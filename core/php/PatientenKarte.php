@@ -12,8 +12,9 @@ final class PatientenKarte {
     /**
      * @param (\Closure(): ?Recall)|null $recall nur mit dem Recht auf den Recall; liefert ihn erst, wenn er gebraucht wird (null = noch nie benutzt)
      * @param \Closure():bool|null $nurGdt Praxis ohne Aufruf aus T2med über FHIR: Neue Kontaktdaten trägt jemand in T2med von Hand ein (Hinweis statt Frage)
+     * @param (\Closure(): Hausbesuche)|null $besuche nur mit dem Recht „Hausbesuche“
      */
-    public function __construct(private bool $darf, private bool $fragebogen, private ?\Closure $recall = null, private ?\Closure $nurGdt = null) {}
+    public function __construct(private bool $darf, private bool $fragebogen, private ?\Closure $recall = null, private ?\Closure $nurGdt = null, private ?\Closure $besuche = null) {}
 
     /** @return array<string,mixed>|null null = kein Recht oder kein sicherer Treffer */
     public function stand(array $patient): ?array {
@@ -48,7 +49,7 @@ final class PatientenKarte {
         }];
     }
 
-    /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | papier | einw-zurueck | widerrufen (fuer = abrechnung) | versicherung (wert) | heim (heim, bereich) | alles-muendlich | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck | t2med-nein, t2med-erledigt, t2med-offen (feld, kennung) | recall-erledigt | recall-offen (kennung = Eintrag im Recall). Liefert Meldung und neuen Stand. */
+    /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | papier | einw-zurueck | widerrufen (fuer = abrechnung) | versicherung (wert) | heim (heim, bereich) | alles-muendlich | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck | t2med-nein, t2med-erledigt, t2med-offen (feld, kennung) | recall-erledigt | recall-offen (kennung = Eintrag im Recall) | besuch, besuch-heute (grund, dringend, vorgang, heim, bereich), besuch-zurueck (kennung, fassung). Liefert Meldung und neuen Stand. */
     public function aktion(array $in, string $wer, int $rid = 0): array {
         if (!$this->darf) throw new \InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Einrichtung → Benutzer und Gruppen).');
         $patient = is_array($in['patient'] ?? null) ? $in['patient'] : [];
@@ -69,6 +70,20 @@ final class PatientenKarte {
                 $id = is_int($in['kennung'] ?? null) ? $in['kennung'] : 0;
                 [$text, $neu] = $r->schrittFuer($rid, $id, $in['aktion'] === 'recall-erledigt' ? 'erledigt' : 'offen', $wer);
                 return ['meldung' => $text, 'rueckgaengig' => $neu && $in['aktion'] === 'recall-erledigt' ? ['aktion' => 'recall-offen', 'kennung' => $id] : null, 'verzeichnis' => $this->beschreiben($e)];
+            case 'besuch': case 'besuch-heute':        // „Hausbesuch“: heute vorgemerkt; gibt es schon einen offenen, wird er ergänzt bzw. auf heute gelegt
+                $h = $this->besuche ? ($this->besuche)() : throw new \InvalidArgumentException('Für die Hausbesuche fehlt das Recht (Einrichtung → Benutzer und Gruppen).');
+                $t = static fn(string $k): string => is_string($in[$k] ?? null) ? $in[$k] : '';
+                $o = $h->vormerken($rid, ['tag' => 'heute', 'tag_vor' => $in['aktion'] === 'besuch-heute', 'grund' => $t('grund'), 'dringend' => ($in['dringend'] ?? false) === true, 'heim' => is_int($in['heim'] ?? null) ? $in['heim'] : 0,
+                    'bereich' => is_int($in['bereich'] ?? null) ? $in['bereich'] : 0, 'modul' => $t('modul'), 'kennung' => $t('vorgang')], $wer);
+                $s = Verzeichnis::rueckSekunden();
+                return ['meldung' => $o['neu'] ? 'Hausbesuch für heute vorgemerkt.' : ($o['fassung'] > 0 ? 'Der vorgemerkte Hausbesuch ist ergänzt.' : 'Das steht schon beim vorgemerkten Hausbesuch.'),
+                    'rueckgaengig' => $s > 0 && $o['fassung'] > 0 ? ['aktion' => 'besuch-zurueck', 'kennung' => $o['id'], 'fassung' => $o['fassung'], 'sekunden' => $s] : null, 'verzeichnis' => $this->beschreiben($e)];
+            case 'besuch-zurueck':
+                $h = $this->besuche ? ($this->besuche)() : throw new \InvalidArgumentException('Für die Hausbesuche fehlt das Recht (Einrichtung → Benutzer und Gruppen).');
+                $id = is_int($in['kennung'] ?? null) ? $in['kennung'] : 0;
+                if (($h->offenFuer($rid)['id'] ?? 0) !== $id) throw new \InvalidArgumentException('Der Besuch wurde inzwischen geändert.');
+                $text = $h->zurueck($id, is_int($in['fassung'] ?? null) ? $in['fassung'] : 0);
+                break;
             case 'notiz-weg':
                 $text = Verzeichnis::notizEntfernen($rid, is_scalar($in['kennung'] ?? null) ? (int)$in['kennung'] : 0, $wer) ? 'Notiz entfernt.' : 'Die Notiz war schon entfernt.';
                 break;
@@ -140,6 +155,11 @@ final class PatientenKarte {
         try { return $this->recall && ($r = ($this->recall)()) ? $r->fuerPatient($rid) : []; } catch (\PDOException) { return []; }
     }
 
+    /** Offener Hausbesuch; null = kein Recht. */
+    private function besuch(int $rid): ?array {
+        try { return $this->besuche ? ($this->besuche)()->fuerKarte($rid) : null; } catch (\PDOException) { return null; }
+    }
+
     private function beschreiben(array $e): array {
         $tag = static fn(int $z): string => $z > 0 ? date('d.m.Y', $z) : '';
         $schriftlich = Verzeichnis::ohneRueckfrage($e);
@@ -183,7 +203,7 @@ final class PatientenKarte {
             'abrechnung' => Verzeichnis::abrechnungGefragt($e) ? self::abrechnung($alle['abrechnung']) : null,
             'link' => PatientenSeite::PFAD . '?id=' . (int)$e['rid'], 'uebersicht' => PatientenSeite::uebersichtAdresse((int)$e['rid']),
             'recall' => $this->recall ? RecallSeite::PFAD . '?neu=1&rid=' . (int)$e['rid'] : '',
-            'erinnerungen' => $this->erinnerungen((int)$e['rid']),
+            'erinnerungen' => $this->erinnerungen((int)$e['rid']), 'besuch' => $this->besuch((int)$e['rid']),
             'notizen' => array_map(static fn(array $n): array => ['id' => (int)$n['nid'], 'text' => (string)$n['text'], 'wer' => (string)$n['wer'], 'wann' => date('d.m.Y', (int)$n['zeit'])], Verzeichnis::notizen((int)$e['rid'])),
             'mail' => ['marke' => $marke, 'kurz' => $schriftlich ? 'E-Mail' : $marke, 'stufe' => $stufe, 'text' => $text . ($grund !== '' ? ' – letzter Versuch: ' . $grund : ''),
                 'seit' => $schriftlich || $ein !== '' ? $tag((int)$e['einw_zeit']) : ($angefragt > 0 ? $tag($angefragt) : ''), 'quelle' => $ein !== '' && $ein !== 'geschickt' ? $quelle : '',

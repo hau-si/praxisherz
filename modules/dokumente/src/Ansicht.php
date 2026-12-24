@@ -409,6 +409,7 @@ class Ansicht {
         return \PraxisherzModul::patientKarte($wohnt + (($name !== '' ? ['nachname' => (string)$d['p_nachname'], 'vorname' => (string)$d['p_vorname']] : ['name' => $d['p_geb'] !== '' ? 'Name unbekannt' : 'Kein Patient erkannt'])) + ['info' => $info, 't2med' => $stand === 'gefunden',
             'quelle' => $stand === 'telefonbuch' ? 'telefonbuch' : ($stand === 'hand' ? 'hand' : ''), 'akte' => $d['p_nummer'] !== '' && $d['status'] !== 'papierkorb',
             'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf, 'geburtsdatum' => (string)$d['p_geb'], 'vorgang' => (string)$d['id'],
+            'besuch' => ['grund' => trim((string)$d['zusammenfassung']) !== '' ? (string)$d['zusammenfassung'] : Dokumente::titel($d), 'dringend' => (int)$d['dringend'] === 1],      // Knopf „Hausbesuch“ der Basis
             // Nur geraten (KI unsicher, mehrere Treffer) oder Papierkorb: nichts aus anderen Modulen zeigen
             'sicher' => $d['status'] !== 'papierkorb' && $stand !== 'mehrdeutig' && !in_array('patient', Dokumente::unsicher($d), true),
             'etikett' => match ($stand) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', 'hand' => 'Von Hand', 'telefonbuch' => 'Verzeichnis', default => 'Patient' }], $mehr . $weg);

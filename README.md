@@ -91,6 +91,8 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 **Recall (Praxis → Recall):** Patienten an Impfung, Vorsorge oder Kontrolle erinnern – vorgemerkt über eine Liste aus T2med oder einzeln, verschickt erst nach Klick, nur mit Einwilligung und langsam über eine Warteliste mit einstellbarer Grenze. Jede Nachricht lässt sich mit einem Klick abbestellen.
 
+**Hausbesuche (Praxis → Hausbesuche):** Alle Besuche in einer Liste – heute, diese Woche, noch ohne Tag, Routine –, zusammengefasst nach Heim und Ort und in der Reihenfolge der Fahrt. Vorgemerkt mit einem Klick am Anliegen im Telefon, am Dokument oder in der Patientenübersicht. Unterwegs am Handy abhaken, anrufen, die Karte öffnen (nur mit der Adresse, nie mit dem Namen) und der Anmeldung eine Aufgabe hinterlassen. Regelmäßige Besuche kommen von selbst wieder.
+
 **Patienten (Praxis → Verzeichnis):** Ein Verzeichnis für alle Module – Telefonbuch mit festen Nummern wie Apotheken und Labor, die Patienten aus einer Liste von T2med, Handy und E-Mail, dazu die Wünsche des Patienten für Rechnungen und Dokumente und die Einwilligung in den Versand per E-Mail. Ruft eine bekannte Nummer an, steht der Name am Telefon. „Wer darf Auskunft bekommen?“: Angehörige, Betreuer oder Pflegedienst mit Umfang und Gültigkeit eintragen, am Pad unterschreiben lassen oder das unterschriebene PDF hochladen; die Patientenkarte zeigt sie, und ruft eine dieser Personen an, steht am Telefon, für wen.
 
 ![Patienten](docs/screenshots/patienten.png)

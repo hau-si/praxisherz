@@ -335,7 +335,7 @@ final class Ansicht {
         }
 
         // Aus anderen Modulen (nur Zahlen mit Link; abgehakt wird dort): Wiedervorlagen im Telefon, Aufgaben zu Dokumenten, QM-Lesepflichten
-        $andere = AndereModule::zeilen(self::$login, array_values(array_unique(array_filter(array_merge([(int)$pv['platz']], array_map('intval', $filter['plaetze']))))));
+        $andere = AndereModule::zeilen(self::$login, array_values(array_unique(array_filter(array_merge([(int)$pv['platz']], array_map('intval', $filter['plaetze']))))), in_array('hausbesuche', tk_modul()->menue()['basis'] ?? [], true));
         if ($andere) {
             $o .= '<section class="card tk-andere"><h2>Aus anderen Modulen</h2><ul class="tk-andere-liste">';
             foreach ($andere as $z) $o .= '<li><a href="' . tk_h($z['link']) . '"><strong>' . tk_h($z['titel']) . '</strong><span>' . tk_h($z['text']) . '</span><small class="muted">' . tk_h($z['fuer']) . '</small>'

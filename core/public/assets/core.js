@@ -3826,7 +3826,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     try {
       var wer = JSON.parse(karte.getAttribute('data-pk-wer') || 'null'), wohnt = JSON.parse(karte.getAttribute('data-pk-wohnt') || 'null');
       return wer ? { wer: wer, von: karte.getAttribute('data-pk-von') || '', marke: karte.getAttribute('data-pk-marke') || '', vorgang: karte.getAttribute('data-pk-vorgang') || '',
-        ohne: (karte.getAttribute('data-pk-ohne') || '').split(' ').filter(Boolean), rid: ridVon(karte), wohnt: wohnt } : null;
+        ohne: (karte.getAttribute('data-pk-ohne') || '').split(' ').filter(Boolean), rid: ridVon(karte), wohnt: wohnt, besuch: JSON.parse(karte.getAttribute('data-pk-besuch') || 'null') } : null;
     } catch (e) { return null; }
   }
   /**
@@ -4379,6 +4379,33 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (liste.length > MAX) { var m = el('li'), a = el('a', '', '+ ' + (liste.length - MAX) + ' weitere'); a.href = stand.verzeichnis.uebersicht; m.appendChild(a); ul.appendChild(m); }
     return ul;
   }
+  /**
+   * Hausbesuch (Praxis → Hausbesuche; nur mit dem Recht darauf): am Anliegen, am Dokument und in der Übersicht ein Knopf, der ihn mit einem Klick für heute vormerkt,
+   * mit Grund, Heim und Vorgang. Danach bzw. wenn schon einer ansteht, der Stand mit Link und bei Bedarf „Grund ergänzen“ und „Auf heute“.
+   */
+  function besuchTeil(karte, k, stand) {
+    var was = karte.phKarte, b = stand.verzeichnis && stand.verzeichnis.besuch, z = el('span', 'pk-besuch'), kann = !!k.besuch || !!k.rid;
+    if (!b || k.ohne.indexOf('besuch') >= 0 || (!b.offen && !kann)) { z.hidden = true; return z; }
+    var neu = function (j) {
+      if ('verzeichnis' in j) stand.verzeichnis = j.verzeichnis;
+      var alt = karte.isConnected && karte.phKarte === was ? karte.querySelector('.pk-besuch') : null;
+      if (alt) { var n = besuchTeil(karte, k, stand); alt.replaceWith(n); var f = n.querySelector('a, button'); if (f) f.focus({ preventScroll: true }); }
+    };
+    var los = function (daten, knopfB) {
+      if (knopfB) knopfB.disabled = true;
+      schicken('/patienten/karte', Object.assign({ modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer }, daten), '', false).then(function (j) {
+        neu(j);
+        P.rueckgaengig(j.meldung || 'Gespeichert.', j.rueckgaengig ? function () { los(j.rueckgaengig, null); } : null, j.rueckgaengig ? j.rueckgaengig.sekunden : 0);
+      }, function (f) { if (knopfB) knopfB.disabled = false; P.meldung(f.message, false, karte); });
+    };
+    var alles = function (aktion) { var x = k.besuch || {}, w = k.wohnt || {}; return { aktion: aktion, grund: x.grund || '', dringend: x.dringend === true, vorgang: k.vorgang || '', heim: w.heim || 0, bereich: w.bereich || 0 }; };
+    var schritt = function (text, titel, aktion, symbol) { var c = knopf('', symbol, text); c.title = titel; c.addEventListener('click', function () { los(alles(aktion), c); }); z.appendChild(c); return c; };
+    if (!b.offen) { schritt('Hausbesuch', 'Hausbesuch für heute vormerken', 'besuch', 'hausbesuch').className = 'secondary pk-besuch-neu'; return z; }
+    var a = el('a', 'pk-ueb'); a.href = b.link; a.title = 'Hausbesuch öffnen'; a.appendChild(P.symbol('hausbesuch')); a.appendChild(el('span', '', b.text)); z.appendChild(a);
+    if (k.besuch && k.vorgang && (b.quellen || []).indexOf(k.von + ':' + k.vorgang) < 0) schritt('Grund ergänzen', 'Dieses hier zum vorgemerkten Hausbesuch dazuschreiben', 'besuch', 'plus');
+    if (kann && !b.heute) schritt('Auf heute', 'Den Hausbesuch auf heute legen', 'besuch-heute', '');
+    return z;
+  }
   /** Heimpatient: eine Zeile unter dem Geburtsdatum. Kommt der Vorgang aus einem Heim und ist hier noch keines eingetragen: ein Klick übernimmt es, nie von selbst. */
   function heimTeil(karte, k, stand, box) {
     var v = stand.verzeichnis, text = karte.querySelector('.pk-text'), was = karte.phKarte;
@@ -4478,6 +4505,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     var hat = function (was) { return k.ohne.indexOf(was) < 0; }, box = el('div', 'pk-mehr'), reihe = el('div', 'pk-reihe'), rufe = el('span', 'pk-rufe');
     box.appendChild(reihe); karte.appendChild(box); karte.classList.add('mit-mehr');
     if (hat('offen')) offenTeil(karte, stand, reihe, box, erinnerungen(k, stand).length > 0);
+    reihe.appendChild(besuchTeil(karte, k, stand));
     reihe.appendChild(recallTeil(karte, k, stand));
     if (hat('notiz')) notizTeil(stand, reihe);
     if (hat('uebersicht') && stand.verzeichnis && stand.verzeichnis.uebersicht) {
@@ -4514,7 +4542,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   var geplant = false;
   function alle() { geplant = false; Array.prototype.forEach.call(document.querySelectorAll('.patient-karte'), function (karte) { if (karte.phKarte || karte.hasAttribute('data-pk-wer')) karteLaden(karte); }); }
   function planen() { if (!geplant) { geplant = true; requestAnimationFrame(alle); } }
-  if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pk-wer', 'data-pk-ohne', 'data-pk-vorgang'] });
+  if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pk-wer', 'data-pk-ohne', 'data-pk-vorgang', 'data-pk-besuch'] });
   planen();
 
   // ---- Übersicht des Patienten (Praxis → Verzeichnis, [data-ph-uebersicht]; Wahl des Nutzers 22.12.2026: Entwurf A mit den Filterblasen aus B) ----
@@ -4884,6 +4912,96 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     var zeigen = function () { document.querySelectorAll('[data-rc-nur]').forEach(function (e) { e.hidden = e.getAttribute('data-rc-nur') !== art.value; }); };
     art.addEventListener('change', zeigen); zeigen();
   }
+})();
+
+// Hausbesuche (Praxis → Hausbesuche): Eingaben speichern sich von selbst, Orte in Reihenfolge der Fahrt ziehen, anrufen, Karte öffnen.
+(function () {
+  var PH = window.Praxisherz, handy = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches), GELESEN = 'ph-karte-hinweis';
+  // Anrufen: Am Handy wählt der tel:-Link selbst; am PC das Telefon dieses Arbeitsplatzes (steht nur da, wenn die Person wählen darf).
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('a[data-hb-ruf]') : null;
+    if (!a || handy || !document.querySelector('.menu-app[data-modul="telefon"]')) return;
+    e.preventDefault(); PH.anrufen(a.getAttribute('href').slice(4), a, true);
+  });
+  // Karte: Hinaus geht nur die Adresse und nur nach dem Tipp, nie ein Name. Beim ersten Mal steht das vorher da.
+  function karte(adresse) {
+    var q = encodeURIComponent(adresse), ua = navigator.userAgent;
+    if (/Android/i.test(ua)) { location.href = 'geo:0,0?q=' + q; return; }
+    window.open(/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && handy) ? 'https://maps.apple.com/?q=' + q : 'https://www.openstreetmap.org/search?query=' + q, '_blank', 'noopener,noreferrer');
+  }
+  function gelesen() { try { return localStorage.getItem(GELESEN) === '1'; } catch (f) { return false; } }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-hb-karte]') : null;
+    if (!b) return;
+    var adresse = b.getAttribute('data-hb-karte');
+    if (gelesen()) { karte(adresse); return; }
+    var alt = document.querySelector('.hb-hinweis'); if (alt) alt.remove();
+    var box = document.createElement('div'), p = document.createElement('p'), ja = document.createElement('button'), nein = document.createElement('button');
+    box.className = 'hb-hinweis'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Karte öffnen');
+    p.textContent = 'Die Karte öffnet ein Dienst im Internet. Er bekommt nur diese Adresse, nie den Namen: ' + adresse;
+    ja.type = nein.type = 'button'; ja.className = 'primary'; ja.textContent = 'Karte öffnen'; nein.className = 'secondary'; nein.textContent = 'Abbrechen';
+    ja.addEventListener('click', function () { try { localStorage.setItem(GELESEN, '1'); } catch (f) { /* dann beim nächsten Mal wieder */ } box.remove(); karte(adresse); b.focus({ preventScroll: true }); });
+    nein.addEventListener('click', function () { box.remove(); b.focus({ preventScroll: true }); });
+    box.append(p, ja, nein); (b.closest('.hb-knoepfe, .hb-ortkopf, .hb-schnell') || b).insertAdjacentElement('afterend', box);
+    ja.focus({ preventScroll: true }); if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+  });
+  // „Rezept“, „Labor“ … ins Feld für die Anmeldung schreiben
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-hb-dazu]') : null, f = b && document.getElementById(b.getAttribute('data-hb-dazu'));
+    if (!f) return;
+    var teile = f.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean), t = b.textContent, i = teile.indexOf(t);
+    if (i >= 0) teile.splice(i, 1); else teile.push(t);
+    f.value = teile.join(', ').slice(0, f.maxLength > 0 ? f.maxLength : 300);
+    f.dispatchEvent(new Event('input', { bubbles: true })); f.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  document.querySelectorAll('.hb-form').forEach(function (f) {
+    f.addEventListener('change', function () { f.querySelectorAll('label.vg-chip').forEach(function (l) { l.classList.toggle('on', l.querySelector('input:not([type="hidden"])').checked); }); });
+    var frei = f.querySelector('.hb-frei input:not([type="radio"])');
+    if (frei) frei.addEventListener('input', function () { frei.closest('label').querySelector('input[type="radio"]').checked = true; f.dispatchEvent(new Event('change')); });
+  });
+  var form = document.getElementById('hb-form');
+  if (form) (function () {
+    var stand = form.querySelector('[data-hb-stand]'), uhr = 0, lauf = Promise.resolve(), zuletzt = null;
+    var bild = function () { var d = new FormData(form); Array.from(d.keys()).forEach(function (n) { if (/^(datum|csrf|id|vorher\[.*)$/.test(n)) d.delete(n); }); return new URLSearchParams(d).toString(); };
+    var sichern = function () {
+      clearTimeout(uhr);
+      if (bild() === zuletzt) return;
+      lauf = lauf.then(function () {
+        var jetzt = bild(), d = new FormData(form);
+        if (jetzt === zuletzt) return null;
+        d.append('aktion', 'speichern'); d.append('still', '1'); stand.textContent = 'Wird gespeichert …';
+        return fetch(form.getAttribute('action'), { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(d) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok || !j.ok) throw new Error(j.error || 'Nicht gespeichert (HTTP ' + r.status + ').');
+          // Ab jetzt zählt das Gespeicherte als „vorher“: Sonst gälte Zurückändern als „hier hat niemand etwas geändert“
+          Object.keys(j.vorher || {}).forEach(function (k) { var v = form.querySelector('input[name="vorher[' + k + ']"]'); if (v) v.value = j.vorher[k]; });
+          zuletzt = jetzt; stand.textContent = 'Gespeichert'; stand.classList.remove('schlecht');
+        }); }).catch(function (f) { stand.textContent = f.message === 'Failed to fetch' || /NetworkError|Load failed/.test(f.message) ? 'Keine Verbindung. Bitte noch einmal „Speichern“.' : f.message; stand.classList.add('schlecht'); });
+      });
+    };
+    // „Tag übernehmen“ erst, wenn ein anderer Tag dasteht; die Liste daneben zieht beim nächsten Laden nach
+    var datum = form.querySelector('input[name="datum"]'), nehmen = form.querySelector('button[value="tag:datum"]');
+    if (datum && nehmen) { var zeigen = function () { nehmen.hidden = !datum.value || datum.value === datum.defaultValue; }; zeigen(); datum.addEventListener('input', zeigen); }
+    zuletzt = bild();
+    form.addEventListener('input', function () { clearTimeout(uhr); uhr = setTimeout(sichern, 1200); });
+    form.addEventListener('change', function (e) { if (!e.target || e.target.name !== 'datum') { clearTimeout(uhr); uhr = setTimeout(sichern, 150); } });
+    form.addEventListener('submit', function () { clearTimeout(uhr); });
+    window.addEventListener('beforeunload', function (e) { if (bild() !== zuletzt && !form.phWeg) { e.preventDefault(); e.returnValue = ''; } });
+    form.addEventListener('submit', function () { form.phWeg = true; });
+  })();
+  document.querySelectorAll('[data-hb-orte]').forEach(function (l) {
+    if (['heute', 'woche'].indexOf(l.getAttribute('data-hb-orte')) < 0 || l.children.length < 2 || !PH.ziehen) return;
+    Array.prototype.forEach.call(l.children, function (z) { z.querySelector('.hb-ortkopf').insertBefore(PH.griff('Ziehen oder Alt + Pfeil: Reihenfolge der Fahrt'), z.querySelector('.hb-ortkopf').firstChild); });
+    var csrf = document.querySelector('.hb-raster input[name="csrf"]');
+    PH.ziehen(l, { zeile: '.hb-ort', griff: '.zieh-griff', nurGriff: true, name: function (z) { return z.querySelector('.hb-ortname strong').textContent.replace(/^\d+\.\s*/, ''); }, fertig: function (x) {
+      var fokus = document.activeElement;
+      l.insertBefore(x.zeile, x.vor);
+      if (fokus && x.zeile.contains(fokus)) fokus.focus();
+      var d = new URLSearchParams({ csrf: csrf ? csrf.value : '', aktion: 'reihe', still: '1', abschnitt: l.getAttribute('data-hb-orte') });
+      Array.prototype.forEach.call(l.children, function (z, i) { d.append('orte[]', z.getAttribute('data-ort')); z.querySelector('.hb-nr').textContent = (i + 1) + '.'; });
+      Array.prototype.forEach.call(l.children, function (z, i) { var k = z.querySelectorAll('.hb-schieben button'); if (k.length === 2) { k[0].disabled = i === 0; k[1].disabled = i === l.children.length - 1; } });
+      fetch('/verwaltung/hausbesuche', { method: 'POST', credentials: 'same-origin', body: d }).then(function (r) { if (!r.ok) throw new Error(); }).catch(function () { PH.meldung('Die Reihenfolge ist nicht gespeichert. Bitte die Seite neu laden.', false, l); });
+    } });
+  });
 })();
 
 // „Anhören“ (data-hoeren = Adresse des Tons): ein Klick spielt, der nächste hält an; immer nur ein Ton zugleich.

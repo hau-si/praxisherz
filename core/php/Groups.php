@@ -19,6 +19,7 @@ final class Groups {
     public const BASIS_RECHTE = ['zeiten' => 'Öffnungszeiten, Schließungen, Feiertage und Vertretungen pflegen (Praxis → Öffnungszeiten)',
         'patienten' => 'Verzeichnis: Patienten und feste Nummern suchen und pflegen, Liste aus T2med einlesen (Praxis → Verzeichnis)',
         'recall' => 'Recall: Patienten an Termine erinnern, Listen dafür einlesen und Erinnerungen verschicken (Praxis → Recall)',
+        'hausbesuche' => 'Hausbesuche: vormerken, planen, abhaken und drucken (Praxis → Hausbesuche)',
         'texte' => 'Texte für SMS, E-Mail und Fax und die E-Mail-Signatur ändern (Praxis → Texte und Signatur)'];
 
     public function __construct(private Database $db, private Modules $modules) {}

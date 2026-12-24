@@ -172,6 +172,11 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   in `/var/spool/praxisherz/patienten`; die Basis übernimmt sie (Dienst `praxisherz-patienten`) und erkennt das Modul am Besitzer der
   Datei. Ohne Rückfrage per E-Mail verschickt ein Modul nur mit schriftlicher Einwilligung aus Fragebogen oder Signatur; eine mündliche
   Zustimmung hält die Praxis mit Person und Zeit fest, vor jedem Versand kommt dann eine Warnung. Recht der Basis „Patienten“ (MFA).
+- **Hausbesuche der Basis** (Praxis → Hausbesuche, Recht „Hausbesuche“, MFA): eigene Datei `/var/lib/praxisherz/core/hausbesuche.sqlite` (0600, nur ph-core, in der
+  Sicherung), weil Grund und Aufgabe etwas über die Gesundheit sagen. Der Patient steht dort nur als Nummer seines Eintrags; Name, Anschrift und Telefon kommen aus dem
+  Verzeichnis. Kein Modul liest die Datei: Der Knopf an der Patientenkarte schickt Grund und Vorgang an die Basis, an das Modul Aufgaben geht nur eine Zahl. In Adressen,
+  Protokoll und auf der Startseite steht nie ein Name. „Karte öffnen“ gibt erst nach dem Tipp und nur die Adresse an den Kartendienst. Erledigtes löscht der Dienst
+  `praxisherz-recall` einmal am Tag nach der eingestellten Frist (Vorgabe 90 Tage).
 
 ## Zugang, Zertifikat und Drucken
 

@@ -1753,7 +1753,7 @@ class Ansicht {
             $geb = $p['geburt'] !== '' ? 'geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '';
             $nr = ltrim((string)$p['nummer'], '0');
             return \PraxisherzModul::patientKarte(['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'quelle' => 'telefonbuch', 'nummer' => $nr, 'modul' => 'telefon', 'csrf' => self::$csrf,
-                'ohne' => ['anrufen', 'sms'], 'vorgang' => (string)($v['id'] ?? ''), 'sicher' => $sicher, 'klasse' => 'tf-pk', 'info' => implode(' · ', array_filter([$geb, $nr !== '' ? 'Nr. ' . $nr : '', $info]))], $knopf);
+                'ohne' => ['anrufen', 'sms'], 'vorgang' => (string)($v['id'] ?? ''), 'besuch' => ['grund' => self::besuchGrund($v), 'dringend' => ($v['stand']['dringend'] ?? false) === true], 'sicher' => $sicher, 'klasse' => 'tf-pk', 'info' => implode(' · ', array_filter([$geb, $nr !== '' ? 'Nr. ' . $nr : '', $info]))], $knopf);
         };
         // Ruft eine Auskunftsperson an (Verzeichnis, „Wer darf Auskunft bekommen?“), steht am Patienten, wer das ist und worüber gesprochen werden darf
         $ausk = [];
@@ -1790,6 +1790,13 @@ class Ansicht {
         if ($suche !== '') $o .= $suche;
         elseif ($name !== '') $o .= '<button type="button" class="link tf-suchen" data-suche="' . $h($name) . '">Im Verzeichnis suchen</button>';
         return $o . '</section>';
+    }
+
+    /** Grund für „Hausbesuch“ an der Patientenkarte: was die KI zusammengefasst hat, sonst der eigene Text des Anliegens, sonst seine Art. */
+    private static function besuchGrund(array $v): string {
+        $t = (string)(Akte::kiKommentar($v, 'ki')['text'] ?? '');
+        foreach (['anliegen', 'grund', 'medikamente'] as $f) if (trim($t) === '') $t = self::wert($v['daten'][$f] ?? '');
+        return trim($t) !== '' ? trim($t) : Uebersicht::titel($v);
     }
 
     protected static function gruende(array $g): string {

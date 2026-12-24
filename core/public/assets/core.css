@@ -2064,3 +2064,52 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .rc-neu { max-width: 640px; } .rc-weg-form { margin-top: 18px; } .rc-probe { white-space: pre-wrap; font: inherit; } .rc-speichern { margin: 0 0 18px; }
 @media (max-width: 1200px) { .rc-raster { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .rc-raster { grid-template-columns: minmax(0, 1fr); } .rc-liste li { grid-template-columns: minmax(0, 1fr) auto; } .rc-schritte { grid-column: 1 / -1; justify-content: flex-start; } .rc-spaeter > form { right: auto; left: 0; } }
+
+/* Hausbesuche (Praxis → Hausbesuche): Liste nach Ort links, Besuch rechts; am Handy zuerst nur die Liste mit großen Knöpfen */
+.hb-raster { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 18px; align-items: start; }
+.hb-rechts > .card { margin: 0; } .hb-zurueck { display: none; }
+.hb-abschnitt h3 { margin: 6px 0; font-size: 15px; } .hb-abschnitt h3 .muted { font-size: 13px; font-weight: 400; } .hb-abschnitt > summary { cursor: pointer; } .hb-abschnitt > summary h3 { display: inline-block; }
+.hb-abschnitt > p { margin: 0; font-size: 14px; }
+.hb-orte, .hb-liste { list-style: none; margin: 0; padding: 0; } .hb-liste { display: flex; flex-direction: column; gap: 4px; }
+.hb-ort { padding: 8px 0; } .hb-ort + .hb-ort { border-top: 1px solid var(--grau-4); }
+.hb-ortkopf { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; } .hb-ortname { flex: 1; min-width: 0; }
+.hb-ortname strong { display: block; overflow-wrap: anywhere; } .hb-ortname small { display: block; color: var(--grau-9); font-size: 13px; }
+.hb-ortknoepfe { display: inline-flex; gap: 4px; flex: none; } .hb-ortknoepfe form { margin: 0; } .hb-schieben, .hb-schnell { display: none; }
+.hb-tage { margin-top: 6px; align-items: center; } .hb-tage a.vg-chip { display: inline-flex; align-items: center; text-decoration: none; } .hb-tage form, .hb-tage form button, form.vg-chips { margin: 0; } .hb-ort > form.vg-chips { margin-bottom: 6px; }
+.hb-spalte .vg-zeile-kopf { text-decoration: none; } .hb-spalte .vg-zeile-kopf > span:first-child { min-width: 0; overflow-wrap: anywhere; } a.ib.hb-plus { display: none; } .hb-spalte .vg-zeile small { white-space: normal; }
+.hb-auch { margin: 6px 0 0 14px; padding: 8px 10px; border-radius: 10px; background: var(--gelb-1); font-size: 14px; } .hb-auchtitel { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; color: var(--gelb-5); } .hb-auchtitel svg { width: 16px; height: 16px; }
+.hb-auch ul { list-style: none; margin: 4px 0 0; padding: 0; } .hb-auch li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; } .hb-auch li > span { min-width: 0; } .hb-auch small { display: block; color: var(--grau-9); } .hb-auch form { margin: 0; } .hb-auch button { width: auto; min-height: 32px; margin: 0; padding: 4px 11px; font-size: 13px; }
+.hb-besuch { display: flex; flex-direction: column; gap: 16px; } .hb-form { display: flex; flex-direction: column; gap: 18px; margin: 0; }
+.hb-wohin { display: flex; gap: 12px; align-items: flex-start; } .hb-wohin > svg { width: 24px; height: 24px; flex: none; color: var(--teal); } .hb-wohin > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; } .hb-wohin form { margin: 0; }
+.hb-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .hb-knoepfe :is(button, .button) { margin: 0; width: auto; }
+.hb-mehr { position: relative; } .hb-mehr > summary { display: inline-flex; align-items: center; min-height: 42px; padding: 0 14px; list-style: none; cursor: pointer; border: 1px solid var(--grau-5); border-radius: 10px; background: var(--weiss); color: var(--gruen-10); font-size: 14px; font-weight: 650; } .hb-mehr > summary::-webkit-details-marker { display: none; }
+.hb-mehr > div { position: absolute; left: 0; top: 46px; z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--grau-5); border-radius: 12px; background: var(--weiss); } .hb-mehr .button { white-space: nowrap; }
+.hb-feld, .card fieldset.hb-feld { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; } .hb-titel, .card fieldset.hb-feld > legend { padding: 0; margin: 0; font-size: 14px; font-weight: 700; color: var(--grau-10); } .card fieldset.hb-feld > legend { margin-bottom: 6px; }
+.hb-feld > :is(textarea, input), .hb-eingabe input { width: 100%; margin: 0; } .hb-feld small { display: block; } .hb-text { margin: 0; }
+.hb-form .vg-chip, .hb-dann .vg-chip, .hb-besuch .vg-chip { min-height: 34px; padding: 4px 13px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; margin: 0; width: auto; }
+.hb-form label.vg-chip > input:is([type=checkbox], [type=radio]) { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; margin: 0; } .hb-form label.vg-chip { position: relative; }
+.hb-form label.vg-chip:focus-within { outline: 2px solid var(--gruen-8); outline-offset: 2px; } .hb-form label.hb-dringend.on { background: var(--rot-8); }
+.hb-datum { display: inline-flex; align-items: center; gap: 6px; margin: 0; } .hb-datum input[type=date][name] { width: 150px; min-height: 34px; margin: 0; padding: 4px 8px; font-size: 14px; } .hb-datum button { white-space: nowrap; } .hb-datum button[hidden] { display: none; }
+.hb-form label.vg-chip.hb-frei { padding: 1px 12px; } .hb-frei input[type=number][name] { width: 60px; min-height: 28px; margin: 0; padding: 2px 6px; font-size: 14px; } .hb-frei input[type=date][name] { width: 140px; min-height: 28px; margin: 0; padding: 2px 6px; font-size: 14px; }
+.hb-eingabe { display: flex; gap: 8px; } .hb-eingabe button { margin: 0; width: auto; flex: none; }
+.hb-fuss { display: flex; align-items: center; gap: 12px; margin: 0; } .hb-fuss button:not(.ib), .hb-fuss .button { margin: 0; width: auto; } .hb-fuss .ib { margin-left: auto; } .hb-stand { font-size: 13px; } .hb-stand.schlecht { color: var(--rot-9); font-weight: 600; }
+.rueck.hb-rueck form { margin: 0; } .rueck .hb-dann { flex: 1 0 100%; display: flex; flex-direction: column; gap: 6px; } .hb-dann label { margin: 0; font-size: 14px; }
+.hb-danach { margin-bottom: 18px; } .hb-danach h2 { margin: 0 0 4px; } .hb-danach ul { list-style: none; margin: 0; padding: 0; } .hb-danach li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--grau-4); } .hb-danach li:first-child { border-top: 0; }
+.hb-danach small { display: block; color: var(--grau-9); } .hb-danach form, .hb-danach button { margin: 0; } .hb-danach li > span { min-width: 0; overflow-wrap: anywhere; }
+.hb-hinweis { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; padding: 10px 12px; border: 1px solid var(--grau-5); border-radius: 10px; background: var(--grau-1); font-size: 14px; } .hb-hinweis p { flex: 1 0 100%; margin: 0; } .hb-hinweis button { margin: 0; width: auto; }
+.hb-neu { max-width: 760px; } .hb-treffer { list-style: none; margin: 10px 0 0; padding: 0; } .hb-treffer li { padding: 7px 0; border-top: 1px solid var(--grau-4); }
+.pk-besuch { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; } .pk-besuch[hidden] { display: none; } .pk-besuch button { display: inline-flex; align-items: center; gap: 5px; width: auto; min-height: 30px; margin: 0; padding: 4px 10px; font-size: 13px; } .pk-besuch svg { width: 16px; height: 16px; }
+.schmal .pk-besuch .pk-ueb { padding: 3px 10px; } .schmal .pk-besuch .pk-ueb span { display: inline; } .schmal .pk-besuch :is(button, .pk-ueb) { min-height: 38px; }
+.pk-besuch button:not(.secondary) { border: 1px solid var(--grau-5); background: var(--weiss); color: var(--gruen-10); }
+@media (max-width: 1100px) and (min-width: 761px) { .hb-raster { grid-template-columns: 320px minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .hb-raster { grid-template-columns: minmax(0, 1fr); } .hb-raster.hb-auto > .hb-rechts, .hb-raster:not(.hb-auto) > .hb-spalte { display: none; }
+  .hb-raster:not(.hb-auto) > .hb-rechts { grid-row: 1; } .hb-zurueck { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 650; }
+  a.ib.hb-plus-oben { display: none; } a.ib.hb-plus { display: inline-grid; width: 44px; height: 44px; } .hb-schieben { display: inline-flex; } .hb-ortkopf .zieh-griff { display: none; } .hb-ortkopf { flex-wrap: wrap; } .hb-ortknoepfe .ib { width: 44px; height: 44px; }
+  .hb-schnell { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .hb-schnell > * { flex: 1 1 0; margin: 0; } .hb-schnell :is(button, .button) { width: 100%; min-height: 48px; margin: 0; padding: 8px; justify-content: center; white-space: nowrap; }
+  .hb-spalte .vg-chips .vg-chip { min-height: 40px; padding: 6px 14px; font-size: 14px; } .hb-spalte .vg-zeile { padding: 10px; } .hb-spalte .vg-zeile strong { font-size: 16px; }
+  .hb-knoepfe > * { flex: 1 1 100%; } .hb-knoepfe :is(button, .button) { width: 100%; min-height: 50px; justify-content: center; text-align: center; } .hb-mehr > div { position: static; padding: 6px 0 0; border: 0; }
+  .hb-form .vg-chip, .hb-dann .vg-chip, .hb-besuch .vg-chip { min-height: 42px; } .hb-datum { flex: 1 1 100%; } .hb-datum input[type=date][name] { flex: 1; min-height: 44px; font-size: 16px; } .hb-form .hb-frei input:is([type=number], [type=date])[name] { min-height: 36px; font-size: 16px; } .hb-mehr > summary { width: 100%; min-height: 50px; justify-content: center; }
+  .hb-auto .vg-zeile.aktiv { background: var(--weiss); } .hb-auch button { min-height: 44px; }
+  .hb-danach li { flex-wrap: wrap; } .hb-danach li form, .hb-danach li button { width: 100%; } .hb-danach li button { min-height: 44px; } .hb-hinweis button { min-height: 44px; flex: 1; }
+}

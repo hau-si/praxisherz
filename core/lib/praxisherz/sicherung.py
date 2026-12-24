@@ -1068,7 +1068,7 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
     os.chmod(stand, 0o711)                    # die Modulbenutzer erreichen nur ihren eigenen Unterordner (die übrigen sind 0700)
     (stand / 'core').mkdir(mode=0o700)
     notes = []
-    for name in ('core.sqlite', 'recall.sqlite'):          # recall.sqlite: Erinnerungen (Praxis → Recall)
+    for name in ('core.sqlite', 'recall.sqlite', 'hausbesuche.sqlite'):          # Erinnerungen (Praxis → Recall) und Hausbesuche
         db = DATA / 'core' / name
         if db.is_file() and not db.is_symlink():
             con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=30)
@@ -1093,7 +1093,8 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
         paths.append(str(auskunft))
     # Nie in die Sicherung: das Passwort selbst, das Blatt mit dem Passwort, die laufende Datenbank (dafür der Stand oben).
     excludes = [str(ETC / 'passwort'), str(STATE / 'blatt.html'), str(DATA / 'core' / 'core.sqlite'), str(DATA / 'core' / 'core.sqlite-wal'),
-                str(DATA / 'core' / 'core.sqlite-shm'), str(DATA / 'core' / 'recall.sqlite'), str(DATA / 'core' / 'recall.sqlite-journal'), str(DATA / 'core' / 'anfragen')]
+                str(DATA / 'core' / 'core.sqlite-shm'), str(DATA / 'core' / 'recall.sqlite'), str(DATA / 'core' / 'recall.sqlite-journal'),
+                str(DATA / 'core' / 'hausbesuche.sqlite'), str(DATA / 'core' / 'hausbesuche.sqlite-journal'), str(DATA / 'core' / 'anfragen')]
     registry = _registry()
     _system_stand(stand / SYSTEM, registry, notes)
     for m in registry:

@@ -1,0 +1,10 @@
+/* Hausbesuche für die Tasche (Praxis → Hausbesuche → Drucken): A4, je Besuch rechts Platz für Notizen */
+@page { size: A4; margin: 14mm; }
+* { box-sizing: border-box; }
+body { max-width: 190mm; margin: 0 auto; padding: 12px; font: 14px/1.4 system-ui, sans-serif; color: #17332d; }
+h1 { margin: 0 0 8px; font-size: 20px; } h2 { margin: 16px 0 4px; font-size: 18px; } h3 { margin: 14px 0 0; font-size: 16px; } p { margin: 3px 0; }
+article { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 8px 0; border-top: 1px solid #5c6e69; break-inside: avoid; overflow-wrap: anywhere; }
+h3 { break-after: avoid; } .notiz { min-height: 30mm; padding-left: 8px; border-left: 1px solid #5c6e69; } .notiz small { color: #5c6e69; } .dringend { text-decoration: underline; }
+.leiste { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 14px; } .leiste button { min-height: 40px; padding: 6px 16px; font: inherit; }
+@media (max-width: 600px) { article { grid-template-columns: 1fr; } .notiz { min-height: 0; border: 0; padding: 0; } }
+@media print { .leiste { display: none; } body { padding: 0; max-width: none; } article { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .notiz { min-height: 30mm; } }

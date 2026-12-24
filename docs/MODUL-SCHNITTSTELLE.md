@@ -559,6 +559,10 @@ PraxisherzKarte::eintrag($zeit, 'Sono Abdomen', ['text' => 'von Carla', 'stand' 
   `anruf` ({text, wo} oder `null`), alle drei Sekunden einzeln mit `"nur": "anruf"` (Parameter `nur` von `beantworten`). Nach einem Schritt mit `umfang` kommen beide Listen frisch mit.
 - **Erinnerungen** gehören ebenfalls der Basis: `verzeichnis.erinnerungen` = [{id, text, art `faellig`|`erinnert`|`warte`|`spaeter`, erledigt}], nur mit dem Recht „Recall“, sonst leer.
   `aktion` `recall-erledigt` {kennung} hakt ab (Wiederkehrendes bekommt den nächsten Termin), `recall-offen` {kennung} nimmt das zurück; war es schon so (zweiter PC), ändert sich nichts und `rueckgaengig` fehlt. Module bekommen davon nichts und zeichnen es nicht selbst.
+- **Hausbesuche** gehören der Basis (Praxis → Hausbesuche): `verzeichnis.besuch` = {offen, id, heute, link, text, quellen [„modul:kennung“]} bzw. {offen: false}, ohne das Recht `null`. Übergibt ein Modul an
+  `patientKarte()` zusätzlich `'besuch' => ['grund' => …, 'dringend' => bool]`, zeigt die Karte den Knopf „Hausbesuch“ (ein Klick = heute); `vorgang` und `wohnt` gehen mit. Ein schon vorgemerkter Besuch steht
+  an jeder Karte als Link; am Vorgang dann „Grund ergänzen“ und „Auf heute“. Schritte `besuch`, `besuch-heute` {grund, dringend, vorgang, heim, bereich}, `besuch-zurueck` {kennung, fassung}. Je Patient gibt es
+  höchstens einen offenen Besuch. Weg zurück zum Vorgang: `Hausbesuche::QUELLEN` (heute `telefon` und `dokumente`) – ein weiteres Modul dort eintragen.
 - **Notizzettel** gehören der Basis (Verzeichnis, Tabelle `notizen`): `POST /patienten/karte` mit `aktion` `notiz` {text, sendung} bzw. `notiz-weg` {kennung}. Die Antwort nennt im Feld `verzeichnis` `notizen` und
   `uebersicht` (Adresse); beides zeigt die Karte in jedem Modul, nur mit dem Recht auf das Verzeichnis.
 
@@ -782,6 +786,8 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   Einträge aus Praxis → Verzeichnis (Lieferanten, Praxen …), **nie Patienten**. So wählt ein Modul Einrichtungen aus, ohne Zugang zum
   Verzeichnis mit den Patienten zu brauchen. Gemerkt wird der Schlüssel; Name und Nummern kommen immer aus der Datei. Neu geschrieben bei der ersten
   Anfrage nach einer Änderung (`FesteEintraege::nachziehen`). Im Formular: `select[data-fest-wahl="name telefon …"]` mit `option[data-fest]` (core.js füllt und sperrt die Felder).
+- `tasks/hausbesuche.json` (Basis → Aufgaben, 0644): `{"format": 1, "danach": 2}` – Zahl der offenen Aufgaben für die Anmeldung nach Hausbesuchen, **nie ihr Wortlaut**. Aufgaben zeigt sie in „Mein Tag“
+  mit Link auf Praxis → Hausbesuche, nur mit dem Recht „Hausbesuche“ der Basis; abgehakt wird dort.
 - `telefon/pc-telefon.json` (Basis → Telefon, 0644): `{"format": 1, "telefone": {"<PC>": "<Nebenstelle>"}}` – alle Zuordnungen; sobald es die Datei
   gibt, gilt nur sie (nicht mehr „@<PC>“ in `plaetze.json` des Moduls).
   Freiwillig `"pc_telefone": {"<PC>": "<Name>"}`: Diese Rechner sind selbst das Telefon („Dieser Rechner ist das Telefon“). Das Modul legt je Rechner eine

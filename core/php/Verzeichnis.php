@@ -1040,6 +1040,21 @@ final class Verzeichnis {
         $db->commit();
     }
 
+    /** Fehlende Anschrift eines Patienten nachtragen (Hausbesuch). Steht inzwischen eine da, bleibt sie; geändert wird sie nur am Eintrag selbst. */
+    public static function anschriftSetzen(int $rid, string $anschrift, string $wer): void {
+        $e = self::eintrag($rid);
+        $neu = self::anschrift(preg_replace('/\s*,\s*(?=(D-)?\d{5}\s)/u', "\n", $anschrift));
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es im Verzeichnis nicht mehr.');
+        if ($neu === '') throw new \InvalidArgumentException('Bitte eine Anschrift eintragen.');
+        if ((string)$e['anschrift'] !== '') throw new \InvalidArgumentException('Inzwischen ist eine Anschrift eingetragen. Bitte dort ändern.');
+        $db = self::schreiben();
+        $jetzt = time();
+        $db->beginTransaction();
+        $db->prepare('UPDATE patienten SET anschrift = ?, geaendert = ? WHERE rid = ?')->execute([$neu, $jetzt, $rid]);
+        self::vermerk($db, $rid, $wer, 'Anschrift eingetragen', $jetzt);
+        $db->commit();
+    }
+
     /** Heim ($feld heim) oder Wohnbereich (heim_bereich) gibt es nicht mehr: nur der Verweis verschwindet, nie der Patient. */
     private static function bewohnerLoesen(\PDO $db, string $feld, int $id, string $wer): void {
         if ($id <= 0) return;

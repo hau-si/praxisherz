@@ -314,6 +314,7 @@ final class Web {
         if ($r->path === '/verwaltung/zeiten') return $this->zeiten($r, $get);
         if (str_starts_with($r->path, '/verwaltung/patienten')) return $this->patienten($r, $get);
         if (str_starts_with($r->path, '/verwaltung/recall')) return $this->recall($r, $get);
+        if (str_starts_with($r->path, '/verwaltung/hausbesuche')) return $this->hausbesuche($r, $get);
         if ($r->path === '/verwaltung/texte') return $this->texte($r, $get);
         if ($r->path === '/patienten/wahl' && $get) return $this->patientenWahl($r);
         if ($r->path === '/verwaltung/zeiten/aushang.pdf' && $get) return $this->aushangPdf($r);
@@ -582,6 +583,7 @@ final class Web {
                         if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Diese Einstellung kann nur ein Admin ändern.', 403);
                         if (trim($r->field('bestaetigung', 40)) !== PatientenSeite::LOESCHEN_TEXT) throw new \InvalidArgumentException('Zum Löschen bitte genau „' . PatientenSeite::LOESCHEN_TEXT . '“ eintippen.');
                         Verzeichnis::loeschen();
+                        if (is_file($this->config->dataDir . '/hausbesuche.sqlite')) $this->hausbesuchBuch()->leeren();
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-patienten-geloescht', '');
                         $this->flash('Alle Patienten gelöscht.');
                         return Response::redirect($p . '?ansicht=einstellungen');
@@ -750,6 +752,117 @@ final class Web {
         else $body = $seite->start();
         $recall->merken();
         return Response::html(V::page('Recall', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => RecallSeite::werkzeuge($ansicht)]), $fehler ? 422 : 200);
+    }
+
+    // ---- Hausbesuche (Praxis → Hausbesuche; Recht „core:hausbesuche“, MFA vorgewählt) ----------------------------------
+
+    private function darfHausbesuche(): bool { return in_array('hausbesuche', $this->users->basisRechte((int)$this->session['user_id']), true); }
+
+    private function hausbesuchBuch(): Hausbesuche { return new Hausbesuche($this->db, new Zeiten($this->db), $this->config->dataDir); }
+
+    private function hausbesuche(Request $r, bool $get): Response {
+        if (!$this->darfHausbesuche()) throw new Problem('Für die Hausbesuche fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
+        $p = HausbesuchSeite::PFAD;
+        $h = $this->hausbesuchBuch();
+        $zugang = $this->users->access((int)$this->session['user_id']);
+        $tel = $zugang[self::TEL_MODUL] ?? null;
+        $recall = $this->darfRecall() && is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null;
+        $seite = new HausbesuchSeite($h, (string)$this->session['csrf'], $tel !== null && ($tel['admin'] || in_array('waehlen', $tel['rights'], true)), $this->darfPatienten(), $recall, array_keys($zugang));
+        if ($get && $r->path === $p . '/druck') return Response::html($seite->druck($r->get('ansicht', 10), $this->config->practice));
+        if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
+        $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
+        $ansicht = $get ? $r->get('ansicht', 20) : '';
+        $id = (int)($get ? $r->get('id', 12) : $r->field('id', 12));
+        $rid = (int)($get ? $r->get('rid', 12) : $r->field('rid', 12));
+        $neu = $get && $r->get('neu', 2) === '1';
+        $fehler = null; $eingabe = [];
+        if (!$get) {
+            [$aktion, $wert] = explode(':', $r->field('aktion', 30), 2) + [1 => ''];
+            $still = $r->field('still', 1) === '1';          // im Hintergrund gespeichert bzw. sortiert (core.js): JSON statt Weiterleitung
+            // Zurück zur Liste, mit „Rückgängig“ für genau diesen Schritt; in der Adresse stehen nur Kennung und Fassung
+            $dann = fn(int $id, int $fassung, array $q = []): Response => Response::redirect($p . '?' . http_build_query($q + ($fassung > 0 ? ['rueck' => $id . '.' . $fassung] : [])));
+            try {
+                $schon = $aktion === 'erledigt' && ($h->besuch($id)['stand'] ?? '') === 'erledigt';          // Doppelklick oder zweites Gerät: nur Bescheid sagen
+                if (!$schon && in_array($aktion, ['speichern', 'erledigt', 'tag'], true) && isset($r->post['grund'])) $h->speichern($id, $r->post, is_array($r->post['vorher'] ?? null) ? $r->post['vorher'] : []);
+                switch ($aktion) {
+                    case 'speichern':
+                        if ($still) return Response::json(['ok' => true, 'vorher' => Hausbesuche::vorher($r->post)]);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?id=' . $id);
+                    case 'erledigt':
+                        $o = $h->erledigen($id, $wer);
+                        $this->audit->write((string)$this->session['login'], 'hausbesuch-erledigt', '');
+                        if ($o['fassung'] === 0) $this->flash('Der Besuch war schon erledigt.');
+                        if ($schon && trim($r->field('danach', 1000)) !== '' && ($h->besuch($id)['danach'] ?? '') === '') $h->danachSetzen($id, $r->field('danach', 1000));          // am zweiten Gerät eingetragen: nicht verlieren
+                        return $dann($id, $o['fassung']);
+                    case 'tag':
+                        $wahl = $wert !== '' ? $wert : $r->field('wert', 12);
+                        $o = $h->tagSetzen($id, match ($wahl) { 'datum' => $r->field('datum', 12) ?: throw new \InvalidArgumentException('Bitte einen Tag wählen.'), 'ohne' => '', default => $wahl });
+                        return $dann($id, $o[0], $wert !== '' ? ['id' => $id] : []);
+                    case 'tag-alle':
+                        $n = $h->tagAlle(array_map('intval', explode(',', $r->field('ids', 2000))), 'heute');
+                        $this->flash($n === 1 ? '1 Besuch steht jetzt bei heute.' : $n . ' Besuche stehen jetzt bei heute.');
+                        return Response::redirect($p);
+                    case 'zurueck':
+                        $this->flash($h->zurueck($id, (int)$r->field('fassung', 9)));
+                        return Response::redirect($p . ($h->besuch($id) ? '?id=' . $id . ($h->besuch($id)['stand'] === 'offen' ? '' : '&ansicht=erledigt') : ''));
+                    case 'weg': return $dann($id, $h->loeschen($id));
+                    case 'oeffnen':
+                        $h->oeffnen($id);
+                        $this->flash('Der Besuch steht wieder bei heute.');
+                        return Response::redirect($p . '?id=' . $id);
+                    case 'danach':
+                        $h->danachSetzen($id, $r->field('danach', 1000));
+                        $this->flash(trim($r->field('danach', 1000)) !== '' ? 'Die Aufgabe steht bei der Anmeldung.' : 'Gespeichert.');
+                        return Response::redirect($p);
+                    case 'danach-erledigt': return $dann($id, $h->danachErledigt($id, $wer));
+                    case 'anschrift':
+                        if (!$this->darfPatienten()) throw new Problem('Dafür fehlt das Recht auf das Verzeichnis (Einrichtung → Benutzer und Gruppen).', 403);
+                        $b = $h->besuch($id) ?? throw new \InvalidArgumentException('Diesen Besuch gibt es nicht mehr.');
+                        Verzeichnis::anschriftSetzen((int)$b['rid'], $r->field('anschrift', 300), $wer);
+                        $this->flash('Anschrift im Verzeichnis eingetragen.');
+                        return Response::redirect($p . '?id=' . $id);
+                    case 'neu':
+                        $wahl = $r->field('wert', 10);
+                        $o = $h->vormerken($rid, ['tag' => match ($wahl) { 'datum' => $r->field('datum', 12) ?: throw new \InvalidArgumentException('Bitte einen Tag wählen.'), 'ohne' => '', default => $wahl }] + $r->post, $wer);
+                        $this->flash($o['neu'] ? 'Vorgemerkt.' : 'Für diesen Patienten war schon ein Besuch vorgemerkt. Der Grund ist ergänzt.');
+                        return Response::redirect($p . '?id=' . $o['id']);
+                    case 'dazunehmen':
+                        $o = $h->vormerken($rid, ['tag' => $r->field('wert', 12), 'grund' => 'Fällig: ' . implode(', ', $recall?->faelligVon([$rid])[$rid] ?? ['Kontrolle'])], $wer);
+                        return $dann($o['id'], $o['fassung']);
+                    case 'ort': case 'reihe':
+                        $orte = array_column($h->uebersicht()[$r->field('abschnitt', 10)] ?? [], 'ort');
+                        if ($aktion === 'reihe') $orte = array_values(array_intersect($r->list('orte'), $orte));
+                        elseif (($i = array_search($r->field('ort', 200), $orte, true)) !== false) {
+                            $j = max(0, min(count($orte) - 1, $i + ($r->field('wohin', 6) === 'hoch' ? -1 : 1)));
+                            [$orte[$i], $orte[$j]] = [$orte[$j], $orte[$i]];
+                        }
+                        $h->reihenfolge($orte);
+                        return $still ? Response::json(['ok' => true]) : Response::redirect($p);
+                    case 'einstellungen':
+                        $h->einstellungenSpeichern($r->post);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?ansicht=einstellungen');
+                    default: throw new Problem('Unbekannte Aktion.', 400);
+                }
+            } catch (\InvalidArgumentException $e) {
+                if ($still) return Response::json(['error' => $e->getMessage()], 422);
+                $fehler = $e->getMessage();
+                $eingabe = array_filter($r->post, 'is_string');
+                if ($aktion === 'einstellungen') $ansicht = 'einstellungen';
+                $neu = $aktion === 'neu';
+            }
+        } else $h->aufraeumen();
+        if ($ansicht === 'einstellungen') $body = $seite->einstellungen($eingabe);
+        elseif ($neu) {
+            if ($get && $rid > 0 && ($da = $h->offenFuer($rid))) { $this->flash('Für diesen Patienten ist schon ein Besuch vorgemerkt.'); return Response::redirect($p . '?id=' . $da['id']); }
+            $body = $seite->neu($rid, $get ? $r->get('q', 100) : '', $eingabe);
+        } else {
+            $rueck = [];
+            if ($get && preg_match('/^(\d{1,12})\.(\d{1,9})$/D', $r->get('rueck', 24), $m)) $rueck = $h->rueckLeiste((int)$m[1], (int)$m[2]);
+            $body = $seite->start($id, $ansicht, $rueck, $eingabe);
+        }
+        return Response::html(V::page('Hausbesuche', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => HausbesuchSeite::werkzeuge($neu ? 'neu' : $ansicht)]), $fehler ? 422 : 200);
     }
 
     private function zeiten(Request $r, bool $get, ?string $fehler = null, ?array $eingabe = null): Response {
@@ -1642,7 +1755,8 @@ final class Web {
         $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'name' => (string)($ich['display'] ?? ''), 'farbe' => $this->users->farbe($uid), 'sitzung' => $sitzung, 'karte' => $karte, 'ton' => $this->tonAn($uid), 'basis' => $this->users->basisRechte($uid)] + ($rechte ? ['rechte' => $rechte] : []);
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
-        if (in_array('recall', $this->users->basisRechte($uid), true)) $out['recall'] = (int)$this->db->setting('recall.zahl');
+        if (in_array('recall', $out['basis'], true)) $out['recall'] = (int)$this->db->setting('recall.zahl');
+        if (in_array('hausbesuche', $out['basis'], true)) $out['hausbesuche'] = Hausbesuche::stand($this->db)['heute'];
         if ($admin) {
             $h = $this->menuHints();
             $out['zaehler'] = $h['zaehler'];
@@ -2237,6 +2351,7 @@ final class Web {
         try { $rollen = array_filter($this->printerRoles()); } catch (\Throwable) { /* ohne Zuordnung */ }
         $seite = new StartSeite($this->db, (string)$this->session['login'], $admin, $rollen, $this->printers, $this->connections, $this->backup, $this->system);
         if ($admin || in_array('zeiten', $this->users->basisRechte($uid), true)) $seite->schliessung = $this->schliessungsstand(new Zeiten($this->db), $uid);
+        if ($this->darfHausbesuche()) $seite->hausbesuche = Hausbesuche::stand($this->db);
         $body = $seite->html($meldet);
         if ($admin) try {
             $platte = ($this->system ?? new SystemStatus())->read()['disk'];
@@ -5099,7 +5214,8 @@ final class Web {
             || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), is_string($json['csrf'] ?? null) ? $json['csrf'] : '')) {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
-        $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'), $this->darfRecall() ? fn(): ?Recall => is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null : null, $this->nurGdt(...));
+        $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'), $this->darfRecall() ? fn(): ?Recall => is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null : null, $this->nurGdt(...),
+            $this->darfHausbesuche() ? $this->hausbesuchBuch(...) : null);
         $wer = ($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
         // Nur die Übersicht der Basis nennt den Eintrag über seine Kennung (ihr Patient steht fest, auch ohne Nummer); Module immer über den Patienten
         $rid = $modul === 'core' && is_int($json['rid'] ?? null) ? $json['rid'] : 0;
@@ -5841,7 +5957,7 @@ final class Web {
         if (!$fragt && $module && min(array_column($module, 'zeit')) < time() - UebersichtSeite::FRISCH) {
             try { $o->refresh(); $fragt = true; } catch (Problem) { /* die letzten Angaben genügen */ }
         }
-        $s = new UebersichtSeite($module, $this->connections, $this->backup?->status(), (string)$this->session['csrf'], $this->mailReady());
+        $s = new UebersichtSeite($module, $this->connections, $this->backup?->status(), (string)$this->session['csrf'], $this->mailReady(), is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->einstellungen()['behalten'] : null);
         $a = Response::html(V::page('Übersichten', $s->body($ansicht, $fragt), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $s->werkzeuge($ansicht)]));
         // Kurz warten und einmal neu laden, damit frisch Geändertes gleich stimmt.
         return $fragt && ($r->query['neu'] ?? '') === '' ? $a->with('Refresh', '4; url=/verwaltung/uebersichten?ansicht=' . $ansicht . '&neu=1') : $a;
@@ -6374,7 +6490,7 @@ final class Web {
         foreach ($meta as $k => $m) $meta[$k]['todo'] = $m['settings'] !== null ? count(array_keys($offen, $m['settings'], true)) : 0;
         return ['apps' => $apps, 'appmeta' => $meta, 'settings' => $settings, 'login' => $this->session['login'], 'name' => (string)($this->session['display'] ?? ''), 'farbe' => $this->users->farbe((int)$this->session['user_id']), 'admin' => $admin, 'csrf' => $this->session['csrf'],
             'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']) || ($this->req !== null && $this->kartenBrowser($this->req)), 'ton' => $this->tonAn((int)$this->session['user_id']),
-            'basis' => $this->users->basisRechte((int)$this->session['user_id']), 'recall' => $this->darfRecall() ? (int)$this->db->setting('recall.zahl') : 0,
+            'basis' => $this->users->basisRechte((int)$this->session['user_id']), 'recall' => $this->darfRecall() ? (int)$this->db->setting('recall.zahl') : 0, 'hausbesuche' => $this->darfHausbesuche() ? Hausbesuche::stand($this->db)['heute'] : 0,
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
             'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
     }

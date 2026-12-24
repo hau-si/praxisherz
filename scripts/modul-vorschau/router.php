@@ -22,7 +22,15 @@ if ($path === '/patienten/karte') {
         $r->briefMeldungen();
         return $r;
     };
-    $karte = new Praxisherz\Core\PatientenKarte(true, true, $recall);
+    // Hausbesuche nur, wenn es den Ordner gibt (tests/browser/test_hausbesuche.py)
+    $besuche = !is_dir("$daten/hausbesuche") ? null : static function () use ($daten): Praxisherz\Core\Hausbesuche {
+        date_default_timezone_set('Europe/Berlin');
+        Praxisherz\Core\Bereiche::$wurzel = "$daten/hausbesuche/spool";
+        $db = new Praxisherz\Core\Database("$daten/hausbesuche");
+        $db->migrate();
+        return new Praxisherz\Core\Hausbesuche($db, new Praxisherz\Core\Zeiten($db), "$daten/hausbesuche");
+    };
+    $karte = new Praxisherz\Core\PatientenKarte(true, true, $recall, null, $besuche);
     header('Content-Type: application/json');
     $rid = ($ein['modul'] ?? '') === 'core' && is_int($ein['rid'] ?? null) ? $ein['rid'] : 0;
     try {

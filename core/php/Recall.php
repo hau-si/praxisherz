@@ -729,6 +729,14 @@ final class Recall {
         return $o;
     }
 
+    /** Fällige Anlässe dieser Patienten (Hausbesuche: Bewohner des Heims): rid => Namen. @param list<int> $rids @return array<int, list<string>> */
+    public function faelligVon(array $rids, ?string $heute = null): array {
+        $o = [];
+        foreach (array_chunk(array_map('intval', $rids), 400) as $teil) foreach ($this->alle('SELECT x.rid, x.zusatz, a.name FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.rid IN (' . implode(',', $teil) . ")
+            AND x.stand = 'offen' AND x.faellig <= " . self::DRAN . ' ORDER BY x.faellig, x.id', [$heute ?? Zeiten::heute()]) as $x) $o[(int)$x['rid']][] = trim($x['name'] . ' ' . self::zusatz((string)$x['zusatz']));
+        return $o;
+    }
+
     /**
      * Schritt an der Patientenkarte: erledigt | offen (zurücknehmen). Der Eintrag muss zu diesem Patienten gehören. War er schon so (doppelter Klick, zweiter PC,
      * Karte von vorhin), geschieht nichts, und es gibt nichts zurückzunehmen. @return array{string, bool} Meldung, hat dieser Klick etwas geändert?
