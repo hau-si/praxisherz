@@ -136,7 +136,8 @@ class Kontaktliste(unittest.TestCase):
                 feld = pg.locator('.pk-kl-feld')
                 feld.get_by_role('checkbox', name='EKG in Ruhe schreiben').click()
                 feld.locator('li.zu', has_text='EKG in Ruhe schreiben').wait_for()
-                self.assertEqual((pg.locator('.pk-kl-zahl').inner_text(), self.stand()['1']['stand']), ('1', 'offen'))      # das Dokument hat noch einen offenen Punkt
+                pg.locator('.pk-kl-zahl').get_by_text('1', exact=True).wait_for()      # der Haken steht sofort da, die Zahl erst nach der Antwort
+                self.assertEqual(self.stand()['1']['stand'], 'offen')      # das Dokument hat noch einen offenen Punkt
                 feld.get_by_role('checkbox', name='Blutdruck messen').click()
                 pg.locator('.pk-kl-zahl').wait_for(state='hidden')
                 self.assertEqual((self.stand()['1']['stand'], pg.evaluate('window.phListen.at(-1).stand')), ('erledigt', 'erledigt'))
