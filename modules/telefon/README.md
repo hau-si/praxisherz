@@ -74,6 +74,12 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
 - **Wiedervorlage:** „Morgen wieder vorlegen“ legt ein Anliegen mit einem Klick auf den nächsten Praxistag (geschlossene Tage und Wochenenden ohne
   Sprechzeiten werden übersprungen); über den Pfeil Tag, Ziel (alle, Arbeitsplatz aus Aufgaben, Person) und Notiz. Bis dahin Reiter „Später“; im Modul
   Aufgaben erscheint unter „Mein Tag“ nur die Zahl mit Link hierher. Ruft der Patient vorher noch einmal vergeblich an, steht das Anliegen gleich wieder unter „Neu“.
+- **Für den nächsten Kontakt:** „Auf die Liste“ neben „Erledigt“ legt ein Anliegen mit einem Klick auf die Liste des Patienten (gehört der Basis, Recht „Patienten“;
+  bei „dringend“ mit Rückfrage). Das Anliegen bleibt im Telefon und wartet unter „Später“ mit der Marke „Auf der Liste“. Wird der Punkt dort abgehakt, ist es hier erledigt
+  (der Name steht unter „Bearbeitung“); „Zurückholen“, „Rückgängig“ oder das Löschen des Punkts bringen es zurück. Eine Antwort vom Arzt, eine unzustellbare E-Mail, ein
+  vergeblicher Anruf, eine fällige Wiedervorlage oder „dringend“ holen es vorher nach vorn; liegt es beim Arzt, wartet eine ungelesene Antwort oder kam eine E-Mail nicht an,
+  bleibt es auch nach dem Abhaken offen. Wer es hier erledigt oder löscht, muss den Punkt nicht abhaken: Etwa eine Minute später
+  nimmt ihn die nächste geöffnete Seite „Anliegen“ still von der Liste. Ist der Patient nur vermutet, bestätigt ihn ein Klick auf „Patient stimmt“.
 - **Rücksprache mit dem Arzt:** Ein Anliegen geht mit einer Frage an eine Ärztin oder einen Arzt (Knopf „Arzt fragen“, Reiter „Beim Arzt“, Hinweis in der Seitenleiste);
   die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat. Kurzantworten senden mit einem Tipp und lassen sich kurz zurücknehmen; die Texte stehen unter
   Einstellungen → Anliegen → Rückfragen. Fehlt die gefragte Person heute (Modul Personal), sieht die Vertretung die Frage, ohne Eintrag alle Ärztinnen und Ärzte. Wer wen vertritt, steht einmal für Rückfragen und Briefe unter Einrichtung → Benutzer und Gruppen → Vertretung.
@@ -106,7 +112,7 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
 - **Rückrufliste „Hat aufgelegt“:** Wer niemanden erreicht und nichts aufspricht, wird ein Anliegen – eines je Person mit der Zahl der Anrufe, mehrfache Anrufe
   weiter oben. Hat der Patient (oder dieselbe Nummer) schon ein offenes Anliegen, steht der Anruf dort („hat zusätzlich 2-mal angerufen“). Ist das nicht
   eindeutig (Familie, Pflegeheim), gibt es nur einen Hinweis mit „Zusammenlegen“. Kommt ein Gespräch zustande, erledigt sich der Eintrag von selbst –
-  außer er liegt beim Arzt, auf Wiedervorlage oder wartet mit einer ungelesenen Antwort. Wer nach
+  außer er liegt beim Arzt, auf Wiedervorlage, steht auf der Liste für den nächsten Kontakt oder wartet mit einer ungelesenen Antwort. Wer nach
   wenigen Sekunden auflegt, hat sich meist verwählt und steht nur in der Tagesliste, bis er noch einmal anruft; außerhalb der Telefonzeiten ebenso. Ein- und
   ausschalten: Einstellungen → Rückrufe → Rückrufliste (nur Admin).
 - **Rezept fertig mit einem Klick:** Ist der Patient sicher und eine Handynummer da, schickt „SMS: Rezept ist fertig“ den Text, der darunter schon zu lesen ist,

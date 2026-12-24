@@ -847,3 +847,87 @@
     if (an && l.scrollWidth > l.clientWidth) l.scrollLeft = an.offsetLeft - l.offsetLeft - (l.clientWidth - an.offsetWidth) / 2;
   });
 })();
+
+// „Auf die Liste“ für den nächsten Kontakt: Die Liste selbst gehört der Patientenkarte (core.js, Ereignis ph-liste, Praxisherz.liste). Hier die Marken am Dokument und
+// in der Liste links sowie derselbe Vorschlag noch einmal beim Vidieren (oben, im Lesemodus und unter dem Brief), vorher änderbar.
+(function () {
+  'use strict';
+  var P = window.Praxisherz, karte = null, zuvor = null, lauf = null, alle = function (was, tun) { Array.prototype.forEach.call(document.querySelectorAll(was), tun); };
+  if (!P || !P.liste) return;
+
+  document.addEventListener('ph-liste', function (e) {
+    var id = e.detail.vorgang, da = e.detail.stand === 'offen', fremd = document.querySelector('[data-dk-listefremd]');
+    if (!id || !e.target.closest('.dk-pk')) return;
+    karte = e.target;
+    // Laut Datei steht das Dokument auf einer Liste, auf der dieses Patienten aber nicht: der Patient wurde inzwischen geändert
+    var woanders = fremd && (zuvor === null ? e.detail.stand === '' : !fremd.hidden && !da);
+    if (fremd) fremd.hidden = !woanders;
+    if (zuvor !== null || !woanders) alle('[data-dk-aufliste="' + CSS.escape(id) + '"]', function (m) { m.hidden = !da && !woanders; });
+    zuvor = da;
+    alle('[data-dk-nk]', function (k) {
+      k.hidden = da;
+      if (da) zu(k);
+    });
+  });
+
+  /** Offen ersetzt das Feld den Knopf: „Auf die Liste“ steht nie zweimal da. */
+  function zu(k) { var b = k.querySelector('[data-dk-nkauf]'); k.querySelector('.dk-nkfeld').hidden = true; b.hidden = false; b.setAttribute('aria-expanded', 'false'); }
+
+  /** Vorschlag als Felder, dieselben Klassen wie an der Karte. Steht womöglich im Formular „Gesehen“: Die Felder haben keinen Namen, Enter setzt auf die Liste. */
+  function bauen(k) {
+    var v = JSON.parse(karte.getAttribute('data-pk-liste') || '{}'), texte = v.auswahl && v.auswahl.length ? v.auswahl : [v.text || ''], feld = k.querySelector('.dk-nkfeld'), paare = [];
+    var knopf = document.createElement('button'), ab = document.createElement('button'), melden = document.createElement('p');
+    feld.replaceChildren();
+    texte.forEach(function (t, n) {
+      var z = document.createElement('div'), i = document.createElement('input'), c = null;
+      z.className = 'kl-wahl'; i.value = t; i.maxLength = 200; i.autocomplete = 'off'; i.className = 'dk-nktext'; i.setAttribute('aria-label', texte.length > 1 ? 'Punkt ' + (n + 1) : 'Text');
+      if (texte.length > 1) {
+        c = document.createElement('input'); c.type = 'checkbox'; c.checked = true; c.setAttribute('aria-label', 'Auswählen: ' + t); z.appendChild(c);
+        i.addEventListener('input', function () { c.checked = true; });
+      }
+      z.appendChild(i); feld.appendChild(z); paare.push([c, i]);
+    });
+    knopf.type = 'button'; knopf.className = 'button primary mit-icon'; knopf.appendChild(P.symbol('plus')); knopf.appendChild(document.createTextNode('Auf die Liste'));
+    if (v.dringend) knopf.setAttribute('data-frage', 'Dringend. Trotzdem erst beim nächsten Kontakt?');
+    melden.className = 'dk-klein dk-nkmeldung'; melden.setAttribute('role', 'alert');
+    ab.type = 'button'; ab.className = 'button secondary'; ab.textContent = 'Abbrechen'; ab.addEventListener('click', function () { zu(k); k.querySelector('[data-dk-nkauf]').focus(); });
+    feld.appendChild(knopf); feld.appendChild(ab); feld.appendChild(melden);
+    knopf.addEventListener('click', function () {
+      var gewaehlt = paare.filter(function (p) { return (!p[0] || p[0].checked) && p[1].value.trim(); }).map(function (p) { return p[1].value; });
+      if (!gewaehlt.length) { paare[0][1].focus(); return; }
+      knopf.disabled = true; melden.textContent = '';
+      lauf = P.liste(karte, 'liste-neu', {texte: gewaehlt, woher: v.woher || ''}).then(function (ok) {
+        lauf = null; knopf.disabled = false;
+        if (!ok) melden.textContent = 'Nicht auf der Liste. Bitte noch einmal versuchen.';
+        return ok;
+      });
+    });
+    feld.onkeydown = function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zu(k); k.querySelector('[data-dk-nkauf]').focus(); }
+      else if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (!e.repeat) knopf.click(); }
+    };
+    return paare[0][1];
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-dk-nkauf]'), k = b && b.closest('[data-dk-nk]');
+    if (!k || !karte) return;
+    var auf = k.querySelector('.dk-nkfeld').hidden;
+    alle('[data-dk-nk]', zu);
+    if (!auf) return;
+    var erstes = bauen(k);
+    k.querySelector('.dk-nkfeld').hidden = false; b.hidden = true; b.setAttribute('aria-expanded', 'true');
+    erstes.focus({preventScroll: true}); erstes.select(); k.querySelector('.dk-nkfeld').scrollIntoView({block: 'nearest'});
+  });
+
+  // „Gesehen“ blättert weiter: vorher einen laufenden Schritt abwarten; ein offenes Feld einmal melden, statt das Getippte still zu verwerfen
+  document.addEventListener('submit', function (e) {
+    var f = e.target, k = document.querySelector('[data-dk-nk]:has(.dk-nkfeld:not([hidden]))');
+    if (!f.matches('#dk-gesehen, #dk-gesehen-lesen')) return;
+    if (lauf) { e.preventDefault(); e.stopImmediatePropagation(); var mit = e.submitter; lauf.then(function (ok) { if (ok) f.requestSubmit(mit); }); return; }
+    if (!k || k.dkGesagt) return;
+    e.preventDefault(); e.stopImmediatePropagation(); k.dkGesagt = true;
+    k.querySelector('.dk-nkmeldung').textContent = 'Steht noch nicht auf der Liste. „Gesehen“ geht jetzt ohne weiter.';
+    k.scrollIntoView({block: 'nearest'}); k.querySelector('.button.primary').focus({preventScroll: true});
+  }, true);
+})();

@@ -353,7 +353,14 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-wv-klein { font-size: 12px; margin: 8px 0 0; }
 .tf-wv-hinweis { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #e6eefb; border: 1px solid #b7d3ef; color: #1f4f82; border-radius: 12px; padding: 9px 12px; margin: 0 0 12px; font-size: 14px; }
 .tf-wv-hinweis > span { flex: 1; min-width: 0; }
+.tf-wv-hinweis > span > small { display: block; font-size: 13px; }
+/* Über die Liste „Für den nächsten Kontakt“ erledigt: statt der Schritte nur „Wieder öffnen“; ein offenes Schreibfeld bleibt, damit nichts Getipptes verschwindet */
+.tf-aktionen > button[data-tf-auf-liste][hidden] { display: none; }
+.tf-wieder { display: none; margin: 0 0 12px; }
+.tf-vorgang.tf-zu .tf-wieder { display: block; }
+.tf-vorgang.tf-zu > .tf-gerade + div > :not(.tf-wieder, .tf-schreiben, .notice, .error) { display: none; }
 .tf-wv-hinweis form { margin: 0; }
+.tf-wv-hinweis[hidden] { display: none; }
 .tf-wv-hinweis.dran { background: #fff8e6; border-color: #ecd28a; color: #6b4d00; }
 /* Patient wie in den anderen Modulen: die Karte der Basis ohne Hülle über dem Anliegen (Wahl des Nutzers 19.12.2026) */
 .tf-detail > .tf-patient.mit-karte { background: none; border: 0; border-radius: 0; padding: 0; margin: 0 0 12px; }

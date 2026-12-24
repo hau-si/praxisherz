@@ -566,6 +566,17 @@ PraxisherzKarte::eintrag($zeit, 'Sono Abdomen', ['text' => 'von Carla', 'stand' 
   `patientKarte()` zusätzlich `'besuch' => ['grund' => …, 'dringend' => bool]`, zeigt die Karte den Knopf „Hausbesuch“ (ein Klick = heute); `vorgang` und `wohnt` gehen mit. Ein schon vorgemerkter Besuch steht
   an jeder Karte als Link; am Vorgang dann „Grund ergänzen“ und „Auf heute“. Schritte `besuch`, `besuch-heute` {grund, dringend, vorgang, heim, bereich}, `besuch-zurueck` {kennung, fassung}. Je Patient gibt es
   höchstens einen offenen Besuch. Weg zurück zum Vorgang: `Hausbesuche::QUELLEN` (heute `telefon` und `dokumente`) – ein weiteres Modul dort eintragen.
+- **Liste „Für den nächsten Kontakt“** gehört der Basis (`Kontaktliste`): `verzeichnis.liste` = {offen, punkte, recall, druck, besuch}, nur mit dem Recht „Patienten“, sonst `null`. Die Karte zeichnet sie allein
+  (ein Element mit der Zahl offener Punkte, ein Klick klappt auf). Übergibt ein Modul an `patientKarte()` zusätzlich zu `vorgang`
+  `'liste' => ['text' => …, 'woher' => …, 'dringend' => bool, 'aendern' => bool, 'auswahl' => [Text, …], 'eigener' => bool]`, legt „Auf die Liste“ den Punkt zu diesem Vorgang mit einem Klick an.
+  `text` höchstens 200 Zeichen; `woher` (höchstens 60, freiwillig) steht als Herkunft darunter, sonst „Anliegen“ bzw. „Dokument“; `dringend` fragt vorher nach; `aendern` öffnet den Text zum Ändern,
+  `auswahl` (ab zwei) lässt einzelne wählen und ändern; `eigener` = das Modul hat selbst einen Knopf „Auf die Liste“ (er ruft `Praxisherz.liste`), die Karte zeigt dann nur „Liste“ mit der Zahl. Ändert das Modul das Attribut `data-pk-liste` im Browser, gilt gleich der neue Text. `ohne: ['liste']` blendet das Element aus.
+  Aus `telefon` steht ein Vorgang höchstens einmal offen, aus `dokumente` jeder Text einmal; wird er bei einem anderen Patienten daraufgesetzt, ziehen alle seine offenen Punkte mit Text und Datum von der Liste des früheren um. Weg zurück: `Kontaktliste::QUELLEN` – ein weiteres Modul dort eintragen.
+  Im Browser: Ereignis `ph-liste` an der Karte (steigt auf) nach dem Laden und nach jedem Schritt, `detail` = {vorgang, offen: Zahl beim Patienten, stand: `offen`|`erledigt`|``}; `Praxisherz.liste(karte, 'liste-weg')` nimmt
+  den Vorgang der Karte von der Liste (auch von der eines anderen Patienten), `Praxisherz.liste(karte, 'liste-neu', {text | texte, woher})` setzt ihn darauf (Promise, `true` = geklappt, `false` auch ohne Recht).
+  `Praxisherz.listeWeg(modul, csrf, vorgang)` nimmt einen im Modul abgeschlossenen Vorgang still von der Liste, ohne Karte, Patient und Leiste. Schritt `liste-aendern` {kennung, text, faellig, vorher: {text, faellig}}:
+  Übernommen wird nur, was sich von `vorher` unterscheidet; hat jemand dasselbe Feld inzwischen geändert, kommt eine Meldung. Maßgeblich für den Stand im Modul ist die Datei
+  `kontaktliste.json` (unten, Ordner `arbeitsplatz`).
 - **Notizzettel** gehören der Basis (Verzeichnis, Tabelle `notizen`): `POST /patienten/karte` mit `aktion` `notiz` {text, sendung} bzw. `notiz-weg` {kennung}. Die Antwort nennt im Feld `verzeichnis` `notizen` und
   `uebersicht` (Adresse); beides zeigt die Karte in jedem Modul, nur mit dem Recht auf das Verzeichnis.
 
@@ -791,6 +802,12 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   Anfrage nach einer Änderung (`FesteEintraege::nachziehen`). Im Formular: `select[data-fest-wahl="name telefon …"]` mit `option[data-fest]` (core.js füllt und sperrt die Felder).
 - `tasks/hausbesuche.json` (Basis → Aufgaben, 0644): `{"format": 1, "danach": 2}` – Zahl der offenen Aufgaben für die Anmeldung nach Hausbesuchen, **nie ihr Wortlaut**. Aufgaben zeigt sie in „Mein Tag“
   mit Link auf Praxis → Hausbesuche, nur mit dem Recht „Hausbesuche“ der Basis; abgehakt wird dort.
+- `telefon/kontaktliste.json`, `dokumente/kontaktliste.json` (Basis → Modul, 0644, bei jedem Schritt neu): `{"format": 1, "vorgaenge": {"<Kennung>": {"stand": "offen"|"erledigt", "marke": "12.3", "zeit": <Unix>, "wer": "<Name>"}}}` –
+  welche Vorgänge des Moduls auf der Liste „Für den nächsten Kontakt“ stehen, **nie Text oder Patient**. `wer` = Person der Praxis, die abgehakt hat (nur bei `erledigt`). Abgehakte stehen 30 Tage darin.
+  **Fehlt eine Kennung, steht der Vorgang nicht (mehr) auf der Liste** (gelöscht, zurückgeholt, Patient gelöscht): Was das Modul als „auf der Liste“ führt, kommt dann nach vorn, damit nichts verschwindet; das gilt auch,
+  wenn die Datei fehlt. Nicht lesbar oder kein gültiges JSON ⇒ nichts ändern. `marke` ändert sich mit jedem Schritt: Das Modul merkt sich die zuletzt verarbeitete und handelt je Marke einmal
+  (sonst würde ein dort wieder geöffneter Vorgang erneut erledigt). Auf `erledigt` kann mit neuer Marke wieder `offen` folgen („Rückgängig“).
+  Die Zahl vor dem Punkt in `marke` wächst mit jedem neuen Punkt: Nennt `erledigt` eine kleinere als zuletzt gesehen, wurde nur der neuere Punkt zurückgenommen – dann nichts erledigen.
 - `telefon/pc-telefon.json` (Basis → Telefon, 0644): `{"format": 1, "telefone": {"<PC>": "<Nebenstelle>"}}` – alle Zuordnungen; sobald es die Datei
   gibt, gilt nur sie (nicht mehr „@<PC>“ in `plaetze.json` des Moduls).
   Freiwillig `"pc_telefone": {"<PC>": "<Name>"}`: Diese Rechner sind selbst das Telefon („Dieser Rechner ist das Telefon“). Das Modul legt je Rechner eine

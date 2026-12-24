@@ -89,6 +89,12 @@ class Vorlagen(unittest.TestCase):
         conf = (VORLAGEN / 'php-fpm-core.conf').read_text()
         self.assertIn('/var/spool/praxisherz/arbeitsplatz/', conf)
 
+    def test_recall_dienst_darf_an_die_module_melden(self):
+        # Der Dienst räumt auch Hausbesuche und „Für den nächsten Kontakt“ auf und schreibt danach deren Stand an die Module
+        rw = re.search(r'^ReadWritePaths=(.*)$', (VORLAGEN / 'praxisherz-recall.service').read_text(), re.M).group(1).split()
+        for m in ('tasks', 'telefon', 'dokumente'):
+            self.assertIn(f'-/var/spool/praxisherz/arbeitsplatz/{m}', rw)
+
     def test_php_darf_status_lesen(self):
         text = (VORLAGEN / 'php-fpm-core.conf').read_text()
         basedir = re.search(r'^php_admin_value\[open_basedir\] = (.*)$', text, re.M).group(1).split(':')

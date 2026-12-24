@@ -2428,6 +2428,18 @@ def _offen(vorgang: str) -> bool:
     return any((o / d / f'{vorgang}.json.enc').is_file() for d in ('', 'text'))
 
 
+def _auf_der_liste(ordner: Path) -> set[str]:
+    """Abgeschlossene Anliegen, deren Punkt „Für den nächsten Kontakt“ in der Basis noch offen steht: Sie bleiben, bis der Browser ihn weggenommen hat."""
+    out = set()
+    for p in ordner.glob('*.stand.json') if ordner.is_dir() else []:
+        try:
+            if json.loads(p.read_text(encoding='utf-8'))['liste']['stand'] == 'offen':
+                out.add(p.name.split('.')[0])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return out
+
+
 def pflege(now: float | None = None) -> int:
     """Protokolle älter als 7 Tage und liegengebliebene Empfangsdateien löschen; Wahlprotokolle auf WAHLPROTOKOLL_TAGE kürzen."""
     now = now or time.time()
@@ -2464,9 +2476,10 @@ def pflege(now: float | None = None) -> int:
                 pass
     for folder, days in ((AST / 'log', LOG_KEEP_DAYS), (AST / 'spool' / 'fax-empfang', 2), (KZF_DATA / 'vorgaenge' / 'erledigt', ERLEDIGT_TAGE),
                          (KZF_DATA / 'vorgaenge' / 'papierkorb', ERLEDIGT_TAGE)):
+        bleibt = _auf_der_liste(folder) if folder.parent.name == 'vorgaenge' else set()
         for p in folder.glob('*') if folder.is_dir() else []:
             try:
-                if p.is_file() and not p.is_symlink() and p.stat().st_mtime < now - days * 86400:
+                if p.is_file() and not p.is_symlink() and p.stat().st_mtime < now - (30 if p.name.split('.')[0] in bleibt else days) * 86400:
                     p.unlink()
                     removed += 1
             except OSError:

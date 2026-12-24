@@ -13,8 +13,11 @@ final class PatientenKarte {
      * @param (\Closure(): ?Recall)|null $recall nur mit dem Recht auf den Recall; liefert ihn erst, wenn er gebraucht wird (null = noch nie benutzt)
      * @param \Closure():bool|null $nurGdt Praxis ohne Aufruf aus T2med über FHIR: Neue Kontaktdaten trägt jemand in T2med von Hand ein (Hinweis statt Frage)
      * @param (\Closure(): Hausbesuche)|null $besuche nur mit dem Recht „Hausbesuche“
+     * @param (\Closure(bool): ?Kontaktliste)|null $liste „Für den nächsten Kontakt“; false = nur lesen (null, solange noch nie etwas auf einer Liste stand)
+     * @param list<string>|null $module Module, die diese Person öffnen darf (Links an den Punkten der Liste); null = alle
      */
-    public function __construct(private bool $darf, private bool $fragebogen, private ?\Closure $recall = null, private ?\Closure $nurGdt = null, private ?\Closure $besuche = null) {}
+    public function __construct(private bool $darf, private bool $fragebogen, private ?\Closure $recall = null, private ?\Closure $nurGdt = null, private ?\Closure $besuche = null,
+        private ?\Closure $liste = null, private ?array $module = null) {}
 
     /** @return array<string,mixed>|null null = kein Recht oder kein sicherer Treffer */
     public function stand(array $patient): ?array {
@@ -54,6 +57,8 @@ final class PatientenKarte {
         if (!$this->darf) throw new \InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Einrichtung → Benutzer und Gruppen).');
         $patient = is_array($in['patient'] ?? null) ? $in['patient'] : [];
         if ($in['aktion'] === 'anlegen') return $this->vonHand($patient, $wer);
+        // Ein Modul nimmt seinen abgeschlossenen Vorgang nebenbei von der Liste (Praxisherz.listeWeg): ohne Patient, der Vorgang genügt
+        if ($in['aktion'] === 'liste-weg' && $rid === 0 && $patient === []) return $this->vorgangWeg($in);
         $e = $rid > 0 ? Verzeichnis::eintrag($rid) : Verzeichnis::sicher($patient);
         if ($rid > 0 && (!$e || $e['art'] !== 'patient' || !self::passt($e, $patient))) throw new \InvalidArgumentException('Dieser Patient wurde inzwischen geändert oder gelöscht. Bitte die Seite neu laden.');
         if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Der Patient steht nicht eindeutig im Verzeichnis.');
@@ -84,6 +89,8 @@ final class PatientenKarte {
                 if (($h->offenFuer($rid)['id'] ?? 0) !== $id) throw new \InvalidArgumentException('Der Besuch wurde inzwischen geändert.');
                 $text = $h->zurueck($id, is_int($in['fassung'] ?? null) ? $in['fassung'] : 0);
                 break;
+            case 'liste-neu': case 'liste-recall': case 'liste-erledigt': case 'liste-offen': case 'liste-aendern': case 'liste-warten': case 'liste-loeschen': case 'liste-weg': case 'liste-zurueck':
+                return $this->listenSchritt($in, $rid, $wer) + ['verzeichnis' => $this->beschreiben($e)];
             case 'notiz-weg':
                 $text = Verzeichnis::notizEntfernen($rid, is_scalar($in['kennung'] ?? null) ? (int)$in['kennung'] : 0, $wer) ? 'Notiz entfernt.' : 'Die Notiz war schon entfernt.';
                 break;
@@ -160,6 +167,66 @@ final class PatientenKarte {
         try { return $this->besuche ? ($this->besuche)()->fuerKarte($rid) : null; } catch (\PDOException) { return null; }
     }
 
+    /** „Für den nächsten Kontakt“: was darauf steht, fällige Erinnerungen zum Dazunehmen, Wege zu Hausbesuch und Druck; null = hier nicht eingerichtet. */
+    public function listeStand(int $rid): ?array {
+        if (!$this->darf || !$this->liste) return null;
+        try { $punkte = ($this->liste)(false)?->punkte($rid, $this->module) ?? []; } catch (\PDOException) { return null; }
+        $da = array_column($punkte, 'quelle');
+        $recall = array_values(array_filter($this->erinnerungen($rid), static fn(array $r): bool => $r['art'] === 'faellig' && !in_array('recall:' . $r['id'], $da, true)));
+        $b = $this->besuch($rid);
+        return ['offen' => count(array_filter($punkte, static fn(array $p): bool => !$p['zu'])), 'punkte' => $punkte, 'recall' => array_map(static fn(array $r): array => ['id' => $r['id'], 'text' => $r['text']], $recall),
+            'druck' => PatientenSeite::PFAD . '/liste-druck?id=' . $rid, // Ein schon vorgemerkter Besuch steht an der Karte; hier nur der Weg, einen zu planen
+            'besuch' => $b === null || $b['offen'] ? null : ['text' => 'Hausbesuch planen', 'link' => HausbesuchSeite::PFAD . '?neu=1&rid=' . $rid]];
+    }
+
+    private function vorgangWeg(array $in): array {
+        $l = $this->liste ? ($this->liste)(false) : null;
+        return ['meldung' => $l?->vorgangWeg((string)$in['modul'], is_string($in['vorgang'] ?? null) ? $in['vorgang'] : '') ? 'Von der Liste genommen.' : 'Steht nicht mehr auf der Liste.'];
+    }
+
+    /** Meldung nach dem Abhaken: was dabei im Modul geschieht bzw. noch offen ist. @param array{modul:string, kennung:string, rid:int} $q Kontaktliste::quelle() */
+    public function erledigtText(array $q): string {
+        if ($q['modul'] === 'telefon') return 'Abgehakt, auch im Telefon.';
+        $noch = $q['modul'] === 'recall' && array_filter($this->erinnerungen($q['rid']), static fn(array $r): bool => (string)$r['id'] === $q['kennung'] && $r['art'] === 'faellig');
+        return $noch ? 'Erledigt. Im Recall noch fällig.' : 'Erledigt.';
+    }
+
+    /** Meldung nach „Auf die Liste“ (dazu). */
+    private static function dazuText(Kontaktliste $l, array $in, string $modul): string {
+        $mit = $l->umgezogen;
+        if ($mit > 0) return 'Steht auf der Liste für den nächsten Kontakt. ' . ($mit === 1 ? 'Ein weiterer Punkt kam' : $mit . ' weitere Punkte kamen') . ' vom früheren Patienten mit.';
+        if ($modul === 'telefon' && $in['aktion'] === 'liste-neu') return 'Auf der Liste. Das Anliegen wartet unter „Später“.';
+        return $l->neu > 1 ? $l->neu . ' Punkte stehen auf der Liste für den nächsten Kontakt.' : 'Steht auf der Liste für den nächsten Kontakt.';
+    }
+
+    /** Schritt an der Liste: liste-neu (text | texte, faellig, vorgang, woher) | liste-recall, -erledigt, -offen, -warten, -loeschen (kennung) | liste-aendern (kennung, text, faellig, vorher) | liste-weg (vorgang) | liste-zurueck (schritte, vorgang). */
+    private function listenSchritt(array $in, int $rid, string $wer): array {
+        $l = $this->liste ? ($this->liste)(true) : null;
+        if (!$l) throw new \InvalidArgumentException('Die Liste ist hier nicht verfügbar.');
+        $id = is_int($in['kennung'] ?? null) ? $in['kennung'] : 0;
+        $modul = is_string($in['modul'] ?? null) ? $in['modul'] : '';
+        $vorgang = is_string($in['vorgang'] ?? null) ? $in['vorgang'] : '';
+        if ($in['aktion'] === 'liste-zurueck') return ['meldung' => $l->zurueck(is_array($in['schritte'] ?? null) ? $in['schritte'] : [], $rid, $modul, $vorgang)];
+        if ($in['aktion'] === 'liste-recall') {
+            $r = array_values(array_filter($this->erinnerungen($rid), static fn(array $r): bool => $r['id'] === $id && $r['art'] === 'faellig'))[0] ?? throw new \InvalidArgumentException('Diese Erinnerung ist nicht mehr fällig.');
+            $o = $l->dazu($rid, ['text' => mb_substr($r['name'], 0, Kontaktliste::TEXT_MAX), 'modul' => 'recall', 'kennung' => (string)$id], $wer);
+        } else $o = match ($in['aktion']) {
+            'liste-neu' => $l->dazu($rid, array_intersect_key($in, ['text' => 1, 'texte' => 1, 'faellig' => 1, 'woher' => 1]) + ['modul' => $vorgang !== '' ? $modul : '', 'kennung' => $vorgang], $wer),
+            'liste-erledigt' => $l->erledigen($id, $wer, $rid),
+            'liste-offen' => $l->oeffnen($id, $rid),
+            'liste-aendern' => $l->aendern($id, array_intersect_key($in, ['text' => 1, 'faellig' => 1]), $rid, is_array($in['vorher'] ?? null) ? $in['vorher'] : []),
+            'liste-warten' => $l->warten($id, $rid),
+            'liste-loeschen' => $l->loeschen($id, $rid),
+            'liste-weg' => $l->vorgangWeg($modul, $vorgang),
+        };
+        $s = Verzeichnis::rueckSekunden();
+        $da = ['liste-neu' => 'Steht schon auf der Liste.', 'liste-recall' => 'Steht schon auf der Liste.', 'liste-erledigt' => 'Das war schon erledigt.', 'liste-weg' => 'Steht nicht mehr auf der Liste.'];
+        return ['meldung' => !$o ? ($da[$in['aktion']] ?? 'Gespeichert.') : match ($in['aktion']) {
+                'liste-neu', 'liste-recall' => self::dazuText($l, $in, $vorgang !== '' ? $modul : ''),
+                'liste-erledigt' => $this->erledigtText($l->quelle($id)), 'liste-offen' => 'Wieder offen.', 'liste-warten' => 'Wartet weitere vier Wochen.', 'liste-loeschen' => 'Von der Liste gelöscht.', 'liste-weg' => 'Von der Liste genommen.', default => 'Gespeichert.' },
+            'rueckgaengig' => $o && $s > 0 ? ['aktion' => 'liste-zurueck', 'schritte' => $o, 'vorgang' => $vorgang, 'sekunden' => $s] : null];
+    }
+
     private function beschreiben(array $e): array {
         $tag = static fn(int $z): string => $z > 0 ? date('d.m.Y', $z) : '';
         $schriftlich = Verzeichnis::ohneRueckfrage($e);
@@ -203,7 +270,7 @@ final class PatientenKarte {
             'abrechnung' => Verzeichnis::abrechnungGefragt($e) ? self::abrechnung($alle['abrechnung']) : null,
             'link' => PatientenSeite::PFAD . '?id=' . (int)$e['rid'], 'uebersicht' => PatientenSeite::uebersichtAdresse((int)$e['rid']),
             'recall' => $this->recall ? RecallSeite::PFAD . '?neu=1&rid=' . (int)$e['rid'] : '',
-            'erinnerungen' => $this->erinnerungen((int)$e['rid']), 'besuch' => $this->besuch((int)$e['rid']),
+            'erinnerungen' => $this->erinnerungen((int)$e['rid']), 'besuch' => $this->besuch((int)$e['rid']), 'liste' => $this->listeStand((int)$e['rid']),
             'notizen' => array_map(static fn(array $n): array => ['id' => (int)$n['nid'], 'text' => (string)$n['text'], 'wer' => (string)$n['wer'], 'wann' => date('d.m.Y', (int)$n['zeit'])], Verzeichnis::notizen((int)$e['rid'])),
             'mail' => ['marke' => $marke, 'kurz' => $schriftlich ? 'E-Mail' : $marke, 'stufe' => $stufe, 'text' => $text . ($grund !== '' ? ' – letzter Versuch: ' . $grund : ''),
                 'seit' => $schriftlich || $ein !== '' ? $tag((int)$e['einw_zeit']) : ($angefragt > 0 ? $tag($angefragt) : ''), 'quelle' => $ein !== '' && $ein !== 'geschickt' ? $quelle : '',

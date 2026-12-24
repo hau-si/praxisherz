@@ -333,7 +333,7 @@ check(str_contains($p->body, 'data-ph-oeffnet="') && str_contains($p->body, '600
 check(str_contains($p->body, 'href="/verwaltung/patienten?id=' . $mia . '&amp;ansicht=uebersicht"'), 'Liste führt zur Übersicht');
 $u = $b->get('/verwaltung/patienten?id=' . $mia . '&ansicht=uebersicht');
 check($u->status === 200 && str_contains($u->body, 'data-ph-uebersicht="' . $mia . '"') && str_contains($u->body, 'Noch offen') && str_contains($u->body, 'Notiz oder Aufgabe') && str_contains($u->body, 'Zuletzt') && str_contains($u->body, 'href="/verwaltung/patienten?id=' . $mia . '"')
-    && str_contains($u->body, 'data-pk-ohne="offen notiz uebersicht"') && !str_contains($u->body, 'class="vz-zeile') && !str_contains($u->body, 'data-unsicher'), 'Übersicht: ' . $u->status);
+    && str_contains($u->body, 'data-pk-ohne="offen notiz uebersicht liste"') && !str_contains($u->body, 'class="vz-zeile') && !str_contains($u->body, 'data-unsicher'), 'Übersicht: ' . $u->status);
 check(!preg_match('#(?:href|action)="[^"]*(?:Mia|Muster|6001|2003)#', $u->body), 'keine Patientendaten in Adressen');
 check($b->get('/verwaltung/patienten?id=99999999&ansicht=uebersicht')->status === 404, 'unbekannter Eintrag');
 $fest = Verzeichnis::speichern(0, ['name' => 'Labor Beispiel', 'telefon' => '030 5550199'], 'fest', 'Test');

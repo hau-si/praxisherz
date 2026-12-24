@@ -472,6 +472,11 @@ final class Web {
                 return Response::json(['ok' => false, 'fehler' => $e->getMessage()], 422);
             }
         }
+        if ($r->path === $p . '/liste-druck' && $get) {          // „Für den nächsten Kontakt“ zum Mitnehmen; in der Adresse nur die Kennung
+            $e = Verzeichnis::eintrag((int)$r->get('id', 12));
+            if (!$e || $e['art'] !== 'patient') throw new Problem('Diesen Patienten gibt es im Verzeichnis nicht mehr.', 404);
+            return Response::html(PatientenSeite::listeDruck($e, $this->listenBuch(false)?->punkte((int)$e['rid'], null, true) ?? [], $this->config->practice));
+        }
         if ($r->path === $p . '/auskunft' && $get) return $this->auskunftPdf((int)$r->get('id', 12), (int)$r->get('a', 12));
         if ($r->path === $p . '/auskunft') return $this->auskunftTeil($r, $wer);
         if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
@@ -532,6 +537,7 @@ final class Web {
                     case 'loeschen':
                         Verzeichnis::entfernen($rid, $wer);
                         $this->besucheAufraeumen();
+                        $this->listenBuch(false)?->aufraeumen();
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eintrag-geloescht', '');
                         $this->flash('Gelöscht.');
                         return Response::redirect($ziel);
@@ -563,6 +569,7 @@ final class Web {
                         $regel = Verzeichnis::regeln()['abweichend'];
                         $erg = Verzeichnis::abgleich(true, $r->field('wahl', 10) ?: ($regel !== 'fragen' ? $regel : 't2med'), $r->field('fehlende', 2) === '1', $wer);
                         $this->besucheAufraeumen();
+                        $this->listenBuch(false)?->aufraeumen();
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eingelesen', (string)$erg['zeilen']);
                         $this->flash('Eingelesen: ' . $erg['neu'] . ' neu, ' . $erg['geaendert'] . ' geändert.' . ($erg['ersetzt'] > 0 ? ' Bei ' . $erg['ersetzt'] . ($erg['ersetzt'] === 1 ? ' Patientennummer' : ' Patientennummern') . ' steht jetzt eine andere Person, die früheren Angaben sind entfernt.' : ''));
                         return Response::redirect($p);
@@ -580,6 +587,19 @@ final class Web {
                         Verzeichnis::einstellungenSpeichern($r->post);
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?ansicht=einstellungen');
+                    case 'liste-einst':
+                        Kontaktliste::einstellungenSpeichern($this->db, $r->post);
+                        $this->listenBuch(false)?->merken();
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?ansicht=einstellungen#kontaktliste');
+                    case 'liste-warten': case 'liste-erledigt':          // Seite „Überfällig“; in der Adresse stehen nur Kennung und Fassung
+                        $lid = (int)$r->field('id', 12);
+                        $o = $aktion === 'liste-warten' ? $this->listenBuch()->warten($lid) : $this->listenBuch()->erledigen($lid, $wer);
+                        if (!$o) $this->flash('Das war schon erledigt.');
+                        return Response::redirect($p . '?ansicht=ueberfaellig' . ($o ? '&rueck=' . $o[0][0] . '.' . $o[0][1] : ''));
+                    case 'liste-zurueck':
+                        $this->flash($this->listenBuch()->zurueck([[(int)$r->field('id', 12), (int)$r->field('fassung', 9)]]));
+                        return Response::redirect($p . '?ansicht=ueberfaellig');
                     case 'regeln':
                         if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Diese Einstellung kann nur ein Admin ändern.', 403);
                         Verzeichnis::regelnSpeichern($r->post);
@@ -590,6 +610,7 @@ final class Web {
                         if (trim($r->field('bestaetigung', 40)) !== PatientenSeite::LOESCHEN_TEXT) throw new \InvalidArgumentException('Zum Löschen bitte genau „' . PatientenSeite::LOESCHEN_TEXT . '“ eintippen.');
                         Verzeichnis::loeschen();
                         if (is_file($this->config->dataDir . '/hausbesuche.sqlite')) $this->hausbesuchBuch()->leeren();
+                        $this->listenBuch(false)?->leeren();
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-patienten-geloescht', '');
                         $this->flash('Alle Patienten gelöscht.');
                         return Response::redirect($p . '?ansicht=einstellungen');
@@ -603,7 +624,7 @@ final class Web {
                 $apOffen = $aid;
                 $r = new Request('GET', $p, array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid > 0 ? (string)$rid : '', 'neu' => $rid > 0 ? '' : ($aktion === 'speichern' ? '1' : ''),
                     'b' => $aktion === 'bereich-speichern' && $bidF > 0 ? (string)$bidF : '', 'bneu' => $aktion === 'bereich-speichern' && $bidF === 0 ? '1' : '',
-                    'ansicht' => in_array($aktion, ['einstellungen', 'pruefung', 'regeln', 'alle-loeschen', 'import-anwenden', 'versliste-anwenden'], true) ? (in_array($aktion, ['import-anwenden', 'versliste-anwenden'], true) ? 'pruefen' : 'einstellungen') : '']));
+                    'ansicht' => in_array($aktion, ['liste-warten', 'liste-erledigt', 'liste-zurueck'], true) ? 'ueberfaellig' : (in_array($aktion, ['einstellungen', 'pruefung', 'regeln', 'liste-einst', 'alle-loeschen', 'import-anwenden', 'versliste-anwenden'], true) ? (in_array($aktion, ['import-anwenden', 'versliste-anwenden'], true) ? 'pruefen' : 'einstellungen') : '')]));
             }
         }
         $ansicht = $r->get('ansicht', 20);
@@ -612,11 +633,17 @@ final class Web {
         if ($ansicht === 'pruefen' && Verzeichnis::importOffen()) {
             try { $body = Verzeichnis::importArt() === 'recall' ? $seite->einlesen($st) : (isset(Verzeichnis::VERSLISTE[Verzeichnis::importArt()]) ? $seite->pruefenVers(Verzeichnis::versListe()) : $seite->pruefen(Verzeichnis::abgleich())); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
         } elseif ($ansicht === 'einlesen' || $ansicht === 'pruefen') $body = $seite->einlesen($st);
-        elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($st, array_values($this->patientenNutzer()));
+        elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($st, array_values($this->patientenNutzer()), Kontaktliste::einstellungen($this->db));
+        elseif ($ansicht === 'ueberfaellig') {
+            $l = $this->listenBuch(false);
+            $rueck = $l && $get && preg_match('/^(\d{1,12})\.(\d{1,9})$/D', $r->get('rueck', 24), $m) ? $l->rueckLeiste((int)$m[1], (int)$m[2]) : [];
+            if ($rueck['erledigt'] ?? false) $rueck['text'] = $this->kartenBasis()->erledigtText($l->quelle($rueck['id']));
+            $body = $seite->ueberfaellig($l?->ueberfaellig(array_keys($this->users->access((int)$this->session['user_id']))) ?? [], $rueck, Kontaktliste::einstellungen($this->db)['wochen']);
+        }
         elseif ($ansicht === 'uebersicht') {
             $eintrag = Verzeichnis::eintrag((int)$r->get('id', 12));
             if (!$eintrag || $eintrag['art'] !== 'patient') throw new Problem('Diesen Patienten gibt es im Verzeichnis nicht mehr.', 404);
-            $body = $seite->uebersicht($eintrag);
+            $body = $seite->uebersicht($eintrag, $this->kartenBasis()->listeStand((int)$eintrag['rid']));
         } else {
             $id = (int)$r->get('id', 12);
             $eintrag = $id > 0 ? Verzeichnis::eintrag($id) : null;
@@ -630,7 +657,7 @@ final class Web {
             $body = $seite->liste($d);
         }
         return Response::html(V::page($ansicht === 'uebersicht' ? 'Patient' : 'Verzeichnis', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis',
-            ['werkzeuge' => PatientenSeite::werkzeuge($ansicht === 'uebersicht' ? '' : $ansicht, $art), 'breit' => true]), $fehler ? 422 : 200);
+            ['werkzeuge' => PatientenSeite::werkzeuge($ansicht === 'uebersicht' ? '' : $ansicht, $art, Kontaktliste::stand($this->db)), 'breit' => true]), $fehler ? 422 : 200);
     }
 
     /** Unterschrift der Auskunft am Pad anbieten? Nur mit Modul Signatur, gemeldetem Pad und dem Recht, dort Vorgänge anzulegen. */
@@ -770,6 +797,9 @@ final class Web {
     /** Patienten gelöscht oder andere Person hinter der Nummer: ihre Besuche, Gründe und Aufgaben gehen gleich mit (der Dienst räumt nur einmal am Tag auf). */
     private function besucheAufraeumen(): void { if (is_file($this->config->dataDir . '/hausbesuche.sqlite')) $this->hausbesuchBuch()->aufraeumen(); }
 
+    /** Listen „Für den nächsten Kontakt“; $anlegen = false: null, solange noch nie etwas darauf stand. */
+    private function listenBuch(bool $anlegen = true): ?Kontaktliste { return $anlegen || is_file($this->config->dataDir . '/kontaktliste.sqlite') ? new Kontaktliste($this->db, $this->config->dataDir) : null; }
+
     private function hausbesuchBuch(): Hausbesuche { return new Hausbesuche($this->db, new Zeiten($this->db), $this->config->dataDir); }
 
     private function hausbesuche(Request $r, bool $get): Response {
@@ -779,7 +809,7 @@ final class Web {
         $zugang = $this->users->access((int)$this->session['user_id']);
         $tel = $zugang[self::TEL_MODUL] ?? null;
         $recall = $this->darfRecall() && is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null;
-        $seite = new HausbesuchSeite($h, (string)$this->session['csrf'], $tel !== null && ($tel['admin'] || in_array('waehlen', $tel['rights'], true)), $this->darfPatienten(), $recall, array_keys($zugang));
+        $seite = new HausbesuchSeite($h, (string)$this->session['csrf'], $tel !== null && ($tel['admin'] || in_array('waehlen', $tel['rights'], true)), $this->darfPatienten(), $recall, array_keys($zugang), $this->kartenBasis()->listeStand(...));
         if ($get && $r->path === $p . '/druck') return Response::html($seite->druck($r->get('ansicht', 10), $this->config->practice));
         if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
@@ -872,6 +902,9 @@ final class Web {
         } else {
             $rueck = [];
             if ($get && preg_match('/^(\d{1,12})\.(\d{1,9})$/D', $r->get('rueck', 24), $m)) $rueck = $h->rueckLeiste((int)$m[1], (int)$m[2]);
+            // Was auf der Liste noch offen ist, bleibt nach dem Besuch stehen; das sagt die Leiste
+            if (($rueck['art'] ?? '') === 'erledigt' && ($b = $h->besuch($rueck['id'])) && ($n = $this->darfPatienten() ? (int)$this->listenBuch(false)?->offen((int)$b['rid']) : 0) > 0)
+                $rueck['text'] .= $n === 1 ? ' 1 Punkt bleibt auf der Liste für den nächsten Kontakt.' : " $n Punkte bleiben auf der Liste für den nächsten Kontakt.";
             $body = $seite->start($id, $ansicht, $rueck, $eingabe);
         }
         return Response::html(V::page('Hausbesuche', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => HausbesuchSeite::werkzeuge($neu ? 'neu' : $ansicht)]), $fehler ? 422 : 200);
@@ -2375,6 +2408,7 @@ final class Web {
         $seite = new StartSeite($this->db, (string)$this->session['login'], $admin, $rollen, $this->printers, $this->connections, $this->backup, $this->system);
         if ($admin || in_array('zeiten', $this->users->basisRechte($uid), true)) $seite->schliessung = $this->schliessungsstand(new Zeiten($this->db), $uid);
         if ($this->darfHausbesuche()) $seite->hausbesuche = Hausbesuche::stand($this->db);
+        if ($this->darfPatienten()) $seite->kontaktliste = Kontaktliste::stand($this->db);
         $body = $seite->html($meldet);
         if ($admin) try {
             $platte = ($this->system ?? new SystemStatus())->read()['disk'];
@@ -5263,6 +5297,13 @@ final class Web {
         return Response::json(['ok' => true, 'auftrag' => $id, 'platz' => $platz['name']]);
     }
 
+    /** Teil der Basis an der Patientenkarte mit dem, was diese Person darf. */
+    private function kartenBasis(): PatientenKarte {
+        return new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'), $this->darfRecall() ? fn(): ?Recall => is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null : null, $this->nurGdt(...),
+            $this->darfHausbesuche() ? $this->hausbesuchBuch(...) : null,
+            $this->listenBuch(...), array_keys($this->users->access((int)$this->session['user_id'])));
+    }
+
     /**
      * Patientenkarte der Module (core.js, docs/MODUL-SCHNITTSTELLE.md „Patientenkarte“): POST /patienten/karte mit {modul, csrf, patient} und der CSRF-Marke
      * des Moduls (wie „Akte öffnen“). Der Patient steht nur im Körper der Anfrage, nie in der Adresse und nie im Protokoll.
@@ -5278,8 +5319,7 @@ final class Web {
             || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), is_string($json['csrf'] ?? null) ? $json['csrf'] : '')) {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
-        $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'), $this->darfRecall() ? fn(): ?Recall => is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null : null, $this->nurGdt(...),
-            $this->darfHausbesuche() ? $this->hausbesuchBuch(...) : null);
+        $karte = $this->kartenBasis();
         $wer = ($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
         // Nur die Übersicht der Basis nennt den Eintrag über seine Kennung (ihr Patient steht fest, auch ohne Nummer); Module immer über den Patienten
         $rid = $modul === 'core' && is_int($json['rid'] ?? null) ? $json['rid'] : 0;
@@ -6021,7 +6061,8 @@ final class Web {
         if (!$fragt && $module && min(array_column($module, 'zeit')) < time() - UebersichtSeite::FRISCH) {
             try { $o->refresh(); $fragt = true; } catch (Problem) { /* die letzten Angaben genügen */ }
         }
-        $s = new UebersichtSeite($module, $this->connections, $this->backup?->status(), (string)$this->session['csrf'], $this->mailReady(), is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->einstellungen()['behalten'] : null);
+        $s = new UebersichtSeite($module, $this->connections, $this->backup?->status(), (string)$this->session['csrf'], $this->mailReady(), is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->einstellungen()['behalten'] : null,
+            is_file($this->config->dataDir . '/kontaktliste.sqlite') ? Kontaktliste::einstellungen($this->db)['behalten'] : null);
         $a = Response::html(V::page('Übersichten', $s->body($ansicht, $fragt), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $s->werkzeuge($ansicht)]));
         // Kurz warten und einmal neu laden, damit frisch Geändertes gleich stimmt.
         return $fragt && ($r->query['neu'] ?? '') === '' ? $a->with('Refresh', '4; url=/verwaltung/uebersichten?ansicht=' . $ansicht . '&neu=1') : $a;

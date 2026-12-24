@@ -38,7 +38,7 @@ final class MailAnsicht extends Ansicht {
         if ($m['anhaenge']) $l[] = count($m['anhaenge']) . (count($m['anhaenge']) === 1 ? ' Anhang' : ' Anhänge');
         return '<a class="vg-zeile dk-zeile dk-mzeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '" draggable="true" data-dk-mail="' . (int)$d['id'] . '"' . ($aktiv ? ' aria-current="true"' : '') . '>'
             . '<span class="vg-zeile-kopf"><span><strong>' . dk_h($d['absender'] !== '' ? $d['absender'] : 'Unbekannter Absender') . '</strong><small>' . dk_h($d['betreff'] !== '' ? $d['betreff'] : '(ohne Betreff)') . '</small></span>'
-            . '<small>' . dk_h(self::kurz((int)$d['eingang'])) . '</small></span>' . ($l ? '<small>' . dk_h(self::infozeile($l)) . '</small>' : '') . ($dringend ? '<span class="vg-marken"><span class="tag err">Dringend</span></span>' : '') . '</a>';
+            . '<small>' . dk_h(self::kurz((int)$d['eingang'])) . '</small></span>' . ($l || Liste::offen((int)$d['id']) ? '<small>' . dk_h(self::infozeile($l)) . self::aufListe((int)$d['id'], $l ? ' · ' : '') . '</small>' : '') . ($dringend ? '<span class="vg-marken"><span class="tag err">Dringend</span></span>' : '') . '</a>';
     }
 
     /** Ordnerbaum links: jeder Eintrag ist Ziel zum Ablegen (data-dk-ziel). */

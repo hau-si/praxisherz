@@ -30,7 +30,16 @@ if ($path === '/patienten/karte') {
         $db->migrate();
         return new Praxisherz\Core\Hausbesuche($db, new Praxisherz\Core\Zeiten($db), "$daten/hausbesuche");
     };
-    $karte = new Praxisherz\Core\PatientenKarte(true, true, $recall, null, $besuche);
+    // Liste „Für den nächsten Kontakt“ nur, wenn es den Ordner gibt (tests/browser/test_kontaktliste.py); Stand für die Module in kontaktliste/spool/<modul>
+    $liste = !is_dir("$daten/kontaktliste") ? null : static function (bool $anlegen) use ($daten): ?Praxisherz\Core\Kontaktliste {
+        date_default_timezone_set('Europe/Berlin');
+        if (!$anlegen && !is_file("$daten/kontaktliste/kontaktliste.sqlite")) return null;
+        Praxisherz\Core\Bereiche::$wurzel = "$daten/kontaktliste/spool";
+        $db = new Praxisherz\Core\Database("$daten/kontaktliste");
+        $db->migrate();
+        return new Praxisherz\Core\Kontaktliste($db, "$daten/kontaktliste");
+    };
+    $karte = new Praxisherz\Core\PatientenKarte(true, true, $recall, null, $besuche, $liste);
     header('Content-Type: application/json');
     $rid = ($ein['modul'] ?? '') === 'core' && is_int($ein['rid'] ?? null) ? $ein['rid'] : 0;
     try {
@@ -154,6 +163,7 @@ if ($modul === 'telefon') {
     require_once $root . '/core/php/modul/Praxisherz.php';
     $GLOBALS['tf_test_modul'] = new PraxisherzModul('telefon', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
     // Seite „Anrufe“: erfundener Stand statt der Verbindung zur Anlage (ein Gespräch, ein Telefon klingelt, zwei Wartende).
+    $listeSpool = $daten . '/kontaktliste/spool/telefon';      // vor bootstrap.php merken: es belegt $daten womöglich neu
     require_once $root . '/modules/telefon/src/bootstrap.php';
     PraxisherzTelefon\Anrufe::$ami = static fn(string $name, array $felder): array => match ($name) {
         'DeviceStateList' => [['event' => 'DeviceStateChange', 'device' => 'PJSIP/201', 'state' => 'INUSE'], ['event' => 'DeviceStateChange', 'device' => 'PJSIP/202', 'state' => 'RINGING'],
@@ -164,6 +174,8 @@ if ($modul === 'telefon') {
             ['event' => 'QueueEntry', 'queue' => 'praxis', 'position' => '2', 'calleridnum' => '0301234581', 'wait' => '21']],
         default => [['response' => 'Success']],
     };
+    // Stand der Liste „Für den nächsten Kontakt“ (tests/browser/test_liste_telefon.py), wenn es den Ordner gibt
+    if (is_dir($listeSpool)) PraxisherzTelefon\Anrufe::$basisOrdner = $listeSpool;
 }
 if ($modul === 'homepage') {
     // Öffnungszeiten der Basis aus $daten/verbindungen/homepage.json (von init.php erfunden)
@@ -193,6 +205,9 @@ if ($modul === 'dokumente') {
     if (($_GET['als'] ?? '') === 'carla') $_SERVER = ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'eingang'] + $_SERVER;
     else $_SERVER['PRAXISHERZ_NAME'] = 'Dr.%20med.%20Erika%20Beispiel';
     $GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
+    $listeSpool = $daten . '/kontaktliste/spool/dokumente';      // vor bootstrap.php merken: es belegt $daten womöglich neu
+    require_once $root . '/modules/dokumente/src/bootstrap.php';
+    if (is_dir($listeSpool)) PraxisherzDokumente\Liste::$ordner = $listeSpool;
 }
 if ($modul === 'sono') {
     // ?als=carla = MFA (nur Aufträge anlegen und Bilder ansehen), sonst Ärztin mit allen Rechten; Arbeitsplatz „Sono-Zimmer“ (erfunden)

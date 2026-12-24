@@ -136,6 +136,8 @@ const ROUTEN = [
         ['POST', '/verwaltung/patienten/einlesen?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]], ['POST', '/verwaltung/patienten/einlesen/lesen', K_ZEITEN, ['ok' => 422]],
         ['POST', '/verwaltung/patienten/privat?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]], ['POST', '/verwaltung/patienten/privat/lesen', K_ZEITEN, ['ok' => 422]],
         ['POST', '/verwaltung/patienten/hzv?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]], ['POST', '/verwaltung/patienten/hzv/lesen', K_ZEITEN, ['ok' => 422]],
+        ['GET', '/verwaltung/patienten?ansicht=ueberfaellig', K_ZEITEN], ['GET', '/verwaltung/patienten/liste-druck?id=1', K_ZEITEN, ['ok' => 404]],
+        ['POST', '/verwaltung/patienten', K_ZEITEN, ['post' => ['aktion' => 'liste-erledigt', 'id' => '999999'], 'ok' => 422]],
         ['GET', '/verwaltung/patienten/auskunft?id=1&a=1', K_ZEITEN, ['ok' => 404]], ['POST', '/verwaltung/patienten/auskunft', K_ZEITEN, ['ok' => 422]],
         ['POST', '/verwaltung/patienten', K_ZEITEN, ['post' => ['aktion' => 'auskunft-speichern', 'rid' => '999999'], 'ok' => 422]],
         ['GET', '/verwaltung/patienten/gibt-es-nicht', K_ZEITEN, ['ok' => 404]],

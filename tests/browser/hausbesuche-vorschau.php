@@ -4,7 +4,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/php/lib.php';
 require dirname(__DIR__) . '/php/browser.php';
 
-use Praxisherz\Core\{AuditLog, Auth, Bereiche, Config, Database, Hausbesuche, Modules, Passkeys, Recall, Request, Secrets, Users, Verzeichnis, Zeiten};
+use Praxisherz\Core\{AuditLog, Auth, Bereiche, Config, Database, Hausbesuche, Kontaktliste, Modules, Passkeys, Recall, Request, Secrets, Users, Verzeichnis, Zeiten};
 
 $wurzel = dirname(__DIR__, 2);
 $pfad = (string)parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
@@ -57,10 +57,21 @@ if ($neu) {
     $h->vormerken($ina, ['tag' => 'heute', 'grund' => 'Blutabnahme'], 'Carla Muster');
     $h->vormerken($ohne, ['tag' => '', 'grund' => 'Kontrolle nach dem Krankenhaus'], 'Carla Muster');
     (new Recall($env->db, new Zeiten($env->db), $dir, []))->vormerken($kai, 2, Zeiten::lang(Zeiten::heute()), 'Carla Muster');
+    if (getenv('HB_LISTE')) {          // test_kontaktliste.py: eine gefüllte Liste, eine überfällige, eine leere
+        $l = new Kontaktliste($env->db, $dir);
+        $l->dazu($erika, ['text' => 'Rezept Metoprolol erneuern', 'modul' => 'telefon', 'kennung' => 'a1', 'woher' => 'Anliegen der Tochter'], 'Carla Muster');
+        $l->dazu($erika, ['texte' => ['Neue Medikation laut Klinik eintragen', 'Blutbild kontrollieren'], 'modul' => 'dokumente', 'kennung' => '3', 'woher' => 'Brief der Kardiologie'], 'Carla Muster');
+        $l->dazu($erika, ['text' => 'Verordnung Krankengymnastik mitbringen', 'faellig' => Zeiten::plus(Zeiten::heute(), 6)], 'Carla Muster');
+        $l->dazu($udo, ['text' => 'Impfpass ansehen'], 'Carla Muster');
+        $l->dazu($max, ['text' => 'Ergebnis der Magenspiegelung besprechen', 'modul' => 'dokumente', 'kennung' => '9'], 'Carla Muster');
+        $p = new PDO("sqlite:$dir/kontaktliste.sqlite"); $p->exec('UPDATE punkte SET zeit = zeit - ' . (31 * 86400) . " WHERE rid IN ($udo, $max)"); $p = null;
+        $l->merken();
+        (new Recall($env->db, new Zeiten($env->db), $dir, []))->vormerken($erika, 2, Zeiten::lang(Zeiten::heute()), 'Carla Muster');
+    }
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     file_put_contents("$dir/cookie", (string)$b->cookie);
-    echo json_encode(['max' => $max, 'erika' => $erika, 'kai' => $kai, 'ohne' => $ohne]);
+    echo json_encode(['max' => $max, 'erika' => $erika, 'kai' => $kai, 'ohne' => $ohne, 'udo' => $udo]);
     return true;
 }
 if (!str_starts_with($pfad, '/verwaltung/') && !in_array($pfad, ['/', '/patienten/karte', '/patienten/suche', '/patienten/wahl'], true)) { http_response_code(404); header('Content-Type: application/json'); echo '{}'; return true; }

@@ -165,6 +165,24 @@ class Sichern(Umgebung):
             self.assertGreater(s['platz']['ziel']['belegt'], 0)
             self.assertEqual(s['platz']['ziel']['anzahl'], 1)
 
+    def test_datenbanken_neben_core(self):
+        # Erinnerungen, Hausbesuche und „Für den nächsten Kontakt“ liegen neben core.sqlite: als stimmige Kopie in der Sicherung, nie die laufende Datei
+        namen = ('recall.sqlite', 'hausbesuche.sqlite', 'kontaktliste.sqlite')
+        for n in namen:
+            con = sqlite3.connect(self.t / 'data/core' / n)
+            con.execute('CREATE TABLE t (v TEXT)')
+            con.execute('INSERT INTO t VALUES (?)', (n,))
+            con.commit()
+            con.close()
+        self.ready()
+        self.assertTrue(self.s.backup()['ok'])
+        out = self.restore_all()
+        for n in namen:
+            stand = out / str(self.t / 'data/sicherung/stand/core' / n).lstrip('/')
+            self.assertTrue(stand.is_file(), f'{n} fehlt in der Sicherung')
+            self.assertEqual(sqlite3.connect(stand).execute('SELECT v FROM t').fetchone()[0], n)
+            self.assertFalse((out / str(self.t / 'data/core' / n).lstrip('/')).exists(), f'{n}: laufende Datei gehört nicht in die Sicherung')
+
     def test_falsches_passwort(self):
         self.ready()
         (self.t / 'etc/praxisherz/sicherung/passwort').write_text('falsch\n')

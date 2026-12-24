@@ -220,6 +220,9 @@ final class Symbole {
      * wohnt = [heim (rid), bereich (bid oder 0), text]: Der Vorgang kommt aus diesem Heim; wohnt der Patient laut Verzeichnis nirgends, bietet die Karte
      * „Wohnt in …?“ mit einem Klick an.
      * besuch = [grund, dringend]: Die Karte bekommt den Knopf „Hausbesuch“ (Praxis → Hausbesuche); Grund und Vorgang gehen mit. Ohne diese Angabe nennt sie nur einen schon vorgemerkten.
+     * liste = [text, woher, dringend, aendern, auswahl, eigener]: „Auf die Liste“ (für den nächsten Kontakt) setzt den Vorgang mit einem Klick mit diesem Text (≤ 200 Zeichen) darauf. woher = Herkunft in Worten
+     * („Brief der Kardiologie“), dringend = vorher eine Rückfrage, aendern = Text erst zum Ändern zeigen, auswahl = mehrere Texte zum Auswählen,
+     * eigener = das Modul hat dafür selbst einen Knopf (Praxisherz.liste): Die Karte zeigt nur „Liste“ und die Zahl.
      */
     public static function patientKarte(array $p, string $knoepfe = ''): string {
         $h = static fn($s): string => htmlspecialchars((string)$s, ENT_QUOTES);
@@ -258,7 +261,18 @@ final class Symbole {
         return ' data-pk-wer="' . $h((string)json_encode(['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" data-pk-von="' . $h($modul) . '" data-pk-marke="' . $h($csrf) . '"'
             . (($p['ohne'] ?? []) ? ' data-pk-ohne="' . $h(implode(' ', (array)$p['ohne'])) . '"' : '') . ((string)($p['vorgang'] ?? '') !== '' ? ' data-pk-vorgang="' . $h((string)$p['vorgang']) . '"' : '')
             . (is_array($p['besuch'] ?? null) ? ' data-pk-besuch="' . $h((string)json_encode(['grund' => mb_substr(trim((string)($p['besuch']['grund'] ?? '')), 0, 300), 'dringend' => ($p['besuch']['dringend'] ?? false) === true], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '"' : '')
+            . (is_array($p['liste'] ?? null) ? ' data-pk-liste="' . $h((string)json_encode(self::listenText($p['liste']), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '"' : '')
             . (is_array($p['wohnt'] ?? null) ? ' data-pk-wohnt="' . $h((string)json_encode($p['wohnt'], JSON_UNESCAPED_UNICODE)) . '"' : '');
+    }
+
+    /** Vorschlag für „Auf die Liste“: ein Text je Zeile, gekürzt auf das, was die Liste annimmt (Kontaktliste::TEXT_MAX). */
+    private static function listenText(array $l): array {
+        $kurz = static function (mixed $t, int $max = 200): string {
+            $t = trim((string)preg_replace('/\s+/u', ' ', is_scalar($t) ? (string)$t : ''));
+            return mb_strlen($t) > $max ? rtrim(mb_substr($t, 0, $max - 1)) . '…' : $t;
+        };
+        $auswahl = array_values(array_unique(array_filter(array_map($kurz(...), array_slice(is_array($l['auswahl'] ?? null) ? array_values($l['auswahl']) : [], 0, 20)), 'strlen')));
+        return ['text' => $kurz($l['text'] ?? ''), 'woher' => $kurz($l['woher'] ?? '', 60), 'dringend' => ($l['dringend'] ?? false) === true, 'aendern' => ($l['aendern'] ?? false) === true, 'auswahl' => $auswahl] + (($l['eigener'] ?? false) === true ? ['eigener' => true] : []);
     }
 
     /** Knopf „Patient entfernen“ der Patientenkarte: Mülltonne mit Titel. $attr = weitere Attribute (fertiges HTML), $typ = button oder submit. */
