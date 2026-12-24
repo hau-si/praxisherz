@@ -29,7 +29,7 @@ shots = [
   ('kasse-ablage', K+'/kasse/einstellungen#s-invoice_export', 1100, 900),
   ('kasse-versand-mail', K+'/kasse/', 1440, 900), ('kasse-versand-post', K+'/kasse/', 1440, 900), ('kasse-sammelversand', K+'/kasse/', 1440, 900),
   ('kasse-igel', K+'/kasse/', 1440, 900), ('kasse-goae', K+'/kasse/', 1440, 1000), ('weg-der-rechnung', None, 1400, 690), ('architektur', None, 1600, 900),
-  ('kalender-tag', M+'/kalender/', 1440, 1160), ('kalender-woche', M+'/kalender/woche', 1440, 900), ('kalender-vergeben', M+'/kalender/vergeben', 1440, 960),
+  ('kalender-tag', M+'/kalender/', 1440, 1160), ('kalender-woche', M+'/kalender/woche', 1440, 900), ('kalender-vergeben', M+'/kalender/vergeben', 1440, 1100),
   ('terminzettel', M+'/terminzettel/', 1280, 1990),
   ('signatur-vorgaenge', M+'/signatur/', 1440, 1080), ('signatur-pads', M+'/signatur/einstellungen', 1440, 1000), ('signatur-software', M+'/signatur/einstellungen', 1440, 900),
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),

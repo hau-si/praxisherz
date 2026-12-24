@@ -2356,6 +2356,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var text = el('div', 'pk-text ph-suche'), feld = el('input'), hinweis = el('span', 'muted ph-wahl-hinweis');
       feld.type = 'search'; feld.autocomplete = 'off'; feld.setAttribute('aria-label', 'Patient im Verzeichnis suchen');
       feld.placeholder = 'Patient suchen: Name, Geburtsdatum oder Patientennummer';
+      if (o.platzhalter) { feld.title = feld.placeholder; feld.placeholder = o.platzhalter; }      // schmale Spalten: kurz, das Ausführliche beim Darüberfahren
       if (telPfad) { text.appendChild(sym('suche')); text.appendChild(feld); }
       hinweis.textContent = telPfad ? 'Oder in T2med beim Patienten aufrufen.' : 'Ohne Recht auf das Verzeichnis: Patient von Hand eingeben oder in T2med aufrufen.';
       text.appendChild(hinweis); karte.appendChild(text);
@@ -2387,14 +2388,15 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
         waehlen: function (t) { nehmen({ quelle: 'telefonbuch', vorname: t.vorname, nachname: t.nachname, geburtsdatum: t.geburt, nummer: t.nummer, geschlecht: t.geschlecht, geprueft: true }); } });
       if (suche) feld.addEventListener('input', function () { form.hidden = true; });
     }
-    function zeichnen() { var p = PH && PH.lesen(); if (p && p.quelle) gewaehlt(p); else leer(); return p && p.quelle ? p : null; }
+    // o.auslassen(p) = true: Diesen Patienten des Tabs nicht von selbst zeigen (Kalender: Sein Termin ist gerade vergeben). Für andere Module bleibt er gewählt.
+    function zeichnen() { var p = PH && PH.lesen(); if (p && (!p.quelle || (o.auslassen && o.auslassen(p)))) p = null; if (p) gewaehlt(p); else leer(); return p; }
     var start = zeichnen();
     if (start) melden(start, true);   // true = schon im Tab gewählt (nicht eben angeklickt)
     // Der Tab bekam gerade einen anderen Patienten (Zugang zu T2med abgelaufen, Eintrag geöffnet): Karte und Modul ziehen nach.
     // Zeichnet ein Modul seine Karte neu, gilt nur die jüngste Auswahl an diesem Platz.
     var ich = ziel.phWahl = {};
     document.addEventListener('ph-gewaehlt', function (e) {
-      if (ziel.phWahl !== ich || !ziel.isConnected || !e.detail || !e.detail.quelle) return;
+      if (ziel.phWahl !== ich || !ziel.isConnected || !e.detail || !e.detail.quelle || (o.auslassen && o.auslassen(e.detail))) return;
       gewaehlt(e.detail);
       melden(e.detail, true);
     });

@@ -48,17 +48,17 @@ required = false
 
 [[connections]]
 id = "nachrichten"
-purpose = "SMS mit Tag und Uhrzeit des Termins an Patienten (ohne Name und Anlass)"
+purpose = "SMS mit Tag und Uhrzeit des Termins an Patienten, nie mit dem Anlass"
 required = false
 
 [[connections]]
 id = "patienten"
-purpose = "Patient und Handynummer aus dem Verzeichnis der Basis lesen"
+purpose = "Patient und Handynummer aus dem Verzeichnis der Basis lesen; vom Team bestätigte Handynummern dorthin melden"
 required = false
 
 [[connections]]
 id = "texte"
-purpose = "Dauer von „Rückgängig“ nach dem Verschicken (Praxis → Texte und Signatur)"
+purpose = "Was Nachrichten nennen dürfen und die Dauer von „Rückgängig“ (Praxis → Texte und Signatur)"
 required = false
 
 [backup]

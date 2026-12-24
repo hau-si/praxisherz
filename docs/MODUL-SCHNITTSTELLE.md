@@ -233,9 +233,10 @@ $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Ad
 - **Was Nachrichten nennen dürfen** (`Texte::NENNEN`, Vorgabe überall aus; einschalten kann nur ein Admin mit angekreuzter Bestätigung, gespeichert werden Name und Zeit): Das Paket enthält dafür
   `nennen` = Liste der eingeschalteten Kennungen (`name`, `termin`, `erinnerung`). Fehlt das Feld (ältere Basis oder ein Auftrag von vor dem Update), gilt nichts davon; ältere Module übergehen es, bei ihnen
   bleibt alles wie bisher. Die Regel für Namen steckt nur in `Texte::werte()`: **jede SMS oder E-Mail mit eingesetzten Angaben ruft `textEinsetzen(…, 'sms')` bzw. `'mail'`**, dann wird `{{anrede}}` zu „Guten Tag“, und
-  `{{vorname}}`, `{{nachname}}` und `{{patient}}` fallen weg. `termin` fragt der Kalender mit `darfNennen('termin')`, bevor Terminart oder Grund in eine Nachricht oder auf die Seite hinter dem Link kommt.
+  `{{vorname}}`, `{{nachname}}` und `{{patient}}` fallen weg. `termin` fragt der Kalender mit `darfNennen('termin')`, bevor die Terminart in eine SMS oder auf die Seite hinter dem Link kommt; den Anlass nennt er nie.
   `erinnerung` wertet der Recall der Basis aus. Rechnungen und Dokumente per E-Mail, Link- und Passwort-SMS und die Ansagen am Telefon nennen nie einen Namen, auch nicht mit dem Schalter.
 - **Alle Schalter gelten nur für hinterlegte Nummern und Adressen** (`PraxisherzPatienten::seine`, Abschnitt „Patientenverzeichnis“); an alle anderen geht `neutralerText()`, gleich ob der Patient bekannt ist.
+  Einzige Ausnahme ist die SMS zu einem Termin, den das Team eben mit dieser Person vereinbart hat (Kalender): nur Praxis, Tag und Uhrzeit, ohne Name, Terminart und Hinweissatz.
 - Ohne Verbindung (noch nicht verteilt) gelten die mitgelieferten Texte, die Aufrufe funktionieren also immer.
 - Im Modul bleiben Texte, die fachlich dorthin gehören: Bewerbungen, Homepage, Kurzantworten der Ärzte, Einwilligung und Lehrpraxis im Fragebogen, Codes und Passwörter per SMS, KIM an Kolleginnen und Kollegen.
 - Texte enthalten nie Patientendaten; eingesetzt wird erst im Modul, und eingesetzte Werte werden nicht noch einmal als Platzhalter gelesen.
@@ -1169,7 +1170,8 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
     oder Kalender kam (`Verzeichnis::UNGEPRUEFT`), zählt erst nach der Bestätigung; Nummern eines Heims oder einer Person mit entzogener Auskunft nie.
   - `false` (auch bei `$eintrag` null) ⇒ nur `$k->neutralerText()`: keine Anrede, keine Namen, keine fertigen Antworten, keine Links. Weg, Text und Fehlermeldung bleiben für bekannte und unbekannte Personen
     gleich; einen Vermerk (keine SMS gewünscht, Heim, frühere Auskunftsperson, andere Nummer hinterlegt) sieht nur das Team. Nie still auf die hinterlegte Nummer umleiten.
-  - Bestätigt wird mit einer Meldung `kontakt_bestaetigt` (unten) nach einem Klick, der sagt, was er tut („Nummer stimmt – eintragen und senden“). `seine()` zählt sie sofort, auch bevor die Basis sie übernommen hat.
+    Nur die Termin-SMS des Kalenders nennt auch dann Tag und Uhrzeit, sonst nichts (Abschnitt „Texte und Signatur“). Hat der Patient eine andere Handynummer, fragt das Formular vor dem Senden nach.
+  - Bestätigt wird mit einer Meldung `kontakt_bestaetigt` (unten) nach einem Klick, der sagt, was er tut („Nummer stimmt – eintragen und senden“, im Kalender der Haken „Nummer stimmt, beim Patienten eintragen“). `seine()` zählt sie sofort, auch bevor die Basis sie übernommen hat.
 - **Schreiben** nie in die Datei, nur als Meldung: `\PraxisherzPatienten::melden($m)` legt eine Datei `<JJJJMMTT-HHMMSS>-<12 Hex>.json`
   (0640) in `/var/spool/praxisherz/patienten` ab; die Basis übernimmt sie (`praxisherz-patienten.path`) und löscht sie. Das meldende
   Modul ergibt sich aus dem Besitzer der Datei (`ph-<modul>`), nie aus dem Inhalt. Aufbau (höchstens 16 KB):

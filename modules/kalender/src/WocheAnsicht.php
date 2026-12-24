@@ -25,7 +25,7 @@ final class WocheAnsicht extends Ansicht {
             . ($mo !== Zeit::montag(Zeit::heute()) ? '<a class="button secondary small" href="' . self::a('/woche') . '">Diese Woche</a>' : '')
             . '<form method="get" action="' . self::a('/woche') . '" class="kal-datum"><input type="date" name="tag" value="' . $tag . '" aria-label="Woche wählen" title="Woche wählen" data-kal-datum></form></div>'
             . '<div class="kal-wo sp-' . count($spalten) . '">' . implode('', $spalten) . '</div>'
-            . '<p class="kal-legende"><span><i class="frei"></i>frei: anklicken und vergeben</span><span><i class="belegt"></i>vergeben: anklicken und ansehen</span><span><i class="zu"></i>geschlossen</span></p></section>'
+            . '<p class="kal-legende"><span><i class="frei"></i>frei: anklicken und vergeben</span><span><i class="belegt"></i>vergeben: anklicken und ansehen</span><span><i class="zu"></i>geschlossen oder gesperrt</span></p></section>'
             . '<p hidden data-kal-stand="' . self::a('/stand') . '" data-kal-jetzt="' . TagAnsicht::stand() . '"></p>';
     }
 
@@ -53,6 +53,7 @@ final class WocheAnsicht extends Ansicht {
         $html = '<div class="kal-wtag' . ($am === $heute ? ' heute' : ($am < $heute ? ' vorbei' : '')) . '"><a class="kal-wkopf" href="' . self::a('/?tag=' . $am) . '"><strong>' . Zeit::kurz($am) . '</strong>' . ($am === $heute ? ' <span class="tag ok">heute</span>' : '')
             . '<small>' . ($am < $heute ? 'vorbei' : ($bloecke && $lage['zu'] === '' ? '<b>' . ($frei === 1 ? '1 Zeit' : $frei . ' Zeiten') . ' frei</b>' : '&nbsp;')) . '</small></a>';
         foreach ($zu as $g) $html .= '<p class="kal-wzu">Geschlossen: ' . self::h($g) . '</p>';
+        if ($am >= $heute && Tagessperre::gilt($am)) $html .= '<p class="kal-wzu">' . Tagessperre::GRUND . '</p>';
         if (!$bloecke && !$zu) $html .= '<p class="kal-wleer">keine Termine</p>';
         return ['html' => $html . implode('', array_column($bloecke, 1)) . '</div>', 'etwas' => (bool)$bloecke];
     }

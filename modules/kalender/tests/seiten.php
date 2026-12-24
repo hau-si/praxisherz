@@ -10,6 +10,7 @@ if (($argv[1] ?? '') === 'anfrage') {
     require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
     $GLOBALS['kal_test_modul'] = new PraxisherzModul('kalender', $_SERVER, "$dir/verb", "$dir/schluessel");
     PraxisherzPatienten::$ordner = is_dir("$dir/patienten") ? "$dir/patienten" : "$dir/daten/keine";
+    PraxisherzPatienten::$meldungen = "$dir/meldungen";
     register_shutdown_function(static function (): void { echo "\n@@" . json_encode(['code' => http_response_code() ?: 200, 'ort' => $GLOBALS['kal_ort'] ?? '']); });
     require dirname(__DIR__) . '/public/index.php';
     exit;
@@ -65,7 +66,7 @@ check(substr_count($h, 'kal-jetzt"><span>10:02') === 1 && !str_contains(anfrage(
 check(!str_contains($h, 'Allen absagen') && !preg_match('/Warteliste|Serie|Erinner|Online|Homepage/', strip_tags($h)), 'ohne Termine nichts abzusagen; nur, was schon geht');
 $formular = $inhalt(anfrage('/vergeben?beginn=' . uhr('2027-01-12', '10:05'))['html']);
 check(preg_match('/name="kennung" value="([0-9a-f]{32})"/', $formular, $m) === 1 && preg_match('/value="' . uhr('2027-01-12', '10:05') . '" checked data-wann="Di 12.01., 10:05 Uhr"/', $formular) === 1, 'Formular mit der gewählten Zeit');
-check(substr_count($formular, 'data-kal-h="nm" hidden><p') === 1 && str_contains($formular, 'nachmittags nichts frei') && str_contains($formular, 'Der Grund des Termins steht nie in der SMS.') && str_contains($formular, 'Praxis Dr. Beispiel: Ihr Termin <span data-kal-wann>'), 'Tageszeiten und Wortlaut der SMS');
+check(substr_count($formular, 'data-kal-h="nm" hidden><p') === 1 && str_contains($formular, 'nachmittags nichts frei') && str_contains($formular, '<p data-kal-text="Praxis Dr. Beispiel: Ihr Termin {{Tag und Uhrzeit.}}.">Praxis Dr. Beispiel: Ihr Termin <span data-kal-wann>…</span>.</p>'), 'Tageszeiten und Wortlaut der SMS');
 $in = ['aktion' => 'vergeben', 'terminart' => 'akut', 'beginn' => (string)uhr('2027-01-12', '10:05'), 'kennung' => $m[1], 'patient' => ['nachname' => '<b>Mustermann</b>', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-01'], 'anliegen' => ['3'], 'anlass' => '"><script>x</script>', 'handy' => '0151 23456789', 'sms' => '1'];
 $a = $tun($in);
 check($text($a) === 'Termin vergeben.' && !preg_match('/Muster|0151|Fieber/', $a['ort']), 'Adresse ohne Patientendaten: ' . $a['ort']);
@@ -84,7 +85,7 @@ $id = (int)Speicher::zeile('SELECT id FROM termine')['id'];
 
 // ---- Verlegen, Angaben, Woche, Druck
 $h = $inhalt(anfrage("/verlegen?id=$id")['html']);
-check(str_contains($h, 'Di 12.01., 10:05 Uhr') && !str_contains($h, 'value="' . $in['beginn'] . '"') && str_contains($h, 'name="fassung"') && str_contains($h, 'SMS an 0151 23456789') && str_contains($h, 'Ihr Termin ist jetzt <span'), 'Verlegen: andere Zeiten als die eigene');
+check(str_contains($h, 'Di 12.01., 10:05 Uhr') && !str_contains($h, 'value="' . $in['beginn'] . '"') && str_contains($h, 'name="fassung"') && str_contains($h, 'SMS an 0151 23456789') && str_contains($h, 'Ihr Termin ist jetzt <span data-kal-wann>…</span>. Der alte entfällt.</p>') && str_contains($h, 'nicht beim Patienten hinterlegt'), 'Verlegen: andere Zeiten als die eigene');
 $a = $tun(['aktion' => 'verlegen', 'id' => (string)$id, 'fassung' => '1', 'von_seite' => 'verlegen', 'beginn' => (string)uhr('2027-01-13', '08:10')]);
 check($text($a) === 'Termin verlegt. Die SMS mit der alten Zeit wurde noch angehalten.' && str_contains($a['ort'], 'tag=2027-01-13'), json_encode($a));
 check(anfrage("/verlegen?id=$id")['code'] === 303 && str_contains(anfrage('/verlegen?id=999')['ort'], 'fehler='), 'Verlegen eines verlegten oder unbekannten Termins');
@@ -135,6 +136,25 @@ $a = $tun(['aktion' => 'zurueckholen', 'id' => (string)$t2, 'von_tag' => '2027-0
 $h = $inhalt(anfrage(substr($a['ort'], strlen('/kalender')))['html']);
 check(str_contains($a['ort'], "nochmal=$t2") && str_contains($h, 'Trotzdem einschieben') && $tun(['aktion' => 'zurueckholen', 'id' => (string)$t2, 'einschieben' => '1'])['code'] === 303 && Termine::eins($k, $t2)['stand'] === 'gebucht', 'Zurückholen auf eine vergebene Zeit');
 
+// ---- Tag für neue Termine sperren: unauffällig unten, deutlich oben, ein Klick hebt es auf
+$h = $inhalt(anfrage('/?tag=2027-01-15')['html']);
+check(str_contains($h, '<button class="link"') && str_contains($h, 'Tag für neue Termine sperren</button>') && !str_contains($h, 'kal-sperre"') && !str_contains($h, 'Allen absagen'), 'sperren auch ohne Absagen');
+check(!str_contains(anfrage('/?tag=2027-01-16')['html'], 'Tag für neue Termine sperren') && !str_contains(anfrage('/?tag=2027-01-11')['html'], 'Tag für neue Termine sperren'), 'nicht an Tagen ohne Terminzeiten und nicht nachträglich');
+$vor = $j(anfrage('/stand'))['stand'];
+$a = $tun(['aktion' => 'tag-sperren', 'tag' => '2027-01-15', 'von_tag' => '2027-01-15'], 'kalender');
+check(str_starts_with($a['ort'], '/kalender/?tag=2027-01-15&') && $text($a) === 'Der Tag ist für neue Termine gesperrt.' && $j(anfrage('/stand'))['stand'] !== $vor, 'gesperrt; andere PCs laden neu');
+$h = strstr($inhalt(anfrage('/?tag=2027-01-15')['html']), 'kal-naechster', true);
+check(str_contains($h, '<strong>Für neue Termine gesperrt</strong>') && str_contains($h, 'Aufheben</button>') && str_contains($h, '/vergeben?art=akut&amp;beginn=' . uhr('2027-01-15', '10:00') . '&amp;trotz=einschieben') && !str_contains($h, 'Tag für neue Termine sperren') && !str_contains($h, 'class="kal-z frei"') && str_contains($h, '<strong>0 frei</strong>') && str_contains($h, 'kein Termin vergeben'), 'gesperrter Tag');
+$h = $inhalt(anfrage('/vergeben?art=akut&beginn=' . uhr('2027-01-15', '10:00') . '&trotz=einschieben')['html']);
+check(str_contains($h, 'value="10:00" data-kal-uhr') && str_contains($h, 'name="tag" value="2027-01-15"') && str_contains($h, 'name="einschieben" value="1" data-kal'), 'Trotzdem einschieben: Tag und Uhrzeit stehen schon da');
+check($j(anfrage('/frei?art=akut&tag=2027-01-15')) === ['text' => 'Für neue Termine gesperrt. Einschieben geht trotzdem.', 'zeiten' => []], 'freie Zeiten am gesperrten Tag');
+$h = $inhalt(anfrage('/woche?tag=2027-01-15')['html']);
+check(substr_count($h, '<p class="kal-wzu">Für neue Termine gesperrt</p>') === 1 && !str_contains($h, 'beginn=' . uhr('2027-01-15', '10:00')), 'Woche');
+check(str_contains(anfrage('/druck?tag=2027-01-15')['html'], 'Für neue Termine gesperrt'), 'Druck');
+check($text($tun(['aktion' => 'tag-freigeben', 'tag' => '2027-01-15'], 'kalender')) === 'Der Tag ist wieder offen für neue Termine.' && str_contains($inhalt(anfrage('/?tag=2027-01-15')['html']), 'class="kal-z frei"'), 'aufgehoben');
+check($text($tun(['aktion' => 'tag-sperren', 'tag' => '2027-01-15'], 'einstellen')) === 'Dafür fehlt das Recht.' && $text($tun(['aktion' => 'tag-sperren', 'tag' => ['x']])) === 'Bitte den Tag angeben.' && str_contains($text($tun(['aktion' => 'tag-sperren', 'tag' => '2027-01-11'])), 'schon vorbei'), 'Recht und Eingaben');
+check(preg_match('/name="sperren" value="1" checked/', $inhalt(anfrage('/?tag=2027-01-13')['html'])) === 1, 'Haken bei „Allen absagen“ vorgewählt');
+
 // ---- Zweite Terminart mit 30 Minuten, nur über die Einstellungen
 $a = $tun(['aktion' => 'art-speichern', 'art' => '', 'name' => 'Gespräch', 'dauer' => '30', 'farbe' => '4', 'symbol' => 'herz']);
 check(preg_match('/art=(t[0-9a-f]{10})/', $a['ort'], $n) === 1, json_encode($a));
@@ -175,8 +195,38 @@ check(str_contains(anfrage('/assets/kalender.css', null, '')['html'], '.kal-list
 $a = anfrage('/hinweise');
 $d = json_decode($a['html'], true);
 check(array_column($d['hinweise'], 'titel') === ['Termine heute', 'Terminzeiten in T2med'] && !preg_match('/Muster|Fieber/', $a['html']), $a['html']);
+// ---- Handynummer: hinterlegt, noch nicht, eine andere – Antwort für das Formular, Warnung und Rückfrage am Termin
+use Praxisherz\Core\Verzeichnis;
+mkdir("$dir/patienten"); mkdir("$dir/meldungen");
+$schreiben = static function () use ($dir) { Verzeichnis::$ordner = "$dir/patienten"; Verzeichnis::$nurLesen = false; Verzeichnis::zuruecksetzen(); };
+PraxisherzPatienten::$ordner = "$dir/patienten"; PraxisherzPatienten::$meldungen = "$dir/meldungen"; PraxisherzPatienten::verzeichnis();
+$schreiben();
+Verzeichnis::speichern(0, ['nummer' => '4712', 'vorname' => 'Karin', 'nachname' => 'Musterfrau', 'geburt' => '1965-03-02', 'handy' => '0171 2345678'], 'patient');
+Verzeichnis::speichern(0, ['nummer' => '4713', 'vorname' => 'Pia', 'nachname' => 'Beispiel', 'geburt' => '1980-05-02'], 'patient');
+$karin = ['nummer' => '4712', 'vorname' => 'Karin', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1965-03-02'];
+$pia = ['nummer' => '4713', 'vorname' => 'Pia', 'nachname' => 'Beispiel', 'geburtsdatum' => '1980-05-02'];
+$frage = static fn(array $p, string $handy = '', array $mehr = []): array => $j(anfrage('/patient', $mehr + ['patient' => $p, 'handy' => $handy, 'art' => 'akut', 'praxisherz-csrf' => CSRF]));
+$a = $frage($karin);
+check($a['handy'] === '0171 2345678' && $a['nummer']['eigen'] && $a['texte']['eigen']['text'] === 'Praxis Dr. Beispiel: Ihr Termin {{Tag und Uhrzeit.}}. Nur Akutabklärung, keine anderen Anliegen.' && $a['texte']['sonst']['text'] === 'Praxis Dr. Beispiel: Ihr Termin {{Tag und Uhrzeit.}}.' && $a['was']['eigen'] === 'Tag und Uhrzeit', json_encode($a, JSON_UNESCAPED_UNICODE));
+$b = $frage($karin, '0151 23456789');
+check(!$b['nummer']['eigen'] && !$b['nummer']['eintragen'] && $b['nummer']['anders'] === '0171 2345678' && $b['nummer']['lesbar'] === '0151 23456789', 'andere Nummer: ' . json_encode($b['nummer']));
+check($frage($pia, '0151 23456789')['nummer']['eintragen'] === true && $frage($pia)['nummer'] === null && $frage(['nachname' => 'Beispiel', 'vorname' => 'Jonas', 'geburtsdatum' => '1985-03-02'], '0151 23456789')['nummer']['eintragen'] === false, 'eintragen nur mit Eintrag im Verzeichnis');
+verbinden($dir, [], [], ['texte' => ['rueck' => 10, 'nennen' => ['name', 'termin']]]);
+check($frage($karin)['was'] === ['eigen' => 'Name, Terminart, Tag und Uhrzeit', 'sonst' => 'Tag und Uhrzeit'], 'Schnellleiste sagt, was die SMS nennt');
+$x = Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-14', '10:00'), 'patient' => $karin, 'handy' => '0151 23456789'], 'Carla')['id'];
+$h = $inhalt(anfrage('/?tag=2027-01-14')['html']);
+check(substr_count($h, 'Andere Nummer als hinterlegt:</strong> 0151 23456789 statt 0171 2345678') === 2 && str_contains($h, 'data-frage="An die andere Nummer senden?"') && str_contains($h, 'name="sms" value="1"> Absage per SMS') && str_contains($h, 'title="Text: Praxis Dr. Beispiel: Ihr Termin Do 14.01., 10:00 Uhr."'), 'Menü am Termin warnt und fragt');
+$h = $inhalt(anfrage("/verlegen?id=$x")['html']);
+check(str_contains($h, 'name="anders" value="' . $b['nummer']['marke'] . '" form="kal-form"') && str_contains($h, 'data-kal-frage="An die andere Nummer senden?"') && !str_contains($h, 'checked> SMS an') && str_contains($h, 'Ihr Termin ist jetzt <span'), 'Verlegen warnt und fragt');
+check(str_contains($text($tun(['aktion' => 'sms', 'id' => $x])), 'andere Handynummer') && $text($tun(['aktion' => 'sms', 'id' => $x, 'anders' => $b['nummer']['marke']])) === 'SMS wird verschickt.', 'SMS nur nach der Warnung');
+$h = $inhalt(anfrage("/angaben?id=$x")['html']);
+check(str_contains($h, 'data-kal-nummer data-termin="' . $x . '"') && $frage([], '0171 2345678', ['termin' => (string)$x])['nummer']['eigen'] === true && isset($frage([], '', ['termin' => '99999'])['error']), 'Angaben ändern fragt nach der Nummer am Termin');
+Termine::absagen($k, $x, 'x');
+$a = $tun(['aktion' => 'vergeben', 'terminart' => 'akut', 'beginn' => (string)uhr('2027-01-14', '10:00'), 'patient' => $pia, 'handy' => '0151 23456789', 'stimmt' => '+4915123456789', 'sms' => '1']);
+check($text($a) === 'Termin vergeben. Handynummer beim Patienten eingetragen.' && !preg_match('/0151|4915|Pia|4713/', $a['ort']) && count(glob("$dir/meldungen/*.json")) === 1, 'eingetragen: ' . $a['ort']);
+verbinden($dir);
 // ---- Keine Inline-Styles, kein Skript im Text (CSP)
-foreach (['/', '/woche', '/vergeben', "/angaben?id=$id", "/verlegen?id=$t2", '/einstellungen', '/einstellungen?art=neu'] as $s) check(!preg_match('/<main[^>]*>.*(?: style="| on[a-z]+="|<script(?! src| type="application\/json))/s', anfrage($s)['html']), "CSP: $s");
+foreach (['/', '/woche', '/vergeben', "/angaben?id=$id", "/verlegen?id=$t2", '/?tag=2027-01-14', '/einstellungen', '/einstellungen?art=neu'] as $s) check(!preg_match('/<main[^>]*>.*(?: style="| on[a-z]+="|<script(?! src| type="application\/json))/s', anfrage($s)['html']), "CSP: $s");
 // ---- Haken und Einrichtungs-Überblick
 $lauf = static function (string $datei, string ...$arg) use ($dir, $wurzel): array {
     $p = proc_open([PHP_BINARY, dirname(__DIR__) . "/lib/$datei", ...$arg], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $r, null, ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PATH' => (string)getenv('PATH')]);

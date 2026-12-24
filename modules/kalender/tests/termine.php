@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Freie Zeiten, Vergeben, Verlegen, Absagen, Stand, Angaben. Nur erfundene Daten.
 require __DIR__ . '/hilfe.php';
-use PraxisherzKalender\{Angaben, Belegt, Frei, Oeffnung, Speicher, Tagesplan, Terminarten, Termine, Terminzeiten, Zeit};
+use PraxisherzKalender\{Angaben, Belegt, Frei, Oeffnung, Pflege, Speicher, Tagesplan, Tagessperre, Terminarten, Termine, Terminzeiten, Zeit};
 
 $dir = einrichten();
 verbinden($dir);
@@ -270,6 +270,34 @@ $f = Termine::eins($k, $nora)['fassung'];
 Termine::angabenAendern($k, $nora, ['notiz' => 'Kommt mit Rollstuhl', 'fassung' => (string)$f], 'x');
 scheitert(fn() => Termine::angabenAendern($k, $nora, ['rezept' => 1, 'fassung' => (string)$f], 'y'), InvalidArgumentException::class, 'alte Anzeige');
 check(Termine::eins($k, $nora)['notiz'] === 'Kommt mit Rollstuhl', 'Notiz bleibt');
+
+// ---- Tag für neue Termine gesperrt: nichts frei, überall; vergebene bleiben, bewusst einschieben, zurückholen und verlegen gehen weiter
+$do = '2027-03-04';
+$da = $neu($do, '10:00');
+$weg = $neu($do, '10:05'); Termine::absagen($k, $weg, 'x');
+$davor = count($uhren('akut', $do));
+$naechste = Frei::naechste('akut', Oeffnung::paket($k), 1, $do)[0]['tag'];
+check($davor === 11 && $naechste === $do, "vorher frei: $davor $naechste");
+check(Tagessperre::setzen($do, true, 'Carla Muster') && !Tagessperre::setzen($do, true, 'x') && Speicher::zeile('SELECT wer FROM tage WHERE tag = ?', [$do])['wer'] === 'Carla Muster', 'gesperrt, einmal');
+check($uhren('akut', $do) === [] && in_array(Tagessperre::GRUND, $gruende('akut', $do), true) && in_array('belegt', $gruende('akut', $do), true), 'nichts mehr frei: ' . json_encode($gruende('akut', $do)));
+check(Frei::naechste('akut', Oeffnung::paket($k), 1, $do)[0]['tag'] === '2027-03-05', 'nächster freier Termin: ein anderer Tag');
+$plan = Tagesplan::tag($k, $do);
+check($plan['sperre'] && $plan['zahlen']['frei'] === 0 && count($plan['zeilen']) === 1 && Tagesplan::woche($k, $do)[3]['zahlen']['frei'] === 0, 'Tag und Woche');
+try { $neu($do, '10:10'); check(false, 'am gesperrten Tag vergeben'); } catch (Belegt $e) { check(str_contains($e->getMessage(), Tagessperre::GRUND) && $e->einschieben && !$e->mehr, $e->getMessage()); }
+scheitert(fn() => $neu($do, '10:10', ['mehr' => 1]), Belegt::class, '„Höchstzahl überschreiten“ hilft nicht über die Sperre');
+$fr = $neu('2027-03-05', '10:00');
+scheitert(fn() => Termine::verlegen($k, $fr, ['tag' => $do, 'uhr' => '10:15'], 'x'), Belegt::class, 'dorthin verlegen');
+$ein = $neu($do, '10:10', ['einschieben' => 1]);
+check(Termine::eins($k, $ein)['eingeschoben'] && Termine::klaeren($k) === array_values(array_filter(Termine::klaeren($k), static fn(array $t): bool => $t['tag'] !== $do)), 'bewusst eingeschoben, nichts zu klären');
+Termine::zurueckholen($k, $weg, 'x');
+check(Termine::eins($k, $weg)['stand'] === 'gebucht' && Termine::verlegen($k, $da, ['tag' => '2027-03-05', 'uhr' => '10:05'], 'x')['id'] > 0, 'zurückholen und wegverlegen');
+check(Tagessperre::setzen($do, false, 'x') && count($uhren('akut', $do)) === 10, 'aufgehoben: ' . count($uhren('akut', $do)));
+// Ein leerer gesperrter Tag ist kein „nächster Termintag“
+Tagessperre::setzen('2027-03-11', true, 'x');
+check(Tagesplan::naechsterTag($k, '2027-03-10') === '2027-03-12' && Tagessperre::stand() === '2027-03-11', 'nächster Termintag');
+scheitert(fn() => Tagessperre::setzen('2027-01-11', true, 'x'), InvalidArgumentException::class, 'Vergangenes');
+$jetzt = Zeit::$jetzt; Zeit::$jetzt = uhr('2027-03-12', '03:00'); Pflege::loeschen(); Zeit::$jetzt = $jetzt;
+check(Speicher::zahl('SELECT COUNT(*) FROM tage') === 0, 'Pflege räumt vergangene Sperren weg');
 
 // ---- Alle Kästchen gehören noch zu offenen Terminen
 check(Speicher::zahl("SELECT COUNT(*) FROM zellen z JOIN termine t ON t.id = z.termin WHERE t.stand IN ('abgesagt', 'verlegt')") === 0, 'keine verwaisten Kästchen am Ende');

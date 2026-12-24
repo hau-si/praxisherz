@@ -129,11 +129,11 @@ final class Texte {
     /**
      * „Was Nachrichten nennen dürfen“ (Vorgabe überall aus; einschalten nur ein Admin nach Bestätigung): Kennung => [Titel, was sich damit ändert, was andere dann mitlesen].
      * Einzige Regel für alle Module: Sie geht mit dem Paket hinaus (nennen), gefragt wird PraxisherzModul::darfNennen(), Namen in SMS und E-Mail regelt werte().
-     * Sie gilt nur für hinterlegte Nummern und Adressen (Verzeichnis::seineNummer, seineAdresse); an alle anderen geht immer der neutrale Text.
+     * Sie gilt nur für hinterlegte Nummern und Adressen (Verzeichnis::seineNummer, seineAdresse); an alle anderen geht immer der neutrale Text, aus dem Kalender nur Praxis, Tag und Uhrzeit.
      */
     public const NENNEN = [
         'name' => ['Name des Patienten', 'SMS und Antworten per E-Mail beginnen mit „Guten Tag Frau Mustermann“ statt „Guten Tag“. Auch Vorname und Nachname in Ihren eigenen Texten werden dann eingesetzt.', 'wie der Patient heißt und dass er bei Ihnen Patient ist'],
-        'termin' => ['Terminart oder Grund des Termins', 'Nachrichten zu einem Termin nennen, worum es geht. Gilt für den Kalender, sobald er da ist; bisher nennt keine Nachricht den Grund eines Termins.', 'wegen welcher Untersuchung oder Behandlung der Patient kommt'],
+        'termin' => ['Terminart oder Grund des Termins', 'Die Termin-SMS aus dem Kalender nennt die Terminart, zum Beispiel „Akuttermin“. Was im Kalender als Anlass steht, nennt keine Nachricht.', 'wegen welcher Untersuchung oder Behandlung der Patient kommt'],
         'erinnerung' => ['Grund der Erinnerung mit Organ', 'Der Recall schreibt „Ultraschallkontrolle Schilddrüse“ statt „Ultraschallkontrolle“.', 'welches Organ kontrolliert wird'],
     ];
     /** An Nummern und Adressen, die nicht beim Patienten hinterlegt sind: für bekannte und unbekannte Personen derselbe Text, nicht änderbar. */

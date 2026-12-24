@@ -5,9 +5,9 @@ namespace PraxisherzKalender;
 /** Zeilen für Tagesliste, Woche und Druck: vergebene Termine und freie Zeiten aller Terminarten in einer Reihenfolge. */
 final class Tagesplan {
     /**
-     * zu = Grund, wenn an dem Tag geschlossen ist; gesperrt = geschlossene Stunden; zeiten = Terminzeiten je Terminart.
+     * zu = Grund, wenn an dem Tag geschlossen ist; gesperrt = geschlossene Stunden; sperre = für neue Termine gesperrt (Tagessperre); zeiten = Terminzeiten je Terminart.
      * zeilen: typ „termin“ (alle Felder aus Termine::eins) oder „frei“ (beginn, uhr, arten = Kennungen, die dort beginnen können; mehr = nur über die Höchstzahl).
-     * @return array{tag:string, titel:string, zu:string, gesperrt:list<string>, zeiten:array<string,string>, zeilen:list<array<string,mixed>>, zahlen:array{frei:int,offen:int,da:int,fertig:int,weg:int}}
+     * @return array{tag:string, titel:string, zu:string, gesperrt:list<string>, sperre:bool, zeiten:array<string,string>, zeilen:list<array<string,mixed>>, zahlen:array{frei:int,offen:int,da:int,fertig:int,weg:int}}
      */
     public static function tag(\PraxisherzModul $k, string $tag, ?array $paket = null): array {
         $paket ??= Oeffnung::paket($k);
@@ -26,7 +26,7 @@ final class Tagesplan {
         $zeilen = [...$termine, ...array_values($frei)];
         usort($zeilen, static fn(array $a, array $b): int => [$a['beginn'], $a['typ'] === 'frei', $a['id'] ?? 0] <=> [$b['beginn'], $b['typ'] === 'frei', $b['id'] ?? 0]);
         $zahl = static fn(string ...$s): int => count(array_filter($termine, static fn(array $t): bool => in_array($t['stand'], $s, true)));
-        return ['tag' => $tag, 'titel' => Zeit::lang($tag), 'zu' => $lage['zu'], 'gesperrt' => array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren']),
+        return ['tag' => $tag, 'titel' => Zeit::lang($tag), 'zu' => $lage['zu'], 'gesperrt' => array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren']), 'sperre' => Tagessperre::gilt($tag),
             'zeiten' => $zeiten, 'zeilen' => $zeilen, 'zahlen' => ['frei' => count(array_filter($frei, static fn(array $f): bool => !$f['mehr'])), 'offen' => $zahl('gebucht', 'vorgemerkt', 'halten'), 'da' => $zahl('da'), 'fertig' => $zahl('fertig'), 'weg' => $zahl('nicht_erschienen')]];
     }
 

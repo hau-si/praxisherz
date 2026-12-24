@@ -393,7 +393,8 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
     (Übernehmen, Dringend, Löschen) als runde Symbolknöpfe oben rechts neben dem Namen (Telefon-Anliegen, Entwurf B vom 19.12.2026).
   - **Ohne Patienten aus T2med: Patientenwahl der Basis** (Entwurf A, gewählt am 11.12.2026; Basis ab 0.22.0-beta.264), in allen Modulen gleich:
     `Praxisherz.patientWahl(ziel, {modul, csrf, ablage, waehlen(p, beimLaden), geschlecht(p), entfernen()})`. `p.geschlecht` = male|female|other|''
-    aus dem Verzeichnis; `geschlecht(p)` (freiwillig) kommt, wenn es erst nachgesehen werden musste – dann nur ein leeres Feld füllen. Die leere Karte ist selbst das Suchfeld
+    aus dem Verzeichnis; `geschlecht(p)` (freiwillig) kommt, wenn es erst nachgesehen werden musste – dann nur ein leeres Feld füllen. Für schmale Plätze (freiwillig):
+    `platzhalter` = kurzer Text im Suchfeld, der lange steht dann im `title`; `auslassen(p)` = true: diesen Patienten des Tabs nicht von selbst zeigen (Kalender nach dem Vergeben). Die leere Karte ist selbst das Suchfeld
     (Name, Geburtsdatum TT.MM.JJJJ oder Patientennummer), die Treffer aus dem Patientenverzeichnis der Basis (Praxis → Verzeichnis) klappen darunter auf
     (Pfeiltasten, Enter), daneben „Von Hand“ (Nachname, Vorname, Geburtsdatum, Patientennummer freiwillig). Nach der Wahl steht die Karte
     mit Etikett „Verzeichnis“ bzw. „Von Hand“ da; mit Patientennummer öffnet ein Klick die Akte. `ablage` = Satz unter der Karte, wenn das

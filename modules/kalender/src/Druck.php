@@ -11,6 +11,7 @@ final class Druck extends Ansicht {
             . '<p class="nicht-drucken"><button type="button" data-drucken>Drucken</button> <a href="' . self::a('/?tag=' . $tag) . '">Zurück</a> Der Ausdruck enthält Patientendaten. Bitte nicht offen liegen lassen und danach schreddern.</p>'
             . '<p class="kopf"><span>' . self::h($k->praxis()['name']) . '</span><span>Stand ' . Zeit::kurz(Zeit::heute()) . ', ' . Zeit::uhrVon(Zeit::jetzt()) . ' Uhr</span></p><h1>Termine am ' . self::h(Zeit::lang($tag)) . '</h1>';
         foreach (array_filter([$p['zu'], ...$p['gesperrt']]) as $g) $kopf .= '<p><strong>Geschlossen:</strong> ' . self::h($g) . '</p>';
+        if ($p['sperre']) $kopf .= '<p><strong>' . Tagessperre::GRUND . '</strong></p>';
         if (!$p['zeilen']) return $kopf . '<p>An diesem Tag stehen keine Termine.</p></body></html>';
         $o = '<table><thead><tr><th>Uhr</th><th>Patient</th><th>Anlass und Wünsche</th><th class="h">da</th><th class="h">fertig</th></tr></thead><tbody>';
         foreach ($p['zeilen'] as $z) {
