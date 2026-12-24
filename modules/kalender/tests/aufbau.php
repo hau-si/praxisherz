@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
-// Aufbau des Moduls: gemeinsame Stellen, an denen mehrere Teile hängen. Bestätigung „In T2med gesperrt“ (T2medSperre). Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
+// Aufbau des Moduls: gemeinsame Stellen, an denen mehrere Teile hängen. Bestätigung „In T2med gesperrt“ (T2medSperre), Aktionen und Rechte, Textlänge, Adresse des Links,
+// E-Mail-Adresse des Patienten. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
-use PraxisherzKalender\{Speicher, T2medSperre, Terminarten, Zeit};
+use Praxisherz\Core\Verzeichnis;
+use PraxisherzKalender\{Aenderlink, Aktionen, Ansicht, Kontakt, Nachricht, Rueckgaengig, Speicher, T2medSperre, Terminarten, Zeit};
 
 $dir = einrichten(); verbinden($dir); Speicher::$data = "$dir/daten"; $k = modul($dir);
 $quellen = [];
@@ -24,5 +26,54 @@ check(T2medSperre::offen() === [], 'Knopf „Erledigt“');
 Terminarten::zeitenSpeichern($k, $b, []); Terminarten::zeitenSpeichern($k, 'akut', []);
 check(str_starts_with(T2medSperre::hinweis(), 'Es gibt keine Terminzeiten mehr.'), 'alle Zeiten weg: dort wieder freigeben');
 foreach ($quellen as $name => $text) check($name === 'T2medSperre' || !preg_match('/online_haken|t2med_sperren/', $text), "$name liest die Bestätigungen selbst statt über T2medSperre");
+
+// ---- Aktionen: jede an einer Stelle, jede mit einem Recht aus module.toml, jeder Knopf mit einer bekannten Aktion ----
+preg_match_all('/^id = "([a-z_]+)"/m', substr($toml = (string)file_get_contents(dirname(__DIR__) . '/module.toml'), (int)strpos($toml, '[[rights]]')), $x);
+$rechte = array_intersect($x[1], ['kalender', 'absagen_alle', 'einstellen']);
+check(count($rechte) === 3, 'Rechte des Moduls: ' . implode(', ', $x[1]));
+$alle = array_merge(array_keys(Aktionen::RECHTE), ...array_map(static fn(string $c): array => array_keys($c::RECHTE), Aktionen::EIGENE));
+check($alle === array_unique($alle), 'Aktion doppelt: ' . implode(', ', array_diff_key($alle, array_unique($alle))));
+foreach ($alle as $a) check(in_array(Aktionen::recht($a), $rechte, true), "Aktion $a ohne gültiges Recht");
+foreach (Aktionen::EIGENE as $c) check(array_diff_key($c::RUECK, $c::RECHTE) === [] && !preg_grep('/\.$/', $c::RUECK), "$c: „Rückgängig“ nur zu eigenen Aktionen, Text ohne Punkt");
+foreach ($quellen as $name => $text) {
+    preg_match_all("/(?:self|Ansicht)::form\('([a-z0-9-]+)'|name=\"aktion\" value=\"([a-z0-9-]+)\"/", $text, $x);
+    foreach (array_filter([...$x[1], ...$x[2]]) as $a) check(in_array($a, $alle, true), "$name: Knopf mit unbekannter Aktion $a");
+}
+scheitert(fn() => Aktionen::tun($k, ['aktion' => 'gibt-es-nicht'], 'carla', 'Carla'), InvalidArgumentException::class, 'unbekannte Aktion');
+check(array_unique(Rueckgaengig::texte()) === Rueckgaengig::texte(), '„Rückgängig“ mit zwei gleichen Texten');
+// Eigene Stile und Skripte nur, wenn die Datei da ist; Skripte vor kalender.js, damit sie dessen Ereignisse hören
+$kopf = Ansicht::kopf();
+foreach (['erinnerung', 'zeiten', 'buchung'] as $t) foreach (['css', 'js'] as $e) check(str_contains($kopf, "$t.$e") === is_file(dirname(__DIR__) . "/public/assets/$t.$e") && (!str_contains($kopf, "$t.js") || strpos($kopf, "$t.js") < strpos($kopf, 'kalender.js')), "$t.$e");
+
+// ---- Texte: „um“ und „ab“, erste Fassung, die in eine SMS passt; Adressen bleiben, wie sie sind ----
+check(Zeit::satz('2027-01-14', '10:05') === 'Donnerstag, 14. Januar um 10:05 Uhr' && Zeit::satz('2027-01-14', '10:05', true) === 'Donnerstag, 14. Januar ab 10:05 Uhr', 'Zeit::satz');
+[$lang, $genau, $kurz] = [str_repeat('a', 161), str_repeat('b', 160), 'kurz'];
+check(Nachricht::kuerzen([$lang, $genau, $kurz]) === $genau && Nachricht::kuerzen([$kurz, $genau]) === $kurz && Nachricht::kuerzen([$lang]) === $lang, 'die erste, die passt; sonst die letzte');
+foreach (['Montag, 4. Mai um 11:00 Uhr', 'Donnerstag, 24. September um 10:00 Uhr'] as $wann) check(Nachricht::kuerzen([str_repeat('c', 123) . $wann, str_repeat('d', 122) . $wann], $wann) === str_repeat('d', 122) . $wann, 'an jedem Tag dieselbe Fassung');
+check(Nachricht::kuerzen([['„Praxis“ – ', 'https://www.example.org/–', ' …']]) === '"Praxis" - https://www.example.org/– ...', 'Zeichen ersetzt, nie im Link');
+check(Nachricht::gruss($k) === 'Ihre Praxis Dr. Beispiel', 'Unterschrift');
+
+// ---- Adresse des Links in der SMS: nur hier gebaut ----
+check(Aenderlink::mitCode('AbC') === '' && Aenderlink::adresse($k, ['link' => '']) === '', 'ohne Adresse der Homepage kein Link');
+Speicher::setzen('online_adresse', 'https://www.example.org');
+check(Aenderlink::mitCode('AbC') === 'https://www.example.org/?pt#AbC' && Aenderlink::mitCode('') === '' && Aenderlink::adresse($k, ['link' => '']) === '' && preg_match('~^https://www\.example\.org/\?pt#[A-Za-z0-9_-]{22}$~D', Aenderlink::adresse($k, ['link' => str_repeat('0a', 16)])) === 1, 'Adresse');
+foreach ($quellen as $name => $text) check($name === 'Aenderlink' || !preg_match("~'/?\?pt~", $text), "$name baut die Adresse des Links selbst");
+
+// ---- E-Mail an den Patienten: nur hinterlegt und seine eigene; abgelehnt = nie, Zustimmung nur, wenn verlangt ----
+check(Kontakt::mail(['patient' => MAX]) === ['mail' => '', 'grund' => 'Keine E-Mail-Adresse im Verzeichnis.'], 'kein Verzeichnis');
+mkdir("$dir/patienten", 0770); mkdir("$dir/meldungen", 0770);
+PraxisherzPatienten::$ordner = "$dir/patienten"; PraxisherzPatienten::$meldungen = "$dir/meldungen"; PraxisherzPatienten::verzeichnis();
+Verzeichnis::$ordner = "$dir/patienten";
+$schreiben = static function (string $was, mixed ...$a): mixed { Verzeichnis::$nurLesen = false; Verzeichnis::zuruecksetzen(); try { return Verzeichnis::$was(...$a); } finally { Verzeichnis::zuruecksetzen(); } };      // Module lesen nur
+$rid = $schreiben('speichern', 0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1970-04-01'], 'patient', 'x');
+$mail = static function (bool $nurJa = false): array { return Kontakt::mail(['patient' => MAX], $nurJa); };
+check($mail()['grund'] === 'Keine E-Mail-Adresse im Verzeichnis.', 'keine Adresse');
+$schreiben('speichern', $rid, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1970-04-01', 'email' => 'max@example.org'], 'patient', 'x');
+check($mail() === ['mail' => 'max@example.org', 'grund' => ''] && $mail(true) === ['mail' => '', 'grund' => 'Hat E-Mails noch nicht zugestimmt.'], 'nicht gefragt: nur, wo keine Zustimmung nötig ist: ' . json_encode($mail(true), JSON_UNESCAPED_UNICODE));
+$schreiben('einwilligungSetzen', $rid, 'ja', 'hand', 'x', null, 'email'); check($mail(true)['mail'] === 'max@example.org', 'zugestimmt');
+$schreiben('einwilligungSetzen', $rid, 'nein', 'hand', 'x', null, 'email'); check($mail() === ['mail' => '', 'grund' => 'Möchte keine E-Mails.'] && $mail(true)['mail'] === '', 'abgelehnt: nie');
+$schreiben('einwilligungSetzen', $rid, 'ja', 'hand', 'x', null, 'email');
+$schreiben('speichern', 0, ['name' => 'Heim Beispiel', 'email_fest' => 'max@example.org', 'telefon' => '030 23125100'], 'fest', 'x');
+check($mail()['mail'] === '' && $mail()['grund'] === 'Die E-Mail-Adresse gehört nicht nur dem Patienten.', 'Adresse eines Heims: nie, ' . json_encode($mail(), JSON_UNESCAPED_UNICODE));
 
 echo "Kalender: Aufbau und gemeinsame Stellen in Ordnung.\n";

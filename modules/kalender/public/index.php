@@ -105,7 +105,7 @@ try {
     if ($rel === '/aktion') {
         if ($methode !== 'POST') $weiter('/');
         if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); header('Content-Type: text/plain; charset=utf-8'); exit("Sitzung abgelaufen. Bitte die Seite neu laden.\n"); }
-        $zurueck = (Zeit::tag($_POST['von_tag'] ?? null) !== null) ? '/?tag=' . $_POST['von_tag'] : (($r['einstellen'] && !$r['kalender']) || in_array(Aktionen::RECHTE[is_string($_POST['aktion'] ?? null) ? $_POST['aktion'] : ''] ?? '', ['einstellen'], true) ? '/einstellungen' : '/');
+        $zurueck = (Zeit::tag($_POST['von_tag'] ?? null) !== null) ? '/?tag=' . $_POST['von_tag'] : (($r['einstellen'] && !$r['kalender']) || Aktionen::recht(is_string($_POST['aktion'] ?? null) ? $_POST['aktion'] : '') === 'einstellen' ? '/einstellungen' : '/');
         try { [$text, $ziel] = Aktionen::tun($k, $_POST, $k->benutzer(), $wer); }
         catch (InvalidArgumentException | Belegt $e) { $weiter(Aktionen::zurueck($_POST, $e) ?: $zurueck, '', $e->getMessage()); }
         Anliegen::abgleichen($k);

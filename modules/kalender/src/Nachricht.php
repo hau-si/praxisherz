@@ -47,7 +47,7 @@ final class Nachricht {
      */
     private static function fassen(\PraxisherzModul $k, string $anrede, string $was, string $wann, string $satz, string $dazu, string $link, bool $online = false): string {
         $bauen = static fn(string $a, string $w, string $d): string => strtr($a . 'Ihr Termin' . $w . $satz . ($online && $w === '' ? '' : $d), self::SCHLICHT) . $link . strtr(' ' . self::gruss($k), self::SCHLICHT);
-        $lang = static fn(string $text): bool => mb_strlen($text) - mb_strlen($wann) + self::TAG_LAENGE > self::EINE;
+        $lang = static fn(string $text): bool => !self::passt($text, $wann);
         foreach ([$anrede, ''] as $a) foreach ([$was, ''] as $w) {
             $gruss = ($a !== '' ? $a : 'Guten Tag') . ', ';
             $text = $bauen($gruss, $w, $dazu);
@@ -58,8 +58,23 @@ final class Nachricht {
         return $text;
     }
 
+    /** Passt der Text in eine SMS? $wann = Tag und Uhrzeit, die darin stehen: Gerechnet wird mit dem längsten Tag, damit bei allen dieselbe Fassung hinausgeht. */
+    private static function passt(string $text, string $wann = ''): bool { return mb_strlen($text) + ($wann !== '' ? self::TAG_LAENGE - mb_strlen($wann) : 0) <= self::EINE; }
+
+    /**
+     * Die erste Fassung, die in eine SMS passt, sonst die letzte. Die Fassungen stehen vom ausführlichsten zum kürzesten Text, jede als ganzer Satz. Zeichen, die eine SMS
+     * verkürzen, werden ersetzt – nie in Adressen: [davor, Link, danach]. @param non-empty-list<string|list<string>> $fassungen
+     */
+    public static function kuerzen(array $fassungen, string $wann = ''): string {
+        foreach ($fassungen as $f) {
+            $text = is_string($f) ? strtr($f, self::SCHLICHT) : implode('', array_map(static fn(string $teil, int $i): string => $i % 2 ? $teil : strtr($teil, self::SCHLICHT), $f, array_keys($f)));
+            if (self::passt($text, $wann)) break;
+        }
+        return $text;
+    }
+
     /** Unterschrift: „Ihre Praxis Dr. Beispiel“; heißt sie nicht „…praxis“, nur ihr Name. */
-    private static function gruss(\PraxisherzModul $k): string {
+    public static function gruss(\PraxisherzModul $k): string {
         $praxis = Woerter::praxis($k)[0];                                                            // auch im Hintergrunddienst
         return $praxis === '' ? 'Ihre Arztpraxis' : (preg_match('/^\S*praxis\b/iu', $praxis) ? 'Ihre ' : '') . $praxis;
     }
@@ -117,10 +132,7 @@ final class Nachricht {
     /** „Wir liegen zurück“: für alle gleich, ohne Name, Uhrzeit und Terminart, immer eine SMS. */
     public static function verzugText(\PraxisherzModul $k, int $minuten): string {
         $gruss = self::gruss($k);
-        foreach (['Guten Tag, heute warten Sie etwa ' . $minuten . ' Minuten länger. Bitte kommen Sie trotzdem pünktlich. ', 'Heute warten Sie etwa ' . $minuten . ' Minuten länger. Bitte kommen Sie trotzdem pünktlich. ', 'Heute etwa ' . $minuten . ' Minuten länger warten. Bitte trotzdem pünktlich kommen. '] as $satz) {
-            $text = strtr($satz . $gruss, self::SCHLICHT);
-            if (mb_strlen($text) <= self::EINE) return $text;
-        }
+        $text = self::kuerzen(array_map(static fn(string $satz): string => $satz . $gruss, ['Guten Tag, heute warten Sie etwa ' . $minuten . ' Minuten länger. Bitte kommen Sie trotzdem pünktlich. ', 'Heute warten Sie etwa ' . $minuten . ' Minuten länger. Bitte kommen Sie trotzdem pünktlich. ', 'Heute etwa ' . $minuten . ' Minuten länger warten. Bitte trotzdem pünktlich kommen. ']));
         return rtrim(mb_substr($text, 0, self::EINE));                                                 // nur bei einem Praxisnamen über 80 Zeichen
     }
 

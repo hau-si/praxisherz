@@ -415,11 +415,23 @@ class Kalender(unittest.TestCase):
 
     def test_a_wunschzeit_und_grosse_ansicht(self):
         s = self.seite()
+        # Die Skripte der übrigen Teile hören auf „andere Zeit“ und „anderer Patient“
+        s.add_init_script("window.kal = []; ['zeit', 'patient'].forEach(w => document.addEventListener('kal:' + w, e => window.kal.push([w, e.detail])));")
         s.goto(self.url + '/vergeben')
+        self.assertEqual([w for w, d in s.evaluate('window.kal') if w == 'patient' and d], [])
         self.waehlen(s, '.kal-rechts', 'Probe', 'Probe, Pia')
+        for _ in range(100):
+            if s.evaluate("window.kal.some(x => x[0] === 'patient' && x[1])"):
+                break
+            s.wait_for_timeout(50)
+        self.assertEqual([d is not None and 'termine' in d for w, d in s.evaluate('window.kal') if w == 'patient'][-2:], [False, True])
+        vorher = len([1 for w, _ in s.evaluate('window.kal') if w == 'zeit'])
         # „in 6 Wochen“ getippt oder angetippt: dasselbe Ziel, die nächstliegende Zeit ist schon gewählt
         s.locator('[data-kal-wtext]').fill('in 6 Wochen')
         s.locator('.kal-fazit strong', has_text='Di 23.02., 10:00 Uhr').wait_for()
+        zeiten = [d for w, d in s.evaluate('window.kal') if w == 'zeit']
+        self.assertGreater(len(zeiten), vorher)
+        self.assertTrue(zeiten[-1]['beginn'] > 0 and zeiten[-1]['satz'].startswith('Dienstag, 23. Februar um 10:00'), zeiten)
         s.get_by_text('6 Monaten', exact=True).click()
         s.locator('.kal-fazit strong', has_text='.07., ').wait_for()
         self.assertEqual(s.locator('[data-kal-wtext]').input_value(), 'in 6 Monaten')

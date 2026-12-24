@@ -149,7 +149,7 @@ final class Termine {
     // ---- Von der Homepage -------------------------------------------------------------------------------------------
 
     /**
-     * Online gebuchter Termin (in der Schreibsperre von Online::annehmen). Er wird nie abgewiesen: Ungültige Einzelangaben fallen weg, Auffälliges steht unter „Bitte klären“,
+     * Online gebuchter Termin (in der Schreibsperre von OnlineEingang::annehmen). Er wird nie abgewiesen: Ungültige Einzelangaben fallen weg, Auffälliges steht unter „Bitte klären“,
      * nach außen ist alles gleich. $z = Zeile aus online mit den Kästchen der Zeit, null = die Zeit gehört der Homepage nicht mehr (dann eingeschoben).
      * Ins Verzeichnis geht nichts. @param array<string,mixed> $d Klartext der Buchung @return int Nummer des Termins
      */

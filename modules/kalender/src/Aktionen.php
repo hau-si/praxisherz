@@ -12,11 +12,36 @@ final class Aktionen {
         'alle-absagen' => 'absagen_alle', 'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen', 't2med-erledigt' => 'einstellen',
         'verzug' => 'kalender', 'verzug-sms' => 'kalender', 'online-anhalten' => 'kalender', 'online-weiter' => 'kalender', 'klaeren-erledigt' => 'kalender', 'klaeren-frei' => 'kalender', 'online-speichern' => 'einstellen', 'online-geprueft' => 'einstellen', 'schalter' => 'einstellen', 'online-zuruecknehmen' => 'einstellen', 'woerter-ergaenzen' => 'einstellen', 'woerter-entfernen' => 'einstellen'];
 
+    /**
+     * Eigene Klassen mit weiteren Knöpfen, jede mit RECHTE, RUECK, tun(), zurueck(), rueckgaengig(), nachVergeben() und nachAbsagen(). Das Recht ist schon geprüft, wenn tun() dran ist.
+     * Eine Aktion steht nur an einer Stelle (tests/aufbau.php).
+     * @var list<class-string>
+     */
+    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class];
+
+    /** Nötiges Recht, '' = diese Aktion gibt es nicht */
+    public static function recht(string $aktion): string { return self::RECHTE[$aktion] ?? (($c = self::eigene($aktion)) !== null ? $c::RECHTE[$aktion] : ''); }
+
+    /** @return class-string|null eigene Klasse, der diese Aktion gehört */
+    private static function eigene(string $aktion): ?string {
+        foreach (self::EIGENE as $c) if (isset($c::RECHTE[$aktion])) return $c;
+        return null;
+    }
+
+    /** nachVergeben() oder nachAbsagen() aller eigenen Klassen. Der Termin steht dann schon: Was dort nicht geht, sagt die Meldung. */
+    private static function danach(string $wann, \PraxisherzModul $k, array $in, int $termin, string $wer): string {
+        $o = [];
+        foreach (self::EIGENE as $c) try { $o[] = $c::$wann($k, $in, $termin, $wer); } catch (\InvalidArgumentException $e) { $o[] = $e->getMessage(); }
+        return implode(' ', array_filter($o));
+    }
+
     /** @param array<string,mixed> $in @return array{0:string, 1:string} */
     public static function tun(\PraxisherzModul $k, array $in, string $login, string $wer): array {
         $aktion = is_string($in['aktion'] ?? null) ? $in['aktion'] : '';
-        if (!isset(self::RECHTE[$aktion])) throw new \InvalidArgumentException('Unbekannte Aktion.');
-        if (!$k->recht(self::RECHTE[$aktion])) throw new \InvalidArgumentException('Dafür fehlt das Recht.');
+        if (self::recht($aktion) === '') throw new \InvalidArgumentException('Unbekannte Aktion.');
+        if (!$k->recht(self::recht($aktion))) throw new \InvalidArgumentException('Dafür fehlt das Recht.');
+        // Vor dem switch: Dessen default gehört zu „In T2med gesperrt“
+        if (($c = self::eigene($aktion)) !== null) return $c::tun($k, $in, $login, $wer);
         $id = is_scalar($in['id'] ?? null) ? (int)$in['id'] : 0;
         $text = static fn(string $f): string => is_string($in[$f] ?? null) ? $in[$f] : '';
         $tag = static fn(int $t): string => '/?tag=' . (string)(Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$t])['tag'] ?? Zeit::heute()) . '&id=' . $t;
@@ -31,7 +56,7 @@ final class Aktionen {
                 $nummer = self::nummer($k, $in, $e['id'], $wer);                                      // zuerst: Danach gilt sie als hinterlegt, und die SMS darf den Hinweissatz nennen
                 [$n, $dazu] = self::sms($k, $in, $e['id'], 'neu', $wer);
                 Rueckgaengig::merken($login, 'vergeben', [$e['id']], $n);
-                return [implode(' ', array_filter(['Termin vergeben.', $nummer, $dazu, self::zettel($k, $in, $e['id'], $wer), ...$e['hinweise']])), $tag($e['id'])];
+                return [implode(' ', array_filter(['Termin vergeben.', $nummer, $dazu, self::zettel($k, $in, $e['id'], $wer), self::danach('nachVergeben', $k, $in, $e['id'], $wer), ...$e['hinweise']])), $tag($e['id'])];
             case 'verlegen':
                 $e = Termine::verlegen($k, $id, $in, $wer);
                 [$n, $dazu] = self::sms($k, $in, $e['id'], 'verlegt', $wer);
@@ -41,7 +66,7 @@ final class Aktionen {
                 Termine::absagen($k, $id, $wer, is_scalar($in['fassung'] ?? null) && $in['fassung'] !== '' ? (int)$in['fassung'] : null);
                 [$n, $dazu] = self::sms($k, $in, $id, 'absage', $wer);
                 Rueckgaengig::merken($login, 'absagen', [$id], $n);
-                return [trim('Termin abgesagt. ' . $dazu), $tag($id)];
+                return [implode(' ', array_filter(['Termin abgesagt.', $dazu, self::danach('nachAbsagen', $k, $in, $id, $wer)])), $tag($id)];
             case 'alle-absagen':
                 $am = Zeit::tag($in['tag'] ?? null) ?? throw new \InvalidArgumentException('Bitte den Tag angeben.');
                 // Sperren und absagen in einem Schritt: Dazwischen vergibt niemand eine frei gewordene Zeit
@@ -129,6 +154,7 @@ final class Aktionen {
     public static function zurueck(array $in, \Throwable $e): string {
         $f = static fn(string $n): string => is_string($in[$n] ?? null) ? $in[$n] : '';
         $id = ctype_digit($f('id')) ? (int)$f('id') : 0;
+        if (($c = self::eigene($f('aktion'))) !== null) return $c::zurueck($in, $e);
         // Das Formular steht wieder offen da; was eingetippt war, trägt die Basis nach einem Fehler selbst wieder ein
         if ($f('aktion') === 'zeit-sperren') return '/?tag=' . (Zeit::tag($f('tag')) ?? Zeit::heute()) . '&sperren=1' . ($f('seite') === 'woche' ? '&seite=woche' : '') . '#sperren';
         if ($f('aktion') === 'zeit-freigeben' && $f('seite') !== '') return $f('seite') === 'woche' ? '/woche?tag=' . (Zeit::tag($f('von_tag')) ?? Zeit::heute()) : '/einstellungen#gesperrt';

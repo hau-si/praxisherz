@@ -61,11 +61,13 @@ final class Terminarten {
             $werte = [$n['name'], $n['dauer'], $n['puffer_vor'], $n['puffer_nach'], $n['takt'], $n['farbe'], $n['symbol'], $n['hinweis'], $n['luft'], $n['pos'], $n['aktiv']];
             if ($alt) {
                 Speicher::tun('UPDATE terminarten SET name=?, dauer=?, puffer_vor=?, puffer_nach=?, takt=?, farbe=?, symbol=?, hinweis=?, luft=?, pos=?, aktiv=? WHERE kennung = ?', [...$werte, $kennung]);
+                Verschieben::speichern($kennung, $in);
                 return $kennung;
             }
             $neu = 't' . bin2hex(random_bytes(5));
             Speicher::tun('INSERT INTO terminarten(name, dauer, puffer_vor, puffer_nach, takt, farbe, symbol, hinweis, luft, pos, aktiv, kennung) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', [...$werte, $neu]);
             Speicher::tun('INSERT INTO bedarf(terminart, gruppe, ressource) VALUES(?, 1, ?)', [$neu, self::PRAXIS]);
+            Verschieben::speichern($neu, $in);
             return $neu;
         });
         Terminzeiten::schreiben($k);

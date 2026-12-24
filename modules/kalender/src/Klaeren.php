@@ -21,6 +21,9 @@ final class Klaeren {
     ];
     private const OFFEN = "('halten', 'vorgemerkt', 'gebucht')";
 
+    /** Satz für die Tagesliste, ohne Patient. $z = Zeile aus offen() */
+    public static function text(array $z): string { return self::GRUENDE[$z['grund']] ?? 'Bitte prüfen.'; }
+
     public static function melden(string $grund, ?int $termin, string $platz = '', string $buchung = ''): void {
         Speicher::tun('INSERT INTO klaeren(termin, platz, buchung, grund, zeit) VALUES(?, ?, ?, ?, ?)', [$termin, $platz, $buchung, $grund, Zeit::jetzt()]);
     }

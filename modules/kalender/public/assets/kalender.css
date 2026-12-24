@@ -45,8 +45,8 @@ main.modul [hidden] { display: none; }
 .kal-zu { margin: 0 0 10px; }
 .kal-sperre { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 12px; padding: 9px 12px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; } .kal-sperre > svg { width: 18px; height: 18px; color: #886100; } .kal-sperre > a { font-size: 14px; }
 .kal-sperre form { margin: 0 0 0 auto; } .kal-sperre button { margin: 0; }
-.kal-unten { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 24px; margin-top: 14px; } .kal-unten .kal-allen { margin: 0; } .kal-unten .kal-allen[open] { flex: 1 1 420px; }
-.kal-sperren { margin: 0 0 0 auto; } .kal-sperren button.link { margin: 0; font-size: 13px; font-weight: 400; color: #5c6e69; }
+.kal-unten { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 14px; } .kal-unten .kal-allen { margin: 0; } .kal-unten .kal-allen[open] { flex: 1 1 420px; }
+.kal-sperren { margin: 0; } .kal-sperren button.link { margin: 0; font-size: 13px; font-weight: 400; color: #5c6e69; }
 .kal-stimmt { margin: 8px 0 0; font-size: 14px; } .kal-anders > svg { color: #886100; }
 .kal-liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid #dce5e2; }
 .kal-z { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; min-height: 48px; padding: 8px 4px 8px 12px; border-bottom: 1px solid #dce5e2; border-left: 4px solid transparent; }
@@ -168,7 +168,7 @@ button.kal-los { width: 100%; justify-content: center; margin-top: 12px; }
 .kal-wer small.kal-draussen { color: #6b4d00; font-weight: 600; } .kal-sperre .kal-draussen { flex-basis: 100%; color: #6b4d00; font-size: 13px; }
 .kal-z.frei .kal-wer small { display: inline; } .kal-liste.kurz .kal-z.frei .kal-wer small { margin-left: 6px; }
 .kal-warum { display: inline; margin-left: 4px; font-size: 13px; } .kal-warum > summary { display: inline-block; list-style: none; cursor: pointer; color: #5c6e69; } .kal-warum > summary::-webkit-details-marker { display: none; } .kal-warum > summary:hover, .kal-warum[open] > summary { text-decoration: underline; } .kal-warum p { margin: 2px 0 4px; color: #203c43; }
-.kal-zs-knopf { margin-left: auto; } .kal-zs-knopf + .kal-sperren { margin-left: 0; } .kal-unten { align-items: center; }
+.kal-unten.selten { margin-top: 10px; } .kal-streifen-zu { margin: 0 0 8px; font-size: 14px; } .kal-streifen-zu > summary { cursor: pointer; color: #6b4d00; font-weight: 600; }
 .kal-sperrliste { list-style: none; margin: 0 0 8px; padding: 0; border-top: 1px solid #dce5e2; } .kal-sperrliste li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 0; border-bottom: 1px solid #dce5e2; } .kal-sperrliste li > div { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; } .kal-sperrliste small { display: block; font-size: 13px; } .kal-sperrliste button { margin: 0; }
 .kal-luft label.check { margin: 0; font-weight: 650; } .kal-luft-innen { display: none; margin: 8px 0 0; padding: 10px 14px; border-radius: 10px; background: #f1f5f4; } .kal-luft:has(input[name="luft_an"]:checked) .kal-luft-innen { display: block; } .kal-luft-innen p { margin: 8px 0 0; font-size: 14px; } .kal-luft-innen p span[hidden] { display: none; }
 label.kal-luft-zahl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-weight: 400; } .kal-luft-zahl input[type="number"][name][min] { width: 68px; margin: 0; }
@@ -199,7 +199,7 @@ html.kal-gross .kal-gross-fuss { position: sticky; bottom: 0; display: flex; fle
   main.modul { padding: 20px 16px 40px; } .kal-tag .zeitkopf h2, .kal-woche .zeitkopf h2 { flex-basis: 100%; }
   .kal-wo[class*="sp-"] { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .kal-z { grid-template-columns: 54px minmax(0, 1fr); padding-left: 8px; } .kal-z:not(.frei) > .kal-knoepfe { grid-column: 1 / -1; } .kal-z.frei { grid-template-columns: 54px minmax(0, 1fr) auto; } .kal-uhr { font-size: 16px; }
-  .kal-z.frei .kal-knoepfe .button svg { display: none; } .kal-z.frei .kal-knoepfe .button { padding: 4px 10px; } .kal-warum { display: block; margin-left: 0; } .kal-z.frei:has(.kal-warum[open]) > .kal-wer { grid-column: 2 / -1; } .kal-z.frei:has(.kal-warum[open]) > .kal-knoepfe { grid-column: 1 / -1; } .kal-liste:not(.kurz) .kal-z.frei .kal-wer small { display: block; } .kal-zs-knopf { margin-left: 0; }
+  .kal-z.frei .kal-knoepfe .button svg { display: none; } .kal-z.frei .kal-knoepfe .button { padding: 4px 10px; } .kal-warum { display: block; margin-left: 0; } .kal-z.frei:has(.kal-warum[open]) > .kal-wer { grid-column: 2 / -1; } .kal-z.frei:has(.kal-warum[open]) > .kal-knoepfe { grid-column: 1 / -1; } .kal-liste:not(.kurz) .kal-z.frei .kal-wer small { display: block; }
 }
 @media (max-width: 760px) {
   .kal-schnell { grid-template-columns: minmax(0, 1fr); } .kal-schnell > .kal-wann, .kal-schnell .kal-knoepfe, .kal-suche { grid-column: 1; grid-row: auto; } .kal-schnell .kal-knoepfe { justify-content: stretch; flex-wrap: wrap; } .kal-schnell .kal-knoepfe button { flex: 1; }

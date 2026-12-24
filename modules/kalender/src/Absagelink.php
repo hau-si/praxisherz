@@ -4,7 +4,7 @@ namespace PraxisherzKalender;
 
 /**
  * Link „Absagen: …“ in der SMS zu Terminen, die das Team vergibt oder verlegt. Er führt auf dieselbe Seite der Homepage wie bei einer Online-Buchung und geht denselben Weg
- * zurück (Online::annehmen, Termine::absagenPerLink); nach außen ist alles gleich. Er geht auch, wenn „Online buchen“ aus ist. Der Code steht nirgends, in der Datenbank
+ * zurück (OnlineEingang::annehmen, Termine::absagenPerLink); nach außen ist alles gleich. Er geht auch, wenn „Online buchen“ aus ist. Der Code steht nirgends, in der Datenbank
  * liegt nur sein Prüfwert.
  */
 final class Absagelink {
@@ -13,8 +13,7 @@ final class Absagelink {
     private const PLUGIN_ALLEIN = '0.17.0';
     /** Meldet sich die Homepage so lange nicht (Sekunden), steht kein Link mehr in der SMS: Dort ginge die Absage ins Leere. */
     private const STILL = 86400;
-    /** Steht in jeder Vorschau für den Code, genauso lang. */
-    public const PLATZ = '…………………………………………………………';
+    public const PLATZ = Aenderlink::PLATZ;
     /** Länger darf der Link nicht sein; sonst passte die SMS bei niemandem mehr. */
     private const LAENGE = 180;
 
@@ -45,9 +44,9 @@ final class Absagelink {
     /** Kommt der Link in die SMS zu Terminen des Teams? */
     public static function gilt(\PraxisherzModul $k): bool { return self::an() && self::fehlt($k) === ''; }
 
-    /** „ Absagen: https://www.example.org/?pt#<Code>“; dahinter nie ein Punkt, am Handy gehörte er zur Adresse. '' = Adresse unbekannt */
-    public static function text(string $code): string { $a = Speicher::wert('online_adresse'); return $a !== '' && $code !== '' ? ' Absagen: ' . $a . '/?pt#' . $code : ''; }
+    /** „ Absagen: https://www.example.org/?pt#<Code>“; dahinter nie ein Punkt. '' = Adresse unbekannt */
+    public static function text(string $code): string { return ($l = Aenderlink::mitCode($code)) !== '' ? ' Absagen: ' . $l : ''; }
 
     /** Derselbe Link für die Bestätigung einer Online-Buchung; ist er zu lang, fehlt er bei allen. */
-    public static function online(\PraxisherzModul $k, array $t): string { $l = $t['link'] !== '' ? self::text(Termine::absageCode($k, $t['link'])) : ''; return mb_strlen($l) > self::LAENGE ? '' : $l; }
+    public static function online(\PraxisherzModul $k, array $t): string { $l = ($a = Aenderlink::adresse($k, $t)) !== '' ? ' Absagen: ' . $a : ''; return mb_strlen($l) > self::LAENGE ? '' : $l; }
 }

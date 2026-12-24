@@ -33,8 +33,10 @@ final class OnlineEingang {
         $klar = $kiste !== false && !$unlesbar ? sodium_crypto_box_seal_open($kiste, OnlineSoll::paar($k)) : false;
         $d = $klar !== false ? json_decode($klar, true) : null;
         // Was offen daneben steht, muss zum Inhalt passen
-        if (!is_array($d) || ($d['buchung'] ?? null) !== $buchung || !in_array($d['art'] ?? null, ['buchung', 'absage'], true) || ($d['art'] === 'buchung' && ($platz === '' || ($d['platz'] ?? null) !== $platz)) || ($d['art'] === 'absage' && $platz !== '')) $d = null;
-        Speicher::schreiben(static function () use ($k, $buchung, $platz, $d): void {
+        if (!is_array($d) || ($d['buchung'] ?? null) !== $buchung || !in_array($d['art'] ?? null, ['buchung', 'absage', ...(Verschieben::an() ? ['verschieben'] : [])], true) || ($d['art'] !== 'absage' && ($platz === '' || ($d['platz'] ?? null) !== $platz)) || ($d['art'] === 'absage' && $platz !== '')) $d = null;
+        // Wann das Paket auf dem Webspace ankam; fehlt die Angabe oder liegt sie in der Zukunft, dann jetzt
+        $eingang = is_int($h['eingang'] ?? null) && $h['eingang'] > 0 ? min($h['eingang'], Zeit::jetzt()) : Zeit::jetzt();
+        Speicher::schreiben(static function () use ($k, $buchung, $platz, $d, $eingang): void {
             $da = Speicher::zeile('SELECT * FROM online_eingang WHERE buchung = ?', [$buchung]);
             // Schon übernommen, nur die Quittung kam nicht an (oder der Webspace wurde zurückgespielt): wieder quittieren, sonst käme das Paket nach acht Tagen endlos
             if ($da && $da['ergebnis'] !== 'fehlt') { Speicher::tun('UPDATE online_eingang SET zeit = ? WHERE buchung = ?', [Zeit::jetzt(), $buchung]); return; }
@@ -56,6 +58,11 @@ final class OnlineEingang {
                 return;
             }
             $z = Speicher::zeile("SELECT * FROM online WHERE platz = ? AND stand IN ('angeboten', 'wird_geholt', 'gesperrt')", [$platz]);
+            if ($d['art'] === 'verschieben') {
+                $e = Verschieben::annehmen($k, $d, $buchung, $z, (int)$platz, $eingang);
+                $merken('buchung', $e['termin'], $e['ergebnis']);
+                return;
+            }
             $id = Termine::online($k, $d, $buchung, $z, (int)$platz);
             if ($z) Speicher::tun("UPDATE online SET stand = 'gebucht', seit = ? WHERE nr = ?", [Zeit::jetzt(), $z['nr']]);
             $merken('buchung', $id, 'ok');

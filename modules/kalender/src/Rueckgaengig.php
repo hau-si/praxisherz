@@ -15,12 +15,28 @@ final class Rueckgaengig {
         if ($termine || $sperre) Speicher::tun('INSERT INTO rueck(login, aktion, termine, nachrichten, zeit, gesperrt, sperre) VALUES(?, ?, ?, ?, ?, ?, ?)', [$login, $aktion, json_encode($termine), json_encode($nachrichten), Zeit::jetzt(), $gesperrt, $sperre]);
     }
 
+    /** „Rückgängig“ für eine Aktion aus einer eigenen Klasse (Aktionen::EIGENE, dort unter RUECK). $daten = was sie zum Zurücknehmen braucht: Nummern und Tage, nie etwas zum Patienten. */
+    public static function merkenEigen(string $login, string $aktion, string $daten): void {
+        Speicher::tun('DELETE FROM rueck WHERE login = ?', [$login]);
+        Speicher::tun("INSERT INTO rueck(login, aktion, termine, nachrichten, zeit, gesperrt, sperre) VALUES(?, ?, '[]', '[]', ?, ?, 0)", [$login, $aktion, Zeit::jetzt(), $daten]);
+    }
+
+    /** @return class-string|null */
+    private static function eigene(string $aktion): ?string {
+        foreach (Aktionen::EIGENE as $c) if (isset($c::RUECK[$aktion])) return $c;
+        return null;
+    }
+
+    /** Alle Texte, mit denen eine Meldung beginnt, die „Rückgängig“ schon zeigt. @return list<string> */
+    public static function texte(): array { return array_merge(array_values(self::TEXT), ...array_map(static fn(string $c): array => array_values($c::RUECK), Aktionen::EIGENE)); }
+
     /** Was diese Person gerade noch zurücknehmen kann. @return array{id:int, rest:int, text:string}|null für PraxisherzModul::rueckLeiste() */
     public static function offen(\PraxisherzModul $k, string $login): ?array {
         $z = Speicher::zeile('SELECT * FROM rueck WHERE login = ? ORDER BY id DESC LIMIT 1', [$login]);
+        if ($z && !isset(self::TEXT[$z['aktion']]) && self::eigene((string)$z['aktion']) === null) return null;
         $rest = $z ? $k->rueckRest((int)$z['zeit'], Zeit::jetzt()) : 0;
         $sms = $z ? count((array)json_decode((string)$z['nachrichten'], true)) : 0;
-        return $rest > 0 ? ['id' => (int)$z['id'], 'rest' => $rest, 'text' => ((int)$z['sperre'] ? Zeitsperre::satz((int)$z['sperre'], $z['aktion'] === 'zeit-sperren', (string)$z['gesperrt']) : self::TEXT[$z['aktion']]) . ['.', '. Die SMS wird gleich verschickt.', '. Die SMS werden gleich verschickt.'][min(2, $sms)]] : null;
+        return $rest > 0 ? ['id' => (int)$z['id'], 'rest' => $rest, 'text' => ((int)$z['sperre'] ? Zeitsperre::satz((int)$z['sperre'], $z['aktion'] === 'zeit-sperren', (string)$z['gesperrt']) : self::TEXT[$z['aktion']] ?? self::eigene((string)$z['aktion'])::RUECK[$z['aktion']]) . ['.', '. Die SMS wird gleich verschickt.', '. Die SMS werden gleich verschickt.'][min(2, $sms)]] : null;
     }
 
     /** @return string Meldung */
@@ -31,6 +47,7 @@ final class Rueckgaengig {
             Zeitsperre::zurueck((int)$z['sperre'], $z['aktion'] === 'zeit-sperren', (string)$z['gesperrt']);
             return $z['aktion'] === 'zeit-sperren' ? 'Zurückgenommen. Die Zeit ist wieder frei.' : 'Zurückgenommen. Die Zeit ist wieder gesperrt.';
         }
+        if (($c = self::eigene((string)$z['aktion'])) !== null) return $c::rueckgaengig($k, (string)$z['aktion'], (string)$z['gesperrt'], $wer);
         $termine = array_map('intval', (array)json_decode((string)$z['termine'], true));
         $sms = array_map('intval', (array)json_decode((string)$z['nachrichten'], true));
         if ($z['aktion'] === 'verzug-sms') {                                                          // die Termine bleiben, zurück kommen nur die SMS
