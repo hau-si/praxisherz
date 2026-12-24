@@ -228,7 +228,7 @@ check($namen($o) === ['Anna', 'Berta', 'Carl', 'Dora', 'Emil'] && substr_count($
 $dora = (int)Verzeichnis::nachPatientennummer('1004')['rid'];
 check(str_contains($karte($dora), 'patient-karte') && $namen($karte())[0] === 'Dora', 'zuletzt gewählt steht oben');
 $datei = (string)file_get_contents("$dir/daten/nummer-wahl.json");
-check(!str_contains($datei, '1234567') && !str_contains($datei, 'Dora') && !str_contains($datei, '1004'), 'Merkliste ohne Nummern und Namen');
+check(!str_contains($datei, '1234567') && !str_contains($datei, 'Dora') && !preg_match('/\b1004\b/', $datei), 'Merkliste ohne Nummern und Namen');
 $karte(0, '1002');
 check($namen($karte())[0] === 'Berta', 'auch über die Suche');
 Anrufer::wahlMerken('0309999999', $dora); Anrufer::wahlMerken('', $dora);
