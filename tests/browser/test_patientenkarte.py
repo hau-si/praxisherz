@@ -220,7 +220,8 @@ class Patientenkarte(unittest.TestCase):
                     self.assertAlmostEqual(k['y'] - kopf['y'] - kopf['height'], 14, delta=4, msg=wo)
                     for darunter in ('.vg-spalte', '#work', '.us-rechts'):
                         for r in pg.locator(darunter + ':visible').all():
-                            self.assertGreaterEqual(r.bounding_box()['y'], k['y'] + k['height'] + 13, f'{wo}: {darunter}')
+                            rand = 4 if darunter == '#work' else 0      # der Rahmen der Kassenansicht hat innen 4 px Rand (embed.css)
+                            self.assertGreaterEqual(r.bounding_box()['y'], k['y'] + k['height'] + 13 - rand, f'{wo}: {darunter}')
                     self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0, wo)
                     lagen.add((round(k['x']), round(k['width'])) + ((round(k['y']),) if breite > 1400 else ()))
                     self.assertEqual(self.fehler, [], wo)
