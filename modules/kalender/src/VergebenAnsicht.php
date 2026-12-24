@@ -19,7 +19,7 @@ final class VergebenAnsicht extends Ansicht {
     }
     /** Häkchen „SMS“ der Schnellleiste; sichtbar, sobald eine Handynummer des Patienten bekannt ist. */
     public static function smsHaken(): string {
-        return '<label class="check" data-kal-sms hidden><input type="checkbox" name="sms" value="1" data-kal-merken="sms" disabled><span>SMS mit <span data-kal-was></span> an <span data-kal-nr></span></span></label><input type="hidden" name="handy" data-kal-handy data-wechselt>';
+        return '<label class="check" data-kal-sms hidden><input type="checkbox" name="sms" value="1" disabled><span>SMS mit <span data-kal-was></span> an <span data-kal-nr></span></span></label><input type="hidden" name="handy" data-kal-handy data-wechselt>';
     }
 
     /** Anlass, Wünsche und Notiz; $t = vorhandener Termin (Angaben ändern) */
@@ -130,7 +130,7 @@ final class VergebenAnsicht extends Ansicht {
         $handy = '<label>Handynummer <small class="muted">freiwillig</small><input name="handy" type="tel" maxlength="30" autocomplete="off" form="kal-form" data-kal-handy' . ($v && $v['handy'] !== '' ? ' value="' . self::h(self::nr($v['handy'])) . '" data-wieder' : '') . '></label><div data-kal-nummer></div>';
         return '<div class="kal-zwei">' . self::form('vergeben', ['terminart' => $kennung, 'kennung' => bin2hex(random_bytes(16)), 'von_seite' => 'vergeben'] + ($v ? ['vorgang' => $vorgang] : []), self::patientFelder() . $o, 'card kal-formular', ' id="kal-form" data-kal-form')
             . '<div class="kal-rechts">' . ($v ? self::patientFest($v['patient']) : self::patientPlatz()) . '<section class="card"><h2>Termin</h2>' . self::wann($art) . $handy
-            . ($sms ? self::smsKasten(self::smsText($k, $art, [], 'neu', false), '', '<label class="check"><input type="checkbox" name="sms" value="1" form="kal-form" data-kal-smsan data-kal-merken="sms" disabled> SMS schicken</label>') : '') . '<div data-kal-meldungen></div>' . self::zettel($k)
+            . ($sms ? self::smsKasten(self::smsText($k, $art, [], 'neu', false), '', '<label class="check"><input type="checkbox" name="sms" value="1" form="kal-form" data-kal-smsan disabled> SMS schicken</label>') : '') . '<div data-kal-meldungen></div>' . self::zettel($k)
             . '<button class="primary mit-icon kal-los" form="kal-form">' . self::ico('haken') . 'Termin vergeben</button></section></div></div>';
     }
 

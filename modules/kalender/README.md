@@ -14,7 +14,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 - **Termin aus dem Telefon:** Am Anliegen stehen die nächsten freien Zeiten; ein Klick vergibt, schickt die SMS und erledigt das Anliegen (`modules/telefon/README.md`, „Termin geben“). „Andere Zeit“
   öffnet „Termin vergeben“ mit Patient, Nummer, Anlass und Wunsch nach Rezept oder AU. Am Termin steht „Zurück zum Anliegen“.
 - **Zettel:** Ist ein Bondrucker zugeordnet, druckt der Haken „Zettel für den Patienten drucken“ beim Vergeben und Verlegen einen Terminzettel mit Praxis, Tag, Uhrzeit und Telefonnummer. Name, Terminart und Anlass
-  stehen nicht darauf. Ob Sie SMS und Zettel möchten, merkt sich der Browser für jede angemeldete Person.
+  stehen nicht darauf. Ob Sie Zettel möchten, merkt sich der Browser für jede angemeldete Person; die SMS ist immer vorgewählt.
 - **Termine** vergeben, verlegen, absagen, zurückholen, einschieben; „Ist da“, „Fertig“, „Nicht erschienen“ (nur vermerkt).
 - **Der nächste Anrufer:** Nach dem Vergeben ist die Schnellleiste leer, damit niemand den Termin des vorigen Patienten bekommt.
 - **Tag für neue Termine sperren**, zum Beispiel wenn der Arzt ausfällt: Vergebene Termine bleiben, bewusst einschieben geht weiter, ein Klick hebt die Sperre auf.

@@ -28,7 +28,7 @@
   alle('[data-kal-art]').forEach(function (r) { r.addEventListener('change', artZeigen); });
   artZeigen();
 
-  // ---- „SMS“ und „Zettel“: Der Browser merkt sich die Wahl je Person (Anmeldename der Seitenleiste), nie etwas zum Patienten
+  // ---- „Zettel“: Der Browser merkt sich die Wahl je Person (Anmeldename der Seitenleiste), nie etwas zum Patienten
   function gemerkt(was, wert) {
     var ich = eins('a.side-person[data-login]'), name = 'ph-kal-' + was + ':' + (ich ? ich.getAttribute('data-login') : '');
     try { if (wert === undefined) return localStorage.getItem(name); localStorage.setItem(name, wert); } catch (e) { /* ohne localStorage */ }
@@ -36,10 +36,9 @@
   }
   alle('[data-kal-merken]').forEach(function (i) {
     var was = i.getAttribute('data-kal-merken');
-    if (was === 'zettel') i.checked = gemerkt(was) === '1';
+    i.checked = gemerkt(was) === '1';
     i.addEventListener('change', function () { gemerkt(was, i.checked ? '1' : '0'); });
   });
-  function smsWill() { return gemerkt('sms') !== '0'; }
 
   // ---- „Andere Zeit“ am Anliegen: Der Code steht nur hinter dem # und wird einmal gegen die Angaben eingelöst, die beim Kalender bleiben
   var vomTelefon = /^#anliegen=([0-9a-f]{32})$/.exec(location.hash);
@@ -143,11 +142,13 @@
             k.appendChild(z); aus.appendChild(k);
           });
           aus.hidden = !d.tage.length;
-          // Am Handy zuerst nur die drei nächstliegenden Tage, sonst liegt „Termin vergeben“ viele Bildschirme weiter unten
-          var ab = Math.max(0, Math.min(d.tage.findIndex(function (x) { return x.zeiten.some(function (y) { return y.beginn === d.beste; }); }) - 1, d.tage.length - 3));
-          if (d.tage.length > 4 && window.matchMedia('(max-width: 760px)').matches) {
+          // Zuerst nur die nächstliegenden Tage (am Handy drei, sonst sechs), damit „Worum geht es?“ und „Termin vergeben“ nahe bleiben
+          var zeigen = window.matchMedia('(max-width: 760px)').matches ? 3 : 6;
+          var ab = Math.max(0, Math.min(d.tage.findIndex(function (x) { return x.zeiten.some(function (y) { return y.beginn === d.beste; }); }) - Math.floor(zeigen / 2), d.tage.length - zeigen));
+          if (d.tage.length > zeigen + 1 && !document.documentElement.classList.contains('kal-gross')) {
             var mehr = neu('button', 'Alle ' + d.tage.length + ' Tage zeigen', 'secondary'); mehr.type = 'button';
-            Array.from(aus.children).forEach(function (k, i) { k.hidden = i < ab || i > ab + 2; });
+            Array.from(aus.children).forEach(function (k, i) { k.hidden = i < ab || i >= ab + zeigen; });
+            mehr.setAttribute('data-kal-mehr', '');
             mehr.addEventListener('click', function () { Array.from(aus.children).forEach(function (k) { k.hidden = false; }); mehr.remove(); });
             aus.appendChild(mehr);
           }
@@ -164,7 +165,7 @@
     text.addEventListener('input', function () { datum.value = ''; chips(); sucht = true; clearTimeout(uhr); uhr = setTimeout(suchen, 450); });
     text.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); suchen(); } });
     // Groß zeigen: nur die freien Zeiten, zum gemeinsamen Ansehen am Tresen
-    function gross(an) { document.documentElement.classList.toggle('kal-gross', an); (an ? eins('[data-kal-klein]') : eins('[data-kal-gross]')).focus({ preventScroll: true }); if (an) window.scrollTo(0, 0); }
+    function gross(an) { var alleTage = eins('[data-kal-mehr]'); if (an && alleTage) alleTage.click(); document.documentElement.classList.toggle('kal-gross', an); (an ? eins('[data-kal-klein]') : eins('[data-kal-gross]')).focus({ preventScroll: true }); if (an) window.scrollTo(0, 0); }
     eins('[data-kal-gross]').addEventListener('click', function () { gross(true); });
     eins('[data-kal-klein]').addEventListener('click', function () { gross(false); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.documentElement.classList.contains('kal-gross')) gross(false); });
@@ -285,7 +286,7 @@
       var geht = !!(PH.handy ? PH.handy(felder.value) : felder.value);
       if (vorschlagen === 'neu') vorschlagen = s.disabled && !keine;
       s.disabled = !geht;
-      if (!geht) s.checked = false; else if (vorschlagen) s.checked = smsWill();
+      if (!geht) s.checked = false; else if (vorschlagen) s.checked = true;
       fragen();
     }
     function nachsehen(neuGewaehlt) {
@@ -306,7 +307,7 @@
         if (neuGewaehlt) {
           if (felder && !felder.value && d.handy) felder.value = d.handy;
           alle('input[type="hidden"][data-kal-handy]').forEach(function (x) { x.value = d.handy; });
-          alle('[data-kal-sms]').forEach(function (l) { var i = eins('input', l); l.hidden = !d.handy; i.disabled = !d.handy; i.checked = !!d.handy && !ohneSms && smsWill() && !d.keine && !d.fremd && !d.nummer.anders; eins('[data-kal-nr]', l).textContent = d.handy + (d.keine ? ' (möchte keine SMS)' : ''); });
+          alle('[data-kal-sms]').forEach(function (l) { var i = eins('input', l); l.hidden = !d.handy; i.disabled = !d.handy; i.checked = !!d.handy && !ohneSms && !d.keine && !d.fremd && !d.nummer.anders; eins('[data-kal-nr]', l).textContent = d.handy + (d.keine ? ' (möchte keine SMS)' : ''); });
           smsMoeglich(!ohneSms && !d.keine && !d.fremd && !(d.nummer && d.nummer.anders));
         }
         platz.forEach(function (x) {

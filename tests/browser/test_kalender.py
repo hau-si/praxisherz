@@ -421,6 +421,8 @@ class Kalender(unittest.TestCase):
         s.get_by_text('6 Monaten', exact=True).click()
         s.locator('.kal-fazit strong', has_text='.07., ').wait_for()
         self.assertEqual(s.locator('[data-kal-wtext]').input_value(), 'in 6 Monaten')
+        # Zuerst die sechs nächstliegenden Tage, auf Wunsch und in der großen Ansicht alle
+        self.assertEqual(s.locator('.kal-wtag:visible').count(), 6)
         s.get_by_text('6 Wochen', exact=True).click()
         s.locator('.kal-fazit strong', has_text='Di 23.02., ').wait_for()
         # Nur mittwochs; nachmittags gibt es dort nichts: das Nächstliegende mit klarem Hinweis
@@ -437,6 +439,7 @@ class Kalender(unittest.TestCase):
         s.locator('.kal-fazit strong', has_text='Mi 24.02., 08:00 Uhr').wait_for()
         # Groß zum gemeinsamen Ansehen: keine Angaben zu Patienten, weder zu anderen noch zu diesem
         s.get_by_role('button', name='Groß zeigen').click()
+        self.assertEqual(s.locator('[data-kal-mehr]').count(), 0)
         for wort in ('Probe', 'Mustermann', '0171', 'geb.'):
             self.assertFalse(s.get_by_text(wort).first.is_visible() if s.get_by_text(wort).count() else False, wort)
         self.assertEqual(self.fehler, [])
@@ -479,11 +482,7 @@ class Kalender(unittest.TestCase):
         leiste.wait_for()
         self.assertFalse(leiste.locator('input').is_checked())
         t.goto(self.url + '/')
-        leiste.wait_for()
-        self.assertFalse(leiste.locator('input').is_checked())                # der Browser merkt sich die Wahl dieser Person
-        leiste.locator('input').check()
-        t.goto(self.url + '/')
-        leiste.locator('input:checked').wait_for()
+        leiste.locator('input:checked').wait_for()                            # nur nach dem Fehler, nicht für immer
         t.locator('.kal-dazu .vg-chip', has_text='Fieber').click()
         t.set_viewport_size({'width': 390, 'height': 850})
         self.assertLess(leiste.bounding_box()['height'], 50)                  # ein Satz, nicht vier Spalten
