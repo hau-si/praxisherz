@@ -1,7 +1,7 @@
 === Praxisherz-Hinweise ===
 Requires at least: 5.3
 Requires PHP: 7.4
-Stable tag: 0.15.0
+Stable tag: 0.16.0
 License: MIT
 
 Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage der Praxis an.
@@ -34,6 +34,15 @@ automatische Aktualisierung. Angaben direkt am Kurzcode gehen vor, z. B. titel="
 
 [praxisherz_anfrage] bzw. der schwebende Knopf: Kacheln „Termin buchen“ (Link der Praxis, neue Seite), Rezept, Überweisung, Sonstiges.
 Mehreres lässt sich gemeinsam ankreuzen, auch mehrere Überweisungen. Ist „Praxis bewerten“ eingerichtet, kommt die Kachel „Feedback“ dazu (anonym, neue Seite). Der Browser verschlüsselt alles; WordPress speichert nur Geheimtext.
+
+== Akuttermin ==
+
+Seit 0.16.0 steht im Fenster der Online-Anfrage zuerst die Kachel „Ich bin akut krank“; [praxisherz_termin] zeigt den Akuttermin an einer eigenen Stelle.
+Eingeschaltet wird er in Praxisherz. Angeboten werden nur Zeiten, die Praxisherz vorher für die Homepage freigehalten hat. Ist nichts frei oder der
+Praxisserver nicht erreichbar, steht dort „Bitte rufen Sie uns an“. Absagen geht über den Link in der SMS (www.example.org/?pt#…).
+Voraussetzungen: PHP mit sodium und eine Datenbank mit InnoDB (bei WordPress üblich). Das Plugin legt dafür zwei eigene Tabellen an und löscht sie beim
+Löschen des Plugins. Fehlt etwas davon, gibt es kein Angebot; alles andere läuft weiter. Name, Handynummer und Grund verschlüsselt der Browser; auf der
+Homepage liegt nur Geheimtext, längstens bis sieben Tage nach dem Termin.
 
 == Öffnungszeiten ==
 

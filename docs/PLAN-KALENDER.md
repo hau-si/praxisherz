@@ -65,6 +65,8 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
 - **Baustufe 1 – gebaut:** Terminarten, Terminzeiten, Tag und Woche, Vergeben, Verlegen, Absagen, SMS, „Rückgängig“, Tagessperre.
 - **Baustufe 2 – gebaut:** „Termin geben“ am Anliegen im Telefon (ein Klick: Zeit, SMS, erledigt; `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“), Wunschzeit beim Vergeben mit großer Ansicht für den Tresen,
   schlichter Terminzettel auf dem Bondrucker.
+- **Baustufe 3 – Teil im WordPress-Plugin gebaut (0.16.0):** Akuttermin auf der Homepage buchen und absagen (`docs/MODUL-SCHNITTSTELLE.md`, „Akuttermin online“). Die Module Homepage und
+  Kalender schicken noch keine Zeiten; bis dahin ist auf der Homepage nichts zu sehen.
 - **Noch nicht:** Buchen und Verschieben durch Patienten (Homepage, Telefonmenü), Serien, Räume, Warteliste, Übergabe aus Recall und Sono, Erinnerungen, mehrere Termine auf einem Zettel.
 - **Offen:** Das Modul Terminzettel nimmt keine Aufträge anderer Module an. Zettel des Kalenders haben deshalb kein Logo, keinen QR-Code und keine eigene Gestaltung.
 

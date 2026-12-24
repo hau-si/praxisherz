@@ -127,4 +127,10 @@ check(Homepage::rest($k, '/?rest_route=/praxisherz/v1/anfragen', ['quittung' => 
 $setzen(null);
 check(Homepage::rest($k, '/?rest_route=/praxisherz/v1/anfragen', ['quittung' => []])[0] === true && Homepage::uebertragen($k)['ok']
     && (json_decode((string)file_get_contents($optionen), true)['praxisherz_hinweise_signaturschluessel'] ?? '') === $oeffentlich, 'nach „neu lernen“ geht alles wieder');
+// Nach der Selbstaktualisierung läuft kein Aktivierungshaken: Die erste Übertragung der Termine findet keine Tabellen vor (hier lassen sie sich auch nicht
+// anlegen). Dann gibt es nur kein Angebot; Mitteilungen und Anfragen laufen weiter. Mit echter Datenbank: termin-plugin.php.
+$termine = ['format' => 1, 'lauf' => (int)(microtime(true) * 1000), 'folge' => 1, 'gilt' => 900, 'buchen' => true, 'schluessel' => base64_encode('PHQ1' . str_repeat("\x07", 1216)), 'angebot' => [], 'texte' => [], 'quittung' => [], 'frei' => []];
+check(Homepage::rest($k, '/?rest_route=/praxisherz/v1/termine', $termine)[0] === false, 'Termine ohne Tabellen abgelehnt');
+check(!isset(json_decode((string)file_get_contents($optionen), true)['praxisherz_termin']) && str_contains((string)file_get_contents("http://127.0.0.1:$port/?rest_route=/praxisherz/v1/termin/frei"), '"buchen":false'), 'kein Angebot');
+check(Homepage::uebertragen($k)['ok'] && Homepage::rest($k, '/?rest_route=/praxisherz/v1/anfragen', ['quittung' => []])[0] === true, 'alles andere läuft weiter');
 echo "Plugin-Aktualisierung: alle Tests bestanden.\n";

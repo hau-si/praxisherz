@@ -281,6 +281,10 @@ php modules/homepage/tests/oeffnung.php
 # Online-Anfrage: die Verschlüsselung im Browser wird mit anfrage.js unter Node geprüft (auf dem Ubuntu-26.04-Rechner der Prüfung fehlt Node).
 if command -v node >/dev/null; then php modules/homepage/tests/anfrage.php; node --check modules/homepage/wordpress/praxisherz-hinweise/anfrage.js; else echo 'node fehlt – Test der Online-Anfrage übersprungen.'; fi
 php modules/homepage/tests/aktualisierung.php
+# Akuttermine: gleichzeitige Buchungen gegen eine echte MariaDB (eigener Ordner, nur Socket); ohne MariaDB überspringt sich dieser Teil selbst.
+php modules/homepage/tests/termin-plugin.php
+sh -n modules/homepage/tests/mariadb.sh
+if command -v node >/dev/null; then node modules/homepage/tests/termin.test.js; fi
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/homepage/tests/anfrage.php; fi
 if command -v node >/dev/null; then php modules/homepage/tests/bewerbung.php; php modules/homepage/tests/texte.php; php modules/homepage/tests/urlaub.php; else echo 'node fehlt – Test der Bewerbungen übersprungen.'; fi
 php -l modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php >/dev/null
@@ -368,6 +372,7 @@ python3 -B -m unittest tests/browser/test_texte_seite.py
 python3 -B -m unittest tests/browser/test_aushang.py
 python3 -B -m unittest tests/browser/test_stellen_homepage.py
 python3 -B -m unittest tests/browser/test_homepage_urlaub.py
+python3 -B -m unittest tests/browser/test_termin_homepage.py
 python3 -B -m unittest tests/browser/test_stellen_personal.py
 python3 -B -m unittest tests/browser/test_verbandbuch.py
 fi

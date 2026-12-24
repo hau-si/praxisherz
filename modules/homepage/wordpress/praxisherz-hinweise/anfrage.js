@@ -23,6 +23,7 @@
  * Das Formular wird im Browser verschlüsselt: ab 0.9.0 hybrid und nachquantensicher (X25519 + ML-KEM-768 aus pq.js, beide Geheimnisse in
  * HKDF-SHA-256), mit einem älteren Schlüssel des Praxisservers ECDH P-256 (Web Crypto); daraus ein AES-256-GCM-Schlüssel. WordPress speichert
  * nur den Geheimtext.
+ * Ab 0.16.0 auch der Akuttermin (Kachel, Kurzcode, Absage-Seite /?pt) mit demselben Verfahren und eigenem Schlüssel.
  * Spamschutz: Ticket vom Plugin (Mindestzeit, einmal gültig) und eine kleine Rechenaufgabe (SHA-256 mit führenden Null-Bits).
  * Kein Cookie, keine fremden Dienste.
  */
@@ -59,7 +60,7 @@
   }
 
   /** Fassung 2: Schlüssel „PHQ1“ + X25519 (32) + ML-KEM-768 (1184); liefert {v:2, epk, kem, iv, ct}. Gleich wie im Briefkasten (formular.js). */
-  async function verschluesseln2(daten, schluessel, info2) {
+  async function verschluesseln2(daten, schluessel, info2, stufen) {
     var s = krypto.subtle;
     var P = (typeof globalThis !== 'undefined' && globalThis.PraxisherzPQ) || null;
     if (!P) throw new Error('Das Sicherheitsmodul (pq.js) wurde nicht geladen.');
@@ -75,15 +76,15 @@
     var hk = await s.importKey('raw', ikm, 'HKDF', false, ['deriveKey']);
     var aes = await s.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: salz, info: kodierer.encode(info2 || INFO2)}, hk, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
     var iv = krypto.getRandomValues(new Uint8Array(12));
-    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(info2 || INFO2)}, aes, auffuellen(daten, STUFEN));
+    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(info2 || INFO2)}, aes, auffuellen(daten, stufen || STUFEN));
     ikm.fill(0); xGeheim.fill(0); paar.sk.fill(0);
     return {v: 2, epk: b64(paar.pk), kem: b64(k.cipherText), iv: b64(iv), ct: b64(ct)};
   }
 
   /** Daten verschlüsseln: Fassung 2 bei einem Schlüssel „PHQ1…“, sonst {v:1, epk, iv, ct} (ct mit 16 Byte GCM-Etikett am Ende). */
-  async function verschluesseln(daten, schluesselB64, info, info2) {
+  async function verschluesseln(daten, schluesselB64, info, info2, stufen) {
     var roh = vonB64(schluesselB64);
-    if (roh.length === 1220 && roh[0] === 0x50 && roh[1] === 0x48 && roh[2] === 0x51 && roh[3] === 0x31) return verschluesseln2(daten, roh, info2);
+    if (roh.length === 1220 && roh[0] === 0x50 && roh[1] === 0x48 && roh[2] === 0x51 && roh[3] === 0x31) return verschluesseln2(daten, roh, info2, stufen);
     info = info || INFO;
     var s = krypto.subtle;
     var praxis = await s.importKey('spki', vonB64(schluesselB64), {name: 'ECDH', namedCurve: 'P-256'}, false, []);
@@ -93,7 +94,7 @@
     var hk = await s.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
     var aes = await s.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: epk, info: kodierer.encode(info)}, hk, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
     var iv = krypto.getRandomValues(new Uint8Array(12));
-    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(info)}, aes, auffuellen(daten, STUFEN));
+    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(info)}, aes, auffuellen(daten, stufen || STUFEN));
     return {v: 1, epk: b64(epk), iv: b64(iv), ct: b64(ct)};
   }
 
@@ -558,13 +559,608 @@
     freigeben(box, form, knopf);
   }
 
+  // ---- Akuttermin (ab 0.16.0) ------------------------------------------------------------------------------------------------
+  // Drei Schritte: Worum geht es? – Zeit wählen – Für wen? Freie Zeiten, Anlässe und Wörter kommen frisch vom Plugin (nie aus der Seite, die kann alt sein).
+  // Was jemand tippt, bleibt bis zum Buchen im Browser und geht dann nur verschlüsselt hinaus, immer gleich lang.
+  var TERMIN_INFO = 'praxisherz-termin-v1';
+  var TERMIN_INFO2 = 'praxisherz-termin-v2';
+  var TERMIN_STUFE = [8192];
+  var TERMIN_NEU = 60000;        // so oft werden die freien Zeiten neu geladen
+  var TERMIN_WARTEN = 4400;      // jünger nimmt das Plugin ein Ticket nicht an
+  var MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  /** Symbole der Anlässe (Namen und Pfade wie core/php/Symbole.php, Test). Unbekannte Namen: kein Symbol. */
+  var ANLASS_SYMBOLE = {
+    virus: '<circle cx="12" cy="12" r="5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3.5 3.5M15.5 15.5L19 19M19 5l-3.5 3.5M8.5 15.5L5 19"/>',
+    schmerz: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    thermometer: '<path d="M10 14V5a2 2 0 014 0v9a4 4 0 11-4 0z"/><path d="M12 9v7"/>',
+    magen: '<path d="M9 3v4c0 2 1 3 3 3h2c3 0 6 2.5 6 6s-3 5-7 5c-5 0-8-3-8-7 0-1.5.5-3 1-4"/>',
+    knochen: '<path d="M8.5 15.5l7-7"/><circle cx="16" cy="6" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="6" cy="16" r="2"/><circle cx="8" cy="18" r="2"/>',
+    gehirn: '<path d="M12 5a3 3 0 00-5-1 3 3 0 00-3 4 3 3 0 000 5 3 3 0 003 5 3 3 0 005 1z"/><path d="M12 5a3 3 0 015-1 3 3 0 013 4 3 3 0 010 5 3 3 0 01-3 5 3 3 0 01-5 1z"/><path d="M12 5v14"/>',
+    harnblase: '<path d="M5 3c0 3 .8 4.5 2.5 5.5"/><path d="M19 3c0 3-.8 4.5-2.5 5.5"/><path d="M12 7.5c-4.5 0-7 2.5-7 5.5 0 3.2 3 5.2 5.5 6V21h3v-2c2.5-.8 5.5-2.8 5.5-6 0-3-2.5-5.5-7-5.5z"/>',
+    puls: '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
+    schutz: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    ansehen: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    pflaster: '<rect x="2" y="7.5" width="20" height="9" rx="4.5" transform="rotate(-45 12 12)"/><path d="M12 10h.01M14 12h.01M10 12h.01M12 14h.01"/>',
+    notiz: '<path d="M4 5h16v11H9l-5 4z"/>',
+    lunge: '<path d="M12 3v8M12 8l-3 3M12 8l3 3"/><path d="M8.5 7C5.5 7 4 11 4 16c0 2 1 3 2.5 3S9 18 9 16V9"/><path d="M15.5 7c3 0 4.5 4 4.5 9 0 2-1 3-2.5 3S15 18 15 16V9"/>',
+    tropfen: '<path d="M12 3c3 4 6 7.5 6 11a6 6 0 01-12 0c0-3.5 3-7 6-11z"/>',
+    tablette: '<path d="M10.5 3.5a5 5 0 017 7l-7 7a5 5 0 01-7-7z"/><path d="M9 9l6 6"/>',
+    spritze: '<path d="M18 3l3 3M19.5 4.5L16 8"/><path d="M16 8l-9 9-3 1 1-3 9-9z"/><path d="M12 8l4 4M9 11l2 2"/>',
+    kind: '<circle cx="12" cy="5" r="2.5"/><path d="M12 8v7M8 10l4 2 4-2M10 21l2-6 2 6"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+    telefon: '<path d="M5 4h4l2 5-3 2a12 12 0 006 6l2-3 5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/>'
+  };
+
+  // Wortsuche: einfach, vorhersehbar, ohne Fremddienst. Findet sie nichts, heißt das nie „kein Notfall“; die 112 steht deshalb in jedem Schritt oben.
+  var FUELL = ' ich hab habe haben bin ist sind war mein meine meinen meiner der die das den dem des ein eine einen einer und oder mit im in am an auf bei beim seit sehr mir mich es ';
+  var OHNE = ' etwas anderes akutes kleine ';     // Wörter aus Namen von Anlässen, die nichts sagen
+  function norm(s) {
+    s = String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+    if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return s.replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  function worte(s) { return norm(s).split(' ').filter(function (w) { return w !== '' && FUELL.indexOf(' ' + w + ' ') < 0; }); }
+  /** Höchstens ein Tippfehler: ein Buchstabe falsch, zu viel, zu wenig oder zwei vertauscht. */
+  function fastGleich(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0, x = a.length - 1, y = b.length - 1;
+    while (i <= x && i <= y && a[i] === b[i]) i++;
+    while (x >= i && y >= i && a[x] === b[y]) { x--; y--; }
+    if (x - i <= 0 && y - i <= 0) return true;
+    return x - i === 1 && y - i === 1 && a[i] === b[y] && a[x] === b[i];
+  }
+  /** Punkte, wie gut das getippte Wort e zum Schlagwort w passt (0 = gar nicht). streng: Notfall- und Krisenwörter, die nicht schon bei „sch…“ kommen sollen. */
+  function passt(e, w, streng) {
+    if (e === w) return 6;
+    if (w.length < 4) return 0;                                                          // kurze Wörter (Ohr, Arm) nur ganz
+    if (e.length > w.length && w.length >= 5 && e.slice(-w.length) === w) return 5;      // Reizhusten
+    if (w.length >= 5 && e.indexOf(w) === 0) return 4;                                   // Brustschmerzen
+    if (e.length >= (streng ? 7 : 3) && w.indexOf(e) === 0) return 4;                    // noch beim Tippen
+    if (e.length >= 6 && w.length >= 6 && fastGleich(e, w)) return 2;
+    return 0;
+  }
+  /** Punkte für einen Eintrag der Liste: Jedes seiner Wörter muss vorkommen. Zusammen- und getrennt Geschriebenes gilt gleich („brust schmerzen“). */
+  function treffer(getippt, eintrag, streng) {
+    var soll = worte(eintrag), punkte = soll.length ? 9 : 0;
+    soll.forEach(function (w) {
+      var best = 0;
+      getippt.forEach(function (e, i) {
+        best = Math.max(best, passt(e, w, streng), i > 0 ? passt(getippt[i - 1] + e, w, streng) : 0);
+      });
+      punkte = Math.min(punkte, best);
+    });
+    return punkte;
+  }
+  function trifftEine(getippt, liste, streng) {
+    return (liste || []).filter(function (x) { return treffer(getippt, x, streng) > 0; });
+  }
+  /** Getippten Text gegen die Listen: {notfall: [Einträge], krise: [Einträge], vorschlaege: höchstens drei {art, id, name}}. */
+  function wortsuche(text, daten) {
+    var g = worte(text), o = {notfall: trifftEine(g, daten.notfall, true), krise: trifftEine(g, daten.krise, true), vorschlaege: []};
+    if (norm(text).replace(/ /g, '').length < 3) return o;
+    var liste = [];
+    (daten.anlaesse || []).forEach(function (a, i) {
+      var p = 0;
+      worte(a.name).filter(function (w) { return OHNE.indexOf(' ' + w + ' ') < 0; }).forEach(function (w) { p = Math.max(p, treffer(g, w, false)); });
+      (a.woerter || []).forEach(function (w) { p = Math.max(p, treffer(g, w, false)); });
+      if (p) liste.push({p: p, i: i, art: 'anlass', id: a.id, name: a.name});
+    });
+    liste.sort(function (a, b) { return b.p - a.p || a.i - b.i; });
+    var wege = [];
+    if (trifftEine(g, daten.rezept, false).length) wege.push({art: 'rezept', name: 'Nur ein Rezept?'});
+    if (trifftEine(g, daten.ueberweisung, false).length) wege.push({art: 'ueberweisung', name: 'Nur eine Überweisung?'});
+    o.vorschlaege = wege.concat(liste.map(function (x) { return {art: x.art, id: x.id, name: x.name}; })).slice(0, 3);
+    return o;
+  }
+
+  // Zeiten immer in deutscher Zeit, auch wenn das Gerät anders eingestellt ist.
+  var UHR = '\u00a0Uhr';
+  var berlin = null;
+  function teileZeit(sek) {
+    if (!berlin) berlin = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false});
+    var o = {};
+    berlin.formatToParts(new Date(sek * 1000)).forEach(function (t) { o[t.type] = t.value; });
+    return {tag: o.year + '-' + o.month + '-' + o.day, uhr: (o.hour === '24' ? '00' : o.hour) + ':' + o.minute};
+  }
+  function tagWort(iso, heute) { return iso === heute ? 'heute' : iso === tagPlus(heute, 1) ? 'morgen' : iso === tagPlus(heute, -1) ? 'gestern' : WOCHENTAGE[wochentag(iso)]; }
+  function tagLang(iso) { var t = iso.split('-'); return WOCHENTAGE[wochentag(iso)] + ', ' + Number(t[2]) + '. ' + MONATE[Number(t[1]) - 1]; }
+  function tagKurz(iso) { return WOCHENTAGE[wochentag(iso)].slice(0, 2) + ' ' + tagText(iso); }
+  /** „heute, 10:25 Uhr“, „morgen, 08:10 Uhr“, sonst „Donnerstag, 14.01., 10:05 Uhr“. */
+  function wannText(sek, heute) {
+    var z = teileZeit(sek), wort = tagWort(z.tag, heute);
+    return (wort === 'heute' || wort === 'morgen' ? wort : wort + ', ' + tagText(z.tag)) + ', ' + z.uhr + UHR;
+  }
+  /** Handynummer in der Form +49170…; '' = keine. Deutsche nur 015, 016, 017 (an Festnetz geht keine SMS). */
+  function handyNummer(text) {
+    var s = String(text || '').replace(/\(0\)/g, '').replace(/[\s()\/.\-]/g, '');
+    if (s.indexOf('00') === 0) s = '+' + s.slice(2); else if (s.indexOf('0') === 0) s = '+49' + s.slice(1);
+    if (!/^\+[1-9][0-9]{7,14}$/.test(s)) return '';
+    return s.indexOf('+49') === 0 && !/^\+491[567][0-9]{7,9}$/.test(s) ? '' : s;
+  }
+  /** Geburtsdatum aus drei Feldern als JJJJ-MM-TT; '' = gibt es nicht oder liegt in der Zukunft. */
+  function geburtstag(t, m, j, heute) {
+    if (!/^[0-9]{1,2}$/.test(t) || !/^[0-9]{1,2}$/.test(m) || !/^[0-9]{4}$/.test(j)) return '';
+    var iso = j + '-' + ('0' + m).slice(-2) + '-' + ('0' + t).slice(-2);
+    return tagPlus(iso, 0) === iso && iso >= '1900-01-01' && iso <= heute ? iso : '';
+  }
+  function zufall(n) { return krypto.getRandomValues(new Uint8Array(n)); }
+  function kennung() { return Array.prototype.map.call(zufall(16), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  function warten(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function holen(adresse, koerper) {
+    var ab = typeof AbortController === 'function' ? new AbortController() : null;
+    var uhr = setTimeout(function () { if (ab) ab.abort(); }, 15000);
+    try {
+      var o = {credentials: 'omit', cache: 'no-store'};
+      if (ab) o.signal = ab.signal;
+      if (koerper) { o.method = 'POST'; o.headers = {'Content-Type': 'application/json'}; o.body = koerper; }
+      var r = await fetch(adresse, o);
+      if (r.status !== 200) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally {
+      clearTimeout(uhr);
+    }
+  }
+  /** Ticket mit gelöster Rechenaufgabe; holen() im Voraus, damit beim Buchen niemand wartet. */
+  function ticketVorrat(route) {
+    var p = null, seit = 0;
+    return {
+      holen: function () {
+        if (p && Date.now() - seit < 6600000) return p;
+        seit = Date.now();
+        var dies = p = (async function () {
+          var j = await holen(route + '/anfrage/ticket'), da = Date.now();
+          if (!j.ok) throw new Error('Ticket');
+          return {ticket: j.ticket, zahl: await rechnen(j.ticket, j.bits), ab: da + TERMIN_WARTEN};
+        })();
+        dies.catch(function () { if (p === dies) p = null; });
+        return dies;
+      },
+      weg: function () { p = null; }
+    };
+  }
+  /**
+   * Buchung oder Absage senden: 'ok', 'weg' (Zeit vergeben), 'zu' (geht gerade nicht) oder 'unklar' (keine Antwort bekommen, vielleicht doch gespeichert).
+   * Wiederholt wird immer mit derselben Kennung: Hat das Plugin sie schon, sagt es nur noch einmal ja.
+   */
+  async function terminSenden(route, vorrat, schluessel, daten, platz, fang) {
+    var paket = await verschluesseln(daten, schluessel, TERMIN_INFO, TERMIN_INFO2, TERMIN_STUFE);
+    var unklar = false, neu = false, netz = 0;
+    for (;;) {
+      try {
+        var t = await vorrat.holen();
+        if (t.ab > Date.now()) await warten(t.ab - Date.now());
+      } catch (e) {
+        if (++netz > 3) return unklar ? 'unklar' : 'zu';
+        await warten(1000 * netz);
+        continue;
+      }
+      var j;
+      try {
+        j = await holen(route + '/termin', JSON.stringify(Object.assign({ticket: t.ticket, zahl: t.zahl, webseite: fang, buchung: daten.buchung, platz: platz}, paket)));
+        if (typeof j.ok !== 'boolean') throw new Error('Antwort');
+      } catch (e) {
+        unklar = true;
+        if (++netz > 3) return 'unklar';
+        await warten(1000 * netz);
+        continue;
+      }
+      if (j.ok) { vorrat.weg(); return 'ok'; }
+      if (j.grund === 'weg') { vorrat.weg(); return 'weg'; }
+      vorrat.weg();
+      if (neu) return unklar ? 'unklar' : 'zu';
+      neu = true;      // vielleicht war nur das Ticket abgelaufen: still ein neues holen und einmal wiederholen
+    }
+  }
+
+  function el(art, klasse, text) {
+    var e = document.createElement(art);
+    if (klasse) e.className = klasse;
+    if (text !== undefined) e.textContent = text;
+    if (art === 'button') e.type = 'button';
+    return e;
+  }
+  /** Zeichnung aus der festen Tabelle oben (nie aus übertragenen Texten). */
+  function symbol(name) {
+    var h = el('span', 'ph-t-sym');
+    h.setAttribute('aria-hidden', 'true');
+    if (Object.prototype.hasOwnProperty.call(ANLASS_SYMBOLE, name)) h.innerHTML = '<svg class="ph-af-sym" viewBox="0 0 24 24" focusable="false">' + ANLASS_SYMBOLE[name] + '</svg>';
+    return h;
+  }
+  function wahlFeld(art, name, wert, klasse) {
+    var l = el('label', 'ph-t-wahl' + (klasse ? ' ' + klasse : '')), i = el('input');
+    i.type = art; i.name = name; i.value = wert;
+    l.appendChild(i);
+    return l;
+  }
+  function anrufTaste(nummer, text, klasse) {
+    var a = el('a', klasse);
+    a.href = 'tel:' + String(nummer).replace(/[^0-9+]/g, '');
+    a.appendChild(symbol('telefon'));
+    a.appendChild(el('span', '', text));
+    return a;
+  }
+
+  /** Freie Zeiten; Fenster und Kurzcode auf derselben Seite fragen nur einmal. */
+  var freiMerk = null;
+  function freiLaden(route) {
+    if (freiMerk && Date.now() - freiMerk.zeit < 3000) return freiMerk.p;
+    var p = holen(route + '/termin/frei');
+    freiMerk = {zeit: Date.now(), p: p};
+    p.catch(function () { freiMerk = null; });
+    return p;
+  }
+
+  function terminEinrichten(box) {
+    var form = box.querySelector('.ph-t-form'), huelle = box.closest('.ph-af-huelle'), fenster = box.closest('dialog');
+    var eigen = huelle ? box.parentNode : null;                                                                    // Hälfte mit dem Akuttermin
+    var andere = huelle ? Array.prototype.filter.call(huelle.children, function (c) { return c !== eigen; })[0] : null;   // Hälfte mit den Kacheln
+    var kachel = andere ? andere.querySelector('.ph-t-kachel') : null;
+    var zuerst = !huelle || huelle.classList.contains('ph-t-zuerst');
+    if (!krypto || !krypto.subtle || typeof Intl === 'undefined' || !form) return;   // dann bleibt „Bitte rufen Sie uns an“ stehen
+    var route = box.getAttribute('data-route') || '', telefon = box.getAttribute('data-telefon') || '';
+    var eins = function (s) { return box.querySelector(s); };
+    var alle = function (s) { return Array.prototype.slice.call(box.querySelectorAll(s)); };
+    var vorrat = ticketVorrat(route);
+    var frei = null, geladen = 0, stand = '', seite = 'anruf', platz = null, lauf = 0, sendet = false, uhr = null;
+    var verneint = {}, auTag = '', auPlatz = eins('.ph-t-au');
+    var heute = function () { return teileZeit(frei ? frei.jetzt + (Date.now() - geladen) / 1000 : Date.now() / 1000).tag; };
+    var angehakt = function (name) { return alle('input[name="' + name + '"]').filter(function (i) { return i.checked; }).map(function (i) { return i.value; }); };
+    /** Gewählte Felder kennzeichnen (Klasse statt :has(), das ältere Handys nicht kennen). */
+    var malen = function () { alle('.ph-t-wahl').forEach(function (l) { l.classList.toggle('ph-t-an', l.querySelector('input').checked); }); };
+    var titel = {1: 'Worum geht es?', 2: 'Zeit wählen', 3: 'Für wen?'};
+
+    var zeigen = function (neu, ruhig) {
+      seite = neu;
+      alle('[data-seite]').forEach(function (s) { s.hidden = s.getAttribute('data-seite') !== String(neu); });
+      form.hidden = ['1', '2', '3', 'au'].indexOf(String(neu)) < 0;
+      var nr = neu === 'au' ? 2 : neu, schritt = eins('.ph-t-schritt');
+      schritt.hidden = !titel[nr];
+      schritt.textContent = titel[nr] ? 'Schritt ' + nr + ' von 3 · ' + titel[nr] : '';
+      eins('.ph-t-notfall').hidden = neu === 'fertig';
+      eins('.ph-t-zurueck').hidden = !(neu === 2 || neu === 3 || neu === 'au' || ((neu === 1 || neu === 'anruf') && !zuerst));
+      if (neu === 1 || neu === 'au') eins(neu === 1 ? '.ph-t-bedarf' : '.ph-t-auplatz').insertAdjacentElement(neu === 1 ? 'afterend' : 'beforeend', auPlatz);
+      alle('.ph-t-fehlt').forEach(function (f) { f.textContent = ''; });
+      if (ruhig) return;
+      if (fenster) fenster.scrollTop = 0; else if (box.getBoundingClientRect().top < 0) box.scrollIntoView();
+      eins(neu === 'fertig' ? '.ph-t-fertig' : '.ph-t-titel').focus({preventScroll: true});
+    };
+
+    // ---- Worum geht es? ----
+    var anlaesseZeichnen = function () {
+      var k = eins('.ph-t-anlaesse'), an = angehakt('anlass');
+      k.textContent = '';
+      frei.anlaesse.forEach(function (a) {
+        var l = wahlFeld('checkbox', 'anlass', String(a.id));
+        l.firstChild.checked = an.indexOf(String(a.id)) >= 0;
+        l.appendChild(symbol(a.symbol));
+        l.appendChild(el('span', '', a.name));
+        l.appendChild(el('i'));
+        k.appendChild(l);
+      });
+      malen();
+    };
+    var kasten = function (klasse, kopf, text, tasten) {
+      var k = el('div', 'ph-t-kasten ' + klasse);
+      k.appendChild(el('b', '', kopf));
+      k.appendChild(el('p', '', text));
+      var r = el('div', 'ph-t-tasten');
+      tasten.forEach(function (t) { r.appendChild(t); });
+      k.appendChild(r);
+      return k;
+    };
+    /** Offener Notfall- oder Krisenkasten: erst beantworten, dann weiter. */
+    var gefragt = function () { return eins('.ph-t-vorschlag .ph-t-kasten') !== null; };
+    var tippen = function () {
+      var ziel = eins('.ph-t-vorschlag'), s = wortsuche(form.elements.text.value, frei);
+      var offen = function (l) { return l.filter(function (w) { return !verneint[w]; }); };
+      var vorher = gefragt();
+      ziel.textContent = '';
+      var not = offen(s.notfall), krise = offen(s.krise);
+      if (not.length || krise.length) {
+        var nein = el('button', 'ph-t-zweit', not.length ? 'Nein, kein Notfall' : 'Weiter zum Termin');
+        nein.addEventListener('click', function () { not.concat(krise).forEach(function (w) { verneint[w] = true; }); tippen(); form.elements.text.focus(); });
+        if (not.length) ziel.appendChild(kasten('ph-t-rot', 'Ist das jetzt ein Notfall?', 'Dann rufen Sie bitte sofort 112 an. Warten Sie nicht auf einen Termin.', [anrufTaste('112', '112 anrufen', 'ph-t-112'), nein]));
+        else ziel.appendChild(kasten('ph-t-ruhig', 'Sie sind nicht allein.', 'Bei Gefahr rufen Sie bitte 112 an. Reden können Sie jederzeit, kostenlos: Telefonseelsorge 0800 111 0 111.',
+          [anrufTaste('112', '112 anrufen', 'ph-t-112'), anrufTaste('08001110111', '0800 111 0 111 anrufen', 'ph-t-haupt')].concat(telefon ? [anrufTaste(telefon, 'Praxis anrufen', 'ph-t-zweit')] : [], [nein])));
+        if (!vorher) ziel.scrollIntoView({block: 'center'});     // über der Bildschirmtastatur sichtbar
+        return;
+      }
+      var gewaehlte = angehakt('anlass');
+      var v = s.vorschlaege.filter(function (x) { return x.art === 'anlass' ? gewaehlte.indexOf(String(x.id)) < 0 : andere && andere.querySelector('input[name="art"][value="' + x.art + '"]'); });
+      if (!v.length) return;
+      ziel.appendChild(el('p', 'ph-t-klein', 'Meinen Sie das?'));
+      v.forEach(function (x) {
+        var b = el('button', 'ph-t-vor');
+        b.appendChild(el('b', '', x.name));
+        if (x.art !== 'anlass') b.appendChild(el('small', '', 'Dafür brauchen Sie keinen Termin.'));
+        b.addEventListener('click', function () {
+          if (x.art !== 'anlass') { zurAnfrage(x.art); return; }
+          var i = eins('input[name="anlass"][value="' + x.id + '"]');
+          i.checked = true;
+          malen();
+          tippen();
+          i.focus();
+        });
+        ziel.appendChild(b);
+      });
+    };
+    /** Zur Online-Anfrage wechseln, die passende Kachel ist dann schon angekreuzt. */
+    var zurAnfrage = function (art) {
+      eigen.hidden = true;
+      andere.hidden = false;
+      var i = art && art.indexOf(' ') < 0 ? andere.querySelector('input[name="art"][value="' + art + '"]') : null;
+      if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change', {bubbles: true})); }
+      if (fenster) fenster.scrollTop = 0; else huelle.scrollIntoView();
+      i = i || andere.querySelector('input[name="art"]');
+      if (i) i.focus({preventScroll: true});
+    };
+
+    // ---- Krankschreibung ----
+    var auWerte = function () { return {ab: angehakt('au_ab')[0] || '', tage: Number(angehakt('au_tage')[0] || 0)}; };
+    var auBis = function () {
+      var w = auWerte(), b = auPlatz.querySelector('.ph-t-bis');
+      if (b) b.textContent = w.ab && w.tage ? 'bis einschließlich ' + tagKurz(tagPlus(w.ab, w.tage - 1)) : '';
+    };
+    var auZeichnen = function (tag) {
+      if (tag === auTag && auPlatz.firstChild) return;
+      auTag = tag;
+      auPlatz.textContent = '';
+      auPlatz.appendChild(el('p', 'ph-t-frage', 'Ab wann?'));
+      var ab = el('div', 'ph-t-ab');
+      ab.setAttribute('role', 'radiogroup');
+      ab.setAttribute('aria-label', 'Krankschreibung ab wann?');
+      [0, 1, 2, 3].forEach(function (n) {
+        var d = tagPlus(tag, -n), l = wahlFeld('radio', 'au_ab', d), t = el('span'), wort = tagWort(d, heute());
+        l.firstChild.checked = n === 0;
+        t.appendChild(el('b', '', n === 0 ? 'ab dem Termin' : n === 1 ? '1 Tag vorher' : n + ' Tage vorher'));
+        t.appendChild(el('small', '', (/^(heute|morgen|gestern)$/.test(wort) ? wort + ', ' : '') + tagKurz(d)));
+        l.appendChild(t);
+        ab.appendChild(l);
+      });
+      auPlatz.appendChild(ab);
+      auPlatz.appendChild(el('p', 'ph-t-frage', 'Wie viele Tage?'));
+      var tage = el('div', 'ph-t-tage');
+      tage.setAttribute('role', 'radiogroup');
+      tage.setAttribute('aria-label', 'Wie viele Tage?');
+      for (var n = 1; n <= 14; n++) { var l = wahlFeld('radio', 'au_tage', String(n)); l.appendChild(el('span', '', String(n))); tage.appendChild(l); }
+      auPlatz.appendChild(tage);
+      var bis = el('p', 'ph-t-bis');
+      bis.setAttribute('role', 'status');
+      auPlatz.appendChild(bis);
+      auPlatz.appendChild(el('p', 'ph-t-klein', 'Ihr Wunsch. Ob und wie lange, entscheidet die Ärztin oder der Arzt.'));
+      malen();
+    };
+    var auGewuenscht = function () { return angehakt('bedarf').indexOf('au') >= 0; };
+    var fehlt = function (nr, text) { var f = eins('[data-seite="' + nr + '"] .ph-t-fehlt'); f.textContent = text; return false; };
+    var schritt1 = function () {
+      if (gefragt()) { eins('.ph-t-vorschlag').scrollIntoView({block: 'center'}); return fehlt(1, 'Bitte beantworten Sie erst die Frage im Kasten.'); }
+      if (!angehakt('anlass').length && !form.elements.text.value.trim()) return fehlt(1, 'Bitte tippen Sie an, worum es geht, oder schreiben Sie es kurz.');
+      if (auGewuenscht() && !auWerte().tage) { auPlatz.scrollIntoView({block: 'center'}); return fehlt(1, 'Bitte wählen Sie, wie viele Tage.'); }
+      eins('.ph-t-meldung').textContent = '';
+      if (platz && gibtEs(platz)) weiterNachZeit(); else { zeitenZeichnen(); zeigen(2); }
+      laden();
+      return true;
+    };
+
+    // ---- Zeit wählen ----
+    var gibtEs = function (z) { return frei.zeiten.some(function (x) { return x.platz === z.platz; }); };
+    var zeitenZeichnen = function () {
+      var gross = eins('.ph-t-naechster'), liste = eins('.ph-t-zeiten'), h = heute(), tag = '', raster = null;
+      gross.textContent = liste.textContent = '';
+      frei.zeiten.forEach(function (z, i) {
+        var t = teileZeit(z.beginn);
+        if (i === 0) {
+          gross.appendChild(el('p', '', 'Ihr nächster freier Termin'));
+          gross.appendChild(el('strong', '', wannText(z.beginn, h)));
+          if (/^(heute|morgen)$/.test(tagWort(t.tag, h))) gross.appendChild(el('p', '', tagLang(t.tag)));
+          var nimm = el('button', 'ph-t-haupt', 'Diesen nehmen');
+          nimm.addEventListener('click', function () { nehmen(z); });
+          gross.appendChild(nimm);
+          return;
+        }
+        if (t.tag !== tag) {
+          if (!tag) liste.appendChild(el('p', 'ph-t-frage', 'Andere Zeit'));
+          tag = t.tag;
+          var wort = tagWort(tag, h);
+          liste.appendChild(el('p', 'ph-t-tag', (/^(heute|morgen)$/.test(wort) ? wort.charAt(0).toUpperCase() + wort.slice(1) + ', ' : '') + tagLang(tag)));
+          raster = el('div', 'ph-t-raster');
+          liste.appendChild(raster);
+        }
+        var b = el('button', 'ph-t-zeit', t.uhr);
+        b.setAttribute('aria-label', tagLang(t.tag) + ', ' + t.uhr + ' Uhr');
+        b.addEventListener('click', function () { nehmen(z); });
+        raster.appendChild(b);
+      });
+    };
+    var nehmen = function (z) { platz = z; weiterNachZeit(); };
+    var weiterNachZeit = function () {
+      var tag = teileZeit(platz.beginn).tag;
+      if (auGewuenscht() && tag !== auTag) { auZeichnen(tag); auPlatz.hidden = false; zeigen('au'); return; }
+      eins('.ph-t-gewaehlt b').textContent = tagLang(tag) + ', ' + teileZeit(platz.beginn).uhr + UHR;
+      zeigen(3);
+    };
+    var zeitWeg = function () {
+      platz = null;
+      zeitenZeichnen();
+      zeigen(2);
+      eins('.ph-t-meldung').textContent = 'Diese Zeit ist gerade weg. Die nächste freie ist ' + wannText(frei.zeiten[0].beginn, heute()) + '.';
+    };
+
+    // ---- Für wen? ----
+    var fehler = function (name, text) {
+      var p = eins('.ph-t-fehler[data-zu="' + name + '"]');
+      p.textContent = text;
+      p.hidden = text === '';
+      (name === 'geburtsdatum' ? ['tag', 'monat', 'jahr'] : [name]).forEach(function (n) { form.elements[n].setAttribute('aria-invalid', text !== '' ? 'true' : 'false'); });
+      return text === '' ? 0 : 1;
+    };
+    var angaben = function () {
+      var w = function (n) { return form.elements[n].value.trim(); }, au = auWerte(), bedarf = angehakt('bedarf');
+      return {art: 'buchung', buchung: kennung(), platz: platz.platz, vorname: w('vorname'), nachname: w('nachname'), geburtsdatum: geburtstag(w('tag'), w('monat'), w('jahr'), heute()), handy: handyNummer(w('handy')),
+        fuer: angehakt('fuer')[0] || 'selbst', anlaesse: angehakt('anlass').map(Number), text: w('text').slice(0, 120), beratung: bedarf.indexOf('beratung') >= 0, rezept: bedarf.indexOf('rezept') >= 0,
+        au: auGewuenscht() ? {ab: au.ab, tage: au.tage} : null, einwilligung: form.elements.einwilligung.checked};
+    };
+    var pruefen = function (d) {
+      var n = fehler('vorname', d.vorname ? '' : 'Bitte den Vornamen eintragen.') + fehler('nachname', d.nachname ? '' : 'Bitte den Nachnamen eintragen.')
+        + fehler('geburtsdatum', d.geburtsdatum ? '' : 'Bitte Tag, Monat und Jahr eintragen, zum Beispiel 01 04 1970.')
+        + fehler('handy', d.handy ? '' : 'Bitte eine Handynummer eintragen (beginnt mit 015, 016 oder 017).')
+        + fehler('einwilligung', d.einwilligung ? '' : 'Bitte ankreuzen, sonst dürfen wir Ihre Angaben nicht annehmen.');
+      if (n) { var i = eins('[aria-invalid="true"]'); i.focus(); }
+      return n === 0;
+    };
+    var buchen = async function () {
+      if (sendet) return;
+      var d = angaben(), wann = platz.beginn, dieser = lauf, knopf = eins('.ph-t-buchen');
+      if (!pruefen(d)) return;
+      if (!gibtEs(platz) && frei.zeiten.length) { zeitWeg(); return; }
+      sendet = true;
+      knopf.disabled = true;
+      knopf.textContent = 'Wird gebucht …';
+      var e = 'zu';
+      try { e = await terminSenden(route, vorrat, frei.schluessel, d, platz.platz, form.elements.webseite.value); } catch (x) { e = 'zu'; }
+      sendet = false;
+      knopf.disabled = false;
+      knopf.textContent = 'Termin buchen';
+      if (dieser !== lauf) return;      // Fenster inzwischen geschlossen
+      if (e === 'weg') { freiMerk = null; await laden(); if (dieser === lauf) { if (frei && frei.zeiten.length) zeitWeg(); else zeigen('anruf'); } vorrat.holen().catch(function () {}); return; }
+      if (e === 'zu') { zeigen('anruf'); return; }
+      fertig(e === 'ok' ? wann : 0);
+    };
+    /** Hinweis der Praxis zu dieser Terminart. */
+    var nur = function () { return (frei && frei.hinweis) || 'Nur Akutabklärung, keine anderen Anliegen.'; };
+    var fertig = function (wann) {
+      var k = eins('.ph-t-fertig'), t = wann ? teileZeit(wann) : null;
+      vergessen();
+      k.textContent = '';
+      if (t) {
+        k.appendChild(el('p', '', 'Ihr Termin:'));
+        k.appendChild(el('strong', '', tagLang(t.tag) + ', ' + t.uhr + UHR));
+        k.appendChild(el('p', 'ph-t-nur', nur()));
+        k.appendChild(el('p', '', 'Sie bekommen eine SMS. Damit können Sie auch absagen.'));
+      } else {
+        k.appendChild(el('strong', '', 'Wir wissen nicht, ob es geklappt hat.'));
+        k.appendChild(el('p', '', 'Kommt keine SMS, rufen Sie uns bitte an.'));
+        if (telefon) k.appendChild(anrufTaste(telefon, telefon, 'ph-t-haupt'));
+      }
+      var zu = el('button', 'ph-t-zweit', 'Fertig');
+      zu.addEventListener('click', schliessen);
+      k.appendChild(zu);
+      zeigen('fertig');
+      uhr = setTimeout(schliessen, VERGESSEN_NACH);
+    };
+    var schliessen = function () { if (fenster && fenster.open) fenster.close(); else beginnen(); };
+
+    // ---- Rahmen ----
+    var vergessen = function () {
+      clearTimeout(uhr);
+      lauf++;
+      form.reset();
+      malen();
+      verneint = {};
+      platz = null;
+      auTag = '';
+      auPlatz.textContent = eins('.ph-t-vorschlag').textContent = eins('.ph-t-meldung').textContent = '';
+      auPlatz.hidden = true;
+      alle('.ph-t-fehler').forEach(function (f) { f.hidden = true; });
+      alle('[aria-invalid]').forEach(function (i) { i.removeAttribute('aria-invalid'); });
+    };
+    /** Kachel und erste Seite nach dem, was gerade frei ist. */
+    var anzeigen = function () {
+      var da = !!(frei && frei.buchen && frei.zeiten.length && frei.schluessel);
+      if (kachel) {
+        kachel.disabled = false;
+        kachel.querySelector('small').textContent = da ? 'Termin ' + wannText(frei.zeiten[0].beginn, heute()) : 'Bitte rufen Sie uns an';
+      }
+      if (!da) { if (!sendet && seite !== 'fertig') zeigen('anruf', true); return; }
+      alle('.ph-t-nur').forEach(function (p) { p.textContent = nur(); });
+      var neu = JSON.stringify(frei.anlaesse);
+      if (neu !== stand) { stand = neu; anlaesseZeichnen(); }
+      if (seite === 'laden' || seite === 'anruf') zeigen(1, true);
+      if (seite === 1 && !angehakt('au_tage').length) auZeichnen(teileZeit(frei.zeiten[0].beginn).tag);
+      if (seite === 2) zeitenZeichnen();
+    };
+    var laden = async function () {
+      try { var j = await freiLaden(route); if (!j || j.ok !== true || !Array.isArray(j.zeiten)) throw new Error('Antwort'); frei = j; geladen = Date.now(); } catch (e) { frei = null; }
+      anzeigen();
+    };
+    /** Akuttermin öffnen. */
+    var beginnen = function () {
+      vergessen();
+      freiMerk = null;
+      zeigen('laden', true);
+      laden();
+      vorrat.holen().catch(function () {});
+    };
+    var sichtbar = function () { return box.getClientRects().length > 0; };
+
+    form.querySelector('.ph-af-sperre').disabled = false;
+    alle('.ph-t-weg').forEach(function (b) { b.hidden = !andere; b.addEventListener('click', function () { zurAnfrage(b.getAttribute('data-weg')); }); });
+    eins('.ph-t-weiter').addEventListener('click', schritt1);
+    eins('.ph-t-auweiter').addEventListener('click', function () { if (!auWerte().tage) fehlt('au', 'Bitte wählen Sie, wie viele Tage.'); else weiterNachZeit(); });
+    eins('.ph-t-aendern').addEventListener('click', function () { platz = null; zeitenZeichnen(); zeigen(2); });
+    eins('.ph-t-zurueck').addEventListener('click', function () {
+      if (seite === 1 || seite === 'anruf') { eigen.hidden = true; andere.hidden = false; kachel.focus(); return; }
+      if (seite === 2) { zeigen(1); return; }
+      platz = null;
+      zeitenZeichnen();
+      zeigen(2);
+    });
+    form.elements.text.addEventListener('input', function () { fehlt(1, ''); tippen(); });
+    form.addEventListener('change', function (e) {
+      malen();
+      if (e.target.name === 'anlass') { fehlt(1, ''); if (!gefragt()) tippen(); }
+      if (e.target.value === 'au' && e.target.name === 'bedarf') { auPlatz.hidden = !e.target.checked; if (e.target.checked) { auZeichnen(platz ? teileZeit(platz.beginn).tag : auTag || teileZeit(frei.zeiten[0].beginn).tag); auPlatz.scrollIntoView({block: 'nearest'}); } }
+      if (e.target.name === 'au_ab' || e.target.name === 'au_tage') { auBis(); alle('.ph-t-fehlt').forEach(function (f) { f.textContent = ''; }); }
+      if (e.target.name === 'einwilligung' && e.target.checked) fehler('einwilligung', '');
+    });
+    // Tag und Monat voll: gleich ins nächste Feld
+    [['tag', 'monat'], ['monat', 'jahr']].forEach(function (x) { form.elements[x[0]].addEventListener('input', function () { if (/^[0-9]{2}$/.test(this.value)) form.elements[x[1]].focus(); }); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); if (seite === 1) schritt1(); else if (seite === 3) buchen(); });
+    window.addEventListener('pagehide', function () { vergessen(); if (seite !== 'anruf') zeigen(frei ? 1 : 'anruf', true); });
+    setInterval(function () { if (sichtbar() && !document.hidden && !sendet && [1, 2, 3, 'au', 'anruf'].indexOf(seite) >= 0) laden(); }, TERMIN_NEU);
+    if (kachel) kachel.addEventListener('click', function () { andere.hidden = true; eigen.hidden = false; beginnen(); eins('.ph-t-titel').focus({preventScroll: true}); if (fenster) fenster.scrollTop = 0; });
+    if (fenster) {
+      fenster.addEventListener('close', function () { vergessen(); if (huelle) { eigen.hidden = !zuerst; andere.hidden = zuerst; } });
+      box.phOeffnen = function () { if (kachel && !zuerst) { freiMerk = null; laden(); } else beginnen(); };
+    } else if (zuerst) beginnen(); else laden();
+  }
+
+  /** Seite /?pt: Der Code aus der SMS steht hinter „#“. Ohne gültigen Code läuft alles genauso ab, damit die Seite nichts verrät. */
+  function absageEinrichten(seite) {
+    var knopf = seite.querySelector('.ph-ab-ja'), status = seite.querySelector('.ph-ab-status'), route = seite.getAttribute('data-route') || '';
+    if (!knopf || !krypto || !krypto.subtle) return;
+    var code = decodeURIComponent((location.hash.match(/^#([A-Za-z0-9_-]{22})$/) || ['', ''])[1]) || b64(zufall(17)).replace(/\+/g, '-').replace(/\//g, '_').slice(0, 22);
+    var vorrat = ticketVorrat(route), daten = {art: 'absage', buchung: kennung(), code: code};
+    vorrat.holen().catch(function () {});
+    knopf.disabled = false;
+    knopf.addEventListener('click', async function () {
+      knopf.disabled = true;
+      knopf.textContent = 'Wird abgesagt …';
+      status.textContent = '';
+      var e = 'zu';
+      try { var frei = await holen(route + '/termin/frei'); e = await terminSenden(route, vorrat, frei.schluessel, daten, '', ''); } catch (x) { e = 'zu'; }
+      if (e === 'ok') {
+        seite.querySelector('.ph-ab-frage').hidden = true;
+        status.textContent = 'Danke. Falls der Termin noch bestand, ist er abgesagt.';
+        if (window.history && history.replaceState) history.replaceState(null, '', location.pathname + location.search);
+      } else {
+        knopf.disabled = false;
+        knopf.textContent = 'Ja, absagen';
+        status.textContent = 'Gerade nicht möglich, bitte rufen Sie uns an.';
+      }
+      status.focus();
+    });
+  }
+
   function start() {
     document.querySelectorAll('.ph-anfrage').forEach(einrichten);
     document.querySelectorAll('.ph-bewerbung').forEach(bewerbungEinrichten);
+    document.querySelectorAll('.ph-termin').forEach(terminEinrichten);
+    document.querySelectorAll('.ph-absage').forEach(absageEinrichten);
     var knopf = document.querySelector('.ph-af-knopf');
     var fenster = document.querySelector('.ph-af-fenster');
     if (knopf && fenster && typeof fenster.showModal === 'function') {
-      knopf.addEventListener('click', function () { fenster.showModal(); var i = fenster.querySelector('.ph-af-kacheln a, .ph-af-kacheln input'); if (i) i.focus(); });
+      knopf.addEventListener('click', function () { fenster.showModal(); var i = fenster.querySelector('.ph-af-kacheln a, .ph-af-kacheln input, .ph-t-kachel'), t = fenster.querySelector('.ph-termin'); if (i) i.focus(); if (t && t.phOeffnen) t.phOeffnen(); });
       fenster.querySelector('.ph-af-zu').addEventListener('click', function () { fenster.close(); });
       fenster.addEventListener('click', function (e) { if (e.target === fenster) fenster.close(); });
     } else if (knopf) {
@@ -572,7 +1168,7 @@
     }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, auffuellen: auffuellen, STUFEN: STUFEN, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
+  if (typeof module === 'object' && module.exports) module.exports = {wortsuche: wortsuche, handyNummer: handyNummer, geburtstag: geburtstag, wannText: wannText, terminSenden: terminSenden, ticketVorrat: ticketVorrat, ANLASS_SYMBOLE: ANLASS_SYMBOLE, TERMIN_INFO: TERMIN_INFO, TERMIN_INFO2: TERMIN_INFO2, TERMIN_STUFE: TERMIN_STUFE, urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, auffuellen: auffuellen, STUFEN: STUFEN, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

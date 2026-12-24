@@ -138,3 +138,82 @@
   .ph-bewerbung .ph-af-senden { width: 100%; margin-top: 10px; }
   .ph-bewerbung select { font-size: 16px; }
 }
+/* Akuttermin (ab 0.16.0): Fenster, Kurzcode [praxisherz_termin] und Absage-Seite. Tasten mindestens 44 px, Zustand nie nur durch Farbe. */
+.ph-termin [hidden], .ph-af-huelle > [hidden], .ph-absage [hidden] { display: none !important; }
+.ph-termin, .ph-absage { --ph-t-hell: #e8f1ee; --ph-t-rand: #9dbab2; color: #1d3540; }
+.ph-termin p, .ph-absage p { margin: 0; }
+.ph-termin button, .ph-absage button { font: inherit; letter-spacing: normal; text-transform: none; cursor: pointer; }
+.ph-termin button:focus-visible, .ph-termin a:focus-visible, .ph-absage button:focus-visible, .ph-absage a:focus-visible, .ph-t-wahl:focus-within { outline: 3px solid #f2b84b; outline-offset: 2px; }
+.ph-termin .ph-t-titel:focus, .ph-t-fertig:focus, .ph-ab-status:focus { outline: none; }
+.ph-termin .ph-af-sym, .ph-absage .ph-af-sym { width: 22px; height: 22px; }
+button.ph-af-kachel.ph-t-kachel { grid-column: 1 / -1; width: 100%; text-align: left; font: inherit; border-width: 2.5px; background: #e8f1ee; padding-right: 14px; }
+.ph-t-kachel b { font-size: 19px; } .ph-t-kachel small { font-size: 16px; color: #1d3540; } .ph-t-kachel:disabled { cursor: default; opacity: 1; }
+.ph-t-kopf { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.ph-termin .ph-t-titel { margin: 0; font-size: 22px; line-height: 1.2; }
+.ph-termin .ph-t-schritt { color: #5c6b67; font-size: 15px; }
+.ph-termin .ph-t-zurueck { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; margin-left: -8px; border: 0; border-radius: 10px; background: none; color: var(--ph-af-farbe); }
+.ph-t-zurueck:hover { background: var(--ph-t-hell); }
+.ph-t-notfall { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; margin-bottom: 14px; border: 1px solid #f0c4bd; border-radius: 12px; background: #fcebe8; color: #8a2a1d; }
+.ph-t-notfall p { flex: 1; line-height: 1.25; } .ph-t-notfall p b { display: block; } .ph-t-notfall p span { font-size: 15px; }
+.ph-termin a.ph-t-112, .ph-termin a.ph-t-116, .ph-termin a.ph-t-haupt, .ph-absage a.ph-t-zweit, .ph-termin a.ph-t-zweit { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 10px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.ph-termin a.ph-t-112 { padding: 6px 14px; background: #b3261e; color: #fff; font-size: 18px; }
+.ph-termin a.ph-t-116 { padding: 6px 10px; border: 1.5px solid #b3261e; background: #fff; color: #8a2a1d; font-size: 16px; } .ph-t-116 .ph-af-sym { display: none; }
+.ph-af-fenster .ph-t-notfall { position: sticky; top: -18px; z-index: 2; }
+.ph-termin .ph-t-nur { padding: 10px 14px; margin: 0 0 16px; border: 1px solid #f0d2a7; border-left: 5px solid #c77700; border-radius: 10px; background: #fff4e5; color: #5f420f; font-weight: 700; }
+.ph-termin .ph-t-frage { margin: 20px 0 8px; font-size: 19px; font-weight: 700; } .ph-t-frage small { font-size: 15px; font-weight: 400; color: #5c6b67; }
+.ph-t-nur + .ph-t-seite > .ph-t-frage:first-child { margin-top: 0; }
+.ph-termin .ph-t-klein, .ph-absage .ph-t-klein { margin: 6px 0 0; font-size: 15px; color: #5c6b67; } .ph-t-klein a { color: var(--ph-af-farbe); font-weight: 700; white-space: nowrap; }
+.ph-termin .ph-af-feld { margin-top: 16px; }
+.ph-termin input:not([type="radio"]):not([type="checkbox"]) { min-height: 48px; font-size: 17px; border-color: #7f9b94; border-radius: 10px; margin: 0; }
+.ph-termin [aria-invalid="true"] { border-color: #b3261e !important; border-width: 2px !important; }
+.ph-termin .ph-t-fehler, .ph-termin .ph-t-fehlt:not(:empty) { margin: 4px 0 0; color: #a02216; font-weight: 600; font-size: 15px; }
+/* Kacheln zum Ankreuzen und Auswählen */
+.ph-t-wahl { position: relative; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; margin: 0; border: 1.5px solid var(--ph-t-rand); border-radius: 12px; background: #fff; color: #1d3540; font-weight: 600; line-height: 1.25; cursor: pointer; hyphens: auto; overflow-wrap: anywhere; }
+.ph-t-wahl input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.ph-t-wahl > span:not(.ph-t-sym) { flex: 1; } .ph-t-wahl b { display: block; } .ph-t-wahl small { display: block; font-size: 14px; font-weight: 400; }
+.ph-t-wahl .ph-af-sym { color: var(--ph-af-farbe); }
+.ph-t-wahl .ph-af-sym, .ph-t-sym .ph-af-sym { display: block; flex: none; }
+.ph-t-wahl i { flex: none; width: 24px; height: 24px; border: 2px solid var(--ph-t-rand); border-radius: 7px; background: #fff; position: relative; }
+.ph-t-wahl.ph-t-an { background: var(--ph-af-farbe); border-color: var(--ph-af-farbe); color: #fff; }
+.ph-t-wahl.ph-t-an .ph-af-sym { color: #fff; }
+.ph-t-wahl.ph-t-an i { border-color: #fff; }
+.ph-t-wahl.ph-t-an i::after { content: ""; position: absolute; left: 6px; top: 1px; width: 6px; height: 12px; border: solid var(--ph-af-farbe); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.ph-t-anlaesse { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ph-t-anlaesse .ph-t-wahl:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.ph-t-anlaesse .ph-t-wahl i { position: absolute; right: 4px; top: 4px; width: 20px; height: 20px; visibility: hidden; } .ph-t-anlaesse .ph-t-an i { visibility: visible; } .ph-t-anlaesse .ph-t-an i::after { left: 5px !important; top: 0 !important; width: 5px !important; height: 11px !important; }
+.ph-t-bedarf { display: grid; gap: 8px; }
+.ph-t-au { margin-top: 8px; padding: 2px 14px 14px; border: 2px solid var(--ph-af-farbe); border-radius: 12px; background: #f3f9f7; } .ph-t-au .ph-t-frage { margin-top: 12px; font-size: 17px; }
+.ph-t-ab { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ph-t-tage { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.ph-t-ab .ph-t-wahl, .ph-t-tage .ph-t-wahl { justify-content: center; text-align: center; padding: 6px 4px; } .ph-t-tage .ph-t-wahl { min-height: 46px; font-size: 17px; }
+.ph-termin .ph-t-bis:not(:empty) { margin-top: 10px; font-weight: 700; text-align: center; font-size: 17px; }
+/* Tasten */
+.ph-termin .ph-t-haupt, .ph-absage .ph-t-haupt { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 10px 16px; border: 0; border-radius: 12px; background: var(--ph-af-farbe); color: #fff; font-size: 18px; font-weight: 700; }
+.ph-t-haupt:hover { filter: brightness(1.08); } .ph-t-haupt:disabled { opacity: .7; cursor: default; }
+.ph-termin .ph-t-zweit, .ph-absage .ph-t-zweit { min-height: 48px; padding: 8px 18px; border: 1.5px solid var(--ph-af-farbe); border-radius: 12px; background: #fff; color: var(--ph-af-farbe); font-weight: 700; }
+.ph-t-fuss { position: sticky; bottom: 0; z-index: 1; margin-top: 20px; padding: 10px 0; background: #fff; } .ph-t-fuss .ph-t-fehlt:not(:empty) { margin: 0 0 8px; }
+.ph-af-fenster .ph-t-fuss { bottom: -18px; padding-bottom: 18px; }
+.ph-t-wege { margin-top: 8px; }
+.ph-termin .ph-t-weg { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 8px 4px; border: 0; border-top: 1px solid #dfe7e4; border-radius: 0; background: none; color: var(--ph-af-farbe); text-align: left; }
+.ph-t-weg span { flex: 1; } .ph-t-weg b, .ph-t-weg small { display: block; } .ph-t-weg small { font-size: 15px; color: #1d3540; }
+.ph-termin .ph-t-vor { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 8px 14px; border: 1.5px solid var(--ph-af-farbe); border-radius: 12px; background: var(--ph-t-hell); color: #17473c; text-align: left; } .ph-t-vor small { display: block; }
+.ph-t-kasten { margin-top: 12px; padding: 14px; border: 2px solid #b3261e; border-radius: 12px; background: #fcebe8; } .ph-t-kasten > b { font-size: 19px; } .ph-t-kasten.ph-t-ruhig { border-color: var(--ph-af-farbe); background: #f3f9f7; }
+.ph-t-tasten { display: grid; gap: 8px; margin-top: 12px; }
+/* Zeiten */
+.ph-termin .ph-t-meldung:not(:empty) { margin: 0 0 12px; font-weight: 700; }
+.ph-t-naechster:not(:empty) { padding: 16px; border: 2px solid var(--ph-af-farbe); border-radius: 14px; background: #f3f9f7; text-align: center; } .ph-t-naechster strong { display: block; margin: 2px 0; font-size: 28px; line-height: 1.2; color: #17473c; } .ph-t-naechster .ph-t-haupt { margin-top: 12px; }
+.ph-termin .ph-t-tag { margin: 12px 0 6px; font-weight: 600; }
+.ph-t-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+.ph-termin .ph-t-zeit { min-height: 48px; padding: 4px; border: 1.5px solid var(--ph-t-rand); border-radius: 10px; background: #fff; color: #17473c; font-size: 17px; font-weight: 700; } .ph-t-zeit:hover { background: var(--ph-t-hell); }
+.ph-termin .ph-t-gewaehlt { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--ph-t-hell); } .ph-t-gewaehlt b { flex: 1; }
+.ph-termin .ph-t-aendern { min-height: 44px; padding: 4px 10px; border: 0; background: none; color: var(--ph-af-farbe); font-weight: 700; text-decoration: underline; }
+.ph-t-wer { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .ph-t-wer .ph-t-wahl { justify-content: center; text-align: center; padding: 6px; }
+.ph-t-geb { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 8px; } .ph-t-geb input { text-align: center; }
+.ph-termin .ph-af-check { min-height: 44px; font-size: 15px; } .ph-termin .ph-af-check input { width: 22px; height: 22px; margin: 0; }
+.ph-t-laden { padding: 30px 0; text-align: center; color: #5c6b67; }
+.ph-t-seite[data-seite="anruf"] { text-align: center; } .ph-termin .ph-t-gross { font-size: 24px; font-weight: 700; } .ph-t-seite[data-seite="anruf"] .ph-t-haupt { margin: 16px 0 12px; font-size: 24px; } .ph-t-seite[data-seite="anruf"] .ph-t-weg { margin-top: 18px; }
+.ph-t-fertig { text-align: center; display: grid; gap: 12px; justify-items: center; padding: 20px 0; font-size: 17px; } .ph-t-fertig strong { font-size: 26px; line-height: 1.25; color: #17473c; } .ph-termin .ph-t-fertig .ph-t-nur { margin: 4px 0; text-align: left; }
+/* Absage-Seite */
+.ph-t-allein { margin: 0; background: #f4f7f6; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.ph-absage { max-width: 440px; margin: 0 auto; padding: 32px 20px; display: grid; gap: 14px; } .ph-absage h1 { margin: 0 0 20px; font-size: 24px; line-height: 1.3; } .ph-t-praxis { font-weight: 700; color: #5c6b67; }
+.ph-ab-status:not(:empty) { padding: 14px 16px; border-radius: 12px; background: #fff; border: 1.5px solid var(--ph-t-rand); font-size: 18px; font-weight: 600; } .ph-absage a.ph-t-zweit { justify-self: start; }
+@media (max-width: 600px) { .ph-af-fenster .ph-t-notfall { top: -14px; } .ph-af-fenster .ph-t-fuss { bottom: -24px; padding-bottom: 14px; } .ph-t-kachel .ph-af-sym { width: 32px; height: 32px; } .ph-t-wahl { padding: 8px 10px; } .ph-t-anlaesse .ph-t-wahl { font-size: 15px; gap: 7px; padding: 8px 6px 8px 8px; } .ph-t-notfall p span { font-size: 14px; } .ph-t-wer { grid-template-columns: 1fr 1fr; } .ph-t-wer .ph-t-wahl:last-child { grid-column: 1 / -1; } }
+@media (max-width: 340px) { .ph-t-tage { grid-template-columns: repeat(5, 1fr); } }

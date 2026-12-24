@@ -1032,6 +1032,108 @@ Am Anliegen zeigt das Telefon freie Zeiten; vergeben wird nur nach einem Klick. 
    Das Telefon liest sie bei jedem Blick auf die Liste und **glaubt nur ihr, nie dem Browser**. Es zählt nur eine höhere `fassung`. Weiß der Patient Bescheid (`sms` wartet oder gesendet), erledigt es das Anliegen,
    aber nur einmal je Termin; `zurueck` öffnet es wieder, außer jemand hat es inzwischen bewegt. Das Telefon löscht die Dateien nicht; mit dem Termin löscht sie der Kalender.
 
+## Akuttermin online (Kalender ↔ Homepage ↔ WordPress-Plugin, Plugin ab 0.16.0)
+
+Patienten nehmen auf der Homepage selbst einen Akuttermin und sagen ihn ab. **Grundsatz: Wem die Zeit gehört, der vergibt sie.** Der Kalender sperrt eine Zeit bei sich,
+bevor er sie anbietet; danach entscheidet nur das Plugin „frei oder nicht“, mit einer Datenbank, die jede Zeit genau einmal hergibt. Will die Praxis die Zeit zurück, lässt
+sie sie im nächsten Angebot weg; steht sie danach nicht unter `buchungen`, gehört sie wieder der Praxis. Das Plugin kennt keine Angaben zur Person, nur Geheimtext.
+Gebaut ist der Teil im Plugin (Routen, Tabellen, Seiten); die Gegenseite in den Modulen Homepage und Kalender baut auf dieser Beschreibung auf.
+
+**Eine Zeit** heißt `platz` = `<Beginn in Sekunden>.<laufende Nummer>` (`^[0-9]{9,11}\.[0-9]{1,12}$`, höchstens 24 Zeichen, nie wiederverwendet) und belegt 1 bis 100
+**Kästchen** (`zellen`, je `^[A-Za-z0-9._:-]{1,32}$`, zum Beispiel `<Spalte>.<Zeit>`). Überlappende Zeiten teilen sich Kästchen; gebucht wird immer alles oder nichts.
+**Eine Buchung oder Absage** heißt `buchung` = 32 Hexzeichen, zufällig im Browser gebildet. Alle Zeitangaben sind Unix-Sekunden, `lauf` und `folge` Millisekunden.
+
+### Praxisserver → Plugin: `POST /?rest_route=/praxisherz/v1/termine`
+
+Unterschrieben wie die Mitteilungen (HMAC und Ed25519, Route `termine`), höchstens 256 KB. Ohne gemerkten Signaturschlüssel oder ohne sodium gibt es kein Angebot.
+
+```json
+{"zeit": 1799740000, "format": 1, "lauf": 1799740000123, "folge": 1799739990000, "gilt": 900, "buchen": true, "zeigen": true,
+ "schluessel": "<öffentlicher Schlüssel „termin“, Base64>",
+ "angebot": [{"platz": "1799745900.17", "beginn": 1799745900, "ende": 1799746200, "bis": 1799745000, "zellen": ["2.1799745900"]}],
+ "texte": {"anlaesse": [{"id": 3, "name": "Fieber", "symbol": "thermometer", "woerter": ["temperatur"]}], "notfall": ["atemnot"], "krise": [], "rezept": [], "ueberweisung": [],
+           "hinweis": "", "telefon": "030 23125100"},
+ "quittung": ["<buchung>"], "frei": ["<buchung>"]}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `lauf` | Uhrzeit dieses Laufs; muss größer sein als beim letzten angenommenen Lauf. So kann eine verspätete Übertragung nie ein neueres Angebot überschreiben. |
+| `folge` | Fassung des Angebots im Kalender; gleich oder größer als zuletzt. Beide dürfen höchstens einen Tag in der Zukunft liegen. |
+| `gilt` | so lange gilt das Angebot ohne neuen Lauf (60 bis 900 s). Danach bietet die Homepage nichts mehr an. |
+| `buchen` | `false` = angehalten: keine Zeiten, Buchen antwortet „zu“. Absagen geht weiter. |
+| `zeigen` | freiwillig, Vorgabe `true`: Kachel und Seite sichtbar (auch angehalten, dann „Bitte rufen Sie uns an“). `false` = Akuttermin ganz ausgeblendet. |
+| `angebot` | **vollständig**, ersetzt das vorige; höchstens 200 Zeiten, höchstens 15 Tage voraus. `bis` = so lange buchbar (Vorlauf schon abgezogen, nie nach `beginn`). Eine einzige ungültige Zeit lässt die ganze Übertragung scheitern. |
+| `texte` | Anlässe (höchstens 40, je 40 Wörter; `symbol` = Name aus der Tabelle in `anfrage.js`, sonst ohne) und Wortlisten (je 200, bis 60 Zeichen, mehrere Wörter = alle müssen vorkommen). Notfallzeile, 112, 116 117 und die Nummer der Telefonseelsorge stehen fest im Plugin. `hinweis` steht im orangen Kasten und in der Bestätigung (leer = „Nur Akutabklärung, keine anderen Anliegen.“). |
+| `quittung` | Pakete, die sicher gespeichert sind: Das Plugin löscht den Geheimtext, die Zeit bleibt belegt. Darf wiederholt werden, höchstens 500 je Lauf. |
+| `frei` | Buchungen, deren Zeit wieder vergeben werden darf (abgesagt, abgelehnt). Die Zeile der Buchung bleibt, damit eine verspätete Wiederholung nicht neu bucht. |
+
+Alles geschieht in **einem** Schritt der Datenbank. Antwort (HTTP 200):
+
+```json
+{"ok": true, "lauf": 1799740000123, "folge": 1799739990000, "vorher": 1799739900000, "tabellen": true, "schluessel": "<SHA-256 des Schlüssels>", "signatur": "bekannt",
+ "plugin": "0.16.0", "uhr": 1799740001, "buchungen": [{"buchung": "…", "platz": "1799745900.17"}],
+ "pakete": [{"buchung": "…", "platz": "1799745900.17", "eingang": 1799739995, "v": 2, "epk": "…", "kem": "…", "iv": "…", "ct": "…"}], "mehr": false}
+```
+
+- `buchungen`: alle Buchungen, die gerade Kästchen belegen, bis einen Tag nach dem Termin. **Eine Zeit gilt erst als geholt, wenn dieser Lauf mit `ok` beantwortet ist, sie im Angebot fehlte und
+  hier nicht steht.** Nach einem Fehler oder ohne Antwort gilt nichts als geholt (das Plugin kann den Lauf trotzdem ausgeführt haben): einfach den nächsten Lauf mit neuem `lauf` schicken.
+- `pakete`: noch nicht quittierte Buchungen und Absagen (`platz` leer), höchstens 20, älteste zuerst; `mehr` = gleich noch ein Lauf. Ohne Quittung kommen sie wieder.
+- `vorher`: `folge` vor diesem Lauf (0 = noch keine). Kleiner als die zuletzt bestätigte ⇒ der Webspace wurde auf einen alten Stand zurückgesetzt: anhalten, bis ein Mensch geprüft hat.
+- `ok: false` heißt immer: **nichts geändert.** `grund` und `message` nennen, warum: `signatur` (kein sodium oder kein gemerkter Signaturschlüssel), `tabellen` (Tabellen lassen sich nicht anlegen oder
+  sind nicht InnoDB; dazu `tabellen: false`. Nach einer schon bestätigten `folge` wie ein zurückgesetzter Webspace behandeln), `alt` (mit `lauf` und `folge` des vorhandenen Stands), `stoerung`
+  (Datenbank, HTTP 503), `format` (HTTP 422). Falsche Unterschrift oder Uhrzeit: HTTP 403 wie bei den anderen Routen.
+
+`Homepage::rest()` liefert bei `ok: false` nur die Meldung für Fehlercodes; für `grund`, `lauf` und `folge` muss die Gegenseite die Antwort selbst lesen.
+
+### Browser → Plugin (öffentlich, ohne Cookies, nie im Zwischenspeicher)
+
+- `GET …/termin/frei` → `{ok, buchen, zeiten: [{platz, beginn, ende}], schluessel, anlaesse, notfall, krise, rezept, ueberweisung, hinweis, telefon, jetzt}`. `zeiten` nur, wenn eingeschaltet, das Angebot gilt,
+  `bis` nicht vorbei und kein Kästchen belegt ist; `buchen` ist dann `true`. `schluessel` steht immer da, weil Absagen auch angehalten geht. Der Text der Einwilligung steht im Formular
+  (`af_einwilligung`, einstellbar unter Texte), nicht hier.
+- `GET …/anfrage/ticket` wie bei der Online-Anfrage (Ticket, Mindestzeit 4 s, 2 Stunden gültig, Rechenaufgabe, einmal).
+- `POST …/termin` für **Buchung und Absage**: `{ticket, zahl, webseite, buchung, platz, v, epk, kem, iv, ct}`, höchstens 32 KB; `platz` leer = Absage; `ct` genau 8208 Byte.
+  Antwort **immer HTTP 200**: `{"ok":true}`, `{"ok":false,"grund":"weg"}` (nur: diese Zeit ist nicht mehr buchbar) oder `{"ok":false,"grund":"zu"}` (Störung, angehalten, Ticket abgelehnt, zu viele Versuche).
+  Dieselbe `buchung` mit demselben `platz` bekommt immer wieder `ok`, auch ohne gültiges Ticket. Gefülltes Fangfeld `webseite`: scheinbar `ok`.
+- Grenzen, getrennt von Anfragen und Bewerbungen: je Anschluss 5 in der Stunde und 10 am Tag (Buchung und Absage zusammen, Vergebliches zählt nicht), alle zusammen 120 in der Stunde,
+  höchstens 500 nicht abgeholte Zeilen.
+
+**Nach außen nie ein Prüfergebnis:** Ob jemand bekannt ist, das Geburtsdatum stimmt, schon ein Termin besteht oder ein Absagecode gilt, weiß das Plugin nicht. Alles Weitere entscheidet der
+Praxisserver und antwortet nur an die Handynummer.
+
+### Verschlüsselung
+
+Verfahren der Online-Anfrage (X25519 + ML-KEM-768 „PHQ1“, sonst P-256), eigenes Schlüsselpaar `Anfragen::schluessel($k, 'termin')`, Info `praxisherz-termin-v1` bzw. `praxisherz-termin-v2`.
+Der Klartext ist immer genau 8192 Byte lang (Feld `fuell`), damit niemand Buchung, Absage oder eine Krankschreibung an der Länge erkennt. Öffnen: `Anfragen::entschluesseln($paket, $geheim, 'praxisherz-termin-v1', 'praxisherz-termin-v2')`.
+
+```json
+{"art": "buchung", "buchung": "…", "platz": "1799745900.17", "vorname": "Max", "nachname": "Mustermann", "geburtsdatum": "1970-04-01", "handy": "+491701234567", "fuer": "selbst",
+ "anlaesse": [3], "text": "Husten seit gestern", "beratung": true, "rezept": false, "au": {"ab": "2027-01-12", "tage": 3}, "einwilligung": true, "fuell": "   …"}
+{"art": "absage", "buchung": "…", "code": "<22 Zeichen base64url>", "fuell": "   …"}
+```
+
+`fuer` ist `selbst`, `kind` oder `andere`; `au` ist `null` oder `ab` (höchstens drei Tage vor dem Termintag) und `tage` 1 bis 14. `buchung` und `platz` stehen auch im Klartext: **Der Praxisserver muss alles
+erneut prüfen** und vergleicht beide mit den offenen Feldern; passen sie nicht, gilt das Paket als unlesbar. Vorgesehen, aber noch nirgends angeboten: `art` `verschieben` (bis dahin ablehnen).
+
+### Im Plugin
+
+- Tabellen `<Präfix>praxisherz_termin` (`buchung`, `platz`, `paket`, `eingang`, `bis`) und `<Präfix>praxisherz_termin_zelle` (`zelle` einmalig, `buchung`, `bis`), beide InnoDB. Sie entstehen bei der ersten
+  Übertragung an `termine` (nach einer Selbstaktualisierung läuft kein Aktivierungshaken). Die Zeile mit 32 Nullen hält den Stand; Buchen liest ihn mit Lesesperre, der Abgleich mit Schreibsperre.
+- Gelöscht wird einen Tag nach dem Termin, nicht Abgeholtes sechs Tage später, Absagen nach sieben Tagen; beim Löschen des Plugins beide Tabellen.
+- Oberfläche: Kachel „Ich bin akut krank“ im Fenster der Online-Anfrage, Kurzcode `[praxisherz_termin]`, Absage-Seite `https://www.example.org/?pt#<Code>`. Der Code steht hinter `#` und kommt so nie
+  in Adressen oder Protokolle des Webservers. Die Seite nennt weder Tag noch Uhrzeit noch, ob es den Termin gibt.
+- Tests: `modules/homepage/tests/termin-plugin.php` (echte MariaDB über `mariadb.sh`), `termin.test.js`, `tests/browser/test_termin_homepage.py`.
+
+### Austauschordner `homepage_kalender` (vorgesehen, für die Module Homepage und Kalender)
+
+Dateien 0660, erst mit Endung `.neu` schreiben, dann umbenennen.
+
+- `soll.json` (Kalender → Homepage), ohne Patientendaten: `{format, zeit, folge, buchen, angebot, texte, quittung, frei, dienst}`; `zeit` = Lebenszeichen mindestens jede Minute, `dienst` = öffentlicher
+  Schlüssel des Kalenders. Älter als 10 Minuten ⇒ die Homepage überträgt `buchen: false` und ein leeres Angebot.
+- `ist.json` (Homepage → Kalender): `{zeit, ok, meldung, folge, lauf, gilt_bis, buchungen, tabellen, signatur, plugin, zurueckgesetzt, adresse}`; `zeit` = letzter gelungener Lauf.
+- `eingang/<buchung>.json` (Homepage → Kalender): `{format, buchung, platz, eingang, lesbar, daten}`; `daten` = Base64 von `sodium_crypto_box_seal(Klartext, dienst)`. Das Modul Homepage entschlüsselt nur im
+  Arbeitsspeicher und protokolliert nichts davon; der Kalender löscht die Datei, wenn der Termin gespeichert ist.
+
 ## Zahlen der Praxisbewertung (Fragebogen → QM)
 
 Austauschordner `fragebogen_qm` (beide Module melden ihn mit `[[exchange]]` an). Fragebogen schreibt `befragung.json` bei jedem Abgleich, wenn sich etwas
