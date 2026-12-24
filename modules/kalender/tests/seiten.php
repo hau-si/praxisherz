@@ -17,7 +17,7 @@ if (($argv[1] ?? '') === 'anfrage') {
 }
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
-use PraxisherzKalender\{Online, Speicher, Terminarten, Termine, Zeit};
+use PraxisherzKalender\{Online, Pflege, Speicher, Terminarten, Termine, Zeit};
 
 $dir = einrichten();
 verbinden($dir);
@@ -350,6 +350,17 @@ check(str_contains($inhalt(anfrage("/woche?tag=$do")['html']), 'class="luft"'), 
 check(str_contains($text($tun(['luft' => '2'] + $art + ['luft_an' => '1'])), '3') && (int)Terminarten::eine('akut')['luft'] === 5, 'Grenze');
 $tun($art);
 check((int)Terminarten::eine('akut')['luft'] === 0, 'Schalter aus');
+// Einstellungen: feste Bereiche mit Zustand; „Mehr zu dieser Terminart“ mit eigenem Formular je Zeile, die nach dem Speichern offen bleibt
+$a = $tun(['aktion' => 'art-speichern', 'art' => 'akut', 'mehr' => 'luft', 'luft' => '4', 'luft_an' => '1']);
+$e = $inhalt(anfrage(substr($a['ort'], strlen('/kalender')))['html']);
+check(str_contains($a['ort'], '/einstellungen?art=akut&mehr=luft') && str_ends_with($a['ort'], '#luft') && str_contains($e, 'id="luft" open') && str_contains($e, 'id="name"><summary>') && str_contains($e, 'Luft nach je 4 Terminen</span>'), 'Zeile bleibt offen: ' . $a['ort']);
+check((int)Terminarten::eine('akut')['luft'] === 4 && (int)Terminarten::eine('akut')['aktiv'] === 1 && Terminarten::eine('akut')['name'] === 'Akuttermin', 'jede Zeile speichert nur ihre Felder');
+$a = $tun(['aktion' => 'art-speichern', 'art' => 'akut', 'mehr' => 'name', 'name' => 'Akuttermin', 'dauer' => '7']);
+check(str_ends_with($a['ort'], '#name') && (int)Terminarten::eine('akut')['dauer'] === 5 && (int)Terminarten::eine('akut')['luft'] === 4, 'auch nach einem Fehler');
+$tun($art);
+preg_match_all('/<details class="fold" id="([a-z]+)"[^>]*><summary><h2>([^<]+)<\/h2><span class="muted">([^<]*)</', $e, $m);
+check($m[1] === ['zeiten', 'online', 'erinnerung', 'anlaesse', 'woerter', 'gesperrt', 'aufbewahrung'] && !in_array('', $m[3], true) && end($m[3]) === Pflege::tage() . ' Tage', json_encode([$m[1], $m[3]], JSON_UNESCAPED_UNICODE));
+check(preg_match('/id="erinnerung".*id="absagelink".*id="verzug".*id="anlaesse"/s', $e) === 1 && substr_count($e, 'id="absagelink"') === 1, 'Link zum Absagen und „Wir liegen zurück“ stehen bei den SMS');
 // Freigabe
 $e = $inhalt(anfrage('/einstellungen')['html']);
 check(substr_count($e, 'name="freigabe" value="') === 3 && str_contains($e, 'name="freigabe_abend"') && str_contains($e, 'name="freigabe_tag"'), 'drei Möglichkeiten');

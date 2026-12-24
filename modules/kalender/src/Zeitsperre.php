@@ -83,7 +83,7 @@ final class Zeitsperre {
             // Sperrt an diesem Tag schon eine andere die ganze Zeit, brächte eine zweite nur, dass man später zwei freigeben muss
             if (!$s['woche'] && ($da = array_values(array_filter(self::amTag($s['tag']), static fn(array $x): bool => $x['von'] <= $s['von'] && $x['bis'] >= $s['bis'])))) return ['id' => $da[0]['id'], 'neu' => false];
             if ($da = Speicher::zeile('SELECT id FROM zeitsperren s WHERE weg = 0 AND wochentag = ? AND woche = ? AND ab = ? AND bis_tag = ? AND von = ? AND bis = ? AND NOT EXISTS (SELECT 1 FROM zeitsperren_aus a WHERE a.sperre = s.id AND a.tag = s.ab)', $w)) return ['id' => (int)$da['id'], 'neu' => false];
-            if (Speicher::zahl('SELECT COUNT(*) FROM zeitsperren WHERE weg = 0') >= self::HOECHSTENS) throw new \InvalidArgumentException('Es gibt schon sehr viele gesperrte Zeiten. Bitte zuerst alte freigeben (Einstellungen → Terminzeiten).');
+            if (Speicher::zahl('SELECT COUNT(*) FROM zeitsperren WHERE weg = 0') >= self::HOECHSTENS) throw new \InvalidArgumentException('Es gibt schon sehr viele gesperrte Zeiten. Bitte zuerst alte freigeben (Einstellungen → Gesperrte Zeiten).');
             Speicher::tun('INSERT INTO zeitsperren(wochentag, woche, ab, bis_tag, von, bis, grund, wer, zeit) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)', [...$w, $s['grund'], mb_substr($wer, 0, 120), Zeit::jetzt()]);
             return ['id' => (int)Speicher::pdo()->lastInsertId(), 'neu' => true];
         });

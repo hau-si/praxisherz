@@ -21,15 +21,15 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
   „Allen absagen“ sperrt den Tag gleich mit (Haken vorgewählt), „Rückgängig“ nimmt beides zurück. Die Sperre gilt nur in diesem Kalender, nicht für die Öffnungszeiten.
 - **Zeit sperren**, zum Beispiel für Teambesprechung oder Hausbesuch: in der Tagesliste über „Zeit sperren“ oder „…“ an einer freien Zeit, in der Woche über „…“ am Tag. Nur dieses Mal oder jede Woche,
   auf Wunsch bis zu einem Datum und mit kurzem Grund (bitte ohne Patientennamen). Vorher steht da, welche Termine darin liegen; sie bleiben. Die Sperre ist eine Zeile mit „Freigeben“, bei „jede Woche“
-  nur für diesen Tag oder ganz. Alle Sperren stehen unter Einstellungen → Terminzeiten. Öffnungszeiten, Mitteilungen und Telefonansagen ändern sich nicht.
+  nur für diesen Tag oder ganz. Alle Sperren stehen unter Einstellungen → Gesperrte Zeiten. Öffnungszeiten, Mitteilungen und Telefonansagen ändern sich nicht.
 - **Namen ausblenden:** Das Auge in Tag und Woche blendet Namen, Geburtsdaten, Nummern, Anlässe und Notizen aus, auch die gewählte Patientin oder den gewählten Patienten. Uhrzeiten und Knöpfe bleiben. Es gilt in diesem
   Tab, bis Sie wieder darauf klicken, auch nach dem Neuladen. Gedruckt wird wie immer. Eintragen, Verlegen und Angaben ändern geht erst, wenn zu sehen ist, um wen es geht.
 - **Wir liegen zurück:** Knopf an der Tagesliste von heute, 15, 30, 45 oder 60 Minuten. Danach steht für alle ein gelber Streifen da, bis jemand „Aufgeholt“ drückt. Darin schickt ein Knopf allen, die noch
   kommen, eine neutrale SMS; der Text steht vorher da, „Rückgängig“ geht wie immer. Sie geht nur an die Nummer, an die schon die SMS zu diesem Termin ging, nie bei „keine SMS“ und je Verzug nur einmal (bei mehr Verspätung
   auf Wunsch noch einmal). Wer keine bekommt, steht unter „Bitte anrufen“ mit Nummer und Grund. Von selbst geht nichts hinaus.
   Ändert sich der Verzug oder ist er aufgeholt, werden SMS angehalten, die noch warten. Länger als eine Viertelstunde und über den Beginn des Termins hinaus wartet keine (in einer Stunde gehen höchstens 60 hinaus):
-  Diese Patienten stehen dann unter „Bitte anrufen“. Ausschalten unter Einstellungen → Wir liegen zurück.
-- **Luft lassen** (je Terminart, Vorgabe aus): nach je 3 bis 12 Terminen bleibt eine Zeit frei. Welche das sind, steht gleich in den Einstellungen. Luft wird nie vorgeschlagen und geht nie online; das Team
+  Diese Patienten stehen dann unter „Bitte anrufen“. Ausschalten unter Einstellungen → SMS an Patienten.
+- **Luft lassen** (je Terminart, Vorgabe aus): nach je 3 bis 12 Terminen bleibt eine Zeit frei. Welche das sind, steht gleich unter Einstellungen → Terminzeiten → Pausen und Luft. Luft wird nie vorgeschlagen und geht nie online; das Team
   vergibt sie über „Trotzdem“ mit einem Haken; ohne den Haken führt „Termin vergeben“ dorthin.
 - **Online buchen:** Patienten nehmen auf der Homepage selbst einen Akuttermin und sagen ihn über den Link in der SMS ab. Vorgabe aus, zuerst nur Akuttermine. Alle anderen Termine laufen dort weiter über den Link der Praxis (Kachel „Andere Termine“). Ein Teil der freien Zeiten geht online
   (jede dritte, jede zweite oder zwei von drei), der Rest bleibt sofort für das Team. Online Gebuchtes trägt in der Tagesliste die Marke „online“.
@@ -42,7 +42,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
   - **Eine Zeit sperren, die gerade online steht:** Der Kalender holt sie zurück. Bis die Homepage das bestätigt, steht an der Sperre, was noch gebucht werden kann und wie lange höchstens.
   - **Anhalten:** ein Klick auf der Tagesseite, für alle mit dem Recht `kalender`. Gebuchte Termine bleiben.
 - **Absagen per Link:** Ist das Modul Homepage mit Ihrer Internetseite verbunden, enthält auch die SMS zu Terminen, die Sie selbst vergeben oder verlegen, den Link „Absagen“. Sagt der Patient dort ab, ist die Zeit
-  sofort frei; unter der Tagesliste steht „1 abgesagt, vom Patienten“, und das Anliegen im Telefon erfährt es. Ausschalten unter Einstellungen → Online buchen; geht auch, wenn die Online-Buchung aus ist (dann mit Plugin ab 0.17.0).
+  sofort frei; unter der Tagesliste steht „1 abgesagt, vom Patienten“, und das Anliegen im Telefon erfährt es. Ausschalten unter Einstellungen → SMS an Patienten; geht auch, wenn die Online-Buchung aus ist (dann mit Plugin ab 0.17.0).
 - **SMS** mit Praxis, Tag und Uhrzeit. Der Anlass steht nie darin. Lange Striche und deutsche Anführungszeichen (etwa im Praxisnamen) werden schlicht geschrieben, sonst würden aus einer SMS mehrere. Was sonst noch darin steht, hängt von der Nummer ab:
 
 | Nummer | Text der SMS |
@@ -73,7 +73,7 @@ für Termine am Anliegen das Modul Telefon, für „Online buchen“ das Modul H
 
 ## Einrichten
 
-1. Kalender → Einstellungen → Terminzeiten: Zeiten je Wochentag eintragen, z. B. „10-11“.
+1. Kalender → Einstellungen → Terminzeiten: Zeiten je Wochentag eintragen, z. B. „10-11“. Name, Dauer, Hinweis in der SMS und Luft stehen darunter bei „Mehr zu dieser Terminart“.
 2. Dieselben Zeiten in T2med sperren und in den Einstellungen abhaken. Praxisherz und T2med wissen nichts voneinander.
 3. Freiwillig, Kalender → Einstellungen → Online buchen: Notfall- und Krisenwörter ärztlich prüfen, beide Haken setzen, „Online-Buchung einschalten“. Name und Zeit der Bestätigung stehen dabei. Neue
    Terminzeiten gehen erst online, wenn auch sie bestätigt sind. Ob Buchungen ankommen, zeigen die Tagesseite und Homepage → Einstellungen → Online-Anfrage.

@@ -66,6 +66,14 @@ class Ansicht {
         return '<details class="kal-warum"><summary title="' . self::h($w['satz']) . '">' . self::h($w['wort']) . '</summary><p>' . self::h($w['satz']) . $ziel . '</p></details>';
     }
 
+    /** Schalter an oder aus mit einem Klick, daneben, was er tut. $dazu = fertiges HTML darunter */
+    protected static function schalter(string $was, bool $an, string $titel, string $text, string $dazu = ''): string {
+        return '<div class="kal-schalter" id="' . $was . '"><div><h3>' . $titel . '</h3><p>' . $text . '</p></div>' . self::form('schalter', ['was' => $was, 'an' => $an ? 0 : 1], '<button class="schalter' . ($an ? ' an' : '') . '" title="' . ($an ? 'Ausschalten' : 'Einschalten') . '" aria-label="' . $titel . ($an ? ' ausschalten' : ' einschalten') . '"></button>', 'kal-schaltform') . $dazu . '</div>';
+    }
+
+    /** So lautet die SMS, mit Zahl der Zeichen */
+    protected static function wortlaut(string $text, int $zeichen): string { return '<blockquote class="kal-wortlaut">' . self::h($text) . '<small class="muted">' . ($zeichen > Nachricht::EINE ? 'Das sind zwei SMS' : 'Passt in eine SMS') . ' (' . $zeichen . ' Zeichen).</small></blockquote>'; }
+
     protected static function geb(string $datum): string { return $datum !== '' ? 'geb. ' . Zeit::datum($datum) . substr($datum, 0, 4) : ''; }
 
     // ---- Namen ausblenden -------------------------------------------------------------------------------------------

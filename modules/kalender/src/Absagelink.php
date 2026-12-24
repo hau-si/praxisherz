@@ -18,7 +18,7 @@ final class Absagelink {
     /** Länger darf der Link nicht sein; sonst passte die SMS bei niemandem mehr. */
     private const LAENGE = 180;
 
-    /** Schalter unter Einstellungen → Online buchen; Vorgabe an. */
+    /** Schalter unter Einstellungen → Erinnerung und SMS; Vorgabe an. */
     public static function an(): bool { return Speicher::wert(self::NAME, '1') === '1'; }
     public static function setzen(bool $an): void { Speicher::setzen(self::NAME, $an ? '1' : '0'); }
 

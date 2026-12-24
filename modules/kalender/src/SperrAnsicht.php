@@ -55,10 +55,10 @@ final class SperrAnsicht extends Ansicht {
             . '<div class="kal-knoepfe">' . self::freigeben($z['sperre'], $z['woche'], $tag) . '</div></li>';
     }
 
-    /** Einstellungen → Terminzeiten: alles, was jede Woche oder demnächst gesperrt ist. */
-    public static function liste(): string {
+    /** Einstellungen → Gesperrte Zeiten: alles, was jede Woche oder demnächst gesperrt ist. @return array{0:string, 1:string} Inhalt, Zustand */
+    public static function bereich(): array {
         $darf = !empty(self::$r['kalender']);
-        $o = '<h3 id="gesperrt">Gesperrte Zeiten</h3>';
+        $o = '';
         $l = Zeitsperre::kommende();
         if (!$l) $o .= '<p class="muted">Zurzeit ist keine einzelne Zeit gesperrt.</p>';
         else {
@@ -67,6 +67,8 @@ final class SperrAnsicht extends Ansicht {
                 . ($darf ? self::freigeben($s['id'], $s['woche'], '', 'einstellungen') : '') . '</li>';
             $o .= '</ul>';
         }
-        return $o . '<p class="muted">Gesperrt wird in der Tagesliste über „Zeit sperren“. Das gilt nur für neue Termine in diesem Kalender.</p>';
+        $woche = count(array_filter($l, static fn(array $s): bool => (bool)$s['woche']));
+        $wert = implode(', ', array_filter([$woche ? $woche . ' jede Woche' : '', count($l) - $woche ? (count($l) - $woche) . ' einzeln' : '']));
+        return [$o . '<p class="muted">Gesperrt wird in der Tagesliste über „Zeit sperren“. Das gilt nur für neue Termine in diesem Kalender.</p>', $wert ?: 'keine'];
     }
 }

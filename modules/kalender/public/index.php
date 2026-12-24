@@ -142,7 +142,7 @@ try {
         '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang')),
         '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn')),
         '/angaben' => VergebenAnsicht::aendern($t),
-        default => EinstAnsicht::seite($k, $g('art')),
+        default => EinstAnsicht::seite($k, $g('art'), $g('mehr')),
     };
     $inhalt = $rueck . $meldung . ($rel === '/' ? Ansicht::zumAnliegen($k, $zahl('id')) : '') . $inhalt;
     header('Content-Type: text/html; charset=utf-8');

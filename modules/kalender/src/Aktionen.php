@@ -81,11 +81,11 @@ final class Aktionen {
             case 'rueckgaengig': return [Rueckgaengig::ausfuehren($k, $id, $login, $wer), $seite(Zeit::tag($text('zurueck')) ?? Zeit::heute())];
             case 'art-speichern':
                 if (array_key_exists('luft', $in)) $in['luft'] = empty($in['luft_an']) ? '0' : $in['luft'];
-                $a = Terminarten::speichern($k, $text('art'), array_diff_key($in, ['aktion' => 1, 'art' => 1])); return ['Terminart gespeichert. Vergebene Termine behalten Uhrzeit und Länge.', '/einstellungen?art=' . $a . '#zeiten'];
+                $a = Terminarten::speichern($k, $text('art'), array_diff_key($in, ['aktion' => 1, 'art' => 1])); return ['Terminart gespeichert. Vergebene Termine behalten Uhrzeit und Länge.', self::artSeite($a, $in)];
             case 'zeiten-speichern':
                 $h = trim($text('hoechstens'));
                 Terminarten::zeitenSpeichern($k, $text('art'), is_array($in['zeit'] ?? null) ? $in['zeit'] : [], $h === '' ? null : (ctype_digit($h) ? (int)$h : 0));
-                return ['Zeiten gespeichert.' . (($n = count(Termine::klaeren($k))) ? ' Bitte klären: ' . $n . ' vergebene Termine passen nicht mehr dazu.' : ''), '/einstellungen?art=' . $text('art') . '#zeiten'];
+                return ['Zeiten gespeichert.' . (($n = count(Termine::klaeren($k))) ? ' Bitte klären: ' . $n . ' vergebene Termine passen nicht mehr dazu.' : ''), self::artSeite($text('art'), $in)];
             case 'anlass-speichern':
                 $a = Terminarten::anliegenSpeichern($id, $in);
                 if (is_string($in['woerter'] ?? null)) Woerter::anlassSpeichern($a, $in['woerter']);
@@ -119,6 +119,12 @@ final class Aktionen {
         }
     }
 
+    /** Einstellungen dieser Terminart; kam das Formular aus einer Zeile unter „Mehr zu dieser Terminart“ (Feld mehr), steht sie wieder offen da. */
+    public static function artSeite(string $art, array $in): string {
+        $mehr = is_string($in['mehr'] ?? null) && preg_match('/^[a-z]{1,20}$/D', $in['mehr']) ? $in['mehr'] : '';
+        return '/einstellungen?art=' . $art . ($mehr === '' ? '#zeiten' : '&mehr=' . $mehr . '#' . $mehr);
+    }
+
     /** Wohin nach einem Fehler: zurück auf die Seite, von der das Formular kam ('' = Tagesliste oder Einstellungen). Ist die Zeit vergeben, bietet sie den passenden Weg an. */
     public static function zurueck(array $in, \Throwable $e): string {
         $f = static fn(string $n): string => is_string($in[$n] ?? null) ? $in[$n] : '';
@@ -128,7 +134,7 @@ final class Aktionen {
         if ($f('aktion') === 'zeit-freigeben' && $f('seite') !== '') return $f('seite') === 'woche' ? '/woche?tag=' . (Zeit::tag($f('von_tag')) ?? Zeit::heute()) : '/einstellungen#gesperrt';
         $belegt = $e instanceof Belegt ? $e : null;
         if ($f('aktion') === 'zurueckholen' && $belegt && $id) return '/?tag=' . (Zeit::tag($f('von_tag')) ?? Zeit::heute()) . '&nochmal=' . $id;
-        if (in_array($f('aktion'), ['art-speichern', 'zeiten-speichern'], true) && preg_match('/^[a-z0-9]{1,30}$/D', $f('art'))) return '/einstellungen?art=' . $f('art') . '#zeiten';
+        if (in_array($f('aktion'), ['art-speichern', 'zeiten-speichern'], true) && preg_match('/^[a-z0-9]{1,30}$/D', $f('art'))) return self::artSeite($f('art'), $in);
         if ($f('aktion') === 'art-speichern') return '/einstellungen?art=neu#zeiten';
         if (str_starts_with($f('aktion'), 'online-') && $f('von_tag') === '') return '/einstellungen#online';
         if (str_starts_with($f('aktion'), 'woerter-')) return '/einstellungen#woerter';

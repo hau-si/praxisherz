@@ -87,7 +87,7 @@ class KalenderAlltag(unittest.TestCase):
         s.click('.kal-tag .kal-z.gesperrt summary')
         s.click('button:has-text("Nur am Fr 15.01.")')
         expect(s.locator('.kal-tag .kal-z.gesperrt')).to_have_count(0)
-        s.goto(self.url + '/einstellungen#zeiten')
+        s.goto(self.url + '/einstellungen#gesperrt')
         expect(s.locator('.kal-sperrliste')).to_contain_text('nicht am Fr 15.01.')
         s.locator('.kal-sperrliste li', has_text='Jeden Freitag').locator('button').click()
         expect(s.locator('.kal-sperrliste')).not_to_contain_text('Jeden Freitag')
@@ -332,6 +332,8 @@ class KalenderAlltag(unittest.TestCase):
         expect = online.expect
         for breite in (1440, 390):
             s = self.seite(breite, '/einstellungen#zeiten')
+            expect(s.locator('[data-kal-luft-text="5"]')).to_be_hidden()
+            s.locator('#luft > summary').click()
             expect(s.locator('[data-kal-luft-text="5"]')).to_contain_text('2 davon Luft (10:25, 10:55)')
             s.fill('[data-kal-luft]', '3')
             expect(s.locator('[data-kal-luft-text="3"]')).to_be_visible()
@@ -339,6 +341,14 @@ class KalenderAlltag(unittest.TestCase):
             s.locator('[name=luft_an]').uncheck()
             expect(s.locator('[data-kal-luft]')).to_be_hidden()
             self.bild(s, f'einst-zeiten-{breite}')
+            s.locator('[name=luft_an]').check()
+            s.locator('#luft button:has-text("Speichern")').click()
+            expect(s.locator('p.notice').first).to_be_visible()
+            expect(s.locator('#luft > summary')).to_contain_text('Luft nach je 3 Terminen')
+            expect(s.locator('[data-kal-luft-text="3"]')).to_be_visible()        # die Zeile bleibt offen
+            s.fill('[data-kal-luft]', '5')
+            s.locator('#luft button:has-text("Speichern")').click()
+            expect(s.locator('#luft > summary')).to_contain_text('Luft nach je 5 Terminen')
             s.goto(self.url + '/einstellungen#online')
             s.reload()
             expect(s.locator('[name=freigabe][value=abend]')).to_be_checked()
