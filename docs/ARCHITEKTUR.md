@@ -161,6 +161,9 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
 - Modul-eigene Zugänge speichert das Modul mit demselben Verschlüsselungsverfahren der Basis, aber mit eigenem
   Schlüssel: Die Basis und Admins anderer Module können sie nicht lesen.
 - Die Zugangstoken je Patientenaufruf liefert T2med weiter beim Start des Moduls mit.
+- **Akte probelesen** (Einrichtung → T2med, nur Admin, nur Testpatient): Ein eigener root-Dienst liest die Akte einmal über die Anmeldung der
+  Praxis. Auftrag und Ergebnis liegen nur im Arbeitsspeicher (`/run/praxisherz/probelesen`, nur für `ph-core`), nie in Datenbank, Sicherung oder
+  Protokoll; das Ergebnis wird beim ersten Anzeigen gelöscht, sonst nach spätestens 10 Minuten. Module können die Akte nicht lesen.
 - Ohne Aufruf aus T2med wählt man den Patienten in jedem Modul gleich (Patientenwahl der Basis in `core.js`): Suche im
   **Patientenverzeichnis der Basis** (Praxis → Verzeichnis) oder von Hand. So ein Patient hat keinen Zugang zu T2med; mit Patientennummer können Module die Akte öffnen (GDT) und, wenn die Praxis es einschaltet, über die
   Anmeldung der Basis (Device Flow) ohne geöffnete Akte ablegen.
@@ -295,6 +298,7 @@ Ohne eigene Einstellung der Praxis verlässt nichts mit Patientenbezug den Serve
 | Wohin | Was | Wann |
 |---|---|---|
 | T2med-Server der Praxis (Praxisnetz) | Patient lesen, Dokumente und Einträge in die Akte | Module mit T2med-Anbindung, mit dem in T2med geöffneten Patienten (Aufruf aus T2med) |
+| T2med-Server der Praxis (Praxisnetz) | Akte probelesen: Suche und Akte eines Testpatienten, nur lesend | Basis (root-Dienst), nur auf Knopfdruck eines Admins |
 | Briefkasten (Subdomain der Praxis) | Aufbau des Fragebogens, öffentlicher Schlüssel; zurück nur Geheimtext | Modul Fragebogen; der Server holt selbst ab |
 | WordPress der Praxis | Mitteilungen und Öffnungszeiten (HMAC-signiert); zurück nur Geheimtext der Online-Anfragen | Modul Homepage |
 | SumUp | Betrag, Rechnungsnummer bzw. Referenz | Kasse, Kartenzahlung |

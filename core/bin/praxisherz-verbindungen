@@ -4,6 +4,7 @@
   praxisherz-verbindungen anwenden    Anfrage des Webinterfaces verarbeiten (praxisherz-verbindungen.path)
   praxisherz-verbindungen verteilen   Zugangsdaten neu an die Module verteilen (nach Installation oder Entfernen eines Moduls)
   praxisherz-verbindungen t2med-geraet  Anmeldung ohne Aufruf aus der Akte: abfragen und Token erneuern (praxisherz-t2med-geraet.timer)
+  praxisherz-verbindungen akte-probe   Akte eines Testpatienten einmal lesen und nur den Aufbau zeigen (praxisherz-akte-probe.path)
   praxisherz-verbindungen google-beitraege [auffrischen]   Beiträge der Module im Google-Profil abgleichen (praxisherz-google-beitraege.timer)
   praxisherz-verbindungen guthaben    Guthaben bei seven.io und Letterxpress abfragen, unter der Schwelle per E-Mail warnen (praxisherz-guthaben.timer)
   praxisherz-verbindungen platz       freien Speicherplatz prüfen, wird er knapp, per E-Mail warnen (praxisherz-platz.timer)
@@ -23,6 +24,10 @@ if __name__ == '__main__':
         sys.exit(0)
     if sys.argv[1:] == ['t2med-geraet']:
         v.geraet_lauf()
+        sys.exit(0)
+    if sys.argv[1:] == ['akte-probe']:
+        from praxisherz import akte_probe
+        akte_probe.lauf()
         sys.exit(0)
     if sys.argv[1:2] == ['google-beitraege'] and sys.argv[2:] in ([], ['auffrischen']):
         from praxisherz import google_beitraege

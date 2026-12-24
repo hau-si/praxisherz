@@ -12,8 +12,8 @@ ExecReload=/bin/kill -USR2 $MAINPID
 Restart=on-failure
 UMask=0077
 # Härtung: nur der eigene Datenordner, das Patientenverzeichnis (Praxis → Patienten), der Socket-Ordner und der Ordner der
-# Arbeitsplatz-Aufträge (GDT-Ergebnisse der Module: die Basis übernimmt sie, indem sie die Datei löscht) sind beschreibbar; kein Netz
-# außer Unix-Sockets. „-“ = Ordner darf noch fehlen.
+# Arbeitsplatz-Aufträge (GDT-Ergebnisse der Module: die Basis übernimmt sie, indem sie die Datei löscht) sind beschreibbar, dazu
+# /run/praxisherz/probelesen („Akte probelesen“: Auftrag und einmal gezeigtes Ergebnis nur im Arbeitsspeicher); kein Netz außer Unix-Sockets. „-“ = Ordner darf noch fehlen.
 OOMScoreAdjust=-300
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -33,7 +33,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/core /run/praxisherz/core -/var/lib/praxisherz/patienten -/var/spool/praxisherz/arbeitsplatz
+ReadWritePaths=/var/lib/praxisherz/core /run/praxisherz/core -/var/lib/praxisherz/patienten -/var/spool/praxisherz/arbeitsplatz -/run/praxisherz/probelesen
 
 [Install]
 WantedBy=multi-user.target

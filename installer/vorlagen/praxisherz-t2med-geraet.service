@@ -1,5 +1,6 @@
 # Praxisherz: Anmeldung bei T2med ohne Aufruf aus der Akte (Device Flow) – laufende Anmeldung abfragen, Zugangstoken erneuern
 # und an die Module verteilen. Ohne Einrichtung unter Einrichtung → T2med tut der Lauf nichts (kein Netzverkehr).
+# Löscht außerdem liegen gebliebene Ergebnisse von „Akte probelesen“ (/run/praxisherz/probelesen, spätestens nach 10 Minuten).
 [Unit]
 Description=Praxisherz T2med-Anmeldung (Device Flow)
 After=network-online.target
@@ -23,4 +24,4 @@ RestrictNamespaces=yes
 LockPersonality=yes
 RestrictRealtime=yes
 SystemCallArchitectures=native
-ReadWritePaths=/etc/praxisherz/verbindungen /var/lib/praxisherz/verbindungen
+ReadWritePaths=/etc/praxisherz/verbindungen /var/lib/praxisherz/verbindungen -/run/praxisherz/probelesen

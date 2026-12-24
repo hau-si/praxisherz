@@ -3099,6 +3099,7 @@ final class Web {
         if ($r->path === '/verwaltung/verbindungen') return $get ? $this->connectionsPage() : $this->connectionsAction($r, $admin);
         if ($r->path === '/verwaltung/verbindungen/avv' && $get) return $this->avvDatei((string)($r->query['v'] ?? ''), $admin);
         if ($r->path === '/verwaltung/t2med' && $get) return $this->t2medPage(null, (string)($r->query['reiter'] ?? 'fhir'));
+        if ($r->path === '/verwaltung/t2med/probelesen') return $get ? $this->akteProbePage() : $this->akteProbeStart($r, $admin);
         if ($get && $r->path === '/verwaltung/t2med/gdt/alle.zip') return $this->t2medGdtAlle($admin);
         if ($get && preg_match('#^/verwaltung/t2med/gdt/([a-z0-9-]{1,31})\.json$#D', $r->path, $m)) return $this->t2medGdtDatei($m[1], $admin);
         if ($r->path === '/verwaltung/neustart') return $get ? $this->restartPage() : $this->restartDo($r, $admin);
@@ -4691,10 +4692,8 @@ final class Web {
     // ---- T2med (Einrichtung → T2med): Reiter FHIR, GDT, Funktionsleiste ----------------------------------------------
     private const T2MED_REITER = ['fhir' => 'FHIR-Verbindung', 'zugang' => 'Zugang je Modul', 'gdt' => 'GDT', 'drittanbieter' => 'Drittanbieter', 'funktionsleiste' => 'Funktionsleiste'];
 
-    private function t2medPage(?string $error, string $reiter): Response {
-        if (!isset(self::T2MED_REITER[$reiter])) $reiter = 'fhir';
-        $st = $this->con()->status();
-        $t2 = $st['t2med'] ?? [];
+    /** Knopfleiste der Seite T2med; $aktuell = Reiter. */
+    private function t2medReiter(string $aktuell): string {
         $symbole = ['fhir' => '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
             'zugang' => '<path d="M4 6h16M4 12h16M4 18h16M9 4v16"/>',
             'gdt' => '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
@@ -4702,10 +4701,18 @@ final class Web {
             'funktionsleiste' => '<rect x="3" y="5" width="18" height="5" rx="1"/><path d="M7 7.5h.01M11 7.5h.01M15 7.5h.01M5 14h14M5 18h9"/>'];
         $links = '';
         foreach (self::T2MED_REITER as $id => $text) {
-            $an = $id === $reiter;
+            $an = $id === $aktuell;
             $links .= '<a class="button ' . ($an ? 'primary' : 'secondary') . ' mit-icon" href="/verwaltung/t2med' . ($id === 'fhir' ? '' : '?reiter=' . $id) . '"' . ($an ? ' aria-current="page"' : '') . '>'
                 . '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' . $symbole[$id] . '</svg>' . V::h($text) . '</a>';
         }
+        return $links;
+    }
+
+    private function t2medPage(?string $error, string $reiter): Response {
+        if (!isset(self::T2MED_REITER[$reiter])) $reiter = 'fhir';
+        $st = $this->con()->status();
+        $t2 = $st['t2med'] ?? [];
+        $links = $this->t2medReiter($reiter);
         $body = V::error($error) . ($reiter === 'fhir' && $st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : '');
         if ($reiter === 'fhir') {
             $set = static fn(bool $on) => $on ? 'gespeichert – leer lassen für unverändert' : '';
@@ -4732,7 +4739,8 @@ final class Web {
                     . $this->testLine($st['tests'], 't2med') . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 't2med'] + $zurueck) . '<button>Verbindung prüfen</button></form> '
                     . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 't2med'] + $zurueck) . '<button class="danger" data-loeschen="T2med-Verbindung entfernen?">Entfernen</button></form>';
             }
-            $body .= $this->t2medGeraetTeil($st, $zurueck);
+            $body .= $this->t2medGeraetTeil($st, $zurueck)
+                . AkteProbe::karte($this->hidden('akte-probelesen'), (bool)($st['t2med_geraet']['verbunden'] ?? false));
             V::$status['Verbindung zu T2med (FHIR)'] = [trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false), 'eingerichtet', 'nicht eingerichtet'];
         } elseif ($reiter === 'zugang') {
             $body .= $this->t2medZugangTeil($st);
@@ -4775,6 +4783,39 @@ final class Web {
         }
         $response = Response::html(V::page('T2med', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $links]), $error ? 422 : 200);
         return $reiter === 'fhir' && $st['pending'] ? $response->with('Refresh', '2') : $response;
+    }
+
+    // ---- Akte probelesen (nur Testpatient, nur Admin; Ergebnis nur flüchtig, siehe AkteProbe) ---------------------------
+    private function akteProbe(): AkteProbe { return new AkteProbe((string)$this->session['csrf']); }
+
+    private function akteProbeStart(Request $r, string $admin): Response {
+        $in = [];
+        foreach (['nachname', 'vorname', 'geburtsdatum', 'von', 'bis', 'testpatient'] as $k) $in[$k] = $r->field($k, 101);
+        try {
+            $this->akteProbe()->starten($in);
+        } catch (Problem $e) {
+            return $this->akteProbePage(['stand' => 'fehler', 'meldung' => $e->getMessage(), 'eingabe' => $in], $e->http);
+        }
+        $this->audit->write($admin, 't2med-akte-probelesen');          // nur dass gelesen wurde, nie von wem oder was
+        return Response::redirect('/verwaltung/t2med/probelesen');
+    }
+
+    private function akteProbePage(?array $d = null, int $status = 200): Response {
+        $d ??= $this->akteProbe()->abholen();
+        $wartet = in_array($d['stand'], ['wartet', 'laeuft'], true);
+        $bereit = (bool)($this->con()->status()['t2med_geraet']['verbunden'] ?? false);
+        $eingabe = is_array($d['eingabe'] ?? null) ? $d['eingabe'] : [];
+        $body = match ($d['stand']) {
+            'wartet', 'laeuft' => '<h2>Akte wird gelesen …</h2><p role="status">' . (($d['andere'] ?? false) === true ? 'Ein anderes Lesen läuft noch. Ihres kommt gleich danach an die Reihe.' : 'Das kann bis zu zwei Minuten dauern.')
+                . ' Die Seite aktualisiert sich selbst.</p>',
+            'fertig' => '<p class="notice" data-stelle-neu>Dieses Ergebnis wird nur jetzt gezeigt. Es ist schon gelöscht und nach dem Verlassen der Seite weg.</p>' . AkteProbe::ergebnis($d),
+            'fehler' => V::error((string)($d['meldung'] ?? '')),
+            default => '<p class="notice">Kein Ergebnis da. Es wird nur einmal gezeigt und spätestens nach 10 Minuten gelöscht.</p>',
+        };
+        if (!$wartet) $body .= '<h2>' . ($d['stand'] === 'fertig' ? 'Noch einmal lesen' : 'Akte probelesen') . '</h2>' . AkteProbe::formular($this->hidden('akte-probelesen'), $bereit, $eingabe);
+        $antwort = Response::html(V::page('Akte probelesen', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $this->t2medReiter('fhir')]), $status)
+            ->with('Cache-Control', 'no-store');
+        return $wartet ? $antwort->with('Refresh', '2') : $antwort;
     }
 
     // ---- Neustart -----------------------------------------------------------------------------------------------
