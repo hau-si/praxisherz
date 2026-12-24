@@ -19,11 +19,20 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 - **Der nächste Anrufer:** Nach dem Vergeben ist die Schnellleiste leer, damit niemand den Termin des vorigen Patienten bekommt.
 - **Tag für neue Termine sperren**, zum Beispiel wenn der Arzt ausfällt: Vergebene Termine bleiben, bewusst einschieben geht weiter, ein Klick hebt die Sperre auf.
   „Allen absagen“ sperrt den Tag gleich mit (Haken vorgewählt), „Rückgängig“ nimmt beides zurück. Die Sperre gilt nur in diesem Kalender, nicht für die Öffnungszeiten.
+- **Zeit sperren**, zum Beispiel für Teambesprechung oder Hausbesuch: in der Tagesliste über „Zeit sperren“ oder „…“ an einer freien Zeit, in der Woche über „…“ am Tag. Nur dieses Mal oder jede Woche,
+  auf Wunsch bis zu einem Datum und mit kurzem Grund (bitte ohne Patientennamen). Vorher steht da, welche Termine darin liegen; sie bleiben. Die Sperre ist eine Zeile mit „Freigeben“, bei „jede Woche“
+  nur für diesen Tag oder ganz. Alle Sperren stehen unter Einstellungen → Terminzeiten. Öffnungszeiten, Mitteilungen und Telefonansagen ändern sich nicht.
+- **Luft lassen** (je Terminart, Vorgabe aus): nach je 3 bis 12 Terminen bleibt eine Zeit frei. Welche das sind, steht gleich in den Einstellungen. Luft wird nie vorgeschlagen und geht nie online; das Team
+  vergibt sie nach einer Rückfrage.
 - **Online buchen:** Patienten nehmen auf der Homepage selbst einen Akuttermin und sagen ihn über den Link in der SMS ab. Vorgabe aus, zuerst nur Akuttermine. Alle anderen Termine laufen dort weiter über den Link der Praxis (Kachel „Andere Termine“). Ein Teil der freien Zeiten geht online
   (jede dritte, jede zweite oder zwei von drei), der Rest bleibt sofort für das Team. Online Gebuchtes trägt in der Tagesliste die Marke „online“.
   - **Holen und vergeben:** Braucht das Team eine online angebotene Zeit, holt ein Klick sie zurück; das dauert wenige Sekunden. War ein Patient schneller, steht sein Termin da. Antwortet die Homepage nicht,
     nennt die Seite die nächste sofort freie Zeit; „Trotzdem einschieben“ geht auch. Doppelt vergeben wird nie.
   - **Bitte klären:** Steht jemand nicht im Verzeichnis, hat schon einen Termin oder keine gültige Handynummer oder stehen schon zwei Online-Termine mit derselben Handynummer, zeigt die Tagesseite das mit der angegebenen Handynummer und einem Knopf „Erledigt“. Der Patient erfährt davon nichts.
+  - **Zeiten für den nächsten Termintag gehen online:** sofort, am Abend vorher ab 18 Uhr (Vorgabe) oder am selben Tag ab 7 Uhr, die Uhrzeit wählen Sie. „Abend vorher“ ist immer der Kalendertag davor,
+    für Montag also Sonntagabend. Was heute noch frei ist, bleibt online.
+  - **Warum nicht online?** An jeder freien Zeit steht der Grund: bleibt fürs Team, Luft, ab 18 Uhr online, zu kurz vorher, nicht bestätigt, angehalten … Antippen zeigt den ganzen Satz. Die Homepage erfährt davon nichts.
+  - **Eine Zeit sperren, die gerade online steht:** Der Kalender holt sie zurück. Bis die Homepage das bestätigt, steht an der Sperre, was noch gebucht werden kann und wie lange höchstens.
   - **Anhalten:** ein Klick auf der Tagesseite, für alle mit dem Recht `kalender`. Gebuchte Termine bleiben.
 - **SMS** mit Praxis, Tag und Uhrzeit. Der Anlass steht nie darin. Lange Striche und deutsche Anführungszeichen (etwa im Praxisnamen) werden schlicht geschrieben, sonst würden aus einer SMS mehrere. Was sonst noch darin steht, hängt von der Nummer ab:
 
@@ -64,9 +73,9 @@ für Termine am Anliegen das Modul Telefon, für „Online buchen“ das Modul H
 
 | Recht | erlaubt |
 |---|---|
-| `kalender` (für MFA vorgeschlagen) | Termine sehen, vergeben, verlegen, absagen, abhaken, SMS, Tag sperren und wieder öffnen, Online-Zeiten holen, klären, Online-Buchung anhalten |
+| `kalender` (für MFA vorgeschlagen) | Termine sehen, vergeben, verlegen, absagen, abhaken, SMS, Tag und Zeiten sperren und freigeben, Luft vergeben, Online-Zeiten holen, klären, Online-Buchung anhalten |
 | `absagen_alle` | Allen Patienten eines Tages absagen |
-| `einstellen` | Terminarten, Zeiten, Anlässe, Online buchen, Notfallwörter, Löschfrist |
+| `einstellen` | Terminarten, Zeiten, Luft, Anlässe, Online buchen, Notfallwörter, Löschfrist |
 
 ## Datenschutz
 
@@ -90,19 +99,20 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 | `Tagesplan` | `tag($k, $tag)` Zeilen (Termine und freie Zeiten), Zahlen, Schließung · `naechsterTag($k, $nach)` · `woche($k, $tag)` sieben Tage ab Montag |
 | `Termine` | `vergeben($k, $in, $wer)` → id, neu, hinweise · `verlegen($k, $id, $in, $wer)` · `absagen` · `zurueckholen` · `allenAbsagen($k, $tag, $ids, $wer)` · `stand($k, $id, da\|fertig\|nicht_erschienen, $wer)` · `standZurueck` · `angabenAendern` · `eins($k, $id)` · `amTag($k, $tag, $auchWeg)` · `offeneAm($tag)` · `fuerPatient($k, $patient)` · `klaeren($k)` |
 | `Terminarten` | `liste` · `eine` · `speichern($k, $kennung, $in)` · `zeiten` · `zeitenSpeichern($k, $kennung, $texte, $hoechstens)` · `zeitenText` · `ausserhalb` (nicht in der Sprechzeit) · `t2medHinweis` · `t2medErledigt` · `anliegen…` |
-| `Frei` | `tag($kennung, $tag, $paket)` alle Plätze mit Grund, warum nicht frei (auch die Tagessperre) · `naechste($kennung, $paket, $anzahl, $ab, vm\|nm)` |
+| `Frei` | `tag($kennung, $tag, $paket)` alle Plätze mit Grund, warum nicht frei (auch Tagessperre, Zeitsperre, Höchstzahl, Luft; **die einzige Stelle, die sagt, was frei ist**). Je Platz `luft` = liegt auf einer Luft, `sperre` = Id der Zeitsperre, `mehr` = nur nach Rückfrage · `luftZeiten($art, $von, $bis)` Luft eines Zeitraums, fest und unabhängig von Vergebenem · `mehrText` · `naechste($kennung, $paket, $anzahl, $ab, vm\|nm)` |
 | `Tagessperre` | `gilt($tag)` · `setzen($tag, $sperren, $wer)` · `stand()` gesperrte Tage ab heute (Spalte `tage.gesperrt`) |
+| `Zeitsperre` | gesperrte Zeiten (`zeitsperren`, Ausnahmen einzelner Tage in `zeitsperren_aus`): `setzen($in, $wer)` → id, neu (zweimal dasselbe = eine Sperre) · `freigeben($id, $tag)` ohne Tag ganz · `zurueck` · `amTag` · `kommende` · `vorschau($in)` Termine und Online-Zeiten darin |
 | `Kontakt` | `vorschlag($patient)` Handynummer aus dem Verzeichnis · `lage($eintrag, $handy)` ist die Nummer hinterlegt (`eigen`), steht dort eine andere (`anders`, `marke`), lässt sie sich eintragen? · `bestaetigen($patient, $handy, $wer)` beim Patienten eintragen, ersetzt nie · `sms($termin)` darf und kann eine SMS gehen? mit `fremd` für `PraxisherzPatienten::fremdFrage` und `lage` · `vonSelbst($sms)` auch ohne Rückfrage? |
 | `Nachricht` | `text($k, $termin, neu\|verlegt\|absage, $eigen)` einzige Stelle für den Wortlaut, auch für die Vorschau · `onlineText` ebenso für online Gebuchtes, mit Link zum Absagen (nie ein Punkt direkt dahinter: Am Handy gehörte er zur Adresse) · `senden` · `sendenAlle` · `zurueck` · `abgleichen` · `gescheitert` |
 | `Rueckgaengig` | `merken` (auch den dabei gesperrten Tag) · `offen($k, $login)` für `PraxisherzModul::rueckLeiste` · `ausfuehren` |
 | `Wunsch` | `lesen($text)` „in 6 Wochen“ verstehen · `suchen($art, $paket, $text, vm\|nm, $tage, $ohne)` freie Zeiten nach Tagen mit Hinweis |
 | `Anliegen` | Termin am Anliegen des Telefons: `da` · `angebot` · `vergeben` (mit dem Code der Übergabe) · `merken`/`gemerkt` („Andere Zeit“) · `stand` · `zurueck` · `abgleichen` schreibt die Standdateien. Ein zweiter Termin am selben Anliegen: `Schon` |
-| `Online` | Angebot für die Homepage: `schritt($k)` = Eingang übernehmen, Rückmeldung auswerten, Angebot rechnen, `soll.json` schreiben, fällige SMS ablegen (im Dienst und nach jedem Klick, nach einem Abbruch holt der nächste nach) · `speichern` · `anhalten`/`weiter` · `holen`/`stand` · `zuruecknehmen` · `zustand` aus\|halt\|wartet\|gelb\|rot\|an |
+| `Online` | Angebot für die Homepage: `schritt($k)` = Eingang übernehmen, Rückmeldung auswerten, Angebot rechnen, `soll.json` schreiben, fällige SMS ablegen (im Dienst und nach jedem Klick, nach einem Abbruch holt der nächste nach) · `speichern` · `anhalten`/`weiter` · `holen`/`stand` · `zuruecknehmen` · `zustand` aus\|halt\|wartet\|gelb\|rot\|an · `freigabe($art, $tag)` ab wann ein Tag hinausgeht · `warum($k, $tage)` Grund je freier Zeit, nur für das Team, aus denselben Regeln wie das Angebot · `draussen($von, $bis)` was bei der Homepage noch buchbar sein kann |
 | `Klaeren` | „Bitte klären“: `melden($grund, $termin)` · `offen` · `erledigt` · `freigeben` (unlesbare oder fehlende Buchung). Gründe in `GRUENDE` |
 | `Woerter` | Notfall- und Krisenwörter, Schlagwörter der Anlässe, `fuerHomepage` |
 | `Bon` | `drucker($k)` zugeordneter Bondrucker, leer = keiner · `gedruckt($id)` · `drucken($k, $id, $wer)` Terminzettel, wirft nie |
 | `Aktionen` | `tun($k, $_POST, $login, $wer)` alle Knöpfe mit Recht; Liste in `RECHTE` · `zurueck($in, $fehler)` Seite nach einem Fehler |
-| `Ansicht` | Rahmen, Kopf und gemeinsame Teile; davon erben `TagAnsicht`, `WocheAnsicht`, `VergebenAnsicht` (vergeben, verlegen, Angaben), `EinstAnsicht`. `Druck` ist eine eigene Seite ohne Rahmen. |
+| `Ansicht` | Rahmen, Kopf und gemeinsame Teile; davon erben `TagAnsicht`, `WocheAnsicht`, `VergebenAnsicht` (vergeben, verlegen, Angaben), `EinstAnsicht`, `SperrAnsicht` (Zeit sperren: Formular, Zeile, Liste). `Druck` ist eine eigene Seite ohne Rahmen. |
 
 Felder für `vergeben`: `kennung` (32 Hex, je Formular neu – macht den zweiten Klick unschädlich), `terminart`, `beginn` oder `tag` + `uhr`, `patient[nummer|vorname|nachname|geburtsdatum]`,
 `handy`, `anliegen[]`, `anlass`, `beratung`, `rezept`, `au` mit `au_ab` oder `au_vor` (0–3 Tage vor dem Termin) und `au_tage`, `notiz`, `einschieben`, `mehr`, dazu in der Aktion `sms`, `fremd`, `stimmt`
@@ -118,7 +128,7 @@ zur vollen zehnten Minute dazu, SMS gehen im gemeinsamen Takt von zwei Minuten: 
 Eine Zeit bleibt buchbar, bis sie zu Ende ist (10:00–10:05 also bis 10:05). Ändert sich die Dauer, behalten vergebene Termine Uhrzeit und Länge.
 
 Kleine Abfragen des Skripts (JSON): `POST /kalender/patient` (Handynummer, offene Termine, Lage der Nummer und Text der SMS zum gewählten Patienten), `GET /kalender/frei` (freie Zeiten eines Tages), `GET /kalender/stand`
-(Prüfwert; ändert er sich, lädt die Tagesliste neu), `GET /kalender/wunsch` (freie Zeiten zur Wunschzeit), `POST /kalender/anliegen` (Schritte des Telefons, `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“),
+(Prüfwert; ändert er sich, lädt die Tagesliste neu), `GET /kalender/wunsch` (freie Zeiten zur Wunschzeit), `GET /kalender/zeit-lage` (was in der Zeit liegt, die gesperrt werden soll), `POST /kalender/anliegen` (Schritte des Telefons, `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“),
 `POST /kalender/online/holen` und `/online/stand` (online angebotene Zeit zurückholen). Kein Patient steht je in einer Adresse.
 
-Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, `wunsch.php`, `anliegen.php`, `online.php`, `online_gleich.php` (nach außen gleich, Abbrüche, Gleichzeitigkeit), `woerter.php` (Notfall- und Krisenwörter gegen die Wortsuche der Homepage), im Browser `tests/browser/test_kalender.py`, `test_kalender_online.py` (Teamseiten), der ganze Weg mit Homepage in `modules/homepage/tests/termin.php` und `tests/browser/test_termin_ablauf.py`, und mit dem Telefon zusammen `tests/browser/test_termin_anliegen.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt, `VORSCHAU_KALENDER_ONLINE=1` = mit Online-Buchung und nachgestellter Homepage).
+Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, `wunsch.php`, `anliegen.php`, `online.php`, `online_gleich.php` (nach außen gleich, Abbrüche, Gleichzeitigkeit), `alltag.php` (Zeit sperren, Luft, Freigabe, „Warum nicht online?“), `woerter.php` (Notfall- und Krisenwörter gegen die Wortsuche der Homepage), im Browser `tests/browser/test_kalender.py`, `test_kalender_online.py` (Teamseiten), `test_kalender_alltag.py`, der ganze Weg mit Homepage in `modules/homepage/tests/termin.php` und `tests/browser/test_termin_ablauf.py`, und mit dem Telefon zusammen `tests/browser/test_termin_anliegen.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt, `VORSCHAU_KALENDER_ONLINE=1` = mit Online-Buchung und nachgestellter Homepage, `VORSCHAU_KALENDER_ALLTAG=1` = mit gesperrten Zeiten, Luft und Freigabe am Abend).
