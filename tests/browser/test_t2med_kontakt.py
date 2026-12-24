@@ -168,7 +168,8 @@ class T2medKontakt(unittest.TestCase):
                 k.locator('[data-pk-kachel="pruefen"]').wait_for()
                 k.locator('[data-pk-kachel="hausbesuch"]').wait_for()
                 teile = {'.pk-heim': 1, '.pk-ausk': 1, '.pk-recall': 1, '.pk-notiz': 1, '.pk-t2med': 2,
-                         **{f'[data-pk-kachel="{n}"]': 1 for n in ('uebersicht', 'erinnern', 'merkblatt', 'liste', 'hausbesuch', 'pruefen', 'frage-email', 'frage-sms', 'frage-erinnerung')}}
+                         **{f'[data-pk-kachel="{n}"]': 1 for n in ('uebersicht', 'erinnern', 'merkblatt', 'liste', 'hausbesuch', 'pruefen',
+                                                                     'frage-email', 'frage-sms', 'frage-erinnerung')}}
                 self.assertEqual({x: k.locator(x).count() for x in teile}, teile)
                 rand = k.bounding_box()
                 for x in k.locator('button:visible, a:visible').all():

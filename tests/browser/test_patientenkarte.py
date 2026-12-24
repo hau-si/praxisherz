@@ -162,7 +162,8 @@ class Patientenkarte(unittest.TestCase):
         m = karte.evaluate("""(k) => ({breite: k.clientWidth, hoehe: k.offsetHeight, offen: k.querySelector('.pk-mehr > .pk-reihe').offsetHeight,
             kacheln: [...k.querySelectorAll('.pk-raster > :not([hidden])')].map((e) => { const x = e.matches('.pk-k') ? e : e.querySelector('.pk-k'), r = x.getBoundingClientRect(),
                 w = x.querySelector('.pk-k-wort').getBoundingClientRect();
-                return {was: e.dataset.pkKachel, b: Math.round(r.width), h: Math.round(r.height), y: Math.round(r.y), raus: x.scrollWidth > x.clientWidth || w.top < r.top || w.bottom > r.bottom}; })})""")
+                return {was: e.dataset.pkKachel, b: Math.round(r.width), h: Math.round(r.height), y: Math.round(r.y), raus: x.scrollWidth > x.clientWidth
+                    || w.top < r.top || w.bottom > r.bottom}; })})""")
         self.assertEqual([x['was'] for x in m['kacheln']], [n for n in KACHELN if n in [x['was'] for x in m['kacheln']]], wo)
         self.assertLessEqual(max(x['b'] for x in m['kacheln']) - min(x['b'] for x in m['kacheln']), 1, wo)
         self.assertEqual(len({x['h'] for x in m['kacheln']}), 1, wo)
