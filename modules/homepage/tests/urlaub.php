@@ -32,6 +32,9 @@ update_option('praxisherz_anfrage', praxisherz_anfrage_bereinigen(['aktiv' => tr
 
 if (isset($argv[1])) {
     $dir = dirname(__DIR__) . '/wordpress/praxisherz-hinweise';
+    // Erfundener Schlüssel: Der Browser-Test sendet auch ab (die Antworten der Homepage kommen aus dem Test)
+    $der = (string)preg_replace('/-----[A-Z ]+-----|\s+/', '', (string)openssl_pkey_get_details(openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']))['key']);
+    update_option('praxisherz_anfrage', praxisherz_anfrage_bereinigen(['schluessel' => $der, 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'knopf' => true]));
     // Seite wie aus dem Zwischenspeicher vom 15.12.2026: das Datum setzt der Browser-Test
     $pausen = praxisherz_anfrage_pausen('2026-12-15');
     $html = (string)preg_replace('/ data-pausen="[^"]*"/', ' data-pausen="' . esc_attr((string)json_encode($pausen, PRAXISHERZ_JSON_ATTRIBUT)) . '"', praxisherz_anfrage_formular('t'));

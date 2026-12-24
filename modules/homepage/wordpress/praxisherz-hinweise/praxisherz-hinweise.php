@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.14.0
+ * Version: 0.15.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -36,11 +36,15 @@
  * aus PRAXISHERZ_HINWEISE_DATEIEN und nur durch eine höhere Version. Ab 0.7.0 muss das Paket zusätzlich mit dem Signaturschlüssel des
  * Praxisservers (Ed25519) unterschrieben sein. Dessen öffentlichen Teil merkt sich das Plugin bei der ersten Übertragung; der geheime Teil
  * verlässt den Praxisserver nie. Der Schlüssel oben allein genügt damit nicht mehr, um Programmcode einzuspielen.
+ *
+ * Unterschrift jeder Übertragung (ab 0.15.0): Sobald der Signaturschlüssel gemerkt ist, muss jede Anfrage des Praxisservers zusätzlich damit
+ * unterschrieben sein (Kopfzeile X-Praxisherz-Unterschrift, Ed25519 über „praxisherz-uebertragung-v1\nRoute\nZeit\nKörper“). Beim Abholen steht in
+ * der Antwort der Prüfwert des hier gespeicherten öffentlichen Schlüssels; passt er nicht, überträgt der Praxisserver neu und meldet es.
  */
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.14.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.15.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -249,9 +253,40 @@ add_action('rest_api_init', function () {
 function praxisherz_hinweise_pruefen(string $koerper, string $zeit, string $signatur, string $schluessel, int $zuletzt, int $jetzt): ?string {
     if (!preg_match('/^[0-9]{9,11}$/D', $zeit)) return 'Zeitangabe fehlt';
     if (abs($jetzt - (int)$zeit) > 300) return 'Uhrzeit von Praxisserver und Homepage weicht mehr als 5 Minuten ab';
-    if ((int)$zeit < $zuletzt) return 'veraltete Übertragung';
+    // Eine letzte Übertragung aus der Zukunft stammt von einer früher falsch gehenden Uhr der Homepage und zählt nicht.
+    if ((int)$zeit < $zuletzt && $zuletzt <= $jetzt + 300) return 'veraltete Übertragung';
     if (!preg_match('/^[0-9a-f]{64}$/D', $signatur) || !hash_equals(hash_hmac('sha256', $zeit . "\n" . $koerper, $schluessel), $signatur)) return 'Schlüssel stimmt nicht';
     return null;
+}
+
+/**
+ * Ist die Übertragung mit diesem Signaturschlüssel (64 Hex-Zeichen) unterschrieben? Die Route gehört zum unterschriebenen Text, damit eine
+ * Unterschrift nur dort gilt. Kann diese Homepage Unterschriften gar nicht prüfen, bleibt es beim HMAC (sonst käme nichts mehr an).
+ */
+function praxisherz_hinweise_unterschrieben($anfrage, string $koerper, string $route, string $oeffentlich): bool {
+    if (!function_exists('sodium_crypto_sign_verify_detached')) return true;
+    $u = strtolower((string)$anfrage->get_header('x_praxisherz_unterschrift'));
+    if (!preg_match('/^[0-9a-f]{128}$/D', $u) || !preg_match('/^[0-9a-f]{64}$/D', $oeffentlich)) return false;
+    try {
+        return sodium_crypto_sign_verify_detached(hex2bin($u), "praxisherz-uebertragung-v1\n" . $route . "\n" . $anfrage->get_header('x_praxisherz_zeit') . "\n" . $koerper, hex2bin($oeffentlich));
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/** Anfrage des Praxisservers prüfen: Uhrzeit und HMAC, dazu die Unterschrift, sobald ein Signaturschlüssel gemerkt ist. null oder Grund der Ablehnung. */
+function praxisherz_hinweise_ablehnen($anfrage, string $koerper, string $route, int $zuletzt = 0): ?string {
+    $grund = praxisherz_hinweise_pruefen($koerper, (string)$anfrage->get_header('x_praxisherz_zeit'), strtolower((string)$anfrage->get_header('x_praxisherz_signatur')),
+        praxisherz_hinweise_schluessel(), $zuletzt, time());
+    $gemerkt = praxisherz_hinweise_signaturschluessel();
+    if ($grund !== null || $gemerkt === '' || praxisherz_hinweise_unterschrieben($anfrage, $koerper, $route, $gemerkt)) return $grund;
+    return 'anderer Signaturschlüssel. In WordPress: Einstellungen → Praxisherz-Hinweise → „Signaturschlüssel neu lernen“';
+}
+
+/** Prüfwert des gespeicherten öffentlichen Schlüssels (Online-Anfrage bzw. Bewerbungen) für den Vergleich im Praxisserver, '' = keiner. */
+function praxisherz_hinweise_pruefwert(string $option): string {
+    $d = get_option($option, null);
+    return is_array($d) && is_string($d['schluessel'] ?? null) && $d['schluessel'] !== '' ? hash('sha256', $d['schluessel']) : '';
 }
 
 function praxisherz_hinweise_text($w, int $max): string {
@@ -446,10 +481,10 @@ add_shortcode('praxisherz_urlaube', function ($attr = []) {
 function praxisherz_hinweise_empfangen($anfrage) {
     $koerper = (string)$anfrage->get_body();
     if (strlen($koerper) > PRAXISHERZ_HINWEISE_MAX_KOERPER) return new WP_REST_Response(['ok' => false, 'message' => 'zu groß'], 413);
-    $grund = praxisherz_hinweise_pruefen($koerper, (string)$anfrage->get_header('x_praxisherz_zeit'), strtolower((string)$anfrage->get_header('x_praxisherz_signatur')),
-        praxisherz_hinweise_schluessel(), (int)get_option('praxisherz_hinweise_zuletzt', 0), time());
+    $grund = praxisherz_hinweise_ablehnen($anfrage, $koerper, 'hinweise', (int)get_option('praxisherz_hinweise_zuletzt', 0));
     if ($grund !== null) return new WP_REST_Response(['ok' => false, 'message' => $grund], 403);
     $daten = json_decode($koerper, true);
+    $signatur = is_array($daten) && is_string($daten['signatur'] ?? null) && praxisherz_hinweise_unterschrieben($anfrage, $koerper, 'hinweise', $daten['signatur']) ? $daten['signatur'] : null;
     $hinweise = praxisherz_hinweise_bereinigen($daten);
     if ($hinweise === null) return new WP_REST_Response(['ok' => false, 'message' => 'unbekanntes Format'], 400);
     update_option('praxisherz_hinweise', ['empfangen' => time(), 'hinweise' => $hinweise], true);
@@ -475,7 +510,8 @@ function praxisherz_hinweise_empfangen($anfrage) {
     praxisherz_hinweise_cache_leeren();
     // Version und Schalter der automatischen Aktualisierung: danach schickt der Praxisserver bei Bedarf eine neuere Fassung.
     return new WP_REST_Response(['ok' => true, 'anzahl' => count($hinweise), 'plugin' => PRAXISHERZ_HINWEISE_VERSION, 'auto' => praxisherz_hinweise_auto(),
-        'signatur' => praxisherz_hinweise_signatur_merken($daten['signatur'] ?? null), 'kasten' => ['ziel' => $ziel, 'lage' => $lage]], 200);
+        'signatur' => praxisherz_hinweise_signatur_merken($signatur), 'kasten' => ['ziel' => $ziel, 'lage' => $lage],
+        'schluessel' => ['anfrage' => praxisherz_hinweise_pruefwert('praxisherz_anfrage'), 'bewerbung' => praxisherz_hinweise_pruefwert('praxisherz_stellen')]], 200);
 }
 
 /** Seitencache gängiger Plugins leeren, damit die Änderung sofort sichtbar ist. */
@@ -663,13 +699,13 @@ function praxisherz_hinweise_seite(): void {
         . '<p class="description">Praxisherz schickt neue Versionen selbst (unterschrieben mit dem Schlüssel oben). Ersetzt werden nur die Dateien dieses Plugins. Ausgeschaltet: neue Versionen in Praxisherz unter Homepage → Einstellungen herunterladen und hier hochladen.</p>';
     submit_button('Speichern', 'secondary', 'submit', false);
     $sig = praxisherz_hinweise_signaturschluessel();
-    echo '</form><p>' . ($sig !== '' ? 'Signaturschlüssel des Praxisservers: <code>' . esc_html(substr($sig, 0, 16)) . '…</code>. Nur damit unterschriebene Versionen werden installiert.'
-        : 'Der Signaturschlüssel des Praxisservers ist noch nicht bekannt; er kommt mit der nächsten Übertragung von selbst. Bis dahin wird nichts automatisch installiert.') . '</p>';
+    echo '</form><p>' . ($sig !== '' ? 'Signaturschlüssel des Praxisservers: <code>' . esc_html(substr($sig, 0, 16)) . '…</code>. Nur damit unterschriebene Übertragungen und Versionen werden angenommen.'
+        : 'Der Signaturschlüssel des Praxisservers ist noch nicht bekannt; er kommt mit der nächsten Übertragung von selbst. Bis dahin genügt der Schlüssel oben für Übertragungen, und nichts wird automatisch installiert.') . '</p>';
     if ($sig !== '') {
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="praxisherz_hinweise_signatur">';
         wp_nonce_field('praxisherz_hinweise_signatur');
-        echo '<p class="description">Nur nötig, wenn der Praxisserver neu aufgesetzt wurde und Praxisherz „anderer Signaturschlüssel“ meldet.</p>';
-        submit_button('Signaturschlüssel neu lernen', 'secondary', 'submit', false, ['onclick' => "return confirm('Der nächste Praxisserver, der mit dem Schlüssel oben überträgt, darf dann Versionen dieses Plugins installieren. Fortfahren?')"]);
+        echo '<p class="description">Nur nötig, wenn der Praxisserver neu aufgesetzt wurde und Praxisherz „anderer Signaturschlüssel“ meldet: Bis dahin nimmt die Homepage nichts von ihm an.</p>';
+        submit_button('Signaturschlüssel neu lernen', 'secondary', 'submit', false, ['onclick' => "return confirm('Der nächste Praxisserver, der mit dem Schlüssel oben überträgt, darf dann Mitteilungen schicken, Anfragen abholen und Versionen dieses Plugins installieren. Fortfahren?')"]);
         echo '</form>';
     }
     echo '<h2>Zuletzt empfangen</h2>';
@@ -729,7 +765,7 @@ function praxisherz_anfrage_einstellungen(): ?array {
     return is_array($a) && !empty($a['schluessel']) ? $a : null;
 }
 
-/** Geheimnis nur für Tickets und Prüfsummen der Anschlüsse (bleibt in WordPress). */
+/** Geheimnis für Tickets und (zusammen mit wp_salt) Prüfsummen der Anschlüsse; bleibt in WordPress. */
 function praxisherz_anfrage_geheim(): string {
     $s = (string)get_option('praxisherz_anfrage_geheim', '');
     if (!preg_match('/^[0-9a-f]{64}$/D', $s)) {
@@ -762,9 +798,12 @@ function praxisherz_anfrage_netz(string $ip): string {
     return bin2hex(substr($b, 0, 8)) . '::/64';
 }
 
-/** Anschluss nur als Prüfsumme (wechselt täglich), für die Grenzen je Stunde und Tag. */
+/**
+ * Anschluss nur als Prüfsumme (wechselt täglich), für die Grenzen je Stunde und Tag. Im Schlüssel steckt auch wp_salt(): Es steht üblicherweise in
+ * der wp-config.php und nicht in der Datenbank; aus der Datenbank allein lässt sich der Anschluss deshalb nicht zurückrechnen.
+ */
 function praxisherz_anfrage_anschluss(string $ip, int $jetzt): string {
-    return substr(hash_hmac('sha256', praxisherz_anfrage_netz($ip) . '|' . gmdate('Y-m-d', $jetzt), praxisherz_anfrage_geheim()), 0, 24);
+    return substr(hash_hmac('sha256', praxisherz_anfrage_netz($ip) . '|' . gmdate('Y-m-d', $jetzt), praxisherz_anfrage_geheim() . wp_salt('auth')), 0, 24);
 }
 
 function praxisherz_anfrage_zaehlen(string $name, int $dauer, bool $erhoehen): int {
@@ -962,8 +1001,7 @@ function praxisherz_anfrage_empfangen($anfrage) {
 function praxisherz_anfragen_abgeben($anfrage) {
     $koerper = (string)$anfrage->get_body();
     if (strlen($koerper) > 65536) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'zu groß'], 413);
-    $grund = praxisherz_hinweise_pruefen($koerper, (string)$anfrage->get_header('x_praxisherz_zeit'), strtolower((string)$anfrage->get_header('x_praxisherz_signatur')),
-        praxisherz_hinweise_schluessel(), 0, time());
+    $grund = praxisherz_hinweise_ablehnen($anfrage, $koerper, 'anfragen');
     if ($grund !== null) return praxisherz_anfrage_antwort(['ok' => false, 'message' => $grund], 403);
     $d = json_decode($koerper, true);
     praxisherz_anfragen_uebernehmen();
@@ -973,7 +1011,8 @@ function praxisherz_anfragen_abgeben($anfrage) {
     }
     $out = [];
     foreach (praxisherz_anfragen_liste(null, 50) as $id => $a) $out[] = ['id' => (string)$id, 'zeit' => (int)$a['zeit'], 'paket' => $a['paket']];
-    return praxisherz_anfrage_antwort(['ok' => true, 'anfragen' => $out, 'offen' => praxisherz_anfragen_zahl()]);
+    return praxisherz_anfrage_antwort(['ok' => true, 'anfragen' => $out, 'offen' => praxisherz_anfragen_zahl(), 'schluessel' => praxisherz_hinweise_pruefwert('praxisherz_anfrage'),
+        'signatur' => praxisherz_hinweise_signaturschluessel() !== '' ? 'bekannt' : 'fehlt']);
 }
 
 /** Symbole der Anliegen (Strichzeichnungen, Farbe aus dem Text). */
@@ -1088,14 +1127,14 @@ function praxisherz_anfrage_formular(string $p): string {
     $urlaub = $pausen ? '<div class="ph-af-urlaub" data-pausen="' . esc_attr((string)wp_json_encode($pausen, PRAXISHERZ_JSON_ATTRIBUT)) . '" hidden></div>' : '';
     $o = '<div class="ph-anfrage" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($a['schluessel']) . '"'
         . praxisherz_anfrage_js_texte(['senden' => 'af_senden', 'mehrere' => 'af_senden_mehrere', 'wahl' => 'af_wahl', 'fehler' => 'af_fehler']) . '>'
-        . $urlaub
+        . $urlaub . ($arten ? '<noscript><p class="ph-af-ohne">' . esc_html(praxisherz_text('af_ohne_skript')) . '</p></noscript>' : '')
         . '<div class="ph-af-kacheln' . ($einzeln ? ' ph-af-einzeln' : '') . (count($arten) + ($termin !== '' ? 1 : 0) === 1 ? ' ph-af-eine' : '') . '">'
         . ($arten && !$einzeln ? '<p class="ph-af-frage">' . esc_html(praxisherz_text('af_frage')) . ' <span>' . esc_html(praxisherz_text('af_frage_klein')) . '</span></p>' : '');
     if ($termin !== '') $o .= praxisherz_anfrage_termin_link($termin, 'ph-af-kachel ph-af-termin');
     // Feedback (ab 0.8.1): Kachel zur anonymen Praxisbewertung, wenn in Praxisherz „Praxis bewerten“ eingerichtet ist (neue Seite, WordPress speichert nichts).
     $bewertung = praxisherz_bewertung_einstellungen();
     foreach ($arten as $art) {
-        $o .= '<label class="ph-af-kachel"><input type="checkbox" name="art" value="' . esc_attr($art) . '" form="' . esc_attr($p) . '-form"' . ($einzeln ? ' checked' : '') . '>'
+        $o .= '<label class="ph-af-kachel"><input type="checkbox" name="art" value="' . esc_attr($art) . '" form="' . esc_attr($p) . '-form"' . ($einzeln ? ' checked' : '') . ' disabled>'
             . praxisherz_anfrage_symbol($art) . '<span><b>' . esc_html(praxisherz_text('af_' . $art)) . '</b>' . praxisherz_anfrage_klein('af_' . $art . '_klein') . '</span><i class="ph-af-chk" aria-hidden="true"></i></label>';
     }
     if ($bewertung) {
@@ -1104,7 +1143,8 @@ function praxisherz_anfrage_formular(string $p): string {
     }
     $o .= '</div>';
     if (!$arten) return $o . '</div>';
-    $o .= '<form class="ph-af" id="' . esc_attr($p) . '-form" autocomplete="on"><div class="ph-af-stamm"><div class="ph-af-reihe"><div>' . $f('vorname', 'Vorname', 'required maxlength="60" autocomplete="given-name"') . '</div><div>' . $f('nachname', 'Nachname', 'required maxlength="60" autocomplete="family-name"') . '</div></div>'
+    // Gesperrt, bis anfrage.js das Absenden übernimmt (fieldset, Kacheln, Knopf): Ohne Skript ginge der Inhalt sonst unverschlüsselt an die Homepage.
+    $o .= '<form class="ph-af" id="' . esc_attr($p) . '-form" method="post" autocomplete="off"><fieldset class="ph-af-sperre" disabled><div class="ph-af-stamm"><div class="ph-af-reihe"><div>' . $f('vorname', 'Vorname', 'required maxlength="60" autocomplete="given-name"') . '</div><div>' . $f('nachname', 'Nachname', 'required maxlength="60" autocomplete="family-name"') . '</div></div>'
         . '<div class="ph-af-reihe"><div>' . $f('geburtsdatum', 'Geburtsdatum', 'type="date" required min="1900-01-01" autocomplete="bday"') . '</div><div>'
         . $f('telefon', 'Telefon für Rückfragen', 'type="tel" required maxlength="30" autocomplete="tel"') . '</div></div></div>';
     if (in_array('rezept', $arten, true)) {
@@ -1132,13 +1172,13 @@ function praxisherz_anfrage_formular(string $p): string {
         . '<label class="ph-af-check"><input type="checkbox" name="einwilligung" required> <span>' . esc_html(praxisherz_text('af_einwilligung'))
         . ($datenschutz !== '' ? ' <a href="' . esc_url($datenschutz) . '" target="_blank" rel="noopener">Datenschutzerklärung</a>' : '') . '</span></label>'
         . '<p class="ph-af-hinweis">' . esc_html(praxisherz_text('af_hinweis')) . '</p>'
-        . '<div class="ph-af-fuss"><button type="submit" class="ph-af-senden">' . esc_html(praxisherz_text('af_senden')) . '</button>'
+        . '<div class="ph-af-fuss"><button type="submit" class="ph-af-senden" disabled>' . esc_html(praxisherz_text('af_senden')) . '</button>'
         . (praxisherz_text('af_schloss') !== '' ? '<span class="ph-af-schloss">' . esc_html(praxisherz_text('af_schloss')) . '</span>' : '') . '</div>'
-        . '<p class="ph-af-status" role="status" aria-live="polite"></p></form>'
+        . '</fieldset><p class="ph-af-status" role="status" aria-live="polite"></p></form>'
         . '<div class="ph-af-fertig" hidden tabindex="-1"><strong>' . esc_html(praxisherz_text('af_fertig')) . '</strong><p>' . esc_html(praxisherz_text('af_nummer')) . ' <b class="ph-af-nummer"></b>. ' . esc_html(praxisherz_text('af_fertig_text')) . '</p>'
         . '<div class="ph-af-weiter"><button type="button" class="ph-af-neu">' . esc_html(praxisherz_text('af_weiter')) . '</button>' . ($termin !== '' ? praxisherz_anfrage_termin_link($termin, 'ph-af-zweit') : '') . '</div>'
         . (praxisherz_text('af_weiter_klein') !== '' ? '<p class="ph-af-klein">' . esc_html(praxisherz_text('af_weiter_klein')) . '</p>' : '') . '</div>'
-        . '<noscript><p>' . esc_html(praxisherz_text('af_ohne_skript')) . '</p></noscript></div>';
+        . '</div>';
     return $o;
 }
 
@@ -1299,7 +1339,7 @@ function praxisherz_bewerbung_wochen(array $wochen, int $hoechstens): string {
 
 /**
  * Bewerbungsformular für eine Stelle oder einen Lehrplatz ($lehre). Alle Textfelder außer E-Mail lehnen Internetadressen ab (anfrage.js); weil
- * WordPress den Inhalt nicht lesen kann, prüft der Praxisserver nach dem Entschlüsseln noch einmal.
+ * WordPress den Inhalt nicht lesen kann, prüft der Praxisserver nach dem Entschlüsseln noch einmal. Gesperrt, bis anfrage.js das Absenden übernimmt.
  */
 function praxisherz_bewerbung_formular(array $s, string $schluessel, string $p, bool $lehre = false): string {
     $route = home_url('/?rest_route=/praxisherz/v1');
@@ -1338,7 +1378,8 @@ function praxisherz_bewerbung_formular(array $s, string $schluessel, string $p, 
     }
     return '<div class="ph-anfrage ph-bewerbung" id="ph-bewerben" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($schluessel) . '" data-stelle="' . ($lehre ? 0 : (int)$s['id']) . '" data-platz="' . ($lehre ? esc_attr($art) : '') . '"'
         . praxisherz_anfrage_js_texte(['fehler' => 'bw_fehler', 'link' => 'bw_link', 'woche' => 'bw_woche_fehlt', 'wochenviele' => 'bw_woche_viele', 'dateilink' => 'bw_datei_link']) . '>'
-        . '<form class="ph-bw" novalidate><h3>' . esc_html(praxisherz_text('bw_titel')) . '</h3>' . $o . $lang('nachricht', 5, 4000)
+        . '<form class="ph-bw" method="post" autocomplete="off" novalidate><h3>' . esc_html(praxisherz_text('bw_titel')) . '</h3>'
+        . '<noscript><p class="ph-af-ohne">Für das Bewerbungsformular bitte JavaScript einschalten.</p></noscript><fieldset class="ph-af-sperre" disabled>' . $o . $lang('nachricht', 5, 4000)
         . '<label class="ph-af-feld" for="' . esc_attr($p) . '-dateien">' . esc_html(praxisherz_text($lehre ? 'bw_unterlagen' : 'bw_dateien')) . $frei . ' <small>bis zu ' . PRAXISHERZ_BEWERBUNG_DATEIEN . ' PDF-Dateien, je höchstens 5 MB</small></label>'
         . '<input id="' . esc_attr($p) . '-dateien" name="dateien" type="file" accept="application/pdf,.pdf" multiple>'
         . '<ul class="ph-bw-liste" hidden></ul>'
@@ -1346,7 +1387,7 @@ function praxisherz_bewerbung_formular(array $s, string $schluessel, string $p, 
         . '<label class="ph-af-check"><input type="checkbox" name="einwilligung" required> <span>' . esc_html(praxisherz_text($lehre ? 'le_einwilligung' : 'bw_einwilligung'))
         . ($datenschutz !== '' ? ' <a href="' . esc_url($datenschutz) . '" target="_blank" rel="noopener">Datenschutzerklärung</a>' : '') . '</span></label>'
         . (praxisherz_text('bw_hinweis') !== '' ? '<p class="ph-af-hinweis">' . esc_html(praxisherz_text('bw_hinweis')) . '</p>' : '')
-        . '<button type="submit" class="ph-af-senden">' . esc_html(praxisherz_text('bw_senden')) . '</button><progress class="ph-bw-fort" max="100" value="0" hidden></progress><p class="ph-af-status" role="status" aria-live="polite"></p></form>'
+        . '<button type="submit" class="ph-af-senden" disabled>' . esc_html(praxisherz_text('bw_senden')) . '</button></fieldset><progress class="ph-bw-fort" max="100" value="0" hidden></progress><p class="ph-af-status" role="status" aria-live="polite"></p></form>'
         . '<div class="ph-af-fertig" tabindex="-1" hidden><p><b>' . esc_html(praxisherz_text('bw_fertig')) . '</b> ' . esc_html(praxisherz_text($lehre ? 'le_fertig_text' : 'bw_fertig_text')) . '</p></div></div>';
 }
 
@@ -1551,8 +1592,7 @@ function praxisherz_bewerbung_fertig_route($anfrage) {
 function praxisherz_bewerbungen_abgeben($anfrage) {
     $koerper = (string)$anfrage->get_body();
     if (strlen($koerper) > 65536) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'zu groß'], 413);
-    $grund = praxisherz_hinweise_pruefen($koerper, (string)$anfrage->get_header('x_praxisherz_zeit'), strtolower((string)$anfrage->get_header('x_praxisherz_signatur')),
-        praxisherz_hinweise_schluessel(), 0, time());
+    $grund = praxisherz_hinweise_ablehnen($anfrage, $koerper, 'bewerbungen');
     if ($grund !== null) return praxisherz_anfrage_antwort(['ok' => false, 'message' => $grund], 403);
     $d = json_decode($koerper, true);
     $h = is_array($d) && is_array($d['holen'] ?? null) ? $d['holen'] : null;
@@ -1573,7 +1613,8 @@ function praxisherz_bewerbungen_abgeben($anfrage) {
         if (!praxisherz_bewerbung_fertig($id)) continue;
         $out[] = ['id' => (string)$id, 'zeit' => $b['zeit'], 'paket' => $b['paket'], 'teile' => array_values(array_map('intval', is_array($b['teile']) ? $b['teile'] : []))];
     }
-    return praxisherz_anfrage_antwort(['ok' => true, 'bewerbungen' => $out]);
+    return praxisherz_anfrage_antwort(['ok' => true, 'bewerbungen' => $out, 'schluessel' => praxisherz_hinweise_pruefwert('praxisherz_stellen'),
+        'signatur' => praxisherz_hinweise_signaturschluessel() !== '' ? 'bekannt' : 'fehlt']);
 }
 
 // ---- Praxis bewerten (ab 0.6.0) ----------------------------------------------------------------------------------------
@@ -1617,7 +1658,7 @@ function praxisherz_hinweise_signaturschluessel(): string {
 }
 
 /**
- * Signaturschlüssel aus einer Übertragung: Der erste wird gemerkt, ein anderer nie übernommen (nur ein WordPress-Admin setzt ihn zurück).
+ * Signaturschlüssel aus einer damit unterschriebenen Übertragung: Der erste wird gemerkt, ein anderer nie übernommen (nur ein WordPress-Admin setzt ihn zurück).
  * Liefert 'neu', 'bekannt', 'anders' oder 'fehlt'.
  */
 function praxisherz_hinweise_signatur_merken($w): string {
@@ -1680,8 +1721,7 @@ function praxisherz_hinweise_plugin_einspielen($d, string $ordner, string $jetzi
 function praxisherz_hinweise_plugin_route($anfrage) {
     $koerper = (string)$anfrage->get_body();
     if (strlen($koerper) > 4194304) return new WP_REST_Response(['ok' => false, 'message' => 'zu groß'], 413);
-    $grund = praxisherz_hinweise_pruefen($koerper, (string)$anfrage->get_header('x_praxisherz_zeit'), strtolower((string)$anfrage->get_header('x_praxisherz_signatur')),
-        praxisherz_hinweise_schluessel(), 0, time());
+    $grund = praxisherz_hinweise_ablehnen($anfrage, $koerper, 'plugin');
     if ($grund !== null) return new WP_REST_Response(['ok' => false, 'message' => $grund], 403);
     if (!praxisherz_hinweise_auto()) return new WP_REST_Response(['ok' => false, 'message' => 'Automatische Aktualisierung ist in WordPress ausgeschaltet.'], 409);
     $d = json_decode($koerper, true);

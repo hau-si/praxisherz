@@ -102,6 +102,18 @@ wirft(fn() => Anfragen::entschluesseln($falsch, $geheim), 'kein Punkt der Kurve'
 $fremd = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
 wirft(fn() => Anfragen::entschluesseln($paket, $fremd), 'anderer Schlüssel');
 
+// Feste Längen: Der Geheimtext verrät nicht, was oder wie viel jemand schreibt. Gezählt wird in Byte (Umlaute und Bildzeichen sind länger als ein Byte).
+$laenge = static fn(array $d): int => strlen((string)base64_decode(im_browser($d, $fh['schluessel'])['ct']));
+$text = static fn(string $t): array => ['anliegen' => [['art' => 'sonstiges', 'nachricht' => $t]]] + $rezept;
+$l = array_map($laenge, [$rezept, $text('Bitte um Rückruf.'), $text(str_repeat('ü', 1500)), $text(str_repeat('😀', 1500)), ['nachname' => 'Ö'] + $text('"\\' . "\n")]);
+check(array_unique($l) === [8192 + 16], 'kurze und lange Anfragen gleich lang: ' . json_encode($l));
+$l = array_map($laenge, [$text(str_repeat('ü', 4500)), $text(str_repeat('a', 16000)), $text(str_repeat('a', 16300))]);
+check($l === [16384 + 16, 16384 + 16, 19968 + 16], 'längere auf die nächste Stufe, nie über die Grenze des Plugins: ' . json_encode($l));
+foreach ([$text(str_repeat('ü', 1500)), $text(str_repeat('a', 16300))] as $d) {
+    $p = im_browser($d, $fh['schluessel']);
+    check(praxisherz_anfrage_paket($p) !== null && Anfragen::entschluesseln($p, $geheim) === $d, 'aufgefülltes Paket angenommen, Füllzeichen wieder entfernt');
+}
+
 $repo = dirname(__DIR__, 3);
 check(file_get_contents(dirname(__DIR__) . '/lib/mlkem.py') === file_get_contents($repo . '/modules/fragebogen/lib/mlkem.py'), 'lib/mlkem.py gleich wie im Fragebogen');
 $ohneKopf = static fn(string $js): string => substr($js, strpos($js, '*/') + 2, strlen((string)file_get_contents($repo . '/briefkasten/public/pq.js')) - strpos((string)file_get_contents($repo . '/briefkasten/public/pq.js'), '*/') - 2);
@@ -289,6 +301,15 @@ check(!preg_match('/\b(str_contains|str_starts_with|str_ends_with|array_is_list)
 unset($_SERVER['REMOTE_ADDR']);
 check(praxisherz_anfrage_netz('2001:db8:1:2::1') === praxisherz_anfrage_netz('2001:db8:1:2:9::1') && praxisherz_anfrage_netz('::ffff:192.0.2.7') === '192.0.2.7'
     && praxisherz_anfrage_netz('192.0.2.7') === '192.0.2.7' && praxisherz_anfrage_netz('2001:db8:1:3::1') !== praxisherz_anfrage_netz('2001:db8:1:2::1'), 'IPv6: ein /64 ist ein Anschluss');
+// Prüfsumme des Anschlusses: hängt am Salz aus der wp-config.php, mit den Werten der Datenbank allein ist sie nicht nachzurechnen. Tickets bleiben davon unberührt.
+$a = praxisherz_anfrage_anschluss('192.0.2.7', $jetzt);
+$tk = praxisherz_anfrage_ticket($jetzt - 30);
+$nurDb = substr(hash_hmac('sha256', '192.0.2.7|' . gmdate('Y-m-d', $jetzt), praxisherz_anfrage_geheim()), 0, 24);
+$GLOBALS['wp_salz'] = 'anderes';
+check($a !== $nurDb && praxisherz_anfrage_anschluss('192.0.2.7', $jetzt) !== $a, 'Anschluss nicht allein aus der Datenbank berechenbar');
+check(praxisherz_anfrage_pruefen(['ticket' => $tk, 'zahl' => rechnen($tk, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => $paket], $jetzt, '192.0.2.7')[0] === 'ok', 'Ticket gilt auch nach einem neuen Salz');
+unset($GLOBALS['wp_salz']);
+check(praxisherz_anfrage_anschluss('192.0.2.7', $jetzt) === $a, 'gleicher Anschluss, gleiche Prüfsumme');
 
 // ---- Formular und schwebender Knopf ----
 update_option('praxisherz_anfrage', ['schluessel' => $fh['schluessel'], 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'knopf' => true]);
@@ -296,6 +317,10 @@ $form = ($GLOBALS['wp_kurzcodes']['praxisherz_anfrage'])();
 check(str_contains($form, 'data-schluessel="' . $fh['schluessel'] . '"') && str_contains($form, 'data-route="https://www.example.org/?rest_route=/praxisherz/v1"')
     && substr_count($form, 'name="art"') === 3 && substr_count($form, 'class="ph-af-sym"') >= 6 && str_contains($form, 'name="webseite" tabindex="-1"') && str_contains($form, 'name="einwilligung" required')
     && str_contains($form, 'data-art="ueberweisung"') && str_contains($form, 'Im Notfall 112'), 'Formular');
+// Ohne laufendes Skript lässt sich nichts eintragen und nichts absenden; der Hinweis steht über den Kacheln.
+check(formular_offen($form) === [] && strpos($form, '<noscript>') < strpos($form, 'ph-af-kacheln'), 'ohne Skript gesperrt: ' . json_encode(formular_offen($form)));
+check(preg_match('/<form class="ph-af" id="[^"]+" method="post" autocomplete="off">/', $form) === 1, 'Eingaben bietet der Browser später nicht wieder an');
+check(preg_match('/name="vorname"[^>]*autocomplete="given-name"/', $form) === 1 && preg_match('/<(?:input|textarea)[^>]*name="(?:med_name|grund|nachricht)"[^>]*autocomplete/', $form) === 0, 'Name und Telefon darf der Browser weiter ausfüllen');
 ob_start(); do_action('wp_footer'); $fuss = ob_get_clean();
 check(str_contains($fuss, '<span>Rezept · Überweisung · Anfrage</span></button>') && str_contains($fuss, '<dialog class="ph-af-fenster"') && !str_contains($fuss, 'Termin buchen'), 'Knopf und Fenster');
 update_option('praxisherz_anfrage', ['schluessel' => $fh['schluessel'], 'arten' => ['rezept', 'ueberweisung'], 'knopf' => true, 'termin' => 'https://termine.example.org/praxis?a=1&b=2']);
@@ -304,6 +329,7 @@ check(str_contains($fuss, '<span>Termin · Rezept · Überweisung</span>') && su
     && str_contains($fuss, 'class="ph-af-neu">+ Weiteres Anliegen') && str_contains($fuss, '+ weitere Überweisung') && str_contains($fuss, 'data-max="' . Anfragen::MAX_UEBERWEISUNGEN . '"')
     && substr_count($fuss, 'type="checkbox" name="art"') === 2 && str_contains($fuss, 'form="ph-af-f-form"') && str_contains($fuss, '<form class="ph-af" id="ph-af-f-form"'), 'Kacheln mit Termin (neue Seite), mehrere Überweisungen, weiteres Anliegen');
 check(!str_contains($fuss, 'ph-af-feedback'), 'ohne Bewertung keine Kachel Feedback');
+check(formular_offen($fuss) === [], 'auch das Fenster gesperrt');
 update_option('praxisherz_bewertung', ['link' => 'https://briefkasten.example.org/b#' . str_repeat('A', 22) . '.h', 'text' => 'Praxis bewerten', 'knopf' => false]);
 $mitFb = ($GLOBALS['wp_kurzcodes']['praxisherz_anfrage'])();
 check(str_contains($mitFb, 'class="ph-af-kachel ph-af-feedback" href="https://briefkasten.example.org/b#' . str_repeat('A', 22) . '.h" target="_blank" rel="noopener nofollow"') && str_contains($mitFb, '<b>Feedback'), 'Kachel Feedback zur anonymen Bewertung');
@@ -468,6 +494,56 @@ curl_multi_close($mh);
 $s2 = Anfragen::abholen($k);
 check($s['ok'] && $s2['ok'] && $best === 4 && $s['neu'] + $s2['neu'] === 9 && $zeilen() === [] && count(glob("$dir/austausch/anfragen/*.json.enc")) === $vorher + 9,
     'Abholen neben neuen Absendungen: nichts verloren, nichts doppelt (' . $s['neu'] . ' + ' . $s2['neu'] . ' von 9, ' . $best . ' bestätigt)');
+// ---- Öffentlicher Schlüssel auf der Homepage: Praxisserver vergleicht bei jedem Abholen ----
+$wpLesen = static fn(): array => json_decode((string)file_get_contents($optionen), true);
+$wpSetzen = static function (callable $f) use ($optionen, $wpLesen): void { $o = $wpLesen(); $f($o); file_put_contents($optionen, json_encode($o)); };
+$eigen = Anfragen::schluessel($k)['oeffentlich'];
+check($wpLesen()['praxisherz_anfrage']['schluessel'] === $eigen && Homepage::schluesselFremd() === null && Homepage::schluesselHinweise('/homepage') === [], 'eigener Schlüssel: keine Meldung');
+$stand = Speicher::wert('stand');
+$vorhin = json_encode(['zeit' => 1000] + json_decode($stand, true));
+Speicher::setzen('stand', $vorhin);
+Anfragen::abholen($k);
+check(Speicher::wert('stand') === $vorhin, 'Schlüssel stimmt: keine neue Übertragung');
+$wpSetzen(function (array &$o) use ($fremdPub) { $o['praxisherz_anfrage']['schluessel'] = $fremdPub; });
+$s = Anfragen::abholen($k);
+$f = Homepage::schluesselFremd();
+check($s['ok'] && $f !== null && $f['was'] === ['anfrage'] && $wpLesen()['praxisherz_anfrage']['schluessel'] === $eigen, 'ausgetauschter Schlüssel erkannt und sofort ersetzt');
+check((Homepage::schluesselHinweise('/homepage')[0]['stufe'] ?? '') === 'err' && mb_strlen(Homepage::schluesselHinweise('/homepage')[0]['text']) <= 200, 'rot gemeldet: ' . json_encode(Homepage::schluesselHinweise('/homepage'), JSON_UNESCAPED_UNICODE));
+Anfragen::abholen($k);
+check(Homepage::schluesselFremd() === $f, 'Meldung bleibt, bis sie jemand schließt');
+$wpSetzen(function (array &$o) use ($fremdPub) { $o['praxisherz_anfrage']['schluessel'] = $fremdPub; });
+Anfragen::abholen($k);
+check($wpLesen()['praxisherz_anfrage']['schluessel'] === $eigen, 'auch beim nächsten Mal sofort ersetzt (keine Pause)');
+Homepage::schluesselGesehen();
+// Schlüssel auf der Homepage weg (Plugin neu eingerichtet): still neu übertragen, höchstens alle 15 Minuten
+Speicher::setzen('schluessel_versuch', '');
+$wpSetzen(function (array &$o) { unset($o['praxisherz_anfrage']); });
+Anfragen::abholen($k);
+check(($wpLesen()['praxisherz_anfrage']['schluessel'] ?? '') === $eigen && Homepage::schluesselFremd() === null, 'fehlender Schlüssel: neu übertragen, keine Warnung');
+$wpSetzen(function (array &$o) { unset($o['praxisherz_anfrage']); });
+Anfragen::abholen($k);
+check(!isset($wpLesen()['praxisherz_anfrage']), 'nicht jede Minute');
+Speicher::setzen('schluessel_versuch', '');
+// „Signaturschlüssel neu lernen“ in WordPress: Der Praxisserver merkt es beim Abholen und überträgt von selbst
+$wpSetzen(function (array &$o) { unset($o['praxisherz_hinweise_signaturschluessel']); });
+Anfragen::abholen($k);
+check(($wpLesen()['praxisherz_hinweise_signaturschluessel'] ?? '') === Homepage::signaturPaar($k)[1] && isset($wpLesen()['praxisherz_anfrage']), 'Signaturschlüssel von selbst neu gelernt');
+// Online-Anfrage ausgeschaltet: Dort steht kein Schlüssel, und das ist richtig so.
+$einst = Speicher::wert('anfrage');
+Anfragen::speichern($k, false, false, []);
+check(Homepage::uebertragen($k)['ok'] && !isset($wpLesen()['praxisherz_anfrage']), 'ausgeschaltet');
+Speicher::setzen('schluessel_versuch', '');
+Anfragen::abholen($k);
+check(Speicher::wert('schluessel_versuch') === '' && Homepage::schluesselFremd() === null, 'ausgeschaltet: nichts neu übertragen');
+$wpSetzen(function (array &$o) use ($fremdPub) { $o['praxisherz_anfrage'] = ['schluessel' => $fremdPub, 'arten' => ['rezept'], 'knopf' => true, 'termin' => '']; });
+Anfragen::abholen($k);
+check(Homepage::schluesselFremd() !== null && !isset($wpLesen()['praxisherz_anfrage']), 'Formular mit fremdem Schlüssel trotz „aus“: gemeldet und entfernt');
+Homepage::schluesselGesehen();
+Speicher::setzen('anfrage', $einst);
+check(Homepage::uebertragen($k)['ok'], 'wieder an');
+// Ältere Plugins melden keinen Prüfwert: nichts zu vergleichen
+Homepage::schluesselPruefen($k, 'anfrage', ['ok' => true, 'anfragen' => []]);
+check(Homepage::schluesselFremd() === null && Speicher::wert('schluessel_versuch') !== '', 'ohne Prüfwert keine Meldung');
 // Abholen ohne gültige Unterschrift lehnt WordPress ab
 [$code] = $http('POST', '/anfragen', ['zeit' => time(), 'quittung' => []]);
 check($code === 403, 'Abholen nur mit Unterschrift');

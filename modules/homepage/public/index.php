@@ -58,7 +58,7 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
-        echo json_encode(['hinweise' => array_merge(Homepage::hinweise(hp_basis()), $r['admin'] ? Anfragen::hinweise(hp_basis()) : [], $r['admin'] ? Bewerbungen::hinweise(hp_basis()) : [], $r['admin'] ? Google::hinweise($k, hp_basis()) : [])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(['hinweise' => array_merge($r['admin'] ? Homepage::schluesselHinweise(hp_basis()) : [], Homepage::hinweise(hp_basis()), $r['admin'] ? Anfragen::hinweise(hp_basis()) : [], $r['admin'] ? Bewerbungen::hinweise(hp_basis()) : [], $r['admin'] ? Google::hinweise($k, hp_basis()) : [])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
     if (preg_match('#^/plugin-dateien/(hinweise\.css|oeffnung\.js)$#D', $rel, $m)) {
@@ -185,6 +185,10 @@ try {
                     Google::speichern($_POST);
                     Google::abgleich($k);
                     hp_weiter($base . '/einrichtung', 'google', '', '#google');
+                case 'schluessel-gesehen':
+                    $darf($r['admin']);
+                    Homepage::schluesselGesehen();
+                    hp_weiter($base . '/einrichtung', 'schluessel', '', '#verbindung');
                 case 'trennen':
                     $darf($r['admin']);
                     Homepage::trennen();
@@ -198,7 +202,7 @@ try {
             $anker = $rel !== '/einrichtung' ? '' : match ($aktion) {
                 'texte' => is_string($_POST['id'] ?? null) && isset(Texte::TEILE[$_POST['id']]) ? '#texte-' . $_POST['id'] : '',
                 'anfrage', 'bewertung', 'google' => '#' . $aktion,
-                'einrichten', 'uebertragen', 'trennen' => '#verbindung',
+                'einrichten', 'uebertragen', 'trennen', 'schluessel-gesehen' => '#verbindung',
                 default => '',
             };
             hp_weiter($zurueck, '', $e->getMessage(), $rel === '/' && $id ? '#m' . $id : $anker);
