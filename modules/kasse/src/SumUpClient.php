@@ -94,11 +94,10 @@ final class SumUpClient {
     }
 
     /**
-     * Text in den SumUp-Umsätzen: eigene Beschreibung, sonst die T2med-Rechnungsnummer,
-     * sonst die neutrale Referenz. Patientendaten gehören nicht hinein.
+     * Text in den SumUp-Umsätzen: die T2med-Rechnungsnummer, sonst die neutrale Referenz.
+     * Weder Patientendaten noch Leistungen (auch nicht der Betreff einer freien Zahlung) gehören hinein.
      */
     private static function buchungstext(array $zahlung): string {
-        if (!empty($zahlung['description'])) return mb_substr((string)$zahlung['description'], 0, 120);
         if (!empty($zahlung['t2med_invoice'])) return 'Rechnung ' . $zahlung['t2med_invoice'];
         return $zahlung['reference'];
     }

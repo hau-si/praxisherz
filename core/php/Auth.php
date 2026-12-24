@@ -34,7 +34,7 @@ final class Auth {
     public static ?int $now = null;
 
     public readonly Throttle $throttle;
-    /** Einstellung mit dem Ersatz-Prüfwert für unbekannte Anmeldenamen (Hash eines zufälligen Textes, kein Geheimnis). */
+    /** Einstellung mit dem Ersatz-Prüfwert für unbekannte Anmeldenamen und Konten ohne Passwort (Hash eines zufälligen Textes, kein Geheimnis). */
     public const ERSATZ = 'anmeldung.ersatzpruefwert';
 
     public function __construct(private Database $db, private Users $users, private AuditLog $audit, private string $client) {
@@ -42,7 +42,7 @@ final class Auth {
     }
 
     /**
-     * Prüfwert, gegen den ein unbekannter Anmeldename geprüft wird: gleiche Rechenzeit wie bei bekannten Konten. Einmal berechnet und gemerkt
+     * Prüfwert, gegen den ein unbekannter Anmeldename oder ein Konto ohne Passwort geprüft wird: gleiche Rechenzeit wie bei bekannten Konten. Einmal berechnet und gemerkt
      * (neu nur, wenn sich das Verfahren ändert) – früher entstand er bei jeder Anfrage neu, auch bei jeder Prüfung für Module (Argon2: viel
      * Rechenzeit und Speicher je Anfrage, Seiten mit vielen Anfragen wurden dadurch langsam).
      */
@@ -54,6 +54,13 @@ final class Auth {
         return $h;
     }
 
+    /** Unbekannte Konten und Konten ohne Passwort (Einrichtung noch offen) kosten dieselbe Rechenzeit wie bekannte (kein Erraten gültiger Namen über die Laufzeit). */
+    private function passwortStimmt(?array $user, string $password): bool {
+        if ($user && $user['password_hash'] !== '') return $this->users->verifyPassword($user, $password);
+        password_verify($password, $this->ersatzPruefwert());
+        return false;
+    }
+
     private static function time(): int { return self::$now ?? time(); }
 
     // ---- Anmelden -------------------------------------------------------------------------------------------------
@@ -63,8 +70,7 @@ final class Auth {
         $jeKonto = $this->kontoBremse($login);
         $jeKonto->check('passwort');
         $user = $this->users->byLogin($login);
-        // Unbekannte Konten kosten dieselbe Rechenzeit wie bekannte (kein Erraten gültiger Namen über die Laufzeit).
-        $ok = $user ? $this->users->verifyPassword($user, $password) : password_verify($password, $this->ersatzPruefwert()) && false;
+        $ok = $this->passwortStimmt($user, $password);
         if (!$ok || (int)$user['active'] !== 1) {
             $jeKonto->fail('passwort', self::PASSWORT_KONTO_VERSUCHE, 900);
             $this->failed('anmelden-fehlgeschlagen', $user ? $user['login'] : '');
@@ -89,7 +95,7 @@ final class Auth {
         $jeKonto = $this->kontoBremse($login);
         $jeKonto->check('passwort');
         $user = $this->users->byLogin($login);
-        $ok = $user ? $this->users->verifyPassword($user, $password) : password_verify($password, $this->ersatzPruefwert()) && false;
+        $ok = $this->passwortStimmt($user, $password);
         if (!$ok || (int)$user['active'] !== 1) {
             $jeKonto->fail('passwort', self::PASSWORT_KONTO_VERSUCHE, 900);
             $this->failed($ereignis . '-fehlgeschlagen', $user ? $user['login'] : '');

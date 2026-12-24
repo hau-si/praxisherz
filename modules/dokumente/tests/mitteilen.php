@@ -160,6 +160,7 @@ wirft(static fn() => Merkblatt::hochladen($pdf, 'noch einmal.pdf', 0, $anna), 'd
 foreach (['http://example.org/x', 'javascript:alert(1)', 'https://example.org/' . str_repeat('a', 200), 'https://user@example.org/x y'] as $falsch) wirft(static fn() => Merkblatt::speichern($r1, 'R', '', $falsch, $anna), "Link $falsch");
 Merkblatt::speichern($r1, 'Rückenübungen', 'Rücken, Kreuz', 'https://www.example.org/ruecken', $anna);
 Merkblatt::favorit($r1, 'anna', true);
+check(str_contains(MerkblattAnsicht::seite('', ['m' => (string)$r1], $k), 'Die Adresse steht lesbar in der SMS.'), 'Hinweis am Link');
 check((int)Merkblatt::alle('anna')[0]['id'] === $r1 && (int)Merkblatt::alle('ben')[0]['id'] === $r2, 'Favoriten je Person');
 $karte = Merkblatt::karte($k, 'anna', $eintrag)['merkblaetter'];
 check($karte['druck'] && $karte['liste'][0]['link'] && !$karte['liste'][1]['link'] && $karte['mail']['an'] === 'max@example.org' && $karte['mail']['frage'] === '', 'Feld der Patientenkarte');

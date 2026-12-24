@@ -594,7 +594,7 @@
                         "punkte": 0
                     },
                     {
-                        "text": "Elektronisch per Email, Passwort= Geburtsdatum im Format TTMMJJJJ",
+                        "text": "Elektronisch per Email, Passwort= Geburtsdatum im Format TTMMJJJJ (schützt nicht vor Personen, die es kennen)",
                         "punkte": 0
                     },
                     {
@@ -944,7 +944,7 @@
                         "frage": "How would you like to receive your invoices?",
                         "optionen": [
                             "By e-mail, password in a separate text message (SMS)",
-                            "By e-mail, password is your date of birth",
+                            "By e-mail, password is your date of birth (does not protect against people who know it)",
                             "By letter",
                             "By letter with a copy of the invoice"
                         ]
@@ -1183,7 +1183,7 @@
                         "frage": "Як ви бажаєте отримувати рахунки?",
                         "optionen": [
                             "Електронною поштою, пароль окремим SMS",
-                            "Електронною поштою, пароль – ваша дата народження",
+                            "Електронною поштою, пароль – ваша дата народження (не захищає від людей, які її знають)",
                             "Листом",
                             "Листом з копією рахунку"
                         ]

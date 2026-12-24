@@ -239,6 +239,16 @@ check(!str_contains($html, 'Diesen wählen') && !str_contains($html, 'data-tf-ps
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [$tb]], null, null);
 check(!str_contains($html, 'Diesen wählen') && str_contains($html, '<div class="tf-panders" id="tf-panders" hidden>') && str_contains($html, 'pk-marke pk-akte neutral buch')
     && str_contains($html, 'aria-label="Patient ändern"') && str_contains($html, '<strong>Mustermann, Max</strong>') && str_contains($html, 'passt: ') && !str_contains($html, 'title="Wahl aufheben"'), 'eindeutig: Karte „Verzeichnis“, „Patient ändern“ öffnet die Suche');
+// Das Sprachmenü fragt nicht jede Nummer nach dem Geburtsdatum: Marke am Anruf, solange der Patient nicht feststeht und keine Aufnahme dazu da ist
+$ohneGeb = static function (array $daten, array $c, string $vid = '20261203_091500_000001') use ($v): bool {
+    $x = ['id' => $vid, 'typ' => 'sonstiges', 'daten' => $daten + ['quelle' => '', 'vorname' => '', 'nachname' => 'Mustermann', 'telefon' => '+49301234567', 'id' => '+49301234567', 'anliegen' => 'Rezept']] + $v;
+    return str_contains(Ansicht::start([$x], 'neu', ['neu' => 1], $x, $c, null, null), '>Geburtsdatum fehlt</span>');
+};
+$raten = ['patienten' => [['sicher' => false] + $tb]];
+check($ohneGeb(['geburtsdatum' => ''], $c + $raten) && $ohneGeb(['geburtsdatum' => 'unbekannt'], $c + ['patienten' => []]), 'ohne Geburtsdatum: Marke am Anruf');
+check(!$ohneGeb(['geburtsdatum' => '01.02.1960'], $c + $raten) && !$ohneGeb(['geburtsdatum' => '', '_kienzlefon' => ['audio' => [['feld' => 'geburtsdatum', 'datei' => 'audio/geburtsdatum.wav']]]], $c + $raten), 'genannt oder aufgenommen: keine Marke');
+check(!$ohneGeb(['geburtsdatum' => ''], $c + ['patienten' => [$tb], 'zugeordnet' => $tb]) && !$ohneGeb(['geburtsdatum' => ''], $c + $raten + ['gewaehlt' => $tb]), 'Patient steht fest: keine Marke');
+check(!$ohneGeb(['geburtsdatum' => ''], $c + $raten, '20261203_091500_hand-0123456789ab'), 'selbst aufgeschrieben: keine Marke');
 zentral("$dir/patienten", static fn($z) => $z::speichern(0, ['vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '06.05.1962', 'nummer' => '815', 'tel' => ['0170 7654321']], 'patient'));
 wirft(fn() => Vorgaenge::patientWaehlen($k, $id, '999'), 'unbekannte Nummer', 'nicht (eindeutig) im Verzeichnis');
 check(Vorgaenge::patientWaehlen($k, $id, '0815') === 'Mustermann, Moritz (Nr. 815)', 'gewählt');

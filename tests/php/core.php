@@ -132,6 +132,18 @@ function test_einrichtungslink_ablauf_und_einmal(): void {
     check($b['password_hash'] === '' && $b['totp_secret'] === '', 'Zurücksetzen unvollständig');
 }
 
+function test_konto_ohne_passwort_rechnet_wie_unbekannt(): void {
+    // Einrichtung noch offen: Die Anmeldung prüft gegen den Ersatz-Prüfwert (gleiche Dauer), Meldung und Zählung wie bei unbekannten Namen.
+    $env = new Env();
+    [$id] = $env->user('bert');
+    $env->users->resetCredentials($id);
+    foreach ([fn() => $env->auth->login('bert', '', false, 'Test'), fn() => $env->auth->passwortPruefen('bert', 'Wiesen-Blume-Fahrrad-7', 'sichtschutz')] as $n => $versuch) {
+        $env->db->store(Praxisherz\Core\Auth::ERSATZ, '');
+        problem($versuch, 401, "Konto ohne Passwort angemeldet ($n)");
+        check(str_starts_with((string)$env->db->setting(Praxisherz\Core\Auth::ERSATZ), '$argon2id$'), "ohne Rechnung abgelehnt ($n)");
+    }
+}
+
 function test_rechte_nur_installierter_module(): void {
     $env = new Env();
     [$id] = $env->user('bert');

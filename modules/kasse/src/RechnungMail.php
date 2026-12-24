@@ -11,7 +11,7 @@ final class RechnungMail {
     /** Zeichen des SMS-Passworts: ohne leicht verwechselbare (0/o, 1/l/i). */
     public const ZEICHEN = 'abcdefghjkmnpqrstuvwxyz23456789';
     public const LAENGE = 12;
-    public const WEGE = ['sms' => 'Zufälliges Passwort per SMS (zweiter Weg, empfohlen)', 'birthdate' => 'Geburtsdatum des Patienten (TTMMJJJJ)'];
+    public const WEGE = ['sms' => 'Zufälliges Passwort per SMS (zweiter Weg, empfohlen)', 'birthdate' => 'Geburtsdatum des Patienten, TTMMJJJJ (schützt nicht vor Personen, die es kennen)'];
     public const FORMEN = ['pdf' => 'Verschlüsseltes PDF (Passwort bei jedem Öffnen)', 'zip' => 'Passwortgeschützte ZIP-Datei (das PDF darin ist frei und lässt sich weiterleiten)'];
     private const PAUSE = 60;
 

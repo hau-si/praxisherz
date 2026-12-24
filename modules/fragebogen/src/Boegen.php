@@ -34,7 +34,7 @@ final class Boegen {
     public const EINTRAG = '/^[A-Za-z0-9ÄÖÜäöü]{1,10}$/uD';
     /** Steht vor jeder Antwort, die als eigener Eintragstyp in die Akte geht: Angabe des Patienten, nicht der Praxis. */
     public const VON_PATIENT = 'Pat: ';
-    public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum',
+    public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum (schützt nicht vor Personen, die es kennen)',
         'email' => 'E-Mail, Passwort wie in der Kasse eingestellt'];
     /** Bedeutung einer Antwort für den Versand von Dokumenten (Befunde, Atteste; Feld dokversand = Liste je Antwort), geht ins Verzeichnis. */
     public const DOKVERSAND = ['mail' => 'Dokumente per E-Mail', 'nein' => 'Dokumente nur in der Praxis'];

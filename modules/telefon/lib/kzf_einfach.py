@@ -1,9 +1,9 @@
 """Einfacher Sprachablauf des Moduls telefon (Wunsch des Nutzers 10.12.2026), aufgesetzt auf das IVR von Kienzlefon.
 
 Tasten (in den Einstellungen änderbar, Vorgabe):
-  1 = Rezept oder Überweisung, 2 = Terminwunsch – beide auch bei geschlossener Praxis. Bekannte Nummer im Telefonbuch: nur Name;
-      unbekannte Nummer: Name und Geburtsdatum. Danach das Anliegen in einer Aufnahme. Es erscheint wie bisher unter „Anliegen“
-      (Whisper wandelt im Hintergrund in Text um).
+  1 = Rezept oder Überweisung, 2 = Terminwunsch – beide auch bei geschlossener Praxis. Gefragt werden Name und je nach Nummer das
+      Geburtsdatum (geburtsdatum_fragen: bei bekannter Nummer meistens nicht, sonst meistens schon). Danach das Anliegen in einer
+      Aufnahme. Es erscheint wie bisher unter „Anliegen“ (Whisper wandelt im Hintergrund in Text um).
   3 = Warteschlange der Praxis (nur zu Telefonzeiten).
   9 = medizinisches Fachpersonal (rotes Telefon bzw. Sonderwarteschlange von Kienzlefon).
 Ist die Praxis geschlossen, sagt der Ablauf aus Praxis → Öffnungszeiten der Basis an, wer vertritt (Vertretungspraxis, Bereitschaftsdienst)
@@ -13,11 +13,14 @@ Dateien im Datenordner (<daten>/kienzlefon):
   einfach.json        Einstellungen (an, tasten, texte) – schreibt lib/anlage.py aus anlage.json
   einfach/<name>.*    feste Ansagen (sln16, alaw, ulaw, wav) mit einfach/stand.json (Prüfwerte der Texte)
   einfach/zu/<h>.*    Ansagen „geschlossen“ je Text, einfach/zu.json = Zeitabschnitte [{von, bis, datei}]
+  geburtsdatum-frage.key|json  eigener Schlüssel und die im laufenden Quartal getroffenen Entscheidungen (nur Prüfwerte, keine Nummern)
 Nichts davon enthält Patientendaten.
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -39,7 +42,7 @@ TEXTE = {
     'hinweis': ('Hinweis auf die Aufnahme (vor den Fragen)',
                 'Ihre Angaben werden aufgezeichnet, sonst bitte auflegen. Sprechen Sie jeweils nach der Frage.'),
     'name': ('Frage: Name', 'Ihr Vor- und Nachname?'),
-    'geburtsdatum': ('Frage: Geburtsdatum (nur bei unbekannter Nummer)', 'Ihr Geburtsdatum?'),
+    'geburtsdatum': ('Frage: Geburtsdatum (bei bekannter Nummer meistens nicht)', 'Ihr Geburtsdatum?'),
     'rueckrufnummer': ('Frage: Rückrufnummer (nur ohne übertragene Nummer)', 'Bitte nennen Sie eine Rückrufnummer.'),
     'rezept_frage': ('Frage: Rezept oder Überweisung', 'Welches Rezept oder welche Überweisung brauchen Sie?'),
     'termin_frage': ('Frage: Terminwunsch', 'Worum geht es, und wann passt es Ihnen?'),
@@ -445,21 +448,67 @@ def bereit(kzf_daten: Path) -> bool:
 
 # ---- Telefonbuch -------------------------------------------------------------------------------------------------------
 def nummer_bekannt(daten: Path, nummer: str | None) -> bool:
-    """Steht die Nummer des Anrufers im Telefonbuch (Patienten)? Nur lesen, nie protokollieren."""
+    """Steht die Nummer des Anrufers im Telefonbuch (Patienten)? Nur lesen, nie protokollieren. Ist das Verzeichnis nicht lesbar: Ausnahme."""
     if not nummer:
         return False
+    mod = _anrufername()
+    if not mod.verzeichnis().is_file():
+        raise FileNotFoundError('Verzeichnis nicht lesbar')
+    return bool(mod.treffer(nummer, grenze=1, nur_patienten=True))
+
+
+def _anrufername():
     import importlib.machinery
     import importlib.util
-    import sqlite3
     pfad = Path(__file__).resolve().parent / 'anrufername.agi'
     loader = importlib.machinery.SourceFileLoader('anrufername', str(pfad))
     spec = importlib.util.spec_from_loader('anrufername', loader)
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
-    try:
-        return bool(mod.treffer(nummer, grenze=1, nur_patienten=True))
-    except sqlite3.Error:
-        return False
+    return mod
+
+
+# Datenschutz (Wunsch des Nutzers 24.12.2026): Das Menü soll nicht verraten, ob eine Nummer im Verzeichnis steht. Der Zufall gilt je Nummer und
+# Quartal, nicht je Anruf. Das macht den Rückschluss unsicher, schließt ihn aber nicht aus.
+OHNE_FRAGE = {True: 80, False: 20}      # Prozent der Nummern ohne Frage: bekannt, unbekannt
+FRAGE_MERKEN = 50_000                   # so viele Entscheidungen je Quartal; darüber gilt weiter der gleiche gerechnete Wert
+
+
+def geburtsdatum_fragen(kzf: Path, nummer: str | None, bekannt: bool, heute: date) -> bool:
+    """Nach dem Geburtsdatum fragen? Die erste Entscheidung gilt für diese Nummer bis zum Ende des Quartals, auch wenn sie inzwischen
+    ins Verzeichnis kam. Ohne brauchbare Nummer immer."""
+    mod = _anrufername()
+    k = mod.schluessel(nummer or '', mod.ortsvorwahl())
+    if k is None:
+        return True
+    quartal = f'{heute.year}-{(heute.month + 2) // 3}'
+    datei = kzf / 'geburtsdatum-frage.json'
+    with os.fdopen(os.open(kzf / 'geburtsdatum-frage.key', os.O_RDWR | os.O_CREAT, 0o600), 'r+b') as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)      # zwei Anrufe zugleich: ein Schlüssel, keine verlorene Entscheidung
+        geheim = f.read()
+        if len(geheim) != 32:
+            geheim = os.urandom(32)
+            f.seek(0)
+            f.truncate()
+            f.write(geheim)
+            f.flush()
+        wert = hmac.new(geheim, f'{quartal}|{k}'.encode(), hashlib.sha256).digest()
+        marke = wert[8:16].hex()
+        try:
+            d = json.loads(datei.read_text(encoding='utf-8'))
+            werte = d['werte'] if d['quartal'] == quartal and isinstance(d['werte'], dict) else {}
+        except (OSError, ValueError, KeyError, TypeError):
+            werte = {}
+        if marke in werte:
+            return werte[marke] != 0
+        fragen = int.from_bytes(wert[:8], 'big') % 100 >= OHNE_FRAGE[bekannt]
+        if len(werte) < FRAGE_MERKEN:
+            werte[marke] = int(fragen)
+            tmp = datei.with_name('.' + datei.name + '.neu')
+            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as aus:
+                json.dump({'quartal': quartal, 'werte': werte}, aus)
+            os.replace(tmp, datei)
+        return fragen
 
 
 # ---- Der Ablauf am Telefon -----------------------------------------------------------------------------------------------
@@ -621,14 +670,13 @@ def ablauf_klasse():
 
         def _person(self) -> None:
             """Fragen zur Person mit den festen Ansagen (auch nach dem Gespräch mit der KI; diese Aufnahmen gehen nie an die KI)."""
-            bekannt = False
             try:
-                bekannt = nummer_bekannt(self.daten, self.caller_id)
-            except Exception:  # noqa: BLE001 – Telefonbuch nicht lesbar: lieber nach dem Geburtsdatum fragen
-                bekannt = False
+                fragen = geburtsdatum_fragen(self.kzf, self.caller_id, nummer_bekannt(self.daten, self.caller_id), self._jetzt().date())
+            except Exception:  # noqa: BLE001 – Verzeichnis oder Schlüssel nicht lesbar: immer fragen
+                fragen = True
             # Vor- und Nachname in einer Aufnahme (Wunsch des Nutzers 10.12.2026); Feld nachname, die Basis teilt beim Anzeigen (Vorgaenge::nameTeilen)
             self._feld(FieldName.LAST_NAME, 'name', 'name.wav', lang=False)
-            if not bekannt:
+            if fragen:
                 self._feld(FieldName.BIRTH_DATE, 'geburtsdatum', 'geburtsdatum.wav', lang=False)
             if self.caller_id is None:
                 self._feld(FieldName.CALLBACK_NUMBER, 'rueckrufnummer', 'telefon.wav', lang=False)

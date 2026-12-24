@@ -23,7 +23,7 @@ final class Texte {
     public const BEISPIELE = ['anrede' => ['Anrede', 'Guten Tag Herr Mustermann'], 'vorname' => ['Vorname', 'Max'], 'nachname' => ['Nachname', 'Mustermann'], 'medikamente' => ['Medikamente', 'Beispielmittel 5 mg'],
         'fachrichtung' => ['Fachrichtung', 'Augenheilkunde'], 'praxis' => ['Name der Praxis', ''], 'praxis_telefon' => ['Telefon der Praxis', ''], 'praxis_telefon_satz' => ['', ''], 'datum' => ['Datum', ''], 'termin' => ['Termin', 'Dienstag, 12. Januar 2027, 10:30 Uhr'],
         'anhang' => ['Hinweis zum Anhang', 'Die PDF-Datei ist mit einem Passwort geschützt.'], 'passwort' => ['Hinweis zum Passwort', 'Das Passwort bekommen Sie per SMS.'],
-        'link' => ['Link', 'https://fragebogen.example.org/f/…'], 'gueltig_bis' => ['Gültig bis', ''], 'fragebogen' => ['Name des Fragebogens', 'den Fragebogen „Aufnahme“']];
+        'link' => ['Link', 'https://fragebogen.example.org/f/…'], 'gueltig_bis' => ['Gültig bis', ''], 'fragebogen' => ['„den Fragebogen“ oder „die Fragebögen“', 'den Fragebogen']];
     public const PLATZHALTER = ['anrede' => '„Guten Tag Frau Nachname“ oder „Guten Tag Herr Nachname“; ist das Geschlecht nicht sicher bekannt oder der Patient minderjährig: „Guten Tag Vorname Nachname“', 'vorname' => 'Vorname', 'nachname' => 'Nachname', 'medikamente' => 'Medikamente aus dem Anliegen (in einer Zeile)',
         'fachrichtung' => 'Fachrichtung der Überweisung', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis', 'datum' => 'heutiges Datum',
         'termin' => 'Tag und Uhrzeit aus „Termin mitteilen“ am Anliegen'];
@@ -103,15 +103,17 @@ final class Texte {
             'text' => "Guten Tag,\n\nim Anhang finden Sie ein Dokument aus unserer Praxis. {{anhang}}\n\n{{passwort}}\n\nBitte antworten Sie nicht auf diese E-Mail mit Gesundheitsangaben; rufen Sie uns bei Fragen an.",
             'platzhalter' => ['anhang' => 'erklärt die geschützte PDF- oder ZIP-Datei', 'passwort' => 'sagt, woher das Passwort kommt (nie das Passwort selbst)', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['passwort']],
         'fragebogen_sms' => ['titel' => 'Einladung zum Fragebogen (SMS)', 'modul' => 'fragebogen', 'ort' => 'Fragebogen', 'weg' => 'sms', 'laengen' => ['praxis' => 60, 'praxis_telefon' => 25, 'gueltig_bis' => 10, 'link' => 120], 'einmal' => ['link'], 'betreff' => '',
-            'text' => '{{praxis}}: Bitte füllen Sie vor Ihrem Termin den Fragebogen aus (gültig bis {{gueltig_bis}}): {{link}}',
+            'hinweis' => 'Bitte weder den Namen des Fragebogens noch einen Termin nennen: SMS sind unverschlüsselt.',
+            'text' => '{{praxis}}: Bitte füllen Sie den Fragebogen aus (gültig bis {{gueltig_bis}}): {{link}}',
             'platzhalter' => ['link' => 'Link zum Fragebogen', 'gueltig_bis' => 'letzter Tag, an dem der Link gilt', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
         'kurzbogen_sms' => ['titel' => 'Kurzfragebogen vor dem Rückruf (SMS)', 'modul' => 'fragebogen', 'ort' => 'Fragebogen', 'weg' => 'sms', 'laengen' => ['praxis' => 60, 'praxis_telefon' => 25, 'gueltig_bis' => 10, 'link' => 120], 'einmal' => ['link'], 'betreff' => '',
             'hinweis' => 'Bitte nie die Beschwerde nennen: SMS sind unverschlüsselt.',
             'text' => '{{praxis}}: Bitte beantworten Sie vor unserem Rückruf kurz einige Fragen (1 Minute): {{link}} Im Notfall 112.',
             'platzhalter' => ['link' => 'Link zum Kurzfragebogen', 'gueltig_bis' => 'letzter Tag, an dem der Link gilt', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
         'fragebogen_mail' => ['titel' => 'Einladung zum Fragebogen (E-Mail)', 'modul' => 'fragebogen', 'ort' => 'Fragebogen', 'weg' => 'mail', 'betreff' => 'Fragebogen von {{praxis}}',
-            'text' => "Guten Tag,\n\nbitte füllen Sie vor Ihrem Termin {{fragebogen}} aus:\n\n{{link}}\n\nDer Link gilt bis zum {{gueltig_bis}} und nur einmal. Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt. Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.",
-            'platzhalter' => ['link' => 'Link zum Fragebogen', 'fragebogen' => '„den Fragebogen …“ mit dem Namen des Bogens', 'gueltig_bis' => 'letzter Tag, an dem der Link gilt', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
+            'hinweis' => 'Bitte weder den Namen des Fragebogens noch einen Termin nennen: Die E-Mail ist unverschlüsselt.',
+            'text' => "Guten Tag,\n\nbitte füllen Sie {{fragebogen}} aus:\n\n{{link}}\n\nDer Link gilt bis zum {{gueltig_bis}} und nur einmal. Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt. Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.",
+            'platzhalter' => ['link' => 'Link zum Fragebogen', 'fragebogen' => '„den Fragebogen“ oder „die Fragebögen“, immer ohne Namen', 'gueltig_bis' => 'letzter Tag, an dem der Link gilt', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
         // Befund mitteilen (Modul Dokumente): keine Platzhalter für Anrede, Name, Art oder Inhalt des Befunds; am Dokument lässt sich nichts dazuschreiben
         'befund_unauffaellig' => ['titel' => 'Befund: unauffällig', 'text' => 'Guten Tag, Ihr Befund liegt uns vor und ist unauffällig. Sie müssen nichts weiter tun. Ihre {{praxis}}'] + self::BEFUND,
         'befund_termin' => ['titel' => 'Befund: bitte Termin vereinbaren', 'text' => 'Guten Tag, Ihr Befund liegt uns vor. Bitte vereinbaren Sie einen Termin zur Besprechung{{praxis_telefon_satz}}. Ihre {{praxis}}'] + self::BEFUND,

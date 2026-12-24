@@ -20,7 +20,8 @@ final class MerkblattAnsicht {
         $o .= '</span>';
         if ($offen && self::pflegen()) $o .= '<div class="dk-mbform">' . Ansicht::form('merkblatt-speichern', $id, '<label>Name<input name="name" maxlength="80" required value="' . $h . '"></label>'
             . '<label>Stichwörter <small>zum Suchen, zum Beispiel: Rücken, Übungen</small><input name="stichwoerter" maxlength="200" value="' . dk_h((string)$m['stichwoerter']) . '"></label>'
-            . '<label>Link <small>freiwillig: dann geht es auch per SMS</small><input type="url" name="link" maxlength="200" placeholder="https://www.example.org/merkblatt" value="' . dk_h((string)$m['link']) . '"></label>'
+            . '<label>Link <small>freiwillig: dann geht es auch per SMS</small><input type="url" name="link" maxlength="200" placeholder="https://www.example.org/merkblatt" value="' . dk_h((string)$m['link']) . '" aria-describedby="dk-mblink' . $id . '"></label>'
+            . '<p class="dk-klein" id="dk-mblink' . $id . '">Die Adresse steht lesbar in der SMS. Verrät sie das Thema, besser E-Mail oder Druck.</p>'
             . '<button class="button primary">Speichern</button>')
             . '<label class="button dk-mbneu">' . Ansicht::ico('plus') . 'Neue Fassung der Datei<input class="dk-datei" type="file" accept="application/pdf,.pdf" data-dk-hochladen="' . dk_h(Ansicht::u('/merkblaetter/hochladen', ['id' => $id])) . '" data-dk-danach="mb-ersetzt"></label></div>';
         return $o . '</li>';
