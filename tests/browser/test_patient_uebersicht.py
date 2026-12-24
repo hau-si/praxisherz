@@ -218,6 +218,129 @@ class PatientUebersicht(unittest.TestCase):
         self.assertEqual(offen.count(), vorher)
         self.fertig(pg)
 
+    def test_art_mit_einem_tipp(self):
+        """Art antippen genügt: heute, unter „Anliegen“ einsortiert; „nur Notiz“ nimmt die Art wieder weg."""
+        for breite in (1440, 390):
+            pg = self.oeffnen(breite)
+            form = pg.locator('.pu-form')
+            an = form.locator('.vg-chip.on')
+            self.assertEqual(an.all_inner_texts()[0], 'nur Notiz', 'zuerst nur Notiz, keine Art')
+            form.locator('textarea').fill('Ramipril 5 mg bereitlegen')
+            form.locator('.vg-chip', has_text='Rezept').click()
+            self.assertEqual([t.strip() for t in an.all_inner_texts()][:2], ['Rezept', 'heute'])
+            form.locator('.vg-chip', has_text='nur Notiz').click()
+            self.assertEqual(an.all_inner_texts()[0], 'nur Notiz')
+            form.locator('.vg-chip', has_text='heute').click()
+            self.assertEqual(an.all_inner_texts()[0], 'Sonstiges')
+            form.locator('.vg-chip', has_text='Rezept').click()
+            self.bild(pg, f'uebersicht-art-{breite}')
+            self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
+            form.get_by_role('button', name='Speichern').click()
+            zeile = pg.locator('.pu-offen li', has_text='Ramipril 5 mg')
+            zeile.wait_for()
+            self.assertIn('Rezept für', form.locator('.rueck').inner_text())
+            anliegen = self.browser.new_page(viewport={'width': 1440, 'height': 900})
+            self.addCleanup(anliegen.close)
+            anliegen.goto(self.url + zeile.locator('a').first.get_attribute('href'))
+            self.assertIn('Rezept', anliegen.locator('.vg-zeile.aktiv').inner_text())
+            form.get_by_role('button', name='Rückgängig').click()
+            zeile.wait_for(state='detached')
+            self.fertig(pg)
+
+    def suche(self, pg, text):
+        pg.keyboard.press('Control+k')
+        pg.keyboard.type(text)
+
+    def test_suche_in_der_leiste(self):
+        """Strg+K, drei Buchstaben, Enter: Übersicht des Patienten – breite und schmale Leiste, Handy; Seiten bleiben gleich schnell zu finden."""
+        for art, breite in (('breit', 1440), ('schmal', 1440), ('handy', 390)):
+            with self.subTest(art):
+                kontext = self.browser.new_context(viewport={'width': breite, 'height': 900})
+                self.addCleanup(kontext.close)
+                pg, adressen, koerper = kontext.new_page(), [], []
+                pg.on('request', lambda r, a=adressen, k=koerper: (a.append(r.url), k.append(r.post_data or '') if '/patienten/suche' in r.url else None))
+                pg.goto(f'{self.url}/telefon/')
+                feld, liste = pg.locator('#menu-suche'), pg.locator('#menu-treffer')
+                if art == 'schmal':
+                    pg.locator('[data-leiste-klappen]').click()
+                if art == 'handy':
+                    pg.locator('[data-mnav-mehr]').click()
+                    feld.click()
+                    pg.keyboard.type('mustermann')
+                else:
+                    self.suche(pg, 'mustermann')
+                treffer = liste.locator('a', has_text='Mustermann, Max')
+                treffer.first.wait_for()
+                self.assertIn('* 01.04.1970', treffer.first.inner_text())
+                self.assertNotIn('4711', liste.inner_text())
+                self.assertNotIn('030', liste.inner_text())
+                self.assertLessEqual(liste.locator('a[href*="/verwaltung/patienten?id="]').count(), 6)
+                kasten = liste.bounding_box()
+                stelle = [kasten['x'] + kasten['width'] - 12, kasten['y'] + kasten['height'] / 2]
+                oben = pg.evaluate("([x, y]) => !!document.elementFromPoint(x, y).closest('#menu-treffer')", stelle)
+                self.assertTrue(oben, 'nichts von der Seite liegt über den Treffern')
+                self.assertTrue(kasten['x'] >= 0 and kasten['x'] + kasten['width'] <= breite, 'ganz im Bild')
+                self.bild(pg, f'suche-{art}')
+                pg.keyboard.press('Enter')
+                pg.wait_for_url(f'**/verwaltung/patienten?id={self.rid}&ansicht=uebersicht')
+                self.assertEqual(koerper, ['{"q":"mustermann"}'], 'einmal gesucht, wenn schnell getippt wird')
+                self.assertFalse([a for a in adressen if 'mustermann' in a.lower() or '4711' in a or '1970' in a], 'Name nie in der Adresse')
+
+    def test_suche_langsam_seite_und_enter(self):
+        """Eine Seite öffnet sofort, auch wenn die Patienten noch laden; ein Name wartet mit Enter auf sie; alte Antworten zählen nicht."""
+        pg = self.browser.new_page(viewport={'width': 1440, 'height': 900})
+        self.addCleanup(pg.close)
+        wartet = []
+        pg.route('**/patienten/suche', lambda r: wartet.append(r))
+        pg.goto(f'{self.url}/telefon/')
+        liste = pg.locator('#menu-treffer')
+        self.suche(pg, 'sicherung')
+        self.assertIn('Sicherung', liste.locator('a').first.inner_text())
+        pg.wait_for_timeout(300)
+        wartet.pop().fulfill(json={'ok': True, 'treffer': [{'id': 9, 'name': 'Sicherung, Erika', 'geburt': '1960-02-03'}]})
+        liste.locator('a', has_text='Erika').wait_for()
+        self.assertNotIn('Erika', liste.locator('a').first.inner_text(), 'die Seite steht zuerst')
+        pg.locator('#menu-suche').fill('')
+        self.suche(pg, 'mus')
+        pg.wait_for_timeout(300)
+        alt = wartet.pop()
+        pg.keyboard.type('termann')
+        pg.wait_for_timeout(300)
+        alt.fulfill(json={'ok': True, 'treffer': [{'id': 8, 'name': 'Musil, Alt', 'geburt': ''}]})
+        pg.keyboard.press('Enter')
+        pg.wait_for_timeout(200)
+        self.assertTrue(pg.url.endswith('/telefon/'), 'Enter wartet auf die Patienten')
+        self.assertNotIn('Musil', liste.inner_text())
+        wartet.pop().fulfill(json={'ok': True, 'treffer': [{'id': self.rid, 'name': 'Mustermann, Max', 'geburt': '1970-04-01'}]})
+        pg.wait_for_url(f'**/verwaltung/patienten?id={self.rid}&ansicht=uebersicht')
+
+    def test_suche_gleicher_name(self):
+        """Enter vor den Treffern öffnet bei mehreren gleichen Namen nichts ungesehen; ein Name, der nur mitten in einem Seitentitel steckt, steht zuerst."""
+        pg = self.browser.new_page(viewport={'width': 1440, 'height': 900})
+        self.addCleanup(pg.close)
+        wartet = []
+        pg.route('**/patienten/suche', lambda r: wartet.append(r))
+        pg.goto(f'{self.url}/telefon/')
+        liste = pg.locator('#menu-treffer')
+        self.suche(pg, 'mustermann')
+        pg.wait_for_timeout(300)
+        pg.keyboard.press('Enter')
+        zwei = [{'id': 8, 'name': 'Mustermann, Erika', 'geburt': '1960-02-03'}, {'id': self.rid, 'name': 'Mustermann, Max', 'geburt': '1970-04-01'}]
+        wartet.pop().fulfill(json={'ok': True, 'treffer': zwei})
+        liste.locator('a', has_text='Mustermann, Max').wait_for()
+        pg.wait_for_timeout(300)
+        self.assertTrue(pg.url.endswith('/telefon/'), 'zwei gleiche Namen: erst ansehen')
+        pg.keyboard.press('ArrowDown')
+        pg.keyboard.press('Enter')
+        pg.wait_for_url(f'**/verwaltung/patienten?id={self.rid}&ansicht=uebersicht')
+        pg.goto(f'{self.url}/telefon/')
+        self.suche(pg, 'laub')
+        self.assertIn('Urlaub', liste.inner_text())
+        pg.wait_for_timeout(300)
+        wartet.pop().fulfill(json={'ok': True, 'treffer': [{'id': 7, 'name': 'Laub, Tina', 'geburt': '1955-05-05'}]})
+        liste.locator('a', has_text='Laub, Tina').wait_for()
+        self.assertIn('Laub, Tina', liste.locator('a').first.inner_text())
+
     def test_modul_antwortet_nicht(self):
         pg = self.browser.new_page(viewport={'width': 1440, 'height': 900})
         self.addCleanup(pg.close)

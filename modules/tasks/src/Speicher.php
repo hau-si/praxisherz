@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 16;
+    public const VERSION = 17;
 
     /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
     public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
@@ -257,6 +257,13 @@ final class Speicher {
         }
         // Tage ohne Sprechzeit (Praxistage): dort gibt es keine Aufgaben
         if ($v < 16) $pdo->exec('CREATE TABLE IF NOT EXISTS praxis_zu (datum TEXT PRIMARY KEY) WITHOUT ROWID');
+        if ($v < 17) {
+            // Aufträge und Nachrichten im Team (Auftraege.php): an '' = egal wer; Nachrichten haben ihre Empfänger in auftrag_leser (gelesen = Zeit, 0 = noch nicht)
+            $pdo->exec("CREATE TABLE IF NOT EXISTS auftraege (id INTEGER PRIMARY KEY AUTOINCREMENT, art TEXT NOT NULL, text TEXT NOT NULL, an TEXT NOT NULL DEFAULT '', an_name TEXT NOT NULL DEFAULT '', bis TEXT NOT NULL DEFAULT '',
+                von TEXT NOT NULL, von_name TEXT NOT NULL, zeit INTEGER NOT NULL, erledigt INTEGER NOT NULL DEFAULT 0, erledigt_von TEXT NOT NULL DEFAULT '', erledigt_name TEXT NOT NULL DEFAULT '')");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS auftraege_offen ON auftraege (erledigt, von)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS auftrag_leser (auftrag INTEGER NOT NULL REFERENCES auftraege(id) ON DELETE CASCADE, login TEXT NOT NULL, name TEXT NOT NULL, gelesen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (auftrag, login)) WITHOUT ROWID');
+        }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
 }

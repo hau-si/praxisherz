@@ -54,11 +54,18 @@ if ($path === '/verwaltung/patienten/auskunft') {
     return true;
 }
 // Verzeichnis (Seite der Basis) ansehen und die Suche der Module; Heimpatienten legt tests/browser/test_heim.py an, Auskunftspersonen test_auskunft.py
-if (in_array($path, ['/verwaltung/patienten', '/patienten/wahl'], true)) {
+if (in_array($path, ['/verwaltung/patienten', '/patienten/wahl', '/patienten/suche'], true)) {
     date_default_timezone_set('Europe/Berlin');
     spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
     $v = Praxisherz\Core\Verzeichnis::class; $v::$ordner = $daten . '/patienten';
     if ($path === '/patienten/wahl') { header('Content-Type: application/json'); echo json_encode(['ok' => true, 'verzeichnis' => true, 'treffer' => $v::patientWahl((string)($_GET['q'] ?? ''))], JSON_UNESCAPED_UNICODE); return true; }
+    // Suche in der Leiste (Web::patientenSuche): Suchtext im Körper, höchstens sechs, ohne Nummern
+    if ($path === '/patienten/suche') {
+        $q = trim((string)(json_decode((string)file_get_contents('php://input'), true)['q'] ?? ''));
+        header('Content-Type: application/json');
+        echo json_encode(['ok' => true, 'treffer' => array_map(static fn(array $t): array => ['id' => $t['rid'], 'name' => trim($t['nachname'] . ', ' . $t['vorname'], ', '), 'geburt' => $t['geburt']], mb_strlen($q) < 3 ? [] : $v::patientWahl($q, 6))], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
     $g = static fn(string $n): string => (string)($_GET[$n] ?? '');
     $art = $g('art') === 'fest' ? 'fest' : 'patient';
     $e = $g('id') !== '' ? $v::eintrag((int)$g('id')) : null;

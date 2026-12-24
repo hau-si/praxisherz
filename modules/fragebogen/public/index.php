@@ -65,7 +65,7 @@ try {
     // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
-    $r = ['einladen' => $k->recht('einladen'), 'lesen' => $k->recht('lesen'), 'loeschen' => $k->recht('loeschen'), 'vorlagen' => $k->recht('vorlagen'), 'bewertung' => $k->recht('bewertung'), 'scores' => $k->recht('scores'), 'admin' => $k->istAdmin()];
+    $r = ['einladen' => $k->recht('einladen'), 'lesen' => $k->recht('lesen'), 'loeschen' => $k->recht('loeschen'), 'vorlagen' => $k->recht('vorlagen'), 'bewertung' => $k->recht('bewertung'), 'scores' => $k->recht('scores'), 'admin' => $k->istAdmin(), 'warnzeichen' => $k->recht('warnzeichen') && $k->recht('lesen')];
     $r['start'] = $r['einladen'] || $r['lesen'];
     if (!$r['start'] && !$r['vorlagen'] && !$r['bewertung'] && !$r['scores']) $k->verweigern();
     $wer = $k->name() !== '' ? $k->name() : $k->benutzer();
@@ -569,6 +569,14 @@ try {
                     $e = Einladungen::eins($id);
                     if ($e) Pad::wegnehmen((string)$e['pad']);
                     fb_weiter($base . '/?reiter=verschickt&id=' . $id, 'pad-weg');
+                case 'warn-gesehen':
+                    $darf($r['warnzeichen']);
+                    PraxisherzFragebogen\Warnzeichen::gesehen($id, $wer);
+                    fb_weiter($base . '/?id=' . $id, 'warn-gesehen');
+                case 'warn-zurueck':
+                    $darf($r['warnzeichen']);
+                    PraxisherzFragebogen\Warnzeichen::zurueck($k, $id, $wer);
+                    fb_weiter($base . '/?id=' . $id, 'warn-zurueck');
                 case 'archivieren':
                 case 'zurueckholen':
                     $darf($r['lesen']);
@@ -783,6 +791,7 @@ try {
     $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(fb_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
     $meldung = $ok === 'gesendet' && $r['einladen'] ? Ansicht::rueck($k, (string)($_GET['id'] ?? '')) : '';
+    if ($ok === 'warn-gesehen' && $r['warnzeichen']) $meldung = Ansicht::rueckWarn($k, (string)($_GET['id'] ?? ''), $wer);
     if ($meldung === '') $meldung = Ansicht::meldung($ok, $fehler);
     if ($rel === '/') Einladungen::aufraeumen();
     $inhalt = match ($rel) {

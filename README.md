@@ -57,7 +57,7 @@ Alle Bilder zeigen erfundene Beispieldaten (Praxis Beispiel, example.org); neu e
 
 ![Anmeldung](docs/screenshots/anmelden.png)
 
-**Übersicht und Menü:** Die Seitenleiste von Praxisherz führt zu den Anwendungen und (für Admins) zu Praxis und Einrichtung; oben steht „Mein Konto“ mit dem Anmeldenamen. Die Suche darüber (Strg + K) findet Seiten und einzelne Einstellungen auch mit eigenen Worten, z. B. „Sichtschutz“ oder „Töne“. Die Anwendungen lassen sich per Ziehen sortieren, die Gruppen einklappen (gemerkt im Browser). Auch die Seiten der Module erscheinen im selben Rahmen.
+**Übersicht und Menü:** Die Seitenleiste von Praxisherz führt zu den Anwendungen und (für Admins) zu Praxis und Einrichtung; oben steht „Mein Konto“ mit dem Anmeldenamen. Die Suche darüber (Strg + K) findet Seiten und einzelne Einstellungen auch mit eigenen Worten, z. B. „Sichtschutz“ oder „Töne“; mit dem Recht auf das Verzeichnis auch Patienten (ab drei Buchstaben, mit Geburtsdatum) – Enter öffnet die Übersicht des Patienten. Die Anwendungen lassen sich per Ziehen sortieren, die Gruppen einklappen (gemerkt im Browser). Auch die Seiten der Module erscheinen im selben Rahmen.
 
 ![Start](docs/screenshots/start.png)
 

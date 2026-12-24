@@ -45,6 +45,10 @@ foreach ([[26, 'abgelegt', [$bogenstrich(1, 250, 190, 60, 20, 3.4, 6.0)]], [12, 
     [0.1, 'ausgefuellt', [$bogenstrich(0, 320, 150, 26, 30, 0, 5.5), $bogenstrich(1, 750, 270, 90, 35, 0.4, 2.7), $bogenstrich(0, 860, 640, 25, 30, 0, 5.5), [2, 180, 600]]]] as [$tage, $stand, $striche]) {
     $neu('kopfschmerz', 'Nina Beispiel', '1988-06-17', $stand, (int)($tage * 86400) + 7000, ['seit' => 2, 'tage' => 9, 'staerke' => 6, 'warn' => [], 'zeichnen' => ['striche' => $striche]]);
 }
+// Warnzeichen, die noch niemand gesehen hat: ein wartender Bogen und einer, der schon in der Akte liegt
+$neu('kopfschmerz', 'Tom Beispiel', '1979-02-11', 'ausgefuellt', 3400, ['seit' => 1, 'tage' => 3, 'staerke' => 9, 'warn' => [0]]);
+$neu('kopfschmerz', 'Greta Probe', '1944-10-08', 'abgelegt', 50000, ['seit' => 2, 'tage' => 5, 'staerke' => 7, 'warn' => [1, 2]]);
+$pdo->exec("UPDATE einladungen SET warn = 1 WHERE name IN ('Tom Beispiel', 'Greta Probe')");
 Boegen::einschalten($boegen['kopfschmerz']['id'], false, 'anna');
 $neu('cat', 'Max Mustermann', '1970-04-01', 'ausgefuellt', 3600, ['c1' => 3, 'c2' => 2, 'c3' => 2, 'c4' => 4, 'c5' => 2, 'c6' => 1, 'c7' => 2, 'c8' => 2]);
 // Fester Link (erfundener Briefkasten kann ihn) mit drei Eingängen ohne Patient: gefunden, neu, „schon Patient“, aber nicht gefunden

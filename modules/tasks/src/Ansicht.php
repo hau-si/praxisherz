@@ -24,6 +24,7 @@ final class Ansicht {
         'abweichung' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung sieht das im Überblick.',
         'abweichung-mail' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung wurde per E-Mail benachrichtigt.',
         'notiz' => 'Notiz gespeichert.', 'zurueckgenommen' => 'Haken zurückgenommen.', 'meldung' => 'Benachrichtigung gespeichert.',
+        'auftrag' => 'Auftrag verschickt.', 'nachricht' => 'Nachricht verschickt.', 'auftrag-erledigt' => 'Erledigt.', 'auftrag-zurueck' => 'Zurückgenommen. Der Eintrag ist wieder offen.', 'auftrag-weg' => 'Zurückgezogen.',
         'pin' => 'Notiz angepinnt.', 'pin-weg' => 'Notiz abgehakt.', 'dok-weg' => 'Dokument gelöscht.', 'dok' => 'Dokument gespeichert.',
         'muster' => 'Mustervorlage übernommen. Die Aufgaben stehen unten in der Liste und lassen sich dort anpassen.',
         'muster-da' => 'Alle Aufgaben dieser Mustervorlage gibt es dort schon.',
@@ -226,9 +227,51 @@ final class Ansicht {
         return $o . '</section>';
     }
 
-    /** @param list<string> $gruppen Gruppen der angemeldeten Person in der Basis */
-    public static function start(string $meldung, array $gruppen): string {
-        if (Praxistage::zu()) return '<div class="tk">' . self::kopfzeile('/', self::zaehler($gruppen)) . $meldung . self::zuKarte() . self::meinePins(Aufgaben::platzVon(self::$login)['platz'], self::u('/')) . '</div>';
+    /** „Aufträge und Nachrichten“: was für mich ist, was ich verschickt habe, Neues hinter dem „+“ (dasselbe wie auf der Startseite der Basis, dazu Zurückziehen). */
+    private static function auftragKarte(array $personen): string {
+        $wer = self::$login;
+        $fuer = Praxistage::zu() ? [] : Auftraege::fuer($wer, $personen);
+        $von = Auftraege::von($wer, $personen);
+        $ziel = self::u('/') . '#auftraege';
+        $o = '<section class="card tk-mitplus tk-auftraege" id="auftraege"><h2>Aufträge und Nachrichten' . ($fuer ? ' ' . self::tag(count($fuer) . ' offen', 'warn') : '') . '</h2>';
+        $liste = Auftraege::melden(['login' => $wer], $personen, tk_basis(), '', 0);
+        $wahl = '<option value="">Bitte wählen</option><option value="alle">Alle: Nachricht zum Lesen</option><option value="team">Egal wer: Eine Person erledigt es</option><optgroup label="Eine Person">';
+        foreach ($liste['personen'] as $p) $wahl .= '<option value="' . tk_h($p['wert']) . '">' . tk_h($p['name']) . '</option>';
+        $frist = '';
+        foreach ($liste['fristen'] as $f) $frist .= '<option value="' . tk_h($f['wert']) . '">' . tk_h($f['name']) . '</option>';
+        $o .= self::plusFeld('Auftrag oder Nachricht schreiben', self::form('auftrag-neu', [], 'tk-auftrag-neu', $ziel)
+            . '<label class="tk-auftrag-text">Was? <input name="text" required maxlength="' . Auftraege::TEXT_MAX . '" autocomplete="off"></label>'
+            . '<label>Für wen? <select name="an" required>' . $wahl . '</optgroup></select></label><label>Bis wann? <select name="bis">' . $frist . '</select></label>'
+            . '<label>oder an einem anderen Tag <input type="date" name="bis_tag" min="' . date('Y-m-d') . '"></label>'
+            . '<p class="muted tk-klein">Bitte keine Patientennamen: Aufträge stehen auf der Startseite, die am Empfang einsehbar ist.</p><p class="actions"><button class="primary">Verschicken</button></p></form>', false, '', self::$r['listen'] ? 'ib' : 'ib haupt');
+        if ($fuer) {
+            $o .= '<ul class="tk-liste">';
+            foreach ($fuer as $a) $o .= '<li><span class="tk-text"><strong>' . tk_h($a['text']) . '</strong><small' . ($a['stufe'] === 'err' ? ' class="tk-rot"' : '') . '>' . tk_h($a['klein']) . '</small></span>'
+                . self::form('auftrag-erledigt', ['id' => $a['id']], 'inline', $ziel) . '<button class="secondary small mit-icon">' . self::ico('haken') . ($a['art'] === 'nachricht' ? 'Gelesen' : 'Erledigt') . '</button></form></li>';
+            $o .= '</ul>';
+        }
+        if ($von) {
+            $o .= '<h3>Von Ihnen</h3><ul class="tk-liste">';
+            foreach ($von as $a) $o .= '<li><span class="tk-text"><strong>' . tk_h($a['text']) . '</strong><small>' . tk_h($a['klein']) . '</small></span>' . self::tag($a['offen'] ? 'offen' : ($a['art'] === 'nachricht' ? 'gelesen' : 'erledigt'), $a['offen'] ? 'warn' : 'ok')
+                . ($a['offen'] && $a['art'] !== 'nachricht' ? self::form('auftrag-erledigt', ['id' => $a['id']], 'inline', $ziel) . '<button class="ib" title="Selbst erledigt" aria-label="Selbst erledigt">' . self::ico('haken') . '</button></form>' : '')
+                . self::form('auftrag-weg', ['id' => $a['id']], 'inline', $ziel) . self::muell($a['offen'] ? 'Zurückziehen' : 'Löschen', $a['offen'] ? 'Zurückziehen?' : 'Löschen?') . '</form></li>';
+            $o .= '</ul>';
+        }
+        if (!$fuer && !$von) $o .= '<p class="muted">Nichts offen. Mit „+“ schreiben Sie einer Kollegin oder allen.</p>';
+        return $o . '</section>';
+    }
+
+    /**
+     * @param list<string> $gruppen Gruppen der angemeldeten Person in der Basis
+     * @param list<array> $personen Personenliste der Basis
+     * @param int $fertig gerade abgehakter Auftrag („Rückgängig“)
+     */
+    public static function start(string $meldung, array $gruppen, array $personen = [], int $fertig = 0): string {
+        $k = tk_modul();
+        if ($fertig > 0 && method_exists($k, 'rueckRest') && ($rest = $k->rueckRest(Auftraege::meineZeit($fertig, self::$login))) > 0) {
+            $meldung = $k->rueckLeiste($rest, self::u('/'), ['praxisherz-csrf' => self::$csrf, 'aktion' => 'auftrag-zurueck', 'id' => $fertig], (Auftraege::eins($fertig)['art'] ?? '') === 'nachricht' ? 'Als gelesen vermerkt.' : 'Auftrag erledigt.');
+        }
+        if (Praxistage::zu()) return '<div class="tk">' . self::kopfzeile('/', self::zaehler($gruppen)) . $meldung . self::zuKarte() . self::auftragKarte($personen) . self::meinePins(Aufgaben::platzVon(self::$login)['platz'], self::u('/')) . '</div>';
         $plaetze = array_column(Aufgaben::plaetze(), 'name', 'id');
         $funktionen = array_column(Aufgaben::funktionen(), 'name', 'id');
         $pv = Aufgaben::platzVon(self::$login);
@@ -279,6 +322,10 @@ final class Ansicht {
         if ($stand['gesamt'] > 0) $o .= self::balken($stand['gesamt'] - $stand['offen'], $stand['gesamt']) . '<p class="muted tk-klein">' . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' Pflichtaufgaben für heute und diese Woche erledigt.</p>';
         $o .= '</section>';
 
+        // Aufträge an mich ganz oben; ist keiner offen, steht die Karte (Schreiben, „Von Ihnen“) hinter den Aufgaben
+        $auftraege = self::auftragKarte($personen);
+        $oben = Auftraege::fuer(self::$login, $personen) !== [];
+        if ($oben) $o .= $auftraege;
         // Aufgaben von Personen, die heute fehlen (nur Name, nie der Grund); übernommen = steht darunter bei den eigenen Aufgaben
         foreach (Uebernahme::offen(Uebernahme::$personen) as $login => $p) {
             $o .= '<section class="card tk-uebernahme" id="' . tk_h(Uebernahme::anker((string)$login)) . '"><h2>' . tk_h($p['name']) . ' fehlt heute ' . self::tag(count($p['aufgaben']) . ' offen', 'warn') . '</h2>' . self::form('uebernehmen', [])
@@ -327,6 +374,7 @@ final class Ansicht {
         }
         if ($kein && $plaetze && $mein) $o .= '<p class="muted">Ohne Arbeitsplatz erscheinen nur Aufgaben für alle und für Ihre Funktionen.</p>';
 
+        if (!$oben) $o .= $auftraege;
         // Abläufe (mehrere Schritte nacheinander): fällige Schritte und Durchgänge, die auf ein Datum warten
         $ab = Ablaeufe::meine($pv['platz'], $fids);
         if ($ab) {
@@ -1768,6 +1816,14 @@ final class Ansicht {
         $platzAufgaben = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM aufgaben WHERE aktiv = 1 AND art = \'platz\'')->fetchColumn();
         if (!array_filter($filter['plaetze']) && $platzAufgaben > 0) {
             $out[] = ['titel' => 'Arbeitsplatz für heute wählen', 'text' => 'Dann erscheinen die Aufgaben des Arbeitsplatzes.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => self::u('/')];
+        }
+        // Aufträge und Nachrichten: Die Startseite zeigt sie einzeln (Feld „auftraege“), hier nur für den Zähler am Menü.
+        $auf = Auftraege::fuer(self::$login, Uebernahme::$personen);
+        if ($auf) {
+            $zahl = count(array_filter($auf, static fn($a) => $a['stufe'] !== ''));
+            $err = in_array('err', array_column($auf, 'stufe'), true);
+            array_unshift($out, ['titel' => count($auf) === 1 ? '1 Auftrag oder Nachricht für Sie' : count($auf) . ' Aufträge und Nachrichten für Sie', 'text' => $err ? 'Etwas ist überfällig' : '', 'marke' => $err ? 'überfällig' : 'offen',
+                'stufe' => $err ? 'err' : ($zahl > 0 ? 'warn' : ''), 'zahl' => $zahl, 'ton' => true, 'auftraege' => true, 'link' => self::u('/') . '#auftraege']);
         }
         if ($stand['gesamt'] > 0) {
             $out[] = ['titel' => $stand['offen'] === 0 ? 'Meine Aufgaben' : ($stand['offen'] === 1 ? '1 Aufgabe zu erledigen' : $stand['offen'] . ' Aufgaben zu erledigen'), 'text' => ($pv['platz'] > 0 ? ($plaetze[$pv['platz']] ?? '') . ' · ' : '') . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' erledigt',

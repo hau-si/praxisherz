@@ -273,6 +273,7 @@ final class Web {
         // „Akte öffnen“ aus Modulseiten: JSON mit der CSRF-Marke des Moduls (die Seite kennt nur diese).
         if ($r->path === '/arbeitsplatz/akte' && !$get) return $this->akteOeffnen($r);
         if ($r->path === '/patienten/karte' && !$get) return $this->patientenKarte($r);
+        if ($r->path === '/patienten/suche' && !$get) return $this->patientenSuche($r);
         if ($r->path === '/arbeitsplatz/stand' && $get) return $this->akteStand($r);
         if (!$get) $this->checkCsrf($r);
 
@@ -415,6 +416,20 @@ final class Web {
     private function patientenWahl(Request $r): Response {
         if (!$this->darfPatienten()) return Response::json(['ok' => false, 'fehler' => 'Für das Verzeichnis fehlt das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
         return Response::json(['ok' => true, 'verzeichnis' => Verzeichnis::stand()['patienten'] > 0, 'treffer' => Verzeichnis::patientWahl($r->get('q', 100), 10)]);
+    }
+
+    /**
+     * Suche links in der Leiste (core.js, auf jeder Seite der Basis und der Module): höchstens sechs Patienten mit Name und Geburtsdatum, nie Telefonnummern.
+     * Der Suchtext steht im Körper der Anfrage, nie in der Adresse; die Antwort nennt nur die Kennung im Verzeichnis. Liest nur. Statt einer CSRF-Marke
+     * (die Module kennen die der Basis nicht) der eigene Kopf X-Praxisherz-Suche: Den kann eine fremde Seite nicht mitschicken.
+     */
+    private function patientenSuche(Request $r): Response {
+        if (($r->headers['x-praxisherz-suche'] ?? '') !== '1' || !in_array($r->headers['sec-fetch-site'] ?? 'same-origin', ['same-origin', 'none'], true)) return Response::json(['ok' => false], 403);
+        if (!$this->darfPatienten()) return Response::json(['ok' => false], 403);
+        $j = json_decode($r->body, true);
+        $q = trim(mb_substr(is_array($j) && is_string($j['q'] ?? null) ? $j['q'] : '', 0, 100));
+        $treffer = mb_strlen($q) < 3 ? [] : Verzeichnis::patientWahl($q, 6);
+        return Response::json(['ok' => true, 'treffer' => array_map(static fn(array $t): array => ['id' => $t['rid'], 'name' => trim($t['nachname'] . ', ' . $t['vorname'], ', '), 'geburt' => $t['geburt']], $treffer)]);
     }
 
     /**
@@ -2346,7 +2361,7 @@ final class Web {
             ['ziel' => 'details[data-menu="praxis"]', 'titel' => 'Praxis: was sich öfter ändert', 'text' => 'Zum Beispiel Öffnungszeiten und Urlaube, das Verzeichnis der Patienten und die Texte für Nachrichten.'],
         ];
         if ($admin) $t[] = ['ziel' => 'a[data-menu-zeigen="einrichtung"]', 'titel' => 'Einrichtung: einmal einstellen', 'text' => 'Ein Klick zeigt hier die Seiten der Einrichtung: Praxisdaten, Benutzer, Arbeitsplätze (die PCs), Drucker, T2med, Datensicherung, Updates und Module. „← Alle Anwendungen“ führt zurück. Nötig zum Start: ein eigenes Konto für jede Person.'];
-        $t[] = ['ziel' => '#menu-suche', 'titel' => 'Suche: der schnellste Weg', 'text' => 'Tippen Sie, was Sie suchen – eine Seite oder eine Einstellung, zum Beispiel „Urlaub“ oder „Drucker“. Mit Strg + K springen Sie von überall hierher.'];
+        $t[] = ['ziel' => '#menu-suche', 'titel' => 'Suche: der schnellste Weg', 'text' => 'Tippen Sie, was Sie suchen – ' . ($this->darfPatienten() ? 'einen Patienten, ' : '') . 'eine Seite oder eine Einstellung, zum Beispiel „Urlaub“ oder „Drucker“. Mit Strg + K springen Sie von überall hierher.'];
         $t[] = ['ziel' => 'a.side-person', 'titel' => 'Mein Konto', 'text' => 'Ihr Name, Passwort, E-Mail-Adresse und Ihre Farbe. Hier melden Sie sich auch ab.'];
         $t[] = ['ziel' => 'a.wechsel', 'titel' => 'Benutzer wechseln', 'text' => 'Übergibt den PC an die nächste Person, ohne etwas zu schließen. So arbeitet jede Person unter ihrem eigenen Namen.'];
         $t[] = ['ziel' => '#erste-schritte', 'titel' => 'Ihr Start: was noch zu tun ist', 'text' => $admin ? 'Diese Liste zeigt die nötigen Einrichtungen. Jede Zeile erklärt unter „Wozu?“, warum sie nötig ist und was Sie dafür brauchen; „Einrichten“ führt direkt hin. Erledigtes hakt Praxisherz selbst ab.'

@@ -80,6 +80,7 @@ const ROUTEN = [
     '/anmelden/code/sms' => [['POST', '/anmelden/code/sms', K_ANGEMELDET, ['ok' => 404]]],
     '/konto/otp' => [],   // Stufe „enroll“ (App einrichten) – die Aufrufe stehen unten bei 'GET /konto/otp' und 'POST /konto/otp'
     '/arbeitsplatz/akte' => [['POST', '/arbeitsplatz/akte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
+    '/patienten/suche' => [['POST', '/patienten/suche', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
     '/patienten/karte' => [['POST', '/patienten/karte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
     '/arbeitsplatz/stand' => [['GET', '/arbeitsplatz/stand', K_ANGEMELDET]],
     // -- Tabelle $routes: jede angemeldete Person --

@@ -29,11 +29,8 @@ final class ZeitAnsicht {
         };
         $um = [(int)Zeiten::einstellung('zeit_um_kommt'), (int)Zeiten::einstellung('zeit_um_geht')];
         if ($um[0] + $um[1] > 0) $o .= '<p class="pe-hin">Umkleidezeit wird dazugerechnet: ' . implode(', ', array_filter([$um[0] > 0 ? $um[0] . ' Min. beim Kommen' : '', $um[1] > 0 ? $um[1] . ' Min. beim Gehen' : ''])) . '.</p>';
-        if ($s['vergessen']) {
-            $v = $s['vergessen'];
-            $o .= '<p class="notice warn">Am ' . Personal::d($v['tag']) . ' fehlt Ihre Abmeldung. '
-                . (Zeiten::selbstErlaubt($v['tag']) ? '<a href="' . pe_h(Ansicht::u('/', ['monat' => substr($v['tag'], 0, 7), 'z' => $v['id']])) . '#zeit-form">Jetzt nachtragen</a>' : 'Bitte der Praxisleitung Bescheid geben.') . '</p>';
-        }
+        // Wer es selbst eintragen darf, bekommt darüber die Karte „Arbeitszeit bestätigen“ (luecken).
+        if (($v = $s['vergessen']) && !Zeiten::selbstErlaubt($v['tag']) && !self::r('zeiten')) $o .= '<p class="notice warn">Am ' . Personal::d($v['tag']) . ' fehlt Ihre Abmeldung. Bitte der Praxisleitung Bescheid geben.</p>';
         if ($heute && $s['stand'] !== 'aus') {
             $arbeit = $heute['anwesend'] - $heute['pause'];
             $grenze = Zeiten::jugend($m, Zeiten::heute()) ? 480 : 600;
@@ -47,6 +44,29 @@ final class ZeitAnsicht {
             }
         }
         return $o . '</section>';
+    }
+
+    /** Karte „Arbeitszeit bestätigen“ auf „Mein Bereich“: „Gehen“ vergessen oder ein ganzer Tag ohne Zeit (Stempelluecken), mit einem Tipp erledigt. */
+    public static function luecken(array $m): string {
+        $alle = Stempelluecken::offene($m, self::r('zeiten'));
+        if (!$alle) return '';
+        $ziel = Ansicht::u('/');
+        $o = '<section class="card pe-luecken" id="luecken"><h2>Arbeitszeit bestätigen</h2><ul class="pe-liste">';
+        foreach (array_slice($alle, 0, 4) as $l) {
+            $geht = $l['art'] === 'geht';
+            $tipp = Stempelluecken::tippbar($l);
+            // Pause ohne Ende: das Feld nennt den Anfang, das Ende trägt die Person ein
+            $pausen = $geht && $l['offen'] !== '' ? ltrim($l['pausen'] . ', ', ', ') . preg_replace('/^.*?(\d\d:\d\d).*$/', '$1-', $l['offen']) : $l['pausen'];
+            $o .= '<li><div><strong>' . pe_h(Stempelluecken::text($l)) . '</strong>' . (Zeiten::ohneAntrag($l['tag']) ? '' : '<small class="pe-klein">Für diesen Tag gibt die Praxisleitung Ihre Angabe noch frei.</small>') . '</div><div class="pe-luecke-wahl">'
+                . ($tipp ? Ansicht::form('zeit-luecke', ['schluessel' => $l['schluessel']], 'inline', $ziel) . '<button class="secondary mit-icon" type="submit">' . Ansicht::ico('ok') . pe_h(Stempelluecken::knopf($l)) . '</button></form>' : '')
+                . (!$geht && self::r('urlaub') ? '<a class="button secondary" href="' . pe_h(Ansicht::u('/urlaub', ['neu' => 1, 'von' => $l['tag'], 'bis' => $l['tag']])) . '">Ich war nicht da</a>' : '')
+                . '<details class="pe-luecke-andere"' . (!$tipp && count($alle) === 1 ? ' open' : '') . '><summary class="button secondary">' . ($tipp ? 'Andere Zeit' : 'Zeit eintragen') . '</summary>'
+                . Ansicht::form($geht ? 'zeit-aendern' : 'zeit-nachtragen', ['id' => $l['id'], 'ma' => $m['id'], 'tag' => $l['tag']] + ($geht ? ['kommt' => $l['kommt']] + ($l['offen'] === '' ? ['pausen' => $l['pausen']] : []) : []), 'pe-form', $ziel) . '<div class="pe-felder">'
+                . ($geht ? '' : Ansicht::feld('Kommen', 'kommt', $l['kommt'], 'time', ' required')) . Ansicht::feld('Gehen', 'geht', $l['geht'], 'time', ' required')
+                . ($geht && $l['offen'] === '' ? '' : Ansicht::feld('Pausen', 'pausen', $pausen, 'text', ' maxlength="200" placeholder="12:00-12:30"' . ($l['offen'] !== '' ? ' required' : '')))
+                . Ansicht::feld('Grund', 'grund', $geht ? Stempelluecken::GRUND_GEHT : Stempelluecken::GRUND_TAG, 'text', ' required minlength="3" maxlength="' . Zeiten::GRUND_ANTRAG . '"') . '</div><button class="secondary" type="submit">Eintragen</button></form></details></div></li>';
+        }
+        return $o . '</ul>' . (count($alle) > 4 ? '<p class="pe-hin">Danach noch ' . (count($alle) - 4) . ' weitere.</p>' : '') . '<p class="pe-hin">Ohne Ihren Tipp wird nichts eingetragen. Ihre Angabe steht mit dem Grund im Protokoll.' . (in_array('tag', array_column($alle, 'art'), true) && !self::r('urlaub') ? ' Waren Sie an einem Tag nicht da, sagen Sie es bitte der Praxisleitung; sie trägt die Abwesenheit ein.' : '') . '</p></section>';
     }
 
     /** Heute in Zahlen und die eigene Woche mit Ist und Soll. */
@@ -637,8 +657,11 @@ final class ZeitAnsicht {
     public static function stempelInfo(?array $m, string $csrf, string $meldung = ''): ?array {
         if (!$m || !$m['aktiv'] || (int)$m['zeit'] !== 1 || !Zeiten::an()) return null;
         $s = Zeiten::stand((int)$m['id']);
+        // „luecke“: gestern nicht ausgestempelt o. Ä.; die Basis fragt nach der Anmeldung einmal mit dem Vorschlag aus dem Dienstplan.
+        $l = Stempelluecken::offene($m, self::r('zeiten'))[0] ?? null;
+        $luecke = $l ? ['luecke' => ['schluessel' => $l['schluessel'], 'text' => Stempelluecken::text($l), 'ja' => Stempelluecken::tippbar($l) ? Stempelluecken::knopf($l) : '', 'link' => Ansicht::u('/') . '#luecken']] : [];
         // „meldung“: gerade eben von selbst gestempelt (Mitarbeiterkarte); die Basis zeigt den Satz einmal an.
-        return ($meldung !== '' ? ['meldung' => mb_substr($meldung, 0, 120)] : []) + ['stand' => $s['stand'], 'seit' => $s['seit'] > 0 ? Zeiten::uhr($s['seit']) : '', 'fragen_an' => Zeiten::einstellung('zeit_fragen_an') === '1', 'fragen_ab' => Zeiten::einstellung('zeit_fragen_ab') === '1',
+        return $luecke + ($meldung !== '' ? ['meldung' => mb_substr($meldung, 0, 120)] : []) + ['stand' => $s['stand'], 'seit' => $s['seit'] > 0 ? Zeiten::uhr($s['seit']) : '', 'fragen_an' => Zeiten::einstellung('zeit_fragen_an') === '1', 'fragen_ab' => Zeiten::einstellung('zeit_fragen_ab') === '1',
             'ziel' => pe_basis() . '/stempeln', 'marke' => self::marke($csrf)];
     }
 
@@ -650,10 +673,12 @@ final class ZeitAnsicht {
         $out = [];
         if ($m && (int)$m['zeit'] === 1) {
             $s = Zeiten::stand((int)$m['id']);
-            if ($v = $s['vergessen']) {
-                $selbst = Zeiten::selbstErlaubt((string)$v['tag']);
-                $out[] = ['titel' => 'Abmeldung fehlt', 'text' => 'Am ' . Personal::d($v['tag']) . ' wurde „Gehen“ nicht gestempelt.' . ($selbst ? '' : ' Bitte der Praxisleitung Bescheid geben.'), 'marke' => $selbst ? 'nachtragen' : 'Zeiten', 'stufe' => 'err', 'zahl' => 1,
-                    'link' => $selbst ? Ansicht::u('/', ['monat' => substr((string)$v['tag'], 0, 7), 'z' => $v['id']]) . '#zeit-form' : Ansicht::u('/')];
+            if ($l = Stempelluecken::offene($m, self::r('zeiten'))) {
+                $geht = in_array('geht', array_column($l, 'art'), true);
+                $out[] = ['titel' => $geht ? 'Abmeldung fehlt' : 'Arbeitszeit fehlt', 'text' => Stempelluecken::text($l[0]) . (count($l) > 1 ? ' Dazu ' . (count($l) - 1) . (count($l) === 2 ? ' weiterer Tag.' : ' weitere Tage.') : ''), 'marke' => 'bestätigen', 'stufe' => $geht ? 'err' : 'warn', 'zahl' => count($l),
+                    'link' => Ansicht::u('/') . '#luecken'];
+            } elseif (($v = $s['vergessen']) && !Zeiten::selbstErlaubt((string)$v['tag']) && !self::r('zeiten')) {
+                $out[] = ['titel' => 'Abmeldung fehlt', 'text' => 'Am ' . Personal::d($v['tag']) . ' wurde „Gehen“ nicht gestempelt. Bitte der Praxisleitung Bescheid geben.', 'marke' => 'Zeiten', 'stufe' => 'err', 'zahl' => 1, 'link' => Ansicht::u('/')];
             }
             if ($ab = Zeiten::antraegeAbgelehnt((int)$m['id'])) $out[] = ['titel' => count($ab) === 1 ? 'Zeitkorrektur abgelehnt' : count($ab) . ' Zeitkorrekturen abgelehnt', 'text' => 'Betrifft den ' . Personal::d((string)$ab[0]['tag']) . '. Die Zeit bleibt, wie sie war.',
                 'marke' => 'ansehen', 'stufe' => 'warn', 'zahl' => count($ab), 'link' => Ansicht::u('/', ['monat' => substr((string)$ab[0]['tag'], 0, 7)])];

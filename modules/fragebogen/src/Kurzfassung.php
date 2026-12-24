@@ -81,7 +81,8 @@ final class Kurzfassung {
 
     /**
      * Zeilen der Kurzfassung. gross = Allergien und Warnzeichen (schon in Großschrift), normal = Übriges. Beides leer: nichts Hervorgehobenes.
-     * @return array{gross:list<string>, normal:list<string>}
+     * warn = die Warnzeichen einzeln, wie geschrieben.
+     * @return array{gross:list<string>, normal:list<string>, warn:list<string>}
      */
     public static function zeilen(array $bogen, array $inhalt): array {
         $antworten = (array)($inhalt['antworten'] ?? []);
@@ -127,7 +128,13 @@ final class Kurzfassung {
         foreach (['allergie' => 'Allergien', 'warnzeichen' => 'Warnzeichen'] as $art => $wort) if ($oben[$art]) $gross[] = mb_strtoupper($wort . ': ' . implode('; ', array_unique($oben[$art])), 'UTF-8');
         if ($blut) array_unshift($normal, 'Mögliche Blutverdünner (aus der Medikamentenangabe): ' . implode(', ', array_unique($blut)));
         if ($zwei[0] >= 2 && $zwei[0] === $zwei[1]) $normal[] = 'Zwei-Fragen-Test (Stimmung): ' . ($zwei[0] === 2 ? 'beide' : 'alle') . ' Fragen mit Ja beantwortet';
-        return ['gross' => $gross, 'normal' => $normal];
+        return ['gross' => $gross, 'normal' => $normal, 'warn' => array_values(array_unique($oben['warnzeichen']))];
+    }
+
+    /** Nur die Warnzeichen (Warnzeichen.php). @return list<string> */
+    public static function warnzeichen(array $bogen, array $inhalt): array {
+        foreach ($bogen['bausteine'] ?? [] as $b) if (($b['arzt'] ?? '') === 'warnzeichen') return self::zeilen($bogen, $inhalt)['warn'];
+        return [];
     }
 
     /** Erste Zeilen des Akteneintrags, '' = nichts Hervorgehobenes. $je > 0: jede Zeile höchstens so lang, mit Vermerk. */

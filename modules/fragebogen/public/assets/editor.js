@@ -752,7 +752,8 @@
       }
       if (b.typ === 'janein' && b.arzt && b.arzt !== 'zweifragen') kArzt.innen.appendChild(haken('bei „Nein“ statt bei „Ja“', b.arzt_nein, function (v) { if (v) b.arzt_nein = true; else delete b.arzt_nein; }));
       kArzt.innen.appendChild(el('p', 'muted klein breit', b.arzt === 'blutverduenner' ? 'Bekannte Namen (z. B. Marcumar, Eliquis, ASS) stehen als „Mögliche Blutverdünner“ oben. Schreibfehler werden nicht erkannt.'
-        : (b.arzt === 'zweifragen' ? 'Bitte bei beiden Fragen des Tests einstellen.' : 'Steht ganz oben in Praxisherz, im PDF und im Akteneintrag. Die Antwort selbst bleibt darunter unverändert.')));
+        : (b.arzt === 'zweifragen' ? 'Bitte bei beiden Fragen des Tests einstellen.' : 'Steht ganz oben in Praxisherz, im PDF und im Akteneintrag. Die Antwort selbst bleibt darunter unverändert.'
+          + (b.arzt === 'warnzeichen' ? ' Der Fragebogen steht rot ganz oben und auf der Startseite, bis eine Ärztin oder ein Arzt „Gesehen“ tippt. Unter der Frage liest der Patient: „Im Notfall rufen Sie bitte 112. Ihre Antworten werden nicht sofort gelesen.“' : ''))));
       }
       var kAkte = klapp(b, 'akte', 'Eintrag in T2med', akteStand(b), b.eintrag);
       var extraInnen = kAkte.innen;

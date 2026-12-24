@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.13.0
+ * Version: 0.14.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -24,6 +24,8 @@
  * Bewerbungsformular. Angaben und bis zu drei PDFs verschlüsselt der Browser; gespeichert wird nur Geheimtext, bis der Praxisserver abholt
  * (POST /?rest_route=/praxisherz/v1/bewerbungen, unterschrieben wie oben), höchstens 14 Tage.
  *
+ * Urlaubshinweis in der Online-Anfrage (ab 0.14.0): Ist die Praxis mehrere Tage zu oder beginnt der Urlaub in höchstens drei Tagen, steht das
+ * oben im Formular und in der Bestätigung, mit Vertretung und dem Tag, ab dem sich die Praxis meldet. Gerechnet wird im Browser (Seitencache).
  * Texte und Anzeige (ab 0.12.0): Überschriften, Beschriftungen, Einwilligungen und der Platz des Kastens kommen vom Praxisserver (Praxisherz →
  * Homepage → Einstellungen → Texte). Hier wird alles erneut geprüft (nur reiner Text, begrenzte Länge); was fehlt oder ungültig ist, steht im
  * Standardtext aus PRAXISHERZ_TEXTE. Angaben am Kurzcode gehen vor. In WordPress bleiben nur Schlüssel, Signaturschlüssel und der Schalter für die
@@ -38,7 +40,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.13.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.14.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -1008,6 +1010,66 @@ function praxisherz_anfrage_termin_link(string $url, string $klasse): string {
 }
 
 /**
+ * Mehrtägige Schließungen für die Online-Anfrage (ab 0.14.0), aus den Praxisurlauben und den Tagen der Öffnungszeiten, die der Praxisserver überträgt.
+ * Welche gerade gilt, entscheidet anfrage.js mit dem heutigen Datum: Die Seite kann aus einem Zwischenspeicher kommen.
+ * p: [{von, bis, u = Urlaub, v: [{von, bis, p: [[Name, Telefon], …]}]}]; offen: Wochentage mit Sprechzeit (1 = Montag … 7, '' = unbekannt);
+ * zu und auf: einzelne Tage, die davon abweichen. Leer = nichts eingetragen.
+ */
+function praxisherz_anfrage_pausen(string $heute): array {
+    $oe = get_option('praxisherz_oeffnung', null);
+    $tage = is_array($oe) && is_array($oe['tage'] ?? null) ? $oe['tage'] : [];
+    $offen = '';
+    foreach (array_keys(PRAXISHERZ_OEFFNUNG_TAGE) as $i => $t) if (!empty($oe['woche'][$t])) $offen .= (string)($i + 1);
+    $zu = $auf = [];
+    foreach ($tage as $d => $t) {
+        if ($d < $heute) continue;
+        if (empty($t['zeiten'])) $zu[] = $d; elseif (strpos($offen, date('N', (int)strtotime($d . ' 12:00'))) === false) $auf[] = $d;
+    }
+    $plus = static function (string $d, int $n): string { return date('Y-m-d', (int)strtotime($d . ' 12:00 +' . $n . ' days')); };
+    $l = [];
+    $urlaube = get_option('praxisherz_urlaube', []);
+    foreach (is_array($urlaube) ? $urlaube : [] as $u) if ($u['bis'] >= $heute) $l[] = ['von' => $u['von'], 'bis' => $u['bis'], 'u' => 1, 'praxen' => $u['vertretung']];
+    // Andere ganztägige Schließungen (Fortbildung …): aufeinanderfolgende Tage mit demselben Grund; Feiertage allein sind keine.
+    $lauf = null;
+    foreach ($tage as $d => $t) {
+        $gilt = empty($t['zeiten']) && empty($t['feiertag']);
+        foreach ($l as $x) if (!empty($x['u']) && $d >= $x['von'] && $d <= $x['bis']) $gilt = false;
+        if ($gilt && $lauf !== null && $l[$lauf]['grund'] === $t['grund'] && $plus($l[$lauf]['bis'], 1) === $d) { $l[$lauf]['bis'] = $d; continue; }
+        $lauf = null;
+        if ($gilt) { $l[] = ['von' => $d, 'bis' => $d, 'grund' => $t['grund'], 'praxen' => []]; $lauf = count($l) - 1; }
+    }
+    usort($l, static function ($a, $b) { return strcmp($a['von'] . $a['bis'], $b['von'] . $b['bis']); });
+    $pausen = [];
+    foreach ($l as $x) {
+        $n = count($pausen) - 1;
+        // Zwei Einträge ohne Praxistag dazwischen sind für Patienten eine Pause.
+        $nah = false;
+        if ($n >= 0) {
+            $nah = true;
+            for ($d = $plus($pausen[$n]['bis'], 1), $i = 0; $d < $x['von'] && $nah; $d = $plus($d, 1), $i++) $nah = $i < 14 && $offen !== '' && !in_array($d, $auf, true) && (in_array($d, $zu, true) || strpos($offen, date('N', (int)strtotime($d . ' 12:00'))) === false);
+        }
+        if ($nah) { $pausen[$n]['bis'] = max($pausen[$n]['bis'], $x['bis']); $pausen[$n]['u'] = max($pausen[$n]['u'], $x['u'] ?? 0); $pausen[$n]['praxen'] = array_merge($pausen[$n]['praxen'], $x['praxen']); }
+        else $pausen[] = ['von' => $x['von'], 'bis' => $x['bis'], 'u' => $x['u'] ?? 0, 'praxen' => $x['praxen']];
+    }
+    $o = [];
+    foreach ($pausen as $x) {
+        if ($x['bis'] < $heute || $x['von'] === $x['bis'] || count($o) >= 12) continue;
+        // Vertretung je Tag (kann im Urlaub wechseln); ohne Angabe je Tag gilt die Liste des Urlaubs für die ganze Zeit.
+        $v = [];
+        for ($d = max($x['von'], $heute), $i = 0; $d <= $x['bis'] && $i < 120; $d = $plus($d, 1), $i++) {
+            $praxen = [];
+            foreach ($tage[$d]['vertretung'] ?? [] as $w) $praxen[] = [$w['name'], (string)($w['telefon'] ?? '')];
+            if (!$praxen) continue;
+            $e = count($v) - 1;
+            if ($e >= 0 && $v[$e]['p'] === $praxen) $v[$e]['bis'] = $d; else $v[] = ['von' => $d, 'bis' => $d, 'p' => $praxen];
+        }
+        if (!$v && $x['praxen']) $v[] = ['von' => $x['von'], 'bis' => $x['bis'], 'p' => array_map(static function ($w) { return [$w['name'], $w['telefon']]; }, array_slice($x['praxen'], 0, 6))];
+        $o[] = ['von' => $x['von'], 'bis' => $x['bis'], 'u' => $x['u'], 'v' => $v];
+    }
+    return $o ? ['p' => $o, 'offen' => $offen, 'zu' => $zu, 'auf' => $auf] : [];
+}
+
+/**
  * Formular der Online-Anfrage (ab 0.8.0: Kacheln zum Ankreuzen, mehrere Anliegen in einer Anfrage, mehrere Überweisungen).
  * Name, Geburtsdatum und Telefon stehen nur einmal da; „Weiteres Anliegen“ nach dem Absenden behält sie.
  */
@@ -1022,8 +1084,11 @@ function praxisherz_anfrage_formular(string $p): string {
         return '<label class="ph-af-feld" for="' . esc_attr($p . '-' . $name) . '">' . esc_html($label) . '</label><input id="' . esc_attr($p . '-' . $name) . '" name="' . esc_attr($name) . '" ' . $attr . '>';
     };
     $einzeln = count($arten) === 1 && $termin === '';
+    $pausen = praxisherz_anfrage_pausen((string)(function_exists('wp_date') ? wp_date('Y-m-d') : date('Y-m-d')));
+    $urlaub = $pausen ? '<div class="ph-af-urlaub" data-pausen="' . esc_attr((string)wp_json_encode($pausen, PRAXISHERZ_JSON_ATTRIBUT)) . '" hidden></div>' : '';
     $o = '<div class="ph-anfrage" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($a['schluessel']) . '"'
         . praxisherz_anfrage_js_texte(['senden' => 'af_senden', 'mehrere' => 'af_senden_mehrere', 'wahl' => 'af_wahl', 'fehler' => 'af_fehler']) . '>'
+        . $urlaub
         . '<div class="ph-af-kacheln' . ($einzeln ? ' ph-af-einzeln' : '') . (count($arten) + ($termin !== '' ? 1 : 0) === 1 ? ' ph-af-eine' : '') . '">'
         . ($arten && !$einzeln ? '<p class="ph-af-frage">' . esc_html(praxisherz_text('af_frage')) . ' <span>' . esc_html(praxisherz_text('af_frage_klein')) . '</span></p>' : '');
     if ($termin !== '') $o .= praxisherz_anfrage_termin_link($termin, 'ph-af-kachel ph-af-termin');

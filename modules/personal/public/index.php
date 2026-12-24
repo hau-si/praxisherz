@@ -105,10 +105,12 @@ try {
         $marke = (string)($_SERVER['HTTP_X_PRAXISHERZ_STEMPEL'] ?? '');
         if ($fremd || $k->csrf() === '' || !hash_equals(ZeitAnsicht::marke($k->csrf()), $marke)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $d = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 200), true);
-        $art = is_array($d) && in_array($d['art'] ?? '', ['kommt', 'geht'], true) ? $d['art'] : '';
+        $art = is_array($d) && in_array($d['art'] ?? '', ['kommt', 'geht', 'luecke'], true) ? $d['art'] : '';
         $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
         if ($art === '' || !$ich || !$ich['aktiv']) $json(['error' => 'Stempeln nicht möglich.'], 422);
         try {
+            // „17:00 stimmt“: genau der angezeigte Vorschlag, sonst nichts (Stempelluecken)
+            if ($art === 'luecke') $json(['ok' => true, 'stand' => Zeiten::stand((int)$ich['id'])['stand'], 'text' => PraxisherzPersonal\Stempelluecken::bestaetigen($ich, is_string($d['schluessel'] ?? null) ? $d['schluessel'] : '', $wer, $r['zeiten'])]);
             $s = Zeiten::stempeln($ich, $art, $art === 'kommt' ? 'anmeldung' : 'abmeldung');
         } catch (InvalidArgumentException $e) {
             $json(['error' => $e->getMessage()], 422);
@@ -368,6 +370,10 @@ try {
                     $art = (string)($_POST['art'] ?? '');
                     if (!in_array($art, ['kommt', 'geht', 'pause', 'weiter'], true)) throw new InvalidArgumentException('Unbekannte Aktion.');
                     pe_weiter($base . '/#uhr', '', '', Zeiten::stempeln($ich, $art)['text']);
+                case 'zeit-luecke':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    if (!$ich || !$ich['aktiv']) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
+                    pe_weiter($base . '/#luecken', '', '', PraxisherzPersonal\Stempelluecken::bestaetigen($ich, is_string($_POST['schluessel'] ?? null) ? $_POST['schluessel'] : '', $wer, $r['zeiten']));
                 case 'zeit-aendern':
                 case 'zeit-nachtragen':
                 case 'zeit-loeschen':

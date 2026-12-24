@@ -18,7 +18,7 @@ final class Uebersicht {
             $db->exec("CREATE INDEX IF NOT EXISTS einladungen_geb ON einladungen (geburtsdatum)");
             $db->exec("CREATE INDEX IF NOT EXISTS einladungen_nummer ON einladungen (ltrim(nummer, '0'))");
         } catch (\PDOException) { /* gerade gesperrt: dieses Mal ohne */ }
-        $s = $db->prepare("SELECT id, titel, name, geburtsdatum, nummer, status, wege, erstellt, erstellt_von, ausgefuellt, abgelegt, abgelegt_von, geaendert, geb_ok, archiviert FROM einladungen
+        $s = $db->prepare("SELECT id, titel, name, geburtsdatum, nummer, status, wege, erstellt, erstellt_von, ausgefuellt, abgelegt, abgelegt_von, geaendert, geb_ok, archiviert, warn FROM einladungen
             WHERE (ltrim(nummer, '0') = ? OR geburtsdatum = ?) AND vertretung = '' ORDER BY erstellt DESC LIMIT 500");
         $s->execute([$patient['nummer'] ?: '-', $patient['geburtsdatum'] ?: '-']);
         return array_values(array_filter($s->fetchAll(), static fn(array $e): bool => \PraxisherzKarte::passt($patient, ['nummer' => $e['nummer'], 'nachname' => $e['name'], 'geburtsdatum' => $e['geburtsdatum']])));
@@ -39,6 +39,8 @@ final class Uebersicht {
             };
             $laeuft = in_array($st, ['neu', 'offen', 'ausgefuellt'], true) && !(int)$e['archiviert'];
             if (!$laeuft && $st === 'ausgefuellt') [$stand, $stufe, $text] = ['ausgefüllt', 'ok', ''];
+            // Warnzeichen, die noch niemand gesehen hat: immer oben, auch aus Akte und Archiv
+            if ((int)$e['warn'] === Warnzeichen::OFFEN && $r['lesen']) [$laeuft, $stand, $stufe] = [true, 'Warnzeichen ansehen', 'err'];
             $z = \PraxisherzKarte::eintrag($zeit, preg_match('/bogen|formular|anmeldung/iu', (string)$e['titel']) ? (string)$e['titel'] : 'Fragebogen ' . $e['titel'], ['text' => $text, 'stand' => $stand, 'stufe' => $stufe, 'symbol' => 'checkliste',
                 'link' => $base . '/?reiter=' . Einladungen::reiter($st, (int)$e['archiviert']) . '&id=' . rawurlencode((string)$e['id']), 'bereich' => 'Fragebögen']);
             if ($laeuft) $offen[] = $z; else $verlauf[] = $z;

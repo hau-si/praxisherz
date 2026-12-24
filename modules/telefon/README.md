@@ -91,6 +91,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Tischtelefon vom PC bedienen:** Anruf am PC annehmen und auflegen, soweit das Telefon es kann (Probe je Telefon in den Einstellungen).
 - **Rückruf aus der Warteschlange (Vorgabe aus):** Wer länger wartet, kann mit der 5 einen Rückruf wünschen; er steht sofort bei den Anliegen.
 - **Patientenübersicht aus T2med:** ein Klick in der Akte öffnet die Übersicht des Patienten (Aufruf „Patientenübersicht“, FHIR oder GDT).
+- **Aufgabe in der Übersicht des Patienten:** Ein Tipp auf Rezept, Überweisung, Rückruf, Termin oder Sonstiges genügt; der Eintrag steht gleich richtig einsortiert unter „Anliegen“ (für heute, wenn nichts anderes gewählt ist).
 - **Anrufe:** Live-Übersicht (wer wartet, wer telefoniert), per Klick wählen über das eigene Telefon.
 - **Letzte Anrufer (Seite „Anrufe“):** Wer hat heute angerufen – angenommen, auf Band, leere Aufnahme, hat aufgelegt oder kam nicht durch. Mit Namen, wenn
   die Nummer zu genau einem Patienten oder festen Eintrag gehört; Akte und Rückruf je ein Klick. Interne Anrufe, Faxe und eigene Anrufe stehen dort nicht.

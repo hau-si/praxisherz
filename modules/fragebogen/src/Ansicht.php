@@ -14,7 +14,7 @@ final class Ansicht {
         'muster' => 'Mitgelieferte Muster hinzugefügt (ausgeschaltet; bitte prüfen und einschalten).', 'sprache-deepl' => 'Mit DeepL übersetzt. Bitte prüfen und bei Bedarf verbessern.',
         'sprache' => 'Sprachfassung gespeichert.', 'sprache-weg' => 'Sprachfassung gelöscht.',
         'archiviert' => 'Ins Archiv gelegt.', 'zurueckgeholt' => 'Aus dem Archiv zurückgeholt.', 'gedruckt' => 'Der QR-Code wird auf dem Bondrucker gedruckt.',
-        'pad-weg' => 'Der QR-Code wird vom Pad genommen.',
+        'pad-weg' => 'Der QR-Code wird vom Pad genommen.', 'warn-gesehen' => 'Warnzeichen als gesehen vermerkt.', 'warn-zurueck' => 'Zurückgenommen: Das Warnzeichen steht wieder ganz oben.',
         'tablet' => 'Der Fragebogen erscheint gleich auf dem Tablet. Der Patient tippt dort sein Geburtsdatum ein und füllt ihn aus.',
         'tablet-fern' => 'Der Fragebogen liegt für das Tablet bereit. Das Tablet hat sich zuletzt aber nicht gemeldet – bitte prüfen, ob es eingeschaltet ist und die Tablet-Seite zeigt.',
         'tablet-weg' => 'Der Fragebogen wird vom Tablet genommen.', 'tablet-neu' => 'Tablet angelegt. Bitte jetzt mit dem Tablet den QR-Code scannen.',
@@ -35,8 +35,8 @@ final class Ansicht {
     private const SYMBOLE = ['liste' => 'liste', 'dok' => 'pdf', 'zahn' => 'einstellungen', 'dreh' => 'aktualisieren', 'druck' => 'drucken', 'sms' => 'sms', 'mail' => 'mail', 'auge' => 'ansehen', 'hoch' => 'hoch', 'muell' => 'loeschen', 'plus' => 'plus', 'stift' => 'bearbeiten', 'haken' => 'haken', 'zurueck' => 'rueckgaengig', 'export' => 'herunter', 'sprache' => 'sprache', 'import' => 'export', 'archiv' => 'archiv', 'pad' => 'pad', 'bild' => 'qr', 'stern' => 'stern', 'tablet' => 'bildschirm', 'statistik' => 'statistik'];
 
     public static string $csrf = '';
-    /** @var array{start:bool,einladen:bool,lesen:bool,loeschen:bool,vorlagen:bool,bewertung:bool,scores:bool,admin:bool} */
-    public static array $r = ['start' => true, 'einladen' => false, 'lesen' => false, 'loeschen' => false, 'vorlagen' => false, 'bewertung' => false, 'scores' => false, 'admin' => false];
+    /** @var array{start:bool,einladen:bool,lesen:bool,loeschen:bool,vorlagen:bool,bewertung:bool,scores:bool,admin:bool,warnzeichen:bool} */
+    public static array $r = ['start' => true, 'einladen' => false, 'lesen' => false, 'loeschen' => false, 'vorlagen' => false, 'bewertung' => false, 'scores' => false, 'admin' => false, 'warnzeichen' => false];
     /** Tablets der Praxis (Tablets::liste()), für die Knöpfe „Ans Tablet“. */
     public static array $tablets = [];
     /** Bondrucker zugeordnet (Einrichtung → Drucker)? */
@@ -207,11 +207,52 @@ final class Ansicht {
         return $o !== '' ? '<span class="vg-aktionen">' . $o . '</span>' : '';
     }
 
-    private static function spalte(string $reiter, string $aktiv, array $zaehler): string {
+    /** Bögen mit Warnzeichen, die noch keine Ärztin und kein Arzt gesehen hat: in jedem Reiter ganz oben, auch wenn sie schon abgelegt oder im Archiv sind. */
+    private static function warnliste(\PraxisherzModul $k, string $aktiv): string {
+        $o = '';
+        foreach (Warnzeichen::offene() as $e) {
+            $t = Warnzeichen::text($k, $e);
+            $o .= '<div class="vg-zeile rot' . ($e['id'] === $aktiv ? ' aktiv' : '') . '"><a class="vg-zeile-kopf" href="' . fb_h(self::u('/', ['reiter' => Einladungen::reiter((string)$e['status'], (int)$e['archiviert'], (string)$e['vertretung']), 'id' => $e['id']])) . '"'
+                . ($e['id'] === $aktiv ? ' aria-current="true"' : '') . '><span><strong>' . fb_h($e['name']) . '</strong><b class="fb-warntext">' . fb_h($t !== '' ? $t : 'Bitte öffnen') . '</b><small>' . fb_h($e['titel'] . ' · ' . self::wann((int)$e['ausgefuellt'])
+                . ($e['status'] === 'abgelegt' ? ' · schon in der Akte' : '')) . '</small></span></a></div>';
+        }
+        return $o === '' ? '' : '<div class="fb-warnliste" role="region" aria-label="Warnzeichen, noch nicht gesehen"><h3>' . self::ico('warnung') . 'Warnzeichen, noch nicht gesehen</h3>' . $o . '</div>';
+    }
+
+    /** Unter der Kurzfassung: „Gesehen“ für Ärztin und Arzt, danach wer es wann gesehen hat. */
+    private static function warnLeiste(array $e): string {
+        if ((int)$e['warn'] === Warnzeichen::GESEHEN) {
+            // Am Handy steht die Liste weit unten: Der nächste ist von hier aus ein Tipp.
+            $n = self::$r['lesen'] ? Warnzeichen::anzahl() : 0;
+            return '<p class="muted klein" data-fb-warn-gesehen>Warnzeichen gesehen von ' . fb_h((string)$e['warn_von']) . ', ' . fb_h(self::wann((int)$e['warn_zeit'])) . '.</p>'
+                . ($n > 0 ? '<p class="actions"><a class="button secondary mit-icon" href="' . fb_h(self::u('/', ['warn' => '1'])) . '">' . self::ico('warnung') . 'Nächstes Warnzeichen ansehen (' . $n . ')</a></p>' : '');
+        }
+        if ((int)$e['warn'] !== Warnzeichen::OFFEN) return '';
+        if (!self::$r['warnzeichen']) return '<div class="fb-warnleiste"><p><b>Bitte gleich einer Ärztin oder einem Arzt zeigen.</b> Der Fragebogen bleibt ganz oben, bis dort jemand „Gesehen“ tippt.'
+            . (self::$r['admin'] ? '' : ' Wer das darf, legt der Admin unter Einrichtung → Benutzer und Gruppen fest (Recht „Warnzeichen“).') . '</p></div>';
+        return '<div class="fb-warnleiste"><p><b>Noch nicht gesehen.</b> Der Fragebogen bleibt für alle ganz oben, bis Sie hier tippen.</p>' . self::form('warn-gesehen', ['id' => $e['id']]) . '<button class="primary mit-icon">' . self::ico('auge') . 'Gesehen</button></form></div>';
+    }
+
+    /** Gleich nach „Gesehen“: „Rückgängig“ für ein paar Sekunden. */
+    public static function rueckWarn(\PraxisherzModul $k, string $id, string $wer): string {
+        $e = Einladungen::eins($id);
+        $rest = $e && (int)$e['warn'] === Warnzeichen::GESEHEN && $e['warn_von'] === $wer ? $k->rueckRest((int)$e['warn_zeit']) : 0;
+        return $rest > 0 ? $k->rueckLeiste($rest, self::u('/'), ['praxisherz-csrf' => self::$csrf, 'aktion' => 'warn-zurueck', 'id' => $id], 'Warnzeichen als gesehen vermerkt.') : '';
+    }
+
+    private static function spalte(\PraxisherzModul $k, string $reiter, string $aktiv, array $zaehler): string {
         $liste = Einladungen::liste($reiter);
+        $oben = 0;
+        if (self::$r['lesen']) {
+            // Offene Warnzeichen stehen schon ganz oben: weder in der Liste noch in der Zahl am Reiter ein zweites Mal
+            $rest = array_values(array_filter($liste, static fn($e) => (int)$e['warn'] !== Warnzeichen::OFFEN));
+            $oben = count($liste) - count($rest);
+            $liste = $rest;
+            foreach (Warnzeichen::jeReiter() as $r => $n) if (isset($zaehler[$r])) $zaehler[$r] = max(0, $zaehler[$r] - $n);
+        }
         $o = '<aside class="vg-spalte"><div class="vg-kopf"><h2>Fragebögen</h2><span class="vg-kopf-knoepfe">'
             . (self::$r['einladen'] ? '<a class="ib haupt" href="' . fb_h(self::u('/')) . '#einladen" title="Neuen Fragebogen schicken" aria-label="Neuen Fragebogen schicken">' . self::ico('plus') . '</a>' : '')
-            . self::form('abgleich', [], 'inline') . self::ib('dreh', 'Jetzt mit dem Briefkasten abgleichen') . '</form></span></div><nav class="vg-reiter">';
+            . self::form('abgleich', [], 'inline') . self::ib('dreh', 'Jetzt mit dem Briefkasten abgleichen') . '</form></span></div>' . (self::$r['lesen'] ? self::warnliste($k, $aktiv) : '') . '<nav class="vg-reiter">';
         $ablage = [];
         foreach (Einladungen::REITER as $r => $t) {
             if (!self::$r['lesen'] && in_array($r, ['ausgefuellt', 'ohne', 'abgelegt', 'archiv'], true)) continue;
@@ -234,7 +275,7 @@ final class Ansicht {
         $o .= '<div class="vg-liste">';
         // Vorschläge nur für die neuesten Zeilen nachschlagen (große Verzeichnisse); ältere zeigen ihn beim Öffnen
         foreach ($liste as $i => $e) $o .= self::zeile($e, $e['id'] === $aktiv, $reiter, $reiter === 'ohne' && $i < 40 ? FesteLinks::vorschlag($e) : null);
-        if (!$liste) $o .= '<p class="vg-leer">' . fb_h(match ($reiter) { 'ausgefuellt' => 'Keine ausgefüllten Fragebögen.', 'ohne' => 'Alles zugeordnet.', 'verschickt' => 'Keine offenen Einladungen.', 'abgelegt' => 'Noch nichts abgelegt.', 'archiv' => 'Das Archiv ist leer.', default => 'Nichts abgelaufen.' }) . '</p>';
+        if (!$liste) $o .= '<p class="vg-leer">' . fb_h($oben > 0 ? 'Sonst nichts. Die Warnzeichen stehen oben.' : match ($reiter) { 'ausgefuellt' => 'Keine ausgefüllten Fragebögen.', 'ohne' => 'Alles zugeordnet.', 'verschickt' => 'Keine offenen Einladungen.', 'abgelegt' => 'Noch nichts abgelegt.', 'archiv' => 'Das Archiv ist leer.', default => 'Nichts abgelaufen.' }) . '</p>';
         return $o . '</div></aside>';
     }
 
@@ -297,7 +338,7 @@ final class Ansicht {
         $angaben = array_filter(['Vorname' => $s['vorname'], 'Nachname' => $s['nachname'], 'Geburtsdatum' => self::datum($s['geburtsdatum']), 'Geschlecht' => ['w' => 'weiblich', 'm' => 'männlich', 'd' => 'divers'][$s['geschlecht']] ?? '',
             'Anschrift' => trim($s['strasse'] . ', ' . trim($s['plz'] . ' ' . $s['ort']), ', '), 'Handynummer' => $s['handy'], 'E-Mail' => $s['email'], 'Versichert' => Wege::VERSICHERUNG[$s['versicherung']] ?? ''], static fn($x) => $x !== '');
         $o = '<section class="card fb-detail fb-ohne-detail"><div class="fb-detail-kopf"><div><h2>' . fb_h($e['name']) . '</h2><div class="fb-tags">' . ($s['neu'] ? self::tag('neu bei uns') : self::tag('sagt „schon Patient“'))
-            . '</div><p class="muted">' . fb_h($e['titel']) . ' · ' . fb_h(self::wann((int)$e['ausgefuellt'])) . ' über den festen Link ausgefüllt</p></div></div>';
+            . '</div><p class="muted">' . fb_h($e['titel']) . ' · ' . fb_h(self::wann((int)$e['ausgefuellt'])) . ' über den festen Link ausgefüllt</p></div></div>' . Kurzfassung::html($e['bogen'], $inhalt) . self::warnLeiste($e);
         if ($v = FesteLinks::vorschlag($e)) {
             $felder = ['id' => $e['id'], 'vorschlag' => '1'];
             $o .= '<div class="fb-treffer"><p><b>' . fb_h($v['name']) . '</b>, geb. ' . self::datum($v['geburtsdatum']) . ($v['nummer'] !== '' ? ', Nr. ' . fb_h($v['nummer']) : '') . '. Name und Geburtsdatum stimmen überein.</p><div class="fb-aktionen">' . self::form('fest-zuordnen', $felder, ($kz = self::kontaktZeilen(FesteLinks::kontaktVergleich($k, $e, $v))) !== '' ? 'fb-mit-kontakt' : 'inline') . $kz
@@ -313,7 +354,7 @@ final class Ansicht {
             . self::form('fest-zuordnen', ['id' => $e['id'], 'name' => '', 'geburtsdatum' => '', 'nummer' => '']) . '<p data-fb-zuordnen-text role="status" hidden></p><button class="primary mit-icon" hidden>' . self::ico('haken') . '<span>Zuordnen</span></button></form></div>'
             . ($v ? '' : '<p class="muted klein">Noch nicht in T2med? Dort anlegen und den Patienten aufrufen: Dann fragt Praxisherz unter der Patientenkarte, ob dieser Fragebogen dazugehört.</p>');
         $t = Einladungen::einstellungen()['ohne_tage'];
-        return $o . Kurzfassung::html($e['bogen'], $inhalt) . '<h3>Antworten</h3>' . self::antworten($e, $inhalt) . '<p class="muted klein">Ohne Zuordnung wird dieser Fragebogen am ' . date('d.m.Y', (int)$e['ausgefuellt'] + $t * 86400) . ' gelöscht.</p></section>';
+        return $o . '<h3>Antworten</h3>' . self::antworten($e, $inhalt) . '<p class="muted klein">Ohne Zuordnung wird dieser Fragebogen am ' . date('d.m.Y', (int)$e['ausgefuellt'] + $t * 86400) . ' gelöscht' . ((int)$e['warn'] === Warnzeichen::OFFEN ? ', aber nie, bevor das Warnzeichen gesehen ist' : '') . '.</p></section>';
     }
 
     private static function detail(\PraxisherzModul $k, array $e, string $reiter): string {
@@ -338,7 +379,7 @@ final class Ansicht {
                     $o .= '<div class="fb-wert"><b>' . fb_h($er['text']) . '</b><small>' . fb_h($er['titel']) . ($er['stufe'] !== '' ? ' · ' . fb_h($er['stufe']) : '') . '</small></div>';
                 }
             }
-            $o .= '</div>' . Kurzfassung::html($e['bogen'], $inhalt);
+            $o .= '</div>' . Kurzfassung::html($e['bogen'], $inhalt) . self::warnLeiste($e);
             if (FesteLinks::ohneKontakt($e)) $o .= '<p class="fb-warnung">Über den festen Link ausgefüllt. E-Mail, Handynummer und Einwilligungen daraus stimmen nicht mit dem Verzeichnis überein und wurden nicht übernommen.</p>';
             if (($bh = Bekannt::hinweis($e, $inhalt)) !== '') $o .= '<p class="fb-warnung">' . fb_h($bh) . '</p>';
             if (($rv = Rechnungsversand::text($e, $inhalt)) !== '') {
@@ -645,6 +686,8 @@ final class Ansicht {
         $reiter = isset(Einladungen::REITER[$q['reiter'] ?? '']) ? (string)$q['reiter'] : (self::$r['lesen'] ? 'ausgefuellt' : 'verschickt');
         if (!self::$r['lesen'] && in_array($reiter, ['ausgefuellt', 'ohne', 'abgelegt', 'archiv'], true)) $reiter = 'verschickt';
         $e = is_string($q['id'] ?? null) ? Einladungen::eins($q['id']) : null;
+        if (!$e && self::$r['lesen'] && ($q['warn'] ?? '') === '1' && ($w = Warnzeichen::offene())) $e = Einladungen::eins((string)$w[0]['id']);      // von der Startseite: gleich das neueste Warnzeichen
+        if (!$e && self::$r['lesen'] && ($q['warn'] ?? '') === '1' && $meldung === '') $meldung = '<p class="notice" role="status">Zurzeit ist kein Warnzeichen offen.</p>';      // jemand war schneller oder über die Suche
         if ($e && !self::$r['lesen'] && $e['vertretung'] === FesteLinks::MARKE) $e = null;
         // Patientenkarte der Basis (rot mit Herz „T2med“); fragebogen.js zeichnet sie, sobald ein Patient aus T2med im Tab gespeichert ist.
         // Ohne Patienten aus T2med: Auswahl aus dem Telefonbuch oder von Hand (Praxisherz.patientWahl), nur mit Recht zum Einladen.
@@ -653,8 +696,11 @@ final class Ansicht {
             . (self::$r['lesen'] && $zaehler['ohne'] > 0 ? '<div id="fb-wartet" data-offen="' . fb_h($e['id'] ?? '') . '"></div>' : '');
         $eReiter = $e ? Einladungen::reiter($e['status'], (int)$e['archiviert'], (string)$e['vertretung']) : '';
         if ($e) $rechts .= self::detail($k, $e, $eReiter);
+        // Am Handy steht die Liste unter dem Formular: deshalb dort ein Verweis ganz oben
+        elseif (self::$r['lesen'] && ($n = Warnzeichen::anzahl()) > 0) $rechts = '<a class="fb-warnkurz" href="' . fb_h(self::u('/', ['warn' => '1'])) . '">' . self::ico('warnung') . '<span>' . $n . ($n === 1 ? ' Fragebogen' : ' Fragebögen') . ' mit Warnzeichen ansehen</span></a>' . $rechts;
         if (self::$r['einladen']) $rechts .= self::einladen($k);
-        return self::kopfzeile('/', self::$r['lesen'] ? $zaehler['ausgefuellt'] + $zaehler['ohne'] : 0, 'Einladungen') . $meldung . '<div class="fb-zw">' . self::spalte($e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>' . (Einladungen::verfahren()['hybrid'] ? '' : self::verschluesselung());
+        $offen = self::$r['lesen'] ? $zaehler['ausgefuellt'] + $zaehler['ohne'] + array_sum(array_diff_key(Warnzeichen::jeReiter(), ['ausgefuellt' => 1, 'ohne' => 1])) : 0;      // dazu Warnzeichen aus Akte und Archiv
+        return self::kopfzeile('/', $offen, 'Einladungen') . $meldung . '<div class="fb-zw">' . self::spalte($k, $e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>' . (Einladungen::verfahren()['hybrid'] ? '' : self::verschluesselung());
     }
 
     /** Einstellungen → Briefkasten (auf der Startseite nur, wenn das Ersatzverfahren läuft): ob neue Einladungen mit dem hybriden (X25519 + ML-KEM-768) oder dem Ersatzverfahren (P-256) verschlüsselt werden. */

@@ -460,3 +460,9 @@ table.tk-vorrat .tag { white-space: nowrap; }
 .tk-uliste { list-style: none; margin: 0 0 12px; padding: 0; }
 .tk-uliste li { padding: 6px 0; border-bottom: 1px solid #eef4f1; }
 .tk-uliste li:last-child { border-bottom: 0; }
+
+/* Aufträge und Nachrichten im Team (Auftraege.php) */
+.tk-auftraege h3 { margin: 16px 0 4px; font-size: 15px; }
+.tk-auftraege .tk-rot { color: #b42318; font-weight: 600; }
+.tk-auftrag-neu { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tk-auftrag-neu > .tk-auftrag-text, .tk-auftrag-neu > p { grid-column: 1 / -1; margin: 0; }

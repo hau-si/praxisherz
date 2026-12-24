@@ -211,10 +211,10 @@ final class FesteLinks {
         $sprache = (string)($d['sprache'] ?? 'de');
         $inhalt = ['antworten' => $antworten, 'geburtsdatum' => $stamm['geburtsdatum'], 'sprache' => isset($bogen['sprachen'][$sprache]) ? $sprache : 'de', 'stamm' => $stamm] + ($unklar ? ['unklar' => $unklar] : []);
         $pdo->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, wege, ablauf, erstellt, erstellt_von, ausgefuellt, antworten, geb_ok, punkte,
-            geaendert, geschlecht, vertretung, fest) VALUES (?, ?, ?, ?, \'\', ?, ?, ?, ?, \'\', \'\', \'\', \'ausgefuellt\', \'link\', ?, ?, \'Fester Link\', ?, ?, -1, ?, ?, ?, ?, ?)')
+            geaendert, geschlecht, vertretung, fest, warn) VALUES (?, ?, ?, ?, \'\', ?, ?, ?, ?, \'\', \'\', \'\', \'ausgefuellt\', \'link\', ?, ?, \'Fester Link\', ?, ?, -1, ?, ?, ?, ?, ?, ?)')
             ->execute([$a['kennung'], (int)$l['bogen_id'], $x['titel'], (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), mb_substr($stamm['vorname'] . ' ' . $stamm['nachname'], 0, 121),
                 $stamm['geburtsdatum'], $stamm['handy'], $stamm['email'], $zeit, $zeit, $zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'),
-                Boegen::punkte($bogen, $antworten), time(), $stamm['geschlecht'], self::MARKE, (string)json_encode(['neu' => $stamm['neu']])]);
+                Boegen::punkte($bogen, $antworten), time(), $stamm['geschlecht'], self::MARKE, (string)json_encode(['neu' => $stamm['neu']]), Warnzeichen::stand($bogen, $inhalt)]);
         $monat = date('Y-m', $zeit);
         $pdo->prepare('UPDATE feste_links SET zahl = CASE WHEN monat = ? THEN zahl + 1 ELSE 1 END, monat = ? WHERE id = ? AND monat <= ?')->execute([$monat, $monat, $l['id'], $monat]);
         return true;
@@ -378,15 +378,16 @@ final class FesteLinks {
 
     // ---- Fristen ---------------------------------------------------------------------------------------------------------------------
 
-    public static function anzahl(): int {
-        $s = Speicher::pdo()->prepare("SELECT COUNT(*) FROM einladungen WHERE vertretung = ? AND status = 'ausgefuellt'");
+    /** $ohneWarnzeichen: ohne die Bögen, die schon als Warnzeichen gemeldet werden. */
+    public static function anzahl(bool $ohneWarnzeichen = false): int {
+        $s = Speicher::pdo()->prepare("SELECT COUNT(*) FROM einladungen WHERE vertretung = ? AND status = 'ausgefuellt'" . ($ohneWarnzeichen ? ' AND warn <> ' . Warnzeichen::OFFEN : ''));
         $s->execute([self::MARKE]);
         return (int)$s->fetchColumn();
     }
 
     public static function aufraeumen(int $tage, int $jetzt): void {
         $pdo = Speicher::pdo();
-        $pdo->prepare('DELETE FROM einladungen WHERE vertretung = ? AND ausgefuellt < ?')->execute([self::MARKE, $jetzt - $tage * 86400]);
+        $pdo->prepare('DELETE FROM einladungen WHERE vertretung = ? AND ausgefuellt < ? AND ' . Warnzeichen::loeschbar($jetzt))->execute([self::MARKE, $jetzt - $tage * 86400]);
         $pdo->prepare('DELETE FROM feste_staende WHERE gesehen < ?')->execute([$jetzt - self::STAND_TAGE * 86400]);
         // Gelöschter Bogen: Schlüssel und Adresse erst weg, wenn im Briefkasten nichts mehr davon liegen kann
         $pdo->exec('DELETE FROM feste_links WHERE bogen_id NOT IN (SELECT id FROM boegen) AND id NOT IN (SELECT link FROM feste_staende)');

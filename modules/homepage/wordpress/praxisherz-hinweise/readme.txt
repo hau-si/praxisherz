@@ -1,7 +1,7 @@
 === Praxisherz-Hinweise ===
 Requires at least: 5.3
 Requires PHP: 7.4
-Stable tag: 0.13.0
+Stable tag: 0.14.0
 License: MIT
 
 Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage der Praxis an.
@@ -11,6 +11,11 @@ Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnu
 1. In WordPress: Plugins → Installieren → Plugin hochladen → diese ZIP-Datei wählen → Jetzt installieren → Aktivieren.
 2. In WordPress: Einstellungen → Praxisherz-Hinweise → Schlüssel kopieren.
 3. In Praxisherz: Homepage → Einstellungen → Adresse der Homepage und Schlüssel eintragen → Speichern und prüfen.
+
+== Urlaub in der Online-Anfrage ==
+
+Ist die Praxis mehrere Tage geschlossen oder beginnt der Urlaub in höchstens drei Tagen, steht seit 0.14.0 oben im Formular und in der Bestätigung, von wann bis wann,
+wer vertritt (mit Telefon) und ab wann sich die Praxis meldet. Die Daten kommen aus Praxisherz (Praxis → Öffnungszeiten); einzustellen ist nichts.
 
 == Texte und Einstellungen ==
 

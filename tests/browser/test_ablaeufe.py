@@ -190,6 +190,55 @@ class Ablaeufe(unittest.TestCase):
         self.assertTrue(mails[0]['muendlich'] and mails[0]['merken'])
         self.assertEqual(self.fehler, [])
 
+    def test_kasse_neuzeichnen_behaelt_eingaben(self):
+        # Kommt mitten im Tippen ein neuer Stand (anderer PC, neue Rechnung), zeichnet die Kasse die Karte neu: Wahl, Adresse, Haken und Cursor bleiben
+        pg = self.seite('versand', '/kasse/', 1440)
+        self.warte_reiter(pg, 'Offen', '[12]')
+        nr = pg.locator('.vg-zeile').last.get_attribute('data-id')
+        pg.locator('.vg-zeile').last.locator('.vg-zeile-kopf').click()
+        f = pg.frame_locator('iframe')
+        karte = f.locator(f'.invoice[data-id="{nr}"]')
+        karte.locator('.invoice-send').wait_for()
+        rahmen = next(r for r in pg.frames if 'kassieren' in r.url)
+        gedruckt = {'um': 0}
+
+        def weiter(route):
+            if (route.request.post_data_json or {}).get('action') != 'state':
+                return route.fallback()
+            antwort = route.fetch()
+            stand = antwort.json()
+            for r in stand.get('invoices') or []:
+                r['printed_at'] = gedruckt['um'] or r['printed_at']
+            route.fulfill(response=antwort, json=stand)
+        pg.route('**/kasse/api.php', weiter)
+
+        def neu_zeichnen(um):
+            gedruckt['um'] = um
+            karte.evaluate('k => { k.dataset.alt = "1"; }')
+            pg.evaluate("document.getElementById('work').contentWindow.postMessage({typ: 'ks-klingel'}, location.origin)")
+            f.locator(f'.invoice[data-id="{nr}"]:not([data-alt])').wait_for()
+
+        karte.locator('.invoice-weg input[value=mail]').check()
+        merken = karte.locator('[data-feld=merken]')
+        merken.uncheck()
+        mail = karte.locator('.invoice-versand-feld input[type=email]')
+        mail.fill('erika@ex')
+        neu_zeichnen(1766500000)
+        self.assertTrue(karte.locator('.invoice-weg input[value=mail]').is_checked())
+        self.assertFalse(merken.is_checked())
+        self.assertEqual(rahmen.evaluate('document.activeElement.dataset.feld'), 'mail')
+        pg.keyboard.type('ample.org')   # weitertippen, ohne noch einmal zu klicken
+        self.assertEqual(mail.input_value(), 'erika@example.org')
+        # Eine offene Rückfrage wird nie weggezeichnet
+        karte.locator('.invoice-cash').click()
+        karte.locator('.ks-frage').wait_for()
+        gedruckt['um'] = 1766500100
+        pg.evaluate("document.getElementById('work').contentWindow.postMessage({typ: 'ks-klingel'}, location.origin)")
+        pg.wait_for_timeout(1500)
+        self.assertTrue(karte.locator('.ks-frage').is_visible())
+        karte.locator('.ks-frage').get_by_role('button', name='Abbrechen').click()
+        self.assertEqual(self.fehler, [])
+
     def test_kasse_freie_eingabe(self):
         pg = self.seite('versand', '/kasse/', 1440)
         gesendet = self.aktionen(pg)
