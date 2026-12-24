@@ -127,7 +127,7 @@ check(count($h) === 1 && $h[0]['zahl'] === 1 && $h[0]['stufe'] === 'err' && !str
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'drehen', 'id' => '1', 'seite' => '2', 'grad' => '90'])), 'ok=gedreht'), 'drehen');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'drehen', 'id' => '1', 'seite' => '2', 'grad' => '45'])), 'fehler='), 'krumme Drehung');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'seite-loeschen', 'id' => '1', 'seite' => '2'])), 'ok=seite-weg'), 'Seite entfernen');
-check(str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), '· 1 Seite</p>'), 'eine Seite bleibt');
+check(str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), '· 1 Seite<'), 'eine Seite bleibt');
 
 // --- Vidieren: Dringendes steht von selbst bei der Ärztin; Vorlage, Vermerk, zurück an die Anmeldung ---
 $s = aufruf($dir, '/dokumente/vidieren', 'erika');
@@ -993,4 +993,27 @@ check($db->query('SELECT name FROM merkblaetter')->fetchColumn() === 'Rückenüb
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'merkblatt-speichern', 'id' => (string)$mb, 'name' => 'Rücken', 'stichwoerter' => 'Kreuz', 'link' => 'http://example.org'])), 'fehler='), 'Link nur mit https');
 aktion($dir, 'anna', ['aktion' => 'merkblatt-loeschen', 'id' => (string)$mb]);
 check((int)$db->query('SELECT COUNT(*) FROM merkblaetter')->fetchColumn() === 0 && glob("$dir/daten/merkblaetter/*") === [], 'gelöscht samt Datei');
+// ---- „Auf die Liste“ für den nächsten Kontakt: Vorschlag an der Karte, Marke aus der Datei der Basis, Knopf nur beim Vidieren ----
+$verb = json_decode((string)file_get_contents("$dir/verbindungen/dokumente.json"), true);
+$spool = (string)($verb['arbeitsplatz']['ordner'] ?? "$dir/arbeitsplatz"); @mkdir($spool, 0700);
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['arbeitsplatz' => ['ordner' => $spool]] + $verb));
+$db->exec("INSERT INTO dokumente (quelle, eingang, geaendert, status, datei, pruef, seiten, art, kurz, betreff, dringend, kern, p_nachname, p_vorname, p_geb, p_nummer, p_stand, arzt)
+    SELECT 'scan', eingang, geaendert, 'arzt', datei, 'liste-test', 1, 'facharzt', 'Kardiologie', 'Echo', 1, '{\"zu_tun\":[\"Kalium kontrollieren\",\"EKG schreiben\"]}', 'Listner', 'Lisa', '1950-02-03', '4242', 'gefunden', 'erika' FROM dokumente WHERE id = $fr");
+$li = (int)$db->lastInsertId();
+$liste = static fn(string $s): array => preg_match('/data-pk-liste="([^"]*)"/', $s, $m) ? (array)json_decode(html_entity_decode($m[1], ENT_QUOTES), true) : [];
+$offen = static fn(string $s): int => preg_match_all('/data-dk-aufliste="' . $li . '" title=/', $s);           // ohne hidden
+$s = aufruf($dir, "/dokumente/vidieren?id=$li", 'erika');
+check($liste($s) === ['text' => 'Kalium kontrollieren', 'woher' => 'Facharztbrief, Kardiologie', 'dringend' => true, 'aendern' => true, 'auswahl' => ['Kalium kontrollieren', 'EKG schreiben'], 'eigener' => true], 'Vorschlag an der Patientenkarte: ' . json_encode($liste($s)));
+check(substr_count($s, 'data-dk-nk hidden') === 3 && $offen($s) === 0 && !str_contains($s, 'data-dk-listefremd'), 'beim Vidieren oben, im Lesemodus und unter dem Brief; noch keine Marke');
+check(preg_match('#Vermerk als Aufgabe</label></div><div class="dk-nk" data-dk-nk hidden><span class="dk-klein">Beim nächsten Kontakt:</span>#', $s) === 1, 'eigene Zeile, nicht unter „Als Aufgabe geben“');
+file_put_contents("$spool/kontaktliste.json", json_encode(['format' => 1, 'vorgaenge' => [(string)$li => ['stand' => 'offen', 'marke' => '1.1', 'zeit' => time(), 'wer' => '']]]));
+$s = aufruf($dir, "/dokumente/vidieren?id=$li", 'erika');
+check($offen($s) === 3 && preg_match('/data-dk-listefremd hidden/', $s) === 1, 'Marke in Zeile, Kopf und Lesemodus: ' . $offen($s));
+check(str_contains(aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika'), '<span class="tag opt">Auf der Liste</span>'), 'Marke in der Übersicht');
+$s = aufruf($dir, "/dokumente/?id=$li&bereich=arzt", 'anna');
+check($offen($s) === 3 && !str_contains($s, 'data-dk-nk ') && $liste($s) !== [] && !isset($liste($s)['eigener']), 'Anmeldung: Vorschlag an der Karte, kein zweiter Knopf');
+$db->exec("UPDATE dokumente SET p_nachname = '', p_vorname = '', p_geb = '', p_nummer = '', p_stand = '' WHERE id = $li");
+$s = aufruf($dir, "/dokumente/?id=$li&bereich=arzt", 'anna');
+check(preg_match('/data-dk-listefremd>/', $s) === 1 && str_contains($s, 'Steht auf der Liste eines anderen Patienten'), 'Patient entfernt: Der Punkt beim früheren wird gemeldet');
+check(str_contains(aufruf($dir, '/dokumente/?id=99999', 'anna'), 'Dieses Dokument gibt es nicht mehr.') && !str_contains(aufruf($dir, '/dokumente/', 'anna'), 'gibt es nicht mehr'), 'Link auf ein gelöschtes Dokument');
 echo "dokumente: Seiten ok\n";

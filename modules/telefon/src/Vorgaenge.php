@@ -86,7 +86,7 @@ final class Vorgaenge {
 
     /**
      * Dokumente hat eine E-Mail in einen Ordner gelegt (zurueck/<kennung>.json): das Anliegen verschwindet hier, solange es noch niemand
-     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage) und kein vergeblicher Anruf daran hängt. Es liegt dann 7 Tage im Papierkorb. Sonst meldet das Telefon
+     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage, nicht auf der Liste für den nächsten Kontakt) und kein vergeblicher Anruf daran hängt. Es liegt dann 7 Tage im Papierkorb. Sonst meldet das Telefon
      * „bleibt“, damit die E-Mail dort nicht ein zweites Mal beantwortet wird (Meldung vor dem Löschen des Wunschs). Mit ab (Zeit, höchstens 120 Sekunden voraus) bleibt
      * die Datei bis dahin liegen: So lange kann Dokumente sie mit „Rückgängig“ noch löschen. Liefert die Zahl.
      */
@@ -98,7 +98,7 @@ final class Vorgaenge {
             $id = is_array($w) && preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', (string)($w['kennung'] ?? '')) ? (string)$w['kennung'] : '';
             if ($id === '' || self::ort($id) !== 'offen') { @unlink($f); continue; }
             $s = self::stand($id, 'offen');
-            $weg = $s['status'] === 'neu' && $s['wv'] === null && $s['patient'] === null && !is_array($s['mail']) && self::vergeblich(['stand' => $s]) === 0 && !is_file(self::pfad($id, 'offen', '.kommentare'));
+            $weg = $s['status'] === 'neu' && $s['wv'] === null && !Kontaktliste::drauf($s) && $s['patient'] === null && !is_array($s['mail']) && self::vergeblich(['stand' => $s]) === 0 && !is_file(self::pfad($id, 'offen', '.kommentare'));
             if ($weg) {
                 self::$mailStill = true;
                 try { self::verschieben($id, 'papierkorb'); $n++; } catch (\Throwable) { $weg = false; } finally { self::$mailStill = false; }
@@ -159,6 +159,7 @@ final class Vorgaenge {
     public static function einsammeln(): int {
         $n = self::vomBand();
         foreach ([self::$austauschHomepage, self::$austauschDokumente] as $ax) $n += self::einsammelnAus($ax);
+        Kontaktliste::abgleichen();
         if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); }
         return $n;
     }
@@ -397,7 +398,7 @@ final class Vorgaenge {
     }
 
     private static function unberuehrt(string $id, string $ort, array $s): bool {
-        return $ort === 'offen' && $s['status'] === 'neu' && !$s['dringend'] && $s['wv'] === null && $s['patient'] === null && $s['hand'] === null && $s['akte'] === null && $s['antwort'] === null
+        return $ort === 'offen' && $s['status'] === 'neu' && !$s['dringend'] && $s['wv'] === null && $s['liste'] === null && $s['patient'] === null && $s['hand'] === null && $s['akte'] === null && $s['antwort'] === null
             && !($s['anrufe']['k'] ?? []) && !$s['anliegen'] && !is_file(self::pfad($id, $ort, '.kommentare')) && !isset(self::smsListe()[$id]);
     }
 
@@ -529,7 +530,11 @@ final class Vorgaenge {
             'abschluss' => is_array($d['abschluss'] ?? null) && is_string($d['abschluss']['kennung'] ?? null) ? $d['abschluss'] : null,
             // Anruf vom Band: folgt = Text kommt noch, leer = nichts darauf, fehler = kein Text zu bekommen; hand = Name und Art von Hand (verschlüsselt)
             'umwandlung' => in_array($d['umwandlung'] ?? null, ['folgt', 'leer', 'fehler'], true) ? $d['umwandlung'] : null,
-            'hand' => is_string($d['hand']['d'] ?? null) ? $d['hand'] : null];
+            'hand' => is_string($d['hand']['d'] ?? null) ? $d['hand'] : null,
+            // Liste „Für den nächsten Kontakt“ der Basis (Kontaktliste): stand, marke, seit, an, dringend, wv, wvda
+            'liste' => is_string($d['liste']['stand'] ?? null) && is_string($d['liste']['marke'] ?? null) ? ['stand' => $d['liste']['stand'], 'marke' => $d['liste']['marke'], 'seit' => (int)($d['liste']['seit'] ?? 0),
+                'an' => ($d['liste']['an'] ?? true) === true, 'dringend' => ($d['liste']['dringend'] ?? false) === true, 'wv' => is_string($d['liste']['wv']['tag'] ?? null) ? $d['liste']['wv'] : null,
+                'wvda' => is_string($d['liste']['wvda']['tag'] ?? null) ? $d['liste']['wvda'] : null] : null];
     }
 
     /** Reiter eines offenen Anliegens: der Bearbeitungsstand; eine liegen gebliebene Antwort des Arztes steht für alle unter „Neu“ (Rueckfragen). */
@@ -557,6 +562,46 @@ final class Vorgaenge {
             if ($wv !== null) $out[] = $wv;
         }
         return $out;
+    }
+
+    // ---- Liste „Für den nächsten Kontakt“ (Kontaktliste ruft das unter der Sperre) ------------------------------------------------------
+    /** Kennungen aller Anliegen, die auf der Liste stehen oder standen. @return list<string> */
+    public static function mitListe(): array {
+        $out = [];
+        foreach (self::ORTE as $o) foreach (glob(self::ordner() . $o . '/*.stand.json') ?: [] as $f) {
+            if (str_contains((string)@file_get_contents($f), '"liste":{')) $out[] = substr(basename($f), 0, -strlen('.stand.json'));
+        }
+        return $out;
+    }
+
+    /** Seit wann ein Anliegen an seinem Ort liegt (verschieben setzt die Zeit der Datei). */
+    public static function seit(string $id, string $ort): int { return (int)@filemtime(self::pfad($id, $ort)); }
+
+    public static function listeSetzen(string $id, string $ort, ?array $liste, ?array $wv): void {
+        self::standSchreiben($id, $ort, ['liste' => $liste, 'wv' => $wv] + self::stand($id, $ort));
+    }
+
+    /** In der Liste abgehakt: hier erledigt, mit dem Namen aus der Basis (ein Anmeldename steht dort nicht) und $tat im Verlauf. $offen = bleibt offen, nur der Verlauf nennt es. */
+    public static function erledigtVon(\PraxisherzModul $k, string $id, string $name, int $zeit, string $tat, bool $offen = false): void {
+        self::gesperrt(static function () use ($k, $id, $name, $zeit, $tat, $offen): void {
+            if (!$offen) {
+                self::verschieben($id, 'erledigt');
+                self::standSchreiben($id, 'erledigt', ['erledigt' => ['von' => '', 'name' => $name, 'zeit' => $zeit], 'abschluss' => null] + self::stand($id, 'erledigt'));
+            }
+            $ort = $offen ? 'offen' : 'erledigt';
+            $verlauf = self::kommentare($k, $id, $ort);
+            $verlauf[] = ['von' => '', 'name' => $name, 'zeit' => $zeit, 'text' => $tat, 'art' => 'tat'];
+            self::kommentareSchreiben($k, $id, $ort, $verlauf);
+        });
+    }
+
+    /** Der jüngste Schritt mit diesem Wortlaut wurde zurückgenommen: aus dem Verlauf nehmen. */
+    public static function tatWeg(\PraxisherzModul $k, string $id, string $tat): void {
+        self::gesperrt(static function () use ($k, $id, $tat): void {
+            $ort = self::ortOderFehler($id);
+            $verlauf = self::kommentare($k, $id, $ort);
+            for ($i = count($verlauf) - 1; $i >= 0; $i--) if (($verlauf[$i]['art'] ?? '') === 'tat' && ($verlauf[$i]['text'] ?? '') === $tat) { array_splice($verlauf, $i, 1); self::kommentareSchreiben($k, $id, $ort, $verlauf); return; }
+        });
     }
 
     /**
@@ -972,7 +1017,7 @@ final class Vorgaenge {
         // Offene Anliegen: älteste zuerst (wer am längsten wartet, steht oben); Erledigte und Papierkorb: neueste zuerst. Dringende immer oben.
         $alter = fn($v) => ($t = strtotime((string)$v['zeit'])) !== false ? $t : $v['geaendert'];
         $aufsteigend = $ort === 'offen';
-        $wv = fn($v) => $bereich === 'spaeter' ? (string)($v['stand']['wv']['tag'] ?? '') . Wiedervorlage::uhrVon((array)$v['stand']['wv']) : '';
+        $wv = fn($v) => $bereich !== 'spaeter' ? '' : ($v['stand']['wv'] === null ? '9' : (string)$v['stand']['wv']['tag'] . Wiedervorlage::uhrVon($v['stand']['wv']));      // auf der Liste ohne Tag: ganz unten
         $dran = fn($v) => $ort === 'offen' && $bereich !== 'spaeter' && Wiedervorlage::faellig($v['stand']);
         // „Beim Arzt“: Fragen an mich (oder die ich vertrete) stehen oben
         $mir = fn($v) => $bereich === 'ruecksprache' && Rueckfragen::sieht($k->benutzer(), (string)($v['stand']['rs']['an'] ?? '')) ? (self::selbst($v['stand']) > 0 && $v['stand']['rs']['an'] === $k->benutzer() ? 2 : 1) : 0;
@@ -1263,6 +1308,7 @@ final class Vorgaenge {
         return self::gesperrt(static function () use ($id): bool {
             $ort = self::ortOderFehler($id);
             if ($ort !== 'papierkorb') { self::verschieben($id, 'papierkorb'); return false; }
+            Kontaktliste::endgueltig($id, self::stand($id, $ort));
             foreach (['.json.enc', '.stand.json', '.kommentare'] as $e) if (is_file(self::pfad($id, $ort, $e))) unlink(self::pfad($id, $ort, $e));
             self::aufnahmenLoeschen($id);
             return true;
@@ -1275,6 +1321,7 @@ final class Vorgaenge {
             if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Vorgänge lassen sich übernehmen.');
             $s = self::stand($id, 'offen');
             self::standSchreiben($id, 'offen', ['status' => 'bearbeitung', 'bearbeiter' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'seit' => time(), 'rs' => null, 'antwort' => null] + $s);
+            Kontaktliste::vor($id);
             self::tat($k, $id, 'hat übernommen');
         });
     }
@@ -1288,7 +1335,7 @@ final class Vorgaenge {
             $id = substr(basename($f), 0, -strlen('.stand.json'));
             if (!is_file(self::pfad($id, 'offen'))) continue;
             $s = self::stand($id, 'offen');
-            if ($s['status'] !== 'bearbeitung' || !isset($weg[$s['bearbeiter']]) || $s['bearbeiter'] === $ich) continue;
+            if ($s['status'] !== 'bearbeitung' || !isset($weg[$s['bearbeiter']]) || $s['bearbeiter'] === $ich || Kontaktliste::wartet($s)) continue;
             $out[$s['bearbeiter']] = ['name' => $s['name'] !== '' ? $s['name'] : $s['bearbeiter'], 'n' => ($out[$s['bearbeiter']]['n'] ?? 0) + 1];
         }
         return $out;
@@ -1313,7 +1360,7 @@ final class Vorgaenge {
             $n += self::gesperrt(static function () use ($k, $id, $von): int {
                 if (self::ort($id) !== 'offen') return 0;
                 $s = self::stand($id, 'offen');
-                if ($s['status'] !== 'bearbeitung' || $s['bearbeiter'] !== $von) return 0;
+                if ($s['status'] !== 'bearbeitung' || $s['bearbeiter'] !== $von || Kontaktliste::wartet($s)) return 0;
                 self::standSchreiben($id, 'offen', ['bearbeiter' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'seit' => time()] + $s);
                 self::tat($k, $id, 'hat von ' . ($s['name'] ?: $von) . ' übernommen');
                 return 1;
@@ -1664,9 +1711,9 @@ final class Vorgaenge {
         return substr(hash('sha256', $t), 0, 16);
     }
 
-    /** Hängt an dem Anliegen noch etwas, das nicht von selbst verschwinden darf: Frage beim Arzt, ungelesene Antwort oder Wiedervorlage? */
+    /** Hängt an dem Anliegen noch etwas, das nicht von selbst verschwinden darf: Frage beim Arzt, ungelesene Antwort, Wiedervorlage oder ein Punkt auf der Liste für den nächsten Kontakt? */
     public static function inHand(array $stand): bool {
-        return $stand['status'] === 'ruecksprache' || $stand['wv'] !== null || (is_array($stand['antwort']) && empty($stand['antwort']['gesehen']));
+        return $stand['status'] === 'ruecksprache' || $stand['wv'] !== null || Kontaktliste::drauf($stand) || (is_array($stand['antwort']) && empty($stand['antwort']['gesehen']));
     }
 
     public static function aufgelegtDa(): bool { return self::aufgelegtIds() !== []; }
@@ -2139,7 +2186,7 @@ final class Vorgaenge {
                 if ($ort !== 'offen') { self::verschieben($id, 'offen'); $ort = 'offen'; }
                 $s = self::stand($id, $ort);
                 $m = (array)($s['mail'] ?? []);
-                $m['fehler'] = ['zeit' => $zeit > 0 && $zeit <= time() + 300 ? $zeit : time(), 'code' => $code];
+                $m['fehler'] = ['zeit' => $zeit > 0 && $zeit <= time() + 300 ? $zeit : time(), 'code' => $code, 'da' => time()];
                 self::standSchreiben($id, $ort, ['mail' => $m, 'status' => $s['status'] === 'ruecksprache' ? 'ruecksprache' : 'neu'] + $s);
             });
             $n++;

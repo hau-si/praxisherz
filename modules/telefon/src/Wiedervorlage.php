@@ -196,7 +196,7 @@ final class Wiedervorlage {
 
     /** Ist die Wiedervorlage noch nicht dran (Reiter „Später“)? Hat die Person seitdem vergeblich angerufen, steht das Anliegen schon vorher wieder in seinem Reiter. */
     public static function spaeter(array $st, ?string $heute = null): bool {
-        return is_array($st['wv'] ?? null) && !self::dran($st['wv'], $heute) && !self::angerufen($st);
+        return Kontaktliste::wartet($st) || (is_array($st['wv'] ?? null) && !self::dran($st['wv'], $heute) && !self::angerufen($st));
     }
 
     /** Vergeblicher Anruf, seit die Wiedervorlage gesetzt wurde (und danach kein Gespräch)? Eine neue Wiedervorlage legt das Anliegen wieder zurück. */

@@ -14,8 +14,8 @@ final class HausbesuchSeite {
 
     private ?string $vorwahl = null;
 
-    /** $telefon = darf am Telefon des Arbeitsplatzes wählen, $verzeichnis = Recht auf das Verzeichnis (Anschrift ergänzen), $recall = Recall mit Recht darauf, $module = Module, die diese Person öffnen darf (null = alle). */
-    public function __construct(private Hausbesuche $h, private string $csrf, private bool $telefon = false, private bool $verzeichnis = false, private ?Recall $recall = null, private ?array $module = null) {}
+    /** $telefon = darf am Telefon des Arbeitsplatzes wählen, $verzeichnis = Recht auf das Verzeichnis (Anschrift ergänzen), $recall = Recall mit Recht darauf, $module = Module, die diese Person öffnen darf (null = alle), $listen = PatientenKarte::listeStand (Liste „Für den nächsten Kontakt“, null ohne Recht). */
+    public function __construct(private Hausbesuche $h, private string $csrf, private bool $telefon = false, private bool $verzeichnis = false, private ?Recall $recall = null, private ?array $module = null, private ?\Closure $listen = null) {}
 
     public static function werkzeuge(string $ansicht): string {
         return V::reiter(self::PFAD, 'Besuche', 'hausbesuch', in_array($ansicht, ['', 'erledigt'], true)) . '<a class="button secondary mit-icon" href="' . self::PFAD . '/druck" target="_blank" rel="noopener">' . V::icon('drucken') . 'Drucken</a>'
@@ -192,25 +192,30 @@ final class HausbesuchSeite {
         $geb = (string)$e['geburt'];
         $zurueck = '<a class="hb-zurueck" href="' . self::PFAD . ($b['stand'] === 'offen' ? '' : '?ansicht=erledigt') . '">' . V::icon('zurueck') . 'Zur Liste</a>';
         $karte = Symbole::patientKarte(['vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'nummer' => (string)$e['nummer'], 'geburtsdatum' => $geb, 'modul' => 'core', 'csrf' => $marke, 'quelle' => 'telefonbuch',
-            'sicher' => (string)$e['nummer'] !== '' || !Verzeichnis::mehrdeutig(['nummer' => '', 'vorname' => $e['vorname'], 'nachname' => $e['nachname'], 'geburtsdatum' => $geb]), 'ohne' => ['anrufen', 'besuch'],
+            'sicher' => (string)$e['nummer'] !== '' || !Verzeichnis::mehrdeutig(['nummer' => '', 'vorname' => $e['vorname'], 'nachname' => $e['nachname'], 'geburtsdatum' => $geb]), 'ohne' => ['anrufen', 'besuch', 'liste'],
             'info' => implode(' · ', array_filter([$geb !== '' ? 'geb. ' . Zeiten::lang($geb) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : '']))]);
-        if ($b['stand'] !== 'offen') return $zurueck . $karte . $this->fertig($b);
+        $stand = $this->listen ? ($this->listen)((int)$b['rid']) : null;
+        $liste = $stand === null ? '' : '<section class="card hb-naechster"><h2>Für den nächsten Kontakt</h2>' . PatientenSeite::listeFeld((int)$b['rid'], $marke, $stand, true) . '</section>';
+        if ($b['stand'] !== 'offen') return $zurueck . $karte . $this->fertig($b) . (($stand['offen'] ?? 0) > 0 ? $liste : '');
         $dringend = (int)$b['dringend'] > 0;
-        $o = $zurueck . $karte . '<section class="card hb-besuch">' . $this->wohin($b)
-            . '<form method="post" action="' . self::PFAD . '" id="hb-form" class="hb-form">' . V::csrf($this->csrf) . '<input type="hidden" name="id" value="' . $b['id'] . '">'
-            . '<button type="submit" name="aktion" value="speichern" class="nur-ansage" tabindex="-1" aria-hidden="true">Speichern</button>';          // Enter speichert, hakt nie ab
+        $da = $stand !== null;          // immer an derselben Stelle, auch leer: Beim Patienten fällt noch etwas ein, ohne danach zu suchen
+        // Der erste Absendeknopf gilt für Enter: speichern, nie abhaken. Mit Liste stehen Anschrift und Knöpfe als eigene Karte darüber, der Rest des Besuchs darunter.
+        $enter = '<button type="submit" form="hb-form" name="aktion" value="speichern" class="nur-ansage" tabindex="-1" aria-hidden="true">Speichern</button>';
+        $o = '<form method="post" action="' . self::PFAD . '" id="hb-form" class="hb-form">' . V::csrf($this->csrf) . '<input type="hidden" name="id" value="' . $b['id'] . '">';
         foreach (['grund' => $b['grund'], 'danach' => $b['danach'], 'routine' => (string)$b['routine'], 'dringend' => $dringend ? '1' : '', 'mitnehmen' => (string)json_encode($b['mitnehmen'], JSON_UNESCAPED_UNICODE)] as $k => $w) $o .= '<input type="hidden" name="vorher[' . $k . ']" value="' . V::h($w) . '">';
         $wert = static fn(string $k, string $sonst): string => is_string($eingabe[$k] ?? null) ? $eingabe[$k] : $sonst;
         $rufe = $b['rufe'];
-        $o .= '<div class="hb-knoepfe" data-meldung-hier><button type="submit" name="aktion" value="erledigt" class="primary mit-icon">' . V::icon('haken') . 'Besuch erledigt</button>'
+        $tun = '<div class="hb-knoepfe" data-meldung-hier><button type="submit" form="hb-form" name="aktion" value="erledigt" class="primary mit-icon">' . V::icon('haken') . 'Besuch erledigt</button>'
             . ($rufe ? $this->ruf($rufe[0]['nummer'], ['Station' => 'Station anrufen', 'Heim' => 'Heim anrufen'][$rufe[0]['art']] ?? 'Anrufen', 'secondary', $rufe[0]['art']) : '')
             . ($b['karte'] !== '' ? $this->karte($b['karte'], 'secondary') : '');
         if (count($rufe) > 1) {
-            $o .= '<details class="hb-mehr"><summary>Weitere Nummern</summary><div>';
-            foreach (array_slice($rufe, 1) as $r) $o .= $this->ruf($r['nummer'], $r['art'] . ': ' . $r['nummer'], 'secondary', $r['art'] . ' anrufen');
-            $o .= '</div></details>';
+            $tun .= '<details class="hb-mehr"><summary>Weitere Nummern</summary><div>';
+            foreach (array_slice($rufe, 1) as $r) $tun .= $this->ruf($r['nummer'], $r['art'] . ': ' . $r['nummer'], 'secondary', $r['art'] . ' anrufen');
+            $tun .= '</div></details>';
         }
-        $o .= '</div><div class="hb-feld" id="hb-wann"><span class="hb-titel">Wann</span><div class="vg-chips hb-wann">' . $this->tagChips($b, false)
+        $tun .= '</div>';
+        $anfang = $zurueck . $karte . '<section class="card hb-besuch">' . $enter . $this->wohin($b) . ($da ? $tun . '</section>' . $liste . '<section class="card hb-besuch">' : '');
+        $o .= ($da ? '' : $tun) . '<div class="hb-feld" id="hb-wann"><span class="hb-titel">Wann</span><div class="vg-chips hb-wann">' . $this->tagChips($b, false)
             . ($b['tag'] !== '' ? '<button type="submit" name="aktion" value="tag:ohne" class="vg-chip">Ohne Tag</button>' : '')
             . '<label class="hb-datum"><span class="nur-ansage">Anderer Tag</span><input type="date" name="datum" min="' . Zeiten::heute() . '" value="' . V::h($wert('datum', $b['tag'] >= Zeiten::heute() ? $b['tag'] : '')) . '"><button type="submit" name="aktion" value="tag:datum" class="vg-chip">Tag übernehmen</button></label>'
             . '<label class="vg-chip hb-dringend' . ($dringend ? ' on' : '') . '"><input type="hidden" name="dringend_da" value="1"><input type="checkbox" name="dringend" value="1"' . ($dringend ? ' checked' : '') . '><span>Dringend</span></label></div>'
@@ -228,7 +233,7 @@ final class HausbesuchSeite {
         foreach ([0 => 'Einmalig'] + array_combine(Hausbesuche::ROUTINE, array_map(static fn(int $n): string => "alle $n Wochen", Hausbesuche::ROUTINE)) as $n => $text) $o .= '<label class="vg-chip' . ($n === $w ? ' on' : '') . '"><input type="radio" name="routine" value="' . $n . '"' . ($n === $w ? ' checked' : '') . '><span>' . $text . '</span></label>';
         $o .= '<label class="vg-chip hb-frei' . ($eigen ? ' on' : '') . '"><input type="radio" name="routine" value="frei"' . ($eigen ? ' checked' : '') . '><span>alle</span><input type="number" name="routine_frei" min="1" max="' . Hausbesuche::ROUTINE_MAX . '" value="' . ($eigen ? $w : '') . '" aria-label="Wochen" inputmode="numeric"><span>Wochen</span></label></div>'
             . ($w > 0 ? '<small class="muted">Nach „Besuch erledigt“ steht der nächste von selbst an.</small>' : '') . '</fieldset>';
-        return $o . '<p class="hb-fuss"><button type="submit" name="aktion" value="speichern" class="secondary">Speichern</button><span class="hb-stand muted" role="status" data-hb-stand></span>'
+        return $anfang . $o . '<p class="hb-fuss"><button type="submit" name="aktion" value="speichern" class="secondary">Speichern</button><span class="hb-stand muted" role="status" data-hb-stand></span>'
             . '<button type="submit" form="hb-weg" class="ib rot" data-loeschen="Besuch entfällt?" title="Besuch entfällt" aria-label="Besuch entfällt">' . V::icon('loeschen') . '</button></p></form>'
             . $this->form('weg', ['id' => $b['id']], '', ' id="hb-weg" hidden') . '</section>';
     }
@@ -310,10 +315,11 @@ final class HausbesuchSeite {
                 $innen .= '<section><h3>' . ($i + 1) . '. ' . V::h($g['name']) . '</h3>' . ($g['heim'] ? '<p>' . V::h(implode(' · ', array_filter([str_replace("\n", ', ', $g['anschrift']), $g['rufe'] ? 'Tel. ' . $g['rufe'][0]['nummer'] : ''], 'strlen'))) . '</p>' : '');
                 foreach ($g['besuche'] as $b) {
                     $wo = $b['wohnt'] ? implode(', ', array_filter([$b['wohnt']['bereich'], $b['wohnt']['zimmer'] !== '' ? 'Zimmer ' . preg_replace('/^zi(mmer|\.)?\s*/iu', '', $b['wohnt']['zimmer']) : ''], 'strlen')) : str_replace("\n", ', ', $b['anschrift']);
+                    $offen = array_filter($this->listen ? (($this->listen)((int)$b['rid'])['punkte'] ?? []) : [], static fn(array $p): bool => !$p['zu']);
                     $innen .= '<article><div><strong>' . V::h($b['name']) . '</strong>' . ($b['e']['geburt'] !== '' ? ', geb. ' . Zeiten::lang($b['e']['geburt']) : '') . ((int)$b['dringend'] > 0 ? ' <b class="dringend">dringend</b>' : '') . ($a === 'woche' ? ' · ' . V::h(Hausbesuche::tagText($b['tag'])) : '')
                         . ($wo !== '' ? '<br>' . V::h($wo) : '') . ($b['rufe'] ? '<br>Tel. ' . V::h(implode(', ', array_map(static fn(array $r): string => $r['nummer'] . ' (' . $r['art'] . ')', array_slice($b['rufe'], 0, 2)))) : '')
                         . ($b['grund'] !== '' ? '<p>' . nl2br(V::h($b['grund'])) . '</p>' : '') . ($b['mitnehmen'] ? '<p>Mitnehmen: ' . V::h(implode(', ', $b['mitnehmen'])) . '</p>' : '') . ($b['danach'] !== '' ? '<p>Danach: ' . V::h($b['danach']) . '</p>' : '')
-                        . '</div><div class="notiz"><small>Notizen</small></div></article>';
+                        . PatientenSeite::listeKaestchen($offen) . '</div><div class="notiz"><small>Notizen</small></div></article>';
                 }
                 $innen .= '</section>';
             }

@@ -55,6 +55,9 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   wörtlich aus dem Brief. Vorgemerkt wird erst mit „Vormerken“, nie von selbst; „Rückgängig“ steht am Dokument. Auch ohne Vorschlag unter „Mehr“, ebenso beim Vidieren und in „Neu für Sie“. Braucht einen sicher
   zugeordneten Patienten; verschickt wird erst im Recall (Praxis → Recall) und nur mit Einwilligung.
 - **Hausbesuch mit einem Klick:** Der Knopf an der Patientenkarte des Dokuments (z. B. Fax aus dem Heim) merkt den Besuch für heute vor, mit dem Grund (Praxis → Hausbesuche).
+- **Auf die Liste für den nächsten Kontakt:** Was erst beim nächsten Besuch des Patienten wichtig ist, setzt „Auf die Liste“ an der Patientenkarte, beim
+  Vidieren stattdessen am Dokument („Beim nächsten Kontakt“: oben, im Lesemodus und unter dem Brief), auf die Liste des Patienten. Der Text kommt aus „Zu tun“ der KI (mehrere einzeln wählbar), sonst aus dem
+  Betreff, und lässt sich vorher ändern. Das Dokument geht seinen Weg unverändert weiter und trägt „auf der Liste“, bis dort alles abgehakt ist.
 - **Kernaussagen und Markierungen:** Die KI nennt Diagnosen, geänderte Medikamente und „Zu tun“ als Listen; im Seitenbild sind Patient,
   Datum und die Textstellen zu Diagnose und Medikation farbig markiert, unsichere Angaben tragen „bitte prüfen“. Die Karte „Frühere
   Dokumente“ zeigt, was zu demselben Patienten schon da ist.

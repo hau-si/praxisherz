@@ -30,6 +30,9 @@ final class View {
         ['Patientenliste aus T2med einlesen', '/verwaltung/patienten?ansicht=einlesen', 'Praxis → Verzeichnis', 'csv import telefonbuch t2med patientensuche'],
         ['Patientendaten erneut prüfen nach …', '/verwaltung/patienten?ansicht=einstellungen#pruefung', 'Praxis → Verzeichnis', 'daten prüfen intervall monate jahre aktualisieren abgleich handynummer einwilligung sms erinnerung'],
         ['Einwilligungen eines Patienten (E-Mail, SMS, Erinnerungen, PVS)', '/verwaltung/patienten', 'Praxis → Verzeichnis', 'einwilligung zustimmung pvs verrechnungsstelle abrechnung privatpatient schweigepflicht widerrufen abgelehnt'],
+        ['Für den nächsten Kontakt: Liste je Patient', '/verwaltung/patienten', 'Praxis → Verzeichnis', 'auf die liste kontaktliste nächster kontakt nächster termin sammeln gesammelt todo todoliste merkliste patientenliste anliegen später erledigen abarbeiten mitbringen'],
+        ['Überfälliges für den nächsten Kontakt', '/verwaltung/patienten?ansicht=ueberfaellig', 'Praxis → Verzeichnis', 'überfällig liegen geblieben kontaktliste liste weiter warten nächster kontakt erinnern datum erreicht'],
+        ['Für den nächsten Kontakt einstellen (überfällig nach Wochen, Löschfrist)', '/verwaltung/patienten?ansicht=einstellungen#kontaktliste', 'Praxis → Verzeichnis', 'kontaktliste liste überfällig wochen frist löschen tage aufbewahren nächster kontakt'],
         ['Ortsvorwahl des Verzeichnisses', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'Praxis → Verzeichnis', 'vorwahl anruferkennung telefonbuch'],
     ];
 

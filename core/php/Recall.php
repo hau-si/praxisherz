@@ -722,7 +722,7 @@ final class Recall {
                 (bool)$x['dran'] => ['faellig', $name . ' fällig' . ($x['faellig'] > $heute ? ' am ' . Zeiten::lang($x['faellig']) : '')],
                 default => ['spaeter', $name . ' ab ' . Zeiten::lang(self::ab((string)$x['faellig'], (int)$x['vorlauf']))],
             };
-            $o[] = ['id' => (int)$x['id'], 'text' => $text, 'art' => $art, 'erledigt' => $x['stand'] !== 'unterwegs'];
+            $o[] = ['id' => (int)$x['id'], 'name' => $name, 'text' => $text, 'art' => $art, 'erledigt' => $x['stand'] !== 'unterwegs'];
         }
         $rang = ['faellig' => 0, 'erinnert' => 1, 'warte' => 2, 'spaeter' => 3];
         usort($o, static fn($a, $b) => $rang[$a['art']] <=> $rang[$b['art']]);

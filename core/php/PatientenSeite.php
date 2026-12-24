@@ -20,9 +20,11 @@ final class PatientenSeite {
 
     public function __construct(private string $csrf, private bool $admin, private bool $fragebogen = false) {}
 
-    public static function werkzeuge(string $ansicht, string $art): string {
+    /** $ueber = überfällige Punkte der Listen „Für den nächsten Kontakt“; ohne solche fehlt der Reiter. */
+    public static function werkzeuge(string $ansicht, string $art, int $ueber = 0): string {
         return V::reiter(self::PFAD, 'Patienten', 'person', $ansicht === '' && $art !== 'fest')
             . V::reiter(self::PFAD . '?art=fest', 'Feste Nummern', 'adressbuch', $ansicht === '' && $art === 'fest')
+            . ($ueber > 0 || $ansicht === 'ueberfaellig' ? V::reiter(self::PFAD . '?ansicht=ueberfaellig', 'Überfällig', 'liste', $ansicht === 'ueberfaellig', $ueber) : '')
             . V::reiter(self::PFAD . '?ansicht=einlesen', 'Liste einlesen', 'import', $ansicht === 'einlesen' || $ansicht === 'pruefen')
             . V::reiter(self::PFAD . '?ansicht=einstellungen', 'Einstellungen', 'einstellungen', $ansicht === 'einstellungen')
             . '<a class="ib haupt" href="' . self::PFAD . ($art === 'fest' ? '?art=fest&amp;neu=1' : '?neu=1') . '" title="' . ($art === 'fest' ? 'Feste Nummer anlegen' : 'Patient anlegen') . '" aria-label="' . ($art === 'fest' ? 'Feste Nummer anlegen' : 'Patient anlegen') . '">' . V::icon('plus') . '</a>';
@@ -113,24 +115,76 @@ final class PatientenSeite {
      * Übersicht eines Patienten (Wahl des Nutzers 22.12.2026: Entwurf A mit den Filterblasen aus B): Patientenkarte, „Noch offen“, „Notiz oder Aufgabe“,
      * „Zuletzt“. Alles von den Modulen holt core.js ([data-ph-uebersicht]) direkt bei ihnen; die Basis sieht und speichert davon nichts.
      */
-    public function uebersicht(array $e): string {
+    public function uebersicht(array $e, ?array $liste = null): string {
         $rid = (int)$e['rid'];
         $marke = Web::moduleCsrf($this->csrf, 'core');
         $sicher = ((string)$e['nummer'] !== '' || (string)$e['geburt'] !== '') && ((string)$e['nummer'] !== '' || !Verzeichnis::mehrdeutig(['nummer' => '', 'vorname' => $e['vorname'], 'nachname' => $e['nachname'], 'geburtsdatum' => $e['geburt']]));
         $tab = (string)$e['geburt'] !== '' ? ' data-ph-oeffnet="' . V::h((string)json_encode(['quelle' => (string)$e['nummer'] !== '' ? 'telefonbuch' : 'hand', 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'],
             'geburtsdatum' => (string)$e['geburt'], 'nummer' => (string)$e['nummer'], 'geschlecht' => (string)$e['geschlecht']], JSON_UNESCAPED_UNICODE)) . '"' : '';
         $karte = Symbole::patientKarte(['vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'nummer' => (string)$e['nummer'], 'geburtsdatum' => (string)$e['geburt'], 'modul' => 'core', 'csrf' => $marke,
-            'quelle' => 'telefonbuch', 'sicher' => $sicher, 'ohne' => ['offen', 'notiz', 'uebersicht'], 'id' => 'pu-karte',
+            'quelle' => 'telefonbuch', 'sicher' => $sicher, 'ohne' => ['offen', 'notiz', 'uebersicht', 'liste'], 'id' => 'pu-karte',
             'info' => implode(' · ', array_filter([$e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer']))],
             '<a class="button secondary pk-knopf" href="' . self::PFAD . '?id=' . $rid . '">' . V::icon('bearbeiten') . 'Bearbeiten</a>'
             . '<button type="button" class="pk-knopf pk-weg pk-symbol" data-ph-weg="' . self::PFAD . '" title="Patient entfernen (der Eintrag im Verzeichnis bleibt)" aria-label="Patient entfernen">' . V::icon('loeschen') . '</button>');
         $leer = '<p class="pu-leer muted">' . ($sicher ? 'Wird geladen …' : 'Ohne Patientennummer und eindeutiges Geburtsdatum lässt sich nichts sicher zuordnen. Bitte unter „Bearbeiten“ ergänzen.') . '</p>';
+        // Steht etwas auf der Liste, zuerst; sonst nur das Feld zum Eintragen unter dem Offenen
+        $da = ($liste['offen'] ?? 0) > 0;
+        $naechster = $liste === null ? '' : '<section class="card pu-naechster" aria-labelledby="pu-t4"><h2 id="pu-t4">Für den nächsten Kontakt</h2>' . self::listeFeld($rid, $marke, $liste) . '</section>';
         return '<div class="pu"' . $tab . ' data-ph-uebersicht="' . $rid . '" data-marke="' . V::h($marke) . '"' . ($sicher ? '' : ' data-unsicher') . '>'
             . '<a class="pu-zurueck" href="' . self::PFAD . '">' . V::icon('zurueck') . 'Zum Verzeichnis</a>'
             . '<p class="pu-anruf" role="status" hidden></p>' . $karte
-            . '<div class="pu-raster"><section class="card pu-offen" aria-labelledby="pu-t1"><h2 id="pu-t1">Noch offen <span class="pu-zahl" hidden></span></h2><div class="pu-inhalt" aria-live="polite">' . $leer . '</div></section>'
+            . '<div class="pu-raster"><div class="pu-links">' . ($da ? $naechster : '') . '<section class="card pu-offen" aria-labelledby="pu-t1"><h2 id="pu-t1">Noch offen <span class="pu-zahl" hidden></span></h2><div class="pu-inhalt" aria-live="polite">' . $leer . '</div></section>' . ($da ? '' : $naechster) . '</div>'
             . '<section class="card pu-notiz" aria-labelledby="pu-t2"><h2 id="pu-t2">Notiz oder Aufgabe</h2><div class="pu-inhalt"></div></section>'
             . '<section class="card pu-zuletzt" aria-labelledby="pu-t3"><h2 id="pu-t3">Zuletzt</h2><div class="pu-inhalt">' . $leer . '</div></section></div></div>';
+    }
+
+    /**
+     * „Für den nächsten Kontakt“ auf einer Seite der Basis: core.js zeichnet daraus dieselbe Liste wie an der Patientenkarte (abhaken, hinzufügen, ändern). $stand = PatientenKarte::listeStand();
+     * $ohneBesuch: Die Seite ist schon der Hausbesuch.
+     */
+    public static function listeFeld(int $rid, string $marke, array $stand, bool $ohneBesuch = false): string {
+        return '<div data-ph-liste="' . $rid . '" data-marke="' . V::h($marke) . '"' . ($ohneBesuch ? ' data-ohne-besuch' : '') . '><script type="application/json">'
+            . json_encode($stand, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) . '</script></div>';
+    }
+
+    /** Überfällige Punkte aller Listen: am längsten wartende zuerst, je ein Klick „Weiter warten“ oder „Erledigt“. @param array $rueck Kontaktliste::rueckLeiste() */
+    public function ueberfaellig(array $punkte, array $rueck, int $wochen): string {
+        $o = '';
+        if ($rueck) $o .= '<div class="rueck"><span role="status">' . V::h($rueck['text']) . '</span>' . $this->form('liste-zurueck', '<input type="hidden" name="id" value="' . $rueck['id'] . '"><input type="hidden" name="fassung" value="' . $rueck['fassung'] . '">'
+            . '<button class="secondary mit-icon">' . V::icon('rueckgaengig') . 'Rückgängig</button>', ' data-nicht-merken data-rueck="' . $rueck['sekunden'] . '"') . '</div>';
+        $o .= '<section class="card kl-ueber" id="ueberfaellig"><div class="kartenkopf"><h2>Für den nächsten Kontakt: überfällig</h2>'
+            . V::hilfe('Punkte der Listen „Für den nächsten Kontakt“, deren Datum erreicht ist' . ($wochen > 0 ? ' oder die ohne Datum länger als ' . ($wochen === 1 ? 'eine Woche' : $wochen . ' Wochen') . ' warten' : '') . '. Einstellen: Praxis → Verzeichnis → Einstellungen.') . '</div>';
+        if (!$punkte) return $o . '<p class="leerstand">' . V::icon('haken') . 'Nichts überfällig.</p></section>';
+        $o .= '<ul>';
+        foreach (array_slice($punkte, 0, 200) as $p) {
+            $id = '<input type="hidden" name="id" value="' . $p['id'] . '">';
+            $o .= '<li><span class="kl-t"><strong>' . V::h($p['text']) . '</strong><small><a href="' . V::h(self::uebersichtAdresse($p['rid'])) . '">' . V::h($p['name']) . '</a>' . ($p['geburt'] !== '' ? ', geb. ' . self::datum($p['geburt']) : '')
+                . ' · ' . ($p['link'] !== '' ? '<a href="' . V::h($p['link']) . '">' . V::h($p['woher']) . '</a>' : V::h($p['woher'])) . ($p['bis'] !== '' ? ' · ' . V::h($p['bis']) : '') . '</small></span><span class="kl-knoepfe">'
+                . $this->form('liste-warten', $id . '<button class="secondary" title="Vier Wochen ab heute">Weiter warten</button>') . $this->form('liste-erledigt', $id . '<button class="primary mit-icon">' . V::icon('haken') . 'Erledigt</button>') . '</span></li>';
+        }
+        return $o . '</ul>' . (count($punkte) > 200 ? '<p class="muted">Die ersten 200 von ' . count($punkte) . '.</p>' : '') . '</section>';
+    }
+
+    /** Liste eines Patienten zum Mitnehmen, mit Kästchen zum Abhaken von Hand. In Titel und Adresse steht kein Name. */
+    public static function listeDruck(array $e, array $punkte, string $praxis): string {
+        return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Für den nächsten Kontakt – ' . V::h($praxis !== '' ? $praxis : 'Praxisherz') . '</title><link rel="stylesheet" href="' . V::datei('hausbesuche-druck.css') . '"><script src="' . V::datei('core.js') . '" defer></script></head><body>'
+            . '<p class="leiste"><button type="button" data-print>Drucken</button> <a href="' . V::h(self::uebersichtAdresse((int)$e['rid'])) . '">Zurück</a></p>'
+            . '<h1>' . V::h(Verzeichnis::name($e)) . '</h1><p>' . ($e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) . ' · ' : '') . 'Für den nächsten Kontakt, Stand ' . Zeiten::lang(Zeiten::heute()) . '</p>'
+            . ($punkte ? self::listeKaestchen($punkte) : '<p>Nichts auf der Liste.</p>') . '</body></html>';
+    }
+
+    /** Punkte mit Kästchen für Druckseiten. */
+    public static function listeKaestchen(array $punkte): string {
+        $o = '';
+        foreach ($punkte as $p) $o .= '<li>' . V::h($p['text']) . '<small>' . V::h($p['woher'] . ($p['bis'] !== '' ? ' · ' . $p['bis'] : '')) . '</small></li>';
+        return $o === '' ? '' : '<ul class="abhaken">' . $o . '</ul>';
+    }
+
+    /** @param array{wochen:int, behalten:int} $l */
+    private function listeEinstellung(array $l): string {
+        return '<section class="card" id="kontaktliste"><h2>' . V::icon('liste') . ' Für den nächsten Kontakt</h2>' . $this->form('liste-einst', '<label class="feld-kurz">Ohne Datum überfällig nach (Wochen) ' . V::hilfe('Punkte auf der Liste eines Patienten, die so lange warten, stehen auf der Startseite und unter „Überfällig“. 0 = nie. Punkte mit Datum erscheinen dort immer an ihrem Tag.')
+            . '<input type="number" name="wochen" min="0" max="52" required inputmode="numeric" value="' . $l['wochen'] . '"></label>'
+            . '<label class="feld-kurz">Erledigte Punkte löschen nach (Tage)<input type="number" name="behalten" min="7" max="3650" required inputmode="numeric" value="' . $l['behalten'] . '"></label><button class="primary">Speichern</button>') . '</section>';
     }
 
     private static function nummernFelder(array $nummern, string $art): string {
@@ -514,7 +568,7 @@ final class PatientenSeite {
     }
 
     /** Einstellungen: Ortsvorwahl, alle Patienten löschen (nur Admin). */
-    public function einstellungen(array $st, array $nutzer): string {
+    public function einstellungen(array $st, array $nutzer, ?array $liste = null): string {
         $o = '<section class="card" id="ortsvorwahl"><h2>' . V::icon('telefon') . ' Ortsvorwahl</h2>' . $this->form('einstellungen', '<label class="feld-kurz">Ortsvorwahl der Praxis ' . V::hilfe('Für Nummern ohne Vorwahl (z. B. „1234567“ in der Liste aus T2med): Damit erkennt das Telefon auch diese Anrufer.')
             . '<input type="text" name="ortsvorwahl" id="ortsvorwahl-feld" maxlength="6" inputmode="numeric" value="' . V::h(Verzeichnis::einstellungen()['ortsvorwahl']) . '" placeholder="z. B. 030"></label><button class="primary">Speichern</button>') . '</section>';
         $m = Verzeichnis::pruefMonate();
@@ -526,6 +580,7 @@ final class PatientenSeite {
             . V::hilfe('Danach wird die Marke in der Patientenkarte gelb. Der Patient bestätigt Handynummer und E-Mail am Tablet oder Unterschriftenpad und beantwortet, was noch offen ist. Höchstens 5 Jahre.') . '</span>'
             . '<input type="number" name="zahl" min="0" max="' . Verzeichnis::PRUEFUNG_MAX . '" step="1" inputmode="numeric" value="' . ($jahre ? intdiv($m, 12) : ($m ?: Verzeichnis::PRUEFUNG_VORGABE)) . '" aria-labelledby="pruefung-text">'
             . '<select name="einheit" aria-label="Einheit">' . $wahl . '</select></div><button class="primary">Speichern</button>') . '</section>';
+        if ($liste !== null) $o .= $this->listeEinstellung($liste);
         $o .= '<section class="card"><h2>' . V::icon('team') . ' Wer das Verzeichnis nutzt</h2><p>' . ($nutzer ? 'Lesen dürfen die Module: ' . V::h(implode(', ', $nutzer)) . '. Sie ändern nur Kontaktdaten, Wünsche und Einwilligungen und vermerken das im Verlauf.'
             : 'Noch kein Modul nutzt das Verzeichnis.') . '</p><p class="muted">' . self::zahl($st['patienten']) . ' Patienten, ' . self::zahl($st['fest']) . ' feste Nummern.</p></section>';
         $o .= $this->regelnKarte();

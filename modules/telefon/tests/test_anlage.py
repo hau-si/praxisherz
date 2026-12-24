@@ -556,6 +556,21 @@ class Anlage(unittest.TestCase):
         self.assertEqual([spaet.exists(), fertig_bearbeitet.exists()], [True, False])
         self.assertTrue((offen / 'call.json').is_file())                     # der Worker braucht sie noch
 
+    def test_pflege_punkt_auf_der_liste(self):
+        """Steht der Punkt eines erledigten Anliegens noch auf der Liste für den nächsten Kontakt, bleibt es, bis er weg ist – höchstens 30 Tage."""
+        now, ordner = time.time(), self.tmp / 'kienzlefon' / 'vorgaenge' / 'erledigt'
+        ordner.mkdir(parents=True)
+        for nr, liste in ((1, {'stand': 'offen', 'marke': '1.1'}), (2, {'stand': 'erledigt', 'marke': '2.2'}), (3, None)):
+            name = f'20261201_080000_00000{nr}'
+            (ordner / f'{name}.json.enc').write_text('{}')
+            (ordner / f'{name}.stand.json').write_text(json.dumps({'liste': liste}))
+            for f in ordner.glob(f'{name}.*'):
+                os.utime(f, (now - 8 * 86400,) * 2)
+        self.a.pflege(now=now)
+        self.assertEqual(sorted(p.name for p in ordner.iterdir()), ['20261201_080000_000001.json.enc', '20261201_080000_000001.stand.json'])
+        self.a.pflege(now=now + 23 * 86400)
+        self.assertEqual(list(ordner.iterdir()), [])
+
     def test_pflege_wahlprotokoll(self):
         """Die Wahlprotokolle von Kienzlefon (mit Rufnummern) wachsen nicht unbegrenzt: Frist und Obergrenze, Rechte bleiben."""
         import datetime

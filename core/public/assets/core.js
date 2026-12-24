@@ -3491,6 +3491,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     }
     uhr = setTimeout(zu, zurueck ? (sekunden || 20) * 1000 : 4000);
   };
+  window.Praxisherz.rueckgaengig.zu = zu;
   document.addEventListener('keydown', function (e) {
     if (!offen || !e.ctrlKey || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'z' || tippt(e.target)) return;
     e.preventDefault(); var f = offen; zu(); f();
@@ -3826,7 +3827,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     try {
       var wer = JSON.parse(karte.getAttribute('data-pk-wer') || 'null'), wohnt = JSON.parse(karte.getAttribute('data-pk-wohnt') || 'null');
       return wer ? { wer: wer, von: karte.getAttribute('data-pk-von') || '', marke: karte.getAttribute('data-pk-marke') || '', vorgang: karte.getAttribute('data-pk-vorgang') || '',
-        ohne: (karte.getAttribute('data-pk-ohne') || '').split(' ').filter(Boolean), rid: ridVon(karte), wohnt: wohnt, besuch: JSON.parse(karte.getAttribute('data-pk-besuch') || 'null') } : null;
+        ohne: (karte.getAttribute('data-pk-ohne') || '').split(' ').filter(Boolean), rid: ridVon(karte), wohnt: wohnt, besuch: JSON.parse(karte.getAttribute('data-pk-besuch') || 'null'), liste: JSON.parse(karte.getAttribute('data-pk-liste') || 'null') } : null;
     } catch (e) { return null; }
   }
   /**
@@ -3878,7 +3879,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (vor !== nach && nach && nach.closest && nach.closest('a, button, input, select, textarea, label, summary, [draggable]')) sperre = Date.now() + 400;
   }
 
-  function leeren(karte) { Array.prototype.forEach.call(karte.querySelectorAll('.pk-mehr, .pk-rufe, .pk-einw, .pk-vers, .pk-heim, .pk-ausk, .pk-pruef, .pk-zusatz, p[data-ph-meldung]'), function (e) { e.remove(); }); clearTimeout(karte.phPruefUhr); karte.classList.remove('mit-mehr'); }
+  function leeren(karte) { Array.prototype.forEach.call(karte.querySelectorAll('.pk-mehr, .pk-rufe, .pk-einw, .pk-vers, .pk-heim, .pk-ausk, .pk-pruef, .pk-zusatz, p[data-ph-meldung]'), function (e) { e.remove(); }); clearTimeout(karte.phPruefUhr); karte.phListe = null; karte.classList.remove('mit-mehr'); }
   /** Platz für die Zeile „Offen“, bis die Module geantwortet haben. */
   function freihalten(karte, k) {
     if (k.ohne.indexOf('offen') >= 0) return;
@@ -4478,6 +4479,191 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (kann && !b.heute) schritt('Auf heute', 'Den Hausbesuch auf heute legen', 'besuch-heute', '');
     return z;
   }
+  /**
+   * „Für den nächsten Kontakt“ (Kontaktliste der Basis): die Liste eines Patienten zum Abhaken, an der Karte zum Aufklappen, in der Übersicht und am Hausbesuch offen.
+   * k = {von, marke, rid, wer, vorgang}; o = {ohneBesuch, neu(Antwort), fertig()}. lage hält, was ein Neuzeichnen übersteht: liste (Stand vom Server), ordnung (Reihenfolge bis zum
+   * nächsten Aufklappen: Abgehaktes bleibt an seiner Stelle), vorab (Haken, die noch unterwegs sind), text („Noch etwas …“), vor (Vorschlag des Moduls), eingabe (Punkt beim Ändern),
+   * fehler {wo, text}, fokus. Jeder Schritt zeichnet neu – Getipptes gehört deshalb immer nach lage.
+   */
+  function listeBauen(platz, k, lage, o) {
+    lage.lauf = Promise.resolve(); lage.vorab = {};
+    var frage = function (daten) { return schicken('/patienten/karte', Object.assign({ modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer || {} }, daten), '', !daten.aktion); };
+    /** Schritte laufen der Reihe nach, kein Klick geht verloren. wo = Stelle für eine Fehlermeldung, danach(geklappt) läuft vor dem Neuzeichnen. */
+    var los = function (daten, wo, danach) {
+      return lage.lauf = lage.lauf.catch(function () {}).then(function () { return frage(daten); }).then(function (j) {
+        lage.fehler = null; if (danach) danach(true);
+        o.neu(j);
+        P.rueckgaengig(j.meldung || 'Gespeichert.', j.rueckgaengig ? function () { los(j.rueckgaengig); } : null, j.rueckgaengig ? j.rueckgaengig.sekunden : 0);
+        return true;
+      }, function (f) {
+        if (danach) danach(false);
+        P.rueckgaengig.zu();                                          // die Leiste des vorigen Schritts sähe wie ein Erfolg aus
+        if (platz.offsetParent) { lage.fehler = { wo: wo || '', text: f.message }; zeichnen(); } else P.meldung(f.message, false, platz);
+        // Vielleicht hat ein anderer PC etwas geändert: den heutigen Stand zeigen
+        return frage({}).then(o.neu, function () {}).then(function () { return false; });
+      });
+    };
+    /** Eingabezeile: Enter genügt. marke = Name der Stelle, damit der Cursor ein Neuzeichnen übersteht. */
+    function feld(marke, wert, titel, tippen) {
+      var i = el('input'); i.name = 'text'; i.value = wert; i.maxLength = 200; i.autocomplete = 'off'; i.setAttribute('aria-label', titel); i.setAttribute('data-kl', marke);
+      i.addEventListener('input', function () { tippen(i.value); });
+      return i;
+    }
+    function formular(klasse, senden) { var f = el('form', klasse); f.noValidate = true; f.setAttribute('data-nicht-merken', '1'); f.addEventListener('submit', function (e) { e.preventDefault(); senden(); }); return f; }
+    /** Fehler dort, wo geklickt wurde. */
+    function melden(wo, bei) { if (lage.fehler && lage.fehler.wo === wo) { var m = el('p', 'error kl-fehler', lage.fehler.text); m.setAttribute('role', 'alert'); bei.appendChild(m); lage.fehler.da = true; } return bei; }
+
+    function vorschlag() {
+      var v = lage.vor, w = v.werte = v.werte || (v.auswahl && v.auswahl.length ? v.auswahl : [v.text || '']).map(function (t) { return { text: t, an: true }; }), erstes = null;
+      var f = formular('kl-vor', function () {
+        var gewaehlt = w.filter(function (x) { return x.an && x.text.trim(); }).map(function (x) { return x.text; });
+        if (!gewaehlt.length) { erstes.focus(); return; }
+        if (v.laeuft) return;
+        v.laeuft = true;
+        los({ aktion: 'liste-neu', texte: gewaehlt, woher: v.woher || '', vorgang: k.vorgang || '' }, 'vor', function (ok) { v.laeuft = false; if (ok && lage.vor === v) { lage.vor = null; if (o.fertig) o.fertig(); } });
+      });
+      w.forEach(function (x, n) {
+        var z = el('div', 'kl-wahl'), c = null, i = feld('vor' + n, x.text, w.length > 1 ? 'Punkt ' + (n + 1) : 'Text', function (t) { x.text = t; x.an = true; if (c) c.checked = true; });
+        if (w.length > 1) { c = el('input'); c.type = 'checkbox'; c.checked = x.an; c.setAttribute('data-kl', 'wahl' + n); c.setAttribute('aria-label', 'Auswählen: ' + x.text); c.addEventListener('change', function () { x.an = c.checked; }); z.appendChild(c); }
+        z.appendChild(i); f.appendChild(z); erstes = erstes || i;
+      });
+      var b = knopf('primary mit-icon', 'plus', 'Auf die Liste'); b.type = 'submit'; if (v.dringend) b.setAttribute('data-frage', LISTE_DRINGEND);
+      f.appendChild(b);
+      return melden('vor', f);
+    }
+    /** Punkt ändern. Der Server bekommt nur, was hier geändert wurde, dazu den Stand, mit dem es begann: Was inzwischen an einem anderen PC geändert wurde, bleibt. */
+    function aendern(p) {
+      var e = lage.eingabe, konflikt = lage.fehler && lage.fehler.wo === 'aendern';
+      ['text', 'faellig'].forEach(function (n) { if (e[n] === e.vorher[n]) e[n] = e.vorher[n] = p[n]; else if (konflikt) e.vorher[n] = p[n]; });
+      var text = feld('text', e.text, 'Text', function (t) { e.text = t; }), tag = el('input'), z = el('div', 'kl-reihe'), l = el('label', 'kl-datum', 'Spätestens am');
+      tag.type = 'date'; tag.name = 'faellig'; tag.value = e.faellig; tag.title = 'Danach steht der Punkt auf der Startseite als überfällig'; tag.setAttribute('data-kl', 'tag'); tag.addEventListener('input', function () { e.faellig = tag.value; });
+      var schliessen = function () { if (lage.eingabe === e) { lage.eingabe = null; lage.fokus = 'h' + p.id; } };
+      var f = formular('kl-aendern', function () {
+        if (e.laeuft) return;
+        e.laeuft = true;
+        los({ aktion: 'liste-aendern', kennung: p.id, text: e.text, faellig: e.faellig, vorher: { text: e.vorher.text, faellig: e.vorher.faellig } }, 'aendern', function (ok) { e.laeuft = false; if (ok) schliessen(); });
+      });
+      f.appendChild(text); l.appendChild(tag); z.appendChild(l);
+      var gut = el('button', 'primary', 'Speichern'); gut.type = 'submit'; z.appendChild(gut);
+      var ab = el('button', 'secondary', 'Abbrechen'); ab.type = 'button'; ab.addEventListener('click', function () { schliessen(); lage.fehler = null; zeichnen(); }); z.appendChild(ab);
+      var weg = rund('loeschen', 'Von der Liste löschen'); weg.classList.add('rot'); weg.setAttribute('data-loeschen', 'Punkt löschen?'); weg.addEventListener('click', function () { los({ aktion: 'liste-loeschen', kennung: p.id }, 'aendern', function (ok) { if (ok) schliessen(); }); }); z.appendChild(weg);
+      f.appendChild(z);
+      f.addEventListener('keydown', function (x) { if (x.key === 'Escape' && !x.defaultPrevented) { x.preventDefault(); x.stopPropagation(); ab.click(); } });
+      return melden('aendern', f);
+    }
+    function zeile(p) {
+      var zu = p.id in lage.vorab ? lage.vorab[p.id] : p.zu, li = el('li', zu ? 'zu' : ''), h = el('button', 'kl-haken'), kasten = el('i'), info = el('small');
+      if (lage.eingabe && lage.eingabe.id === p.id && !zu) { li.className = 'offen'; li.appendChild(aendern(p)); return li; }
+      h.type = 'button'; h.setAttribute('role', 'checkbox'); h.setAttribute('aria-checked', zu ? 'true' : 'false'); h.title = zu ? 'Doch noch offen' : 'Abhaken'; h.setAttribute('data-kl', 'h' + p.id);
+      if (zu) kasten.appendChild(P.symbol('haken'));
+      h.appendChild(kasten); h.appendChild(el('span', '', p.text));
+      h.addEventListener('click', function (e) {
+        if (e.detail > 1 || p.id in lage.vorab) return;                // Doppelklick: nicht gleich wieder zurück
+        lage.vorab[p.id] = !zu; lage.fokus = 'h' + p.id; zeichnen();       // der Haken steht sofort da
+        los({ aktion: zu ? 'liste-offen' : 'liste-erledigt', kennung: p.id }, 'h' + p.id, function () { delete lage.vorab[p.id]; });
+      });
+      li.appendChild(h);
+      if (!zu) {
+        var s = rund('bearbeiten', 'Ändern, Datum setzen, löschen'); s.classList.add('klein'); s.setAttribute('data-kl', 's' + p.id);
+        s.addEventListener('click', function () { lage.eingabe = { id: p.id, text: p.text, faellig: p.faellig, vorher: { text: p.text, faellig: p.faellig } }; lage.fehler = null; lage.fokus = 'text'; zeichnen(); }); li.appendChild(s);
+      }
+      if (p.link && p.link !== location.pathname + location.search) { var a = el('a', '', p.woher); a.href = p.link; info.appendChild(a); } else info.appendChild(el('span', '', p.woher));
+      if (!zu && (p.bis || p.ueber)) info.appendChild(el('span', 'tag ' + (p.ueber ? 'warn' : 'opt'), p.bis || 'überfällig'));
+      li.appendChild(info);
+      return melden('h' + p.id, li);
+    }
+    /** Reihenfolge beim Aufklappen festhalten: Beim Abhaken rückt nichts nach, Neues steht unter dem Offenen. */
+    function ordnen(punkte) {
+      var da = {}, alt; punkte.forEach(function (p) { da[p.id] = p; });
+      if (!lage.ordnung) { lage.ordnung = punkte.map(function (p) { return p.id; }); lage.unten = (punkte.filter(function (p) { return p.zu; })[0] || {}).id; }
+      alt = lage.ordnung.filter(function (id) { return da[id]; });
+      punkte.forEach(function (p) { if (alt.indexOf(p.id) < 0) { var i = p.zu ? -1 : alt.indexOf(lage.unten); alt.splice(i < 0 ? alt.length : i, 0, p.id); } });
+      lage.ordnung = alt;
+      return alt.map(function (id) { return da[id]; });
+    }
+    function zeichnen() {
+      var l = lage.liste, ul = el('ul', 'kl-liste'), teile = [], war = document.activeElement, stelle = null, von = null, bis = null;
+      if (!l) { platz.replaceChildren(); return; }
+      if (war && platz.contains(war)) { stelle = war.getAttribute('data-kl'); if (war.type === 'text') { von = war.selectionStart; bis = war.selectionEnd; } }
+      if (lage.fehler) lage.fehler.da = false;
+      if (lage.vor) teile.push(vorschlag());
+      ordnen(l.punkte).forEach(function (p) { ul.appendChild(zeile(p)); });
+      if (l.punkte.length) teile.push(ul);
+      l.recall.forEach(function (r) {
+        var z = el('div', 'kl-recall'), b = el('button', 'secondary', 'Dazunehmen'); b.type = 'button'; b.setAttribute('aria-label', 'Dazunehmen: ' + r.text);
+        b.addEventListener('click', function () { b.disabled = true; los({ aktion: 'liste-recall', kennung: r.id }, 'r' + r.id, function () { b.disabled = false; }); });
+        z.appendChild(P.symbol('glocke')); z.appendChild(el('span', '', r.text)); z.appendChild(b); teile.push(melden('r' + r.id, z));
+      });
+      var neu = feld('neu', lage.text || '', 'Noch ein Punkt für den nächsten Kontakt', function (t) { lage.text = t; }), plus = el('button', 'secondary', 'Hinzufügen'); neu.placeholder = 'Noch etwas …'; plus.type = 'submit';
+      var f = formular('kl-neu', function () {
+        var t = neu.value; if (!t.trim()) { neu.focus(); return; }
+        lage.text = ''; lage.fokus = 'neu'; zeichnen();
+        los({ aktion: 'liste-neu', text: t }, 'neu', function (ok) { if (!ok && !lage.text) lage.text = t; });
+      });
+      f.appendChild(neu); f.appendChild(plus); teile.push(f); if (lage.fehler && lage.fehler.wo === 'neu') teile.push(melden('neu', el('div')));
+      var fuss = el('p', 'kl-fuss'), weg = function (text, symbol, link, titel, tab) { var a = el('a', 'button secondary mit-icon'); a.href = link; a.title = titel; if (tab) { a.target = '_blank'; a.rel = 'noopener'; } a.appendChild(P.symbol(symbol)); a.appendChild(document.createTextNode(text)); fuss.appendChild(a); };
+      if (l.besuch && !o.ohneBesuch && l.offen) weg(l.besuch.text, 'hausbesuch', l.besuch.link, 'Praxis → Hausbesuche');
+      if (l.offen) weg('Drucken', 'drucken', l.druck, 'Liste zum Mitnehmen', true);
+      if (fuss.children.length) teile.push(fuss);
+      if (lage.fehler && !lage.fehler.da) { lage.fehler.wo = ''; teile.unshift(melden('', el('div'))); }     // die Stelle gibt es nicht mehr
+      platz.replaceChildren.apply(platz, teile);
+      var hin = lage.fokus ? platz.querySelector('[data-kl="' + lage.fokus + '"]') : null, blieb = !hin && stelle ? platz.querySelector('[data-kl="' + stelle + '"]') : null;
+      if (hin) hin.focus({ preventScroll: true });
+      if (blieb) { blieb.focus({ preventScroll: true }); if (von !== null) blieb.setSelectionRange(von, bis); }
+      lage.fokus = null;
+    }
+    return { zeichnen: zeichnen, los: los, frisch: function () { lage.ordnung = null; lage.fehler = null; zeichnen(); } };
+  }
+  var LISTE_DRINGEND = 'Dringend. Trotzdem erst beim nächsten Kontakt?';
+  /**
+   * An der Karte höchstens ein Element: ohne Offenes unaufdringlich „Auf die Liste“, sonst „Liste“ mit der Zahl; ein Klick klappt die Liste auf. Nennt das Modul den Vorgang
+   * (data-pk-liste), setzt „Auf die Liste“ ihn mit einem Klick darauf (eigener = das Modul hat dafür selbst einen Knopf: hier nur „Liste“ und Zahl). Danach und nach jedem Schritt „ph-liste“ an der Karte {vorgang, stand: offen | erledigt | '', offen: Zahl}.
+   */
+  function kontaktTeil(karte, k, stand, box) {
+    var z = el('span', 'pk-kl'), hat = stand.verzeichnis && stand.verzeichnis.liste && k.ohne.indexOf('liste') < 0;
+    karte.phListe = null;
+    if (!hat) { z.hidden = true; return z; }
+    var was = karte.phKarte, lage = { liste: null }, auf = el('button', 'pk-ueb pk-kl-auf'), setz = knopf('secondary pk-kl-neu', 'plus', 'Auf die Liste'), text = el('span'), zahl = el('b', 'pk-kl-zahl');
+    var feld = el('div', 'pk-feld pk-kl-feld'), platz = el('div'), vor = function () { var v = (lesen(karte) || k).liste; return v ? Object.assign({ text: '', auswahl: [] }, v) : null; }; feld.hidden = true;
+    auf.type = 'button'; auf.appendChild(P.symbol('liste')); auf.appendChild(text); auf.appendChild(zahl);
+    feld.appendChild(el('strong', 'kl-titel', 'Für den nächsten Kontakt')); feld.appendChild(platz); box.appendChild(feld);
+    var liste = listeBauen(platz, k, lage, {
+      neu: function (j) { if ('verzeichnis' in j) stand.verzeichnis = j.verzeichnis; if (karte.isConnected && karte.phKarte === was) stellen(); },
+      fertig: function () { zeigen(karte, box, feld, false); }
+    });
+    function stellen() {
+      var l = stand.verzeichnis && stand.verzeichnis.liste; lage.liste = l;
+      if (!l) { z.hidden = true; feld.hidden = true; return; }
+      var q = k.vorgang ? k.von + ':' + k.vorgang : '', drauf = !!q && l.punkte.some(function (p) { return !p.zu && p.quelle === q; }), v = vor(), direkt = v && v.text && !v.aendern && v.auswahl.length < 2;
+      setz.hidden = !v || !q || drauf || v.eigener === true; auf.hidden = !setz.hidden && !l.offen; zahl.hidden = !l.offen; zahl.textContent = l.offen || '';
+      z.classList.toggle('zwei', !setz.hidden && !auf.hidden); auf.classList.toggle('drauf', drauf); text.textContent = drauf ? 'Auf der Liste' : (l.offen || (v && v.eigener) ? 'Liste' : 'Auf die Liste');
+      auf.title = l.offen ? 'Für den nächsten Kontakt: ' + l.offen + ' offen' : 'Etwas für den nächsten Kontakt aufschreiben'; auf.setAttribute('aria-label', auf.title);
+      setz.title = 'Für den nächsten Kontakt aufschreiben'; karte.phListe.text = karte.getAttribute('data-pk-liste');
+      if (direkt && v.dringend) setz.setAttribute('data-frage', LISTE_DRINGEND); else setz.removeAttribute('data-frage');
+      liste.zeichnen();
+      karte.dispatchEvent(new CustomEvent('ph-liste', { bubbles: true, detail: { vorgang: k.vorgang, offen: l.offen, stand: drauf ? 'offen' : (q && l.punkte.some(function (p) { return p.quelle === q; }) ? 'erledigt' : '') } }));
+    }
+    klappen(karte, auf, feld, box);
+    auf.addEventListener('click', function () { lage.vor = null; if (!feld.hidden) { liste.frisch(); if (!lage.liste.offen) platz.querySelector('.kl-neu input').focus(); } });
+    setz.addEventListener('click', function () {
+      var v = vor(); if (!v) return;
+      if (v.text && !v.aendern && v.auswahl.length < 2) { setz.disabled = true; liste.los({ aktion: 'liste-neu', text: v.text, woher: v.woher || '', vorgang: k.vorgang }).then(function () { setz.disabled = false; if (setz.hidden && !auf.hidden) auf.focus({ preventScroll: true }); }); return; }
+      lage.vor = v; zeigen(karte, box, feld, true); liste.frisch(); var i = platz.querySelector('.kl-vor input[name="text"]'); i.focus(); i.select();
+    });
+    z.appendChild(setz); z.appendChild(auf);
+    karte.phListe = { los: function (d) { return liste.los(d); }, stellen: stellen, k: k };
+    return z;
+  }
+  /** Für Module: Schritt am Vorgang der Karte, „liste-weg“ (Zurückholen: der Punkt verlässt die Liste) oder „liste-neu“ {text | texte, woher}. Promise: true = geklappt; ohne Karte oder Recht false. */
+  P.liste = function (karte, aktion, daten) { var l = karte && karte.phListe; return l && l.k.vorgang ? l.los(Object.assign({}, daten, { aktion: aktion, vorgang: l.k.vorgang })) : Promise.resolve(false); };
+  /** Für Module: abgeschlossenen Vorgang still von der Liste nehmen (keine Leiste, kein Patient nötig). marke = CSRF-Marke des Moduls. Promise: true = steht nicht mehr darauf. */
+  P.listeWeg = function (modul, marke, vorgang) { return schicken('/patienten/karte', { modul: modul, csrf: marke, aktion: 'liste-weg', vorgang: vorgang }, '', true).then(function () { return true; }, function () { return false; }); };
+  // Dieselbe Liste auf den Seiten der Basis (Übersicht des Patienten, Hausbesuch); der Stand steht schon in der Seite
+  document.querySelectorAll('[data-ph-liste]').forEach(function (d) {
+    var lage = { liste: JSON.parse(d.querySelector('script').textContent) }, l = listeBauen(d, { von: 'core', marke: d.getAttribute('data-marke'), rid: parseInt(d.getAttribute('data-ph-liste'), 10), wer: {}, vorgang: '' }, lage,
+      { ohneBesuch: d.hasAttribute('data-ohne-besuch'), neu: function (j) { if (j.verzeichnis && j.verzeichnis.liste) lage.liste = j.verzeichnis.liste; l.zeichnen(); } });
+    l.zeichnen();
+  });
   /** Heimpatient: eine Zeile unter dem Geburtsdatum. Kommt der Vorgang aus einem Heim und ist hier noch keines eingetragen: ein Klick übernimmt es, nie von selbst. */
   function heimTeil(karte, k, stand, box) {
     var v = stand.verzeichnis, text = karte.querySelector('.pk-text'), was = karte.phKarte;
@@ -4578,6 +4764,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     box.appendChild(reihe); karte.appendChild(box); karte.classList.add('mit-mehr');
     if (hat('offen')) offenTeil(karte, stand, reihe, box, erinnerungen(k, stand).length > 0);
     reihe.appendChild(besuchTeil(karte, k, stand));
+    reihe.appendChild(kontaktTeil(karte, k, stand, box));
     reihe.appendChild(recallTeil(karte, k, stand));
     if (hat('notiz')) notizTeil(stand, reihe);
     if (hat('uebersicht') && stand.verzeichnis && stand.verzeichnis.uebersicht) {
@@ -4599,11 +4786,13 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     platzieren(karte);
     if (hat('einwilligung')) einwilligungTeil(karte, k, stand, box);
     smsFrage(karte, stand); versicherungTeil(karte, k, stand, box); heimTeil(karte, k, stand, box); if (hat('auskunft')) auskunftTeil(karte, k, stand, box); t2medTeil(karte, k, stand, box); pruefTeil(karte, k, stand, box);
+    if (karte.phListe) karte.phListe.stellen();
     if (breite) breite.observe(karte);
   }
   function karteLaden(karte) {
     var k = lesen(karte), was = k ? JSON.stringify([k.wer, k.von, k.vorgang, k.ohne]) : '';
-    if (karte.phKarte === was) return;
+    // Nur der Vorschlag für „Auf die Liste“ ist neu (das Modul hat den Text geändert): der Rest der Karte bleibt
+    if (karte.phKarte === was) { if (karte.phListe && karte.phListe.text !== karte.getAttribute('data-pk-liste')) karte.phListe.stellen(); return; }
     var alt = karte.phKarte; karte.phKarte = was;
     if (alt) leeren(karte);
     if (!k) return;
@@ -4615,7 +4804,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   var geplant = false;
   function alle() { geplant = false; Array.prototype.forEach.call(document.querySelectorAll('.patient-karte'), function (karte) { if (karte.phKarte || karte.hasAttribute('data-pk-wer')) karteLaden(karte); }); }
   function planen() { if (!geplant) { geplant = true; requestAnimationFrame(alle); } }
-  if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pk-wer', 'data-pk-ohne', 'data-pk-vorgang', 'data-pk-besuch'] });
+  if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pk-wer', 'data-pk-ohne', 'data-pk-vorgang', 'data-pk-besuch', 'data-pk-liste'] });
   planen();
 
   // ---- Übersicht des Patienten (Praxis → Verzeichnis, [data-ph-uebersicht]; Wahl des Nutzers 22.12.2026: Entwurf A mit den Filterblasen aus B) ----

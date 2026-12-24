@@ -56,7 +56,7 @@ Ansicht::$r = ['eingang' => true, 'vidieren' => true, 'fax' => false, 'admin' =>
 Ansicht::$csrf = str_repeat('b', 64);
 Ansicht::$login = 'anna';
 $s = Ansicht::eingang('', ['id' => (string)$a], [], $k, 'eingang');
-check(str_contains($s, 'KI folgt, sobald der KI-Rechner an ist.') && str_contains($s, "KI\u{a0}folgt</small>") && !str_contains($s, 'value="neu-lesen"') && !str_contains($s, 'Die KI liest das Dokument gerade'), 'ruhiger Vermerk am Dokument');
+check(str_contains($s, 'KI folgt, sobald der KI-Rechner an ist.') && str_contains($s, "KI\u{a0}folgt<") && !str_contains($s, 'value="neu-lesen"') && !str_contains($s, 'Die KI liest das Dokument gerade'), 'ruhiger Vermerk am Dokument');
 // Inzwischen arbeitet die Anmeldung: B teilweise von Hand, C erledigt, D beim Arzt
 Dokumente::angabenSpeichern($b, ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt'], 'Anna Muster');
 Dokumente::patientSpeichern($b, ['nachname' => 'Beispiel', 'vorname' => 'Berta', 'geburtsdatum' => '03.03.1938'], 'Anna Muster');
