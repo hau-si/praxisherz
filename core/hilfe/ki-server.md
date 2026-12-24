@@ -11,7 +11,7 @@ Diese Anleitung richtet einen Rechner mit Grafikkarte ein, der für Praxisherz T
 | NVIDIA RTX 3060 mit 12 GB | Gemma 4 12B QAT, ohne Denkmodus | `gemma4:12b-it-qat` | **In der Praxis getestet** |
 | NVIDIA mit 24 GB | Gemma 4 26B A4B QAT, ohne Denkmodus | `gemma4:26b-a4b-it-qat` | Nicht selbst getestet |
 
-**Getestet (RTX 3060):** Eine kurze Antwort mit 28 Wörtern war nach 0,8 Sekunden da. Mit eingeschaltetem Denkmodus, bei dem das Modell vor der Antwort erst ausführlich überlegt, wurden daraus 747 Wörter in 18 Sekunden. Deshalb bleibt der Denkmodus aus. Auf demselben Rechner läuft auch Whisper, das Aufnahmen in Text umwandelt; die Schritte 10 bis 12 sind dafür ein Vorschlag und nicht genau diese getestete Einrichtung.
+**Getestet (RTX 3060):** Eine kurze Antwort mit 28 Wörtern war nach 0,8 Sekunden da. Mit eingeschaltetem Denkmodus, bei dem das Modell vor der Antwort erst ausführlich überlegt, wurden daraus 747 Wörter in 18 Sekunden. Deshalb bleibt der Denkmodus aus. Auf demselben Rechner wandelt Whisper die Aufnahmen in Text um, mit dem Modell `deepdml/faster-whisper-large-v3-turbo-ct2` (Programm faster-whisper). Die Schritte 10 bis 12 richten Whisper mit einem anderen Programm (whisper.cpp) ein; sie sind ein Vorschlag und nicht genau diese getestete Einrichtung.
 
 **Warum diese Empfehlung für 24 GB:** Das größere Modell schneidet in den Sprachtests des Herstellers besser ab und passt zusammen mit Whisper rechnerisch noch auf die Karte (etwa 18 bis 21 GB). Ob es für Ihre Briefe wirklich besser ist, zeigt nur der Versuch. Das kleinere Modell läuft auf dieser Karte ebenfalls.
 
