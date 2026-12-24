@@ -70,7 +70,8 @@ class KalenderAlltag(unittest.TestCase):
         s.click('.kal-zsperre button.primary')
         expect(s).to_have_url(re.compile('/woche'))
         expect(s.locator('.kal-wblock .sperre')).to_have_count(3)
-        self.assertLessEqual(s.evaluate('Math.max(...[...document.querySelectorAll(".kal-wblock small")].map(e => e.scrollWidth - e.parentNode.clientWidth))'), 1, 'kurze Worte passen in ihr Kästchen')
+        zuviel = s.evaluate('Math.max(...[...document.querySelectorAll(".kal-wblock small")].map(e => e.scrollWidth - e.parentNode.clientWidth))')
+        self.assertLessEqual(zuviel, 1, 'kurze Worte passen in ihr Kästchen')
         s.goto(self.url + '/woche?tag=2027-01-22')
         self.assertEqual(s.locator('.kal-wspalte', has_text='Fr 22.01.').locator('.sperre').count(), 1)
         # Dieser Freitag wird ausgenommen, der nächste bleibt gesperrt
