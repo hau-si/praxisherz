@@ -592,7 +592,7 @@ final class ZeitenSeite {
             . 'Zeilen, deren Platzhalter leer bleiben, fallen weg.') . '</h2>'
             . $this->form('aushang', '<div class="vg-chips">' . $chips . '</div><textarea name="vorlage" rows="14" maxlength="3000" data-platzhalter-ziel>' . V::h($s['vorlage']) . '</textarea>'
                 . V::checkbox('gross', '1', 'Große Schrift (gut lesbar aus der Ferne)', (bool)$s['gross'])
-                . '<h3>Automatisch drucken' . V::hilfe('Gezählt werden nur Tage mit Sprechzeiten (ohne Feiertage und Schließungen). Gedruckt wird morgens am Drucktag; ein später eingetragener Urlaub am nächsten Morgen. Ändern sich Zeitraum oder Text, wird erneut gedruckt.') . '</h3><div class="zt-reihe"><label>Wann<select name="tage">' . $tage . '</select></label><label>Drucker<select name="drucker">' . $dr . '</select></label></div>'
+                . '<h3>Automatisch drucken' . V::hilfe('Gezählt werden nur Tage mit Sprechzeiten (ohne Feiertage und Schließungen). Gedruckt wird morgens am Drucktag; ein später eingetragener Urlaub am nächsten Morgen. Ändern sich Zeitraum oder Text, wird erneut gedruckt.') . '</h3><div class="zt-reihe zt-weit"><label>Wann<select name="tage">' . $tage . '</select></label><label>Drucker<select name="drucker">' . $dr . '</select></label></div>'
                 . ($this->drucker ? '' : '<p class="muted small"><strong>Noch kein Drucker eingerichtet</strong> (Einrichtung → Drucker → Drucker hinzufügen).</p>')
                 . '<p><button>Speichern</button></p>')
             . (($l = $this->aushang->letzte()) ? '<p class="muted small">Zuletzt automatisch: ' . ($l['ok'] ? '<span class="tag ok">✓</span> ' : '<span class="tag err">Fehler</span> ') . V::h($l['meldung']) . ' (' . V::h(V::date($l['zeit'])) . ')</p>' : '')

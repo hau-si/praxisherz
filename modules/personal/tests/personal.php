@@ -39,6 +39,7 @@ $logins = ['anna', 'ben', 'erika'];
 $anna = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01',
     'email' => 'anna@example.org', 'notfall' => 'Max Mustermann, 0151 0000000'], $logins, $erika);
 check(Personal::mitarbeiter($anna)['name'] === 'Anna Muster' && Personal::zumLogin('anna')['id'] === $anna && Personal::zumLogin('ben') === null && Personal::kuerzel(Personal::mitarbeiter($anna)) === 'AM', 'Akte angelegt');
+check(Personal::kuerzel(['vorname' => 'Dr. med. Erika', 'nachname' => 'Beispiel']) === 'EB' && Personal::kuerzel(['vorname' => 'Dr. med.', 'nachname' => 'Beispiel']) === 'DB', 'Initialen ohne Titel');
 check(fehler(fn() => Personal::speichern(0, ['vorname' => 'X', 'nachname' => 'Y', 'login' => 'anna'], $logins, $erika), 'schon mit einer anderen Akte'), 'Konto nur einmal verknüpfbar');
 check(fehler(fn() => Personal::speichern(0, ['vorname' => 'X', 'nachname' => 'Y', 'login' => 'fremd'], $logins, $erika), 'gibt es in Praxisherz nicht'), 'nur Konten der Basis');
 // Ohne das Recht „Gehalt“ verknüpft niemand das eigene Konto mit einer Akte (sonst sähe die Person dort ein fremdes Gehalt).

@@ -16,6 +16,7 @@ main.modul { max-width: 1400px; }
 .inbox-list { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
 .inbox-list:empty { display: none; }
 .tag.info { background: #e6eefb; color: #1f4f82; }
+td .tag { display: inline-block; white-space: nowrap; }   /* „Überweisung offen“ nie über zwei Zeilen */
 @media (max-width: 900px) { .start-grid { grid-template-columns: 1fr; } .start-left { height: auto; max-height: 50vh; } .work-frame { height: 90vh; } }
 /* Einstellungen: Themen wie in allen Modulen (core.css .einst-*), darin die Karten der Abschnitte */
 .einst-thema > .bereich-satz { margin: 0 0 12px; }

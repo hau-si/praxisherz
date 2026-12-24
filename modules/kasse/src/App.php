@@ -2281,7 +2281,7 @@ final class App {
     }
     /** Beleg als PDF per E-Mail; derselbe Versandschlüssel verschickt nie zweimal. */
     public function receiptEmail(array $visit, array $input): array {
-        if (!$this->config->get('mail', 'enabled', false)) throw new Problem('E-Mail-Versand ist noch nicht eingerichtet (Einstellungen → E-Mail-Versand).', 409);
+        if (!$this->config->get('mail', 'enabled', false)) throw new Problem('E-Mail-Versand ist noch nicht eingerichtet (Einstellungen → Versand).', 409);
         $id = self::string($input, 'payment_id', 32);
         $adresse = self::string($input, 'email', 254);
         if (filter_var($adresse, FILTER_VALIDATE_EMAIL) === false) throw new Problem('Bitte eine gültige E-Mail-Adresse eingeben.');

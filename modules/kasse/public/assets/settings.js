@@ -115,6 +115,8 @@ function applyVisibility(form, section) {
     row.hidden = (field.key !== 'enabled' && !enabled) || (rule ? !rule(current) : false);
   }
 }
+/** Auswahl mit langen Texten: über beide Spalten, sonst schnitte das Feld den gewählten Text ab. */
+function langeAuswahl(field) { return field.type === 'choice' && Object.values(field.choices).some(t => String(t).length > 34); }
 /** Karten zeichnen; nach dem Speichern von „nur“ bleiben Karten mit noch nicht gespeicherten Eingaben stehen. */
 function render(data, nur = '') {
   csrf = data.csrf || csrf;
@@ -132,7 +134,7 @@ function render(data, nur = '') {
     if (section.satz) card.append(el('p', section.satz, 'muted small'));
     const form = el('form', null, 'settings-form form-zwei');
     for (const field of section.fields) {
-      const row = el('div', null, 'field' + (field.type === 'bool' || field.type === 'pem' ? ' breit' : ''), {'data-field': field.key});
+      const row = el('div', null, 'field' + (field.type === 'bool' || field.type === 'pem' || langeAuswahl(field) ? ' breit' : ''), {'data-field': field.key});
       const id = 'f-' + section.id + '-' + field.key;
       let input;
       if (field.type === 'bool') {

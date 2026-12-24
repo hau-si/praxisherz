@@ -40,9 +40,9 @@ def build_config(overlay: dict) -> dict:
     cfg = tomllib.loads((Path(__file__).resolve().parent / "config.toml").read_text(encoding="utf-8"))
     cfg = app.apply_overlay(cfg, overlay, printing=False)
     if isinstance(cfg.get("urlaub"), dict):   # Vorschau mit erfundenen Beispielen statt der echten Öffnungszeiten
-        heute = date.today()
-        cfg["urlaub"]["paket"] = [{"art": "urlaub", "von": (heute + timedelta(days=20)).isoformat(), "bis": (heute + timedelta(days=34)).isoformat(),
-                                   "vertretung": [{"praxen": [{"name": "Praxis Dr. Beispiel", "strasse": "Musterweg 1", "ort": "Beispielstadt", "telefon": "0123 456789"}]}]}]
+        heute = date.today()   # der Urlaub beginnt nach dem letzten Beispieltermin (sample_text)
+        cfg["urlaub"]["paket"] = [{"art": "urlaub", "von": (heute + timedelta(days=28)).isoformat(), "bis": (heute + timedelta(days=41)).isoformat(),
+                                   "vertretung": [{"praxen": [{"name": "Praxis Dr. Muster", "strasse": "Nebenstraße 2", "ort": "Beispielstadt", "telefon": "0123 456780"}]}]}]
     return cfg
 
 

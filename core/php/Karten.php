@@ -19,8 +19,9 @@ final class Karten {
     public const FRISCH = 90;            // Sekunden ohne Lebenszeichen des Agents, bis eine aufliegende Karte nicht mehr zählt
     public const VERZOEGERUNG_MAX = 1800; // Sekunden: längste Zeit zwischen Abnehmen und Sperren
     public const AUSSEHEN = ['a' => 'Schwarz mit Uhrzeit', 'c' => 'Praxisfarbe mit Praxisname'];   // Sichtschutz am PC
+    public const AUSSEHEN_KURZ = ['a' => 'Schwarz', 'c' => 'Praxisfarbe'];   // in der schmalen Zeile je PC
     public const ANLERN_FRIST = 180;     // so lange wartet „Karte anlernen“ auf die Karte
-    public const PASSWORT = ['taeglich' => 'Einmal am Tag zusätzlich das Passwort', 'nie' => 'Die Karte allein genügt', 'immer' => 'Immer Karte und Passwort'];
+    public const PASSWORT = ['taeglich' => 'Einmal am Tag auch das Passwort', 'nie' => 'Die Karte allein genügt', 'immer' => 'Immer Karte und Passwort'];
     private const VORGANG_FRIST = 30;
     private const SCHRITTE = 8;
     private const HAUPT = 'karte:hauptschluessel';

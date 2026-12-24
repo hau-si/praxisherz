@@ -100,8 +100,13 @@ final class Personal {
     public static function euro(int $cent): string { return number_format($cent / 100, 2, ',', '.') . ' €'; }
     public static function d(string $datum): string { return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $datum, $m) ? "$m[3].$m[2].$m[1]" : ''; }
 
+    /** Akademische Titel, die nicht zu den Initialen zählen. Gleich wie View::TITEL der Basis (Test). */
+    public const TITEL = '/^(?:(?:dr|prof|priv|doz|pd|dipl|univ|habil|med|dent|vet|rer|nat|phil|psych|mag|medic|physiol|biol|hum|oec|ing|h\.\s?c)[.\-]+)+(?:med|psych|dent)?$|^(?:dr|prof|pd|med)$|^(?-i:[hc])\.$/iu';
+
     public static function kuerzel(array $m): string {
-        return mb_strtoupper(mb_substr((string)$m['vorname'], 0, 1) . mb_substr((string)$m['nachname'], 0, 1));
+        // Steht der Titel im Vornamen („Dr. med. Erika“), zählt er nicht
+        $vor = array_values(array_filter(preg_split('/\s+/u', trim((string)$m['vorname'])) ?: [], static fn(string $w): bool => $w !== '' && preg_match(self::TITEL, $w) !== 1));
+        return mb_strtoupper(mb_substr($vor[0] ?? (string)$m['vorname'], 0, 1) . mb_substr((string)$m['nachname'], 0, 1));
     }
 
     // ---- Mitarbeiter -----------------------------------------------------------------------------------------------------

@@ -51,7 +51,7 @@ class ReceiptMailer {
 
     /** Unter jedem Text steht die Signatur der Praxis (Praxis → Texte und Signatur). */
     private function aufbauen(string $email, string $betreff, string $text, string $pdf, string $dateiname, string $art = 'application/pdf'): PHPMailer {
-        if (!$this->wert('enabled', false)) throw new Problem('Der E-Mail-Versand ist noch nicht eingerichtet (Einstellungen → E-Mail-Versand).', 409);
+        if (!$this->wert('enabled', false)) throw new Problem('Der E-Mail-Versand ist noch nicht eingerichtet (Einstellungen → Versand).', 409);
         self::loadLibrary();
         $gueltig = filter_var($email, FILTER_VALIDATE_EMAIL) !== false && !preg_match('/[\r\n]/', $email);
         if (!$gueltig) throw new Problem('Diese E-Mail-Adresse ist ungültig.');

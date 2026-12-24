@@ -4056,7 +4056,7 @@ final class Web {
         foreach ($st['available'] as $a) {
             $rows .= '<div class="box wide"><h3>Basis ' . V::h($a['version']) . ($a['prerelease'] ? ' <span class="tag">beta</span>' : '')
                 . (!$a['signed'] ? ' <span class="tag warn">nicht signiert</span>' : '') . '</h3>'
-                . ($a['published'] !== '' ? '<p>Veröffentlicht: ' . V::h($a['published']) . '</p>' : '') . '<pre class="notes">' . V::h($a['notes']) . '</pre>'
+                . ($a['published'] !== '' ? '<p>Veröffentlicht: ' . V::h((string)preg_replace('/^(\d{4})-(\d{2})-(\d{2}).*$/sD', '$3.$2.$1', $a['published'])) . '</p>' : '') . '<pre class="notes">' . V::h($a['notes']) . '</pre>'
                 . '<form method="post" action="/verwaltung/updates">' . $csrf . '<input type="hidden" name="aktion" value="installieren"><input type="hidden" name="version" value="' . V::h($a['version']) . '">'
                 . '<p>Vorher wird ein Schnappschuss der Daten angelegt. Schlägt etwas fehl, springt Praxisherz automatisch zurück. Die Seite ist einige Minuten nicht erreichbar.</p>'
                 . '<button' . ($busy ? ' disabled' : '') . '>Jetzt installieren</button></form></div>';

@@ -11,6 +11,18 @@ function mail_browser(Env $env, Praxisherz\Core\Connections $c): Browser {
     return $b;
 }
 
+function test_avatar_ohne_titel_und_alle_farben(): void {
+    $v = \Praxisherz\Core\View::class;
+    foreach (['Dr. med. Erika Beispiel' => 'EB', 'Prof. Dr. med. dent. Ben Muster' => 'BM', 'Dipl.-Med. Anna Beispiel' => 'AB', 'Dr. h. c. Max Muster' => 'MM', 'PD Dr. Carla Probe' => 'CP',
+        'Dr.med. Erika Beispiel' => 'EB', 'Dr.-Ing. Eva Probe' => 'EP', 'Dr. rer. medic. Eva Probe' => 'EP', 'Dr. rer. physiol. Eva Probe' => 'EP', 'Max Mustermann' => 'MM', 'C. Beispiel' => 'CB', 'anna' => 'A', 'Dr. Beispiel' => 'B', 'Medea Drews' => 'MD', 'Dr. med.' => 'DM', '' => ''] as $name => $soll) {
+        check($v::initialen((string)$name) === $soll, "Initialen von „{$name}“: " . $v::initialen((string)$name));
+    }
+    check(str_contains($v::avatar('Dr. med. Erika Beispiel', []), '>EB<'), 'Avatar nimmt die Initialen ohne Titel');
+    foreach (\Praxisherz\Core\Users::FARBEN as $f => $x) { $n = is_int($x) ? $x : (int)$f; check(str_contains($v::avatar('Max Muster', [], farbe: $n), ' pf-' . $n . '"'), "Farbe $n am Avatar"); }
+    // Das Modul Personal hat eine eigene Kopie (die Basis kann ohne das Modul laufen)
+    check(preg_match("~const TITEL = ('.*');~", (string)file_get_contents(dirname(__DIR__, 2) . '/modules/personal/src/Personal.php'), $m) === 1 && $m[1] === "'" . $v::TITEL . "'", 'Titel im Modul Personal gleich');
+}
+
 function test_konto_profilkopf_und_email_bestaetigen(): void {
     [$env, $c] = con_env(['mail' => ['art' => 'smtp', 'absender' => 'suite@example.org']]);
     [$b] = admin_browser($env);

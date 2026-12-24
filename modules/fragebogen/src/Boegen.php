@@ -493,6 +493,16 @@ final class Boegen {
         return $s;
     }
 
+    /** Einheiten, die bei der Zahl 1 anders heißen: Mehrzahl => Einzahl. Alle anderen (kg, mg/dl, mal …) bleiben, wie sie sind. */
+    private const EINZAHL = ['Punkte' => 'Punkt', 'Punkten' => 'Punkt', 'Tage' => 'Tag', 'Tagen' => 'Tag', 'Wochen' => 'Woche', 'Monate' => 'Monat', 'Monaten' => 'Monat',
+        'Jahre' => 'Jahr', 'Jahren' => 'Jahr', 'Stunden' => 'Stunde', 'Minuten' => 'Minute', 'Zigaretten' => 'Zigarette'];
+
+    /** Zahl mit Einheit, wie man sie sagt: „1 Punkt“, „2 Punkte“, „1 Stunde/Woche“. Die Mehrzahl bleibt, wie sie eingetragen ist („Raucher seit: 15 Jahren“). $zahl = fertiger Text der Zahl. */
+    public static function mitEinheit(string $zahl, string $einheit): string {
+        if ($einheit === '') return $zahl;
+        return $zahl . ' ' . ($zahl === '1' ? preg_replace_callback('/^\p{L}+(?=$|[ \/])/u', static fn(array $m): string => self::EINZAHL[$m[0]] ?? $m[0], $einheit) : $einheit);
+    }
+
     /** Antwort als Text (Ansicht und PDF). */
     public static function antwortText(array $b, mixed $w): string {
         if ($w === null || $w === '' || $w === []) return '–';
@@ -503,7 +513,7 @@ final class Boegen {
             'mehrfach' => implode(', ', array_map(static fn($i) => self::optionText($b, $i), (array)$w)),
             'skala' => (string)$w . ($w === $b['min'] && $b['links'] !== '' ? ' – ' . $b['links'] : ($w === $b['max'] && $b['rechts'] !== '' ? ' – ' . $b['rechts'] : '')),
             'datum' => substr($w, 8, 2) . '.' . substr($w, 5, 2) . '.' . substr($w, 0, 4),
-            'zahl' => str_replace('.', ',', (string)$w) . (isset($b['einheit']) ? ' ' . $b['einheit'] : ''),
+            'zahl' => self::mitEinheit(str_replace('.', ',', (string)$w), (string)($b['einheit'] ?? '')),
             'unterschrift' => 'unterschrieben',
             default => (string)$w,
         };

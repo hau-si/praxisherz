@@ -412,6 +412,9 @@ try {
     $js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js');
     check(str_contains($js, "wahl.gespeichert ? wahl.weg : ''") && str_contains($js, 'versand: versandMarke(st)') && str_contains($js, "if (!weg) {\n          weg = await wegFragen();"), 'Kasse wählt den hinterlegten Versandweg nicht vor');
     check(str_contains((string)file_get_contents(dirname(__DIR__) . '/seiten/start.php'), 'id="pk-versand"') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/start.js'), "'nicht festgelegt'"), 'Abzeichen für den Versandweg fehlt in der Patientenkarte');
+    // 9. Hinweise nennen den Bereich so, wie er in den Einstellungen heißt.
+    $quellen = array_merge(glob(dirname(__DIR__) . '/src/*.php') ?: [], glob(dirname(__DIR__) . '/seiten/*.php') ?: [], glob(dirname(__DIR__) . '/public/assets/*.js') ?: []);
+    foreach ($quellen as $q) check(!str_contains((string)file_get_contents($q), 'Einstellungen → E-Mail-Versand'), 'Weg zu den Einstellungen heißt „Einstellungen → Versand“: ' . basename($q));
     echo "OK: verschlüsselte Rechnung per E-Mail (Passwort per SMS oder Geburtsdatum), Versandweg je Patient, Duplikat, Sammelversand; nichts versendet.\n";
 } finally {
     foreach ($dirs as $d) loeschen($d);

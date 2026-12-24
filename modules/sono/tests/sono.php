@@ -543,6 +543,11 @@ foreach (Bausteine::ARTEN as $art => $name) {
 foreach (array_keys(Pdf::LAYOUTS) as $l) {
     $bsp = Uebertragung::beispielPdf($k, $l);
     check(str_starts_with($bsp, '%PDF-') && strlen($bsp) > 3000 && !str_contains($bsp, '4711'), "Beispiel-Befund $l");
+    if (is_file('/usr/bin/pdftotext')) {   // derselbe erfundene Patient wie in den übrigen Beispielen
+        file_put_contents("$dir/bsp.pdf", $bsp);
+        $txt = (string)shell_exec('/usr/bin/pdftotext -layout ' . escapeshellarg("$dir/bsp.pdf") . ' - 2>/dev/null');
+        check(str_contains($txt, '01.04.1970') && !str_contains($txt, '1961'), "Beispiel-Befund $l: Geburtsdatum");
+    }
 }
 check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM studien WHERE nr = 'S-BEISPIEL'")->fetchColumn() === 0, 'das Beispiel legt keine Untersuchung an');
 

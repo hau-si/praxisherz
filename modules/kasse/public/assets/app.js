@@ -1767,7 +1767,7 @@
     if (!Z.stand.mail_enabled) {
       knopf.textContent = 'Beleg mailen';
       knopf.disabled = true;
-      satzSetzen(feld('receipt-mail-status'), 'E-Mail-Versand ist nicht eingeschaltet (Einstellungen → E-Mail-Versand).');
+      satzSetzen(feld('receipt-mail-status'), 'E-Mail-Versand ist nicht eingeschaltet (Einstellungen → Versand).');
       feld('receipt-mail-status').hidden = false;
       return;
     }

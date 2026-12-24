@@ -40,6 +40,18 @@ function test_ueberblick(): void {
     check($m->get('/verwaltung/einrichtung')->status === 403, 'Mitarbeiter auf der Einrichtungsseite');
 }
 
+function test_angemeldete_arbeitsplaetze(): void {
+    $env = new Env();
+    $mods = [];
+    foreach ($env->modules->all() as $id => $m) { if ($id === 'kasse') $m['starters'] = [['aktion' => 'kasse', 'label' => 'Kasse']]; $mods[] = $m; }
+    $uebersicht = new Overview($env->db, $env->users, \Praxisherz\Core\Modules::fromArray($mods), config: $env->config);
+    $hinweis = static fn(): string => (string)(array_column($uebersicht->core(), 'hint', 'title')[Overview::MANUAL['starter']] ?? '');
+    foreach ([1 => 'angemeldet: 1 Arbeitsplatz.', 2 => 'angemeldet: 2 Arbeitsplätze.'] as $n => $text) {
+        $env->db->query('INSERT INTO arbeitsplaetze(id, name, rechner, system, token_hash, erstellt) VALUES(?,?,?,?,?,?)', [str_repeat((string)$n, 16), 'PC ' . $n, 'PC' . $n, 'windows', hash('sha256', (string)$n), time()]);
+        check(str_contains($hinweis(), $text), 'Zahl der Arbeitsplätze: ' . $hinweis());
+    }
+}
+
 function test_namensaenderung_setzt_punkte_rot(): void {
     $env = new Env();
     Server::$state = $env->dir . '/servername'; mkdir(Server::$state);

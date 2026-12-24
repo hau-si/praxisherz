@@ -871,6 +871,7 @@ details.plus-menue > summary { list-style: none; cursor: pointer; } details.plus
 .zt-wahl:has(#zt-art-vt:checked) .zt-teil-zu, .zt-wahl:has(#zt-art-zu:checked) .zt-teil-vt { display: none; }
 .zt-label { font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin: 10px 0 6px; }
 .zt-reihe.zt-zwei { grid-template-columns: 1fr 1fr; }
+.zt-reihe.zt-weit { gap: 0 12px; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }   /* Auswahl mit langem Text: lieber untereinander als abgeschnitten */
 .zt-wahlchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
 .zt-wahlchips input[type=text] { flex: 1 1 180px; width: auto; margin: 0; border-radius: 999px; }
 label.zt-chip { position: relative; margin: 0; display: inline-flex; }
@@ -1386,6 +1387,7 @@ p.leerstand svg.ico { width: 22px; height: 22px; color: var(--grau-8); }
 .karten-gilt { display: block; max-width: 15rem; font-size: 13px; color: var(--grau-9); }
 /* Ein Speichern-Knopf für alle PCs, bleibt beim Blättern unten am Bildschirm sichtbar */
 .card:has(.karten-pcs-block) { overflow: visible; }
+@media (max-width: 760px) { form.row { flex-wrap: wrap; margin-bottom: 14px; } form.row > label { flex: 1 1 100%; } }   /* „Dieser PC ist“: Auswahl über die ganze Breite, Knopf darunter */
 .karten-speichern { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 10px 0; background: var(--weiss); border-top: 1px solid var(--grau-4); }
 
 /* Farbe der Person (Entwurf B, 05.12.2026): Kopf der Seitenleiste und Avatar in der selbst gewählten Farbe – man sieht sofort, wer angemeldet ist. */
