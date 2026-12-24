@@ -189,7 +189,7 @@ final class TagAnsicht extends Ansicht {
             . ($tag !== $heute ? '<a class="button secondary small" href="' . self::a('/') . '">Heute</a>' : '')
             . '<form method="get" action="' . self::a('/') . '" class="kal-datum"><input type="date" name="tag" value="' . $tag . '" aria-label="Tag wählen" title="Tag wählen" data-kal-datum></form>'
             . '<a class="ib" href="' . self::a('/druck?tag=' . $tag) . '" target="_blank" rel="noopener" title="Tagesliste drucken" aria-label="Tagesliste drucken" data-tasten-druck>' . self::ico('drucken') . '</a>' . self::auge() . '</div>'
-            . '<div class="kal-zahlen-zeile">' . (($z = self::zahlen($p)) !== '' ? '<p class="kal-zahlen">' . $z . '</p>' : '') . ($tag === $heute ? self::verzugKnopf() : '') . '</div>' . ($tag === $heute ? self::verzug($k) : '') . self::zu($p) . self::sperre($p) . ($tag >= $heute ? self::online($k, $tag) : '') . $sperren;
+            . '<div data-meldung-hier><div class="kal-zahlen-zeile">' . (($z = self::zahlen($p)) !== '' ? '<p class="kal-zahlen">' . $z . '</p>' : '') . ($tag === $heute ? self::verzugKnopf() : '') . '</div>' . ($tag === $heute ? self::verzug($k) : '') . '</div>' . self::zu($p) . self::sperre($p) . ($tag >= $heute ? self::online($k, $tag) : '') . $sperren;
         if (!$p['zeilen']) $o .= \PraxisherzModul::leer('kalender', $p['zu'] !== '' ? 'An diesem Tag gibt es keine Termine.' : ($p['zeiten'] ? ($p['sperre'] && $tag >= $heute ? 'An diesem Tag ist kein Termin vergeben.' : 'Alle Zeiten dieses Tages sind vorbei.') : 'An diesem Tag gibt es keine Terminzeiten.'));
         else {
             $o .= '<ul class="kal-liste">';

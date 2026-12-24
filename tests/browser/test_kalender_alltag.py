@@ -241,6 +241,25 @@ class KalenderAlltag(unittest.TestCase):
             expect(s.locator('.kal-verzug')).to_have_count(0)
             s.close()
 
+    def test_aufgeholt_haelt_wartende_sms_an(self):
+        """Die Meldung steht oben neben dem Knopf, nicht unter der ganzen Liste; „Die SMS wird gleich verschickt“ ist weg."""
+        expect = online.expect
+        for breite in (1440, 390):
+            s = self.seite(breite)
+            s.get_by_text('Wir liegen zurück').click()
+            s.locator('.kal-verzug-wahl button', has_text='30').click()
+            s.locator('.kal-verzug-sms > summary').click()
+            s.locator('.kal-verzug-sms button').first.click()
+            expect(s.locator('form.rueck')).to_contain_text('gleich verschickt')
+            s.get_by_role('button', name='Aufgeholt').click()
+            meldung = s.locator('main p.notice[role=status]')
+            expect(meldung).to_have_text('Eine SMS wurde noch angehalten.')
+            expect(meldung).to_be_in_viewport()
+            self.assertLess(meldung.bounding_box()['y'], s.locator('.kal-tag .kal-uhr').first.bounding_box()['y'])
+            expect(s.locator('form.rueck')).to_have_count(0)
+            self.assertEqual(self.fehler, [])
+            s.close()
+
     def test_angebotene_zeit_sperren(self):
         """Solange die Homepage nicht bestätigt, steht an der Sperre, was noch gebucht werden kann."""
         expect = online.expect
