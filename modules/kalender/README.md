@@ -19,7 +19,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 - **Der nächste Anrufer:** Nach dem Vergeben ist die Schnellleiste leer, damit niemand den Termin des vorigen Patienten bekommt.
 - **Tag für neue Termine sperren**, zum Beispiel wenn der Arzt ausfällt: Vergebene Termine bleiben, bewusst einschieben geht weiter, ein Klick hebt die Sperre auf.
   „Allen absagen“ sperrt den Tag gleich mit (Haken vorgewählt), „Rückgängig“ nimmt beides zurück. Die Sperre gilt nur in diesem Kalender, nicht für die Öffnungszeiten.
-- **Online buchen:** Patienten nehmen auf der Homepage selbst einen Akuttermin und sagen ihn über den Link in der SMS ab. Vorgabe aus, zuerst nur Akuttermine. Ein Teil der freien Zeiten geht online
+- **Online buchen:** Patienten nehmen auf der Homepage selbst einen Akuttermin und sagen ihn über den Link in der SMS ab. Vorgabe aus, zuerst nur Akuttermine. Alle anderen Termine laufen dort weiter über den Link der Praxis (Kachel „Andere Termine“). Ein Teil der freien Zeiten geht online
   (jede dritte, jede zweite oder zwei von drei), der Rest bleibt sofort für das Team. Online Gebuchtes trägt in der Tagesliste die Marke „online“.
   - **Holen und vergeben:** Braucht das Team eine online angebotene Zeit, holt ein Klick sie zurück; das dauert wenige Sekunden. War ein Patient schneller, steht sein Termin da. Antwortet die Homepage nicht,
     nennt die Seite die nächste sofort freie Zeit; „Trotzdem einschieben“ geht auch. Doppelt vergeben wird nie.
@@ -33,7 +33,10 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 | noch keine hinterlegt | nur Praxis, Tag und Uhrzeit. Mit dem Haken „Nummer stimmt, beim Patienten eintragen“ gilt sie sofort als hinterlegt |
 | beim Patienten steht eine andere | nur Praxis, Tag und Uhrzeit, erst nach Warnung und Rückfrage. Die hinterlegte Nummer wird nie ersetzt |
 | Person von Hand eingetragen | nur Praxis, Tag und Uhrzeit |
-| online gebucht | wie oben, je nachdem, ob die Nummer beim Patienten hinterlegt ist, dazu der Link zum Absagen. Geht immer an die eingetippte Nummer, wenige Minuten nach der Buchung |
+| online gebucht | Praxis, Tag und Uhrzeit, dazu der Link zum Absagen; Name, Terminart und Hinweissatz nur mit der Freigabe und nur an die hinterlegte Nummer. Geht immer an die eingetippte Nummer, wenige Minuten nach der Buchung |
+
+Jeder Text ist ein ganzer Satz und passt ohne Name und Terminart in eine SMS, auch mit dem Link zum Absagen. Ist der Praxisname lang, entfällt „Guten Tag,“; das hängt nur an Praxisname und Adresse der Homepage,
+nie am Datum oder an der Person.
 
 Unter „Termin vergeben“ und „Verlegen“ steht vorher genau der Text, der hinausgeht.
 
@@ -90,7 +93,7 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 | `Frei` | `tag($kennung, $tag, $paket)` alle Plätze mit Grund, warum nicht frei (auch die Tagessperre) · `naechste($kennung, $paket, $anzahl, $ab, vm\|nm)` |
 | `Tagessperre` | `gilt($tag)` · `setzen($tag, $sperren, $wer)` · `stand()` gesperrte Tage ab heute (Spalte `tage.gesperrt`) |
 | `Kontakt` | `vorschlag($patient)` Handynummer aus dem Verzeichnis · `lage($eintrag, $handy)` ist die Nummer hinterlegt (`eigen`), steht dort eine andere (`anders`, `marke`), lässt sie sich eintragen? · `bestaetigen($patient, $handy, $wer)` beim Patienten eintragen, ersetzt nie · `sms($termin)` darf und kann eine SMS gehen? mit `fremd` für `PraxisherzPatienten::fremdFrage` und `lage` · `vonSelbst($sms)` auch ohne Rückfrage? |
-| `Nachricht` | `text($k, $termin, neu\|verlegt\|absage, $eigen)` einzige Stelle für den Wortlaut, auch für die Vorschau · `senden` · `sendenAlle` · `zurueck` · `abgleichen` · `gescheitert` |
+| `Nachricht` | `text($k, $termin, neu\|verlegt\|absage, $eigen)` einzige Stelle für den Wortlaut, auch für die Vorschau · `onlineText` ebenso für online Gebuchtes, mit Link zum Absagen (nie ein Punkt direkt dahinter: Am Handy gehörte er zur Adresse) · `senden` · `sendenAlle` · `zurueck` · `abgleichen` · `gescheitert` |
 | `Rueckgaengig` | `merken` (auch den dabei gesperrten Tag) · `offen($k, $login)` für `PraxisherzModul::rueckLeiste` · `ausfuehren` |
 | `Wunsch` | `lesen($text)` „in 6 Wochen“ verstehen · `suchen($art, $paket, $text, vm\|nm, $tage, $ohne)` freie Zeiten nach Tagen mit Hinweis |
 | `Anliegen` | Termin am Anliegen des Telefons: `da` · `angebot` · `vergeben` (mit dem Code der Übergabe) · `merken`/`gemerkt` („Andere Zeit“) · `stand` · `zurueck` · `abgleichen` schreibt die Standdateien. Ein zweiter Termin am selben Anliegen: `Schon` |

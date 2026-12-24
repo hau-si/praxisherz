@@ -42,7 +42,13 @@ Eingeschaltet wird er in Praxisherz. Angeboten werden nur Zeiten, die Praxisherz
 Praxisserver nicht erreichbar, steht dort „Bitte rufen Sie uns an“. Absagen geht über den Link in der SMS (www.example.org/?pt#…).
 Voraussetzungen: PHP mit sodium und eine Datenbank mit InnoDB (bei WordPress üblich). Das Plugin legt dafür zwei eigene Tabellen an und löscht sie beim
 Löschen des Plugins. Fehlt etwas davon, gibt es kein Angebot; alles andere läuft weiter. Name, Handynummer und Grund verschlüsselt der Browser; auf der
-Homepage liegt nur Geheimtext, längstens bis sieben Tage nach dem Termin.
+Homepage liegt nur Geheimtext, längstens bis sieben Tage nach dem Termin. Die Kachel mit dem Link zur Terminbuchung heißt daneben „Andere Termine“.
+
+== Direktlinks ==
+
+Seit 0.16.0: www.example.org/?anfrage=akut öffnet gleich den Akuttermin, www.example.org/?anfrage=kontakt gleich „Sonstiges“ (Nachricht an die Praxis),
+z. B. für das Google-Unternehmensprofil. Auf der Startseite muss dafür der schwebende Knopf oder einer der beiden Kurzcodes stehen. Das entscheidet nur
+der Browser; ein Seiten-Zwischenspeicher stört nicht. Ohne JavaScript erscheint die normale Seite.
 
 == Öffnungszeiten ==
 

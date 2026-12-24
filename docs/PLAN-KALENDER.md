@@ -68,6 +68,8 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
 - **Baustufe 3 – gebaut:** Akuttermin auf der Homepage buchen und absagen (Plugin ab 0.16.0, `docs/MODUL-SCHNITTSTELLE.md`, „Akuttermin online“). Vorgabe aus. Ein Teil der Zeiten geht online, der Rest bleibt
   sofort fürs Team; „Holen und vergeben“, „Bitte klären“, Anhalten mit einem Klick, Notfall- und Krisenwörter. Vor dem Einschalten bestätigt jemand mit Namen, dass die Zeiten in T2med gesperrt und die Wörter ärztlich
   geprüft sind. Bisher nur mit Tests geprüft (eigene MariaDB, nachgebautes WordPress), nicht auf einem echten Webspace und nicht mit echter SMS.
+  Alle anderen Termine laufen vorerst weiter über den bisherigen Link der Praxis (Kachel „Andere Termine“). Direktlinks fürs Google-Unternehmensprofil (`?anfrage=akut`, `?anfrage=kontakt`) stehen unter
+  Homepage → Einstellungen → Online-Anfrage.
 - **Noch nicht:** Verschieben durch Patienten, weitere Terminarten online, Buchen am Telefonmenü, Serien, Räume, Warteliste, Übergabe aus Recall und Sono, Erinnerungen, mehrere Termine auf einem Zettel.
 - **Offen:** Das Modul Terminzettel nimmt keine Aufträge anderer Module an. Zettel des Kalenders haben deshalb kein Logo, keinen QR-Code und keine eigene Gestaltung.
 

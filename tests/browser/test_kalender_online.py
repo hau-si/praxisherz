@@ -1,9 +1,12 @@
 """Kalender, „Online buchen“ aus Sicht des Teams: Tagesplan mit online angebotenen und gebuchten Zeiten, klären, holen und vergeben, anhalten, Einstellungen.
 Vorschau mit nachgestellter Homepage (scripts/modul-vorschau, VORSCHAU_KALENDER_ONLINE=1). BILDER=<Ordner> legt Bilder ab. Nur erfundene Daten; Dienstag, 12.01.2027, 09:40 Uhr."""
+import contextlib
 import datetime
+import json
 import os
 import shutil
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -65,6 +68,32 @@ class KalenderOnline(unittest.TestCase):
         if os.environ.get('BILDER'):
             s.wait_for_timeout(250)
             s.screenshot(path=f"{os.environ['BILDER']}/team-{name}.png", full_page=ganz)
+
+    def test_direktlinks_in_praxisherz(self):
+        """Homepage → Einstellungen → Online-Anfrage: Adressen fürs Google-Unternehmensprofil kopieren."""
+        self.seite(1440).close()        # Kalender und nachgestellte Homepage tauschen sich einmal aus
+        werte = {'url': 'https://www.example.org', 'schluessel': 'x', 'plugin_wp': {'zeit': 1, 'version': '0.16.0', 'ok': True},
+                 'anfrage': {'aktiv': True, 'knopf': True, 'arten': ['rezept', 'ueberweisung', 'sonstiges'], 'termin': 'https://termine.example.org/praxis', 'kachel': True}}
+        with contextlib.closing(sqlite3.connect(next((Path(self.tmp) / 'homepage').glob('*.db')))) as db, db:
+            db.executemany('INSERT OR REPLACE INTO einstellungen (name, wert) VALUES (?, ?)', [(k, v if isinstance(v, str) else json.dumps(v)) for k, v in werte.items()])
+        for b in (1440, 390):
+            s = self.seite(b, '/../homepage/einrichtung#direktlinks')
+            karte = s.locator('#direktlinks')
+            expect(karte).to_be_visible()
+            for ziel in ('akut', 'kontakt'):
+                adresse = f'https://www.example.org/?anfrage={ziel}'
+                expect(karte.get_by_text(adresse, exact=True)).to_be_visible()
+                self.assertEqual(karte.locator(f'a[href="{adresse}"]').inner_text(), 'Ansehen')
+                knopf = karte.locator(f'[data-copy="{adresse}"]')
+                knopf.click()
+                expect(knopf).to_have_text('Kopiert')
+                expect(knopf).to_have_text('Kopieren')
+            expect(s.locator('#anfrage')).to_contain_text('Kachel „Andere Termine“ zeigen')
+            self.bild(s, f'6-direktlinks-{b}', False)
+            if os.environ.get('BILDER'):
+                karte.screenshot(path=f"{os.environ['BILDER']}/team-6-direktlinks-karte-{b}.png")
+            self.assertEqual(self.fehler, [])
+            s.close()
 
     def test_team(self):
         for b in (1440, 768, 390):

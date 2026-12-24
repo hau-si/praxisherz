@@ -129,7 +129,7 @@ label.hp-symbolwahl svg { width: 18px; height: 18px; }
 .hp-code code { background: none; font-size: 14px; }
 .hp-code button, .hp-code a.button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 .hp-code code { overflow-wrap: anywhere; } .hp-code-knoepfe { display: flex; gap: 6px; flex: none; }
-.hp-direkt + .hp-direkt { margin-top: 12px; } .hp-direkt h3 { margin: 0 0 4px; }
+.hp-direkt { margin-bottom: 14px; } .hp-direkt h3 { margin: 0 0 4px; } .hp-direkt .hp-code { flex-wrap: wrap; } .hp-direkt code { flex: 1 1 240px; }
 .hp-notdienst { margin-top: 16px; }
 .hp-dienstform [data-wann][hidden] { display: none; }
 .hp-vorschau-karte .ph-oeffnung { max-width: none; }

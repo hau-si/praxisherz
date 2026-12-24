@@ -40,7 +40,7 @@ Stellenliste und Bewerbungsformular (`[praxisherz_stellen]`):
 - **Online-Anfrage** (Termin buchen, Rezept, Überweisung, Sonstiges): Kacheln mit Symbol über den schwebenden Knopf auf jeder Seite oder den Kurzcode `[praxisherz_anfrage]`.
   Rezept, eine oder mehrere Überweisungen und Sonstiges lassen sich gemeinsam ankreuzen; Name, Geburtsdatum und Telefon nur einmal, „+ Weiteres Anliegen“
   nach dem Absenden behält sie. Im Telefon wird daraus eine Karte (bei mehreren Anliegen mit Haken je Anliegen). „Termin buchen“ öffnet den unter
-  Einstellungen → Online-Anfrage eingetragenen Link der Online-Terminbuchung (z. B. T2med) in einer neuen Seite.
+  Einstellungen → Online-Anfrage eingetragenen Link der Online-Terminbuchung (z. B. T2med) in einer neuen Seite. Neben dem Akuttermin heißt die Kachel von selbst „Andere Termine“; ein eigener Text bleibt.
   Der Browser verschlüsselt die Anfrage (hybrid X25519 + ML-KEM-768, mit älterem Plugin ECDH P-256; AES-256-GCM); WordPress speichert nur Geheimtext, der Praxisserver holt jede Minute ab
   (kein offener Zugang zum Server) und gibt sie verschlüsselt an das Modul **Telefon** (Anliegen „Homepage · Rezept“ usw.). Spamschutz ohne
   Fremddienst: Fangfeld, Mindestzeit mit einmal gültigem Ticket, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag. Einschalten unter
@@ -52,6 +52,9 @@ Stellenliste und Bewerbungsformular (`[praxisherz_stellen]`):
   („Einwilligung beim Akuttermin“), weil auch neue Patienten und Angehörige buchen; wer die Einwilligung der Online-Anfrage geändert hat, prüft auch diesen.
   Der Dienst fragt alle 20 Sekunden nach, bei einer Änderung sofort. Angaben zur Person liegen auf dem Webspace nur verschlüsselt und werden nach dem Abholen gelöscht. Der Webspace braucht InnoDB-Tabellen (üblich);
   fehlen sie oder der Kontakt, ist auf der Homepage nichts buchbar. Den Zustand zeigt Homepage → Einstellungen → Online-Anfrage → „Akuttermin online“.
+- **Direktlinks** (ab Plugin 0.16.0), z. B. fürs Google-Unternehmensprofil: `https://www.example.org/?anfrage=akut` öffnet auf der Homepage gleich den Akuttermin, `?anfrage=kontakt` gleich „Sonstiges“ (Nachricht an die
+  Praxis). Gibt es das gerade nicht, erscheint die Auswahl; ist beim Akuttermin nichts frei, „Bitte rufen Sie uns an“. Beide Adressen stehen mit „Kopieren“ und „Ansehen“ unter Homepage → Einstellungen →
+  Online-Anfrage → „Direktlinks“, aber nur, solange sie etwas öffnen. Eintragen müssen Sie sie bei Google selbst („Buchung“ → „Link hinzufügen“); Google erlaubt nicht, dass Praxisherz das tut.
 - **Urlaubshinweis in der Online-Anfrage** (ab Plugin 0.14.0): Ist die Praxis mehrere Tage geschlossen oder beginnt der Urlaub in höchstens drei Tagen, stehen oben im Formular und in der Bestätigung
   der Zeitraum, die Vertretung mit Telefonnummer und der Tag, ab dem sich die Praxis meldet. Die Termine kommen von selbst aus Praxis → Öffnungszeiten, es ist nichts einzustellen.
 - **Texte auf der Homepage:** Überschriften, Beschriftungen, Hinweise und Einwilligungstexte stehen unter Homepage → Einstellungen beim jeweiligen Thema (Online-Anfrage, Praxis bewerten, Öffnungszeiten mit Urlaubsliste,

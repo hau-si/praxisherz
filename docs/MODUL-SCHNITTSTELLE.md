@@ -1064,7 +1064,7 @@ Unterschrieben wie die Mitteilungen (HMAC und Ed25519, Route `termine`), höchst
 | `buchen` | `false` = angehalten: keine Zeiten, Buchen antwortet „zu“. Absagen geht weiter. |
 | `zeigen` | freiwillig, Vorgabe `true`: Kachel und Seite sichtbar (auch angehalten, dann „Bitte rufen Sie uns an“). `false` = Akuttermin ganz ausgeblendet. |
 | `angebot` | **vollständig**, ersetzt das vorige; höchstens 200 Zeiten, höchstens 15 Tage voraus. `bis` = so lange buchbar (Vorlauf schon abgezogen, nie nach `beginn`). Eine einzige ungültige Zeit lässt die ganze Übertragung scheitern. |
-| `texte` | Anlässe (höchstens 40, je 40 Wörter; `symbol` = Name aus der Tabelle in `anfrage.js`, sonst ohne) und Wortlisten (je 200, bis 60 Zeichen, mehrere Wörter = alle müssen vorkommen). Notfallzeile, 112, 116 117 und die Nummer der Telefonseelsorge stehen fest im Plugin. `hinweis` steht im orangen Kasten und in der Bestätigung (leer = „Nur Akutabklärung, keine anderen Anliegen.“). |
+| `texte` | Anlässe (höchstens 40, je 40 Wörter; `symbol` = Name aus der Tabelle in `anfrage.js`, sonst ohne) und Wortlisten (je 200, bis 60 Zeichen, mehrere Wörter = alle müssen vorkommen). Notfallzeile, 112, 116 117 und die Nummer der Telefonseelsorge stehen fest im Plugin. `hinweis` steht im orangen Kasten und in der Bestätigung (leer = „Nur für akute Beschwerden, keine anderen Anliegen.“). |
 | `quittung` | Pakete, die sicher gespeichert sind: Das Plugin löscht den Geheimtext, die Zeit bleibt belegt. Darf wiederholt werden, höchstens 500 je Lauf. |
 | `frei` | Buchungen, deren Zeit wieder vergeben werden darf (abgesagt, abgelehnt). Die Zeile der Buchung bleibt, damit eine verspätete Wiederholung nicht neu bucht. |
 
@@ -1122,6 +1122,11 @@ erneut prüfen** und vergleicht beide mit den offenen Feldern; passen sie nicht,
 - Gelöscht wird einen Tag nach dem Termin, nicht Abgeholtes sechs Tage später, Absagen nach sieben Tagen; beim Löschen des Plugins beide Tabellen.
 - Oberfläche: Kachel „Ich bin akut krank“ im Fenster der Online-Anfrage, Kurzcode `[praxisherz_termin]`, Absage-Seite `https://www.example.org/?pt#<Code>`. Der Code steht hinter `#` und kommt so nie
   in Adressen oder Protokolle des Webservers. Die Seite nennt weder Tag noch Uhrzeit noch, ob es den Termin gibt.
+- Kachel mit dem Link zur Terminbuchung (`termin` der Online-Anfrage): bleibt neben dem Akuttermin stehen und heißt dort „Andere Termine“, solange `af_termin` bzw. `af_termin_klein` dem Standardtext entsprechen
+  (`Texte::NEBEN_AKUT`, gleich im Plugin). Sie hängt nicht am Angebot.
+- Direktlinks `https://www.example.org/?anfrage=akut` und `?anfrage=kontakt` (`direktlink()` in `anfrage.js`): öffnen das Fenster beim Akuttermin wie ein Tippen auf die Kachel bzw. beim Anliegen „Sonstiges“, ohne
+  Fenster geht es zum Kurzcode auf der Seite. Gibt es das Ziel nicht, erscheint die Auswahl; ohne Online-Anfrage bleibt `kontakt` auf der normalen Seite. Danach nimmt das Skript den Parameter aus der Adresse.
+  Der Server wertet ihn nie aus (Seiten-Zwischenspeicher). Praxisherz zeigt die Adressen nur, wenn sie etwas öffnen (`Ansicht::direktKarte`); nie weitere Angaben in diese Adresse aufnehmen.
 - Tests: `modules/homepage/tests/termin-plugin.php` (echte MariaDB über `mariadb.sh`), `termin.test.js`, `tests/browser/test_termin_homepage.py`.
 
 ### Austauschordner `homepage_kalender` (Module Homepage und Kalender)
