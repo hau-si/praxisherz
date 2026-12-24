@@ -126,7 +126,7 @@ check(count($sms()) === 2 && $sms()[0]['bis'] - time() <= 900 && $sms()[0]['bis'
 check($tun(['aktion' => 'verzug', 'minuten' => '30'])[0] === '' && count($sms()) === 2, 'dieselbe Zeit noch einmal gewählt: nichts ändert sich');
 check($tun(['aktion' => 'verzug', 'minuten' => '45'])[0] === '2 SMS wurden noch angehalten.' && $sms() === [] && !array_diff([$b, $wechsel], $bekommen()), 'aus 30 werden 45: nicht erst die eine, dann die andere SMS');
 $tun(['aktion' => 'verzug-sms', 'minuten' => '45', 'ids' => (string)$b]);
-check($tun(['aktion' => 'verzug', 'minuten' => '0'])[0] === 'Eine SMS wurde noch angehalten.' && $sms() === [], 'aufgeholt: keine SMS mehr');
+check($tun(['aktion' => 'verzug', 'minuten' => '0'])[0] === 'Eine SMS wurde noch angehalten.' && $sms() === [] && Rueckgaengig::offen($k, 'carla') === null, 'aufgeholt: keine SMS mehr');
 $tun(['aktion' => 'verzug', 'minuten' => '30']);
 check(in_array($b, $bekommen(), true), 'er weiß noch nichts');
 Zeit::$jetzt = uhr('2027-01-12', '10:01');

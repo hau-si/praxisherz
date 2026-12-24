@@ -35,7 +35,10 @@ final class Verzug {
                 [Zeit::heute(), $minuten, $minuten ? ($alt['seit'] ?? Zeit::jetzt()) : 0, $minuten ? mb_substr($wer, 0, 120) : '']);
             return $alt['minuten'] ?? 0;
         });
-        return $alt === $minuten ? 0 : count(array_filter(Speicher::zeilen("SELECT id FROM nachrichten WHERE art = 'verzug' AND stand = 'wartet' AND job <> ''"), static fn(array $n): bool => Nachricht::zurueck($k, (int)$n['id'])));
+        if ($alt === $minuten) return 0;
+        $weg = count(array_filter(Speicher::zeilen("SELECT id FROM nachrichten WHERE art = 'verzug' AND stand = 'wartet' AND job <> ''"), static fn(array $n): bool => Nachricht::zurueck($k, (int)$n['id'])));
+        if ($weg) Speicher::tun("DELETE FROM rueck WHERE aktion = 'verzug-sms'");                      // sonst stünde dort noch „Die SMS wird gleich verschickt“
+        return $weg;
     }
 
     /** Für den Prüfwert der Tagesliste: Ändert jemand den Verzug oder informiert die Patienten, laden die anderen PCs neu. */
