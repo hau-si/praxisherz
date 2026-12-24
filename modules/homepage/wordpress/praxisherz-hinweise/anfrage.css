@@ -225,3 +225,14 @@ button.ph-af-kachel.ph-t-kachel { grid-column: 1 / -1; width: 100%; text-align: 
 .ph-ab-status:not(:empty) { padding: 14px 16px; border-radius: 12px; background: #fff; border: 1.5px solid var(--ph-t-rand); font-size: 18px; font-weight: 600; } .ph-absage a.ph-t-zweit { justify-self: start; }
 @media (max-width: 600px) { .ph-af-fenster .ph-t-notfall { top: -14px; } .ph-af-fenster .ph-t-fuss { bottom: -24px; padding-bottom: 14px; } .ph-t-kachel .ph-af-sym { width: 32px; height: 32px; } .ph-t-wahl { padding: 8px 10px; } .ph-t-anlaesse .ph-t-wahl { font-size: 15px; gap: 7px; padding: 8px 6px 8px 8px; } .ph-t-notfall p span { font-size: 14px; } .ph-t-wer { grid-template-columns: 1fr 1fr; } .ph-t-wer .ph-t-wahl:last-child { grid-column: 1 / -1; } }
 @media (max-width: 340px) { .ph-t-tage { grid-template-columns: repeat(5, 1fr); } }
+/* Seite hinter dem Link aus der SMS (ab 0.18.0): Tag und Uhrzeit, Verschieben, neue Zeit, Handykalender */
+.ph-l-ansicht { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; } .ph-l-satz, .ph-t-vorb, .ph-t-nur { overflow-wrap: break-word; } .ph-t-fertig { grid-template-columns: minmax(0, 1fr); } .ph-absage .ph-l-ansicht h1 { margin: 0; } .ph-l-ansicht h1:focus { outline: none; }
+.ph-absage .ph-l-wann { padding: 14px 16px; border-radius: 12px; background: #fff; border: 1.5px solid var(--ph-t-rand); font-size: 20px; line-height: 1.3; color: #17473c; } .ph-l-wann span { display: block; font-size: 15px; color: #5c6b67; }
+.ph-l-satz { font-size: 17px; line-height: 1.45; } .ph-l-ansicht .ph-t-meldung:empty { display: none; } .ph-absage .ph-t-meldung { font-weight: 700; }
+.ph-l-ansicht .ph-t-tasten { margin-top: 2px; } .ph-absage .ph-l-ansicht .ph-t-zweit { width: 100%; white-space: normal; box-sizing: border-box; font-size: 17px; text-align: center; text-decoration: none; justify-self: stretch; }
+.ph-absage a.ph-t-haupt { box-sizing: border-box; text-decoration: none; }
+.ph-t-vorb { box-sizing: border-box; max-width: 100%; padding: 10px 14px; border: 1px solid #b9d3cb; border-left: 5px solid #12695d; border-radius: 10px; background: #f3f9f7; color: #17473c; font-weight: 700; text-align: left; }
+.ph-termin .ph-t-handykalender .ph-t-klein, .ph-absage .ph-t-handykalender .ph-t-klein { text-align: center; }
+.ph-l-zeiten { padding: 14px; border-radius: 14px; background: #fff; } .ph-absage .ph-t-frage { margin: 18px 0 8px; font-size: 19px; font-weight: 700; } .ph-absage .ph-t-tag { margin: 12px 0 6px; font-weight: 600; }
+.ph-absage .ph-t-zeit { min-height: 48px; padding: 4px; border: 1.5px solid var(--ph-t-rand); border-radius: 10px; background: #fff; color: #17473c; font-size: 17px; font-weight: 700; }
+.ph-l-fuss { display: grid; gap: 10px; } .ph-l-fuss:empty { display: none; }
