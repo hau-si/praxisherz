@@ -502,10 +502,10 @@ final class Ansicht {
                 : '<div class="hp-code"><code>' . $a . '</code><span class="hp-code-knoepfe"><button type="button" class="secondary" data-copy="' . $a . '">Kopieren</button> <a class="button secondary" href="' . $a . '" target="_blank" rel="noopener">Ansehen</a></span></div>'
                     . ($dazu !== '' ? '<p class="muted hp-klein">' . $dazu . '</p>' : '')) . '</div>';
         };
-        $o = '<section class="card" id="direktlinks" data-symbol="link"><h2>Direktlinks, z. B. fürs Google-Unternehmensprofil</h2>';
+        $o = '<section class="card" id="direktlinks" data-symbol="link"><h2>Direktlinks</h2>';
         if (!Homepage::eingerichtet()) return $o . '<p class="muted">Dafür zuerst die <a href="#verbindung">Verbindung zur Homepage</a> einrichten.</p></section>';
         if ($alt) return $o . '<p class="muted">Dafür braucht es das Plugin ab Version ' . Termine::PLUGIN_AB . '. <a href="#wordpress">Zum Plugin</a></p></section>';
-        $o .= '<p>Wer eine dieser Adressen antippt, landet auf der Homepage gleich an der richtigen Stelle.</p>'
+        $o .= '<p>Zum Beispiel fürs Google-Unternehmensprofil: Wer eine dieser Adressen antippt, landet auf der Homepage gleich an der richtigen Stelle.</p>'
             . $zeile('Akuttermin', 'akut', $akut ? '' : 'Der Akuttermin ist nicht eingeschaltet (Kalender → Einstellungen → Online buchen).')
             . $zeile('Kontakt', 'kontakt', $auswahl ? '' : 'Die <a href="#anfrage">Online-Anfrage</a> ist nicht eingeschaltet.',
                 in_array('sonstiges', $e['arten'], true) ? '' : '„Sonstiges Anliegen“ ist oben nicht angehakt: Der Link öffnet die Auswahl.');
