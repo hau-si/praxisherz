@@ -8,9 +8,9 @@ namespace PraxisherzKalender;
  */
 final class Aktionen {
     /** Aktion → nötiges Recht */
-    public const RECHTE = ['vergeben' => 'kalender', 'verlegen' => 'kalender', 'absagen' => 'kalender', 'zurueckholen' => 'kalender', 'stand' => 'kalender', 'stand-zurueck' => 'kalender', 'angaben' => 'kalender', 'sms' => 'kalender', 'zettel' => 'kalender', 'rueckgaengig' => 'kalender', 'tag-sperren' => 'kalender', 'tag-freigeben' => 'kalender',
+    public const RECHTE = ['vergeben' => 'kalender', 'verlegen' => 'kalender', 'absagen' => 'kalender', 'zurueckholen' => 'kalender', 'stand' => 'kalender', 'stand-zurueck' => 'kalender', 'angaben' => 'kalender', 'sms' => 'kalender', 'zettel' => 'kalender', 'rueckgaengig' => 'kalender', 'tag-sperren' => 'kalender', 'tag-freigeben' => 'kalender', 'zeit-sperren' => 'kalender', 'zeit-freigeben' => 'kalender',
         'alle-absagen' => 'absagen_alle', 'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen', 't2med-erledigt' => 'einstellen',
-        'online-anhalten' => 'kalender', 'online-weiter' => 'kalender', 'klaeren-erledigt' => 'kalender', 'klaeren-frei' => 'kalender', 'online-speichern' => 'einstellen', 'online-geprueft' => 'einstellen', 'online-zuruecknehmen' => 'einstellen', 'woerter-ergaenzen' => 'einstellen', 'woerter-entfernen' => 'einstellen'];
+        'verzug' => 'kalender', 'verzug-sms' => 'kalender', 'online-anhalten' => 'kalender', 'online-weiter' => 'kalender', 'klaeren-erledigt' => 'kalender', 'klaeren-frei' => 'kalender', 'online-speichern' => 'einstellen', 'online-geprueft' => 'einstellen', 'schalter' => 'einstellen', 'online-zuruecknehmen' => 'einstellen', 'woerter-ergaenzen' => 'einstellen', 'woerter-entfernen' => 'einstellen'];
 
     /** @param array<string,mixed> $in @return array{0:string, 1:string} */
     public static function tun(\PraxisherzModul $k, array $in, string $login, string $wer): array {
@@ -21,6 +21,8 @@ final class Aktionen {
         $text = static fn(string $f): string => is_string($in[$f] ?? null) ? $in[$f] : '';
         $tag = static fn(int $t): string => '/?tag=' . (string)(Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$t])['tag'] ?? Zeit::heute()) . '&id=' . $t;
         $heim = $text('zurueck') === 'einstellungen' ? '/einstellungen#online' : '/?tag=' . (Zeit::tag($in['von_tag'] ?? null) ?? Zeit::heute());
+        // Seite, von der ein Knopf kam, den es in Tag, Woche und Einstellungen gibt
+        $seite = static fn(string $am): string => match ($text('seite')) { 'woche' => '/woche?tag=' . $am, 'einstellungen' => '/einstellungen#gesperrt', default => '/?tag=' . $am };
         switch ($aktion) {
             case 'vergeben':
                 // Aus dem Telefon über „Andere Zeit“: Der Patient steht fest, der Termin gehört zum Anliegen
@@ -56,6 +58,14 @@ final class Aktionen {
                 $am = Zeit::tag($in['tag'] ?? null) ?? throw new \InvalidArgumentException('Bitte den Tag angeben.');
                 Tagessperre::setzen($am, $aktion === 'tag-sperren', $wer);
                 return [$aktion === 'tag-sperren' ? 'Der Tag ist für neue Termine gesperrt.' : 'Der Tag ist wieder offen für neue Termine.', '/?tag=' . $am];
+            case 'zeit-sperren':
+                $s = Zeitsperre::setzen($in, $wer);
+                if ($s['neu']) Rueckgaengig::merken($login, 'zeit-sperren', [], [], '', $s['id']);
+                return [$s['neu'] ? 'Zeit gesperrt.' : 'Diese Zeit ist schon gesperrt.', $seite((string)Zeit::tag($in['tag'] ?? null))];
+            case 'zeit-freigeben':
+                $am = $text('wie') === 'einmal' ? Zeit::tag($in['tag'] ?? null) ?? throw new \InvalidArgumentException('Bitte den Tag angeben.') : '';
+                Rueckgaengig::merken($login, 'zeit-freigeben', [], [], Zeitsperre::freigeben($id, $am), $id);
+                return ['Zeit freigegeben.', $seite(Zeit::tag($in['von_tag'] ?? null) ?? Zeit::heute())];
             case 'zurueckholen': Termine::zurueckholen($k, $id, $wer, !empty($in['einschieben'])); return ['Termin zurückgeholt. Bitte den Patienten informieren.', $tag($id)];
             case 'stand': Termine::stand($k, $id, $text('stand'), $wer); return ['', $tag($id)];
             case 'stand-zurueck': Termine::standZurueck($k, $id, $wer); return ['', $tag($id)];
@@ -68,8 +78,10 @@ final class Aktionen {
                 Nachricht::senden($k, $id, $art, $wer, $in['fremd'] ?? '', !empty($in['nochmal']), false, $in['anders'] ?? '');
                 return ['SMS wird verschickt.', $tag($id)];
             case 'zettel': return [Bon::drucken($k, $id, $wer), $tag($id)];
-            case 'rueckgaengig': return [Rueckgaengig::ausfuehren($k, $id, $login, $wer), $text('zurueck') !== '' && Zeit::tag($text('zurueck')) ? '/?tag=' . $text('zurueck') : '/'];
-            case 'art-speichern': $a = Terminarten::speichern($k, $text('art'), array_diff_key($in, ['aktion' => 1, 'art' => 1])); return ['Terminart gespeichert. Vergebene Termine behalten Uhrzeit und Länge.', '/einstellungen?art=' . $a . '#zeiten'];
+            case 'rueckgaengig': return [Rueckgaengig::ausfuehren($k, $id, $login, $wer), $seite(Zeit::tag($text('zurueck')) ?? Zeit::heute())];
+            case 'art-speichern':
+                if (array_key_exists('luft', $in)) $in['luft'] = empty($in['luft_an']) ? '0' : $in['luft'];
+                $a = Terminarten::speichern($k, $text('art'), array_diff_key($in, ['aktion' => 1, 'art' => 1])); return ['Terminart gespeichert. Vergebene Termine behalten Uhrzeit und Länge.', '/einstellungen?art=' . $a . '#zeiten'];
             case 'zeiten-speichern':
                 $h = trim($text('hoechstens'));
                 Terminarten::zeitenSpeichern($k, $text('art'), is_array($in['zeit'] ?? null) ? $in['zeit'] : [], $h === '' ? null : (ctype_digit($h) ? (int)$h : 0));
@@ -85,6 +97,18 @@ final class Aktionen {
             case 'online-weiter': case 'online-geprueft': Online::weiter($k, $aktion === 'online-geprueft'); return ['Online-Buchung läuft wieder.', $heim];
             case 'online-zuruecknehmen': return [Online::zuruecknehmen($k, $wer) . ' Zeiten zurückgenommen. Die Online-Buchung ist angehalten.', '/einstellungen#online'];
             case 'online-speichern': return [Online::speichern($k, $text('art'), $in, $wer), '/einstellungen#online'];
+            case 'verzug':                                                                           // minuten = 0: aufgeholt
+                $n = Verzug::setzen($k, ctype_digit($text('minuten')) ? (int)$text('minuten') : -1, $wer);
+                return [$n ? ($n === 1 ? 'Eine SMS wurde' : $n . ' SMS wurden') . ' noch angehalten.' : '', '/'];      // sonst sagt es der Streifen selbst
+            case 'verzug-sms':
+                $e = Verzug::informieren($k, (int)$text('minuten'), array_filter(explode(',', $text('ids')), 'ctype_digit'), $wer);
+                if (!$e['nachrichten']) throw new \InvalidArgumentException($e['ohne'] ? 'Die SMS gingen nicht hinaus. Bitte anrufen.' : 'Diese Patienten sind schon informiert, da oder abgesagt. Es ging keine SMS hinaus.');
+                Rueckgaengig::merken($login, 'verzug-sms', $e['termine'], $e['nachrichten']);
+                return ['', '/'];
+            case 'schalter':
+                $an = !empty($in['an']);
+                match ($text('was')) { 'absagelink' => Absagelink::setzen($an), 'verzug' => Verzug::einschalten($an), default => throw new \InvalidArgumentException('Unbekannter Schalter.') };
+                return [$an ? 'Eingeschaltet.' : 'Ausgeschaltet.', '/einstellungen#' . $text('was')];
             case 'klaeren-erledigt': Klaeren::erledigt($id, $wer); return ['', $heim];
             case 'klaeren-frei': Klaeren::freigeben($k, $id, $wer); return ['Die Zeit ist wieder frei.', $heim];
             case 'woerter-ergaenzen': case 'woerter-entfernen':
@@ -99,6 +123,9 @@ final class Aktionen {
     public static function zurueck(array $in, \Throwable $e): string {
         $f = static fn(string $n): string => is_string($in[$n] ?? null) ? $in[$n] : '';
         $id = ctype_digit($f('id')) ? (int)$f('id') : 0;
+        // Das Formular steht wieder offen da; was eingetippt war, trägt die Basis nach einem Fehler selbst wieder ein
+        if ($f('aktion') === 'zeit-sperren') return '/?tag=' . (Zeit::tag($f('tag')) ?? Zeit::heute()) . '&sperren=1' . ($f('seite') === 'woche' ? '&seite=woche' : '') . '#sperren';
+        if ($f('aktion') === 'zeit-freigeben' && $f('seite') !== '') return $f('seite') === 'woche' ? '/woche?tag=' . (Zeit::tag($f('von_tag')) ?? Zeit::heute()) : '/einstellungen#gesperrt';
         $belegt = $e instanceof Belegt ? $e : null;
         if ($f('aktion') === 'zurueckholen' && $belegt && $id) return '/?tag=' . (Zeit::tag($f('von_tag')) ?? Zeit::heute()) . '&nochmal=' . $id;
         if (in_array($f('aktion'), ['art-speichern', 'zeiten-speichern'], true) && preg_match('/^[a-z0-9]{1,30}$/D', $f('art'))) return '/einstellungen?art=' . $f('art') . '#zeiten';

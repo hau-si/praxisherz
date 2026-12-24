@@ -7,7 +7,7 @@ require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 2) . '/kalender/src/bootstrap.php';
 use PraxisherzHomepage\{Anfragen, Homepage, Speicher as HpSpeicher, Termine as Bote};
-use PraxisherzKalender\{Klaeren, Online, Speicher, Terminarten, Termine, Zeit};
+use PraxisherzKalender\{Absagelink, Klaeren, Nachricht, Online, Speicher, Terminarten, Termine, Zeit};
 
 const PLUGIN = __DIR__ . '/../wordpress/praxisherz-hinweise';
 const TAEGLICH = ['mo' => '8-10', 'di' => '8-10', 'mi' => '8-10', 'do' => '8-10', 'fr' => '8-10', 'sa' => '8-10', 'so' => '8-10'];
@@ -69,7 +69,7 @@ update_option('praxisherz_anfrage', ['schluessel' => base64_encode('PHQ1' . str_
 $dienst = static function (string $was) use (&$laeuft, $o, $ordner): void { $laeuft[$was] = proc_open([PHP_BINARY, __FILE__, 'dienst', $was, $o], [1 => ['file', "$ordner/$was.log", 'a'], 2 => ['file', "$ordner/$was.log", 'a']], $r); };
 Homepage::einrichten($h, $url, praxisherz_hinweise_schluessel());
 Terminarten::zeitenSpeichern($k, 'akut', TAEGLICH);
-$ein = ['online' => '1', 'vorlauf_tage' => '2', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1'];
+$ein = ['online' => '1', 'vorlauf_tage' => '2', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'];
 
 if ($buehne) {      // für den Browser-Test: beide Dienste wie im Betrieb
     check(Homepage::uebertragen($h)['ok'], 'Homepage verbunden');
@@ -113,7 +113,7 @@ check(!$a['ok'] && str_contains($a['meldung'], 'Signaturschlüssel') && $ist()['
 HpSpeicher::setzen('schluessel_versuch', '0');
 $lauf();                                                                                     // überträgt die Mitteilungen, das Plugin merkt sich den Schlüssel
 $lauf('jetzt kennt es ihn');
-check($ist()['tabellen'] && $ist()['plugin'] === '0.16.0' && $frei()['zeiten'] === [], 'Kontakt, noch keine Zeiten');
+check($ist()['tabellen'] && $ist()['plugin'] === PRAXISHERZ_HINWEISE_VERSION && $frei()['zeiten'] === [], 'Kontakt, noch keine Zeiten');
 Online::schritt($k);
 $lauf('erstes Angebot');
 $n = count($frei()['zeiten']);
@@ -220,6 +220,23 @@ check(microtime(true) - $los < 5, 'Holen dauert unter fünf Sekunden: ' . round(
 $log = file_get_contents("$ordner/homepage.log") . file_get_contents("$ordner/kalender.log") . file_get_contents("$ordner/server.log");
 check(!preg_match('/Muster(mann|frau)|seit gestern|1701234567|1970-04/', $log), 'Protokolle ohne Angaben: ' . $log);
 check(!str_contains((string)json_encode($wpdb->get_results('SELECT * FROM wp_praxisherz_termin')) . json_encode($wpdb->get_results('SELECT * FROM wp_options')), 'Mustermann'), 'kein Klartext auf dem Webspace');
+// ---- Absagelink in der SMS des Teams: auch wenn Akuttermin und Online-Anfrage beide aus sind ----
+Online::speichern($k, 'akut', ['online' => ''] + $ein, 'Dr. Beispiel');
+$warten(static fn(): bool => $frei()['buchen'] === false && (get_option('praxisherz_termin')['an'] ?? null) === false, 'Akuttermin aus');
+delete_option('praxisherz_anfrage');
+$wpdb->query("DELETE FROM wp_options WHERE option_name LIKE 'praxisherz\\_af%'");
+array_map('unlink', glob("$o/ausgang/*") ?: []);
+$morgen = Zeit::plus(Zeit::heute(), 1);
+$t = Termine::vergeben($k, ['terminart' => 'akut', 'tag' => $morgen, 'uhr' => '8:30', 'einschieben' => 1, 'patient' => ['nachname' => 'Beispiel', 'vorname' => 'Ina', 'geburtsdatum' => '1988-11-30'], 'handy' => '0151 23456789'], 'Carla')['id'];
+check(Absagelink::fehlt($k) === '' && str_contains(Bote::zustand()['text'], 'Absagen über den Link') && Bote::zustand()['art'] === 'aus', 'nur Absagen: ' . Absagelink::fehlt($k) . Bote::zustand()['text']);
+Nachricht::senden($k, $t, 'neu', 'Carla');
+$s = array_values(array_filter($sms(), static fn(array $x): bool => $x['an'] === '+4915123456789'));
+check(count($s) === 1 && preg_match('~ Absagen: ' . preg_quote($url, '~') . '/\?pt#([A-Za-z0-9_-]{22}) Ihre Praxis Dr\. Beispiel$~Du', $s[0]['text'], $m) === 1, 'Link in der SMS des Teams: ' . json_encode($s));
+$seite = (string)file_get_contents("$url/?pt");
+check(str_contains($seite, 'ph-ab-ja') && str_contains($seite, 'tel:03023125100') && !str_contains($seite, $m[1]), 'Absageseite mit Telefonnummer, auch wenn der Akuttermin aus ist');
+check(($e = $browser(['art' => 'absage', 'buchung' => $kennung(), 'code' => $m[1]])) === 'ok', 'Absage angenommen: ' . $e);
+$warten(static fn(): bool => Termine::eins($k, $t)['stand'] === 'abgesagt', 'Dienste: Termin des Teams vom Patienten abgesagt');
+Absagelink::setzen(false);
 // Ausschalten: Dienste enden, wenn nichts mehr offen ist
 foreach (Speicher::zeilen("SELECT id FROM termine WHERE stand = 'gebucht'") as $z) Termine::absagen($k, (int)$z['id'], 'x');
 Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE stand = 'wartet'");

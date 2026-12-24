@@ -14,34 +14,47 @@ final class Nachricht {
     public const WANN = '{{Wochentag, Datum und Zeit.}}';
 
     /**
-     * Wortlaut als ganzer Satz (höchstens 320 Zeichen, auch mit langem Praxisnamen; zuerst fällt die Terminart weg, dann der Name). Einzige Stelle, auch für jede Vorschau.
-     * $eigen = Nummer beim Patienten hinterlegt (Kontakt::lage); sonst nie Name, Terminart oder Hinweissatz.
+     * Wortlaut als ganzer Satz (höchstens 320 Zeichen, auch mit langem Praxisnamen). Einzige Stelle, auch für jede Vorschau. Mit Link zum Absagen soll sie weiter in eine
+     * SMS passen: Reicht der Platz nicht, entfällt zuerst „Guten Tag, “, dann der Hinweissatz (beim Verlegen „Der bisherige Termin entfällt.“).
+     * $eigen = Nummer beim Patienten hinterlegt (Kontakt::lage); sonst nie Name, Terminart oder Hinweissatz. $code = Code des Absagelinks, '' = ohne Link, null = Vorschau.
      * @param array<string,mixed> $t Termine::eins() oder tag, uhr, hinweis, art_name, patient
      */
-    public static function text(\PraxisherzModul $k, array $t, string $art, bool $eigen, string $wann = ''): string {
+    public static function text(\PraxisherzModul $k, array $t, string $art, bool $eigen, string $wann = '', ?string $code = null): string {
         $wann = $wann !== '' ? $wann : Zeit::satz($t['tag'], $t['uhr']);
         $anrede = $eigen && $k->darfNennen('name') ? $k->textEinsetzen('{{anrede}}', ['anrede' => \PraxisherzModul::anrede($t['patient'])], 'sms') : '';
         $was = $eigen && $k->darfNennen('termin') ? ' (' . $t['art_name'] . ')' : '';
-        $hinweis = $eigen && $art === 'neu' && $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : '';
-        return self::fassen($k, $anrede, $was, $wann, static fn(string $w): string => $w . match ($art) {
-            'verlegt' => ' ist jetzt am ' . $wann . '. Der bisherige Termin entfällt.',
-            'absage' => ' am ' . $wann . ' entfällt leider. Bitte rufen Sie uns an.',
-            default => ' ist am ' . $wann . '.',
-        } . $hinweis);
+        $code ??= $art !== 'absage' && Absagelink::gilt($k) ? Absagelink::PLATZ : '';
+        [$satz, $dazu] = match ($art) {
+            'verlegt' => [' ist jetzt am ' . $wann . '.', ' Der bisherige Termin entfällt.'],
+            'absage' => [' am ' . $wann . ' entfällt leider. Bitte rufen Sie uns an.', ''],
+            default => [' ist am ' . $wann . '.', $eigen && $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : ''],
+        };
+        return self::fassen($k, $anrede, $was, $wann, $satz, $dazu, Absagelink::text($code));
     }
 
     /** Zeichen, die es in einer SMS nur mit 70 statt 160 Zeichen gäbe; sie kommen über Praxisname, Hinweissatz oder Terminart hinein. */
     private const SCHLICHT = ['–' => '-', '—' => '-', '‐' => '-', '‑' => '-', '„' => '"', '“' => '"', '”' => '"', '»' => '"', '«' => '"', '‚' => "'", '‘' => "'", '’' => "'", '…' => '...', '•' => '-', '·' => '-',
         "\u{a0}" => ' ', "\u{202f}" => ' ', "\u{2009}" => ' ', "\u{ad}" => '', "\u{200b}" => ''];
 
-    /** Anrede, „Ihr Termin“, $satz(Terminart) und Unterschrift. */
-    private static function fassen(\PraxisherzModul $k, string $anrede, string $was, string $wann, \Closure $satz): string {
+    /** So lang ist eine SMS; darüber kostet sie zwei. */
+    public const EINE = 160;
+    /** Der längste Tag („Donnerstag, 24. September um 10:00 Uhr“): Damit wird gerechnet, sonst änderte sich der Wortlaut je nach Datum. */
+    private const TAG_LAENGE = 38;
+
+    /**
+     * Anrede, „Ihr Termin“, Terminart, $satz, $dazu, $link und Unterschrift. Über 320 Zeichen fällt zuerst die Terminart weg, dann der Name; ohne beides entfällt „Guten Tag, “,
+     * wenn sie sonst nicht in eine SMS passt. $dazu entfällt nur mit Link. $online = Bestätigung einer Online-Buchung: $dazu nur zusammen mit der Terminart.
+     */
+    private static function fassen(\PraxisherzModul $k, string $anrede, string $was, string $wann, string $satz, string $dazu, string $link, bool $online = false): string {
+        $bauen = static fn(string $a, string $w, string $d): string => strtr($a . 'Ihr Termin' . $w . $satz . ($online && $w === '' ? '' : $d), self::SCHLICHT) . $link . strtr(' ' . self::gruss($k), self::SCHLICHT);
+        $lang = static fn(string $text): bool => mb_strlen($text) - mb_strlen($wann) + self::TAG_LAENGE > self::EINE;
         foreach ([$anrede, ''] as $a) foreach ([$was, ''] as $w) {
-            $text = strtr(($a !== '' ? $a : 'Guten Tag') . ', Ihr Termin' . $satz($w) . ' ' . self::gruss($k), self::SCHLICHT);
+            $gruss = ($a !== '' ? $a : 'Guten Tag') . ', ';
+            $text = $bauen($gruss, $w, $dazu);
             if (mb_strlen($text) <= 320) break 2;
         }
-        // Neutral soll sie in eine SMS passen, auch am längsten Tag („Donnerstag, 24. September um 10:00 Uhr“ hat 38 Zeichen; so ändert sich der Wortlaut nicht je nach Datum): Bei langem Praxisnamen entfällt der Gruß.
-        if ($anrede . $was === '' && mb_strlen($text) - mb_strlen($wann) + 38 > 160) $text = mb_substr($text, mb_strlen('Guten Tag, '));
+        if ($a === '' && ($w === '' || ($link !== '' && !$online)) && $lang($text)) $text = $bauen($gruss = '', $w, $dazu);
+        if ($link !== '' && !$online && $dazu !== '' && $lang($text)) $text = $bauen($gruss, $w, '');
         return $text;
     }
 
@@ -70,19 +83,45 @@ final class Nachricht {
         if (\PraxisherzPatienten::fremdPruefen($ziel['fremd'], $gezeigt) !== '') throw new \InvalidArgumentException('Die Handynummer gehört jemand anderem oder nicht nur dem Patienten. Es wurde nichts verschickt. Bitte prüfen und noch einmal senden.');      // ohne den Namen: Die Meldung steht in der Adresse
         if ($ziel['anders'] !== '' && $anders !== $ziel['marke']) throw new \InvalidArgumentException('Beim Patienten steht eine andere Handynummer. Es wurde nichts verschickt. Bitte prüfen und noch einmal senden.');
         // Erst eintragen, dann ablegen: Zwei Klicks im selben Augenblick ergeben eine SMS
-        $n = Speicher::schreiben(static function () use ($t, $art, $wer, $nochmal): int {
+        $link = $art !== 'absage' && Absagelink::gilt($k);
+        $nummer = self::nummer($k, $ziel['handy']);
+        $n = Speicher::schreiben(static function () use ($k, $t, $art, $wer, $nochmal, $link, $nummer): int {
             // Auch „noch einmal“ geht erst, wenn die vorige hinaus ist: Ein Doppelklick ergäbe sonst zwei
             if (Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND art = ? AND (stand = 'wartet'" . ($nochmal ? '' : " OR (stand = 'gesendet' AND fassung = CAST(? AS INTEGER))") . ')', [$t['id'], $art, ...($nochmal ? [] : [$t['fassung']])])) throw new \InvalidArgumentException('Diese SMS ist schon unterwegs.');
-            Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer) VALUES(?, ?, ?, 'wartet', ?, ?)", [$t['id'], $art, $t['fassung'], Zeit::jetzt(), mb_substr($wer, 0, 120)]);
-            return (int)Speicher::pdo()->lastInsertId();
+            Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer, nummer) VALUES(?, ?, ?, 'wartet', ?, ?, ?)", [$t['id'], $art, $t['fassung'], Zeit::jetzt(), mb_substr($wer, 0, 120), $nummer]);
+            $n = (int)Speicher::pdo()->lastInsertId();
+            if ($link) Termine::linkGeben($k, $t['id']);
+            return $n;
         });
-        try { $job = $k->smsSenden($ziel['handy'], self::text($k, $t, $art, $ziel['eigen']), $k->rueckWarten()); }
-        catch (\Throwable $e) {
-            Speicher::tun("UPDATE nachrichten SET stand = 'fehler', meldung = ? WHERE id = ?", [mb_substr($e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Nicht verschickt.', 0, 300), $n]);
-            throw new \InvalidArgumentException('SMS nicht verschickt: ' . ($e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Bitte später noch einmal.'));
-        }
-        Speicher::tun('UPDATE nachrichten SET job = ? WHERE id = ?', [$job, $n]);
+        $kennung = $link ? (string)(Termine::eins($k, $id)['link'] ?? '') : '';
+        $fehler = self::ablegen($k, $n, $ziel['handy'], self::text($k, $t, $art, $ziel['eigen'], '', $kennung !== '' ? Termine::absageCode($k, $kennung) : ''));
+        if ($fehler !== '') throw new \InvalidArgumentException('SMS nicht verschickt: ' . $fehler);
         return $n;
+    }
+
+    /** Die vermerkte SMS in den Ausgang legen; dort wartet sie, solange „Rückgängig“ dasteht. $frist = Sekunden, nach denen sie nicht mehr hinausgehen soll (0 = ohne). @return string warum das nicht ging, '' = liegt dort */
+    public static function ablegen(\PraxisherzModul $k, int $n, string $handy, string $text, int $frist = 0): string {
+        try {
+            Speicher::tun('UPDATE nachrichten SET job = ? WHERE id = ?', [$k->smsSenden($handy, $text, $k->rueckWarten(), $frist), $n]);
+            return '';
+        } catch (\Throwable $e) {
+            $bekannt = $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException;
+            Speicher::tun("UPDATE nachrichten SET stand = 'fehler', meldung = ? WHERE id = ?", [$bekannt ? mb_substr($e->getMessage(), 0, 300) : 'Nicht verschickt.', $n]);
+            return $bekannt ? $e->getMessage() : 'Bitte später noch einmal.';
+        }
+    }
+
+    /** Prüfwert der Nummer, an die eine SMS ging: Die Nummer selbst steht nur verschlüsselt am Termin. */
+    public static function nummer(\PraxisherzModul $k, string $handy): string { return Speicher::pruefwert($k, 'sms|' . $handy); }
+
+    /** „Wir liegen zurück“: für alle gleich, ohne Name, Uhrzeit und Terminart, immer eine SMS. */
+    public static function verzugText(\PraxisherzModul $k, int $minuten): string {
+        $gruss = self::gruss($k);
+        foreach (['Guten Tag, heute warten Sie etwa ' . $minuten . ' Minuten länger. Bitte kommen Sie trotzdem pünktlich. ', 'Heute warten Sie etwa ' . $minuten . ' Minuten länger. Bitte kommen Sie trotzdem pünktlich. ', 'Heute etwa ' . $minuten . ' Minuten länger warten. Bitte trotzdem pünktlich kommen. '] as $satz) {
+            $text = strtr($satz . $gruss, self::SCHLICHT);
+            if (mb_strlen($text) <= self::EINE) return $text;
+        }
+        return rtrim(mb_substr($text, 0, self::EINE));                                                 // nur bei einem Praxisnamen über 80 Zeichen
     }
 
     /**
@@ -117,7 +156,7 @@ final class Nachricht {
             $t = Termine::eins($k, (int)$n['termin']);
             try {
                 if (!$t || $t['ende'] <= Zeit::jetzt()) throw new \RuntimeException('Der Termin war schon vorbei.');
-                Speicher::tun('UPDATE nachrichten SET job = ? WHERE id = ?', [$k->smsSenden($t['handy'], self::onlineText($k, $t, (string)$n['art'])), $n['id']]);
+                Speicher::tun('UPDATE nachrichten SET job = ?, nummer = ? WHERE id = ?', [$k->smsSenden($t['handy'], self::onlineText($k, $t, (string)$n['art'])), self::nummer($k, $t['handy']), $n['id']]);
             } catch (\Throwable $e) {
                 Speicher::tun("UPDATE nachrichten SET stand = 'fehler', meldung = ? WHERE id = ?", [mb_substr($e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Nicht verschickt.', 0, 300), $n['id']]);
             }
@@ -129,14 +168,9 @@ final class Nachricht {
         $eigen = \PraxisherzPatienten::seine(Kontakt::eintrag($t['patient']), $t['handy']);
         $anrede = $eigen && $k->darfNennen('name') ? $k->textEinsetzen('{{anrede}}', ['anrede' => \PraxisherzModul::anrede($t['patient'])], 'sms') : '';
         $was = $eigen && $k->darfNennen('termin') ? ' (' . $t['art_name'] . ')' : '';
-        $hinweis = $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : '';
         $wann = Zeit::satz($t['tag'], $t['uhr']);
-        $adresse = Speicher::wert('online_adresse');
-        $kennung = (string)(Speicher::zeile("SELECT buchung FROM online_eingang WHERE termin = ? AND art = 'buchung'", [$t['id']])['buchung'] ?? '');
-        $link = $adresse !== '' && $kennung !== '' ? ' Absagen: ' . $adresse . '/?pt#' . Termine::absageCode($k, $kennung) : '';
-        if (mb_strlen($link) > 180) $link = '';                                                       // sonst über 320 Zeichen, gleich bei wem und an welchem Tag
-        return self::fassen($k, $anrede, $was, $wann, static fn(string $w): string => $w . ($art === 'absage' ? ' am ' . $wann . ' ist abgesagt.'
-            : ' ist am ' . $wann . '.' . ($w !== '' ? $hinweis : '') . $link));                       // direkt hinter dem Link nie ein Punkt: Am Handy gehörte er zur Adresse
+        return $art === 'absage' ? self::fassen($k, $anrede, $was, $wann, ' am ' . $wann . ' ist abgesagt.', '', '', true)
+            : self::fassen($k, $anrede, $was, $wann, ' ist am ' . $wann . '.', $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : '', Absagelink::online($k, $t), true);
     }
 
     /** Noch nicht verschickte SMS zurücknehmen. false = zu spät. */
@@ -146,13 +180,14 @@ final class Nachricht {
         if ($n['job'] === '' && (int)$n['ab'] > 0) return Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ? AND job = '' AND stand = 'wartet'", [$nachricht]) > 0;      // noch nicht im Ausgang
         if ($n['job'] === '' || !$k->nachrichtZurueck((string)$n['job'])) return false;
         Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ?", [$nachricht]);
+        if ($n['art'] === 'verzug') Speicher::tun('DELETE FROM verzug_info WHERE nachricht = ?', [$nachricht]);
         return true;
     }
 
-    /** SMS eines Termins, die noch im Ausgang warten und nicht mehr stimmen (abgesagt, verlegt, andere Nummer). @return bool true = mindestens eine angehalten */
+    /** SMS eines Termins, die noch im Ausgang warten und nicht mehr stimmen (abgesagt, verlegt, andere Nummer). @return bool true = eine SMS zum Termin angehalten */
     public static function anhalten(\PraxisherzModul $k, int $termin): bool {
         $o = false;
-        foreach (Speicher::zeilen("SELECT id FROM nachrichten WHERE termin = ? AND stand = 'wartet' AND (job <> '' OR ab > 0)", [$termin]) as $n) $o = self::zurueck($k, (int)$n['id']) || $o;
+        foreach (Speicher::zeilen("SELECT id, art FROM nachrichten WHERE termin = ? AND stand = 'wartet' AND (job <> '' OR ab > 0)", [$termin]) as $n) $o = (self::zurueck($k, (int)$n['id']) && $n['art'] !== 'verzug') || $o;
         return $o;
     }
 
@@ -168,7 +203,7 @@ final class Nachricht {
 
     /** Offene Termine, deren letzte SMS nicht hinausging. @return list<int> */
     public static function gescheitert(): array {
-        return array_map('intval', array_column(Speicher::zeilen("SELECT t.id FROM termine t JOIN nachrichten n ON n.id = (SELECT MAX(id) FROM nachrichten WHERE termin = t.id)
+        return array_map('intval', array_column(Speicher::zeilen("SELECT t.id FROM termine t JOIN nachrichten n ON n.id = (SELECT MAX(id) FROM nachrichten WHERE termin = t.id AND art <> 'verzug')
             WHERE n.stand = 'fehler' AND t.stand IN ('vorgemerkt', 'gebucht', 'abgesagt') AND t.ende > ? ORDER BY t.beginn", [Zeit::jetzt()]), 'id'));
     }
 }

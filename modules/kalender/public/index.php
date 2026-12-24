@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, Belegt, Druck, EinstAnsicht, Hinweise, Karte, Online, TagAnsicht, Termine, VergebenAnsicht, WocheAnsicht, Zeit};
+use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, Belegt, Druck, EinstAnsicht, Hinweise, Karte, Online, TagAnsicht, Termine, VergebenAnsicht, WocheAnsicht, Zeit, Zeitsperre};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -66,11 +66,13 @@ try {
         catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
     }
     // Kleine Abfragen des Skripts. Der Patient geht nur im Körper einer POST-Anfrage, nie in der Adresse.
-    if (in_array($rel, ['/patient', '/frei', '/wunsch', '/stand'], true)) {
+    if (in_array($rel, ['/patient', '/frei', '/wunsch', '/stand', '/zeit-lage'], true)) {
         if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
         if ($methode !== ($rel === '/patient' ? 'POST' : 'GET')) $json(['error' => 'Falsche Anfrage.'], 405);
         if ($rel === '/stand') $json(['stand' => TagAnsicht::stand($k)]);
         $f = static fn(array $von, string $n): string => is_string($von[$n] ?? null) ? $von[$n] : '';
+        // Was liegt in der Zeit, die gesperrt werden soll?
+        if ($rel === '/zeit-lage') try { $json(['text' => Zeitsperre::vorschau($_GET)]); } catch (InvalidArgumentException $e) { $json(['text' => $e->getMessage(), 'fehler' => true]); }
         if ($rel === '/frei') {
             if (($am = Zeit::tag($f($_GET, 'tag'))) === null) $json(['error' => 'Bitte einen Tag wählen.'], 422);
             $json(VergebenAnsicht::freieZeiten($k, $f($_GET, 'art'), $am, ctype_digit($f($_GET, 'ohne')) ? (int)$f($_GET, 'ohne') : 0));
@@ -119,7 +121,7 @@ try {
     $zahl = static fn(string $n): int => ctype_digit($g($n)) && strlen($g($n)) < 12 ? (int)$g($n) : 0;
     $meldung = '';
     $tag = Zeit::tag($g('tag')) ?? Zeit::heute();
-    $rueck = $rel === '/' ? Ansicht::rueck($k, $tag) : '';
+    $rueck = in_array($rel, ['/', '/woche', '/einstellungen'], true) && $r['kalender'] ? Ansicht::rueck($k, $tag, trim($rel, '/')) : '';
     foreach (['ok' => ['notice', 'status'], 'fehler' => ['error', 'alert']] as $f => [$klasse, $rolle]) if ($g($f) !== '' && hash_equals($zeichen($g($f)), $g('s'))) {
         $m = $f === 'ok' && $rueck !== '' ? Ansicht::rest($g($f)) : $g($f);
         if ($m !== '') $meldung = '<p class="' . $klasse . '" role="' . $rolle . '">' . kal_h($m) . '</p>';
@@ -135,7 +137,7 @@ try {
         if (!$t || !in_array($t['stand'], $rel === '/verlegen' ? ['gebucht', 'vorgemerkt'] : Termine::OFFEN, true)) $weiter($t ? '/?tag=' . $t['tag'] . '&id=' . $t['id'] : '/', '', $t ? 'Das geht nicht mehr: Der Termin ist ' . Termine::STAENDE[$t['stand']] . '.' : 'Diesen Termin gibt es nicht mehr.');
     }
     $inhalt = match ($rel) {
-        '/' => TagAnsicht::seite($k, $tag, $zahl('id'), $zahl('nochmal')),
+        '/' => TagAnsicht::seite($k, $tag, $zahl('id'), $zahl('nochmal'), $g('sperren'), $g('seite')),
         '/woche' => WocheAnsicht::seite($k, $tag),
         '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang')),
         '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn')),

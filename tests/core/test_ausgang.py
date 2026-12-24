@@ -81,6 +81,31 @@ class Ausgaenge(unittest.TestCase):
         for ab in ('x', True, int(jetzt) + 9999):        # ungültig oder viel zu weit weg: nie ewig liegen lassen
             self.assertFalse(self.n.zu_frueh({'ab': ab}, jetzt))
 
+    def test_frist(self):
+        """Auftrag mit „bis“: Danach geht er nicht mehr hinaus, auch nicht nach voller Stunde (60 SMS); was das eigene Gerät schon hat, bleibt dort."""
+        jetzt = time.time()
+        ordner = self.t / 'nachrichten' / 'beta'
+        job = {'art': 'sms', 'an': '+491701234567', 'text': 'Beispiel', 'bis': int(jetzt) + 900}
+        for i in range(62):
+            (ordner / f'auftrag-{i:02d}.json').write_text(json.dumps(job))
+        self.assertEqual(self.n.abarbeiten(now=jetzt, send=self.senden), {'gesendet': 60, 'fehler': 0, 'wartet': 2})
+        self.assertEqual(self.n.abarbeiten(now=jetzt + 890, send=self.senden)['fehler'], 0)
+        self.assertEqual(self.n.abarbeiten(now=jetzt + 901, send=self.senden), {'gesendet': 0, 'fehler': 2, 'wartet': 0})
+        self.assertIn('zu spät', json.loads((ordner / 'auftrag-61.ergebnis').read_text())['meldung'])
+        self.assertEqual((len(self.weg), list(ordner.glob('*.json'))), (60, []))
+        for bis in ('x', True, 0, -5, None):
+            self.assertFalse(self.n.zu_spaet({'bis': bis}, jetzt))
+        (self.t / 'nachrichten.json').write_text(json.dumps({'module': ['beta'], 'sms': {'anbieter': 'geraet'}}))
+        zettel = self.n.sms_geraet.Merkzettel(self.n.STATE)
+        zettel.d['liegt'][self.n.sms_geraet._basis('beta/beimgeraet1')] = int(jetzt)
+        zettel.sichern(jetzt)
+        for name in ('beimgeraet1', 'nochnicht1'):
+            (ordner / f'{name}.json').write_text(json.dumps({**job, 'bis': int(jetzt) - 1}))
+        self.weg.clear()
+        (self.t / 'nstate/zaehler.json').unlink()
+        self.assertEqual(self.n.abarbeiten(now=jetzt + 900, send=self.senden), {'gesendet': 1, 'fehler': 1, 'wartet': 0})
+        self.assertTrue((ordner / 'nochnicht1.ergebnis').is_file() and 'fehler' in (ordner / 'nochnicht1.ergebnis').read_text())
+
     def test_recall_zuletzt_mit_tageszahl(self):
         """Recall der Basis: geht nach den Nachrichten der Module, mit Kopfzeilen zum Abbestellen; die Zahl der E-Mails des Tages steht in tag.json."""
         (self.t / 'nachrichten.json').write_text(json.dumps({'module': ['recall', 'alpha'], 'mail': {'art': 'smtp', 'absender': 'praxis@example.org'}}))

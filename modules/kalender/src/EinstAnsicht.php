@@ -17,8 +17,10 @@ final class EinstAnsicht extends Ansicht {
         if (($t = Terminarten::t2medHinweis()) !== '') $o .= TagAnsicht::t2med($t);
         $o .= '<div class="vg-chips kal-arten">';
         foreach ($arten as $a) $o .= '<a class="vg-chip' . ($art && $a['kennung'] === $art['kennung'] ? ' on" aria-current="true' : '') . '" href="' . self::a('/einstellungen?art=' . $a['kennung']) . '#zeiten">' . self::ico((string)$a['symbol']) . self::h((string)$a['name']) . ((int)$a['aktiv'] ? '' : ' (aus)') . '</a>';
-        $o .= '<a class="vg-chip' . ($art ? '' : ' on" aria-current="true') . '" href="' . self::a('/einstellungen?art=neu') . '#zeiten">' . self::ico('plus') . 'Neue Terminart</a></div>' . ($art ? self::art($k, $art) : self::neu()) . '</details>';
+        $o .= '<a class="vg-chip' . ($art ? '' : ' on" aria-current="true') . '" href="' . self::a('/einstellungen?art=neu') . '#zeiten">' . self::ico('plus') . 'Neue Terminart</a></div>' . ($art ? self::art($k, $art) : self::neu()) . SperrAnsicht::liste() . '</details>';
         return $o . self::online($k) . self::anlaesse($arten) . self::woerter()
+            . '<details class="fold" id="verzoegerung" data-symbol="uhr"><summary><h2>Wir liegen zurück</h2></summary>' . self::schalter('verzug', Verzug::an(), 'Knopf „Wir liegen zurück“', 'Steht an der Tagesliste von heute. Der Verzug ist für alle zu sehen. Wer noch kommt, bekommt auf Knopfdruck eine SMS, nie von selbst; wer keine bekommen kann, steht zum Anrufen da.',
+                self::wortlaut($text = Nachricht::verzugText($k, 30), mb_strlen($text))) . '</details>'
             . '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><p>Vergangene Termine werden mit Patient, Anlass und Verlauf von selbst gelöscht. In der Akte in T2med steht davon nichts.</p>'
             . self::form('aufbewahrung', [], '<label>Löschen nach Tagen<input type="number" name="tage" min="1" max="' . Pflege::TAGE_MAX . '" value="' . Pflege::tage() . '"></label><button>Speichern</button>', 'kal-schmal') . '</details></div>';
     }
@@ -33,8 +35,26 @@ final class EinstAnsicht extends Ansicht {
         foreach (Terminarten::zeiten($art) as $zeit) foreach ($zeit as [$von, $bis]) if ($bis - $von >= (int)$a['dauer']) $n += intdiv($bis - $von - (int)$a['dauer'], max(5, (int)$a['takt'])) + 1;
         return ($aus ? '<div class="kal-hinweis" role="note">' . self::ico('uhr') . '<div>Außerhalb der Sprechzeiten: ' . self::h(implode(', ', $aus)) . '. Das ist erlaubt, bitte nur prüfen.</div></div>' : '')
             . '<div class="form-zwei kal-einst">' . self::form('zeiten-speichern', ['art' => $art], $z, 'box') . self::form('art-speichern', ['art' => $art], '<h3>' . self::h((string)$a['name']) . '</h3><p class="muted">' . ($n ? 'Zurzeit ' . self::n($n, 'Termin', 'Termine') . ' in der Woche möglich.' : 'Noch keine Zeiten eingetragen.') . '</p>'
-                . self::felder($a) . '<label>Vergeben<select name="aktiv"><option value="1"' . ((int)$a['aktiv'] ? ' selected' : '') . '>ja, wird vergeben</option><option value=""' . ((int)$a['aktiv'] ? '' : ' selected') . '>nein, ausgeschaltet</option></select></label><button class="secondary">Speichern</button>', 'box') . '</div>'
+                . self::felder($a) . self::luft($a) . '<label>Vergeben<select name="aktiv"><option value="1"' . ((int)$a['aktiv'] ? ' selected' : '') . '>ja, wird vergeben</option><option value=""' . ((int)$a['aktiv'] ? '' : ' selected') . '>nein, ausgeschaltet</option></select></label><button class="secondary">Speichern</button>', 'box') . '</div>'
             . '<p class="muted">Urlaub, Feiertage und geschlossene Stunden aus Praxis → Öffnungszeiten gelten von selbst. Schon vergebene Termine behalten Uhrzeit und Länge.</p>';
+    }
+
+    /** „Luft lassen“: Schalter mit Zahl, darunter gleich, welche Zeiten das wären. */
+    private static function luft(array $a): string {
+        $an = (int)$a['luft'];
+        $raeume = [];
+        foreach (Terminarten::zeiten((string)$a['kennung']) as $zeiten) foreach ($zeiten as [$von, $bis]) $raeume["$von-$bis"] = [$von, $bis];
+        $texte = '';
+        for ($n = Terminarten::LUFT_MIN; $n <= Terminarten::LUFT_MAX; $n++) {
+            $satz = [];
+            foreach (array_slice($raeume, 0, 4) as [$von, $bis]) {
+                $l = Frei::luftZeiten(['luft' => $n] + $a, $von, $bis);
+                $satz[] = Zeit::uhr($von) . '–' . Zeit::uhr($bis) . ' Uhr: ' . self::n($l['zahl'], 'Zeit', 'Zeiten') . ', ' . ($l['luft'] ? count($l['luft']) . ' davon Luft (' . implode(', ', $l['luft']) . ')' : 'keine Luft, dafür ist der Zeitraum zu kurz') . '.';
+            }
+            $texte .= '<span data-kal-luft-text="' . $n . '"' . ($n === ($an ?: 5) ? '' : ' hidden') . '>' . implode('<br>', $satz) . '</span>';
+        }
+        return '<div class="kal-luft" id="luft"><label class="check"><input type="checkbox" name="luft_an" value="1"' . ($an ? ' checked' : '') . '> Luft lassen</label><div class="kal-luft-innen"><label class="kal-luft-zahl">Nach je <input type="number" name="luft" min="' . Terminarten::LUFT_MIN . '" max="' . Terminarten::LUFT_MAX . '" value="' . ($an ?: 5) . '" aria-label="Zahl der Termine" data-kal-luft> Terminen eine Zeit frei lassen</label>'
+            . ($raeume ? '<p>' . $texte . '</p>' : '') . '<p class="muted">Diese Zeiten schlägt der Kalender nie vor, und sie gehen nie online. Sie können sie jederzeit selbst vergeben.</p></div></div>';
     }
 
     private static function felder(array $a): string {
@@ -65,7 +85,7 @@ final class EinstAnsicht extends Ansicht {
         $weg = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND ende > ?", [Zeit::jetzt()]);
         if ($weg && ($h || in_array(Online::zustand($k)['art'], ['gelb', 'rot'], true))) $o .= '<div class="kal-hinweis" role="note">' . self::ico('uhr') . '<div>' . self::n($weg, 'Zeit gehört', 'Zeiten gehören') . ' noch der Homepage. Sobald sie antwortet, kommen sie von selbst zurück. Antwortet sie lange nicht, können Sie sie zurücknehmen. Kommt danach doch noch eine Buchung an, steht sie unter „Bitte klären“.</div>'
             . self::form('online-zuruecknehmen', [], '<button class="secondary small" data-frage="Zeiten zurücknehmen?">Zeiten zurücknehmen</button>', 'inline') . '</div>';
-        if (!$an && ($grund = Online::geht($k, $art)) !== '') return $o . '<div class="kal-hinweis" role="note">' . self::ico('info') . '<div>' . self::h($grund) . '</div></div></details>';
+        if (!$an && ($grund = Online::geht($k, $art)) !== '') return $o . '<div class="kal-hinweis" role="note">' . self::ico('info') . '<div>' . self::h($grund) . '</div></div>' . self::absagelink($k) . '</details>';
         $tage = '<option value="0"' . ((int)$a['vorlauf_tage'] === 0 ? ' selected' : '') . '>heute und am nächsten Termintag</option>';
         for ($i = 1; $i <= Online::TAGE_MAX; $i++) $tage .= '<option value="' . $i . '"' . ((int)$a['vorlauf_tage'] === $i ? ' selected' : '') . '>' . ($i === 1 ? 'heute und morgen' : 'heute und die nächsten ' . $i . ' Tage') . '</option>';
         $b = Online::beispiel($a, Oeffnung::paket($k));
@@ -73,7 +93,7 @@ final class EinstAnsicht extends Ansicht {
         foreach (Online::ANTEILE as $n => $text) {
             $da = (int)$a['homepage_anteil'] === $n;
             $chips .= self::chip('radio', 'homepage_anteil', (string)$n, $text, $da, ' data-kal-anteil');
-            if ($b) $satz .= '<span data-kal-anteil-text="' . $n . '"' . ($da ? '' : ' hidden') . '>' . Zeit::nah($b['tag']) . ' ' . $b['zahl'] . ' Zeiten: <strong>' . $b['online'][$n] . ' online, ' . ($b['zahl'] - $b['online'][$n]) . ' sofort für Sie.</strong></span>';
+            if ($b) $satz .= '<span data-kal-anteil-text="' . $n . '"' . ($da ? '' : ' hidden') . '>' . Zeit::nah($b['tag']) . ' ' . $b['zahl'] . ' Zeiten: <strong>' . $b['online'][$n] . ' online, ' . ($b['zahl'] - $b['online'][$n] - $b['luft']) . ' sofort für Sie' . ($b['luft'] ? ', ' . $b['luft'] . ' Luft' : '') . '.</strong></span>';
         }
         $neu = Online::unbestaetigt($art);
         $haken = Online::haken($art);
@@ -81,10 +101,43 @@ final class EinstAnsicht extends Ansicht {
         $w = Online::woerterHaken();
         return $o . self::form('online-speichern', ['art' => $art], '<div class="form-zwei"><label>Buchbar<select name="vorlauf_tage">' . $tage . '</select></label><label>Spätestens so viele Minuten vorher<input type="number" name="vorlauf_min" min="5" max="240" value="' . (int)$a['vorlauf_min'] . '" required></label></div>'
             . '<h3>Wie viele Zeiten gehen online?</h3><div class="vg-chips" role="group" aria-label="Anteil">' . $chips . '</div>' . ($satz !== '' ? '<p class="kal-anteil">' . $satz . '</p>' : '')
+            . '<h3 id="freigabe">Zeiten für den nächsten Termintag gehen online</h3>' . self::freigabe($a)
             . '<h3>Bitte bestätigen</h3><label class="check"><input type="checkbox" name="gesperrt" value="1"' . ($haken && $neu === '' ? ' checked' : '') . '><span>Diese Zeiten sind in T2med gesperrt: <strong>' . self::h($zeiten) . '</strong>. Sonst gibt es Termine doppelt.' . self::gesetzt($haken) . '</span></label>'
             . ($an && $neu !== '' ? '<p class="error">Noch nicht online, bitte bestätigen: ' . self::h($neu) . '</p>' : '')
             . '<label class="check"><input type="checkbox" name="woerter" value="1"' . ($w ? ' checked' : '') . '><span>Die <a href="#woerter">Notfall- und Krisenwörter</a> sind ärztlich geprüft.' . self::gesetzt($w) . '</span></label>'
-            . '<div class="row-buttons"><button class="primary" name="online" value="1">' . ($an ? 'Speichern' : 'Online-Buchung einschalten') . '</button>' . ($an ? '<button class="secondary" name="online" value="0">Ausschalten</button>' : '') . '</div>', 'kal-online-form') . '</details>';
+            . '<div class="row-buttons"><button class="primary" name="online" value="1">' . ($an ? 'Speichern' : 'Online-Buchung einschalten') . '</button>' . ($an ? '<button class="secondary" name="online" value="0">Ausschalten</button>' : '') . '</div>', 'kal-online-form') . self::absagelink($k) . '</details>';
+    }
+
+    /** Schalter an oder aus mit einem Klick, daneben, was er tut. $dazu = fertiges HTML darunter */
+    private static function schalter(string $was, bool $an, string $titel, string $text, string $dazu = ''): string {
+        return '<div class="kal-schalter" id="' . $was . '"><div><h3>' . $titel . '</h3><p>' . $text . '</p></div>' . self::form('schalter', ['was' => $was, 'an' => $an ? 0 : 1], '<button class="schalter' . ($an ? ' an' : '') . '" title="' . ($an ? 'Ausschalten' : 'Einschalten') . '" aria-label="' . $titel . ($an ? ' ausschalten' : ' einschalten') . '"></button>', 'kal-schaltform') . $dazu . '</div>';
+    }
+
+    /** So lautet die SMS, mit Zahl der Zeichen */
+    private static function wortlaut(string $text, int $zeichen): string { return '<blockquote class="kal-wortlaut">' . self::h($text) . '<small class="muted">' . ($zeichen > Nachricht::EINE ? 'Das sind zwei SMS' : 'Passt in eine SMS') . ' (' . $zeichen . ' Zeichen).</small></blockquote>'; }
+
+    /** Link zum Absagen auch in der SMS zu Terminen, die das Team vergibt; geht auch ohne Online-Buchung. */
+    private static function absagelink(\PraxisherzModul $k): string {
+        if (!Online::ordnerDa()) return '';                                                              // dass das Modul Homepage fehlt, steht schon da
+        $an = Absagelink::an(); $fehlt = Absagelink::fehlt($k);
+        $dazu = '';
+        if ($an && $fehlt !== '') $dazu = '<div class="kal-hinweis" role="note">' . self::ico('info') . '<div>Zurzeit geht die SMS ohne Link hinaus. ' . self::h($fehlt) . '</div></div>';
+        elseif ($an) {
+            $a = Terminarten::liste()[0] ?? null;
+            $text = Nachricht::text($k, ['tag' => $tag = Zeit::plus(Zeit::heute(), 1), 'uhr' => '10:30', 'hinweis' => (string)($a['hinweis'] ?? ''), 'art_name' => (string)($a['name'] ?? ''), 'patient' => ['nachname' => 'Mustermann', 'vorname' => 'Max']], 'neu', true);
+            $dazu = self::wortlaut($text, mb_strlen($text));
+        }
+        return self::schalter('absagelink', $an, 'Link zum Absagen auch in Ihrer SMS', 'Die SMS zu Terminen, die Sie selbst vergeben oder verlegen, enthält dann den Link „Absagen“. Sagt der Patient dort ab, ist die Zeit sofort wieder frei. Das geht auch, wenn die Online-Buchung aus ist.', $dazu);
+    }
+
+    private static function freigabe(array $a): string {
+        $o = '<div class="kal-freigabe" role="radiogroup" aria-labelledby="freigabe">';
+        foreach (Online::FREIGABE as $wie => [$text, $uhr]) {
+            $an = $a['freigabe'] === $wie;
+            $o .= '<div><label class="check"><input type="radio" name="freigabe" value="' . $wie . '"' . ($an ? ' checked' : '') . '> ' . $text . '</label>'
+                . ($uhr === null ? '' : '<input type="time" name="freigabe_' . $wie . '" step="300" required value="' . Zeit::uhr($an ? (int)$a['freigabe_uhr'] : $uhr) . '" aria-label="' . $text . '"> Uhr') . '</div>';
+        }
+        return $o . '</div><p class="muted">Neue Zeiten kommen damit immer zur selben Uhrzeit auf die Homepage, auch vor einem Wochenende oder Feiertag am Kalendertag davor. Was heute noch frei ist, bleibt online.<span class="kal-nur-morgen"> Weiter als bis zum nächsten Tag kann dann niemand online buchen.</span></p>';
     }
 
     /** Notfall- und Krisenwörter: ergänzen frei, entfernen mit Rückfrage. */

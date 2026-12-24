@@ -8,7 +8,7 @@ final class Speicher {
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     private static int $tiefe = 0;
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     /** Anlässe beim ersten Start (frei änderbar): Name, Symbol der Basis. */
     private const ANLAESSE = [['Erkältung oder Husten', 'virus'], ['Halsschmerzen', 'schmerz'], ['Fieber', 'thermometer'], ['Durchfall oder Erbrechen', 'magen'], ['Bauchschmerzen', 'schmerz'],
@@ -81,6 +81,30 @@ final class Speicher {
             ALTER TABLE nachrichten ADD COLUMN ab INT NOT NULL DEFAULT 0;
             UPDATE terminarten SET vorlauf_tage = 0 WHERE rowid = (SELECT MIN(rowid) FROM terminarten);
             INSERT OR IGNORE INTO einstellungen(name, wert) SELECT 'online_art', kennung FROM terminarten ORDER BY rowid LIMIT 1");      // online geht vorerst nur die mitgelieferte Terminart
+        // Alltag: zeitsperren = einzelne Stunden für neue Termine gesperrt (Klasse Zeitsperre; „sperren“ meint dagegen Personen), weg = wieder freigegeben, zeitsperren_aus = nur an
+        // diesem Tag freigegeben. luft = nach so vielen Zeiten bleibt eine frei. freigabe = ab wann der nächste Termintag online geht; wer schon online bucht, behält „sofort“.
+        // Vorbereitet: Verzug je Tag und wer mit welchem Verzug schon informiert ist. link_kennung = Kennung, aus der der Absagelink dieses Termins entsteht; sie zieht beim Verlegen mit.
+        if ($v < 5) $pdo->exec("CREATE TABLE zeitsperren(id INTEGER PRIMARY KEY AUTOINCREMENT, wochentag INT NOT NULL, woche INT NOT NULL DEFAULT 0, ab TEXT NOT NULL, bis_tag TEXT NOT NULL DEFAULT '', von INT NOT NULL, bis INT NOT NULL CHECK(bis > von),
+                grund TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '', zeit INT NOT NULL, weg INT NOT NULL DEFAULT 0);
+            CREATE TABLE zeitsperren_aus(sperre INT NOT NULL REFERENCES zeitsperren(id), tag TEXT NOT NULL, PRIMARY KEY(sperre, tag)) WITHOUT ROWID;
+            ALTER TABLE rueck ADD COLUMN sperre INT NOT NULL DEFAULT 0;
+            ALTER TABLE terminarten ADD COLUMN luft INT NOT NULL DEFAULT 0;
+            ALTER TABLE terminarten ADD COLUMN freigabe TEXT NOT NULL DEFAULT 'abend' CHECK(freigabe IN ('sofort','abend','tag'));
+            ALTER TABLE terminarten ADD COLUMN freigabe_uhr INT NOT NULL DEFAULT 1080;
+            UPDATE terminarten SET freigabe = 'sofort' WHERE online = 1;
+            ALTER TABLE tage ADD COLUMN verzug INT NOT NULL DEFAULT 0;
+            ALTER TABLE tage ADD COLUMN verzug_seit INT NOT NULL DEFAULT 0;
+            ALTER TABLE tage ADD COLUMN verzug_wer TEXT NOT NULL DEFAULT '';
+            CREATE TABLE verzug_info(termin INT NOT NULL REFERENCES termine(id), minuten INT NOT NULL, zeit INT NOT NULL, nachricht INT NOT NULL DEFAULT 0, wer TEXT NOT NULL DEFAULT '', PRIMARY KEY(termin, minuten)) WITHOUT ROWID;
+            CREATE TABLE nachrichten_neu(id INTEGER PRIMARY KEY, termin INT NOT NULL REFERENCES termine(id), art TEXT NOT NULL CHECK(art IN ('neu','verlegt','absage','verzug')), fassung INT NOT NULL, job TEXT NOT NULL DEFAULT '',
+                stand TEXT NOT NULL CHECK(stand IN ('wartet','gesendet','fehler','zurueck')), meldung TEXT NOT NULL DEFAULT '', zeit INT NOT NULL, wer TEXT NOT NULL DEFAULT '', ab INT NOT NULL DEFAULT 0, nummer TEXT NOT NULL DEFAULT '');
+            INSERT INTO nachrichten_neu(id, termin, art, fassung, job, stand, meldung, zeit, wer, ab) SELECT id, termin, art, fassung, job, stand, meldung, zeit, wer, ab FROM nachrichten;
+            DROP TABLE nachrichten;
+            ALTER TABLE nachrichten_neu RENAME TO nachrichten;
+            CREATE INDEX nachrichten_termin ON nachrichten(termin);
+            ALTER TABLE termine ADD COLUMN link_kennung TEXT NOT NULL DEFAULT '';
+            UPDATE termine SET link_kennung = COALESCE((WITH RECURSIVE v(id, ersetzt, kennung) AS (SELECT a.id, a.ersetzt, a.kennung FROM termine a WHERE a.id = termine.id
+                UNION ALL SELECT b.id, b.ersetzt, b.kennung FROM termine b JOIN v ON b.id = v.ersetzt) SELECT kennung FROM v WHERE ersetzt IS NULL), '') WHERE link_hash IS NOT NULL");
         // Schlagwörter zu den mitgelieferten Anlässen, die noch so heißen
         $st = $v < 4 ? $pdo->prepare('INSERT OR IGNORE INTO anliegen_woerter(anliegen, wort, norm) SELECT id, ?, ? FROM anliegen WHERE name = ?') : null;
         foreach ($st ? Woerter::ANLAESSE : [] as $name => $woerter) foreach ($woerter as $w) $st->execute([$w, Woerter::norm($w), $name]);

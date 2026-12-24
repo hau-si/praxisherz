@@ -20,7 +20,7 @@ class Ansicht {
     protected static function n(int $z, string $ein, string $viele): string { return $z . ' ' . ($z === 1 ? $ein : $viele); }
 
     public static function datei(string $f): string { return self::a('/assets/' . $f) . '?v=' . \PraxisherzDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f); }
-    public static function kopf(): string { return '<link rel="stylesheet" href="' . self::datei('kalender.css') . '"><script src="' . self::datei('kalender.js') . '" defer></script>'; }
+    public static function kopf(): string { return '<link rel="stylesheet" href="' . self::datei('kalender.css') . '"><script src="' . self::datei('vorab.js') . '"></script><script src="' . self::datei('kalender.js') . '" defer></script>'; }
 
     public static function kopfzeile(string $route): string {
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Kalender</p><h1>' . (self::SEITEN[$route][0] ?? self::WEITERE[$route][0]) . '</h1></div><nav class="start-tools" aria-label="Kalender">';
@@ -42,10 +42,10 @@ class Ansicht {
         return $ok;
     }
 
-    /** Knopf „Rückgängig“ der Basis, solange er etwas bewirkt. */
-    public static function rueck(\PraxisherzModul $k, string $tag): string {
+    /** Knopf „Rückgängig“ der Basis, solange er etwas bewirkt. $seite = '' (Tag) | woche | einstellungen */
+    public static function rueck(\PraxisherzModul $k, string $tag, string $seite = ''): string {
         $z = Rueckgaengig::offen($k, $k->benutzer());
-        return $z ? \PraxisherzModul::rueckLeiste($z['rest'], self::u('/aktion'), ['aktion' => 'rueckgaengig', 'id' => (string)$z['id'], 'zurueck' => $tag, 'praxisherz-csrf' => self::$csrf], $z['text']) : '';
+        return $z ? \PraxisherzModul::rueckLeiste($z['rest'], self::u('/aktion'), ['aktion' => 'rueckgaengig', 'id' => (string)$z['id'], 'zurueck' => $tag, 'seite' => $seite, 'praxisherz-csrf' => self::$csrf], $z['text']) : '';
     }
 
     /** Gehört der gewählte Termin zu einem Anliegen des Telefons, führt ein Klick dorthin zurück. */
@@ -59,7 +59,26 @@ class Ansicht {
         return '<label class="vg-chip kal-chip"><input type="' . $typ . '" name="' . $name . '" value="' . self::h($wert) . '"' . ($an ? ' checked' : '') . $attr . '>' . $text . '</label>';
     }
 
+    /** Warum steht diese freie Zeit nicht online? Ein graues Wort, beim Antippen der ganze Satz (Online::warum). */
+    protected static function warum(?array $w): string {
+        if (!$w) return '';
+        $ziel = $w['ziel'] !== '' && !empty(self::$r['einstellen']) ? ' <a href="' . self::a('/einstellungen' . $w['ziel']) . '">Einstellung ansehen</a>' : '';
+        return '<details class="kal-warum"><summary title="' . self::h($w['satz']) . '">' . self::h($w['wort']) . '</summary><p>' . self::h($w['satz']) . $ziel . '</p></details>';
+    }
+
     protected static function geb(string $datum): string { return $datum !== '' ? 'geb. ' . Zeit::datum($datum) . substr($datum, 0, 4) : ''; }
+
+    // ---- Namen ausblenden -------------------------------------------------------------------------------------------
+    // Alles, was einen Patienten verrät, trägt data-kal-p und verschwindet ganz (kalender.css); steht es in title oder aria-label, nennt data-kal-kurz den Ersatz (kalender.js).
+
+    /** Name in einer Liste; ausgeblendet stehen dort Punkte */
+    protected static function name(string $name, string $tag = 'strong'): string { return '<' . $tag . ' data-kal-p>' . self::h($name) . '</' . $tag . '><' . $tag . ' class="kal-statt" aria-hidden="true">•••••</' . $tag . '>'; }
+
+    /** Auge in der Karte von Tag und Woche. $platz = Zeile an der Stelle des Patientenkopfs, nur solange ausgeblendet ist: sagt, warum dort niemand steht */
+    protected static function auge(bool $platz = false): string {
+        return $platz ? '<section class="kal-verdeckt" aria-label="Namen ausgeblendet">' . self::ico('person') . '<p><strong>Namen ausgeblendet</strong><small>Hier steht sonst der Patient.</small></p><button type="button" class="secondary mit-icon" data-kal-namen>' . self::ico('ansehen') . 'Namen einblenden</button></section>'
+            : '<button type="button" class="ib kal-auge" data-kal-namen aria-pressed="false" title="Namen ausblenden, zum Beispiel am Tresen" aria-label="Namen ausblenden">' . self::ico('ansehen') . '</button>';
+    }
 
     /** Deutsche Handynummer lesbar: +491701234567 → 0170 1234567 */
     protected static function nr(string $n): string { return preg_match('/^\+49(1\d\d)(\d+)$/D', $n, $m) ? '0' . $m[1] . ' ' . $m[2] : $n; }

@@ -180,7 +180,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Eingänge und Anfragen | `eingang` | `eingang`, `eingänge`, `anfrage` |
 | Schutz und Sicherheit | `schloss` | `schutz`, `sicherheit`, `sperren` |
 | Zeitmodelle | `wartet` | `zeitmodell` |
-| Zeiten, Zeiterfassung, Zeitfenster | `uhr` | `zeiterfassung`, `zeitfenster`, `öffnungszeit`, `^zeiten ` |
+| Zeiten, Zeiterfassung, Zeitfenster, Verzug | `uhr` | `zeiterfassung`, `zeitfenster`, `öffnungszeit`, `liegen zurück`, `^zeiten ` |
 | Benachrichtigung und Erinnerung | `glocke` | `erinner`, `vormerk`, `benachrichtig`, `^töne ` |
 | Urlaub | `reise` | `urlaub` |
 | Dienstplan, Wochenplan, Termine | `kalender` | `plan `, `termin` |

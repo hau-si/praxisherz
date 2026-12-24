@@ -2641,7 +2641,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['eingang', ['eingang', 'eingänge', 'anfrage']],
     ['schloss', ['schutz', 'sicherheit', 'sperren']],
     ['wartet', ['zeitmodell']],
-    ['uhr', ['zeiterfassung', 'zeitfenster', 'öffnungszeit', '^zeiten ']],
+    ['uhr', ['zeiterfassung', 'zeitfenster', 'öffnungszeit', 'liegen zurück', '^zeiten ']],
     ['glocke', ['erinner', 'vormerk', 'benachrichtig', '^töne ']],
     ['reise', ['urlaub']],
     ['kalender', ['plan ', 'termin']],

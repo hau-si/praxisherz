@@ -2,7 +2,7 @@
 // Kalender: erfundene Terminzeiten und Termine für heute und die nächsten Tage. Eingebunden von init.php ($ziel).
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__, 2) . '/modules/kalender/src/bootstrap.php';
-use PraxisherzKalender\{Frei, Oeffnung, Online, Speicher as KalenderSpeicher, Terminarten, Termine, Zeit as KalenderZeit};
+use PraxisherzKalender\{Frei, Nachricht, Oeffnung, Online, Speicher as KalenderSpeicher, Terminarten, Termine, Zeit as KalenderZeit, Zeitsperre};
 foreach (['kalender', 'kalender-ausgang', 'kalender-platz', 'verbindungen', 'austausch/kalender_telefon'] as $o) if (!is_dir("$ziel/$o")) mkdir("$ziel/$o", 0755, true);
 if (!is_file("$ziel/schluessel/kalender.key")) file_put_contents("$ziel/schluessel/kalender.key", bin2hex(random_bytes(32)));
 $sprech = ['mo' => ['08:00-12:00', '15:00-18:00'], 'di' => ['08:00-12:00'], 'mi' => ['08:00-12:00'], 'do' => ['08:00-12:00', '15:00-18:00'], 'fr' => ['08:00-12:00'], 'sa' => [], 'so' => []];
@@ -43,12 +43,33 @@ if (getenv('VORSCHAU_KALENDER_ONLINE') === '1') {
     if (!is_dir("$ziel/austausch/homepage_kalender")) mkdir("$ziel/austausch/homepage_kalender", 0755, true);
     Online::$austausch = "$ziel/austausch/homepage_kalender";
     KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 450);
-    Online::speichern($kk, 'akut', ['online' => '1', 'vorlauf_tage' => '1', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1'], 'Dr. med. Erika Beispiel');
+    Online::speichern($kk, 'akut', ['online' => '1', 'vorlauf_tage' => '1', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1', 'freigabe' => 'sofort'], 'Dr. med. Erika Beispiel');
     kalender_homepage(); Online::schritt($kk);
     $tage = array_values(array_unique(array_map(static fn(array $a): string => KalenderZeit::tagVon($a['beginn']), json_decode((string)file_get_contents(Online::$austausch . '/soll.json'), true)['angebot'] ?? [])));
     if ($tage) kalender_homepage([[$tage[0], 0, ['nachname' => 'Neumann', 'vorname' => 'Mia', 'geburtsdatum' => '2019-05-06', 'handy' => '+4915123456780', 'fuer' => 'kind', 'anlaesse' => [3], 'text' => 'Fieber seit gestern Abend', 'beratung' => true]],
         [end($tage), 1, ['nachname' => 'Beispielfrau', 'vorname' => 'Ute', 'geburtsdatum' => '1966-09-12', 'handy' => '+4915123456781', 'anlaesse' => [1], 'text' => 'Husten']]]);
     Online::schritt($kk); kalender_homepage(); Online::schritt($kk); kalender_homepage(); Online::schritt($kk);
+}
+// VORSCHAU_KALENDER_ALLTAG=1: Luft, gesperrte Zeiten, die Freigabe am Abend vorher und Termine von heute, zu denen schon eine SMS ging (für „Wir liegen zurück“)
+if (getenv('VORSCHAU_KALENDER_ALLTAG') === '1') {
+    KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 455);
+    Terminarten::speichern($kk, 'akut', ['luft' => '5']);
+    foreach (Termine::amTag($kk, $heute) as $t) if ($t['handy'] !== '' && $t['quelle'] !== 'homepage') try { Nachricht::senden($kk, $t['id'], 'neu', 'Carla Muster'); } catch (InvalidArgumentException) { /* schon da oder vorbei */ }
+    foreach (glob("$ziel/kalender-ausgang/*.json") ?: [] as $f) { file_put_contents(substr($f, 0, -5) . '.ergebnis', json_encode(['stand' => 'gesendet'])); unlink($f); }
+    Nachricht::abgleichen($kk);
+    if (getenv('VORSCHAU_KALENDER_ONLINE') === '1') Online::speichern($kk, 'akut', ['online' => '1', 'vorlauf_tage' => '1', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1', 'freigabe' => 'abend', 'freigabe_abend' => '18:00'], 'Dr. med. Erika Beispiel');
+    foreach ([[1, '08:30', '08:50', 'woche', 'Teambesprechung'], [2, '10:40', '11:00', 'einmal', 'Hausbesuch'], [8, '08:00', '08:20', 'einmal', 'Fortbildung']] as [$plus, $von, $bis, $wie, $grund])
+        try { Zeitsperre::setzen(['tag' => KalenderZeit::plus($heute, $plus), 'von' => $von, 'bis' => $bis, 'wie' => $wie, 'grund' => $grund], 'Carla Muster'); } catch (InvalidArgumentException) { /* an diesem Tag gibt es keine Terminzeiten */ }
+    if (getenv('VORSCHAU_KALENDER_ONLINE') === '1') { Online::schritt($kk); kalender_homepage(); Online::schritt($kk); kalender_homepage(); Online::schritt($kk);
+        // Ein Termin des Teams, den der Patient über den Link in seiner SMS abgesagt hat
+        $frei = array_values(array_filter(Frei::tag('akut', KalenderZeit::plus($heute, 1), Oeffnung::paket($kk))['plaetze'] ?? [], static fn(array $p): bool => $p['frei']));
+        if ($frei) {
+            $t = Termine::vergeben($kk, ['terminart' => 'akut', 'beginn' => end($frei)['beginn'], 'patient' => ['nachname' => 'Mustermann', 'vorname' => 'Paul', 'geburtsdatum' => '1983-02-05'], 'anliegen' => [1], 'handy' => '0151 23456782'], 'Carla Muster')['id'];
+            Nachricht::senden($kk, $t, 'neu', 'Carla Muster');
+            foreach (glob("$ziel/kalender-ausgang/*.json") ?: [] as $f) if (preg_match('/\?pt#([A-Za-z0-9_-]{22})/', (string)(json_decode((string)file_get_contents($f), true)['text'] ?? ''), $x)) kalender_homepage([], $x[1]);
+            Online::schritt($kk); kalender_homepage(); Online::schritt($kk);
+        }
+    }
 }
 KalenderZeit::$jetzt = null;
 unset($kk);

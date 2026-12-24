@@ -3,16 +3,16 @@ declare(strict_types=1);
 namespace PraxisherzKalender;
 
 /**
- * „Rückgängig“ nach dem Vergeben, Verlegen und Absagen: so lange, wie unter Praxis → Texte und Signatur eingestellt. Die SMS wartet solange im Ausgang.
+ * „Rückgängig“ nach dem Vergeben, Verlegen, Absagen, dem Sperren einzelner Zeiten und der SMS „Wir liegen zurück“: so lange, wie unter Praxis → Texte und Signatur eingestellt. Die SMS wartet solange im Ausgang.
  * Zurückgenommen wird beides oder nichts: Ist die SMS schon hinaus, bleibt der Termin, wie er ist – sonst stimmte die SMS nicht mehr.
  */
 final class Rueckgaengig {
-    public const TEXT = ['vergeben' => 'Termin vergeben', 'verlegen' => 'Termin verlegt', 'absagen' => 'Termin abgesagt', 'alle' => 'Allen abgesagt'];
+    public const TEXT = ['vergeben' => 'Termin vergeben', 'verlegen' => 'Termin verlegt', 'absagen' => 'Termin abgesagt', 'alle' => 'Allen abgesagt', 'zeit-sperren' => 'Zeit gesperrt', 'zeit-freigeben' => 'Zeit freigegeben', 'verzug-sms' => 'Patienten informiert'];
 
-    /** $gesperrt = Tag, den derselbe Klick für neue Termine gesperrt hat. @param list<int> $termine @param list<int> $nachrichten */
-    public static function merken(string $login, string $aktion, array $termine, array $nachrichten, string $gesperrt = ''): void {
+    /** $gesperrt = Tag, den derselbe Klick für neue Termine gesperrt hat (bei $sperre: der Tag, an dem sie freigegeben wurde). $sperre = Nummer der Zeitsperre. @param list<int> $termine @param list<int> $nachrichten */
+    public static function merken(string $login, string $aktion, array $termine, array $nachrichten, string $gesperrt = '', int $sperre = 0): void {
         Speicher::tun('DELETE FROM rueck WHERE login = ?', [$login]);
-        if ($termine) Speicher::tun('INSERT INTO rueck(login, aktion, termine, nachrichten, zeit, gesperrt) VALUES(?, ?, ?, ?, ?, ?)', [$login, $aktion, json_encode($termine), json_encode($nachrichten), Zeit::jetzt(), $gesperrt]);
+        if ($termine || $sperre) Speicher::tun('INSERT INTO rueck(login, aktion, termine, nachrichten, zeit, gesperrt, sperre) VALUES(?, ?, ?, ?, ?, ?, ?)', [$login, $aktion, json_encode($termine), json_encode($nachrichten), Zeit::jetzt(), $gesperrt, $sperre]);
     }
 
     /** Was diese Person gerade noch zurücknehmen kann. @return array{id:int, rest:int, text:string}|null für PraxisherzModul::rueckLeiste() */
@@ -20,15 +20,24 @@ final class Rueckgaengig {
         $z = Speicher::zeile('SELECT * FROM rueck WHERE login = ? ORDER BY id DESC LIMIT 1', [$login]);
         $rest = $z ? $k->rueckRest((int)$z['zeit'], Zeit::jetzt()) : 0;
         $sms = $z ? count((array)json_decode((string)$z['nachrichten'], true)) : 0;
-        return $rest > 0 ? ['id' => (int)$z['id'], 'rest' => $rest, 'text' => self::TEXT[$z['aktion']] . ['.', '. Die SMS wird gleich verschickt.', '. Die SMS werden gleich verschickt.'][min(2, $sms)]] : null;
+        return $rest > 0 ? ['id' => (int)$z['id'], 'rest' => $rest, 'text' => ((int)$z['sperre'] ? Zeitsperre::satz((int)$z['sperre'], $z['aktion'] === 'zeit-sperren', (string)$z['gesperrt']) : self::TEXT[$z['aktion']]) . ['.', '. Die SMS wird gleich verschickt.', '. Die SMS werden gleich verschickt.'][min(2, $sms)]] : null;
     }
 
     /** @return string Meldung */
     public static function ausfuehren(\PraxisherzModul $k, int $id, string $login, string $wer): string {
         $z = Speicher::zeile('SELECT * FROM rueck WHERE id = ? AND login = ?', [$id, $login]);
         if (!$z || !Speicher::tun('DELETE FROM rueck WHERE id = ?', [$id])) throw new \InvalidArgumentException('Das lässt sich nicht mehr zurücknehmen.');
+        if ((int)$z['sperre']) {
+            Zeitsperre::zurueck((int)$z['sperre'], $z['aktion'] === 'zeit-sperren', (string)$z['gesperrt']);
+            return $z['aktion'] === 'zeit-sperren' ? 'Zurückgenommen. Die Zeit ist wieder frei.' : 'Zurückgenommen. Die Zeit ist wieder gesperrt.';
+        }
         $termine = array_map('intval', (array)json_decode((string)$z['termine'], true));
         $sms = array_map('intval', (array)json_decode((string)$z['nachrichten'], true));
+        if ($z['aktion'] === 'verzug-sms') {                                                          // die Termine bleiben, zurück kommen nur die SMS
+            $weg = count(array_filter($sms, static fn(int $n): bool => Nachricht::zurueck($k, $n)));
+            if (!$weg) throw new \InvalidArgumentException('Die SMS ' . (count($sms) === 1 ? 'ist' : 'sind') . ' schon verschickt.');
+            return $weg === count($sms) ? 'Zurückgenommen. Es ging keine SMS hinaus.' : $weg . ' von ' . count($sms) . ' SMS zurückgenommen. Die anderen waren schon verschickt.';
+        }
         $gut = $ohne = 0; $fehler = '';
         $zettel = array_filter($termine, Bon::gedruckt(...)) ? ' Bitte den Zettel wegwerfen.' : '';
         foreach ($termine as $t) {
@@ -46,8 +55,8 @@ final class Rueckgaengig {
                 });
                 $gut++;
                 // Beim Verlegen oder Absagen wurde eine wartende SMS angehalten: Der Termin gilt wieder, der Patient weiß aber noch nichts
-                if ($z['aktion'] !== 'vergeben' && Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND art <> 'absage' AND stand = 'zurueck' AND id NOT IN (SELECT value FROM json_each(?))", [$gilt, json_encode($sms)])
-                    && !Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND stand IN ('wartet', 'gesendet')", [$gilt])) $ohne++;
+                if ($z['aktion'] !== 'vergeben' && Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND art NOT IN ('absage', 'verzug') AND stand = 'zurueck' AND id NOT IN (SELECT value FROM json_each(?))", [$gilt, json_encode($sms)])
+                    && !Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND art <> 'verzug' AND stand IN ('wartet', 'gesendet')", [$gilt])) $ohne++;
             } catch (\InvalidArgumentException | Belegt $e) { $fehler = $e->getMessage(); }
         }
         // Gilt wenigstens ein Termin wieder, ist der Tag auch wieder offen

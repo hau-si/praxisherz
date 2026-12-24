@@ -14,10 +14,41 @@
     f.addEventListener('change', function () { if (/^\d{4}-\d{2}-\d{2}$/.test(f.value) && f.value > '2000') f.form.submit(); });
   });
 
+  // ---- Namen ausblenden: gilt in diesem Tab, auch nach dem Neuladen (vorab.js). Verstecken tut kalender.css, hier wechseln Knopf, title und aria-label.
+  (function () {
+    var wurzel = document.documentElement, da = [];
+    function aus() { return wurzel.classList.contains('kal-ohne-namen'); }
+    function zeigen() {
+      alle('.kal-auge').forEach(function (b) {
+        var t = aus() ? 'Namen einblenden' : 'Namen ausblenden';
+        b.setAttribute('aria-pressed', aus() ? 'true' : 'false'); b.setAttribute('aria-label', t); b.title = aus() ? t : t + ', zum Beispiel am Tresen';
+      });
+      if (aus()) alle('[data-kal-kurz]').forEach(function (x) {
+        ['title', 'aria-label'].forEach(function (n) { if (x.hasAttribute(n)) { da.push([x, n, x.getAttribute(n)]); x.setAttribute(n, x.getAttribute('data-kal-kurz')); } });
+      }); else da.splice(0).forEach(function (z) { z[0].setAttribute(z[1], z[2]); });
+    }
+    alle('[data-kal-namen]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        wurzel.classList.toggle('kal-ohne-namen');
+        try { if (aus()) sessionStorage.setItem('ph-kal-namen', 'aus'); else sessionStorage.removeItem('ph-kal-namen'); } catch (e) { /* gilt dann nur, bis die Seite neu lädt */ }
+        zeigen();
+        if (!b.offsetWidth) { var n = eins('.kal-auge') || eins('.pk-platz'); if (n.classList.contains('pk-platz')) n.tabIndex = -1; n.focus({ preventScroll: true }); }      // der Knopf ist mit verschwunden: die Tastatur geht an derselben Stelle weiter
+      });
+    });
+    // Einen Termin eintragen oder ändern nur, wenn zu sehen ist, für wen
+    document.addEventListener('submit', function (e) {
+      if (!aus() || !(e.target.getAttribute('id') === 'kal-form' || e.target.classList.contains('kal-los'))) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (PH.meldung) PH.meldung('Bitte zuerst die Namen einblenden, damit der Termin beim richtigen Patienten steht.', false, e.submitter || e.target);
+    }, true);
+    if (aus()) zeigen();
+  })();
+
   // ---- Offene Menüs „…“: nur eines zugleich, Klick daneben oder Esc schließt
-  document.addEventListener('click', function (e) { alle('.kal-tag details.plus-menue[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; }); });
+  var ZU = 'main details.plus-menue[open], details.kal-warum[open], .kal-zahlen-zeile .kal-verzug-wahl[open]';
+  document.addEventListener('click', function (e) { alle(ZU).forEach(function (d) { if (!d.contains(e.target)) d.open = false; }); });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') alle('.kal-tag details.plus-menue[open]').forEach(function (d) { d.open = false; eins('summary', d).focus(); });
+    if (e.key === 'Escape') alle(ZU).forEach(function (d) { d.open = false; eins('summary', d).focus(); });
   });
 
   // ---- Terminart der Schnellleiste
@@ -66,6 +97,10 @@
       text = d && u ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(+d[1], +d[2] - 1, +d[3]).getDay()] + ' ' + d[3] + '.' + d[2] + '., ' + ('0' + u[1]).slice(-2) + ':' + u[2] + ' Uhr' : '';
       satz = d && u ? satzZeit(new Date(+d[1], +d[2] - 1, +d[3]), ('0' + u[1]).slice(-2) + ':' + u[2]) : '';
     }
+    // Luft oder Höchstzahl: Die Rückfrage gilt nur der Zeit, zu der sie gehört
+    var warn = eins('[data-kal-warn]'), fehlt = eins('.kal-warn-fehlt');
+    if (warn) { warn.hidden = !z || z.value !== warn.getAttribute('data-kal-warn'); eins('input', warn).disabled = warn.hidden; }
+    if (fehlt && (warn.hidden || eins('input', warn).checked)) fehlt.remove();
     alle('[data-kal-wann]').forEach(function (x) { x.textContent = text || (x.tagName === 'STRONG' ? 'Bitte eine Zeit wählen' : '…'); });
     alle('[data-kal-satzzeit]').forEach(function (x) { x.textContent = satz || '…'; });
   }
@@ -179,8 +214,15 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.documentElement.classList.contains('kal-gross')) gross(false); });
     // Ohne Zeit nicht absenden, sondern dorthin führen
     document.addEventListener('click', function (e) {
-      var b = e.target.closest ? e.target.closest('button.kal-los') : null;
-      if (!b || !b.form || b.form.id !== 'kal-form' || (!sucht && eins('[data-kal-zeit]:checked'))) return;
+      var b = e.target.closest ? e.target.closest('button.kal-los') : null, luft = eins('[data-kal-warn]:not([hidden]) input:not(:checked)');
+      if (!b || !b.form || b.form.id !== 'kal-form') return;
+      if (!sucht && luft) {      // die Rückfrage steht weiter oben: dorthin führen statt nach dem Absenden mit einem Fehler zurückzukommen
+        e.preventDefault(); e.stopImmediatePropagation();
+        luft.parentNode.scrollIntoView({ block: 'center' }); luft.focus({ preventScroll: true });
+        if (!eins('.kal-warn-fehlt')) { var fehlt = neu('p', 'Bitte Haken setzen oder eine andere Zeit wählen.', 'error kal-warn-fehlt'); fehlt.setAttribute('role', 'alert'); luft.parentNode.after(fehlt); }
+        return;
+      }
+      if (!sucht && eins('[data-kal-zeit]:checked')) return;
       e.preventDefault(); e.stopImmediatePropagation();
       if (PH.meldung) PH.meldung(sucht ? 'Die Zeiten werden noch gesucht. Bitte gleich noch einmal klicken.' : 'Bitte zuerst eine Zeit wählen.', false, zeile);
       zeile.scrollIntoView({ block: 'nearest' });
@@ -429,6 +471,39 @@
   // ---- Online buchen: Beispiel zum gewählten Anteil
   alle('[data-kal-anteil]').forEach(function (r) { r.addEventListener('change', function () { alle('[data-kal-anteil-text]').forEach(function (x) { x.hidden = x.getAttribute('data-kal-anteil-text') !== r.value; }); }); });
 
+  // ---- Luft lassen: Beispiel zur gewählten Zahl
+  alle('[data-kal-luft]').forEach(function (f) { f.addEventListener('input', function () { alle('[data-kal-luft-text]').forEach(function (x) { x.hidden = x.getAttribute('data-kal-luft-text') !== f.value; }); }); });
+
+  // ---- Freigabe zur festen Uhrzeit: Wer die Uhrzeit ändert, meint auch diese Wahl
+  alle('.kal-freigabe input[type="time"]').forEach(function (f) { f.addEventListener('input', function () { eins('input[type="radio"]', f.parentNode).checked = true; }); });
+
+  // ---- Zeit sperren: Gründe zum Antippen; vor dem Klick steht da, welche Termine darin liegen
+  alle('[data-kal-zsperre]').forEach(function (form) {
+    var lage = eins('[data-kal-lage]', form), uhr = 0, folge = 0, felder = form.elements;
+    function gruende() { alle('[data-kal-grund]', form).forEach(function (b) { var an = b.getAttribute('data-kal-grund') === felder.grund.value; b.classList.toggle('on', an); b.setAttribute('aria-pressed', an); }); }
+    form.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-kal-grund]');
+      if (!b) return;
+      felder.grund.value = b.classList.contains('on') ? '' : b.getAttribute('data-kal-grund');
+      gruende();
+    });
+    function nachsehen() {
+      var n = ++folge;
+      if (!felder.von.value || !felder.bis.value) { lage.hidden = true; return; }
+      fetch(form.getAttribute('data-kal-zsperre') + '?' + new URLSearchParams({ tag: felder.tag.value, von: felder.von.value, bis: felder.bis.value, wie: felder.wie.value, bis_tag: felder.bis_tag.value }), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+          if (n !== folge || !d) return;
+          lage.textContent = d.text; lage.hidden = !d.text; lage.classList.toggle('fehler', !!d.fehler);
+        }).catch(function () { /* beim Speichern prüft der Server */ });
+    }
+    form.addEventListener('input', function (e) { if (e.target.name === 'grund') { gruende(); return; } clearTimeout(uhr); uhr = setTimeout(nachsehen, 250); });
+    gruende();
+    nachsehen();
+    // Am PC gleich tippen: Kam man über „…“ an einer Zeit, steht der Anfang schon fest
+    // (erst nach dem Laden: Der Sprung zu #sperren nähme den Fokus wieder weg)
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) window.addEventListener('load', function () { setTimeout(function () { felder[/[?&]sperren=\d\d:/.test(decodeURIComponent(location.search)) ? 'bis' : 'von'].focus({ preventScroll: true }); }, 0); });
+  });
+
   // ---- Frisch vergebener oder gesuchter Termin im Bild
   var wahlZeile = eins('.kal-z.wahl');
   if (wahlZeile && /[?&]ok=/.test(location.search)) wahlZeile.scrollIntoView({ block: 'nearest' });
@@ -439,7 +514,7 @@
     if (document.hidden) return;
     if (eins('main .patient-karte .pk-feld:not([hidden])')) return;      // im Patientenkopf ist etwas offen, z. B. eine SMS
     var a = document.activeElement;
-    if ((a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || eins('.kal-holt, main details.plus-menue[open], main .kal-allen[open], .loeschen-frage, .kal-dazu input:checked, form.rueck, .ph-hand:not([hidden])')) return;
+    if ((a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || eins('.kal-holt, main details.plus-menue[open], main .kal-allen[open], main .kal-sperre details[open], main .kal-verzug-wahl[open], .loeschen-frage, .kal-dazu input:checked, form.rueck, .kal-zsperre, .kal-warum[open], .ph-hand:not([hidden])')) return;
     fetch(stand.getAttribute('data-kal-stand'), { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || !d.stand || d.stand === stand.getAttribute('data-kal-jetzt')) return;
       var u = new URL(location.href);

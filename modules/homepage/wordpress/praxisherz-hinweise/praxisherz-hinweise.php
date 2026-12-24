@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.16.0
+ * Version: 0.17.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -39,7 +39,8 @@
  *
  * Akuttermin (ab 0.16.0, Kachel im Fenster und Kurzcode [praxisherz_termin], Absage-Seite /?pt): Patienten nehmen eine Zeit, die der Praxisserver vorher bei sich
  * gesperrt hat (POST /?rest_route=/praxisherz/v1/termine). Zwei eigene Tabellen (InnoDB) stellen sicher, dass jede Zeit genau einmal vergeben wird; Angaben zur
- * Person sind auch hier nur Geheimtext. Näheres im Abschnitt „Akuttermin online“ unten.
+ * Person sind auch hier nur Geheimtext. Näheres im Abschnitt „Akuttermin online“ unten. Ab 0.17.0 geht das Absagen über den Link der SMS auch, wenn Akuttermin und
+ * Online-Anfrage beide ausgeschaltet sind: Den Link bekommen auch Termine, die das Team vergibt.
  *
  * Unterschrift jeder Übertragung (ab 0.15.0): Sobald der Signaturschlüssel gemerkt ist, muss jede Anfrage des Praxisservers zusätzlich damit
  * unterschrieben sein (Kopfzeile X-Praxisherz-Unterschrift, Ed25519 über „praxisherz-uebertragung-v1\nRoute\nZeit\nKörper“). Beim Abholen steht in
@@ -48,7 +49,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.16.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.17.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -990,7 +991,7 @@ function praxisherz_anfrage_antwort(array $daten, int $status = 200) {
 }
 
 function praxisherz_anfrage_ticket_route($anfrage) {
-    if (!praxisherz_anfrage_einstellungen() && !praxisherz_termin_einstellungen()) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Online-Anfrage ist ausgeschaltet.'], 404);
+    if (!praxisherz_anfrage_einstellungen() && get_option('praxisherz_termin', null) === null) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Online-Anfrage ist ausgeschaltet.'], 404);   // die Absage-Seite braucht das Ticket auch, wenn der Akuttermin aus ist
     $a = praxisherz_anfrage_anschluss((string)($_SERVER['REMOTE_ADDR'] ?? ''), time());
     if (praxisherz_anfrage_zaehlen('ph_af_k_' . $a, HOUR_IN_SECONDS, true) >= 60) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Zu viele Versuche. Bitte später erneut.'], 429);
     return praxisherz_anfrage_antwort(['ok' => true, 'ticket' => praxisherz_anfrage_ticket(time()), 'bits' => PRAXISHERZ_ANFRAGE_BITS]);
@@ -1683,8 +1684,8 @@ add_shortcode('praxisherz_termin', function () {
  * keine fremden Dienste, kein Zwischenspeicher. Sie sagt nie, ob es den Termin gibt.
  */
 function praxisherz_termin_absageseite(): string {
-    $e = praxisherz_termin_einstellungen();
-    $telefon = $e ? $e['telefon'] : '';
+    $e = get_option('praxisherz_termin', null);
+    $telefon = is_array($e) && is_string($e['telefon'] ?? null) ? $e['telefon'] : '';
     return '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer"><title>Termin absagen</title>'
         . '<link rel="stylesheet" href="' . esc_url(plugins_url('anfrage.css', __FILE__) . '?ver=' . PRAXISHERZ_HINWEISE_VERSION) . '"></head><body class="ph-t-allein"><main class="ph-anfrage ph-absage" data-route="' . esc_attr(home_url('/?rest_route=/praxisherz/v1')) . '">'
         . '<p class="ph-t-praxis">' . esc_html(get_bloginfo('name')) . '</p><div class="ph-ab-frage"><h1>Möchten Sie den Termin aus unserer SMS absagen?</h1>'

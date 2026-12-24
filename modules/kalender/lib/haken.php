@@ -9,6 +9,7 @@ try {
     if ($haken === 'install' || $haken === 'update') {
         Speicher::pdo();
         Terminzeiten::schreiben(kal_modul());
+        Online::anstossen(kal_modul());
         echo "Kalender bereit.\n";
         exit(0);
     }

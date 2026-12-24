@@ -179,6 +179,10 @@ class Merkzettel:
         return sum(x > jetzt - 3600 for x in self.d['weg']) < int(c.get('je_stunde') or JE_STUNDE) and \
             sum(x > jetzt - 86400 for x in self.d['weg']) < int(c.get('je_tag') or JE_TAG)
 
+    def uebergeben(self, kennung: str) -> bool:
+        """Hat das Gerät diese SMS schon, ohne dass ihr Ausgang bekannt ist?"""
+        return _basis(kennung) in self.d['liegt']
+
     def heute(self, was: str, jetzt: float, dazu: int = 0) -> int:
         tag = time.strftime('%Y-%m-%d', time.localtime(jetzt))
         x = self.d['zahl'].get(was)
@@ -186,6 +190,10 @@ class Merkzettel:
         if dazu:
             self.d['zahl'][was] = [tag, n]
         return n
+
+
+def _basis(kennung: str) -> str:
+    return 'ph' + hashlib.sha256((kennung or secrets.token_hex(16)).encode()).hexdigest()[:26]
 
 
 # ---- Verschicken ----------------------------------------------------------------------------------------------------------------------------
@@ -196,7 +204,7 @@ def senden(c: dict, an: str, text: str, kennung: str = '', *, m: Merkzettel | No
     Wirft Unterwegs (angenommen, noch nicht draußen) oder Fehler. Ohne Merkzettel (Anmeldecodes, Test) gibt es weder Bremse noch Wiederholung."""
     jetzt = jetzt or time.time()
     t = treiber(c)
-    basis = 'ph' + hashlib.sha256((kennung or secrets.token_hex(16)).encode()).hexdigest()[:26]
+    basis = _basis(kennung)
     if m is None:
         try:
             weg, grund = t.senden(c, f'{basis}-0', an, text, offen=False, alter=0, eilig=eilig, warten=warten)

@@ -6,7 +6,7 @@ declare(strict_types=1);
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
 use Praxisherz\Core\Verzeichnis;
-use PraxisherzKalender\{Belegt, Frei, Klaeren, Oeffnung, Online, Speicher, Terminarten, Termine, Zeit};
+use PraxisherzKalender\{Belegt, Frei, Klaeren, Nachricht, Oeffnung, Online, Speicher, Terminarten, Termine, Verzug, Zeit};
 
 const TEXTE = ['texte' => ['rueck' => 10, 'praxis' => ['name' => 'Praxis Dr. Beispiel', 'telefon' => '030 23125100']]];
 /** Eigener Datenordner mit eingeschalteter Online-Buchung und bestätigtem Angebot. */
@@ -19,7 +19,7 @@ function neuePraxis(array $texte = []): array {
     $wp = ['folge' => 0, 'angebot' => [], 'buchungen' => []];
     $k = modul($dir);
     Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
-    Online::speichern($k, 'akut', ['online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1'], 'Dr. Beispiel');
+    Online::speichern($k, 'akut', ['online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'], 'Dr. Beispiel');
     bote(); Online::schritt($k); bote();
     return [$dir, $k];
 }
@@ -66,6 +66,7 @@ $faelle = [
     },
     'schon ein Termin' => static function (PraxisherzModul $k) use ($max) { Verzeichnis::speichern(0, $max + ['handy' => '0170 1234567'], 'patient'); Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-14', '10:00'), 'patient' => MAX], 'x'); },
     'möchte keine SMS' => static function () use ($max) { Verzeichnis::speichern(0, $max + ['handy' => '0170 1234567'], 'patient'); (new PDO('sqlite:' . PraxisherzPatienten::$ordner . '/patienten.sqlite'))->exec("UPDATE patienten SET einw_sms = 'nein'"); },
+    'keine SMS, andere Nummer hinterlegt' => static function () use ($max) { Verzeichnis::speichern(0, $max + ['handy' => '0171 7654321'], 'patient'); (new PDO('sqlite:' . PraxisherzPatienten::$ordner . '/patienten.sqlite'))->exec("UPDATE patienten SET einw_sms = 'nein'"); },
     'Nummer eines anderen' => static function () use ($max) { Verzeichnis::speichern(0, $max, 'patient'); Verzeichnis::speichern(0, ['nummer' => '9', 'vorname' => 'Karin', 'nachname' => 'Musterfrau', 'geburt' => '1950-01-01', 'handy' => '0170 1234567'], 'patient'); },
     'Nummer eines Heims' => static function () use ($max) { Verzeichnis::speichern(0, $max, 'patient'); Verzeichnis::speichern(0, ['name' => 'Pflegeheim Beispiel', 'telefon' => '0170 1234567'], 'fest'); },
     'viele mit dieser Nummer' => static function (PraxisherzModul $k) {
@@ -99,8 +100,16 @@ foreach ([[], ['nennen' => ['name', 'termin']]] as $runde => $texte) foreach ($f
     $bild['sms'] = [$s[0]['an'], preg_replace('/\?pt#[A-Za-z0-9_-]{22}/', '?pt#…', $s[0]['text'], -1, $z), $z];
     Zeit::$jetzt = uhr('2027-01-12', '09:10'); bote(); Online::schritt($k);
     $bild['zehn Minuten später'] = [angebot(), angebot('2027-01-13')];
+    // „Wir liegen zurück“: Auch hier verrät eine fehlende SMS nichts. Nur an seine hinterlegte Nummer gilt „keine SMS“ – dort liest sie niemand Fremdes
+    foreach (glob("$dir/ausgang/*.json") as $f) { file_put_contents(substr($f, 0, -5) . '.ergebnis', '{"stand":"gesendet","meldung":""}'); unlink($f); }
+    Verzug::setzen($k, 30, 'x');
+    $t = (int)Speicher::zeile("SELECT MAX(id) AS id FROM termine WHERE quelle = 'homepage' AND tag = '2027-01-12'")['id'];
+    Verzug::informieren($k, 30, [$t], 'x');
+    $bild['verzug'] = $name === 'möchte keine SMS' ? [['+491701234567', Nachricht::verzugText($k, 30)]] : array_map(static fn(array $s): array => [$s['an'], $s['text']], sms($dir));
+    if ($name === 'möchte keine SMS') check(sms($dir) === [] && Verzug::lage($k)['anrufen'][0]['grund'] === 'möchte keine SMS', 'das Team ruft an');
     Zeit::$jetzt = $vorher;
     check(!glob("$dir/meldungen/*"), "$name: nichts von selbst ins Verzeichnis");
+    check($bild['verzug'] === [['+491701234567', 'Guten Tag, heute warten Sie etwa 30 Minuten länger. Bitte kommen Sie trotzdem pünktlich. Ihre Praxis Dr. Beispiel']], "$name: SMS bei Verzug " . json_encode($bild['verzug'], JSON_UNESCAPED_UNICODE));
     if ($runde && $name === 'bekannt') { check(str_contains($bild['sms'][1], 'Herr Mustermann') || str_contains($bild['sms'][1], 'Max Mustermann'), 'mit Freigabe steht der Name nur in der SMS an die hinterlegte Nummer: ' . $bild['sms'][1]); continue; }
     if ($runde && in_array($name, ['gesperrt vermerkt', 'schon ein Termin', 'möchte keine SMS'], true)) { check(str_contains($bild['sms'][1], 'Mustermann'), "$name: wie bekannt"); continue; }
     $soll ??= $bild;
@@ -149,6 +158,24 @@ ende(kind('stirbt', $dir, (string)Zeit::$jetzt, 'AFTER INSERT ON main.online WHE
 check(soll()['angebot'] === [] && kaestchen() === 0 && Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten'") === 0, 'Abbruch beim Anbieten: nichts Halbes');
 Online::schritt($k);
 check(count(soll()['angebot']) === 12, 'danach vollständig');
+
+// ---- Vergeben, geholt, gesperrt mit Grund, Luft: Die Homepage sieht jedes Mal dasselbe, nämlich eine Zeit weniger ----
+$bilder = [];
+foreach (['vergeben', 'geholt', 'gesperrt', 'jede Woche gesperrt', 'Luft'] as $weg) {
+    [$dir, $k] = neuePraxis();
+    $z = uhr('2027-01-12', '10:25');
+    if (in_array($weg, ['vergeben', 'geholt'], true)) Online::holen($k, 'akut', $z, 'x');
+    elseif ($weg === 'Luft') Terminarten::speichern($k, 'akut', ['luft' => 11]);                  // 10:55 wird Luft
+    else PraxisherzKalender\Zeitsperre::setzen(['tag' => '2027-01-12', 'von' => '10:25', 'bis' => '10:30', 'grund' => 'Teambesprechung'] + ($weg === 'gesperrt' ? [] : ['wie' => 'woche']), 'Carla Muster');
+    Online::schritt($k); bote(); Online::schritt($k);
+    if ($weg === 'vergeben') Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => $z, 'patient' => ['nachname' => 'Beispiel']], 'x');
+    Online::schritt($k); bote(); Online::schritt($k);
+    $s = soll();
+    foreach (['Teambesprechung', 'Carla', 'Luft', 'luft', 'sperre', 'bleibt', 'warum', 'freigabe'] as $wort) check(!str_contains(json_encode(array_diff_key($s, ['texte' => 1])), $wort), "$weg: „{$wort}“ geht nicht hinaus");
+    $heute = array_values(array_filter(array_column($s['angebot'], 'beginn'), static fn(int $b): bool => Zeit::tagVon($b) === '2027-01-12'));
+    $bilder[$weg] = json_encode([array_keys($s), array_keys($s['angebot'][0]), count($heute), $s['texte']]);
+}
+check(count(array_unique($bilder)) === 1, 'von außen nicht zu unterscheiden: ' . json_encode(array_map(static fn(string $b): string => substr($b, 0, 200), $bilder)));
 
 // ---- Team und Homepage im selben Augenblick: je Zeit genau ein Termin ----
 [$dir, $k] = neuePraxis();
