@@ -72,6 +72,14 @@ array_map(Fehlerbuch::loeschen(...), $nr);
 check(Fehlerbuch::eigener(Fehlerbuch::eintrag($id), 'anna') && !Fehlerbuch::eigener(Fehlerbuch::eintrag($id), 'ben'), 'eigener Eintrag');
 Fehlerbuch::aendern($id, $ein(['text' => 'Probe zu spät fertig, Kurier weg']), 'anna', false, $heute);
 wirft(static fn() => Fehlerbuch::aendern($id, $ein(), 'ben', false, $heute), 'fremder Eintrag nicht änderbar');
+// Haken beim Eintragen vergessen: Name nachträglich entfernen, nur den eigenen
+$spaet = Fehlerbuch::eintragen($ein(['text' => 'Haken vergessen']), ['login' => 'anna', 'name' => 'Anna Beispiel'], $heute);
+Fehlerbuch::aendern($spaet, $ein(['text' => 'Haken vergessen', 'ohne' => '1']), 'ben', true, $heute);
+check(Fehlerbuch::eintrag($spaet)['login'] === 'anna', 'fremden Namen nimmt auch das Recht nicht weg');
+Fehlerbuch::aendern($spaet, $ein(['text' => 'Haken vergessen', 'ohne' => '1']), 'anna', false, $heute);
+check(Fehlerbuch::eintrag($spaet)['login'] === '' && Fehlerbuch::eintrag($spaet)['name'] === '', 'eigener Name entfernt');
+wirft(static fn() => Fehlerbuch::aendern($spaet, $ein(), 'anna', false, $heute), 'danach nicht mehr als eigener änderbar', 'eigenen Eintrag');
+Fehlerbuch::loeschen($spaet);
 Fehlerbuch::massnahme($id, 0, ['titel' => 'Proben ab 11:30 Uhr bereitstellen', 'zustaendig' => 'Ben Beispiel', 'pruefung' => '2027-01-08'], $anna, $heute);
 check(Fehlerbuch::eintrag($id)['stand'] === 'arbeit' && Fehlerbuch::eintrag($id)['name'] === 'Anna Muster', 'Maßnahme ⇒ in Arbeit, Name bleibt');
 wirft(static fn() => Fehlerbuch::aendern($id, $ein(), 'anna', false, $heute), 'in Arbeit: eigener Text nicht mehr änderbar');

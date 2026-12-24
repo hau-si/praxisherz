@@ -112,12 +112,16 @@ final class Fehlerbuch {
         do { $id = random_int(100000, 999999999); } while (self::eintrag($id));
         self::tun('INSERT INTO fehlerbuch (id, art, bereich, tag, text, weg, login, name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [$id, $e['art'], $e['bereich'], $e['tag'], $e['text'], $e['weg'], $ohne ? '' : $wer['login'], $ohne ? '' : mb_substr($wer['name'], 0, 100)]);
-        // Das Schreibprotokoll von SQLite (-wal) hält die Reihenfolge fest, neben Lesebestätigungen mit Name und Uhrzeit: gleich leeren. Der Eintrag ist da schon gespeichert.
-        try { Speicher::pdo()->query('PRAGMA wal_checkpoint(TRUNCATE)')->fetchAll(); } catch (\PDOException) { /* gerade belegt: spätestens beim Schließen der Datenbank */ }
+        self::protokollLeeren();
         return $id;
     }
 
-    /** Art, Bereich, Tag und Text ändern: mit dem Recht immer, sonst nur den eigenen Eintrag, solange er neu ist. */
+    /** Das Schreibprotokoll von SQLite (-wal) hält die Reihenfolge fest, neben Lesebestätigungen mit Name und Uhrzeit: gleich leeren. Der Eintrag ist da schon gespeichert. */
+    private static function protokollLeeren(): void {
+        try { Speicher::pdo()->query('PRAGMA wal_checkpoint(TRUNCATE)')->fetchAll(); } catch (\PDOException) { /* gerade belegt: spätestens beim Schließen der Datenbank */ }
+    }
+
+    /** Art, Bereich, Tag und Text ändern: mit dem Recht immer, sonst nur den eigenen Eintrag, solange er neu ist. „ohne“ nimmt nur den eigenen Namen weg (Haken beim Eintragen vergessen). */
     public static function aendern(int $id, array $p, string $login, bool $recht, ?string $heute = null): void {
         $e = self::lesen($p, $heute ?? date('Y-m-d'));
         $sql = "UPDATE fehlerbuch SET art = ?, bereich = ?, tag = ?, text = ?, weg = ?, antwort = CASE WHEN ? = '1' THEN antwort ELSE '' END WHERE id = ?";
@@ -126,6 +130,10 @@ final class Fehlerbuch {
         // Prüfung in derselben Anweisung: Hat inzwischen jemand eine Maßnahme festgelegt, ist der Eintrag nicht mehr neu.
         $n = $recht ? self::tun($sql, $werte)->rowCount() : self::tun($sql . " AND login <> '' AND login = ? AND stand = 'neu'", [...$werte, $login])->rowCount();
         if ($n === 0) throw new \InvalidArgumentException('Ändern geht nur beim eigenen Eintrag, solange er neu ist.');
+        if (!empty($p['ohne'])) {
+            self::tun("UPDATE fehlerbuch SET login = '', name = '' WHERE id = ? AND login <> '' AND login = ? AND stand = 'neu'", [$id, $login]);
+            self::protokollLeeren();
+        }
     }
 
     /** Beschwerde: Weg oder Antwort setzen; '' löscht die Angabe. */
