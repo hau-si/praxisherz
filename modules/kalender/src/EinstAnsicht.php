@@ -83,7 +83,7 @@ final class EinstAnsicht extends Ansicht {
         $weg = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND ende > ?", [Zeit::jetzt()]);
         if ($weg && ($h || in_array(Online::zustand($k)['art'], ['gelb', 'rot'], true))) $o .= '<div class="kal-hinweis" role="note">' . self::ico('uhr') . '<div>' . self::n($weg, 'Zeit gehört', 'Zeiten gehören') . ' noch der Homepage. Sobald sie antwortet, kommen sie von selbst zurück. Antwortet sie lange nicht, können Sie sie zurücknehmen. Kommt danach doch noch eine Buchung an, steht sie unter „Bitte klären“.</div>'
             . self::form('online-zuruecknehmen', [], '<button class="secondary small" data-frage="Zeiten zurücknehmen?">Zeiten zurücknehmen</button>', 'inline') . '</div>';
-        if (!$an && ($grund = Online::geht($k, $art)) !== '') return $o . '<div class="kal-hinweis" role="note">' . self::ico('info') . '<div>' . self::h($grund) . '</div></div></details>';
+        if (!$an && ($grund = Online::geht($k, $art)) !== '') return $o . '<div class="kal-hinweis" role="note">' . self::ico('info') . '<div>' . self::h($grund) . '</div></div>' . self::absagelink($k) . '</details>';
         $tage = '<option value="0"' . ((int)$a['vorlauf_tage'] === 0 ? ' selected' : '') . '>heute und am nächsten Termintag</option>';
         for ($i = 1; $i <= Online::TAGE_MAX; $i++) $tage .= '<option value="' . $i . '"' . ((int)$a['vorlauf_tage'] === $i ? ' selected' : '') . '>' . ($i === 1 ? 'heute und morgen' : 'heute und die nächsten ' . $i . ' Tage') . '</option>';
         $b = Online::beispiel($a, Oeffnung::paket($k));
@@ -103,7 +103,29 @@ final class EinstAnsicht extends Ansicht {
             . '<h3>Bitte bestätigen</h3><label class="check"><input type="checkbox" name="gesperrt" value="1"' . ($haken && $neu === '' ? ' checked' : '') . '><span>Diese Zeiten sind in T2med gesperrt: <strong>' . self::h($zeiten) . '</strong>. Sonst gibt es Termine doppelt.' . self::gesetzt($haken) . '</span></label>'
             . ($an && $neu !== '' ? '<p class="error">Noch nicht online, bitte bestätigen: ' . self::h($neu) . '</p>' : '')
             . '<label class="check"><input type="checkbox" name="woerter" value="1"' . ($w ? ' checked' : '') . '><span>Die <a href="#woerter">Notfall- und Krisenwörter</a> sind ärztlich geprüft.' . self::gesetzt($w) . '</span></label>'
-            . '<div class="row-buttons"><button class="primary" name="online" value="1">' . ($an ? 'Speichern' : 'Online-Buchung einschalten') . '</button>' . ($an ? '<button class="secondary" name="online" value="0">Ausschalten</button>' : '') . '</div>', 'kal-online-form') . '</details>';
+            . '<div class="row-buttons"><button class="primary" name="online" value="1">' . ($an ? 'Speichern' : 'Online-Buchung einschalten') . '</button>' . ($an ? '<button class="secondary" name="online" value="0">Ausschalten</button>' : '') . '</div>', 'kal-online-form') . self::absagelink($k) . '</details>';
+    }
+
+    /** Schalter an oder aus mit einem Klick, daneben, was er tut. $dazu = fertiges HTML darunter */
+    private static function schalter(string $was, bool $an, string $titel, string $text, string $dazu = ''): string {
+        return '<div class="kal-schalter" id="' . $was . '"><div><h3>' . $titel . '</h3><p>' . $text . '</p></div>' . self::form('schalter', ['was' => $was, 'an' => $an ? 0 : 1], '<button class="schalter' . ($an ? ' an' : '') . '" title="' . ($an ? 'Ausschalten' : 'Einschalten') . '" aria-label="' . $titel . ($an ? ' ausschalten' : ' einschalten') . '"></button>', 'kal-schaltform') . $dazu . '</div>';
+    }
+
+    /** So lautet die SMS, mit Zahl der Zeichen */
+    private static function wortlaut(string $text, int $zeichen): string { return '<blockquote class="kal-wortlaut">' . self::h($text) . '<small class="muted">' . ($zeichen > Nachricht::EINE ? 'Das sind zwei SMS' : 'Passt in eine SMS') . ' (' . $zeichen . ' Zeichen).</small></blockquote>'; }
+
+    /** Link zum Absagen auch in der SMS zu Terminen, die das Team vergibt; geht auch ohne Online-Buchung. */
+    private static function absagelink(\PraxisherzModul $k): string {
+        if (!Online::ordnerDa()) return '';                                                              // dass das Modul Homepage fehlt, steht schon da
+        $an = Absagelink::an(); $fehlt = Absagelink::fehlt($k);
+        $dazu = '';
+        if ($an && $fehlt !== '') $dazu = '<div class="kal-hinweis" role="note">' . self::ico('info') . '<div>Zurzeit geht die SMS ohne Link hinaus. ' . self::h($fehlt) . '</div></div>';
+        elseif ($an) {
+            $a = Terminarten::liste()[0] ?? null;
+            $text = Nachricht::text($k, ['tag' => $tag = Zeit::plus(Zeit::heute(), 1), 'uhr' => '10:30', 'hinweis' => (string)($a['hinweis'] ?? ''), 'art_name' => (string)($a['name'] ?? ''), 'patient' => ['nachname' => 'Mustermann', 'vorname' => 'Max']], 'neu', true);
+            $dazu = self::wortlaut($text, mb_strlen($text));
+        }
+        return self::schalter('absagelink', $an, 'Link zum Absagen auch in Ihrer SMS', 'Die SMS zu Terminen, die Sie selbst vergeben oder verlegen, enthält dann den Link „Absagen“. Sagt der Patient dort ab, ist die Zeit sofort wieder frei. Das geht auch, wenn die Online-Buchung aus ist.', $dazu);
     }
 
     private static function freigabe(array $a): string {

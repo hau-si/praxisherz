@@ -197,6 +197,12 @@ final class Termine {
     /** Code im Absagelink der SMS (22 Zeichen); er steht nirgends, in der Datenbank liegt nur sein Prüfwert. */
     public static function absageCode(\PraxisherzModul $k, string $kennung): string { return rtrim(strtr(base64_encode(substr(hash_hmac('sha256', 'absage|' . $kennung, Speicher::geheim($k, 'absage_schluessel'), true), 0, 16)), '+/', '-_'), '='); }
 
+    /** Link für eine SMS des Teams (in der Schreibsperre): Hat der Termin noch keinen, entsteht er aus seiner Kennung; ein vorhandener bleibt, damit auch frühere SMS gelten. */
+    public static function linkGeben(\PraxisherzModul $k, int $id): void {
+        $t = Speicher::zeile("SELECT kennung FROM termine WHERE id = ? AND link_hash IS NULL AND stand IN ('vorgemerkt', 'gebucht')", [$id]);
+        if ($t) Speicher::tun('UPDATE termine SET link_hash = ?, link_kennung = ? WHERE id = ?', [hash('sha256', self::absageCode($k, (string)$t['kennung'])), $t['kennung'], $id]);
+    }
+
     /** Absage über den Link der SMS (in der Schreibsperre). Passt der Code nicht oder ist der Termin vorbei, geschieht nichts. @return int|null abgesagter Termin */
     public static function absagenPerLink(\PraxisherzModul $k, string $code): ?int {
         $t = preg_match('/^[A-Za-z0-9_-]{22}$/D', $code) ? Speicher::zeile("SELECT id, daten FROM termine WHERE link_hash = ? AND stand IN ('vorgemerkt', 'gebucht') AND beginn > CAST(? AS INTEGER)", [hash('sha256', $code), Zeit::jetzt()]) : null;
@@ -412,7 +418,7 @@ final class Termine {
             'patient' => $p, 'name' => trim($p['nachname'] . ', ' . $p['vorname'], ', '), 'handy' => (string)($d['handy'] ?? ''), 'handy_von' => (string)($d['handy_von'] ?? ''),
             'anliegen' => Speicher::zeilen('SELECT a.id, a.name, a.symbol FROM termin_anliegen x JOIN anliegen a ON a.id = x.anliegen WHERE x.termin = ? ORDER BY a.pos, a.id', [$z['id']]),
             'anlass' => (string)($d['anlass'] ?? ''), 'beratung' => !empty($d['beratung']), 'rezept' => !empty($d['rezept']), 'au' => is_array($d['au'] ?? null) ? $d['au'] : null, 'au_fragen' => !empty($d['au_fragen']),
-            'notiz' => (string)($d['notiz'] ?? ''), 'trotz' => (string)($d['trotz'] ?? ''), 'da' => (int)($d['da'] ?? 0), 'fertig' => (int)($d['fertig'] ?? 0), 'sms' => $sms, 'fuer' => (string)($d['fuer'] ?? '')];
+            'notiz' => (string)($d['notiz'] ?? ''), 'trotz' => (string)($d['trotz'] ?? ''), 'da' => (int)($d['da'] ?? 0), 'fertig' => (int)($d['fertig'] ?? 0), 'sms' => $sms, 'link' => (string)$z['link_kennung'], 'fuer' => (string)($d['fuer'] ?? '')];
     }
 
     public static function eins(\PraxisherzModul $k, int $id): ?array { $z = Speicher::zeile(self::ABFRAGE . ' WHERE t.id = ?', [$id]); return $z ? self::lesen($k, $z) : null; }

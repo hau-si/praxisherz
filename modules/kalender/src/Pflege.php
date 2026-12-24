@@ -41,6 +41,7 @@ final class Pflege {
         Terminzeiten::schreiben($k);
         $n = self::loeschen();
         Anliegen::abgleichen($k);
+        Online::anstossen($k);
         return $n;
     }
 }

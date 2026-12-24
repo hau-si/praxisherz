@@ -1,8 +1,10 @@
 """Kalender im Alltag: Zeit sperren und freigeben, Luft vergeben, „Warum nicht online?“, Uhrzeit der Freigabe.
 Vorschau mit nachgestellter Homepage (VORSCHAU_KALENDER_ONLINE=1, VORSCHAU_KALENDER_ALLTAG=1). Nur erfundene Daten; Dienstag, 12.01.2027, 09:40 Uhr."""
+import json
 import os
 import re
 import unittest
+from pathlib import Path
 
 from tests.browser import test_kalender_online as online
 
@@ -84,6 +86,46 @@ class KalenderAlltag(unittest.TestCase):
         s.locator('.kal-sperrliste li', has_text='Jeden Freitag').locator('button').click()
         expect(s.locator('.kal-sperrliste')).not_to_contain_text('Jeden Freitag')
         expect(s.locator('form.rueck')).to_be_visible()
+        self.assertEqual(self.fehler, [])
+
+    def test_absagelink(self):
+        """Die SMS des Teams enthält den Link; was der Patient darüber abgesagt hat, steht am Tag; Schalter in den Einstellungen."""
+        expect = online.expect
+        for breite in (1440, 390):
+            s = self.seite(breite, '/einstellungen#absagelink')
+            kasten = s.locator('#absagelink')
+            expect(kasten.locator('blockquote')).to_contain_text('Absagen: https://www.example.org/?pt#')
+            expect(kasten.locator('blockquote small')).to_contain_text('Passt in eine SMS')
+            self.assertEqual(kasten.locator('button.schalter').bounding_box()['width'], 44)
+            kasten.scroll_into_view_if_needed()
+            self.bild(s, f'absagelink-einstellungen-{breite}', False)
+            kasten.locator('button.schalter').click()
+            expect(s.locator('#absagelink blockquote')).to_have_count(0)
+            expect(s.locator('#absagelink button.schalter')).to_be_visible()        # der Bereich bleibt aufgeklappt
+            s.locator('#absagelink button.schalter').click()
+            expect(s.locator('#absagelink blockquote')).to_have_count(1)
+            s.goto(self.url + '/?tag=2027-01-13')
+            s.locator('.kal-weg summary').first.click()
+            expect(s.locator('.kal-z.weg', has_text='Paul')).to_contain_text('vom Patienten abgesagt')
+            self.bild(s, f'absagelink-tag-{breite}')
+            # Vorschau beim Vergeben: genau der Text, der hinausgeht; nur der Code kommt erst beim Abschicken dazu
+            ausgang = Path(self.tmp) / 'kalender-ausgang'
+            for f in ausgang.glob('*.json'):
+                f.unlink()
+            s.goto(self.url + '/vergeben')
+            s.get_by_role('button', name='Von Hand').click()
+            for feld, wert in (('Nachname', 'Beispiel'), ('Vorname', f'Jonas{breite}'), ('Geburtsdatum', '02.03.1985')):
+                s.get_by_label(feld).first.fill(wert)
+            s.locator('.kal-rechts').get_by_role('button', name=re.compile('Übernehmen')).first.click()
+            s.locator('[data-kal-handy]:visible').press_sequentially('0151 23456789')
+            expect(s.locator('.kal-sms p')).to_contain_text('?pt#……')
+            text = s.locator('.kal-sms p').inner_text()
+            self.assertLessEqual(len(text), 160)
+            self.bild(s, f'absagelink-vergeben-{breite}')
+            s.get_by_role('button', name='Termin vergeben').click()
+            expect(s.locator('form.rueck')).to_be_visible()
+            self.assertEqual([re.sub(r'#[A-Za-z0-9_-]{22} ', '#' + '…' * 22 + ' ', json.loads(f.read_text())['text']) for f in ausgang.glob('*.json')], [text])
+            s.close()
         self.assertEqual(self.fehler, [])
 
     def test_angebotene_zeit_sperren(self):

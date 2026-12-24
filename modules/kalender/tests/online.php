@@ -5,7 +5,7 @@ declare(strict_types=1);
 // Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
-use PraxisherzKalender\{Belegt, Frei, Klaeren, Kontakt, Nachricht, Oeffnung, Online, Speicher, Tagessperre, Terminarten, Termine, Woerter, Zeit};
+use PraxisherzKalender\{Absagelink, Belegt, Frei, Klaeren, Kontakt, Nachricht, Oeffnung, Online, Speicher, Tagessperre, Terminarten, Termine, Woerter, Zeit};
 
 $dir = einrichten();
 verbinden($dir);
@@ -44,7 +44,9 @@ function stimmig(string $wo): void {
 $jetzt = Zeit::$jetzt;
 
 // ---- Einschalten: nur mit SMS, Zeiten und beiden Haken; Name und Zeit stehen dabei ----
-check(!is_file("$dir/homepage/soll.json") && Online::schritt($k) === 0 && !is_file(Online::marke()), 'Vorgabe aus: kein Angebot, kein Dienst');
+Absagelink::setzen(false);
+check(!is_file("$dir/homepage/soll.json") && Online::schritt($k) === 0 && !is_file(Online::marke()), 'alles aus: kein Angebot, kein Dienst');
+Absagelink::setzen(true);
 $ein = ['online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'];
 scheitert(fn() => Online::speichern($k, 'akut', ['gesperrt' => ''] + $ein, 'Dr. Beispiel'), InvalidArgumentException::class, 'ohne „in T2med gesperrt“');
 scheitert(fn() => Online::speichern($k, 'akut', ['woerter' => ''] + $ein, 'Dr. Beispiel'), InvalidArgumentException::class, 'ohne geprüfte Wörter');
@@ -140,9 +142,9 @@ foreach (['Praxis Dr. Beispiel', "Hausärzte\u{a0}„Am Markt“ – Dr. O’Bei
     $alle = [];
     for ($monat = 1; $monat <= 12; $monat++) foreach (['neu', 'absage'] as $art) $alle[] = Nachricht::onlineText($m, ['tag' => sprintf('2027-%02d-%02d', $monat, 10 + $monat)] + $eins, $art);
     foreach (['neu', 'verlegt', 'absage'] as $art) foreach ([true, false] as $eigen) $alle[] = Nachricht::text($m, ['art_name' => 'Akut – sofort', 'hinweis' => 'Bitte „nüchtern“ … ja'] + $eins, $art, $eigen);
-    foreach ($alle as $x) check($gsm($x) && str_contains($x, $name === 'Praxis Dr. Beispiel' ? 'Ihre Praxis Dr. Beispiel' : 'Hausärzte "Am Markt" - Dr. O\'Beispiel'), 'Zeichen einer SMS: ' . $x);
+    foreach ($alle as $x) check($gsm(str_replace(Absagelink::PLATZ, str_repeat('x', 22), $x)) && str_contains($x, $name === 'Praxis Dr. Beispiel' ? 'Ihre Praxis Dr. Beispiel' : 'Hausärzte "Am Markt" - Dr. O\'Beispiel'), 'Zeichen einer SMS: ' . $x);
 }
-check($gsm(Nachricht::text(modul($dir), ['patient' => ['geschlecht' => 'm']] + $eins, 'neu', true)), 'mit Name');
+check($gsm(Nachricht::text(modul($dir), ['patient' => ['geschlecht' => 'm']] + $eins, 'neu', true, '', '')), 'mit Name');
 verbinden($dir, [], [], $texte());
 
 // Dieselbe Buchung noch einmal (Quittung verloren): nichts doppelt

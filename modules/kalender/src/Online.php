@@ -26,7 +26,7 @@ final class Online {
     public const ROT = 900;
     /** Lebenszeichen für das Modul Homepage. */
     private const LEBT = 20;
-    private const PLUGIN = '0.16.0';
+    public const PLUGIN = '0.16.0';
     /** So viele unlesbare Buchungen am Tag halten die Online-Buchung an. */
     private const UNLESBAR = 3;
 
@@ -35,7 +35,7 @@ final class Online {
     /** Terminarten, die online buchbar sind. @return list<array<string,mixed>> */
     public static function arten(): array { return Speicher::zeilen('SELECT * FROM terminarten WHERE online = 1 AND aktiv = 1 ORDER BY pos, kennung'); }
 
-    private static function ordnerDa(): bool { return @is_dir(self::$austausch) && !is_link(self::$austausch); }
+    public static function ordnerDa(): bool { return @is_dir(self::$austausch) && !is_link(self::$austausch); }
 
     /** Warum lässt sich Online gerade nicht einschalten? '' = geht. */
     public static function geht(\PraxisherzModul $k, string $art): string {
@@ -150,14 +150,19 @@ final class Online {
 
     // ---- Ein Schritt ------------------------------------------------------------------------------------------------
 
-    /** Läuft Online, oder ist davon noch etwas offen (Zeiten draußen, gebuchte Termine, wartende SMS)? */
+    /** Läuft Online oder der Absagelink, oder ist davon noch etwas offen (Zeiten draußen, Termine mit Link, wartende SMS)? */
     public static function laeuft(): bool {
-        return (bool)self::arten() || Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND ende > ?", [Zeit::jetzt()])
-            || Speicher::zahl("SELECT COUNT(*) FROM termine WHERE quelle = 'homepage' AND stand IN ('gebucht', 'vorgemerkt') AND beginn > ?", [Zeit::jetzt()]) || Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE stand = 'wartet' AND job = '' AND ab > 0");
+        return (bool)self::arten() || (self::ordnerDa() && Absagelink::braucht()) || Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND ende > ?", [Zeit::jetzt()])
+            || Speicher::zahl("SELECT COUNT(*) FROM termine WHERE (quelle = 'homepage' OR link_hash IS NOT NULL) AND stand IN ('gebucht', 'vorgemerkt') AND beginn > ?", [Zeit::jetzt()]) || Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE stand = 'wartet' AND job = '' AND ab > 0");
     }
 
     /** Marke, mit der systemd den Dienst startet (praxisherz-kalender-online.path). */
     public static function marke(): string { return Speicher::$data . '/online.an'; }
+
+    /** Ohne Klick, nach einem Update und stündlich: Der Weg zur Homepage beginnt auch, wenn ihn nur der Absage-Link in den SMS des Teams braucht. */
+    public static function anstossen(\PraxisherzModul $k): void {
+        try { self::schritt($k); } catch (\Throwable $e) { error_log('kalender online: ' . get_class($e) . ' ' . basename($e->getFile()) . ':' . $e->getLine()); }
+    }
 
     /**
      * Eingang übernehmen, Rückmeldung auswerten, Angebot rechnen, soll.json schreiben, fällige SMS ablegen. Immer nur einer zugleich; nach einem Abbruch an jeder Stelle
@@ -179,6 +184,7 @@ final class Online {
             self::sollSchreiben($k);                  // erst nach dem COMMIT: Nach außen geht nie eine Zeit, die hier nicht belegt ist
         } finally { flock($sperre, LOCK_UN); fclose($sperre); }
         Nachricht::online($k);
+        if ($n) Anliegen::abgleichen($k);                                                             // hat der Patient abgesagt, erfährt es auch das Anliegen im Telefon
         return $n;
     }
 

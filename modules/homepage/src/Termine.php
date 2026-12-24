@@ -153,6 +153,8 @@ final class Termine {
         $s = self::soll();
         if (!$s) return ['art' => 'aus', 'text' => 'Nicht eingeschaltet.'];
         $i = self::ist();
+        // Der Akuttermin ist aus, der Kalender braucht den Weg nur für Absagen über den Link in seinen Termin-SMS
+        if (($s['zeigen'] ?? null) !== true) return ['art' => 'aus', 'text' => 'Nicht eingeschaltet.' . (($i['ok'] ?? null) === true && time() - max((int)$i['zeit'], 0) <= 180 ? ' Absagen über den Link in den Termin-SMS kommen an.' : '')];
         $kontakt = (int)($i['zeit'] ?? 0) > 0 ? ' Letzter Kontakt ' . date(date('Y-m-d', (int)$i['zeit']) === date('Y-m-d') ? 'H:i' : 'd.m. H:i', (int)$i['zeit']) . ' Uhr.' : '';
         if (time() - $s['zeit'] > self::STILL) return ['art' => 'warn', 'text' => 'Der Kalender meldet sich nicht. Auf der Homepage ist nichts buchbar.'];
         if (!$i) return ['art' => 'warn', 'text' => 'Wird eingerichtet. Das dauert etwa eine Minute.'];

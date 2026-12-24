@@ -136,6 +136,7 @@ label.kal-tage-feld { display: inline-flex; align-items: center; gap: 8px; margi
 .kal-bisher { margin-top: 0; }
 .kal-fazit { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border-left: 4px solid var(--pf, #12695d); border-radius: 8px; background: #f1f5f4; } .kal-fazit svg { width: 22px; height: 22px; color: var(--pf, #12695d); } .kal-fazit strong { display: block; font-size: 16px; } .kal-fazit small { font-size: 13px; color: #5c6e69; }
 .kal-sms { margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: #f1f5f4; } .kal-sms label.check { margin: 0; font-weight: 650; } .kal-sms p { margin: 8px 0; font-size: 14px; } .kal-sms small { font-size: 13px; }
+.kal-sms p, .kal-wortlaut { overflow-wrap: anywhere; }      /* der Link zum Absagen hat keine Lücke */
 button.kal-los { width: 100%; justify-content: center; margin-top: 12px; }
 /* Einstellungen */
 .kal-arten { margin: 0 0 16px; }
@@ -203,3 +204,5 @@ form.rueck button { margin: 0; }
 .kal-woerter li form { margin: 0; } .kal-woerter li form button.ib { width: 26px; min-width: 26px; min-height: 26px; padding: 0; height: 26px; margin: 0; border: 0; background: none; } .kal-woerter li button.ib svg { width: 14px; height: 14px; }
 .kal-wort-neu { display: flex; gap: 8px; margin: 0; } .kal-wort-neu input { flex: 1; min-width: 0; margin: 0; } .kal-wort-neu button { margin: 0; }
 .kal-schlagwoerter { grid-column: 1 / -1; flex-basis: 100%; }
+.kal-schalter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: center; margin-top: 24px; padding-top: 16px; border-top: 1px solid #dce5e2; } .kal-schalter h3 { margin: 0; } .kal-schalter p { margin: 4px 0 0; } .kal-schalter > form { margin: 0; } .kal-schalter button.schalter { flex: none; width: 44px; height: 24px; margin: 0; } .kal-schalter > :nth-child(n + 3) { grid-column: 1 / -1; margin: 0; }
+.kal-wortlaut { margin: 0; padding: 12px 14px; border-left: 4px solid #cad8d2; border-radius: 10px; background: #f1f5f4; font-size: 14px; } .kal-wortlaut small { display: block; margin-top: 6px; font-size: 13px; }

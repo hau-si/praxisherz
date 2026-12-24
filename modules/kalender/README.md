@@ -34,6 +34,8 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
   - **Warum nicht online?** An jeder freien Zeit steht der Grund: bleibt fürs Team, Luft, ab 18 Uhr online, zu kurz vorher, nicht bestätigt, angehalten … Antippen zeigt den ganzen Satz. Die Homepage erfährt davon nichts.
   - **Eine Zeit sperren, die gerade online steht:** Der Kalender holt sie zurück. Bis die Homepage das bestätigt, steht an der Sperre, was noch gebucht werden kann und wie lange höchstens.
   - **Anhalten:** ein Klick auf der Tagesseite, für alle mit dem Recht `kalender`. Gebuchte Termine bleiben.
+- **Absagen per Link:** Ist das Modul Homepage mit Ihrer Internetseite verbunden, enthält auch die SMS zu Terminen, die Sie selbst vergeben oder verlegen, den Link „Absagen“. Sagt der Patient dort ab, ist die Zeit
+  sofort frei; am Tag steht „vom Patienten abgesagt“, und das Anliegen im Telefon erfährt es. Ausschalten unter Einstellungen → Online buchen; geht auch, wenn die Online-Buchung aus ist (dann mit Plugin ab 0.17.0).
 - **SMS** mit Praxis, Tag und Uhrzeit. Der Anlass steht nie darin. Lange Striche und deutsche Anführungszeichen (etwa im Praxisnamen) werden schlicht geschrieben, sonst würden aus einer SMS mehrere. Was sonst noch darin steht, hängt von der Nummer ab:
 
 | Nummer | Text der SMS |
@@ -44,10 +46,10 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 | Person von Hand eingetragen | nur Praxis, Tag und Uhrzeit |
 | online gebucht | Praxis, Tag und Uhrzeit, dazu der Link zum Absagen; Name, Terminart und Hinweissatz nur mit der Freigabe und nur an die hinterlegte Nummer. Geht immer an die eingetippte Nummer, wenige Minuten nach der Buchung |
 
-Jeder Text ist ein ganzer Satz und passt ohne Name und Terminart in eine SMS, auch mit dem Link zum Absagen. Ist der Praxisname lang, entfällt „Guten Tag,“; das hängt nur an Praxisname und Adresse der Homepage,
+Jeder Text ist ein ganzer Satz und passt ohne Name und Terminart in eine SMS, auch mit dem Link zum Absagen. Reicht der Platz mit dem Link nicht, entfällt zuerst „Guten Tag,“, dann der Hinweissatz; das hängt nur an Praxisname und Adresse der Homepage,
 nie am Datum oder an der Person.
 
-Unter „Termin vergeben“ und „Verlegen“ steht vorher genau der Text, der hinausgeht.
+Unter „Termin vergeben“ und „Verlegen“ steht vorher genau der Text, der hinausgeht. Nur der Code im Link erscheint als Punkte, er entsteht erst beim Abschicken.
 
 ![kalender-tag](../../docs/screenshots/kalender-tag.png)
 
@@ -108,6 +110,7 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 | `Wunsch` | `lesen($text)` „in 6 Wochen“ verstehen · `suchen($art, $paket, $text, vm\|nm, $tage, $ohne)` freie Zeiten nach Tagen mit Hinweis |
 | `Anliegen` | Termin am Anliegen des Telefons: `da` · `angebot` · `vergeben` (mit dem Code der Übergabe) · `merken`/`gemerkt` („Andere Zeit“) · `stand` · `zurueck` · `abgleichen` schreibt die Standdateien. Ein zweiter Termin am selben Anliegen: `Schon` |
 | `Online` | Angebot für die Homepage: `schritt($k)` = Eingang übernehmen, Rückmeldung auswerten, Angebot rechnen, `soll.json` schreiben, fällige SMS ablegen (im Dienst und nach jedem Klick, nach einem Abbruch holt der nächste nach) · `speichern` · `anhalten`/`weiter` · `holen`/`stand` · `zuruecknehmen` · `zustand` aus\|halt\|wartet\|gelb\|rot\|an · `freigabe($art, $tag)` ab wann ein Tag hinausgeht · `warum($k, $tage)` Grund je freier Zeit, nur für das Team, aus denselben Regeln wie das Angebot · `draussen($von, $bis)` was bei der Homepage noch buchbar sein kann |
+| `Absagelink` | Link zum Absagen in der SMS des Teams: `an`/`setzen` · `fehlt($k)` Grund, warum er gerade nicht geht, leer = bereit · `gilt($k)` · `text($code)`. Der Code steht nie in der Datenbank, nur sein Prüfwert (`termine.link_hash`); nach dem Verlegen führt er zum neuen Termin |
 | `Klaeren` | „Bitte klären“: `melden($grund, $termin)` · `offen` · `erledigt` · `freigeben` (unlesbare oder fehlende Buchung). Gründe in `GRUENDE` |
 | `Woerter` | Notfall- und Krisenwörter, Schlagwörter der Anlässe, `fuerHomepage` |
 | `Bon` | `drucker($k)` zugeordneter Bondrucker, leer = keiner · `gedruckt($id)` · `drucken($k, $id, $wer)` Terminzettel, wirft nie |
@@ -131,4 +134,4 @@ Kleine Abfragen des Skripts (JSON): `POST /kalender/patient` (Handynummer, offen
 (Prüfwert; ändert er sich, lädt die Tagesliste neu), `GET /kalender/wunsch` (freie Zeiten zur Wunschzeit), `GET /kalender/zeit-lage` (was in der Zeit liegt, die gesperrt werden soll), `POST /kalender/anliegen` (Schritte des Telefons, `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“),
 `POST /kalender/online/holen` und `/online/stand` (online angebotene Zeit zurückholen). Kein Patient steht je in einer Adresse.
 
-Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, `wunsch.php`, `anliegen.php`, `online.php`, `online_gleich.php` (nach außen gleich, Abbrüche, Gleichzeitigkeit), `alltag.php` (Zeit sperren, Luft, Freigabe, „Warum nicht online?“), `woerter.php` (Notfall- und Krisenwörter gegen die Wortsuche der Homepage), im Browser `tests/browser/test_kalender.py`, `test_kalender_online.py` (Teamseiten), `test_kalender_alltag.py`, der ganze Weg mit Homepage in `modules/homepage/tests/termin.php` und `tests/browser/test_termin_ablauf.py`, und mit dem Telefon zusammen `tests/browser/test_termin_anliegen.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt, `VORSCHAU_KALENDER_ONLINE=1` = mit Online-Buchung und nachgestellter Homepage, `VORSCHAU_KALENDER_ALLTAG=1` = mit gesperrten Zeiten, Luft und Freigabe am Abend).
+Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, `wunsch.php`, `anliegen.php`, `online.php`, `online_gleich.php` (nach außen gleich, Abbrüche, Gleichzeitigkeit), `absagelink.php` (Link in der SMS des Teams), `alltag.php` (Zeit sperren, Luft, Freigabe, „Warum nicht online?“), `woerter.php` (Notfall- und Krisenwörter gegen die Wortsuche der Homepage), im Browser `tests/browser/test_kalender.py`, `test_kalender_online.py` (Teamseiten), `test_kalender_alltag.py`, der ganze Weg mit Homepage in `modules/homepage/tests/termin.php` und `tests/browser/test_termin_ablauf.py`, und mit dem Telefon zusammen `tests/browser/test_termin_anliegen.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt, `VORSCHAU_KALENDER_ONLINE=1` = mit Online-Buchung und nachgestellter Homepage, `VORSCHAU_KALENDER_ALLTAG=1` = mit gesperrten Zeiten, Luft und Freigabe am Abend).

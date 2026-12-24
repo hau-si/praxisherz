@@ -1122,6 +1122,8 @@ erneut prüfen** und vergleicht beide mit den offenen Feldern; passen sie nicht,
 - Gelöscht wird einen Tag nach dem Termin, nicht Abgeholtes sechs Tage später, Absagen nach sieben Tagen; beim Löschen des Plugins beide Tabellen.
 - Oberfläche: Kachel „Ich bin akut krank“ im Fenster der Online-Anfrage, Kurzcode `[praxisherz_termin]`, Absage-Seite `https://www.example.org/?pt#<Code>`. Der Code steht hinter `#` und kommt so nie
   in Adressen oder Protokolle des Webservers. Die Seite nennt weder Tag noch Uhrzeit noch, ob es den Termin gibt.
+- Denselben Link bekommt die SMS zu Terminen, die das Team vergibt oder verlegt (`Absagelink` im Kalender, Schalter unter Online buchen, Vorgabe an). Der Kalender schreibt `soll.json` deshalb auch bei ausgeschalteter
+  Online-Buchung, dann mit `buchen: false, zeigen: false` und leerem Angebot. Dafür braucht es Plugin 0.17.0: Es gibt das Ticket für die Absage-Seite auch ohne Akuttermin und Online-Anfrage aus.
 - Kachel mit dem Link zur Terminbuchung (`termin` der Online-Anfrage): bleibt neben dem Akuttermin stehen und heißt dort „Andere Termine“, solange `af_termin` bzw. `af_termin_klein` dem Standardtext entsprechen
   (`Texte::NEBEN_AKUT`, gleich im Plugin). Sie hängt nicht am Angebot. Beim Kurzcode `[praxisherz_termin]` steht derselbe Link bei Schritt 1 und bei „Bitte rufen Sie uns an“.
 - Direktlinks `https://www.example.org/?anfrage=akut` und `?anfrage=kontakt` (`direktlink()` in `anfrage.js`): öffnen das Fenster beim Akuttermin wie ein Tippen auf die Kachel bzw. beim Anliegen „Sonstiges“, ohne
