@@ -38,18 +38,26 @@ final class Sofort {
         return ($e['einw_sms'] ?? '') === 'nein';
     }
 
+    /** Verzeichnis::fremdeNummer zu diesem Anliegen. Auch der nur vermutete Patient zählt: Sonst fiele die Nummer einer früheren Auskunftsperson nicht auf. */
+    public static function fremd(array $v, ?array $patient, string $nr): ?array {
+        return Verzeichnis::fremdeNummer($patient ?? Verzeichnis::zuordnen(Verzeichnis::zumAnliegen((array)$v['daten']))['p'], $nr);
+    }
+
     /**
      * Auf welchem Weg eine fertige Antwort hinausgeht: E-Mail-Anliegen per E-Mail an den Absender, sonst SMS an die Handynummer des Anliegens; null = geht nicht.
-     * $sms: bereit, mail_bereit. @return ?array{weg:string, an:string}
+     * Gehört die Nummer einer Auskunftsperson des Patienten, steht in „wem“, wer das ist (die Ansicht zeigt es neben der Nummer); an eine frühere geht nichts.
+     * $sms: bereit, mail_bereit. @return ?array{weg:string, an:string, wem:string}
      */
     public static function weg(array $v, ?array $patient, array $sms): ?array {
         if (isset($v['fehler']) || ($v['ort'] ?? 'offen') !== 'offen' || Vorgaenge::systemfehler($v)) return null;
         $w = static fn(string $f): string => is_scalar($v['daten'][$f] ?? null) ? trim((string)$v['daten'][$f]) : '';
         if (($v['daten']['quelle'] ?? '') === 'email') {
-            return ($sms['mail_bereit'] ?? false) && $w('email') !== '' && !Vorgaenge::istSpam((string)$v['id'], $v['stand']) ? ['weg' => 'mail', 'an' => $w('email')] : null;
+            return ($sms['mail_bereit'] ?? false) && $w('email') !== '' && !Vorgaenge::istSpam((string)$v['id'], $v['stand']) ? ['weg' => 'mail', 'an' => $w('email'), 'wem' => ''] : null;
         }
         $nr = Vorgaenge::handynummer($w('telefon')) ?: Vorgaenge::handynummer($w('id'));
-        return ($sms['bereit'] ?? false) && $nr !== '' && !self::smsNein($patient) ? ['weg' => 'sms', 'an' => $nr] : null;
+        if (!($sms['bereit'] ?? false) || $nr === '' || self::smsNein($patient)) return null;
+        $fremd = self::fremd($v, $patient, $nr);
+        return $fremd !== null && !$fremd['gilt'] ? null : ['weg' => 'sms', 'an' => $nr, 'wem' => $fremd['wer'] ?? ''];
     }
 
     /** Fertiger Text nach Kennung mit eingesetzten Platzhaltern; '' = von der Praxis gelöscht oder für diesen Weg nicht vorgesehen. */
@@ -65,7 +73,7 @@ final class Sofort {
     public static function vorschlag(array $v, ?array $patient, array $sms, ?string $folge = null): ?array {
         $id = (string)($v['id'] ?? '');
         $weg = self::weg($v, $patient, $sms);
-        if ($weg === null || $weg['weg'] !== 'sms' || $patient === null || ($v['stand']['status'] ?? '') === 'ruecksprache') return null;
+        if ($weg === null || $weg['weg'] !== 'sms' || $weg['wem'] !== '' || $patient === null || ($v['stand']['status'] ?? '') === 'ruecksprache') return null;
         if ((Vorgaenge::smsListe()[$id] ?? []) !== []) return null;       // zu diesem Anliegen ist schon eine Nachricht hinausgegangen
         $folge ??= Rueckfragen::folge($v);
         $praxis = (array)($sms['praxis_daten'] ?? []);
@@ -90,7 +98,7 @@ final class Sofort {
 
     /** Was am Anliegen angeboten wird, fertig zum Anzeigen: sofort (Hauptknopf), weg und an, die Texte karte, termin, nicht ('' = gibt es hier nicht), folge, nein. */
     public static function angebote(\PraxisherzModul $k, array $v): array {
-        $leer = ['folge' => Rueckfragen::folge($v), 'sofort' => null, 'nein' => false, 'weg' => '', 'an' => '', 'karte' => '', 'termin' => '', 'nicht' => ''];
+        $leer = ['folge' => Rueckfragen::folge($v), 'sofort' => null, 'nein' => false, 'weg' => '', 'an' => '', 'wem' => '', 'karte' => '', 'termin' => '', 'nicht' => ''];
         if (isset($v['fehler']) || ($v['ort'] ?? '') !== 'offen') return $leer;
         $p = self::patient($k, $v);
         $lage = self::lage($k);
@@ -134,7 +142,7 @@ final class Sofort {
         $p = self::patient($k, $v);
         $lage = self::lage($k);
         $weg = self::weg($v, $p, $lage);
-        if ($weg === null || ($nurSms && $weg['weg'] !== 'sms')) throw new \InvalidArgumentException('Hier geht keine Nachricht: Es fehlt eine Handynummer, oder der Patient möchte keine SMS.');
+        if ($weg === null || ($nurSms && $weg['weg'] !== 'sms')) throw new \InvalidArgumentException('Hier geht keine Nachricht: Es fehlt eine Handynummer, der Patient möchte keine SMS, oder die Nummer gehört einer früheren Auskunftsperson.');
         $text = self::text($kennung, $v, $lage['praxis_daten'], $weg['weg'], $p, $werte);
         if ($text === '') throw new \InvalidArgumentException('Diesen Text gibt es nicht mehr.');
         $job = $weg['weg'] === 'mail' ? Vorgaenge::mailSenden($k, $id, $text, trim((string)($lage['praxis_daten']['name'] ?? '')), null, null, $warten) : Vorgaenge::smsSenden($k, $id, $weg['an'], $text, $warten);

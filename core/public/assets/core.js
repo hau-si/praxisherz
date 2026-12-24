@@ -614,7 +614,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   function pruefen(pfad, d) {
     var zeilen = [];
     if (!d || !Array.isArray(d.hinweise)) return null;
-    d.hinweise.slice(0, 12).forEach(function (h) {
+    // Obergrenze nur gegen Ausreißer: Personal und Dokumente kommen bei einer Leitung mit allen Rechten auf mehr als zwölf Zeilen, und die letzten sind nicht die unwichtigsten.
+    d.hinweise.slice(0, 40).forEach(function (h) {
       if (!h || typeof h !== 'object' || !text(h.titel, 80)) return;
       var link = text(h.link, 200);
       if (link.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = pfad + '/';
@@ -729,6 +730,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
           lueckeGefragt(l.key, true);
           t.textContent = e.text || (e.ok ? 'Eingetragen.' : 'Das hat nicht geklappt.');
           ja.remove();
+          laden(true);                                                        // „Abmeldung fehlt“ steht sonst noch bis zu einer Minute in der Übersicht
           if (!e.ok) { spaeter.textContent = 'Schließen'; return; }
           andere.remove(); spaeter.remove();
           setTimeout(stempelWeg, 4000);
@@ -1124,7 +1126,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var admin = heute.hasAttribute('data-admin');
       wichtig.insertBefore(heuteZeile('err', e.getAttribute('data-hinweise'), 'Telefon in Praxisherz antwortet nicht', admin ? 'Bitte prüfen, ob noch Anrufe ankommen, und das Modul neu starten.' : 'Bitte den Admin rufen.', admin ? '/verwaltung/module#m-telefon' : ''), wichtig.firstChild);
     });
-    // „vorrang“ (Warnzeichen eines Patienten) steht vor allem anderen, was dringend ist.
+    // „vorrang“ (Warnzeichen eines Patienten) steht vor allem anderen, was dringend ist, auch vor den Störungen der Basis und einem stummen Telefon.
     alle.sort(function (x, y) { return rang[x.z.stufe] - rang[y.z.stufe] || (y.z.vorrang === true) - (x.z.vorrang === true); });
     // Aufträge und Nachrichten, jede mit eigenem Knopf; die Sammelzeile des Moduls entfällt dafür. Unter „Zu tun“ zuerst, unter „Jetzt wichtig“ hinter Patienten und Störungen.
     var auftragZeilen = function (err) {
@@ -1134,11 +1136,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     auftragZeilen(false);
     alle.forEach(function (e) {
       var z = e.z;
-      // Der Zähler steht im Titel, wenn das Modul ihn dort nicht nennt („Meine Aufgaben: 5 offen“).
       if (z.auftraege && auftraege) return;
       if (z.stufe === 'ok' && !z.zahl) return;   // Erledigtes gehört nicht in die Übersicht
-      var klein = [z.marke && z.text.indexOf(z.marke) < 0 && !/^\d/.test(z.titel) ? z.marke : '', z.text].filter(Boolean).join(' · ');
-      (z.stufe === 'err' ? wichtig : tun).insertBefore(heuteZeile(z.stufe || 'ok', e.pfad, z.titel, klein, z.link), (z.stufe === 'err' ? wichtig : tun).querySelector('.hz-leer'));
+      // Nennt der Titel schon die Zahl („5 Aufgaben zu erledigen“), entfällt die Marke („5 offen“) – außer sie sagt mehr („2 dringend“, „1 wartet länger als einen Tag“).
+      var mehr = !/^\d/.test(z.titel) || /^\d+ (?!offen$)/.test(z.marke);
+      var klein = [z.marke && z.text.indexOf(z.marke) < 0 && mehr ? z.marke : '', z.text].filter(Boolean).join(' · ');
+      var sp = z.stufe === 'err' ? wichtig : tun, zeile = heuteZeile(z.stufe || 'ok', e.pfad, z.titel, klein, z.link);
+      if (z.vorrang && z.stufe === 'err') { zeile.classList.add('vorrang'); sp.insertBefore(zeile, sp.querySelector('li:not(.vorrang)')); } else sp.insertBefore(zeile, sp.querySelector('.hz-leer'));
     });
     auftragZeilen(true);
     // „Anna fehlt – 3 Aufgaben und 2 Anliegen übernehmen“: Die Zeile der Basis wird ersetzt, solange Module Arbeit dieser Person melden.

@@ -87,12 +87,14 @@ final class Vorgaenge {
     /**
      * Dokumente hat eine E-Mail in einen Ordner gelegt (zurueck/<kennung>.json): das Anliegen verschwindet hier, solange es noch niemand
      * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage) und kein vergeblicher Anruf daran hängt. Es liegt dann 7 Tage im Papierkorb. Sonst meldet das Telefon
-     * „bleibt“, damit die E-Mail dort nicht ein zweites Mal beantwortet wird (Meldung vor dem Löschen des Wunschs). Liefert die Zahl.
+     * „bleibt“, damit die E-Mail dort nicht ein zweites Mal beantwortet wird (Meldung vor dem Löschen des Wunschs). Mit ab (Zeit, höchstens 120 Sekunden voraus) bleibt
+     * die Datei bis dahin liegen: So lange kann Dokumente sie mit „Rückgängig“ noch löschen. Liefert die Zahl.
      */
     private static function zurueckgenommen(string $ax): int {
         $n = 0;
         foreach (@glob($ax . '/zurueck/*.json') ?: [] as $f) {
             $w = is_link($f) || (int)@filesize($f) > 1024 ? null : json_decode((string)@file_get_contents($f), true);
+            if (is_array($w) && is_int($w['ab'] ?? null) && $w['ab'] > time() && $w['ab'] <= time() + 120) continue;
             $id = is_array($w) && preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', (string)($w['kennung'] ?? '')) ? (string)$w['kennung'] : '';
             if ($id === '' || self::ort($id) !== 'offen') { @unlink($f); continue; }
             $s = self::stand($id, 'offen');

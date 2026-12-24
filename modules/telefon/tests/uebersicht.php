@@ -70,6 +70,12 @@ $az = daten($k, $lena)['offen'][0];
 $av = Vorgaenge::eins($k, (string)preg_replace('/^.*id=/', '', $az['link']));
 check($ar['meldung'] === 'Rezept für Empfang gespeichert (morgen).' && $az['titel'] === 'Ramipril 5 mg' && str_starts_with($az['text'], 'Rezept, ') && ($av['typ'] ?? '') === 'rezeptbestellung' && Uebersicht::titel($av) === 'Rezept', 'als Rezept einsortiert: ' . json_encode([$ar, $az, $av['typ'] ?? null]));
 Uebersicht::aufgabeZurueck($k, ['kennung' => $ar['rueckgaengig']['kennung']]);
+// Die Nummer des Patienten kommt aus dem Verzeichnis mit: nur dann stehen am Anliegen „Zurückrufen“ und die fertigen Nachrichten
+$am = Uebersicht::aufgabe($k, $p, ['text' => 'Ramipril 5 mg', 'art' => 'rezept', 'fuer' => 'u:anna', 'wann' => $heute, 'sendung' => $neu()]);
+$av = Vorgaenge::eins($k, $am['rueckgaengig']['kennung']);
+$aw = PraxisherzTelefon\Sofort::vorschlag($av, Vorgaenge::gewaehlt($k, $av), ['bereit' => true, 'praxis_daten' => []]);
+check(Vorgaenge::handynummer((string)$av['daten']['telefon']) === '+491701234567' && ($aw['titel'] ?? '') === 'SMS: Rezept ist fertig' && $aw['an'] === '+491701234567', 'mit einem Klick zu beantworten: ' . json_encode([$av['daten']['telefon'], $aw]));
+Uebersicht::aufgabeZurueck($k, ['kennung' => $am['rueckgaengig']['kennung']]);
 check(daten($k, $lena)['offen'] === [], 'auch zurückgenommen');
 
 // heute, Arzt, Patient ohne Nummer

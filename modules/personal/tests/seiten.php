@@ -579,6 +579,8 @@ $o = aufruf($dir, '/personal/team?ansicht=zeiten', 'ben', 'eigenes,zeiten');
 check(preg_match('~<a href="/personal/team\?id=1&amp;reiter=zeiten&amp;monat=2026-12&amp;z=\d+#zeit-form"[^>]*><span class="tag err">Abmeldung fehlt~', $o) === 1, 'Heute im Team: Marke öffnet den Eintrag');
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'ben', 'eigenes,zeiten'));
 check(count(array_filter($h, fn($x) => $x['titel'] === 'Bei 1 Person fehlt eine Abmeldung' && preg_match('~^/personal/team\?id=1&reiter=zeiten&monat=2026-12&z=\d+#zeit-form$~D', $x['link']))) === 1, 'Hinweis für die Leitung öffnet den Eintrag');
+$h = array_column(hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes,zeiten')), 'titel');
+check(in_array('Abmeldung fehlt', $h, true) && !in_array('Bei 1 Person fehlt eine Abmeldung', $h, true), 'Leitung mit eigener vergessener Abmeldung: nur eine Zeile: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 check(str_contains(aufruf($dir, '/personal/team?ansicht=zeiten', 'ben', 'eigenes,zeiten'), 'Abmeldung fehlt'), 'Übersicht zeigt die fehlende Abmeldung');
 // Auswertung als Tabelle
 $o = aufruf($dir, '/personal/zeiten.csv?monat=2026-12&ma=1', 'anna', 'eigenes');

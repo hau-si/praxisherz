@@ -491,6 +491,8 @@ class Ansicht {
         // Fehlt der SMS-Anbieter, sieht es nur der Admin (mit direktem Weg); die anderen können hier nichts tun
         if (!($sms['bereit'] ?? false)) return $o . ($nr !== '' && self::$admin ? '<p class="tf-fehlt">' . self::sym('sms') . ' SMS an Patienten ist noch nicht eingerichtet. ' . self::einstLink('/verwaltung/verbindungen?v=sms') . '</p>' : '');
         if ($nr === '') return $o;   // ohne Handynummer keine SMS anbieten (Wunsch des Nutzers 19.12.2026); von Hand geht es über die Seite „SMS“
+        $fremd = Sofort::fremd($v, $patient, $nr);     // Auskunftsperson ruft an: das steht am Feld; die Nummer einer früheren steht nicht mehr darin
+        if ($fremd !== null && !$fremd['gilt']) $nr = '';
         $b = $h(tf_basis());
         // Texte aus Praxis → Texte und Signatur: passende als Knöpfe, ein Klick setzt den Text ein (app.js, data-sms-text).
         $texte = Antworttexte::fuer($v, (array)($sms['praxis_daten'] ?? ['name' => (string)($sms['praxis'] ?? '')]), 'sms', $patient);
@@ -519,6 +521,7 @@ class Ansicht {
         return $o . '<section class="tf-weg tf-sms"><h3>' . self::sym('sms') . ' SMS an den Patienten</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-sms"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
             . (($sms['nein'] ?? false) ? '<p class="tf-sms-nein">' . self::sym('warnung') . ' Dieser Patient möchte keine SMS (Angabe im Patientenverzeichnis).</p>' : '')
+            . FertigAnsicht::fremdText(['wem' => $fremd['wer'] ?? ''])
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
             . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')

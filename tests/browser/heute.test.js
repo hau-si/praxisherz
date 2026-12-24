@@ -61,7 +61,7 @@ const antworten = {
       if (u.pathname === '/personal/stempeln') {
         let roh = '';
         req.on('data', (d) => { roh += d; });
-        req.on('end', () => { gesendet.push(JSON.parse(roh)); ab(200, { 'Content-Type': 'application/json' }, JSON.stringify({ ok: true, stand: 'an', text: 'Eingetragen: gestern bis 17:00 Uhr.' })); });
+        req.on('end', () => { gesendet.push(JSON.parse(roh)); if (daten.personal) daten = { ...daten, personal: { ...daten.personal, hinweise: [] } }; ab(200, { 'Content-Type': 'application/json' }, JSON.stringify({ ok: true, stand: 'an', text: 'Eingetragen: gestern bis 17:00 Uhr.' })); });
         return undefined;
       }
       if (u.pathname === '/tasks/auftrag') {
@@ -127,10 +127,21 @@ const antworten = {
     await page.goto(start);
     await page.locator('#heute:not([aria-busy])').waitFor();
     assert.ok((await page.locator('#heute-stumm').innerText()).startsWith('Sie sind abgemeldet.') && await page.locator('[data-leer=tun]').innerText() !== 'Alles erledigt.', 'abgemeldet heißt nicht erledigt');
+    // Mehrere Module zugleich: „vorrang“ steht vor den Störungen der Basis und dem übrigen Roten; die Marke fehlt nur, wenn der Titel schon dieselbe Zahl nennt
+    sperre = {};
+    daten = { ...antworten, dokumente: { hinweise: [{ titel: '5 Dokumente zu vidieren', text: 'Vorgelegt', marke: '1 wartet länger als einen Tag', stufe: 'err', zahl: 5, link: '/dokumente/' }] },
+      telefon: { hinweise: [{ titel: 'Fragebogen: 1 mit Warnzeichen', text: 'Bitte gleich zeigen', marke: 'Warnzeichen', stufe: 'err', zahl: 1, vorrang: true, link: '/telefon/' }] },
+      personal: { hinweise: Array.from({ length: 13 }, (_, i) => ({ titel: `Frist ${i + 1}`, text: 'Beispiel', marke: '', stufe: 'warn', zahl: 1, link: '/personal/' })).concat([{ titel: 'Letzte Zeile', text: 'Beispiel', marke: '', stufe: 'err', zahl: 1, link: '/personal/' }]) } };
+    await page.goto(start);
+    await page.locator('#heute:not([aria-busy])').waitFor();
+    const rot = await zeilen('wichtig');
+    assert.deepStrictEqual(rot.slice(0, 2), ['Fragebogen: 1 mit Warnzeichen', 'Bondrucker'], 'Warnzeichen ganz oben: ' + rot);
+    assert.ok(rot.includes('Letzte Zeile'), 'kein Hinweis fällt weg, auch wenn ein Modul viele hat');
+    assert.ok((await page.locator('#heute-wichtig').innerText()).includes('1 wartet länger als einen Tag'), 'Marke mit eigener Aussage bleibt');
+    assert.ok(!(await page.locator('#heute-tun').textContent()).includes('5 offen'), 'dieselbe Zahl nicht doppelt');
     // Viele Zeilen: „Zu tun“ zeigt sechs, der Rest auf Klick; „Jetzt wichtig“ bleibt vollständig
     sperre = {};
     const viele = (n, stufe, wort) => Array.from({ length: n }, (_, i) => ({ titel: `${wort} ${i + 1}`, text: 'Beispiel', marke: '', stufe, zahl: 1, link: '/tasks/' }));
-    // (je Modul nimmt core.js höchstens zwölf Hinweise)
     daten = { tasks: { hinweise: viele(6, 'err', 'Eilig') }, telefon: { hinweise: viele(3, 'err', 'Eilig').concat(viele(3, 'warn', 'Offen')) }, dokumente: { hinweise: viele(6, 'warn', 'Offen') }, personal: { hinweise: viele(4, 'warn', 'Offen') } };
     for (const breite of [1400, 390]) {
       await page.setViewportSize({ width: breite, height: 844 });
@@ -200,7 +211,8 @@ const antworten = {
     }
     // Ausstempeln vergessen (Modul Personal): Leiste mit einem Tipp, je Lücke einmal am Tag
     const luecke = { schluessel: 'geht:12:2026-12-20:abc', text: 'Gestern nicht ausgestempelt (gekommen 07:28), Dienstende war 17:00.', ja: '17:00 stimmt', link: '/personal/#luecken' };
-    daten = { ...antworten, personal: { hinweise: [], stempel: { stand: 'an', seit: '07:30', fragen_an: true, fragen_ab: true, ziel: '/personal/stempeln', marke: 'd'.repeat(64), luecke } } };
+    const abmeldung = { titel: 'Abmeldung fehlt', text: 'Gestern', marke: 'bestätigen', stufe: 'err', zahl: 1, link: '/personal/#luecken' };
+    daten = { ...antworten, personal: { hinweise: [abmeldung], stempel: { stand: 'an', seit: '07:30', fragen_an: true, fragen_ab: true, ziel: '/personal/stempeln', marke: 'd'.repeat(64), luecke } } };
     for (const breite of [1400, 390]) {
       await page.setViewportSize({ width: breite, height: 844 });
       await page.evaluate(() => localStorage.clear());
@@ -211,6 +223,7 @@ const antworten = {
       assert.strictEqual(await leiste.getByRole('link', { name: 'Andere Zeit' }).getAttribute('href'), '/personal/#luecken');
       await leiste.getByRole('button', { name: '17:00 stimmt' }).click();
       await leiste.getByText('Eingetragen: gestern bis 17:00 Uhr.').waitFor();
+      await page.getByText('Abmeldung fehlt').waitFor({ state: 'detached' });   // verschwindet gleich, nicht erst nach einer Minute
       assert.deepStrictEqual(gesendet.at(-1), { art: 'luecke', schluessel: luecke.schluessel });
       await page.goto(start);
       await page.locator('#heute:not([aria-busy])').waitFor();

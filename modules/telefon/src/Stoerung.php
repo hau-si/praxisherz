@@ -52,14 +52,15 @@ final class Stoerung {
         $titel = array_column((array)($cfg['leitungen'] ?? []), 'name', 'id');
         $ein = array_filter([(string)($cfg['telefon']['leitung_ein'] ?? ''), (string)($cfg['telefon']['leitung_aus'] ?? '')]);
         $nurFax = static fn(string $id): bool => $ein !== [] && !in_array($id, $ein, true);
-        $zeile = static fn(string $was, int $seit, string $text, string $ziel): array => ['titel' => $was, 'text' => ($admin ? $text : 'Bitte den Admin rufen.') . ' Gestört ' . Vorgaenge::seitText($seit) . '.', 'marke' => 'gestört', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . ($admin ? $ziel : '/')];
+        // Anrufe kommen nicht an: vor allen übrigen roten Zeilen der Startseite („vorrang“), sonst stünde es je nach Reihenfolge der Module ganz unten.
+        $zeile = static fn(string $was, int $seit, string $text, string $ziel, bool $vorrang = true): array => ($vorrang ? ['vorrang' => true] : []) + ['titel' => $was, 'text' => ($admin ? $text : 'Bitte den Admin rufen.') . ' Gestört ' . Vorgaenge::seitText($seit) . '.', 'marke' => 'gestört', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . ($admin ? $ziel : '/')];
         if (isset($alle['anlage'])) $o[] = $zeile('Telefon ausgefallen: Die Praxis ist nicht erreichbar', $alle['anlage'], 'Die Telefonanlage läuft nicht. Bitte ansehen und neu starten.', '/anlage');
         foreach ($alle as $art => $seit) {
             if (!str_starts_with($art, 'leitung:') || count($o) >= 3) continue;
             $id = substr($art, 8);
             $name = trim((string)($titel[$id] ?? ''));
             $o[] = $zeile($nurFax($id) ? 'Leitung' . ($name !== '' ? ' „' . $name . '“' : '') . ' ist nicht angemeldet' : 'Telefonleitung' . ($name !== '' && count($titel) > 1 ? ' „' . $name . '“' : '') . ' ausgefallen: Anrufe kommen nicht an', $seit,
-                'Beim Anbieter nicht angemeldet. Bitte Internet und Zugangsdaten prüfen.', '/einstellungen?b=leitungen&leitung=' . rawurlencode($id));
+                'Beim Anbieter nicht angemeldet. Bitte Internet und Zugangsdaten prüfen.', '/einstellungen?b=leitungen&leitung=' . rawurlencode($id), !$nurFax($id));
         }
         // Programmteil steht: Aufnahmen werden nicht mehr in Text umgewandelt (Anrufe kommen weiter an)
         if (($steht = Vorgaenge::umwandlungSteht()) > 0) $o[] = ['titel' => 'Umwandlung der Aufnahmen steht ' . Vorgaenge::seitText($steht), 'text' => 'Anrufe kommen weiter an. Bitte Aufnahmen anhören.' . ($admin ? '' : ' Bitte den Admin rufen.'), 'marke' => 'gestört', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . ($admin ? '/einstellungen?b=aufnahme' : '/')];

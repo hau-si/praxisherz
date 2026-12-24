@@ -8,6 +8,7 @@
 - **„Nicht erreicht“:** in einer Stunde, morgen oder SMS an den Patienten; die Versuche werden gezählt.
 - **Die Liste aktualisiert sich selbst** und zeigt „Carla ruft an“ oder „Dr. Beispiel hat es offen“.
 - **Rückfragen antippen:** häufige Fragen und kurze Antworten; die Antwort bestimmt den nächsten Knopf.
+- **Ruft eine Angehörige an,** steht an jeder Nachricht, wem die Nummer gehört; mit einem Klick geht dann nichts hinaus.
 - **Telefon ausgefallen:** Nach etwa zwei Minuten steht es rot auf der Startseite.
 - **Fehler behoben:** Ein zweiter Klick auf „Papierkorb“ löschte das Anliegen endgültig. Nicht mit echter Anlage oder echtem Versand geprüft.
 

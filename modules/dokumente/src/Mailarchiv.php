@@ -286,7 +286,7 @@ final class Mailarchiv {
             // … und der Spamfilter des Anbieters: auf dem Server in den Spamordner bzw. zurück (wenn im Postfach eingeschaltet)
             if ($war || $o['fest'] === 'spam') Post::vormerken($id, $o['fest'] === 'spam');
         }
-        if ($o['fest'] !== 'eingang') self::telefonZurueck($id);
+        if ($o['fest'] !== 'eingang') self::telefonZurueck($id); else self::telefonDoch($id);
         // Rechnungen von selbst in den Rechnungsausgang (Einstellung), je E-Mail einmal; ein Fehler steht im Verlauf
         if ($o['fest'] === 'rechnungen' && $m['export'] === 0 && Speicher::wert('mail_rechnung_auto', '') === '1') {
             try { self::exportieren(dk_modul(), $id, 'automatisch'); }
@@ -359,7 +359,8 @@ final class Mailarchiv {
         return null;
     }
 
-    /** Dem Telefon sagen, dass diese E-Mail hier einsortiert wurde: ein noch unberührtes Anliegen verschwindet dort (zurueck/<kennung>.json, nur die Kennung). */
+    /** Dem Telefon sagen, dass diese E-Mail hier einsortiert wurde: ein noch unberührtes Anliegen verschwindet dort (zurueck/<kennung>.json, nur die Kennung).
+     * ab: Bis dahin lässt das Telefon es liegen; so lange löscht „Rückgängig“ die Datei wieder, und beide Seiten bleiben gleich (telefonDoch). */
     private static function telefonZurueck(int $id): void {
         $d = Dokumente::eins($id);
         $m = $d ? self::mail($d) : null;
@@ -368,16 +369,20 @@ final class Mailarchiv {
         if (!@is_dir(Faxen::$austausch)) return;
         if (!@is_dir($o)) { @mkdir($o, 0770); @chmod($o, 0770); }
         $tmp = $o . '/.' . $m['kennung'] . '.' . bin2hex(random_bytes(4));
-        if (@file_put_contents($tmp, (string)json_encode(['kennung' => $m['kennung']])) === false) return;
+        $k = dk_modul();
+        $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
+        if (@file_put_contents($tmp, (string)json_encode(['kennung' => $m['kennung']] + ($warten > 0 ? ['ab' => time() + $warten] : []))) === false) return;
         @chmod($tmp, 0660);
         if (!@rename($tmp, $o . '/' . $m['kennung'] . '.json')) { @unlink($tmp); return; }
         $m['telefon'] = 'zurueck';
         self::mailSetzen($id, $m);
     }
 
-    /** Nach „Rückgängig“: Hat das Telefon die Rücknahme noch nicht abgeholt, behält es sein Anliegen. */
+    /** Liegt die E-Mail wieder offen im Eingang („Rückgängig“, „Wieder öffnen“) und hat das Telefon die Rücknahme noch nicht abgeholt, behält es sein Anliegen. */
     public static function telefonDoch(int $id): bool {
-        $m = self::mail(self::eins($id));
+        $d = self::eins($id);
+        if ((int)$d['mail_ordner'] !== self::fest('eingang') || in_array($d['status'], ['erledigt', 'papierkorb'], true)) return false;
+        $m = self::mail($d);
         if ($m['kennung'] === '' || $m['telefon'] !== 'zurueck' || !@unlink(Faxen::$austausch . '/zurueck/' . $m['kennung'] . '.json')) return false;
         $m['telefon'] = 'offen';
         self::mailSetzen($id, $m);

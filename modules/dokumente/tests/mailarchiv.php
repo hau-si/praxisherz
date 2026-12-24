@@ -103,7 +103,7 @@ check(Mailarchiv::vorschlaegeAnwenden(0, 'Anna Muster') === 1 && (int)Dokumente:
 // Das Telefon erfährt, dass die Rechnung einsortiert ist
 $k2 = Mailarchiv::mail(Dokumente::eins($m2));
 check(is_file("$dir/ax/zurueck/" . $k2['kennung'] . '.json') && $k2['telefon'] === 'zurueck' && !is_file("$dir/ax/zurueck/" . $mm['kennung'] . '.json'), 'Rücknahme im Telefon nur für die einsortierte E-Mail');
-check(json_decode((string)file_get_contents("$dir/ax/zurueck/" . $k2['kennung'] . '.json'), true) === ['kennung' => $k2['kennung']], 'Rücknahme enthält nur die Kennung');
+check(json_decode((string)file_get_contents("$dir/ax/zurueck/" . $k2['kennung'] . '.json'), true)['kennung'] === $k2['kennung'] && !array_diff_key(json_decode((string)file_get_contents("$dir/ax/zurueck/" . $k2['kennung'] . '.json'), true), ['kennung' => 1, 'ab' => 1]), 'Rücknahme enthält nur die Kennung (und ab wann)');
 // Bis das Telefon den Wunsch gelesen hat, gilt sie weiter als Anliegen; behält das Telefon sie („bleibt“), wird sie nur dort beantwortet
 $ruecken = "$dir/ax/zurueck/" . $k2['kennung'] . '.json';
 $kopfT = ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'user', 'PRAXISHERZ_CSRF' => str_repeat('b', 64)];

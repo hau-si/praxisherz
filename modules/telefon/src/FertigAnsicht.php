@@ -24,6 +24,11 @@ final class FertigAnsicht extends Ansicht {
         return '<p class="tf-sofort-text"><small>SMS an ' . tf_h(self::nummerLesbar($s['an'])) . ', danach erledigt:</small> ' . tf_h($s['text']) . '</p>';
     }
 
+    /** Hinweis neben der Nummer, wenn die Nachricht nicht an den Patienten, sondern an seine Auskunftsperson ginge. */
+    public static function fremdText(array $f): string {
+        return ($f['wem'] ?? '') === '' ? '' : '<p class="tf-sms-nein">' . self::sym('warnung') . ' Die Nummer gehört ' . tf_h($f['wem']) . ', nicht dem Patienten.</p>';
+    }
+
     /** „+491701234567“ → „0170 1234567“ */
     public static function nummerLesbar(string $n): string { return str_starts_with($n, '+49') ? '0' . substr($n, 3, 3) . ' ' . substr($n, 6) : $n; }
 
@@ -44,7 +49,7 @@ final class FertigAnsicht extends Ansicht {
         };
         $mail = ($f['weg'] ?? '') === 'mail';
         $was = $mail ? 'E-Mail' : 'SMS';
-        $text = static fn(string $t, string $mehr = ''): string => '<blockquote class="tf-fertig-text"' . $mehr . '>' . nl2br($h($t)) . '</blockquote><small class="muted">Geht als ' . $was . ' an ' . $h($mail ? $f['an'] : self::nummerLesbar($f['an'])) . '.</small>';
+        $text = static fn(string $t, string $mehr = ''): string => '<blockquote class="tf-fertig-text"' . $mehr . '>' . nl2br($h($t)) . '</blockquote><small class="muted">Geht als ' . $was . ' an ' . $h($mail ? $f['an'] : self::nummerLesbar($f['an'])) . '.</small>' . self::fremdText($f);
         if ($kannAnrufen) {
             $eben = self::ebenVergeblich($v['stand']);
             $dazu('tf-nicht', 'anruf', 'Nicht erreicht', self::nichtTeil($v, $f, $formular, $eben), $eben);
@@ -80,7 +85,7 @@ final class FertigAnsicht extends Ansicht {
             . $formular('vorgang-nicht', '<button class="secondary mit-icon" type="submit" name="was" value="stunde">' . self::sym('uhr') . 'In 1 Stunde noch mal</button>'
                 . '<button class="secondary mit-icon" type="submit" name="was" value="morgen">' . self::sym('kalender') . $h(mb_strtoupper(mb_substr($morgen, 0, 1)) . mb_substr($morgen, 1)) . '</button>'
                 . (($f['nicht'] ?? '') !== '' ? '<button class="secondary mit-icon" type="submit" name="was" value="sms" data-wartet="Wird geschickt …">' . self::sym('sms') . 'SMS: Wir haben versucht, Sie zu erreichen</button>' : ''), 'tf-nicht-form') . '</div>';
-        if (($f['nicht'] ?? '') !== '') $o .= '<p class="tf-sofort-text"><small>Die SMS an ' . $h(self::nummerLesbar($f['an'])) . ':</small> ' . $h($f['nicht']) . '</p>';
+        if (($f['nicht'] ?? '') !== '') $o .= '<p class="tf-sofort-text"><small>Die SMS an ' . $h(self::nummerLesbar($f['an'])) . ':</small> ' . $h($f['nicht']) . '</p>' . self::fremdText($f);
         return $o . '<small class="muted">Das Anliegen kommt dann von selbst wieder nach oben' . (($f['nicht'] ?? '') !== '' ? ', nach der SMS am nächsten Praxistag' : '') . '.</small>';
     }
 

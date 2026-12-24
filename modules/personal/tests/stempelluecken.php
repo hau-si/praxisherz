@@ -97,6 +97,13 @@ Zeiten::aendern($l['id'], ['kommt' => '08:00', 'geht' => '17:00', 'pausen' => '1
 $jetzt('2027-01-14 07:55');
 $alle = array_column(Stempelluecken::offene($m), null, 'tag');
 check(str_ends_with(Stempelluecken::text($alle['2027-01-12']), 'Im Dienstplan stehen 60 Min. Pause ohne Uhrzeit.') && !Stempelluecken::tippbar($alle['2027-01-12']) && Stempelluecken::tippbar($alle['2027-01-13']), 'mehr Pause im Plan, als von selbst abgezogen wird: ' . json_encode($alle, JSON_UNESCAPED_UNICODE));
+// ---- Praxis zu (Schließtag oder Feiertag): keine Frage nach einem ganzen Tag, auch wenn der Dienst noch im Plan steht
+$dienst('2027-01-14', '8:00', '17:00'); $dienst('2027-01-15', '8:00', '17:00');
+$jetzt('2027-01-16 08:00');
+check(isset(array_column(Stempelluecken::offene($m), null, 'tag')['2027-01-14']), 'offen wie sonst');
+Speicher::pdo()->exec("INSERT OR IGNORE INTO praxistage (datum, art, name) VALUES ('2027-01-14', 'zu', ''), ('2027-01-15', 'feiertag', 'Erfundener Feiertag')"); Urlaub::vergessen();
+$tage = array_column(Stempelluecken::offene($m), 'tag');
+check(!in_array('2027-01-14', $tage, true) && !in_array('2027-01-15', $tage, true) && in_array('2027-01-13', $tage, true), 'geschlossene Praxis: ' . json_encode($tage));
 $k = Kette::pruefen('zeit_aenderungen');
 check($k['fehler'] === 0 || $k['fehler'] === [], 'Kette gültig: ' . json_encode($k));
 echo "personal: Vergessene Abmeldung in Ordnung\n";

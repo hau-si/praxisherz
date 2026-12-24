@@ -127,6 +127,17 @@ final class Verzeichnis {
         return $nummer !== '' && isset($p['rid']) && self::lesen(fn($k) => method_exists($k, 'auskunftNummer') && $k::auskunftNummer((int)$p['rid'], $nummer), false);
     }
 
+    /**
+     * Ginge eine Nachricht an diese Nummer gar nicht an den Patienten, sondern an seine Auskunftsperson? {wer, gilt} oder null (eigene oder unbekannte Nummer).
+     * gilt = die Erlaubnis besteht heute; einer früheren Auskunftsperson schickt niemand mehr etwas mit einem Klick. Ohne Patient zählt, wem die Nummer allein gehört.
+     */
+    public static function fremdeNummer(?array $p, string $nummer): ?array {
+        if ($nummer === '' || ($p !== null && ($p['handy'] ?? '') === $nummer)) return null;
+        if ($p === null) return ($l = self::auskunft($nummer, 50)) ? ['wer' => count(array_unique(array_map(self::auskunftPerson(...), $l))) === 1 ? self::auskunftPerson($l[0]) : (self::auskunftName($l) ?: 'einer Auskunftsperson'), 'gilt' => true] : null;
+        foreach (self::auskunft($nummer, 50, true) as $a) if ((int)$a['rid'] === (int)($p['rid'] ?? 0)) return $a['eigen'] ? null : ['wer' => self::auskunftPerson($a), 'gilt' => true];
+        return self::auskunftNummer($p, $nummer) && !in_array((int)$p['rid'], array_map('intval', array_column(self::alleNachNummer($nummer, 50), 'rid')), true) ? ['wer' => 'einer früheren Auskunftsperson', 'gilt' => false] : null;
+    }
+
     /** „Anna Beispiel (Ehefrau)“ */
     public static function auskunftPerson(array $a): string { return $a['name'] . ($a['wer'] !== '' ? ' (' . $a['wer'] . ')' : ''); }
 

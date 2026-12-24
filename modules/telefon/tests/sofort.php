@@ -103,7 +103,7 @@ check(Vorgaenge::ort($c) === 'erledigt' && str_contains($job($r['job'])['text'],
 // Dieselben Texte bei einem E-Mail-Anliegen per E-Mail
 $mailId = '20270105_081500_mail-0123456789ab';
 $mailV = ['id' => $mailId, 'ort' => 'offen', 'typ' => 'email', 'daten' => ['quelle' => 'email', 'email' => 'max@example.org', 'name' => 'Max Mustermann', 'betreff' => 'Termin'], 'kommentare' => [], 'stand' => Vorgaenge::stand($mailId)];
-check(Sofort::weg($mailV, null, ['bereit' => true, 'mail_bereit' => true]) === ['weg' => 'mail', 'an' => 'max@example.org'] && Sofort::weg($mailV, null, ['bereit' => true]) === null, 'E-Mail-Anliegen: per E-Mail, nie per SMS');
+check(Sofort::weg($mailV, null, ['bereit' => true, 'mail_bereit' => true]) === ['weg' => 'mail', 'an' => 'max@example.org', 'wem' => ''] && Sofort::weg($mailV, null, ['bereit' => true]) === null, 'E-Mail-Anliegen: per E-Mail, nie per SMS');
 check(str_contains(Sofort::text(Sofort::TERMIN, $mailV, $anna->praxis(), 'mail', null, ['termin' => 'Freitag']), 'Freitag') && Sofort::text(Sofort::NICHT, $mailV, $anna->praxis(), 'mail', null) === '', 'Termin auch per E-Mail; „Nicht erreicht“ nur als SMS');
 
 // ---- 4 (Anliegen). Erledigt und Papierkorb zurücknehmen ----
@@ -326,6 +326,31 @@ Vorgaenge::selbstAnrufen($dra, $f);
 check($eins($f)['stand']['rs']['an'] === 'dra' && array_column(Vorgaenge::selbstListe($dra), 'id') === [$f], 'steht jetzt bei der Vertretung');
 Vorgaenge::selbstAnrufen($dra, $f, false);
 check($eins($f)['stand']['rs']['an'] === 'drb', 'doch nicht: die Frage liegt wieder bei dem, den die Anmeldung gefragt hat');
+
+// ---- Auskunftsperson ruft an: nie von selbst an ihre Nummer, und wo es von Hand geht, steht ihr Name daneben ----
+zentral("$dir/patienten", static function (string $v): void {
+    $max = (int)$v::nachPatientennummer('4711')['rid'];
+    $v::auskunftSpeichern($max, 0, ['name' => 'Tanja Beispiel', 'art' => 'kind', 'telefon' => '0175 1112220', 'umfang' => 'alles'], 'Test');
+    $v::auskunftWiderrufen($max, $v::auskunftSpeichern($max, 0, ['name' => 'Wilma Weg', 'art' => 'kind', 'telefon' => '0175 1112221'], 'Test'), 'Test');
+    $v::auskunftSpeichern($max, 0, ['name' => 'Paula Beispiel', 'art' => 'ehe', 'telefon' => '0170 1234567'], 'Test');
+});
+$t = $neu(['art' => 'rezept', 'text' => 'Ramipril 5 mg', 'telefon' => '0175 1112220']);
+$x = Sofort::angebote($anna, $eins($t));
+check($x['sofort'] === null && $x['karte'] !== '' && $x['termin'] !== '' && str_contains($x['wem'], 'Tanja Beispiel'), 'Tochter ruft an: kein Versand mit einem Klick: ' . json_encode($x, JSON_UNESCAPED_UNICODE));
+$h = $html($anna, $t);
+check(!str_contains($h, 'vorgang-sofort') && substr_count($h, 'Die Nummer gehört Tanja Beispiel') === 4, 'an jeder Stelle mit dieser Nummer steht, wem sie gehört: ' . substr_count($h, 'Die Nummer gehört Tanja Beispiel'));
+$w = $neu(['art' => 'rezept', 'text' => 'Ramipril 5 mg', 'telefon' => '0175 1112221']);
+$x = Sofort::angebote($anna, $eins($w));
+check($x['sofort'] === null && $x['karte'] === '' && $x['termin'] === '' && $x['nicht'] === '', 'widerrufen: gar keine fertige Nachricht dorthin');
+wirft(fn() => Sofort::karte($anna, $w, 0), 'auch nicht über einen alten Knopf', 'früheren Auskunftsperson');
+$h = $html($anna, $w);
+check(str_contains($h, 'einer früheren Auskunftsperson') && preg_match('/name="an" value=""/', $h) === 1, 'das Feld ist nicht mit ihrer Nummer vorbelegt');
+$g = $neu(['art' => 'rezept', 'text' => 'Ramipril 5 mg']);
+check(($x = Sofort::angebote($anna, $eins($g)))['sofort'] !== null && $x['wem'] === '' && !str_contains($html($anna, $g), 'Die Nummer gehört'), 'eigene Nummer des Patienten (auch wenn die Ehefrau sie mitbenutzt): wie bisher');
+$o = $neu(['art' => 'rezept', 'text' => 'x', 'name' => 'Unbekannt Verstanden', 'geburtsdatum' => '', 'telefon' => '0175 1112220']);
+check(str_contains(Sofort::angebote($anna, $eins($o))['wem'], 'Tanja Beispiel'), 'auch ohne zugeordneten Patienten');
+foreach ([$t, $w, $g, $o] as $id) Vorgaenge::verschieben($id, 'papierkorb');
+
 // Keine Namen und Nummern in Adressen der Seite und in den Hinweisen für die Startseite
 $o = $web('/telefon/?bereich=neu', 'anna', 'vorgaenge,waehlen')[2];
 check(preg_match('/(href|action)="[^"]*(Mustermann|Probe|0170|1234567)/', $o) === 0, 'keine Patientendaten in Adressen');

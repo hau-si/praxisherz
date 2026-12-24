@@ -455,6 +455,9 @@ $mailRein($rId, ['email' => 'rechnung@example.org', 'vorname' => '', 'nachname' 
 Vorgaenge::einsammeln();
 check(Vorgaenge::ort($rId) === 'offen', 'neue E-Mail liegt offen');
 @mkdir("$dir/austausch-dok/zurueck", 0770, true);
+file_put_contents("$dir/austausch-dok/zurueck/$rId.json", json_encode(['kennung' => $rId, 'ab' => time() + 17]));
+Vorgaenge::einsammeln();
+check(Vorgaenge::ort($rId) === 'offen' && is_file("$dir/austausch-dok/zurueck/$rId.json"), 'in Dokumente eben erledigt: erst abholen, wenn „Rückgängig“ dort vorbei ist');
 file_put_contents("$dir/austausch-dok/zurueck/$rId.json", json_encode(['kennung' => $rId]));
 file_put_contents("$dir/austausch-dok/zurueck/$mId.json", json_encode(['kennung' => $mId]));
 file_put_contents("$dir/austausch-dok/zurueck/x.json", '{"kennung": "20261126_091400_000001"}');

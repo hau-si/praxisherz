@@ -23,6 +23,13 @@ final class Uebersicht {
         try { return $v ? $v::sicher($patient) : null; } catch (\PDOException) { return null; }
     }
 
+    /** Nummer aus dem Verzeichnis für die neue Aufgabe, zuerst ein Handy: Ohne sie gäbe es am Anliegen weder „Zurückrufen“ noch „SMS: Rezept ist fertig“, „Karte fehlt“ oder „Nicht erreicht“. */
+    private static function rufnummer(array $e): string {
+        $alle = array_values(array_filter(array_map('strval', [$e['handy'] ?? '', ...(array)($e['telefone'] ?? [])]), static fn(string $n): bool => preg_match('/^\+?[0-9 ()\/.-]{3,30}$/D', $n) === 1));
+        foreach ($alle as $n) if (Vorgaenge::handynummer($n) !== '') return $n;
+        return $alle[0] ?? '';
+    }
+
     // ---- Zeilen -----------------------------------------------------------------------------------------------------
     /** Kurzes Wort für die Art; nie Inhalt. */
     public static function titel(array $v): string {
@@ -196,7 +203,7 @@ final class Uebersicht {
             $alle = self::gemerkt();
             $marke = hash('sha256', $k->benutzer() . '|' . $sendung);
             if (isset($alle[$marke])) return $alle[$marke];
-            $id = Vorgaenge::anlegen($k, ['art' => $art, 'text' => $text, 'nummer' => (string)$e['nummer'], 'patient' => $e, 'aufgabe' => true]);
+            $id = Vorgaenge::anlegen($k, ['art' => $art, 'text' => $text, 'telefon' => self::rufnummer($e), 'nummer' => (string)$e['nummer'], 'patient' => $e, 'aufgabe' => true]);
             try {
                 if ($arzt !== '') Vorgaenge::ruecksprache($k, $id, $arzt, $k->personen(), 'Bis ' . Wiedervorlage::datumKurz($wann) . ': ' . $text);
                 else Wiedervorlage::setzen($k, $id, ['wann' => $wann, 'fuer' => $fuer], true);

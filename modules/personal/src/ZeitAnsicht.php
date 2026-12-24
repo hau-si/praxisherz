@@ -671,10 +671,12 @@ final class ZeitAnsicht {
     public static function hinweise(?array $m): array {
         if (!Zeiten::an()) return [];
         $out = [];
+        $selbst = 0;                                  // Person, deren eigene fehlende Abmeldung schon dasteht: nicht noch einmal unter „Bei 1 Person …“
         if ($m && (int)$m['zeit'] === 1) {
             $s = Zeiten::stand((int)$m['id']);
             if ($l = Stempelluecken::offene($m, self::r('zeiten'))) {
                 $geht = in_array('geht', array_column($l, 'art'), true);
+                if ($geht) $selbst = (int)$m['id'];
                 $out[] = ['titel' => $geht ? 'Abmeldung fehlt' : 'Arbeitszeit fehlt', 'text' => Stempelluecken::text($l[0]) . (count($l) > 1 ? ' Dazu ' . (count($l) - 1) . (count($l) === 2 ? ' weiterer Tag.' : ' weitere Tage.') : ''), 'marke' => 'bestätigen', 'stufe' => $geht ? 'err' : 'warn', 'zahl' => count($l),
                     'link' => Ansicht::u('/') . '#luecken'];
             } elseif (($v = $s['vergessen']) && !Zeiten::selbstErlaubt((string)$v['tag']) && !self::r('zeiten')) {
@@ -702,7 +704,7 @@ final class ZeitAnsicht {
                 'link' => Ansicht::u('/team', ['ansicht' => 'zeiten']) . '#freigabe'];
             $st = Speicher::pdo()->prepare('SELECT id, mitarbeiter, tag FROM zeiten WHERE geht = 0 AND geloescht = 0 AND kommt < CAST(? AS INTEGER) ORDER BY kommt DESC');
             $st->execute([Zeiten::jetzt() - Zeiten::OFFEN_MAX]);
-            $offen = $st->fetchAll();
+            $offen = array_values(array_filter($st->fetchAll(), static fn(array $z): bool => (int)$z['mitarbeiter'] !== $selbst));
             $n = count(array_unique(array_column($offen, 'mitarbeiter')));
             if ($n > 0) $out[] = ['titel' => $n === 1 ? 'Bei 1 Person fehlt eine Abmeldung' : 'Bei ' . $n . ' Personen fehlt eine Abmeldung', 'text' => 'Zeiterfassung: bitte nachtragen lassen oder korrigieren.', 'marke' => 'Zeiten', 'stufe' => 'warn', 'zahl' => $n,
                 'link' => count($offen) === 1 ? self::eintragLink((int)$offen[0]['mitarbeiter'], (string)$offen[0]['tag'], (int)$offen[0]['id']) : Ansicht::u('/team', ['ansicht' => 'zeiten'])];

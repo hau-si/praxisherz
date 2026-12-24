@@ -500,6 +500,7 @@ try {
                     $weiterMitRueck($heim($base . '/'), Rueck::merken('erledigt', $vorher, $wer, $zurueck));
                 case 'oeffnen':
                     Dokumente::oeffnen($id, $wer['name']);
+                    if ($istMail($id)) Mailarchiv::telefonDoch($id);
                     dk_weiter($bleib($base . '/?id=' . $id), 'geoeffnet');
                 case 'papierkorb':
                     $vorher = Rueck::stand([$id]);
@@ -510,6 +511,7 @@ try {
                     dk_weiter(str_starts_with($z['ziel'], $base . '/') ? $z['ziel'] : $zurueck, $z['rest'] > 0 ? 'rueck-teil' : 'rueck');
                 case 'wiederherstellen':
                     Dokumente::wiederherstellen($id, $wer['name']);
+                    if ($istMail($id)) Mailarchiv::telefonDoch($id);
                     dk_weiter($bleib($base . '/?bereich=papierkorb'), 'wieder');
                 case 'loeschen':
                     Dokumente::loeschen($id);

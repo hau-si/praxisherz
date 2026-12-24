@@ -403,7 +403,7 @@ Neben `hinweise` darf jedes Modul diese freiwilligen Felder liefern (ältere Bas
 - `laeuft`: ein Wort für die Zeile „Telefon, Sicherung und Server laufen“, nur solange der Dienst des Moduls wirklich läuft. Nur bei `?team=1` prüfen
   (das fragt die Startseite), nicht auf jeder Seite. Bisher: Telefon.
 
-Ein Hinweis mit `"vorrang": true` (nur zusammen mit `err`) steht unter „Jetzt wichtig“ vor allen anderen Hinweisen. Nur für das, was einen Patienten gefährden kann (Fragebogen: Warnzeichen).
+Ein Hinweis mit `"vorrang": true` (nur zusammen mit `err`) steht unter „Jetzt wichtig“ vor allen anderen Zeilen, auch vor den Störungen der Basis. Nur für das, was einen Patienten gefährden kann (Fragebogen: Warnzeichen; Telefon: Anrufe kommen nicht an).
 
 ### Aufträge und Nachrichten im Team: Feld `auftraege`
 
@@ -1022,7 +1022,8 @@ Im selben Austauschordner `dokumente_telefon`:
   zusätzlich `viren` (Namen befallener, gelöschter Anhänge).
 - `zurueck/<Kennung>.json` (Dokumente → Telefon, seit Dokumente beta.54/Telefon beta.158): `{kennung}` – die E-Mail wurde im E-Mail-Archiv
   von Dokumente in einen Ordner gelegt. Das Telefon legt das Anliegen in den Papierkorb, aber nur, solange es unberührt ist (Stand „Neu“,
-  kein Kommentar, keine Antwort, keine Wiedervorlage, kein gewählter Patient). Nie für Spam (`_mails-`). Behält das Telefon das
+  kein Kommentar, keine Antwort, keine Wiedervorlage, kein gewählter Patient). Nie für Spam (`_mails-`). Freiwillig `ab` (Unixzeit, höchstens
+  120 Sekunden voraus): vorher lässt das Telefon die Datei liegen, Dokumente löscht sie bei „Rückgängig“ wieder. Behält das Telefon das
   Anliegen, meldet es `mail-stand` mit `bleibt`; solange die Datei liegt, gilt die E-Mail in Dokumente weiter als Anliegen. `spam-lernen` verschiebt seit Dokumente beta.55 auch
   die archivierte E-Mail zwischen Eingang und Ordner „Spam“.
 - `mail-stand/<Kennung>-<8 Hex>.json` (Telefon → Dokumente, seit Dokumente beta.54/Telefon beta.158): `{kennung, stand, zeit, name, text}` mit

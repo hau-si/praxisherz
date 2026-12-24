@@ -8,6 +8,7 @@
 - **Praxis geschlossen – wissen es alle?** Unter Praxis → Öffnungszeiten steht an jeder Schließung, ob Telefonansage, Homepage und Google sie schon kennen, mit „Anhören“ und „Beheben“.
 - **Telefon ausgefallen** und **Warnzeichen im Fragebogen** stehen auf der Startseite ganz oben.
 - „Rückgängig“ auch nach „Erledigt“ in Telefon und Dokumente.
+- **Fehler behoben:** Die Startseite zeigte höchstens zwölf Hinweise je Modul; weitere fielen still weg.
 - **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh` (neue Verbindungen für Homepage und Dokumente, geänderte Dienste).
 - Dazu Dokumente 0.1.0-beta.79, Fragebogen 0.1.0-beta.108, Homepage 0.1.0-beta.56, Kasse 2.3.4-beta.161, Personal 0.1.0-beta.73, Aufgaben 0.1.0-beta.54,
   Telefon 0.1.0-beta.207. Nichts davon auf der VM geprüft.

@@ -135,9 +135,16 @@ $m = Mailarchiv::aufnehmen(['kennung' => date('Ymd_His') . '_mail-0123456789ab',
 $vor = Rueck::stand([$m]);
 Mailarchiv::verschieben($m, 'erledigt', 'Anna Muster');
 check(count(glob("$dir/fax/zurueck/*.json") ?: []) === 1, 'Telefon soll das Anliegen zurücknehmen');
+$w = json_decode((string)file_get_contents(glob("$dir/fax/zurueck/*.json")[0]), true);
+check(($w['ab'] ?? 0) >= time() + $k->rueckSekunden() && $w['ab'] <= time() + 120, 'aber erst, wenn „Rückgängig“ vorbei ist: sonst läge es dort schon im Papierkorb');
 $rg = Rueck::merken('erledigt', $vor, $anna, '/dokumente/emails?id=' . $m);
 Rueck::zurueck($rg, $anna);
 check(Dokumente::eins($m)['status'] === 'offen' && Mailarchiv::mail(Dokumente::eins($m))['telefon'] === 'offen' && glob("$dir/fax/zurueck/*.json") === [], 'E-Mail zurück, das Telefon behält sein Anliegen');
+foreach (['erledigt', 'papierkorb', (string)Mailarchiv::fest('rechnungen')] as $z) {
+    Mailarchiv::verschieben($m, $z, 'Anna Muster');
+    Mailarchiv::verschieben($m, (string)Mailarchiv::fest('eingang'), 'Anna Muster');
+    check(glob("$dir/fax/zurueck/*.json") === [] && Mailarchiv::mail(Dokumente::eins($m))['telefon'] === 'offen', "$z und gleich zurück in den Eingang: das Telefon behält sein Anliegen");
+}
 Mailarchiv::verschieben($m, 'papierkorb', 'Anna Muster');
 
 // --- Wartezeit beim Arzt: Marke, Hinweis höchstens einmal am Tag und nur an Praxistagen ---

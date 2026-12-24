@@ -109,7 +109,7 @@ final class Stempelluecken {
         $woche = [];
         $out = [];
         for ($d = $bis; $d >= $von; $d = Zeiten::plus($d, -1)) {
-            if (isset($weg[$d])) continue;
+            if (isset($weg[$d]) || Dienst::geschlossen($d) !== '') continue;      // Praxis zu: Dort fehlt niemand, auch wenn der Dienst noch im Plan steht
             $mo = Zeiten::montag($d);
             if (!isset($woche[$mo])) {
                 $woche[$mo] = Dienst::veroeffentlicht($mo) ? (Dienst::wochenDienste($mo)[$ma] ?? []) : [];
