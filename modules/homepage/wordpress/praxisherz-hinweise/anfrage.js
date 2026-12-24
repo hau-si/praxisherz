@@ -1300,10 +1300,11 @@
   /**
    * Link lesen: 22 Zeichen Code (SMS vor 0.18.0), dahinter 3 Zeichen Zeit und 1 Zeichen Nummer der Terminart, dahinter „n“, wenn die Praxis abgesagt hat und der
    * Patient eine neue Zeit wählen soll. beginn 0 = keine Zeit im Link, code '' = kein brauchbarer Link. Von den möglichen Zeiten gilt die, die jetzt am nächsten liegt.
+   * Manche SMS-Apps nehmen ein Zeichen dahinter mit in den Link oder schneiden ihn ab. Der Code zählt dann trotzdem: Sonst sähe die Absage gelungen aus und käme nie an.
    */
   function linkLesen(hash, jetzt) {
-    var m = String(hash || '').match(/^#([A-Za-z0-9_-]{22})(?:([A-Za-z0-9_-]{3})([A-Za-z0-9_-])(n?))?$/);
-    if (!m || !m[2]) return {code: m ? m[1] : '', beginn: 0, nr: 0, neu: false};
+    var text = String(hash || ''), m = text.match(/^#([A-Za-z0-9_-]{22})([A-Za-z0-9_-]{3})([A-Za-z0-9_-])(n?)(?![A-Za-z0-9_-])/);
+    if (!m) return {code: (text.match(/^#([A-Za-z0-9_-]{22})/) || ['', ''])[1], beginn: 0, nr: 0, neu: false};
     var w = m[2].split('').reduce(function (s, c) { return s * 64 + Z64.indexOf(c); }, 0);
     var runde = Math.round(((jetzt - LINK_AB) / LINK_SCHRITT - w) / LINK_RUND);
     return {code: m[1], beginn: LINK_AB + (w + runde * LINK_RUND) * LINK_SCHRITT, nr: Z64.indexOf(m[3]), neu: m[4] === 'n'};
@@ -1320,11 +1321,20 @@
 
   function linkEinrichten(seite) {
     var l = linkLesen(location.hash, Date.now() / 1000), ziel = seite.querySelector('.ph-l-ansicht');
+    if (ziel && location.hash.length < 2) {
+      // Neu geladen, nachdem alles erledigt war, oder die Adresse ohne den Teil hinter „#“: Hier gibt es nichts abzusagen
+      seite.querySelector('.ph-ab-frage').hidden = true;
+      ziel.appendChild(el('h1', '', 'Ihr Termin'));
+      ziel.appendChild(el('p', 'ph-l-satz', 'Bitte öffnen Sie den Link aus unserer letzten SMS.'));
+      ziel.hidden = false;
+      window.addEventListener('hashchange', function () { location.reload(); });
+      return;
+    }
     if (!l.beginn || !ziel || !krypto || !krypto.subtle || typeof Intl === 'undefined') { absageEinrichten(seite); return; }
     var route = seite.getAttribute('data-route') || '', telefon = seite.getAttribute('data-telefon') || '', kontakt = seite.getAttribute('data-kontakt') || '';
     var vorrat = ticketVorrat(route), frei = null, geladen = 0, ansicht = '', auffrischen = null, sendet = false, vergeben = {};
     var absage = {art: 'absage', buchung: kennung(), code: l.code};
-    var wache = false, still = null, zurueckZu = null;
+    var wache = false, still = null, zurueckZu = null, leise = false;
     var jetzt = function () { return frei ? frei.jetzt + (Date.now() - geladen) / 1000 : Date.now() / 1000; };
     var regel = function () { return regelZu(frei, l.nr); };
     var wann = function (sek) { return satzZeit(sek, regel().a); };
@@ -1342,7 +1352,7 @@
 
     /** Ansicht zeigen. zurueck = Ansicht davor (null: erste). auffrischen = was zu tun ist, wenn neue Zeiten geladen sind. */
     var zeigen = function (name, titel, teile, zurueck, frisch) {
-      var erste = ansicht === '', h = el('h1', '', titel);
+      var erste = ansicht === '', h = el('h1', '', titel), bleibt = leise && ansicht === name, hoehe = window.pageYOffset, dabei = ziel.contains(document.activeElement);
       ansicht = name;
       zurueckZu = zurueck || null;
       auffrischen = frisch || null;
@@ -1352,8 +1362,8 @@
       seite.querySelector('.ph-l-fuss').hidden = !!ziel.querySelector('a[href^="tel:"]') || !telefon;     // die Nummer steht dann schon als Taste da
       if (zurueck) wacheAn(); else if (name === 'termin' || name === 'zeit') wacheAus(function () {});
       if (erste) return;
-      window.scrollTo(0, 0);
-      h.focus({preventScroll: true});
+      window.scrollTo(0, bleibt ? hoehe : 0);          // von selbst nachgeladen: Wer gerade eine Zeit sucht, bleibt an seiner Stelle
+      if (!bleibt || dabei) h.focus({preventScroll: true});
     };
     var taste = function (klasse, text, tun) { var b = el('button', klasse, text); b.addEventListener('click', tun); return b; };
     var tasten = function (l) { var d = el('div', 'ph-t-tasten'); l.forEach(function (t) { if (t) d.appendChild(t); }); return d; };
@@ -1363,14 +1373,15 @@
 
     var laden = async function () {
       try { var j = await holen(route + '/termin/frei'); if (!j || j.ok !== true || !Array.isArray(j.zeiten)) throw new Error('Antwort'); frei = j; geladen = Date.now(); } catch (e) { if (Date.now() - geladen > BEHALTEN) frei = null; }
-      if (auffrischen && !sendet) auffrischen();
+      if (auffrischen && !sendet) { leise = true; try { auffrischen(); } finally { leise = false; } }
     };
     /** Zeiten zur Wahl; ohne die bisherige und ohne solche, die gerade ein anderer genommen hat. */
     var zeiten = function () { return (zeitenZu(frei, l.nr) || []).filter(function (z) { return !vergeben[z.platz] && (l.neu || z.beginn !== l.beginn); }); };
 
     // ---- Ansicht 1: Ihr Termin ----
     var termin = function () {
-      if (l.beginn <= jetzt()) { zeigen('termin', 'Dieser Termin ist vorbei.', []); return; }
+      // Geht die Uhr des Handys falsch, stellt die Uhrzeit der Homepage es gleich danach richtig
+      if (l.beginn <= jetzt()) { zeigen('termin', 'Dieser Termin ist vorbei.', [], null, function () { if (l.beginn > jetzt()) termin(); else if (frei) auffrischen = null; }); return; }
       var andere = taste('ph-t-haupt', 'Bitte warten …', function () { fragen('zeit', andere); }), nicht = el('p', 'ph-l-satz', 'Andere Zeit? Bitte rufen Sie uns an.');
       var nein = taste('ph-t-zweit', 'Absagen', function () { fragen('absagen', nein); });
       var vor = el('p', 'ph-t-vorb'), wort = gross('', l.beginn);
@@ -1387,7 +1398,7 @@
         ziel.querySelector('h1').textContent = regel().a ? 'Wir rufen Sie an' : 'Ihr Termin';
       };
       zeigen('termin', 'Ihr Termin', [wort, vor, nicht, tasten([andere, nein, kalenderTaste(l.beginn)]),
-        el('p', 'ph-t-klein', 'So stand es in unserer SMS. Haben wir den Termin danach geändert, gilt unsere letzte SMS.')], null, function () { fuellen(true); });
+        el('p', 'ph-t-klein', 'So stand es in unserer SMS. Haben wir den Termin danach geändert oder abgesagt, gilt unsere letzte SMS.')], null, function () { fuellen(true); });
       fuellen(bereit);
     };
     var bereit = false;       // die erste Antwort ist da (auch eine gescheiterte)

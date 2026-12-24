@@ -384,6 +384,16 @@ $aus = array_count_values(prozesse(array_map(fn($i) => ['buchen', kennung(), $ue
 $n = zahl("SELECT COUNT(*) FROM wp_praxisherz_termin WHERE platz <> ''");
 check(!isset($aus['zu']) && ($aus['ok'] ?? 0) === $n && $n >= 1 && $n <= 2 && stimmig($ueber) && zahl('SELECT COUNT(*) FROM wp_praxisherz_termin_zelle') === 3 * $n, 'überlappende Zeiten: ' . json_encode($aus));
 
+// die Datenbank bricht wegen gegenseitigen Wartens ab: dreimal hintereinander merkt der Patient nichts davon, danach „geht gerade nicht“ ohne Rest
+$wpdb->query("CREATE TRIGGER stau BEFORE INSERT ON wp_praxisherz_termin_zelle FOR EACH ROW BEGIN IF @stau > 0 THEN SET @stau = @stau - 1; SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213; END IF; END");
+foreach ([3 => '', 4 => 'zu'] as $mal => $soll) {
+    leeren();
+    abgleich($ueber);
+    $wpdb->query("SET @stau = $mal");
+    check(praxisherz_termin_speichern(kennung(), $ueber[0]['platz'], paket(), time()) === $soll && zahl('SELECT @stau') === 0 && stimmig($ueber) && zahl("SELECT COUNT(*) FROM wp_praxisherz_termin WHERE platz <> ''") === ($soll === '' ? 1 : 0), $mal . ' Abbrüche hintereinander');
+}
+$wpdb->query('DROP TRIGGER stau');
+
 // ---- Buchen gegen Abgleich: Was der Praxisserver holt, wird nie zugleich gebucht ----
 leeren();
 $an = "$ordner/an";

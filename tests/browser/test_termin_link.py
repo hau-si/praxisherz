@@ -34,10 +34,11 @@ class Link(basis.Akuttermin):
         t['regeln']['3'].update(regel)
         return self.angebot(zeiten, buchen, arten, zeigen=zeigen, texte={**basis.TEXTE, **t, **(texte or {})})
 
-    def oeffnen(self, pfad, breite=390, **mehr):
-        """Uhr des Geräts auf das angezeigte Jetzt; verschlüsselte Pakete im Klartext mitlesen, Verstöße gegen die Regeln der Seite (CSP) sammeln."""
+    def oeffnen(self, pfad, breite=390, falsch=0, **mehr):
+        """Uhr des Geräts auf das angezeigte Jetzt; verschlüsselte Pakete im Klartext mitlesen, Verstöße gegen die Regeln der Seite (CSP) sammeln.
+        falsch = um so viele Sekunden geht die Uhr des Geräts vor."""
         neu = self.browser.new_context
-        anfang = f"""(() => {{ const D = Date, d = {basis.ANZEIGE * 1000} - D.now(); window.Date = class extends D {{
+        anfang = f"""(() => {{ const D = Date, d = {(basis.ANZEIGE + falsch) * 1000} - D.now(); window.Date = class extends D {{
                 constructor(...a) {{ if (a.length) super(...a); else super(D.now() + d); }}
                 static now() {{ return D.now() + d; }} }};
             window.klar = []; const e = SubtleCrypto.prototype.encrypt;
@@ -360,6 +361,86 @@ class Link(basis.Akuttermin):
         self.assertEqual(laeufe[0], laeufe[1])
         self.assertEqual(laeufe[0][1], [10944])
         self.kontext = None
+
+    def test_beschaedigter_link_und_neu_laden(self):
+        """Zeichen hinter dem Link oder abgeschnitten: Der Code kommt trotzdem an. Neu geladen nach dem Ende: keine zweite Absage zu einem Termin, den die Seite nicht kennt."""
+        self.einrichten()
+        ganz = link('2027-01-20T09:10')
+        s = self.oeffnen(ganz + '.')
+        basis.expect(s.locator('.ph-l-wann')).to_contain_text('Mittwoch, 20. Januar um 09:10')
+        self.kontext.close()
+        s = self.oeffnen(ganz[:-1])
+        self.ueberschrift(s, 'Möchten Sie den Termin aus unserer SMS absagen?')
+        s.get_by_role('button', name='Ja, absagen').click()
+        basis.expect(s.get_by_text('Danke. Falls der Termin noch bestand, ist er abgesagt.')).to_be_visible(timeout=30000)
+        self.assertEqual([x['code'] for x in self.pakete(s)], [CODE])
+        s.reload()
+        self.ueberschrift(s, 'Ihr Termin')
+        basis.expect(s.get_by_text('Bitte öffnen Sie den Link aus unserer letzten SMS.')).to_be_visible()
+        self.assertEqual(s.locator('button:visible').count(), 0)
+        basis.expect(s.locator('.ph-l-fuss a')).to_be_visible()
+        self.bild(s, '15-ohne-link-390')
+        with s.expect_navigation(wait_until='load'):
+            s.evaluate(f"location.hash = '{ganz[4:]}'")
+        basis.expect(s.locator('.ph-l-wann')).to_contain_text('Mittwoch, 20. Januar um 09:10')
+
+    def test_uhr_des_geraets_falsch(self):
+        self.einrichten()
+        # drei Tage vor: erst „vorbei“, mit der Uhrzeit der Homepage richtig; zwei Tage nach: umgekehrt
+        s = self.oeffnen(link('2027-01-13T10:40'), falsch=3 * 86400)
+        self.ueberschrift(s, 'Ihr Termin')
+        basis.expect(s.get_by_role('button', name='Andere Zeit wählen')).to_be_enabled()
+        self.kontext.close()
+        s = self.oeffnen(link('2027-01-11T10:40'), falsch=-2 * 86400)
+        self.ueberschrift(s, 'Dieser Termin ist vorbei.')
+
+    def test_liste_bleibt_stehen(self):
+        """Neue Zeiten kommen von selbst dazu, ohne dass die Seite beim Suchen nach oben springt."""
+        viele = [basis.ab(f'2027-01-{t}T{h:02d}:{m:02d}') for t in (13, 14, 15) for h in (8, 9) for m in range(0, 60, 5)]
+        self.einrichten(viele)
+        s = self.oeffnen(link('2027-01-20T09:10'), nachladen=700)
+        s.get_by_role('button', name='Andere Zeit wählen').click()
+        s.evaluate('scrollTo(0, 900)')
+        vorher = s.evaluate('scrollY')
+        self.assertGreater(vorher, 800)
+        self.einrichten(viele + [basis.ab('2027-01-15T10:00')])
+        basis.expect(s.get_by_role('button', name='Freitag, 15. Januar, 10:00 Uhr')).to_be_attached()
+        self.assertEqual(s.evaluate('scrollY'), vorher)
+        self.assertEqual(s.locator('h1:visible').count(), 1)
+
+    def test_doppelt_getippt_und_zwei_fenster(self):
+        self.einrichten()
+        s = self.oeffnen(link('2027-01-20T09:10'))
+        zweites = self.kontext.new_page()
+        zweites.goto(self.url + link('2027-01-20T09:10'))
+        for x in (s, zweites):
+            x.get_by_role('button', name='Andere Zeit wählen').click()
+        s.get_by_role('button', name='Diesen nehmen').click()
+        s.get_by_role('button', name='Auf diese Zeit verschieben').dblclick()
+        s.go_back()       # während des Sendens: bleibt auf der Seite
+        self.ueberschrift(s, 'Wir haben Ihren Wunsch bekommen.')
+        self.assertEqual(len(self.angebot(basis.ZEITEN)['pakete']), 1)
+        self.assertEqual(len(self.pakete(s)), 1)
+
+    def test_lange_texte_schmales_handy(self):
+        lang = 'Bitte bringen Sie Ihre Versichertenkarte, den Medikationsplan und Ihr Blutdruckmessgerätebedienungsanleitungsheftchen mit und kommen Sie bitte nüchtern in die Praxis.'[:160]
+        self.einrichten(vor=lang, text=('Donaudampfschifffahrtsgesellschaftskapitänspatentprüfungsausschuss ' * 5)[:300])
+        s = self.oeffnen(link('2027-01-13T08:10'), 320)
+        basis.expect(s.get_by_role('button', name='Andere Zeit wählen')).to_be_enabled()
+        self.handlich(s)
+        s.get_by_role('button', name='Andere Zeit wählen').click()
+        self.handlich(s)
+        self.bild(s, '16-lange-texte-320')
+        s.get_by_role('button', name='Trotzdem verschieben').click()
+        self.handlich(s)
+        self.kontext.close()
+        s = self.oeffnen('/termin/', 320)
+        self.bis_angaben(s)
+        self.ausfuellen(s)
+        s.locator('.ph-t-buchen').click()
+        basis.expect(s.locator('.ph-t-fertig .ph-t-vorb')).to_be_visible(timeout=30000)
+        self.assertTrue(s.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+        self.bild(s, '17-fertig-lang-320')
 
     def test_handykalender(self):
         self.einrichten()

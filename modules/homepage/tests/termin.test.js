@@ -64,7 +64,13 @@ for (const tage of [0, 1, 400, 900, 911, 2000]) for (const weg of [-400, -1, 0, 
   assert.strictEqual(a.linkLesen('#' + CODE + zusatz(b, 7), b - weg * 86400).beginn, b, tage + ' Tage, gelesen ' + weg + ' Tage vorher');
 }
 assert.deepStrictEqual(a.linkLesen('#' + CODE, 1.8e9), {code: CODE, beginn: 0, nr: 0, neu: false}, 'frühere SMS: nur der Code');
-for (const h of ['', '#', '#quatsch', '#' + CODE + 'A', '#' + CODE + 'AAA', '#' + CODE + 'AAAAA', '#' + CODE + 'AAAAnn', '#' + CODE + 'AA%A', '#' + CODE + 'AAAA\n', CODE + 'AAAA', undefined]) assert.deepStrictEqual(a.linkLesen(h, 1.8e9), {code: '', beginn: 0, nr: 0, neu: false}, 'kein Link: ' + h);
+for (const h of ['', '#', '#quatsch', '#' + CODE.slice(1), '# ' + CODE, CODE + 'AAAA', undefined]) assert.deepStrictEqual(a.linkLesen(h, 1.8e9), {code: '', beginn: 0, nr: 0, neu: false}, 'kein Link: ' + h);
+// Die SMS-App nimmt ein Zeichen dahinter mit: Der Link gilt trotzdem ganz
+for (const l of B.links) for (const dahinter of ['.', ',', ')', '…', '%20', ' Ihre Praxis', '\n', '&x=1']) {
+  assert.deepStrictEqual(a.linkLesen(l.link.slice(l.link.indexOf('#')) + dahinter, l.jetzt), {code: 'AbCdEfGhIjKlMnOpQrSt-_', beginn: l.beginn, nr: l.nr, neu: l.neu}, l.link + dahinter);
+}
+// abgeschnitten oder verdorben: Der Code bleibt, damit eine Absage ankommt; Tag und Uhrzeit werden nicht geraten
+for (const h of ['A', 'AAA', 'AAAAA', 'AAAAnn', 'AA%A', '.', '.AAAA']) assert.deepStrictEqual(a.linkLesen('#' + CODE + h, 1.8e9), {code: CODE, beginn: 0, nr: 0, neu: false}, 'nur der Code: ' + h);
 // Fristen
 const f = {...B.texte, zeiten: [{platz: '1.1', beginn: 1, ende: 2}]}, t0 = B.links[0].beginn;
 assert(a.darfVerschieben(f, 3, t0, t0 - 3600) && !a.darfVerschieben(f, 3, t0, t0 - 3599), 'bis eine Stunde vorher');

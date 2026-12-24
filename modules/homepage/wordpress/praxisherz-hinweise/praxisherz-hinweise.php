@@ -1430,11 +1430,11 @@ function praxisherz_termin_offen(): int {
     return (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$t} WHERE paket IS NOT NULL AND buchung <> %s", PRAXISHERZ_TERMIN_STAND));
 }
 
-/** Buchung oder Absage speichern; bei gegenseitigem Warten der Datenbank einmal wiederholen. */
+/** Buchung oder Absage speichern; bei gegenseitigem Warten der Datenbank bis zu dreimal wiederholen, zusammen höchstens so lange, wie der Browser wartet. */
 function praxisherz_termin_speichern(string $id, string $platz, array $paket, int $jetzt): string {
     global $wpdb;
     $wpdb->query('SET SESSION innodb_lock_wait_timeout = 4');   // üblich sind 50 Sekunden, so lange wartet kein Patient
-    for ($versuch = 0; $versuch < 2; $versuch++) {
+    for ($versuch = 0, $ende = microtime(true) + 6; $versuch < 4 && microtime(true) < $ende; $versuch++) {
         $g = praxisherz_termin_versuch($id, $platz, $paket, $jetzt);
         if ($g === 'doppelt') return praxisherz_termin_gespeichert($id) === $platz ? '' : 'zu';
         if ($g !== 'nochmal') return $g;
