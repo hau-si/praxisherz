@@ -10,7 +10,7 @@ stand: 24.12.2026
 ---
 Diese Anleitung richtet einen Rechner mit Grafikkarte ein, der für Praxisherz Texte zusammenfasst und Aufnahmen in Text umwandelt. Alles bleibt im Haus. Sie brauchen keine Programmierkenntnisse: Jeder Schritt besteht aus Befehlen zum Kopieren und einem Satz, woran Sie erkennen, dass er geklappt hat.
 
-**Was davon erprobt ist:** Die Karte RTX 3060 mit dem Programm Ollama und dem Modell Gemma 4 12B QAT läuft so in einer Praxis mit Praxisherz. Die Befehle unten sind aus den Anleitungen der Hersteller zusammengestellt und noch nicht als Ganzes auf einem Rechner mit Grafikkarte durchgespielt worden. Das gilt besonders für den Whisper-Dienst (Schritte 10 bis 12) und für das Wecken und Herunterfahren (Schritte 14 und 15). Kommt etwas anders als beschrieben: anhalten und unter [Fehlerhilfe](#fehlerhilfe) nachsehen.
+**Was davon erprobt ist:** Die Karte RTX 3060 mit 12 GB läuft so in einer Praxis mit Praxisherz: Ollama mit dem Modell Gemma 4 12B QAT für Texte und Whisper large-v3-turbo im Programm Speaches für Aufnahmen. Die Befehle unten sind aus den Anleitungen der Hersteller zusammengestellt und noch nicht als Ganzes auf einem Rechner mit Grafikkarte durchgespielt worden. Das gilt besonders für das Wecken und Herunterfahren (Schritte 14 und 15). Kommt etwas anders als beschrieben: anhalten und unter [Fehlerhilfe](#fehlerhilfe) nachsehen.
 
 ## Welche Karte, welches Modell
 
@@ -30,7 +30,7 @@ Die Textmodelle heißen Gemma 4 12B QAT und Gemma 4 26B A4B QAT und laufen beide
 
 **Vor dem Kauf:** Die RTX 3060 gibt es mit 8 und mit 12 GB Grafikspeicher. Nehmen Sie die mit 12 GB; 8 GB reichen für Modell und Whisper zusammen rechnerisch nicht. Auch mit 12 GB bleibt neben Whisper wenig Reserve.
 
-**Kosten und Lizenz:** Alle Programme und Modelle dieser Anleitung sind kostenlos und dürfen auch in einer Praxis genutzt werden (Ollama, whisper.cpp und Whisper: MIT-Lizenz, Gemma 4: Apache 2.0). Keines davon ist ein Medizinprodukt.
+**Kosten und Lizenz:** Alle Programme und Modelle dieser Anleitung sind kostenlos und dürfen auch in einer Praxis genutzt werden (Ollama, Speaches und Whisper: MIT-Lizenz, Gemma 4 und Docker: Apache 2.0). Keines davon ist ein Medizinprodukt.
 
 ## Einrichten Schritt für Schritt
 
@@ -155,13 +155,13 @@ In einer der letzten Zeilen steht „NVIDIA GPU installed.“ Steht dort „No N
 sudo mkdir -p /etc/systemd/system/ollama.service.d
 ```
 
-Den nächsten Kasten als Ganzes kopieren:
+Den nächsten Kasten als Ganzes kopieren. Haben Sie eine Karte mit 16 oder 24 GB, ersetzen Sie `8192` durch `16384`:
 
 ```bash
 sudo tee /etc/systemd/system/ollama.service.d/praxisherz.conf >/dev/null <<'ENDE'
 [Service]
 Environment="OLLAMA_HOST=0.0.0.0:11434"
-Environment="OLLAMA_CONTEXT_LENGTH=16384"
+Environment="OLLAMA_CONTEXT_LENGTH=8192"
 Environment="OLLAMA_KEEP_ALIVE=-1"
 Environment="OLLAMA_NUM_PARALLEL=1"
 Environment="OLLAMA_NO_CLOUD=1"
@@ -172,7 +172,7 @@ ENDE
 sudo systemctl daemon-reload && sudo systemctl restart ollama
 ```
 
-Was das bewirkt: Praxisherz erreicht Ollama über das Netz. Auch lange Arztbriefe passen in eine Anfrage; ohne diese Angabe nimmt Ollama bei Karten unter 24 GB nur kurze Texte an. Das Modell bleibt geladen, es läuft eine Anfrage nach der anderen, und die Internet-Dienste von Ollama sind aus.
+Was das bewirkt: Praxisherz erreicht Ollama über das Netz. `OLLAMA_CONTEXT_LENGTH` legt fest, wie viel Text in eine Anfrage passt. 8192 ist auf der Karte mit 12 GB in der Praxis getestet und reicht für die üblichen Arztbriefe; Praxisherz schickt je Dokument höchstens die ersten 14 000 Zeichen, das sind etwa fünf Seiten. Ohne diese Angabe nimmt Ollama bei Karten unter 24 GB nur kurze Texte an. Das Modell bleibt geladen, es läuft eine Anfrage nach der anderen, und die Internet-Dienste von Ollama sind aus.
 
 ```bash
 systemctl is-active ollama
@@ -212,104 +212,85 @@ Beim ersten Mal lädt das Modell, das kann eine Minute dauern. In der Antwort st
 ollama ps
 ```
 
-In der Zeile des Modells steht `100% GPU` und bei „CONTEXT“ `16384`.
+In der Zeile des Modells steht `100% GPU` und bei „CONTEXT“ `8192` (bei 16 und 24 GB `16384`).
 
-#### Whisper installieren
+#### Docker für Whisper vorbereiten
 
-Whisper wandelt Aufnahmen vom Telefon in Text um. Brauchen Sie das nicht, springen Sie zu Schritt 13.
+Whisper wandelt Aufnahmen vom Telefon in Text um. Brauchen Sie das nicht, springen Sie zu Schritt 13. Whisper läuft hier in dem freien Programm „Speaches“. Es kommt als fertiges Paket für Docker, so müssen Sie nichts von Hand zusammenstellen.
 
 ```bash
-sudo apt install -y whisper.cpp libggml0-backend-vulkan vulkan-tools curl
+sudo apt install -y docker.io curl gnupg
+```
+
+Damit Programme in Docker die Grafikkarte benutzen dürfen, brauchen Sie ein Zusatzpaket von NVIDIA. Die beiden nächsten Kästen tragen die Quelle dafür ein:
+
+```bash
+curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
 ```
 
 ```bash
-vulkaninfo --summary
-```
-
-In der Liste steht Ihre NVIDIA-Karte.
-
-#### Das Whisper-Modell laden
-
-```bash
-sudo install -d /opt/whisper-modelle
-```
-
-Für 12 und 24 GB die schnellere Turbo-Fassung (etwa 550 MB Download):
-
-```bash
-sudo curl -L --fail -o /opt/whisper-modelle/whisper.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
-```
-
-Oder für 16 GB das genauere Modell (etwa 3 GB Download):
-
-```bash
-sudo curl -L --fail -o /opt/whisper-modelle/whisper.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin
-```
-
-Prüfen Sie, ob die Datei vollständig ist:
-
-```bash
-sha1sum /opt/whisper-modelle/whisper.bin
-```
-
-Die lange Zahl am Anfang muss so lauten:
-
-| Modell | Zahl |
-|---|---|
-| Turbo (12 und 24 GB) | `e050f7970618a659205450ad97eb95a18d69c9ee` |
-| Genauer (16 GB) | `ad82bf6a9043ceed055076d0fd39f5f186ff8062` |
-
-#### Whisper als Dienst einrichten
-
-Ein eigener Benutzer, der sonst nichts darf:
-
-```bash
-sudo useradd -r -s /usr/sbin/nologin whisper
-```
-
-Den nächsten Kasten wieder als Ganzes kopieren:
-
-```bash
-sudo tee /etc/systemd/system/whisper-server.service >/dev/null <<'ENDE'
-[Unit]
-Description=Whisper-Dienst für Praxisherz
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-User=whisper
-Group=whisper
-SupplementaryGroups=video render
-ExecStart=/usr/bin/whisper-server --host 0.0.0.0 --port 8000 --inference-path /v1/audio/transcriptions -l de -m /opt/whisper-modelle/whisper.bin
-Restart=always
-RestartSec=3
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-
-[Install]
-WantedBy=multi-user.target
-ENDE
+curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
 ```
 
 ```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now whisper-server
+sudo apt update && sudo apt install -y nvidia-container-toolkit
 ```
-
-Nach etwa einer halben Minute prüfen:
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/
+sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker
 ```
 
-Sie sehen `200`. Sehen Sie danach nach, ob Whisper die Grafikkarte benutzt:
+Prüfen, ob Docker die Karte sieht:
 
 ```bash
-nvidia-smi
+sudo docker run --rm --gpus=all ubuntu nvidia-smi
 ```
 
-Unten in der Tabelle steht `whisper-server`, daneben Ollama.
+Sie sehen dieselbe Tabelle mit dem Namen Ihrer Karte wie in Schritt 3.
+
+#### Whisper starten
+
+Den passenden Kasten als Ganzes kopieren. Für Karten mit 12 und 24 GB die schnelle Turbo-Fassung:
+
+```bash
+sudo docker run --detach --restart unless-stopped --name whisper \
+  --network host --gpus=all \
+  --volume whisper-modelle:/home/ubuntu/.cache/huggingface/hub \
+  --env STT_MODEL_TTL=-1 --env LOG_LEVEL=info --env ENABLE_UI=false \
+  --env 'PRELOAD_MODELS=["deepdml/faster-whisper-large-v3-turbo-ct2"]' \
+  ghcr.io/speaches-ai/speaches:latest-cuda
+```
+
+Oder für Karten mit 16 GB das genauere Modell:
+
+```bash
+sudo docker run --detach --restart unless-stopped --name whisper \
+  --network host --gpus=all \
+  --volume whisper-modelle:/home/ubuntu/.cache/huggingface/hub \
+  --env STT_MODEL_TTL=-1 --env LOG_LEVEL=info --env ENABLE_UI=false \
+  --env 'PRELOAD_MODELS=["Systran/faster-whisper-large-v3"]' \
+  ghcr.io/speaches-ai/speaches:latest-cuda
+```
+
+Beim ersten Mal lädt Docker das Programm und danach das Modell, zusammen mehrere GB. Am Ende erscheint eine lange Zeichenfolge, das Modell lädt im Hintergrund weiter.
+
+Was das bewirkt: Whisper startet nach jedem Neustart von selbst und behält das Modell im Speicher, damit auch die erste Aufnahme schnell fertig ist.
+
+> **Wichtig:** Lassen Sie `--network host` stehen. In vielen Anleitungen steht stattdessen `-p 8000:8000` oder `--publish 8000:8000`. Damit umgeht Docker die Firewall aus Schritt 4, und jeder im Netz erreicht Whisper.
+
+#### Whisper prüfen
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+Sie sehen `{"message":"OK"}`. Kommt „Connection refused“, lädt das Modell noch: ein paar Minuten warten und noch einmal versuchen.
+
+```bash
+curl -s http://127.0.0.1:8000/v1/models
+```
+
+In der Antwort steht der Name des Modells aus dem letzten Schritt. Mit `nvidia-smi` sehen Sie es nach der ersten Aufnahme auch auf der Grafikkarte.
 
 #### Neustart ausprobieren
 
@@ -317,13 +298,19 @@ Unten in der Tabelle steht `whisper-server`, daneben Ollama.
 sudo reboot
 ```
 
-Nach zwei Minuten wieder anmelden und nachsehen (ohne Whisper steht in der zweiten Zeile `inactive`):
+Nach zwei Minuten wieder anmelden und nachsehen (ohne Whisper meldet er Docker als `inactive`):
 
 ```bash
-systemctl is-active ollama whisper-server
+systemctl is-active ollama docker
 ```
 
-Sie sehen zweimal `active`. Beide Programme starten also von selbst. Mit `nvidia-smi` sehen Sie, ob Whisper auch nach dem Neustart die Grafikkarte benutzt. Ollama steht dort erst nach der ersten Frage wieder.
+Sie sehen zweimal `active`. Für Whisper zusätzlich:
+
+```bash
+sudo docker ps
+```
+
+In der Zeile `whisper` steht unter „STATUS“ das Wort `Up`. Beide Programme starten also von selbst. Ollama lädt sein Modell erst bei der ersten Frage wieder.
 
 #### Wecken vorbereiten (freiwillig)
 
@@ -386,8 +373,8 @@ Das geht erst, wenn der Rechner in Praxisherz eingetragen ist (Abschnitt „In P
 | Art | Eigener oder anderer Server (OpenAI-kompatibel) | Eigener oder anderer Server (OpenAI-kompatibel) |
 | Adresse | `http://192.0.2.20:11434/v1` | `http://192.0.2.20:8000/v1` |
 | API-Schlüssel | leer | leer |
-| Modell für Texte | `gemma4:12b-it-qat` (24 GB: `gemma4:26b-a4b-it-qat`) | `whisper-1` (das Feld muss ausgefüllt sein) |
-| Modell für Aufnahmen | leer | `whisper-1` |
+| Modell für Texte | `gemma4:12b-it-qat` (24 GB: `gemma4:26b-a4b-it-qat`) | derselbe Name wie in der nächsten Zeile (das Feld muss ausgefüllt sein) |
+| Modell für Aufnahmen | leer | `deepdml/faster-whisper-large-v3-turbo-ct2` (16 GB: `Systran/faster-whisper-large-v3`) |
 | Gleichzeitige Anfragen | 1 | 1 |
 | Denkmodus | ohne Haken | ohne Haken |
 
@@ -421,7 +408,7 @@ Ein eingetragener Anbieter tut noch nichts. Erst hier bestimmen Sie, was die KI 
 - **Die Adresse gilt nur im Praxisnetz.** Richten Sie im Router nie eine Portfreigabe für diesen Rechner ein und stellen Sie ihn nie ins Gäste-WLAN. Jeder, der die Anschlüsse 11434 oder 8000 erreicht, kann sie ohne Passwort benutzen.
 - **Der Weg im Praxisnetz ist nicht verschlüsselt.** Schließen Sie den Rechner per Kabel an. Ihre IT kann ihn zusätzlich in ein eigenes Netz mit Praxisherz stellen.
 - **KI-Ergebnisse immer prüfen.** Zusammenfassungen können falsch sein, etwas weglassen oder erfinden. Maßgeblich sind der Originalbrief und die Aufnahme. Diagnosen, Dosierungen und Dringlichkeit entscheidet immer ein Mensch.
-- **Halten Sie den Rechner aktuell.** Einmal im Monat Schritt 1 wiederholen, dazu Schritt 5: Er aktualisiert Ollama, Ihre Einstellungen und Modelle bleiben. Danach die Schritte 8 und 9 zur Kontrolle.
+- **Halten Sie den Rechner aktuell.** Einmal im Monat Schritt 1 wiederholen, dazu Schritt 5: Er aktualisiert Ollama, Ihre Einstellungen und Modelle bleiben. Danach die Schritte 8 und 9 zur Kontrolle. Whisper aktualisieren Sie nur bei Bedarf: `sudo docker pull ghcr.io/speaches-ai/speaches:latest-cuda`, dann `sudo docker rm -f whisper` und Schritt 11.
 - **Nehmen Sie den Rechner in Ihr Verzeichnis der Verarbeitungstätigkeiten auf** und sprechen Sie ihn mit Ihrer Datenschutzbeauftragten bzw. Ihrem Datenschutzbeauftragten durch. Diese Anleitung ersetzt keine rechtliche Prüfung.
 
 ## Fehlerhilfe
@@ -436,9 +423,11 @@ Ein eingetragener Anbieter tut noch nichts. Erst hier bestimmen Sie, was die KI 
 | Modell „not found“ | Der Name in Praxisherz muss genau so geschrieben sein, wie `ollama list` ihn zeigt. |
 | Praxisherz meldet „KI-Dienst nicht erreichbar“ | Ist der Rechner an? Stimmt seine Adresse noch? Steht in Schritt 4 die richtige Adresse von Praxisherz? |
 | Antworten dauern sehr lange | In Praxisherz den Haken „Denkmodus“ entfernen. Schritte 8 und 9 prüfen. |
-| Lange Briefe werden nur zum Teil erfasst | Schritte 8 und 9 prüfen: Unter „CONTEXT“ muss `16384` stehen, sonst Schritt 6 wiederholen. |
-| Whisper startet nicht | Meldungen ansehen mit `journalctl -u whisper-server -n 30`. Meist fehlt die Modelldatei aus Schritt 11. |
-| Aufnahmen brauchen sehr lange | Mit `nvidia-smi` prüfen, ob `whisper-server` in der Tabelle steht. Fehlt er, rechnet er ohne Grafikkarte. |
+| Lange Briefe werden nur zum Teil erfasst | Schritte 8 und 9 prüfen: Unter „CONTEXT“ muss mindestens `8192` stehen, sonst Schritt 6 wiederholen. |
+| Whisper startet nicht | Meldungen ansehen mit `sudo docker logs --tail 30 whisper`. Meist fehlt das Zusatzpaket aus Schritt 10, oder das Modell konnte nicht geladen werden. |
+| „The container name "/whisper" is already in use“ | Whisper gibt es schon. Erst `sudo docker rm -f whisper` eingeben, dann Schritt 11 wiederholen. Das geladene Modell bleibt erhalten. |
+| „File exists“ oder eine Rückfrage beim Schlüssel von NVIDIA | Der Schlüssel ist schon da. Mit `y` überschreiben. |
+| Aufnahmen brauchen sehr lange | Mit `nvidia-smi` prüfen, ob außer Ollama ein zweiter Eintrag (`python`) in der Tabelle steht. Fehlt er, rechnet Whisper ohne Grafikkarte: Schritt 10 prüfen. |
 | Der Rechner wacht nicht auf | Schritt 14 prüfen. Wecken geht nur per Kabel und im selben Netz, nicht über einen Router hinweg. |
 | Er fährt nicht herunter | Die Meldung auf der Karte „KI-Rechner“ nennt den Grund. Meist fehlen die vier Befehle aus Schritt 15. |
 

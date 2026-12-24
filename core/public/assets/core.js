@@ -2792,6 +2792,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     wahl.addEventListener('change', function () {
       var text = form.querySelector('input[name="modell"]');
       if (text && document.getElementById('ki-' + wahl.value + '-text')) text.setAttribute('list', 'ki-' + wahl.value + '-text');
+      var tonFeld = form.querySelector('[name="modell_ton"]');
+      if (tonFeld) tonFeld.setAttribute('list', document.getElementById('ki-' + wahl.value + '-ton') ? 'ki-' + wahl.value + '-ton' : 'ki-ionos-ton');
       form.querySelectorAll('[data-ki-art]').forEach(function (h) { h.hidden = h.getAttribute('data-ki-art') !== wahl.value; });
       form.querySelectorAll('[data-ki-vorgabe]').forEach(function (feld) {
         var v = {};

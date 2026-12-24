@@ -4206,6 +4206,7 @@ final class Web {
     private function testLine(array $tests, string $key): string {
         $t = $tests[$key] ?? null;
         if (!is_array($t)) return '<p>Noch nicht geprüft.</p>';
+        if (!empty($t['wieder'])) return '<p class="muted">Prüfung ' . V::date((int)($t['zeit'] ?? 0)) . ' gescheitert (' . V::h((string)($t['meldung'] ?? '')) . '). Seit ' . V::date((int)$t['wieder']) . ' klappt es wieder.</p>';
         return '<p class="' . (($t['ok'] ?? false) ? 'ok' : 'error') . '">Prüfung ' . V::date((int)($t['zeit'] ?? 0)) . ': ' . V::h((string)($t['meldung'] ?? '')) . '</p>';
     }
 
@@ -4262,6 +4263,7 @@ final class Web {
     private function connectionsPage(?string $error = null, ?string $auswahl = null): Response {
         $auswahl ??= (string)($this->req?->query['v'] ?? '');
         $st = $this->con()->status();
+        $st['tests'] = $this->con()->tests($st['tests']);
         $mail = $st['mail'] ?? [];
         $set = static fn(bool $on) => $on ? 'gespeichert – leer lassen für unverändert' : '';
         // Während der Dienst arbeitet (z. B. Anmeldung bei Google), nie die Meldung des vorigen Auftrags zeigen: die Seite lädt sich neu, bis er fertig ist.

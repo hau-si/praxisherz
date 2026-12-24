@@ -133,7 +133,7 @@ function test_befehle(): void {
     Hilfe::$ordner = '';
     // Schrittnummern, auf die der Text verweist, stimmen
     $s = array_values(array_filter(hilfe_bloecke(array_merge(...array_column(Hilfe::seite('ki-server')['abschnitte'], 'bloecke'))), fn($b) => $b['art'] === 'schritt'));
-    check(count($s) === 15 && str_starts_with($s[3]['titel'], 'Zugriff nur für Praxisherz') && str_starts_with($s[9]['titel'], 'Whisper installieren') && str_starts_with($s[14]['titel'], 'Herunterfahren'), 'Schritte verschoben');
+    check(count($s) === 15 && str_starts_with($s[3]['titel'], 'Zugriff nur für Praxisherz') && str_starts_with($s[9]['titel'], 'Docker für Whisper') && str_starts_with($s[10]['titel'], 'Whisper starten') && str_starts_with($s[12]['titel'], 'Neustart') && str_starts_with($s[14]['titel'], 'Herunterfahren'), 'Schritte verschoben');
 }
 
 function test_empfehlungen(): void {
@@ -154,6 +154,7 @@ function test_empfehlungen(): void {
     foreach (['KI-Anbieter hinzufügen', 'Modell für Texte', 'Modell für Aufnahmen', 'Gleichzeitige Anfragen', 'Denkmodus', 'Wann läuft der eigene Server?', 'Nur zu den Praxiszeiten', 'MAC-Adresse zum Wecken', 'Ersatz bei Ausfall', 'Verbindung prüfen', 'API-Schlüssel'] as $t)
         check(str_contains($s, $t) && str_contains($text, $t), 'Beschriftung stimmt nicht mehr: ' . $t);
     check(str_contains($s, 'datalist id="ki-lokal-text"><option value="gemma4:12b-it-qat"') && str_contains($s, 'list="ki-lokal-text"'), 'Vorschläge für den eigenen Server');
+    foreach (KiSeite::LOKAL_TON as $m => $_) check(str_contains($s, 'value="' . $m . '"') && substr_count((string)file_get_contents(__DIR__ . '/../../core/hilfe/ki-server.md'), $m) >= 2, 'Whisper-Modell in Vorschlag und Anleitung gleich: ' . $m);
     // Hinweis: beim neuen Eintrag offen, beim eigenen Server zu, bei anderen Arten versteckt (core.js schaltet um)
     check(substr_count($s, 'data-ki-art="lokal"') === 3 && substr_count($s, 'data-ki-art="lokal" open>') === 1 && substr_count($s, 'data-ki-art="lokal" hidden>') === 1 && substr_count($s, 'href="/hilfe/ki-server"') === 3, 'Hinweis zu Karte und Modell');
     check(str_contains($s, 'nicht selbst getestet'), 'Ungetestetes gekennzeichnet');

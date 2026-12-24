@@ -82,6 +82,7 @@ WARTE_ZEIT = {'text': 240, 'ton': 300}
 WARTE_GRENZE = GRENZE - 100       # wartende Aufträge je Modul und Stunde: für Knöpfe im Browser bleibt etwas übrig
 SPERRE = 60                       # Sekunden Pause, nachdem ein Anbieter nicht erreichbar oder ausgelastet war …
 SPERRE_FOLGE = (1, 2, 5, 10)      # … bei anhaltender Störung das Zwei-, Fünf- und Zehnfache davon
+NACHPRUEFEN = 600                 # so oft fragt der Dienst nach, ob ein gemeldeter Fehler noch besteht
 NACHSEHEN = 20                    # so viele Sekunden nach dem Ende einer Pause sieht der Dienst selbst nach, wenn kein Auftrag es getan hat
 SPERRE_NEU = 600                  # so lange nach dem Ende einer Pause beginnt die Folge wieder von vorn
 ERSATZ_NACH = (0, 2, 5, 15, 60)   # Minuten seit Beginn der Störung, nach denen wartende Aufträge an den Ersatz gehen …
@@ -590,27 +591,32 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
     return t.strip()
 
 
-def pruefen_anbieter(a: dict | None, http=None, zeit: dict | None = None) -> str:
-    """„Verbindung prüfen“: eine winzige Anfrage ohne Praxisdaten."""
+def pruefen_anbieter(a: dict | None, http=None, zeit: dict | None = None, art: str = '') -> str:
+    """„Verbindung prüfen“: eine winzige Anfrage ohne Praxisdaten. art = text oder ton prüft nur das, woran es zuletzt lag."""
     if not a:
         raise Fehler('Diesen KI-Anbieter gibt es nicht mehr.')
     if extern(a) and not isinstance(a.get('bestaetigt'), dict):
         raise Fehler('Die Datenschutz-Hinweise für diesen Anbieter sind noch nicht bestätigt.')
+
+    def ton() -> str:
+        start = time.time()
+        fragen(a, {'art': 'ton'}, ton=stille(), http=http, zeit={**ZEIT, **(zeit or {})})
+        return f'{a["name"]} wandelt Aufnahmen in Text um (Modell {a["modell_ton"]}, {time.time() - start:.1f} s).'
+
+    if art == 'ton' and a.get('modell_ton'):
+        return ton()
     start = time.time()
     try:
         fragen(a, {'art': 'text', 'anweisung': 'Antworten Sie nur mit dem Wort: bereit', 'text': 'Test der Verbindung.'}, http=http, zeit=zeit)
-    except Weg:
-        raise
     except Fehler as erster:
-        # Ein reiner Sprache-zu-Text-Dienst (z. B. Whisper) kann die Text-Frage nicht beantworten (HTTP 404/422): dann zählt eine Ton-Probe.
-        if not a.get('modell_ton'):
+        # Ein reiner Sprache-zu-Text-Dienst kann die Text-Frage nicht beantworten: HTTP 404/422 oder, wenn er sie an ein Textmodell weiterreicht,
+        # das er nicht erreicht, HTTP 500 (Meldung des Nutzers 24.12.2026: Kachel dauerhaft „Fehler“, obwohl Aufnahmen gingen). Dann zählt die Ton-Probe.
+        if not a.get('modell_ton') or art == 'text' or (isinstance(erster, Weg) and erster.grund != 'fehler'):
             raise
-        mitte = time.time()
         try:
-            fragen(a, {'art': 'ton'}, ton=stille(), http=http, zeit={**ZEIT, **(zeit or {})})
+            return ton() + ' Texte beantwortet dieser Dienst nicht.'
         except Fehler:
             raise erster from None      # auch die Ton-Probe scheitert: Es gilt die Meldung der Text-Frage
-        return f'{a["name"]} wandelt Aufnahmen in Text um (Modell {a["modell_ton"]}, {time.time() - mitte:.1f} s). Texte beantwortet dieser Dienst nicht.'
     return f'{a["name"]} antwortet (Modell {a.get("modell", "")}, {time.time() - start:.1f} s).'
 
 
@@ -707,21 +713,33 @@ def _zaehler() -> dict:
     return d if isinstance(d, dict) and d.get('stunde') == stunde else {'stunde': stunde, 'anzahl': {}}
 
 
-def stand_merken(aid: str, ok: bool, meldung: str = '', now: float | None = None) -> None:
-    """Zustand je Anbieter für die Basis (ohne Inhalte): ok, Meldung, seit wann es scheitert."""
-    now = int(now or time.time())
+def _stand() -> dict:
     try:
         d = json.loads((STATE / 'stand.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
-        d = {}
-    d = d if isinstance(d, dict) else {}
-    alt = d.get(aid) if isinstance(d.get(aid), dict) else {}
+        return {}
+    return {k: v for k, v in d.items() if isinstance(v, dict)} if isinstance(d, dict) else {}
+
+
+def stand_merken(aid: str, ok: bool, meldung: str = '', now: float | None = None, art: str = '', grund: str = 'fehler') -> None:
+    """Zustand je Anbieter für die Basis (ohne Inhalte): ok, Meldung, seit wann es scheitert, wobei (text | ton) und warum. Die Zeit bleibt auf
+    etwa eine Minute genau: Die Basis zeigt immer das neueste Ergebnis, ob aus den Aufträgen oder aus „Verbindung prüfen“."""
+    now = int(now or time.time())
+    d = _stand()
+    alt = d.get(aid) or {}
     neu = {'ok': True, 'meldung': '', 'seit': 0, 'zeit': now} if ok else \
-        {'ok': False, 'meldung': meldung[:300], 'seit': int(alt.get('seit') or now) if alt.get('ok') is False else now, 'zeit': now}
-    if {k: v for k, v in alt.items() if k != 'zeit'} == {k: v for k, v in neu.items() if k != 'zeit'} and now - int(alt.get('zeit') or 0) < 3600:
+        {'ok': False, 'meldung': meldung[:300], 'seit': int(alt.get('seit') or now) if alt.get('ok') is False else now, 'zeit': now, 'art': art, 'grund': grund}
+    if {k: v for k, v in alt.items() if k != 'zeit'} == {k: v for k, v in neu.items() if k != 'zeit'} and 0 <= now - int(alt.get('zeit') or 0) < 60:
         return
     d[aid] = neu
     _schreiben(STATE / 'stand.json', d, 0o644)
+
+
+def stand_vergessen(aid: str) -> None:
+    """Der Rechner ist planmäßig aus: „nicht erreichbar“ ist dann kein Fehler mehr."""
+    d = _stand()
+    if d.pop(aid, None) is not None:
+        _schreiben(STATE / 'stand.json', d, 0o644)
 
 
 def wartend(cfg: dict) -> list:
@@ -1093,7 +1111,7 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
         SCHLANGE.stoerung(aid, 'aus' if wach else 'schlaeft', now)
         if wach:
             with _SPERRE:
-                stand_merken(aid, False, 'KI-Server nicht erreichbar (ausgeschaltet?). Aufträge warten.')
+                stand_merken(aid, False, 'KI-Server nicht erreichbar (ausgeschaltet?). Aufträge warten.', art=job['art'], grund='aus')
             WECKER.melden(aid, False)
         return
     if monat_voll(grenze, now):
@@ -1121,7 +1139,7 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
                 grund = 'fehler'
         SCHLANGE.stoerung(aid, grund, ende, e.warten)
         with _SPERRE:
-            stand_merken(aid, False, str(e))
+            stand_merken(aid, False, str(e), art=job['art'], grund=grund)
         WECKER.melden(aid, False)
         if not zaehlt:
             _zurueckbuchen(mid, monat)
@@ -1134,7 +1152,7 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
     except Fehler as e:                    # der Anbieter hat geantwortet und lehnt ab: Warten hilft nicht
         SCHLANGE.da(aid)
         with _SPERRE:
-            stand_merken(aid, False, str(e))
+            stand_merken(aid, False, str(e), art=job['art'])
         if a is not haupt:                 # nur der Ersatz lehnt ab (z. B. falsches Modell): weiter auf den Hauptanbieter warten
             SCHLANGE.ohne_ersatz(mid, name, a, now)
             log(f'{mid}: {job["art"]} vom Ersatz {aid} abgelehnt, wartet weiter.')
@@ -1241,7 +1259,7 @@ def _bearbeiten(anbieter: dict, mid: str, ordner: Path, name: str, alter: float,
                     if neu is None or neu['id'] != e['id']:
                         raise
                     dann = e = neu
-                _scheitern(an, x)
+                _scheitern(an, x, art)
                 if umbuchen and not umbuchen(dann['id'], plaetze(dann), min(rest - ERSATZ_REST, ERSATZ_PLATZ)):
                     raise
                 if getattr(x, 'zaehlt', True) and not monat_zaehlen(grenze):      # die erste Anfrage war angenommen, dies ist eine zweite
@@ -1250,7 +1268,7 @@ def _bearbeiten(anbieter: dict, mid: str, ordner: Path, name: str, alter: float,
     except Fehler as x:
         dauer = time.time() - start
         if not (isinstance(x, Weg) and x.grund == 'grenze'):
-            _scheitern(an, x)
+            _scheitern(an, x, art)
         _fertig(ordner, name, 'fehler', meldung=str(x), dauer=dauer)
         log(f'{mid}: {job["art"]} über {an["id"]} fehlgeschlagen ({dauer:.1f} s).')
         return
@@ -1270,10 +1288,10 @@ def _knapp(a: dict, e: dict | None, now: float) -> bool:
     return e is not None and a.get('denken') is not True and not SCHLANGE.pausiert(e['id'], now)
 
 
-def _scheitern(a: dict, e: Fehler) -> None:
+def _scheitern(a: dict, e: Fehler, art: str = '') -> None:
     """Fehlschlag eines Anbieters vermerken; ist er nicht da, ruhen auch seine wartenden Aufträge."""
     with _SPERRE:
-        stand_merken(a['id'], False, str(e))
+        stand_merken(a['id'], False, str(e), art=art, grund=e.grund if isinstance(e, Weg) else 'fehler')
     WECKER.melden(a['id'], False)
     if isinstance(e, Weg):
         SCHLANGE.stoerung(a['id'], e.grund, time.time(), e.warten)
@@ -1520,21 +1538,45 @@ def rechner_schritt(v: Verteiler, steuerung: ki_rechner.Steuerung, cfg: dict, no
     return steuerung.schritt(cfg, alle, laufend, now, log, wach)
 
 
+NAECHSTE: dict = {}               # (Anbieter, Prüfwert seiner Einstellungen) → wann wieder nachgefragt wird, ob sein Fehler noch besteht
+
+
 def nachsehen(v: Verteiler, cfg: dict, now: float) -> None:
-    """Ist ein ausgefallener Anbieter wieder da? Kommt gerade kein Auftrag, der es zeigen würde, fragt der Dienst nach der Pause selbst (winzige
-    Anfrage ohne Praxisdaten wie „Verbindung prüfen“, zählt nicht im Monat). Sonst gälte ein einzelner Fehlschlag bis zum nächsten Auftrag als Ausfall."""
+    """Geht ein gestörter Anbieter wieder? Kommt gerade kein Auftrag, der es zeigen würde, fragt der Dienst selbst (winzige Anfrage ohne Praxisdaten
+    wie „Verbindung prüfen“, zählt nicht im Monat): nach einem Ausfall am Ende der Pause, nach jedem anderen Fehler (z. B. falsches Modell) nach einer
+    Minute und dann alle NACHPRUEFEN Sekunden. Sonst gälte ein einzelner Fehlschlag bis zum nächsten Auftrag, und die Basis zeigte weiter „Fehler“."""
+    stand = _stand()
     for aid, a in _anbieter(cfg).items():
+        x = stand.get(aid) or {}
+        offen = x.get('ok') is False
+        if not ki_zeiten.wach(a, cfg.get('zeiten'), now):
+            if offen and x.get('grund') != 'fehler':
+                with _SPERRE:
+                    stand_vergessen(aid)
+            continue
         s = SCHLANGE.gestoert.get(aid)
-        if not s or aid not in SCHLANGE.ausfall or now < s['bis'] + NACHSEHEN or v.belegt(aid) or not ki_zeiten.wach(a, cfg.get('zeiten'), now) or not _an(a):
+        k = (aid, _fassung(a))
+        if s and aid in SCHLANGE.ausfall:
+            if now < s['bis'] + NACHSEHEN:
+                continue
+        elif not offen or now < NAECHSTE.get(k, int(x.get('zeit') or 0) + SPERRE):
             continue
+        if v.belegt(aid) or not _an(a):
+            continue
+        NAECHSTE[k] = now + NACHPRUEFEN
+        art = str(x.get('art') or '')
         try:
-            pruefen_anbieter(a, v.http, {'text': EIL_ZEIT['text']})
+            pruefen_anbieter(a, v.http, {'text': EIL_ZEIT['text']}, art)
         except Weg as e:
-            _scheitern(a, e)
+            _scheitern(a, e, art)
             continue
-        except Fehler:                     # er antwortet, nur nicht wie gewünscht: kein Ausfall
+        except Fehler as e:                # er antwortet, nur nicht wie gewünscht: kein Ausfall, aber der Fehler besteht
             SCHLANGE.da(aid)
+            if offen:
+                with _SPERRE:
+                    stand_merken(aid, False, str(e), art=art)
             continue
+        NAECHSTE.pop(k, None)
         SCHLANGE.da(aid)
         with _SPERRE:
             stand_merken(aid, True)

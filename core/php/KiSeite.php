@@ -41,6 +41,11 @@ final class KiSeite {
         'gemma4:12b-it-qat' => 'Gemma 4 12B – für 12 und 16 GB, mit RTX 3060 in der Praxis getestet',
         'gemma4:26b-a4b-it-qat' => 'Gemma 4 26B – für 24 GB (nicht selbst getestet)',
     ];
+    /** Whisper unter Speaches, wie in der Anleitung (Schritte 10 bis 12). */
+    public const LOKAL_TON = [
+        'deepdml/faster-whisper-large-v3-turbo-ct2' => 'Whisper large-v3-turbo – für 12 und 24 GB, mit RTX 3060 in der Praxis getestet',
+        'Systran/faster-whisper-large-v3' => 'Whisper large-v3 – für 16 GB, etwas genauer (nicht selbst getestet)',
+    ];
     /** Vorgaben je Art für leere Modellfelder: [Texte, Aufnahmen]. */
     public const VORGABEN = ['ionos' => ['mistralai/Mistral-Small-24B-Instruct', 'openai/whisper-large-v3'], 'stackit' => ['cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic', '']];
 
@@ -98,7 +103,7 @@ final class KiSeite {
                 . '<button class="danger" data-loeschen="KI-Anbieter entfernen?">Entfernen</button></form></div></div></details>';
         }
         $o .= '<details class="fold"' . (!$anbieter ? ' open' : '') . '><summary><h3>' . V::icon('plus') . ' KI-Anbieter hinzufügen</h3></summary>' . self::formular([], $hidden, $anbieter) . '</details>'
-            . self::liste('ki-lokal-text', self::LOKAL_TEXT) . self::liste('ki-ionos-text', self::IONOS_TEXT) . self::liste('ki-ionos-ton', self::IONOS_TON) . self::liste('ki-stackit-text', self::STACKIT_TEXT);
+            . self::liste('ki-lokal-text', self::LOKAL_TEXT) . self::liste('ki-ionos-text', self::IONOS_TEXT) . self::liste('ki-lokal-ton', self::LOKAL_TON) . self::liste('ki-ionos-ton', self::IONOS_TON) . self::liste('ki-stackit-text', self::STACKIT_TEXT);
         if (count($module) > 1) {
             $o .= '<details class="fold"><summary><h3>Reihenfolge</h3></summary><p class="muted">Wenn mehrere Module gleichzeitig etwas von der KI wollen, kommt zuerst das Modul, das weiter oben steht '
                 . '(wichtig, wenn ein Anbieter nur eine Anfrage auf einmal bekommt). Gespräche in Echtzeit, etwa am Telefon, kommen immer zuerst.</p><ol class="ki-folge">';
@@ -297,7 +302,7 @@ final class KiSeite {
             . '</div><div>'
             . V::input('modell', 'Modell für Texte', 'text', (string)($a['modell'] ?? ''), 'maxlength="80" placeholder="z. B. gemma4:12b-it-qat oder gpt-4.1-mini" list="ki-' . $liste . '-text"'
                 . ' data-ki-vorgabe="' . V::h((string)json_encode(array_map(fn($v) => $v[0], self::VORGABEN))) . '"')
-            . V::input('modell_ton', 'Modell für Aufnahmen (freiwillig; wandelt Sprache in Text um)', 'text', (string)($a['modell_ton'] ?? ''), 'maxlength="80" placeholder="z. B. whisper-1" list="ki-ionos-ton"'
+            . V::input('modell_ton', 'Modell für Aufnahmen (freiwillig; wandelt Sprache in Text um)', 'text', (string)($a['modell_ton'] ?? ''), 'maxlength="80" placeholder="z. B. whisper-1" list="ki-' . ($liste === 'lokal' ? 'lokal' : 'ionos') . '-ton"'
                 . ' data-ki-vorgabe="' . V::h((string)json_encode(array_filter(array_map(fn($v) => $v[1], self::VORGABEN)))) . '"')
             . '<p class="muted small hilfe-zeile">Welches Modell?' . V::hilfe('Bei IONOS und STACKIT schlägt Praxisherz passende Modelle vor (Feld anklicken); leer gelassen gelten bei IONOS '
             . self::VORGABEN['ionos'][0] . ' und ' . self::VORGABEN['ionos'][1] . ', bei STACKIT ' . self::VORGABEN['stackit'][0]

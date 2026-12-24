@@ -43,6 +43,19 @@ class Pruefen(unittest.TestCase):
             ki.pruefen_anbieter({**W, 'modell_ton': ''}, self.http((422, b'{}'), (200, b'{"text":""}')))
         self.assertNotIn('audio/transcriptions', self.wege)
 
+    def test_aufnahmedienst_mit_serverfehler_auf_texte(self):
+        """Meldung des Nutzers 24.12.2026: Der Dienst reicht Textfragen an ein Textmodell weiter, das er nicht erreicht (HTTP 500) – Kachel dauerhaft rot."""
+        m = ki.pruefen_anbieter({**W, 'modell': 'whisper-1', 'modell_ton': 'erfunden/turbo'}, self.http((500, b'{}'), (200, b'{"text":""}')))
+        self.assertIn('wandelt Aufnahmen in Text um (Modell erfunden/turbo', m)
+        with self.assertRaisesRegex(ki.Fehler, 'gestört .HTTP 500'):                 # beides geht nicht
+            ki.pruefen_anbieter(W, self.http((500, b'{}'), (500, b'{}')))
+        with self.assertRaises(ki.Fehler):                                           # zuletzt scheiterten Texte: Ton allein genügt nicht
+            ki.pruefen_anbieter({**W, 'modell': 'text', 'modell_ton': 'ton'}, self.http((500, b'{}'), (200, b'{"text":""}')), art='text')
+
+    def test_nur_das_woran_es_lag(self):
+        self.assertIn('Aufnahmen', ki.pruefen_anbieter(W, self.http((500, b''), (200, b'{"text":""}')), art='ton'))
+        self.assertEqual(self.wege, ['audio/transcriptions'])
+
     def test_stille_ist_eine_wav_datei(self):
         s = ki.stille()
         self.assertEqual((s[:4], s[8:12], len(s)), (b'RIFF', b'WAVE', 44 + 16000))

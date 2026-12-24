@@ -676,6 +676,36 @@ function test_guthaben_schwelle(): void {
     check($auftrag['guthaben_sms'] === '25' && $auftrag['guthaben_briefe'] === '40', 'Auftrag ohne Schwellen');
 }
 
+function test_neuestes_ergebnis_zaehlt(): void {
+    // Meldung des Nutzers 24.12.2026: Die Kachel blieb auf „Fehler“, obwohl die KI wieder ging.
+    $ki = ['anbieter' => [['id' => 'a1b2c3d4', 'name' => 'KI-Rechner Text', 'art' => 'lokal', 'url' => 'http://192.0.2.30:11434/v1', 'extern' => false]], 'vorrang' => []];
+    $lage = function (array $stand, array $tests, array $versand = []) use ($ki): array {
+        [$env, $c] = con_env(['ki' => $ki, 'tests' => $tests]);
+        Connections::$kiStand = $env->dir . '/ki/stand.json'; @mkdir($env->dir . '/ki');
+        file_put_contents(Connections::$kiStand, json_encode($stand));
+        file_put_contents(Connections::$nachrichtenStand, json_encode($versand));
+        [$b] = admin_browser($env);
+        $b->web = fn() => $b->defaultWeb(null, null, $c);
+        return [preg_match('#verb-kachel[^"]* fehler"[^>]*>(<a class="verb-ziel")?[^>]*v=ki"#', str_replace(' href=', ' ', $b->get('/verwaltung/verbindungen')->body)) === 1, $b->get('/verwaltung/verbindungen?v=ki')->body, $c];
+    };
+    $jetzt = time();
+    $schlecht = ['a1b2c3d4' => ['ok' => false, 'meldung' => 'Modell fehlt', 'seit' => $jetzt - 900, 'zeit' => $jetzt - 600]];
+    [$rot, $s] = $lage($schlecht, []);
+    check($rot && str_contains($s, 'Anfragen der Module scheitern'), 'Fehlschlag macht die Kachel nicht rot');
+    [$rot, $s] = $lage($schlecht, ['ki:a1b2c3d4' => ['ok' => true, 'meldung' => 'antwortet', 'zeit' => $jetzt - 60]]);
+    check(!$rot && !str_contains($s, 'Anfragen der Module scheitern') && str_contains($s, 'antwortet'), 'gelungene Prüfung löscht den Fehler nicht');
+    [$rot] = $lage($schlecht, ['ki:a1b2c3d4' => ['ok' => true, 'meldung' => 'antwortet', 'zeit' => $jetzt - 700]]);
+    check($rot, 'eine Prüfung vor dem Fehlschlag darf ihn nicht verdecken');
+    $gut = ['a1b2c3d4' => ['ok' => true, 'meldung' => '', 'seit' => 0, 'zeit' => $jetzt - 60]];
+    [$rot, $s] = $lage($gut, ['ki:a1b2c3d4' => ['ok' => false, 'meldung' => 'nicht <b>', 'zeit' => $jetzt - 600]]);
+    check(!$rot && str_contains($s, 'klappt es wieder') && str_contains($s, 'nicht &lt;b&gt;'), 'alte gescheiterte Prüfung bleibt trotz laufender Aufträge rot');
+    [$rot] = $lage($gut, ['ki:a1b2c3d4' => ['ok' => false, 'meldung' => 'x', 'zeit' => $jetzt]]);
+    check($rot, 'neue gescheiterte Prüfung muss rot sein');
+    $v = ['ok' => false, 'meldung' => 'x', 'seit' => 5, 'zeit' => $jetzt - 600];
+    check(array_keys($lage([], ['sms' => ['ok' => true, 'zeit' => $jetzt]], ['mail' => $v, 'sms' => $v])[2]->versandFehler()) === ['mail'], 'SMS nach gelungener Prüfung');
+    check($lage([], ['mail:abcdef12' => ['ok' => true, 'zeit' => $jetzt]], ['mail' => $v])[2]->versandFehler() === [], 'E-Mail nach gelungener Prüfung');
+}
+
 function test_ki_rechner(): void {
     // Karte je KI-Rechner (Entwurf B, 19.12.2026): Zustand aus dem KI-Dienst, Knöpfe, automatisch aus, Einrichtung mit dem öffentlichen Schlüssel.
     [$env, $c] = con_env(['ki' => ['anbieter' => [['id' => 'a1b2c3d4', 'name' => 'KI-Rechner Text', 'art' => 'lokal', 'url' => 'http://192.0.2.30:11434/v1', 'extern' => false]],
