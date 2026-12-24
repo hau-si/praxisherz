@@ -184,7 +184,8 @@ final class Notruf {
                 if ($alt['art'] === 'leise' && $art === 'laut') $this->db->query("UPDATE notrufe SET ende=?, ausgang='laut' WHERE id=?", [$jetzt, $alt['id']]);
             }
             $n = (int)$this->db->one("SELECT COUNT(*) n FROM notrufe WHERE art<>'probe' AND beginn>? AND (geraet=? OR (login<>'' AND login=?))", [$jetzt - self::BREMSE_ZEIT * 1000, $g['id'], $login])['n'];
-            if ($n >= self::BREMSE && !$bestaetigt) return ['nachfrage' => true];
+            // „Leise“ fragt nie nach: Bei einer Bedrohung darf am rufenden PC nichts Sichtbares erscheinen.
+            if ($art !== 'leise' && $n >= self::BREMSE && !$bestaetigt) return ['nachfrage' => true];
             return ['id' => $this->anlegen($art, $g, $login, $name, $wo, $jetzt)];
         });
         if (isset($out['id'])) $this->melden();

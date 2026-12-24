@@ -212,7 +212,7 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
     Bekommt der Dienst länger als 5 Sekunden keine Antwort (Pause nach einem Ausfall, neues Programm, Drucker), fragt eine eigene Wache die Lage direkt ab.
   - **„Erreicht“** heißt gesehen oder gehört: Ein verborgener Tab zählt nur mit laufendem Ton, ein leiser Ruf nie an einem gesperrten Bildschirm. Es gilt immer
     die jüngste Antwort und die Zeit des Servers. Endet ein leiser Ruf, erscheint am rufenden PC kein Satz.
-  - **Grenzen:** Rufen darf jede angemeldete Person (eigene Marke gegen CSRF). Ab dem vierten Ruf in zehn Minuten fragt Praxisherz einmal nach, gesperrt wird
+  - **Grenzen:** Rufen darf jede angemeldete Person (eigene Marke gegen CSRF). Ab dem vierten Ruf in zehn Minuten fragt Praxisherz einmal nach (nie bei „Leise“), gesperrt wird
     nie. Ein Ruf endet nach 15 Minuten von selbst. PCs, an denen niemand angemeldet ist, erreicht er nicht; bei gesperrtem Bildschirm kommt nur der Ton an;
     Handys nur, solange die Seite offen und angemeldet und der Bildschirm an ist. „Leise“ zeigt an PCs im selben Raum nichts; Handys und PCs ohne Agent kennen
     ihren Raum nicht und zeigen ihn dort doch.

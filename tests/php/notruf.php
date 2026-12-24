@@ -130,6 +130,9 @@ function test_zeit_und_bremse(): void {
     check(array_column($n->protokoll(), 'ausgang') === ['zeit', 'zeit'], 'im Protokoll');
     for ($i = 0; $i < Notruf::BREMSE; $i++) { $id = $n->ausloesen('laut', $g, 'anna', 'Anna')['id'] ?? ''; check($id !== '', "Ruf $i geht durch"); $n->beenden($id, 'fehlalarm', 'Anna'); }
     check($n->ausloesen('laut', $g, 'anna', 'Anna') === ['nachfrage' => true] && $n->ausloesen('laut', $n->geraet($pc['Sprechzimmer 2']), 'anna', 'Anna') === ['nachfrage' => true], 'danach eine Nachfrage, auch an einem anderen PC');
+    $still = $n->ausloesen('leise', $g, 'anna', 'Anna')['id'] ?? '';
+    check($still !== '', 'ein leiser Ruf geht immer ohne sichtbare Nachfrage hinaus');
+    $n->beenden($still, 'fehlalarm', 'Anna');
     check(isset($n->ausloesen('laut', $g, 'anna', 'Anna', '', true)['id']) && isset($n->ausloesen('laut', $n->geraet($pc['Sprechzimmer 2']), 'ben', 'Ben')['id']), 'nie gesperrt, andere nicht betroffen');
     spaeter(Notruf::TAGE * 86400 + 1);
     $n->rahmen(null, 'x');
