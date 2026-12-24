@@ -17,7 +17,7 @@ $impf = (int)array_values(array_filter(Aufgaben::funktionen(), fn($f) => $f['nam
 // Mitgelieferter Ablauf: einmal angelegt, der Funktion Impfmanagement zugeordnet, Beginn = letzter 01.12.
 Ablaeufe::musterAnlegen('2026-11-15');
 $l = Ablaeufe::liste();
-check(array_column($l, 'muster') === ['grippe', 'eu-abkommen', 'pflegeheim-erstkontakt', 'pflegeheim-verlauf'] && $l[0]['muster'] === 'grippe' && $l[0]['art'] === 'funktion' && (int)$l[0]['ziel'] === $impf && (int)$l[0]['aktiv'] === 1 && $l[0]['start'] === '2025-12-01', 'Grippe-Ablauf angelegt');
+check(array_column($l, 'muster') === ['grippe', 'eu-abkommen', 'pflegeheim-erstkontakt', 'pflegeheim-verlauf', 'hausbesuch-team'] && $l[0]['muster'] === 'grippe' && $l[0]['art'] === 'funktion' && (int)$l[0]['ziel'] === $impf && (int)$l[0]['aktiv'] === 1 && $l[0]['start'] === '2025-12-01', 'Grippe-Ablauf angelegt');
 $g = $l[0];
 $gs = Ablaeufe::schritte((int)$g['id']);
 check(array_column($gs, 'art') === ['zahl', 'zahl', 'rechnung', 'link', 'text', 'haken'] && $gs[2]['quellen'] === $gs[0]['id'] . ',' . $gs[1]['id'] && $gs[2]['vorschlaege'] === '0;+5 %;+10 %'
@@ -49,23 +49,42 @@ $hat(0, ['18–53: 114 Punkte, 54–74: 148, ab 75: 200', '356 Punkte, ab 54 Jah
     '37105 (275)', '37100 (125)', 'Quartal danach: 88230, nur bei intensivem Bedarf 03110', 'weitere Patienten derselben Runde: 01413', 'höchstens zweimal im Quartal', 'Kontakt in drei von vier Quartalen',
     'Dringend und sofort nach Bestellung', 'Nicht im Notfall oder Bereitschaftsdienst', 'wann und von wem bestellt, Grund der Dringlichkeit, Uhrzeit']);
 $hat(1, ['01410 (212 Punkte)', '01415 (546)', '01413 (106)', '01411 (469 Punkte)', '01412 (626)', '37113 (106 Punkte)', '37102 (125)', 'wenn 37100, 37102 und 37105 im Quartal noch fehlen', '99600 steht seit dem Erstkontakt, nicht noch einmal', 'im Bereitschaftsdienst 01418', 'Z1 bis 2 km, Z2 bis 5, Z3 darüber', 'nach § 119b SGB V', 'sonst erst 03360', 'NäPa oder MFA zählen nicht', 'Zweiter Besuch am selben Tag: Uhrzeit',
-    'Steht schon 03000 oder 03100: nicht noch einmal', '03062 (166 Punkte)', '03063 (122)', '38100 + 38200 (76 + 90)', '38105 + 38205 (39 + 83)',
-    'Einzeln vom Arzt angeordnet; keine 01410–01415, keine Zone', 'nie am selben Tag',  'wann und von wem bestellt, Grund der Dringlichkeit, Uhrzeit']);
+    'Steht schon 03000 oder 03100: nicht noch einmal', 'den Ablauf „Hausbesuch durch NäPa, VERAH oder MFA“ starten', 'wann und von wem bestellt, Grund der Dringlichkeit, Uhrzeit']);
 // Palliativ und 01411/01412 lauten in beiden Abläufen gleich
 foreach ([0, 1] as $i) $hat($i, ['03372 (124 Punkte je volle 15 Minuten, bis 620 am Tag)', '03373 (124 je Besuch)', 'Nicht bei SAPV-Vollversorgung', '37305/37306 möglich, das sperrt im Quartal 37100–37120', 'Mo–Fr 19–22 Uhr; Sa, So, Feiertag, 24.12., 31.12. 7–19 Uhr']);
 foreach ([[0, '03030', '77 Punkte'], [0, '03220', '130 Punkte'], [0, '03360', '113 Punkte'], [0, '03230', '128 Punkte'], [1, '03221', '40 Punkte, einmal im Quartal; schon abgerechnet: abhaken.'],
     [1, '03362', '174 Punkte, einmal im Quartal; schon abgerechnet: abhaken.'], [1, '03230', '128 Punkte'], [1, '37120', '86 Punkte'], [0, 'Ersterhebung 03370', '341 Punkte, einmal in vier Quartalen'], [1, 'Ersterhebung 03370', '341 Punkte, einmal in vier Quartalen']] as [$i, $z, $x])
     check(count(array_filter($pf[$i]['s'], fn($s) => str_contains($s['titel'], $z) && str_starts_with($s['hinweis'], $x))) === 1, "Pflegeheim: $z mit $x");
+// 03360 und 03362 mit allen Ausschlüssen des EBM; Ziffern der NäPa/MFA stehen nur im Ablauf für Besuche ohne Arzt
+$hat(0, ['Nicht neben 03100, 03370–03373, 30984, 37300, 37302, 37305, 37306, 37711, 37800, im Quartal nicht 01613, 03242']);
+$hat(1, ['Nicht neben 03100, 03370–03373, 30984, 37300, 37302, 37305, 37306, 37711, im Quartal nicht 01630, 03222, 37802']);
+check(!preg_match('/0306[2-5]|38[12]0[0-9]/', $pf[0]['t'] . $pf[1]['t']), 'Pflegeheim: Ziffern der NäPa nur im eigenen Ablauf');
+// Besuch ohne Arzt: ein Ablauf für NäPa, VERAH und MFA, mit und ohne HZV
+$hb = $l[4];
+$hs = Ablaeufe::schritte((int)$hb['id']);
+$ht = $pfText($hb, $hs);
+check($hb['titel'] === 'Hausbesuch durch NäPa, VERAH oder MFA' && str_contains(Ablaeufe::MUSTER['pflegeheim-verlauf']['schritte'][11]['hinweis'], '„' . $hb['titel'] . '“') && $hb['art'] === 'alle' && $hb['intervall'] === 'bedarf'
+    && (int)$hb['aktiv'] === 1 && (int)$hb['mit_nummer'] === 1 && (int)$hb['loesch_tage'] === 30 && $hb['start'] === '', 'Hausbesuch ohne Arzt angelegt, der Verlauf verweist auf ihn');
+check(count($hs) === 13 && array_values(array_unique(array_column($hs, 'art'))) === ['haken'] && !array_filter($hs, fn($x) => (string)$x['faellig'] !== '' || $x['hinweis'] === ''), 'Hausbesuch ohne Arzt: nur Haken, jeder mit Hinweis');
+check(!preg_match('/€|\bEuro\b|\bEUR\b|\d,\d/u', $ht) && substr_count($ht, 'Unklar:') === 3, 'Hausbesuch ohne Arzt: keine Eurobeträge, nicht sicher Belegtes markiert');
+// Je Schritt (ab 0): EBM 1/2027 der KBV, Anlage 3 und Ziffernkranz der HZV-Verträge in Bayern (geprüft am 24.12.2026)
+foreach ([0 => ['im Einzelfall', 'jederzeit erreichbar'], 1 => ['aus medizinischen Gründen nicht möglich', 'nicht oder nur erschwert'], 2 => ['nie beide', 'zählt auch eine VERAH im EBM als MFA', 'ab dem Quartal nach ihrer Meldung', 'bei anderer Praxis: Arzt fragen', 'GOÄ 52'],
+    3 => ['03062: 166 Punkte', '03063: 122', 'in diesem oder im Vorquartal', 'nur Labor nach 32.2, 03322 und 31600', 'Nicht am selben Tag wie 38100 oder 38105'], 4 => ['38100: 76 Punkte', '38105: 39', 'keine Auszubildenden; keine Genehmigung nötig', 'zusätzlich abrechenbar'],
+    5 => ['38100 + 38200 (76 + 90 = 166 Punkte)', '38105 + 38205 (39 + 83 = 122)', 'nicht neben 03100', 'Genehmigung nach 38.3', '38202 und 38207 gelten nicht für Hausärzte'], 6 => ['Nur Betreuarzt und gemeldete VERAH', '1x am Tag; AOK höchstens 3x im Quartal', 'Stand 1/2026, IKK 7/2025'],
+    7 => ['Zusammen höchstens 10x im Quartal, nie beide am selben Tag', 'Nur Betreuarzt und gemeldete VERAH', 'ein Arztkontakt im Quartal'], 8 => ['BKK: 1400, 1x am Tag', 'SVLFG (10/2026): keine Ziffer', 'bestimmten BKKs: 0060, 1x im Quartal'], 9 => ['nie über die KVB', 'keine 1417, 1416 oder 0060', '88194 an die KVB'],
+    10 => ['Keine 01410–01415', 'keine Zone', 'kein 99039', 'im begründeten Einzelfall', 'BKK 1400 nur einmal'], 11 => ['03360, 03362 und 03370–03373 rechnet nur der Arzt ab', 'Verdacht dem Arzt melden'], 12 => ['allein keine 03000', '99600 einmal im Quartal', 'spätestens am nächsten Werktag (Samstag zählt nicht)', 'neu starten']] as $i => $worte)
+    foreach ($worte as $x) check(str_contains($hs[$i]['hinweis'], $x), "Hausbesuch ohne Arzt, Schritt {$i}: $x");
+foreach (['AOK', 'BKK', 'Ersatzkassen', 'TK', 'BAHN-BKK', 'IKK classic', 'Bosch BKK', 'SVLFG'] as $x) check(array_filter(array_slice($hs, 6, 3), fn($s) => str_starts_with($s['titel'], 'HZV') && str_contains($s['titel'], $x)) !== [], "HZV-Vertrag im Titel: $x");
 foreach (Ablaeufe::MUSTER as $m) {
     check(mb_strlen($m['titel']) <= 80 && mb_strlen($m['hinweis']) <= 300, 'Länge ' . $m['titel']);
     foreach ($m['schritte'] as $s) check(mb_strlen($s['titel']) <= 120 && mb_strlen($s['hinweis'] ?? '') <= 300, 'Länge: ' . $s['titel']);
 }
 Ablaeufe::musterAnlegen('2026-11-16');
-check(count(Ablaeufe::liste()) === 4, 'nichts doppelt');
+check(count(Ablaeufe::liste()) === 5, 'nichts doppelt');
 // Vorhandene Installation (Merkliste ohne die neuen Muster): genau einmal ergänzt, danach gelöscht kommen sie nicht wieder
-foreach ([2, 3] as $i) Ablaeufe::loeschen((int)$l[$i]['id']);
+foreach ([2, 3, 4] as $i) Ablaeufe::loeschen((int)$l[$i]['id']);
 Speicher::pdo()->exec("UPDATE einstellungen SET wert = 'grippe,eu-abkommen' WHERE name = 'ablauf_muster'");
-check(array_column(Ablaeufe::liste(), 'muster') === ['grippe', 'eu-abkommen', 'pflegeheim-erstkontakt', 'pflegeheim-verlauf'] && count(Ablaeufe::liste()) === 4, 'vorhandene Installation bekommt die neuen Muster einmal');
+check(array_column(Ablaeufe::liste(), 'muster') === ['grippe', 'eu-abkommen', 'pflegeheim-erstkontakt', 'pflegeheim-verlauf', 'hausbesuch-team'] && count(Ablaeufe::liste()) === 5, 'vorhandene Installation bekommt die neuen Muster einmal');
 foreach (array_slice(Ablaeufe::liste(), 2) as $a) Ablaeufe::loeschen((int)$a['id']);
 Ablaeufe::loeschen((int)$eu['id']);
 Ablaeufe::loeschen((int)$g['id']);
@@ -260,7 +279,7 @@ foreach ([14, 14] as $v) {
     $p = null;
     Speicher::zuruecksetzen();
     Ablaeufe::$musterAn = true;
-    check(array_column(Ablaeufe::liste(), 'muster') === ['grippe', 'eu-abkommen', 'pflegeheim-erstkontakt', 'pflegeheim-verlauf'] && (int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'aktualisiert, neue Muster einmal angelegt');
+    check(array_column(Ablaeufe::liste(), 'muster') === ['grippe', 'eu-abkommen', 'pflegeheim-erstkontakt', 'pflegeheim-verlauf', 'hausbesuch-team'] && (int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'aktualisiert, neue Muster einmal angelegt');
 }
 $alt = Ablaeufe::ablauf($aid);
 check((float)Ablaeufe::stand($alt, '2026-12-01', '2026-12-11')['schritte'][0]['wert']['wert'] === 190.0 && $alt['start'] === '2026-12-01' && (int)$alt['mit_nummer'] === 0, 'Grippe-Ablauf unverändert');
