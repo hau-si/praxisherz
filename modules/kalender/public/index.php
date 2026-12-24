@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Aktionen, Ansicht, Belegt, Hinweise, Karte, Zeit};
+use PraxisherzKalender\{Aktionen, Ansicht, Belegt, Druck, EinstAnsicht, Hinweise, Karte, TagAnsicht, Termine, VergebenAnsicht, WocheAnsicht, Zeit};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -54,23 +54,57 @@ try {
         if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
         PraxisherzKarte::beantworten($k, static fn(array $p, string $v): array => Karte::zeilen($k, $base, $p, $v), mehrzahl: 'Termine', uebersicht: static fn(array $p): array => Karte::uebersicht($k, $base, $p));
     }
+    // Kleine Abfragen des Skripts. Der Patient geht nur im Körper einer POST-Anfrage, nie in der Adresse.
+    if (in_array($rel, ['/patient', '/frei', '/stand'], true)) {
+        if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
+        if ($methode !== ($rel === '/patient' ? 'POST' : 'GET')) $json(['error' => 'Falsche Anfrage.'], 405);
+        if ($rel === '/stand') $json(['stand' => TagAnsicht::stand()]);
+        $f = static fn(array $von, string $n): string => is_string($von[$n] ?? null) ? $von[$n] : '';
+        if ($rel === '/frei') {
+            if (($am = Zeit::tag($f($_GET, 'tag'))) === null) $json(['error' => 'Bitte einen Tag wählen.'], 422);
+            $json(VergebenAnsicht::freieZeiten($k, $f($_GET, 'art'), $am, ctype_digit($f($_GET, 'ohne')) ? (int)$f($_GET, 'ohne') : 0));
+        }
+        if (!$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try { $json(VergebenAnsicht::auskunft($k, is_array($_POST['patient'] ?? null) ? $_POST['patient'] : [], $f($_POST, 'handy'))); }
+        catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+    }
     if ($rel === '/aktion') {
         if ($methode !== 'POST') $weiter('/');
         if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); header('Content-Type: text/plain; charset=utf-8'); exit("Sitzung abgelaufen. Bitte die Seite neu laden.\n"); }
         $zurueck = (Zeit::tag($_POST['von_tag'] ?? null) !== null) ? '/?tag=' . $_POST['von_tag'] : (($r['einstellen'] && !$r['kalender']) || in_array(Aktionen::RECHTE[is_string($_POST['aktion'] ?? null) ? $_POST['aktion'] : ''] ?? '', ['einstellen'], true) ? '/einstellungen' : '/');
         try { [$text, $ziel] = Aktionen::tun($k, $_POST, $k->benutzer(), $wer); }
-        catch (InvalidArgumentException | Belegt $e) { $weiter($zurueck, '', $e->getMessage()); }
+        catch (InvalidArgumentException | Belegt $e) { $weiter(Aktionen::zurueck($_POST, $e) ?: $zurueck, '', $e->getMessage()); }
         $weiter($ziel, $text);
     }
-    if (!isset(Ansicht::SEITEN[$rel])) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); exit("Seite nicht gefunden.\n"); }
+    $seite = Ansicht::SEITEN[$rel] ?? Ansicht::WEITERE[$rel] ?? null;
+    if ($seite === null) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); exit("Seite nicht gefunden.\n"); }
     if ($rel === '/' && !$r['kalender']) $weiter('/einstellungen');
-    if ($rel === '/einstellungen' && !$r['einstellen']) $k->verweigern();
+    if (!$r[$seite[array_key_last($seite)]]) $k->verweigern();
 
     $g = static fn(string $n): string => is_string($_GET[$n] ?? null) ? $_GET[$n] : '';
+    $zahl = static fn(string $n): int => ctype_digit($g($n)) && strlen($g($n)) < 12 ? (int)$g($n) : 0;
     $meldung = '';
     foreach (['ok' => ['notice', 'status'], 'fehler' => ['error', 'alert']] as $f => [$klasse, $rolle]) if ($g($f) !== '' && hash_equals($zeichen($g($f)), $g('s'))) $meldung = '<p class="' . $klasse . '" role="' . $rolle . '">' . kal_h($g($f)) . '</p>';
     $tag = Zeit::tag($g('tag')) ?? Zeit::heute();
-    $inhalt = $rel === '/' ? Ansicht::rueck($k, $tag) . $meldung . (ctype_digit($g('neu')) && strlen($g('neu')) < 12 ? Ansicht::neu((int)$g('neu'), $g('art')) : '') . Ansicht::tag($k, $tag) : $meldung . Ansicht::einstellungen($k, $g('art'));
+    $trotz = in_array($g('trotz'), ['einschieben', 'mehr'], true) ? $g('trotz') : '';
+    if ($rel === '/druck') {
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store');
+        exit(Druck::seite($k, $tag));
+    }
+    if ($rel === '/verlegen' || $rel === '/angaben') {
+        $t = Termine::eins($k, $zahl('id'));
+        if (!$t || !in_array($t['stand'], $rel === '/verlegen' ? ['gebucht', 'vorgemerkt'] : Termine::OFFEN, true)) $weiter($t ? '/?tag=' . $t['tag'] . '&id=' . $t['id'] : '/', '', $t ? 'Das geht nicht mehr: Der Termin ist ' . Termine::STAENDE[$t['stand']] . '.' : 'Diesen Termin gibt es nicht mehr.');
+    }
+    $inhalt = match ($rel) {
+        '/' => TagAnsicht::seite($k, $tag, $zahl('id'), $zahl('nochmal')),
+        '/woche' => WocheAnsicht::seite($k, $tag),
+        '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz),
+        '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn')),
+        '/angaben' => VergebenAnsicht::aendern($t),
+        default => EinstAnsicht::seite($k, $g('art')),
+    };
+    $inhalt = ($rel === '/' ? Ansicht::rueck($k, $tag) : '') . $meldung . $inhalt;
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     echo $k->rahmen('Kalender', Ansicht::kopfzeile($rel) . $inhalt, ['kopf' => Ansicht::kopf(), 'roh' => true]);

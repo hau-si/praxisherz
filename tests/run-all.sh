@@ -379,6 +379,7 @@ python3 -B -m unittest tests/browser/test_kurzbogen.py
 python3 -B -m unittest tests/browser/test_sono.py
 python3 -B -m unittest tests/browser/test_signatur_vorgaenge.py
 python3 -B -m unittest tests/browser/test_daten_pruefen.py
+python3 -B -m unittest tests/browser/test_kalender.py
 python3 -B -m unittest tests/browser/test_kuehlschrank.py
 python3 -B -m unittest tests/browser/test_fehlerbuch.py
 python3 -B -m unittest tests/browser/test_besprechung.py

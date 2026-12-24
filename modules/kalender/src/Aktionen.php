@@ -64,6 +64,26 @@ final class Aktionen {
         }
     }
 
+    /** Wohin nach einem Fehler: zurück auf die Seite, von der das Formular kam ('' = Tagesliste oder Einstellungen). Ist die Zeit vergeben, bietet sie den passenden Weg an. */
+    public static function zurueck(array $in, \Throwable $e): string {
+        $f = static fn(string $n): string => is_string($in[$n] ?? null) ? $in[$n] : '';
+        $id = ctype_digit($f('id')) ? (int)$f('id') : 0;
+        $belegt = $e instanceof Belegt ? $e : null;
+        if ($f('aktion') === 'zurueckholen' && $belegt && $id) return '/?tag=' . (Zeit::tag($f('von_tag')) ?? Zeit::heute()) . '&nochmal=' . $id;
+        if (in_array($f('aktion'), ['art-speichern', 'zeiten-speichern'], true) && preg_match('/^[a-z0-9]{1,30}$/D', $f('art'))) return '/einstellungen?art=' . $f('art') . '#zeiten';
+        if ($f('aktion') === 'art-speichern') return '/einstellungen?art=neu#zeiten';
+        if (str_starts_with($f('aktion'), 'anlass-')) return '/einstellungen#anlaesse';
+        $beginn = ctype_digit($f('beginn')) && strlen($f('beginn')) < 12 ? (int)$f('beginn') : 0;
+        if (!$beginn && ($tag = Zeit::tag($f('tag'))) !== null && preg_match('/^([01]?\d|2[0-3])[:.]([0-5]\d)$/D', trim($f('uhr')), $m)) $beginn = (int)Zeit::punkt($tag, (int)$m[1] * 60 + (int)$m[2]);
+        $mehr = ($beginn ? '&beginn=' . $beginn : '') . ($belegt && ($belegt->mehr || $belegt->einschieben) ? '&trotz=' . ($belegt->mehr ? 'mehr' : 'einschieben') : '');
+        return match ($f('von_seite')) {
+            'vergeben' => '/vergeben?art=' . rawurlencode(mb_substr($f('terminart'), 0, 30)) . $mehr,
+            'verlegen' => $id ? '/verlegen?id=' . $id . $mehr : '',
+            'angaben' => $id ? '/angaben?id=' . $id : '',
+            default => '',
+        };
+    }
+
     /** SMS nach einem Schritt, der schon getan ist: Geht sie nicht, sagt das die Meldung. @return array{0:list<int>, 1:string} */
     private static function sms(\PraxisherzModul $k, array $in, int $id, string $art, string $wer): array {
         if (empty($in['sms'])) return [[], ''];

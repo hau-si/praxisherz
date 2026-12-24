@@ -6,6 +6,8 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 
 - **Terminarten:** „Akuttermin“ ist dabei, weitere legen Sie selbst an. Zeiten je Wochentag und Dauer stehen in den Einstellungen und sind anfangs leer.
 - **Freie Zeiten** richten sich nach Urlaub, Feiertagen und Schließungen unter Praxis → Öffnungszeiten.
+- **Tag und Woche:** Tagesliste mit dem nächsten Termintag daneben, Wochenansicht, Druck der Tagesliste (ohne Handynummern).
+- **Schnell vergeben:** Name tippen, ein Klick auf den nächsten freien Termin. Mit „+“ auch andere Zeiten, Anlass, Rezept und AU.
 - **Termine** vergeben, verlegen, absagen, zurückholen, einschieben; „Ist da“, „Fertig“, „Nicht erschienen“ (nur vermerkt).
 - **SMS** nur mit Praxis, Tag, Uhrzeit und Hinweissatz – nie mit Name oder Anlass.
 
@@ -51,11 +53,15 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 | `Kontakt` | `vorschlag($patient)` Handynummer aus dem Verzeichnis · `sms($termin)` darf und kann eine SMS gehen? mit `fremd` für `PraxisherzPatienten::fremdFrage` |
 | `Nachricht` | `text($praxis, $termin, neu\|verlegt\|absage)` · `senden` · `sendenAlle` · `zurueck` · `abgleichen` · `gescheitert` |
 | `Rueckgaengig` | `merken` · `offen($k, $login)` für `PraxisherzModul::rueckLeiste` · `ausfuehren` |
-| `Aktionen` | `tun($k, $_POST, $login, $wer)` alle Knöpfe mit Recht; Liste in `RECHTE` |
+| `Aktionen` | `tun($k, $_POST, $login, $wer)` alle Knöpfe mit Recht; Liste in `RECHTE` · `zurueck($in, $fehler)` Seite nach einem Fehler |
+| `Ansicht` | Rahmen, Kopf und gemeinsame Teile; davon erben `TagAnsicht`, `WocheAnsicht`, `VergebenAnsicht` (vergeben, verlegen, Angaben), `EinstAnsicht`. `Druck` ist eine eigene Seite ohne Rahmen. |
 
 Felder für `vergeben`: `kennung` (32 Hex, je Formular neu – macht den zweiten Klick unschädlich), `terminart`, `beginn` oder `tag` + `uhr`, `patient[nummer|vorname|nachname|geburtsdatum]`,
-`handy`, `anliegen[]`, `anlass`, `beratung`, `rezept`, `au` mit `au_ab` und `au_tage`, `notiz`, `einschieben`, `mehr`, dazu in der Aktion `sms` und `fremd`.
+`handy`, `anliegen[]`, `anlass`, `beratung`, `rezept`, `au` mit `au_ab` oder `au_vor` (0–3 Tage vor dem Termin) und `au_tage`, `notiz`, `einschieben`, `mehr`, dazu in der Aktion `sms` und `fremd`.
 
 Eine Zeit bleibt buchbar, bis sie zu Ende ist (10:00–10:05 also bis 10:05). Ändert sich die Dauer, behalten vergebene Termine Uhrzeit und Länge.
 
-Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`. Vorschau: `scripts/modul-vorschau`, `/kalender/`.
+Kleine Abfragen des Skripts (JSON): `POST /kalender/patient` (Handynummer und offene Termine des gewählten Patienten), `GET /kalender/frei` (freie Zeiten eines Tages), `GET /kalender/stand`
+(Prüfwert; ändert er sich, lädt die Tagesliste neu). Kein Patient steht je in einer Adresse.
+
+Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, im Browser `tests/browser/test_kalender.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt).

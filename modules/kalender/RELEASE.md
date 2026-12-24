@@ -12,4 +12,7 @@ Neues Modul: Termine der Praxis, zunächst nur für das Team.
 - Angaben zum Patienten liegen verschlüsselt und werden 14 Tage nach dem Termin gelöscht (einstellbar).
 - Erinnerung, die Terminzeiten auch in T2med zu sperren.
 
-Die Seiten sind noch einfach gehalten; Tagesliste, Woche, Patientensuche und Druck in der gewählten Gestaltung folgen. Nur mit Tests und in der Vorschau geprüft, nicht mit echtem SMS-Versand, nicht auf einem Server mit Ubuntu 26.04.
+- Seite „Tag“: Tagesliste mit dem nächsten Termintag daneben. Oben Name tippen, ein Klick auf den nächsten freien Termin, fertig. Seite „Woche“ mit allen freien und vergebenen Zeiten.
+- „Termin vergeben“ mit freien Zeiten (egal, vormittags, nachmittags, anderer Tag), Anlass zum Antippen, Rezept, AU und Vorschau der SMS. Tagesliste zum Drucken.
+
+Nur mit Tests und in der Vorschau (Chromium, auch 390 px breit) geprüft, nicht mit echtem SMS-Versand, nicht auf einem Server mit Ubuntu 26.04.

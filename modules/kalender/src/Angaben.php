@@ -29,7 +29,7 @@ final class Angaben {
     }
 
     /**
-     * Anlass und Wünsche für den Termintag prüfen. $in: anliegen[] (Nummern), anlass (kurzer Text), beratung, rezept, au, au_ab, au_tage, notiz.
+     * Anlass und Wünsche für den Termintag prüfen. $in: anliegen[] (Nummern), anlass (kurzer Text), beratung, rezept, au, au_ab oder au_vor (Tage vor dem Termin, 0–3), au_tage, notiz.
      * @return array{anliegen:list<int>, daten:array<string,mixed>}
      */
     public static function pruefen(array $in, string $terminart, string $tag): array {
@@ -37,7 +37,9 @@ final class Angaben {
         $wahl = array_values(array_unique(array_map('intval', array_filter(is_array($in['anliegen'] ?? null) ? $in['anliegen'] : [], 'is_scalar'))));
         if (array_diff($wahl, $erlaubt)) throw new \InvalidArgumentException('Diesen Anlass gibt es für diese Terminart nicht (mehr).');
         $au = null;
-        if (!empty($in['au'])) $au = self::au($in['au_ab'] ?? null, $in['au_tage'] ?? null, $tag);
+        // Knöpfe „ab dem Termin“, „1 Tag vorher“ …: Der Tag ergibt sich aus dem Termin
+        $ab = is_scalar($in['au_vor'] ?? null) && preg_match('/^\d$/D', (string)$in['au_vor']) ? Zeit::plus($tag, -(int)$in['au_vor']) : ($in['au_ab'] ?? null);
+        if (!empty($in['au'])) $au = self::au($ab, $in['au_tage'] ?? null, $tag);
         return ['anliegen' => array_slice($wahl, 0, 8), 'daten' => ['anlass' => self::text($in['anlass'] ?? null, self::TEXT_MAX), 'beratung' => !empty($in['beratung']), 'rezept' => !empty($in['rezept']),
             'au' => $au, 'notiz' => self::text($in['notiz'] ?? null, self::NOTIZ_MAX)]];
     }

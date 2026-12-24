@@ -59,6 +59,16 @@ final class Zeit {
         return array_values(self::TAGE)[self::wochentag($tag) - 1] . ', ' . (int)substr($tag, 8, 2) . '. ' . self::MONATE[(int)substr($tag, 5, 2)] . ' ' . substr($tag, 0, 4);
     }
 
+    /** „12. Januar“, mit Jahr „12. Januar 2027“ */
+    public static function tagMonat(string $tag, bool $jahr = false): string { return (int)substr($tag, 8, 2) . '. ' . self::MONATE[(int)substr($tag, 5, 2)] . ($jahr ? ' ' . substr($tag, 0, 4) : ''); }
+    /** „Heute“, „Morgen“, sonst „Di 12.01.“ */
+    public static function nah(string $tag): string { return match (self::abstand(self::heute(), $tag)) { 0 => 'Heute', 1 => 'Morgen', default => self::kurz($tag) }; }
+    /** Überschrift eines Tages: „Heute, Dienstag 12. Januar“ */
+    public static function titel(string $tag): string {
+        $vorn = [-1 => 'Gestern, ', 0 => 'Heute, ', 1 => 'Morgen, '][self::abstand(self::heute(), $tag)] ?? '';
+        return $vorn . array_values(self::TAGE)[self::wochentag($tag) - 1] . ' ' . self::tagMonat($tag, substr($tag, 0, 4) !== substr(self::heute(), 0, 4));
+    }
+
     /**
      * Freie Eingabe wie unter Öffnungszeiten: „8-9“, „10–11, 14:30-16 Uhr“. Leer = keine Zeiten. Nur in 5-Minuten-Schritten, höchstens vier Zeiträume.
      * @return list<array{0:int,1:int}>

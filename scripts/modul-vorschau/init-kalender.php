@@ -14,10 +14,28 @@ if (is_file("$ziel/kalender/kalender.db")) return;
 $kk = new PraxisherzModul('kalender', ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster'], "$ziel/verbindungen", "$ziel/schluessel");
 Terminarten::zeitenSpeichern($kk, 'akut', ['mo' => '10-11', 'di' => '10-11', 'mi' => '8-9', 'do' => '10-11', 'fr' => '10-11']);
 Terminarten::t2medErledigt();
-$leute = [['Mustermann', 'Max', '1970-04-01', [1, 3]], ['Musterfrau', 'Erika', '1964-08-12', [4]], ['Beispiel', 'Ina', '1988-11-30', [2]], ['Muster', 'Tom', '1951-02-17', [6]], ['Beispiel', 'Jonas', '1999-07-05', [5]]];
-foreach (Frei::naechste('akut', Oeffnung::paket($kk), 14) as $i => $p) {
-    if ($i % 3 === 2) continue;                                            // dazwischen bleibt etwas frei
-    [$nach, $vor, $geb, $anlass] = $leute[$i % 5];
-    Termine::vergeben($kk, ['terminart' => 'akut', 'beginn' => $p['beginn'], 'patient' => ['nachname' => $nach, 'vorname' => $vor, 'geburtsdatum' => $geb], 'anliegen' => $anlass, 'beratung' => 1, 'rezept' => $i % 2, 'handy' => $i % 2 ? '0151 2345678' . ($i % 10) : ''], 'Carla Muster');
+$leute = [['Beispielmann', 'Udo', '1958-03-09', [6], []], ['Beispiel', 'Ina', '1988-11-30', [2], []], ['Musterfrau', 'Sabine', '1979-07-17', [4], ['rezept' => 1]], ['Beispielfrau', 'Gerda', '1948-02-09', [], ['anlass' => 'Schwindel seit gestern', 'beratung' => 1]],
+    ['Mustermann', 'Max', '1970-04-01', [1, 3], ['au' => 1, 'au_vor' => '0', 'au_tage' => '3', 'rezept' => 1]], ['Beispiel', 'Heinz', '1951-08-14', [], ['notiz' => 'Kommt mit Rollstuhl']], ['Muster', 'Lena', '2019-03-06', [5], ['beratung' => 1]]];
+// Heute und der nächste Termintag: morgens vergeben (auch Zeiten, die jetzt schon vorbei sind), danach „fertig“ und „ist da“ passend zur Uhrzeit. Dazwischen bleibt etwas frei.
+$wirklich = KalenderZeit::jetzt();
+$heute = KalenderZeit::heute();
+KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 0);
+$paket = Oeffnung::paket($kk);
+$plan = [0 => 0, 1 => 1, 3 => 2, 4 => 3, 5 => 4, 7 => 5, 9 => 6];
+$tage = 0;
+for ($tag = $heute; $tage < 3; $tag = KalenderZeit::plus($tag, 1)) {
+    $plaetze = Frei::tag('akut', $tag, $paket)['plaetze'];
+    if (!$plaetze) continue;
+    foreach ($plan as $platz => $wer) {
+        if ($tage && ($platz + $tage) % 3 === 0) continue;
+        [$nach, $vor, $geb, $anlass, $mehr] = $leute[($wer + 2 * $tage) % 7];
+        Termine::vergeben($kk, $mehr + ['terminart' => 'akut', 'beginn' => $plaetze[$platz]['beginn'], 'patient' => ['nachname' => $nach, 'vorname' => $vor, 'geburtsdatum' => $geb], 'anliegen' => $anlass, 'handy' => $platz % 2 ? '0151 2345678' . $platz : ''], 'Carla Muster');
+    }
+    $tage++;
 }
+foreach (Termine::amTag($kk, $heute) as $t) foreach ([['da', $t['beginn'] - 360], ['fertig', $t['beginn'] + 360]] as [$stand, $wann]) if ($wann < $wirklich && $t['beginn'] < $wirklich + 300) {
+    KalenderZeit::$jetzt = $wann;
+    Termine::stand($kk, $t['id'], $stand, 'Carla Muster');
+}
+KalenderZeit::$jetzt = null;
 unset($kk);

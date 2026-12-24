@@ -58,7 +58,7 @@ final class Speicher {
             $pdo->exec("INSERT INTO muster(kennung, name, regel) VALUES('normal', 'Normal', 'normal')");
             // Erste Terminart, ohne Zeiten: Die trägt die Praxis selbst ein. Im Programm hängt nichts an ihrer Kennung.
             $pdo->exec("INSERT INTO terminarten(kennung, name, farbe, symbol, pos, aktiv, dauer, takt, dringend, warn_minuten, aendern_bis, hinweis)
-                VALUES('akut', 'Akuttermin', 3, 'thermometer', 0, 1, 5, 5, 1, 0, 15, 'Nur Akutabklärung, keine anderen Anliegen.')");
+                VALUES('akut', 'Akuttermin', 6, 'thermometer', 0, 1, 5, 5, 1, 0, 15, 'Nur Akutabklärung, keine anderen Anliegen.')");
             $pdo->exec("INSERT INTO bedarf(terminart, gruppe, ressource) VALUES('akut', 1, 1)");
             $st = $pdo->prepare("INSERT INTO anliegen(name, symbol, terminart, pos) VALUES(?, ?, 'akut', ?)");
             foreach (self::ANLAESSE as $i => [$name, $symbol]) $st->execute([$name, $symbol, $i]);
