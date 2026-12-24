@@ -186,11 +186,13 @@ final class Personal {
             $p->prepare('UPDATE mitarbeiter SET ' . implode(', ', array_map(fn($k) => "$k = :$k", array_keys($w))) . ' WHERE id = :id')->execute($w + ['id' => $id]);
             $geaendert = array_keys(array_filter($w, fn($v, $k) => (string)$alt[$k] !== (string)$v, ARRAY_FILTER_USE_BOTH));
             if ($geaendert) self::merken($id, $wer, 'Stammdaten geändert (' . implode(', ', $geaendert) . ')');
+            if ($geaendert) Besetzungsplan::melden();   // Konto, Berufsgruppe, Eintritt oder Austritt
             return $id;
         }
         $p->prepare('INSERT INTO mitarbeiter (' . implode(', ', array_keys($w)) . ', erstellt) VALUES (:' . implode(', :', array_keys($w)) . ', :erstellt)')->execute($w + ['erstellt' => time()]);
         $id = (int)$p->lastInsertId();
         self::merken($id, $wer, 'Akte angelegt');
+        Besetzungsplan::melden();
         return $id;
     }
 
@@ -208,6 +210,7 @@ final class Personal {
         $p->prepare('DELETE FROM werdegang WHERE mitarbeiter = ?')->execute([$id]);
         $p->prepare('DELETE FROM gemeldet WHERE schluessel LIKE ?')->execute(['%:' . $id . ':%']);
         Dienst::personVergessen($id);
+        Besetzungsplan::melden();
     }
 
     // ---- Verlauf ---------------------------------------------------------------------------------------------------------
@@ -318,11 +321,13 @@ final class Personal {
             $st->execute($w + ['id' => $id, 'ma' => $mitarbeiter]);
             if ($st->rowCount() === 0) throw new InvalidArgumentException('Diesen Stand gibt es nicht mehr.');
             self::merken($mitarbeiter, $wer, 'Vertragsstand ab ' . self::d($w['ab']) . ' geändert');
+            Besetzungsplan::melden();   // Arbeitstage
             return $id;
         }
         $p->prepare('INSERT INTO vertraege (mitarbeiter, ' . implode(', ', array_keys($w)) . ') VALUES (:ma, :' . implode(', :', array_keys($w)) . ')')->execute($w + ['ma' => $mitarbeiter]);
         $neu = (int)$p->lastInsertId();
         self::merken($mitarbeiter, $wer, 'Vertragsstand ab ' . self::d($w['ab']) . ' angelegt (' . self::komma($w['stunden']) . ' Std./Woche)');
+        Besetzungsplan::melden();
         return $neu;
     }
 
@@ -333,6 +338,7 @@ final class Personal {
         if (!$v) throw new InvalidArgumentException('Diesen Stand gibt es nicht mehr.');
         self::pdo()->prepare('DELETE FROM vertraege WHERE id = ?')->execute([$id]);
         self::merken((int)$v['mitarbeiter'], $wer, 'Vertragsstand ab ' . self::d((string)$v['ab']) . ' gelöscht');
+        Besetzungsplan::melden();
         return (int)$v['mitarbeiter'];
     }
 }

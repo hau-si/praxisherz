@@ -254,6 +254,7 @@ final class Dienst {
 
     private static function austauschSchreiben(): void {
         Kalender::melden();   // veröffentlichte Dienste in der Wochenansicht des Praxiskalenders der Basis
+        Besetzungsplan::melden();
         if (!@is_dir(self::$austausch)) return;
         $heute = Zeiten::heute();
         $st = self::pdo()->prepare('SELECT d.datum, d.von, d.bis, d.platz, d.pausen, d.plaetze, m.login FROM dienste d JOIN mitarbeiter m ON m.id = d.mitarbeiter
