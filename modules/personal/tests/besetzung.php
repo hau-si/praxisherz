@@ -72,6 +72,15 @@ $w = $lesen()['weg']['mustermann'];
 check(count($w) === 93 && array_key_first($w) === '2027-01-04' && array_key_last($w) === '2027-04-06' && array_unique(array_values($w)) === ['ganz'], 'lange Abwesenheit nur von heute bis zum letzten gemeldeten Tag');
 check(!in_array('2027-01-09', $lesen()['knapp'], true) && in_array('2027-01-08', $lesen()['knapp'], true), 'am Wochenende arbeitet niemand: nicht unterbesetzt');
 Urlaub::loeschen($lang, $leitung);
+// Mehr verlangt, als überhaupt arbeiten: erst gemeldet, wenn jemand fehlt
+Urlaub::mindestSpeichern(['urlaub_mindest' => '4']);
+Besetzungsplan::melden();
+check($lesen()['knapp'] === [], 'nach Vertrag immer zu wenige: kein Dauerzustand „unterbesetzt“');
+$eins = $frei($anna, 'urlaub', '2027-01-19');
+check($lesen()['knapp'] === ['2027-01-19'], 'fehlt zusätzlich jemand: gemeldet');
+Urlaub::loeschen($eins, $leitung);
+Urlaub::mindestSpeichern(['urlaub_mindest' => '3']);
+Besetzungsplan::melden();
 
 // ---- Mindestbesetzung, Schließtage, Verträge ---------------------------------------------------------------------------------------
 $k3 = $frei($anna, 'krank', '2027-01-25', '2027-01-29');

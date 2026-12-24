@@ -36,7 +36,8 @@ final class Besetzungsplan {
             for ($d = $von; $d <= $bis; $d = Zeiten::plus($d, 1)) {
                 if (isset($pt['feiertag'][$d]) || isset($pt['zu'][$d])) continue;
                 $b = Urlaub::besetzung($team, $d, $belegung);
-                if ($b['soll'] > 0 && Urlaub::knapp($b, $mindest)) $knapp[] = $d;   // soll 0: Tag, an dem ohnehin niemand arbeitet (Wochenende)
+                // Nur wenn auch jemand fehlt: Wer freitags nach Vertrag immer zu dritt ist, hat seine Terminzeiten schon darauf eingestellt
+                if ($b['soll'] > 0 && $b['weg'] !== [] && Urlaub::knapp($b, $mindest)) $knapp[] = $d;   // soll 0: Tag, an dem ohnehin niemand arbeitet (Wochenende)
             }
         }
         $st = Speicher::pdo()->prepare("SELECT a.von, a.bis, a.halb, m.login FROM abwesenheiten a JOIN mitarbeiter m ON m.id = a.mitarbeiter
