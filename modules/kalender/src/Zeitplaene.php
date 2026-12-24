@@ -164,7 +164,7 @@ final class Zeitplaene {
         $n = Zeitplan::zahl($art, $p['zeiten']);
         if ($regel === 'tag') {
             $sonst = Zeitplan::zahl($art, [self::sonst($kennung, $p['ab'], $paket)]);
-            $o['satz'] = $n === 0 ? ['Leer: An diesem Tag gibt es ', $keine, '.'] : [$n === 1 ? 'Das ist ' : 'Das sind ', ($n === 1 ? '1 Termin' : $n . ' Termine') . ' an diesem Tag' . ($n === $sonst ? '' : ' statt ' . ($sonst ?: 'keinem')), $n === $sonst ? ', so viele wie sonst.' : '.'];
+            $o['satz'] = !$n && !$sonst ? ['', '', ''] : ($n === 0 ? ['Leer: An diesem Tag gibt es ', $keine, '.'] : [$n === 1 ? 'Das ist ' : 'Das sind ', ($n === 1 ? '1 Termin' : $n . ' Termine') . ' an diesem Tag' . ($n === $sonst ? '' : ' statt ' . ($sonst ?: 'keinem')), $n === $sonst ? ', so viele wie sonst.' : '.']);
         } else {
             $sonst = Zeitplan::zahl($art, Zeitplan::woche($kennung, $p['ab'] !== '' ? Zeit::plus($p['ab'], -1) : Zeit::heute()));
             $wann = $regel === 'normal' ? ($p['ab'] === '' ? 'Es' : 'Ab ' . Zeit::tagMonat($p['ab'])) : Zeitplan::WIEDER[$regel];

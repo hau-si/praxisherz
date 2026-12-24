@@ -2,11 +2,14 @@
 // Kalender: erfundene Terminzeiten und Termine für heute und die nächsten Tage. Eingebunden von init.php ($ziel).
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__, 2) . '/modules/kalender/src/bootstrap.php';
-use PraxisherzKalender\{Frei, Nachricht, Oeffnung, Online, Speicher as KalenderSpeicher, T2medSperre, Terminarten, Termine, Zeit as KalenderZeit, Zeitsperre};
+use PraxisherzKalender\{Besetzung, Frei, Nachricht, Oeffnung, Online, Speicher as KalenderSpeicher, T2medSperre, Terminarten, Termine, Zeit as KalenderZeit, Zeitplaene, Zeitsperre};
 foreach (['kalender', 'kalender-ausgang', 'kalender-platz', 'verbindungen', 'austausch/kalender_telefon'] as $o) if (!is_dir("$ziel/$o")) mkdir("$ziel/$o", 0755, true);
 if (!is_file("$ziel/schluessel/kalender.key")) file_put_contents("$ziel/schluessel/kalender.key", bin2hex(random_bytes(32)));
 $sprech = ['mo' => ['08:00-12:00', '15:00-18:00'], 'di' => ['08:00-12:00'], 'mi' => ['08:00-12:00'], 'do' => ['08:00-12:00', '15:00-18:00'], 'fr' => ['08:00-12:00'], 'sa' => [], 'so' => []];
-if (!is_file("$ziel/verbindungen/kalender.json")) file_put_contents("$ziel/verbindungen/kalender.json", json_encode(['zeiten' => ['format' => 1, 'woche' => ['sprech' => $sprech], 'ereignisse' => [], 'feiertage' => ['tage' => []]],
+// VORSCHAU_KALENDER_ZEITEN=1: Praxisurlaub in vier Wochen, danach andere Zeiten, ein Tag mit zusätzlichen Zeiten, eine zweite Terminart und morgen unterbesetzt
+$andere = getenv('VORSCHAU_KALENDER_ZEITEN') === '1';
+$montag = KalenderZeit::plus(KalenderZeit::montag(KalenderZeit::heute()), 28);
+if (!is_file("$ziel/verbindungen/kalender.json")) file_put_contents("$ziel/verbindungen/kalender.json", json_encode(['zeiten' => ['format' => 1, 'woche' => ['sprech' => $sprech], 'ereignisse' => $andere ? [['id' => 'urlaub', 'art' => 'urlaub', 'von' => $montag, 'bis' => KalenderZeit::plus($montag, 11), 'titel' => 'Praxisurlaub']] : [], 'feiertage' => ['tage' => []]],
     'nachrichten' => ['ausgang' => "$ziel/kalender-ausgang", 'sms' => true, 'mail' => false], 'arbeitsplatz' => ['ordner' => "$ziel/kalender-platz"], 'texte' => ['rueck' => 10]], JSON_UNESCAPED_UNICODE));
 KalenderSpeicher::$data = "$ziel/kalender";
 KalenderSpeicher::zuruecksetzen();
@@ -70,6 +73,16 @@ if (getenv('VORSCHAU_KALENDER_ALLTAG') === '1') {
             Online::schritt($kk); kalender_homepage(); Online::schritt($kk);
         }
     }
+}
+if ($andere) {
+    KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 455);
+    $p = Oeffnung::paket($kk);
+    Zeitplaene::speichern($kk, 'akut', 'nach_urlaub', ['wochen' => 1, 'zeit' => array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], '8-11')], 'Carla Muster');
+    Zeitplaene::speichern($kk, 'akut', 'tag', ['ab' => KalenderZeit::plus(KalenderZeit::montag($heute), 9), 'zeiten' => '8-9, 11-12'], 'Carla Muster');
+    $check = Terminarten::speichern($kk, '', ['name' => 'Check-up', 'dauer' => '25', 'puffer_nach' => '5', 'farbe' => '7', 'symbol' => 'puls']);
+    Terminarten::zeitenSpeichern($kk, $check, ['fr' => '8-12']);
+    Besetzung::speichern('akut', 50); Besetzung::speichern($check, 0);
+    T2medSperre::bestaetigen('', 'Carla Muster');
 }
 KalenderZeit::$jetzt = null;
 unset($kk);

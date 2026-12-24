@@ -5,6 +5,13 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 ## Was es kann
 
 - **Terminarten:** „Akuttermin“ ist dabei, weitere legen Sie selbst an. Zeiten je Wochentag und Dauer stehen in den Einstellungen und sind anfangs leer.
+- **Andere Zeiten** (Einstellungen → Terminzeiten → „Andere Zeiten“): an einem Tag, nach oder vor dem Praxisurlaub, am Quartalsanfang oder Quartalsende (je 1 bis 4 Wochen lang) oder ab einem Datum. Alles steht in einer Liste,
+  es gilt immer die oberste passende Zeile; „gilt heute“ zeigt, welche das gerade ist. Beim Tippen steht darunter, wie viele Termine es werden, wann es das nächste Mal gilt und welche vergebenen Termine dann außerhalb liegen. Vergebene Termine bleiben immer.
+  „Nach dem Praxisurlaub“ heißt: ab dem ersten Tag, an dem wieder geöffnet ist. Nach diesen Wochen gelten von selbst wieder die gewohnten Zeiten.
+- **Andere Zeiten an diesem Tag** unter der Tagesliste, zum Beispiel zusätzliche Zeiten am Nachmittag. „Wieder wie immer“ nimmt es zurück.
+- **Unterbesetzt:** Je Terminart legen Sie fest, was an so einem Tag bleibt (alle Zeiten, nur jede zweite, keine; Vorgabe: alle). Der Knopf „Unterbesetzt“ unter der Tagesliste schaltet es für diesen Tag ein, „Aufheben“ wieder aus. Er erscheint nur,
+  wenn mindestens eine Terminart dann weniger Zeiten hat. „Trotzdem eintragen“ geht weiter; online gehen diese Zeiten nicht hinaus.
+- **Pausen** je Terminart: Zeit davor und danach sowie der Abstand, in dem Termine beginnen. Der Patient sieht nur den Beginn.
 - **Freie Zeiten** richten sich nach Urlaub, Feiertagen und Schließungen unter Praxis → Öffnungszeiten.
 - **Tag und Woche:** Tagesliste mit dem nächsten Termintag daneben, Wochenansicht, Druck der Tagesliste (ohne Handynummern).
 - **Schnell vergeben:** Name tippen, ein Klick auf den nächsten freien Termin. Mit „+“ auch andere Zeiten, Anlass, Rezept und AU.
@@ -73,8 +80,8 @@ für Termine am Anliegen das Modul Telefon, für „Online buchen“ das Modul H
 
 ## Einrichten
 
-1. Kalender → Einstellungen → Terminzeiten: Zeiten je Wochentag eintragen, z. B. „10-11“. Name, Dauer, Hinweis in der SMS und Luft stehen darunter bei „Mehr zu dieser Terminart“.
-2. Dieselben Zeiten in T2med sperren und in den Einstellungen abhaken. Praxisherz und T2med wissen nichts voneinander.
+1. Kalender → Einstellungen → Terminzeiten: Zeiten je Wochentag eintragen, z. B. „10-11“. Name, Dauer, Hinweis in der SMS, Pausen, Luft und „Wenn wir unterbesetzt sind“ stehen darunter bei „Mehr zu dieser Terminart“.
+2. Dieselben Zeiten in T2med sperren und „In T2med gesperrt“ drücken. Praxisherz und T2med wissen nichts voneinander. Kommen später andere Zeiten dazu, erscheint der Hinweis wieder, nur für das Neue.
 3. Freiwillig, Kalender → Einstellungen → Online buchen: Notfall- und Krisenwörter ärztlich prüfen, beide Haken setzen, „Online-Buchung einschalten“. Name und Zeit der Bestätigung stehen dabei. Neue
    Terminzeiten gehen erst online, wenn auch sie bestätigt sind. Ob Buchungen ankommen, zeigen die Tagesseite und Homepage → Einstellungen → Online-Anfrage.
 
@@ -82,9 +89,9 @@ für Termine am Anliegen das Modul Telefon, für „Online buchen“ das Modul H
 
 | Recht | erlaubt |
 |---|---|
-| `kalender` (für MFA vorgeschlagen) | Termine sehen, vergeben, verlegen, absagen, abhaken, SMS, Verzug eintragen und Patienten informieren, Tag und Zeiten sperren und freigeben, Luft vergeben, Online-Zeiten holen, klären, Online-Buchung anhalten |
+| `kalender` (für MFA vorgeschlagen) | Termine sehen, vergeben, verlegen, absagen, abhaken, SMS, Verzug eintragen und Patienten informieren, Tag und Zeiten sperren und freigeben, Luft vergeben, Online-Zeiten holen, klären, Online-Buchung anhalten, andere Zeiten an einem Tag, Unterbesetzt |
 | `absagen_alle` | Allen Patienten eines Tages absagen |
-| `einstellen` | Terminarten, Zeiten, Luft, Anlässe, Online buchen, Notfallwörter, Löschfrist |
+| `einstellen` | Terminarten, Zeiten, andere Zeiten, Pausen, Luft, unterbesetzt, „In T2med gesperrt“, Anlässe, Online buchen, Notfallwörter, Löschfrist |
 
 ## Datenschutz
 
@@ -108,8 +115,13 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 | `Tagesplan` | `tag($k, $tag)` Zeilen (Termine und freie Zeiten), Zahlen, Schließung · `naechsterTag($k, $nach)` · `woche($k, $tag)` sieben Tage ab Montag |
 | `Termine` | `vergeben($k, $in, $wer)` → id, neu, hinweise · `verlegen($k, $id, $in, $wer)` · `absagen` · `zurueckholen` · `allenAbsagen($k, $tag, $ids, $wer)` · `stand($k, $id, da\|fertig\|nicht_erschienen, $wer)` · `standZurueck` · `angabenAendern` · `eins($k, $id)` · `amTag($k, $tag, $auchWeg)` · `offeneAm($tag)` · `fuerPatient($k, $patient)` · `klaeren($k)` |
 | `Terminarten` | `liste` · `eine` · `speichern($k, $kennung, $in)` · `zeiten` · `zeitenSpeichern($k, $kennung, $texte, $hoechstens)` · `zeitenText` · `ausserhalb` (nicht in der Sprechzeit) · `anliegen…`. Spalte `nr` = einzige Nummer nach außen (Link in der SMS, Homepage): fest, nie ein zweites Mal vergeben |
-| `T2medSperre` | „In T2med gesperrt“ je Terminart: `bestaetigt` · `gilt` · `unbestaetigt` · `bestaetigen` · `offen` · `hinweis`; niemand liest die Bestätigungen sonst |
-| `Frei` | `tag($kennung, $tag, $paket)` alle Plätze mit Grund, warum nicht frei (auch Tagessperre, Zeitsperre, Höchstzahl, Luft; **die einzige Stelle, die sagt, was frei ist**). Je Platz `luft` = liegt auf einer Luft, `sperre` = Id der Zeitsperre, `mehr` = nur nach Rückfrage · `luftZeiten($art, $von, $bis)` Luft eines Zeitraums, fest und unabhängig von Vergebenem · `mehrText` · `naechste($kennung, $paket, $anzahl, $ab, vm\|nm)` |
+| `T2medSperre` | „In T2med gesperrt“ je Zeile und Zeitraum (`t2med_gesperrt`): `bestaetigt` · `gilt` · `amTag` · `unbestaetigt` · `bestaetigen` · `bestaetigenPosten` nur, was gezeigt wurde (Prüfwert) · `offen` · `hinweis`; niemand liest die Bestätigungen sonst |
+| `Zeitplan` | nur lesen: `fuer($kennung, $tag, $paket)` und `fenster(…)` **welche Zeile an einem Tag gilt** – Rang Tag > nach dem Urlaub > vor dem Urlaub > Quartalsanfang > Quartalsende > jede Woche (jüngster Stand) · `zeilen` für die Liste · `text` · `zahl`. Zeiten eines Tages nie an anderer Stelle bestimmen |
+| `Zeitplaene` | schreiben: `speichern` · `loeschen` · `tagSetzen` · `tagWieImmer` · `probe` (rechnet den Satz mit Zahlen, schreibt nie) · `naechstes` · `aufraeumen` |
+| `Kalendertage` | Praxisurlaub, erster Praxistag danach und Quartale; merkt sich vergangene Urlaube, damit „nach dem Urlaub“ auch gilt, wenn die Basis sie nicht mehr meldet |
+| `Besetzung` | `knapp($tag)` ist der Tag unterbesetzt und woher (`quelle`) · `setzen` · `speichern($kennung, 100\|50\|0)`. `lesen` = Anschluss für die Mindestbesetzung aus dem Modul Personal, noch leer |
+| `Obergrenze`, `Abgeben` | vorbereitet, noch ohne Wirkung |
+| `Frei` | `tag($kennung, $tag, $paket)` alle Plätze mit Grund, warum nicht frei (auch Tagessperre, Zeitsperre, Unterbesetzt, Höchstzahl, Luft; **die einzige Stelle, die sagt, was frei ist**). Je Platz `luft` = liegt auf einer Luft, `sperre` = Id der Zeitsperre, `mehr` = nur nach Rückfrage · `luftZeiten($art, $von, $bis)` Luft eines Zeitraums, fest und unabhängig von Vergebenem · `mehrText` · `naechste($kennung, $paket, $anzahl, $ab, vm\|nm)` |
 | `Tagessperre` | `gilt($tag)` · `setzen($tag, $sperren, $wer)` · `stand()` gesperrte Tage ab heute (Spalte `tage.gesperrt`) |
 | `Zeitsperre` | gesperrte Zeiten (`zeitsperren`, Ausnahmen einzelner Tage in `zeitsperren_aus`): `setzen($in, $wer)` → id, neu (zweimal dasselbe oder ein Teil davon = eine Sperre) · `freigeben($id, $tag)` ohne Tag ganz · `zurueck` · `amTag` · `kommende` · `vorschau($in)` Termine und Online-Zeiten darin |
 | `Kontakt` | `vorschlag($patient)` Handynummer aus dem Verzeichnis · `lage($eintrag, $handy)` ist die Nummer hinterlegt (`eigen`), steht dort eine andere (`anders`, `marke`), lässt sie sich eintragen? · `bestaetigen($patient, $handy, $wer)` beim Patienten eintragen, ersetzt nie · `sms($termin)` darf und kann eine SMS gehen? mit `fremd` für `PraxisherzPatienten::fremdFrage` und `lage` · `vonSelbst($sms)` auch ohne Rückfrage? · `mail($termin, $nurJa)` hinterlegte E-Mail-Adresse des Patienten oder der Grund, warum nicht; `$nurJa` = nur mit ausdrücklicher Zustimmung |
@@ -155,7 +167,7 @@ zur vollen zehnten Minute dazu, SMS gehen im gemeinsamen Takt von zwei Minuten: 
 Eine Zeit bleibt buchbar, bis sie zu Ende ist (10:00–10:05 also bis 10:05). Ändert sich die Dauer, behalten vergebene Termine Uhrzeit und Länge.
 
 Kleine Abfragen des Skripts (JSON): `POST /kalender/patient` (Handynummer, offene Termine, Lage der Nummer und Text der SMS zum gewählten Patienten), `GET /kalender/frei` (freie Zeiten eines Tages), `GET /kalender/stand`
-(Prüfwert; ändert er sich, lädt die Tagesliste neu), `GET /kalender/wunsch` (freie Zeiten zur Wunschzeit), `GET /kalender/zeit-lage` (was in der Zeit liegt, die gesperrt werden soll), `POST /kalender/anliegen` (Schritte des Telefons, `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“),
+(Prüfwert; ändert er sich, lädt die Tagesliste neu), `GET /kalender/wunsch` (freie Zeiten zur Wunschzeit), `GET /kalender/zeit-lage` (was in der Zeit liegt, die gesperrt werden soll), `POST /kalender/zeiten-probe` (Satz mit Zahlen beim Tippen, schreibt nie), `POST /kalender/anliegen` (Schritte des Telefons, `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“),
 `POST /kalender/online/holen` und `/online/stand` (online angebotene Zeit zurückholen). Kein Patient steht je in einer Adresse.
 
-Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, `wunsch.php`, `anliegen.php`, `online.php`, `online_gleich.php` (nach außen gleich, Abbrüche, Gleichzeitigkeit), `absagelink.php` (Link in der SMS des Teams), `verzug.php` („Wir liegen zurück“), `umstellung.php` (Update aus jeder früheren Datenbank-Fassung mit echtem Bestand, `tests/bestand`; **neue Fassung ⇒ Bestand der bisherigen dort ablegen**), `alltag.php` (Zeit sperren, Luft, Freigabe, „Warum nicht online?“), `aufbau.php` (gemeinsame Stellen, jede Aktion einmal und mit Recht), `haken.php` (Einhängestellen), `woerter.php` (Notfall- und Krisenwörter gegen die Wortsuche der Homepage), im Browser `tests/browser/test_kalender.py`, `test_kalender_online.py` (Teamseiten), `test_kalender_alltag.py`, der ganze Weg mit Homepage in `modules/homepage/tests/termin.php` und `tests/browser/test_termin_ablauf.py`, und mit dem Telefon zusammen `tests/browser/test_termin_anliegen.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt, `VORSCHAU_KALENDER_ONLINE=1` = mit Online-Buchung und nachgestellter Homepage, `VORSCHAU_KALENDER_ALLTAG=1` = mit gesperrten Zeiten, Luft und Freigabe am Abend).
+Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, `wunsch.php`, `anliegen.php`, `online.php`, `online_gleich.php` (nach außen gleich, Abbrüche, Gleichzeitigkeit), `absagelink.php` (Link in der SMS des Teams), `verzug.php` („Wir liegen zurück“), `umstellung.php` (Update aus jeder früheren Datenbank-Fassung mit echtem Bestand, `tests/bestand`; **neue Fassung ⇒ Bestand der bisherigen dort ablegen**), `alltag.php` (Zeit sperren, Luft, Freigabe, „Warum nicht online?“), `zeitplan.php` (Rangfolge, Urlaub, Quartal, Pausen, unterbesetzt), `zeitplan_online.php` (dasselbe online), `zeiten_seiten.php` (Seite „Terminzeiten“ und andere Zeiten am Tag), `aufbau.php` (gemeinsame Stellen, jede Aktion einmal und mit Recht), `haken.php` (Einhängestellen), `woerter.php` (Notfall- und Krisenwörter gegen die Wortsuche der Homepage), im Browser `tests/browser/test_kalender.py`, `test_kalender_online.py` (Teamseiten), `test_kalender_alltag.py`, `test_kalender_zeiten.py`, der ganze Weg mit Homepage in `modules/homepage/tests/termin.php` und `tests/browser/test_termin_ablauf.py`, und mit dem Telefon zusammen `tests/browser/test_termin_anliegen.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt, `VORSCHAU_KALENDER_ONLINE=1` = mit Online-Buchung und nachgestellter Homepage, `VORSCHAU_KALENDER_ALLTAG=1` = mit gesperrten Zeiten, Luft und Freigabe am Abend, `VORSCHAU_KALENDER_ZEITEN=1` = mit anderen Zeiten, Praxisurlaub und zweiter Terminart).
