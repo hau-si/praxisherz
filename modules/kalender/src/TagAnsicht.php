@@ -56,7 +56,7 @@ final class TagAnsicht extends Ansicht {
                 $text .= ': ' . implode(', ', array_map(static fn(array $x): string => '<a href="' . self::a('/?tag=' . $x['tag'] . '&id=' . $x['id']) . '#t' . $x['id'] . '">' . Zeit::kurz($x['tag']) . ', ' . $x['uhr'] . '</a>', $andere)) . '. Absagen geht am Termin.';
             }
             $wann = Zeit::kurz($z['tag']) . ', ' . $z['uhr'];
-            $o .= '<li id="k' . $z['id'] . '"><div>' . ($t ? '<a href="' . self::a('/?tag=' . $z['tag'] . '&id=' . $t['id']) . '#t' . $t['id'] . '"><strong>' . $wann . '</strong></a> ' . self::h($t['name']) . ' ' : '<strong>Online gebucht um ' . $wann . ' Uhr.</strong> ') . $text . '</div><div class="kal-knoepfe">'
+            $o .= '<li id="k' . $z['id'] . '"><div>' . ($t ? '<a href="' . self::a('/?tag=' . $z['tag'] . '&id=' . $t['id']) . '#t' . $t['id'] . '"><strong>' . $wann . '</strong></a> ' . self::h($t['name']) . ' ' : '<strong>Online gebucht um ' . $wann . ' Uhr.</strong> ') . $text . ($t && $t['handy'] !== '' ? ' <span class="kal-nr">Handynummer: ' . self::h(self::nr($t['handy'])) . '</span>' : '') . '</div><div class="kal-knoepfe">'
                 . ($t ? '' : '<a class="button small" href="' . self::a('/vergeben?beginn=' . Zeit::punkt($z['tag'], (int)substr($z['uhr'], 0, 2) * 60 + (int)substr($z['uhr'], 3)) . '&trotz=einschieben') . '">Termin von Hand eintragen</a>' . self::form('klaeren-frei', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small" data-frage="Hat sich niemand gemeldet?">Zeit freigeben</button>', 'inline'))
                 . self::form('klaeren-erledigt', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small">' . ($z['grund'] === 'doppelt' ? 'Beide so lassen' : 'Erledigt') . '</button>', 'inline') . '</div></li>';
         }
@@ -255,7 +255,7 @@ final class TagAnsicht extends Ansicht {
                 if ($z['mehr']) continue;
                 $o .= '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">frei</div><a class="ib" href="' . self::a('/vergeben?beginn=' . $z['beginn'] . '&art=' . $z['arten'][0]) . '" title="Um ' . $z['uhr'] . ' eintragen" aria-label="Um ' . $z['uhr'] . ' eintragen">' . self::ico('plus') . '</a></li>';
             } else {
-                $was = implode(' · ', array_filter([self::anlass($z), $z['au'] ? 'AU' : '', $z['rezept'] ? 'Rezept' : '']));
+                $was = implode(' · ', array_filter([$z['quelle'] === 'homepage' ? 'online' : '', self::anlass($z), $z['au'] ? 'AU' : '', $z['rezept'] ? 'Rezept' : '']));
                 $o .= '<li class="kal-z"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer"><a href="' . self::a('/?tag=' . $p['tag'] . '&id=' . $z['id']) . '#t' . $z['id'] . '"><strong>' . self::h($z['name']) . '</strong></a>' . ($was !== '' ? '<small class="muted">' . self::h($was) . '</small>' : '') . '</div></li>';
             }
         }

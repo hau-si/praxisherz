@@ -67,14 +67,20 @@ class KalenderOnline(unittest.TestCase):
             s.screenshot(path=f"{os.environ['BILDER']}/team-{name}.png", full_page=ganz)
 
     def test_team(self):
-        for b in (1440, 390):
+        for b in (1440, 768, 390):
             s = self.seite(b)
             main = s.locator('main')
+            # Der Knopf zum Vergeben liegt nie über der Zeit, die er vergibt
+            wann, los = s.locator('.kal-schnell .kal-wann:visible').bounding_box(), s.locator('.kal-schnell button.primary:visible').first.bounding_box()
+            self.assertTrue(los['x'] >= wann['x'] + wann['width'] or los['y'] >= wann['y'] + wann['height'], b)
             expect(main).to_contain_text('Bitte klären')
             expect(main).to_contain_text('Online buchbar. Letzter Kontakt zur Homepage 09:40.')
             expect(s.locator('.kal-z.frei.online').first).to_contain_text('online')
             expect(s.locator('.kal-z .tag', has_text='online').first).to_be_visible()
             self.assertNotIn('Neumann', s.url)
+            # Zum Anrufen steht die angegebene Nummer gleich dabei, und auch in der Spalte für morgen ist zu sehen, was online kam
+            expect(s.locator('.kal-klaeren li', has_text='Neumann')).to_contain_text('Handynummer: 0151 23456780')
+            expect(s.locator('.kal-naechster li', has_text='Beispielfrau, Ute')).to_contain_text('online')
             self.bild(s, f'1-tag-{b}')
             s.goto(self.url + '/woche')
             self.bild(s, f'2-woche-{b}')

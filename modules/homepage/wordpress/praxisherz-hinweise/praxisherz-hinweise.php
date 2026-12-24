@@ -102,6 +102,7 @@ define('PRAXISHERZ_TEXTE', [
     'af_ueberweisung_hinweis' => ['Die Überweisung liegt dann zur Abholung in der Praxis bereit.', 200, 1],
     'af_hinweis' => ['Kein Notfallkontakt: Im Notfall 112, außerhalb der Sprechzeiten 116 117. Wir melden uns in der Regel am nächsten Werktag.', 400, 0],
     'af_einwilligung' => ['Ich bin Patientin oder Patient der Praxis und willige ein, dass meine Angaben verschlüsselt an die Praxis übertragen und dort bearbeitet werden.', 800, 2],
+    'af_einwilligung_termin' => ['Ich willige ein, dass diese Angaben verschlüsselt an die Praxis übertragen und dort bearbeitet werden.', 800, 2],
     'af_senden' => ['Anfrage senden', 40, 0],
     'af_senden_mehrere' => ['{n} Anliegen senden', 40, 0],
     'af_schloss' => ['verschlüsselt übertragen', 60, 1],
@@ -1634,7 +1635,7 @@ function praxisherz_termin_formular(string $p, array $wege): string {
         . praxisherz_termin_notfall() . praxisherz_anfrage_urlaub()
         // Bitte anrufen: steht ohne Skript da und wenn gerade nichts buchbar ist. Immer derselbe Satz, gleich aus welchem Grund.
         . '<div class="ph-t-seite" data-seite="anruf"><p class="ph-t-gross">Bitte rufen Sie uns an</p><p class="ph-t-satz">Online gerade nicht möglich, bitte rufen Sie uns an.</p>'
-        . praxisherz_termin_anruf($e['telefon'], 'ph-t-haupt') . '<p class="ph-t-klein">Praxis geschlossen? Ärztlicher Bereitschaftsdienst: <a href="tel:116117">116&nbsp;117</a></p>' . $melden . '</div>'
+        . praxisherz_termin_anruf($e['telefon'], 'ph-t-haupt') . '<p class="ph-t-klein">Praxis geschlossen? Ärztlicher Bereitschaftsdienst: <a href="tel:116117">116&nbsp;117</a></p><button type="button" class="ph-t-zweit ph-t-nochmal" hidden>Noch einmal versuchen</button>' . $melden . '</div>'
         . '<div class="ph-t-seite ph-t-laden" data-seite="laden" role="status" hidden>Freie Zeiten werden geladen …</div>'
         . '<form class="ph-t-form" method="post" autocomplete="off" novalidate hidden><fieldset class="ph-af-sperre" disabled><p class="ph-t-nur">Nur Akutabklärung, keine anderen Anliegen.</p>'
         // Schritt 1: Worum geht es?
@@ -1652,10 +1653,10 @@ function praxisherz_termin_formular(string $p, array $wege): string {
         . '<div class="ph-t-seite" data-seite="3" hidden><p class="ph-t-gewaehlt">' . praxisherz_anfrage_symbol('termin') . '<b></b><button type="button" class="ph-t-aendern">ändern</button></p>'
         . '<p class="ph-t-frage">Für wen?</p><div class="ph-t-wer" role="radiogroup" aria-label="Für wen?">' . $wer . '</div>'
         . '<div class="ph-af-reihe"><div>' . $feld('vorname', 'Vorname', 'maxlength="60" autocomplete="given-name"') . '</div><div>' . $feld('nachname', 'Nachname', 'maxlength="60" autocomplete="family-name"') . '</div></div>'
-        . '<div class="ph-af-reihe"><div role="group" aria-label="Geburtsdatum"><span class="ph-af-feld">Geburtsdatum</span><div class="ph-t-geb">' . $tmj . '</div><p class="ph-t-fehler" data-zu="geburtsdatum" hidden></p></div>'
+        . '<div class="ph-af-reihe"><div role="group" aria-label="Geburtsdatum"><span class="ph-af-feld ph-t-gebtext">Geburtsdatum</span><div class="ph-t-geb">' . $tmj . '</div><p class="ph-t-fehler" data-zu="geburtsdatum" hidden></p></div>'
         . '<div>' . $feld('handy', 'Handynummer für die SMS', 'type="tel" maxlength="30" autocomplete="tel" placeholder="0170 …"') . '</div></div>'
         . '<div class="ph-af-fang" aria-hidden="true"><label>Webseite <input name="webseite" tabindex="-1" autocomplete="off"></label></div>'
-        . '<label class="ph-af-check"><input type="checkbox" name="einwilligung"> <span>' . esc_html(praxisherz_text('af_einwilligung'))
+        . '<label class="ph-af-check"><input type="checkbox" name="einwilligung"> <span>' . esc_html(praxisherz_text('af_einwilligung_termin'))
         . ($datenschutz !== '' ? ' <a href="' . esc_url($datenschutz) . '" target="_blank" rel="noopener">Datenschutzerklärung</a>' : '') . '</span></label><p class="ph-t-fehler" data-zu="einwilligung" hidden></p>'
         . '<div class="ph-t-fuss"><p class="ph-t-fehlt" role="status"></p><button type="submit" class="ph-t-haupt ph-t-buchen">Termin buchen</button></div></div>'
         . '</fieldset></form>'

@@ -120,12 +120,14 @@ class Akuttermin(unittest.TestCase):
             self.assertEqual(self.fehler, [])
             self.assertEqual([u for u in self.adressen if not u.startswith(self.url)], [], 'keine fremden Adressen')
 
-    def seite(self, pfad, breite=390, **mehr):
+    def seite(self, pfad, breite=390, nachladen=0, **mehr):
         self.kontext = self.browser.new_context(viewport={'width': breite, 'height': 844 if breite < 600 else 900}, locale='de-DE',
             timezone_id='America/New_York', device_scale_factor=2 if breite < 600 else 1, **mehr)
         s = self.kontext.new_page()
         s.set_default_timeout(15000)
         self.fehler, self.adressen = [], []
+        if nachladen:     # nicht eine Minute warten
+            s.add_init_script(f'const a = window.setInterval.bind(window); window.setInterval = (f, ms) => a(f, ms === 60000 ? {nachladen} : ms);')
         s.on('pageerror', lambda e: self.fehler.append(str(e)))
         s.on('request', lambda r: self.adressen.append(r.url))
 
@@ -156,6 +158,15 @@ class Akuttermin(unittest.TestCase):
             .filter(e => e.getClientRects().length && !e.closest('.ph-af-fang') && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline')
             .filter(e => e.scrollWidth > e.clientWidth + 2).map(e => e.className)""")
         self.assertEqual(quer, [], 'nichts läuft über')
+
+    def bis_angaben(self, s):
+        """Schritt 1 und 2 so kurz wie möglich: ein Anlass, ein Bedarf, die nächste Zeit."""
+        t = s.locator('.ph-termin')
+        t.locator('.ph-t-wahl', has_text='Fieber').click()
+        t.locator('.ph-t-wahl', has_text='Beratung').click()
+        t.locator('.ph-t-weiter').click()
+        t.get_by_role('button', name='Diesen nehmen').click()
+        return t
 
     def ausfuellen(self, s):
         for feld, wert in (('vorname', 'Max'), ('nachname', 'Mustermann')):
@@ -199,6 +210,10 @@ class Akuttermin(unittest.TestCase):
                 t.locator('.ph-t-wahl', has_text='Fieber').click()
                 t.locator('[name=text]').fill('Husten seit gestern')
                 self.bild(s, f'4-gewaehlt-{breite}')
+                # ohne „Was brauchen Sie?“ geht es nicht weiter: Der Teil liegt unter der Taste „Weiter“ und wäre sonst leicht zu übersehen
+                weiter.click()
+                expect(t.locator('[data-seite="1"] .ph-t-fehlt')).to_contain_text('was Sie brauchen')
+                expect(t.locator('.ph-t-bedarf')).to_be_in_viewport(ratio=1)
                 # Krankschreibung
                 t.locator('.ph-t-bedarf .ph-t-wahl', has_text='Krankschreibung').click()
                 weiter.click()
@@ -218,8 +233,10 @@ class Akuttermin(unittest.TestCase):
                 t.locator('.ph-t-zeit', has_text='08:10').click()
                 expect(t.locator('[data-seite=au]')).to_contain_text('Ihr Termin ist an einem anderen Tag')
                 expect(t.locator('.ph-t-ab')).to_contain_text('morgen, Mi 13.01.')
+                # Die Auswahl bleibt: „ab heute“ heißt jetzt „1 Tag vorher“, drei Tage bleiben drei Tage
+                expect(t.locator('.ph-t-ab .ph-t-an')).to_contain_text('1 Tag vorher')
+                expect(t.locator('.ph-t-bis')).to_have_text('bis einschließlich Do 14.01.')
                 self.bild(s, f'7-au-anderer-tag-{breite}')
-                t.locator('.ph-t-tage .ph-t-wahl').nth(0).click()
                 t.locator('.ph-t-auweiter').click()
                 expect(t.locator('.ph-t-gewaehlt')).to_contain_text('Mittwoch, 13. Januar, 08:10 Uhr')
                 # fehlende Angaben am Feld
@@ -250,10 +267,7 @@ class Akuttermin(unittest.TestCase):
 
     def test_zeit_gerade_weg(self):
         s = self.seite('/termin/')
-        t = s.locator('.ph-termin')
-        t.locator('.ph-t-wahl', has_text='Fieber').click()
-        t.locator('.ph-t-weiter').click()
-        t.get_by_role('button', name='Diesen nehmen').click()
+        t = self.bis_angaben(s)
         self.ausfuellen(s)
         # Jemand anderes nimmt dieselbe Zeit, bevor hier abgeschickt wird
         platz = next(iter(sorted(z['platz'] for z in json.load(urllib.request.urlopen(self.url + '/?rest_route=/praxisherz/v1/termin/frei', timeout=10))['zeiten'])))
@@ -266,12 +280,125 @@ class Akuttermin(unittest.TestCase):
         t.locator('.ph-t-buchen').click()
         expect(t.locator('.ph-t-fertig')).to_contain_text('Dienstag, 12. Januar, 10:35 Uhr', timeout=30000)
 
+    def test_zurueck_und_funkloch(self):
+        for pfad in ('/termin/', '/praxis/'):
+            with self.subTest(pfad=pfad):
+                self.setUp()
+                s = self.seite(pfad)
+                if pfad == '/praxis/':
+                    s.locator('.ph-af-knopf').click()
+                    s.locator('.ph-t-kachel').click()
+                laenge = s.evaluate('history.length')
+                t = self.bis_angaben(s)
+                self.ausfuellen(s)
+                schritt, nachname = t.locator('.ph-t-schritt'), t.locator('[name=nachname]')
+                # Zurück-Taste: Schritt für Schritt, nichts geht verloren
+                s.go_back()
+                expect(schritt).to_contain_text('Schritt 2')
+                s.go_back()
+                expect(schritt).to_contain_text('Schritt 1')
+                self.assertTrue(t.locator('[name=anlass][value="3"]').is_checked())
+                self.assertTrue(s.url.endswith(pfad))
+                self.assertLessEqual(s.evaluate('history.length'), laenge + 1, 'höchstens ein Eintrag mehr')
+                t.locator('.ph-t-weiter').click()
+                t.get_by_role('button', name='Diesen nehmen').click()
+                expect(nachname).to_have_value('Mustermann')
+                # Taste oben links und Esc ebenso
+                t.locator('.ph-t-zurueck').click()
+                expect(schritt).to_contain_text('Schritt 2')
+                t.get_by_role('button', name='Diesen nehmen').click()
+                if pfad == '/praxis/':
+                    s.keyboard.press('Escape')
+                    expect(schritt).to_contain_text('Schritt 2')
+                    t.get_by_role('button', name='Diesen nehmen').click()
+                    # Klick in den Rand des Fensters oder daneben schließt es nicht, solange etwas eingetragen ist
+                    s.set_viewport_size({'width': 1200, 'height': 800})
+                    ecke = s.locator('.ph-af-fenster').bounding_box()
+                    s.mouse.click(ecke['x'] + 6, ecke['y'] + 200)
+                    s.mouse.click(ecke['x'] - 60, ecke['y'] + 200)
+                    self.assertTrue(s.locator('.ph-af-fenster').evaluate('d => d.open'))
+                    s.set_viewport_size({'width': 390, 'height': 844})
+                # Funkloch: alles bleibt stehen, noch einmal versuchen führt zurück zu den Angaben
+                self.kontext.set_offline(True)
+                t.locator('.ph-t-buchen').click()
+                nochmal = t.get_by_role('button', name='Noch einmal versuchen')
+                expect(nochmal).to_be_visible(timeout=30000)
+                expect(t.locator('.ph-t-satz')).to_have_text('Online gerade nicht möglich, bitte rufen Sie uns an.')
+                self.handlich(s)
+                self.bild(s, '17-nicht-moeglich-390')
+                self.kontext.set_offline(False)
+                nochmal.click()
+                expect(schritt).to_contain_text('Schritt 3', timeout=20000)
+                expect(nachname).to_have_value('Mustermann')
+                t.locator('.ph-t-buchen').click()
+                expect(t.locator('.ph-t-fertig')).to_contain_text('Dienstag, 12. Januar, 10:25 Uhr', timeout=30000)
+                s.wait_for_timeout(200)
+                self.assertIsNone(s.evaluate('history.state'), 'Eintrag für die Zurück-Taste ist wieder weg')
+                self.assertEqual(len(self.angebot()['buchungen']), 1)
+                self.tearDown()
+                self.kontext = None
+
+    def test_nachladen_unterbricht_nicht(self):
+        s = self.seite('/termin/', nachladen=700)
+        t = self.bis_angaben(s)
+        t.locator('[name=vorname]').fill('Max')
+        for antwort in ('weg', 'leer', 'angehalten'):
+            with self.subTest(antwort=antwort):
+                abrufe = len([u for u in self.adressen if u.endswith('/termin/frei')])
+                s.unroute_all(behavior='wait')
+
+                def stoeren(route, was=antwort):
+                    if was == 'weg':
+                        route.abort()
+                        return
+                    r = route.fetch()
+                    route.fulfill(response=r, json={**r.json(), 'zeiten': [], 'buchen': was == 'leer'})
+                s.route(lambda u: u.endswith('/termin/frei'), stoeren)
+                for _ in range(80):
+                    if len([u for u in self.adressen if u.endswith('/termin/frei')]) >= abrufe + 2:
+                        break
+                    s.wait_for_timeout(100)
+                else:
+                    self.fail('nicht nachgeladen')
+                s.wait_for_timeout(200)
+                expect(t.locator('.ph-t-schritt')).to_contain_text('Schritt 3')
+                expect(t.locator('[name=vorname]')).to_have_value('Max')
+
+    def test_kind_und_monatswechsel(self):
+        global ANZEIGE
+        vorher, ANZEIGE = ANZEIGE, int(datetime.datetime.fromisoformat('2027-03-01T08:12:00+01:00').timestamp())
+        try:
+            s = self.seite('/termin/')
+            t = s.locator('.ph-termin')
+            t.locator('.ph-t-wahl', has_text='Fieber').click()
+            t.locator('.ph-t-wahl', has_text='Krankschreibung').click()
+            for teil in ('heute, Mo 01.03.', 'gestern, So 28.02.', 'Sa 27.02.', 'Fr 26.02.'):
+                expect(t.locator('.ph-t-ab')).to_contain_text(teil)
+            t.locator('.ph-t-ab .ph-t-wahl').nth(3).click()
+            t.locator('.ph-t-tage .ph-t-wahl').nth(13).click()
+            expect(t.locator('.ph-t-bis')).to_have_text('bis einschließlich Do 11.03.')
+            expect(t.locator('.ph-t-tage')).to_be_in_viewport(ratio=1)
+            t.locator('.ph-t-weiter').click()
+            t.get_by_role('button', name='Diesen nehmen').click()
+            t.locator('.ph-t-wahl', has_text='Für mein Kind').click()
+            for text in ('Vorname des Kindes', 'Nachname des Kindes', 'Ihre Handynummer für die SMS'):
+                expect(t.get_by_label(text)).to_be_visible()
+            expect(t.locator('.ph-t-gebtext')).to_have_text('Geburtsdatum des Kindes')
+            self.assertEqual(t.locator('[name=vorname]').get_attribute('autocomplete'), 'off', 'nicht der Name der Eltern')
+            self.assertNotIn('Ich bin Patientin', t.inner_text())
+            self.handlich(s)
+            self.bild(s, '18-kind-390')
+            t.locator('.ph-t-buchen').click()
+            feld = t.locator('[name=vorname]')
+            self.assertEqual(s.locator('#' + feld.get_attribute('aria-describedby')).inner_text(), 'Bitte den Vornamen eintragen.')
+            t.locator('.ph-t-wahl', has_text='Für mich').click()
+            expect(t.locator('label', has_text='Vorname')).to_have_text('Vorname')
+        finally:
+            ANZEIGE = vorher
+
     def test_ausgang_unbekannt(self):
         s = self.seite('/termin/')
-        t = s.locator('.ph-termin')
-        t.locator('.ph-t-wahl', has_text='Fieber').click()
-        t.locator('.ph-t-weiter').click()
-        t.get_by_role('button', name='Diesen nehmen').click()
+        t = self.bis_angaben(s)
         self.ausfuellen(s)
         gesendet = []
 
@@ -286,6 +413,14 @@ class Akuttermin(unittest.TestCase):
         self.assertEqual((len(gesendet), len(set(gesendet))), (4, 1), 'immer dieselbe Kennung')
         self.assertEqual(len(self.angebot()['buchungen']), 1, 'trotz vier Versuchen eine Buchung')
         self.bild(s, '11-unbekannt-390')
+        # Noch einmal: Die Buchung ist schon da, jetzt kommt die Bestätigung an
+        s.unroute_all(behavior='wait')
+        s.on('request', lambda r: gesendet.append(r.post_data_json['buchung']) if r.url.endswith('/v1/termin') else None)
+        t.get_by_role('button', name='Noch einmal versuchen').click()
+        expect(t.locator('.ph-t-fertig')).to_contain_text('Dienstag, 12. Januar, 10:25 Uhr', timeout=30000)
+        self.assertEqual((len(gesendet), len(set(gesendet))), (5, 1))
+        self.assertEqual(len(self.angebot()['buchungen']), 1)
+        self.assertEqual(t.locator('[name=nachname]').input_value(), '', 'erst jetzt vergessen')
 
     def test_angehalten_und_andere_wege(self):
         self.angebot(buchen=False)

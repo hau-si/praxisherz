@@ -74,6 +74,7 @@ class Ablauf(unittest.TestCase):
         t = s.locator('.ph-termin')
         t.locator('.ph-t-wahl', has_text='Fieber').click()
         t.locator('[name=text]').fill('Fieber seit gestern')
+        t.locator('.ph-t-wahl', has_text='Beratung').click()
         t.locator('.ph-t-weiter').click()
         t.get_by_role('button', name='Diesen nehmen').click()
         for feld, wert in (('vorname', 'Max'), ('nachname', 'Mustermann'), ('handy', '0170 1234567')):

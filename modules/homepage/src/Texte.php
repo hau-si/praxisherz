@@ -53,6 +53,7 @@ final class Texte {
                 'af_ueberweisung_hinweis' => ['Hinweis zur Überweisung', 'Die Überweisung liegt dann zur Abholung in der Praxis bereit.', 200, 1],
                 'af_hinweis' => ['Hinweis für Notfälle und Antwortzeit', 'Kein Notfallkontakt: Im Notfall 112, außerhalb der Sprechzeiten 116 117. Wir melden uns in der Regel am nächsten Werktag.', 400, 0],
                 'af_einwilligung' => ['Einwilligung (am Pflichthaken)', 'Ich bin Patientin oder Patient der Praxis und willige ein, dass meine Angaben verschlüsselt an die Praxis übertragen und dort bearbeitet werden.', 800, 2],
+                'af_einwilligung_termin' => ['Einwilligung beim Akuttermin (am Pflichthaken)', 'Ich willige ein, dass diese Angaben verschlüsselt an die Praxis übertragen und dort bearbeitet werden.', 800, 2],
                 'af_senden' => ['Knopf zum Absenden', 'Anfrage senden', 40, 0],
                 'af_senden_mehrere' => ['Knopf bei mehreren Anliegen ({n} = Anzahl)', '{n} Anliegen senden', 40, 0],
                 'af_schloss' => ['Neben dem Knopf', 'verschlüsselt übertragen', 60, 1],

@@ -8,17 +8,17 @@ namespace PraxisherzKalender;
  */
 final class Woerter {
     public const LISTEN = ['notfall' => 'Notfall', 'krise' => 'Seelische Krise'];
-    private const NOTFALL = ['brustschmerz', 'schmerzen in der brust', 'brustenge', 'druck auf der brust', 'herzinfarkt', 'arm und brust', 'atemnot', 'keine luft', 'luftnot', 'ersticke', 'blaue lippen', 'schlaganfall', 'lähmung', 'gelähmt', 'mund hängt', 'arm taub',
-        'kann nicht sprechen', 'sehe plötzlich nichts', 'bewusstlos', 'ohnmächtig', 'nicht ansprechbar', 'krampfanfall', 'krampft', 'plötzlich verwirrt', 'blutet stark', 'blut spucken', 'blut erbrechen', 'schwerer unfall', 'kopfverletzung', 'zunge geschwollen',
-        'hals schwillt zu', 'allergischer schock', 'vergiftet', 'überdosis', 'zu viele tabletten', 'schlimmste kopfschmerzen', 'plötzlich starke kopfschmerzen', 'steifer nacken mit fieber', 'baby trinkt nicht', 'baby atmet komisch', 'schwanger und blutung'];
-    private const KRISE = ['suizid', 'selbstmord', 'umbringen', 'nicht mehr leben', 'will sterben', 'mir etwas antun'];
+    private const NOTFALL = ['brustschmerz', 'schmerzen in der brust', 'brust tut weh', 'stechen in der brust', 'brustenge', 'enge in der brust', 'engegefühl brust', 'druck auf der brust', 'herzinfarkt', 'herzschmerzen', 'herz tut weh', 'arm und brust', 'atemnot', 'atemprobleme', 'atembeschwerden', 'keine luft', 'kaum luft', 'schlecht luft',
+        'luftnot', 'ersticke', 'blaue lippen', 'schlaganfall', 'lähmung', 'gelähmt', 'mund hängt', 'mundwinkel hängt', 'arm taub', 'kann nicht sprechen', 'sprache weg', 'sehe plötzlich nichts', 'bewusstlos', 'ohnmächtig', 'ohnmacht', 'nicht ansprechbar', 'krampfanfall', 'epileptischer anfall', 'epilepsie anfall', 'krampft', 'plötzlich verwirrt', 'blutet stark', 'blutet nicht auf', 'blutung stoppt nicht', 'blut spucken', 'blut gespuckt', 'bluthusten', 'blut erbrechen', 'schwerer unfall', 'kopfverletzung', 'kopf verletzt', 'zunge geschwollen', 'zunge schwillt',
+        'hals schwillt zu', 'allergischer schock', 'vergiftet', 'überdosis', 'zu viele tabletten', 'schlimmste kopfschmerzen', 'stärkste kopfschmerzen', 'plötzlich starke kopfschmerzen', 'steifer nacken mit fieber', 'nackensteife', 'baby trinkt nicht', 'baby atmet komisch', 'schwanger und blutung'];
+    private const KRISE = ['suizid', 'selbstmord', 'umbringen', 'nicht mehr leben', 'will sterben', 'bringe mich um', 'mir etwas antun', 'mir was antun'];
     /** Dafür braucht es keinen Termin: Die Seite führt zur Online-Anfrage. */
-    private const OHNE_TERMIN = ['rezept' => ['rezept', 'tabletten alle', 'medikament nachbestellen', 'dauermedikament'], 'ueberweisung' => ['überweisung', 'facharzt', 'augenarzt']];
+    private const OHNE_TERMIN = ['rezept' => ['rezept', 'tabletten alle', 'neue tabletten', 'medikamente', 'medikament nachbestellen', 'dauermedikament'], 'ueberweisung' => ['überweisung', 'facharzt', 'augenarzt', 'zum hautarzt', 'orthopäde']];
     /** Vorgabe zu den mitgelieferten Anlässen (Name → Wörter), einmal beim Umstellen auf Fassung 3. */
-    public const ANLAESSE = ['Erkältung oder Husten' => ['erkältet', 'grippe', 'corona', 'schnupfen', 'schlapp'], 'Halsschmerzen' => ['halsweh', 'schluckweh', 'kratzen im hals'], 'Fieber' => ['temperatur', 'schüttelfrost'],
-        'Durchfall oder Erbrechen' => ['dünnpfiff', 'kotzen', 'übergeben', 'übelkeit', 'übel', 'magen darm'], 'Bauchschmerzen' => ['bauchweh', 'magen'], 'Rücken- oder Gelenkschmerzen' => ['kreuzschmerzen', 'hexenschuss', 'ischias', 'nacken', 'knie', 'schulter'],
-        'Kopfschmerzen' => ['kopfweh', 'migräne'], 'Brennen beim Wasserlassen' => ['blase', 'blasenentzündung', 'pinkeln', 'urin'], 'Schwindel oder Blutdruck' => ['schwindlig', 'dreht sich', 'kreislauf'], 'Hautausschlag oder Insektenstich' => ['juckt', 'juckreiz', 'zecke', 'wespenstich'],
-        'Ohr oder Auge' => ['ohrenschmerzen', 'auge rot', 'bindehaut'], 'Kleine Verletzung' => ['geschnitten', 'wunde', 'verstaucht', 'umgeknickt']];
+    public const ANLAESSE = ['Erkältung oder Husten' => ['erkältet', 'grippe', 'corona', 'schnupfen', 'infekt', 'nebenhöhlen', 'schlapp'], 'Halsschmerzen' => ['halsweh', 'schluckweh', 'kratzen im hals'], 'Fieber' => ['temperatur', 'schüttelfrost'],
+        'Durchfall oder Erbrechen' => ['dünnpfiff', 'kotzen', 'übergeben', 'übelkeit', 'übel', 'mir ist schlecht', 'magen darm'], 'Bauchschmerzen' => ['bauchweh', 'magen', 'regelschmerzen'], 'Rücken- oder Gelenkschmerzen' => ['kreuzschmerzen', 'hexenschuss', 'ischias', 'nacken', 'knie', 'schulter'],
+        'Kopfschmerzen' => ['kopfweh', 'migräne'], 'Brennen beim Wasserlassen' => ['blase', 'blasenentzündung', 'pinkeln', 'pipi', 'urin', 'harnwegsinfekt'], 'Schwindel oder Blutdruck' => ['schwindlig', 'dreht sich', 'kreislauf'], 'Hautausschlag oder Insektenstich' => ['juckt', 'juckreiz', 'zecke', 'wespenstich', 'gestochen', 'pickel'],
+        'Ohr oder Auge' => ['ohrenschmerzen', 'ohrenentzündung', 'auge rot', 'augenentzündung', 'bindehaut'], 'Kleine Verletzung' => ['geschnitten', 'wunde', 'verletzt', 'verstaucht', 'umgeknickt', 'gestürzt', 'hingefallen', 'verbrannt']];
     private const JE_LISTE = 200;
     private const JE_ANLASS = 40;
 

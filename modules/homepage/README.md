@@ -48,6 +48,8 @@ Stellenliste und Bewerbungsformular (`[praxisherz_stellen]`):
   mit dem Hinweis, sie zu prüfen; verworfen wird nur Spam, Unlesbares und was ohne Einwilligung kommt – das steht ohne Inhalt unter Einstellungen → Online-Anfrage.
 - **Akuttermin online** (ab Plugin 0.16.0): Mit dem Modul **Kalender** nehmen Patienten im Fenster der Online-Anfrage („Ich bin akut krank“) oder auf einer eigenen Seite mit dem Kurzcode `[praxisherz_termin]`
   selbst einen Akuttermin und sagen ihn über den Link in der SMS ab. Eingeschaltet und eingestellt wird im Kalender (Einstellungen → Online buchen); dieses Modul bringt nur die freien Zeiten hin und die Buchungen her.
+  Die Zurück-Taste geht einen Schritt zurück, Eingaben bleiben dabei stehen, auch wenn die Zeit gerade weg ist oder die Verbindung kurz abreißt. Der Satz am Pflichthaken ist ein eigener Text
+  („Einwilligung beim Akuttermin“), weil auch neue Patienten und Angehörige buchen; wer die Einwilligung der Online-Anfrage geändert hat, prüft auch diesen.
   Der Dienst fragt alle 20 Sekunden nach, bei einer Änderung sofort. Angaben zur Person liegen auf dem Webspace nur verschlüsselt und werden nach dem Abholen gelöscht. Der Webspace braucht InnoDB-Tabellen (üblich);
   fehlen sie oder der Kontakt, ist auf der Homepage nichts buchbar. Den Zustand zeigt Homepage → Einstellungen → Online-Anfrage → „Akuttermin online“.
 - **Urlaubshinweis in der Online-Anfrage** (ab Plugin 0.14.0): Ist die Praxis mehrere Tage geschlossen oder beginnt der Urlaub in höchstens drei Tagen, stehen oben im Formular und in der Bestätigung
