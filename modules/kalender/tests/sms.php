@@ -23,7 +23,7 @@ $in = ['aktion' => 'vergeben', 'terminart' => 'akut', 'tag' => $heute, 'uhr' => 
 [$m, $ziel] = $tun($in);
 $a = $auftraege();
 check($m === 'Termin vergeben.' && str_starts_with($ziel, '/?tag=2027-01-12&id=') && count($a) === 1 && $a[0]['an'] === '+4915123456789', "Meldung: $m");
-check($a[0]['text'] === 'Praxis Dr. Beispiel: Ihr Termin Di 12.01., 10:05 Uhr.', $a[0]['text']);
+check($a[0]['text'] === 'Guten Tag, Ihr Termin ist am Dienstag, 12. Januar um 10:05 Uhr. Ihre Praxis Dr. Beispiel', $a[0]['text']);
 check(($a[0]['ab'] ?? 0) > time(), 'wartet, solange „Rückgängig“ dasteht');
 $id = (int)substr((string)strrchr($ziel, '='), 1);
 $lang = modul($dir, ['PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => str_repeat('Sehr langer Praxisname ', 9)]))]);
@@ -49,7 +49,7 @@ check(str_contains($m, 'schon verschickt') && Termine::eins($k, $id)['stand'] ==
 [, $ziel] = $tun(['uhr' => '10:10'] + $in); $id = (int)substr((string)strrchr($ziel, '='), 1);
 $leeren();
 [, $ziel] = $tun(['aktion' => 'verlegen', 'id' => $id, 'tag' => '2027-01-14', 'uhr' => '10:20', 'sms' => 1]);
-check($auftraege()[0]['text'] === 'Praxis Dr. Beispiel: Ihr Termin ist jetzt Do 14.01., 10:20 Uhr. Der alte entfällt.', 'Verlegt-SMS: ' . $auftraege()[0]['text']);
+check($auftraege()[0]['text'] === 'Guten Tag, Ihr Termin ist jetzt am Donnerstag, 14. Januar um 10:20 Uhr. Der bisherige Termin entfällt. Ihre Praxis Dr. Beispiel', 'Verlegt-SMS: ' . $auftraege()[0]['text']);
 $tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']]);
 check($auftraege() === [] && Termine::eins($k, $id)['stand'] === 'gebucht' && Termine::eins($k, $id)['uhr'] === '10:10' && count(Termine::amTag($k, '2027-01-14')) === 0, 'Verlegung mit SMS zurückgenommen');
 
@@ -122,27 +122,43 @@ $sendeText = static function (array $patient, string $handy, array $nennen, arra
     return $t;
 };
 $ihre = '0171 2345678';
-$kurz = 'Praxis Dr. Beispiel: Ihr Termin Mo 18.01., 10:00 Uhr';
-check(($t = $sendeText($karin, $ihre, [])) === "$kurz. Nur Akutabklärung, keine anderen Anliegen.", "hinterlegt, neutral: $t");
-check(($t = $sendeText($karin, $ihre, ['name'])) === 'Praxis Dr. Beispiel: Guten Tag Karin Musterfrau, Ihr Termin Mo 18.01., 10:00 Uhr. Nur Akutabklärung, keine anderen Anliegen.', "mit Name: $t");
-check(($t = $sendeText($karin, $ihre, ['termin'])) === "$kurz (Akuttermin). Nur Akutabklärung, keine anderen Anliegen.", "mit Terminart: $t");
-check(($t = $sendeText($karin, $ihre, ['erinnerung'])) === "$kurz. Nur Akutabklärung, keine anderen Anliegen.", "der dritte Schalter ändert nichts: $t");
+$zeit = 'ist am Montag, 18. Januar um 10:00 Uhr.';
+$gruss = 'Ihre Praxis Dr. Beispiel';
+$akut = 'Nur für akute Beschwerden, keine anderen Anliegen.';
+$kurz = "Guten Tag, Ihr Termin $zeit";
+check(($t = $sendeText($karin, $ihre, [])) === "$kurz $akut $gruss", "hinterlegt, neutral: $t");
+check(($t = $sendeText($karin, $ihre, ['name'])) === "Guten Tag Karin Musterfrau, Ihr Termin $zeit $akut $gruss", "mit Name: $t");
+check(($t = $sendeText($karin, $ihre, ['termin'])) === "Guten Tag, Ihr Termin (Akuttermin) $zeit $akut $gruss", "mit Terminart: $t");
+check(($t = $sendeText($karin, $ihre, ['erinnerung'])) === "$kurz $akut $gruss", "der dritte Schalter ändert nichts: $t");
 foreach ([[], ['name'], ['termin'], ['name', 'termin', 'erinnerung']] as $nennen) {
-    check(($t = $sendeText(['nummer' => '', 'vorname' => 'Jonas', 'nachname' => 'Beispiel', 'geburtsdatum' => '1985-03-02'], '0151 23456789', $nennen)) === "$kurz.", 'von Hand, ohne Eintrag: ' . $t);
-    check(($t = $sendeText($karin, '0151 23456789', $nennen, ['anders' => Kontakt::lage(Kontakt::eintrag($karin), '+4915123456789')['marke']])) === "$kurz.", 'andere Nummer als hinterlegt: ' . $t);
+    check(($t = $sendeText(['nummer' => '', 'vorname' => 'Jonas', 'nachname' => 'Beispiel', 'geburtsdatum' => '1985-03-02'], '0151 23456789', $nennen)) === "$kurz $gruss", 'von Hand, ohne Eintrag: ' . $t);
+    check(($t = $sendeText($karin, '0151 23456789', $nennen, ['anders' => Kontakt::lage(Kontakt::eintrag($karin), '+4915123456789')['marke']])) === "$kurz $gruss", 'andere Nummer als hinterlegt: ' . $t);
 }
 // Die Vorschau zeigt Zeichen für Zeichen, was hinausgeht
 use PraxisherzKalender\VergebenAnsicht;
 foreach ([[], ['name', 'termin']] as $nennen) foreach ([[$karin, $ihre], [['nummer' => '', 'vorname' => 'Jonas', 'nachname' => 'Beispiel', 'geburtsdatum' => '1985-03-02'], '0151 23456789']] as [$wer, $nr]) {
     verbinden($dir, [], [], ['texte' => ['rueck' => 10, 'nennen' => $nennen]]);
     $a = VergebenAnsicht::auskunft(modul($dir), $wer, $nr, 'akut');
-    check(str_replace(Nachricht::WANN, 'Mo 18.01., 10:00 Uhr', $a['texte'][$a['nummer']['eigen'] ? 'eigen' : 'sonst']['text']) === $sendeText($wer, $nr, $nennen), 'Vorschau = SMS: ' . json_encode($a['texte'], JSON_UNESCAPED_UNICODE));
+    check(str_replace(Nachricht::WANN, 'Montag, 18. Januar um 10:00 Uhr', $a['texte'][$a['nummer']['eigen'] ? 'eigen' : 'sonst']['text']) === $sendeText($wer, $nr, $nennen), 'Vorschau = SMS: ' . json_encode($a['texte'], JSON_UNESCAPED_UNICODE));
 }
-check(mb_strlen(Nachricht::WANN) === mb_strlen('Mo 18.01., 10:00 Uhr') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/kalender.js'), "'" . Nachricht::WANN . "'"), 'Platzhalter der Vorschau gleich lang und im Skript derselbe');
+check(mb_strlen(Nachricht::WANN) === mb_strlen('Montag, 4. Januar um 11:00 Uhr') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/kalender.js'), "'" . Nachricht::WANN . "'"), 'Platzhalter der Vorschau gleich lang und im Skript derselbe');
+// Neutral passt sie in eine SMS, auch am längsten Tag; bei langem Praxisnamen entfällt der Gruß – an jedem Tag, damit die Vorschau stimmt
+foreach (['Praxis Dr. med. Beate Beispiel', 'Gemeinschaftspraxis Dr. Muster und Beispiel'] as $name) {
+    verbinden($dir, [], [], ['texte' => ['rueck' => 10, 'nennen' => []]]);
+    $m = modul($dir, ['PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => $name]))]);
+    foreach (['neu' => 'ist am ', 'verlegt' => 'ist jetzt am ', 'absage' => 'am '] as $art => $folgt) {
+        $gruss_da = !($art === 'neu' && str_starts_with($name, 'Gemein'));
+        foreach (['2027-09-23' => 'Donnerstag, 23. September', '2027-01-18' => 'Montag, 18. Januar'] as $tag => $wort) {
+            $t = Nachricht::text($m, ['tag' => $tag, 'uhr' => '10:00', 'hinweis' => $akut, 'art_name' => 'Akuttermin', 'patient' => ['vorname' => 'Karin', 'nachname' => 'Musterfrau']], $art, true);
+            check(mb_strlen($t) <= 160 && str_starts_with($t, ($gruss_da ? 'Guten Tag, ' : '') . 'Ihr Termin ' . $folgt . $wort . ' um 10:00 Uhr') && str_ends_with($t, " Ihre $name") && !str_contains($t, '.,'), mb_strlen($t) . ' Zeichen: ' . $t);
+        }
+    }
+}
+verbinden($dir, [], [], ['texte' => ['rueck' => 10, 'nennen' => ['name', 'termin']]]);
 // Zu lang: erst fällt die Terminart weg, dann der Name; nie abgeschnitten
 $alles = modul($dir, ['PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => str_repeat('Praxis ', 9)]))]);
 $riesig = Nachricht::text($alles, ['tag' => $heute, 'uhr' => '10:00', 'hinweis' => str_repeat('h', 120), 'art_name' => 'Akuttermin', 'patient' => ['vorname' => str_repeat('V', 60), 'nachname' => str_repeat('N', 60)]], 'neu', true);
-check(mb_strlen($riesig) <= 320 && !str_contains($riesig, 'NN') && str_contains($riesig, '(Akuttermin)') && str_ends_with($riesig, 'hhh'), 'zu lang: ohne Namen, der Rest vollständig');
+check(mb_strlen($riesig) <= 320 && !str_contains($riesig, 'NN') && str_contains($riesig, '(Akuttermin)') && str_contains($riesig, 'hhh Ihre Praxis Praxis'), 'zu lang: ohne Namen, der Rest vollständig');
 
 // ---- Nummer noch nicht beim Patienten: Haken trägt sie ein (bestätigt), danach gilt sie schon für diese SMS
 verbinden($dir);
@@ -151,13 +167,13 @@ $pia = ['nummer' => '4713', 'vorname' => 'Pia', 'nachname' => 'Beispiel', 'gebur
 $lage = static fn(array $p, string $n): array => Kontakt::lage(Kontakt::eintrag($p), $n);
 check($lage($pia, '+4915123456789') == ['eigen' => false, 'anders' => '', 'eintragen' => true, 'marke' => ''], 'lässt sich eintragen: ' . json_encode($lage($pia, '+4915123456789')));
 check($lage($pia, '+491715556667')['eintragen'] === false, 'die Nummer eines Heims nicht');
-check(($t = $sendeText($pia, '0151 23456789', [])) === "$kurz." && $gemeldet() === [], 'ohne Haken wird nichts eingetragen: ' . $t);
-check(($t = $sendeText($pia, '0151 23456789', [], ['stimmt' => '+4915123456780'])) === "$kurz." && $gemeldet() === [], 'Haken zu einer anderen Nummer gilt nicht');
+check(($t = $sendeText($pia, '0151 23456789', [])) === "$kurz $gruss" && $gemeldet() === [], 'ohne Haken wird nichts eingetragen: ' . $t);
+check(($t = $sendeText($pia, '0151 23456789', [], ['stimmt' => '+4915123456780'])) === "$kurz $gruss" && $gemeldet() === [], 'Haken zu einer anderen Nummer gilt nicht');
 $t = $sendeText($pia, '0151 23456789', [], ['stimmt' => '+4915123456789']);
 check($lage($pia, '+4915123456789')['eigen'], 'eben bestätigt zählt sofort');
 check($lage($pia, '+4915123456780')['anders'] === '+4915123456789', 'und eine dritte Nummer ist dann eine andere');
 $g = $gemeldet();
-check($t === "$kurz. Nur Akutabklärung, keine anderen Anliegen." && count($g) === 1 && $g[0]['kontakt_bestaetigt'] === true && $g[0]['handy'] === '+4915123456789' && $g[0]['wer'] === 'Carla Muster' && $g[0]['patient']['nummer'] === '4713', 'eingetragen, dann SMS: ' . $t . json_encode($g));
+check($t === "$kurz $akut $gruss" && count($g) === 1 && $g[0]['kontakt_bestaetigt'] === true && $g[0]['handy'] === '+4915123456789' && $g[0]['wer'] === 'Carla Muster' && $g[0]['patient']['nummer'] === '4713', 'eingetragen, dann SMS: ' . $t . json_encode($g));
 // Genau diese Meldung nimmt die Basis an; ohne die Marke nicht
 $schreiben();
 check(Verzeichnis::melden(array_diff_key($g[0], ['kontakt_bestaetigt' => 1, 'telefon' => 1]), 'kalender') === 'ungeprueft' && Verzeichnis::melden($g[0], 'kalender') === 'ok' && $lage($pia, '+4915123456789')['eigen'], 'die Basis übernimmt sie');
@@ -176,7 +192,7 @@ $leeren();
 $anlegen(['nummer' => '4714', 'vorname' => 'Tom', 'nachname' => 'Muster', 'geburt' => '1960-06-03']);
 $tom = ['nummer' => '4714', 'vorname' => 'Tom', 'nachname' => 'Muster', 'geburtsdatum' => '1960-06-03'];
 PraxisherzPatienten::$meldungen = "$dir/weg";
-check(($t = $sendeText($tom, '0160 1234567', ['name'], ['stimmt' => '+491601234567'])) === "$kurz.", "Eintragen gescheitert: neutral: $t");
+check(($t = $sendeText($tom, '0160 1234567', ['name'], ['stimmt' => '+491601234567'])) === "$kurz $gruss", "Eintragen gescheitert: neutral: $t");
 check(str_contains($fuer($tom, '0160 1234567', [], ['stimmt' => '+491601234567']), 'ließ sich nicht beim Patienten eintragen'), 'und das Team erfährt es');
 PraxisherzPatienten::$meldungen = "$dir/meldungen";
 // Angaben ändern: derselbe Haken

@@ -8,7 +8,7 @@ final class Speicher {
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     private static int $tiefe = 0;
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     /** Anlässe beim ersten Start (frei änderbar): Name, Symbol der Basis. */
     private const ANLAESSE = [['Erkältung oder Husten', 'virus'], ['Halsschmerzen', 'schmerz'], ['Fieber', 'thermometer'], ['Durchfall oder Erbrechen', 'magen'], ['Bauchschmerzen', 'schmerz'],
@@ -58,7 +58,7 @@ final class Speicher {
             $pdo->exec("INSERT INTO muster(kennung, name, regel) VALUES('normal', 'Normal', 'normal')");
             // Erste Terminart, ohne Zeiten: Die trägt die Praxis selbst ein. Im Programm hängt nichts an ihrer Kennung.
             $pdo->exec("INSERT INTO terminarten(kennung, name, farbe, symbol, pos, aktiv, dauer, takt, dringend, warn_minuten, aendern_bis, hinweis)
-                VALUES('akut', 'Akuttermin', 6, 'thermometer', 0, 1, 5, 5, 1, 0, 15, 'Nur Akutabklärung, keine anderen Anliegen.')");
+                VALUES('akut', 'Akuttermin', 6, 'thermometer', 0, 1, 5, 5, 1, 0, 15, 'Nur für akute Beschwerden, keine anderen Anliegen.')");
             $pdo->exec("INSERT INTO bedarf(terminart, gruppe, ressource) VALUES('akut', 1, 1)");
             $st = $pdo->prepare("INSERT INTO anliegen(name, symbol, terminart, pos) VALUES(?, ?, 'akut', ?)");
             foreach (self::ANLAESSE as $i => [$name, $symbol]) $st->execute([$name, $symbol, $i]);
@@ -66,10 +66,12 @@ final class Speicher {
         // Termin am Anliegen (Klasse Anliegen): Je Anliegen des Telefons höchstens ein Termin; fuer = Marke des Telefons, nur dort lesbar. uebergaben = Seite „Andere Zeit“
         if ($v < 2) $pdo->exec("CREATE TABLE vorgaenge(vorgang TEXT PRIMARY KEY, termin INT NOT NULL UNIQUE REFERENCES termine(id), fuer TEXT NOT NULL DEFAULT '', fassung INT NOT NULL DEFAULT 0, gemeldet TEXT NOT NULL DEFAULT '') WITHOUT ROWID;
             CREATE TABLE uebergaben(id TEXT PRIMARY KEY, login TEXT NOT NULL, daten TEXT NOT NULL, zeit INT NOT NULL) WITHOUT ROWID");
+        // Hinweissatz der SMS als ganzer Satz; ein selbst geänderter bleibt
+        if ($v < 3) $pdo->exec("UPDATE terminarten SET hinweis = 'Nur für akute Beschwerden, keine anderen Anliegen.' WHERE hinweis = 'Nur Akutabklärung, keine anderen Anliegen.'");
         // Akuttermine online (Klassen Online, Klaeren): online = jede Zeit, die je auf der Homepage stand, mit ihren Kästchen; platz = <Beginn>.<nr> kommt nie wieder.
         // bleibt = einmal vom Team geholt, geht an dem Tag nicht mehr hinaus. online_eingang = schon verarbeitete Buchungen und Absagen; frei = das Plugin darf die Zeit freigeben.
         // nachrichten.ab = SMS im gemeinsamen Takt, frühestens dann. Der Akuttermin gilt online für heute und den nächsten Termintag (vorlauf_tage 0).
-        if ($v < 3) $pdo->exec("CREATE TABLE online(nr INTEGER PRIMARY KEY AUTOINCREMENT, platz TEXT NOT NULL UNIQUE, terminart TEXT NOT NULL, tag TEXT NOT NULL, beginn INT NOT NULL, ende INT NOT NULL, bis INT NOT NULL,
+        if ($v < 4) $pdo->exec("CREATE TABLE online(nr INTEGER PRIMARY KEY AUTOINCREMENT, platz TEXT NOT NULL UNIQUE, terminart TEXT NOT NULL, tag TEXT NOT NULL, beginn INT NOT NULL, ende INT NOT NULL, bis INT NOT NULL,
                 stand TEXT NOT NULL CHECK(stand IN ('angeboten','wird_geholt','geholt','gebucht','gesperrt')), folge INT NOT NULL DEFAULT 0, bleibt INT NOT NULL DEFAULT 0, zellen TEXT NOT NULL, fenster INT NOT NULL DEFAULT 0, kontingent INT NOT NULL DEFAULT 0, wer TEXT NOT NULL DEFAULT '', seit INT NOT NULL);
             CREATE INDEX online_tag ON online(tag, stand);
             CREATE TABLE online_eingang(buchung TEXT PRIMARY KEY, art TEXT NOT NULL, termin INT, platz TEXT NOT NULL DEFAULT '', ergebnis TEXT NOT NULL, frei INT NOT NULL DEFAULT 0, zeit INT NOT NULL) WITHOUT ROWID;
@@ -80,7 +82,7 @@ final class Speicher {
             UPDATE terminarten SET vorlauf_tage = 0 WHERE rowid = (SELECT MIN(rowid) FROM terminarten);
             INSERT OR IGNORE INTO einstellungen(name, wert) SELECT 'online_art', kennung FROM terminarten ORDER BY rowid LIMIT 1");      // online geht vorerst nur die mitgelieferte Terminart
         // Schlagwörter zu den mitgelieferten Anlässen, die noch so heißen
-        $st = $v < 3 ? $pdo->prepare('INSERT OR IGNORE INTO anliegen_woerter(anliegen, wort, norm) SELECT id, ?, ? FROM anliegen WHERE name = ?') : null;
+        $st = $v < 4 ? $pdo->prepare('INSERT OR IGNORE INTO anliegen_woerter(anliegen, wort, norm) SELECT id, ?, ? FROM anliegen WHERE name = ?') : null;
         foreach ($st ? Woerter::ANLAESSE : [] as $name => $woerter) foreach ($woerter as $w) $st->execute([$w, Woerter::norm($w), $name]);
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

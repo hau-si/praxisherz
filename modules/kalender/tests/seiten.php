@@ -68,7 +68,7 @@ check(substr_count($h, 'kal-jetzt"><span>10:02') === 1 && !str_contains(anfrage(
 check(!str_contains($h, 'Allen absagen') && !preg_match('/Warteliste|Serie|Erinner|Online|Homepage/', strip_tags($h)), 'ohne Termine nichts abzusagen; nur, was schon geht');
 $formular = $inhalt(anfrage('/vergeben?beginn=' . uhr('2027-01-12', '10:05'))['html']);
 check(preg_match('/name="kennung" value="([0-9a-f]{32})"/', $formular, $m) === 1 && preg_match('/value="' . uhr('2027-01-12', '10:05') . '" checked data-wann="Di 12.01., 10:05 Uhr"/', $formular) === 1, 'Formular mit der gewählten Zeit');
-check(substr_count($formular, 'data-kal-h="nm" hidden><p') === 1 && str_contains($formular, 'nachmittags nichts frei') && str_contains($formular, '<p data-kal-text="Praxis Dr. Beispiel: Ihr Termin {{Tag und Uhrzeit.}}.">Praxis Dr. Beispiel: Ihr Termin <span data-kal-wann>…</span>.</p>'), 'Tageszeiten und Wortlaut der SMS');
+check(substr_count($formular, 'data-kal-h="nm" hidden><p') === 1 && str_contains($formular, 'nachmittags nichts frei') && str_contains($formular, '<p data-kal-text="Guten Tag, Ihr Termin ist am {{Wochentag, Datum und Zeit.}}. Ihre Praxis Dr. Beispiel">Guten Tag, Ihr Termin ist am <span data-kal-satzzeit>…</span>. Ihre Praxis Dr. Beispiel</p>'), 'Tageszeiten und Wortlaut der SMS');
 $in = ['aktion' => 'vergeben', 'terminart' => 'akut', 'beginn' => (string)uhr('2027-01-12', '10:05'), 'kennung' => $m[1], 'patient' => ['nachname' => '<b>Mustermann</b>', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-01'], 'anliegen' => ['3'], 'anlass' => '"><script>x</script>', 'handy' => '0151 23456789', 'sms' => '1'];
 $a = $tun($in);
 check($text($a) === 'Termin vergeben.' && !preg_match('/Muster|0151|Fieber/', $a['ort']), 'Adresse ohne Patientendaten: ' . $a['ort']);
@@ -87,7 +87,7 @@ $id = (int)Speicher::zeile('SELECT id FROM termine')['id'];
 
 // ---- Verlegen, Angaben, Woche, Druck
 $h = $inhalt(anfrage("/verlegen?id=$id")['html']);
-check(str_contains($h, 'Di 12.01., 10:05 Uhr') && !str_contains($h, 'value="' . $in['beginn'] . '"') && str_contains($h, 'name="fassung"') && str_contains($h, 'SMS an 0151 23456789') && str_contains($h, 'Ihr Termin ist jetzt <span data-kal-wann>…</span>. Der alte entfällt.</p>') && str_contains($h, 'nicht beim Patienten hinterlegt'), 'Verlegen: andere Zeiten als die eigene');
+check(str_contains($h, 'Di 12.01., 10:05 Uhr') && !str_contains($h, 'value="' . $in['beginn'] . '"') && str_contains($h, 'name="fassung"') && str_contains($h, 'SMS an 0151 23456789') && str_contains($h, 'Ihr Termin ist jetzt am <span data-kal-satzzeit>…</span>. Der bisherige Termin entfällt. Ihre Praxis Dr. Beispiel</p>') && str_contains($h, 'nicht beim Patienten hinterlegt'), 'Verlegen: andere Zeiten als die eigene');
 $a = $tun(['aktion' => 'verlegen', 'id' => (string)$id, 'fassung' => '1', 'von_seite' => 'verlegen', 'beginn' => (string)uhr('2027-01-13', '08:10')]);
 check($text($a) === 'Termin verlegt. Die SMS mit der alten Zeit wurde noch angehalten.' && str_contains($a['ort'], 'tag=2027-01-13'), json_encode($a));
 check(anfrage("/verlegen?id=$id")['code'] === 303 && str_contains(anfrage('/verlegen?id=999')['ort'], 'fehler='), 'Verlegen eines verlegten oder unbekannten Termins');
@@ -221,7 +221,7 @@ $karin = ['nummer' => '4712', 'vorname' => 'Karin', 'nachname' => 'Musterfrau', 
 $pia = ['nummer' => '4713', 'vorname' => 'Pia', 'nachname' => 'Beispiel', 'geburtsdatum' => '1980-05-02'];
 $frage = static fn(array $p, string $handy = '', array $mehr = []): array => $j(anfrage('/patient', $mehr + ['patient' => $p, 'handy' => $handy, 'art' => 'akut', 'praxisherz-csrf' => CSRF]));
 $a = $frage($karin);
-check($a['handy'] === '0171 2345678' && $a['nummer']['eigen'] && $a['texte']['eigen']['text'] === 'Praxis Dr. Beispiel: Ihr Termin {{Tag und Uhrzeit.}}. Nur Akutabklärung, keine anderen Anliegen.' && $a['texte']['sonst']['text'] === 'Praxis Dr. Beispiel: Ihr Termin {{Tag und Uhrzeit.}}.' && $a['was']['eigen'] === 'Tag und Uhrzeit', json_encode($a, JSON_UNESCAPED_UNICODE));
+check($a['handy'] === '0171 2345678' && $a['nummer']['eigen'] && $a['texte']['eigen']['text'] === 'Guten Tag, Ihr Termin ist am {{Wochentag, Datum und Zeit.}}. Nur für akute Beschwerden, keine anderen Anliegen. Ihre Praxis Dr. Beispiel' && $a['texte']['sonst']['text'] === 'Guten Tag, Ihr Termin ist am {{Wochentag, Datum und Zeit.}}. Ihre Praxis Dr. Beispiel' && $a['was']['eigen'] === 'Tag und Uhrzeit', json_encode($a, JSON_UNESCAPED_UNICODE));
 $b = $frage($karin, '0151 23456789');
 check(!$b['nummer']['eigen'] && !$b['nummer']['eintragen'] && $b['nummer']['anders'] === '0171 2345678' && $b['nummer']['lesbar'] === '0151 23456789', 'andere Nummer: ' . json_encode($b['nummer']));
 check($frage($pia, '0151 23456789')['nummer']['eintragen'] === true && $frage($pia)['nummer'] === null && $frage(['nachname' => 'Beispiel', 'vorname' => 'Jonas', 'geburtsdatum' => '1985-03-02'], '0151 23456789')['nummer']['eintragen'] === false, 'eintragen nur mit Eintrag im Verzeichnis');
@@ -229,9 +229,9 @@ verbinden($dir, [], [], ['texte' => ['rueck' => 10, 'nennen' => ['name', 'termin
 check($frage($karin)['was'] === ['eigen' => 'Name, Terminart, Tag und Uhrzeit', 'sonst' => 'Tag und Uhrzeit'], 'Schnellleiste sagt, was die SMS nennt');
 $x = Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-14', '10:00'), 'patient' => $karin, 'handy' => '0151 23456789'], 'Carla')['id'];
 $h = $inhalt(anfrage('/?tag=2027-01-14')['html']);
-check(substr_count($h, 'Andere Nummer als hinterlegt:</strong> 0151 23456789 statt 0171 2345678') === 2 && str_contains($h, 'data-frage="An die andere Nummer senden?"') && str_contains($h, 'name="sms" value="1"> Absage per SMS') && str_contains($h, 'title="Text: Praxis Dr. Beispiel: Ihr Termin Do 14.01., 10:00 Uhr."'), 'Menü am Termin warnt und fragt');
+check(substr_count($h, 'Andere Nummer als hinterlegt:</strong> 0151 23456789 statt 0171 2345678') === 2 && str_contains($h, 'data-frage="An die andere Nummer senden?"') && str_contains($h, 'name="sms" value="1"> Absage per SMS') && str_contains($h, 'title="Text: Guten Tag, Ihr Termin ist am Donnerstag, 14. Januar um 10:00 Uhr. Ihre Praxis Dr. Beispiel"'), 'Menü am Termin warnt und fragt');
 $h = $inhalt(anfrage("/verlegen?id=$x")['html']);
-check(str_contains($h, 'name="anders" value="' . $b['nummer']['marke'] . '" form="kal-form"') && str_contains($h, 'data-kal-frage="An die andere Nummer senden?"') && !str_contains($h, 'checked> SMS an') && str_contains($h, 'Ihr Termin ist jetzt <span'), 'Verlegen warnt und fragt');
+check(str_contains($h, 'name="anders" value="' . $b['nummer']['marke'] . '" form="kal-form"') && str_contains($h, 'data-kal-frage="An die andere Nummer senden?"') && !str_contains($h, 'checked> SMS an') && str_contains($h, 'Ihr Termin ist jetzt am <span'), 'Verlegen warnt und fragt');
 check(str_contains($text($tun(['aktion' => 'sms', 'id' => $x])), 'andere Handynummer') && $text($tun(['aktion' => 'sms', 'id' => $x, 'anders' => $b['nummer']['marke']])) === 'SMS wird verschickt.', 'SMS nur nach der Warnung');
 $h = $inhalt(anfrage("/angaben?id=$x")['html']);
 check(str_contains($h, 'data-kal-nummer data-termin="' . $x . '"') && $frage([], '0171 2345678', ['termin' => (string)$x])['nummer']['eigen'] === true && isset($frage([], '', ['termin' => '99999'])['error']), 'Angaben ändern fragt nach der Nummer am Termin');

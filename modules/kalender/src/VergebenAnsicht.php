@@ -39,7 +39,7 @@ final class VergebenAnsicht extends Ansicht {
     }
 
     private static function kachel(array $p, bool $an): string {
-        return '<label class="kal-zeit"><input type="radio" name="beginn" value="' . $p['beginn'] . '"' . ($an ? ' checked' : '') . ' data-wann="' . Zeit::kurz($p['tag']) . ', ' . $p['uhr'] . ' Uhr" data-kal-zeit><small>' . Zeit::nah($p['tag']) . '</small><strong>' . $p['uhr'] . '</strong></label>';
+        return '<label class="kal-zeit"><input type="radio" name="beginn" value="' . $p['beginn'] . '"' . ($an ? ' checked' : '') . ' data-wann="' . Zeit::kurz($p['tag']) . ', ' . $p['uhr'] . ' Uhr" data-satz="' . Zeit::satz($p['tag'], $p['uhr']) . '" data-kal-zeit><small>' . Zeit::nah($p['tag']) . '</small><strong>' . $p['uhr'] . '</strong></label>';
     }
 
     /** Zeiten zur Wahl: die drei nächsten (egal, vormittags, nachmittags), ein anderer Tag oder bewusst eingeschoben. $ohne = Termin, der verlegt wird. */
@@ -106,7 +106,7 @@ final class VergebenAnsicht extends Ansicht {
 
     /** Häkchen und Vorschau: genau der Text, der hinausgeht. $satz '' = noch keine Nummer. */
     private static function smsKasten(string $text, string $satz, string $knopf): string {
-        return '<div class="kal-sms">' . $knopf . '<p data-kal-text="' . self::h($text) . '">' . str_replace(self::h(Nachricht::WANN), '<span data-kal-wann>…</span>', self::h($text)) . '</p><small class="muted" data-kal-satz>' . self::h($satz) . '</small></div>';
+        return '<div class="kal-sms">' . $knopf . '<p data-kal-text="' . self::h($text) . '">' . str_replace(self::h(Nachricht::WANN), '<span data-kal-satzzeit>…</span>', self::h($text)) . '</p><small class="muted" data-kal-satz>' . self::h($satz) . '</small></div>';
     }
 
     private static function wann(array $art): string {
@@ -196,6 +196,6 @@ final class VergebenAnsicht extends Ansicht {
         $f = Frei::tag($art, $tag, Oeffnung::paket($k), $ohne);
         $eigen = $ohne ? (int)(Speicher::zeile('SELECT beginn FROM termine WHERE id = ?', [$ohne])['beginn'] ?? 0) : 0;
         return ['text' => $f['zu'] !== '' ? 'Geschlossen: ' . $f['zu'] : (Tagessperre::gilt($tag) ? Tagessperre::GRUND . '. Einschieben geht trotzdem.' : ($f['fenster'] ? 'Nichts frei.' : 'An diesem Tag gibt es keine Terminzeiten.')),
-            'zeiten' => array_values(array_map(static fn(array $p): array => ['beginn' => $p['beginn'], 'uhr' => $p['uhr'], 'wann' => Zeit::kurz($tag) . ', ' . $p['uhr'] . ' Uhr'], array_filter($f['plaetze'], static fn(array $p): bool => $p['frei'] && $p['beginn'] !== $eigen)))];
+            'zeiten' => array_values(array_map(static fn(array $p): array => ['beginn' => $p['beginn'], 'uhr' => $p['uhr'], 'wann' => Zeit::kurz($tag) . ', ' . $p['uhr'] . ' Uhr', 'satz' => Zeit::satz($tag, $p['uhr'])], array_filter($f['plaetze'], static fn(array $p): bool => $p['frei'] && $p['beginn'] !== $eigen)))];
     }
 }

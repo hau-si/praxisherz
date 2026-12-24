@@ -51,19 +51,27 @@
   })();
 
   // ---- Zeit wählen
+  /** Wie Zeit::satz auf dem Server: „Montag, 4. Januar um 11:00 Uhr“ */
+  function satzZeit(tag, uhr) {
+    var fern = (tag - new Date().setHours(0, 0, 0, 0)) / 864e5 > 330.5;
+    return ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'][tag.getDay()] + ', ' + tag.getDate() + '. ' +
+      ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][tag.getMonth()] + (fern ? ' ' + tag.getFullYear() : '') + ' um ' + uhr + ' Uhr';
+  }
   function wannZeigen() {
-    var z = eins('[data-kal-zeit]:checked'), ein = z && z.hasAttribute('data-kal-ein'), text = z ? z.getAttribute('data-wann') : '';
+    var z = eins('[data-kal-zeit]:checked'), ein = z && z.hasAttribute('data-kal-ein'), text = z ? z.getAttribute('data-wann') : '', satz = z ? z.getAttribute('data-satz') : '';
     var tag = eins('[data-kal-tag]'), uhr = eins('[data-kal-uhr]'), schalter = eins('[data-kal-einschieben]');
     if (schalter) schalter.disabled = !ein;
     if (ein) {
       var d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tag.value), u = /^([01]?\d|2[0-3])[:.]([0-5]\d)$/.exec(uhr.value.trim());
       text = d && u ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(+d[1], +d[2] - 1, +d[3]).getDay()] + ' ' + d[3] + '.' + d[2] + '., ' + ('0' + u[1]).slice(-2) + ':' + u[2] + ' Uhr' : '';
+      satz = d && u ? satzZeit(new Date(+d[1], +d[2] - 1, +d[3]), ('0' + u[1]).slice(-2) + ':' + u[2]) : '';
     }
     alle('[data-kal-wann]').forEach(function (x) { x.textContent = text || (x.tagName === 'STRONG' ? 'Bitte eine Zeit wählen' : '…'); });
+    alle('[data-kal-satzzeit]').forEach(function (x) { x.textContent = satz || '…'; });
   }
   function kachel(z, an) {
     var l = neu('label', '', 'kal-zeit'), r = neu('input');
-    r.type = 'radio'; r.name = 'beginn'; r.value = z.beginn; r.checked = !!an; r.setAttribute('data-wann', z.wann); r.setAttribute('data-kal-zeit', '');
+    r.type = 'radio'; r.name = 'beginn'; r.value = z.beginn; r.checked = !!an; r.setAttribute('data-wann', z.wann); r.setAttribute('data-satz', z.satz || z.wann); r.setAttribute('data-kal-zeit', '');
     l.appendChild(r); l.appendChild(neu('strong', z.uhr));
     return l;
   }
@@ -180,12 +188,12 @@
   })();
 
   // ---- Handynummer: Steht sie beim Patienten? Haken zum Eintragen, Warnung vor einer anderen, Wortlaut der SMS (alles aus der Antwort des Servers)
-  var WANN = '{{Tag und Uhrzeit.}}';      // wie Nachricht::WANN
+  var WANN = '{{Wochentag, Datum und Zeit.}}';      // wie Nachricht::WANN
   function smsText(t) {      // t = {text, satz} oder null: wie die Seite geladen wurde
     var p = eins('[data-kal-text]');
     if (!p) return;
     (t ? t.text : p.getAttribute('data-kal-text')).split(WANN).forEach(function (teil, i) {
-      if (!i) p.replaceChildren(); else { var s = neu('span', '…'); s.setAttribute('data-kal-wann', ''); p.appendChild(s); }
+      if (!i) p.replaceChildren(); else { var s = neu('span', '…'); s.setAttribute('data-kal-satzzeit', ''); p.appendChild(s); }
       p.append(teil);
     });
     eins('[data-kal-satz]').textContent = t ? t.satz : '';

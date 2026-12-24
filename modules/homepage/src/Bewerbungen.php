@@ -199,7 +199,11 @@ final class Bewerbungen {
      */
     public static function abholen(\PraxisherzModul $k): array {
         if (!Homepage::eingerichtet() || Speicher::wert('bewerbung_geheim') === '') return ['zeit' => time(), 'ok' => true, 'meldung' => 'aus', 'neu' => 0, 'verworfen' => 0];
-        if (!self::da() || !@is_dir(self::$austausch . '/bewerbung')) return self::festhalten(false, 'Das Modul Personal fehlt; Bewerbungen bleiben verschlüsselt auf der Homepage.');
+        if (!self::da()) return self::festhalten(false, 'Das Modul Personal fehlt; Bewerbungen bleiben verschlüsselt auf der Homepage.');
+        // Den Unterordner legt an, wer zuerst etwas hineinlegt: dieses Modul (die Rechte beider Module erbt er vom Austauschordner)
+        $ordner = self::$austausch . '/bewerbung';
+        if (!@is_dir($ordner)) { @mkdir($ordner, 0770); @chmod($ordner, 0770); clearstatcache(); }
+        if (!@is_dir($ordner) || !@is_writable($ordner)) return self::festhalten(false, 'Der Ordner für die Übergabe an das Modul Personal ist nicht beschreibbar; Bewerbungen bleiben verschlüsselt auf der Homepage.');
         try {
             $geheim = $k->entschluesseln(Speicher::wert('bewerbung_geheim'), 'bewerbung');
         } catch (\Throwable) {

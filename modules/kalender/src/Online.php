@@ -10,7 +10,7 @@ namespace PraxisherzKalender;
  */
 final class Online {
     public static string $austausch = '/var/spool/praxisherz/austausch/homepage_kalender';
-    /** Online geht vorerst nur die mitgelieferte Terminart (Umstellung auf Fassung 3). */
+    /** Online geht vorerst nur die mitgelieferte Terminart (Umstellung auf Fassung 4). */
     public static function art(): string { return Speicher::wert('online_art'); }
     public const ANTEILE = [33 => 'jede dritte Zeit', 50 => 'jede zweite Zeit', 67 => 'zwei von drei Zeiten'];
     public const TAGE_MAX = 14;

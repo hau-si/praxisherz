@@ -14,7 +14,7 @@ final class Woerter {
     private const KRISE = ['suizid', 'selbstmord', 'umbringen', 'nicht mehr leben', 'will sterben', 'bringe mich um', 'mir etwas antun', 'mir was antun'];
     /** Dafür braucht es keinen Termin: Die Seite führt zur Online-Anfrage. */
     private const OHNE_TERMIN = ['rezept' => ['rezept', 'tabletten alle', 'neue tabletten', 'medikamente', 'medikament nachbestellen', 'dauermedikament'], 'ueberweisung' => ['überweisung', 'facharzt', 'augenarzt', 'zum hautarzt', 'orthopäde']];
-    /** Vorgabe zu den mitgelieferten Anlässen (Name → Wörter), einmal beim Umstellen auf Fassung 3. */
+    /** Vorgabe zu den mitgelieferten Anlässen (Name → Wörter), einmal beim Umstellen auf Fassung 4. */
     public const ANLAESSE = ['Erkältung oder Husten' => ['erkältet', 'grippe', 'corona', 'schnupfen', 'infekt', 'nebenhöhlen', 'schlapp'], 'Halsschmerzen' => ['halsweh', 'schluckweh', 'kratzen im hals'], 'Fieber' => ['temperatur', 'schüttelfrost'],
         'Durchfall oder Erbrechen' => ['dünnpfiff', 'kotzen', 'übergeben', 'übelkeit', 'übel', 'mir ist schlecht', 'magen darm'], 'Bauchschmerzen' => ['bauchweh', 'magen', 'regelschmerzen'], 'Rücken- oder Gelenkschmerzen' => ['kreuzschmerzen', 'hexenschuss', 'ischias', 'nacken', 'knie', 'schulter'],
         'Kopfschmerzen' => ['kopfweh', 'migräne'], 'Brennen beim Wasserlassen' => ['blase', 'blasenentzündung', 'pinkeln', 'pipi', 'urin', 'harnwegsinfekt'], 'Schwindel oder Blutdruck' => ['schwindlig', 'dreht sich', 'kreislauf'], 'Hautausschlag oder Insektenstich' => ['juckt', 'juckreiz', 'zecke', 'wespenstich', 'gestochen', 'pickel'],

@@ -14,6 +14,16 @@ final class Database {
     /** Tiefe laufender transaction()-Aufrufe; nur die äußerste beginnt und beendet die SQLite-Transaktion. */
     private int $ebene = 0;
 
+    /** Fehlt die Datei, ist das in Ordnung. Schließt gerade ein anderer, verschwinden -wal und -shm zwischen zwei Blicken: Erst wer mehrmals hintereinander da und gesperrt ist, zählt. */
+    private static function beschreibbar(string $datei): bool {
+        for ($i = 0; $i < 15; $i++) {
+            clearstatcache(true, $datei);
+            if (!file_exists($datei) || is_writable($datei)) return true;
+            usleep(random_int(500, 3000));      // ungleichmäßig, damit es nicht im Takt des anderen immer wieder danebengeht
+        }
+        return false;
+    }
+
     public function __construct(
         public readonly string $directory,
     ) {
@@ -23,7 +33,7 @@ final class Database {
         $pfad = $directory . '/' . self::DATEI;
         foreach (['', '-wal', '-shm'] as $endung) {
             $datei = $pfad . $endung;
-            if (!file_exists($datei) || is_writable($datei)) continue;
+            if (self::beschreibbar($datei)) continue;
             throw new \RuntimeException('Die Datenbankdatei ' . basename($datei) . ' ist für den Dienst nicht beschreibbar (Besitzer oder Rechte falsch). Reparatur: sudo chown -R ph-core:ph-core ' . $directory . ' && sudo chmod 700 ' . $directory);
         }
         $this->pdo = new \PDO('sqlite:' . $pfad, null, null, [

@@ -32,7 +32,7 @@ function im_browser(array $angaben, array $dateien, string $schluessel): array {
 $dir = sys_get_temp_dir() . '/hp-bewerbung-' . bin2hex(random_bytes(4));
 mkdir("$dir/daten", 0700, true);
 mkdir("$dir/schluessel", 0700);
-mkdir("$dir/personal/bewerbung", 0770, true);
+mkdir("$dir/personal", 0770, true);      // nur der Austauschordner, wie ihn die Basis anlegt; den Unterordner legt das Modul selbst an
 file_put_contents("$dir/schluessel/homepage.key", bin2hex(random_bytes(32)));
 Speicher::$data = "$dir/daten";
 Bewerbungen::$austausch = "$dir/fehlt";
@@ -227,6 +227,7 @@ foreach ($v['dateien'] as $i => $d) {
 // Vor „fertig“ holt der Praxisserver nichts
 $s = Bewerbungen::abholen($k);
 check($s['ok'] && $s['neu'] === 0 && glob("$dir/personal/bewerbung/*") === [], 'unfertige Bewerbung bleibt liegen');
+check(is_dir("$dir/personal/bewerbung") && decoct(fileperms("$dir/personal/bewerbung") & 0777) === '770', 'Unterordner für Personal beim ersten Abholen angelegt');
 // Fremder Schlüssel im Bewerbungsformular: gemeldet und ersetzt (gleicher Vergleich wie bei der Online-Anfrage)
 $o = json_decode((string)file_get_contents($optionen), true);
 $o['praxisherz_stellen']['schluessel'] = base64_encode('PHQ1' . random_bytes(1216));
@@ -265,6 +266,12 @@ $t = $ticket();
 [$code, $a] = $http('POST', '/bewerbung', ['ticket' => $t, 'zahl' => rechnen($t, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => $v2['paket'], 'teile' => []]);
 check($code === 400 && str_contains($a['message'], 'mehrere Bewerbungen'), 'höchstens drei je Anschluss und Tag');
 
+// Unterordner nicht anlegbar: liegen lassen und den wahren Grund nennen
+mkdir("$dir/voll", 0700);
+file_put_contents("$dir/voll/bewerbung", '');
+Bewerbungen::$austausch = "$dir/voll";
+$s = Bewerbungen::abholen($k);
+check(!$s['ok'] && str_contains($s['meldung'], 'nicht beschreibbar') && !str_contains($s['meldung'], 'fehlt'), 'Ordner nicht beschreibbar: ' . $s['meldung']);
 // Ohne Modul Personal: liegen lassen, Hinweis
 Bewerbungen::$austausch = "$dir/fehlt";
 $s = Bewerbungen::abholen($k);

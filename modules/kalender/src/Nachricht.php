@@ -10,29 +10,36 @@ namespace PraxisherzKalender;
 final class Nachricht {
     public const ARTEN = ['neu' => 'Termin', 'verlegt' => 'Neue Uhrzeit', 'absage' => 'Absage'];
 
-    /** Steht in der Vorschau für Tag und Uhrzeit; genauso lang wie „Di 12.01., 10:05 Uhr“, damit die Länge stimmt (auch in kalender.js). */
-    public const WANN = '{{Tag und Uhrzeit.}}';
+    /** Steht in der Vorschau für Tag und Uhrzeit; genauso lang wie „Montag, 4. Januar um 11:00 Uhr“, damit die Länge ungefähr stimmt (auch in kalender.js). */
+    public const WANN = '{{Wochentag, Datum und Zeit.}}';
 
     /**
-     * Wortlaut (höchstens 320 Zeichen, auch mit langem Praxisnamen; zuerst fällt die Terminart weg, dann der Name). Einzige Stelle, auch für jede Vorschau.
+     * Wortlaut als ganzer Satz (höchstens 320 Zeichen, auch mit langem Praxisnamen; zuerst fällt die Terminart weg, dann der Name). Einzige Stelle, auch für jede Vorschau.
      * $eigen = Nummer beim Patienten hinterlegt (Kontakt::lage); sonst nie Name, Terminart oder Hinweissatz.
      * @param array<string,mixed> $t Termine::eins() oder tag, uhr, hinweis, art_name, patient
      */
     public static function text(\PraxisherzModul $k, array $t, string $art, bool $eigen, string $wann = ''): string {
-        $praxis = mb_substr(trim((string)preg_replace('/\s+/u', ' ', $k->praxis()['name'])), 0, 60);
-        $wann = $wann !== '' ? $wann : Zeit::kurz($t['tag']) . ', ' . $t['uhr'] . ' Uhr';
+        $wann = $wann !== '' ? $wann : Zeit::satz($t['tag'], $t['uhr']);
         $anrede = $eigen && $k->darfNennen('name') ? $k->textEinsetzen('{{anrede}}', ['anrede' => \PraxisherzModul::anrede($t['patient'])], 'sms') : '';
         $was = $eigen && $k->darfNennen('termin') ? ' (' . $t['art_name'] . ')' : '';
-        $hinweis = $eigen && $art !== 'absage' && $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : '';
-        foreach ([$anrede === '' ? '' : $anrede . ', ', ''] as $a) foreach ([$was, ''] as $w) {
-            $text = ($praxis !== '' ? $praxis : 'Ihre Arztpraxis') . ': ' . $a . match ($art) {
-                'verlegt' => 'Ihr Termin' . $w . ' ist jetzt ' . $wann . '. Der alte entfällt.',
-                'absage' => 'Ihr Termin ' . $wann . $w . ' entfällt leider. Bitte rufen Sie uns an.',
-                default => 'Ihr Termin ' . $wann . $w . '.',
-            } . $hinweis;
+        $hinweis = $eigen && $art === 'neu' && $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : '';
+        foreach ([$anrede, ''] as $a) foreach ([$was, ''] as $w) {
+            $text = ($a !== '' ? $a : 'Guten Tag') . ', Ihr Termin' . $w . match ($art) {
+                'verlegt' => ' ist jetzt am ' . $wann . '. Der bisherige Termin entfällt.',
+                'absage' => ' am ' . $wann . ' entfällt leider. Bitte rufen Sie uns an.',
+                default => ' ist am ' . $wann . '.',
+            } . $hinweis . ' ' . self::gruss($k);
             if (mb_strlen($text) <= 320) break 2;
         }
+        // Neutral soll sie in eine SMS passen, auch am längsten Tag („Donnerstag, 24. September um 10:00 Uhr“ hat 38 Zeichen; so ändert sich der Wortlaut nicht je nach Datum): Bei langem Praxisnamen entfällt der Gruß.
+        if ($anrede . $was === '' && mb_strlen($text) - mb_strlen($wann) + 38 > 160) $text = mb_substr($text, mb_strlen('Guten Tag, '));
         return $text;
+    }
+
+    /** Unterschrift: „Ihre Praxis Dr. Beispiel“; heißt sie nicht „…praxis“, nur ihr Name. */
+    private static function gruss(\PraxisherzModul $k): string {
+        $praxis = mb_substr(trim((string)preg_replace('/\s+/u', ' ', $k->praxis()['name'])), 0, 60);
+        return $praxis === '' ? 'Ihre Arztpraxis' : (preg_match('/^\S*praxis\b/iu', $praxis) ? 'Ihre ' : '') . $praxis;
     }
 
     /**

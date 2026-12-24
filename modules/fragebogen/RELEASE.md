@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.112
+
+- Nur die automatische Prüfung: Der Test sucht sich für die nachgestellte Übersetzung einen wirklich freien Netzwerk-Port und versucht es bei einem belegten erneut. Vorher konnte er zufällig scheitern
+  und eine Veröffentlichung aufhalten. Am Modul selbst ändert sich nichts.
+
 ## 0.1.0-beta.111
 
 - **Fragebögen liegen verschlüsselt auf dem Webspace und öffnen sich erst mit dem richtigen Geburtsdatum.** Vorher steht dort nur „Fragebogen Ihrer Praxis“. Nach fünf falschen Versuchen kommt der Rat, die Praxis anzurufen;

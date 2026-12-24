@@ -86,7 +86,7 @@ $arten = [
     'kontaktliste' => ['kontaktliste.sqlite', 0, 'DROP TABLE punkte'],
     'dokumente' => ['dokumente.db', 24, 'DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
         . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet'],
-    'kalender' => ['kalender.db', 2, 'DROP TABLE online; DROP TABLE online_eingang; DROP TABLE klaeren; DROP INDEX termine_link; ALTER TABLE nachrichten DROP COLUMN ab'],
+    'kalender' => ['kalender.db', 3, 'DROP TABLE online; DROP TABLE online_eingang; DROP TABLE klaeren; DROP INDEX termine_link; ALTER TABLE nachrichten DROP COLUMN ab'],
     'fragebogen' => ['fragebogen.db', 19, 'ALTER TABLE einladungen DROP COLUMN pvs_offen'],
     'homepage' => ['homepage.db', 4, ''],
     'kasse' => ['payments.sqlite', 38, 'ALTER TABLE vertraege DROP COLUMN bis'],
@@ -100,6 +100,17 @@ $arten = [
 // Neue Datenbank ⇒ oben eintragen
 $speicher = array_map(static fn(string $f): string => basename(dirname($f, 2)), glob(WURZEL . '/modules/*/src/{Speicher,Database}.php', GLOB_BRACE) ?: []);
 check(array_diff($speicher, array_keys($arten)) === [], 'Module ohne diesen Test: ' . implode(', ', array_diff($speicher, array_keys($arten))));
+
+// Schließt gerade ein anderer, verschwinden -wal und -shm zwischen zwei Blicken: Das ist kein Rechtefehler. Eine wirklich gesperrte Datei wird weiter gemeldet.
+require_once WURZEL . '/core/php/bootstrap.php';
+$pruefen = new ReflectionMethod(Praxisherz\Core\Database::class, 'beschreibbar');
+$fluechtig = tmpdir() . '/core.sqlite-wal';
+$p = proc_open([PHP_BINARY, '-r', '$b = microtime(true) + 1.5; while (microtime(true) < $b) { file_put_contents($argv[1], "x"); unlink($argv[1]); }', $fluechtig], [], $r);
+for ($bis = microtime(true) + 1.2, $n = $falsch = 0; microtime(true) < $bis; $n++) if (!$pruefen->invoke(null, $fluechtig)) $falsch++;
+proc_close($p);
+check($n > 100 && $falsch === 0, "Datei verschwindet gerade: $falsch von $n falsch als gesperrt gemeldet");
+touch($fluechtig); chmod($fluechtig, 0400);
+check($pruefen->invoke(null, $fluechtig) === (posix_getuid() === 0), 'wirklich gesperrte Datei wird gemeldet');      // root darf immer
 
 foreach ($arten as $was => [$name, $davor, $rueckbau]) {
     $dir = tmpdir();

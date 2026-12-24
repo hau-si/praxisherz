@@ -140,7 +140,7 @@ final class Wunsch {
         }
         ksort($gut);
         $aus = [];
-        foreach ($gut as $t => $z) $aus[] = ['tag' => Zeit::kurz($t) . (substr($t, 0, 4) !== substr(Zeit::heute(), 0, 4) ? substr($t, 0, 4) : ''), 'zeiten' => array_map(static fn(array $p): array => ['beginn' => $p['beginn'], 'uhr' => $p['uhr'], 'wann' => Zeit::kurz($t) . ', ' . $p['uhr'] . ' Uhr'], $z)];
+        foreach ($gut as $t => $z) $aus[] = ['tag' => Zeit::kurz($t) . (substr($t, 0, 4) !== substr(Zeit::heute(), 0, 4) ? substr($t, 0, 4) : ''), 'zeiten' => array_map(static fn(array $p): array => ['beginn' => $p['beginn'], 'uhr' => $p['uhr'], 'wann' => Zeit::kurz($t) . ', ' . $p['uhr'] . ' Uhr', 'satz' => Zeit::satz($t, $p['uhr'])], $z)];
         return ['verstanden' => $w['text'] . self::dazu($haelfte, $tage), 'hinweis' => $hinweis, 'beste' => $beste, 'tage' => $aus] + $leer;
     }
 
