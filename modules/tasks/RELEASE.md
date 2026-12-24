@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.55
+
+- „Meine Aufgaben“ zeigt, wie viele Aufgaben nach Hausbesuchen für die Anmeldung offen sind.
+
 ## 0.1.0-beta.54
 
 - **Auftrag oder Nachricht auf der Startseite:** an alle, das Team oder eine Person, mit Frist und einem Knopf zum Erledigen. Fehlt die Person und es drängt, sehen es die anderen (braucht das Modul Personal).

@@ -1,5 +1,40 @@
 [
   {
+    "version": "0.22.0-beta.481",
+    "punkte": [
+      {
+        "titel": "Hausbesuche",
+        "text": "Alle Besuche nach Heim und Ort, am Handy abhaken, anrufen und hinfinden. Vormerken mit einem Klick an der Patientenkarte.",
+        "link": "/verwaltung/hausbesuche",
+        "modul": ""
+      },
+      {
+        "titel": "Befund mitteilen",
+        "text": "„Unauffällig“ oder „bitte Termin vereinbaren“ geht mit einem Klick als SMS oder E-Mail hinaus, nie mit Werten oder Namen.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Fristen von Kassen und Ämtern",
+        "text": "Praxisherz liest die Frist aus dem Schreiben und erinnert rechtzeitig, bis die Anfrage beantwortet ist.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Merkblätter",
+        "text": "Eigene Merkblätter hochladen und dem Patienten mit einem Klick ausdrucken oder schicken.",
+        "link": "/dokumente/merkblaetter",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Recht „Hausbesuche“ prüfen",
+        "text": "Haben Sie die Rechte Ihrer Gruppen selbst angepasst, ergänzen Sie dort bitte „Hausbesuche“.",
+        "link": "/verwaltung/gruppen",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.480",
     "punkte": [
       {

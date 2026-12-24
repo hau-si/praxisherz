@@ -1,5 +1,15 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.80
+
+- **Befund mitteilen:** SMS oder E-Mail an den Patienten mit einem Klick, z. B. „unauffällig“ oder „bitte Termin vereinbaren“, auch gleich beim Vidieren. Nie mit Name, Wert oder Art des Befunds und nur mit
+  eingetragener Einwilligung; sonst steht dort „Patient anrufen“. **Bitte die vier Texte vor dem ersten Einsatz lesen** (Praxis → Texte und Signatur).
+- **Anfragen mit Frist:** Schreiben von Krankenkassen, MD und Ämtern bekommen einen Fristvorschlag aus dem Text, bestätigt mit einem Klick. Reiter „Fristen“, gelb ab drei Praxistagen vorher, rot am Tag.
+- **Merkblätter:** eigene PDFs der Praxis, an der Patientenkarte mit einem Klick gedruckt oder per E-Mail geschickt, per SMS mit Link. Mitgeliefert wird keines.
+- **Hausbesuch:** Knopf an der Patientenkarte.
+- Eigene Knöpfe beim Vidieren werden um „Patient informieren: unauffällig“ und „… Termin“ ergänzt; sie lassen sich wieder entfernen.
+- Datenbankfassung 25. Nicht mit echtem Versand, Drucker oder KI-Dienst geprüft.
+
 ## 0.1.0-beta.79
 
 - **Vidieren mit einem Tipp:** Unter dem Brief, oben, in „Neu für Sie“ und im Lesemodus stehen die Knöpfe der Praxis (Termin vereinbaren, Patient anrufen, Medikamentenplan anpassen, Nur ablegen). Ein Tipp =

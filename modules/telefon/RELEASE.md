@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.208
+
+- **Hausbesuch:** Knopf am Anliegen; Patient, Heim und Grund sind schon eingetragen.
+- **Merkblatt geben:** an der Patientenkarte des Anliegens (Modul Dokumente).
+
 ## 0.1.0-beta.207
 
 - **„SMS: Rezept ist fertig“ mit einem Klick:** schickt den sichtbaren Text, erledigt das Anliegen und zeigt das nächste, mit „Rückgängig“ für beides.
