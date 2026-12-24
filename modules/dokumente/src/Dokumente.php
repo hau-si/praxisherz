@@ -149,12 +149,31 @@ final class Dokumente {
         if (isset(self::QUELLEN[$filter['quelle'] ?? ''])) { $wo .= ' AND quelle = ?'; $werte[] = $filter['quelle']; }
         if ((int)($filter['tage'] ?? 0) > 0) { $wo .= ' AND eingang > ?'; $werte[] = time() - (int)$filter['tage'] * 86400; }
         $oben = $bereich === 'vidieren' ? 'dringend = 1' : "dringend = 1 AND status != 'erledigt'";
-        $ordnung = in_array($bereich, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : ($bereich === 'spaeter' ? 'wieder, eingang DESC' : null) ?? "CASE WHEN ($oben) OR (wieder != '' AND wieder <= '" . date('Y-m-d') . "' AND status IN ('offen','vidiert')) THEN 0 ELSE 1 END, eingang DESC";
+        // Unter „Offen“ danach, was mit einem Auftrag von der Ärztin, dem Arzt zurück ist
+        $ordnung = in_array($bereich, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : ($bereich === 'spaeter' ? 'wieder, eingang DESC' : null) ?? "CASE WHEN ($oben) OR (wieder != '' AND wieder <= '" . date('Y-m-d') . "' AND status IN ('offen','vidiert')) THEN 0"
+            . ($bereich === 'offen' ? ' WHEN ' . self::vomArztSql() . ' THEN 1' : '') . ' ELSE 2 END, eingang DESC';
         // „Älteste zuerst“ (Wunsch des Nutzers 21.12.2026): Dringendes und fällige Wiedervorlagen bleiben oben, sonst umgekehrte Zeit
         if ($alt) $ordnung = str_replace(['eingang DESC', 'geaendert DESC'], ['eingang ASC', 'geaendert ASC'], $ordnung);
-        $s = Speicher::pdo()->prepare('SELECT ' . self::spalten() . " FROM dokumente WHERE $wo ORDER BY $ordnung, id " . ($alt ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(1000, $max)));
+        $s = Speicher::pdo()->prepare('SELECT ' . self::spalten() . ', ' . self::vomArztSql() . " AS vom_arzt FROM dokumente WHERE $wo ORDER BY $ordnung, id " . ($alt ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(1000, $max)));
         $s->execute($werte);
         return $s->fetchAll();
+    }
+
+    /** Von Ärztin oder Arzt zurück und mit Auftrag: ein Vermerk oder eine beim Vidieren gegebene, noch offene Aufgabe. */
+    private static function vomArztSql(): string {
+        return "(vidiert_zeit > 0 AND status IN ('offen','vidiert') AND (vidiert_notiz != '' OR EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0 AND a.erstellt >= dokumente.vidiert_zeit AND a.von = dokumente.vidiert_name)))";
+    }
+
+    /** Texte der Aufgaben je Dokument, die beim Vidieren entstanden und noch offen sind (Liste „Vom Arzt zurück“). @return array<int,list<string>> */
+    public static function auftraege(): array {
+        $o = [];
+        foreach (Speicher::pdo()->query("SELECT a.dokument, a.text FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.vidiert_zeit > 0 AND d.status IN ('offen','vidiert') AND a.erstellt >= d.vidiert_zeit AND a.von = d.vidiert_name ORDER BY a.id") as $a) $o[(int)$a['dokument']][] = (string)$a['text'];
+        return $o;
+    }
+
+    /** Wartet ein vorgelegtes Dokument seit mehr als einem Praxistag bei Ärztin oder Arzt? */
+    public static function wartetBeimArzt(array $d, ?string $heute = null): bool {
+        return $d['status'] === 'arzt' && (int)$d['arzt_zeit'] > 0 && Praxistage::seit(date('Y-m-d', (int)$d['arzt_zeit']), $heute) >= 1;
     }
 
     /**
@@ -395,14 +414,14 @@ final class Dokumente {
      */
     public static function vidieren(int $id, string $notiz, array $wer, bool $mitAufgabe = false): void {
         $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
-        if (!in_array($d['status'], ['arzt', 'offen'], true) && !self::dringendOffen($d)) throw new \InvalidArgumentException('Dieses Dokument ist nicht (mehr) zu vidieren.');
+        if (!in_array($d['status'], ['arzt', 'offen'], true) && !self::dringendOffen($d)) throw new \InvalidArgumentException($d['vidiert_name'] !== '' ? $d['vidiert_name'] . ' hat dieses Dokument schon gesehen.' : 'Dieses Dokument ist nicht (mehr) zu vidieren.');
         $fremd = $d['status'] === 'arzt' && !Vertretung::sieht($wer['login'], (string)$d['arzt']);
         if ($fremd && !self::dringendFuerAlle($d)) throw new \InvalidArgumentException('Dieses Dokument wurde einer anderen Person vorgelegt.');
         $notiz = self::zeile($notiz, 400);
         $anAnmeldung = $mitAufgabe || $notiz !== '';
         $status = match (true) {
             $d['status'] === 'arzt' => $fremd && !$anAnmeldung ? 'arzt' : 'vidiert',
-            $d['status'] === 'erledigt' && $anAnmeldung && !(!$mitAufgabe && (int)$d['abgelegt'] && $notiz === 'Nur ablegen') => 'vidiert',
+            $d['status'] === 'erledigt' && $anAnmeldung && !(!$mitAufgabe && (int)$d['abgelegt'] && $notiz === Vidierknoepfe::NUR_ABLEGEN) => 'vidiert',
             default => $d['status'],
         };
         self::setzen($id, ($d['status'] === 'erledigt' && $status === 'vidiert' ? ['erledigt' => 0, 'erledigt_von' => ''] : []) + ['status' => $status, 'vidiert_von' => $wer['login'], 'vidiert_name' => mb_substr($wer['name'], 0, 80), 'vidiert_zeit' => time(),
@@ -412,23 +431,40 @@ final class Dokumente {
     }
 
     /**
-     * „Gesehen“ und dabei gleich Aufgaben geben (Entscheidung des Nutzers 21.12.2026): angetippte Punkte aus „Zu tun“ ($punkte = ihre Nummern) und auf
-     * Wunsch der eigene Vermerk. Was es als Aufgabe schon gibt, kommt nicht doppelt. Liefert die Zahl neuer Aufgaben.
+     * „Gesehen“ und dabei gleich Aufgaben geben (Entscheidung des Nutzers 21.12.2026): angetippte Punkte aus „Zu tun“ ($punkte = ihre Nummern), auf
+     * Wunsch der eigene Vermerk und ein Knopf der Praxis (Vidierknoepfe, $knopf = Kennung; der getippte Vermerk hängt daran). Was es als Aufgabe schon
+     * gibt, kommt nicht doppelt. Liefert die Nummern der neuen Aufgaben.
+     * @return list<int>
      */
-    public static function vidierenMitAufgaben(int $id, string $notiz, array $punkte, bool $vermerkAlsAufgabe, array $wer, array $personen): int {
+    public static function vidierenMitAufgaben(int $id, string $notiz, array $punkte, bool $vermerkAlsAufgabe, array $wer, array $personen, string $knopf = ''): array {
         $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $notiz = self::zeile($notiz, 400);
+        $bis = '';
+        if ($knopf !== '') {
+            $b = Vidierknoepfe::eins($knopf) ?? throw new \InvalidArgumentException('Diesen Knopf gibt es nicht mehr. Bitte noch einmal wählen.');
+            $notiz = $b['text'] . ($notiz !== '' ? ' – ' . $notiz : '');
+            $vermerkAlsAufgabe = $vermerkAlsAufgabe || $b['art'] === 'aufgabe';
+            $bis = Vidierknoepfe::bis($b);
+        }
         $texte = [];
-        foreach (self::kern($d)['zu_tun'] as $nr => $text) if (in_array((string)$nr, array_map(static fn($p) => is_scalar($p) ? (string)$p : '', $punkte), true)) $texte[] = $text;
+        foreach (self::kern($d)['zu_tun'] as $nr => $text) if (in_array((string)$nr, array_map(static fn($p) => is_scalar($p) ? (string)$p : '', $punkte), true)) $texte[$text] = '';
         if ($vermerkAlsAufgabe) {
             if ($notiz === '') throw new \InvalidArgumentException('Bitte zuerst den Vermerk schreiben, der zur Aufgabe werden soll.');
             if (mb_strlen($notiz) > self::AUFGABE_MAX) throw new \InvalidArgumentException('Für eine Aufgabe ist der Vermerk zu lang (höchstens ' . self::AUFGABE_MAX . ' Zeichen).');
-            $texte[] = $notiz;
+            $texte[$notiz] = $bis;
         }
         self::vidieren($id, $notiz, $wer, $texte !== []);
-        $n = 0;
-        foreach (array_unique($texte) as $t) if (!self::aufgabeGibtEs($id, $t)) { self::aufgabeNeu($id, $t, '', '', $wer, $personen); $n++; }
-        return $n;
+        $neu = [];
+        $offen = array_column(array_filter(self::aufgaben($id), static fn(array $a): bool => !(int)$a['erledigt']), 'text');
+        foreach ($texte as $t => $frist) {
+            $t = (string)$t;
+            if (in_array($t, $offen, true) || ($t !== $notiz && self::aufgabeGibtEs($id, $t))) continue;
+            self::aufgabeNeu($id, $t, '', '', $wer, $personen, $frist);
+            $s = Speicher::pdo()->prepare('SELECT MAX(id) FROM aufgaben WHERE dokument = ?');
+            $s->execute([$id]);
+            $neu[] = (int)$s->fetchColumn();
+        }
+        return $neu;
     }
 
     /** Vorlage zurückholen (Anmeldung). */
@@ -480,7 +516,7 @@ final class Dokumente {
 
     /** Gibt es zu dem Dokument schon eine Aufgabe mit diesem Text (aus „Zu tun“)? */
     public static function aufgabeGibtEs(int $id, string $text): bool {
-        $s = Speicher::pdo()->prepare('SELECT 1 FROM aufgaben WHERE dokument = ? AND text = ?');
+        $s = Speicher::pdo()->prepare('SELECT 1 FROM aufgaben WHERE dokument = ? AND text = ? AND weg = 0');
         $s->execute([$id, self::zeile($text, self::AUFGABE_MAX)]);
         return (bool)$s->fetchColumn();
     }
@@ -595,6 +631,8 @@ final class Dokumente {
     public static function aufraeumen(?int $jetzt = null): int {
         $jetzt ??= time();
         $n = 0;
+        Speicher::pdo()->prepare('DELETE FROM aufgaben WHERE weg = 1 AND erledigt < ?')->execute([$jetzt - self::VERGEBEN_TAGE * 86400]);
+        Speicher::pdo()->prepare('DELETE FROM rueck WHERE zeit < ?')->execute([$jetzt - 86400]);
         $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE status = 'papierkorb' AND geaendert < ?");
         $s->execute([$jetzt - self::PAPIERKORB_TAGE * 86400]);
         foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
@@ -624,7 +662,7 @@ final class Dokumente {
 
     // ---- Aufgaben zum Dokument -----------------------------------------------------------------------------------
     public static function aufgaben(int $id): array {
-        $s = Speicher::pdo()->prepare('SELECT * FROM aufgaben WHERE dokument = ? ORDER BY erledigt > 0, id');
+        $s = Speicher::pdo()->prepare('SELECT * FROM aufgaben WHERE dokument = ? AND weg = 0 ORDER BY erledigt > 0, id');
         $s->execute([$id]);
         return $s->fetchAll();
     }
@@ -634,19 +672,54 @@ final class Dokumente {
      * in der Zukunft sind noch nicht offen (z. B. „Kontrolle PSA in 6 Monaten“, Wunsch des Nutzers 16.12.2026), sondern erst ab dem Tag.
      */
     public static function aufgabenOffen(string $login, ?string $heute = null): array {
-        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ? OR a.fuer LIKE 'p:%')
-            AND (a.faellig = '' OR a.faellig <= ?) ORDER BY a.faellig = '', a.faellig, a.id");
-        $s->execute([$login, $heute ?? date('Y-m-d')]);
+        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status, (d.mail_ordner = 0 AND d.vidiert_zeit > 0 AND a.erstellt >= d.vidiert_zeit AND a.von = d.vidiert_name AND (d.wieder = '' OR d.wieder <= ?)) AS vom_arzt FROM aufgaben a JOIN dokumente d ON d.id = a.dokument
+            WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ? OR a.fuer LIKE 'p:%') AND (a.faellig = '' OR a.faellig <= ?) ORDER BY a.faellig || a.bis = '', a.faellig || a.bis, a.id");
+        $s->execute([$heute ?? date('Y-m-d'), $login, $heute ?? date('Y-m-d')]);
         return $s->fetchAll();
     }
 
-    /** Offene Aufgaben, die diese Person (Name, wie er an der Aufgabe steht) anderen gegeben hat. */
-    public static function aufgabenVergeben(string $name, string $login): array {
-        if ($name === '') return [];
-        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND a.von = ? AND a.fuer != '' AND a.fuer != ? AND a.fuer NOT LIKE 'p:%'
-            ORDER BY a.faellig = '', a.faellig, a.id");
-        $s->execute([$name, $login]);
-        return $s->fetchAll();
+    /** So lange (Tage) steht Erledigtes unter „Von mir vergeben“. */
+    public const VERGEBEN_TAGE = 7;
+    /** Praxistage, nach denen ein Auftrag zu lange offen ist (dringende Briefe schneller). */
+    public const AUFTRAG_TAGE = 3;
+    public const AUFTRAG_DRINGEND = 1;
+
+    /**
+     * Alles, was diese Person angeordnet hat (24.12.2026): Aufgaben an andere, an einen Arbeitsplatz oder ohne Empfänger (= Anmeldung) und Vermerke beim
+     * Vidieren, die keine Aufgabe wurden (id 0; erledigt mit dem Dokument). Offen: das Älteste zuerst; erledigt: die letzten Tage, das Neueste zuerst.
+     * $name gilt für Aufgaben aus der Zeit, als nur der Name an der Aufgabe stand.
+     * @return array{offen:list<array<string,mixed>>,fertig:list<array<string,mixed>>}
+     */
+    public static function aufgabenVergeben(string $name, string $login, ?int $jetzt = null): array {
+        $o = ['offen' => [], 'fertig' => []];
+        if ($login === '') return $o;
+        $jetzt ??= time();
+        $heute = date('Y-m-d', $jetzt);
+        $seit = $jetzt - self::VERGEBEN_TAGE * 86400;
+        $spalten = 'd.status AS d_status, d.dringend, d.p_vorname, d.p_nachname, d.id AS dokument';
+        $meine = "(a.von_login = ? OR (a.von_login = '' AND a.von != '' AND a.von = ?))";
+        $s = Speicher::pdo()->prepare("SELECT a.*, $spalten FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE (a.erledigt = 0 OR a.erledigt >= ?) AND d.status != 'papierkorb' AND $meine AND a.fuer != ? ORDER BY a.erstellt, a.id");
+        $s->execute([$seit, $login, $name, $login]);
+        $alle = $s->fetchAll();
+        $s = Speicher::pdo()->prepare("SELECT $spalten, d.vidiert_notiz AS text, d.vidiert_zeit AS erstellt, d.vidiert_name AS von, d.erledigt, d.erledigt_von FROM dokumente d WHERE d.vidiert_von = ? AND d.vidiert_zeit > 0 AND d.vidiert_notiz != ''
+            AND (d.status IN ('offen','vidiert') OR (d.status = 'erledigt' AND d.erledigt >= ? AND d.erledigt >= d.vidiert_zeit)) AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = d.id AND a.text = d.vidiert_notiz AND $meine)");
+        $s->execute([$login, $seit, $login, $name]);
+        $nurInfo = Vidierknoepfe::vermerke();
+        foreach ($s->fetchAll() as $v) if (!in_array($v['text'], $nurInfo, true)) $alle[] = $v + ['id' => 0, 'fuer' => '', 'fuer_name' => '', 'faellig' => '', 'bis' => '', 'weg' => 0];
+        foreach ($alle as $a) {
+            if ((int)$a['erledigt'] > 0) { $o['fertig'][] = $a; continue; }
+            $a['lange'] = self::auftragLange($a, $heute);
+            $o['offen'][] = $a;
+        }
+        usort($o['offen'], static fn(array $a, array $b): int => [$a['faellig'] > $heute, (int)$a['erstellt'], (int)$a['id']] <=> [$b['faellig'] > $heute, (int)$b['erstellt'], (int)$b['id']]);
+        usort($o['fertig'], static fn(array $a, array $b): int => (int)$b['erledigt'] <=> (int)$a['erledigt']);
+        return $o;
+    }
+
+    /** Zu lange offen: Frist vorbei, sonst drei Praxistage nach dem Auftrag bzw. nach dem Tag, ab dem er gilt (dringender Brief: einer). */
+    private static function auftragLange(array $a, string $heute): bool {
+        if ($a['bis'] !== '') return $heute > $a['bis'];
+        return Praxistage::seit(max(date('Y-m-d', (int)$a['erstellt']), (string)$a['faellig']), $heute) >= ((int)$a['dringend'] === 1 ? self::AUFTRAG_DRINGEND : self::AUFTRAG_TAGE);
     }
 
     /** Geplante Aufgaben für $login: Fälligkeit nach heute, frühere zuerst. */
@@ -681,8 +754,11 @@ final class Dokumente {
         return $d ? $d->modify('+' . $menge . ' ' . $einheit)->format('Y-m-d') : '';
     }
 
-    /** Legt die Aufgabe an; liefert die Fälligkeit (ohne Angabe aus dem Text ab dem Datum des Briefs, sonst ab Eingang). */
-    public static function aufgabeNeu(int $id, string $text, string $fuer, string $faellig, array $wer, array $personen): string {
+    /**
+     * Legt die Aufgabe an; liefert die Fälligkeit (ohne Angabe aus dem Text ab dem Datum des Briefs, sonst ab Eingang). Mit Frist $bis ist sie sofort
+     * offen und soll bis dahin erledigt sein.
+     */
+    public static function aufgabeNeu(int $id, string $text, string $fuer, string $faellig, array $wer, array $personen, string $bis = ''): string {
         $d = self::eins($id) ?: throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $text = self::zeile($text, self::AUFGABE_MAX);
         if ($text === '') throw new \InvalidArgumentException('Bitte schreiben Sie, was zu tun ist.');
@@ -696,12 +772,12 @@ final class Dokumente {
             if ($name === '') throw new \InvalidArgumentException('Diese Person gibt es nicht (mehr).');
         }
         if ($faellig !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $faellig)) throw new \InvalidArgumentException('Fälligkeit bitte als Datum wählen.');
-        if ($faellig === '') {
+        if ($faellig === '' && $bis === '') {
             $ab = preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$d['datum']) && $d['datum'] <= date('Y-m-d') ? (string)$d['datum'] : date('Y-m-d', (int)$d['eingang']);
             $faellig = self::faelligAus($text, $ab);
         }
-        Speicher::pdo()->prepare('INSERT INTO aufgaben (dokument, text, fuer, fuer_name, faellig, erstellt, von) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$id, $text, $fuer, $name, $faellig, time(), mb_substr($wer['name'], 0, 80)]);
+        Speicher::pdo()->prepare('INSERT INTO aufgaben (dokument, text, fuer, fuer_name, faellig, bis, erstellt, von, von_login) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $text, $fuer, $name, $faellig, $bis, time(), mb_substr($wer['name'], 0, 80), (string)($wer['login'] ?? '')]);
         self::vermerken($id, $wer['name'], $faellig > date('Y-m-d') ? 'Aufgabe angelegt, offen ab ' . self::datumText($faellig) : 'Aufgabe angelegt');
         Speicher::pdo()->prepare('UPDATE dokumente SET geaendert = ? WHERE id = ?')->execute([time(), $id]);
         return $faellig;
@@ -710,27 +786,47 @@ final class Dokumente {
     public static function aufgabeErledigt(int $aufgabe, bool $erledigt, string $wer): int {
         $s = Speicher::pdo()->prepare('SELECT * FROM aufgaben WHERE id = ?');
         $s->execute([$aufgabe]);
-        $a = $s->fetch() ?: throw new \InvalidArgumentException('Aufgabe nicht gefunden.');
+        $a = $s->fetch();
+        if (!$a || (int)$a['weg'] > 0) throw new \InvalidArgumentException('Aufgabe nicht gefunden.');
         Speicher::pdo()->prepare('UPDATE aufgaben SET erledigt = ?, erledigt_von = ? WHERE id = ?')->execute([$erledigt ? time() : 0, $erledigt ? mb_substr($wer, 0, 80) : '', $aufgabe]);
         self::vermerken((int)$a['dokument'], $wer, $erledigt ? 'Aufgabe erledigt' : 'Aufgabe wieder offen');
         return (int)$a['dokument'];
     }
 
-    public static function aufgabeLoeschen(int $aufgabe): int {
-        $s = Speicher::pdo()->prepare('SELECT dokument FROM aufgaben WHERE id = ?');
+    /** Löschen; wer sie gegeben hat, sieht eine von jemand anderem gelöschte offene Aufgabe noch einige Tage unter „Von mir vergeben“. */
+    public static function aufgabeLoeschen(int $aufgabe, array $wer = ['login' => '', 'name' => '']): int {
+        $s = Speicher::pdo()->prepare('SELECT * FROM aufgaben WHERE id = ? AND weg = 0');
         $s->execute([$aufgabe]);
-        $dok = $s->fetchColumn();
-        if ($dok === false) throw new \InvalidArgumentException('Aufgabe nicht gefunden.');
-        Speicher::pdo()->prepare('DELETE FROM aufgaben WHERE id = ?')->execute([$aufgabe]);
-        return (int)$dok;
+        $a = $s->fetch() ?: throw new \InvalidArgumentException('Aufgabe nicht gefunden.');
+        if ($wer['login'] !== '' && $a['von_login'] !== '' && $a['von_login'] !== $wer['login'] && !(int)$a['erledigt']) {
+            Speicher::pdo()->prepare('UPDATE aufgaben SET weg = 1, erledigt = ?, erledigt_von = ? WHERE id = ?')->execute([time(), mb_substr($wer['name'], 0, 80), $aufgabe]);
+        } else Speicher::pdo()->prepare('DELETE FROM aufgaben WHERE id = ?')->execute([$aufgabe]);
+        self::vermerken((int)$a['dokument'], $wer['name'], 'Aufgabe gelöscht');
+        Speicher::pdo()->prepare('UPDATE dokumente SET geaendert = ? WHERE id = ?')->execute([time(), (int)$a['dokument']]);
+        return (int)$a['dokument'];
     }
 
     // ---- Hinweise für die Basis, Einrichtungs-Überblick ----------------------------------------------------------
+    /** Vorgelegtes, das seit mehr als einem Praxistag wartet ($login: nur, was diese Person vidieren soll); Dringendes hat seinen eigenen Hinweis. */
+    public static function wartenBeimArzt(string $login = ''): int {
+        $stunden = Wissen::dringendStunden() > 0;
+        return count(array_filter($login === '' ? self::liste('arzt') : self::liste('vidieren', '', $login), static fn(array $d): bool => self::wartetBeimArzt($d) && !($stunden && self::dringendOffen($d))));
+    }
+
+    /** Hinweis „warten beim Arzt“: höchstens einmal am Tag – nach einem Blick auf „Beim Arzt“ ist er für diese Person bis morgen still. */
+    public static function wartenGesehen(string $login): void {
+        if (Speicher::wert($s = 'warten.' . $login, '') !== date('Y-m-d')) Speicher::setzen($s, date('Y-m-d'));
+    }
+
     /** Nur Zahlen, nie Namen oder Inhalte. */
-    public static function hinweise(array $r, string $login, string $base): array {
+    public static function hinweise(array $r, string $login, string $base, string $name = ''): array {
         $h = [];
         $z = self::zahlen($login);
-        if ($r['eingang'] && $z['offen'] > 0) $h[] = ['titel' => $z['offen'] === 1 ? '1 Dokument im Posteingang' : $z['offen'] . ' Dokumente im Posteingang', 'text' => 'Faxe und gescannte Post zum Bearbeiten',
+        $praxistag = Praxistage::offen(date('Y-m-d'));
+        $s = Speicher::pdo()->prepare('SELECT COUNT(*) FROM dokumente WHERE mail_ordner = 0 AND (wieder = \'\' OR wieder <= ?) AND ' . self::vomArztSql());
+        $s->execute([date('Y-m-d')]);
+        $zurueck = $r['eingang'] ? (int)$s->fetchColumn() : 0;
+        if ($r['eingang'] && $z['offen'] > 0) $h[] = ['titel' => $z['offen'] === 1 ? '1 Dokument im Posteingang' : $z['offen'] . ' Dokumente im Posteingang', 'text' => $zurueck > 0 ? ($zurueck === 1 ? 'Eines davon ist' : $zurueck . ' davon sind') . ' mit Auftrag vom Arzt zurück' : 'Faxe und gescannte Post zum Bearbeiten',
             'marke' => $z['dringend'] > 0 ? $z['dringend'] . ' dringend' : '', 'stufe' => $z['dringend'] > 0 ? 'err' : 'warn', 'zahl' => $z['offen'], 'link' => $base . '/', 'ton' => true];
         if ($r['eingang']) {
             $m = Mailarchiv::zaehler(dk_modul());   // ohne die Anliegen, die das Telefon schon zählt
@@ -741,12 +837,19 @@ final class Dokumente {
         if ($unlesbar > 0) $h[] = ['titel' => $unlesbar === 1 ? '1 Scan nicht lesbar' : $unlesbar . ' Scans nicht lesbar', 'text' => 'Die Datei aus dem Scaneingang ließ sich nicht übernehmen. Bitte ansehen oder neu scannen.',
             'marke' => '', 'stufe' => 'warn', 'zahl' => 0, 'link' => $base . '/#scan-fehler'];
         if ($r['vidieren'] && $z['vidieren'] > 0) $h[] = ['titel' => $z['vidieren'] === 1 ? '1 Dokument zu vidieren' : $z['vidieren'] . ' Dokumente zu vidieren', 'text' => 'Vorgelegt oder von der KI als dringend erkannt',
-            'marke' => '', 'stufe' => 'err', 'zahl' => $z['vidieren'], 'link' => $base . '/vidieren', 'ton' => true];
+            'marke' => $praxistag && ($n = self::wartenBeimArzt($login)) > 0 ? $n . ($n === 1 ? ' wartet' : ' warten') . ' länger als einen Tag' : '', 'stufe' => 'err', 'zahl' => $z['vidieren'], 'link' => $base . '/vidieren', 'ton' => true];
+        if ($r['eingang'] && $praxistag && Speicher::wert('warten.' . $login, '') !== date('Y-m-d') && ($n = self::wartenBeimArzt() - ($r['vidieren'] ? self::wartenBeimArzt($login) : 0)) > 0) $h[] = ['titel' => $n === 1 ? '1 Dokument wartet beim Arzt' : $n . ' Dokumente warten beim Arzt',
+            'text' => 'Seit mehr als einem Praxistag vorgelegt und noch nicht vidiert', 'marke' => '', 'stufe' => 'warn', 'zahl' => 0, 'link' => $base . '/?bereich=arzt'];
         if ($r['eingang'] || $r['vidieren']) {
             $a = self::aufgabenOffen($login);
-            $ueber = count(array_filter($a, fn($x) => $x['faellig'] !== '' && $x['faellig'] < date('Y-m-d')));
+            $ueber = count(array_filter($a, fn($x) => ($x['faellig'] !== '' && $x['faellig'] < date('Y-m-d')) || ($x['bis'] !== '' && $x['bis'] < date('Y-m-d'))));
+            // Aufträge vom Arzt stehen schon am Dokument im Posteingang („Vom Arzt zurück“): nicht doppelt zählen
+            $schon = $r['eingang'] ? array_filter($a, fn($x) => $x['d_status'] !== 'arzt' && $x['d_status'] !== 'erledigt' && (int)$x['vom_arzt'] === 1) : [];
             if ($a) $h[] = ['titel' => count($a) === 1 ? '1 Aufgabe zu einem Dokument' : count($a) . ' Aufgaben zu Dokumenten', 'text' => 'Im Posteingang angelegt', 'marke' => $ueber ? $ueber . ' überfällig' : '',
-                'stufe' => $ueber ? 'err' : 'warn', 'zahl' => count($a), 'link' => $base . '/aufgaben'];
+                'stufe' => $ueber ? 'err' : 'warn', 'zahl' => count($a) - count($schon), 'link' => $base . '/aufgaben'];
+            $lange = $praxistag ? count(array_filter(self::aufgabenVergeben($name, $login)['offen'], static fn(array $x): bool => $x['lange'])) : 0;
+            if ($lange > 0) $h[] = ['titel' => $lange === 1 ? '1 Auftrag von Ihnen ist noch offen' : $lange . ' Aufträge von Ihnen sind noch offen', 'text' => 'Dokumente: nach ' . self::AUFTRAG_TAGE . ' Praxistagen, bei dringenden Briefen nach einem',
+                'marke' => '', 'stufe' => 'warn', 'zahl' => 0, 'link' => $base . '/aufgaben#vergeben'];
         }
         if ($r['eingang'] || $r['vidieren']) {
             $spaet = Wissen::dringendUeberfaellig();

@@ -30,6 +30,17 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   wechselt der Patient, wechselt die Vorwahl mit. Ohne sichere Zuordnung wird nichts vorgewählt.
 - **Beim Vidieren gleich eine Aufgabe geben:** Punkte aus „Zu tun“ antippen, den eigenen Vermerk per Haken zur Aufgabe machen, dann „Gesehen“ –
   auch in der Übersicht und im Lesemodus. „Erledigt“ fragt nach, solange eine Aufgabe offen ist.
+- **Vidieren mit einem Tipp:** Unter dem Brief stehen „Termin vereinbaren“, „Patient anrufen“, „Medikamentenplan anpassen“ und „Nur ablegen“. Ein Tipp vermerkt den Brief
+  als gesehen, gibt der Anmeldung die Aufgabe (oder nur den Vermerk) und öffnet den nächsten Brief; ein getippter Vermerk geht mit. Welche Knöpfe dastehen, in welcher Reihenfolge
+  und mit welcher Frist, legt die Praxis unter Einstellungen → Arzt und Akte fest. Die Knöpfe gibt es auch in „Neu für Sie“ und im Lesemodus.
+- **Rückgängig:** Nach „Gesehen“, „Erledigt“, Papierkorb und „Mehrere erledigen“ steht oben ein Satz („Erledigt: Max Mustermann, …“) mit „Rückgängig“, so lange wie unter
+  Praxis → Texte und Signatur eingestellt. Bei „Gesehen“ geht auch die Aufgabe zurück. Was in T2med steht oder verschickt ist, bleibt; das steht dabei. Hat inzwischen jemand
+  weitergearbeitet, bleibt es, wie es ist.
+- **Beim Arzt und zurück:** In „Beim Arzt“ steht, seit wann etwas liegt („seit 10:12“, „seit gestern“). Wartet etwas länger als einen Praxistag, erinnert Praxisherz höchstens
+  einmal am Tag, nie an geschlossenen Tagen. Kommt ein Brief mit Vermerk oder Aufgabe zurück, steht er im Posteingang unter „Vom Arzt zurück“, mit dem Auftrag in der Zeile;
+  Dringendes bleibt ganz oben.
+- **Von mir vergeben** (unter „Aufgaben“): alles, was Sie angeordnet haben, auch an die Anmeldung und als Vermerk: offen mit „seit …“, darunter das Erledigte der letzten sieben
+  Tage mit Name und Uhrzeit. Ist etwas nach drei Praxistagen noch offen (dringende Briefe: nach einem), steht es auf Ihrer Startseite.
 - **Patient erinnern:** Steht unter „Zu tun“ eine Kontrolle („in 6 Monaten“, „jährlich“), ist daneben „Patient erinnern“ mit Anlass und Datum vorbelegt, dazu die Stelle
   wörtlich aus dem Brief. Vorgemerkt wird erst mit „Vormerken“, nie von selbst; „Rückgängig“ steht am Dokument. Auch ohne Vorschlag unter „Mehr“, ebenso beim Vidieren und in „Neu für Sie“. Braucht einen sicher
   zugeordneten Patienten; verschickt wird erst im Recall (Praxis → Recall) und nur mit Einwilligung.
@@ -108,7 +119,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 1. Einrichtung → Module → „Dokumente“ installieren.
 2. Einrichtung → Drucker → „Ordner zum Ablegen (Windows-Freigabe)“: Freigabe „Scaneingang“ einschalten, Kennwort vergeben; am Scanner den dort gezeigten Pfad mit der IP-Adresse (z. B. `\\192.0.2.10\Scaneingang`) als Ziel und die Anmeldung NTLMv2 eintragen.
 3. Für die KI: unter Einrichtung → Verbindungen → KI einen Anbieter anlegen.
-4. Dokumente → Einstellungen: Eingänge, Erkennen und benennen (Aufbereitung, KI, Benennung), Sortieren und Regeln, Arzt und Akte, Fax und Versand nach Bedarf einstellen. Alle Löschfristen stehen unter Aufbewahrung. Nicht lesbare Scans meldet der Posteingang oben (ansehen, noch einmal einlesen, löschen).
+4. Dokumente → Einstellungen: Eingänge, Erkennen und benennen (Aufbereitung, KI, Benennung), Sortieren und Regeln, Arzt und Akte (auch die Knöpfe beim Vidieren), Fax und Versand nach Bedarf einstellen. Alle Löschfristen stehen unter Aufbewahrung. Nicht lesbare Scans meldet der Posteingang oben (ansehen, noch einmal einlesen, löschen).
 5. Für E-Mail, eFax oder KIM: Einrichtung → Verbindungen → E-Mail bzw. KIM → Adresse hinzufügen, „Speichern und prüfen“; was mit den Nachrichten geschieht, steht unter Dokumente → Einstellungen → Postfächer abrufen. Für KIM brauchen Sie
    KIM-Adresse und Passwort, den Mailserver des Anbieters mit Port, Adresse und POP3-Port des KIM-Clientmoduls im Praxisnetz und den
    Aufrufkontext des Konnektors (Mandant, Client-System, Arbeitsplatz). Ruft auch T2med dieses Postfach ab: „Befunde … löschen“ eingeschaltet

@@ -375,6 +375,15 @@ final class Mailarchiv {
         self::mailSetzen($id, $m);
     }
 
+    /** Nach „Rückgängig“: Hat das Telefon die Rücknahme noch nicht abgeholt, behält es sein Anliegen. */
+    public static function telefonDoch(int $id): bool {
+        $m = self::mail(self::eins($id));
+        if ($m['kennung'] === '' || $m['telefon'] !== 'zurueck' || !@unlink(Faxen::$austausch . '/zurueck/' . $m['kennung'] . '.json')) return false;
+        $m['telefon'] = 'offen';
+        self::mailSetzen($id, $m);
+        return true;
+    }
+
     /**
      * Stand aus dem Telefon übernehmen: mail-stand/*.json {kennung, stand: antwort | erledigt | offen | papierkorb, zeit, name, text (nur bei antwort)}.
      * bleibt = das Telefon behält das Anliegen trotz zurueck/ (dort arbeitet schon jemand daran). Antworten stehen danach im Verlauf der E-Mail und in

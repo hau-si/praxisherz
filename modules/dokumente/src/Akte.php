@@ -151,14 +151,14 @@ final class Akte {
 
     /**
      * Nach dem Vidieren von selbst ablegen (Einstellung, Vorgabe aus): nur ein vorgelegtes Dokument, dessen Patient in T2med gefunden ist und
-     * zum Text passt, ohne Vermerk der Ärztin oder des Arztes – sonst soll die Anmeldung es erst sehen. Eine Aufgabe hält die Ablage nicht auf (Entscheidung
+     * zum Text passt, ohne Vermerk der Ärztin oder des Arztes („Nur ablegen“ ist keiner) – sonst soll die Anmeldung es erst sehen. Eine Aufgabe hält die Ablage nicht auf (Entscheidung
      * des Nutzers 21.12.2026): das Dokument geht in die Akte und bleibt mit der Aufgabe offen sichtbar; $vermerkIstAufgabe = der Vermerk steht schon als
      * Aufgabe da und zählt deshalb nicht als Vermerk. Liegt das Dokument seit dem Vorlegen in der Akte, geht so nur noch der Eintrag hinterher. Liefert, ob abgelegt wurde; ein Fehler steht danach am Dokument, es bleibt bei der Anmeldung.
      */
     public static function nachVidieren(\PraxisherzModul $k, int $id, bool $vermerkIstAufgabe = false): bool {
         $d = Dokumente::eins($id);
         $schonDa = $d && (int)$d['dok_ok'] && self::vorlegenAn();
-        if (!$d || (!self::autoAn() && !$schonDa) || $d['status'] !== 'vidiert' || $d['p_stand'] !== 'gefunden' || $d['p_pid'] === '' || ($d['vidiert_notiz'] !== '' && !$vermerkIstAufgabe) || $d['wieder'] !== '' || $d['akte_unklar'] !== ''
+        if (!$d || (!self::autoAn() && !$schonDa) || $d['status'] !== 'vidiert' || $d['p_stand'] !== 'gefunden' || $d['p_pid'] === '' || (!in_array($d['vidiert_notiz'], ['', Vidierknoepfe::NUR_ABLEGEN], true) && !$vermerkIstAufgabe) || $d['wieder'] !== '' || $d['akte_unklar'] !== ''
             || self::hindernis($k) !== '' || self::zweifel($d) !== '' || (Dokumente::unsicher($d) && !($schonDa && Speicher::wert('eintrag') !== '1'))) return false;
         $aufgabe = Dokumente::aufgabeOffen($id);
         try {
@@ -190,7 +190,7 @@ final class Akte {
             }
             $z[] = $titel . ': ' . implode('; ', $teile);
         }
-        if ($d['vidiert_zeit']) $z[] = 'Vidiert: ' . $d['vidiert_name'] . ' am ' . date('d.m.Y', (int)$d['vidiert_zeit']) . ($d['vidiert_notiz'] !== '' ? ' – ' . $d['vidiert_notiz'] : '');
+        if ($d['vidiert_zeit']) $z[] = 'Vidiert: ' . $d['vidiert_name'] . ' am ' . date('d.m.Y', (int)$d['vidiert_zeit']) . (!in_array($d['vidiert_notiz'], ['', Vidierknoepfe::NUR_ABLEGEN], true) ? ' – ' . $d['vidiert_notiz'] : '');
         foreach (Dokumente::telefonate($d) as $t) $z[] = Dokumente::telefonatZeile($t);
         // Angekommene Antwort, die noch nicht selbst in der Akte steht – nie, wenn für sie „Nichts“ gewählt wurde
         foreach (Faxen::zumDokument((int)$d['id']) as $f) if ($f['antwort'] !== '' && $f['akte'] !== '' && $f['status'] === 'gesendet' && !(int)$f['akte_ein'] && !in_array($f['akte_stand'], ['offen', 'laeuft', 'hand', 'ohne'], true)) { $z[] = self::antwortText($f); break; }

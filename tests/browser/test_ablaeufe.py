@@ -432,10 +432,50 @@ class Ablaeufe(unittest.TestCase):
         self.assertTrue(pg.locator('[data-dk-zusfeld]').is_visible())
         pg.unroute('**/dokumente/zusammenfassung')
         knopf.click()
-        pg.wait_for_url(lambda u: 'ok=' in u)
+        pg.wait_for_url(lambda u: 'rg=' in u)
         self.assertNotIn('id=2', pg.url)
         pg.goto(f'http://127.0.0.1:{self.ports["module"]}/dokumente/?id=2')
         self.assertEqual(pg.locator('[data-dk-zustext]').inner_text(), 'Darf nicht verloren gehen.')
+        self.assertEqual(self.fehler, [])
+
+    def test_dokumente_vidieren_mit_einem_tipp(self):
+        # Knopf unter dem Brief: gesehen und Aufgabe, nächster Brief; Getipptes geht mit; „Rückgängig“ nimmt beides zurück und führt wieder zum Brief
+        pg = self.seite('module', '/dokumente/vidieren?id=1', 390)
+        pg.fill('form.dk-gesehen input[name=notiz]', 'bitte heute')
+        knopf = pg.locator('.dk-gesehen.unten button[value=anrufen]')
+        self.assertGreaterEqual(knopf.bounding_box()['height'], 44)
+        knopf.click()
+        pg.wait_for_url(lambda u: 'rg=' in u)
+        self.assertNotIn('id=1&', pg.url)
+        satz = pg.locator('[data-dk-rueck]')
+        self.assertIn('Aufgabe an die Anmeldung „Patient anrufen – bitte heute“', satz.inner_text())
+        satz.locator('button').click()
+        pg.wait_for_url(lambda u: 'ok=rueck' in u)
+        self.assertIn('id=1', pg.url)
+        self.assertEqual(pg.locator('.dk-aufgaben', has_text='bitte heute').count(), 0)
+        # Vermerk zu lang für eine Aufgabe: derselbe Brief, der Text steht noch da
+        pg.fill('#dk-gesehen input[name=notiz]', 'Bitte ' * 40)
+        pg.locator('.dk-gesehen.unten button[value=anrufen]').click()
+        pg.wait_for_url(lambda u: 'fehler=' in u)
+        self.assertIn('id=1&', pg.url)
+        self.assertGreater(len(pg.input_value('#dk-gesehen input[name=notiz]')), 200)
+        # Doppelklick, der zweite Klick trifft schon die nächste Seite: der nächste Brief bleibt ungesehen
+        pg.fill('#dk-gesehen input[name=notiz]', '')
+        pg.locator('.dk-gesehen.unten button[value=anrufen]').click()
+        pg.wait_for_url(lambda u: 'rg=' in u)
+        ort = pg.url
+        pg.evaluate("document.querySelector('.dk-gesehen button[value=anrufen]').click()")
+        pg.wait_for_timeout(600)
+        self.assertEqual(pg.url, ort)
+        satz.locator('button').click()
+        pg.wait_for_url(lambda u: 'ok=rueck' in u)
+        # Ist die Zeit um, bleibt der Satz stehen, damit nichts verrutscht
+        pg.locator('.dk-gesehen.unten button[value=ablegen]').click()
+        pg.wait_for_url(lambda u: 'rg=' in u)
+        hoch = satz.bounding_box()['height']
+        satz.locator('button').wait_for(state='detached', timeout=15000)
+        self.assertIn('Gesehen: Max Mustermann', satz.inner_text())
+        self.assertAlmostEqual(satz.bounding_box()['height'], hoch, delta=2)
         self.assertEqual(self.fehler, [])
 
     def test_schmale_leisten(self):

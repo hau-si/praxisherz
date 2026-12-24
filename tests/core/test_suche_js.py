@@ -80,6 +80,20 @@ class Suche(unittest.TestCase):
         for q in woerter:
             self.assertIn('/qm/fehler', treffer[q][:3], f'„{q}“ findet das Fehlerbuch nicht vorn: {treffer[q]}')
 
+    def test_dokumente_vidieren(self):
+        """Knöpfe beim Vidieren und „Von mir vergeben“ unter den Wörtern der Ärztin; die Einstellung nur für Admins."""
+        php = PHP.replace('"apps" => [], "appmeta" => []', '"apps" => ["/dokumente/" => "Dokumente"], "appmeta" => ["/dokumente/" => ["id" => "dokumente", "rechte" => null]]')
+        index = subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
+        js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
+        start = js.index('  function norm(t) {')
+        faelle = {'Knöpfe Vidieren': '/dokumente/einstellungen#vidierknoepfe', 'vergeben': '/dokumente/aufgaben#vergeben', 'beim Arzt': '/dokumente/?bereich=arzt'}
+        node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(list(faelle)) + \
+            '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \
+            '.map(function (e) { return e[1]; }); });\nconsole.log(JSON.stringify(out));'
+        treffer = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
+        for q, ziel in faelle.items():
+            self.assertIn(ziel, treffer[q][:3], f'„{q}“ findet {ziel} nicht vorn: {treffer[q]}')
+
     def test_ohne_adminrecht_nur_das_eigene_konto(self):
         php = PHP.replace('"admin" => true', '"admin" => false')
         index = json.loads(subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout)

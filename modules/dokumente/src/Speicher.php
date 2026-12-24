@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 23;
+    public const VERSION = 24;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -276,6 +276,15 @@ final class Speicher {
         }
         // Absender, wie ihn die KI auf einem Scan gelesen hat: Schlüssel, unter dem sich Praxisherz eine Korrektur merkt (Wissen::lernen)
         if ($v < 23) $pdo->exec("ALTER TABLE dokumente ADD COLUMN abs_ki TEXT NOT NULL DEFAULT ''");
+        if ($v < 24) {
+            // Aufgaben: Anmeldename dessen, der sie gegeben hat („Von mir vergeben“; '' = ältere, dort gilt der Name); bis = Frist (sofort offen, faellig = erst
+            // ab diesem Tag offen); weg = von jemand anderem gelöscht: für den Auftraggeber noch einige Tage als „gelöscht“ zu sehen.
+            $pdo->exec("ALTER TABLE aufgaben ADD COLUMN von_login TEXT NOT NULL DEFAULT ''");
+            $pdo->exec("ALTER TABLE aufgaben ADD COLUMN bis TEXT NOT NULL DEFAULT ''");
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN weg INTEGER NOT NULL DEFAULT 0');
+            // „Rückgängig“ (Rueck.php): je Klick, was vorher und nachher in den Spalten der Dokumente stand; nach einem Tag gelöscht
+            $pdo->exec("CREATE TABLE rueck (id INTEGER PRIMARY KEY AUTOINCREMENT, wer TEXT NOT NULL, zeit INTEGER NOT NULL, art TEXT NOT NULL, posten TEXT NOT NULL, weg INTEGER NOT NULL DEFAULT 0)");
+        }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
 }

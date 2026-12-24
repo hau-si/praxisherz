@@ -91,6 +91,11 @@ purpose = "E-Mails und KIM-Nachrichten abrufen, Befunde per KIM senden"
 required = false
 
 [[connections]]
+id = "zeiten"
+purpose = "Schließtage aus Praxis → Öffnungszeiten: Erinnerungen zählen nur Praxistage"
+required = false
+
+[[connections]]
 id = "texte"
 purpose = "Bausteine für Faxantworten, Begleittext und Signatur der E-Mails an Patienten aus Praxis → Texte und Signatur"
 required = false

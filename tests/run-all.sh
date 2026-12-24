@@ -269,6 +269,7 @@ step 'Modul Dokumente (modules/dokumente/tests)'
 # Aufbereitung mit echtem gs, qpdf, pdftotext und tesseract (fehlt eines, überspringt sich der Test selbst)
 php modules/dokumente/tests/dokumente.php
 php modules/dokumente/tests/seiten.php
+php modules/dokumente/tests/rueck.php
 php modules/dokumente/tests/migration.php
 php modules/dokumente/tests/erinnern.php
 php modules/dokumente/tests/fax.php
