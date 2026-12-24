@@ -55,20 +55,23 @@ class Ablauf(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(f"file:{self.ort['daten']}?mode=ro", uri=True)) as db:
             return [r[0] for r in db.execute("SELECT stand FROM termine WHERE quelle = 'homepage' ORDER BY id")]
 
-    def sms(self):
-        self.buehne.stdin.write('takt\n')
+    def buehne_sagt(self, was):
+        self.buehne.stdin.write(was + '\n')
         self.buehne.stdin.flush()
         self.assertEqual(self.buehne.stdout.readline(), 'gut\n')
+
+    def sms(self):
+        self.buehne_sagt('takt')
         dateien = self.warten(lambda: list(Path(self.ort['ausgang']).glob('*.json')), 'kein SMS-Auftrag')
         self.assertEqual(len(dateien), 1)
         a = json.loads(dateien[0].read_text(encoding='utf-8'))
         dateien[0].unlink()
         return a
 
-    def test_buchen_und_absagen(self):
+    def buchen(self):
         s = self.browser.new_page(viewport={'width': 390, 'height': 844}, locale='de-DE', timezone_id='Europe/Berlin')
         s.set_default_timeout(15000)
-        fehler, adressen = [], []
+        fehler, adressen = self.fehler, self.adressen = [], []
         s.on('pageerror', lambda e: fehler.append(str(e)))
         s.on('request', lambda r: adressen.append(r.url))
         s.goto(self.ort['url'] + '/termin/')
@@ -87,13 +90,19 @@ class Ablauf(unittest.TestCase):
         t.locator('.ph-t-buchen').click()
         expect(t.locator('.ph-t-fertig')).to_contain_text('Sie bekommen eine SMS.', timeout=30000)
         self.warten(lambda: self.termine() == ['gebucht'], 'der Termin steht nach wenigen Sekunden im Kalender')
+        return s
+
+    def test_buchen_und_absagen(self):
+        s = self.buchen()
+        fehler, adressen = self.fehler, self.adressen
         a = self.sms()
         self.assertEqual(a['an'], '+491701234567')
-        self.assertRegex(a['text'], r'^Guten Tag, Ihr Termin ist am \w+, \d+\. \w+ um \d\d:\d\d Uhr\. Absagen: http://\S+/\?pt#[A-Za-z0-9_-]{22} Ihre Praxis Dr\. Beispiel$')
+        self.assertRegex(a['text'], r'^Guten Tag, Ihr Termin ist am \w+, \d+\. \w+ um \d\d:\d\d Uhr\. Absagen: http://\S+/\?pt#[A-Za-z0-9_-]{26} Ihre Praxis Dr\. Beispiel$')
         link = re.search(r'http\S+', a['text'])[0]
         # Link aus der SMS: öffnen allein sagt nichts ab
         adressen.clear()
         s.goto(link)
+        s.get_by_role('button', name='Absagen', exact=True).click()
         ja = s.get_by_role('button', name='Ja, absagen')
         expect(ja).to_be_visible()
         time.sleep(1.5)
@@ -108,6 +117,42 @@ class Ablauf(unittest.TestCase):
         self.assertEqual(fehler, [])
         if os.environ.get('BILDER'):
             s.screenshot(path=f"{os.environ['BILDER']}/patient-abgesagt.png")
+
+    def test_verschieben_und_neue_zeit(self):
+        """Der Patient verschiebt über den Link; dann sagt die Praxis ab, und er wählt über den Link der Absage eine neue Zeit."""
+        self.buehne_sagt('verschieben')
+        s = self.buchen()
+        link = re.search(r'http\S+', self.sms()['text'])[0]
+        s.goto(link)
+        alt = s.locator('.ph-l-wann').inner_text()
+        s.get_by_role('button', name='Andere Zeit wählen').click()
+        s.get_by_role('button', name='Diesen nehmen').click()
+        self.assertEqual(self.termine(), ['gebucht'], 'bis hier ändert sich nichts')
+        s.get_by_role('button', name='Auf diese Zeit verschieben').click()
+        expect(s.locator('main').last).to_contain_text('Wir haben Ihren Wunsch bekommen.', timeout=30000)
+        self.warten(lambda: self.termine() == ['verlegt', 'gebucht'], 'erst der neue Termin, dann ist der alte frei')
+        text = self.sms()['text']
+        self.assertRegex(text, r'\?pt#[A-Za-z0-9_-]{26} ')
+        self.assertLessEqual(len(text), 160)
+        neu = re.search(r'http\S+', text)[0]
+        self.assertNotEqual(neu, link)
+        s.goto('about:blank')
+        s.goto(neu)
+        self.assertNotEqual(s.locator('.ph-l-wann').inner_text(), alt, 'der neue Link zeigt die neue Zeit')
+        # Die Praxis sagt ab
+        self.buehne_sagt('praxis-sagt-ab')
+        text = self.sms()['text']
+        self.assertRegex(text, r'^Ihr Termin am .+ Uhr entfällt leider\. Neue Zeit wählen: http')
+        self.assertLessEqual(len(text), 160)
+        s.goto('about:blank')
+        s.goto(re.search(r'http\S+', text)[0])
+        expect(s.get_by_text('Bitte wählen Sie eine neue Zeit.')).to_be_visible()
+        s.get_by_role('button', name='Diesen nehmen').click()
+        s.get_by_role('button', name='Diese Zeit nehmen').click()
+        expect(s.locator('main').last).to_contain_text('Wir haben Ihren Wunsch bekommen.', timeout=30000)
+        self.warten(lambda: self.termine().count('gebucht') == 1, 'neue Zeit gebucht')
+        self.assertRegex(self.sms()['text'], r'Ihr Termin ist am \w+, \d+\. \w+ um \d\d:\d\d Uhr\.')
+        self.assertEqual(self.fehler, [])
 
 
 if __name__ == '__main__':

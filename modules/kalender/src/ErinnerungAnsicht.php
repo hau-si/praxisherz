@@ -96,7 +96,7 @@ final class ErinnerungAnsicht extends Ansicht {
     /** Felder „Vorbereitung“ in „Name, Dauer und Hinweise“; gespeichert mit art-speichern (Verschieben::speichern) */
     public static function vorbereitung(array $a): string {
         return '<label>Vorbereitung <small class="muted">freiwillig, sagt Ihr Team beim Vergeben</small><input name="vorbereitung" maxlength="' . Verschieben::VORBEREITUNG_MAX . '" placeholder="Bitte nüchtern kommen." value="' . self::h((string)$a['vorbereitung']) . '"></label>'
-            . '<label class="check"><input type="checkbox" name="vorbereitung_link" value="1"' . ((int)$a['vorbereitung_link'] ? ' checked' : '') . '><span>Auch auf der Homepage nach dem Buchen und hinter dem Link zeigen<small class="muted kal-klein">Dort kann ihn lesen, wer das Handy in der Hand hat. In der SMS steht er nie.</small></span></label>';
+            . '<label class="check"><input type="checkbox" name="vorbereitung_link" value="1"' . ((int)$a['vorbereitung_link'] ? ' checked' : '') . '><span>Auch auf der Homepage nach dem Buchen und hinter dem Link zeigen<small class="muted kal-klein">Dort kann den Satz lesen, wer das Handy in der Hand hat. In der SMS steht er nie.</small></span></label>';
     }
 
     // ---- Tagesliste (TagAnsicht) ------------------------------------------------------------------------------------
