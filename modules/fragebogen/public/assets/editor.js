@@ -577,6 +577,7 @@
         dsFeld.setAttribute('data-fb-datenschutz', ''); mehr.appendChild(dsFeld);
         mehr.appendChild(el('p', 'muted klein breit', 'Ist der Haken gesetzt, steht der Patient nach dem Unterschreiben in der Patientenkarte unter „Datenschutz“ als unterschrieben. Vorbelegt, wenn die Frage „Datenschutz“ enthält.'));
       }
+      if (b.typ === 'unterschrift') leistungFelder(b, mehr);
       if (b.typ === 'info') {
         var text = el('textarea'); text.rows = 8; text.maxLength = 6000; text.value = b.text || '';
         text.addEventListener('input', function () { b.text = text.value; });
@@ -877,6 +878,69 @@
         if (!j.ok) throw new Error(j.error || 'Hochladen nicht möglich.');
         return j.bild;
       });
+    }
+    /** Vertrag: Leistungen aus der Liste der Kasse, Betrag und Zeitraum („Gilt für“). Ohne Kasse (und ohne frühere Wahl) unsichtbar. */
+    function leistungFelder(b, mehr) {
+      var kasse = daten.kasse || [], gewaehlt = b.leistungen || [];
+      if (!kasse.length && !gewaehlt.length) return;
+      var name = function (l) { return l.name + (l.code ? ' · GOÄ ' + l.code : ''); };
+      var block = el('div', 'fb-leistung breit'); block.setAttribute('data-fb-leistung', '');
+      block.appendChild(el('span', 'fb-feldname', 'Vertrag über Leistung'));
+      var chips = el('div', 'vg-chips');
+      gewaehlt.forEach(function (l) {
+        var da = kasse.filter(function (k) { return k.id === l.id; })[0];
+        var c = knopf('vg-chip on', name(da || l) + ' ×', function () {
+          b.leistungen = gewaehlt.filter(function (x) { return x.id !== l.id; });
+          if (!b.leistungen.length) { delete b.leistungen; delete b.betrag; delete b.gilt; }
+          zeichnen();
+        });
+        c.title = (kasse.length && !da ? 'Diese Leistung gibt es in der Kasse nicht mehr. ' : '') + 'Klicken entfernt sie'; c.setAttribute('aria-label', name(da || l) + ' entfernen');
+        chips.appendChild(c);
+      });
+      if (gewaehlt.length) block.appendChild(chips);
+      var zeile = el('div', 'fb-leistung-zeile'), frei = kasse.filter(function (k) { return !gewaehlt.some(function (l) { return l.id === k.id; }); });
+      var suche = input('', 200), dl = el('datalist'); dl.id = 'fb-leistungen';
+      suche.placeholder = 'Leistung suchen'; suche.setAttribute('aria-label', 'Leistung aus der Kasse suchen'); suche.setAttribute('list', dl.id); suche.autocomplete = 'off'; suche.setAttribute('data-fb-leistung-suche', '');
+      frei.forEach(function (k) { var o = el('option'); o.value = name(k); dl.appendChild(o); });
+      var nehmen = function (teil) {
+        var q = suche.value.trim().toLowerCase(); if (!q) return;
+        var t = frei.filter(function (k) { return name(k).toLowerCase() === q || (teil && k.name.toLowerCase() === q); });
+        if (!t.length && teil) t = frei.filter(function (k) { return name(k).toLowerCase().indexOf(q) >= 0; });
+        if (t.length !== 1) return;
+        suche.value = ''; b.leistungen = gewaehlt.concat([t[0]]); zeichnen();
+        var p = liste.querySelector('[data-fb-betrag]'); if (p) p.focus();
+      };
+      suche.addEventListener('input', function () { nehmen(false); });
+      suche.addEventListener('change', function () { nehmen(true); });
+      suche.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); nehmen(true); } });
+      zeile.appendChild(suche); zeile.appendChild(dl);
+      var hinweis = el('p', 'muted klein');
+      var stand = function () {
+        hinweis.textContent = !gewaehlt.length ? 'Nach der Unterschrift zeigt die Kasse den Vertrag beim Patienten an, und die Leistung ist dort mit einem Klick gewählt.'
+          : (b.betrag ? (b.gilt ? 'Leistung, Betrag und Zeitraum stehen beim Patienten über dem Unterschriftenfeld. Bis zum Ende des Zeitraums fragt die Kasse nicht noch einmal; der Betrag gilt je Behandlung.' : 'Leistung und Betrag stehen beim Patienten über dem Unterschriftenfeld.') : 'Ohne Betrag zeigt die Kasse den Vertrag an, fragt vor dem Bezahlen aber weiter nach der Unterschrift.');
+      };
+      if (gewaehlt.length) {
+        var betrag = input(b.betrag ? (b.betrag / 100).toFixed(2).replace('.', ',') : '', 10), l = el('label', 'fb-betrag');
+        betrag.inputMode = 'decimal'; betrag.placeholder = '0,00'; betrag.setAttribute('data-fb-betrag', ''); betrag.autocomplete = 'off';
+        betrag.addEventListener('input', function () {
+          var w = betrag.value.replace('€', '').trim(), m = /^(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(w);
+          if (m) b.betrag = parseInt(m[1], 10) * 100 + parseInt(((m[2] || '') + '00').slice(0, 2), 10); else delete b.betrag;
+          if (!b.betrag) delete b.betrag;
+          betrag.setAttribute('aria-invalid', String(w !== '' && !m)); stand();
+        });
+        betrag.addEventListener('change', function () { if (b.betrag) betrag.value = (b.betrag / 100).toFixed(2).replace('.', ','); });
+        l.appendChild(document.createTextNode('Betrag ')); l.appendChild(betrag); l.appendChild(document.createTextNode(' €')); zeile.appendChild(l);
+        // Gilt für: eine Behandlung oder alle innerhalb eines Zeitraums ab der Unterschrift (b.gilt = Monate)
+        var gilt = el('div', 'fb-zeitraum'), gl = el('label'), art = el('select'), monate = el('select');
+        art.setAttribute('data-fb-gilt', ''); art.appendChild(new Option('eine Behandlung', '')); art.appendChild(new Option('alle Behandlungen innerhalb von', 'alle'));
+        monate.setAttribute('data-fb-gilt-monate', ''); monate.setAttribute('aria-label', 'Zeitraum ab der Unterschrift');
+        [1, 3, 6, 12, 24].forEach(function (m) { monate.appendChild(new Option(m === 1 ? '1 Monat' : m + ' Monaten', String(m))); });
+        art.value = b.gilt ? 'alle' : ''; monate.value = String(b.gilt || 12); monate.hidden = !b.gilt;
+        var giltSetzen = function () { monate.hidden = !art.value; if (art.value) b.gilt = parseInt(monate.value, 10); else delete b.gilt; stand(); };
+        art.addEventListener('change', giltSetzen); monate.addEventListener('change', giltSetzen);
+        gl.appendChild(document.createTextNode('Vertrag gilt für ')); gl.appendChild(art); gilt.appendChild(gl); gilt.appendChild(monate); zeile.appendChild(gilt);
+      }
+      block.appendChild(zeile); stand(); block.appendChild(hinweis); mehr.appendChild(block);
     }
     function zeichnungFelder(b, mehr) {
       var kasten = el('div', 'fb-zwahl breit');

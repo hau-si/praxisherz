@@ -156,6 +156,7 @@ if ($rahmen) { ?>
       <button id="manage-toggle" type="button" class="text-button" aria-expanded="false">Leistungen verwalten</button>
     </div>
     <input id="service-search" class="service-search" type="search" autocomplete="off" placeholder="Ziffer oder Name suchen" aria-label="Leistungen suchen">
+    <div id="vertraege" class="vertraege" hidden></div>
     <p id="practice-hint" class="muted" hidden>Für eigene Leistungsbelege und GOÄ-Rechnungen bitte Praxisname und Anschrift unter Einrichtung → Praxisdaten eintragen.</p>
     <div id="groups-section" hidden>
       <h3>Kombinationen</h3>

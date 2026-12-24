@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 26;
+    public const VERSION = 28;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -281,6 +281,15 @@ final class Speicher {
             // Hinweis „noch nicht in der Akte“ für Dokumente ohne Weg in die Akte erst ab jetzt, nicht rückwirkend für alles Frühere (Fehlgeschlagenes meldet er immer).
             $pdo->prepare('INSERT OR IGNORE INTO einstellungen (schluessel, wert) VALUES (?, ?)')->execute(['akte_hinweis_ab', (string)($v > 0 ? time() : 0)]);
         }
+        if ($v < 27) {
+            // Leistungen aus der Liste der Kasse und Betrag im Vertrag (Vertrag.php): an der Vorlage gewählt, am Vorgang festgehalten (leistungen, betrag), '' = kein Vertrag.
+            $da = array_column($pdo->query('PRAGMA table_info(vorlagen)')->fetchAll(), 'name');
+            if (!in_array('kassenleistungen', $da, true)) $pdo->exec("ALTER TABLE vorlagen ADD COLUMN kassenleistungen TEXT NOT NULL DEFAULT ''");
+            if (!in_array('preis', $da, true)) $pdo->exec('ALTER TABLE vorlagen ADD COLUMN preis INTEGER NOT NULL DEFAULT 0');
+            if (!in_array('vertrag', array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE vorgaenge ADD COLUMN vertrag TEXT NOT NULL DEFAULT ''");
+        }
+        // Vertrag gilt für alle Behandlungen innerhalb von so vielen Monaten ab der Unterschrift (Vertrag::MONATE); 0 = eine Behandlung.
+        if ($v < 28 && !in_array('gilt', array_column($pdo->query('PRAGMA table_info(vorlagen)')->fetchAll(), 'name'), true)) $pdo->exec('ALTER TABLE vorlagen ADD COLUMN gilt INTEGER NOT NULL DEFAULT 0');
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();
     }

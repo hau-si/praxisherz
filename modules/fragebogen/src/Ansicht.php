@@ -348,6 +348,10 @@ final class Ansicht {
             if ($rv !== '' && FesteLinks::anKasse($e) && (int)$e['geb_ok'] === 1 && is_dir(Rechnungsversand::$austausch)) {
                 $o .= self::form('versand-melden', ['id' => $e['id']]) . '<button class="secondary klein">Erneut an die Kasse geben</button></form>';
             }
+            if (($vt = Vertrag::text($e, $inhalt)) !== '') {
+                $o .= '<p class="muted klein">Vertrag unterschrieben: <strong>' . fb_h($vt) . '</strong>'
+                    . (!is_dir(Rechnungsversand::$austausch) ? '' : ((int)$e['geb_ok'] === 1 ? ' – die Kasse zeigt ihn beim Patienten.' : ' – geht nach der Freigabe an die Kasse.')) . '</p>';
+            }
             if ((int)$e['geb_ok'] === 0) {
                 $o .= '<div class="fb-warnung"><p><b>Das eingegebene Geburtsdatum (' . fb_h(self::datum((string)($inhalt['geburtsdatum'] ?? ''))) . ') passt nicht zum Patienten.</b> Vielleicht hat jemand anderes den Link benutzt. '
                     . 'Bitte mit dem Patienten klären, bevor der Bogen in die Akte kommt.</p>' . self::form('freigeben', ['id' => $e['id']]) . '<input type="hidden" name="kontext" value="" data-fb-kontext>'
@@ -752,7 +756,7 @@ final class Ansicht {
         $aussehen = $v ? Boegen::aussehen(['daten' => $d, 'muster' => $b['muster'] ?? '']) : ['symbol' => Boegen::SYMBOL_VORGABE, 'farbe' => 0];
         $js = ['bausteine' => $d['bausteine'], 'gliederung' => Gliederung::vorschlag($d['bausteine'], (string)($b['muster'] ?? '')), 'typen' => Boegen::TYPEN, 'geschlechter' => Boegen::GESCHLECHTER, 'rechnungen' => Boegen::RECHNUNGEN, 'eintraege' => Boegen::EINTRAGSARTEN,
             'eintragstypen' => Boegen::EINTRAEGE, 'einwilligungen' => Muster::einwilligungen(), 'gruppen' => Muster::gruppen(), 'arzt' => Kurzfassung::ARTEN, 'arzttypen' => Kurzfassung::TYPEN,
-            'zeichnen' => ['namen' => Zeichenbild::BILDER_NAMEN, 'bilder' => Zeichenbild::fuerEditor(), 'farben' => Zeichenbild::FARBEN], 'praxis' => Speicher::wert('praxis')];
+            'zeichnen' => ['namen' => Zeichenbild::BILDER_NAMEN, 'bilder' => Zeichenbild::fuerEditor(), 'farben' => Zeichenbild::FARBEN], 'praxis' => Speicher::wert('praxis'), 'kasse' => Vertrag::liste()];
         return '<section class="card fb-editor">' . self::form('bogen-speichern', ['id' => (int)($b['id'] ?? 0), 'entwurf' => (int)($e['id'] ?? 0), 'stand' => (int)($e['stand'] ?? 0), 'version' => (int)($b['version'] ?? 0)], 'fb-editor-form')
             . '<input type="hidden" name="daten" value="" data-fb-daten-feld>'
             . '<script type="application/json" id="fb-daten">' . str_replace('</', '<\/', (string)json_encode($js, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) . '</script>'

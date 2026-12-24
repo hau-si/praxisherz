@@ -73,6 +73,16 @@ CREATE TABLE IF NOT EXISTS invoice_inbox (
 CREATE TABLE IF NOT EXISTS patient_versand (
     schluessel TEXT PRIMARY KEY, weg TEXT NOT NULL DEFAULT '', duplikat INTEGER NOT NULL DEFAULT 0, kontakt TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, quelle TEXT NOT NULL DEFAULT ''
 );
+-- Unterschriebene Verträge aus Signatur und Fragebogen (Vertraege.php, seit Stand 38): Patient nur als Prüfwert (Nummer; Name und Geburtsdatum),
+-- leistungen = JSON [{id, name, code}], betrag in Cent (NULL = im Vertrag steht keiner), zahlung = JSON {Leistung: [Zahlung, Cent]} = damit kassiert,
+-- bis = letzter Tag (JJJJ-MM-TT, seit Stand 39), wenn der Vertrag für alle Behandlungen eines Zeitraums gilt ('' = eine Behandlung; dann zahlung = {Zahlung: [Zahlung, Cent]}),
+-- weg = 1: an der Kasse als ungültig markiert (z. B. widerrufen).
+CREATE TABLE IF NOT EXISTS vertraege (
+    kennung TEXT PRIMARY KEY, quelle TEXT NOT NULL, nummer TEXT NOT NULL DEFAULT '', person TEXT NOT NULL DEFAULT '', titel TEXT NOT NULL DEFAULT '',
+    leistungen TEXT NOT NULL, betrag INTEGER, am INTEGER NOT NULL, zahlung TEXT NOT NULL DEFAULT '', weg INTEGER NOT NULL DEFAULT 0, bis TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS vertraege_nummer ON vertraege(nummer);
+CREATE INDEX IF NOT EXISTS vertraege_person ON vertraege(person);
 CREATE INDEX IF NOT EXISTS invoice_inbox_number ON invoice_inbox(invoice_number, superseded_at);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL

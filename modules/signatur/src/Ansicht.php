@@ -222,7 +222,7 @@ final class Ansicht {
                 $zeilen[$fav ? 'fav' : $heim] ??= '';
                 $zeilen[$fav ? 'fav' : $heim] .= '<div class="us-dokzeile" data-name="' . $h(mb_strtolower((string)$v['titel'])) . '" data-gruppen="' . $h(mb_strtolower(implode('|', $gr))) . '" data-heim="' . $h($heim) . '"' . ($fav ? ' data-fav="1"' : '') . '>'
                     . '<label class="us-dok"><input type="radio" name="vorlage_id" value="' . (int)$v['id'] . '" data-art="' . $h($v['art']) . '" data-titel="' . $h($v['titel']) . '"' . ((int)$v['id'] === $vorwahl ? ' checked' : '')
-                    . ((string)$v['leistungen'] !== '' ? ' data-leistungen="' . $h(mb_strtolower(str_replace(', ', '|', (string)$v['leistungen']))) . '"' : '') . ((int)$v['id'] === $festId ? ' data-standard="1"' : '')
+                    . (($ls = Seite::leistungsSchluessel($v)) !== '' ? ' data-leistungen="' . $h($ls) . '"' : '') . ((int)$v['id'] === $festId ? ' data-standard="1"' : '')
                     . ' data-original="' . ((int)$v['original'] ?: (int)$v['id']) . '"' . ((int)$v['ablauf'] ? ' data-ablauf="1"' : '') . '>' . self::vorlageSymbol(Seite::aussehen($v)) . '<span><strong>' . $h($v['titel']) . '</strong>'
                     // Die Gruppe steht schon über dem Abschnitt; nur bei den Favoriten (und bei mehreren Gruppen) steht sie an der Zeile (style.css).
                     . '<span class="muted klein-text' . (count($gr) < 2 ? ' us-gr' : '') . '">' . $h($gr ? implode(' · ', $gr) : (Seite::ARTEN[$v['art']] ?? $v['art'])) . '</span>'
@@ -405,6 +405,12 @@ final class Ansicht {
         ];
         $daten['vorlage']['gruppen'] = $wahl ? (string)$wahl['gruppen'] : '';
         foreach (['leistungen' => '', 'zweite' => '', 'sprache' => 'de'] as $feld => $vorgabe) $daten['vorlage'][$feld] = $wahl ? (string)$wahl[$feld] : $vorgabe;
+        // Leistungen aus der Liste der Kasse (Vertrag.php) und Betrag im Vertrag
+        $daten['kasse'] = Vertrag::liste();
+        $daten['vorlage']['kassenleistungen'] = $wahl ? (json_decode((string)$wahl['kassenleistungen'], true) ?: []) : [];
+        $daten['vorlage']['preis'] = $wahl && (int)$wahl['preis'] > 0 ? number_format((int)$wahl['preis'] / 100, 2, ',', '') : '';
+        $daten['vorlage']['gilt'] = $wahl ? (int)$wahl['gilt'] : 0;
+        $daten['vorlage']['gilt_original'] = $wahl ? Vertrag::gilt($wahl) : 0;      // Vorschau einer Sprachfassung
         $daten['vorlage']['ablauf'] = $wahl ? (bool)(int)$wahl['ablauf'] : false;
         $daten['vorlage']['symbol'] = $wahl ? (string)($wahl['symbol'] ?? '') : '';
         $daten['vorlage']['farbe'] = $wahl ? (int)($wahl['farbe'] ?? 0) : 0;
@@ -456,8 +462,16 @@ final class Ansicht {
             . '<datalist id="ed-gruppenliste">' . implode('', array_map(fn($g) => '<option value="' . $h($g) . '">', Seite::alleGruppen($vorlagen))) . '</datalist>'
             . '<label class="check"><input type="checkbox" id="ed-aktiv"> aktiv</label></div></div>'
             . '<div class="ed-aktionen"><span class="muted klein-text" id="ed-fassung"></span>' . $export . $loeschen . '<button type="button" class="primary" id="ed-speichern">Speichern</button></div></div>'
+            . '<div class="ed-leistung" id="ed-leistung" hidden><span class="ed-leistung-titel">Für Leistung' . self::hilfe('Aus der Leistungsliste der Kasse. Nach der Unterschrift zeigt die Kasse beim Patienten „Vertrag unterschrieben am …“, und die Leistung ist dort mit einem Klick gewählt. Als Unterschrift für die Zahlung zählt der Vertrag nur, wenn der Betrag im Text steht. Kommt der Patient aus der Kasse, wird diese Vorlage von selbst gewählt.') . '</span>'
+            . '<div class="us-chips" id="ed-kl-chips"></div><input id="ed-kl-suche" list="ed-kl-liste" maxlength="200" placeholder="Leistung suchen" aria-label="Leistung aus der Kasse suchen" autocomplete="off"><datalist id="ed-kl-liste"></datalist>'
+            . '<label class="ed-preis">Betrag im Vertrag <input id="ed-preis" maxlength="10" inputmode="decimal" placeholder="0,00" autocomplete="off"> €</label>'
+            . '<div class="ed-gilt"><label>Gilt für <select id="ed-gilt"><option value="1">eine Behandlung</option><option value="alle">alle Behandlungen innerhalb von</option></select></label>'
+            . '<select id="ed-gilt-monate" aria-label="Zeitraum ab der Unterschrift" hidden>' . implode('', array_map(static fn(int $m): string => '<option value="' . $m . '"' . ($m === 12 ? ' selected' : '') . '>' . ($m === 1 ? '1 Monat' : $m . ' Monaten') . '</option>', Vertrag::MONATE)) . '</select>'
+            . self::hilfe('Für Serien, die einzeln bezahlt werden (z. B. Akupunktur): Der Zeitraum beginnt mit der Unterschrift, der Betrag gilt je Behandlung. Bis zum letzten Tag fragt die Kasse nicht noch einmal nach der Unterschrift. Er zählt nur, wenn er im Text steht; der Platzhalter {{gilt_bis}} setzt den letzten Tag ein.') . '</div>'
+            . '<p class="ed-leistung-hinweis klein-text" id="ed-kl-hinweis" role="status" hidden><span></span> <button type="button" class="secondary small" id="ed-kl-text">Betrag in den Text einfügen</button></p>'
+            . '<p class="ed-leistung-hinweis klein-text" id="ed-gilt-hinweis" role="status" hidden><span></span> <button type="button" class="secondary small" id="ed-gilt-text">Zeitraum in den Text einfügen</button></p></div>'
             . '<details class="fold ed-mehr" id="ed-mehr"><summary><h3>Weitere Einstellungen</h3></summary><div class="ed-mehr-felder">'
-            . '<label class="ed-label">Für IGeL-Leistungen (GOÄ-Ziffern oder Namen, mit Komma getrennt)<input id="ed-leistungen" maxlength="2000" placeholder="z. B. 5855, Reiseimpfung"></label>'
+            . '<label class="ed-label">Weitere Namen oder GOÄ-Ziffern von Leistungen (mit Komma getrennt)<input id="ed-leistungen" maxlength="2000" placeholder="z. B. 5855, Reiseimpfung"></label>'
             . '<p class="muted klein-text">Kommt eine dieser Leistungen aus der Kasse, wird diese Vorlage gewählt; sonst der Standard-IGeL-Vertrag' . ($fest > 0 ? ' („' . $h((string)(Seite::vorlage($fest)['titel'] ?? '')) . '“)' : '') . '.</p>'
             . '<label class="check"><input type="checkbox" id="ed-ablauf"> Einwilligung mit Ablauf (gilt ' . Seite::einwilligungMonate() . ' Monate, siehe Einstellungen → Einwilligungen)</label>'
             . '<label class="ed-label">Zweite Unterschrift (Bezeichnung, z. B. „Ärztin/Arzt“; leer = keine)<input id="ed-zweite" maxlength="60" placeholder="Ärztin/Arzt"></label>'

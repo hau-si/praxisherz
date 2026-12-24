@@ -51,6 +51,7 @@ main.modul { max-width: 1400px; }
 .vorgaenge .ks-vg-filter .vg-chip .ico { width: 14px; height: 14px; }
 .vorgaenge .ks-vg-filter input[type=search] { max-width: 240px; }
 .vorgaenge .ks-vg-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.vorgaenge .ks-vg-bar[hidden], .vorgaenge .vg-chips[hidden], .vorgaenge .ks-vg-actions [hidden] { display: none; }
 .vorgaenge .ks-vg-scroll { overflow-x: auto; }
 .vorgaenge th { white-space: normal; }
 .vorgaenge td.num, .vorgaenge th.num { text-align: right; white-space: nowrap; }

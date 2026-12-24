@@ -28,17 +28,21 @@ final class Vorgaenge {
         return ['from' => $from->getTimestamp(), 'to' => $to->getTimestamp(), 'label' => $label, 'file' => $file];
     }
 
-    /** Alle Vorgänge des Zeitraums, neueste zuerst. */
-    public function list(string $art, string $date): array {
-        $p = $this->period($art, $date);
+    /** Unix-Zeit => [Tag, Uhrzeit] in der Zeitzone der Praxis. */
+    private function zeit(): \Closure {
+        $zone = $this->zone();
+        return static fn(int $t): array => [(new \DateTimeImmutable('@' . $t))->setTimezone($zone)->format('Y-m-d'), (new \DateTimeImmutable('@' . $t))->setTimezone($zone)->format('H:i')];
+    }
+
+    /** Zahlungen als Zeilen der Liste, neueste zuerst; Testzahlungen nur im Testmodus. $wo: Bedingung aus diesem Quelltext, Werte gebunden. */
+    private function zahlungen(string $wo, array $werte, int $hoechstens = 0): array {
         $test = $this->config->get('sumup', 'mode') === 'mock';
         $zone = $this->zone();
-        $when = static fn(int $t): array => [(new \DateTimeImmutable('@' . $t))->setTimezone($zone)->format('Y-m-d'), (new \DateTimeImmutable('@' . $t))->setTimezone($zone)->format('H:i')];
+        $when = $this->zeit();
         $out = [];
         $rows = $this->db->query("SELECT p.*, v.patient_name AS pname, v.patient_birthdate AS pbirth, v.patient_nummer AS pnr, s.id AS sid, s.number AS snumber, s.akte AS sakte,
             (SELECT i.pdf IS NOT NULL FROM invoice_inbox i WHERE i.id=p.inbox_id) AS hat_pdf FROM payments p JOIN visits v ON v.id=p.visit_id LEFT JOIN stornos s ON s.payment_id=p.id
-            WHERE (p.payment_status IN ('successful','transfer_open') OR p.storno_at IS NOT NULL) AND COALESCE(p.paid_at,p.issued_at,p.created_at) >= CAST(? AS INTEGER) AND COALESCE(p.paid_at,p.issued_at,p.created_at) < CAST(? AS INTEGER)
-            ORDER BY COALESCE(p.paid_at,p.issued_at,p.created_at) DESC, p.rowid DESC", [$p['from'], $p['to']])->fetchAll();
+            WHERE $wo ORDER BY COALESCE(p.paid_at,p.issued_at,p.created_at) DESC, p.rowid DESC" . ($hoechstens > 0 ? ' LIMIT ' . $hoechstens : ''), $werte)->fetchAll();
         foreach ($rows as $r) {
             $mock = $r['reader_id'] === 'mock-reader' || (!empty($r['invoice_json']) && !empty(json_decode($r['invoice_json'], true)['mock'] ?? null));
             if ($mock && !$test) continue;
@@ -67,6 +71,30 @@ final class Vorgaenge {
                 // Tag der eigenen Rechnung (steht seit dem Ausstellen fest), Stornorechnung zum Öffnen und ob das Storno von Hand in die Akte gehört
                 'rechnung_am' => $r['issued_at'] !== null ? $when((int)$r['issued_at'])[0] : '', 'storno_id' => (string)($r['sid'] ?? ''), 'storno_hand' => ($r['sakte'] ?? '') === 'hand'];
         }
+        return $out;
+    }
+
+    /** So viele Zeilen zeigt „Noch in T2med buchen“ höchstens auf einmal (die übrigen rücken nach). */
+    public const BUCHEN_MAX = 500;
+    /** Ansicht „Noch in T2med buchen“ eingeschaltet? (Einstellungen → In die Akte) */
+    public function buchenAn(): bool { return $this->config->get('fhir', 'buchen_liste', true) === true; }
+
+    /** Bezahlte T2med-Rechnungen ohne Haken „in T2med gebucht“, über alle Tage. Offene Überweisungen und Storniertes gehören nicht dazu. */
+    private function buchenWo(): string {
+        return "p.t2med_invoice IS NOT NULL AND p.payment_status='successful' AND p.storno_at IS NULL AND p.voided_at IS NULL AND p.t2med_done_at IS NULL"
+            . ($this->config->get('sumup', 'mode') === 'mock' ? '' : " AND p.reader_id<>'mock-reader'");
+    }
+    public function buchenZahl(): int { return (int)$this->db->one('SELECT COUNT(*) AS n FROM payments p WHERE ' . $this->buchenWo())['n']; }
+    public function buchen(): array {
+        if (!$this->buchenAn()) throw new Problem('Diese Ansicht ist ausgeschaltet (Einstellungen → In die Akte).', 404);
+        return ['heute' => $this->zeit()(time())[0], 'buchhaltung' => null, 'zahl' => $this->buchenZahl(), 'items' => $this->zahlungen($this->buchenWo(), [], self::BUCHEN_MAX)];
+    }
+
+    /** Alle Vorgänge des Zeitraums, neueste zuerst. */
+    public function list(string $art, string $date): array {
+        $p = $this->period($art, $date);
+        $when = $this->zeit();
+        $out = $this->zahlungen("(p.payment_status IN ('successful','transfer_open') OR p.storno_at IS NOT NULL) AND COALESCE(p.paid_at,p.issued_at,p.created_at) >= CAST(? AS INTEGER) AND COALESCE(p.paid_at,p.issued_at,p.created_at) < CAST(? AS INTEGER)", [$p['from'], $p['to']]);
         // Noch nicht bezahlte T2med-Rechnungen aus dem Eingang (offen, zurückgestellt, überwiesen, abgelaufen).
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
         foreach ($this->db->query("SELECT i.id, i.received_at, i.invoice_number, i.patient_name, i.patient_birthdate, i.amount_cents, i.lxp_status, i.lxp_mode, i.parked_at, i.transfer_at,
@@ -130,5 +158,5 @@ final class Vorgaenge {
     }
 
     /** T2med-Rechnungen als „in T2med abgerechnet“ abhaken oder zurücknehmen. */
-    public function markDone(array $ids, bool $done): int { return (new TaxExport($this->db, $this->config))->markT2medDone($ids, $done); }
+    public function markDone(array $ids, bool $done, ?array &$geaendert = null): int { return (new TaxExport($this->db, $this->config))->markT2medDone($ids, $done, $geaendert); }
 }

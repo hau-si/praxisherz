@@ -371,6 +371,7 @@ final class FesteLinks {
         $e = Einladungen::eins($id);
         $inhalt = Einladungen::antworten($k, $e);
         Rechnungsversand::melden($e, $inhalt);
+        Vertrag::melden($e, $inhalt);
         Zentral::meldenMerken($e, $inhalt);
         return !$ohne;
     }

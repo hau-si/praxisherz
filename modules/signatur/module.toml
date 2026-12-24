@@ -58,7 +58,7 @@ purpose = "Erklärungen für Team und Praktikum am Pad; das PDF geht an das Modu
 
 [[exchange]]
 module = "kasse"
-purpose = "Unterschriebene PDFs von Vorgängen aus der Kasse an die Kasse geben; die Kasse legt sie in T2med ab"
+purpose = "Unterschriebene PDFs an die Kasse geben (sie legt sie in T2med ab), Leistungsliste lesen, Verträge melden"
 
 [[connections]]
 id = "t2med_geraet"

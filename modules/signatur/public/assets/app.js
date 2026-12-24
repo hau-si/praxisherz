@@ -240,7 +240,7 @@
     // Aus der Kasse (IGeL): die Vorlage, die für eine dieser Leistungen hinterlegt ist (GOÄ-Ziffer oder Name), sonst den Standard-IGeL-Vertrag.
     // Schon unterschriebene Leistungen zählen dabei nicht mehr: Beim zweiten Vertrag geht gleich der noch fehlende ans Pad.
     var schluessel = [], offen = liste.filter(function (z) { return !z.fertig; });
-    (offen.length ? offen : liste).forEach(function (z) { if (z.code) schluessel.push(z.code.toLowerCase()); schluessel.push(z.label.toLowerCase()); });
+    (offen.length ? offen : liste).forEach(function (z) { if (z.code) schluessel.push(z.code.toLowerCase()); schluessel.push(z.label.toLowerCase()); if (z.id) schluessel.push('id:' + z.id); });
     var treffer = [];
     document.querySelectorAll('input[name="vorlage_id"][data-leistungen]').forEach(function (r) {
       if (r.getAttribute('data-leistungen').split('|').some(function (e) { return e && schluessel.indexOf(e) >= 0; })) treffer.push(r);

@@ -90,7 +90,7 @@ purpose = "Zahlen der anonymen Praxisbewertung an das QM geben (Patientenbefragu
 # Versandwahl des Patienten für Privatrechnungen (versand/<kennung>.json: Name, Geburtsdatum, Brief oder E-Mail, Kontakt); die Kasse löscht die Datei.
 [[exchange]]
 module = "kasse"
-purpose = "Wahl des Patienten im Fragebogen, wie er Rechnungen bekommt (Brief oder E-Mail), als Voreinstellung an die Kasse geben"
+purpose = "Versandwahl für Rechnungen und unterschriebene Verträge an die Kasse geben, Leistungsliste lesen"
 
 # Anmeldung zur Lehrpraxis: Personal meldet freie Wochen (freie-wochen.json, nur Montage), der Fragebogen gibt die Anmeldung zurück (anmeldung/<kennung>.json).
 [[exchange]]

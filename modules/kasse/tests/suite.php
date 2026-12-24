@@ -220,6 +220,14 @@ try {
     check($code === 403, 'Monats-Excel ohne Recht „periods“');
     [$code, $out] = page($root, ['REQUEST_URI' => '/kasse/vorgaenge-export.php', 'REQUEST_METHOD' => 'GET'] + staff_server(['export', 'periods']), '', [], ['art' => 'monat', 'date' => date('Y-m-d'), 'pay' => 'cash']);
     check($code === 200 && str_starts_with($out, 'PK'), 'Monats-Excel mit Rechten: ' . $code);
+    // „Noch in T2med buchen“: nur mit dem Recht zum Abhaken, abschaltbar; ohne Recht erscheint die Ansicht nicht.
+    [$code] = $vg(['kassieren', 'periods'], ['action' => 'vorgaenge_buchen']);
+    check($code === 403, '„Noch in T2med buchen“ ohne Recht „paid“');
+    [$code, $out] = $vg(['paid'], ['action' => 'vorgaenge_buchen']);
+    check($code === 200 && str_contains($out, '"zahl":') && !str_contains($out, 'transfer_open'), '„Noch in T2med buchen“ mit Recht: ' . $out);
+    $ansicht = fn(array $rechte) => page($root, ['REQUEST_URI' => '/kasse/vorgaenge?ansicht=buchen'] + staff_server($rechte), '', [], ['ansicht' => 'buchen'])[1];
+    check(str_contains($ansicht(['paid']), 'data-ansicht="buchen"') && str_contains($ansicht(['paid']), 'id="vg-buchen-zahl"'), 'Reiter „Noch in T2med buchen“');
+    check(str_contains($ansicht(['kassieren']), 'data-ansicht="alle"') && !str_contains($ansicht(['kassieren']), 'Noch in T2med buchen <'), 'Reiter ohne Recht');
     [$code] = page($root, ['REQUEST_URI' => '/kasse/vorgaenge'] + staff_server(['letter']), '', [], []);
     check($code === 403, 'Vorgänge-Seite ohne Kassenrecht erreichbar');
     [$code, $out] = page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'day_stats']));

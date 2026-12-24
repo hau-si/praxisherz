@@ -283,10 +283,11 @@ final class Pdf {
     private static function zeilenHoehe(string $text, float $gr): float { return count(self::umbrechen($text, $gr, false, self::BREIT - 2 * self::RAND)) * $gr * 1.35; }
 
     /** Höhe einer Unterschrift samt Überschrift (Bild 200 breit, siehe fragebogen()). */
-    private static function unterschriftHoehe(array $b, array $antworten): float {
+    private static function unterschriftHoehe(array $b, array $antworten, int $am): float {
         $png = is_string($w = $antworten[$b['id']] ?? null) ? Boegen::png($w) : null;
         [$x, $y] = $png !== null ? (@getimagesizefromstring($png) ?: [1, 0]) : [1, 0];
-        return min(400.0, 3 + self::zeilenHoehe((string)$b['frage'], 10) + ($y > 0 ? 200 * $y / max(1, $x) + 6 : 15));
+        $vertrag = Vertrag::fuerPdf($b, $am);
+        return min(400.0, 3 + self::zeilenHoehe((string)$b['frage'], 10) + ($vertrag !== '' ? self::zeilenHoehe($vertrag, 10) : 0) + ($y > 0 ? 200 * $y / max(1, $x) + 6 : 15));
     }
 
     /** Ausgefüllter Fragebogen als PDF. */
@@ -337,9 +338,10 @@ final class Pdf {
             if ($gemalt) $p->platz(230 * Zeichenbild::vorlage($b)['h'] / 360 + 50);      // Frage und Bild auf dieselbe Seite
             // Unterschrift nie ohne ihre Überschrift und möglichst mit dem „Ja“ zur Verrechnungsstelle auf derselben Seite
             $u = ($bogen['bausteine'][$nr + 1]['typ'] ?? '') === 'unterschrift' && Abrechnung::antwort($b, $antworten[$b['id']] ?? null) === 'ja' ? $bogen['bausteine'][$nr + 1] : null;
-            if ($b['typ'] === 'unterschrift' || $u) $p->platz(self::unterschriftHoehe($u ?? $b, $antworten) + ($u ? 14.85 + self::zeilenHoehe((string)$b['frage'], 10) + 3 : 0));
+            if ($b['typ'] === 'unterschrift' || $u) $p->platz(self::unterschriftHoehe($u ?? $b, $antworten, (int)($e['ausgefuellt'] ?? 0)) + ($u ? 14.85 + self::zeilenHoehe((string)$b['frage'], 10) + 3 : 0));
             $p->abstand(3);
             $p->text((string)$b['frage'], 10, false, 0, '0.3 0.36 0.35');
+            if (($vertrag = Vertrag::fuerPdf($b, (int)($e['ausgefuellt'] ?? 0))) !== '') $p->text($vertrag, 10);
             $w = $antworten[$b['id']] ?? null;
             $offen = $inhalt['unklar'][$b['id']] ?? null;
             if (is_string($offen)) { $p->text('Eingabe nicht übernommen (bitte prüfen): „' . $offen . '“', 11, true, 8); continue; }

@@ -16,6 +16,8 @@ const mitSymbol = (e, name) => { if (name) e.prepend(sym(name), ' '); return e; 
 const PAYS = [['alle', 'Alle Zahlungen'], ['card', 'SumUp (Karte)'], ['cash', 'Bar'], ['transfer', 'Überweisung']];
 const STATI = [['alle', 'Alle Status'], ['bezahlt', 'Bezahlt'], ['offen', 'Offen'], ['zurueck', 'Zurückgestellt'], ['post', 'Per Post'], ['storniert', 'Storniert']];
 const ZAHLUNG = {card: 'Karte', cash: 'Bar', transfer: 'Überweisung'};
+// Ansicht „Noch in T2med buchen“: alle Tage, nur bezahlte T2med-Rechnungen ohne Haken; ein Klick auf den Haken wirkt sofort.
+const BUCHEN = document.querySelector('.vorgaenge').dataset.ansicht === 'buchen';
 let sortKey = 'date', sortDir = -1;
 let art = 'tag', kind = 'alle', pay = 'alle', status = 'alle', data = {items: [], rights: {periods: false}}, auswahl = new Set();
 const heute = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
@@ -167,6 +169,36 @@ function akteMarke(td, r) {
   if (!text) return;
   const s = el('span', text, klasse); s.title = r.akte_text || titel; td.append(s, ' ');
 }
+/** Haken „in T2med gebucht“ sofort setzen, zurück über „Rückgängig“ (Meldung unten, Strg + Z). */
+let buchtGerade = false, buchenRuhe = 0;
+async function buchen(rechnungen, text, zeile = -1) {
+  // Nach dem Haken rückt die nächste Rechnung an dieselbe Stelle: Der zweite Klick eines Doppelklicks darf sie nicht mit abhaken.
+  if (buchtGerade || performance.now() < buchenRuhe) return;
+  buchtGerade = true;
+  let ids;
+  try { ids = (await api('vorgaenge_done', {ids: rechnungen.map(r => r.id), done: true})).ids; } catch (e) { meldung(e.message); return; } finally { await laden(); buchtGerade = false; buchenRuhe = performance.now() + 400; }
+  // Mit der Tastatur weiter: Fokus auf den Haken, der jetzt an dieser Stelle steht.
+  if (BUCHEN && zeile >= 0) { const reihen = $('vg-body').rows; reihen[Math.min(zeile, reihen.length - 1)]?.querySelector('.ib.haupt')?.focus({preventScroll: true}); }
+  if (!ids.length) { meldung('Das ist schon abgehakt (vermutlich an einem anderen PC).'); return; }
+  window.Praxisherz.rueckgaengig(text, async () => { try { await api('vorgaenge_done', {ids, done: false}); } catch (e) { meldung(e.message); } await laden(); });
+}
+async function alleBuchen(knopf) {
+  const rows = sichtbar(); if (!rows.length) return;
+  const ja = await window.ksRueckfrage(knopf.parentElement, {titel: rows.length === 1 ? 'Diese Rechnung abhaken?' : 'Alle ' + rows.length + ' Rechnungen abhaken?', ja: 'Ja, abhaken',
+    zeilen: [['Folge', 'Sie gelten als in T2med gebucht und stehen nicht mehr in dieser Liste. In T2med selbst ändert sich nichts.']]});
+  if (ja) await buchen(rows, rows.length === 1 ? 'Rechnung ' + rows[0].number + ' abgehakt.' : rows.length + ' Rechnungen abgehakt.');
+}
+/** Zeilen und Leisten, die es in „Noch in T2med buchen“ nicht braucht (Zeitraum, Filter, Export, Sammelauswahl). */
+function buchenAnsicht(rows) {
+  document.querySelector('.ks-vg-bar').hidden = true;
+  for (const id of ['vg-kind', 'vg-pay', 'vg-status', 'vg-export', 'vg-done', 'vg-undone', 'vg-all']) $(id).hidden = true;
+  $('vg-label').textContent = 'Noch in T2med buchen';
+  $('vg-sum').textContent = data.zahl === undefined ? '' : 'Bezahlte T2med-Rechnungen aus allen Tagen, zu denen der Haken fehlt. In T2med buchen, dann hier abhaken.'
+    + (data.zahl > data.items.length ? ' Angezeigt werden die neuesten ' + data.items.length + ' von ' + data.zahl + '.' : '');
+  const alle = $('vg-alle'), sucht = $('vg-search').value.trim() !== '';
+  alle.hidden = rows.length < 2; alle.lastElementChild.textContent = sucht ? 'Gefundene abhaken (' + rows.length + ')' : 'Alle abhaken (' + rows.length + ')';
+  $('vg-empty').textContent = sucht && data.items.length ? 'Keine passende Rechnung.' : 'Alles gebucht: Zu jeder bezahlten T2med-Rechnung ist der Haken gesetzt.';
+}
 function zeigen() {
   chips($('vg-art'), ARTEN.filter(([id]) => data.rights.periods || (id !== 'monat' && id !== 'jahr')), art, id => { art = id; laden(); });
   chips($('vg-pay'), PAYS, pay, id => { pay = id; zeigen(); });
@@ -178,7 +210,7 @@ function zeigen() {
   for (const r of rows) {
     summe += r.invoice_cents; paid += r.paid_cents;
     const tr = el('tr', '', r.status === 'storniert' ? 'vg-storno' : '');
-    const c0 = el('td'); if (r.can_done && data.rights.paid) { const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = auswahl.has(r.id); cb.setAttribute('aria-label', 'Rechnung ' + r.number + ' auswählen'); cb.onchange = () => { cb.checked ? auswahl.add(r.id) : auswahl.delete(r.id); }; c0.append(cb); }
+    const c0 = el('td'); if (r.can_done && data.rights.paid && !BUCHEN) { const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = auswahl.has(r.id); cb.setAttribute('aria-label', 'Rechnung ' + r.number + ' auswählen'); cb.onchange = () => { cb.checked ? auswahl.add(r.id) : auswahl.delete(r.id); }; c0.append(cb); }
     const status_td = el('td'); if (r.method) status_td.append(mitSymbol(el('span', ZAHLUNG[r.method] || '', 'vg-zahlung'), ZAHL_SYMBOL[r.method]), ' '); status_td.append(el('span', r.status, 'tag ' + (r.status === 'bezahlt' ? 'ok' : r.status === 'storniert' ? 'err' : r.post ? 'info' : 'warn')));
     if (r.storno) status_td.append(' ', el('span', r.storno, 'muted small'));
     if (r.storno_hand) { const h = el('span', 'Storno: Akte von Hand', 'tag warn'); h.title = 'Das Storno steht nicht von selbst in der T2med-Akte. Bitte dort von Hand eintragen.'; status_td.append(' ', h); }
@@ -187,13 +219,14 @@ function zeigen() {
     if (r.rechnung_am && r.rechnung_am !== r.date) nummer.append(' ', el('small', 'vom ' + r.rechnung_am.split('-').reverse().join('.')));   // bezahlt an einem anderen Tag als ausgestellt
     const betrag = el('td', euro(r.invoice_cents), 'num');
     const ist = el('td', '', 'vg-t2med'); akteMarke(ist, r);
-    if (r.art === 'T2med' && r.can_done) { const h = el('span', r.done_date ? '✓ abgerechnet ' + r.done_date.split('-').reverse().join('.') : 'nicht abgehakt', r.done_date ? 'tag ok' : 'muted small'); h.title = r.done_date ? 'In T2med als abgerechnet abgehakt' : 'Noch nicht als abgerechnet abgehakt („T2med: Auswahl abhaken“)'; ist.append(h); }
+    if (r.art === 'T2med' && r.can_done && !BUCHEN) { const h = el('span', r.done_date ? '✓ gebucht ' + r.done_date.split('-').reverse().join('.') : 'nicht abgehakt', r.done_date ? 'tag ok' : 'muted small'); h.title = r.done_date ? 'Als in T2med gebucht abgehakt' : 'Noch nicht als in T2med gebucht abgehakt (Haken rechts in der Zeile)'; ist.append(h); }
     tr.append(c0, el('td', r.date.split('-').reverse().join('.') + ' ' + r.time), nummer, el('td', r.patient || '–'), status_td, betrag, ist);
     if (data.buchhaltung) tr.append(buchung(r));
     const tun = knoepfe(r), rund = (zeichen, titel, klasse, fn) => { const k = el('button', '', 'ib' + klasse); k.type = 'button'; k.title = titel; k.setAttribute('aria-label', titel); k.append(sym(zeichen)); k.onclick = () => fn(k); tun.append(k); };
+    if (data.rights.paid && r.can_done && !r.done_date) rund('haken', 'Rechnung ' + r.number + ' ist in T2med gebucht: abhaken', BUCHEN ? ' haupt' : '', () => buchen([r], 'Rechnung ' + r.number + ' abgehakt.', tr.sectionRowIndex));
     if (data.rights.kassieren && r.can_geld) rund('euro', 'Geld ist da: Überweisung zu Rechnung ' + r.number + ' ist eingegangen', ' haupt', k => geldIstDa(r, tr, k));
     if (data.rights.letter && r.can_post) rund('brief', 'Rechnung ' + r.number + ' per Post senden', '', k => perPost(r, k));
-    if (data.rights.storno && r.can_storno) rund('storno', 'Rechnung ' + r.number + ' stornieren', ' rot', () => stornieren(r, tr));
+    if (data.rights.storno && r.can_storno && !BUCHEN) rund('storno', 'Rechnung ' + r.number + ' stornieren', ' rot', () => stornieren(r, tr));
     tr.append(tun);
     body.append(tr);
   }
@@ -203,9 +236,14 @@ function zeigen() {
   const q = new URLSearchParams({art, date: $('vg-date').value, kind, pay}); $('vg-export').href = BASE + 'vorgaenge-export.php?' + q;
   $('vg-export').hidden = !data.rights.export; $('vg-done').hidden = $('vg-undone').hidden = !data.rights.paid;
   $('vg-all').hidden = !data.rights.paid;
+  if (BUCHEN) buchenAnsicht(rows);
 }
 async function laden() {
-  try { data = await api('vorgaenge', {art, date: $('vg-date').value || heute()}); auswahl = new Set(); zeigen(); }
+  try {
+    data = BUCHEN ? await api('vorgaenge_buchen') : await api('vorgaenge', {art, date: $('vg-date').value || heute()});
+    auswahl = new Set(); zeigen();
+    if ($('vg-buchen-zahl') && data.zahl !== undefined) $('vg-buchen-zahl').textContent = data.zahl;
+  }
   catch (e) { $('vg-sum').textContent = e.message; }
 }
 function schieben(n) {
@@ -222,6 +260,7 @@ async function abhaken(flag) {
   try { await api('vorgaenge_done', {ids: [...auswahl], done: flag}); await laden(); } catch (e) { meldung(e.message); }
 }
 window.ksRueckPruefen(text => meldung(text));   // Versand, dessen Ergebnis vor dem Seitenwechsel niemand mehr sah
+$('vg-alle').onclick = () => alleBuchen($('vg-alle'));
 $('vg-done').onclick = () => abhaken(true); $('vg-undone').onclick = () => abhaken(false);
 // ?tag=JJJJ-MM-TT: aus der Übersicht des Patienten an den Tag der Rechnung
 { const tag = new URLSearchParams(location.search).get('tag') || ''; $('vg-date').value = /^\d{4}-\d{2}-\d{2}$/.test(tag) ? tag : ''; if (!$('vg-date').value) $('vg-date').value = heute(); laden(); }

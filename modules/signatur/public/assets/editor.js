@@ -14,6 +14,7 @@
   var BEISPIEL = { patient: 'Max Mustermann', vorname: 'Max', nachname: 'Mustermann', anrede: 'Herr', briefanrede: 'Sehr geehrter Herr Mustermann',
     datum: new Date().toLocaleDateString('de-DE'), praxis: 'Praxis Dr. med. Erika Beispiel', leistung: 'Ultraschall', leistungen: '– Ultraschall – 45,00 €',
     betrag: '45,00', geburtsdatum: '01.02.1970', telefon: '030 1234567', email: 'max@example.org', adresse: 'Musterstraße 1, 12345 Musterstadt' };
+  var MUSTER = { leistung: BEISPIEL.leistung, leistungen: BEISPIEL.leistungen, betrag: BEISPIEL.betrag };
 
   function el(tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text !== undefined) e.textContent = text; return e; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -267,6 +268,7 @@
 
   // ---- Vorschau am Pad (rechts unten) ----
   function vorschau() {
+    leistungZeigen();
     var v = $('ed-vorschau'), o = '<div class="ed-pt">' + esc($('ed-titel').value || 'Titel') + '</div>';
     bloecke.forEach(function (b) {
       if (b.typ === 'text') o += html(einsetzen(b.text));
@@ -283,7 +285,7 @@
   zurueck.appendChild(sym('hoch')); zurueck.appendChild(document.createTextNode('Zurück zum Dokument'));
   zurueck.addEventListener('click', function () { var z = $('ed-dokument').children[Math.max(gewaehlt, 0)]; if (z) z.scrollIntoView({ block: 'center' }); });
   $('ed-eigenschaften').after(zurueck);
-  function alles(fokus, art) { dokument(fokus, art); eigenschaften(); vorschau(); }
+  function alles(fokus, art) { beispiele(); dokument(fokus, art); eigenschaften(); vorschau(); }
 
   // ---- Kopf: Titel, Art, aktiv, Fassung, Speichern ----
   var art = $('ed-art');
@@ -297,6 +299,94 @@
     document.querySelectorAll('input[name="' + name + '"]').forEach(function (r) { r.checked = r.value === soll; r.addEventListener('change', aendern); });
   });
   if (vorlage.leistungen || vorlage.ablauf || vorlage.zweite || vorlage.symbol || vorlage.farbe) $('ed-mehr').open = true;
+  // Beispielwerte der Vorschau: gewählte Leistung und Betrag statt der erfundenen
+  function beispiele() {
+    var p = preisText(), da = kl && kl.length;
+    BEISPIEL.gilt_bis = giltBis(vorlage.original ? vorlage.gilt_original || 0 : giltMonate());
+    BEISPIEL.betrag = p || MUSTER.betrag;
+    BEISPIEL.leistung = da ? kl.map(function (l) { return l.name; }).join(', ') : MUSTER.leistung;
+    BEISPIEL.leistungen = da ? kl.map(function (l) { return '– ' + (l.code ? 'GOÄ ' + l.code + ': ' : '') + l.name; }).join('\n') + (p ? (kl.length === 1 ? ' – ' : '\n– Zusammen: ') + p + ' €' : '') : MUSTER.leistungen;
+  }
+  // Leistungen aus der Liste der Kasse: suchen, anklicken, fertig; daneben der Betrag, der im Vertrag steht.
+  var kl = Array.isArray(vorlage.kassenleistungen) ? vorlage.kassenleistungen : [];
+  function klName(l) { return l.name + (l.code ? ' · GOÄ ' + l.code : ''); }
+  // „45“, „45.5“ → „45,00“, „45,50“
+  function preisText() { var m = /^(\d+)(?:[.,](\d{1,2}))?$/.exec($('ed-preis').value.replace('€', '').trim()); return m ? m[1] + ',' + ((m[2] || '') + '00').slice(0, 2) : ''; }
+  /** Alle Texte ohne Auszeichnung (fett, unterstrichen, kursiv), wie der Server sie prüft (Bausteine::ohneAuszeichnung). */
+  function reinText() { return JSON.stringify(bloecke).replace(/\*\*|__/g, '').replace(/\*([^*"\\]+)\*/g, '$1'); }
+  function betragImText() {
+    var voll = preisText(), text = reinText();
+    if (/\{\{\s*betrag\s*\}\}/.test(text) || (kl.length && /\{\{\s*leistungen\s*\}\}/.test(text))) return true;
+    return !!voll && (text.indexOf(voll) >= 0 || (/,00$/.test(voll) && new RegExp('(^|[^\\d.,])' + voll.slice(0, -3) + '(,-)?\\s*(€|Euro|EUR)').test(text)));
+  }
+  // „Gilt für“: 0 = eine Behandlung, sonst Monate ab der Unterschrift
+  function giltMonate() { return $('ed-gilt').value === 'alle' ? parseInt($('ed-gilt-monate').value, 10) : 0; }
+  /** Letzter Tag, wenn heute unterschrieben wird (wie Vertrag::bis). */
+  function giltBis(monate) {
+    if (!monate) return '…';
+    var h = new Date(), z = new Date(h.getFullYear(), h.getMonth() + monate + 1, 0);
+    z.setDate(Math.min(h.getDate(), z.getDate()));
+    return ('0' + z.getDate()).slice(-2) + '.' + ('0' + (z.getMonth() + 1)).slice(-2) + '.' + z.getFullYear();
+  }
+  var GILT = { 1: '(1|eine[mns])\\s+Monats?', 3: '(3|drei)\\s+Monaten?', 6: '(6|sechs)\\s+Monaten?', 12: '((12|zwölf)\\s+Monaten?|(1|eine?[mns]?)\\s+Jahr(es)?)', 24: '((24|vierundzwanzig)\\s+Monaten?|(2|zwei)\\s+Jahren?)' };
+  var GILT_BIS = /\{\{\s*gilt_bis\s*\}\}/;
+  /** Steht der Zeitraum im Text? Wie Vertrag::zeitraumImText. */
+  function giltImText(monate) {
+    var text = reinText();
+    return GILT_BIS.test(text) || text.split(/[.!?"]|\\n/).some(function (satz) {
+      return new RegExp('(^|[^\\wäöüß])' + GILT[monate] + '\\b', 'i').test(satz) && /\b(gilt|gelten|gültig)/i.test(satz) && /\b(alle[nr]?|jede[nr]?|sämtliche[nr]?|weitere[nr]?)\b/i.test(satz);
+    });
+  }
+  function giltZeigen() {
+    var m = giltMonate(), h = $('ed-gilt-hinweis'), text = '';
+    $('ed-gilt-monate').hidden = !m;
+    if (m && !giltImText(m)) text = 'Der Zeitraum steht noch nicht im Text; so lange gilt der Vertrag an der Kasse nur für eine Behandlung.';
+    else if (!m && GILT_BIS.test(JSON.stringify(bloecke))) text = 'Im Text steht der Platzhalter {{gilt_bis}}, gewählt ist aber „eine Behandlung“. Bitte den Satz löschen oder einen Zeitraum wählen.';
+    h.hidden = !text; h.firstElementChild.textContent = text; $('ed-gilt-text').hidden = !m;
+  }
+  function leistungZeigen() {
+    var block = $('ed-leistung'), fassung = !!vorlage.original;
+    block.hidden = fassung || !((D.kasse || []).length || kl.length);
+    if (block.hidden) return;
+    var chips = $('ed-kl-chips'); chips.textContent = ''; chips.hidden = !kl.length;
+    kl.forEach(function (l, i) {
+      var aktuell = (D.kasse || []).filter(function (k) { return k.id === l.id; })[0], fehlt = (D.kasse || []).length && !aktuell;
+      var c = el('button', 'us-chip an', klName(aktuell || l) + ' ×'); c.type = 'button';
+      c.title = (fehlt ? 'Diese Leistung gibt es in der Kasse nicht mehr. ' : '') + 'Klicken entfernt sie aus der Vorlage'; c.setAttribute('aria-label', klName(aktuell || l) + ' entfernen');
+      if (fehlt) c.className = 'us-chip ed-kl-fehlt';
+      c.addEventListener('click', function () { kl.splice(i, 1); aendern(); beispiele(); dokument(); vorschau(); $('ed-kl-suche').focus(); });
+      chips.appendChild(c);
+    });
+    var liste = $('ed-kl-liste'); liste.textContent = '';
+    (D.kasse || []).forEach(function (k) { if (!kl.some(function (l) { return l.id === k.id; })) { var o = el('option'); o.value = klName(k); liste.appendChild(o); } });
+    var preis = $('ed-preis').value.trim(), h = $('ed-kl-hinweis'), text = '';
+    if (kl.length && !preis) text = 'Ohne Betrag zeigt die Kasse den Vertrag an, fragt vor dem Bezahlen aber weiter nach der Unterschrift.';
+    else if (kl.length && !betragImText()) text = 'Der Betrag steht noch nicht im Text.';
+    h.hidden = !text; h.firstElementChild.textContent = text; $('ed-kl-text').hidden = !preis || !text;
+    giltZeigen();
+  }
+  function klWaehlen() {
+    var s = $('ed-kl-suche'), q = s.value.trim().toLowerCase(); if (!q) return;
+    var frei = (D.kasse || []).filter(function (k) { return !kl.some(function (l) { return l.id === k.id; }); });
+    var genau = frei.filter(function (k) { return klName(k).toLowerCase() === q || k.name.toLowerCase() === q; });
+    var teil = genau.length ? genau : frei.filter(function (k) { return klName(k).toLowerCase().indexOf(q) >= 0; });
+    if (!genau.length && teil.length !== 1) return;
+    kl.push(teil[0]); s.value = ''; aendern(); beispiele(); dokument(); vorschau();
+  }
+  $('ed-preis').value = vorlage.preis || '';
+  $('ed-kl-suche').addEventListener('input', function () { var q = this.value.toLowerCase(); if ((D.kasse || []).some(function (k) { return klName(k).toLowerCase() === q; })) klWaehlen(); });
+  $('ed-kl-suche').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); klWaehlen(); } });
+  $('ed-kl-suche').addEventListener('change', klWaehlen);
+  $('ed-preis').addEventListener('input', function () { aendern(); beispiele(); dokument(); vorschau(); });
+  $('ed-preis').addEventListener('change', function () { this.value = preisText() || this.value; });
+  $('ed-kl-text').addEventListener('click', function () {
+    bloecke.push({ id: neueId(), typ: 'text', text: 'Kosten: {{betrag}} €' }); gewaehlt = bloecke.length - 1; aendern(); alles();
+  });
+  if (vorlage.gilt) { $('ed-gilt').value = 'alle'; $('ed-gilt-monate').value = String(vorlage.gilt); }
+  ['ed-gilt', 'ed-gilt-monate'].forEach(function (id) { $(id).addEventListener('change', function () { aendern(); beispiele(); dokument(); vorschau(); }); });
+  $('ed-gilt-text').addEventListener('click', function () {
+    bloecke.push({ id: neueId(), typ: 'text', text: 'Diese Vereinbarung gilt für alle Behandlungen bis {{gilt_bis}}. Der Betrag gilt je Behandlung.' }); gewaehlt = bloecke.length - 1; aendern(); alles();
+  });
   // Sprachfassungen: Übersetzen mit DeepL (Verbindung der Basis), Ergebnis als inaktive Vorlage zum Prüfen.
   (function () {
     var box = $('ed-sprachen'); if (!box || !vorlage.id) return;
@@ -370,7 +460,7 @@
     var knopf = $('ed-speichern'); knopf.disabled = true; meldung('Wird gespeichert …');
     fetch(D.basis + '/editor/speichern', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-CSRF': csrf },
       body: JSON.stringify({ id: vorlage.id, titel: $('ed-titel').value, art: art.value, aktiv: $('ed-aktiv').checked, kuerzel: $('ed-kuerzel').value.trim(), gruppen: $('ed-gruppen').value,
-        leistungen: $('ed-leistungen').value, ablauf: $('ed-ablauf').checked, zweite: $('ed-zweite').value.trim(), symbol: wahlWert('ed-symbol'), farbe: parseInt(wahlWert('ed-farbe') || '0', 10), bloecke: bloecke }) })
+        leistungen: $('ed-leistungen').value, kassenleistungen: kl, preis: $('ed-preis').value.trim(), gilt: giltMonate(), ablauf: $('ed-ablauf').checked, zweite: $('ed-zweite').value.trim(), symbol: wahlWert('ed-symbol'), farbe: parseInt(wahlWert('ed-farbe') || '0', 10), bloecke: bloecke }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (r) {
         knopf.disabled = false;

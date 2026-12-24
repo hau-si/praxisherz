@@ -22,4 +22,6 @@ if (is_file("$daten/verbindungen/kasse.json")) {   // VORSCHAU_VERSAND (init.php
     require_once \PraxisherzKasse\Suite::$helper;
     \PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', $_SERVER, "$daten/verbindungen"), $daten);
 }
+// Austauschordner mit Signatur und Fragebogen (tests/browser/test_kasse_vertraege.py)
+if (is_dir("$daten/austausch")) { \PraxisherzKasse\Versand::$austausch = "$daten/austausch/fragebogen_kasse"; \PraxisherzKasse\Versand::$austauschSignatur = "$daten/austausch/kasse_signatur"; }
 require $root . '/modules/kasse/public/index.php';

@@ -209,6 +209,7 @@ final class SettingsPage {
     private function catalogChange(callable $change, string $message): array {
         $catalog = $this->catalog();
         $change($catalog);
+        Vertraege::listeSchreiben($this->db);      // Leistungsliste für Signatur und Fragebogen gleich mitziehen
         return $catalog->overview() + ['message' => $message];
     }
     /** Rechnung aus dem Eingang per Post senden (nur mit Admin-Sitzung, CSRF und ausdrücklicher Bestätigung in der Oberfläche). */

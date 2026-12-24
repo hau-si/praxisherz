@@ -118,7 +118,7 @@ fi
 
 if gruppe kern; then
 step 'Modul Kasse (modules/kasse/tests)'
-for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage rechnungsvorlagen buchhaltung hoechstwert versand karte-abgleich geldeingang rechnungsnummer ohne-akte schnellstart patient-uebersicht; do
+for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage rechnungsvorlagen buchhaltung hoechstwert versand karte-abgleich geldeingang rechnungsnummer ohne-akte schnellstart patient-uebersicht vertraege; do
   echo "-- $t"; php "modules/kasse/tests/$t.php"
 done
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kasse/module.toml | head -1)" modules/kasse/VERSION || { echo 'modules/kasse/VERSION passt nicht zu module.toml'; exit 1; }
@@ -136,6 +136,7 @@ if gruppe kern; then
 step 'Modul Signatur (modules/signatur/tests)'
 php modules/signatur/tests/signatur.php
 php modules/signatur/tests/uebersicht.php
+php modules/signatur/tests/vertrag.php
 (cd modules/signatur/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/signatur/module.toml | head -1)" modules/signatur/VERSION || { echo 'modules/signatur/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/signatur/bin/*; do sh -n "$h"; done
@@ -205,6 +206,7 @@ php modules/fragebogen/tests/ki.php
 php modules/fragebogen/tests/uebersicht.php
 php modules/fragebogen/tests/datenschutz.php
 php modules/fragebogen/tests/abrechnung.php
+php modules/fragebogen/tests/vertrag.php
 python3 -B -m unittest -q modules/fragebogen/tests/test_mlkem.py
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/fragebogen/tests/fragebogen.php; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
@@ -313,6 +315,8 @@ python3 -B -m unittest tests/browser/test_patient_uebersicht.py
 python3 -B -m unittest tests/browser/test_recall_karte.py
 python3 -B -m unittest tests/browser/test_t2med_uebersicht.py
 python3 -B -m unittest tests/browser/test_kasse_rueck.py
+python3 -B -m unittest tests/browser/test_kasse_vertraege.py
+python3 -B -m unittest tests/browser/test_vertraege_editor.py
 python3 -B -m unittest tests/browser/test_fragebogen_karten.py
 python3 -B -m unittest tests/browser/test_abschnittseite.py
 python3 -B -m unittest tests/browser/test_heim.py

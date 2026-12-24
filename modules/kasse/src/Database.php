@@ -5,7 +5,7 @@ namespace PraxisherzKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 37;
+    private const STAND = 39;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
@@ -73,6 +73,7 @@ final class Database {
             ],
             'patient_versand' => ['quelle' => $t],
             'stornos' => ['akte' => $t],   // seit Stand 37: Eintrag „storniert“ in der T2med-Akte ('' keiner nötig | ok | hand | test)
+            'vertraege' => ['bis' => $t],   // seit Stand 39: Vertrag über alle Behandlungen eines Zeitraums ('' = eine Behandlung)
         ];
     }
 

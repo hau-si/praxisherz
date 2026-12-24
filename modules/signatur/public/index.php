@@ -116,6 +116,7 @@ try {
             $in = json_decode((string)file_get_contents('php://input', false, null, 0, 300000), true);
             if (!is_array($in)) $antwort(['error' => 'Ungültige Anfrage.'], 400);
             $id = Seite::vorlageSpeichern(['id' => (int)($in['id'] ?? 0), 'art' => (string)($in['art'] ?? ''), 'titel' => (string)($in['titel'] ?? ''), 'aktiv' => !empty($in['aktiv']), 'kuerzel' => (string)($in['kuerzel'] ?? ''), 'gruppen' => (string)($in['gruppen'] ?? ''), 'leistungen' => (string)($in['leistungen'] ?? ''), 'ablauf' => !empty($in['ablauf']), 'zweite' => (string)($in['zweite'] ?? ''), 'bloecke' => $in['bloecke'] ?? null]
+                + (array_key_exists('kassenleistungen', $in) ? ['kassenleistungen' => $in['kassenleistungen']] : []) + (array_key_exists('preis', $in) ? ['preis' => $in['preis']] : []) + (array_key_exists('gilt', $in) ? ['gilt' => $in['gilt']] : [])
                 + (array_key_exists('symbol', $in) ? ['symbol' => (string)$in['symbol']] : []) + (array_key_exists('farbe', $in) ? ['farbe' => (int)$in['farbe']] : []));
             $v = Seite::vorlage($id);
             $antwort(['ok' => true, 'id' => $id, 'version' => (int)$v['version']]);
