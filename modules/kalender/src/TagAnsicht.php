@@ -1,0 +1,212 @@
+<?php
+declare(strict_types=1);
+namespace PraxisherzKalender;
+
+/** Startseite: oben der nächste freie Termin mit Patientensuche, darunter die Tagesliste und der nächste Termintag. */
+final class TagAnsicht extends Ansicht {
+    private static bool $sms = false;
+    /** Nur der erste Wartende bekommt den grünen Knopf. */
+    private static bool $erster = true;
+
+    /** $wahl = Termin, der hervorgehoben wird; $trotz = abgesagter Termin, dessen Zeit inzwischen vergeben ist. */
+    public static function seite(\PraxisherzModul $k, string $tag, int $wahl = 0, int $trotz = 0): string {
+        self::$sms = $k->nachrichtenBereit()['sms'];
+        $paket = Oeffnung::paket($k);
+        $p = Tagesplan::tag($k, $tag, $paket);
+        $leer = !self::mitZeiten();
+        if ($leer && !Speicher::zahl('SELECT COUNT(*) FROM termine WHERE tag >= ?', [min($tag, Zeit::heute())])) return self::ohneZeiten();
+        $danach = Tagesplan::naechsterTag($k, $tag, $paket);
+        return self::zuKlaeren($k) . ($leer ? self::ohneZeiten() : self::schnell($k, $paket))
+            . '<div class="kal-tage' . ($danach ? '' : ' allein') . '">' . self::liste($k, $p, $wahl, $trotz) . ($danach ? self::naechster(Tagesplan::tag($k, $danach, $paket)) : '') . '</div>'
+            . '<p hidden data-kal-stand="' . self::a('/stand') . '" data-kal-jetzt="' . self::stand() . '"></p>';
+    }
+
+    /** Prüfwert über alle Termine: Ändert ihn jemand an einem anderen PC, lädt die Liste neu. Ohne Angaben zum Patienten. */
+    public static function stand(): string {
+        $z = Speicher::zeile('SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS m, COALESCE(SUM(fassung), 0) AS f FROM termine');
+        return substr(hash('sha256', implode('.', array_map('strval', (array)$z)) . '|' . Zeit::heute()), 0, 16);
+    }
+
+    // ---- Oben -------------------------------------------------------------------------------------------------------
+
+    private static function zuKlaeren(\PraxisherzModul $k): string {
+        $o = '';
+        $liste = static fn(array $z, callable $text): string => implode('', array_map(static fn(array $t): string => '<a href="' . self::a('/?tag=' . $t['tag'] . '&id=' . $t['id']) . '#t' . $t['id'] . '">' . self::h($text($t)) . '</a>', array_slice($z, 0, 6))) . (count($z) > 6 ? '<span>und ' . (count($z) - 6) . ' weitere</span>' : '');
+        if ($z = Termine::klaeren($k)) $o .= '<div class="kal-hinweis err" role="note">' . self::ico('warnung') . '<div><strong>' . self::n(count($z), 'Termin', 'Termine') . ' klären.</strong> Bitte verlegen oder absagen. Von selbst wird nichts abgesagt.<p class="kal-links">'
+            . $liste($z, static fn(array $t): string => Zeit::kurz($t['tag']) . ', ' . $t['uhr'] . ': ' . $t['grund']) . '</p></div></div>';
+        if ($ids = Nachricht::gescheitert()) {
+            $z = array_map(static fn(int $i): array => (array)Speicher::zeile('SELECT id, tag, beginn FROM termine WHERE id = ?', [$i]), $ids);
+            $o .= '<div class="kal-hinweis err" role="note">' . self::ico('sms') . '<div><strong>' . self::n(count($z), 'SMS', 'SMS') . ' nicht verschickt.</strong> Bitte anrufen oder noch einmal senden.<p class="kal-links">' . $liste($z, static fn(array $t): string => Zeit::kurz((string)$t['tag']) . ', ' . Zeit::uhrVon((int)$t['beginn'])) . '</p></div></div>';
+        }
+        if (!Oeffnung::paket($k)) $o .= '<div class="kal-hinweis" role="note">' . self::ico('warnung') . '<div>Urlaub, Feiertage und geschlossene Stunden sind hier nicht bekannt. Bitte selbst darauf achten und unter Praxis → Öffnungszeiten einmal speichern.</div></div>';
+        if (!empty(self::$r['einstellen']) && ($t = Terminarten::t2medHinweis()) !== '') $o .= self::t2med($t);
+        return $o;
+    }
+
+    public static function t2med(string $text): string {
+        return '<div class="kal-hinweis" role="note">' . self::ico('schloss') . '<div>' . self::h($text) . '</div>' . self::form('t2med-erledigt', [], '<button class="secondary small">Erledigt</button>', 'inline') . '</div>';
+    }
+
+    /** „Nächster freier …“: Patient suchen, ein Klick. Je Terminart ein Formular. */
+    private static function schnell(\PraxisherzModul $k, array $paket): string {
+        $arten = array_values(array_filter(Terminarten::liste(), static fn(array $a): bool => (bool)array_filter(Terminarten::zeiten((string)$a['kennung']))));
+        $o = '<section class="card kal-schnell" data-kal-schnell>';
+        if (count($arten) > 1) {
+            $o .= '<div class="vg-chips kal-arten" role="group" aria-label="Terminart">';
+            foreach ($arten as $i => $a) $o .= self::chip('radio', 'kal-art', (string)$a['kennung'], self::ico((string)$a['symbol']) . self::h((string)$a['name']), $i === 0, ' data-kal-art');
+            $o .= '</div>';
+        }
+        $formulare = '';
+        foreach ($arten as $i => $a) {
+            $art = (string)$a['kennung'];
+            $frei = Frei::naechste($art, $paket, 1);
+            $anders = $frei ? Frei::naechste($art, $paket, 1, Zeit::plus($frei[0]['tag'], 1)) : [];
+            $zu = $i ? ' hidden' : '';
+            $o .= '<div class="kal-wann" data-kal-fuer="' . $art . '"' . $zu . '><small>Nächster freier Termin: ' . self::h((string)$a['name']) . '</small><strong>' . ($frei ? Zeit::nah($frei[0]['tag']) . ', ' . $frei[0]['uhr'] : 'In den nächsten 3 Monaten ist nichts frei') . '</strong></div>';
+            $knopf = $frei ? '<div class="kal-knoepfe"><button class="primary mit-icon" name="beginn" value="' . $frei[0]['beginn'] . '">' . self::ico('plus') . ($frei[0]['tag'] === Zeit::heute() ? '' : Zeit::kurz($frei[0]['tag']) . ' ') . $frei[0]['uhr'] . ' eintragen</button>'
+                . ($anders ? '<button class="secondary" name="beginn" value="' . $anders[0]['beginn'] . '">Lieber ' . (Zeit::abstand(Zeit::heute(), $anders[0]['tag']) < 7 ? strtok(Zeit::kurz($anders[0]['tag']), ' ') : Zeit::kurz($anders[0]['tag'])) . ' ' . $anders[0]['uhr'] . '</button>' : '') . '</div>' : '';
+            $chips = '';
+            foreach (Terminarten::anliegen($art) as $x) $chips .= self::chip('checkbox', 'anliegen[]', (string)$x['id'], self::h((string)$x['name']));
+            $formulare .= self::form('vergeben', ['terminart' => $art, 'kennung' => bin2hex(random_bytes(16))], VergebenAnsicht::patientFelder() . $knopf
+                . '<div class="kal-dazu" data-kal-dazu hidden>' . ($chips !== '' ? '<div class="vg-chips" role="group" aria-label="Anlass (freiwillig)"><span class="muted">Anlass, freiwillig:</span>' . $chips . '</div>' : '')
+                . '<div class="kal-dazu-zeile">' . (self::$sms ? VergebenAnsicht::smsHaken() : '') . '<a href="' . self::a('/vergeben?art=' . $art) . '">Mehr angeben (AU, Rezept, andere Zeit)</a></div><div data-kal-meldungen></div></div>', 'kal-los', ' data-kal-fuer="' . $art . '" data-kal-form' . $zu);
+        }
+        return $o . '<div class="kal-suche">' . VergebenAnsicht::patientPlatz() . '</div>' . $formulare . '</section>';
+    }
+
+    // ---- Tagesliste -------------------------------------------------------------------------------------------------
+
+    private static function zahlen(array $p): string {
+        $z = $p['zahlen'];
+        return implode(' · ', array_filter([implode(', ', array_unique($p['zeiten'])) . ($p['zeiten'] ? ' Uhr' : ''), $p['zeiten'] ? '<strong>' . $z['frei'] . ' frei</strong>' : '', $z['fertig'] ? $z['fertig'] . ' fertig' : '', $z['da'] ? $z['da'] . ($z['da'] === 1 ? ' wartet' : ' warten') : '', $z['offen'] ? $z['offen'] . ' vergeben' : '', $z['weg'] ? $z['weg'] . ' nicht erschienen' : '']));
+    }
+
+    private static function zu(array $p): string {
+        $o = '';
+        foreach (array_filter([$p['zu'], ...$p['gesperrt']]) as $s) $o .= '<p class="kal-zu"><span class="tag warn">Geschlossen</span> ' . self::h($s) . '</p>';
+        return $o;
+    }
+
+    private static function liste(\PraxisherzModul $k, array $p, int $wahl, int $trotz): string {
+        $tag = $p['tag'];
+        $heute = Zeit::heute();
+        $offen = Termine::offeneAm($tag);
+        $o = '<section class="card kal-tag"><div class="zeitkopf"><h2>' . self::h(Zeit::titel($tag)) . '</h2>'
+            . '<a class="ib" href="' . self::a('/?tag=' . Zeit::plus($tag, -1)) . '" title="Tag davor" aria-label="Tag davor">' . self::ico('zurueck') . '</a><a class="ib" href="' . self::a('/?tag=' . Zeit::plus($tag, 1)) . '" title="Tag danach" aria-label="Tag danach">' . self::ico('weiter') . '</a>'
+            . ($tag !== $heute ? '<a class="button secondary small" href="' . self::a('/') . '">Heute</a>' : '')
+            . '<form method="get" action="' . self::a('/') . '" class="kal-datum"><input type="date" name="tag" value="' . $tag . '" aria-label="Tag wählen" title="Tag wählen" data-kal-datum></form>'
+            . '<a class="ib" href="' . self::a('/druck?tag=' . $tag) . '" target="_blank" rel="noopener" title="Tagesliste drucken" aria-label="Tagesliste drucken" data-tasten-druck>' . self::ico('drucken') . '</a></div>'
+            . (($z = self::zahlen($p)) !== '' ? '<p class="kal-zahlen">' . $z . '</p>' : '') . self::zu($p);
+        if (!$p['zeilen']) $o .= \PraxisherzModul::leer('kalender', $p['zu'] !== '' ? 'An diesem Tag gibt es keine Termine.' : ($p['zeiten'] ? 'Alle Zeiten dieses Tages sind vorbei.' : 'An diesem Tag gibt es keine Terminzeiten.'));
+        else {
+            $o .= '<ul class="kal-liste">';
+            $linie = $tag !== $heute;
+            $jetzt = Zeit::jetzt();
+            $strich = '<li class="kal-jetzt"><span>' . Zeit::uhrVon($jetzt) . '</span></li>';
+            foreach ($p['zeilen'] as $i => $z) {
+                if (!$linie && $z['beginn'] > $jetzt) { if ($i) $o .= $strich; $linie = true; }
+                $o .= $z['typ'] === 'frei' ? self::frei($z) : self::zeile($z, $wahl);
+            }
+            $o .= '</ul>';
+        }
+        $weg = array_filter(Termine::amTag($k, $tag, true), static fn(array $t): bool => $t['stand'] === 'abgesagt');
+        if ($weg) {
+            $o .= '<details class="kal-weg"' . ($trotz || in_array($wahl, array_column($weg, 'id'), true) ? ' open' : '') . '><summary>' . count($weg) . ' abgesagt</summary><ul class="kal-liste">';
+            foreach ($weg as $t) {
+                $kann = $t['ende'] > Zeit::jetzt();
+                $o .= '<li class="kal-z weg" id="t' . $t['id'] . '"><span class="kal-uhr">' . $t['uhr'] . '</span><div class="kal-wer"><strong>' . self::h($t['name']) . '</strong>' . self::smsZeile($t) . '</div><div class="kal-knoepfe">'
+                    . ($t['sms'] && $t['sms']['stand'] === 'fehler' && $kann ? self::form('sms', ['id' => $t['id'], 'nochmal' => 1], '<button class="secondary small">Absage noch einmal per SMS</button>', 'inline') : '')
+                    . ($kann ? self::form('zurueckholen', ['id' => $t['id'], 'von_tag' => $tag] + ($trotz === $t['id'] ? ['einschieben' => 1] : []), '<button class="secondary small">' . ($trotz === $t['id'] ? 'Trotzdem einschieben' : 'Zurückholen') . '</button>', 'inline') : '') . '</div></li>';
+            }
+            $o .= '</ul></details>';
+        }
+        if (!empty(self::$r['absagen_alle']) && $tag >= $heute && $offen) $o .= self::allen($k, $tag, $offen);
+        return $o . '</section>';
+    }
+
+    /** „Allen absagen“: sagt vorher, wer eine SMS bekommt und wen das Team anrufen muss. */
+    private static function allen(\PraxisherzModul $k, string $tag, array $ids): string {
+        $mit = 0;
+        foreach (self::$sms ? $ids : [] as $id) {
+            $s = Kontakt::sms((array)Termine::eins($k, $id));
+            if ($s['grund'] === '' && !$s['keine'] && \PraxisherzPatienten::fremdFrage($s['fremd']) === '') $mit++;
+        }
+        $n = count($ids);
+        return '<details class="kal-allen"><summary>Allen absagen</summary><div><p>' . self::n($n, 'offener Termin', 'offene Termine') . ' am ' . Zeit::kurz($tag) . ' ' . (self::$sms ? self::n($mit, 'Patient bekommt', 'Patienten bekommen') . ' eine SMS mit der Bitte anzurufen' . ($n > $mit ? ', ' . ($n - $mit === 1 ? 'einen' : $n - $mit) . ' rufen Sie bitte selbst an.' : '.') : 'SMS ist nicht eingerichtet: Bitte alle anrufen.') . '</p>'
+            . self::form('alle-absagen', ['tag' => $tag, 'von_tag' => $tag, 'ids' => implode(',', $ids)], ($mit ? '<label class="check"><input type="checkbox" name="sms" value="1" checked> SMS an ' . $mit . ' schicken</label>' : '') . '<button class="danger" data-loeschen="' . self::n($n, 'Termin', 'Terminen') . ' absagen?">' . ($n === 1 ? 'Einen Termin absagen' : 'Alle ' . $n . ' absagen') . '</button>') . '</div></details>';
+    }
+
+    private static function frei(array $z): string {
+        $ziel = '/vergeben?beginn=' . $z['beginn'] . (count(Terminarten::liste()) > 1 ? '&art=' . $z['arten'][0] : '');
+        return '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">' . ($z['mehr'] ? 'Höchstzahl erreicht' : 'frei') . '</div><div class="kal-knoepfe"><a class="button secondary small mit-icon" href="' . self::a($ziel) . '">' . self::ico('plus') . ($z['mehr'] ? 'Trotzdem' : 'Eintragen') . '</a></div></li>';
+    }
+
+    private static function marken(array $t): string {
+        $o = '';
+        foreach (array_filter(['blau' => $t['au'] ? Angaben::auText($t['au']) : '', 'warn' => $t['au_fragen'] ? 'AU-Wunsch erfragen' : '', 'ok' => $t['rezept'] ? 'Rezept' : '', 'opt' => $t['beratung'] ? 'Beratung' : '', 'warn ' => $t['eingeschoben'] ? 'eingeschoben' : '']) as $f => $x) $o .= ' <span class="tag ' . trim($f) . '">' . self::h($x) . '</span>';
+        return $o;
+    }
+
+    private static function smsZeile(array $t): string {
+        if (!$t['sms'] || $t['sms']['stand'] === 'zurueck') return '';
+        return $t['sms']['stand'] === 'fehler' ? '<small class="kal-fehler">SMS nicht verschickt' . ($t['sms']['meldung'] !== '' ? ': ' . self::h((string)$t['sms']['meldung']) : '') . '</small>'
+            : '<small class="muted">' . (Nachricht::ARTEN[$t['sms']['art']] ?? 'SMS') . ' per SMS ' . ($t['sms']['stand'] === 'gesendet' ? 'verschickt' : 'wird verschickt') . '</small>';
+    }
+
+    private static function zeile(array $t, int $wahl): string {
+        $knopf = static fn(string $stand, string $text, string $art = 'secondary'): string => self::form('stand', ['id' => $t['id'], 'stand' => $stand, 'von_tag' => $t['tag']], '<button class="' . $art . ' small">' . $text . '</button>', 'inline');
+        $jetzt = $t['tag'] <= Zeit::heute();
+        $haken = static fn(string $text): string => '<span class="kal-ist">' . self::ico('haken') . $text . '</span>';
+        $zurueck = self::form('stand-zurueck', ['id' => $t['id'], 'von_tag' => $t['tag']], '<button class="ib" title="Zurücknehmen" aria-label="Zurücknehmen">' . self::ico('rueckgaengig') . '</button>', 'inline');
+        $art = $t['stand'] === 'da' && self::$erster ? 'primary' : 'secondary';
+        if ($t['stand'] === 'da') self::$erster = false;
+        $k = match ($t['stand']) {
+            'gebucht', 'vorgemerkt' => ($jetzt ? $knopf('da', 'Ist da') . $knopf('fertig', 'Fertig') : '') . self::menue($t),
+            'da' => $haken('da ' . ($t['da'] ? Zeit::uhrVon($t['da']) : '')) . $knopf('fertig', 'Fertig', $art) . self::menue($t),
+            'fertig' => $haken('fertig ' . ($t['fertig'] ? Zeit::uhrVon($t['fertig']) : '')) . $zurueck,
+            'nicht_erschienen' => '<span class="kal-ist weg">nicht erschienen</span>' . $zurueck,
+            default => '',
+        };
+        $anlass = self::anlass($t);
+        $klein = in_array($t['stand'], ['fertig', 'nicht_erschienen'], true);
+        $viele = count(Terminarten::liste()) > 1;
+        return '<li class="kal-z ' . $t['stand'] . ($t['id'] === $wahl ? ' wahl' : '') . ' pf-' . $t['farbe'] . '" id="t' . $t['id'] . '"><span class="kal-uhr">' . $t['uhr'] . '</span><div class="kal-wer"><strong>' . self::h($t['name']) . '</strong>'
+            . ($klein ? ' <span class="muted">' . self::h($anlass) . '</span>' : ' <span class="muted kal-geb">' . self::geb($t['patient']['geburtsdatum']) . '</span><div>' . ($viele ? '<span class="kal-artname">' . self::h($t['art_name']) . '</span> ' : '') . ($anlass !== '' ? self::h($anlass) : '<span class="muted">Kein Anlass angegeben</span>') . self::marken($t) . '</div>'
+                . ($t['notiz'] !== '' ? '<small class="kal-notiz">' . self::ico('notiz') . self::h($t['notiz']) . '</small>' : '') . ($t['trotz'] !== '' ? '<small class="muted">eingeschoben trotz: ' . self::h($t['trotz']) . '</small>' : '') . self::smsZeile($t)) . '</div><div class="kal-knoepfe">' . $k . '</div></li>';
+    }
+
+    /** „…“ am Termin: verlegen, Angaben, SMS, nicht erschienen, absagen. */
+    private static function menue(array $t): string {
+        $o = '';
+        $aenderbar = in_array($t['stand'], ['gebucht', 'vorgemerkt'], true);
+        if ($aenderbar) $o .= '<a href="' . self::a('/verlegen?id=' . $t['id']) . '">Verlegen</a>';
+        if ($t['stand'] === 'da') $o .= self::form('stand', ['id' => $t['id'], 'stand' => 'gebucht', 'von_tag' => $t['tag']], '<button class="kal-eintrag">Doch nicht da</button>');
+        $o .= '<a href="' . self::a('/angaben?id=' . $t['id']) . '">Angaben ändern</a>';
+        $sms = self::$sms && $aenderbar && $t['ende'] > Zeit::jetzt() ? Kontakt::sms($t) : null;
+        $hinweis = $sms && $sms['grund'] === '' ? \PraxisherzPatienten::fremdHinweis($sms['fremd'], $sms['eintrag'], \kal_modul()) : '';
+        if ($sms && $sms['grund'] === '' && ($t['sms']['stand'] ?? '') !== 'wartet') {
+            $da = ($t['sms']['stand'] ?? '') === 'gesendet';
+            $frage = \PraxisherzPatienten::fremdFrage($sms['fremd']) ?: ($sms['keine'] ? 'Möchte keine SMS. Trotzdem?' : ($da ? 'Noch einmal schicken?' : ''));
+            $o .= self::form('sms', ['id' => $t['id'], 'von_tag' => $t['tag']] + ($da ? ['nochmal' => 1] : []), $hinweis . '<button class="kal-eintrag"' . ($frage !== '' ? ' data-frage="' . self::h($frage) . '"' : '') . '>' . ($da ? 'SMS noch einmal schicken' : 'SMS schicken') . '<small>an ' . self::h(self::nr($sms['handy'])) . '</small></button>');
+        }
+        if ($aenderbar && $t['beginn'] <= Zeit::jetzt()) $o .= self::form('stand', ['id' => $t['id'], 'stand' => 'nicht_erschienen', 'von_tag' => $t['tag']], '<button class="kal-eintrag">Nicht erschienen</button>');
+        if ($aenderbar) $o .= self::form('absagen', ['id' => $t['id'], 'fassung' => $t['fassung'], 'von_tag' => $t['tag']], ($sms && $sms['grund'] === '' ? $hinweis . '<label class="check"><input type="checkbox" name="sms" value="1"' . ($sms['keine'] || $sms['fremd'] ? '' : ' checked') . '> Absage per SMS</label>' : '')
+            . '<button class="kal-eintrag rot" data-loeschen="Termin absagen?">Absagen</button>', 'kal-absagen');
+        return '<details class="plus-menue"><summary class="ib" title="Mehr" aria-label="Mehr">' . self::ico('mehr') . '</summary><div class="plus-menue-liste">' . $o . '</div></details>';
+    }
+
+    /** Schmale Karte rechts: nächster Termintag. */
+    private static function naechster(array $p): string {
+        $o = '<section class="card kal-naechster"><h2><a href="' . self::a('/?tag=' . $p['tag']) . '">' . self::h(Zeit::titel($p['tag'])) . '</a></h2><p class="kal-zahlen">' . self::zahlen($p) . '</p>' . self::zu($p) . '<ul class="kal-liste kurz">';
+        foreach ($p['zeilen'] as $z) {
+            if ($z['typ'] === 'frei') {
+                if ($z['mehr']) continue;
+                $o .= '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">frei</div><a class="ib" href="' . self::a('/vergeben?beginn=' . $z['beginn'] . '&art=' . $z['arten'][0]) . '" title="Um ' . $z['uhr'] . ' eintragen" aria-label="Um ' . $z['uhr'] . ' eintragen">' . self::ico('plus') . '</a></li>';
+            } else {
+                $was = implode(' · ', array_filter([self::anlass($z), $z['au'] ? 'AU' : '', $z['rezept'] ? 'Rezept' : '']));
+                $o .= '<li class="kal-z"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer"><a href="' . self::a('/?tag=' . $p['tag'] . '&id=' . $z['id']) . '#t' . $z['id'] . '"><strong>' . self::h($z['name']) . '</strong></a>' . ($was !== '' ? '<small class="muted">' . self::h($was) . '</small>' : '') . '</div></li>';
+            }
+        }
+        return $o . '</ul></section>';
+    }
+}

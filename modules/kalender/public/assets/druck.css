@@ -1,0 +1,10 @@
+/* Tagesliste zum Ausdrucken (eigene Seite ohne Rahmen). */
+body.kal-druck { font-family: Inter, -apple-system, "Segoe UI", Arial, sans-serif; color: #1d2b27; background: #fff; max-width: 900px; margin: 24px auto; padding: 0 20px; font-size: 14px; line-height: 1.4; }
+.nicht-drucken { color: #4f635e; } .nicht-drucken button { font: inherit; font-weight: 650; padding: 9px 16px; border: 0; border-radius: 8px; background: #12695d; color: #fff; cursor: pointer; margin-right: 10px; } .nicht-drucken a { color: #12695d; margin-right: 10px; }
+p.kopf { display: flex; justify-content: space-between; gap: 20px; font-size: 12px; color: #4f635e; margin: 0 0 4px; }
+h1 { font-size: 20px; margin: 0 0 10px; }
+table { width: 100%; border-collapse: collapse; } thead { display: table-header-group; } tr { page-break-inside: avoid; }
+td, th { border: 1px solid #8a9b96; padding: 6px 8px; text-align: left; vertical-align: top; } th { background: #eef4f1; font-size: 12px; }
+td:first-child { width: 44px; } tr.frei td { height: 26px; } .h { width: 48px; }
+@media print { .nicht-drucken { display: none; } body.kal-druck { margin: 0; max-width: none; padding: 0; } }
+@page { size: A4; margin: 14mm; }

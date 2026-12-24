@@ -1,0 +1,377 @@
+<?php
+declare(strict_types=1);
+namespace PraxisherzKalender;
+
+/**
+ * Termine vergeben, verlegen, absagen, zurückholen und ihren Stand führen. Alles läuft in einem Schritt mit Schreibsperre; die Kästchen (Tabelle zellen)
+ * verhindern eine doppelte Vergabe auch dann, wenn zwei im selben Augenblick klicken. Name, Geburtsdatum, Handynummer, Anlasstext, AU und Notiz stehen nur
+ * verschlüsselt in der Datenbank. $wer ist immer der Name der Person am Bildschirm.
+ */
+final class Termine {
+    /** Stände, die den Platz belegen und noch offen sind. */
+    public const OFFEN = ['halten', 'vorgemerkt', 'gebucht', 'da'];
+    /** Verlegen und absagen geht nur, solange der Patient noch nicht da war. */
+    private const AENDERBAR = ['vorgemerkt', 'gebucht'];
+    /** Klick auf „Ist da“, „Fertig“, „Nicht erschienen“ und zurück: von → erlaubte Ziele. */
+    private const WEGE = ['gebucht' => ['da', 'fertig', 'nicht_erschienen'], 'da' => ['fertig', 'gebucht'], 'fertig' => ['da', 'gebucht'], 'nicht_erschienen' => ['gebucht', 'da']];
+    public const STAENDE = ['halten' => 'wird gehalten', 'vorgemerkt' => 'vorgemerkt', 'gebucht' => 'vergeben', 'da' => 'ist da', 'fertig' => 'fertig', 'nicht_erschienen' => 'nicht erschienen', 'abgesagt' => 'abgesagt', 'verlegt' => 'verlegt'];
+    private const EINSCHIEBEN_TAGE = 366;
+
+    // ---- Vergeben ---------------------------------------------------------------------------------------------------
+
+    /**
+     * Termin vergeben. $in: terminart, beginn (Unix) oder tag + uhr („10:05“), patient {nummer, vorname, nachname, geburtsdatum}, handy, Angaben (siehe Angaben::pruefen),
+     * einschieben (bewusst auch außerhalb der Terminzeiten oder doppelt), mehr (bewusst über die Höchstzahl), kennung (32 Hex aus dem Formular: derselbe Klick zweimal
+     * ergibt nur einen Termin), quelle (Vorgabe team),
+     * schon (die Seite hat seine anderen Termine gezeigt). Wirft Belegt oder InvalidArgumentException.
+     * @return array{id:int, neu:bool, hinweise:list<string>}
+     */
+    public static function vergeben(\PraxisherzModul $k, array $in, string $wer): array {
+        $kennung = is_string($in['kennung'] ?? null) && preg_match('/^[0-9a-f]{32}$/D', $in['kennung']) ? $in['kennung'] : bin2hex(random_bytes(16));
+        $art = Terminarten::eine(is_string($in['terminart'] ?? null) ? $in['terminart'] : '');
+        if (!$art || !(int)$art['aktiv']) throw new \InvalidArgumentException('Bitte eine Terminart wählen.');
+        [$tag, $minute] = self::zeitpunkt($in);
+        $patient = Angaben::patient(is_array($in['patient'] ?? null) ? $in['patient'] : []);
+        $quelle = in_array($in['quelle'] ?? '', ['homepage', 'telefon'], true) ? $in['quelle'] : 'team';
+        $a = Angaben::pruefen($in, (string)$art['kennung'], $tag);
+        $daten = $a['daten'] + Kontakt::angabe($patient, $in['handy'] ?? '', $quelle);
+        $paket = Oeffnung::paket($k);
+        $hinweise = [];
+        if (empty($in['schon']) && ($schon = self::fuerPatient($k, $patient, true))) $hinweise[] = 'Dieser Patient hat schon ' . (count($schon) === 1 ? 'einen Termin' : count($schon) . ' andere Termine') . ': ' . implode(', ', array_map(static fn(array $t): string => Zeit::kurz($t['tag']) . ', ' . $t['uhr'] . ' Uhr (' . $t['art_name'] . ')', $schon)) . '.';
+        return Speicher::schreiben(static function () use ($k, $kennung, $art, $tag, $minute, $patient, $quelle, $a, $daten, $paket, $hinweise, $in, $wer): array {
+            if ($da = Speicher::zeile('SELECT id, person, tag, beginn, stand FROM termine WHERE kennung = ?', [$kennung])) {
+                // Nur derselbe Klick zweimal ist nichts Neues. Wer mit „Zurück“ dasselbe Formular für jemand anderen oder eine andere Zeit abschickt, bekommt einen eigenen Termin.
+                if ($da['stand'] !== 'abgesagt' && $da['tag'] === $tag && Zeit::minuteVon((int)$da['beginn']) === $minute && array_intersect_key(self::patientVon($k, (int)$da['person']), $patient) == $patient) return ['id' => (int)$da['id'], 'neu' => false, 'hinweise' => []];
+                $kennung = bin2hex(random_bytes(16));
+            }
+            $platz = self::platz($art, $tag, $minute, $paket, !empty($in['einschieben']), !empty($in['mehr']));
+            if ($platz['trotz'] !== '') { $daten['trotz'] = $platz['trotz']; $hinweise[] = 'Eingeschoben trotz: ' . $platz['trotz'] . '.'; }
+            $person = self::person($k, $patient);
+            $id = self::anlegen($k, $kennung, $art, $tag, $platz, $person, $quelle, $daten, $a['anliegen']);
+            Speicher::verlauf($k, $id, $person, $platz['eingeschoben'] ? 'eingeschoben' : 'vergeben', $wer);
+            return ['id' => $id, 'neu' => true, 'hinweise' => $hinweise];
+        });
+    }
+
+    /** Tag und Minute aus beginn (Unix) oder tag + uhr. @return array{0:string,1:int} */
+    private static function zeitpunkt(array $in): array {
+        $b = $in['beginn'] ?? '';
+        if (is_int($b) || (is_string($b) && ctype_digit($b) && strlen($b) < 12)) return [Zeit::tagVon((int)$b), Zeit::minuteVon((int)$b)];
+        $tag = Zeit::tag($in['tag'] ?? null);
+        if ($tag === null || !is_string($in['uhr'] ?? null) || !preg_match('/^([01]?\d|2[0-3])[:.]([0-5]\d)$/D', trim($in['uhr']), $m)) throw new \InvalidArgumentException('Bitte Tag und Uhrzeit angeben.');
+        return [$tag, (int)$m[1] * 60 + (int)$m[2]];
+    }
+
+    /**
+     * Platz für einen Termin suchen (in der Schreibsperre). $ohne = eigener Termin beim Verlegen.
+     * @return array{beginn:int, ende:int, eingeschoben:bool, fenster:int, ressourcen:list<array{0:int,1:int}>, trotz:string}
+     */
+    private static function platz(array $art, string $tag, int $minute, array $paket, bool $einschieben, bool $mehr, int $ohne = 0): array {
+        $spanne = Frei::spanne($tag, $minute, (int)$art['dauer']);
+        if ($spanne === null) throw new Belegt('Diese Uhrzeit gibt es wegen der Zeitumstellung nicht. Bitte eine andere wählen.', false);
+        [$beginn, $ende] = $spanne;
+        $grund = 'Diese Zeit gehört nicht zu den Terminzeiten';
+        foreach (Frei::tag((string)$art['kennung'], $tag, $paket, $ohne)['plaetze'] as $p) {
+            if ($p['beginn'] !== $beginn) continue;
+            if ($p['frei'] || ($p['mehr'] && $mehr)) return ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => $p['fenster'], 'ressourcen' => $p['ressourcen'], 'trotz' => ''];
+            if (!$einschieben) throw new Belegt($p['mehr'] ? 'Die Höchstzahl für diesen Zeitraum ist erreicht.' : 'Diese Zeit ist nicht mehr frei (' . $p['grund'] . ').', !$p['mehr'], $p['mehr']);
+            $grund = $p['grund'];
+            break;
+        }
+        if (!$einschieben) throw new Belegt($grund . '.');
+        $heute = Zeit::heute();
+        if ($tag < $heute || $tag > Zeit::plus($heute, self::EINSCHIEBEN_TAGE)) throw new \InvalidArgumentException('Einschieben geht nur ab heute und höchstens ein Jahr voraus.');
+        if ($minute % 5) throw new \InvalidArgumentException('Bitte eine Uhrzeit in 5-Minuten-Schritten.');
+        // Eingeschoben: je Gruppe die erste Ressource; belegt werden dort alle Kästchen, die noch frei sind
+        $wo = Frei::ressourcen(Frei::bedarf((string)$art['kennung']), Frei::belegt($tag, $ohne), $beginn, $ende, $art) ?? array_map(static fn(array $w): array => [$w[0][0], 0], array_values(Frei::bedarf((string)$art['kennung'])));
+        if (!$wo) throw new \InvalidArgumentException('Für diese Terminart ist nichts eingerichtet.');
+        return ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => true, 'fenster' => 0, 'ressourcen' => $wo, 'trotz' => Oeffnung::grund(Oeffnung::tag($paket, $tag), $minute, $minute + (int)$art['dauer'])];
+    }
+
+    /** Termin und Kästchen anlegen (in der Schreibsperre). @param list<int> $anliegen */
+    private static function anlegen(\PraxisherzModul $k, string $kennung, array $art, string $tag, array $platz, int $person, string $quelle, array $daten, array $anliegen, ?int $ersetzt = null, int $fassung = 1): int {
+        try {
+            Speicher::tun("INSERT INTO termine(kennung, terminart, tag, beginn, ende, stand, eingeschoben, quelle, person, daten, ersetzt, fassung, fuehrt) VALUES(?, ?, ?, ?, ?, 'gebucht', ?, ?, ?, ?, ?, ?, 'praxisherz')",
+                [$kennung, $art['kennung'], $tag, $platz['beginn'], $platz['ende'], (int)$platz['eingeschoben'], $quelle, $person, self::zu($k, $daten), $ersetzt, $fassung]);
+        } catch (\PDOException $e) {
+            if (self::doppelt($e)) throw new Belegt('Dieser Termin wurde gerade schon verlegt. Bitte die Liste neu laden.', false);
+            throw $e;
+        }
+        $id = (int)Speicher::pdo()->lastInsertId();
+        self::belegen($id, $art, $platz);
+        foreach ($anliegen as $a) Speicher::tun('INSERT INTO termin_anliegen(termin, anliegen) VALUES(?, ?)', [$id, $a]);
+        return $id;
+    }
+
+    private static function doppelt(\PDOException $e): bool { return ($e->errorInfo[1] ?? 0) === 19; }
+
+    /** Kästchen und Nummer im Zeitraum belegen. Ist ein Kästchen vergeben, scheitert alles – nur Eingeschobenes nimmt sich, was noch frei ist. */
+    private static function belegen(int $id, array $art, array $platz): void {
+        $st = Speicher::pdo()->prepare('INSERT ' . ($platz['eingeschoben'] ? 'OR IGNORE ' : '') . 'INTO zellen(ressource, spur, zelle, art, termin) VALUES(?, ?, ?, ?, ?)');
+        try {
+            foreach ($platz['ressourcen'] as [$r, $s]) foreach (Frei::kaestchen($platz['beginn'], $platz['ende'], $art) as [$z, $was]) $st->execute([$r, $s, $z, $was, $id]);
+        } catch (\PDOException $e) {
+            if (self::doppelt($e)) throw new Belegt('Diese Zeit ist nicht mehr frei (belegt).');
+            throw $e;
+        }
+        if (!$platz['fenster']) return;
+        $tag = Zeit::tagVon($platz['beginn']);
+        $grenze = Speicher::zeile('SELECT hoechstens FROM fenster_arten WHERE fenster = ? AND terminart = ?', [$platz['fenster'], $art['kennung']])['hoechstens'] ?? null;
+        if ($grenze === null) return;
+        $weg = array_map('intval', array_column(Speicher::zeilen('SELECT nr FROM kontingent WHERE fenster = ? AND tag = ? AND terminart = ?', [$platz['fenster'], $tag, $art['kennung']]), 'nr'));
+        // Kleinste freie Nummer; ist keine mehr da, hat das Team bewusst mehr vergeben: ohne Nummer, die Kästchen schützen trotzdem
+        for ($nr = 1; $nr <= (int)$grenze; $nr++) if (!in_array($nr, $weg, true)) { Speicher::tun('INSERT INTO kontingent(fenster, tag, terminart, nr, termin) VALUES(?, ?, ?, ?, ?)', [$platz['fenster'], $tag, $art['kennung'], $nr, $id]); return; }
+    }
+
+    private static function freigeben(int $id): void {
+        Speicher::tun('DELETE FROM zellen WHERE termin = ?', [$id]);
+        Speicher::tun('DELETE FROM kontingent WHERE termin = ?', [$id]);
+    }
+
+    /** Person finden oder anlegen; wiedergefunden wird nur über Prüfwerte. */
+    private static function person(\PraxisherzModul $k, array $p): int {
+        [$n, $g] = self::pruefwerte($k, $p);
+        $da = $n !== null ? Speicher::zeile('SELECT id FROM personen WHERE nummer_hash = ?', [$n]) : ($g !== null ? Speicher::zeile('SELECT id FROM personen WHERE name_hash = ? AND nummer_hash IS NULL ORDER BY id LIMIT 1', [$g]) : null);
+        $daten = $k->verschluesseln((string)json_encode($p, JSON_UNESCAPED_UNICODE), 'termin');
+        // Dieselbe Patientennummer mit anderem Geburtsdatum ist jemand anderes: Sein Name darf nicht an den schon vergebenen Terminen landen
+        if ($da && $n !== null && $p['geburtsdatum'] !== '' && !in_array(self::patientVon($k, (int)$da['id'])['geburtsdatum'], ['', $p['geburtsdatum']], true)) {
+            Speicher::tun('UPDATE personen SET nummer_hash = NULL WHERE id = ?', [$da['id']]);
+            $da = null;
+        }
+        if ($da) { Speicher::tun('UPDATE personen SET name_hash = ?, daten = ?, zuletzt = ? WHERE id = ?', [$g, $daten, Zeit::heute(), $da['id']]); return (int)$da['id']; }
+        Speicher::tun('INSERT INTO personen(nummer_hash, name_hash, daten, zuletzt) VALUES(?, ?, ?, ?)', [$n, $g, $daten, Zeit::heute()]);
+        return (int)Speicher::pdo()->lastInsertId();
+    }
+
+    /** Prüfwerte für Patientennummer und für Name + Geburtsdatum (null = Angabe fehlt). @return array{0:?string,1:?string} */
+    private static function pruefwerte(\PraxisherzModul $k, array $p): array {
+        \PraxisherzPatienten::verzeichnis();
+        $teile = class_exists('Praxisherz\\Core\\Verzeichnis', false) ? \Praxisherz\Core\Verzeichnis::namensTeile((string)$p['vorname'], (string)$p['nachname']) : [mb_strtolower($p['vorname'] . ' ' . $p['nachname'])];
+        return [$p['nummer'] !== '' ? Speicher::pruefwert($k, 'nummer|' . ltrim((string)$p['nummer'], '0')) : null,
+            $p['geburtsdatum'] !== '' && $teile ? Speicher::pruefwert($k, 'name|' . implode(' ', $teile) . '|' . $p['geburtsdatum']) : null];
+    }
+
+    // ---- Verlegen, absagen, zurückholen -----------------------------------------------------------------------------
+
+    /**
+     * Auf eine andere Zeit verlegen, auch überlappend mit der alten: alte Kästchen frei und neue belegt in einem Schritt; klappt es nicht, bleibt alles beim Alten.
+     * $in: beginn oder tag + uhr, einschieben, mehr, fassung (Stand der Anzeige; hat inzwischen jemand geändert, geschieht nichts).
+     * Es gilt die heutige Dauer der Terminart. Ein AU-Wunsch, der zum neuen Tag nicht mehr passt, fällt weg und wird als Hinweis genannt.
+     * @return array{id:int, hinweise:list<string>} id = neuer Termin
+     */
+    public static function verlegen(\PraxisherzModul $k, int $id, array $in, string $wer): array {
+        [$tag, $minute] = self::zeitpunkt($in);
+        $paket = Oeffnung::paket($k);
+        return Speicher::schreiben(static function () use ($k, $id, $in, $tag, $minute, $paket, $wer): array {
+            $t = self::zumAendern($id, $in['fassung'] ?? null);
+            $art = Terminarten::eine((string)$t['terminart']) ?? [];
+            if ($tag === $t['tag'] && $minute === Zeit::minuteVon((int)$t['beginn'])) throw new \InvalidArgumentException('Der Termin liegt schon auf dieser Zeit.');
+            $platz = self::platz($art, $tag, $minute, $paket, !empty($in['einschieben']), !empty($in['mehr']), $id);
+            $alt = self::auf($k, (string)$t['daten']);
+            $daten = Angaben::auNeu($alt, $tag);
+            unset($daten['trotz']);
+            $hinweise = !empty($daten['au_fragen']) && empty($alt['au_fragen']) ? ['Der AU-Wunsch passt nicht zum neuen Tag und wurde entfernt. Bitte erfragen.'] : [];
+            if ($platz['trotz'] !== '') { $daten['trotz'] = $platz['trotz']; $hinweise[] = 'Eingeschoben trotz: ' . $platz['trotz'] . '.'; }
+            self::freigeben($id);
+            Speicher::tun("UPDATE termine SET stand = 'verlegt' WHERE id = ?", [$id]);
+            $anliegen = array_map('intval', array_column(Speicher::zeilen('SELECT anliegen FROM termin_anliegen WHERE termin = ?', [$id]), 'anliegen'));
+            $neu = self::anlegen($k, bin2hex(random_bytes(16)), $art, $tag, $platz, (int)$t['person'], (string)$t['quelle'], $daten, $anliegen, $id, (int)$t['fassung'] + 1);
+            Speicher::verlauf($k, $neu, (int)$t['person'], 'verlegt', $wer, Zeit::kurz((string)$t['tag']) . ' ' . Zeit::uhrVon((int)$t['beginn']));
+            if (Nachricht::anhalten($k, $id)) $hinweise[] = 'Die SMS mit der alten Zeit wurde noch angehalten.';
+            return ['id' => $neu, 'hinweise' => $hinweise];
+        });
+    }
+
+    /** Verlegung rückgängig machen: Der alte Termin gilt wieder, wenn seine Zeit noch frei ist. @return int Nummer des alten Termins */
+    public static function verlegenZurueck(\PraxisherzModul $k, int $neu, string $wer): int {
+        return Speicher::schreiben(static function () use ($k, $neu, $wer): int {
+            $t = self::zumAendern($neu);
+            $alt = $t['ersetzt'] !== null ? Speicher::zeile("SELECT * FROM termine WHERE id = ? AND stand = 'verlegt'", [$t['ersetzt']]) : null;
+            if (!$alt) throw new \InvalidArgumentException('Diese Verlegung lässt sich nicht mehr zurücknehmen.');
+            self::freigeben($neu);
+            foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
+            Speicher::tun('DELETE FROM termin_anliegen WHERE termin = ?', [$neu]);
+            Speicher::tun('DELETE FROM termine WHERE id = ?', [$neu]);
+            self::wiederBelegen($alt);
+            Speicher::tun("UPDATE termine SET stand = 'gebucht', fassung = ? WHERE id = ?", [(int)$t['fassung'] + 1, $alt['id']]);
+            Speicher::verlauf($k, (int)$alt['id'], (int)$alt['person'], 'verlegen zurückgenommen', $wer);
+            return (int)$alt['id'];
+        });
+    }
+
+    /** Absagen; die Zeit ist sofort wieder frei. */
+    public static function absagen(\PraxisherzModul $k, int $id, string $wer, ?int $fassung = null, string $was = 'abgesagt'): void {
+        Speicher::schreiben(static function () use ($k, $id, $wer, $fassung, $was): void {
+            $t = self::zumAendern($id, $fassung);
+            self::freigeben($id);
+            Speicher::tun("UPDATE termine SET stand = 'abgesagt', fassung = fassung + 1 WHERE id = ?", [$id]);
+            Speicher::verlauf($k, $id, (int)$t['person'], $was, $wer);
+            Nachricht::anhalten($k, $id);                                                             // sonst käme noch „Ihr Termin …“ für einen abgesagten Termin
+        });
+    }
+
+    /** Abgesagten Termin zurückholen, wenn seine Zeit noch frei ist (sonst Belegt; $einschieben = trotzdem). */
+    public static function zurueckholen(\PraxisherzModul $k, int $id, string $wer, bool $einschieben = false): void {
+        Speicher::schreiben(static function () use ($k, $id, $wer, $einschieben): void {
+            $t = Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$id]);
+            if (!$t || $t['stand'] !== 'abgesagt') throw new \InvalidArgumentException('Dieser Termin ist nicht abgesagt.');
+            if ((int)$t['ende'] <= Zeit::jetzt() && $t['tag'] < Zeit::heute()) throw new \InvalidArgumentException('Dieser Termin ist schon vorbei.');
+            self::wiederBelegen($t, $einschieben);
+            Speicher::tun("UPDATE termine SET stand = 'gebucht', eingeschoben = MAX(eingeschoben, CAST(? AS INTEGER)), fassung = fassung + 1 WHERE id = ?", [(int)$einschieben, $id]);
+            Speicher::verlauf($k, $id, (int)$t['person'], 'zurückgeholt', $wer);
+        });
+    }
+
+    /** Einen früheren Termin wieder auf genau seine Zeit und Länge legen (auch wenn sich die Dauer der Terminart inzwischen geändert hat). */
+    private static function wiederBelegen(array $t, bool $einschieben = false): void {
+        $art = Terminarten::eine((string)$t['terminart']) ?? [];
+        $einschieben = $einschieben || (int)$t['eingeschoben'] === 1;
+        $bedarf = Frei::bedarf((string)$t['terminart']);
+        $wo = Frei::ressourcen($bedarf, Frei::belegt((string)$t['tag']), (int)$t['beginn'], (int)$t['ende'], $art) ?? ($einschieben ? array_map(static fn(array $w): array => [$w[0][0], 0], array_values($bedarf)) : null);
+        if (!$wo) throw new Belegt('Die Zeit ' . Zeit::kurz((string)$t['tag']) . ', ' . Zeit::uhrVon((int)$t['beginn']) . ' Uhr ist inzwischen vergeben.');
+        $fenster = 0;
+        if (!$einschieben) {
+            $m = Zeit::minuteVon((int)$t['beginn']);
+            $fenster = (int)(Speicher::zeile('SELECT f.id FROM fenster f JOIN fenster_arten a ON a.fenster = f.id WHERE f.muster = ? AND a.terminart = ? AND f.wochentag = ? AND f.von <= ? AND f.bis > ?',
+                [Terminarten::MUSTER, $t['terminart'], Zeit::wochentag((string)$t['tag']), $m, $m])['id'] ?? 0);
+        }
+        self::belegen((int)$t['id'], $art, ['beginn' => (int)$t['beginn'], 'ende' => (int)$t['ende'], 'eingeschoben' => $einschieben, 'fenster' => $fenster, 'ressourcen' => $wo]);
+    }
+
+    private static function zumAendern(int $id, mixed $fassung = null): array {
+        $t = Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$id]);
+        if (!$t) throw new \InvalidArgumentException('Diesen Termin gibt es nicht mehr.');
+        if (is_numeric($fassung) && (int)$fassung !== (int)$t['fassung']) throw new \InvalidArgumentException('Dieser Termin wurde gerade geändert. Bitte die Liste neu laden.');
+        if (!in_array($t['stand'], self::AENDERBAR, true)) throw new \InvalidArgumentException('Das geht nicht mehr: Der Termin ist ' . self::STAENDE[$t['stand']] . '.');
+        return $t;
+    }
+
+    /**
+     * „Allen absagen“: genau die gezeigten Termine absagen, die noch offen sind. @param list<int> $ids
+     * @return list<int> wirklich abgesagte, frühester zuerst
+     */
+    public static function allenAbsagen(\PraxisherzModul $k, string $tag, array $ids, string $wer): array {
+        return Speicher::schreiben(static function () use ($k, $tag, $ids, $wer): array {
+            $o = [];
+            foreach (self::offeneAm($tag) as $id) if (in_array($id, array_map('intval', $ids), true)) { self::absagen($k, $id, $wer, null, 'allen abgesagt'); $o[] = $id; }
+            return $o;
+        });
+    }
+
+    /** Termine des Tages, denen „Allen absagen“ gilt (vergeben, noch nicht da). @return list<int> */
+    public static function offeneAm(string $tag): array {
+        return array_map('intval', array_column(Speicher::zeilen("SELECT id FROM termine WHERE tag = ? AND stand IN ('vorgemerkt', 'gebucht') ORDER BY beginn, id", [$tag]), 'id'));
+    }
+
+    // ---- Stand ------------------------------------------------------------------------------------------------------
+
+    /** „Ist da“, „Fertig“, „Nicht erschienen“ (nur vermerkt) oder zurück auf „vergeben“. Der Platz bleibt dabei belegt. */
+    public static function stand(\PraxisherzModul $k, int $id, string $neu, string $wer): void {
+        Speicher::schreiben(static function () use ($k, $id, $neu, $wer): void {
+            $t = Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$id]);
+            if (!$t) throw new \InvalidArgumentException('Diesen Termin gibt es nicht mehr.');
+            if ($t['stand'] === $neu) return;                                                        // zwei klicken dasselbe
+            if (!in_array($neu, self::WEGE[$t['stand']] ?? [], true)) throw new \InvalidArgumentException('Das geht nicht: Der Termin ist ' . self::STAENDE[$t['stand']] . '.');
+            if ($t['tag'] > Zeit::heute()) throw new \InvalidArgumentException('Der Termin ist erst am ' . Zeit::datum((string)$t['tag']));
+            if ($neu === 'nicht_erschienen' && (int)$t['beginn'] > Zeit::jetzt()) throw new \InvalidArgumentException('„Nicht erschienen“ geht erst nach der Uhrzeit des Termins.');
+            $daten = self::auf($k, (string)$t['daten']);
+            if ($neu === 'gebucht' || $neu === 'nicht_erschienen') unset($daten['da'], $daten['fertig']);
+            if ($neu === 'da') { $daten['da'] ??= Zeit::jetzt(); unset($daten['fertig']); }
+            if ($neu === 'fertig') $daten['fertig'] = Zeit::jetzt();
+            Speicher::tun('UPDATE termine SET stand = ?, daten = ?, fassung = fassung + 1 WHERE id = ?', [$neu, self::zu($k, $daten), $id]);
+            Speicher::verlauf($k, $id, (int)$t['person'], self::STAENDE[$neu], $wer);
+        });
+    }
+
+    /** Pfeil neben „fertig“ oder „nicht erschienen“: einen Schritt zurück („ist da“, wenn das vermerkt war). */
+    public static function standZurueck(\PraxisherzModul $k, int $id, string $wer): void {
+        $t = self::eins($k, $id);
+        if (!$t) throw new \InvalidArgumentException('Diesen Termin gibt es nicht mehr.');
+        self::stand($k, $id, $t['stand'] === 'fertig' && $t['da'] ? 'da' : 'gebucht', $wer);
+    }
+
+    /** Anlass, Beratung, Rezept, AU, Notiz und Handynummer nachträglich ändern (Felder wie bei vergeben; fassung = Stand der Anzeige). @return list<string> Hinweise */
+    public static function angabenAendern(\PraxisherzModul $k, int $id, array $in, string $wer): array {
+        return Speicher::schreiben(static function () use ($k, $id, $in, $wer): array {
+            $t = Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$id]);
+            if (!$t || !in_array($t['stand'], self::OFFEN, true)) throw new \InvalidArgumentException('Dieser Termin ist nicht mehr offen.');
+            if (is_numeric($in['fassung'] ?? null) && (int)$in['fassung'] !== (int)$t['fassung']) throw new \InvalidArgumentException('Diesen Termin hat gerade jemand geändert. Bitte die Angaben prüfen und noch einmal speichern.');
+            $a = Angaben::pruefen($in, (string)$t['terminart'], (string)$t['tag']);
+            $alt = self::auf($k, (string)$t['daten']);
+            $daten = $a['daten'] + (array_key_exists('handy', $in) ? Kontakt::angabe(self::patientVon($k, (int)$t['person']), $in['handy'], 'team') : []) + $alt;
+            unset($daten['au_fragen']);
+            Speicher::tun('UPDATE termine SET daten = ?, fassung = fassung + 1 WHERE id = ?', [self::zu($k, $daten), $id]);
+            Speicher::tun('DELETE FROM termin_anliegen WHERE termin = ?', [$id]);
+            foreach ($a['anliegen'] as $x) Speicher::tun('INSERT INTO termin_anliegen(termin, anliegen) VALUES(?, ?)', [$id, $x]);
+            Speicher::verlauf($k, $id, (int)$t['person'], 'Angaben geändert', $wer);
+            return ($daten['handy'] ?? '') !== ($alt['handy'] ?? '') && Nachricht::anhalten($k, $id) ? ['Die SMS an die alte Nummer wurde noch angehalten. Bitte neu schicken.'] : [];
+        });
+    }
+
+    // ---- Lesen ------------------------------------------------------------------------------------------------------
+
+    private static function zu(\PraxisherzModul $k, array $daten): string { return $k->verschluesseln((string)json_encode($daten, JSON_UNESCAPED_UNICODE), 'termin'); }
+    private static function auf(\PraxisherzModul $k, string $wert): array {
+        if ($wert === '') return [];
+        try { $d = json_decode($k->entschluesseln($wert, 'termin'), true); } catch (\Throwable) { $d = null; }
+        return is_array($d) ? $d : [];
+    }
+
+    /** @return array{nummer:string, vorname:string, nachname:string, geburtsdatum:string} */
+    private static function patientVon(\PraxisherzModul $k, int $person): array {
+        $z = Speicher::zeile('SELECT daten FROM personen WHERE id = ?', [$person]);
+        return ($z ? self::auf($k, (string)$z['daten']) : []) + ['nummer' => '', 'vorname' => '', 'nachname' => '(nicht lesbar)', 'geburtsdatum' => ''];
+    }
+
+    private const ABFRAGE = 'SELECT t.*, p.daten AS person_daten, a.name AS art_name, a.farbe, a.symbol, a.hinweis FROM termine t JOIN terminarten a ON a.kennung = t.terminart LEFT JOIN personen p ON p.id = t.person';
+
+    /** Zeile für Anzeige und Druck: alle Angaben lesbar. */
+    private static function lesen(\PraxisherzModul $k, array $z): array {
+        $d = self::auf($k, (string)$z['daten']);
+        $p = self::auf($k, (string)$z['person_daten']) + ['nummer' => '', 'vorname' => '', 'nachname' => '(nicht lesbar)', 'geburtsdatum' => ''];
+        $sms = Speicher::zeile('SELECT id, art, stand, meldung, zeit FROM nachrichten WHERE termin = ? ORDER BY id DESC LIMIT 1', [$z['id']]);
+        return ['id' => (int)$z['id'], 'terminart' => (string)$z['terminart'], 'art_name' => (string)$z['art_name'], 'farbe' => (int)$z['farbe'], 'symbol' => (string)$z['symbol'], 'hinweis' => (string)$z['hinweis'],
+            'tag' => (string)$z['tag'], 'beginn' => (int)$z['beginn'], 'ende' => (int)$z['ende'], 'uhr' => Zeit::uhrVon((int)$z['beginn']), 'dauer' => intdiv((int)$z['ende'] - (int)$z['beginn'], 60),
+            'stand' => (string)$z['stand'], 'eingeschoben' => (int)$z['eingeschoben'] === 1, 'quelle' => (string)$z['quelle'], 'fassung' => (int)$z['fassung'], 'ersetzt' => $z['ersetzt'] !== null ? (int)$z['ersetzt'] : null,
+            'patient' => $p, 'name' => trim($p['nachname'] . ', ' . $p['vorname'], ', '), 'handy' => (string)($d['handy'] ?? ''), 'handy_von' => (string)($d['handy_von'] ?? ''),
+            'anliegen' => Speicher::zeilen('SELECT a.id, a.name, a.symbol FROM termin_anliegen x JOIN anliegen a ON a.id = x.anliegen WHERE x.termin = ? ORDER BY a.pos, a.id', [$z['id']]),
+            'anlass' => (string)($d['anlass'] ?? ''), 'beratung' => !empty($d['beratung']), 'rezept' => !empty($d['rezept']), 'au' => is_array($d['au'] ?? null) ? $d['au'] : null, 'au_fragen' => !empty($d['au_fragen']),
+            'notiz' => (string)($d['notiz'] ?? ''), 'trotz' => (string)($d['trotz'] ?? ''), 'da' => (int)($d['da'] ?? 0), 'fertig' => (int)($d['fertig'] ?? 0), 'sms' => $sms];
+    }
+
+    public static function eins(\PraxisherzModul $k, int $id): ?array { $z = Speicher::zeile(self::ABFRAGE . ' WHERE t.id = ?', [$id]); return $z ? self::lesen($k, $z) : null; }
+
+    /** Termine eines Tages nach Uhrzeit; ohne $auchWeg fehlen abgesagte und verlegte. @return list<array<string,mixed>> */
+    public static function amTag(\PraxisherzModul $k, string $tag, bool $auchWeg = false): array {
+        return array_map(static fn(array $z): array => self::lesen($k, $z), Speicher::zeilen(self::ABFRAGE . ' WHERE t.tag = ?' . ($auchWeg ? '' : " AND t.stand NOT IN ('abgesagt', 'verlegt')") . ' ORDER BY t.beginn, t.id', [$tag]));
+    }
+
+    /** Termine genau dieses Patienten (Patientennummer, sonst Name + Geburtsdatum). $nurOffen = heute und später, nicht abgesagt. @return list<array<string,mixed>> */
+    public static function fuerPatient(\PraxisherzModul $k, array $patient, bool $nurOffen = false): array {
+        [$n, $g] = self::pruefwerte($k, $patient + ['nummer' => '', 'vorname' => '', 'nachname' => '', 'geburtsdatum' => '']);
+        if ($n === null && $g === null) return [];
+        $z = Speicher::zeilen(self::ABFRAGE . ' WHERE (p.nummer_hash = ? OR p.name_hash = ?)' . ($nurOffen ? " AND t.stand IN ('halten', 'vorgemerkt', 'gebucht', 'da') AND t.tag >= ?" : " AND t.stand <> 'verlegt'") . ' ORDER BY t.beginn, t.id', [$n ?? '-', $g ?? '-', ...($nurOffen ? [Zeit::heute()] : [])]);
+        return array_values(array_filter(array_map(static fn(array $x): array => self::lesen($k, $x), $z), static fn(array $t): bool => \PraxisherzKarte::passt($patient, $t['patient'])));
+    }
+
+    /**
+     * Vergebene Termine, um die sich jemand kümmern muss: Die Praxis hat dann inzwischen geschlossen, oder die Terminzeiten wurden geändert. Von selbst wird nie
+     * abgesagt. Ohne Angaben zum Patienten. @return list<array{id:int, tag:string, uhr:string, grund:string}>
+     */
+    public static function klaeren(\PraxisherzModul $k): array {
+        $paket = Oeffnung::paket($k);
+        $o = $lagen = $zeiten = [];
+        foreach (Speicher::zeilen("SELECT id, terminart, tag, beginn, ende, eingeschoben, daten FROM termine WHERE stand IN ('vorgemerkt', 'gebucht') AND ende > ? ORDER BY beginn", [Zeit::jetzt()]) as $t) {
+            $tag = (string)$t['tag'];
+            $von = Zeit::minuteVon((int)$t['beginn']); $bis = $von + intdiv((int)$t['ende'] - (int)$t['beginn'], 60);
+            $grund = Oeffnung::grund($lagen[$tag] ??= Oeffnung::tag($paket, $tag), $von, $bis);
+            if ((int)$t['eingeschoben']) { if ($grund !== '' && $grund === (self::auf($k, (string)$t['daten'])['trotz'] ?? '')) $grund = ''; }
+            elseif ($grund === '') {
+                $f = ($zeiten[$t['terminart']] ??= Terminarten::zeiten((string)$t['terminart']))[array_keys(Zeit::TAGE)[Zeit::wochentag($tag) - 1]];
+                if (!array_filter($f, static fn(array $x): bool => $von >= $x[0] && $von < $x[1])) $grund = 'Nicht mehr in den Terminzeiten';
+            }
+            if ($grund !== '') $o[] = ['id' => (int)$t['id'], 'tag' => $tag, 'uhr' => Zeit::uhr($von), 'grund' => $grund];
+        }
+        return $o;
+    }
+}

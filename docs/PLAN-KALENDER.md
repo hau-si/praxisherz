@@ -48,8 +48,8 @@ Es wird nichts gebaut, was nicht dokumentiert ist.
 
 Vorbereitet wird nur, was unabhängig vom Umfang gilt:
 
-- **Termintypen** (z. B. Akuttermin, Sprechstunde normal) kommen aus T2med; Praxisherz legt keine eigene Liste an, sondern merkt je Typ nur:
-  online buchbar ja/nein, am Telefon buchbar ja/nein, Vorlauf, Text für Patienten.
+- **Terminarten** führt Praxisherz selbst (Modul Kalender). Sobald T2med Termintypen über die Schnittstelle liefert, wird jede Terminart einem Typ
+  zugeordnet; dann bestimmt je Terminart eine Einstellung, wer den Termin führt.
 - **Freie Zeiten** fragt immer der Praxisserver bei T2med ab; Homepage und Telefon bekommen nur „Typ, Tag, Uhrzeit“, nie den Kalender.
 - **Tagesansicht** je Behandler mit den Terminen aus T2med (lesen), Farbe je Termintyp.
 - **Homepage:** Kachel „Termin“ der Online-Anfrage zeigt freie Zeiten der freigegebenen Typen; die Buchung läuft verschlüsselt wie die

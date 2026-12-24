@@ -904,6 +904,12 @@ ul.zt-liste li:last-child { border-bottom: 0; }
 .zt-reihe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 /* Datum immer ganz lesbar: In der schmalen Spalte bricht die Zeile lieber um */
 .zt-reihe:has(input[type=date]) { gap: 0 12px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.zt-termine { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
+.zt-termine a { display: flex; align-items: center; gap: 14px; padding: 10px 6px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+.zt-termine a:hover strong { text-decoration: underline; } .zt-termine .t { flex: 1; min-width: 0; } .zt-termine .t small { display: block; color: var(--muted); font-size: 13px; }
+.zt-termine .d { font-weight: 600; white-space: nowrap; } .zt-term-ico { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--pf, var(--teal)); color: var(--weiss); }
+.zt-term-ico svg { width: 18px; height: 18px; }
+@media (max-width: 900px) { .zt-termine { grid-template-columns: 1fr; } }
 table.zt-tab { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.zt-tab th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 table.zt-tab th[scope=row] { color: var(--grau-11); font-size: 14px; width: 110px; }

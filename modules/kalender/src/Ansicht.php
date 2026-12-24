@@ -1,0 +1,74 @@
+<?php
+declare(strict_types=1);
+namespace PraxisherzKalender;
+
+/** Gemeinsames aller Seiten: Kopf, Formulare, Wortlaute. Alle Formulare gehen an /kalender/aktion; Angaben zum Patienten stehen nie in einer Adresse. */
+class Ansicht {
+    /** Pfad → [Titel, Symbol, Recht]; Knöpfe oben auf jeder Seite, dazu „+“ */
+    public const SEITEN = ['/' => ['Tag', 'kalender', 'kalender'], '/woche' => ['Woche', 'tabelle', 'kalender'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'einstellen']];
+    /** Seiten ohne eigenen Knopf: Pfad → [Titel, Recht] */
+    public const WEITERE = ['/vergeben' => ['Termin vergeben', 'kalender'], '/verlegen' => ['Termin verlegen', 'kalender'], '/angaben' => ['Angaben zum Termin', 'kalender'], '/druck' => ['Tagesliste', 'kalender']];
+    /** @var array<string,bool> */
+    public static array $r = [];
+    public static string $csrf = '';
+
+    protected static function h(string $t): string { return \kal_h($t); }
+    protected static function ico(string $n): string { return \PraxisherzModul::symbol($n); }
+    public static function u(string $pfad): string { return \kal_basis() . $pfad; }
+    /** Adresse innerhalb des Moduls als Attributwert */
+    protected static function a(string $pfad): string { return self::h(self::u($pfad)); }
+    protected static function n(int $z, string $ein, string $viele): string { return $z . ' ' . ($z === 1 ? $ein : $viele); }
+
+    public static function datei(string $f): string { return self::a('/assets/' . $f) . '?v=' . \PraxisherzDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f); }
+    public static function kopf(): string { return '<link rel="stylesheet" href="' . self::datei('kalender.css') . '"><script src="' . self::datei('kalender.js') . '" defer></script>'; }
+
+    public static function kopfzeile(string $route): string {
+        $o = '<header class="seitenkopf"><div><p class="eyebrow">Kalender</p><h1>' . (self::SEITEN[$route][0] ?? self::WEITERE[$route][0]) . '</h1></div><nav class="start-tools" aria-label="Kalender">';
+        foreach (self::SEITEN as $p => [$t, $s, $recht]) if (!empty(self::$r[$recht])) $o .= '<a class="button ' . ($p === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . self::a($p) . '"' . ($p === $route ? ' aria-current="page"' : '') . '>' . self::ico($s) . $t . '</a>';
+        if (!empty(self::$r['kalender'])) $o .= '<a class="ib haupt" href="' . self::a('/vergeben') . '" title="Termin vergeben" aria-label="Termin vergeben"' . ($route === '/vergeben' ? ' aria-current="page"' : '') . '>' . self::ico('plus') . '</a>';
+        return $o . '</nav></header>';
+    }
+
+    /** @param array<string,string|int> $felder */
+    protected static function form(string $aktion, array $felder, string $inhalt, string $klasse = '', string $attr = ''): string {
+        $o = '<form method="post" action="' . self::a('/aktion') . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . $attr . '><input type="hidden" name="praxisherz-csrf" value="' . self::h(self::$csrf) . '"><input type="hidden" name="aktion" value="' . $aktion . '">';
+        foreach ($felder as $n => $w) $o .= '<input type="hidden" name="' . $n . '" value="' . self::h((string)$w) . '">';
+        return $o . $inhalt . '</form>';
+    }
+
+    /** Was von der Meldung bleibt, wenn „Termin vergeben.“ schon neben „Rückgängig“ steht: nur, was noch zu wissen ist. */
+    public static function rest(string $ok): string {
+        foreach (Rueckgaengig::TEXT as $t) if (str_starts_with($ok, $t . '.')) return trim(substr($ok, strlen($t) + 1));
+        return $ok;
+    }
+
+    /** Knopf „Rückgängig“ der Basis, solange er etwas bewirkt. */
+    public static function rueck(\PraxisherzModul $k, string $tag): string {
+        $z = Rueckgaengig::offen($k, $k->benutzer());
+        return $z ? \PraxisherzModul::rueckLeiste($z['rest'], self::u('/aktion'), ['aktion' => 'rueckgaengig', 'id' => (string)$z['id'], 'zurueck' => $tag, 'praxisherz-csrf' => self::$csrf], $z['text']) : '';
+    }
+
+    /** Chip zum Antippen (Häkchen oder Auswahl); die Farbe folgt dem Feld ohne Skript. */
+    protected static function chip(string $typ, string $name, string $wert, string $text, bool $an = false, string $attr = ''): string {
+        return '<label class="vg-chip kal-chip"><input type="' . $typ . '" name="' . $name . '" value="' . self::h($wert) . '"' . ($an ? ' checked' : '') . $attr . '>' . $text . '</label>';
+    }
+
+    protected static function geb(string $datum): string { return $datum !== '' ? 'geb. ' . Zeit::datum($datum) . substr($datum, 0, 4) : ''; }
+
+    /** Deutsche Handynummer lesbar: +491701234567 → 0170 1234567 */
+    protected static function nr(string $n): string { return preg_match('/^\+49(1\d\d)(\d+)$/D', $n, $m) ? '0' . $m[1] . ' ' . $m[2] : $n; }
+
+    /** Anlass in einer Zeile (Liste und Text), '' = nicht angegeben */
+    protected static function anlass(array $t): string { return implode(', ', array_filter([...array_column($t['anliegen'], 'name'), $t['anlass']], static fn(string $x): bool => $x !== '')); }
+
+    /** Gibt es irgendeine Terminart mit Zeiten? */
+    protected static function mitZeiten(): bool {
+        foreach (Terminarten::liste() as $a) if (array_filter(Terminarten::zeiten((string)$a['kennung']))) return true;
+        return false;
+    }
+
+    protected static function ohneZeiten(): string {
+        return '<div class="kal-leer">' . (empty(self::$r['einstellen']) ? \PraxisherzModul::leer('kalender', 'Es sind noch keine Terminzeiten eingetragen. Das macht, wer die Einstellungen des Kalenders ändern darf.')
+            : \PraxisherzModul::leer('kalender', 'Noch keine Terminzeiten. Tragen Sie ein, an welchen Tagen und zu welchen Uhrzeiten Sie Termine vergeben. Danach stehen hier die freien Zeiten.', '<a class="button primary mit-icon" href="' . self::a('/einstellungen#zeiten') . '">' . self::ico('uhr') . 'Terminzeiten eintragen</a>')) . '</div>';
+    }
+}

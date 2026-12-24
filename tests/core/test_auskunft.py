@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / 'core' / 'lib'))
 from praxisherz.ueberblick import check_auskunft, check_output  # noqa: E402
 
 PFADE = {'kasse': 'PraxisherzKasse', 'telefon': 'PraxisherzTelefon', 'dokumente': 'PraxisherzDokumente', 'personal': 'PraxisherzPersonal',
-         'signatur': 'PraxisherzSignatur', 'homepage': 'PraxisherzHomepage',
+         'signatur': 'PraxisherzSignatur', 'homepage': 'PraxisherzHomepage', 'kalender': 'PraxisherzKalender',
          'fragebogen': 'PraxisherzFragebogen', 'sono': 'PraxisherzSono', 'tasks': 'PraxisherzTasks', 'qm': 'PraxisherzQm', 'terminzettel': 'PraxisherzTerminzettel'}
 
 

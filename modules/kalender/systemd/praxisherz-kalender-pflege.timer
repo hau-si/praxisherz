@@ -1,0 +1,11 @@
+# Praxisherz, Modul kalender: stündlich aufräumen.
+[Unit]
+Description=Praxisherz Modul kalender (stündlich aufräumen)
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

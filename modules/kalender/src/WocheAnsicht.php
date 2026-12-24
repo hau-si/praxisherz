@@ -1,0 +1,78 @@
+<?php
+declare(strict_types=1);
+namespace PraxisherzKalender;
+
+/** Woche: je Tag eine Spalte, je Terminzeit ein Block. Kurze Termine als Kästchen, längere als Zeilen mit Namen. Freie Zeit anklicken = vergeben. */
+final class WocheAnsicht extends Ansicht {
+    /** Bis zu diesem Abstand (Minuten) stehen die Zeiten als Kästchen nebeneinander. */
+    private const KAESTCHEN = 10;
+
+    public static function seite(\PraxisherzModul $k, string $tag): string {
+        $paket = Oeffnung::paket($k);
+        $mo = Zeit::montag($tag);
+        $arten = Terminarten::liste();
+        if (!self::mitZeiten() && !Speicher::zahl("SELECT COUNT(*) FROM termine WHERE stand NOT IN ('abgesagt', 'verlegt')")) return self::ohneZeiten();
+        $spalten = [];
+        for ($i = 0; $i < 7; $i++) {
+            $am = Zeit::plus($mo, $i);
+            $s = self::spalte($k, $am, $arten, $paket);
+            if ($i < 5 || $s['etwas']) $spalten[] = $s['html'];
+        }
+        $so = Zeit::plus($mo, count($spalten) > 5 ? 6 : 4);
+        $gleicherMonat = substr($mo, 0, 7) === substr($so, 0, 7);
+        return '<section class="card kal-woche"><div class="zeitkopf"><h2>' . ($gleicherMonat ? (int)substr($mo, 8, 2) . '.' : Zeit::tagMonat($mo)) . ' bis ' . Zeit::tagMonat($so, true) . '</h2>'
+            . '<a class="ib" href="' . self::a('/woche?tag=' . Zeit::plus($mo, -7)) . '" title="Woche davor" aria-label="Woche davor">' . self::ico('zurueck') . '</a><a class="ib" href="' . self::a('/woche?tag=' . Zeit::plus($mo, 7)) . '" title="Woche danach" aria-label="Woche danach">' . self::ico('weiter') . '</a>'
+            . ($mo !== Zeit::montag(Zeit::heute()) ? '<a class="button secondary small" href="' . self::a('/woche') . '">Diese Woche</a>' : '')
+            . '<form method="get" action="' . self::a('/woche') . '" class="kal-datum"><input type="date" name="tag" value="' . $tag . '" aria-label="Woche wählen" title="Woche wählen" data-kal-datum></form></div>'
+            . '<div class="kal-wo sp-' . count($spalten) . '">' . implode('', $spalten) . '</div>'
+            . '<p class="kal-legende"><span><i class="frei"></i>frei: anklicken und vergeben</span><span><i class="belegt"></i>vergeben: anklicken und ansehen</span><span><i class="zu"></i>geschlossen</span></p></section>'
+            . '<p hidden data-kal-stand="' . self::a('/stand') . '" data-kal-jetzt="' . TagAnsicht::stand() . '"></p>';
+    }
+
+    /** @return array{html:string, etwas:bool} */
+    private static function spalte(\PraxisherzModul $k, string $am, array $arten, array $paket): array {
+        $heute = Zeit::heute();
+        $termine = [];
+        foreach (Termine::amTag($k, $am) as $t) $termine[$t['id']] = $t;
+        $lage = Oeffnung::tag($paket, $am);
+        $frei = 0;
+        $bloecke = [];
+        foreach ($arten as $a) {
+            $f = Frei::tag((string)$a['kennung'], $am, $paket);
+            foreach ($f['fenster'] as $x) {
+                $plaetze = array_values(array_filter($f['plaetze'], static fn(array $p): bool => $p['fenster'] === $x['id']));
+                $n = count(array_filter($plaetze, static fn(array $p): bool => $p['frei']));
+                $frei += $n;
+                $bloecke[] = [$x['von'], self::block($a, $x, $plaetze, $n, $termine, $am < $heute)];
+            }
+        }
+        // Was in keinem Block steht: eingeschoben, oder die Terminzeiten wurden geändert
+        foreach ($termine as $t) $bloecke[] = [Zeit::minuteVon($t['beginn']), '<a class="kal-wt pf-' . $t['farbe'] . ' ' . $t['stand'] . '" href="' . self::ziel($t) . '"><b>' . $t['uhr'] . '</b> ' . self::h($t['name']) . '<small>' . self::h($t['art_name']) . ($t['eingeschoben'] ? ', eingeschoben' : '') . '</small></a>'];
+        usort($bloecke, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+        $zu = array_filter([$lage['zu'], ...array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren'])]);
+        $html = '<div class="kal-wtag' . ($am === $heute ? ' heute' : ($am < $heute ? ' vorbei' : '')) . '"><a class="kal-wkopf" href="' . self::a('/?tag=' . $am) . '"><strong>' . Zeit::kurz($am) . '</strong>' . ($am === $heute ? ' <span class="tag ok">heute</span>' : '')
+            . '<small>' . ($am < $heute ? 'vorbei' : ($bloecke && $lage['zu'] === '' ? '<b>' . ($frei === 1 ? '1 Zeit' : $frei . ' Zeiten') . ' frei</b>' : '&nbsp;')) . '</small></a>';
+        foreach ($zu as $g) $html .= '<p class="kal-wzu">Geschlossen: ' . self::h($g) . '</p>';
+        if (!$bloecke && !$zu) $html .= '<p class="kal-wleer">keine Termine</p>';
+        return ['html' => $html . implode('', array_column($bloecke, 1)) . '</div>', 'etwas' => (bool)$bloecke];
+    }
+
+    private static function ziel(array $t): string { return self::a('/?tag=' . $t['tag'] . '&id=' . $t['id']) . '#t' . $t['id']; }
+
+    /** Ein Zeitraum einer Terminart. Termine, die darin stehen, fallen aus $termine heraus. */
+    private static function block(array $a, array $x, array $plaetze, int $frei, array &$termine, bool $vorbei): string {
+        $kurz = max(5, (int)$a['takt']) <= self::KAESTCHEN;
+        $o = '';
+        foreach ($plaetze as $p) {
+            $t = null;
+            foreach ($termine as $y) if ($y['terminart'] === $a['kennung'] && $y['beginn'] === $p['beginn'] && !$y['eingeschoben']) { $t = $y; break; }
+            $uhr = $kurz ? substr($p['uhr'], 2) : $p['uhr'];
+            if ($t) {
+                unset($termine[$t['id']]);
+                $o .= $kurz ? '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '" title="' . $t['uhr'] . ' ' . self::h($t['name']) . '" aria-label="' . $t['uhr'] . ' ' . self::h($t['name']) . '">' . $uhr . '</a>' : '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '"><b>' . $uhr . '</b> ' . self::h($t['name']) . '</a>';
+            } elseif ($p['frei']) $o .= '<a class="frei" href="' . self::a('/vergeben?art=' . $a['kennung'] . '&beginn=' . $p['beginn']) . '" aria-label="' . $p['uhr'] . ' frei, eintragen">' . ($kurz ? $uhr : '<b>' . $uhr . '</b> frei' . self::ico('plus')) . '</a>';
+            elseif ($kurz || $p['grund'] !== 'belegt') $o .= '<span class="nicht" title="' . $p['uhr'] . ' ' . self::h($p['grund']) . '">' . ($kurz ? $uhr : '<b>' . $uhr . '</b> ' . self::h($p['grund'])) . '</span>';
+        }
+        return '<div class="kal-wblock pf-' . (int)$a['farbe'] . '"><p>' . self::ico((string)$a['symbol']) . '<strong>' . self::h((string)$a['name']) . '</strong><span>' . Zeit::uhr($x['von']) . '–' . Zeit::uhr($x['bis']) . ($vorbei ? '' : ' · ' . ($frei ? $frei . ' frei' : 'nichts frei')) . '</span></p><div class="' . ($kurz ? 'raster' : 'zeilen') . '">' . $o . '</div></div>';
+    }
+}

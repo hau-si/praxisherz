@@ -30,6 +30,8 @@ final class ZeitenSeite {
     public ?array $ebenen = null;
     /** @var array<string,int> Anmeldename → Farbe der Person (1–20) für die Striche der Ebene „Team“ */
     public array $farben = [];
+    /** Terminzeiten aus dem Modul Kalender (Terminzeiten::lesen), null = keine Karte; von Web::zeitenSeite gesetzt. */
+    public ?array $terminzeiten = null;
     /** So viele Striche je Tag höchstens (weitere als dunkler Strich). */
     private const STRICHE = 4;
 
@@ -853,7 +855,17 @@ final class ZeitenSeite {
         return $this->kopf('woche') . V::error($fehler) . '<section class="card"><h2>Regelmäßige Zeiten</h2><p class="muted hilfe-zeile">Einfach tippen, z. B. <strong>8-12, 13-16 Uhr</strong>'
             . V::hilfe('Praxisherz schreibt die Zeit beim Verlassen des Feldes einheitlich um. Mit „Kopieren“ übernehmen Sie die Zeiten eines Tages auf andere Tage; gespeichert wird erst mit „Speichern“. '
             . 'Sprechzeiten leer = geschlossen. Telefonzeiten leer = wie Sprechzeiten; außerhalb der Telefonzeiten nimmt das Sprachmenü nur Anliegen auf.') . '</p>'
-            . $this->form('woche', $t . '<p><button>Speichern</button></p>') . '</section>';
+            . $this->form('woche', $t . '<p><button>Speichern</button></p>') . '</section>' . $this->terminzeitenKarte();
+    }
+
+    /** Terminzeiten des Kalenders: nur anzeigen, ein Klick öffnet dort genau diese Terminart. */
+    private function terminzeitenKarte(): string {
+        if ($this->terminzeiten === null) return '';
+        $o = '';
+        foreach ($this->terminzeiten as $a) $o .= '<li><a href="/kalender/einstellungen?art=' . rawurlencode($a['kennung']) . '#zeiten"><span class="zt-term-ico' . ($a['farbe'] ? ' pf-' . $a['farbe'] : '') . '">' . V::icon($a['symbol']) . '</span>'
+            . '<span class="t"><strong>' . V::h($a['name']) . '</strong><small>' . V::h(Terminzeiten::text($a['tage']) ?: 'noch keine Zeiten') . '</small></span><span class="d">' . $a['dauer'] . ' Min.</span></a></li>';
+        return '<section class="card" id="terminzeiten"><div class="kartenkopf"><h2>Terminzeiten</h2><a class="button secondary mit-icon" href="/kalender/einstellungen#zeiten">' . V::icon('bearbeiten') . 'Zeiten und Dauer ändern</a></div>'
+            . ($o !== '' ? '<ul class="zt-termine">' . $o . '</ul>' : '<p class="leerstand">Noch keine Terminart.</p>') . '<p class="muted">Gespeichert nur im Kalender.</p></section>';
     }
 
     // ---- Feiertage (Teil aus Entwurf A) -----------------------------------------------------------------------------

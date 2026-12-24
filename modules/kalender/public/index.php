@@ -1,0 +1,119 @@
+<?php
+declare(strict_types=1);
+/**
+ * Einstieg des Moduls „Kalender“ (nginx → php-fpm als ph-kalender). Die Basis hat die Anmeldung vorher geprüft (auth_request) und Benutzer, Rolle und
+ * Rechte als PRAXISHERZ_* übergeben.
+ */
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use PraxisherzKalender\{Aktionen, Ansicht, Belegt, Druck, EinstAnsicht, Hinweise, Karte, TagAnsicht, Termine, VergebenAnsicht, WocheAnsicht, Zeit};
+
+header('X-Frame-Options: DENY');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+header_remove('X-Powered-By');
+$root = dirname(__DIR__);
+$base = kal_basis();
+$path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+$rel = str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : '/';
+$methode = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
+
+$json = static function (array $d, int $code = 200): never {
+    http_response_code($code);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+};
+$zeichen = static fn(string $text): string => substr(hash_hmac('sha256', 'meldung:' . $text, kal_modul()->csrf()), 0, 32);
+/** Weiterleitung nach einer Aktion (POST → GET) mit Meldung; Texte nur mit Unterschrift der Sitzung, nie mit Angaben zum Patienten. */
+$weiter = static function (string $ziel, string $ok = '', string $fehler = '') use ($base, $zeichen): never {
+    $text = mb_substr($fehler !== '' ? $fehler : $ok, 0, 400);
+    [$ort, $anker] = array_pad(explode('#', $ziel, 2), 2, '');
+    if ($text !== '') $ort .= (str_contains($ort, '?') ? '&' : '?') . http_build_query([($fehler !== '' ? 'fehler' : 'ok') => $text, 's' => $zeichen($text)]);
+    $GLOBALS['kal_ort'] = $base . $ort . ($anker !== '' ? '#' . $anker : '');   // für die Seitentests
+    header('Location: ' . $GLOBALS['kal_ort'], true, 303);
+    exit;
+};
+
+try {
+    $k = kal_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit; sie enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    $r = ['kalender' => $k->recht('kalender'), 'absagen_alle' => $k->recht('absagen_alle'), 'einstellen' => $k->recht('einstellen')];
+    if (!$r['kalender'] && !$r['einstellen']) $k->verweigern();
+    $wer = $k->name() !== '' ? $k->name() : $k->benutzer();
+    Ansicht::$r = $r;
+    Ansicht::$csrf = $k->csrf();
+    $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
+
+    if ($rel === '/hinweise') {
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        $json(['hinweise' => Hinweise::liste($k, $r, $base)]);
+    }
+    if ($rel === '/patient-karte') {
+        if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
+        PraxisherzKarte::beantworten($k, static fn(array $p, string $v): array => Karte::zeilen($k, $base, $p, $v), mehrzahl: 'Termine', uebersicht: static fn(array $p): array => Karte::uebersicht($k, $base, $p));
+    }
+    // Kleine Abfragen des Skripts. Der Patient geht nur im Körper einer POST-Anfrage, nie in der Adresse.
+    if (in_array($rel, ['/patient', '/frei', '/stand'], true)) {
+        if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
+        if ($methode !== ($rel === '/patient' ? 'POST' : 'GET')) $json(['error' => 'Falsche Anfrage.'], 405);
+        if ($rel === '/stand') $json(['stand' => TagAnsicht::stand()]);
+        $f = static fn(array $von, string $n): string => is_string($von[$n] ?? null) ? $von[$n] : '';
+        if ($rel === '/frei') {
+            if (($am = Zeit::tag($f($_GET, 'tag'))) === null) $json(['error' => 'Bitte einen Tag wählen.'], 422);
+            $json(VergebenAnsicht::freieZeiten($k, $f($_GET, 'art'), $am, ctype_digit($f($_GET, 'ohne')) ? (int)$f($_GET, 'ohne') : 0));
+        }
+        if (!$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try { $json(VergebenAnsicht::auskunft($k, is_array($_POST['patient'] ?? null) ? $_POST['patient'] : [], $f($_POST, 'handy'))); }
+        catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+    }
+    if ($rel === '/aktion') {
+        if ($methode !== 'POST') $weiter('/');
+        if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); header('Content-Type: text/plain; charset=utf-8'); exit("Sitzung abgelaufen. Bitte die Seite neu laden.\n"); }
+        $zurueck = (Zeit::tag($_POST['von_tag'] ?? null) !== null) ? '/?tag=' . $_POST['von_tag'] : (($r['einstellen'] && !$r['kalender']) || in_array(Aktionen::RECHTE[is_string($_POST['aktion'] ?? null) ? $_POST['aktion'] : ''] ?? '', ['einstellen'], true) ? '/einstellungen' : '/');
+        try { [$text, $ziel] = Aktionen::tun($k, $_POST, $k->benutzer(), $wer); }
+        catch (InvalidArgumentException | Belegt $e) { $weiter(Aktionen::zurueck($_POST, $e) ?: $zurueck, '', $e->getMessage()); }
+        $weiter($ziel, $text);
+    }
+    $seite = Ansicht::SEITEN[$rel] ?? Ansicht::WEITERE[$rel] ?? null;
+    if ($seite === null) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); exit("Seite nicht gefunden.\n"); }
+    if ($rel === '/' && !$r['kalender']) $weiter('/einstellungen');
+    if (!$r[$seite[array_key_last($seite)]]) $k->verweigern();
+
+    $g = static fn(string $n): string => is_string($_GET[$n] ?? null) ? $_GET[$n] : '';
+    $zahl = static fn(string $n): int => ctype_digit($g($n)) && strlen($g($n)) < 12 ? (int)$g($n) : 0;
+    $meldung = '';
+    $tag = Zeit::tag($g('tag')) ?? Zeit::heute();
+    $rueck = $rel === '/' ? Ansicht::rueck($k, $tag) : '';
+    foreach (['ok' => ['notice', 'status'], 'fehler' => ['error', 'alert']] as $f => [$klasse, $rolle]) if ($g($f) !== '' && hash_equals($zeichen($g($f)), $g('s'))) {
+        $m = $f === 'ok' && $rueck !== '' ? Ansicht::rest($g($f)) : $g($f);
+        if ($m !== '') $meldung = '<p class="' . $klasse . '" role="' . $rolle . '">' . kal_h($m) . '</p>';
+    }
+    $trotz = in_array($g('trotz'), ['einschieben', 'mehr'], true) ? $g('trotz') : '';
+    if ($rel === '/druck') {
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store');
+        exit(Druck::seite($k, $tag));
+    }
+    if ($rel === '/verlegen' || $rel === '/angaben') {
+        $t = Termine::eins($k, $zahl('id'));
+        if (!$t || !in_array($t['stand'], $rel === '/verlegen' ? ['gebucht', 'vorgemerkt'] : Termine::OFFEN, true)) $weiter($t ? '/?tag=' . $t['tag'] . '&id=' . $t['id'] : '/', '', $t ? 'Das geht nicht mehr: Der Termin ist ' . Termine::STAENDE[$t['stand']] . '.' : 'Diesen Termin gibt es nicht mehr.');
+    }
+    $inhalt = match ($rel) {
+        '/' => TagAnsicht::seite($k, $tag, $zahl('id'), $zahl('nochmal')),
+        '/woche' => WocheAnsicht::seite($k, $tag),
+        '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz),
+        '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn')),
+        '/angaben' => VergebenAnsicht::aendern($t),
+        default => EinstAnsicht::seite($k, $g('art')),
+    };
+    $inhalt = $rueck . $meldung . $inhalt;
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo $k->rahmen('Kalender', Ansicht::kopfzeile($rel) . $inhalt, ['kopf' => Ansicht::kopf(), 'roh' => true]);
+} catch (Throwable $e) {
+    error_log('kalender: ' . get_class($e) . ' ' . basename($e->getFile()) . ':' . $e->getLine());      // nie der Text: er könnte Angaben enthalten
+    if (!headers_sent()) { http_response_code(500); header('Content-Type: text/plain; charset=utf-8'); }
+    echo "Gerade nicht möglich. Bitte noch einmal versuchen.\n";
+}

@@ -184,6 +184,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Benachrichtigung und Erinnerung | `glocke` | `erinner`, `vormerk`, `benachrichtig`, `^töne ` |
 | Urlaub | `reise` | `urlaub` |
 | Dienstplan, Wochenplan, Termine | `kalender` | `plan `, `termin` |
+| Anlässe für Termine | `liste` | `anlässe` |
 | TIRADS-Rechner | `sono-schilddruese` | `tirads` |
 | Buchhaltung, Messwerte, Rechner | `tabelle` | `buchhaltung`, `messwert`, `rechner` |
 | Benutzer, Funktionen, Bewerbungen | `team` | `benutzer`, `personen`, `funktionen`, `bewerbung`, `rufgruppen` |

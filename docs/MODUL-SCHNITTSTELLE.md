@@ -391,7 +391,7 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
   Kein Ausfall ist fehlender Zugang: 403 bleibt still, bei abgelaufener Lizenz steht „… ist wegen der Lizenz gesperrt“, nach dem Ende der Sitzung „Sie sind abgemeldet“.
   „Alles erledigt“ steht erst da, wenn alle geantwortet haben. Texte werden nie als HTML eingesetzt.
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
-- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in allen elf Modulen außer Beispiel: QM (`Dokumente::hinweise`), Aufgaben (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`), Signatur (`Seite::hinweise`), Fragebogen (`Einladungen::hinweise`), Homepage (`Homepage::hinweise`, `Anfragen::hinweise`), Personal (`Ansicht::hinweise`), Sono (`Studien::hinweise`) und Terminzettel (`Seite::hinweise`).
+- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in allen zwölf Modulen außer Beispiel: Kalender (`Hinweise::liste`), QM (`Dokumente::hinweise`), Aufgaben (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`), Signatur (`Seite::hinweise`), Fragebogen (`Einladungen::hinweise`), Homepage (`Homepage::hinweise`, `Anfragen::hinweise`), Personal (`Ansicht::hinweise`), Sono (`Studien::hinweise`) und Terminzettel (`Seite::hinweise`).
 
 ### Morgenübersicht: Felder `uebernehmen`, `arbeitsplatz`, `laeuft`
 
@@ -1714,6 +1714,21 @@ prüft jede Angabe und speichert nichts.
   `{"name", "login", "art": "mfa", "tag": "2027-02-08", "von": 450, "bis": 780, "platz": "Empfang"}` (Minuten seit Mitternacht).
 - `mindest` (darf fehlen): Mindestbesetzung `[{"art": "mfa", "name": "MFA", "zahl": 2}]`, `art` leer = alle zusammen.
 - Höchstens 512 KB und 3000 Zeilen je Ebene; ungültige Zeilen fallen weg, ein anderes `format` wird nicht gelesen.
+
+## Terminzeiten (Kalender → Basis)
+
+Das Modul Kalender meldet seine Terminzeiten, damit Praxis → Öffnungszeiten → Zeiten sie neben den Sprechzeiten zeigt. Geändert werden sie nur im
+Kalender (`/kalender/einstellungen?art=<kennung>#zeiten`). Datei `terminzeiten.json` im Ordner der Verbindung `arbeitsplatz` (0660, nur bei Änderung,
+über eine Zwischendatei). Nie Termine, Patienten oder freie Plätze:
+
+```json
+{"format": 1, "arten": [{"kennung": "akut", "name": "Akuttermin", "dauer": 5, "symbol": "thermometer", "farbe": 7,
+  "tage": {"mo": ["10:00-11:00"], "mi": ["08:00-09:00"]}}]}
+```
+
+- Nur Terminarten, die gerade angeboten werden. `dauer` in Minuten, `farbe` 1–20 (Farben der Personen), `symbol` aus `Symbole::ALLE`.
+- `tage`: Schlüssel `mo` … `so`, je Tag bis sechs Zeiträume; ein Tag ohne Termine fehlt.
+- Die Basis prüft jede Angabe (`core/php/Terminzeiten.php`), Unbekanntes lässt sie weg. Ohne Datei fehlt die Karte.
 
 ## Stand der Schließungen (Telefon, Homepage → Basis)
 

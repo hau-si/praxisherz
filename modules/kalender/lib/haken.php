@@ -1,0 +1,33 @@
+<?php
+declare(strict_types=1);
+// Haken des Moduls (laufen als ph-kalender, nie als root): install, update, remove, busy, health; pflege = stündlicher Dienst.
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use PraxisherzKalender\{Pflege, Speicher, Terminzeiten};
+
+$haken = (string)($argv[1] ?? '');
+try {
+    if ($haken === 'install' || $haken === 'update') {
+        Speicher::pdo();
+        Terminzeiten::schreiben(kal_modul());
+        echo "Kalender bereit.\n";
+        exit(0);
+    }
+    if ($haken === 'pflege') {
+        $n = Pflege::lauf(kal_modul());
+        if ($n) echo "$n vergangene Termine gelöscht.\n";
+        exit(0);
+    }
+    if ($haken === 'remove' || $haken === 'busy') exit(0); // Daten bleiben erhalten
+    if ($haken === 'health') {
+        foreach (['pdo_sqlite', 'mbstring', 'sodium'] as $ext) {
+            if (!extension_loaded($ext)) { echo "PHP-Erweiterung fehlt: $ext\n"; exit(1); }
+        }
+        Speicher::zahl('SELECT COUNT(*) FROM terminarten');
+        exit(0);
+    }
+    echo "Unbekannter Haken.\n";
+    exit(2);
+} catch (Throwable $e) {
+    echo 'Fehler: ' . $e->getMessage() . "\n";
+    exit(1);
+}
