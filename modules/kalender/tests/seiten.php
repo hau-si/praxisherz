@@ -55,7 +55,8 @@ $a = anfrage('/einstellungen');
 check($a['code'] === 200 && str_contains($a['html'], 'Akuttermin') && !str_contains($a['html'], '10:00') && str_contains($a['html'], 'data-loeschen="Anlass löschen?"') && substr_count($a['html'], 'name="zeit[') === 7, 'Einstellungen: keine Zeiten vorgegeben');
 // Nichts zeigen, was es noch nicht gibt; ohne das Modul Homepage steht bei „Online buchen“ nur der Grund
 check(!str_contains($a['html'], 'homepage_anteil') && str_contains($a['html'], 'Dafür braucht es das Modul Homepage'), 'online geht erst mit dem Modul Homepage');
-check(!preg_match('/Warteliste|Serie|Erinner|Quartal/i', strip_tags($inhalt($a['html']))), 'Einstellungen nennen nur, was schon geht');
+check(!preg_match('/Warteliste|Serie|Quartal/i', strip_tags($inhalt($a['html']))), 'Einstellungen nennen nur, was schon geht');
+check(preg_match('~<h2>Erinnerung und SMS</h2><span class="muted">Aus<~', $a['html']) === 1 && preg_match('~<h2>Verpasste Termine</h2><span class="muted">Aus<~', $a['html']) === 1, 'Erinnerung und Zähler sind aus, bis die Praxis sie einschaltet');
 
 // ---- Einstellen, vergeben, abhaken – nur über die Formulare
 $a = $tun(['aktion' => 'zeiten-speichern', 'art' => 'akut', 'zeit' => WOCHE, 'hoechstens' => '']);
@@ -359,7 +360,7 @@ $a = $tun(['aktion' => 'art-speichern', 'art' => 'akut', 'mehr' => 'name', 'name
 check(str_ends_with($a['ort'], '#name') && (int)Terminarten::eine('akut')['dauer'] === 5 && (int)Terminarten::eine('akut')['luft'] === 4, 'auch nach einem Fehler');
 $tun($art);
 preg_match_all('/<details class="fold" id="([a-z]+)"[^>]*><summary><h2>([^<]+)<\/h2><span class="muted">([^<]*)</', $e, $m);
-check($m[1] === ['zeiten', 'online', 'erinnerung', 'anlaesse', 'woerter', 'gesperrt', 'aufbewahrung'] && !in_array('', $m[3], true) && end($m[3]) === Pflege::tage() . ' Tage', json_encode([$m[1], $m[3]], JSON_UNESCAPED_UNICODE));
+check($m[1] === ['zeiten', 'online', 'erinnerung', 'anlaesse', 'woerter', 'gesperrt', 'zaehler', 'aufbewahrung'] && !in_array('', $m[3], true) && end($m[3]) === Pflege::tage() . ' Tage', json_encode([$m[1], $m[3]], JSON_UNESCAPED_UNICODE));
 check(preg_match('/id="erinnerung".*id="absagelink".*id="verzug".*id="anlaesse"/s', $e) === 1 && substr_count($e, 'id="absagelink"') === 1, 'Link zum Absagen und „Wir liegen zurück“ stehen bei den SMS');
 // Freigabe
 $e = $inhalt(anfrage('/einstellungen')['html']);

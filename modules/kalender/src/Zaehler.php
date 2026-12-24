@@ -75,15 +75,25 @@ final class Zaehler {
     /** Graue Zeile am offenen Termin; mit data-kal-p, damit „Namen ausblenden“ sie mit ausblendet */
     public static function zeile(\PraxisherzModul $k, array $patient): string { return ($e = self::fuer($k, $patient)) ? ErinnerungAnsicht::zaehler($e) : ''; }
 
-    /** Knopf „Entschuldigt“: Der Eintrag verschwindet; im Verlauf des Termins steht, wer das war. @return int Person, 0 = gab es nicht mehr */
-    public static function entschuldigt(\PraxisherzModul $k, int $id, string $wer): int {
-        return Speicher::schreiben(static function () use ($k, $id, $wer): int {
+    /** Knopf „Entschuldigt“: Der Eintrag verschwindet; im Verlauf des Termins steht, wer das war. @return array<string,mixed> der gelöschte Eintrag für „Rückgängig“, [] = gab es nicht mehr */
+    public static function entschuldigt(\PraxisherzModul $k, int $id, string $wer): array {
+        return Speicher::schreiben(static function () use ($k, $id, $wer): array {
             $z = Speicher::zeile('SELECT * FROM zaehler WHERE id = ?', [$id]);
-            if (!$z) return 0;                                                                        // zwei klicken dasselbe
+            if (!$z) return [];                                                                       // zwei klicken dasselbe
             Speicher::tun('DELETE FROM zaehler WHERE id = ?', [$id]);
             $t = Speicher::zeile('SELECT id FROM termine WHERE kennung = ?', [$z['termin_kennung']]);
             if ($t) Speicher::verlauf($k, (int)$t['id'], (int)$z['person'], 'entschuldigt', $wer);
-            return (int)$z['person'];
+            return array_intersect_key($z, ['person' => 1, 'tag' => 1, 'was' => 1, 'terminart' => 1, 'termin_kennung' => 1]);
+        });
+    }
+
+    /** „Entschuldigt“ zurücknehmen. @param array<string,mixed> $z was entschuldigt() lieferte */
+    public static function zurueck(\PraxisherzModul $k, array $z, string $wer): bool {
+        return self::an() && Speicher::schreiben(static function () use ($k, $z, $wer): bool {
+            if (!isset(self::WAS[$z['was'] ?? '']) || !Speicher::zeile('SELECT id FROM personen WHERE id = ?', [$z['person'] ?? 0])) return false;
+            Speicher::tun('INSERT OR IGNORE INTO zaehler(person, tag, was, terminart, termin_kennung) VALUES(?, ?, ?, ?, ?)', [$z['person'], $z['tag'], $z['was'], $z['terminart'], $z['termin_kennung']]);
+            if ($t = Speicher::zeile('SELECT id FROM termine WHERE kennung = ?', [$z['termin_kennung']])) Speicher::verlauf($k, (int)$t['id'], (int)$z['person'], 'doch nicht entschuldigt', $wer);
+            return true;
         });
     }
 

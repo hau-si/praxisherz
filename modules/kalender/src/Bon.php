@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzKalender;
 
 /**
- * Schlichter Terminzettel auf dem Bondrucker der Basis (Einrichtung → Drucker → „Wofür welcher Drucker?“): Praxis, Tag, Uhrzeit, Telefonnummer.
+ * Schlichter Terminzettel auf dem Bondrucker der Basis (Einrichtung → Drucker → „Wofür welcher Drucker?“): Praxis, Tag, Uhrzeit, Telefonnummer und die Vorbereitung der Terminart.
  * Bewusst ohne Name, Terminart und Anlass, denn Zettel bleiben liegen. Logo und Gestaltung gehören dem Modul Terminzettel; es nimmt heute nur Terminblätter aus T2med an.
  */
 final class Bon {
@@ -16,13 +16,14 @@ final class Bon {
     public static function gedruckt(int $termin): bool { return Speicher::zahl('SELECT COUNT(*) FROM verlauf WHERE termin = ? AND was = ?', [$termin, self::GEDRUCKT]) > 0; }
 
     /** ESC/POS für 58 oder 80 mm; Codepage 858 (Umlaute). @param array<string,mixed> $t Termine::eins() */
-    public static function daten(array $t, string $praxis, string $telefon, int $breite): string {
+    public static function daten(array $t, string $praxis, string $telefon, int $breite, string $vorbereitung = ''): string {
         $spalten = $breite === 80 ? 48 : 32;
         // erst umwandeln, dann umbrechen: Danach ist jedes Zeichen ein Byte
         $zeilen = static fn(string $s, int $teiler = 1): string => wordwrap((string)mb_convert_encoding((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $s), 'CP850', 'UTF-8'), intdiv($spalten, $teiler), "\n", true) . "\n";
         $o = "\x1b\x40\x1b\x74\x13\x1b\x61\x01";
         if ($praxis !== '') $o .= "\x1b\x45\x01" . $zeilen($praxis) . "\x1b\x45\x00";
         $o .= "\n" . $zeilen('Ihr Termin') . "\n\x1b\x45\x01\x1d\x21\x11" . $zeilen(array_values(Zeit::TAGE)[Zeit::wochentag($t['tag']) - 1], 2) . $zeilen(Zeit::datum($t['tag']) . substr($t['tag'], 0, 4), 2) . "\x1d\x21\x22" . $zeilen($t['uhr'] . ' Uhr', 3) . "\x1d\x21\x00\x1b\x45\x00\n";
+        if ($vorbereitung !== '') $o .= $zeilen('Bitte beachten: ' . $vorbereitung) . "\n";
         if ($telefon !== '') $o .= $zeilen('Wenn Sie nicht kommen können:') . $zeilen('Tel. ' . $telefon);
         return $o . "\x1b\x64\x04\x1d\x56\x42\x00";
     }
@@ -34,7 +35,7 @@ final class Bon {
         if (!$t || !in_array($t['stand'], ['gebucht', 'vorgemerkt'], true)) return 'Zettel wurde nicht gedruckt: Der Termin gilt nicht mehr.';
         if ($drucker === '') return 'Zettel wurde nicht gedruckt: Es ist kein Bondrucker zugeordnet.';
         $praxis = $k->praxis();
-        try { $k->drucken($drucker, self::daten($t, trim((string)($praxis['name'] ?? '')), preg_match('/\+?\d[\d \/()-]{4,}\d/', (string)($praxis['contact'] ?? ''), $m) ? trim($m[0]) : '', $k->bonBreite()), 'Terminzettel', ['raw']); }
+        try { $k->drucken($drucker, self::daten($t, trim((string)($praxis['name'] ?? '')), preg_match('/\+?\d[\d \/()-]{4,}\d/', (string)($praxis['contact'] ?? ''), $m) ? trim($m[0]) : '', $k->bonBreite(), (string)(Terminarten::eine($t['terminart'])['vorbereitung'] ?? '')), 'Terminzettel', ['raw']); }
         catch (\Throwable $e) { return 'Zettel wurde nicht gedruckt. ' . ($e instanceof \RuntimeException ? $e->getMessage() : ''); }
         Speicher::verlauf($k, $termin, null, self::GEDRUCKT, $wer);
         return 'Zettel wird gedruckt.';
