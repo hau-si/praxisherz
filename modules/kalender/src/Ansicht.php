@@ -20,7 +20,7 @@ class Ansicht {
     protected static function n(int $z, string $ein, string $viele): string { return $z . ' ' . ($z === 1 ? $ein : $viele); }
 
     public static function datei(string $f): string { return self::a('/assets/' . $f) . '?v=' . \PraxisherzDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f); }
-    public static function kopf(): string { return '<link rel="stylesheet" href="' . self::datei('kalender.css') . '"><script src="' . self::datei('kalender.js') . '" defer></script>'; }
+    public static function kopf(): string { return '<link rel="stylesheet" href="' . self::datei('kalender.css') . '"><script src="' . self::datei('vorab.js') . '"></script><script src="' . self::datei('kalender.js') . '" defer></script>'; }
 
     public static function kopfzeile(string $route): string {
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Kalender</p><h1>' . (self::SEITEN[$route][0] ?? self::WEITERE[$route][0]) . '</h1></div><nav class="start-tools" aria-label="Kalender">';
@@ -67,6 +67,18 @@ class Ansicht {
     }
 
     protected static function geb(string $datum): string { return $datum !== '' ? 'geb. ' . Zeit::datum($datum) . substr($datum, 0, 4) : ''; }
+
+    // ---- Namen ausblenden -------------------------------------------------------------------------------------------
+    // Alles, was einen Patienten verrät, trägt data-kal-p und verschwindet ganz (kalender.css); steht es in title oder aria-label, nennt data-kal-kurz den Ersatz (kalender.js).
+
+    /** Name in einer Liste; ausgeblendet stehen dort Punkte */
+    protected static function name(string $name, string $tag = 'strong'): string { return '<' . $tag . ' data-kal-p>' . self::h($name) . '</' . $tag . '><' . $tag . ' class="kal-statt" aria-hidden="true">•••••</' . $tag . '>'; }
+
+    /** Auge in der Karte von Tag und Woche. $text = Knopf an der Stelle des Patienten, nur solange ausgeblendet ist */
+    protected static function auge(bool $text = false): string {
+        return $text ? '<button type="button" class="secondary mit-icon kal-statt" data-kal-namen>' . self::ico('ansehen') . 'Namen einblenden</button>'
+            : '<button type="button" class="ib kal-auge" data-kal-namen aria-pressed="false" title="Namen ausblenden, zum Beispiel am Tresen" aria-label="Namen ausblenden">' . self::ico('ansehen') . '<span class="kal-statt">Einblenden</span></button>';
+    }
 
     /** Deutsche Handynummer lesbar: +491701234567 → 0170 1234567 */
     protected static function nr(string $n): string { return preg_match('/^\+49(1\d\d)(\d+)$/D', $n, $m) ? '0' . $m[1] . ' ' . $m[2] : $n; }

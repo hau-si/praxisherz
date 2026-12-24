@@ -22,6 +22,8 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 - **Zeit sperren**, zum Beispiel für Teambesprechung oder Hausbesuch: in der Tagesliste über „Zeit sperren“ oder „…“ an einer freien Zeit, in der Woche über „…“ am Tag. Nur dieses Mal oder jede Woche,
   auf Wunsch bis zu einem Datum und mit kurzem Grund (bitte ohne Patientennamen). Vorher steht da, welche Termine darin liegen; sie bleiben. Die Sperre ist eine Zeile mit „Freigeben“, bei „jede Woche“
   nur für diesen Tag oder ganz. Alle Sperren stehen unter Einstellungen → Terminzeiten. Öffnungszeiten, Mitteilungen und Telefonansagen ändern sich nicht.
+- **Namen ausblenden:** Das Auge in Tag und Woche blendet Namen, Geburtsdaten, Nummern, Anlässe und Notizen aus, auch die gewählte Patientin oder den gewählten Patienten. Uhrzeiten und Knöpfe bleiben. Es gilt in diesem
+  Tab, bis Sie wieder darauf klicken, auch nach dem Neuladen. Gedruckt wird wie immer. Eintragen, Verlegen und Angaben ändern geht erst, wenn zu sehen ist, um wen es geht.
 - **Wir liegen zurück:** Knopf an der Tagesliste von heute, 15, 30, 45 oder 60 Minuten. Danach steht für alle ein gelber Streifen da, bis jemand „Aufgeholt“ drückt. Darin schickt ein Knopf allen, die noch
   kommen, eine neutrale SMS; der Text steht vorher da, „Rückgängig“ geht wie immer. Sie geht nur an die Nummer, an die schon die SMS zu diesem Termin ging, nie bei „keine SMS“ und je Verzug nur einmal (bei mehr Verspätung
   auf Wunsch noch einmal). Wer keine bekommt, steht unter „Bitte anrufen“ mit Nummer und Grund. Von selbst geht nichts hinaus. Ausschalten unter Einstellungen → Wir liegen zurück.
@@ -119,7 +121,7 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 | `Woerter` | Notfall- und Krisenwörter, Schlagwörter der Anlässe, `fuerHomepage` |
 | `Bon` | `drucker($k)` zugeordneter Bondrucker, leer = keiner · `gedruckt($id)` · `drucken($k, $id, $wer)` Terminzettel, wirft nie |
 | `Aktionen` | `tun($k, $_POST, $login, $wer)` alle Knöpfe mit Recht; Liste in `RECHTE` · `zurueck($in, $fehler)` Seite nach einem Fehler |
-| `Ansicht` | Rahmen, Kopf und gemeinsame Teile; davon erben `TagAnsicht`, `WocheAnsicht`, `VergebenAnsicht` (vergeben, verlegen, Angaben), `EinstAnsicht`, `SperrAnsicht` (Zeit sperren: Formular, Zeile, Liste). `Druck` ist eine eigene Seite ohne Rahmen. |
+| `Ansicht` | **Neue Stellen mit Angaben zum Patienten:** `self::name(…)` für Namen, sonst `data-kal-p` am Element; steht etwas in `title` oder `aria-label`, dazu `data-kal-kurz` mit dem Ersatz („Namen ausblenden“, `vorab.js`; Test `test_namen_ausblenden`). Rahmen, Kopf und gemeinsame Teile; davon erben `TagAnsicht`, `WocheAnsicht`, `VergebenAnsicht` (vergeben, verlegen, Angaben), `EinstAnsicht`, `SperrAnsicht` (Zeit sperren: Formular, Zeile, Liste). `Druck` ist eine eigene Seite ohne Rahmen. |
 
 Felder für `vergeben`: `kennung` (32 Hex, je Formular neu – macht den zweiten Klick unschädlich), `terminart`, `beginn` oder `tag` + `uhr`, `patient[nummer|vorname|nachname|geburtsdatum]`,
 `handy`, `anliegen[]`, `anlass`, `beratung`, `rezept`, `au` mit `au_ab` oder `au_vor` (0–3 Tage vor dem Termin) und `au_tage`, `notiz`, `einschieben`, `mehr`, dazu in der Aktion `sms`, `fremd`, `stimmt`

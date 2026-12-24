@@ -278,7 +278,7 @@ check(!str_contains($h, 'Neumann'), 'die Seite selbst holt nichts ab');
 Speicher::zuruecksetzen(); Online::schritt($k);
 $h = $inhalt(anfrage('/?tag=2027-01-13')['html']);
 check(str_contains($h, '<span class="tag blau">online</span>') && str_contains($h, 'für das Kind') && str_contains($h, '„&lt;i&gt;Husten&lt;/i&gt;“') && str_contains($h, 'Handynummer nicht hinterlegt') && !str_contains($h, '<i>Husten'), 'Zeile des Termins');
-check(str_contains($h, 'Bitte klären</h2>') && str_contains($h, 'Neumann, Mia steht so nicht im Verzeichnis') && str_contains($h, 'nie bestätigen'), 'zu klären');
+check(str_contains($h, 'Bitte klären</h2>') && str_contains($h, 'Neumann, Mia</span><span class="kal-statt" aria-hidden="true">•••••</span> steht so nicht im Verzeichnis') && str_contains($h, 'nie bestätigen'), 'zu klären');
 $a = anfrage('/hinweise');
 check(str_contains($a['html'], 'Online-Buchung klären') && !preg_match('/Neumann|Mia|Husten|2019/', $a['html']), 'Hinweis ohne Patient');
 $id2 = (int)Speicher::zeile('SELECT id FROM klaeren WHERE erledigt = 0')['id'];

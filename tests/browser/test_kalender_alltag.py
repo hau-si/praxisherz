@@ -172,6 +172,74 @@ class KalenderAlltag(unittest.TestCase):
             self.assertEqual(self.fehler, [])
             s.close()
 
+    # Alles, was ein Mensch auf der Seite sehen, markieren oder beim Überfahren lesen kann
+    LESBAR = """() => { const w = getSelection(); w.selectAllChildren(document.querySelector('main')); const markiert = w.toString(); w.removeAllRanges();
+        const da = [...document.querySelectorAll('main, main *')].filter(e => e.checkVisibility());
+        return [document.querySelector('main').innerText, markiert, document.title, ...da.flatMap(e => [...['title', 'aria-label', 'placeholder', 'data-frage'].map(n => e.getAttribute(n) || ''),
+            e.matches('input:not([type=hidden]), textarea') ? e.value : ''])].join(' | '); }"""
+    PATIENT = re.compile(r'Udo|Sabine|Max\b|Lena|Mia|Ute\b|Paul|Neumann|Mustermann|Musterfrau|Beispielmann|geb\. |0151|030 |Fieber|Durchfall|Schwindel|Husten|Rücken')
+
+    def test_namen_ausblenden(self):
+        """Ein Klick: kein Name, kein Geburtsdatum, keine Nummer, kein Anlass ist noch zu sehen, zu markieren oder im Hinweis zu lesen, auch nicht vor dem ersten Skript."""
+        expect = online.expect
+        for breite in (1440, 390):
+            s = self.seite(breite)
+            s.get_by_text('Wir liegen zurück').click()
+            s.locator('.kal-verzug-wahl button', has_text='30').click()
+            expect(s.locator('.kal-verzug')).to_be_visible()
+            for d in ('.kal-verzug-sms', '.kal-verzug-anruf', '.kal-weg'):
+                s.locator(d + ' > summary').click()
+            self.assertRegex(s.evaluate(self.LESBAR), self.PATIENT)
+            uhren = s.locator('.kal-tag .kal-uhr:visible').count()
+            auge = s.locator('.kal-auge')
+            self.assertEqual(auge.get_attribute('aria-pressed'), 'false')
+            auge.click()
+            self.assertEqual((auge.get_attribute('aria-pressed'), auge.get_attribute('aria-label')), ('true', 'Namen einblenden'))
+            self.assertNotRegex(s.evaluate(self.LESBAR), self.PATIENT)
+            self.assertEqual(s.locator('.kal-tag .kal-uhr:visible').count(), uhren, 'Uhrzeiten bleiben')
+            self.assertGreater(s.locator('.kal-tag button:has-text("Ist da"):visible').count(), 0, 'Knöpfe bleiben')
+            for m in range(s.locator('.kal-tag .kal-z:not(.frei) details.plus-menue > summary').count()):
+                s.locator('.kal-tag .kal-z:not(.frei) details.plus-menue > summary').nth(m).click()
+                self.assertNotRegex(s.evaluate(self.LESBAR), self.PATIENT, 'auch im Menü')
+                s.keyboard.press('Escape')
+            self.bild(s, f'namen-tag-{breite}')
+            # Neu geladen: schon beim ersten Zeichnen weg, auch wenn kalender.js nie ankommt
+            s.route('**/kalender.js*', lambda r: r.abort())
+            s.reload()
+            self.assertNotRegex(s.locator('main').inner_text(), self.PATIENT, 'vor dem Skript des Kalenders')
+            s.unroute('**/kalender.js*')
+            for pfad in ('/', '/?tag=2027-01-13', '/woche', '/vergeben', '/einstellungen'):
+                s.goto(self.url + pfad)
+                # In den Einstellungen stehen die Anlässe zur Wahl und eine Mustervorschau, aber kein Patient
+                self.assertNotRegex(s.evaluate(self.LESBAR), r'Udo|Sabine|Lena|Mia|Paul|0151' if pfad == '/einstellungen' else self.PATIENT, pfad)
+                if pfad in ('/woche', '/vergeben', '/?tag=2027-01-13'):
+                    self.bild(s, f"namen-{pfad.replace('?tag=2027-01-13', 'morgen').strip('/')}-{breite}")
+            # Verlegen und Angaben: Patient, Nummer und Anlass sind weg; geändert wird erst, wenn man sieht, wer es ist
+            s.goto(self.url + '/')
+            links = s.eval_on_selector_all('.kal-tag .plus-menue-liste a', 'x => x.map(e => e.href).filter(h => /angaben|verlegen/.test(h)).slice(0, 2)')
+            for link in links:
+                s.goto(link)
+                self.assertNotRegex(s.evaluate(self.LESBAR), self.PATIENT, link)
+                s.locator('button.kal-los').click()
+                expect(s.get_by_text('Bitte zuerst die Namen einblenden')).to_be_visible()
+                self.assertEqual(s.url, link)
+                self.bild(s, f"namen-{'angaben' if 'angaben' in link else 'verlegen'}-{breite}")
+            # Gedruckt wird wie immer; ein Klick zeigt alles wieder, auch nach dem Neuladen
+            s.goto(self.url + '/')
+            s.emulate_media(media='print')
+            self.assertRegex(s.locator('.kal-tag').inner_text(), self.PATIENT)
+            s.emulate_media(media='screen')
+            s.locator('.kal-suche button[data-kal-namen]').click()
+            self.assertRegex(s.evaluate(self.LESBAR), self.PATIENT)
+            s.goto(self.url + '/woche')
+            self.assertEqual(s.locator('.kal-auge').get_attribute('aria-pressed'), 'false')
+            self.assertRegex(s.locator('.kal-woche a.belegt').first.get_attribute('title'), r'^\d\d:\d\d .+, ')
+            self.assertEqual(self.fehler, [])
+            s.goto(self.url + '/')
+            s.get_by_role('button', name='Aufgeholt').click()
+            expect(s.locator('.kal-verzug')).to_have_count(0)
+            s.close()
+
     def test_angebotene_zeit_sperren(self):
         """Solange die Homepage nicht bestätigt, steht an der Sperre, was noch gebucht werden kann."""
         expect = online.expect

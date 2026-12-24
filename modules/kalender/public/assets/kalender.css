@@ -220,3 +220,11 @@ form.rueck button { margin: 0; }
 .kal-verzug > span { flex: 1 1 0; min-width: 180px; } .kal-verzug > .kal-knoepfe { align-items: flex-start; } .kal-verzug > .kal-knoepfe:has(.kal-verzug-wahl[open]) form.inline { margin-left: auto; } .kal-verzug .kal-nr { white-space: nowrap; }
 .kal-verzug .kal-verzug-wahl > summary { min-height: 42px; padding: 0 10px; font-size: 13px; }
 details.fold > summary + .kal-schalter, .einst-inhalt h2 + .kal-schalter { margin-top: 0; padding-top: 0; border-top: 0; }
+/* Namen ausblenden (Klasse an <html>, gesetzt von vorab.js): ganz weg statt unscharf, also weder lesbar noch markierbar noch vorgelesen. Beim Drucken stehen die Namen da. */
+.kal-statt { display: none !important; } .kal-auge span { margin: 0; }
+@media screen {
+  html.kal-ohne-namen [data-kal-p], html.kal-ohne-namen [data-kal-patient], html.kal-ohne-namen main .patient-karte, html.kal-ohne-namen [data-kal-dazu], html.kal-ohne-namen [data-kal-nummer], html.kal-ohne-namen [data-kal-meldungen], html.kal-ohne-namen main .ph-fremd, html.kal-ohne-namen .kal-sms, html.kal-ohne-namen label:has(> [data-kal-handy]) { display: none !important; }
+  html.kal-ohne-namen .kal-suche { align-self: center; } html.kal-ohne-namen .kal-auge { margin-left: auto; }
+  html.kal-ohne-namen .kal-statt { display: inline !important; } html.kal-ohne-namen button.kal-statt { display: inline-flex !important; margin: 0; }
+  html.kal-ohne-namen button.kal-auge { display: inline-flex; align-items: center; gap: 8px; width: auto; padding: 0 14px; border-radius: 999px; background: #12695d; border-color: #12695d; color: #ffffff; font-size: 14px; font-weight: 650; }
+}

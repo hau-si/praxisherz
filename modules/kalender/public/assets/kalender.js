@@ -14,6 +14,35 @@
     f.addEventListener('change', function () { if (/^\d{4}-\d{2}-\d{2}$/.test(f.value) && f.value > '2000') f.form.submit(); });
   });
 
+  // ---- Namen ausblenden: gilt in diesem Tab, auch nach dem Neuladen (vorab.js). Verstecken tut kalender.css, hier wechseln Knopf, title und aria-label.
+  (function () {
+    var wurzel = document.documentElement, da = [];
+    function aus() { return wurzel.classList.contains('kal-ohne-namen'); }
+    function zeigen() {
+      alle('.kal-auge').forEach(function (b) {
+        var t = aus() ? 'Namen einblenden' : 'Namen ausblenden';
+        b.setAttribute('aria-pressed', aus() ? 'true' : 'false'); b.setAttribute('aria-label', t); b.title = aus() ? t : t + ', zum Beispiel am Tresen';
+      });
+      if (aus()) alle('[data-kal-kurz]').forEach(function (x) {
+        ['title', 'aria-label'].forEach(function (n) { if (x.hasAttribute(n)) { da.push([x, n, x.getAttribute(n)]); x.setAttribute(n, x.getAttribute('data-kal-kurz')); } });
+      }); else da.splice(0).forEach(function (z) { z[0].setAttribute(z[1], z[2]); });
+    }
+    alle('[data-kal-namen]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        wurzel.classList.toggle('kal-ohne-namen');
+        try { if (aus()) sessionStorage.setItem('ph-kal-namen', 'aus'); else sessionStorage.removeItem('ph-kal-namen'); } catch (e) { /* gilt dann nur, bis die Seite neu lädt */ }
+        zeigen();
+      });
+    });
+    // Einen Termin eintragen oder ändern nur, wenn zu sehen ist, für wen
+    document.addEventListener('submit', function (e) {
+      if (!aus() || !(e.target.getAttribute('id') === 'kal-form' || e.target.classList.contains('kal-los'))) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (PH.meldung) PH.meldung('Bitte zuerst die Namen einblenden, damit der Termin beim richtigen Patienten steht.', false, e.submitter || e.target);
+    }, true);
+    if (aus()) zeigen();
+  })();
+
   // ---- Offene Menüs „…“: nur eines zugleich, Klick daneben oder Esc schließt
   document.addEventListener('click', function (e) { alle('main details.plus-menue[open], details.kal-warum[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; }); });
   document.addEventListener('keydown', function (e) {
