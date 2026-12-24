@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar
 
 try:
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import expect, sync_playwright
 except ImportError:  # pragma: no cover
     sync_playwright = None
 
@@ -163,19 +163,19 @@ class KasseRueckgaengig(unittest.TestCase):
         zeile = pg.locator('.ks-rueck')
         self.assertIn(f'Rechnung {nummer} geht gleich per Post hinaus', zeile.inner_text())
         self.assertNotRegex(zeile.inner_text(), 'Muster|Beispiel|Probe')   # nie der Patient
-        self.assertEqual(f.locator('.ks-rueck').count(), 0)
+        expect(f.locator('.ks-rueck')).to_have_count(0)
         # Nur dieser Versand ruht, die Kasse ist sofort frei
-        self.assertTrue(f.locator('.invoice-send').is_disabled())
+        expect(f.locator('.invoice-send')).to_be_disabled()
         self.assertIn('Wird gleich verschickt', f.locator('.invoice-send').inner_text())
         for knopf in ('.invoice-pay', '.invoice-cash', '.invoice-later'):
-            self.assertTrue(f.locator(knopf).is_enabled(), knopf)
+            expect(f.locator(knopf), knopf).to_be_enabled()
         self.assertIn('wird gleich verschickt', pg.locator('#inbox .vg-zeile.aktiv').inner_text())
         self.zurueck(pg)
         pg.locator('.ks-rueck.fertig', has_text=f'Zurückgenommen: Rechnung {nummer} wurde nicht verschickt.').wait_for()
         pg.wait_for_timeout(3500)
         self.assertEqual(self.aktionen(), [])
         # wieder wie vorher: Der Knopf ist da, gefragt wird erneut
-        self.assertTrue(f.locator('.invoice-send').is_enabled())
+        expect(f.locator('.invoice-send')).to_be_enabled()
         self.assertNotIn('wird gleich verschickt', pg.locator('#inbox').inner_text())
         self.per_post(pg)
         self.assertEqual(self.aktionen(), [])
@@ -194,11 +194,11 @@ class KasseRueckgaengig(unittest.TestCase):
         self.assertNotEqual(erste, zweite)
         pg.wait_for_timeout(1000)
         f = self.per_post(pg)
-        self.assertEqual(pg.locator('.ks-rueck').count(), 2)
+        expect(pg.locator('.ks-rueck')).to_have_count(2)
         self.assertEqual(self.aktionen(), [])
         # zurück zur ersten: weiter gesperrt, auch in der neu geladenen Ansicht
         self.oeffnen(pg, 0)
-        self.assertTrue(f.locator('.invoice-send').is_disabled())
+        expect(f.locator('.invoice-send')).to_be_disabled()
         self.assertFalse(pg.evaluate("ksVerschicken({aktion: 'versand_senden', daten: {}, was: '', posten: items.map(i => ({id: i.id, nummer: i.number})), kopf: {}})"))
         f.locator('.invoice-cash').click()
         f.locator('.ks-frage').get_by_text('Abbrechen').click()
@@ -219,11 +219,11 @@ class KasseRueckgaengig(unittest.TestCase):
         f.get_by_text('Ja, senden').dblclick()   # der zweite Klick nimmt nicht gleich wieder zurück
         pg.wait_for_timeout(600)
         self.assertRegex(pg.locator('.ks-rueck').inner_text(), r'geht gleich per E-Mail hinaus\s*Rückgängig\s*\((29|30)\)')
-        self.assertTrue(f.locator('.invoice-versand-feld input[type=email]').is_disabled())
+        expect(f.locator('.invoice-versand-feld input[type=email]')).to_be_disabled()
         self.zurueck(pg)
         self.assertEqual(f.locator('.invoice-versand-feld input[type=email]').input_value(), 'erika@example.org')
-        self.assertTrue(f.locator('.invoice-versand-feld input[type=email]').is_enabled())
-        self.assertTrue(f.locator('.invoice-weg input[value=mail]').is_checked())
+        expect(f.locator('.invoice-versand-feld input[type=email]')).to_be_enabled()
+        expect(f.locator('.invoice-weg input[value=mail]')).to_be_checked()
         self.assertEqual(self.aktionen(), [])
         self.assertEqual(self.fehler, [])
 
@@ -238,15 +238,15 @@ class KasseRueckgaengig(unittest.TestCase):
         zeile.wait_for()
         self.assertIn(f'Problem beim Verschicken, Rechnung {erste} per Post: Letterxpress hat abgelehnt.', zeile.inner_text())
         pg.wait_for_timeout(9000)
-        self.assertTrue(zeile.is_visible())
+        expect(zeile).to_be_visible()
         Zwischen.ablehnen = 'abgemeldet'   # Anmeldeseite statt Antwort: nie als „verschickt“ melden
         self.oeffnen(pg, 0)
-        self.assertTrue(f.locator('.invoice-send').is_enabled())
+        expect(f.locator('.invoice-send')).to_be_enabled()
         self.per_post(pg)
         pg.locator('.ks-rueck.fehler', has_text='Nicht bestätigt, ob verschickt wurde.').wait_for()
-        self.assertEqual(pg.locator('.ks-rueck').count(), 1)   # der frühere Fehler zu dieser Rechnung ist überholt
+        expect(pg.locator('.ks-rueck')).to_have_count(1)   # der frühere Fehler zu dieser Rechnung ist überholt
         pg.locator('.ks-rueck.fehler button').click()
-        self.assertEqual(pg.locator('.ks-rueck').count(), 0)
+        expect(pg.locator('.ks-rueck')).to_have_count(0)
         self.assertEqual(self.aktionen(), ['invoice_letter', 'invoice_letter'])
         self.assertEqual(self.fehler, [])
 
@@ -273,20 +273,20 @@ class KasseRueckgaengig(unittest.TestCase):
         self.per_post(pg)   # wartet schon: gehört nicht noch einmal in den Sammelversand
         zahl = pg.locator('#inbox .vg-zeile').count()
         kasten = pg.locator('.versand-wahl')
-        self.assertEqual(kasten.count(), zahl - 1)
+        expect(kasten).to_have_count(zahl - 1)
         self.zurueck(pg)
-        self.assertEqual(kasten.count(), zahl)
+        expect(kasten).to_have_count(zahl)
         for i in range(zahl):
             kasten.nth(i).check()
         los = pg.locator('#versand-leiste button', has_text='versenden')
         los.click()
         pg.get_by_text('Ja, versenden').click()
         pg.locator('.ks-rueck', has_text=f'{zahl} Rechnungen gehen gleich hinaus').wait_for()
-        self.assertEqual(pg.locator('#inbox .tag', has_text='wird gleich verschickt').count(), zahl)
-        self.assertEqual(kasten.count(), 0)
-        self.assertTrue(pg.frame_locator('iframe').locator('.invoice-send').is_disabled())
+        expect(pg.locator('#inbox .tag', has_text='wird gleich verschickt')).to_have_count(zahl)
+        expect(kasten).to_have_count(0)
+        expect(pg.frame_locator('iframe').locator('.invoice-send')).to_be_disabled()
         self.zurueck(pg)
-        self.assertEqual(pg.locator('.versand-wahl:checked:enabled').count(), zahl)
+        expect(pg.locator('.versand-wahl:checked:enabled')).to_have_count(zahl)
         self.assertEqual(self.aktionen(), [])
         los.click()
         pg.get_by_text('Ja, versenden').click()
@@ -312,8 +312,8 @@ class KasseRueckgaengig(unittest.TestCase):
         f.locator('#receipt-mail').click()
         zeile = pg.locator('.ks-rueck', has_text='Zahlungsbeleg zu Rechnung')
         zeile.wait_for()
-        self.assertTrue(f.locator('#receipt-mail').is_disabled())
-        self.assertTrue(f.locator('#document').is_enabled())   # abschließen geht sofort
+        expect(f.locator('#receipt-mail')).to_be_disabled()
+        expect(f.locator('#document')).to_be_enabled()   # abschließen geht sofort
         with pg.expect_download():   # Herunterladen verlässt die Seite nicht: „Rückgängig“ bleibt
             f.locator('#receipt-pdf-download').click()
         self.zurueck(pg)
@@ -375,25 +375,26 @@ class KasseRueckgaengig(unittest.TestCase):
         for _ in range(2):   # zwei nebeneinander
             knoepfe.first.click()
             pg.get_by_text('Ja, versenden').click()
-        self.assertEqual(pg.locator('.ks-rueck').count(), 2)
-        self.assertEqual(knoepfe.count(), zahl - 2)
-        self.assertEqual(pg.locator('#vg-body .tag', has_text='wird gleich verschickt').count(), 2)
+        expect(pg.locator('.ks-rueck')).to_have_count(2)
+        expect(knoepfe).to_have_count(zahl - 2)
+        expect(pg.locator('#vg-body .tag', has_text='wird gleich verschickt')).to_have_count(2)
         for art in ('Woche', 'Tag'):   # anderer Zeitraum: Aufträge und Marken bleiben
             pg.locator('#vg-art button', has_text=art).click()
             pg.wait_for_load_state('networkidle')
-            self.assertEqual((pg.locator('.ks-rueck').count(), pg.locator('#vg-body .tag', has_text='wird gleich verschickt').count()), (2, 2), art)
+            expect(pg.locator('.ks-rueck'), art).to_have_count(2)
+            expect(pg.locator('#vg-body .tag', has_text='wird gleich verschickt'), art).to_have_count(2)
         with pg.expect_download():   # Excel-Liste herunterladen verlässt die Seite nicht: „Rückgängig“ bleibt
             pg.locator('#vg-export').click()
         self.assertEqual(self.aktionen(), [])
         self.zurueck(pg)
         self.zurueck(pg)
-        self.assertEqual(knoepfe.count(), zahl)
+        expect(knoepfe).to_have_count(zahl)
         self.assertEqual(self.aktionen(), [])
         knoepfe.first.click()
         pg.get_by_text('Ja, versenden').click()
         knoepfe.first.click()   # offene Rückfrage der nächsten Zeile bleibt stehen, wenn die Liste neu geladen wird
         pg.locator('.ks-rueck.fertig', has_text='Testversand übergeben.').wait_for()
-        self.assertTrue(pg.get_by_text('Ja, versenden').is_visible())
+        expect(pg.get_by_text('Ja, versenden')).to_be_visible()
         pg.locator('.ks-frage').get_by_text('Abbrechen').click()
         self.assertEqual(self.aktionen(), ['vorgaenge_post'])
         # Anmeldeseite statt Antwort: nicht als „Gesendet“ melden
@@ -419,6 +420,8 @@ class KasseRueckgaengig(unittest.TestCase):
         pg.route('**/kasse/api.php', mit_post)
         pg.locator('#vg-today').click()
         pg.wait_for_load_state('networkidle')
+        # Die ungeänderte Liste hat auch schon einige dieser Knöpfe: auf die eigene warten (Knopf in jeder Zeile), sonst zählt der Test zu wenige
+        expect(pg.locator('#vg-body tr:not(:has(button[title$="per Post senden"]))')).to_have_count(0)
         pg.locator('#vg-body button[title$="per Post senden"]').first.wait_for()
 
     def test_storno_rechte(self):
@@ -441,7 +444,7 @@ class KasseRueckgaengig(unittest.TestCase):
                     for text, zahl in (('Überweisung offen', 1), ('Bar', 0)):
                         pg.locator('#inbox .vg-zeile:has(.vg-marken)', has_text=text).filter(has_not_text='storniert').first.locator('.vg-zeile-kopf').click()
                         pg.locator('#detail h2').wait_for()
-                        self.assertEqual(pg.locator('#detail button', has_text='Stornieren').count(), zahl, text)
+                        expect(pg.locator('#detail button', has_text='Stornieren'), text).to_have_count(zahl)
                 else:
                     pg.locator('#vg-art button', has_text='Woche').click()
                     pg.wait_for_load_state('networkidle')
@@ -459,7 +462,7 @@ class KasseRueckgaengig(unittest.TestCase):
         pg.frame_locator('iframe').locator('.invoice-send').wait_for()
         f = self.per_post(pg)
         pg.locator('.pk-tab[data-tab=igel]').click()
-        self.assertTrue(f.locator('#service-search').is_visible())
+        expect(f.locator('#service-search')).to_be_visible()
         pg.locator('.pk-tab[data-tab=rechnung]').click()
         frei = """() => {
           const zeile = document.querySelector('.ks-rueck-liste').getBoundingClientRect(), menue = document.querySelector('.mnav').getBoundingClientRect();
@@ -472,7 +475,7 @@ class KasseRueckgaengig(unittest.TestCase):
         pg.wait_for_timeout(500)
         self.assertEqual(self.aktionen(), [])
         self.assertEqual(pg.evaluate(frei), {'zeile': True, 'frei': True, 'breit': True})
-        self.assertTrue(pg.get_by_role('button', name='Rückgängig').is_visible())
+        expect(pg.get_by_role('button', name='Rückgängig')).to_be_visible()
         # am PC wird die Kassenansicht oben kürzer, statt dass die Zeile über ihr liegt
         pg.set_viewport_size({'width': 1440, 'height': 1000})
         pg.evaluate("scrollTo(0, 0)")
@@ -494,7 +497,7 @@ class KasseRueckgaengig(unittest.TestCase):
                 pg.wait_for_timeout(1500)
                 self.assertEqual(self.aktionen(), ['invoice_letter'])
                 if frist:   # ohne Antwort des Servers erst nach der Frist (die Anfrage könnte noch laufen): Vermerk altern lassen
-                    self.assertEqual(pg.locator('#ks-meldung').count(), 0)
+                    expect(pg.locator('#ks-meldung')).to_have_count(0)
                     pg.evaluate("sessionStorage.setItem('ks-rueck-offen', JSON.stringify("
                                 "JSON.parse(sessionStorage.getItem('ks-rueck-offen')).map(o => ({...o, zeit: o.zeit - 60000}))))")
                 if wie:
@@ -502,7 +505,7 @@ class KasseRueckgaengig(unittest.TestCase):
                     self.assertIn('per Post', pg.locator('#ks-meldung').inner_text())
                     pg.reload()
                     pg.wait_for_timeout(1000)
-                self.assertEqual(pg.locator('#ks-meldung').count(), 0)
+                expect(pg.locator('#ks-meldung')).to_have_count(0)
                 self.assertIsNone(pg.evaluate("sessionStorage.getItem('ks-rueck-offen')"))
                 self.assertNotIn('ks_rueck_', pg.evaluate('document.cookie'))
 
@@ -532,7 +535,7 @@ class KasseRueckgaengig(unittest.TestCase):
         f.locator('.invoice-send').click()
         f.get_by_role('button', name='Per Post').click()
         pg.locator('.ks-rueck.fertig', has_text='Testversand übergeben.').wait_for(timeout=2500)
-        self.assertEqual(pg.get_by_role('button', name='Rückgängig').count(), 0)
+        expect(pg.get_by_role('button', name='Rückgängig')).to_have_count(0)
         self.assertEqual(self.aktionen(), ['invoice_letter'])
 
 

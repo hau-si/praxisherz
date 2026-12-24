@@ -270,7 +270,9 @@ func TestT2medWindowsTippen(t *testing.T) {
 			gedrueckt := strings.Join(f.gedrueckt, ", ")
 			f.mu.Unlock()
 			if !e.Fertig || gedrueckt != tName+"|"+tPasswort {
-				t.Fatalf("%+v, gedrückt %q", e, gedrueckt)
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				t.Fatalf("%+v, gedrückt %q, Benutzername nacheinander %q, Menü %v", e, gedrueckt, f.namen, t2TestMenue(f.hwnd))
 			}
 			t2TestAblage(t, func(w *t2medWin) {
 				if got, _ := w.AblageText(); got != "vorher kopiert" {
@@ -345,6 +347,40 @@ func TestT2medWindowsLesbaresFeld(t *testing.T) {
 	defer t2TestEingabeSperre.Unlock()
 	f := t2TestStarten(t, "namensmaske", true)
 	if e := f.lauf("maske"); e.Grund != t2medFeldPw || e.Passwort {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		t.Fatalf("%+v, Benutzername nacheinander %q, Menü %v", e, f.namen, t2TestMenue(f.hwnd))
+	}
+}
+
+// t2TestMenue: Hat das Fenster gerade sein Menü angewählt? (Dann verschluckt es die nächste Taste.)
+func t2TestMenue(hwnd uintptr) bool {
+	faden, _, _ := pGetWindowThreadProcessId.Call(hwnd, 0)
+	info := struct {
+		Size, Flags                                     uint32
+		Active, Focus, Capture, Menu, MoveSize, CaretFn uintptr
+		Caret                                           rect
+	}{}
+	info.Size = uint32(unsafe.Sizeof(info))
+	pGetGUIThreadInfo.Call(faden, uintptr(unsafe.Pointer(&info)))
+	return info.Flags&(0x4|0x8|0x10) != 0 // GUI_INMENUMODE, GUI_SYSTEMMENUMODE, GUI_POPUPMENUMODE
+}
+
+// Alt hebt die Vordergrund-Sperre von Windows auf; das Fenster davor darf dabei nicht sein Menü anwählen.
+func TestT2medWindowsAltOhneMenue(t *testing.T) {
+	t2TestEingabeSperre.Lock()
+	defer t2TestEingabeSperre.Unlock()
+	f := t2TestStarten(t, "namensmaske", false)
+	altTippen()
+	time.Sleep(300 * time.Millisecond)
+	if t2TestMenue(f.hwnd) {
+		t.Fatal("Menü angewählt")
+	}
+	tasten([]uint16{'K'})
+	if !wartenBis(func() bool { return f.buchstaben.Load() == 1 }) {
+		t.Fatal("die nächste Taste kam nicht an")
+	}
+	if e := f.lauf("maske"); !e.Fertig {
 		t.Fatalf("%+v", e)
 	}
 }

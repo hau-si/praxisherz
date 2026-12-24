@@ -6,6 +6,7 @@
   Bewohner. Dazu ein Feld für die Anschrift, von Hand gepflegt (Verzeichnis Fassung 10). Das Einlesen aus T2med lässt alles stehen, außer hinter der Patientennummer steht jemand anderes.
 - **T2med-Anmeldung mit der Karte (Agent 2.28.0):** Das Passwort wird nur noch getippt, wenn der Cursor nachweislich im Passwortfeld steht. Maus und Tastatur sind dabei wenige Sekunden
   gesperrt; sonst bricht der Agent ab und bittet, sich selbst anzumelden. Je Auflegen höchstens ein Versuch. **Nicht mit echtem Windows, T2med oder echter Karte geprüft, bitte zuerst an einem PC testen.**
+  Holt der Agent T2med oder den Sichtschutz nach vorn, wählt Windows dabei kein Menü mehr an; das hatte unter Windows die erste Tastenkombination verschluckt.
 - **Sperrbildschirm:** Pause, Ausstempeln, Abmelden und Herunterfahren sind große farbige Kacheln; ein Doppelklick bestätigt keine Rückfrage mehr. Nur mit Tests, Wine und Linux geprüft.
 - **Einstellungen aller Module nach Thema** und direkte Links, wo etwas fehlt oder nicht eingerichtet ist. Alte Adressen führen weiter.
 - **„Rückgängig“ nach dem Verschicken** steht jetzt zehn statt fünf Sekunden da (Praxis → Texte und Signatur). Eine von Ihnen gewählte Zeit bleibt; nur eine früher ungefragt mitgespeicherte 5 wird zu 10 (Datenbankfassung 10 der Basis).
