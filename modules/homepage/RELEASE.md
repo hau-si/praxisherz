@@ -1,5 +1,14 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.61
+
+- **Plugin 0.16.0: Akuttermin online buchen.** Im Fenster der Online-Anfrage steht „Ich bin akut krank“ mit der nächsten freien Zeit. Drei Schritte: worum es geht, Zeit, für wen. Bestätigt wird per SMS, mit Link zum Absagen.
+  Eingeschaltet wird im Modul Kalender; ohne das ändert sich auf der Homepage nichts. Auf eine eigene Seite kommt die Buchung mit dem Kurzcode `[praxisherz_termin]`.
+- Alle anderen Termine laufen weiter über den eingetragenen Link. Die Kachel dazu heißt „Andere Termine“, solange Akuttermine online sind.
+- **Direktlinks**, z. B. fürs Google-Unternehmensprofil: eine Adresse öffnet gleich den Akuttermin, eine die Nachricht an die Praxis (Einstellungen → Online-Anfrage).
+- Angaben der Patienten verschlüsselt der Browser; die Homepage kann sie nicht lesen und zeigt jedem dieselbe Bestätigung, egal ob Patient oder nicht.
+- Braucht Tabellen in der WordPress-Datenbank (legt das Plugin selbst an). Mit nachgebautem WordPress und echter MariaDB geprüft, nicht mit echtem WordPress oder Webspace.
+
 ## 0.1.0-beta.60
 
 - **Behoben: Bewerbungen von der Homepage kamen nicht im Modul Personal an.** In den Einstellungen stand „Das Modul Personal fehlt“, obwohl es installiert ist: Der Ordner für die Übergabe wurde nie angelegt.

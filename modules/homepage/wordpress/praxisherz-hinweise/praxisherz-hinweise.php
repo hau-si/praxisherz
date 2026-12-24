@@ -1246,7 +1246,7 @@ function praxisherz_anfrage_knopf(): string {
     if (!$a) $a = ['arten' => []];
     $kurz = ['rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'sonstiges' => 'Anfrage'];
     $teile = array_map(function ($x) use ($kurz) { return $kurz[$x]; }, $a['arten']);
-    if ($akut) array_unshift($teile, 'Akuttermin'); elseif (!empty($a['termin'])) array_unshift($teile, 'Termin');
+    if (!empty($a['termin'])) array_unshift($teile, 'Termin'); elseif ($akut) array_unshift($teile, 'Akuttermin');   // mit Link gibt es beide Arten im Fenster
     return '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">' . praxisherz_anfrage_symbol($akut || !empty($a['termin']) ? 'termin' : 'sonstiges') . '<span>' . esc_html(praxisherz_text('af_knopf') !== '' ? praxisherz_text('af_knopf') : implode(' · ', $teile)) . '</span></button>'
         . '<dialog class="ph-af-fenster" aria-labelledby="ph-af-fenster-titel"><div class="ph-af-kopf"><h2 id="ph-af-fenster-titel">' . esc_html(praxisherz_text('af_fenster')) . '</h2>'
         . '<button type="button" class="ph-af-zu" aria-label="Schließen">&times;</button></div>' . praxisherz_anfrage_formular('ph-af-f') . '</dialog>';

@@ -538,7 +538,8 @@ class Akuttermin(unittest.TestCase):
             return s
         titel = '.ph-t-titel'
         self.angebot(termin='https://termine.example.org/praxis')
-        for pfad, danach in (('/praxis/?anfrage=akut&utm_source=google&gclid=Ab_1-2', '/praxis/?utm_source=google&gclid=Ab_1-2'), ('/praxis/?utm_source=google&anfrage=akut', '/praxis/?utm_source=google'),
+        for pfad, danach in (('/praxis/?anfrage=akut&utm_source=google&gclid=Ab_1-2', '/praxis/?utm_source=google&gclid=Ab_1-2'),
+                             ('/praxis/?utm_source=google&anfrage=akut', '/praxis/?utm_source=google'),
                              ('/praxis/?anfrage=akut&x=%22%3E%3Cscript%3Ealert(1)%3C/script%3E#"><img src=x onerror=alert(1)>', None)):
             s = neu(pfad)
             expect(s.locator(titel)).to_be_focused()

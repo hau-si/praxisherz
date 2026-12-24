@@ -148,6 +148,8 @@ a.ph-af-termin { background: var(--ph-af-farbe); color: #fff; padding-right: 14p
 .ph-termin button:focus-visible, .ph-termin a:focus-visible, .ph-absage button:focus-visible, .ph-absage a:focus-visible, .ph-t-wahl:focus-within { outline: 3px solid #f2b84b; outline-offset: 2px; }
 .ph-termin .ph-t-titel:focus, .ph-t-fertig:focus, .ph-ab-status:focus { outline: none; }
 .ph-termin .ph-af-sym, .ph-absage .ph-af-sym { width: 22px; height: 22px; }
+/* Neben dem Akuttermin ist „Andere Termine“ eine Kachel wie die übrigen, damit die erste auffällt */
+.ph-t-kachel ~ a.ph-af-termin { background: #fff; color: var(--ph-af-farbe); } .ph-t-kachel ~ .ph-af-termin small { color: #55605c; } .ph-t-kachel ~ .ph-af-termin:is(:hover, :focus) { color: var(--ph-af-farbe); filter: none; background: #e8f1ee; }
 button.ph-af-kachel.ph-t-kachel { grid-column: 1 / -1; width: 100%; text-align: left; font: inherit; border-width: 2.5px; background: #e8f1ee; padding-right: 14px; }
 .ph-t-kachel b { font-size: 19px; } .ph-t-kachel small { font-size: 16px; color: #1d3540; } .ph-t-kachel:disabled { cursor: default; opacity: 1; }
 .ph-t-kopf { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
