@@ -759,6 +759,8 @@ class Ansicht {
         if (($kurz = Kurzbogen::neu($st)) !== '') return $kurz === 'warn' ? ['rot', 'err', 'Warnzeichen'] : [$st['dringend'] ? 'rot' : 'blau', 'warn', ['da' => 'Antworten da', 'pruefen' => 'Bogen prüfen', 'fehler' => 'Bogen kam nicht an'][$kurz]];
         if (Kontaktliste::wartet($st)) return ['grau', 'opt', 'Auf der Liste'];
         if (Wiedervorlage::spaeter($st)) return ['grau', '', Wiedervorlage::markeText($st['wv'])];
+        // Terminlink ohne Ergebnis: Niemand hat gewählt, oder die SMS kam nicht an
+        if (($ohne = Kalenderlink::vergeblich($st)) !== '') return ['rot', 'err', $ohne === 'fehler' ? 'unzustellbar' : 'kein Termin'];
         if (Wiedervorlage::faellig($st) && !$st['dringend']) return ['blau', 'warn', ($st['wv']['grund'] ?? '') === 'nicht' && $st['versuch'] !== null ? Vorgaenge::versuchText((int)$st['versuch']['n']) : (Wiedervorlage::GRUND[$st['wv']['grund'] ?? ''] ?? 'Wiedervorlage')];
         $rand = $st['dringend'] ? 'rot' : 'blau';
         // Bei wem die Frage liegt, steht in der zweiten Zeile (wartetBei); die Marke bleibt kurz, damit der Patientenname Platz hat
@@ -1051,6 +1053,8 @@ class Ansicht {
 
     /** Eben beantwortete Rückfrage: was an wen ging und gleich daneben „Rückgängig“; steht über Liste und Anliegen, also auch am Handy im Bild. */
     protected static function rueckgaengig(string $text, array $c): string {
+        if (is_array($c['link_rueck'] ?? null)) return '<div class="notice tf-rueck" role="status"><span>' . tf_h($text) . '</span>' . ($c['link_rueck']['rest'] <= 0 ? '' : FertigAnsicht::linkZurueck($c['link_rueck']['id'], $c['link_rueck']['vorgang'], (string)$c['csrf'],
+            '<button class="small secondary mit-icon" type="submit">' . self::symbol('zurueck') . 'Rückgängig</button>', '', $c['link_rueck']['rest'])) . '</div>';
         if (is_array($c['termin_rueck'] ?? null)) return self::terminZurueck($text, $c['termin_rueck'], (string)$c['csrf']);
         if (is_array($c['abschluss'] ?? null)) return self::abschlussZurueck($text, $c['abschluss'], (string)$c['csrf']);
         if (is_array($c['senden'] ?? null)) return self::sendenZurueck($text, $c['senden'], (string)$c['csrf']);
@@ -1196,6 +1200,7 @@ class Ansicht {
             !$offen || $nur || $beiMir => '',
             Kurzbogen::warnzeichen($v) => $kannAnrufen ? 'anrufen' : '',        // Warnzeichen im Kurzfragebogen: nie „fertig“ als Hauptschritt
             $kannAnrufen && ($folge === 'rueckruf' || Vorgaenge::vergeblich($v) > 0) => 'anrufen',
+            $arten === ['termin'] && Kalenderlink::unterwegs($st) => 'warten',        // der Patient ist dran: kein Hauptschritt
             $sofort !== null => 'sofort',                                             // schickt den gezeigten Text und erledigt
             $folge === 'frei' && $feld !== '' && $st['status'] !== 'ruecksprache' => 'schreiben',   // selbst geschriebene Antwort: nur das Feld öffnen
             $istMail && $feld !== '' && !Vorgaenge::istSpam($id, $st) => 'schreiben',
@@ -1224,12 +1229,12 @@ class Ansicht {
                 $weiter .= '<div class="tf-tz-knoepfe">' . ($kannAnrufen ? $formular('anrufen', '<button class="' . ($weiter === '' ? 'primary' : 'secondary') . ' mit-icon" type="submit" title="' . $h($rueckruf . ' anrufen') . '">' . self::symbol('/anrufe') . 'Anrufen</button>', 'tf-inline', ['nummer' => $rueckruf]) : ($nr !== '' && $weiter === '' ? FertigAnsicht::nummerLink($nr) : ''))
                     . $formular('vorgang-erledigt', '<button class="secondary mit-icon" type="submit">' . self::symbol('haken') . 'Weiß Bescheid – erledigt</button>' . ($akteGeht ? self::haken('akte', 'Auch in die Akte', true) : ''), 'tf-inline') . '</div>';
             }
-            $termin = FertigAnsicht::terminZeile($v, (string)($c['kalender'] ?? ''), $zugeordnet, $weiter);
+            $termin = FertigAnsicht::terminZeile($v, (string)($c['kalender'] ?? ''), $zugeordnet, $weiter) . FertigAnsicht::linkZeile($v, $zugeordnet, true, $csrf);
             // Terminwunsch ⇒ die nächste freie Zeit ist der Hauptknopf (app.js nimmt dann das Grün vom bisherigen); bei Rezept, Überweisung und Warnzeichen bleibt es, wie es war
-            if ($kasten !== null) $termin .= FertigAnsicht::terminKasten($kasten, $formular, $csrf, !Kurzbogen::warnzeichen($v) && $folge !== 'rueckruf' && ($folge === 'termin' || $arten === ['termin']));
+            if ($kasten !== null) $termin .= FertigAnsicht::terminKasten($kasten, $formular, $csrf, !Kurzbogen::warnzeichen($v) && $folge !== 'rueckruf' && ($folge === 'termin' || $arten === ['termin']) && !Kalenderlink::unterwegs($st), Kalenderlink::geht($st, $kasten));
         }
         $knoepfe = match ($haupt) {
-            'anrufen' => $anrufKnopf . $schreibKnopf . $erledigtKnopf,
+            'anrufen', 'warten' => $anrufKnopf . $schreibKnopf . $erledigtKnopf,
             'schreiben' => $schreibKnopf . $erledigtKnopf . $anrufKnopf,
             default => $erledigtKnopf . $schreibKnopf . $anrufKnopf,
         };
@@ -1258,7 +1263,7 @@ class Ansicht {
         if (str_contains($hinweis, 'tf-sms-stand')) $o .= $hinweis;
         if ($offen) $o .= FertigAnsicht::versuche($st);
         if ($offen && !$nur && !$fehlerfall && !Vorgaenge::istSpam($id, $st)) $o .= self::listeHinweis($st, $formular, $karte !== '' && !$hatKarte);
-        if ($offen && is_array($st['wv'] ?? null)) $o .= self::wvHinweis($st['wv'], $nur ? null : $formular);
+        if ($offen && is_array($st['wv'] ?? null) && !Kalenderlink::vomLink($st['wv'])) $o .= self::wvHinweis($st['wv'], $nur ? null : $formular);
         if ($offen && $st['status'] === 'bearbeitung' && $st['antwort'] !== null) $o .= self::antwortKasten($v, $c, $formular, $ich, $nur, $ziel);
         if ($offen && $st['status'] === 'ruecksprache') $o .= self::frageKasten($v, $c, $formular, $ich);
         $o .= '</div>';

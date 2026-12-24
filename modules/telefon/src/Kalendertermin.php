@@ -40,8 +40,11 @@ final class Kalendertermin {
     /** Der Termin, der gilt, sonst null (abgesagt, zurückgenommen, keiner). */
     public static function gilt(array $stand): ?array { return in_array($stand['termin']['stand'] ?? '', self::LEBT, true) ? $stand['termin'] : null; }
 
-    /** Hat der Patient von diesem Termin erfahren (SMS verschickt oder unterwegs)? */
-    public static function weiss(array $t): bool { return in_array($t['stand'], self::LEBT, true) && in_array($t['sms'], ['wartet', 'gesendet'], true); }
+    /** So nennt der Kalender den Patienten in „wer“, wenn er selbst gewählt, verschoben oder abgesagt hat. */
+    public const PATIENT = 'Patient';
+
+    /** Hat der Patient von diesem Termin erfahren (SMS verschickt oder unterwegs, oder er hat ihn selbst gewählt)? */
+    public static function weiss(array $t): bool { return in_array($t['stand'], self::LEBT, true) && (in_array($t['sms'], ['wartet', 'gesendet'], true) || $t['wer'] === self::PATIENT); }
 
     /** Steht ein Termin, von dem der Patient noch nichts weiß? Dann verschwindet das Anliegen nicht von selbst. */
     public static function unbekannt(array $stand): bool { return ($t = self::gilt($stand)) !== null && !self::weiss($t) && $t['beginn'] > time(); }
@@ -135,11 +138,12 @@ final class Kalendertermin {
         if ($x['patient'] === null) throw new \InvalidArgumentException('Erst den Patienten wählen.');
         if (!hash_equals($x['marke'], $marke)) throw new \InvalidArgumentException('Am Anliegen hat sich gerade etwas geändert, es wurde nichts vergeben. Bitte noch einmal ansehen.');
         $p = (array)Sofort::patient($k, $v);
+        $w = static fn(string $f): ?string => is_scalar($v['daten'][$f] ?? null) ? Anrufe::nummerNormal(trim((string)$v['daten'][$f])) : null;
         $code = bin2hex(random_bytes(16));
         $kennung = bin2hex(random_bytes(16));
         $geb = (string)($p['geburt'] ?? '');
         $fuer = $k->verschluesseln((string)json_encode(['marke' => self::werMarke($p), 'wer' => trim(($p['vorname'] ?? '') . ' ' . $p['nachname']) . ($geb !== '' ? ', geb. ' . implode('.', array_reverse(explode('-', $geb))) : '')], JSON_UNESCAPED_UNICODE), 'kalendertermin');
-        $klar = (string)json_encode(['zeit' => time(), 'login' => $k->benutzer(), 'vorgang' => $id, 'kennung' => $kennung, 'fuer' => $fuer, 'patient' => $x['patient'], 'handy' => $x['an'], 'weg' => $x['weg'] === 'stimmt' ? 'sms' : $x['weg'], 'stimmt' => $x['weg'] === 'stimmt',
+        $klar = (string)json_encode(['zeit' => time(), 'login' => $k->benutzer(), 'vorgang' => $id, 'kennung' => $kennung, 'fuer' => $fuer, 'patient' => $x['patient'], 'handy' => $x['an'], 'rueckruf' => $w('telefon') ?? $w('id') ?? '', 'weg' => $x['weg'] === 'stimmt' ? 'sms' : $x['weg'], 'stimmt' => $x['weg'] === 'stimmt',
             'anlass' => self::anlass($v), 'rezept' => in_array('rezeptbestellung', Ansicht::erkannteArten($v), true), 'au' => self::au($v)], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         $roh = (string)hex2bin($code);
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
@@ -168,21 +172,31 @@ final class Kalendertermin {
      * dem Kalender und bleiben liegen. @return int Zahl der Änderungen
      */
     public static function einsammeln(?\PraxisherzModul $k = null): int {
+        return self::neue('termine', 'kalendertermine.json', static function (string $f) use (&$k): bool {
+            $x = self::lesen($f);
+            return $x !== null && Vorgaenge::terminAngekommen($k ??= tf_modul(), $x);
+        });
+    }
+
+    /** Geänderte Standdateien eines Unterordners der Reihe nach $tun geben (auch für Kalenderlink); $merken = Datei mit dem, was schon gelesen ist. */
+    public static function neue(string $ordner, string $merken, \Closure $tun): int {
         if (!self::da()) return 0;
         clearstatcache();
+        $jetzt = time();
         $da = [];
-        foreach (@glob(self::$austausch . '/termine/*.json') ?: [] as $f) $da[basename($f, '.json')] = (int)@fileinode($f) . ':' . (int)@filemtime($f);
-        $merk = Anlage::$data . '/kalendertermine.json';
+        foreach (@glob(self::$austausch . '/' . $ordner . '/*.json') ?: [] as $f) $da[basename($f, '.json')] = (int)@fileinode($f) . ':' . (int)@filemtime($f);
+        $merk = Anlage::$data . '/' . $merken;
         $alt = json_decode((string)@file_get_contents($merk), true);
         $alt = is_array($alt) ? $alt : [];
         $neu = array_diff_assoc($da, $alt);
         if (!$neu && count($alt) === count($da)) return 0;
         $n = 0;
         foreach ($neu as $id => $marke) {
-            $x = self::lesen(self::$austausch . '/termine/' . $id . '.json');
-            try { if ($x !== null && Vorgaenge::terminAngekommen($k ??= tf_modul(), $x)) $n++; }
-            catch (\Throwable $e) { error_log('telefon: Termin zum Anliegen: ' . get_class($e)); unset($da[$id]); }      // beim nächsten Blick noch einmal
+            try { if ($tun(self::$austausch . '/' . $ordner . '/' . $id . '.json')) $n++; }
+            catch (\Throwable $e) { error_log('telefon: Stand des Kalenders zum Anliegen: ' . get_class($e)); unset($da[$id]); }      // beim nächsten Blick noch einmal
         }
+        // Eben Geschriebenes beim nächsten Mal noch einmal lesen: In derselben Sekunde könnte die Datei ersetzt worden sein, ohne dass man es ihr ansieht
+        foreach ($da as $id => $marke) if ((int)substr(strrchr($marke, ':'), 1) >= $jetzt - 1) unset($da[$id]);
         try { Anlage::atomar($merk, (string)json_encode($da), 0600); } catch (\Throwable) {}
         return $n;
     }

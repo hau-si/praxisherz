@@ -1,0 +1,27 @@
+{
+    "hinweis": "Terminlink am Anliegen („Patient wählt selbst“): genaues Format zwischen Telefon und Kalender. Der Test des Telefons liest diese Datei; das Modul Kalender muss genau das liefern. Nur erfundene Daten.",
+    "angebot_link": {
+        "arten": [{"art": 1, "name": "Sprechstunde"}, {"art": 3, "name": "Blutabnahme"}],
+        "sms": "Guten Tag, bitte wählen Sie bis zum 7. Januar Ihren Termin: https://www.example.org/?pb#… Ihre Praxis Dr. Beispiel",
+        "zeichen": 135,
+        "bis": "2027-01-07"
+    },
+    "uebergabe_felder": ["zeit", "login", "vorgang", "kennung", "fuer", "patient", "handy", "rueckruf", "weg", "stimmt", "anlass", "rezept", "au"],
+    "anfrage_link": {"aktion": "link", "code": "0123456789abcdef0123456789abcdef", "art": 3, "stimmt": false},
+    "antwort_link": {"stand": "link", "bis": "2027-01-07", "wann_bis": "Do 07.01.", "sms": "wartet", "rueck": 10, "grund": ""},
+    "anfrage_stand": {"aktion": "stand", "kennung": "fedcba9876543210fedcba9876543210", "code": "0123456789abcdef0123456789abcdef"},
+    "antwort_stand": {"stand": "link", "bis": "2027-01-07", "wann_bis": "Do 07.01.", "sms": "wartet", "rueck": 10, "grund": ""},
+    "anfrage_zurueck": {"aktion": "link-zurueck", "vorgang": "20261224_090000_hand-0123456789ab"},
+    "antwort_zurueck": {"stand": "zurueck", "sms": "wartet"},
+    "standdatei": {
+        "format": 1,
+        "fassung": 1,
+        "vorgang": "20261224_090000_hand-0123456789ab",
+        "stand": "offen",
+        "bis": "2027-01-07",
+        "sms": "gesendet",
+        "wer": "Anna Beispiel",
+        "zeit": 1798099200,
+        "fuer": ""
+    }
+}

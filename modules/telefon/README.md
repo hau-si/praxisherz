@@ -129,6 +129,9 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
   - Ist die Handynummer noch nicht hinterlegt, bestätigt der Klick auf die Zeit sie („Nummer stimmt – eintragen und vergeben“).
   - Geht keine SMS (Festnetz, andere Nummer hinterlegt, keine SMS gewünscht), bleibt das Anliegen offen, bis Sie „Weiß Bescheid – erledigt“ klicken. Bei E-Mail-Anliegen teilen Sie den Termin danach per E-Mail mit.
   - Danach steht der Termin am Anliegen und in seinem Verlauf. Wird er im Kalender verlegt oder abgesagt, sehen Sie das hier.
+  - **Patient wählt selbst:** Statt einer Zeit können Sie einen Terminlink per SMS schicken, sobald der Kalender das anbietet. Vor dem Klick auf „Link schicken“ steht der Text da. Der Link geht nur an
+    eine hinterlegte oder von Ihnen bestätigte Handynummer und gilt für einen Termin. Das Anliegen wartet so lange unter „Später“. Wählt der Patient eine Zeit, ist es erledigt; wählt er keine
+    oder kommt die SMS nicht an, steht es rot markiert wieder unter „Neu“. „Rückgängig“ und später „Zurückziehen“ machen den Link ungültig.
   - Ohne Kalender, ohne eingetragene Terminzeiten oder ohne das Recht „kalender“ bleibt alles wie bisher.
 - **Termin mitteilen** (neben „Termin geben“ heißt es „Anderen Termin mitteilen“): Tag und Uhrzeit eintragen, senden, erledigt. Liegt der Termin außerhalb der Sprechzeiten, steht ein Hinweis da. Der Grund steht nie in der Nachricht; eingetragen wird der Termin weiter in T2med.
 - **Nicht erreicht:** „In 1 Stunde noch mal“, „Morgen“ oder eine SMS „Wir haben versucht, Sie zu erreichen“. Am Anliegen steht „2-mal versucht, zuletzt 10:12 Anna“. Nach einem Rückruf ohne Antwort fragt Praxisherz von selbst.

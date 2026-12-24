@@ -799,6 +799,7 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-anruf-zeile > span { flex: 1; min-width: 0; }
 .tf-anruf-zeile small { display: block; }
 .tf-anruf-zeile.gut { background: #eef4f1; color: #315f53; }
+.tf-anruf-zeile.schlecht { background: #fbeeea; color: #7f1d1d; }
 .tf-anruf-zeile.vielleicht { background: #e6eefb; color: #1f4f82; align-items: center; flex-wrap: wrap; }
 .tf-anruf-zeile.vielleicht > span { min-width: 200px; }
 /* schmale Liste (bis 1150 px Fensterbreite): Reiter und Ablage bleiben je in einer Zeile */
@@ -932,7 +933,18 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-tg-zeiten button { min-height: 44px; margin: 0; padding: 8px 14px; font-size: 15px; }
 .tf-tg-zeiten button.link { display: inline-flex; align-items: center; gap: 6px; padding: 8px 4px; border: 0; background: none; color: #12695d; font-weight: 600; cursor: pointer; }
 .tf-tg-zeiten button.link svg { width: 16px; height: 16px; }
+.tf-tg-mehr { display: inline-flex; flex-wrap: wrap; gap: 0 16px; }
 .tf-tg .tf-sofort-text { padding: 0 0 0 10px; border-radius: 0; background: none; }
+/* „Patient wählt selbst“: Die Rückfrage steht an der Stelle der Zeiten, es bleibt bei einem grünen Knopf */
+.tf-tg.waehlt > .tf-tg-zeiten, .tf-tg.waehlt > [data-tg-sms], .tf-tg.waehlt > .tf-kontakt, .tf-tg.waehlt > [data-tg-danach], .tf-tg.waehlt > .tf-tg-stimmt { display: none; }
+.tf-tg-link { flex: 1 1 100%; }
+.tf-tg-link:focus { outline: none; }
+.tf-tg-link .vg-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.tf-tg-link .vg-chip { min-height: 32px; font-size: 13px; }
+.tf-tg-link .tf-sofort-text { overflow-wrap: anywhere; }
+.tf-tg-senden { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 10px; }
+.tf-tg-senden button { min-height: 44px; margin: 0; }
+.tf-tg-senden button.link { padding: 8px 4px; border: 0; background: none; color: #12695d; font-weight: 600; cursor: pointer; }
 .tf-tz-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .tf-tz .tf-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 .tf-tz blockquote { margin: 8px 0 4px; }
@@ -940,4 +952,9 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 @media (max-width: 760px) {
   .tf-tg-zeiten button:not(.link) { flex: 1 1 auto; justify-content: center; min-height: 44px; padding: 8px 10px; white-space: nowrap; }
   .tf-tg-zeiten button:not(.link) svg { display: none; }
+  .tf-tg-senden .primary { flex: 1 1 auto; justify-content: center; }
+  /* „Zurückziehen“ unter den Satz, damit er nicht in schmale Zeilen zerfällt */
+  #tf-terminlink { flex-wrap: wrap; }
+  #tf-terminlink > span { flex: 1 1 calc(100% - 30px); }
+  #tf-terminlink > form { margin-left: 26px; }
 }
