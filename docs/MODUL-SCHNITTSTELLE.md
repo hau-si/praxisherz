@@ -651,6 +651,12 @@ nur mündlich Bestätigtes wird also noch einmal gefragt. Die Meldungen übernim
   Info `praxisherz-anfrage-v1|v2` und Zusatzdaten = Info ohne Kennung; Fassung 2 ab Plugin 0.9.0. Nach einem Schlüsselwechsel werden noch liegende Pakete mit dem
   alten Schlüssel verworfen (kein alter geheimer Teil mehr, seit Fragebogen beta.65/Homepage beta.40). Die Online-Anfrage nimmt nur das Paket
   mit der Liste `anliegen` an (Plugin ab 0.8.0).
+- **Feste Längen (Plugin ab 0.15.0):** Online-Anfrage und Bewerbung füllen den Klartext mit dem Feld `fuell` (Leerzeichen) auf 8192, 16384 oder 19968 Byte auf;
+  `Anfragen::entschluesseln` entfernt es.
+- **Unterschrift jeder Übertragung an WordPress (Plugin ab 0.15.0):** zusätzlich zum HMAC (`X-Praxisherz-Signatur`) der Kopf `X-Praxisherz-Unterschrift` = Ed25519 (Hex) über
+  `praxisherz-uebertragung-v1\n<hinweise|anfragen|bewerbungen|plugin>\n<Zeit>\n<Körper>` mit dem Signaturschlüssel des Praxisservers. Das Plugin verlangt ihn, sobald es den Schlüssel
+  gemerkt hat (nur aus einer damit unterschriebenen Übertragung). Die Antworten auf `anfragen` und `bewerbungen` enthalten `schluessel` = SHA-256 (Hex) des dort gespeicherten öffentlichen
+  Schlüssels (Base64-Text; '' = keiner) und `signatur` = `bekannt|fehlt`; `Homepage::schluesselPruefen` vergleicht und überträgt bei Abweichung neu.
 
 ### Schon Festgelegtes nur bestätigen (Bausteinfelder `bekannt` und `thema`)
 

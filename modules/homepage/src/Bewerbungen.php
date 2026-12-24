@@ -248,6 +248,7 @@ final class Bewerbungen {
                 Speicher::setzen('bewerbung_quittung', (string)json_encode($quittung));
             }
         }
+        Homepage::schluesselPruefen($k, 'bewerbung', $antwort);
         return self::festhalten(true, '', $neu, $verworfen);
     }
 

@@ -4,7 +4,8 @@ namespace PraxisherzHomepage;
 
 /**
  * Verbindung zur WordPress-Homepage: Adresse und Schlüssel (vom Plugin „Praxisherz-Hinweise“ erzeugt, hier verschlüsselt gespeichert),
- * Übertragung aller eingeschalteten Mitteilungen als JSON mit HMAC-SHA256-Unterschrift und Zeitstempel (Schutz vor Wiederholung).
+ * Übertragung aller eingeschalteten Mitteilungen als JSON mit HMAC-SHA256-Unterschrift und Zeitstempel (Schutz vor Wiederholung), dazu
+ * eine Unterschrift mit dem Signaturschlüssel dieses Praxisservers (Ed25519; das Plugin verlangt sie, sobald es den Schlüssel kennt).
  * Der Praxisserver schickt nur; die Homepage muss den Server nicht erreichen können.
  */
 final class Homepage {
@@ -53,10 +54,9 @@ final class Homepage {
         self::vergessen();
     }
 
-    /** Was nur zur bisherigen Homepage gehört: Platz des Kastens (die nächste meldet ihren eigenen, einmalige Übernahme) und Stand des Plugins. */
+    /** Was nur zur bisherigen Homepage gehört: Platz des Kastens (die nächste meldet ihren eigenen, einmalige Übernahme), Stand des Plugins und der Schlüssel dort. */
     private static function vergessen(): void {
-        Speicher::setzen('kasten', '');
-        Speicher::setzen('plugin_wp', '');
+        foreach (['kasten', 'plugin_wp', 'schluessel_dort', 'schluessel_versuch', 'schluessel_fremd'] as $n) Speicher::setzen($n, '');
     }
 
     /** Letzte Übertragung: ['zeit' => int, 'ok' => bool, 'meldung' => string, 'anzahl' => int] oder null. */
@@ -100,21 +100,19 @@ final class Homepage {
             return self::festhalten(false, 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte neu eintragen (Einstellungen → Verbindung).', 0);
         }
         $hinweise = array_merge(Mitteilungen::fuerHomepage(), Zeiten::fuerHomepage($k));   // eigene und automatische aus Praxis → Öffnungszeiten
+        $anfrage = Anfragen::fuerHomepage($k);
+        $stellen = Bewerbungen::fuerHomepage($k);
         for ($versuch = 0; ; $versuch++) {
             $zeit = self::zeit();
             // Öffnungszeiten-Karte (Kurzcode [praxisherz_oeffnungszeiten]); fehlt sie, bleibt die Karte auf der Homepage leer.
             // Bewertung (ab Plugin 0.6.0): Link zur anonymen Praxisbewertung aus dem Modul Fragebogen, Knopf und Kurzcode [praxisherz_bewertung].
             // Online-Anfrage (Formular und schwebender Knopf): öffentlicher Schlüssel und Einstellungen; fehlt der Eintrag, ist das Formular aus.
-            $koerper = (string)json_encode(['format' => 1, 'zeit' => $zeit, 'hinweise' => $hinweise, 'oeffnung' => Oeffnung::fuerHomepage($k), 'urlaube' => Oeffnung::urlaubeFuerHomepage($k), 'anfrage' => Anfragen::fuerHomepage($k), 'bewertung' => Bewertung::fuerHomepage(),
-                'stellen' => Bewerbungen::fuerHomepage($k),   // offene Stellen aus dem Modul Personal (ab Plugin 0.11.0: Kurzcode [praxisherz_stellen] mit Bewerbungsformular)
+            $koerper = (string)json_encode(['format' => 1, 'zeit' => $zeit, 'hinweise' => $hinweise, 'oeffnung' => Oeffnung::fuerHomepage($k), 'urlaube' => Oeffnung::urlaubeFuerHomepage($k), 'anfrage' => $anfrage, 'bewertung' => Bewertung::fuerHomepage(),
+                'stellen' => $stellen,   // offene Stellen aus dem Modul Personal (ab Plugin 0.11.0: Kurzcode [praxisherz_stellen] mit Bewerbungsformular)
                 'signatur' => self::signaturPaar($k)[1]]   // öffentlicher Signaturschlüssel für Plugin-Updates (ab Plugin 0.7.0; das Plugin merkt sich den ersten)
                 + Texte::fuerHomepage(),   // Texte, Urlaubsliste und Platz des Kastens (ab Plugin 0.12.0; ältere übergehen sie)
                 JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . self::ROUTE, $koerper, [
-                'Content-Type: application/json; charset=utf-8',
-                'X-Praxisherz-Zeit: ' . $zeit,
-                'X-Praxisherz-Signatur: ' . self::signatur($geheim, $zeit, $koerper),
-            ]);
+            [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . self::ROUTE, $koerper, self::kopf($k, $geheim, self::ROUTE, $zeit, $koerper));
             $j = json_decode($antwort, true);
             // Uhr des Praxisservers weicht von der Homepage ab: Versatz merken und einmal mit der Zeit der Homepage erneut schicken.
             if (self::versatzLernen() && $versuch === 0 && self::uhrAbgelehnt($code, $j)) continue;
@@ -123,6 +121,7 @@ final class Homepage {
         if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) {
             Speicher::setzen('ausstehend', '0');
             Zeiten::uebertragenMerken($k);
+            self::schluesselMerken($j['schluessel'] ?? null, ['anfrage' => self::pruefwert($anfrage['schluessel'] ?? ''), 'bewerbung' => self::pruefwert($stellen['schluessel'] ?? '')]);
             Texte::kastenUebernehmen($j['kasten'] ?? null);   // bisher in WordPress eingestellter Platz des Kastens (einmalig)
             // Wurde das Plugin eben erneuert, gleich noch einmal übertragen: Die alte Fassung hat neue Einstellungen (z. B. den Link zur
             // Terminbuchung ab Plugin 0.8.0) beim Speichern verworfen, die neue übernimmt sie.
@@ -151,9 +150,7 @@ final class Homepage {
         for ($versuch = 0; ; $versuch++) {
             $zeit = self::zeit();
             $koerper = (string)json_encode(['zeit' => $zeit] + $daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . $route, $koerper, [
-                'Content-Type: application/json; charset=utf-8', 'X-Praxisherz-Zeit: ' . $zeit, 'X-Praxisherz-Signatur: ' . self::signatur($geheim, $zeit, $koerper),
-            ], 4 * 1024 * 1024);
+            [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . $route, $koerper, self::kopf($k, $geheim, $route, $zeit, $koerper), 4 * 1024 * 1024);
             $j = json_decode($antwort, true);
             if (self::versatzLernen() && $versuch === 0 && self::uhrAbgelehnt($code, $j)) continue;
             break;
@@ -221,6 +218,70 @@ final class Homepage {
     /** Unterschrift wie im Plugin: HMAC-SHA256 über „Zeit\nKörper“ mit dem Schlüssel (64 Hexzeichen) als Text. */
     public static function signatur(string $geheim, int $zeit, string $koerper): string {
         return hash_hmac('sha256', $zeit . "\n" . $koerper, $geheim);
+    }
+
+    /**
+     * Kopfzeilen einer Übertragung: Zeit, HMAC und die Unterschrift mit dem Signaturschlüssel über „praxisherz-uebertragung-v1\nRoute\nZeit\nKörper“
+     * (Route = letzter Teil, gleich praxisherz_hinweise_unterschrieben im Plugin; Plugins vor 0.15.0 übergehen sie). @return list<string>
+     */
+    private static function kopf(\PraxisherzModul $k, string $geheim, string $route, int $zeit, string $koerper): array {
+        $text = "praxisherz-uebertragung-v1\n" . basename($route) . "\n" . $zeit . "\n" . $koerper;
+        return ['Content-Type: application/json; charset=utf-8', 'X-Praxisherz-Zeit: ' . $zeit, 'X-Praxisherz-Signatur: ' . self::signatur($geheim, $zeit, $koerper),
+            'X-Praxisherz-Unterschrift: ' . bin2hex(sodium_crypto_sign_detached($text, self::signaturPaar($k)[0]))];
+    }
+
+    // ---- Öffentliche Schlüssel auf der Homepage (ab Plugin 0.15.0) ----------------------------------------------------------
+
+    /** Schlüssel, die nur neu übertragen werden müssen, höchstens so oft (Sekunden): Jede Übertragung leert den Seitencache der Homepage. */
+    private const SCHLUESSEL_PAUSE = 900;
+
+    /** Wofür die Schlüssel auf der Homepage gelten. */
+    public const SCHLUESSEL = ['anfrage' => 'die Online-Anfrage', 'bewerbung' => 'Bewerbungen'];
+
+    /** Prüfwert eines öffentlichen Schlüssels (Base64), '' = keiner; gleich praxisherz_hinweise_pruefwert im Plugin. */
+    public static function pruefwert(string $oeffentlich): string { return $oeffentlich === '' ? '' : hash('sha256', $oeffentlich); }
+
+    /** Nach einer Übertragung festhalten, welche Schlüssel jetzt dort stehen ('' = hat das Plugin nicht übernommen oder ist aus). Ältere Plugins melden nichts. */
+    private static function schluesselMerken(mixed $gemeldet, array $gesendet): void {
+        if (!is_array($gemeldet)) return;
+        foreach ($gesendet as $was => $wert) if (($gemeldet[$was] ?? '') === '') $gesendet[$was] = '';
+        Speicher::setzen('schluessel_dort', (string)json_encode($gesendet));
+    }
+
+    /**
+     * Nach dem Abholen (jede Minute): Steht auf der Homepage noch der Schlüssel, den dieser Praxisserver übertragen hat? Ein fremder wird gemeldet,
+     * bis ein Admin die Meldung schließt, und sofort ersetzt. Fehlt der Schlüssel oder in WordPress der Signaturschlüssel („neu lernen“), wird
+     * nur neu übertragen. $was = anfrage | bewerbung; $antwort = Antwort des Plugins (vor 0.15.0 ohne Prüfwert: nichts zu tun).
+     */
+    public static function schluesselPruefen(\PraxisherzModul $k, string $was, array $antwort): void {
+        $ist = $antwort['schluessel'] ?? null;
+        if (!is_string($ist)) return;
+        $eigen = self::pruefwert(Speicher::wert($was . '_oeffentlich'));
+        $soll = json_decode(Speicher::wert('schluessel_dort'), true)[$was] ?? $eigen;
+        $passt = $ist === $soll && ($soll === '' || $soll === $eigen);
+        if ($passt && ($antwort['signatur'] ?? '') !== 'fehlt') return;
+        if ($ist !== '' && $ist !== $soll && $ist !== $eigen) {
+            $alt = self::schluesselFremd();
+            Speicher::setzen('schluessel_fremd', (string)json_encode(['zeit' => time(), 'seit' => $alt['seit'] ?? time(), 'was' => array_values(array_unique([...($alt['was'] ?? []), $was]))]));
+            error_log('homepage: fremder Schlüssel auf der Homepage (' . $was . '), übertrage neu');
+        } elseif (abs(time() - (int)Speicher::wert('schluessel_versuch', '0')) < self::SCHLUESSEL_PAUSE) return;
+        Speicher::setzen('schluessel_versuch', (string)time());
+        self::uebertragen($k);
+    }
+
+    /** Gemeldeter fremder Schlüssel: ['zeit' => zuletzt, 'seit' => zuerst, 'was' => list<anfrage|bewerbung>] oder null. */
+    public static function schluesselFremd(): ?array {
+        $s = json_decode(Speicher::wert('schluessel_fremd'), true);
+        return is_array($s) && is_array($s['was'] ?? null) && $s['was'] ? $s : null;
+    }
+
+    public static function schluesselGesehen(): void { Speicher::setzen('schluessel_fremd', ''); }
+
+    /** Für Admins in Seitenleiste und Startseite: Auf der Homepage stand ein fremder Schlüssel. */
+    public static function schluesselHinweise(string $base): array {
+        $s = self::schluesselFremd();
+        return $s ? [['titel' => 'Homepage: fremder Schlüssel', 'text' => 'Am ' . date('d.m. \\u\\m H:i', (int)$s['zeit']) . ' Uhr stand dort ein Schlüssel, der nicht von diesem Praxisserver ist; Praxisherz ersetzt ihn. Bitte prüfen',
+            'marke' => 'prüfen', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einrichtung#verbindung']] : [];
     }
 
     private static function festhalten(bool $ok, string $meldung, int $anzahl): array {
@@ -339,7 +400,7 @@ final class Homepage {
     }
 
     /**
-     * Signaturschlüssel dieses Praxisservers für Plugin-Updates (Ed25519); entsteht beim ersten Gebrauch von selbst.
+     * Signaturschlüssel dieses Praxisservers für jede Übertragung und für Plugin-Updates (Ed25519); entsteht beim ersten Gebrauch von selbst.
      * Der geheime Teil liegt verschlüsselt (Zweck „plugin-signatur“) im Modul und verlässt den Server nie.
      * @return array{0:string,1:string} geheimer Schlüssel (roh), öffentlicher Schlüssel (64 Hex-Zeichen)
      */

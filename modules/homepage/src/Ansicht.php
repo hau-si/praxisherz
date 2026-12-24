@@ -14,7 +14,7 @@ final class Ansicht {
     private const MELDUNGEN = [
         'angelegt' => 'Mitteilung angelegt.', 'ki' => 'Entwurf der KI gespeichert – noch ausgeschaltet. Bitte prüfen, Zeitraum und Ort einstellen und dann einschalten.', 'gespeichert' => 'Gespeichert.', 'zeiten' => 'Einstellungen für die automatischen Mitteilungen gespeichert.', 'an' => 'Eingeschaltet.', 'aus' => 'Ausgeschaltet.', 'geloescht' => 'Mitteilung gelöscht.',
         'uebertragen' => 'An die Homepage übertragen.', 'bewertung' => 'Bewertung gespeichert und übertragen.',
-        'eingerichtet' => 'Verbindung gespeichert.', 'getrennt' => 'Verbindung zur Homepage getrennt.',
+        'eingerichtet' => 'Verbindung gespeichert.', 'getrennt' => 'Verbindung zur Homepage getrennt.', 'schluessel' => 'Meldung geschlossen.',
         'anfrage' => 'Online-Anfrage gespeichert und an die Homepage übertragen.',
         'texte' => 'Gespeichert.', 'texte-recht' => 'Gespeichert. Bitte lassen Sie den geänderten Einwilligungstext rechtlich prüfen.',
         'google' => 'Einstellung für die Google-Beiträge gespeichert.',
@@ -321,7 +321,7 @@ final class Ansicht {
         $url = Homepage::adresse();
         $hatSchluessel = Speicher::wert('schluessel') !== '';
         $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einstellungen') . $meldung . self::status(false);
-        $v = '<section class="card" id="verbindung" data-symbol="link"><h2>Verbindung zur Homepage ' . \PraxisherzModul::hilfe('Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.') . '</h2>'
+        $v = self::schluesselFremd() . '<section class="card" id="verbindung" data-symbol="link"><h2>Verbindung zur Homepage ' . \PraxisherzModul::hilfe('Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.') . '</h2>'
             . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" autocomplete="off">' . self::csrfFeld()
             . '<label for="e-url">Adresse der Homepage</label><input id="e-url" name="url" inputmode="url" maxlength="200" value="' . self::h($url !== '' ? $url : (string)(self::$internet['homepage'] ?? '')) . '" placeholder="https://www.praxis-beispiel.example.org" required>'
             . '<label for="e-schluessel">Schlüssel aus WordPress <span class="muted">(Einstellungen → Praxisherz-Hinweise)</span></label>'
@@ -402,6 +402,19 @@ final class Ansicht {
             . '<div class="hp-text"><label for="tx-lage">Lage</label><select id="tx-lage" name="lage">';
         foreach (Texte::LAGEN as $w => $t) $o .= '<option value="' . $w . '"' . ($k['lage'] === $w ? ' selected' : '') . '>' . self::h($t) . '</option>';
         return $o . '</select></div></div>';
+    }
+
+    /** Rote Meldung, solange ein fremder Schlüssel auf der Homepage nicht als geprüft bestätigt ist. */
+    private static function schluesselFremd(): string {
+        $s = Homepage::schluesselFremd();
+        if (!$s) return '';
+        $zeit = static fn(int $t): string => date('d.m.Y, H:i', $t) . ' Uhr';
+        return '<section class="card" id="schluessel-fremd" data-symbol="warnung"><h2>Fremder Schlüssel auf der Homepage</h2>'
+            . '<p class="error">Auf der Homepage stand ' . self::h($s['seit'] === $s['zeit'] ? 'am ' . $zeit((int)$s['zeit']) : 'zwischen ' . $zeit((int)$s['seit']) . ' und ' . $zeit((int)$s['zeit']))
+            . ' ein Schlüssel für ' . self::h(implode(' und ', array_intersect_key(Homepage::SCHLUESSEL, array_flip($s['was'])))) . ', der nicht von diesem Praxisserver ist. Praxisherz überträgt den eigenen sofort wieder.</p>'
+            . '<p>Was in dieser Zeit abgeschickt wurde, kann die Praxis nicht lesen; möglicherweise konnte es jemand anderes. Harmlos ist die Meldung, wenn eine Sicherung zurückgespielt oder der Praxisserver neu aufgesetzt wurde. '
+            . 'Sonst bitte: in WordPress die Benutzerkonten prüfen und die Passwörter ändern (auch beim Anbieter des Webspaces), danach dort unter Einstellungen → Praxisherz-Hinweise „Neuen Schlüssel erzeugen“ und ihn hier eintragen.</p>'
+            . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '">' . self::csrfFeld() . '<button name="aktion" value="schluessel-gesehen" class="secondary">Geprüft, Meldung schließen</button></form></section>';
     }
 
     /** Stand des Plugins in WordPress: automatisch aktuell, veraltet (von Hand ersetzen) oder unbekannt. */

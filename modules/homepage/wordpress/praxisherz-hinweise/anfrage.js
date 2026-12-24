@@ -46,6 +46,18 @@
     return u;
   }
 
+  /**
+   * Feste Längen des Klartexts in Byte: Die Länge des Geheimtexts soll nicht verraten, was oder wie viel jemand schreibt. Die letzte Stufe ist das
+   * Größte, was das Plugin annimmt (20000 Byte mit dem GCM-Etikett).
+   */
+  var STUFEN = [8192, 16384, 19968];
+  /** Daten als JSON in Byte, mit dem Feld „fuell“ auf die nächste Stufe aufgefüllt (gezählt in Byte, nicht in Zeichen); der Praxisserver entfernt es. */
+  function auffuellen(daten, stufen) {
+    var leer = kodierer.encode(JSON.stringify(Object.assign({}, daten, {fuell: ''}))).length;
+    var ziel = stufen.filter(function (s) { return s >= leer; })[0];
+    return kodierer.encode(JSON.stringify(ziel ? Object.assign({}, daten, {fuell: ' '.repeat(ziel - leer)}) : daten));
+  }
+
   /** Fassung 2: Schlüssel „PHQ1“ + X25519 (32) + ML-KEM-768 (1184); liefert {v:2, epk, kem, iv, ct}. Gleich wie im Briefkasten (formular.js). */
   async function verschluesseln2(daten, schluessel, info2) {
     var s = krypto.subtle;
@@ -63,7 +75,7 @@
     var hk = await s.importKey('raw', ikm, 'HKDF', false, ['deriveKey']);
     var aes = await s.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: salz, info: kodierer.encode(info2 || INFO2)}, hk, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
     var iv = krypto.getRandomValues(new Uint8Array(12));
-    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(info2 || INFO2)}, aes, kodierer.encode(JSON.stringify(daten)));
+    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(info2 || INFO2)}, aes, auffuellen(daten, STUFEN));
     ikm.fill(0); xGeheim.fill(0); paar.sk.fill(0);
     return {v: 2, epk: b64(paar.pk), kem: b64(k.cipherText), iv: b64(iv), ct: b64(ct)};
   }
@@ -81,7 +93,7 @@
     var hk = await s.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
     var aes = await s.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: epk, info: kodierer.encode(info)}, hk, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
     var iv = krypto.getRandomValues(new Uint8Array(12));
-    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(info)}, aes, kodierer.encode(JSON.stringify(daten)));
+    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(info)}, aes, auffuellen(daten, STUFEN));
     return {v: 1, epk: b64(epk), iv: b64(iv), ct: b64(ct)};
   }
 
@@ -241,6 +253,17 @@
     }
   }
 
+  /** So lange nach dem Absenden bleiben Name, Geburtsdatum und Telefon für ein weiteres Anliegen stehen (Millisekunden). */
+  var VERGESSEN_NACH = 120000;
+
+  /** Der Server gibt die Formulare gesperrt aus; erst wenn das Skript das Absenden übernommen hat, lassen sie sich ausfüllen. */
+  function freigeben(box, form, knopf) {
+    var sperre = form.querySelector('.ph-af-sperre');
+    if (sperre) sperre.disabled = false;
+    box.querySelectorAll('input[name="art"]').forEach(function (c) { c.disabled = false; });
+    knopf.disabled = false;
+  }
+
   function einrichten(box) {
     urlaubZeigen(box);
     var form = box.querySelector('form.ph-af');
@@ -282,6 +305,17 @@
       form.querySelectorAll('.ph-af-wahl').forEach(function (w) { var r = w.querySelector('input[type="radio"]'); if (r) r.checked = true; });
     };
     umschalten();
+    // Alles vergessen, auch Name, Geburtsdatum und Telefon.
+    var uhr = null;
+    var vergessen = function () {
+      clearTimeout(uhr);
+      anliegenLeeren();
+      form.reset();
+      fertig.hidden = true;
+      fertig.querySelector('.ph-af-nummer').textContent = '';
+      status.textContent = '';
+      umschalten();
+    };
 
     // Ticket und Rechenaufgabe beim ersten Antippen holen bzw. rechnen (läuft, während das Formular ausgefüllt wird).
     var vorbereiten = function () {
@@ -315,6 +349,8 @@
         fertig.hidden = false;
         umschalten();
         fertig.focus();
+        clearTimeout(uhr);
+        uhr = setTimeout(vergessen, VERGESSEN_NACH);
       } catch (err) {
         status.textContent = err.message;
       } finally {
@@ -324,14 +360,17 @@
       }
     });
     box.querySelector('.ph-af-neu').addEventListener('click', function () {
+      clearTimeout(uhr);
       fertig.hidden = true;
       umschalten();
       var k = box.querySelector('.ph-af-kachel input');
       if (k) k.focus();
     });
-    // Fenster geschlossen: alles vergessen (die Angaben bleiben nur, solange das Fenster offen ist).
+    // Fenster geschlossen oder Seite verlassen: alles vergessen (sonst stünden die Angaben nach „Zurück“ noch da, auch für die nächste Person).
     var fenster = box.closest('dialog');
-    if (fenster) fenster.addEventListener('close', function () { anliegenLeeren(); form.reset(); fertig.hidden = true; status.textContent = ''; umschalten(); });
+    if (fenster) fenster.addEventListener('close', vergessen);
+    window.addEventListener('pagehide', vergessen);
+    freigeben(box, form, knopf);
   }
 
 
@@ -515,6 +554,8 @@
         ticket = null;
       }
     });
+    window.addEventListener('pagehide', function () { form.reset(); liste.textContent = ''; liste.hidden = true; });
+    freigeben(box, form, knopf);
   }
 
   function start() {
@@ -531,7 +572,7 @@
     }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
+  if (typeof module === 'object' && module.exports) module.exports = {urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, auffuellen: auffuellen, STUFEN: STUFEN, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

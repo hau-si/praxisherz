@@ -103,7 +103,7 @@ Texte::speichern('oeffnung', ['t' => ['oe_offen' => '']]);
 // Sätze um Vorgangsnummer, weiteres Anliegen, Verschlüsselung und Stellen
 update_option('praxisherz_texte', praxisherz_texte_bereinigen(['af_schloss' => '', 'af_nummer' => 'Deine Nummer:', 'af_weiter' => 'Noch etwas', 'af_weiter_klein' => '', 'af_ohne_skript' => 'Ruf uns an.', 'st_kontakt' => 'Frag nach', 'st_alle' => 'Zur Liste']));
 $h = praxisherz_anfrage_knopf();
-check(str_contains($h, '<p>Deine Nummer: <b class="ph-af-nummer">') && str_contains($h, 'class="ph-af-neu">Noch etwas</button>') && str_contains($h, '<noscript><p>Ruf uns an.</p>') && !str_contains($h, 'ph-af-schloss') && !str_contains($h, 'ph-af-klein"'), 'weitere Sätze der Anfrage');
+check(str_contains($h, '<p>Deine Nummer: <b class="ph-af-nummer">') && str_contains($h, 'class="ph-af-neu">Noch etwas</button>') && str_contains($h, '<noscript><p class="ph-af-ohne">Ruf uns an.</p>') && !str_contains($h, 'ph-af-schloss') && !str_contains($h, 'ph-af-klein"'), 'weitere Sätze der Anfrage');
 foreach (['remove_query_arg' => '"/stellen"', 'add_query_arg' => '"/stellen?ph_stelle=" . $a[1]'] as $f => $r) if (!function_exists($f)) eval("function $f(...\$a) { return $r; }");
 update_option('praxisherz_stellen', praxisherz_stellen_bereinigen(['schluessel' => $schl, 'stellen' => [['id' => 7, 'titel' => 'MFA', 'kontakt' => 'Erika Beispiel']]]));
 $_GET['ph_stelle'] = '7';
