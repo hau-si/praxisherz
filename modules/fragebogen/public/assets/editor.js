@@ -748,10 +748,10 @@
       if (b.arzt && b.optionen) {
         var ak = el('div', 'fb-felder breit');
         ak.appendChild(el('span', 'fb-felder-titel', 'Bei diesen Antworten:'));
-        b.optionen.forEach(function (o) { ak.appendChild(haken(o.text, o.arzt, function (v) { if (v) o.arzt = true; else { delete o.arzt; delete o.still; } })); });
+        b.optionen.forEach(function (o) { ak.appendChild(haken(o.text, o.arzt, function (v) { if (v) o.arzt = true; else { delete o.arzt; delete o.still; } zeichnen(); })); });
         kArzt.innen.appendChild(ak);
         if (b.arzt === 'warnzeichen' && daten.stopptypen.indexOf(b.typ) >= 0) {
-          var as = el('div', 'fb-felder breit');
+          var as = el('div', 'fb-felder breit fb-still');
           as.appendChild(el('span', 'fb-felder-titel', 'Davon nur als Hinweis, ohne Warnung beim Patienten:'));
           b.optionen.forEach(function (o) { if (o.arzt) as.appendChild(haken(o.text, o.still, function (v) { if (v) o.still = true; else delete o.still; })); });
           if (as.childNodes.length > 1) kArzt.innen.appendChild(as);
