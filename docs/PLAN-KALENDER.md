@@ -75,6 +75,7 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
 - **„Wir liegen zurück“ – gebaut:** Verzug von heute eintragen, alle sehen ihn, eine neutrale SMS auf Knopfdruck an alle, die noch kommen; wer keine bekommt, steht zum Anrufen da. Überholte SMS (geändert, aufgeholt, zu spät) gehen nicht mehr hinaus.
 - **Absage-Link für Termine des Teams – gebaut:** gleiche Absage-Seite, gleiche Regeln, auch bei ausgeschalteter Online-Buchung (Plugin ab 0.17.0). Vorgabe an, sobald Homepage und SMS verbunden sind.
 - **Namen ausblenden – gebaut:** Auge in Tag und Woche, gilt je Tab, auch nach dem Neuladen.
+- **Bedienung durchgesehen:** Meldungen nennen Tag und Uhrzeit der Sperre, eine vergessene Bestätigung bei „Luft“ wird gezeigt statt übersehen, „Wir liegen zurück“ klappt über der Liste auf, die Woche passt in jeder Breite.
 - **Noch nicht:** Verschieben durch Patienten, weitere Terminarten online, Buchen am Telefonmenü, Serien, Räume, Warteliste, Übergabe aus Recall und Sono, Erinnerungen, mehrere Termine auf einem Zettel.
 - **Offen:** Das Modul Terminzettel nimmt keine Aufträge anderer Module an. Zettel des Kalenders haben deshalb kein Logo, keinen QR-Code und keine eigene Gestaltung.
 
