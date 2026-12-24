@@ -133,7 +133,8 @@ func telMenue(t *trayZustand) bool {
 	telStand.Lock()
 	aktiv, favoriten, taste, hoerer := telStand.aktiv, append([]Favorit(nil), telStand.favoriten...), telStand.hotkey, telStand.hoerer
 	telStand.Unlock()
-	if !aktiv {
+	hilfe := notrufMenue()
+	if !aktiv && len(hilfe) == 0 {
 		return false
 	}
 	menue, _, _ := pCreatePopupMenu.Call()
@@ -149,25 +150,34 @@ func telMenue(t *trayZustand) bool {
 		pAppendMenuW.Call(menue, flags, id, uintptr(unsafe.Pointer(w16(strings.ReplaceAll(text, "&", "&&")))))
 	}
 	trenner := func() { pAppendMenuW.Call(menue, 0x800, 0, 0) }
-	if hoerer {
-		zeile(4, "Telefon öffnen", false)
+	for i, text := range hilfe { // Notfallruf: ganz oben
+		zeile(uintptr(5+i), text, false)
+	}
+	if len(hilfe) > 0 {
 		trenner()
 	}
-	zeile(3, "Name oder Nummer wählen …", false)
-	trenner()
-	ablage, ok := nummerAusText(zwischenablage())
-	if ok {
-		zeile(2, "Aus der Zwischenablage wählen: "+ablage, false)
-	} else {
-		zeile(0, "Zwischenablage: keine Telefonnummer", true)
-	}
-	if len(favoriten) > 0 {
-		trenner()
-		for i, f := range favoriten {
-			zeile(uintptr(100+i), f.Name+"\t"+f.Nummer, false)
+	ablage := ""
+	if aktiv {
+		if hoerer {
+			zeile(4, "Telefon öffnen", false)
+			trenner()
 		}
+		zeile(3, "Name oder Nummer wählen …", false)
+		trenner()
+		var ok bool
+		if ablage, ok = nummerAusText(zwischenablage()); ok {
+			zeile(2, "Aus der Zwischenablage wählen: "+ablage, false)
+		} else {
+			zeile(0, "Zwischenablage: keine Telefonnummer", true)
+		}
+		if len(favoriten) > 0 {
+			trenner()
+			for i, f := range favoriten {
+				zeile(uintptr(100+i), f.Name+"\t"+f.Nummer, false)
+			}
+		}
+		trenner()
 	}
-	trenner()
 	if taste {
 		zeile(0, "Markierte Nummer wählen: Strg+Alt+W", true)
 	}
@@ -186,6 +196,10 @@ func telMenue(t *trayZustand) bool {
 				telMelden(t.hwnd, err.Error(), true)
 			}
 		}()
+	case wahl == 5:
+		notrufTun("laut")
+	case wahl == 6:
+		notrufTun("leise")
 	case wahl == 2:
 		go telWaehlenAmPC(t.hwnd, t.ordner, ablage)
 	case wahl >= 100 && int(wahl-100) < len(favoriten):

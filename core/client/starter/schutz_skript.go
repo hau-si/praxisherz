@@ -34,7 +34,8 @@ type SchutzAnsicht struct {
 	Anmelden bool
 	Stempel  bool
 	Knoepfe  bool
-	Kacheln  []SchutzKachel // Aussehen der Schaltflächen (schutz.go)
+	Kacheln  []SchutzKachel   // Aussehen der Schaltflächen (schutz.go)
+	Ruf      []SchutzRufKnopf // „Notfall“ und „Leise“ oben rechts (schutz_ruf.go); ob sie da sind und den Raum sagt „--notruf“
 }
 
 func schutzAnsicht(ordner string, jetzt time.Time) SchutzAnsicht {
@@ -43,7 +44,11 @@ func schutzAnsicht(ordner string, jetzt time.Time) SchutzAnsicht {
 		return SchutzAnsicht{}
 	}
 	t := schutzTexte(s, jetzt)
-	return SchutzAnsicht{An: true, Seit: s.Seit, Aussehen: s.Aussehen, Uhr: t.Uhr, Datum: t.Datum, Kopf: t.Kopf, Zeile: t.Zeile,
+	grund := uint32(0)
+	if s.Aussehen == "c" {
+		grund = 0x12695d // wie in den Skripten
+	}
+	return SchutzAnsicht{Ruf: schutzRufKnoepfe(grund), An: true, Seit: s.Seit, Aussehen: s.Aussehen, Uhr: t.Uhr, Datum: t.Datum, Kopf: t.Kopf, Zeile: t.Zeile,
 		Anmelden: s.Marke != "", Stempel: s.Stempel && s.Marke != "", Knoepfe: s.Knoepfe, Kacheln: schutzKacheln(s)}
 }
 

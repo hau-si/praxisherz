@@ -18,6 +18,7 @@ import re
 CORE_ROOT = '/opt/praxisherz/core/current'
 MODULE_ROOT = '/opt/praxisherz/{id}/current'
 CORE_SOCKET = '/run/praxisherz/core/web.sock'
+NOTRUF_ORDNER = '/run/praxisherz/core/notruf'   # Stand-Datei des Notfallrufs (Notruf::$ordner)
 CA_DIR = '/etc/praxisherz/ca'
 HOST = re.compile(r'^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$')
 FORWARD = (('benutzer', 'Benutzer'), ('name', 'Name'), ('rolle', 'Rolle'), ('rechte', 'Rechte'), ('csrf', 'Csrf'), ('bestaetigt', 'Bestaetigt'),
@@ -227,7 +228,16 @@ def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
            '        add_header Strict-Transport-Security "max-age=31536000" always;', '        add_header Cache-Control $praxisherz_feste_dateien;',
            '        # Nur feste Dateien (CSS, Skripte, Symbole) gepackt; Seiten und JSON mit Sitzungsmarken bleiben ungepackt (kein BREACH).',
            '        gzip on;', '        gzip_types text/css application/javascript text/javascript image/svg+xml;', '        gzip_min_length 1024;',
-           '        gzip_comp_level 6;', '        gzip_vary on;', '    }', '']
+           '        gzip_comp_level 6;', '        gzip_vary on;', '    }', '',
+           '    # Notfallruf: Jede offene Seite fragt alle 1,5 Sekunden, ob sich etwas geändert hat – eine Datei mit wenigen Zeichen, ohne PHP. Der Name ist',
+           '    # geheim (32 Hex), der Inhalt ohne Aussage. Fehlt die Datei (Neustart), antwortet einmal die Basis und legt sie neu an.',
+           '    location ~ "^/notruf-stand/([0-9a-f]{32})$" {', '        limit_except GET { deny all; }', f'        alias {NOTRUF_ORDNER}/$1;', '        default_type text/plain;',
+           '        log_not_found off;',
+           '        add_header Cache-Control no-store always;', '        add_header X-Content-Type-Options nosniff always;',
+           '        add_header Strict-Transport-Security "max-age=31536000" always;',
+           '        error_page 403 404 = @notruf_stand;', '    }',
+           '    location @notruf_stand {'] + _fastcgi_common() + [
+           f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '']
     for m in registry.get('modules', []):
         if m.get('web'):
             out += _module(m) + ['']

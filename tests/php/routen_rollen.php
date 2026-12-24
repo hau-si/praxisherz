@@ -51,6 +51,8 @@ const ROUTEN = [
     '/agent/ergebnis' => [['POST', '/agent/ergebnis', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/zertifikat' => [['POST', '/agent/zertifikat', K_SCHLUESSEL, ['niemand' => 401]]],
     '/starter-arbeitsplatz' => [['POST', '/starter-arbeitsplatz', K_SCHLUESSEL, ['niemand' => 401]], ['GET', '/starter-arbeitsplatz', K_SCHLUESSEL, ['niemand' => 405]]],
+    '/starter-notruf' => [['POST', '/starter-notruf', K_SCHLUESSEL, ['niemand' => 401]], ['GET', '/starter-notruf', K_SCHLUESSEL, ['niemand' => 405]]],
+    '#^/notruf-stand/([0-9a-f]{32})$#D' => [['GET', '/notruf-stand/' . HEX32, K_SCHLUESSEL, ['niemand' => 404]]],
     '#^/agent/programm/(praxisherz-starter-[a-z0-9-]+(?:\.exe)?)$#D' => [['GET', '/agent/programm/praxisherz-starter-windows-amd64.exe', K_SCHLUESSEL, ['niemand' => 401]]],
     '#^/_auth/([a-z][a-z0-9-]{1,28})$#D' => [['GET', '/_auth/kasse', K_SCHLUESSEL, ['niemand' => 401]]],
     '/.well-known/openid-configuration' => [['GET', '/.well-known/openid-configuration', K_OFFEN, ['niemand' => 200]]],
@@ -58,6 +60,7 @@ const ROUTEN = [
     '/oidc/token' => [['POST', '/oidc/token', K_SCHLUESSEL, ['niemand' => [400, 401]]], ['GET', '/oidc/token', K_SCHLUESSEL, ['niemand' => 405]]],
     '/oidc/userinfo' => [['GET', '/oidc/userinfo', K_SCHLUESSEL, ['niemand' => 401]]],
     '/sitzung/stand' => [['GET', '/sitzung/stand', K_ANGEMELDET, ['niemand' => 401]]],
+    '/notruf' => [['GET', '/notruf', K_ANGEMELDET, ['niemand' => 401]], ['POST', '/notruf', K_ANGEMELDET, ['niemand' => 401, 'ok' => 403, 'eigene_marke' => true]]],
     // -- Seiten ohne vollständige Anmeldung --
     '/anmelden' => [['GET', '/anmelden', K_OFFEN, ['niemand' => 200]], ['POST', '/anmelden', K_OFFEN, ['niemand' => 401, 'post' => ['login' => 'niemand', 'password' => 'falsch']]]],
     '/anmelden/karte' => [['POST', '/anmelden/karte', K_OFFEN, ['niemand' => [200, 403, 404]]]],
@@ -89,6 +92,7 @@ const ROUTEN = [
     'POST /neu/gelesen' => [['POST', '/neu/gelesen', K_ANGEMELDET, ['ok' => [200, 303]]]],
     'POST /konto/hinweise' => [['POST', '/konto/hinweise', K_ANGEMELDET, ['ok' => [200, 303]]]],
     'POST /erste-schritte/ausblenden' => [['POST', '/erste-schritte/ausblenden', K_ANGEMELDET, ['ok' => [200, 303]]]],
+    'POST /notruf/hinweis' => [['POST', '/notruf/hinweis', K_ANGEMELDET, ['ok' => 303]]],
     'POST /tour/gesehen' => [['POST', '/tour/gesehen', K_ANGEMELDET, ['ok' => [204]]]],
     'GET /gesperrt' => [['GET', '/gesperrt', K_ANGEMELDET, ['ok' => 303]]],
     'GET /hilfe' => [['GET', '/hilfe', K_ANGEMELDET], ['GET', '/hilfe?suche=lizenz', K_ANGEMELDET]],
@@ -534,7 +538,7 @@ function test_admin_ohne_code_und_ohne_bestaetigung(): void {
         $p = (string)parse_url($pfad, PHP_URL_PATH);
         // Stufe „otp“: alles führt zur Code-Eingabe. Ausnahmen: die Code-Eingabe selbst, Abmelden (ohne Marke erlaubt, solange nicht
         // vollständig angemeldet), die Restzeit der Sitzung, die Uhr-Korrektur (eigener Test uhrzeit.php) und der Einstieg für OpenID Connect.
-        if (!in_array($p, ['/anmelden/code', '/anmelden/code/sms', '/abmelden', '/sitzung/stand', '/uhrzeit/korrigieren', '/uhrzeit/abgleichen', '/uhrzeit/stellen', '/oidc/authorize', '/oidc/abmelden'], true)) {
+        if (!in_array($p, ['/anmelden/code', '/anmelden/code/sms', '/abmelden', '/sitzung/stand', '/notruf', '/uhrzeit/korrigieren', '/uhrzeit/abgleichen', '/uhrzeit/stellen', '/oidc/authorize', '/oidc/abmelden'], true)) {
             $vor = rr_stand($env);
             $r = rr_anfrage($vorCode, $methode, $pfad, $zus);
             $bef->pruefe($r->status === 303 && $r->header('Location') === '/anmelden/code', 'admin-vor-code', $methode, $pfad, 'ohne Code erreichbar: ' . rr_kurz($r));

@@ -20,6 +20,8 @@ class Schriftstufen(unittest.TestCase):
             for nr, zeile in enumerate(datei.read_text(encoding='utf-8').split('\n'), 1):
                 for wert in re.findall(r'font-size: ?([0-9.]+)px', zeile):
                     zahl = float(wert)
+                    if zahl == 52 and '.nf-ort' in zeile:   # Raum im Notfallfenster: aus der Ferne lesbar
+                        continue
                     if zahl in ERLAUBT and ('mnav' in zeile or zahl > 12):
                         continue
                     with self.subTest(datei=str(datei.relative_to(WURZEL)), zeile=nr):

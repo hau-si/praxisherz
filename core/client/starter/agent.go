@@ -28,6 +28,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -168,6 +169,15 @@ type Agent struct {
 	anruf     *Anruf
 	anrufAlt  *Anruf
 	anrufEnde time.Time
+	// Notfallruf (notruf.go): zuletzt abgelegter Stand; auch die Wache schreibt ihn
+	notrufMu      sync.Mutex
+	notrufStand   string
+	notrufGesetzt bool
+	notrufDatei   notrufDatei
+	notrufGefragt time.Time    // Beginn der jüngsten Abfrage, deren Antwort gilt
+	notrufHaupt   time.Time    // letzte Antwort auf /agent/abholen
+	notrufClient  *http.Client // nur für Tests, wie notrufTest (Takt der Wache)
+	notrufTest    time.Duration
 }
 
 // Status schreibt der Agent nach status.json im Datenordner (für alle Benutzer lesbar, ohne Geheimnisse und Patientendaten);
@@ -515,8 +525,11 @@ func (a *Agent) Schritt() error {
 		SichtschutzOffen bool `json:"sichtschutz_offen"`
 		// Anruf: Das Telefon dieses Arbeitsplatzes klingelt, die Nummer passt zu Patienten bzw. am Tischtelefon gibt es Knöpfe (anruf.go).
 		Anruf *Anruf `json:"anruf"`
+		// Notruf: laufende Notfallrufe für diesen PC (notruf.go); fehlt, solange der Notfallruf aus ist.
+		Notruf *Notruf `json:"notruf"`
 	}
 	adresse, client := a.verbindung()
+	gefragt := time.Now()
 	if err := anfrage(client, http.MethodPost, adresse+"/agent/abholen", "Bearer "+a.ac.Token, body, &r); err != nil {
 		return err
 	}
@@ -527,6 +540,10 @@ func (a *Agent) Schritt() error {
 		a.karten.Oeffnen()
 	}
 	a.anrufSetzen(r.Anruf)
+	a.notrufMu.Lock()
+	a.notrufHaupt = time.Now()
+	a.notrufMu.Unlock()
+	a.notrufSetzen(r.Notruf, gefragt)
 	for _, auf := range r.Auftraege {
 		ok, text := a.ausfuehren(auf)
 		if auf.Typ == "gdt" {
@@ -1045,6 +1062,7 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 	if err := a.Plattform.Symbol(a.Programm); err != nil {
 		logError(a.Ordner, err)
 	}
+	go a.notrufWache(stop)
 	var anmeldenVersuch time.Time
 	ladenFehler := ""
 	for {

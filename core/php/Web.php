@@ -236,6 +236,9 @@ final class Web {
         if (str_starts_with($r->path, '/agent/')) return $this->agentApi($r);
         // Starterprogramm am PC (mit dem Starter-Schlüssel): einmaliger Code, mit dem der Browser seinen Arbeitsplatz erfährt.
         if ($r->path === '/starter-arbeitsplatz') return $this->starterArbeitsplatz($r);
+        // Notfallruf: Knopf und Fenster des Praxisherz-Agents (Starter-Schlüssel) und Ersatzweg für den Datei-Stand (sonst liefert ihn nginx ohne PHP).
+        if ($r->path === '/starter-notruf') return $this->starterNotruf($r);
+        if (preg_match('#^/notruf-stand/([0-9a-f]{32})$#D', $r->path, $m)) return $this->notrufStand($m[1]);
         if (preg_match('#^/_auth/([a-z][a-z0-9-]{1,28})$#D', $r->path, $m)) return $this->forward($r, $m[1]);
         // OpenID Connect: Abfragen der Dienste selbst (ohne Cookie, ohne Origin des Browsers).
         if ($this->oidc && ($r->path === '/.well-known/openid-configuration' || in_array($r->path, ['/oidc/jwks', '/oidc/token', '/oidc/userinfo'], true))) return $this->oidcApi($r);
@@ -245,6 +248,7 @@ final class Web {
         $this->token = $r->cookie(Auth::COOKIE);
         $this->kartenAbgleich($r, $this->token);
         if ($r->path === '/sitzung/stand' && $r->method === 'GET') return $this->sessionState($r);
+        if ($r->path === '/notruf') return $this->notruf($r);
         $this->session = $this->auth->session($this->token, null);
         $stage = $this->session['stage'] ?? null;
         $get = $r->method !== 'POST';
@@ -284,6 +288,7 @@ final class Web {
             'POST /konto/hinweise' => fn() => $this->saveTon($r),
             'POST /erste-schritte/ausblenden' => fn() => $this->ersteSchritteAus(),
             'POST /tour/gesehen' => fn() => $this->tourGesehen(),
+            'POST /notruf/hinweis' => fn() => $this->notrufHinweisWeg(),
             'GET /gesperrt' => fn() => $this->gesperrtSeite(),
             'GET /patient-oeffnen' => fn() => $this->patientOeffnen(),
             'GET /hilfe' => fn() => $this->hilfeUebersicht($r->get('suche', 80)),
@@ -1300,8 +1305,12 @@ final class Web {
             $auf = ($this->req?->query['einrichten'] ?? '') === '1' || $error !== null || $notice !== null;
             $fold = fn(string $id, string $titel, string $inhalt, bool $offen = false) => '<details class="fold" id="' . $id . '"' . ($offen ? ' open' : '') . '><summary><h2>' . V::h($titel) . '</h2></summary>' . $inhalt . '</details>';
             $this->bereiche()->einsammeln();
+            if (($this->req?->query['ansicht'] ?? '') === 'notruf') {
+                $seite = new NotrufSeite($this->nr(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a));
+                return Response::html(V::page('Arbeitsplätze', $seite->html(), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $this->arbeitsplatzReiter('notruf')]));
+            }
             if (($this->req?->query['ansicht'] ?? '') === 'bereiche') {
-                return Response::html(V::page('Arbeitsplätze', $this->bereicheSeite(), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $this->arbeitsplatzReiter(true)]));
+                return Response::html(V::page('Arbeitsplätze', $this->bereicheSeite(), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $this->arbeitsplatzReiter('bereiche')]));
             }
             $body = ($this->starter !== null ? $this->arbeitsplatzListe() . $this->pcZuordnungKarte() : '')
                 . ($paket !== '' ? $fold('paket', '1. Paket für jeden Arbeitsplatz (Starter, Zertifikat, Drucker)', (string)preg_replace('#^<h2 id="paket">[^<]*</h2>#', '', $paket), $auf) : '')
@@ -1309,7 +1318,7 @@ final class Web {
                 . $zertifikat
                 . $fold('hand', 'Drucker von Hand einrichten (falls das Paket nicht klappt)', $druckerBlock)
                 . '<p class="muted hilfe-zeile">Pro PC genügt ein Paket; unter Windows hält der Agent danach alles selbst aktuell.' . V::hilfe(html_entity_decode(strip_tags($lead), ENT_QUOTES, 'UTF-8')) . '</p>';
-            $werkzeuge = $this->arbeitsplatzReiter(false) . ' <a class="button secondary mit-icon" href="/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat">' . V::icon('st:herunter') . 'Zertifikat (auch Handy)</a> '
+            $werkzeuge = $this->arbeitsplatzReiter('') . ' <a class="button secondary mit-icon" href="/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat">' . V::icon('st:herunter') . 'Zertifikat (auch Handy)</a> '
                 . '<a class="button mit-icon" href="/hilfe/arbeitsplatz?einrichten=1#paket">' . V::icon('st:plus') . 'Arbeitsplatz einrichten</a>';
             return Response::html(V::page('Arbeitsplätze', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $werkzeuge]));
         }
@@ -1737,7 +1746,7 @@ final class Web {
             ->with('X-Praxisherz-Csrf', self::moduleCsrf($session['csrf'], $module))
             ->with('X-Praxisherz-Bestaetigt', (string)(int)$session['confirmed_at'])
             ->with('X-Praxisherz-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
-            ->with('X-Praxisherz-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte']) || $this->kartenBrowser($r)))
+            ->with('X-Praxisherz-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte']) || $this->kartenBrowser($r), $this->notrufRahmen($r, (string)$session['csrf'])))
             ->with('X-Praxisherz-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master() + ['internet' => (new PraxisInternet($this->db))->laden()], JSON_UNESCAPED_UNICODE)))
             ->with('X-Praxisherz-Arbeitsplatz', $this->arbeitsplatzKopf($r))
             ->with('X-Praxisherz-Karte', $this->karteKopf($r, $module));
@@ -1818,7 +1827,7 @@ final class Web {
         return Response::redirect('/konto#hinweise');
     }
 
-    private function moduleMenu(int $uid, bool $admin, string $login, int $sitzung = 0, bool $karte = false): string {
+    private function moduleMenu(int $uid, bool $admin, string $login, int $sitzung = 0, bool $karte = false, ?array $notruf = null): string {
         $apps = $meta = $rechte = [];
         foreach ($this->users->access($uid) as $id => $a) {
             if (($p = $this->modules->webPath($id)) === null) continue;
@@ -1831,6 +1840,7 @@ final class Web {
         $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'name' => (string)($ich['display'] ?? ''), 'farbe' => $this->users->farbe($uid), 'sitzung' => $sitzung, 'karte' => $karte, 'ton' => $this->tonAn($uid), 'basis' => $this->users->basisRechte($uid)] + ($rechte ? ['rechte' => $rechte] : []);
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
+        if ($notruf !== null) $out['notruf'] = $notruf;
         if (in_array('recall', $out['basis'], true)) $out['recall'] = (int)$this->db->setting('recall.zahl');
         if (in_array('hausbesuche', $out['basis'], true)) $out['hausbesuche'] = Hausbesuche::stand($this->db)['heute'];
         if ($admin) {
@@ -2438,7 +2448,7 @@ final class Web {
             . ($admin ? ' Zugang zu Modulen vergeben Sie unter <a href="/verwaltung/benutzer">Benutzer</a>, auch für sich selbst.' : ' Bitte den Admin fragen.') . '</p></section>';
         // Darunter ruhig der Rest: Einrichtung, Praxiskalender, „Team heute“ (für die Praxisleitung) und Neuigkeiten.
         $start = $this->ersteSchritte();
-        $body .= $start . ($admin && $start === '' ? $this->einrichtungKarte() : '') . $this->kalenderKarte($uid)
+        $body .= $this->notrufHinweis() . $start . ($admin && $start === '' ? $this->einrichtungKarte() : '') . $this->kalenderKarte($uid)
             // „Team heute“: füllt core.js aus dem Feld „team“ derselben Antworten; Module liefern es nur der Praxisleitung. Ohne Kacheln verborgen.
             . ($meldet ? '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' : '')
             . $this->neuKarte() . $this->tourDaten();
@@ -5141,6 +5151,122 @@ final class Web {
 
     private function ap(): Arbeitsplaetze { return $this->ap ??= new Arbeitsplaetze($this->db); }
     private function bereiche(): Bereiche { return new Bereiche($this->db); }
+    private function nr(): Notruf { return new Notruf($this->db); }
+
+    // ---- Notfallruf (Notruf.php; Einrichtung → Arbeitsplätze → Notfallruf) -----------------------------------------
+
+    /** Marke gegen fremde Seiten, für Basis- und Modulseiten gleich (Module kennen die Marke der Basis nicht). */
+    private static function notrufCsrf(string $sessionCsrf): string { return self::moduleCsrf($sessionCsrf, 'core-notruf'); }
+
+    /** Angaben für den Seitenrahmen; ein Fehler hier darf nie eine Seite aufhalten. */
+    private function notrufRahmen(?Request $r, string $sessionCsrf): ?array {
+        if ($r === null) return null;
+        try { return $this->nr()->rahmen($this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r)), self::notrufCsrf($sessionCsrf)); } catch (\Throwable) { return null; }
+    }
+
+    private function notrufStand(string $schluessel): Response {
+        $s = $this->nr()->stand($schluessel);
+        return $s === null ? new Response(404) : new Response(200, $s, [['Content-Type', 'text/plain'], ['Cache-Control', 'no-store']]);
+    }
+
+    /**
+     * Seiten von Praxisherz: GET = Lage dieses Geräts (?raeume=1 mit Räumen zur Auswahl), POST JSON {aktion, …} mit der eigenen Marke im Kopf. Jede angemeldete
+     * Person darf rufen. GET liefert die Marke mit (fremde Seiten können die Antwort nicht lesen): Wer in einem anderen Tab neu angemeldet ist, kann trotzdem rufen. Die Abfrage im Hintergrund hält die Sitzung nicht am Leben.
+     */
+    private function notruf(Request $r): Response {
+        $post = $r->method === 'POST';
+        $s = $this->auth->session($this->token, 'full', $r->header('x-praxisherz-hintergrund') !== '1');
+        if (!$s) return Response::json(['error' => 'Nicht angemeldet.'], 401);
+        if ($post && !hash_equals(self::notrufCsrf((string)$s['csrf']), $r->header('x-praxisherz-csrf'))) return Response::json(['error' => 'Die Seite ist veraltet. Bitte neu laden.'], 403);
+        $n = $this->nr();
+        if ($n->conf()['stufe'] === 'aus') return Response::json(['aus' => true, 'rufe' => [], 'vorbei' => []] + ($post ? ['error' => 'Der Notfallruf ist ausgeschaltet.'] : []), $post ? 409 : 200);
+        $name = (string)($s['display'] ?: $s['login']);
+        $g = $n->geraet($this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r)), (string)$this->token, $name);
+        $out = [];
+        if ($post) {
+            $j = json_decode($r->body, true);
+            try { $out = $this->notrufAktion($n, $g, is_array($j) ? $j : [], (string)$s['login'], $name); }
+            catch (Problem $e) { return Response::json(['error' => $e->getMessage()] + $n->lageSeite($g), $e->http); }
+        }
+        return Response::json($out + $n->lageSeite($g) + ['raum' => $g['raum']] + ($post ? [] : ['marke' => self::notrufCsrf((string)$s['csrf'])]) + ($r->get('raeume') === '1' ? ['raeume' => $n->raeume()] : []));
+    }
+
+    /** Gemeinsame Aktionen von Seite und Agent. $agent: das Symbol des Agents meldet (zeigt auch über dem Sichtschutz). */
+    private function notrufAktion(Notruf $n, array $g, array $j, string $login, string $name, bool $agent = false): array {
+        $text = static fn(string $k): string => is_string($j[$k] ?? null) ? mb_substr($j[$k], 0, 60) : '';
+        $id = $text('id');
+        $wer = $name !== '' ? $name : ($g['raum'] !== '' ? $g['raum'] : $g['name']);
+        switch ($text('aktion')) {
+            case 'ausloesen': return $n->ausloesen($text('art'), $g, $login, $name, $text('raum'), ($j['bestaetigt'] ?? false) === true);
+            case 'gezeigt': $n->gezeigt($g, is_array($j['ids'] ?? null) ? $j['ids'] : [], $agent, $agent && ($j['gesperrt'] ?? false) === true); return [];
+            case 'komme': $n->komme($g, $id, $login, $name); return [];
+            case 'doch-nicht': $n->komme($g, $id, $login, $name, true); return [];
+            case 'ton-aus': $n->tonAus($g, $id); return [];
+            case 'beendet': case 'fehlalarm': $n->beenden($id, $text('aktion'), $wer); return [];
+            case 'weiter': $n->weiter($id); return [];
+            case 'raum': $n->raumAendern($g, $id, $text('raum')); return [];
+        }
+        throw new Problem('Unbekannte Aktion.', 400);
+    }
+
+    /** Symbol des Agents: POST JSON {arbeitsplatz, aktion, …} mit dem Starter-Schlüssel, nur vom PC des Agents selbst. Person nur mit aufliegender Karte. */
+    private function starterNotruf(Request $r): Response {
+        if ($r->method !== 'POST') return Response::json(['error' => 'Methode nicht erlaubt.'], 405);
+        $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
+        try { $throttle->check('starter'); } catch (Problem) { return Response::json(['error' => 'Zu viele Versuche.'], 429); }
+        if (!$this->starter || !$this->starter->verify($r->header('authorization'))) {
+            $throttle->fail('starter', 10, 600);
+            return Response::json(['error' => 'Starter-Schlüssel ungültig.'], 401);
+        }
+        $j = json_decode($r->body, true);
+        $j = is_array($j) ? $j : [];
+        $platz = is_string($j['arbeitsplatz'] ?? null) ? $this->ap()->holen($j['arbeitsplatz']) : null;
+        if (!$platz || !Arbeitsplaetze::erkannt($platz, $r->remote)) return Response::json(['error' => 'Arbeitsplatz nicht erkannt.'], 404);
+        $n = $this->nr();
+        if ($n->conf()['stufe'] === 'aus') return Response::json(['error' => 'Der Notfallruf ist nicht eingeschaltet.'], 409);
+        $karte = $this->karten()->an() ? $this->karten()->lage((string)$platz['id']) : null;
+        $login = (string)($karte['login'] ?? '');
+        $name = $login !== '' ? (string)($this->db->one('SELECT display FROM users WHERE login=?', [$login])['display'] ?? '') : '';
+        $out = [];
+        try { if (($j['aktion'] ?? '') !== 'lage') $out = $this->notrufAktion($n, $n->geraet($platz), $j, $login, $name !== '' ? $name : $login, true); }
+        catch (Problem $e) { return Response::json(['error' => $e->getMessage(), 'notruf' => $n->fuerAgent($platz)], $e->http); }
+        return Response::json($out + ['notruf' => $n->fuerAgent($platz)] + (($j['raeume'] ?? false) === true ? ['raeume' => $n->raeume()] : []));
+    }
+
+    private function notrufHinweisWeg(): Response {
+        $this->db->store('notruf.hinweis.' . (int)$this->session['user_id'], '1');
+        return Response::redirect('/');
+    }
+
+    /** Startseite: Admins einmal auf den Notfallruf hinweisen, solange er aus ist. */
+    private function notrufHinweis(): string {
+        $uid = (int)$this->session['user_id'];
+        if ((int)$this->session['user_admin'] !== 1 || $this->db->setting('notruf.hinweis.' . $uid) === '1' || $this->nr()->conf()['stufe'] !== 'aus') return '';
+        return '<section class="card nf-hinweis" id="notruf-hinweis">' . V::icon('warnung') . '<div><h2>Notfallruf an alle PCs</h2><p>Ein Knopf in der Seitenleiste ruft das Team in einen Raum – laut im Notfall oder leise bei Bedrohung. Noch aus.</p></div>'
+            . '<p class="row-buttons"><a class="button" href="/hilfe/arbeitsplatz?ansicht=notruf">Einrichten</a></p>'
+            . '<form method="post" action="/notruf/hinweis">' . $this->hidden('weg') . '<button class="secondary">Nicht jetzt</button></form></section>';
+    }
+
+    /** Aktionen des Reiters „Notfallruf“ (nur Basis-Admins). */
+    private function notrufEinstellung(Request $r, string $aktion, string $admin): Response {
+        $n = $this->nr();
+        $ziel = '/hilfe/arbeitsplatz?ansicht=notruf';
+        switch ($aktion) {
+            case 'notruf-einrichten': $n->einrichten(); break;
+            case 'notruf-an': $n->einschalten(); $this->flash('Notfallruf eingeschaltet. Die Knöpfe stehen ab jetzt in der Seitenleiste.'); break;
+            case 'notruf-aus': $n->ausschalten(); $this->flash('Notfallruf ausgeschaltet.'); break;
+            case 'notruf-raeume':
+                try { $n->raeumeSetzen(array_filter((array)($r->post['raum'] ?? []), 'is_string'), $r->field('weitere', 1500)); }
+                catch (\InvalidArgumentException $e) { throw new Problem($e->getMessage(), 422); }
+                $this->flash('Räume gespeichert.');
+                return Response::redirect($ziel . '#raeume');
+            case 'notruf-probe':
+                $n->probe($n->geraet($this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r)), (string)$this->token), $admin, (string)($this->session['display'] ?: $admin));
+                return Response::redirect($ziel . '#probe');
+        }
+        if ($aktion !== 'notruf-einrichten') $this->audit->write($admin, $aktion, '');
+        return Response::redirect($ziel);
+    }
 
     private function clientDist(): string { return self::$clientDist !== '' ? self::$clientDist : dirname(__DIR__) . '/client-dist'; }
 
@@ -5273,6 +5399,8 @@ final class Web {
             if ($this->karten()->schutzOffen((string)$platz['id'])) $out['sichtschutz_offen'] = true;
             // Klingelt das Telefon dieses Arbeitsplatzes mit bekanntem Anrufer (Modul Telefon, Verbindung „arbeitsplatz“): „Akte öffnen“ anbieten.
             if (($anruf = $this->ap()->anruf((string)$platz['id'], null, (string)($json['version'] ?? ''))) !== null) $out['anruf'] = $anruf;
+            // Notfallruf: Knöpfe im Menü, Kürzel und Fenster auch ohne offenen Browser; fehlt das Feld, ist er aus.
+            if (($notruf = $this->nr()->fuerAgent($platz)) !== null) $out['notruf'] = $notruf;
             return Response::json($out);
         }
         if ($r->path === '/agent/karte' && $r->method === 'POST') {
@@ -5439,9 +5567,10 @@ final class Web {
             . '<form method="post" action="/konto/arbeitsplatz">' . $csrf . '<p><label>Arbeitsplatz <select name="platz">' . $opt . '</select></label></p><button>Speichern</button></form></details>') . '</div>';
     }
 
-    /** Reiter der Seite Arbeitsplätze: Bereiche (Empfang, Labor …) | PCs (Agent, Paket). */
-    private function arbeitsplatzReiter(bool $bereiche): string {
-        return V::reiter('/hilfe/arbeitsplatz?ansicht=bereiche', 'Bereiche', 'team', $bereiche) . V::reiter('/hilfe/arbeitsplatz', 'PCs', '/hilfe/arbeitsplatz', !$bereiche);
+    /** Reiter der Seite Arbeitsplätze: Bereiche (Empfang, Labor …) | PCs (Agent, Paket) | Notfallruf. */
+    private function arbeitsplatzReiter(string $ansicht): string {
+        return V::reiter('/hilfe/arbeitsplatz?ansicht=bereiche', 'Bereiche', 'team', $ansicht === 'bereiche') . V::reiter('/hilfe/arbeitsplatz', 'PCs', '/hilfe/arbeitsplatz', $ansicht === '')
+            . V::reiter('/hilfe/arbeitsplatz?ansicht=notruf', 'Notfallruf', 'warnung', $ansicht === 'notruf');
     }
 
     /**
@@ -5566,6 +5695,7 @@ final class Web {
 
     private function starterAction(Request $r, string $admin): Response {
         $aktion = $r->field('aktion');
+        if (in_array($aktion, ['notruf-einrichten', 'notruf-an', 'notruf-aus', 'notruf-raeume', 'notruf-probe'], true)) return $this->notrufEinstellung($r, $aktion, $admin);
         if (in_array($aktion, ['bereich-speichern', 'bereich-loeschen', 'pc-zuordnen'], true)) {
             $be = $this->bereiche();
             $zurueck = '/hilfe/arbeitsplatz?ansicht=bereiche';
@@ -6619,7 +6749,7 @@ final class Web {
             'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']) || ($this->req !== null && $this->kartenBrowser($this->req)), 'ton' => $this->tonAn((int)$this->session['user_id']),
             'basis' => $this->users->basisRechte((int)$this->session['user_id']), 'recall' => $this->darfRecall() ? (int)$this->db->setting('recall.zahl') : 0, 'hausbesuche' => $this->darfHausbesuche() ? Hausbesuche::stand($this->db)['heute'] : 0,
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
-            'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
+            'notruf' => $this->notrufRahmen($this->req, (string)$this->session['csrf']), 'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
     }
 
     private function issuer(): string { return $this->config->practice !== '' ? 'Praxisherz ' . $this->config->practice : 'Praxisherz'; }

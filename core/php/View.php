@@ -96,6 +96,7 @@ final class View {
         ['Arbeitsplatz einrichten (Paket, Agent)', '/hilfe/arbeitsplatz?einrichten=1', 'Arbeitsplätze', 'starter setup zertifikat windows mac pc rechner agent installieren drucker einrichten'],
         ['Bereiche (Empfang, Labor …)', '/hilfe/arbeitsplatz?ansicht=bereiche', 'Arbeitsplätze', 'bereich bereiche empfang labor arbeitsplatz arbeitsplaetze raum zimmer farbe dienstplan aufgaben'],
         ['Bereich und Telefon je PC', '/hilfe/arbeitsplatz#zuordnung', 'Arbeitsplätze', 'pc telefon nebenstelle zuordnen bereich rechner hot desking mein telefon softphone headset homeoffice mac als telefon'],
+        ['Notfallruf an alle PCs (Probealarm, Räume, Protokoll)', '/hilfe/arbeitsplatz?ansicht=notruf', 'Arbeitsplätze', 'notfall notruf alarm hilfe rufen hilferuf probealarm leise still bedrohung überfall panikknopf 112 110 raum räume'],
         ['Servername', '/verwaltung/server', 'Server', 'name adresse dns router'],
         ['Server-Zustand (Prozessor, Speicher, Festplatte)', '/verwaltung/server?bereich=zustand', 'Server', 'auslastung platte ram'],
         ['Neu starten (Dienste, Server)', '/verwaltung/server?bereich=neustart', 'Server', 'neustart reboot'],
@@ -482,7 +483,8 @@ final class View {
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="' . self::datei('core.css') . '"><script src="' . self::datei('core.js') . '" defer></script><script src="' . self::datei('passwort.js') . '" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
             . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '')
-            . ($nav !== null && (!empty($nav['admin']) || in_array('patienten', (array)($nav['basis'] ?? []), true)) ? ' data-verzeichnis="1"' : '') . ($extra['body'] ?? '') . '>';
+            . ($nav !== null && (!empty($nav['admin']) || in_array('patienten', (array)($nav['basis'] ?? []), true)) ? ' data-verzeichnis="1"' : '')
+            . (is_array($nav['notruf'] ?? null) ? ' data-notruf-stand="' . self::h((string)$nav['notruf']['datei']) . '" data-notruf-marke="' . self::h((string)$nav['notruf']['csrf']) . '" data-notruf-raum="' . self::h((string)$nav['notruf']['raum']) . '" data-notruf-takt="' . self::datei('notruf-takt.js') . '"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {
             return $head . '<div class="solo">' . $brand . '<main><h1>' . self::h($title) . '</h1>' . self::cards($body) . '</main></div></body></html>';
         }
@@ -496,6 +498,11 @@ final class View {
         $wer = (string)($nav['name'] ?? '') !== '' ? (string)$nav['name'] : (string)($nav['login'] ?? '');
         $kopf = '<div class="side-kopf' . ($pf >= 1 && $pf <= 20 ? ' pf-' . $pf : '') . '"><div class="side-oben">' . $brand . $klappen . '</div>'
             . ($wer !== '' ? '<a class="side-person" href="/konto" data-login="' . self::h((string)($nav['login'] ?? '')) . '" title="Angemeldet als ' . self::h($wer) . ' – zu „Mein Konto“">' . self::avatar($wer, []) . '<span><strong>' . self::h($wer) . '</strong><small>' . self::h('Mein Konto' . ((string)($nav['login'] ?? '') !== '' && $nav['login'] !== $wer ? ' · ' . $nav['login'] : '')) . '</small></span></a>' : '') . '</div>';
+        // Notfallruf (Notruf.php): „Notfall“ und „Leise“, eine Sekunde halten; am Handy schwebend über der unteren Leiste. core.js füllt den Kasten darunter.
+        $nr = is_array($nav['notruf'] ?? null) ? $nav['notruf'] : null;
+        $notruf = $nr !== null && $nr['an'] ? '<div class="nf-knoepfe" role="group" aria-label="Notfallruf">'
+            . '<button type="button" class="nf-rot" data-notruf="laut" title="Notfall: 1 Sekunde halten, dann ruft es alle PCs' . ($nr['raum'] !== '' ? ' nach „' . self::h($nr['raum']) . '“' : '') . '">' . self::icon('warnung') . '<span><strong>Notfall</strong><small data-notruf-text>1 Sekunde halten</small></span></button>'
+            . '<button type="button" class="nf-leise" data-notruf="leise" title="Bitte leise kommen: 1 Sekunde halten. An anderen PCs erscheint ein kleines Fenster ohne Ton.">' . self::icon('glocke') . '<small>Leise</small></button></div>' : '';
         $path = (string)($nav['pfad'] ?? '');
         $badges = ['/verwaltung/einrichtung' => [(int)($nav['einrichtung'] ?? 0), 'Offene Punkte'], '/verwaltung/sicherung' => [(int)($nav['sicherung'] ?? 0), 'Hinweise zur Sicherung'], '/verwaltung/recall' => [(int)($nav['recall'] ?? 0), 'Heute fällige Erinnerungen'],
             '/verwaltung/hausbesuche' => [(int)($nav['hausbesuche'] ?? 0), 'Hausbesuche heute'],
@@ -611,7 +618,7 @@ final class View {
         $mnav = '<nav class="mnav" aria-label="Schnellzugriff">' . $mnav . '<button type="button" data-mnav-mehr aria-expanded="false"' . ($path !== '/' && !$inApp ? ' class="an"' : '') . '>'
             . self::icon('st:mehr') . '<small>Mehr</small></button></nav>';
         $ansicht = '<button type="button" class="link ansicht-wahl" data-ansicht hidden></button>';
-        return $head . '<div class="layout"><aside class="side' . ($schmal ? ' schmal' : '') . '">' . $kopf . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
+        return $head . '<div class="layout"><aside class="side' . ($schmal ? ' schmal' : '') . '">' . $kopf . $notruf . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
     }
 
     /** Inhalt in Karten aufteilen: Jede Überschrift h2 beginnt eine neue Karte; Meldungen am Anfang bleiben darüber. */

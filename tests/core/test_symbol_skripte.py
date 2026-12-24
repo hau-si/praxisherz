@@ -322,6 +322,185 @@ assert not s.gruppen[1].get_visible() and lage('abmelden')[0] == (1366 - 2 * 158
 print('gut')
 """
 
+# „Notfall“ und „Leise“ am Sichtschutz: Maus und Tasten kommen als Ereignisse der Fenster, die Uhr läuft echt.
+SCHUTZRUF = SICHTSCHUTZ[:SICHTSCHUTZ.index('s.oeffnen(5)')] + r"""
+Gdk = g['Gdk']; E = Gdk.EventType
+gerufen = []
+class N:
+    v = {}
+    zeigen = lambda self, v: s.ruf_zeigen(v)
+    tun = lambda self, wer: gerufen.append(wer)
+s.notruf = N()
+rufknopf = lambda i, w, gr, st: {'ID': i, 'Text': i, 'W': w, 'H': 60, 'Gr': gr, 'Rand': 0xd9695c, 'Grund': 0x7d1a10, 'Voll': 0xc0392b, 'Schrift': 0xffffff, 'Striche': st}
+a['Ruf'] = [rufknopf('laut', 164, 19, strich), rufknopf('leise', 88, 17, [])]
+AN = {'An': True, 'Raum': 'Empfang'}
+def maus(wer, art):
+    e = Gdk.Event.new(art)
+    e.window = s.rufe[wer].get_event_window()
+    if art in (E.BUTTON_PRESS, E.BUTTON_RELEASE):
+        e.button.button = 1
+    s.rufe[wer].event(e)
+def taste(wer, art, wert):
+    e = Gdk.Event.new(art); e.window = s.haupt.get_window(); e.key.keyval = wert
+    s.rufe[wer].event(e)
+def halten(sek):
+    bis = time.monotonic() + sek
+    while time.monotonic() < bis:
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        time.sleep(.005)
+def ort(wer):
+    k = s.rufe[wer]
+    return (*k.translate_coordinates(s.haupt, 0, 0), k.get_allocated_width(), k.get_allocated_height())
+for kacheln, anmelden in (([], False), (a['Kacheln'], False), (a['Kacheln'], True)):     # auch ohne Schaltflächen und ohne Marke der Karte
+    a['Kacheln'], a['Anmelden'] = kacheln, anmelden
+    for v in ({}, {'An': False, 'Raum': 'Empfang'}, {'An': True, 'Raum': ''}):
+        N.v = v
+        s.oeffnen(5); warte()
+        assert not s.ruf_kasten.get_mapped(), v
+        s.schliessen()
+    N.v = AN
+    s.oeffnen(5); warte()
+    assert ort('laut') == (1366 - 28 - 164, 28, 164, 60) and ort('leise') == (1366 - 28 - 164 - 12 - 88, 28, 88, 60), (ort('laut'), ort('leise'))
+    assert s.ruf_zeile.get_text() == '1 Sekunde halten · Empfang' and s.ruf_zeile.translate_coordinates(s.haupt, 0, 0)[1] >= 88
+    assert s.haupt.get_focus() is (s.knopfliste['anmelden'] if anmelden else None), 'eine Taste darf weder rufen noch stempeln'
+    s.schliessen()
+s.oeffnen(5); warte()
+maus('laut', E.BUTTON_PRESS); halten(.1); maus('laut', E.BUTTON_RELEASE); halten(1.3)
+assert not gerufen and s.ruf_text == s.HALTEN, 'kurzer Klick'
+maus('laut', E.BUTTON_PRESS); halten(.6); maus('laut', E.LEAVE_NOTIFY); halten(1)
+assert not gerufen, 'verlassen'
+s.wartet = True                       # die Anmeldung wird gerade geprüft
+maus('laut', E.BUTTON_PRESS); halten(1.5); maus('laut', E.BUTTON_RELEASE)
+assert gerufen == ['laut'] and s.ruf_zeile.get_text() == 'Ruf geht hinaus …', (gerufen, s.ruf_zeile.get_text())
+s.ruf_zeigen(AN, True)
+assert s.ruf_zeile.get_text() == '1 Sekunde halten · Empfang' and s.fenster, 'der Sichtschutz bleibt zu'
+g['im_hintergrund'] = lambda *x, **y: None
+s.wartet = False
+s.sitzung('aus', 'Diesen PC herunterfahren?'); warte()
+assert s.frage and s.frage.get_mapped() and not s.frage.get_decorated(), '„Verkleinern“ an der Rückfrage nähme den Sichtschutz mit'
+geholt = []
+s.haupt.deiconify = lambda: geholt.append(1)
+e = Gdk.Event.new(E.WINDOW_STATE); e.window = s.haupt.get_window(); e.window_state.new_window_state = Gdk.WindowState.ICONIFIED
+s.haupt.event(e)
+assert geholt, 'verkleinert, der Schreibtisch liegt offen'
+maus('leise', E.BUTTON_PRESS); halten(1.3); maus('leise', E.BUTTON_RELEASE)
+assert gerufen == ['laut', 'leise'] and s.ruf_zeile.get_text() == '1 Sekunde halten · Empfang', (gerufen, s.ruf_zeile.get_text())
+taste('laut', E.KEY_PRESS, Gdk.KEY_space); halten(.3); taste('laut', E.KEY_RELEASE, Gdk.KEY_space); halten(1)
+assert len(gerufen) == 2, 'Taste kurz'
+for _ in range(24):                   # gehalten, meldet sich immer wieder
+    taste('laut', E.KEY_PRESS, Gdk.KEY_Return); halten(.1)
+taste('laut', E.KEY_RELEASE, Gdk.KEY_Return)
+assert len(gerufen) == 3, gerufen
+maus('laut', E.BUTTON_PRESS); halten(.3); s.ruf_zeigen({'An': True, 'Raum': ''}); halten(1)
+assert len(gerufen) == 3 and not s.ruf_kasten.get_mapped(), 'ausgeschaltet'
+s.ruf_zeigen(AN); maus('laut', E.BUTTON_PRESS); halten(.3); s.schliessen(); halten(1)
+assert len(gerufen) == 3, 'Karte aufgelegt'
+print('gut')
+"""
+
+
+NOTRUF = r"""
+import json, os, sys, time
+q = open(sys.argv[1], encoding='utf-8').read().rstrip()
+g = {'__name__': 'symbol'}
+exec(compile(q[:-6], 'symbol', 'exec'), g)
+Gtk, daten = g['Gtk'], os.environ['PRAXISHERZ_DATEN']
+def stand(roh, v):
+    json.dump(v, open(daten + '/antwort.json', 'w'))
+    open(daten + '/notruf.json', 'w').write(roh)
+def warte(s=.6):
+    ende = time.time() + s
+    while time.time() < ende:
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        time.sleep(.01)
+def rufe():
+    try:
+        return [json.loads(z) for z in open(daten + '/rufe')]
+    except OSError:
+        return []
+def knoepfe(w):
+    aus = {w.get_child().get_text(): w} if isinstance(w, Gtk.Button) else {}
+    if isinstance(w, Gtk.Container):
+        w.forall(lambda x: aus.update(knoepfe(x)))
+    return aus
+T = lambda art, x, y, w, h, **m: {'Art': art, 'X': x, 'Y': y, 'W': w, 'H': h, 'Farbe': 0xc0392b, 'Gr': 20, **m}
+class S:
+    haupt, grund, stand = None, '#000000', []
+    def ruf_zeigen(self, v, antwort=False): self.stand.append((v.get('Raum'), antwort))
+s = S()
+n = g['Notruf'](s)
+n.tick()
+assert not any(n.fenster.values()) and len(rufe()) == 1
+n.tick(); n.tick(); n.tick()
+assert len(rufe()) == 1, 'ohne Ruf ruft das Symbol jede halbe Sekunde das Programm auf'
+gross = {'B': 620, 'H': 260, 'Teile': [T('kasten', 0, 0, 620, 168), T('punkt', 28, 46, 76, 76, Farbe=0xffffff), T('text', 128, 48, 470, 72, Text='Empfang ' * 30,
+                                                                                              Gr=52, Fett=True, Farbe=0xffffff),
+    T('text', 28, 170, 564, 40, Text='Ein langer Satz ' * 12, Gr=13, Umbruch=True, Farbe=0), T('kasten', 28, 200, 310, 50, Rund=10, Farbe=0x12695d),
+    T('text', 28, 200, 310, 50, Text='Ich komme', Aktion='komme:x', Lage='mitte', Farbe=0xffffff)]}
+klein = {'B': 320, 'H': 120, 'Teile': [T('text', 16, 60, 140, 38, Text='Beendet', Aktion='beendet:y')]}
+stand('{"id":1}', {'An': True, 'Raum': 'Labor', 'Gross': gross, 'Klein': klein, 'Punkt': 'auf:z', 'Ton': True, 'Zeigt': ['a1', 'b2']})
+n.tick(); warte()
+f = n.fenster['gross']
+groessen = [n.fenster[w].get_size() for w in ("gross", "klein", "punkt")]
+assert f.is_visible() and not f.get_accept_focus() and groessen == [(620, 260), (320, 120), (16, 16)], groessen
+assert f.get_position()[0] == (1366 - 620) // 2, f.get_position()
+assert ['gezeigt', '0', 'a1', 'b2'] in rufe(), rufe()
+n.tick(); warte(.2); n.tick(); warte(.2)
+assert sum(r[:1] == ['gezeigt'] for r in rufe()) == 1, 'gezeigt nur einmal'
+assert os.path.exists(daten + '/ton'), 'kein Ton'
+if len(sys.argv) > 2:
+    import subprocess
+    subprocess.run(['import', '-window', 'root', sys.argv[2]])
+# Sichtschutz kommt dazu: Das Fenster hängt jetzt an ihm und bleibt darüber
+assert ('Labor', False) in s.stand
+decke = Gtk.Window(); decke.show_all(); s.haupt = decke
+n.tick(); n.tick(); warte()
+assert n.fenster['gross'] is not f and n.fenster['gross'].get_transient_for() is decke
+s.haupt = None
+decke.destroy()
+n.tick(); n.tick(); warte()
+# Klick: der Auftrag geht hinaus, die Antwort zeigt sich sofort
+json.dump({'An': True, 'Klein': klein, 'Zeigt': ['a1']}, open(daten + '/antwort.json', 'w'))
+knoepfe(n.fenster['gross'])['Ich komme'].clicked(); warte()
+assert ['tun', 'komme:x'] in rufe() and n.fenster['gross'] is None and n.fenster['punkt'] is None and n.fenster['klein'], rufe()
+assert n.spieler is None, 'Ton läuft weiter'
+stand('{}', {'An': True}); n.nach = 0; n.tick(); warte()
+assert not any(n.fenster.values())
+# Neustart, während ein Fehler dasteht (nichts in notruf.json, „nach“ wieder 0): Er läuft trotzdem ab
+json.dump({'An': True, 'Gross': gross}, open(daten + '/antwort.json', 'w')); n.roh = None; n.tick(); warte(.2)
+assert n.fenster['gross']
+json.dump({'An': True}, open(daten + '/antwort.json', 'w')); n.tick(); n.tick(); warte(.2)
+assert not n.fenster['gross'], 'Fehler bleibt stehen'
+# Menü: Notfall steht ganz oben
+symbol = g['Symbol'](); symbol.notruf = n; n.v = {'An': True, 'Raum': 'Labor'}
+symbol.aktualisieren()
+assert [m.get_label() for m in symbol.menue.get_children()][:2] == ['Notfall: Labor', 'Leise Hilfe rufen']
+symbol.menue.get_children()[0].activate(); warte()
+assert ['tun', 'laut'] in rufe()
+# Bildschirm gesperrt: nur zu hören; nach dem Entsperren meldet das Symbol den Ruf noch einmal, jetzt als gesehen
+zu = [True]; n.gesperrt = lambda: zu[0]
+n.zeigen({'Zeigt': ['c3']}); n.zeigen({'Zeigt': ['c3']}); warte()
+assert [r for r in rufe() if 'c3' in r] == [['gezeigt', '1', 'c3']], rufe()
+zu[0] = False
+n.zeigen({'Zeigt': ['c3']}); n.zeigen({'Zeigt': ['c3']}); warte()
+assert [r for r in rufe() if 'c3' in r] == [['gezeigt', '1', 'c3'], ['gezeigt', '0', 'c3']], rufe()
+print('gut')
+"""
+PROGRAMM = """#!%s
+import json, os, sys
+d = os.environ['PRAXISHERZ_DATEN']
+if sys.argv[1] == '--notruf':
+    open(d + '/rufe', 'a').write(json.dumps(sys.argv[2:]) + '\\n')
+    if sys.argv[2:] == ['klang']:
+        print(json.dumps({'lang': d + '/lang.wav', 'kurz': d + '/kurz.wav'}))
+    elif sys.argv[2:3] != ['gezeigt'] and os.path.exists(d + '/antwort.json'):
+        print(open(d + '/antwort.json').read())
+else:
+    print('{}')
+"""
+
 
 def gtk():
     return shutil.which('xvfb-run') and subprocess.run([PYTHON, '-c', "import gi; gi.require_version('Gtk', '3.0')"], capture_output=True).returncode == 0
@@ -373,6 +552,135 @@ console.log(JSON.stringify([schutzLage(g([1, 1, 2, 2]), 1920, 1), schutzLage(g([
             r = subprocess.run(['xvfb-run', '-a', '-s', '-screen 0 1366x768x24', PYTHON, '-c', SICHTSCHUTZ, str(ORDNER / 'symbol-linux.py')],
                                capture_output=True, text=True, timeout=60, env={**os.environ, 'PRAXISHERZ_DATEN': t})
         self.assertEqual(r.stdout.strip(), 'gut', r.stderr)
+
+    @unittest.skipUnless(gtk(), 'GTK oder Xvfb fehlt')
+    def test_ruf_am_sichtschutz_linux(self):
+        """„Notfall“ und „Leise“ am Sichtschutz: Lage, nur mit Raum, nur nach einer Sekunde Halten; auch bei offener Rückfrage und laufender Prüfung."""
+        with tempfile.TemporaryDirectory() as t:
+            r = subprocess.run(['xvfb-run', '-a', '-s', '-screen 0 1366x768x24', PYTHON, '-c', SCHUTZRUF, str(ORDNER / 'symbol-linux.py')],
+                               capture_output=True, text=True, timeout=90, env={**os.environ, 'PRAXISHERZ_DATEN': t})
+        self.assertEqual(r.stdout.strip(), 'gut', r.stderr)
+
+    @unittest.skipUnless(gtk(), 'GTK oder Xvfb fehlt')
+    def test_notruf_linux(self):
+        """Notfallruf: Fenster mit fester Größe über dem Sichtschutz, ohne Tastatur zu nehmen, Ton, Klick, „gezeigt“ nur einmal (Programm nachgestellt)."""
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, 'bin').mkdir()
+            for name, inhalt in (('programm', PROGRAMM % PYTHON), ('bin/pw-play', '#!/bin/sh\ntouch "$PRAXISHERZ_DATEN/ton"\nexec sleep 30\n')):
+                Path(t, name).write_text(inhalt)
+                Path(t, name).chmod(0o755)
+            bild = [os.environ['PH_BILD']] if os.environ.get('PH_BILD') else []
+            r = subprocess.run(['xvfb-run', '-a', '-s', '-screen 0 1366x768x24', PYTHON, '-c', NOTRUF, str(ORDNER / 'symbol-linux.py'), *bild], capture_output=True, text=True,
+                               timeout=60, env={**os.environ, 'PRAXISHERZ_DATEN': t, 'PRAXISHERZ_PROGRAMM': t + '/programm', 'PATH': t + '/bin:' + os.environ['PATH']})
+        self.assertEqual(r.stdout.strip(), 'gut', r.stderr)
+        self.assertIn('GLib.timeout_add(500, notruf.tick)', (ORDNER / 'symbol-linux.py').read_text(encoding='utf-8'))
+
+    @unittest.skipUnless(shutil.which('node'), 'node fehlt')
+    def test_notruf_macos(self):
+        """Notfallruf am Mac: Ablauf mit nachgestellten Fenstern (ohne Mac) – Aufträge, „gezeigt“ nur einmal und nach Fehlern erneut, Ebene über dem Sichtschutz."""
+        mac = (ORDNER / 'symbol-macos.js').read_text(encoding='utf-8')
+        js = """
+var gesetzt = [], hinweise = [], ziel = {}, anruf = { fenster: null }, schutz = { fenster: [], rufe: [] }, PROG = 'x', roh = '';
+var alles = new Proxy(function () {}, {
+  get: function (o, k) { return k === Symbol.toPrimitive ? function () { return 0; } : k === 'isNil' ? function () { return false; } : alles; },
+  set: function (o, k, w) { gesetzt.push([String(k), typeof w === 'number' ? w : null]); return true; },
+  apply: function () { return alles; }
+});
+var $ = alles, ObjC = { unwrap: function (v) { return v === alles ? roh : v; }, registerSubclass: function () {} };
+function lauf() { return antwort; }
+function hinweis(t, x) { hinweise.push(x); }
+function telFarbe() { return alles; }
+var antwort = '';
+""" + mac[mac.index('var NOTRUF_DATEI'):mac.index('var tel = { fenster')] + """
+var rufe = [];
+notrufFragen = function (args, fertig) { rufe.push({ a: args.slice(1).join(' '), f: fertig }); };
+ObjC.unwrap = function (v) { return v === alles ? roh : v; };
+var flaeche = notrufFlaeche; notrufFlaeche = function (wo, i) { roh = []; flaeche(wo, i); roh = text; };
+var text = '{"id":"a"}'; roh = text;
+var teile = [{ Art: 'kasten', X: 0, Y: 0, W: 9, H: 9 }, { Art: 'text', X: 0, Y: 0, W: 9, H: 9, Gr: 14, Text: 'Ich komme', Aktion: 'komme:a' }];
+antwort = JSON.stringify({ An: true, Raum: 'Labor', Gross: { B: 620, H: 300.2, Teile: teile }, Klein: null, Punkt: 'auf:b', Ton: true, Zeigt: ['a'] });
+var aus = [];
+notrufTick();
+aus.push(notruf.aktionen.join(' '), rufe.map(function (r) { return r.a; }).join('|'));
+aus.push(gesetzt.some(function (g) { return g[0] === 'level' && g[1] > 1000; }), !!notruf.fenster.gross);
+notruf.runde = 1; notrufTick();
+aus.push(rufe.length);                       // „gezeigt“ nicht noch einmal
+rufe[0].f('', 1); notruf.runde = 1; notrufTick();
+aus.push(rufe.length);                       // ging nicht hinaus: noch einmal
+notrufTun('komme:a'); notrufTun('beendet'); notrufTun('laut');
+aus.push(rufe.slice(2).map(function (r) { return r.a; }).join('|'));   // ein Ruf wartet nicht, ein zweiter Klick schon
+rufe[2].f('', 1); aus.push(hinweise.length);
+rufe[2].f(JSON.stringify({ An: true, Gross: null, Klein: null, Punkt: '', Zeigt: [] }), 0);
+aus.push(!!notruf.fenster.gross, notruf.gemeldet.length, notruf.laeuft);
+notruf.gesperrt = true; notrufZeigen({ Zeigt: ['c'] }); notrufZeigen({ Zeigt: ['c'] });
+ENTSPERRT
+notrufZeigen({ Zeigt: ['c'] });
+aus.push(rufe.slice(4).map(function (r) { return r.a; }).join('|'));   // nach dem Entsperren noch einmal, jetzt als gesehen
+roh = text = '{}'; notruf.nach = 0; notruf.runde = 1;      // Neustart, während ein Fehler dasteht: Er läuft trotzdem ab
+antwort = JSON.stringify({ An: true, Gross: { B: 620, H: 300, Teile: teile } }); notrufTick(); aus.push(!!notruf.fenster.gross);
+antwort = '{"An":true}'; notrufTick(); notrufTick(); aus.push(!!notruf.fenster.gross);
+console.log(JSON.stringify(aus));"""
+        js = js.replace('ENTSPERRT', re.search(r"'entsperrt:': .*?implementation: function \(\) \{ (.*?) \} \}", mac).group(1))
+        r = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(r, ['komme:a auf:b', 'gezeigt 0 a', True, True, 1, 2, 'tun komme:a|tun laut', 1, False, 0, False, 'gezeigt 1 c|gezeigt 0 c', True, False])
+        for teil in ("notrufTick();\n$.NSTimer", "try { notrufAbholen(); }", "'notrufTick:', null, true), $.NSModalPanelRunLoopMode)",
+                     "'notrufLaut:'", "eintrag('Leise Hilfe rufen', 'notrufLeise:')"):
+            self.assertIn(teil, mac)
+
+    @unittest.skipUnless(shutil.which('node'), 'node fehlt')
+    def test_ruf_am_sichtschutz_macos(self):
+        """„Notfall“ und „Leise“ am Sichtschutz des Macs mit nachgestellten Fenstern: nur mit Raum, nur nach einer Sekunde Halten; auch bei laufender Prüfung."""
+        mac = (ORDNER / 'symbol-macos.js').read_text(encoding='utf-8')
+        js = """
+var uhr = 1000000, gerufen = [], gesetzt = [], ziel = {}, PROG = 'x', schutz = { fenster: [1], rufe: [], teile: { grund: 0 }, seit: 5, wartet: false, f: 1 };
+Date.now = function () { return uhr; };
+function ding(name) {
+  var o = { name: name, frame: { origin: { x: 0, y: 0 }, size: { width: 60, height: 20 } } };
+  return new Proxy(o, { get: function (o, k) { if (k in o) return o[k]; if (k === 'alloc') return ding(name);
+    if (/^init|^timer/.test(String(k))) return function () { return ding(name); };
+    return function () { return o; }; },
+    set: function (o, k, w) { o[k] = w; gesetzt.push([name, String(k), w]); return true; } });
+}
+var $ = new Proxy(function (t) { return t; }, { get: function (f, k) {
+  if (k === 'NSMakeRect') return function (x, y, w, h) { return { origin: { x: x, y: y }, size: { width: w, height: h } }; };
+  if (k === 'NSMakePoint') return function (x, y) { return { x: x, y: y }; };
+  if (k === 'NSRunLoop') return { currentRunLoop: { addTimerForMode: function () {} } };
+  if (k === 'NSScreen') return { screens: { objectAtIndex: function () { return { frame: { origin: { x: 0, y: 0 }, size: { width: 1366, height: 768 } } }; } } };
+  return ding(String(k)); } });
+var ObjC = { registerSubclass: function () {}, unwrap: function (v) { return v; } };
+function telFarbe(c) { return c; }
+function schutzBild() { return 1; }
+function schutzText(i, t) { var o = ding('text'); o.stringValue = t; return o; }
+function schutzMeldung(t) { gerufen.push('Meldung ' + t); }
+""" + mac[mac.index('// Auftrag im Hintergrund: W'):mac.index('function schutzStempeln(')] + mac[mac.index('var RUF_HALTEN'):mac.index('var tel = { fenster')] + """
+var fragen = [];
+function notrufTun(a) { gerufen.push(a); }
+function notrufFragen(args, fertig, eingabe) { fragen.push([args[0], eingabe, fertig]); }
+function halten(ms, schritt) { for (var i = 0; i < ms; i += schritt || 40) { uhr += schritt || 40; rufTakt(); } }
+var aus = [];
+rufStand({ An: true, Raum: 'Empfang' }); aus.push(!!ruf.fenster);                       // kein Aussehen bekommen
+schutz.rufe = [{ ID: 'laut', Text: 'Notfall', W: 164, H: 60, Gr: 19, Striche: [[1, 1, 2, 2, 1]] }, { ID: 'leise', Text: 'Leise', W: 88, H: 60, Gr: 17 }];
+rufStand({ An: false, Raum: 'Empfang' }); aus.push(!!ruf.fenster);
+rufStand({ An: true, Raum: '' }); aus.push(!!ruf.fenster);
+rufStand({ An: true, Raum: 'Empfang' }); aus.push(!!ruf.fenster, ruf.knoepfe.map(function (k) { return [k.id, k.x, k.w].join(' '); }).join('|'), rufZeile());
+aus.push(gesetzt.some(function (g) { return g[1] === 'level' && g[2] > 1000; }), gesetzt.some(function (g) { return g[1] === 'worksWhenModal' && g[2] === true; }));
+rufDruck(''); halten(1500); aus.push(gerufen.length);                                    // daneben gedrückt
+rufDruck('laut'); halten(900); rufUeber(''); halten(2000); aus.push(gerufen.length, rufZeile());   // zu früh losgelassen
+rufDruck('laut'); halten(600); rufUeber('leise'); rufUeber('laut'); halten(2000); aus.push(gerufen.length);    // verlassen
+rufDruck('laut'); halten(3000, 3000); aus.push(gerufen.length); rufUeber('');             // das Programm stockte
+schutzFragen(['--schutz-anmelden'], 'x', function () {}); schutzFragen(['--schutz-stempel'], '', function () {});
+rufDruck('laut'); rufDruck('leise'); halten(5000); aus.push(gerufen.join(), rufZeile(), fragen.length);
+rufStand({ An: true, Raum: 'Empfang' }, true); aus.push(rufZeile());
+rufDruck('leise'); halten(1200); aus.push(gerufen.join(), rufZeile());
+schutz.seit = 6; fragen[0][2]('zu spät', 1); aus.push(schutz.wartet);                      // Antwort für einen früheren Sichtschutz
+rufDruck('laut'); rufSchliessen(); halten(1500); aus.push(gerufen.length, !!ruf.fenster);  // Karte aufgelegt
+console.log(JSON.stringify(aus));"""
+        r = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+        halten = '1 Sekunde halten · Empfang'
+        self.assertEqual(r, [False, False, False, True, 'laut 236 164|leise 136 88', halten, True, True, 0, 0, halten, 0, 0, 'laut', 'Ruf geht hinaus …', 1, halten,
+                             'laut,leise', halten, True, 2, False])
+        self.assertIn('rufSchliessen();', mac[mac.index('function schutzSchliessen('):mac.index('function schutzText(')])
+        self.assertNotIn('laufMit', mac)     # nichts am Sichtschutz hält das Programm an
 
     def test_jssip_gleich(self):
         # Telefon im Agent und Telefonfenster nutzen dieselbe Fassung der Bibliothek
