@@ -149,6 +149,16 @@ check($da === ['a@example.org', 'b@example.org', 'c@example.org'], 'zwei Adresse
 check($t === 'Handynummer stand in T2med schon so.' && $da === [], 'anders geschrieben ist dieselbe Nummer');
 check($offen() === [], 'danach nichts offen: ' . json_encode($offen()));
 
+// ---- Die Nummer einer Auskunftsperson ist nie die neue Handynummer des Patienten (steht sie schon als solche da, fragt trotzdem niemand) ----
+$melden(['handy' => '0170 7770004']);
+check($offen() === ['handy' => '+491707770004'], 'neue Nummer: gefragt');
+$tochter = $basis(static fn() => Verzeichnis::auskunftSpeichern($rid, 0, ['name' => 'Anna Beispiel', 'art' => 'kind', 'umfang' => 'alles', 'telefon' => '0170/777 0004'], 'Test'));
+check($offen() === [] && $basis(static fn() => Verzeichnis::eintrag($rid)['handy']) === '+491707770004', 'dieselbe Nummer bei der Tochter: keine Frage mehr, der Eintrag bleibt');
+wirft(static fn() => $tun(['feld' => 'handy', 'kennung' => $kenn('handy', '+491707770004')]), 'schon erledigt', 'auch eine offene Seite schreibt sie nicht nach T2med');
+$basis(static fn() => Verzeichnis::auskunftLoeschen($rid, $tochter, 'Test'));
+check($offen() === ['handy' => '+491707770004'], 'Auskunftsperson entfernt: wieder die eigene Nummer');
+$melden(['t2med' => ['steht' => ['handy' => ['0170 7770004']]]]);
+
 // ---- Löschen und ältere Basis -------------------------------------------------------------------------------------------
 $melden(['email' => 'neu3@example.org']);
 $basis(static fn() => Verzeichnis::entfernen($rid, 'Test'));

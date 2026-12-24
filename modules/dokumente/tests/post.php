@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use PraxisherzDokumente\{Dokumente, Messdaten, Post, PostAnsicht, Speicher};
+use PraxisherzDokumente\{Dokumente, Faxen, Messdaten, Post, PostAnsicht, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -16,6 +16,7 @@ foreach (['daten', 'schluessel', 'verbindungen'] as $d) mkdir("$dir/$d", 0700, t
 file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
 file_put_contents("$dir/verbindungen/dokumente.json", '{}');
 Speicher::$data = "$dir/daten";
+Faxen::$austausch = "$dir/austausch-telefon";
 Messdaten::$austausch = "$dir/austausch-qm";   // fehlt zuerst: ohne das Modul QM bleibt alles wie gewohnt
 $k = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
 $GLOBALS['dk_test_modul'] = $k;
@@ -192,6 +193,17 @@ array_map('unlink', $fuell);
 $messStellen();
 Post::lauf($k);
 check((string)Speicher::pdo()->query("SELECT stand FROM post_gesehen WHERE kennung = 'w1'")->fetchColumn() === 'ok' && count(glob(Messdaten::$austausch . '/mail-*.json')) === 2, 'danach kommt sie an');
+// Dasselbe Postfach zugleich für Anliegen: Messdaten gehen nur an QM, alles andere (auch eine Warnung des Geräts ohne Datei) nur ans Telefon
+if (!is_dir(Faxen::$austausch)) mkdir(Faxen::$austausch, 0700, true);
+file_put_contents(Faxen::$austausch . '/telefon-schluessel.pem', openssl_pkey_get_details(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]))['key']);
+Post::umgangSpeichern('55556666', ['anliegen' => '1']);
+Speicher::pdo()->exec("DELETE FROM post_gesehen WHERE kennung IN ('w1', 'w2', 'w3')");
+$offenVor = count(Dokumente::liste('offen'));
+$messStellen();
+Post::lauf($k);
+check(count(glob(Messdaten::$austausch . '/mail-*.json')) === 3 && count(glob(Faxen::$austausch . '/anfragen/*.json.enc') ?: []) === 2 && count(Dokumente::liste('offen')) === $offenVor, 'Messdaten an QM, die beiden anderen als Anliegen, nichts im Posteingang: '
+    . json_encode([count(glob(Messdaten::$austausch . '/mail-*.json')), array_map('basename', glob(Faxen::$austausch . '/anfragen/*') ?: []), count(Dokumente::liste('offen')) - $offenVor]));
+check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM post_gesehen WHERE kennung IN ('w1', 'w2', 'w3')")->fetchColumn() === 3, 'jede Nachricht genau einmal gemerkt');
 dk_postfaecher($verb, []);
 Post::abgleichen();
 check(json_decode((string)file_get_contents(Messdaten::$austausch . '/stand.json'), true)['postfach'] === false, 'ohne Postfach sagt es das auch');

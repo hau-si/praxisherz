@@ -2,6 +2,7 @@
 „Noch in T2med buchen“ (Haken wirkt sofort, „Rückgängig“). Aufruf: python3 -B -m unittest -v tests/browser/test_kasse_vertraege.py
 Mit KASSE_BILDER=<Ordner> legt der Test Bilder bei 1440 und 390 px ab."""
 import contextlib
+import datetime
 import json
 import os
 import pathlib
@@ -12,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import zoneinfo
 
 try:
     from playwright.sync_api import expect, sync_playwright
@@ -20,6 +22,8 @@ except ImportError:  # pragma: no cover
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), None)
+# Die Kasse rechnet in der Zeit der Praxis; der Rechner und damit der Browser laufen oft in einer anderen.
+PRAXIS = zoneinfo.ZoneInfo('Europe/Berlin')
 BILDER = os.environ.get('KASSE_BILDER', '')
 
 
@@ -202,7 +206,7 @@ class KasseVertraege(unittest.TestCase):
             expect(zeile).to_contain_text(', gilt bis ')
             expect(zeile).to_contain_text('15,00 € je Behandlung')
             if runde:
-                expect(zeile).to_contain_text('zuletzt bezahlt am ' + time.strftime('%d.%m.%Y'))
+                expect(zeile).to_contain_text('zuletzt bezahlt am ' + datetime.datetime.now(PRAXIS).strftime('%d.%m.%Y'))
             pg.locator('.vertrag-wahl').click()
             self.bild(pg, f'zeitraum-{runde}')
             pg.locator('#pay-cash').click()
@@ -282,14 +286,37 @@ class KasseVertraege(unittest.TestCase):
         expect(pg.locator('#ks-meldung')).to_contain_text('schon abgehakt')
         with contextlib.closing(self.db()) as db, db:
             self.assertEqual(db.execute("UPDATE payments SET t2med_done_at=NULL WHERE t2med_done_at=1000").rowcount, 1)
-        # In der normalen Liste wirkt derselbe Haken ebenso sofort
+        # In der normalen Liste wirkt derselbe Haken ebenso sofort (an ihrem Tag: Kurz nach Mitternacht liegt die Beispielzahlung noch auf dem Vortag)
+        with contextlib.closing(self.db()) as db:
+            bezahlt = db.execute("SELECT paid_at FROM payments WHERE t2med_invoice='RE2026-0103'").fetchone()[0]
         reiter.get_by_role('link', name='Alle Vorgänge').click()
+        pg.locator('#vg-date').fill(datetime.datetime.fromtimestamp(bezahlt, PRAXIS).strftime('%Y-%m-%d'))
         pg.locator('#vg-body tr', has_text='RE2026-0103').get_by_role('button', name='abhaken').click()
         expect(pg.locator('#vg-body tr', has_text='RE2026-0103')).to_contain_text('✓ gebucht')
         expect(reiter.locator('.n')).to_have_text('1')
         pg.locator('.zieh-meldung').get_by_role('button', name='Rückgängig').click()
         expect(pg.locator('#vg-body tr', has_text='RE2026-0103')).to_contain_text('nicht abgehakt')
         self.assertEqual(self.fehler, [])
+
+    def test_rueckgaengig_verdeckt_keinen_versand(self):
+        # Ein Brief wartet unten mit „Rückgängig“; die Meldung nach dem Abhaken steht darüber und verdeckt seinen Knopf nicht
+        for breite in (1440, 390):
+            pg = self.seite('/kasse/vorgaenge?ansicht=buchen', breite)
+            pg.evaluate("document.body.dataset.rueck = '30'")
+            pg.route('**/kasse/api.php', lambda r: r.abort() if 'vorgaenge_post' in (r.request.post_data or '') else r.continue_())
+            pg.evaluate("ksVerschicken({aktion: 'vorgaenge_post', daten: {invoice_id: '0'}, was: 'per Post', posten: [{id: '0', nummer: 'RE2026-0999'}], kopf: {}}) && null")
+            pg.locator('#vg-body tr', has_text='RE2026-0103').get_by_role('button', name='abhaken').click()
+            meldung = pg.locator('.zieh-meldung')
+            expect(meldung).to_contain_text('abgehakt')
+            self.bild(pg, f'rueck-{breite}')
+            oben, unten = meldung.bounding_box(), pg.locator('.ks-rueck-liste').bounding_box()
+            self.assertLessEqual(oben['y'] + oben['height'], unten['y'])
+            pg.wait_for_timeout(450)   # so lange wirkt der Knopf noch nicht (zweiter Klick eines Doppelklicks)
+            pg.locator('.ks-rueck').get_by_role('button', name='Rückgängig').click()
+            expect(pg.locator('.ks-rueck.fertig')).to_contain_text('nicht verschickt')
+            meldung.get_by_role('button', name='Rückgängig').click()
+            expect(pg.locator('#vg-body tr')).to_have_count(2)
+            self.assertEqual(self.fehler, [])
 
     def test_noch_buchen_handy(self):
         pg = self.seite('/kasse/vorgaenge?ansicht=buchen', 390)

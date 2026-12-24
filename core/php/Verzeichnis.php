@@ -1645,7 +1645,8 @@ final class Verzeichnis {
 
     /**
      * Was für diesen Patienten in T2med noch fehlt, höchstens ein Wert je Feld: feld, wert, kennung, zeit. Nur mit Patientennummer und Geburtsdatum (ohne sie
-     * lässt sich in T2med nichts sicher zuordnen) und nur, was so auch im Verzeichnis gilt. Schon gemeldet, aber noch nicht übernommen: zählt als erledigt.
+     * lässt sich in T2med nichts sicher zuordnen) und nur, was so auch im Verzeichnis gilt. Nie die Nummer einer Auskunftsperson, auch wenn sie als Handynummer des
+     * Patienten eingetragen ist. Schon gemeldet, aber noch nicht übernommen: zählt als erledigt.
      * @return list<array{feld:string,wert:string,kennung:string,zeit:int}>
      */
     public static function t2medOffen(array $e): array {
@@ -1653,7 +1654,8 @@ final class Verzeichnis {
         if (!$db || ($e['art'] ?? '') !== 'patient' || ltrim((string)$e['nummer'], '0') === '' || (string)$e['geburt'] === '') return [];
         $st = $db->prepare("SELECT feld, wert, zeit FROM t2med_offen WHERE rid = ? AND stand = '' ORDER BY feld DESC");
         $st->execute([(int)$e['rid']]);
-        $o = array_values(array_filter($st->fetchAll(), static fn(array $z): bool => isset(self::T2MED_FELDER[$z['feld']]) && self::t2Gilt($e, (string)$z['feld']) === $z['wert']));
+        $o = array_values(array_filter($st->fetchAll(), static fn(array $z): bool => isset(self::T2MED_FELDER[$z['feld']]) && self::t2Gilt($e, (string)$z['feld']) === $z['wert']
+            && !($z['feld'] === 'handy' && self::auskunftNummer((int)$e['rid'], (string)$z['wert']))));          // die Nummer der Tochter ist nie die des Patienten
         if (!$o) return [];
         $weg = [];
         foreach (array_slice(@glob(self::$meldungen . '/*.json') ?: [], 0, 200) as $datei) {

@@ -31,6 +31,14 @@ if (isset($m['leeren'])) {
     $db->exec("UPDATE patienten SET email = '' WHERE nummer = '4711'"); $db->exec("DELETE FROM t2med_offen");
 } elseif ($v::melden($m + ['format' => 1, 'patient' => $wer, 'wer' => 'Test'], 'telefon') !== 'ok') exit(1);'''
 
+# Alles auf einmal an einem Patienten: Heim, zwei Auskunftspersonen, Notizzettel (dazu Recall aus init-recall.php)
+VOLL = r'''[, $root, $dir] = $argv; require $root . '/core/php/bootstrap.php'; $v = Praxisherz\Core\Verzeichnis::class; $v::$ordner = $dir;
+$max = (int)$v::nachPatientennummer('4711')['rid'];
+$v::auskunftSpeichern($max, 0, ['name' => 'Anna Beispiel', 'art' => 'ehe', 'art_text' => 'Ehefrau', 'telefon' => '0170 1112223', 'umfang' => 'alles'], 'Test');
+$v::auskunftSpeichern($max, 0, ['name' => 'Tom Muster', 'art' => 'kind', 'telefon' => '030 7778889', 'umfang' => 'termine'], 'Test');
+$heim = $v::speichern(0, ['name' => 'Pflegeheim Beispielberg', 'kurz' => 'APH Beispielberg', 'gruppe' => 'Pflegeheim', 'telefon' => '030 5550000'], 'fest', 'Test');
+$v::heimSetzen($max, $heim, 0, '112', 'Test'); $v::notizSpeichern($max, 'hört schlecht', 'Test');'''
+
 
 @unittest.skipUnless(sync_playwright and shutil.which('php'), 'Playwright oder php fehlt')
 class T2medKontakt(unittest.TestCase):
@@ -139,6 +147,47 @@ class T2medKontakt(unittest.TestCase):
         self.assertEqual(self.mit(self.T2MED).locator('.pk-t2med', has_text='max@example.org').count(), 0)
         self.stand(email='max2@example.org')
         self.assertEqual(self.mit(self.T2MED).locator('.pk-t2med', has_text='max2@example.org').count(), 1)
+
+    def test_alles_zugleich(self):
+        """Heim, Auskunft, Recall, Notiz, T2med-Frage und „Daten prüfen“ an einer Karte: jedes einmal, Fragen unten, nichts zu breit."""
+        subprocess.run(['php', 'scripts/modul-vorschau/init-recall.php', f'{self.tmp}/module'], cwd=ROOT, check=True, capture_output=True, timeout=30)
+        subprocess.run(['php', '-r', VOLL, '--', str(ROOT), f'{self.tmp}/module/patienten'], check=True, capture_output=True, timeout=30)
+        self.stand(leeren=1)
+        self.stand(handy='0170 5550001', email='max@example.org')
+        for breite in (1440, 390):
+            with self.subTest(breite=breite):
+                pg = self.mit(self.T2MED, breite)
+                k = pg.locator('.patient-karte').first
+                k.locator('.pk-recall li').first.wait_for()
+                k.locator('.pk-pruef').first.wait_for()
+                self.assertEqual([k.locator(x).count() for x in ('.pk-heim', '.pk-ausk', '.pk-recall', '.pk-notiz', '.pk-pruef', '.pk-t2med')], [1, 1, 1, 1, 1, 2])
+                oben = [k.locator(x).first.bounding_box()['y'] for x in ('.pk-heim', '.pk-ausk', '.pk-recall li', '.pk-notiz', '.pk-t2med')]
+                self.assertEqual(oben, sorted(oben))
+                self.assertLess(k.bounding_box()['height'], 380 if breite > 390 else 760)
+                self.fertig(pg)
+
+    def test_nach_daten_pruefen(self):
+        """Der Patient ändert beim Prüfen seine Handynummer: Nach „Übernehmen“ fragt dieselbe Karte gleich nach T2med."""
+        self.stand(leeren=1)
+        neu = '0170 5550077'
+
+        def antwort(r):
+            if 'pruefen-uebernehmen' in (r.request.post_data or ''):
+                self.stand(handy=neu)
+                r.fulfill(content_type='application/json', body=json.dumps({'ok': True, 'meldung': 'Übernommen.', 'pruefen': {'ziele': []}}))
+                return
+            a = r.fetch()
+            j = a.json()
+            j['pruefen'] = {'ziele': [], 'vergleich': {'kennung': 'a' * 16, 'zeilen': [{'was': 'Handynummer', 'bisher': '', 'neu': neu}]}}
+            r.fulfill(response=a, json=j)
+        pg = self.seite()
+        pg.route('**/fragebogen/patient-karte', antwort)
+        pg.goto(self.url + '/telefon/anrufe', wait_until='domcontentloaded')
+        pg.evaluate("p => sessionStorage.setItem('ph-patient', JSON.stringify(Object.assign({id: 'a'.repeat(16), zeit: Date.now()}, p)))", self.T2MED)
+        pg.goto(self.url + '/dokumente/?id=1', wait_until='networkidle')
+        pg.locator('.pk-vergleich').get_by_role('button', name='Übernehmen').click()
+        pg.locator('.pk-t2med', has_text=neu + ' in T2med übernehmen?').wait_for(timeout=8000)
+        self.assertEqual(self.fehler, [])
 
     def test_nur_mit_zugang_und_gleichem_patienten(self):
         self.stand(leeren=1)

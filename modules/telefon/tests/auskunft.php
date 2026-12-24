@@ -82,6 +82,9 @@ $kasten = new ReflectionMethod(Ansicht::class, 'patientKasten');
 $v = ['id' => '20261223_101500_web-abcdef012345', 'typ' => 'sonstiges', 'daten' => $d($ANNA), 'stand' => []];
 $h = $kasten->invoke(null, $v, Verzeichnis::zumAnliegen($v['daten']), true);
 check(str_contains($h, 'Anna Beispiel (Ehefrau) ruft an, Auskunft nur zu Terminen und Rezepten') && str_contains($h, 'Bitte prüfen, ob es um diesen Patienten geht') && !str_contains($h, 'mit-karte'), 'Anliegen: Vorschlag mit Person: ' . $h);
+// Anliegen angeklickt: „ruft an für …“ allein wählt den Patienten nie für den ganzen Tab
+$klick = static fn(array $daten): bool => str_contains($kasten->invoke(null, ['daten' => $daten] + $v, Verzeichnis::zumAnliegen($daten), true, oeffnet: true), 'data-ph-oeffnet');
+check(!$klick($d($ANNA)) && !$klick($d($HEIM)) && $klick($d($ANNA, 'Max', 'Mustermann', '01.04.1940')), 'Tab-Patient nur mit sicherer Zuordnung');
 $v['daten'] = $d($ANNA, 'Max', 'Mustermann', '01.04.1940');
 $p = Verzeichnis::zumAnliegen($v['daten']);
 check(str_contains($kasten->invoke(null, $v, $p, true), '<p class="tf-auskunft">'), 'Anliegen: Hinweis an der Karte');

@@ -853,5 +853,27 @@ file_put_contents("$dir/personal/abwesend.json", json_encode(['format' => 1, 'vo
 $s = aufruf($dir, "/dokumente/?id=$aid", 'anna');
 check(preg_match('#<option value="erika">Dr\. med\. Erika Beispiel – fehlt heute, Vertretung [^<]+</option>#', $s) === 1, '„An Arzt“ nennt die Vertretung');
 unlink("$dir/personal/abwesend.json");
+// Alles zusammen an einem Scan über einen Heimpatienten: Absender-Vorschlag, „Patient erinnern“ und das Fax ans Heim stören sich nicht
+$vbA = (string)file_get_contents("$dir/verbindungen/dokumente.json");
+if (!is_dir("$dir/recall")) mkdir("$dir/recall");
+file_put_contents("$dir/recall/erinnerung-anlaesse.json", json_encode(['format' => 1, 'anlaesse' => [['id' => 0, 'name' => 'Kontrolltermin', 'vorlauf' => 2, 'wann' => 'einmal']]]));
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['arbeitsplatz' => ['ordner' => "$dir/recall"]] + json_decode($vbA, true)));
+$pat($aid, '9101', 'Rosa', 'Heimlich');
+$gelesen = 'Praxis Dr. Muster Neustadt, Kardiologie';
+$setze(['absender' => $gelesen, 'abs_ki' => $gelesen, 'kurz' => '', 'art' => 'facharzt', 'datum' => $heute, 'text' => 'Rosa Heimlich, geb. 02.02.1935. Kontrolle in 6 Monaten empfohlen.', 'kern' => (string)json_encode(['zu_tun' => ['Kontrolle in 6 Monaten']])]);
+$s = aufruf($dir, "/dokumente/?id=$aid", 'anna');
+$heimVor = '/value="dok-senden".*?name="nummer"[^>]*value="0305550129"/s';
+check(str_contains($s, 'Absender laut Verzeichnis: <strong>Praxis Dr. Muster</strong>') && str_contains($s, 'Patient erinnern: 6 Monate') && preg_match($heimVor, $s) === 1, 'Vorschlag, Erinnerung und Heim zusammen');
+check(preg_match_all('/<form\b/', $s) === substr_count($s, '</form>') && preg_match('/<form\b(?:(?!<\/form>).)*<form\b/s', $s) === 0, 'kein Formular im anderen');
+check(preg_match('/name="punkt" value="Kontrolle in 6 Monaten"><input type="hidden" name="gesehen" value="([^"]+)"/', $s, $mg) === 1, 'Marke des Patienten');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'absender-nehmen', 'id' => (string)$aid, 'absender' => 'Praxis Dr. Muster'])), 'ok=absender'), 'Absender übernommen');
+$er = ['aktion' => 'erinnern', 'id' => (string)$aid, 'anlass' => '0', 'termin' => date('Y-m-d', strtotime('+180 days')), 'punkt' => 'Kontrolle in 6 Monaten', 'gesehen' => html_entity_decode($mg[1])];
+check(str_contains(ort(aktion($dir, 'anna', $er)), 'ok=erinnert') && count(glob("$dir/recall/recall-*.json") ?: []) === 1, 'die Seite von vorhin gilt weiter: Der Absender ist nicht der Patient');
+$s = aufruf($dir, "/dokumente/?id=$aid", 'anna');
+check(substr_count($s, 'Im Recall vorgemerkt') === 1 && !str_contains($s, 'laut Verzeichnis:') && preg_match($heimVor, $s) === 1, 'danach: vorgemerkt, kein Vorschlag mehr, bei einem Scan bleibt das Heim vorgewählt');
+$setze(['status' => 'arzt', 'absender' => $gelesen]);
+$s = aufruf($dir, "/dokumente/vidieren?id=$aid", 'erika');
+check(str_contains($s, 'Im Recall vorgemerkt') && !str_contains($s, 'value="absender-nehmen"'), 'beim Arzt: Erinnerung ja, Absender nur an der Anmeldung');
+file_put_contents("$dir/verbindungen/dokumente.json", $vbA);
 $setze(array_intersect_key($vor, array_flip(['quelle', 'herkunft', 'absender', 'abs_ki', 'kurz', 'text', 'art', 'status'])));
 echo "dokumente: Seiten ok\n";

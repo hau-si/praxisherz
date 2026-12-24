@@ -125,8 +125,8 @@ final class TaxExport {
         $this->db->transaction(function () use ($ids, $done, &$geaendert): void {
             foreach ($ids as $id) {
                 if (!is_string($id) || !preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Auswahl.', 422);
-                // Nur, was sich ändert: Hat ein anderer PC schon abgehakt, bleibt dessen Datum, und „Rückgängig“ hier nimmt es nicht zurück.
-                $neu = $this->db->query("UPDATE payments SET t2med_done_at=? WHERE id=? AND t2med_invoice IS NOT NULL AND payment_status='successful' AND t2med_done_at IS " . ($done ? 'NULL' : 'NOT NULL'), [$done ? time() : null, $id])->rowCount();
+                // Nur, was sich ändert: Hat ein anderer PC schon abgehakt, bleibt dessen Datum, und „Rückgängig“ hier nimmt es nicht zurück. Inzwischen Storniertes wird nicht mehr abgehakt.
+                $neu = $this->db->query("UPDATE payments SET t2med_done_at=? WHERE id=? AND t2med_invoice IS NOT NULL AND payment_status='successful' AND t2med_done_at IS " . ($done ? 'NULL AND storno_at IS NULL' : 'NOT NULL'), [$done ? time() : null, $id])->rowCount();
                 if ($neu) $geaendert[] = $id;
             }
         });

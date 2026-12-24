@@ -74,8 +74,8 @@ CREATE TABLE IF NOT EXISTS patient_versand (
     schluessel TEXT PRIMARY KEY, weg TEXT NOT NULL DEFAULT '', duplikat INTEGER NOT NULL DEFAULT 0, kontakt TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, quelle TEXT NOT NULL DEFAULT ''
 );
 -- Unterschriebene Verträge aus Signatur und Fragebogen (Vertraege.php, seit Stand 38): Patient nur als Prüfwert (Nummer; Name und Geburtsdatum),
--- leistungen = JSON [{id, name, code}], betrag in Cent (NULL = im Vertrag steht keiner), zahlung = JSON {Leistung: [Zahlung, Cent]} = damit kassiert,
--- bis = letzter Tag (JJJJ-MM-TT, seit Stand 39), wenn der Vertrag für alle Behandlungen eines Zeitraums gilt ('' = eine Behandlung; dann zahlung = {Zahlung: [Zahlung, Cent]}),
+-- leistungen = JSON [{id, name, code}], betrag in Cent (NULL = im Vertrag steht keiner), zahlung = JSON {Leistung: [[Zahlung, Cent], …]} = damit kassiert, neueste zuerst,
+-- bis = letzter Tag (JJJJ-MM-TT, seit Stand 39), wenn der Vertrag für alle Behandlungen eines Zeitraums gilt ('' = eine Behandlung; dann zahlung = {erste Zahlung: [[Zahlung, Cent], …]}),
 -- weg = 1: an der Kasse als ungültig markiert (z. B. widerrufen).
 CREATE TABLE IF NOT EXISTS vertraege (
     kennung TEXT PRIMARY KEY, quelle TEXT NOT NULL, nummer TEXT NOT NULL DEFAULT '', person TEXT NOT NULL DEFAULT '', titel TEXT NOT NULL DEFAULT '',

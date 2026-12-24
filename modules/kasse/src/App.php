@@ -1981,7 +1981,7 @@ final class App {
     /** Freie Eingabe: unterschriebene Verträge zum eingetragenen Patienten (die Seite fragt, sobald Name und Geburtsdatum dastehen). */
     public function vertraegeFuer(array $input): array {
         $this->vertraege->uebernehmen();
-        return ['vertraege' => $this->vertraege->fuer(...self::vertragPatient($input))];
+        return ['vertraege' => $this->vertraege->fuer(...[...self::vertragPatient($input), self::string($input, 'visit_id', 32, false)])];
     }
     /** @return array{0:string, 1:string, 2:string} Patientennummer, Name, Geburtsdatum aus dem Körper der Anfrage */
     private static function vertragPatient(array $input): array {

@@ -50,7 +50,7 @@ final class PatientUebersicht {
         $zeilen = $this->db->query("SELECT p.amount_cents, p.corrected_cents, p.created_at, p.issued_at, p.paid_at, p.payment_status, p.payment_method, p.storno_at, p.t2med_invoice, p.reader_id, p.invoice_json,
             v.patient_name, v.patient_birthdate, v.patient_nummer FROM visits v JOIN payments p ON p.visit_id = v.id
             WHERE (ltrim(v.patient_nummer, '0') = ? OR v.patient_birthdate = ?) AND (p.payment_status IN ('successful', 'transfer_open') OR p.storno_at IS NOT NULL)
-            ORDER BY COALESCE(p.paid_at, p.created_at) DESC LIMIT 300", [$patient['nummer'] ?: '-', $patient['geburtsdatum'] ?: '-'])->fetchAll();
+            ORDER BY COALESCE(p.paid_at, p.issued_at, p.created_at) DESC LIMIT 300", [$patient['nummer'] ?: '-', $patient['geburtsdatum'] ?: '-'])->fetchAll();
         return array_values(array_filter($zeilen, static function (array $r) use ($patient, $test): bool {
             if (!$test && ($r['reader_id'] === 'mock-reader' || !empty(json_decode((string)$r['invoice_json'], true)['mock']))) return false;
             return \PraxisherzKarte::passt($patient, ['nummer' => (string)$r['patient_nummer'], 'nachname' => (string)$r['patient_name'], 'geburtsdatum' => (string)$r['patient_birthdate']]);

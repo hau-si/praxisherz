@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Modul Dokumente: Aktualisierung der Datenbank auf die neueste Fassung von den Ständen 16 bis 18; das frühere Fax-Telefonbuch wartet danach auf das Verzeichnis. Nur erfundene Daten.
+// Modul Dokumente: Aktualisierung der Datenbank auf die neueste Fassung von den Ständen 16 bis 18 und von 21 (ausgeliefert mit Basis beta.478); das frühere Fax-Telefonbuch wartet danach auf das Verzeichnis. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 use PraxisherzDokumente\{Dokumente, Speicher};
@@ -39,4 +39,17 @@ foreach ([16 => ['zus_ki', 'zus_von', 'akte_unklar', 'p_bestaetigt', 'abs_ki'], 
     check($p->query('SELECT COUNT(*) FROM erinnerungen')->fetchColumn() === 0 && $p->query("SELECT 1 FROM sqlite_master WHERE name = 'erinnerungen_dokument'")->fetchColumn(), "Fassung $alt: Tabelle für vorgemerkte Kontrollen, leer");
     Speicher::$data = "$dir/neu";
 }
+// Fassung 21 → neueste: Die Teilschritte (vorgemerkte Kontrollen, gelesener Absender) ergeben zusammen dasselbe Schema wie eine neue Datenbank, der Bestand bleibt
+$schema = static fn(PDO $p): array => $p->query("SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")->fetchAll(PDO::FETCH_NUM);
+$sollSchema = $schema(Speicher::pdo());
+mkdir("$dir/v21", 0700);
+Speicher::pdo()->exec('VACUUM INTO ' . Speicher::pdo()->quote("$dir/v21/dokumente.db"));
+$p = new PDO("sqlite:$dir/v21/dokumente.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$p->exec("ALTER TABLE dokumente DROP COLUMN abs_ki; DROP TABLE erinnerungen; PRAGMA user_version = 21");
+$p->exec("INSERT INTO dokumente (quelle, datei, eingang, status, absender) VALUES ('scan', 'a.pdf', 1, 'offen', 'Klinikum Beispielstadt')");
+unset($p);
+Speicher::$data = "$dir/v21";
+$p = Speicher::pdo();
+check((int)$p->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && $schema($p) === $sollSchema && $spalten($p) === $soll, 'Fassung 21: gleiches Schema wie eine neue Datenbank');
+check([Dokumente::eins(1)['absender'], Dokumente::eins(1)['abs_ki']] === ['Klinikum Beispielstadt', ''] && (int)$p->query('SELECT COUNT(*) FROM erinnerungen')->fetchColumn() === 0, 'Fassung 21: Bestand bleibt, neue Felder leer');
 echo "dokumente: Datenbank-Aktualisierung ok\n";

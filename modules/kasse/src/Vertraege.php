@@ -21,7 +21,7 @@ final class Vertraege {
     /** So viele schon ganz kassierte Verträge bleiben zu sehen (damit niemand doppelt kassiert). */
     private const MAX_FERTIG = 2;
     private const MAX_LEISTUNGEN = 40;
-    /** Zahlungen, die an einem Vertrag mit Zeitraum vermerkt bleiben. */
+    /** Zahlungen, die an einem Vertrag mit Zeitraum bzw. an einer Leistung vermerkt bleiben. */
     private const MAX_VERMERKE = 50;
     private const MAX_BYTES = 32768;
 
@@ -143,9 +143,10 @@ final class Vertraege {
      * nicht, derselbe Name mit Geburtsdatum. Zwei verschiedene Nummern sind nie derselbe Patient.
      * ids = Leistungen im Katalog, offen = davon noch nicht mit diesem Vertrag kassiert, rest = Betrag abzüglich des schon Kassierten.
      * bis = letzter Tag eines Vertrags über alle Behandlungen eines Zeitraums ('' = eine Behandlung): Bis dahin bleibt alles offen und der Betrag gilt je Zahlung.
+     * $besuch = laufender Besuch: Seine offene Überweisung verbraucht darin nichts, denn eine neue Zahlung tritt an ihre Stelle (App::numberIssued).
      * @return list<array{kennung:string, am:string, bis:string, titel:string, betrag:?int, rest:?int, ids:list<string>, offen:list<string>, namen:list<string>, bezahlt:string}>
      */
-    public function fuer(string $nummer, string $name, string $geburt): array {
+    public function fuer(string $nummer, string $name, string $geburt, string $besuch = ''): array {
         [$n, $p] = $this->pruefwerte($nummer, $name, $geburt);
         if ($n === '' && $p === '') return [];
         $zeilen = $this->db->query("SELECT * FROM vertraege WHERE weg=0 AND ((bis='' AND am > CAST(? AS INTEGER)) OR bis >= ?) AND ((nummer<>'' AND nummer=?) OR (person<>'' AND person=?)) ORDER BY am DESC, kennung",
@@ -160,7 +161,7 @@ final class Vertraege {
             foreach ($leistungen as $l) foreach (self::imKatalog($l, $katalog) as $id) $ids[$id] = true;
             $ids = array_map('strval', array_keys($ids));
             $serie = $z['bis'] !== '';
-            [$kassiert, $bezahlt] = $this->kassiert((string)$z['zahlung'], $serie);
+            [$kassiert, $bezahlt] = $this->kassiert((string)$z['zahlung'], $serie, $besuch);
             $betrag = $z['betrag'] === null ? null : (int)$z['betrag'];
             $v = ['kennung' => (string)$z['kennung'], 'am' => $this->tag((int)$z['am']), 'bis' => $serie ? implode('.', array_reverse(explode('-', (string)$z['bis']))) : '', 'titel' => (string)$z['titel'], 'betrag' => $betrag,
                 'rest' => $betrag === null ? null : $betrag - array_sum($kassiert), 'ids' => $ids, 'offen' => array_values(array_diff($ids, array_map('strval', array_keys($kassiert)))),
@@ -175,7 +176,7 @@ final class Vertraege {
     }
 
     public function fuerBesuch(array $visit): array {
-        return $this->fuer((string)($visit['patient_nummer'] ?? ''), (string)$visit['patient_name'], (string)$visit['patient_birthdate']);
+        return $this->fuer((string)($visit['patient_nummer'] ?? ''), (string)$visit['patient_name'], (string)$visit['patient_birthdate'], (string)$visit['id']);
     }
 
     private function tag(int $zeit): string { return $this->zeit($zeit)->format('d.m.Y'); }
@@ -198,23 +199,29 @@ final class Vertraege {
     }
 
     /**
-     * Vermerk „zahlung“ ({Leistung: [Zahlung, Cent]}) lesen; abgebrochene und stornierte Zahlungen zählen nicht. Bei einem Zeitraum ($serie) ist nichts
+     * Vermerk „zahlung“ ({Leistung: [[Zahlung, Cent], …]}, neueste zuerst) lesen; abgebrochene, abgelehnte und stornierte Zahlungen zählen nicht. Dann gilt
+     * die davor: Lehnt das Terminal die Karte ab, ist die Überweisung, die sie ablösen sollte, weiter offen. Bei einem Zeitraum ($serie) ist nichts
      * verbraucht, der Text nennt nur die letzte Zahlung. @return array{0:array<string,int>, 1:string} kassierte Leistungen, Text
      */
-    private function kassiert(string $vermerk, bool $serie = false): array {
+    private function kassiert(string $vermerk, bool $serie, string $besuch): array {
         $aus = [];
         $text = '';
         $zuletzt = 0;
-        foreach ((array)json_decode($vermerk, true) as $id => $x) {
-            if (!is_array($x) || ($p = $this->db->one('SELECT payment_status, COALESCE(paid_at, created_at) AS zeit FROM payments WHERE id=? AND storno_at IS NULL AND voided_at IS NULL AND payment_status IN ('
-                . App::AKTIV_SQL . ",'transfer_open')", [(string)($x[0] ?? '')])) === null) continue;
+        foreach ((array)json_decode($vermerk, true) as $id => $zahlungen) {
+            $p = null; $cent = 0;
+            foreach ((array)$zahlungen as $x) {
+                $p = $this->db->one('SELECT visit_id, payment_status, COALESCE(paid_at, issued_at, created_at) AS zeit FROM payments WHERE id=? AND storno_at IS NULL AND voided_at IS NULL AND payment_status IN ('
+                    . App::AKTIV_SQL . ",'transfer_open')", [(string)($x[0] ?? '')]);
+                if ($p !== null) { $cent = (int)($x[1] ?? 0); break; }
+            }
+            if ($p === null) continue;
             if ($serie) {
                 if ((int)$p['zeit'] < $zuletzt || !in_array($p['payment_status'], ['successful', 'transfer_open'], true)) continue;
                 $zuletzt = (int)$p['zeit'];
                 $text = ($p['payment_status'] === 'successful' ? 'zuletzt bezahlt am ' : 'zuletzt Überweisung, offen seit ') . $this->tag($zuletzt);
                 continue;
             }
-            $aus[(string)$id] = (int)($x[1] ?? 0);
+            if ($p['payment_status'] !== 'transfer_open' || $besuch === '' || $p['visit_id'] !== $besuch) $aus[(string)$id] = $cent;
             if ($p['payment_status'] === 'successful') $text = 'bezahlt am ' . $this->tag((int)$p['zeit']);
             elseif ($p['payment_status'] === 'transfer_open' && $text === '') $text = 'Überweisung offen seit ' . $this->tag((int)$p['zeit']);
         }
@@ -261,16 +268,24 @@ final class Vertraege {
         $serien = array_column($vertraege, 'bis', 'kennung');
         foreach ($wo as $kennung => $ids) {
             $bisher = (array)json_decode((string)($this->db->one('SELECT zahlung FROM vertraege WHERE kennung=?', [$kennung])['zahlung'] ?? ''), true);
-            // Zeitraum: Jede Zahlung bleibt vermerkt (nach einem Storno zählt wieder die davor), sonst je Leistung eine.
-            if ($serien[$kennung] !== '') $bisher = array_slice($bisher + [$zahlung => [$zahlung, array_sum(array_map(static fn(string $id): int => $preise[$id], $ids))]], -self::MAX_VERMERKE, null, true);
-            else foreach ($ids as $id) $bisher[$id] = [$zahlung, $preise[$id]];
+            // Zeitraum: Jede Zahlung bleibt vermerkt (nach einem Storno zählt wieder die davor). Sonst je Leistung eine; frühere stehen dahinter, weil eine
+            // offene Überweisung wieder zählt, wenn die Karte an ihrer Stelle abgelehnt wird (kassiert).
+            if ($serien[$kennung] !== '') $bisher = array_slice($bisher + [$zahlung => [[$zahlung, array_sum(array_map(static fn(string $id): int => $preise[$id], $ids))]]], -self::MAX_VERMERKE, null, true);
+            else foreach ($ids as $id) $bisher[$id] = array_slice([[$zahlung, $preise[$id]], ...($bisher[$id] ?? [])], 0, self::MAX_VERMERKE);
             $this->db->query('UPDATE vertraege SET zahlung=? WHERE kennung=?', [json_encode($bisher, JSON_THROW_ON_ERROR), $kennung]);
         }
     }
 
-    /** Zahlungsart gewechselt: Die neue Zahlung tritt an die Stelle der alten. */
+    /** Zahlungsart gewechselt: Die neue Zahlung tritt vor die alte. Zählt sie nicht (Karte abgelehnt), gilt wieder die alte, solange deren Überweisung offen ist. */
     public function umhaengen(string $alt, string $neu): void {
-        $this->db->query('UPDATE vertraege SET zahlung=REPLACE(zahlung, ?, ?) WHERE instr(zahlung, ?) > 0', [$alt, $neu, $alt]);
+        foreach ($this->db->query('SELECT kennung, zahlung FROM vertraege WHERE instr(zahlung, ?) > 0', [$alt])->fetchAll() as $v) {
+            $vermerk = [];
+            foreach ((array)json_decode((string)$v['zahlung'], true) as $id => $zahlungen) {
+                $cent = array_column($zahlungen, 1, 0)[$alt] ?? null;
+                $vermerk[$id] = $cent === null ? $zahlungen : array_slice([[$neu, $cent], ...$zahlungen], 0, self::MAX_VERMERKE);
+            }
+            $this->db->query('UPDATE vertraege SET zahlung=? WHERE kennung=?', [json_encode($vermerk, JSON_THROW_ON_ERROR), $v['kennung']]);
+        }
     }
 
     /** Gilt nicht mehr (widerrufen, falsch zugeordnet): nur ein Vertrag, den die Kasse für diesen Patienten zeigt. Das unterschriebene Dokument bleibt, wo es ist. @return list<string>|null seine Leistungen; null = nicht (mehr) da */

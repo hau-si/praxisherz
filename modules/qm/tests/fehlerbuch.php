@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Teambesprechung mit Protokoll, Erledigen, Häufung, Nachweis, Hinweise. Alle Daten erfunden.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzQm\{Befragung, Fehlerbuch, Gerueste, Html, Speicher};
+use PraxisherzQm\{Befragung, Fehlerbuch, Gerueste, Html, Kuehl, Speicher};
 date_default_timezone_set('Europe/Berlin');
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -19,15 +19,19 @@ register_shutdown_function(static function () use ($dir) { Speicher::zuruecksetz
 $anna = ['login' => 'anna', 'name' => 'Anna Muster'];
 $heute = '2026-12-23';
 
-// ---- Migration von Fassung 3: vorhandene Maßnahmen bleiben bei der Befragung ---------------------------------------
+// ---- Migration von Fassung 2 (ausgeliefert mit Basis beta.478) über den Kühlschrank zum Fehlerbuch: Maßnahmen bleiben bei der Befragung ---
 $pdo = Speicher::pdo();
 check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'neue Datenbank hat die aktuelle Fassung');
-$pdo->exec('DROP TABLE fehlerbuch; DROP INDEX massnahmen_eintrag; ALTER TABLE massnahmen DROP COLUMN eintrag; PRAGMA user_version = 3');
+$schema = static fn(PDO $p): array => $p->query("SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")->fetchAll(PDO::FETCH_NUM);
+$sollSchema = $schema($pdo);
+$pdo->exec('DROP TABLE fehlerbuch; DROP INDEX massnahmen_eintrag; ALTER TABLE massnahmen DROP COLUMN eintrag;
+    DROP TABLE kuehl_aufbau; DROP TABLE kuehl_dateien; DROP TABLE kuehl_antworten; DROP TABLE kuehl_ereignisse; DROP TABLE kuehl_tage; DROP TABLE kuehl_werte; DROP TABLE kuehl_bereiche; DROP TABLE kuehlschraenke; DROP TABLE einstellungen; PRAGMA user_version = 2');
 $pdo->exec("INSERT INTO massnahmen (titel, frage, beschlossen, zustaendig, pruefung, status, ergebnis, erledigt_am, von, angelegt) VALUES ('Alte Maßnahme', 'warten', '2026-10-01', 'Ben Beispiel', '2026-12-01', 'offen', '', '', 'Anna Muster', 1760000000)");
 unset($pdo);
 Speicher::zuruecksetzen();
 $pdo = Speicher::pdo();
-check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && Fehlerbuch::zahlen() === ['neu' => 0, 'arbeit' => 0, 'erledigt' => 0], 'Fassung 3 wird umgestellt');
+check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && Fehlerbuch::zahlen() === ['neu' => 0, 'arbeit' => 0, 'erledigt' => 0], 'Fassung 2 wird umgestellt');
+check($schema($pdo) === $sollSchema && Kuehl::hinweise('/qm') === [], 'gleiches Schema wie eine neue Datenbank, ohne Kühlschrank kein Hinweis');
 check(count(Befragung::massnahmen()) === 1 && Befragung::massnahmen()[0]['titel'] === 'Alte Maßnahme' && (int)Befragung::massnahmen()[0]['eintrag'] === 0, 'vorhandene Maßnahme bleibt bei der Befragung');
 check((int)$pdo->query('PRAGMA secure_delete')->fetchColumn() === 1, 'Gelöschtes wird in der Datei überschrieben');
 $alteM = (int)Befragung::massnahmen()[0]['id'];

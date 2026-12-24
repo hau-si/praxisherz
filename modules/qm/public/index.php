@@ -166,7 +166,7 @@ try {
         $antwort = ['hinweise' => Dokumente::hinweise($wer['login'], $r, $base)];
         if ($r['befragung']) $antwort['hinweise'] = array_merge($antwort['hinweise'], Befragung::hinweise($base));
         if ($r['fehlerbuch']) $antwort['hinweise'] = array_merge(Fehlerbuch::hinweise($base), $antwort['hinweise']);
-        // Der Kühlschrank steht vorn: Eine offene Abweichung hat Vorrang (die Startseite zeigt höchstens sechs Zeilen je Modul).
+        // Der Kühlschrank steht vorn: Eine offene Abweichung hat Vorrang (die Startseite nimmt höchstens zwölf Zeilen je Modul; zusammen sind es hier höchstens elf).
         if ($r['kuehlschrank']) $antwort['hinweise'] = array_merge(Kuehl::hinweise($base), $antwort['hinweise']);
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur mit dem Recht „vorlegen“ (sieht den Lesestand ohnehin).
         if (($_GET['team'] ?? '') === '1' && $r['vorlegen']) $antwort['team'] = Dokumente::teamKacheln($base);

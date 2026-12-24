@@ -174,7 +174,7 @@ async function buchen(rechnungen, text, zeile = -1) {
   try { ids = (await api('vorgaenge_done', {ids: rechnungen.map(r => r.id), done: true})).ids; } catch (e) { meldung(e.message); return; } finally { await laden(); buchtGerade = false; buchenRuhe = performance.now() + 400; }
   // Mit der Tastatur weiter: Fokus auf den Haken, der jetzt an dieser Stelle steht.
   if (BUCHEN && zeile >= 0) { const reihen = $('vg-body').rows; reihen[Math.min(zeile, reihen.length - 1)]?.querySelector('.ib.haupt')?.focus({preventScroll: true}); }
-  if (!ids.length) { meldung('Das ist schon abgehakt (vermutlich an einem anderen PC).'); return; }
+  if (!ids.length) { meldung('Nichts abgehakt: Das ist schon abgehakt oder storniert (vermutlich an einem anderen PC).'); return; }
   window.Praxisherz.rueckgaengig(text, async () => { try { await api('vorgaenge_done', {ids, done: false}); } catch (e) { meldung(e.message); } await laden(); });
 }
 async function alleBuchen(knopf) {

@@ -277,6 +277,11 @@ $app->db->query('UPDATE payments SET t2med_done_at=1000 WHERE id=?', [$a]);
 $ids = null; pruefe($vg->markDone([$a, $b], true, $ids) === 1 && $ids === [$b] && (int)$app->db->one('SELECT t2med_done_at z FROM payments WHERE id=?', [$a])['z'] === 1000, 'schon abgehakt bleibt, wie es ist: ' . json_encode($ids));
 pruefe($vg->markDone([$b], false) === 1 && $vg->markDone([$b], false) === 0, 'zurück nur einmal');
 pruefe($vg->markDone([$a], false) === 1 && $vg->buchenZahl() === 2, 'Rückgängig: steht wieder da');
+// Inzwischen storniert (anderer PC, Liste noch offen): wird nicht mehr abgehakt; „Rückgängig“ geht auch nach einem Storno noch
+$app->db->query('UPDATE payments SET storno_at=? WHERE id=?', [time(), $b]);
+pruefe($vg->markDone([$b], true, $g) === 0 && $g === [] && $vg->buchenZahl() === 1, 'Storniertes nicht abhaken');
+$app->db->query('UPDATE payments SET storno_at=NULL WHERE id=?', [$b]);
+pruefe($vg->buchenZahl() === 2, 'wieder zwei');
 // Viele Zeilen: höchstens 500 auf einmal, die Zahl nennt alle; „alle abhaken“ geht für jede angezeigte
 $app->db->transaction(function () use ($zahlung): void { for ($i = 0; $i < 510; $i++) $zahlung(['paid_at' => 1700000000 + $i]); });
 $l = $vg->buchen(); pruefe(count($l['items']) === 500 && $l['zahl'] === 512, 'viele Zeilen');
@@ -288,3 +293,6 @@ pruefe(!$zu->buchenAn() && $ok, 'abschaltbar');
 pruefe(Settings::SCHEMA['fhir']['fields']['buchen_liste']['default'] === true, 'Vorgabe an');
 pruefe(array_column($app->hinweise('/kasse'), 'zahl') === [] || !str_contains((string)json_encode($app->hinweise('/kasse'), JSON_UNESCAPED_UNICODE), 'buchen'), 'keine neue Zahl am Menü');
 echo "Verträge aus Signatur und Fragebogen, Leistungsliste, „Noch in T2med buchen“: ok\n";
+// Zusammen mit Rechnungsnummer, Wechsel der Zahlungsart und Storno (eigener Datenordner)
+passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/vertraege-zahlart.php'), $code);
+exit($code);

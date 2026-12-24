@@ -170,3 +170,6 @@ main .seitenkopf .start-tools a.button[data-nur-symbol]:has(#setup-count:not([hi
    kürzer (oben), die Seite lässt sich so viel weiter schieben: Kein Knopf bleibt darunter verdeckt. */
 body main.modul { padding-bottom: calc(48px + var(--ks-rueck, 0px)); }
 @media (max-width: 760px) { body main.modul { padding-bottom: calc(84px + env(safe-area-inset-bottom) + var(--ks-rueck, 0px)) !important; } }   /* core.css setzt den Abstand am Handy ebenfalls mit !important */
+/* „Rechnung … abgehakt [Rückgängig]“ (core.js) steht darüber, nie auf dem „Rückgängig“ eines Versands. */
+.zieh-meldung { bottom: calc(24px + var(--ks-rueck, 0px)); }
+@media (max-width: 760px) { .zieh-meldung { bottom: calc(76px + env(safe-area-inset-bottom) + var(--ks-rueck, 0px)); } }

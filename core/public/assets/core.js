@@ -3883,7 +3883,9 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
         var tafel = box.querySelector('.pk-tafel');
         if (box.querySelector('.pk-versicherung:not([hidden])')) { pruefTeil(karte, k, stand, box); return; }
         if (k.ohne.indexOf('einwilligung') < 0 && (!tafel || tafel.hidden)) einwilligungTeil(karte, k, stand, box);
-        versicherungTeil(karte, k, stand, box); pruefTeil(karte, k, stand, box);
+        versicherungTeil(karte, k, stand, box);
+        if (!box.querySelector('.pk-t2med.rueck')) t2medTeil(karte, k, stand, box);          // eben geprüft: Eine neue Handynummer wird gleich gefragt
+        pruefTeil(karte, k, stand, box);
       });
     }
     /** Das Verzeichnis trägt Meldungen der Module einen Augenblick später ein: bis zu viermal nachsehen, bis sich etwas ändert. */
