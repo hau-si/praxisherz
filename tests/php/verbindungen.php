@@ -412,6 +412,49 @@ function test_versand_fehler(): void {
     check(!array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Versand von E-Mail')), 'nach Erfolg kein Punkt');
 }
 
+// Eigenes SMS-Gerät (Handy mit App oder USB-Stick): Formular, Auftrag, Stand, Störung und Suche nach dem richtigen Weg (Wunsch des Nutzers 24.12.2026).
+function test_sms_geraet(): void {
+    [$env, $c] = con_env();
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    (new \Praxisherz\Core\PraxisInternet($env->db))->speichern(['homepage' => 'https://praxis.example.org', 'impressum' => '', 'datenschutz' => '', 'termin' => '']);
+    $p = $b->get('/verwaltung/verbindungen?v=sms')->body;
+    check(str_contains($p, 'id="sms-seven" open') && str_contains($p, 'name="aktion" value="sms-geraet"') && str_contains($p, 'nutzen Sie unsere Homepage https://praxis.example.org'), 'Formular mit Vorschlag für die Antwort');
+    check(str_contains($p, 'value="anliegen" disabled') && !str_contains($p, 'value="testsms"') && !$c->status()['sms_bereit'], 'ohne Modul Telefon kein Anliegen, ohne Weg keine Test-SMS');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'sms-geraet', 'art' => 'handy', 'adresse' => '192.0.2.20:8080', 'nutzer' => 'sms', 'passwort' => 'geheim', 'sim' => '1', 'an' => '1', 'je_stunde' => '20', 'je_tag' => '100', 'empfang' => 'antwort', 'antwort' => "Nicht\ngelesen"]);
+    check($r->status === 303 && str_contains((string)$r->header('Location'), 'v=sms'), 'zurück zu SMS');
+    check(req_v($env) === ['action' => 'sms-geraet', 'daten' => ['art' => 'handy', 'adresse' => '192.0.2.20:8080', 'nutzer' => 'sms', 'passwort' => 'geheim', 'sim' => '1', 'je_stunde' => '20', 'je_tag' => '100', 'empfang' => 'antwort',
+        'antwort' => "Nicht\ngelesen", 'an' => true, 'ersatz' => false]], 'Auftrag des Geräts');
+
+    $g = ['art' => 'handy', 'adresse' => '192.0.2.20', 'port' => 8080, 'nutzer' => 'sms', 'passwort_gesetzt' => true, 'sim' => 0, 'an' => true, 'ersatz' => true, 'empfang' => 'aus', 'antwort' => '', 'je_stunde' => 20, 'je_tag' => 100];
+    [$env, $c] = con_env(['sms_geraet' => $g, 'sms_bereit' => true, 'sms' => ['anbieter' => 'seven', 'absender' => '', 'schluessel_gesetzt' => true]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $stand = fn(array $d) => file_put_contents($env->dir . '/geraet.json', json_encode($d + ['ok' => true, 'meldung' => '', 'seit' => 0, 'akku' => 80, 'laedt' => true]));
+    $stand([]);
+    $p = $b->get('/verwaltung/verbindungen?v=sms')->body;
+    check(str_contains($p, 'das eigene Handy (Ersatz: seven.io)') && str_contains($p, 'Akku 80 %, lädt') && str_contains($p, 'value="testsms"') && str_contains($p, 'value="192.0.2.20:8080"'), 'Seite mit Handy');
+    check($c->versandFehler() === [], 'keine Störung');
+    $stand(['ok' => false, 'meldung' => 'Das Handy ist nicht erreichbar.', 'seit' => time() - 60]);
+    check($c->versandFehler() === [], 'kurzer Aussetzer ist keine Störung');
+    $stand(['ok' => false, 'meldung' => 'Das Handy ist nicht erreichbar.', 'seit' => time() - 700]);
+    check(str_contains($b->get('/verwaltung/verbindungen?v=sms')->body, 'Eigenes SMS-Gerät (seit ') && str_contains($b->get('/verwaltung/verbindungen')->body, 'fehler"><a class="verb-ziel" href="/verwaltung/verbindungen?v=sms"'), 'Störung rot, auch mit Ersatz');
+    $o = new \Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, $c);
+    check((bool)array_filter($o->core(), fn($i) => str_contains($i['title'], 'eigenes SMS-Gerät gestört') && $i['link'] === '/verwaltung/verbindungen?v=sms'), 'Punkt im Überblick');
+    $stand(['akku' => 9, 'laedt' => false]);
+    check(str_contains($c->versandFehler()['geraet']['meldung'], '9 %'), 'Akku fast leer');
+    check(\Praxisherz\Core\Avv::bedarf(['sms_geraet' => $g])['sms']['noetig'] === false && \Praxisherz\Core\Avv::bedarf(['sms_geraet' => $g, 'sms' => ['x' => 1]])['sms']['noetig'], 'AVV nur für seven.io');
+    [$env, $c] = con_env(['sms_geraet' => ['art' => 'stick', 'an' => true, 'ersatz' => false, 'empfang' => 'anliegen'], 'sms_bereit' => true, 'sms_stick' => ['zustand' => 'laeuft']]);
+    file_put_contents($env->dir . '/geraet.json', json_encode(['ok' => true, 'netz' => 'Netz<b>', 'signal' => 60]));
+    file_put_contents($env->dir . '/sms-dienst.json', json_encode(['liste' => [['von' => 'Anbieter', 'text' => 'Tarif <script>', 'zeit' => time()]]]));
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $r = $b->get('/verwaltung/verbindungen?v=sms');
+    check($r->header('Refresh') === '5' && str_contains($r->body, 'Tarif &lt;script&gt;') && str_contains($r->body, 'Netz&lt;b&gt;') && str_contains($r->body, 'name="aktion" value="sms-stick"'), 'Stick: Einrichten, Netz, SMS des Anbieters');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'entfernen', 'was' => 'sms-geraet']);
+    check(req_v($env) === ['action' => 'sms-geraet', 'loeschen' => true], 'Entfernen');
+}
+
 function test_letterxpress(): void {
     [$env, $c] = con_env(['letterxpress' => ['username' => 'praxis-test', 'modus' => 'live', 'schluessel_gesetzt' => true]]);
     [$b] = admin_browser($env);

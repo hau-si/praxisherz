@@ -23,6 +23,8 @@ if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, 
 // Nur für Tests und die Vorschau: Austauschordner mit dem Modul Dokumente an anderer Stelle (wie tf_fax_bereit).
 $dok = (string)getenv('PRAXISHERZ_AUSTAUSCH');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $dok) && !str_contains($dok, '..')) PraxisherzTelefon\Vorgaenge::$austauschDokumente = $dok;
+$sms = (string)getenv('PRAXISHERZ_TELEFON_SMS');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $sms) && !str_contains($sms, '..')) PraxisherzTelefon\Vorgaenge::$eingangSms = $sms;
 $tasks = (string)getenv('PRAXISHERZ_TELEFON_TASKS');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $tasks) && !str_contains($tasks, '..')) PraxisherzTelefon\Wiedervorlage::$austausch = $tasks;
 // Nur für Tests und die Vorschau: Austauschordner mit dem Modul Personal (heute Abwesende) an anderer Stelle.

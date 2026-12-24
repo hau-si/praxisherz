@@ -10,6 +10,7 @@
   praxisherz-verbindungen platz       freien Speicherplatz prüfen, wird er knapp, per E-Mail warnen (praxisherz-platz.timer)
   praxisherz-verbindungen patienten   Patientenverzeichnis: Ordner und Rechte, einmal das Telefonbuch des Moduls Telefon übernehmen (Installer)
   praxisherz-verbindungen virenschutz          Virenschutz (ClamAV) einrichten oder entfernen (Auftrag aus Einrichtung → Sicherheit)
+  praxisherz-verbindungen sms-stick   Programme für den USB-Stick (SMS) einrichten oder entfernen (Auftrag aus Einrichtung → Verbindungen → SMS)
   praxisherz-verbindungen uebersetzung-lokal   lokale Übersetzung (LibreTranslate) einrichten oder entfernen (praxisherz-uebersetzung-lokal.service)
 """
 import sys
@@ -51,6 +52,9 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['virenschutz']:
         from praxisherz import virenschutz
         sys.exit(virenschutz.ausfuehren())
+    if sys.argv[1:] == ['sms-stick']:
+        from praxisherz import sms_stick
+        sys.exit(sms_stick.ausfuehren())
     if sys.argv[1:] == ['uebersetzung-lokal']:
         from praxisherz import uebersetzung_lokal
         sys.exit(uebersetzung_lokal.ausfuehren())

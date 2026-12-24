@@ -25,6 +25,7 @@ final class Connections {
         $s = json_decode((string)@file_get_contents(self::$state . '/status.json'), true);
         $s = is_array($s) ? $s : [];
         return ['t2med' => is_array($s['t2med'] ?? null) ? $s['t2med'] : null, 'mail' => is_array($s['mail'] ?? null) ? $s['mail'] : null, 'sms' => is_array($s['sms'] ?? null) ? $s['sms'] : null,
+            'sms_geraet' => self::geraet($s['sms_geraet'] ?? null), 'sms_bereit' => (bool)($s['sms_bereit'] ?? is_array($s['sms'] ?? null)), 'sms_stick' => is_array($s['sms_stick'] ?? null) ? $s['sms_stick'] : [],
             // weitere Absenderadressen (ohne Passwort) und die Wahl, welche Adresse was verschickt ('' = die erste E-Mail-Verbindung)
             'mail_weitere' => array_values(array_filter((array)($s['mail_weitere'] ?? []), fn($k) => is_array($k) && is_string($k['id'] ?? null) && is_string($k['absender'] ?? null))),
             // Postfächer zum Empfangen (E-Mail und KIM), ohne Passwort
@@ -49,7 +50,7 @@ final class Connections {
     }
 
     /**
-     * Scheitert der Versand von E-Mail oder SMS für die Module gerade? Liefert je Art (mail, sms) nur die Fehlschläge:
+     * Scheitert der Versand von E-Mail oder SMS für die Module gerade? Liefert je Art (mail, sms; geraet = eigenes SMS-Gerät) nur die Fehlschläge:
      * ['meldung' => …, 'seit' => Zeit des ersten Fehlschlags]. Ein späterer Erfolg löscht den Eintrag.
      */
     public function versandFehler(): array {
@@ -59,7 +60,27 @@ final class Connections {
             $x = is_array($d) && is_array($d[$art] ?? null) ? $d[$art] : null;
             if ($x && ($x['ok'] ?? true) === false) $out[$art] = ['meldung' => mb_substr((string)($x['meldung'] ?? ''), 0, 300), 'seit' => (int)($x['seit'] ?? 0)];
         }
+        // Eigenes Gerät: erst nach zehn Minuten (ein kurzer Aussetzer im WLAN ist keine Störung), auch wenn seven.io so lange einspringt
+        $g = $this->smsGeraetStand();
+        if (($g['ok'] ?? null) === false && time() - $g['seit'] >= 600) $out['geraet'] = ['meldung' => $g['meldung'], 'seit' => $g['seit']];
+        elseif (($g['ok'] ?? null) === true && is_int($g['akku'] ?? null) && $g['akku'] <= 15 && empty($g['laedt'])) $out['geraet'] = ['meldung' => 'Der Akku des SMS-Handys ist fast leer (' . $g['akku'] . ' %). Bitte ans Ladegerät anschließen.', 'seit' => 0];
         return $out;
+    }
+
+    private static function geraet(mixed $g): ?array {
+        if (!is_array($g) || !in_array($g['art'] ?? '', ['handy', 'stick'], true)) return null;
+        return $g + ['an' => false, 'ersatz' => false, 'empfang' => 'aus', 'antwort' => '', 'je_stunde' => 20, 'je_tag' => 100];
+    }
+
+    /** Stand des eigenen SMS-Geräts (sms_geraet.py): ok, meldung, seit, akku, laedt, netz, signal, dienst = SMS des Mobilfunkanbieters; [] ohne Gerät. */
+    public function smsGeraetStand(): array {
+        $dir = dirname(self::$nachrichtenStand);
+        $g = json_decode((string)@file_get_contents($dir . '/geraet.json'), true);
+        if (!is_array($g) || $this->status()['sms_geraet'] === null) return [];
+        $d = json_decode((string)@file_get_contents($dir . '/sms-dienst.json'), true);
+        return ['ok' => ($g['ok'] ?? false) === true, 'meldung' => mb_substr((string)($g['meldung'] ?? ''), 0, 300), 'seit' => (int)($g['seit'] ?? 0),
+            'dienst' => array_values(array_filter((array)($d['liste'] ?? []), fn($x) => is_array($x) && is_string($x['von'] ?? null) && is_string($x['text'] ?? null)))]
+            + array_intersect_key($g, ['akku' => 1, 'laedt' => 1, 'netz' => 1, 'signal' => 1]);
     }
 
     /** Scheitern Anfragen der Module an einen KI-Anbieter gerade? [Anbieter-Kennung => ['meldung', 'seit']], nur Fehlschläge. */
@@ -360,6 +381,12 @@ final class Connections {
     /** Jetzt übertragen bzw. ($orte) die Standorte neu laden. */
     public function googleSync(bool $orte = false): void { $this->write(['action' => 'google-sync', 'orte' => $orte]); }
 
+    /** Eigenes Gerät mit SIM-Karte (Handy oder USB-Stick); geprüft wird im root-Dienst (sms_geraet.py). */
+    public function saveSmsGeraet(array $in): void { $this->write(['action' => 'sms-geraet', 'daten' => $in]); }
+
+    /** Programme für den USB-Stick laden (sms_stick.py). */
+    public function smsStick(): void { $this->write(['action' => 'sms-stick', 'daten' => []]); }
+
     public function saveSms(array $in): void {
         $this->write(['action' => 'sms', 'daten' => ['api_key' => trim((string)($in['api_key'] ?? '')), 'absender' => trim((string)($in['absender'] ?? ''))]]);
     }
@@ -473,7 +500,7 @@ final class Connections {
     public function removeTarget(string $id): void { $this->write(['action' => 'ziel-loeschen', 'id' => $id]); }
 
     public function remove(string $what): void {
-        if (!in_array($what, ['t2med', 'mail', 'sms', 'letterxpress', 'uebersetzung', 'google'], true)) throw new Problem('Unbekannte Verbindung.', 422);
+        if (!in_array($what, ['t2med', 'mail', 'sms', 'sms-geraet', 'letterxpress', 'uebersetzung', 'google'], true)) throw new Problem('Unbekannte Verbindung.', 422);
         $this->write(['action' => $what, 'loeschen' => true]);
     }
 
@@ -484,7 +511,7 @@ final class Connections {
     }
 
     public function test(string $art, string $id = ''): void {
-        if (!in_array($art, ['t2med', 'mail', 'sms', 'letterxpress', 'uebersetzung', 'guthaben', 'ziel', 'ki'], true)) throw new Problem('Unbekannte Prüfung.', 422);
+        if (!in_array($art, ['t2med', 'mail', 'sms', 'sms-geraet', 'letterxpress', 'uebersetzung', 'guthaben', 'ziel', 'ki'], true)) throw new Problem('Unbekannte Prüfung.', 422);
         $this->write(['action' => 'pruefen', 'art' => $art, 'id' => $id]);
     }
 

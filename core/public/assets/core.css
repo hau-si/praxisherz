@@ -2139,3 +2139,10 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .ap-frage { padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; } .ap-frage p { margin: 0 0 6px; overflow-wrap: anywhere; } .ap-frage p:last-child { margin: 0; }
 .ap-gruppe .ap-titel { overflow-wrap: anywhere; } .ap-gruppe > summary .muted { font-weight: 400; } .ap-gruppe pre { margin: 0 0 8px; font-family: inherit; font-size: 14px; overflow-wrap: anywhere; }
 .ap-zeit { margin: 10px 0 4px; font-weight: 650; }
+
+/* Verbindungen → SMS: Felder nur für das gewählte Gerät bzw. nur mit Standardantwort */
+.sms-geraet:not(:has([name="art"][value="handy"]:checked)) .sms-nur-handy, .sms-geraet:not(:has([name="empfang"][value="antwort"]:checked)) .sms-nur-antwort { display: none; }
+.sms-geraet fieldset { border: 0; margin: 0 0 12px; padding: 0; }
+.sms-geraet legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+.sms-test { margin: 0 0 16px; }
+.sms-test button { white-space: nowrap; }

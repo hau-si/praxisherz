@@ -149,7 +149,7 @@ class StellenHomepage(unittest.TestCase):
         self.assertEqual(self.fehler, [])
         self.assertNotIn('lena@example', pathlib.Path(self.tmp, 'wp-optionen.json').read_text())
         e = self.php('abholen')
-        self.assertEqual((e['neu'], e['verdacht'], e['post']), (1, [], [['lena@example.org', 'Ihre Bewerbung: Famulatur']]), e)
+        self.assertEqual((e['neu'], e['verdacht'], e['post']), (1, [], [['lena@example.org', 'Deine Bewerbung: Famulatur']]), e)
         p = e['personen'][0]
         self.assertEqual((p['art'], p['uni'], p['famulatur'], p['ziele'], p['quelle']),
                          ('famulatur', 'Universität Musterstadt', 2, 'Sicherer im Ultraschall werden und eigene Gespräche führen', 'homepage'))

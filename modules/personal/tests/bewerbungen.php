@@ -15,7 +15,7 @@ Bewerbungen::$austausch = "$dir/homepage_personal";
 Bewerbungen::$jetzt = (int)strtotime('2027-03-01 10:00:00');
 $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 $pdo = Speicher::pdo();
-check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 24, 'Schema 24');
+check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 25, 'Schema 25');
 
 // ---- Stellen ----
 check(fehler(fn() => Bewerbungen::stelleSpeichern(0, ['titel' => 'MFA', 'art' => 'x', 'umfang' => 'voll', 'text' => 'a']), 'Art')
@@ -210,7 +210,7 @@ check(Bewerbungen::einsammeln($senden, 'Praxis Beispiel') === 1 && Lehrpraxis::a
 $p = Lehrpraxis::person(Lehrpraxis::liste()[0]['id']);
 check($p['famulatur'] === 2 && $p['ziele'] === 'Ultraschall üben' && $p['quelle'] === 'homepage' && $p['nachricht'] === 'Ich freue mich.' && str_contains($p['notiz'], 'Semester: 7') && str_contains($p['notiz'], 'kein lesbares PDF')
     && array_map(fn($z) => [$z['von'], $z['bis'], $z['status']], $p['zeiten']) === [['2027-03-01', '2027-03-12', 'anfrage']], 'Angaben und Zeitraum: ' . json_encode($p, JSON_UNESCAPED_UNICODE));
-check(count(Lehrpraxis::dokumente($p['id'])) === 1 && Lehrpraxis::dokumente($p['id'])[0]['kategorie'] === 'bewerbung' && $p['bestaetigt'] > 0 && $post[0][1] === 'Ihre Bewerbung: Famulatur' && str_contains($post[0][2], 'Praxis Beispiel'), 'PDF und Eingangsbestätigung');
+check(count(Lehrpraxis::dokumente($p['id'])) === 1 && Lehrpraxis::dokumente($p['id'])[0]['kategorie'] === 'bewerbung' && $p['bestaetigt'] > 0 && $post[0][1] === 'Deine Bewerbung: Famulatur' && str_contains($post[0][2], 'Praxis Beispiel'), 'PDF und Eingangsbestätigung');
 check(in_array('2027-03-01', $hp()['wochen'], true) && !str_contains((string)file_get_contents("$hin/stellen.json"), 'Lena'), 'unbestätigte Bewerbung nimmt keine Woche weg, kein Name');
 // inzwischen vergebene Woche in die Notiz; ohne Zeitraum bleibt es trotzdem eine Anfrage
 $lege('bbbbbbbbbbbbbbbb', ['platz' => 'pj', 'vorname' => 'Finn', 'nachname' => 'Muster', 'email' => 'finn@example.org', 'telefon' => 'keine', 'uni' => 'Universität Musterstadt', 'zeitraum' => 'Herbst 2027', 'famulatur' => 3]);

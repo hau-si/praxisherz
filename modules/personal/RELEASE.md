@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.75
+
+- **Lehrpraxis duzt:** Eingangsbestätigung und Zusage sind jetzt in Du-Form. Die Fassungen mit „Sie“ gibt es weiter in der Auswahl der Vorlagen. Haben Sie die Texte selbst geändert, bleiben sie, wie sie sind.
+
 ## 0.1.0-beta.74
 
 - Initialen ohne Titel („Dr. med.“ zählt nicht mit); kein doppelter Punkt mehr in den Hinweisen zu Mindestbesetzung und Schließtagen.

@@ -43,6 +43,8 @@ from . import virenschutz
 from . import ki as ki_dienst
 from . import grenzen as grenzen_mod
 from . import postfach
+from . import sms_geraet
+from . import sms_stick
 
 E = os.environ.get
 ETC = Path(E('PRAXISHERZ_VERB_ETC', '/etc/praxisherz/verbindungen'))
@@ -69,6 +71,10 @@ CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 
 class Fehler(Exception):
     pass
+
+
+class Gebremst(Fehler):
+    """Die eingestellte Höchstzahl an SMS über das eigene Gerät ist erreicht: später erneut, kein Fehlschlag."""
 
 
 def app_uid() -> int:
@@ -98,7 +104,8 @@ def load() -> dict:
         data = {}
     return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'mail_weitere': mail_weitere_normal(data.get('mail_weitere')),
             'mail_wahl': mail_wahl_normal(data.get('mail_wahl')), 'postfaecher': postfach.normal(data.get('postfaecher')),
-            'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
+            'sms': data.get('sms'), 'sms_geraet': data.get('sms_geraet') if isinstance(data.get('sms_geraet'), dict) else None,
+            'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
             'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'), 'texte': data.get('texte'),
             't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki')), 'grenzen': grenzen_mod.normal(data.get('grenzen')),
             'postfach_offen': data['postfach_offen'] if isinstance(data.get('postfach_offen'), list) else [],
@@ -654,6 +661,21 @@ def balance_letterxpress(c: dict | None) -> str:
     return f'Guthaben bei Letterxpress: {bal:.2f} €.' if bal is not None else 'Letterxpress hat kein Guthaben gemeldet.'
 
 
+def sms_zugang(config: dict) -> dict | None:
+    """Weg für SMS: das eigene Gerät (samt seven.io als Ersatz, wenn gewünscht), sonst seven.io; None = kein Versand eingerichtet."""
+    g, seven = config.get('sms_geraet'), config.get('sms')
+    if g and g.get('an'):
+        return {'anbieter': 'geraet', 'geraet': g, 'ersatz': seven if g.get('ersatz') else None}
+    return seven or None
+
+
+def set_sms_geraet(config: dict, d: dict) -> None:
+    try:
+        config['sms_geraet'] = sms_geraet.einstellen(config.get('sms_geraet'), d)
+    except sms_geraet.Fehler as e:
+        raise Fehler(str(e)) from None
+
+
 def _sms_call(c: dict, path: str, payload: dict | None) -> dict:
     import urllib.request
     data = json.dumps(payload).encode() if payload is not None else None
@@ -707,25 +729,46 @@ def balance_sms(c: dict | None) -> str:
     return f'Guthaben bei seven.io: {bal:.2f} €.' if bal is not None else 'seven.io hat kein Guthaben gemeldet.'
 
 
-def send_sms(c: dict | None, to: str, text: str) -> None:
-    """Eine SMS über die zentrale Verbindung (nur kurzer Text, keine Patientendaten)."""
+def send_sms(c: dict | None, to: str, text: str, *, kennung: str = '', zettel=None, alter: float | None = None) -> str:
+    """Eine SMS über die zentrale Verbindung (nur kurzer Text, keine Patientendaten). Liefert den Weg: geraet | seven.
+
+    Der Nachrichten-Dienst gibt kennung (geht über das eigene Gerät nie doppelt hinaus), zettel (Bremse, Wiederholung) und alter (Sekunden
+    seit dem Auftrag) mit; ohne sie ist es eine eilige SMS (Anmeldecode, Test). seven.io springt nur ein, wenn das Gerät die SMS sicher nicht
+    verschickt hat. sms_geraet.Unterwegs (angenommen, noch nicht draußen) geht an den Aufrufer."""
     if not c:
         raise Fehler('SMS ist nicht eingerichtet (Einrichtung → Verbindungen → SMS).')
     if not isinstance(to, str) or not SMS_NUMBER.match(to):
         raise Fehler('Handynummer bitte im Format +491701234567 angeben.')
     if not isinstance(text, str) or not text.strip() or len(text) > 320 or CONTROL.search(text.replace('\n', ' ')):
         raise Fehler('SMS-Text ungültig.')
+    if c.get('anbieter') == 'geraet':
+        try:
+            sms_geraet.senden(c['geraet'], to, text, kennung, m=zettel, eilig=zettel is None)
+            return 'geraet'
+        except sms_geraet.Fehler as e:
+            if not e.sicher or not c.get('ersatz') or (alter is not None and alter < sms_geraet.GEDULD and not e.bremse):
+                raise Gebremst(str(e)) if e.bremse else Fehler(str(e)) from None
+        c = c['ersatz']
     payload = {'to': to, 'text': text}
     if c.get('absender'):
         payload['from'] = c['absender']
     r = _sms_call(c, 'sms', payload)
     if str(r.get('success', '')) != '100':
         raise Fehler(f'seven.io hat die SMS nicht angenommen (Antwort {str(r.get("success", r))[:40]}).')
+    return 'seven'
+
+
+def _stick_auftrag(entfernen: bool) -> str:
+    try:
+        return sms_stick.auftrag(entfernen)
+    except sms_geraet.Fehler as e:
+        raise Fehler(str(e)) from None
 
 
 def test_sms_send(c: dict | None, to: str) -> str:
-    send_sms(c, to, 'Praxisherz: Testnachricht. Es ist nichts weiter zu tun.')
-    return f'Test-SMS an {to} verschickt.'
+    weg = send_sms(c, to, 'Praxisherz: Testnachricht. Es ist nichts weiter zu tun.')
+    return f'Test-SMS an {to} verschickt' + (
+        ' (über das eigene Gerät).' if weg == 'geraet' else ' (über seven.io, das eigene Gerät hat nicht geklappt).' if c.get('ersatz') else '.')
 
 
 ZEITEN_MAX = 450_000                                     # reicht auch für alle erlaubten Schließungen, Praxen und Dienste zusammen (Extremfall knapp 390 000)
@@ -980,7 +1023,7 @@ def distribute(config: dict) -> list[str]:
             os.chmod(ausgang, 0o2770)
             if CHOWN and _group_exists('ph-nachrichten'):
                 shutil.chown(ausgang, group, 'ph-nachrichten')
-            out['nachrichten'] = {'ausgang': str(ausgang), 'sms': bool(config.get('sms')), 'mail': bool(config.get('mail')),
+            out['nachrichten'] = {'ausgang': str(ausgang), 'sms': bool(sms_zugang(config)), 'mail': bool(config.get('mail')),
                                   # Absenderadressen ohne Zugangsdaten und die für dieses Modul eingestellte ('' = erste Verbindung)
                                   'konten': mail_konten(config), 'standard': mail_wahl_normal(config.get('mail_wahl'))['module'].get(mid, '')}
             senden.append(mid)
@@ -1031,7 +1074,7 @@ def distribute(config: dict) -> list[str]:
     except (Fehler, OSError) as e:
         notes.append(f'recall: Ordner für Nachrichten nicht anlegbar ({getattr(e, "strerror", None) or e})')
     # Zugänge für den Nachrichten-Dienst (nur ph-nachrichten liest sie) und die Liste der Module, deren Ausgang er abarbeitet.
-    _write(ETC / 'nachrichten.json', {'sms': config.get('sms') or None, 'mail': config.get('mail') or None, 'module': sorted(senden),
+    _write(ETC / 'nachrichten.json', {'sms': sms_zugang(config), 'sms_geraet': config.get('sms_geraet') or None, 'mail': config.get('mail') or None, 'module': sorted(senden),
                                       'mail_weitere': config.get('mail_weitere') or [], 'mail_wahl': mail_wahl_normal(config.get('mail_wahl')),
                                       'grenzen': grenzen_mod.normal(config.get('grenzen'))}, 0o640,
            'ph-nachrichten' if _group_exists('ph-nachrichten') else None)
@@ -1528,6 +1571,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'postfaecher': [postfach.ansicht(f) for f in config.get('postfaecher') or []],
            'postfach_offen': config.get('postfach_offen') or [],
            'sms': {'anbieter': sms['anbieter'], 'absender': sms.get('absender', ''), 'schluessel_gesetzt': bool(sms.get('api_key'))} if sms else None,
+           'sms_geraet': sms_geraet.ansicht(config.get('sms_geraet')), 'sms_bereit': bool(sms_zugang(config)), 'sms_stick': sms_stick.stand(),
            'letterxpress': {'username': lxp['username'], 'modus': lxp.get('modus', 'test'), 'schluessel_gesetzt': bool(lxp.get('api_key'))} if lxp else None,
            'uebersetzung': {'anbieter': ueb.get('anbieter', 'deepl'), 'gratis': ueb.get('api_key', '').endswith(':fx'),
                             'schluessel_gesetzt': bool(ueb.get('api_key'))} if ueb else None,
@@ -1803,6 +1847,26 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'SMS-Verbindung gespeichert.' if config.get('sms') else 'SMS-Verbindung entfernt.'
+    if action == 'sms-geraet':
+        alt = config.get('sms_geraet') or {}
+        if req.get('loeschen') is True:
+            config['sms_geraet'] = None
+        else:
+            set_sms_geraet(config, d)
+        neu = config.get('sms_geraet') or {}
+        save(config)
+        meldung = 'Eigenes SMS-Gerät gespeichert.' if neu else 'Eigenes SMS-Gerät entfernt.'
+        if alt.get('art') == 'stick' and neu.get('art') != 'stick' and sms_stick.stand().get('zustand') == 'bereit':
+            meldung += ' ' + _stick_auftrag(True)
+        elif neu.get('art') == 'stick' and sms_stick.stand().get('zustand') not in ('bereit', 'laeuft'):
+            meldung += ' ' + _stick_auftrag(False)
+        view(config, {'hinweise': distribute(config)})
+        return meldung
+    if action == 'sms-stick':
+        try:
+            return _stick_auftrag(False)
+        finally:
+            view(config)
     if action == 'letterxpress':
         if req.get('loeschen') is True:
             config['letterxpress'] = None
@@ -1917,7 +1981,7 @@ def dispatch(config: dict, req: dict) -> str:
             save(config)
             view(config)
     if action == 'sms-senden':
-        send_sms(config.get('sms'), req.get('an'), req.get('text'))
+        send_sms(sms_zugang(config), req.get('an'), req.get('text'))
         return 'SMS verschickt.'
     if action == 'mail-senden':
         send_mail(mail_system(config), [req.get('an')], str(req.get('betreff') or ''), str(req.get('text') or ''))
@@ -1955,6 +2019,11 @@ def dispatch(config: dict, req: dict) -> str:
                 msg = test_mail(config['mail'])
             elif art == 'sms':
                 msg = test_sms(config.get('sms'))
+            elif art == 'sms-geraet':
+                try:
+                    msg = sms_geraet.pruefen(config.get('sms_geraet'))
+                except sms_geraet.Fehler as e:
+                    raise Fehler(str(e)) from None
             elif art == 'letterxpress':
                 msg = test_letterxpress(config.get('letterxpress'))
             elif art == 'uebersetzung':
@@ -1972,8 +2041,7 @@ def dispatch(config: dict, req: dict) -> str:
                 key = 'guthaben'
                 msg = balance_letterxpress(config.get('letterxpress'))
             elif art == 'testsms':
-                key = 'sms'
-                msg = test_sms_send(config.get('sms'), req.get('an'))
+                msg = test_sms_send(sms_zugang(config), req.get('an'))
             elif art == 'testmail':
                 key = 'mail'
                 konto = _konto(config, req.get('id') or HAUPT)

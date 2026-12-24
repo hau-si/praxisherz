@@ -196,7 +196,7 @@ final class FensterAnsicht extends Ansicht {
             $zeilen = '';
             foreach (array_slice(Anrufer::anliegenZu($k, (int)($p['rid'] ?? 0), $nummer), 0, 5) as $v) {
                 $erstes = $erstes === '' ? (string)$v['id'] : $erstes;
-                $her = ['email' => 'E-Mail', 'homepage' => 'Homepage', 'hand' => 'aufgeschrieben', 'anruf' => 'Anrufbeantworter'][Vorgaenge::herkunft((string)$v['id'])] ?? '';
+                $her = ['email' => 'E-Mail', 'sms' => 'SMS', 'homepage' => 'Homepage', 'hand' => 'aufgeschrieben', 'anruf' => 'Anrufbeantworter'][Vorgaenge::herkunft((string)$v['id'])] ?? '';
                 $zeilen .= '<li>' . self::artSymbol($v) . '<span class="ff-l-name"><strong>' . $h(Vorgaenge::typText($v)) . '</strong><small class="muted">' . $h(implode(', ', array_filter([$her, self::wann((int)strtotime((string)$v['zeit']))]))) . '</small></span>'
                     . '<button type="button" class="small secondary" data-ff-dazu="' . $h((string)$v['id']) . '" title="Notiz zu diesem Anliegen speichern">Notiz dazu</button>'
                     . '<a class="button small secondary" target="_blank" rel="noopener" href="' . $h(tf_basis()) . '/?id=' . $h(rawurlencode((string)$v['id'])) . '">Öffnen</a></li>';

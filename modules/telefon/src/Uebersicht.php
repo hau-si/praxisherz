@@ -34,7 +34,7 @@ final class Uebersicht {
     /** Kurzes Wort für die Art; nie Inhalt. */
     public static function titel(array $v): string {
         if (($v['daten']['aufgabe'] ?? false) === true && ($v['typ'] ?? '') === 'sonstiges') return 'Aufgabe';
-        return match ((string)($v['typ'] ?? '')) { 'rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'email' => 'E-Mail', 'aufgelegt' => 'Anruf', 'mehrere_anliegen' => 'Mehrere Anliegen',
+        return match ((string)($v['typ'] ?? '')) { 'rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'email' => 'E-Mail', 'sms' => 'SMS', 'aufgelegt' => 'Anruf', 'mehrere_anliegen' => 'Mehrere Anliegen',
             'rueckruf_details', 'rueckruf_tel_grund' => 'Rückruf', default => ($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung' ? 'Rezept oder Überweisung' : 'Anliegen' };
     }
 
@@ -49,7 +49,7 @@ final class Uebersicht {
     private static function offeneZeile(array $v): array {
         $s = (array)$v['stand'];
         $zeit = self::zeit($v);
-        $woher = ['anruf' => 'Anrufbeantworter', 'email' => 'E-Mail', 'homepage' => 'Online-Anfrage', 'hand' => '', 'aufgelegt' => 'niemanden erreicht'][Vorgaenge::herkunft((string)$v['id'])] ?? '';
+        $woher = ['anruf' => 'Anrufbeantworter', 'email' => 'E-Mail', 'sms' => 'SMS', 'homepage' => 'Online-Anfrage', 'hand' => '', 'aufgelegt' => 'niemanden erreicht'][Vorgaenge::herkunft((string)$v['id'])] ?? '';
         $aufgabe = ($v['daten']['aufgabe'] ?? false) === true;
         $wv = is_array($s['wv'] ?? null) ? $s['wv'] : null;
         [$stand, $stufe, $wer] = match (true) {

@@ -1257,7 +1257,7 @@ check(str_contains(ort($post(['aktion' => 'lehr-sperre', 'von' => "$jahr-08-02",
     && str_contains(urldecode(ort($post(['aktion' => 'lehr-zeit', 'p' => (string)$jid, 'von' => "$jahr-08-09", 'bis' => "$jahr-08-13"]))), 'Gesperrter Zeitraum'), 'Sperre wirkt');
 check(str_contains(urldecode(ort(aufruf($dir, $lp, 'ben', 'eigenes,zeiten', 'mitarbeiter', ['praxisherz-csrf' => str_repeat('b', 64), 'aktion' => 'lehr-einst', 'lehr_max' => '3', 'lehr_voraus' => '6']))), 'fehlt Ihnen das Recht'), 'Aktionen nur mit Recht');
 $o = aufruf($dir, $lp . '&ab=' . $jahr . '-01&p=' . $lid . '&zusage=' . $lid, 'ben', 'eigenes,akte');
-check(str_contains($o, 'Mia Beispiel') && str_contains($o, 'class="lb"') && str_contains($o, '07.–11.06.' . $jahr) && str_contains($o, 'Guten Tag Mia Beispiel,') && str_contains($o, 'Zusage: Blockpraktikum in der Praxis Dr. med. Erika Beispiel')
+check(str_contains($o, 'Mia Beispiel') && str_contains($o, 'class="lb"') && str_contains($o, '07.–11.06.' . $jahr) && str_contains($o, 'Hallo Mia,') && str_contains($o, 'Zusage: Blockpraktikum in der Praxis Dr. med. Erika Beispiel')
     && str_contains($o, 'data-hochladen="/personal/hochladen?lehr=' . $lid . '"') && str_contains($o, 'class="ls"') && str_contains($o, 'Per E-Mail schicken'), 'Person mit Kalender, Zusage und Ablage');
 check(str_contains(ort($post(['aktion' => 'lehr-zusage', 'id' => (string)$lid, 'vorlage' => '1', 'betreff' => 'Ihr {art}', 'text' => 'Hallo {vorname}, bis bald: {zeitraum}'])), 'ok=lehr-vorlage')
     && str_contains(aufruf($dir, $lp . '&zusage=' . $lid, 'ben', 'eigenes,akte'), 'Hallo Mia, bis bald:'), 'eigene Vorlage der Zusage');
@@ -1353,7 +1353,7 @@ check(db($dir)->query('SELECT name FROM textvorlagen')->fetchColumn() === 'Winte
 $hpPost(['aktion' => 'hp-vorlage-weg', 'id' => (string)$vid]);
 check((int)db($dir)->query('SELECT COUNT(*) FROM textvorlagen')->fetchColumn() === 0, 'Vorlage gelöscht');
 $o = aufruf($dir, $hpS . '&w=famulatur&r=mails', 'ben', 'eigenes,akte');
-check(str_contains($o, 'Ihre Bewerbung: Famulatur') && str_contains($o, 'name="auto" value="1" checked') && str_contains($o, '>Zusage</a>'), 'E-Mails des Lehrplatzes mit Vorschau');
+check(str_contains($o, 'Deine Bewerbung: Famulatur') && str_contains($o, 'name="auto" value="1" checked') && str_contains($o, '>Zusage</a>'), 'E-Mails des Lehrplatzes mit Vorschau');
 $o = ort($hpPost(['aktion' => 'hp-mail', 'mail' => 'lehr_eingang', 'betreff' => 'Danke', 'text' => 'Hallo {vorname}.'], 'eigenes,akte', '&w=famulatur&r=mails'));
 check(str_contains($o, 'r=mails') && str_contains(aufruf($dir, $hpS . '&w=famulatur&r=mails', 'ben', 'eigenes,akte'), 'Hallo Lena.') && !str_contains(aufruf($dir, $hpS . '&w=famulatur&r=mails', 'ben', 'eigenes,akte'), 'value="1" checked'), 'E-Mail und Schalter gespeichert');
 check(str_contains(urldecode(ort($hpPost(['aktion' => 'hp-mail', 'mail' => 'absage', 'betreff' => 'x', 'text' => 'y']))), 'fehlt Ihnen das Recht') && str_contains(urldecode(ort($hpPost(['aktion' => 'hp-mail', 'mail' => 'quatsch', 'betreff' => 'x', 'text' => 'y']))), 'fehlt Ihnen das Recht'), 'E-Mails der Stellen nur mit „bewerbungen“');

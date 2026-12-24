@@ -2178,10 +2178,10 @@ final class Web {
         try { return $nr === '' ? '' : Connections::phone($nr); } catch (Problem) { return ''; }
     }
 
-    private function smsDa(): bool { try { return $this->con()->status()['sms'] !== null; } catch (Problem) { return false; } }
+    private function smsDa(): bool { try { return $this->con()->status()['sms_bereit']; } catch (Problem) { return false; } }
 
     private function smsReady(int $uid): bool {
-        try { return $this->phoneOf($uid) !== '' && $this->con()->status()['sms'] !== null; } catch (Problem) { return false; }
+        try { return $this->phoneOf($uid) !== '' && $this->con()->status()['sms_bereit']; } catch (Problem) { return false; }
     }
 
     private function smsCodeSend(): Response {
@@ -4166,7 +4166,7 @@ final class Web {
     /** Verbindungen (Entwurf A, 28.11.2026): Kacheln je Verbindung; ein Klick öffnet sie (`?v=`). Titel → [Schlüssel, Symbol, Kurztext]. */
     private const VERBINDUNGEN = ['E-Mail' => ['mail', 'mail', 'Alle E-Mail-Adressen der Praxis: senden und empfangen'],
         'KIM' => ['kim', 'brief', 'Arztbriefe und Befunde über das KIM-Clientmodul'],
-        'SMS (seven.io)' => ['sms', 'st:sms', 'Einmalcodes und Nachrichten an Patienten'],
+        'SMS' => ['sms', 'st:sms', 'Einmalcodes und Nachrichten an Patienten: seven.io, eigenes Handy oder USB-Stick'],
         'Letterxpress (Briefversand)' => ['letterxpress', 'senden', 'Rechnungen und Briefe per Post'],
         'Übersetzung (DeepL)' => ['uebersetzung', 'sprache', 'Vorlagen in andere Sprachen übersetzen'],
         'Übersetzung auf diesem Server' => ['lokal', 'sprache', 'Antworten von Patienten übersetzen, ohne dass Texte den Server verlassen'],
@@ -4184,7 +4184,7 @@ final class Web {
             in_array($teil, ['mail', 'gmail', 'gmail-start', 'testmail', 'mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl'], true) => 'mail',
             in_array($teil, ['kim', 'postfach-entfernen', 'postfach-pruefen'], true) => 'kim',
             $teil === 'postfach-zertifikat' => $r->field('v', 5) === 'mail' ? 'mail' : 'kim',
-            in_array($teil, ['sms', 'testsms'], true) => 'sms',
+            in_array($teil, ['sms', 'testsms', 'sms-geraet', 'sms-stick'], true) => 'sms',
             $teil === 'guthaben' => $r->field('id', 40) === 'sms' ? 'sms' : 'letterxpress',
             $teil === 'letterxpress' => 'letterxpress',
             $teil === 'uebersetzung' => 'uebersetzung',
@@ -4219,7 +4219,7 @@ final class Web {
         $connected = $gmail && !empty($mail['verbunden']);
         $reconnect = $connected && !$pending;
         $versand = $this->con()->versandFehler();
-        $fehlerZeile = fn(string $art) => isset($versand[$art]) ? '<p class="error">' . ($art === 'mail' ? 'E-Mails' : 'SMS') . ' der Module werden nicht verschickt'
+        $fehlerZeile = fn(string $art) => isset($versand[$art]) ? '<p class="error">' . ($art === 'geraet' ? 'Eigenes SMS-Gerät' : ($art === 'mail' ? 'E-Mails' : 'SMS') . ' der Module werden nicht verschickt')
             . ($versand[$art]['seit'] ? ' (seit ' . V::h(V::date($versand[$art]['seit'])) . ')' : '') . ': ' . V::h($versand[$art]['meldung']) . '</p>' : '';
         $gmailTeil = '<details class="fold" id="gmail"' . (($gmail && !$connected) || $pending ? ' open' : '') . '><summary><h3>Gmail-Konto zum Senden verbinden' . ($connected ? ' <span class="tag ok">✓ eingerichtet</span>' : ' <span class="tag opt">nicht eingerichtet</span>') . '</h3></summary>'
             . ($reconnect ? '<details class="fold"><summary><h3>Erneut einrichten oder anderes Konto verbinden</h3></summary>' : '')
@@ -4253,15 +4253,15 @@ final class Web {
         $niedrig = $this->con()->guthabenNiedrig($st);
         $guthabenZeile = fn(string $key) => isset($niedrig[$key]) ? '<p class="error">Guthaben bei ' . V::h($niedrig[$key]['name']) . ': ' . number_format($niedrig[$key]['wert'], 2, ',', '.') . ' € – unter der Schwelle von '
             . $niedrig[$key]['schwelle'] . ' €. Bitte beim Anbieter aufladen. <a href="/verwaltung/verbindungen?v=grenzen#guthaben">Schwelle ändern</a></p>' : '';
-        $body .= '<section><h2>SMS (seven.io)</h2>' . $fehlerZeile('sms') . $guthabenZeile('sms') . '<p class="muted">Für Anmeldecodes und Nachrichten an Patienten.</p>'
-            . '<div class="verb-block"><form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('sms')
+        $seven = $guthabenZeile('sms') . '<div class="verb-block"><form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('sms')
             . $this->tipInput('api_key', 'API-Schlüssel von seven.io', 'Bei seven.io unter Entwickler → API-Schlüssel → „API-Key anlegen“: Label z. B. „Praxisherz“, Umgebung Live (Sandbox verschickt nichts), Gültig bis Unbegrenzt, Zugriff auf Subaccounts aus. Berechtigungen nur „sms“ (Versand) und „balance“ (Schlüssel prüfen); alle anderen aus.', 'password', '', 'autocomplete="new-password" placeholder="' . V::h($set((bool)($sms['schluessel_gesetzt'] ?? false))) . '"')
             . $this->tipInput('absender', 'Absendername (optional, höchstens 11 Zeichen)', 'Erscheint beim Empfänger als Absender, z. B. „Praxis“. Nur Buchstaben und Ziffern, keine Leerzeichen; leer = Standard von seven.io.', 'text', (string)($sms['absender'] ?? ''), 'maxlength="16" placeholder="Praxis"')
             . '<button>Speichern</button></form>'
             . ($sms ? $this->testLine($st['tests'], 'sms') . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'sms']) . '<button>Schlüssel prüfen</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline grp">' . $this->hidden('testsms') . '<input type="tel" name="an" placeholder="01701234567" required maxlength="30" aria-label="Handynummer der Test-SMS"> <button data-handy="an">Test-SMS senden</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'sms']) . '<button class="danger" data-loeschen="SMS-Zugang entfernen?">Entfernen</button></form></div>' : '')
-            . '</div></section>';
+            . '</div>';
+        $body .= SmsSeite::abschnitt($st, $fehlerZeile('sms') . $fehlerZeile('geraet'), $seven, $this->con()->smsGeraetStand(), $this->modules->has('telefon'), (new PraxisInternet($this->db))->laden()['homepage'],
+            fn(string $a, array $x = []) => $this->hidden($a, $x), fn(array $t, string $k) => $this->testLine($t, $k));
         // Letterxpress
         $lxp = $st['letterxpress'] ?? [];
         $body .= '<section><h2>Letterxpress (Briefversand)</h2>' . $guthabenZeile('letterxpress') . '<p class="muted">Rechnungen und Briefe per Post. Im Testbetrieb wird nichts gedruckt oder verschickt.</p>'
@@ -4348,7 +4348,7 @@ final class Web {
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
         // Jeder Abschnitt klappt zu; eingerichtete tragen ein grünes „✓ eingerichtet“, offene und fehlerhafte bleiben aufgeklappt.
         $done = ['E-Mail' => MailSeite::adressen($st) !== [], 'KIM' => (bool)array_filter($st['postfaecher'], fn($f) => $f['art'] === 'kim'),
-            'SMS (seven.io)' => !empty($st['sms']), 'Letterxpress (Briefversand)' => !empty($st['letterxpress']), 'Übersetzung (DeepL)' => !empty($st['uebersetzung']),
+            'SMS' => $st['sms_bereit'], 'Letterxpress (Briefversand)' => !empty($st['letterxpress']), 'Übersetzung (DeepL)' => !empty($st['uebersetzung']),
             'Übersetzung auf diesem Server' => ($st['uebersetzung_lokal']['zustand'] ?? '') === 'bereit', 'Netzwerkspeicher' => !empty($st['ablage']),
             'KI-Anbieter' => !empty($st['ki']['anbieter'])];
         foreach ($done as $title => $ok) V::$status[$title] = [$ok, 'eingerichtet', 'nicht eingerichtet'];
@@ -4382,6 +4382,7 @@ final class Web {
         }
         $response = Response::html(V::page('Verbindungen', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge !== '' ? $werkzeuge : ' ']), $error ? 422 : 200);
         if ($st['pending']) return $response->with('Refresh', '2');
+        if (!$error && $auswahl === 'sms' && ($st['sms_stick']['zustand'] ?? '') === 'laeuft') return $response->with('Refresh', '5');
         // KI-Rechner startet oder fährt herunter: neu laden, bis der wirkliche Zustand feststeht
         return !$error && $auswahl === 'ki' && KiSeite::rechnerUnterwegs($this->con()->kiRechnerStand()) ? $response->with('Refresh', '5') : $response;
     }
@@ -4556,6 +4557,11 @@ final class Web {
                     $c->saveMailWahl($f('system', 8), is_array($r->post['modul'] ?? null) ? array_map(fn($x) => is_string($x) ? $x : '', $r->post['modul']) : []);
                     $what = 'mail-wahl'; break;
                 case 'sms': $c->saveSms(['api_key' => $f('api_key'), 'absender' => $f('absender', 20)]); $what = 'sms'; break;
+                case 'sms-geraet':
+                    $c->saveSmsGeraet(array_combine($n = ['art', 'adresse', 'nutzer', 'passwort', 'sim', 'je_stunde', 'je_tag', 'empfang'], array_map(fn($x) => $f($x, 200), $n))
+                        + ['antwort' => $f('antwort', 400), 'an' => $f('an') === '1', 'ersatz' => $f('ersatz') === '1']);
+                    $what = 'sms-geraet'; break;
+                case 'sms-stick': $c->smsStick(); $what = 'sms-stick'; break;
                 case 'letterxpress': $c->saveLetterxpress(['username' => $f('username', 200), 'api_key' => $f('api_key', 200), 'modus' => $f('modus', 10)]); $what = 'letterxpress'; break;
                 case 'grenzen': $c->saveGrenzen(['sms' => $f('sms', 10), 'briefe' => $f('briefe', 10), 'ki' => $f('ki', 10), 'warnung' => $f('warnung', 3), 'mail' => $f('mail', 200), 'guthaben_sms' => $f('guthaben_sms', 6), 'guthaben_briefe' => $f('guthaben_briefe', 6)]); $what = 'grenzen'; break;
                 case 'uebersetzung': $c->saveUebersetzung(['api_key' => $f('api_key', 200)]); $what = 'uebersetzung'; break;

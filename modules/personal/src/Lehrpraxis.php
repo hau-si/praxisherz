@@ -484,8 +484,11 @@ final class Lehrpraxis {
         return $id;
     }
 
-    public const EINGANG_BETREFF = 'Ihre Bewerbung: {art}';
-    public const EINGANG_TEXT = "Guten Tag {vorname} {nachname},\n\nvielen Dank für Ihre Bewerbung ({art}). Ihre Angaben sind bei uns angekommen. Wir prüfen den Zeitraum und melden uns bei Ihnen.\n\nMit freundlichen Grüßen\n{praxis}";
+    // Die Lehrpraxis duzt (Wunsch des Nutzers 24.12.2026); die Fassungen mit „Sie“ bleiben als zweite mitgelieferte Vorlage (Textvorlagen).
+    public const EINGANG_BETREFF = 'Deine Bewerbung: {art}';
+    public const EINGANG_TEXT = "Hallo {vorname},\n\nvielen Dank für deine Bewerbung ({art}). Deine Angaben sind bei uns angekommen. Wir prüfen den Zeitraum und melden uns bei dir.\n\nViele Grüße\n{praxis}";
+    public const EINGANG_BETREFF_SIE = 'Ihre Bewerbung: {art}';
+    public const EINGANG_TEXT_SIE = "Guten Tag {vorname} {nachname},\n\nvielen Dank für Ihre Bewerbung ({art}). Ihre Angaben sind bei uns angekommen. Wir prüfen den Zeitraum und melden uns bei Ihnen.\n\nMit freundlichen Grüßen\n{praxis}";
 
     /** Automatische Eingangsbestätigung für Bewerbungen über die Homepage (Vorgabe an). */
     public static function autoEingang(): bool { return Speicher::einstellung('lehr_auto_eingang', '1') === '1'; }
@@ -499,7 +502,11 @@ final class Lehrpraxis {
 
     public const ZUSAGE_MAX = 6000;
     public const ZUSAGE_BETREFF = 'Zusage: {art} in der {praxis}';
-    public const ZUSAGE_TEXT = "Guten Tag {vorname} {nachname},\n\nwir freuen uns, Ihnen folgenden Zeitraum für Ihr {art} zusagen zu können:\n\n{zeitraum}\n\n"
+    public const ZUSAGE_TEXT = "Hallo {vorname},\n\nwir freuen uns, dir folgenden Zeitraum zusagen zu können ({art}):\n\n{zeitraum}\n\n"
+        . "Wichtiges für den ersten Tag:\n- Beginn: 7:45 Uhr, bitte melde dich an der Anmeldung.\n- Bitte mitbringen: Stethoskop, Namensschild, Nachweis über den Masernschutz.\n"
+        . "- Kleidung: weiße Oberteile stellen wir, bitte bequeme helle Schuhe.\n- Am ersten Tag unterschreibst du bei uns die Erklärung zu Datenschutz und Schweigepflicht.\n\n"
+        . "Wenn du verhindert bist, gib uns bitte früh Bescheid.\n\nViele Grüße\n{praxis}";
+    public const ZUSAGE_TEXT_SIE = "Guten Tag {vorname} {nachname},\n\nwir freuen uns, Ihnen folgenden Zeitraum für Ihr {art} zusagen zu können:\n\n{zeitraum}\n\n"
         . "Wichtiges für den ersten Tag:\n- Beginn: 7:45 Uhr, bitte melden Sie sich an der Anmeldung.\n- Bitte mitbringen: Stethoskop, Namensschild, Nachweis über den Masernschutz.\n"
         . "- Kleidung: weiße Oberteile stellen wir, bitte bequeme helle Schuhe.\n- Am ersten Tag unterschreiben Sie bei uns die Erklärung zu Datenschutz und Schweigepflicht.\n\n"
         . "Wenn Sie verhindert sind, geben Sie uns bitte früh Bescheid.\n\nMit freundlichen Grüßen\n{praxis}";

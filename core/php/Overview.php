@@ -224,8 +224,8 @@ final class Overview {
             $c = $this->connections->status();
             // Nur bei einem Fehlschlag (z. B. abgelaufene Google-Anmeldung): sonst bliebe unbemerkt, dass Module nichts mehr verschicken.
             foreach ($this->connections->versandFehler() as $art => $f) {
-                $out[] = self::item('Versand von E-Mail und SMS: ' . ($art === 'mail' ? 'E-Mail' : 'SMS') . ' scheitert', 'error',
-                    $f['meldung'] . ($f['seit'] ? ' (seit ' . View::date($f['seit']) . ')' : ''), '/verwaltung/verbindungen?v=' . $art);
+                $out[] = self::item('Versand von E-Mail und SMS: ' . ($art === 'geraet' ? 'eigenes SMS-Gerät gestört' : ($art === 'mail' ? 'E-Mail' : 'SMS') . ' scheitert'), 'error',
+                    $f['meldung'] . ($f['seit'] ? ' (seit ' . View::date($f['seit']) . ')' : ''), '/verwaltung/verbindungen?v=' . ($art === 'geraet' ? 'sms' : $art));
             }
             // Bleibt, bis es unter Verbindungen als erledigt markiert ist: Ohne das Postfach kämen dessen E-Mails und Faxe nicht mehr an.
             foreach ($c['postfach_offen'] as $o) $out[] = self::item('Postfach aus Dokumente neu eintragen', 'error', $o['text'], '/verwaltung/verbindungen');

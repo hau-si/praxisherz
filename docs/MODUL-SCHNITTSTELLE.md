@@ -177,8 +177,9 @@ freigegeben hat.**
 
 Angemeldet mit `[[connections]] id = "nachrichten"`. Das Modul kennt weder den SMS- noch den E-Mail-Zugang. Es legt einen Auftrag
 in seinem Ausgang ab (`/var/spool/praxisherz/nachrichten/<id>/`); der Dienst `ph-nachrichten` verschickt ihn innerhalb von etwa
-20 Sekunden mit den Verbindungen der Basis (SMS über seven.io, E-Mail über SMTP oder Gmail) und schreibt das Ergebnis zurück.
-Fehlschläge werden 30 Minuten lang wiederholt. Je Modul höchstens 60 SMS und 120 E-Mails pro Stunde.
+20 Sekunden mit den Verbindungen der Basis (SMS über seven.io oder das eigene Gerät mit SIM-Karte, E-Mail über SMTP oder Gmail) und schreibt das Ergebnis zurück.
+Fehlschläge werden 30 Minuten lang wiederholt. Je Modul höchstens 60 SMS und 120 E-Mails pro Stunde. Ist die eingestellte Höchstzahl des eigenen
+Geräts erreicht, wartet eine SMS bis zu vier Stunden (`wartet`).
 
 ```php
 $bereit = $k->nachrichtenBereit();                     // ['sms' => bool, 'mail' => bool]
@@ -204,6 +205,21 @@ Patienten gehen nur **verschlüsselt** als Anhang (ZIP mit AES-256 oder PDF mit 
 Geburtsdatum (so im Modul Dokumente). Im Ausgang liegt der Anhang als `<auftrag>.anhang` neben `<auftrag>.json` (zuerst der Anhang, dann der
 Auftrag); der Dienst löscht beide nach dem Versand oder Fehlschlag, verwaiste Anhänge nach einem Tag.
 Eigene Dienste des Moduls, die Nachrichten ablegen, tragen `-/var/spool/praxisherz/nachrichten/<id>` in `ReadWritePaths` ein.
+
+### Antworten per SMS (Basis → Telefon, Basis ab 0.22.0-beta.483, Telefon ab 0.1.0-beta.210)
+
+Hat die Praxis ein eigenes Gerät mit SIM-Karte (`core/lib/praxisherz/sms_geraet.py`, Android-Handy oder USB-Stick) und „Als Anliegen ins Telefon“ gewählt, legt der
+Dienst `ph-nachrichten` jede empfangene SMS als `/var/spool/praxisherz/nachrichten/telefon/eingang/<JJJJMMTT_HHMMSS>_sms-<12 Hex>.json.enc` ab. Mehrere SMS derselben Nummer
+kurz nacheinander werden ein Anliegen. Den Ordner und `telefon-schluessel.pem` legt das Telefon an; ohne beides bleiben die SMS im Gerät.
+Verschlüsselt wie die Online-Anfragen (Format 2: RSA-OAEP, AES-256-GCM, AAD `praxisherz-vorgang-v2`). Inhalt:
+
+```json
+{"typ": "sms", "received_at": "2026-12-24T09:12:00+01:00", "payload": {"quelle": "sms", "vorname": "", "nachname": "", "geburtsdatum": "",
+ "telefon": "+491701234567", "anliegen": "Danke, brauche ich die Karte?", "bezug": "<Auftrag der letzten SMS dieses Moduls an die Nummer oder leer>",
+ "_kienzlefon": {"erstellt_am": "2026-12-24T09:12:00+01:00"}}}
+```
+
+SMS vom Mobilfunkanbieter oder von Absendern mit Namen oder Kurzwahl werden nie ein Anliegen. Nummer und Text stehen in keinem Protokoll.
 
 ## Texte und Signatur (Verbindung `texte`, ab `core_api = "18"`)
 

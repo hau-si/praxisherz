@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.210
+
+- **SMS als Anliegen:** Antwortet ein Patient auf eine SMS der Praxis, erscheint das unter „Neu“, mit Verweis auf das frühere Anliegen. Geantwortet wird mit dem Knopf „SMS schreiben“. Nötig ist ein eigenes Gerät mit SIM-Karte
+  (Einrichtung → Verbindungen → SMS, „Als Anliegen ins Telefon übernehmen“) und Basis 0.22.0-beta.483. Nicht mit einem echten Gerät geprüft.
+
 ## 0.1.0-beta.209
 
 - **Heimnummern:** Steht beim Patienten die Nummer oder Adresse eines Pflegeheims oder einer Auskunftsperson, sagt Praxisherz das vorher und fragt beim Heim nach; von selbst geht dorthin nichts mehr. Das gilt für SMS und E-Mail am Anliegen und für „Rezept ist fertig“.

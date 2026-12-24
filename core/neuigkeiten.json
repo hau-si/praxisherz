@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.483",
+    "punkte": [
+      {
+        "titel": "SMS über ein eigenes Handy",
+        "text": "SMS können über ein altes Android-Handy oder einen USB-Stick mit eigener SIM-Karte hinausgehen. Antworten von Patienten kommen auf Wunsch als Anliegen ins Telefon.",
+        "link": "/verwaltung/verbindungen?v=sms",
+        "modul": "admin"
+      },
+      {
+        "titel": "Lehrpraxis duzt",
+        "text": "Eingangsbestätigung und Zusage an Studierende sind jetzt in Du-Form. Eigene Texte bleiben unverändert.",
+        "link": "",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.482",
     "punkte": [
       {

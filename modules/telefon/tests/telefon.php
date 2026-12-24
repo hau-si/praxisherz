@@ -312,6 +312,30 @@ wirft(fn() => Vorgaenge::zuruecknehmen($ks, $rid, $rjob), 'zu spät');
 check(Vorgaenge::ort($rid) === 'erledigt' && in_array('hat eine SMS geschickt: Zweite Nachricht', $texte(), true) && is_file("$dir/nachrichten/$rjob.json"), 'zu spät: bleibt erledigt und verschickt');
 unlink("$dir/nachrichten/$rjob.json");
 Vorgaenge::verschieben($rid, 'offen'); Vorgaenge::freigeben($rid);
+// SMS von Patienten (eigenes Gerät mit SIM-Karte, Wunsch des Nutzers 24.12.2026): Die Basis legt sie verschlüsselt in nachrichten/telefon/eingang – hier mit ihrem echten Programm.
+Vorgaenge::$eingangSms = "$dir/ausgang-sms/eingang";
+check(Vorgaenge::einsammeln() === 0 && !is_dir("$dir/ausgang-sms"), 'ohne Nachrichten-Ausgang kein Eingang');
+mkdir("$dir/ausgang-sms", 0770); chmod("$dir/ausgang-sms", 02770);
+check(Vorgaenge::einsammeln() === 0 && (fileperms("$dir/ausgang-sms/eingang") & 07777) === 02770 && file_get_contents("$dir/ausgang-sms/eingang/telefon-schluessel.pem") === file_get_contents($pub), 'Eingang mit Schlüssel angelegt');
+$smsRein = static function (string $bezug, string $text, int $zeit) use ($dir): void {
+    @mkdir("$dir/sms-basis", 0700); @symlink("$dir/ausgang-sms", "$dir/sms-basis/telefon");
+    $prog = 'import sys, pathlib; sys.path.insert(0, sys.argv[1]); from praxisherz import sms_geraet as g; g.SPOOL = pathlib.Path(sys.argv[2]); g.STATE = pathlib.Path(sys.argv[2])' . "\n"
+        . 'm = g.Merkzettel(); m.d["letzte"][m.pruefwert("nr:+491701234567")] = [0, "telefon", sys.argv[3]]; g._anliegen([{"von": "+491701234567", "text": sys.argv[4], "zeit": int(sys.argv[5]), "schluessel": "a" + sys.argv[5]}], "+491701234567", m)';
+    exec('PYTHONDONTWRITEBYTECODE=1 python3 -c ' . escapeshellarg($prog) . ' ' . implode(' ', array_map('escapeshellarg', [dirname(__DIR__, 3) . '/core/lib', "$dir/sms-basis", $bezug, $text, (string)$zeit])) . ' 2>&1', $aus, $rc);
+    check($rc === 0, 'SMS der Basis: ' . implode("\n", $aus));
+};
+$sJob = Vorgaenge::smsSenden($ks, $rid, '0170 1234567', 'Ihr Rezept ist fertig.');
+$smsRein($sJob, "Danke 😊\nBrauche ich <b>die Karte</b>?", time() - 60);
+file_put_contents("$dir/ausgang-sms/eingang/.20261220_080500_sms-0a1b2c3d4e5f.ab", 'x'); touch("$dir/ausgang-sms/eingang/.20261220_080500_sms-0a1b2c3d4e5f.ab", time() - 7200);
+$ls = array_values(array_filter(Vorgaenge::liste($ks), static fn($v) => Vorgaenge::herkunft($v['id']) === 'sms'));
+check(count($ls) === 1 && $ls[0]['daten']['anliegen'] === "Danke 😊\nBrauche ich <b>die Karte</b>?" && $ls[0]['daten']['telefon'] === '+491701234567' && Vorgaenge::typText($ls[0]) === 'SMS'
+    && array_values(array_diff(scandir("$dir/ausgang-sms/eingang"), ['.', '..'])) === ['telefon-schluessel.pem'], 'SMS als Anliegen übernommen, Eingang leer: ' . json_encode($ls));
+check(Vorgaenge::zumSmsAuftrag($sJob) === $rid && Vorgaenge::zumSmsAuftrag('20261220-080500-000000000000') === null && Vorgaenge::zumSmsAuftrag('../x') === null, 'Bezug zur letzten SMS der Praxis');
+$html = $alle($ls, 'neu', $ks->csrf());
+check(str_contains($html, '&lt;b&gt;die Karte') && str_contains($html, '/?id=' . $rid . '">früheres Anliegen öffnen') && str_contains($html, 'data-quelle="sms"'), 'SMS auf der Seite mit Verweis auf das frühere Anliegen');
+check(\PraxisherzTelefon\Sofort::weg($ls[0], null, ['bereit' => true]) === ['weg' => 'sms', 'an' => '+491701234567', 'wem' => ''] && \PraxisherzTelefon\Ki::fuerAntwort($ls[0]), 'Antwort geht als SMS an den Absender');
+check(str_starts_with(\PraxisherzTelefon\Akte::text($ls[0]), 'Nachricht an die Praxis – SMS: Anliegen: Danke') && \PraxisherzTelefon\Uebersicht::titel($ls[0]) === 'SMS', 'Text für die Akte');
+Vorgaenge::loeschen($ls[0]['id']); Vorgaenge::loeschen($ls[0]['id']);
 // E-Mail-Anliegen (Auftrag des Nutzers 19./20.12.2026): Dokumente legt E-Mails von Patienten verschlüsselt in dokumente_telefon/anfragen ab.
 Vorgaenge::$austauschDokumente = "$dir/austausch-dok";
 mkdir("$dir/austausch-dok/anfragen", 0770, true);

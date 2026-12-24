@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.483
+
+- **SMS über ein eigenes Gerät mit SIM-Karte:** unter Einrichtung → Verbindungen → SMS. Zwei Geräte gehen: ein altes Android-Handy im WLAN der Praxis (App „SMS Gateway for Android“, kostenlos) oder ein USB-Stick mit dem Modem Quectel EC25 am Server.
+  seven.io kann als Ersatz einspringen, wenn das Gerät ausfällt. Die Anleitung steht auf der Seite.
+- **Höchstzahl je Stunde und Tag** (Vorgabe 20 und 100). Was darüber hinausgeht, wartet bis zu vier Stunden oder geht über seven.io; Anmeldecodes warten nie.
+- **Antworten von Patienten:** nicht abholen (Vorgabe), mit einem eigenen Text beantworten (höchstens einmal am Tag je Nummer, z. B. mit Verweis auf die Homepage) oder als Anliegen ins Telefon übernehmen.
+- Fällt das Gerät länger als zehn Minuten aus oder ist der Akku fast leer, steht das rot unter Verbindungen und auf der Startseite.
+- **Bitte den Tarif prüfen:** Viele SMS-Flats erlauben nur private, von Hand geschriebene SMS; der Anbieter kann die Karte sperren.
+- Dazu Telefon 0.1.0-beta.210 und Personal 0.1.0-beta.75. Nur mit nachgebautem Handy und Modem geprüft, nicht mit einem echten Gerät, einer SIM-Karte oder auf der VM.
+
 ## 0.22.0-beta.482
 
 - **Akte probelesen (Testpatient):** neue Karte unter Einrichtung → T2med, nur für Admins, ab T2med 26.11. Praxisherz liest die Akte eines Testpatienten einmal über die Anmeldung der Praxis und zeigt, ob Medikationsplan und Impfungen vorkommen.
