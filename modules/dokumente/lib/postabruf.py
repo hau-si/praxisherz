@@ -7,7 +7,8 @@ macht das Modul. Auf dem Server gelöscht wird nur, was der Auftrag in „weg“
 
 Auftrag: {modus: test|liste|abruf, protokoll: imap|pop3, host, port, sicher: tls|starttls|ohne, abdruck, nutzer, passwort,
           ordner, kennt: [kennung …], weg: [kennung …], ziel, max, ohne_dienste: [Anfang der KIM-Dienstkennung …],
-          nur_dienste: [Anfang der KIM-Dienstkennung …] (leer = alle; Nachrichten ohne Dienstkennung gelten immer)}
+          nur_dienste: [Anfang der KIM-Dienstkennung …] (leer = alle; Nachrichten ohne Dienstkennung gelten immer),
+          messdaten: [Adresse …] (Messgeräte der Kühlschränke: nur von diesen Absendern werden CSV-Anhänge geöffnet, siehe messdaten_lesen)}
 Spamordner (nur IMAP): Auftrag mit spam_suchen = true und leerem „ordner“ nimmt den Ordner mit der Markierung \\Junk (sonst einen
           üblichen Namen wie „Spam“ oder „Junk“); das Ergebnis nennt ihn in „ordner“.
 Verschieben (nur IMAP, damit der Spamfilter des Anbieters mitlernt): {modus: verschieben, …Zugang, auftraege: [{id, msgid, kennung, von, nach, nach_spam}]}
@@ -44,6 +45,7 @@ MAX_DATEI = 30 * 1024 * 1024
 MAX_DATEIEN = 10
 BILD_MIN = 30 * 1024             # kleinere Bilder sind Logos und Signaturen
 MAX_JE_LAUF = 50
+MESSDATEN_MAX = 7000000          # je Anhang (gleich halten mit Messdaten::MAX)
 MAX_XML = 2 * 1024 * 1024
 HL7 = '{urn:hl7-org:v3}'
 poplib._MAXLINE = 1024 * 1024    # lange Zeilen in Anhängen
@@ -383,7 +385,43 @@ def zustellfehler(m, roh: bytes) -> dict | None:
     return {'marke': (t.group(1) or t.group(2)).decode().lower(), 'code': code}
 
 
-def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None, mit_text: bool = False) -> dict:
+CSV_ARTEN = ('text/csv', 'text/comma-separated-values', 'application/csv')
+
+
+def messdaten_lesen(m, ziel: str) -> dict:
+    """CSV- und PDF-Anhänge eines Messgeräts (Absender von QM genannt): {dateien, zu_gross: [Name], andere: [Name], echt}.
+
+    „andere“ = Anhänge in einem Format, das QM nicht liest (nur der Name, nie der Inhalt)."""
+    aus: dict = {'dateien': [], 'zu_gross': [], 'andere': [], 'echt': echtheit(m)}
+    for teil in m.walk():
+        if teil.is_multipart():
+            continue
+        name = text(teil.get_filename() or '', 120)
+        try:
+            inhalt = teil.get_payload(decode=True)
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(inhalt, bytes) or not inhalt or not (name or teil.get_content_disposition() == 'attachment' or teil.get_content_type() in CSV_ARTEN):
+            continue
+        art = art_von(inhalt)
+        if not art and (name.lower().endswith('.csv') or teil.get_content_type() in CSV_ARTEN):
+            art = 'csv'
+        if art not in ('csv', 'pdf'):
+            if not art and name and len(aus['andere']) < 5:
+                aus['andere'].append(name)
+            continue
+        if len(inhalt) > MESSDATEN_MAX or len(aus['dateien']) >= MAX_DATEIEN:
+            aus['zu_gross'].append(name or 'Anhang')
+            continue
+        datei = secrets.token_hex(8) + '.' + art
+        with open(os.open(os.path.join(ziel, datei), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
+            f.write(inhalt)
+        aus['dateien'].append({'datei': datei, 'name': name})
+    return aus
+
+
+def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None, mit_text: bool = False,
+              messdaten: list | None = None) -> dict:
     """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“).
 
     Stand „dienst“ = gehört der Praxissoftware (Rückmeldungen, Labordaten, DMP …): nicht übernehmen, nie löschen."""
@@ -405,6 +443,12 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
     if mit_brief and fuer_praxissoftware(m):
         aus['stand'] = 'dienst'
         return aus
+    if von and von.lower() in [str(x).lower() for x in (messdaten or [])]:
+        werte = messdaten_lesen(m, ziel)
+        if werte['dateien'] or werte['zu_gross'] or werte['andere']:
+            aus.update({'stand': 'ok', 'messdaten': werte})
+            return aus
+        # Nachricht ohne solche Anhänge (z. B. eine Warnung des Geräts): wie jede andere
     # Anhänge, die nicht übernommen werden konnten (mehr als MAX_DATEIEN, zu groß): Die Nachricht gilt dann nur als teilweise übernommen
     # und wird nie gelöscht (Stand „teil“), damit nichts verloren geht.
     if mit_text:
@@ -491,7 +535,8 @@ def pop3(v, a: dict, modus: str) -> dict:
             aus['nachrichten'].append({'kennung': uid, 'stand': 'gross', 'von': '', 'betreff': '', 'zeit': 0, 'dienst': '', 'dateien': []})
             continue
         roh = b'\r\n'.join(v.retr(nr)[1])
-        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [], bool(a.get('mit_text')))})
+        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [],
+                                                            bool(a.get('mit_text')), a.get('messdaten') or [])})
     return aus
 
 
@@ -630,7 +675,8 @@ def imap(v, a: dict, modus: str) -> dict:
         roh = next((t[1] for t in daten if isinstance(t, tuple) and len(t) > 1), None) if typ == 'OK' else None
         if roh is None:
             continue
-        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [], bool(a.get('mit_text')))})
+        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [],
+                                                            bool(a.get('mit_text')), a.get('messdaten') or [])})
     return aus
 
 

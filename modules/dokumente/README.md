@@ -61,6 +61,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Eingänge:** Netzwerkordner „Scaneingang“ (PDF, PNG, JPEG vom Scanner), empfangene Faxe (über die Leitung des Moduls Telefon), Hochladen im Browser
   (auch per Ziehen auf die Liste), **E-Mail-Postfächer** (IMAP/POP3, auch eFax) und **KIM** über das KIM-Clientmodul der Praxis: PDF- und
   Bildanhänge werden jede Minute abgeholt. Nur Empfang; gelöscht wird auf dem Server nur, wenn es am Postfach eingeschaltet ist.
+  CSV- und PDF-Anhänge der Messgeräte, deren Absender im Modul QM an einem Kühlschrank eingetragen sind, gehen dorthin statt in den Posteingang.
 - **Aufbereitung** (jeder Schritt abschaltbar): leere Seiten entfernen, Text erkennen, wenn das Dokument keinen enthält (der Text liegt danach
   unsichtbar über dem Bild), Seiten gerade drehen, große Dateien verkleinern. Seiten lassen sich auch von Hand drehen und entfernen.
 - **Erfassung durch eine KI** (freiwillig; über einen KI-Anbieter der Basis: eigener Server im Praxisnetz oder externer Dienst): Art (Facharztbrief, Krankenhausbrief, Anfrage

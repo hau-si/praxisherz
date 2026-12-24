@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use PraxisherzDokumente\{Dokumente, Post, PostAnsicht, Speicher};
+use PraxisherzDokumente\{Dokumente, Messdaten, Post, PostAnsicht, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -16,6 +16,7 @@ foreach (['daten', 'schluessel', 'verbindungen'] as $d) mkdir("$dir/$d", 0700, t
 file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
 file_put_contents("$dir/verbindungen/dokumente.json", '{}');
 Speicher::$data = "$dir/daten";
+Messdaten::$austausch = "$dir/austausch-qm";   // fehlt zuerst: ohne das Modul QM bleibt alles wie gewohnt
 $k = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
 $GLOBALS['dk_test_modul'] = $k;
 Post::$programm = [$python, '-I', '-B', dirname(__DIR__) . '/lib/postabruf.py'];
@@ -146,6 +147,55 @@ check(Post::eins('11112222')['erst'] === true && Post::eins('33334444')['erst'] 
 dk_postfaecher($verb, []);
 Post::abgleichen();
 check(Post::alle() === [] && Speicher::wert('post') === '[]' && count(Dokumente::liste('offen')) === 14, 'übernommene Dokumente bleiben');
+
+// ---- Messgeräte der Kühlschränke: CSV und PDF eingetragener Absender gehen an QM -------------------------------------
+$mess = ['id' => '55556666', 'art' => 'email', 'adresse' => $kimNutzer, 'host' => '127.0.0.1', 'port' => $port, 'protokoll' => 'pop3', 'sicher' => 'ohne', 'passwort' => 'geheim-nur-im-test'];
+$vorher = count(Dokumente::liste('offen'));
+dk_postfaecher($verb, [$mess]);
+Post::abgleichen();
+$messStellen = static function (): void { $alle = json_decode(Speicher::wert('post'), true); foreach ($alle as &$q) $q['stand']['zeit'] = time() - 3600; Speicher::setzen('post', json_encode($alle)); };
+check(Post::lauf($k) === [0, 0] && !is_dir(Messdaten::$austausch), 'erster Abruf merkt nur; ohne das Modul QM wird nichts angelegt');
+mkdir(Messdaten::$austausch, 0700);
+$liste = static fn(array $a, int $zeit): int|false => file_put_contents(Messdaten::$austausch . '/absender.json', json_encode(['format' => 1, 'zeit' => $zeit, 'absender' => $a]));
+$liste(['bericht@example.org'], time() - Messdaten::GILT - 10);
+check(Messdaten::absender() === [], 'eine sehr alte Liste gilt nicht mehr (Modul entfernt)');
+$liste(['Bericht@Example.org', 'kein absender', 7], time() - 20 * 86400);
+check(Messdaten::absender() === ['bericht@example.org'], 'Praxisferien schaden nicht; Ungültiges fällt weg');
+$sagen('messdaten');
+$messStellen();
+$r = Post::lauf($k);
+check($r === [1, 0], 'nur der fremde PDF-Anhang wird ein Dokument: ' . json_encode([$r, Post::eins('55556666')['stand'], Speicher::pdo()->query('SELECT kennung, stand FROM post_gesehen')->fetchAll(PDO::FETCH_KEY_PAIR)]));
+$offen = Dokumente::liste('offen');
+check(count($offen) === $vorher + 1 && !in_array('bericht@example.org', array_column($offen, 'herkunft'), true), 'aus den Messdaten wird kein Dokument');
+$j = glob(Messdaten::$austausch . '/mail-*.json');
+check(count($j) === 1 && preg_match('#/mail-[0-9]{8}_[0-9]{6}-[0-9a-f]{12}\.json$#D', $j[0]) === 1 && (fileperms($j[0]) & 0777) === 0660, 'eine Übergabe, für die Gruppe lesbar');
+$d = json_decode((string)file_get_contents($j[0]), true);
+check($d['format'] === 1 && $d['von'] === 'bericht@example.org' && $d['betreff'] === 'Export' && $d['bestaetigt'] === 'ja' && $d['zu_gross'] === [] && $d['andere'] === []
+    && array_column($d['dateien'], 'name') === ['werte.csv', 'monat.pdf'] && array_column($d['dateien'], 'art') === ['csv', 'pdf'], 'Beschreibung: ' . json_encode($d));
+foreach ($d['dateien'] as $x) check((fileperms(Messdaten::$austausch . '/' . $x['datei']) & 0777) === 0660, 'Anhang für die Gruppe lesbar');
+check(str_contains((string)file_get_contents(Messdaten::$austausch . '/' . $d['dateien'][0]['datei']), '11.12.2026 10:10;5,2'), 'CSV unverändert');
+$gemerkt = Speicher::pdo()->query("SELECT kennung, stand FROM post_gesehen WHERE kennung LIKE 'w%' ORDER BY kennung")->fetchAll(PDO::FETCH_KEY_PAIR);
+check($gemerkt === ['w1' => 'ok', 'w2' => 'ok', 'w3' => 'leer'], 'Merkliste: ' . json_encode($gemerkt));
+$s = json_decode((string)file_get_contents(Messdaten::$austausch . '/stand.json'), true);
+check($s['format'] === 1 && $s['postfach'] === true && $s['zeit'] >= time() - 30, 'QM erfährt, dass abgerufen wird');
+check(str_contains(PostAnsicht::fold(''), 'CSV und PDF von bericht@example.org gehen an QM'), 'steht in den Einstellungen');
+$messStellen();
+check(Post::lauf($k) === [0, 0] && count(glob(Messdaten::$austausch . '/mail-*.json')) === 1, 'nichts kommt doppelt');
+// QM nimmt nichts an (Ordner voll): Nachricht bleibt ungemerkt im Postfach und kommt wieder
+$fuell = [];
+for ($i = 0; $i < Messdaten::WARTEN_MAX; $i++) { $fuell[] = $f = Messdaten::$austausch . '/mail-20261201_000000-' . sprintf('%012x', $i) . '.json'; touch($f); }
+Speicher::pdo()->exec("DELETE FROM post_gesehen WHERE kennung = 'w1'");
+$messStellen();
+Post::lauf($k);
+check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM post_gesehen WHERE kennung = 'w1'")->fetchColumn() === 0 && count(Dokumente::liste('offen')) === $vorher + 1, 'nicht gemerkt, solange QM nichts abholt');
+array_map('unlink', $fuell);
+$messStellen();
+Post::lauf($k);
+check((string)Speicher::pdo()->query("SELECT stand FROM post_gesehen WHERE kennung = 'w1'")->fetchColumn() === 'ok' && count(glob(Messdaten::$austausch . '/mail-*.json')) === 2, 'danach kommt sie an');
+dk_postfaecher($verb, []);
+Post::abgleichen();
+check(json_decode((string)file_get_contents(Messdaten::$austausch . '/stand.json'), true)['postfach'] === false, 'ohne Postfach sagt es das auch');
+Messdaten::$austausch = "$dir/gibt-es-nicht";
 
 // ---- Einmaliger Umzug der Zugänge in die Basis (21.12.2026) --------------------------------------------------------
 $alt = ['id' => 'aaaa1111', 'art' => 'email', 'name' => 'Praxis', 'an' => true, 'protokoll' => 'imap', 'host' => 'imap.example.org', 'port' => 993, 'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '', 'nutzer' => 'praxis@example.org',

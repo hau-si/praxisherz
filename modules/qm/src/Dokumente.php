@@ -728,6 +728,8 @@ final class Dokumente {
              'hint' => $import > 0 ? $import . ' Dokumente aus Word-Dateien übernommen.' : 'Word-Dateien (.docx) oder ein ZIP mit Ordnern hochladen; sie werden als Entwürfe angelegt.', 'link' => '/qm/import'],
             ['title' => 'Wiedervorlage', 'optional' => true, 'state' => $faellig > 0 ? 'open' : 'done',
              'hint' => $faellig > 0 ? $faellig . ' Dokumente sind zur Prüfung fällig.' : 'Keine Prüfung fällig.', 'link' => '/qm/handbuch?zustand=faellig'],
+            ['title' => 'Kühlschranktemperaturen', 'optional' => true, 'state' => ($ks = count(Kuehl::liste())) > 0 && Kuehl::eine('SELECT 1 FROM kuehl_tage LIMIT 1') ? 'done' : 'open',
+             'hint' => $ks > 0 ? $ks . ($ks === 1 ? ' Kühlschrank wird' : ' Kühlschränke werden') . ' aus den Dateien des Messgeräts ausgewertet.' : 'Nachweis aus den CSV-Dateien des Messgeräts, mit Rückfrage bei Abweichungen.', 'link' => '/qm/kuehlschrank'],
         ];
     }
 }

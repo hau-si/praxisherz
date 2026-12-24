@@ -26,6 +26,10 @@ class Dienstordner(unittest.TestCase):
                 with self.subTest(dienst=f.name):
                     self.assertIn('-/var/spool/praxisherz/patienten', pfade.split(), f'{f.name}: Meldeordner des Patientenverzeichnisses fehlt in ReadWritePaths')
 
+    def test_postabruf_reicht_messdaten_weiter(self):
+        pfade = dict(strenge_dienste('dokumente'))[WURZEL / 'modules/dokumente/systemd/praxisherz-dokumente-post.service']
+        self.assertIn('-/var/spool/praxisherz/austausch/dokumente_qm', pfade.split())
+
     def test_fragebogen_abgleich_darf_nachrichten_schicken(self):
         pfade = dict(strenge_dienste('fragebogen'))[WURZEL / 'modules/fragebogen/systemd/praxisherz-fragebogen-abgleich.service']
         self.assertIn('-/var/spool/praxisherz/nachrichten/fragebogen', pfade.split())

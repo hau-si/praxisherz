@@ -17,6 +17,7 @@ BEREICHE = {
     'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen', 'aufbewahrung'],
     'signatur': ['pads', 'pad', 'einwilligungen', 'drucken', 'ohne-akte'],
     'sono': ['geraete', 'messwerte', 'bilder', 'pdf', 'tirads', 'recall', 'akte', 'uebernahme', 'zustand', 'aufbewahrung'],
+    'qm': ['kuehlschraenke', 'empfang', 'messgeraet', 'dateien', 'aufbewahrung'],
     'telefon': [],   # Leiste vom Server, eigener Test (test_telefon_leiste)
     'tasks': ['aufgaben', 'zeitfenster', 'arbeitsplaetze', 'funktionen', 'wochenplan', 'benachrichtigung'],
 }

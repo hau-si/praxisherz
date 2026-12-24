@@ -402,4 +402,52 @@
       knopf.disabled = false;
     });
   }
+
+  // ---- Kühlschrank ----
+  // „Eintragen“ wird erst bedienbar, wenn etwas gewählt oder geschrieben ist.
+  document.querySelectorAll('form[data-ks-frage]').forEach((f) => {
+    const knopf = f.querySelector('.ks-ok');
+    const pruefen = () => { knopf.disabled = !f.querySelector('input[name="wahl[]"]:checked') && !f.elements.text.value.trim(); };
+    f.addEventListener('input', pruefen);
+    f.addEventListener('change', pruefen);
+    pruefen();
+    window.addEventListener('pageshow', pruefen);
+  });
+  // Am Handy steht der Tag unter dem Kalender (ohne offene Frage): nach dem Antippen dorthin springen.
+  if (window.matchMedia('(max-width: 1100px)').matches) document.querySelectorAll('a[data-ks-tag]').forEach((a) => { a.href += '#tag'; });
+  // Datei des Messgeräts hochladen (roh, nie als Formular); core.js legt hineingezogene Dateien ins Feld.
+  document.querySelectorAll('[data-ks-hoch]').forEach((feld) => {
+    const eingabe = feld.querySelector('input[type="file"]');
+    const stand = feld.querySelector('[data-ks-stand]');
+    const vorher = stand.textContent;
+    eingabe.addEventListener('change', async () => {
+      const dateien = [...eingabe.files];
+      if (!dateien.length || feld.classList.contains('laeuft')) return;
+      feld.classList.add('laeuft');
+      let ziel = '', text = '', fehler = '';
+      for (let i = 0; i < dateien.length; i++) {
+        const d = dateien[i];
+        stand.textContent = (dateien.length > 1 ? (i + 1) + ' von ' + dateien.length + ': ' : '') + d.name + ' wird eingelesen …';
+        try {
+          if (d.size > 7500000) throw new Error('Die Datei ist zu groß (höchstens 7 MB). Bitte einen kürzeren Zeitraum ausgeben lassen.');
+          const r = await fetch(basis + '/kuehlschrank/hochladen', { method: 'POST', credentials: 'same-origin', body: d,
+            headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf, 'X-Qm-Name': encodeURIComponent(d.name.slice(-150)), 'X-Qm-K': feld.dataset.k, 'X-Qm-Monat': feld.dataset.monat } });
+          const a = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
+          if (!r.ok) throw new Error(a.error || 'Fehler');
+          if (!/\/datei\?/.test(ziel)) ziel = a.ziel;   // muss jemand etwas bestätigen, geht das vor
+          if (/\/datei\?/.test(a.ziel)) ziel = a.ziel; else text = a.text;
+        } catch (e) { fehler = d.name + ': ' + e.message; }
+      }
+      feld.classList.remove('laeuft');
+      eingabe.value = '';
+      stand.textContent = vorher;
+      if (ziel) { lager('sessionStorage', 'ks-meldung', JSON.stringify([fehler || (/\/datei\?/.test(ziel) ? '' : text), !fehler])); location.href = ziel; }
+      else if (fehler) window.Praxisherz.meldung(fehler, false, feld);
+    });
+  });
+  const ksMeldung = lager('sessionStorage', 'ks-meldung');
+  if (ksMeldung) {
+    lager('sessionStorage', 'ks-meldung', null);
+    try { const [t, ok] = JSON.parse(ksMeldung); if (t && window.Praxisherz) window.Praxisherz.meldung(t, ok, document.querySelector('.ks-leiste') || undefined); } catch (_) { /* nichts zu zeigen */ }
+  }
 })();

@@ -333,7 +333,7 @@ check(Dokumente::speichern($sid, $feld('Beschwerden (Ben)', '<p>Bens Fassung.</p
 try { Dokumente::speichern($sid, ['titel' => 'Neuer Titel', 'ordner' => 0, 'tags' => '', 'pruef_monate' => 12, 'inhalt' => '<p>x</p>', 'notiz' => str_repeat('n', 400)], Dokumente::stand(Dokumente::dokument($sid)), $ben); $m = ''; } catch (InvalidArgumentException $e) { $m = $e->getMessage(); }
 check($m !== '' && Dokumente::dokument($sid)['titel'] === 'Beschwerden (Ben)' && !Speicher::pdo()->inTransaction(), 'Fehler beim Inhalt: auch der Titel bleibt, keine offene Transaktion');
 
-check(count($u) === 3 && $u[0]['state'] === 'done' && $u[1]['state'] === 'done' && array_filter($u, fn($i) => !$i['optional']) === [], 'Überblick');
+check(count($u) === 4 && $u[0]['state'] === 'done' && $u[1]['state'] === 'done' && array_filter($u, fn($i) => !$i['optional']) === [], 'Überblick');
 check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && substr(sprintf('%o', fileperms("$dir/qm.db")), -3) === '600', 'Schema und Rechte der Datenbank');
 
 echo "qm: alle Tests grün\n";

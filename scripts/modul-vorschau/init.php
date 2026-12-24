@@ -109,6 +109,8 @@ if (!is_file("$ziel/austausch/fragebogen_qm/befragung.json")) {
         'pruefung' => date('Y-m-d', time() - 60 * 86400)], $bfWer);
     PraxisherzQm\Befragung::massnahmeSpeichern($bfId, ['status' => 'erledigt', 'ergebnis' => 'Frage „erklärt“ von 3,2 auf 3,4 gestiegen'] + PraxisherzQm\Befragung::massnahme($bfId), $bfWer, date('Y-m-d', time() - 58 * 86400));
 }
+// QM: Kühlschranktemperaturen
+require __DIR__ . '/init-kuehlschrank.php';
 
 require __DIR__ . '/init-fax-telefon.php';
 echo "Daten in $ziel\n";

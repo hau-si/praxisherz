@@ -30,6 +30,13 @@ for zeile in sys.stdin:   # Befehle des Tests: „neu“ legt neue Nachrichten i
         box.nachrichten['n4'] = t.nachricht('Jetzt lesbar', [('kim.pdf', pdf + b'%kim', 'application/pdf'), ('kim.xml', CDA, 'application/xml')], {'X-KIM-DecryptionResult': '00'})
     elif befehl == 'brief2':
         box.nachrichten['n6'] = t.nachricht('Befund', [('befund.pdf', pdf + b'%n6', 'application/pdf')])
+    elif befehl == 'messdaten':
+        def geraet(roh):
+            return roh.replace(b'Dr. Erika Beispiel <erika.beispiel@example.org>', b'Messportal <bericht@example.org>')
+        csv = 'Datum;Fühler °C\r\n11.12.2026 10:00;5,1\r\n11.12.2026 10:10;5,2\r\n'.encode()
+        box.nachrichten['w1'] = geraet(t.nachricht('Export', [('werte.csv', csv, 'text/csv'), ('monat.pdf', pdf, 'application/pdf')], {'Authentication-Results': 'mx.example.org; dkim=pass'}))
+        box.nachrichten['w2'] = t.nachricht('Fremd', [('werte.csv', csv, 'text/csv'), ('befund.pdf', pdf + b'%w2', 'application/pdf')])
+        box.nachrichten['w3'] = geraet(t.nachricht('Warnung', []))
     elif befehl == 'viele':
         # Mehr Anhänge, als das Abrufprogramm je Nachricht übernimmt (MAX_DATEIEN): teilweise übernommen, nie löschen
         box.nachrichten['n5'] = t.nachricht('Befundpaket', [(f'teil{i}.pdf', pdf + b'%teil' + str(i).encode(), 'application/pdf') for i in range(t.MAX_DATEIEN_TEST + 1)])

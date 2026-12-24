@@ -25,3 +25,10 @@ body.qm-bf-druck td.zahl, body.qm-bf-druck th.zahl { text-align: right; }
 body.qm-bf-druck p.unterschrift { margin-top: 44px; }
 @media print { .nicht-drucken { display: none; } body.qm-druck { margin: 0; max-width: none; padding: 0; } tr, img { page-break-inside: avoid; } h2, h3 { page-break-after: avoid; } }
 @page { size: A4; margin: 18mm 16mm; }
+/* Monatsnachweis Kühlschrank */
+.ks-druck .ks-praxis { margin: -8px 0 12px; font-weight: 650; }
+.ks-druck table.kopf td { width: 50%; } .ks-druck .nicht-drucken a { margin-left: 12px; }
+.ks-druck table.liste td:first-child { width: 45%; } .ks-druck table.ks-tw td:first-child { width: auto; } .ks-druck table.ks-tw td, .ks-druck table.ks-tw th { padding: 2px 7px; }
+.ks-druck b.ab { color: #993d2b; } .ks-druck table.liste td.zahl, .ks-druck table.liste th.zahl { text-align: right; }
+@media screen and (max-width: 420px) { body.ks-druck { padding-left: 10px; padding-right: 10px; } .ks-druck table.liste { font-size: 12px; } .ks-druck table.ks-tw td, .ks-druck table.ks-tw th { padding: 2px 4px; overflow-wrap: anywhere; hyphens: auto; } }
+.ks-druck p.ks-dh { margin: 6px 0; font-size: 12px; color: #55706a; }

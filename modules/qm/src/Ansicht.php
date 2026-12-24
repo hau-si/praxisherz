@@ -14,10 +14,15 @@ final class Ansicht {
         'geprueft' => 'Als geprüft bestätigt, die nächste Prüfung ist eingetragen.', 'archiviert' => 'Archiviert.', 'wiederhergestellt' => 'Aus dem Archiv geholt.',
         'ordner' => 'Ordner gespeichert.', 'ordner-weg' => 'Ordner gelöscht.',
         'ziele' => 'Ziele gespeichert.', 'massnahme' => 'Maßnahme gespeichert.', 'massnahme-erledigt' => 'Als erledigt eingetragen.', 'massnahme-offen' => 'Wieder offen.', 'massnahme-weg' => 'Maßnahme gelöscht.',
+        'kuehl-antwort' => 'Eingetragen.', 'kuehl-weiter' => 'Eingetragen. Hier ist die nächste offene Frage.', 'kuehl-neu' => 'Kühlschrank angelegt.', 'kuehl-gespeichert' => 'Kühlschrank gespeichert.',
+        'kuehl-aus' => 'Wird nicht mehr benutzt. Die Nachweise bleiben.', 'kuehl-an' => 'Wird wieder benutzt.', 'kuehl-weg' => 'Kühlschrank mit allen Werten und Nachweisen gelöscht.',
+        'kuehl-eingelesen' => 'Eingelesen. Gleich aufgebaute Dateien gehen ab jetzt von selbst.', 'kuehl-datei-weiter' => 'Erledigt. Hier ist die nächste Datei.', 'kuehl-beleg' => 'Als Beleg abgelegt.', 'kuehl-verworfen' => 'Datei verworfen.',
+        'kuehl-eingelesen-anders' => 'Eingelesen. Manche Werte weichen von schon vorhandenen ab, die vorhandenen gelten weiter. War die frühere Datei falsch: am Zahnrad unter „Eingelesene Dateien“ zurücknehmen und diese noch einmal hochladen.',
+        'kuehl-zurueck' => 'Die Werte dieser Datei sind wieder entfernt. Fehlen jetzt andere, bitte deren Datei noch einmal hochladen.', 'kuehl-beleg-weg' => 'Beleg gelöscht.',
     ];
 
     /** @var array{lesen:bool,schreiben:bool,vidieren:bool,vorlegen:bool,admin:bool} */
-    public static array $r = ['lesen' => true, 'schreiben' => false, 'vidieren' => false, 'vorlegen' => false, 'befragung' => false, 'admin' => false];
+    public static array $r = ['lesen' => true, 'schreiben' => false, 'vidieren' => false, 'vorlegen' => false, 'befragung' => false, 'kuehlschrank' => false, 'admin' => false];
     public static string $csrf = '';
     public static string $login = '';
     public static string $name = '';
@@ -77,11 +82,12 @@ final class Ansicht {
 
     public static function seitenkopf(string $route, string $eyebrow, string $titel, string $extra = ''): string {
         // Gemeinsamer Seitenkopf (docs/MODUL-GESTALTUNG.md): auf jeder Seite dieselben Knöpfe mit Symbol, die aktuelle Seite ist „primary“.
-        $link = static fn(string $ziel, string $text, string $r, string $sym): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . qm_h(self::u($ziel)) . '"'
-            . ($route === $r ? ' aria-current="page"' : '') . '>' . self::sym($sym) . qm_h($text) . '</a>';
+        $link = static fn(string $ziel, string $text, string $r, string $sym, int $zahl = 0): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . qm_h(self::u($ziel)) . '"'
+            . ($route === $r ? ' aria-current="page"' : '') . '>' . self::sym($sym) . qm_h($text) . ($zahl > 0 ? '<span class="zaehler">' . $zahl . '</span>' : '') . '</a>';
         $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1></div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
             . $link('/', 'Meine Lesemappe', 'start', 'start') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
         if (!empty(self::$r['befragung'])) $o .= $link('/befragung', 'Patientenbefragung', 'befragung', 'statistik');
+        $o .= $link('/kuehlschrank', 'Kühlschrank', 'kuehlschrank', 'thermometer', !empty(self::$r['kuehlschrank']) ? Kuehl::zahl() : 0);
         if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import', 'import');
         return $o . '</nav></header>' . $extra;   // unter dem Kopf: Titel und Knopfleiste stehen auf jeder Seite an derselben Stelle
     }
