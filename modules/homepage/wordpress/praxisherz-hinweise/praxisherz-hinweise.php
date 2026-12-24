@@ -39,7 +39,8 @@
  *
  * Akuttermin (ab 0.16.0, Kachel im Fenster und Kurzcode [praxisherz_termin], Absage-Seite /?pt): Patienten nehmen eine Zeit, die der Praxisserver vorher bei sich
  * gesperrt hat (POST /?rest_route=/praxisherz/v1/termine). Zwei eigene Tabellen (InnoDB) stellen sicher, dass jede Zeit genau einmal vergeben wird; Angaben zur
- * Person sind auch hier nur Geheimtext. Näheres im Abschnitt „Akuttermin online“ unten.
+ * Person sind auch hier nur Geheimtext. Näheres im Abschnitt „Akuttermin online“ unten. Ab 0.17.0 geht das Absagen über den Link der SMS auch, wenn Akuttermin und
+ * Online-Anfrage beide ausgeschaltet sind: Den Link bekommen auch Termine, die das Team vergibt.
  * Ab 0.18.0 zeigt die Seite /?pt Tag und Uhrzeit aus dem Link; Patienten können dort auch verschieben (wenn die Praxis es erlaubt), nach einer Absage der Praxis
  * eine neue Zeit wählen und den Termin in den Handykalender übernehmen. Für dieses Plugin ist beides eine gewöhnliche Buchung.
  *
@@ -992,7 +993,7 @@ function praxisherz_anfrage_antwort(array $daten, int $status = 200) {
 }
 
 function praxisherz_anfrage_ticket_route($anfrage) {
-    if (!praxisherz_anfrage_einstellungen() && !praxisherz_termin_einstellungen()) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Online-Anfrage ist ausgeschaltet.'], 404);
+    if (!praxisherz_anfrage_einstellungen() && get_option('praxisherz_termin', null) === null) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Online-Anfrage ist ausgeschaltet.'], 404);   // die Absage-Seite braucht das Ticket auch, wenn der Akuttermin aus ist
     $a = praxisherz_anfrage_anschluss((string)($_SERVER['REMOTE_ADDR'] ?? ''), time());
     if (praxisherz_anfrage_zaehlen('ph_af_k_' . $a, HOUR_IN_SECONDS, true) >= 60) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Zu viele Versuche. Bitte später erneut.'], 429);
     return praxisherz_anfrage_antwort(['ok' => true, 'ticket' => praxisherz_anfrage_ticket(time()), 'bits' => PRAXISHERZ_ANFRAGE_BITS]);
@@ -1710,8 +1711,8 @@ add_shortcode('praxisherz_termin', function () {
  * Uhrzeit und Knöpfe setzt anfrage.js ein; hier steht für jeden Link dasselbe. Ohne Skript bleibt die Telefonnummer.
  */
 function praxisherz_termin_absageseite(): string {
-    $o = get_option('praxisherz_termin', null);      // auch bei ausgeschaltetem Akuttermin: Der Link steht in jeder SMS zu einem Termin
-    $telefon = is_array($o) ? (string)($o['telefon'] ?? '') : '';
+    $e = get_option('praxisherz_termin', null);
+    $telefon = is_array($e) && is_string($e['telefon'] ?? null) ? $e['telefon'] : '';
     $a = praxisherz_anfrage_einstellungen();
     $kontakt = $a && !empty($a['knopf']) && in_array('sonstiges', $a['arten'], true) ? home_url('/?anfrage=kontakt') : '';     // Direktlink; braucht den schwebenden Knopf
     return '<main class="ph-anfrage ph-absage" data-route="' . esc_attr(home_url('/?rest_route=/praxisherz/v1')) . '" data-telefon="' . esc_attr($telefon) . '" data-kontakt="' . esc_attr($kontakt) . '">'

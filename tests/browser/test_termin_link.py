@@ -29,15 +29,17 @@ def glatt(text):
 
 @unittest.skipUnless(basis.sync_playwright, 'Playwright fehlt')
 class Link(basis.Akuttermin):
-    def einrichten(self, zeiten=basis.ZEITEN, texte=None, buchen=True, **regel):
+    def einrichten(self, zeiten=basis.ZEITEN, texte=None, buchen=True, arten=('rezept', 'ueberweisung', 'sonstiges'), zeigen=True, **regel):
         t = json.loads(json.dumps(BEISPIEL['texte']))
         t['regeln']['3'].update(regel)
-        return self.angebot(zeiten, buchen, texte={**basis.TEXTE, **t, **(texte or {})})
+        return self.angebot(zeiten, buchen, arten, zeigen=zeigen, texte={**basis.TEXTE, **t, **(texte or {})})
 
     def oeffnen(self, pfad, breite=390, **mehr):
         """Uhr des Geräts auf das angezeigte Jetzt; verschlüsselte Pakete im Klartext mitlesen, Verstöße gegen die Regeln der Seite (CSP) sammeln."""
         neu = self.browser.new_context
-        anfang = f"""(() => {{ const D = Date, d = {basis.ANZEIGE * 1000} - D.now(); window.Date = class extends D {{ constructor(...a) {{ if (a.length) super(...a); else super(D.now() + d); }} static now() {{ return D.now() + d; }} }};
+        anfang = f"""(() => {{ const D = Date, d = {basis.ANZEIGE * 1000} - D.now(); window.Date = class extends D {{
+                constructor(...a) {{ if (a.length) super(...a); else super(D.now() + d); }}
+                static now() {{ return D.now() + d; }} }};
             window.klar = []; const e = SubtleCrypto.prototype.encrypt;
             SubtleCrypto.prototype.encrypt = function (a, k, x) {{ klar.push(new TextDecoder().decode(x)); return e.call(this, a, k, x); }}; }})()"""
 
@@ -181,7 +183,8 @@ class Link(basis.Akuttermin):
     def test_frist_nicht_erlaubt_vorbei(self):
         self.einrichten(vor='')
         nicht = 'Andere Zeit? Bitte rufen Sie uns an.'
-        for pfad, geht in ((link('2027-01-12T09:15'), True), (link('2027-01-12T09:10'), False), (link('2027-01-20T09:10', 5), False), (link('2027-01-20T09:10', 9), False), (link('2027-01-20T09:10', 0), False)):
+        for pfad, geht in ((link('2027-01-12T09:15'), True), (link('2027-01-12T09:10'), False),
+                           (link('2027-01-20T09:10', 5), False), (link('2027-01-20T09:10', 9), False), (link('2027-01-20T09:10', 0), False)):
             with self.subTest(pfad=pfad):
                 s = self.oeffnen(pfad)
                 basis.expect(s.get_by_role('button', name='Andere Zeit wählen') if geht else s.get_by_text(nicht)).to_be_visible()
@@ -205,6 +208,20 @@ class Link(basis.Akuttermin):
         basis.expect(s.locator('.ph-l-wann')).to_contain_text('Mittwoch, 20. Januar um 09:10')
         s.get_by_role('button', name='Absagen', exact=True).click()
         self.ueberschrift(s, 'Möchten Sie den Termin am Mittwoch, 20. Januar um 09:10 Uhr absagen?')
+
+    def test_akuttermin_und_anfrage_aus(self):
+        """Den Link bekommen auch Termine, die das Team vergibt: Die Seite geht ohne Online-Anfrage und bei ausgeschaltetem Akuttermin."""
+        self.einrichten([], buchen=False, arten=(), zeigen=False)
+        s = self.oeffnen(link('2027-01-20T09:10'))
+        basis.expect(s.locator('.ph-l-wann')).to_contain_text('Mittwoch, 20. Januar um 09:10')
+        basis.expect(s.locator('.ph-l-fuss a')).to_have_attribute('href', 'tel:03023125100')
+        s.get_by_role('button', name='Absagen', exact=True).click()
+        s.get_by_role('button', name='Ja, absagen').click()
+        self.ueberschrift(s, 'Danke. Falls der Termin noch bestand, ist er abgesagt.')
+        self.assertEqual(len(self.angebot([])['pakete']), 1)
+        self.kontext.close()
+        s = self.oeffnen(link('2027-01-12T11:00', neu=True))
+        basis.expect(s.get_by_text('Online ist gerade nichts frei. Bitte rufen Sie uns an.')).to_be_visible()
 
     def test_nichts_frei_und_angehalten(self):
         for zeiten, buchen in (([], True), (basis.ZEITEN, False)):
@@ -239,7 +256,8 @@ class Link(basis.Akuttermin):
         basis.expect(s.locator('.ph-t-naechster')).to_contain_text('heute, 10:35')
         # Antwort geht verloren: noch einmal mit derselben Kennung
         s.get_by_role('button', name='Diesen nehmen').click()
-        ziel = (lambda u: u.endswith('/v1/termin'))
+        def ziel(url):
+            return url.endswith('/v1/termin')
 
         def verloren(route):
             route.fetch()
@@ -352,7 +370,8 @@ class Link(basis.Akuttermin):
             s.get_by_role('button', name='In den Handykalender').click()
         self.assertEqual(d.value.suggested_filename, 'termin.ics')
         datei = Path(d.value.path()).read_bytes().decode()
-        self.assertRegex(datei, r'^BEGIN:VCALENDAR\r\nVERSION:2\.0\r\nPRODID:-//Praxis//Termin//DE\r\nBEGIN:VEVENT\r\nUID:[0-9a-f]{32}\r\nDTSTAMP:20270112T071\d\d\dZ\r\nDTSTART:20270120T081000Z\r\n'
+        self.assertRegex(datei, r'^BEGIN:VCALENDAR\r\nVERSION:2\.0\r\nPRODID:-//Praxis//Termin//DE\r\nBEGIN:VEVENT\r\nUID:[0-9a-f]{32}\r\n'
+            r'DTSTAMP:20270112T071\d\d\dZ\r\nDTSTART:20270120T081000Z\r\n'
             r'DURATION:PT30M\r\nSUMMARY:Termin\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n$')
         self.adressen = [u for u in self.adressen if not u.startswith('blob:')]
         self.assertEqual(len(self.adressen), vorher, 'nichts an den Webserver')

@@ -113,7 +113,7 @@ check(!$a['ok'] && str_contains($a['meldung'], 'Signaturschlüssel') && $ist()['
 HpSpeicher::setzen('schluessel_versuch', '0');
 $lauf();                                                                                     // überträgt die Mitteilungen, das Plugin merkt sich den Schlüssel
 $lauf('jetzt kennt es ihn');
-check($ist()['tabellen'] && $ist()['plugin'] === '0.18.0' && $frei()['zeiten'] === [], 'Kontakt, noch keine Zeiten');
+check($ist()['tabellen'] && $ist()['plugin'] === PRAXISHERZ_HINWEISE_VERSION && $frei()['zeiten'] === [], 'Kontakt, noch keine Zeiten');
 Online::schritt($k);
 $lauf('erstes Angebot');
 $n = count($frei()['zeiten']);

@@ -173,6 +173,8 @@ check(formular_offen($ab) === [] && str_contains($ab, 'ph-ab-ja" disabled'), 'Ab
 check(str_contains($ab, 'data-telefon="030 23125100" data-kontakt=""') && str_contains($ab, '<div class="ph-l-ansicht" hidden></div>'), 'ohne schwebenden Knopf kein Weg zur Online-Anfrage');
 // Seite hinter dem Link (ab 0.18.0): immer dieselbe, auch bei ausgeschaltetem Akuttermin; der Weg „Nachricht an die Praxis“ nur, wenn der Direktlink ihn öffnet
 update_option('praxisherz_termin', ['an' => false, 'telefon' => '030 23125100']);
+delete_option('praxisherz_anfrage');
+check((praxisherz_anfrage_ticket_route(null)->data['ok'] ?? null) === true, 'Ticket für die Seite hinter dem Link auch, wenn Akuttermin und Online-Anfrage aus sind');
 foreach ([[['sonstiges'], true, 'https://www.example.org/?anfrage=kontakt'], [['rezept'], true, ''], [['sonstiges'], false, '']] as [$arten, $knopf, $soll]) {
     update_option('praxisherz_anfrage', ['schluessel' => $oeffentlich, 'arten' => $arten, 'knopf' => $knopf, 'termin' => '']);
     check(str_contains($s = praxisherz_termin_absageseite(), 'data-telefon="030 23125100" data-kontakt="' . $soll . '"') && str_contains($s, 'href="tel:03023125100"'), 'Weg zur Praxis: ' . json_encode([$arten, $knopf]));
