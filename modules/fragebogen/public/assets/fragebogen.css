@@ -406,6 +406,17 @@ button.fb-folge.neu { color: #315f53; font-weight: 500; }
 .fb-arzt p { margin: 2px 0; overflow-wrap: anywhere; }
 .fb-arzt.oben { background: #fbeeea; }
 .fb-arzt .gross { color: #b42318; font-size: 16px; }
+/* Warnzeichen, noch nicht gesehen: oben in der Liste und am Fragebogen */
+.fb-warnliste { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 12px; background: #fbeeea; }
+.fb-warnliste h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; font-size: 14px; color: #b42318; }
+.fb-warnliste .vg-zeile { background: #ffffff; }
+.fb-warnliste .vg-zeile.aktiv { background: #eef4f1; }
+.fb-warntext { color: #b42318; font-size: 14px; overflow-wrap: anywhere; }
+.fb-warnkurz { display: none; }
+@media (max-width: 900px) { .fb-warnkurz { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; box-sizing: border-box; border-radius: 12px; background: #b42318; color: #ffffff; font-weight: 700; text-decoration: none; } }
+.fb-warnleiste { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 14px; border: 1px solid #b42318; border-radius: 10px; }
+.fb-warnleiste p { flex: 1 1 260px; margin: 0; }
+.fb-warnleiste form, .fb-warnleiste form button { margin: 0; }
 .fb-fall { min-width: 0; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .fb-fall legend { font-weight: 650; padding: 0 4px; }
 .fb-stern { flex: none; width: 30px; height: 30px; margin: 0 4px 0 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 999px; background: transparent; color: #b9c7c3; cursor: pointer; }

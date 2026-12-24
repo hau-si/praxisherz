@@ -62,6 +62,15 @@ foreach ([['text' => ''], ['fuer' => 'p:99'], ['fuer' => ''], ['fuer' => 'arzt:c
 try { Uebersicht::aufgabe($k, $p, ['text' => 'x', 'fuer' => 'p:3', 'wann' => '2026-12-21', 'sendung' => $neu()]); } catch (InvalidArgumentException $x) { check($x->getMessage() === 'Bitte heute oder einen späteren Tag wählen.', $x->getMessage()); }
 wirft(static fn() => Uebersicht::aufgabe($person(['anrufe']), $p, ['text' => 'x', 'fuer' => 'p:3', 'wann' => '2026-12-23', 'sendung' => $neu()]), 'ohne Recht');
 check(count(Vorgaenge::dateien('offen')) === 1 && Vorgaenge::dateien('papierkorb') === [], 'Abgelehntes legt nichts an');
+// Die Art wählt man mit einem Tipp: gleich richtig unter den Anliegen einsortiert
+check(array_column($d['aufgabe']['arten'], 'id') === ['rezept', 'ueberweisung', 'rueckruf', 'termin', 'sonstiges'], 'Arten: ' . json_encode($d['aufgabe']['arten']));
+wirft(static fn() => Uebersicht::aufgabe($k, $p, ['text' => 'x', 'art' => 'befund', 'fuer' => 'p:3', 'wann' => '2026-12-23', 'sendung' => $neu()]), 'unbekannte Art');
+$ar = Uebersicht::aufgabe($k, $lena, ['text' => 'Ramipril 5 mg', 'art' => 'rezept', 'fuer' => 'p:3', 'wann' => '2026-12-23', 'sendung' => $neu()]);
+$az = daten($k, $lena)['offen'][0];
+$av = Vorgaenge::eins($k, (string)preg_replace('/^.*id=/', '', $az['link']));
+check($ar['meldung'] === 'Rezept für Empfang gespeichert (morgen).' && $az['titel'] === 'Ramipril 5 mg' && str_starts_with($az['text'], 'Rezept, ') && ($av['typ'] ?? '') === 'rezeptbestellung' && Uebersicht::titel($av) === 'Rezept', 'als Rezept einsortiert: ' . json_encode([$ar, $az, $av['typ'] ?? null]));
+Uebersicht::aufgabeZurueck($k, ['kennung' => $ar['rueckgaengig']['kennung']]);
+check(daten($k, $lena)['offen'] === [], 'auch zurückgenommen');
 
 // heute, Arzt, Patient ohne Nummer
 $h = Uebersicht::aufgabe($k, $p, ['text' => 'Zurückrufen', 'fuer' => 'u:anna', 'wann' => $heute, 'sendung' => $neu()]);

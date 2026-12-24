@@ -50,6 +50,10 @@
 .ph-af-check input { margin-top: 3px; flex: none; }
 .ph-af-fang { position: absolute !important; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .ph-af-hinweis { background: #fff4e5; border: 1px solid #f0d2a7; border-radius: 8px; padding: 8px 10px; font-size: 14px; color: #5f420f; margin: 12px 0; }
+.ph-af-urlaub { background: #fff4e5; border: 1px solid #f0d2a7; border-left: 5px solid #c77700; border-radius: 8px; padding: 10px 12px; color: #5f420f; margin: 0 0 14px; }
+.ph-af-urlaub strong { display: block; } .ph-af-urlaub span { display: block; margin-top: 4px; } .ph-af-urlaub a { color: inherit; font-weight: 600; white-space: nowrap; }
+.ph-af-urlaub[hidden] { display: none; }
+.ph-af-fertig .ph-af-urlaub { margin: 10px 0 12px; }
 .ph-af-fuss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .ph-af-senden, .ph-af-knopf, .ph-af-neu { background: var(--ph-af-farbe, #2f6f62); color: #fff; border: 0; border-radius: 9px; padding: 11px 20px; font: inherit; font-weight: 600; cursor: pointer; }
 .ph-af-senden[disabled] { opacity: .6; cursor: wait; }

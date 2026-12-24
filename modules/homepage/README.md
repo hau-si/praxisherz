@@ -40,6 +40,8 @@ So kommt die Online-Anfrage oben im Modul Telefon an (eine Karte, die Anliegen e
   Fremddienst: Fangfeld, Mindestzeit mit einmal gültigem Ticket, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag. Einschalten unter
   Homepage → Einstellungen → Online-Anfrage. Anfragen mit fehlerhaften Angaben (z. B. unvollständiges Geburtsdatum) kommen trotzdem an, im Modul Telefon
   mit dem Hinweis, sie zu prüfen; verworfen wird nur Spam, Unlesbares und was ohne Einwilligung kommt – das steht ohne Inhalt unter Einstellungen → Online-Anfrage.
+- **Urlaubshinweis in der Online-Anfrage** (ab Plugin 0.14.0): Ist die Praxis mehrere Tage geschlossen oder beginnt der Urlaub in höchstens drei Tagen, stehen oben im Formular und in der Bestätigung
+  der Zeitraum, die Vertretung mit Telefonnummer und der Tag, ab dem sich die Praxis meldet. Die Termine kommen von selbst aus Praxis → Öffnungszeiten, es ist nichts einzustellen.
 - **Texte auf der Homepage:** Überschriften, Beschriftungen, Hinweise und Einwilligungstexte stehen unter Homepage → Einstellungen beim jeweiligen Thema (Online-Anfrage, Praxis bewerten, Öffnungszeiten mit Urlaubsliste,
   Stellen und Lehrpraxis), der Platz des Kastens auf der Startseite unter „Verbindung“, vorbelegt mit dem Standardtext und je Text zurücksetzbar (ab Plugin 0.12.0).
   Angaben am Kurzcode gehen vor. In WordPress bleiben nur der Schlüssel, „Signaturschlüssel neu lernen“ und der Schalter für die automatische Aktualisierung.

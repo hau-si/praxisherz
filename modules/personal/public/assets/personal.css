@@ -842,3 +842,12 @@ h3.pe-fristteil { margin: 16px 0 6px; font-size: 15px; }
 .pe-verdacht p { margin: 0 0 6px; }
 @media (max-width: 1250px) { .pe-hp { grid-template-columns: 300px minmax(0, 1fr); } .pe-hpv { grid-column: 2; position: static; } }
 @media (max-width: 900px) { .pe-hp { grid-template-columns: minmax(0, 1fr); } .pe-hpv, .pe-hpbreit { grid-column: auto; } .pe-verdacht > li { flex-direction: column; } }
+/* „Gehen“ vergessen: Vorschlag aus dem Dienstplan mit einem Tipp bestätigen */
+.pe-luecken { border-left: 4px solid #c0392b; }
+.pe-luecken li > div:first-child { flex: 1 1 260px; }
+.pe-luecke-wahl { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.pe-luecke-wahl form.inline, .pe-luecke-wahl form.inline button { margin: 0; }
+.pe-luecke-andere > summary { display: inline-flex; align-items: center; min-height: 42px; padding: 9px 16px; box-sizing: border-box; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #16503f; font-weight: 650; list-style: none; cursor: pointer; }
+.pe-luecke-andere > summary::-webkit-details-marker { display: none; }
+.pe-luecke-andere[open] { flex: 1 1 100%; }
+.pe-luecke-andere[open] > summary { margin-bottom: 10px; }

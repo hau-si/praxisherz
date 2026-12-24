@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, AndereModule, Ansicht, Aufgaben, Bestellung, Dienstplan, Einteilung, Geraete, Muster, Notizen, Praxistage, Speicher, Uebernahme, Vorrat};
+use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, AndereModule, Ansicht, Auftraege, Aufgaben, Bestellung, Dienstplan, Einteilung, Geraete, Muster, Notizen, Praxistage, Speicher, Uebernahme, Vorrat};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -73,6 +73,7 @@ try {
     $gruppen = [];
     Uebernahme::$personen = $personen;
     foreach ($personen as $p) if ($p['login'] === $wer['login']) $gruppen = $p['gruppen'];
+    $rueck = method_exists($k, 'rueckSekunden') ? $k->rueckSekunden() : 0;       // „Rückgängig“ nach dem Abhaken eines Auftrags (Praxis → Texte und Signatur)
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
@@ -90,6 +91,7 @@ try {
         $platz = array_column(Aufgaben::plaetze(), 'name', 'id')[$pv['platz']] ?? '';
         if ($platz !== '') $antwort['arbeitsplatz'] = ['platz' => $platz, 'text' => ['wahl' => 'heute selbst gewählt', 'dienst' => 'laut Dienstplan', 'plan' => 'laut Wochenplan', 'pc' => 'laut PC'][$pv['quelle']] ?? ''];
         if ($r['abhaken'] && ($u = Uebernahme::melden($personen, $base . '/'))) $antwort['uebernehmen'] = $u;
+        if ($r['abhaken']) $antwort['auftraege'] = Auftraege::melden($wer, $personen, $base, $k->csrf(), $rueck);
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur für die Praxisleitung (Recht „listen“).
         if (($_GET['team'] ?? '') === '1' && $r['listen']) $antwort['team'] = Ansicht::teamKacheln($personen);
         echo json_encode($antwort, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -104,6 +106,26 @@ try {
         echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     };
+    if ($rel === '/auftrag') {
+        // Auftrag oder Nachricht direkt auf der Startseite der Basis (core.js): schreiben, abhaken bzw. gelesen, zurücknehmen. Der Wortlaut steht nur im Körper.
+        // Körper JSON {art: neu, text, an, bis} | {art: erledigt|zurueck, id}; die Marke kommt aus dem Feld „auftraege“ der Hinweis-Antwort.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || $k->csrf() === '' || !hash_equals(Auftraege::marke($k->csrf()), (string)($_SERVER['HTTP_X_PRAXISHERZ_AUFTRAG'] ?? ''))) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
+        if (!is_array($in)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        try {
+            $id = (int)($in['id'] ?? 0);
+            $text = match ($in['art'] ?? '') {
+                'neu' => Auftraege::anlegen($in, $wer, $personen) ? ($in['an'] === 'alle' ? 'Nachricht verschickt.' : 'Auftrag verschickt.') : '',
+                'erledigt' => Auftraege::erledigen($id, $wer, $personen),
+                'zurueck' => (static function () use ($id, $wer, $rueck): string { Auftraege::zurueck($id, $wer, $rueck + 10); return 'Zurückgenommen.'; })(),
+                default => throw new InvalidArgumentException('Ungültige Anfrage.'),
+            };
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+        $json(['ok' => true, 'text' => $text, 'auftraege' => Auftraege::melden($wer, $personen, $base, $k->csrf(), $rueck)]);
+    }
     if ($rel === '/geraete/hochladen') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['geraete']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
@@ -410,6 +432,19 @@ try {
                     if ($id === 0 && preg_match('/^([1-7]):([0-9]{1,9})$/D', (string)($_POST['einteilen'] ?? ''), $m)) Einteilung::anhaengen($neu, (int)$m[1], (int)$m[2]);
                     $zu = (string)($_POST['zurueck'] ?? '');
                     tk_weiter(preg_match('#^' . preg_quote($base, '#') . '/raster(\?platz=[0-9]{1,9})?$#D', $zu) ? $zu : $base . '/listen', 'aufgabe');
+                case 'auftrag-neu':
+                    $bis = (string)($_POST['bis_tag'] ?? '');
+                    Auftraege::anlegen(['text' => $_POST['text'] ?? '', 'an' => $_POST['an'] ?? '', 'bis' => $bis !== '' ? $bis : ($_POST['bis'] ?? '')], $wer, $personen);
+                    tk_weiter($base . '/#auftraege', ($_POST['an'] ?? '') === 'alle' ? 'nachricht' : 'auftrag');
+                case 'auftrag-erledigt':
+                    Auftraege::erledigen($id, $wer, $personen);
+                    tk_weiter($base . '/?fertig=' . $id . '#auftraege', 'auftrag-erledigt');
+                case 'auftrag-zurueck':
+                    Auftraege::zurueck($id, $wer, $rueck + 10);
+                    tk_weiter($base . '/#auftraege', 'auftrag-zurueck');
+                case 'auftrag-weg':
+                    Auftraege::loeschen($id, $wer);
+                    tk_weiter($base . '/#auftraege', 'auftrag-weg');
                 case 'notiz-neu':
                     Notizen::anlegen((int)($_POST['platz'] ?? 0), $_POST['text'] ?? '', $wer);
                     tk_weiter($hier, 'pin');
@@ -630,7 +665,7 @@ try {
     Vorrat::automatik();
     Ablaeufe::aufraeumen();   // abgeschlossene Durchgänge „bei Bedarf“ nach ihrer Frist löschen
     $inhalt = match ($rel) {
-        '/' => Ansicht::start($meldung, $gruppen),
+        '/' => Ansicht::start($meldung, $gruppen, $personen, (int)($_GET['fertig'] ?? 0)),
         '/team' => Ansicht::team($meldung, $personen, $gruppen),
         '/ablaeufe' => (static function () use ($meldung, $gruppen, $wer, $r): string {
             $platz = Aufgaben::platzVon($wer['login'])['platz'];

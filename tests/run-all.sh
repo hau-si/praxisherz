@@ -215,6 +215,7 @@ php modules/fragebogen/tests/datenschutz.php
 php modules/fragebogen/tests/andere_person.php
 php modules/fragebogen/tests/abrechnung.php
 php modules/fragebogen/tests/vertrag.php
+php modules/fragebogen/tests/warnzeichen.php
 python3 -B -m unittest -q modules/fragebogen/tests/test_mlkem.py
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/fragebogen/tests/fragebogen.php; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
@@ -225,6 +226,7 @@ if gruppe module; then
 step 'Modul Personal (modules/personal/tests)'
 php modules/personal/tests/personal.php
 php modules/personal/tests/zeiten.php
+php modules/personal/tests/stempelluecken.php
 php modules/personal/tests/urlaub.php
 php modules/personal/tests/dienst.php
 php modules/personal/tests/lehrpraxis.php
@@ -244,6 +246,7 @@ php modules/tasks/tests/scan.php
 php modules/tasks/tests/ablauf.php
 php modules/tasks/tests/einteilung.php
 php modules/tasks/tests/praxistage.php
+php modules/tasks/tests/auftraege.php
 php modules/tasks/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/tasks/module.toml | head -1)" modules/tasks/VERSION || { echo 'modules/tasks/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/tasks/bin/*; do sh -n "$h"; done
@@ -258,7 +261,7 @@ php modules/homepage/tests/oeffnung.php
 if command -v node >/dev/null; then php modules/homepage/tests/anfrage.php; node --check modules/homepage/wordpress/praxisherz-hinweise/anfrage.js; else echo 'node fehlt – Test der Online-Anfrage übersprungen.'; fi
 php modules/homepage/tests/aktualisierung.php
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/homepage/tests/anfrage.php; fi
-if command -v node >/dev/null; then php modules/homepage/tests/bewerbung.php; php modules/homepage/tests/texte.php; else echo 'node fehlt – Test der Bewerbungen übersprungen.'; fi
+if command -v node >/dev/null; then php modules/homepage/tests/bewerbung.php; php modules/homepage/tests/texte.php; php modules/homepage/tests/urlaub.php; else echo 'node fehlt – Test der Bewerbungen übersprungen.'; fi
 php -l modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php >/dev/null
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/homepage/module.toml | head -1)" modules/homepage/VERSION || { echo 'modules/homepage/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/homepage/bin/*; do sh -n "$h"; done
@@ -335,6 +338,7 @@ python3 -B -m unittest tests/browser/test_kontaktseite.py
 python3 -B -m unittest tests/browser/test_fragebogen_zeichnung.py
 python3 -B -m unittest tests/browser/test_texte_seite.py
 python3 -B -m unittest tests/browser/test_stellen_homepage.py
+python3 -B -m unittest tests/browser/test_homepage_urlaub.py
 python3 -B -m unittest tests/browser/test_stellen_personal.py
 fi
 

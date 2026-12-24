@@ -177,7 +177,72 @@
     };
   }
 
+  // ---- Urlaub (ab 0.14.0): steht oben im Formular und in der Bestätigung, solange die Praxis mehrere Tage zu ist oder das in höchstens drei Tagen beginnt ----
+  var URLAUB_VORHER = 3;
+  var WOCHENTAGE = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  var WERKTAG = /[^.!?]*\bnächste[nr]? (?:Werktag|Arbeitstag|Praxistag|Öffnungstag)[^.!?]*[.!?]/i;
+  function tagPlus(iso, n) {
+    var t = iso.split('-'), d = new Date(Number(t[0]), Number(t[1]) - 1, Number(t[2]) + n);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function wochentag(iso) { var t = iso.split('-'); return new Date(Number(t[0]), Number(t[1]) - 1, Number(t[2])).getDay(); }
+  function tagText(iso, jahr) { var t = iso.split('-'); return t[2] + '.' + t[1] + '.' + (jahr ? t[0] : ''); }
+  /** data-pausen und heutiges Datum → {satz, praxen: [[Name, Telefon]], melden} oder null. melden = '' heißt: Vorher ist noch ein Praxistag, der gewohnte Satz stimmt. */
+  function urlaub(daten, heute) {
+    var liste = daten && Array.isArray(daten.p) ? daten.p : [], p = null;
+    liste.forEach(function (x) { if (!p && heute <= x.bis && tagPlus(heute, URLAUB_VORHER) >= x.von) p = x; });
+    if (!p) return null;
+    var offen = String(daten.offen || ''), zu = daten.zu || [], auf = daten.auf || [];
+    var istOffen = function (d) { return !(d >= p.von && d <= p.bis) && zu.indexOf(d) < 0 && (auf.indexOf(d) >= 0 || offen.indexOf(String(wochentag(d) || 7)) >= 0); };
+    var naechster = '';
+    for (var d = tagPlus(heute, 1), i = 0; offen !== '' && i < 200 && naechster === ''; d = tagPlus(d, 1), i++) if (istOffen(d)) naechster = d;
+    var melden = '';
+    if (naechster > p.bis) melden = 'Wir melden uns ab ' + WOCHENTAGE[wochentag(naechster)] + ', ' + (naechster.slice(0, 4) === heute.slice(0, 4) ? tagText(naechster) : tagText(naechster, true) + '.');
+    else if (naechster === '' && heute >= p.von) melden = p.u ? 'Wir melden uns nach unserem Urlaub.' : 'Wir melden uns, sobald die Praxis wieder geöffnet ist.';
+    var tag = heute < p.von ? p.von : heute, v = (p.v || []).filter(function (x) { return x.bis >= tag; })[0];
+    return {satz: (p.u ? 'Wir sind' : 'Die Praxis ist') + ' vom ' + tagText(p.von, p.von.slice(0, 4) !== p.bis.slice(0, 4)) + ' bis ' + tagText(p.bis, true) + (p.u ? ' im Urlaub.' : ' geschlossen.'), praxen: v ? v.p : [], melden: melden};
+  }
+  /** Satz zur Antwortzeit („nächster Werktag“) durch den Tag ersetzen, ab dem sich die Praxis meldet; fehlt er im eigenen Text, dahinter ergänzen. */
+  function antwortSatz(text, melden) {
+    if (!melden || text.indexOf(melden) >= 0) return text;
+    return WERKTAG.test(text) ? text.replace(WERKTAG, function (s) { return (/^\s/.test(s) ? ' ' : '') + melden; }) : (text + ' ' + melden).trim();
+  }
+  function urlaubFuellen(kasten, u) {
+    kasten.textContent = '';
+    var zeile = function (art, text) { var e = document.createElement(art); e.textContent = text; kasten.appendChild(e); return e; };
+    zeile('strong', u.satz);
+    var z = zeile('span', 'Dringend: ' + (u.praxen.length ? 'Vertretung ' : ''));
+    (u.praxen.length ? u.praxen : [['ärztlicher Bereitschaftsdienst', '116117']]).forEach(function (p, i) {
+      z.appendChild(document.createTextNode((i ? '; ' : '') + p[0] + (p[1] ? ', Telefon ' : '')));
+      if (!p[1]) return;
+      var a = document.createElement('a');
+      a.href = 'tel:' + String(p[1]).replace(/[^0-9+]/g, '');
+      a.textContent = p[1] === '116117' ? '116 117' : p[1];
+      z.appendChild(a);
+    });
+    if (u.melden) zeile('span', u.melden);
+    kasten.hidden = false;
+  }
+  function urlaubZeigen(box) {
+    var kasten = box.querySelector('.ph-af-urlaub[data-pausen]');
+    if (!kasten) return;
+    var daten, d = new Date();
+    try { daten = JSON.parse(kasten.getAttribute('data-pausen') || '{}'); } catch (e) { return; }
+    var u = urlaub(daten, d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+    if (!u) return;
+    urlaubFuellen(kasten, u);
+    var hinweis = box.querySelector('.ph-af-hinweis'), fertig = box.querySelector('.ph-af-fertig strong');
+    if (hinweis) hinweis.textContent = antwortSatz(hinweis.textContent, u.melden);
+    if (fertig) {
+      var unten = document.createElement('div');
+      unten.className = 'ph-af-urlaub';
+      fertig.insertAdjacentElement('afterend', unten);
+      urlaubFuellen(unten, u);
+    }
+  }
+
   function einrichten(box) {
+    urlaubZeigen(box);
     var form = box.querySelector('form.ph-af');
     if (!form) return;
     var status = box.querySelector('.ph-af-status');
@@ -466,7 +531,7 @@
     }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
+  if (typeof module === 'object' && module.exports) module.exports = {urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

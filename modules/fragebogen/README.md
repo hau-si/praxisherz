@@ -30,6 +30,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Grenzwerte und Wortlaut und schaltet ein, was die Praxis nutzen will. Eigene legt man dort im Editor an (Felder, Punkte, Formeln, Stufen, frei änderbarer
   Ausgabetext) oder übernimmt eine Datei von Kolleginnen und Kollegen (Export/Import; Übernommenes ist aus, bis es geprüft ist). Bei Fragebögen mit
   geschütztem Wortlaut klärt die Praxis selbst, ob sie sie verwenden darf.
+- **Warnzeichen gehen nicht unter:** Fragen, die im Editor als „Warnzeichen“ für den Arzt hervorgehoben sind (z. B. Luftnot in Ruhe), stellen den ausgefüllten Bogen rot ganz nach oben und auf die Startseite unter „Jetzt wichtig“ (dort nur die Zahl, kein Name) – auch wenn er schon in der Akte liegt. Das bleibt, bis eine Ärztin oder ein Arzt „Gesehen“ tippt; vorher lässt sich der Bogen nicht löschen. Unter jeder solchen Frage liest der Patient in seiner Sprache: „Im Notfall rufen Sie bitte 112. Ihre Antworten werden nicht sofort gelesen.“ Das ist keine Überwachung: Bögen kommen auch nachts.
 - **Liste:** Reiter Ausgefüllt, Verschickt, Abgelegt, Abgelaufen und Archiv; archivieren und löschen direkt in der Liste.
 - **Ausfüllen:** ein Abschnitt je Seite mit großen Knöpfen (ohne Abschnitte eine Frage je Bildschirm), Folgefragen, Unterschrift mit dem Finger, Prüfseite vor dem Absenden.
 - **Ansehen und ablegen:** Antworten mit Punktzahl; ausgefüllte Bögen gehen automatisch als PDF mit Akteneintrag in T2med, sobald der Patient dort mit „Fragebogen“ geöffnet ist (abschaltbar; sonst „In T2med ablegen“). Nach Freigabe durch T2med auch ohne geöffnete Akte (Einstellung, nutzt die Anmeldung der Basis ohne Aufruf aus der Akte). Andere Telefonnummer oder E-Mail: das Praxisteam entscheidet, ob T2med sie übernimmt oder nur ein Akteneintrag entsteht.
@@ -92,6 +93,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Einladen** (`einladen`): Patienten einladen, Einladungen zurückziehen.
 - **Antworten ansehen und ablegen** (`lesen`), dazu archivieren.
 - **Löschen** (`loeschen`): Fragebögen und Einladungen aus der Liste löschen (für die MFA nicht vorgewählt).
+- **Warnzeichen „Gesehen“** (`warnzeichen`): nur Ärztinnen und Ärzte (für die MFA nicht vorgewählt). Haben Sie die Gruppe „Arzt“ selbst angepasst, vergeben Sie das Recht einmal unter Einrichtung → Benutzer und Gruppen.
 - **Fragebögen und Scores anlegen und ändern** (`vorlagen`), auch Import und Export.
 - **Scores ausfüllen** (`scores`): Seite „Scores“, Verlauf, Ablage in T2med (für die MFA nicht vorgewählt).
 - **Auswertung der Praxisbewertung** (`bewertung`): Auswertung ansehen, QR-Code und Aushang drucken. Fragen ändern: `vorlagen`; Anmerkungen löschen: `loeschen`.

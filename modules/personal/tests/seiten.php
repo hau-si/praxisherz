@@ -548,10 +548,29 @@ check(str_contains(ort(aufruf($dir, '/personal/', 'anna', 'eigenes', 'mitarbeite
 // Abmeldung vergessen: Hinweis für die Person und für die Leitung
 $GLOBALS['jetzt'] = $zeit('2026-12-04 08:00:00');
 $o = aufruf($dir, '/personal/', 'anna', 'eigenes');
-check(str_contains($o, 'Am 02.12.2026 fehlt Ihre Abmeldung') && str_contains($o, 'Jetzt nachtragen') && str_contains($o, 'pe-uhr aus'), 'Abmeldung fehlt: Hinweis an der Stempeluhr');
+check(preg_match('~id="luecken".*?Mi 02\.12\. nicht ausgestempelt \(gekommen 09:00\)\..*?Zeit eintragen.*?name="grund"[^>]*value="Gehen vergessen"~s', $o) === 1 && !str_contains($o, ' stimmt</button>') && str_contains($o, 'pe-uhr aus'), 'Abmeldung fehlt: Karte ganz oben, ohne Dienstplan kein Vorschlag, Grund steht schon da');
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'));
-check($h[0]['titel'] === 'Abmeldung fehlt' && $h[0]['stufe'] === 'err' && preg_match('~^/personal/\?monat=2026-12&z=\d+#zeit-form$~D', $h[0]['link']) && str_contains($o, str_replace('&', '&amp;', $h[0]['link'])), 'Hinweis „Abmeldung fehlt“ öffnet den Eintrag: ' . $h[0]['link']);
-check(str_contains(aufruf($dir, $h[0]['link'], 'anna', 'eigenes'), 'id="zeit-form"'), 'Ziel des Hinweises zeigt das Formular');
+check($h[0]['titel'] === 'Abmeldung fehlt' && $h[0]['stufe'] === 'err' && $h[0]['link'] === '/personal/#luecken' && str_contains($h[0]['text'], 'nicht ausgestempelt'), 'Hinweis „Abmeldung fehlt“ führt zur Karte: ' . $h[0]['link']);
+// Mit Dienst in der veröffentlichten Woche: Vorschlag „17:00 stimmt“, ein Tipp in der Leiste der Basis trägt genau ihn ein (danach zurückgesetzt)
+$pd = db($dir);
+$lkAnna = (int)$pd->query("SELECT id FROM mitarbeiter WHERE login = 'anna'")->fetchColumn();
+$lkVorher = $pd->query("SELECT * FROM zeiten WHERE mitarbeiter = $lkAnna AND tag = '2026-12-02' AND geht = 0")->fetch();
+$pd->exec("INSERT INTO dienste (mitarbeiter, datum, von, bis, pause, platz, schicht, notiz, pausen, plaetze) VALUES ($lkAnna, '2026-12-02', 540, 1020, 0, 0, 0, '', '', '')");
+$lkDid = (int)$pd->lastInsertId();
+$lkOffenwoche = (int)$pd->query("SELECT COUNT(*) FROM dienst_wochen WHERE montag = '2026-11-30'")->fetchColumn() === 0;
+if ($lkOffenwoche) $pd->exec("INSERT INTO dienst_wochen VALUES ('2026-11-30', 1, 'erika', 'Dr. med. Erika Beispiel')");
+$lkL = $json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'))['stempel']['luecke'] ?? [];
+check(($lkL['ja'] ?? '') === '17:00 stimmt' && str_contains($lkL['text'], 'Dienstende war 17:00.') && $lkL['link'] === '/personal/#luecken', 'Feld „luecke“ für die Basis: ' . json_encode($lkL));
+$lkTipp = static fn(string $s): string => aufruf($dir, '/personal/stempeln', 'anna', 'eigenes', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_STEMPEL' => $marke], (string)json_encode(['art' => 'luecke', 'schluessel' => $s]));
+check(str_contains($lkTipp($lkL['schluessel'] . 'x'), '#CODE=422'), 'nur genau der angezeigte Vorschlag');
+$lkT = $lkTipp($lkL['schluessel']);
+$lkAntrag = db($dir)->query("SELECT * FROM zeit_antraege WHERE mitarbeiter = $lkAnna AND status = 'offen' ORDER BY id DESC LIMIT 1")->fetch();
+check(str_contains($lkT, 'Gehen 17:00 beantragt.') && (int)($lkAntrag['eintrag'] ?? 0) === (int)$lkVorher['id'], 'ein Tipp beantragt 17:00 (hier mit Freigabe): ' . $lkT);
+check(!isset($json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'))['stempel']['luecke']) && str_contains($lkTipp($lkL['schluessel']), '#CODE=422'), 'danach keine Frage mehr, kein zweites Mal');
+$pd->exec('DELETE FROM zeit_antraege WHERE id = ' . (int)$lkAntrag['id']);
+$pd->exec("DELETE FROM dienste WHERE id = $lkDid; UPDATE sqlite_sequence SET seq = $lkDid - 1 WHERE name = 'dienste'");   // die Nummern der Dienste weiter unten stehen fest
+if ($lkOffenwoche) $pd->exec("DELETE FROM dienst_wochen WHERE montag = '2026-11-30'");
+unset($pd);
 db($dir)->exec("UPDATE einstellungen SET wert = '0' WHERE name = 'zeit_selbst'");
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'));
 check($h[0]['link'] === '/personal/' && str_contains($h[0]['text'], 'Bitte der Praxisleitung Bescheid geben.'), 'ohne eigene Korrekturen: an die Praxisleitung');

@@ -620,7 +620,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (link.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = pfad + '/';
       var stufe = ['ok', 'warn', 'err'].indexOf(h.stufe) >= 0 ? h.stufe : '';
       var zahl = typeof h.zahl === 'number' && isFinite(h.zahl) ? Math.max(0, Math.min(999, Math.floor(h.zahl))) : 0;
-      zeilen.push({ titel: text(h.titel, 80), text: text(h.text, 160), marke: text(h.marke, 30), stufe: stufe, link: link, zahl: zahl, ton: h.ton === true });
+      zeilen.push({ titel: text(h.titel, 80), text: text(h.text, 160), marke: text(h.marke, 30), stufe: stufe, link: link, zahl: zahl, ton: h.ton === true, auftraege: h.auftraege === true, vorrang: h.vorrang === true });
     });
     return zeilen;
   }
@@ -636,8 +636,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   function gefragt() { try { return localStorage.getItem('ph-stempel:' + wer) === heuteText(); } catch (e) { return false; } }
   function gefragtMerken() { try { localStorage.setItem('ph-stempel:' + wer, heuteText()); } catch (e) { /* dann fragt die nächste Seite noch einmal */ } }
   function stempelWeg() { if (stempelLeiste) { stempelLeiste.remove(); stempelLeiste = null; } }
-  function stempelSenden(art) {
-    return fetch(stempel.ziel, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Praxisherz-Stempel': stempel.marke }, body: JSON.stringify({ art: art }) })
+  function stempelSenden(art, schluessel) {
+    return fetch(stempel.ziel, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Praxisherz-Stempel': stempel.marke }, body: JSON.stringify(schluessel ? { art: art, schluessel: schluessel } : { art: art }) })
       .then(function (r) { return r.json().catch(function () { return null; }).then(function (d) { return { ok: r.ok && d && d.ok === true, text: d ? text(d.text || d.error, 160) : '' }; }); })
       .catch(function () { return { ok: false, text: '' }; });
   }
@@ -692,6 +692,55 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     stempelLeiste = leiste;
     ja.focus();
   }
+  /*
+   * „Gestern nicht ausgestempelt, Dienstende war 17:00“ (Feld „luecke“ der Antwort): einmal am Tag je Lücke, mit einem Tipp eingetragen. Das Modul
+   * nimmt nur genau den angezeigten Vorschlag an (schluessel); ohne Vorschlag und bei „Andere Zeit“ geht es dort weiter.
+   */
+  function lueckeGefragt(key, merken) {
+    var wo = 'ph-stempel-luecke:' + wer, wert = heuteText() + '|' + key;
+    try { if (merken) localStorage.setItem(wo, wert); return localStorage.getItem(wo) === wert; } catch (e) { return false; }
+  }
+  function lueckeFragen(l) {
+    if (stempelLeiste || !stempel || lueckeGefragt(l.key)) return;
+    var leiste = document.createElement('div');
+    leiste.className = 'sitzung-leiste stempel-leiste';
+    leiste.setAttribute('role', 'alertdialog');
+    leiste.setAttribute('aria-label', 'Arbeitszeit bestätigen');
+    var t = document.createElement('span');
+    t.className = 'sl-text';
+    var stark = document.createElement('strong');
+    stark.textContent = l.text;
+    t.appendChild(stark);
+    leiste.appendChild(t);
+    var andere = document.createElement('a');
+    andere.className = 'button secondary small';
+    andere.href = l.link;
+    andere.textContent = l.ja ? 'Andere Zeit' : 'Zeit eintragen';
+    andere.addEventListener('click', function () { lueckeGefragt(l.key, true); });
+    var spaeter = document.createElement('button');
+    spaeter.type = 'button'; spaeter.className = 'secondary small'; spaeter.textContent = 'Später';
+    spaeter.addEventListener('click', function () { lueckeGefragt(l.key, true); stempelWeg(); });
+    if (l.ja) {
+      var ja = document.createElement('button');
+      ja.type = 'button'; ja.className = 'primary small'; ja.textContent = l.ja;
+      ja.addEventListener('click', function () {
+        ja.disabled = true;
+        stempelSenden('luecke', l.key).then(function (e) {
+          lueckeGefragt(l.key, true);
+          t.textContent = e.text || (e.ok ? 'Eingetragen.' : 'Das hat nicht geklappt.');
+          ja.remove();
+          if (!e.ok) { spaeter.textContent = 'Schließen'; return; }
+          andere.remove(); spaeter.remove();
+          setTimeout(stempelWeg, 4000);
+        });
+      });
+      leiste.appendChild(ja);
+    }
+    leiste.appendChild(andere);
+    leiste.appendChild(spaeter);
+    document.body.appendChild(leiste);
+    stempelLeiste = leiste;
+  }
   function stempelPruefen(pfad, d) {
     var s = d && d.stempel;
     if (!s || typeof s !== 'object') { if (stempel && stempel.pfad === pfad) stempel = null; return; }
@@ -703,6 +752,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (gestempelt && window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(gestempelt, true);
     // Im Modul selbst steht die Stempeluhr; dort nicht zusätzlich fragen.
     if (jetzt === 'aus' && stempel.an && !gefragt() && location.pathname.indexOf(pfad + '/') !== 0) stempelFragen('an');
+    var l = s.luecke && typeof s.luecke === 'object' ? { key: text(s.luecke.schluessel, 80), text: text(s.luecke.text, 160), ja: text(s.luecke.ja, 40), link: text(s.luecke.link, 80) } : null;
+    if (l && l.key && l.text && l.link.indexOf(pfad + '/') === 0 && location.pathname.indexOf(pfad + '/') !== 0) lueckeFragen(l);
   }
   /*
    * Beim Abmelden melden: Ein Modul kann in seiner Antwort „abmelden“ mitschicken (ziel im eigenen Pfad, marke der Sitzung). Die Basis ruft
@@ -755,6 +806,119 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       out.uebernehmen.push({ login: text(u.login, 60), text: text(u.text, 60), link: link });
     });
     return out;
+  }
+  /*
+   * Aufträge und Nachrichten im Team (Feld „auftraege“ der Hinweis-Antwort, Modul Aufgaben; docs/MODUL-SCHNITTSTELLE.md): was für die Person offen ist, steht als
+   * Zeile mit „Erledigt“ bzw. „Gelesen“ in der Morgenübersicht; darunter schreibt man Neues und sieht, was aus dem Eigenen wurde.
+   */
+  function auftraegePruefen(pfad, d) {
+    var a = d && d.auftraege;
+    if (!a || typeof a !== 'object') return null;
+    var ziel = text(a.ziel, 80), marke = text(a.marke, 64), link = text(a.link, 120);
+    if (ziel.indexOf(pfad + '/') !== 0 || /[\s"'<>\\?#]/.test(ziel) || !/^[0-9a-f]{64}$/.test(marke)) return null;
+    var zeilen = function (l) {
+      return (Array.isArray(l) ? l : []).slice(0, 60).filter(function (z) { return z && typeof z === 'object' && typeof z.id === 'number' && text(z.text, 200); }).map(function (z) {
+        return { id: z.id, nachricht: z.art === 'nachricht', text: text(z.text, 200), klein: text(z.klein, 1000), stufe: ['warn', 'err'].indexOf(z.stufe) >= 0 ? z.stufe : '', offen: z.offen === true };
+      });
+    };
+    var wahl = function (l) { return (Array.isArray(l) ? l : []).slice(0, 200).filter(function (z) { return z && typeof z.wert === 'string' && text(z.name, 100); }).map(function (z) { return { wert: text(z.wert, 80), name: text(z.name, 100) }; }); };
+    return { pfad: pfad, ziel: ziel, marke: marke, link: link.indexOf(pfad + '/') === 0 && !/[\s"'<>\\]/.test(link) ? link : pfad + '/',
+      sekunden: typeof a.sekunden === 'number' ? Math.max(0, Math.min(60, a.sekunden)) : 0, personen: wahl(a.personen), fristen: wahl(a.fristen), fuer: zeilen(a.fuer), von: zeilen(a.von) };
+  }
+  /** Schreiben, abhaken, zurücknehmen; die Antwort bringt den neuen Stand gleich mit. Liefert den Fehlertext ('' = gut). */
+  function auftragSenden(a, daten) {
+    return fetch(a.ziel, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Praxisherz-Auftrag': a.marke }, body: JSON.stringify(daten) })
+      .then(function (r) { return r.json().catch(function () { return null; }).then(function (d) {
+        if (!r.ok || !d || d.ok !== true) return { fehler: text(d && d.error, 200) || 'Das hat nicht geklappt. Bitte noch einmal versuchen.' };
+        var neu = auftraegePruefen(a.pfad, d), s = stand[a.pfad];
+        if (neu && s) {
+          s.auftraege = neu;
+          s.zeilen.forEach(function (z) { if (z.auftraege) z.zahl = neu.fuer.filter(function (x) { return x.stufe; }).length; });
+          zeichnen();
+        }
+        return { fehler: '', text: text(d.text, 80) };
+      }); })
+      .catch(function () { return { fehler: 'Der Server antwortet gerade nicht. Bitte noch einmal versuchen.' }; });
+  }
+  function auftragZeile(a, z) {
+    var li = heuteZeile((z.stufe || 'ok') + ' auftrag', a.pfad, z.text, z.klein, '');
+    var k = el('button', 'secondary small mit-icon');
+    k.type = 'button';
+    k.setAttribute('data-auftrag', z.id);
+    if (window.Praxisherz && window.Praxisherz.symbol) k.appendChild(window.Praxisherz.symbol('haken'));
+    k.appendChild(document.createTextNode(z.nachricht ? 'Gelesen' : 'Erledigt'));
+    k.setAttribute('aria-label', (z.nachricht ? 'Gelesen: ' : 'Erledigt: ') + z.text);
+    k.addEventListener('click', function () {
+      k.disabled = true;
+      auftragSenden(a, { art: 'erledigt', id: z.id }).then(function (e) {
+        if (e.fehler) { k.disabled = false; window.Praxisherz.meldung(e.fehler, false); return; }
+        window.Praxisherz.rueckgaengig(e.text, a.sekunden > 0 ? function () { auftragSenden(a, { art: 'zurueck', id: z.id }).then(function (x) { if (x.fehler) window.Praxisherz.meldung(x.fehler, false); }); } : null, a.sekunden);
+      });
+    });
+    li.firstChild.appendChild(k);
+    return li;
+  }
+  function auswahl(name, optionen) {
+    var s = el('select');
+    s.name = name;
+    optionen.forEach(function (o) { var x = el('option', '', o.name); x.value = o.wert; s.appendChild(x); });
+    return s;
+  }
+  function auftragBox(a) {
+    var box = document.getElementById('auftraege');
+    if (!box) return;
+    box.hidden = !a;
+    if (!a) return;
+    box.phAuftrag = a;                                            // das Formular bleibt stehen (Eingaben), Marke und Stand kommen immer frisch
+    if (!box.firstChild) {
+      var auf = el('button', 'secondary mit-icon auftrag-auf');
+      auf.type = 'button'; auf.setAttribute('aria-expanded', 'false');
+      if (window.Praxisherz && window.Praxisherz.symbol) auf.appendChild(window.Praxisherz.symbol('plus'));
+      auf.appendChild(document.createTextNode('Auftrag oder Nachricht'));
+      var f = el('form', 'auftrag-form');
+      f.hidden = true; f.setAttribute('data-nicht-merken', '');
+      var feld = function (titelText, eingabe, klasse) { var l = el('label', klasse || '', titelText); l.appendChild(eingabe); f.appendChild(l); return eingabe; };
+      var was = el('input'); was.name = 'text'; was.required = true; was.maxLength = 200; was.autocomplete = 'off';
+      feld('Was?', was, 'auftrag-was');
+      var an = feld('Für wen?', auswahl('an', [{ wert: '', name: 'Bitte wählen' }, { wert: 'alle', name: 'Alle: Nachricht zum Lesen' }, { wert: 'team', name: 'Egal wer: Eine Person erledigt es' }].concat(a.personen)));
+      an.required = true;
+      var bis = feld('Bis wann?', auswahl('bis', a.fristen.concat([{ wert: 'tag', name: 'anderer Tag …' }])));
+      var tag = el('input'); tag.type = 'date'; tag.name = 'tag'; tag.min = (a.fristen[1] || {}).wert || '';
+      feld('An welchem Tag?', tag); tag.parentNode.hidden = true;
+      bis.addEventListener('change', function () { tag.parentNode.hidden = bis.value !== 'tag'; tag.required = bis.value === 'tag'; if (tag.required) tag.focus(); });
+      f.appendChild(el('p', 'muted auftrag-hin', 'Bitte keine Patientennamen: Diese Seite ist am Empfang einsehbar.'));
+      var fehler = el('p', 'error'); fehler.setAttribute('role', 'alert'); fehler.hidden = true; f.appendChild(fehler);
+      var knoepfe = el('p', 'actions'), los = el('button', 'primary', 'Verschicken'), zu = el('button', 'secondary', 'Schließen');
+      los.type = 'submit'; zu.type = 'button';
+      knoepfe.append(los, zu); f.appendChild(knoepfe);
+      var zeigen = function (ja) { f.hidden = !ja; auf.setAttribute('aria-expanded', ja ? 'true' : 'false'); if (ja) was.focus(); else auf.focus(); };
+      auf.addEventListener('click', function () { zeigen(f.hidden); });
+      zu.addEventListener('click', function () { zeigen(false); });
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        los.disabled = true; fehler.hidden = true;
+        auftragSenden(box.phAuftrag, { art: 'neu', text: was.value, an: an.value, bis: bis.value === 'tag' ? tag.value : bis.value }).then(function (r) {
+          los.disabled = false;
+          if (r.fehler) { fehler.textContent = r.fehler; fehler.hidden = false; return; }
+          f.reset(); tag.parentNode.hidden = true; tag.required = false;
+          zeigen(false);
+          if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(r.text, true, auf);
+        });
+      });
+      var von = el('details', 'auftrag-von');
+      von.appendChild(el('summary')); von.appendChild(el('ul')); von.appendChild(el('a', 'muted', 'Zurückziehen und verwalten'));
+      box.append(auf, von, f);
+    }
+    var teil = box.querySelector('.auftrag-von'), offen = a.von.filter(function (z) { return z.offen; }).length, liste = teil.querySelector('ul');
+    teil.hidden = !a.von.length;
+    teil.querySelector('summary').textContent = 'Von Ihnen: ' + (offen ? offen + ' offen' : 'alles erledigt');
+    teil.querySelector('a').href = a.link;
+    liste.textContent = '';
+    a.von.forEach(function (z) {
+      var li = el('li', z.offen ? '' : 'fertig');
+      li.appendChild(el('strong', '', z.text)); li.appendChild(el('small', '', z.klein));
+      liste.appendChild(li);
+    });
   }
   /** Kacheln für „Team heute“ prüfen (nur Texte, Zahlen und Links in das meldende Modul). */
   function teamPruefen(pfad, d) {
@@ -951,20 +1115,32 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       platz = platz || (s.heute.platz ? { pfad: e.getAttribute('data-hinweise'), p: s.heute.platz } : null);
       s.heute.uebernehmen.forEach(function (u) { (arbeit[u.login] = arbeit[u.login] || []).push(u); });
     });
+    var auftraege = null;
+    eintraege.forEach(function (e) { var s = stand[e.getAttribute('data-hinweise')]; if (s && s.ok && s.auftraege) auftraege = s.auftraege; });
+    auftragBox(auftraege);
     var fokus = document.activeElement && heute.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
     heute.querySelectorAll('li.neu').forEach(function (li) { li.remove(); });
     ausfall.forEach(function (e) {
       var admin = heute.hasAttribute('data-admin');
       wichtig.insertBefore(heuteZeile('err', e.getAttribute('data-hinweise'), 'Telefon in Praxisherz antwortet nicht', admin ? 'Bitte prüfen, ob noch Anrufe ankommen, und das Modul neu starten.' : 'Bitte den Admin rufen.', admin ? '/verwaltung/module#m-telefon' : ''), wichtig.firstChild);
     });
-    alle.sort(function (x, y) { return rang[x.z.stufe] - rang[y.z.stufe]; });
+    // „vorrang“ (Warnzeichen eines Patienten) steht vor allem anderen, was dringend ist.
+    alle.sort(function (x, y) { return rang[x.z.stufe] - rang[y.z.stufe] || (y.z.vorrang === true) - (x.z.vorrang === true); });
+    // Aufträge und Nachrichten, jede mit eigenem Knopf; die Sammelzeile des Moduls entfällt dafür. Unter „Zu tun“ zuerst, unter „Jetzt wichtig“ hinter Patienten und Störungen.
+    var auftragZeilen = function (err) {
+      var sp = err ? wichtig : tun;
+      (auftraege ? auftraege.fuer : []).forEach(function (z) { if ((z.stufe === 'err') === err) sp.insertBefore(auftragZeile(auftraege, z), sp.querySelector('.hz-leer')); });
+    };
+    auftragZeilen(false);
     alle.forEach(function (e) {
       var z = e.z;
       // Der Zähler steht im Titel, wenn das Modul ihn dort nicht nennt („Meine Aufgaben: 5 offen“).
+      if (z.auftraege && auftraege) return;
       if (z.stufe === 'ok' && !z.zahl) return;   // Erledigtes gehört nicht in die Übersicht
       var klein = [z.marke && z.text.indexOf(z.marke) < 0 && !/^\d/.test(z.titel) ? z.marke : '', z.text].filter(Boolean).join(' · ');
       (z.stufe === 'err' ? wichtig : tun).insertBefore(heuteZeile(z.stufe || 'ok', e.pfad, z.titel, klein, z.link), (z.stufe === 'err' ? wichtig : tun).querySelector('.hz-leer'));
     });
+    auftragZeilen(true);
     // „Anna fehlt – 3 Aufgaben und 2 Anliegen übernehmen“: Die Zeile der Basis wird ersetzt, solange Module Arbeit dieser Person melden.
     leute.querySelectorAll('li[data-fehlt]').forEach(function (li) {
       var a = arbeit[li.getAttribute('data-fehlt')];
@@ -1000,7 +1176,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   function heuteKuerzen(ul, max) {
     var alt = ul.querySelector('.hz-mehr'), mitFokus = !!alt && alt.contains(document.activeElement);
     if (alt) alt.remove();
-    var zeilen = Array.prototype.filter.call(ul.querySelectorAll('li.hz'), function (li) { li.classList.remove('hz-zu'); return !li.hidden && !li.matches('.platz, .neu.fehlt'); });
+    var zeilen = Array.prototype.filter.call(ul.querySelectorAll('li.hz'), function (li) { li.classList.remove('hz-zu'); return !li.hidden && !li.matches('.platz, .neu.fehlt, .auftrag'); });
     // Eine einzelne Zeile mehr lohnt den Knopf nicht.
     if (zeilen.length <= max + 1) return;
     var auf = ul.getAttribute('data-auf') === '1', rest = zeilen.slice(max);
@@ -1058,7 +1234,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
           var zeilen = pruefen(pfad, d);
           stempelPruefen(pfad, d);
           abmeldenPruefen(pfad, d);
-          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d), heute: heutePruefen(pfad, d) }; merken(pfad, zeilen); stummSeit(pfad, false); }
+          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d), heute: heutePruefen(pfad, d), auftraege: auftraegePruefen(pfad, d) }; merken(pfad, zeilen); stummSeit(pfad, false); }
           else stummMerken(pfad);
         })
         .catch(function () { stummMerken(pfad); })
@@ -1074,7 +1250,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 })();
 
 // Suche in der Seitenleiste (Entwurf A, 28.11.2026): Seiten und Einstellungen aus dem mitgelieferten Index; für Vorgänge führt ein
-// Treffer in die Suche des jeweiligen Moduls (die Basis kennt keine Patientendaten). Strg/⌘ + K setzt den Cursor ins Feld,
+// Treffer in die Suche des jeweiligen Moduls; Patienten kommen aus dem Verzeichnis der Basis (mit Recht). Strg/⌘ + K setzt den Cursor ins Feld,
 // Pfeiltasten wählen, Enter öffnet, Esc schließt.
 (function () {
   'use strict';
@@ -1111,19 +1287,58 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     return a;
   }
   function titel(text) { var p = document.createElement('p'); p.textContent = text; return p; }
+  /*
+   * Patienten aus dem Verzeichnis (nur mit dem Recht darauf, ab drei Zeichen): Der Server sucht, der Name steht im Körper der Anfrage und nie in der Adresse;
+   * der Treffer öffnet die Patientenübersicht über die Kennung im Verzeichnis. Passt der Titel einer Seite oder Einstellung, steht die zuerst – sonst die Patienten.
+   */
+  var pat = { q: '', liste: [], laedt: false, uhr: 0, enter: false };
+  var gewaehlt = false, sicher = false;                                      // mit den Pfeilen gewählt; Titel einer Seite oder Einstellung passt
+  function patientenHolen(q) {
+    if (!index.patienten || pat.q === q) return;
+    pat.q = q; pat.liste = []; pat.enter = false; pat.laedt = q.length >= 3;
+    clearTimeout(pat.uhr);
+    if (!pat.laedt) return;
+    pat.uhr = setTimeout(function () {
+      fetch('/patienten/suche', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Praxisherz-Suche': '1' }, body: JSON.stringify({ q: q }) })
+        .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+        .then(function (d) {
+          if (pat.q !== q) return;                                           // inzwischen weitergetippt
+          pat.laedt = false;
+          pat.liste = (d && Array.isArray(d.treffer) ? d.treffer : []).filter(function (t) { return t && typeof t.id === 'number' && typeof t.name === 'string'; }).slice(0, 6);
+          var enter = pat.enter, z = zeilen()[aktiv], vorher = z && gewaehlt ? z.href : '';
+          pat.enter = false;
+          if (liste.hidden && document.activeElement !== feld) return;
+          zeigen();
+          if (vorher) zeilen().some(function (a, i) { if (a.href !== vorher) return false; markieren(i); return gewaehlt = true; });
+          // Enter kam vor den Treffern: nur öffnen, was eindeutig ist. Bei mehreren gleichen Namen erst zeigen, sonst öffnete sich ungesehen der falsche Patient.
+          if (enter && pat.liste.length < 2 && zeilen()[aktiv]) window.location.href = zeilen()[aktiv].href;
+        });
+    }, 150);
+  }
+  function geburt(d) { var t = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(d || '')); return t ? '* ' + t[3] + '.' + t[2] + '.' + t[1] : ''; }
+  function patienten() {
+    if (!pat.liste.length) return;
+    liste.appendChild(titel('Patienten'));
+    pat.liste.forEach(function (p) { liste.appendChild(zeile(p.name, geburt(p.geburt), '/verwaltung/patienten?id=' + p.id + '&ansicht=uebersicht')); });
+  }
   function zeigen() {
     var q = feld.value.trim(), worte = norm(q).split(/\s+/).filter(Boolean);
-    liste.textContent = ''; aktiv = -1;
+    liste.textContent = ''; aktiv = -1; gewaehlt = false;
+    patientenHolen(q);
     if (!worte.length) { liste.hidden = true; return; }
     var seiten = treffer(index.seiten, worte, 6);
     var einst = treffer(index.einstellungen, worte, 10);
+    // „passt“ heißt: jedes Wort steht am Anfang eines Worts im Titel. Mitten im Wort zählt nicht („Laub“ ist nicht „Urlaub“), sonst stünden Namen hinten.
+    sicher = seiten.concat(einst).some(function (e) { var t = ' ' + norm(e[0]).replace(/[^a-z0-9]+/g, ' '); return worte.every(function (w) { return formen(w).some(function (f) { return t.indexOf(' ' + f) >= 0; }); }); });
+    if (!sicher) patienten();
     if (seiten.length) { liste.appendChild(titel('Seiten')); seiten.forEach(function (e) { liste.appendChild(zeile(e[0], e[2], e[1])); }); }
     if (einst.length) { liste.appendChild(titel('Einstellungen')); einst.forEach(function (e) { liste.appendChild(zeile(e[0], e[2], e[1])); }); }
+    if (sicher) patienten();
     if (q.length >= 2 && (index.vorgaenge || []).length) {
       liste.appendChild(titel('Vorgänge'));
       index.vorgaenge.forEach(function (v) { liste.appendChild(zeile('„' + q + '“ suchen', v[0], v[1].replace('%s', encodeURIComponent(q)))); });
     }
-    if (!liste.children.length) { var leer = document.createElement('p'); leer.className = 'leer'; leer.textContent = 'Nichts gefunden.'; liste.appendChild(leer); }
+    if (!liste.children.length) { var leer = document.createElement('p'); leer.className = 'leer'; leer.textContent = pat.laedt ? 'Wird gesucht …' : 'Nichts gefunden.'; liste.appendChild(leer); }
     // Die Seitenleiste schneidet Überstehendes ab: Liste fest am Bildschirm unter dem Feld ausrichten.
     var r = feld.getBoundingClientRect();
     liste.style.left = Math.max(8, r.left) + 'px';
@@ -1144,8 +1359,10 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   feld.addEventListener('input', zeigen);
   feld.addEventListener('focus', function () { if (feld.value.trim()) zeigen(); });
   feld.addEventListener('keydown', function (e) {
-    if (e.key === 'ArrowDown') { e.preventDefault(); markieren(aktiv + 1); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); markieren(aktiv - 1); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); markieren(aktiv + 1); gewaehlt = true; }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); markieren(aktiv - 1); gewaehlt = true; }
+    // Sind die Patienten noch unterwegs und passt keine Seite, wartet Enter auf sie (sonst öffnete ein Name eine zufällige Einstellung).
+    else if (e.key === 'Enter' && pat.laedt && !sicher && !gewaehlt) { e.preventDefault(); pat.enter = true; }
     else if (e.key === 'Enter') { var z = zeilen(); if (z[aktiv]) { e.preventDefault(); window.location.href = z[aktiv].href; } }
     else if (e.key === 'Escape') { feld.value = ''; liste.hidden = true; feld.blur(); }
   });
@@ -3015,7 +3232,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 //   tastatur  false: das Modul behandelt Alt + Pfeil selbst
 //   fertig    ({zeile, liste, vor, von, kopie, taste}) nach dem Ablegen; vor = Zeile, vor der eingefügt wird (null = ans Ende).
 //             Das Modul ändert seine Daten bzw. die Seite selbst; gibt es false zurück, blieb alles, wie es war.
-// Praxisherz.rueckgaengig(text, zurueck): Meldung unten mit „Rückgängig“ (20 Sekunden, auch Strg + Z außerhalb von Eingabefeldern).
+// Praxisherz.rueckgaengig(text, zurueck, sekunden): Meldung unten mit „Rückgängig“ (ohne Angabe 20 Sekunden, auch Strg + Z außerhalb von Eingabefeldern).
 (function () {
   'use strict';
   window.Praxisherz = window.Praxisherz || {};
@@ -3256,7 +3473,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 
   var leiste = null, uhr = 0, offen = null;
   function zu() { clearTimeout(uhr); if (leiste) leiste.hidden = true; offen = null; }
-  window.Praxisherz.rueckgaengig = function (text, zurueck) {
+  window.Praxisherz.rueckgaengig = function (text, zurueck, sekunden) {
     if (!leiste) { leiste = document.createElement('div'); leiste.className = 'zieh-meldung'; leiste.setAttribute('role', 'status'); document.body.appendChild(leiste); }
     while (leiste.firstChild) leiste.removeChild(leiste.firstChild);
     clearTimeout(uhr); offen = null;
@@ -3268,7 +3485,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       k.addEventListener('click', function () { var f = offen; zu(); if (f) f(); });
       leiste.appendChild(k);
     }
-    uhr = setTimeout(zu, zurueck ? 20000 : 4000);
+    uhr = setTimeout(zu, zurueck ? (sekunden || 20) * 1000 : 4000);
   };
   document.addEventListener('keydown', function (e) {
     if (!offen || !e.ctrlKey || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'z' || tippt(e.target)) return;
@@ -4394,7 +4611,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       zettelZeichnen();
     }
     function formBauen() {
-      var x = null, auf = null, wann = '', fuer = '', datum = null, sendungen = {};
+      var x = null, auf = null, wann = '', fuer = '', art = '', datum = null, sendungen = {};
       form = el('form', 'pu-form'); form.noValidate = true; form.setAttribute('data-nicht-merken', '1');
       var feld = el('textarea'), hinweis = el('small', 'muted', 'Keine Befunde – die gehören in die Akte.'), wer = el('div'), knopfS = el('button', 'primary', 'Speichern'), melden = el('p', 'pk-stand');
       feld.name = 'text'; feld.rows = 3; feld.placeholder = 'z. B. Hört schlecht, bitte laut sprechen'; feld.setAttribute('aria-label', 'Notiz oder Aufgabe'); feld.setAttribute('aria-describedby', hinweis.id = 'pu-hinweis');
@@ -4422,8 +4639,12 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
         if (!auf.ziele.some(function (z) { return z.id === fuer; })) fuer = auf.ziele[0].id;
         datum = el('input'); datum.type = 'date'; datum.min = auf.ab; datum.max = auf.bis; datum.value = tag; datum.setAttribute('aria-label', 'Datum'); datum.name = 'datum';
         var zeigen = function () { wem.hidden = wann === ''; datum.hidden = wann !== 'datum'; feld.placeholder = wann === '' ? 'z. B. Hört schlecht, bitte laut sprechen' : 'Was ist zu tun?'; pruefen(); };
-        var tage = reihe('Bis wann?', tageW, wann, function (w) { wann = w; zeigen(); if (w === 'datum') datum.focus(); });
+        // Worum geht es? Ein Tipp auf die Art macht aus der Notiz ein Anliegen für heute, das unter „Anliegen“ richtig einsortiert ist.
+        var arten = auf.arten || [], worum = arten.length ? reihe('Worum geht es?', arten, art, function (w) { art = w; if (wann === '') { wann = auf.tage[0].tag; tagWaehlen(); } zeigen(); }) : null;
+        var tage = reihe('Bis wann?', tageW, wann, function (w) { wann = w; if (w === '') { art = ''; artWaehlen(); } else if (art === '' && arten.length) { art = arten[arten.length - 1].id; artWaehlen(); } zeigen(); if (w === 'datum') datum.focus(); });
         tage.appendChild(datum);
+        var setzen = function (r, w) { Array.prototype.forEach.call(r ? r.querySelectorAll('.vg-chip') : [], function (c) { var i = c.querySelector('input'); i.checked = i.value === w; c.classList.toggle('on', i.checked); }); };
+        var tagWaehlen = function () { setzen(tage, wann); }, artWaehlen = function () { setzen(worum, art); };
         var nah = auf.ziele.filter(function (z) { return z.art !== 'person'; }), andere = auf.ziele.filter(function (z) { return z.art === 'person'; });
         wem.appendChild(reihe('Für wen?', nah.map(function (z) { return { id: z.id, name: z.name, titel: z.titel || '' }; }), fuer, function (w) { fuer = w; if (liste) liste.value = ''; }));
         if (andere.length) {
@@ -4436,7 +4657,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
           });
           wem.appendChild(liste);
         }
-        wer.replaceChildren(tage, wem); zeigen();
+        wer.replaceChildren.apply(wer, [worum, tage, wem].filter(Boolean)); zeigen();
         if (fokus) Array.prototype.some.call(wer.querySelectorAll('input, select'), function (e) { if (e.name !== fokus.name || (e.type === 'radio' && e.value !== fokus.value)) return false; e.focus({ preventScroll: true }); return true; });
       };
       pruefen();
@@ -4446,7 +4667,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
         if (wann === 'datum' && !datum.value) { melden.className = 'pk-stand schlecht'; melden.textContent = 'Bitte ein Datum wählen.'; datum.focus(); return; }
         var notiz = wann === '', inhalt = feld.value, modul = x, zeileR = form.querySelector('.rueck'); if (zeileR) zeileR.remove();
         // Eine Kennung je Eingabe: Dieselbe noch einmal legt nichts doppelt an, eine geänderte ist etwas Neues
-        var tag = wann === 'datum' ? datum.value : wann, eingabe = JSON.stringify([inhalt, tag, notiz ? '' : fuer]), kennung = sendungen[eingabe] = sendungen[eingabe] || sendung();
+        var tag = wann === 'datum' ? datum.value : wann, eingabe = JSON.stringify([inhalt, tag, notiz ? '' : fuer, art]), kennung = sendungen[eingabe] = sendungen[eingabe] || sendung();
         var ruf = function (daten) {
           daten.sendung = kennung;
           return notiz ? schicken('/patienten/karte', Object.assign({ modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer || {} }, daten), '', false)
@@ -4464,7 +4685,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
           zeichnenAlles(fertigGeladen);
         };
         feld.readOnly = true; pruefen(); melden.className = 'pk-stand'; melden.textContent = 'Wird gespeichert …';
-        ruf({ aktion: notiz ? 'notiz' : 'aufgabe', text: inhalt, wann: tag, fuer: fuer }).then(function (j) {
+        ruf({ aktion: notiz ? 'notiz' : 'aufgabe', text: inhalt, wann: tag, fuer: fuer, art: art }).then(function (j) {
           sendungen = {}; feld.readOnly = false; feld.value = ''; pruefen(); if (!notiz) mehrOffen = true; nehmen(j);     // die neue Zeile nie hinter „Mehr anzeigen“
           melden.className = 'pk-stand gut'; melden.textContent = j.meldung || 'Gespeichert.';
           var q = j.rueckgaengig;

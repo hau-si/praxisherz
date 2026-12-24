@@ -323,7 +323,7 @@ final class Einladungen {
         }
         $archiv = $reiter === 'archiv';
         $st = $archiv ? array_merge(...array_values(self::STATUS)) : (self::STATUS[$reiter] ?? self::STATUS['ausgefuellt']);
-        $s = Speicher::pdo()->prepare('SELECT id, bogen_id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler, tablet FROM einladungen WHERE vertretung = \'\' AND archiviert = '
+        $s = Speicher::pdo()->prepare('SELECT id, bogen_id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler, tablet, warn FROM einladungen WHERE vertretung = \'\' AND archiviert = '
             . ($archiv ? '1' : '0') . ' AND status IN (' . implode(',', array_fill(0, count($st), '?')) . ') ORDER BY CASE status WHEN \'ausgefuellt\' THEN ausgefuellt WHEN \'abgelegt\' THEN abgelegt ELSE geaendert END DESC LIMIT 300');
         $s->execute($st);
         return $s->fetchAll();
@@ -395,6 +395,7 @@ final class Einladungen {
         if (!$e) return;
         if (in_array($e['status'], ['neu', 'offen'], true)) throw new \InvalidArgumentException('Offene Einladungen bitte erst zurückziehen.');
         if ($e['status'] === 'zurueckgezogen' && (int)$e['weg_offen'] === 1) throw new \InvalidArgumentException('Die Einladung wird gerade aus dem Briefkasten entfernt. Bitte in einer Minute erneut.');
+        if ((int)$e['warn'] === Warnzeichen::OFFEN) throw new \InvalidArgumentException('Hier ist ein Warnzeichen angegeben. Löschen geht erst, wenn eine Ärztin oder ein Arzt „Gesehen“ getippt hat.');
         Datenschutz::verworfen($e);
         if ($e['status'] === 'ausgefuellt') Vertrag::zuruecknehmen($e);      // vor der Ablage verworfen: gilt auch an der Kasse nicht mehr
         Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$id]);
@@ -565,8 +566,8 @@ final class Einladungen {
             self::aufteilen($k, $e, $teile, $inhalt, $gebOk, $zeit);
             return;
         }
-        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')
-            ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
+        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ?, warn = ? WHERE id = ?')
+            ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), Warnzeichen::stand($e['bogen'], $inhalt), $e['id']]);
         $e['ausgefuellt'] = $zeit;
         if ($gebOk === 1) { Rechnungsversand::melden($e, $inhalt); Vertrag::melden(['geb_ok' => 1] + $e, $inhalt); Zentral::meldenMerken($e, $inhalt); }   // Versandwahl an Kasse und Verzeichnis; bei falschem Geburtsdatum erst nach der Freigabe
         if ($gebOk !== 0) Lehranmeldung::melden($e, $inhalt);     // ohne Geburtsdatum (Lehrpraxis) gleich, sonst nur bei passendem
@@ -592,16 +593,17 @@ final class Einladungen {
                 $json = (string)json_encode($t['bogen'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 $antworten = $k->verschluesseln((string)json_encode($t['inhalt'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten');
                 $punkte = Boegen::punkte($t['bogen'], $t['inhalt']['antworten']);
+                $warn = Warnzeichen::stand($t['bogen'], $t['inhalt']);
                 if ($n === 0) {
                     $id = $e['id'];
                     $pdo->prepare('UPDATE einladungen SET bogen_id = ?, titel = ?, bogen = ?, teile = \'\', gruppe = ?, status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?,
-                        geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')->execute([$t['bogen_id'], $t['titel'], $json, $e['id'], $zeit, $antworten, $gebOk, $punkte, time(), $id]);
+                        geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ?, warn = ? WHERE id = ?')->execute([$t['bogen_id'], $t['titel'], $json, $e['id'], $zeit, $antworten, $gebOk, $punkte, time(), $warn, $id]);
                 } else {
                     $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
                     $pdo->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, wege, ablauf, erstellt, erstellt_von,
-                        ausgefuellt, antworten, geb_ok, punkte, geaendert, geschlecht, gruppe, nummer, platz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', \'\', \'ausgefuellt\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                        ausgefuellt, antworten, geb_ok, punkte, geaendert, geschlecht, gruppe, nummer, platz, warn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', \'\', \'ausgefuellt\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                         ->execute([$id, $t['bogen_id'], $t['titel'], $json, $e['pid'], $e['name'], $e['geburtsdatum'], $e['telefon'], $e['email'], $e['schluessel'], $e['wege'], $e['ablauf'],
-                            $e['erstellt'], $e['erstellt_von'], $zeit, $antworten, $gebOk, $punkte, time(), $e['geschlecht'], $e['id'], (string)($e['nummer'] ?? ''), (string)($e['platz'] ?? '')]);
+                            $e['erstellt'], $e['erstellt_von'], $zeit, $antworten, $gebOk, $punkte, time(), $e['geschlecht'], $e['id'], (string)($e['nummer'] ?? ''), (string)($e['platz'] ?? ''), $warn]);
                 }
                 $neu[] = [$id, $t['inhalt']];
             }
@@ -636,6 +638,7 @@ final class Einladungen {
     public static function abgleichen(\PraxisherzModul $k, string $praxis): array {
         try { Datenschutz::nachtragen($k); Datenschutz::abgleichen(); } catch (\Throwable) { /* beim nächsten Abgleich erneut */ }       // vor dem Aufräumen
         try { Abrechnung::nachtragen($k); Abrechnung::bereitstellen(); } catch (\Throwable) { /* ebenso */ }
+        try { Warnzeichen::nachtragen($k); } catch (\Throwable) { /* ebenso */ }
         self::aufraeumen();
         try { Vertretung::auftraege($k, $praxis); } catch (\Throwable) { /* Vertretungsanfragen nie den Abgleich der Patientenbögen stören lassen */ }
         if (!Postfach::eingerichtet()) return ['ok' => true, 'meldung' => 'aus', 'neu' => 0, 'verworfen' => 0];
@@ -743,7 +746,7 @@ final class Einladungen {
         // Der Schlüssel bleibt noch SPAET: Eine vor dem Ablauf gesendete Antwort kann so lange im Briefkasten liegen.
         $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
         $pdo->prepare('UPDATE einladungen SET geheim = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
-        $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND daten = \'\' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
+        $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND daten = \'\' AND ' . Warnzeichen::loeschbar($jetzt) . ' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
         $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
         FesteLinks::aufraeumen($e['ohne_tage'], $jetzt);
         Daten::aufraeumen($jetzt);
@@ -755,10 +758,13 @@ final class Einladungen {
     /** Für Seitenleiste und Startseite der Basis: ausgefüllte, noch nicht abgelegte Bögen; gestörter Abgleich. Ohne Namen. */
     public static function hinweise(string $base): array {
         $o = [];
-        $n = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen WHERE status = \'ausgefuellt\' AND archiviert = 0 AND vertretung = \'\'')->fetchColumn();
+        // Zuerst und rot („Jetzt wichtig“); nur die Zahl, kein Name. Diese Bögen zählen unten nicht noch einmal.
+        $n = Warnzeichen::anzahl();
+        if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ' mit Warnzeichen', 'text' => 'Bitte gleich einer Ärztin oder einem Arzt zeigen', 'marke' => 'Warnzeichen', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/?warn=1', 'ton' => true, 'vorrang' => true];
+        $n = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen WHERE status = \'ausgefuellt\' AND archiviert = 0 AND vertretung = \'\' AND warn <> ' . Warnzeichen::OFFEN)->fetchColumn();
         if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ($n === 1 ? ' ausgefüllt' : ' ausgefüllt'), 'text' => 'Bitte ansehen und in T2med ablegen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n,
             'link' => $base . '/?reiter=ausgefuellt', 'ton' => true];
-        $n = FesteLinks::anzahl();
+        $n = FesteLinks::anzahl(true);
         if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ' ohne Patient', 'text' => 'Über einen festen Link ausgefüllt – bitte zuordnen', 'marke' => 'zuordnen', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/?reiter=ohne', 'ton' => true];
         $kf = Uebertragung::offeneEntscheidungen();
         if ($kf > 0) $o[] = ['titel' => 'Fragebogen: neue Kontaktdaten', 'text' => 'Patient hat andere Telefonnummer oder E-Mail angegeben – in T2med übernehmen?', 'marke' => 'prüfen',

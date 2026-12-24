@@ -205,7 +205,7 @@ final class Ansicht {
         $o .= UrlaubAnsicht::restKarte($m, self::u('/'));
         $v = Personal::vertrag($m['id'], self::heute());
         if (Zeiten::an() && (int)$m['zeit'] === 1) {
-            $o .= '<div class="pe-zeit-oben">' . ZeitAnsicht::uhr($m) . ZeitAnsicht::woche($m) . '</div>' . self::meineKacheln($m) . '<section class="card"><h2>Meine Zeiten</h2>' . ZeitAnsicht::monat($m, $get, '/', [], false) . '</section>';
+            $o .= ZeitAnsicht::luecken($m) . '<div class="pe-zeit-oben">' . ZeitAnsicht::uhr($m) . ZeitAnsicht::woche($m) . '</div>' . self::meineKacheln($m) . '<section class="card"><h2>Meine Zeiten</h2>' . ZeitAnsicht::monat($m, $get, '/', [], false) . '</section>';
         } else $o .= self::meineKacheln($m);
         $o .= '<div class="pe-zwei-gleich"><section class="card"><h2>Mein Vertrag</h2>';
         if ($v) {

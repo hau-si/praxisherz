@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 20;
+    public const VERSION = 21;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -260,6 +260,14 @@ final class Speicher {
             $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
             if (!in_array('pvs_offen', $spalten, true)) $pdo->exec('ALTER TABLE einladungen ADD COLUMN pvs_offen INTEGER NOT NULL DEFAULT 0');
             $pdo->exec("UPDATE einladungen SET pvs_offen = 1 WHERE status IN ('ausgefuellt', 'abgelegt') AND antworten <> ''");
+        }
+        if ($v < 21) {
+            // Warnzeichen, die noch niemand gesehen hat (Warnzeichen::nachtragen prüft Vorhandenes; dazu gehört, was in den letzten zwei Wochen von selbst in die Akte ging)
+            $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
+            foreach (['warn' => 'INTEGER NOT NULL DEFAULT 0', 'warn_von' => "TEXT NOT NULL DEFAULT ''", 'warn_zeit' => 'INTEGER NOT NULL DEFAULT 0'] as $n => $art)
+                if (!in_array($n, $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN $n $art");
+            $pdo->exec("UPDATE einladungen SET warn = -1 WHERE antworten <> '' AND (status = 'ausgefuellt' OR (status = 'abgelegt' AND abgelegt_von = 'automatisch' AND abgelegt > " . (time() - 14 * 86400) . '))');
+            $pdo->exec('CREATE INDEX IF NOT EXISTS einladungen_warn ON einladungen (warn) WHERE warn <> 0');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

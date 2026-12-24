@@ -403,6 +403,25 @@ Neben `hinweise` darf jedes Modul diese freiwilligen Felder liefern (ältere Bas
 - `laeuft`: ein Wort für die Zeile „Telefon, Sicherung und Server laufen“, nur solange der Dienst des Moduls wirklich läuft. Nur bei `?team=1` prüfen
   (das fragt die Startseite), nicht auf jeder Seite. Bisher: Telefon.
 
+Ein Hinweis mit `"vorrang": true` (nur zusammen mit `err`) steht unter „Jetzt wichtig“ vor allen anderen Hinweisen. Nur für das, was einen Patienten gefährden kann (Fragebogen: Warnzeichen).
+
+### Aufträge und Nachrichten im Team: Feld `auftraege`
+
+Bisher nur im Modul Aufgaben (`Auftraege::melden`). Die Startseite zeichnet daraus Zeilen mit eigenem Knopf und die Eingabe „Auftrag oder Nachricht“:
+
+```json
+{"hinweise": [{"titel": "1 Auftrag oder Nachricht für Sie", "stufe": "warn", "zahl": 1, "link": "/tasks/#auftraege", "auftraege": true}],
+ "auftraege": {"ziel": "/tasks/auftrag", "marke": "<64 Hex-Zeichen>", "link": "/tasks/#auftraege", "sekunden": 10,
+  "personen": [{"wert": "p:ben", "name": "Ben Beispiel (fehlt heute)"}], "fristen": [{"wert": "", "name": "ohne Datum"}, {"wert": "2026-12-28", "name": "heute"}],
+  "fuer": [{"id": 1, "art": "auftrag", "text": "Toner bestellen", "klein": "bis heute · von Anna Muster", "stufe": "warn"}],
+  "von": [{"id": 2, "art": "nachricht", "text": "Teamsitzung um 13 Uhr", "klein": "an alle · noch nicht gelesen von: Ben Beispiel", "offen": true}]}}
+```
+
+- `fuer` steht einzeln in der Morgenübersicht (`err` = überfällig unter „Jetzt wichtig“); der Hinweis mit `auftraege: true` ist nur für den Zähler am Menü und entfällt dort.
+- Knöpfe schicken `POST <ziel>` mit `X-Praxisherz-Auftrag: <marke>` und `{"art": "neu", "text", "an": "alle|team|p:<login>", "bis"}` bzw. `{"art": "erledigt|zurueck", "id"}`; Antwort
+  `{"ok": true, "text": …, "auftraege": <neuer Stand>}` oder `{"error": …}`. `sekunden` = Zeit für „Rückgängig“ (Praxis → Texte und Signatur, 0 = ohne).
+- Der Wortlaut steht auf der Startseite: Das Modul weist an der Eingabe darauf hin, dass keine Patientennamen hineingehören.
+
 ### Beim Abmelden melden: Feld `abmelden` (ab Basis 0.22.0-beta.267)
 
 Ein Modul, das beim Abmelden der Person etwas zurücknehmen muss (Telefon: eigenes Telefon von der Warteschlange abmelden), darf neben `hinweise`
@@ -433,6 +452,10 @@ Ein Modul, in dem die angemeldete Person ihre Arbeitszeit stempelt (Personal), d
 - Das Modul stempelt nur für die angemeldete Person und nur Kommen und Gehen.
 - `meldung` (freiwillig, ab Basis 0.22.0-beta.199, höchstens 120 Zeichen): Das Modul hat bei dieser Anfrage von selbst gestempelt (Anmeldung mit der
   Mitarbeiterkarte); die Basis zeigt den Satz einmal als Meldung.
+
+- `luecke` (freiwillig): `{"schluessel": "geht:12:2026-12-21:<Prüfwert>", "text": "Gestern nicht ausgestempelt, Dienstende war 17:00.", "ja": "17:00 stimmt", "link": "/personal/#luecken"}`. Die Basis fragt außerhalb
+  des Moduls einmal am Tag je Lücke. „ja“ schickt `{"art": "luecke", "schluessel": …}` an `ziel`; das Modul trägt nur genau den angezeigten Vorschlag ein und rechnet ihn dabei neu. Ohne sicheren
+  Vorschlag fehlt `ja`, dann führt die Leiste nur zu `link`.
 
 ### Kacheln für „Team heute“ (ab Basis 0.22.0-beta.75)
 
@@ -532,7 +555,7 @@ PraxisherzKarte::eintrag($zeit, 'Sono Abdomen', ['text' => 'von Carla', 'stand' 
   `link` nur in das eigene Modul und ohne Angaben zum Patienten; leer, wenn es den Vorgang nicht mehr gibt.
 - **Nur Art, Datum, Stand und wer** – keine Befundtexte, Diagnosen, Betreffzeilen. Zugehörigkeit nur über `PraxisherzKarte::passt`, Rechte prüft das Modul. Ziel unter 100 ms: gezielt fragen, nicht alles entschlüsseln.
 - Es liefern: Telefon, Sono, Dokumente, Fragebogen, Signatur (je `src/Uebersicht.php`) und Kasse (`src/PatientUebersicht.php`). Module ohne diese Felder: Die Übersicht nimmt die Zeilen der Karte als „Noch offen“. Ein Modul übergibt `uebersicht` nur, wenn `defined('PraxisherzKarte::MAX_VERLAUF')` (ältere Basis).
-- Telefon zusätzlich: `aufgabe` {ziele [{id, name, art ich|platz|arzt|person}], tage [{tag, text}], ab, bis, max} für das Formular, Schritte `aufgabe` {text, fuer, wann, sendung} und `aufgabe-zurueck` {kennung};
+- Telefon zusätzlich: `aufgabe` {ziele [{id, name, art ich|platz|arzt|person}], tage [{tag, text}], ab, bis, max, arten [{id, name}]} für das Formular, Schritte `aufgabe` {text, art (freiwillig, aus `arten`; sonst Sonstiges), fuer, wann, sendung} und `aufgabe-zurueck` {kennung};
   `anruf` ({text, wo} oder `null`), alle drei Sekunden einzeln mit `"nur": "anruf"` (Parameter `nur` von `beantworten`). Nach einem Schritt mit `umfang` kommen beide Listen frisch mit.
 - **Erinnerungen** gehören ebenfalls der Basis: `verzeichnis.erinnerungen` = [{id, text, art `faellig`|`erinnert`|`warte`|`spaeter`, erledigt}], nur mit dem Recht „Recall“, sonst leer.
   `aktion` `recall-erledigt` {kennung} hakt ab (Wiederkehrendes bekommt den nächsten Termin), `recall-offen` {kennung} nimmt das zurück; war es schon so (zweiter PC), ändert sich nichts und `rueckgaengig` fehlt. Module bekommen davon nichts und zeichnen es nicht selbst.
@@ -1103,6 +1126,8 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   (Vorgabe: Muster „Versand und Einwilligung“), schickt sie per E-Mail, ohne E-Mail-Adresse per SMS, und meldet `einwilligung: "geschickt"` +
   `anfrage: "erledigt"`. Ausgefüllt und unterschrieben meldet es Wünsche, Kontakt und `einwilligung` (gilt dann als schriftlich).
   Bedeutungen je Antwort: Fragebogen `auswahl` mit `versand`, `dokversand` (mail|nein), `einwilligung` (ja|nein); Signatur `einzel` genauso.
+- **Suche in der Leiste** (core.js, jede Seite der Basis und der Module): `POST /patienten/suche` {q} mit dem Kopf `X-Praxisherz-Suche: 1` und dem Recht auf das Verzeichnis → `treffer` [{id, name, geburt}], höchstens sechs,
+  ab drei Zeichen, nie Nummern. Der Name steht nur im Körper, nie in einer Adresse. Module brauchen dafür nichts.
 - **Recht:** Die Seite Praxis → Verzeichnis und die Patientenwahl aller Module (`GET /patienten/wahl?q=`, nur Nummer, Namen, Geburtsdatum, Geschlecht)
   brauchen das Recht der Basis „Patienten“ (`core:patienten`, MFA hat es).
 

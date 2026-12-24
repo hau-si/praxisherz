@@ -213,6 +213,8 @@ final class StartSeite {
             . $spalte('wichtig', 'Jetzt wichtig', $wichtig . '<li class="hz-leer"' . ($wichtig !== '' ? ' hidden' : '') . ' data-leer="wichtig">' . ($meldet ? 'Wird geladen …' : 'Nichts Dringendes.') . '</li>')
             . $spalte('team', 'Team', $team, $team === '')
             . $spalte('tun', 'Zu tun', '<li class="hz-leer" data-leer="tun">' . ($meldet ? 'Wird geladen …' : 'Alles erledigt.') . '</li>') . '</div>';
+        // Aufträge und Nachrichten im Team: Eingabe und „Von Ihnen“, gefüllt von core.js aus dem Feld „auftraege“ (Modul Aufgaben); ohne das Modul verborgen.
+        if ($meldet) $o .= '<section class="auftrag-box" id="auftraege" aria-label="Aufträge und Nachrichten" hidden></section>';
         $l = $this->laeuft();
         return $o . '<p class="heute-laeuft" id="heute-laeuft"' . ($l ? '' : ' hidden') . '><span class="pkt an" aria-hidden="true"></span><span>' . View::h(self::aufzaehlung($l)) . '</span></p><p class="heute-stumm muted" id="heute-stumm" role="status" hidden></p>';
     }

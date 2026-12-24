@@ -305,6 +305,14 @@ $r = $b->post('/verwaltung/patienten', ['aktion' => 'speichern', 'art' => 'patie
 check($r->status === 422 && str_contains($r->body, 'TT.MM.JJJJ') && str_contains($r->body, 'Muster, Mia</strong>'), 'Fehler bleibt auf der Seite: ' . $r->status);
 $j = json_decode($b->get('/patienten/wahl?q=muster')->body, true);
 check($j['ok'] === true && $j['verzeichnis'] === true && $j['treffer'][0]['nummer'] === '6001' && !str_contains(json_encode($j), '2223334'), 'Patientenwahl der Module ohne Telefonnummern: ' . json_encode($j));
+// Suche links in der Leiste: POST mit eigenem Kopf, Name und Geburtsdatum, höchstens sechs, nie Nummern; ohne Recht oder von fremden Seiten nichts
+$suche = static fn(Browser $wer, string $q, array $kopf = ['x-praxisherz-suche' => '1']): array => (static fn($r): array => [$r->status, (array)json_decode($r->body, true), $r->body])(
+    $wer->defaultWeb()->handle(new Praxisherz\Core\Request('POST', '/patienten/suche', [], [], [Praxisherz\Core\Auth::COOKIE => $wer->cookie], $kopf + ['host' => $wer->host, 'origin' => 'https://' . $wer->host], '192.0.2.10', (string)json_encode(['q' => $q]))));
+[$st, $j, $roh] = $suche($b, 'muster mia');
+check($st === 200 && ($j['treffer'] ?? null) === [['id' => $mia, 'name' => 'Muster, Mia', 'geburt' => '2003-02-01']], 'Suche in der Leiste: ' . $roh);
+check(!str_contains($roh, '6001') && !str_contains($roh, '2223334') && ($suche($b, 'mu')[1]['treffer'] ?? null) === [], 'ohne Nummern, erst ab drei Zeichen');
+check($suche($b, 'muster', [])[0] === 403 && $suche($b, 'muster', ['x-praxisherz-suche' => '1', 'sec-fetch-site' => 'cross-site'])[0] === 403, 'nur von eigenen Seiten');
+check(str_contains($b->get('/konto')->body, '"patienten":true'), 'Leiste weiß, dass sie Patienten suchen darf');
 // Liste einlesen über die Seite (roh in Teilen, CSRF im Kopf)
 $liste = $csv([$zeile('6001', 'Mia', 'Muster', '01.02.2003', '', '0170 2223334'), $zeile('6002', 'Tom', 'Muster', '05.06.2007', '030 1234555')]);
 $t = $b->req('POST', '/verwaltung/patienten/einlesen?von=0&gesamt=' . strlen($liste), [], ['x-praxisherz-csrf' => $b->csrf, 'content-type' => 'application/octet-stream']);
@@ -373,6 +381,7 @@ $env->users->setBasisRechte($did, []);
 $d = new Browser($env);
 $d->post('/anmelden', ['login' => 'dora', 'password' => 'Wiesen-Blume-Fahrrad-7']);
 $d->get('/konto');
+check($suche($d, 'muster')[0] === 403 && str_contains($d->get('/konto')->body, '"patienten":false'), 'ohne Recht keine Patienten in der Leiste');
 check($d->get('/verwaltung/patienten')->status === 403 && $d->get('/patienten/wahl?q=muster')->status === 403 && !str_contains($d->get('/konto')->body, 'data-verzeichnis'), 'ohne Recht kein Zugriff');
 check($d->get('/verwaltung/patienten?id=' . $mia . '&ansicht=uebersicht')->status === 403 && $karte($d, ['rid' => $mia], Praxisherz\Core\Web::moduleCsrf($d->csrf, 'core'))[0] === 403, 'ohne Recht keine Übersicht');
 

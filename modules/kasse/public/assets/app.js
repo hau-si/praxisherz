@@ -40,7 +40,7 @@
     bonFuer: null,               // Zahlung, zu der die Druckmeldung gehört
     quittung: {},                // Zahlung → Hinweis zur Quittung
     ablageVersucht: new Set(), druckVersucht: new Set(), danach: new Map(),
-    rechnungen: {gesehen: null, spaeter: new Set(), stempel: '', weg: new Map(), gefragt: new Set()},
+    rechnungen: {gesehen: null, spaeter: new Set(), stempel: '', weg: new Map(), gefragt: new Set(), eingaben: new Map()},   // eingaben: Getipptes je Rechnung, übersteht das Neuzeichnen
     vertraege: [],               // unterschriebene Verträge dieses Patienten (Signatur, Fragebogen)
     vertraegeFrage: 0,           // laufende Nummer der Abfrage: nur die letzte Antwort zählt
     vertraegeUhr: 0,
@@ -135,7 +135,7 @@
     } else {
       if (d.stand === 'zurueck') for (const id of d.ids) if (Z.rechnungen.gefragt.delete(id)) Z.rechnungen.weg.delete(id);   // beim nächsten Mal wieder fragen
       if (d.stand === 'ok' || d.stand === 'fehler') {
-        d.ids.forEach(id => Z.rechnungen.gefragt.delete(id));
+        d.ids.forEach(id => { Z.rechnungen.gefragt.delete(id); if (d.stand === 'ok') Z.rechnungen.eingaben.delete(id); });
         rechnungenAbgleichen().then(ok => { if (!ok) Z.klingelOffen = true; });
       }
     }
@@ -448,6 +448,7 @@
     if (rechnung.printed_at) return knoten('p', 'Gedruckt um ' + uhr(rechnung.printed_at) + ' Uhr, nach der Zahlung nicht noch einmal.', 'muted invoice-danach');
     const [zeile, haken] = hakenZeile('Rechnung nach der Zahlung drucken', danachWunsch(rechnung) === 'ja');
     zeile.classList.add('invoice-danach');
+    haken.dataset.feld = 'danach';
     haken.onchange = () => Z.danach.set(rechnung.id, haken.checked ? 'ja' : 'nein');
     return zeile;
   }
@@ -550,6 +551,13 @@
       return wege.includes(w) ? w : '';
     };
     const knopf = grossKnopf('brief', 'Verschicken', 'secondary invoice-send');
+    // Neu gezeichnet wird jederzeit (neue Rechnung, anderer PC): Was hier schon getippt oder angehakt ist, gilt weiter.
+    const getippt = Z.rechnungen.eingaben.get(rechnung.id) || {};
+    const merke = (name, feldchen, wert) => {
+      feldchen.dataset.feld = name;
+      if (getippt[name] !== undefined) feldchen[wert] = getippt[name];
+      feldchen.addEventListener(wert === 'checked' ? 'change' : 'input', () => { getippt[name] = feldchen[wert]; Z.rechnungen.eingaben.set(rechnung.id, getippt); });
+    };
     const textfeld = (text, typ, wert, platz) => {
       const l = knoten('label', text, 'invoice-versand-feld'), i = Object.assign(document.createElement('input'), {type: typ, value: wert || '', placeholder: platz, autocomplete: 'off'});
       l.append(i);
@@ -562,6 +570,10 @@
     const [merkenZeile, merken] = hakenZeile('Für diesen Patienten merken', true);
     const [mailZeile, mailFeld] = textfeld('E-Mail-Adresse', 'email', wahl.email, 'name@example.org');
     const [handyZeile, handyFeld] = textfeld('Handynummer (Passwort per SMS)', 'tel', wahl.handy, '0170 1234567');
+    merke('duplikat', duplikat, 'checked');
+    merke('merken', merken, 'checked');
+    merke('mail', mailFeld, 'value');
+    merke('handy', handyFeld, 'value');
     const mailFelder = knoten('div', '', 'invoice-versand');
     mailFelder.append(mailZeile);
     if (mitSms) mailFelder.append(handyZeile);
@@ -576,8 +588,8 @@
     const kontaktHolen = () => {
       if (!st.t2med || (mailFeld.value && (handyFeld.value || !mitSms))) return Promise.resolve();
       return kontakt ??= api('patient_kontakt', {}, true).then(k => {
-        if (!mailFeld.value && k.email) mailFeld.value = k.email;
-        if (!handyFeld.value && k.telefon) handyFeld.value = k.telefon;
+        if (!mailFeld.value && k.email && getippt.mail === undefined) mailFeld.value = k.email;
+        if (!handyFeld.value && k.telefon && getippt.handy === undefined) handyFeld.value = k.telefon;
       }).catch(() => { /* dann von Hand eintragen */ });
     };
     const zeigen = () => {
@@ -592,7 +604,7 @@
       merken.checked = !wahl.gespeichert || weg === '' || weg === wahl.weg;
       if (sicht === 'mail') kontaktHolen();
     };
-    const setzeWeg = weg => { Z.rechnungen.weg.set(rechnung.id, weg); zeigen(); };
+    const setzeWeg = weg => { Z.rechnungen.weg.set(rechnung.id, weg); delete getippt.merken; zeigen(); };
     if (wege.length > 1) {
       const reihe = knoten('div', '', 'invoice-weg');
       reihe.setAttribute('role', 'radiogroup');
@@ -600,6 +612,7 @@
       reihe.append(knoten('span', 'Verschicken per'));
       for (const w of wege) {
         const l = knoten('label', '', 'invoice-versand-haken'), i = Object.assign(document.createElement('input'), {type: 'radio', name: 'inv-weg-' + rechnung.id, value: w});
+        i.dataset.feld = 'weg-' + w;
         i.onchange = () => setzeWeg(w);
         l.append(i, document.createTextNode(' ' + NAMEN[w]));
         reihe.append(l);
@@ -673,6 +686,7 @@
     karte.ksVersenden = weg => (wege.includes(weg) ? (versenden(weg), true) : false);   // Direktaufruf aus der Liste
     zeile.append(knopf, felder);
     zeigen();
+    if (getippt.merken !== undefined) merken.checked = getippt.merken;
     if (window.ksVersandStand(rechnung.id)) karte.ksVersandStand();
   }
 
@@ -682,7 +696,10 @@
     const offen = alle.filter(x => !r.spaeter.has(x.id));
     const neu = new Set(r.gesehen === null ? [] : offen.filter(x => !r.gesehen.has(x.id)).map(x => x.id));
     r.gesehen = new Set(alle.map(x => x.id));
+    // Wer gerade in einem Feld der Rechnung tippt, tippt danach im selben Feld weiter.
+    const aktiv = document.activeElement, wo = aktiv?.dataset?.feld && aktiv.closest('#invoices > .invoice')?.dataset.id;
     feld('invoices').replaceChildren(...offen.map(x => rechnungsKarte(x, neu.has(x.id))));
+    if (wo) document.querySelector(`#invoices > .invoice[data-id="${CSS.escape(wo)}"] [data-feld="${CSS.escape(aktiv.dataset.feld)}"]`)?.focus({preventScroll: true});
     feld('invoices-section').hidden = offen.length === 0;
     summeZeigen();
     ansichtMelden();
@@ -693,7 +710,7 @@
   // true = abgeglichen (oder nichts zu tun), false = gerade nicht möglich (Zahlungskarte offen, beschäftigt, Fehler)
   const rechnungenAbgleichen = async () => {
     if (!Z.stand?.patient) return true;
-    if (Z.beschaeftigt || document.hidden || !feld('payment').hidden) return false;
+    if (Z.beschaeftigt || document.hidden || !feld('payment').hidden || document.querySelector('#invoices .ks-frage')) return false;   // offene Rückfrage nie wegzeichnen
     try {
       const frisch = await api('state', {}, true);
       if (rechnungsStempel(frisch.invoices) === Z.rechnungen.stempel) return true;
@@ -781,6 +798,7 @@
   window.addEventListener('message', ereignis => {
     const d = ereignis.data;
     if (ereignis.origin !== location.origin || !d) return;
+    if (d.typ === 'ks-versand-neu') { Z.rechnungen.weg.clear(); Z.rechnungen.eingaben.clear(); }   // die Wahl oben in der Patientenkarte ist die jüngere
     if (d.typ === 'ks-versand-neu' && Z.beschaeftigt) { Z.nachladen = true; return; }   // nicht mitten im Verschicken
     if (d.typ === 'ks-versand-neu') { laden().catch(() => {}); return; }   // Versandweg wurde oben in der Patientenkarte geändert
     if (d.typ === 'ks-frei-patient') { freiPatient(d, true); return; }      // Patient oben aus dem Telefonbuch/von Hand gewählt oder entfernt

@@ -26,7 +26,7 @@ final class Uebersicht {
     // ---- Zeilen -----------------------------------------------------------------------------------------------------
     /** Kurzes Wort für die Art; nie Inhalt. */
     public static function titel(array $v): string {
-        if (($v['daten']['aufgabe'] ?? false) === true) return 'Aufgabe';
+        if (($v['daten']['aufgabe'] ?? false) === true && ($v['typ'] ?? '') === 'sonstiges') return 'Aufgabe';
         return match ((string)($v['typ'] ?? '')) { 'rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'email' => 'E-Mail', 'aufgelegt' => 'Anruf', 'mehrere_anliegen' => 'Mehrere Anliegen',
             'rueckruf_details', 'rueckruf_tel_grund' => 'Rückruf', default => ($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung' ? 'Rezept oder Überweisung' : 'Anliegen' };
     }
@@ -60,7 +60,7 @@ final class Uebersicht {
         if ($s['dringend'] ?? false) { $stufe = 'err'; if ($stand === 'noch offen') $stand = 'dringend'; }
         // Eine Aufgabe haben Kollegen hier selbst geschrieben: Sie steht mit ihrem Text da, sonst wüsste niemand, was zu tun ist. Alles andere nur mit der Art.
         $text = $aufgabe ? trim((string)preg_replace('/\s+/u', ' ', (string)($v['daten']['anliegen'] ?? ''))) : '';
-        return \PraxisherzKarte::eintrag($zeit, $text !== '' ? (mb_strlen($text) > 80 ? mb_substr($text, 0, 78) . '…' : $text) : self::titel($v), ['text' => implode(' · ', array_filter([$aufgabe ? 'Aufgabe, ' . \PraxisherzKarte::wann($zeit) : ($woher !== '' ? $woher . ', ' : '') . \PraxisherzKarte::wann($zeit), $wer])),
+        return \PraxisherzKarte::eintrag($zeit, $text !== '' ? (mb_strlen($text) > 80 ? mb_substr($text, 0, 78) . '…' : $text) : self::titel($v), ['text' => implode(' · ', array_filter([$aufgabe ? self::titel($v) . ', ' . \PraxisherzKarte::wann($zeit) : ($woher !== '' ? $woher . ', ' : '') . \PraxisherzKarte::wann($zeit), $wer])),
             'stand' => $stand, 'stufe' => $stufe, 'symbol' => $aufgabe ? 'checkliste' : 'telefon', 'link' => tf_basis() . '/?id=' . rawurlencode((string)$v['id']), 'bereich' => 'Anliegen']);
     }
 
@@ -163,7 +163,8 @@ final class Uebersicht {
         if ($fr <= $morgen || !Wiedervorlage::offen($fr, $paket)) $fr = Wiedervorlage::naechsteWoche($paket, $h);
         $tage = [['tag' => $h, 'text' => 'heute'], ['tag' => $morgen, 'text' => Wiedervorlage::tagText($morgen)]];
         if ($fr > $morgen) $tage[] = ['tag' => $fr, 'text' => Wiedervorlage::tagText($fr)];
-        return ['ziele' => [...$ziele, ...array_slice($liste, 0, 60)], 'tage' => $tage, 'ab' => $h, 'bis' => date('Y-m-d', (int)strtotime($h . ' +' . Wiedervorlage::MAX_TAGE . ' days')), 'max' => 1000];
+        return ['ziele' => [...$ziele, ...array_slice($liste, 0, 60)], 'tage' => $tage, 'ab' => $h, 'bis' => date('Y-m-d', (int)strtotime($h . ' +' . Wiedervorlage::MAX_TAGE . ' days')), 'max' => 1000,
+            'arten' => array_map(static fn(string $id, array $a): array => ['id' => $id, 'name' => $a[1]], array_keys(Vorgaenge::HAND), array_values(Vorgaenge::HAND))];
     }
 
     private static function gemerkt(): array {
@@ -175,11 +176,13 @@ final class Uebersicht {
     /** Bearbeitungsstand als Prüfwert: Hat seit dem Anlegen jemand etwas daran getan? */
     private static function spur(\PraxisherzModul $k, string $id): string { return hash('sha256', json_encode(Vorgaenge::stand($id)) . '|' . count(Vorgaenge::kommentare($k, $id))); }
 
-    /** Aufgabe anlegen: text, fuer (u:<login> | p:<Arbeitsplatz> | arzt:<login>), wann (JJJJ-MM-TT), sendung (Kennung des Klicks – dieselbe legt nichts doppelt an). */
+    /** Aufgabe anlegen: text, art (Vorgaenge::HAND, leer = Sonstiges; danach ist sie unter „Anliegen“ einsortiert), fuer (u:<login> | p:<Arbeitsplatz> | arzt:<login>), wann (JJJJ-MM-TT), sendung (Kennung des Klicks – dieselbe legt nichts doppelt an). */
     public static function aufgabe(\PraxisherzModul $k, array $patient, array $ein): array {
         if (!$k->recht('vorgaenge')) throw new \InvalidArgumentException('Für Aufgaben fehlt das Recht „Anliegen“ im Telefon.');
         $w = static fn(string $f): string => is_string($ein[$f] ?? null) ? trim($ein[$f]) : '';
         $text = $w('text'); $fuer = $w('fuer'); $wann = $w('wann'); $sendung = $w('sendung');
+        $art = $w('art') !== '' ? $w('art') : 'sonstiges';
+        if (!isset(Vorgaenge::HAND[$art])) throw new \InvalidArgumentException('Bitte die Art antippen, z. B. Rezept oder Rückruf.');
         if (!preg_match('/^[a-f0-9]{32}$/D', $sendung)) throw new \InvalidArgumentException('Bitte die Seite neu laden.');
         if ($text === '' || mb_strlen($text) > 1000) throw new \InvalidArgumentException('Bitte kurz aufschreiben, was zu tun ist (höchstens 1000 Zeichen).');
         $arzt = preg_match('/^arzt:([a-z0-9][a-z0-9._-]{0,63})$/D', $fuer, $m) ? $m[1] : '';
@@ -189,17 +192,17 @@ final class Uebersicht {
         Wiedervorlage::tagPruefen($wann, true);
         $name = $arzt === '' ? Wiedervorlage::zielName($k, $fuer) : (array_column(Vorgaenge::aerzte($k->personen(), $k->benutzer()), 'name', 'login')[$arzt] ?? '');
         if ($name === '') throw new \InvalidArgumentException('Bitte wählen, für wen die Aufgabe ist.');
-        $g = Anlage::gesperrt('karteaufgaben', static function () use ($k, $e, $text, $fuer, $wann, $arzt, $name, $sendung): array {
+        $g = Anlage::gesperrt('karteaufgaben', static function () use ($k, $e, $text, $fuer, $wann, $arzt, $name, $sendung, $art): array {
             $alle = self::gemerkt();
             $marke = hash('sha256', $k->benutzer() . '|' . $sendung);
             if (isset($alle[$marke])) return $alle[$marke];
-            $id = Vorgaenge::anlegen($k, ['art' => 'sonstiges', 'text' => $text, 'nummer' => (string)$e['nummer'], 'patient' => $e, 'aufgabe' => true]);
+            $id = Vorgaenge::anlegen($k, ['art' => $art, 'text' => $text, 'nummer' => (string)$e['nummer'], 'patient' => $e, 'aufgabe' => true]);
             try {
                 if ($arzt !== '') Vorgaenge::ruecksprache($k, $id, $arzt, $k->personen(), 'Bis ' . Wiedervorlage::datumKurz($wann) . ': ' . $text);
                 else Wiedervorlage::setzen($k, $id, ['wann' => $wann, 'fuer' => $fuer], true);
             } catch (\Throwable $x) { Vorgaenge::verschieben($id, 'papierkorb'); throw $x; }
             $tag = Wiedervorlage::tagText($wann);
-            $alle[$marke] = ['id' => $id, 'zeit' => time(), 'wer' => $k->benutzer(), 'spur' => self::spur($k, $id), 'meldung' => 'Aufgabe für ' . ($fuer === 'u:' . $k->benutzer() ? 'Sie' : $name) . ' gespeichert (' . $tag . ').'];
+            $alle[$marke] = ['id' => $id, 'zeit' => time(), 'wer' => $k->benutzer(), 'spur' => self::spur($k, $id), 'meldung' => ($art === 'sonstiges' ? 'Aufgabe' : Vorgaenge::HAND[$art][1]) . ' für ' . ($fuer === 'u:' . $k->benutzer() ? 'Sie' : $name) . ' gespeichert (' . $tag . ').'];
             self::merken($alle);
             return $alle[$marke];
         });

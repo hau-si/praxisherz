@@ -40,6 +40,11 @@ mfa = true
 id = "loeschen"
 label = "Fragebogen: Fragebögen und Einladungen aus der Liste löschen"
 
+# Nur Ärztinnen und Ärzte (deshalb für die MFA nicht vorgewählt): Bis dahin steht der Bogen für alle ganz oben.
+[[rights]]
+id = "warnzeichen"
+label = "Fragebogen: Warnzeichen als „Gesehen“ vermerken (Ärztin oder Arzt)"
+
 [[rights]]
 id = "vorlagen"
 label = "Fragebogen: Fragebögen und Scores anlegen, ändern, importieren und exportieren"
