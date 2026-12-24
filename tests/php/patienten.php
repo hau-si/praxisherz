@@ -878,9 +878,10 @@ $otto = Verzeichnis::speichern(0, ['vorname' => 'Otto', 'nachname' => 'Beispiel'
 $b = new Browser($env);
 $b->post('/anmelden', ['login' => 'gerda', 'password' => 'Wiesen-Blume-Fahrrad-7']);
 $geri = static fn(): string => $b->get('/verwaltung/patienten?id=' . $otto . '&ansicht=uebersicht')->body;
+$env->db->query("INSERT INTO user_overrides (user_id, perm, allow) VALUES (?, 'fragebogen:scores', 0)", [$gid]);
 $ohne = $geri();
 check(str_contains($ohne, 'data-ph-uebersicht') && !str_contains($ohne, 'Geri-Assessment'), 'ohne Recht auf die Scores kein Knopf');
-$env->db->query("INSERT INTO user_overrides (user_id, perm, allow) VALUES (?, 'fragebogen:scores', 1)", [$gid]);
-check(str_contains($geri(), 'href="/fragebogen/scores?geri=1"') && str_contains($geri(), 'data-ph-oeffnet='), 'ein Klick ins Geri-Assessment, der Patient steht im Tab');
+$env->db->query("DELETE FROM user_overrides WHERE user_id = ? AND perm = 'fragebogen:scores'", [$gid]);   // die MFA hat das Recht aus der Vorlage
+check(str_contains($geri(), 'href="/fragebogen/scores?geri=1"') && str_contains($geri(), 'data-ph-oeffnet='), 'MFA ohne Einzeländerung: ein Klick ins Geri-Assessment, der Patient steht im Tab');
 
 echo "patienten ok\n";
