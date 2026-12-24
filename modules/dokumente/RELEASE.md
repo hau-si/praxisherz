@@ -1,5 +1,15 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.79
+
+- **Vidieren mit einem Tipp:** Unter dem Brief, oben, in „Neu für Sie“ und im Lesemodus stehen die Knöpfe der Praxis (Termin vereinbaren, Patient anrufen, Medikamentenplan anpassen, Nur ablegen). Ein Tipp =
+  gesehen, Aufgabe an die Anmeldung, nächster Brief. Einstellungen → Arzt und Akte → „Knöpfe beim Vidieren“.
+- **Von mir vergeben:** Was die Ärztin angeordnet hat, steht unter Aufgaben, mit Hinweis, wenn es liegen bleibt.
+- **„Rückgängig“ nach „Erledigt“ und „Papierkorb“**, auch für mehrere auf einmal. Was verschickt ist oder in T2med steht, bleibt und wird genannt.
+- **Vom Arzt zurück:** Briefe mit Auftrag stehen im Posteingang zusammen oben. „seit 10:12“ und „seit gestern“ zeigen, was wartet.
+- **Geändert:** Ist „Vidierte Dokumente von selbst in die Akte legen“ eingeschaltet, legt auch „Nur ablegen“ ab, mit denselben Prüfungen wie „Gesehen“.
+- Datenbankfassung 24. Nicht mit echtem T2med geprüft.
+
 ## 0.1.0-beta.78
 
 - **„Patient erinnern“:** Steht im Brief „Kontrolle in 6 Monaten“, merkt ein Knopf den Patienten im Recall vor, mit Anlass und Termin zum Ändern. Vorgemerkt wird nur nach

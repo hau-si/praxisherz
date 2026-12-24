@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.108
+
+- **Warnzeichen:** Ein Bogen mit Warnzeichen steht ganz oben und auf der Startseite unter „Jetzt wichtig“, bis jemand mit dem neuen Recht „Warnzeichen“ „Gesehen“ tippt. Patienten sehen an diesen Fragen den Hinweis
+  auf die 112.
+- **Haben Sie die Rechte Ihrer Gruppe für Ärzte selbst angepasst, vergeben Sie das Recht „Warnzeichen“ bitte einmal von Hand;** sonst können es nur Admins abhaken.
+- Datenbankfassung 21. Übersetzungen des 112-Hinweises nicht von Muttersprachlern geprüft.
+
 ## 0.1.0-beta.107
 
 - **Vertrag mit Leistung und Betrag:** Am Baustein „Unterschrift“ wählen Sie Leistungen aus der Liste der Kasse, den Betrag und wie lange der Vertrag gilt. Die Kasse zeigt dann

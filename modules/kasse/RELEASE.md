@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.161
+
+- **Fehler behoben:** Wer kurz nach dem Öffnen einer Rechnung „Per E-Mail“ wählte und die Adresse tippte, verlor beides, wenn die Karte sich neu aufbaute.
+
 ## 2.3.4-beta.160
 
 - **Vertrag unterschrieben:** Hat der Patient am Pad oder im Fragebogen einen Vertrag unterschrieben, steht das über der Leistungsliste, und die Leistung ist mit einem Klick gewählt.

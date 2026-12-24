@@ -1,5 +1,10 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.56
+
+- **Urlaub in der Online-Anfrage:** Vor und während einer Schließung stehen im Formular Zeitraum, Vertretung mit Telefon und der Tag, ab dem sich die Praxis meldet (Plugin 0.14.0, aktualisiert sich selbst).
+- Die Homepage meldet, ob eine Schließung dort schon steht; eine gescheiterte Übertragung wird alle 15 Minuten wiederholt. Nicht mit echtem WordPress geprüft.
+
 ## 0.1.0-beta.55
 
 - Beim gleichzeitigen Öffnen nach einem Update stören sich die Seiten nicht mehr. Das Plugin für WordPress ist unverändert.

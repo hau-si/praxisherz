@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.73
+
+- **Ausstempeln vergessen?** Beim nächsten Anmelden schlägt Praxisherz die Zeit aus dem Dienstplan vor: „16:00 stimmt“ oder „Andere Zeit“. Protokoll, Freigabe und Monatsabschluss gelten unverändert.
+
 ## 0.1.0-beta.72
 
 - Der Dienstplan zeigt Sonderöffnungen (grün, mit Uhrzeit) und stundenweise Schließungen (gelb). Ein Samstag mit Sonderöffnung erscheint von selbst.

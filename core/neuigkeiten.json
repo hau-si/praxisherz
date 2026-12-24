@@ -1,5 +1,58 @@
 [
   {
+    "version": "0.22.0-beta.480",
+    "punkte": [
+      {
+        "titel": "Rezept fertig: ein Klick",
+        "text": "Der grüne Knopf am Anliegen schickt die SMS, erledigt es und zeigt das nächste. „Rückgängig“ holt beides zurück.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Nicht erreicht, Karte fehlt, Termin",
+        "text": "Für die häufigsten Fälle gibt es fertige Knöpfe. Das Anliegen kommt von selbst zur richtigen Zeit wieder.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Briefe mit einem Tipp vidieren",
+        "text": "„Termin vereinbaren“ oder „Patient anrufen“: gesehen, Aufgabe vergeben, nächster Brief.",
+        "link": "/dokumente/vidieren",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Warnzeichen zuerst",
+        "text": "Ein Fragebogen mit Warnzeichen steht auf der Startseite ganz oben, bis ihn jemand gesehen hat.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Auftrag oder Nachricht ans Team",
+        "text": "Direkt auf der Startseite schreiben, an alle oder eine Person, und mit einem Klick abhaken.",
+        "link": "/",
+        "modul": "tasks"
+      },
+      {
+        "titel": "Patient von überall finden",
+        "text": "Strg+K, drei Buchstaben des Namens, Enter: Die Patientenübersicht ist offen.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      },
+      {
+        "titel": "Ausstempeln vergessen?",
+        "text": "Praxisherz schlägt am nächsten Tag die Zeit aus dem Dienstplan vor. Ein Tipp genügt.",
+        "link": "/personal/",
+        "modul": "personal"
+      },
+      {
+        "titel": "Recht „Warnzeichen“ vergeben",
+        "text": "Haben Sie die Rechte der Gruppe für Ärzte selbst angepasst, ergänzen Sie dort bitte „Warnzeichen“ beim Fragebogen.",
+        "link": "/verwaltung/gruppen",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.479",
     "punkte": [
       {
@@ -4269,7 +4322,7 @@
       {
         "titel": "Rechte für neue Module",
         "text": "Nach dem Installieren eines Moduls schlägt „Benutzer und Gruppen“ vor, welche Rechte die Gruppen bekommen sollten.",
-        "link": "/verwaltung/benutzer",
+        "link": "/verwaltung/gruppen",
         "modul": "admin"
       },
       {

@@ -1,5 +1,16 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.207
+
+- **„SMS: Rezept ist fertig“ mit einem Klick:** schickt den sichtbaren Text, erledigt das Anliegen und zeigt das nächste, mit „Rückgängig“ für beides.
+- **„Karte fehlt“ und „Termin mitteilen“** als Nachricht; das Anliegen wartet so lange unter „Später“.
+- **„Ich rufe selbst an“** für die Ärztin, mit Erinnerung und Übernahme durch die Vertretung.
+- **„Nicht erreicht“:** in einer Stunde, morgen oder SMS an den Patienten; die Versuche werden gezählt.
+- **Die Liste aktualisiert sich selbst** und zeigt „Carla ruft an“ oder „Dr. Beispiel hat es offen“.
+- **Rückfragen antippen:** häufige Fragen und kurze Antworten; die Antwort bestimmt den nächsten Knopf.
+- **Telefon ausgefallen:** Nach etwa zwei Minuten steht es rot auf der Startseite.
+- **Fehler behoben:** Ein zweiter Klick auf „Papierkorb“ löschte das Anliegen endgültig. Nicht mit echter Anlage oder echtem Versand geprüft.
+
 ## 0.1.0-beta.206
 
 - **Auskunftspersonen:** Ruft eine eingetragene Person an, steht „ruft an für …“ dabei. Zugeordnet wird nie von selbst.
