@@ -5,27 +5,29 @@ namespace PraxisherzKalender;
 /** Zeilen für Tagesliste, Woche und Druck: vergebene Termine und freie Zeiten aller Terminarten in einer Reihenfolge. */
 final class Tagesplan {
     /**
-     * zu = Grund, wenn an dem Tag geschlossen ist; gesperrt = geschlossene Stunden; sperre = für neue Termine gesperrt (Tagessperre); zeiten = Terminzeiten je Terminart.
-     * zeilen: typ „termin“ (alle Felder aus Termine::eins), „frei“ (beginn, uhr, arten = Kennungen, die dort beginnen können; mehr = nur mit Rückfrage, luft = weil sie frei bleiben soll),
+     * zu = Grund, wenn an dem Tag geschlossen ist; gesperrt = geschlossene Stunden; sperre = für neue Termine gesperrt (Tagessperre); zeiten = Terminzeiten je Terminart, plaene = welche Zeile gilt (Zeitplan::fuer), bleibt = was die Unterbesetzung lässt (Besetzung::bleibt).
+     * zeilen: typ „termin“ (alle Felder aus Termine::eins), „frei“ (beginn, uhr, arten = Kennungen, die dort beginnen können; mehr = nur mit Rückfrage, luft = weil sie frei bleiben soll, knapp = weil wir unterbesetzt sind),
      * „online“ (gerade auf der Homepage angeboten: erst holen; geht = wird schon geholt) oder „sperre“ (eine gesperrte Zeit, zusammengefasst; draussen = Uhrzeiten, die bis
      * draussen_bis noch online gebucht werden können).
-     * @return array{tag:string, titel:string, zu:string, gesperrt:list<string>, sperre:bool, zeiten:array<string,string>, zeilen:list<array<string,mixed>>, haengt:list<string>, haengt_bis:int, zahlen:array{frei:int,luft:int,online:int,offen:int,da:int,fertig:int,weg:int}}
+     * @return array{tag:string, titel:string, zu:string, gesperrt:list<string>, sperre:bool, zeiten:array<string,string>, plaene:array<string,array<string,mixed>>, bleibt:array<string,int>, zeilen:list<array<string,mixed>>, haengt:list<string>, haengt_bis:int, zahlen:array{frei:int,luft:int,online:int,offen:int,da:int,fertig:int,weg:int}}
      */
     public static function tag(\PraxisherzModul $k, string $tag, ?array $paket = null): array {
         $paket ??= Oeffnung::paket($k);
         $lage = Oeffnung::tag($paket, $tag);
-        $frei = $online = $zeiten = [];
+        $frei = $online = $zeiten = $plaene = $bleibt = [];
         $draussen = Online::draussen($tag);
         $geht = array_column(array_filter($draussen, static fn(array $d): bool => $d['geht']), 'beginn');
         foreach (Terminarten::liste() as $a) {
             $f = Frei::tag((string)$a['kennung'], $tag, $paket);
+            $plaene[(string)$a['kennung']] = $f['plan']; $bleibt[(string)$a['kennung']] = $f['bleibt'];
             if ($f['fenster']) $zeiten[(string)$a['kennung']] = Zeit::zeitraeumeText(array_map(static fn(array $x): array => [$x['von'], $x['bis']], $f['fenster']));
             foreach ($f['plaetze'] as $p) if ($p['online'] && $p['ende'] > Zeit::jetzt()) $online[$p['beginn']] ??= ['typ' => 'online', 'beginn' => $p['beginn'], 'ende' => $p['ende'], 'uhr' => $p['uhr'], 'arten' => [(string)$a['kennung']], 'geht' => in_array($p['beginn'], $geht, true)];
             elseif ($p['frei'] || $p['mehr']) {
-                $frei[$p['beginn']] ??= ['typ' => 'frei', 'beginn' => $p['beginn'], 'ende' => $p['ende'], 'uhr' => $p['uhr'], 'arten' => [], 'mehr' => true, 'luft' => false];
+                $frei[$p['beginn']] ??= ['typ' => 'frei', 'beginn' => $p['beginn'], 'ende' => $p['ende'], 'uhr' => $p['uhr'], 'arten' => [], 'mehr' => true, 'luft' => false, 'knapp' => false];
                 $frei[$p['beginn']]['arten'][] = (string)$a['kennung'];
                 if ($p['frei']) $frei[$p['beginn']]['mehr'] = false;
                 if ($p['grund'] === Frei::LUFT) $frei[$p['beginn']]['luft'] = true;
+                if ($p['grund'] === Frei::KNAPP) $frei[$p['beginn']]['knapp'] = true;
             }
         }
         $termine = array_map(static fn(array $t): array => ['typ' => 'termin'] + $t, Termine::amTag($k, $tag));
@@ -47,7 +49,18 @@ final class Tagesplan {
         usort($zeilen, static fn(array $a, array $b): int => $rang($a) <=> $rang($b));
         $zahl = static fn(string ...$s): int => count(array_filter($termine, static fn(array $t): bool => in_array($t['stand'], $s, true)));
         return ['tag' => $tag, 'titel' => Zeit::lang($tag), 'zu' => $lage['zu'], 'gesperrt' => array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren']), 'sperre' => Tagessperre::gilt($tag),
-            'zeiten' => $zeiten, 'haengt' => $uhren($rest), 'haengt_bis' => $rest ? max(array_column($rest, 'bis')) : 0, 'zeilen' => $zeilen, 'zahlen' => ['frei' => count(array_filter($frei, static fn(array $f): bool => !$f['mehr'])), 'luft' => count(array_filter($frei, static fn(array $f): bool => $f['mehr'] && $f['luft'])), 'online' => count($online), 'offen' => $zahl('gebucht', 'vorgemerkt', 'halten'), 'da' => $zahl('da'), 'fertig' => $zahl('fertig'), 'weg' => $zahl('nicht_erschienen')]];
+            'zeiten' => $zeiten, 'plaene' => $plaene, 'bleibt' => $bleibt, 'haengt' => $uhren($rest), 'haengt_bis' => $rest ? max(array_column($rest, 'bis')) : 0, 'zeilen' => $zeilen, 'zahlen' => ['frei' => count(array_filter($frei, static fn(array $f): bool => !$f['mehr'])), 'luft' => count(array_filter($frei, static fn(array $f): bool => $f['mehr'] && $f['luft'])), 'online' => count($online), 'offen' => $zahl('gebucht', 'vorgemerkt', 'halten'), 'da' => $zahl('da'), 'fertig' => $zahl('fertig'), 'weg' => $zahl('nicht_erschienen')]];
+    }
+
+    /** Zeiten, die wegen Unterbesetzung wegfallen und direkt aufeinander folgen, als eine Zeile (Feld zahl). @param list<array<string,mixed>> $zeilen @return list<array<string,mixed>> */
+    public static function gebuendelt(array $zeilen): array {
+        $o = [];
+        foreach ($zeilen as $z) {
+            $n = array_key_last($o);
+            if ($n !== null && ($knapp = static fn(array $x): bool => $x['typ'] === 'frei' && $x['mehr'] && $x['knapp'])($z) && $knapp($o[$n]) && $o[$n]['ende'] === $z['beginn']) { $o[$n]['ende'] = $z['ende']; $o[$n]['zahl'] = ($o[$n]['zahl'] ?? 1) + 1; }
+            else $o[] = $z;
+        }
+        return $o;
     }
 
     /** Nächster Tag nach $nach mit Terminzeiten (nicht geschlossen) oder schon vergebenen Terminen; null = keiner in Sicht. */

@@ -80,7 +80,7 @@ final class VergebenAnsicht extends Ansicht {
         $w = self::chip('radio', 'wunsch', '', 'so bald wie möglich', true, ' data-kal-wunsch') . '<span class="muted">in</span>';
         foreach (Wunsch::KNOEPFE as $text => $kurz) $w .= self::chip('radio', 'wunsch', $text, $kurz, false, ' data-kal-wunsch title="' . $text . '"');
         $tage = '';
-        foreach (array_keys(array_filter(Terminarten::zeiten($art))) as $kurz) $tage .= self::chip('checkbox', 'wochentag', (string)(array_search($kurz, array_keys(Zeit::TAGE), true) + 1), ucfirst($kurz), false, ' data-kal-wtag aria-label="' . Zeit::TAGE[$kurz] . '"');
+        foreach (Zeitplan::wochentage($art) as $kurz) $tage .= self::chip('checkbox', 'wochentag', (string)(array_search($kurz, array_keys(Zeit::TAGE), true) + 1), ucfirst($kurz), false, ' data-kal-wtag aria-label="' . Zeit::TAGE[$kurz] . '"');
         return '<div class="kal-wunsch" data-kal-wunschzeile data-ziel="' . self::a('/wunsch') . '" data-art="' . $art . '" data-ohne="' . $ohne . '"><div class="kal-schritt"><h2>Freie Zeiten</h2><button type="button" class="secondary small mit-icon" data-kal-gross title="Nur die freien Zeiten zeigen, ohne Angaben zum Patienten">' . self::ico('ansehen') . 'Groß zeigen</button></div>'
             . '<div class="vg-chips" role="group" aria-label="Wann">' . $w . '</div>'
             . '<div class="kal-wunsch-zeile"><label>Oder schreiben<input type="text" maxlength="60" autocomplete="off" placeholder="in 6 Wochen, nach dem 15.03." data-kal-wtext></label><label>Datum<input type="date" min="' . Zeit::heute() . '" max="' . Zeit::plus(Zeit::heute(), 380) . '" data-kal-wdatum></label></div>'
@@ -121,7 +121,7 @@ final class VergebenAnsicht extends Ansicht {
         $arten = Terminarten::liste();
         $art = null;
         foreach ($arten as $a) if ($a['kennung'] === $wahl) $art = $a;
-        $art ??= array_values(array_filter($arten, static fn(array $a): bool => (bool)array_filter(Terminarten::zeiten((string)$a['kennung']))))[0] ?? null;
+        $art ??= array_values(array_filter($arten, static fn(array $a): bool => Zeitplan::hatZeiten((string)$a['kennung'])))[0] ?? null;
         if (!$art || (!self::mitZeiten() && $trotz === '')) return self::ohneZeiten();
         $kennung = (string)$art['kennung'];
         // Aus dem Telefon („Andere Zeit“): Patient, Nummer, Anlass und Wünsche sind schon da

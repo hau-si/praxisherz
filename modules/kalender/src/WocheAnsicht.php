@@ -45,6 +45,7 @@ final class WocheAnsicht extends Ansicht {
         $bloecke = [];
         foreach ($arten as $a) {
             $f = Frei::tag((string)$a['kennung'], $am, $paket);
+            $plaene[(string)$a['kennung']] = $f['plan']; $bleibt[(string)$a['kennung']] = $f['bleibt'];
             foreach ($f['fenster'] as $x) {
                 $plaetze = array_values(array_filter($f['plaetze'], static fn(array $p): bool => $p['fenster'] === $x['id']));
                 $n = count(array_filter($plaetze, static fn(array $p): bool => $p['frei']));
@@ -58,7 +59,7 @@ final class WocheAnsicht extends Ansicht {
         $zu = array_filter([$lage['zu'], ...array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren'])]);
         $noch = $am >= $heute && $lage['zu'] === '' && $bloecke && !Tagessperre::gilt($am) && (int)Zeit::punkt($am, 1440) > Zeit::jetzt();
         $html = '<div class="kal-wspalte' . ($am === $heute ? ' heute' : ($am < $heute ? ' vorbei' : '')) . '">' . ($noch ? '<details class="plus-menue kal-wmenue"><summary class="ib" title="Mehr" aria-label="Mehr zu ' . Zeit::kurz($am) . '">' . self::ico('mehr') . '</summary><div class="plus-menue-liste"><a href="' . SperrAnsicht::adresse($am, '', 'woche') . '">Zeit sperren</a></div></details>' : '') . '<a class="kal-wkopf" href="' . self::a('/?tag=' . $am) . '"><strong>' . Zeit::kurz($am) . '</strong>' . ($am === $heute ? ' <span class="tag ok">heute</span>' : '')
-            . '<small>' . ($am < $heute ? 'vorbei' : ($bloecke && $lage['zu'] === '' ? '<b>' . ($frei ?: 'nichts') . ' frei</b>' : '&nbsp;')) . '</small>' . TagZeiten::woche($am) . '</a>';
+            . '<small>' . ($am < $heute ? 'vorbei' : ($bloecke && $lage['zu'] === '' ? '<b>' . ($frei ?: 'nichts') . ' frei</b>' : '&nbsp;')) . '</small>' . TagZeiten::woche($am, $plaene, $bleibt) . '</a>';
         foreach ($zu as $g) $html .= '<p class="kal-wzu">Geschlossen: ' . self::h($g) . '</p>';
         if ($am >= $heute && Tagessperre::gilt($am)) $html .= '<p class="kal-wzu">' . Tagessperre::GRUND . '</p>';
         if (!$bloecke && !$zu) $html .= '<p class="kal-wleer">keine Termine</p>';
@@ -97,6 +98,7 @@ final class WocheAnsicht extends Ansicht {
                 $o .= $kurz ? '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '" title="' . $t['uhr'] . ' ' . self::h($t['name']) . '" aria-label="' . $t['uhr'] . ' ' . self::h($t['name']) . '" data-kal-kurz="' . $t['uhr'] . ' vergeben">' . $uhr . '</a>' : '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '"><b>' . $uhr . '</b> ' . self::name($t['name'], 'span') . '</a>';
             } elseif ($p['frei']) $o .= '<a class="frei" href="' . self::a('/vergeben?art=' . $a['kennung'] . '&beginn=' . $p['beginn']) . '" aria-label="' . $p['uhr'] . ' frei, eintragen"' . ($w ? ' title="' . $p['uhr'] . ' frei. ' . self::h($w['satz']) . '"' : '') . '>' . ($kurz ? $uhr . $klein : '<b>' . $uhr . '</b> frei' . $klein . self::ico('plus')) . '</a>';
             elseif ($p['mehr'] && $p['grund'] === Frei::LUFT) $o .= '<a class="luft" href="' . self::a('/vergeben?art=' . $a['kennung'] . '&beginn=' . $p['beginn']) . '" title="' . $p['uhr'] . ' Luft: soll frei bleiben" aria-label="' . $p['uhr'] . ' Luft, trotzdem eintragen">' . ($kurz ? $uhr . '<small>Luft</small>' : '<b>' . $uhr . '</b> Luft') . '</a>';
+            elseif ($p['mehr'] && $p['grund'] === Frei::KNAPP) $o .= '<a class="luft" href="' . self::a('/vergeben?art=' . $a['kennung'] . '&beginn=' . $p['beginn']) . '" title="' . $p['uhr'] . ' unterbesetzt: bleibt frei" aria-label="' . $p['uhr'] . ' unterbesetzt, trotzdem eintragen">' . ($kurz ? $uhr . '<small>knapp</small>' : '<b>' . $uhr . '</b> unterbesetzt') . '</a>';
             elseif ($p['online']) $o .= '<span class="online" title="' . $p['uhr'] . ' online angeboten">' . ($kurz ? $uhr . '<small>online</small>' : '<b>' . $uhr . '</b> online angeboten') . '</span>';
             elseif ($kurz || $p['grund'] !== 'belegt') $o .= '<span class="nicht" title="' . $p['uhr'] . ' ' . self::h($p['grund']) . '">' . ($kurz ? $uhr : '<b>' . $uhr . '</b> ' . self::h($p['grund'])) . '</span>';
         }

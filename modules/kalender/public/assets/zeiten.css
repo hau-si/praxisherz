@@ -1,0 +1,23 @@
+/* Terminzeiten: Liste „Wann?“, Formulare für andere Zeiten, der Satz mit Zahlen; am Tag „Andere Zeiten an diesem Tag“ */
+.kal-t2med { margin: 6px 0 0; padding: 0; list-style: none; } .kal-t2med li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 4px 0; } .kal-t2med li > span { flex: 1 1 260px; min-width: 0; } .kal-t2med form { margin: 0; } .kal-t2med button { margin: 0; }
+.kal-plankopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 6px; } .kal-plankopf h3 { margin: 0; }
+.kal-plaene { margin: 8px 0 14px; padding: 0; list-style: none; border: 1px solid #dce5e2; border-radius: 12px; }
+.kal-plaene > li { display: grid; grid-template-columns: minmax(180px, 2fr) minmax(0, 4fr) auto; align-items: center; gap: 4px 16px; padding: 10px 14px; border-top: 1px solid #dce5e2; font-size: 14px; } .kal-plaene > li:first-child { border-top: 0; }
+.kal-plaene > li.offen { display: block; background: #f1f5f4; } .kal-plaene > li.offen > strong { font-size: 15px; } .kal-plaene > li.offen form { margin: 10px 0 0; }
+.kal-plaene > li.mehr { display: block; } .kal-plaene > li.mehr summary { min-height: 32px; padding: 4px 0; cursor: pointer; font-size: 14px; } .kal-plaene .kal-plaene { margin: 6px 0 4px; background: #ffffff; }
+.kal-planname .tag { margin-left: 4px; } .kal-planname small, .kal-planzeit small { display: block; margin-top: 2px; color: #5c6e69; font-size: 13px; }
+.kal-planknoepfe { display: flex; align-items: center; gap: 6px; } .kal-planknoepfe form { margin: 0; }
+.kal-neuezeit { margin: 0 0 16px; padding: 14px 16px; border-radius: 12px; background: #f1f5f4; } .kal-neuezeit h4 { margin: 0 0 10px; font-size: 15px; } .kal-neuezeit > form { margin: 16px 0 0; }
+.kal-neuezeit .row-buttons, .kal-plaene .row-buttons { margin-top: 14px; }
+label.kal-planfeld { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 8px; } label.kal-planfeld > span:first-child { min-width: 40px; font-weight: 650; } label.kal-planfeld > :is(input, select) { flex: 0 1 auto; width: auto; min-width: 180px; margin: 0; } label.kal-planfeld > input:not([type=date]) { flex: 1 1 220px; }
+.kal-probe { margin: 12px 0 0; font-size: 14px; } .kal-probe p { margin: 0 0 4px; } .kal-probe .kal-probefehler { color: #b42318; } .kal-probe.laedt { opacity: .6; }
+.kal-pausen { display: grid; gap: 8px; } .kal-pausen label.kal-luft-zahl > span { min-width: 172px; } .kal-pausen + .kal-probe { margin: 10px 0 16px; }
+.kal-ausnahme { color: #6b4d00; } .kal-wkopf .kal-ausnahme { display: block; font-size: 12px; }
+.kal-streifentext { flex: 1 1 260px; min-width: 0; } .kal-streifentext small { color: #5c6e69; }
+.kal-andere { margin: 0; } .kal-andere > summary { list-style: none; } .kal-andere > summary::-webkit-details-marker { display: none; } .kal-andere[open] { flex-basis: 100%; order: 9; } .kal-andere > div { max-width: 520px; margin: 12px 0 0; padding: 14px 16px; border-radius: 12px; background: #f1f5f4; }
+.kal-andereform { margin: 0; } .kal-andereform label { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: 10px; margin: 10px 0 0; } .kal-andereform label input { margin: 0; } .kal-andereform .kal-probe { margin: 6px 0 0; } .kal-andereform > button { margin-top: 14px; }
+@media (max-width: 760px) {
+  .kal-plaene > li { grid-template-columns: minmax(0, 1fr) auto; align-items: start; } .kal-planname { grid-column: 1; } .kal-planzeit { grid-column: 1; } .kal-planknoepfe { grid-column: 2; grid-row: 1 / 3; }
+  .kal-planknoepfe .ib { width: 44px; height: 44px; } .kal-plankopf .button, .kal-neuezeit .vg-chip, .kal-t2med button { min-height: 44px; } .kal-neuezeit .vg-chip { display: inline-flex; align-items: center; }
+  .kal-andereform label { grid-template-columns: minmax(0, 1fr); gap: 4px; } .kal-pausen label.kal-luft-zahl > span { min-width: 0; flex-basis: 100%; }
+}

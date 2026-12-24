@@ -3,21 +3,25 @@ declare(strict_types=1);
 namespace PraxisherzKalender;
 
 /**
- * Einstellungen → Terminzeiten: je Terminart die Zeiten, darunter „Mehr zu dieser Terminart“ (mehr()). Jede Zeile dort hat ihr eigenes kleines Formular mit einem „Speichern“
+ * Einstellungen → Terminzeiten: je Terminart die Liste „Wann?“ (Zeitplan::zeilen), Zeile für Zeile zu ändern, dazu „Andere Zeiten“; darunter „Mehr zu dieser Terminart“ (mehr()). Jede Zeile dort hat ihr eigenes kleines Formular mit einem „Speichern“
  * und dem versteckten Feld „mehr“ = ihrer Kennung; damit steht sie nach dem Speichern wieder offen da (Aktionen::artSeite).
  */
 final class ZeitenAnsicht extends Ansicht {
     private const SYMBOLE = ['kalender', 'thermometer', 'uhr', 'telefon', 'herz', 'puls', 'spritze', 'schutz', 'labor', 'lunge', 'reise', 'kind', 'schmerz', 'pflaster', 'waage', 'notiz'];
 
-    /** $wahl = Kennung der gezeigten Terminart, „neu“ = neue anlegen; $mehr = offene Zeile. @return array{0:string, 1:string} Inhalt, Zustand */
-    public static function bereich(\PraxisherzModul $k, array $arten, string $wahl, string $mehr): array {
+    /** So viele kommende Tage stehen einzeln da, weitere zum Aufklappen. */
+    private const TAGE_ZEIGEN = 5;
+
+    /** $wahl = Kennung der gezeigten Terminart, „neu“ = neue anlegen; $mehr = offene Zeile unter „Mehr“; $zeile = Zeile unter „Wann?“ in Arbeit; $neu = „wahl“ oder Art der neuen Zeile. @return array{0:string, 1:string} Inhalt, Zustand */
+    public static function bereich(\PraxisherzModul $k, array $arten, string $wahl, string $mehr, int $zeile = 0, string $neu = ''): array {
         $art = null;
         foreach ($arten as $a) if ($a['kennung'] === $wahl) $art = $a;
         if ($wahl !== 'neu') $art ??= $arten[0] ?? null;
-        $o = ($t = T2medSperre::hinweis()) !== '' ? TagAnsicht::t2med($t) : '';
+        $paket = Oeffnung::paket($k);
+        $o = self::t2med($paket);
         $o .= '<div class="vg-chips kal-arten">';
         foreach ($arten as $a) $o .= '<a class="vg-chip' . ($art && $a['kennung'] === $art['kennung'] ? ' on" aria-current="true' : '') . '" href="' . self::a('/einstellungen?art=' . $a['kennung']) . '#zeiten">' . self::ico((string)$a['symbol']) . self::h((string)$a['name']) . ((int)$a['aktiv'] ? '' : ' (aus)') . '</a>';
-        $o .= '<a class="vg-chip' . ($art ? '' : ' on" aria-current="true') . '" href="' . self::a('/einstellungen?art=neu') . '#zeiten">' . self::ico('plus') . 'Neue Terminart</a></div>' . ($art ? self::art($k, $art, $mehr) : self::neu());
+        $o .= '<a class="vg-chip' . ($art ? '' : ' on" aria-current="true') . '" href="' . self::a('/einstellungen?art=neu') . '#zeiten">' . self::ico('plus') . 'Neue Terminart</a></div>' . ($art ? self::art($art, $paket, $mehr, $zeile, $neu) : self::neu());
         $mit = array_values(array_filter($arten, static fn(array $a): bool => (int)$a['aktiv'] === 1 && self::wochenzahl($a) > 0));
         return [$o, match (count($mit)) { 0 => 'noch keine Zeiten', 1 => $mit[0]['name'] . ' ' . self::n(self::wochenzahl($mit[0]), 'Zeit', 'Zeiten') . ' in der Woche', default => count($mit) . ' Terminarten mit Zeiten' }];
     }
@@ -26,26 +30,144 @@ final class ZeitenAnsicht extends Ansicht {
     public static function personen(\PraxisherzModul $k): ?array { return null; }
 
     /** So viele Termine sind in einer gewöhnlichen Woche möglich. */
-    private static function wochenzahl(array $a): int {
-        $n = 0;
-        foreach (Terminarten::zeiten((string)$a['kennung']) as $zeit) foreach ($zeit as [$von, $bis]) if ($bis - $von >= (int)$a['dauer']) $n += intdiv($bis - $von - (int)$a['dauer'], max(5, (int)$a['takt'])) + 1;
-        return $n;
+    private static function wochenzahl(array $a): int { return Zeitplan::zahl($a, Terminarten::zeiten((string)$a['kennung'])); }
+
+    // ---- In T2med gesperrt ----------------------------------------------------------------------------------------------
+
+    /** Was noch in T2med zu sperren ist, je Posten eine Zeile mit eigenem Knopf; '' = nichts. $tag = Tagesliste, auf die der Knopf zurückführt */
+    public static function t2med(array $paket, string $tag = ''): string {
+        $o = '';
+        foreach (T2medSperre::offen($paket) as $p) $o .= '<li><span>' . self::h($p['satz']) . '</span>' . self::form('t2med-gesperrt', ['posten[]' => $p['kennung'] . ':' . $p['pruef']] + ($tag !== '' ? ['von_tag' => $tag] : []), '<button class="secondary small">In T2med gesperrt</button>', 'inline') . '</li>';
+        return $o === '' ? '' : '<div class="kal-hinweis" role="note">' . self::ico('schloss') . '<div><strong>Bitte in T2med sperren:</strong><ul class="kal-t2med">' . $o . '</ul></div></div>';
     }
 
-    private static function art(\PraxisherzModul $k, array $a, string $mehr): string {
+    // ---- Wann? ----------------------------------------------------------------------------------------------------------
+
+    private static function art(array $a, array $paket, string $mehr, int $zeile, string $neu): string {
         $art = (string)$a['kennung'];
-        $z = '<h3>Zeiten je Wochentag</h3><p class="muted">Uhrzeiten wie „8-9“ oder „10-11, 15-16:30“. Leer = an diesem Tag keine Termine.</p><div class="kal-wotage">';
-        foreach (Terminarten::zeiten($art) as $tag => $zeit) $z .= '<label><span>' . Zeit::TAGE[$tag] . '</span><input name="zeit[' . $tag . ']" value="' . self::h(Zeit::zeitraeumeText($zeit)) . '" placeholder="keine Termine" autocomplete="off"></label>';
-        $z .= '<label><span>Höchstens je Zeitraum</span><input name="hoechstens" inputmode="numeric" maxlength="3" value="' . Terminarten::hoechstens($art) . '" placeholder="so viele wie passen"></label></div><button class="primary">Zeiten speichern</button>';
-        $aus = Terminarten::ausserhalb(Oeffnung::paket($k), $art);
-        // Bei nur einer Terminart steht die Zahl schon rechts an der Überschrift
-        $n = count(Terminarten::liste(false)) > 1 || !(int)$a['aktiv'] ? self::wochenzahl($a) : 0;
-        return '<p class="kal-artkopf">' . self::ico((string)$a['symbol']) . '<strong>' . self::h((string)$a['name']) . '</strong> <span class="muted">' . (int)$a['dauer'] . ' Minuten' . ($n ? ' · ' . self::n($n, 'Zeit', 'Zeiten') . ' in der Woche' : '') . '</span></p>'
+        $kopf = '<p class="kal-artkopf">' . self::ico((string)$a['symbol']) . '<strong>' . self::h((string)$a['name']) . '</strong> <span class="muted">' . (int)$a['dauer'] . ' Minuten</span></p>';
+        $zeilen = Zeitplan::zeilen($art, $paket);
+        $jede = $zeilen[count($zeilen) - 1];
+        // Neue Praxis: gleich das Wochenformular, alles Weitere nach dem ersten Speichern
+        if (!Zeitplan::hatZeiten($art) && count($zeilen) === 1) return $kopf . '<h3>Wann?</h3><p>Tragen Sie ein, wann es ' . self::h(Terminarten::mehrzahl((string)$a['name'])) . ' gibt.</p>' . self::formular($a, $paket, 'normal', $jede);
+        $o = ''; $weitere = ''; $tage = 0;
+        foreach ($zeilen as $z) {
+            $li = $z['id'] === $zeile ? '<li id="zeile" class="offen"><strong>' . self::h($z['name']) . '</strong>' . self::formular($a, $paket, $z['regel'], $z) . '</li>' : self::zeile($a, $z, $paket, count($zeilen) > 1);
+            if ($z['regel'] === 'tag' && ++$tage > self::TAGE_ZEIGEN && $z['id'] !== $zeile) $weitere .= $li; else $o .= ($z['regel'] !== 'tag' ? self::weitere($weitere) : '') . $li;
+            if ($z['regel'] !== 'tag') $weitere = '';
+        }
+        $aus = Terminarten::ausserhalb($paket, $art);
+        return $kopf . '<div class="kal-plankopf"><h3>Wann?</h3>' . ($neu === '' ? '<a class="button secondary small mit-icon" href="' . self::a('/einstellungen?art=' . $art . '&neu=wahl') . '#zeile">' . self::ico('plus') . 'Andere Zeiten</a>' : '') . '</div>'
+            . ($neu !== '' ? self::andere($a, $paket, $zeilen, $neu) : '')
+            . (count($zeilen) > 1 ? '<p class="muted">Es gilt immer die oberste passende Zeile.</p>' : '') . '<ul class="kal-plaene">' . $o . '</ul>'
             . ($aus ? '<div class="kal-hinweis" role="note">' . self::ico('uhr') . '<div>Außerhalb der Sprechzeiten: ' . self::h(implode(', ', $aus)) . '. Das ist erlaubt, bitte nur prüfen.</div></div>' : '')
-            . self::form('zeiten-speichern', ['art' => $art], $z, 'kal-einst kal-schmal')
-            . '<p class="muted">Urlaub, Feiertage und geschlossene Stunden aus Praxis → Öffnungszeiten gelten von selbst. Schon vergebene Termine behalten Uhrzeit und Länge.</p>'
+            . '<p class="muted">Urlaub, Feiertage und geschlossene Stunden aus Praxis → Öffnungszeiten gelten von selbst.</p>'
             . self::mehr(self::zeilen($a), $mehr);
     }
+
+    private static function weitere(string $li): string { return $li === '' ? '' : '<li class="mehr"><details><summary>und ' . (($n = substr_count($li, '<li')) === 1 ? '1 weiterer Tag' : $n . ' weitere Tage') . '</summary><ul class="kal-plaene">' . $li . '</ul></details></li>'; }
+
+    /** Eine Zeile der Liste mit Stift und (außer „Jede Woche“) Mülleimer */
+    private static function zeile(array $a, array $z, array $paket, bool $mehrere): string {
+        $immer = $z['regel'] === 'normal' && $z['ab'] <= Zeit::heute();
+        $text = $z['regel'] === 'tag' ? Zeit::zeitraeumeText(array_merge(...array_values($z['zeiten']))) : Zeitplan::text($z['zeiten'], true);
+        $n = $immer ? Zeitplan::zahl($a, $z['zeiten']) : 0;
+        $klein = $z['wochen'] ? ($z['wochen'] === 1 ? '1 Woche lang' : $z['wochen'] . ' Wochen lang') : '';
+        $wann = $z['wochen'] ? Zeitplaene::naechstes($z['regel'], $z['wochen'], $paket) : '';
+        return '<li><div class="kal-planname"><strong>' . self::h($z['name']) . '</strong>' . ($z['gilt'] && $mehrere ? ' <span class="tag ok">gilt heute</span>' : '') . ($klein !== '' ? '<small>' . $klein . '</small>' : '') . '</div><div class="kal-planzeit">' . ($text !== '' ? self::h($text) : 'keine Termine') . ($n ? ' <span class="muted">· ' . self::n($n, 'Zeit', 'Zeiten') . '</span>' : '') . ($wann !== '' ? '<small>' . self::h($wann) . '</small>' : '') . '</div>'
+            . '<div class="kal-planknoepfe"><a class="ib" href="' . self::a('/einstellungen?art=' . $a['kennung'] . '&zeile=' . $z['id']) . '#zeile" title="Ändern" aria-label="' . self::h($z['name']) . ' ändern">' . self::ico('bearbeiten') . '</a>'
+            . ($immer ? '' : self::form('zeitplan-loeschen', ['zeile' => $z['id']], '<button class="ib rot" title="Löschen" aria-label="' . self::h($z['name']) . ' löschen" data-loeschen="Zeile löschen?">' . self::ico('loeschen') . '</button>', 'inline')) . '</div></li>';
+    }
+
+    /** Arten anderer Zeiten: Kennung in der Adresse → Text auf dem Chip */
+    private const NEU = ['tag' => 'an einem Tag', 'nach_urlaub' => 'nach dem Praxisurlaub', 'vor_urlaub' => 'vor dem Praxisurlaub', 'quartal_anfang' => 'am Quartalsanfang', 'quartal_ende' => 'am Quartalsende', 'ab' => 'ab einem Datum'];
+
+    /** „Wann gelten die anderen Zeiten?“, danach ein Formular. Was es schon gibt, öffnet die vorhandene Zeile. */
+    private static function andere(array $a, array $paket, array $zeilen, string $neu): string {
+        $da = array_column(array_filter($zeilen, static fn(array $z): bool => $z['wochen'] > 0), 'id', 'regel');
+        $seite = '/einstellungen?art=' . $a['kennung'];
+        $o = '<div class="kal-neuezeit" id="zeile"><h4>Wann gelten die anderen Zeiten?</h4><div class="vg-chips">';
+        foreach (self::NEU as $r => $text) $o .= '<a class="vg-chip' . ($r === $neu ? ' on" aria-current="true' : '') . '" href="' . self::a($seite . (isset($da[$r]) ? '&zeile=' . $da[$r] : '&neu=' . $r)) . '#zeile">' . $text . '</a>';
+        $o .= '</div>';
+        if (isset(self::NEU[$neu])) return $o . self::formular($a, $paket, $neu === 'ab' ? 'normal' : $neu, null) . '</div>';
+        return $o . '<div class="row-buttons"><a class="button secondary" href="' . self::a($seite) . '#zeiten">Abbrechen</a></div></div>';
+    }
+
+    /** Ein Formular für jede Art Zeile. $z = vorhandene Zeile, null = neue; neue sind mit der gewöhnlichen Woche vorbelegt. */
+    private static function formular(array $a, array $paket, string $regel, ?array $z): string {
+        $art = (string)$a['kennung']; $heute = Zeit::heute();
+        $immer = $regel === 'normal' && $z && $z['ab'] <= $heute;
+        $zeiten = $z['zeiten'] ?? Terminarten::zeiten($art);
+        $felder = ['art' => $art, 'regel' => $regel] + ($z ? ['zeile' => $z['id']] : []);
+        $o = '';
+        $in = ['zeit' => array_map(Zeit::zeitraeumeText(...), $zeiten)];
+        $mitDatum = $regel === 'tag' || ($regel === 'normal' && !$immer);
+        if ($mitDatum) {
+            $frueh = $regel === 'tag' ? $heute : Zeit::plus($heute, 1);
+            $ab = $z['ab'] ?? $frueh;
+            if (!$z && $regel === 'tag') for ($i = 0; $i < 28 && Oeffnung::tag($paket, $ab)['zu'] !== ''; $i++) $ab = Zeit::plus($ab, 1);
+            $in['ab'] = $ab;
+            $o .= '<label class="kal-planfeld"><span>' . ($regel === 'tag' ? 'Tag' : 'Ab') . '</span><input type="date" name="ab" value="' . $ab . '" min="' . $frueh . '" max="' . Zeit::plus($heute, Zeitplaene::VORAUS) . '" required>' . ($regel === 'tag' ? '' : ' <span>jede Woche</span>') . '</label>';
+        }
+        if ($regel === 'tag') {
+            $in['zeiten'] = $z ? Zeit::zeitraeumeText(array_merge(...array_values($zeiten))) : Zeit::zeitraeumeText(Zeitplaene::sonst($art, $in['ab'], $paket));
+            $o .= '<label class="kal-planfeld"><span>Zeiten</span><input name="zeiten" value="' . self::h($in['zeiten']) . '" placeholder="keine Termine" autocomplete="off"></label><p class="muted">Zusätzliche Zeiten dahinter schreiben, z. B. 10-11, 16-17. Leer = an diesem Tag keine.</p>';
+        } else {
+            if (isset(Zeitplan::WIEDER[$regel])) {
+                $in['wochen'] = $x = $z['wochen'] ?? 1;
+                [$eine, $viele] = in_array($regel, ['nach_urlaub', 'quartal_anfang'], true) ? ['In der ersten Woche', 'In den ersten'] : ['In der letzten Woche', 'In den letzten'];
+                $o .= '<label class="kal-planfeld"><span>' . Zeitplan::WIEDER[$regel] . '</span><select name="wochen">';
+                for ($i = 1; $i <= Zeitplaene::WOCHEN_MAX; $i++) $o .= '<option value="' . $i . '"' . ($i === $x ? ' selected' : '') . '>' . ($i === 1 ? $eine : $viele . ' ' . $i . ' Wochen') . '</option>';
+                $o .= '</select></label>';
+            } elseif (!$immer) $o .= '<p class="muted">Bis dahin bleibt alles, wie es ist.</p>';
+            elseif ($n = Speicher::zeile("SELECT ab FROM zeitplaene WHERE terminart = ? AND regel = 'normal' AND ab > ? ORDER BY ab LIMIT 1", [$art, $heute])) {
+                $jahr = substr((string)$n['ab'], 0, 4) !== substr($heute, 0, 4);
+                $o .= '<p class="muted">Gilt bis ' . Zeit::tagMonat(Zeit::plus((string)$n['ab'], -1), $jahr) . '. Ab ' . Zeit::tagMonat((string)$n['ab'], $jahr) . ' gelten schon andere Zeiten.</p>';
+            }
+            $o .= '<p class="muted">Uhrzeiten wie „8-9“ oder „10-11, 15-16:30“. Leer = an diesem Tag keine Termine.</p><div class="kal-wotage">';
+            foreach ($in['zeit'] as $tag => $text) $o .= '<label><span>' . Zeit::TAGE[$tag] . '</span><input name="zeit[' . $tag . ']" value="' . self::h($text) . '" placeholder="keine Termine" autocomplete="off"></label>';
+            // Neue Praxen brauchen das nicht; wer es eingetragen hat, sieht es weiter
+            if ($immer && ($h = Terminarten::hoechstens($art)) !== null) $o .= '<label><span>Höchstens je Zeitraum</span><input name="hoechstens" inputmode="numeric" maxlength="3" value="' . $h . '" placeholder="so viele wie passen"></label>';
+            $o .= '</div>';
+        }
+        return self::form($immer ? 'zeiten-speichern' : 'zeitplan-speichern', $felder, $o . ($immer && !array_filter($zeiten) ? self::probeText($art, ['satz' => ['', '', ''], 'zeilen' => [], 'naechstes' => '', 'fehler' => '']) : self::probeText($art, Zeitplaene::probe($art, $regel, $in, $paket, $z['id'] ?? 0)))
+            . '<div class="row-buttons"><button class="primary">' . ($immer ? 'Zeiten speichern' : 'Speichern') . '</button>' . ($immer && !Zeitplan::hatZeiten($art) ? '' : '<a class="button secondary" href="' . self::a('/einstellungen?art=' . $art) . '#zeiten">Abbrechen</a>') . '</div>', 'kal-einst kal-schmal', self::probeAttr());
+    }
+
+    // ---- Der Satz mit Zahlen --------------------------------------------------------------------------------------------
+
+    /** Attribut für ein Formular, dessen Satz beim Tippen mitläuft (zeiten.js, POST /zeiten-probe) */
+    public static function probeAttr(): string { return ' data-kal-probe="' . self::a('/zeiten-probe') . '"'; }
+
+    /** Platz für den Satz einer Terminart im Formular; $p = Zeitplaene::probe() */
+    public static function probeText(string $name, array $p): string {
+        return '<div class="kal-probe" data-kal-probetext="' . self::h($name) . '" aria-live="polite">' . self::probeHtml($p) . '</div>';
+    }
+
+    private static function probeHtml(array $p): string {
+        if ($p['fehler'] !== '') return '<p class="kal-probefehler">' . self::h($p['fehler']) . '</p>';
+        $o = implode('', $p['satz']) !== '' ? '<p>' . self::h($p['satz'][0]) . '<strong>' . self::h($p['satz'][1]) . '</strong>' . self::h($p['satz'][2]) . '</p>' : '';
+        foreach (array_filter([$p['naechstes'], ...$p['zeilen']]) as $z) $o .= '<p>' . self::h($z) . '</p>';
+        return $o;
+    }
+
+    /** POST /zeiten-probe: dieselben Felder wie im Formular; schreibt nie. @return array{texte:array<string,string>, luft?:list<string>} Terminart → fertiges HTML */
+    public static function probe(\PraxisherzModul $k, array $in): array {
+        $f = static fn(string $n): string => is_string($in[$n] ?? null) ? mb_substr($in[$n], 0, 200) : '';
+        if ($f('aktion') === 'art-puffer') {
+            $a = Terminarten::eine($f('art'));
+            try { if (!$a) throw new \InvalidArgumentException('Diese Terminart gibt es nicht mehr.'); $a = Terminarten::geaendert($a, ZeitenAktionen::pausen($in)); }
+            catch (\InvalidArgumentException $e) { return ['texte' => ['puffer' => self::probeHtml(['fehler' => $e->getMessage()])]]; }
+            return ['texte' => ['puffer' => self::pausenSatz($a)], 'luft' => (int)$a['luft'] ? self::luftSaetze($a) : []];
+        }
+        $paket = Oeffnung::paket($k);
+        $texte = [];
+        foreach (is_array($in['zeiten'] ?? null) ? array_slice($in['zeiten'], 0, 50, true) : [$f('art') => $in['zeiten'] ?? ''] as $art => $zeiten)
+            $texte[(string)$art] = self::probeHtml(Zeitplaene::probe((string)$art, $f('regel'), ['zeiten' => $zeiten] + $in, $paket, ctype_digit($f('zeile')) ? (int)$f('zeile') : 0));
+        return ['texte' => $texte];
+    }
+
+    // ---- Mehr zu dieser Terminart ---------------------------------------------------------------------------------------
 
     /** „Mehr zu dieser Terminart“ in fester Reihenfolge (docs: acht Zeilen, keine weitere). Zeilen ohne Inhalt stehen nicht da. @return list<array{id:string, name:string, wert:string, inhalt:string}> */
     private static function zeilen(array $a): array {
@@ -57,7 +179,9 @@ final class ZeitenAnsicht extends Ansicht {
         return [
             ['id' => 'name', 'name' => 'Name, Dauer und Hinweise', 'wert' => (int)$a['dauer'] . ' Minuten' . ((int)$a['aktiv'] ? '' : ', ausgeschaltet'), 'inhalt' => $feld('name', self::felder($a, ErinnerungAnsicht::vorbereitung($a) . BuchungAnsicht::anruf($a))
                 . '<label>Vergeben<select name="aktiv"><option value="1"' . ((int)$a['aktiv'] ? ' selected' : '') . '>ja, wird vergeben</option><option value=""' . ((int)$a['aktiv'] ? '' : ' selected') . '>nein, ausgeschaltet</option></select></label>')],
-            ['id' => 'luft', 'name' => 'Pausen und Luft', 'wert' => $l ? 'Luft nach je ' . $l . ' Terminen' : 'keine Luft', 'inhalt' => $feld('luft', self::luft($a))],
+            ['id' => 'luft', 'name' => 'Pausen und Luft', 'wert' => implode(', ', array_filter([(int)$a['puffer_vor'] ? self::n((int)$a['puffer_vor'], 'Minute', 'Minuten') . ' davor' : '', (int)$a['puffer_nach'] ? self::n((int)$a['puffer_nach'], 'Minute', 'Minuten') . ' danach' : '', Terminarten::taktVonSelbst($a) ? '' : 'alle ' . (int)$a['takt'] . ' Minuten', $l ? 'Luft nach je ' . $l . ' Terminen' : ''])) ?: 'keine',
+                'inhalt' => self::form('art-puffer', ['art' => $art, 'mehr' => 'luft'], self::pausen($a) . self::luft($a) . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal', self::probeAttr())],
+            ['id' => 'knapp', 'name' => 'Wenn wir unterbesetzt sind', 'wert' => Besetzung::wert($a) ? Besetzung::WAHL[Besetzung::wert($a)] : 'keine Zeit bleibt', 'inhalt' => self::form('art-knapp', ['art' => $art, 'mehr' => 'knapp'], self::knapp($a) . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal')],
             ['id' => 'absagen', 'name' => 'Online buchen und absagen', 'wert' => $aendern !== '' ? ErinnerungAnsicht::aendernWert($a) : '', 'inhalt' => $aendern],
         ];
     }
@@ -69,22 +193,61 @@ final class ZeitenAnsicht extends Ansicht {
         return $o === '' ? '' : '<div class="kal-mehrliste">' . ($titel !== '' ? '<h3>' . self::h($titel) . '</h3>' : '') . $o . '</div>';
     }
 
+    /** Zeit davor, Zeit danach und Takt */
+    private static function pausen(array $a): string {
+        $selbst = Terminarten::taktVonSelbst($a);
+        $zahl = static fn(string $feld, string $text): string => '<label class="kal-luft-zahl"><span>' . $text . '</span><input type="number" name="' . $feld . '" min="0" max="60" step="5" value="' . (int)$a[$feld] . '" required> Minuten</label>';
+        return '<div class="kal-pausen">' . $zahl('puffer_vor', 'Zeit davor') . $zahl('puffer_nach', 'Zeit danach')
+            . '<label class="kal-luft-zahl"><span>Ein Termin beginnt alle</span><input type="number" name="takt" min="5" max="' . Terminarten::DAUER_MAX . '" step="5" value="' . ($selbst ? '' : (int)$a['takt']) . '" placeholder="' . Terminarten::taktSelbst($a) . '"> Minuten <small class="muted">leer = von selbst</small></label></div>'
+            . '<div class="kal-probe" data-kal-probetext="puffer" aria-live="polite">' . self::pausenSatz($a) . '</div>';
+    }
+
+    /** „Fr 08:00–12:00: 8 Termine, 08:00, 08:30, 09:00 … Der Patient sieht nur den Beginn.“ */
+    private static function pausenSatz(array $a): string {
+        foreach (Terminarten::zeiten((string)$a['kennung']) as $t => $zeiten) if ($zeiten) {
+            $b = Zeitplan::beginne($a, [$zeiten[0]]);
+            return '<p>' . ucfirst($t) . ' ' . Zeit::zeitraeumeText([$zeiten[0]]) . ': <strong>' . self::n(count($b), 'Termin', 'Termine') . '</strong>' . ($b ? ', ' . implode(', ', array_map(Zeit::uhr(...), array_slice($b, 0, 3))) . (count($b) > 3 ? ' …' : '.') : '.') . ' Der Patient sieht nur den Beginn.</p>';
+        }
+        return '';
+    }
+
+    /** Drei Chips; darunter, was das an einem Tag heißt */
+    private static function knapp(array $a): string {
+        $wert = Besetzung::wert($a);
+        $tag = ''; $n = $halb = 0;
+        foreach (Terminarten::zeiten((string)$a['kennung']) as $t => $zeiten) if ($zeiten) {
+            $tag = Zeit::TAGE[$t]; $n = Zeitplan::zahl($a, [$zeiten]);
+            foreach ($zeiten as $z) foreach (Zeitplan::beginne($a, [$z]) as $m) if (!Besetzung::gestrichen($a, 50, $z[0], $m)) $halb++;
+            break;
+        }
+        $chips = $texte = '';
+        foreach (Besetzung::WAHL as $w => $text) {
+            $chips .= self::chip('radio', 'knapp', (string)$w, $text, $w === $wert, ' data-kal-knapp');
+            $satz = match ($w) { 100 => 'Es ändert sich nichts, auch wenn jemand fehlt.', 50 => 'Von ' . self::n($n, 'Zeit', 'Zeiten') . ' am ' . $tag . ' bleiben ' . $halb . '. Vergebene Termine bleiben.', default => 'An so einem Tag gibt es keine freien Zeiten. Vergebene Termine bleiben.' };
+            $texte .= '<span data-kal-knapp-text="' . $w . '"' . ($w === $wert ? '' : ' hidden') . '>' . self::h($satz) . '</span>';
+        }
+        return '<p>Fehlt jemand im Team, bleiben:</p><div class="vg-chips" role="group" aria-label="Welche Zeiten bleiben">' . $chips . '</div><p class="kal-probe">' . $texte . '</p><p class="muted">Sie stellen es am Tag selbst ein, mit „Unterbesetzt“ unter der Tagesliste.</p>';
+    }
+
     /** „Luft lassen“: Schalter mit Zahl, darunter gleich, welche Zeiten das wären. */
     private static function luft(array $a): string {
         $an = (int)$a['luft'];
+        $texte = '';
+        for ($n = Terminarten::LUFT_MIN; $n <= Terminarten::LUFT_MAX; $n++) if ($satz = self::luftSaetze(['luft' => $n] + $a)) $texte .= '<span data-kal-luft-text="' . $n . '"' . ($n === ($an ?: 5) ? '' : ' hidden') . '>' . implode('<br>', $satz) . '</span>';
+        return '<div class="kal-luft"><label class="check"><input type="checkbox" name="luft_an" value="1"' . ($an ? ' checked' : '') . '> Luft lassen</label><div class="kal-luft-innen"><label class="kal-luft-zahl">Nach je <input type="number" name="luft" min="' . Terminarten::LUFT_MIN . '" max="' . Terminarten::LUFT_MAX . '" value="' . ($an ?: 5) . '" aria-label="Zahl der Termine" data-kal-luft> Terminen eine Zeit frei lassen</label>'
+            . ($texte !== '' ? '<p>' . $texte . '</p>' : '') . '<p class="muted">Diese Zeiten schlägt der Kalender nie vor, und sie gehen nie online. Sie können sie jederzeit selbst vergeben.</p></div></div>';
+    }
+
+    /** Je Zeitraum ein Satz, welche Zeiten Luft wären (reiner Text). @return list<string> */
+    private static function luftSaetze(array $a): array {
         $raeume = [];
         foreach (Terminarten::zeiten((string)$a['kennung']) as $zeiten) foreach ($zeiten as [$von, $bis]) $raeume["$von-$bis"] = [$von, $bis];
-        $texte = '';
-        for ($n = Terminarten::LUFT_MIN; $n <= Terminarten::LUFT_MAX; $n++) {
-            $satz = [];
-            foreach (array_slice($raeume, 0, 4) as [$von, $bis]) {
-                $l = Frei::luftZeiten(['luft' => $n] + $a, $von, $bis);
-                $satz[] = Zeit::uhr($von) . '–' . Zeit::uhr($bis) . ' Uhr: ' . self::n($l['zahl'], 'Zeit', 'Zeiten') . ', ' . ($l['luft'] ? count($l['luft']) . ' davon Luft (' . implode(', ', $l['luft']) . ')' : 'keine Luft, dafür ist der Zeitraum zu kurz') . '.';
-            }
-            $texte .= '<span data-kal-luft-text="' . $n . '"' . ($n === ($an ?: 5) ? '' : ' hidden') . '>' . implode('<br>', $satz) . '</span>';
+        $o = [];
+        foreach (array_slice($raeume, 0, 4) as [$von, $bis]) {
+            $l = Frei::luftZeiten($a, $von, $bis);
+            $o[] = Zeit::uhr($von) . '–' . Zeit::uhr($bis) . ' Uhr: ' . self::n($l['zahl'], 'Zeit', 'Zeiten') . ', ' . ($l['luft'] ? count($l['luft']) . ' davon Luft (' . implode(', ', $l['luft']) . ')' : 'keine Luft, dafür ist der Zeitraum zu kurz') . '.';
         }
-        return '<div class="kal-luft"><label class="check"><input type="checkbox" name="luft_an" value="1"' . ($an ? ' checked' : '') . '> Luft lassen</label><div class="kal-luft-innen"><label class="kal-luft-zahl">Nach je <input type="number" name="luft" min="' . Terminarten::LUFT_MIN . '" max="' . Terminarten::LUFT_MAX . '" value="' . ($an ?: 5) . '" aria-label="Zahl der Termine" data-kal-luft> Terminen eine Zeit frei lassen</label>'
-            . ($raeume ? '<p>' . $texte . '</p>' : '') . '<p class="muted">Diese Zeiten schlägt der Kalender nie vor, und sie gehen nie online. Sie können sie jederzeit selbst vergeben.</p></div></div>';
+        return $o;
     }
 
     /** Name, Dauer und Hinweise; $dazu = weitere Felder darunter (fertiges HTML) */

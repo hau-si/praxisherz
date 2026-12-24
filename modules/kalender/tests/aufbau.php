@@ -13,19 +13,24 @@ foreach (glob(dirname(__DIR__) . '/src/*.php') as $f) $quellen[basename($f, '.ph
 // ---- In T2med gesperrt ----
 check(T2medSperre::offen() === [] && T2medSperre::hinweis() === '' && T2medSperre::bestaetigt('akut') === null && !T2medSperre::gilt('akut', '2027-01-12', 600, 605), 'noch keine Zeiten: nichts offen, nichts bestätigt');
 Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
-check(T2medSperre::offen() === [['art' => 'akut', 'name' => 'Akuttermin', 'zeiten' => 'Mo Di Do Fr 10:00–11:00, Mi 08:00–09:00']], json_encode(T2medSperre::offen(), JSON_UNESCAPED_UNICODE));
+check(T2medSperre::offen() === [['art' => 'akut', 'name' => 'Akuttermin', 'zeiten' => 'Mo Di Do Fr 10:00–11:00, Mi 08:00–09:00', 'wann' => '', 'was' => 'Mo Di Do Fr 10:00–11:00, Mi 08:00–09:00', 'satz' => 'Akuttermin, Mo Di Do Fr 10:00–11:00, Mi 08:00–09:00', 'kennung' => T2medSperre::offen()[0]['kennung'], 'pruef' => T2medSperre::offen()[0]['pruef']]]
+    && T2medSperre::hinweis() === 'Bitte in T2med sperren: Akuttermin, Mo Di Do Fr 10:00–11:00, Mi 08:00–09:00.', json_encode(T2medSperre::offen(), JSON_UNESCAPED_UNICODE));
 T2medSperre::bestaetigen('akut', 'Carla');
 check(T2medSperre::hinweis() === '' && T2medSperre::bestaetigt('akut') === ['name' => 'Carla', 'zeit' => Zeit::jetzt()] && T2medSperre::unbestaetigt('akut') === '', 'der Haken erledigt auch den Hinweis, wenn nur diese Terminart Zeiten hat');
 check(T2medSperre::gilt('akut', '2027-01-12', 600, 605) && T2medSperre::gilt('akut', '2027-01-13', 535, 540) && !T2medSperre::gilt('akut', '2027-01-13', 535, 545) && !T2medSperre::gilt('akut', '2027-01-16', 600, 605), 'gilt je Wochentag und nur ganz innerhalb');
 $b = Terminarten::speichern($k, '', ['name' => 'Blutabnahme', 'dauer' => '10']);
 Terminarten::zeitenSpeichern($k, $b, ['di' => '8-9']);
 T2medSperre::bestaetigen('akut', 'Carla');
-check(count(T2medSperre::offen()) === 2 && !T2medSperre::gilt($b, '2027-01-12', 480, 490), 'zwei Terminarten mit Zeiten: Der Haken der einen erledigt den Hinweis nicht');
-T2medSperre::bestaetigen();
-check(T2medSperre::offen() === [], 'Knopf „Erledigt“');
+check(array_column(T2medSperre::offen(), 'art') === [$b] && T2medSperre::gilt('akut', '2027-01-12', 600, 605) && !T2medSperre::gilt($b, '2027-01-12', 480, 490), 'zwei Terminarten mit Zeiten: Der Haken der einen erledigt den Hinweis der anderen nicht');
+// Der Knopf bestätigt genau, was dastand: Hat sich inzwischen etwas geändert, geschieht nichts
+$posten = array_map(static fn(array $p): string => $p['kennung'] . ':' . $p['pruef'], T2medSperre::offen());
+Terminarten::zeitenSpeichern($k, $b, ['di' => '8-9:30']);
+check(scheitert(fn() => T2medSperre::bestaetigenPosten($posten, 'Carla', []), InvalidArgumentException::class, 'geändert') === 'Die Zeiten haben sich geändert, bitte noch einmal ansehen.' && scheitert(fn() => T2medSperre::bestaetigenPosten([], 'Carla', []), InvalidArgumentException::class, 'leer') !== '' && count(T2medSperre::offen()) === 1, 'alter Stand bestätigt nichts');
+Aktionen::tun($k, ['aktion' => 't2med-gesperrt', 'posten' => array_map(static fn(array $p): string => $p['kennung'] . ':' . $p['pruef'], T2medSperre::offen())], 'carla', 'Carla');
+check(T2medSperre::offen() === [] && T2medSperre::gilt($b, '2027-01-12', 480, 570) && T2medSperre::bestaetigt($b)['name'] === 'Carla', 'Knopf „In T2med gesperrt“');
 Terminarten::zeitenSpeichern($k, $b, []); Terminarten::zeitenSpeichern($k, 'akut', []);
-check(str_starts_with(T2medSperre::hinweis(), 'Es gibt keine Terminzeiten mehr.'), 'alle Zeiten weg: dort wieder freigeben');
-foreach ($quellen as $name => $text) check($name === 'T2medSperre' || !preg_match('/online_haken|t2med_sperren/', $text), "$name liest die Bestätigungen selbst statt über T2medSperre");
+check(T2medSperre::hinweis() === '', 'alle Zeiten weg: nichts zu tun, eine zu lange Sperre in T2med schadet nicht');
+foreach ($quellen as $name => $text) check($name === 'UmstellungZeiten' ? preg_match('/online_haken|t2med_sperren/', $text) === 1 : !preg_match($name === 'T2medSperre' ? '/online_haken|t2med_sperren/' : '/online_haken|t2med_sperren|t2med_gesperrt/', $text), "$name liest die Bestätigungen selbst statt über T2medSperre");
 
 // ---- Aktionen: jede an einer Stelle, jede mit einem Recht aus module.toml, jeder Knopf mit einer bekannten Aktion ----
 preg_match_all('/^id = "([a-z_]+)"/m', substr($toml = (string)file_get_contents(dirname(__DIR__) . '/module.toml'), (int)strpos($toml, '[[rights]]')), $x);
@@ -81,7 +86,7 @@ $nr = static fn(string $kennung): int => (int)Terminarten::eine($kennung)['nr'];
 check($nr('akut') === 1 && $nr($b) === 2, 'der Reihe nach');
 $c = Terminarten::speichern($k, '', ['name' => 'Impfung', 'dauer' => '5']); Terminarten::speichern($k, $c, ['name' => 'Impfungen']);
 check($nr($c) === 3, 'Ändern behält die Nummer');
-Speicher::tun('DELETE FROM bedarf WHERE terminart = ?', [$c]); Speicher::tun('DELETE FROM terminarten WHERE kennung = ?', [$c]);
+Speicher::tun('DELETE FROM bedarf WHERE terminart = ?', [$c]); Speicher::tun('DELETE FROM zeitplaene WHERE terminart = ?', [$c]); Speicher::tun('DELETE FROM terminarten WHERE kennung = ?', [$c]);
 check($nr(Terminarten::speichern($k, '', ['name' => 'Impfung', 'dauer' => '5'])) === 4, 'die Nummer einer gelöschten Terminart kommt nicht wieder');
 Speicher::setzen('terminart_nr', '60');
 check([$nr(Terminarten::speichern($k, '', ['name' => 'A', 'dauer' => '5'])), $nr(Terminarten::speichern($k, '', ['name' => 'B', 'dauer' => '5'])), $nr(Terminarten::speichern($k, '', ['name' => 'C', 'dauer' => '5']))] === [61, 64, 65], '62 und 63 ausgelassen, danach geht es weiter');

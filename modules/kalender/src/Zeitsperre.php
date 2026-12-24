@@ -51,9 +51,9 @@ final class Zeitsperre {
 
     /**
      * Angaben des Formulars prüfen: tag, von und bis („10:20“), wie (einmal | woche), bis_tag (nur bei „jede Woche“, leer = ohne Ende), grund.
-     * @return array{tag:string, von:int, bis:int, woche:bool, bis_tag:string, grund:string}
+     * $paket = Oeffnung::paket(): Rund um den Urlaub gelten vielleicht andere Zeiten. @return array{tag:string, von:int, bis:int, woche:bool, bis_tag:string, grund:string}
      */
-    public static function pruefen(array $in): array {
+    public static function pruefen(array $in, array $paket = []): array {
         $tag = Zeit::tag($in['tag'] ?? null) ?? throw new \InvalidArgumentException('Bitte den Tag angeben.');
         $minute = static fn(mixed $u): ?int => is_string($u) && preg_match('/^([01]?\d|2[0-4])(?:[:.]([0-5]\d))?$/D', trim($u), $m) && (int)$m[1] * 60 + (int)($m[2] ?? 0) <= 1440 ? (int)$m[1] * 60 + (int)($m[2] ?? 0) : null;
         $von = $minute($in['von'] ?? null); $bis = $minute($in['bis'] ?? null);
@@ -70,14 +70,14 @@ final class Zeitsperre {
         $grund = is_string($in['grund'] ?? null) ? mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $in['grund'])), 0, self::GRUND_MAX) : '';
         // Wo es keine Terminzeiten gibt, wäre die Sperre wirkungslos: eher ein Tippfehler
         $zeiten = [];
-        foreach (Terminarten::liste() as $a) foreach (Terminarten::zeiten((string)$a['kennung'])[array_keys(Zeit::TAGE)[Zeit::wochentag($tag) - 1]] as $z) $zeiten[Zeit::zeitraeumeText([$z])] = $z;
+        foreach (Terminarten::liste() as $a) foreach ([...array_map(static fn(array $f): array => [$f['von'], $f['bis']], Zeitplan::fenster((string)$a['kennung'], $tag, $paket)), ...($woche ? Zeitplan::woche((string)$a['kennung'], $tag)[array_keys(Zeit::TAGE)[Zeit::wochentag($tag) - 1]] : [])] as $z) $zeiten[Zeit::zeitraeumeText([$z])] = $z;
         if (!array_filter($zeiten, static fn(array $z): bool => $von < $z[1] && $bis > $z[0])) throw new \InvalidArgumentException($zeiten ? 'In dieser Zeit gibt es keine Termine. Terminzeiten am ' . Zeit::kurz($tag) . ' ' . implode(', ', array_keys($zeiten)) . '.' : 'An diesem Tag gibt es keine Terminzeiten.');
         return ['tag' => $tag, 'von' => $von, 'bis' => $bis, 'woche' => $woche, 'bis_tag' => $woche ? $ende : $tag, 'grund' => $grund];
     }
 
     /** Sperren. Steht dieselbe Sperre schon da (zwei klicken, oder einer zweimal), entsteht keine zweite. @return array{id:int, neu:bool} */
-    public static function setzen(array $in, string $wer): array {
-        $s = self::pruefen($in);
+    public static function setzen(array $in, string $wer, array $paket = []): array {
+        $s = self::pruefen($in, $paket);
         return Speicher::schreiben(static function () use ($s, $wer): array {
             $w = [Zeit::wochentag($s['tag']), (int)$s['woche'], $s['tag'], $s['bis_tag'], $s['von'], $s['bis']];
             // Sperrt an diesem Tag schon eine andere die ganze Zeit, brächte eine zweite nur, dass man später zwei freigeben muss
@@ -122,8 +122,8 @@ final class Zeitsperre {
     }
 
     /** Vor dem Sperren sagen, was darin liegt: „2 Termine liegen darin und bleiben: 10:20, 10:30.“ '' = nichts. */
-    public static function vorschau(array $in): string {
-        $s = self::pruefen($in);
+    public static function vorschau(array $in, array $paket = []): string {
+        $s = self::pruefen($in, $paket);
         $o = [];
         $ende = $s['bis_tag'] === '' ? '9999-12-31' : $s['bis_tag'];
         $da = array_values(array_filter(Speicher::zeilen("SELECT tag, beginn, ende FROM termine WHERE tag BETWEEN ? AND ? AND ende > CAST(? AS INTEGER) AND stand IN ('halten', 'vorgemerkt', 'gebucht', 'da') ORDER BY beginn, id", [$s['tag'], min($ende, Zeit::plus($s['tag'], self::VORSCHAU)), Zeit::jetzt()]),

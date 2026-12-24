@@ -57,11 +57,6 @@ namespace PraxisherzKalender {
             public static function loeschen(): void { Gerufen::$l[] = ['erinnerung']; }
             public static function hinweise(\PraxisherzModul $k, string $base): array { return [['titel' => 'Erinnerungen', 'text' => 'x', 'link' => $base . '/']]; }
         }
-        final class Kalendertage { public static function merken(array $paket): void { Gerufen::$l[] = ['tage', isset($paket['woche'])]; } }
-        final class Zeitplaene {
-            public static function __callStatic(string $n, array $a): mixed { return null; }
-            public static function aufraeumen(\PraxisherzModul $k): void { Gerufen::$l[] = ['plaene']; }
-        }
         final class Verschieben {
             public static bool $an = false; public static ?int $termin = null;
             public static function __callStatic(string $n, array $a): mixed { return null; }
@@ -122,8 +117,10 @@ namespace {
     check(VergebenAnsicht::auskunft($k, MAX, '', 'akut')['erinnerung'] === 'Mustermannakut0', 'Antwort auf die Wahl des Patienten');
 
     // ---- Pflege, Hinweise, Löschfristen, Terminart ----
+    // Urlaub aus Öffnungszeiten und alte Zeilen der Terminzeiten räumt der Kalender selbst auf (Kalendertage::merken, Zeitplaene::aufraeumen)
+    Speicher::tun("INSERT INTO praxisurlaube(ereignis, von, bis) VALUES('alt', '2026-08-03', '2026-08-14')"); Speicher::tun("INSERT INTO zeitplaene(terminart, regel, ab) VALUES('akut', 'tag', '2026-08-20')");
     Gerufen::hol(); Pflege::lauf($k);
-    check(Gerufen::hol() === [['abgleichen'], ['tage', true], ['plaene'], ['erinnerung'], ['zaehler']], 'stündliche Pflege');
+    check(Gerufen::hol() === [['abgleichen'], ['erinnerung'], ['zaehler']] && Speicher::zahl('SELECT COUNT(*) FROM praxisurlaube') === 0 && Speicher::zahl("SELECT COUNT(*) FROM zeitplaene WHERE regel = 'tag'") === 0, 'stündliche Pflege');
     check(in_array('Erinnerungen', array_column(Hinweise::liste($k, Ansicht::$r, '/kalender'), 'titel'), true), 'Zeile für Seitenleiste und Startseite');
     check(str_contains(json_encode(Auskunft::sammeln(), JSON_UNESCAPED_UNICODE), '12 Monaten'), 'Löschfristen der Basis');
     Gerufen::hol(); $t = Terminarten::speichern($k, '', ['name' => 'Blutabnahme', 'dauer' => '10', 'vorbereitung' => 'Nüchtern']); Terminarten::speichern($k, $t, ['luft' => '0']);

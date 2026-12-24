@@ -9,7 +9,7 @@ namespace PraxisherzKalender;
 final class Aktionen {
     /** Aktion → nötiges Recht */
     public const RECHTE = ['vergeben' => 'kalender', 'verlegen' => 'kalender', 'absagen' => 'kalender', 'zurueckholen' => 'kalender', 'stand' => 'kalender', 'stand-zurueck' => 'kalender', 'angaben' => 'kalender', 'sms' => 'kalender', 'zettel' => 'kalender', 'rueckgaengig' => 'kalender', 'tag-sperren' => 'kalender', 'tag-freigeben' => 'kalender', 'zeit-sperren' => 'kalender', 'zeit-freigeben' => 'kalender',
-        'alle-absagen' => 'absagen_alle', 'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen', 't2med-erledigt' => 'einstellen',
+        'alle-absagen' => 'absagen_alle', 'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen',
         'verzug' => 'kalender', 'verzug-sms' => 'kalender', 'online-anhalten' => 'kalender', 'online-weiter' => 'kalender', 'klaeren-erledigt' => 'kalender', 'klaeren-frei' => 'kalender', 'online-speichern' => 'einstellen', 'online-geprueft' => 'einstellen', 'schalter' => 'einstellen', 'online-zuruecknehmen' => 'einstellen', 'woerter-ergaenzen' => 'einstellen', 'woerter-entfernen' => 'einstellen'];
 
     /**
@@ -40,7 +40,6 @@ final class Aktionen {
         $aktion = is_string($in['aktion'] ?? null) ? $in['aktion'] : '';
         if (self::recht($aktion) === '') throw new \InvalidArgumentException('Unbekannte Aktion.');
         if (!$k->recht(self::recht($aktion))) throw new \InvalidArgumentException('Dafür fehlt das Recht.');
-        // Vor dem switch: Dessen default gehört zu „In T2med gesperrt“
         if (($c = self::eigene($aktion)) !== null) return $c::tun($k, $in, $login, $wer);
         $id = is_scalar($in['id'] ?? null) ? (int)$in['id'] : 0;
         $text = static fn(string $f): string => is_string($in[$f] ?? null) ? $in[$f] : '';
@@ -84,7 +83,7 @@ final class Aktionen {
                 Tagessperre::setzen($am, $aktion === 'tag-sperren', $wer);
                 return [$aktion === 'tag-sperren' ? 'Der Tag ist für neue Termine gesperrt.' : 'Der Tag ist wieder offen für neue Termine.', '/?tag=' . $am];
             case 'zeit-sperren':
-                $s = Zeitsperre::setzen($in, $wer);
+                $s = Zeitsperre::setzen($in, $wer, Oeffnung::paket($k));
                 if ($s['neu']) Rueckgaengig::merken($login, 'zeit-sperren', [], [], '', $s['id']);
                 return [$s['neu'] ? 'Zeit gesperrt.' : 'Diese Zeit ist schon gesperrt.', $seite((string)Zeit::tag($in['tag'] ?? null))];
             case 'zeit-freigeben':
@@ -109,7 +108,7 @@ final class Aktionen {
                 $a = Terminarten::speichern($k, $text('art'), array_diff_key($in, ['aktion' => 1, 'art' => 1])); return ['Terminart gespeichert. Vergebene Termine behalten Uhrzeit und Länge.', self::artSeite($a, $in)];
             case 'zeiten-speichern':
                 $h = trim($text('hoechstens'));
-                Terminarten::zeitenSpeichern($k, $text('art'), is_array($in['zeit'] ?? null) ? $in['zeit'] : [], $h === '' ? null : (ctype_digit($h) ? (int)$h : 0));
+                Terminarten::zeitenSpeichern($k, $text('art'), is_array($in['zeit'] ?? null) ? $in['zeit'] : [], $h === '' ? null : (ctype_digit($h) ? (int)$h : 0), $wer);
                 return ['Zeiten gespeichert.' . (($n = count(Termine::klaeren($k))) ? ' Bitte klären: ' . $n . ' vergebene Termine passen nicht mehr dazu.' : ''), self::artSeite($text('art'), $in)];
             case 'anlass-speichern':
                 $a = Terminarten::anliegenSpeichern($id, $in);
@@ -140,8 +139,8 @@ final class Aktionen {
                 $n = $aktion === 'woerter-ergaenzen' ? Woerter::ergaenzen($text('liste'), $text('woerter'), $wer) : Woerter::entfernen($text('liste'), $text('wort'), $wer);
                 Online::schritt($k);
                 return [$n > 0 ? ($n === 1 ? 'Ein Wort ergänzt.' : $n . ' Wörter ergänzt.') : ($n < 0 ? 'Wort entfernt.' : 'Das steht schon in der Liste.'), '/einstellungen#woerter'];
-            default: T2medSperre::bestaetigen(); return ['Erledigt.', '/einstellungen#zeiten'];
         }
+        throw new \InvalidArgumentException('Unbekannte Aktion.');
     }
 
     /** Einstellungen dieser Terminart; kam das Formular aus einer Zeile unter „Mehr zu dieser Terminart“ (Feld mehr), steht sie wieder offen da. */
@@ -160,6 +159,7 @@ final class Aktionen {
         if ($f('aktion') === 'zeit-freigeben' && $f('seite') !== '') return $f('seite') === 'woche' ? '/woche?tag=' . (Zeit::tag($f('von_tag')) ?? Zeit::heute()) : '/einstellungen#gesperrt';
         $belegt = $e instanceof Belegt ? $e : null;
         if ($f('aktion') === 'zurueckholen' && $belegt && $id) return '/?tag=' . (Zeit::tag($f('von_tag')) ?? Zeit::heute()) . '&nochmal=' . $id;
+        if ($f('aktion') === 'zeiten-speichern' && ctype_digit($f('zeile')) && preg_match('/^[a-z0-9]{1,30}$/D', $f('art'))) return '/einstellungen?art=' . $f('art') . '&zeile=' . $f('zeile') . '#zeile';
         if (in_array($f('aktion'), ['art-speichern', 'zeiten-speichern'], true) && preg_match('/^[a-z0-9]{1,30}$/D', $f('art'))) return self::artSeite($f('art'), $in);
         if ($f('aktion') === 'art-speichern') return '/einstellungen?art=neu#zeiten';
         if (str_starts_with($f('aktion'), 'online-') && $f('von_tag') === '') return '/einstellungen#online';

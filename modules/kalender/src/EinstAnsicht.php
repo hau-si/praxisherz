@@ -7,12 +7,12 @@ namespace PraxisherzKalender;
  * Kein Teil des Moduls legt weitere Bereiche an.
  */
 final class EinstAnsicht extends Ansicht {
-    /** $wahl = Kennung der gezeigten Terminart, „neu“ = neue anlegen; $mehr = offene Zeile unter „Mehr zu dieser Terminart“ */
-    public static function seite(\PraxisherzModul $k, string $wahl, string $mehr = ''): string {
+    /** $wahl = Kennung der gezeigten Terminart, „neu“ = neue anlegen; $mehr = offene Zeile unter „Mehr zu dieser Terminart“; $zeile = Zeile unter „Wann?“, die gerade bearbeitet wird; $neu = „wahl“ oder die Art der neuen Zeile */
+    public static function seite(\PraxisherzModul $k, string $wahl, string $mehr = '', int $zeile = 0, string $neu = ''): string {
         $arten = Terminarten::liste(false);
         $erinnern = ErinnerungAnsicht::fold($k);
         return '<div data-einst>'
-            . self::bereich('<details class="fold" id="zeiten" data-symbol="kalender" open><summary><h2>Terminzeiten</h2>', ZeitenAnsicht::bereich($k, $arten, $wahl, $mehr))
+            . self::bereich('<details class="fold" id="zeiten" data-symbol="kalender" open><summary><h2>Terminzeiten</h2>', ZeitenAnsicht::bereich($k, $arten, $wahl, $mehr, $zeile, $neu))
             . self::bereich('<details class="fold" id="online" data-symbol="bildschirm"><summary><h2>Online buchen</h2>', EinstOnline::bereich($k, $mehr))
             . self::bereich($erinnern === '' ? '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>SMS an Patienten</h2>' : '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>Erinnerung und SMS</h2>', self::nachrichten($k, $erinnern))
             . self::bereich('<details class="fold" id="anlaesse" data-symbol="liste"><summary><h2>Anlässe</h2>', EinstWoerter::anlaesse($arten))

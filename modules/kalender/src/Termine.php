@@ -21,7 +21,7 @@ final class Termine {
 
     /**
      * Termin vergeben. $in: terminart, beginn (Unix) oder tag + uhr („10:05“), patient {nummer, vorname, nachname, geburtsdatum}, handy, Angaben (siehe Angaben::pruefen),
-     * einschieben (bewusst auch außerhalb der Terminzeiten oder doppelt), mehr (bewusst über die Höchstzahl), kennung (32 Hex aus dem Formular: derselbe Klick zweimal
+     * einschieben (bewusst auch außerhalb der Terminzeiten oder doppelt), mehr (bewusst trotz Rückfrage: unterbesetzt, Luft oder Höchstzahl), kennung (32 Hex aus dem Formular: derselbe Klick zweimal
      * ergibt nur einen Termin), quelle (Vorgabe team), au_fragen (AU gewünscht, Tage nicht bekannt),
      * schon (die Seite hat seine anderen Termine gezeigt). Wirft Belegt oder InvalidArgumentException.
      * @return array{id:int, neu:bool, hinweise:list<string>}
@@ -275,7 +275,7 @@ final class Termine {
             foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?', 'UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
             foreach (['termin_anliegen', 'erinnerungen'] as $tabelle) Speicher::tun("DELETE FROM $tabelle WHERE termin = ?", [$neu]);
             Speicher::tun('DELETE FROM termine WHERE id = ?', [$neu]);
-            self::wiederBelegen($alt);
+            self::wiederBelegen($k, $alt);
             Speicher::tun("UPDATE termine SET stand = 'gebucht', fassung = ? WHERE id = ?", [(int)$t['fassung'] + 1, $alt['id']]);
             Speicher::verlauf($k, (int)$alt['id'], (int)$alt['person'], 'verlegen zurückgenommen', $wer);
             return (int)$alt['id'];
@@ -299,25 +299,20 @@ final class Termine {
             $t = Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$id]);
             if (!$t || $t['stand'] !== 'abgesagt') throw new \InvalidArgumentException('Dieser Termin ist nicht abgesagt.');
             if ((int)$t['ende'] <= Zeit::jetzt() && $t['tag'] < Zeit::heute()) throw new \InvalidArgumentException('Dieser Termin ist schon vorbei.');
-            self::wiederBelegen($t, $einschieben);
+            self::wiederBelegen($k, $t, $einschieben);
             Speicher::tun("UPDATE termine SET stand = 'gebucht', eingeschoben = MAX(eingeschoben, CAST(? AS INTEGER)), fassung = fassung + 1, vereinbart = CASE WHEN CAST(? AS INTEGER) THEN CAST(? AS INTEGER) ELSE vereinbart END WHERE id = ?", [(int)$einschieben, (int)$neu, Zeit::jetzt(), $id]);
             Speicher::verlauf($k, $id, (int)$t['person'], 'zurückgeholt', $wer);
         });
     }
 
     /** Einen früheren Termin wieder auf genau seine Zeit und Länge legen (auch wenn sich die Dauer der Terminart inzwischen geändert hat). */
-    private static function wiederBelegen(array $t, bool $einschieben = false): void {
+    private static function wiederBelegen(\PraxisherzModul $k, array $t, bool $einschieben = false): void {
         $art = Terminarten::eine((string)$t['terminart']) ?? [];
         $einschieben = $einschieben || (int)$t['eingeschoben'] === 1;
         $bedarf = Frei::bedarf((string)$t['terminart']);
         $wo = Frei::ressourcen($bedarf, Frei::belegt((string)$t['tag']), (int)$t['beginn'], (int)$t['ende'], $art) ?? ($einschieben ? array_map(static fn(array $w): array => [$w[0][0], 0], array_values($bedarf)) : null);
         if (!$wo) throw new Belegt('Die Zeit ' . Zeit::kurz((string)$t['tag']) . ', ' . Zeit::uhrVon((int)$t['beginn']) . ' Uhr ist inzwischen vergeben.');
-        $fenster = 0;
-        if (!$einschieben) {
-            $m = Zeit::minuteVon((int)$t['beginn']);
-            $fenster = (int)(Speicher::zeile('SELECT f.id FROM fenster f JOIN fenster_arten a ON a.fenster = f.id WHERE f.muster = ? AND a.terminart = ? AND f.wochentag = ? AND f.von <= ? AND f.bis > ?',
-                [Terminarten::MUSTER, $t['terminart'], Zeit::wochentag((string)$t['tag']), $m, $m])['id'] ?? 0);
-        }
+        $fenster = $einschieben ? 0 : Zeitplan::fensterAn((string)$t['terminart'], (string)$t['tag'], Zeit::minuteVon((int)$t['beginn']), Oeffnung::paket($k));
         self::belegen((int)$t['id'], $art, ['beginn' => (int)$t['beginn'], 'ende' => (int)$t['ende'], 'eingeschoben' => $einschieben, 'fenster' => $fenster, 'ressourcen' => $wo]);
     }
 
@@ -443,16 +438,13 @@ final class Termine {
      */
     public static function klaeren(\PraxisherzModul $k): array {
         $paket = Oeffnung::paket($k);
-        $o = $lagen = $zeiten = [];
+        $o = $lagen = [];
         foreach (Speicher::zeilen("SELECT id, terminart, tag, beginn, ende, eingeschoben, daten FROM termine WHERE stand IN ('vorgemerkt', 'gebucht') AND ende > ? ORDER BY beginn", [Zeit::jetzt()]) as $t) {
             $tag = (string)$t['tag'];
             $von = Zeit::minuteVon((int)$t['beginn']); $bis = $von + intdiv((int)$t['ende'] - (int)$t['beginn'], 60);
             $grund = Oeffnung::grund($lagen[$tag] ??= Oeffnung::tag($paket, $tag), $von, $bis);
             if ((int)$t['eingeschoben']) { if ($grund !== '' && $grund === (self::auf($k, (string)$t['daten'])['trotz'] ?? '')) $grund = ''; }
-            elseif ($grund === '') {
-                $f = ($zeiten[$t['terminart']] ??= Terminarten::zeiten((string)$t['terminart']))[array_keys(Zeit::TAGE)[Zeit::wochentag($tag) - 1]];
-                if (!array_filter($f, static fn(array $x): bool => $von >= $x[0] && $von < $x[1])) $grund = 'Nicht mehr in den Terminzeiten';
-            }
+            elseif ($grund === '' && !Zeitplan::erlaubt($t, $paket)) $grund = 'Nicht mehr in den Terminzeiten';
             if ($grund !== '') $o[] = ['id' => (int)$t['id'], 'tag' => $tag, 'uhr' => Zeit::uhr($von), 'grund' => $grund];
         }
         return $o;

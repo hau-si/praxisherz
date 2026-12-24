@@ -31,7 +31,14 @@ final class Oeffnung {
             if (!$stunden) { $o['zu'] = $titel; continue; }
             foreach ($stunden as [$von, $bis]) $o['sperren'][] = [$von, $bis, $titel];
         }
-        foreach (is_array($paket['feiertage']['tage'] ?? null) ? $paket['feiertage']['tage'] : [] as $f) if (is_array($f) && ($f['datum'] ?? '') === $tag) $o['zu'] = $text($f['name'] ?? null, 'Feiertag');
+        if (($f = self::feiertag($paket, $tag)) !== null) $o['zu'] = $text($f['name'] ?? null, 'Feiertag');
+        return $o;
+    }
+
+    /** Feiertag aus dem Paket, null = keiner. @return array<string,mixed>|null */
+    public static function feiertag(array $paket, string $tag): ?array {
+        $o = null;
+        foreach (is_array($paket['feiertage']['tage'] ?? null) ? $paket['feiertage']['tage'] : [] as $f) if (is_array($f) && ($f['datum'] ?? '') === $tag) $o = $f;
         return $o;
     }
 

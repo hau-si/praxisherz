@@ -269,7 +269,7 @@ Tagessperre::setzen('2027-01-13', false, 'x');
 bote(); Online::schritt($k);
 Terminarten::zeitenSpeichern($k, 'akut', ['mi' => '8-9:30'] + WOCHE);
 Zeit::$jetzt = uhr('2027-01-12', '09:31'); bote(); Online::schritt($k);
-check(max(angebot('2027-01-13')) === '08:45' && T2medSperre::unbestaetigt('akut') === 'Mittwoch 08:00–09:30', 'neue Zeiten erst nach dem Haken: ' . T2medSperre::unbestaetigt('akut') . ' ' . implode(' ', angebot('2027-01-13')));
+check(max(angebot('2027-01-13')) === '08:45' && T2medSperre::unbestaetigt('akut') === 'Mi 08:00–09:30', 'neue Zeiten erst nach dem Haken: ' . T2medSperre::unbestaetigt('akut') . ' ' . implode(' ', angebot('2027-01-13')));
 Online::speichern($k, 'akut', $ein, 'Dr. Beispiel');
 check(max(angebot('2027-01-13')) === '09:25' && T2medSperre::unbestaetigt('akut') === '', 'bestätigt: gleich dabei');
 Terminarten::zeitenSpeichern($k, 'akut', WOCHE, 6);
@@ -326,7 +326,9 @@ foreach (array_slice(angebot('2027-01-13'), 0, 3) as $i => $uhr) {
 check($bild === [[], [], ['viele']], 'der dritte Name mit derselben Nummer steht unter „Bitte klären“: ' . json_encode($bild));
 
 // ---- Datenbank der veröffentlichten Fassung 4: online eingeschaltet, eine Buchung verlegt und wieder verlegt, eine SMS wartet
-const RUECKBAU = 'DROP TABLE erinnerungen; DROP INDEX terminarten_nr; ALTER TABLE termine DROP COLUMN vereinbart; ALTER TABLE terminarten DROP COLUMN nr; ALTER TABLE terminarten DROP COLUMN verschieben; ALTER TABLE terminarten DROP COLUMN vorbereitung_link;
+const RUECKBAU = 'DROP INDEX fenster_plan; DROP TABLE reserve_fuer; DROP TABLE t2med_gesperrt; DROP TABLE praxisurlaube; ALTER TABLE fenster DROP COLUMN plan; DROP TABLE zeitplaene;
+    ALTER TABLE terminarten DROP COLUMN max_tag; ALTER TABLE terminarten DROP COLUMN max_woche; ALTER TABLE terminarten DROP COLUMN reserve_tage; ALTER TABLE termine DROP COLUMN reserve; ALTER TABLE tage DROP COLUMN besetzung_wer; ALTER TABLE zeitsperren DROP COLUMN ressource;
+    DROP TABLE erinnerungen; DROP INDEX terminarten_nr; ALTER TABLE termine DROP COLUMN vereinbart; ALTER TABLE terminarten DROP COLUMN nr; ALTER TABLE terminarten DROP COLUMN verschieben; ALTER TABLE terminarten DROP COLUMN vorbereitung_link;
     DROP TABLE zeitsperren_aus; DROP TABLE zeitsperren; DROP TABLE verzug_info; ALTER TABLE rueck DROP COLUMN sperre; ALTER TABLE terminarten DROP COLUMN luft; ALTER TABLE terminarten DROP COLUMN freigabe; ALTER TABLE terminarten DROP COLUMN freigabe_uhr;
     ALTER TABLE tage DROP COLUMN verzug; ALTER TABLE tage DROP COLUMN verzug_seit; ALTER TABLE tage DROP COLUMN verzug_wer; ALTER TABLE termine DROP COLUMN link_kennung; PRAGMA user_version = 4';
 $t = Speicher::zeile("SELECT id FROM termine WHERE link_hash IS NOT NULL AND stand = 'gebucht' ORDER BY id DESC LIMIT 1")['id'];

@@ -110,7 +110,7 @@ class Ansicht {
 
     /** Gibt es irgendeine Terminart mit Zeiten? */
     protected static function mitZeiten(): bool {
-        foreach (Terminarten::liste() as $a) if (array_filter(Terminarten::zeiten((string)$a['kennung']))) return true;
+        foreach (Terminarten::liste() as $a) if (Zeitplan::hatZeiten((string)$a['kennung'])) return true;
         return false;
     }
 

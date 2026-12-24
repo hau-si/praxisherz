@@ -266,9 +266,12 @@ fi
 if gruppe module; then
 step 'Modul Kalender (modules/kalender/tests)'
 php modules/kalender/tests/termine.php
+php modules/kalender/tests/zeitplan.php
+php modules/kalender/tests/zeitplan_online.php
 php modules/kalender/tests/gleichzeitig.php
 php modules/kalender/tests/sms.php
 php modules/kalender/tests/seiten.php
+php modules/kalender/tests/zeiten_seiten.php
 php modules/kalender/tests/wunsch.php
 php modules/kalender/tests/anliegen.php
 php modules/kalender/tests/online.php
