@@ -34,7 +34,8 @@ final class Kalendertermin {
     public static function ausStand(mixed $t): ?array {
         if (!is_array($t) || !is_int($t['termin'] ?? null) || !is_int($t['fassung'] ?? null) || !is_int($t['beginn'] ?? null) || !in_array($t['stand'] ?? '', self::STAENDE, true)) return null;
         return ['termin' => $t['termin'], 'fassung' => $t['fassung'], 'beginn' => $t['beginn'], 'stand' => $t['stand'], 'sms' => in_array($t['sms'] ?? '', self::SMS, true) ? $t['sms'] : 'keine', 'wer' => (string)($t['wer'] ?? ''),
-            'zeit' => (int)($t['zeit'] ?? 0), 'fuer' => (string)($t['fuer'] ?? ''), 'getan' => is_array($t['getan'] ?? null) ? $t['getan'] : null];
+            'zeit' => (int)($t['zeit'] ?? 0), 'fuer' => (string)($t['fuer'] ?? ''), 'getan' => is_array($t['getan'] ?? null) ? $t['getan'] : null,
+            'still' => ($t['still'] ?? false) === true && !in_array($t['stand'], self::LEBT, true)];
     }
 
     /** Der Termin, der gilt, sonst null (abgesagt, zurückgenommen, keiner). */

@@ -151,10 +151,10 @@ final class FertigAnsicht extends Ansicht {
         $gilt = Kalendertermin::gilt($v['stand']) !== null;
         $vorbei = $t['beginn'] <= time();
         $offen = ($v['ort'] ?? '') === 'offen';
-        $text = !$gilt ? ' abgesagt' . ($t['wer'] !== '' ? ' von ' . $t['wer'] : '') . '.' : ($t['stand'] === 'verlegt' ? ' (verlegt)' : '') . match (true) {
+        $text = $t['still'] ? ' entfällt, wird im Kalender geklärt.' : (!$gilt ? ' abgesagt' . ($t['wer'] !== '' ? ' von ' . $t['wer'] : '') . '.' : ($t['stand'] === 'verlegt' ? ' (verlegt)' : '') . match (true) {
             $t['sms'] === 'wartet' => ' Die SMS wird gleich verschickt.', $t['sms'] === 'gesendet' => ' Der Patient hat eine SMS bekommen.', $vorbei => '',
             $t['sms'] === 'fehler' => ' Die SMS kam nicht an den Versand. Bitte anrufen.', $offen => ' steht. Der Patient weiß es noch nicht.', default => '',
-        };
+        });
         $wem = Kalendertermin::andere(tf_modul(), $t, $patient);
         $schlecht = $gilt && !$vorbei && ($t['sms'] === 'fehler' || ($offen && $t['sms'] === 'keine'));
         return '<div class="tf-anruf-zeile tf-tz' . ($schlecht ? '' : ' gut') . '" id="tf-kalendertermin">' . self::sym('kalender') . '<span><strong>Termin ' . $h(Kalendertermin::wann($t['beginn'])) . '</strong>' . $h($text)
@@ -174,12 +174,14 @@ final class FertigAnsicht extends Ansicht {
         [$fett, $text] = match (true) {
             $lebt => ['Terminlink geschickt', ', gilt bis ' . $bis . ($l['sms'] === 'wartet' ? ' Die SMS wird gleich verschickt.' : '')],
             $was === 'fehler' => ['Der Terminlink kam nicht an.', ' Bitte anrufen.'],
+            $was === 'gewaehlt' => ['Der Patient hat einen Termin gewählt.', ' Bitte im Kalender nachsehen.'],
             $was === 'stumm' => ['Der Terminlink galt bis ' . $bis, ' Vom Kalender kam kein Termin.'],
             default => ['Der Patient hat keinen Termin gewählt.', ' Der Link galt bis ' . $bis],
         };
         $wv = $st['wv'] ?? null;
         $wem = Kalendertermin::andere(tf_modul(), $l, $patient);
-        return '<div class="tf-anruf-zeile tf-tz ' . ($lebt ? 'gut' : 'schlecht') . '" id="tf-terminlink">' . self::sym($lebt ? 'sms' : 'warnung') . '<span><strong>' . tf_h($fett) . '</strong>' . tf_h($text)
+        $kal = $was === 'gewaehlt' ? Kalendertermin::pfad(tf_modul()) : '';
+        return '<div class="tf-anruf-zeile tf-tz ' . ($lebt || $was === 'gewaehlt' ? 'gut' : 'schlecht') . '" id="tf-terminlink">' . self::sym($lebt ? 'sms' : ($was === 'gewaehlt' ? 'kalender' : 'warnung')) . '<span><strong>' . tf_h($fett) . '</strong>' . tf_h($text) . ($kal !== '' ? ' <a href="' . tf_h($kal) . '">Im Kalender öffnen</a>' : '')
             . ($lebt && $offen && Kalenderlink::vomLink($wv) ? '<small>' . tf_h('Wählt der Patient nicht, steht das Anliegen am ' . Wiedervorlage::datumKurz((string)$wv['tag']) . ' wieder oben.') . '</small>' : '')
             . ($wem !== '' ? '<small>' . tf_h('Der Link ging an den früheren Patienten: ' . $wem . '.') . '</small>' : '')
             . '</span>' . ($lebt && $knopf ? self::linkZurueck($v['id'], $l['vorgang'], $csrf, '<button class="small secondary" type="submit" data-frage="Link zurückziehen?">Zurückziehen</button>', 'tf-inline') : '') . '</div>';

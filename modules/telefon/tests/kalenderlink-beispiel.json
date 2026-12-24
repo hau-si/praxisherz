@@ -23,5 +23,18 @@
         "wer": "Anna Beispiel",
         "zeit": 1798099200,
         "fuer": ""
+    },
+    "termin_ausfall": {
+        "format": 1,
+        "fassung": 1798099201,
+        "vorgang": "20261224_090000_hand-0123456789ab",
+        "termin": 7,
+        "beginn": 1799053800,
+        "stand": "abgesagt",
+        "sms": "wartet",
+        "wer": "Anna Beispiel",
+        "zeit": 1798099200,
+        "fuer": "",
+        "still": true
     }
 }

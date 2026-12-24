@@ -211,7 +211,7 @@
   const teil = (n) => kasten.querySelector('[data-tg-' + n + ']');
   const weg = kasten.dataset.tfTg; const csrf = kasten.dataset.csrf; const form = kasten.querySelector('form');
   const patient = kasten.dataset.patient ? JSON.parse(kasten.dataset.patient) : null;
-  let kal = null; let lage = null; let laeuft = false; let gruenWar = [];
+  let kal = null; let lage = null; let laeuft = false; let gruenWar = []; let gewaehlt = null;
   const zeigen = (n, text) => { const e = teil(n); if (e) { e.textContent = text; e.hidden = !text; } };
   const pause = (ms) => new Promise((ja) => { setTimeout(ja, ms); });
   const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.textContent = text; teil('fehler').append(' ', a); };
@@ -230,18 +230,20 @@
   const zuletzt = () => { try { return Number(localStorage.getItem(merken)); } catch (e) { return 0; } };
   const linkGeht = () => { const l = lage && lage.link; return !!teil('link') && !!l && Array.isArray(l.arten) && l.arten.length > 0 && typeof l.sms === 'string' && l.sms !== '' && /^\d{4}-\d{2}-\d{2}$/.test(l.bis); };
   const linkZu = () => {
-    kasten.classList.remove('waehlt'); if (teil('link')) { teil('link').hidden = true; teil('link').textContent = ''; }
+    gewaehlt = null; kasten.classList.remove('waehlt'); if (teil('link')) { teil('link').hidden = true; teil('link').textContent = ''; }
     if (!('haupt' in kasten.dataset && lage.zeiten.length)) { gruenWar.forEach((b) => { b.classList.add('primary'); b.classList.remove('secondary'); }); gruenWar = []; }
   };
   const linkAuf = () => {
     const l = lage.link; const platz = teil('link'); const baue = (was, klasse, text) => { const e = document.createElement(was); if (klasse) e.className = klasse; if (text) e.textContent = text; return e; };
     const arten = [...l.arten].sort((a, b) => (b.art === zuletzt()) - (a.art === zuletzt()));
-    let art = arten[0].art; platz.textContent = '';
+    // Nach einer Ablehnung zeichnet sich die Rückfrage neu: Die eben gewählte Terminart bleibt gewählt, sonst ginge der nächste Klick an eine andere
+    if (gewaehlt === null) gewaehlt = arten[0].art; else if (!arten.some((a) => a.art === gewaehlt)) { linkZu(); return; }
+    platz.textContent = '';
     if (arten.length > 1) {
       const reihe = baue('div', 'vg-chips'); reihe.setAttribute('role', 'group'); reihe.setAttribute('aria-label', 'Welcher Termin?'); reihe.append(baue('strong', '', 'Welcher Termin?'));
       arten.forEach((a) => {
-        const b = baue('button', 'vg-chip' + (a.art === art ? ' on' : ''), a.name); b.type = 'button'; b.dataset.tgArt = a.art; b.setAttribute('aria-pressed', String(a.art === art));
-        b.addEventListener('click', () => { art = a.art; reihe.querySelectorAll('button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); });
+        const b = baue('button', 'vg-chip' + (a.art === gewaehlt ? ' on' : ''), a.name); b.type = 'button'; b.dataset.tgArt = a.art; b.setAttribute('aria-pressed', String(a.art === gewaehlt));
+        b.addEventListener('click', () => { gewaehlt = a.art; reihe.querySelectorAll('button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); });
         reihe.append(b);
       });
       platz.append(reihe);
@@ -254,7 +256,7 @@
     los.type = nein.type = 'button'; los.dataset.tgLinkSenden = ''; los.append(P.symbol('senden'), weg === 'stimmt' ? 'Nummer stimmt – Link schicken' : 'Link schicken');
     if (lage.termine.length) los.dataset.frage = 'Zweiter Termin?';
     const zu = () => { if (laeuft) return; linkZu(); zeigen('fehler', ''); const k = kasten.querySelector('[data-tg-selbst]'); if (k) k.focus(); };
-    los.addEventListener('click', () => linkSchicken(art)); nein.addEventListener('click', zu); platz.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); zu(); } };
+    los.addEventListener('click', () => linkSchicken(gewaehlt)); nein.addEventListener('click', zu); platz.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); zu(); } };
     knoepfe.append(los, nein); platz.append(knoepfe);
     kasten.classList.add('waehlt'); platz.hidden = false; gruen();
   };

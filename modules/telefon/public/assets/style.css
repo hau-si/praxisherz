@@ -944,6 +944,7 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-tg-link .tf-sofort-text { overflow-wrap: anywhere; }
 .tf-tg-senden { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 10px; }
 .tf-tg-senden button { min-height: 44px; margin: 0; }
+.tf-tg.waehlt > .error { flex: 1 1 100%; margin: 10px 0 0; }
 .tf-tg-senden button.link { padding: 8px 4px; border: 0; background: none; color: #12695d; font-weight: 600; cursor: pointer; }
 .tf-tz-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .tf-tz .tf-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }

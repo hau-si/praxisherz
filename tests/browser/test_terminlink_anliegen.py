@@ -209,13 +209,32 @@ class Terminlink(unittest.TestCase):
         fehler.wait_for()
         self.assertIn('Es wurde nichts verschickt.', fehler.inner_text())
         self.assertTrue(s.locator('[data-tg-link-senden]').is_enabled())                  # die Rückfrage bleibt stehen
+        s.locator('[data-tg-art="3"]').click()                                            # und mit ihr die gewählte Terminart, auch wenn sich der Kasten neu zeichnet
+        fehler.evaluate('(e) => { e.hidden = true; }')
+        s.locator('[data-tg-link-senden]').click()
+        fehler.wait_for()
+        self.assertEqual(s.locator('[data-tg-art].on').inner_text(), 'Blutabnahme')
+        self.assertEqual([x['art'] for x in self.gesendet], [1, 3])
+        # Bietet der Kalender die gewählte Art nicht mehr an, schließt sich die Rückfrage: Der nächste Klick schickt nie eine andere Art
+        self.kalender(s, a, arten=[{'art': 1, 'name': 'Sprechstunde'}])
+        s.locator('[data-tg-link-senden]').click()
+        s.locator('[data-tg-link]').wait_for(state='hidden')
+        fehler.wait_for()
+        self.assertTrue(s.locator('[data-tg-zeit]').first.is_visible())
+        self.kalender(s, a)
+        self.oeffnen(s, a)
+        self.zeiten(s)
+        self.fragen(s)
+        s.locator('[data-tg-art="3"]').click()
         self.wie = 'nichts'                                                               # Antwort verloren, nichts geschehen
         s.locator('[data-tg-link-senden]').click()
         s.locator('[data-tg-fehler]', has_text='Die Antwort des Kalenders kam nicht an. Es wurde nichts verschickt.').wait_for()
         self.wie = 'verloren'                                                             # Antwort verloren, der Link steht aber
         s.locator('[data-tg-link-senden]').click()
         s.locator('.notice.tf-rueck').wait_for()
-        self.assertEqual([x['aktion'] for x in self.gesendet].count('link'), 3)
+        self.assertEqual([x['aktion'] for x in self.gesendet].count('link'), 5)
+        self.assertEqual({x['art'] for x in self.gesendet if x['aktion'] == 'link'}, {1, 3})
+        self.assertEqual(self.gesendet[-2]['art'], 3)
         self.assertEqual(self.gesendet[-1]['aktion'], 'stand')
 
     def test_6_rezept_bleibt_ruhig(self):

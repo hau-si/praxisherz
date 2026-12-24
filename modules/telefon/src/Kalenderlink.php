@@ -15,6 +15,8 @@ final class Kalenderlink {
     private const LEBT = ['wartet', 'offen'];
     private const STAENDE = ['wartet', 'offen', 'gebucht', 'abgelaufen', 'fehler', 'zurueck', 'erledigt'];
     private const SMS = ['wartet', 'gesendet', 'fehler'];
+    /** Länger gilt kein Link. Steht mehr in der Datei, ist sie kaputt: Das Anliegen verschwände sonst auf Jahre unter „Später“. */
+    private const TAGE_MAX = 62;
     /** Grund der Wiedervorlage, die vom Link stammt (Wiedervorlage::GRUND). Eine eigene bleibt, wie sie ist. */
     public const GRUND = 'link';
 
@@ -34,12 +36,16 @@ final class Kalenderlink {
     public static function unterwegs(array $stand): bool { return self::lebt($stand['link'] ?? null) && $stand['link']['bis'] >= Wiedervorlage::heute(); }
 
     /**
-     * Muss sich wieder jemand kümmern? '' | abgelaufen (niemand hat gewählt) | fehler (kam nicht an) | stumm (die Frist ist vorbei, der Kalender hat aber nichts gemeldet).
-     * Steht inzwischen ein Termin, ist es erledigt.
+     * Muss sich wieder jemand kümmern? '' | abgelaufen (niemand hat gewählt) | fehler (kam nicht an) | stumm (die Frist ist vorbei, der Kalender hat aber nichts gemeldet) |
+     * gewaehlt (der Patient hat gewählt, der Termin selbst kam hier aber nicht an). Gab es seit dem Link einen Termin, geht es um den; nur ein zurückgenommener zählt nicht.
      */
     public static function vergeblich(array $stand): string {
         $l = $stand['link'] ?? null;
         if ($l === null || Kalendertermin::gilt($stand) !== null) return '';
+        $t = $stand['termin'] ?? null;
+        $seither = $t !== null && $t['zeit'] >= $l['zeit'];
+        if ($l['stand'] === 'gebucht') return $seither ? '' : 'gewaehlt';
+        if ($seither && $t['stand'] === 'abgesagt') return '';
         return self::lebt($l) ? (self::unterwegs($stand) ? '' : 'stumm') : (in_array($l['stand'], ['abgelaufen', 'fehler'], true) ? $l['stand'] : '');
     }
 
@@ -58,7 +64,7 @@ final class Kalenderlink {
     // ---- Übergabe und Standdateien ----------------------------------------------------------------------------------
 
     /** Lässt sich an dieses Anliegen ein Link schicken? Nur an eine hinterlegte oder mit dem Klick bestätigte Handynummer ($kasten = Kalendertermin::kasten). */
-    public static function geht(array $stand, ?array $kasten): bool { return $kasten !== null && $kasten['patient'] !== null && in_array($kasten['weg'], ['sms', 'stimmt'], true) && !self::unterwegs($stand); }
+    public static function geht(array $stand, ?array $kasten): bool { return $kasten !== null && $kasten['patient'] !== null && in_array($kasten['weg'], ['sms', 'stimmt'], true) && !self::unterwegs($stand) && self::vergeblich($stand) !== 'gewaehlt'; }
 
     /** Klick auf „Link schicken“: Angaben verschlüsselt für den Kalender ablegen (Kalendertermin::uebergabe). @return array{code:string, kennung:string} */
     public static function uebergabe(\PraxisherzModul $k, string $id, string $marke): array {
@@ -78,7 +84,9 @@ final class Kalenderlink {
         $id = basename($f, '.json');
         if (!is_array($d) || ($d['format'] ?? 0) !== 1 || ($d['vorgang'] ?? '') !== $id || !preg_match('/^[A-Za-z0-9_-]{1,80}$/D', $id)) return null;
         $l = self::ausStand(array_diff_key($d, ['vorher' => 1]));
-        return $l === null ? null : ['zeit' => min($l['zeit'], time())] + $l;
+        if ($l === null || $l['bis'] > Wiedervorlage::plus(Wiedervorlage::heute(), self::TAGE_MAX)) return null;
+        // Kam die SMS nicht an, wartet niemand auf den Patienten, auch wenn der Link selbst noch gälte
+        return ['zeit' => min($l['zeit'], time()), 'stand' => self::lebt($l) && $l['sms'] === 'fehler' ? 'fehler' : $l['stand']] + $l;
     }
 
     /** Neue Stände übernehmen (wie Kalendertermin::einsammeln). @return int Zahl der Änderungen */

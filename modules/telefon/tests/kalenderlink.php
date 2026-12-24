@@ -172,8 +172,49 @@ $link($i, ['stand' => 'abgelaufen']); $holen();
 check(Vorgaenge::ort($i) === 'erledigt' && !str_contains($html($i), 'tf-terminlink'), 'der Ablauf öffnet es nicht wieder');
 $i = $neu();
 foreach (['{', '[]', json_encode(['format' => 2, 'vorgang' => $i] + $bsp['standdatei']), json_encode(['vorgang' => 'anderes'] + $bsp['standdatei'])] as $roh) { $link($i, [], $roh); $holen(); check($stand($i)['link'] === null, "unbrauchbar: $roh"); }
+foreach ([['bis' => '9999-12-31'], ['bis' => $tag(63)], ['bis' => $tag(-1) . "\n"], ['fassung' => null]] as $x) { $link($i, $x); $holen(); check($stand($i)['link'] === null && $stand($i)['wv'] === null, 'unbrauchbar, das Anliegen bleibt oben: ' . json_encode($x)); }
 $link('20260101_000000_hand-00000000ffff'); $holen();
 Kalendertermin::$austausch = "$dir/fehlt"; check(Kalenderlink::einsammeln($anna) === 0, 'ohne Kalender'); Kalendertermin::$austausch = "$dir/kalender";
+
+// ---- 8b. Halbes und Widersprüchliches vom Kalender: Nichts verschwindet, nichts bleibt fälschlich stehen ----
+$i = $neu(); $link($i, ['stand' => 'offen', 'sms' => 'fehler']); $holen();
+check($stand($i)['wv'] === null && str_contains($html($i), 'kam nicht an'), 'SMS gescheitert, der Link steht noch auf offen: niemand wartet umsonst');
+$i = $neu(); Wiedervorlage::setzen($anna, $i, ['tag' => $tag(20)]); $link($i); $holen(); $link($i, ['stand' => 'fehler', 'sms' => 'fehler']); $holen();
+check($stand($i)['wv'] === null && str_contains($html($i), '>unzustellbar<'), 'nicht angekommen: wartet auch nicht auf den eigenen Tag');
+check(!str_contains($html($i), 'data-haupt') && preg_match('/<button class="primary mit-icon"[^>]*title="[^"]* anrufen"/', $html($i)) === 1, 'nicht angekommen: Anrufen ist der Hauptschritt, nicht die nächste SMS');
+Wiedervorlage::setzen($anna, $i, ['tag' => $tag(1)]); $link($i, ['stand' => 'fehler', 'sms' => 'fehler', 'wer' => 'Anna B.']); $holen();
+check($stand($i)['wv']['tag'] === $tag(1), 'dieselbe Nachricht noch einmal ändert daran nichts');
+$i = $neu(); $link($i); $holen(); $link($i, ['stand' => 'abgelaufen']); $holen(); Vorgaenge::uebernehmen($carla, $i); $link($i, ['stand' => 'abgelaufen', 'sms' => 'gesendet']); $holen();
+check($stand($i)['bearbeiter'] === 'carla', 'wer sich schon kümmert, behält das Anliegen');
+$i = $neu(); $link($i, ['stand' => 'offen']); $holen(); $link($i, ['stand' => 'gebucht']); $holen();
+check($stand($i)['wv'] === null && str_contains($html($i), 'Der Patient hat einen Termin gewählt.</strong> Bitte im Kalender nachsehen') && str_contains($html($i), '>hat gewählt<') && !str_contains($html($i), 'schlecht"'), 'gewählt, aber der Termin fehlt noch: steht da');
+check(str_contains($html($i), '<a href="/kalender/">Im Kalender öffnen</a>') && !str_contains($html($i), 'data-tf-tg') && !str_contains((string)strstr((string)strstr($html($i), '<div class="tf-aktionen'), 'tf-mehr', true), '"primary'), 'kein zweiter Termin mit einem Klick');
+wirft(fn() => Kalenderlink::uebergabe($anna, $i, $kasten($i)['marke']), 'kein zweiter Link', 'nichts verschickt');
+$melden($i, ['wer' => 'Patient', 'sms' => 'gesendet']); $holen();
+check(Vorgaenge::ort($i) === 'erledigt' && !str_contains($html($i), 'tf-terminlink'), 'kommt er nach, ist alles gut');
+$i = $neu(); $link($i, ['stand' => 'offen']); $holen(); $melden($i, ['wer' => 'Patient', 'sms' => 'gesendet']); $holen();
+check($stand($i)['link']['stand'] === 'gebucht' && Vorgaenge::ort($i) === 'erledigt' && !str_contains($html($i), 'tf-terminlink'), 'nur der Termin kam: Der Link ist damit verbraucht');
+$i = $neu(); $link($i, ['zeit' => time() - 9]); $holen(); $link($i, ['stand' => 'abgelaufen', 'zeit' => time() - 9]); $holen(); $melden($i, ['sms' => 'keine']); $holen(); $melden($i, ['stand' => 'abgesagt', 'sms' => 'keine']); $holen();
+check(!str_contains($html($i), 'keinen Termin gewählt') && str_contains($html($i), 'abgesagt von Anna Beispiel'), 'später doch vergeben und abgesagt: Der alte Link ist kein Thema mehr');
+$i = $neu(); $link($i, ['zeit' => time() - 9]); $holen(); $link($i, ['stand' => 'abgelaufen', 'zeit' => time() - 9]); $holen(); $melden($i, ['sms' => 'keine']); $holen(); $melden($i, ['stand' => 'zurueck', 'sms' => 'keine']); $holen();
+check(str_contains($html($i), 'keinen Termin gewählt'), '„Rückgängig“ beim Termin: wieder wie davor');
+$i = $neu(); $link($i); $holen(); $link($i, ['stand' => 'abgelaufen']); $holen(); Vorgaenge::ruecksprache($anna, $i, 'dra', $anna->personen(), 'Was nun?');
+check(!str_contains($html($i, $dra), '>kein Termin<') && str_contains($html($i, $dra), '>für Sie<'), 'beim Arzt zählt dessen Marke');
+
+// ---- 8c. Der Arzt fällt aus („still“, Format wie termine/): nur ein Vermerk, der Kalender führt seine eigene Liste ----
+check(Kalendertermin::ausStand($bsp['termin_ausfall'])['still'] === true, 'Beispiel wird gelesen');
+foreach (['abgesagt', 'zurueck'] as $was) {
+    $i = $neu(); $melden($i); $holen();
+    check(Vorgaenge::ort($i) === 'erledigt', 'vergeben');
+    $melden($i, ['stand' => $was, 'still' => true]); $holen(); $melden($i, ['stand' => $was, 'still' => true, 'sms' => 'gesendet']); $holen();
+    check(Vorgaenge::ort($i) === 'erledigt' && array_slice($taten($i), 1) === ['hat eingetragen: Termin ' . $wann('+3 days 10:30') . ' entfällt, wird im Kalender geklärt'], "$was, still: ein Vermerk, bleibt erledigt: " . json_encode($taten($i), JSON_UNESCAPED_UNICODE));
+    $melden($i); $holen();
+    check(Vorgaenge::ort($i) === 'erledigt' && str_ends_with($taten($i)[2], 'zurückgeholt'), 'Ausfall zurückgenommen: Der Termin steht wieder');
+}
+$i = $neu(); $melden($i, ['sms' => 'keine']); $holen(); $melden($i, ['stand' => 'abgesagt', 'sms' => 'keine', 'still' => true]); $holen();
+check(Vorgaenge::ort($i) === 'offen' && str_contains($html($i), '</strong> entfällt, wird im Kalender geklärt.'), 'noch offenes Anliegen: die Zeile sagt es');
+foreach (['ja', 1, null] as $x) check(Kalendertermin::ausStand(['termin' => 1, 'fassung' => 1, 'beginn' => 1, 'stand' => 'abgesagt', 'still' => $x])['still'] === false, 'nur true zählt');
+check(Kalendertermin::ausStand(['termin' => 1, 'fassung' => 1, 'beginn' => 1, 'stand' => 'gebucht', 'still' => true])['still'] === false, 'ein Termin, der gilt, ist nie still');
 
 // ---- 9. Zusammengelegt: Der Link wandert mit ----
 $auf = Vorgaenge::aufgelegtAnlegen($anna, '+491701234567', time(), false);
@@ -186,6 +227,21 @@ $link($ziel, ['fassung' => 1]); $holen();
 check($stand($ziel)['link']['vorgang'] === $ziel && $stand($ziel)['link']['stand'] === 'wartet', 'ein neuer Link am Ziel zählt, auch wenn seine Fassung kleiner ist');
 $link($auf, ['stand' => 'erledigt', 'zeit' => time() + 5]); $holen();
 check($stand($ziel)['link']['vorgang'] === $ziel && $stand($ziel)['link']['stand'] === 'wartet', 'Nachzügler vom alten ändern nichts mehr');
+
+// ---- 9b. Viele Browser lesen gleichzeitig, während der Kalender schreibt: jede Zeile einmal, am Ende der letzte Stand ----
+$i = $neu(); $holen();
+$lese = '$_SERVER = ' . var_export($umgebung('anna'), true) . ' + $_SERVER; require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true)
+    . '; $k = new PraxisherzModul("telefon", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . '); $ende = microtime(true) + 1.5; while (microtime(true) < $ende) { PraxisherzTelefon\\Kalenderlink::einsammeln($k); PraxisherzTelefon\\Kalendertermin::einsammeln($k); usleep(2000); }';
+$leser = [];
+for ($n = 0; $n < 4; $n++) $leser[] = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-r', $lese], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => STDERR], $rohre[$n], null, ['PRAXISHERZ_TELEFON_KALENDER' => "$dir/kalender", 'PRAXISHERZ_TELEFON_TASKS' => "$dir/tasks", 'PRAXISHERZ_TELEFON_PERSONAL' => "$dir/personal", 'PRAXISHERZ_AUSTAUSCH' => "$dir/dokumente", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin']);
+usleep(300000);
+foreach ([[], ['stand' => 'offen'], ['stand' => 'offen', 'sms' => 'gesendet'], ['stand' => 'zurueck'], ['stand' => 'wartet', 'wer' => 'Carla Muster'], ['stand' => 'offen', 'wer' => 'Carla Muster', 'sms' => 'gesendet']] as $x) { $link($i, $x); usleep(60000); }
+$melden($i, ['wer' => 'Patient', 'sms' => 'wartet']); $link($i, ['stand' => 'gebucht']);
+foreach ($leser as $p) check(proc_close($p) === 0, 'Leser ohne Fehler');
+$holen();
+check(Vorgaenge::ort($i) === 'erledigt' && $stand($i)['link']['stand'] === 'gebucht', 'letzter Stand gilt');
+$zeilen = array_values(array_map(static fn($x) => $x['name'] . ' ' . $x['text'], array_filter($eins($i)['kommentare'], static fn($x) => ($x['art'] ?? '') === 'tat' && str_contains($x['text'], 'Termin'))));
+check($zeilen === array_values(array_unique($zeilen)) && end($zeilen) === 'Patient hat den Termin ' . $wann('+3 days 10:30') . ' selbst gewählt', 'keine Zeile doppelt: ' . json_encode($zeilen, JSON_UNESCAPED_UNICODE));
 
 // ---- 10. Seiten: geglaubt wird nur dem Kalender ----
 $seite = static function (string $uri, array $post = [], ?array $json = null, string $rechte = 'vorgaenge,patienten', string $login = 'anna', string $marke = '') use ($dir, $umgebung): string {
@@ -223,5 +279,6 @@ $link($i); $holen(); $link($i, ['stand' => 'zurueck', 'sms' => 'gesendet']);
 check(str_contains($senden('vorgang-link-zurueck', $i), 'Zurückgezogen. Der Link in der SMS gilt nicht mehr.'), 'später zurückgezogen');
 $link($i); $holen(); $link($i, ['stand' => 'gebucht', 'sms' => 'gesendet']);
 check(str_contains($senden('vorgang-link-zurueck', $i), 'Der Patient hat gerade einen Termin gewählt.'), 'der Patient war schneller');
-check(!is_file("$dir/daten/kalenderlinks.json") || !preg_match('/Muster|Max|0170/', (string)file_get_contents("$dir/daten/kalenderlinks.json")), 'Merkdatei ohne Patientendaten');
+$merk = json_decode((string)file_get_contents("$dir/daten/kalenderlinks.json"), true);
+check(is_array($merk) && !array_filter($merk, static fn($x) => preg_match('/^\d+:\d+$/D', $x) !== 1), 'Merkdatei ohne Patientendaten: nur Kennungen und Dateistände');
 echo "Telefon: Terminlink am Anliegen bestanden\n";
