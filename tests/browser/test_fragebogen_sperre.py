@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_ablaeufe import ROOT  # noqa: E402
@@ -56,6 +57,14 @@ class Sperre(karten.unittest.TestCase):
     def datum(self, pg, geb):
         pg.locator('input[type=date]').fill(geb)
         pg.locator('.unten .haupt').click()
+
+    def gemerkt(self, pg):
+        """Warten, bis der Zwischenstand wirklich auf dem Handy liegt (er wird im Hintergrund verschlüsselt)."""
+        for _ in range(60):
+            if 'ph-fb-' in pg.evaluate('JSON.stringify(localStorage)'):
+                return
+            pg.wait_for_timeout(100)
+        self.fail('nichts gemerkt')
 
     def bild(self, pg, name):
         if os.environ.get('SPERRE_BILDER'):
@@ -171,6 +180,67 @@ class Sperre(karten.unittest.TestCase):
         pg.locator('.anrufen').wait_for()
         self.datum(pg, GEB)
         pg.locator('h2', has_text='Aufnahmebogen').wait_for()
+        self.assertEqual(self.fehler, [])
+
+    def test_geaendert_beim_weitermachen(self):
+        """Angefangen, dann ändert die Praxis das Datum: Der gemerkte Stand geht nicht mehr auf. Die Seite sagt, warum es von vorn losgeht."""
+        for leer in (False, True):                           # mit und ohne Einleitung der Praxis
+            with self.subTest(leer=leer), mock.patch.dict(BOGEN, {'einleitung': ''} if leer else {}):
+                pg = self.seite(umschlag('1970-04-10'))
+                self.datum(pg, '1970-04-10')
+                if not leer:
+                    pg.locator('h2', has_text='Aufnahmebogen').wait_for()
+                    pg.locator('.unten .haupt').click()
+                pg.locator('h2', has_text='Allergien').wait_for()
+                pg.locator('.inhalt input, .inhalt textarea').first.fill('Pollen')
+                pg.locator('.unten .haupt').click()
+                pg.locator('h2', has_text='noch etwas sagen').wait_for()
+                self.gemerkt(pg)
+                self.seite(umschlag(GEB), pg)
+                self.datum(pg, GEB)
+                pg.locator('.hinweis[role=status]', has_text='Bitte beginnen Sie noch einmal von vorn. In der Praxis wurde das Geburtsdatum geändert').wait_for()
+                pg.locator('h2', has_text='Allergien' if leer else 'Aufnahmebogen').wait_for()
+                self.passt(pg)
+                self.bild(pg, f'von-vorn-{leer}')
+                pg.locator('.unten .haupt').click()
+                self.assertEqual(pg.locator('.hinweis[role=status]', has_text='von vorn').count(), 0)
+                self.assertEqual(self.fehler, [])
+
+    def test_browser_kann_nicht_rechnen(self):
+        """Kann der Browser den Schlüssel nicht berechnen, liegt es nicht am Datum: kein „passt nicht“, kein gezählter Versuch, der Weg zur Praxis gleich beim ersten Mal."""
+        kaputt = """() => { const s = crypto.subtle; window.heil = s.deriveBits;
+            Object.defineProperty(s, 'deriveBits', {configurable: true, value: () => Promise.reject(new DOMException('x', 'NotSupportedError'))}); }"""
+        paket = umschlag(GEB)
+        pg = self.seite(paket)
+        pg.evaluate(kaputt)
+        for _ in range(6):
+            self.datum(pg, GEB)
+            pg.locator('.fehler', has_text='Ihr Browser kann diesen Fragebogen leider nicht öffnen').wait_for()
+            pg.locator('.unten .haupt:enabled').wait_for()
+            self.assertEqual(pg.locator('.anrufen').count(), 1)
+        self.assertNotIn('passt nicht', pg.locator('main').inner_text())
+        self.assertIn('Bitte rufen Sie die Praxis an', pg.locator('.anrufen').inner_text())
+        self.assertEqual(pg.locator('.anrufen a').get_attribute('href'), 'tel:0123456789')
+        self.passt(pg)
+        self.bild(pg, 'browser')
+        pg.locator('.sprache', has_text='English').click()   # nicht als fünf falsche Versuche gezählt
+        self.assertEqual(pg.locator('.anrufen').count(), 0)
+        pg.locator('.sprache', has_text='Deutsch').click()
+        pg.evaluate("() => { Object.defineProperty(crypto.subtle, 'deriveBits', {configurable: true, value: window.heil}); }")
+        self.datum(pg, GEB)
+        pg.locator('h2', has_text='Aufnahmebogen').wait_for()
+        pg.locator('.unten .haupt').click()
+        pg.locator('.inhalt input, .inhalt textarea').first.fill('Pollen')
+        pg.locator('.unten .haupt').click()
+        pg.locator('h2', has_text='noch etwas sagen').wait_for()
+        self.gemerkt(pg)
+        self.seite(paket, pg)                                # beim Weitermachen: Das Gemerkte wird davon nie gelöscht
+        pg.evaluate(kaputt)
+        for _ in range(6):
+            self.datum(pg, GEB)
+            pg.locator('.fehler', has_text='Ihr Browser kann').wait_for()
+            pg.locator('.unten .haupt:enabled').wait_for()
+        self.assertIn('ph-fb-', pg.evaluate('JSON.stringify(localStorage)'))
         self.assertEqual(self.fehler, [])
 
     def test_tablet_und_ohne_sperre(self):

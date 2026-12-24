@@ -24,6 +24,12 @@
       "arzt": true
      },
      {
+      "text": "Andere Luftnot",
+      "punkte": 0,
+      "arzt": true,
+      "praxis": true
+     },
+     {
       "text": "Druck oder Schmerz in der Brust",
       "punkte": 0,
       "arzt": true

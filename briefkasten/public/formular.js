@@ -375,6 +375,21 @@
     es: ['Esta fecha de nacimiento no coincide. Compruebe lo que ha introducido. Debe ser la de la persona a la que va dirigido el cuestionario, por ejemplo su hijo.', 'Llame a la consulta: quizá figure allí otra fecha de nacimiento. El enlace sigue siendo válido y también puede volver a intentarlo.', 'Llamar a la consulta: {nr}', 'Un momento …']
   };
   Object.keys(SPERRE).forEach(function (c) { ['g_falsch', 'g_anrufen', 'g_nummer', 'g_moment'].forEach(function (k, i) { WOERTER[c][k] = SPERRE[c][i]; }); });
+  /** Datum in der Praxis geändert, das Angefangene geht nicht mehr auf | Browser kann den Schlüssel nicht berechnen | dann im Kasten mit der Nummer. */
+  var SPERRE_SELTEN = {
+    de: ['Bitte beginnen Sie noch einmal von vorn. In der Praxis wurde das Geburtsdatum geändert, deshalb lassen sich Ihre ersten Angaben auf diesem Handy nicht mehr öffnen.', 'Ihr Browser kann diesen Fragebogen leider nicht öffnen. An Ihrem Geburtsdatum liegt es nicht.', 'Bitte rufen Sie die Praxis an oder öffnen Sie den Link in einem anderen Browser.'],
+    en: ['Please start again from the beginning. The practice has changed the date of birth, so your first answers on this phone can no longer be opened.', 'Unfortunately, your browser cannot open this questionnaire. Your date of birth is not the problem.', 'Please call the practice or open the link in a different browser.'],
+    tr: ['Lütfen baştan başlayın. Muayenehanede doğum tarihi değiştirildi; bu yüzden bu telefondaki ilk bilgileriniz artık açılamıyor.', 'Tarayıcınız bu anketi maalesef açamıyor. Sorun doğum tarihiniz değil.', 'Lütfen muayenehaneyi arayın veya bağlantıyı başka bir tarayıcıda açın.'],
+    ar: ['يرجى البدء من جديد. تم تغيير تاريخ الميلاد في العيادة، ولذلك لم يعد من الممكن فتح إجاباتك الأولى على هذا الهاتف.', 'للأسف لا يستطيع متصفحك فتح هذا الاستبيان. المشكلة ليست في تاريخ ميلادك.', 'يرجى الاتصال بالعيادة أو فتح الرابط في متصفح آخر.'],
+    ru: ['Пожалуйста, начните заново. В практике изменили дату рождения, поэтому ваши первые ответы на этом телефоне больше нельзя открыть.', 'К сожалению, ваш браузер не может открыть эту анкету. Дело не в дате рождения.', 'Пожалуйста, позвоните в практику или откройте ссылку в другом браузере.'],
+    uk: ['Будь ласка, почніть спочатку. У практиці змінили дату народження, тому ваші перші відповіді на цьому телефоні більше не можна відкрити.', 'На жаль, ваш браузер не може відкрити цю анкету. Справа не в даті народження.', 'Будь ласка, зателефонуйте до практики або відкрийте посилання в іншому браузері.'],
+    pl: ['Proszę zacząć od nowa. W przychodni zmieniono datę urodzenia, dlatego pierwszych odpowiedzi na tym telefonie nie można już otworzyć.', 'Niestety ta przeglądarka nie może otworzyć ankiety. Problemem nie jest data urodzenia.', 'Proszę zadzwonić do przychodni lub otworzyć link w innej przeglądarce.'],
+    ro: ['Vă rugăm să începeți din nou. Cabinetul a modificat data nașterii, de aceea primele răspunsuri de pe acest telefon nu mai pot fi deschise.', 'Din păcate, browserul dvs. nu poate deschide acest chestionar. Problema nu este data nașterii.', 'Vă rugăm să sunați la cabinet sau să deschideți linkul în alt browser.'],
+    fr: ['Veuillez recommencer depuis le début. Le cabinet a modifié la date de naissance ; vos premières réponses sur ce téléphone ne peuvent donc plus être ouvertes.', 'Malheureusement, votre navigateur ne peut pas ouvrir ce questionnaire. Votre date de naissance n’est pas en cause.', 'Veuillez appeler le cabinet ou ouvrir le lien dans un autre navigateur.'],
+    it: ['La preghiamo di ricominciare da capo. Lo studio ha modificato la data di nascita, perciò le Sue prime risposte su questo telefono non si possono più aprire.', 'Purtroppo il Suo browser non può aprire questo questionario. Il problema non è la data di nascita.', 'Chiami lo studio o apra il link in un altro browser.'],
+    es: ['Empiece de nuevo desde el principio. La consulta ha cambiado la fecha de nacimiento, por eso sus primeras respuestas en este teléfono ya no se pueden abrir.', 'Lamentablemente, su navegador no puede abrir este cuestionario. El problema no es su fecha de nacimiento.', 'Llame a la consulta o abra el enlace en otro navegador.']
+  };
+  Object.keys(SPERRE_SELTEN).forEach(function (c) { ['g_vorn', 'g_browser', 'g_browser_ruf'].forEach(function (k, i) { WOERTER[c][k] = SPERRE_SELTEN[c][i]; }); });
   /** Bogen mit anrede = 'du' (Anmeldung zur Lehrpraxis): deutsche Bedienwörter in Du-Form; was hier fehlt, enthält keine Anrede. */
   var DUWOERTER = {
     geb: 'Zur Sicherheit: dein Geburtsdatum', geb_fehlt: 'Bitte dein Geburtsdatum eingeben.', schloss: 'Deine Angaben werden auf diesem Gerät verschlüsselt. Nur die Praxis kann sie lesen.',
@@ -388,7 +403,9 @@
     k_tel: 'Dafür brauchen wir deine Handynummer. Bitte oben eintragen oder unten anders wählen.',
     st_112: 'Bitte nicht weiter ausfüllen. Ruf jetzt 112 an.', st_heute: 'Bitte ruf noch heute in der Praxis an. Außerhalb der Sprechzeit: 116117.', st_tablet: 'Bitte sag sofort dem Praxisteam Bescheid.',
     g_titel: 'Fragebogen deiner Praxis', g_zu_oft: 'Das Geburtsdatum hat fünfmal nicht gepasst. Die gespeicherten Angaben auf diesem Handy sind gelöscht. Bitte beginne neu.',
-    g_falsch: 'Dieses Geburtsdatum passt nicht. Bitte prüfe deine Eingabe. Gefragt ist die Person, für die der Fragebogen ist.', g_anrufen: 'Bitte ruf die Praxis an: Vielleicht steht dort ein anderes Geburtsdatum. Der Link gilt weiter, du kannst es auch noch einmal versuchen.'
+    g_falsch: 'Dieses Geburtsdatum passt nicht. Bitte prüfe deine Eingabe. Gefragt ist die Person, für die der Fragebogen ist.', g_anrufen: 'Bitte ruf die Praxis an: Vielleicht steht dort ein anderes Geburtsdatum. Der Link gilt weiter, du kannst es auch noch einmal versuchen.',
+    g_vorn: 'Bitte beginne noch einmal von vorn. In der Praxis wurde das Geburtsdatum geändert, deshalb lassen sich deine ersten Angaben auf diesem Handy nicht mehr öffnen.',
+    g_browser: 'Dein Browser kann diesen Fragebogen leider nicht öffnen. An deinem Geburtsdatum liegt es nicht.', g_browser_ruf: 'Bitte ruf die Praxis an oder öffne den Link in einem anderen Browser.'
   };
   var DU = false;
   function anredeSetzen(bogen) { DU = !!bogen && bogen.anrede === 'du'; }
@@ -1232,11 +1249,12 @@
       daten.titel = u.titel; daten.bogen = u.bogen; daten.schluessel = u.schluessel;
       if (daten.bogen && !bewertung) delete daten.bogen.bewertung;      // die Bewertung ist gerade nicht geöffnet
     }
-    /** Bogen mit dem Geburtsdatum öffnen; false = passt nicht. Ohne Sperre immer true (dann vergleicht die Praxis). */
+    /** Bogen mit dem Geburtsdatum öffnen; false = passt nicht, null = dieser Browser kann den Schlüssel nicht berechnen. Ohne Sperre immer true (dann vergleicht die Praxis). */
     async function aufschliessen(geb) {
       if (!z.sperre || z.sperre.geb === geb) return true;
+      var s;
+      try { s = await gebSchluessel(abdruckSoll, id, geb, z.sperre.kopf.runden); } catch (e) { return null; }
       try {
-        var s = await gebSchluessel(abdruckSoll, id, geb, z.sperre.kopf.runden);
         uebernehmen(z.daten, await umschlagOeffnen(z.sperre.paket, abdruckSoll, id, s), z.sperre.bewertung);
         z.sperre.geb = geb; z.sperre.schluessel = s;
         anredeSetzen(z.daten.bogen);
@@ -1244,14 +1262,16 @@
         return true;
       } catch (e) { return false; }
     }
-    /** aufschliessen() mit Rückmeldung: Knopf ruht so lange, danach steht hier, was nicht passt. null = es läuft schon eine Prüfung. */
+    /** aufschliessen() mit Rückmeldung: Knopf ruht so lange, danach steht hier, was nicht passt. null = es läuft schon eine Prüfung oder der Browser kann es nicht (zählt nicht als Versuch). */
     async function gebPruefen(geb, leiste, meld) {
       var k = leiste.lastChild, text = k.textContent;
       if (k.disabled) return null;
       if (!z.sperre) return true;
       k.disabled = true; k.textContent = t('g_moment'); meld.hidden = true; meld.textContent = '';
-      var passt = await aufschliessen(geb) || (await neuGeholt() && await aufschliessen(geb));
+      var passt = await aufschliessen(geb);
+      if (passt === false && await neuGeholt()) passt = await aufschliessen(geb);
       k.disabled = false; k.textContent = text;
+      if (passt === null) { meld.textContent = t('g_browser'); meld.hidden = false; anrufen(meld, 'g_browser_ruf'); return null; }
       if (!passt) { z.falsch++; meld.textContent = t('g_falsch'); meld.hidden = false; anrufen(meld); }
       return passt;
     }
@@ -1269,12 +1289,12 @@
         return true;
       } catch (e) { return false; } finally { clearTimeout(uhr); }
     }
-    /** Nach fünf Versuchen: „Bitte rufen Sie die Praxis an“; eingeben lässt sich trotzdem weiter. */
-    function anrufen(hinter) {
-      if (!z.sperre || tablet || z.falsch < GEB_VERSUCHE || main.querySelector('.anrufen')) return;
+    /** Nach fünf Versuchen (oder gleich, mit eigenem Text): „Bitte rufen Sie die Praxis an“; eingeben lässt sich trotzdem weiter. */
+    function anrufen(hinter, text) {
+      if (!z.sperre || tablet || (!text && z.falsch < GEB_VERSUCHE) || main.querySelector('.anrufen')) return;
       var k = el('div', 'anrufen'), nr = z.sperre.kopf.telefon;
       k.setAttribute('role', 'alert');
-      k.appendChild(el('p', '', t('g_anrufen')));
+      k.appendChild(el('p', '', t(text || 'g_anrufen')));
       if (nr) { var a = el('a', '', t('g_nummer', {nr: '\u200e' + nr + '\u200e'}));      // Marke „links nach rechts“: sonst dreht der arabische Text die Zifferngruppen um
         a.href = 'tel:' + nr.replace(/\(0\)/, '').replace(/[^\d+]/g, ''); k.appendChild(a); }
       hinter.parentNode.insertBefore(k, hinter.nextSibling);
@@ -1313,7 +1333,7 @@
             inhalt = await merkOeffnen(d, await schluessel);
           }
         } catch (e) {
-          if (passt && z.sperre) { merkVergessen(); m.seit = 0; z.geb = geb; losgehen(); return; }      // richtiges Datum, aber der gemerkte Stand gehört nicht dazu: von vorn
+          if (passt && z.sperre) { merkVergessen(); m.seit = 0; z.geb = geb; losgehen(); vonVorn(); return; }      // richtiges Datum, aber der gemerkte Stand gehört nicht dazu: von vorn
           if (merkFalsch(d)) { merkVergessen(); m.seit = 0; z.falsch = Math.max(z.falsch, GEB_VERSUCHE); startSeite(t('g_zu_oft')); return; }
           try { window.localStorage.setItem(MERK + id, JSON.stringify(d)); } catch (x) { /* gesperrt */ }
           if (!z.sperre) meld.textContent = t('m_falsch');
@@ -1336,6 +1356,12 @@
       };
       if (!ohneGeb) g.addEventListener('keydown', function (e) { if (e.key === 'Enter') los(); });
       var leiste = unten(null, los, t('m_weiter'));
+    }
+    /** Oben auf der ersten Seite sagen, warum das Angefangene weg ist. */
+    function vonVorn() {
+      var s = main.querySelector('.inhalt'), p = el('p', 'hinweis', t('g_vorn'));
+      p.setAttribute('role', 'status');
+      s.insertBefore(p, s.firstChild);
     }
     function gebFeld(eingabe, text) {
       var l = el('label', 'feld');

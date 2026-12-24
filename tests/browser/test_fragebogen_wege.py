@@ -29,6 +29,18 @@ $d = Boegen::eins($id)["daten"]; echo json_encode([$id, Boegen::fuerBriefkasten(
 KURZ = r'''require "core/php/modul/Praxisherz.php"; require "modules/fragebogen/src/bootstrap.php"; use PraxisherzFragebogen\{Boegen, Speicher};
 Speicher::$data = $argv[1]; echo array_column(Boegen::alle(), "id", "muster")["kurzandere"];'''
 
+# Alle Bögen mit Warnzeichen, dazu ein eigener mit jeder Kombination (auch „still“ ohne Hinweis beim Patienten aus älteren Fassungen); Ausgabe {id: Daten}
+WARNBOEGEN = r'''require "core/php/modul/Praxisherz.php"; require "modules/fragebogen/src/bootstrap.php"; use PraxisherzFragebogen\{Boegen, Speicher};
+Speicher::$data = $argv[1];
+$o = [["text" => "A", "arzt" => true], ["text" => "B", "arzt" => true, "praxis" => true], ["text" => "C", "arzt" => true, "still" => true], ["text" => "D"]];
+if (!in_array("Alle Stufen", array_column(Boegen::alle(), "titel"), true)) Boegen::speichern(0, "Alle Stufen", "", true, ["bausteine" => [
+    ["id" => "mit", "typ" => "mehrfach", "frage" => "Mit Hinweis?", "arzt" => "warnzeichen", "stopp" => "heute", "optionen" => $o],
+    ["id" => "ohne", "typ" => "auswahl", "frage" => "Ohne Hinweis?", "arzt" => "warnzeichen", "optionen" => $o],
+    ["id" => "jn", "typ" => "janein", "frage" => "Können Sie trinken?", "arzt" => "warnzeichen", "arzt_nein" => true, "stopp" => "112"],
+    ["id" => "frei", "typ" => "text", "frage" => "Sonst noch etwas?", "arzt" => "warnzeichen"]]], "erika");
+$aus = []; foreach (Boegen::alle() as $b) if (str_contains((string)json_encode($b["daten"]), "warnzeichen")) $aus[$b["id"]] = $b["daten"];
+echo json_encode($aus);'''
+
 
 @unittest.skipUnless(sync_playwright and shutil.which('php'), 'Playwright oder php fehlt')
 class WegeImBrowser(unittest.TestCase):
@@ -199,6 +211,25 @@ class WegeImBrowser(unittest.TestCase):
         self.assertEqual((da[1]['arzt'], da[3]['nur'], da[3]['immer_privat']), ('warnzeichen', {'versicherung': ['privat']}, True))
         self.assertEqual(self.fehler, [])
 
+    def test_speichern_ohne_verlust(self):
+        """Öffnen, jede Frage mit Warnzeichen ansehen und speichern: Keine Stufe ändert sich, in keinem Bogen."""
+        def daten():
+            return json.loads(subprocess.run(['php', '-r', WARNBOEGEN, '--', f'{self.tmp}/module/fragebogen'], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+        vorher = daten()
+        self.assertGreaterEqual(len(vorher), 10)
+        for nr, bogen in vorher.items():
+            with self.subTest(bogen=nr):
+                pg = self.seite(f'/fragebogen/vorlagen?id={nr}', 1440)
+                for b in bogen['bausteine']:
+                    if b.get('arzt') == 'warnzeichen':
+                        pg.locator('.fb-gl-knopf').filter(has_text=b['frage']).first.click()
+                pg.locator('input[name=kurz]').evaluate("e => { e.value = 'nur die Kurzbeschreibung geändert'; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+                pg.locator('.fb-speichern button.primary').click()
+                pg.wait_for_url('**ok=bogen**')
+                self.assertEqual(self.fehler, [])
+                pg.close()
+        self.assertEqual(daten(), vorher)
+
     def test_stufen_am_handy(self):
         """Die drei Stufen passen auf 390 px, sind groß genug zum Tippen, und ein Tipp genügt."""
         nr = subprocess.run(['php', '-r', KURZ, '--', f'{self.tmp}/module/fragebogen'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
@@ -207,7 +238,8 @@ class WegeImBrowser(unittest.TestCase):
                 pg = self.seite(f'/fragebogen/vorlagen?id={nr}', breite)
                 pg.locator('.fb-gl-knopf').filter(has_text='JETZT').click()
                 arzt = pg.locator('details.fb-extra').filter(has_text='Für den Arzt hervorheben')
-                self.assertEqual(arzt.locator('.fb-stufe button[aria-pressed=true]').all_inner_texts(), ['Patient und Praxis warnen'] * 2 + ['nur Praxis warnen'] * 4)
+                self.assertEqual(arzt.locator('.fb-stufe button[aria-pressed=true]').all_inner_texts(),
+                                 ['Patient und Praxis warnen', 'nur Praxis warnen'] * 2 + ['nur Praxis warnen'] * 3)
                 self.assertLessEqual(pg.evaluate('() => document.documentElement.scrollWidth - innerWidth'), 0, 'nichts ragt hinaus')
                 if breite == 390:
                     self.assertGreaterEqual(min(k.bounding_box()['height'] for k in arzt.locator('.fb-stufe button').all()), 36)

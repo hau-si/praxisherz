@@ -24,6 +24,12 @@
       "arzt": true
      },
      {
+      "text": "Andere Luftnot in Ruhe oder beim Sprechen",
+      "punkte": 0,
+      "arzt": true,
+      "praxis": true
+     },
+     {
       "text": "Starker Druck oder Schmerz in der Brust",
       "punkte": 0,
       "arzt": true

@@ -30,6 +30,12 @@
       "arzt": true
      },
      {
+      "text": "Andere Luftnot",
+      "punkte": 0,
+      "arzt": true,
+      "praxis": true
+     },
+     {
       "text": "Lähmung, Schwäche oder Taubheit an Gesicht, Arm oder Bein",
       "punkte": 0,
       "arzt": true,

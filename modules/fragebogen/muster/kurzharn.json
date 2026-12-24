@@ -30,6 +30,12 @@
       "arzt": true
      },
      {
+      "text": "Sehr schnelle Atmung oder andere Luftnot",
+      "punkte": 0,
+      "arzt": true,
+      "praxis": true
+     },
+     {
       "text": "Kalte, feuchte Haut und Herzrasen",
       "punkte": 0,
       "arzt": true,

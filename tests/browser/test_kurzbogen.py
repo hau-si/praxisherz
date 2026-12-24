@@ -1,5 +1,6 @@
 """Kurzfragebögen vor Rückruf oder Termin im echten Browser: Beim Patienten steht der Hinweis (112 bzw. noch heute anrufen) sofort beim Antippen von Brustschmerz oder
-starker, plötzlicher Luftnot da, bei den anderen Zeichen nicht; „Nichts davon“ wählt die anderen ab. In der Praxis: am Anliegen schicken, „Rückgängig“, danach die Antworten mit den Warnzeichen oben in Rot – am PC und am Handy (390 px).
+starker, plötzlicher Luftnot da, bei den anderen Zeichen nicht; „Nichts davon“ wählt die anderen ab. In der Praxis: am Anliegen schicken, „Rückgängig“, danach die
+Antworten mit den Warnzeichen oben in Rot – am PC und am Handy (390 px).
 Nur erfundene Daten. Ohne Playwright übersprungen. Aufruf: python3 -B -m unittest -v tests/browser/test_kurzbogen.py"""
 import base64
 import hashlib

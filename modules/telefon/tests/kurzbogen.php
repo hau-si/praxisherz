@@ -303,10 +303,10 @@ Kurzbogen::schicken($anna, $g, $ruecken, 0, 0); Bogen::auftraege($fb, 'Praxis Be
 $fuelle($offene(), $ganz); Bogen::melden($fb);
 check(str_contains($web('/telefon/?bereich=neu'), '<span class="tag err">Warnzeichen</span>') && !glob("$dir/austausch/antworten/*"), 'steht beim nächsten Blick auf die Liste da');
 
-// ---- 7. Wen warnt es? Lähmung nur die Praxis, Brustschmerz auch den Patienten --------------------------------------------------------------------
+// ---- 7. Wen warnt es? Lähmung und andere Luftnot nur die Praxis, Brustschmerz und starke, plötzliche Luftnot auch den Patienten --------------------------------------------------------------------
 Boegen::einschalten((int)$boegen['kurzandere']['id'], true, 'erika'); Bogen::bereitstellen($fb);
 array_map('unlink', $auftraege());
-foreach (['Lähmung' => [2, false], 'Schmerz in der Brust' => [1, true]] as $wort => [$nr, $patient]) {
+foreach (['Lähmung' => [3, false], 'Andere Luftnot' => [1, false], 'Schmerz in der Brust' => [2, true], 'plötzliche Luftnot' => [0, true]] as $wort => [$nr, $patient]) {
     $x = $neu();
     Kurzbogen::schicken($anna, $x, (int)$boegen['kurzandere']['id'], 0, 0); Bogen::auftraege($fb, 'Praxis Beispiel');
     $id = $offene();

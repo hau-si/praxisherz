@@ -69,7 +69,7 @@ $fragen = ['kurzatem' => ['Haben Sie JETZT eines dieser Zeichen?', 'Trifft etwas
     'kurzmagen' => ['Haben Sie JETZT eines dieser Zeichen?', 'Trifft etwas davon auf Sie zu?', 'Was haben Sie?', 'Seit wann haben Sie die Beschwerden?', 'Trifft etwas davon zu?', 'Haben Sie eine dieser Erkrankungen oder nehmen Sie solche Mittel?', 'Sind Sie schwanger oder könnten Sie schwanger sein?', 'Was wünschen Sie sich von uns?'],
     'kurzdruck' => ['Haben Sie JETZT oder hatten Sie heute eines dieser Zeichen?', 'Trifft etwas davon auf Sie zu?', 'Worum geht es?', 'Wie hoch war der obere Blutdruckwert zuletzt?', 'Wann kommt der Schwindel?', 'Was gilt bei Ihren Medikamenten?', 'Sind Sie schwanger oder könnten Sie schwanger sein?', 'Was wünschen Sie sich von uns?'],
     'kurzandere' => ['Haben Sie JETZT eines dieser Zeichen?', 'Trifft etwas davon auf Sie zu?', 'Worum geht es?', 'Beschreiben Sie es kurz, ein Satz genügt.', 'Seit wann besteht es?', 'Wie sehr schränkt es Sie ein?', 'Was wünschen Sie sich von uns?', 'Wann erreichen wir Sie am besten?']];
-$werte = ['kurzatem' => 'afc77372cf8efd2a', 'kurzharn' => 'fb8b791805b83098', 'kurzruecken' => '2e9eada05b81f4c7', 'kurzmagen' => '307d59b060f87c4f', 'kurzdruck' => 'a9e5cec01284367c', 'kurzandere' => '0b5c5b93c9eb3461'];
+$werte = ['kurzatem' => 'b4da45cdb60de4d3', 'kurzharn' => 'b62f687f5a1d825d', 'kurzruecken' => '2e9eada05b81f4c7', 'kurzmagen' => 'b1fd245df3c64229', 'kurzdruck' => '56708081277985c6', 'kurzandere' => '61f15d732361b3bb'];
 foreach (KURZ as $m) {
     $q = json_decode((string)file_get_contents("$repo/modules/fragebogen/muster/$m.json"), true)['daten']['bausteine'];
     check(array_column($q, 'frage') === $fragen[$m], "$m: Fragen im Wortlaut des Entwurfs");
@@ -102,8 +102,8 @@ foreach (['kurzruecken' => 'Krebserkrankung, jetzt oder früher', 'kurzmagen' =>
     check((Kurzbogen::inhalt($da[$m]['daten'], $inhalt)['zeilen'][0]['hinweis'] ?? false) === true, "$m: am Anliegen im Telefon farbig");
 }
 $an = $da['kurzandere']['daten'];
-check(Kurzfassung::zeilen($an, ['antworten' => ['anjetzt' => [2]]])['gross'] === ['WARNZEICHEN: PLÖTZLICHE LÄHMUNG, SPRACH- ODER SEHSTÖRUNG'], 'Lähmung: in der Praxis oben in Großschrift');
-check(Warnzeichen::stopp($an['bausteine'][0]) === ['art' => '112', 'bei' => [0, 1]] && Warnzeichen::stopp($an['bausteine'][1]) === null, 'beim Patienten nur Luftnot und Brustschmerz');
+check(Kurzfassung::zeilen($an, ['antworten' => ['anjetzt' => [3]]])['gross'] === ['WARNZEICHEN: PLÖTZLICHE LÄHMUNG, SPRACH- ODER SEHSTÖRUNG'], 'Lähmung: in der Praxis oben in Großschrift');
+check(Warnzeichen::stopp($an['bausteine'][0]) === ['art' => '112', 'bei' => [0, 2]] && Warnzeichen::stopp($an['bausteine'][1]) === null, 'beim Patienten nur Luftnot und Brustschmerz');
 $st = static fn(array $o, string $arzt = 'warnzeichen'): array => Boegen::pruefen(['bausteine' => [['id' => 'a', 'typ' => 'mehrfach', 'frage' => 'Zeichen?', 'arzt' => $arzt, 'stopp' => '112', 'optionen' => [['text' => 'A', 'arzt' => true], ['text' => 'B'] + $o]]]])['bausteine'][0]['optionen'][1];
 check($st(['arzt' => true, 'praxis' => true]) == ['text' => 'B', 'punkte' => 0, 'arzt' => true, 'praxis' => true] && $st(['arzt' => true, 'praxis' => true, 'still' => true]) == ['text' => 'B', 'punkte' => 0, 'arzt' => true, 'praxis' => true]
     && $st(['arzt' => true, 'still' => true]) == ['text' => 'B', 'punkte' => 0, 'arzt' => true, 'still' => true], 'höchstens eine Stufe, im Zweifel wird die Praxis gewarnt');
@@ -114,6 +114,9 @@ check(!isset(Boegen::fuerBriefkasten(Boegen::pruefen($jn))['bausteine'][0]['stop
 Boegen::musterHinzufuegen('erika');
 $kopie = array_values(array_filter(Boegen::alle(), static fn($x) => $x['titel'] === 'Kurzfragebogen: Anderes Anliegen (neues Muster)'))[0];
 check($kopie['daten'] == $an && !$kopie['aktiv'], 'neues Muster mit denselben Stufen');
+$datei = Boegen::speichern(0, 'Aus der Datei', '', false, json_decode((string)json_encode($an), true), 'erika');      // Export = die Daten des Bogens, Import = speichern
+check(Boegen::eins($datei)['daten'] == $an, 'Export und Import behalten die Stufen');
+Boegen::loeschen($datei);
 foreach (Boegen::alle() as $x) if (str_ends_with($x['titel'], ' (neues Muster)')) Boegen::loeschen($x['id']);
 
 // ---- Vorhandene Installation: Fassung 21 auf 22 ------------------------------------------------------------------------------------
@@ -124,6 +127,7 @@ $frueher = static function (array $d): array {
     foreach ($d['bausteine'] as &$b) {
         if (($b['arzt'] ?? '') !== 'warnzeichen') continue;
         $b['stopp'] = in_array($b['id'], $heute, true) ? 'heute' : '112';
+        $b['optionen'] = array_values(array_filter($b['optionen'], static fn($o) => !str_contains($o['text'], 'ndere Luftnot')));
         foreach ($b['optionen'] as &$o) { unset($o['praxis']); if (str_contains($o['text'], 'plötzliche Luftnot')) $o['text'] = $alt[$b['id']]; }
         unset($o);
     }
@@ -133,6 +137,16 @@ $pdo = Speicher::pdo();
 $setzen = $pdo->prepare('UPDATE boegen SET daten = ?, version = 1 WHERE id = ?');
 $js = static fn(array $d): string => (string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 foreach (KURZ as $m) { check($frueher($da[$m]['daten']) != $da[$m]['daten'], "$m: war einmal anders"); $setzen->execute([$js($frueher($da[$m]['daten'])), $da[$m]['id']]); }
+// Kein Zeichen von früher fehlt in der Praxis: jedes steht noch da, rot; aus der Luftnot sind zwei geworden
+foreach (KURZ as $m) {
+    $jetzt = $da[$m]['daten'];
+    foreach (array_column($frueher($jetzt)['bausteine'], null, 'id') as $id => $x) foreach ($x['optionen'] ?? [] as $o) if (isset($o['arzt'])) {
+        $q = array_column($jetzt['bausteine'], null, 'id')[$id];
+        $such = preg_match('/Atemnot( |$)/', $o['text']) && !str_contains($o['text'], 'leichter') ? ['/starke, plötzliche Luftnot/i', '/andere Luftnot/i'] : ['/^' . preg_quote($o['text'], '/') . '$/'];
+        foreach ($such as $s) check(count(array_filter($q['optionen'], static fn($n) => isset($n['arzt']) && preg_match($s . 'u', $n['text']))) === 1, "$m: „{$o['text']}“ gibt es noch ($s)");
+    }
+}
+check(count(array_filter($da['kurzharn']['daten']['bausteine'][0]['optionen'], static fn($o) => str_contains($o['text'], 'Sehr schnelle Atmung') && isset($o['praxis']))) === 1, 'Harnwege: sehr schnelle Atmung warnt die Praxis');
 // Von der Praxis geändert: eine Antwort umformuliert, eine eigene dazu, eine nicht mehr hervorgehoben, eine nur noch Hinweis; dazu ein Entwurf und ein eigener Bogen mit gleicher Kennung
 $eigen = $frueher($an);
 $eigen['bausteine'][0]['optionen'][0]['text'] = 'Atemnot, die neu ist';
@@ -144,14 +158,30 @@ $e2 = Boegen::speichern(0, 'Kein Kurzbogen', '', true, ['kurzbogen' => ''] + $fr
 $pdo->prepare('INSERT INTO entwuerfe (bogen_id, stand, daten, geaendert) VALUES (?, 3, ?, 0)')->execute([$da['kurzdruck']['id'], $js(['titel' => 'Entwurf', 'kurz' => '', 'aktiv' => false, 'daten' => ['kurzbogen' => '1'] + $frueher($da['kurzdruck']['daten'])])]);
 $pdo->exec("INSERT INTO einladungen (id, bogen_id, titel, bogen, name, geburtsdatum, schluessel, geheim, ablauf, erstellt, geaendert) VALUES ('altebogeneinladung0001', 1, 'x', '" . str_replace("'", "''", $js($frueher($an))) . "', 'Max Mustermann', '1970-04-01', 'x', 'x', 0, 0, 0)");
 $vorher = $pdo->query("SELECT bogen FROM einladungen")->fetchColumn();
-$andere = $pdo->query("SELECT daten FROM boegen WHERE muster NOT LIKE 'kurz%' AND id NOT IN ($e1) ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+// Eigene Folgefragen und eine Übersetzung zählen die Antworten durch: Sie rücken mit, wenn aus „Atemnot“ zwei Antworten werden
+$folge = $frueher($an);
+foreach ([0, 1, 6] as $i) array_splice($folge['bausteine'], 1 + $i, 0, [['id' => "zu$i", 'typ' => 'text', 'frage' => "Mehr zu $i?", 'wenn' => ['id' => 'anjetzt', 'wert' => $i]]]);
+$folge['sprachen']['en'] = ['bausteine' => ['anjetzt' => ['optionen' => ['Shortness of breath', 'Chest pain', 'Palsy', 'Fainted', 'Bleeding', 'Swelling', 'None']]]];
+$folge['bausteine'] = array_values($folge['bausteine']);
+$e3 = Boegen::speichern(0, 'Mit Folgefragen', '', true, $folge, 'erika');
+$hinweisNur = $frueher($an);
+$hinweisNur['bausteine'][0]['optionen'][0]['still'] = true;
+$e4 = Boegen::speichern(0, 'Atemnot nur als Hinweis', '', true, $hinweisNur, 'erika');
+$andere = $pdo->query("SELECT daten FROM boegen WHERE muster NOT LIKE 'kurz%' AND id NOT IN ($e1, $e3, $e4) ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
 $umstellen = static function (): PDO { Speicher::pdo()->exec('PRAGMA user_version = 21'); Speicher::zuruecksetzen(); return Speicher::pdo(); };
 $pdo = $umstellen();
 foreach (KURZ as $m) { $x = Boegen::eins($da[$m]['id']); check($x['daten'] == $da[$m]['daten'] && $x['version'] === 2 && !$x['aktiv'], "$m: nach dem Update wie das neue Muster"); }
 $x = Boegen::eins($e1)['daten']['bausteine'];
 check(array_map(static fn($o) => [$o['text'], $o['arzt'] ?? false, $o['praxis'] ?? false, $o['still'] ?? false], array_slice($x[0]['optionen'], 0, 6)) === [['Eigenes Zeichen', true, false, false], ['Atemnot, die neu ist', true, false, false], ['Druck oder Schmerz in der Brust', true, false, false],
     ['Plötzliche Lähmung, Sprach- oder Sehstörung', true, true, false], ['Bewusstlos gewesen oder verwirrt', false, false, false], ['Starke Blutung', true, false, true]] && $x[0]['stopp'] === '112' && !isset($x[1]['stopp']), 'Eigenes bleibt: ' . $js($x[0]['optionen']));
-check($pdo->query("SELECT daten FROM boegen WHERE muster NOT LIKE 'kurz%' AND id NOT IN ($e1) ORDER BY id")->fetchAll(PDO::FETCH_COLUMN) === $andere, 'andere Bögen unverändert');
+check($pdo->query("SELECT daten FROM boegen WHERE muster NOT LIKE 'kurz%' AND id NOT IN ($e1, $e3, $e4) ORDER BY id")->fetchAll(PDO::FETCH_COLUMN) === $andere, 'andere Bögen unverändert');
+$x = Boegen::eins($e3)['daten'];
+$opt = array_column($x['bausteine'][0]['optionen'], 'text');
+check(array_map(static fn($n) => $opt[array_column($x['bausteine'], null, 'id')["zu$n"]['wenn']['wert']], [0, 1, 6]) === ['Starke, plötzliche Luftnot', 'Druck oder Schmerz in der Brust', 'Nichts davon'], 'Folgefragen hängen an derselben Antwort: ' . $js($x['bausteine']));
+check(array_combine($opt, $x['sprachen']['en']['bausteine']['anjetzt']['optionen']) == ['Starke, plötzliche Luftnot' => 'Shortness of breath', 'Andere Luftnot' => '', 'Druck oder Schmerz in der Brust' => 'Chest pain', 'Plötzliche Lähmung, Sprach- oder Sehstörung' => 'Palsy',
+    'Bewusstlos gewesen oder verwirrt' => 'Fainted', 'Starke Blutung' => 'Bleeding', 'Schwellung von Gesicht oder Zunge' => 'Swelling', 'Nichts davon' => 'None'], 'Übersetzungen bleiben bei ihrer Antwort: ' . $js($x['sprachen']));
+check(Boegen::pruefen($x) == $x && Boegen::eins($e3)['aktiv'], 'der umgestellte Bogen lässt sich unverändert speichern und bleibt eingeschaltet');
+check(array_map(static fn($o) => [$o['text'], $o['praxis'] ?? false, $o['still'] ?? false], array_slice(Boegen::eins($e4)['daten']['bausteine'][0]['optionen'], 0, 2)) === [['Starke, plötzliche Luftnot', false, true], ['Andere Luftnot', false, true]], '„nur Hinweis“ der Praxis gilt für beide');
 $x = $pdo->query('SELECT stand, daten FROM entwuerfe')->fetch();
 check((int)$x['stand'] === 4 && ($d = json_decode($x['daten'], true)['daten'])['bausteine'] == $da['kurzdruck']['daten']['bausteine'] && $d['kurzbogen'] === '1', 'auch der Entwurf, sonst käme beim Übernehmen das Alte zurück');
 check($pdo->query('SELECT bogen FROM einladungen')->fetchColumn() === $vorher, 'laufende Einladungen bleiben, wie sie sind');
@@ -159,7 +189,7 @@ $v = $pdo->query('SELECT SUM(version) FROM boegen')->fetchColumn();
 $pdo = $umstellen();
 check($pdo->query('SELECT SUM(version) FROM boegen')->fetchColumn() === $v, 'ein zweites Mal ändert nichts');
 $pdo->exec('DELETE FROM entwuerfe'); $pdo->exec('DELETE FROM einladungen');
-Boegen::loeschen($e1); Boegen::loeschen($e2);
+foreach ([$e1, $e2, $e3, $e4] as $x) Boegen::loeschen($x);
 unset($pdo, $setzen);
 
 // ---- Gleiche Regeln in formular.js -------------------------------------------------------------------------------------------------

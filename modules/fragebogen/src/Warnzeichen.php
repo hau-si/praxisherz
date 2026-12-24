@@ -26,9 +26,13 @@ final class Warnzeichen {
         return $bei ? ['art' => (string)$b['stopp'], 'bei' => $bei] : null;
     }
 
-    /** Frühere Texte der mitgelieferten Kurzfragebögen → heutige: Beim Patienten warnt nur starke, plötzliche Luftnot (Entscheidung des Nutzers 24.12.2026). */
-    private const LUFTNOT = ['anjetzt' => ['Atemnot' => 'Starke, plötzliche Luftnot'], 'atjetzt' => ['Atemnot in Ruhe oder beim Sprechen' => 'Starke, plötzliche Luftnot'], 'drjetzt' => ['Atemnot' => 'Starke, plötzliche Luftnot'],
-        'hajetzt' => ['Sehr schnelle Atmung oder Atemnot' => 'Starke, plötzliche Luftnot'], 'majetzt' => ['Schmerzen in der Brust oder Atemnot' => 'Schmerzen in der Brust oder starke, plötzliche Luftnot']];
+    /**
+     * Beim Patienten warnt nur starke, plötzliche Luftnot, der Rest nur in der Praxis (Entscheidung des Nutzers 24.12.2026): Aus der früheren Antwort der mitgelieferten
+     * Kurzfragebögen werden zwei, damit in der Praxis nichts verloren geht. Frage → früherer Text → [für Patient und Praxis, nur für die Praxis].
+     */
+    private const LUFTNOT = ['anjetzt' => ['Atemnot' => ['Starke, plötzliche Luftnot', 'Andere Luftnot']], 'atjetzt' => ['Atemnot in Ruhe oder beim Sprechen' => ['Starke, plötzliche Luftnot', 'Andere Luftnot in Ruhe oder beim Sprechen']],
+        'drjetzt' => ['Atemnot' => ['Starke, plötzliche Luftnot', 'Andere Luftnot']], 'hajetzt' => ['Sehr schnelle Atmung oder Atemnot' => ['Starke, plötzliche Luftnot', 'Sehr schnelle Atmung oder andere Luftnot']],
+        'majetzt' => ['Schmerzen in der Brust oder Atemnot' => ['Schmerzen in der Brust oder starke, plötzliche Luftnot', 'Andere Luftnot']]];
 
     /**
      * Vorhandene Kurzfragebögen und ihre Entwürfe auf die Stufen der mitgelieferten Muster bringen (Speicher, Fassung 22). Erkannt an der Kennung der Frage und am
@@ -42,7 +46,7 @@ final class Warnzeichen {
             $bogen = is_array($d) ? ($tab === 'boegen' ? $d : ($d['daten'] ?? null)) : null;
             if (!is_array($bogen) || empty($bogen['kurzbogen']) || !is_array($bogen['bausteine'] ?? null)) continue;
             $vorher = $bogen['bausteine'];
-            foreach ($bogen['bausteine'] as $i => $b) if (is_array($b) && isset($soll[$b['id'] ?? ''])) $bogen['bausteine'][$i] = self::stufenSetzen($b, $soll[$b['id']]);
+            foreach ($vorher as $i => $b) if (is_array($b) && isset($soll[$b['id'] ?? ''])) $bogen = self::stufenSetzen($bogen, $i, $soll[$b['id']]);
             if ($bogen['bausteine'] === $vorher) continue;
             if ($tab === 'boegen') $d = $bogen; else $d['daten'] = $bogen;
             $neu = (string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -52,16 +56,36 @@ final class Warnzeichen {
     }
 
     /** @param array<string,array> $soll Antworten des Musters nach ihrem Text */
-    private static function stufenSetzen(array $b, array $soll): array {
-        if (($b['arzt'] ?? '') !== 'warnzeichen' || !is_array($b['optionen'] ?? null)) return $b;
-        foreach ($b['optionen'] as &$o) {
-            if (!is_array($o) || ($o['arzt'] ?? false) !== true) continue;
-            $o['text'] = self::LUFTNOT[$b['id']][$o['text'] ?? ''] ?? $o['text'] ?? '';
-            foreach (['praxis', 'still'] as $stufe) if (isset($soll[$o['text']][$stufe]) && !isset($o['praxis']) && !isset($o['still'])) $o[$stufe] = true;
+    private static function stufenSetzen(array $bogen, int $nr, array $soll): array {
+        $b = $bogen['bausteine'][$nr];
+        if (($b['arzt'] ?? '') !== 'warnzeichen' || !is_array($b['optionen'] ?? null)) return $bogen;
+        $aus = [];
+        foreach (array_values($b['optionen']) as $o) {
+            if (!is_array($o) || ($o['arzt'] ?? false) !== true) { $aus[] = $o; continue; }
+            [$text, $dazu] = self::LUFTNOT[$b['id']][$o['text'] ?? ''] ?? [$o['text'] ?? '', ''];
+            $o['text'] = $text;
+            foreach (['praxis', 'still'] as $stufe) if (isset($soll[$text][$stufe]) && !isset($o['praxis']) && !isset($o['still'])) $o[$stufe] = true;
+            $aus[] = $o;
+            if ($dazu === '') continue;
+            $aus[] = array_diff_key(['text' => $dazu] + $o, ['praxis' => 1]) + (isset($o['still']) ? [] : ['praxis' => true]);      // hat die Praxis „nur Hinweis“ gewählt, gilt das für beide
+            $bogen = self::antwortDazu($bogen, (string)$b['id'], count($aus) - 1);
         }
-        unset($o);
+        $b['optionen'] = $aus;
         if (self::stopp($b) === null) unset($b['stopp']);      // keine Antwort warnt mehr den Patienten
-        return $b;
+        $bogen['bausteine'][$nr] = $b;
+        return $bogen;
+    }
+
+    /** Vor der neuen Antwort $stelle stand die frühere: Bedingungen anderer Fragen und Übersetzungen zählen die Antworten durch und rücken mit. */
+    private static function antwortDazu(array $bogen, string $id, int $stelle): array {
+        foreach ($bogen['bausteine'] as &$b) if (is_array($b) && ($b['wenn']['id'] ?? '') === $id && is_numeric($b['wenn']['wert'] ?? null) && (int)$b['wenn']['wert'] >= $stelle) $b['wenn']['wert'] = (int)$b['wenn']['wert'] + 1;
+        unset($b);
+        if (is_array($bogen['sprachen'] ?? null)) foreach ($bogen['sprachen'] as &$s) if (is_array($s) && is_array($o = $s['bausteine'][$id]['optionen'] ?? null)) {
+            array_splice($o, $stelle, 0, ['']);      // noch nicht übersetzt: Der Patient liest diese Antwort auf Deutsch
+            $s['bausteine'][$id]['optionen'] = $o;
+        }
+        unset($s);
+        return $bogen;
     }
 
     /** Notruf und „wird nicht sofort gelesen“ in allen Sprachen des Briefkastens. */

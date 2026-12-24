@@ -48,6 +48,12 @@
       "arzt": true
      },
      {
+      "text": "Andere Luftnot",
+      "punkte": 0,
+      "arzt": true,
+      "praxis": true
+     },
+     {
       "text": "Nichts davon",
       "punkte": 0,
       "allein": true
