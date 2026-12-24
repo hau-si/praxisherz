@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.214
+
+- Am Anliegen zeigt „Termin geben“ den neuen Wortlaut der SMS (Kalender 0.1.0-beta.3) genau so, wie er verschickt wird.
+
 ## 0.1.0-beta.213
 
 - **Termin mit einem Klick am Anliegen:** Steht der Patient fest, zeigt der Kasten „Termin geben“ die nächsten drei freien Zeiten aus dem Kalender. Ein Klick vergibt den Termin, schickt die SMS und erledigt das Anliegen.

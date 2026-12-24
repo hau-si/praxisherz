@@ -121,7 +121,9 @@ class Kalender(unittest.TestCase):
         z = self.zeile(s, '10:00')
         z.get_by_text('Mustermann, Max').wait_for()
         self.assertNotIn('Muster', s.url)
-        self.assertEqual([a['text'] for a in self.ablage('kalender-ausgang')], ['Praxis Dr. Beispiel: Ihr Termin Di 12.01., 10:00 Uhr. Nur Akutabklärung, keine anderen Anliegen.'])
+        self.assertEqual([a['text'] for a in self.ablage('kalender-ausgang')], ['Guten Tag, Ihr Termin ist am Dienstag, 12. Januar um 10:00 Uhr. '
+                         'Nur für akute Beschwerden, keine anderen Anliegen.'
+                         ' Ihre Praxis Dr. Beispiel'])
         # Der nächste Anrufer: Die Leiste ist leer, auch nach dem Neuladen und unter „Termin vergeben“; in den anderen Modulen bleibt der Patient gewählt
         for u in (None, '/', '/vergeben', '/'):
             if u:
@@ -275,7 +277,7 @@ class Kalender(unittest.TestCase):
         s.locator('.kal-sms small', has_text='nicht beim Patienten hinterlegt').wait_for()
         self.assertEqual(s.locator('.kal-stimmt, .kal-anders').count(), 0)
         text = s.locator('.kal-sms p').inner_text()
-        self.assertTrue(text.startswith('Praxis Dr. Beispiel: Ihr Termin ') and text.endswith(' Uhr.'), text)
+        self.assertTrue(text.startswith('Guten Tag, Ihr Termin ist am ') and text.endswith(' Uhr. Ihre Praxis Dr. Beispiel'), text)
         self.leeren('kalender-ausgang')
         s.get_by_role('button', name='Termin vergeben').click()
         s.locator('form.rueck', has_text='Die SMS wird gleich verschickt.').wait_for()
@@ -297,7 +299,7 @@ class Kalender(unittest.TestCase):
         stimmt.wait_for()
         # Sichtbar, vorgewählt, abwählbar; die Vorschau folgt dem Haken
         self.assertTrue(stimmt.is_checked())
-        self.assertIn('Nur Akutabklärung', text.inner_text())
+        self.assertIn('Nur für akute Beschwerden', text.inner_text())
         stimmt.click()                          # direkt aus dem Feld heraus: Der Haken bleibt, wie ihn der Klick gesetzt hat
         s.wait_for_timeout(600)
         self.assertFalse(stimmt.is_checked())
@@ -318,7 +320,7 @@ class Kalender(unittest.TestCase):
         s.locator('.kal-anders', has_text='Andere Nummer als hinterlegt: 0151 99999999 statt 0151 23456789').wait_for()
         self.assertEqual(s.locator('.kal-stimmt').count(), 0)
         gezeigt = text.inner_text()
-        self.assertNotIn('Akutabklärung', gezeigt)
+        self.assertNotIn('akute Beschwerden', gezeigt)
         haken, knopf = s.locator('[data-kal-smsan]'), s.locator('button.kal-los')
         self.assertIn('andere Nummer', knopf.get_attribute('data-frage'))
         haken.uncheck()

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.488",
+    "punkte": [
+      {
+        "titel": "Termin-SMS in ganzen Sätzen",
+        "text": "Die SMS zum Termin nennt Wochentag und Monat ausgeschrieben: „Ihr Termin ist am Montag, 4. Januar um 11:00 Uhr.“ Auch beim Verlegen und Absagen.",
+        "link": "/kalender/vergeben",
+        "modul": "kalender"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.487",
     "punkte": [
       {
