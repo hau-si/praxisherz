@@ -7,6 +7,9 @@ namespace PraxisherzQm;
  * fachliche Prüfung; Inhalte (z. B. Hygiene- und Notfallmaßnahmen) legt die Praxis fest und vidiert sie.
  */
 final class Gerueste {
+    /** Tagesordnungspunkt der Teambesprechung; darunter kommen auf Wunsch die offenen Punkte aus dem Fehlerbuch (Fehlerbuch::insProtokoll). */
+    public const PUNKT_FEHLER = 'Rückmeldungen, Beschwerden und Fehler (ohne Patientennamen)';
+
     /** @return array<string, array{titel:string, ordner:string, tags:string, inhalt:string}> */
     public static function alle(): array {
         $kopf = '<p><strong>Geltungsbereich:</strong> [für wen und wo gilt das Dokument]</p><p><strong>Verantwortlich:</strong> [Name oder Funktion]</p>';
@@ -40,7 +43,7 @@ final class Gerueste {
                 'inhalt' => '<table><tbody><tr><th>Datum und Uhrzeit</th><td>[TT.MM.JJJJ, von – bis]</td></tr><tr><th>Leitung</th><td>[Name]</td></tr><tr><th>Protokoll</th><td>[Name]</td></tr>'
                     . '<tr><th>Anwesend</th><td>[Namen]</td></tr><tr><th>Entschuldigt</th><td>[Namen]</td></tr></tbody></table>'
                     . '<h2>Offene Punkte aus der letzten Besprechung</h2><ul class="checkliste"><li>[Punkt]</li></ul>'
-                    . '<h2>Tagesordnung</h2><ol><li>[Thema]</li><li>[Thema]</li><li>Rückmeldungen, Beschwerden und Fehler (ohne Patientennamen)</li><li>Verschiedenes</li></ol>'
+                    . '<h2>Tagesordnung</h2><ol><li>[Thema]</li><li>[Thema]</li><li>' . self::PUNKT_FEHLER . '</li><li>Verschiedenes</li></ol>'
                     . '<h2>Ergebnisse und Beschlüsse</h2><p>[Was wurde besprochen und entschieden?]</p>'
                     . '<h2>Aufgaben</h2><table><tbody><tr><th>Was</th><th>Wer</th><th>Bis wann</th><th>Erledigt</th></tr><tr><td>[Aufgabe]</td><td>[Name]</td><td>[Datum]</td><td></td></tr>'
                     . '<tr><td>[Aufgabe]</td><td>[Name]</td><td>[Datum]</td><td></td></tr></tbody></table>'

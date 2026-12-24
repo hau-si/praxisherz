@@ -14,6 +14,8 @@ final class Ansicht {
         'geprueft' => 'Als geprüft bestätigt, die nächste Prüfung ist eingetragen.', 'archiviert' => 'Archiviert.', 'wiederhergestellt' => 'Aus dem Archiv geholt.',
         'ordner' => 'Ordner gespeichert.', 'ordner-weg' => 'Ordner gelöscht.',
         'ziele' => 'Ziele gespeichert.', 'massnahme' => 'Maßnahme gespeichert.', 'massnahme-erledigt' => 'Als erledigt eingetragen.', 'massnahme-offen' => 'Wieder offen.', 'massnahme-weg' => 'Maßnahme gelöscht.',
+        'fehler-neu' => 'Eingetragen. Danke.', 'fehler-massnahme' => 'Maßnahme gespeichert. Der Eintrag ist in Arbeit.', 'fehler-team' => 'Steht auf der Liste für die Teambesprechung.', 'fehler-team-weg' => 'Von der Liste genommen.',
+        'fehler-besprochen' => 'Als besprochen abgehakt.', 'fehler-erledigt' => 'Erledigt.', 'fehler-offen' => 'Wieder offen.', 'fehler-weg' => 'Eintrag gelöscht.',
         'kuehl-antwort' => 'Eingetragen.', 'kuehl-weiter' => 'Eingetragen. Hier ist die nächste offene Frage.', 'kuehl-neu' => 'Kühlschrank angelegt.', 'kuehl-gespeichert' => 'Kühlschrank gespeichert.',
         'kuehl-aus' => 'Wird nicht mehr benutzt. Die Nachweise bleiben.', 'kuehl-an' => 'Wird wieder benutzt.', 'kuehl-weg' => 'Kühlschrank mit allen Werten und Nachweisen gelöscht.',
         'kuehl-eingelesen' => 'Eingelesen. Gleich aufgebaute Dateien gehen ab jetzt von selbst.', 'kuehl-datei-weiter' => 'Erledigt. Hier ist die nächste Datei.', 'kuehl-beleg' => 'Als Beleg abgelegt.', 'kuehl-verworfen' => 'Datei verworfen.',
@@ -22,7 +24,7 @@ final class Ansicht {
     ];
 
     /** @var array{lesen:bool,schreiben:bool,vidieren:bool,vorlegen:bool,admin:bool} */
-    public static array $r = ['lesen' => true, 'schreiben' => false, 'vidieren' => false, 'vorlegen' => false, 'befragung' => false, 'kuehlschrank' => false, 'admin' => false];
+    public static array $r = ['lesen' => true, 'schreiben' => false, 'vidieren' => false, 'vorlegen' => false, 'befragung' => false, 'kuehlschrank' => false, 'fehlerbuch' => false, 'admin' => false];
     public static string $csrf = '';
     public static string $login = '';
     public static string $name = '';
@@ -88,13 +90,16 @@ final class Ansicht {
             . $link('/', 'Meine Lesemappe', 'start', 'start') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
         if (!empty(self::$r['befragung'])) $o .= $link('/befragung', 'Patientenbefragung', 'befragung', 'statistik');
         $o .= $link('/kuehlschrank', 'Kühlschrank', 'kuehlschrank', 'thermometer', !empty(self::$r['kuehlschrank']) ? Kuehl::zahl() : 0);
-        if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import', 'import');
+        // Höchstens fünf Knöpfe: Der Import gehört zum Handbuch und steht dort über dem Baum.
+        $o .= $link('/fehler', 'Fehler und Beschwerden', 'fehler', 'flagge', !empty(self::$r['fehlerbuch']) ? Fehlerbuch::zahl() : 0);
         return $o . '</nav></header>' . $extra;   // unter dem Kopf: Titel und Knopfleiste stehen auf jeder Seite an derselben Stelle
     }
 
     public static function meldung(?string $ok, ?string $fehler): string {
         $o = '';
-        if ($ok !== null && isset(self::MELDUNGEN[$ok])) $o .= '<p class="notice" role="status">' . qm_h(self::MELDUNGEN[$ok]) . '</p>';
+        // Nach dem Eintragen steht das Formular nicht mehr da: Die Bestätigung bleibt oben, statt unter einen fremden Eintrag zu rücken (daher kein p.notice).
+        if ($ok === 'fehler-neu') $o .= '<div class="notice fe-neu-ok" role="status" data-stelle-neu>' . qm_h(self::MELDUNGEN[$ok]) . '</div>';
+        elseif ($ok !== null && isset(self::MELDUNGEN[$ok])) $o .= '<p class="notice" role="status">' . qm_h(self::MELDUNGEN[$ok]) . '</p>';
         if ($fehler !== null && $fehler !== '') $o .= '<p class="error" role="alert">' . qm_h($fehler) . '</p>';
         return $o;
     }
@@ -175,7 +180,8 @@ final class Ansicht {
         $o = '<div class="qm">' . self::seitenkopf('handbuch', 'QM', 'Handbuch') . $meldung . '<div class="qm-baumseite' . ($gewaehlt > 0 ? ' mit-dok' : '') . '">';
 
         // Suche und Filter
-        $o .= '<section class="card qm-baum">' . '<div class="kartenkopf"><h2>Dokumente</h2>' . (self::$r['schreiben'] ? '<a class="ib haupt" href="' . qm_h(self::u('/neu', $ordnerId > 0 ? ['ordner' => $ordnerId] : [])) . '" title="Neues Dokument" aria-label="Neues Dokument">' . self::sym('plus') . '</a>' : '') . '</div>'
+        $o .= '<section class="card qm-baum">' . '<div class="kartenkopf"><h2>Dokumente</h2>' . (self::$r['schreiben'] ? '<span class="qm-kopf-knoepfe"><a class="button secondary mit-icon small" href="' . qm_h(self::u('/import', $ordnerId > 0 ? ['ordner' => $ordnerId] : [])) . '">' . self::sym('import') . 'Import</a>'
+                . '<a class="ib haupt" href="' . qm_h(self::u('/neu', $ordnerId > 0 ? ['ordner' => $ordnerId] : [])) . '" title="Neues Dokument" aria-label="Neues Dokument">' . self::sym('plus') . '</a></span>' : '') . '</div>'
             . '<form class="qm-filter" method="get" action="' . qm_h(self::u('/handbuch')) . '" role="search">';
         foreach (['ordner', 'tag', 'zustand'] as $k) if ($filter[$k] !== '') $o .= '<input type="hidden" name="' . $k . '" value="' . qm_h((string)$filter[$k]) . '">';
         $o .= '<div class="qm-suchzeile"><label class="qm-unsichtbar" for="qm-suche">Suche</label><input id="qm-suche" name="q" type="search" value="' . qm_h($filter['q']) . '" placeholder="Dokument suchen" title="Wortteile genügen, z. B. „desinf“" autocomplete="off" data-live="#qm-liste">'
@@ -565,20 +571,24 @@ final class Ansicht {
 
     // ---- Neu, Import ------------------------------------------------------------------------------------------------
 
-    public static function neu(int $ordner, string $meldung): string {
+    public static function neu(int $ordner, string $meldung, string $geruest = ''): string {
         $baum = Dokumente::ordnerBaum();
-        $o = '<div class="qm">' . self::seitenkopf('neu', 'QM', 'Neues Dokument') . $meldung . '<form method="post" class="card qm-neu">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anlegen">'
-            . '<div class="qm-felder"><label>Titel<input name="titel" maxlength="150" placeholder="z. B. Blutentnahme und Probenversand" data-geruest-titel></label><label>Ordner' . self::ordnerWahl($baum, 'ordner', $ordner ?: null, 'ohne Ordner') . '</label>'
-            . '<label>Tags <small>mit Komma getrennt</small><input name="tags" maxlength="400" placeholder="z. B. Labor, Einarbeitung"></label><label>Prüfen alle<select name="pruef_monate"><option value="12">12 Monate</option><option value="24">24 Monate</option><option value="36">36 Monate</option><option value="6">6 Monate</option><option value="0">keine Wiedervorlage</option></select></label></div>'
-            . '<fieldset><legend>Beginnen mit</legend><label class="check"><input type="radio" name="geruest" value="" checked> Leeres Dokument</label>';
         $namen = array_column($baum, 'id', 'name');
-        foreach (Gerueste::alle() as $k => $g) $o .= '<label class="check"><input type="radio" name="geruest" value="' . qm_h($k) . '" data-titel="' . qm_h($g['titel']) . '" data-ordner="' . (int)($namen[$g['ordner']] ?? 0) . '" data-tags="' . qm_h($g['tags']) . '"> Gerüst: ' . qm_h($g['titel']) . '</label>';
+        $wahl = Gerueste::alle()[$geruest] ?? null;   // vorgewählt, z. B. von den Punkten der Teambesprechung aus
+        $punkte = count(Fehlerbuch::teamListe());
+        if ($wahl && $ordner === 0) $ordner = (int)($namen[$wahl['ordner']] ?? 0);
+        $o = '<div class="qm">' . self::seitenkopf('handbuch', 'QM', 'Neues Dokument') . $meldung . '<form method="post" class="card qm-neu">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anlegen">'
+            . '<div class="qm-felder"><label>Titel<input name="titel" maxlength="150" placeholder="z. B. Blutentnahme und Probenversand" data-geruest-titel' . ($wahl ? ' value="' . qm_h($wahl['titel']) . '"' : '') . '></label><label>Ordner' . self::ordnerWahl($baum, 'ordner', $ordner ?: null, 'ohne Ordner') . '</label>'
+            . '<label>Tags <small>mit Komma getrennt</small><input name="tags" maxlength="400" placeholder="z. B. Labor, Einarbeitung"' . ($wahl ? ' value="' . qm_h($wahl['tags']) . '"' : '') . '></label><label>Prüfen alle<select name="pruef_monate"><option value="12">12 Monate</option><option value="24">24 Monate</option><option value="36">36 Monate</option><option value="6">6 Monate</option><option value="0">keine Wiedervorlage</option></select></label></div>'
+            . '<fieldset><legend>Beginnen mit</legend><label class="check"><input type="radio" name="geruest" value=""' . ($wahl ? '' : ' checked') . '> Leeres Dokument</label>';
+        foreach (Gerueste::alle() as $k => $g) $o .= '<label class="check"><input type="radio" name="geruest" value="' . qm_h($k) . '" data-titel="' . qm_h($g['titel']) . '" data-ordner="' . (int)($namen[$g['ordner']] ?? 0) . '" data-tags="' . qm_h($g['tags']) . '"' . ($k === $geruest ? ' checked' : '') . '> Gerüst: ' . qm_h($g['titel']) . '</label>'
+            . ($k === 'teambesprechung' && $punkte > 0 ? '<label class="check qm-punkte"><input type="checkbox" name="punkte" value="1"' . ($wahl ? ' checked' : '') . '> ' . ($punkte === 1 ? 'den offenen Punkt' : 'die ' . $punkte . ' offenen Punkte') . ' aus „Fehler und Beschwerden“ übernehmen</label>' : '');
         return $o . '</fieldset><p class="muted">Die Gerüste sind eigene, frei verwendbare Gliederungen mit Lücken in [eckigen Klammern]. Inhalte legt die Praxis fest; gültig wird ein Dokument erst durch das Vidieren.</p><button>Anlegen und bearbeiten</button></form></div>';
     }
 
     public static function import(string $meldung, int $ordner = 0): string {
         $baum = Dokumente::ordnerBaum();
-        $o = '<div class="qm">' . self::seitenkopf('import', 'QM', 'Dokumente übernehmen') . $meldung
+        $o = '<div class="qm">' . self::seitenkopf('handbuch', 'QM', 'Dokumente übernehmen') . $meldung
             . '<div class="qm-zwei"><section class="card"><h2>Word-Dateien übernehmen (z. B. QEP)</h2>'
             . '<p>Die Musterdokumente aus QEP („Qualität und Entwicklung in Praxen“ der KBV) und andere Word-Dateien (.docx) werden als <strong>Entwürfe</strong> angelegt: anpassen, dann vidieren. '
             . 'Überschriften, Listen, Tabellen, Fettdruck, Links und Bilder werden übernommen; Kopf- und Fußzeilen nicht.</p>'

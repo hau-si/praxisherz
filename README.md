@@ -177,6 +177,10 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![QM-Patientenbefragung](docs/screenshots/qm-befragung.png)
 
+Fehler, Beinahefehler und Beschwerden im QM: eintragen, besprechen, etwas ändern:
+
+![QM-Fehler und Beschwerden](docs/screenshots/qm-fehlerbuch.png)
+
 **Aufgaben:** Wiederkehrende Aufgaben der Praxis zum Abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz. Jede Person sieht auf „Meine Aufgaben“, was heute an ihrem Arbeitsplatz und in ihren Funktionen ansteht; die Team-Tafel zeigt alle Arbeitsplätze. Das Gerätebuch führt Wartungsintervalle, Fälligkeiten und Ansprechpartner. Unter „Bestellung“ melden alle per Kachel oder QR-Etikett, was leer wird; daraus entsteht je Lieferant die Bestellliste. Auf der Startseite von Praxisherz fasst die Karte „Mein Überblick“ zusammen, was in den Modulen ansteht.
 
 ![Aufgaben-Start](docs/screenshots/tasks-start.png)

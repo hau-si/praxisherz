@@ -215,6 +215,17 @@
     });
   });
 
+  // Fehler und Beschwerden: Haken der Teambesprechung gilt sofort; am Handy den angeklickten Eintrag ins Bild holen (die Liste steht dort darüber)
+  document.querySelectorAll('input[data-fe-sofort]').forEach((e) => e.addEventListener('change', () => e.form.requestSubmit()));
+  // Neuer Eintrag abgeschickt: Holt der Browser die Seite mit „Zurück“ fertig ausgefüllt aus dem Speicher, das Formular leeren (nächste Person am gemeinsamen PC)
+  document.querySelectorAll('form[data-fe-neu]').forEach((f) => {
+    let weg = false;
+    f.addEventListener('submit', () => { weg = true; });
+    window.addEventListener('pageshow', (e) => { if (e.persisted && weg) { f.reset(); weg = false; } });
+  });
+  const feZeigen = document.querySelector('[data-fe-zeigen]');
+  if (feZeigen && !location.hash && window.matchMedia('(max-width: 760px)').matches) feZeigen.scrollIntoView();
+
   async function hochladen(datei) {
     const r = await fetch(basis + '/bild', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf }, body: datei });
     const d = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
