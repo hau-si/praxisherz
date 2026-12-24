@@ -100,5 +100,5 @@ if ($vorgang !== '') check(json_decode((string)file_get_contents("$dir/austausch
 // 5. Zeit sperren und vergeben im selben Augenblick
 $e = array_merge(...$alle('sperren'));
 $t2 = Speicher::zeilen("SELECT id, beginn FROM termine WHERE tag = '2027-02-02' AND stand = 'gebucht' AND eingeschoben = 0");
-check(!in_array(-1, $e, true) && count($t2) === count($e) && count($t2) <= 4 && Speicher::zahl('SELECT COUNT(*) FROM zeitsperren') === 2, 'je Art eine Sperre, danach nichts mehr vergeben: ' . json_encode($e) . Speicher::zahl('SELECT COUNT(*) FROM zeitsperren'));
+check(!in_array(-1, $e, true) && count($t2) === count($e) && count($t2) <= 4 && in_array(Speicher::zahl('SELECT COUNT(*) FROM zeitsperren'), [1, 2], true), 'je Art höchstens eine Sperre (war „jede Woche“ zuerst da, braucht es die andere nicht), danach nichts mehr vergeben: ' . json_encode($e) . Speicher::zahl('SELECT COUNT(*) FROM zeitsperren'));
 echo 'Kalender: ' . PROZESSE . ' gleichzeitige Prozesse, ' . count($t) . " Termine ohne Überschneidung.\n";

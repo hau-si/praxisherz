@@ -139,6 +139,10 @@ Zeit::$jetzt = $jetzt;
 $tun(['aktion' => 'verzug', 'minuten' => '0']); $tun(['aktion' => 'verzug', 'minuten' => '30']);
 $tun(['aktion' => 'verzug-sms', 'minuten' => '30', 'ids' => (string)$b]); $fort(false);
 check($gruende()['Anders, Eva'] === 'SMS nicht verschickt' && Nachricht::gescheitert() === [], 'bitte anrufen');
+// Der Grund des Anbieters kann die Nummer nennen: Er verschwindet mit den Namen
+Speicher::tun("UPDATE nachrichten SET stand = 'fehler', meldung = 'Empfänger +4915123456781 gesperrt' WHERE termin = ? AND art = 'neu'", [$b]);
+check(str_contains(TagAnsicht::seite($k, Zeit::heute()), 'SMS nicht verschickt<span data-kal-p>: Empfänger +4915123456781 gesperrt</span>'), 'Namen ausblenden: auch die Nummer im Grund');
+Speicher::tun("UPDATE nachrichten SET stand = 'gesendet', meldung = '' WHERE termin = ? AND art = 'neu'", [$b]);
 unlink("$dir/verb/kalender.json"); $ohne = modul($dir);
 check(Verzug::lage($ohne)['sms'] === [], 'ohne SMS-Verbindung alle anrufen');
 verbinden($dir, [], [], TEXTE); $k = modul($dir);

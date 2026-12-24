@@ -72,7 +72,7 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
   Homepage → Einstellungen → Online-Anfrage.
 - **Alltag am Empfang, erster Teil – gebaut:** einzelne Zeiten sperren (einmal oder jede Woche, mit Grund), Luft lassen (nach je n Terminen eine Zeit frei), feste Uhrzeit für die Freigabe der Online-Zeiten,
   an jeder freien Zeit der Grund, warum sie nicht online steht. Datenbank Fassung 5.
-- **„Wir liegen zurück“ – gebaut:** Verzug von heute eintragen, alle sehen ihn, eine neutrale SMS auf Knopfdruck an alle, die noch kommen; wer keine bekommt, steht zum Anrufen da.
+- **„Wir liegen zurück“ – gebaut:** Verzug von heute eintragen, alle sehen ihn, eine neutrale SMS auf Knopfdruck an alle, die noch kommen; wer keine bekommt, steht zum Anrufen da. Überholte SMS (geändert, aufgeholt, zu spät) gehen nicht mehr hinaus.
 - **Absage-Link für Termine des Teams – gebaut:** gleiche Absage-Seite, gleiche Regeln, auch bei ausgeschalteter Online-Buchung (Plugin ab 0.17.0). Vorgabe an, sobald Homepage und SMS verbunden sind.
 - **Namen ausblenden – gebaut:** Auge in Tag und Woche, gilt je Tab, auch nach dem Neuladen.
 - **Noch nicht:** Verschieben durch Patienten, weitere Terminarten online, Buchen am Telefonmenü, Serien, Räume, Warteliste, Übergabe aus Recall und Sono, Erinnerungen, mehrere Termine auf einem Zettel.
