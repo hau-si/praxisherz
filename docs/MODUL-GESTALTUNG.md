@@ -365,7 +365,7 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   weder Breite noch Abstand noch einen Platz in ihrem Raster. Knapp bleibt sie nur im Fenster „Anruf“, im Vollbild des Geri-Assessments und im Lesemodus (Klasse `knapp`).
   Baut erst das Skript die Karte in ein leeres Element, bekommt dieses die Klasse `pk-gleich`: Dann ist ihr Platz beim Laden schon frei, und die Seite rutscht nicht.
   Wo eine Seite selbst niemanden wählt (Kalender, „Woche“), steht der Kopf nur, wenn schon jemand gewählt ist, nie leer. Der wichtigste Knopf der Seite bleibt auch unter einem hohen Kopf
-  ohne Rollen im Bild (Kalender: `.kal-fuss`).
+  ohne Rollen im Bild (Kalender: `.kal-fuss`); Hinweise zum Patienten stehen darüber, nie darunter verborgen.
   Die Lage in allen Modulen prüft `tests/browser/test_patientenkopf_lage.py`; **eine neue Seite mit Patient dort eintragen.**
 - **Patientenkarte** (Bauteil der Basis, Klassen in `core.css`):
   - **Links das Feld der Quelle** (Entwurf A, Wahl des Nutzers 14.12.2026; Basis ab 0.22.0-beta.315), in allen Modulen gleich:

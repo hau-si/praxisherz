@@ -110,6 +110,7 @@ main.modul [hidden] { display: none; }
 .kal-rechts { position: sticky; top: 12px; min-width: 0; } .kal-rechts > .card { display: flow-root; overflow: visible; padding-bottom: 8px; border-bottom: 0; border-radius: 16px 16px 0 0; }
 .kal-fuss { position: sticky; bottom: 0; z-index: 4; padding: 12px 24px 16px; border: 1px solid #dce5e2; border-radius: 0 0 16px 16px; background: #ffffff; } .kal-fuss p { margin: 12px 0 0; text-align: center; } .kal-fuss button small { display: none; font-size: 13px; font-weight: 400; color: inherit; }
 :is(.kal-formular, .kal-schnell):focus { outline: none; }      /* Ziel nach der Wahl des Patienten, kein Bedienelement */
+@media (min-width: 1101px) and (max-height: 860px) { .kal-rechts > .card { padding-top: 14px; } .kal-rechts > .card > h2 { margin-bottom: 8px; } .kal-rechts .kal-fazit { padding-block: 8px; } .kal-fuss { padding-block: 10px; } }      /* niedrige Fenster: Der Haken „SMS schicken“ bleibt über dem Knopf zu sehen */
 @media (max-width: 1250px) { .kal-fuss button small:not(:empty) { display: block; } }      /* wenig Platz unter dem Kopf: Der Knopf nennt die gewählte Zeit */
 .kal-schritt { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 24px 0 12px; } .kal-schritt h2 { margin: 0; font-size: 18px; } .kal-formular > .kal-schritt:first-of-type { margin-top: 0; }
 .kal-zeiten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .kal-zeiten > p { grid-column: 1 / -1; margin: 0; }

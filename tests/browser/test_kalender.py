@@ -466,6 +466,8 @@ class Kalender(unittest.TestCase):
                     s.locator('.kal-sms small', has_text='Der Anlass steht nie').wait_for()
                     if breite > 1100:       # die Hinweise zum Patienten stehen über dem Knopf, mindestens ihre erste Zeile ist zu sehen
                         self.assertLess(s.locator('.kal-rechts .kal-schon').bounding_box()['y'] + 30, s.locator('.kal-fuss').bounding_box()['y'], wo)
+                        haken = s.locator('.kal-sms label.check').bounding_box()     # bei 1280 × 800 erst mit höchstens zwei Terminen im Hinweis
+                        self.assertTrue(breite == 1280 or haken['y'] + haken['height'] <= s.locator('.kal-fuss').bounding_box()['y'], wo)
                 s.wait_for_timeout(300)
                 self.assertEqual(s.evaluate('scrollY'), 0, wo)
                 kopf, zeiten, knopf = (s.locator(x).bounding_box() for x in ('.pk-platz .patient-karte', '.kal-formular', 'button.kal-los'))
