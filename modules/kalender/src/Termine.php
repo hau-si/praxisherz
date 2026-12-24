@@ -207,14 +207,21 @@ final class Termine {
         if ($t) Speicher::tun('UPDATE termine SET link_hash = ?, link_kennung = ? WHERE id = ?', [hash('sha256', self::absageCode($k, (string)$t['kennung'])), $t['kennung'], $id]);
     }
 
-    /** Absage über den Link der SMS (in der Schreibsperre); $eingang = wann sie auf dem Webspace ankam. Passt der Code nicht oder ist der Termin vorbei, geschieht nichts. @return int|null abgesagter Termin */
+    /**
+     * Absage über den Link der SMS (in der Schreibsperre); $eingang = wann sie auf dem Webspace ankam. Passt der Code nicht oder war der Termin da schon vorbei, geschieht nichts.
+     * War der Praxisserver aus, zählt sie auch nachträglich: Der Patient hat rechtzeitig abgesagt und ist nicht „nicht erschienen“. @return int|null abgesagter Termin
+     */
     public static function absagenPerLink(\PraxisherzModul $k, string $code, int $eingang = 0): ?int {
-        $t = preg_match('/^[A-Za-z0-9_-]{22}$/D', $code) ? Speicher::zeile("SELECT * FROM termine WHERE link_hash = ? AND stand IN ('vorgemerkt', 'gebucht') AND beginn > CAST(? AS INTEGER)", [hash('sha256', $code), Zeit::jetzt()]) : null;
+        $eingang = $eingang ?: Zeit::jetzt();
+        $t = preg_match('/^[A-Za-z0-9_-]{22}$/D', $code) ? Speicher::zeile("SELECT * FROM termine WHERE link_hash = ? AND stand IN ('vorgemerkt', 'gebucht', 'nicht_erschienen') AND beginn > CAST(? AS INTEGER)", [hash('sha256', $code), $eingang]) : null;
         if (!$t) return null;
-        self::absagen($k, (int)$t['id'], 'Patient', null, 'per Link abgesagt');
-        Zaehler::eintragen($t, 'abgesagt_kurz', $eingang ?: Zeit::jetzt());
-        if (($d = self::auf($k, (string)$t['daten'])) && ($d['handy'] ?? '') !== '') Nachricht::vormerken((int)$t['id'], 'absage');
-        return (int)$t['id'];
+        $id = (int)$t['id'];
+        if ($t['stand'] === 'nicht_erschienen') { Speicher::tun("UPDATE termine SET stand = 'gebucht' WHERE id = ?", [$id]); Zaehler::weg((string)$t['kennung'], 'nicht_erschienen'); }
+        self::absagen($k, $id, 'Patient', null, 'per Link abgesagt');
+        // Ohne Zusatz im Link (älteres Plugin, E-Mail an jemanden ohne SMS) stand dort keine Warnung: Dann zählt es nicht
+        if (Aenderlink::lang() && Kontakt::antwort((array)self::eins($k, $id)) !== '') Zaehler::eintragen($t, 'abgesagt_kurz', $eingang);
+        if ((int)$t['ende'] > Zeit::jetzt()) self::bestaetigen($k, $id, 'absage');
+        return $id;
     }
 
     /**
@@ -244,20 +251,24 @@ final class Termine {
             Speicher::tun("UPDATE online SET bleibt = 1 WHERE stand = 'gebucht' AND platz IN (SELECT platz FROM online_eingang WHERE termin = ? AND art = 'buchung')", [$id]);
             self::freigeben($id, 2);
         }
+        // Hat er nach der Absage schon einen anderen bekommen, zum Beispiel am Telefon, sieht das Team nach
+        $doppelt = $neu && self::fuerPatient($k, self::patientVon($k, (int)$alt['person']), true);
         Speicher::tun("UPDATE termine SET stand = 'verlegt' WHERE id = ?", [$id]);
         $nach = self::anlegen($k, $buchung, $art, $tag, ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => 0, 'ressourcen' => []], (int)$alt['person'], (string)$alt['quelle'], $daten, self::anliegenVon($id), $id, (int)$alt['fassung'] + 1);
         Speicher::tun('UPDATE termine SET sicher = ?, geaendert = ? WHERE id = ?', [(int)$alt['sicher'], (int)$alt['geaendert'] + ($neu ? 0 : 1), $nach]);
         self::nachziehen($alt, $nach, $tag);
         Nachricht::anhalten($k, $id);
+        if ($doppelt) Klaeren::melden('doppelt', $nach);
         if (!self::ausAngebot($nach, $art, $z, $beginn, $ende)) Klaeren::melden('platz', $nach);
         Speicher::verlauf($k, $nach, (int)$alt['person'], 'verlegt', 'Patient', ($neu ? 'per Link neu gewählt' : 'per Link verschoben') . ', vorher ' . Zeit::kurz((string)$alt['tag']) . ' ' . Zeit::uhrVon((int)$alt['beginn']));
         self::bestaetigen($k, $nach, $neu ? 'neu' : 'verlegt');
         return $nach;
     }
 
-    /** SMS nach einem Wunsch von der Homepage vormerken, wenn am Termin eine Handynummer steht. */
+    /** SMS nach einem Wunsch von der Homepage vormerken, wenn es eine Nummer dafür gibt. Wartet für denselben Stand schon eine, genügt sie: Zwei Fenster ergeben eine SMS. */
     public static function bestaetigen(\PraxisherzModul $k, int $id, string $art): void {
-        if ((self::auf($k, (string)(Speicher::zeile('SELECT daten FROM termine WHERE id = ?', [$id])['daten'] ?? ''))['handy'] ?? '') !== '') Nachricht::vormerken($id, $art);
+        $t = self::eins($k, $id);
+        if ($t && Kontakt::antwort($t) !== '' && !Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND fassung = CAST(? AS INTEGER) AND stand = 'wartet' AND job = '' AND ab > 0", [$id, $t['fassung']])) Nachricht::vormerken($id, $art);
     }
 
     /** @return list<int> Anlässe eines Termins */

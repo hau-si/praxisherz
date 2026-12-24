@@ -25,16 +25,23 @@ final class Erinnerung {
     private const JE_LAUF = 2;
     /** Beansprucht, aber nie im Ausgang angekommen (abgestürzt) */
     private const HAENGT = 600;
+    /** So viele SMS gehen in einer Stunde höchstens hinaus, bevor Erinnerungen warten; die Basis verschickt 60 je Modul, der Rest scheitert dort. */
+    private const JE_STUNDE = 40;
+    /** Aus dem Ausgang zurückgeholt (meldung). Ging sie nicht doch gerade hinaus, verschwindet die Zeile nach so vielen Sekunden, und die Erinnerung ist wieder offen. */
+    private const ZURUECK = 'zurückgeholt';
+    private const SICHER_WEG = 180;
 
     // Gründe, warum es keine Erinnerung gibt; so stehen sie am Termin
     public const FRAGE = 'noch nicht zugestimmt';
     public const NEIN = 'möchte keine';
     public const OHNE = 'keine hinterlegte Handynummer oder E-Mail';
     public const FREMD = 'Nummer gehört auch jemand anderem';
+    public const ANDERE = 'am Termin steht eine andere Handynummer';
     public const KEINE_SMS = 'möchte keine SMS';
     public const UNSICHER = 'Patient ist noch nicht geprüft';
     public const KURZFRISTIG = 'Termin war kurzfristig';
     public const SPAET = 'war dafür zu spät';
+    public const ZU = 'Praxis hat dann geschlossen';
 
     /** Schalter „Patienten automatisch an Termine erinnern“; Vorgabe aus */
     public static function an(): bool { return Speicher::wert('erinnern_an') === '1'; }
@@ -103,6 +110,8 @@ final class Erinnerung {
         $nein = static fn(string $grund, bool $frage = false): array => ['weg' => '', 'an' => '', 'grund' => $grund, 'frage' => $frage];
         $bereit = $k->nachrichtenBereit();
         if ((!$bereit['sms'] && !$bereit['mail']) || \PraxisherzPatienten::verzeichnis() === null) return null;
+        // Inzwischen ist die Praxis dann geschlossen, und noch niemand hat es geklärt: Eine Erinnerung schickte den Patienten vor verschlossene Türen
+        if (isset($t['tag']) && ($zu = Oeffnung::grund(Oeffnung::tag(Oeffnung::paket($k), $t['tag']), $von = Zeit::minuteVon($t['beginn']), $von + $t['dauer'])) !== '' && !($t['eingeschoben'] && $zu === $t['trotz'])) return $nein(self::ZU);
         // Online gebucht und nicht bestätigt: Wer das ist, steht nicht fest
         if ($t['quelle'] === 'homepage' && empty($t['sicher']) && $t['handy_von'] === 'patient') return $nein(self::UNSICHER);
         $e = Kontakt::eintrag($t['patient']);
@@ -114,9 +123,10 @@ final class Erinnerung {
         foreach (self::weg() === 'mail' ? ['mail', 'sms'] : ['sms', 'mail'] as $weg) {
             if (!$bereit[$weg]) continue;
             if ($weg === 'mail') { if (($m = Kontakt::mail($t))['mail'] !== '') return ['weg' => 'mail', 'an' => $m['mail'], 'grund' => '', 'frage' => false]; continue; }
-            $s = Kontakt::sms($t['handy'] !== '' ? $t : ['handy' => (string)Verzeichnis::eigenerKontakt($e)['handy'], 'handy_von' => 'verzeichnis'] + $t);
+            // Kam die Nummer am Termin aus dem Verzeichnis, gilt die, die jetzt dort steht
+            $s = Kontakt::sms($t['handy'] !== '' && ($t['handy_von'] !== 'verzeichnis' || \PraxisherzPatienten::seine($e, $t['handy'])) ? $t : ['handy' => (string)Verzeichnis::eigenerKontakt($e)['handy'], 'handy_von' => 'verzeichnis'] + $t);
             if ($s['eigen'] && Kontakt::vonSelbst($s)) return ['weg' => 'sms', 'an' => $s['handy'], 'grund' => '', 'frage' => false];
-            if ($s['fremd']) $grund = self::FREMD; elseif ($s['eigen'] && $s['keine']) $grund = self::KEINE_SMS;
+            if ($s['fremd']) $grund = self::FREMD; elseif ($s['anders'] !== '') $grund = self::ANDERE; elseif ($s['eigen'] && $s['keine']) $grund = self::KEINE_SMS;
         }
         return $nein($grund);
     }
@@ -139,7 +149,7 @@ final class Erinnerung {
         $o = static fn(string $art, int $am = 0, string $grund = '', bool $frage = false): array => ['art' => $art, 'am' => $am, 'grund' => $grund, 'frage' => $frage];
         if (!in_array($t['stand'], ['vorgemerkt', 'gebucht'], true) || $t['beginn'] <= Zeit::jetzt()) return $o('');
         $z = Speicher::zeile('SELECT vereinbart, sicher FROM termine WHERE id = ?', [$t['id']]);
-        $da = array_column(Speicher::zeilen('SELECT * FROM erinnerungen WHERE termin = ? ORDER BY zeit, id', [$t['id']]), null, 'stufe');
+        $da = array_column(Speicher::zeilen('SELECT * FROM erinnerungen WHERE termin = ? AND meldung <> ? ORDER BY zeit, id', [$t['id'], self::ZURUECK]), null, 'stufe');
         $letzte = $da ? end($da) : null;
         if ($letzte && $letzte['stand'] === 'fehler') return self::erledigt((int)$t['id'], (int)$letzte['zeit']) ? $o('') : $o('fehler', (int)$letzte['zeit'], (string)$letzte['meldung']);
         $stufen ??= self::an() ? self::stufen(Terminarten::eine((string)$t['terminart'])) : [];
@@ -188,7 +198,7 @@ final class Erinnerung {
     public static function text(\PraxisherzModul $k, array $t, string $weg = 'sms', ?string $code = null): string {
         $wann = Zeit::satz($t['tag'], $t['uhr']);
         $link = Aenderlink::mitCode($code ?? (Absagelink::gilt($k) ? Aenderlink::platz($t) : ''));
-        $beides = Aenderlink::verschieben($t);
+        $beides = Aenderlink::verschieben($t) && ($code === null || mb_strlen($code) !== mb_strlen(Aenderlink::PLATZ));      // der Code allein führt nur zum Absagen
         $name = $k->darfNennen('name') ? $k->textEinsetzen('{{anrede}}', ['anrede' => \PraxisherzModul::anrede($t['patient'])], $weg) : '';
         $was = $k->darfNennen('termin') ? ' (' . $t['art_name'] . ')' : '';
         if ($weg === 'mail') {
@@ -215,6 +225,7 @@ final class Erinnerung {
             $t = Termine::eins($k, (int)$z['id']);
             if ($t && isset($o[$t['terminart']])) foreach (self::TAGE as $wahl => [$stufen]) {
                 $l = self::lage($k, $t, $stufen);
+                if ($l['grund'] === self::ZU) continue;                                               // steht unter „Bitte klären“
                 $o[$t['terminart']][$wahl][match (true) { in_array($l['art'], ['geplant', 'verschickt'], true) => 'ja', in_array($l['grund'], [self::FRAGE, self::NEIN], true) || $l['art'] === 'gemeldet' => 'einw', in_array($l['grund'], [self::KURZFRISTIG, self::SPAET], true) => 'zeit', default => 'ohne' }]++;
             }
         }
@@ -226,14 +237,14 @@ final class Erinnerung {
     /** Fällige Erinnerungen verschicken, frühester Termin zuerst. @return int Zahl der verschickten */
     public static function lauf(\PraxisherzModul $k): int {
         if (!self::an()) return 0;
+        Nachricht::abgleichen($k);
         self::abgleichen($k);
+        self::pruefen($k);
         $jetzt = Zeit::jetzt();
         $stunde = intdiv(Zeit::minuteVon($jetzt), 60);
         if ($stunde < self::NACHTRUHE[0] || $stunde >= self::NACHTRUHE[1]) return 0;
-        // Versand gestört: Ging die letzte nicht hinaus, folgt je Stunde nur eine als Probe. Alle anderen bleiben unberührt und kommen, sobald es wieder geht
-        $letzte = Speicher::zeile('SELECT stand, zeit FROM erinnerungen ORDER BY zeit DESC, id DESC LIMIT 1');
-        $gestoert = $letzte && $letzte['stand'] === 'fehler' && (int)$letzte['zeit'] > $jetzt - 86400;
-        if ($gestoert && (int)$letzte['zeit'] > $jetzt - 3600) return 0;
+        $frei = ['sms' => self::frei('sms'), 'mail' => self::frei('mail')];
+        if (!array_sum($frei)) return 0;
         $stufen = [];
         foreach (Terminarten::liste() as $a) if ($s = self::stufen($a)) $stufen[$a['kennung']] = $s;
         if (!$stufen) return 0;
@@ -245,11 +256,42 @@ final class Erinnerung {
             $t = Termine::eins($k, (int)$z['id']);
             $w = $t ? self::wohin($k, $t + ['sicher' => (int)$z['sicher']]) : null;
             if ($w === null) return $n;                                                               // Verzeichnis oder Verbindung fehlt gerade: später
-            if ($w['weg'] === '') continue;
-            if (self::senden($k, (int)$z['id'], $p['stufe'], $w)) $n++;
-            if ($n >= ($gestoert ? 1 : self::JE_LAUF)) break;
+            if ($w['weg'] === '' || !$frei[$w['weg']]) continue;
+            if (self::senden($k, (int)$z['id'], $p['stufe'], $w)) { $n++; $frei[$w['weg']]--; }
+            if ($n >= self::JE_LAUF || !array_sum($frei)) break;
         }
         return $n;
+    }
+
+    /**
+     * Wie viele dürfen über diesen Weg jetzt hinaus? Keine, solange im Ausgang noch eine liegt: Dann stockt der Versand, und was jetzt dazukäme, scheiterte nach einer halben Stunde.
+     * Ging die letzte nicht hinaus, folgt eine Stunde Pause und dann je Stunde eine als Probe. Alle anderen bleiben unberührt und kommen, sobald es wieder geht. Bestätigungen und
+     * Absagen gehen vor.
+     */
+    private static function frei(string $weg): int {
+        $jetzt = Zeit::jetzt();
+        if (Speicher::zahl("SELECT COUNT(*) FROM erinnerungen WHERE weg = ? AND stand = 'wartet' AND meldung = '' AND zeit > CAST(? AS INTEGER)", [$weg, $jetzt - 86400])) return 0;
+        if ($weg === 'sms') {
+            if (Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE stand = 'wartet' AND job <> '' AND zeit BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER)", [$jetzt - 86400, $jetzt - 180])) return 0;
+            if (Speicher::zahl("SELECT (SELECT COUNT(*) FROM nachrichten WHERE stand IN ('wartet', 'gesendet') AND zeit > CAST(? AS INTEGER)) + (SELECT COUNT(*) FROM erinnerungen WHERE weg = 'sms' AND stand = 'gesendet' AND zeit > CAST(? AS INTEGER))", [$jetzt - 3600, $jetzt - 3600]) >= self::JE_STUNDE) return 0;
+        }
+        $letzte = Speicher::zeile('SELECT stand, zeit FROM erinnerungen WHERE weg = ? AND meldung <> ? ORDER BY zeit DESC, id DESC LIMIT 1', [$weg, self::ZURUECK]);
+        if (!$letzte || $letzte['stand'] !== 'fehler' || (int)$letzte['zeit'] <= $jetzt - 86400) return self::JE_LAUF;
+        return (int)$letzte['zeit'] > $jetzt - 3600 ? 0 : 1;
+    }
+
+    /** Was noch im Ausgang liegt, muss auch jetzt noch stimmen: Termin abgesagt, Zustimmung widerrufen oder Praxis geschlossen ⇒ zurückholen. */
+    private static function pruefen(\PraxisherzModul $k): void {
+        foreach (Speicher::zeilen("SELECT e.termin, e.weg, t.sicher FROM erinnerungen e JOIN termine t ON t.id = e.termin WHERE e.stand = 'wartet' AND e.job <> '' AND e.meldung = ''") as $z) {
+            $t = Termine::eins($k, (int)$z['termin']);
+            $w = $t && in_array($t['stand'], ['vorgemerkt', 'gebucht'], true) ? self::wohin($k, $t + ['sicher' => (int)$z['sicher']]) : ['weg' => ''];
+            if ($w !== null && $w['weg'] !== $z['weg']) self::anhalten($k, (int)$z['termin']);
+        }
+    }
+
+    /** Erinnerungen an diesen Termin, die noch im Ausgang liegen, zurückholen (abgesagt, verlegt, andere Nummer). */
+    public static function anhalten(\PraxisherzModul $k, int $termin): void {
+        foreach (Speicher::zeilen("SELECT id, job FROM erinnerungen WHERE termin = ? AND stand = 'wartet' AND job <> '' AND meldung = ''", [$termin]) as $e) if ($k->nachrichtZurueck((string)$e['job'], true)) Speicher::tun('UPDATE erinnerungen SET meldung = ?, zeit = ? WHERE id = ?', [self::ZURUECK, Zeit::jetzt(), $e['id']]);
     }
 
     /** Erst beanspruchen, dann ablegen. false = jemand war schneller, oder der Termin gilt nicht mehr */
@@ -264,9 +306,10 @@ final class Erinnerung {
         if (!$n) return false;
         $t = (array)Termine::eins($k, $termin);
         try {
-            $text = self::text($k, $t, $w['weg'], $link ? Aenderlink::code($k, $t) : '');
-            // Bis kurz vor dem Termin; danach wäre die Erinnerung sinnlos
-            $job = $w['weg'] === 'mail' ? $k->mailSenden($w['an'], 'Ihr Termin in unserer Praxis', $text) : $k->smsSenden($w['an'], $text, 0, max(60, min(14400, $t['beginn'] - self::VORHER - Zeit::jetzt())));
+            // Verschieben kann nur, wer danach auch eine SMS mit der neuen Zeit bekommt; sonst führt der Link allein zum Absagen
+            $text = self::text($k, $t, $w['weg'], !$link ? '' : (Kontakt::antwort($t) !== '' ? Aenderlink::code($k, $t) : Termine::absageCode($k, $t['link'])));
+            // Stockt der Versand: nie in der Nacht und nie kurz vor dem Termin
+            $job = $w['weg'] === 'mail' ? $k->mailSenden($w['an'], 'Ihr Termin in unserer Praxis', $text) : $k->smsSenden($w['an'], $text, 0, max(300, min(14400, $t['beginn'] - self::VORHER - Zeit::jetzt(), (int)Zeit::punkt(Zeit::heute(), self::NACHTRUHE[1] * 60) - Zeit::jetzt())));
             Speicher::tun('UPDATE erinnerungen SET job = ? WHERE id = ?', [$job, $n]);
         } catch (\Throwable $e) {
             Speicher::tun("UPDATE erinnerungen SET stand = 'fehler', meldung = ? WHERE id = ?", [$e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? mb_substr($e->getMessage(), 0, 300) : 'Nicht verschickt.', $n]);
@@ -276,9 +319,10 @@ final class Erinnerung {
 
     /** Stand der verschickten Erinnerungen nachtragen (jeder Lauf und stündlich mit der Pflege) */
     public static function abgleichen(\PraxisherzModul $k): void {
-        foreach (Speicher::zeilen("SELECT id, job, zeit FROM erinnerungen WHERE stand = 'wartet' ORDER BY id LIMIT 200") as $n) {
+        foreach (Speicher::zeilen("SELECT id, job, meldung, zeit FROM erinnerungen WHERE stand = 'wartet' ORDER BY id LIMIT 200") as $n) {
             $alt = Zeit::jetzt() - (int)$n['zeit'];
             $s = $n['job'] !== '' ? $k->nachricht((string)$n['job']) : ['stand' => 'unbekannt', 'meldung' => ''];
+            if ($n['meldung'] === self::ZURUECK && $s['stand'] !== 'gesendet') { if ($alt > self::SICHER_WEG) Speicher::tun('DELETE FROM erinnerungen WHERE id = ?', [$n['id']]); continue; }
             if ($s['stand'] === 'unbekannt' && $alt > ($n['job'] === '' ? self::HAENGT : 3600)) $s = ['stand' => 'fehler', 'meldung' => 'Nicht bekannt, ob die Erinnerung verschickt wurde.'];
             if (in_array($s['stand'], ['gesendet', 'fehler'], true)) Speicher::tun('UPDATE erinnerungen SET stand = ?, meldung = ? WHERE id = ?', [$s['stand'], $s['stand'] === 'fehler' ? mb_substr((string)$s['meldung'], 0, 300) : '', $n['id']]);
         }

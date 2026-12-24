@@ -43,9 +43,24 @@ $tun(['aktion' => 'absagen', 'id' => $a, 'selbst' => '1']); $tun(['aktion' => 'a
 
 // ---- Über den Link: Es gilt, wann es auf dem Webspace ankam ----
 Speicher::tun('DELETE FROM zaehler');
+$wp['zeit'] = Zeit::$jetzt; melden(['plugin' => '0.18.0']);
+$neu = static fn(string $tag, string $uhr, array $patient = MAX, string $art = ''): int => Termine::vergeben($k, ['terminart' => $art ?: $GLOBALS['B'], 'beginn' => uhr($tag, $uhr), 'patient' => $patient, 'handy' => '0170 1234567', 'schon' => 1], 'Carla')['id'];
 $link = static function (int $id) use ($k): string { Termine::linkGeben($k, $id); return Termine::absageCode($k, (string)Termine::eins($k, $id)['link']); };
 Termine::absagenPerLink($k, $link($neu('2027-01-13', '09:00')), uhr('2027-01-12', '08:55')); check($zahl() === 0, 'mehr als 24 Stunden vorher');
 Termine::absagenPerLink($k, $link($neu('2027-01-13', '09:00')), uhr('2027-01-12', '09:05')); check($zahl('abgesagt_kurz') === 1, 'kurzfristig');
+melden(['plugin' => '0.17.0']);
+Termine::absagenPerLink($k, $link($neu('2027-01-13', '09:00')), uhr('2027-01-12', '09:05')); check($zahl('abgesagt_kurz') === 1, 'älteres Plugin: Dort steht keine Warnung, also zählt es nicht');
+melden(['plugin' => '0.18.0']);
+// Rechtzeitig abgesagt, aber der Praxisserver war über Nacht aus: nicht „nicht erschienen“, auch wenn das schon jemand vermerkt hat
+foreach (['gebucht', 'nicht_erschienen'] as $i => $stand) {
+    $t = $neu('2027-01-13', '08:' . $i . '0'); $c = $link($t); Zeit::$jetzt = uhr('2027-01-13', '09:30');
+    if ($stand !== 'gebucht') Termine::stand($k, $t, $stand, 'x');
+    check(Termine::absagenPerLink($k, $c, uhr('2027-01-13', '08:20')) === null, 'nach der Uhrzeit abgesagt: bleibt');
+    $sms = Speicher::zahl('SELECT COUNT(*) FROM nachrichten');
+    check(Termine::absagenPerLink($k, $c, uhr('2027-01-12', '07:55')) === $t && Termine::eins($k, $t)['stand'] === 'abgesagt' && $zahl('nicht_erschienen') === 0 && $zahl('abgesagt_kurz') === 1, "$stand: zählt, wann es ankam");
+    check(Speicher::zahl('SELECT COUNT(*) FROM nachrichten') === $sms, 'nach der Uhrzeit keine SMS mehr');
+    Zeit::$jetzt = $jetzt + 600;
+}
 Speicher::tun('UPDATE terminarten SET online = 1, verschieben = 1');
 $t = $neu('2027-01-13', '09:00'); $c = $link($t);
 $n = Verschieben::annehmen($k, ['code' => $c, 'von' => uhr('2027-01-13', '09:00')], str_repeat('a', 32), ['nr' => 0, 'platz' => 'x', 'terminart' => $B, 'beginn' => uhr('2027-01-14', '11:00'), 'ende' => uhr('2027-01-14', '11:10'), 'zellen' => '[]', 'fenster' => 0, 'kontingent' => 0, 'tag' => '2027-01-14'], uhr('2027-01-14', '11:00'), Zeit::jetzt());

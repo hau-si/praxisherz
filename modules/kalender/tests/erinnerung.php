@@ -86,7 +86,7 @@ $fall('keine SMS, keine E-Mail', static fn($db) => $db("UPDATE patienten SET ein
 $fall('kein Weg hinterlegt', static function ($db) { $db("UPDATE patienten SET handy = '', email = ''"); $db('DELETE FROM telefone'); }, 'keine hinterlegte Handynummer oder E-Mail');
 $fall('E-Mail zuerst', $nichts, 'mail', [], ['weg' => 'mail']);
 $fall('E-Mail abgelehnt', static fn($db) => $db("UPDATE patienten SET einw = 'nein'"), 'sms', [], ['weg' => 'mail']);
-$fall('andere Nummer am Termin', static fn($db) => $db("UPDATE patienten SET email = ''"), 'keine hinterlegte Handynummer oder E-Mail', ['handy' => '0172 9998887']);
+$fall('andere Nummer am Termin', static fn($db) => $db("UPDATE patienten SET email = ''"), 'am Termin steht eine andere Handynummer', ['handy' => '0172 9998887']);
 $fall('Verzeichnis fehlt', static function () { PraxisherzPatienten::$ordner = '/nirgends'; }, '');
 // Nummer steht auch bei einem Heim
 $k = $praxis(); $db($ja . ", email = ''"); Verzeichnis::speichern(0, ['name' => 'Pflegeheim Beispiel', 'telefon' => '0170 1234567'], 'fest'); $an();

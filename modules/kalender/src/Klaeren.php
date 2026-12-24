@@ -23,6 +23,7 @@ final class Klaeren {
         'verschieben_alt' => 'Die Praxis hatte ihn inzwischen verlegt.',
         'verschieben_spaet' => 'Zu kurz vorher.',
         'verschieben_weg' => 'Die Zeit war schon weg.',
+        'verschieben_nachher' => 'Der Wunsch kam erst nach der Uhrzeit des Termins hier an. Bitte anrufen.',
     ];
     private const OFFEN = "('halten', 'vorgemerkt', 'gebucht')";
 
@@ -30,7 +31,7 @@ final class Klaeren {
     public static function text(array $z): string {
         $grund = self::GRUENDE[$z['grund']] ?? 'Bitte prüfen.';
         if (!str_starts_with($z['grund'], 'verschieben')) return $grund;
-        return 'wollte online auf ' . Zeit::kurz(Zeit::tagVon((int)$z['platz'])) . ', ' . Zeit::uhrVon((int)$z['platz']) . ' verschieben. ' . $grund . ' Der Termin gilt weiter wie bisher.';
+        return 'wollte online auf ' . Zeit::kurz(Zeit::tagVon((int)$z['platz'])) . ', ' . Zeit::uhrVon((int)$z['platz']) . ' verschieben. ' . $grund . ($z['grund'] === 'verschieben_nachher' ? '' : ' Der Termin gilt weiter wie bisher.');
     }
 
     public static function melden(string $grund, ?int $termin, string $platz = '', string $buchung = ''): void {

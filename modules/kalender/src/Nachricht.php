@@ -197,6 +197,7 @@ final class Nachricht {
             $t = Termine::eins($k, (int)$n['termin']);
             try {
                 if (!$t || $t['ende'] <= Zeit::jetzt()) throw new \RuntimeException('Der Termin war schon vorbei.');
+                $t['handy'] = Kontakt::antwort($t);
                 Speicher::tun('UPDATE nachrichten SET job = ?, nummer = ? WHERE id = ?', [$k->smsSenden($t['handy'], self::onlineText($k, $t, (string)$n['art'])), self::nummer($k, $t['handy']), $n['id']]);
             } catch (\Throwable $e) {
                 Speicher::tun("UPDATE nachrichten SET stand = 'fehler', meldung = ? WHERE id = ?", [mb_substr($e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Nicht verschickt.', 0, 300), $n['id']]);
@@ -229,6 +230,7 @@ final class Nachricht {
     /** SMS eines Termins, die noch im Ausgang warten und nicht mehr stimmen (abgesagt, verlegt, andere Nummer). @return bool true = eine SMS zum Termin angehalten */
     public static function anhalten(\PraxisherzModul $k, int $termin): bool {
         $o = false;
+        Erinnerung::anhalten($k, $termin);
         foreach (Speicher::zeilen("SELECT id, art FROM nachrichten WHERE termin = ? AND stand = 'wartet' AND (job <> '' OR ab > 0)", [$termin]) as $n) $o = (self::zurueck($k, (int)$n['id']) && $n['art'] !== 'verzug') || $o;
         return $o;
     }

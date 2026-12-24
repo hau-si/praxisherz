@@ -75,6 +75,17 @@ final class Kontakt {
     }
 
     /**
+     * Wohin geht die Antwort auf einen Klick hinter dem Link der SMS? Bei einer Online-Buchung immer an die Nummer, die der Patient eingetippt hat: Dort ist für alle alles gleich.
+     * Sonst an die Nummer am Termin, ohne sie an die hinterlegte; nie an jemanden, der keine SMS möchte. '' = es geht keine. @param array<string,mixed> $t Termine::eins()
+     */
+    public static function antwort(array $t): string {
+        if ($t['quelle'] === 'homepage' && $t['handy'] !== '') return $t['handy'];
+        if ($t['handy'] !== '') return self::sms($t)['keine'] ? '' : $t['handy'];
+        $s = ($e = self::eintrag($t['patient'])) ? self::sms(['handy' => (string)\Praxisherz\Core\Verzeichnis::eigenerKontakt($e)['handy'], 'handy_von' => 'verzeichnis'] + $t) : null;
+        return $s && $s['eigen'] && self::vonSelbst($s) ? $s['handy'] : '';
+    }
+
+    /**
      * Darf an diesen Termin eine E-Mail? Nur an die Adresse, die beim Patienten im Verzeichnis steht und ihm allein gehört (Verzeichnis::seineAdresse), nie an ein Heim oder
      * jemand anderen. $nurJa = er muss E-Mails ausdrücklich zugestimmt haben; sonst genügt, dass er sie nicht ablehnt. grund = warum nicht ('' = ja).
      * @param array<string,mixed> $t Termine::eins() @return array{mail:string, grund:string}

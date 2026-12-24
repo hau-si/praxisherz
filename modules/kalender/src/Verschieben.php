@@ -38,7 +38,11 @@ final class Verschieben {
             if ($eingang > (int)$t['beginn'] + Aenderlink::neuTage() * 86400 + self::SPIELRAUM || ($z && $z['terminart'] !== $t['terminart']) || (!$z && $platz <= Zeit::jetzt())) return self::nein($buchung, $z, null);
             return self::ja(Termine::verschiebenPerLink($k, $t, $z, $platz, $buchung, true), $z);
         }
-        if (!$t || !$a || (int)$t['beginn'] <= Zeit::jetzt()) return self::nein($buchung, $z, null);
+        if (!$t || !$a || (int)$t['beginn'] <= Zeit::jetzt()) {
+            // Rechtzeitig gewünscht, aber der Praxisserver oder das Internet war aus: Das soll jemand wissen
+            if ($t && $a && $eingang < (int)$t['beginn']) Klaeren::melden('verschieben_nachher', (int)$t['id'], (string)$platz, $buchung);
+            return self::nein($buchung, $z, null);
+        }
         $grund = match (true) {
             (int)$t['beginn'] === $platz => '',                                                       // liegt schon dort, zum Beispiel aus zwei Fenstern gewählt
             (int)$t['geaendert'] >= (int)$a['aendern_hoechstens'] => 'verschieben_oft',
