@@ -78,7 +78,8 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
   Untersuchungsarten der Sonographie: `sono-abdomen`, `sono-urogenital`, `sono-carotis`, `sono-echo`, `sono-venen`, `sono-schilddruese`, `sono-thorax`, `sono-aorta`. Organe: `leber`, `gallenblase`, `gallenwege`, `pankreas`, `milz`, `darm`, `harnblase`, `prostata`, `uterus` (dazu `niere`, `lunge`, `magen`).
   Einrichtungen (Gruppe „Einrichtungen“, seit Basis 0.22.0-beta.370, z. B. für feste Nummern im Verzeichnis): `arztpraxis`, `krankenhaus`, `apotheke`, `pflegeheim`, `labor`.
 - Medizinische Symbole (Gruppe „Medizin“, seit Basis 0.22.0-beta.243, u. a. für die Fragebögen): `herz`, `puls`, `lunge`, `magen`, `niere`, `gehirn`, `knochen`, `tropfen`,
-  `spritze`, `tablette`, `virus`, `thermometer`, `schmerz`, `waage`, `ernaehrung`, `bewegung`, `schlaf`, `rauchen`, `glas`, `stimmung`, `kind`, `reise`, `schutz`.
+  `spritze`, `tablette`, `virus`, `thermometer`, `schmerz`, `waage`, `ernaehrung`, `bewegung`, `schlaf`, `rauchen`, `glas`, `stimmung`, `kind`, `reise`, `schutz`; Unfälle:
+  `pflaster` (Verbandbuch), `schere`, `sturz`.
 - **Patient aus T2med:** überall dieselbe Marke mit rotem Herz und „T2med“: `PraxisherzModul::t2medMarke()` bzw. `Praxisherz.t2medMarke()` (`.tag.t2med`). Nur zeigen, wenn der Patient wirklich per FHIR aus T2med kam.
 - Reine Symbolknöpfe (ohne Text, z. B. Löschen in Tabellenzeilen) brauchen `title` und `aria-label`.
 - `tests/core/test_symbole.py` lehnt eigene Zeichnungen, Emoji und andere Strichstärken in Modulen ab (Ausnahmen mit Grund dort in `AUSNAHMEN`).
@@ -203,6 +204,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Verbindung ins Internet, Homepage | `link` | `feste links`, `verbindung`, `briefkasten` |
 | Fortbildungen | `dokument` | `fortbildung`, `nachweis` |
 | Telefon | `telefon` | `^telefon` |
+| Verbandbuch | `pflaster` | `verbandbuch`, `unfall` |
 | Alles andere | `einstellungen` | `einrichten` |
 
 ### Knöpfe, Reiter, Abstände (Basis, seit 22.12.2026)
@@ -334,6 +336,17 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
 - Eigener Link mit Text: `PraxisherzModul::ziel('sms')`, in der Basis `V::ziel('sms')`. Neues Ziel ⇒ in `Ziele::ALLE` eintragen und den Anker
   (`id`) auf der Seite setzen; `tests/php/ziele.php` prüft, dass es ihn gibt.
 - Anmeldung und Bestätigung führen mit Reiter, Abfrage und Anker zurück an die Stelle.
+
+### Hilfeseiten (`core/hilfe/*.md`)
+
+- Eine Datei je Thema ist die einzige Quelle: Das Programm zeigt sie unter `/hilfe/<name>` (Übersicht und Suche `/hilfe`), `python3 scripts/hilfe-seite.py <Ordner>` macht
+  daraus WordPress-Blöcke für die Internetseite und eine reine Textfassung für KI-Agenten. Immer nur die aktuelle Fassung, keine Versionen, kein Archiv.
+- Kopf (Titel, Kurztext, Gruppe, Reihe, Suchwörter, zugehörige Programmseite, Symbol, Stand) und erlaubte Auszeichnung stehen am Anfang von `core/php/Hilfe.php`. HTML gibt es nicht.
+  Neue Datei ⇒ sie erscheint von selbst in Übersicht, Suche und Seitenleiste; `php tests/php/hilfe.php` prüft Kopf, Sprungziele, Bilder und Menüwege.
+- Schreiben für Menschen ohne Technikwissen: ein Schritt = eine Handlung, genauer Knopfname in `[[…]]`, darunter `> Danach:`. Fachwörter beim ersten Mal in einem Halbsatz erklären.
+  Menüwege fett und genau wie in `Ziele::ALLE` („**Einrichtung → Server**“); core.js macht daraus Links für alle, die dort ein Recht haben.
+- Bilder: `core/public/assets/hilfe/`, erzeugt mit `python3 scripts/hilfe-bilder.py` aus der Testumgebung, wichtige Stelle umrandet, höchstens 120 KB. Von fremden Programmen keine nachgemachten Bilder.
+  Ändert sich eine gezeigte Seite, Text und Bild mitziehen.
 
 ### Prüfen vor dem Push
 

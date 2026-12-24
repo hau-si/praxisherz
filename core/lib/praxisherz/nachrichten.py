@@ -208,8 +208,8 @@ def stand_merken(art: str, ok: bool, meldung: str = '', now: float | None = None
         neu = {'ok': True, 'meldung': '', 'seit': 0, 'zeit': now}
     else:
         neu = {'ok': False, 'meldung': ADRESSE.sub('…', meldung)[:300], 'seit': int(alt.get('seit') or now) if alt.get('ok') is False else now, 'zeit': now}
-    if {k: v for k, v in alt.items() if k != 'zeit'} == {k: v for k, v in neu.items() if k != 'zeit'} and now - int(alt.get('zeit') or 0) < 3600:
-        return          # nichts Neues; die Datei nicht bei jedem Lauf neu schreiben
+    if {k: v for k, v in alt.items() if k != 'zeit'} == {k: v for k, v in neu.items() if k != 'zeit'} and 0 <= now - int(alt.get('zeit') or 0) < 60:
+        return          # nichts Neues; die Zeit bleibt auf eine Minute genau, weil die Basis das neueste Ergebnis zeigt
     d[art] = neu
     _schreiben(STATE / 'stand.json', d, 0o644)
 

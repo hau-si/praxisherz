@@ -16,7 +16,7 @@ $annaWer = ['login' => 'anna', 'name' => 'Anna Muster'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 25, 'Schema 25');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 26, 'Schema 26');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2027-04-15', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($a, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '5', 'wt' => ['1', '2', '4', '5'], 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -617,6 +617,9 @@ check(!is_file("$dir/dokumente_personal/abwesend.json"), 'ohne Austauschordner (
 mkdir("$dir/dokumente_personal");
 Urlaub::$austauschTelefon = "$dir/personal_telefon";
 mkdir("$dir/personal_telefon");
+Urlaub::$austauschQm = "$dir/personal_qm";
+mkdir("$dir/personal_qm");
+$u0 = Urlaub::beantragen($carla, ['art' => 'krank', 'von' => '2031-05-15', 'bis' => '2031-05-20'], $erika, true);
 $u2 = Urlaub::beantragen($carla, ['art' => 'krank', 'von' => '2031-06-02', 'bis' => '2031-06-02'], $erika, true);
 $u3 = Urlaub::beantragen($carla, ['art' => 'urlaub', 'von' => '2031-06-10', 'bis' => '2031-06-10', 'halb' => 'vm'], $erika, true);
 $u4 = Urlaub::beantragen($carla, ['art' => 'urlaub', 'von' => '2031-06-16', 'bis' => '2031-06-16'], ['login' => 'carla', 'name' => 'Carla Beispiel'], false);
@@ -628,6 +631,11 @@ check(!str_contains($roh, 'krank') && !str_contains($roh, 'urlaub') && !str_cont
 Urlaub::entscheiden($u4, true, '', $erika);
 check(json_decode((string)file_get_contents("$dir/dokumente_personal/abwesend.json"), true)['tage']['2031-06-16'] === ['carla'], 'nach der Genehmigung gemeldet');
 check(file_get_contents("$dir/personal_telefon/abwesend.json") === file_get_contents("$dir/dokumente_personal/abwesend.json") && (fileperms("$dir/personal_telefon/abwesend.json") & 0777) === 0660, 'dieselbe Meldung für das Modul Telefon');
+$rohQ = (string)file_get_contents("$dir/personal_qm/abwesend.json");
+$q = json_decode($rohQ, true);
+check($q['von'] === '2031-05-19' && $q['bis'] === '2031-06-23' && array_slice(array_keys($q['tage']), 0, 3) === ['2031-05-19', '2031-05-20', '2031-06-02'] && $q['tage']['2031-05-20'] === ['carla'], 'QM: auch die zwei Wochen davor: ' . $rohQ);
+check(!str_contains($rohQ, 'krank') && !str_contains($rohQ, 'urlaub') && !str_contains($rohQ, 'Beispiel') && (fileperms("$dir/personal_qm/abwesend.json") & 0777) === 0660, 'QM: weder Art noch Name');
+Urlaub::loeschen($u0, $erika);
 // Ebene „Team“ für den Praxiskalender der Basis: Name und Zeitraum, Urlaub oder „abwesend“, nie „krank“
 PraxisherzPersonal\Kalender::$ordner = "$dir/kalender";
 PraxisherzPersonal\Kalender::melden();
@@ -653,7 +661,7 @@ Urlaub::$austauschDokumente = "$dir/gibt-es-nicht";
 unlink("$dir/personal_telefon/abwesend.json");
 Urlaub::abwesendMelden();
 check(is_file("$dir/personal_telefon/abwesend.json"), 'Telefon bekommt die Meldung auch ohne das Modul Dokumente');
-Urlaub::$austauschTelefon = "$dir/gibt-es-nicht";
+Urlaub::$austauschTelefon = Urlaub::$austauschQm = "$dir/gibt-es-nicht";
 Zeiten::$jetzt = $vorher;
 Urlaub::vergessen();
 

@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.82
+
+- **„Auf die Liste“ für den nächsten Kontakt:** an der Patientenkarte des Dokuments und beim Vidieren. Der Text kommt aus „Zu tun“ der KI oder aus dem Betreff und lässt sich vorher ändern.
+  Das Dokument geht seinen Weg unverändert weiter und trägt „auf der Liste“, bis dort alles abgehakt ist.
+- Ein Link auf ein gelöschtes Dokument sagt das jetzt, statt ein anderes zu zeigen. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.81
 
 - **Heimnummern:** Steht beim Patienten die Nummer oder Adresse eines Pflegeheims oder einer Auskunftsperson, sagt Praxisherz das vorher und fragt beim Heim nach; von selbst geht dorthin nichts mehr.

@@ -89,6 +89,12 @@ class Vorlagen(unittest.TestCase):
         conf = (VORLAGEN / 'php-fpm-core.conf').read_text()
         self.assertIn('/var/spool/praxisherz/arbeitsplatz/', conf)
 
+    def test_recall_dienst_darf_an_die_module_melden(self):
+        # Der Dienst räumt auch Hausbesuche und „Für den nächsten Kontakt“ auf und schreibt danach deren Stand an die Module
+        rw = re.search(r'^ReadWritePaths=(.*)$', (VORLAGEN / 'praxisherz-recall.service').read_text(), re.M).group(1).split()
+        for m in ('tasks', 'telefon', 'dokumente'):
+            self.assertIn(f'-/var/spool/praxisherz/arbeitsplatz/{m}', rw)
+
     def test_php_darf_status_lesen(self):
         text = (VORLAGEN / 'php-fpm-core.conf').read_text()
         basedir = re.search(r'^php_admin_value\[open_basedir\] = (.*)$', text, re.M).group(1).split(':')
@@ -98,6 +104,16 @@ class Vorlagen(unittest.TestCase):
         for unit in ('firewall', 'update', 'verbindungen', 'sicherung'):
             self.assertIn(f'/etc/systemd/system/praxisherz-{unit}.path', basedir)
         self.assertFalse([e for e in basedir if not e.endswith('/') and not Path(e).name], 'Vorsilben gelten in PHP nicht')
+
+    def test_notruf_stand(self):
+        # Die Basis schreibt den Stand des Notfallrufs, nginx liest ihn: derselbe Ordner an allen Stellen, auch nach einem Neustart (/run ist flüchtig).
+        ordner = re.search(r"^NOTRUF_ORDNER = '([^']+)'", (ROOT / 'core/lib/praxisherz/nginx.py').read_text(), re.M).group(1)
+        php = re.search(r"public static string \$ordner = '([^']+)'", (ROOT / 'core/php/Notruf.php').read_text()).group(1)
+        self.assertEqual(php, ordner)
+        self.assertIn(f':{php}/:', (VORLAGEN / 'php-fpm-core.conf').read_text())
+        self.assertIn(f'd {php} 0755 ph-core www-data -', (VORLAGEN / 'tmpfiles-praxisherz.conf').read_text())
+        self.assertIn(f'-m 0755 -o ph-core -g www-data {php}\n', (ROOT / 'installer/install.sh').read_text())
+        self.assertRegex((VORLAGEN / 'praxisherz-core-php.service').read_text(), r'ReadWritePaths=.*/run/praxisherz/core ')
 
     def test_php_darf_serverwerte_lesen(self):
         # Ohne diese Einträge sieht die Startseite keine Werte für Prozessor, Arbeitsspeicher, Festplatte (open_basedir).

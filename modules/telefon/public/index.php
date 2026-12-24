@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Ansagenstand, FertigAnsicht, Stoerung, Gerade, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
+use PraxisherzTelefon\{Kurzbogen, Ansagenstand, FertigAnsicht, Stoerung, Gerade, Kontaktliste, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -583,7 +583,8 @@ try {
         if (is_string($_GET['id'] ?? null) && $_GET['id'] !== '') {
             $st = $id !== '' ? Vorgaenge::stand($id) : null;
             $aus['anliegen'] = ['ort' => $id !== '' ? Vorgaenge::ort($id) : 'weg', 'gerade' => $gerade[$id]['text'] ?? '', 'vergeblich' => $st !== null && FertigAnsicht::ebenVergeblich($st) && ($st['versuch']['von'] ?? '') === $k->benutzer(),
-                'wer' => ($st['erledigt']['von'] ?? '') !== $k->benutzer() ? (string)($st['erledigt']['name'] ?? '') : ''];
+                'liste' => ($st['liste']['stand'] ?? '') === 'erledigt',      // abgehakt in der Liste „Für den nächsten Kontakt“, vielleicht eben hier an der Karte
+                'wer' => ($st['erledigt']['von'] ?? '') === $k->benutzer() || (($st['erledigt']['von'] ?? '') === '' && ($st['erledigt']['name'] ?? '') === ($k->name() ?: $k->benutzer())) ? '' : (string)($st['erledigt']['name'] ?? '')];
         }
         $json($aus);
     }
@@ -685,7 +686,7 @@ try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen',
                 'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
-                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck'];
+                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
             // Beim Erledigen (auch nach einer SMS) gleich in die Akte schreiben (Wunsch des Nutzers 19.12.2026): nur mit passendem Patienten aus T2med
             // oder eindeutigem Patienten ohne Aufruf aus der Akte; Text wie im Feld „In die Akte“ (Vorgabe), dazu die SMS. Liefert den Zusatz zur Meldung.
@@ -737,7 +738,7 @@ try {
                 'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rueckrufliste', 'kurzverlauf', 'pc-favoriten', 'rufgruppe-schalten', 'rufgruppe-zulassen', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
-                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck' => null,
+                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
                 'whisper-einrichten' => Anlage::whisperWahl($cfg, $_POST),
                 'leitung-speichern' => Anlage::leitungSpeichern($cfg, $_POST, $k),
@@ -812,6 +813,7 @@ try {
                 $meldung = Anlage::rufgruppenSpeichern($_POST);
             } elseif ($vorgang) {
                 $id = (string)($_POST['id'] ?? '');
+                Kontaktliste::abgleichen();         // „Auf die Liste“ gilt vor dem, was gleich danach geklickt wurde
                 Vorgaenge::leerZurueck($id);        // während der Bearbeitung als leer entfernt
                 $halten = Sms::haltezeit($warten, ($aktion === 'vorgang-sofort' || ($aktion === 'vorgang-sms' && !empty($_POST['erledigt']))) && !empty($_POST['akte']));   // der Akteneintrag darf dauern, der Knopf steht danach noch da
                 $ab = time() + $halten;
@@ -861,6 +863,11 @@ try {
                         }
                         return $wer . ': ' . Vorgaenge::nichtErreicht($k, $id, (string)($_POST['was'] ?? ''), $sekunden, kennung: $abKennung);
                     })(),
+                    'vorgang-kurz' => (function () use ($k, $id, $warten, $sekunden, $werWas, &$abKennung) {
+                        $wer = $werWas($id);
+                        $m = Kurzbogen::schicken($k, $id, preg_match('/^\d{1,9}$/D', (string)($_POST['bogen'] ?? '')) ? (int)$_POST['bogen'] : 0, $warten, $sekunden, $_POST['fremd'] ?? '', $abKennung);
+                        return $m . ' (' . $wer . ')';
+                    })(),
                     'vorgang-selbst' => (function () use ($k, $id) { $an = ($_POST['an'] ?? '') === '1'; Vorgaenge::selbstAnrufen($k, $id, $an); return $an ? 'Das Anliegen steht jetzt oben unter „Meine Rückrufe“. Das Team sieht, dass Sie selbst anrufen.' : 'Die Frage liegt wieder offen bei Ihnen.'; })(),
                     'vorgang-abschluss-zurueck' => (function () use ($k, $id, $akteBleibt) {
                         $r = Vorgaenge::abschlussZurueck($k, $id, is_string($_POST['kennung'] ?? null) ? $_POST['kennung'] : '');
@@ -883,7 +890,7 @@ try {
                     'vorgang-zurueck-weg' => (function () use ($k, $id) { Vorgaenge::antwortZurueck($k, $id); return 'Antwort zurückgenommen. Die Frage liegt wieder bei Ihnen.'; })(),
                     'vorgang-neu' => (function () use ($k, $darfPatienten, &$neueId) { $neueId = Vorgaenge::anlegen($k, ['nummer' => $darfPatienten ? ($_POST['nummer'] ?? '') : ''] + $_POST); return 'Anliegen aufgeschrieben. Es steht unter „Neu“.'; })(),
                     'vorgang-alle-uebernehmen' => (function () use ($k) { $n = Vorgaenge::alleUebernehmen($k, (string)($_POST['von'] ?? '')); return $n . ' Anliegen übernommen.'; })(),
-                    'vorgang-offen' => (function () use ($k, $id) { $war = Vorgaenge::ort($id); Vorgaenge::verschieben($id, 'offen'); Vorgaenge::tat($k, $id, $war === 'papierkorb' ? 'hat das Anliegen wiederhergestellt' : 'hat das Anliegen wieder geöffnet'); return 'Wieder offen.'; })(),
+                    'vorgang-offen' => (function () use ($k, $id) { $war = Vorgaenge::ort($id); Vorgaenge::verschieben($id, 'offen'); Kontaktliste::vor($id); Vorgaenge::tat($k, $id, $war === 'papierkorb' ? 'hat das Anliegen wiederhergestellt' : 'hat das Anliegen wieder geöffnet'); return 'Wieder offen.'; })(),
                     'vorgang-loeschen' => (function () use ($k, $id, $sekunden, $werWas, &$abKennung) {
                         // Endgültig nur mit dem Knopf, der so heißt: Doppelklick, zweiter PC oder eine neu geladene Seite löschen nie mehr als gedacht
                         if (Vorgaenge::ort($id) === 'papierkorb' && ($_POST['endgueltig'] ?? '') === '1') { Vorgaenge::loeschen($id); return 'Anliegen endgültig gelöscht.'; }
@@ -903,6 +910,9 @@ try {
                     'vorgang-angaben' => (function () use ($k, $id) { Vorgaenge::handSetzen($k, $id, (string)($_POST['art'] ?? ''), (string)($_POST['name'] ?? '')); return 'Gespeichert.'; })(),
                     'vorgang-wv' => Wiedervorlage::setzen($k, $id, $_POST),
                     'vorgang-wv-weg' => (function () use ($k, $id) { Wiedervorlage::aufheben($k, $id); return 'Wiedervorlage aufgehoben.'; })(),
+                    // Den Punkt selbst nimmt app.js von der Liste; hierher kommt, wer keine Patientenkarte hat oder das nicht konnte
+                    'vorgang-liste-zurueck' => (function () use ($id) { $drauf = Kontaktliste::drauf(Vorgaenge::stand($id)); Kontaktliste::vor($id); return 'Zurückgeholt.' . ($drauf ? ' Der Punkt steht noch auf der Liste für den nächsten Kontakt, bitte dort abhaken oder löschen.' : ''); })(),
+                    'vorgang-liste-bleibt' => (function () use ($id) { Kontaktliste::bleibt($id); return 'Das Anliegen wartet unter „Später“ auf den nächsten Kontakt.'; })(),
                     'vorgang-akte' => (function () use ($k, $id, $sekunden, $werWas, &$abKennung) {
                         Vorgaenge::einsammeln();
                         $v = Vorgaenge::eins($k, $id);
@@ -981,7 +991,7 @@ try {
                 if ($aktion === 'vorgang-neu') { $_GET['id'] = (string)$neueId; unset($_GET['neu']); }
                 if ($aktion === 'vorgang-alle-uebernehmen') unset($_GET['id']);
                 if ($aktion === 'vorgang-zurueck') $rueckgaengig = $id;
-                if (in_array($aktion, ['vorgang-senden-zurueck', 'vorgang-abschluss-zurueck'], true)) { $_GET['id'] = $id; unset($_GET['bereich']); }   // zurück zum Anliegen in seinem Reiter
+                if (in_array($aktion, ['vorgang-senden-zurueck', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck'], true)) { $_GET['id'] = $id; unset($_GET['bereich']); }   // zurück zum Anliegen in seinem Reiter
                 if ($aktion === 'vorgang-mail' && !empty($_POST['erledigt'])) { Vorgaenge::erledigen($k, $id, $auftrag); $meldung .= ' Anliegen als erledigt markiert.'; }
                 if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) {
                     Vorgaenge::erledigen($k, $id, $auftrag);
@@ -1155,7 +1165,7 @@ try {
         $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : ($nurRs ? 'ruecksprache' : 'neu');
         // Hat die Aktion das Anliegen abgeschlossen oder weitergegeben? Dann folgt das nächste der Liste.
         $getan = $fehler === null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? (string)($_POST['aktion'] ?? '') : '';
-        $abgeschlossen = in_array($getan, ['vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-erledigt', 'vorgang-loeschen', 'vorgang-zurueck', 'vorgang-ruecksprache', 'vorgang-wv', 'vorgang-spam', 'vorgang-offen'], true)
+        $abgeschlossen = in_array($getan, ['vorgang-sofort', 'vorgang-kurz', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-erledigt', 'vorgang-loeschen', 'vorgang-zurueck', 'vorgang-ruecksprache', 'vorgang-wv', 'vorgang-liste-bleibt', 'vorgang-spam', 'vorgang-offen'], true)
             || (in_array($getan, ['vorgang-sms', 'vorgang-mail', 'vorgang-akte'], true) && !empty($_POST['erledigt']));
         $gid = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
         $inzwischen = $hinweisOben = '';
@@ -1174,7 +1184,7 @@ try {
                     $e = $gst['erledigt'];
                     $wannE = $e !== null ? ' (' . Ansicht::wann((int)($e['zeit'] ?? 0)) . ')' : '';
                     $inzwischen = match ($dort) {
-                        'erledigt' => $gst['selbst'] !== null || $e === null ? 'Dieses Anliegen hat sich inzwischen erledigt.' : (($e['von'] ?? '') === $ichBin ? 'Dieses Anliegen haben Sie schon erledigt' : 'Dieses Anliegen hat ' . (string)($e['name'] ?? '') . ' inzwischen erledigt') . $wannE . '.',
+                        'erledigt' => ($gst['liste']['stand'] ?? '') === 'erledigt' && $e !== null ? 'Dieses Anliegen wurde über die Liste für den nächsten Kontakt erledigt' . $wannE . '.' : ($gst['selbst'] !== null || $e === null ? 'Dieses Anliegen hat sich inzwischen erledigt.' : (($e['von'] ?? '') === $ichBin ? 'Dieses Anliegen haben Sie schon erledigt' : 'Dieses Anliegen hat ' . (string)($e['name'] ?? '') . ' inzwischen erledigt') . $wannE . '.'),
                         'papierkorb' => 'Dieses Anliegen liegt inzwischen im Papierkorb.',
                         'ruecksprache' => ($gst['rs']['von'] ?? '') === $ichBin ? '' : 'Dieses Anliegen liegt inzwischen beim Arzt.',
                         'bearbeitung' => $gst['bearbeiter'] === $ichBin ? '' : 'Dieses Anliegen bearbeitet inzwischen ' . $gst['name'] . '.',
@@ -1211,6 +1221,7 @@ try {
         if ($naechstes) foreach ($liste as $v) if ($v['id'] === (string)($_POST['naechstes'] ?? '')) $auswahl = $v;
         if (!$warLeer) $auswahl ??= $liste[0] ?? null;      // sonst stünde unbemerkt ein anderer Patient da
         if ($gewollt) Vorgaenge::antwortGesehen($k->benutzer(), (string)$auswahl['id']);
+        if ($gewollt && $darfVorgaenge) Vorgaenge::kurzGesehen((string)$auswahl['id']);
         $stand = [];
         foreach (Vorgaenge::smsListe() as $vid => $jobs) {
             $letzte = is_array($jobs) ? end($jobs) : null;
@@ -1244,6 +1255,8 @@ try {
         $hier = '?' . http_build_query(['bereich' => $bereich] + ($gewollt || ($naechstes && $auswahl !== null) ? ['id' => (string)$auswahl['id']] : []) + ($nummerVor !== '' ? ['waehlen' => $nummerVor] : []));
         $vielleicht = $darfVorgaenge && $auswahl !== null && !isset($auswahl['fehler']) ? Anrufer::vielleicht($k, $auswahl) : [];
         $namen = tf_namen($k, $liste, $darfPatienten, $darfVorgaenge);
+        // Hier abgeschlossen, der Punkt für den nächsten Kontakt steht aber noch da: die Seite nimmt ihn still von der Liste (app.js)
+        $uebrig = $darfVorgaenge ? Kontaktliste::uebrig() : [];
         // Eigenes angeklicktes Anliegen gleich für die anderen anzeigen („Anna hat es offen“); app.js hält es am Leben, sonst verfällt es
         if ($angeklickt && $darfVorgaenge && ($auswahl['ort'] ?? '') === 'offen') Gerade::offen($k, (string)$auswahl['id']);
         // Wer nur Fragen beantwortet, sieht am Reiter die Zahl der eigenen Liste (wie /vorgaenge/live), nicht die aller Ärzte
@@ -1263,7 +1276,7 @@ try {
             'akte' => $akte !== null ? ['patient' => $akte['patient'], 'bis' => (int)$akte['bis']] : ($darfVorgaenge ? ($ohneAkte !== null ? ['ohne' => $ohneAkte] : []) : null), 'akte_neu' => isset($_GET['akte']),
             'ich_name' => $k->name() ?: $k->benutzer(), 'gewaehlt' => $gewaehlt,
             // sicher zugeordneter Patient aus dem Telefonbuch (für den Namen in der SMS, wenn das Anliegen keinen lesbaren Namen hat)
-            'zugeordnet' => $patienten ? (($zp = Verzeichnis::zuordnen((array)$patienten)['p']) !== null && ($zp['sicher'] ?? false) ? $zp : null) : null, 'namen' => $namen, 'vielleicht' => $vielleicht, 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
+            'zugeordnet' => $patienten ? (($zp = Verzeichnis::zuordnen((array)$patienten)['p']) !== null && ($zp['sicher'] ?? false) ? $zp : null) : null, 'namen' => $namen, 'vielleicht' => $vielleicht, 'uebrig' => $uebrig, 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
             'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'mail_bereit' => $k->nachrichtenBereit()['mail'], 'mail_konten' => method_exists($k, 'mailKonten') ? $k->mailKonten() : [],
                 'mail_von' => $auswahl !== null && !isset($auswahl['fehler']) ? Vorgaenge::mailAbsender($k, $auswahl)[0] : '', 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'praxis_daten' => $k->praxis(), 'stand' => $stand]]
             + ($darfPatienten ? ['patienten' => $patienten ?? []] : []), $meldung, $fehler);

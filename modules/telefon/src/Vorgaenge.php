@@ -90,7 +90,7 @@ final class Vorgaenge {
 
     /**
      * Dokumente hat eine E-Mail in einen Ordner gelegt (zurueck/<kennung>.json): das Anliegen verschwindet hier, solange es noch niemand
-     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage) und kein vergeblicher Anruf daran hängt. Es liegt dann 7 Tage im Papierkorb. Sonst meldet das Telefon
+     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage, nicht auf der Liste für den nächsten Kontakt) und kein vergeblicher Anruf daran hängt. Es liegt dann 7 Tage im Papierkorb. Sonst meldet das Telefon
      * „bleibt“, damit die E-Mail dort nicht ein zweites Mal beantwortet wird (Meldung vor dem Löschen des Wunschs). Mit ab (Zeit, höchstens 120 Sekunden voraus) bleibt
      * die Datei bis dahin liegen: So lange kann Dokumente sie mit „Rückgängig“ noch löschen. Liefert die Zahl.
      */
@@ -102,7 +102,7 @@ final class Vorgaenge {
             $id = is_array($w) && preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', (string)($w['kennung'] ?? '')) ? (string)$w['kennung'] : '';
             if ($id === '' || self::ort($id) !== 'offen') { @unlink($f); continue; }
             $s = self::stand($id, 'offen');
-            $weg = $s['status'] === 'neu' && $s['wv'] === null && $s['patient'] === null && !is_array($s['mail']) && self::vergeblich(['stand' => $s]) === 0 && !is_file(self::pfad($id, 'offen', '.kommentare'));
+            $weg = $s['status'] === 'neu' && $s['wv'] === null && !Kontaktliste::drauf($s) && $s['patient'] === null && !is_array($s['mail']) && self::vergeblich(['stand' => $s]) === 0 && !is_file(self::pfad($id, 'offen', '.kommentare'));
             if ($weg) {
                 self::$mailStill = true;
                 try { self::verschieben($id, 'papierkorb'); $n++; } catch (\Throwable) { $weg = false; } finally { self::$mailStill = false; }
@@ -164,6 +164,8 @@ final class Vorgaenge {
         $n = self::vomBand();
         foreach ([self::$austauschHomepage, self::$austauschDokumente] as $ax) $n += self::einsammelnAus($ax);
         $n += self::smsEingang();
+        Kontaktliste::abgleichen();
+        Kurzbogen::einsammeln();
         if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); }
         return $n;
     }
@@ -197,12 +199,18 @@ final class Vorgaenge {
         return null;
     }
 
+    /** Öffentlichen Schlüssel der Anliegen für ein anderes Modul in den Austauschordner legen; false = geht nicht ($ohne: Antwort, solange es noch gar keinen gibt). */
+    public static function schluesselBereitstellen(string $ax, bool $ohne = false, int $modus = 0660): bool {
+        $pub = @file_get_contents(self::oeffentlich());
+        if (!is_string($pub) || !str_contains($pub, 'BEGIN PUBLIC KEY')) return $ohne;
+        if (@file_get_contents($ax . '/telefon-schluessel.pem') === $pub) return true;
+        try { self::schreiben($ax . '/telefon-schluessel.pem', $pub, $modus); } catch (\Throwable) { return false; }
+        return true;
+    }
+
     private static function einsammelnAus(string $ax, string $unter = '/anfragen'): int {
         if (!@is_dir($ax) || is_link($ax)) return 0;   // ohne das andere Modul fehlt der Ordner (und steht dann nicht in open_basedir)
-        $pub = @file_get_contents(self::oeffentlich());
-        if (is_string($pub) && str_contains($pub, 'BEGIN PUBLIC KEY') && @file_get_contents($ax . '/telefon-schluessel.pem') !== $pub) {
-            try { self::schreiben($ax . '/telefon-schluessel.pem', $pub, $unter === '' ? 0644 : 0660); } catch (\Throwable) { return 0; }
-        }
+        if (!self::schluesselBereitstellen($ax, true, $unter === '' ? 0644 : 0660)) return 0;
         $n = 0;
         foreach (@glob($ax . $unter . '/*.json.enc') ?: [] as $f) {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
@@ -431,7 +439,7 @@ final class Vorgaenge {
     }
 
     private static function unberuehrt(string $id, string $ort, array $s): bool {
-        return $ort === 'offen' && $s['status'] === 'neu' && !$s['dringend'] && $s['wv'] === null && $s['patient'] === null && $s['hand'] === null && $s['akte'] === null && $s['antwort'] === null
+        return $ort === 'offen' && $s['status'] === 'neu' && !$s['dringend'] && $s['wv'] === null && $s['liste'] === null && $s['patient'] === null && $s['hand'] === null && $s['akte'] === null && $s['antwort'] === null
             && !($s['anrufe']['k'] ?? []) && !$s['anliegen'] && !is_file(self::pfad($id, $ort, '.kommentare')) && !isset(self::smsListe()[$id]);
     }
 
@@ -563,7 +571,14 @@ final class Vorgaenge {
             'abschluss' => is_array($d['abschluss'] ?? null) && is_string($d['abschluss']['kennung'] ?? null) ? $d['abschluss'] : null,
             // Anruf vom Band: folgt = Text kommt noch, leer = nichts darauf, fehler = kein Text zu bekommen; hand = Name und Art von Hand (verschlüsselt)
             'umwandlung' => in_array($d['umwandlung'] ?? null, ['folgt', 'leer', 'fehler'], true) ? $d['umwandlung'] : null,
-            'hand' => is_string($d['hand']['d'] ?? null) ? $d['hand'] : null];
+            'hand' => is_string($d['hand']['d'] ?? null) ? $d['hand'] : null,
+            // Liste „Für den nächsten Kontakt“ der Basis (Kontaktliste): stand, marke, seit, an, dringend, wv, wvda
+            'liste' => is_string($d['liste']['stand'] ?? null) && is_string($d['liste']['marke'] ?? null) ? ['stand' => $d['liste']['stand'], 'marke' => $d['liste']['marke'], 'seit' => (int)($d['liste']['seit'] ?? 0),
+                'an' => ($d['liste']['an'] ?? true) === true, 'dringend' => ($d['liste']['dringend'] ?? false) === true, 'wv' => is_string($d['liste']['wv']['tag'] ?? null) ? $d['liste']['wv'] : null,
+                'wvda' => is_string($d['liste']['wvda']['tag'] ?? null) ? $d['liste']['wvda'] : null] : null,
+            // Kurzfragebogen an den Patienten (Kurzbogen): nur Kennung, Zeit und Stand; Titel und Antworten liegen verschlüsselt neben den Kommentaren
+            'kurz' => is_string($d['kurz']['auftrag'] ?? null) && is_string($d['kurz']['stand'] ?? null) ? ['auftrag' => $d['kurz']['auftrag'], 'zeit' => (int)($d['kurz']['zeit'] ?? 0), 'stand' => $d['kurz']['stand'],
+                'warn' => ($d['kurz']['warn'] ?? false) === true, 'gesehen' => ($d['kurz']['gesehen'] ?? false) === true] : null];
     }
 
     /** Reiter eines offenen Anliegens: der Bearbeitungsstand; eine liegen gebliebene Antwort des Arztes steht für alle unter „Neu“ (Rueckfragen). */
@@ -591,6 +606,46 @@ final class Vorgaenge {
             if ($wv !== null) $out[] = $wv;
         }
         return $out;
+    }
+
+    // ---- Liste „Für den nächsten Kontakt“ (Kontaktliste ruft das unter der Sperre) ------------------------------------------------------
+    /** Kennungen aller Anliegen, die auf der Liste stehen oder standen. @return list<string> */
+    public static function mitListe(): array {
+        $out = [];
+        foreach (self::ORTE as $o) foreach (glob(self::ordner() . $o . '/*.stand.json') ?: [] as $f) {
+            if (str_contains((string)@file_get_contents($f), '"liste":{')) $out[] = substr(basename($f), 0, -strlen('.stand.json'));
+        }
+        return $out;
+    }
+
+    /** Seit wann ein Anliegen an seinem Ort liegt (verschieben setzt die Zeit der Datei). */
+    public static function seit(string $id, string $ort): int { return (int)@filemtime(self::pfad($id, $ort)); }
+
+    public static function listeSetzen(string $id, string $ort, ?array $liste, ?array $wv): void {
+        self::standSchreiben($id, $ort, ['liste' => $liste, 'wv' => $wv] + self::stand($id, $ort));
+    }
+
+    /** In der Liste abgehakt: hier erledigt, mit dem Namen aus der Basis (ein Anmeldename steht dort nicht) und $tat im Verlauf. $offen = bleibt offen, nur der Verlauf nennt es. */
+    public static function erledigtVon(\PraxisherzModul $k, string $id, string $name, int $zeit, string $tat, bool $offen = false): void {
+        self::gesperrt(static function () use ($k, $id, $name, $zeit, $tat, $offen): void {
+            if (!$offen) {
+                self::verschieben($id, 'erledigt');
+                self::standSchreiben($id, 'erledigt', ['erledigt' => ['von' => '', 'name' => $name, 'zeit' => $zeit], 'abschluss' => null] + self::stand($id, 'erledigt'));
+            }
+            $ort = $offen ? 'offen' : 'erledigt';
+            $verlauf = self::kommentare($k, $id, $ort);
+            $verlauf[] = ['von' => '', 'name' => $name, 'zeit' => $zeit, 'text' => $tat, 'art' => 'tat'];
+            self::kommentareSchreiben($k, $id, $ort, $verlauf);
+        });
+    }
+
+    /** Der jüngste Schritt mit diesem Wortlaut wurde zurückgenommen: aus dem Verlauf nehmen. */
+    public static function tatWeg(\PraxisherzModul $k, string $id, string $tat): void {
+        self::gesperrt(static function () use ($k, $id, $tat): void {
+            $ort = self::ortOderFehler($id);
+            $verlauf = self::kommentare($k, $id, $ort);
+            for ($i = count($verlauf) - 1; $i >= 0; $i--) if (($verlauf[$i]['art'] ?? '') === 'tat' && ($verlauf[$i]['text'] ?? '') === $tat) { array_splice($verlauf, $i, 1); self::kommentareSchreiben($k, $id, $ort, $verlauf); return; }
+        });
     }
 
     /**
@@ -791,6 +846,11 @@ final class Vorgaenge {
             }
             $vor = (array)$a['vor'];
             $verlauf = self::kommentare($k, $id, $ort);
+            if (isset($a['auftrag'])) {         // „Kurzfragebogen schicken“: erst den Auftrag wegnehmen – gelingt das, geht sicher nichts mehr hinaus
+                if (!Kurzbogen::zuruecknehmen((string)$a['auftrag'])) throw new \InvalidArgumentException('Zu spät: Die SMS mit dem Kurzfragebogen ist schon unterwegs.');
+                self::kurzWeg($k, $id, $ort, (string)$a['auftrag'], ['abschluss' => ['zurueck' => true] + $a] + $s, $vor);
+                return ['schon' => false, 'akte' => false, 'sms' => false];
+            }
             if ($a['art'] === 'offen') {        // „Nicht erreicht“: Wiedervorlage und Zählung wie vorher
                 if (($s['wv']['seit'] ?? 0) !== $vor['seit']) throw new \InvalidArgumentException('Das Anliegen hat inzwischen jemand bewegt.');
                 for ($i = count($verlauf) - 1; $i >= 0; $i--) if (($verlauf[$i]['art'] ?? '') === '' && ($verlauf[$i]['von'] ?? '') === $k->benutzer() && str_starts_with((string)$verlauf[$i]['text'], 'Wiedervorlage ')) { array_splice($verlauf, $i, 1); break; }
@@ -882,6 +942,102 @@ final class Vorgaenge {
             if (($s['rueck']['job'] ?? '') !== $job) return;
             $s['rueck']['dazu'] = $davor;
             self::standSchreiben($id, self::ortOderFehler($id), $s);
+        });
+    }
+
+    // ---- Kurzfragebogen (Kurzbogen) --------------------------------------------------------------------------------------------------------
+    /** Kurzfragebogen ist beauftragt: Stand, Wiedervorlage bis zum nächsten Praxistag, Zeile unter „Bearbeitung“. Liefert die Kennung für „Rückgängig“ ('' = keine). */
+    public static function kurzBeginnen(\PraxisherzModul $k, string $id, string $auftrag, string $titel, int $sekunden, array $fuer = []): string {
+        return self::gesperrt(static function () use ($k, $id, $auftrag, $titel, $sekunden, $fuer): string {
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Dieses Anliegen ist nicht mehr offen.');
+            $s = self::stand($id, 'offen');
+            $jetzt = time();
+            // Dringendes und Fragen beim Arzt bleiben oben; ein schon vereinbarter Zeitpunkt gilt weiter
+            $wv = $s['dringend'] || $s['status'] === 'ruecksprache' || Wiedervorlage::spaeter($s) ? null : self::wvStand($k, Wiedervorlage::naechster(Wiedervorlage::paket($k), Wiedervorlage::heute()), '', 'kurz');
+            $vor = ['ort' => 'offen', 'kurz' => $s['kurz'], 'wv' => $s['wv'], 'gesetzt' => $wv['seit'] ?? 0];
+            $kennung = $sekunden > 0 ? bin2hex(random_bytes(8)) : '';
+            self::standSchreiben($id, 'offen', ['kurz' => ['auftrag' => $auftrag, 'zeit' => $jetzt, 'stand' => 'unterwegs', 'warn' => false, 'gesehen' => true],
+                'abschluss' => $kennung !== '' ? ['kennung' => $kennung, 'von' => $k->benutzer(), 'art' => 'offen', 'zeit' => $jetzt, 'bis' => $jetzt + $sekunden + 60, 'vor' => $vor, 'meldung' => '', 'auftrag' => $auftrag] : null]
+                + ($wv !== null ? ['wv' => $wv] : []) + $s);
+            $liste = self::kommentare($k, $id, 'offen');
+            $wer = ['von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => $jetzt];
+            $liste[] = $wer + ['text' => 'hat den Kurzfragebogen „' . $titel . '“ geschickt', 'art' => 'tat', 'auftrag' => $auftrag];
+            $liste[] = ['von' => '', 'name' => '', 'zeit' => $jetzt, 'text' => '', 'art' => 'kurz', 'kurz' => ['auftrag' => $auftrag, 'stand' => 'unterwegs', 'titel' => $titel, 'fuer' => $fuer]];      // fuer: Patient, an den er ging
+            self::kommentareSchreiben($k, $id, 'offen', $liste);
+            if ($wv !== null) Wiedervorlage::melden();
+            return $kennung;
+        });
+    }
+
+    /** Der Auftrag ließ sich nicht ablegen: alles wie vorher (auch ohne „Rückgängig“). */
+    public static function kurzVerwerfen(\PraxisherzModul $k, string $id, string $auftrag): void {
+        self::gesperrt(static function () use ($k, $id, $auftrag): void {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            $vor = ($s['abschluss']['auftrag'] ?? '') === $auftrag ? $s['abschluss']['vor'] : ['kurz' => null, 'wv' => null, 'gesetzt' => ($s['wv']['grund'] ?? '') === 'kurz' ? $s['wv']['seit'] : 0];
+            self::kurzWeg($k, $id, $ort, $auftrag, ['abschluss' => null] + $s, $vor);
+        });
+    }
+
+    /** Spuren eines nicht verschickten Kurzfragebogens entfernen ($s = Stand, $vor = davor); die Wiedervorlage nur, wenn sie seitdem niemand geändert hat. */
+    private static function kurzWeg(\PraxisherzModul $k, string $id, string $ort, string $auftrag, array $s, array $vor): void {
+        self::kommentareSchreiben($k, $id, $ort, array_filter(self::kommentare($k, $id, $ort), static fn($x) => ($x['auftrag'] ?? $x['kurz']['auftrag'] ?? '') !== $auftrag));
+        $wv = (int)$vor['gesetzt'] > 0 && ($s['wv']['grund'] ?? '') === 'kurz' && (int)($s['wv']['seit'] ?? 0) === (int)$vor['gesetzt'];
+        self::standSchreiben($id, $ort, ['kurz' => $vor['kurz']] + ($wv ? ['wv' => $vor['wv']] : []) + $s);
+        if ($wv) Wiedervorlage::melden();
+    }
+
+    /**
+     * Antwort oder neuer Stand eines Kurzfragebogens ($x geprüft von Kurzbogen): neben die Kommentare legen und das Anliegen wieder nach oben holen. Warnzeichen machen
+     * es dringend und öffnen es wieder, auch wenn es inzwischen erledigt oder gelöscht wurde. Eine späte Antwort auf einen früheren Bogen zählt genauso, auch wenn danach
+     * ein weiterer hinausging. false = betrifft kein Anliegen mehr oder steht schon da.
+     */
+    public static function kurzAngekommen(\PraxisherzModul $k, array $x): bool {
+        return self::gesperrt(static function () use ($k, $x): bool {
+            $id = $x['anliegen'];
+            $ort = self::ort($id);
+            $s = $ort === null ? [] : self::stand($id, $ort);
+            // Inzwischen in ein anderes Anliegen gelegt (zusammenlegen): Der Bogen ist mitgewandert
+            if (($s['selbst']['art'] ?? '') === 'zusammen' && $s['kurz'] === null && is_string($s['selbst']['ziel'] ?? null) && $s['selbst']['ziel'] !== $id) {
+                $ort = self::ort($id = $s['selbst']['ziel']);
+                $s = $ort === null ? [] : self::stand($id, $ort);
+            }
+            if ($ort === null) return false;                    // endgültig gelöscht: Die Antworten stehen weiter im Modul Fragebogen
+            if ($s['kurz'] === null) return false;
+            $aktuell = $s['kurz']['auftrag'] === $x['auftrag'];
+            $alt = array_column(array_filter(array_column(self::kommentare($k, $id, $ort), 'kurz'), 'is_array'), null, 'auftrag')[$x['auftrag']] ?? null;
+            if (!Kurzbogen::gilt($aktuell ? $s['kurz'] : $alt, $x)) return false;
+            $warn = $x['warn'] !== [] || $x['achtung'];
+            $da = in_array($x['stand'], ['da', 'pruefen', 'fehler'], true);
+            $liste = self::kommentare($k, $id, $ort);
+            $neu = ['von' => '', 'name' => '', 'zeit' => $x['zeit'], 'text' => '', 'art' => 'kurz', 'kurz' => array_diff_key($x, ['anliegen' => 1])];
+            foreach ($liste as $i => $y) {
+                if (($y['art'] ?? '') !== 'kurz' || ($y['kurz']['auftrag'] ?? '') !== $x['auftrag']) continue;
+                if ($x['titel'] === '') $neu['kurz']['titel'] = (string)($y['kurz']['titel'] ?? '');
+                if (is_array($y['kurz']['fuer'] ?? null)) $neu['kurz']['fuer'] = $y['kurz']['fuer'];
+                unset($liste[$i]);
+            }
+            $liste[] = $neu;
+            $auf = $warn || ($aktuell && ($s['wv']['grund'] ?? '') === 'kurz');
+            // Noch nicht gesehene Warnzeichen eines früheren Bogens bleiben stehen
+            $kurz = ['warn' => $warn || (!$s['kurz']['gesehen'] && $s['kurz']['warn']), 'gesehen' => $s['kurz']['gesehen'] && !$da] + ($aktuell ? ['stand' => $x['stand']] : []) + $s['kurz'];
+            $stand = static fn() => self::standSchreiben($id, $ort, ['kurz' => $kurz] + ($warn ? ['dringend' => true] : []) + ($auf ? ['wv' => null] : []) + $s);
+            // Zuletzt, woran gilt() es erkennt: Bricht es dazwischen ab, kommt dieselbe Meldung beim nächsten Mal noch einmal
+            if (!$aktuell) $stand();
+            self::kommentareSchreiben($k, $id, $ort, $liste);
+            if ($aktuell) $stand();
+            if ($warn && $ort !== 'offen') self::verschieben($id, 'offen');
+            if ($auf && $s['wv'] !== null) Wiedervorlage::melden();
+            return true;
+        });
+    }
+
+    /** Jemand hat das Anliegen mit den Antworten geöffnet: Marke und Hinweis verschwinden (dringend bleibt es). */
+    public static function kurzGesehen(string $id): void {
+        if (Kurzbogen::neu(self::stand($id)) === '') return;
+        self::gesperrt(static function () use ($id): void {
+            if (($ort = self::ort($id)) === null || Kurzbogen::neu($s = self::stand($id, $ort)) === '') return;
+            self::standSchreiben($id, $ort, ['kurz' => ['gesehen' => true] + $s['kurz']] + $s);
         });
     }
 
@@ -1006,7 +1162,7 @@ final class Vorgaenge {
         // Offene Anliegen: älteste zuerst (wer am längsten wartet, steht oben); Erledigte und Papierkorb: neueste zuerst. Dringende immer oben.
         $alter = fn($v) => ($t = strtotime((string)$v['zeit'])) !== false ? $t : $v['geaendert'];
         $aufsteigend = $ort === 'offen';
-        $wv = fn($v) => $bereich === 'spaeter' ? (string)($v['stand']['wv']['tag'] ?? '') . Wiedervorlage::uhrVon((array)$v['stand']['wv']) : '';
+        $wv = fn($v) => $bereich !== 'spaeter' ? '' : ($v['stand']['wv'] === null ? '9' : (string)$v['stand']['wv']['tag'] . Wiedervorlage::uhrVon($v['stand']['wv']));      // auf der Liste ohne Tag: ganz unten
         $dran = fn($v) => $ort === 'offen' && $bereich !== 'spaeter' && Wiedervorlage::faellig($v['stand']);
         // „Beim Arzt“: Fragen an mich (oder die ich vertrete) stehen oben
         $mir = fn($v) => $bereich === 'ruecksprache' && Rueckfragen::sieht($k->benutzer(), (string)($v['stand']['rs']['an'] ?? '')) ? (self::selbst($v['stand']) > 0 && $v['stand']['rs']['an'] === $k->benutzer() ? 2 : 1) : 0;
@@ -1191,6 +1347,13 @@ final class Vorgaenge {
         if (!$vorgaenge) return $out;
         if (($zf = self::zustellfehlerOffen()) > 0) $out[] = ['titel' => $zf === 1 ? '1 E-Mail kam nicht an' : $zf . ' E-Mails kamen nicht an',
             'text' => 'Antwort unzustellbar – bitte anders erreichen', 'marke' => 'unzustellbar', 'stufe' => 'err', 'zahl' => $zf, 'link' => $base . '/'];
+        // Antworten auf Kurzfragebögen, die noch niemand angesehen hat; Warnzeichen zuerst und in Rot
+        $kurz = ['warn' => [], 'da' => [], 'pruefen' => [], 'fehler' => []];
+        foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) if (($was = Kurzbogen::neu(self::stand($x = substr(basename($f), 0, -strlen('.json.enc')), 'offen'))) !== '') $kurz[$was][] = $x;
+        foreach ([['warn', 'Kurzfragebogen mit Warnzeichen', 'Kurzfragebögen mit Warnzeichen', 'Bitte sofort ansehen', 'Warnzeichen', 'err'], ['da', 'Kurzfragebogen beantwortet', 'Kurzfragebögen beantwortet', 'Antworten stehen am Anliegen', 'Fragebogen', 'warn'],
+            ['pruefen', 'Kurzfragebogen zu prüfen', 'Kurzfragebögen zu prüfen', 'Das Geburtsdatum passt nicht', 'prüfen', 'warn'], ['fehler', 'Kurzfragebogen kam nicht an', 'Kurzfragebögen kamen nicht an', 'Bitte anders erreichen', 'nicht verschickt', 'warn']] as [$was, $eins, $viele, $text, $marke, $stufe]) {
+            if ($kurz[$was]) $out[] = ['titel' => ($z = count($kurz[$was])) . ' ' . ($z === 1 ? $eins : $viele), 'text' => $text, 'marke' => $marke, 'stufe' => $stufe, 'zahl' => $z, 'ton' => true, 'link' => $base . '/' . ($z === 1 ? '?id=' . $kurz[$was][0] : '')];
+        }
         if ($m['antworten'] > 0) $out[] = ['titel' => $m['antworten'] === 1 ? '1 Antwort vom Arzt' : $m['antworten'] . ' Antworten vom Arzt',
             'text' => 'Zurück zur Bearbeitung', 'marke' => 'antwort', 'stufe' => 'warn', 'zahl' => $m['antworten'], 'ton' => true, 'link' => $base . ($m['antworten'] === 1 ? '/?id=' . $m['antwort_id'] : '/?bereich=bearbeitung')];
         // „Hat aufgelegt“ zählt eigens und ohne Ton (die Person hat nichts hinterlassen)
@@ -1297,6 +1460,7 @@ final class Vorgaenge {
         return self::gesperrt(static function () use ($id): bool {
             $ort = self::ortOderFehler($id);
             if ($ort !== 'papierkorb') { self::verschieben($id, 'papierkorb'); return false; }
+            Kontaktliste::endgueltig($id, self::stand($id, $ort));
             foreach (['.json.enc', '.stand.json', '.kommentare'] as $e) if (is_file(self::pfad($id, $ort, $e))) unlink(self::pfad($id, $ort, $e));
             self::aufnahmenLoeschen($id);
             return true;
@@ -1309,6 +1473,7 @@ final class Vorgaenge {
             if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Vorgänge lassen sich übernehmen.');
             $s = self::stand($id, 'offen');
             self::standSchreiben($id, 'offen', ['status' => 'bearbeitung', 'bearbeiter' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'seit' => time(), 'rs' => null, 'antwort' => null] + $s);
+            Kontaktliste::vor($id);
             self::tat($k, $id, 'hat übernommen');
         });
     }
@@ -1322,7 +1487,7 @@ final class Vorgaenge {
             $id = substr(basename($f), 0, -strlen('.stand.json'));
             if (!is_file(self::pfad($id, 'offen'))) continue;
             $s = self::stand($id, 'offen');
-            if ($s['status'] !== 'bearbeitung' || !isset($weg[$s['bearbeiter']]) || $s['bearbeiter'] === $ich) continue;
+            if ($s['status'] !== 'bearbeitung' || !isset($weg[$s['bearbeiter']]) || $s['bearbeiter'] === $ich || Kontaktliste::wartet($s)) continue;
             $out[$s['bearbeiter']] = ['name' => $s['name'] !== '' ? $s['name'] : $s['bearbeiter'], 'n' => ($out[$s['bearbeiter']]['n'] ?? 0) + 1];
         }
         return $out;
@@ -1347,7 +1512,7 @@ final class Vorgaenge {
             $n += self::gesperrt(static function () use ($k, $id, $von): int {
                 if (self::ort($id) !== 'offen') return 0;
                 $s = self::stand($id, 'offen');
-                if ($s['status'] !== 'bearbeitung' || $s['bearbeiter'] !== $von) return 0;
+                if ($s['status'] !== 'bearbeitung' || $s['bearbeiter'] !== $von || Kontaktliste::wartet($s)) return 0;
                 self::standSchreiben($id, 'offen', ['bearbeiter' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'seit' => time()] + $s);
                 self::tat($k, $id, 'hat von ' . ($s['name'] ?: $von) . ' übernommen');
                 return 1;
@@ -1529,7 +1694,7 @@ final class Vorgaenge {
     }
 
     /** Arten im Verlauf, die von der KI oder der Technik stammen; sie stehen nie unter „Bearbeitung“, nur unter „Mehr“ → „Alle Schritte“. */
-    public const TECHNISCH = ['ki', 'kitext', 'kisms', 'kidring', 'akteweg'];
+    public const TECHNISCH = ['ki', 'kitext', 'kisms', 'kidring', 'akteweg', 'kurz'];
 
     /** $schon = so viele Kommentare dieser Art kannte der Aufrufer; sind es inzwischen mehr, war ein anderer schneller, und es kommt keiner dazu.
      * Ebenso, wenn ihn inzwischen jemand von Hand geändert hat. */
@@ -1698,9 +1863,9 @@ final class Vorgaenge {
         return substr(hash('sha256', $t), 0, 16);
     }
 
-    /** Hängt an dem Anliegen noch etwas, das nicht von selbst verschwinden darf: Frage beim Arzt, ungelesene Antwort oder Wiedervorlage? */
+    /** Hängt an dem Anliegen noch etwas, das nicht von selbst verschwinden darf: Frage beim Arzt, ungelesene Antwort, Wiedervorlage, Kurzfragebogen oder ein Punkt auf der Liste für den nächsten Kontakt? */
     public static function inHand(array $stand): bool {
-        return $stand['status'] === 'ruecksprache' || $stand['wv'] !== null || (is_array($stand['antwort']) && empty($stand['antwort']['gesehen']));
+        return $stand['status'] === 'ruecksprache' || $stand['wv'] !== null || Kontaktliste::drauf($stand) || (is_array($stand['antwort']) && empty($stand['antwort']['gesehen'])) || Kurzbogen::unterwegs($stand) || Kurzbogen::neu($stand) !== '';
     }
 
     public static function aufgelegtDa(): bool { return self::aufgelegtIds() !== []; }
@@ -1790,6 +1955,7 @@ final class Vorgaenge {
             $z = self::stand($ziel, 'offen');
             if ($s['dringend']) $z['dringend'] = true;
             if ($z['wv'] === null) $z['wv'] = $s['wv'];
+            if ($z['kurz'] === null) [$z['kurz'], $s['kurz']] = [$s['kurz'], null];      // Kurzfragebogen: Die Antwort findet das Ziel über „selbst“ (kurzAngekommen)
             // Wer daran arbeitet und eine offene Rückfrage gehen mit; eine laufende Bearbeitung des Ziels bleibt, außer die Frage liegt noch beim Arzt
             if ($s['status'] !== 'neu' && ($z['status'] === 'neu' || $s['status'] === 'ruecksprache')) foreach (['status', 'bearbeiter', 'name', 'seit', 'rs', 'antwort'] as $f) $z[$f] = $s[$f];
             elseif ($z['status'] === 'bearbeitung' && $z['antwort'] === null) $z['antwort'] = $s['antwort'];
@@ -2173,7 +2339,7 @@ final class Vorgaenge {
                 if ($ort !== 'offen') { self::verschieben($id, 'offen'); $ort = 'offen'; }
                 $s = self::stand($id, $ort);
                 $m = (array)($s['mail'] ?? []);
-                $m['fehler'] = ['zeit' => $zeit > 0 && $zeit <= time() + 300 ? $zeit : time(), 'code' => $code];
+                $m['fehler'] = ['zeit' => $zeit > 0 && $zeit <= time() + 300 ? $zeit : time(), 'code' => $code, 'da' => time()];
                 self::standSchreiben($id, $ort, ['mail' => $m, 'status' => $s['status'] === 'ruecksprache' ? 'ruecksprache' : 'neu'] + $s);
             });
             $n++;

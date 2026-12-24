@@ -30,7 +30,16 @@ if ($path === '/patienten/karte') {
         $db->migrate();
         return new Praxisherz\Core\Hausbesuche($db, new Praxisherz\Core\Zeiten($db), "$daten/hausbesuche");
     };
-    $karte = new Praxisherz\Core\PatientenKarte(true, true, $recall, null, $besuche);
+    // Liste „Für den nächsten Kontakt“ nur, wenn es den Ordner gibt (tests/browser/test_kontaktliste.py); Stand für die Module in kontaktliste/spool/<modul>
+    $liste = !is_dir("$daten/kontaktliste") ? null : static function (bool $anlegen) use ($daten): ?Praxisherz\Core\Kontaktliste {
+        date_default_timezone_set('Europe/Berlin');
+        if (!$anlegen && !is_file("$daten/kontaktliste/kontaktliste.sqlite")) return null;
+        Praxisherz\Core\Bereiche::$wurzel = "$daten/kontaktliste/spool";
+        $db = new Praxisherz\Core\Database("$daten/kontaktliste");
+        $db->migrate();
+        return new Praxisherz\Core\Kontaktliste($db, "$daten/kontaktliste");
+    };
+    $karte = new Praxisherz\Core\PatientenKarte(true, true, $recall, null, $besuche, $liste);
     header('Content-Type: application/json');
     $rid = ($ein['modul'] ?? '') === 'core' && is_int($ein['rid'] ?? null) ? $ein['rid'] : 0;
     try {
@@ -45,7 +54,7 @@ if ($path === '/verwaltung/patienten' && ($_GET['ansicht'] ?? '') === 'uebersich
     date_default_timezone_set('Europe/Berlin');
     spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
     $v = Praxisherz\Core\Verzeichnis::class; $v::$ordner = $daten . '/patienten';
-    $seite = new Praxisherz\Core\PatientenSeite('x', true);
+    $seite = new Praxisherz\Core\PatientenSeite('x', true, true, true);
     $namen = ['dokumente' => 'Dokumente', 'fragebogen' => 'Fragebogen', 'homepage' => 'Homepage', 'kasse' => 'Kasse', 'personal' => 'Personal', 'qm' => 'QM', 'signatur' => 'Signatur',
         'sono' => 'Sono', 'tasks' => 'Aufgaben', 'telefon' => 'Telefon', 'terminzettel' => 'Terminzettel'];
     $leiste = [[], []];
@@ -97,6 +106,8 @@ if (str_starts_with($path, '/kasse') && (string)getenv('VORSCHAU_KASSE') !== '')
     return require $root . '/scripts/kasse-vorschau/router.php';
 }
 if (!preg_match('#^/(terminzettel|signatur|qm|tasks|telefon|homepage|fragebogen|personal|sono|dokumente)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /telefon, /homepage, /fragebogen und /personal'; return true; }
+// Browsertests: ?als=… auch als Cookie, damit die Person über Weiterleitungen hinweg bleibt
+if (!isset($_GET['als']) && is_string($_COOKIE['vorschau_als'] ?? null)) $_GET['als'] = $_COOKIE['vorschau_als'];
 $modul = $m[1];
 $druckerliste = is_file($daten . '/drucker.json') ? $daten . '/drucker.json' : '/var/lib/praxisherz/drucker/status.json';   // init-bilder.php
 $menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel', '/signatur/' => 'Signatur', '/qm/' => 'QM', '/tasks/' => 'Aufgaben', '/telefon/' => 'Telefon', '/homepage/' => 'Homepage', '/fragebogen/' => 'Fragebogen', '/personal/' => 'Personal', '/sono/' => 'Sono', '/dokumente/' => 'Dokumente'],
@@ -120,6 +131,8 @@ if ($m[1] === 'dokumente') $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_e
 if ($m[1] === 'tasks' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'abhaken,geraete,vorrat'];
 // Personal: mit ?als=carla als MFA (nur der eigene Bereich), sonst als Praxisleitung.
 if ($m[1] === 'personal' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'eigenes'];
+// Verbandbuch: Bereiche der Praxis als Orte zur Auswahl (sonst ohne, damit der Dienstplan der Vorschau seine eigenen Arbeitsplätze behält)
+if ($path === '/personal/verbandbuch') $_SERVER['PRAXISHERZ_ARBEITSPLATZ'] = rawurlencode(json_encode(['bereiche' => [['id' => 1, 'name' => 'Labor'], ['id' => 2, 'name' => 'Sprechzimmer 1'], ['id' => 3, 'name' => 'Anmeldung']]]));
 if ($m[1] === 'qm') date_default_timezone_set('Europe/Berlin');   // wie im Betrieb
 if ($m[1] === 'qm' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'lesen,kuehlschrank'];
 // Bildschirmfotos (init-bilder.php): Drucker der Praxis zugeordnet, bei ?als=carla auch das Menü von Carla
@@ -137,8 +150,12 @@ putenv('PRAXISHERZ_DOKUMENTE_TELEFON=' . $daten . '/austausch/dokumente_telefon'
 // Dienstplan (Personal) und Arbeitsplätze (Aufgaben) teilen sich einen Austauschordner.
 putenv('PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_qm');   // QM liest die Zahlen der Patientenbefragung
 putenv('PRAXISHERZ_AUSTAUSCH_DOKUMENTE=' . $daten . '/austausch/dokumente_qm');   // QM: Messdaten der Kühlschränke aus E-Mails
+putenv('PRAXISHERZ_QM_PERSONAL=' . $daten . '/austausch/personal_qm');   // QM: Abwesende in der Teambesprechung
+putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_QM=' . $daten . '/austausch/personal_qm');
 putenv('PRAXISHERZ_AUSTAUSCH_SIGNATUR=' . $daten . '/austausch/fragebogen_signatur');   // Datenschutz-Unterschrift in Fragebogen und Signatur
 putenv('PRAXISHERZ_SIGNATUR_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_signatur');
+putenv('PRAXISHERZ_TELEFON_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_telefon');   // Kurzfragebögen am Anliegen (tests/browser/test_kurzbogen.py legt den Ordner an)
+putenv('PRAXISHERZ_AUSTAUSCH_TELEFON=' . $daten . '/austausch/fragebogen_telefon');
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_TASKS_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_HOMEPAGE=' . $daten . '/austausch/homepage_personal');   // Stellen, Lehrplätze und Bewerbungen
@@ -154,6 +171,7 @@ if ($modul === 'telefon') {
     require_once $root . '/core/php/modul/Praxisherz.php';
     $GLOBALS['tf_test_modul'] = new PraxisherzModul('telefon', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
     // Seite „Anrufe“: erfundener Stand statt der Verbindung zur Anlage (ein Gespräch, ein Telefon klingelt, zwei Wartende).
+    $listeSpool = $daten . '/kontaktliste/spool/telefon';      // vor bootstrap.php merken: es belegt $daten womöglich neu
     require_once $root . '/modules/telefon/src/bootstrap.php';
     PraxisherzTelefon\Anrufe::$ami = static fn(string $name, array $felder): array => match ($name) {
         'DeviceStateList' => [['event' => 'DeviceStateChange', 'device' => 'PJSIP/201', 'state' => 'INUSE'], ['event' => 'DeviceStateChange', 'device' => 'PJSIP/202', 'state' => 'RINGING'],
@@ -164,6 +182,8 @@ if ($modul === 'telefon') {
             ['event' => 'QueueEntry', 'queue' => 'praxis', 'position' => '2', 'calleridnum' => '0301234581', 'wait' => '21']],
         default => [['response' => 'Success']],
     };
+    // Stand der Liste „Für den nächsten Kontakt“ (tests/browser/test_liste_telefon.py), wenn es den Ordner gibt
+    if (is_dir($listeSpool)) PraxisherzTelefon\Anrufe::$basisOrdner = $listeSpool;
 }
 if ($modul === 'homepage') {
     // Öffnungszeiten der Basis aus $daten/verbindungen/homepage.json (von init.php erfunden)
@@ -193,6 +213,9 @@ if ($modul === 'dokumente') {
     if (($_GET['als'] ?? '') === 'carla') $_SERVER = ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'eingang'] + $_SERVER;
     else $_SERVER['PRAXISHERZ_NAME'] = 'Dr.%20med.%20Erika%20Beispiel';
     $GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
+    $listeSpool = $daten . '/kontaktliste/spool/dokumente';      // vor bootstrap.php merken: es belegt $daten womöglich neu
+    require_once $root . '/modules/dokumente/src/bootstrap.php';
+    if (is_dir($listeSpool)) PraxisherzDokumente\Liste::$ordner = $listeSpool;
 }
 if ($modul === 'sono') {
     // ?als=carla = MFA (nur Aufträge anlegen und Bilder ansehen), sonst Ärztin mit allen Rechten; Arbeitsplatz „Sono-Zimmer“ (erfunden)

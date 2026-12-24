@@ -17,7 +17,7 @@ final class Download {
 
     /** Knöpfe der Dateien: Name => [Beschriftung, für welche Programme]. */
     public const DATEIEN = [
-        'praxisherz-vm.ova' => ['OVA-Datei', 'VMware, VirtualBox, Proxmox ab 8.2'],
+        'praxisherz-vm.ova' => ['OVA-Datei', 'VMware, VirtualBox, Proxmox ab 8.3'],
         'praxisherz-vm-hyperv.zip' => ['Hyper-V (ZIP)', 'Festplatte für Hyper-V Generation 2'],
         'praxisherz-start.iso' => ['Start-ISO', 'jedes VM-Programm oder ein echter Rechner'],
     ];
@@ -25,7 +25,7 @@ final class Download {
     /** Fertige VM importieren, je Programm: Kennung => [Name, Schritte]. Menünamen der deutschen Oberflächen; nur feste Auszeichnung (b, code). */
     public const IMPORT = [
         'proxmox' => ['Proxmox', [
-            '<b>Rechenzentrum</b> → <b>Speicher</b> → <b>local</b> → <b>Bearbeiten</b>: bei Inhalt zusätzlich <b>Import</b> auswählen (einmalig, ab Proxmox 8.2).',
+            '<b>Rechenzentrum</b> → <b>Speicher</b> → <b>local</b> → <b>Bearbeiten</b>: bei Inhalt zusätzlich <b>Import</b> auswählen (einmalig, ab Proxmox 8.3).',
             'Am Knoten den Speicher <b>local</b> → <b>Import</b> → <b>Hochladen</b>: <code>praxisherz-vm.ova</code>.',
             'Die Datei auswählen → <b>Importieren</b>: Name <code>praxisherz</code>, Speicher für die Festplatte wählen; im Reiter <b>Erweitert</b> die Brücke ins Praxisnetz (meist <code>vmbr0</code>).',
             'Vor dem ersten Start: <b>Hardware</b> → Festplatte → <b>Größe ändern</b>, empfohlen auf 200 GB. Dann <b>Start</b> und <b>Konsole</b>.',
@@ -62,12 +62,12 @@ final class Download {
         'Am Bildschirm steht das Passwort für den Wartungszugang (Benutzer <code>praxisadmin</code>, nur für Wartung an der Konsole oder per SSH). Es muss nicht geändert werden und steht später auch auf dem Schlüsselblatt der Sicherung.',
         'Gibt es noch keine signierte Endversion, erscheint eine <b>Warnung</b>, und die neueste Vorabversion wird installiert, die nicht signiert ist.',
         'Die Adresse für den Browser steht danach am Bildschirm (<code>https://…</code>). Dort im Browser eines Praxis-PCs die Zertifikatswarnung bestätigen und '
-        . 'den <b>ersten Admin anlegen</b> (ohne Code, in den ersten 3 Tagen); dort tragen Sie auch den <b>Lizenzschlüssel</b> ein (Einrichtung → Lizenz, innerhalb von 21 Tagen).',
+        . 'den <b>ersten Admin anlegen</b> (ohne Code, in den ersten 3 Tagen); dort tragen Sie auch den <b>Lizenzschlüssel</b> ein (Einrichtung → Updates → Lizenz, innerhalb von 21 Tagen).',
     ];
 
     /** Nach dem Start der ISO. */
     public const ISO_DANACH = 'Im Startmenü beginnt nach 15 Sekunden die Installation; Ubuntu wird geladen (rund 3 GB, bis zu 15 Minuten). Netzwerk, Festplatte (ganze Platte) '
-        . 'und Name <code>praxisherz</code> mit Benutzer und Passwort angeben. Nach dem Neustart richtet der Server Praxisherz ein; den <b>Lizenzschlüssel</b> tragen Sie danach im Browser ein (Einrichtung → Lizenz).';
+        . 'und Name <code>praxisherz</code> mit Benutzer und Passwort angeben. Nach dem Neustart richtet der Server Praxisherz ein; den <b>Lizenzschlüssel</b> tragen Sie danach im Browser ein (Einrichtung → Updates → Lizenz).';
 
     private static function h(string $t): string { return htmlspecialchars($t, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
@@ -104,7 +104,7 @@ final class Download {
                 . ($d['sha256'] !== '' ? '<details class="pruef"><summary>Prüfsumme (SHA-256)</summary><code class="sha">' . $h($d['sha256']) . '</code></details>' : '') . '</div>';
         };
 
-        $links = '<span class="tag">Empfohlen</span><h2>Fertige VM</h2><p class="klein">Importieren, starten, Lizenzschlüssel eingeben – ohne Installationsmasken.</p>'
+        $links = '<span class="tag">Empfohlen</span><h2>Fertige VM</h2><p class="klein">Importieren, starten, im Browser einrichten – ohne Installationsmasken.</p>'
             . $knopf('praxisherz-vm.ova', true) . $knopf('praxisherz-vm-hyperv.zip', true)
             . '<hr><h2>Start-ISO</h2><p class="klein">Installiert Ubuntu Server und Praxisherz in einer neuen VM oder auf einem Rechner.</p>'
             . $knopf('praxisherz-start.iso', false)

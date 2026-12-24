@@ -51,15 +51,10 @@ final class Connections {
 
     /**
      * Scheitert der Versand von E-Mail oder SMS für die Module gerade? Liefert je Art (mail, sms; geraet = eigenes SMS-Gerät) nur die Fehlschläge:
-     * ['meldung' => …, 'seit' => Zeit des ersten Fehlschlags]. Ein späterer Erfolg löscht den Eintrag.
+     * ['meldung' => …, 'seit' => Zeit des ersten Fehlschlags]. Ein späterer Erfolg oder eine spätere gelungene Prüfung löscht den Eintrag.
      */
     public function versandFehler(): array {
-        $d = json_decode((string)@file_get_contents(self::$nachrichtenStand), true);
-        $out = [];
-        foreach (['mail', 'sms'] as $art) {
-            $x = is_array($d) && is_array($d[$art] ?? null) ? $d[$art] : null;
-            if ($x && ($x['ok'] ?? true) === false) $out[$art] = ['meldung' => mb_substr((string)($x['meldung'] ?? ''), 0, 300), 'seit' => (int)($x['seit'] ?? 0)];
-        }
+        $out = array_intersect_key($this->fehlschlaege(self::$nachrichtenStand, ''), ['mail' => 1, 'sms' => 1]);
         // Eigenes Gerät: erst nach zehn Minuten (ein kurzer Aussetzer im WLAN ist keine Störung), auch wenn seven.io so lange einspringt
         $g = $this->smsGeraetStand();
         if (($g['ok'] ?? null) === false && time() - $g['seit'] >= 600) $out['geraet'] = ['meldung' => $g['meldung'], 'seit' => $g['seit']];
@@ -84,13 +79,37 @@ final class Connections {
     }
 
     /** Scheitern Anfragen der Module an einen KI-Anbieter gerade? [Anbieter-Kennung => ['meldung', 'seit']], nur Fehlschläge. */
-    public function kiFehler(): array {
-        $d = json_decode((string)@file_get_contents(self::$kiStand), true);
+    public function kiFehler(): array { return $this->fehlschlaege(self::$kiStand, 'ki:'); }
+
+    /** Es zählt das neueste Ergebnis: Wurde nach dem Fehlschlag erfolgreich geprüft, ist er erledigt (Meldung des Nutzers 24.12.2026). */
+    private function fehlschlaege(string $datei, string $vor): array {
+        $d = json_decode((string)@file_get_contents($datei), true);
+        $schlecht = array_filter(is_array($d) ? $d : [], static fn($x) => is_array($x) && ($x['ok'] ?? true) === false);
+        if (!$schlecht) return [];
+        $tests = $this->status()['tests'];
         $out = [];
-        foreach (is_array($d) ? $d : [] as $id => $x) {
-            if (is_array($x) && ($x['ok'] ?? true) === false) $out[(string)$id] = ['meldung' => mb_substr((string)($x['meldung'] ?? ''), 0, 300), 'seit' => (int)($x['seit'] ?? 0)];
+        foreach ($schlecht as $id => $x) {
+            foreach ($tests as $key => $t) {
+                $passt = $key === $vor . $id || ($id === 'mail' && str_starts_with((string)$key, 'mail:'));
+                if ($passt && is_array($t) && ($t['ok'] ?? false) && (int)($t['zeit'] ?? 0) > (int)($x['zeit'] ?? 0)) continue 2;
+            }
+            $out[(string)$id] = ['meldung' => mb_substr((string)($x['meldung'] ?? ''), 0, 300), 'seit' => (int)($x['seit'] ?? 0)];
         }
         return $out;
+    }
+
+    /** Umgekehrt: gescheiterte Prüfungen, nach denen die Aufträge der Module wieder gelungen sind, tragen „wieder“ = Zeit des Erfolgs. */
+    public function tests(array $tests): array {
+        foreach ([[self::$kiStand, 'ki:'], [self::$nachrichtenStand, '']] as [$datei, $vor]) {
+            $d = json_decode((string)@file_get_contents($datei), true);
+            foreach (is_array($d) ? $d : [] as $id => $x) {
+                // Mit eigenem Gerät sagt eine gelungene SMS nichts über den Schlüssel von seven.io
+                if ($vor === '' && $id === 'sms' && !empty($this->status()['sms_geraet']['an'])) continue;
+                $t = $tests[$vor . $id] ?? null;
+                if (is_array($x) && is_array($t) && ($x['ok'] ?? false) === true && !($t['ok'] ?? false) && (int)($x['zeit'] ?? 0) > (int)($t['zeit'] ?? 0)) $tests[$vor . $id]['wieder'] = (int)$x['zeit'];
+            }
+        }
+        return $tests;
     }
 
     /** KI-Anbieter anlegen (ohne id) oder ändern; geprüft und gespeichert wird im root-Dienst (ki.py). $wer = wer die Datenschutz-Hinweise bestätigt. */

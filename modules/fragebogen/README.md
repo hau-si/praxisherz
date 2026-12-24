@@ -32,6 +32,14 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
   Seite „Bewertung“ mit Durchschnitt, Verlauf, Verteilung je Frage und Anmerkungen; die Fragen sind frei änderbar. Mit dem Modul Homepage auch als Knopf
   auf der Internetseite; die Auswertung zählt Tablet, Aushang, Homepage und Link getrennt.
   Mit dem Modul QM erscheinen die Summen dort unter „Patientenbefragung“ (Quartale, Ziele, Maßnahmen, Nachweis).
+- **Geri-Assessment:** Barthel-Index, Gehzeit (Timed Up & Go mit Stoppuhr), Stürze und Uhrentest auf einer Seite, am PC ohne Rollen. Ein Klick in T2med (Knopf „Geri-Assessment“)
+  öffnet es mit dem Patienten der Akte, sonst ein Klick in der Übersicht des Patienten oder auf der Seite „Scores“. Alles vom letzten Mal ist vorbelegt, mit Datum;
+  „Heute geprüft, alles unverändert“ speichert und schreibt den Akteneintrag, zehn Sekunden lang mit „Rückgängig“. Wer etwas ändert, drückt an derselben Stelle
+  „Speichern und in die Akte“. Im Eintrag steht, was heute gemessen und was nur bestätigt ist. Kommt ein Eintrag nicht
+  in T2med an, steht der Patient unter „Noch nicht in der Akte“, dazu ein Hinweis am Menü. Die Zeile „03360“ sagt, ob die Ziffer möglich ist; abgerechnet wird nichts.
+  Der Barthel-Index steht in drei Spalten: geht (grün), mit Hilfe (gelb), geht nicht (rot); heute Geändertes hat einen dunklen Rahmen. Am Handy ist es eine Liste:
+  Zeile antippen, Antwort wählen. Das „?“ öffnet die Anleitung (vorbereiten, was Sie sagen, messen, bewerten). „Vorlage drucken“ beim Uhrentest druckt ein Blatt
+  mit Name, Geburtsdatum, Datum und leerem Kreis; ohne zugeordneten Praxisdrucker öffnet es sich als PDF.
 - **Scores:** Seite für die Sprechstunde: Patient aus T2med (Knopf „Scores“) oder von Hand, Score suchen (Name, Stichwort, Fachgebiet, eigene Favoriten),
   ausfüllen – das Ergebnis rechnet mit. Größe, Gewicht und andere gemeinsame Angaben gibt man je Patient nur einmal ein. Verlauf je Patient, Ablage als ein
   Akteneintrag in T2med oder Text kopieren. **51 Scores sind mitgeliefert, aber alle ausgeschaltet** (ohne Gewähr): Unter Vorlagen → Scores prüft man Formeln,
@@ -39,6 +47,9 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
   Ausgabetext) oder übernimmt eine Datei von Kolleginnen und Kollegen (Export/Import; Übernommenes ist aus, bis es geprüft ist). Bei Fragebögen mit
   geschütztem Wortlaut klärt die Praxis selbst, ob sie sie verwenden darf.
 - **Warnzeichen gehen nicht unter:** Fragen, die im Editor als „Warnzeichen“ für den Arzt hervorgehoben sind (z. B. Luftnot in Ruhe), stellen den ausgefüllten Bogen rot ganz nach oben und auf die Startseite unter „Jetzt wichtig“ (dort nur die Zahl, kein Name) – auch wenn er schon in der Akte liegt. Das bleibt, bis eine Ärztin oder ein Arzt „Gesehen“ tippt; vorher lässt sich der Bogen nicht löschen. Unter jeder solchen Frage liest der Patient in seiner Sprache: „Im Notfall rufen Sie bitte 112. Ihre Antworten werden nicht sofort gelesen.“ Das ist keine Überwachung: Bögen kommen auch nachts.
+- **Kurzfragebögen vor Rückruf oder Termin:** sechs Muster mit höchstens acht Fragen (Husten und Atemwege, Harnwege, Rückenschmerzen, Magen-Darm, Blutdruck, andere Beschwerden), alle ausgeschaltet:
+  Einschalten ist die fachliche Freigabe durch die Praxis. Das Modul Telefon bietet die eingeschalteten am Anliegen an und zeigt die Antworten dort. Kreuzt der Patient ein Warnzeichen an, steht
+  sofort „Rufen Sie jetzt 112 an“ bzw. „noch heute in der Praxis, sonst 116117“ (braucht den Briefkasten ab 0.1.0-beta.29; mit einem älteren gehen Kurzfragebögen nicht hinaus). Der Link gilt zwei Tage, die SMS nennt nie die Beschwerde. Nur für Erwachsene.
 - **Liste:** Reiter Ausgefüllt, Verschickt, Abgelegt, Abgelaufen und Archiv; archivieren und löschen direkt in der Liste.
 - **Ausfüllen:** ein Abschnitt je Seite mit großen Knöpfen (ohne Abschnitte eine Frage je Bildschirm), Folgefragen, Unterschrift mit dem Finger, Prüfseite vor dem Absenden.
 - **Ansehen und ablegen:** Antworten mit Punktzahl; ausgefüllte Bögen gehen automatisch als PDF mit Akteneintrag in T2med, sobald der Patient dort mit „Fragebogen“ geöffnet ist (abschaltbar; sonst „In T2med ablegen“). Nach Freigabe durch T2med auch ohne geöffnete Akte (Einstellung, nutzt die Anmeldung der Basis ohne Aufruf aus der Akte). Andere Telefonnummer oder E-Mail: das Praxisteam entscheidet, ob T2med sie übernimmt oder nur ein Akteneintrag entsteht.
@@ -81,6 +92,7 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
 - Einen Webspace mit PHP ab 8.1 (`pdo_sqlite`, `mbstring`) und einer Subdomain mit HTTPS für den **Briefkasten** (Ordner [`briefkasten`](../../briefkasten/README.md)).
 - Für SMS und E-Mail die Verbindungen der Basis (Einrichtung → Verbindungen); für die Ablage die T2med-Verbindung (Einrichtung → T2med).
 - Für den QR-Bon einen Bondrucker unter Einrichtung → Drucker („Wofür welcher Drucker?“ → Bondrucker); für die Anzeige am Pad das Modul Signatur mit eingerichtetem Pad.
+- Freiwillig: einen Praxisdrucker unter Einrichtung → Drucker („Wofür welcher Drucker?“), dann geht die Vorlage für den Uhrentest mit einem Klick auf Papier.
 - Freiwillig: „Übersetzung (DeepL)“ für Sprachfassungen und „Übersetzung auf diesem Server“ für Antworten (beides unter Einrichtung → Verbindungen).
 
 ## Einrichten
@@ -89,7 +101,7 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
 2. Unter Einrichtung → Module „Fragebogen“ installieren.
 3. Fragebogen → Einstellungen: Adresse und Verbindungsschlüssel des Briefkastens eintragen, darunter unter „Datenschutz und Impressum“ die Adressen
    der Datenschutzerklärung und des Impressums der Praxis-Homepage (erscheinen unten auf jeder Seite des Briefkastens), unter „Schutz und Gültigkeit“ den zweiten Schutz wählen. Die Löschfristen stehen unter Einstellungen → Aufbewahrung.
-4. In T2med die Funktionsleiste um „Fragebogen“ (und für die Scores um „Scores“) ergänzen (Adresse unter Einrichtung → T2med → Drittanbieter, Knopf unter … → Funktionsleiste).
+4. In T2med die Funktionsleiste um „Fragebogen“ (und um „Geri-Assessment“ und „Scores“) ergänzen (Adresse unter Einrichtung → T2med → Drittanbieter, Knopf unter … → Funktionsleiste).
 5. Unter Vorlagen die Muster prüfen und anpassen (z. B. Name der Praxis in der Datenschutzerklärung). Der ausführliche Aufnahmebogen und der Aufnahmebogen für Privatpatienten sind ausgeschaltet dabei; im Privatbogen den Einwilligungstext durch den Ihrer Verrechnungsstelle ersetzen.
 6. Tablet (freiwillig): Einstellungen → Tablets → Tablet anlegen, den QR-Code mit der Kamera des Tablets scannen, die Seite über „Teilen → Zum Home-Bildschirm“
    ablegen und von dort öffnen. Am iPad unter Einstellungen → Bedienungshilfen → „Geführter Zugriff“ einschalten und in der Seite dreimal die Seitentaste drücken,
@@ -103,7 +115,7 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
 - **Löschen** (`loeschen`): Fragebögen und Einladungen aus der Liste löschen (für die MFA nicht vorgewählt).
 - **Warnzeichen „Gesehen“** (`warnzeichen`): nur Ärztinnen und Ärzte (für die MFA nicht vorgewählt). Haben Sie die Gruppe „Arzt“ selbst angepasst, vergeben Sie das Recht einmal unter Einrichtung → Benutzer und Gruppen.
 - **Fragebögen und Scores anlegen und ändern** (`vorlagen`), auch Import und Export.
-- **Scores ausfüllen** (`scores`): Seite „Scores“, Verlauf, Ablage in T2med (für die MFA nicht vorgewählt).
+- **Scores ausfüllen** (`scores`): Seite „Scores“ mit Geri-Assessment, Verlauf, Ablage in T2med (für die MFA vorgewählt).
 - **Auswertung der Praxisbewertung** (`bewertung`): Auswertung ansehen, QR-Code und Aushang drucken. Fragen ändern: `vorlagen`; Anmerkungen löschen: `loeschen`.
 - Einstellungen und Tablets: nur Admins.
 

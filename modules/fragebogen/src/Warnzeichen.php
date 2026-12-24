@@ -12,6 +12,16 @@ namespace PraxisherzFragebogen;
 final class Warnzeichen {
     public const OFFEN = 1, GESEHEN = 2, PRUEFEN = -1;
     public const MARKE_MAX = 90;
+    /** Stopp-Hinweis, der beim Patienten gleich nach dem Antippen erscheint (Baustein-Feld stopp; Wortlaut in formular.js). */
+    public const STOPP = ['112' => 'Sofort 112 anrufen', 'heute' => 'Heute in der Praxis anrufen, sonst 116117'];
+    public const STOPP_TYPEN = ['janein', 'auswahl', 'mehrfach'];
+
+    /** Was der Briefkasten für den Stopp-Hinweis braucht: Art und auslösende Antworten – nicht, was die Praxis sonst hervorhebt. @return array{art:string, bei:list<int|string>}|null */
+    public static function stopp(array $b): ?array {
+        if (!isset($b['stopp']) || ($b['arzt'] ?? '') !== 'warnzeichen') return null;
+        $bei = ($b['typ'] ?? '') === 'janein' ? [($b['arzt_nein'] ?? false) === true ? 'nein' : 'ja'] : array_keys(array_filter($b['optionen'] ?? [], static fn($o) => ($o['arzt'] ?? false) === true && ($o['still'] ?? false) !== true));
+        return $bei ? ['art' => (string)$b['stopp'], 'bei' => $bei] : null;
+    }
 
     /** Notruf und „wird nicht sofort gelesen“ in allen Sprachen des Briefkastens. */
     private const NOTRUF = ['de' => 'Im Notfall rufen Sie bitte 112.', 'en' => 'In an emergency, please call 112.', 'tr' => 'Acil durumda lütfen 112’yi arayın.', 'ar' => 'في حالة الطوارئ يرجى الاتصال بالرقم 112.',

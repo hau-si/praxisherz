@@ -36,6 +36,13 @@ final class Pdf {
     private static function ansi(string $s): string {
         $s = strtr($s, self::ERSATZ + self::BUCHSTABEN);
         $s = (string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', $s);
+        // Seltene Akzente (Nguyễn, Ķēniņš): Grundbuchstabe statt „?“
+        $s = (string)preg_replace_callback('/[^\x00-\x7F]/u', static function (array $m): string {
+            if (preg_match('/\p{Mn}/u', $m[0])) return '';
+            if (mb_convert_encoding($m[0], 'Windows-1252', 'UTF-8') !== '?') return $m[0];
+            $t = @iconv('UTF-8', 'ASCII//TRANSLIT', $m[0]);
+            return is_string($t) && preg_match('/^[A-Za-z]+$/D', $t) ? $t : $m[0];
+        }, $s);
         $a = @mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
         return is_string($a) ? $a : (string)preg_replace('/[^\x20-\x7E\n]/', '?', $s);
     }
@@ -244,7 +251,24 @@ final class Pdf {
         return $p->ausgeben($titel);
     }
 
-    /** PDF als Text; $fuss steht unten auf jeder Seite (mit Seitenzahl). */
+    /** Blatt für den Uhrentest: oben Name, Geburtsdatum und Datum, darunter ein leerer Kreis mit 13 cm Durchmesser. Sonst nichts, auch keine Fußzeile. */
+    public static function uhrentest(string $name, string $geburt, string $datum): string {
+        $p = new self();
+        $klein = 'geb. ' . $geburt . '        ' . $datum;
+        $rechts = self::BREIT - self::RAND - self::breite(self::ansi($klein), 11, false);
+        $p->inhalt .= sprintf("BT /F1 11.0 Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $rechts, self::HOCH - self::RAND - 14, self::esc(self::ansi($klein)));
+        foreach (self::umbrechen($name, 13, true, $rechts - self::RAND - 14) as $i => $z) $p->inhalt .= sprintf("BT /F2 13.0 Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", self::RAND, self::HOCH - self::RAND - 14 - $i * 17, self::esc($z));
+        $r = 65 * 72 / 25.4;
+        $x = self::BREIT / 2;
+        $y = self::HOCH / 2;
+        $b = $r * 0.5523;       // Bézier-Näherung des Viertelkreises
+        $p->inhalt .= sprintf('0 0 0 RG 1.6 w %.2F %.2F m', $x + $r, $y);
+        foreach ([[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0]] as [$ax, $ay, $ex, $ey]) $p->inhalt .= sprintf(' %.2F %.2F %.2F %.2F %.2F %.2F c', $x + $ax * $r + $ex * $b, $y + $ay * $r + $ey * $b, $x + $ex * $r + $ax * $b, $y + $ey * $r + $ay * $b, $x + $ex * $r, $y + $ey * $r);
+        $p->inhalt .= " s\n";
+        return $p->ausgeben('');
+    }
+
+    /** PDF als Text; $fuss steht unten auf jeder Seite (mit Seitenzahl), '' = keine Fußzeile. */
     public function ausgeben(string $fuss): string {
         $this->seiten[] = $this->inhalt;
         $this->inhalt = '';
@@ -262,7 +286,7 @@ final class Pdf {
         $kinder = [];
         $gesamt = count($this->seiten);
         foreach ($this->seiten as $i => $s) {
-            $s .= sprintf("BT /F1 8 Tf 0.4 0.45 0.45 rg %.2F %.2F Td (%s) Tj ET\n", self::RAND, 30.0, self::esc(self::ansi($fuss . ' · Seite ' . ($i + 1) . ' von ' . $gesamt)));
+            if ($fuss !== '') $s .= sprintf("BT /F1 8 Tf 0.4 0.45 0.45 rg %.2F %.2F Td (%s) Tj ET\n", self::RAND, 30.0, self::esc(self::ansi($fuss . ' · Seite ' . ($i + 1) . ' von ' . $gesamt)));
             $obj[$nr] = '<< /Length ' . strlen($s) . " >>\nstream\n" . $s . "endstream";
             $obj[$nr + 1] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ' . $nr . ' 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'
                 . ($this->deckung ? ' /ExtGState << /Gz << /Type /ExtGState /CA ' . Zeichenbild::DECKUNG . ' >> >>' : '') . ($bildRef ? ' /XObject << ' . implode(' ', $bildRef) . ' >>' : '') . ' >> >>';

@@ -87,7 +87,10 @@
   const sagen = (t) => { if (!gerade) return; const s = gerade.querySelector('span'); if (s.textContent !== t) s.textContent = t; gerade.hidden = t === ''; };
   const anliegen = (a) => {
     if (!a) return;
-    if (a.ort !== 'offen' && gerade) sagen(a.ort === 'erledigt' ? (a.wer ? a.wer + ' hat dieses Anliegen' : 'Dieses Anliegen wurde') + ' inzwischen erledigt.' : (a.ort === 'papierkorb' ? 'Dieses Anliegen liegt inzwischen im Papierkorb.' : 'Dieses Anliegen gibt es nicht mehr.'));
+    // In der Liste „Für den nächsten Kontakt“ abgehakt (meist eben hier an der Karte): keine Schritte mehr anbieten, nur „Wieder öffnen“; „Rückgängig“ dort bringt sie zurück
+    const vorgang = document.querySelector('.tf-vorgang');
+    if (vorgang) vorgang.classList.toggle('tf-zu', a.ort === 'erledigt' && a.liste === true);
+    if (a.ort !== 'offen' && gerade) sagen(a.ort === 'erledigt' && a.liste ? 'Über die Liste erledigt' + (a.wer ? ' (' + a.wer + ')' : '') + '.' : a.ort === 'erledigt' ? (a.wer ? a.wer + ' hat dieses Anliegen' : 'Dieses Anliegen wurde') + ' inzwischen erledigt.' : (a.ort === 'papierkorb' ? 'Dieses Anliegen liegt inzwischen im Papierkorb.' : 'Dieses Anliegen gibt es nicht mehr.'));
     else sagen(a.gerade ? a.gerade + '.' : '');
     // Der eigene Rückruf blieb ohne Antwort: gleich fragen, wie es weitergeht
     const feld = document.getElementById('tf-nicht');
@@ -99,9 +102,10 @@
       if (!document.activeElement || !document.activeElement.matches('textarea, input')) feld.scrollIntoView({block: 'nearest'});
     }
   };
+  let nochmal = false;
   const holen = () => {
-    if (laeuft) return;
-    laeuft = true;
+    if (laeuft) { nochmal = true; return; }
+    laeuft = true; nochmal = false;
     const q = new URLSearchParams({bereich: liste.dataset.bereich, marke, id: liste.dataset.id});
     if (!document.hidden) q.set('offen', liste.dataset.offen === '1' ? '1' : '0');      // „Anna hat es offen“ gilt nur, solange der Tab zu sehen ist
     if (warten) q.set('text', zeile.dataset.umwandlungId);
@@ -125,11 +129,56 @@
       text(d.text);
       if (d.neu > neu) { if (hinweis && liste.dataset.bereich !== 'neu') hinweis.hidden = false; piep(); document.title = '(' + d.neu + ') ' + document.title.replace(/^\(\d+\) /, ''); }
       neu = d.neu;
-    }).catch(() => { if (++ausfaelle === 4) liste.classList.add('tf-alt'); }).then(() => { laeuft = false; });
+    }).catch(() => { if (++ausfaelle === 4) liste.classList.add('tf-alt'); }).then(() => { laeuft = false; if (nochmal) holen(); });
   };
+  document.addEventListener('tf-liste-holen', holen);
   let zuletzt = Date.now();
   setInterval(() => { if (document.hidden && Date.now() - zuletzt < 20000) return; zuletzt = Date.now(); holen(); }, 7000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { zuletzt = Date.now(); holen(); } });
+})();
+// Liste „Für den nächsten Kontakt“ (core.js an der Patientenkarte): Knopf „Auf die Liste“ neben „Erledigt“. Das Anliegen wandert mit, ohne dass die Seite neu
+// lädt: Der Hinweis im Anliegen erscheint und verschwindet gleich, die Liste links holt ihren Stand sofort vom Server.
+(() => {
+  const P = window.Praxisherz; const zeile = document.querySelector('[data-tf-liste]'); const vorn = document.querySelector('[data-tf-liste-vorn]'); const auf = document.querySelector('[data-tf-auf-liste]');
+  if (!P || !P.liste) return;
+  const holen = () => document.dispatchEvent(new CustomEvent('tf-liste-holen'));
+  let karte = null; let zuvor = zeile ? zeile.dataset.tfListe : '';
+  // Der Punkt steht laut Server auf einer Liste, auf der dieses Patienten aber nicht: Der Patient wurde inzwischen geändert
+  const fremd = (ja) => [zeile, vorn].forEach((z) => { const w = z && z.querySelector('[data-tf-liste-wo]'); if (!w) return; w.dataset.sonst = w.dataset.sonst || w.textContent; w.textContent = ja ? 'Steht auf der Liste eines anderen Patienten' : w.dataset.sonst; });
+  document.addEventListener('ph-liste', (e) => {
+    if (!zeile || !e.target.closest('.tf-patient') || !e.detail.vorgang) return;
+    const erst = karte === null; const stand = e.detail.stand;
+    karte = e.target;
+    if (auf) auf.hidden = stand === 'offen';
+    if (erst && zuvor === 'offen' && stand === '') { zuvor = 'fremd'; fremd(true); return; }
+    if (stand === zuvor || (zuvor === 'fremd' && stand === '') || (erst && stand !== 'offen')) return;
+    zuvor = stand; fremd(false);
+    zeile.hidden = stand !== 'offen';
+    if (vorn) vorn.hidden = true;
+    holen();
+  });
+  if (auf) auf.addEventListener('click', () => {
+    auf.disabled = true;
+    P.liste(karte, 'liste-neu', {text: auf.dataset.tfAufListe, woher: auf.dataset.woher}).then(() => { auf.disabled = false; });
+  });
+  // „Zurückholen“ nimmt den Punkt von der Liste (mit „Rückgängig“ von dort), gleich bei welchem Patienten er steht. Ohne Patientenkarte still, danach holt der
+  // Server das Anliegen zurück; geht es gar nicht, sagt er es.
+  if (zeile) zeile.querySelector('form').addEventListener('submit', (e) => {
+    if (zeile.dataset.ohne) return;
+    e.preventDefault(); e.stopPropagation();
+    const f = e.target; const k = f.querySelector('button');
+    const weiter = () => { zeile.dataset.ohne = '1'; setTimeout(() => f.requestSubmit(), 0); };
+    k.disabled = true;
+    const gut = (ok) => { k.disabled = false; if (!ok) { weiter(); return; } zuvor = ''; fremd(false); zeile.hidden = true; if (vorn) vorn.hidden = true; holen(); };
+    if (karte) P.liste(karte, 'liste-weg').then(gut); else P.listeWeg('telefon', f.elements['praxisherz-csrf'].value, f.elements.id.value).then(() => { k.disabled = false; weiter(); });
+  }, true);
+  // Hier abgeschlossen, der Punkt steht noch: still wegnehmen, je Anliegen höchstens alle zehn Minuten
+  const uebrig = document.getElementById('tf-liste-uebrig');
+  if (uebrig) {
+    let mal = {}; try { mal = JSON.parse(sessionStorage.getItem('tf-liste-weg') || '{}'); } catch (e) { /* dann eben noch einmal */ }
+    uebrig.dataset.ids.split(' ').filter((id) => !(Date.now() - (mal[id] || 0) < 600000)).reduce((lauf, id) => { mal[id] = Date.now(); return lauf.then(() => P.listeWeg('telefon', uebrig.dataset.csrf, id)); }, Promise.resolve());
+    try { sessionStorage.setItem('tf-liste-weg', JSON.stringify(mal)); } catch (e) { /* nur gegen Wiederholungen */ }
+  }
 })();
 // „Termin mitteilen“: Tag und Uhrzeit gleich im Text zeigen und warnen, wenn dann keine Sprechzeit ist
 (() => {

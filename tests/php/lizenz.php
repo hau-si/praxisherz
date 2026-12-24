@@ -62,9 +62,9 @@ function test_sperre_der_module_und_hinweise(): void {
     $r = $b->get('/_auth/kasse');
     check($r->status === 403 && $r->header('X-Praxisherz-Gesperrt') === 'lizenz' && $r->header('X-Praxisherz-Benutzer') === null, 'Modul trotz abgelaufener Lizenz erreichbar');
     $seite = $b->get('/gesperrt');
-    check($seite->status === 200 && str_contains($seite->body, 'Diese Anwendung ist gesperrt') && str_contains($seite->body, 'Telefon und Fax laufen weiter') && str_contains($seite->body, 'href="/verwaltung/lizenz"'), 'Erklärseite fehlt');
+    check($seite->status === 200 && str_contains($seite->body, 'Diese Anwendung ist gesperrt') && str_contains($seite->body, 'Telefon und Dokumente (mit Fax) laufen weiter') && str_contains($seite->body, 'href="/verwaltung/lizenz"'), 'Erklärseite fehlt');
     $start = $b->get('/')->body;
-    check(str_contains($start, 'lizenz-hinweis') && str_contains($start, 'Die Module außer Telefon und Fax sind gesperrt'), 'Hinweis für Admins fehlt');
+    check(str_contains($start, 'lizenz-hinweis') && str_contains($start, 'Die Module außer Telefon und Dokumente sind gesperrt'), 'Hinweis für Admins fehlt');
     check($b->get('/verwaltung/benutzer')->status === 200, 'Verwaltung muss erreichbar bleiben');
     // Mitarbeiter: Modul gesperrt, Erklärseite ohne Link in die Verwaltung, kein Hinweis auf der Startseite.
     [$id] = $env->user('bert');

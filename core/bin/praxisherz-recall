@@ -5,7 +5,7 @@ declare(strict_types=1);
 // nächsten Nachrichten der Warteliste an den Nachrichten-Ausgang, höchstens so schnell wie eingestellt. Ins Protokoll nur Anzahlen, nie Inhalte.
 require dirname(__DIR__) . '/php/bootstrap.php';
 
-use Praxisherz\Core\{Config, Database, Hausbesuche, Recall, Texte, Zeiten};
+use Praxisherz\Core\{Config, Database, Hausbesuche, Kontaktliste, Recall, Texte, Zeiten};
 
 date_default_timezone_set('Europe/Berlin');
 $config = Config::load(getenv('PRAXISHERZ_CORE_CONFIG') ?: Config::FILE);
@@ -19,6 +19,15 @@ if (is_file($config->dataDir . '/hausbesuche.sqlite')) try {
         if ($n > 0) echo "Hausbesuche: $n gelöscht\n";
     }
 } catch (Throwable $e) { fwrite(STDERR, 'Hausbesuche: Aufräumen nicht möglich (' . $e::class . ")\n"); }
+// Listen „Für den nächsten Kontakt“ genauso; dabei bekommen Telefon und Dokumente noch einmal den Stand ihrer Vorgänge
+if (is_file($config->dataDir . '/kontaktliste.sqlite')) try {
+    $db ??= new Database($config->dataDir);
+    if ($db->setting('kontaktliste.geputzt') !== Zeiten::heute()) {
+        $n = (new Kontaktliste($db, $config->dataDir))->aufraeumen();
+        $db->store('kontaktliste.geputzt', Zeiten::heute());
+        if ($n > 0) echo "Nächster Kontakt: $n gelöscht\n";
+    }
+} catch (Throwable $e) { fwrite(STDERR, 'Nächster Kontakt: Aufräumen nicht möglich (' . $e::class . ")\n"); }
 // Die Seite wurde noch nie geöffnet, Sono hat nichts gemeldet, und es gibt kein Modul Dokumente, das die Liste der Anlässe braucht
 if (!is_file($config->dataDir . '/recall.sqlite') && !Recall::sonoWartet() && !is_dir(Recall::$dokumente)) exit(0);
 $db ??= new Database($config->dataDir);

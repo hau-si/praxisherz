@@ -534,6 +534,21 @@ document.addEventListener('change', function (e) {
     frage.addEventListener('keydown', function (x) { if (x.key === 'Escape') { schliessen(frage); knopf.focus(); } });
   }, true);
 })();
+// Praxis → Öffnungszeiten, „Drucken“ am Aushang: Gedruckt wird der gespeicherte Stand, und die Seite lädt danach neu. Ist im Formular daneben schon
+// etwas geändert (Eintrag bzw. Vorlage), fragt der Knopf vorher nach, statt die Eingaben still zu verlieren.
+document.querySelectorAll('button[data-druck-gespeichert]').forEach(function (knopf) {
+  var form = knopf.closest('form') || document.querySelector('.zt-vorlage form:not(#aushang-druck)');
+  if (!form) return;
+  var werte = function () { return new URLSearchParams(new FormData(form)).toString(); };
+  var vorher = null, frage = knopf.getAttribute('data-frage');
+  window.addEventListener('click', function (e) {      // am window: vor der Rückfrage oben, die am document hängt
+    if (!knopf.contains(e.target)) return;
+    if (werte() !== vorher) knopf.setAttribute('data-frage', 'Ohne Ihre Änderungen drucken?');
+    else if (frage) knopf.setAttribute('data-frage', frage);
+    else knopf.removeAttribute('data-frage');
+  }, true);
+  setTimeout(function () { vorher = werte(); }, 0);      // erst nach den Skripten, die Felder beim Laden vorbelegen
+});
 // Praxis → Öffnungszeiten, Regelmäßige Zeiten: freie Eingabe („8-12, 13-16 uhr“) einheitlich umschreiben und Zeiten auf andere Tage kopieren.
 // Gleiche Regeln wie Zeiten::fenster (PHP); der Server prüft beim Speichern noch einmal.
 function zeitenNormal(text) {
@@ -1448,8 +1463,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
           var halt = vater.ownerDocument.createElement('span');
           vater.insertBefore(halt, t); halt.appendChild(t); vater = halt;
         }
-        var rest = t.splitText(f.pos), danach = rest.splitText(f.name.length), a = vater.ownerDocument.createElement('a');
-        a.href = adresse; a.className = 'ziel'; a.textContent = f.name;
+        var rest = t.splitText(f.pos), mehr = /^-[A-Za-zÄÖÜäöüß]+/.exec(rest.nodeValue.slice(f.name.length));      // „… → KI-Anbieter“: das ganze Wort
+        var danach = rest.splitText(f.name.length + (mehr ? mehr[0].length : 0)), a = vater.ownerDocument.createElement('a');
+        a.href = adresse; a.className = 'ziel'; a.textContent = rest.nodeValue;
         if (vater.ownerDocument !== document) a.target = '_top';
         rest.parentNode.replaceChild(a, rest);
         t = danach; ab = 0;
@@ -2168,7 +2184,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       try {
         for (var i = sessionStorage.length - 1; i >= 0; i--) {
           var k = sessionStorage.key(i) || '';
-          if (/^(ph-patient|sg-patient|sg-zurueck|so-ph|fb-patient|sc-patient|tf-ph|ks-patient|ks-manual|praxisherz\.eingaben|ph-login)$|^ks-(auswahl|start)-/.test(k)) sessionStorage.removeItem(k);
+          if (/^(ph-patient|sg-patient|sg-zurueck|so-ph|fb-patient|sc-patient|sc-geri|tf-ph|ks-patient|ks-manual|praxisherz\.eingaben|ph-login)$|^ks-(auswahl|start)-/.test(k)) sessionStorage.removeItem(k);
         }
       } catch (e) { /* ohne sessionStorage */ }
     }
@@ -2647,6 +2663,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['link', ['feste links', 'verbindung', 'briefkasten']],
     ['dokument', ['fortbildung', 'nachweis']],
     ['telefon', ['^telefon']],
+    ['pflaster', ['verbandbuch', 'unfall']],
     ['einstellungen', ['einrichten']]
   ];
   var symbolZu = function (z, wort) {
@@ -2776,10 +2793,15 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     wahl.addEventListener('change', function () {
       var text = form.querySelector('input[name="modell"]');
       if (text && document.getElementById('ki-' + wahl.value + '-text')) text.setAttribute('list', 'ki-' + wahl.value + '-text');
+      var tonFeld = form.querySelector('[name="modell_ton"]');
+      if (tonFeld) tonFeld.setAttribute('list', document.getElementById('ki-' + wahl.value + '-ton') ? 'ki-' + wahl.value + '-ton' : 'ki-ionos-ton');
+      form.querySelectorAll('[data-ki-art]').forEach(function (h) { h.hidden = h.getAttribute('data-ki-art') !== wahl.value; });
       form.querySelectorAll('[data-ki-vorgabe]').forEach(function (feld) {
         var v = {};
         try { v = JSON.parse(feld.getAttribute('data-ki-vorgabe')) || {}; } catch (e) { v = {}; }
-        if (!feld.value.trim() && typeof v[wahl.value] === 'string') feld.value = v[wahl.value];
+        // Auch die Vorgabe der vorher gewählten Art ersetzen, sonst bliebe z. B. ein IONOS-Modell beim eigenen Server stehen. Selbst Eingetragenes bleibt.
+        var alt = feld.value.trim(), fremd = Object.keys(v).some(function (k) { return k !== wahl.value && v[k] !== '' && v[k] === alt; });
+        if (!alt || fremd) feld.value = typeof v[wahl.value] === 'string' ? v[wahl.value] : '';
       });
     });
   });
@@ -3491,6 +3513,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     }
     uhr = setTimeout(zu, zurueck ? (sekunden || 20) * 1000 : 4000);
   };
+  window.Praxisherz.rueckgaengig.zu = zu;
   document.addEventListener('keydown', function (e) {
     if (!offen || !e.ctrlKey || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'z' || tippt(e.target)) return;
     e.preventDefault(); var f = offen; zu(); f();
@@ -3582,7 +3605,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   // „Einstellungen → …“: Seite und Anker
   var MODUL = {
     '/kasse': ['/kasse/einstellungen', {'Überblick': 'g-ueberblick', 'Bezahlen': 'g-bezahlen', 'Zahlungsart und Ablauf': 's-ablauf', 'SumUp': 's-sumup', 'Höchstbetrag': 's-app', 'Überweisung': 's-bank', 'Drucken': 'g-drucken', 'Was gedruckt wird': 's-drucken', 'Praxisdrucker': 's-office_printing', 'Bondrucker': 's-printing', 'Rechnungen aus T2med': 'g-rechnungen', 'Rechnungen übernehmen': 's-invoice_inbox', 'Rechnungseingang': 's-inbox-list', 'Rechnungsvorlagen': 's-vorlagen', 'In die Akte': 'g-akte', 'Eigene Rechnungen': 'g-eigene', 'Umsatzsteuer': 's-tax', 'Rechnungsnummern': 's-numbers', 'Beleg': 's-practice', 'Ablage im Netzwerkordner': 's-invoice_export', 'Versand': 'g-versand', 'E-Mail-Versand': 's-mail', 'Rechnungsversand': 's-versand', 'Letterxpress': 's-letterxpress', 'Buchhaltung': 'g-buchhaltung'}],
-    '/personal': ['/personal/einstellungen', {'Arbeitszeit': 'g-arbeitszeit', 'Zeiterfassung': 'zeit', 'Zeitmodelle': 'zeitmodelle', 'Stundenkonto': 'stundenkonto', 'Urlaub': 'urlaub', 'Urlaubssperren': 'urlaubssperren', 'Dienstplan': 'dienstplan', 'Arbeitsplätze und Lücken': 'dienst-luecken', 'Mindestbesetzung': 'mindestbesetzung', 'Musterwochen': 'musterwochen', 'Gehalt': 'g-gehalt', 'Rechner': 'rechner', 'Tarif': 'tarif', 'Fortbildungen': 'arten', 'Checklisten': 'checklisten', 'Erinnerungen': 'erinnerungen', 'Aufbewahrung': 'aufbewahrung'}],
+    '/personal': ['/personal/einstellungen', {'Arbeitszeit': 'g-arbeitszeit', 'Zeiterfassung': 'zeit', 'Zeitmodelle': 'zeitmodelle', 'Stundenkonto': 'stundenkonto', 'Urlaub': 'urlaub', 'Urlaubssperren': 'urlaubssperren', 'Dienstplan': 'dienstplan', 'Arbeitsplätze und Lücken': 'dienst-luecken', 'Mindestbesetzung': 'mindestbesetzung', 'Musterwochen': 'musterwochen', 'Gehalt': 'g-gehalt', 'Rechner': 'rechner', 'Tarif': 'tarif', 'Fortbildungen': 'arten', 'Checklisten': 'checklisten', 'Erinnerungen': 'erinnerungen', 'Verbandbuch': 'verbandbuch', 'Aufbewahrung': 'aufbewahrung'}],
     '/fragebogen': ['/fragebogen/einstellungen', {'Ausfüllen': 'g-ausfuellen', 'Briefkasten': 'briefkasten', 'Tablets': 'tablets', 'Schutz und Gültigkeit': 'schutz', 'Feste Links': 'feste', 'In die Akte': 'g-akte', 'Automatisch ablegen': 'ablage', 'Neue Kontaktdaten': 'kontaktdaten', 'Kürzel in T2med': 'eintraege', 'Einwilligung': 'einwilligung', 'Scores': 'scores', 'Aufbewahrung': 'aufbewahrung'}],
     '/signatur': ['/signatur/einstellungen', {'Unterschriftenpad': 'g-pad', 'Unterschriftenpads': 'pads', 'Pad-Software': 'pad', 'Einwilligungen': 'einwilligungen', 'Drucken': 'drucken', 'In die Akte': 'ohne-akte'}],
     '/sono': ['/sono/einstellungen', {'Sonogerät': 'g-geraet', 'Sonogeräte': 'geraete', 'Geräte': 'geraete', 'Zustand': 'zustand', 'Messwerte': 'messwerte', 'Bilder': 'g-bilder', 'Bilder und Netzwerkordner': 'bilder', 'Bilder übernehmen': 'uebernahme', 'Befund-PDF': 'pdf', 'TIRADS-Rechner': 'tirads', 'In die Akte': 'akte', 'Aufbewahrung': 'aufbewahrung', 'Kontrolle vormerken': 'recall'}],
@@ -3826,7 +3849,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     try {
       var wer = JSON.parse(karte.getAttribute('data-pk-wer') || 'null'), wohnt = JSON.parse(karte.getAttribute('data-pk-wohnt') || 'null');
       return wer ? { wer: wer, von: karte.getAttribute('data-pk-von') || '', marke: karte.getAttribute('data-pk-marke') || '', vorgang: karte.getAttribute('data-pk-vorgang') || '',
-        ohne: (karte.getAttribute('data-pk-ohne') || '').split(' ').filter(Boolean), rid: ridVon(karte), wohnt: wohnt, besuch: JSON.parse(karte.getAttribute('data-pk-besuch') || 'null') } : null;
+        ohne: (karte.getAttribute('data-pk-ohne') || '').split(' ').filter(Boolean), rid: ridVon(karte), wohnt: wohnt, besuch: JSON.parse(karte.getAttribute('data-pk-besuch') || 'null'), liste: JSON.parse(karte.getAttribute('data-pk-liste') || 'null') } : null;
     } catch (e) { return null; }
   }
   /**
@@ -3878,7 +3901,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (vor !== nach && nach && nach.closest && nach.closest('a, button, input, select, textarea, label, summary, [draggable]')) sperre = Date.now() + 400;
   }
 
-  function leeren(karte) { Array.prototype.forEach.call(karte.querySelectorAll('.pk-mehr, .pk-rufe, .pk-einw, .pk-vers, .pk-heim, .pk-ausk, .pk-pruef, .pk-zusatz, p[data-ph-meldung]'), function (e) { e.remove(); }); clearTimeout(karte.phPruefUhr); karte.classList.remove('mit-mehr'); }
+  function leeren(karte) { Array.prototype.forEach.call(karte.querySelectorAll('.pk-mehr, .pk-rufe, .pk-einw, .pk-vers, .pk-heim, .pk-ausk, .pk-pruef, .pk-zusatz, p[data-ph-meldung]'), function (e) { e.remove(); }); clearTimeout(karte.phPruefUhr); karte.phListe = null; karte.classList.remove('mit-mehr'); }
   /** Platz für die Zeile „Offen“, bis die Module geantwortet haben. */
   function freihalten(karte, k) {
     if (k.ohne.indexOf('offen') >= 0) return;
@@ -4478,6 +4501,191 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (kann && !b.heute) schritt('Auf heute', 'Den Hausbesuch auf heute legen', 'besuch-heute', '');
     return z;
   }
+  /**
+   * „Für den nächsten Kontakt“ (Kontaktliste der Basis): die Liste eines Patienten zum Abhaken, an der Karte zum Aufklappen, in der Übersicht und am Hausbesuch offen.
+   * k = {von, marke, rid, wer, vorgang}; o = {ohneBesuch, neu(Antwort), fertig()}. lage hält, was ein Neuzeichnen übersteht: liste (Stand vom Server), ordnung (Reihenfolge bis zum
+   * nächsten Aufklappen: Abgehaktes bleibt an seiner Stelle), vorab (Haken, die noch unterwegs sind), text („Noch etwas …“), vor (Vorschlag des Moduls), eingabe (Punkt beim Ändern),
+   * fehler {wo, text}, fokus. Jeder Schritt zeichnet neu – Getipptes gehört deshalb immer nach lage.
+   */
+  function listeBauen(platz, k, lage, o) {
+    lage.lauf = Promise.resolve(); lage.vorab = {};
+    var frage = function (daten) { return schicken('/patienten/karte', Object.assign({ modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer || {} }, daten), '', !daten.aktion); };
+    /** Schritte laufen der Reihe nach, kein Klick geht verloren. wo = Stelle für eine Fehlermeldung, danach(geklappt) läuft vor dem Neuzeichnen. */
+    var los = function (daten, wo, danach) {
+      return lage.lauf = lage.lauf.catch(function () {}).then(function () { return frage(daten); }).then(function (j) {
+        lage.fehler = null; if (danach) danach(true);
+        o.neu(j);
+        P.rueckgaengig(j.meldung || 'Gespeichert.', j.rueckgaengig ? function () { los(j.rueckgaengig); } : null, j.rueckgaengig ? j.rueckgaengig.sekunden : 0);
+        return true;
+      }, function (f) {
+        if (danach) danach(false);
+        P.rueckgaengig.zu();                                          // die Leiste des vorigen Schritts sähe wie ein Erfolg aus
+        if (platz.offsetParent) { lage.fehler = { wo: wo || '', text: f.message }; zeichnen(); } else P.meldung(f.message, false, platz);
+        // Vielleicht hat ein anderer PC etwas geändert: den heutigen Stand zeigen
+        return frage({}).then(o.neu, function () {}).then(function () { return false; });
+      });
+    };
+    /** Eingabezeile: Enter genügt. marke = Name der Stelle, damit der Cursor ein Neuzeichnen übersteht. */
+    function feld(marke, wert, titel, tippen) {
+      var i = el('input'); i.name = 'text'; i.value = wert; i.maxLength = 200; i.autocomplete = 'off'; i.setAttribute('aria-label', titel); i.setAttribute('data-kl', marke);
+      i.addEventListener('input', function () { tippen(i.value); });
+      return i;
+    }
+    function formular(klasse, senden) { var f = el('form', klasse); f.noValidate = true; f.setAttribute('data-nicht-merken', '1'); f.addEventListener('submit', function (e) { e.preventDefault(); senden(); }); return f; }
+    /** Fehler dort, wo geklickt wurde. */
+    function melden(wo, bei) { if (lage.fehler && lage.fehler.wo === wo) { var m = el('p', 'error kl-fehler', lage.fehler.text); m.setAttribute('role', 'alert'); bei.appendChild(m); lage.fehler.da = true; } return bei; }
+
+    function vorschlag() {
+      var v = lage.vor, w = v.werte = v.werte || (v.auswahl && v.auswahl.length ? v.auswahl : [v.text || '']).map(function (t) { return { text: t, an: true }; }), erstes = null;
+      var f = formular('kl-vor', function () {
+        var gewaehlt = w.filter(function (x) { return x.an && x.text.trim(); }).map(function (x) { return x.text; });
+        if (!gewaehlt.length) { erstes.focus(); return; }
+        if (v.laeuft) return;
+        v.laeuft = true;
+        los({ aktion: 'liste-neu', texte: gewaehlt, woher: v.woher || '', vorgang: k.vorgang || '' }, 'vor', function (ok) { v.laeuft = false; if (ok && lage.vor === v) { lage.vor = null; if (o.fertig) o.fertig(); } });
+      });
+      w.forEach(function (x, n) {
+        var z = el('div', 'kl-wahl'), c = null, i = feld('vor' + n, x.text, w.length > 1 ? 'Punkt ' + (n + 1) : 'Text', function (t) { x.text = t; x.an = true; if (c) c.checked = true; });
+        if (w.length > 1) { c = el('input'); c.type = 'checkbox'; c.checked = x.an; c.setAttribute('data-kl', 'wahl' + n); c.setAttribute('aria-label', 'Auswählen: ' + x.text); c.addEventListener('change', function () { x.an = c.checked; }); z.appendChild(c); }
+        z.appendChild(i); f.appendChild(z); erstes = erstes || i;
+      });
+      var b = knopf('primary mit-icon', 'plus', 'Auf die Liste'); b.type = 'submit'; if (v.dringend) b.setAttribute('data-frage', LISTE_DRINGEND);
+      f.appendChild(b);
+      return melden('vor', f);
+    }
+    /** Punkt ändern. Der Server bekommt nur, was hier geändert wurde, dazu den Stand, mit dem es begann: Was inzwischen an einem anderen PC geändert wurde, bleibt. */
+    function aendern(p) {
+      var e = lage.eingabe, konflikt = lage.fehler && lage.fehler.wo === 'aendern';
+      ['text', 'faellig'].forEach(function (n) { if (e[n] === e.vorher[n]) e[n] = e.vorher[n] = p[n]; else if (konflikt) e.vorher[n] = p[n]; });
+      var text = feld('text', e.text, 'Text', function (t) { e.text = t; }), tag = el('input'), z = el('div', 'kl-reihe'), l = el('label', 'kl-datum', 'Spätestens am');
+      tag.type = 'date'; tag.name = 'faellig'; tag.value = e.faellig; tag.title = 'Danach steht der Punkt auf der Startseite als überfällig'; tag.setAttribute('data-kl', 'tag'); tag.addEventListener('input', function () { e.faellig = tag.value; });
+      var schliessen = function () { if (lage.eingabe === e) { lage.eingabe = null; lage.fokus = 'h' + p.id; } };
+      var f = formular('kl-aendern', function () {
+        if (e.laeuft) return;
+        e.laeuft = true;
+        los({ aktion: 'liste-aendern', kennung: p.id, text: e.text, faellig: e.faellig, vorher: { text: e.vorher.text, faellig: e.vorher.faellig } }, 'aendern', function (ok) { e.laeuft = false; if (ok) schliessen(); });
+      });
+      f.appendChild(text); l.appendChild(tag); z.appendChild(l);
+      var gut = el('button', 'primary', 'Speichern'); gut.type = 'submit'; z.appendChild(gut);
+      var ab = el('button', 'secondary', 'Abbrechen'); ab.type = 'button'; ab.addEventListener('click', function () { schliessen(); lage.fehler = null; zeichnen(); }); z.appendChild(ab);
+      var weg = rund('loeschen', 'Von der Liste löschen'); weg.classList.add('rot'); weg.setAttribute('data-loeschen', 'Punkt löschen?'); weg.addEventListener('click', function () { los({ aktion: 'liste-loeschen', kennung: p.id }, 'aendern', function (ok) { if (ok) schliessen(); }); }); z.appendChild(weg);
+      f.appendChild(z);
+      f.addEventListener('keydown', function (x) { if (x.key === 'Escape' && !x.defaultPrevented) { x.preventDefault(); x.stopPropagation(); ab.click(); } });
+      return melden('aendern', f);
+    }
+    function zeile(p) {
+      var zu = p.id in lage.vorab ? lage.vorab[p.id] : p.zu, li = el('li', zu ? 'zu' : ''), h = el('button', 'kl-haken'), kasten = el('i'), info = el('small');
+      if (lage.eingabe && lage.eingabe.id === p.id && !zu) { li.className = 'offen'; li.appendChild(aendern(p)); return li; }
+      h.type = 'button'; h.setAttribute('role', 'checkbox'); h.setAttribute('aria-checked', zu ? 'true' : 'false'); h.title = zu ? 'Doch noch offen' : 'Abhaken'; h.setAttribute('data-kl', 'h' + p.id);
+      if (zu) kasten.appendChild(P.symbol('haken'));
+      h.appendChild(kasten); h.appendChild(el('span', '', p.text));
+      h.addEventListener('click', function (e) {
+        if (e.detail > 1 || p.id in lage.vorab) return;                // Doppelklick: nicht gleich wieder zurück
+        lage.vorab[p.id] = !zu; lage.fokus = 'h' + p.id; zeichnen();       // der Haken steht sofort da
+        los({ aktion: zu ? 'liste-offen' : 'liste-erledigt', kennung: p.id }, 'h' + p.id, function () { delete lage.vorab[p.id]; });
+      });
+      li.appendChild(h);
+      if (!zu) {
+        var s = rund('bearbeiten', 'Ändern, Datum setzen, löschen'); s.classList.add('klein'); s.setAttribute('data-kl', 's' + p.id);
+        s.addEventListener('click', function () { lage.eingabe = { id: p.id, text: p.text, faellig: p.faellig, vorher: { text: p.text, faellig: p.faellig } }; lage.fehler = null; lage.fokus = 'text'; zeichnen(); }); li.appendChild(s);
+      }
+      if (p.link && p.link !== location.pathname + location.search) { var a = el('a', '', p.woher); a.href = p.link; info.appendChild(a); } else info.appendChild(el('span', '', p.woher));
+      if (!zu && (p.bis || p.ueber)) info.appendChild(el('span', 'tag ' + (p.ueber ? 'warn' : 'opt'), p.bis || 'überfällig'));
+      li.appendChild(info);
+      return melden('h' + p.id, li);
+    }
+    /** Reihenfolge beim Aufklappen festhalten: Beim Abhaken rückt nichts nach, Neues steht unter dem Offenen. */
+    function ordnen(punkte) {
+      var da = {}, alt; punkte.forEach(function (p) { da[p.id] = p; });
+      if (!lage.ordnung) { lage.ordnung = punkte.map(function (p) { return p.id; }); lage.unten = (punkte.filter(function (p) { return p.zu; })[0] || {}).id; }
+      alt = lage.ordnung.filter(function (id) { return da[id]; });
+      punkte.forEach(function (p) { if (alt.indexOf(p.id) < 0) { var i = p.zu ? -1 : alt.indexOf(lage.unten); alt.splice(i < 0 ? alt.length : i, 0, p.id); } });
+      lage.ordnung = alt;
+      return alt.map(function (id) { return da[id]; });
+    }
+    function zeichnen() {
+      var l = lage.liste, ul = el('ul', 'kl-liste'), teile = [], war = document.activeElement, stelle = null, von = null, bis = null;
+      if (!l) { platz.replaceChildren(); return; }
+      if (war && platz.contains(war)) { stelle = war.getAttribute('data-kl'); if (war.type === 'text') { von = war.selectionStart; bis = war.selectionEnd; } }
+      if (lage.fehler) lage.fehler.da = false;
+      if (lage.vor) teile.push(vorschlag());
+      ordnen(l.punkte).forEach(function (p) { ul.appendChild(zeile(p)); });
+      if (l.punkte.length) teile.push(ul);
+      l.recall.forEach(function (r) {
+        var z = el('div', 'kl-recall'), b = el('button', 'secondary', 'Dazunehmen'); b.type = 'button'; b.setAttribute('aria-label', 'Dazunehmen: ' + r.text);
+        b.addEventListener('click', function () { b.disabled = true; los({ aktion: 'liste-recall', kennung: r.id }, 'r' + r.id, function () { b.disabled = false; }); });
+        z.appendChild(P.symbol('glocke')); z.appendChild(el('span', '', r.text)); z.appendChild(b); teile.push(melden('r' + r.id, z));
+      });
+      var neu = feld('neu', lage.text || '', 'Noch ein Punkt für den nächsten Kontakt', function (t) { lage.text = t; }), plus = el('button', 'secondary', 'Hinzufügen'); neu.placeholder = 'Noch etwas …'; plus.type = 'submit';
+      var f = formular('kl-neu', function () {
+        var t = neu.value; if (!t.trim()) { neu.focus(); return; }
+        lage.text = ''; lage.fokus = 'neu'; zeichnen();
+        los({ aktion: 'liste-neu', text: t }, 'neu', function (ok) { if (!ok && !lage.text) lage.text = t; });
+      });
+      f.appendChild(neu); f.appendChild(plus); teile.push(f); if (lage.fehler && lage.fehler.wo === 'neu') teile.push(melden('neu', el('div')));
+      var fuss = el('p', 'kl-fuss'), weg = function (text, symbol, link, titel, tab) { var a = el('a', 'button secondary mit-icon'); a.href = link; a.title = titel; if (tab) { a.target = '_blank'; a.rel = 'noopener'; } a.appendChild(P.symbol(symbol)); a.appendChild(document.createTextNode(text)); fuss.appendChild(a); };
+      if (l.besuch && !o.ohneBesuch && l.offen) weg(l.besuch.text, 'hausbesuch', l.besuch.link, 'Praxis → Hausbesuche');
+      if (l.offen) weg('Drucken', 'drucken', l.druck, 'Liste zum Mitnehmen', true);
+      if (fuss.children.length) teile.push(fuss);
+      if (lage.fehler && !lage.fehler.da) { lage.fehler.wo = ''; teile.unshift(melden('', el('div'))); }     // die Stelle gibt es nicht mehr
+      platz.replaceChildren.apply(platz, teile);
+      var hin = lage.fokus ? platz.querySelector('[data-kl="' + lage.fokus + '"]') : null, blieb = !hin && stelle ? platz.querySelector('[data-kl="' + stelle + '"]') : null;
+      if (hin) hin.focus({ preventScroll: true });
+      if (blieb) { blieb.focus({ preventScroll: true }); if (von !== null) blieb.setSelectionRange(von, bis); }
+      lage.fokus = null;
+    }
+    return { zeichnen: zeichnen, los: los, frisch: function () { lage.ordnung = null; lage.fehler = null; zeichnen(); } };
+  }
+  var LISTE_DRINGEND = 'Dringend. Trotzdem erst beim nächsten Kontakt?';
+  /**
+   * An der Karte höchstens ein Element: ohne Offenes unaufdringlich „Auf die Liste“, sonst „Liste“ mit der Zahl; ein Klick klappt die Liste auf. Nennt das Modul den Vorgang
+   * (data-pk-liste), setzt „Auf die Liste“ ihn mit einem Klick darauf (eigener = das Modul hat dafür selbst einen Knopf: hier nur „Liste“ und Zahl). Danach und nach jedem Schritt „ph-liste“ an der Karte {vorgang, stand: offen | erledigt | '', offen: Zahl}.
+   */
+  function kontaktTeil(karte, k, stand, box) {
+    var z = el('span', 'pk-kl'), hat = stand.verzeichnis && stand.verzeichnis.liste && k.ohne.indexOf('liste') < 0;
+    karte.phListe = null;
+    if (!hat) { z.hidden = true; return z; }
+    var was = karte.phKarte, lage = { liste: null }, auf = el('button', 'pk-ueb pk-kl-auf'), setz = knopf('secondary pk-kl-neu', 'plus', 'Auf die Liste'), text = el('span'), zahl = el('b', 'pk-kl-zahl');
+    var feld = el('div', 'pk-feld pk-kl-feld'), platz = el('div'), vor = function () { var v = (lesen(karte) || k).liste; return v ? Object.assign({ text: '', auswahl: [] }, v) : null; }; feld.hidden = true;
+    auf.type = 'button'; auf.appendChild(P.symbol('liste')); auf.appendChild(text); auf.appendChild(zahl);
+    feld.appendChild(el('strong', 'kl-titel', 'Für den nächsten Kontakt')); feld.appendChild(platz); box.appendChild(feld);
+    var liste = listeBauen(platz, k, lage, {
+      neu: function (j) { if ('verzeichnis' in j) stand.verzeichnis = j.verzeichnis; if (karte.isConnected && karte.phKarte === was) stellen(); },
+      fertig: function () { zeigen(karte, box, feld, false); }
+    });
+    function stellen() {
+      var l = stand.verzeichnis && stand.verzeichnis.liste; lage.liste = l;
+      if (!l) { z.hidden = true; feld.hidden = true; return; }
+      var q = k.vorgang ? k.von + ':' + k.vorgang : '', drauf = !!q && l.punkte.some(function (p) { return !p.zu && p.quelle === q; }), v = vor(), direkt = v && v.text && !v.aendern && v.auswahl.length < 2;
+      setz.hidden = !v || !q || drauf || v.eigener === true; auf.hidden = !setz.hidden && !l.offen; zahl.hidden = !l.offen; zahl.textContent = l.offen || '';
+      z.classList.toggle('zwei', !setz.hidden && !auf.hidden); auf.classList.toggle('drauf', drauf); text.textContent = drauf ? 'Auf der Liste' : (l.offen || (v && v.eigener) ? 'Liste' : 'Auf die Liste');
+      auf.title = l.offen ? 'Für den nächsten Kontakt: ' + l.offen + ' offen' : 'Etwas für den nächsten Kontakt aufschreiben'; auf.setAttribute('aria-label', auf.title);
+      setz.title = 'Für den nächsten Kontakt aufschreiben'; karte.phListe.text = karte.getAttribute('data-pk-liste');
+      if (direkt && v.dringend) setz.setAttribute('data-frage', LISTE_DRINGEND); else setz.removeAttribute('data-frage');
+      liste.zeichnen();
+      karte.dispatchEvent(new CustomEvent('ph-liste', { bubbles: true, detail: { vorgang: k.vorgang, offen: l.offen, stand: drauf ? 'offen' : (q && l.punkte.some(function (p) { return p.quelle === q; }) ? 'erledigt' : '') } }));
+    }
+    klappen(karte, auf, feld, box);
+    auf.addEventListener('click', function () { lage.vor = null; if (!feld.hidden) { liste.frisch(); if (!lage.liste.offen) platz.querySelector('.kl-neu input').focus(); } });
+    setz.addEventListener('click', function () {
+      var v = vor(); if (!v) return;
+      if (v.text && !v.aendern && v.auswahl.length < 2) { setz.disabled = true; liste.los({ aktion: 'liste-neu', text: v.text, woher: v.woher || '', vorgang: k.vorgang }).then(function () { setz.disabled = false; if (setz.hidden && !auf.hidden) auf.focus({ preventScroll: true }); }); return; }
+      lage.vor = v; zeigen(karte, box, feld, true); liste.frisch(); var i = platz.querySelector('.kl-vor input[name="text"]'); i.focus(); i.select();
+    });
+    z.appendChild(setz); z.appendChild(auf);
+    karte.phListe = { los: function (d) { return liste.los(d); }, stellen: stellen, k: k };
+    return z;
+  }
+  /** Für Module: Schritt am Vorgang der Karte, „liste-weg“ (Zurückholen: der Punkt verlässt die Liste) oder „liste-neu“ {text | texte, woher}. Promise: true = geklappt; ohne Karte oder Recht false. */
+  P.liste = function (karte, aktion, daten) { var l = karte && karte.phListe; return l && l.k.vorgang ? l.los(Object.assign({}, daten, { aktion: aktion, vorgang: l.k.vorgang })) : Promise.resolve(false); };
+  /** Für Module: abgeschlossenen Vorgang still von der Liste nehmen (keine Leiste, kein Patient nötig). marke = CSRF-Marke des Moduls. Promise: true = steht nicht mehr darauf. */
+  P.listeWeg = function (modul, marke, vorgang) { return schicken('/patienten/karte', { modul: modul, csrf: marke, aktion: 'liste-weg', vorgang: vorgang }, '', true).then(function () { return true; }, function () { return false; }); };
+  // Dieselbe Liste auf den Seiten der Basis (Übersicht des Patienten, Hausbesuch); der Stand steht schon in der Seite
+  document.querySelectorAll('[data-ph-liste]').forEach(function (d) {
+    var lage = { liste: JSON.parse(d.querySelector('script').textContent) }, l = listeBauen(d, { von: 'core', marke: d.getAttribute('data-marke'), rid: parseInt(d.getAttribute('data-ph-liste'), 10), wer: {}, vorgang: '' }, lage,
+      { ohneBesuch: d.hasAttribute('data-ohne-besuch'), neu: function (j) { if (j.verzeichnis && j.verzeichnis.liste) lage.liste = j.verzeichnis.liste; l.zeichnen(); } });
+    l.zeichnen();
+  });
   /** Heimpatient: eine Zeile unter dem Geburtsdatum. Kommt der Vorgang aus einem Heim und ist hier noch keines eingetragen: ein Klick übernimmt es, nie von selbst. */
   function heimTeil(karte, k, stand, box) {
     var v = stand.verzeichnis, text = karte.querySelector('.pk-text'), was = karte.phKarte;
@@ -4578,6 +4786,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     box.appendChild(reihe); karte.appendChild(box); karte.classList.add('mit-mehr');
     if (hat('offen')) offenTeil(karte, stand, reihe, box, erinnerungen(k, stand).length > 0);
     reihe.appendChild(besuchTeil(karte, k, stand));
+    reihe.appendChild(kontaktTeil(karte, k, stand, box));
     reihe.appendChild(recallTeil(karte, k, stand));
     if (hat('notiz')) notizTeil(stand, reihe);
     if (hat('uebersicht') && stand.verzeichnis && stand.verzeichnis.uebersicht) {
@@ -4599,11 +4808,13 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     platzieren(karte);
     if (hat('einwilligung')) einwilligungTeil(karte, k, stand, box);
     smsFrage(karte, stand); versicherungTeil(karte, k, stand, box); heimTeil(karte, k, stand, box); if (hat('auskunft')) auskunftTeil(karte, k, stand, box); t2medTeil(karte, k, stand, box); pruefTeil(karte, k, stand, box);
+    if (karte.phListe) karte.phListe.stellen();
     if (breite) breite.observe(karte);
   }
   function karteLaden(karte) {
     var k = lesen(karte), was = k ? JSON.stringify([k.wer, k.von, k.vorgang, k.ohne]) : '';
-    if (karte.phKarte === was) return;
+    // Nur der Vorschlag für „Auf die Liste“ ist neu (das Modul hat den Text geändert): der Rest der Karte bleibt
+    if (karte.phKarte === was) { if (karte.phListe && karte.phListe.text !== karte.getAttribute('data-pk-liste')) karte.phListe.stellen(); return; }
     var alt = karte.phKarte; karte.phKarte = was;
     if (alt) leeren(karte);
     if (!k) return;
@@ -4615,7 +4826,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   var geplant = false;
   function alle() { geplant = false; Array.prototype.forEach.call(document.querySelectorAll('.patient-karte'), function (karte) { if (karte.phKarte || karte.hasAttribute('data-pk-wer')) karteLaden(karte); }); }
   function planen() { if (!geplant) { geplant = true; requestAnimationFrame(alle); } }
-  if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pk-wer', 'data-pk-ohne', 'data-pk-vorgang', 'data-pk-besuch'] });
+  if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pk-wer', 'data-pk-ohne', 'data-pk-vorgang', 'data-pk-besuch', 'data-pk-liste'] });
   planen();
 
   // ---- Übersicht des Patienten (Praxis → Verzeichnis, [data-ph-uebersicht]; Wahl des Nutzers 22.12.2026: Entwurf A mit den Filterblasen aus B) ----
@@ -5095,4 +5306,413 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     ton.addEventListener('error', function () { if (ton === dieser) ende('Nicht abspielbar'); });
     ton.play().catch(function () { if (ton === dieser) ende('Nicht abspielbar'); });
   });
+})();
+
+// Hilfe: Bilder groß zeigen (data-bild-gross am Link zum Bild) und den gerade gelesenen Abschnitt in der Inhaltsliste kennzeichnen.
+(function () {
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-bild-gross]');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || typeof HTMLDialogElement === 'undefined') return;   // sonst öffnet der Link das Bild in einem neuen Tab
+    e.preventDefault();
+    var d = document.createElement('dialog'), klein = a.querySelector('img'), b = document.createElement('img');
+    d.className = 'bild-gross';
+    b.src = a.href; b.alt = klein ? klein.alt : '';
+    d.setAttribute('aria-label', 'Bild groß; mit Esc oder Klick schließen'); d.tabIndex = -1;
+    d.appendChild(b);
+    d.addEventListener('click', function () { d.close(); });
+    d.addEventListener('close', function () { d.remove(); a.focus(); });
+    document.body.appendChild(d);
+    d.showModal();
+  });
+  // Drucken: nur der aufgeklappte Weg; ist noch keiner gewählt, alle (sonst fehlte auf dem Papier ein ganzer Teil).
+  var zuMachen = [];
+  window.addEventListener('beforeprint', function () {
+    if (document.querySelector('.hilfe-weg[open]')) return;
+    zuMachen = Array.prototype.slice.call(document.querySelectorAll('.hilfe-weg'));
+    zuMachen.forEach(function (d) { d.open = true; });
+  });
+  window.addEventListener('afterprint', function () { zuMachen.forEach(function (d) { d.open = false; }); zuMachen = []; });
+  var links = Array.prototype.slice.call(document.querySelectorAll('.hilfe-inhalt a[href^="#"]'));
+  if (!links.length || !window.IntersectionObserver) return;
+  var sichtbar = {};
+  var seher = new IntersectionObserver(function (liste) {
+    liste.forEach(function (x) { sichtbar[x.target.id] = x.isIntersecting; });
+    var an = links.filter(function (l) { return sichtbar[l.getAttribute('href').slice(1)]; })[0];
+    if (an) links.forEach(function (l) { if (l === an) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); });
+  }, { rootMargin: '0px 0px -60% 0px' });
+  links.forEach(function (l) { var z = document.getElementById(l.getAttribute('href').slice(1)); if (z) seher.observe(z); });
+})();
+
+/*
+ * Notfallruf an alle PCs (Notruf.php; Entwurf A, Raumauswahl aus Entwurf B). Nur mit body[data-notruf-stand] (Einrichtung → Arbeitsplätze → Notfallruf).
+ * „Notfall“ und „Leise“ ([data-notruf]) lösen nach einer Sekunde Halten aus (Maus, Finger, Leertaste oder Enter). Ob etwas los ist, sagt ein winziger
+ * Datei-Stand (notruf-takt.js, alle 1,5 Sekunden, ohne PHP); erst wenn er sich ändert, holt die Seite die Lage (GET /notruf).
+ * Alles hängt am Gerät: Dieselbe Lage zeigt der Praxisherz-Agent dieses PCs; zeigt er den Ruf schon, bleibt der Browser stumm.
+ */
+(function () {
+  'use strict';
+  var b = document.body, datei = b && b.getAttribute('data-notruf-stand');
+  if (!datei || !window.fetch) return;
+  var marke = b.getAttribute('data-notruf-marke'), raumHier = b.getAttribute('data-notruf-raum') || '', HALTEN = 1000;
+  var P = window.Praxisherz, sym = P.symbol, leiste = document.querySelector('aside.side');
+  var rufe = [], raeume = null, gemeldet = {}, gesehen = {}, selbst = {}, vorbeiGezeigt = {}, senden = null, unten = null, fenster = null, lauf = null, tafel = null, punkt = null, bild = '', hakt = false;
+  var klein = window.matchMedia('(max-width: 760px)');
+  function el(t, k, text) { var x = document.createElement(t); if (k) x.className = k; if (text !== undefined) x.textContent = text; return x; }
+  function mit(x) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) x.appendChild(arguments[i]); return x; }
+  function knopf(text, klasse, fn, symbol) {
+    var k = el('button', klasse + (symbol ? ' mit-icon' : '')); k.type = 'button';
+    if (symbol) k.appendChild(sym(symbol));
+    k.appendChild(document.createTextNode(text)); k.addEventListener('click', function () { fn(k); });
+    return k;
+  }
+  function uhr(ms) { var s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+  function wo(r) { return r.raum; }
+
+  // ---- Server ----
+  var folge = 0, angewandt = 0, holt = false, wieder = false;
+  function bitte(koerper) {
+    var nr = ++folge, ab = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ab) ab.abort(); }, 4000);
+    var o = { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: ab ? ab.signal : undefined };
+    if (koerper) { o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.headers['X-Praxisherz-Csrf'] = marke; o.body = JSON.stringify(koerper); }
+    if (!koerper || koerper.aktion === 'gezeigt') o.headers['X-Praxisherz-Hintergrund'] = '1';
+    return fetch('/notruf', o).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+      .then(function (a) {
+        clearTimeout(t);
+        if (a.j && a.j.marke) marke = a.j.marke;
+        // Eine Antwort, die von einer jüngeren überholt wurde, zeigt einen alten Stand: Ein beendeter Notfall käme sonst wieder.
+        if (a.j && a.j.rufe) { if (nr > angewandt) { angewandt = nr; anwenden(a.j); } else if (koerper && koerper.aktion !== 'gezeigt') holen(); }
+        return a;
+      }, function (e) { clearTimeout(t); throw e; });
+  }
+  function holen() {
+    if (holt) { wieder = true; return; }
+    holt = true; wieder = false;
+    function nochmal() { holt = false; setTimeout(holen, 2000); }
+    bitte(null).then(function (a) { if (a.status >= 500 || a.status === 429) { nochmal(); return; } holt = false; if (wieder) holen(); }, nochmal);
+  }
+  function tun(aktion, r, mehr) {
+    var k = { aktion: aktion, id: r.id };
+    if (mehr) Object.keys(mehr).forEach(function (n) { k[n] = mehr[n]; });
+    return bitte(k).then(function (a) { if (!a.ok) hinweis((a.j && a.j.error) || 'Das hat nicht geklappt.'); return a; }, function () { hinweis('Keine Verbindung zum Server.'); });
+  }
+  function beenden(r, aktion) {
+    selbst[r.id] = true;
+    tun(aktion, r).then(function (a) {
+      if (a && a.ok) P.rueckgaengig((aktion === 'fehlalarm' ? 'Fehlalarm' : 'Beendet') + ': ' + wo(r) + '.', function () { tun('weiter', r); }, 20);
+    });
+  }
+
+  // ---- Auslösen ----
+  function ausloesen(art, raum, bestaetigt) {
+    var versuch = 0;
+    senden = art; hakt = false; zeichnen();
+    setTimeout(function () { if (senden) { hakt = true; zeichnen(); } }, 2500);   // hängt die Leitung, steht der Rat früh da
+    (function los() {
+      var k = { aktion: 'ausloesen', art: art, raum: raum || '' };
+      if (bestaetigt) k.bestaetigt = true;
+      bitte(k).then(function (a) {
+        // Marke der Seite veraltet (in einem anderen Tab neu angemeldet): neue holen und gleich noch einmal, statt „bitte neu laden“ im Notfall
+        if (a.status === 403 && versuch === 0) { versuch++; return bitte(null).then(los); }
+        senden = null;
+        if (a.ok && a.j.nachfrage) { zeichnen(); nachfrage(art, raum); return; }
+        if (!a.ok) throw new Error((a.j && a.j.error) || '');
+        if (raum) try { localStorage.setItem('ph-notruf-raum', raum); } catch (e) { /* ohne Speicher */ }
+        zeichnen();
+      }).catch(function (e) {
+        if (senden !== null && ++versuch < 3) { hakt = true; zeichnen(); setTimeout(los, 700); return; }
+        senden = null; zeichnen(); gescheitert(art, e && e.message);
+      });
+    })();
+  }
+  function start(art) { if (raumHier) ausloesen(art, ''); else raumWahl(art, function (raum) { ausloesen(art, raum); }); }
+  function gescheitert(art, grund) {
+    var t = tafelAuf(art === 'laut' ? 'Der Ruf ging nicht hinaus' : 'Nicht gesendet');
+    t.appendChild(el('p', '', (grund && !/JSON|fetch|abort/i.test(grund) ? grund + ' ' : '') + (art === 'laut' ? 'Bitte laut rufen oder 112 wählen.' : 'Bei Gefahr 110 wählen.')));
+    t.appendChild(mit(el('p', 'nf-reihe'), knopf('Noch einmal', 'primary', function () { tafelZu(); start(art); }), knopf('Schließen', 'secondary', tafelZu)));
+  }
+  function nachfrage(art, raum) {
+    var t = tafelAuf('Noch einmal rufen?');
+    t.appendChild(el('p', '', 'In den letzten 10 Minuten wurde hier schon mehrmals gerufen.'));
+    t.appendChild(mit(el('p', 'nf-reihe'), knopf(art === 'laut' ? 'Ja, Notfall' : 'Ja, leise rufen', 'nf-ja', function () { tafelZu(); ausloesen(art, raum, true); }), knopf('Abbrechen', 'secondary', tafelZu)));
+  }
+
+  // Eine Sekunde halten. Loslassen, Wegziehen oder Verlassen bricht ab; der Knopf sagt dann, wie es geht.
+  function halten(k) {
+    var art = k.getAttribute('data-notruf'), t = 0, von = null, text = k.querySelector('[data-notruf-text]'), vorher = text && text.textContent, zurueck = 0;
+    function an(e) {
+      if (t || senden) return;
+      if (e && e.pointerId !== undefined && k.setPointerCapture) try { k.setPointerCapture(e.pointerId); } catch (x) { /* ohne */ }
+      von = e && e.pointerType === 'touch' ? [e.clientX, e.clientY] : null;   // ein Finger, der rollt, hält nicht
+      clearTimeout(zurueck); k.classList.add('haelt'); if (text) text.textContent = 'weiter halten …';
+      t = setTimeout(function () { t = 0; k.classList.remove('haelt'); if (text) text.textContent = vorher; if (art === 'laut' && navigator.vibrate) try { navigator.vibrate(80); } catch (x) { /* ohne */ } start(art); }, HALTEN);
+    }
+    function aus() {
+      if (!t) return;
+      clearTimeout(t); t = 0; k.classList.remove('haelt');
+      if (art === 'leise' && eigen('leise')) { if (text) text.textContent = vorher; leiseKarte(); return; }
+      if (text) { text.textContent = '1 Sekunde halten'; }
+      k.classList.add('kurz'); zurueck = setTimeout(function () { k.classList.remove('kurz'); }, 1800);
+    }
+    k.addEventListener('pointerdown', function (e) { if (e.button === 0) an(e); });
+    k.addEventListener('pointermove', function (e) { if (!t) return; var r = k.getBoundingClientRect(); if (von && Math.abs(e.clientX - von[0]) + Math.abs(e.clientY - von[1]) > 25) aus(); else if (e.clientX < r.left - 20 || e.clientX > r.right + 20 || e.clientY < r.top - 20 || e.clientY > r.bottom + 20) aus(); });
+    ['pointerup', 'pointercancel', 'blur'].forEach(function (n) { k.addEventListener(n, aus); });
+    k.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    k.addEventListener('keydown', function (e) { if (e.key !== ' ' && e.key !== 'Enter') return; e.preventDefault(); if (!e.repeat) an(null); });
+    k.addEventListener('keyup', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); aus(); } });
+  }
+  function eigen(art) { return rufe.filter(function (r) { return r.eigen && (!art || r.art === art); })[0] || null; }
+
+  // ---- Raumauswahl ----
+  function tafelAuf(titel) {
+    tafelZu();
+    tafel = el('dialog', 'nf-tafel'); tafel.setAttribute('aria-label', titel);
+    var zu = knopf('', 'ib', tafelZu); zu.appendChild(sym('schliessen')); zu.title = 'Schließen'; zu.setAttribute('aria-label', 'Schließen');
+    tafel.appendChild(mit(el('div', 'nf-tafel-kopf'), el('h2', '', titel), zu));
+    tafel.addEventListener('close', function () { var d = tafel; if (d) { tafel = null; d.remove(); zeichnen(); } });
+    document.body.appendChild(tafel);
+    if (tafel.showModal) tafel.showModal(); else tafel.setAttribute('open', '');
+    zeichnen();
+    return tafel;
+  }
+  function tafelZu() { if (!tafel) return; var d = tafel; tafel = null; if (d.close) try { d.close(); } catch (e) { /* schon zu */ } if (unten && unten.parentNode === d) document.body.appendChild(unten); d.remove(); zeichnen(); }
+  function raumWahl(art, fn, jetziger) {
+    var t = tafelAuf('Wo wird Hilfe gebraucht?'), gitter = el('div', 'nf-raeume'), zuletzt = '';
+    if (!jetziger) try { zuletzt = localStorage.getItem('ph-notruf-raum') || ''; } catch (e) { /* ohne */ }
+    t.classList.add(art);
+    function fuellen() {
+      while (gitter.firstChild) gitter.removeChild(gitter.firstChild);
+      var liste = (raeume || []).slice();
+      if (zuletzt && liste.indexOf(zuletzt) >= 0) liste.splice(liste.indexOf(zuletzt), 1); else zuletzt = '';
+      function kachel(raum, k, klein2) {
+        var x = el('button', 'nf-raum' + (k ? ' ' + k : '')); x.type = 'button'; if (k === 'hier') x.appendChild(sym(art === 'laut' ? 'warnung' : 'glocke'));
+        x.appendChild(mit(el('span'), el('strong', '', raum), klein2 ? el('small', '', klein2) : null));
+        x.addEventListener('click', function () { tafelZu(); fn(raum); }); gitter.appendChild(x);
+      }
+      if (zuletzt) kachel(zuletzt, 'hier', 'zuletzt gewählt');
+      liste.forEach(function (r) { if (r !== jetziger) kachel(r); });
+      if (!jetziger) kachel('Raum unbekannt', 'ohne', art === 'leise' ? 'erscheint dann an allen PCs' : '');
+    }
+    t.appendChild(gitter);
+    t.appendChild(mit(el('p', 'nf-112'), sym('info'), el('span', '', art === 'laut' ? 'Ersetzt nicht den Notruf 112.' : 'Bei Gefahr 110 wählen.')));
+    fuellen();
+    fetch('/notruf?raeume=1', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.json(); })
+      .then(function (j) { if (j.raeume) { raeume = j.raeume; try { zuletzt = jetziger ? '' : localStorage.getItem('ph-notruf-raum') || ''; } catch (e) { /* ohne */ } if (tafel === t) fuellen(); } }).catch(function () { /* „Raum unbekannt“ bleibt */ });
+  }
+
+  // ---- Lage anzeigen ----
+  function anwenden(l) {
+    var jetzt = Date.now();
+    rufe = l.rufe.map(function (r) { r.seitMs = jetzt - r.seit * 1000; r.bisMs = jetzt + r.rest * 1000; return r; });
+    if (l.raum !== undefined && l.raum !== raumHier) raumHier = l.raum;
+    if (l.aus && knoepfe) { knoepfe.remove(); knoepfe = null; }   // eben ausgeschaltet: kein Knopf, der nichts mehr bewirkt
+    (l.vorbei || []).forEach(function (v) {
+      if (vorbeiGezeigt[v.id]) return;
+      vorbeiGezeigt[v.id] = true;
+      if (selbst[v.id] || !gesehen[v.id] || (v.eigen && v.art === 'leise')) return;   // am leise rufenden PC verschwindet nur der grüne Punkt
+      hinweis((v.ausgang === 'fehlalarm' ? 'Fehlalarm' : 'Beendet') + ': ' + v.raum + (v.name ? ' (' + v.name + ')' : ''), true);
+    });
+    rufe.forEach(function (r) { gesehen[r.id] = true; delete vorbeiGezeigt[r.id]; });
+    zeichnen();
+    melden();
+  }
+  /** „Erreicht“ heißt: zu sehen oder zu hören. Ein verborgener Tab (hinter einem anderen Programm) zählt nur, wenn sein Ton wirklich läuft, beim leisen Ruf nie. */
+  function melden() {
+    var sichtbar = document.visibilityState !== 'hidden', hoerbar = !!tk && tk.state === 'running';
+    var neu = rufe.filter(function (r) { return !r.eigen && !gemeldet[r.id] && (sichtbar || (hoerbar && r.art !== 'leise')); }).map(function (r) { gemeldet[r.id] = true; return r.id; });
+    if (neu.length) bitte({ aktion: 'gezeigt', ids: neu }).catch(function () { neu.forEach(function (id) { delete gemeldet[id]; }); });
+  }
+  function kommen(r, klasse) {
+    if (!r.kommt.length) return null;
+    var d = el('div', klasse || 'nf-kommt');
+    r.kommt.forEach(function (n) { d.appendChild(mit(el('p'), sym('haken'), el('span', '', n + ' kommt'))); });
+    return d;
+  }
+  function zeit(r, vor, nach) { var s = el('span', 'nf-zeit', (vor || '') + uhr(Date.now() - r.seitMs) + (nach || '')); s.setAttribute('data-seit', r.seitMs); s.setAttribute('data-vor', vor || ''); s.setAttribute('data-nach', nach || ''); return s; }
+  function kommeKnopf(r, klasse) { return r.ich ? knopf('Doch nicht', 'secondary', function () { tun('doch-nicht', r); }) : knopf('Ich komme', klasse, function (k) { k.disabled = true; tun('komme', r); }, 'haken'); }
+
+  /** Am rufenden Gerät: Kasten in der Leiste statt der Knöpfe (am Handy und in der schmalen Leiste schwebend). */
+  function eigenerKasten(r) {
+    var x = el('section', 'nf-lauf'); x.setAttribute('aria-label', 'Ihr Notfallruf');
+    if (!r) { x.appendChild(mit(el('div', 'nf-kopf'), sym('warnung'), mit(el('div'), el('strong', '', 'Ruf wird gesendet …'), hakt ? el('small', '', 'Keine Antwort. Bitte laut rufen oder 112 wählen.') : null))); return x; }
+    x.appendChild(mit(el('div', 'nf-kopf'), sym('warnung'), mit(el('div'), el('strong', '', 'Notfall läuft'), mit(el('small'), document.createTextNode(wo(r) + ' · '), zeit(r)))));
+    var i = el('div', 'nf-in');
+    mit(i, kommen(r));
+    var e = r.gesamt ? r.erreicht + ' von ' + r.gesamt + ' anderen PCs erreicht' : (r.weitere ? '' : 'Kein anderer PC mit Praxisherz-Agent');
+    if (r.weitere) e += (e ? ', dazu ' : '') + r.weitere + (r.weitere === 1 ? ' offene Seite' : ' offene Seiten');
+    i.appendChild(el('p', 'nf-klein', (r.fertig || r.erreicht === r.gesamt ? e : 'Wird zugestellt … ' + e) + '.' + (r.fehlt.length ? ' Nicht erreicht: ' + r.fehlt.join(', ') + '.' : '')));
+    i.appendChild(el('p', 'nf-klein nf-stark', 'Ersetzt nicht den Notruf 112.'));
+    i.appendChild(mit(el('p', 'nf-reihe'), knopf('Beendet', 'secondary', function () { beenden(r, 'beendet'); }), knopf('Fehlalarm', 'secondary', function () { beenden(r, 'fehlalarm'); })));
+    i.appendChild(knopf('Anderer Raum', 'link', function () { raumWahl('laut', function (raum) { tun('raum', r, { raum: raum }); }, r.raum); }));
+    x.appendChild(i);
+    return x;
+  }
+  /** Leiser Ruf am rufenden Gerät: erst nach einem kurzen Klick auf „Leise“, sonst nur der grüne Punkt. */
+  var leiseOffen = false;
+  function leiseKarte() { leiseOffen = !leiseOffen; bild = ''; zeichnen(); }
+  function eigenLeise(r) {
+    var x = el('section', 'nf-lauf leise'), i = el('div', 'nf-in');
+    i.appendChild(kommen(r) || el('p', 'nf-klein', r.erreicht + ' von ' + r.gesamt + ' PCs erreicht.'));
+    i.appendChild(mit(el('p', 'nf-reihe'), knopf('Beendet', 'secondary', function () { leiseOffen = false; beenden(r, 'beendet'); }), knopf('Raum', 'secondary', function () { raumWahl('leise', function (raum) { tun('raum', r, { raum: raum }); }, r.raum); })));
+    x.appendChild(i);
+    return x;
+  }
+  /** Großes Fenster (Notfall) an den anderen Geräten. */
+  function gross(r) {
+    var x = el('section', 'nf-fen');
+    x.appendChild(mit(el('div', 'nf-oben'), mit(el('span', 'nf-rund'), sym('warnung')), mit(el('div'), el('p', 'nf-art', 'Notfall'), el('p', 'nf-ort', wo(r)),
+      mit(el('p', 'nf-wer'), document.createTextNode((r.name ? r.name + ' ruft' : 'Am PC ausgelöst') + ' · seit '), zeit(r, '', ' Minuten')))));
+    mit(x, kommen(r, 'nf-kommt gross'));
+    x.appendChild(mit(el('div', 'nf-tun'), kommeKnopf(r, 'primary nf-komme'), knopf('Ton aus', 'secondary', function () { tun('ton-aus', r); }, 'ton-aus'), knopf('Beendet', 'secondary', function () { beenden(r, 'beendet'); })));
+    x.appendChild(el('p', 'nf-fuss', 'Ersetzt nicht den Notruf 112. Erreicht nur PCs, an denen Praxisherz läuft.'));
+    return x;
+  }
+  /** Kleine Karte rechts unten: leiser Ruf, Notfall nach „Ton aus“ oder „Ich komme“, Probealarm. */
+  function karte(r) {
+    var probe = r.art === 'probe', leise = r.art === 'leise', x = el('section', 'nf-karte ' + r.art);
+    x.appendChild(mit(el('div', 'nf-kopf'), sym(leise ? 'glocke' : 'warnung'), mit(el('div'), el('strong', '', probe ? 'Probealarm' : (leise ? 'Bitte leise kommen' : 'Notfall')), el('p', 'nf-raumname', probe ? 'Es ist nichts passiert' : wo(r))), probe ? null : zeit(r)));
+    var i = el('div', 'nf-in');
+    if (!probe) i.appendChild(el('p', '', (r.name ? r.name + ' ruft.' : 'Am PC ausgelöst.') + (leise ? ' Bei Gefahr 110 wählen.' : '')));
+    mit(i, kommen(r));
+    i.appendChild(probe ? mit(el('p', 'nf-reihe'), knopf('Gesehen', 'secondary', function () { tun('ton-aus', r); }))
+      : mit(el('p', 'nf-reihe'), kommeKnopf(r, 'primary'), knopf('Beendet', 'secondary', function () { beenden(r, 'beendet'); })));
+    x.appendChild(i);
+    return x;
+  }
+  function hinweis(text, gut) {
+    stapel();
+    var h = mit(el('p', 'nf-hinweis-kurz' + (gut ? ' gut' : '')), el('span', '', text)); h.setAttribute('role', gut ? 'status' : 'alert');
+    unten.appendChild(h); setTimeout(function () { h.remove(); }, gut ? 6000 : 9000);
+  }
+  /** Behälter rechts unten; steht ein anderes Fenster der Seite offen, gehört er hinein – sonst ließe er sich nicht anklicken. */
+  function stapel() {
+    if (!unten) { unten = el('div', 'nf-stapel'); unten.setAttribute('aria-live', 'assertive'); }
+    var offen = null;
+    try { offen = [].filter.call(document.querySelectorAll('dialog[open]'), function (d) { return d !== fenster && d.matches(':modal'); }).pop() || null; } catch (e) { /* ältere Browser */ }
+    var ziel = offen || document.body;
+    if (unten.parentNode !== ziel) ziel.appendChild(unten);
+  }
+  function zeichnen() {
+    var jetzt = Date.now();
+    var alle = rufe.length;
+    rufe = rufe.filter(function (r) { return r.bisMs > jetzt; });
+    if (rufe.length < alle) holen();   // Zeit um – oder nur die Uhr dieses PCs gestellt: Der Server entscheidet
+    var laute = rufe.filter(function (r) { return !r.eigen && r.art === 'laut' && !r.still; }), meinLaut = eigen('laut'), meinLeise = eigen('leise');
+    var toent = laute;
+    if (tafel) laute = [];   // wer hier gerade selbst ruft (Raumauswahl, „ging nicht hinaus“), wird nicht verdeckt: solange nur die Karte, der Ton läuft
+    var kleine = rufe.filter(function (r) { return !r.eigen && laute.indexOf(r) < 0 && !(r.art === 'probe' && r.still); });
+    if (!meinLeise) leiseOffen = false;
+    ton(toent, kleine);
+    if (kleine.length) stapel();
+    var neu = JSON.stringify([rufe.map(function (r) { return [r.id, r.art, r.raum, r.kommt, r.ich, r.still, r.erreicht, r.gesamt, r.weitere, r.fehlt, r.fertig]; }), senden, hakt, leiseOffen, !!tafel, klein.matches]);
+    if (neu === bild) return;
+    bild = neu;
+    // Punkt am Logo (am Handy am Knopf „Leise“): der leise Ruf ist unterwegs
+    if (punkt) { punkt.remove(); punkt = null; }
+    if (meinLeise || senden === 'leise') {
+      punkt = el('span', 'nf-punkt' + (senden === 'leise' ? ' offen' : '')); punkt.title = 'gesendet';
+      var amKnopf = document.querySelector('.nf-leise'), logo = leiste && leiste.querySelector('.brand .mark'); (klein.matches || !logo ? amKnopf || document.body : logo).appendChild(punkt);
+    }
+    // Kasten am rufenden Gerät
+    if (lauf) { lauf.remove(); lauf = null; }
+    var kn = document.querySelector('.nf-knoepfe'), schwebt = klein.matches || !leiste || leiste.classList.contains('schmal');
+    if (meinLaut || senden === 'laut') lauf = eigenerKasten(meinLaut); else if (meinLeise && leiseOffen) lauf = eigenLeise(meinLeise);
+    if (lauf) { lauf.classList.toggle('schwebt', schwebt); if (schwebt || !kn) document.body.appendChild(lauf); else kn.insertAdjacentElement('afterend', lauf); }
+    if (kn) kn.classList.toggle('ruft', !!(meinLaut || senden === 'laut'));
+    // Karten rechts unten
+    if (unten) [].slice.call(unten.querySelectorAll('.nf-karte')).forEach(function (k) { k.remove(); });
+    kleine.forEach(function (r) { unten.insertBefore(karte(r), unten.firstChild); });
+    // Großes Fenster
+    if (!laute.length) { if (fenster) { var f = fenster; fenster = null; if (f.close) try { f.close(); } catch (e) { /* schon zu */ } f.remove(); } return; }
+    if (!fenster) {
+      fenster = el('dialog', 'nf-decke'); fenster.setAttribute('role', 'alertdialog'); fenster.setAttribute('aria-label', 'Notfall'); fenster.tabIndex = -1;
+      fenster.addEventListener('cancel', function (e) { e.preventDefault(); rufe.forEach(function (r) { if (!r.eigen && r.art === 'laut' && !r.still) tun('ton-aus', r); }); });
+      document.body.appendChild(fenster);
+      if (fenster.showModal) fenster.showModal(); else fenster.setAttribute('open', '');
+    }
+    while (fenster.firstChild) fenster.removeChild(fenster.firstChild);
+    laute.forEach(function (r) { fenster.appendChild(gross(r)); });
+    fenster.focus();   // kein Knopf bekommt den Fokus: Wer gerade tippt, darf nicht aus Versehen „Ich komme“ melden
+  }
+
+  // ---- Ton: je Browser nur ein Tab; schweigt, sobald der Agent dieses PCs den Ruf zeigt ----
+  var tk = null, tonUhr = 0, ich = String(Math.random()).slice(2), geprobt = {};
+  /** fn, sobald der Browser Ton erlaubt (sonst erst nach dem nächsten Klick auf der Seite); bis dahin nimmt dieser Tab keinem anderen den Ton weg. */
+  function mitTon(fn) {
+    try {
+      var K = window.AudioContext || window.webkitAudioContext;
+      if (!tk && K) tk = new K();
+      if (!tk) return;
+      if (tk.state === 'running') fn(); else tk.resume().then(function () { fn(); melden(); }, function () { /* ohne Ton */ });
+    } catch (e) { /* ohne Ton */ }
+  }
+  function klang(folge, laut) {
+    var k = tk;
+    folge.forEach(function (t) {
+      var o = k.createOscillator(), g = k.createGain(), ab = k.currentTime + t[1];
+      o.type = 'square'; o.frequency.value = t[0];
+      g.gain.setValueAtTime(0.0001, ab); g.gain.exponentialRampToValueAtTime(laut, ab + 0.02); g.gain.setValueAtTime(laut, ab + t[2] - 0.04); g.gain.exponentialRampToValueAtTime(0.0001, ab + t[2]);
+      o.connect(g); g.connect(k.destination); o.start(ab); o.stop(ab + t[2] + 0.02);
+    });
+  }
+  function meinTab() {
+    try {
+      var x = (localStorage.getItem('ph-notruf-ton') || '').split('|');
+      if (x[0] !== ich && Date.now() - (parseInt(x[1], 10) || 0) < 3000 && document.visibilityState !== 'visible') return false;
+      if (x[0] !== ich && Date.now() - (parseInt(x[1], 10) || 0) < 1300) return false;
+      localStorage.setItem('ph-notruf-ton', ich + '|' + Date.now());
+    } catch (e) { /* ohne Speicher spielt jeder Tab */ }
+    return true;
+  }
+  var zuletztTon = 0;
+  function alarm() { mitTon(function () { if (tonUhr && Date.now() - zuletztTon > 800 && meinTab()) { zuletztTon = Date.now(); klang([[880, 0, 0.32], [660, 0.36, 0.32]], 0.35); b.setAttribute('data-notruf-ton', String((parseInt(b.getAttribute('data-notruf-ton'), 10) || 0) + 1)); } }); }
+  function ton(laute, kleine) {
+    var an = laute.some(function (r) { return !r.agent; });
+    if (an && !tonUhr) { tonUhr = setInterval(alarm, 1000); alarm(); } else if (!an && tonUhr) { clearInterval(tonUhr); tonUhr = 0; }
+    kleine.forEach(function (r) { if (r.art === 'probe' && !geprobt[r.id]) { geprobt[r.id] = true; if (!r.agent) mitTon(function () { if (meinTab()) klang([[660, 0, 0.25]], 0.2); }); } });
+  }
+
+  // ---- Takt ----
+  function stand(s) { if (s !== '-' || rufe.length) holen(); }
+  var takt = 1500, arbeiter = null;
+  function ohneArbeiter() {
+    var letzter = null, i = setInterval(f, takt);
+    function f() { fetch('/notruf-stand/' + datei, { cache: 'no-store', credentials: 'omit' }).then(function (r) { if (r.status === 404) clearInterval(i); return r.ok ? r.text() : (r.status === 404 ? 'aus' : null); }).then(function (t) { if (t !== null && t !== letzter) { letzter = t; stand(t); } }).catch(function () { /* nächstes Mal */ }); }
+    f(); document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') f(); });
+  }
+  try {
+    arbeiter = new Worker(b.getAttribute('data-notruf-takt'));
+    arbeiter.onmessage = function (e) { stand(String(e.data)); };
+    arbeiter.onerror = function () { arbeiter.terminate(); ohneArbeiter(); };
+    arbeiter.postMessage({ datei: datei, takt: takt });
+  } catch (e) { ohneArbeiter(); }
+  // Uhrzeiten laufen lassen; am rufenden Gerät nachsehen, wer erreicht ist (nach zehn Sekunden seltener)
+  var n = 0;
+  setInterval(function () {
+    if (!rufe.length) return;
+    n++;
+    [].forEach.call(document.querySelectorAll('.nf-zeit[data-seit]'), function (z) { z.textContent = z.getAttribute('data-vor') + uhr(Date.now() - Number(z.getAttribute('data-seit'))) + z.getAttribute('data-nach'); });
+    var m = eigen();
+    if (m && n % (Date.now() - m.seitMs < 12000 ? 2 : 10) === 0) holen(); else zeichnen();
+    melden();
+  }, 1000);
+  // Am Handy ist die Seitenleiste zu: Die Knöpfe schweben dann über der unteren Leiste.
+  var knoepfe = document.querySelector('.nf-knoepfe'), merker = document.createComment('');
+  if (knoepfe) knoepfe.parentNode.insertBefore(merker, knoepfe);
+  function platz() { if (knoepfe) { if (klein.matches) document.body.appendChild(knoepfe); else merker.parentNode.insertBefore(knoepfe, merker.nextSibling); } }
+  platz();
+  [].forEach.call(document.querySelectorAll('[data-notruf]'), halten);
+  klein.addEventListener && klein.addEventListener('change', function () { platz(); bild = ''; zeichnen(); });
+
+  // Ergebnis des Probealarms auf der Einstellungsseite: nachladen, bis es feststeht
+  (function probe() {
+    var s = document.querySelector('[data-notruf-probe]');
+    if (!s) return;
+    setTimeout(function () {
+      fetch(location.pathname + location.search, { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.text(); }).then(function (t) {
+        var neu = new DOMParser().parseFromString(t, 'text/html').getElementById('probe');
+        if (neu) s.replaceWith(neu);
+        probe();
+      }).catch(probe);
+    }, 1500);
+  })();
 })();

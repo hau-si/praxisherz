@@ -4,9 +4,9 @@
 [module]
 id = "qm"
 name = "QM"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 core_api = "8"
-description = "QM-Handbuch: Dokumente schreiben, vidieren, den Mitarbeitenden zur Kenntnis vorlegen und das Lesen bestätigen lassen. Ordner, Tags, Suche, Wiedervorlage, Import von Word-Dateien (QEP)."
+description = "QM-Handbuch: Dokumente schreiben, vidieren, den Mitarbeitenden zur Kenntnis vorlegen und das Lesen bestätigen lassen. Ordner, Tags, Suche, Wiedervorlage, Import von Word-Dateien (QEP). Teambesprechung mit Protokoll."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-zip", "php-xml"]
@@ -38,7 +38,7 @@ label = "QM: Dokumente prüfen und vidieren (freigeben), archivieren"
 
 [[rights]]
 id = "vorlegen"
-label = "QM: Dokumente zur Kenntnis vorlegen und den Lesestand sehen"
+label = "QM: Dokumente zur Kenntnis vorlegen, Lesestand sehen, Teambesprechung leiten"
 
 [[rights]]
 id = "befragung"
@@ -59,20 +59,25 @@ label = "QM: Fehler und Beschwerden bearbeiten, Maßnahmen festlegen und erledig
 module = "fragebogen"
 purpose = "Zahlen der anonymen Praxisbewertung für die Patientenbefragung im QM lesen"
 
-# Aufgaben: Zahl offener Lesepflichten je Person für „Mein Tag“ (fuer-aufgaben.json; nie Titel).
+# Aufgaben: Zahl offener Lesepflichten und Aufgaben je Person für „Mein Tag“ (fuer-aufgaben.json; nie Titel).
 [[exchange]]
 module = "tasks"
-purpose = "Offene Lesepflichten in „Mein Tag“ des Moduls Aufgaben zählen"
+purpose = "Offene Lesepflichten und Aufgaben aus der Teambesprechung in „Mein Tag“ des Moduls Aufgaben zählen"
+
+# Personal: wer an welchem Tag fehlt, damit Abwesende in der Teambesprechung nicht vorgewählt sind (abwesend.json; nur Anmeldenamen, nie der Grund).
+[[exchange]]
+module = "personal"
+purpose = "Teambesprechung: Abwesende aus dem Urlaubsplan (nur Anmeldenamen, nie der Grund)"
 
 # Dokumente: Anhänge (CSV, PDF) der E-Mails, deren Absender bei einem Kühlschrank eingetragen ist (absender.json, mail-*.json).
 [[exchange]]
 module = "dokumente"
 purpose = "Messdaten der Kühlschränke aus E-Mails übernehmen"
 
-# Praxistage: An geschlossenen Tagen gibt es keinen Hinweis auf fehlende Messdaten.
+# Praxistage: An geschlossenen Tagen gibt es keinen Hinweis auf fehlende Messdaten, und Teambesprechungen rücken auf den nächsten Praxistag.
 [[connections]]
 id = "zeiten"
-purpose = "Hinweise auf fehlende Kühlschrankwerte nur an Praxistagen"
+purpose = "Hinweise auf fehlende Kühlschrankwerte und Teambesprechungen nur an Praxistagen"
 required = false
 
 [backup]

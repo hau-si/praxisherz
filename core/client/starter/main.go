@@ -59,6 +59,12 @@ func main() {
 			data, _ := json.Marshal(telSkript(datenOrdner(), os.Args[2:], os.Stdin, browserOeffnen, nil))
 			fmt.Println(string(data))
 			return
+		case "--notruf":
+			// Notfallruf für die Skripte (macOS, Linux): Fenster und Klicks (notruf.go).
+			if ende := notrufBefehl(os.Args[2:], datenOrdner(), nil, os.Stdout); ende != 0 {
+				os.Exit(ende)
+			}
+			return
 		case "--oeffnen":
 			if cfg, err := loadConfig(filepath.Join(datenOrdner(), "client.json")); err == nil {
 				_ = browserOeffnen(cfg, cfg.ServerAdresse+"/")

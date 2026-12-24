@@ -9,6 +9,7 @@ namespace PraxisherzPersonal;
  */
 final class Ansicht {
     public const MELDUNGEN = [
+        'verband-neu' => 'Eingetragen.', 'verband-fremd' => 'Eingetragen. Sehen können den Eintrag nur die betroffene Person und wer das Recht „Verbandbuch“ hat.', 'verband-nachtrag' => 'Nachtrag gespeichert.', 'verband-schritte' => 'Schritte gespeichert.',
         'lehr' => 'Gespeichert.', 'lehr-neu' => 'Eingetragen.', 'lehr-weg' => 'Gelöscht.', 'lehr-zeit' => 'Zeitraum eingetragen.', 'lehr-bestaetigt' => 'Zeitraum bestätigt.', 'lehr-abgesagt' => 'Zeitraum abgesagt.',
         'lehr-sperre' => 'Zeitraum gesperrt.', 'lehr-sperre-weg' => 'Sperre aufgehoben.', 'lehr-zusage' => 'Die Zusage wird verschickt.', 'lehr-vorlage' => 'Als Vorlage gespeichert.', 'lehr-archiv' => 'Ins Archiv verschoben.', 'lehr-aktuell' => 'Aus dem Archiv geholt.',
         'akte' => 'Akte gespeichert.', 'akte-neu' => 'Akte angelegt. Als Nächstes den Vertragsstand eintragen.', 'akte-weg' => 'Akte gelöscht.',
@@ -29,7 +30,7 @@ final class Ansicht {
         'frist-geaendert' => 'Frist geändert.', 'checkpunkt' => 'Punkt gespeichert.', 'checkpunkt-weg' => 'Punkt gelöscht.', 'zeugnis' => 'Entwurf gespeichert.', 'zeugnis-weg' => 'Entwurf gelöscht.',
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; Einstellungen zuletzt. */
-    public const SEITEN = ['/' => ['Meine Zeit', 'Meine Zeit', 'start', 'eigenes'], '/dienstplan' => ['Dienstplan', 'Dienstplan', 'kalender', 'eigenes'], '/urlaub' => ['Urlaub', 'Urlaub', 'reise', 'eigenes'], '/team' => ['Team', 'Team', 'team', 'leitung'], '/terminal' => ['Terminal', 'Stempel-Terminal', 'bildschirm', 'terminal'],
+    public const SEITEN = ['/' => ['Meine Zeit', 'Meine Zeit', 'start', 'eigenes'], '/dienstplan' => ['Dienstplan', 'Dienstplan', 'kalender', 'eigenes'], '/urlaub' => ['Urlaub', 'Urlaub', 'reise', 'eigenes'], '/verbandbuch' => ['Verbandbuch', 'Verbandbuch', 'pflaster', 'eigenes'], '/team' => ['Team', 'Team', 'team', 'leitung'], '/terminal' => ['Terminal', 'Stempel-Terminal', 'bildschirm', 'terminal'],
         '/einstellungen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'einst']];
     /** Ohne Zeiterfassung heißt die erste Seite wie bisher. */
     public const START_OHNE_ZEIT = ['Start', 'Mein Bereich', 'start', 'eigenes'];
@@ -38,7 +39,7 @@ final class Ansicht {
         'dokumente' => ['Dokumente', 'akte'], 'zeugnis' => ['Zeugnis', 'akte'], 'verlauf' => ['Verlauf', 'akte']];
 
     /** @var array<string,bool> eigenes, akte, gehalt, gespraeche, fortbildungen, zeiten, terminal, urlaub, dienstplan, leitung (eines der fünf Leitungsrechte), einst */
-    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'zeiten' => false, 'terminal' => false, 'urlaub' => false, 'dienstplan' => false, 'bewerbungen' => false, 'leitung' => false, 'einst' => false];
+    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'zeiten' => false, 'terminal' => false, 'urlaub' => false, 'dienstplan' => false, 'bewerbungen' => false, 'verbandbuch' => false, 'leitung' => false, 'einst' => false];
     public static string $csrf = '';
     public static string $login = '';
     public static string $heute = '';
@@ -120,6 +121,28 @@ final class Ansicht {
     /** Überfälliges und alles in den nächsten 30 Tagen; fehlende Nachweise zählen nicht mit (sie stehen in der Liste, sind aber kein Termin). */
     private static function dringend(array $fristen): int { return count(array_filter($fristen, fn($f) => $f['stufe'] !== 'opt' && $f['art'] !== 'fehlt')); }
 
+    /** Knöpfe der Leiste für diese Person, höchstens fünf (Gestaltungsregel). @return array<string,array> */
+    private static function leiste(string $route = ''): array {
+        $seiten = array_filter(self::SEITEN, static fn(array $s): bool => self::$r[$s[3]]);
+        if (!Zeiten::an()) { $seiten['/'] = self::START_OHNE_ZEIT; unset($seiten['/terminal']); }
+        // Mit Team-Recht steht das Stempel-Terminal nur unter Einstellungen → Zeiterfassung.
+        if (self::$r['leitung'] && $route !== '/terminal') unset($seiten['/terminal']);
+        // Wird es mehr, steht das Verbandbuch nicht in der Leiste, sondern unter „Team“ (Leitung) und als Zeile auf der ersten Seite.
+        if (count($seiten) > 5) unset($seiten['/verbandbuch']);
+        return $seiten;
+    }
+
+    /** Hat das Verbandbuch keinen eigenen Knopf in der Leiste? */
+    private static function verbandOhneKnopf(): bool { return !isset(self::leiste()['/verbandbuch']); }
+
+    /** Unterzeile „Team“ auch im Verbandbuch, wenn es für diese Person dort steht. */
+    public static function verbandReiter(): string { return self::$r['leitung'] && self::verbandOhneKnopf() ? self::teamReiter('verbandbuch', self::dringend(Fristen::alle(self::fristRechte(), self::heute()))) : ''; }
+
+    /** Erste Seite: der Weg zum Verbandbuch, wenn der Knopf fehlt. */
+    private static function verbandZeile(): string {
+        return self::verbandOhneKnopf() ? '<p class="vb-weg">' . self::ico('pflaster') . '<span>Unfall passiert?</span><a href="' . pe_h(self::u('/verbandbuch')) . '">Ins Verbandbuch eintragen</a></p>' : '';
+    }
+
     /** Seitenkopf: links Modulname und Seitentitel, rechts auf jeder Seite dieselbe Knopfleiste. */
     public static function kopfzeile(string $route, string $titel = ''): string {
         $zaehler = self::$r['leitung'] ? ['/team' => self::dringend(Fristen::alle(self::fristRechte(), self::heute()))] : [];
@@ -128,15 +151,13 @@ final class Ansicht {
         if (self::$r['bewerbungen']) $zaehler['/team'] = ($zaehler['/team'] ?? 0) + Bewerbungen::neue();
         if (self::$r['urlaub']) $zaehler['/urlaub'] = count(Urlaub::offene());
         if (self::$r['dienstplan']) $zaehler['/dienstplan'] = count(Dienst::tauschListe(['angenommen']));
-        $seiten = self::SEITEN;
-        if (!Zeiten::an()) { $seiten['/'] = self::START_OHNE_ZEIT; unset($seiten['/terminal']); }
-        // Höchstens fünf Knöpfe (Gestaltungsregel): mit Team-Recht steht das Stempel-Terminal nur unter Einstellungen → Zeiterfassung.
-        if (self::$r['leitung'] && $route !== '/terminal') unset($seiten['/terminal']);
+        $seiten = self::leiste($route);
+        // Verbandbuch als Ansicht unter „Team“: dieser Knopf ist dann der aktuelle
+        if (!isset($seiten[$route]) && self::$r['leitung']) $aktuell = '/team';
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Personal</p><h1>' . pe_h($titel !== '' ? $titel : ($seiten[$route] ?? self::SEITEN[$route])[1]) . '</h1></div><nav class="start-tools" aria-label="Personal">';
-        foreach ($seiten as $pfad => [$text, , $symbol, $recht]) {
-            if (!self::$r[$recht]) continue;
+        foreach ($seiten as $pfad => [$text, , $symbol]) {
             $n = (int)($zaehler[$pfad] ?? 0);
-            $o .= '<a class="button ' . ($pfad === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . pe_h(self::u($pfad)) . '"' . ($pfad === $route ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . pe_h($text)
+            $o .= '<a class="button ' . ($pfad === ($aktuell ?? $route) ? 'primary' : 'secondary') . ' mit-icon" href="' . pe_h(self::u($pfad)) . '"' . ($pfad === ($aktuell ?? $route) ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . pe_h($text)
                 . ($n > 0 ? '<span class="zaehler">' . $n . '</span>' : '') . '</a>';
         }
         return $o . '</nav></header>';
@@ -195,7 +216,7 @@ final class Ansicht {
     // ---- Start: Mein Bereich ---------------------------------------------------------------------------------------------
 
     public static function start(string $meldung, array $get = []): string {
-        $o = '<div class="pe">' . self::kopfzeile('/') . $meldung;
+        $o = '<div class="pe">' . self::kopfzeile('/') . $meldung . self::verbandZeile();
         $m = Personal::zumLogin(self::$login, self::heute());
         if (!$m) {
             pe_modul();
@@ -264,6 +285,7 @@ final class Ansicht {
         if (self::$r['zeiten'] && ($n = count(Zeiten::antraegeOffen()))) $punkte[] = [$n === 1 ? '1 Zeitkorrektur' : $n . ' Zeitkorrekturen', self::u('/team', ['ansicht' => 'zeiten']), 'Freigeben'];
         if (self::$r['leitung'] && ($n = self::dringend(Fristen::alle(self::fristRechte(), self::heute())))) $punkte[] = [$n === 1 ? '1 dringende Frist' : $n . ' dringende Fristen', self::u('/team', ['ansicht' => 'fristen']), 'Ansehen'];
         if (self::$r['bewerbungen'] && ($n = Bewerbungen::neue())) $punkte[] = [$n === 1 ? '1 neue Bewerbung' : $n . ' neue Bewerbungen', self::u('/team', ['ansicht' => 'bewerbungen']), 'Ansehen'];
+        if (self::$r['verbandbuch'] && Verbandbuch::faellig(VerbandbuchAnsicht::$wer, true)) $punkte[] = ['Schritte im Verbandbuch', self::u('/verbandbuch'), 'Ansehen'];
         $o = '<section class="card"><h2>Zu erledigen</h2>';
         if ($punkte) {
             $o .= '<ul class="pe-liste">';
@@ -355,16 +377,16 @@ final class Ansicht {
     // ---- Team ------------------------------------------------------------------------------------------------------------
 
     /** Reiter der Seite Team = große Überschrift der geöffneten Ansicht */
-    private const TEAM = ['' => 'Akten', 'fristen' => 'Fristen', 'zeiten' => 'Zeiten', 'fortbildungen' => 'Fortbildungen', 'gehalt' => 'Gehalt und Kosten', 'lehrpraxis' => 'Lehrpraxis', 'bewerbungen' => 'Bewerbungen', 'homepage' => 'Stellen und Lehrplätze'];
+    private const TEAM = ['' => 'Akten', 'fristen' => 'Fristen', 'zeiten' => 'Zeiten', 'fortbildungen' => 'Fortbildungen', 'gehalt' => 'Gehalt und Kosten', 'lehrpraxis' => 'Lehrpraxis', 'bewerbungen' => 'Bewerbungen', 'homepage' => 'Stellen und Lehrplätze', 'verbandbuch' => 'Verbandbuch'];
 
     /** Unterzeile der Seite Team: Akten | Fristen | Gehalt und Kosten. */
     private static function teamReiter(string $ansicht, int $dringend): string {
         $o = '<nav class="unter-reiter" aria-label="Ansichten">';
         foreach (['' => true, 'fristen' => true, 'zeiten' => self::$r['zeiten'], 'fortbildungen' => self::$r['fortbildungen'], 'gehalt' => self::$r['gehalt'], 'lehrpraxis' => self::$r['akte'], 'bewerbungen' => self::$r['bewerbungen'],
-            'homepage' => self::$r['akte'] || self::$r['bewerbungen']] as $k => $darf) {
+            'homepage' => self::$r['akte'] || self::$r['bewerbungen'], 'verbandbuch' => self::verbandOhneKnopf()] as $k => $darf) {
             if (!$darf) continue;
             $text = ['gehalt' => 'Gehalt', 'homepage' => 'Homepage'][$k] ?? self::TEAM[$k];   // kurz, damit alle Ansichten auch in schmalen Fenstern in eine Zeile passen
-            $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . (in_array($k, ['gehalt', 'homepage'], true) ? ' title="' . self::TEAM[$k] . '"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
+            $o .= '<a href="' . pe_h($k === 'verbandbuch' ? self::u('/verbandbuch') : self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . (in_array($k, ['gehalt', 'homepage'], true) ? ' title="' . self::TEAM[$k] . '"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'fortbildungen' && ($offen = count(Nachweise::meldungen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'lehrpraxis' && ($offen = Lehrpraxis::anfragen()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'bewerbungen' && ($offen = Bewerbungen::neue()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';
@@ -1283,6 +1305,7 @@ final class Ansicht {
                 . '<label class="check"><input type="checkbox" name="geburtstage" value="1"' . (Fristen::einstellung('geburtstage') === '1' ? ' checked' : '') . '> Geburtstage zwei Wochen vorher unter „Fristen“ zeigen</label>'
                 . '<p class="actions"><button class="primary">Speichern</button></p></form></details>';
         }
+        if (self::$r['verbandbuch']) $o .= '<section class="einst-thema" id="g-verbandbuch" data-titel="Verbandbuch" data-symbol="pflaster">' . VerbandbuchAnsicht::einstellungen($hier, $get) . '</section>';
         if (self::$r['zeiten']) $o .= ZeitAnsicht::aufbewahrung($hier);
         return $o . '</div></div>';
     }
@@ -1299,7 +1322,7 @@ final class Ansicht {
 
     public static function hinweise(): array {
         $ich = Personal::zumLogin(self::$login, self::heute());
-        $out = array_merge(ZeitAnsicht::hinweise($ich), UrlaubAnsicht::hinweise($ich), DienstAnsicht::hinweise($ich));
+        $out = array_merge(ZeitAnsicht::hinweise($ich), UrlaubAnsicht::hinweise($ich), DienstAnsicht::hinweise($ich), VerbandbuchAnsicht::hinweise());
         if (self::$r['leitung']) {
             $f = array_values(array_filter(Fristen::alle(self::fristRechte(), self::heute()), fn($x) => $x['art'] !== 'fehlt'));
             $rot = count(array_filter($f, fn($x) => $x['stufe'] === 'err'));

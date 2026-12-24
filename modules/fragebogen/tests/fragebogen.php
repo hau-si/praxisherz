@@ -20,23 +20,23 @@ $k = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/
 // ---- Fragebögen ---------------------------------------------------------------------------------------------------------
 Boegen::musterAnlegen();
 $alle = Boegen::alle();
-check(count($alle) === 18 && count(Boegen::alle(true)) === 4, 'achtzehn Muster; CAT und alle Muster aus Dateien außer „Versand und Einwilligung“ ausgeschaltet');
+check(count($alle) === 24 && count(Boegen::alle(true)) === 4, 'vierundzwanzig Muster; CAT und alle Muster aus Dateien außer „Versand und Einwilligung“ ausgeschaltet');
 $titel = array_column($alle, 'titel');
 foreach (['Aufnahmebogen', 'Datenschutzerklärung', 'Gesundheitsuntersuchung', 'CAT-Test (COPD)', 'Aufnahmebogen (ausführlich)', 'Aufnahmebogen Privatpatienten', 'Rechnungsversand (Privatpatienten)', 'Reisemedizinische Beratung',
     'Kopfschmerz-Fragebogen', 'ACT – Asthmakontrolltest', 'DMP Asthma – Verlaufsbogen', 'DMP COPD – Verlaufsbogen', 'DMP KHK – Verlaufsbogen', 'DMP Diabetes mellitus Typ 2 – Verlaufsbogen', 'DMP Osteoporose – Verlaufsbogen', 'Aufnahmebogen Vertretung'] as $t) check(in_array($t, $titel, true), "Muster $t");
 Boegen::loeschen($alle[0]['id']);
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 17, 'gelöschte Muster kommen nicht wieder');
+check(count(Boegen::alle()) === 23, 'gelöschte Muster kommen nicht wieder');
 // Vorhandene Installation (Merkliste kennt nur die ersten beiden Dateien): neue Muster kommen einmal dazu, ausgeschaltet; Gelöschte und Vorhandene nicht wieder
 $mvWeg = array_values(array_filter(Boegen::alle(), fn($b) => in_array($b['muster'], ['reise', 'kopfschmerz', 'dmpkhk'], true)));
 foreach ($mvWeg as $b) Boegen::loeschen($b['id']);
 Speicher::setzen('muster_dateien', json_encode(['aufnahmelang', 'privat', 'dmpkhk', 'act']));
 Boegen::musterAnlegen();
 $mvDa = array_column(Boegen::alle(), 'aktiv', 'muster');
-check(count($mvWeg) === 3 && count(Boegen::alle()) === 16 && isset($mvDa['reise'], $mvDa['kopfschmerz']) && !isset($mvDa['dmpkhk']) && !isset($mvDa['act']) && !$mvDa['reise'] && json_decode(Speicher::wert('muster_dateien'), true) == array_merge(['aufnahmelang', 'privat', 'dmpkhk', 'act'], array_values(array_diff(Muster::DATEIEN, ['aufnahmelang', 'privat', 'dmpkhk', 'act']))),
+check(count($mvWeg) === 3 && count(Boegen::alle()) === 22 && isset($mvDa['reise'], $mvDa['kopfschmerz']) && !isset($mvDa['dmpkhk']) && !isset($mvDa['act']) && !$mvDa['reise'] && json_decode(Speicher::wert('muster_dateien'), true) == array_merge(['aufnahmelang', 'privat', 'dmpkhk', 'act'], array_values(array_diff(Muster::DATEIEN, ['aufnahmelang', 'privat', 'dmpkhk', 'act']))),
     'neue Muster kommen in vorhandene Installationen, jede Kennung einmal');
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 16, 'kein zweites Mal');
+check(count(Boegen::alle()) === 22, 'kein zweites Mal');
 foreach (array_filter(Boegen::alle(), fn($b) => !in_array($b['muster'], ['aufnahme', 'datenschutz', 'checkup', 'cat', 'aufnahmelang', 'privat', 'einwilligung', ''], true)) as $b) Boegen::loeschen($b['id']);
 // Muster aus Dateien: vollständig lesbar, mit englischer Fassung für jeden Baustein, Bedingungen und Unterschriften bleiben erhalten
 check(array_keys(Muster::dateien()) === Muster::DATEIEN, 'alle Musterdateien lesbar');

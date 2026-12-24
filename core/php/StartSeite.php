@@ -30,6 +30,9 @@ final class StartSeite {
     /** Zahlen der Hausbesuche (Hausbesuche::stand) oder null ohne das Recht; von Web gesetzt. */
     public ?array $hausbesuche = null;
 
+    /** Überfällige Punkte „Für den nächsten Kontakt“ (Kontaktliste::stand), nur mit dem Recht auf das Verzeichnis; von Web gesetzt. */
+    public int $kontaktliste = 0;
+
     private static function zeit(): \DateTimeImmutable {
         $z = new \DateTimeZone('Europe/Berlin');
         if (self::$jetzt !== null) return new \DateTimeImmutable(self::$jetzt, $z);
@@ -212,6 +215,7 @@ final class StartSeite {
             if ($eilt > 0) $wichtig .= $z; else $tun .= $z;
         }
         if (($n = (int)($this->hausbesuche['danach'] ?? 0)) > 0) $tun .= self::zeile('warn', 'hausbesuch', $n === 1 ? '1 Aufgabe nach dem Hausbesuch' : $n . ' Aufgaben nach dem Hausbesuch', 'für die Anmeldung', '/verwaltung/hausbesuche#danach', ' data-basis="1"');
+        if (($n = $this->kontaktliste) > 0) $tun .= self::zeile('warn', 'liste', $n === 1 ? '1 Punkt überfällig' : $n . ' Punkte überfällig', 'für den nächsten Kontakt', '/verwaltung/patienten?ansicht=ueberfaellig', ' data-basis="1"');
         $fehlt = $this->fehlt();
         $platz = $this->arbeitsplatz();
         $team = '';

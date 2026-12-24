@@ -13,8 +13,15 @@ FAELLE = {
     'pvs': '/verwaltung/patienten',
     'verrechnungsstelle': '/verwaltung/patienten',
     'patientenübersicht aus t2med': '/verwaltung/t2med?reiter=drittanbieter',
+    'notfall': '/hilfe/arbeitsplatz?ansicht=notruf',
+    'probealarm': '/hilfe/arbeitsplatz?ansicht=notruf',
+    'hilferuf': '/hilfe/arbeitsplatz?ansicht=notruf',
     'sichtschutz': '/verwaltung/sicherheit?bereich=karte',
     'praxislogo': '/verwaltung/praxis#logo',
+    'ki-server': '/hilfe/ki-server',
+    'grafikkarte': '/hilfe/ki-server',
+    'ollama': '/hilfe/ki-server',
+    'ki-anbieter': '/verwaltung/verbindungen?v=ki',
     'briefkopf': '/verwaltung/praxis#logo',
     'töne': '/konto#hinweise',
     'toene': '/konto#hinweise',
@@ -26,11 +33,14 @@ FAELLE = {
     'abmeldung': '/verwaltung/sicherheit?bereich=zugang',
     'lizenzschlüssel': '/verwaltung/lizenz',
     'passkeys': '/konto#k-passkeys',
+    'anzahl ausdrucke': '/verwaltung/zeiten?ansicht=aushang',
     'antworttexte': '/verwaltung/texte',
     'textbausteine': '/verwaltung/texte',
     'signatur e-mail': '/verwaltung/texte#signatur',
+    'anleitung installation': '/hilfe/installation',
+    'synology': '/hilfe/installation',
 }
-PHP = r'''require "core/php/Symbole.php"; require "core/php/View.php";
+PHP = r'''require "core/php/bootstrap.php";
 $m = new ReflectionMethod(Praxisherz\Core\View::class, "suchIndex"); $m->setAccessible(true);
 echo $m->invoke(null, ["admin" => true, "apps" => [], "appmeta" => []]);'''
 
@@ -67,18 +77,55 @@ class Suche(unittest.TestCase):
             self.assertIn(ziel, treffer[q][:3], f'„{q}“ findet {ziel} nicht vorn: {treffer[q]}')
 
     def test_fehlerbuch_im_qm(self):
-        """Unterseiten der Module (SUCHE_MODULE): Wörter, unter denen Anwender „Fehler und Beschwerden“ suchen."""
+        """Unterseiten der Module (SUCHE_MODULE): Wörter, unter denen Anwender „Fehler und Beschwerden“ und die Teambesprechung suchen."""
         php = PHP.replace('"apps" => [], "appmeta" => []', '"apps" => ["/qm/" => "QM"], "appmeta" => ["/qm/" => ["id" => "qm", "rechte" => ["lesen"]]]')
         index = subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
         js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
         start = js.index('  function norm(t) {')
-        woerter = ['Beschwerde', 'beschwerden', 'Fehler', 'CIRS', 'Beinahefehler']
+        ziele = dict.fromkeys(['Beschwerde', 'beschwerden', 'Fehler', 'CIRS', 'Beinahefehler'], '/qm/fehler') | \
+            dict.fromkeys(['Teambesprechung', 'Besprechung', 'Teamsitzung', 'Tagesordnung'], '/qm/besprechung') | {
+            'Thema vorschlagen': '/qm/besprechung#vorschlagen', 'Protokoll': '/qm/besprechung?protokolle=1', 'Protokolle': '/qm/besprechung?protokolle=1'}
+        woerter = list(ziele)
         node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(woerter) + \
             '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \
             '.map(function (e) { return e[1]; }); });\nconsole.log(JSON.stringify(out));'
         treffer = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
         for q in woerter:
-            self.assertIn('/qm/fehler', treffer[q][:3], f'„{q}“ findet das Fehlerbuch nicht vorn: {treffer[q]}')
+            self.assertIn(ziele[q], treffer[q][:3], f'„{q}“ findet {ziele[q]} nicht vorn: {treffer[q]}')
+
+    def test_geri_assessment(self):
+        """Geri-Assessment unter den Wörtern der Praxis; ohne das Recht auf die Scores nicht."""
+        meta = '"apps" => ["/fragebogen/" => "Fragebogen"], "appmeta" => ["/fragebogen/" => ["id" => "fragebogen", "rechte" => ["scores"]]]'
+        php = PHP.replace('"apps" => [], "appmeta" => []', meta)
+        index = subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
+        js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
+        start = js.index('  function norm(t) {')
+        woerter = ['Geri', 'geriatrisches Assessment', 'Barthel', 'Uhrentest', 'Timed Up', '03360']
+        node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(woerter) + \
+            '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \
+            '.map(function (e) { return e[1]; }); });\nconsole.log(JSON.stringify(out));'
+        treffer = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
+        for q in woerter:
+            self.assertIn('/fragebogen/scores?geri=1', treffer[q][:3], f'„{q}“ findet das Geri-Assessment nicht vorn: {treffer[q]}')
+        ohne = subprocess.run(['php', '-r', php.replace('["scores"]', '["lesen"]')], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
+        self.assertNotIn('geri=1', ohne)
+
+    def test_verbandbuch_in_personal(self):
+        """Wörter, unter denen Anwender das Verbandbuch suchen; die Einstellung nur mit dem Recht dafür."""
+        js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
+        start = js.index('  function norm(t) {')
+        woerter = ['Verbandbuch', 'Arbeitsunfall', 'Nadelstich', 'Unfall', 'Erste Hilfe', 'Berufsgenossenschaft', 'Betriebsarzt']
+        for rechte, einst in (('"eigenes"', False), ('"eigenes", "verbandbuch"', True)):
+            php = PHP.replace('"apps" => [], "appmeta" => []',
+                              f'"apps" => ["/personal/" => "Personal"], "appmeta" => ["/personal/" => ["id" => "personal", "rechte" => [{rechte}]]]')
+            index = subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
+            node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(woerter) + \
+                '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \
+                '.map(function (e) { return e[1]; }); });\nconsole.log(JSON.stringify(out));'
+            treffer = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
+            for q in woerter:
+                self.assertIn('/personal/verbandbuch', treffer[q][:3], f'„{q}“ findet das Verbandbuch nicht vorn: {treffer[q]}')
+            self.assertEqual('/personal/einstellungen#verbandbuch' in treffer['Verbandbuch'], einst)
 
     def test_ablaeufe_in_aufgaben(self):
         """Mitgelieferte Abläufe der Aufgaben unter den Wörtern der Anwender."""
@@ -117,7 +164,7 @@ class Suche(unittest.TestCase):
 
 
     def test_module_nur_mit_recht(self):
-        php = '''require "core/php/Symbole.php"; require "core/php/View.php";
+        php = '''require "core/php/bootstrap.php";
 $m = new ReflectionMethod(Praxisherz\\Core\\View::class, "suchIndex"); $m->setAccessible(true); $aus = [];
 foreach ([["telefon" => ["vorgaenge"], "personal" => ["eigenes"], "dokumente" => ["eingang"], "kasse" => ["kassieren"]], null] as $r) { $apps = $meta = [];
   foreach (["telefon", "personal", "dokumente", "kasse"] as $id) { $apps["/$id/"] = $id; $meta["/$id/"] = ["id" => $id, "rechte" => $r[$id] ?? null]; }

@@ -1,0 +1,342 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Kurzfragebogen: Durchfall, Erbrechen oder Bauchschmerzen",
+ "kurz": "Vor Rückruf oder Termin, ab 18 Jahren. Einschalten = fachliche Freigabe durch die Praxis",
+ "daten": {
+  "einleitung": "Bitte beantworten Sie diese Fragen vor unserem Rückruf oder Ihrem Termin. Es dauert etwa eine Minute. Wir lesen Ihre Antworten während der Sprechzeiten, nicht sofort. Im Notfall rufen Sie 112 an, außerhalb der Sprechzeiten bei dringenden Beschwerden 116117.",
+  "bausteine": [
+   {
+    "id": "majetzt",
+    "typ": "mehrfach",
+    "frage": "Haben Sie JETZT eines dieser Zeichen?",
+    "kurz": "Notfallzeichen",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "warnzeichen",
+    "stopp": "112",
+    "optionen": [
+     {
+      "text": "Blut erbrochen oder Erbrochenes wie Kaffeesatz",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Schwarzer, glänzender Stuhl oder viel Blut im Stuhl",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Plötzliche, sehr starke Bauchschmerzen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ohnmacht, verwirrt oder kaum ansprechbar",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Schmerzen in der Brust oder Atemnot",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "maheute",
+    "typ": "mehrfach",
+    "frage": "Trifft etwas davon auf Sie zu?",
+    "kurz": "Heute abklären",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "warnzeichen",
+    "stopp": "heute",
+    "optionen": [
+     {
+      "text": "Etwas Blut oder Schleim im Stuhl",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Hohes Fieber (39 °C oder mehr)",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ich behalte keine Flüssigkeit bei mir",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Schwindel beim Aufstehen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Kaum oder sehr dunkler Urin",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Seit mehr als 2 Tagen keine Besserung",
+      "punkte": 0,
+      "arzt": true,
+      "still": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "mabeschw",
+    "typ": "mehrfach",
+    "frage": "Was haben Sie?",
+    "kurz": "Beschwerden",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Durchfall, bis 6-mal am Tag",
+      "punkte": 0
+     },
+     {
+      "text": "Durchfall, öfter als 6-mal am Tag",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Erbrechen",
+      "punkte": 0
+     },
+     {
+      "text": "Übelkeit",
+      "punkte": 0
+     },
+     {
+      "text": "Bauchkrämpfe",
+      "punkte": 0
+     },
+     {
+      "text": "Fieber",
+      "punkte": 0
+     },
+     {
+      "text": "Verstopfung",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "maseit",
+    "typ": "auswahl",
+    "frage": "Seit wann haben Sie die Beschwerden?",
+    "kurz": "Seit",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Seit heute",
+      "punkte": 0
+     },
+     {
+      "text": "Seit gestern",
+      "punkte": 0
+     },
+     {
+      "text": "2 bis 3 Tage",
+      "punkte": 0
+     },
+     {
+      "text": "4 bis 14 Tage",
+      "punkte": 0
+     },
+     {
+      "text": "Länger als 2 Wochen",
+      "punkte": 0,
+      "arzt": true
+     }
+    ]
+   },
+   {
+    "id": "maumfeld",
+    "typ": "mehrfach",
+    "frage": "Trifft etwas davon zu?",
+    "kurz": "Umfeld",
+    "pflicht": false,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Reise ins Ausland in den letzten Wochen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Antibiotikum in den letzten 3 Monaten",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Kürzlich im Krankenhaus oder Pflegeheim",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Andere um mich herum sind auch krank",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ich arbeite mit Lebensmitteln, in Kita, Schule oder Pflege",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "maerkr",
+    "typ": "mehrfach",
+    "frage": "Haben Sie eine dieser Erkrankungen oder nehmen Sie solche Mittel?",
+    "kurz": "Erkrankungen",
+    "pflicht": false,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Diabetes (Tabletten oder Insulin)",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Entwässerungstabletten",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nierenerkrankung",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Herzerkrankung",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Geschwächte Abwehr",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "maschw",
+    "typ": "auswahl",
+    "frage": "Sind Sie schwanger oder könnten Sie schwanger sein?",
+    "kurz": "Schwanger",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18,
+     "geschlecht": [
+      "w",
+      "d"
+     ],
+     "alter_max": 49
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Ja",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Unsicher",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Trifft nicht zu",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "mawunsch",
+    "typ": "mehrfach",
+    "frage": "Was wünschen Sie sich von uns?",
+    "kurz": "Wunsch",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "hilfe": "Wir melden uns und sagen Ihnen, was möglich ist.",
+    "optionen": [
+     {
+      "text": "Rückruf",
+      "punkte": 0
+     },
+     {
+      "text": "Termin in der Praxis",
+      "punkte": 0
+     },
+     {
+      "text": "Krankmeldung",
+      "punkte": 0
+     },
+     {
+      "text": "Ich bin unsicher",
+      "punkte": 0
+     }
+    ]
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "KFMAGEN",
+  "akte": true,
+  "symbol": "magen",
+  "versicherung": "",
+  "kurzbogen": true,
+  "link_tage": 2
+ }
+}

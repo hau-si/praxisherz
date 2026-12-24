@@ -16,7 +16,7 @@ $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 25, 'Schema 25');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 26, 'Schema 26');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2021-01-01', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 
@@ -308,7 +308,7 @@ Speicher::pdo()->prepare('UPDATE dienste SET platz = 3, pausen = ?, plaetze = ? 
 Speicher::pdo()->exec('PRAGMA user_version = 18');
 Speicher::zuruecksetzen();
 $umgestellt = Speicher::pdo()->query('SELECT platz, plaetze FROM dienste WHERE id = ' . (int)$wd)->fetch();
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 25 && (int)$umgestellt['platz'] === 3 && $umgestellt['plaetze'] === '', 'Datenbank 19 stellt um (Dienst ohne Pause: ein Block, kein Wechsel)');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 26 && (int)$umgestellt['platz'] === 3 && $umgestellt['plaetze'] === '', 'Datenbank 19 stellt um (Dienst ohne Pause: ein Block, kein Wechsel)');
 Speicher::pdo()->prepare('UPDATE dienste SET pausen = ?, plaetze = ? WHERE id = ?')->execute(['720-780', '3,5', $wd]);
 Speicher::pdo()->exec('PRAGMA user_version = 18');
 Speicher::zuruecksetzen();

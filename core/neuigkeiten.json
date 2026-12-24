@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.22.0-beta.483",
+    "version": "0.22.0-beta.484",
     "punkte": [
       {
         "titel": "SMS über ein eigenes Handy",
@@ -13,6 +13,59 @@
         "text": "Eingangsbestätigung und Zusage an Studierende sind jetzt in Du-Form. Eigene Texte bleiben unverändert.",
         "link": "",
         "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.483",
+    "punkte": [
+      {
+        "titel": "Notfallruf an alle PCs",
+        "text": "Ein Knopf in der Seitenleiste ruft das Team in Ihren Raum: „Notfall“ mit Ton oder „Leise“ bei einer Bedrohung, 1 Sekunde halten, auch am Sichtschutz. Zuerst einrichten und einen Probealarm starten. Ersetzt nicht den Notruf 112.",
+        "link": "/hilfe/arbeitsplatz?ansicht=notruf",
+        "modul": "admin"
+      },
+      {
+        "titel": "Geri-Assessment mit einem Klick",
+        "text": "Alles vom letzten Mal steht schon da, auf einer Seite. Hat sich nichts geändert, genügt „Heute geprüft, alles unverändert“. Das „?“ zeigt die Anleitung.",
+        "link": "/fragebogen/scores?geri=1",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Liste für den nächsten Kontakt",
+        "text": "Was erst beim nächsten Besuch oder Anruf wichtig ist, legen Sie mit einem Klick auf die Liste des Patienten und haken es dort ab.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      },
+      {
+        "titel": "Teambesprechung im QM",
+        "text": "Schlagen Sie jederzeit Themen vor, auch am Handy. In der Besprechung schreiben alle mit, „Abschließen“ erzeugt das Protokoll.",
+        "link": "/qm/besprechung",
+        "modul": "qm"
+      },
+      {
+        "titel": "Verbandbuch",
+        "text": "Tragen Sie einen Unfall im Team in wenigen Schritten ein. Daneben steht, was als Nächstes zu tun ist. Andere sehen Ihren Eintrag nicht.",
+        "link": "/personal/verbandbuch",
+        "modul": "personal"
+      },
+      {
+        "titel": "Kurzfragebogen vor dem Rückruf",
+        "text": "Am Anliegen im Telefon schicken Sie einen kurzen Fragebogen per SMS. Die sechs Bögen sind ausgeschaltet: Bitte zuerst den Inhalt ärztlich prüfen und dann einschalten.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Aushang gleich mehrfach drucken",
+        "text": "Legen Sie einmal fest, wie viele Aushänge gedruckt werden. Die Zahl gilt automatisch und für den neuen Knopf „Drucken“.",
+        "link": "/verwaltung/zeiten?ansicht=aushang",
+        "modul": "core:zeiten"
+      },
+      {
+        "titel": "Installationsanleitung",
+        "text": "Schritt für Schritt vom leeren Rechner bis zum ersten Arbeitsplatz, dazu die Anleitung für einen eigenen KI-Server.",
+        "link": "/hilfe/installation",
+        "modul": "admin"
       }
     ]
   },

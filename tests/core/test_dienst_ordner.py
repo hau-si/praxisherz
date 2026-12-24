@@ -30,9 +30,21 @@ class Dienstordner(unittest.TestCase):
         pfade = dict(strenge_dienste('dokumente'))[WURZEL / 'modules/dokumente/systemd/praxisherz-dokumente-post.service']
         self.assertIn('-/var/spool/praxisherz/austausch/dokumente_qm', pfade.split())
 
+    def test_personal_meldet_abwesende(self):
+        """Urlaub::abwesendMelden läuft auch im Erinnerungsdienst: Dokumente, Telefon und QM (Teambesprechung)."""
+        pfade = dict(strenge_dienste('personal'))[WURZEL / 'modules/personal/systemd/praxisherz-personal-erinnern.service'].split()
+        for o in ('dokumente_personal', 'personal_telefon', 'personal_qm'):
+            self.assertIn('-/var/spool/praxisherz/austausch/' + o, pfade)
+
     def test_fragebogen_abgleich_darf_nachrichten_schicken(self):
         pfade = dict(strenge_dienste('fragebogen'))[WURZEL / 'modules/fragebogen/systemd/praxisherz-fragebogen-abgleich.service']
         self.assertIn('-/var/spool/praxisherz/nachrichten/fragebogen', pfade.split())
+
+    def test_kurzfrageboegen_in_beide_richtungen(self):
+        """Fragebogen verschickt und antwortet aus dem Abgleich, das Telefon holt Antworten auch aus der Anrufliste ab."""
+        for mid, dienst in (('fragebogen', 'praxisherz-fragebogen-abgleich.service'), ('telefon', 'praxisherz-telefon-anrufliste.service')):
+            pfade = dict(strenge_dienste(mid))[WURZEL / 'modules' / mid / 'systemd' / dienst]
+            self.assertIn('-/var/spool/praxisherz/austausch/fragebogen_telefon', pfade.split(), dienst)
 
     def test_vorrang_bei_speicher_und_rechenzeit(self):
         """Telefon und Anmeldung gehen vor; was viel rechnet oder viel Speicher hält, weicht zuerst."""

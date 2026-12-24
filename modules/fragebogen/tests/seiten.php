@@ -150,6 +150,17 @@ $lehrSeite = static fn(): string => aufruf($dir, '/fragebogen/vorlagen?id=' . $l
 check(str_contains($lehrSeite(), 'name="anrede" value="du">') && !str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $neu['id'], 'vorlagen', 'mitarbeiter'), 'name="anrede"'), 'Haken „Studierende duzen“ nur bei der Lehrpraxis');
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => (string)$lehrB['id'], 'titel' => $lehrB['titel'], 'anrede' => 'du', 'akte' => '1', 'daten' => json_encode(['bausteine' => $lehrB['daten']['bausteine']], JSON_UNESCAPED_UNICODE)]));
 check(($lehrLesen()['daten']['anrede'] ?? '') === 'du' && str_contains($lehrSeite(), 'name="anrede" value="du" checked>'), 'Haken gespeichert');
+// Kurzfragebogen (src/Kurzbogen.php): Hinweis auf die Freigabe, solange er aus ist; Speichern im Editor behält Stopp-Hinweis, „Nichts davon“ und Gültigkeit
+$kurzB = static function () use ($dir): array { $b = db($dir)->query("SELECT * FROM boegen WHERE muster = 'kurzatem'")->fetch(); $b['daten'] = json_decode($b['daten'], true); return $b; };
+$kb = $kurzB();
+$o = aufruf($dir, '/fragebogen/vorlagen?id=' . $kb['id'], 'vorlagen');
+check(str_contains($o, 'fb-freigabe') && str_contains($o, 'fachliche Freigabe') && str_contains($o, 'name="kurzbogen" value="1" checked') && str_contains($o, 'name="link_tage" min="1" max="90" value="2"') && str_contains($o, '"stopp":{"112":'), 'Kurzfragebogen im Editor');
+check(preg_match('~<li class="fb-aus">(?:(?!</li>).)*Kurzfragebogen: Husten(?:(?!</li>).)*fachliche Freigabe~s', aufruf($dir, '/fragebogen/vorlagen', 'vorlagen')) === 1, 'in der Liste ausgeschaltet, mit Hinweis auf die Freigabe');
+aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => (string)$kb['id'], 'version' => (string)$kb['version'], 'titel' => $kb['titel'], 'kurz' => $kb['kurz'], 'aktiv' => '1', 'akte' => '1', 'kurzbogen' => '1', 'link_tage' => '3',
+    'kuerzel' => $kb['daten']['kuerzel'], 'einleitung' => $kb['daten']['einleitung'], 'symbol' => $kb['daten']['symbol'], 'daten' => json_encode(['bausteine' => $kb['daten']['bausteine']], JSON_UNESCAPED_UNICODE)]));
+$n = $kurzB();
+check((int)$n['aktiv'] === 1 && $n['daten']['kurzbogen'] === true && $n['daten']['link_tage'] === 3 && $n['daten']['bausteine'] == $kb['daten']['bausteine'] && !str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $kb['id'], 'vorlagen'), 'fb-freigabe'), 'gespeichert und eingeschaltet: ' . json_encode($n['daten']['link_tage'] ?? null));
+db($dir)->exec("UPDATE boegen SET aktiv = 0 WHERE muster = 'kurzatem'");
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => '0', 'titel' => 'Unsinn', 'daten' => $daten, 'symbol' => '../x', 'farbe' => '99']));
 $du = json_decode(db($dir)->query("SELECT daten FROM boegen WHERE titel = 'Unsinn'")->fetchColumn(), true);
 check($du['symbol'] === 'dokument' && $du['farbe'] === 0, 'unbekanntes Symbol/Farbe → Vorgabe');
@@ -275,7 +286,7 @@ check(str_contains($o, 'value="Neden geldiniz?"') && str_contains($o, 'Weshalb k
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $aufId . '&sprache=ar', 'vorlagen'), 'dir="rtl"'), 'Arabisch von rechts');
 $vorher = (int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn();
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'muster-neu']));
-check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 18 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 18, 'Muster neu hinzugefügt');
+check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 24 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 24, 'Muster neu hinzugefügt');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$aufId, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'geschlecht' => 'm', 'weg' => 'qr']));
 $e2 = db($dir)->query("SELECT * FROM einladungen WHERE geschlecht = 'm'")->fetch();
 check($e2 && !in_array('schw', array_column(json_decode($e2['bogen'], true)['bausteine'], 'id'), true), 'Geschlecht beim Einladen: Frage für Frauen fehlt');
@@ -458,7 +469,40 @@ check(str_contains(aufruf($dir, '/fragebogen/scores', 'einladen,lesen'), '#CODE=
 check(ort(aufruf($dir, '/fragebogen/', 'scores')) === '' && str_contains(aufruf($dir, '/fragebogen/', 'scores'), '#CODE=303'), 'nur Scores: weiter zu den Scores');
 $o = aufruf($dir, '/fragebogen/scores', 'scores');
 check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Scores</h1>') && str_contains($o, 'scores.js') && !str_contains($o, ' style="'), 'Seite Scores ohne Inline-Stile');
-check(str_contains($o, 'Noch kein Score') && !str_contains($o, 'href="/fragebogen/vorlagen'), 'leer; ohne Recht kein Weg zu den Vorlagen');
+check(str_contains($o, 'Noch kein anderer Score') && !str_contains($o, 'href="/fragebogen/vorlagen'), 'leer; ohne Recht kein Weg zu den Vorlagen');
+// Geri-Assessment: ohne eingeschalteten Score da, mit ?geri=1 gleich offen; speichern, ablegen, zurücknehmen nur mit Recht und passendem Patienten
+$gd = static fn(string $o): array => (array)json_decode((string)(preg_match('~id="sc-daten">(.*?)</script>~s', $o, $m) ? $m[1] : ''), true);
+check(str_contains($o, 'id="sc-geri-zeile"') && str_contains($o, 'geri.js') && $gd($o)['geri_offen'] === false && $gd($o)['rueck'] === 10 && $gd($o)['geri']['titel'] === 'Geri-Assessment' && count($gd($o)['geri']['alltag']) === 10, 'Geri-Assessment immer in der Liste');
+$gs = aufruf($dir, '/fragebogen/scores?geri=1', 'scores');
+check($gd($gs)['geri_offen'] === true && str_contains($gs, '<h1>Geri-Assessment</h1>') && str_contains($gs, '<div class="sc-zw geri-auf">') && $gd($gs)['geri']['drucker'] === false && !str_contains($gs, ' style="'), 'mit einem Klick offen, Liste der Scores schon beim Laden weg');
+$go = ['name' => 'Otto Beispiel', 'geburtsdatum' => '1938-03-03'];
+$ga = ['alltag' => array_fill_keys(array_column($gd($o)['geri']['alltag'], 'id'), 0), 'tug' => 12.5, 'stuerze' => 0, 'uhr' => 2, 'neu' => ['tug', 'stuerze', 'uhr']];
+check(str_contains($api(['aktion' => 'geri-speichern', 'patient' => $go, 'fuer' => $go, 'zuletzt' => 0, 'antworten' => $ga], 'einladen,lesen'), '#CODE=403'), 'Geri-Assessment nur mit Recht');
+// Vorlage für den Uhrentest: nur mit Recht, nur per Formular mit CSRF-Marke, Patient nie aus der Adresse
+$uhr = static fn(array $d, string $rechte = 'scores', string $marke = CSRF, string $q = ''): string => aufruf($dir, '/fragebogen/scores/uhrentest.pdf' . $q, $rechte, 'mitarbeiter', ['praxisherz-csrf' => $marke, 'auftrag' => (string)json_encode($d)]);
+$o = $uhr(['patient' => $go, 'fuer' => $go]);
+check(str_starts_with($o, '%PDF-') && str_contains($o, '#CODE=200') && str_contains($o, '(Otto Beispiel)') && str_contains($o, '03.03.1938') && !str_contains($o, 'Seite 1') && !str_contains($o, 'Praxis Dr'), 'Vorlage als PDF');
+check(str_contains($uhr(['patient' => $go, 'fuer' => $go], 'einladen,lesen,vorlagen'), '#CODE=403') && str_contains($uhr(['patient' => $go, 'fuer' => $go], 'scores', 'falsch'), '#CODE=403'), 'Vorlage nur mit Recht und Marke');
+$adresse = '?name=Otto%20Beispiel&geburtsdatum=1938-03-03&auftrag=' . rawurlencode((string)json_encode(['patient' => $go]));
+check(str_contains(aufruf($dir, '/fragebogen/scores/uhrentest.pdf' . $adresse, 'scores'), '#CODE=405') && str_contains($uhr([], 'scores', CSRF, $adresse), '#CODE=422'), 'Patient nie aus der Adresse');
+check(str_contains($uhr(['patient' => $go, 'fuer' => ['name' => 'Max Mustermann', 'geburtsdatum' => '1938-03-03']]), 'Patient hat inzwischen gewechselt') && str_contains($uhr(['patient' => ['kontext' => 'gibt-es-nicht'], 'fuer' => $go]), '#CODE=422'), 'Vorlage nie für den falschen Patienten');
+check(str_contains($api(['aktion' => 'geri-vorlage', 'patient' => $go, 'fuer' => $go]), 'kein Praxisdrucker') && str_contains($api(['aktion' => 'geri-vorlage', 'patient' => $go], 'lesen'), '#CODE=403'), 'Drucken ohne Drucker: klare Meldung');
+check(str_contains($api(['aktion' => 'geri-speichern', 'patient' => $go, 'fuer' => ['name' => 'Max Mustermann', 'geburtsdatum' => '1938-03-03'], 'zuletzt' => 0, 'antworten' => $ga]), 'Patient hat inzwischen gewechselt'), 'Patient der Seite passt nicht: nichts gespeichert');
+$gj = $js($api(['aktion' => 'geri-speichern', 'patient' => $go, 'fuer' => $go, 'zuletzt' => 0, 'antworten' => $ga]));
+check($gj['id'] > 0 && count($gj['verlauf']) === 1 && $gj['verlauf'][0]['abgelegt'] === 0 && $gj['geri']['heute']['id'] === $gj['id'], 'gespeichert, nicht abgelegt');
+check(str_contains($api(['aktion' => 'geri-ablegen', 'patient' => $go, 'id' => $gj['id']]), '#CODE=422'), 'ohne Weg in die Akte: klare Meldung');
+$gz = db($dir);
+$gz->exec('UPDATE score_ergebnisse SET zeit = zeit - 600');
+check($js($api(['aktion' => 'laden', 'patient' => $go]))['liegen'] === [], 'nur gespeichert: liegt nicht');
+$gj = $js($api(['aktion' => 'geri-speichern', 'patient' => $go, 'fuer' => $go, 'zuletzt' => $gj['id'], 'akte' => true, 'antworten' => ['uhr' => 3] + $ga]));
+$gz->exec('UPDATE score_ergebnisse SET zeit = zeit - 600');
+$h = json_decode(explode("\n#CODE", aufruf($dir, '/fragebogen/hinweise', 'scores'))[0], true)['hinweise'];
+check(count($h) === 1 && $h[0]['titel'] === 'Geri-Assessment: 1 noch nicht in der Akte' && !str_contains((string)json_encode($h), $go['name']), 'liegen geblieben: Hinweis ohne Namen');
+check(!str_contains(aufruf($dir, '/fragebogen/hinweise', 'einladen'), 'Geri'), 'Hinweis nur mit dem Recht auf Scores');
+check(count($js($api(['aktion' => 'laden', 'patient' => ['name' => '']]))['liegen']) === 1 && $js($api(['aktion' => 'geri-ohne-akte', 'patient' => $go, 'id' => $gj['id']]))['liegen'] === [], 'Liste über alle Patienten; „Nicht in die Akte“ nimmt es heraus');
+$gj = $js($api(['aktion' => 'geri-zurueck', 'patient' => $go, 'id' => $gj['id']]));
+$gj = $js($api(['aktion' => 'geri-zurueck', 'patient' => $go, 'id' => $gj['geri']['heute']['id']]));
+check($gj['verlauf'] === [] && $js($api(['aktion' => 'geri-ablegen', 'patient' => $go, 'id' => 1]))['abgelegt'] === 0, 'Rückgängig; danach gibt es nichts abzulegen');
 check((int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 0, 'kein Score eingebaut');
 // Editor: prüfen und rechnen ohne zu speichern, dann anlegen (erfundener Beispiel-Score)
 $bsp = ['kategorien' => ['Beispiel'], 'quelle' => 'erfunden', 'felder' => [['id' => 'sturz', 'typ' => 'janein', 'frage' => 'Sturz im letzten Jahr', 'punkte' => 2],
@@ -484,7 +528,7 @@ check(str_contains($o, 'id="sc-editor-daten"') && str_contains($o, 'So schreiben
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'scores'), '#CODE=403'), 'Score-Vorlagen nur mit Recht');
 // Mappe: rechnen, merken, Verlauf, gemerkte Angabe, löschen
 $o = aufruf($dir, '/fragebogen/scores', 'scores');
-check(str_contains($o, 'id="sc-daten"') && str_contains($o, '<aside class="vg-spalte sc-spalte" id="sc-liste-karte"><div class="vg-kopf"><h2>Scores</h2></div><input type="search" id="sc-suche"')
+check(str_contains($o, 'id="sc-daten"') && str_contains($o, '<aside class="vg-spalte sc-spalte" id="sc-liste-karte"><div class="vg-kopf"><h2>Scores</h2></div><div class="vg-liste sc-fest" id="sc-geri-zeile"></div><div class="sc-fest" id="sc-liegen" hidden></div><input type="search" id="sc-suche"')
     && strpos($o, 'id="sc-suche"') < strpos($o, 'id="sc-chips"') && strpos($o, 'id="sc-chips"') < strpos($o, '<div class="vg-liste" id="sc-liste">') && str_contains($o, '<div class="sc-pk"><div id="sc-pkarte">') && stripos($o, 'Beispiel-Score ' . '\\u003Ci' . '\\u003E') !== false && !str_contains($o, 'Beispiel-Score <i>') && !str_contains($o, ' style="'), 'Mappe: Daten im JSON-Block ohne spitze Klammern');
 $j = $js($api(['aktion' => 'rechnen', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'nein']]));
 check(($j['fertig'] ?? true) === false && in_array('gewicht', (array)($j['offen'] ?? $j['fehlt'] ?? []), true), 'unvollständig: Gewicht fehlt');
@@ -550,7 +594,7 @@ db($dir)->exec('DELETE FROM scores');
 $o = aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen');
 check(substr_count($o, 'name="aktion" value="score-aktiv"') === 51 && !str_contains($o, 'aria-checked="true"') && str_contains($o, 'CHA₂DS₂-VASc') && !str_contains($o, ' · von '), 'Vorlagen: 51 mitgelieferte Scores, alle aus, ohne Verfasser');
 $o = aufruf($dir, '/fragebogen/scores', 'scores');
-check(str_contains($o, 'Noch kein Score eingeschaltet') && str_contains($o, 'zunächst alle ausgeschaltet'), 'Score-Seite: Hinweis auf die ausgeschalteten Scores');
+check(str_contains($o, 'Noch kein anderer Score eingeschaltet') && str_contains($o, 'zunächst alle ausgeschaltet'), 'Score-Seite: Hinweis auf die ausgeschalteten Scores');
 unset($GLOBALS['fb_scores']);
 
 // ---- Für wen der Bogen ist, Einwilligungen im Editor, Hervorhebung beim Schicken, „Daten prüfen“ ----

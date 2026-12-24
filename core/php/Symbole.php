@@ -14,10 +14,10 @@ final class Symbole {
         'Allgemein' => ['start', 'ort', 'liste', 'suche', 'einstellungen', 'mehr', 'hilfe', 'info', 'person', 'team', 'kalender', 'uhr', 'verlauf', 'statistik', 'flagge', 'arzt', 'ki'],
         'Aktionen' => ['plus', 'minus', 'bearbeiten', 'loeschen', 'haken', 'schliessen', 'ansehen', 'aktualisieren', 'zurueck', 'weiter', 'hoch', 'runter', 'herunter', 'oeffnen', 'kopieren', 'archiv', 'senden', 'drucken', 'export', 'import', 'rueckgaengig', 'sortieren', 'filter', 'griff'],
         'Zahlung' => ['karte', 'bar', 'ueberweisung', 'euro', 'rechnung', 'storno', 'beleg'],
-        'Nachrichten' => ['telefon', 'anruf', 'sms', 'mail', 'brief', 'fax', 'eingang', 'adressbuch', 'notiz', 'glocke', 'sprache', 'ansage', 'musik', 'tasten', 'mikrofon', 'mikrofon-aus', 'headset', 'auflegen', 'weiterverbinden'],
+        'Nachrichten' => ['telefon', 'anruf', 'sms', 'mail', 'brief', 'fax', 'eingang', 'adressbuch', 'notiz', 'glocke', 'ton-aus', 'sprache', 'ansage', 'musik', 'tasten', 'mikrofon', 'mikrofon-aus', 'headset', 'auflegen', 'weiterverbinden'],
         'Dokumente und Geräte' => ['dokument', 'pdf', 'kopfzeile', 'fusszeile', 'checkliste', 'bild', 'ordner', 'tabelle', 'link', 'qr', 'etikett', 'geraet', 'bildschirm', 'pad', 'unterschrift', 'warenkorb', 'vorrat', 'stern', 'stern-voll', 'herz', 'herz-voll', 'schloss', 'schluessel'],
         'Zustand' => ['ok', 'warnung', 'fehler', 'wartet', 'pause', 'abspielen', 'anhalten'],
-        'Medizin' => ['lunge', 'magen', 'niere', 'gehirn', 'knochen', 'tropfen', 'spritze', 'tablette', 'waage', 'thermometer', 'kind', 'rauchen', 'glas', 'schlaf', 'bewegung', 'ernaehrung', 'reise', 'schutz', 'stimmung', 'schmerz', 'virus', 'puls'],
+        'Medizin' => ['lunge', 'magen', 'niere', 'gehirn', 'knochen', 'tropfen', 'spritze', 'tablette', 'waage', 'thermometer', 'kind', 'rauchen', 'glas', 'schlaf', 'bewegung', 'ernaehrung', 'reise', 'schutz', 'stimmung', 'schmerz', 'virus', 'puls', 'pflaster', 'schere', 'sturz'],
         'Einrichtungen' => ['arztpraxis', 'krankenhaus', 'apotheke', 'pflegeheim', 'labor', 'pflegedienst', 'hausbesuch', 'sanitaetshaus', 'physiotherapie'],
         'Sonographie' => ['sono-abdomen', 'sono-urogenital', 'sono-carotis', 'sono-echo', 'sono-venen', 'sono-schilddruese', 'sono-thorax', 'sono-aorta', 'leber', 'gallenblase', 'gallenwege', 'pankreas', 'milz', 'darm', 'harnblase', 'prostata', 'uterus'],
     ];
@@ -88,6 +88,7 @@ final class Symbole {
         'glocke' => '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>',
         'sprache' => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
         'mikrofon' => '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
+        'ton-aus' => '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/>',
         'mikrofon-aus' => '<path d="M9 9V6a3 3 0 016 0v5M15 14a3 3 0 01-6-1M5 11a7 7 0 0011 5.7M19 11a7 7 0 01-.6 2.8M12 18v3M4 4l16 16"/>',
         'headset' => '<path d="M4 14v-2a8 8 0 0116 0v2M20 18a3 3 0 01-3 3h-3"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/>',
         'auflegen' => '<path d="M3 14.5c0-6 18-6 18 0v1.5a1.5 1.5 0 01-1.8 1.5l-2.7-.6a1.5 1.5 0 01-1.2-1.5v-1.6a13 13 0 00-6.6 0v1.6a1.5 1.5 0 01-1.2 1.5l-2.7.6A1.5 1.5 0 013 16z"/>',
@@ -166,6 +167,9 @@ final class Symbole {
         'bewegung' => '<circle cx="14" cy="4" r="2"/><path d="M10 21l2-6 3 3v4M7 11l3-4h4l2 4 3 1M12 15l-1-6"/>',
         'ernaehrung' => '<path d="M12 7c-2-2-7-1-7 5 0 5 3 9 5 9 1 0 1.5-.5 2-.5s1 .5 2 .5c2 0 5-4 5-9 0-6-5-7-7-5z"/><path d="M12 7c0-2 1-3 3-4"/>',
         'reise' => '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 13h18"/>',
+        'pflaster' => '<rect x="2" y="7.5" width="20" height="9" rx="4.5" transform="rotate(-45 12 12)"/><path d="M12 10h.01M14 12h.01M10 12h.01M12 14h.01"/>',
+        'schere' => '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.2 8.2L20 20M20 4L8.2 15.8"/>',
+        'sturz' => '<circle cx="6" cy="6" r="2.3"/><path d="M9 9.5l5 4h6.5M11.5 11.5L9 16M14 13.5l2.5 3.5M3 21h18"/>',
         'schutz' => '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
         'stimmung' => '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.3 2 2 3.5 2s2.5-.7 3.5-2M9 9.5h.01M15 9.5h.01"/>',
         'schmerz' => '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
@@ -220,6 +224,9 @@ final class Symbole {
      * wohnt = [heim (rid), bereich (bid oder 0), text]: Der Vorgang kommt aus diesem Heim; wohnt der Patient laut Verzeichnis nirgends, bietet die Karte
      * „Wohnt in …?“ mit einem Klick an.
      * besuch = [grund, dringend]: Die Karte bekommt den Knopf „Hausbesuch“ (Praxis → Hausbesuche); Grund und Vorgang gehen mit. Ohne diese Angabe nennt sie nur einen schon vorgemerkten.
+     * liste = [text, woher, dringend, aendern, auswahl, eigener]: „Auf die Liste“ (für den nächsten Kontakt) setzt den Vorgang mit einem Klick mit diesem Text (≤ 200 Zeichen) darauf. woher = Herkunft in Worten
+     * („Brief der Kardiologie“), dringend = vorher eine Rückfrage, aendern = Text erst zum Ändern zeigen, auswahl = mehrere Texte zum Auswählen,
+     * eigener = das Modul hat dafür selbst einen Knopf (Praxisherz.liste): Die Karte zeigt nur „Liste“ und die Zahl.
      */
     public static function patientKarte(array $p, string $knoepfe = ''): string {
         $h = static fn($s): string => htmlspecialchars((string)$s, ENT_QUOTES);
@@ -258,7 +265,18 @@ final class Symbole {
         return ' data-pk-wer="' . $h((string)json_encode(['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" data-pk-von="' . $h($modul) . '" data-pk-marke="' . $h($csrf) . '"'
             . (($p['ohne'] ?? []) ? ' data-pk-ohne="' . $h(implode(' ', (array)$p['ohne'])) . '"' : '') . ((string)($p['vorgang'] ?? '') !== '' ? ' data-pk-vorgang="' . $h((string)$p['vorgang']) . '"' : '')
             . (is_array($p['besuch'] ?? null) ? ' data-pk-besuch="' . $h((string)json_encode(['grund' => mb_substr(trim((string)($p['besuch']['grund'] ?? '')), 0, 300), 'dringend' => ($p['besuch']['dringend'] ?? false) === true], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '"' : '')
+            . (is_array($p['liste'] ?? null) ? ' data-pk-liste="' . $h((string)json_encode(self::listenText($p['liste']), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '"' : '')
             . (is_array($p['wohnt'] ?? null) ? ' data-pk-wohnt="' . $h((string)json_encode($p['wohnt'], JSON_UNESCAPED_UNICODE)) . '"' : '');
+    }
+
+    /** Vorschlag für „Auf die Liste“: ein Text je Zeile, gekürzt auf das, was die Liste annimmt (Kontaktliste::TEXT_MAX). */
+    private static function listenText(array $l): array {
+        $kurz = static function (mixed $t, int $max = 200): string {
+            $t = trim((string)preg_replace('/\s+/u', ' ', is_scalar($t) ? (string)$t : ''));
+            return mb_strlen($t) > $max ? rtrim(mb_substr($t, 0, $max - 1)) . '…' : $t;
+        };
+        $auswahl = array_values(array_unique(array_filter(array_map($kurz(...), array_slice(is_array($l['auswahl'] ?? null) ? array_values($l['auswahl']) : [], 0, 20)), 'strlen')));
+        return ['text' => $kurz($l['text'] ?? ''), 'woher' => $kurz($l['woher'] ?? '', 60), 'dringend' => ($l['dringend'] ?? false) === true, 'aendern' => ($l['aendern'] ?? false) === true, 'auswahl' => $auswahl] + (($l['eigener'] ?? false) === true ? ['eigener' => true] : []);
     }
 
     /** Knopf „Patient entfernen“ der Patientenkarte: Mülltonne mit Titel. $attr = weitere Attribute (fertiges HTML), $typ = button oder submit. */

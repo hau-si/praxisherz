@@ -1,0 +1,53 @@
+"""scripts/hilfe-seite.py: WordPress-Blöcke und Textfassung aus core/hilfe/*.md."""
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+WURZEL = pathlib.Path(__file__).resolve().parents[2]
+
+
+class HilfeSeite(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ordner = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.ordner.cleanup)
+        cls.ziel = pathlib.Path(cls.ordner.name)
+        subprocess.run([sys.executable, str(WURZEL / 'scripts/hilfe-seite.py'), str(cls.ziel), '--bilder', 'https://www.example.org/b/'], check=True, capture_output=True)
+        cls.html = (cls.ziel / 'installation.html').read_text(encoding='utf-8')
+        cls.text = (cls.ziel / 'installation.txt').read_text(encoding='utf-8')
+
+    def test_bloecke_sind_geschlossen(self):
+        offen = []
+        for zu, name, _ in re.findall(r'<!-- (/?)wp:([a-z-]+)( \{[^>]*\})? -->', self.html):
+            if zu:
+                self.assertEqual(offen.pop(), name)
+            else:
+                offen.append(name)
+        self.assertEqual(offen, [])
+        self.assertEqual(self.html.count('<!--'), len(re.findall(r'<!-- /?wp:[a-z-]+( \{[^>]*\})? -->', self.html)))
+
+    def test_links_und_bilder(self):
+        ids = set(re.findall(r' id="([^"]+)"', self.html))
+        for ziel in re.findall(r'href="([^"]+)"', self.html):
+            self.assertTrue(ziel.startswith('https://') or ziel[1:] in ids, ziel)    # nie Seiten des Praxisservers
+        for bild in re.findall(r'src="https://www\.example\.org/b/([^"]+)"', self.html):
+            self.assertTrue((self.ziel / 'bilder' / bild).is_file(), bild)
+        self.assertEqual(len(re.findall('<img ', self.html)), len(list((self.ziel / 'bilder').iterdir())))
+
+    def test_text_ohne_auszeichnung(self):
+        self.assertIn('Schritt A1: Datei herunterladen', self.text)
+        self.assertIn('Das sehen Sie danach: ', self.text)
+        for rest in ('[[', ']]', '**', '`', '](', ':::', '{#', '<'):
+            self.assertNotIn(rest, self.text)
+
+    def test_beide_fassungen_haben_alle_schritte(self):
+        schritte = re.findall(r'^Schritt (\w+): (.+)$', self.text, re.M)
+        self.assertGreater(len(schritte), 30)
+        self.assertEqual(len(schritte), len(re.findall(r'<h3[^>]*>Schritt \w+: ', self.html)))
+
+
+if __name__ == '__main__':
+    unittest.main()

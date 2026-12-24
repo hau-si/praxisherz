@@ -1,0 +1,309 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Kurzfragebogen: Rückenschmerzen",
+ "kurz": "Vor Rückruf oder Termin, ab 18 Jahren. Einschalten = fachliche Freigabe durch die Praxis",
+ "daten": {
+  "einleitung": "Bitte beantworten Sie diese Fragen vor unserem Rückruf oder Ihrem Termin. Es dauert etwa eine Minute. Wir lesen Ihre Antworten während der Sprechzeiten, nicht sofort. Im Notfall rufen Sie 112 an, außerhalb der Sprechzeiten bei dringenden Beschwerden 116117.",
+  "bausteine": [
+   {
+    "id": "rujetzt",
+    "typ": "mehrfach",
+    "frage": "Haben Sie eines dieser Zeichen NEU?",
+    "kurz": "Notfallzeichen",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "warnzeichen",
+    "stopp": "112",
+    "optionen": [
+     {
+      "text": "Taubes Gefühl am Gesäß, After oder im Genitalbereich",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ich kann Urin oder Stuhl nicht mehr halten oder nicht mehr lassen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Lähmung oder deutliche Schwäche in einem Bein",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Starke Schmerzen nach einem schweren Sturz oder Unfall",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Plötzlicher stärkster Schmerz mit Schwindel oder Kaltschweiß",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "ruheute",
+    "typ": "mehrfach",
+    "frage": "Trifft etwas davon auf Sie zu?",
+    "kurz": "Heute abklären",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "warnzeichen",
+    "stopp": "heute",
+    "optionen": [
+     {
+      "text": "Fieber oder Schüttelfrost",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Krebserkrankung, jetzt oder früher",
+      "punkte": 0,
+      "arzt": true,
+      "still": true
+     },
+     {
+      "text": "Ungewollt Gewicht verloren",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Leichter Sturz bei Osteoporose oder langer Kortison-Einnahme",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Spritze oder Operation am Rücken in den letzten Wochen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Geschwächte Abwehr",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Starke Schmerzen nachts, auch im Liegen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "ruseit",
+    "typ": "auswahl",
+    "frage": "Seit wann haben Sie die Schmerzen?",
+    "kurz": "Seit",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "optionen": [
+     {
+      "text": "Seit wenigen Tagen",
+      "punkte": 0
+     },
+     {
+      "text": "1 bis 6 Wochen",
+      "punkte": 0
+     },
+     {
+      "text": "6 bis 12 Wochen",
+      "punkte": 0
+     },
+     {
+      "text": "Länger als 12 Wochen",
+      "punkte": 0
+     },
+     {
+      "text": "Kommt immer wieder",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "ruwo",
+    "typ": "mehrfach",
+    "frage": "Wo tut es weh?",
+    "kurz": "Ort",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Unterer Rücken",
+      "punkte": 0
+     },
+     {
+      "text": "Mittlerer oder oberer Rücken",
+      "punkte": 0
+     },
+     {
+      "text": "Nacken",
+      "punkte": 0
+     },
+     {
+      "text": "Zieht ins Gesäß oder in den Oberschenkel",
+      "punkte": 0
+     },
+     {
+      "text": "Zieht bis unter das Knie oder in den Fuß",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Kribbeln oder Taubheit im Bein",
+      "punkte": 0,
+      "arzt": true
+     }
+    ]
+   },
+   {
+    "id": "rustark",
+    "typ": "skala",
+    "frage": "Wie stark sind die Schmerzen im Moment?",
+    "kurz": "Schmerz (0–10)",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "min": 0,
+    "max": 10,
+    "links": "keine Schmerzen",
+    "rechts": "stärkste vorstellbare Schmerzen"
+   },
+   {
+    "id": "rualltag",
+    "typ": "auswahl",
+    "frage": "Was geht gerade nicht?",
+    "kurz": "Alltag",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Alles geht fast normal",
+      "punkte": 0
+     },
+     {
+      "text": "Vieles geht nur mit Mühe",
+      "punkte": 0
+     },
+     {
+      "text": "Ich kann nicht arbeiten",
+      "punkte": 0
+     },
+     {
+      "text": "Ich komme kaum aus dem Bett",
+      "punkte": 0,
+      "arzt": true
+     }
+    ]
+   },
+   {
+    "id": "ruanlass",
+    "typ": "mehrfach",
+    "frage": "Was spielt bei Ihnen eine Rolle?",
+    "kurz": "Mögliche Auslöser",
+    "pflicht": false,
+    "nur": {
+     "alter_min": 18
+    },
+    "optionen": [
+     {
+      "text": "Schwer gehoben",
+      "punkte": 0
+     },
+     {
+      "text": "Viel Sitzen",
+      "punkte": 0
+     },
+     {
+      "text": "Stress oder Sorgen",
+      "punkte": 0
+     },
+     {
+      "text": "Ärger bei der Arbeit",
+      "punkte": 0
+     },
+     {
+      "text": "Schlechter Schlaf",
+      "punkte": 0
+     },
+     {
+      "text": "Angst, mich zu bewegen",
+      "punkte": 0
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "ruwunsch",
+    "typ": "mehrfach",
+    "frage": "Was wünschen Sie sich von uns?",
+    "kurz": "Wunsch",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "hilfe": "Wir melden uns und sagen Ihnen, was möglich ist.",
+    "optionen": [
+     {
+      "text": "Rückruf",
+      "punkte": 0
+     },
+     {
+      "text": "Termin in der Praxis",
+      "punkte": 0
+     },
+     {
+      "text": "Krankmeldung",
+      "punkte": 0
+     },
+     {
+      "text": "Rezept",
+      "punkte": 0
+     },
+     {
+      "text": "Ich bin unsicher",
+      "punkte": 0
+     }
+    ]
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "KFRUECKEN",
+  "akte": true,
+  "symbol": "knochen",
+  "versicherung": "",
+  "kurzbogen": true,
+  "link_tage": 2
+ }
+}

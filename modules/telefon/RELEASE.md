@@ -1,9 +1,16 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.210
+## 0.1.0-beta.211
 
 - **SMS als Anliegen:** Antwortet ein Patient auf eine SMS der Praxis, erscheint das unter „Neu“, mit Verweis auf das frühere Anliegen. Geantwortet wird mit dem Knopf „SMS schreiben“. Nötig ist ein eigenes Gerät mit SIM-Karte
-  (Einrichtung → Verbindungen → SMS, „Als Anliegen ins Telefon übernehmen“) und Basis 0.22.0-beta.483. Nicht mit einem echten Gerät geprüft.
+  (Einrichtung → Verbindungen → SMS, „Als Anliegen ins Telefon übernehmen“) und Basis 0.22.0-beta.484. Nicht mit einem echten Gerät geprüft.
+
+## 0.1.0-beta.210
+
+- **„Auf die Liste“ für den nächsten Kontakt:** Der Knopf neben „Erledigt“ legt ein Anliegen auf die Liste des Patienten. Es wartet unter „Später“ und ist erledigt, sobald der Punkt abgehakt ist.
+  Offene Fragen beim Arzt, ungelesene Antworten, Dringendes und Unzustellbares holen es vorher nach vorn.
+- **Kurzfragebogen schicken:** Am Anliegen geht einer der eingeschalteten Kurzfragebögen per SMS hinaus, mit „Rückgängig“. Die Antworten stehen verschlüsselt gespeichert am Anliegen, Warnzeichen oben in Rot.
+- „Patient stimmt“ bestätigt einen vermuteten Patienten mit einem Klick. Nicht mit echter SMS und nicht auf der VM geprüft.
 
 ## 0.1.0-beta.209
 

@@ -26,4 +26,4 @@ RestrictNamespaces=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/core -/var/lib/praxisherz/patienten -/var/spool/praxisherz/nachrichten/recall -/var/spool/praxisherz/arbeitsplatz/fragebogen -/var/spool/praxisherz/arbeitsplatz/tasks -/var/spool/praxisherz/arbeitsplatz/sono -/var/spool/praxisherz/arbeitsplatz/dokumente
+ReadWritePaths=/var/lib/praxisherz/core -/var/lib/praxisherz/patienten -/var/spool/praxisherz/nachrichten/recall -/var/spool/praxisherz/arbeitsplatz/fragebogen -/var/spool/praxisherz/arbeitsplatz/tasks -/var/spool/praxisherz/arbeitsplatz/sono -/var/spool/praxisherz/arbeitsplatz/dokumente -/var/spool/praxisherz/arbeitsplatz/telefon

@@ -20,6 +20,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![personal-lehrpraxis](../../docs/screenshots/personal-lehrpraxis.png)
 
+![personal-verbandbuch](../../docs/screenshots/personal-verbandbuch.png)
+
 ## Was es kann
 
 - **Team:** je Person eine Akte mit Stammdaten, Notfallkontakt, Eintritt, Probezeit, Befristung und Austritt.
@@ -51,6 +53,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Schweigepflicht und Datenschutz am Pad:** Knopf in der Personalakte (Dokumente) und bei Praktikanten; mit dem Modul Signatur wird die Erklärung am Pad unterschrieben und landet als PDF in der Akte.
 - **Praktikanten im Urlaubsplan:** zuschaltbar als eigene Zeilen (Recht „Akten pflegen“), zählen nicht zur Besetzung.
 - **Abwesenheiten für andere Module:** Dokumente und Telefon erfahren nur, wer an welchem Tag fehlt (Anmeldename, nie der Grund) – für Vertretung, Rückfragen an Ärzte und liegen gebliebene Anliegen.
+- **Verbandbuch:** Nach einem Unfall im Team (Nadelstich, Schnitt, Sturz, Spritzer ins Auge, Anderes) trägt jede Person mit Zugang ihn für sich oder jemand anderen ein: wer, wann, wo, wie, welche Verletzung,
+  was getan wurde, wer geholfen hat, Zeugen. Daneben stehen die nächsten Schritte, die Ihre Praxis je Unfallart festlegt (Einstellungen → Verbandbuch, mit Telefonnummer und Tag); offene Schritte erinnern auf der
+  Startseite, ohne zu verraten, worum es geht. Einträge liegen verschlüsselt, jede Person sieht nur ihre eigenen, alle nur mit einem eigenen Recht. Nach dem Speichern lässt sich nichts ändern, nur ergänzen (mit Name und
+  Zeit). Ausdruck als Formular; nach fünf Jahren löscht Praxisherz den Eintrag von selbst. Mitgeliefert sind nur allgemeine Schritte (Meldewege, keine medizinische Anweisung).
 - **Lehrpraxis – Anmeldung per Fragebogen:** Mit dem Modul Fragebogen (Muster „Anmeldung Lehrpraxis“) wählen Bewerber freie Wochen selbst; die Anfrage erscheint unter Team → Lehrpraxis und wird dort bestätigt.
 - **Lehrpraxis** (Team → Lehrpraxis): Blockpraktikum, Famulatur und PJ getrennt von den Personalakten planen – Kalender mit Praxisurlaub und belegten Zeiten, Höchstzahl gleichzeitig (Vorgabe 1), gesperrte Zeiträume, Zusage mit Praxisinfos per E-Mail, Bewertungsbogen und Rechnung als PDF, Archiv mit Name, Kontakt, Zeitraum und Universität. Praktikantinnen und Praktikanten stempeln nicht und stehen nicht im Dienstplan.
 - **Protokoll und Rohbuchungen:** Jeder Stempel (Kommen, Gehen, Pause) bleibt sekundengenau und unveränderlich erhalten, jede Korrektur steht mit Grund im Protokoll. Beides ist mit Prüfsummen verkettet (nachträgliche Eingriffe fallen auf), je Monat als Tabelle herunterzuladen und bleibt auch nach dem Löschen einer Akte bis zum Ende der Aufbewahrungsfrist.
@@ -112,9 +118,10 @@ Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutze
 - **Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben** (`zeiten`)
 - **Urlaub genehmigen, Abwesenheiten und Stundenkonten führen** (`urlaub`)
 - **Dienstplan schreiben, veröffentlichen und Tausch bestätigen** (`dienstplan`)
+- **Verbandbuch – alle Einträge sehen und nächste Schritte festlegen** (`verbandbuch`, nicht vorgewählt; eintragen und die eigenen Einträge sehen dürfen alle mit Zugang)
 - **Stempel-Terminal bedienen** (`terminal`, für das Konto am Rechner mit dem Chip- oder Kartenleser)
 
 ## Stand
 
 Alle vier Stufen sind gebaut (Akte und Gehalt, Zeiterfassung, Urlaub mit Stundenkonto, Dienstplan). Nicht auf echter Hardware und nicht arbeitsrechtlich geprüft.
-Nicht auf der VM geprüft, der Chip-Leser nicht mit einem echten Gerät. Die Regeln der Zeiterfassung, des Urlaubs und des Stundenkontos sind nicht rechtlich geprüft. Die Tarifzahlen sind nicht am Vertragstext geprüft; der Rechner ersetzt nicht die Abrechnung des Lohnbüros.
+Nicht auf der VM geprüft, der Chip-Leser nicht mit einem echten Gerät. Die Regeln der Zeiterfassung, des Urlaubs und des Stundenkontos sind nicht rechtlich geprüft, ebenso das Verbandbuch und seine mitgelieferten Schritte (bitte mit Betriebsarzt oder Berufsgenossenschaft abstimmen). Die Tarifzahlen sind nicht am Vertragstext geprüft; der Rechner ersetzt nicht die Abrechnung des Lohnbüros.

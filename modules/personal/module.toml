@@ -5,7 +5,7 @@
 [module]
 id = "personal"
 name = "Personal"
-version = "0.1.0-beta.75"
+version = "0.1.0-beta.76"
 core_api = "8"
 description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn, Kosten, Fortbildungen und Nachweise mit Auffrischung, Gespräche, Dokumente, Fristen. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung. Urlaub, Stundenkonto und Dienstplan."
 
@@ -64,6 +64,10 @@ id = "bewerbungen"
 label = "Personal: Stellen ausschreiben und Bewerbungen bearbeiten"
 
 [[rights]]
+id = "verbandbuch"
+label = "Personal: Verbandbuch – alle Einträge sehen und nächste Schritte festlegen"
+
+[[rights]]
 id = "terminal"
 label = "Personal: Stempel-Terminal bedienen (Rechner mit Chip-Leser)"
 
@@ -78,6 +82,10 @@ purpose = "Vertretung beim Vidieren: wer an welchem Tag abwesend ist (nur Anmeld
 [[exchange]]
 module = "telefon"
 purpose = "Rückfragen und liegen gebliebene Anliegen: wer an welchem Tag abwesend ist (nur Anmeldenamen, nie der Grund)"
+
+[[exchange]]
+module = "qm"
+purpose = "Teambesprechung: wer an welchem Tag abwesend ist (nur Anmeldenamen, nie der Grund)"
 
 # Anmeldung zur Lehrpraxis über einen Fragebogen: freie Wochen hin (freie-wochen.json, nur Montage), ausgefüllte Anmeldung zurück (anmeldung/<kennung>.json).
 [[exchange]]

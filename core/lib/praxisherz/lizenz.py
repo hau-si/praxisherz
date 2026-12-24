@@ -7,7 +7,7 @@ die Updates aus dem privaten Repository. Seine Antworten sind mit Ed25519 signie
   - Geprüft wird monatlich (spätestens alle 30 Tage, täglich versucht der Dienst es nur, wenn die letzte Prüfung älter ist oder
     die Lizenz nicht gültig war). Eine gültige Antwort gilt 31 Tage.
   - „ablauf“ in status.json ist der Zeitpunkt, ab dem die Lizenz nicht mehr als gültig zählt. 21 Tage danach (FRIST) sperrt die
-    Basis die Module außer Telefon und Fax (core/php/Lizenz.php).
+    Basis die Module außer Telefon und Dokumente (core/php/Lizenz.php).
   - Der Schlüssel liegt nur in /etc/praxisherz/lizenz/schluessel (root, 0600) und steht nie im Protokoll oder im Status.
 """
 from __future__ import annotations

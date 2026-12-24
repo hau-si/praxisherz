@@ -5,7 +5,7 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.109"
+version = "0.1.0-beta.110"
 core_api = "19"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
@@ -49,10 +49,11 @@ label = "Fragebogen: Warnzeichen als „Gesehen“ vermerken (Ärztin oder Arzt)
 id = "vorlagen"
 label = "Fragebogen: Fragebögen und Scores anlegen, ändern, importieren und exportieren"
 
-# Scores füllt der Arzt oder das Praxisteam selbst aus (Vorschlag: nur Ärztinnen und Ärzte; deshalb für die MFA nicht vorgewählt).
+# Scores und Geri-Assessment füllt das Praxisteam aus (Entscheidung des Nutzers 24.12.2026: auch die MFA; vorher nur Ärztinnen und Ärzte).
 [[rights]]
 id = "scores"
-label = "Fragebogen: Scores für Patienten ausfüllen, Verlauf sehen und in T2med ablegen"
+label = "Fragebogen: Scores und Geri-Assessment ausfüllen und in T2med ablegen"
+mfa = true
 
 [[rights]]
 id = "bewertung"
@@ -68,11 +69,16 @@ label = "Fragebogen"
 aktion = "fragebogen-scores"
 label = "Scores"
 
+# Dritter Knopf in T2med: öffnet mit dem Patienten gleich das Geri-Assessment (alles vom letzten Mal vorbelegt, ein Klick bestätigt es).
+[[starters]]
+aktion = "fragebogen-geri"
+label = "Geri-Assessment"
+
 # QR-Code auf dem Unterschriftenpad des Moduls Signatur zeigen (pad-qr/<kennung>.json; Signatur meldet ihre Pads in pads.json).
 # Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
 [[exchange]]
 module = "telefon"
-purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+purpose = "Patient aus T2med im selben Tab weitergeben, Kurzfragebögen am Anliegen (alles verschlüsselt)"
 
 [[exchange]]
 module = "sono"

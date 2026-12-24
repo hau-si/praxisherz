@@ -851,3 +851,51 @@ h3.pe-fristteil { margin: 16px 0 6px; font-size: 15px; }
 .pe-luecke-andere > summary::-webkit-details-marker { display: none; }
 .pe-luecke-andere[open] { flex: 1 1 100%; }
 .pe-luecke-andere[open] > summary { margin-bottom: 10px; }
+
+/* ---- Verbandbuch: Kacheln, Angaben links, nächste Schritte rechts; Ansehen mit Liste links ---- */
+.vb h2, .vb h3 { margin-top: 0; } .vb-frage { font-size: 20px; margin: 0 0 12px; }
+.vb-kacheln { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.vb-kacheln label.vb-kachel { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 124px; margin: 0; padding: 14px 10px; box-sizing: border-box; border: 1px solid #cad8d2; border-radius: 16px; background: #ffffff; color: #16503f; font-size: 16px; font-weight: 700; text-align: center; cursor: pointer; }
+.vb-kachel .ico { width: 30px; height: 30px; } .vb-kachel:hover { background: #f3faf7; }
+.vb-kachel input, .vb-chips input { position: absolute; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: 0; opacity: 0; }
+.vb-kacheln label.vb-kachel:has(input:checked) { background: #12695d; border-color: #12695d; color: #ffffff; }
+.vb-kachel:has(input:focus-visible), .vb-chips .vg-chip:has(input:focus-visible) { outline: 3px solid #a3d0c2; outline-offset: 2px; }
+.vb-raster { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); grid-template-rows: auto 1fr; gap: 20px; align-items: start; } .vb-raster > .card { margin: 0; padding: 24px; }
+.vb-angaben { grid-column: 1; grid-row: 1 / span 2; } .vb-raster > .vb-schritte { grid-column: 2; grid-row: 1; } .vb-frueher { grid-column: 2; grid-row: 2; }
+.vb-angaben h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 600; } .vb-angaben > label { margin-top: 18px; } .vb-angaben h2 + h3 { margin-top: 0; } .vb-angaben .actions { margin: 20px 0 0; }
+.vb-chips label.vg-chip { position: relative; display: inline-flex; align-items: center; margin: 0; padding: 7px 14px; font-size: 14px; } .vb-chips label.vg-chip:has(input:checked) { background: #12695d; color: #ffffff; }
+.vb-zeiten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 18px; } .vb-paar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 18px; align-items: start; } .vb-zeiten label, .vb-paar label { margin: 0; }
+.vb-paar label.vb-helfer-name { margin-top: 12px; } .vb-hinweis { display: flex; gap: 8px; margin: 8px 0 0; color: #5c6e69; font-size: 13px; line-height: 1.45; } .vb-hinweis .ico { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.vb-schritte { border: 1px solid #ecd28a; border-radius: 16px; background: #fff8e6; padding: 24px; } .vb-schritte h2, .vb-schritte h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 8px; font-size: 18px; } .vb-schritte :is(h2, h3) small { color: #5c6e69; font-size: 14px; font-weight: 400; } .vb-schritte h3 em { margin-left: auto; color: #886100; font-size: 14px; font-style: normal; font-weight: 700; }
+.vb-schritte ul, .vb-liste, .vb-einst ul { list-style: none; margin: 0; padding: 0; } .vb-schritte li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 0; border-bottom: 1px solid #ecd28a; } .vb-schritte li:last-child { border-bottom: 0; }
+.vb-schritt { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; margin: 0; font-weight: 400; cursor: pointer; } form.vb-schritt { cursor: default; } .vb-schritt input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: #12695d; }
+.vb-schritt strong { display: block; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; } .vb-schritt small { display: block; margin-top: 2px; color: #5c6e69; font-size: 13px; font-weight: 400; } .vb-schritt .fertig strong { color: #5c6e69; font-weight: 400; }
+.vb .vb-schritte input[type="date"] { flex: none; width: 150px; min-height: 40px; margin: 0; padding: 6px 10px; } .vb-fuss { margin: 8px 0 0; color: #5c6e69; font-size: 13px; } .vb-schritte a.ib { background: #ffffff; }
+.vb button.vb-haken { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; border: 2px solid #5c6e69; border-radius: 4px; background: #ffffff; color: #ffffff; position: relative; } .vb button.vb-haken[aria-checked="true"] { background: #12695d; border-color: #12695d; } .vb-haken .ico { width: 16px; height: 16px; } .vb-haken::after { content: ''; position: absolute; inset: -12px; }
+.vb-tag { display: flex; align-items: center; gap: 6px; margin: 0; }
+.vb-liste li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #dce5e2; } .vb-sym { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 999px; background: #e5f3ed; color: #16503f; } .vb-sym .ico { width: 18px; height: 18px; } .vb-sym.gross { width: 48px; height: 48px; } .vb-sym.gross .ico { width: 24px; height: 24px; }
+.vb-was { flex: 1; min-width: 0; } .vb-was strong { display: block; } .vb-was small { display: block; color: #5c6e69; font-size: 13px; overflow-wrap: anywhere; } .vb-frueher .vb-hinweis, .vb-spalte .vb-hinweis { margin-top: 14px; }
+.vb-spalte .vg-zeile-kopf > span.vb-wer { flex-direction: row; align-items: center; gap: 10px; } .vb-spalte .vg-zeile.aktiv .vb-sym { background: #ffffff; } .vb-spalte .tag { white-space: nowrap; }
+.vb-eintrag.card { padding: 24px; } .vb-kopf { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; } .vb-kopf > div { flex: 1; min-width: 0; } .vb-kopf h2 { margin: 0; font-size: 20px; } .vb-kopf p { margin: 2px 0 0; color: #5c6e69; overflow-wrap: anywhere; }
+.vb-daten { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; margin: 24px 0 18px; } .vb-daten .breit { grid-column: 1 / -1; } .vb-daten dt, .vb-nachtrag small { color: #5c6e69; font-size: 13px; } .vb-daten dd { margin: 4px 0 0; font-size: 15px; overflow-wrap: anywhere; }
+.vb-nachtrag { margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: #f1f5f4; } .vb-nachtrag p { margin: 4px 0 0; overflow-wrap: anywhere; }
+/* „Ergänzen“ oben springt hierher; ohne den Sprung ist das Formular nicht zu sehen */
+.vb-ergaenzen:not(:target):not(.offen) { display: none; } .vb-ergaenzen { scroll-margin-top: 12px; padding-top: 4px; border-top: 1px solid #dce5e2; }
+.vb-frist { margin-top: 18px; padding-top: 14px; border-top: 1px solid #dce5e2; } .vb-weg { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; font-size: 14px; } .vb-weg .ico { width: 18px; height: 18px; color: #12695d; }
+.vb-ezeile { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .vb-ezeile input[name="text[]"] { flex: 1 1 240px; min-width: 0; margin: 0; } .vb-ezeile input[name="nummer[]"] { flex: 0 1 180px; min-width: 0; margin: 0; } .vb-ezeile select { flex: none; width: auto; margin: 0; }
+/* Erst nach der Wahl der Unfallart: Angaben und genau ihre Schritte. Browser ohne :has() zeigen alles. */
+@supports selector(:has(a)) {
+  .vb-form:not(:has(input[name="art"]:checked)) .vb-angaben, .vb-raster > .vb-schritte, label.vb-wem-name, label.vb-ort-name, label.vb-helfer-name { display: none; }
+  .vb-form:has(input[value="nadel"]:checked) .vb-nur-nadel, .vb-form:has(input[value="schnitt"]:checked) .vb-nur-schnitt, .vb-form:has(input[value="sturz"]:checked) .vb-nur-sturz, .vb-form:has(input[value="auge"]:checked) .vb-nur-auge, .vb-form:has(input[value="anderes"]:checked) .vb-nur-anderes { display: block; }
+  .vb-form:has(input[name="wem"][value="-"]:checked) label.vb-wem-name, .vb-form:has(input[name="ort"][value="-"]:checked) label.vb-ort-name, .vb-form:has(select[name="helfer"] option[value="-"]:checked) label.vb-helfer-name { display: block; }
+  .vb-form:not(:has(input[name="art"]:checked)) .vb-raster { grid-template-columns: minmax(0, 1fr); } .vb-form:not(:has(input[name="art"]:checked)) .vb-frueher { grid-column: 1; grid-row: 1; }
+}
+@media (max-width: 1000px) {
+  .vb-raster { display: flex; flex-direction: column; align-items: stretch; } .vb-raster > .vb-schritte { order: -1; } .vb-ansehen > .vb-eintrag { order: -1; }
+}
+@media (max-width: 760px) {
+  .vb-kacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .vb-kacheln label.vb-kachel { min-height: 92px; gap: 8px; } .vb-kachel:last-child { grid-column: 1 / -1; } .vb-kacheln label.vb-kachel:last-child { flex-direction: row; min-height: 56px; }
+  .vb-raster { gap: 14px; } .vb-raster > .card, .vb-schritte, .vb-eintrag.card { padding: 16px; } .vb-paar, .vb-daten { grid-template-columns: minmax(0, 1fr); } .vb-zeiten { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vb-zeiten label:first-child { grid-column: 1 / -1; }
+  main .vb .vb-chips { flex-wrap: wrap; overflow: visible; } main .vb .vb-chips label.vg-chip { min-height: 42px; padding: 8px 14px; font-size: 14px; } .vb-angaben .actions { display: flex; gap: 10px; } .vb-angaben .actions .primary { flex: 1; }
+  .vb-schritte li { flex-wrap: wrap; } .vb-schritt { flex: 1 1 60%; } .vb-schritte li > input[type="date"], .vb-tag { margin-left: 34px !important; } .vb-kopf { flex-wrap: wrap; } .vb-kopf > div { flex: 1 1 70%; } .vb-ezeile { flex-wrap: wrap; padding: 8px 0; border-top: 1px solid #e3ebe8; } .vb-ezeile input[name="text[]"] { flex-basis: calc(100% - 48px); }
+}

@@ -51,10 +51,12 @@ final class Uebersicht {
         $zeit = self::zeit($v);
         $woher = ['anruf' => 'Anrufbeantworter', 'email' => 'E-Mail', 'sms' => 'SMS', 'homepage' => 'Online-Anfrage', 'hand' => '', 'aufgelegt' => 'niemanden erreicht'][Vorgaenge::herkunft((string)$v['id'])] ?? '';
         $aufgabe = ($v['daten']['aufgabe'] ?? false) === true;
-        $wv = is_array($s['wv'] ?? null) ? $s['wv'] : null;
+        $liste = Kontaktliste::wartet($s);
+        $wv = !$liste && is_array($s['wv'] ?? null) ? $s['wv'] : null;
         [$stand, $stufe, $wer] = match (true) {
             $s['status'] === 'ruecksprache' => ['beim Arzt', 'info', 'bei ' . (string)($s['rs']['an_name'] ?? '')],
             is_array($s['antwort'] ?? null) && !($s['antwort']['gesehen'] ?? false) => ['Antwort da', 'warn', 'bei ' . $s['name']],
+            $liste => ['auf der Liste', '', ''],
             $wv !== null && $wv['tag'] < Wiedervorlage::heute() => ['überfällig', 'warn', ''],
             $wv !== null => [($wv['tag'] === Wiedervorlage::heute() ? 'bis ' : 'am ') . preg_replace('/^(?:am )/', '', Wiedervorlage::tagText((string)$wv['tag'])), $wv['tag'] === Wiedervorlage::heute() ? 'warn' : '', ''],
             $s['status'] === 'bearbeitung' => ['in Arbeit', 'warn', 'bei ' . $s['name']],

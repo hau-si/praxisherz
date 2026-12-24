@@ -389,6 +389,47 @@ class Ersatz(unittest.TestCase):
         ki.nachsehen(self.v, cfg, time.time() + 2000)                  # nichts gestört: keine Anfrage
         self.assertEqual(len(self.gefragt), n + 2)
 
+    def test_ablehnung_wird_nachgeprueft(self):
+        """Meldung des Nutzers 24.12.2026: Nach einer Ablehnung (kein Ausfall) blieb „Fehler“ stehen, obwohl die KI wieder ging."""
+        self.konfig()
+        cfg = json.loads((self.t / 'ki.json').read_text())
+        stand = lambda: json.loads((self.t / 'state/stand.json').read_text()).get(A['id'])      # noqa: E731
+        self.aus = set()
+        ki.NAECHSTE.clear()
+        jetzt = time.time()
+        ki.stand_merken(A['id'], False, 'Modell fehlt', now=jetzt, art='text')
+        self.antwort['A'] = 400
+        n = len(self.gefragt)
+        ki.nachsehen(self.v, cfg, jetzt + 30)
+        self.assertEqual(len(self.gefragt), n)                         # erst nach einer Minute
+        ki.nachsehen(self.v, cfg, jetzt + 90)
+        self.assertGreater(len(self.gefragt), n)
+        self.assertEqual((stand()['ok'], stand()['seit']), (False, int(jetzt)))
+        self.antwort['A'] = 200
+        n = len(self.gefragt)
+        ki.nachsehen(self.v, cfg, jetzt + 200)                         # nicht dauernd fragen
+        self.assertEqual(len(self.gefragt), n)
+        ki.nachsehen(self.v, cfg, jetzt + 90 + ki.NACHPRUEFEN)
+        self.assertTrue(stand()['ok'])
+        ki.stand_merken(A['id'], False, 'Modell fehlt', now=jetzt, art='text')
+        self.antwort['A'] = 400
+        ki.nachsehen(self.v, cfg, jetzt + 5000)
+        self.antwort['A'] = 200
+        cfg['anbieter'][0]['modell'] = 'anderes'                       # Einstellung geändert: gleich nachsehen
+        ki.nachsehen(self.v, cfg, jetzt + 5070)
+        self.assertTrue(stand()['ok'])
+
+    def test_planmaessig_aus_ist_kein_fehler(self):
+        self.konfig(a={'zeiten': 'praxis', 'vorlauf': 0}, zeiten=Z)
+        cfg = json.loads((self.t / 'ki.json').read_text())
+        nachts = datetime(2026, 12, 22, 23, 0, tzinfo=ki_zeiten.ZONE).timestamp()
+        ki.stand_merken(A['id'], False, 'Der KI-Dienst lehnt den Zugang ab', now=nachts - 9000)
+        ki.nachsehen(self.v, cfg, nachts)
+        self.assertIn(A['id'], json.loads((self.t / 'state/stand.json').read_text()))
+        ki.stand_merken(A['id'], False, 'nicht erreichbar', now=nachts - 8000, grund='aus')
+        ki.nachsehen(self.v, cfg, nachts)
+        self.assertNotIn(A['id'], json.loads((self.t / 'state/stand.json').read_text()))
+
     def test_praxisbeginn_ohne_pause_aus_der_nacht(self):
         self.konfig(a={'zeiten': 'praxis', 'vorlauf': 0, 'ersatz_nach': 2}, zeiten=Z)
         def um(h, m, s=0):

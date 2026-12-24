@@ -333,7 +333,7 @@ check(str_contains($p->body, 'data-ph-oeffnet="') && str_contains($p->body, '600
 check(str_contains($p->body, 'href="/verwaltung/patienten?id=' . $mia . '&amp;ansicht=uebersicht"'), 'Liste führt zur Übersicht');
 $u = $b->get('/verwaltung/patienten?id=' . $mia . '&ansicht=uebersicht');
 check($u->status === 200 && str_contains($u->body, 'data-ph-uebersicht="' . $mia . '"') && str_contains($u->body, 'Noch offen') && str_contains($u->body, 'Notiz oder Aufgabe') && str_contains($u->body, 'Zuletzt') && str_contains($u->body, 'href="/verwaltung/patienten?id=' . $mia . '"')
-    && str_contains($u->body, 'data-pk-ohne="offen notiz uebersicht"') && !str_contains($u->body, 'class="vz-zeile') && !str_contains($u->body, 'data-unsicher'), 'Übersicht: ' . $u->status);
+    && str_contains($u->body, 'data-pk-ohne="offen notiz uebersicht liste"') && !str_contains($u->body, 'class="vz-zeile') && !str_contains($u->body, 'data-unsicher'), 'Übersicht: ' . $u->status);
 check(!preg_match('#(?:href|action)="[^"]*(?:Mia|Muster|6001|2003)#', $u->body), 'keine Patientendaten in Adressen');
 check($b->get('/verwaltung/patienten?id=99999999&ansicht=uebersicht')->status === 404, 'unbekannter Eintrag');
 $fest = Verzeichnis::speichern(0, ['name' => 'Labor Beispiel', 'telefon' => '030 5550199'], 'fest', 'Test');
@@ -865,4 +865,23 @@ check($gdtM(['email' => 'anders@example.org', 'handy' => '0171 5550999', 'telefo
 Verzeichnis::speichern((int)$ge['rid'], ['nummer' => '991001', 'vorname' => 'Greta', 'nachname' => 'Ergänzt', 'geburt' => '06.06.1966', 'email' => '', 'handy' => '0171 5550111', 'tel' => ['030 5550112']], 'patient', 'Test');
 check($gdtM(['email' => 'greta@example.org']) === 'gleich' && Verzeichnis::nachPatientennummer('991001')['email'] === '', 'von Hand geleert bleibt leer');
 check(Verzeichnis::melden(['format' => 1, 'patient' => ['vorname' => 'Neo', 'nachname' => 'Leer', 'geburtsdatum' => '1977-07-07'], 'anlegen' => true, 'nur_nummer' => true, 'nur_neu' => true], 'sono') === 'nummer', 'ohne Nummer nie');
+// ---- Knopf „Geri-Assessment“ in der Übersicht: nur mit Modul Fragebogen und dem Recht auf die Scores -----------------------------
+$env = new Env();
+$manifest = json_decode((string)shell_exec(escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__, 2) . '/modules')), true);
+$env->modules = Praxisherz\Core\Modules::fromArray(array_values(array_filter($manifest['modules'], static fn(array $m): bool => $m['module']['id'] === 'fragebogen')));
+$env->users = new Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
+$env->auth = new Praxisherz\Core\Auth($env->db, $env->users, $env->audit, '192.0.2.10');
+[$gid] = $env->user('gerda');
+$env->users->setRoles($gid, ['MFA']);
+Verzeichnis::$nurLesen = false;
+$otto = Verzeichnis::speichern(0, ['vorname' => 'Otto', 'nachname' => 'Beispiel', 'geburt' => '03.03.1938', 'nummer' => '6100'], 'patient', 'Test');
+$b = new Browser($env);
+$b->post('/anmelden', ['login' => 'gerda', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+$geri = static fn(): string => $b->get('/verwaltung/patienten?id=' . $otto . '&ansicht=uebersicht')->body;
+$env->db->query("INSERT INTO user_overrides (user_id, perm, allow) VALUES (?, 'fragebogen:scores', 0)", [$gid]);
+$ohne = $geri();
+check(str_contains($ohne, 'data-ph-uebersicht') && !str_contains($ohne, 'Geri-Assessment'), 'ohne Recht auf die Scores kein Knopf');
+$env->db->query("DELETE FROM user_overrides WHERE user_id = ? AND perm = 'fragebogen:scores'", [$gid]);   // die MFA hat das Recht aus der Vorlage
+check(str_contains($geri(), 'href="/fragebogen/scores?geri=1"') && str_contains($geri(), 'data-ph-oeffnet='), 'MFA ohne Einzeländerung: ein Klick ins Geri-Assessment, der Patient steht im Tab');
+
 echo "patienten ok\n";

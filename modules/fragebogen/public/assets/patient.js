@@ -276,6 +276,22 @@
     es: ['Contacto y consentimientos', 'Sí, acepto todo', 'Para ello necesitamos su correo electrónico. Indíquelo arriba o elija otra opción abajo.', 'Para ello necesitamos su número de móvil. Indíquelo arriba o elija otra opción abajo.']
   };
   Object.keys(KONTAKTWOERTER).forEach(function (c) { KONTAKTFOLGE.forEach(function (k, i) { WOERTER[c][k] = KONTAKTWOERTER[c][i]; }); });
+  // Stopp-Hinweis gleich nach dem Antippen eines Warnzeichens (Baustein-Feld stopp, Warnzeichen::stopp im Praxisserver); am Tablet der Praxis ohne Anruf-Knopf
+  var STOPPFOLGE = 'st_112 st_112_knopf st_heute st_heute_knopf st_tablet'.split(' ');
+  var STOPPWOERTER = {
+    de: ['Bitte nicht weiter ausfüllen. Rufen Sie jetzt 112 an.', '112 anrufen', 'Bitte rufen Sie noch heute in der Praxis an. Außerhalb der Sprechzeit: 116117.', '116117 anrufen', 'Bitte sagen Sie sofort dem Praxisteam Bescheid.'],
+    en: ['Please stop filling in this form. Call 112 now.', 'Call 112', 'Please call the practice today. Outside opening hours: 116117.', 'Call 116117', 'Please tell the practice team immediately.'],
+    tr: ['Lütfen formu doldurmayı bırakın. Hemen 112’yi arayın.', '112’yi ara', 'Lütfen bugün muayenehaneyi arayın. Çalışma saatleri dışında: 116117.', '116117’yi ara', 'Lütfen hemen muayenehane ekibine haber verin.'],
+    ar: ['يرجى التوقف عن تعبئة الاستبيان. اتصل الآن بالرقم 112.', 'اتصل بالرقم 112', 'يرجى الاتصال بالعيادة اليوم. خارج أوقات الدوام: 116117.', 'اتصل بالرقم 116117', 'يرجى إبلاغ فريق العيادة فورًا.'],
+    ru: ['Пожалуйста, не заполняйте дальше. Позвоните сейчас по номеру 112.', 'Позвонить 112', 'Пожалуйста, позвоните в практику сегодня. В нерабочее время: 116117.', 'Позвонить 116117', 'Пожалуйста, сразу сообщите сотрудникам практики.'],
+    uk: ['Будь ласка, не заповнюйте далі. Зателефонуйте зараз за номером 112.', 'Зателефонувати 112', 'Будь ласка, зателефонуйте до практики сьогодні. У неробочий час: 116117.', 'Зателефонувати 116117', 'Будь ласка, одразу повідомте працівників практики.'],
+    pl: ['Proszę nie wypełniać dalej. Proszę teraz zadzwonić pod numer 112.', 'Zadzwoń: 112', 'Proszę zadzwonić do gabinetu jeszcze dzisiaj. Poza godzinami przyjęć: 116117.', 'Zadzwoń: 116117', 'Proszę natychmiast powiadomić personel gabinetu.'],
+    ro: ['Vă rugăm să nu completați mai departe. Sunați acum la 112.', 'Sunați la 112', 'Vă rugăm să sunați astăzi la cabinet. În afara programului: 116117.', 'Sunați la 116117', 'Vă rugăm să anunțați imediat personalul cabinetului.'],
+    fr: ['Veuillez ne pas continuer à remplir. Appelez maintenant le 112.', 'Appeler le 112', 'Veuillez appeler le cabinet aujourd’hui. En dehors des heures d’ouverture : 116117.', 'Appeler le 116117', 'Veuillez prévenir immédiatement l’équipe du cabinet.'],
+    it: ['Non continui a compilare. Chiami subito il 112.', 'Chiama il 112', 'Chiami lo studio oggi stesso. Fuori dall’orario di apertura: 116117.', 'Chiama il 116117', 'Avvisi subito il personale dello studio.'],
+    es: ['No siga rellenando. Llame ahora al 112.', 'Llamar al 112', 'Llame hoy mismo a la consulta. Fuera del horario de atención: 116117.', 'Llamar al 116117', 'Avise de inmediato al equipo de la consulta.']
+  };
+  Object.keys(STOPPWOERTER).forEach(function (c) { STOPPFOLGE.forEach(function (k, i) { WOERTER[c][k] = STOPPWOERTER[c][i]; }); });
   /** Bogen mit anrede = 'du' (Anmeldung zur Lehrpraxis): deutsche Bedienwörter in Du-Form; was hier fehlt, enthält keine Anrede. */
   var DUWOERTER = {
     geb: 'Zur Sicherheit: dein Geburtsdatum', geb_fehlt: 'Bitte dein Geburtsdatum eingeben.', schloss: 'Deine Angaben werden auf diesem Gerät verschlüsselt. Nur die Praxis kann sie lesen.',
@@ -286,7 +302,8 @@
     s_schon: 'Warst du schon einmal bei uns in Behandlung?', s_wer: 'Wer bist du?', s_angaben: 'Deine Angaben',
     s_hinweis: 'Füllst du den Bogen für jemand anderen aus, zum Beispiel für dein Kind? Dann bitte dessen Angaben.', s_vers: 'Wie bist du versichert?',
     b_hinweis: 'Stimmt das noch? Dann tippe einfach auf „{w}“.', k_mail: 'Dafür brauchen wir deine E-Mail-Adresse. Bitte oben eintragen oder unten anders wählen.',
-    k_tel: 'Dafür brauchen wir deine Handynummer. Bitte oben eintragen oder unten anders wählen.'
+    k_tel: 'Dafür brauchen wir deine Handynummer. Bitte oben eintragen oder unten anders wählen.',
+    st_112: 'Bitte nicht weiter ausfüllen. Ruf jetzt 112 an.', st_heute: 'Bitte ruf noch heute in der Praxis an. Außerhalb der Sprechzeit: 116117.', st_tablet: 'Bitte sag sofort dem Praxisteam Bescheid.'
   };
   var DU = false;
   function anredeSetzen(bogen) { DU = !!bogen && bogen.anrede === 'du'; }
@@ -670,6 +687,23 @@
     return false;
   }
 
+  /** Löst diese Antwort den Stopp-Hinweis aus? '112' | 'heute' | '' */
+  function stoppArt(b, w) {
+    if (!b || !b.stopp || !Array.isArray(b.stopp.bei) || (b.stopp.art !== '112' && b.stopp.art !== 'heute')) return '';
+    return (Array.isArray(w) ? w : [w]).some(function (x) { return b.stopp.bei.indexOf(x) >= 0; }) ? b.stopp.art : '';
+  }
+  /** Der dringendste Hinweis zu allen Antworten (Übersicht und letzte Seite). */
+  function stoppGesamt(bogen, antworten, offen) {
+    var a = folge(bogen, antworten, offen).map(function (b) { return stoppArt(b, antworten[b.id]); });
+    return a.indexOf('112') >= 0 ? '112' : (a.indexOf('heute') >= 0 ? 'heute' : '');
+  }
+  /** Mehrfachauswahl nach einem Tipp auf x: „Nichts davon“ (allein) wählt die anderen ab, jede andere Antwort wählt „Nichts davon“ ab. */
+  function mehrfachTipp(b, gewaehlt, x) {
+    var allein = function (i) { return !!((b.optionen || [])[i] || {}).allein; };
+    if (gewaehlt.indexOf(x) >= 0) return gewaehlt.filter(function (i) { return i !== x; });
+    return (allein(x) ? [] : gewaehlt.filter(function (i) { return !allein(i); })).concat([x]);
+  }
+
   /** Fehlertext oder '' für die Antwort auf einen Baustein. */
   function pruefen(b, w) {
     if (b.typ === 'info') return '';
@@ -1002,7 +1036,7 @@
       var ruhe = null;
       var wecken = function () {
         clearTimeout(ruhe);
-        ruhe = setTimeout(function () { tabletZurueck(tablet); }, z.fertig ? (z.angebot ? 20000 : 8000) : 180000);
+        ruhe = setTimeout(function () { tabletZurueck(tablet); }, z.fertig ? (z.halt ? 60000 : z.angebot ? 20000 : 8000) : 180000);
       };
       ['pointerdown', 'keydown', 'input'].forEach(function (n) { document.addEventListener(n, wecken, true); });
       wecken();
@@ -1557,6 +1591,30 @@
       } else if (meldung) zeigen(fehlerId, meldung);
     }
 
+    function stoppKasten(art) {
+      var k = el('div', 'stopp'), nr = art === '112' ? '112' : '116117';
+      k.setAttribute('role', 'alert');
+      k.appendChild(el('p', '', tablet ? t('st_tablet') : t('st_' + art)));
+      if (!tablet) { var a = el('a', '', t('st_' + art + '_knopf')); a.href = 'tel:' + nr; k.appendChild(a); }
+      return k;
+    }
+    /** Platz für den Hinweis hinter den Antworten; die Funktion zeigt den passenden zur Antwort w und liefert, ob einer dasteht. */
+    function stoppPlatz(b, seite) {
+      var p = el('div', 'stopp-platz'), da = '';
+      if (b.stopp) seite.appendChild(p);
+      return function (w, still) {
+        var art = stoppArt(b, w);
+        if (art !== da) {
+          p.textContent = '';
+          if (art) p.appendChild(stoppKasten(art));
+          da = art;
+          var leiste = main.querySelector('.unten'), tief = art && leiste ? p.getBoundingClientRect().bottom + 12 - leiste.getBoundingClientRect().top : 0;
+          if (tief > 0 && !still) window.scrollBy({top: tief, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+        }
+        return art !== '';
+      };
+    }
+
     /** Große Felder nebeneinander (am Handy ab sieben Stufen zweizeilig); die Texte der beiden Enden stehen darunter. gewaehlt(n) nach jedem Tipp. */
     function skalaFeld(b, bg, wert, platz, gewaehlt) {
       var smin = typeof b.min === 'number' ? b.min : 0, smax = typeof b.max === 'number' ? b.max : 5;
@@ -1662,11 +1720,12 @@
           k.appendChild(el('span', '', o[1]));
           k.addEventListener('click', function () {
             var da = gewaehlt.indexOf(o[0]) >= 0;
-            if (mehr) gewaehlt = da ? gewaehlt.filter(function (x) { return x !== o[0]; }) : gewaehlt.concat([o[0]]);
+            if (mehr) gewaehlt = mehrfachTipp(b, gewaehlt, o[0]);
             else gewaehlt = da && !b.pflicht ? [] : [o[0]];        // noch einmal angetippt: keine Angabe
             zeigen();
             zeile.meld.hidden = true;
-            if (o[0] === '+' && !feld.hidden) { nachsehen(); feld.focus(); } else if (mehr || !gewaehlt.length) nachsehen(); else naechste(b);
+            var halt = stopp(gewaehlt);
+            if (o[0] === '+' && !feld.hidden) { nachsehen(); feld.focus(); } else if (mehr || halt || !gewaehlt.length) nachsehen(); else naechste(b);
           });
           knoepfe.push(k); g.appendChild(k);
         });
@@ -1677,6 +1736,8 @@
           if (eigen !== undefined) feld.value = eigen;
           reihe.appendChild(feld);
         }
+        var stopp = stoppPlatz(b, reihe);
+        stopp(gewaehlt, true);
         zeigen();
         zeile.ohneText = function () { return !!feld && gewaehlt.indexOf('+') >= 0 && feld.value.trim() === ''; };
         return function () {
@@ -1851,7 +1912,8 @@
             if (sonstFeld) sonstFeld.hidden = true;
             liste.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
             k.setAttribute('aria-pressed', 'true');
-            setTimeout(function () { if (!eigenAn) einmalWeiter(); }, 220);
+            if (stopp(o.w)) { fuss.querySelector('.haupt').textContent = t('weiter'); return; }      // nicht von selbst weiter: Der Hinweis soll gelesen werden
+            setTimeout(function () { if (!eigenAn && stoppArt(b, z.antworten[b.id]) === '') einmalWeiter(); }, 220);
           });
           liste.appendChild(k);
         });
@@ -1860,6 +1922,7 @@
             liste.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
             k.setAttribute('aria-pressed', 'true');
             eigenAn = true;
+            stopp(undefined);
           });
           if (eigenAn) sonstFeld.value = wert;
           lesen = function () {
@@ -1871,26 +1934,35 @@
         }
         if (b.typ === 'janein') liste.classList.add('reihe');
         s.appendChild(liste);
+        var stopp = stoppPlatz(b, s);
+        stopp(eigenAn ? undefined : wert, true);
       } else if (b.typ === 'mehrfach') {
         var gewaehlt = Array.isArray(wert) ? wert.slice() : [];
-        var ml = el('div', 'wahl');
+        var ml = el('div', 'wahl'), mehrKnoepfe = [];
         (b.optionen || []).forEach(function (o, i) {
           var k = el('button', 'option mehr', optText(bg, b, i));
           k.type = 'button';
           k.setAttribute('aria-pressed', String(gewaehlt.indexOf(i) >= 0));
           k.addEventListener('click', function () {
-            var p = gewaehlt.indexOf(i);
-            if (p >= 0) gewaehlt.splice(p, 1); else gewaehlt.push(i);
-            gewaehlt.sort(function (a, c) { return a - c; });
-            k.setAttribute('aria-pressed', String(p < 0));
+            gewaehlt = mehrfachTipp(b, gewaehlt, i).sort(function (a, c) { return a - c; });
+            mehrKnoepfe.forEach(function (x, n) { x.setAttribute('aria-pressed', String(gewaehlt.indexOf(n) >= 0)); });
+            if (mehrEigen && o.allein && gewaehlt.indexOf(i) >= 0) { mehrEigen.setAttribute('aria-pressed', 'false'); sonstFeld.hidden = true; }
+            stopp(gewaehlt);
           });
+          mehrKnoepfe.push(k);
           ml.appendChild(k);
         });
         var eigen = gewaehlt.filter(function (x) { return typeof x === 'string'; })[0];
         gewaehlt = gewaehlt.filter(function (x) { return typeof x === 'number'; });
-        var mehrEigen = b.sonstiges ? sonstKnopf(eigen !== undefined, ml, true, function (k) { k.setAttribute('aria-pressed', String(k.getAttribute('aria-pressed') !== 'true')); }) : null;
+        var mehrEigen = b.sonstiges ? sonstKnopf(eigen !== undefined, ml, true, function (k) {
+          k.setAttribute('aria-pressed', String(k.getAttribute('aria-pressed') !== 'true'));
+          gewaehlt = gewaehlt.filter(function (x) { return !b.optionen[x].allein; });
+          mehrKnoepfe.forEach(function (x, n) { x.setAttribute('aria-pressed', String(gewaehlt.indexOf(n) >= 0)); });
+        }) : null;
         if (mehrEigen && eigen !== undefined) sonstFeld.value = eigen;
         s.appendChild(ml);
+        var stopp = stoppPlatz(b, s);
+        stopp(gewaehlt, true);
         lesen = function () {
           var aus = gewaehlt.slice();
           if (mehrEigen && mehrEigen.getAttribute('aria-pressed') === 'true') {
@@ -1996,6 +2068,8 @@
       leeren();
       kopf(titel(), t('fast'), 1);
       var s = el('section', 'inhalt');
+      var halt = stoppGesamt(z.daten.bogen, z.antworten, z.offen);
+      if (halt) s.appendChild(stoppKasten(halt));
       s.appendChild(el('h2', '', t('pruefen')));
       var dl = el('ol', 'pruef');
       if (fest) {
@@ -2065,6 +2139,9 @@
       var s = el('section', 'inhalt fertig');
       s.appendChild(el('h2', '', t('danke')));
       s.appendChild(el('p', 'text', tablet ? 'Ihre Angaben sind verschlüsselt bei der Praxis angekommen. Bitte legen Sie das Tablet zurück.' : t('danke_text')));
+      var halt = stoppGesamt(z.daten.bogen, z.antworten, z.offen);
+      if (halt) s.insertBefore(stoppKasten(halt), s.firstChild);
+      z.halt = halt !== '';
       // Anonyme Bewertung anbieten: eigene Seite ohne Kennung; der Abdruck des Schlüssels steht wie im Aushang hinter „#“. Nichts vom Bogen geht mit.
       var bw = z.daten.bogen && z.daten.bogen.bewertung;
       if (bw && tablet && tablet.bewertung) bw = tablet.bewertung;      // das Tablet kennt den Abdruck schon von der Praxis
@@ -2141,7 +2218,7 @@
 
   if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {t: t, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
+    module.exports = {t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {

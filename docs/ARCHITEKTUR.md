@@ -49,7 +49,7 @@ praxisherz/
     dokumente/          Posteingang (Scan, Fax, Hochladen) und Fax senden über die Leitung des Moduls Telefon
     qm/                 Qualitätsmanagement
     tasks/              Aufgabenlisten je Arbeitsplatz und Funktion, Team-Tafel, Gerätebuch, Bestellung, Vorrat
-    personal/           Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Fristen, Zeiterfassung, Urlaub, Stundenkonto, Dienstplan
+    personal/           Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Fristen, Zeiterfassung, Urlaub, Stundenkonto, Dienstplan, Verbandbuch
     homepage/           Mitteilungen auf die WordPress-Homepage (mit Plugin „Praxisherz-Hinweise“), Online-Anfrage
     beispiel/           Vorlage für neue Module
   briefkasten/          Briefkasten für Fragebögen (PHP, eigene Subdomain der Praxis, kein Teil des Praxisservers)
@@ -180,6 +180,10 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   Verzeichnis. Kein Modul liest die Datei: Der Knopf an der Patientenkarte schickt Grund und Vorgang an die Basis, an das Modul Aufgaben geht nur eine Zahl. In Adressen,
   Protokoll und auf der Startseite steht nie ein Name. „Karte öffnen“ gibt erst nach dem Tipp und nur die Adresse an den Kartendienst. Erledigtes löscht der Dienst
   `praxisherz-recall` einmal am Tag nach der eingestellten Frist (Vorgabe 90 Tage).
+- **Liste „Für den nächsten Kontakt“ der Basis** (Patientenkarte, Übersicht, Hausbesuch; Recht „Patienten“, MFA): eigene Datei `/var/lib/praxisherz/core/kontaktliste.sqlite` (0600, nur ph-core, in der
+  Sicherung), der Patient nur als Nummer seines Eintrags. Kein Modul liest die Datei: Der Knopf an der Patientenkarte schickt Text und Vorgang an die Basis, Telefon und Dokumente bekommen nur Kennung und Stand
+  ihrer eigenen Vorgänge. In Adressen, Protokoll und auf der Startseite steht nie ein Name oder Text. Wird der Patient gelöscht, gehen seine Punkte mit; Abgehaktes löscht der Dienst `praxisherz-recall` nach der
+  eingestellten Frist (Vorgabe 90 Tage), Gelöschtes nach einem Tag.
 
 ## Zugang, Zertifikat und Drucken
 
@@ -200,6 +204,26 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
     Zertifikat gefragt werden. Neu anmelden (Paket erneut ausführen) löscht den Eintrag. Port 8444 öffnet die Firewall für dieselben
     Netze wie 443.
   - Die CA ist Teil der Sicherung.
+- **Notfallruf an alle PCs** (`core/php/Notruf.php`, `NotrufSeite.php`; Einrichtung → Arbeitsplätze → Notfallruf, Vorgabe aus, einschalten erst nach
+  einem Probealarm). Er ersetzt nicht den Notruf 112 und steht so auch überall.
+  - **Weg:** Der Ruf steht in der Datenbank (`notrufe`, `notruf_geraete`, `notruf_kommt`). Jede Änderung schreibt einen neuen Zufallswert in die Datei
+    `/run/praxisherz/core/notruf/<32 Hex>`. nginx liefert sie ohne Anmeldung, PHP und Datenbank aus (`/notruf-stand/…`); sie sagt nur „es hat sich etwas
+    geändert“. Offene Seiten fragen sie alle 1,5 Sekunden aus einem eigenen Arbeiter (`notruf-takt.js`, damit verdeckte Tabs nicht gebremst werden) und
+    holen erst dann die Lage (`GET /notruf`, mit Sitzung). Fehlt die Datei, antwortet die Basis und legt sie neu an.
+  - **Agent:** Die Lage kommt mit seiner Abfrage alle 2 Sekunden (`/agent/abholen`, Feld `notruf`). Das Symbol zeigt Fenster und Ton auch ohne Browser, über
+    anderen Programmen und über dem Sichtschutz. Seine Aufträge gehen an `POST /starter-notruf` (Starter-Schlüssel und Adresse des PCs, Fehlversuche gebremst).
+    Aufbau und Texte der Fenster stehen nur in `notruf.go`; Windows, Linux und macOS zeichnen sie. Zeigt der Agent einen Ruf, schweigt der Browser dieses PCs.
+    Bekommt der Dienst länger als 5 Sekunden keine Antwort (Pause nach einem Ausfall, neues Programm, Drucker), fragt eine eigene Wache die Lage direkt ab.
+  - **„Erreicht“** heißt gesehen oder gehört: Ein verborgener Tab zählt nur mit laufendem Ton, ein leiser Ruf nie an einem gesperrten Bildschirm. Es gilt immer
+    die jüngste Antwort und die Zeit des Servers. Endet ein leiser Ruf, erscheint am rufenden PC kein Satz.
+  - **Sichtschutz:** Oben rechts stehen „Notfall“ und „Leise“ (`schutz_ruf.go`), sobald der Notfallruf eingeschaltet und der Raum bekannt ist. Sie brauchen weder
+    Karte noch Anmeldung, lösen erst nach einer Sekunde Halten aus und nehmen denselben Weg wie das Menü am Symbol. Der Sichtschutz bleibt dabei zu; die
+    Fenster eines Rufs liegen darüber. Ist Windows selbst gesperrt (Win+L), kommt nur der Ton an, und von diesem PC lässt sich nicht rufen.
+  - **Grenzen:** Rufen darf jede angemeldete Person (eigene Marke gegen CSRF). Ab dem vierten Ruf in zehn Minuten fragt Praxisherz einmal nach (nie bei „Leise“), gesperrt wird
+    nie. Ein Ruf endet nach 15 Minuten von selbst. PCs, an denen niemand angemeldet ist, erreicht er nicht; bei gesperrtem Bildschirm kommt nur der Ton an;
+    Handys nur, solange die Seite offen und angemeldet und der Bildschirm an ist. „Leise“ zeigt an PCs im selben Raum nichts; Handys und PCs ohne Agent kennen
+    ihren Raum nicht und zeigen ihn dort doch.
+  - **Protokoll:** wann, Art, Raum, wer rief, wer kam, wie es endete – 30 Tage, nur für Admins, nie Angaben zu Patienten.
 - **Drucken:** CUPS und Samba installiert und konfiguriert die Basis aus festen Vorlagen. Samba nur als Druckserver,
   nur SMB 3, ohne Dateifreigaben. Warteschlangen legt nur ein root-Dienst der Basis an; kein Modul ist in der Gruppe `lpadmin`.
   Module drucken mit `lp` und melden virtuelle Drucker über `[[printers]]` an.

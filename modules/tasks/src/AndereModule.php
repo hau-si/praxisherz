@@ -13,6 +13,8 @@ namespace PraxisherzTasks;
 final class AndereModule {
     /** Modul-ID => [Titel, Austauschordner, Link] */
     public const MODULE = ['telefon' => ['Telefon', 'telefon_tasks', '/telefon/'], 'dokumente' => ['Dokumente', 'dokumente_tasks', '/dokumente/aufgaben'], 'qm' => ['QM', 'qm_tasks', '/qm/']];
+    /** Eigener Link je Art, wo die Seite des Moduls nicht passt: „Modul|Art“ => Link */
+    private const LINKS = ['qm|aufgabe' => '/qm/besprechung#aufgaben'];
     /** Art => [Einzahl, Mehrzahl] */
     public const ARTEN = ['wiedervorlage' => ['Wiedervorlage', 'Wiedervorlagen'], 'aufgabe' => ['Aufgabe', 'Aufgaben'], 'lesen' => ['Dokument zu lesen', 'Dokumente zu lesen']];
     public const MAX_EINTRAEGE = 2000;
@@ -69,7 +71,7 @@ final class AndereModule {
             foreach ($summe as $key => $n) {
                 [$art, $ziel] = explode('|', $key, 2);
                 $fuerText = match (true) { $ziel === 'mich' => 'für Sie', $ziel === 'alle' => 'für alle', default => 'für ' . ($namen[(int)substr($ziel, 2)] ?? 'Ihren Arbeitsplatz') };
-                $out[] = ['modul' => $m, 'titel' => $titel, 'link' => $link, 'n' => $n, 'text' => $n . ' ' . self::ARTEN[$art][$n === 1 ? 0 : 1], 'fuer' => $fuerText];
+                $out[] = ['modul' => $m, 'titel' => $titel, 'link' => self::LINKS[$m . '|' . $art] ?? $link, 'n' => $n, 'text' => $n . ' ' . self::ARTEN[$art][$n === 1 ? 0 : 1], 'fuer' => $fuerText];
             }
         }
         $f = self::$hausbesuche;

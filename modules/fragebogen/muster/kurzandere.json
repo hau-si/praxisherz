@@ -1,0 +1,276 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Kurzfragebogen: Anderes Anliegen",
+ "kurz": "Vor Rückruf oder Termin, ab 18 Jahren. Einschalten = fachliche Freigabe durch die Praxis",
+ "daten": {
+  "einleitung": "Bitte beantworten Sie diese Fragen vor unserem Rückruf oder Ihrem Termin. Es dauert etwa eine Minute. Wir lesen Ihre Antworten während der Sprechzeiten, nicht sofort. Im Notfall rufen Sie 112 an, außerhalb der Sprechzeiten bei dringenden Beschwerden 116117.",
+  "bausteine": [
+   {
+    "id": "anjetzt",
+    "typ": "mehrfach",
+    "frage": "Haben Sie JETZT eines dieser Zeichen?",
+    "kurz": "Notfallzeichen",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "warnzeichen",
+    "stopp": "112",
+    "optionen": [
+     {
+      "text": "Atemnot",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Druck oder Schmerz in der Brust",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Plötzliche Lähmung, Sprach- oder Sehstörung",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Bewusstlos gewesen oder verwirrt",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Starke Blutung",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Schwellung von Gesicht oder Zunge",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "anheute",
+    "typ": "mehrfach",
+    "frage": "Trifft etwas davon auf Sie zu?",
+    "kurz": "Heute abklären",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "warnzeichen",
+    "stopp": "heute",
+    "optionen": [
+     {
+      "text": "Sehr starke Schmerzen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Hohes Fieber (39 °C oder mehr)",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Es wird schnell schlimmer",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ich kann kaum trinken",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "anworum",
+    "typ": "auswahl",
+    "frage": "Worum geht es?",
+    "kurz": "Anlass",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "optionen": [
+     {
+      "text": "Neue Beschwerden",
+      "punkte": 0
+     },
+     {
+      "text": "Eine bekannte Erkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Befund oder Behandlung besprechen",
+      "punkte": 0
+     },
+     {
+      "text": "Krankmeldung",
+      "punkte": 0
+     },
+     {
+      "text": "Rezept, Überweisung oder Bescheinigung",
+      "punkte": 0
+     },
+     {
+      "text": "Seelische Belastung",
+      "punkte": 0
+     }
+    ],
+    "sonstiges": true
+   },
+   {
+    "id": "antext",
+    "typ": "textlang",
+    "frage": "Beschreiben Sie es kurz, ein Satz genügt.",
+    "kurz": "Beschreibung",
+    "pflicht": false,
+    "nur": {
+     "alter_min": 18
+    }
+   },
+   {
+    "id": "anseit",
+    "typ": "auswahl",
+    "frage": "Seit wann besteht es?",
+    "kurz": "Seit",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "optionen": [
+     {
+      "text": "Seit heute",
+      "punkte": 0
+     },
+     {
+      "text": "Seit einigen Tagen",
+      "punkte": 0
+     },
+     {
+      "text": "Seit Wochen",
+      "punkte": 0
+     },
+     {
+      "text": "Seit Monaten oder länger",
+      "punkte": 0
+     },
+     {
+      "text": "Betrifft keine Beschwerden",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "anstark",
+    "typ": "auswahl",
+    "frage": "Wie sehr schränkt es Sie ein?",
+    "kurz": "Einschränkung",
+    "pflicht": false,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Kaum",
+      "punkte": 0
+     },
+     {
+      "text": "Deutlich",
+      "punkte": 0
+     },
+     {
+      "text": "Ich kann nicht arbeiten oder meinen Alltag nicht schaffen",
+      "punkte": 0,
+      "arzt": true
+     }
+    ]
+   },
+   {
+    "id": "anwunsch",
+    "typ": "mehrfach",
+    "frage": "Was wünschen Sie sich von uns?",
+    "kurz": "Wunsch",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "hilfe": "Wir melden uns und sagen Ihnen, was möglich ist.",
+    "optionen": [
+     {
+      "text": "Rückruf",
+      "punkte": 0
+     },
+     {
+      "text": "Termin in der Praxis",
+      "punkte": 0
+     },
+     {
+      "text": "Krankmeldung",
+      "punkte": 0
+     },
+     {
+      "text": "Rezept, Überweisung oder Bescheinigung",
+      "punkte": 0
+     },
+     {
+      "text": "Ich bin unsicher",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "anzeit",
+    "typ": "mehrfach",
+    "frage": "Wann erreichen wir Sie am besten?",
+    "kurz": "Erreichbar",
+    "pflicht": false,
+    "nur": {
+     "alter_min": 18
+    },
+    "optionen": [
+     {
+      "text": "Vormittags",
+      "punkte": 0
+     },
+     {
+      "text": "Mittags",
+      "punkte": 0
+     },
+     {
+      "text": "Nachmittags",
+      "punkte": 0
+     },
+     {
+      "text": "Jederzeit während der Sprechzeiten",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "KFANLIEGEN",
+  "akte": true,
+  "symbol": "arzt",
+  "versicherung": "",
+  "kurzbogen": true,
+  "link_tage": 2
+ }
+}

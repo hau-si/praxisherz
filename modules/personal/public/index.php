@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzPersonal\{Abschluss, Ansicht, BewerbungAnsicht, Bewerbungen, HomepageAnsicht, Textvorlagen, Verdacht, LehrAnsicht, Lehrpraxis, Luecken, Umplanen, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Unterschrift, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
+use PraxisherzPersonal\{Abschluss, Ansicht, BewerbungAnsicht, Bewerbungen, HomepageAnsicht, Textvorlagen, Verdacht, LehrAnsicht, Lehrpraxis, Luecken, Umplanen, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Unterschrift, Urlaub, UrlaubAnsicht, Verbandbuch, VerbandbuchAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -39,10 +39,10 @@ try {
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['akte' => $k->recht('akte'), 'gehalt' => $k->recht('gehalt'), 'gespraeche' => $k->recht('gespraeche'), 'fortbildungen' => $k->recht('fortbildungen'), 'zeiten' => $k->recht('zeiten'),
-        'terminal' => $k->recht('terminal'), 'urlaub' => $k->recht('urlaub'), 'dienstplan' => $k->recht('dienstplan'), 'bewerbungen' => $k->recht('bewerbungen')];
+        'terminal' => $k->recht('terminal'), 'urlaub' => $k->recht('urlaub'), 'dienstplan' => $k->recht('dienstplan'), 'bewerbungen' => $k->recht('bewerbungen'), 'verbandbuch' => $k->recht('verbandbuch')];
     $r['leitung'] = $r['akte'] || $r['gehalt'] || $r['gespraeche'] || $r['fortbildungen'] || $r['zeiten'] || $r['bewerbungen'];
-    $r['einst'] = $r['akte'] || $r['gehalt'] || $r['fortbildungen'] || $r['zeiten'] || $r['urlaub'] || $r['dienstplan'];
-    $r['eigenes'] = $k->recht('eigenes') || $r['leitung'] || $r['terminal'] || $r['urlaub'] || $r['dienstplan'];
+    $r['einst'] = $r['akte'] || $r['gehalt'] || $r['fortbildungen'] || $r['zeiten'] || $r['urlaub'] || $r['dienstplan'] || $r['verbandbuch'];
+    $r['eigenes'] = $k->recht('eigenes') || $r['leitung'] || $r['terminal'] || $r['urlaub'] || $r['dienstplan'] || $r['verbandbuch'];
     if (!$r['eigenes']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
     if ($wer['login'] === '') $k->verweigern();
@@ -57,6 +57,10 @@ try {
     // Entwürfe der Arbeitszeugnisse ebenso (eigener Zweck).
     Zeugnis::$zu = static fn(string $t): string => $k->verschluesseln($t, 'zeugnis');
     Zeugnis::$auf = static fn(string $t): string => $k->entschluesseln($t, 'zeugnis');
+    // Verbandbuch: der ganze Eintrag ist verschlüsselt (eigener Zweck), auch wen er betrifft.
+    Verbandbuch::$zu = static fn(string $t): string => $k->verschluesseln($t, 'verbandbuch');
+    Verbandbuch::$auf = static fn(string $t): string => $k->entschluesseln($t, 'verbandbuch');
+    VerbandbuchAnsicht::$wer = $wer;
     $mailWeg = static fn(): ?callable => $k->nachrichtenBereit()['mail'] ? static fn(string $an, string $b, string $t) => $k->mailSenden($an, $b, $t) : null;
     // Bewerbungen von der Homepage übernehmen (Stellen und Lehrpraxis), mit Eingangsbestätigung
     $einsammeln = static function () use ($k, $mailWeg): void {
@@ -209,6 +213,17 @@ try {
         echo Zeugnis::seite($m, $d, $k->praxis()['name']);
         exit;
     }
+    // ---- Verbandbuch: ein Eintrag zum Drucken – der eigene oder, mit dem Recht „verbandbuch“, jeder --------------------------------
+    if ($rel === '/verbandbuch-druck') {
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        try { $e = Verbandbuch::lesen(is_string($_GET['e'] ?? null) && ctype_digit($_GET['e']) ? (int)$_GET['e'] : 0, $wer, $r['verbandbuch']); }
+        catch (InvalidArgumentException $x) { http_response_code(404); echo $x->getMessage(); exit; }
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo VerbandbuchAnsicht::druck($e, $k->praxis()['name']);
+        exit;
+    }
     if ($rel === '/zeugnis/vorschau') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
@@ -341,6 +356,11 @@ try {
     if (!isset(Ansicht::SEITEN[$rel])) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
     if (!$r[Ansicht::SEITEN[$rel][3]]) $k->verweigern();
 
+    $vbFehler = '';
+    if ($rel === '/verbandbuch') {
+        VerbandbuchAnsicht::$konten = $personen;
+        VerbandbuchAnsicht::$orte = array_values(array_unique(array_column((method_exists($k, 'bereiche') ? $k->bereiche() : null)['liste'] ?? [], 'name')));
+    }
     if ($methode === 'POST') {
         if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         $aktion = (string)($_POST['aktion'] ?? '');
@@ -1073,6 +1093,35 @@ try {
                     } catch (InvalidArgumentException $e) {
                         pe_weiter($zur($pid > 0 ? $pid : $id), '', $e->getMessage());
                     }
+                // ---- Verbandbuch: Angaben nie in eine Adresse; nach einem Fehler erscheint das ausgefüllte Formular sofort wieder ----
+                case 'verband-eintragen':
+                    if ($rel !== '/verbandbuch') throw new InvalidArgumentException('Unbekannte Aktion.');
+                    try { $nr = Verbandbuch::eintragen($_POST, Verbandbuch::personen($personen), $wer); }
+                    catch (InvalidArgumentException $e) { $vbFehler = $e->getMessage(); VerbandbuchAnsicht::$werte = $_POST; http_response_code(422); break; }
+                    $e = (array)Verbandbuch::eintrag($nr);
+                    $sieht = $r['verbandbuch'] || Verbandbuch::eigener($e, $wer);
+                    // Den Satz „Eingetragen.“ trägt schon die Leiste „Rückgängig“, solange es sie gibt
+                    pe_weiter($base . '/verbandbuch' . ($sieht ? '?e=' . $nr : ''), $sieht ? ($k->rueckRest($e['erstellt'], Zeiten::jetzt()) > 0 ? '' : 'verband-neu') : 'verband-fremd', '', '', (string)$nr);
+                case 'verband-zurueck':
+                    if ($rel !== '/verbandbuch') throw new InvalidArgumentException('Unbekannte Aktion.');
+                    // eine Sekunde Nachlauf wie die Leiste selbst (rueckRest)
+                    VerbandbuchAnsicht::$werte = VerbandbuchAnsicht::alsWerte(Verbandbuch::zuruecknehmen($id, $wer['login'], $k->rueckSekunden() > 0 ? $k->rueckSekunden() + 2 : 0));
+                    break;
+                case 'verband-haken':
+                    Verbandbuch::abhaken($id, $zahl('s'), ($_POST['an'] ?? '') === '1', $wer, $r['verbandbuch']);
+                    pe_weiter($base . '/verbandbuch?e=' . $id);
+                case 'verband-tag':
+                    Verbandbuch::tagSetzen($id, $zahl('s'), $_POST['wann'] ?? '', $wer, $r['verbandbuch']);
+                    pe_weiter($base . '/verbandbuch?e=' . $id);
+                case 'verband-nachtrag':
+                    try { Verbandbuch::nachtrag($id, $_POST['text'] ?? '', $wer, $r['verbandbuch']); }
+                    catch (InvalidArgumentException $e) { $vbFehler = $e->getMessage(); VerbandbuchAnsicht::$nachtrag = is_string($_POST['text'] ?? null) ? $_POST['text'] : ''; http_response_code(422); break; }
+                    pe_weiter($base . '/verbandbuch?e=' . $id, 'verband-nachtrag');
+                case 'verband-schritte':
+                    $darf($r['verbandbuch']);
+                    $art = is_string($_POST['art'] ?? null) ? $_POST['art'] : '';
+                    Verbandbuch::schritteSpeichern($art, $_POST, ($_POST['vorgabe'] ?? '') === '1');
+                    pe_weiter($base . '/einstellungen?vb=' . $art . '#vb-' . $art, 'verband-schritte');
                 case 'erinnerung-speichern':
                     $darf($r['akte']);
                     Fristen::einstellungenSpeichern($_POST);
@@ -1091,7 +1140,7 @@ try {
     $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(pe_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
     $info = is_string($_GET['info'] ?? null) && is_string($_GET['si'] ?? null) && hash_equals(pe_zeichen('info:' . $_GET['info']), $_GET['si']) ? $_GET['info'] : null;
-    $meldung = Ansicht::meldung($ok, $fehler, $info);
+    $meldung = Ansicht::meldung($ok, $vbFehler !== '' ? $vbFehler : $fehler, $info);
     if ($r['urlaub'] && is_string($_GET['weg'] ?? null) && ctype_digit($_GET['weg'])) $meldung = UrlaubAnsicht::wegMeldung((int)$_GET['weg'], $rel) . $meldung;
     if ($rel === '/team') {
         LehrAnsicht::$mailBereit = $k->nachrichtenBereit()['mail'];
@@ -1111,6 +1160,7 @@ try {
         '/urlaub' => UrlaubAnsicht::seite($meldung, $_GET),
         '/dienstplan' => DienstAnsicht::seite($meldung, $_GET),
         '/terminal' => ZeitAnsicht::terminal($meldung),
+        '/verbandbuch' => VerbandbuchAnsicht::seite($meldung, $_GET),
         '/team' => Ansicht::team($meldung, $_GET, $personen),
         '/einstellungen' => Ansicht::einstellungen($meldung, $_GET),
     };

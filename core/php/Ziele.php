@@ -35,6 +35,8 @@ final class Ziele {
         'texte' => ['Praxis → Texte und Signatur', '/verwaltung/texte', 'texte', 'Texte und Signatur öffnen'],
         'signatur-mail' => ['Praxis → Texte und Signatur → E-Mail-Signatur', '/verwaltung/texte#signatur', 'texte', 'Signatur ändern'],
         'ortsvorwahl' => ['Praxis → Verzeichnis → Ortsvorwahl', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'patienten', 'Ortsvorwahl eintragen'],
+        'kontaktliste' => ['Praxis → Verzeichnis → Überfällig', '/verwaltung/patienten?ansicht=ueberfaellig', 'patienten', 'Überfälliges ansehen'],
+        'kontaktliste-einst' => ['Praxis → Verzeichnis → Einstellungen → Für den nächsten Kontakt', '/verwaltung/patienten?ansicht=einstellungen#kontaktliste', 'patienten', 'Frist ändern'],
         'benutzer' => ['Einrichtung → Benutzer und Gruppen', '/verwaltung/benutzer', 'admin', 'Rechte vergeben'],
         'vertretung' => ['Einrichtung → Benutzer und Gruppen → Vertretung', '/verwaltung/vertretung', 'admin', 'Vertretung eintragen'],
         'drucker' => ['Einrichtung → Drucker', '/verwaltung/drucker', 'admin', 'Drucker öffnen'],

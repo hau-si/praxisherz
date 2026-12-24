@@ -355,7 +355,8 @@
           // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Sono übernehmen ihn beim Öffnen).
           if (PH) a.j.patient.ph = PH.merken({ modul: 'fragebogen', pfad: basis, ref: a.j.patient.kontext, csrf: csrf, name: a.j.patient.name, geburtsdatum: a.j.patient.geburtsdatum, nummer: a.j.patient.nummer || '', geschlecht: a.j.patient.geschlecht });
           patientSetzen(a.j.patient);
-          // Knopf „Scores“ in T2med: gleich auf die Score-Seite (der Patient steht im Speicher dieses Tabs)
+          // Knöpfe „Geri-Assessment“ und „Scores“ in T2med: gleich dorthin (der Patient steht im Speicher dieses Tabs)
+          if (a.j.patient.ziel === 'geri') { location.replace(basis + '/scores?geri=1'); return; }
           if (a.j.patient.ziel === 'scores' && location.pathname.replace(/\/$/, '') !== basis + '/scores') location.replace(basis + '/scores');
           return;
         }

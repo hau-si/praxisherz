@@ -104,7 +104,7 @@ fi
 
 if gruppe module; then
 step 'PHP: Basis (tests/php)'
-for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/andere_person.php tests/php/recall.php tests/php/hausbesuche.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/t2med_kontakt.php tests/php/heim.php tests/php/daten_pruefen.php tests/php/tempo.php tests/php/arztvertretung.php tests/php/auskunft.php tests/php/gleichzeitig_oeffnen.php tests/php/akte_probe.php; do echo "-- $t"; php "$t"; done
+for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/andere_person.php tests/php/recall.php tests/php/hausbesuche.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/t2med_kontakt.php tests/php/heim.php tests/php/daten_pruefen.php tests/php/tempo.php tests/php/arztvertretung.php tests/php/auskunft.php tests/php/gleichzeitig_oeffnen.php tests/php/akte_probe.php tests/php/kontaktliste.php tests/php/gleichzeitig_oeffnen.php tests/php/hilfe.php tests/php/akte_probe.php; do echo "-- $t"; php "$t"; done
 fi
 
 if gruppe kern; then
@@ -159,7 +159,9 @@ php modules/telefon/tests/antworten.php
 php modules/telefon/tests/ki.php
 php modules/telefon/tests/live.php
 php modules/telefon/tests/wiedervorlage.php
+php modules/telefon/tests/kontaktliste.php
 php modules/telefon/tests/sofort.php
+php modules/telefon/tests/kurzbogen.php
 php modules/telefon/tests/uebersicht.php
 php modules/telefon/tests/anliegen.php
 php modules/telefon/tests/anrufer.php
@@ -193,6 +195,8 @@ php modules/qm/tests/kuehlschrank.php
 php modules/qm/tests/kuehlschrank_seiten.php
 php modules/qm/tests/fehlerbuch.php
 php modules/qm/tests/fehlerbuch_seiten.php
+php modules/qm/tests/besprechung.php
+php modules/qm/tests/besprechung_seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/qm/module.toml | head -1)" modules/qm/VERSION || { echo 'modules/qm/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/qm/bin/*; do sh -n "$h"; done
 fi
@@ -209,6 +213,7 @@ step 'Modul Fragebogen (modules/fragebogen/tests)'
 if command -v node >/dev/null; then php modules/fragebogen/tests/fragebogen.php; else echo 'node fehlt – Test mit Verschlüsselung im Browser übersprungen.'; fi
 php modules/fragebogen/tests/seiten.php
 php modules/fragebogen/tests/scores.php
+php modules/fragebogen/tests/geri.php
 php modules/fragebogen/tests/ki.php
 php modules/fragebogen/tests/uebersicht.php
 php modules/fragebogen/tests/datenschutz.php
@@ -216,6 +221,7 @@ php modules/fragebogen/tests/andere_person.php
 php modules/fragebogen/tests/abrechnung.php
 php modules/fragebogen/tests/vertrag.php
 php modules/fragebogen/tests/warnzeichen.php
+if command -v node >/dev/null; then php modules/fragebogen/tests/kurzbogen.php; fi
 python3 -B -m unittest -q modules/fragebogen/tests/test_mlkem.py
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/fragebogen/tests/fragebogen.php; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
@@ -232,7 +238,9 @@ php modules/personal/tests/dienst.php
 php modules/personal/tests/lehrpraxis.php
 php modules/personal/tests/bewerbungen.php
 php modules/personal/tests/abschluss.php
+php modules/personal/tests/verbandbuch.php
 php modules/personal/tests/seiten.php
+php modules/personal/tests/verbandbuch-seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/personal/module.toml | head -1)" modules/personal/VERSION || { echo 'modules/personal/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/personal/bin/*; do sh -n "$h"; done
 fi
@@ -275,6 +283,7 @@ php modules/dokumente/tests/seiten.php
 php modules/dokumente/tests/rueck.php
 php modules/dokumente/tests/migration.php
 php modules/dokumente/tests/erinnern.php
+php modules/dokumente/tests/liste.php
 php modules/dokumente/tests/frist.php
 php modules/dokumente/tests/mitteilen.php
 php modules/dokumente/tests/fax.php
@@ -328,6 +337,9 @@ step 'Browser: Patientenübersicht, Fragebogen, Texte, Stellen'
 python3 -B -m unittest tests/browser/test_patient_uebersicht.py
 python3 -B -m unittest tests/browser/test_recall_karte.py
 python3 -B -m unittest tests/browser/test_hausbesuche.py
+python3 -B -m unittest tests/browser/test_kontaktliste.py
+python3 -B -m unittest tests/browser/test_liste_dokumente.py
+python3 -B -m unittest tests/browser/test_liste_telefon.py
 python3 -B -m unittest tests/browser/test_t2med_uebersicht.py
 python3 -B -m unittest tests/browser/test_kasse_rueck.py
 python3 -B -m unittest tests/browser/test_kasse_vertraege.py
@@ -340,9 +352,11 @@ python3 -B -m unittest tests/browser/test_fragebogen_bekannt.py
 python3 -B -m unittest tests/browser/test_kontaktseite.py
 python3 -B -m unittest tests/browser/test_fragebogen_zeichnung.py
 python3 -B -m unittest tests/browser/test_texte_seite.py
+python3 -B -m unittest tests/browser/test_aushang.py
 python3 -B -m unittest tests/browser/test_stellen_homepage.py
 python3 -B -m unittest tests/browser/test_homepage_urlaub.py
 python3 -B -m unittest tests/browser/test_stellen_personal.py
+python3 -B -m unittest tests/browser/test_verbandbuch.py
 fi
 
 if gruppe browser1; then
@@ -350,11 +364,14 @@ step 'Browser: Fragebogen (Editor, Links, Wege), Sono, Befundseite, Daten prüfe
 python3 -B -m unittest tests/browser/test_fragebogen_editor.py
 python3 -B -m unittest tests/browser/test_fragebogen_links.py
 python3 -B -m unittest tests/browser/test_fragebogen_wege.py
+python3 -B -m unittest tests/browser/test_geri.py
+python3 -B -m unittest tests/browser/test_kurzbogen.py
 python3 -B -m unittest tests/browser/test_sono.py
 python3 -B -m unittest tests/browser/test_signatur_vorgaenge.py
 python3 -B -m unittest tests/browser/test_daten_pruefen.py
 python3 -B -m unittest tests/browser/test_kuehlschrank.py
 python3 -B -m unittest tests/browser/test_fehlerbuch.py
+python3 -B -m unittest tests/browser/test_besprechung.py
 fi
 
 if gruppe browser2; then

@@ -514,9 +514,21 @@ func schutzAbstand(s []float64, x, y float64) float64 {
 	return math.Hypot(x-s[0]-t*dx, y-s[1]-t*dy)
 }
 
-// schutzKachelBild zeichnet eine Schaltfläche ohne Text (0xRRGGBB, zeilenweise von oben) mit glatten Kanten: Rand mit runden Ecken, Fläche
-// und Symbol. GDI kann Linien und Ecken nur gezackt; deshalb wird wie beim Symbol der Taskleiste selbst gerechnet.
+// schutzKachelBild zeichnet eine Schaltfläche ohne Text (0xRRGGBB, zeilenweise von oben).
 func schutzKachelBild(f SchutzFlaeche, grund, rand, flaeche uint32) []uint32 {
+	return schutzKnopfBild(f, grund, rand, flaeche, flaeche, 0, SchutzBild{schutzKachelArt[f.ID].Striche, rand, kachelSymbol, float64(f.W)/2/f.Einheit - kachelSymbol/2, kachelOben})
+}
+
+// SchutzBild: Symbol auf einer Schaltfläche (Größe und Lage in Einheiten).
+type SchutzBild struct {
+	Striche              [][]float64
+	Farbe                uint32
+	Groesse, Links, Oben float64
+}
+
+// schutzKnopfBild rechnet mit glatten Kanten: Rand mit runden Ecken, Fläche (bis anteil der Breite in der Farbe voll) und Symbol. GDI kann
+// Linien und Ecken nur gezackt; deshalb wird wie beim Symbol der Taskleiste selbst gerechnet.
+func schutzKnopfBild(f SchutzFlaeche, grund, rand, flaeche, voll uint32, anteil float64, bild SchutzBild) []uint32 {
 	b, h := float64(f.W), float64(f.H)
 	// Abstand vom abgerundeten Rechteck, das innen um „ein“ kleiner ist (negativ = innen)
 	kasten := func(x, y, ein float64) float64 {
@@ -526,21 +538,21 @@ func schutzKachelBild(f SchutzFlaeche, grund, rand, flaeche uint32) []uint32 {
 	}
 	deckt := func(abstand float64) float64 { return max(0, min(1, .5-abstand)) }
 	dick := max(1, math.Round(kachelRand*f.Einheit))
-	striche := schutzKachelArt[f.ID].Striche
-	raster := kachelSymbol * f.Einheit / 24 // Bildpunkte je Rasterschritt
-	links, oben := b/2-12*raster, kachelOben*f.Einheit
+	raster := bild.Groesse * f.Einheit / 24 // Bildpunkte je Rasterschritt
+	links, oben := bild.Links*f.Einheit, bild.Oben*f.Einheit
 	out := make([]uint32, int(f.W)*int(f.H))
 	for zeile := 0; zeile < int(f.H); zeile++ {
 		for spalte := 0; spalte < int(f.W); spalte++ {
 			x, y := float64(spalte)+.5, float64(zeile)+.5
 			c := mischen(grund, rand, deckt(kasten(x, y, 0)))
-			c = mischen(c, flaeche, deckt(kasten(x, y, dick)))
+			innen := mischen(flaeche, voll, deckt(x-anteil*b))
+			c = mischen(c, innen, deckt(kasten(x, y, dick)))
 			if u, v := (x-links)/raster, (y-oben)/raster; u > 0 && u < 25 && v > 0 && v < 24 {
 				nah := math.Inf(1)
-				for _, s := range striche {
+				for _, s := range bild.Striche {
 					nah = min(nah, schutzAbstand(s, u, v)-s[len(s)-1]/2)
 				}
-				c = mischen(c, rand, deckt(nah*raster))
+				c = mischen(c, bild.Farbe, deckt(nah*raster))
 			}
 			out[zeile*int(f.W)+spalte] = c
 		}

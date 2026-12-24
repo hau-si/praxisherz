@@ -14,8 +14,8 @@ final class UebersichtSeite {
     /** So alt darf die Auskunft sein, bevor die Seite selbst neu fragt (Sekunden). */
     public const FRISCH = 120;
 
-    /** @param list<array> $module aus Overview::auskunft(); $hausbesuche = Löschfrist in Tagen, null = nie benutzt */
-    public function __construct(private array $module, private ?Connections $con, private ?array $sicherung, private string $csrf, private bool $mailBereit, private ?int $hausbesuche = null) {}
+    /** @param list<array> $module aus Overview::auskunft(); $hausbesuche, $kontaktliste = Löschfrist in Tagen, null = nie benutzt */
+    public function __construct(private array $module, private ?Connections $con, private ?array $sicherung, private string $csrf, private bool $mailBereit, private ?int $hausbesuche = null, private ?int $kontaktliste = null) {}
 
     /** Löschfristen der Basis. */
     private function basisFristen(): array {
@@ -29,6 +29,7 @@ final class UebersichtSeite {
         }
         $z[] = ['was' => 'Patientenverzeichnis und feste Nummern', 'nach' => '', 'link' => ''];
         if ($this->hausbesuche !== null) $z[] = ['was' => 'Erledigte Hausbesuche', 'nach' => $this->hausbesuche . ' Tage', 'link' => '/verwaltung/hausbesuche?ansicht=einstellungen#loeschen'];
+        if ($this->kontaktliste !== null) $z[] = ['was' => 'Erledigte Punkte „Für den nächsten Kontakt“', 'nach' => $this->kontaktliste . ' Tage', 'link' => '/verwaltung/patienten?ansicht=einstellungen#kontaktliste'];
         $z[] = ['was' => 'Änderungsprotokoll (Anmeldungen, Rechte)', 'nach' => 'älteste ab 1 MB', 'link' => ''];
         return $z;
     }

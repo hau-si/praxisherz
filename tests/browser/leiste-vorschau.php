@@ -4,7 +4,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/php/lib.php';
 require dirname(__DIR__) . '/php/browser.php';
 
-use Praxisherz\Core\{Modules, SystemStatus, Users};
+use Praxisherz\Core\{Modules, Notruf, SystemStatus, Users};
 
 $env = new Env();
 $wurzel = dirname(__DIR__, 2);
@@ -14,6 +14,10 @@ $env->users = new Users($env->db, $env->secrets, $env->modules);
 [$b, $anna] = admin_browser($env, 'anna');
 foreach (array_keys($env->modules->all()) as $id) $env->users->setAccess($anna, $id, true, []);
 $env->db->store('tour.gesehen.' . $anna, '1');
+// Notfallruf eingeschaltet: Seine zwei Knöpfe brauchen Platz über dem Menü.
+Notruf::$ordner = $argv[1] . '/notruf';
+$n = new Notruf($env->db);
+$n->einrichten(); $n->probe($n->geraet(null), 'anna', 'Anna'); $n->einschalten();
 $b->web = function () use ($b) { $w = $b->defaultWeb(); $w->system = new SystemStatus('/gibt/es/nicht', '/gibt/es/nicht', '/gibt/es/nicht'); return $w; };
 foreach (['start' => '/', 'benutzer' => '/verwaltung/benutzer', 'schmal' => '/'] as $name => $pfad) {
     if ($name === 'schmal') $_COOKIE['ph_leiste'] = 'schmal';

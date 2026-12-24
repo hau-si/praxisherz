@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzQm\{Ansicht, AufgabenModul, Befragung, BefragungAnsicht, Dokumente, Fehlerbuch, FehlerbuchAnsicht, Gerueste, Import, Konflikt, Kuehl, KuehlAnsicht, KuehlEingang, KuehlNachweis};
+use PraxisherzQm\{Ansicht, AufgabenModul, Befragung, BefragungAnsicht, Besprechung, BesprechungAnsicht, Dokumente, Fehlerbuch, FehlerbuchAnsicht, Gerueste, Import, Konflikt, Kuehl, KuehlAnsicht, KuehlEingang, KuehlNachweis};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -155,6 +155,57 @@ try {
         }
     }
 
+    if ($rel === '/besprechung/stand') {
+        // Block #bs-live für alle, die die Besprechung gerade offen haben; 204 = nichts Neues
+        $b = Besprechung::eine((int)($_GET['b'] ?? 0));
+        if (!$b) qm_json(['error' => 'Die Besprechung ist nicht mehr da.'], 404);
+        if ($b['stand'] !== 'offen') qm_json(['fertig' => Ansicht::u('/besprechung', $b['stand'] === 'abgeschlossen' ? ['b' => $b['id']] : [])]);
+        $s = BesprechungAnsicht::stand($b, $k->personen(), ($_GET['vor'] ?? '') === '1');
+        header('Cache-Control: no-store');
+        if (($_GET['marke'] ?? '') === $s['marke']) { http_response_code(204); exit; }
+        qm_json($s);
+    }
+    if ($rel === '/besprechung/tun') {
+        // Speichern beim Tippen und die Knöpfe der Besprechung: JSON {b, art, id, …}; Antwort mit dem frischen Block
+        if ($methode !== 'POST') qm_json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try {
+            $d = json_decode(qm_eingabe(40000), true);
+            $b = is_array($d) && is_int($d['b'] ?? null) ? Besprechung::eine($d['b']) : null;
+            if (!$b) throw new InvalidArgumentException('Die Besprechung ist nicht mehr da.');
+            $art = is_string($d['art'] ?? null) ? $d['art'] : '';
+            $id = is_int($d['id'] ?? null) ? $d['id'] : 0;
+            $personen = $k->personen();
+            $schreibt = BesprechungAnsicht::schreibt($b);
+            // Jede Nummer muss zu dieser Besprechung gehören: Wer nur hier Protokoll führt, ändert nichts an einer anderen.
+            $thema = static fn(): array => ($t = Besprechung::thema($id)) && (int)$t['besprechung'] === (int)$b['id'] ? $t : throw new InvalidArgumentException('Das Thema steht nicht auf dieser Liste.');
+            $aufgabe = static fn(bool $auchFrueher): array => ($a = Besprechung::aufgabe($id)) && ((int)$a['besprechung'] === (int)$b['id'] || ($auchFrueher && in_array($id, array_map('intval', array_column(Besprechung::vomLetztenMal($b), 'id')), true))) ? $a : throw new InvalidArgumentException('Die Aufgabe gehört nicht zu dieser Besprechung.');
+            $eigen = $art === 'weg' || $art === 'wieder' ? ($t = $thema()) && $t['quelle'] === '' && $t['login'] === $wer['login'] : (in_array($art, ['erledigt', 'offen'], true) && $aufgabe(true)['login'] === $wer['login']);
+            if (!$schreibt && !$eigen) qm_json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
+            $mehr = [];
+            $unklar = array_slice(array_values(array_filter((array)($d['unklar'] ?? []), 'is_string')), 0, 5);
+            switch ($art) {
+                case 'ergebnis': $thema(); qm_json(['ok' => true] + Besprechung::ergebnis($id, $d['basis'] ?? '', $d['wert'] ?? '', $unklar));
+                case 'text': case 'login': case 'bis': $aufgabe($art !== 'text'); qm_json(['ok' => true] + Besprechung::aufgabeFeld($id, $art, $d['basis'] ?? '', $d['wert'] ?? '', $personen, $unklar));
+                case 'aufgabe': $thema(); $mehr['neu'] = Besprechung::aufgabeNeu($id); break;
+                case 'aufgabe-weg': $aufgabe(false); Besprechung::aufgabeLoeschen($id); break;
+                case 'vertagen': case 'heute': $thema(); Besprechung::vertagen($id, $art === 'vertagen'); break;
+                case 'weg': case 'wieder': $thema(); Besprechung::weg($id, $art === 'weg'); break;
+                case 'ordnen': $thema(); Besprechung::ordnen($id, is_int($d['vor'] ?? null) ? $d['vor'] : 0); break;
+                case 'da': Besprechung::daSetzen((int)$b['id'], is_string($d['login'] ?? null) ? $d['login'] : '', ($d['an'] ?? '') === '1', $personen); break;
+                case 'erledigt': case 'offen': $aufgabe(true); Besprechung::erledigt($id, $art === 'erledigt', $wer); break;
+                case 'weiter': $aufgabe(true); Besprechung::weiterOffen($id, (int)$b['id']); break;
+                default: throw new InvalidArgumentException('Unbekannte Aktion.');
+            }
+            qm_json(['ok' => true] + $mehr + BesprechungAnsicht::stand($b, $personen, ($d['vor'] ?? '') === '1'));
+        } catch (InvalidArgumentException $e) {
+            qm_json(['error' => $e->getMessage()], 422);
+        } catch (Throwable $e) {
+            error_log('qm besprechung: ' . get_class($e) . ': ' . $e->getMessage());
+            qm_json(['error' => 'Das konnte nicht gespeichert werden.'], 500);
+        }
+    }
+
     // Dateien aus E-Mails einlesen: Die Startseite von Praxisherz fragt die Hinweise laufend ab, ein eigener Dienst ist nicht nötig.
     if ($rel === '/hinweise' || str_starts_with($rel, '/kuehlschrank')) KuehlEingang::lauf();
 
@@ -166,8 +217,11 @@ try {
         $antwort = ['hinweise' => Dokumente::hinweise($wer['login'], $r, $base)];
         if ($r['befragung']) $antwort['hinweise'] = array_merge($antwort['hinweise'], Befragung::hinweise($base));
         if ($r['fehlerbuch']) $antwort['hinweise'] = array_merge(Fehlerbuch::hinweise($base), $antwort['hinweise']);
-        // Der Kühlschrank steht vorn: Eine offene Abweichung hat Vorrang (die Startseite nimmt höchstens zwölf Zeilen je Modul; zusammen sind es hier höchstens elf).
+        Besprechung::pflege();
+        $antwort['hinweise'] = array_merge(Besprechung::hinweise($wer['login'], $r['vorlegen'], $base), $antwort['hinweise']);
+        // Der Kühlschrank steht vorn: Eine offene Abweichung hat Vorrang (die Startseite nimmt höchstens zwölf Zeilen je Modul; darüber entfallen die letzten, die ruhigsten).
         if ($r['kuehlschrank']) $antwort['hinweise'] = array_merge(Kuehl::hinweise($base), $antwort['hinweise']);
+        $antwort['hinweise'] = array_slice($antwort['hinweise'], 0, 12);
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur mit dem Recht „vorlegen“ (sieht den Lesestand ohnehin).
         if (($_GET['team'] ?? '') === '1' && $r['vorlegen']) $antwort['team'] = Dokumente::teamKacheln($base);
         echo json_encode($antwort, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -188,7 +242,9 @@ try {
         readfile($p);
         exit;
     }
-    if (!in_array($seite, ['/', '/handbuch', '/neu', '/import', '/befragung', '/befragung/druck', '/fehler', '/fehler/druck', '/fehler/team', '/kuehlschrank', '/kuehlschrank/einstellungen', '/kuehlschrank/datei', '/kuehlschrank/druck', '/kuehlschrank/nachweis.pdf', 'dokument', 'druck'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    if (!in_array($seite, ['/', '/handbuch', '/neu', '/import', '/befragung', '/befragung/druck', '/fehler', '/fehler/druck', '/fehler/team', '/besprechung', '/besprechung/druck', '/kuehlschrank', '/kuehlschrank/einstellungen', '/kuehlschrank/datei', '/kuehlschrank/druck', '/kuehlschrank/nachweis.pdf', 'dokument', 'druck'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    // Protokolle entstehen seit 24.12.2026 in der Teambesprechung; alte Lesezeichen auf das frühere Gerüst führen dorthin.
+    if ($seite === '/neu' && $methode === 'GET' && ($_GET['geruest'] ?? '') === 'teambesprechung') qm_weiter($base . '/besprechung');
     if (in_array($seite, ['/neu', '/import'], true) && !$r['schreiben']) $k->verweigern();
     if (in_array($seite, ['/befragung', '/befragung/druck'], true) && !$r['befragung']) $k->verweigern();
     if (in_array($seite, ['/kuehlschrank/einstellungen', '/kuehlschrank/datei'], true) && !$r['kuehlschrank']) $k->verweigern();
@@ -212,7 +268,7 @@ try {
                     $titel = trim((string)($_POST['titel'] ?? ''));
                     $id = Dokumente::anlegen(['titel' => $titel !== '' ? $titel : ($g['titel'] ?? ''), 'ordner' => $_POST['ordner'] ?? 0, 'tags' => (string)($_POST['tags'] ?? '') !== '' ? $_POST['tags'] : ($g['tags'] ?? ''),
                         'pruef_monate' => $_POST['pruef_monate'] ?? 12,
-                        'inhalt' => ($_POST['geruest'] ?? '') === 'teambesprechung' && ($_POST['punkte'] ?? '') === '1' ? Fehlerbuch::insProtokoll($g['inhalt']) : ($g['inhalt'] ?? '')], $wer, $g ? 'geruest:' . $_POST['geruest'] : '');
+                        'inhalt' => $g['inhalt'] ?? ''], $wer, $g ? 'geruest:' . $_POST['geruest'] : '');
                     qm_weiter($base . '/dokument/' . $id . '?bearbeiten=1', 'angelegt');
                 case 'speichern':
                     $darf($r['schreiben'] && $dok !== null);
@@ -339,6 +395,49 @@ try {
                     $alt = Fehlerbuch::eintrag((int)($_POST['id'] ?? 0));
                     Fehlerbuch::loeschen((int)($_POST['id'] ?? 0));
                     qm_weiter($base . '/fehler?stand=' . ($alt['stand'] ?? 'neu'), 'fehler-weg');
+                // Teambesprechung: vorschlagen dürfen alle; Termine legt an, wer vorlegen darf; abschließen außerdem Leitung und Protokoll dieses Termins
+                case 'bs-vorschlagen':
+                    Besprechung::vorschlagen(is_string($_POST['text'] ?? null) ? $_POST['text'] : '', $wer, $bid = (int)($_POST['b'] ?? 0));
+                    qm_weiter(Ansicht::u('/besprechung', ['b' => $bid]), 'bs-thema');
+                case 'bs-termin':
+                    $darf($r['vorlegen']);
+                    $hier = Ansicht::u('/besprechung', ($sid = (int)($_POST['serie'] ?? 0)) > 0 ? ['serie' => $sid] : ['neu' => '1']);
+                    $neu = Besprechung::anlegen($_POST, $k->personen(), $sid);
+                    qm_weiter(Ansicht::u('/besprechung', ['b' => $neu['id']]), $neu['verschoben'] !== '' ? 'bs-termin-zu' : 'bs-termin');
+                case 'bs-serie-weg':
+                    $darf($r['vorlegen']);
+                    Besprechung::serieBeenden((int)($_POST['serie'] ?? 0));
+                    qm_weiter($base . '/besprechung', 'bs-serie-weg');
+                case 'bs-aendern':
+                case 'bs-abschliessen':
+                case 'bs-oeffnen':
+                case 'bs-nachtrag':
+                    $bs = Besprechung::eine($bid = (int)($_POST['id'] ?? 0)) ?? throw new InvalidArgumentException('Die Besprechung ist nicht mehr da.');
+                    $darf($aktion === 'bs-nachtrag' ? BesprechungAnsicht::schreibt($bs) : Besprechung::leitet($bs, $wer['login'], $r['vorlegen']));
+                    $hier = Ansicht::u('/besprechung', ['b' => $bid] + ($aktion === 'bs-aendern' ? ['aendern' => '1'] : []));
+                    if ($aktion === 'bs-aendern') Besprechung::aendern($bid, $_POST, $k->personen());
+                    elseif ($aktion === 'bs-abschliessen') Besprechung::abschliessen($bid, $k->personen(), $wer);
+                    elseif ($aktion === 'bs-oeffnen') Besprechung::oeffnen($bid);
+                    else Besprechung::nachtragen($bid, $_POST['text'] ?? '', $wer);
+                    if ($aktion === 'bs-abschliessen') qm_weiter(Ansicht::u('/besprechung', ['b' => $bid, 'r' => 'abschluss-' . $bid]));
+                    qm_weiter(Ansicht::u('/besprechung', ['b' => $bid]), $aktion === 'bs-oeffnen' ? 'bs-offen' : 'gespeichert');
+                case 'bs-absagen':
+                    $darf($r['vorlegen']);
+                    Besprechung::absagen($bid = (int)($_POST['id'] ?? 0));
+                    qm_weiter(Ansicht::u('/besprechung', ['r' => 'absage-' . $bid]));
+                case 'bs-absage-zurueck':
+                    $darf($r['vorlegen']);
+                    Besprechung::absageZurueck($bid = (int)($_POST['id'] ?? 0));
+                    qm_weiter(Ansicht::u('/besprechung', ['b' => $bid]), 'bs-offen');
+                case 'bs-erledigt':
+                case 'bs-offen':
+                    $darf(Besprechung::aufgabe($aid = (int)($_POST['id'] ?? 0))['login'] === $wer['login'] || $r['schreiben'] || $r['vorlegen']);
+                    Besprechung::erledigt($aid, $aktion === 'bs-erledigt', $wer);
+                    qm_weiter($aktion === 'bs-erledigt' ? Ansicht::u('/besprechung', ['r' => 'erledigt-' . $aid]) : $base . '/besprechung#aufgaben');
+                case 'bs-gelesen':
+                    Besprechung::gelesen($bid = (int)($_POST['id'] ?? 0), $wer);
+                    // Wartet noch etwas in der Lesemappe, dorthin; sonst bleibt das Protokoll stehen.
+                    qm_weiter(Dokumente::lesemappe($wer['login']) || Besprechung::zuLesen($wer['login']) ? $base . '/#mappe' : Ansicht::u('/besprechung', ['b' => $bid]), 'gelesen');
                 case 'kuehl-antwort':
                     $darf($r['kuehlschrank']);
                     $ids = array_map('intval', is_array($_POST['ereignis'] ?? null) ? $_POST['ereignis'] : []);
@@ -425,6 +524,14 @@ try {
         echo BefragungAnsicht::druck((string)($_GET['zeit'] ?? ''), $k->praxis());
         exit;
     }
+    if ($seite === '/besprechung/druck') {
+        $b = Besprechung::eine((int)($_GET['b'] ?? 0));
+        if (!$b || $b['stand'] === 'entfallen') { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo BesprechungAnsicht::druck($b, $k->praxis(), $k->personen());
+        exit;
+    }
     if ($seite === '/fehler/druck' || $seite === '/fehler/team') {
         header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
         header('Content-Type: text/html; charset=utf-8');
@@ -464,6 +571,7 @@ try {
         '/import' => Ansicht::import($meldung, (int)($_GET['ordner'] ?? 0)),
         '/befragung' => BefragungAnsicht::seite($_GET, $meldung, $k->personen()),
         '/fehler' => FehlerbuchAnsicht::seite($_GET, $meldung, $r['fehlerbuch'] ? $k->personen() : []),
+        '/besprechung' => BesprechungAnsicht::seite($_GET, $meldung, $k->personen()),
         '/kuehlschrank' => KuehlAnsicht::seite($_GET, $meldung),
         '/kuehlschrank/einstellungen' => KuehlAnsicht::einstellungen($_GET, $meldung),
         '/kuehlschrank/datei' => KuehlAnsicht::datei($datei, $meldung),

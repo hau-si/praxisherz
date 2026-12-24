@@ -6,7 +6,7 @@ Kleines PHP-Programm für einen Webspace (PHP ab 8.1 mit `sodium`, `pdo_sqlite`,
 - beantwortet die **monatliche Lizenzprüfung** der Praxisserver (Antwort signiert, nicht fälschbar),
 - reicht **Updates** aus dem privaten GitHub-Repository nur an Server mit gültigem Schlüssel weiter.
 
-Wie die Praxisserver damit umgehen (Frist 21 Tage, Sperre, Telefon und Fax laufen weiter): `docs/LIZENZ.md`.
+Wie die Praxisserver damit umgehen (Frist 21 Tage, Sperre, Telefon und Dokumente (mit Fax) laufen weiter): `docs/LIZENZ.md`.
 
 ## Einrichten (einmalig)
 

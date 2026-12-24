@@ -2,12 +2,12 @@
 declare(strict_types=1);
 namespace PraxisherzQm;
 
-/** SQLite-Datenbank des Moduls (Ordner, Dokumente, Versionen, Lesebestätigungen, Verlauf, Kühlschränke, Fehlerbuch); Schema über user_version. */
+/** SQLite-Datenbank des Moduls (Ordner, Dokumente, Versionen, Lesebestätigungen, Verlauf, Kühlschränke, Fehlerbuch, Teambesprechung); Schema über user_version. */
 final class Speicher {
     public static string $data = '/var/lib/praxisherz/qm';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     /** Ordner beim ersten Start (eigene Gliederung, frei änderbar). */
     public const ORDNER = ['1 Praxisführung und Organisation', '2 Hygiene und Medizinprodukte', '3 Notfallmanagement', '4 Arbeitsschutz',
@@ -137,6 +137,7 @@ final class Speicher {
         }
         if ($v < 3) self::kuehlschrank($pdo);
         if ($v < 4) self::fehlerbuch($pdo);
+        if ($v < 5) self::besprechung($pdo);
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
 
@@ -165,6 +166,94 @@ final class Speicher {
         $pdo->exec('CREATE INDEX fehlerbuch_stand ON fehlerbuch (stand, tag)');
         $pdo->exec('ALTER TABLE massnahmen ADD COLUMN eintrag INTEGER NOT NULL DEFAULT 0');
         $pdo->exec('CREATE INDEX massnahmen_eintrag ON massnahmen (eintrag, status)');
+    }
+
+    /**
+     * Teambesprechung (Besprechung.php). serie = 0 ist ein einzelner Termin; plan = Tag nach der Regel, tag = nächster Praxistag (fest = von Hand gesetzt).
+     * Nach dem Abschluss gilt nur noch inhalt (JSON, nie geändert), dazu Nachträge. Themen des Fehlerbuchs tragen nur dessen Nummer, nie Text oder Namen.
+     */
+    private static function besprechung(\PDO $pdo): void {
+        $pdo->exec('CREATE TABLE besprechung_serien (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            art TEXT NOT NULL,
+            nr TEXT NOT NULL DEFAULT \'\',
+            beginn TEXT NOT NULL,
+            uhr TEXT NOT NULL,
+            leitung TEXT NOT NULL DEFAULT \'\',
+            leitung_name TEXT NOT NULL DEFAULT \'\',
+            protokoll TEXT NOT NULL DEFAULT \'\',
+            protokoll_name TEXT NOT NULL DEFAULT \'\',
+            aus INTEGER NOT NULL DEFAULT 0
+        )');
+        $pdo->exec('CREATE TABLE besprechungen (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            serie INTEGER NOT NULL DEFAULT 0,
+            plan TEXT NOT NULL,
+            tag TEXT NOT NULL,
+            uhr TEXT NOT NULL,
+            fest INTEGER NOT NULL DEFAULT 0,
+            leitung TEXT NOT NULL DEFAULT \'\',
+            leitung_name TEXT NOT NULL DEFAULT \'\',
+            protokoll TEXT NOT NULL DEFAULT \'\',
+            protokoll_name TEXT NOT NULL DEFAULT \'\',
+            stand TEXT NOT NULL DEFAULT \'offen\',
+            abgeschlossen_am INTEGER NOT NULL DEFAULT 0,
+            abgeschlossen_von TEXT NOT NULL DEFAULT \'\',
+            inhalt TEXT NOT NULL DEFAULT \'\',
+            suchtext TEXT NOT NULL DEFAULT \'\'
+        )');
+        $pdo->exec('CREATE INDEX besprechungen_tag ON besprechungen (stand, tag, uhr)');
+        $pdo->exec('CREATE UNIQUE INDEX besprechungen_plan ON besprechungen (serie, plan) WHERE serie > 0');
+        // besprechung = 0: noch kein Termin; aus = Thema, von dem es weitergegeben wurde (vertagt)
+        $pdo->exec('CREATE TABLE besprechung_themen (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            besprechung INTEGER NOT NULL,
+            pos INTEGER NOT NULL DEFAULT 0,
+            titel TEXT NOT NULL DEFAULT \'\',
+            unter TEXT NOT NULL DEFAULT \'\',
+            text TEXT NOT NULL DEFAULT \'\',
+            quelle TEXT NOT NULL DEFAULT \'\',
+            bezug TEXT NOT NULL DEFAULT \'\',
+            login TEXT NOT NULL DEFAULT \'\',
+            name TEXT NOT NULL DEFAULT \'\',
+            ergebnis TEXT NOT NULL DEFAULT \'\',
+            vertagt INTEGER NOT NULL DEFAULT 0,
+            weg INTEGER NOT NULL DEFAULT 0,
+            aus INTEGER NOT NULL DEFAULT 0
+        )');
+        $pdo->exec('CREATE INDEX besprechung_themen_b ON besprechung_themen (besprechung, pos)');
+        $pdo->exec('CREATE INDEX besprechung_themen_bezug ON besprechung_themen (quelle, bezug)');
+        $pdo->exec('CREATE TABLE besprechung_aufgaben (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            besprechung INTEGER NOT NULL,
+            thema INTEGER NOT NULL DEFAULT 0,
+            text TEXT NOT NULL DEFAULT \'\',
+            login TEXT NOT NULL DEFAULT \'\',
+            name TEXT NOT NULL DEFAULT \'\',
+            bis TEXT NOT NULL DEFAULT \'\',
+            erledigt INTEGER NOT NULL DEFAULT 0,
+            erledigt_name TEXT NOT NULL DEFAULT \'\',
+            weiter INTEGER NOT NULL DEFAULT 0
+        )');
+        $pdo->exec('CREATE INDEX besprechung_aufgaben_wer ON besprechung_aufgaben (erledigt, login)');
+        $pdo->exec('CREATE TABLE besprechung_anwesend (besprechung INTEGER NOT NULL, login TEXT NOT NULL, da INTEGER NOT NULL, PRIMARY KEY (besprechung, login)) WITHOUT ROWID');
+        $pdo->exec('CREATE TABLE besprechung_lesen (
+            besprechung INTEGER NOT NULL,
+            login TEXT NOT NULL,
+            name TEXT NOT NULL,
+            am INTEGER NOT NULL,
+            gelesen INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (besprechung, login)
+        ) WITHOUT ROWID');
+        $pdo->exec('CREATE INDEX besprechung_lesen_wer ON besprechung_lesen (login, gelesen)');
+        $pdo->exec('CREATE TABLE besprechung_nachtrag (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            besprechung INTEGER NOT NULL,
+            zeit INTEGER NOT NULL,
+            login TEXT NOT NULL,
+            name TEXT NOT NULL,
+            text TEXT NOT NULL
+        )');
     }
 
     /**

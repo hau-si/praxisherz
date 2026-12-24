@@ -74,7 +74,62 @@ final class FertigAnsicht extends Ansicht {
                 . '<button class="primary mit-icon" type="submit" data-wartet="Wird geschickt …"' . self::fremdFrage($f) . '>' . self::sym('senden') . 'Mitteilen und erledigt</button>'
                 . '<small class="muted">Der Grund des Termins steht nie in der Nachricht. Den Termin bitte wie gewohnt in T2med eintragen.</small>', 'tf-form tf-termin', $wem), $auf);
         }
+        if (($f['kurz']['boegen'] ?? []) !== []) {
+            $wahl = '';
+            foreach ($f['kurz']['boegen'] as $x) $wahl .= '<button class="secondary mit-icon" type="submit" name="bogen" value="' . (int)$x['id'] . '" data-wartet="Wird geschickt …"' . self::fremdFrage($f) . '>' . self::sym($x['symbol']) . $h($x['titel']) . '</button>';
+            $dazu('tf-kurz', 'dokument', 'Kurzfragebogen schicken', '<h3>Kurzfragebogen schicken</h3>' . $formular('vorgang-kurz', '<div class="tf-kurz-wahl" role="group" aria-label="Kurzfragebogen wählen, ein Tipp schickt ihn">' . $wahl . '</div>', 'tf-kurz-form', $wem)
+                . ($f['kurz']['text'] !== '' ? $text($f['kurz']['text']) : '') . '<small class="muted">Nur, wenn der Rückruf warten kann. Das Anliegen kommt mit den Antworten wieder nach oben, spätestens am nächsten Praxistag.</small>',
+                $post === 'vorgang-kurz' && !empty($c['misslungen']));
+        }
         return $knoepfe === '' ? '' : '<div class="tf-weitere" role="group" aria-label="Weitere Antworten">' . $knoepfe . '</div>' . $felder;
+    }
+
+    /** Warnzeichen aus den Kurzfragebögen (auch aus einem früheren): ganz oben am Anliegen, über den Knöpfen. */
+    public static function kurzWarnung(array $v): string {
+        if (!Kurzbogen::warnzeichen($v)) return '';
+        $o = '';
+        $patient = Sofort::patient(tf_modul(), $v);
+        $schon = [];
+        foreach (Kurzbogen::daten($v) as $x) {
+            $wer = Kurzbogen::andere($x, $patient);
+            $neu = array_diff($x['warn'], $schon[$wer] ?? []);      // dasselbe Zeichen aus zwei Bögen steht einmal da
+            $schon[$wer] = array_merge($schon[$wer] ?? [], $neu);
+            if ($neu === [] && !$x['achtung']) continue;
+            $o .= ($wer !== '' ? '<p>Antworten von ' . tf_h($wer) . ':</p>' : '') . ($neu ? '<ul>' . implode('', array_map(static fn($w) => '<li>' . tf_h($w) . '</li>', $neu)) . '</ul>'
+                : '<p>Der Bogen ist noch nicht freigegeben: Das Geburtsdatum passt nicht.</p>');
+        }
+        return '<div class="tf-kurz-warn" role="alert">' . self::sym('warnung') . '<div><strong>Warnzeichen im Kurzfragebogen</strong>' . $o . '</div></div>';
+    }
+
+    /** Kurzfragebögen des Anliegens: Antworten vollständig, sonst eine Zeile, wie es darum steht. $pfad = Modul Fragebogen ('' = kein Zugang). */
+    public static function kurzTeil(array $v, string $pfad): string {
+        $h = 'tf_h';
+        $o = '';
+        $patient = ($daten = Kurzbogen::daten($v)) ? Sofort::patient(tf_modul(), $v) : null;
+        foreach ($daten as $i => $x) {
+            $titel = 'Kurzfragebogen' . ($x['titel'] !== '' ? ' „' . $x['titel'] . '“' : '');
+            $link = $pfad !== '' && $x['einladung'] !== '' ? ' <a href="' . $h($pfad . '?id=' . rawurlencode($x['einladung'])) . '">Im Fragebogen öffnen</a>' : '';
+            // Am Anliegen steht inzwischen jemand anderes: deutlich sagen, wessen Antworten das sind
+            $wer = Kurzbogen::andere($x, $patient);
+            $fremd = $wer !== '' ? '<p class="tf-kurz-fremd">' . self::sym('warnung') . '<span>Der Bogen ging an ' . $h($wer) . '. Am Anliegen steht jetzt ein anderer oder kein Patient.</span></p>' : '';
+            if ($x['stand'] === 'da') {
+                $zeilen = '';
+                foreach ($x['zeilen'] as $z) $zeilen .= '<div' . (!empty($z['hinweis']) ? ' class="hinweis"' : '') . '><dt>' . $h($z['frage']) . '</dt><dd>' . nl2br($h($z['text'])) . '</dd></div>';
+                $kopf = $h($titel) . ' <small class="muted">' . $h(self::wann((int)$x['zeit'])) . '</small>';
+                $inhalt = $fremd . '<dl>' . $zeilen . '</dl>' . ($link !== '' ? '<p>' . $link . '</p>' : '');
+                $o .= $i === 0 ? '<section class="tf-kurz-antwort"><h3>' . $kopf . '</h3>' . $inhalt . '</section>' : '<details class="tf-kurz-antwort"><summary>' . $kopf . '</summary>' . $inhalt . '</details>';
+                continue;
+            }
+            [$sym, $text] = match ($x['stand']) {
+                'unterwegs' => ['uhr', 'geschickt ' . self::wann((int)$x['zeit']) . ', noch keine Antwort.'],
+                'pruefen' => ['warnung', 'beantwortet, aber das Geburtsdatum passt nicht. Bitte im Modul Fragebogen prüfen und freigeben; danach stehen die Antworten hier.'],
+                'fehler' => ['warnung', 'kam nicht an. ' . $x['grund']],
+                'abgelaufen' => ['uhr', 'nicht beantwortet, der Link ist abgelaufen.'],
+                default => ['uhr', 'zurückgezogen.'],
+            };
+            $o .= '<p class="tf-anruf-zeile">' . self::sym($sym) . '<span><strong>' . $h($titel) . '</strong> ' . $h($text) . $link . '</span></p>' . $fremd;
+        }
+        return $o;
     }
 
     /** Hat die Anlage eben einen vergeblichen Rückruf gemeldet, über den noch niemand entschieden hat? */

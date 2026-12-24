@@ -26,7 +26,7 @@ und für dieses Modul Admin ist oder mindestens ein Recht hat. Ein Basis-Admin h
 | `X-Praxisherz-Rechte` | `PRAXISHERZ_RECHTE` | Rechte aus `[[rights]]`, mit Komma getrennt; leer möglich |
 | `X-Praxisherz-Csrf` | `PRAXISHERZ_CSRF` | CSRF-Marke dieser Sitzung für dieses Modul (64 Hexzeichen) |
 | `X-Praxisherz-Bestaetigt` | `PRAXISHERZ_BESTAETIGT` | Unix-Zeit der letzten Bestätigung mit Passwort+OTP oder Passkey |
-| `X-Praxisherz-Menue` | `PRAXISHERZ_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, rechte je Anwendung – fehlt bei Admins des Moduls; für die Suche –, admin, login, name, farbe = Farbe der Person 1–20 für den Kopf der Seitenleiste), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
+| `X-Praxisherz-Menue` | `PRAXISHERZ_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, rechte je Anwendung – fehlt bei Admins des Moduls; für die Suche –, admin, login, name, farbe = Farbe der Person 1–20 für den Kopf der Seitenleiste, notruf = Knöpfe des Notfallrufs, setzt nur der Rahmen der Basis ein), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
 | `X-Praxisherz-Drucker` | `PRAXISHERZ_DRUCKER` | Zuordnung der Drucker aus Einrichtung → Drucker (URL-kodiertes JSON: buero, bon, etikett, bonbreite, etikettformat); im PHP-Helfer `druckerRollen()`, `bonBreite()`, `etikett()` |
 | `X-Praxisherz-Praxis` | `PRAXISHERZ_PRAXIS` | Praxisname und Anschrift (URL-kodiertes JSON: name, street, city, contact); im PHP-Helfer `praxis()` |
 | `X-Praxisherz-Pfad` | `PRAXISHERZ_PFAD` | Webpfad des Moduls, z. B. `/kasse` |
@@ -206,7 +206,7 @@ Geburtsdatum (so im Modul Dokumente). Im Ausgang liegt der Anhang als `<auftrag>
 Auftrag); der Dienst löscht beide nach dem Versand oder Fehlschlag, verwaiste Anhänge nach einem Tag.
 Eigene Dienste des Moduls, die Nachrichten ablegen, tragen `-/var/spool/praxisherz/nachrichten/<id>` in `ReadWritePaths` ein.
 
-### Antworten per SMS (Basis → Telefon, Basis ab 0.22.0-beta.483, Telefon ab 0.1.0-beta.210)
+### Antworten per SMS (Basis → Telefon, Basis ab 0.22.0-beta.484, Telefon ab 0.1.0-beta.211)
 
 Hat die Praxis ein eigenes Gerät mit SIM-Karte (`core/lib/praxisherz/sms_geraet.py`, Android-Handy oder USB-Stick) und „Als Anliegen ins Telefon“ gewählt, legt der
 Dienst `ph-nachrichten` jede empfangene SMS als `/var/spool/praxisherz/nachrichten/telefon/eingang/<JJJJMMTT_HHMMSS>_sms-<12 Hex>.json.enc` ab. Mehrere SMS derselben Nummer
@@ -236,7 +236,7 @@ $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Ad
 ```
 
 - Ein Text: `id`, `titel`, `text`, `art` (`alle|rezept|ueberweisung|termin|rueckruf|sonstiges|email`), `wege` (Liste aus `sms|mail|fax`), `orte` (Liste aus `telefon|dokumente|karte`).
-- Feste Begleittexte (`Texte::FEST`): `rechnung_mail` (Kasse), `dokument_mail` (Dokumente), `fragebogen_sms`, `fragebogen_mail` (Fragebogen), `befund_unauffaellig|termin|anrufen|bereit` und `merkblatt_mail|merkblatt_sms` (Dokumente; `pflicht` darf leer sein, `hinweis` = Satz über dem Textfeld). Pflicht-Platzhalter wie `{{link}}`
+- Feste Begleittexte (`Texte::FEST`): `rechnung_mail` (Kasse), `dokument_mail` (Dokumente), `fragebogen_sms`, `fragebogen_mail`, `kurzbogen_sms` (Fragebogen), `befund_unauffaellig|termin|anrufen|bereit` und `merkblatt_mail|merkblatt_sms` (Dokumente; `pflicht` darf leer sein, `hinweis` = Satz über dem Textfeld). Pflicht-Platzhalter wie `{{link}}`
   oder `{{passwort}}` lassen sich nicht wegspeichern.
   Bei SMS prüft das Speichern die Länge mit den längsten eingesetzten Werten (`laengen`), `einmal` erlaubt einen Platzhalter nur einmal; passt der fertige Text trotzdem nicht, nimmt `festerText()` die Vorgabe,
   nie einen abgeschnittenen Link. Jeder Platzhalter braucht Beschriftung und Beispiel in `Texte::BEISPIELE` (Knopf und Vorschau). **Neuer Begleittext an Patienten ⇒ dort eintragen**; neuer Ort zum Anklicken ⇒ `Texte::ORTE`.
@@ -582,6 +582,17 @@ PraxisherzKarte::eintrag($zeit, 'Sono Abdomen', ['text' => 'von Carla', 'stand' 
   `patientKarte()` zusätzlich `'besuch' => ['grund' => …, 'dringend' => bool]`, zeigt die Karte den Knopf „Hausbesuch“ (ein Klick = heute); `vorgang` und `wohnt` gehen mit. Ein schon vorgemerkter Besuch steht
   an jeder Karte als Link; am Vorgang dann „Grund ergänzen“ und „Auf heute“. Schritte `besuch`, `besuch-heute` {grund, dringend, vorgang, heim, bereich}, `besuch-zurueck` {kennung, fassung}. Je Patient gibt es
   höchstens einen offenen Besuch. Weg zurück zum Vorgang: `Hausbesuche::QUELLEN` (heute `telefon` und `dokumente`) – ein weiteres Modul dort eintragen.
+- **Liste „Für den nächsten Kontakt“** gehört der Basis (`Kontaktliste`): `verzeichnis.liste` = {offen, punkte, recall, druck, besuch}, nur mit dem Recht „Patienten“, sonst `null`. Die Karte zeichnet sie allein
+  (ein Element mit der Zahl offener Punkte, ein Klick klappt auf). Übergibt ein Modul an `patientKarte()` zusätzlich zu `vorgang`
+  `'liste' => ['text' => …, 'woher' => …, 'dringend' => bool, 'aendern' => bool, 'auswahl' => [Text, …], 'eigener' => bool]`, legt „Auf die Liste“ den Punkt zu diesem Vorgang mit einem Klick an.
+  `text` höchstens 200 Zeichen; `woher` (höchstens 60, freiwillig) steht als Herkunft darunter, sonst „Anliegen“ bzw. „Dokument“; `dringend` fragt vorher nach; `aendern` öffnet den Text zum Ändern,
+  `auswahl` (ab zwei) lässt einzelne wählen und ändern; `eigener` = das Modul hat selbst einen Knopf „Auf die Liste“ (er ruft `Praxisherz.liste`), die Karte zeigt dann nur „Liste“ mit der Zahl. Ändert das Modul das Attribut `data-pk-liste` im Browser, gilt gleich der neue Text. `ohne: ['liste']` blendet das Element aus.
+  Aus `telefon` steht ein Vorgang höchstens einmal offen, aus `dokumente` jeder Text einmal; wird er bei einem anderen Patienten daraufgesetzt, ziehen alle seine offenen Punkte mit Text und Datum von der Liste des früheren um. Weg zurück: `Kontaktliste::QUELLEN` – ein weiteres Modul dort eintragen.
+  Im Browser: Ereignis `ph-liste` an der Karte (steigt auf) nach dem Laden und nach jedem Schritt, `detail` = {vorgang, offen: Zahl beim Patienten, stand: `offen`|`erledigt`|``}; `Praxisherz.liste(karte, 'liste-weg')` nimmt
+  den Vorgang der Karte von der Liste (auch von der eines anderen Patienten), `Praxisherz.liste(karte, 'liste-neu', {text | texte, woher})` setzt ihn darauf (Promise, `true` = geklappt, `false` auch ohne Recht).
+  `Praxisherz.listeWeg(modul, csrf, vorgang)` nimmt einen im Modul abgeschlossenen Vorgang still von der Liste, ohne Karte, Patient und Leiste. Schritt `liste-aendern` {kennung, text, faellig, vorher: {text, faellig}}:
+  Übernommen wird nur, was sich von `vorher` unterscheidet; hat jemand dasselbe Feld inzwischen geändert, kommt eine Meldung. Maßgeblich für den Stand im Modul ist die Datei
+  `kontaktliste.json` (unten, Ordner `arbeitsplatz`).
 - **Notizzettel** gehören der Basis (Verzeichnis, Tabelle `notizen`): `POST /patienten/karte` mit `aktion` `notiz` {text, sendung} bzw. `notiz-weg` {kennung}. Die Antwort nennt im Feld `verzeichnis` `notizen` und
   `uebersicht` (Adresse); beides zeigt die Karte in jedem Modul, nur mit dem Recht auf das Verzeichnis.
 
@@ -807,6 +818,12 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   Anfrage nach einer Änderung (`FesteEintraege::nachziehen`). Im Formular: `select[data-fest-wahl="name telefon …"]` mit `option[data-fest]` (core.js füllt und sperrt die Felder).
 - `tasks/hausbesuche.json` (Basis → Aufgaben, 0644): `{"format": 1, "danach": 2}` – Zahl der offenen Aufgaben für die Anmeldung nach Hausbesuchen, **nie ihr Wortlaut**. Aufgaben zeigt sie in „Mein Tag“
   mit Link auf Praxis → Hausbesuche, nur mit dem Recht „Hausbesuche“ der Basis; abgehakt wird dort.
+- `telefon/kontaktliste.json`, `dokumente/kontaktliste.json` (Basis → Modul, 0644, bei jedem Schritt neu): `{"format": 1, "vorgaenge": {"<Kennung>": {"stand": "offen"|"erledigt", "marke": "12.3", "zeit": <Unix>, "wer": "<Name>"}}}` –
+  welche Vorgänge des Moduls auf der Liste „Für den nächsten Kontakt“ stehen, **nie Text oder Patient**. `wer` = Person der Praxis, die abgehakt hat (nur bei `erledigt`). Abgehakte stehen 30 Tage darin.
+  **Fehlt eine Kennung, steht der Vorgang nicht (mehr) auf der Liste** (gelöscht, zurückgeholt, Patient gelöscht): Was das Modul als „auf der Liste“ führt, kommt dann nach vorn, damit nichts verschwindet; das gilt auch,
+  wenn die Datei fehlt. Nicht lesbar oder kein gültiges JSON ⇒ nichts ändern. `marke` ändert sich mit jedem Schritt: Das Modul merkt sich die zuletzt verarbeitete und handelt je Marke einmal
+  (sonst würde ein dort wieder geöffneter Vorgang erneut erledigt). Auf `erledigt` kann mit neuer Marke wieder `offen` folgen („Rückgängig“).
+  Die Zahl vor dem Punkt in `marke` wächst mit jedem neuen Punkt: Nennt `erledigt` eine kleinere als zuletzt gesehen, wurde nur der neuere Punkt zurückgenommen – dann nichts erledigen.
 - `telefon/pc-telefon.json` (Basis → Telefon, 0644): `{"format": 1, "telefone": {"<PC>": "<Nebenstelle>"}}` – alle Zuordnungen; sobald es die Datei
   gibt, gilt nur sie (nicht mehr „@<PC>“ in `plaetze.json` des Moduls).
   Freiwillig `"pc_telefone": {"<PC>": "<Name>"}`: Diese Rechner sind selbst das Telefon („Dieser Rechner ist das Telefon“). Das Modul legt je Rechner eine
@@ -908,6 +925,24 @@ Austauschordner `fragebogen_personal` (beide Module melden ihn mit `[[exchange]]
   Fragebogen beta.69, bis 200 Zeichen, Zeilen mit `\n`). Name und Anschrift kommen aus dem Bogen (`lpname`, `lpadr`); die Praxis gibt beim Schicken
   nur die E-Mail-Adresse an, ein Geburtsdatum gibt es nicht (der Briefkasten bekommt im Bogen `ohne_geb: true` und fragt nicht danach).
   Fragebogen meldet gleich nach dem Eingang. Personal prüft jeden Wert, legt Person und Zeiträume im Stand „Anfrage“ an und löscht die Datei.
+
+## Kurzfragebögen vor Rückruf oder Termin (Telefon ↔ Fragebogen)
+
+Austauschordner `fragebogen_telefon` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen). Das Telefon bietet am
+Anliegen „Kurzfragebogen schicken“ an, Fragebogen verschickt und meldet zurück. **Angaben zum Patienten und Antworten stehen im Ordner nie im Klartext**, offen sind nur Kennungen und Zeiten.
+
+- Fragebogen schreibt `kurzboegen.json`: `{"format": 1, "boegen": [{"id": 12, "titel": "Rückenschmerzen", "symbol": "knochen", "ab": 18}], "schluessel": "<Base64, 32 Byte>", "zeit": …}` – nur
+  eingeschaltete Bögen mit `kurzbogen: true`, `ab` = Mindestalter, `schluessel` = öffentlicher Schlüssel (`sodium_crypto_box`). Leer ohne Briefkasten oder SMS; Bögen mit `stopp` fehlen, solange der Briefkasten zu alt ist (`Fachbaustein::AB_STOPP`). Alle zehn Minuten neu; das Telefon
+  nimmt die Liste höchstens eine Stunde alt.
+- Telefon legt `telefon-schluessel.pem` (öffentlicher Schlüssel der Anliegen) und je Auftrag `auftraege/<32 Hex>.json` ab: `{"format": 1, "anliegen": "<Kennung>", "ab": …, "box": "<Base64>"}`.
+  `box` = `sodium_crypto_box_seal` über `{auftrag, anliegen, bogen, name, geburtsdatum (JJJJ-MM-TT), nummer, geschlecht, telefon (+49…), wer}`. Vor `ab` rührt Fragebogen die Datei nicht an
+  („Rückgängig“ = löschen), danach beansprucht es sie durch Umbenennen in `.nehme`: Ein Auftrag geht höchstens einmal hinaus, nach zwei Stunden gar nicht mehr.
+- Fragebogen schreibt `antworten/<32 Hex Auftrag>-<6 Hex>.json.enc` (Format 2 wie die Anliegen der Homepage, AAD `praxisherz-vorgang-v2`):
+  `{"format": 1, "auftrag", "anliegen", "stand": "da|pruefen|fehler|abgelaufen|zurueck", "zeit", "titel", "einladung", "warn": ["…"], "zeilen": [{"frage", "text", "hinweis": true}], "achtung": true, "grund": "…"}`.
+  `pruefen` = Geburtsdatum passt nicht (ohne Antworten; `achtung` = es sind Warnzeichen darin), danach folgt nach der Freigabe `da`; auch nach `abgelaufen` kann `da` noch kommen. Dasselbe darf
+  zweimal ankommen. Das Telefon löscht die Datei nach der Übernahme; Titel und Antworten liegen dort verschlüsselt am Anliegen.
+- Felder am Bogen: `kurzbogen: true`, `link_tage` (1–90, gilt, wenn kürzer als die Einstellung). Am Baustein: `stopp` = `112` | `heute` (nur bei Warnzeichen; der Briefkasten bekommt
+  `stopp: {"art": …, "bei": [Antworten]}` und zeigt den Hinweis sofort beim Antippen, ab Briefkasten 0.1.0-beta.29), an einer Antwort einer Mehrfachauswahl `allein: true` („Nichts davon“ wählt die anderen ab).
 
 ## Zahlen der Praxisbewertung (Fragebogen → QM)
 
@@ -1291,10 +1326,16 @@ heute bis 21 Tage voraus, nur Dienste mit Arbeitsplatz und verknüpftem Konto. W
 steht je Block eine Zeile (Blöcke ohne Arbeitsplatz fehlen); sonst eine Zeile für den ganzen Dienst. Aufgaben nimmt den Platz des laufenden, sonst des ersten Dienstes des Tages; „selbst gewählt“ geht vor.
 Keine Gehalts-, Urlaubs- oder Krankheitsangaben im Ordner.
 
+## Abwesende in der Teambesprechung (Personal → QM)
+
+Austauschordner `personal_qm` (beide Module melden ihn mit `[[exchange]]` an): Personal schreibt dieselbe Datei `abwesend.json` auch dorthin, hier zusätzlich
+für die 14 Tage davor (`von`), weil ein Protokoll oft erst später fertig wird. **Nur Anmeldenamen je Tag, nie Art oder Grund der Abwesenheit.** Das QM wählt
+diese Personen in der Teambesprechung nicht als anwesend vor und zeigt „abwesend“. Ohne das Modul Personal sind alle vorgewählt.
+
 ## Aus anderen Modulen in „Mein Tag“ (Telefon, Dokumente, QM → Aufgaben)
 
 Seit Basis 0.22.0-beta.373 (Wunsch des Nutzers 17.12.2026: Aufgaben nicht doppelt führen). Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und
-Lesepflichten im QM bleiben in ihrem Modul und werden dort erledigt; Aufgaben zeigt in „Mein Tag“ nur Zahlen mit Link dorthin.
+Lesepflichten und Aufgaben aus der Teambesprechung im QM bleiben in ihrem Modul und werden dort erledigt; Aufgaben zeigt in „Mein Tag“ nur Zahlen mit Link dorthin.
 
 Austauschordner `telefon_tasks`, `dokumente_tasks`, `qm_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu`
 schreiben, dann umbenennen. Aufgaben schreibt in jeden vorhandenen Ordner `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name"}]}`) – Telefon und
@@ -1304,10 +1345,10 @@ Dokumente bieten die Arbeitsplätze als Ziel an. Das Modul schreibt `fuer-aufgab
 {"format": 1, "eintraege": [{"ab": "JJJJ-MM-TT", "fuer": "", "art": "wiedervorlage", "n": 2}]}
 ```
 
-- `ab`: ab diesem Tag zählt der Eintrag (Wiedervorlage: Tag der Wiedervorlage; Aufgabe: Fälligkeit, sonst Tag des Anlegens; Lesepflicht: Tag der Vorlage).
+- `ab`: ab diesem Tag zählt der Eintrag (Wiedervorlage: Tag der Wiedervorlage; Aufgabe: Fälligkeit, sonst Tag des Anlegens, bei der Teambesprechung der Tag der Besprechung; Lesepflicht: Tag der Vorlage).
 - `fuer`: `""` = alle, `p:<id>` = Arbeitsplatz aus `plaetze.json`, `u:<anmeldename>` = eine Person.
 - `art`: `wiedervorlage` | `aufgabe` | `lesen`; `n`: Zahl (1–99999).
-- **Nie Inhalte:** kein Text, kein Titel, kein Patient, kein Absender. Titel, Wortlaut und Links stehen fest im Modul Aufgaben (`AndereModule::MODULE|ARTEN`).
+- **Nie Inhalte:** kein Text, kein Titel, kein Patient, kein Absender. Titel, Wortlaut und Links stehen fest im Modul Aufgaben (`AndereModule::MODULE|ARTEN|LINKS`).
 
 Aufgaben zählt je Modul, Art und Ziel, was heute fällig ist und die Person selbst, einen ihrer heutigen Arbeitsplätze oder alle betrifft.
 Fehlt ein Modul, fehlt sein Ordner; dann geschieht auf beiden Seiten nichts.
