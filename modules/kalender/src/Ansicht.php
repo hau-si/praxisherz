@@ -58,6 +58,15 @@ class Ansicht {
     /** Deutsche Handynummer lesbar: +491701234567 → 0170 1234567 */
     protected static function nr(string $n): string { return preg_match('/^\+49(1\d\d)(\d+)$/D', $n, $m) ? '0' . $m[1] . ' ' . $m[2] : $n; }
 
+    /** Kästen über einem Senden-Knopf: Nummer gehört auch jemand anderem, oder beim Patienten steht eine andere. Mit den Marken, die Nachricht::senden verlangt. $feld: form="…" */
+    protected static function nummerHinweis(array $sms, string $feld = ''): string {
+        return \PraxisherzPatienten::fremdHinweis($sms['fremd'], $sms['eintrag'], \kal_modul(), $feld) . ($sms['anders'] === '' ? '' : '<div class="ph-fremd kal-anders" role="note">' . self::ico('warnung')
+            . '<p><strong>Andere Nummer als hinterlegt:</strong> ' . self::h(self::nr($sms['handy'])) . ' statt ' . self::h(self::nr($sms['anders'])) . '. Bitte nachfragen, welche stimmt.</p><input type="hidden" name="anders" value="' . $sms['marke'] . '"' . $feld . '></div>');
+    }
+
+    /** Rückfrage am Senden-Knopf, '' = keine */
+    protected static function nummerFrage(array $sms): string { return \PraxisherzPatienten::fremdFrage($sms['fremd']) ?: ($sms['anders'] !== '' ? 'An die andere Nummer senden?' : ''); }
+
     /** Anlass in einer Zeile (Liste und Text), '' = nicht angegeben */
     protected static function anlass(array $t): string { return implode(', ', array_filter([...array_column($t['anliegen'], 'name'), $t['anlass']], static fn(string $x): bool => $x !== '')); }
 

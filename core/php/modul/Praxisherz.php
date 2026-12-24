@@ -363,7 +363,8 @@ final class PraxisherzModul {
 
     /**
      * Was Nachrichten an Patienten nennen dürfen (Praxis → Texte und Signatur, Vorgabe nichts): name | termin (Terminart oder Grund des Termins) | erinnerung (Organ).
-     * Gilt nur für hinterlegte Nummern und Adressen (PraxisherzPatienten::seine); an alle anderen geht neutralerText().
+     * Gilt nur für hinterlegte Nummern und Adressen (PraxisherzPatienten::seine); an alle anderen geht neutralerText(),
+     * bei einem eben vereinbarten Termin höchstens Praxis, Tag und Uhrzeit (Kalender).
      */
     public function darfNennen(string $was): bool { return in_array($was, (array)($this->verbindung('texte')['nennen'] ?? []), true); }
 

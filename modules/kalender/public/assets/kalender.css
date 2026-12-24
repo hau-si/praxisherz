@@ -43,6 +43,11 @@ main.modul [hidden] { display: none; }
 .kal-naechster h2 { margin: 0 0 4px; font-size: 18px; } .kal-naechster h2 a { color: inherit; text-decoration: none; } .kal-naechster h2 a:hover { text-decoration: underline; }
 .kal-zahlen { margin: 0 0 12px; color: #5c6e69; } .kal-zahlen strong { color: #1f6f5c; }
 .kal-zu { margin: 0 0 10px; }
+.kal-sperre { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 12px; padding: 9px 12px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; } .kal-sperre > svg { width: 18px; height: 18px; color: #886100; } .kal-sperre > a { font-size: 14px; }
+.kal-sperre form { margin: 0 0 0 auto; } .kal-sperre button { margin: 0; }
+.kal-unten { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 24px; margin-top: 14px; } .kal-unten .kal-allen { margin: 0; } .kal-unten .kal-allen[open] { flex: 1 1 420px; }
+.kal-sperren { margin: 0 0 0 auto; } .kal-sperren button.link { margin: 0; font-size: 13px; font-weight: 400; color: #5c6e69; }
+.kal-stimmt { margin: 8px 0 0; font-size: 14px; } .kal-anders > svg { color: #886100; }
 .kal-liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid #dce5e2; }
 .kal-z { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; min-height: 48px; padding: 8px 4px 8px 12px; border-bottom: 1px solid #dce5e2; border-left: 4px solid transparent; }
 .kal-uhr { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -135,7 +140,7 @@ button.kal-los { width: 100%; justify-content: center; margin-top: 12px; }
   .kal-z { grid-template-columns: 54px minmax(0, 1fr); padding-left: 8px; } .kal-z:not(.frei) > .kal-knoepfe { grid-column: 1 / -1; } .kal-z.frei { grid-template-columns: 54px minmax(0, 1fr) auto; } .kal-uhr { font-size: 16px; }
 }
 @media (max-width: 760px) {
-  .kal-schnell { grid-template-columns: minmax(0, 1fr); } .kal-schnell > .kal-wann, .kal-schnell .kal-knoepfe, .kal-suche { grid-column: 1; grid-row: auto; } .kal-schnell .kal-knoepfe { justify-content: stretch; } .kal-schnell .kal-knoepfe button { flex: 1; }
+  .kal-schnell { grid-template-columns: minmax(0, 1fr); } .kal-schnell > .kal-wann, .kal-schnell .kal-knoepfe, .kal-suche { grid-column: 1; grid-row: auto; } .kal-schnell .kal-knoepfe { justify-content: stretch; flex-wrap: wrap; } .kal-schnell .kal-knoepfe button { flex: 1; }
   .kal-tag .zeitkopf h2, .kal-woche .zeitkopf h2 { flex-basis: 100%; }
   .kal-zeit { padding: 10px 8px; } .kal-zeit strong { font-size: 20px; }
   .kal-wotage label { grid-template-columns: 112px minmax(0, 1fr); }

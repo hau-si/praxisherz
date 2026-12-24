@@ -123,7 +123,7 @@ final class TexteSeite {
     private function nennen(string $weg, string $id, ?array $eingabe): string {
         $an = $this->t->laden()['nennen'];
         $o = '<section class="card" id="nennen"><h2>' . V::icon('schloss') . ' Was Nachrichten nennen dürfen</h2><p class="muted">Ausgeschaltet bleiben die Nachrichten neutral. Eingeschaltet gilt es nur für Nummern und E-Mail-Adressen, die beim Patienten hinterlegt sind; '
-            . 'an alle anderen geht nie mehr als „Bitte rufen Sie uns an“. Die Ansagen am Telefon nennen nie einen Namen, Rechnungen und Dokumente per E-Mail auch nicht.</p><ul class="tx-nennen">';
+            . 'an alle anderen geht nie mehr als „Bitte rufen Sie uns an“, aus dem Kalender nur Tag und Uhrzeit des Termins. Die Ansagen am Telefon nennen nie einen Namen, Rechnungen und Dokumente per E-Mail auch nicht.</p><ul class="tx-nennen">';
         foreach (Texte::NENNEN as $k => [$titel, $was, $lesbar]) {
             $x = $an[$k] ?? null;
             $o .= '<li id="nennen-' . $k . '"><div class="tx-nennen-kopf"><strong>' . V::h($titel) . '</strong>' . ($x ? '<span class="tag ok">An</span>' : '<span class="tag">Aus</span>') . '</div><p>' . V::h($was) . '</p>';

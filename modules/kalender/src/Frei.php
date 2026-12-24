@@ -4,7 +4,7 @@ namespace PraxisherzKalender;
 
 /**
  * Freie Zeiten berechnen – eine einzige Stelle für alle Wege. Reihenfolge: Terminzeiten des Wochentags → Schließung, Feiertag, geschlossene Stunden →
- * vergebene Kästchen samt Puffer → Höchstzahl je Zeitraum. Jede Zeit nennt den Grund, wenn sie nicht frei ist.
+ * vergebene Kästchen samt Puffer → Tag gesperrt (Tagessperre) → Höchstzahl je Zeitraum. Jede Zeit nennt den Grund, wenn sie nicht frei ist.
  * Hier wird nur gerechnet. Dass niemand doppelt bucht, entscheidet beim Vergeben der einmalige Schlüssel der Kästchen (Termine).
  */
 final class Frei {
@@ -31,6 +31,7 @@ final class Frei {
         $bedarf = self::bedarf($kennung);
         $jetzt = Zeit::jetzt();
         $dauer = $o['dauer'];
+        $sperre = Tagessperre::gilt($tag) ? Tagessperre::GRUND : '';
         foreach ($fenster as $f) {
             $o['fenster'][] = ['id' => (int)$f['id'], 'von' => (int)$f['von'], 'bis' => (int)$f['bis']];
             $raum = [$tag, $kennung, (int)Zeit::punkt($tag, (int)$f['von']), (int)Zeit::punkt($tag, (int)$f['bis'])];
@@ -45,7 +46,7 @@ final class Frei {
                 if ($spanne === null) continue;                          // Zeitumstellung: diese Uhrzeit gibt es nicht oder zweimal
                 [$beginn, $ende] = $spanne;
                 $wo = self::ressourcen($bedarf, $belegt, $beginn, $ende, $art, (int)$f['ressource']);
-                $grund = Oeffnung::grund($lage, $m, $m + $dauer) ?: ($wo === null ? 'belegt' : ($ende <= $jetzt ? 'vorbei' : ($voll ? 'Höchstzahl erreicht' : '')));
+                $grund = Oeffnung::grund($lage, $m, $m + $dauer) ?: ($wo === null ? 'belegt' : ($ende <= $jetzt ? 'vorbei' : ($sperre ?: ($voll ? 'Höchstzahl erreicht' : ''))));
                 $o['plaetze'][] = ['beginn' => $beginn, 'ende' => $ende, 'uhr' => Zeit::uhr($m), 'frei' => $grund === '', 'grund' => $grund, 'mehr' => $grund === 'Höchstzahl erreicht', 'fenster' => (int)$f['id'], 'ressourcen' => $wo ?? []];
             }
         }

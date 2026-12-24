@@ -20,6 +20,7 @@ final class Pflege {
             // Die Kästchen vergangener Tage braucht niemand mehr
             Speicher::tun('DELETE FROM zellen WHERE zelle < ?', [intdiv((int)Zeit::punkt(Zeit::heute(), 0), Frei::KASTEN)]);
             Speicher::tun('DELETE FROM kontingent WHERE tag < ?', [Zeit::heute()]);
+            Speicher::tun('DELETE FROM tage WHERE tag < ?', [Zeit::heute()]);
             Speicher::tun('DELETE FROM rueck WHERE zeit < ?', [Zeit::jetzt() - 3600]);
             $alt = 'SELECT id FROM termine WHERE tag < ?';
             $grenze = [Zeit::plus(Zeit::heute(), -self::tage())];

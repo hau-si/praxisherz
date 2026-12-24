@@ -1,7 +1,7 @@
 -- Datenbank des Moduls Kalender, Fassung 1 (kalender.db). Grundsatz: Jeder Termin belegt je Person, Raum oder Gerät die 5-Minuten-Kästchen seiner Zeit
 -- (Tabelle zellen, Nummer = Weltzeit durch 300). Der Schlüssel (ressource, spur, zelle) ist einmalig: Zwei Termine auf derselben Zeit lehnt die Datenbank ab.
 -- Stufe 1 benutzt: terminarten, anliegen, ressourcen („Praxis“), bedarf, muster („normal“), fenster, fenster_arten, personen, termine, termin_anliegen, zellen,
--- kontingent, verlauf, einstellungen, nachrichten, rueck. Die übrigen Tabellen (Serien, verbundene Termine, Warteliste, Grenzen, Zähler, Rückfragen, Sperren)
+-- kontingent, tage (Spalte gesperrt), verlauf, einstellungen, nachrichten, rueck. Die übrigen Tabellen (Serien, verbundene Termine, Warteliste, Grenzen, Zähler, Rückfragen, Sperren)
 -- sind für spätere Stufen vorgesehen und bleiben leer.
 CREATE TABLE terminarten(
   kennung TEXT PRIMARY KEY, name TEXT NOT NULL, farbe INT, symbol TEXT, pos INT, aktiv INT NOT NULL DEFAULT 0,
@@ -23,7 +23,7 @@ CREATE TABLE wochen_wahl(montag TEXT PRIMARY KEY, muster TEXT NOT NULL, wer TEXT
 CREATE TABLE fenster(id INTEGER PRIMARY KEY, muster TEXT NOT NULL, ressource INT NOT NULL, wochentag INT, von INT, bis INT,
   frei_ab_tage INT, frei_ab_uhr INT);   -- Minuten; frei_ab = spät freigegeben
 CREATE TABLE fenster_arten(fenster INT NOT NULL REFERENCES fenster(id), terminart TEXT NOT NULL, hoechstens INT, nur_team INT DEFAULT 0, PRIMARY KEY(fenster, terminart)) WITHOUT ROWID;   -- nur_team = in freie Sprechstunde legen
-CREATE TABLE tage(tag TEXT PRIMARY KEY, besetzung TEXT DEFAULT '' CHECK(besetzung IN ('','knapp','normal')), online_aus INT DEFAULT 0, wer TEXT);
+CREATE TABLE tage(tag TEXT PRIMARY KEY, besetzung TEXT DEFAULT '' CHECK(besetzung IN ('','knapp','normal')), online_aus INT DEFAULT 0, gesperrt INT NOT NULL DEFAULT 0, wer TEXT);   -- gesperrt = keine neuen Termine (Tagessperre)
 CREATE TABLE personen(id INTEGER PRIMARY KEY, nummer_hash TEXT UNIQUE, name_hash TEXT, daten TEXT NOT NULL, zuletzt TEXT);   -- daten verschlüsselt, hash = HMAC
 CREATE TABLE serien(id INTEGER PRIMARY KEY, terminart TEXT, person INT, regel TEXT, anzahl INT, wer TEXT);
 CREATE TABLE folgearten(terminart TEXT, folge TEXT, mindestens INT, hoechstens INT, einheit TEXT CHECK(einheit IN ('tage','werktage')), PRIMARY KEY(terminart, folge)) WITHOUT ROWID;
@@ -64,4 +64,5 @@ CREATE TABLE einstellungen(name TEXT PRIMARY KEY, wert TEXT NOT NULL) WITHOUT RO
 CREATE TABLE nachrichten(id INTEGER PRIMARY KEY, termin INT NOT NULL REFERENCES termine(id), art TEXT NOT NULL CHECK(art IN ('neu','verlegt','absage')), fassung INT NOT NULL,
   job TEXT NOT NULL DEFAULT '', stand TEXT NOT NULL CHECK(stand IN ('wartet','gesendet','fehler','zurueck')), meldung TEXT NOT NULL DEFAULT '', zeit INT NOT NULL, wer TEXT NOT NULL DEFAULT '');   -- nie Nummer oder Text
 CREATE INDEX nachrichten_termin ON nachrichten(termin);
-CREATE TABLE rueck(id INTEGER PRIMARY KEY, login TEXT NOT NULL, aktion TEXT NOT NULL, termine TEXT NOT NULL, nachrichten TEXT NOT NULL, zeit INT NOT NULL);   -- „Rückgängig“, nur Nummern
+CREATE TABLE rueck(id INTEGER PRIMARY KEY, login TEXT NOT NULL, aktion TEXT NOT NULL, termine TEXT NOT NULL, nachrichten TEXT NOT NULL, zeit INT NOT NULL,
+  gesperrt TEXT NOT NULL DEFAULT '');   -- „Rückgängig“, nur Nummern; gesperrt = Tag, den derselbe Klick gesperrt hat

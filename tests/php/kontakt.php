@@ -97,7 +97,7 @@ check($b->post('/verwaltung/patienten', ['aktion' => 'kontakt-stimmt', 'rid' => 
 $t = new Texte($env->db);
 check($t->nennen() === [] && $t->paket('Praxis Beispiel')['nennen'] === [] && array_keys(Texte::NENNEN) === ['name', 'termin', 'erinnerung'], 'Vorgabe überall aus');
 $s = $b->get('/verwaltung/texte')->body;
-check(str_contains($s, 'id="nennen"') && substr_count($s, 'Ja, das ist so gewünscht') === 3 && str_contains($s, 'data-tx-sms=') && str_contains($s, 'Gilt für den Kalender, sobald er da ist'), 'Karte mit drei Schaltern');
+check(str_contains($s, 'id="nennen"') && substr_count($s, 'Ja, das ist so gewünscht') === 3 && str_contains($s, 'data-tx-sms=') && str_contains($s, 'Die Termin-SMS aus dem Kalender nennt die Terminart') && str_contains($s, 'aus dem Kalender nur Tag und Uhrzeit') && !str_contains($s, 'sobald er da ist'), 'Karte mit drei Schaltern');
 $r = $b->post('/verwaltung/texte', ['aktion' => 'nennen', 'was' => 'name', 'an' => '1']);
 check($r->status === 422 && str_contains($r->body, 'bitte „Ja, das ist so gewünscht“ ankreuzen') && $t->nennen() === [], 'ohne Bestätigung bleibt es aus');
 check($b->post('/verwaltung/texte', ['aktion' => 'nennen', 'was' => 'name', 'an' => '1', 'bestaetigt' => '1'])->status === 303 && $t->nennen() === ['name'] && $t->paket('Praxis Beispiel')['nennen'] === ['name'], 'eingeschaltet und verteilt');
