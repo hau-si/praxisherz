@@ -56,6 +56,7 @@ check($m['einwilligung'] === 'ja' && $melden($m) === 'ok', 'Meldung angenommen')
 $b = PraxisherzDaten::auftrag(EVA);
 check(array_keys($b['fragen']) === ['erinnerung'] && $b['email_stand'] === 'ja' && $b['handy'] === '+491701234567', 'nur noch die offene Frage: ' . json_encode($b));
 $u = PraxisherzDaten::meldungAenderungen($b, $p['antwort'], 'Carla');
+check(!isset($m['kontakt_bestaetigt']) && $u['kontakt_bestaetigt'] === true, '„Übernehmen“ ist eine Bestätigung des Teams, die Antwort des Patienten allein nicht');
 check($u['handy'] === '+491717654321' && $u['wer'] === 'Carla' && !isset($u['email']) && $melden($u) === 'ok' && PraxisherzDaten::auftrag(EVA)['handy'] === '+491717654321', 'Übernehmen: ' . json_encode($u));
 check(PraxisherzDaten::meldungAenderungen(PraxisherzDaten::auftrag(EVA), $p['antwort'], 'Carla') === null, 'schon übernommen');
 $melden(['patient' => EVA, 'einwilligung_erinnerung' => 'nein']);

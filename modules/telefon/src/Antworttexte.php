@@ -193,7 +193,7 @@ final class Antworttexte {
         $abholen = $weg !== 'mail' && isset($rang['rezept']) && self::abholen($v);
         usort($texte, static fn($a, $b) => ($rang[$a['art']] ?? 3) <=> ($rang[$b['art']] ?? 3)
             ?: ($weg !== 'mail' && $a['art'] === 'rezept' && $b['art'] === 'rezept' ? self::rezeptRang($a, $abholen) <=> self::rezeptRang($b, $abholen) : 0));
-        return array_map(static fn($t) => ['id' => $t['id'], 'titel' => $t['titel'], 'art' => $t['art'], 'text' => self::einsetzen($t['text'], $v, $praxis, null, $patient, $weg === 'mail' ? Vorgaenge::MAIL_MAX : self::MAX_TEXT)], $texte);
+        return array_map(static fn($t) => ['id' => $t['id'], 'titel' => $t['titel'], 'art' => $t['art'], 'text' => self::einsetzen($t['text'], $v, $praxis, null, $patient, $weg === 'mail' ? Vorgaenge::MAIL_MAX : self::MAX_TEXT, [], $weg)], $texte);
     }
 
     /** Vorschlag, wenn die Praxis keinen passenden Text hat (Vorgaenge::smsVorlage). */
@@ -225,8 +225,8 @@ final class Antworttexte {
         return $neu ? \PraxisherzModul::anrede($p, $sicher) : trim('Guten Tag ' . trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? '')));
     }
 
-    /** Platzhalter einsetzen; leere Werte fallen weg (doppelte Leerzeichen und Satzzeichen werden bereinigt). */
-    public static function einsetzen(string $text, array $v, array $praxis, ?int $jetzt = null, ?array $patient = null, int $max = self::MAX_TEXT, array $mehr = []): string {
+    /** Platzhalter einsetzen; leere Werte fallen weg (doppelte Leerzeichen und Satzzeichen werden bereinigt). Anrede und Namen in einer SMS ($weg) regelt die Basis (Texte::werte). */
+    public static function einsetzen(string $text, array $v, array $praxis, ?int $jetzt = null, ?array $patient = null, int $max = self::MAX_TEXT, array $mehr = [], string $weg = 'sms'): string {
         $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
         $anrede = self::anrede($d, $patient);
         // Zugeordneter Patient (gewählt oder sicher erkannt) gilt für den Namen: ohne Whisper steht im Anliegen sonst „(Aufnahme anhören)“ (Hinweis des Nutzers 20.12.2026)
@@ -246,7 +246,7 @@ final class Antworttexte {
         $werte = ['anrede' => $anrede, 'vorname' => $w('vorname'), 'nachname' => $w('nachname'), 'medikamente' => $med,
             'fachrichtung' => $fachText, 'praxis' => trim((string)($praxis['name'] ?? '')) ?: 'Praxis', 'praxis_telefon' => $telefon,
             'praxis_telefon_satz' => $telefon !== '' ? ' (' . $telefon . ')' : '', 'datum' => date('d.m.Y', $jetzt ?? time())];
-        return mb_substr(tf_modul()->textEinsetzen($text, $mehr + $werte), 0, $max);
+        return mb_substr(tf_modul()->textEinsetzen($text, $mehr + $werte, $weg), 0, $max);
     }
 
     /** Erste Telefonnummer aus „Kontakt“ der Praxisdaten (z. B. „Tel. 01234 56789 · info@…“). */

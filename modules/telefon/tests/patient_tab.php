@@ -82,7 +82,7 @@ check(!str_contains($merken(MAIL2, ['praxisherz-csrf' => 'falsch']), 'gespeicher
 $o = $merken(MAIL2, ['email' => 'fremd@example.org', 'nummer' => '4711']);
 $m = json_decode((string)file_get_contents($spool()[0] ?? '/dev/null'), true);
 check(str_contains($o, 'Adresse beim Patienten gespeichert.') && count($spool()) === 1 && $m['email'] === 'erika.zwei@example.org' && $m['patient']['nummer'] === '4812' && $m['wer'] === 'Anna Muster', 'Patient und Adresse kommen vom Server, nie aus dem Formular: ' . json_encode($m));
-check(array_diff(array_keys($m), ['format', 'patient', 'email', 'wer']) === [], 'keine Einwilligung, nichts sonst');
+check(array_diff(array_keys($m), ['format', 'patient', 'email', 'wer', 'kontakt_bestaetigt']) === [] && $m['kontakt_bestaetigt'] === true, 'keine Einwilligung, nichts sonst');
 check(!str_contains($o, 'value="vorgang-email"'), 'danach kein Angebot mehr, auch bevor die Basis sie eingetragen hat');
 $tb(static fn($v) => check($v::melden($m, 'telefon') === 'ok' && $v::eintrag($ridE)['email'] === 'erika.zwei@example.org' && $v::eintrag($ridE)['einw'] === '', 'im Verzeichnis, ohne Einwilligung'));
 unlink($spool()[0]);

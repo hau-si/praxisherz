@@ -322,6 +322,8 @@ final class FesteLinks {
             foreach (['email', 'handy', 'passwort', 'geprueft', ...$ja] as $x) unset($m[$x]);
             foreach (['rechnung', 'dokumente'] as $x) if (($m[$x] ?? '') === 'mail') unset($m[$x]);
         } elseif ($ja && ($f['muendlich'] ?? false) === true) $m['einw_quelle'] = 'muendlich';
+        // „Mit dem Patienten geklärt“ beim Zuordnen: Das Team hat Nummer und Adresse bestätigt, im Verzeichnis gelten sie damit als hinterlegt
+        if (($f['kontakt'] ?? '') === 'ja' && (isset($m['handy']) || isset($m['email']))) $m['kontakt_bestaetigt'] = true;
         return $m;
     }
 
@@ -402,6 +404,7 @@ final class FesteLinks {
         $ohne = self::weichtAb($v) && !$kontakt;
         $fest = (array)json_decode((string)$e['fest'], true);
         if ($ohne) $fest['kontakt'] = 'nein';
+        elseif ($kontakt) $fest['kontakt'] = 'ja';
         if (array_intersect(['anders', 'neu'], array_column($v, 'stand'))) $fest['muendlich'] = true;
         // Hat der Patient im Bogen kein Geschlecht angegeben: aus T2med, sonst aus dem Verzeichnis
         $g = Boegen::geschlecht((string)($p['geschlecht'] ?? '')) ?: Zentral::geschlecht($nummer, $name, $geb);

@@ -2611,6 +2611,7 @@ check(Einladungen::kontakt(Einladungen::eins($fo['id']), Einladungen::antworten(
 $fo = $foBau(str_repeat('b', 22), 'Lea Muster', 'fremd@example.org', '0170 1111111');
 check($F::zuordnen($k, $fo['id'], $foLea, 'Anna', true) === true, 'mit Haken');
 $foM = $foMeld();
+check(($foM['kontakt_bestaetigt'] ?? false) === true, 'mit dem Patienten geklärt: im Verzeichnis bestätigt');
 check($foM['email'] === 'fremd@example.org' && $foM['einwilligung'] === 'ja' && $foM['einw_quelle'] === 'muendlich' && !is_file($foRv . substr(hash('sha256', $fo['id']), 0, 16) . '.json'), 'bestätigt: Kontakt ja, Einwilligung nur mündlich: ' . json_encode($foM));
 $alsBasis(static function () use ($V, $foM) {
     check($V::melden($foM, 'fragebogen') === 'ok', 'Basis nimmt die Meldung an');
@@ -2621,7 +2622,7 @@ $fo = $foBau(str_repeat('c', 22), 'Tom Muster', 'tom@example.org', '0170 2222222
 check($F::zuordnen($k, $fo['id'], $foTom, 'Anna') === true && ($foM = $foMeld())['email'] === 'tom@example.org' && $foM['einw_quelle'] === 'muendlich', 'bekannter Patient ohne Adresse: übernommen, aber nicht schriftlich');
 check(Einladungen::eins($fo['id'])['geschlecht'] === 'm', 'nach dem Zuordnen: Geschlecht aus dem Verzeichnis');
 $fo = $foBau(str_repeat('d', 22), 'Lea Muster', 'FREMD@example.org', '+49 170 1111111');
-check($F::zuordnen($k, $fo['id'], $foLea, 'Anna') === true && !isset(($foM = $foMeld())['einw_quelle']) && $foM['einwilligung'] === 'ja', 'alles wie im Verzeichnis: wie eine Einladung');
+check($F::zuordnen($k, $fo['id'], $foLea, 'Anna') === true && !isset(($foM = $foMeld())['einw_quelle']) && $foM['einwilligung'] === 'ja' && !isset($foM['kontakt_bestaetigt']), 'alles wie im Verzeichnis: wie eine Einladung');
 Speicher::pdo()->exec("DELETE FROM einladungen WHERE titel = 'Versand' AND bogen_id = 0");
 
 // Editor: fertige Gruppen sind gültige Fragen; Übersetzungen wandern mit ihrer Antwort

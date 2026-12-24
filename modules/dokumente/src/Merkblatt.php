@@ -122,10 +122,10 @@ final class Merkblatt {
         [$fs, $fm] = [Patientenpost::fremd($e, $handy), Patientenpost::fremd($e, $email)];
         return ['mail' => match (true) {
             !$bereit['mail'] => $zu('E-Mail ist nicht eingerichtet.'), $email === '' => $zu('Keine E-Mail-Adresse im Verzeichnis.'), $fm['fest'] ?? false => $zu('Die E-Mail-Adresse gehört ' . $fm['wem'] . '.'), ($e['einw'] ?? '') === 'nein' => $zu('Patient möchte keine E-Mails.'),
-            default => ['an' => $email, 'frage' => ($e['einw'] ?? '') === 'ja' ? '' : 'Ist E-Mail für ihn in Ordnung?', 'grund' => ''] },
+            default => ['an' => $email, 'frage' => ($e['einw'] ?? '') === 'ja' ? (Patientenpost::ungeprueft($e, $email) ? 'Adresse noch nicht bestätigt. Senden?' : '') : 'Ist E-Mail für ihn in Ordnung?', 'grund' => ''] },
             'sms' => match (true) {
                 !$bereit['sms'] => $zu('SMS ist nicht eingerichtet.'), $handy === '' => $zu('Keine Handynummer im Verzeichnis.'), $fs['fest'] ?? false => $zu('Die Handynummer gehört ' . $fs['wem'] . '.'), ($e['einw_sms'] ?? '') === 'nein' => $zu('Patient möchte keine SMS.'),
-                default => ['an' => $handy, 'frage' => ($fs ? 'Nummer gehört auch ' . $fs['wem'] . '. ' : '') . (($e['einw_sms'] ?? '') !== 'ja' ? 'Ist SMS für ihn in Ordnung?' : ($fs ? 'Senden?' : '')), 'grund' => ''] }];
+                default => ['an' => $handy, 'frage' => ($fs ? 'Nummer gehört auch ' . $fs['wem'] . '. ' : '') . (($e['einw_sms'] ?? '') !== 'ja' ? 'Ist SMS für ihn in Ordnung?' : ($fs ? 'Senden?' : (Patientenpost::ungeprueft($e, $handy) ? 'Nummer noch nicht bestätigt. Senden?' : ''))), 'grund' => ''] }];
     }
 
     /** Feld „merkblaetter“ der Patientenkarte; leer = die Praxis hat keine. */

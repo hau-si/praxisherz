@@ -270,9 +270,57 @@ final class Verzeichnis {
         return self::passende($mail !== '' ? [] : [$w('telefon'), $w('id')], $w('vorname'), $w('nachname'), $w('geburtsdatum'), $max, $mail);
     }
 
+    /** Eintrag im Verzeichnis der Basis zu einem zugeordneten Patienten (Patientennummer, sonst rid); null = keiner. */
+    private static function amEintrag(?array $p): ?array {
+        $nummer = ltrim((string)($p['nummer'] ?? ''), '0');
+        if ($p === null || !class_exists('PraxisherzPatienten')) return null;
+        try { return $nummer !== '' ? \PraxisherzPatienten::finden($nummer) : ((int)($p['rid'] ?? 0) > 0 ? self::eintrag((int)$p['rid']) : null); } catch (\Throwable) { return null; }
+    }
+
+    /** Ist das die hinterlegte Nummer oder Adresse dieses Patienten? Die eine Regel der Basis (PraxisherzPatienten::seine); eine ältere Basis kennt nur, was eingetragen ist. */
+    public static function seine(?array $p, string $kontakt): bool {
+        $z = trim($kontakt) !== '' ? self::amEintrag($p) : null;
+        if ($z === null) return false;
+        if (method_exists('PraxisherzPatienten', 'seine')) return \PraxisherzPatienten::seine($z, $kontakt);
+        if (str_contains($kontakt, '@')) return strcasecmp(trim((string)($z['email'] ?? '')), trim($kontakt)) === 0;
+        $nr = Vorgaenge::handynummer($kontakt);
+        return $nr !== '' && in_array($nr, array_map(Vorgaenge::handynummer(...), [(string)($z['handy'] ?? ''), ...array_map('strval', (array)($z['telefone'] ?? []))]), true);
+    }
+
     /**
-     * Handynummer aus einem Anliegen ins Patientenverzeichnis der Basis melden, wenn sie dort fehlt oder anders ist (Wunsch des Nutzers
-     * 19.12.2026). Nur für einen von Hand gewählten oder sicher zugeordneten Patienten (zwei Merkmale) mit Patientennummer; je Anliegen
+     * Diese Nummer oder Adresse ist beim Patienten noch nicht hinterlegt: Lässt sie sich dort bestätigen, und was steht bisher da? '' = nichts (oder dieselbe, noch nicht
+     * bestätigt), sonst die bisherige Handynummer bzw. Adresse. null = geht nicht: kein Patient mit Patientennummer, Nummer eines Heims oder einer Auskunftsperson.
+     */
+    public static function bisher(?array $p, string $kontakt): ?string {
+        $z = ltrim((string)($p['nummer'] ?? ''), '0') !== '' ? self::amEintrag($p) : null;
+        if ($z === null) return null;
+        try { $wartend = \PraxisherzPatienten::wartend(['nummer' => (string)$z['nummer']]); } catch (\Throwable) { $wartend = []; }      // eben gespeichert, die Basis trägt es gerade ein
+        if (str_contains($kontakt, '@')) {
+            if (self::fremd(null, $kontakt)) return null;
+            $da = (string)($z['email'] ?? '');
+            foreach ($wartend as $m) if (is_string($m['email'] ?? null) && filter_var(trim($m['email']), FILTER_VALIDATE_EMAIL)) $da = trim($m['email']);
+            return strcasecmp($da, trim($kontakt)) === 0 ? '' : $da;
+        }
+        $nr = Vorgaenge::handynummer($kontakt);
+        if ($nr === '' || self::nichtSeine($z, $nr)) return null;
+        $da = Vorgaenge::handynummer((string)($z['handy'] ?? ''));
+        foreach ($wartend as $m) if (is_string($m['handy'] ?? null) && ($x = Vorgaenge::handynummer($m['handy'])) !== '') $da = $x;
+        foreach ($da === '' ? (array)($z['telefone'] ?? []) : [] as $t) if (($da = Vorgaenge::handynummer((string)$t)) !== '') break;
+        return $da === $nr ? '' : $da;
+    }
+
+    /** Vom Team bestätigte Handynummer oder E-Mail-Adresse beim Patienten eintragen (die Basis ersetzt damit auch eine andere). Eine Einwilligung entsteht daraus nie. */
+    public static function bestaetigen(array $p, string $kontakt, string $wer): void {
+        $z = self::amEintrag($p);
+        $geb = (string)($z['geburt'] ?? '');
+        $ok = $z !== null && \PraxisherzPatienten::melden(['patient' => ['nummer' => (string)$z['nummer'], 'vorname' => (string)$z['vorname'], 'nachname' => (string)$z['nachname'], 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : ''],
+            'kontakt_bestaetigt' => true, 'wer' => mb_substr($wer, 0, 80)] + (str_contains($kontakt, '@') ? ['email' => trim($kontakt)] : ['telefon' => $kontakt, 'handy' => Vorgaenge::handynummer($kontakt)]));
+        if (!$ok) throw new \InvalidArgumentException('Das Verzeichnis ist gerade nicht erreichbar. Es wurde nichts eingetragen und nichts verschickt. Bitte später noch einmal versuchen.');
+    }
+
+    /**
+     * Handynummer aus einem Anliegen von selbst ins Patientenverzeichnis melden: nur, wenn dort noch keine steht und dieselbe Nummer schon als Telefonnummer dieses
+     * Patienten eingetragen ist (dann ist sie nur das leere Feld). Name und Geburtsdatum kann jeder nennen; jede andere Nummer trägt erst ein Klick ein (bestaetigen). Nur für einen von Hand gewählten oder sicher zugeordneten Patienten (zwei Merkmale) mit Patientennummer; je Anliegen
      * und Nummer nur einmal (Merkliste ohne Inhalte: Kennung → Prüfsumme). true = gemeldet. Die Basis trägt ein und vermerkt die Herkunft.
      */
     public static function handyUebernehmen(array $v, ?array $p): bool {
@@ -283,7 +331,7 @@ final class Verzeichnis {
         $handy = Vorgaenge::handynummer($w('telefon')) ?: Vorgaenge::handynummer($w('id'));
         if ($nummer === '' || $handy === '' || self::nichtSeine($p, $handy) || !preg_match('/^[A-Za-z0-9_-]{1,80}$/D', (string)($v['id'] ?? ''))) return false;
         try { $z = \PraxisherzPatienten::finden($nummer); } catch (\Throwable) { return false; }
-        if ($z === null || Vorgaenge::handynummer((string)($z['handy'] ?? '')) === $handy) return false;
+        if ($z === null || trim((string)($z['handy'] ?? '')) !== '' || !in_array($handy, array_map(static fn($t): string => Vorgaenge::handynummer((string)$t), (array)($z['telefone'] ?? [])), true)) return false;
         $datei = Anlage::$data . '/kontakt-gemeldet.json';
         $marke = substr(hash('sha256', $nummer . '|' . $handy), 0, 16);
         return (bool)Anlage::gesperrt('kontakt', function () use ($datei, $marke, $v, $z, $nummer, $handy): bool {
@@ -315,27 +363,35 @@ final class Verzeichnis {
             if (preg_match('/^\+?[0-9][0-9 \/()-]{4,30}$/D', $w) && self::schluessel($w, self::einstellungen()['ortsvorwahl']) !== null) { $roh = $w; break; }
         }
         if ($roh === '' || self::nichtSeine($p, $roh)) return '';
+        // Eine Handynummer zählt erst, wenn sie hinterlegt ist: Eine, die nur aus einem Fragebogen kam, lässt sich hier bestätigen
+        if (Vorgaenge::handynummer($roh) !== '') return self::seine($p, $roh) || self::bisher($p, $roh) === null ? '' : $roh;
         foreach (self::alleNachNummer($roh, 50) as $x) if (ltrim((string)($x['nummer'] ?? ''), '0') === $nummer) return '';
         try { $z = \PraxisherzPatienten::finden($nummer); } catch (\Throwable) { return ''; }
-        $handy = Vorgaenge::handynummer($roh);
-        if ($z === null || ($handy !== '' && Vorgaenge::handynummer((string)($z['handy'] ?? '')) === $handy)) return '';
+        if ($z === null) return '';
         $datei = Anlage::$data . '/kontakt-gemeldet.json';
         $liste = is_file($datei) ? json_decode((string)file_get_contents($datei), true) : [];
         return is_array($liste) && ($liste[$v['id'] . ':t'] ?? '') === substr(hash('sha256', $nummer . '|t|' . $roh), 0, 16) ? '' : $roh;
     }
 
-    /** Die Nummer aus nummerFehlt() ans Patientenverzeichnis der Basis melden (kommt dort als weitere Telefonnummer dazu). true = gemeldet. */
-    public static function nummerMelden(array $v, ?array $p, string $wer): bool {
+    /**
+     * Die Nummer aus nummerFehlt() ans Patientenverzeichnis der Basis melden (nur auf Klick; Festnetz kommt als weitere Telefonnummer dazu). Eine vorhandene Handynummer
+     * ersetzt sie nur, wenn die Person genau diese gesehen hat ($bisher). true = gemeldet.
+     */
+    public static function nummerMelden(array $v, ?array $p, string $wer, string $bisher = ''): bool {
         $roh = self::nummerFehlt($v, $p);
         if ($roh === '') return false;
+        if (Vorgaenge::handynummer($roh) !== '') {
+            $da = (string)self::bisher($p, $roh);
+            if ($da !== '' && $da !== $bisher) throw new \InvalidArgumentException('Beim Patienten steht inzwischen eine andere Handynummer: ' . FertigAnsicht::nummerLesbar($da) . '. Bitte noch einmal auf „ersetzen“ klicken.');
+            self::bestaetigen($p, $roh, $wer);
+            return true;
+        }
         $nummer = ltrim((string)$p['nummer'], '0');
         $z = \PraxisherzPatienten::finden($nummer);
         if ($z === null) return false;
         $geb = (string)($z['geburt'] ?? '');
         $m = ['patient' => ['nummer' => $nummer, 'vorname' => (string)($z['vorname'] ?? ''), 'nachname' => (string)($z['nachname'] ?? ''),
             'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : ''], 'telefon' => $roh, 'wer' => mb_substr($wer, 0, 80)];
-        // eine Handynummer zusätzlich als Handy (für SMS), aber nur, wenn dort noch keine steht
-        if (($handy = Vorgaenge::handynummer($roh)) !== '' && (string)($z['handy'] ?? '') === '') $m['handy'] = $handy;
         $datei = Anlage::$data . '/kontakt-gemeldet.json';
         return (bool)Anlage::gesperrt('kontakt', function () use ($datei, $m, $v, $nummer, $roh): bool {
             if (!\PraxisherzPatienten::melden($m)) return false;
@@ -367,7 +423,8 @@ final class Verzeichnis {
         if ($z === null) return null;
         $bisher = (string)$z['email'];
         foreach ($wartend as $m) if (is_string($m['email'] ?? null) && ($x = $k::email($m['email'])) !== '') $bisher = $x;      // eben gespeichert, die Basis trägt es gerade ein
-        return $bisher === $neu ? null : [$neu, $bisher];
+        if ($bisher === $neu) return self::seine($p, $neu) ? null : [$neu, ''];      // steht schon da, aber noch niemand hat sie bestätigt (Fragebogen)
+        return [$neu, $bisher];
     }
 
     /**
@@ -377,10 +434,7 @@ final class Verzeichnis {
     public static function mailMelden(array $v, ?array $p, bool $gewaehlt, string $bisher, string $wer): void {
         $m = self::mailFehlt($v, $p, $gewaehlt) ?? throw new \InvalidArgumentException('Die Adresse steht schon beim Patienten, oder der Patient ist nicht sicher zugeordnet.');
         if ($m[1] !== '' && $m[1] !== $bisher) throw new \InvalidArgumentException('Beim Patienten steht inzwischen eine andere Adresse: ' . $m[1] . '. Bitte noch einmal auf „speichern“ klicken.');
-        $z = \PraxisherzPatienten::finden(ltrim((string)$p['nummer'], '0'));
-        $ok = $z !== null && \PraxisherzPatienten::melden(['patient' => ['nummer' => (string)$z['nummer'], 'vorname' => (string)$z['vorname'], 'nachname' => (string)$z['nachname'], 'geburtsdatum' => (string)$z['geburt']],
-            'email' => $m[0], 'wer' => mb_substr($wer, 0, 80)]);
-        if (!$ok) throw new \InvalidArgumentException('Das Verzeichnis ist gerade nicht erreichbar. Bitte später noch einmal versuchen.');
+        self::bestaetigen($p, $m[0], $wer);
     }
 
     public static function name(array $p): string {

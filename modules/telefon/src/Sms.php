@@ -52,6 +52,12 @@ final class Sms {
         return $nr !== '' && $k->recht('patienten') ? Verzeichnis::nachPatientennummer($nr) : null;
     }
 
+    /** Gehört die Nummer dem Patienten der Seite SMS? $akte = aus T2med aufgerufen (dort stehen seine Nummern), $eintrag = im Verzeichnis (Verzeichnis::seine). */
+    public static function hinterlegt(?array $akte, ?array $eintrag, string $nr): bool {
+        if ($akte !== null && in_array($nr, array_column(self::nummern($akte), 'nummer'), true)) return true;
+        return Verzeichnis::seine($eintrag, $nr);
+    }
+
     /** Werte für die Platzhalter der Antworttexte aus dem Patienten (wie ein Anliegen). */
     public static function alsAnliegen(?array $patient): array {
         return ['typ' => '', 'daten' => ['vorname' => (string)($patient['vorname'] ?? ''), 'nachname' => (string)($patient['nachname'] ?? '')]];

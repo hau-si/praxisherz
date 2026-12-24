@@ -72,10 +72,14 @@ final class Karte {
         }
         if ($handy) {
             $wer = Sms::alsAnliegen($e);
+            // Steht die Nummer nur aus einem Fragebogen oder Anliegen da und hat sie niemand bestätigt, gibt es nur den neutralen Text
+            $eigen = Verzeichnis::seine($e, (string)reset($handy)[0]);
             $out['sms'] = ['kennung' => (string)array_key_first($handy), 'anzeige' => (string)reset($handy)[1], 'max' => Antworttexte::MAX_TEXT, 'aendern' => $k->darfTexte() ? \PraxisherzModul::texteAdresse('', 'sms') : '',
-                'texte' => array_map(static fn($t) => ['titel' => (string)$t['titel'], 'text' => Antworttexte::einsetzen((string)$t['text'], $wer, $k->praxis(), null, $e)], $k->texte('sms', 'karte'))];
+                'texte' => !$eigen ? [['titel' => 'Bitte rufen Sie uns an', 'text' => Sofort::neutralerText($k)]] : array_map(static fn($t) => ['titel' => (string)$t['titel'], 'text' => Antworttexte::einsetzen((string)$t['text'], $wer, $k->praxis(), null, $e)], $k->texte('sms', 'karte'))];
             // Dieselbe Nummer hat eine Auskunftsperson: Hinweis vor dem Senden; hat der Patient ihr die Auskunft entzogen, dazu eine Rückfrage
-            if ($f = Verzeichnis::fremd($e, (string)reset($handy)[0])) $out['sms'] += ['hinweis' => implode(' ', array_column($f, 'satz')), 'frage' => \PraxisherzPatienten::fremdFrage($f), 'fremd' => implode(',', array_column($f, 'marke'))];
+            $f = Verzeichnis::fremd($e, (string)reset($handy)[0]);
+            if ($f || !$eigen) $out['sms'] += ['hinweis' => trim(implode(' ', array_column($f, 'satz')) . ($eigen ? '' : ' Diese Nummer ist noch nicht bestätigt. Im Verzeichnis beim Patienten „Nummer stimmt“ klicken, dann stehen hier alle Texte.')),
+                'frage' => \PraxisherzPatienten::fremdFrage($f) ?: ($eigen ? '' : FertigAnsicht::UNGEPRUEFT), 'fremd' => implode(',', [...array_column($f, 'marke'), ...($eigen ? [] : ['ungeprueft'])])];
         }
         return $out;
     }
@@ -90,6 +94,7 @@ final class Karte {
             // lesbar geschrieben wie in der Liste („0151 23456789“ statt „+4915…“)
             if ($nr !== '' && isset($out[$id = substr(hash('sha256', $nr), 0, 12)]) && !str_starts_with(trim($roh), '+')) $out[$id][1] = trim($roh);
         }
+        uasort($out, static fn(array $a, array $b): int => Verzeichnis::seine($e, $b[0]) <=> Verzeichnis::seine($e, $a[0]));       // zuerst eine, die zum Patienten gehört
         return $out;
     }
 
@@ -114,6 +119,7 @@ final class Karte {
         if ($ziel === null) throw new \InvalidArgumentException('Die Handynummer im Verzeichnis hat sich geändert. Bitte die Seite neu laden.');
         if (($f = Verzeichnis::fremd($e, $ziel[0])) && ($grund = \PraxisherzPatienten::fremdPruefen($f, $ein['fremd'] ?? '')) !== '') throw new \InvalidArgumentException($grund);
         $text = is_string($ein['text'] ?? null) ? trim($ein['text']) : '';
+        if (!Verzeichnis::seine($e, $ziel[0]) && $text !== Sofort::neutralerText($k) && !in_array('ungeprueft', explode(',', is_string($ein['fremd'] ?? null) ? $ein['fremd'] : ''), true)) throw new \InvalidArgumentException('Diese Handynummer ist noch nicht bestätigt. Es wurde nichts verschickt. Bitte die Seite neu laden.');
         $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
         $los = static function () use ($k, $t2med, $ziel, $text, $e, $warten, $patient): array {
             $zeit = time();

@@ -421,7 +421,7 @@ $ev = ['daten' => ['quelle' => 'email', 'email' => 'erika@example.org', 'an' => 
 check(Vorgaenge::mailEmpfaenger($ev, ['email' => 'e.beispiel@example.org']) === [['adresse' => 'erika@example.org', 'grund' => 'absender'], ['adresse' => 'e.beispiel@example.org', 'grund' => 'patient'],
     ['adresse' => 'erika.neu@example.org', 'grund' => 'text']] && Vorgaenge::mailEmpfaenger(['daten' => ['quelle' => 'telefon', 'email' => 'a@example.org']]) === [], 'mögliche Empfänger der Antwort');
 check(str_contains(Ansicht::start([$ev + $nach], 'neu', Vorgaenge::anzahl(), ['daten' => $ev['daten'] + $nach['daten']] + $nach, ['csrf' => $km->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true], 'ich' => 'admin', 'waehlen' => false], null, null),
-    '<option value="erika@example.org" selected>erika@example.org (Absender)</option><option value="erika.neu@example.org">'), 'Auswahl des Empfängers, Absender vorgewählt');
+    '<option value="erika@example.org" selected data-sms-frage="Nicht hinterlegt – senden?">erika@example.org (Absender)</option><option value="erika.neu@example.org" data-sms-frage="Nicht hinterlegt – senden?">'), 'Auswahl des Empfängers, Absender vorgewählt; keine Adresse beim Patienten hinterlegt: der Knopf fragt nach');
 wirft(fn() => Vorgaenge::mailSenden($km, $mId, 'Text', '', null, 'fremd@example.org'), 'Antwort an eine fremde Adresse');
 $nach = Vorgaenge::eins($km, $mId);
 check(count((array)($nach['stand']['mail']['antworten'] ?? [])) === 1 && count(array_filter($nach['kommentare'], fn($x) => ($x['art'] ?? '') === 'mail' && str_contains((string)$x['text'], 'wir rufen Sie heute zurück'))) === 1, 'Antwort im Stand und im Verlauf');

@@ -57,6 +57,7 @@ final class View {
     /** Suchziele der Texte (für Admins in SUCHE_BASIS, sonst mit dem Recht „texte“). */
     public const SUCHE_TEXTE = [
         ['Texte und Signatur', '/verwaltung/texte', 'Praxis', 'antworttexte textbausteine textbaustein baustein vorlage vorlagen sms e-mail email mail fax text platzhalter begleittext antwort karte fehlt termin mitteilen nicht erreicht'],
+        ['Was Nachrichten nennen dürfen', '/verwaltung/texte#nennen', 'Praxis → Texte und Signatur', 'datenschutz name nennen anrede sms terminart grund termin organ erinnerung recall mitlesen neutral bestätigen'],
         ['Rückgängig nach dem Verschicken', '/verwaltung/texte#rueckgaengig', 'Praxis → Texte und Signatur', 'rückgängig zurücknehmen verzögerung verzögern sekunden wartezeit sms e-mail senden undo'],
         ['E-Mail-Signatur', '/verwaltung/texte#signatur', 'Praxis → Texte und Signatur', 'signatur email e-mail gruß unterschrift absender antwort mail grußformel'],
         ['SMS-Texte (Antworttexte)', '/verwaltung/texte?weg=sms', 'Praxis → Texte und Signatur', 'sms antwort vorlage kurznachricht rezept überweisung zurückrufen'],

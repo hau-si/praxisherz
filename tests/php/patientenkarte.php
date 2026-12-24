@@ -237,7 +237,7 @@ check(str_starts_with($ruf('kasse', ['vorgang' => $id('kasse', '/rechnung=([a-f0
 check($j['zeilen'][0]['kurz'] === '2 Rechnungen' && $j['zeilen'][0]['stufe'] === '' && $j['anzahl'] === 1 && $ruf('telefon', [])[1]['mehrzahl'] === 'Anliegen', 'kurzer Wortlaut; normal Offenes ohne Farbe');
 // Telefon: Nummern und Texte nur mit Recht, SMS nur an die Nummer aus dem Verzeichnis
 [, $j] = $ruf('telefon', []);
-check(count($j['anrufen']) === 2 && $j['sms']['anzeige'] === '0151 23456789' && str_contains($j['sms']['texte'][0]['text'], 'Guten Tag Herr Mustermann') && !str_contains(json_encode($j['sms']['texte']), '{{'), 'Anrufen, SMS, Platzhalter gefüllt');
+check(count($j['anrufen']) === 2 && $j['sms']['anzeige'] === '0151 23456789' && str_starts_with($j['sms']['texte'][0]['text'], 'Guten Tag, ') && !str_contains(json_encode($j['sms']['texte']), 'Mustermann') && !str_contains(json_encode($j['sms']['texte']), '{{'), 'Anrufen, SMS, Platzhalter gefüllt');
 foreach (['waehlen', 'vorgaenge', 'patienten'] as $r) { $nur = $ruf('telefon', [], 'mitarbeiter', $r)[1]; check(!isset($nur['anrufen']) && !isset($nur['sms']) && !isset($nur['telefone']), "nur $r: keine Nummer aus dem Verzeichnis"); }
 $nur = $ruf('telefon', [], 'mitarbeiter', 'waehlen,patienten')[1];
 check(isset($nur['anrufen']) && !isset($nur['sms']), 'nur wählen');
