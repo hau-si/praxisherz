@@ -1132,6 +1132,8 @@
     var code = decodeURIComponent((location.hash.match(/^#([A-Za-z0-9_-]{22})$/) || ['', ''])[1]) || b64(zufall(17)).replace(/\+/g, '-').replace(/\//g, '_').slice(0, 22);
     var vorrat = ticketVorrat(route), daten = {art: 'absage', buchung: kennung(), code: code};
     vorrat.holen().catch(function () {});
+    // Zweiter Link im selben Tab: Der Browser lädt dann nicht neu, abgesagt würde der Termin aus der ersten SMS
+    window.addEventListener('hashchange', function () { location.reload(); });
     knopf.disabled = false;
     knopf.addEventListener('click', async function () {
       knopf.disabled = true;

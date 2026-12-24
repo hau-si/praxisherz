@@ -70,9 +70,11 @@ final class Termine {
         }
         $versatz = Homepage::versatz();
         $gemerkt = json_decode(Speicher::wert('termin_stand'), true) ?: [];
-        $lauf = max((int)(microtime(true) * 1000) + $versatz * 1000, (int)($gemerkt['lauf'] ?? 0) + 1);
+        // Immer größer als zuletzt, aber nie mehr als einen Tag voraus: Ging die Uhr einmal weit vor, nähme das Plugin sonst nichts mehr an
+        $uhr = (int)(microtime(true) * 1000) + $versatz * 1000;
+        $gemerkt['lauf'] = $lauf = max($uhr, min((int)($gemerkt['lauf'] ?? 0) + 1, $uhr + 86000 * 1000));
         $folge = max($s['folge'], (int)($gemerkt['folge'] ?? 0));                       // nie zurück: Der Kalender zieht über folge_dort nach
-        Speicher::setzen('termin_stand', (string)json_encode(['lauf' => $lauf] + $gemerkt));
+        Speicher::setzen('termin_stand', (string)json_encode($gemerkt));
         $angebot = [];
         // Geht die Uhr des Webspaces nach, endete die Frist dort zu spät: früher enden lassen
         if (!$still && ($s['buchen'] ?? null) === true) foreach ((array)($s['angebot'] ?? []) as $a) if ((int)$a['bis'] > time()) $angebot[] = ['bis' => (int)$a['bis'] + min(0, $versatz)] + $a;
@@ -108,7 +110,7 @@ final class Termine {
         // Zusammen mit dem Kalender gelesen: ohne Patienten, nur Kennungen
         $ist = ['ok' => $ok, 'meldung' => mb_substr($meldung, 0, 300), 'lauf' => $lauf, 'signatur' => is_string($j['signatur'] ?? null) ? $j['signatur'] : ($ist['signatur'] ?? ''), 'adresse' => Homepage::adresse()] + $ist + ['zeit' => 0, 'folge' => 0, 'folge_dort' => 0, 'gilt_bis' => 0, 'buchungen' => [], 'tabellen' => false, 'plugin' => '', 'zurueckgesetzt' => 0];
         self::ablegen('ist.json', $ist);
-        Speicher::setzen('termin_stand', (string)json_encode(['lauf' => max($lauf, (int)($gemerkt['lauf'] ?? 0))] + $gemerkt));
+        Speicher::setzen('termin_stand', (string)json_encode($gemerkt));
         return ['ok' => $ok, 'meldung' => $meldung, 'neu' => $neu, 'mehr' => $ok && ($j['mehr'] ?? false) === true && $neu > 0];
     }
 

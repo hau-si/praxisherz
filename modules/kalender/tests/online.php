@@ -171,6 +171,9 @@ bote(['zurueckgesetzt' => 1799740000123]);
 Online::schritt($k);
 check(Online::halt()['grund'] === 'zurueckgesetzt' && soll()['buchen'] === false, 'zurückgesetzt: angehalten');
 scheitert(fn() => Online::weiter($k, false), InvalidArgumentException::class, 'nicht ohne Prüfung');
+bote(['zurueckgesetzt' => 1799740000123]); Online::schritt($k);
+check(!in_array('10:05', team(), true) && Online::stand($k, 'akut', uhr('2027-01-12', '10:05'))['stand'] === 'wartet', 'zurückgesetzt: Dort ging vielleicht eine Buchung verloren, das Team bekommt die Zeit nicht von selbst');
+check(str_contains(Online::zustand($k)['text'], 'bleiben die online angebotenen Zeiten gesperrt'), 'und die Zeile sagt es');
 Online::weiter($k, true);
 bote(['zurueckgesetzt' => 1799740000123]);
 Online::schritt($k);
@@ -212,7 +215,7 @@ check(gruende() === [] && Speicher::zahl("SELECT COUNT(*) FROM termine WHERE beg
 $p = $wp['angebot'][array_key_last($wp['angebot'])];
 $vorher = soll()['angebot'];
 check(Online::zuruecknehmen($k, 'Dr. Beispiel') === count($vorher) && soll()['angebot'] === [], 'Zeiten zurückgenommen');
-$b6 = bucht(Zeit::uhrVon($p['beginn']), ['nachname' => 'Spät'], Zeit::tagVon($p['beginn']));
+$b6 = bucht(Zeit::uhrVon($p['beginn']), ['nachname' => 'Spät', 'handy' => '+491601112233'], Zeit::tagVon($p['beginn']));
 Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => $p['beginn'], 'patient' => ['nachname' => 'Schneller']], 'x');
 Online::schritt($k);
 check(gruende() === ['platz'] && Speicher::zahl('SELECT eingeschoben FROM termine WHERE id = (SELECT termin FROM online_eingang WHERE buchung = ?)', [$b6]) === 1, 'eingeschoben und zu klären, nie still verloren');
@@ -246,4 +249,41 @@ Zeit::$jetzt += 200; Online::schritt($k);
 check(Online::zustand($k)['art'] === 'gelb', 'gelb nach drei Minuten');
 Zeit::$jetzt += 800; Online::schritt($k);
 check(Online::zustand($k)['art'] === 'rot' && str_contains(Online::zustand($k)['text'], 'nichts mehr buchbar'), 'rot nach 15 Minuten');
+
+// ---- Uhr des Servers ging zeitweise 90 Tage vor: Danach läuft es ohne Zutun weiter ----
+$jetzt = Zeit::$jetzt; $vor = $jetzt + 90 * 86400;
+Speicher::setzen('online_folge', (string)($vor * 1000)); Speicher::setzen('online_sammel', (string)intdiv($vor, 600));
+$wp['folge'] = $jetzt * 1000 - 5;                                                             // die Fassungen aus der Zukunft nahm das Plugin nie an
+$wp['zeit'] = $vor; melden();
+check(Online::zustand($k)['art'] === 'wartet', 'Kontakt aus der Zukunft gilt nicht als frisch: ' . Online::zustand($k)['text']);
+$wp['zeit'] = $jetzt; melden();
+Speicher::tun("UPDATE online SET stand = 'wird_geholt', bleibt = 1, folge = ? WHERE nr = (SELECT MIN(nr) FROM online WHERE stand = 'angeboten')", [$vor * 1000]);
+$holt = Speicher::zeile("SELECT nr FROM online WHERE stand = 'wird_geholt'");
+check($holt !== null, 'eine Zeit wird gerade geholt');
+Online::schritt($k);
+check(soll()['folge'] < ($jetzt + 86400) * 1000 && soll()['folge'] > $wp['folge'], 'neue Fassung liegt nicht mehr in der Zukunft, aber über der letzten dort');
+bote(); Online::schritt($k);
+check(Speicher::zeile('SELECT stand FROM online WHERE nr = ?', [$holt['nr']])['stand'] === 'geholt', 'Geholtes wird bestätigt');
+check((int)Speicher::wert('online_sammel') === intdiv($jetzt, 600), 'auch der Zehn-Minuten-Takt läuft weiter');
+
+// ---- Früh gebucht und abgesagt: Die Freigabe gilt, solange das Plugin die Zeit belegt hält; späte Wiederholungen werden wieder quittiert ----
+$b = bin2hex(random_bytes(16)); $p = uhr('2027-01-22', '10:25') . '.77777';
+Speicher::tun("INSERT INTO online_eingang(buchung, art, platz, ergebnis, zeit, frei) VALUES(?, 'buchung', ?, 'termin', ?, 1)", [$b, $p, $jetzt - 10 * 86400]);
+Zeit::$jetzt += 1; Online::schritt($k);
+check(in_array($b, soll()['frei'], true) && !in_array($b, soll()['quittung'], true), 'nach zehn Tagen noch freigegeben');
+$zahl = Speicher::zahl('SELECT COUNT(*) FROM termine');
+eingang($b, $p, ['buchung' => $b, 'platz' => $p] + PATIENT); Online::schritt($k);
+check(in_array($b, soll()['quittung'], true) && Speicher::zahl('SELECT COUNT(*) FROM termine') === $zahl, 'Paket nach zehn Tagen noch einmal: kein zweiter Termin, wieder quittiert');
+
+// ---- Viele Namen mit derselben Handynummer: Nur das Team erfährt es ----
+Online::weiter($k, false); bote(); Online::schritt($k); bote();
+Speicher::tun("UPDATE termine SET stand = 'abgesagt' WHERE quelle = 'homepage'");
+foreach (Klaeren::offen() as $z) Klaeren::erledigt($z['id'], 'x');
+$bild = [];
+foreach (array_slice(angebot('2027-01-13'), 0, 3) as $i => $uhr) {
+    bucht($uhr, ['nachname' => 'Muster' . chr(97 + $i), 'handy' => '+491609998877'], '2027-01-13');
+    Online::schritt($k);
+    $bild[] = gruende();
+}
+check($bild === [[], [], ['viele']], 'der dritte Name mit derselben Nummer steht unter „Bitte klären“: ' . json_encode($bild));
 echo "Online: ok\n";

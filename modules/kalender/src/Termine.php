@@ -165,7 +165,7 @@ final class Termine {
         if ($sicher && preg_match('/^[1-9][0-9]{0,11}$/D', $n)) $patient['nummer'] = $n;
         $daten['handy_von'] = $daten['handy'] === '' ? '' : ($sicher ? 'verzeichnis' : 'patient');
         $gruende = array_keys(array_filter(['angaben' => $patient['nachname'] === Angaben::OHNE_NAMEN, 'unbekannt' => $e === null && $patient['nachname'] !== Angaben::OHNE_NAMEN && \PraxisherzPatienten::verzeichnis() !== null,
-            'doppelt' => (bool)self::fuerPatient($k, $patient, true), 'ohne_sms' => $daten['handy'] === '', 'spaet' => $beginn <= Zeit::jetzt()]));
+            'doppelt' => $doppelt = (bool)self::fuerPatient($k, $patient, true), 'viele' => !$doppelt && self::mitNummer($k, $daten['handy']) >= self::NUMMER_MAX, 'ohne_sms' => $daten['handy'] === '', 'spaet' => $beginn <= Zeit::jetzt()]));
         $person = self::person($k, $patient);
         $id = self::anlegen($k, $buchung, $art, $tag, ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => 0, 'ressourcen' => []], $person, 'homepage', $daten, $anliegen);
         Speicher::tun('UPDATE termine SET sicher = ?, link_hash = ? WHERE id = ?', [(int)$sicher, hash('sha256', self::absageCode($k, $buchung)), $id]);
@@ -184,6 +184,14 @@ final class Termine {
         foreach ($gruende as $g) Klaeren::melden($g, $id);
         if ($daten['handy'] !== '') Nachricht::vormerken($id, 'neu');
         return $id;
+    }
+
+    /** So viele offene Online-Termine mit derselben Handynummer sind noch normal (Eltern mit Kindern); ab dem nächsten schaut das Team nach. Nach außen ändert sich nichts. */
+    private const NUMMER_MAX = 2;
+
+    private static function mitNummer(\PraxisherzModul $k, string $handy): int {
+        if ($handy === '') return 0;
+        return count(array_filter(Speicher::zeilen("SELECT daten FROM termine WHERE quelle = 'homepage' AND stand IN ('vorgemerkt', 'gebucht') AND ende > ?", [Zeit::jetzt()]), static fn(array $t): bool => (self::auf($k, (string)$t['daten'])['handy'] ?? '') === $handy));
     }
 
     /** Code im Absagelink der SMS (22 Zeichen); er steht nirgends, in der Datenbank liegt nur sein Prüfwert. */

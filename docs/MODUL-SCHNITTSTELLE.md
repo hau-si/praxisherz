@@ -1132,7 +1132,9 @@ Dateien 0660, erst mit Endung `.neu` schreiben, dann umbenennen.
   Schlüssel des Kalenders. Älter als 10 Minuten ⇒ die Homepage überträgt `buchen: false` und ein leeres Angebot.
 - `ist.json` (Homepage → Kalender): `{zeit, ok, meldung, folge, lauf, gilt_bis, buchungen, tabellen, signatur, plugin, zurueckgesetzt, adresse, folge_dort}`; `zeit` = letzter gelungener Lauf, `folge` = bestätigte Fassung des Kalenders (nach einem Fehler,
   einer verlorenen Antwort oder ohne Lebenszeichen des Kalenders unverändert), `folge_dort` = höchste Fassung, die das Plugin kennt; der Kalender zählt darüber weiter. `zurueckgesetzt` = Lauf, bei dem dort ein älterer Stand lag
-  als schon bestätigt: Der Kalender hält die Online-Buchung an, bis jemand geprüft hat.
+  als schon bestätigt: Der Kalender hält die Online-Buchung an, bis jemand geprüft hat. Bis dahin gilt keine Zeit als geholt (dort kann eine noch nicht abgeholte Buchung verloren sein).
+- Ging die Uhr des Praxisservers zeitweise weit vor, lehnt das Plugin `lauf` und `folge` ab (mehr als einen Tag in der Zukunft). Beide Module zählen dann von der richtigen Uhrzeit neu, immer über dem Stand des Plugins.
+- `frei` bleibt in `soll.json` bis zwei Tage nach dem Termin: So lange hält das Plugin die Zeit belegt. Kommt ein schon übernommenes Paket später noch einmal, wird es wieder quittiert, nie ein zweites Mal eingetragen.
 - `eingang/<buchung>.json` (Homepage → Kalender): `{format, buchung, platz, eingang, lesbar, daten}`; `daten` = Base64 von `sodium_crypto_box_seal(Klartext, dienst)`. Das Modul Homepage entschlüsselt nur im
   Arbeitsspeicher und protokolliert nichts davon; der Kalender löscht die Datei, wenn der Termin gespeichert ist.
 

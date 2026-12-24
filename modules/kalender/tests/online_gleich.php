@@ -67,6 +67,12 @@ $faelle = [
     'schon ein Termin' => static function (PraxisherzModul $k) use ($max) { Verzeichnis::speichern(0, $max + ['handy' => '0170 1234567'], 'patient'); Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-14', '10:00'), 'patient' => MAX], 'x'); },
     'möchte keine SMS' => static function () use ($max) { Verzeichnis::speichern(0, $max + ['handy' => '0170 1234567'], 'patient'); (new PDO('sqlite:' . PraxisherzPatienten::$ordner . '/patienten.sqlite'))->exec("UPDATE patienten SET einw_sms = 'nein'"); },
     'Nummer eines anderen' => static function () use ($max) { Verzeichnis::speichern(0, $max, 'patient'); Verzeichnis::speichern(0, ['nummer' => '9', 'vorname' => 'Karin', 'nachname' => 'Musterfrau', 'geburt' => '1950-01-01', 'handy' => '0170 1234567'], 'patient'); },
+    'Nummer eines Heims' => static function () use ($max) { Verzeichnis::speichern(0, $max, 'patient'); Verzeichnis::speichern(0, ['name' => 'Pflegeheim Beispiel', 'telefon' => '0170 1234567'], 'fest'); },
+    'viele mit dieser Nummer' => static function (PraxisherzModul $k) {
+        Verzeichnis::speichern(0, ['nummer' => '1', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburt' => '1980-01-01'], 'patient');
+        foreach (['10:00', '10:10'] as $i => $u) Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-14', $u), 'patient' => ['nachname' => "Muster$i"], 'handy' => '0170 1234567'], 'x');
+        Speicher::tun("UPDATE termine SET quelle = 'homepage'");
+    },
     'Verzeichnis nicht lesbar' => null,
 ];
 $soll = null;
@@ -89,6 +95,7 @@ foreach ([[], ['nennen' => ['name', 'termin']]] as $runde => $texte) foreach ($f
     Zeit::$jetzt = $takt + 60; Online::schritt($k);
     $s = sms($dir);
     check(count($s) === 1, "$name: genau eine SMS");
+    if ($name === 'viele mit dieser Nummer') check(in_array('viele', array_column(Klaeren::offen(), 'grund'), true), 'das Team erfährt es');
     $bild['sms'] = [$s[0]['an'], preg_replace('/\?pt#[A-Za-z0-9_-]{22}/', '?pt#…', $s[0]['text'], -1, $z), $z];
     Zeit::$jetzt = uhr('2027-01-12', '09:10'); bote(); Online::schritt($k);
     $bild['zehn Minuten später'] = [angebot(), angebot('2027-01-13')];

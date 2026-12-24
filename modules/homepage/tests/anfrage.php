@@ -291,6 +291,7 @@ check($r->status === 503 && $r->data['ok'] === false && str_contains($r->data['m
 // Deinstallation nimmt auch die eigenen Zeilen mit
 praxisherz_anfrage_speichern($paket, $jetzt);
 check(praxisherz_anfragen_zahl() === 1 && count(preg_grep('/^praxisherz_af[etz]_/', array_keys(wp_optionen()))) > 1, 'Zeilen vor der Deinstallation');
+foreach (['bwe_', 'bwt_', 'bwf_'] as $x) praxisherz_ablage_neu('praxisherz_' . $x . str_repeat('a', 16), sprintf('%010d', $jetzt) . ':{}');      // eine nicht abgeholte Bewerbung
 $geheimVorher = praxisherz_anfrage_geheim(); $schluesselVorher = praxisherz_hinweise_schluessel();
 praxisherz_hinweise_entfernen();
 check(!preg_grep('/^praxisherz_/', array_keys(wp_optionen())), 'Deinstallation entfernt alle Zeilen: ' . json_encode(array_values(preg_grep('/^praxisherz_/', array_keys(wp_optionen())))));

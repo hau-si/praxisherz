@@ -23,7 +23,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
   (jede dritte, jede zweite oder zwei von drei), der Rest bleibt sofort für das Team. Online Gebuchtes trägt in der Tagesliste die Marke „online“.
   - **Holen und vergeben:** Braucht das Team eine online angebotene Zeit, holt ein Klick sie zurück; das dauert wenige Sekunden. War ein Patient schneller, steht sein Termin da. Antwortet die Homepage nicht,
     nennt die Seite die nächste sofort freie Zeit; „Trotzdem einschieben“ geht auch. Doppelt vergeben wird nie.
-  - **Bitte klären:** Steht jemand nicht im Verzeichnis, hat schon einen Termin oder keine gültige Handynummer, zeigt die Tagesseite das mit einem Knopf „Erledigt“. Der Patient erfährt davon nichts.
+  - **Bitte klären:** Steht jemand nicht im Verzeichnis, hat schon einen Termin oder keine gültige Handynummer oder stehen schon zwei Online-Termine mit derselben Handynummer, zeigt die Tagesseite das mit einem Knopf „Erledigt“. Der Patient erfährt davon nichts.
   - **Anhalten:** ein Klick auf der Tagesseite, für alle mit dem Recht `kalender`. Gebuchte Termine bleiben.
 - **SMS** mit Praxis, Tag und Uhrzeit. Der Anlass steht nie darin. Was sonst noch darin steht, hängt von der Nummer ab:
 

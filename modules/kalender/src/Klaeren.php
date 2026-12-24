@@ -11,6 +11,7 @@ final class Klaeren {
     public const GRUENDE = [
         'unbekannt' => 'steht so nicht im Verzeichnis. Bitte Name und Geburtsdatum prüfen.',
         'doppelt' => 'hat schon einen Termin',
+        'viele' => 'ist einer von mehreren Terminen mit derselben Handynummer. Bitte prüfen, ob das stimmt.',
         'angaben' => 'hat keinen Namen angegeben. Bitte anrufen.',
         'ohne_sms' => 'hat keine gültige Handynummer angegeben und deshalb keine Bestätigung.',
         'platz' => 'hat online gebucht, die Zeit war aber schon vergeben. Der Termin ist eingeschoben.',

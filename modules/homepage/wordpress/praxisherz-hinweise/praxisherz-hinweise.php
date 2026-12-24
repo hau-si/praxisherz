@@ -228,7 +228,7 @@ function praxisherz_hinweise_entfernen(): void {
     foreach (['praxisherz_hinweise_schluessel', 'praxisherz_hinweise_signaturschluessel', 'praxisherz_hinweise', 'praxisherz_hinweise_zuletzt', 'praxisherz_urlaube', 'praxisherz_hinweise_kasten_ziel', 'praxisherz_hinweise_kasten_lage', 'praxisherz_oeffnung',
         'praxisherz_anfrage', 'praxisherz_bewertung', 'praxisherz_anfrage_geheim', 'praxisherz_anfragen', 'praxisherz_hinweise_auto', 'praxisherz_hinweise_aktualisiert',
         'praxisherz_stellen', 'praxisherz_texte', 'praxisherz_urlaub_anzeige', 'praxisherz_termin'] as $o) delete_option($o);
-    foreach ([PRAXISHERZ_ANFRAGE_EINTRAG, PRAXISHERZ_ANFRAGE_TICKET, PRAXISHERZ_ANFRAGE_ZAEHLER] as $praefix) praxisherz_ablage_aelter($praefix, 9999999999);
+    foreach ([PRAXISHERZ_ANFRAGE_EINTRAG, PRAXISHERZ_ANFRAGE_TICKET, PRAXISHERZ_ANFRAGE_ZAEHLER, PRAXISHERZ_BEWERBUNG_EINTRAG, PRAXISHERZ_BEWERBUNG_STUECK, PRAXISHERZ_BEWERBUNG_FERTIG] as $praefix) praxisherz_ablage_aelter($praefix, 9999999999);
     global $wpdb;
     foreach (praxisherz_termin_tabellen() as $t) $wpdb->query("DROP TABLE IF EXISTS {$t}");
 }

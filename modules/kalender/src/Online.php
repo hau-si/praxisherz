@@ -128,8 +128,8 @@ final class Online {
     private static function buchung(mixed $b): bool { return is_string($b) && preg_match('/^[0-9a-f]{32}$/D', $b) === 1; }
     private static function platz(mixed $p): bool { return is_string($p) && preg_match('/^[0-9]{9,11}\.[0-9]{1,12}$/D', $p) === 1; }
 
-    /** Sekunden seit dem letzten gelungenen Kontakt; null = noch keiner. */
-    public static function kontakt(?array $ist): ?int { return $ist && $ist['zeit'] > 0 ? max(0, Zeit::jetzt() - $ist['zeit']) : null; }
+    /** Sekunden seit dem letzten gelungenen Kontakt; null = noch keiner, oder er liegt in der Zukunft (die Uhr des Servers ging vor). */
+    public static function kontakt(?array $ist): ?int { return $ist && $ist['zeit'] > 0 && $ist['zeit'] <= Zeit::jetzt() + 60 ? max(0, Zeit::jetzt() - $ist['zeit']) : null; }
 
     /** Nimmt die Homepage gerade Zeiten an? Sonst belegt der Kalender keine neuen. */
     private static function bereit(?array $ist): bool { return $ist && $ist['tabellen'] && $ist['plugin'] !== '' && version_compare($ist['plugin'], self::PLUGIN, '>=') && self::kontakt($ist) !== null && self::kontakt($ist) <= self::GELB; }
@@ -198,14 +198,15 @@ final class Online {
             self::anhalten($k, '', 'zurueckgesetzt');
         }
         $gebucht = array_flip($ist['buchungen']);
-        foreach (Speicher::zeilen("SELECT * FROM online WHERE stand = 'wird_geholt' AND folge > 0 AND folge <= CAST(? AS INTEGER)", [$ist['folge']]) as $z)
+        // Zurückgesetzt: Dort kann eine Buchung verloren sein, die noch nicht abgeholt war. Bis jemand geprüft hat, bekommt das Team keine dieser Zeiten von selbst
+        if ((self::halt()['grund'] ?? '') !== 'zurueckgesetzt' || !self::arten()) foreach (Speicher::zeilen("SELECT * FROM online WHERE stand = 'wird_geholt' AND folge > 0 AND folge <= CAST(? AS INTEGER)", [$ist['folge']]) as $z)
             if (!isset($gebucht[$z['platz']])) { self::kaestchenFrei($z); Speicher::tun("UPDATE online SET stand = 'geholt', seit = ? WHERE nr = ?", [Zeit::jetzt(), $z['nr']]); }
         // Gebucht, aber hier unbekannt (zum Beispiel nach dem Zurückspielen einer Sicherung): Die Zeit sperren, jemand muss nachsehen
         $fehlt = json_decode(Speicher::wert('online_fehlt', '[]'), true) ?: [];
         $neu = [];
         foreach ($ist['buchungen'] as $b => $platz) {
             if (Speicher::zeile('SELECT 1 FROM online_eingang WHERE buchung = ?', [$b]) || (int)$platz < Zeit::jetzt()) continue;
-            $neu[$b] = (int)($fehlt[$b] ?? Zeit::jetzt());
+            $neu[$b] = min((int)($fehlt[$b] ?? Zeit::jetzt()), Zeit::jetzt());
             if ($ist['zeit'] - $neu[$b] < 120) continue;
             unset($neu[$b]);
             self::sperren((string)$platz);
@@ -289,7 +290,7 @@ final class Online {
         $jetzt = Zeit::jetzt();
         $paket = Oeffnung::paket($k);
         $an = !self::halt() && $k->nachrichtenBereit()['sms'];
-        $sammel = $an && self::bereit($ist) && intdiv($jetzt, self::SAMMELN) > (int)Speicher::wert('online_sammel', '0');
+        $sammel = $an && self::bereit($ist) && intdiv($jetzt, self::SAMMELN) !== (int)Speicher::wert('online_sammel', '0');      // nicht „größer“: Ging die Uhr einmal vor, käme sonst lange nichts mehr dazu
         $behalten = [];
         $zahl = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten'");
         foreach ($an ? self::arten() : [] as $a) {
@@ -341,8 +342,13 @@ final class Online {
         if ($sammel) Speicher::setzen('online_sammel', (string)intdiv($jetzt, self::SAMMELN));
         // Neue Fassung, sobald sich etwas ändert, was die Homepage zeigt; Geholtes merkt sich, ab welcher Fassung es dort fehlt
         $pruef = hash('sha256', (string)json_encode(self::inhalt($k)));
-        if ($pruef !== Speicher::wert('online_inhalt')) {
-            $folge = max((int)Speicher::wert('online_folge', '0') + 1, $jetzt * 1000 + (int)(fmod(microtime(true), 1) * 1000), ($ist['folge_dort'] ?? 0) + 1);
+        $alt = (int)Speicher::wert('online_folge', '0');
+        $dort = max($ist['folge'] ?? 0, $ist['folge_dort'] ?? 0);
+        // Ging die Uhr des Servers einmal weit vor, lehnt das Plugin die Fassung ab (mehr als ein Tag in der Zukunft): neu zählen, was gerade geholt wird, wartet auf die neue
+        $fern = $alt > ($jetzt + 86400) * 1000 && $alt > $dort;
+        if ($fern) Speicher::tun("UPDATE online SET folge = 0 WHERE stand = 'wird_geholt'");
+        if ($fern || $pruef !== Speicher::wert('online_inhalt')) {
+            $folge = max($fern ? 0 : $alt + 1, $jetzt * 1000 + (int)(fmod(microtime(true), 1) * 1000), $dort + 1);
             Speicher::setzen('online_folge', (string)$folge);
             Speicher::setzen('online_inhalt', $pruef);
         }
@@ -385,9 +391,10 @@ final class Online {
     private static function paar(\PraxisherzModul $k): string { return (string)hex2bin(Speicher::geheim($k, 'dienst_schluessel', static fn(): string => bin2hex(sodium_crypto_box_keypair()))); }
 
     private static function sollSchreiben(\PraxisherzModul $k): void {
-        $liste = static fn(string $wo): array => array_column(Speicher::zeilen("SELECT buchung FROM online_eingang WHERE $wo AND zeit > ? ORDER BY zeit DESC LIMIT 500", [Zeit::jetzt() - 8 * 86400]), 'buchung');
+        $liste = static fn(string $wo, int $ab): array => array_column(Speicher::zeilen("SELECT buchung FROM online_eingang WHERE $wo > CAST(? AS INTEGER) ORDER BY zeit DESC LIMIT 500", [$ab]), 'buchung');
+        // Freigegeben bleibt, solange das Plugin die Zeit belegt hält (bis einen Tag nach dem Termin), auch wenn die Buchung schon zwei Wochen alt ist
         $d = ['format' => 1, 'folge' => (int)Speicher::wert('online_folge')] + self::inhalt($k)
-            + ['quittung' => $liste("ergebnis <> 'fehlt'"), 'frei' => $liste('frei = 1'), 'dienst' => base64_encode(sodium_crypto_box_publickey(self::paar($k)))];
+            + ['quittung' => $liste("ergebnis <> 'fehlt' AND zeit", Zeit::jetzt() - 8 * 86400), 'frei' => $liste('frei = 1 AND CAST(platz AS INTEGER)', Zeit::jetzt() - 2 * 86400), 'dienst' => base64_encode(sodium_crypto_box_publickey(self::paar($k)))];
         $ziel = self::$austausch . '/soll.json';
         clearstatcache(true, $ziel);
         $alt = json_decode((string)@file_get_contents($ziel), true);
@@ -433,7 +440,8 @@ final class Online {
         if (!is_array($d) || ($d['buchung'] ?? null) !== $buchung || !in_array($d['art'] ?? null, ['buchung', 'absage'], true) || ($d['art'] === 'buchung' && ($platz === '' || ($d['platz'] ?? null) !== $platz)) || ($d['art'] === 'absage' && $platz !== '')) $d = null;
         Speicher::schreiben(static function () use ($k, $buchung, $platz, $d): void {
             $da = Speicher::zeile('SELECT * FROM online_eingang WHERE buchung = ?', [$buchung]);
-            if ($da && $da['ergebnis'] !== 'fehlt') return;                                              // schon übernommen, nur die Quittung ging verloren
+            // Schon übernommen, nur die Quittung kam nicht an (oder der Webspace wurde zurückgespielt): wieder quittieren, sonst käme das Paket nach acht Tagen endlos
+            if ($da && $da['ergebnis'] !== 'fehlt') { Speicher::tun('UPDATE online_eingang SET zeit = ? WHERE buchung = ?', [Zeit::jetzt(), $buchung]); return; }
             if ($da) { Speicher::tun('DELETE FROM online_eingang WHERE buchung = ?', [$buchung]); Speicher::tun('DELETE FROM klaeren WHERE buchung = ?', [$buchung]); }
             $merken = static function (string $art, ?int $termin, string $ergebnis) use ($buchung, $platz): void {
                 Speicher::tun('INSERT INTO online_eingang(buchung, art, termin, platz, ergebnis, zeit) VALUES(?, ?, ?, ?, ?, ?)', [$buchung, $art, $termin, $platz, $ergebnis, Zeit::jetzt()]);
@@ -501,7 +509,7 @@ final class Online {
             // Weiß die Homepage es schon? Sonst endet das Angebot dort von selbst
             $weiss = $ist && $ist['ok'] && $ist['folge'] >= (int)Speicher::wert('online_folge', '0');
             return ['art' => 'halt', 'text' => 'Online-Buchung angehalten seit ' . (Zeit::tagVon($h['zeit']) === Zeit::heute() ? '' : Zeit::kurz(Zeit::tagVon($h['zeit'])) . ' ') . Zeit::uhrVon($h['zeit']) . ($h['name'] !== '' ? ' (' . $h['name'] . ')' : '') . '.'
-                . match ($h['grund']) { 'unlesbar' => ' Heute kamen mehrere Buchungen unlesbar an.', 'zurueckgesetzt' => ' Die Homepage wurde auf einen älteren Stand zurückgesetzt. Vielleicht fehlen Buchungen.', default => '' }
+                . match ($h['grund']) { 'unlesbar' => ' Heute kamen mehrere Buchungen unlesbar an.', 'zurueckgesetzt' => ' Die Homepage wurde auf einen älteren Stand zurückgesetzt. Vielleicht fehlen Buchungen. Bis jemand geprüft hat, bleiben die online angebotenen Zeiten gesperrt.', default => '' }
                 . (!$weiss && $ist && $ist['gilt_bis'] > Zeit::jetzt() ? ' Die Homepage antwortet noch nicht. Neue Buchungen enden spätestens ' . Zeit::uhrVon($ist['gilt_bis']) . ' von selbst.' : '')];
         }
         if (!$k->nachrichtenBereit()['sms']) return ['art' => 'rot', 'text' => 'Online nicht buchbar: SMS ist nicht eingerichtet.'];

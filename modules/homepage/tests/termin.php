@@ -168,6 +168,8 @@ $lauf('nach dem Zurücksetzen'); Online::schritt($k);
 check((Online::halt()['grund'] ?? '') === 'zurueckgesetzt', 'zurückgesetzter Webspace hält die Online-Buchung an');
 $lauf('angehalten');
 check($frei()['buchen'] === false && $frei()['zeiten'] === [], 'nichts mehr buchbar');
+Online::schritt($k);
+check(Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'wird_geholt'") > 0, 'bis zur Prüfung geht keine dieser Zeiten von selbst ans Team');
 Online::weiter($k, true); $lauf('geprüft'); Online::schritt($k); $lauf('weiter');
 check(!Online::halt() && $frei()['zeiten'] !== [], 'nach der Prüfung geht es weiter');
 $wpdb->query('DROP TABLE wp_praxisherz_termin_zelle'); $wpdb->query('DROP TABLE wp_praxisherz_termin');
@@ -193,6 +195,14 @@ $folge = $ist()['folge'];
 $lauf('stiller Kalender');
 check($frei()['buchen'] === false && $ist()['folge'] === $folge && Bote::zustand()['art'] === 'warn', 'Kalender still: kein Angebot, nichts bestätigt');
 Online::schritt($k);
+
+// ---- Uhr des Praxisservers ging zeitweise 90 Tage vor: Beide Zähler liegen in der Zukunft, das Plugin lehnt sie ab. Danach geht es ohne Zutun weiter ----
+$vor = (time() + 90 * 86400) * 1000;
+HpSpeicher::setzen('termin_stand', (string)json_encode(['lauf' => $vor] + json_decode(HpSpeicher::wert('termin_stand'), true)));
+Speicher::setzen('online_folge', (string)$vor); Speicher::setzen('online_inhalt', '');
+Online::schritt($k);
+$lauf('Uhr ging vor'); $lauf('und der Lauf danach');
+check($ist()['folge'] === json_decode((string)file_get_contents("$o/austausch/soll.json"), true)['folge'] && $ist()['folge'] < $vor, 'neue Fassung bestätigt');
 
 // ---- Beide Dienste wie im Betrieb: Buchung kommt von selbst an ----
 $wpdb->query("DELETE FROM wp_options WHERE option_name LIKE 'praxisherz\\_af%'");      // Zähler der Versuche je Anschluss
