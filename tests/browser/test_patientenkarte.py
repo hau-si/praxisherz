@@ -150,6 +150,7 @@ class Patientenkarte(unittest.TestCase):
                 self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
                 self.assertEqual(pg.locator('.pk-raster').get_by_role('button', name='SMS schreiben').count(), 0 if modul == 'telefon' else 1, modul)
                 self.raster(pg.locator('.patient-karte.mit-mehr').first, f'{modul} {breite}')
+                self.assertEqual(pg.locator('.patient-karte.mit-mehr .pk-text').first.inner_text().count('Jahre'), 1, f'{modul}: Alter einmal')
                 if modul == 'kasse':
                     knopf = pg.frame_locator('.start-right iframe').locator('button', has_text='mit Karte').first.bounding_box()
                     self.assertLess(knopf['y'] + knopf['height'], 660 if breite == 1440 else 1000, f'{breite}: „mit Karte“ ohne Scrollen')

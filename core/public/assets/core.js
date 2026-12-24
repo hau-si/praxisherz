@@ -4837,7 +4837,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   /** „geb. 01.04.1970“ bekommt das Alter dahinter („ · 56 Jahre“, im ersten Jahr Monate); Karten, die es schon nennen, bleiben. */
   function alter(karte) {
     var text = karte.querySelector('.pk-text'), gang, t, m;
-    if (!text || text.textContent.indexOf('geb. ') < 0 || /\d\s(Jahre?|Monate?)\b/.test(text.textContent)) return;
+    if (!text || text.textContent.indexOf('geb. ') < 0 || /\d\s(Jahr|Monat)/.test(text.textContent)) return;
     gang = document.createTreeWalker(text, 4);
     while ((t = gang.nextNode())) if ((m = /geb\. (\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(t.data))) {
       var h = new Date(), mon = (h.getFullYear() - m[3]) * 12 + h.getMonth() + 1 - m[2] - (h.getDate() < +m[1] ? 1 : 0), j = Math.floor(mon / 12), wo = m.index + m[0].length;

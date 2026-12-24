@@ -547,9 +547,9 @@ button.pk-vers:hover { filter: brightness(.94); }
 .pk-knoepfe form { margin: 0; display: inline-flex; }
 .pk-knopf, a.button.pk-knopf { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 0; margin: 0; padding: 8px 13px; border-radius: 10px; font-size: 14px; }
 /* „Entfernen“ in jedem Modul gleich: Symbol, darunter das Wort (auch als Link, z. B. in Sono) */
-.pk-weg.pk-symbol, a.button.pk-weg.pk-symbol { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 76px; min-height: 52px; padding: 4px 6px; border: 0; border-radius: 10px; background: none; color: var(--rot-9); }
+.patient-karte .pk-knoepfe .pk-weg.pk-symbol { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 76px; min-height: 52px; padding: 4px 6px; border: 0; border-radius: 10px; background: none; color: var(--rot-9); }
 .pk-weg.pk-symbol::after { content: "Entfernen"; font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--grau-10); }
-.pk-weg.pk-symbol:hover, .pk-weg.pk-symbol:focus-visible { background: var(--rot-1); }
+.patient-karte .pk-knoepfe .pk-weg.pk-symbol:is(:hover, :focus-visible) { background: var(--rot-1); }
 .pk-weg.pk-symbol svg.ico { width: 24px; height: 24px; color: inherit; }
 .patient-karte > p[data-ph-meldung] { flex: 1 0 100%; order: 8; margin: 0; border-radius: 0; }
 html.ohne-anker { overflow-anchor: none; }
@@ -672,7 +672,7 @@ html.ohne-anker { overflow-anchor: none; }
 .patient-karte.schmal .pk-text { flex: 1 1 150px; padding: 8px 4px 8px 12px; }
 .patient-karte.schmal .pk-text strong { font-size: 20px; hyphens: auto; hyphenate-limit-chars: 14 5 5; }
 .patient-karte.schmal .pk-knoepfe { flex: 0 1 auto; gap: 4px; padding: 6px 4px; }
-.patient-karte.schmal .pk-weg.pk-symbol { min-width: 58px; padding: 4px 2px; }
+.patient-karte.schmal .pk-knoepfe .pk-weg.pk-symbol { min-width: 58px; padding: 4px 2px; }
 .patient-karte.schmal .pk-knoepfe :is(button, a).pk-knopf:not(.pk-symbol) { min-height: 40px; padding: 8px; font-size: 13px; }
 .patient-karte.schmal .pk-raster { gap: 5px; padding: 10px 8px; }
 .patient-karte.schmal .pk-k-wort { letter-spacing: -.1px; }

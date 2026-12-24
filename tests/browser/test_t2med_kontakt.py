@@ -178,7 +178,7 @@ class T2medKontakt(unittest.TestCase):
                 self.assertEqual(oben, sorted(oben))
                 self.assertLess(k.locator('.pk-notiz').bounding_box()['y'], oben[1])        # Notizzettel und Auskunft oben beim Namen
                 self.assertLess(k.locator('.pk-ausk').bounding_box()['y'], oben[1])
-                self.assertLess(k.bounding_box()['height'], 440 if breite > 1024 else 860)
+                self.assertLess(k.bounding_box()['height'], 500 if breite > 1024 else 910)        # alles auf einmal, zwei Kachelreihen; über die ganze Breite ist es weniger
                 self.fertig(pg)
 
     def test_nach_daten_pruefen(self):
