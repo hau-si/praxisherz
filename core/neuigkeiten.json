@@ -1,5 +1,46 @@
 [
   {
+    "version": "0.22.0-beta.491",
+    "punkte": [
+      {
+        "titel": "Der Kalender erinnert Ihre Patienten",
+        "text": "Per SMS oder E-Mail an den Termin, wenn sie zugestimmt haben. Einschalten unter Erinnerung und SMS.",
+        "link": "/kalender/einstellungen#erinnerung",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Patienten verschieben selbst",
+        "text": "Über den Link in der SMS wählt der Patient eine andere freie Zeit. Sie legen fest, bis wann das geht.",
+        "link": "/kalender/einstellungen#online",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Absage mit neuer Zeit",
+        "text": "Sagt die Praxis einen Termin ab, wählt der Patient über den Link in der SMS gleich eine neue Zeit.",
+        "link": "/kalender/",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Andere Terminzeiten",
+        "text": "Mehr Akuttermine nach dem Urlaub oder am Quartalsende? Einmal eintragen, der Kalender stellt von selbst um.",
+        "link": "/kalender/einstellungen#zeiten",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Unterbesetzt? Ein Klick",
+        "text": "Fehlen zu viele im Team, lässt der Kalender auf Wunsch Zeiten frei. Von Hand oder von selbst nach der Mindestbesetzung.",
+        "link": "/kalender/",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Arzt und MFA gleichzeitig",
+        "text": "Ab zwei Terminarten: Personen und Geräte eintragen, dann laufen Blutabnahme und Sprechstunde zur selben Zeit.",
+        "link": "/kalender/einstellungen#personen",
+        "modul": "kalender"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.490",
     "punkte": [
       {

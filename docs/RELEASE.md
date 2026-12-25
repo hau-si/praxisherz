@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.491
+
+- Kalender: Terminerinnerung, Verschieben durch Patienten, neue Zeit nach einer Absage, andere Terminzeiten, Unterbesetzt, Höchstzahl, Personen und Geräte (`modules/kalender/RELEASE.md`). Alles mit Außenwirkung ist aus, bis die Praxis es einschaltet.
+  Zusammen aktualisieren: Kalender 0.1.0-beta.6, Homepage 0.1.0-beta.63 mit Plugin 0.18.0, Personal 0.1.0-beta.77, Telefon 0.1.0-beta.216.
+- Nachrichten-Ausgang: Eine wartende Nachricht lässt sich gezielt zurückholen (`nachrichtZurueck()`), ohne dass sie später doppelt kommt.
+- Suche: Erinnerung, Verschieben, andere Terminzeiten, Höchstzahl, Unterbesetzt, Pausen.
+- Alle Tests rechnen in deutscher Zeit und sind unabhängig von Uhrzeit, Wochentag und Jahreswechsel.
+- Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.490
 
 - **Neuer Patientenkopf in allen Modulen** (Entwurf B, Wahl des Nutzers): Zeile mit Name und Notiz, darunter gleich große Kacheln mit Symbol, Fragen in einem Band darunter. Überall dieselbe Stelle und Breite, ohne Patient steht

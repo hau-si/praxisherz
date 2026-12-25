@@ -1,5 +1,21 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.6
+
+- **Terminerinnerung** per SMS oder E-Mail: 1 Tag, 2 Tage oder 1 Woche und 1 Tag vorher. Vorgabe aus. Nur für Patienten, die zugestimmt haben, und nur an hinterlegte Nummern und Adressen. Am Termin steht, wann erinnert
+  wird oder warum nicht. Wird der Termin abgesagt oder verlegt, kommt keine Erinnerung mehr. Nie nachts.
+- **Patienten verschieben selbst** über den Link der SMS (Vorgabe aus, Plugin ab 0.18.0). Frist und Warnung sind einstellbar.
+- **Neue Zeit nach einer Absage der Praxis:** Der Patient wählt sie über den Link in der SMS selbst, auch bei „Allen absagen“.
+- **Andere Zeiten je Terminart:** an einem Tag, vor oder nach dem Praxisurlaub, am Quartalsanfang oder -ende, ab einem Datum. Es gilt immer die oberste passende Zeile, danach von selbst wieder „Jede Woche“. Vergebene Termine bleiben.
+- **Unterbesetzt:** unter der Tagesliste mit einem Klick oder von selbst nach der Mindestbesetzung im Modul Personal. Was dann bleibt, legen Sie je Terminart fest (Vorgabe: alle Zeiten).
+- **Höchstzahl** je Terminart am Tag und in der Woche, **Pausen** vor und nach dem Termin, eigener Abstand der Termine.
+- Ab zwei Terminarten: **Personen und Geräte** (Arzt und MFA gleichzeitig, auf Wunsch eigene Zeiten je Person) und **freie Zeiten abgeben**.
+- **Vorbereitung** je Terminart, zum Beispiel „Bitte nüchtern kommen.“: beim Vergeben und auf dem Zettel, nie in der SMS.
+- **Verpasste und kurzfristig abgesagte Termine zählen** (Vorgabe aus, nur fürs Team). Bitte vorher rechtlich prüfen lassen.
+- „In T2med gesperrt“ bestätigt genau die gezeigten Zeiten und fragt nach jedem Urlaub neu.
+- Einstellungen neu geordnet: neun Bereiche, rechts steht der Zustand.
+- Datenbank Fassung 7. **Nach dem Update einmal `sudo bash installer/install.sh`** (neuer Dienst für die Erinnerung). Nicht mit echter SMS, echter Homepage, T2med oder auf der VM geprüft.
+
 ## 0.1.0-beta.5
 
 - **Patientenkopf wie in allen Modulen** bei „Termin vergeben“: ganze Breite direkt unter dem Seitenkopf, die freien Zeiten darunter.

@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.216
+
+- Vorbereitet für Terminlinks: Am Anliegen kann das Team den Patienten bald selbst eine Zeit wählen lassen. Zu sehen ist das erst mit einem Kalender, der es anbietet.
+- Sagt der Patient einen Termin ab, der zu einem Anliegen gehört, kann das auch still im Verlauf stehen, wenn der Kalender schon alles erledigt hat.
+
 ## 0.1.0-beta.215
 
 - **Neuer Patientenkopf** (wie in allen Modulen): eine Zeile mit Name, Geburtsdatum und Notiz, darunter gleich große Kacheln mit Symbol. Weiß = etwas tun, Farbe = Stand einer Abfrage.
