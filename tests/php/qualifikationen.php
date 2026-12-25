@@ -33,7 +33,7 @@ $legen([$p('doc', 'arzt', ['geri' => true]), $p('udo', 'arzt', ['kurs40' => true
 check($ist($doc)['geri'] && !$ist($doc)['palli_zusatz'] && $ist($doc)['palli_kvb'] === '' && $ist($udo)['rolle'] === 'arzt', 'Arzt aus der Akte, auch ohne Rolle am Konto');
 check(isset(D::besucher($env->db)["arzt:$udo"]) && D::vorwahl($env->db, $udo) === "arzt:$udo", '„Besucht von“ kennt ihn');
 $legen([$p('doc', 'mfa', ['tele' => '2024-01-01'])]); check($ist($doc)['rolle'] === 'mfa', 'Akte widerspricht der Rolle Arzt');
-$legen([]); check($ist($carla) == ['rolle' => 'verah'] + $leer && Q::lesen()['personen'] === [], 'leere Datei: Akten gelten, niemand hat etwas');
+$legen([]); check($ist($carla) == ['rolle' => 'verah'] + $leer && Q::lesen() === ['alt' => false, 'kaputt' => false, 'personen' => []], 'leere Datei: Akten gelten, niemand hat etwas');
 
 // ---- Jede Angabe geprüft ----
 $legen([$p('carla', 'mfa', ['naepa' => $plus(3), 'verah' => '2026-02-30', 'tele' => 'gestern', 'geri' => true])]);
@@ -42,13 +42,13 @@ $legen([$p('udo', 'arzt', ['geri' => 1, 'kurs40' => 'ja', 'palli_kvb' => ['x']])
 $legen(['x', $p('../doc', 'arzt', ['geri' => true]), $p('doc', 'azubi', ['geri' => true]), $p('carla', 'mfa', ['naepa' => '2024-02-01']), $p('carla', 'mfa', ['naepa' => '2020-02-01'])]);
 check(array_keys(Q::lesen()['personen']) === ['carla'] && $ist($carla)['naepa'] === '2024-02-01', 'fremde Namen und Beschäftigungen fallen weg, der erste Eintrag zählt');
 foreach (['kein JSON' => '{', 'anderes Format' => '{"format":2,"personen":[{"login":"carla","art":"mfa","naepa":"2024-02-01"}]}', 'zu groß' => str_repeat(' ', 300000) . '{}', 'keine Liste' => '{"format":1,"personen":"x"}'] as $was => $roh) {
-    file_put_contents($datei, $roh); check(Q::lesen() === ['alt' => false, 'personen' => []] && $ist($carla)['naepa'] === '' && $ist($carla)['verah'] === '', "$was: keine Angabe, auch nicht die vom Konto");
+    file_put_contents($datei, $roh); check(Q::lesen() === ['alt' => false, 'kaputt' => true, 'personen' => []] && $ist($carla)['naepa'] === '' && $ist($carla)['verah'] === '', "$was: keine Angabe, auch nicht die vom Konto");
 }
 
 // ---- Abgelaufenes: wer ausscheidet, fällt aus der Datei; eine nicht mehr geprüfte Datei gilt nicht ----
 $legen([$p('carla', 'mfa', ['naepa' => '2024-02-01'])]);
 touch($datei, time() - 13 * 86400); check($ist($carla)['naepa'] !== '', '13 Tage: gilt noch');
-touch($datei, time() - 15 * 86400); check(Q::lesen() === ['alt' => true, 'personen' => []] && $ist($carla) == ['rolle' => 'verah'] + $leer, '15 Tage nicht geprüft: gilt nicht');
+touch($datei, time() - 15 * 86400); check(Q::lesen() === ['alt' => true, 'kaputt' => false, 'personen' => []] && $ist($carla) == ['rolle' => 'verah'] + $leer, '15 Tage nicht geprüft: gilt nicht');
 touch($datei);
 Q::$modul = false; check(Q::lesen() === null && $ist($carla)['verah'] === '2022-01-01', 'Datei ohne installiertes Modul: Benutzerkonto'); Q::$modul = true;
 
@@ -69,7 +69,8 @@ $adm->post("/verwaltung/benutzer/$udo", ['display' => 'Udo', 'active' => '1', 'h
 check($ist($udo)['rolle'] === 'naepa' && str_contains($adm->get("/verwaltung/benutzer/$udo")->body, '>Datum fehlt<'), 'NäPa ohne Datum: Datum fehlt');
 $legen([$p('carla', 'mfa', ['naepa' => '2024-02-01', 'verah' => '2023-03-01'])]);
 $s = $adm->get("/verwaltung/benutzer/$carla")->body; check(str_contains($s, 'name="hb[rolle]" value="verah"') && !str_contains($s, 'value="arzt"'), 'NäPa und VERAH: Wahl zwischen beiden');
-touch($datei, time() - 15 * 86400); check(str_contains($adm->get("/verwaltung/benutzer/$carla")->body, 'Stand zu alt'), 'zu alt: steht da'); touch($datei);
+touch($datei, time() - 15 * 86400); check(str_contains($adm->get("/verwaltung/benutzer/$carla")->body, 'Stand zu alt'), 'zu alt: steht da');
+$davor = (string)file_get_contents($datei); file_put_contents($datei, '{'); $t = $adm->get("/verwaltung/benutzer/$carla")->body; check(str_contains($t, 'Nicht lesbar') && !str_contains($t, 'Keine eingetragen') && !str_contains($t, 'gilt nicht mehr'), 'nicht lesbar: steht da'); file_put_contents($datei, $davor);
 
 // ---- Bis zur Ziffer: Genehmigung aus der Akte, dann entzogen ----
 $rid = Verzeichnis::speichern(0, ['nummer' => '77', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburt' => '01.02.1940', 'anschrift' => "Musterweg 3\n12345 Musterstadt", 'tel' => []], 'patient', 'Test');

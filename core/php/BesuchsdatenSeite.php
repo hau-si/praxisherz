@@ -133,7 +133,7 @@ final class BesuchsdatenSeite {
     private const DATUM_FEHLT = '<p class="muted small zf-ohne"><span class="tag warn">Datum fehlt</span> Ohne Datum gilt die NäPa-Genehmigung der KVB nicht. Vorgeschlagen werden dann 38100 und 38105.</p>';
 
     /** Bereich „Bei Hausbesuchen“, solange das Modul Personal da ist: Qualifikationen nur lesen, mit Weg in die Akte. $gilt = Besuchsdaten::person(), $konto = Besuchsdaten::konto() */
-    private static function ausAkte(array $gilt, array $konto, string $login, bool $darf, bool $alt): string {
+    private static function ausAkte(array $gilt, array $konto, string $login, bool $darf, bool $alt, bool $kaputt): string {
         $o = '<h2 id="hausbesuch">Bei Hausbesuchen</h2><div class="zf-person">';
         // Die Rolle bleibt hier, solange sie nicht aus der Akte folgt: Auch wer keine Akte hat, macht Besuche
         $fest = $gilt['rolle'] !== '' && ($gilt['rolle'] !== $konto['rolle'] || $gilt['naepa'] . $gilt['verah'] !== '' || ($gilt['rolle'] === 'arzt' && self::texte($gilt)));
@@ -144,18 +144,19 @@ final class BesuchsdatenSeite {
         $da = self::texte($gilt);
         $o .= '<div class="zf-klapp zf-akte-quali"><strong>Qualifikationen aus der Personalakte</strong>';
         if ($alt) $o .= '<p><span class="tag err">Stand zu alt</span> Das Modul Personal hat die Angaben seit ' . Qualifikationen::FRIST_TAGE . ' Tagen nicht geprüft. Bis dahin gilt keine davon. Bitte unter Einrichtung → Module nachsehen, ob es läuft.</p>';
+        elseif ($kaputt) $o .= '<p><span class="tag err">Nicht lesbar</span> Die Angaben aus dem Modul Personal kommen nicht richtig an. Bis dahin gilt keine davon. Bitte eine Personalakte öffnen und speichern. Hilft das nicht, Praxisherz und das Modul Personal aktualisieren.</p>';
         elseif ($da) $o .= '<ul>' . implode('', array_map(static fn(string $t): string => '<li>' . V::h($t) . '</li>', $da)) . '</ul>';
         else $o .= '<p class="muted">Keine eingetragen.</p>';
-        if (!$alt && $gilt['rolle'] === 'naepa' && $gilt['naepa'] === '') $o .= self::DATUM_FEHLT;
+        if (!$alt && !$kaputt && $gilt['rolle'] === 'naepa' && $gilt['naepa'] === '') $o .= self::DATUM_FEHLT;
         $rest = array_diff(self::texte($konto), $da);
-        if ($rest && !$alt) $o .= '<p><span class="tag warn">gilt nicht mehr</span> Hier am Konto stand früher: ' . V::h(implode(', ', $rest)) . '. Stimmt das noch, bitte in die Akte eintragen.</p>';
+        if ($rest && !$alt && !$kaputt) $o .= '<p><span class="tag warn">gilt nicht mehr</span> Hier am Konto stand früher: ' . V::h(implode(', ', $rest)) . '. Stimmt das noch, bitte in die Akte eintragen.</p>';
         return $o . ($darf ? '<p><a class="ziel" href="/personal/team?konto=' . rawurlencode($login) . '">In der Personalakte ändern</a></p>' : '<p class="muted small">Ändern: Personal → Team → Akte → Stammdaten → Qualifikationen.</p>') . '</div></div>';
     }
 
     /** Für Web::userEdit. @param bool $darf darf diese Person Akten öffnen (Recht „akte“ im Modul Personal)? */
     public static function benutzer(Database $db, int $uid, string $login, bool $darf): string {
         $akten = Qualifikationen::lesen();
-        return $akten === null ? self::person(Besuchsdaten::konto($db, $uid)) : self::ausAkte(Besuchsdaten::person($db, $uid), Besuchsdaten::konto($db, $uid), $login, $darf, $akten['alt']);
+        return $akten === null ? self::person(Besuchsdaten::konto($db, $uid)) : self::ausAkte(Besuchsdaten::person($db, $uid), Besuchsdaten::konto($db, $uid), $login, $darf, $akten['alt'], $akten['kaputt']);
     }
 
     /** Bereich „Bei Hausbesuchen“ im Formular des Benutzers, ohne das Modul Personal. */

@@ -183,9 +183,10 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   Besuche mit AES-256-GCM in IndexedDB; der Schlüssel entsteht aus dem eigenen Code (PBKDF2) und einem nicht auslesbaren Schlüssel des Browsers. Fünf falsche Codes, 24 Stunden,
   eine zurückgestellte Uhr oder die Sperre löschen ihn. Eintragungen werden sofort als Umschlag nur für die Praxis verschlüsselt (P-256 + HKDF + AES-256-GCM) und bleiben, bis die Praxis
   sie quittiert. In der Praxis steht der Bericht neben dem Besuch und überschreibt nichts; ein gesperrtes Handy darf abgeben, bewirkt aber nichts. Protokolliert werden nur Person und Zahl.
-  Mit aufs Handy gehen auch Stockwerk, Tür, Klingel, Hinweis zum Weg und die schon bekannte Entfernung (gefragt wird dafür niemand), nie palliativ, Pflegegrad, Diagnosen oder Ziffern. „Erledigt“ am Handy zählt
+  Mit aufs Handy gehen auch Stockwerk, Tür, Klingel, Hinweis zum Weg und die schon bekannte Entfernung (nur Kilometer, keine Zone oder Stufe, sonst wäre die Versicherung zu erkennen; gefragt wird dafür niemand), nie palliativ, Pflegegrad, Diagnosen oder Ziffern. „Erledigt“ am Handy zählt
   wie der Klick in der Praxis: „Besucht von“ ist die Person des Handys (außer am Besuch steht schon jemand), die Uhrzeit kommt vom Handy, wenn sie zwischen dem Holen der Besuche und dem Abgleich liegt, und die Ziffern
-  der Tour rechnen sich neu. Die Berichte stehen in `hausbesuche.sqlite` (Fassung 5, Tabelle `berichte`).
+  der Tour rechnen sich neu. „Rückgängig“ oder eine neue Uhrzeit vom Handy gilt nur, solange die Praxis am erledigten Besuch nichts berichtigt und nichts als „In T2med eingetragen“ abgehakt hat;
+  widersprechen sich beide, bleibt der Stand der Praxis, und der Bericht steht offen daneben. Die Berichte stehen in `hausbesuche.sqlite` (Fassung 5, Tabelle `berichte`).
   Grenzen: Der Code allein hält Angreifer mit Zugriff auf den Speicher des Handys nicht auf; eine Sperre wirkt erst beim nächsten Kontakt.
 - **Hausbesuche der Basis** (Praxis → Hausbesuche, Recht „Hausbesuche“, MFA): eigene Datei `/var/lib/praxisherz/core/hausbesuche.sqlite` (0600, nur ph-core, in der
   Sicherung), weil Grund und Aufgabe etwas über die Gesundheit sagen. Der Patient steht dort nur als Nummer seines Eintrags; Name, Anschrift und Telefon kommen aus dem

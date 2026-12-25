@@ -72,7 +72,7 @@ Schreiben Sie Notiz und Werte auf und haken Sie Erledigtes ab. Rezeptwünsche ko
 #### Besuch erledigt
 Tippen Sie auf [[Besuch erledigt]]. Mit [[Rückgängig]] nehmen Sie das zurück.
 
-> Danach: Nach dem Abgleich steht der Besuch in der Praxis mit dieser Uhrzeit und mit Ihnen unter „Besucht von“. Hat die Praxis dort schon jemanden gewählt, bleibt das.
+> Danach: Nach dem Abgleich steht der Besuch in der Praxis mit dieser Uhrzeit und mit Ihnen unter „Besucht von“. Hat die Praxis dort schon jemanden gewählt, bleibt das. Hat sie den erledigten Besuch inzwischen berichtigt, bleibt er dort auch nach [[Rückgängig]] erledigt.
 
 ## Zurück in der Praxis {#abgleichen}
 

@@ -276,10 +276,11 @@ final class Unterwegs {
     private function fuersHandy(array $b, array $ort, int $platz, ?Kontaktliste $liste, Entfernung $entfernung): array {
         $vorwahl = Verzeichnis::einstellungen()['ortsvorwahl'];
         $w = $b['wohnt'];
-        // Weg zur Tür und fertiger Satz zur Entfernung, nur zum Ansehen; fehlt sie, fragt das Handy niemanden
+        // Weg zur Tür und Entfernung, nur zum Ansehen; fehlt sie, fragt das Handy niemanden
         $tuer = ['stock' => (string)$b['platz']['stock'], 'tuer' => Besuchsdaten::tuerText((string)$b['platz']['tuer']), 'klingel' => (string)$b['platz']['klingel'], 'weg' => (string)$b['platz']['weg']];
-        $f = $entfernung->fuer((string)$b['anschrift'], false); $vers = (string)$b['e']['versicherung'];
-        $weit = Entfernung::anzeige($f, $vers); $pruefen = $weit !== '' ? Entfernung::hinweis($f, $vers) : '';
+        // Nur die Kilometer: Zone und Stufe sind Ziffern und verrieten die Art der Versicherung
+        $f = $entfernung->fuer((string)$b['anschrift'], false);
+        $weit = $f['m'] !== null ? Entfernung::km($f['m']) . ' Luftlinie' . ($f['ungefaehr'] || $f['umzug'] ? ' (bitte prüfen)' : '') : '';
         $rufe = [];
         foreach (array_slice($b['rufe'], 0, 6) as $r) {
             $ganz = Verzeichnis::schluessel((string)$r['nummer'], $vorwahl);
@@ -289,7 +290,7 @@ final class Unterwegs {
             'ort' => ['nr' => $platz + 1, 'name' => (string)$ort['name']], 'heim' => $w ? ['name' => (string)$w['heim'], 'bereich' => (string)$w['bereich'], 'zimmer' => (string)preg_replace('/^zi(mmer|\.)?\s*/iu', '', (string)$w['zimmer'])] : null,
             'anschrift' => (string)$b['anschrift'], 'karte' => (string)$b['karte'], 'rufe' => $rufe, 'dringend' => (int)$b['dringend'] > 0, 'grund' => (string)$b['grund'], 'mitnehmen' => array_values($b['mitnehmen']), 'danach' => (string)$b['danach'],
             'liste' => array_map(static fn(array $p): array => ['id' => (int)$p['id'], 'text' => (string)$p['text'], 'woher' => (string)$p['woher']], $liste?->punkte((int)$b['rid'], [], true) ?? []),
-            'platz' => implode('', $tuer) !== '' ? $tuer : null, 'entfernung' => $weit . ($pruefen !== '' ? " ($pruefen)" : ''),
+            'platz' => implode('', $tuer) !== '' ? $tuer : null, 'entfernung' => $weit,
             // Anschlussstellen, noch leer (docs/PLAN-HAUSBESUCHE-OFFLINE.md): Ziffern rechnet nur die Praxis, einen Auszug aus der Akte gibt T2med nicht frei
              'ziffern' => [], 'akte' => null];
     }

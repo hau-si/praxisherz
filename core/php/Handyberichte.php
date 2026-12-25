@@ -141,7 +141,7 @@ final class Handyberichte {
         $z = $this->alle('SELECT * FROM berichte WHERE bericht = ? AND wirkung = 0', [$bericht])[0] ?? null;
         if (!$z) return;
         $m = $this->auf((string)$z['inhalt'], $bericht);
-        $f = ((array)json_decode((string)$z['folgen'], true)) + ['haken' => [], 'erledigt' => -1, 'hinweise' => []];
+        $f = ((array)json_decode((string)$z['folgen'], true)) + ['haken' => [], 'erledigt' => -1, 'um' => 0, 'lage' => '', 'hinweise' => []];
         $b = $m ? $this->besuchDazu($m) : null;
         $neu = ['wirkung' => 1, 'besuch' => (int)($b['id'] ?? $z['besuch'])];          // von Hand zugeordnet bleibt zugeordnet
         $darf = $b !== null && !(int)$z['gesperrt'] && $geladen > 0;
@@ -157,24 +157,30 @@ final class Handyberichte {
                 if ($fassung > 0) try { $this->liste?->zurueck([[(int)$p, $fassung]], $rid); } catch (\InvalidArgumentException) { /* in der Praxis inzwischen geändert: bleibt */ }
                 unset($f['haken'][$p]);
             }
+            $vorher = count($f['hinweise']);
+            // Zurückgenommen, oder zurückgenommen und vor dem nächsten Abgleich mit anderer Uhrzeit neu erledigt: Dann gilt die neue. Hat die Praxis etwas berichtigt, bleibt es dabei
+            if ($f['erledigt'] >= 0 && ($m['erledigt'] === 0 || ($f['erledigt'] > 0 && $m['erledigt'] !== $f['um']))) {
+                if ($f['erledigt'] > 0 && $b['stand'] === 'erledigt') try {
+                    $this->h->zurueck($id, $f['erledigt'], $f['lage']);
+                    $b = $this->besuchDazu($m) ?? $b;
+                } catch (\InvalidArgumentException) { if ($m['erledigt'] === 0) $f['hinweise'][] = 'Am Handy wieder geöffnet. In der Praxis bleibt der Besuch erledigt.'; }
+                $f['erledigt'] = -1;
+            }
             if ($m['erledigt'] > 0 && $f['erledigt'] < 0) {
                 if ($b['stand'] === 'offen') {
-                    $vorher = count($f['hinweise']);
                     $wann = $m['erledigt'];
                     // Uhrzeit vom Handy nur zwischen dem Laden der Tour und jetzt
                     if ($wann < $geladen || $wann > $jetzt + 120) { $wann = $jetzt; $f['hinweise'][] = 'Die Uhrzeit am Handy passte nicht. Eingetragen ist die Zeit des Abgleichs.'; }
                     elseif (Hausbesuche::bestelltAm($b) > $wann) $f['hinweise'][] = 'Nach der Uhrzeit am Handy (' . date('H:i', $wann) . ') war der Besuch vor der Bestellung. Bitte die Uhrzeiten prüfen.';
                     $f['erledigt'] = $this->h->erledigen($id, (string)$z['wer'], von: (string)$z['von'], zeit: min($wann, $jetzt))['fassung'];
-                    // Die Uhrzeit zählt für die Ziffern: Dann soll jemand hinsehen, auch wenn das Handy sonst nichts geschrieben hat
-                    if (count($f['hinweise']) > $vorher && $z['stand'] === 'leer') $neu['stand'] = 'offen';
+                    [$f['um'], $f['lage']] = [$m['erledigt'], $this->h->erledigtLage($id)];
                 } else {
                     $f['erledigt'] = 0;
                     $f['hinweise'][] = 'Der Besuch war in der Praxis schon um ' . date('H:i', Hausbesuche::besuchtAm($b)) . ' erledigt, am Handy um ' . date('H:i', $m['erledigt']) . '.';
                 }
-            } elseif ($m['erledigt'] === 0 && $f['erledigt'] >= 0) {
-                if ($f['erledigt'] > 0) try { $this->h->zurueck($id, $f['erledigt']); } catch (\InvalidArgumentException) { $f['hinweise'][] = 'Am Handy wieder geöffnet. In der Praxis bleibt der Besuch erledigt.'; }
-                $f['erledigt'] = -1;
             }
+            // Praxis und Handy sagen Verschiedenes zu „erledigt“ oder zur Uhrzeit (zählt für die Ziffern): Dann soll jemand hinsehen, auch ohne Text und nach „Übernommen“
+            if (count($f['hinweise']) > $vorher) $neu['stand'] = 'offen';
             $f['fassung'] = (int)$this->eins('SELECT fassung FROM besuche WHERE id = CAST(? AS INTEGER)', [$id]);
         }
         $f['hinweise'] = array_slice(array_values(array_unique($f['hinweise'])), -4);

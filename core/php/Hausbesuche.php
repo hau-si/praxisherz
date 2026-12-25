@@ -404,12 +404,19 @@ final class Hausbesuche {
         return $o;
     }
 
-    /** „Rückgängig“: genau der Schritt mit dieser Fassung; ein neu angelegter Besuch verschwindet, ein erledigter ist wieder offen (der nächste Routinebesuch weg). */
-    public function zurueck(int $id, int $fassung): string {
+    /** Was sich an einem erledigten Besuch ohne neue Fassung berichtigen lässt, auf die Minute: wer, wann, wann bestellt, schon in T2med. */
+    public function erledigtLage(int $id): string {
+        $b = $this->zeileVon($id);
+        return implode('|', [$b['von'], self::eingabeZeit(self::besuchtAm($b)), self::eingabeZeit(self::bestelltAm($b)), $this->merker()->besuch($id)['ein_zeit'] > 0 ? 'ein' : '']);
+    }
+
+    /** „Rückgängig“: genau der Schritt mit dieser Fassung; ein neu angelegter Besuch verschwindet, ein erledigter ist wieder offen (der nächste Routinebesuch weg).
+     * $lage = erledigtLage() nach dem Schritt: Hat die Praxis seither „Besucht von“, eine Uhrzeit oder „In T2med eingetragen“ gesetzt (ohne neue Fassung), bleibt es dabei. */
+    public function zurueck(int $id, int $fassung, ?string $lage = null): string {
         $war = $this->alle('SELECT * FROM besuche WHERE id = CAST(? AS INTEGER)', [$id])[0] ?? [];
-        $text = $this->sperre(function () use ($id, $fassung): string {
+        $text = $this->sperre(function () use ($id, $fassung, $lage): string {
             $b = $this->zeileVon($id);
-            if ((int)$b['fassung'] !== $fassung || $b['davor'] === '') throw new \InvalidArgumentException('Zu spät: Der Besuch wurde inzwischen geändert.');
+            if ((int)$b['fassung'] !== $fassung || $b['davor'] === '' || ($lage !== null && $lage !== $this->erledigtLage($id))) throw new \InvalidArgumentException('Zu spät: Der Besuch wurde inzwischen geändert.');
             if ($b['davor'] === 'neu') { $this->loeschenGanz($id); return 'Zurückgenommen. Es ist kein Besuch vorgemerkt.'; }
             $davor = (array)json_decode((string)$b['davor'], true);
             $alt = array_intersect_key($davor, array_flip(self::STAND));
@@ -625,7 +632,7 @@ final class Hausbesuche {
     public function danach(): array { return array_values(array_filter(array_map($this->mitPatient(...), $this->alle("SELECT * FROM besuche WHERE danach_stand = 'offen' ORDER BY erledigt, id LIMIT 200")))); }
 
     /** Zuletzt erledigte Besuche. */
-    public function erledigte(int $max = 200): array { return array_values(array_filter(array_map($this->mitPatient(...), $this->alle("SELECT * FROM besuche WHERE stand = 'erledigt' ORDER BY erledigt DESC, id DESC LIMIT " . max(1, $max))))); }
+    public function erledigte(int $max = 200): array { return array_values(array_filter(array_map($this->mitPatient(...), $this->alle("SELECT * FROM besuche WHERE stand = 'erledigt' ORDER BY CASE WHEN besucht > 0 THEN besucht ELSE erledigt END DESC, id DESC LIMIT " . max(1, $max))))); }
 
     public function zahlen(): array {
         return ['offen' => (int)$this->eins("SELECT COUNT(*) FROM besuche WHERE stand = 'offen'"), 'erledigt' => (int)$this->eins("SELECT COUNT(*) FROM besuche WHERE stand = 'erledigt'")];

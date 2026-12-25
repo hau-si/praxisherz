@@ -301,11 +301,13 @@ $h->entfernung()->einstellen(true, '48,13712', '11,57541');
 [$bb, $cb] = array_map(static fn(int $x): int => $h->vormerken($x, ['tag' => 'heute', 'grund' => 'Kontrolle'], 'Carla')['id'], [$ben, $cem]);
 $uu = (int)($h->offenFuer($udo) ?: ['id' => 0])['id']; $h->tagSetzen($uu, 'heute');
 $t = $ruf('tour', ['besuche' => [$bb, $cb, $uu]], $H2['l']); $z = array_column($t['besuche'], null, 'id'); $roh = json_encode($t, JSON_UNESCAPED_UNICODE);
-check($z[$bb]['platz'] === ['stock' => '2. OG', 'tuer' => 'Tür links', 'klingel' => 'Schmidt', 'weg' => 'Eingang im Hof'] && str_starts_with($z[$bb]['entfernung'], '3,4 km Luftlinie · KVB'), 'Weg und Entfernung: ' . json_encode($z[$bb]));
+check($z[$bb]['platz'] === ['stock' => '2. OG', 'tuer' => 'Tür links', 'klingel' => 'Schmidt', 'weg' => 'Eingang im Hof'] && $z[$bb]['entfernung'] === '3,4 km Luftlinie', 'Weg und Entfernung: ' . json_encode($z[$bb]));
 check($z[$cb]['platz'] === null && $z[$cb]['entfernung'] === '' && $z[$uu]['platz']['stock'] === '1. OG', 'ohne Angabe leer; im Heim das Stockwerk des Wohnbereichs');
 check((int)(new PDO("sqlite:$dir/hausbesuche.sqlite"))->query("SELECT COUNT(*) FROM orte WHERE stand = 'wartet' AND schluessel <> 'praxis'")->fetchColumn() === 0, 'die Tour schickt keine Anschrift an die Adresssuche');
 $h->entfernung()->fuer("Waldweg 9\n12345 Musterstadt"); check((int)(new PDO("sqlite:$dir/hausbesuche.sqlite"))->query("SELECT COUNT(*) FROM orte WHERE stand = 'wartet' AND schluessel <> 'praxis'")->fetchColumn() === 1, 'Gegenprobe: am Besuch wird gefragt');
 foreach (['alliativ', 'demenz', 'flegegrad', '2026-01-02', 'breite'] as $x) check(!str_contains($roh, $x), "nicht aufs Handy: $x");
+foreach (['privat', 'hzv', 'gesetzlich'] as $v) { Verzeichnis::versicherungSetzen($ben, $v, 'Test'); check(array_column($ruf('tour', ['besuche' => [$bb]], $H2['l'])['besuche'], 'entfernung') === ['3,4 km Luftlinie'], "Versicherung nicht zu erkennen: $v"); }
+$t = $ruf('tour', ['besuche' => [$bb, $cb, $uu]], $H2['l']); $z = array_column($t['besuche'], null, 'id');
 check($z[$bb]['ziffern'] === [], 'keine Ziffern aufs Handy');
 
 // ---- Erledigt am Handy = Klick in der Praxis: „Besucht von“, Uhrzeit, Merker der Ziffern ----
@@ -333,6 +335,35 @@ check($h->besuch($bb)['von'] === 'mfa' && Hausbesuche::besuchtAm($h->besuch($bb)
 // Uhrzeit unmöglich und sonst kein Text: trotzdem etwas anzusehen
 $ab($H2, $umschlag($H2, $neu(), 1, $mappe($t, $folge[$uu], ['erledigt' => $wann - 90000])));
 check($h->besuch($uu)['stand'] === 'erledigt' && (int)$h->besuch($uu)['besucht'] === 0 && str_contains(implode($l->zumBesuch($uu)[0]['hinweise']), 'Uhrzeit') && $l->zumBesuch($uu)[0]['stand'] === 'offen', 'unmögliche Uhrzeit fällt auf');
+// Vor dem Abgleich zurückgenommen und später noch einmal erledigt: Die zweite Uhrzeit gilt, der Merker zieht mit
+$dd = $h->vormerken($pat('4731', 'Dora', 'Muster'), ['tag' => 'heute', 'grund' => 'Kontrolle', 'routine' => '4'], 'Carla')['id']; $dora = (int)$h->besuch($dd)['rid']; Verzeichnis::versicherungSetzen($dora, 'gesetzlich', 'Test');
+$t = $ruf('tour', ['besuche' => [$dd]], $H2['l']);
+(new PDO("sqlite:$dir/unterwegs.sqlite"))->exec("UPDATE touren SET geholt = geholt - 7200 WHERE id = '{$t['tour']['id']}'");
+$n = 0; $xd = $neu(); $melden = static function (int $erledigt) use (&$n, $ab, $umschlag, $H2, $xd, $mappe, $t): void { $ab($H2, $umschlag($H2, $xd, ++$n, $mappe($t, 0, ['erledigt' => $erledigt]))); };
+$bleibt = static fn(): bool => str_contains(implode($l->zumBesuch($dd)[0]['hinweise'] ?? []), 'bleibt der Besuch erledigt');
+$folgende = static fn(): int => (int)(new PDO("sqlite:$dir/hausbesuche.sqlite"))->query("SELECT COUNT(*) FROM besuche WHERE rid = $dora AND stand = 'offen'")->fetchColumn();
+$melden($wann); $melden($wann + 600);
+check(Hausbesuche::besuchtAm($h->besuch($dd)) === $wann + 600 && $folgende() === 1 && count($merker($dora)) > 0 && $merker($dora) === array_values(array_unique($merker($dora), SORT_REGULAR)) && !$bleibt(), 'neue Uhrzeit vom Handy gilt, ein Folgebesuch: ' . json_encode($merker($dora)));
+// In der Praxis inzwischen berichtigt (ohne neue Fassung): Weder eine neue Uhrzeit noch „Rückgängig“ vom Handy ändert daran etwas
+$h->besuchtSetzen($dd, ['besucht' => Hausbesuche::eingabeZeit($wann - 600)]);
+$melden($wann + 1200);
+check(Hausbesuche::eingabeZeit(Hausbesuche::besuchtAm($h->besuch($dd))) === Hausbesuche::eingabeZeit($wann - 600) && str_contains(implode($l->zumBesuch($dd)[0]['hinweise']), 'schon um'), 'Uhrzeit der Praxis bleibt, beide stehen da');
+foreach (['von' => static fn() => $h->ziffernKlick($dd, 'von:mfa', 'Carla'), 'Uhrzeit' => static fn() => $h->besuchtSetzen($dd, ['besucht' => Hausbesuche::eingabeZeit($wann - 600)]), 'in T2med' => static fn() => $h->ziffernKlick($dd, 'ein:1:' . Hausbesuche::ziffernMarke($h->ziffernStand($dd)['v']), 'Carla')] as $was => $klick) {
+    $h->oeffnen($dd); $n = 0; $xd = $neu();
+    $melden = static function (int $erledigt) use (&$n, $ab, $umschlag, $H2, $xd, $mappe, $t): void { $ab($H2, $umschlag($H2, $xd, ++$n, $mappe($t, 0, ['erledigt' => $erledigt]))); };
+    $melden($wann); $klick(); $vor = [$h->besuch($dd), $merker($dora)]; $melden(0);
+    check([$h->besuch($dd), $merker($dora)] == $vor && $vor[0]['stand'] === 'erledigt' && str_contains(implode(array_merge(...array_column($l->zumBesuch($dd), 'hinweise'))), 'bleibt der Besuch erledigt'), "in der Praxis geändert ($was): bleibt erledigt");
+}
+// In der Praxis schon wieder geöffnet, dann auch am Handy: kein falscher Hinweis
+$h->oeffnen($dd); $xd = $neu(); $ab($H2, $umschlag($H2, $xd, 1, $mappe($t, 0, ['erledigt' => $wann]))); $h->oeffnen($dd); $ab($H2, $umschlag($H2, $xd, 2, $mappe($t, 0)));
+check($h->besuch($dd)['stand'] === 'offen' && !str_contains(json_encode($zeile($xd), JSON_UNESCAPED_UNICODE), 'bleibt der Besuch') && !str_contains(stripslashes($zeile($xd)['folgen']), 'bleibt der Besuch') && $merker($dora) === [], 'schon offen: kein Hinweis');
+// Auch ein schon übernommener Bericht meldet sich wieder, wenn Handy und Praxis sich widersprechen
+$xd = $neu(); $ab($H2, $umschlag($H2, $xd, 1, $mappe($t, 0, ['erledigt' => $wann, 'notiz' => 'Bein trocken']))); $r = array_values(array_filter($l->zumBesuch($dd), static fn(array $x): bool => $x['m']['notiz'] === 'Bein trocken'))[0];
+$l->uebernehmen($r['id'], $r['n'], 'Carla'); $h->besuchtSetzen($dd, ['besucht' => Hausbesuche::eingabeZeit($wann - 600)]); check($zeile($xd)['stand'] === 'uebernommen', 'übernommen');
+$ab($H2, $umschlag($H2, $xd, 2, $mappe($t, 0, ['notiz' => 'Bein trocken']))); check($zeile($xd)['stand'] === 'offen' && $h->besuch($dd)['stand'] === 'erledigt', 'Widerspruch: wieder offen'); $h->oeffnen($dd);
+// Liste „Erledigt“: nach der Uhrzeit, die dasteht, nicht nach dem Abgleich
+$h->erledigen($dd, 'Carla'); $spaet = $h->vormerken($pat('4732', 'Emil', 'Muster'), ['tag' => 'heute'], 'Carla')['id']; $h->erledigen($spaet, 'Dr. Beispiel', zeit: $wann - 4000);
+$zeiten = array_map(Hausbesuche::besuchtAm(...), $h->erledigte()); $sortiert = $zeiten; rsort($sortiert); check($zeiten === $sortiert && array_column($h->erledigte(), 'id')[0] === $dd, 'Erledigt nach der Uhrzeit des Besuchs');
 $h->ziffernEinstellen(false, 'leer'); $h->entfernung()->einstellen(false, '', '');
 
 // ---- Recht weg, Konto gesperrt, Passwort geändert, 30 Tage still, Funktion aus, alle Patienten gelöscht: gesperrt ----

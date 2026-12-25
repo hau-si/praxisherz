@@ -167,6 +167,7 @@ class Unterwegs(unittest.TestCase):
         text = s.locator('main').inner_text()
         for wort in ('3. OG', 'Tür links', 'Musterfamilie', 'Eingang im Hof', '3,4 km Luftlinie'):
             self.assertIn(wort, text)
+        self.assertNotRegex(text, r'KVB|GOÄ|HZV|Zone')
         self.assertLessEqual(s.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
         s.click('.besuchskopf button:has-text("Besuche")')
         self.assertNotRegex(s.evaluate('document.body.innerText'), r'(?i)palliativ|pflegegrad|014(1[0-8])')
