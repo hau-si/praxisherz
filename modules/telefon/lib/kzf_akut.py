@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import array
 import base64
+import fcntl
 import json
 import os
 import re
@@ -208,7 +209,8 @@ def moeglich(kzf_daten: Path, runtime: Path) -> bool:
     if not schreibbar:
         return False
     try:
-        return time.time() - (runtime / 'akut-pause').stat().st_mtime > PAUSE
+        # abs: Wurde die Uhr des Servers zurückgestellt, liegt die Marke in der Zukunft und gilt nicht mehr
+        return abs(time.time() - (runtime / 'akut-pause').stat().st_mtime) > PAUSE
     except OSError:
         return True
 
@@ -258,7 +260,8 @@ class Auftraege:
         self.anruf = os.urandom(16).hex()
 
     def ablegen(self, art: str, frist: int, **mehr) -> tuple[str, float] | None:
-        """@return (Kennung, Ende der Frist) oder None, wenn nichts abgelegt werden konnte."""
+        """@return (Kennung, Ende der Frist nach time.monotonic) oder None, wenn nichts abgelegt werden konnte. Gewartet wird nie nach der Uhr: Wird sie zurückgestellt,
+        hinge der Anrufer sonst stundenlang in „Einen Moment bitte“."""
         name, jetzt = os.urandom(16).hex(), int(time.time())
         o = austausch() / 'auftraege'
         tmp = o / f'.{os.urandom(8).hex()}.tmp'
@@ -273,7 +276,7 @@ class Auftraege:
             except OSError:
                 pass
             return None
-        return name, jetzt + frist
+        return name, time.monotonic() + frist
 
     @staticmethod
     def zurueckziehen(name: str) -> bool:
@@ -372,6 +375,11 @@ class Akut:
         t = datetime.fromtimestamp(beginn, self.a.config.practice.timezone).replace(tzinfo=None)
         return z_name(t, self.a._jetzt().date())
 
+    def _uhrzeit(self, beginn: int):
+        """Erst beim Sprechen bestimmt: Wer kurz vor Mitternacht noch einmal hört, darf danach nicht mehr „morgen“ hören."""
+        erst = self._z(beginn)
+        return lambda: neu if self._da(neu := self._z(beginn)) else erst
+
     def _sage_zeit(self, ziffern: str = '') -> bool:
         """Die gewählte Zeit noch einmal; False = Die Ansage dazu gibt es nicht."""
         name = self._z(self.beginn)
@@ -391,13 +399,13 @@ class Akut:
                 return chr(r.result)
         return None
 
-    def _frage(self, folge: list[tuple[str, bool]], gueltig: str) -> str | None:
+    def _frage(self, folge: list, gueltig: str) -> str | None:
         """Ansagen mit Tasten: höchstens zwei Durchgänge, „0“ (noch einmal hören) zählt bis zu dreimal nicht. None = keine gültige Taste."""
         durchgang = nochmal = 0
         while durchgang < DURCHGAENGE:
             z = None
             for name, tasten in folge:
-                z = self._sage(name, ALLE if tasten else '')
+                z = self._sage(name() if callable(name) else name, ALLE if tasten else '')
                 if z:
                     break
             z = z or self._ziffer()
@@ -428,12 +436,12 @@ class Akut:
         self.haelt = False
 
     def _warten(self, name: str, bis: float) -> dict | None:
-        """Auf die Antwort warten, höchstens bis zu dieser Uhrzeit; nach drei Sekunden Stille kommt „Einen Moment bitte“."""
+        """Auf die Antwort warten, höchstens bis dahin (time.monotonic); nach drei Sekunden Stille kommt „Einen Moment bitte“."""
         still = time.monotonic()
         while True:
             if (d := self.auftraege.antwort(name)) is not None:
                 return d
-            if time.time() >= bis:
+            if time.monotonic() >= bis:
                 return None
             if time.monotonic() - still >= STILLE - 2 * BLICK:
                 self._sage('akut_moment')
@@ -464,7 +472,7 @@ class Akut:
             return AKUT
         folge = [('akut_frei', False)]
         for n, b in zeiten:
-            folge += [(self._z(b), True), (f'akut_t{n}', True)]
+            folge += [(self._uhrzeit(b), True), (f'akut_t{n}', True)]
         wahl = self._frage([*folge, ('akut_sonst', True)], '04' + ''.join(str(n) for n, _ in zeiten))
         if wahl is None or wahl == '4':
             self._loslassen()
@@ -486,7 +494,7 @@ class Akut:
             return []
         d = self.auftraege.antwort(x[0])
         if d is None:
-            ende = time.time() + HALTEN_WARTEN
+            ende = time.monotonic() + HALTEN_WARTEN
             self._sage('akut_moment')
             d = self._warten(x[0], ende)
         if d is None:
@@ -638,7 +646,7 @@ class Akut:
             pass
 
     def _still_warten(self, name: str, bis: float) -> dict | None:
-        while (d := self.auftraege.antwort(name)) is None and time.time() < bis:
+        while (d := self.auftraege.antwort(name)) is None and time.monotonic() < bis:
             time.sleep(BLICK)
         return d
 
@@ -692,13 +700,24 @@ def erzeugen(config, kzf_daten: Path) -> str:
     stimme = kzf_einfach.stimme_kennung(config)
     ordner = kzf_daten / ORDNER
     ordner.mkdir(mode=0o750, exist_ok=True)
+    alle = os.environ.get('PRAXISHERZ_ALLE_NEU') == '1'
+    # Hunderte Ansagen dauern: Kommt der tägliche Abgleich dazwischen, spricht nur einer. „Alle neu“ wartet, bis der andere fertig ist.
+    with open(ordner / '.sperre', 'a', encoding='utf-8') as sperre:
+        try:
+            fcntl.flock(sperre, fcntl.LOCK_EX | (0 if alle else fcntl.LOCK_NB))
+        except BlockingIOError:
+            return 'Ansagen für den Akuttermin entstehen schon'
+        return _erzeugen(gen, stimme, kzf_daten, ordner, zeiten, alle)
+
+
+def _erzeugen(gen, stimme: str, kzf_daten: Path, ordner: Path, zeiten: dict | None, alle: bool) -> str:
     try:
         stand = json.loads((ordner / 'stand.json').read_text(encoding='utf-8'))
         stand = {'da': dict(stand['da']), 'weg': dict(stand['weg'])}
     except (OSError, ValueError, KeyError, TypeError):
         stand = {'da': {}, 'weg': {}}
     soll = {**ansagen(lesen(kzf_daten)), **BEISPIELE, **(zeiten or {})}
-    neu, alle, jetzt = 0, os.environ.get('PRAXISHERZ_ALLE_NEU') == '1', int(time.time())
+    neu, jetzt = 0, int(time.time())
     for name, satz in soll.items():
         pw = kzf_einfach._pruef(satz, stimme)
         if not alle and stand['da'].get(name) == pw and (ordner / f'{name}.ulaw').is_file():

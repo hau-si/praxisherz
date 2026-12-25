@@ -239,7 +239,8 @@ final class Online {
             $z = (array)Speicher::zeile('SELECT * FROM online WHERE platz = ?', [$platz]);
         }
         Speicher::tun("UPDATE online SET stand = 'gesperrt', bleibt = 1, seit = ? WHERE nr = ?", [Zeit::jetzt(), $z['nr']]);
-        foreach ((array)json_decode((string)$z['zellen'], true) as [$r, $s, $nr]) Speicher::tun("INSERT INTO zellen(ressource, spur, zelle, art) VALUES(?, ?, ?, 'gesperrt') ON CONFLICT DO UPDATE SET art = CASE WHEN termin IS NULL THEN 'gesperrt' ELSE art END", [$r, $s, $nr]);
+        Menue::nehmen($zellen = (array)json_decode((string)$z['zellen'], true));
+        foreach ($zellen as [$r, $s, $nr]) Speicher::tun("INSERT INTO zellen(ressource, spur, zelle, art) VALUES(?, ?, ?, 'gesperrt') ON CONFLICT DO UPDATE SET art = CASE WHEN termin IS NULL THEN 'gesperrt' ELSE art END", [$r, $s, $nr]);
     }
 
     /** Knopf „Zeit freigeben“: Nach einer unlesbaren oder fehlenden Buchung gehört die Zeit wieder dem Team. */

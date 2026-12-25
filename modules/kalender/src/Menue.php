@@ -112,6 +112,18 @@ final class Menue {
     /** @param array<string,mixed> $z Zeile aus menue */
     private static function freigeben(array $z): void { self::kaestchenFrei($z); Speicher::tun("UPDATE menue SET stand = 'frei' WHERE nr = ?", [$z['nr']]); }
 
+    /**
+     * Jemand anderem gehört diese Zeit, obwohl am Telefon gerade einer sie wählt (in der Schreibsperre): Das Team schiebt bewusst ein, oder auf der Homepage hat dort jemand gebucht, von dem der
+     * Kalender nichts wusste. Die Haltung endet, und der Anrufer hört, dass diese Zeit nicht mehr geht. Bliebe sie, bekäme die Zeit danach noch er oder der nächste Anrufer.
+     * @param list<array<int,int|string>> $kaestchen [Ressource, Spur, Nummer, …]
+     */
+    public static function nehmen(array $kaestchen): void {
+        $schluessel = static fn(array $x): string => $x[0] . '.' . $x[1] . '.' . $x[2];
+        $weg = array_map($schluessel, $kaestchen);
+        foreach (Speicher::zeilen("SELECT * FROM menue WHERE stand = 'gehalten'") as $z)
+            if (array_intersect($weg, array_map($schluessel, (array)json_decode((string)$z['zellen'], true)))) self::freigeben($z);
+    }
+
     /** Kästchen und Nummer im Zeitraum, solange noch kein Termin daran hängt. */
     public static function kaestchenFrei(array $z): void {
         foreach ((array)json_decode((string)$z['zellen'], true) as [$r, $s, $nr]) Speicher::tun("DELETE FROM zellen WHERE ressource = ? AND spur = ? AND zelle = ? AND termin IS NULL AND art = 'gesperrt'", [$r, $s, $nr]);
@@ -226,24 +238,25 @@ final class Menue {
      * Endet nach einer Stunde, systemd startet neu; ohne Marke startet er nicht mehr.
      */
     public static function dienst(\PraxisherzModul $k, int $sekunden = 3600): void {
-        $ende = time() + $sekunden; $patient = $lebt = $rechnen = $langsam = 0; $fassung = -1; $bereit = null; $zahl = [];
+        $uhr = static fn(): int => intdiv(hrtime(true), 1_000_000_000);                            // nie nach der Uhr des Servers: Wird sie zurückgestellt, bliebe das Lebenszeichen so lange aus
+        $ende = $uhr() + $sekunden; $patient = $lebt = $rechnen = $langsam = $uhr() - 60; $fassung = -1; $bereit = null; $zahl = [];
         self::anstossen($k);
-        while (time() < $ende && is_file(self::marke())) {
+        while ($uhr() < $ende && is_file(self::marke())) {
             clearstatcache();
             try {
                 $n = MenueAuftrag::runde($k);
                 foreach ($n as $was => $wie) $zahl[$was] = ($zahl[$was] ?? 0) + $wie;
                 if (!empty($n['gebucht'])) { Anliegen::abgleichen($k); $fassung = -1; if (!is_file(Online::marke())) Online::anstossen($k); }
                 self::abgelaufen();
-                if (time() - $patient >= 2) { $patient = time(); if (MenuePatient::runde($k)) { Anliegen::abgleichen($k); $fassung = -1; } }
+                if ($uhr() - $patient >= 2) { $patient = $uhr(); if (MenuePatient::runde($k)) { Anliegen::abgleichen($k); $fassung = -1; } }
                 $jetzt = Speicher::zahl('PRAGMA data_version');
-                if (time() - $lebt >= 10 || ($jetzt !== $fassung && time() > $lebt)) {
+                if ($uhr() - $lebt >= 10 || ($jetzt !== $fassung && $uhr() > $lebt)) {
                     if (!self::laeuft()) { self::anstossen($k); if (!self::laeuft()) break; }
-                    if ($bereit === null || $jetzt !== $fassung || time() - $rechnen >= 60) { [$bereit, $fassung, $rechnen] = [self::bereit($k), $jetzt, time()]; self::zustandMerken($k); }
+                    if ($bereit === null || $jetzt !== $fassung || $uhr() - $rechnen >= 60) { [$bereit, $fassung, $rechnen] = [self::bereit($k), $jetzt, $uhr()]; self::zustandMerken($k); }
                     self::lebenszeichen($bereit);
-                    $lebt = time();
+                    $lebt = $uhr();
                 }
-                if (time() - $langsam >= 10) { $langsam = time(); Nachricht::online($k); Nachricht::abgleichen($k); Anliegen::abgleichen($k); MenueAuftrag::reste(); }
+                if ($uhr() - $langsam >= 10) { $langsam = $uhr(); Nachricht::online($k); Nachricht::abgleichen($k); Anliegen::abgleichen($k); MenueAuftrag::reste(); }
             } catch (\Throwable $e) { self::protokoll($e); sleep(1); }
             usleep(200000);
             clearstatcache();

@@ -119,10 +119,11 @@ final class Termine {
 
     private static function doppelt(\PDOException $e): bool { return ($e->errorInfo[1] ?? 0) === 19; }
 
-    /** Kästchen und Nummer im Zeitraum belegen. Ist ein Kästchen vergeben, scheitert alles – nur Eingeschobenes nimmt sich, was noch frei ist. */
+    /** Kästchen und Nummer im Zeitraum belegen. Ist ein Kästchen vergeben, scheitert alles – nur Eingeschobenes nimmt sich, was noch frei ist, und was gerade nur am Telefon gewählt wird: Sonst bekäme sie danach noch ein Anrufer. */
     private static function belegen(int $id, array $art, array $platz): void {
         $st = Speicher::pdo()->prepare('INSERT ' . ($platz['eingeschoben'] ? 'OR IGNORE ' : '') . 'INTO zellen(ressource, spur, zelle, art, termin) VALUES(?, ?, ?, ?, ?)');
         try {
+            if ($platz['eingeschoben']) foreach ($platz['ressourcen'] as [$r, $s]) Menue::nehmen(array_map(static fn(array $x): array => [$r, $s, $x[0]], Frei::kaestchen($platz['beginn'], $platz['ende'], $art)));
             foreach ($platz['ressourcen'] as [$r, $s]) foreach (Frei::kaestchen($platz['beginn'], $platz['ende'], $art) as [$z, $was]) $st->execute([$r, $s, $z, $was, $id]);
         } catch (\PDOException $e) {
             if (self::doppelt($e)) throw new Belegt('Diese Zeit ist nicht mehr frei (belegt).');

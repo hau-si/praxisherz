@@ -2,6 +2,11 @@
 Nur erfundene Daten (Praxis Beispiel, 0301234…). Der gemeinsame Test mit dem echten Kalender liegt nicht hier."""
 import array
 import base64
+import contextlib
+import fcntl
+import importlib.machinery
+import importlib.util
+import io
 import json
 import math
 import os
@@ -52,7 +57,15 @@ class Uhr:
     def time(self):
         return self.t
 
-    monotonic = time
+    vor = 0.0
+
+    def stellen(self, s):
+        """Jemand stellt die Uhr des Servers; monotonic merkt davon nichts."""
+        self.t += s
+        self.vor += s
+
+    def monotonic(self):
+        return self.t - self.vor
 
     def sleep(self, s):
         self.t += s
@@ -467,6 +480,44 @@ class Weg(Grund):
         self.anruf(tasten={'akut_frage': ['1'], 'akut_t1': ['1']})
         self.assertEqual([x for x in self.k.gespielt if x.startswith('z-')], ['z-morgen-0600', 'z-heute-0600', 'z-heute-0600', 'z-heute-0600'])
 
+        # Noch einmal hören nach Mitternacht: „morgen“ wäre jetzt ein Tag zu spät
+        self.neu(start=MONTAG.replace(hour=23, minute=59, second=40), zeiten=[MONTAG.replace(day=8, hour=10)])
+        self.kal.bereit()
+        self.anruf(tasten={'akut_frage': ['1'], 'akut_t1': ['', '1']})
+        self.assertEqual([x for x in self.k.gespielt if x.startswith('z-')], ['z-morgen-0600'] + ['z-heute-0600'] * 4)
+
+    def test_uhr_gestellt(self):
+        """Die Uhr des Servers springt, während jemand wartet: Er hängt nie fest, und gebucht wird nur, was sicher ist."""
+        for sprung in (-7200, 7200):
+            for art in ('halten', 'buchen'):
+                for auflegen in (False, True):
+                    self.neu(**{art: 'stumm'})
+                    gestellt = []
+
+                    def stellen(art=art, sprung=sprung, auflegen=auflegen, gestellt=gestellt):
+                        if not gestellt and any(self.kal.oeffnen(json.loads(f.read_text()), 'auftrag', f.stem)['art'] == art for f in (self.kal.m / 'auftraege').glob('*.json')):
+                            gestellt.append(self.uhr.monotonic())
+                            self.uhr.stellen(sprung)
+                            if auflegen:
+                                self.k.aufgelegt = True
+                    self.uhr.dann.append(stellen)
+                    self.anruf(tasten=self.WAHL)
+                    self.assertTrue(gestellt)
+                    self.assertLess(self.uhr.monotonic() - gestellt[0], 60, (sprung, art, auflegen))
+                    self.assertNotIn('akut_gebucht', self.k.gespielt)
+                    self.assertEqual((self.kal.gebucht, self.kal.haelt), ([], {}))
+                    if not auflegen:
+                        self.assertEqual(self.k.gespielt[-1], 'danke')
+
+    def test_pause_aus_der_zukunft(self):
+        """Zurückgestellte Uhr: Eine Marke von „morgen“ schaltet das Menü nicht bis morgen ab."""
+        marke = self.t / 'run/akut-pause'
+        for alter, an in ((10, False), (-10, False), (61, True), (-3600, True)):
+            marke.touch()
+            os.utime(marke, (self.uhr.t - alter,) * 2)
+            with mock.patch.object(ka, 'time', self.uhr):
+                self.assertIs(ka.moeglich(self.kzf, self.t / 'run'), an, alter)
+
     def test_wochentag_und_zu_weit(self):
         fr, naechster_mo = MONTAG.replace(day=11, hour=10, minute=5), MONTAG.replace(day=14, hour=10)
         self.neu(zeiten=[fr, naechster_mo])
@@ -807,6 +858,35 @@ class Erzeugen(unittest.TestCase):
         self.assertEqual(self.lauf()[1], [ka.TEXTE['akut_t1'][1]])
         with mock.patch.dict('os.environ', {'PRAXISHERZ_ALLE_NEU': '1'}):
             self.assertEqual(len(self.lauf()[1]), len(ka.TEXTE) + 2 + 3)
+
+    def test_nur_einer_spricht(self):
+        """Täglicher Abgleich, während schon Hunderte Ansagen entstehen: Beide schrieben dieselben Dateien."""
+        self.m.mkdir(parents=True)
+        (self.kzf / 'akut').mkdir()
+        with open(self.kzf / 'akut/.sperre', 'a') as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            self.assertEqual(self.lauf(), ('Ansagen für den Akuttermin entstehen schon', []))
+        self.assertEqual(len(self.lauf()[1]), len(ka.TEXTE) + 2)
+
+    def test_scheitert_allein(self):
+        """Lassen sich diese Ansagen nicht erzeugen, gelten die zu Urlaub und Schließung trotzdem als erzeugt."""
+        lader = importlib.machinery.SourceFileLoader('einfach_erzeugen', str(MODUL / 'lib/einfach-erzeugen'))
+        m = importlib.util.module_from_spec(importlib.util.spec_from_loader('einfach_erzeugen', lader))
+        with mock.patch.object(sys, 'path', list(sys.path)):
+            lader.exec_module(m)
+        aus, fehler = io.StringIO(), io.StringIO()
+        gut = mock.Mock(return_value='gut')
+        with mock.patch.object(m.kzf_einfach, 'erzeugen', gut), mock.patch.object(m.kzf_live, 'erzeugen', gut), mock.patch.object(m.kzf_rueckruf, 'erzeugen', gut), \
+                mock.patch.object(m.kzf_akut, 'erzeugen', side_effect=OSError(28, 'geheimer Pfad')), \
+                mock.patch.object(m.anlage, '_kienzlefon', return_value=[mock.MagicMock()] * 8), \
+                mock.patch.object(m.anlage, 'KZF_DATA', self.kzf), mock.patch.object(m.anlage, 'KZF_CONFIG', self.kzf / 'k.toml'), \
+                contextlib.redirect_stdout(aus), contextlib.redirect_stderr(fehler):
+            (self.kzf / 'k.toml').touch()
+            (self.kzf / 'einfach.json').write_text('{"an": true}')
+            self.assertEqual(m.main(), 0)
+        self.assertEqual(gut.call_count, 3)
+        self.assertIn('OSError', fehler.getvalue())
+        self.assertNotIn('geheimer Pfad', fehler.getvalue())
 
     def test_alte_uhrzeiten_erst_nach_einer_woche(self):
         self.bereit(True, ['1-0600'])

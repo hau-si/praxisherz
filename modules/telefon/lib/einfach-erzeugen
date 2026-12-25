@@ -53,7 +53,10 @@ def main() -> int:
     print(kzf_einfach.erzeugen(config, anlage.KZF_DATA, paket(), eigene=eigene))
     print(kzf_live.erzeugen(config, anlage.KZF_DATA, DATA))      # feste Ansagen des Gesprächs mit der KI (lib/kzf_live.py)
     rueckruf = kzf_rueckruf.erzeugen(config, anlage.KZF_DATA)    # Rückruf aus der Warteschlange (lib/kzf_rueckruf.py)
-    print(kzf_akut.erzeugen(config, anlage.KZF_DATA))            # Akuttermin im Telefonmenü (lib/kzf_akut.py)
+    try:
+        print(kzf_akut.erzeugen(config, anlage.KZF_DATA))        # Akuttermin im Telefonmenü (lib/kzf_akut.py)
+    except Exception as e:  # noqa: BLE001 – freiwillig: Fehlt davon etwas, bucht nur das Menü nicht. Ansagen zu Urlaub und Schließung dürfen daran nie scheitern
+        print(f'Akuttermin am Telefon: Ansagen nicht erzeugt ({type(e).__name__})', file=sys.stderr)
     print(rueckruf)
     return 0
 

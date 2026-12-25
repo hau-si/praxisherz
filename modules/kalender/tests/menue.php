@@ -216,6 +216,28 @@ check(frage('buchen', $a, ['nr' => 1, 'vorgang' => 'v1'])['stand'] === 'gebucht'
 $vergeben('10:10'); frage('halten', anruf(), ['nummer' => '+491701234568']);
 check(Speicher::zahl("SELECT COUNT(*) FROM menue WHERE stand = 'gehalten'") === 1 && Obergrenze::rest('akut', $HEUTE)['text'] === '2 vergeben und 1 gerade am Telefon, höchstens 3 am Tag.', 'Satz für das Team: ' . Obergrenze::rest('akut', $HEUTE)['text']);
 
+// ---- Das Team schiebt ein, während jemand wählt: Die Zeit gehört ihm, weder dieser noch der nächste Anrufer bekommt sie ----
+foreach (['buchen', 'loslassen', 'Frist'] as $wie) {
+    $neu(); $h = zeiten(frage('halten', $a = anruf()));
+    check($h[0] === '10:00', 'gehalten: ' . json_encode($h));
+    scheitert(fn() => $vergeben('10:00'), Belegt::class, "$wie: ohne Rückfrage geht es nicht");
+    $t = $vergeben('10:00', $HEUTE, ['einschieben' => '1']); $stimmig("$wie: eingeschoben");
+    if ($wie === 'buchen') check(frage('buchen', $a, ['nr' => 1, 'vorgang' => 'v1']) === ['stand' => 'weg'], 'der Anrufer bekommt sie nicht mehr');
+    elseif ($wie === 'loslassen') frage('loslassen', $a); else Zeit::$jetzt += Menue::HALTEN + 1;
+    check($grund('10:00') === 'belegt' && !in_array('10:00', zeiten(frage('halten', anruf(), ['nummer' => '+491701234568'])), true), "$wie: auch der nächste nicht");
+    check(Speicher::zahl("SELECT COUNT(*) FROM termine WHERE stand = 'gebucht'") === 1 && Speicher::zahl('SELECT COUNT(*) FROM zellen WHERE termin = ?', [$t]) === 2, "$wie: genau ein Termin mit seinen Kästchen");
+    $stimmig("$wie danach");
+}
+$neu(); frage('halten', $a = anruf()); $vergeben('10:00', $HEUTE, ['einschieben' => '1']);
+check(frage('buchen', $a, ['nr' => 2, 'vorgang' => 'v1'])['stand'] === 'gebucht', 'seine anderen Zeiten gelten weiter');
+
+// Ebenso, wenn die Homepage eine Buchung nennt, die hier fehlt (nach dem Zurückspielen einer Sicherung): Diese Sperre darf mit der Haltung nicht verschwinden
+foreach (['buchen', 'loslassen'] as $wie) {
+    $neu(); frage('halten', $a = anruf()); Speicher::schreiben(static fn() => Online::sperren(uhr($HEUTE, '10:00') . '.1'));
+    if ($wie === 'buchen') check(frage('buchen', $a, ['nr' => 1, 'vorgang' => 'v1']) === ['stand' => 'weg'], 'dort hat schon jemand gebucht'); else frage('loslassen', $a);
+    check($grund('10:00') === 'belegt' && !in_array('10:00', zeiten(frage('halten', anruf(), ['nummer' => '+491701234568'])), true) && Speicher::zahl('SELECT COUNT(*) FROM termine') === 0, "$wie: bleibt gesperrt");
+}
+
 // ---- Notschalter ----
 $neu(); $a = anruf(); frage('halten', $a);
 Menue::anhalten('Carla Beispiel');
@@ -310,6 +332,17 @@ foreach (['ohne Nachname' => [['nachname' => ''] + $pat, []], 'Feld fehlt' => [[
 }
 ordnetZu('gibtesnicht', $pat, 1); MenuePatient::runde($k);
 check(is_file($f = Menue::ordner('arbeit/p-gibtesnicht.json')), 'ohne Termin wartet sie'); touch($f, time() - 86401); MenuePatient::runde($k); check(!is_file($f), 'nach einem Tag weg');
+// Eine Zuordnung, die immer scheitert, hält weder die anderen noch das Löschen auf
+Zeit::$jetzt += 120; $y = bucht_am_telefon(['nummer' => '+491701234569']); Speicher::pdo()->exec("CREATE TRIGGER t_kaputt BEFORE UPDATE OF patient ON menue WHEN OLD.vorgang = '$v' BEGIN SELECT RAISE(ABORT, 'kaputt'); END");
+ordnetZu($v, $eva, 5500); ordnetZu($y['vorgang'], $eva, 1); $warf = false;
+try { MenuePatient::runde($k); } catch (Throwable) { $warf = true; }
+check($warf && Termine::eins($k, $y['termin'])['name'] === 'Beispiel, Eva' && is_file($f = Menue::ordner("arbeit/p-$v.json")), 'die andere ist angekommen, die kaputte liegt noch');
+ini_set('error_log', '/dev/null'); Pflege::lauf($k); ini_restore('error_log'); check(is_file($f), 'die Pflege läuft durch');
+touch($f, time() - 86401); try { MenuePatient::runde($k); } catch (Throwable) { } check(!is_file($f), 'kaputt: nach einem Tag weg');
+Speicher::pdo()->exec('DROP TRIGGER t_kaputt');
+// Der Dienst misst Abstände nie mit der Uhr des Servers: Zurückgestellt bliebe das Lebenszeichen sonst so lange aus
+$quelle = (string)file_get_contents(dirname(__DIR__) . '/src/Menue.php'); $dienst = substr($quelle, $i = (int)strpos($quelle, 'function dienst('), (int)strpos($quelle, '// ---- Zustand') - $i);
+check(str_contains($dienst, 'hrtime(true)') && !preg_match('/(?<![\w$])time\(\)/', $dienst), 'Dienst: Abstände mit hrtime');
 // Erst die Anrufer
 ordnetZu($v, $eva, 6000); auftrag('halten', anruf(), ['nummer' => '+491701234568']);
 check(MenuePatient::runde($k) === 0 && is_file(Menue::ordner("arbeit/p-$v.json")), 'ein Anrufer wartet: Die Zuordnung hat Zeit'); MenueAuftrag::runde($k);

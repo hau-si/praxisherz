@@ -12,19 +12,21 @@ final class MenuePatient {
     /** Gibt es zu einem Anliegen (noch) keinen Termin, wartet die Zuordnung so lange. */
     private const WARTEN = 86400;
 
-    /** @return int Zahl der übernommenen Zuordnungen */
+    /** Scheitert eine, kommen die anderen trotzdem dran, und der Fehler erst danach; nach einem Tag ist auch sie weg. @return int Zahl der übernommenen Zuordnungen */
     public static function runde(\PraxisherzModul $k): int {
         foreach (MenueAuftrag::dateien('patient', self::NAME) as $n) @rename(Menue::ordner('patient') . '/' . $n, Menue::ordner('arbeit') . '/p-' . $n);
-        $zahl = 0;
+        $zahl = 0; $fehler = null;
         foreach (MenueAuftrag::dateien('arbeit', self::ARBEIT) as $n) {
             if (MenueAuftrag::wartet()) break;                                                        // ein Anrufer wartet, eine Zuordnung nicht
             $datei = Menue::ordner('arbeit') . '/' . $n;
             $d = MenueAuftrag::oeffnen(Menue::schluessel($k), (string)@file_get_contents($datei), 'patient', $vorgang = substr($n, 2, -5));
-            $u = $d ? self::uebernehmen($k, $vorgang, $d) : false;
+            try { $u = $d ? self::uebernehmen($k, $vorgang, $d) : false; }
+            catch (\Throwable $e) { $fehler = $e; $u = null; }
             if ($u === null && abs(time() - (int)@filemtime($datei)) < self::WARTEN) continue;
             @unlink($datei);                                                                          // erst nach dem COMMIT: Bricht es vorher ab, kommt sie noch einmal dran
             $zahl += (int)$u;
         }
+        if ($fehler) throw $fehler;
         return $zahl;
     }
 
