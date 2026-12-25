@@ -215,7 +215,8 @@ final class Web {
     }
 
     private function applyFlash(Request $req, Response $response): Response {
-        if (!$this->token || $req->method !== 'GET' || $response->status !== 200 || !str_starts_with((string)$response->header('Content-Type'), 'text/html')) return $response;
+        // Eine im Hintergrund nachgeladene Seite (core.js) nimmt der sichtbaren die Meldung nicht weg
+        if (!$this->token || $req->method !== 'GET' || $req->header('x-praxisherz-hintergrund') === '1' || $response->status !== 200 || !str_starts_with((string)$response->header('Content-Type'), 'text/html')) return $response;
         $key = 'flash:' . substr(hash('sha256', $this->token), 0, 24);
         $raw = $this->db->setting($key);
         if ($raw === null) return $response;
@@ -871,8 +872,8 @@ final class Web {
         try {
             switch ($r->field('aktion', 10)) {
                 case 'hand':
-                    if (trim($r->field('km', 10)) === '' && $r->field('zone', 4) === '') throw new \InvalidArgumentException('Bitte Kilometer oder Zone eintragen.');
-                    $h->entfernung()->handSetzen($anschrift, $r->field('km', 10), $r->field('zone', 4), (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login']);
+                    if (trim($r->field('km', 12)) === '' && $r->field('zone', 4) === '') throw new \InvalidArgumentException('Bitte Kilometer oder Zone eintragen.');
+                    $h->entfernung()->handSetzen($anschrift, $r->field('km', 12), $r->field('zone', 4), (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login']);
                     $this->flash('Entfernung von Hand eingetragen.');
                     break;
                 case 'weg':

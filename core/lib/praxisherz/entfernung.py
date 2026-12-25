@@ -57,12 +57,32 @@ def fragen(teile):
         c.close()
 
 
-def norm(text):
-    """„Münchner Straße“, „Muenchner Str.“ und „münchner-straße“ sind gleich."""
+def klein(text):
     t = str(text or '').casefold()
     for a, b in (('ä', 'ae'), ('ö', 'oe'), ('ü', 'ue')):
         t = t.replace(a, b)
-    return re.sub(r'[\W_]+', '', re.sub(r'strasse', 'str', t))
+    return t
+
+
+def norm(text):
+    """„Münchner Straße“, „Muenchner Str.“ und „münchner-straße“ sind gleich."""
+    return re.sub(r'[\W_]+', '', klein(text).replace('strasse', 'str'))
+
+
+def hausnummer(text):
+    """„12 A“ = „12a“, „3 – 5“ = „3-5“; „1-3“ bleibt verschieden von „13“ und „5 1/2“ von „51/2“."""
+    t = re.sub(r'(?<=\d)(?:\s+1/2|\s*½)', 'h', str(text or '').casefold())
+    return re.sub(r'\s+', '', t).replace('–', '-')
+
+
+def im_ort(ort, orte):
+    """Genannter Ort und einer aus der Antwort gleich, auch mit Zusatz oder abgekürzt („Musterstadt OT Beispiel“, „Neustadt a. d. Beispiel“ = „Neustadt an der Beispiel“),
+    aber nur in ganzen Wörtern: „Au“ steckt nicht in „Bergau“."""
+    def worte(x):
+        return re.findall(r'\w+', klein(x))
+    a = worte(ort)
+    lang = {w for w in a if len(w) > 3} - {'markt', 'sankt'}
+    return any(b == a or b[:len(a)] == a or a[:len(b)] == b or lang & set(b) for b in map(worte, orte) if a and b)
 
 
 def abstand(a, b):
@@ -80,22 +100,24 @@ def treffer(teile, liste):
             laenge, breite = (float(x) for x in f['geometry']['coordinates'][:2])
             if p.get('countrycode') != 'DE' or not (47 <= breite <= 55.2 and 5.5 <= laenge <= 15.5):
                 continue
-            orte = [norm(p.get(k)) for k in ('city', 'district', 'locality') if p.get(k)]
-            gleich = norm(p['street']) == norm(strasse) if p.get('street') else norm(strasse) in orte
-            if not gleich or norm(p.get('housenumber')) != norm(nummer) or str(p.get('postcode') or '') != plz:
+            orte = [p[k] for k in ('city', 'district', 'locality') if p.get(k)]
+            gleich = norm(p['street']) == norm(strasse) if p.get('street') else norm(strasse) in map(norm, orte)
+            h, n = hausnummer(p.get('housenumber')), hausnummer(nummer)
+            # „1-3“ gesucht, „1“ oder „3“ gefunden (oder umgekehrt): dasselbe Haus oder das daneben, also ungefähr
+            daneben = h != n and (h in re.split(r'[-,;+/]', n) or n in re.split(r'[-,;+/]', h))
+            if not gleich or not h or (h != n and not daneben) or str(p.get('postcode') or '') != plz:
                 continue
-            im_ort = any(norm(ort) in o or o in norm(ort) for o in orte)
-            geschaetzt = p.get('osm_key') == 'place' and p.get('osm_value') == 'house_number'
+            geschaetzt = daneben or (p.get('osm_key') == 'place' and p.get('osm_value') == 'house_number')
             name = f"{p.get('street') or strasse} {p.get('housenumber')}, {plz} {p.get('city') or p.get('locality') or ort}"
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
-        gut.append((im_ort, geschaetzt, (breite, laenge), name[:200]))
+        gut.append((im_ort(ort, orte), geschaetzt, (breite, laenge), name[:200]))
     # Gleiche Straße in zwei Orten mit derselben PLZ: der genannte Ort entscheidet
     gut = [g for g in gut if g[0]] or gut
     if not gut or any(abstand(gut[0][2], g[2]) > GETRENNT for g in gut):
         return 'nicht', None, None, ''
-    im_ort, geschaetzt, (breite, laenge), name = min(gut, key=lambda g: g[1])
-    return ('ok' if im_ort and not geschaetzt else 'ungefaehr'), breite, laenge, name
+    passt, geschaetzt, (breite, laenge), name = min(gut, key=lambda g: g[1])
+    return ('ok' if passt and not geschaetzt else 'ungefaehr'), breite, laenge, name
 
 
 def wieder_ab(db):
@@ -120,8 +142,6 @@ def lauf(ordner=ORDNER, schlafen=time.sleep):
             z = db.execute("SELECT schluessel, adresse FROM orte WHERE stand = 'wartet' ORDER BY schluessel <> 'praxis', versuche, seit LIMIT 1").fetchone()
             if not z:
                 break
-            if n:
-                schlafen(PAUSE)
             n += 1
             teile = z[1].split('\t')
             try:
@@ -132,6 +152,7 @@ def lauf(ordner=ORDNER, schlafen=time.sleep):
             praxis = z[0] == 'praxis'
             db.execute("UPDATE orte SET stand = ?, breite = ?, laenge = ?, gefunden = ?, adresse = ?, gefragt = ? WHERE schluessel = ? AND stand = 'wartet' AND adresse = ?",
                        (stand, breite, laenge, name if praxis else '', z[1] if praxis else '', int(time.time()), z[0], z[1]))
+            schlafen(PAUSE)          # auch nach der letzten: Der nächste Lauf kann gleich beginnen
         return n, True
     finally:
         db.close()

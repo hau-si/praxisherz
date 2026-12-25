@@ -37,7 +37,7 @@ class Dienst(unittest.TestCase):
         with mock.patch.object(e, 'fragen', return_value=[]) as f:
             self.assertEqual(e.lauf(self.ordner, schlafen=pausen.append), (4, True))
         self.assertEqual(f.call_count, 4)
-        self.assertEqual(pausen, [e.PAUSE] * 3)
+        self.assertEqual(pausen, [e.PAUSE] * 4)          # auch nach der letzten
         self.assertGreaterEqual(e.PAUSE, 1)
 
     def test_ausgeschaltet_mitten_im_lauf(self):
@@ -70,6 +70,24 @@ class Dienst(unittest.TestCase):
         self.assertEqual((c.host, c.port, c.timeout), ('photon.komoot.io', 443, e.ZEIT))
         self.assertTrue(c._context.check_hostname)
         self.assertNotRegex(e.AGENT.lower(), 'praxis|herz|arzt')
+
+    def test_hausnummer_und_ort(self):
+        for a, b, gleich in (('12 A', '12a', True), ('3 – 5', '3-5', True), ('1-3', '13', False),
+                             ('12/1', '121', False), ('5 1/2', '5½', True), ('5 1/2', '51/2', False), ('51/2', '512', False)):
+            self.assertEqual(e.hausnummer(a) == e.hausnummer(b), gleich, f'{a} {b}')
+        for ort, orte, da in (('Musterstadt', ['Musterstadt'], True), ('Musterstadt OT Beispiel', ['Musterstadt'], True), ('Beispiel', ['Musterstadt', 'Beispiel'], True),
+                              ('Bergau', ['Au'], False), ('Neustadt a. d. Beispiel', ['Neustadt an der Beispiel'], True), ('Muehldorf', ['Mühldorf am Bach'], True),
+                              ('Bad Muster', ['Bad Beispiel'], False), ('Musterstadt', [], False)):
+            self.assertEqual(e.im_ort(ort, orte), da, ort)
+
+        def haus(nummer, breite=48.1, **mehr):
+            return {'properties': {'countrycode': 'DE', 'street': 'Weg', 'housenumber': nummer, 'postcode': '12345', 'city': 'Musterstadt', **mehr},
+                    'geometry': {'coordinates': [11.5, breite]}}
+        for gesucht, liste, stand in (('1-3', [haus('13')], 'nicht'), ('1-3', [haus('1')], 'ungefaehr'), ('3', [haus('1-3')], 'ungefaehr'),
+                                      ('1-3', [haus('1'), haus('1-3', 48.1001)], 'ok'),
+                                      ('5', [haus('')], 'nicht'), ('5', [haus('5', street=None, district='Weg')], 'ok'),
+                                      ('5', [haus('5', 'abc')], 'nicht'), ('5', [haus('5', float('nan'))], 'nicht')):
+            self.assertEqual(e.treffer(('Weg', gesucht, '12345', 'Musterstadt'), liste)[0], stand, (gesucht, liste))
 
     def test_alte_datei(self):
         self.orte(1)

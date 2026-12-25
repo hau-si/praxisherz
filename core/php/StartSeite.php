@@ -121,6 +121,7 @@ final class StartSeite {
         $zustand = '/verwaltung/server?bereich=zustand';
         try {
             $s = ($this->system ?? new SystemStatus())->read();
+            $s['disk'] = Overview::$platte ?? $s['disk'];          // wie im Überblick; Tests hängen so nicht an der Festplatte des Prüfrechners
             if ($s['disk'] && SystemStatus::knapp($s['disk']['frei'], $s['disk']['gesamt'])) $out[] = ['titel' => 'Festplatte des Servers fast voll', 'text' => 'nur noch ' . SystemStatus::bytes($s['disk']['frei']) . ' frei', 'icon' => 'st:disk', 'link' => $zustand];
             if ($s['ram'] && $s['ram']['frei'] < $s['ram']['gesamt'] * 0.05) $out[] = ['titel' => 'Arbeitsspeicher des Servers fast voll', 'text' => 'nur noch ' . SystemStatus::bytes($s['ram']['frei']) . ' verfügbar', 'icon' => 'st:ram', 'link' => $zustand];
             if (($s['temp'] ?? 0) >= 85) $out[] = ['titel' => 'Server ist zu heiß', 'text' => number_format((float)$s['temp'], 0, ',', '') . ' °C – Lüftung prüfen', 'icon' => 'st:temp', 'link' => $zustand];
