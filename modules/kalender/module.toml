@@ -36,6 +36,11 @@ id = "absagen_alle"
 label = "Kalender: Arzt fällt aus (Termine eines Zeitraums absagen)"
 mfa = true
 
+# Vorgabe niemand außer der Leitung: Wer sperrt, muss vorher mit dem Patienten gesprochen haben.
+[[rights]]
+id = "sperren"
+label = "Kalender: Online-Sperre nach einem Gespräch setzen und aufheben"
+
 [[rights]]
 id = "einstellen"
 label = "Kalender: Terminarten, Zeiten, Dauer und Anlässe ändern"

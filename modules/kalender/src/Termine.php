@@ -218,9 +218,10 @@ final class Termine {
         Speicher::tun('UPDATE termine SET person = ?, daten = ?, sicher = ?, fassung = fassung + 1 WHERE id = ?', [$person, self::zu($k, $daten), (int)$sicher, $id]);
         Speicher::tun('UPDATE verlauf SET person = ? WHERE termin = ?', [$person, $id]);
         Speicher::verlauf($k, $id, $person, $patient ? 'Patient zugeordnet' : 'Zuordnung aufgehoben', $wer);
-        Klaeren::erledigtZu($id, ['telefon', 'doppelt'], $wer);
+        Klaeren::erledigtZu($id, ['telefon', 'doppelt', 'regel'], $wer);
         if (!$patient && $offen) Klaeren::melden('telefon', $id);
         if ($doppelt) Klaeren::melden('doppelt', $id);
+        if ($patient && $offen) Regeln::gebucht($k, $id);
         if ($patient && $offen) { Terminlink::ueberholt($person, (string)$t['terminart']); Ausfall::neuerTermin($person, (string)$t['terminart'], $id); }
     }
 
@@ -251,6 +252,7 @@ final class Termine {
         self::beiMerken($k, $id);
         Speicher::verlauf($k, $id, $person, 'online gebucht', 'Patient');
         foreach ($gruende as $g) Klaeren::melden($g, $id);
+        Regeln::gebucht($k, $id);
         if ($daten['handy'] !== '') Nachricht::vormerken($id, 'neu');
         if ($sicher && Terminbogen::online()) Speicher::setzen('bogen_faellig', implode(',', array_filter([Speicher::wert('bogen_faellig'), (string)$id])));      // geht erst nach dieser Schreibsperre hinaus
         return $id;

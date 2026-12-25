@@ -175,6 +175,7 @@ damit unterbesetzte Tage und Urlaub einzelner Personen von selbst gelten, das Mo
 |---|---|
 | `kalender` (für MFA vorgeschlagen) | Termine sehen, vergeben, verlegen, absagen, abhaken, SMS, Verzug eintragen und Patienten informieren, Tag und Zeiten sperren und freigeben, Luft vergeben, Online-Zeiten holen, klären, Online-Buchung und Buchen am Telefon anhalten, Terminlinks schicken und zurückziehen, andere Zeiten an einem Tag, Unterbesetzt, Zustimmung zu Erinnerungen eintragen, „Entschuldigt“ |
 | `absagen_alle` (für MFA vorgeschlagen) | „Arzt fällt aus“: eintragen und Termine absagen, zurücknehmen, früher zurück, länger weg. Die Telefonliste bearbeitet jeder mit dem Recht `kalender` |
+| `sperren` | Nach einem Gespräch eine befristete Online-Sperre setzen und aufheben (Vorgabe: nicht für MFA) |
 | `einstellen` | Terminarten, Zeiten, andere Zeiten, Pausen, Luft, Höchstzahl, unterbesetzt, freie Zeiten abgeben, Personen und Geräte, „In T2med gesperrt“, Anlässe, Online buchen (auch weitere Terminarten), Akuttermin am Telefon, Frage vor der Buchung, Verschieben, Erinnerung, Vorbereitung, Zähler, Notfallwörter, Löschfrist |
 
 ## Datenschutz

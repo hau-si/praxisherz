@@ -1,0 +1,7 @@
+/* Regeln je Patient */
+.kal-regel { margin: 12px 0 0; } .kal-regel[hidden] { display: none; } .kal-alter { display: flex; flex-wrap: wrap; gap: 6px 18px; } .kal-quartal summary { font-weight: 650; }
+.kal-quartal { margin: 14px 0; } .kal-quartal summary { cursor: pointer; } .kal-quartal label.kal-luft-zahl > span { min-width: 130px; } .kal-quartal label.kal-luft-zahl { margin-top: 8px; }
+.kal-schwellen { margin-top: 18px; padding-top: 16px; border-top: 1px solid #dce5e2; } .kal-schwellen label { margin-bottom: 8px; }
+.kal-sperrliste { margin: 0; padding: 0; list-style: none; } .kal-sperrliste li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid #dce5e2; }
+.kal-ansprechen li { align-items: flex-start !important; } .kal-ansprechen > summary { cursor: pointer; list-style: none; } .kal-ansprechen > summary h2 { margin: 0; } .kal-ansprechen .kal-knoepfe { align-items: flex-start; }
+.kal-sperren-auf summary { cursor: pointer; padding: 8px 4px; font-size: 14px; font-weight: 650; } .kal-sperren-auf form { max-width: 360px; padding: 8px 0; }

@@ -34,8 +34,8 @@ foreach ($quellen as $name => $text) check($name === 'UmstellungZeiten' ? preg_m
 
 // ---- Aktionen: jede an einer Stelle, jede mit einem Recht aus module.toml, jeder Knopf mit einer bekannten Aktion ----
 preg_match_all('/^id = "([a-z_]+)"/m', substr($toml = (string)file_get_contents(dirname(__DIR__) . '/module.toml'), (int)strpos($toml, '[[rights]]')), $x);
-$rechte = array_intersect($x[1], ['kalender', 'absagen_alle', 'einstellen']);
-check(count($rechte) === 3, 'Rechte des Moduls: ' . implode(', ', $x[1]));
+$rechte = array_intersect($x[1], ['kalender', 'absagen_alle', 'sperren', 'einstellen']);
+check(count($rechte) === 4, 'Rechte des Moduls: ' . implode(', ', $x[1]));
 $alle = array_merge(array_keys(Aktionen::RECHTE), ...array_map(static fn(string $c): array => array_keys($c::RECHTE), Aktionen::EIGENE));
 check($alle === array_unique($alle), 'Aktion doppelt: ' . implode(', ', array_diff_key($alle, array_unique($alle))));
 foreach ($alle as $a) check(in_array(Aktionen::recht($a), $rechte, true), "Aktion $a ohne gültiges Recht");

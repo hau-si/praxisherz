@@ -30,6 +30,8 @@ final class Pflege {
             // Steht ein Termin noch offen auf der Telefonliste, bleibt er auch bei kürzerer Frist so lange
             $alt = "SELECT id FROM termine WHERE tag < ? AND NOT (tag >= ? AND id IN (SELECT x.termin FROM ausfall_termine x JOIN telefonliste l ON l.id = x.zeile WHERE l.stand = 'offen'))";
             $grenze = [Zeit::plus(Zeit::heute(), -self::tage()), Zeit::plus(Zeit::heute(), -self::TAGE)];
+            Regeln::merken($alt, $grenze);
+            Regeln::loeschen();
             Ausfall::loeschen($alt, $grenze);
             Anliegen::loeschen($alt, $grenze);
             Menue::loeschen($alt, $grenze);

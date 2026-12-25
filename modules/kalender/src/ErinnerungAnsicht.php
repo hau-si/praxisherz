@@ -62,7 +62,7 @@ final class ErinnerungAnsicht extends Ansicht {
         $knopf = $an ? '<button class="secondary small" data-loeschen="Zähler löschen und ausschalten?">Ausschalten</button>' : '<button class="schalter" title="Einschalten" aria-label="Verpasste und kurzfristig abgesagte Termine zählen: einschalten"></button>';
         return ['<div class="kal-schalter"><div><h3>Verpasste und kurzfristig abgesagte Termine zählen</h3><p>Bitte vorher rechtlich prüfen lassen, ob und wie Sie Patienten darüber informieren müssen. Praxisherz sperrt niemanden und sagt dem Patienten nichts davon.</p></div>' . self::form('zaehler-speichern', ['an' => $an ? 0 : 1], $knopf, $an ? 'inline' : 'kal-schaltform')
             . ($an ? '<p>Seit ' . Zeit::datum($z['seit']) . ' gezählt: ' . $z['verpasst'] . ' nicht erschienen, ' . $z['kurz'] . ' kurzfristig abgesagt oder verschoben.</p>' : '') . '</div>'
-            . '<p class="muted">Die Zahl steht grau am Termin, nur für Ihr Team, und verschwindet nach 12 Monaten. Gezählt wird nie, was die Praxis absagt oder verlegt. Kurzfristig heißt: Der Patient hat vorher die Warnung gesehen (Terminzeiten → Online buchen und absagen).</p>', $an ? 'An' : 'Aus'];
+            . '<p class="muted">Die Zahl steht grau am Termin, nur für Ihr Team, und verschwindet nach 12 Monaten. Gezählt wird nie, was die Praxis absagt oder verlegt. Kurzfristig heißt: Der Patient hat vorher die Warnung gesehen (Terminzeiten → Online buchen und absagen).</p>' . RegelnAnsicht::einstellung($k), $an ? 'An' : 'Aus'];
     }
 
     /** „Wenn Patienten absagen oder verschieben“: fertiges Formular dieser Terminart (EinstOnline beim Akuttermin, sonst ZeitenAnsicht) */
@@ -146,7 +146,7 @@ final class ErinnerungAnsicht extends Ansicht {
     /** Unter der SMS: Haken „Darf an Termine erinnert werden“; erst mit dem Patienten zu sehen (erinnerung.js), ausgewertet in ErinnerungAktionen::nachVergeben. Darunter der Zähler. */
     public static function haken(\PraxisherzModul $k, array $art): string {
         $stufen = Erinnerung::an() && Erinnerung::bereit($k) ? Erinnerung::stufen($art) : [];
-        return ($stufen ? '<div class="kal-darf" data-kal-darf="' . self::h((string)json_encode($stufen)) . '" data-uhr="' . Erinnerung::uhr() . '" data-kal-p hidden><label class="check" hidden><input type="checkbox" name="erinnern_ja" value="1" form="kal-form" disabled> Darf an Termine erinnert werden (bitte fragen)</label><p class="muted"></p></div>' : '')
+        return RegelnAnsicht::platz($art) . ($stufen ? '<div class="kal-darf" data-kal-darf="' . self::h((string)json_encode($stufen)) . '" data-uhr="' . Erinnerung::uhr() . '" data-kal-p hidden><label class="check" hidden><input type="checkbox" name="erinnern_ja" value="1" form="kal-form" disabled> Darf an Termine erinnert werden (bitte fragen)</label><p class="muted"></p></div>' : '')
             . (Zaehler::an() ? '<p class="muted" data-kal-zaehler data-kal-p hidden></p>' : '');
     }
 
@@ -155,6 +155,6 @@ final class ErinnerungAnsicht extends Ansicht {
 
     /** Zusätzliche Felder der Antwort auf die Wahl des Patienten (POST /patient, im Browser Ereignis kal:patient). $termin = 0 beim Vergeben. @return array<string,mixed> */
     public static function auskunft(\PraxisherzModul $k, array $patient, string $art, int $termin): array {
-        return ['erinnern' => !$termin && Erinnerung::an() && Erinnerung::stufen(Terminarten::eine($art)) ? Erinnerung::patient($k, $patient) : '', 'zaehler' => $termin ? '' : Zaehler::satz(Zaehler::fuer($k, $patient))];
+        return ['erinnern' => !$termin && Erinnerung::an() && Erinnerung::stufen(Terminarten::eine($art)) ? Erinnerung::patient($k, $patient) : '', 'zaehler' => $termin ? '' : Zaehler::satz(Zaehler::fuer($k, $patient)), 'regeln' => $termin ? [] : Regeln::hinweise($k, $patient, $art)];
     }
 }

@@ -98,6 +98,22 @@ Klicken Sie auf [[Nimmt an]] oder [[Passt nicht]]. Hat er schon einen späteren 
 
 > Klappt nicht: Steht dort „Bitte anrufen“, hat der Patient keine Handynummer oder möchte keine SMS.
 
+## Regeln je Patient {#regeln}
+Manche Termine sind nur für bestimmte Patienten gedacht, zum Beispiel ab einem Alter. Ihr Team sieht einen Hinweis, wenn etwas nicht passt. Abgewiesen wird niemand, und der Patient erfährt nichts davon. Akuttermine sind immer ausgenommen.
+
+#### Für wen ist die Terminart?
+Klicken Sie auf [[Einstellungen]] und wählen Sie unter „Terminzeiten“ die Terminart. Öffnen Sie weiter unten [[Für welche Patienten]]. Stellen Sie bekannte Patienten, Versicherung, Alter oder eine Höchstzahl je Quartal ein und klicken Sie auf [[Speichern]].
+
+#### Verpasste Termine besprechen
+Klicken Sie in den Einstellungen auf [[Verpasste Termine]] und schalten Sie das Zählen ein. Tragen Sie ein, ab wie vielen verpassten Terminen „Bitte ansprechen“ über der Tagesliste steht. Haben Sie mit dem Patienten gesprochen, klicken Sie dort auf [[Besprochen]].
+
+#### Online sperren
+Das geht nur nach einem Gespräch und mit dem Recht „Online-Sperre“. Öffnen Sie bei „Bitte ansprechen“ [[Online sperren]], tragen Sie die Begründung ein und wählen Sie die Dauer. Bucht der Patient danach online, steht der Termin unter „Bitte klären“, und Sie entscheiden.
+
+> Gut zu wissen: Eine Sperre endet von selbst. Aufheben geht jederzeit unter Einstellungen → Verpasste Termine.
+
+> Bitte vorher rechtlich prüfen lassen: Höchstzahlen nach Versicherung, das Zählen und das Sperren.
+
 ## Mehrere Termine auf einmal {#reihe}
 
 #### Ersten Termin wählen

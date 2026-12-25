@@ -21,7 +21,7 @@ class Ansicht {
 
     public static function datei(string $f): string { return self::a('/assets/' . $f) . '?v=' . \PraxisherzDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f); }
     /** Eigene Dateien der Teile, die es noch nicht überall gibt; eingebunden nur, wenn die Datei da ist. Stile nach, Skripte vor kalender.js, damit sie dessen Ereignisse kal:zeit und kal:patient von Anfang an hören. */
-    private const TEILE = ['erinnerung', 'zeiten', 'buchung', 'ausfall', 'anlass', 'warteliste'];
+    private const TEILE = ['erinnerung', 'zeiten', 'buchung', 'ausfall', 'anlass', 'warteliste', 'regeln'];
     public static function kopf(): string {
         $teile = static fn(string $endung, string $vor, string $nach): string => implode('', array_map(static fn(string $t): string => is_file(dirname(__DIR__) . "/public/assets/$t.$endung") ? $vor . self::datei("$t.$endung") . $nach : '', self::TEILE));
         return '<link rel="stylesheet" href="' . self::datei('kalender.css') . '">' . $teile('css', '<link rel="stylesheet" href="', '">') . '<script src="' . self::datei('vorab.js') . '"></script>' . $teile('js', '<script src="', '" defer></script>') . '<script src="' . self::datei('kalender.js') . '" defer></script>';

@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzKalender;
 
 /**
- * Verpasste und kurzfristig abgesagte oder verschobene Termine zählen, nur als Anzeige für das Team: keine Schwelle, keine Sperre, der Patient erfährt davon nichts. Vorgabe aus;
+ * Verpasste und kurzfristig abgesagte oder verschobene Termine zählen, nur als Anzeige für das Team; der Patient erfährt davon nichts. Ab wann das Team jemanden ansprechen soll, regelt Regeln. Vorgabe aus;
  * solange der Schalter aus ist, tut kein Aufruf etwas. „Kurzfristig“ heißt genau: Der Patient hat vorher die Warnung gesehen (terminarten.warn_minuten, 0 = nie). Nie gezählt wird,
  * was die Praxis absagt oder verlegt, und niemand, der nicht sicher feststeht. Eine Zeile hängt an der Person und an der Kennung des Termins; sie bleibt zwölf Monate, auch wenn
  * der Termin selbst schon gelöscht ist.
@@ -24,7 +24,7 @@ final class Zaehler {
     /** Ausschalten löscht alles, was gezählt wurde. */
     public static function ausschalten(): void {
         Speicher::schreiben(static function (): void {
-            Speicher::tun('DELETE FROM zaehler');
+            Speicher::tun("DELETE FROM zaehler WHERE was <> 'termin'");                                  // „termin“ gehört zur Höchstzahl je Quartal (Regeln)
             Speicher::setzen('zaehler_an', '0');
             Speicher::setzen('zaehler_seit', '');
         });

@@ -24,7 +24,7 @@ final class TagAnsicht extends Ansicht {
         $danach = Tagesplan::naechsterTag($k, $tag, $paket);
         self::$warum = Online::warum($k, array_values(array_filter([$tag >= Zeit::heute() ? $tag : null, $danach])), $paket);
         $sperren = $sperren !== '' && SperrAnsicht::geht($p) ? SperrAnsicht::formular($paket, $tag, $sperren, $von) : '';
-        return self::zuKlaeren($k) . WartelisteAnsicht::kasten() . ($leer ? self::ohneZeiten() : self::schnell($k, $paket))
+        return self::zuKlaeren($k) . RegelnAnsicht::ansprechen($k) . WartelisteAnsicht::kasten() . ($leer ? self::ohneZeiten() : self::schnell($k, $paket))
             . '<div class="kal-tage' . ($danach ? '' : ' allein') . '">' . self::liste($k, $p, $wahl, $trotz, $sperren) . ($danach ? self::naechster(Tagesplan::tag($k, $danach, $paket)) : '') . '</div>'
             . '<p hidden data-kal-stand="' . self::a('/stand') . '" data-kal-jetzt="' . self::stand($k) . '"></p>';
     }
@@ -70,7 +70,7 @@ final class TagAnsicht extends Ansicht {
             $hoeren = $z['grund'] === 'telefon' && $t ? self::aufnahme($k, $t, 'button small') : '';
             $o .= '<li id="k' . $z['id'] . '"><div>' . ($t ? '<a href="' . self::a('/?tag=' . $z['tag'] . '&id=' . $t['id']) . '#t' . $t['id'] . '"><strong>' . $wann . '</strong></a> ' . self::name($t['name'], 'span') . ' ' : '<strong>Online gebucht um ' . $wann . ' Uhr.</strong> ') . $text . ($nr !== '' ? ' <span class="kal-nr" data-kal-p>' . ($t['handy'] !== '' ? 'Handynummer' : 'Nummer') . ': ' . self::h(self::nr($nr)) . '</span>' : '') . '</div><div class="kal-knoepfe">' . $hoeren
                 . ($t ? ($z['grund'] === 'abstand' || str_starts_with($z['grund'], 'verschieben') ? '<a class="button small" href="' . self::a('/verlegen?id=' . $t['id']) . '">Verlegen</a>' : '') : '<a class="button small" href="' . self::a('/vergeben?beginn=' . Zeit::punkt($z['tag'], (int)substr($z['uhr'], 0, 2) * 60 + (int)substr($z['uhr'], 3)) . '&trotz=einschieben') . '">Termin von Hand eintragen</a>' . self::form('klaeren-frei', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small" data-frage="Hat sich niemand gemeldet?">Zeit freigeben</button>', 'inline'))
-                . self::form('klaeren-erledigt', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small">' . ($z['grund'] === 'doppelt' ? 'Beide so lassen' : ($z['grund'] === 'abstand' ? 'So lassen' : 'Erledigt')) . '</button>', 'inline') . '</div></li>';
+                . self::form('klaeren-erledigt', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small">' . ($z['grund'] === 'doppelt' ? 'Beide so lassen' : (in_array($z['grund'], ['abstand', 'regel'], true) ? 'So lassen' : 'Erledigt')) . '</button>', 'inline') . '</div></li>';
         }
         $links = BuchungAnsicht::linkZeilen($k);
         return ($o . $links === '' ? '' : '<section class="kal-klaeren" id="klaeren"><h2>' . self::ico('warnung') . 'Bitte klären</h2>' . ($o === '' ? '' : '<p>' . (!isset($woher['Telefon']) ? 'Von der Homepage.' : (count($woher) > 1 ? 'Von Homepage und Telefon.' : 'Vom Telefonmenü.')) . ' Am Telefon nie bestätigen, ob jemand Patient ist.</p>') . '<ul>' . $o . $links . '</ul></section>') . BuchungAnsicht::unterwegs();

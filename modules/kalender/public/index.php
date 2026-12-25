@@ -39,7 +39,7 @@ try {
     $k = kal_modul();
     // Feste Dateien zuerst, vor jeder anderen Arbeit; sie enthalten keine Daten der Praxis.
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
-    $r = ['kalender' => $k->recht('kalender'), 'absagen_alle' => $k->recht('absagen_alle'), 'einstellen' => $k->recht('einstellen')];
+    $r = ['kalender' => $k->recht('kalender'), 'absagen_alle' => $k->recht('absagen_alle'), 'sperren' => $k->recht('sperren'), 'einstellen' => $k->recht('einstellen')];
     if (!$r['kalender'] && !$r['einstellen']) $k->verweigern();
     $wer = $k->name() !== '' ? $k->name() : $k->benutzer();
     Ansicht::$r = $r;

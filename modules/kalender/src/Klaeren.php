@@ -24,6 +24,8 @@ final class Klaeren {
         'verschieben_alt' => 'Die Praxis hatte ihn inzwischen verlegt.',
         'verschieben_spaet' => 'Zu kurz vorher.',
         'verschieben_weg' => 'Die Zeit war schon weg.',
+        // Regeln je Patient (Regeln::gebucht); was genau nicht passt, steht in text()
+        'regel' => 'Bitte prüfen, ob der Termin so bleiben kann.',
         'abstand' => 'hat online eine andere Zeit gewählt. Der Abstand zu einem anderen Termin passt nicht mehr.',
         // Am Telefonmenü gebucht (Termine::menue): Der Name steht nur auf Band; erledigt sich mit der Zuordnung
         'telefon' => 'hat am Telefon gebucht. Bitte Aufnahme anhören und Patient zuordnen.',
@@ -35,6 +37,7 @@ final class Klaeren {
     public static function text(array $z): string {
         $grund = self::GRUENDE[$z['grund']] ?? 'Bitte prüfen.';
         if ($z['grund'] === 'abstand' && ($wie = Mehrere::hinweise((int)$z['termin']))) return 'hat online eine andere Zeit gewählt. ' . implode(' ', $wie);
+        if ($z['grund'] === 'regel' && ($t = Termine::eins(\kal_modul(), (int)$z['termin'])) && ($wie = Regeln::hinweise(\kal_modul(), $t['patient'], (string)$t['terminart'], (string)$t['tag'], $t['id']))) return implode(' ', $wie) . ' Bitte prüfen, ob der Termin so bleiben kann.';
         if (!str_starts_with($z['grund'], 'verschieben')) return $grund;
         return 'wollte online auf ' . Zeit::kurz(Zeit::tagVon((int)$z['platz'])) . ', ' . Zeit::uhrVon((int)$z['platz']) . ' verschieben. ' . $grund . ($z['grund'] === 'verschieben_nachher' ? '' : ' Der Termin gilt weiter wie bisher.');
     }
