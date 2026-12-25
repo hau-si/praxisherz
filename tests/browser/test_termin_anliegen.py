@@ -34,7 +34,7 @@ class TerminAmAnliegen(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix='ph-tka-')
-        cls.env = dict(os.environ, VORSCHAU_DATEN=cls.tmp, PHP_CLI_SERVER_WORKERS='4', PRAXISHERZ_KALENDER_JETZT=JETZT, TZ='Europe/Berlin',
+        cls.env = dict(os.environ, VORSCHAU_DATEN=cls.tmp, PHP_CLI_SERVER_WORKERS='4', PRAXISHERZ_KALENDER_JETZT=getattr(cls, 'jetzt', JETZT), TZ='Europe/Berlin',
                        PRAXISHERZ_PATIENTEN_ORDNER=cls.tmp + '/patienten', PRAXISHERZ_PATIENTEN_MELDUNGEN=cls.tmp + '/meldungen')
         subprocess.run(['php', 'scripts/modul-vorschau/init.php'], cwd=ROOT, env=cls.env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.makedirs(cls.tmp + '/meldungen', exist_ok=True)

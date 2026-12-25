@@ -151,7 +151,7 @@ final class FertigAnsicht extends Ansicht {
         $gilt = Kalendertermin::gilt($v['stand']) !== null;
         $vorbei = $t['beginn'] <= time();
         $offen = ($v['ort'] ?? '') === 'offen';
-        $text = $t['still'] ? ' entfällt, wird im Kalender geklärt.' : (!$gilt ? ' abgesagt' . ($t['wer'] !== '' ? ' von ' . $t['wer'] : '') . '.' : ($t['stand'] === 'verlegt' ? ' (verlegt)' : '') . match (true) {
+        $text = $t['still'] ? ' entfällt, wird im Kalender geklärt.' : (!$gilt ? ' abgesagt' . match ($t['wer']) { '' => '', Kalendertermin::PATIENT => ' vom Patienten', default => ' von ' . $t['wer'] } . '.' : ($t['stand'] === 'verlegt' ? ' (verlegt)' : '') . match (true) {
             $t['sms'] === 'wartet' => ' Die SMS wird gleich verschickt.', $t['sms'] === 'gesendet' => ' Der Patient hat eine SMS bekommen.', $vorbei => '',
             $t['sms'] === 'fehler' => ' Die SMS kam nicht an den Versand. Bitte anrufen.', $offen => ' steht. Der Patient weiß es noch nicht.', default => '',
         });

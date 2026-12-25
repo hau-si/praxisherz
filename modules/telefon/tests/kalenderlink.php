@@ -195,6 +195,8 @@ $melden($i, ['wer' => 'Patient', 'sms' => 'gesendet']); $holen();
 check(Vorgaenge::ort($i) === 'erledigt' && !str_contains($html($i), 'tf-terminlink'), 'kommt er nach, ist alles gut');
 $i = $neu(); $link($i, ['stand' => 'offen']); $holen(); $melden($i, ['wer' => 'Patient', 'sms' => 'gesendet']); $holen();
 check($stand($i)['link']['stand'] === 'gebucht' && Vorgaenge::ort($i) === 'erledigt' && !str_contains($html($i), 'tf-terminlink'), 'nur der Termin kam: Der Link ist damit verbraucht');
+$melden($i, ['wer' => 'Patient', 'stand' => 'abgesagt', 'sms' => 'keine']); $holen();
+check(str_contains($html($i), 'abgesagt vom Patienten.') && !str_contains($html($i), 'tf-terminlink'), 'sagt der Patient ab, steht es am Anliegen');
 $i = $neu(); $link($i, ['zeit' => time() - 9]); $holen(); $link($i, ['stand' => 'abgelaufen', 'zeit' => time() - 9]); $holen(); $melden($i, ['sms' => 'keine']); $holen(); $melden($i, ['stand' => 'abgesagt', 'sms' => 'keine']); $holen();
 check(!str_contains($html($i), 'keinen Termin gewählt') && str_contains($html($i), 'abgesagt von Anna Beispiel'), 'später doch vergeben und abgesagt: Der alte Link ist kein Thema mehr');
 $i = $neu(); $link($i, ['zeit' => time() - 9]); $holen(); $link($i, ['stand' => 'abgelaufen', 'zeit' => time() - 9]); $holen(); $melden($i, ['sms' => 'keine']); $holen(); $melden($i, ['stand' => 'zurueck', 'sms' => 'keine']); $holen();

@@ -3,12 +3,13 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Akuttermin online, der ganze Weg: Skript des Browsers → Plugin (echte MariaDB) → Modul Homepage → Austauschordner → Modul Kalender → SMS-Auftrag → Absage über den Link.
 // Dazu verlorene Antworten, ein zurückgesetzter Webspace, falsche Schlüssel, ein stiller Kalender und beide Dauerdienste. Ohne MariaDB oder Node übersprungen. Nur erfundene Daten.
-// „buehne <Ordner>“ baut alles auf und lässt beide Dienste laufen, bis die Eingabe endet (tests/browser/test_termin_ablauf.py).
+// „buehne <Ordner>“ baut alles auf und lässt beide Dienste laufen, bis die Eingabe endet (tests/browser/test_termin_ablauf.py). BUEHNE_PRAXIS=<Ordner der Vorschau> = mit deren
+// Kalender, Verzeichnis und Austauschordnern (scripts/modul-vorschau/init.php), damit Telefon und Kalender dort denselben Praxisserver zeigen.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 2) . '/kalender/src/bootstrap.php';
 use PraxisherzHomepage\{Anfragen, Homepage, Speicher as HpSpeicher, Termine as Bote};
-use PraxisherzKalender\{Absagelink, Klaeren, Nachricht, Online, OnlineArten, Speicher, Terminarten, Terminlink, Termine, Zeit};
+use PraxisherzKalender\{Absagelink, Frage, Klaeren, Nachricht, Online, OnlineArten, Speicher, Terminarten, Terminlink, Termine, Zeit};
 
 const PLUGIN = __DIR__ . '/../wordpress/praxisherz-hinweise';
 const TAEGLICH = ['mo' => '8-10', 'di' => '8-10', 'mi' => '8-10', 'do' => '8-10', 'fr' => '8-10', 'sa' => '8-10', 'so' => '8-10'];
@@ -16,11 +17,12 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 
 /** Ordner und Objekte der beiden Module, wie sie die Dienste sehen. @return array{0:PraxisherzModul,1:PraxisherzModul} Homepage, Kalender */
 function module(string $o): array {
-    HpSpeicher::$data = "$o/homepage"; Bote::$austausch = "$o/austausch"; Speicher::$data = "$o/kalender"; Online::$austausch = "$o/austausch";
+    [$hp, $aus, $verb] = is_dir("$o/verbindungen") ? ["$o/homepage-weg", "$o/austausch/homepage_kalender", "$o/verbindungen"] : ["$o/homepage", "$o/austausch", "$o/verb"];      // Ordner der Vorschau oder eigene
+    HpSpeicher::$data = $hp; Bote::$austausch = $aus; Speicher::$data = "$o/kalender"; Online::$austausch = $aus;
     PraxisherzPatienten::$ordner = "$o/patienten"; PraxisherzPatienten::$meldungen = "$o/meldungen";
     $s = ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna%20Beispiel', 'PRAXISHERZ_ROLLE' => 'admin'];
-    $GLOBALS['hp_test_modul'] = new PraxisherzModul('homepage', $s, "$o/verb", "$o/schluessel");
-    $GLOBALS['kal_test_modul'] = new PraxisherzModul('kalender', $s, "$o/verb", "$o/schluessel");
+    $GLOBALS['hp_test_modul'] = new PraxisherzModul('homepage', $s, $verb, "$o/schluessel");
+    $GLOBALS['kal_test_modul'] = new PraxisherzModul('kalender', $s, $verb, "$o/schluessel");
     return [$GLOBALS['hp_test_modul'], $GLOBALS['kal_test_modul']];
 }
 if (($argv[1] ?? '') === 'dienst') {      // einer der beiden Dauerdienste mit den Ordnern des Tests
@@ -53,11 +55,17 @@ for ($t = 0; $t < 300 && !@mysqli_connect('localhost', 'root', '', 'wp', 0, "$or
 require __DIR__ . '/wp-nachbau.php';
 require PLUGIN . '/praxisherz-hinweise.php';
 
-$o = "$ordner/praxis";
-foreach (['homepage', 'kalender', 'austausch', 'verb', 'schluessel', 'patienten', 'meldungen', 'ausgang'] as $d) mkdir("$o/$d", 0770, true);
-foreach (['homepage', 'kalender'] as $m) file_put_contents("$o/schluessel/$m.key", bin2hex(random_bytes(32)));
-file_put_contents("$o/verb/homepage.json", '{}');
-file_put_contents("$o/verb/kalender.json", json_encode(['zeiten' => ['format' => 1, 'woche' => ['sprech' => array_fill_keys(['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so'], ['08:00-12:00'])], 'ereignisse' => [], 'feiertage' => ['tage' => []]],
+$vorschau = $buehne ? (string)getenv('BUEHNE_PRAXIS') : '';
+$o = $vorschau ?: "$ordner/praxis";
+$verb = $vorschau !== '' ? "$o/verbindungen" : "$o/verb";
+foreach ($vorschau !== '' ? ['homepage-weg', 'austausch/homepage_kalender', 'ausgang'] : ['homepage', 'kalender', 'austausch', 'verb', 'schluessel', 'patienten', 'meldungen', 'ausgang'] as $d) if (!is_dir("$o/$d")) mkdir("$o/$d", 0770, true);
+if ($vorschau !== '') {      // vom vorigen Ablauf; „still“ = die nachgestellte Homepage der Vorschau hält sich heraus (scripts/modul-vorschau/kalender-homepage.php)
+    foreach (array_merge(...array_map(static fn(string $m): array => glob("$o/$m") ?: [], ['homepage-weg/*', 'ausgang/*', 'austausch/homepage_kalender/*.json', 'austausch/homepage_kalender/eingang/*'])) as $f) if (is_file($f)) unlink($f);
+    touch("$o/austausch/homepage_kalender/still");
+}
+foreach (['homepage', 'kalender'] as $m) if (!is_file("$o/schluessel/$m.key")) file_put_contents("$o/schluessel/$m.key", bin2hex(random_bytes(32)));
+file_put_contents("$verb/homepage.json", '{}');
+file_put_contents("$verb/kalender.json", json_encode(['zeiten' => ['format' => 1, 'woche' => ['sprech' => array_fill_keys(['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so'], ['08:00-12:00'])], 'ereignisse' => [], 'feiertage' => ['tage' => []]],
     'nachrichten' => ['ausgang' => "$o/ausgang", 'sms' => true, 'mail' => false], 'texte' => ['rueck' => 10, 'praxis' => ['name' => 'Praxis Dr. Beispiel', 'telefon' => '030 23125100']]]));
 [$h, $k] = module($o);
 for ($port = 0; !$port;) { $x = random_int(20000, 60000); if ($s = @stream_socket_server("tcp://127.0.0.1:$x")) { fclose($s); $port = $x; } }
@@ -70,6 +78,14 @@ update_option('praxisherz_anfrage', ['schluessel' => base64_encode('PHQ1' . str_
 $dienst = static function (string $was) use (&$laeuft, $o, $ordner): void { $laeuft[$was] = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', __FILE__, 'dienst', $was, $o], [1 => ['file', "$ordner/$was.log", 'a'], 2 => ['file', "$ordner/$was.log", 'a']], $r); };
 Homepage::einrichten($h, $url, praxisherz_hinweise_schluessel());
 Terminarten::zeitenSpeichern($k, 'akut', TAEGLICH);
+/** Weitere Terminart „Blutabnahme“ mit Frage davor. @return string Kennung */
+$blutabnahme = static function () use ($k): string {
+    $art = Terminarten::speichern($k, '', ['name' => 'Blutabnahme', 'dauer' => '10', 'symbol' => 'labor']);
+    Terminarten::zeitenSpeichern($k, $art, array_fill_keys(array_keys(TAEGLICH), '10-12'));
+    Frage::speichern($art, ['frage_an' => '1', 'frage' => 'Haben wir die Blutabnahme mit Ihnen vereinbart?', 'richtig' => 'ja', 'hinweis' => 'Bitte rufen Sie uns vorher an.']);
+    return $art;
+};
+$wer = static fn(string $art, string $weg): string => OnlineArten::speichern($k, $art, ['online' => $weg, 'online_name' => '', 'vorlauf_tage' => '14', 'vorlauf_min' => '1440', 'homepage_anteil' => '50', 'gesperrt' => '1'], 'Dr. Beispiel');
 $ein = ['online' => '1', 'vorlauf_tage' => '2', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'];
 
 if ($buehne) {      // für den Browser-Test: beide Dienste wie im Betrieb
@@ -79,7 +95,8 @@ if ($buehne) {      // für den Browser-Test: beide Dienste wie im Betrieb
     $dienst('homepage'); $dienst('kalender');
     for ($t = 0; $t < 200 && !str_contains((string)@file_get_contents("$url/?rest_route=/praxisherz/v1/termin/frei"), '"platz"'); $t++) usleep(100000);
     echo json_encode(['url' => $url, 'ausgang' => "$o/ausgang", 'daten' => "$o/kalender/kalender.db"]) . "\n";
-    // „takt“ = nächster SMS-Takt sofort, „verschieben“ = Patienten dürfen selbst verschieben, Max Mustermann steht im Verzeichnis, „praxis-sagt-ab“ = das Team sagt den gebuchten Termin ab (mit SMS), Ende der Eingabe = Schluss
+    $blut = '';
+    // „takt“ = nächster SMS-Takt sofort, „blutabnahme alle|link|aus“ = weitere Terminart und wer sie online buchen darf, „verschieben“ = Patienten dürfen selbst verschieben, Max Mustermann steht im Verzeichnis, „praxis-sagt-ab“ = das Team sagt den gebuchten Termin ab (mit SMS), Ende der Eingabe = Schluss
     while (($zeile = fgets(STDIN)) !== false) {
         if (trim($zeile) === 'takt') Speicher::tun("UPDATE nachrichten SET ab = 1 WHERE job = '' AND ab > 1");
         elseif (trim($zeile) === 'verschieben') {
@@ -87,6 +104,7 @@ if ($buehne) {      // für den Browser-Test: beide Dienste wie im Betrieb
             $v::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1970-04-01', 'handy' => '0170 1234567'], 'patient');
             \PraxisherzKalender\Verschieben::regeln('akut', ['wahl' => '1', 'verschieben' => '1', 'aendern_bis' => '15', 'warn' => '0']); Online::schritt($k);
         }
+        elseif (preg_match('/^blutabnahme (alle|link|aus)$/', trim($zeile), $m)) { $wer($blut = $blut ?: $blutabnahme(), $m[1]); Online::schritt($k); }
         elseif (trim($zeile) === 'praxis-sagt-ab') { $id = (int)Speicher::zeile("SELECT id FROM termine WHERE stand = 'gebucht' ORDER BY id DESC LIMIT 1")['id']; Termine::absagen($k, $id, 'Carla'); Nachricht::senden($k, $id, 'absage', 'Carla'); Online::schritt($k); }
         else continue;
         echo "gut\n";
@@ -251,10 +269,8 @@ Absagelink::setzen(false);
 // ---- Weitere Terminart und „Patient wählt selbst“, der ganze Weg mit beiden Diensten (Plugin ab 0.19.0) ----
 if (version_compare(PRAXISHERZ_HINWEISE_VERSION, '0.19.0', '>=')) {
     Online::speichern($k, 'akut', $ein, 'Dr. Beispiel');
-    $blut = Terminarten::speichern($k, '', ['name' => 'Blutabnahme', 'dauer' => '10', 'symbol' => 'labor']);
-    Terminarten::zeitenSpeichern($k, $blut, array_fill_keys(array_keys(TAEGLICH), '10-12'));
-    \PraxisherzKalender\Frage::speichern($blut, ['frage_an' => '1', 'frage' => 'Haben wir die Blutabnahme mit Ihnen vereinbart?', 'richtig' => 'ja', 'hinweis' => 'Bitte rufen Sie uns vorher an.']);
-    $art = static fn(string $weg): string => OnlineArten::speichern($k, $blut, ['online' => $weg, 'online_name' => '', 'vorlauf_tage' => '14', 'vorlauf_min' => '1440', 'homepage_anteil' => '50', 'gesperrt' => '1'], 'Dr. Beispiel');
+    $blut = $blutabnahme();
+    $art = static fn(string $weg): string => $wer($blut, $weg);
     $art('alle');
     $warten(static fn(): bool => ($frei()['arten'][0]['zeiten'] ?? []) !== [], static fn(): string => 'weitere Terminart steht auf der Homepage: ' . json_encode($frei()['arten'] ?? null) . json_encode($ist()));
     $a = $frei()['arten'][0];
