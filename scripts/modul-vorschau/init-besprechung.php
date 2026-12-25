@@ -12,7 +12,7 @@ if (Besprechung::offene() === [] && Besprechung::letzte() === null) {
     $bsWer = static fn(int $i): array => ['login' => $bsLeute[$i]['login'], 'name' => $bsLeute[$i]['name']];
     $bsZiel = Besprechung::$austausch;
     Besprechung::$austausch = '';   // beim Anlegen niemand abwesend
-    Besprechung::$zeiten = ['woche' => [], 'ereignisse' => []];
+    Besprechung::$zeiten = ['woche' => ['sprech' => array_fill_keys(['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so'], [['08:00', '18:00']])], 'ereignisse' => []];   // jeden Tag offen: sonst rückte der heutige Termin am Wochenende auf Montag
     // Vor vier Wochen: zwei Themen, drei Aufgaben, abgeschlossen; Ben und Carla haben gelesen
     Besprechung::$jetzt = (int)strtotime('today 13:00 -28 days');
     if (date('N', Besprechung::$jetzt) > 5) Besprechung::$jetzt = (int)strtotime('last friday 13:00', Besprechung::$jetzt);      // am Wochenende gibt es keine Besprechung, sie rückte auf Montag
