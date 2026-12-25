@@ -32,6 +32,8 @@ function test_anleitung_je_geraet_ohne_anmeldung(): void {
     }
     check(str_contains($b->get('/hilfe/handy', ['user-agent' => str_replace('Version/26.0', 'CriOS/142.0', IPHONE)])->body, 'Bitte öffnen Sie diese Seite in Safari'), 'Chrome am iPhone');
     check(!str_contains($b->get('/hilfe/handy', ['user-agent' => IPHONE])->body, 'Bitte öffnen Sie diese Seite in Safari'), 'Safari ohne Hinweis');
+    check(str_contains($b->get('/hilfe/handy', ['user-agent' => str_replace('Chrome/', 'SamsungBrowser/29.0 Chrome/', ANDROID)])->body, 'Bitte öffnen Sie diese Seite in Chrome'), 'Samsung Internet');
+    check(!str_contains($b->get('/hilfe/handy', ['user-agent' => ANDROID])->body, 'Bitte öffnen Sie diese Seite in Chrome'), 'Chrome ohne Hinweis');
     check(HandySeite::geraet(IPHONE, 'android') === 'android' && HandySeite::geraet(IPHONE, '<x>') === 'iphone' && HandySeite::geraet('') === 'pc', 'Wahl des Geräts');
 }
 

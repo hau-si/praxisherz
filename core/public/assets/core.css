@@ -2417,7 +2417,8 @@ button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(
 @media print { .nf-knoepfe, .nf-lauf, .nf-stapel, dialog.nf-decke { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { body > .nf-knoepfe .haelt { transform: none; } }
 
-/* Handy oder Tablet verbinden (HandySeite) */
+/* Handy oder Tablet verbinden (HandySeite); ohne Anmeldung am PC braucht die Anleitung mehr Platz als das Anmeldefenster */
+.solo:has(.handy-karte) { max-width: 1100px; }
 .handy-qr { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 4px 0 14px; } .handy-qr > div { flex: 1 1 260px; min-width: 0; } .handy-qr p { margin: 0 0 8px; } .handy-qr code { overflow-wrap: anywhere; }
 .konto .handy-qr img.qr { width: 11rem; height: 11rem; }
 .handy-knoepfe { display: flex; flex-wrap: wrap; gap: 10px; } .handy-karte .hilfe-schritte > li:last-child { padding-bottom: 4px; }

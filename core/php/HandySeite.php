@@ -35,7 +35,7 @@ final class HandySeite {
     public function qr(callable $qr, bool $schritte = true): string {
         $svg = $qr($this->ziel());
         return '<div class="handy-qr">' . ($svg ? '<img class="qr" alt="QR-Code: Anleitung am Handy öffnen" src="data:image/svg+xml;base64,' . base64_encode($svg) . '">' : '')
-            . '<div>' . (!$schritte ? '<p>Mit der Kamera des Handys scannen. Die Schritte dazu stehen darunter.</p>' : '<p><strong>1. Handy ins WLAN der Praxis</strong> (nicht ins Gäste-WLAN).</p><p><strong>2. QR-Code mit der Kamera scannen</strong> und die Warnung einmal bestätigen.</p>'
+            . '<div>' . (!$schritte ? '<p>Mit der Kamera des Handys scannen. Die Schritte dazu stehen darunter.</p>' : '<p><strong>1. Handy ins WLAN der Praxis</strong> (nicht ins Gäste-WLAN).</p><p><strong>2. QR-Code mit der Kamera scannen</strong> und die Warnung einmal bestätigen (iPhone: „Details einblenden“, Android: „Erweitert“).</p>'
             . '<p><strong>3. Der Anleitung am Handy folgen.</strong></p>') . '<p class="muted">Ohne Kamera diese Adresse eintippen:<br><code>' . V::h($this->ziel()) . '</code></p></div></div>';
     }
 
@@ -44,6 +44,9 @@ final class HandySeite {
         $o = '';
         // Am iPhone kann nur Safari ein Profil laden.
         if ($geraet === 'iphone' && preg_match('/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/', $browser)) $o .= '<p class="error" role="alert">Bitte öffnen Sie diese Seite in Safari. In diesem Browser lässt sich das Zertifikat nicht laden. '
+            . '<button type="button" class="link" data-copy="' . V::h($this->ziel()) . '">Adresse kopieren</button></p>';
+        // Firefox und Samsung Internet haben andere Menüs, und Firefox beachtet selbst installierte Zertifikate nicht von allein.
+        if ($geraet === 'android' && preg_match('/SamsungBrowser|Firefox|EdgA|OPR/', $browser)) $o .= '<p class="error" role="alert">Bitte öffnen Sie diese Seite in Chrome. Die Schritte unten passen nur dort. '
             . '<button type="button" class="link" data-copy="' . V::h($this->ziel()) . '">Adresse kopieren</button></p>';
         return $o . '<p class="row-buttons handy-knoepfe"><a class="button primary mit-icon" href="' . ($geraet === 'iphone' ? self::PROFIL . '"' : '/ca.crt" download="praxisherz-ca.crt"') . '>' . V::icon('herunter') . 'Zertifikat laden</a> '
             . '<a class="button secondary mit-icon" href="' . V::h($this->adresse) . '/">' . V::icon('oeffnen') . 'Praxisherz öffnen</a></p>'

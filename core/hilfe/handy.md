@@ -16,10 +16,10 @@ Praxisherz läuft am Handy im Browser. Eine App aus dem App Store brauchen Sie n
 Verbinden Sie das Handy mit dem WLAN der Praxis. Das Gäste-WLAN geht nicht.
 
 #### QR-Code scannen
-Öffnen Sie am PC **Mein Konto → Praxisherz am Handy**. Halten Sie die Kamera des Handys auf den QR-Code und tippen Sie auf den Link.
+Der QR-Code steht am PC oben auf dieser Seite und unter **Mein Konto → Praxisherz am Handy**. Halten Sie die Kamera des Handys darauf und tippen Sie auf den Link.
 
 #### Warnung bestätigen
-Das Handy warnt jetzt einmal, weil es Ihre Praxis noch nicht kennt. Tippen Sie am iPhone auf „Details einblenden“ und öffnen Sie die Website trotzdem. Bei Android tippen Sie auf „Erweitert“ und dann auf „Weiter“.
+Das Handy warnt jetzt einmal, weil es Ihre Praxis noch nicht kennt. Am iPhone tippen Sie auf „Details einblenden“, dann ganz unten auf den Link zum Öffnen der Website. Bei Android tippen Sie auf „Erweitert“ und dann auf den Link „Weiter zu …“.
 
 > Danach: Am Handy sehen Sie diese Anleitung mit dem Knopf [[Zertifikat laden]].
 
@@ -31,10 +31,10 @@ Das Handy warnt jetzt einmal, weil es Ihre Praxis noch nicht kennt. Tippen Sie a
 Öffnen Sie diese Seite am iPhone in **Safari**. Tippen Sie auf [[Zertifikat laden]] und dann auf „Zulassen“.
 
 #### Profil installieren
-Öffnen Sie gleich danach die App „Einstellungen“. Tippen Sie oben auf „Profil geladen“ und dann auf „Installieren“. Dass „nicht überprüft“ dabeisteht, ist richtig.
+Öffnen Sie gleich danach die App „Einstellungen“. Tippen Sie oben auf „Profil geladen“ und dann auf „Installieren“. Geben Sie den Code ein, mit dem Sie das iPhone entsperren, und tippen Sie noch einmal auf „Installieren“. Dass „nicht überprüft“ dabeisteht, ist richtig.
 
 #### Volles Vertrauen einschalten
-Gehen Sie in den Einstellungen auf „Allgemein“, dann auf „Info“ und ganz unten auf „Zertifikatsvertrauenseinstellungen“. Schalten Sie den Schalter neben „Praxisherz“ ein.
+Gehen Sie in den Einstellungen auf „Allgemein“, dann auf „Info“ und ganz unten auf „Zertifikatsvertrauenseinstellungen“. Dort steht „Praxisherz“ mit dem Namen Ihrer Praxis. Schalten Sie den Schalter daneben ein und bestätigen Sie die Warnung.
 
 > Achtung: Dieser Schritt wird am häufigsten vergessen. Ohne ihn warnt das iPhone weiter.
 
@@ -42,7 +42,7 @@ Gehen Sie in den Einstellungen auf „Allgemein“, dann auf „Info“ und ganz
 Tippen Sie auf dieser Seite auf [[Praxisherz öffnen]]. Kommt keine Warnung mehr, ist alles richtig.
 
 #### Zum Home-Bildschirm
-Tippen Sie in Safari auf „Teilen“, das Quadrat mit dem Pfeil. Bei neueren iPhones steht es hinter den drei Punkten neben der Adresse. Wählen Sie „Zum Home-Bildschirm“ und tippen Sie auf „Hinzufügen“.
+Bleiben Sie auf der Seite, die sich gerade geöffnet hat, nicht auf dieser Anleitung. Tippen Sie in Safari auf „Teilen“, das Quadrat mit dem Pfeil. Bei neueren iPhones steht es oft hinter den drei Punkten neben der Adresse. Wählen Sie „Zum Home-Bildschirm“ und tippen Sie auf „Hinzufügen“.
 
 > Danach: Praxisherz liegt als Symbol zwischen Ihren Apps.
 
@@ -60,7 +60,7 @@ Tippen Sie in Safari auf „Teilen“, das Quadrat mit dem Pfeil. Bei neueren iP
 Schließen Sie Chrome ganz. Öffnen Sie dann diese Seite neu und tippen Sie auf [[Praxisherz öffnen]]. Kommt keine Warnung mehr, ist alles richtig.
 
 #### Zum Startbildschirm
-Tippen Sie in Chrome auf die drei Punkte und dann auf „Zum Startbildschirm hinzufügen“.
+Bleiben Sie auf der Seite, die sich gerade geöffnet hat, nicht auf dieser Anleitung. Tippen Sie in Chrome auf die drei Punkte und dann auf „Zum Startbildschirm hinzufügen“.
 
 > Danach: Praxisherz liegt als Symbol zwischen Ihren Apps.
 
@@ -82,12 +82,14 @@ Schalten Sie unterwegs zuerst das VPN ein und öffnen Sie dann Praxisherz.
 | Das sehen Sie | Das hilft |
 |---|---|
 | Das iPhone warnt immer noch. | Meist fehlt der Schritt [„Volles Vertrauen einschalten“](#iphone). |
+| Die „Zertifikatsvertrauenseinstellungen“ fehlen am iPhone. | Das Profil ist noch nicht installiert. Holen Sie zuerst den Schritt [„Profil installieren“](#iphone) nach. |
 | „Profil geladen“ steht nicht in den Einstellungen. | Am iPhone geht es nur in Safari, nicht in Chrome. Nach etwa acht Minuten löscht das iPhone ein geladenes Profil. Laden Sie es dann noch einmal. |
-| Das iPhone lässt „Installieren“ nicht zu. | Der „Schutz für gestohlene Geräte“ sperrt das an Orten, die das iPhone nicht kennt. Schalten Sie ihn in den Einstellungen kurz aus und danach wieder ein. |
-| Das iPhone nennt das Profil ungültig. | Tippen Sie auf dieser Seite auf [[Als Datei laden]]. Die Schritte danach sind dieselben. |
+| Das iPhone lässt „Installieren“ nicht zu. | Der „Schutz für gestohlene Geräte“ sperrt das an Orten, die das iPhone nicht kennt. Suchen Sie in den Einstellungen nach diesem Namen und schalten Sie ihn aus. Das iPhone lässt Sie dafür vielleicht eine Stunde warten. Laden Sie das Zertifikat danach neu und schalten Sie den Schutz wieder ein. |
+| Das iPhone nennt das Profil ungültig. | Tippen Sie auf dieser Seite auf [[Als Datei laden]]. Fragt das iPhone nicht nach „Zulassen“, öffnen Sie die App „Dateien“ und tippen Sie unter „Downloads“ auf `praxisherz-ca.crt`. Danach geht es mit „Profil installieren“ weiter. |
 | Android meldet, dass ein privater Schlüssel fehlt. | Sie haben eine andere Art von Zertifikat gewählt. Richtig ist „CA-Zertifikat“. |
-| Der Server wird nicht gefunden. | Prüfen Sie das WLAN. Stimmt es, kennt der Router den Namen von Praxisherz nicht. Nehmen Sie so lange die Adresse mit Zahlen, zum Beispiel `https://192.0.2.10`. Den Namen trägt die IT im Router ein. |
-| Nach Monaten kommt wieder eine Warnung. | Die Praxis hat ein neues Zertifikat, zum Beispiel nach einem neuen Servernamen. Gehen Sie die Schritte noch einmal durch. |
+| Android verlangt eine Bildschirmsperre. | Legen Sie in den Einstellungen zuerst eine PIN fest. Installieren Sie das Zertifikat danach. |
+| Der Server wird nicht gefunden. | Prüfen Sie das WLAN. Stimmt es, kennt der Router den Namen von Praxisherz nicht. Tippen Sie am Handy auf dieser Seite so lange auf die Adresse mit den Zahlen, gleich unter den Knöpfen. Den Namen trägt die IT im Router ein. |
+| Lange ging alles, jetzt kommt wieder eine Warnung. | Das ist selten. Meist hat die Praxis ein neues Zertifikat, zum Beispiel nach einer Neuinstallation. Gehen Sie die Schritte noch einmal durch. |
 
 ## Handy verloren oder gestohlen {#verloren}
 
