@@ -36,6 +36,11 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
   automatisch eine Vorabversion, die Server im Beta-Kanal selbst erkennen. `main` bekommt Änderungen nur als Stand mit Endversion
   (ohne `-beta`) und einem Tag `<teil>-v<version>` durch den Nutzer (`release.yml`, stabiler Kanal).
 
+## Produktseite
+
+- **Zu jedem Update gehört die Produktseite (Wunsch des Nutzers 25.12.2026):** Sobald die Releases da sind, `test.praxisherz.de` auf den veröffentlichten Stand bringen: Modulseiten, Übersicht, „Zuletzt neu“, Bilder und Hilfe. Nur dort,
+  nie `praxisherz.de`. Nur Funktionen nennen, die veröffentlicht sind; ausgeschaltet Mitgeliefertes auch so nennen. Keine Preise, nur erfundene Daten in Texten und Bildern.
+
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
 **Stand:** Basis 0.22.0-beta.492 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.84, Sono (`sono`) 0.1.0-beta.60, Personal (`personal`) 0.1.0-beta.77, Fragebogen (`fragebogen`) 0.1.0-beta.113, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.165, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.116, Telefon 0.1.0-beta.217, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.64, Kalender (`kalender`) 0.1.0-beta.7, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
