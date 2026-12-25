@@ -190,13 +190,16 @@ final class Texte {
         return $k === 'be_knopf' ? Bewertung::einstellungen()['text'] : (self::eigene()[$k] ?? self::felder()[$k][1]);
     }
 
-    /** Neben dem Akuttermin steht statt des Standardtexts dies (gleich praxisherz_anfrage_termin_link im Plugin, Test). */
+    /** Neben dem Akuttermin und neben „Termin buchen“ steht statt des Standardtexts dies (gleich praxisherz_anfrage_termin_link im Plugin, Test). */
     public const NEBEN_AKUT = ['af_termin' => 'Andere Termine', 'af_termin_klein' => 'z. B. Vorsorge oder Impfung, öffnet neue Seite'];
+
+    /** Steht auf der Homepage etwas, das sich gleich dort buchen lässt? */
+    public static function neben(): bool { return Termine::sichtbar() || Termine::arten(); }
 
     /** Text der Kachel zur Terminbuchung, wie er gerade auf der Homepage steht. */
     public static function terminKachel(): string {
         $t = self::text('af_termin');
-        return Termine::sichtbar() && $t === self::felder()['af_termin'][1] ? self::NEBEN_AKUT['af_termin'] : $t;
+        return self::neben() && $t === self::felder()['af_termin'][1] ? self::NEBEN_AKUT['af_termin'] : $t;
     }
 
     /** Zahl der Abweichungen vom Standard in einem Teil. */

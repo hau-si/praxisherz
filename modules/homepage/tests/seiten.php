@@ -262,7 +262,7 @@ check(str_contains($akut(['buchen' => false] + $soll, $ist), 'Im Kalender angeha
     && str_contains($o = $akut($soll, ['ok' => false, 'meldung' => '<b>Störung</b>'] + $ist), '&lt;b&gt;Störung') && str_contains($o, 'tag warn'), 'Akuttermin: angehalten, still, Störung');
 
 // Direktlinks fürs Google-Unternehmensprofil: nur Adressen, die gerade etwas öffnen, sonst was fehlt
-$direkt = static function (?array $soll, array $anfrage, ?string $plugin = '0.16.0') use ($dir, $akut, $ist): array {
+$direkt = static function (?array $soll, array $anfrage, ?string $plugin = '0.16.0') use ($dir, $akut, &$ist): array {
     $akut($soll, $soll ? $ist : null);
     $db = db($dir);
     $db->prepare("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('anfrage', ?)")->execute([json_encode($anfrage + ['aktiv' => true, 'knopf' => true, 'arten' => ['rezept', 'sonstiges'], 'termin' => 'https://termine.example.org/x', 'kachel' => true])]);
@@ -284,4 +284,15 @@ check(($d = $direkt(['buchen' => false] + $soll, ['aktiv' => false]))[0] === ['/
 check(($d = $direkt($soll, ['arten' => ['rezept'], 'knopf' => false]))[0] === ['/?anfrage=akut', '/?anfrage=kontakt'] && str_contains($d[1], 'öffnet die Auswahl') && str_contains($d[1], 'Der schwebende Knopf ist ausgeschaltet.'), 'ohne „Sonstiges“, ohne Knopf');
 check(($d = $direkt(null, ['aktiv' => false]))[0] === [] && !str_contains($d[1], 'Google-Unternehmensprofil auf'), 'beides aus: keine Adresse');
 foreach (['0.15.0', '', null] as $alt) check(($d = $direkt($soll, [], $alt))[0] === [] && str_contains($d[1], 'Plugin ab Version 0.16.0'), 'Plugin zu alt');
+// Weitere Terminarten: dritte Adresse erst, wenn die Homepage sie zeigen kann; nur Namen „für alle“, nie die nur mit Terminlink
+$weitere = ['arten' => [['nr' => 2, 'name' => 'Blutabnahme & <b>', 'alle' => true, 'angebot' => [['platz' => 'a'], ['platz' => 'b'], ['platz' => 'c']]], ['nr' => 6, 'name' => 'Sondertermin', 'alle' => false, 'angebot' => [['platz' => 'd']]]]] + $soll;
+$ist['plugin'] = '0.19.0';
+[$l, $o] = $direkt($weitere, [], '0.19.0');
+check($l === ['/?anfrage=akut', '/?anfrage=termin', '/?anfrage=kontakt'] && str_contains($o, 'Blutabnahme &amp; &lt;b&gt;') && !str_contains($o, 'Sondertermin'), 'drei Adressen: ' . $o);
+check(str_contains($akut($weitere, $ist), '6 Zeiten angeboten'), 'alle Zeiten gezählt');
+[$l, , $seite] = $direkt(['zeigen' => false] + $weitere, ['aktiv' => false], '0.19.0');
+check($l === ['/?anfrage=termin'] && str_contains($seite, 'Neben „Termin buchen“ steht dort „Andere Termine“'), 'ohne Akuttermin und ohne Online-Anfrage');
+$ist['plugin'] = '0.18.0';
+check($direkt($weitere, [], '0.18.0')[0] === ['/?anfrage=akut', '/?anfrage=kontakt'], 'älteres Plugin zeigt sie noch nicht');
+
 echo "Homepage-Seiten: alle Tests bestanden.\n";

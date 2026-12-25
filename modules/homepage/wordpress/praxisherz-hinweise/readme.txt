@@ -1,7 +1,7 @@
 === Praxisherz-Hinweise ===
 Requires at least: 5.3
 Requires PHP: 7.4
-Stable tag: 0.18.0
+Stable tag: 0.19.0
 License: MIT
 
 Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage der Praxis an.
@@ -54,10 +54,20 @@ führt der Link gleich zu den freien Zeiten. Tag und Uhrzeit stehen im Link hint
 ob es einen Termin gibt: Sie sieht für jeden Link gleich aus, geprüft wird erst in der Praxis. Gültig wird eine neue Zeit mit der SMS der Praxis.
 Links aus früheren SMS (ohne Tag und Uhrzeit) gelten weiter, damit lässt sich absagen.
 
+== Weitere Terminarten und Terminlink ==
+
+Seit 0.19.0 kann die Praxis neben dem Akuttermin weitere Terminarten anbieten, eingestellt in Praxisherz im Modul Kalender. Im Fenster der Online-Anfrage
+steht dann die Kachel „Termin buchen“. Patienten wählen die Terminart, beantworten auf Wunsch der Praxis eine Frage und suchen sich eine Zeit aus: nach
+Tageszeit, Wochentag oder Datum. Die Antwort auf die Frage und die Filter bleiben im Browser.
+Terminarten „nur mit Terminlink“ stehen nirgends öffentlich. Die Praxis verschickt dafür einen Link je Patient (www.example.org/?pb#…); er gilt für eine
+Buchung. Die Seite dahinter nennt weder Namen noch Terminart. Der Code steht hinter „#“ und kommt beim Webserver nie an; gespeichert ist hier nur ein
+Prüfwert. Abgelaufene, benutzte und erfundene Links bekommen immer dieselbe Antwort.
+Der bisherige Link zur Terminbuchung bleibt daneben stehen und heißt dann „Andere Termine“. [praxisherz_termin] zeigt weiter den Akuttermin.
+
 == Direktlinks ==
 
 Seit 0.16.0: www.example.org/?anfrage=akut öffnet gleich den Akuttermin, www.example.org/?anfrage=kontakt gleich „Sonstiges“ (Nachricht an die Praxis),
-z. B. für das Google-Unternehmensprofil. Auf der Startseite muss dafür der schwebende Knopf oder einer der beiden Kurzcodes stehen. Das entscheidet nur
+z. B. für das Google-Unternehmensprofil. Seit 0.19.0 öffnet www.example.org/?anfrage=termin gleich „Termin buchen“. Auf der Startseite muss dafür der schwebende Knopf oder einer der beiden Kurzcodes stehen. Das entscheidet nur
 der Browser; ein Seiten-Zwischenspeicher stört nicht. Ohne JavaScript erscheint die normale Seite.
 
 == Öffnungszeiten ==
