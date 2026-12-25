@@ -157,11 +157,11 @@ button.ph-af-kachel.ph-t-kachel { grid-column: 1 / -1; width: 100%; text-align: 
 .ph-termin .ph-t-schritt { color: #5c6b67; font-size: 15px; }
 .ph-termin .ph-t-zurueck { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; margin-left: -8px; border: 0; border-radius: 10px; background: none; color: var(--ph-af-farbe); }
 .ph-t-zurueck:hover { background: var(--ph-t-hell); }
-.ph-t-notfall { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; margin-bottom: 14px; border: 1px solid #f0c4bd; border-radius: 12px; background: #fcebe8; color: #8a2a1d; }
-.ph-t-notfall p { flex: 1; line-height: 1.25; } .ph-t-notfall p b { display: block; } .ph-t-notfall p span { font-size: 15px; }
+.ph-t-notfall { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; margin-bottom: 14px; border: 1px solid #f0c4bd; border-radius: 12px; background: #fcebe8; color: #8a2a1d; }
+.ph-t-notfall p { flex: 1 1 100px; line-height: 1.25; } .ph-t-notfall p b { display: block; } .ph-t-notfall p span { font-size: 15px; }
 .ph-termin a.ph-t-112, .ph-termin a.ph-t-116, .ph-termin a.ph-t-haupt, .ph-absage a.ph-t-zweit, .ph-termin a.ph-t-zweit { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 10px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .ph-termin a.ph-t-112 { padding: 6px 14px; background: #b3261e; color: #fff; font-size: 18px; }
-.ph-termin a.ph-t-116 { padding: 6px 10px; border: 1.5px solid #b3261e; background: #fff; color: #8a2a1d; font-size: 16px; } .ph-t-116 .ph-af-sym { display: none; }
+.ph-termin a.ph-t-116 { padding: 6px 10px; border: 1.5px solid #b3261e; background: #fff; color: #8a2a1d; font-size: 16px; } .ph-t-116 { margin-left: auto; } .ph-t-116 .ph-af-sym { display: none; }
 .ph-af-fenster .ph-t-notfall { position: sticky; top: -18px; z-index: 2; }
 .ph-termin .ph-t-nur { padding: 10px 14px; margin: 0 0 16px; border: 1px solid #f0d2a7; border-left: 5px solid #c77700; border-radius: 10px; background: #fff4e5; color: #5f420f; font-weight: 700; }
 .ph-termin .ph-t-frage { margin: 20px 0 8px; font-size: 19px; font-weight: 700; } .ph-t-frage small { font-size: 15px; font-weight: 400; color: #5c6b67; }
@@ -221,10 +221,10 @@ button.ph-af-kachel.ph-t-kachel { grid-column: 1 / -1; width: 100%; text-align: 
 .ph-t-fertig { text-align: center; display: grid; gap: 12px; justify-items: center; padding: 20px 0; font-size: 17px; } .ph-t-fertig strong { font-size: 26px; line-height: 1.25; color: #17473c; } .ph-termin .ph-t-fertig .ph-t-nur { margin: 4px 0; text-align: left; }
 /* Absage-Seite */
 .ph-t-allein { margin: 0; background: #f4f7f6; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.ph-absage { max-width: 440px; margin: 0 auto; padding: 32px 20px; display: grid; gap: 14px; } .ph-absage h1 { margin: 0 0 20px; font-size: 24px; line-height: 1.3; } .ph-t-praxis { font-weight: 700; color: #5c6b67; }
+.ph-absage { max-width: 440px; margin: 0 auto; padding: 32px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; } .ph-absage h1 { margin: 0 0 20px; font-size: 24px; line-height: 1.3; } .ph-t-praxis { font-weight: 700; color: #5c6b67; }
 .ph-ab-status:not(:empty) { padding: 14px 16px; border-radius: 12px; background: #fff; border: 1.5px solid var(--ph-t-rand); font-size: 18px; font-weight: 600; } .ph-absage a.ph-t-zweit { justify-self: start; }
 @media (max-width: 600px) { .ph-af-fenster .ph-t-notfall { top: -14px; } .ph-af-fenster .ph-t-fuss { bottom: -24px; padding-bottom: 14px; } .ph-t-kachel .ph-af-sym { width: 32px; height: 32px; } .ph-t-wahl { padding: 8px 10px; } .ph-t-anlaesse .ph-t-wahl { font-size: 15px; gap: 7px; padding: 8px 6px 8px 8px; } .ph-t-notfall p span { font-size: 14px; } .ph-t-wer { grid-template-columns: 1fr 1fr; } .ph-t-wer .ph-t-wahl:last-child { grid-column: 1 / -1; } }
-@media (max-width: 340px) { .ph-t-tage { grid-template-columns: repeat(5, 1fr); } }
+@media (max-width: 340px) { .ph-t-tage { grid-template-columns: repeat(5, 1fr); } .ph-t-notfall { padding-left: 8px; } .ph-t-notfall p { flex-basis: 100%; padding: 0 6px; } .ph-termin a.ph-t-112, .ph-termin a.ph-t-116 { flex: 1; } }
 /* Seite hinter dem Link aus der SMS (ab 0.18.0): Tag und Uhrzeit, Verschieben, neue Zeit, Handykalender */
 .ph-l-ansicht { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; } .ph-l-satz, .ph-t-vorb, .ph-t-nur { overflow-wrap: break-word; } .ph-t-fertig { grid-template-columns: minmax(0, 1fr); } .ph-absage .ph-l-ansicht h1 { margin: 0; } .ph-l-ansicht h1:focus { outline: none; }
 .ph-absage .ph-l-wann { padding: 14px 16px; border-radius: 12px; background: #fff; border: 1.5px solid var(--ph-t-rand); font-size: 20px; line-height: 1.3; color: #17473c; } .ph-l-wann span { display: block; font-size: 15px; color: #5c6b67; }

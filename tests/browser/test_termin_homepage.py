@@ -19,7 +19,7 @@ from pathlib import Path
 try:
     from playwright.sync_api import expect, sync_playwright
 except ImportError:
-    sync_playwright = None
+    expect = sync_playwright = None
 
 WURZEL = Path(__file__).resolve().parents[2]
 TESTS = WURZEL / 'modules/homepage/tests'
