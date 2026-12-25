@@ -256,6 +256,12 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 
 - **Enter löst immer den ersten Absendeknopf eines Formulars aus.** Zwei gegensätzliche Entscheidungen (Genehmigen, Ablehnen) nie in ein gemeinsames Formular mit einem Eingabefeld;
   Auswahl mit Folgen (z. B. „Krank“) als Pflicht-Auswahl plus eigener Knopf, nicht als mehrere Absendeknöpfe neben einem Feld.
+- **Pflichtfelder:** nur das Attribut `required` setzen. `core.js` macht daraus überall dasselbe Zeichen: roter Stern hinter dem Wort des Felds und die Zeile „* Pflichtfeld“ am
+  Ende des Formulars, auch in später eingefügten Formularen und wenn ein Feld erst durch eine Auswahl nötig wird. Kein eigener Stern, kein „(Pflicht)“ im Text und kein eigenes
+  Stylesheet dafür. Freiwilliges braucht keinen Zusatz; „(freiwillig)“ nur, wo man sonst zögert. Ohne Zeichen: Formulare mit nur einem Feld, die Anmeldung, `form[data-ohne-pflicht]`.
+  Prüft erst das Skript oder der Server ein Feld, das man ausfüllen muss, gehört trotzdem `required` daran (bzw. `class="pflicht"` an die Beschriftung).
+  Eingebettete Kassenansicht (ohne `core.js`): `class="pflicht"` an der Beschriftung und `<p class="pflicht-zeile">* Pflichtfeld</p>` von Hand. Seiten für Patienten
+  (Homepage, Briefkasten) kennzeichnen umgekehrt das Freiwillige, weil dort fast alles nötig ist. Test `tests/browser/test_pflicht.py`.
 - Listen ab etwa zehn Einträgen bekommen `<input type="search" data-filtert="#liste">`: `core.js` blendet beim Tippen aus, was nicht passt.
 - Unterseiten = `nav.unter-reiter`, Zeitraum = `.zeitwahl` (Woche | Monat | Jahr), Blasen (`vg-chip`) nur zum Filtern und Auswählen.
 

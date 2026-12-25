@@ -449,6 +449,7 @@ fi
 if gruppe browser2; then
 step 'Browser: Eingaben bleiben nach einer Fehlermeldung'
 python3 -B -m unittest tests/browser/test_eingaben.py
+python3 -B -m unittest tests/browser/test_pflicht.py
 python3 -B -m unittest tests/browser/test_stelle.py
 python3 -B -m unittest tests/browser/test_leiste.py
 python3 -B -m unittest tests/browser/test_hilfe.py

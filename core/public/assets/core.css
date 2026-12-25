@@ -122,6 +122,9 @@ p.error, div.error, .fx p.fehler, .us p.fehler, .tf p.fehler, .tz p.fehler, .fx 
 p.ok, .ok { color: var(--ok); }
 small { font-size: 13px; }
 .muted, small { color: var(--muted); }
+/* Pflichtfelder: Stern hinter dem Wort des Felds, von core.js aus „required“ gesetzt (nur hier als Zeichen, damit der Text der Beschriftung gleich bleibt) */
+.pflicht:not(.aus)::after { content: "\00a0*"; color: var(--rot-9); font-weight: 700; }
+.pflicht-zeile { flex: 1 0 100%; grid-column: 1 / -1; order: 99; margin: 8px 0 0; font-size: 12px; font-weight: 400; color: var(--muted); }
 .eyebrow small, .badge small, .tag small, .vg-tab small { font-size: 12px; }
 /* Ein Zähler-Stil für alle (Basis und Module): rot = jetzt handeln, .leise/.grau = nur zur Kenntnis. */
 .badge, .zaehler { display: inline-block; min-width: 19px; height: 19px; padding: 0 6px; border-radius: 10px; background: var(--rot-8); color: var(--weiss); font-size: 12px; font-weight: 700; line-height: 19px; text-align: center; vertical-align: middle; }

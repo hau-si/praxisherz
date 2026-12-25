@@ -5811,3 +5811,73 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     }, 1500);
   })();
 })();
+
+// Pflichtfelder überall gleich kennzeichnen (Regel in docs/MODUL-GESTALTUNG.md): Aus dem Attribut „required“ wird ein Stern hinter dem Wort des Felds und
+// eine Zeile „* Pflichtfeld“ am Ende des Formulars. Der Stern steht nur im Stylesheet (.pflicht), der Text der Beschriftung bleibt unverändert.
+// Ohne Zeichen: Formulare mit nur einem Feld, die Anmeldung und Formulare mit data-ohne-pflicht.
+(function () {
+  if (/^\/(anmelden|einrichten|passwort|bestaetigen)/.test(location.pathname)) return;
+  var gemerkt = new WeakMap();   // Feld → sein Stern; ein Feld kann später freiwillig werden
+  var zaehlt = function (el) { return /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && (el.name || el.id) && !/^(hidden|submit|button|image|reset|search)$/.test(el.type); };   // Suchhilfen zählen nicht als Feld
+  /** Erstes (bei Häkchen letztes) Wort der Beschriftung, nie der Text eines Hilfe-Knopfs, Kleingedruckten oder einer Auswahl. */
+  function wort(beschriftung, letztes) {
+    var w = document.createTreeWalker(beschriftung, NodeFilter.SHOW_TEXT), n, da = null;
+    while ((n = w.nextNode())) {
+      if (!n.data.trim() || n.parentElement.closest('button, select, textarea, small, .muted, .hilfe-knopf')) continue;
+      da = n;
+      if (!letztes) break;
+    }
+    return da;
+  }
+  function stern(feld) {
+    var haken = feld.type === 'checkbox', b = feld.type === 'radio' ? (feld.closest('fieldset') || feld).querySelector('legend') : ((feld.labels && feld.labels[0]) || feld.closest('label'));   // mit „?“-Knopf gehört die Beschriftung für den Browser zum Knopf
+    if (!b) {   // ohne sichtbare Beschriftung steht der Stern im Platzhalter
+      if (feld.type === 'radio' || !feld.placeholder) return null;
+      if (!/\*$/.test(feld.placeholder)) feld.placeholder += ' *';
+      return feld;
+    }
+    if (b.matches('.pflicht') || b.querySelector('.pflicht')) return b.querySelector('.pflicht') || b;
+    var t = wort(b, haken);
+    if (!t) return null;
+    var s = document.createElement('span'), art = getComputedStyle(t.parentElement).display;
+    s.className = 'pflicht';
+    s.title = 'Pflichtfeld';
+    // In einer Beschriftung mit Raster wäre der Stern eine eigene Zelle: dort kommt das Wort mit hinein
+    if (/flex|grid/.test(art)) { t.replaceWith(s); s.append(t); }
+    else { var ende = t.data.length - t.data.trimEnd().length; if (ende) t.splitText(t.data.length - ende); t.after(s); }
+    return s;
+  }
+  function formular(form) {
+    if (form.hasAttribute('data-ohne-pflicht')) return;
+    var felder = Array.prototype.filter.call(form.elements, zaehlt), noetig = false;
+    var viele = felder.filter(function (el, i) { return el.type !== 'radio' || felder.findIndex(function (x) { return x.name === el.name; }) === i; }).length > 1;
+    felder.forEach(function (feld) {
+      var s = gemerkt.get(feld), soll = viele && feld.required;
+      if (soll && !(s && s.isConnected)) { s = stern(feld); if (s) gemerkt.set(feld, s); }
+      if (s === feld) { if (!soll) feld.placeholder = feld.placeholder.replace(/ \*$/, ''); } else if (s) s.classList.toggle('aus', !soll && s.tagName === 'SPAN');
+      if (!soll && s === feld) gemerkt.delete(feld);
+      if (soll && s) noetig = true;   // keine Erklärung ohne Zeichen
+    });
+    var zeile = form.querySelector('.pflicht-zeile');
+    if (noetig && !zeile) {
+      var stil = getComputedStyle(form);
+      // Formular in einer einzigen Zeile: Dort steht die Erklärung nur am Stern (title), eine eigene Zeile würde die Felder zusammendrücken
+      if (/^inline/.test(stil.display) || (stil.display === 'flex' && stil.flexWrap === 'nowrap' && stil.flexDirection === 'row')) return;
+      zeile = document.createElement('p');
+      zeile.className = 'pflicht-zeile';
+      zeile.textContent = '* Pflichtfeld';
+      form.append(zeile);
+    } else if (zeile) zeile.hidden = !noetig;
+  }
+  var geplant = false;
+  function alle() {
+    geplant = false;
+    var formulare = new Set();
+    document.querySelectorAll('input[required], select[required], textarea[required]').forEach(function (feld) { if (feld.form) formulare.add(feld.form); });
+    document.querySelectorAll('.pflicht-zeile').forEach(function (z) { var f = z.closest('form'); if (f) formulare.add(f); });
+    formulare.forEach(formular);
+  }
+  function planen() { if (!geplant) { geplant = true; requestAnimationFrame(alle); } }
+  if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['required'] });
+  planen();
+})();
