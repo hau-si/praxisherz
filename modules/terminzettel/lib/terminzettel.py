@@ -41,6 +41,7 @@ HIER = Path(__file__).resolve().parent
 if str(HIER) not in sys.path:
     sys.path.insert(0, str(HIER))
 
+import absender  # noqa: E402
 import bonbild  # noqa: E402
 import kalender_qr  # noqa: E402
 
@@ -197,6 +198,18 @@ def apply_basis(cfg: dict[str, Any], path: str | None = None) -> None:
         return
     if _queue_ok(warteschlange):
         cfg.setdefault("output", {})["queue"] = warteschlange
+
+
+def apply_absender(cfg: dict[str, Any]) -> str:
+    """Bondrucker und Papierbreite des PCs, von dem der Auftrag kam (nur bei mehreren Bondruckern); liefert den Namen des PCs."""
+    wahl = absender.drucker(VERBINDUNG)
+    if wahl is None or not _queue_ok(wahl[0]):
+        return ""
+    ziel, breite, pc = wahl
+    cfg.setdefault("output", {})["queue"] = ziel
+    layout = cfg.setdefault("layout", {})
+    layout["page_width_dots"], layout["columns"] = MODELS["tm-m30iii" if breite == 80 else "tm-m10"]
+    return pc
 
 
 def _text(value: Any, limit: int = 1000) -> str:
@@ -1138,7 +1151,7 @@ def an_drucker(daten: bytes, cfg: dict[str, Any], *, exemplare: int = 1) -> None
     except (OSError, subprocess.TimeoutExpired):
         raise TicketError("Der Auftrag ließ sich nicht an den Bondrucker übergeben. Bitte den Drucker prüfen.") from None
     if lauf.returncode != 0:
-        raise TicketError("Der Bondrucker hat den Druckauftrag abgelehnt. Bitte unter Einrichtung → Drucker prüfen.")
+        raise TicketError(f"Der Bondrucker „{ziel}“ hat den Druckauftrag abgelehnt oder ist nicht mehr da. Bitte unter Einrichtung → Drucker prüfen.")
 
 
 BEISPIEL = "TERMINE\nTestperson\nTerminzeitpunkt   Termintyp\nDo. 17.09.2026, 09:00 Kontrolle\n"
@@ -1173,13 +1186,14 @@ def main() -> int:
             daten = auftrag_lesen(args.input)
             job_log(f"Auftrag erhalten: {job_kind(daten)}, {len(daten)} Bytes")
         einstellungen = load_config(args.config)
+        pc = "" if nur_pruefen else apply_absender(einstellungen)
         druckdaten = make_payload(daten, einstellungen)
         if nur_pruefen:
             print("Belegprüfung erfolgreich.")
             return 0
         with zeit("Übergabe an den Drucker"):
             an_drucker(druckdaten, einstellungen)
-        job_log(f"Bon an die Warteschlange „{einstellungen.get('output', {}).get('queue', '')}“ übergeben")
+        job_log(f"Bon an die Warteschlange „{einstellungen.get('output', {}).get('queue', '')}“ übergeben" + (f" (gedruckt von: {pc})" if pc else ""))
         job_log("Zeiten: " + zeiten_text())
         return 0
     except TicketError as fehler:

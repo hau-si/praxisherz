@@ -93,11 +93,12 @@ final class Ansicht {
         $angekommen = $auftraege['letzter'] !== [];
         $fertig = $queue !== '' && $angekommen;
         $admin = tz_modul()->menue()['admin'];        // Drucker und Firewall öffnen nur Admins der Basis
+        $am = tz_modul()->amDrucker('bon');           // Name des Druckers, sobald es mehrere Bondrucker gibt
         $schritt = static fn(int $nr, bool $ok, string $text, string $knopf = ''): string => '<li class="tz-schritt' . ($ok ? ' ok' : '') . '"><span class="tz-nr" aria-hidden="true">' . ($ok ? \PraxisherzModul::symbol('haken') : $nr) . '</span><span>' . $text . '</span>' . $knopf . '</li>';
         $probe = '<form method="post" action="' . $h($base) . '/"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="testdruck">'
-            . '<button class="secondary klein"' . ($queue === '' ? ' disabled' : '') . '>Probedruck</button></form>';
+            . '<button class="secondary klein"' . ($queue === '' ? ' disabled' : '') . ($am !== '' ? ' title="Druckt' . $h($am) . '"' : '') . '>Probedruck</button></form>';
         $einrichtung = '<details class="card tz-einr" id="einrichtung"' . ($fertig ? '' : ' open') . '><summary><h2>Einrichtung</h2>' . ($fertig ? '<span class="tag ok">eingerichtet</span>' : '<span class="tag err">noch offen</span>') . '</summary><ol class="tz-schritte">'
-            . $schritt(1, $queue !== '', $queue !== '' ? 'Bondrucker: <strong>' . $h($queue) . '</strong>, Papierbreite ' . Seite::bonBreite() . ' mm' : 'Bondrucker zuordnen (Einrichtung → Drucker → „Wofür welcher Drucker?“)', $admin ? '<a class="button secondary small" href="/verwaltung/drucker?bereich=zuordnung">Zu den Druckern</a>' : ($queue === '' ? '<span class="muted">Bitte den Admin fragen</span>' : ''))
+            . $schritt(1, $queue !== '', $queue !== '' ? 'Bondrucker' . ($am !== '' ? ' an diesem PC' : '') . ': <strong>' . $h($queue) . '</strong>, Papierbreite ' . ($am !== '' ? tz_modul()->bonBreite() : Seite::bonBreite()) . ' mm' . ($am !== '' ? '. Jeder PC druckt auf seinem Bondrucker.' : '') : 'Bondrucker zuordnen (Einrichtung → Drucker → „Wofür welcher Drucker?“)', $admin ? '<a class="button secondary small" href="/verwaltung/drucker?bereich=zuordnung">Zu den Druckern</a>' : ($queue === '' ? '<span class="muted">Bitte den Admin fragen</span>' : ''))
             . $schritt(2, $angekommen, $angekommen ? 'Terminliste aus T2med kommt an (Drucker „vTermine“)' : 'In T2med unter Einstellungen → Kalender → Terminliste (DIN A6) den Drucker „vTermine“ wählen und eine Terminliste drucken. Den Drucker richtet der Praxisherz-Agent am PC ein.', '<a class="button secondary small" href="/hilfe/arbeitsplatz">Arbeitsplätze</a>')
             . $schritt(3, false, 'Probedruck mit Beispieldaten', $probe) . '</ol>';
         $kopfHilfe = \PraxisherzModul::hilfe('In T2med wird die Terminliste (A6) an den virtuellen Drucker „vTermine“ geschickt. Das Ergebnis wird hier verarbeitet und über den Bondrucker gut lesbar ausgedruckt. Der Bondruck ist mit dem Modul automatisch aktiv.');
@@ -108,7 +109,7 @@ final class Ansicht {
             . '<form method="post" action="' . $h($base) . '/" id="logoform"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"></form></div>'
             . '<aside class="tz-rechts"><h2>Vorschau (Beispieldaten)</h2><div id="vorschau" class="vorschau"><img id="bild" alt="Vorschau des Bons" hidden><p id="hinweis" class="muted">Wird geladen …</p></div><p id="ungespeichert" class="error" role="alert" hidden>Ungespeicherte Änderungen: Die Vorschau zeigt den Stand des Formulars. Gedruckt wird erst nach „Speichern“.</p>'
             . '<form method="post" action="' . $h($base) . '/"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="testdruck">'
-            . '<button class="secondary"' . ($queue === '' ? ' disabled' : '') . '>Beispiel-Terminzettel drucken</button></form>' . ($queue === '' ? '<p class="muted">Kein Bondrucker zugeordnet. ' . tz_modul()->ziel('drucker-wahl') . '</p>' : '') . '</aside></div>';
+            . '<button class="secondary"' . ($queue === '' ? ' disabled' : '') . ($am !== '' ? ' title="Druckt' . $h($am) . '"' : '') . '>Beispiel-Terminzettel drucken</button></form>' . ($queue === '' ? '<p class="muted">Kein Bondrucker zugeordnet. ' . tz_modul()->ziel('drucker-wahl') . '</p>' : '') . '</aside></div>';
         $einrichtung .= (static function () use ($h, $iLog, $auftraege): string {
                 $p = $auftraege;
                 $inhalt = ($p['letzter'] ? '<h3>Letzter Auftrag</h3><pre>' . $h(implode("\n", $p['letzter'])) . '</pre>' : '')
