@@ -29,8 +29,10 @@ final class Lehrpraxis {
     public const MAX_WAHL = 60;
     /** Höchstens so viele Wochen je Bewerbung über die Homepage werden Anfragen (gleich PRAXISHERZ_LEHRE_WAHL im Plugin); beim PJ gilt der freie Text. */
     public const MAX_WUNSCH = ['block' => 2, 'famulatur' => 6, 'pj' => 0];
-    /** Löschfristen für Bewerbungen über die Homepage ohne Zusage: nach Absage, Archiv oder verstrichenem Wunsch; nie bearbeitete ohne Zeitraum später. */
+    /** Löschfristen für Bewerbungen über Homepage und Fragebogen ohne Zusage: nach Absage, Archiv oder verstrichenem Wunsch; nie bearbeitete ohne Zeitraum später. */
     public const LOESCHEN_OFFEN = 365;
+    /** Nach einer Zusage (jede Herkunft): so viele Kalenderjahre nach dem Ende des Praktikums, bei einer Rechnung nie früher als so lange nach ihrem Hochladen. */
+    public const LOESCHEN_JAHRE = 10;
     /** Mitgelieferte Texte je Lehrplatz (Vorgabe, bis die Praxis eigene speichert). */
     public const PLATZ_TEXTE = [
         'block' => 'Im Blockpraktikum lernen Sie den Alltag in unserer Praxis kennen: Sie begleiten die Sprechstunde, untersuchen selbst und besprechen die Befunde mit uns.',
@@ -149,32 +151,114 @@ final class Lehrpraxis {
         self::pdo()->prepare('UPDATE lehr_personen SET archiv = ?, offen = 0, geschlossen = ? WHERE id = ?')->execute([$archiv ? 1 : 0, Bewerbungen::jetzt(), $id]);
     }
 
-    /** Wann eine Bewerbung über die Homepage von selbst gelöscht wird (Unix-Zeit); null = nie (zugesagt, geleistet oder von Hand eingetragen). */
-    public static function loeschZeit(array $p): ?int {
-        if ($p['quelle'] !== 'homepage' || $p['zusage'] > 0 || array_filter($p['zeiten'], static fn($z) => $z['status'] === 'geplant' || $z['status'] === 'geleistet')) return null;
-        $frist = Bewerbungen::LOESCHEN_TAGE * 86400;
-        $anfragen = array_filter($p['zeiten'], static fn($z) => $z['status'] === 'anfrage');
-        if ($anfragen) return max($p['zeit'], (int)strtotime(max(array_column($anfragen, 'bis')) . ' 12:00:00')) + $frist;
-        if ($p['offen'] === 1 && !$p['zeiten']) return $p['zeit'] + self::LOESCHEN_OFFEN * 86400;
-        return max($p['zeit'], $p['geschlossen']) + $frist;
+    private const FRAGEBOGEN = ['login' => 'fragebogen', 'name' => 'Anmeldung über den Fragebogen'];
+
+    /** homepage | fragebogen | '' = von Hand. Anmeldungen aus dem Fragebogen von vor dem Feld `quelle` (Datenbank 24) erkennt man am Vermerk, wer sie angelegt hat. */
+    public static function herkunft(array $p): string {
+        if (in_array($p['quelle'], ['homepage', 'fragebogen'], true)) return $p['quelle'];
+        return $p['login'] === self::FRAGEBOGEN['login'] && $p['name'] === self::FRAGEBOGEN['name'] ? 'fragebogen' : '';
     }
 
-    /** Bewerbungen über die Homepage ohne Zusage nach Ablauf der Frist samt Unterlagen löschen. @return int Zahl */
+    /** Brauchbares Datum? Vertipptes wie „0027-03-05“ darf nie zum Löschen führen. */
+    private static function tagGut(string $tag): bool {
+        return preg_match('/^(2\d{3})-(\d{2})-(\d{2})$/D', $tag, $m) === 1 && checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
+    }
+    private static function zeitGut(int $zeit): bool { return $zeit >= 946684800; }   // ab dem Jahr 2000
+
+    /** Beginn des Tages, an dem LOESCHEN_JAHRE Kalenderjahre nach $tag vorbei sind: Der Jahrestag selbst zählt noch (29.02. ⇒ 28.02., wenn es ihn nicht gibt). */
+    private static function nachJahren(string $tag): int {
+        [$j, $m, $t] = array_map('intval', explode('-', $tag));
+        $j += self::LOESCHEN_JAHRE;
+        if (!checkdate($m, $t, $j)) $t = 28;
+        return (int)mktime(0, 0, 0, $m, $t + 1, $j);
+    }
+
+    /**
+     * Wann die Person mit allen Dokumenten von selbst gelöscht wird (`zeit` = Unix-Zeit, null = nie) und der Satz dazu für die Karte. Das Löschen ist
+     * unwiderruflich: Was sich nicht sicher berechnen lässt (ungültiges Datum, Zusage ohne Zeitraum), bleibt.
+     * - geplant oder geleistet (jede Herkunft), auch zugesagte Anfragen: LOESCHEN_JAHRE nach dem spätesten Ende
+     * - sonst nur Homepage und Fragebogen: Absage oder Archiv ⇒ sechs Monate danach, Anfrage ohne Entscheidung ⇒ sechs Monate nach dem gewünschten
+     *   Zeitraum, ohne Zeitraum ⇒ LOESCHEN_OFFEN Tage nach dem Eingang
+     * - eine Rechnung hält alles bis LOESCHEN_JAHRE nach dem Hochladen
+     * @return array{zeit:?int, text:string}
+     */
+    public static function loeschStand(array $p): array {
+        $nie = static fn(string $text): array => ['zeit' => null, 'text' => 'Wird nicht von selbst gelöscht: ' . $text];
+        $mit = static fn(string ...$status): array => array_values(array_filter($p['zeiten'], static fn($z) => in_array($z['status'], $status, true)));
+        $anfragen = $mit('anfrage');
+        $fest = $mit('geplant', 'geleistet');
+        if (!$fest && $p['zusage'] > 0) $fest = $anfragen;   // zugesagt, der Zeitraum steht nur noch als Anfrage da
+        if (!$fest && self::herkunft($p) === '') return $nie('kein Zeitraum geplant oder geleistet.');
+        foreach ($p['zeiten'] as $z) {
+            if (!isset(self::STATUS[$z['status']]) || ($z['status'] !== 'abgesagt' && (!self::tagGut($z['von']) || !self::tagGut($z['bis']) || $z['bis'] < $z['von']))) return $nie('Ein Zeitraum hat kein gültiges Datum. Bitte neu eintragen.');
+        }
+        $monate = Bewerbungen::LOESCHEN_TAGE * 86400;
+        $wunsch = $anfragen ? (int)strtotime(max(array_column($anfragen, 'bis')) . ' 12:00:00') + $monate : 0;
+        if ($fest) {
+            $weg = max(self::nachJahren(max(array_column($fest, 'bis'))), $wunsch);
+            $text = 'Wird mit allen Dokumenten am %s von selbst gelöscht, ' . self::LOESCHEN_JAHRE . ' Jahre nach dem Ende des Praktikums.';
+        } else {
+            if (!self::zeitGut($p['zeit'])) return $nie('Das Datum des Eingangs fehlt.');
+            $zu = $p['geschlossen'] > 0 ? $p['geschlossen'] + $monate : 0;
+            $text = 'Wird ohne Zusage am %s von selbst gelöscht.';
+            if ($anfragen) $weg = max($p['zeit'] + $monate, $wunsch, $zu);
+            elseif ($p['zusage'] > 0 && (!$p['zeiten'] || ($p['geschlossen'] > 0 && $p['geschlossen'] < $p['zusage']))) return $nie('Zur Zusage fehlt der Zeitraum. Bitte eintragen.');
+            elseif ($p['zeiten']) {
+                // Alles abgesagt. Wann, ist bei Einträgen von vor Datenbank 24 nicht vermerkt: dann zählt der abgesagte Zeitraum.
+                $bis = max(array_column($p['zeiten'], 'bis'));
+                if ($zu === 0 && !self::tagGut($bis)) return $nie('Ein Zeitraum hat kein gültiges Datum. Bitte neu eintragen.');
+                $weg = max(max($p['zeit'], $p['zusage']) + $monate, $zu ?: (int)strtotime($bis . ' 12:00:00') + $monate);
+                $text = 'Wird nach der Absage am %s von selbst gelöscht.';
+            } else $weg = $p['offen'] === 1 || $zu === 0 ? max($p['zeit'] + self::LOESCHEN_OFFEN * 86400, $zu) : max($p['zeit'] + $monate, $zu);
+        }
+        $rechnungen = array_column(array_filter(self::dokumente($p['id']), static fn($d) => $d['kategorie'] === 'rechnung'), 'zeit');
+        if ($rechnungen) {
+            if (!self::zeitGut(min($rechnungen))) return $nie('Bei einer Rechnung fehlt das Datum.');
+            $r = self::nachJahren(date('Y-m-d', max($rechnungen)));
+            if ($r > $weg) { $weg = $r; $text = 'Wird mit allen Dokumenten am %s von selbst gelöscht, ' . self::LOESCHEN_JAHRE . ' Jahre nach der letzten Rechnung.'; }
+        }
+        return ['zeit' => $weg, 'text' => $weg < Bewerbungen::jetzt() ? 'Die Löschfrist ist abgelaufen. Wird beim nächsten täglichen Aufräumen von selbst gelöscht.' : sprintf($text, date('d.m.Y', $weg))];
+    }
+
+    /** Unix-Zeit aus loeschStand; null = nie. */
+    public static function loeschZeit(array $p): ?int { return self::loeschStand($p)['zeit']; }
+
+    /**
+     * Personen nach Ablauf ihrer Frist samt Zeiträumen und Dokumenten löschen (täglich im Haken „erinnern“). Jede für sich und unter der Schreibsperre
+     * neu geprüft: Ein Fehler hält die anderen nicht auf, morgen folgt der nächste Versuch. Ins Protokoll nur die Art des Fehlers. @return int Zahl
+     */
     public static function aufraeumen(): int {
         $n = 0;
-        foreach (self::pdo()->query("SELECT id FROM lehr_personen WHERE quelle = 'homepage' AND zusage = 0")->fetchAll(\PDO::FETCH_COLUMN) as $id) {
-            $weg = self::loeschZeit((array)self::person((int)$id));
-            if ($weg !== null && $weg < Bewerbungen::jetzt()) { self::personLoeschen((int)$id); $n++; }
+        foreach (self::pdo()->query('SELECT id FROM lehr_personen ORDER BY id')->fetchAll(\PDO::FETCH_COLUMN) as $id) {
+            try {
+                $faellig = static function () use ($id): bool { $p = self::person((int)$id); $weg = $p ? self::loeschZeit($p) : null; return $weg !== null && $weg < Bewerbungen::jetzt(); };
+                if (!$faellig()) continue;
+                $n += Speicher::gesperrt(static function () use ($id, $faellig): int { if (!$faellig()) return 0; self::personLoeschen((int)$id); return 1; });
+            } catch (\Throwable $e) { error_log('personal: Löschfrist Lehrpraxis: ' . get_class($e)); }
         }
         return $n;
     }
 
-    /** Löscht Person, Zeiträume und Dokumente (Dateien nur, wenn sonst niemand sie nutzt). */
+    /**
+     * Löscht Person, Zeiträume und Dokumente (Dateien nur, wenn sonst niemand sie nutzt). Alles oder nichts: Lässt sich eine Datei nicht löschen,
+     * bleibt der Eintrag, damit sie nicht unbemerkt liegen bleibt.
+     */
     public static function personLoeschen(int $id): void {
-        if (!self::person($id)) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
-        foreach (self::dokumente($id) as $d) self::dokumentLoeschen($d['id']);
-        self::pdo()->prepare('DELETE FROM lehr_zeiten WHERE person = ?')->execute([$id]);
-        self::pdo()->prepare('DELETE FROM lehr_personen WHERE id = ?')->execute([$id]);
+        Speicher::gesperrt(static function () use ($id): void {
+            if (!self::person($id)) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+            self::pdo()->exec('PRAGMA secure_delete = ON');
+            $st = self::pdo()->prepare('SELECT DISTINCT datei FROM lehr_dokumente WHERE person = ?');
+            $st->execute([$id]);
+            $dateien = $st->fetchAll(\PDO::FETCH_COLUMN);
+            foreach (['lehr_dokumente WHERE person', 'lehr_zeiten WHERE person', 'lehr_personen WHERE id'] as $wo) self::pdo()->prepare("DELETE FROM $wo = ?")->execute([$id]);
+            $st = self::pdo()->prepare('SELECT COUNT(*) FROM lehr_dokumente WHERE datei = ?');
+            foreach ($dateien as $datei) {
+                $st->execute([$datei]);
+                if ((int)$st->fetchColumn() > 0 || !preg_match('/^[0-9a-f]{64}\.pdf$/D', (string)$datei)) continue;
+                $pfad = self::ordner() . '/' . $datei;
+                if (is_file($pfad) && !@unlink($pfad)) throw new InvalidArgumentException('Ein Dokument ließ sich nicht löschen. Es wurde nichts entfernt.');
+            }
+        });
     }
 
     // ---- Zeiträume, Sperren, Belegung ---------------------------------------------------------------------------------------------------
@@ -267,6 +351,8 @@ final class Lehrpraxis {
         if ($bis < $von) throw new InvalidArgumentException('Das Ende liegt vor dem Beginn.');
         if ((strtotime($bis) - strtotime($von)) / 86400 > self::MAX_TAGE) throw new InvalidArgumentException('Ein Zeitraum darf höchstens ' . self::MAX_TAGE . ' Tage lang sein. Längere Zeiten bitte teilen.');
         if ($status !== 'abgesagt') {
+            // Vertipptes Jahr (2017 statt 2027): Die Person wäre beim nächsten Aufräumen unwiderruflich weg.
+            if (self::nachJahren($bis) <= (int)strtotime(self::heute() . ' 12:00:00')) throw new InvalidArgumentException('Das Ende liegt mehr als ' . self::LOESCHEN_JAHRE . ' Jahre zurück. Bitte das Jahr prüfen; so alte Einträge löscht Praxisherz sofort.');
             foreach (self::zeiten($person) as $z) {
                 if ($z['id'] !== $id && $z['status'] !== 'abgesagt' && $z['von'] <= $bis && $von <= $z['bis']) throw new InvalidArgumentException('Für diese Person ist die Zeit schon eingetragen.');
             }
@@ -287,7 +373,11 @@ final class Lehrpraxis {
         return $id;
     }
 
-    public static function zeitraumLoeschen(int $id): void { self::pdo()->prepare('DELETE FROM lehr_zeiten WHERE id = ?')->execute([$id]); }
+    /** Ab dem Löschen eines nicht abgesagten Zeitraums zählt die Löschfrist wie nach einer Absage, sonst wäre eine ältere Bewerbung sofort fällig. */
+    public static function zeitraumLoeschen(int $id): void {
+        self::pdo()->prepare("UPDATE lehr_personen SET geschlossen = ? WHERE id = (SELECT person FROM lehr_zeiten WHERE id = ? AND status <> 'abgesagt')")->execute([Bewerbungen::jetzt(), $id]);
+        self::pdo()->prepare('DELETE FROM lehr_zeiten WHERE id = ?')->execute([$id]);
+    }
 
     /**
      * Freie Wochen (Montag bis Freitag) ab dem nächsten Montag bis `voraus()` Monate: nicht voll, nicht gesperrt, kein Praxisurlaub in der
@@ -357,7 +447,7 @@ final class Lehrpraxis {
             $tel = $text('telefon', 40);
             $mail = $text('email', 120);
             $notiz = array_filter([$text('semester', 40) !== '' ? 'Semester: ' . $text('semester', 40) : '', $text('notiz', 600)]);
-            $wer = ['login' => 'fragebogen', 'name' => 'Anmeldung über den Fragebogen'];
+            $wer = self::FRAGEBOGEN;
             try {
                 $id = self::personSpeichern(0, ['vorname' => $name ? implode(' ', $name) : '–', 'nachname' => $nach, 'art' => isset(self::ARTEN[$d['art'] ?? '']) ? $d['art'] : 'block', 'uni' => $text('uni', 120),
                     'telefon' => preg_match('/^\+?[0-9 ()\/-]{4,40}$/D', $tel) ? $tel : '', 'email' => filter_var($mail, FILTER_VALIDATE_EMAIL) !== false ? $mail : '',
@@ -557,7 +647,6 @@ final class Lehrpraxis {
     }
 
     public static function dokumentSpeichern(int $person, string $kategorie, mixed $titel, string $inhalt, array $wer): int {
-        if (!self::person($person)) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
         if (!isset(self::KATEGORIEN[$kategorie])) throw new InvalidArgumentException('Bitte die Art des Dokuments wählen.');
         $titel = Personal::zeile(preg_replace('/\.pdf$/i', '', is_string($titel) ? basename(str_replace('\\', '/', $titel)) : ''), 'Titel des Dokuments', 100);
         if ($inhalt === '') throw new InvalidArgumentException('Die Datei ist leer.');
@@ -567,11 +656,15 @@ final class Lehrpraxis {
         $dir = self::ordner();
         if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) throw new \RuntimeException('Ablage nicht anlegbar.');
         $datei = hash('sha256', $inhalt) . '.pdf';
-        if (file_put_contents($dir . '/' . $datei, $inhalt, LOCK_EX) !== strlen($inhalt)) throw new \RuntimeException('Datei nicht speicherbar.');
-        @chmod($dir . '/' . $datei, 0600);
-        self::pdo()->prepare('INSERT INTO lehr_dokumente (person, kategorie, titel, datei, groesse, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$person, $kategorie, $titel, $datei, strlen($inhalt), (string)$wer['login'], (string)$wer['name'], time()]);
-        return (int)self::pdo()->lastInsertId();
+        // Datei und Eintrag gehören zusammen: Sonst könnte das Löschen einer anderen Person die gleiche Datei dazwischen entfernen.
+        return Speicher::gesperrt(static function () use ($dir, $datei, $inhalt, $person, $kategorie, $titel, $wer): int {
+            if (!self::person($person)) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+            if (file_put_contents($dir . '/' . $datei, $inhalt, LOCK_EX) !== strlen($inhalt)) throw new \RuntimeException('Datei nicht speicherbar.');
+            @chmod($dir . '/' . $datei, 0600);
+            self::pdo()->prepare('INSERT INTO lehr_dokumente (person, kategorie, titel, datei, groesse, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$person, $kategorie, $titel, $datei, strlen($inhalt), (string)$wer['login'], (string)$wer['name'], time()]);
+            return (int)self::pdo()->lastInsertId();
+        });
     }
 
     /** @return array{titel:string,pfad:string,person:int}|null */
@@ -584,13 +677,16 @@ final class Lehrpraxis {
     }
 
     public static function dokumentLoeschen(int $id): void {
-        $st = self::pdo()->prepare('SELECT datei FROM lehr_dokumente WHERE id = ?');
-        $st->execute([$id]);
-        $datei = $st->fetchColumn();
-        if ($datei === false) throw new InvalidArgumentException('Dieses Dokument gibt es nicht mehr.');
-        self::pdo()->prepare('DELETE FROM lehr_dokumente WHERE id = ?')->execute([$id]);
-        $st = self::pdo()->prepare('SELECT COUNT(*) FROM lehr_dokumente WHERE datei = ?');
-        $st->execute([$datei]);
-        if ((int)$st->fetchColumn() === 0 && preg_match('/^[0-9a-f]{64}\.pdf$/D', (string)$datei)) @unlink(self::ordner() . '/' . $datei);
+        // Unter der Schreibsperre: Sonst könnte die gleiche Datei zwischen Zählen und Löschen bei einer anderen Person dazukommen.
+        Speicher::gesperrt(static function () use ($id): void {
+            $st = self::pdo()->prepare('SELECT datei FROM lehr_dokumente WHERE id = ?');
+            $st->execute([$id]);
+            $datei = $st->fetchColumn();
+            if ($datei === false) throw new InvalidArgumentException('Dieses Dokument gibt es nicht mehr.');
+            self::pdo()->prepare('DELETE FROM lehr_dokumente WHERE id = ?')->execute([$id]);
+            $st = self::pdo()->prepare('SELECT COUNT(*) FROM lehr_dokumente WHERE datei = ?');
+            $st->execute([$datei]);
+            if ((int)$st->fetchColumn() === 0 && preg_match('/^[0-9a-f]{64}\.pdf$/D', (string)$datei)) @unlink(self::ordner() . '/' . $datei);
+        });
     }
 }

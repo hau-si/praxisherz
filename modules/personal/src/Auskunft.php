@@ -16,8 +16,11 @@ final class Auskunft {
         return ['fristen' => [
             ['was' => 'Zeiterfassung (Arbeitszeiten, Protokoll)', 'nach' => $jahre >= Zeiten::AUFBEWAHREN_MIN ? $jahre . ' vollen Jahren' : '', 'link' => $hier . '#aufbewahrung'],
             ['was' => 'Abgesagte Bewerbungen mit Unterlagen', 'nach' => intdiv(Bewerbungen::LOESCHEN_TAGE, 30) . ' Monaten', 'link' => ''],
+            ['was' => 'Lehrpraxis: nach einer Zusage, mit allen Dokumenten', 'nach' => Lehrpraxis::LOESCHEN_JAHRE . ' Jahren (ab Ende des Praktikums)', 'link' => ''],
+            ['was' => 'Lehrpraxis: Bewerbungen über Homepage oder Fragebogen ohne Zusage', 'nach' => intdiv(Bewerbungen::LOESCHEN_TAGE, 30) . ' Monaten (ab Absage oder Wunschzeitraum), sonst 1 Jahr', 'link' => ''],
             ['was' => 'Verbandbuch', 'nach' => Verbandbuch::JAHRE . ' Jahren', 'link' => ''],
             ['was' => 'Meldung an Telefon und Dokumente, wer fehlt (nur Anmeldename)', 'nach' => 'dem jeweiligen Tag', 'link' => ''],
+            ['was' => 'Meldung an die Basis: Qualifikationen für Hausbesuche (nur Anmeldename)', 'nach' => 'dem Austritt', 'link' => ''],
             ['was' => 'Personalakten, Verträge, Dokumente', 'nach' => '', 'link' => '']], 'ki' => [],
             'mails' => [['was' => 'Fristen (Nachweise, Verträge, Gespräche)', 'an' => $an, 'noetig' => true, 'link' => $hier . '#erinnerungen'],
                 ['was' => 'Neuer Urlaubsantrag', 'an' => $urlaub ? $an : [], 'noetig' => $urlaub, 'hinweis' => $urlaub ? '' : 'ausgeschaltet', 'link' => $hier . '#urlaub'],

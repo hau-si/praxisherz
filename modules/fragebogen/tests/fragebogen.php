@@ -1825,6 +1825,23 @@ $lpDatei = glob("$lpDir/anmeldung/*.json");
 $lpJ = $lpDatei ? json_decode(file_get_contents($lpDatei[0]), true) : [];
 check(count($lpDatei) === 1 && $lpJ['name'] === 'Lea Marie Probe' && $lpJ['adresse'] === "Musterweg 1\n12345 Beispielstadt" && $lpJ['art'] === 'block' && $lpJ['wochen'] === ['2027-03-08'], 'Anmeldung ohne Geburtsdatum an Personal: ' . json_encode($lpJ, JSON_UNESCAPED_UNICODE));
 check(Einladungen::eins($lpEin['id'])['name'] === 'Lea Marie Probe' && (int)Einladungen::eins($lpEin['id'])['geb_ok'] === -1, 'Name aus dem Bogen in der Liste');
+// Kopie hier: 30 Tage nach der Übergabe weg, aber nie, solange Personal sie nicht abgeholt hat oder fehlt; andere Bögen bleiben
+$lpL = \PraxisherzFragebogen\Lehranmeldung::class;
+$lpDa = static fn(): bool => Einladungen::eins($lpEin['id']) !== null;
+$lpTage = static fn(int $t): int => time() + $t * 86400;
+$lpZahl = static fn(): int => (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn();
+check($lpL::aufraeumen($lpTage(40)) === 0 && $lpDa(), 'Anmeldung noch nicht abgeholt: Kopie bleibt');
+unlink($lpDatei[0]);
+check($lpL::aufraeumen($lpTage(29)) === 0 && $lpDa(), 'vor 30 Tagen bleibt die Kopie');
+rename("$lpDir", "$lpDir-weg");
+check($lpL::aufraeumen($lpTage(400)) === 0 && $lpDa(), 'ohne Modul Personal bleibt der Bogen');
+rename("$lpDir-weg", "$lpDir");
+$lpMerk = Speicher::wert('lehr_uebergeben');
+Speicher::setzen('lehr_uebergeben', '');
+check($lpL::aufraeumen($lpTage(364)) === 0 && $lpDa(), 'ohne vermerkte Übergabe erst nach einem Jahr');
+Speicher::setzen('lehr_uebergeben', $lpMerk);
+$lpVor = $lpZahl();
+check($lpL::aufraeumen($lpTage(31)) === 1 && !$lpDa() && $lpZahl() === $lpVor - 1 && !str_contains(Speicher::wert('lehr_uebergeben'), $lpEin['id']), 'nach 30 Tagen gelöscht, sonst nichts');
 exec('rm -r ' . escapeshellarg($lpDir));
 \PraxisherzFragebogen\Lehranmeldung::$heute = null;
 
