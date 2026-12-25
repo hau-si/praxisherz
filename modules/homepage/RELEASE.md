@@ -1,5 +1,13 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.63
+
+- **Plugin 0.18.0:** Der Link in der Termin-SMS öffnet eine Seite mit Tag und Uhrzeit. Patienten sagen dort ab, wählen eine andere Zeit (wenn die Praxis es erlaubt) und übernehmen den Termin in den Handykalender.
+- Hat die Praxis abgesagt, führt der Link gleich zu den freien Zeiten. Eine Vorbereitung wie „Bitte nüchtern kommen.“ steht dabei, wenn sie eingetragen ist.
+- Links aus früheren SMS gelten weiter. Schneidet die SMS-App den Link ab oder hängt sie ein Zeichen an, kommt eine Absage trotzdem an.
+- Wollen viele im selben Augenblick buchen, versucht die Homepage es öfter, bevor sie „geht gerade nicht“ sagt.
+- Mit nachgebautem WordPress geprüft, nicht mit echtem, nicht auf echten Handys.
+
 ## 0.1.0-beta.62
 
 - **Plugin 0.17.0:** Der Absage-Link aus der SMS geht auch für Termine, die das Team vergibt, selbst wenn die Online-Buchung und die Online-Anfrage ausgeschaltet sind.

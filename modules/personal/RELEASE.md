@@ -1,5 +1,11 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.77
+
+- Das Modul Kalender erfährt, an welchen Tagen die Mindestbesetzung unterschritten ist und wer wann fehlt: nur Anmeldename und Tag, ganz, vormittags oder nachmittags, nie der Grund. Es zählen nur genehmigte Abwesenheiten.
+- Einstellungen → Dienstplan → Mindestbesetzung nennt die Folge im Kalender.
+- Nicht auf einem echten Server geprüft.
+
 ## 0.1.0-beta.76
 
 - **Lehrpraxis duzt:** Eingangsbestätigung und Zusage sind jetzt in Du-Form. Die Fassungen mit „Sie“ gibt es weiter in der Auswahl der Vorlagen. Haben Sie die Texte selbst geändert, bleiben sie, wie sie sind.
