@@ -35,7 +35,9 @@ final class Rechnung {
         // Fälle nach der HZV: die erste Kennnummer, die vorkommt
         $hzv = 0; foreach ($s['faelle']['hzv'] as $m) if ($hzv === 0) $hzv = $z->n([$m]);
         $impfAlle = $z->n($s['impfungen']['ziffern']); $impf = max(0, $impfAlle - (int)($a['impf_hzv'] ?? 0));
+        if (($a['faelle_kv'] ?? null) !== null && $f < $vp + $vs + $vf) $this->hinweise[] = 'Eingetragen sind ' . self::t($f) . ' Behandlungsfälle laut KV, in der Statistik stehen aber schon ' . self::t($vp + $vs + $vf) . ' Pauschalen. Bitte prüfen.';
         $krit = $this->kriterien($z, $vor, $f, $mitHzv || $hzv > 0); $erfuellt = count(array_filter($krit, static fn(array $k): bool => $k['stand'] === 'ja'));
+        $offen = count(array_filter($krit, static fn(array $k): bool => $k['stand'] === 'offen'));
         $groesse = $f / $aerzte < $s['groesse']['unter'] ? 'klein' : ($f / $aerzte > $s['groesse']['ueber'] ? 'gross' : '');
         $stufe = fn(int $n): int => $n >= $s['stufen'][1] ? 1 : ($n >= $s['stufen'][0] ? 0 : -1);
         $faktor = $impf < $s['impfungen']['mindestens'] ? $s['impfungen']['faktor'] : 1;
@@ -117,10 +119,11 @@ final class Rechnung {
             $this->hinweise[] = '03110 zahlt die KV höchstens zu ' . $s['folgequartal']['prozent'] . ' % der 03100 des Vorquartals, hier ' . self::t((int)floor($x * $s['folgequartal']['prozent'] / 100 + 1e-9)) . ' von ' . self::t($n) . '. Diese Kürzung ist nicht eingerechnet.';
         }
         $je = static fn(string $basis, int $i): int => array_sum(array_map(static fn(array $p): int => $p['art'] === 'zuschlag' && $p['basis'] === $basis ? $p['punkte'][$i] : 0, $s['posten']));
+        if ($vp + $vs > 0 && $stufe($erfuellt + $offen) > $stufe($erfuellt)) $this->hinweise[] = ($offen === 1 ? 'Eine Voraussetzung ist' : $offen . ' Voraussetzungen sind') . ' noch offen und ' . ($offen === 1 ? 'zählt' : 'zählen') . ' nicht mit. Der Zuschlag kann deshalb höher sein.';
         $jetzt = $stufe($erfuellt); $naechste = $jetzt + 1; $mehr = null;
-        if ($naechste <= 1 && !array_intersect(['03041', '03044'], $this->datei)) $mehr = ['ab' => $s['stufen'][$naechste], 'betrag' => (int)round(($vp * ($je('VP', $naechste) - ($jetzt < 0 ? 0 : $je('VP', $jetzt))) + $vs * ($je('VS', $naechste) - ($jetzt < 0 ? 0 : $je('VS', $jetzt)))) * $this->pw)];
+        if ($naechste <= 1 && !array_intersect(['03041', '03042', '03044', '03045'], $this->datei)) $mehr = ['ab' => $s['stufen'][$naechste], 'betrag' => (int)round(($vp * ($je('VP', $naechste) - ($jetzt < 0 ? 0 : $je('VP', $jetzt))) + $vs * ($je('VS', $naechste) - ($jetzt < 0 ? 0 : $je('VS', $jetzt)))) * $this->pw)];
         return ['posten' => $this->posten, 'fehlt' => $this->fehlt, 'aus' => $this->aus, 'datei' => array_values(array_unique($this->datei)), 'hinweise' => $this->hinweise, 'zwischensumme' => $zw, 'vk_satz' => $vk, 'vk' => self::abzug($zw, $vk), 'ti' => $ti, 'dazu' => $zw + self::abzug($zw, $vk) + ($ti['betrag'] ?? 0),
-            'faelle' => ['n' => $f, 'kv' => ($a['faelle_kv'] ?? null) !== null, 'vp' => $vp, 'vs' => $vs, 'vf' => $vf], 'kriterien' => $krit, 'erfuellt' => $erfuellt, 'offen' => count(array_filter($krit, static fn(array $k): bool => $k['stand'] === 'offen')), 'stufe' => $jetzt, 'mehr' => $mehr, 'bereiche' => $this->sicherstellung($z)];
+            'faelle' => ['n' => $f, 'kv' => ($a['faelle_kv'] ?? null) !== null, 'vp' => $vp, 'vs' => $vs, 'vf' => $vf], 'kriterien' => $krit, 'erfuellt' => $erfuellt, 'offen' => $offen, 'stufe' => $jetzt, 'mehr' => $mehr, 'bereiche' => $this->sicherstellung($z), 'je_fall' => array_map(static fn(string $g): string => $name[$g], $s['sicherstellung']['faelle'])];
     }
 
     /** @return list<array<string,mixed>> stand ja|nein|offen; knapp = höchstens „knapp“ Prozentpunkte neben der Schwelle */

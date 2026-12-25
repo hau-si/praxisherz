@@ -61,6 +61,11 @@ $y = $x['hzv']['vertraege']['AOK_BY_HZV']['fehlt']; check(array_column($y, 'feld
 $k = array_column($x['kv']['kriterien'], null, 'nr'); check($k[4]['stand'] === 'offen' && $k[4]['feld'] === 'impf_hzv' && $k[10]['stand'] === 'offen' && $k[9]['stand'] === 'ja' && $x['kv']['erfuellt'] === 6 && $x['kv']['offen'] === 2, 'Impfungen erst mit Angabe erfüllt');
 check($mit(['a' => [], 'hzv_zeilen' => null, 'ebm' => array_values(array_filter($ebm, static fn(array $q): bool => !str_starts_with($q['ziffer'], '8819')))])['kv']['kriterien'][3]['stand'] === 'ja', 'ohne HZV keine Frage nach HZV-Impfungen');
 
+// ---- Hinweise, die vor falschem Vertrauen in die Zahl schützen
+$x = $mit(['a' => ['faelle_kv' => 85] + $a])['kv']; check(str_contains(implode($x['hinweise']), '85 Behandlungsfälle laut KV') && !str_contains(implode($kv['hinweise']), 'laut KV'), 'Fälle laut KV kleiner als die Pauschalen: nachfragen');
+$x = $mit(['a' => array_diff_key($a, ['randzeiten' => 1])])['kv']; check($x['erfuellt'] === 7 && $x['offen'] === 1 && str_contains(implode($x['hinweise']), 'Eine Voraussetzung ist noch offen und zählt nicht mit') && !str_contains(implode($kv['hinweise']), 'noch offen'), 'offene Voraussetzung könnte den Zuschlag ändern');
+check($mit(['ebm' => [...$ebm, $z('03042', 620, 2000)]])['kv']['mehr'] === null && $kv['je_fall'] === ['Versichertenpauschalen'] && count($r27['je_fall']) === 3, 'Zuschlag schon in der Datei; 97009 ab 2027 auch je Versorgungspauschale');
+
 // ---- Grenzen
 $nur = static fn(int $vp, array $dazu = [], array $a = []): array => Rechnung::rechnen(['quartal' => '2026-4', 'kv' => $s, 'hzv' => null, 'ebm' => [$z('03000', $vp, 0, $vp * 100), ...$dazu], 'hzv_zeilen' => null, 'a' => $a])['kv'];
 $p = static fn(array $kv, string $id): ?float => array_column($kv['posten'], 'punkte', 'id')[$id] ?? null;

@@ -70,6 +70,7 @@ Unter [[Zahlen zum Quartal]] stehen Zahlen, die sich jedes Quartal ändern, zum 
 > Achtung: Das ist eine Schätzung, nicht der Honorarbescheid. „Näherung“ heißt: Die Datei oder die Veröffentlichung reicht nicht für eine genaue Rechnung.
 
 - **Bitte eintragen:** Hier fehlt eine Angabe. Der Posten ist noch nicht gerechnet.
+- **Freiwillig:** Diese Felder dürfen leer bleiben.
 - **Regeln geprüft am:** So aktuell sind Beträge und Voraussetzungen. Steht dort eine Warnung, können sie veraltet sein. Neue Regeln kommen mit einer neuen Version des Moduls.
 - **Eigener Betrag:** Unter „Beträge und Regelstand“ lässt sich jeder Betrag ändern und auf die Vorgabe zurücksetzen.
 
@@ -77,7 +78,7 @@ Unter [[Zahlen zum Quartal]] stehen Zahlen, die sich jedes Quartal ändern, zum 
 Ab zwei erfüllten Voraussetzungen gibt es einen Zuschlag, ab acht einen höheren. Unter [[Vorhaltepauschale]] steht je Punkt, welcher Anteil der Fälle erreicht ist und welcher nötig ist. Das Fragezeichen nennt die Ziffern.
 
 - **Knapp:** Der Anteil liegt höchstens einen halben Prozentpunkt neben der Schwelle.
-- **Offen:** Hier fehlt eine Angabe. Offene Punkte zählen nicht als erfüllt.
+- **Offen:** Hier fehlt eine Angabe. Offene Punkte zählen nicht als erfüllt. Der Zuschlag kann dann höher sein.
 
 Praxisherz zählt nur, was in der Statistik steht. Eintragen dürfen Sie nur, was wirklich erbracht wurde und für den Patienten nötig war.
 
