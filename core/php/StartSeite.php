@@ -121,6 +121,7 @@ final class StartSeite {
         $zustand = '/verwaltung/server?bereich=zustand';
         try {
             $s = ($this->system ?? new SystemStatus())->read();
+            $s['disk'] = Overview::$platte ?? $s['disk'];          // wie im Überblick; Tests hängen so nicht an der Festplatte des Prüfrechners
             if ($s['disk'] && SystemStatus::knapp($s['disk']['frei'], $s['disk']['gesamt'])) $out[] = ['titel' => 'Festplatte des Servers fast voll', 'text' => 'nur noch ' . SystemStatus::bytes($s['disk']['frei']) . ' frei', 'icon' => 'st:disk', 'link' => $zustand];
             if ($s['ram'] && $s['ram']['frei'] < $s['ram']['gesamt'] * 0.05) $out[] = ['titel' => 'Arbeitsspeicher des Servers fast voll', 'text' => 'nur noch ' . SystemStatus::bytes($s['ram']['frei']) . ' verfügbar', 'icon' => 'st:ram', 'link' => $zustand];
             if (($s['temp'] ?? 0) >= 85) $out[] = ['titel' => 'Server ist zu heiß', 'text' => number_format((float)$s['temp'], 0, ',', '') . ' °C – Lüftung prüfen', 'icon' => 'st:temp', 'link' => $zustand];
@@ -215,6 +216,7 @@ final class StartSeite {
             if ($eilt > 0) $wichtig .= $z; else $tun .= $z;
         }
         if (($n = (int)($this->hausbesuche['danach'] ?? 0)) > 0) $tun .= self::zeile('warn', 'hausbesuch', $n === 1 ? '1 Aufgabe nach dem Hausbesuch' : $n . ' Aufgaben nach dem Hausbesuch', 'für die Anmeldung', '/verwaltung/hausbesuche#danach', ' data-basis="1"');
+        if (($n = (int)($this->hausbesuche['handy'] ?? 0)) > 0) $tun .= self::zeile('warn', 'hausbesuch', $n === 1 ? '1 Bericht vom Handy' : $n . ' Berichte vom Handy', 'nach dem Hausbesuch', '/verwaltung/hausbesuche', ' data-basis="1"');
         if (($n = $this->kontaktliste) > 0) $tun .= self::zeile('warn', 'liste', $n === 1 ? '1 Punkt überfällig' : $n . ' Punkte überfällig', 'für den nächsten Kontakt', '/verwaltung/patienten?ansicht=ueberfaellig', ' data-basis="1"');
         $fehlt = $this->fehlt();
         $platz = $this->arbeitsplatz();

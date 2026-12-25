@@ -827,6 +827,7 @@ final class Einladungen {
         $pdo->prepare('UPDATE einladungen SET geheim = \'\', anhang = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
         $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND daten = \'\' AND ' . Warnzeichen::loeschbar($jetzt) . ' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
         $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
+        Lehranmeldung::aufraeumen($jetzt);
         FesteLinks::aufraeumen($e['ohne_tage'], $jetzt);
         Daten::aufraeumen($jetzt);
         Datenschutz::aufraeumen($jetzt);

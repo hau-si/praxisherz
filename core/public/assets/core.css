@@ -814,8 +814,7 @@ button.pk-notiz { width: auto; border: 0; font-weight: 400; text-align: left; } 
 .vz-fuss { margin: 12px 0 0; }
 /* Heimpatient: ein Haken, dann Heim, Wohnbereich und Zimmer; im Heim gilt dessen Anschrift, die eigene ist so lange ausgeblendet */
 .vz-heim { margin: 0 0 12px; }
-.vz-heim .check { font-weight: 700; }
-.vz-heim:has([name="heimpatient"]:checked) .vz-anschrift, .vz-heim:not(:has([name="heimpatient"]:checked)) .vz-heimfelder, .vz-form label[hidden] { display: none; }
+.vz-heim:has([name="wohnform"][value="heim"]:checked) .vz-anschrift, .vz-heim:not(:has([name="wohnform"][value="heim"]:checked)) .vz-heimfelder, .vz-form label[hidden] { display: none; }
 .vz-heimfelder { padding: 10px 14px 4px; border: 1px solid var(--gruen-3); border-radius: 12px; background: var(--gruen-1); }
 .vz-drei { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 14px; }
 .vz-form textarea[name="anschrift"] { min-height: 0; }
@@ -2240,6 +2239,10 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .hb-danach { margin-bottom: 18px; } .hb-danach h2 { margin: 0 0 4px; } .hb-danach ul { list-style: none; margin: 0; padding: 0; } .hb-danach li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--grau-4); } .hb-danach li:first-child { border-top: 0; }
 .hb-danach small { display: block; color: var(--grau-9); } .hb-danach form, .hb-danach button { margin: 0; } .hb-danach li > span { min-width: 0; overflow-wrap: anywhere; }
 .hb-hinweis { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; padding: 10px 12px; border: 1px solid var(--grau-5); border-radius: 10px; background: var(--grau-1); font-size: 14px; } .hb-hinweis p { flex: 1 0 100%; margin: 0; } .hb-hinweis button { margin: 0; width: auto; }
+.ent { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 12px; font-size: 14px; } .hb-wohin .ent { margin: 2px 0 0; } p.ent { display: block; } .ent .tag { white-space: normal; }
+.ent > details > summary { cursor: pointer; color: var(--teal); font-size: 13px; } .ent > details[open] { flex: 1 0 100%; } .ent button.link { width: auto; margin: 0; font-size: inherit; }
+.ent-hand { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 6px 0; } .ent-hand label { margin: 0; flex: 0 1 180px; } .ent-hand :is(input, select) { width: 100%; margin-bottom: 0; } .ent-hand button { width: auto; margin: 0; }
+.ent-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; } #entfernung .ent-knoepfe { margin: 16px 0; } #entfernung > details { margin-bottom: 12px; } #entfernung summary { cursor: pointer; } .ent-knoepfe button { width: auto; margin: 0; } .ent-tab { width: 100%; border-collapse: collapse; font-size: 14px; } .ent-tab :is(th, td) { padding: 6px 8px 6px 0; border-top: 1px solid var(--grau-4); text-align: left; vertical-align: top; } .ent-tab th { white-space: nowrap; }
 .hb-neu { max-width: 760px; } .hb-treffer { list-style: none; margin: 10px 0 0; padding: 0; } .hb-treffer li { padding: 7px 0; border-top: 1px solid var(--grau-4); }
 @media (max-width: 1100px) and (min-width: 761px) { .hb-raster { grid-template-columns: 320px minmax(0, 1fr); } }
 @media (max-width: 760px) {
@@ -2289,9 +2292,51 @@ p.kl-fuss.kl-fuss.kl-fuss { display: flex; flex-wrap: wrap; gap: 8px; margin: 12
   .kl-ueber li { flex-wrap: wrap; } .kl-knoepfe { flex: 1 1 100%; } .kl-knoepfe form { flex: 1; } .kl-knoepfe button { width: 100%; min-height: 44px; justify-content: center; } .kl-datum { flex: 1 1 100%; } .kl-datum input { flex: 1; }
 }
 
+/* Stammdaten für Hausbesuche (Besuchsdaten): Wohnform, Stockwerk, HZV-Vertrag, Heim, Benutzer; aufgeklappt nur, was zur Wahl gehört */
+.zf-feld { margin: 12px 0; } .vz-form > .zf-besuch { margin: 20px 0; } .zf-chips .vg-chip, .hb-besuch .hb-form .vg-chip { position: relative; } .zf-chips .vg-chip { display: inline-flex; align-items: center; min-height: 34px; margin: 0; padding: 4px 13px; font-size: 14px; cursor: pointer; }
+.zf-chips input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; margin: 0; } .zf-chips .vg-chip:has(:checked) { background: var(--teal); color: var(--weiss); } .zf-chips .vg-chip:focus-within { outline: 2px solid var(--gruen-8); outline-offset: 2px; }
+.zf-ort { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 14px; } .zf-datum { max-width: 320px; } .zf-innen { display: flex; flex-direction: column; gap: 14px; padding-bottom: 14px; } .zf-innen .check, .zf-innen > div > label { margin-bottom: 0; }
+.zf-klapp { margin: 8px 0 12px; padding: 12px 14px; border: 1px solid var(--gruen-3); border-radius: 12px; background: var(--gruen-1); } .zf-klapp > :last-child { margin-bottom: 0; } .zf-klapp > label:first-child, .zf-klapp > :first-child > label { margin-top: 0; } .zf-pall { max-width: 480px; } .zf-pall input[type=date] { max-width: 220px; }
+.zf-person { margin-bottom: 18px; } .zf-akte-quali ul { margin: 6px 0; padding-left: 18px; } .zf-person:not(:has([name="hb[rolle]"][value="naepa"]:checked)) .zf-team .zf-ohne { display: none; } .zf-heim .check { margin: 8px 0; } .zf-heim button { margin-top: 8px; } .zf-klapp .vz-her { margin: 0; }
+.vz-form:not(:has([name="versicherung"][value="hzv"]:checked)) .zf-hzv, .zf-innen:not(:has([name="ang[pall]"]:checked)) .zf-pall, .zf-heim:not(:has([name="koop"]:checked)) .zf-koop, .zf-heim:not(:has([name="stationen"]:checked)) .zf-stat,
+.zf-person:not(:has([name="hb[rolle]"][value="arzt"]:checked)) .zf-arzt, .zf-person:not(:has([name="hb[rolle]"]:is([value="naepa"], [value="verah"]):checked)) .zf-team, .hb-form:not(:has([name="dringend"]:checked)) #hb-wann .hb-zeit { display: none; }
+.vg-zeile-kopf small.hb-wo { color: var(--grau-11); } .hb-platzform { margin-top: 4px; } .hb-platzform > summary { display: inline-flex; align-items: center; min-height: 28px; cursor: pointer; color: var(--teal); font-size: 14px; } .hb-platzform > form { margin: 8px 0 0; } .hb-platzform button { width: auto; margin: 0; align-self: flex-start; }
+.hb-zeiten { display: flex; flex-wrap: wrap; gap: 8px 14px; } .hb-zeit { margin: 0; font-size: 13px; } .hb-zeit input[type=datetime-local][name] { width: 210px; min-height: 36px; margin: 2px 0 0; padding: 4px 8px; font-size: 14px; }
+@media (max-width: 760px) { .zf-chips .vg-chip { min-height: 42px; } .hb-platzform > summary { min-height: 44px; } .hb-platzform button { width: 100%; min-height: 48px; } .hb-zeiten, .hb-zeit { flex: 1 1 100%; } .hb-zeit input[type=datetime-local][name] { width: 100%; min-height: 44px; font-size: 16px; } }
+/* Ziffern zum Hausbesuch (ZiffernSeite): Karte am Besuch und Liste der Tour. Die ganze Zeile ist der Haken. */
+.hb-rechts > .card.zf, .zf + .card.hb-besuch { margin: 14px 0 0; } .zf { display: flex; flex-direction: column; gap: 12px; } .zf[aria-busy="true"] { cursor: progress; } .zf p, .zf ul { margin: 0; } .zf button { width: auto; margin: 0; }
+.zf-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; } .zf-kopf h2, .zf-tour h2 { margin: 0; } .zf .vg-chip { min-height: 32px; padding: 4px 13px; font-size: 14px; }
+.zf-seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; } .zf .zf-seg .vg-chip { flex: 1 1 auto; border: 0; border-radius: 0; border-right: 1px solid var(--line); background: var(--weiss); color: var(--gruen-9); } .zf .zf-seg .vg-chip:last-child { border-right: 0; } .zf .zf-seg .vg-chip.on { background: var(--teal); color: var(--weiss); } .zf-seg .vg-chip:focus-visible { outline-offset: -3px; }
+.zf-fakten { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .zf-f { display: inline-flex; align-items: center; min-height: 30px; padding: 3px 11px; border-radius: 999px; background: var(--grau-2); font-size: 13px; color: var(--grau-10); } .zf-f.rot { background: var(--rot-2); color: var(--rot-9); font-weight: 700; }
+.zf-fakten > details > summary { list-style: none; } .zf-fakten > details > summary::-webkit-details-marker { display: none; } .zf-fakten > details[open] { flex: 1 1 100%; } .zf-angaben { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding: 12px 14px; border: 1px solid var(--gruen-3); border-radius: 12px; background: var(--gruen-1); }
+.zf-ang { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; } .zf-ang > span { flex: 0 0 220px; font-size: 14px; font-weight: 600; } .zf-ang > .vg-chips { flex: 1 1 260px; margin: 0; align-items: center; } .zf-zahl { display: inline-flex; gap: 6px; margin: 0; } .zf-zahl input[type=number] { width: 76px; min-height: 32px; margin: 0; padding: 4px 8px; font-size: 14px; }
+.zf-fehlt { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--gelb-1); border: 1px solid var(--gelb-3); }
+.zf-l { list-style: none; padding: 0; } .zf-l li { border-top: 1px solid var(--grau-4); } .zf-l li:first-child { border-top: 0; }
+.zf .zf-z { display: grid; grid-template-columns: 24px minmax(74px, auto) minmax(0, 1fr) auto; gap: 0 12px; align-items: center; width: 100%; min-height: 0; padding: 9px 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font-weight: 400; text-align: left; white-space: normal; } .zf button.zf-z:hover { background: var(--gruen-1); }
+.zf-z > i, .zf-ein > i { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--grau-7); border-radius: 6px; background: var(--weiss); color: var(--weiss); } .zf-z > i svg, .zf-ein > i svg { width: 16px; height: 16px; margin: 0; } .ohne .zf-z > i { visibility: hidden; }
+[aria-checked="true"].zf-z > i, [aria-checked="true"].zf-ein > i { border-color: var(--gruen-8); background: var(--gruen-8); } [aria-checked="false"] > i svg { visibility: hidden; }
+.zf-z b { max-width: 150px; font-size: 16px; font-variant-numeric: tabular-nums; } .zf-t { min-width: 0; font-size: 15px; overflow-wrap: anywhere; } .zf-t small { display: block; font-size: 13px; color: var(--grau-9); } .zf-t small.zf-zu { color: var(--gelb-6); } .zf-z em { font-style: normal; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zf-l li:not(.an) b, .zf-l li:not(.an) em { color: var(--grau-9); } .zf-dazu { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 0 9px 122px; font-size: 13px; } .zf button.link { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--teal); font-size: 13px; font-weight: 400; text-decoration: underline; }
+.zf-wege { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .zf .zf-weg { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; padding: 12px 14px; border: 2px solid var(--grau-5); border-radius: 12px; background: var(--weiss); color: inherit; font-size: 14px; font-weight: 400; text-align: left; white-space: normal; } .zf .zf-weg:hover { border-color: var(--teal); background: var(--gruen-1); }
+.zf-weg b { font-size: 15px; } .zf-weg u { text-decoration: none; font-size: 20px; font-weight: 700; } .zf-weg small { color: var(--grau-9); } .zf-hinweise, .zf-warum { padding-left: 18px; font-size: 14px; } .zf-warum li { margin: 6px 0; } .zf details > summary:not(.ib) { cursor: pointer; font-size: 14px; color: var(--grau-10); }
+.zf-fuss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding-top: 12px; border-top: 1px solid var(--grau-5); } .zf-fuss small { display: block; font-size: 13px; color: var(--grau-9); } .zf-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.zf-ein { display: inline-flex; align-items: center; gap: 9px; min-height: 38px; padding: 5px 13px 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--weiss); color: inherit; font-size: 14px; text-align: left; } .zf-ein:hover { background: var(--gruen-1); } .zf-ein.an { border-color: var(--gruen-3); background: var(--gruen-1); } .zf-ein small { display: block; font-size: 12px; font-weight: 400; color: var(--grau-9); } .zf-anders { flex: 1 1 100%; font-size: 13px; color: var(--grau-9); }
+.zf-leiste { flex: 1 1 100%; margin: 8px 0 0; }
+/* Am Handy bleibt :hover nach dem Tipp hängen: Ein Weg sähe sonst gewählt aus */
+@media (hover: none), (max-width: 760px) { :is(.zf, .zf-tour) button:not(:disabled):hover { filter: none; } .zf button.zf-z:hover { background: none; } .zf .zf-weg:hover { border-color: var(--grau-5); background: var(--weiss); } .zf-ein:not(.an):hover { background: var(--weiss); } }
+.zf-tour { display: flex; flex-direction: column; gap: 12px; } .zf-tour p, .zf-tour ul { margin: 0; } .zf-tour > ul { list-style: none; padding: 0; } .zf-tour h3 { margin: 10px 0 0; } .zf-tour button { width: auto; margin: 0; } .zf-akte .zf-ein { min-width: 236px; } #ziffern-einst details { margin-top: 12px; } #ziffern-einst select { max-width: 320px; }
+.zf-akte { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(160px, 1fr) auto; gap: 4px 18px; align-items: center; padding: 12px 0; border-top: 1px solid var(--grau-4); } .zf-akte small { display: block; font-size: 13px; color: var(--grau-9); } .zf-zif { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .zf-zif b { font-size: 16px; font-variant-numeric: tabular-nums; } .zf-akte.fertig .zf-zif b { font-weight: 400; color: var(--grau-9); } .zf-akte .pk-info { grid-column: 1 / -1; } .zf-akte .pk-info:empty { display: none; }
+@media (max-width: 760px) {
+  .zf-kopf .zf-wer { flex: 1 1 100%; } .zf-wer { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .zf-wer > .vg-chip { flex: 0 0 auto; white-space: nowrap; } .zf-wer > .vg-chip.on { order: -1; } .zf .vg-chip, .zf-zahl input[type=number] { min-height: 44px; } .zf-zahl input[type=number] { font-size: 16px; } .zf-ang > span { flex: 1 1 100%; } .zf .ib.klein { width: 44px; height: 44px; }
+  .zf .zf-z { grid-template-columns: 28px minmax(62px, auto) minmax(0, 1fr) auto; gap: 0 8px; padding: 11px 0; } .zf-z > i, .zf-ein > i { width: 28px; height: 28px; } .zf-dazu { padding-left: 106px; } .zf .zf-dazu .link, .zf-dazu a { min-height: 44px; display: inline-flex; align-items: center; } .zf-z b { max-width: 96px; }
+  .zf-wege, .zf-akte { grid-template-columns: minmax(0, 1fr); } .zf details > summary:not(.ib) { padding: 12px 0; } .zf-knoepfe { flex: 1 1 100%; } .zf-knoepfe button { flex: 1 1 100%; min-height: 48px; justify-content: center; } .zf-akte .zf-knoepfe button { flex: 1 1 130px; } .zf-akte .zf-knoepfe .zf-ein { flex: 1 1 100%; }
+}
 /* Hilfe (/hilfe, Dateien core/hilfe/*.md): Inhaltsleiste links, Karten mit nummerierten Schritten rechts */
 /* „Hilfe“ und „Tastatur (F1)“ in einer Zeile: Die Einrichtung muss ohne Rollen in die Leiste passen (tests/browser/leiste.test.js) */
 .side-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; } .side-foot a.wechsel { flex: 1 0 100%; } .side-foot .tasten-knopf { margin-top: 0; }
+/* „?“ neben dem Titel jeder Seite: öffnet die passende Hilfe */
+main h1:has(+ .seiten-hilfe) { display: inline-block; } @media (max-width: 760px) { main h1:has(+ .seiten-hilfe) { max-width: calc(100% - 38px); } }
+a.hilfe-knopf.seiten-hilfe { position: relative; top: -5px; width: 28px; height: 28px; margin: -6px 0 -6px 8px; text-decoration: none; } .seiten-hilfe svg { width: 18px; height: 18px; } @media print { .seiten-hilfe { display: none; } }
 .side-foot a.hilfe-link { display: flex; align-items: center; gap: 8px; padding: 0; color: var(--gruen-9); font-size: 14px; font-weight: 600; text-decoration: none; }
 .side-foot a.hilfe-link:hover, .side-foot a.hilfe-link[aria-current] { color: var(--teal); text-decoration: underline; }
 .side-foot a.hilfe-link .ico { width: 18px; height: 18px; }
@@ -2299,8 +2344,9 @@ p.kl-fuss.kl-fuss.kl-fuss { display: flex; flex-wrap: wrap; gap: 8px; margin: 12
 .hilfe-verweis { display: flex; align-items: center; gap: 8px; } .hilfe-verweis .ico { flex: none; width: 18px; height: 18px; }
 .hilfe-suche form { display: flex; align-items: flex-end; gap: 10px; } .hilfe-suche .hilfe-feld { flex: 1; margin: 0; } .hilfe-suche input { margin-bottom: 0; }
 .hilfe-themen { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.hilfe-themen a { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; color: inherit; text-decoration: none; }
-.hilfe-themen a:hover { border-color: var(--teal); background: var(--soft); }
+.hilfe-thema { padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.hilfe-thema > a { display: flex; gap: 12px; color: inherit; text-decoration: none; } .hilfe-thema > a:hover strong { color: var(--teal); text-decoration: underline; }
+.hilfe-thema ul { margin: 6px 0 0 36px; padding: 0; list-style: none; } .hilfe-thema li a { display: block; padding: 5px 0; }
 .hilfe-themen .ico { flex: none; width: 24px; height: 24px; color: var(--teal); } .hilfe-themen small { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; line-height: 1.4; }
 .hilfe-stellen { margin: 0; padding-left: 20px; } .hilfe-stellen li { margin: 4px 0; }
 .hilfe-seite { display: grid; grid-template-columns: 240px minmax(0, 860px); gap: 20px; align-items: start; }
@@ -2412,3 +2458,26 @@ button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(
 }
 @media print { .nf-knoepfe, .nf-lauf, .nf-stapel, dialog.nf-decke { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { body > .nf-knoepfe .haelt { transform: none; } }
+
+/* Handy oder Tablet verbinden (HandySeite); ohne Anmeldung am PC braucht die Anleitung mehr Platz als das Anmeldefenster */
+.solo:has(.handy-karte) { max-width: 1100px; }
+.handy-qr { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 4px 0 14px; } .handy-qr > div { flex: 1 1 260px; min-width: 0; } .handy-qr p { margin: 0 0 8px; } .handy-qr code { overflow-wrap: anywhere; }
+.konto .handy-qr img.qr { width: 11rem; height: 11rem; }
+.handy-knoepfe { display: flex; flex-wrap: wrap; gap: 10px; } .handy-karte .hilfe-schritte > li:last-child { padding-bottom: 4px; }
+.hb-am-handy { margin: 14px 4px 0; font-size: 14px; }
+@media (max-width: 760px) { .handy-knoepfe .button { flex: 1 1 100%; justify-content: center; min-height: 48px; margin: 0; } .hb-am-handy { display: none; } }
+
+/* Unterwegs (Hausbesuche am Handy): Reiter „Handy“, Berichte „Vom Handy“ (core/php/UnterwegsSeite.php); die Seite am Handy selbst hat core/public/unterwegs/app.css */
+.uw-handys, .uw-koppeln { max-width: 760px; }
+.uw-handys ul { list-style: none; margin: 0; padding: 0; } .uw-handys li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--grau-4); } .uw-handys li:first-child { border-top: 0; }
+.uw-handys li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .uw-handys small { display: block; color: var(--grau-9); } .uw-handys form, .uw-handys button { margin: 0; }
+.uw-schritte { margin: 0 0 12px; padding-left: 22px; } .uw-schritte li { margin: 0 0 12px; } .uw-schritte p { margin: 4px 0 0; } .uw-schritte :is(svg, img).qr { display: block; width: 180px; height: 180px; margin: 8px 0; }
+.uw-code { font-size: 32px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+.uw-koppeln form { margin: 0; } .uw-koppeln button { width: auto; margin: 0; }
+.uw-handys small.uw-warnung, .uw-warnung, .uw-warnung .hb-text { color: var(--rot-8); } .uw-hinweis { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--gelb-1); }
+.uw-dabei { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 4px 10px; font-size: 14px; } .uw-dabei .ico { width: 16px; height: 16px; flex: none; }
+.uw-offen > div + div, .uw-offen > article + article { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--grau-4); } .uw-kurz { margin: 0; padding: 6px 0; }
+.uw-bericht { margin: 10px 0 14px; } .uw-offen { margin-top: 14px; } .uw-kopf { margin: 0 0 6px; } .uw-bericht .hb-feld, .uw-offen .hb-feld { margin: 8px 0; }
+.uw-frueher { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--grau-5); } .uw-frueher p.muted { margin: 4px 0 0; font-size: 13px; }
+.uw-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; } .uw-knoepfe form { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; } .uw-knoepfe :is(button, .button, select) { margin: 0; width: auto; }
+@media (max-width: 760px) { .uw-knoepfe > *, .uw-knoepfe form > *, .uw-koppeln form { flex: 1 1 100%; } .uw-knoepfe :is(button, .button, select), .uw-koppeln button { width: 100%; min-height: 46px; justify-content: center; } }

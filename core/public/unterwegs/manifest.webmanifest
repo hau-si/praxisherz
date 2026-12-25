@@ -1,0 +1,16 @@
+{
+  "id": "/unterwegs/",
+  "name": "Unterwegs",
+  "short_name": "Unterwegs",
+  "description": "Hausbesuche ohne Netz",
+  "lang": "de",
+  "start_url": "/unterwegs/",
+  "scope": "/unterwegs/",
+  "display": "standalone",
+  "background_color": "#f1f5f4",
+  "theme_color": "#f1f5f4",
+  "icons": [
+    { "src": "/unterwegs/symbol-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/unterwegs/symbol-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

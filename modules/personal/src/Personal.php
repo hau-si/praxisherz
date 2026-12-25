@@ -186,7 +186,7 @@ final class Personal {
             $p->prepare('UPDATE mitarbeiter SET ' . implode(', ', array_map(fn($k) => "$k = :$k", array_keys($w))) . ' WHERE id = :id')->execute($w + ['id' => $id]);
             $geaendert = array_keys(array_filter($w, fn($v, $k) => (string)$alt[$k] !== (string)$v, ARRAY_FILTER_USE_BOTH));
             if ($geaendert) self::merken($id, $wer, 'Stammdaten geändert (' . implode(', ', $geaendert) . ')');
-            if ($geaendert) Besetzungsplan::melden();   // Konto, Berufsgruppe, Eintritt oder Austritt
+            if ($geaendert) { Besetzungsplan::melden(); Qualifikationen::melden(); }   // Konto, Berufsgruppe, Eintritt oder Austritt
             return $id;
         }
         $p->prepare('INSERT INTO mitarbeiter (' . implode(', ', array_keys($w)) . ', erstellt) VALUES (:' . implode(', :', array_keys($w)) . ', :erstellt)')->execute($w + ['erstellt' => time()]);
@@ -211,6 +211,7 @@ final class Personal {
         $p->prepare('DELETE FROM gemeldet WHERE schluessel LIKE ?')->execute(['%:' . $id . ':%']);
         Dienst::personVergessen($id);
         Besetzungsplan::melden();
+        Qualifikationen::melden();
     }
 
     // ---- Verlauf ---------------------------------------------------------------------------------------------------------

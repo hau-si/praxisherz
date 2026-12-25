@@ -1,0 +1,87 @@
+---
+titel: E-Mail, SMS und KI verbinden
+kurz: Damit Praxisherz E-Mails und SMS verschicken und Texte zusammenfassen kann.
+gruppe: Für Admins: einrichten
+reihe: 180
+suche: e-mail mail postfach smtp sms seven verbinden versand kommt nicht an künstliche intelligenz ki anbieter avv vertrag kosten grenze
+programm: /verwaltung/verbindungen
+symbol: mail
+stand: 25.12.2026
+seiten: /verwaltung/verbindungen?v=mail#mail /verwaltung/verbindungen?v=sms#sms /verwaltung/verbindungen?v=grenzen#grenzen
+---
+Diese Verbindungen richten Sie einmal ein. Danach nutzen sie alle Programme.
+
+## E-Mail-Adresse der Praxis verbinden {#mail}
+Sie brauchen Adresse und Passwort des Postfachs und vom Anbieter den Namen des Postausgangsservers (SMTP-Server).
+
+#### Adresse hinzufügen
+Öffnen Sie **Einrichtung → Verbindungen → E-Mail** und klicken Sie auf [[E-Mail-Adresse hinzufügen]].
+
+#### Zugangsdaten eintragen
+Tippen Sie E-Mail-Adresse und Passwort ein. Lassen Sie den Haken bei „Senden“ und tragen Sie den SMTP-Server ein, zum Beispiel `smtp.example.org`.
+
+![Formular zum Verbinden der E-Mail-Adresse mit SMTP-Server](verbindungen-mail.png "Adresse und Passwort oben, darunter der Server des Anbieters.")
+
+#### Speichern und prüfen
+Klicken Sie auf [[Speichern und prüfen]].
+
+#### Testnachricht schicken
+Klicken Sie auf [[Testnachricht senden]] und sehen Sie in Ihrem Postfach nach.
+
+> Danach: Die Kachel „E-Mail“ ist grün, und die Testnachricht ist angekommen.
+
+> Klappt nicht: Bleibt die Zeile rot, obwohl das Passwort stimmt? Oft verlangt das Postfach ein eigenes App-Passwort, oder der Anbieter muss den Versand über andere Programme erst freischalten. Das ändern Sie dort im Kundenkonto.
+
+## SMS verschicken {#sms}
+Sie brauchen ein Konto beim SMS-Anbieter seven.io mit Guthaben.
+
+#### Schlüssel kopieren
+Melden Sie sich bei seven.io an und kopieren Sie dort Ihren API-Schlüssel.
+
+#### Schlüssel eintragen
+Öffnen Sie **Einrichtung → Verbindungen → SMS**, klicken Sie auf „seven.io“ und fügen Sie den Schlüssel ein. Als Absendername geht zum Beispiel `Praxis`. Klicken Sie auf [[Speichern]].
+
+#### Prüfen
+Klicken Sie auf [[Schlüssel prüfen]] und danach auf [[Test-SMS senden]].
+
+> Danach: Die SMS kommt auf Ihrem Handy an.
+
+> Klappt nicht: Prüfen Sie zuerst das Guthaben beim Anbieter. SMS gehen nur an Handynummern, nie ins Festnetz.
+
+## KI eines Anbieters verbinden {#ki}
+Die KI fasst Anliegen und Dokumente zusammen. Sie entscheidet nichts und schickt nichts von selbst ab.
+
+#### Anbieter hinzufügen
+Öffnen Sie **Einrichtung → Verbindungen → KI** und klicken Sie auf [[KI-Anbieter hinzufügen]].
+
+#### Angaben eintragen
+Wählen Sie die Art und fügen Sie den API-Schlüssel des Anbieters ein. Lesen Sie die Datenschutz-Hinweise, setzen Sie den Haken und klicken Sie auf [[Hinzufügen]].
+
+#### Prüfen
+Klicken Sie beim Anbieter auf [[Verbindung prüfen]].
+
+#### In den Programmen auswählen
+Wählen Sie den Anbieter in den Einstellungen von Telefon und Dokumente unter „KI“ aus. Erst dann wird er benutzt.
+
+> Danach: An neuen Anliegen und Dokumenten steht eine Zusammenfassung.
+
+> Achtung: Bei einem Anbieter im Internet verlassen Texte die Praxis. Dafür brauchen Sie einen Vertrag, siehe unten. Mit eigenem Rechner bleibt alles in der Praxis: [KI-Server für die Praxis](/hilfe/ki-server).
+
+## „Vertrag (AVV) fehlt“ {#avv}
+AVV heißt Auftragsverarbeitungsvertrag. Den brauchen Sie mit jeder Firma, die Daten Ihrer Patienten für Sie verarbeitet.
+
+#### Vertrag holen
+Die meisten Anbieter stellen ihn im Kundenkonto bereit. Schließen Sie ihn dort ab und laden Sie das PDF.
+
+#### Hochladen
+Laden Sie das PDF in der Zeile „Vertrag (AVV) fehlt“ hoch. Liegt der Vertrag im Ordner, genügt [[Erledigt]].
+
+## Kosten begrenzen {#grenzen}
+
+#### Grenze eintragen
+Öffnen Sie **Einrichtung → Verbindungen → Monatsgrenzen** und tragen Sie ein, wie viele SMS, Briefe und KI-Anfragen im Monat höchstens hinausgehen. Eine `0` heißt: ohne Grenze.
+
+#### Warnung einschalten
+Tragen Sie eine E-Mail-Adresse für die Warnung ein und klicken Sie auf [[Speichern]].
+
+> Danach: Praxisherz warnt vorher und hält an, wenn die Grenze erreicht ist. Codes zum Anmelden gehen immer hinaus.

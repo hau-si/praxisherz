@@ -937,6 +937,7 @@ final class Verzeichnis {
         $art = $art === 'fest' ? 'fest' : 'patient';
         $alt = $rid > 0 ? self::eintrag($rid) : null;
         if ($rid > 0 && (!$alt || $alt['art'] !== $art)) throw new \InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+        if (isset($p['wohnform'])) $p['heimpatient'] = $p['wohnform'] === 'heim' ? '1' : '';          // Wohnform der Seite (Besuchsdaten); hier zählt nur, ob ein Heim gilt
         $nummern = self::nummernPruefen($p);
         $notiz = self::text($p['notiz'] ?? '', 200);
         [$handy, $rechnung, $dokumente, $passwort, $geschlecht, $versicherung] = ['', '', '', '', '', ''];
@@ -1120,7 +1121,7 @@ final class Verzeichnis {
     private static function heimPruefen(mixed $heim, mixed $bereich, mixed $zimmer): array {
         $zahl = static fn(mixed $v): int => is_scalar($v) && ctype_digit((string)$v) ? (int)$v : 0;
         $h = $zahl($heim) > 0 ? self::eintrag($zahl($heim)) : null;
-        if (!$h || $h['art'] !== 'fest') throw new \InvalidArgumentException('Bitte das Heim wählen, in dem der Patient wohnt, oder den Haken „Heimpatient“ entfernen.');
+        if (!$h || $h['art'] !== 'fest') throw new \InvalidArgumentException('Bitte das Heim wählen, in dem der Patient wohnt, oder eine andere Wohnform.');
         $b = $zahl($bereich);
         if ($b > 0 && !in_array($b, array_map('intval', array_column($h['bereiche'], 'bid')), true)) throw new \InvalidArgumentException('Dieser Wohnbereich gehört nicht zum gewählten Heim. Bitte den Wohnbereich neu wählen.');
         return [(int)$h['rid'], $b, self::text($zimmer, self::ZIMMER_MAX)];
@@ -1159,6 +1160,16 @@ final class Verzeichnis {
 
     /** Anschrift, unter der man den Patienten antrifft: im Heim die des Heims (nie die alte eigene), sonst die eigene; '' = keine eingetragen. */
     public static function anschriftVon(array $e): string { return (string)(self::heimVon($e) ?? $e)['anschrift']; }
+
+    /** Welche dieser Kennungen es noch gibt ($art patient | fest | bereich): für Angaben, die außerhalb des Verzeichnisses dazu stehen. Verzeichnis nicht bereit oder ohne Patienten: alle. @param list<int> $k @return list<int> */
+    public static function nochDa(array $k, string $art): array {
+        $db = self::db();
+        if (!$db || (self::stand()['patienten'] ?? 0) === 0) return $k;
+        $o = [];
+        foreach (array_chunk(array_map('intval', $k), 500) as $t)
+            $o = [...$o, ...$db->query(($art === 'bereich' ? 'SELECT bid FROM bereiche WHERE pos > 0 AND bid IN (' : "SELECT rid FROM patienten WHERE art = '" . ($art === 'fest' ? 'fest' : 'patient') . "' AND rid IN (") . implode(',', $t) . ')')->fetchAll(\PDO::FETCH_COLUMN)];
+        return array_map('intval', $o);
+    }
 
     /** Bewohner eines Heims, nach Wohnbereich (Reihenfolge des Eintrags, ohne Bereich zuletzt), Zimmer (2 vor 10) und Namen: rid, vorname, nachname, geburt, bid, bereich, zimmer. */
     public static function bewohner(int $heim): array {
@@ -2316,6 +2327,11 @@ final class Verzeichnis {
     public static function allePatienten(): ?iterable {
         $db = self::db();
         return $db ? $db->query("SELECT nummer, vorname, nachname, geburt FROM patienten WHERE art = 'patient'") : null;
+    }
+
+    /** Alle eingetragenen Anschriften (Patienten und feste Einträge), damit gemerkte Lagen ohne Anschrift gelöscht werden (Entfernung); null = Verzeichnis nicht bereit oder leer. */
+    public static function anschriften(): ?iterable {
+        return (self::stand()['patienten'] ?? 0) > 0 ? self::db()?->query("SELECT DISTINCT anschrift FROM patienten WHERE anschrift <> ''") : null;
     }
 
     // ---- Liste aus T2med einlesen (CSV aus der Patientensuche) ------------------------------------------------------------

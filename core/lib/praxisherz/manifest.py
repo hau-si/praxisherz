@@ -41,7 +41,7 @@ RESERVED_IDS = frozenset({'core', 'recall', 'praxisherz', 'admin', 'ablage', 'si
                           'update', 'updates', 'beta', 'stabil', 'requests', 'run'})
 # Pfade des Webinterfaces der Basis.
 RESERVED_PATHS = frozenset({'/anmelden', '/abmelden', '/verwaltung', '/einrichtung', '/konto', '/hilfe', '/assets',
-                            '/api', '/_auth', '/_health', '/core', '/praxisherz', '/oidc', '/bestaetigen', '/ca.crt'})
+                            '/api', '/_auth', '/_health', '/core', '/praxisherz', '/oidc', '/bestaetigen', '/unterwegs', '/ca.crt'})
 # Ports, die die Basis selbst verwaltet: SSH, HTTPS, Samba (Drucker), IPP (CUPS).
 RESERVED_PORTS = {('tcp', 22): 'SSH', ('tcp', 80): 'Weiterleitung der Basis auf HTTPS', ('tcp', 443): 'HTTPS der Basis', ('tcp', 445): 'Samba der Basis',
                   ('tcp', 8444): 'Agents der Basis',

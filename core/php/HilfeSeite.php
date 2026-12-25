@@ -11,8 +11,11 @@ use Praxisherz\Core\View as V;
 final class HilfeSeite {
     public const PFAD = '/hilfe';
 
-    /** @param list<string> $basis Rechte der Basis dieser Person */
-    public function __construct(private bool $admin, private array $basis = []) {}
+    /**
+     * @param list<string> $basis Rechte der Basis dieser Person
+     * @param list<string>|null $module Adressen der Module, die sie öffnen darf (/kalender); null = nicht prüfen
+     */
+    public function __construct(private bool $admin, private array $basis = [], private ?array $module = null) {}
 
     // ---- Übersicht -----------------------------------------------------------------------------------------------------
     public function uebersicht(string $suche): string {
@@ -33,7 +36,12 @@ final class HilfeSeite {
         foreach (Hilfe::liste() as $name => $k) $gruppen[$k['gruppe']][$name] = $k;
         foreach ($gruppen as $titel => $seiten) {
             $o .= '<section class="card"><h2>' . V::h($titel) . '</h2><div class="hilfe-themen">';
-            foreach ($seiten as $name => $k) $o .= '<a href="' . V::h(self::PFAD . '/' . $name) . '">' . V::icon($k['symbol']) . '<span><strong>' . V::h($k['titel']) . '</strong><small>' . V::h($k['kurz']) . '</small></span></a>';
+            foreach ($seiten as $name => $k) {
+                $aufgaben = '';     // jede Aufgabe einzeln, damit man sie auf einen Blick findet
+                if ($k['aufgaben']) foreach (Hilfe::seite($name)['abschnitte'] ?? [] as $a) if ($a['titel'] !== '') $aufgaben .= '<li><a href="' . V::h(self::PFAD . '/' . $name . '#' . $a['id']) . '">' . V::h($a['titel']) . '</a></li>';
+                $o .= '<div class="hilfe-thema"><a href="' . V::h(self::PFAD . '/' . $name) . '">' . V::icon($k['symbol']) . '<span><strong>' . V::h($k['titel']) . '</strong>'
+                    . ($aufgaben === '' ? '<small>' . V::h($k['kurz']) . '</small>' : '') . '</span></a>' . ($aufgaben !== '' ? '<ul>' . $aufgaben . '</ul>' : '') . '</div>';
+            }
             $o .= '</div></section>';
         }
         return $o . ($gruppen ? '' : '<section class="card"><p class="muted leerstand">Noch keine Hilfeseiten.</p></section>');
@@ -51,6 +59,12 @@ final class HilfeSeite {
         }
         // Menüwege im Text („Einrichtung → Updates → Lizenz“) macht core.js für Berechtigte zu Links (Praxisherz.verlinken).
         return '<div class="hilfe-seite"><nav class="hilfe-inhalt" aria-label="Inhalt"><strong>Inhalt</strong><ol>' . $liste . '</ol>' . ($s['stand'] !== '' ? '<p class="muted">Stand: ' . V::h($s['stand']) . '</p>' : '') . '</nav><div class="hilfe-text">' . $inhalt . '</div></div>';
+    }
+
+    /** Nur der Inhalt eines Abschnitts (für Seiten des Programms, die dieselben Schritte zeigen). */
+    public function abschnitt(string $name, string $id): string {
+        foreach (Hilfe::seite($name)['abschnitte'] ?? [] as $a) if ($a['id'] === $id) return $this->bloecke($a['bloecke']);
+        return '';
     }
 
     /** Knopfleiste der Anleitung: zurück zur Übersicht, zugehörige Seite im Programm, Drucken. */
@@ -120,10 +134,11 @@ final class HilfeSeite {
         return $ziel[0] === '#' || $this->darf($ziel) ? '<a href="' . V::h($ziel) . '">' . $h . '</a>' : '<strong>' . $h . '</strong>';
     }
 
-    /** Darf die Person diese Seite des Programms öffnen? Rechte aus Ziele::ALLE; Unbekanntes unter /verwaltung/ nur für Admins. */
+    /** Darf die Person diese Seite des Programms öffnen? Rechte aus Ziele::ALLE; Unbekanntes unter /verwaltung/ nur für Admins, Seiten eines Moduls nur mit Zugang dazu. */
     private function darf(string $ziel): bool {
+        $seite = (string)strtok($ziel, '?#');
+        if ($this->module !== null && !preg_match('#^/(verwaltung|hilfe|konto|$)#', $seite) && !in_array('/' . explode('/', $seite)[1], $this->module, true)) return false;
         if ($this->admin) return true;
-        $seite = strtok($ziel, '?#');
         foreach (Ziele::ALLE as $k => [, $adresse]) if ($adresse === $ziel || strtok($adresse, '?#') === $seite) return Ziele::darf($k, false, $this->basis);
         return !str_starts_with($ziel, '/verwaltung/');
     }

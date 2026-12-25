@@ -176,11 +176,43 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   in `/var/spool/praxisherz/patienten`; die Basis übernimmt sie (Dienst `praxisherz-patienten`) und erkennt das Modul am Besitzer der
   Datei. Ohne Rückfrage per E-Mail verschickt ein Modul nur mit schriftlicher Einwilligung aus Fragebogen oder Signatur; eine mündliche
   Zustimmung hält die Praxis mit Person und Zeit fest, vor jedem Versand kommt dann eine Warnung. Recht der Basis „Patienten“ (MFA).
+- **„Unterwegs“: Hausbesuche ohne Netz am Handy** (Praxis → Hausbesuche → Handy; ab Werk aus; Recht „Hausbesuche aufs eigene Handy mitnehmen“, Vorgabe nur
+  Admin und Arzt): eigene Seite `/unterwegs/` ohne Anmeldung und ohne Daten (`core/public/unterwegs`, feste Dateiliste, strenge CSP, Service Worker hält nur diese Dateien).
+  Ein Handy wird mit einem Einmalcode gekoppelt (10 Minuten, fünf Versuche) und bekommt zwei Zugänge: einen zum Lesen (liegt am Handy verschlüsselt) und einen nur zum Abgeben.
+  Der Server kennt davon nur Prüfwerte (`unterwegs.sqlite`, bewusst nicht in der Sicherung: Ein gesperrtes Handy wäre nach dem Zurückspielen sonst wieder frei). Am Handy liegen die
+  Besuche mit AES-256-GCM in IndexedDB; der Schlüssel entsteht aus dem eigenen Code (PBKDF2) und einem nicht auslesbaren Schlüssel des Browsers. Fünf falsche Codes, 24 Stunden,
+  eine zurückgestellte Uhr oder die Sperre löschen ihn. Eintragungen werden sofort als Umschlag nur für die Praxis verschlüsselt (P-256 + HKDF + AES-256-GCM) und bleiben, bis die Praxis
+  sie quittiert. In der Praxis steht der Bericht neben dem Besuch und überschreibt nichts; ein gesperrtes Handy darf abgeben, bewirkt aber nichts. Protokolliert werden nur Person und Zahl.
+  Mit aufs Handy gehen auch Stockwerk, Tür, Klingel, Hinweis zum Weg und die schon bekannte Entfernung (nur Kilometer, keine Zone oder Stufe, sonst wäre die Versicherung zu erkennen; gefragt wird dafür niemand), nie palliativ, Pflegegrad, Diagnosen oder Ziffern. „Erledigt“ am Handy zählt
+  wie der Klick in der Praxis: „Besucht von“ ist die Person des Handys (außer am Besuch steht schon jemand), die Uhrzeit kommt vom Handy, wenn sie zwischen dem Holen der Besuche und dem Abgleich liegt, und die Ziffern
+  der Tour rechnen sich neu. „Rückgängig“ oder eine neue Uhrzeit vom Handy gilt nur, solange die Praxis am erledigten Besuch nichts berichtigt und nichts als „In T2med eingetragen“ abgehakt hat;
+  widersprechen sich beide, bleibt der Stand der Praxis, und der Bericht steht offen daneben. Die Berichte stehen in `hausbesuche.sqlite` (Fassung 5, Tabelle `berichte`).
+  Grenzen: Der Code allein hält Angreifer mit Zugriff auf den Speicher des Handys nicht auf; eine Sperre wirkt erst beim nächsten Kontakt.
 - **Hausbesuche der Basis** (Praxis → Hausbesuche, Recht „Hausbesuche“, MFA): eigene Datei `/var/lib/praxisherz/core/hausbesuche.sqlite` (0600, nur ph-core, in der
   Sicherung), weil Grund und Aufgabe etwas über die Gesundheit sagen. Der Patient steht dort nur als Nummer seines Eintrags; Name, Anschrift und Telefon kommen aus dem
   Verzeichnis. Kein Modul liest die Datei: Der Knopf an der Patientenkarte schickt Grund und Vorgang an die Basis, an das Modul Aufgaben geht nur eine Zahl. In Adressen,
   Protokoll und auf der Startseite steht nie ein Name. „Karte öffnen“ gibt erst nach dem Tipp und nur die Adresse an den Kartendienst. Erledigtes löscht der Dienst
   `praxisherz-recall` einmal am Tag nach der eingestellten Frist (Vorgabe 90 Tage).
+- **Stammdaten für Hausbesuche** (`core/php/Besuchsdaten.php`): Wohnform, Stockwerk, Tür, Klingel und Hinweis zum Weg, HZV-Vertrag, Vertrag und Stationen eines Heims, Stockwerk eines Wohnbereichs. Sie stehen in
+  `hausbesuche.sqlite`, nicht im Verzeichnis, das alle Module lesen. Pflegegrad, geriatrische Diagnose, palliativ und Assessment sind Gesundheitsangaben: Sie sieht und ändert nur, wer die Rechte „Patienten“ und
+  „Hausbesuche“ hat; am Besuch selbst steht nur „palliativ“. Sie stehen nie in Verlauf, Protokoll, Nachrichten, Austauschdateien, Adressen, auf der Startseite oder der gedruckten Fahrtliste. Wird der Patient
+  gelöscht, gehen sie mit. Genehmigungen und Qualifikationen (NäPa, VERAH, Palliativmedizin, Geriatrie) kommen aus der Personalakte: Das Modul Personal schreibt eine Datei, die Basis liest sie geprüft und speichert
+  nichts davon (`core/php/Qualifikationen.php`). Solange es sie gibt, gelten nur die Akten. Ohne das Modul trägt ein Admin sie am Benutzerkonto ein; sie stehen dann in den Einstellungen der Basis und gehen mit dem Konto.
+- **Ziffern zum Hausbesuch, Rechnung:** Vorschläge nach EBM, HZV Bayern (je Vertrag) und GOÄ. Die Regeln stehen in `core/ziffern/<gültig ab>.json`, jede mit Quelle; es gilt die jüngste Datei bis zum
+  Besuchstag, ein neuer Stand ist eine neue Datei, alte werden nie geändert. Ein unbekannter Schlüssel oder ein unbekanntes Merkmal ist ein Fehler beim Laden. `core/php/Ziffernlage.php` macht aus Uhrzeit, Ort, Fahrt,
+  Vertrag und Genehmigungen die Merkmale (`null` = nicht bekannt), `core/php/Ziffern.php` rechnet daraus ohne Datenbank und Uhr den Vorschlag: Fehlt eine Angabe, wird gefragt und nichts vorgewählt; Strittiges und
+  Unklares ist gekennzeichnet und trägt nie von selbst einen Haken. Ein Stockwerk ist kein Merkmal. `core/php/Ziffernmerker.php` hält in `hausbesuche.sqlite` (Fassung 4) die Angaben am Besuch (`ziffern`, gehen mit dem
+  Besuch) und welche Ziffern wann eingetragen sind (`merker`, neun Quartale, gehen mit dem Patienten; Zurücknehmen und Wiederöffnen entfernt sie). Beides steht nirgends sonst. Nichts geht an eine Abrechnung.
+- **Ziffern zum Hausbesuch, Oberfläche** (`core/php/ZiffernSeite.php`; ab Werk aus, schaltet ein Admin unter Praxis → Hausbesuche → Einstellungen ein, Einstellung `ziffern.einst`): Karte am Besuch, Liste
+  „Ziffern der heutigen Tour“ (`?ansicht=ziffern`) und Einstellung mit dem Stand der Regeln. Ausgeschaltet steht nirgends etwas davon, und es wird nichts gemerkt. Jeder Klick ist ein Absendeknopf mit einem
+  Befehl (`Hausbesuche::ziffernKlick`), wird einzeln gespeichert und geht auch ohne Skript. Nach „erledigt“, „Rückgängig“ und jeder Berichtigung rechnet die Basis die ganze Tour dieser Person an diesem Tag neu;
+  ein Fehler dabei hält den Besuch nie auf. „In T2med eingetragen“ merkt den Wortlaut: Ändert sich der Vorschlag danach, geht der Haken weg und der alte Wortlaut steht daneben. Ziffern stehen nie in Adressen,
+  Protokoll, Fahrtliste, Startseite oder Austausch; das Kopieren geschieht nur im Browser.
+- **Entfernung und Wegegeldzone der Basis** (Zeile bei der Anschrift im Verzeichnis, am Heim und am Hausbesuch; ab Werk aus, schaltet ein Admin unter Praxis → Hausbesuche → Einstellungen ein): Luftlinie und Stufe
+  rechnet der Server (`core/php/Entfernung.php`, dort stehen auch die Grenzen mit Stand und Quelle). Die Lage einer Anschrift erfragt der Dienst `praxisherz-entfernung` (ph-core, als einziger Teil davon mit Netz)
+  einmal bei der Adresssuche Photon: nur Straße, Hausnummer, PLZ und Ort (`Entfernung::teile`; Namen, Stockwerk und alles hinter der Hausnummer bleiben weg, im Zweifel wird nicht gefragt), höchstens eine Anfrage je Sekunde, nie für das ganze Verzeichnis, sondern nur für Anschriften, die gerade jemand ansieht. Gemerkt wird sie
+  in `hausbesuche.sqlite` (Tabelle `orte`) unter einem Prüfwert der Anschrift mit einem Schlüssel des Servers; die Anschrift steht dort nur, bis die Antwort da ist. Kein Modul liest das. Lagen, deren Anschrift
+  niemand mehr hat, löscht die Basis. Bei einem Einfamilienhaus kann eine Anschrift auch ohne Namen auf eine Person schließen lassen.
 - **Liste „Für den nächsten Kontakt“ der Basis** (Patientenkarte, Übersicht, Hausbesuch; Recht „Patienten“, MFA): eigene Datei `/var/lib/praxisherz/core/kontaktliste.sqlite` (0600, nur ph-core, in der
   Sicherung), der Patient nur als Nummer seines Eintrags. Kein Modul liest die Datei: Der Knopf an der Patientenkarte schickt Text und Vorgang an die Basis, Telefon und Dokumente bekommen nur Kennung und Stand
   ihrer eigenen Vorgänge. In Adressen, Protokoll und auf der Startseite steht nie ein Name oder Text. Wird der Patient gelöscht, gehen seine Punkte mit; Abgehaktes löscht der Dienst `praxisherz-recall` nach der
@@ -326,6 +358,7 @@ Ohne eigene Einstellung der Praxis verlässt nichts mit Patientenbezug den Serve
 | T2med-Server der Praxis (Praxisnetz) | Akte probelesen: Suche und Akte eines Testpatienten, nur lesend | Basis (root-Dienst), nur auf Knopfdruck eines Admins |
 | Briefkasten (Subdomain der Praxis) | Fragebogen verschlüsselt (Schlüssel nur im Link hinter „#“, dazu das Geburtsdatum, wenn die Praxis es kennt), feste Links lesbar; zurück nur Geheimtext | Modul Fragebogen; der Server holt selbst ab |
 | WordPress der Praxis | Mitteilungen und Öffnungszeiten (HMAC-signiert); zurück nur Geheimtext der Online-Anfragen | Modul Homepage |
+| Adresssuche Photon (komoot, photon.komoot.io) | Straße, Hausnummer, PLZ und Ort einer Anschrift, kein Name und kein Hinweis auf die Praxis; dazu einmal die Anschrift der Praxis | Entfernung und Wegegeldzone, wenn ein Admin sie einschaltet; je Anschrift einmal, sobald jemand sie ansieht |
 | SumUp | Betrag, Rechnungsnummer bzw. Referenz | Kasse, Kartenzahlung |
 | E-Mail-Server, SMS-Anbieter | Belege, Rechnungen (verschlüsselt), Einladungen, SMS-Texte | wenn eingetragen |
 | Eigenes SMS-Gerät mit SIM-Karte (Handy im Praxisnetz über http, nur private Adressen, oder USB-Stick am Server; der Huawei-Stick nur über seine eigene Netzwerkkarte, ohne Route ins Internet) | SMS-Texte und Nummern; Antworten von Patienten nur auf Wunsch | wenn eingetragen; weiter über den Mobilfunkanbieter |

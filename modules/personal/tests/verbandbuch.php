@@ -19,7 +19,7 @@ V::$auf = static fn(string $t): string => $k->entschluesseln($t, 'verbandbuch');
 $um = static function (string $t): void { Zeiten::$jetzt = (int)strtotime($t); };
 $um('2026-12-23 11:00');
 $pdo = Speicher::pdo();
-check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 26, 'Schema 26');
+check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 27, 'Schema 27');
 $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 $anna = ['login' => 'anna', 'name' => 'Anna Muster'];
 $ben = ['login' => 'ben', 'name' => 'Ben Beispiel'];

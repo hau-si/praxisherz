@@ -5,7 +5,8 @@ gruppe: Technik
 reihe: 200
 suche: ki-server ki server rechner grafikkarte nvidia rtx gpu grafikspeicher 12 gb 16 gb 24 gb ollama whisper gemma modell lokale ki eigene ki anleitung einrichten installieren spracherkennung
 programm: /verwaltung/verbindungen?v=ki
-symbol: server
+symbol: geraet
+aufgaben: nein
 stand: 24.12.2026
 ---
 Diese Anleitung richtet einen Rechner mit Grafikkarte ein, der für Praxisherz Texte zusammenfasst und Aufnahmen in Text umwandelt. Alles bleibt im Haus. Sie brauchen keine Programmierkenntnisse: Jeder Schritt besteht aus Befehlen zum Kopieren und einem Satz, woran Sie erkennen, dass er geklappt hat.

@@ -952,7 +952,7 @@ auf `%PDF-`), zuletzt `bewerbung/<16 Hex>.json` (höchstens 64 KB), für Stellen
 Bei Stellen fehlen die Felder der Lehrpraxis und nicht Ausgefülltes; Personal legt `fach`, `monate`, `ab`, `umfang`, `ziele` in `bewerbungen.angaben` ab und schlägt ein Datum in `ab` beim
 Einstellen als Eintritt vor. Personal prüft jeden Wert, übernimmt jede Kennung nur einmal und löscht die Dateien. Lehrbewerbungen
 werden eine Person der Lehrpraxis mit den Wochen als Anfrage; nicht mehr freie Wochen stehen in der Notiz (jede Woche einzeln geprüft), bei ausgeschaltetem Lehrplatz alle.
-Unbestätigte Anfragen der Homepage nehmen keine freie Woche weg. Ohne Zusage löscht Personal sie nach sechs Monaten (abgesagt, im Archiv oder Wunsch verstrichen), nie bearbeitete ohne Zeitraum nach einem Jahr. Danach geht auf Wunsch die Eingangsbestätigung hinaus.
+Unbestätigte Anfragen der Homepage nehmen keine freie Woche weg. Ohne Zusage löscht Personal sie nach sechs Monaten (abgesagt, im Archiv oder Wunsch verstrichen), nie bearbeitete ohne Zeitraum nach einem Jahr (gleich bei Anmeldungen aus dem Fragebogen); nach einer Zusage zehn Jahre nach dem Ende des Praktikums. Nach der Übernahme geht auf Wunsch die Eingangsbestätigung hinaus.
 
 **Keine Internetadressen, Verdacht.** In keinem Textfeld sind Internetadressen erlaubt (auch E-Mail-Adressen nur im E-Mail-Feld). Das Formular meldet es am
 Feld. Weil sich das im Browser umgehen lässt, prüft Personal nach dem Entschlüsseln noch einmal; Homepage verwirft deswegen nichts, sondern gibt die
@@ -1941,6 +1941,30 @@ prüft jede Angabe und speichert nichts.
   `{"name", "login", "art": "mfa", "tag": "2027-02-08", "von": 450, "bis": 780, "platz": "Empfang"}` (Minuten seit Mitternacht).
 - `mindest` (darf fehlen): Mindestbesetzung `[{"art": "mfa", "name": "MFA", "zahl": 2}]`, `art` leer = alle zusammen.
 - Höchstens 512 KB und 3000 Zeilen je Ebene; ungültige Zeilen fallen weg, ein anderes `format` wird nicht gelesen.
+
+## Qualifikationen für Hausbesuche (Personal → Basis)
+
+NäPa, VERAH, Palliativmedizin und Geriatrie trägt die Praxisleitung in der Personalakte ein (Team → Akte → Stammdaten → Qualifikationen, Recht `akte`). Das Modul Personal schreibt
+sie als `qualifikationen.json` in seinen Ordner der Verbindung `arbeitsplatz` (`/var/spool/praxisherz/arbeitsplatz/personal`, Datei 0660, über eine Zwischendatei); die Basis liest nur
+und prüft jede Angabe. Nie Name, Personalnummer, Fortbildungen oder anderes aus der Akte:
+
+```json
+{"format": 1, "stand": "2027-02-01T09:15:00", "personen": [
+  {"login": "carla", "art": "mfa", "naepa": "2024-02-01", "verah": "2023-03-01", "tele": "", "geri": false, "palli_zusatz": false, "palli_kvb": "", "kurs40": false}]}
+```
+
+- Nur aktive Akten (bis einschließlich Austrittstag) mit Konto und mindestens einer Angabe. `personen` leer heißt: Das Modul ist da, niemand hat etwas eingetragen. Fehlt die Datei, gibt
+  es das Modul nicht (beim Entfernen löscht es sie). Zusätzlich nur lesen, solange das Modul installiert ist:
+  Eine Seite, die während des Entfernens offen ist, kann die Datei noch einmal schreiben.
+- `art`: `mfa`, `azubi`, `arzt` oder `sonst` (Beschäftigung in der Akte). Angaben, die nicht dazu passen, sind leer: `naepa`, `verah`, `tele` nur bei `mfa` und `sonst`, die übrigen nur bei
+  `arzt`; `azubi` steht deshalb nie darin.
+- `naepa` = Genehmigung der KVB, `verah` = VERAH seit, `tele` = Telemedizin gemeldet, `palli_kvb` = Genehmigung der KVB nach Anlage 30: Datum `JJJJ-MM-TT` oder leer, nie in der Zukunft.
+  `geri` = Qualifikation Geriatrie gemeldet (HZV), `palli_zusatz` = Zusatzbezeichnung, `kurs40` = 40-Stunden-Kurs (HZV): `true` oder `false`. Bedeutung wie `Besuchsdaten::PERSON` der Basis.
+- `stand` = letzte Änderung einer Angabe. Geschrieben wird sofort bei Änderung von Angaben, Beschäftigung, Konto oder Austritt und beim Löschen der Akte, dazu einmal am Tag geprüft
+  (die Zeit der Datei zeigt es).
+- Basis (`core/php/Qualifikationen.php`): Solange es die Datei gibt, gelten nur die Akten. Die Angaben am Benutzerkonto sind dann nur Anzeige mit Link in die Akte
+  (`/personal/team?konto=<Anmeldename>`); von Hand bleibt dort die Rolle für „Besucht von“, soweit die Akte ihr nicht widerspricht. Wer ausgeschieden ist, steht nicht mehr in der Datei; ist sie
+  seit 14 Tagen nicht geprüft, gilt keine Angabe daraus. Ohne das Modul gelten wieder die Angaben am Benutzerkonto.
 
 ## Terminzeiten (Kalender → Basis)
 

@@ -13,7 +13,7 @@ final class Request {
         public readonly array $cookies = [],
         public readonly array $headers = [],
         public readonly string $remote = '',
-        public readonly string $body = '',             // nur für JSON-Schnittstellen (/agent/…, /arbeitsplatz/akte, /patienten/karte, /patienten/suche, /notruf, /starter-notruf, höchstens 64 KB) und das Einlesen der Patientenliste
+        public readonly string $body = '',             // nur für JSON-Schnittstellen (/agent/…, /arbeitsplatz/akte, /patienten/karte, /patienten/suche, /notruf, /starter-notruf, höchstens 64 KB), /unterwegs/api/… (900 KB) und das Einlesen der Patientenliste
         // Zertifikat, das ein Agent am Zertifikats-Port vorgelegt hat (nginx $ssl_client_escaped_cert, URL-kodiertes PEM).
         // null = Anfrage kam nicht über diesen Port; '' = dort ohne Zertifikat. Ein Browser kann den Wert nicht setzen (kein HTTP_-Kopf).
         public readonly ?string $agentZert = null,
@@ -25,6 +25,8 @@ final class Request {
         $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
         $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
         $body = $method === 'POST' && (str_starts_with($path, '/agent/') || in_array($path, ['/arbeitsplatz/akte', '/patienten/karte', '/patienten/suche', '/notruf', '/starter-notruf', '/starter-arbeitsplatz'], true)) ? (string)file_get_contents('php://input', false, null, 0, 65536) : '';
+        // „Unterwegs“ (Hausbesuche am Handy): Umschläge aller Besuche auf einmal
+        if ($method === 'POST' && str_starts_with($path, '/unterwegs/api/')) $body = (string)file_get_contents('php://input', false, null, 0, Unterwegs::KOERPER_MAX + 1);
         // Liste aus T2med fürs Verzeichnis und den Recall: roh in Teilen (Verzeichnis::TEIL_MAX), nur diese Pfade
         if ($method === 'POST' && in_array($path, ['/verwaltung/patienten/einlesen', '/verwaltung/patienten/privat', '/verwaltung/patienten/hzv', '/verwaltung/recall/einlesen'], true)) $body = (string)file_get_contents('php://input', false, null, 0, Verzeichnis::TEIL_MAX + 1);
         return new self($method, $path === '' ? '/' : $path,

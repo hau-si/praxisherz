@@ -1,0 +1,9 @@
+[Unit]
+Description=Praxisherz Entfernung: nachholen, was die Adresssuche nicht beantwortet hat
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target

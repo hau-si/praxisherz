@@ -1,14 +1,18 @@
 """Bilder der Hilfe (core/public/assets/hilfe/*.png) aus der Testumgebung mit erfundenen Daten, die wichtige Stelle orange umrandet.
 
 Aufruf: python3 scripts/hilfe-bilder.py [Name …]   (braucht PHP, Playwright für Python mit Chrome/Chromium und pngquant)
-Neues Bild: Seite in scripts/hilfe-bilder.php erzeugen, hier Ausschnitt und Markierung eintragen, in core/hilfe/<name>.md einbinden.
+Neues Bild einer Seite der Basis: Seite in scripts/hilfe-bilder.php erzeugen, in BILDER Ausschnitt und Markierung eintragen, in core/hilfe/<name>.md einbinden.
+Neues Bild aus einem Modul: in MODULE eintragen; die Seite kommt aus der Vorschau mit erfundenen Daten (scripts/modul-vorschau).
 """
+import contextlib
 import os
 import pathlib
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 from playwright.sync_api import sync_playwright
 
@@ -28,6 +32,15 @@ BILDER = {
     'netzwerkspeicher': ('#ziel-neu', ['button:has-text("Ziel speichern")'], {'select[name=art]': 'smb', 'input[name=id]': 'nas-sicherung', 'input[name=name]': 'NAS im Büro', 'input[name=host]': '192.0.2.20',
                                                                              'input[name=freigabe]': 'praxis', 'input[name=benutzer]': 'praxisherz'}),
     'sicherung': ('#ziel', ['select[name=id]', 'button:has-text("Sicherung einrichten")'], {}),
+    'sicherung-zurueck': ('#wiederherstellen', ['#wiederherstellen tr:nth-child(2) select', '#wiederherstellen tr:nth-child(2) button.danger'], {}),
+    'verbindungen-mail': ('details:has(> summary:has-text("E-Mail-Adresse hinzufügen"))', ['details:has(> summary:has-text("E-Mail-Adresse hinzufügen")) button:has-text("Speichern und prüfen")'],
+                          {'details:has(> summary:has-text("E-Mail-Adresse hinzufügen")) input[name=adresse]': 'praxis@example.org'}),
+    'benutzer-konto': ('main', ['main input[readonly], main code', 'main .rollen'], {}),
+    'zeiten-urlaub': ('main section.card:has(input[name=von])', ['input[name=von]', 'input[name=bis]', '.zt-vzeile select'], {'input[name=von]': '2027-02-08', 'input[name=bis]': '2027-02-12', 'input[name=titel]': 'Winterurlaub'}),
+}
+# Name: (Adresse in der Modul-Vorschau, Ausschnitt, [Markierungen], Felder), z. B.
+# 'dokumente-akte': ('/dokumente/', 'main', ['button:has-text("In die Akte")'], {}),
+MODULE = {
 }
 # Wie im Browser nach der Wahl „SMB“ bzw. „.fritz.box“ (die Skripte der Seite fehlen hier); Hinweise, die nicht zum gezeigten Schritt gehören, stören nur.
 VORHER = """() => { document.querySelectorAll('[data-nur=sftp]').forEach(e => e.hidden = true);
@@ -47,19 +60,48 @@ def chrome():
     return None
 
 
+@contextlib.contextmanager
+def vorschau(ordner):
+    """Modul-Vorschau auf einem freien Port, mit eigenen Daten; liefert ihre Adresse."""
+    umgebung = os.environ | {'VORSCHAU_DATEN': os.path.join(ordner, 'vorschau')}
+    os.makedirs(umgebung['VORSCHAU_DATEN'], exist_ok=True)
+    subprocess.run(['php', str(WURZEL / 'scripts/modul-vorschau/init.php')], check=True, stdout=subprocess.DEVNULL, env=umgebung)
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    server = subprocess.Popen(['php', '-d', 'date.timezone=Europe/Berlin', '-S', f'127.0.0.1:{port}', str(WURZEL / 'scripts/modul-vorschau/router.php')], cwd=WURZEL, env=umgebung,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            with contextlib.suppress(OSError), socket.create_connection(('127.0.0.1', port), 1):
+                break
+            time.sleep(0.1)
+        yield f'http://127.0.0.1:{port}'
+    finally:
+        server.terminate()
+        server.wait()
+
+
 def main():
-    namen = sys.argv[1:] or list(BILDER)
-    unbekannt = [n for n in namen if n not in BILDER]
+    namen = sys.argv[1:] or [*BILDER, *MODULE]
+    unbekannt = [n for n in namen if n not in BILDER and n not in MODULE]
     if unbekannt:
         sys.exit('Unbekannt: ' + ', '.join(unbekannt))
     ZIEL.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='hilfe-bilder-') as ordner, sync_playwright() as p:
-        subprocess.run(['php', str(WURZEL / 'scripts/hilfe-bilder.php'), ordner], check=True, stdout=subprocess.DEVNULL)
-        browser = p.chromium.launch(executable_path=chrome(), args=['--no-sandbox'])
+    with tempfile.TemporaryDirectory(prefix='hilfe-bilder-') as ordner, contextlib.ExitStack() as laufend, sync_playwright() as p:
+        if any(n in BILDER for n in namen):
+            subprocess.run(['php', str(WURZEL / 'scripts/hilfe-bilder.php'), ordner], check=True, stdout=subprocess.DEVNULL)
+        server = laufend.enter_context(vorschau(ordner)) if any(n in MODULE for n in namen) else ''
+        browser = p.chromium.launch(executable_path=chrome(), args=['--no-sandbox', '--no-proxy-server'], env=os.environ | {'LANG': 'de_DE.UTF-8', 'LANGUAGE': 'de'})   # sonst zeigen Datumsfelder MM/TT/JJJJ
         seite = browser.new_page(viewport={'width': 1180, 'height': 1000}, locale='de-DE')
         for name in namen:
-            bereich, marken, felder = BILDER[name]
-            seite.goto(pathlib.Path(ordner, name + '.html').as_uri())
+            if name in MODULE:
+                adresse, bereich, marken, felder = MODULE[name]
+                seite.goto(server + adresse)
+                seite.wait_for_load_state('networkidle')
+            else:
+                bereich, marken, felder = BILDER[name]
+                seite.goto(pathlib.Path(ordner, name + '.html').as_uri())
             for feld, text in felder.items():
                 e = seite.locator(feld).first
                 if feld.startswith('select'):

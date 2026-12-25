@@ -1,0 +1,12 @@
+#!/usr/bin/python3 -IB
+"""Praxisherz: Lage von Anschriften für Luftlinie und Wegegeldzone erfragen (ph-core, gestartet von praxisherz-entfernung.path und .timer)."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from praxisherz import entfernung  # noqa: E402
+
+if __name__ == '__main__':
+    zahl, da = entfernung.lauf()
+    if zahl:
+        print(f'{zahl} Anschriften gefragt' + ('' if da else ', Adresssuche gerade nicht erreichbar'))

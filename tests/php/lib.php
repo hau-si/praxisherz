@@ -62,6 +62,7 @@ final class Env {
         \Praxisherz\Core\Verzeichnis::$ordner = $this->dir . '/patienten';
         \Praxisherz\Core\Verzeichnis::$meldungen = $this->dir . '/patienten-meldungen';
         \Praxisherz\Core\Verzeichnis::zuruecksetzen();
+        \Praxisherz\Core\Qualifikationen::$ordner = $this->dir . '/akten';
         file_put_contents($this->dir . '/secret.key', Secrets::generateKey());
         $this->config = Config::fromArray(['hostnames' => ['praxisherz.example.org', '192.0.2.5'], 'data_dir' => $this->dir, 'secret_key' => $this->dir . '/secret.key',
             'modules' => $this->dir . '/modules.json', 'practice' => 'Praxis Beispiel']);

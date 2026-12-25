@@ -1,6 +1,7 @@
 # Plan: Liste je Patient und Hausbesuche ohne Netz am iPhone
 
-Stand 24.12.2026. Noch nichts gebaut. Auslöser: Wünsche des Nutzers vom 24.12.2026 (offline am iPhone, Medikationsplan und
+Stand 24.12.2026; am 25.12.2026 ist Teil 1 von Abschnitt „ohne Netz“ gebaut (`/unterwegs/`, ab Werk aus, noch nicht an einem iPhone geprüft; Beschreibung in
+`docs/ARCHITEKTUR.md`). Der Rest ist Plan. Auslöser: Wünsche des Nutzers vom 24.12.2026 (offline am iPhone, Medikationsplan und
 letzte Impfungen fest dabei, Anliegen je Patient sammeln und dann abarbeiten).
 
 ## 1. Liste je Patient („für den nächsten Kontakt“)

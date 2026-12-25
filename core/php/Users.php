@@ -64,7 +64,7 @@ final class Users {
             throw new Problem('Es muss mindestens einen aktiven Basis-Admin geben.', 409);
         }
         $this->db->query('UPDATE users SET display=?, admin=?, active=?, updated_at=? WHERE id=?', [self::display($display), $admin ? 1 : 0, $active ? 1 : 0, time(), $id]);
-        if (!$active) $this->db->query('DELETE FROM sessions WHERE user_id=?', [$id]);
+        if (!$active) { $this->db->query('DELETE FROM sessions WHERE user_id=?', [$id]); Unterwegs::personSperren($this->db, $id); }
     }
 
     public function delete(int $id): void {
@@ -73,6 +73,8 @@ final class Users {
         $this->db->query('DELETE FROM users WHERE id=?', [$id]);
         $this->db->query('DELETE FROM settings WHERE key IN (?,?,?,?)', ['mail.adresse.' . $id, 'mail.offen.' . $id, 'handy.' . $id, 'farbe.' . $id]);
         ArztVertretung::kontoWeg($this->db, $id);
+        Besuchsdaten::kontoWeg($this->db, $id);
+        Unterwegs::personSperren($this->db, $id);
     }
 
     // ---- E-Mail-Adresse (für den Link „Passwort vergessen“) -------------------------------------------------------
@@ -169,6 +171,7 @@ final class Users {
         $user = $this->require($id);
         Passwords::check($password, $user['login'], PasswordPolicy::load($this->db));
         $this->db->query('UPDATE users SET password_hash=?, updated_at=? WHERE id=?', [Passwords::hash($password), time(), $id]);
+        Unterwegs::personSperren($this->db, $id);          // Handys mit Hausbesuchen: neu koppeln
     }
 
     public function verifyPassword(array $user, string $password): bool {
@@ -422,6 +425,7 @@ final class Users {
             $this->db->query('DELETE FROM recovery_codes WHERE user_id=?', [$id]);
             $this->db->query('DELETE FROM passkeys WHERE user_id=?', [$id]);
             $this->db->query('DELETE FROM sessions WHERE user_id=?', [$id]);
+            Unterwegs::personSperren($this->db, $id);
             // Hinterlegte T2med-Anmeldung hängt am alten Passwort: weg damit (T2medKarte)
             $this->db->query('DELETE FROM settings WHERE key IN (?,?)', ['t2med.anm.' . $id, 't2med.heute.' . $id]);
         });
