@@ -233,7 +233,7 @@ class Hausbesuche(unittest.TestCase):
             self.bild(pg, f'gebaut-erledigt-{art}')
 
     def test_ziffern(self):
-        self.basis(HB_ZIFFERN='1')
+        self.basis(HB_ZIFFERN='1', HB_MITTAG='1')
         nr = {n: self.wert(f"SELECT id FROM besuche WHERE rid = {self.rid[n]} AND stand = 'offen'")[0] for n in ('erika', 'udo', 'max', 'ina', 'ohne')}
         pg = self.seite(f"{SEITE}?id={nr['erika']}")                              # ausgeschaltet geliefert: nichts davon
         self.assertEqual(pg.locator('.zf').count() + pg.locator('a[href*="ansicht=ziffern"]').count(), 0)
