@@ -14,7 +14,7 @@ final class Handyberichte {
     public const WUNSCH_MAX = 120;
     public const WUENSCHE_MAX = 10;
     /** Zum Antippen am Handy, unter „Für die Anmeldung“. */
-    public const WUNSCHARTEN = ['Labor', 'Verordnung', 'Überweisung'];
+    public const WUNSCHARTEN = ['Rezept', 'Labor', 'Verordnung', 'Überweisung'];
     /** Werte: Feld => [Name, Einheit]; die Einheit des Blutzuckers kommt vom Handy mit (Einstellung der Praxis beim Laden). */
     public const WERTE = ['rr' => ['RR', 'mmHg'], 'puls' => ['Puls', '/min'], 'spo2' => ['SpO2', '%'], 'temp' => ['Temperatur', '°C'], 'bz' => ['Blutzucker', '']];
     private const TEXTE = ['anamnese' => 'Anamnese', 'befund' => 'Befund', 'therapie' => 'Therapie', 'notiz' => 'Notiz'];
@@ -212,6 +212,16 @@ final class Handyberichte {
     // ---- In der Praxis --------------------------------------------------------------------------------------------------------
 
     private function zeile(int $id): array { return $this->alle('SELECT * FROM berichte WHERE id = CAST(? AS INTEGER)', [$id])[0] ?? throw new \InvalidArgumentException('Diesen Bericht gibt es nicht mehr.'); }
+
+    /** Ein Bericht zum Übernehmen in die Dokumentation (Besuchsdoku::ausBericht). $n wie bei uebernehmen(). */
+    public function einer(int $id, int $n): array {
+        $r = $this->lesen($this->zeile($id));
+        if ($r['n'] !== $n) throw new \InvalidArgumentException('Vom Handy kam inzwischen ein Nachtrag. Bitte noch einmal ansehen.');
+        return $r;
+    }
+
+    /** Hat der Bericht etwas für die Dokumentation (Texte oder Werte)? */
+    public static function fuerDoku(array $m): bool { return array_filter(array_intersect_key($m, self::TEXTE), 'strlen') !== [] || ($m['werte'] ?? []) !== []; }
 
     /** „Übernommen“; $n = Stand, den die Seite gezeigt hat: Kam inzwischen ein Nachtrag, bleibt der Bericht offen. */
     public function uebernehmen(int $id, int $n, string $wer): void {

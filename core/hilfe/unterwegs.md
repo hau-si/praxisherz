@@ -65,7 +65,7 @@ Schreiben Sie eine Notiz. Schalten Sie den Flugmodus aus und tippen Sie auf [[Ab
 Tippen Sie auf den Namen. [[Anrufen]] und [[Karte]] stehen gleich dabei. Die Karte bekommt nur die Adresse, nie den Namen.
 
 #### Eintragen
-Schreiben Sie Notiz und Werte auf und haken Sie Erledigtes ab. Rezeptwünsche kommen in „Für die Anmeldung“. Gespeichert wird von selbst.
+Schreiben Sie Anamnese, Werte, Befund und Therapie auf und haken Sie Erledigtes ab. Ein Tipp auf einen Textbaustein schreibt seinen Text ins Feld. Rezeptwünsche kommen in „Für die Anmeldung“. Gespeichert wird von selbst.
 
 > Tipp: Diktieren Sie über die Tastatur, kann Ihre Sprache an Apple oder Google gehen. Tippen Sie Gesundheitliches lieber.
 
@@ -82,7 +82,7 @@ Tippen Sie auf [[Besuch erledigt]]. Mit [[Rückgängig]] nehmen Sie das zurück.
 > Danach: Oben steht „Alles in der Praxis“.
 
 #### Am PC übernehmen
-Ihre Einträge stehen unter **Praxis → Hausbesuche** bei „Vom Handy“. Mit [[Text kopieren]] kommen sie in die Akte. Klicken Sie danach auf [[Übernommen]].
+Ihre Einträge stehen unter **Praxis → Hausbesuche** bei „Vom Handy“. Klicken Sie auf [[In die Dokumentation]] und lesen Sie alles durch. Von dort geht es mit einem Klick [in die Akte](/hilfe/hausbesuche#dokumentieren).
 
 > Tipp: Hat in der Zwischenzeit jemand den Besuch geändert, geht nichts verloren. Praxisherz zeigt beides und schreibt es dazu.
 

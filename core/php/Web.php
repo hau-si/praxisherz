@@ -963,7 +963,12 @@ final class Web {
         $berichte = $h->berichte($this->users->secrets(), $this->listenBuch(false));
         if ($handy) $berichte->nachholen($handy->geladen(...));
         $seite->unterwegs = $us = new UnterwegsSeite($handy, $berichte, (string)$this->session['csrf'], $uid, $adm, Unterwegs::an($this->db), in_array(Unterwegs::RECHT, $this->users->basisRechte($uid), true));
+        $dokus = $h->dokus($this->users->secrets());
+        // In die Akte schreibt das Modul Telefon (Besuchsakte dort); ohne Modul oder Recht bleibt Kopieren
+        $aktenMarke = $tel !== null && ($tel['admin'] || in_array('vorgaenge', $tel['rights'], true)) ? self::moduleCsrf((string)$this->session['csrf'], self::TEL_MODUL) : '';
+        $seite->doku = $ds = new BesuchsdokuSeite($h, $dokus, (string)$this->session['csrf'], $aktenMarke, Unterwegs::einheit($this->db));
         $kopplung = '';
+        if ($get && $r->path === $p . '/druck' && ($dok = (int)$r->get('doku', 12)) > 0) return Response::html($ds->druck($dok, $this->config->practice));
         if ($get && $r->path === $p . '/druck') return Response::html($seite->druck($r->get('ansicht', 10), $this->config->practice));
         if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
@@ -977,6 +982,7 @@ final class Web {
             $still = $r->field('still', 1) === '1';          // im Hintergrund gespeichert bzw. sortiert (core.js): JSON statt Weiterleitung
             // Zurück zur Liste, mit „Rückgängig“ für genau diesen Schritt; in der Adresse stehen nur Kennung und Fassung
             $dann = fn(int $id, int $fassung, array $q = []): Response => Response::redirect($p . '?' . http_build_query($q + ($fassung > 0 ? ['rueck' => $id . '.' . $fassung] : [])));
+            $doku = fn(int $id): string => $p . ($id > 0 ? '?id=' . $id . (($h->besuch($id)['stand'] ?? '') === 'erledigt' ? '&ansicht=erledigt' : '') . '#doku' : '');
             try {
                 $schon = $aktion === 'erledigt' && ($h->besuch($id)['stand'] ?? '') === 'erledigt';          // Doppelklick oder zweites Gerät: nur Bescheid sagen
                 if (!$schon && in_array($aktion, ['speichern', 'erledigt', 'tag'], true) && isset($r->post['grund'])) $h->speichern($id, $r->post, is_array($r->post['vorher'] ?? null) ? $r->post['vorher'] : []);
@@ -1101,6 +1107,36 @@ final class Web {
                         $handy?->sperren($r->field('handy', 40), (string)$this->session['login'], $adm ? 0 : $uid);
                         $this->flash('Gesperrt. Gelöscht wird, sobald das Handy die Praxis erreicht.');
                         return Response::redirect($p . '?ansicht=handy');
+                    // -- Dokumentation; ins Protokoll kommt nur, dass etwas in die Akte ging --
+                    case 'doku-speichern': {
+                        $z = $dokus->speichern($id, $r->post, is_array($r->post['vorher'] ?? null) ? $r->post['vorher'] : [], $r->field('doku', 16), $wer, Unterwegs::einheit($this->db));
+                        if ($still) return Response::json(['ok' => true, 'doku' => $z['kennung'] ?? '', 'n' => $z['n'] ?? 0, 'vorher' => Besuchsdoku::flach($z['d'] ?? Besuchsdoku::leer())]);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($doku($id));
+                    }
+                    case 'doku-bereit': return Response::json($dokus->bereit($r->field('doku', 16), (int)$r->field('n', 9)));
+                    case 'doku-stand':
+                        $dokus->melden($r->field('doku', 16), $stand = $r->field('stand', 12), $r->field('text', 600), $wer);
+                        if ($stand === 'fertig') $this->audit->write((string)$this->session['login'], 'hausbesuch-akte', '');
+                        return $still ? Response::json(['ok' => true]) : Response::redirect($doku($id));
+                    case 'doku-hand':
+                        $dokus->vonHand($r->field('doku', 16), (int)$r->field('n', 9), $wer);
+                        $this->audit->write((string)$this->session['login'], 'hausbesuch-akte', 'von Hand');
+                        $this->flash('Vermerkt: Die Dokumentation steht in T2med.');
+                        return Response::redirect($doku($id));
+                    case 'doku-weg':
+                        $dokus->verwerfen($r->field('doku', 16), (int)$r->field('n', 9));
+                        $this->flash('Dokumentation verworfen.');
+                        return Response::redirect($doku($id));
+                    case 'doku-einst':
+                        $h->dokuEinstellen($r->post);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?ansicht=einstellungen#textbausteine');
+                    case 'bericht-doku':
+                        $dokus->ausBericht($berichte->einer((int)$r->field('bericht', 12), (int)$r->field('n', 9)), $wer);
+                        $berichte->uebernehmen((int)$r->field('bericht', 12), (int)$r->field('n', 9), $wer);
+                        $this->flash('In die Dokumentation übernommen. Bitte durchsehen.');
+                        return Response::redirect($doku($id));
                     case 'bericht-uebernommen':
                         $berichte->uebernehmen((int)$r->field('bericht', 12), (int)$r->field('n', 9), $wer);
                         $this->flash('Übernommen.');
@@ -1116,15 +1152,17 @@ final class Web {
                     default: throw new Problem('Unbekannte Aktion.', 400);
                 }
             } catch (\InvalidArgumentException $e) {
-                if ($still) return Response::json(['error' => $e->getMessage()] + ($aktion === 'ziffern' && $zf['an'] && $h->besuch($id) ? ['html' => $r->field('wo', 5) === 'tour' ? $ziffern()->tour() : $ziffern()->karte($id), 'offen' => $h->ziffernOffen()] : []), 422);          // Ziffern: gleich mit dem Stand von jetzt
+                if ($e instanceof DokuKonflikt) $ds->andere = $e->andere;
+                if ($aktion === 'doku-speichern' && !$still) $ds->eingabe = $r->post;
+                if ($still) return Response::json(['error' => $e->getMessage()] + ($e instanceof DokuKonflikt ? ['andere' => $e->andere, 'vorher' => $e->stand, 'doku' => $dokus->offen($id)['kennung'] ?? ''] : []) + ($aktion === 'ziffern' && $zf['an'] && $h->besuch($id) ? ['html' => $r->field('wo', 5) === 'tour' ? $ziffern()->tour() : $ziffern()->karte($id), 'offen' => $h->ziffernOffen()] : []), 422);          // Ziffern: gleich mit dem Stand von jetzt
                 $fehler = $e->getMessage();
                 $eingabe = array_filter($r->post, 'is_string');
-                if (in_array($aktion, ['einstellungen', 'entfernung'], true)) $ansicht = 'einstellungen';
+                if (in_array($aktion, ['einstellungen', 'entfernung', 'doku-einst'], true)) $ansicht = 'einstellungen';
                 $neu = $aktion === 'neu';
             }
         } else { $h->aufraeumen(orte: false); $handy?->aufraeumen(); }
         if ($ansicht === 'ziffern' && !$zf['an']) return Response::redirect($p . '?ansicht=einstellungen#ziffern-einst');          // aus der Suche, noch ausgeschaltet
-        if ($ansicht === 'einstellungen') $body = $seite->einstellungen($eingabe) . $us->einstellungen(Unterwegs::einheit($this->db)) . ZiffernSeite::einstellung($zf, (int)$this->session['user_admin'] === 1, (string)$this->session['csrf'], $seite->besucher[0]);
+        if ($ansicht === 'einstellungen') $body = $seite->einstellungen(($eingabe['aktion'] ?? '') === 'doku-einst' ? [] : $eingabe) . $ds->einstellung(($eingabe['aktion'] ?? '') === 'doku-einst' ? $eingabe : []) . $us->einstellungen(Unterwegs::einheit($this->db)) . ZiffernSeite::einstellung($zf, (int)$this->session['user_admin'] === 1, (string)$this->session['csrf'], $seite->besucher[0]);
         elseif ($ansicht === 'ziffern' && $seite->ziffern) $body = $seite->ziffern->tour();
         elseif ($ansicht === 'handy') $body = $us->handy($kopplung, $this->serverUrl(), $this->qr);
         elseif ($neu) {

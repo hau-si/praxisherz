@@ -49,6 +49,8 @@ Quelle: fhir.t2med.de, Funktionsumfang vom 28.10.2026 und Leitfaden 1.2 vom 29.1
 
 ## 4. Dokumentation beim Besuch (Wunsch des Nutzers vom 24.12.2026)
 
+**Gebaut:** Felder, Bausteine und Weg in die Akte am PC und in „Unterwegs“ (`Besuchsdoku`, `Besuchsakte` im Telefon). Offen: Mittel aus dem Medikationsplan antippen.
+
 - Felder: Anamnese, Werte (RR, Puls, SpO2, Temperatur, Blutzucker), Befund mit eigenen Bausteinen, Therapie. Bausteine nur auf Tippen,
   nie vorausgewählt. Werte ohne Bewertung (keine Ampel, kein Hinweis „zu hoch“).
 - Rückschrieb nach Bestätigung in der Praxis: Anamnese und Befund als Observation, Therapie als Procedure (dokumentiert), Werte als Text

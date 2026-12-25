@@ -108,7 +108,10 @@ final class UnterwegsSeite {
         $o .= ($b['frueher'] ? '<h3>Nachtrag</h3>' : '') . $this->teile($m);
         if ($b['wunsch'] === 'erledigt') $o .= '<p class="muted">Für die Anmeldung: erledigt ' . V::h(self::wann($b['wunsch_zeit']) . ' · ' . $b['wunsch_wer']) . '</p>';
         $knoepfe = ($kopie = Handyberichte::kopie($m)) !== '' ? '<button type="button" class="secondary" data-copy="' . V::h($kopie) . '">Text kopieren</button>' : '';
-        if ($b['stand'] !== 'uebernommen') $knoepfe .= $this->form('bericht-uebernommen', ['bericht' => $b['id'], 'n' => $b['n'], 'id' => $b['besuch']], '<button class="primary mit-icon">' . V::icon('haken') . 'Übernommen</button>');
+        $doku = $b['besuch'] > 0 && Handyberichte::fuerDoku($m);
+        $felder = ['bericht' => $b['id'], 'n' => $b['n'], 'id' => $b['besuch']];
+        if ($b['stand'] !== 'uebernommen' && $doku) $knoepfe = $this->form('bericht-doku', $felder, '<button class="primary mit-icon">' . V::icon('bearbeiten') . 'In die Dokumentation</button>') . $knoepfe . $this->form('bericht-uebernommen', $felder, '<button class="secondary">Nur abhaken</button>');
+        elseif ($b['stand'] !== 'uebernommen') $knoepfe .= $this->form('bericht-uebernommen', $felder, '<button class="primary mit-icon">' . V::icon('haken') . 'Übernommen</button>');
         else $o .= '<p class="muted">Übernommen ' . V::h(self::wann($b['geprueft_zeit']) . ($b['geprueft_wer'] !== '' ? ' · ' . $b['geprueft_wer'] : '')) . '</p>';
         foreach ($b['passende'] as $p) $knoepfe .= $this->form('bericht-zuordnen', ['bericht' => $b['id'], 'id' => $p['id']], '<button class="secondary">Zu: ' . V::h($p['text']) . '</button>');
         return $o . ($knoepfe !== '' ? '<div class="uw-knoepfe">' . $knoepfe . '</div>' : '');

@@ -239,12 +239,12 @@
 
   // ---- Eintragen --------------------------------------------------------------------------------------------------------------
 
-  const leer = () => ({ bericht: hex(zufall(16)), n: 0, zeit: 0, erledigt: 0, haken: [], notiz: '', werte: {}, wertezeit: 0, wunsch: '', arten: [] });
+  const leer = () => ({ bericht: hex(zufall(16)), n: 0, zeit: 0, erledigt: 0, haken: [], anamnese: '', befund: '', therapie: '', notiz: '', werte: {}, wertezeit: 0, wunsch: '', arten: [] });
   const eintrag = (id) => { if (!eintraege.has(id)) eintraege.set(id, leer()); return eintraege.get(id); };
   const zeilen = (t) => t.split('\n').map((x) => x.trim()).filter(Boolean);
 
   const mappe = (b, e) => ({
-    besuch: { id: b.id, rid: b.rid, fassung: b.fassung, name: b.name, geb: b.geb }, tour: kopf.tour.id, zeit: e.zeit, erledigt: e.erledigt, haken: e.haken, notiz: e.notiz,
+    besuch: { id: b.id, rid: b.rid, fassung: b.fassung, name: b.name, geb: b.geb }, tour: kopf.tour.id, zeit: e.zeit, erledigt: e.erledigt, haken: e.haken, anamnese: e.anamnese, befund: e.befund, therapie: e.therapie, notiz: e.notiz,
     werte: { ...e.werte, einheit: kopf.tour.einheit, zeit: e.wertezeit }, wunsch: { zeilen: zeilen(e.wunsch), arten: e.arten },
   });
 
@@ -342,7 +342,7 @@
     if (!r.ok) return r.error;
     if (!offen) return '';
     const seiner = kopf, roh = zufall(32), dek = await S.importKey('raw', roh, 'AES-GCM', false, ['encrypt', 'decrypt']);
-    kopf.tour = { ...r.tour, einheit: r.einheit, fertig: false };
+    kopf.tour = { ...r.tour, einheit: r.einheit, bausteine: r.bausteine || {}, fertig: false };
     delete kopf.grund;
     const d = await zu(offen.kek, { dek: b64(roh) }, ort0('dek')), k = structuredClone(kopf);
     const fertig = await Promise.all(r.besuche.map(async (b, i) => [b.id, { ...(await zu(dek, { ...b, folge: i }, ort('b', b.id))), id: b.id }]));
@@ -526,6 +526,19 @@
     const zaehler = el('small', {}), zaehlen = () => { zaehler.textContent = `${b.liste.filter((p) => eintraege.get(id)?.haken.includes(p.id)).length} von ${b.liste.length}`; };
     zaehlen();
     const text = (k, titel, eig, ...dazu) => el('section', { klasse: 'karte' }, el('h2', {}, titel), el('textarea', { name: k, form: 'eingaben', 'aria-label': titel, wert: da[k], onblur: jetztSichern, oninput: (x) => { e()[k] = x.target.value; merken(id); }, ...eig }), ...dazu);
+    /** Textbausteine der Praxis: ein Tipp hängt den Text an, der zweite nimmt ihn wieder heraus. Nie vorausgewählt. */
+    const bausteine = (k) => {
+      const l = kopf.tour.bausteine?.[k] || [];
+      return l.length ? el('div', { klasse: 'chips', role: 'group', 'aria-label': 'Textbausteine' }, l.map(([kurz, satz]) => knopf(kurz, 'chip', () => {
+        const f = app.querySelector(`textarea[name="${k}"]`), z = f.value === '' ? [] : f.value.split('\n'), i = z.indexOf(satz);
+        if (i >= 0) z.splice(i, 1); else z.push(satz);
+        const neu = z.join('\n');
+        if (neu.length > 2000) return meldung('Das Feld ist voll.');
+        f.value = neu; e()[k] = neu; merken(id);
+        if (i < 0 && /\s$/.test(satz)) { f.focus(); f.setSelectionRange(neu.length, neu.length); }
+        return undefined;
+      }))) : null;
+    };
     const platz = el('div', {});
     app.replaceChildren(el('header', { klasse: 'kopf besuchskopf' }, knopf([bild('zurueck'), 'Besuche'], 'link', () => { jetztSichern(); history.back(); }), el('span', { klasse: 'stand', 'data-stand': true })),
       el('main', { klasse: 'mit-leiste' }, el('h1', {}, b.name), el('p', { klasse: 'leise' }, wo(b)),
@@ -538,9 +551,12 @@
           const h = e(); h.haken = h.haken.filter((y) => y !== p.id); if (x.target.checked) h.haken.push(p.id);
           zaehlen(); geaendert.add(id); letzteAenderung = Date.now(); jetztSichern();
         } }), el('span', {}, p.text, p.woher ? el('small', {}, p.woher) : null)))))) : null,
-        text('notiz', 'Notiz vom Besuch', { rows: 5, maxlength: 2000 }),
+        text('anamnese', 'Anamnese', { rows: 2, maxlength: 2000 }, bausteine('anamnese')),
         werteKarte(b),
-        text('wunsch', 'Für die Anmeldung', { rows: 3, maxlength: 1200, placeholder: 'z. B. Rezeptwunsch, je Zeile einer' }, el('div', { klasse: 'chips' }, ['Labor', 'Verordnung', 'Überweisung'].map((a) => knopf(a, 'chip', (x) => {
+        text('befund', 'Befund', { rows: 3, maxlength: 2000 }, bausteine('befund')),
+        text('therapie', 'Therapie', { rows: 2, maxlength: 2000 }, bausteine('therapie')),
+        text('notiz', 'Notiz', { rows: 2, maxlength: 2000 }),
+        text('wunsch', 'Für die Anmeldung', { rows: 3, maxlength: 1200, placeholder: 'z. B. Rezeptwunsch, je Zeile einer' }, el('div', { klasse: 'chips' }, ['Rezept', 'Labor', 'Verordnung', 'Überweisung'].map((a) => knopf(a, 'chip', (x) => {
           const h = e(), an = !h.arten.includes(a); h.arten = an ? [...h.arten, a] : h.arten.filter((y) => y !== a);
           x.currentTarget.setAttribute('aria-pressed', String(an)); geaendert.add(id); letzteAenderung = Date.now(); jetztSichern();
         }, { 'aria-pressed': String(da.arten.includes(a)) })))),

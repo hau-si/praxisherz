@@ -5485,6 +5485,130 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     window.addEventListener('beforeunload', function (e) { if (bild() !== zuletzt && !form.phWeg) { e.preventDefault(); e.returnValue = ''; } });
     form.addEventListener('submit', function () { form.phWeg = true; });
   })();
+  // Dokumentation am Besuch: speichert beim Tippen, Textbausteine zum Antippen, „In die Akte schreiben“ über das Modul Telefon.
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-hb-baustein]') : null, f = b && document.getElementById(b.getAttribute('data-hb-baustein'));
+    if (!f) return;
+    // Steht der Baustein schon als eigene Zeile da, nimmt der zweite Tipp ihn wieder heraus
+    var t = b.getAttribute('data-text'), zeilen = f.value === '' ? [] : f.value.split('\n'), i = zeilen.indexOf(t);
+    if (i >= 0) zeilen.splice(i, 1); else zeilen.push(t);
+    var neu = zeilen.join('\n');
+    if (f.maxLength > 0 && neu.length > f.maxLength) return;
+    f.value = neu; f.dispatchEvent(new Event('input', { bubbles: true }));
+    if (i < 0 && /\s$/.test(t)) { f.focus(); f.setSelectionRange(neu.length, neu.length); }          // „Wunde: “ – gleich weiterschreiben
+  });
+  /** Aktion der Seite Hausbesuche im Hintergrund; wirft mit verständlichem Text. */
+  var basis = function (felder) {
+    return fetch('/verwaltung/hausbesuche', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(Object.assign({ still: '1' }, felder)) }).catch(function () { throw new Error('Keine Verbindung zu Praxisherz. Ihr Text steht noch hier.'); }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (r.ok && !j.error) return j; var f = new Error(j.error || 'Nicht gespeichert (HTTP ' + r.status + ').'); f.antwort = j; throw f; });
+    });
+  };
+  var telefon = function (marke, koerper) {
+    return fetch('/telefon/besuch-akte', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': marke }, body: JSON.stringify(koerper) }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (r.ok && j.stand) return j; var f = new Error(j.error || 'Das Modul Telefon antwortet nicht (HTTP ' + r.status + ').'); f.abgelehnt = r.status >= 400 && r.status < 500; throw f; });
+    });
+  };
+  /** Ergebnis des Moduls in der Dokumentation festhalten und die Seite neu zeigen. */
+  var vermerken = function (csrf, id, kennung, j) {
+    return basis({ csrf: csrf, id: id, aktion: 'doku-stand', doku: kennung, stand: j.stand, text: j.text || '' }).then(function (f) { if (f.abgelehnt) return vermerken(csrf, id, paket.kennung, { stand: 'offen', text: f.message }); location.hash = 'doku'; location.reload(); return null; });
+  };
+  document.querySelectorAll('form[data-hb-doku]').forEach(function (form) {
+    var stand = form.querySelector('[data-hb-stand]'), uhr = 0, lauf = null, konflikte = {}, schlecht = false;
+    var wert = function (n) { return form.elements[n] ? form.elements[n].value : ''; }, felder = Array.prototype.filter.call(form.elements, function (f) { return /^(anamnese|befund|therapie|notiz|rr|puls|spo2|temp|bz)$/.test(f.name); });
+    var bild = function () { return JSON.stringify(felder.map(function (f) { return f.name in konflikte ? null : f.value; })); }, zuletzt = bild(), vorher = {};
+    // Nach einem Fehler der Seite stehen Eingaben da, die noch nicht gespeichert sind
+    felder.forEach(function (f) { vorher[f.name] = wert('vorher[' + f.name + ']'); if (f.value !== vorher[f.name]) zuletzt = ''; });
+    var sagen = function (t, rot) { stand.textContent = t; schlecht = !!rot; stand.classList.toggle('schlecht', schlecht); };
+    var daten = function () {
+      var d = { csrf: wert('csrf'), id: wert('id'), aktion: 'doku-speichern', doku: wert('doku') };
+      felder.forEach(function (f) { if (!(f.name in konflikte)) { d[f.name] = f.value; d['vorher[' + f.name + ']'] = vorher[f.name]; } });
+      return d;
+    };
+    var uebernehmen = function (j) {
+      Object.keys(j.vorher || {}).forEach(function (k) { if (!(k in konflikte)) vorher[k] = j.vorher[k]; });
+      if ('doku' in j) form.elements.doku.value = j.doku;
+      if ('n' in j) form.elements.n.value = j.n;
+    };
+    /** Zwei haben dasselbe Feld geändert: beide Fassungen zeigen, eine Person entscheidet. Bis dahin wird dieses Feld nicht gespeichert. */
+    var fragen = function (name, anderer) {
+      var feld = form.elements[name], platz = feld.closest('[data-hb-dokufeld]') || feld.parentNode, alt = form.querySelector('[data-hb-konflikt="' + name + '"]');
+      if (alt) alt.remove();
+      konflikte[name] = anderer;
+      var box = document.createElement('div'), p = document.createElement('p'), t = document.createElement('p'), k = document.createElement('div');
+      box.className = 'hb-frage'; box.setAttribute('role', 'group'); box.setAttribute('data-hb-konflikt', name); box.setAttribute('aria-label', 'Zwei haben hier etwas geändert');
+      p.textContent = 'Jemand hat hier inzwischen etwas anderes gespeichert:'; t.className = 'hb-text'; t.textContent = anderer === '' ? '(leer)' : anderer; k.className = 'uw-knoepfe';
+      var knopf = function (text, neu) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'secondary'; b.textContent = text;
+        b.addEventListener('click', function () { delete konflikte[name]; vorher[name] = anderer; box.remove(); feld.value = neu(); zuletzt = ''; sichern(); });
+        k.append(b);
+      };
+      if (feld.tagName === 'TEXTAREA' && anderer !== '') knopf('Beides behalten', function () { return anderer + '\n' + feld.value; });
+      knopf('Meinen Text nehmen', function () { return feld.value; });
+      knopf('Den anderen nehmen', function () { return anderer; });
+      box.append(p, t, k); platz.insertAdjacentElement(platz.tagName === 'LABEL' ? 'afterend' : 'beforeend', box);
+    };
+    var sichern = function () {
+      clearTimeout(uhr);
+      if (lauf) return lauf.then(sichern);
+      if (bild() === zuletzt) return Promise.resolve(!schlecht);
+      var jetzt = bild(); sagen('Wird gespeichert …');
+      lauf = basis(daten()).then(function (j) { uebernehmen(j); zuletzt = jetzt; sagen(j.doku ? 'Gespeichert' : ''); return true; }, function (f) {
+        var j = f.antwort || {};
+        if (j.andere) { Object.keys(j.andere).forEach(function (k) { fragen(k, j.andere[k]); }); uebernehmen(j); zuletzt = bild(); }
+        sagen(f.message, true); return false;
+      }).then(function (gut) { lauf = null; return gut; });
+      return lauf;
+    };
+    form.addEventListener('input', function () { clearTimeout(uhr); uhr = setTimeout(sichern, 1200); });
+    form.addEventListener('change', function () { clearTimeout(uhr); uhr = setTimeout(sichern, 150); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); zuletzt = Object.keys(konflikte).length ? zuletzt : ''; sichern(); });
+    // Weg von der Seite („Besuch erledigt“, anderer Patient): Rest noch mitgeben. Läuft gerade etwas, scheiterte es oder steht eine Frage da, fragt der Browser nach.
+    window.addEventListener('beforeunload', function (e) {
+      if (bild() === zuletzt && !lauf && !Object.keys(konflikte).length) return;
+      if (!lauf && !schlecht && !Object.keys(konflikte).length && navigator.sendBeacon && navigator.sendBeacon('/verwaltung/hausbesuche', new URLSearchParams(Object.assign({ still: '1' }, daten())))) { zuletzt = bild(); return; }
+      e.preventDefault(); e.returnValue = '';
+    });
+    var knopf = form.querySelector('button[data-hb-akte]');
+    if (knopf) knopf.addEventListener('click', function () {
+      if (knopf.disabled) return;
+      knopf.disabled = true;
+      var csrf = wert('csrf'), id = wert('id'), marke = knopf.getAttribute('data-hb-akte');
+      sichern().then(function (gut) {
+        if (!gut || Object.keys(konflikte).length) { knopf.disabled = false; return null; }
+        sagen('Wird in die Akte geschrieben …');
+        return basis({ csrf: csrf, id: id, aktion: 'doku-bereit', doku: wert('doku'), n: wert('n') }).then(function (paket) {
+          felder.forEach(function (f) { f.readOnly = true; });
+          // Bleibt die Antwort aus, ist die Dokumentation gesperrt: Beim Neuladen fragt die Seite das Modul, was daraus wurde
+          return telefon(marke, Object.assign({ befehl: 'schreiben' }, paket)).then(function (j) { return vermerken(csrf, id, paket.kennung, j); }, function () { location.hash = 'doku'; location.reload(); });
+        });
+      }).catch(function (f) { knopf.disabled = false; sagen(f.message, true); });
+    });
+  });
+  document.querySelectorAll('[data-hb-akte-stand]').forEach(function (box) {
+    var a = function (n) { return box.getAttribute(n); }, marke = a('data-modul'), war = a('data-hb-akte-stand'), stand = box.querySelector('[data-hb-stand]'), mal = 0;
+    if (!marke) return;
+    var sagen = function (f) { stand.textContent = f.message === 'Failed to fetch' ? 'Keine Verbindung. Bitte die Seite neu laden.' : f.message; stand.classList.add('schlecht'); };
+    var fragen = function () {
+      telefon(marke, { befehl: 'stand', kennung: a('data-doku') }).then(function (j) {
+        // „offen“ heißt hier: Das Modul hat nie etwas bekommen oder es ist sicher gescheitert
+        if (j.stand !== 'schreibt' && j.stand !== war) return vermerken(a('data-csrf'), a('data-id'), a('data-doku'), j);
+        if (++mal < 60) setTimeout(fragen, mal < 10 ? 3000 : 15000);
+        return null;
+      }).catch(sagen);
+    };
+    if (war !== 'unklar') fragen();
+    box.querySelectorAll('button[data-hb-akte-antwort]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        box.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+        var ja = b.getAttribute('data-hb-akte-antwort') === 'ja', csrf = a('data-csrf'), id = a('data-id'), kennung = a('data-doku');
+        telefon(marke, { befehl: ja ? 'ja' : 'nein', kennung: kennung }).then(function (j) {
+          if (ja || j.stand !== 'offen') return vermerken(csrf, id, kennung, j);
+          return basis({ csrf: csrf, id: id, aktion: 'doku-stand', doku: kennung, stand: 'offen', text: '' }).then(function () { return basis({ csrf: csrf, id: id, aktion: 'doku-bereit', doku: kennung, n: a('data-n') }); })
+            .then(function (paket) { return telefon(marke, Object.assign({ befehl: 'schreiben' }, paket)); }).then(function (k) { return vermerken(csrf, id, kennung, k); });
+        }).catch(function (f) { box.querySelectorAll('button').forEach(function (x) { x.disabled = false; }); sagen(f); });
+      });
+    });
+  });
   document.querySelectorAll('[data-hb-orte]').forEach(function (l) {
     if (['heute', 'woche'].indexOf(l.getAttribute('data-hb-orte')) < 0 || l.children.length < 2 || !PH.ziehen) return;
     Array.prototype.forEach.call(l.children, function (z) { z.querySelector('.hb-ortkopf').insertBefore(PH.griff('Ziehen oder Alt + Pfeil: Reihenfolge der Fahrt'), z.querySelector('.hb-ortkopf').firstChild); });

@@ -57,7 +57,7 @@ check($b['wohnt']['text'] !== '' && $b['rufe'][0]['nummer'] === '030 5550120' &&
 sleep(1);
 $h->reihenfolge([$g[1]['ort'], $g[0]['ort']]);
 check(array_column($h->uebersicht()['heute'], 'name') === ['Musterstadt', 'Seniorenheim Beispiel'], 'selbst sortiert gilt');
-check(Hausbesuche::stand($env->db) === ['heute' => 3, 'dringend' => 1, 'danach' => 0, 'handy' => 0], 'Zahlen: ' . json_encode(Hausbesuche::stand($env->db)));
+check(Hausbesuche::stand($env->db) === ['heute' => 3, 'dringend' => 1, 'danach' => 0, 'handy' => 0, 'akte' => 0], 'Zahlen: ' . json_encode(Hausbesuche::stand($env->db)));
 check(Hausbesuche::kartenAdresse("c/o Beispiel, Eva\nHauptstr. 5a\n12345 Musterstadt") === 'Hauptstr. 5a, 12345 Musterstadt' && Hausbesuche::kartenAdresse('Eva Beispiel') === '', 'an die Karte nur Straße und Ort');
 
 // ---- Tag, Formular, zwei Geräte ----
@@ -96,7 +96,7 @@ $h->danachErledigt($u, 'Carla');
 check($h->aufraeumen(time() + 89 * 86400) === 0 && $h->besuch($u) !== null && $h->aufraeumen(time() + 91 * 86400) === 1 && $h->besuch($u) === null, '90 Tage');
 $wirft(fn() => $h->einstellungenSpeichern(['behalten' => '3']), 'Tage');
 $h->einstellungenSpeichern(['mitnehmen' => "Lampe\nPflaster", 'danach' => 'Rezept', 'behalten' => '30']);
-check($h->einstellungen() === ['mitnehmen' => ['Lampe', 'Pflaster'], 'danach' => ['Rezept'], 'behalten' => 30], 'Einstellungen: ' . json_encode($h->einstellungen()));
+check(array_intersect_key($h->einstellungen(), ['mitnehmen' => 1, 'danach' => 1, 'behalten' => 1]) === ['mitnehmen' => ['Lampe', 'Pflaster'], 'danach' => ['Rezept'], 'behalten' => 30], 'Einstellungen: ' . json_encode($h->einstellungen()));
 
 // ---- Seite: Recht „core:hausbesuche“ (MFA vorgewählt), CSRF, alle Aktionen ----
 check(in_array('core:hausbesuche', (new Groups($env->db, $env->modules))->get('MFA')['rechte'], true), 'MFA mit dem Recht');
@@ -199,7 +199,7 @@ check(Hausbesuche::stand($env->db)['heute'] === $vorAll['heute'], 'einzeln gelö
 
 // ---- Alle Patienten gelöscht: kein Grund und keine Aufgabe bleibt zurück ----
 $adm->post('/verwaltung/patienten', ['aktion' => 'alle-loeschen', 'bestaetigung' => Praxisherz\Core\PatientenSeite::LOESCHEN_TEXT]);
-check($h->zahlen() === ['offen' => 0, 'erledigt' => 0] && Hausbesuche::stand($env->db) === ['heute' => 0, 'dringend' => 0, 'danach' => 0, 'handy' => 0], 'mit den Patienten gehen ihre Besuche');
+check($h->zahlen() === ['offen' => 0, 'erledigt' => 0] && Hausbesuche::stand($env->db) === ['heute' => 0, 'dringend' => 0, 'danach' => 0, 'handy' => 0, 'akte' => 0], 'mit den Patienten gehen ihre Besuche');
 // ---- Schließtage: „morgen“ und die Routine nie an Feiertag oder Praxisurlaub, mit und ohne eingetragene Sprechzeiten ----
 $env2 = new Env(); $z2 = new Zeiten($env2->db); $h2 = new Hausbesuche($env2->db, $z2, $env2->config->dataDir);
 $z2->feiertageSpeichern('BY', [], [], true, true);

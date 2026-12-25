@@ -2043,6 +2043,18 @@ prüft jede Angabe und speichert nichts.
   "MFA 1 von 2"}]` – nie Namen oder Gründe. Für Tage mit veröffentlichtem Dienstplan rechnet die Basis selbst aus `dienste` und `mindest`.
 - Höchstens 512 KB und 3000 Zeilen je Ebene; ungültige Zeilen fallen weg, ein anderes `format` wird nicht gelesen.
 
+## Dokumentation eines Hausbesuchs in die Akte (Basis → Telefon, im Browser)
+
+Die Seite Praxis → Hausbesuche (`core.js`, `data-hb-doku`) ruft `POST /telefon/besuch-akte` mit JSON und dem Kopf `X-Praxisherz-Csrf` des Moduls (Recht `vorgaenge`):
+
+- `{"befehl": "schreiben", "kennung": "<16 Hex>", "rid": 12, "geb": "1940-02-01", "zeit": 1798190000, "kopf": "Hausbesuch 24.12.2026 10:30", "texte": {"anamnese": "…", "befund": "…", "therapie": "…", "notiz": "…"}}`
+  – den Patienten liest das Modul mit `rid` selbst aus dem Verzeichnis und vergleicht `geb`. Anamnese und Befund gehen als Observation, Therapie als Procedure (Procedere, je höchstens 300 Zeichen,
+  sonst mehrere), Notiz als Freitext mit dem Kürzel „n“, alles in einer Transaktion; per GDT je Teil eine Zeile.
+- `{"befehl": "stand" | "ja" | "nein", "kennung": …}` – Stand abfragen bzw. „Steht der Eintrag in T2med?“ beantworten.
+- Antwort immer `{"stand": "fertig" | "unterwegs" | "schreibt" | "unklar" | "offen", "text": "…"}`; `offen` heißt: sicher nicht geschrieben, `text` nennt den Grund. HTTP 4xx mit `error` = nichts geschrieben.
+
+Dieselbe Kennung wird nie zweimal geschrieben. Die Seite meldet den Stand an die Basis (`doku-stand`); bleibt die Antwort aus, fragt sie beim nächsten Öffnen nach.
+
 ## Qualifikationen für Hausbesuche (Personal → Basis)
 
 NäPa, VERAH, Palliativmedizin und Geriatrie trägt die Praxisleitung in der Personalakte ein (Team → Akte → Stammdaten → Qualifikationen, Recht `akte`). Das Modul Personal schreibt

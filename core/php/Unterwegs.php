@@ -269,7 +269,7 @@ final class Unterwegs {
             $this->tun('INSERT INTO touren (id, geraet, besuche, geholt, ablauf) VALUES (?, ?, ?, ?, ?)', [$tour['id'], $g['id'], json_encode(array_column($o, 'id')), $tour['geholt'], $tour['ablauf']]);
         });
         $this->audit->write((string)$g['person']['login'], 'handy-tour-geholt', (string)count($o));
-        return self::antwort(['stand' => 'aktiv', 'tour' => $tour, 'einheit' => self::einheit($this->db), 'besuche' => $o]);
+        return self::antwort(['stand' => 'aktiv', 'tour' => $tour, 'einheit' => self::einheit($this->db), 'bausteine' => $h->bausteine(), 'besuche' => $o]);
     }
 
     /** Ein Besuch, so wie ihn das Handy bekommt: nur, was unterwegs gebraucht wird. Nie Patientennummer, Versicherung, E-Mail, Angehörige, frühere Besuche, Dokumente, palliativ, Diagnosen oder Ziffern. */

@@ -108,6 +108,96 @@ class Hausbesuche(unittest.TestCase):
         pg.locator('#danach li', has_text='Labor').wait_for(state='detached')
         self.assertEqual(self.wert("SELECT COUNT(*) FROM besuche WHERE danach_stand = 'offen'")[0], 0)
 
+    def test_dokumentation_bis_in_die_akte(self):
+        """Tippen und Bausteine speichern von selbst, zwei zugleich fragt nach, ein Klick schreibt, jeder Ausgang des Moduls kommt an. Das Modul Telefon ist nachgestellt."""
+        self.basis()
+        nr = self.wert(f"SELECT id FROM besuche WHERE rid = {self.rid['max']}")[0]
+        adresse = f'{SEITE}?id={nr}'
+        pg = self.seite(adresse)
+        doku = pg.locator('#doku')
+        self.assertEqual([doku.locator(f'[name={k}]').input_value() for k in ('anamnese', 'befund', 'therapie', 'rr')], [''] * 4)          # nichts vorausgewählt
+        doku.get_by_role('button', name='Herz', exact=True).click()
+        doku.get_by_role('button', name='Wunde', exact=True).click()
+        pg.keyboard.type('trocken')                                               # „Wunde: “ – gleich weiterschreiben
+        doku.locator('[name=rr]').fill('135/80')
+        doku.locator('[name=therapie]').fill('Medikation unverändert.')
+        stand = doku.locator('[data-hb-stand]')
+        stand.get_by_text('Gespeichert', exact=True).wait_for()
+        befund = 'Herz: rhythmisch, keine Geräusche.\nWunde: trocken'
+        # Zweite Person am zweiten Gerät ändert dasselbe Feld
+        zwei = self.seite(adresse)
+        self.assertEqual(zwei.locator('#doku [name=befund]').input_value(), befund)
+        zwei.locator('#doku [name=befund]').fill('Vom zweiten Platz')
+        zwei.locator('#doku [data-hb-stand]').get_by_text('Gespeichert', exact=True).wait_for()
+        doku.locator('[name=befund]').fill(befund + '\nBauch weich')
+        frage = doku.locator('[data-hb-konflikt=befund]')
+        frage.get_by_text('Vom zweiten Platz').wait_for()
+        frage.get_by_role('button', name='Beides behalten').click()
+        stand.get_by_text('Gespeichert', exact=True).wait_for()
+        pg.goto(self.url + adresse, wait_until='networkidle')
+        self.assertEqual(doku.locator('[name=befund]').input_value(), 'Vom zweiten Platz\n' + befund + '\nBauch weich')
+        if os.environ.get('HB_BILDER'):
+            doku.screenshot(path=os.environ['HB_BILDER'] + '/doku-1440.png')
+            schmal = self.seite(adresse, 390)
+            schmal.locator('#doku').screenshot(path=os.environ['HB_BILDER'] + '/doku-390.png')
+        # In die Akte: erst nicht erreichbar, dann unklar, „Nein, erneut schreiben“, dann fertig
+        antworten, bekommen = [], []
+
+        def modul(route):
+            bekommen.append(json.loads(route.request.post_data))
+            self.assertTrue(route.request.headers.get('x-praxisherz-csrf'))
+            route.fulfill(content_type='application/json', body=json.dumps(antworten.pop(0)))
+        pg.route('**/telefon/besuch-akte', modul)
+        antworten.append({'stand': 'offen', 'text': 'T2med ist nicht erreichbar.'})
+        doku.locator('[name=notiz]').fill('Tochter ruft an')                      # noch nicht gespeichert: geht trotzdem mit
+        doku.get_by_role('button', name='In die Akte schreiben').click()
+        doku.get_by_text('Noch nicht in der Akte. T2med ist nicht erreichbar.').wait_for()
+        paket = bekommen[0]
+        self.assertEqual((paket['befehl'], paket['rid'], paket['texte']['notiz']), ('schreiben', self.rid['max'], 'Tochter ruft an'))
+        self.assertTrue(paket['texte']['befund'].startswith('RR 135/80 mmHg\n'))
+        antworten.append({'stand': 'unklar', 'text': 'Bitte nachsehen.'})
+        doku.get_by_role('button', name='In die Akte schreiben').click()
+        doku.get_by_text('Steht der Eintrag in T2med?').wait_for()
+        self.assertEqual(doku.locator('textarea').count(), 0)                     # gesperrt, bis jemand nachgesehen hat
+        if os.environ.get('HB_BILDER'):
+            doku.screenshot(path=os.environ['HB_BILDER'] + '/doku-frage.png')
+        antworten.extend([{'stand': 'offen', 'text': ''}, {'stand': 'fertig', 'text': ''}])
+        doku.get_by_role('button', name='Nein, erneut schreiben').click()
+        doku.locator('.tag.ok', has_text='in der Akte').wait_for()
+        self.assertEqual([b['befehl'] for b in bekommen], ['schreiben', 'schreiben', 'nein', 'schreiben'])
+        self.assertEqual({b['kennung'] for b in bekommen}, {paket['kennung']})
+        # Antwort bleibt aus: Die Seite fragt nach dem Neuladen das Modul, nichts geht doppelt hinaus
+        doku.get_by_text('Nachtrag schreiben').click()
+        doku.locator('[name=notiz]').fill('Rezept liegt bereit')
+        stand.get_by_text('Gespeichert', exact=True).wait_for()
+        pg.unroute('**/telefon/besuch-akte')
+
+        def abbruch(route):
+            b = json.loads(route.request.post_data)
+            bekommen.append(b)
+            if b['befehl'] == 'schreiben':
+                route.abort()
+            else:
+                route.fulfill(content_type='application/json', body=json.dumps({'stand': 'fertig', 'text': ''}))
+        pg.route('**/telefon/besuch-akte', abbruch)
+        doku.get_by_role('button', name='In die Akte schreiben').click()
+        doku.locator('.tag.ok').nth(1).wait_for()
+        self.assertEqual([b['befehl'] for b in bekommen[4:]], ['schreiben', 'stand'])
+        self.assertEqual(self.wert("SELECT COUNT(*) FROM dokus WHERE stand = 'fertig'")[0], 2)
+        druck = self.seite(f'{SEITE}/druck?doku={nr}')
+        self.assertIn('Rezept liegt bereit', druck.inner_text('body'))
+
+    def test_dokumentation_geht_beim_weggehen_mit(self):
+        self.basis()
+        nr = self.wert(f"SELECT id FROM besuche WHERE rid = {self.rid['max']}")[0]
+        pg = self.seite(f'{SEITE}?id={nr}', 390)
+        pg.locator('#doku [name=anamnese]').fill('Noch nicht gespeichert')
+        pg.locator('.hb-rechts').get_by_role('button', name='Besuch erledigt').click()          # sofort, vor dem Speichern beim Tippen
+        pg.locator('.hb-rueck').wait_for()
+        pg.goto(self.url + SEITE, wait_until='networkidle')
+        pg.locator('#akte a', has_text='Mustermann').click()                      # „Noch nicht in der Akte“
+        self.assertEqual(pg.locator('#doku [name=anamnese]').input_value(), 'Noch nicht gespeichert')
+
     def test_karte_nur_adresse_nach_dem_tipp(self):
         self.basis()
         pg = self.seite(SEITE, 390, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15')

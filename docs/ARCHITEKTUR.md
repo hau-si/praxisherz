@@ -193,6 +193,12 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   Verzeichnis. Kein Modul liest die Datei: Der Knopf an der Patientenkarte schickt Grund und Vorgang an die Basis, an das Modul Aufgaben geht nur eine Zahl. In Adressen,
   Protokoll und auf der Startseite steht nie ein Name. „Karte öffnen“ gibt erst nach dem Tipp und nur die Adresse an den Kartendienst. Erledigtes löscht der Dienst
   `praxisherz-recall` einmal am Tag nach der eingestellten Frist (Vorgabe 90 Tage).
+- **Dokumentation der Hausbesuche** (`core/php/Besuchsdoku.php`, Seite `BesuchsdokuSeite.php`): Anamnese, Werte, Befund, Therapie und Notiz verschlüsselt in `hausbesuche.sqlite` (Fassung 6,
+  Tabelle `dokus`), je Besuch höchstens eine offene. Gespeichert wird je Feld gegen den Stand, den die Seite gezeigt hat; haben zwei dasselbe Feld geändert, entscheidet eine Person
+  (`DokuKonflikt`). In die Akte schreibt nach einem Klick das Modul Telefon (`Besuchsakte`, Format in `docs/MODUL-SCHNITTSTELLE.md`), weil die Seiten der Basis kein Netz haben. Ab dann ist sie
+  gesperrt (`schreibt | unterwegs | unklar`), bis feststeht, was daraus wurde; das Modul merkt sich je Kennung nur den Ausgang, nie Text oder Patient, und schreibt dieselbe nie zweimal. Fertige
+  löscht die Basis nach der Frist (Vorgabe 30 Tage); was noch nicht in der Akte steht, hält seinen Besuch und wird nie von selbst gelöscht, auch wenn der Patient aus dem Verzeichnis verschwindet.
+  Text geht nur vom Browser an das Modul, nie über einen Austauschordner. Protokoll und Startseite kennen nur Zahlen.
 - **Stammdaten für Hausbesuche** (`core/php/Besuchsdaten.php`): Wohnform, Stockwerk, Tür, Klingel und Hinweis zum Weg, HZV-Vertrag, Vertrag und Stationen eines Heims, Stockwerk eines Wohnbereichs. Sie stehen in
   `hausbesuche.sqlite`, nicht im Verzeichnis, das alle Module lesen. Pflegegrad, geriatrische Diagnose, palliativ und Assessment sind Gesundheitsangaben: Sie sieht und ändert nur, wer die Rechte „Patienten“ und
   „Hausbesuche“ hat; am Besuch selbst steht nur „palliativ“. Sie stehen nie in Verlauf, Protokoll, Nachrichten, Austauschdateien, Adressen, auf der Startseite oder der gedruckten Fahrtliste. Wird der Patient
