@@ -237,7 +237,7 @@ check(!Tagessperre::gilt('2027-01-15'), 'dann auch keine Sperre');
 
 // ---- Rechte
 $mfa = modul($dir, ['PRAXISHERZ_RECHTE' => 'kalender']);
-foreach (['alle-absagen', 'zeiten-speichern', 'art-speichern', 'aufbewahrung', 't2med-erledigt', 'anlass-loeschen'] as $x) check(scheitert(fn() => Aktionen::tun($mfa, ['aktion' => $x, 'tag' => $heute], 'carla', 'x'), InvalidArgumentException::class, $x) === 'Dafür fehlt das Recht.', "Recht für $x");
+foreach (['alle-absagen', 'zeiten-speichern', 'art-speichern', 'aufbewahrung', 't2med-gesperrt', 'zeitplan-speichern', 'zeitplan-loeschen', 'art-puffer', 'art-knapp', 'anlass-loeschen'] as $x) check(scheitert(fn() => Aktionen::tun($mfa, ['aktion' => $x, 'tag' => $heute], 'carla', 'x'), InvalidArgumentException::class, $x) === 'Dafür fehlt das Recht.', "Recht für $x");
 
 // ---- Stand der SMS und Hinweise: nur Zahlen
 $n = Nachricht::senden($k, $kid, 'neu', 'x');

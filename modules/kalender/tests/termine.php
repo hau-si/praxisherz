@@ -137,12 +137,12 @@ foreach ([['name' => 'X', 'dauer' => 7], ['name' => 'X', 'dauer' => 245], ['name
 check(!preg_match("/'akut'|\"akut\"|Akuttermin/", implode('', array_map(static fn(string $f): string => (string)preg_replace('#//.*|/\*.*?\*/#s', '', (string)file_get_contents($f)), array_filter(glob(dirname(__DIR__) . '/{src,lib,public}/*.php', GLOB_BRACE), static fn(string $f): bool => basename($f) !== 'Speicher.php')))), '„Akut“ fest im Programm');
 
 // ---- Puffer
-Terminarten::speichern($k, $gross, ['puffer_nach' => '10']);
+Terminarten::speichern($k, $gross, ['puffer_nach' => '10', 'takt' => '30']);
 check($uhren($gross, '2027-01-26') === ['10:00', '10:30', '11:00', '11:30'], 'Puffer: am leeren Tag alle Zeiten');
 $g2 = $neu('2027-01-26', '10:30', [], $gross);
 check($uhren($gross, '2027-01-26') === ['11:30'], '10 Minuten danach bleiben frei: ' . implode(' ', $uhren($gross, '2027-01-26')));
 Termine::absagen($k, $g2, 'x');
-Terminarten::speichern($k, $gross, ['puffer_nach' => '0']);
+Terminarten::speichern($k, $gross, ['puffer_nach' => '0', 'takt' => '']);
 
 // ---- Dauer geändert bei vorhandenen Terminen: Uhrzeit und Länge bleiben, Neues passt sich ein
 $t = $neu('2027-01-26', '10:15');

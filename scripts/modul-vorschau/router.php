@@ -125,8 +125,8 @@ if ($m[1] === 'telefon') {
     if (($_GET['als'] ?? '') === 'arzt') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'drbeispiel', 'PRAXISHERZ_NAME' => 'Dr.%20med.%20Erika%20Beispiel', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'ruecksprache'];
     if (($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'vorgaenge,patienten,waehlen'];
 }
-// Dokumente: zweiter Arzt, der heute fehlt und eine Vertretung hat („An Arzt“ zeigt das).
-if ($m[1] === 'dokumente') $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => true, 'r' => [], 'f' => 3],
+// Dokumente: zweiter Arzt, der heute fehlt und eine Vertretung hat („An Arzt“ zeigt das); im Kalender als Konto unter „Personen und Geräte“.
+if (in_array($m[1], ['dokumente', 'kalender'], true)) $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => true, 'r' => [], 'f' => 3],
     ['l' => 'drmuster', 'n' => 'Dr. med. Tom Muster', 'g' => ['Arzt'], 'a' => false, 'r' => ['vidieren'], 'f' => 6, 'v' => 'anna'], ['l' => 'carla', 'n' => 'Carla Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['eingang'], 'f' => 4]]));
 // Aufgaben (tasks): mit ?als=carla als MFA (abhaken und Gerätebuch pflegen), sonst als Admin des Moduls.
 if ($m[1] === 'tasks' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'abhaken,geraete,vorrat'];
@@ -160,6 +160,7 @@ putenv('PRAXISHERZ_AUSTAUSCH_SIGNATUR=' . $daten . '/austausch/fragebogen_signat
 putenv('PRAXISHERZ_SIGNATUR_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_signatur');
 putenv('PRAXISHERZ_TELEFON_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_telefon');   // Kurzfragebögen am Anliegen (tests/browser/test_kurzbogen.py legt den Ordner an)
 putenv('PRAXISHERZ_AUSTAUSCH_TELEFON=' . $daten . '/austausch/fragebogen_telefon');
+putenv('PRAXISHERZ_KALENDER_PERSONAL=' . $daten . '/austausch/kalender_personal');
 putenv('PRAXISHERZ_TELEFON_KALENDER=' . $daten . '/austausch/kalender_telefon');   // „Termin geben“ am Anliegen (Telefon und Kalender)
 putenv('PRAXISHERZ_KALENDER_TELEFON=' . $daten . '/austausch/kalender_telefon');
 putenv('PRAXISHERZ_KALENDER_HOMEPAGE=' . $daten . '/austausch/homepage_kalender');   // „Online buchen“ (nur mit VORSCHAU_KALENDER_ONLINE=1 beim Anlegen)

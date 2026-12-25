@@ -31,9 +31,9 @@ final class EinstOnline extends Ansicht {
             $chips .= self::chip('radio', 'homepage_anteil', (string)$n, $text, $da, ' data-kal-anteil');
             if ($b) $satz .= '<span data-kal-anteil-text="' . $n . '"' . ($da ? '' : ' hidden') . '>' . Zeit::nah($b['tag']) . ' ' . $b['zahl'] . ' Zeiten: <strong>' . $b['online'][$n] . ' online, ' . ($b['zahl'] - $b['online'][$n] - $b['luft']) . ' sofort für Sie' . ($b['luft'] ? ', ' . $b['luft'] . ' Luft' : '') . '.</strong></span>';
         }
-        $neu = T2medSperre::unbestaetigt($art);
+        $neu = T2medSperre::unbestaetigt($art, Oeffnung::paket($k));
         $haken = T2medSperre::bestaetigt($art);
-        $zeiten = implode(', ', array_filter(array_map(static fn(string $t, array $z): string => $z ? ucfirst($t) . ' ' . Zeit::zeitraeumeText($z) : '', array_keys(Terminarten::zeiten($art)), Terminarten::zeiten($art))));
+        $zeiten = implode(', ', array_filter(array_map(static fn(string $t, array $z): string => $z ? ucfirst($t) . ' ' . Zeit::zeitraeumeText($z) : '', array_keys($woche = Terminarten::zeiten($art)), $woche)));
         $w = Online::woerterHaken();
         return [$o . self::form('online-speichern', ['art' => $art], '<div class="form-zwei"><label>Buchbar<select name="vorlauf_tage">' . $tage . '</select></label><label>Spätestens so viele Minuten vorher<input type="number" name="vorlauf_min" min="5" max="240" value="' . (int)$a['vorlauf_min'] . '" required></label></div>'
             . '<h3>Wie viele Zeiten gehen online?</h3><div class="vg-chips" role="group" aria-label="Anteil">' . $chips . '</div>' . ($satz !== '' ? '<p class="kal-anteil">' . $satz . '</p>' : '')

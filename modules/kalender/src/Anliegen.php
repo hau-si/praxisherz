@@ -23,7 +23,7 @@ final class Anliegen {
     // ---- Was am Anliegen steht --------------------------------------------------------------------------------------
 
     /** Erste Terminart mit eingetragenen Zeiten. */
-    private static function art(): ?array { return array_values(array_filter(Terminarten::liste(), static fn(array $a): bool => (bool)array_filter(Terminarten::zeiten((string)$a['kennung']))))[0] ?? null; }
+    private static function art(): ?array { return array_values(array_filter(Terminarten::liste(), static fn(array $a): bool => Zeitplan::hatZeiten((string)$a['kennung'])))[0] ?? null; }
 
     /** Sind Terminzeiten eingetragen? Sonst sagt das Telefon auch nicht „Erst den Patienten wählen“. */
     public static function da(): bool { return self::art() !== null; }

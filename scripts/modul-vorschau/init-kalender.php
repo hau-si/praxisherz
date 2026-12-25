@@ -2,11 +2,16 @@
 // Kalender: erfundene Terminzeiten und Termine für heute und die nächsten Tage. Eingebunden von init.php ($ziel).
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__, 2) . '/modules/kalender/src/bootstrap.php';
-use PraxisherzKalender\{Frei, Nachricht, Oeffnung, Online, Speicher as KalenderSpeicher, T2medSperre, Terminarten, Termine, Zeit as KalenderZeit, Zeitsperre};
+use PraxisherzKalender\{Abgeben, Besetzung, Frei, Nachricht, Oeffnung, Online, Ressourcen, Speicher as KalenderSpeicher, T2medSperre, Terminarten, Termine, Zeit as KalenderZeit, Zeitplaene, Zeitsperre};
 foreach (['kalender', 'kalender-ausgang', 'kalender-platz', 'verbindungen', 'austausch/kalender_telefon'] as $o) if (!is_dir("$ziel/$o")) mkdir("$ziel/$o", 0755, true);
 if (!is_file("$ziel/schluessel/kalender.key")) file_put_contents("$ziel/schluessel/kalender.key", bin2hex(random_bytes(32)));
 $sprech = ['mo' => ['08:00-12:00', '15:00-18:00'], 'di' => ['08:00-12:00'], 'mi' => ['08:00-12:00'], 'do' => ['08:00-12:00', '15:00-18:00'], 'fr' => ['08:00-12:00'], 'sa' => [], 'so' => []];
-if (!is_file("$ziel/verbindungen/kalender.json")) file_put_contents("$ziel/verbindungen/kalender.json", json_encode(['zeiten' => ['format' => 1, 'woche' => ['sprech' => $sprech], 'ereignisse' => [], 'feiertage' => ['tage' => []]],
+// VORSCHAU_KALENDER_ZEITEN=1: Praxisurlaub in vier Wochen, danach andere Zeiten, ein Tag mit zusätzlichen Zeiten, eine zweite Terminart und morgen unterbesetzt
+// VORSCHAU_KALENDER_PERSONEN=1: dazu zwei Ärzte und eine MFA, Blutabnahme zugleich mit dem Akuttermin, Impfungen geben freie Zeiten ab; Dr. Muster fehlt übermorgen (laut Personal)
+$personen = getenv('VORSCHAU_KALENDER_PERSONEN') === '1';
+$andere = $personen || getenv('VORSCHAU_KALENDER_ZEITEN') === '1';
+$montag = KalenderZeit::plus(KalenderZeit::montag(KalenderZeit::heute()), 28);
+if (!is_file("$ziel/verbindungen/kalender.json")) file_put_contents("$ziel/verbindungen/kalender.json", json_encode(['zeiten' => ['format' => 1, 'woche' => ['sprech' => $sprech], 'ereignisse' => $andere ? [['id' => 'urlaub', 'art' => 'urlaub', 'von' => $montag, 'bis' => KalenderZeit::plus($montag, 11), 'titel' => 'Praxisurlaub']] : [], 'feiertage' => ['tage' => []]],
     'nachrichten' => ['ausgang' => "$ziel/kalender-ausgang", 'sms' => true, 'mail' => false], 'arbeitsplatz' => ['ordner' => "$ziel/kalender-platz"], 'texte' => ['rueck' => 10]], JSON_UNESCAPED_UNICODE));
 KalenderSpeicher::$data = "$ziel/kalender";
 KalenderSpeicher::zuruecksetzen();
@@ -70,6 +75,36 @@ if (getenv('VORSCHAU_KALENDER_ALLTAG') === '1') {
             Online::schritt($kk); kalender_homepage(); Online::schritt($kk);
         }
     }
+}
+if ($andere) {
+    KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 455);
+    $p = Oeffnung::paket($kk);
+    Zeitplaene::speichern($kk, 'akut', 'nach_urlaub', ['wochen' => 1, 'zeit' => array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], '8-11')], 'Carla Muster');
+    Zeitplaene::speichern($kk, 'akut', 'tag', ['ab' => KalenderZeit::plus(KalenderZeit::montag($heute), 9), 'zeiten' => '8-9, 11-12'], 'Carla Muster');
+    $check = Terminarten::speichern($kk, '', ['name' => 'Check-up', 'dauer' => '25', 'puffer_nach' => '5', 'farbe' => '7', 'symbol' => 'puls']);
+    Terminarten::zeitenSpeichern($kk, $check, ['fr' => '8-12']);
+    Besetzung::speichern('akut', 50); Besetzung::speichern($check, 0);
+    if ($personen) {
+        Ressourcen::speichern(1, ['name' => 'Dr. Beispiel', 'spuren' => '1', 'login' => 'anna'], ['anna']);
+        $muster = Ressourcen::speichern(0, ['name' => 'Dr. Muster', 'art' => 'person', 'spuren' => '1', 'login' => 'drmuster'], ['drmuster']);
+        $mfa = Ressourcen::speichern(0, ['name' => 'MFA', 'art' => 'person', 'spuren' => '2']);
+        $schall = Ressourcen::speichern(0, ['name' => 'Ultraschall', 'art' => 'geraet', 'spuren' => '1']);
+        $blut = Terminarten::speichern($kk, '', ['name' => 'Blutabnahme', 'dauer' => '10', 'farbe' => '4', 'symbol' => 'labor']);
+        Terminarten::zeitenSpeichern($kk, $blut, array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], '8-10'));
+        $impfung = Terminarten::speichern($kk, '', ['name' => 'Impfung', 'dauer' => '10', 'farbe' => '9', 'symbol' => 'spritze']);
+        Terminarten::zeitenSpeichern($kk, $impfung, ['do' => '15-17']);
+        Ressourcen::bedarfSpeichern($kk, 'akut', [1, $muster], []);
+        Ressourcen::bedarfSpeichern($kk, $blut, [$mfa], []);
+        Ressourcen::bedarfSpeichern($kk, $check, [1, $muster], [$schall]);
+        Ressourcen::bedarfSpeichern($kk, $impfung, [$muster], []);
+        Abgeben::speichern($impfung, ['reserve_tage' => '3', 'an' => ['akut']]);
+        $frei = static fn(string $art, int $n): int => array_values(array_filter(Frei::tag($art, $heute, $p)['plaetze'], static fn(array $x): bool => $x['frei']))[$n]['beginn'] ?? 0;
+        foreach ([['akut', 1, $muster, 'Beispiel', 'Karl', '1962-10-05'], [$blut, 0, 0, 'Musterfrau', 'Rosa', '1949-04-21'], [$blut, 0, 0, 'Beispiel', 'Otto', '1955-12-12']] as [$art, $n, $bei, $nach, $vor, $geb])
+            if ($wann = $frei($art, $n)) Termine::vergeben($kk, ['terminart' => $art, 'beginn' => $wann, 'bei' => $bei, 'patient' => ['nachname' => $nach, 'vorname' => $vor, 'geburtsdatum' => $geb]], 'Carla Muster');
+        if (!is_dir("$ziel/austausch/kalender_personal")) mkdir("$ziel/austausch/kalender_personal", 0755, true);
+        file_put_contents("$ziel/austausch/kalender_personal/besetzung.json", json_encode(['format' => 1, 'von' => $heute, 'bis' => KalenderZeit::plus($heute, 92), 'mindest' => true, 'knapp' => [], 'weg' => ['drmuster' => [KalenderZeit::plus($heute, 2) => 'ganz']]]));
+    }
+    T2medSperre::bestaetigen('', 'Carla Muster');
 }
 KalenderZeit::$jetzt = null;
 unset($kk);

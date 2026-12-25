@@ -268,9 +268,17 @@ fi
 if gruppe module; then
 step 'Modul Kalender (modules/kalender/tests)'
 php modules/kalender/tests/termine.php
+php modules/kalender/tests/zeitplan.php
+php modules/kalender/tests/zeitplan_online.php
+php modules/kalender/tests/zufall.php
+php modules/kalender/tests/besetzung.php
+php modules/kalender/tests/obergrenze.php
+php modules/kalender/tests/ressourcen.php
+php modules/kalender/tests/abgeben.php
 php modules/kalender/tests/gleichzeitig.php
 php modules/kalender/tests/sms.php
 php modules/kalender/tests/seiten.php
+php modules/kalender/tests/zeiten_seiten.php
 php modules/kalender/tests/wunsch.php
 php modules/kalender/tests/anliegen.php
 php modules/kalender/tests/online.php
@@ -410,6 +418,7 @@ python3 -B -m unittest tests/browser/test_daten_pruefen.py
 python3 -B -m unittest tests/browser/test_kalender.py
 python3 -B -m unittest tests/browser/test_kalender_online.py
 python3 -B -m unittest tests/browser/test_kalender_alltag.py
+python3 -B -m unittest tests/browser/test_kalender_zeiten.py
 python3 -B -m unittest tests/browser/test_termin_anliegen.py
 python3 -B -m unittest tests/browser/test_terminlink_anliegen.py
 python3 -B -m unittest tests/browser/test_kuehlschrank.py

@@ -35,7 +35,7 @@ final class Online {
             !self::ordnerDa() => 'Dafür braucht es das Modul Homepage (Einrichtung → Module).',
             !$k->nachrichtenBereit()['sms'] => 'Dafür braucht es SMS (Einrichtung → Verbindungen): Die Bestätigung geht nur an die Handynummer.',
             !(int)(Terminarten::eine($art)['aktiv'] ?? 0) => 'Diese Terminart ist ausgeschaltet. Bitte zuerst bei „Vergeben“ auf „ja“ stellen.',
-            !array_filter(Terminarten::zeiten($art)) => 'Bitte zuerst Terminzeiten eintragen.',
+            !Zeitplan::hatZeiten($art) => 'Bitte zuerst Terminzeiten eintragen.',
             default => '',
         };
     }
@@ -69,8 +69,9 @@ final class Online {
         $an = !empty($in['online']); $war = (int)$a['online'] === 1;
         if ($an && ($grund = self::geht($k, $kennung)) !== '') throw new \InvalidArgumentException($grund);
         $wer = mb_substr($wer, 0, 120);
-        Speicher::schreiben(static function () use ($kennung, $in, $wer, $an, $war, $tage, $min, $anteil, $frei, $uhr): void {
-            if (!empty($in['gesperrt'])) T2medSperre::bestaetigen($kennung, $wer);
+        $paket = Oeffnung::paket($k);
+        Speicher::schreiben(static function () use ($kennung, $in, $wer, $an, $war, $tage, $min, $anteil, $frei, $uhr, $paket): void {
+            if (!empty($in['gesperrt'])) T2medSperre::bestaetigen($kennung, $wer, $paket);
             if (!empty($in['woerter'])) Speicher::setzen('woerter_haken', (string)json_encode(['name' => $wer, 'zeit' => Zeit::jetzt()], JSON_UNESCAPED_UNICODE));
             if ($an && !$war && (empty($in['gesperrt']) || !self::woerterHaken())) throw new \InvalidArgumentException('Zum Einschalten bitte beide Haken setzen.');
             Speicher::tun('UPDATE terminarten SET online = ?, vorlauf_tage = ?, vorlauf_min = ?, homepage_anteil = ?, freigabe = ?, freigabe_uhr = ? WHERE kennung = ?', [(int)$an, $tage, $min, $anteil, $frei, $uhr, $kennung]);

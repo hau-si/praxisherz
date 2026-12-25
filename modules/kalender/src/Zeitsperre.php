@@ -21,12 +21,12 @@ final class Zeitsperre {
     }
 
     private static function lesen(array $z): array {
-        return ['id' => (int)$z['id'], 'woche' => (int)$z['woche'] === 1, 'ab' => (string)$z['ab'], 'bis_tag' => (string)$z['bis_tag'], 'von' => (int)$z['von'], 'bis' => (int)$z['bis'], 'grund' => (string)$z['grund'], 'wer' => (string)$z['wer'], 'zeit' => (int)$z['zeit'], 'wochentag' => (int)$z['wochentag']];
+        return ['id' => (int)$z['id'], 'woche' => (int)$z['woche'] === 1, 'ab' => (string)$z['ab'], 'bis_tag' => (string)$z['bis_tag'], 'von' => (int)$z['von'], 'bis' => (int)$z['bis'], 'grund' => (string)$z['grund'], 'wer' => (string)$z['wer'], 'zeit' => (int)$z['zeit'], 'wochentag' => (int)$z['wochentag'], 'person' => (int)$z['ressource']];
     }
 
-    /** Erste Sperre, in die diese Zeit hineinreicht. @param list<array<string,mixed>> $sperren amTag() @return array<string,mixed>|null */
-    public static function trifft(array $sperren, int $von, int $bis): ?array {
-        foreach ($sperren as $s) if ($von < $s['bis'] && $bis > $s['von']) return $s;
+    /** Erste Sperre für alle, in die diese Zeit hineinreicht; mit $person auch eine nur für sie. @param list<array<string,mixed>> $sperren amTag() @return array<string,mixed>|null */
+    public static function trifft(array $sperren, int $von, int $bis, int $person = 0): ?array {
+        foreach ($sperren as $s) if ($von < $s['bis'] && $bis > $s['von'] && in_array($s['person'], [0, $person], true)) return $s;
         return null;
     }
 
@@ -46,14 +46,14 @@ final class Zeitsperre {
         $z = Speicher::zeile('SELECT * FROM zeitsperren WHERE id = ?', [$id]);
         if (!$z) return $gesperrt ? 'Zeit gesperrt' : 'Zeit freigegeben';
         $s = self::lesen($z);
-        return ($tag !== '' ? Zeit::kurz($tag) : ucfirst(self::wann($s))) . ', ' . self::spanne($s) . ($gesperrt ? ' gesperrt' : ' wieder frei');
+        return ($tag !== '' ? Zeit::kurz($tag) : ucfirst(self::wann($s))) . ', ' . self::spanne($s) . ($s['person'] ? ' für ' . (Ressourcen::namen([$s['person']])[0] ?? 'eine Person') : '') . ($gesperrt ? ' gesperrt' : ' wieder frei');
     }
 
     /**
      * Angaben des Formulars prüfen: tag, von und bis („10:20“), wie (einmal | woche), bis_tag (nur bei „jede Woche“, leer = ohne Ende), grund.
-     * @return array{tag:string, von:int, bis:int, woche:bool, bis_tag:string, grund:string}
+     * $paket = Oeffnung::paket(): Rund um den Urlaub gelten vielleicht andere Zeiten. fuer = nur für diese Person, 0 = alle. @return array{tag:string, von:int, bis:int, woche:bool, bis_tag:string, grund:string, person:int}
      */
-    public static function pruefen(array $in): array {
+    public static function pruefen(array $in, array $paket = []): array {
         $tag = Zeit::tag($in['tag'] ?? null) ?? throw new \InvalidArgumentException('Bitte den Tag angeben.');
         $minute = static fn(mixed $u): ?int => is_string($u) && preg_match('/^([01]?\d|2[0-4])(?:[:.]([0-5]\d))?$/D', trim($u), $m) && (int)$m[1] * 60 + (int)($m[2] ?? 0) <= 1440 ? (int)$m[1] * 60 + (int)($m[2] ?? 0) : null;
         $von = $minute($in['von'] ?? null); $bis = $minute($in['bis'] ?? null);
@@ -68,23 +68,25 @@ final class Zeitsperre {
             if ($ende < $tag) throw new \InvalidArgumentException('Das letzte Datum liegt vor dem ersten Tag.');
         }
         $grund = is_string($in['grund'] ?? null) ? mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $in['grund'])), 0, self::GRUND_MAX) : '';
+        $person = is_scalar($in['fuer'] ?? null) && ctype_digit((string)$in['fuer']) ? (int)$in['fuer'] : 0;
+        if ($person && !isset(Ressourcen::personen()[$person])) throw new \InvalidArgumentException('Diese Person gibt es nicht mehr. Bitte die Seite neu laden.');
         // Wo es keine Terminzeiten gibt, wäre die Sperre wirkungslos: eher ein Tippfehler
         $zeiten = [];
-        foreach (Terminarten::liste() as $a) foreach (Terminarten::zeiten((string)$a['kennung'])[array_keys(Zeit::TAGE)[Zeit::wochentag($tag) - 1]] as $z) $zeiten[Zeit::zeitraeumeText([$z])] = $z;
+        foreach (Terminarten::liste() as $a) foreach ([...array_map(static fn(array $f): array => [$f['von'], $f['bis']], Zeitplan::fenster((string)$a['kennung'], $tag, $paket)), ...($woche ? Zeitplan::woche((string)$a['kennung'], $tag)[array_keys(Zeit::TAGE)[Zeit::wochentag($tag) - 1]] : [])] as $z) $zeiten[Zeit::zeitraeumeText([$z])] = $z;
         if (!array_filter($zeiten, static fn(array $z): bool => $von < $z[1] && $bis > $z[0])) throw new \InvalidArgumentException($zeiten ? 'In dieser Zeit gibt es keine Termine. Terminzeiten am ' . Zeit::kurz($tag) . ' ' . implode(', ', array_keys($zeiten)) . '.' : 'An diesem Tag gibt es keine Terminzeiten.');
-        return ['tag' => $tag, 'von' => $von, 'bis' => $bis, 'woche' => $woche, 'bis_tag' => $woche ? $ende : $tag, 'grund' => $grund];
+        return ['tag' => $tag, 'von' => $von, 'bis' => $bis, 'woche' => $woche, 'bis_tag' => $woche ? $ende : $tag, 'grund' => $grund, 'person' => $person];
     }
 
     /** Sperren. Steht dieselbe Sperre schon da (zwei klicken, oder einer zweimal), entsteht keine zweite. @return array{id:int, neu:bool} */
-    public static function setzen(array $in, string $wer): array {
-        $s = self::pruefen($in);
+    public static function setzen(array $in, string $wer, array $paket = []): array {
+        $s = self::pruefen($in, $paket);
         return Speicher::schreiben(static function () use ($s, $wer): array {
-            $w = [Zeit::wochentag($s['tag']), (int)$s['woche'], $s['tag'], $s['bis_tag'], $s['von'], $s['bis']];
+            $w = [Zeit::wochentag($s['tag']), (int)$s['woche'], $s['tag'], $s['bis_tag'], $s['von'], $s['bis'], $s['person']];
             // Sperrt an diesem Tag schon eine andere die ganze Zeit, brächte eine zweite nur, dass man später zwei freigeben muss
-            if (!$s['woche'] && ($da = array_values(array_filter(self::amTag($s['tag']), static fn(array $x): bool => $x['von'] <= $s['von'] && $x['bis'] >= $s['bis'])))) return ['id' => $da[0]['id'], 'neu' => false];
-            if ($da = Speicher::zeile('SELECT id FROM zeitsperren s WHERE weg = 0 AND wochentag = ? AND woche = ? AND ab = ? AND bis_tag = ? AND von = ? AND bis = ? AND NOT EXISTS (SELECT 1 FROM zeitsperren_aus a WHERE a.sperre = s.id AND a.tag = s.ab)', $w)) return ['id' => (int)$da['id'], 'neu' => false];
+            if (!$s['woche'] && ($da = array_values(array_filter(self::amTag($s['tag']), static fn(array $x): bool => $x['von'] <= $s['von'] && $x['bis'] >= $s['bis'] && in_array($x['person'], [0, $s['person']], true))))) return ['id' => $da[0]['id'], 'neu' => false];
+            if ($da = Speicher::zeile('SELECT id FROM zeitsperren s WHERE weg = 0 AND wochentag = ? AND woche = ? AND ab = ? AND bis_tag = ? AND von = ? AND bis = ? AND ressource = ? AND NOT EXISTS (SELECT 1 FROM zeitsperren_aus a WHERE a.sperre = s.id AND a.tag = s.ab)', $w)) return ['id' => (int)$da['id'], 'neu' => false];
             if (Speicher::zahl('SELECT COUNT(*) FROM zeitsperren WHERE weg = 0') >= self::HOECHSTENS) throw new \InvalidArgumentException('Es gibt schon sehr viele gesperrte Zeiten. Bitte zuerst alte freigeben (Einstellungen → Gesperrte Zeiten).');
-            Speicher::tun('INSERT INTO zeitsperren(wochentag, woche, ab, bis_tag, von, bis, grund, wer, zeit) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)', [...$w, $s['grund'], mb_substr($wer, 0, 120), Zeit::jetzt()]);
+            Speicher::tun('INSERT INTO zeitsperren(wochentag, woche, ab, bis_tag, von, bis, ressource, grund, wer, zeit) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [...$w, $s['grund'], mb_substr($wer, 0, 120), Zeit::jetzt()]);
             return ['id' => (int)Speicher::pdo()->lastInsertId(), 'neu' => true];
         });
     }
@@ -107,7 +109,7 @@ final class Zeitsperre {
     public static function zurueck(int $id, bool $gesperrt, string $tag): void {
         Speicher::schreiben(static function () use ($id, $gesperrt, $tag): void {
             $z = $gesperrt || $tag !== '' ? null : Speicher::zeile('SELECT * FROM zeitsperren WHERE id = ?', [$id]);
-            if ($z && Speicher::zahl('SELECT COUNT(*) FROM zeitsperren WHERE weg = 0 AND wochentag = ? AND woche = ? AND ab = ? AND bis_tag = ? AND von = ? AND bis = ?', [$z['wochentag'], $z['woche'], $z['ab'], $z['bis_tag'], $z['von'], $z['bis']])) throw new \InvalidArgumentException('Das hat inzwischen schon jemand geändert.');
+            if ($z && Speicher::zahl('SELECT COUNT(*) FROM zeitsperren WHERE weg = 0 AND wochentag = ? AND woche = ? AND ab = ? AND bis_tag = ? AND von = ? AND bis = ? AND ressource = ?', [$z['wochentag'], $z['woche'], $z['ab'], $z['bis_tag'], $z['von'], $z['bis'], $z['ressource']])) throw new \InvalidArgumentException('Das hat inzwischen schon jemand geändert.');
             $n = $gesperrt ? Speicher::tun('UPDATE zeitsperren SET weg = ? WHERE id = ? AND weg = 0', [Zeit::jetzt(), $id])
                 : ($tag !== '' ? Speicher::tun('DELETE FROM zeitsperren_aus WHERE sperre = ? AND tag = ?', [$id, $tag]) : Speicher::tun('UPDATE zeitsperren SET weg = 0 WHERE id = ? AND weg > 0', [$id]));
             if (!$n) throw new \InvalidArgumentException('Das hat inzwischen schon jemand geändert.');
@@ -122,15 +124,16 @@ final class Zeitsperre {
     }
 
     /** Vor dem Sperren sagen, was darin liegt: „2 Termine liegen darin und bleiben: 10:20, 10:30.“ '' = nichts. */
-    public static function vorschau(array $in): string {
-        $s = self::pruefen($in);
+    public static function vorschau(array $in, array $paket = []): string {
+        $s = self::pruefen($in, $paket);
         $o = [];
         $ende = $s['bis_tag'] === '' ? '9999-12-31' : $s['bis_tag'];
-        $da = array_values(array_filter(Speicher::zeilen("SELECT tag, beginn, ende FROM termine WHERE tag BETWEEN ? AND ? AND ende > CAST(? AS INTEGER) AND stand IN ('halten', 'vorgemerkt', 'gebucht', 'da') ORDER BY beginn, id", [$s['tag'], min($ende, Zeit::plus($s['tag'], self::VORSCHAU)), Zeit::jetzt()]),
-            static fn(array $t): bool => Zeit::wochentag((string)$t['tag']) === Zeit::wochentag($s['tag']) && Zeit::minuteVon((int)$t['beginn']) < $s['bis'] && (Zeit::minuteVon((int)$t['ende']) ?: 1440) > $s['von']));
+        $bei = static fn(array $t): bool => !$s['person'] || Speicher::zahl('SELECT COUNT(*) FROM zellen WHERE termin = ? AND ressource = ?', [$t['id'], $s['person']]) > 0;
+        $da = array_values(array_filter(Speicher::zeilen("SELECT id, tag, beginn, ende FROM termine WHERE tag BETWEEN ? AND ? AND ende > CAST(? AS INTEGER) AND stand IN ('halten', 'vorgemerkt', 'gebucht', 'da') ORDER BY beginn, id", [$s['tag'], min($ende, Zeit::plus($s['tag'], self::VORSCHAU)), Zeit::jetzt()]),
+            static fn(array $t): bool => Zeit::wochentag((string)$t['tag']) === Zeit::wochentag($s['tag']) && Zeit::minuteVon((int)$t['beginn']) < $s['bis'] && (Zeit::minuteVon((int)$t['ende']) ?: 1440) > $s['von'] && $bei($t)));
         if ($n = count($da)) $o[] = ($n === 1 ? '1 Termin liegt darin und bleibt: ' : $n . ' Termine liegen darin und bleiben: ')
             . implode(', ', array_map(static fn(array $t): string => ($s['woche'] ? Zeit::kurz((string)$t['tag']) . ' ' : '') . Zeit::uhrVon((int)$t['beginn']), array_slice($da, 0, 6))) . ($n > 6 ? ' und ' . ($n - 6) . ' weitere' : '') . '.';
-        $online = count(array_filter(Online::draussen($s['tag'], $ende), static fn(array $z): bool => Zeit::wochentag($z['tag']) === Zeit::wochentag($s['tag']) && Zeit::minuteVon($z['beginn']) < $s['bis'] && (Zeit::minuteVon($z['ende']) ?: 1440) > $s['von']));
+        $online = $s['person'] ? 0 : count(array_filter(Online::draussen($s['tag'], $ende), static fn(array $z): bool => Zeit::wochentag($z['tag']) === Zeit::wochentag($s['tag']) && Zeit::minuteVon($z['beginn']) < $s['bis'] && (Zeit::minuteVon($z['ende']) ?: 1440) > $s['von']));
         if ($online) $o[] = $online === 1 ? '1 Zeit steht gerade online und wird zurückgeholt.' : $online . ' Zeiten stehen gerade online und werden zurückgeholt.';
         return implode(' ', $o);
     }

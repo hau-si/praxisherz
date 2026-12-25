@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 // Update aus jeder früheren Fassung mit echtem Bestand: tests/bestand/fassung-<n>.sql hat der damalige Stand des Moduls selbst geschrieben (vergeben, zweimal verlegt, abgesagt,
-// SMS verschickt und wartend, Tag gesperrt, „Rückgängig“ offen; ab Fassung 4 auch online gebucht und verlegt, in Fassung 5 eine zweite Terminart mit Luft und eine gesperrte Zeit). Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
+// SMS verschickt und wartend, Tag gesperrt, „Rückgängig“ offen; ab Fassung 4 auch online gebucht und verlegt, ab Fassung 5 eine zweite Terminart mit Luft und eine gesperrte Zeit, in Fassung 6 der Haken „In T2med gesperrt“ nur beim Akuttermin). Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
-use PraxisherzKalender\{Ansicht, Belegt, Frei, Oeffnung, Online, Pflege, Rueckgaengig, Speicher, TagAnsicht, Tagessperre, Terminarten, Termine, Verzug, Zeitsperre};
+use PraxisherzKalender\{Ansicht, Belegt, Frei, Oeffnung, Online, Pflege, Rueckgaengig, Speicher, T2medSperre, TagAnsicht, Tagessperre, Terminarten, Termine, Verzug, Zeit, Zeitplan, Zeitsperre};
 
 Ansicht::$r = ['kalender' => true]; Ansicht::$csrf = 'x';
 /** Datenordner mit dem alten Bestand; $vorher ändert ihn noch. @return array{0:string, 1:PraxisherzModul, 2:array<string,list<array<string,mixed>>>} dazu der Inhalt vor dem Update */
@@ -26,13 +26,22 @@ for ($v = 1; $v < Speicher::VERSION; $v++) {
         if (in_array($t, ['anliegen_woerter', 'einstellungen'], true)) continue;                         // bekommen Neues dazu
         $jetzt = Speicher::zeilen("SELECT * FROM $t ORDER BY 1, 2");
         check(count($jetzt) === count($zeilen), "Fassung $v, $t: " . count($zeilen) . ' → ' . count($jetzt));
-        foreach ($zeilen as $i => $z) check(array_diff(array_keys(array_diff_assoc(array_map('strval', $z), array_map('strval', $jetzt[$i]))), $t === 'terminarten' ? ['vorlauf_tage', 'hinweis'] : []) === [], "Fassung $v, $t: Zeile $i verändert");
+        foreach ($zeilen as $i => $z) check(array_diff(array_keys(array_diff_assoc(array_map('strval', $z), array_map('strval', $jetzt[$i]))), match ($t) { 'terminarten' => ['vorlauf_tage', 'hinweis'], 'fenster' => ['ressource'], default => [] }) === [], "Fassung $v, $t: Zeile $i verändert");
     }
     // Fassung 6: Vereinbart war ein Termin mit seinem ersten Eintrag im Verlauf; jede Terminart hat ihre Nummer, die nächste bekommt eine neue
     foreach ($bild['termine'] as $t) check(Speicher::zahl('SELECT vereinbart FROM termine WHERE id = ?', [$t['id']]) === min(array_column(array_filter($bild['verlauf'], static fn(array $x): bool => (int)$x['termin'] === (int)$t['id']), 'zeit')), "Fassung $v: Termin {$t['id']} vereinbart");
     $nr = array_map('intval', array_column(Speicher::zeilen('SELECT nr FROM terminarten ORDER BY rowid'), 'nr'));
     check($nr === range(1, count($bild['terminarten'])) && Speicher::wert('terminart_nr') === (string)count($nr) && Speicher::zahl('SELECT COUNT(*) FROM erinnerungen') === 0
         && Speicher::zahl('SELECT COUNT(*) FROM terminarten WHERE verschieben <> 0 OR vorbereitung_link <> 0') === 0, "Fassung $v: Nummern " . implode(',', $nr) . ', alles Neue aus');
+    // Fassung 7: Jede Terminart hat genau eine Zeile „Jede Woche“; sie behält ihre Zeiträume samt Nummer und Höchstzahl und gilt an jedem Tag. Welche Ressource, ist egal (0)
+    $soll = [];
+    foreach ($bild['fenster'] as $f) foreach ($bild['fenster_arten'] as $a) if ($a['fenster'] === $f['id']) $soll[$a['terminart']][(int)$f['wochentag']][(int)$f['von']] = ['id' => (int)$f['id'], 'ressource' => 0, 'von' => (int)$f['von'], 'bis' => (int)$f['bis'], 'hoechstens' => $a['hoechstens'] === null ? null : (int)$a['hoechstens']];
+    foreach ($bild['terminarten'] as $a) for ($tag = '2027-01-18'; $tag <= '2027-01-24'; $tag = Zeit::plus($tag, 1)) {
+        $f = $soll[$a['kennung']][Zeit::wochentag($tag)] ?? []; ksort($f);
+        check(Zeitplan::fenster((string)$a['kennung'], $tag, Oeffnung::paket($k)) === array_values($f), "Fassung $v: Zeiten {$a['kennung']} am $tag");
+    }
+    check($soll && count($bild['terminarten']) === Speicher::zahl('SELECT COUNT(*) FROM zeitplaene') && Speicher::zahl("SELECT COUNT(*) FROM zeitplaene WHERE regel <> 'normal' OR ab <> ''") === 0
+        && Speicher::zahl('SELECT COUNT(*) FROM terminarten WHERE max_tag IS NOT NULL OR max_woche IS NOT NULL OR reserve_tage IS NOT NULL') === 0 && Speicher::zahl("SELECT COUNT(*) FROM einstellungen WHERE name = 't2med_sperren' OR name LIKE 'online_haken.%'") === 0, "Fassung $v: eine Zeile je Terminart, alles Neue aus");
     // Alles lesbar, alle Seiten und Wege gehen
     foreach ([1, 4, 6] as $id) { $t = Termine::eins($k, $id); check($t['stand'] === 'gebucht' && $t['notiz'] === 'alte Notiz' && str_ends_with($t['name'], ', Eva') && $t['handy'] !== '', "Fassung $v: Termin $id"); }
     check(Tagessperre::gilt('2027-01-15') && (Rueckgaengig::offen($k, 'carla')['text'] ?? '') === 'Termin abgesagt.' && Speicher::zeile('PRAGMA foreign_keys')['foreign_keys'] === 1, "Fassung $v: Tag gesperrt, „Rückgängig“");
@@ -51,8 +60,22 @@ for ($v = 1; $v < Speicher::VERSION; $v++) {
     check((int)Terminarten::eine(Terminarten::speichern($k, '', ['name' => 'Probe', 'dauer' => '10']))['nr'] === count($nr) + 1, "Fassung $v: nächste Nummer");
     Pflege::lauf($k);
 }
+// Wer schon online bucht, merkt vom Update nichts: Kein Angebot kommt zurück, nichts ist neu zu bestätigen
+for ($v = 4; $v < Speicher::VERSION; $v++) {
+    [$dir, $k, $bild] = $alt($v);
+    $da = array_column(array_filter($bild['online'], static fn(array $z): bool => $z['stand'] === 'angeboten' && $z['bis'] > Zeit::jetzt()), 'nr');
+    $wp = ['folge' => (int)Speicher::wert('online_folge', '0'), 'angebot' => [], 'buchungen' => [], 'zeit' => Zeit::jetzt()]; melden(); Online::schritt($k);
+    check(count($da) > 5 && !array_diff($da, array_column(Speicher::zeilen("SELECT nr FROM online WHERE stand = 'angeboten'"), 'nr')) && T2medSperre::unbestaetigt('akut', Oeffnung::paket($k)) === '', "Fassung $v: das laufende Angebot bleibt");
+}
 [$dir, $k] = $alt(5);
 check(count(Terminarten::liste()) === 2 && (int)Terminarten::liste()[1]['luft'] === 3 && Zeitsperre::amTag('2027-01-21') !== [], 'Fassung 5: zweite Terminart und gesperrte Zeit');
+
+// Fassung 6: Der Haken beim Akuttermin gilt mit Name und Zeit weiter, für die Blutabnahme steht der Hinweis weiter da. War kein Hinweis offen, gilt alles als bestätigt, ohne Namen
+[$dir, $k] = $alt(6);
+$b = T2medSperre::bestaetigt('akut');
+check($b !== null && $b['name'] !== '' && array_column(T2medSperre::offen(Oeffnung::paket($k)), 'name') === ['Blutabnahme'], 'Fassung 6: Haken und offener Hinweis ' . json_encode([$b, T2medSperre::hinweis()], JSON_UNESCAPED_UNICODE));
+[$dir, $k] = $alt(6, " DELETE FROM einstellungen WHERE name = 't2med_sperren';");
+check(T2medSperre::offen(Oeffnung::paket($k)) === [] && T2medSperre::bestaetigt((string)Terminarten::liste()[1]['kennung'])['name'] === '', 'Fassung 6: nichts offen, nichts nachzuholen');
 
 // Fassung 4: Der Link aus der Bestätigung sagt nach dem Update weiter ab, auch nach dem Verlegen; ist der ursprüngliche Termin schon gelöscht, gilt er trotzdem
 foreach (['', 'PRAGMA foreign_keys = OFF; DELETE FROM verlauf WHERE termin = 8; DELETE FROM nachrichten WHERE termin = 8; DELETE FROM online_eingang WHERE termin = 8; DELETE FROM klaeren WHERE termin = 8; DELETE FROM termin_anliegen WHERE termin = 8; DELETE FROM termine WHERE id = 8;'] as $weg) {

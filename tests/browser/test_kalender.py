@@ -102,7 +102,7 @@ class Kalender(unittest.TestCase):
             s.get_by_label(tag, exact=True).fill(zeit)
         s.get_by_role('button', name='Zeiten speichern').click()
         s.get_by_text('Zeiten gespeichert.').wait_for()
-        self.assertEqual(s.get_by_label('Dienstag', exact=True).input_value(), '10:00–11:00')
+        self.assertIn('Di 10:00–11:00, Mi 08:00–09:00 · 24 Zeiten', s.locator('.kal-plaene').inner_text().replace('\n', ' '))
         # Am Telefon: Name tippen, Treffer, ein Klick
         s.goto(self.url + '/')
         knopf = s.get_by_role('button', name='10:00 eintragen')

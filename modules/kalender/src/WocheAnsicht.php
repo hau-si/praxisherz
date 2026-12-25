@@ -10,6 +10,8 @@ final class WocheAnsicht extends Ansicht {
     private static array $warum = [];
     /** @var array<string,string> kurze Worte in den Kästchen → Erklärung in der Legende */
     private static array $worte = [];
+    /** Person je Termin des Tages, der gerade gezeichnet wird @var array<int, array{id:int, name:string}> */
+    private static array $wer = [];
 
     public static function seite(\PraxisherzModul $k, string $tag): string {
         $paket = Oeffnung::paket($k);
@@ -40,14 +42,19 @@ final class WocheAnsicht extends Ansicht {
         $heute = Zeit::heute();
         $termine = [];
         foreach (Termine::amTag($k, $am) as $t) $termine[$t['id']] = $t;
+        self::$wer = Ressourcen::mehrere() ? Ressourcen::jeTermin($am) : [];
         $lage = Oeffnung::tag($paket, $am);
         $frei = 0;
         $bloecke = [];
         foreach ($arten as $a) {
             $f = Frei::tag((string)$a['kennung'], $am, $paket);
+            $plaene[(string)$a['kennung']] = $f['plan']; $bleibt[(string)$a['kennung']] = $f['bleibt'];
             foreach ($f['fenster'] as $x) {
                 $plaetze = array_values(array_filter($f['plaetze'], static fn(array $p): bool => $p['fenster'] === $x['id']));
+                if (!$plaetze) continue;                                             // zwei Personen mit denselben eigenen Zeiten: ein Block genügt
                 $n = count(array_filter($plaetze, static fn(array $p): bool => $p['frei']));
+                // Geliehene Zeiten ohne freien Platz und ohne eigenen Termin sagen nichts: Sie stehen schon bei der anderen Terminart
+                if ($x['geliehen'] !== '' && !$n && !array_filter($plaetze, static fn(array $p): bool => $p['online'] || $p['mehr']) && !array_filter($termine, static fn(array $t): bool => $t['terminart'] === $a['kennung'] && in_array($t['beginn'], array_column($plaetze, 'beginn'), true))) continue;
                 $frei += $n;
                 $bloecke[] = [$x['von'], self::block($a, $x, $plaetze, $n, $termine, $am < $heute, $am)];
             }
@@ -58,7 +65,7 @@ final class WocheAnsicht extends Ansicht {
         $zu = array_filter([$lage['zu'], ...array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren'])]);
         $noch = $am >= $heute && $lage['zu'] === '' && $bloecke && !Tagessperre::gilt($am) && (int)Zeit::punkt($am, 1440) > Zeit::jetzt();
         $html = '<div class="kal-wspalte' . ($am === $heute ? ' heute' : ($am < $heute ? ' vorbei' : '')) . '">' . ($noch ? '<details class="plus-menue kal-wmenue"><summary class="ib" title="Mehr" aria-label="Mehr zu ' . Zeit::kurz($am) . '">' . self::ico('mehr') . '</summary><div class="plus-menue-liste"><a href="' . SperrAnsicht::adresse($am, '', 'woche') . '">Zeit sperren</a></div></details>' : '') . '<a class="kal-wkopf" href="' . self::a('/?tag=' . $am) . '"><strong>' . Zeit::kurz($am) . '</strong>' . ($am === $heute ? ' <span class="tag ok">heute</span>' : '')
-            . '<small>' . ($am < $heute ? 'vorbei' : ($bloecke && $lage['zu'] === '' ? '<b>' . ($frei ?: 'nichts') . ' frei</b>' : '&nbsp;')) . '</small>' . TagZeiten::woche($am) . '</a>';
+            . '<small>' . ($am < $heute ? 'vorbei' : ($bloecke && $lage['zu'] === '' ? '<b>' . ($frei ?: 'nichts') . ' frei</b>' : '&nbsp;')) . '</small>' . TagZeiten::woche($am, $plaene, $bleibt) . '</a>';
         foreach ($zu as $g) $html .= '<p class="kal-wzu">Geschlossen: ' . self::h($g) . '</p>';
         if ($am >= $heute && Tagessperre::gilt($am)) $html .= '<p class="kal-wzu">' . Tagessperre::GRUND . '</p>';
         if (!$bloecke && !$zu) $html .= '<p class="kal-wleer">keine Termine</p>';
@@ -72,6 +79,9 @@ final class WocheAnsicht extends Ansicht {
         return $o === '' ? '' : '<dl class="kal-worte"><dt class="vorn">Warum nicht online?</dt>' . $o . '</dl>';
     }
 
+    /** „, Dr. Muster“, wenn es mehrere Personen gibt */
+    private static function bei(int $termin): string { return isset(self::$wer[$termin]) ? ', ' . self::$wer[$termin]['name'] : ''; }
+
     private static function ziel(array $t): string { return self::a('/?tag=' . $t['tag'] . '&id=' . $t['id']) . '#t' . $t['id']; }
 
     /** Ein Zeitraum einer Terminart. Termine, die darin stehen, fallen aus $termine heraus. */
@@ -79,10 +89,9 @@ final class WocheAnsicht extends Ansicht {
         $kurz = max(5, (int)$a['takt']) <= self::KAESTCHEN;
         $o = ''; $gesehen = [];
         foreach ($plaetze as $p) {
-            $t = null;
-            foreach ($termine as $y) if ($y['terminart'] === $a['kennung'] && $y['beginn'] === $p['beginn'] && !$y['eingeschoben']) { $t = $y; break; }
+            $dort = array_filter($termine, static fn(array $y): bool => $y['terminart'] === $a['kennung'] && $y['beginn'] === $p['beginn'] && !$y['eingeschoben']);
             $uhr = $kurz ? substr($p['uhr'], 2) : $p['uhr'];
-            if (!$t && $p['sperre']) {
+            if (!$dort && $p['sperre']) {
                 if (isset($gesehen[$p['sperre']])) continue;
                 $s = array_values(array_filter(Zeitsperre::amTag($am), static fn(array $x): bool => $x['id'] === $p['sperre']))[0];
                 $gesehen[$s['id']] = true;
@@ -92,14 +101,18 @@ final class WocheAnsicht extends Ansicht {
             $w = $a['online'] ? self::$warum[$am][$p['beginn']] ?? null : null;
             if ($w && ($p['frei'] || $p['mehr'])) self::$worte[$w['kurz']] ??= $w['satz'];
             $klein = $w ? '<small>' . self::h($kurz ? $w['kurz'] : $w['wort']) . '</small>' : '';
-            if ($t) {
+            foreach ($dort as $t) {
                 unset($termine[$t['id']]);
-                $o .= $kurz ? '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '" title="' . $t['uhr'] . ' ' . self::h($t['name']) . '" aria-label="' . $t['uhr'] . ' ' . self::h($t['name']) . '" data-kal-kurz="' . $t['uhr'] . ' vergeben">' . $uhr . '</a>' : '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '"><b>' . $uhr . '</b> ' . self::name($t['name'], 'span') . '</a>';
-            } elseif ($p['frei']) $o .= '<a class="frei" href="' . self::a('/vergeben?art=' . $a['kennung'] . '&beginn=' . $p['beginn']) . '" aria-label="' . $p['uhr'] . ' frei, eintragen"' . ($w ? ' title="' . $p['uhr'] . ' frei. ' . self::h($w['satz']) . '"' : '') . '>' . ($kurz ? $uhr . $klein : '<b>' . $uhr . '</b> frei' . $klein . self::ico('plus')) . '</a>';
+                $o .= $kurz ? '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '" title="' . $t['uhr'] . ' ' . self::h($t['name'] . self::bei($t['id'])) . '" aria-label="' . $t['uhr'] . ' ' . self::h($t['name']) . '" data-kal-kurz="' . $t['uhr'] . ' vergeben">' . $uhr . '</a>' : '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '"><b>' . $uhr . '</b> ' . self::name($t['name'], 'span') . (($b = self::bei($t['id'])) !== '' ? '<small>' . self::h(substr($b, 2)) . '</small>' : '') . '</a>';
+            }
+            // Neben einem vergebenen Termin steht nur, was bei einer anderen Person noch frei ist
+            if ($dort && !$p['frei']) continue;
+            if ($p['frei']) $o .= '<a class="frei" href="' . self::a('/vergeben?art=' . $a['kennung'] . '&beginn=' . $p['beginn']) . '" aria-label="' . $p['uhr'] . ' frei, eintragen"' . ($w ? ' title="' . $p['uhr'] . ' frei. ' . self::h($w['satz']) . '"' : '') . '>' . ($kurz ? $uhr . $klein : '<b>' . $uhr . '</b> frei' . $klein . self::ico('plus')) . '</a>';
             elseif ($p['mehr'] && $p['grund'] === Frei::LUFT) $o .= '<a class="luft" href="' . self::a('/vergeben?art=' . $a['kennung'] . '&beginn=' . $p['beginn']) . '" title="' . $p['uhr'] . ' Luft: soll frei bleiben" aria-label="' . $p['uhr'] . ' Luft, trotzdem eintragen">' . ($kurz ? $uhr . '<small>Luft</small>' : '<b>' . $uhr . '</b> Luft') . '</a>';
+            elseif ($p['mehr'] && $p['grund'] === Frei::KNAPP) $o .= '<a class="luft" href="' . self::a('/vergeben?art=' . $a['kennung'] . '&beginn=' . $p['beginn']) . '" title="' . $p['uhr'] . ' unterbesetzt: bleibt frei" aria-label="' . $p['uhr'] . ' unterbesetzt, trotzdem eintragen">' . ($kurz ? $uhr . '<small>knapp</small>' : '<b>' . $uhr . '</b> unterbesetzt') . '</a>';
             elseif ($p['online']) $o .= '<span class="online" title="' . $p['uhr'] . ' online angeboten">' . ($kurz ? $uhr . '<small>online</small>' : '<b>' . $uhr . '</b> online angeboten') . '</span>';
             elseif ($kurz || $p['grund'] !== 'belegt') $o .= '<span class="nicht" title="' . $p['uhr'] . ' ' . self::h($p['grund']) . '">' . ($kurz ? $uhr : '<b>' . $uhr . '</b> ' . self::h($p['grund'])) . '</span>';
         }
-        return '<div class="kal-wblock pf-' . (int)$a['farbe'] . '"><p>' . self::ico((string)$a['symbol']) . '<strong>' . self::h((string)$a['name']) . '</strong><span>' . Zeit::uhr($x['von']) . '–' . Zeit::uhr($x['bis']) . ($vorbei ? '' : ' ·&nbsp;' . ($frei ?: 'nichts') . '&nbsp;frei') . '</span></p><div class="' . ($kurz ? 'raster' : 'zeilen') . '">' . $o . '</div></div>';
+        return '<div class="kal-wblock pf-' . (int)$a['farbe'] . '"><p>' . self::ico((string)$a['symbol']) . '<strong>' . self::h((string)$a['name']) . '</strong>' . ($x['geliehen'] !== '' ? '<small>von ' . self::h($x['geliehen']) . '</small>' : '') . '<span>' . Zeit::uhr($x['von']) . '–' . Zeit::uhr($x['bis']) . ($vorbei ? '' : ' ·&nbsp;' . ($frei ?: 'nichts') . '&nbsp;frei') . '</span></p><div class="' . ($kurz ? 'raster' : 'zeilen') . '">' . $o . '</div></div>';
     }
 }

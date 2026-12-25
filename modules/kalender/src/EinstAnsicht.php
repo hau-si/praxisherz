@@ -7,18 +7,18 @@ namespace PraxisherzKalender;
  * Kein Teil des Moduls legt weitere Bereiche an.
  */
 final class EinstAnsicht extends Ansicht {
-    /** $wahl = Kennung der gezeigten Terminart, „neu“ = neue anlegen; $mehr = offene Zeile unter „Mehr zu dieser Terminart“ */
-    public static function seite(\PraxisherzModul $k, string $wahl, string $mehr = ''): string {
+    /** $wahl = Kennung der gezeigten Terminart, „neu“ = neue anlegen; $mehr = offene Zeile unter „Mehr zu dieser Terminart“; $zeile = Zeile unter „Wann?“, die gerade bearbeitet wird; $neu = „wahl“ oder die Art der neuen Zeile */
+    public static function seite(\PraxisherzModul $k, string $wahl, string $mehr = '', int $zeile = 0, string $neu = ''): string {
         $arten = Terminarten::liste(false);
         $erinnern = ErinnerungAnsicht::fold($k);
         return '<div data-einst>'
-            . self::bereich('<details class="fold" id="zeiten" data-symbol="kalender" open><summary><h2>Terminzeiten</h2>', ZeitenAnsicht::bereich($k, $arten, $wahl, $mehr))
+            . self::bereich('<details class="fold" id="zeiten" data-symbol="kalender" open><summary><h2>Terminzeiten</h2>', ZeitenAnsicht::bereich($k, $arten, $wahl, $mehr, $zeile, $neu))
             . self::bereich('<details class="fold" id="online" data-symbol="bildschirm"><summary><h2>Online buchen</h2>', EinstOnline::bereich($k, $mehr))
             . self::bereich($erinnern === '' ? '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>SMS an Patienten</h2>' : '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>Erinnerung und SMS</h2>', self::nachrichten($k, $erinnern))
             . self::bereich('<details class="fold" id="anlaesse" data-symbol="liste"><summary><h2>Anlässe</h2>', EinstWoerter::anlaesse($arten))
             . self::bereich('<details class="fold" id="woerter" data-symbol="warnung"><summary><h2>Notfall- und Krisenwörter</h2>', EinstWoerter::woerter())
             . self::bereich('<details class="fold" id="gesperrt" data-symbol="schloss"><summary><h2>Gesperrte Zeiten</h2>', SperrAnsicht::bereich())
-            . self::bereich('<details class="fold" id="personen" data-symbol="team"><summary><h2>Personen und Geräte</h2>', ZeitenAnsicht::personen($k))
+            . self::bereich('<details class="fold" id="personen" data-symbol="team"' . (PersonenAnsicht::$offen === '' ? '' : ' open') . '><summary><h2>Personen und Geräte</h2>', PersonenAnsicht::bereich($k))
             . self::bereich('<details class="fold" id="zaehler" data-symbol="flagge"><summary><h2>Verpasste Termine</h2>', ErinnerungAnsicht::verpasst($k))
             . self::bereich('<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2>', self::aufbewahrung()) . '</div>';
     }
