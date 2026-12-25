@@ -139,6 +139,22 @@ $hand = [$neu('', []), $neu('', [['2027-03-01', '2027-03-05', 'abgesagt']], ['ge
 check($um('2090-01-01') === 0 && !array_filter($hand, static fn($id) => !$da($id) || $am($id) !== null), 'von Hand: bleibt');
 $leeren();
 
+// ---- Vertipptes Jahr: nicht eintragbar, sonst wäre die Person beim nächsten Aufräumen weg ----
+Lehrpraxis::$heute = '2027-06-01';
+$tipp = $neu('', []);
+$geht = static function (string $von, string $bis) use ($tipp): string { try { Lehrpraxis::zeitraumSpeichern(0, $tipp, $von, $bis); return ''; } catch (InvalidArgumentException $e) { return $e->getMessage(); } };
+check(str_contains($geht('2017-03-01', '2017-03-05'), 'Jahr prüfen') && str_contains($geht('2017-05-29', '2017-05-31'), 'Jahr prüfen'), 'mehr als zehn Jahre zurück: abgelehnt');
+check($um('2027-06-01 12:00') === 0 && $da($tipp) && $geht('2017-05-29', '2017-06-01') === '' && $um('2027-06-01 12:00') === 0 && $da($tipp), 'am Jahrestag noch eintragbar und nicht gelöscht');
+// Einzelnes Dokument löschen: geteilte Datei bleibt für die andere Person
+$t1 = Lehrpraxis::dokumentSpeichern($tipp, 'bewertung', 'Bogen', $pdf('zwei'), $erika);
+$t2 = Lehrpraxis::dokumentSpeichern($neu('', []), 'bewertung', 'Bogen', $pdf('zwei'), $erika);
+$pfad = Lehrpraxis::dokument($t1)['pfad'];
+Lehrpraxis::dokumentLoeschen($t1);
+check(is_file($pfad), 'einzeln gelöscht: Datei bleibt, solange sie gebraucht wird');
+Lehrpraxis::dokumentLoeschen($t2);
+check(!is_file($pfad), 'danach ist die Datei weg');
+$leeren();
+
 // ---- Echte Anmeldung aus dem Fragebogen; tägliches Aufräumen; Übersicht der Fristen ----
 Lehrpraxis::$heute = '2027-06-01';
 Bewerbungen::$jetzt = time();

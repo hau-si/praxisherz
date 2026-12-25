@@ -351,6 +351,8 @@ final class Lehrpraxis {
         if ($bis < $von) throw new InvalidArgumentException('Das Ende liegt vor dem Beginn.');
         if ((strtotime($bis) - strtotime($von)) / 86400 > self::MAX_TAGE) throw new InvalidArgumentException('Ein Zeitraum darf höchstens ' . self::MAX_TAGE . ' Tage lang sein. Längere Zeiten bitte teilen.');
         if ($status !== 'abgesagt') {
+            // Vertipptes Jahr (2017 statt 2027): Die Person wäre beim nächsten Aufräumen unwiderruflich weg.
+            if (self::nachJahren($bis) <= (int)strtotime(self::heute() . ' 12:00:00')) throw new InvalidArgumentException('Das Ende liegt mehr als ' . self::LOESCHEN_JAHRE . ' Jahre zurück. Bitte das Jahr prüfen; so alte Einträge löscht Praxisherz sofort.');
             foreach (self::zeiten($person) as $z) {
                 if ($z['id'] !== $id && $z['status'] !== 'abgesagt' && $z['von'] <= $bis && $von <= $z['bis']) throw new InvalidArgumentException('Für diese Person ist die Zeit schon eingetragen.');
             }
@@ -675,13 +677,16 @@ final class Lehrpraxis {
     }
 
     public static function dokumentLoeschen(int $id): void {
-        $st = self::pdo()->prepare('SELECT datei FROM lehr_dokumente WHERE id = ?');
-        $st->execute([$id]);
-        $datei = $st->fetchColumn();
-        if ($datei === false) throw new InvalidArgumentException('Dieses Dokument gibt es nicht mehr.');
-        self::pdo()->prepare('DELETE FROM lehr_dokumente WHERE id = ?')->execute([$id]);
-        $st = self::pdo()->prepare('SELECT COUNT(*) FROM lehr_dokumente WHERE datei = ?');
-        $st->execute([$datei]);
-        if ((int)$st->fetchColumn() === 0 && preg_match('/^[0-9a-f]{64}\.pdf$/D', (string)$datei)) @unlink(self::ordner() . '/' . $datei);
+        // Unter der Schreibsperre: Sonst könnte die gleiche Datei zwischen Zählen und Löschen bei einer anderen Person dazukommen.
+        Speicher::gesperrt(static function () use ($id): void {
+            $st = self::pdo()->prepare('SELECT datei FROM lehr_dokumente WHERE id = ?');
+            $st->execute([$id]);
+            $datei = $st->fetchColumn();
+            if ($datei === false) throw new InvalidArgumentException('Dieses Dokument gibt es nicht mehr.');
+            self::pdo()->prepare('DELETE FROM lehr_dokumente WHERE id = ?')->execute([$id]);
+            $st = self::pdo()->prepare('SELECT COUNT(*) FROM lehr_dokumente WHERE datei = ?');
+            $st->execute([$datei]);
+            if ((int)$st->fetchColumn() === 0 && preg_match('/^[0-9a-f]{64}\.pdf$/D', (string)$datei)) @unlink(self::ordner() . '/' . $datei);
+        });
     }
 }
