@@ -16,6 +16,7 @@ label.kal-satzfeld { display: flex; flex-wrap: wrap; align-items: center; gap: 4
 /* Termin vergeben */
 .kal-darf { margin: 12px 0 0; } .kal-darf p { margin: 0; font-size: 14px; } .kal-darf label.check { margin: 0; } .kal-darf [hidden], .kal-darf[hidden] { display: none; }
 [data-kal-zaehler] { margin: 12px 0 0; font-size: 14px; }
-.kal-sagen { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0 0; padding: 10px 14px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; font-size: 15px; } .kal-sagen svg { flex: none; width: 20px; height: 20px; color: #886100; }
+.kal-fuss p.kal-sagen { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; font-size: 14px; text-align: left; } .kal-sagen svg { flex: none; width: 20px; height: 20px; color: #886100; }
+@media (max-width: 1100px) { .kal-fuss:has(.kal-sagen) { flex-wrap: wrap; gap: 8px 16px; } .kal-fuss p.kal-sagen { flex: 1 1 100%; order: -2; margin: 0; padding: 4px 10px; } }
 /* Handy */
 @media (max-width: 760px) { .kal-aendern textarea { min-height: 168px; } .kal-z .kal-zaehler li { justify-content: space-between; } }
