@@ -184,7 +184,8 @@
     var geriAn = D.geri_offen;        // Geri-Assessment offen (geri.js), fester Eintrag über der Liste
     var kopfTitel = document.querySelector('.seitenkopf h1'), alleScores = el('button', 'link sc-alle', '‹ Alle Scores');
     alleScores.type = 'button'; alleScores.addEventListener('click', function () { geriAn = false; geriZeichnen(); listeZeichnen(); });
-    if (kopfTitel) kopfTitel.after(alleScores);
+    // hinter das „?“ der Basis: Es steht nur direkt nach dem Titel in dessen Zeile
+    if (kopfTitel) { var hilfeKnopf = kopfTitel.nextElementSibling; (hilfeKnopf && hilfeKnopf.matches('.seiten-hilfe') ? hilfeKnopf : kopfTitel).after(alleScores); }
     var geri = window.PraxisherzGeri(document.getElementById('sc-geri'), {D: D.geri, el: el, knopf: knopf, ib: ib, tag: tag, tagDe: tagDe, api: api, patientRef: patientRef, stand: function () { return stand; },
       uebernehmen: uebernehmen, laden: laden, meldung: meldung, rueck: D.rueck, basis: basis, csrf: csrf, zu: function () { geriAn = false; geriZeichnen(); listeZeichnen(); }, auf: geriOeffnen});
 
