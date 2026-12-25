@@ -185,7 +185,6 @@ final class TagAnsicht extends Ansicht {
         $tag = $p['tag'];
         $paket = Oeffnung::paket($k);
         $heute = Zeit::heute();
-        $offen = Termine::offeneAm($tag);
         $verzug = $tag === $heute ? self::verzug($k) : '';
         // Höchstens zwei Streifen stehen offen da, das Wichtigste zuerst; weitere als eine Zeile zum Aufklappen. „Online buchbar“ ist nur dann wichtig, wenn etwas nicht geht
         $online = $tag >= $heute && ($html = self::online($k, $tag)) !== '' ? [['satz' => Online::zustand($k)['text'], 'html' => $html]] : [];
@@ -218,7 +217,7 @@ final class TagAnsicht extends Ansicht {
             foreach ($weg as $i => $t) {
                 $kann = $t['ende'] > Zeit::jetzt();
                 $sms = $t['sms'] && $t['sms']['stand'] === 'fehler' && $kann ? Kontakt::sms($t) : null;
-                $o .= '<li class="kal-z weg" id="t' . $t['id'] . '"><span class="kal-uhr">' . $t['uhr'] . '</span><div class="kal-wer">' . self::name($t['name']) . self::smsZeile($t) . ($kann && (($t['sms']['art'] ?? '') !== 'absage' || $t['sms']['stand'] === 'zurueck') && (!$t['verbund'] || BuchungAnsicht::smsAlle($t) === '') ? '<small class="muted">Absage ohne SMS</small>' : '') . (isset($selbst[$i]) ? '<small class="muted">vom Patienten abgesagt</small>' : '') . '</div><div class="kal-knoepfe">'
+                $o .= '<li class="kal-z weg" id="t' . $t['id'] . '"><span class="kal-uhr">' . $t['uhr'] . '</span><div class="kal-wer">' . self::name($t['name']) . self::smsZeile($t) . ($kann && !isset($selbst[$i]) && (($t['sms']['art'] ?? '') !== 'absage' || $t['sms']['stand'] === 'zurueck') && (!$t['verbund'] || BuchungAnsicht::smsAlle($t) === '') ? '<small class="muted">Absage ohne SMS</small>' : '') . (isset($selbst[$i]) ? '<small class="muted">vom Patienten abgesagt</small>' : '') . '</div><div class="kal-knoepfe">'
                     . ($sms && $sms['grund'] === '' ? self::form('sms', ['id' => $t['id'], 'nochmal' => 1], self::nummerHinweis($sms) . '<button class="secondary small"' . (($f = self::nummerFrage($sms)) !== '' ? ' data-frage="' . self::h($f) . '"' : '') . '>Absage noch einmal per SMS</button>', 'inline') : '')
                     . ($kann ? self::form('zurueckholen', ['id' => $t['id'], 'von_tag' => $tag] + ($trotz === $t['id'] ? ['einschieben' => 1] : []), '<button class="secondary small">' . ($trotz === $t['id'] ? 'Trotzdem einschieben' : 'Zurückholen') . '</button>', 'inline') : '') . '</div></li>';
             }
@@ -227,22 +226,12 @@ final class TagAnsicht extends Ansicht {
         $geht = SperrAnsicht::geht($p);
         // Fußzeile: oben, was man öfter braucht, darunter das Seltene
         $oben = ($geht && $sperren === '' ? '<a class="button secondary small mit-icon" href="' . SperrAnsicht::adresse($tag) . '">' . self::ico('schloss') . 'Zeit sperren</a>' : '') . TagZeiten::fuss($k, $p);
-        $unten = (!$p['sperre'] && $p['zu'] === '' && $p['zeiten'] && ($tag > $heute || $geht) ? self::form('tag-sperren', ['tag' => $tag, 'von_tag' => $tag], '<button class="link" title="Freie Zeiten dieses Tages nicht mehr anbieten. Vergebene Termine bleiben.">Tag für neue Termine sperren</button>', 'kal-sperren') : '')
-            . (!empty(self::$r['absagen_alle']) && $tag >= $heute && $offen ? self::allen($k, $tag, $offen, $p['sperre']) : '');
+        $unten = !$p['sperre'] && $p['zu'] === '' && $p['zeiten'] && ($tag > $heute || $geht) ? self::form('tag-sperren', ['tag' => $tag, 'von_tag' => $tag], '<button class="link" title="Freie Zeiten dieses Tages nicht mehr anbieten. Vergebene Termine bleiben.">Tag für neue Termine sperren</button>', 'kal-sperren') : '';
         return $o . ($oben !== '' ? '<div class="kal-unten">' . $oben . '</div>' : '') . ($unten !== '' ? '<div class="kal-unten selten">' . $unten . '</div>' : '') . '</section>';
     }
 
-    /** Hat der Patient den Termin selbst über den Link abgesagt? */
-    private static function vomPatienten(array $t): bool { return Speicher::zahl("SELECT COUNT(*) FROM online_eingang WHERE termin = ? AND art = 'absage'", [$t['id']]) > 0; }
-
-    /** „Allen absagen“: sagt vorher, wer eine SMS bekommt und wen das Team anrufen muss. */
-    private static function allen(\PraxisherzModul $k, string $tag, array $ids, bool $gesperrt): string {
-        $mit = $neu = 0;                                                                              // $neu = davon mit Link zu einer neuen Zeit
-        foreach (self::$sms ? $ids : [] as $id) if (Kontakt::vonSelbst(Kontakt::sms($t = (array)Termine::eins($k, $id)))) { $mit++; $neu += (int)Absagelink::neueZeit($k, $t); }
-        $n = count($ids);
-        return '<details class="kal-allen"><summary>Allen absagen</summary><div><p>' . self::n($n, 'offener Termin', 'offene Termine') . ' am ' . Zeit::kurz($tag) . ' ' . (self::$sms ? self::n($mit, 'Patient bekommt', 'Patienten bekommen') . ' eine SMS' . ($neu === $mit && $mit ? ' mit einem Link zu einer neuen Zeit' : ($neu ? '' : ' mit der Bitte anzurufen')) . ($n > $mit ? ', ' . ($n - $mit === 1 ? 'einen' : $n - $mit) . ' rufen Sie bitte selbst an.' : '.') : 'SMS ist nicht eingerichtet: Bitte alle anrufen.') . '</p>'
-            . self::form('alle-absagen', ['tag' => $tag, 'von_tag' => $tag, 'ids' => implode(',', $ids)], ($mit ? '<label class="check"><input type="checkbox" name="sms" value="1" checked> SMS an ' . $mit . ' schicken</label>' : '') . ($gesperrt ? '' : '<label class="check"><input type="checkbox" name="sperren" value="1" checked> Tag für neue Termine sperren</label>') . '<button class="danger" data-loeschen="' . self::n($n, 'Termin', 'Terminen') . ' absagen?">' . ($n === 1 ? 'Einen Termin absagen' : 'Alle ' . $n . ' absagen') . '</button>') . '</div></details>';
-    }
+    /** Hat der Patient den Termin selbst abgesagt, über den Link oder in der Praxis? */
+    private static function vomPatienten(array $t): bool { return Speicher::zahl("SELECT COUNT(*) FROM online_eingang WHERE termin = ? AND art = 'absage'", [$t['id']]) > 0 || Termine::aufWunsch($t['id']); }
 
     /** Grund, warum diese freie Zeit nicht online steht; bei Luft und Höchstzahl steht er schon da */
     private static function nichtOnline(array $z, string $tag): ?array {
@@ -320,8 +309,10 @@ final class TagAnsicht extends Ansicht {
         if ($aenderbar && $t['ende'] > Zeit::jetzt() && Bon::drucker(\kal_modul()) !== '') $o .= self::form('zettel', ['id' => $t['id'], 'von_tag' => $t['tag']], '<button class="kal-eintrag"' . (($da = Bon::gedruckt($t['id'])) ? ' data-frage="Noch einmal drucken?"' : '') . '>Zettel ' . ($da ? 'noch einmal ' : '') . 'drucken</button>');
         if ($aenderbar && $t['beginn'] <= Zeit::jetzt()) $o .= self::form('stand', ['id' => $t['id'], 'stand' => 'nicht_erschienen', 'von_tag' => $t['tag']], '<button class="kal-eintrag">' . (Anruf::istAnruf($t) ? 'Nicht erreicht, abschließen' : 'Nicht erschienen') . '</button>');
         $o .= ErinnerungAnsicht::menue($t) . BuchungAnsicht::menue($t);
-        if ($aenderbar) $o .= self::form('absagen', ['id' => $t['id'], 'fassung' => $t['fassung'], 'von_tag' => $t['tag']], ($sms && $sms['grund'] === '' ? $hinweis . '<label class="check"><input type="checkbox" name="sms" value="1"' . ($sms['keine'] || $sms['fremd'] || $sms['anders'] !== '' ? '' : ' checked') . '> Absage per SMS</label>' : '')
-            . ErinnerungAnsicht::absagen($t) . BuchungAnsicht::absagen($t) . '<button class="kal-eintrag rot" data-loeschen="Termin absagen?">Absagen</button>', 'kal-absagen');
+        if ($aenderbar) $o .= self::form('absagen', ['id' => $t['id'], 'fassung' => $t['fassung'], 'von_tag' => $t['tag']], '<div class="vg-chips" role="group" aria-label="Wer sagt ab?">' . self::chip('radio', 'von', 'patient', 'Patient sagt ab', true) . self::chip('radio', 'von', 'praxis', 'Praxis sagt ab') . '</div>'
+            . '<div class="kal-ab-patient">' . ($sms && $sms['grund'] === '' ? $hinweis . '<label class="check"><input type="checkbox" name="sms" value="1"' . ($sms['keine'] || $sms['fremd'] || $sms['anders'] !== '' ? '' : ' checked') . '> Bestätigung per SMS</label>' : '') . ErinnerungAnsicht::absagen($t) . '</div>'
+            . '<p class="kal-ab-praxis">' . ($t['beginn'] > Zeit::jetzt() ? 'Der Patient bekommt eine SMS oder E-Mail. Geht beides nicht, steht er in der Telefonliste.' : 'Die Uhrzeit ist schon vorbei. Der Patient bekommt keine Nachricht.') . '</p>'
+            . BuchungAnsicht::absagen($t) . '<button class="kal-eintrag rot" data-loeschen="Termin absagen?">Absagen</button>', 'kal-absagen');
         return '<details class="plus-menue"><summary class="ib" title="Mehr" aria-label="Mehr">' . self::ico('mehr') . '</summary><div class="plus-menue-liste">' . $o . '</div></details>';
     }
 

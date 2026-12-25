@@ -213,7 +213,7 @@
     text.addEventListener('input', function () { datum.value = ''; chips(); sucht = true; clearTimeout(uhr); uhr = setTimeout(suchen, 450); });
     text.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); suchen(); } });
     // Groß zeigen: nur die freien Zeiten, zum gemeinsamen Ansehen am Tresen
-    function gross(an) { var alleTage = eins('[data-kal-mehr]'); if (an && alleTage) alleTage.click(); document.documentElement.classList.toggle('kal-gross', an); (an ? eins('[data-kal-klein]') : eins('[data-kal-gross]')).focus({ preventScroll: true }); if (an) window.scrollTo(0, 0); }
+    function gross(an) { var alleTage = eins('[data-kal-mehr]'), wuensche = eins('[data-kal-wuensche]'); if (an && wuensche) wuensche.open = true; if (an && alleTage) alleTage.click(); document.documentElement.classList.toggle('kal-gross', an); (an ? eins('[data-kal-klein]') : eins('[data-kal-gross]')).focus({ preventScroll: true }); if (an) window.scrollTo(0, 0); }
     eins('[data-kal-gross]').addEventListener('click', function () { gross(true); });
     eins('[data-kal-klein]').addEventListener('click', function () { gross(false); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.documentElement.classList.contains('kal-gross')) gross(false); });
@@ -521,7 +521,7 @@
     if (document.hidden) return;
     if (eins('main .patient-karte .pk-feld:not([hidden])')) return;      // im Patientenkopf ist etwas offen, z. B. eine SMS
     var a = document.activeElement;
-    if ((a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || eins('.kal-holt, main details.plus-menue[open], main .kal-allen[open], main .kal-sperre details[open], main .kal-verzug-wahl[open], .loeschen-frage, .kal-dazu input:checked, form.rueck, .kal-zsperre, .kal-warum[open], .ph-hand:not([hidden])')) return;
+    if ((a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || eins('.kal-holt, main details.plus-menue[open], main .kal-sperre details[open], main .kal-verzug-wahl[open], .loeschen-frage, .kal-dazu input:checked, form.rueck, .kal-zsperre, .kal-warum[open], .ph-hand:not([hidden])')) return;
     fetch(stand.getAttribute('data-kal-stand'), { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || !d.stand || d.stand === stand.getAttribute('data-kal-jetzt')) return;
       var u = new URL(location.href);

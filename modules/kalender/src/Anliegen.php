@@ -15,7 +15,7 @@ final class Anliegen {
     public const SEITE = 7200;
     public const VORGANG = '/^[A-Za-z0-9_-]{1,80}$/D';
     private const LEBT = "('halten', 'vorgemerkt', 'gebucht', 'da')";
-    private const SCHRITTE = "('vergeben', 'eingeschoben', 'verlegt', 'verlegen zurückgenommen', 'abgesagt', 'per Link abgesagt', 'allen abgesagt', 'zurückgenommen', 'zurückgeholt', 'online gebucht')";
+    private const SCHRITTE = "('vergeben', 'eingeschoben', 'verlegt', 'verlegen zurückgenommen', 'abgesagt', 'per Link abgesagt', 'auf Wunsch abgesagt', 'allen abgesagt', 'zurückgenommen', 'zurückgeholt', 'online gebucht')";
     private const ABGELAUFEN = 'Das hat zu lange gedauert. Es wurde nichts vergeben. Bitte noch einmal klicken.';
 
     public static function ordnerDa(): bool { return @is_dir(self::$austausch) && !is_link(self::$austausch); }

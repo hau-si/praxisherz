@@ -45,7 +45,7 @@ $in = ['aktion' => 'vergeben', 'terminart' => 'akut', 'beginn' => (string)uhr('2
 $a = $tun($in);
 check($text($a) === 'Termin vergeben.' && !preg_match('/Muster|0151|Fieber/', $a['ort']), 'Adresse ohne Patientendaten: ' . $a['ort']);
 $h = anfrage(substr($a['ort'], strlen('/kalender')))['html'];
-check(str_contains($h, '&lt;b&gt;Mustermann') && !str_contains($h, '<b>Mustermann') && !str_contains($h, '<script>x') && str_contains($h, 'geb. 01.04.1970') && str_contains($h, 'Rückgängig') && str_contains($h, 'Ist da') && str_contains($h, 'Termin vergeben.') && str_contains($h, 'class="kal-z gebucht wahl') && str_contains($h, 'Allen absagen'), 'Tag nach dem Vergeben');
+check(str_contains($h, '&lt;b&gt;Mustermann') && !str_contains($h, '<b>Mustermann') && !str_contains($h, '<script>x') && str_contains($h, 'geb. 01.04.1970') && str_contains($h, 'Rückgängig') && str_contains($h, 'Ist da') && str_contains($h, 'Termin vergeben.') && str_contains($h, 'class="kal-z gebucht wahl') && str_contains($h, 'Arzt fällt aus</a>'), 'Tag nach dem Vergeben');
 check($text($tun($in)) === 'Dieser Termin steht schon in der Liste.' && str_contains($text($tun(['kennung' => ''] + $in)), 'nicht mehr frei'), 'zweiter Klick und belegte Zeit');
 // Nach einem Fehler zurück auf die Seite des Formulars: belegte Zeit bietet das Einschieben an, sonst nichts
 $a = $tun(['kennung' => '', 'von_seite' => 'vergeben'] + $in);
@@ -105,20 +105,28 @@ check(str_contains($inhalt(anfrage('/')['html']), 'da 10:02') && str_contains(an
 // Gefälschte Meldung wird nicht angezeigt
 check(!str_contains(anfrage('/?ok=Bitte+anrufen&s=0')['html'], 'Bitte anrufen'), 'Meldung nur mit Unterschrift');
 
-// ---- Allen absagen: nur mit Recht, sagt vorher, wer eine SMS bekommt; Zurückholen, auch wenn die Zeit inzwischen vergeben ist
+// ---- Arzt fällt aus: nur mit Recht, sagt vorher, wer eine Nachricht bekommt; Zurückholen, auch wenn die Zeit inzwischen vergeben ist
 $t2 = Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-13', '08:00'), 'patient' => MAX, 'handy' => '0151 23456789'], 'Carla')['id'];
-Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-13', '08:05'), 'patient' => ['nachname' => 'Ohnehandy']], 'Carla');
+$t3 = Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-13', '08:05'), 'patient' => ['nachname' => 'Ohnehandy']], 'Carla')['id'];
 $h = $inhalt(anfrage('/?tag=2027-01-13')['html']);
-check(str_contains($h, '2 offene Termine') && str_contains($h, '1 Patient bekommt eine SMS') && str_contains($h, 'anzurufen, einen rufen Sie bitte selbst an') && str_contains($h, 'data-loeschen="2 Terminen absagen?"'), 'Allen absagen');
-check(!str_contains(anfrage('/?tag=2027-01-13', null, 'kalender')['html'], 'Allen absagen'), 'Allen absagen nur mit Recht zu sehen');
-$a = $tun(['aktion' => 'alle-absagen', 'tag' => '2027-01-13', 'von_tag' => '2027-01-13', 'ids' => (string)$t2, 'sms' => '1']);
-check(str_starts_with($text($a), '1 abgesagt, 1 SMS.') && Termine::eins($k, $t2)['stand'] === 'abgesagt', 'nur die gezeigten: ' . $text($a));
+check(preg_match('~class="kal-zahlen-zeile">.*href="/kalender/ausfall\?von=2027-01-13">.*Arzt fällt aus</a></div>~s', $h) === 1 && !str_contains($h, 'Allen absagen'), 'Knopf oben neben den Zahlen');
+check(!str_contains(anfrage('/?tag=2027-01-13', null, 'kalender')['html'], 'Arzt fällt aus') && str_contains(anfrage('/ausfall', null, 'kalender')['html'], 'Dafür fehlt Ihnen das Recht. Bitte den Admin fragen.'), 'nur mit Recht zu sehen');
+$h = $inhalt(anfrage('/ausfall?von=2027-01-13')['html']);
+check(str_contains($h, '<strong>2 Termine</strong> an 1 Tag') && str_contains($h, '1 bekommt eine SMS · <strong>1 bitte anrufen</strong>') && str_contains($h, '2 Termine absagen</button>') && str_contains($h, 'Mi 13.01., ganzer Tag') && preg_match('/name="sperren" value="1" checked/', $h) === 1, 'Vorschau: ' . strip_tags($h));
+check(Termine::eins($k, $t2)['stand'] === 'gebucht' && Speicher::zahl('SELECT COUNT(*) FROM ausfaelle') === 0, 'Ansehen ändert nichts');
+preg_match_all('/<input type="hidden" name="([a-z]+)" value="([^"]*)"/', (string)strstr($h, 'value="ausfall-eintragen"'), $m);
+$a = $tun(['aktion' => 'ausfall-eintragen', 'weiter' => 'anruf', 'ids' => [(string)$t2]] + array_combine($m[1], $m[2]));
+check($a['ort'] === '/kalender/?tag=2027-01-13' && Termine::eins($k, $t2)['stand'] === 'abgesagt' && Termine::eins($k, $t3)['stand'] === 'gebucht', 'nur, wer angehakt ist: ' . json_encode($a['ort']));
+$h = $inhalt(anfrage('/')['html']); check(str_contains($h, '1 Termin abgesagt.') && str_contains($h, 'Die Nachricht geht in etwa 3 Minuten hinaus.') && str_contains($h, 'value="ausfall-rueck"'), 'Kasten mit „Rückgängig“ auf der Tagesseite');
+check(!str_contains(anfrage('/', null, 'kalender')['html'], 'value="ausfall-rueck"') && str_contains(anfrage('/woche')['html'], '1 Termin abgesagt.'), '„Rückgängig“ nur mit Recht, Kasten auch in der Woche');
 check(str_contains($inhalt(anfrage('/?tag=2027-01-13')['html']), '1 abgesagt</summary>'), 'Abgesagte bleiben sichtbar');
 $ohneSms = $inhalt(anfrage('/?tag=2027-01-13&id=' . $t2)['html']);
 check(str_contains($ohneSms, '<details class="kal-weg" open>') && !str_contains($ohneSms, 'Absage ohne SMS'), 'Liste aufgeklappt, SMS ist unterwegs');
 Speicher::tun('UPDATE nachrichten SET stand = \'zurueck\' WHERE termin = ?', [$t2]);
 check(str_contains($inhalt(anfrage('/?tag=2027-01-13')['html']), 'Absage ohne SMS'), 'wen man noch anrufen muss, steht dabei');
+$frueher = Zeit::$jetzt; Zeit::$jetzt = uhr('2027-01-12', '10:03');      // nach dem Ausfall vergeben; der Tag blieb für neue Termine offen
 Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-13', '08:00'), 'patient' => ['nachname' => 'Schneller']], 'Carla');
+Zeit::$jetzt = $frueher;
 $a = $tun(['aktion' => 'zurueckholen', 'id' => (string)$t2, 'von_tag' => '2027-01-13']);
 $h = $inhalt(anfrage(substr($a['ort'], strlen('/kalender')))['html']);
 check(str_contains($a['ort'], "nochmal=$t2") && str_contains($h, 'Trotzdem einschieben') && $tun(['aktion' => 'zurueckholen', 'id' => (string)$t2, 'einschieben' => '1'])['code'] === 303 && Termine::eins($k, $t2)['stand'] === 'gebucht', 'Zurückholen auf eine vergebene Zeit');
@@ -140,7 +148,6 @@ check(substr_count($h, '<p class="kal-wzu">Für neue Termine gesperrt</p>') === 
 check(str_contains(anfrage('/druck?tag=2027-01-15')['html'], 'Für neue Termine gesperrt'), 'Druck');
 check($text($tun(['aktion' => 'tag-freigeben', 'tag' => '2027-01-15'], 'kalender')) === 'Der Tag ist wieder offen für neue Termine.' && str_contains($inhalt(anfrage('/?tag=2027-01-15')['html']), 'class="kal-z frei"'), 'aufgehoben');
 check($text($tun(['aktion' => 'tag-sperren', 'tag' => '2027-01-15'], 'einstellen')) === 'Dafür fehlt das Recht.' && $text($tun(['aktion' => 'tag-sperren', 'tag' => ['x']])) === 'Bitte den Tag angeben.' && str_contains($text($tun(['aktion' => 'tag-sperren', 'tag' => '2027-01-11'])), 'schon vorbei'), 'Recht und Eingaben');
-check(preg_match('/name="sperren" value="1" checked/', $inhalt(anfrage('/?tag=2027-01-13')['html'])) === 1, 'Haken bei „Allen absagen“ vorgewählt');
 
 // ---- Zweite Terminart mit 30 Minuten, nur über die Einstellungen
 $a = $tun(['aktion' => 'art-speichern', 'art' => '', 'name' => 'Gespräch', 'dauer' => '30', 'farbe' => '4', 'symbol' => 'herz']);
@@ -155,7 +162,7 @@ check(str_contains($inhalt(anfrage('/vergeben?art=' . $n[1])['html']), 'Gespräc
 // ---- Geschlossen: nichts frei, der Termin steht unter „klären“
 verbinden($dir, [['id' => 'e1', 'art' => 'urlaub', 'titel' => 'Praxisurlaub', 'von' => '2027-01-13', 'bis' => '2027-01-13']]);
 $h = $inhalt(anfrage('/?tag=2027-01-13')['html']);
-check(str_contains($h, 'Geschlossen</span>') && !preg_match('/<h2>Morgen.*?class="kal-z frei".*?kal-naechster/s', $h) && str_contains($h, 'Termine klären.'), 'geschlossener Tag');
+check(str_contains($h, 'Geschlossen</span>') && !preg_match('/<h2>Morgen.*?class="kal-z frei".*?kal-naechster/s', $h) && str_contains($h, '1 Termin klären.') && preg_match('~kal-links">(.*?)</p>~s', $h, $m) === 1 && substr_count($m[1], '<a ') === 1 && !str_contains($m[1], "id=$t3#"), 'geschlossener Tag; was bei „Arzt fällt aus“ bewusst stehen blieb, steht nicht noch einmal da');
 check(str_contains($inhalt(anfrage('/woche')['html']), 'Geschlossen: '), 'Woche zeigt den geschlossenen Tag');
 // Paket „zeiten“ fehlt: Seiten gehen weiter, das Team wird gewarnt
 check(!str_contains($h, 'sind hier nicht bekannt'), 'mit Paket keine Warnung');
@@ -170,7 +177,7 @@ check(anfrage('/', null, '')['code'] === 403, 'ohne Recht');
 check(anfrage('/einstellungen', null, 'kalender')['code'] === 403 && !str_contains(anfrage('/', null, 'kalender')['html'], '/kalender/einstellungen'), 'MFA ohne Einstellungen');
 check(str_ends_with(anfrage('/', null, 'einstellen')['ort'], '/einstellungen') && anfrage('/patient-karte', [], 'einstellen')['code'] === 403 && anfrage('/druck', null, 'einstellen')['code'] === 403 && anfrage('/woche', null, 'einstellen')['code'] === 403, 'nur einstellen: keine Patienten');
 check($text($tun(['aktion' => 'zeiten-speichern', 'art' => 'akut', 'zeit' => []], 'kalender')) === 'Dafür fehlt das Recht.' && Terminarten::zeitenText('akut') !== '', 'Zeiten nur mit Recht');
-check($text($tun(['aktion' => 'alle-absagen', 'tag' => '2027-01-12'], 'kalender')) === 'Dafür fehlt das Recht.', 'Allen absagen nur mit Recht');
+check($text($tun(['aktion' => 'ausfall-eintragen'], 'kalender')) === 'Dafür fehlt das Recht.' && $text($tun(['aktion' => 'alle-absagen', 'tag' => '2027-01-12'])) === 'Unbekannte Aktion.', 'Arzt fällt aus nur mit Recht');
 check(anfrage('/aktion', ['praxisherz-csrf' => 'falsch'] + $in)['code'] === 403 && anfrage('/aktion', $in)['code'] === 403, 'ohne Sitzungsmarke');
 check($tun($in, 'kalender', ['HTTP_SEC_FETCH_SITE' => 'cross-site'])['code'] === 403, 'von einer fremden Seite');
 check($text($tun(['aktion' => ['x']])) === 'Unbekannte Aktion.' && $text($tun(['aktion' => 'gibtesnicht'])) === 'Unbekannte Aktion.', 'unbekannte Aktion');
@@ -207,7 +214,7 @@ verbinden($dir, [], [], ['texte' => ['rueck' => 10, 'nennen' => ['name', 'termin
 check($frage($karin)['was'] === ['eigen' => 'Name, Terminart, Tag und Uhrzeit', 'sonst' => 'Tag und Uhrzeit'], 'Schnellleiste sagt, was die SMS nennt');
 $x = Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-14', '10:00'), 'patient' => $karin, 'handy' => '0151 23456789'], 'Carla')['id'];
 $h = $inhalt(anfrage('/?tag=2027-01-14')['html']);
-check(substr_count($h, 'Andere Nummer als hinterlegt:</strong> 0151 23456789 statt 0171 2345678') === 2 && str_contains($h, 'data-frage="An die andere Nummer senden?"') && str_contains($h, 'name="sms" value="1"> Absage per SMS') && str_contains($h, 'title="Text: Guten Tag, Ihr Termin ist am Donnerstag, 14. Januar um 10:00 Uhr. Ihre Praxis Dr. Beispiel"'), 'Menü am Termin warnt und fragt');
+check(substr_count($h, 'Andere Nummer als hinterlegt:</strong> 0151 23456789 statt 0171 2345678') === 2 && str_contains($h, 'data-frage="An die andere Nummer senden?"') && str_contains($h, 'name="sms" value="1"> Bestätigung per SMS') && str_contains($h, 'title="Text: Guten Tag, Ihr Termin ist am Donnerstag, 14. Januar um 10:00 Uhr. Ihre Praxis Dr. Beispiel"'), 'Menü am Termin warnt und fragt');
 $h = $inhalt(anfrage("/verlegen?id=$x")['html']);
 check(str_contains($h, 'name="anders" value="' . $b['nummer']['marke'] . '" form="kal-form"') && str_contains($h, 'data-kal-frage="An die andere Nummer senden?"') && !str_contains($h, 'checked> SMS an') && str_contains($h, 'Ihr Termin ist jetzt am <span'), 'Verlegen warnt und fragt');
 check(str_contains($text($tun(['aktion' => 'sms', 'id' => $x])), 'andere Handynummer') && $text($tun(['aktion' => 'sms', 'id' => $x, 'anders' => $b['nummer']['marke']])) === 'SMS wird verschickt.', 'SMS nur nach der Warnung');

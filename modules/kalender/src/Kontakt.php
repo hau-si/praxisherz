@@ -104,6 +104,6 @@ final class Kontakt {
         return ['mail' => $grund === '' ? $a : '', 'grund' => $grund];
     }
 
-    /** Darf die SMS auch ohne Nachfrage hinaus („Allen absagen“)? Nicht, wenn der Patient keine möchte, die Nummer jemand anderem gehört oder beim Patienten eine andere steht. */
+    /** Darf die SMS auch ohne Nachfrage hinaus („Arzt fällt aus“, Erinnerung)? Nicht, wenn der Patient keine möchte, die Nummer jemand anderem gehört oder beim Patienten eine andere steht. */
     public static function vonSelbst(array $sms): bool { return $sms['grund'] === '' && !$sms['keine'] && $sms['anders'] === '' && \PraxisherzPatienten::fremdFrage($sms['fremd']) === ''; }
 }

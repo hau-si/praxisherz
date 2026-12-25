@@ -42,7 +42,10 @@ $t = Termine::eins($k, $e['id']);
 check($t['uhr'] === '10:05' && $t['name'] === 'Mustermann, Max' && array_column($t['anliegen'], 'name') === ['Erkältung oder Husten', 'Fieber'] && $t['handy'] === '+4915123456789' && $t['handy_von'] === 'team' && $t['rezept'] && !$t['beratung']
     && Angaben::auText($t['au']) === 'AU ab 11.01. für 3 Tage (bis 13.01.)', 'Angaben lesbar');
 $roh = file_get_contents("$dir/daten/kalender.db") . @file_get_contents("$dir/daten/kalender.db-wal");
-foreach (['Mustermann', '1970-04-01', '23456789', 'seit Sonntag', '4711', '2027-01-11'] as $klar) check(!str_contains($roh, $klar), "im Klartext gespeichert: $klar");
+foreach (['Mustermann', '1970-04-01', '23456789', 'seit Sonntag', '2027-01-11'] as $klar) check(!str_contains($roh, $klar), "im Klartext gespeichert: $klar");
+// Vier Ziffern stehen auch einmal zufällig in einem Prüfwert oder verschlüsselten Text: Die Patientennummer darf nirgends für sich stehen und in keinem Feld der ganze Inhalt sein
+check(!preg_match('/(?<![A-Za-z0-9+\/=_-])4711(?![A-Za-z0-9+\/=_-])/', $roh), 'Patientennummer im Klartext gespeichert');
+foreach (Speicher::zeilen("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'") as $x) foreach (Speicher::zeilen('SELECT * FROM "' . $x['name'] . '"') as $z) foreach ($z as $feld => $wert) check(ltrim((string)$wert, '0') !== '4711', "Patientennummer steht in $x[name].$feld");
 check(!in_array('10:05', $uhren('akut', $heute), true) && in_array('10:00', $uhren('akut', $heute), true), 'nur 10:05 belegt');
 check(str_contains(scheitert(fn() => $neu($heute, '10:05'), Belegt::class, 'doppelt'), 'nicht mehr frei'), 'Gegenbeispiel 1: doppelt abgelehnt');
 check(kaestchen() === 1 && Speicher::zahl('SELECT COUNT(*) FROM termine') === 1, 'nichts Halbes übrig');
@@ -227,10 +230,11 @@ Termine::stand($k, $weg, 'nicht_erschienen', 'x');
 check(!in_array('10:40', $uhren('akut', $heute), true) && $gruende('akut', $heute) !== [] && Speicher::zahl('SELECT COUNT(*) FROM zaehler') === 0, 'nicht erschienen: nur vermerkt, nichts gezählt');
 check(!in_array('10:30', $uhren('akut', $heute), true) && in_array('10:45', $uhren('akut', $heute), true), 'Vergangenes ist nicht mehr frei');
 
-// ---- Zurückholen und allen absagen
+// ---- Zurückholen nach dem Absagen
 Zeit::$jetzt = uhr($heute, '09:00');
 $x = $neu('2027-02-04', '10:00'); $y = $neu('2027-02-04', '10:05'); $z = $neu('2027-02-04', '10:10');
-check(Termine::allenAbsagen($k, '2027-02-04', [$x, $z], 'x') === [$x, $z] && Termine::eins($k, $y)['stand'] === 'gebucht', 'nur die gezeigten');
+foreach ([$x, $z] as $i) Termine::absagen($k, $i, 'x');
+check(Termine::eins($k, $x)['stand'] === 'abgesagt' && Termine::eins($k, $y)['stand'] === 'gebucht', 'nur diese beiden');
 check(count(Termine::amTag($k, '2027-02-04')) === 1 && count(Termine::amTag($k, '2027-02-04', true)) === 3, 'Abgesagte nur auf Wunsch');
 Termine::zurueckholen($k, $x, 'x');
 $neu('2027-02-04', '10:10');

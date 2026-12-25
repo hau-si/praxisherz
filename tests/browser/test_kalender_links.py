@@ -101,6 +101,14 @@ class KalenderLinks(online.KalenderOnline):
             expect(knopf).to_be_enabled()
             expect(grund).to_be_hidden()
             self.bild(s, f'vergeben-auf-{breite}')
+            # Mit der Tastatur steht der Knopf mit dem Fokus nie unter der Leiste am unteren Rand; grün ist nur „Link schicken“
+            s.locator('button.kal-los').focus()
+            for wo in ('button.kal-los', '.kal-selbst > summary', '.kal-selbst select', '[data-kal-link]'):
+                s.wait_for_timeout(150)      # der Browser rollt nach dem Fokus
+                self.assertTrue(s.evaluate('''q => { const e = document.querySelector(q), r = e.getBoundingClientRect();
+                    return e === document.activeElement && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }''', wo), f'{breite}: {wo}')
+                s.keyboard.press('Tab')
+            self.assertEqual(s.locator('button.kal-los').evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(255, 255, 255)')
             # Eine getippte Nummer gilt erst, wenn der Kalender sie gesehen hat
             s.locator('[data-kal-handy]').fill('0151')
             expect(knopf).to_be_disabled()

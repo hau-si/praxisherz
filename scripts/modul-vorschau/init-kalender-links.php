@@ -23,7 +23,7 @@ foreach ($leute as [$nr, $vor, $nach, $geb, $handy, $tage]) {
     $ids[$nr] = Terminlink::anlegen($k, ['terminart' => $art, 'patient' => ['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb], 'handy' => $handy, 'handy_von' => 'team', 'kennung' => bin2hex(random_bytes(16))], 'Carla Muster');
     Speicher::tun('UPDATE terminlinks SET zeit = ?, bis = ? WHERE id = ?', [$jetzt - $tage * 86400, Zeit::plus(Zeit::heute(), Terminlink::TAGE - $tage), $ids[$nr]]);
 }
-Speicher::tun("UPDATE terminlinks SET stand = 'offen', sms = 'gesendet' WHERE id = ?", [$ids['4711']]);
+Speicher::tun("UPDATE terminlinks SET stand = 'offen', sms = 'gesendet', job = ? WHERE id = ?", [str_repeat('a1', 16), $ids['4711']]);      // verschickt: mit der Nummer des Auftrags, sonst gilt die SMS als offen
 Speicher::tun("UPDATE terminlinks SET stand = 'abgelaufen', sms = 'gesendet' WHERE id = ?", [$ids['4791']]);
 Speicher::tun("UPDATE terminlinks SET stand = 'fehler', meldung = 'Die SMS wurde abgelehnt.' WHERE id = ?", [$ids['4793']]);
 $t = Speicher::zeile('SELECT id FROM termine WHERE terminart = ? ORDER BY beginn LIMIT 1', [$art]);

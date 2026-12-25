@@ -62,9 +62,9 @@ final class ErinnerungAktionen {
         return implode(' ', array_filter([!empty($in['erinnern_ja']) && Erinnerung::an() ? Erinnerung::zustimmen($k, $t['patient'], $wer) : '', $v !== '' ? 'Bitte sagen: ' . $v . (preg_match('/[.!?]$/', $v) ? '' : '.') : '']));
     }
 
-    /** Nach „Absagen“ am einzelnen Termin: Haken „Patient hat selbst kurzfristig abgesagt“. @return string Zusatz zur Meldung, '' = nichts */
+    /** Nach „Absagen“ am einzelnen Termin: Haken „Als kurzfristig abgesagt zählen“. Was die Praxis absagt, zählt nie. @return string Zusatz zur Meldung, '' = nichts */
     public static function nachAbsagen(\PraxisherzModul $k, array $in, int $termin, string $wer): string {
-        if (!empty($in['selbst']) && ($t = Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$termin]))) Zaehler::eintragen($t, 'abgesagt_kurz', Zeit::jetzt());
+        if (!empty($in['selbst']) && !Aktionen::vonPraxis($in) && ($t = Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$termin]))) Zaehler::eintragen($t, 'abgesagt_kurz', Zeit::jetzt());
         return '';
     }
 }

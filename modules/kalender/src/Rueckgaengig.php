@@ -36,7 +36,8 @@ final class Rueckgaengig {
         if ($z && !isset(self::TEXT[$z['aktion']]) && self::eigene((string)$z['aktion']) === null) return null;
         $rest = $z ? $k->rueckRest((int)$z['zeit'], Zeit::jetzt()) : 0;
         $sms = $z ? count((array)json_decode((string)$z['nachrichten'], true)) : 0;
-        return $rest > 0 ? ['id' => (int)$z['id'], 'rest' => $rest, 'text' => ((int)$z['sperre'] ? Zeitsperre::satz((int)$z['sperre'], $z['aktion'] === 'zeit-sperren', (string)$z['gesperrt']) : self::TEXT[$z['aktion']] ?? self::eigene((string)$z['aktion'])::RUECK[$z['aktion']]) . ['.', '. Die SMS wird gleich verschickt.', '. Die SMS werden gleich verschickt.'][min(2, $sms)]] : null;
+        $mail = $sms === 1 && Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE weg = 'mail' AND id IN (SELECT value FROM json_each(?))", [$z['nachrichten']]) > 0;
+        return $rest > 0 ? ['id' => (int)$z['id'], 'rest' => $rest, 'text' => ((int)$z['sperre'] ? Zeitsperre::satz((int)$z['sperre'], $z['aktion'] === 'zeit-sperren', (string)$z['gesperrt']) : self::TEXT[$z['aktion']] ?? self::eigene((string)$z['aktion'])::RUECK[$z['aktion']]) . ['.', $mail ? '. Die E-Mail wird gleich verschickt.' : '. Die SMS wird gleich verschickt.', '. Die SMS werden gleich verschickt.'][min(2, $sms)]] : null;
     }
 
     /** @return string Meldung */

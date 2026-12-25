@@ -459,6 +459,7 @@ class TerminAmAnliegen(unittest.TestCase):
         """Zuerst drei Tage um die gewählte Zeit, alle auf Knopfdruck. Solange gesucht wird, vergibt der Knopf nicht noch die alte Zeit."""
         s = self.seite(390, 844)
         s.goto(self.url + '/kalender/vergeben')
+        s.locator('[data-kal-wuensche] > summary').click()
         s.locator('.vg-chip', has_text=re.compile('^6 Wochen$')).first.click()
         tage = s.locator('.kal-wtag:visible')
         s.locator('.kal-wtag').first.wait_for(state='attached')

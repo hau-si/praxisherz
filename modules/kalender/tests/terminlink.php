@@ -253,7 +253,7 @@ check($zeile($id)['stand'] === 'offen' && $sms() === [], 'offen, aber keine eige
 check(Terminlink::anlegen($k, ['patient' => NORA, 'handy' => ''] + $a, 'x') > $id, 'auch wer keine SMS möchte, kann einen Link in seiner E-Mail bekommen');
 Zeit::$jetzt = uhr('2027-01-27', '08:00'); bote(); Online::schritt($k);
 check($zeile($id)['stand'] === 'abgelaufen' && Terminlink::vergeblich() === [] && Terminlink::hinweise($k, '/kalender') === [], 'nicht benutzt: Darum kümmert sich die Telefonliste');
-check(Terminlink::genug($k, Terminarten::eine($blut)) && !Terminlink::genug($k, Terminarten::eine($blut), '', 500), 'so viele freie Zeiten wie Links');
+check(Terminlink::platz($k, Terminarten::eine($blut)) === 1 && Terminlink::platz($k, Terminarten::eine($blut), '', 500) < 500, 'so viele freie Zeiten wie Links');
 
 // ---- Grenzen: 100 vom Team, 300 zusammen ----
 $k = $praxis();

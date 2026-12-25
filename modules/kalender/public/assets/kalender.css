@@ -41,7 +41,7 @@ main.modul [hidden] { display: none; }
 .kal-zu { margin: 0 0 10px; }
 .kal-sperre { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 12px; padding: 9px 12px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; } .kal-sperre > svg { width: 18px; height: 18px; color: #886100; } .kal-sperre > a { font-size: 14px; }
 .kal-sperre form { margin: 0 0 0 auto; } .kal-sperre button { margin: 0; }
-.kal-unten { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 14px; } .kal-unten .kal-allen { margin: 0; } .kal-unten .kal-allen[open] { flex: 1 1 420px; }
+.kal-unten { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 14px; }
 .kal-sperren { margin: 0; } .kal-sperren button.link { margin: 0; font-size: 13px; font-weight: 400; color: #5c6e69; }
 .kal-stimmt { margin: 8px 0 0; font-size: 14px; } .kal-anders > svg { color: #886100; }
 .kal-liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid #dce5e2; }
@@ -69,8 +69,10 @@ main.modul [hidden] { display: none; }
 :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag:hover { background: #eef4f1; filter: none; } :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag.rot { color: #b42318; } :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag small { display: block; font-weight: 400; color: #5c6e69; }
 :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag[hidden] { display: none; }
 :is(.kal-z, .kal-sperrliste) .plus-menue-liste .loeschen-frage { padding: 6px 10px; } .kal-absagen { border-top: 1px solid #dce5e2; }
-.kal-weg, .kal-allen { margin-top: 14px; } .kal-weg > summary, .kal-allen > summary { cursor: pointer; color: #315f53; font-weight: 650; font-size: 14px; }
-.kal-allen > div { margin-top: 8px; padding: 12px 16px; border: 1px solid #f0b9a3; border-radius: 12px; background: #fff3ed; } .kal-allen p { margin: 0 0 8px; } .kal-allen form { margin: 0; } .kal-allen button.danger { margin-top: 8px; }
+/* Absagen: Wer sagt ab? Zu sehen ist nur, was dazu gehört */
+.kal-absagen .vg-chips { padding: 10px 10px 2px; } .kal-ab-praxis { display: none; margin: 0; padding: 6px 10px 2px; color: #5c6e69; font-size: 13px; line-height: 1.4; }
+.kal-absagen:has(input[name=von][value=praxis]:checked) .kal-ab-praxis { display: block; } .kal-absagen:has(input[name=von][value=praxis]:checked) .kal-ab-patient { display: none; }
+.kal-weg { margin-top: 14px; } .kal-weg > summary { cursor: pointer; color: #315f53; font-weight: 650; font-size: 14px; }
 /* Woche */
 .kal-wo { display: grid; gap: 10px; align-items: start; margin-top: 12px; } .kal-wo.sp-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } .kal-wo.sp-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } .kal-wo.sp-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .kal-wspalte { position: relative; display: grid; gap: 8px; min-width: 0; }
@@ -101,6 +103,7 @@ details.plus-menue.kal-wmenue { position: absolute; z-index: 2; top: 8px; right:
 .kal-online { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid #dce5e2; border-radius: 10px; background: #f1f5f4; font-size: 14px; }
 .kal-online > svg { flex: none; width: 18px; height: 18px; color: #12695d; } .kal-online > span { flex: 1; min-width: 200px; } .kal-online form { margin: 0; } .kal-online button { margin: 0; }
 .kal-online:is(.halt, .gelb, .wartet) { border-color: #ecd28a; background: #fff8e6; } .kal-online:is(.halt, .gelb, .wartet) > svg { color: #886100; }
+.kal-tag > .kal-online.an { padding: 0 2px; border: 0; background: none; color: #4f635e; } .kal-tag > .kal-online.an > svg { color: #4f635e; }      /* läuft alles: eine ruhige Zeile, kein Kasten */
 .kal-online.rot { border-color: #f0b9a3; background: #fff3ed; } .kal-online.rot > svg { color: #b42318; }
 .kal-klaeren { margin: 0 0 14px; padding: 12px 16px; border: 1px solid #f0b9a3; border-radius: 12px; background: #fff3ed; }
 .kal-klaeren h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; color: #b42318; } .kal-klaeren h2 svg { width: 20px; height: 20px; } .kal-klaeren > p { margin: 2px 0 8px; font-size: 14px; }
@@ -177,6 +180,7 @@ label.kal-luft-zahl { display: flex; flex-wrap: wrap; align-items: center; gap: 
 .kal-nur-morgen { display: none; } form:has([name="vorlauf_tage"] option:not([value="0"], [value="1"]):checked):not(:has([name="freigabe"][value="sofort"]:checked)) .kal-nur-morgen { display: inline; }
 /* Wunschzeit: Abstand, freie Eingabe, Tageszeit und Wochentage; darunter alle passenden freien Zeiten nach Tagen */
 .kal-wunsch { margin-bottom: 14px; } .kal-wunsch > .kal-schritt { margin-top: 0; } .kal-wunsch > .vg-chips { align-items: center; } .kal-wunsch .kal-schritt button { margin: 0; }
+.kal-wuensche { margin-top: 10px; } .kal-wuensche .vg-chips { align-items: center; margin-bottom: 0; }
 .kal-wunsch-zeile { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; margin-top: 12px; } .kal-wunsch-zeile label:not(.vg-chip) { margin: 0; } .kal-wunsch-zeile label:has([data-kal-wtext]) { flex: 1 1 240px; max-width: 360px; }
 .kal-verstanden { margin: 12px 0 0; font-weight: 650; color: #315f53; } .kal-verstanden.warn { padding: 9px 12px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; color: #6b4d00; }
 .kal-wunsch-aus { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px; align-items: start; } .kal-wunsch-aus[hidden], .kal-wtag[hidden], .kal-zeiten[hidden], .kal-verstanden[hidden] { display: none; } .kal-wunsch-aus[aria-busy] { opacity: .6; }
@@ -210,11 +214,14 @@ html.kal-gross .kal-gross-fuss { position: sticky; bottom: 0; display: flex; fle
   .kal-z.frei .kal-knoepfe .button svg { display: none; } .kal-z.frei .kal-knoepfe .button { padding: 4px 10px; } .kal-warum { display: block; margin-left: 0; } .kal-z.frei:has(.kal-warum[open]) > .kal-wer { grid-column: 2 / -1; } .kal-z.frei:has(.kal-warum[open]) > .kal-knoepfe { grid-column: 1 / -1; } .kal-liste:not(.kurz) .kal-z.frei .kal-wer small { display: block; }
 }
 @media (max-width: 760px) {
+  /* Termin vergeben: Die Wünsche wischt man zur Seite, „Oder schreiben“ und „Datum“ stehen nebeneinander, damit die Zeiten nicht nach unten rutschen */
+  .kal-wunsch .vg-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; } .kal-wunsch .vg-chips .vg-chip { flex: none; } .kal-wunsch-text { flex-wrap: nowrap; align-items: flex-start; gap: 10px; } .kal-wunsch-text label:not(.vg-chip) { flex: 1 1 0 !important; min-width: 0; } .kal-wunsch-text input { width: 100%; min-width: 0; }
+  .kal-z.frei .kal-wer { font-size: 15px; hyphens: auto; } .kal-zahlen-zeile > .kal-verzug-wahl, .kal-zahlen-zeile > .kal-af-knopf { flex: 1 1 0; } .kal-zahlen-zeile > .kal-verzug-wahl > summary, .kal-zahlen-zeile > .kal-af-knopf { justify-content: center; padding-inline: 8px; white-space: nowrap; } .kal-zahlen-zeile > .kal-zahlen { flex: 1 1 100%; }
   .kal-verdeckt { min-height: 147px; } .kal-verdeckt button { flex: 1 1 100%; justify-content: center; } .card.kal-schnell { padding-inline: 14px; } .kal-schnell .kal-knoepfe { justify-content: stretch; flex-wrap: wrap; } .kal-schnell .kal-knoepfe button { flex: 1; }
   .kal-tag .zeitkopf, .kal-woche .zeitkopf { gap: 6px; } .zeitkopf .kal-datum { flex: 1 1 116px; min-width: 0; max-width: 170px; } .zeitkopf .kal-datum input[type="date"] { width: 100%; min-width: 0; padding: 5px 6px 5px 8px; }
   .kal-zahlen-zeile .kal-verzug-wahl > div { right: auto; left: 0; max-width: calc(100vw - 70px); } .kal-z { gap: 2px 8px; }
   .kal-online > span { min-width: 140px; } .kal-freigabe input[type="time"][name][step] { width: 96px; padding: 5px 6px 5px 8px; }
-  .kal-zeit { padding: 10px 8px; } .kal-zeit strong { font-size: 20px; } .kal-wunsch-aus { grid-template-columns: minmax(0, 1fr); } html.kal-gross .kal-zeit strong { font-size: 24px; }
+  .kal-zeit { padding: 10px 8px; } .kal-zeit strong { font-size: 20px; } .kal-wunsch-aus { grid-template-columns: minmax(0, 1fr); } html.kal-gross .kal-zeit strong { font-size: 24px; } html.kal-gross .kal-zeiten:not(.klein) .kal-zeit { padding: 16px 8px; }
   .kal-fuss { bottom: calc(68px + env(safe-area-inset-bottom)); } body:has(> .nf-knoepfe:not(.ruft)) .kal-fuss { margin-right: 84px; }      /* neben den Notruf-Knöpfen */
   .kal-wotage label { grid-template-columns: 112px minmax(0, 1fr); }
   :is(.kal-mehr > summary, a.kal-mehr) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 0; } :is(.kal-mehr > summary, a.kal-mehr) > strong { max-width: none; } :is(.kal-mehr > summary, a.kal-mehr) > span { text-align: left; } :is(.kal-mehr > summary, a.kal-mehr)::after { grid-column: 2; grid-row: 1 / 3; }

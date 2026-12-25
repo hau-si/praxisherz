@@ -39,7 +39,7 @@ final class ErinnerungAnsicht extends Ansicht {
         return self::form('erinnerung-speichern', [], $titel . $haken . $fehlt . '<div class="kal-erinnern-mehr"><fieldset><legend>Wann?</legend><div class="kal-erinnern-wann"><div class="vg-chips">' . $tage . '</div><label>ab <select name="uhr" aria-label="Uhrzeit">' . $uhren . '</select> Uhr</label></div></fieldset>'
             . '<fieldset><legend>Wie?</legend><div class="vg-chips">' . $wege . '</div></fieldset><fieldset><legend>Bei diesen Terminarten</legend>' . $liste . '</fieldset>'
             . '<p class="kal-folge" data-kal-folge' . ($dringend ? '' : '="' . self::h((string)json_encode($zahlen)) . '"') . ' aria-live="polite">' . $folge . '</p>'
-            . '<blockquote class="kal-wortlaut">' . nl2br(self::h($text)) . '<small class="muted">' . ($weg === 'mail' ? 'So lautet die E-Mail.' : self::laenge($n)) . ' Der Grund des Termins steht nie darin.</small></blockquote></div>'
+            . '<blockquote class="kal-wortlaut">' . nl2br(self::vorschau($text)) . '<small class="muted">' . ($weg === 'mail' ? 'So lautet die E-Mail.' : self::laenge($n)) . ' Der Grund des Termins steht nie darin.</small></blockquote></div>'
             . '<button class="primary">Speichern</button>', 'kal-einst kal-erinnern');
     }
 
@@ -131,7 +131,7 @@ final class ErinnerungAnsicht extends Ansicht {
     /** Haken im Formular „Absagen“ über dem Knopf; ausgewertet in ErinnerungAktionen::nachAbsagen */
     public static function absagen(array $t): string {
         $z = Zaehler::an() && Zaehler::kurzfristig($t, Zeit::jetzt()) ? Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$t['id']]) : null;
-        return $z && Zaehler::sicher($z) ? '<label class="check"><input type="checkbox" name="selbst" value="1"> Patient hat selbst kurzfristig abgesagt</label>' : '';
+        return $z && Zaehler::sicher($z) ? '<label class="check"><input type="checkbox" name="selbst" value="1"> Als kurzfristig abgesagt zählen</label>' : '';
     }
 
     /** Zähler am offenen Termin; antippen zeigt die Tage. @param list<array{id:int, tag:string, was:string}> $e Zaehler::fuer() */

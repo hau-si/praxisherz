@@ -661,7 +661,10 @@ final class ZeitenSeite {
         $wtag = $dat('woche') !== '' && (!$fest || ($dat('woche') <= ($gewaehlt['bis'] ?? ($bis !== '' ? $bis : $start)) && Zeiten::plus($dat('woche'), 6) >= $start)) ? $dat('woche') : ($fest ? $start : $heute);
         $montag = Zeiten::plus($wtag, 1 - (int)(new \DateTimeImmutable($wtag))->format('N'));
         $this->zurueck = $zeit === 'monat' ? self::PFAD . '?zeit=monat&amp;ab=' . $monat : ($zeit === 'woche' ? self::PFAD . '?zeit=woche&amp;woche=' . $montag : self::PFAD . '?ab=' . $ab);
-        $leer = ['id' => '', 'art' => 'urlaub', 'titel' => '', 'von' => $von !== '' ? $von : $heute, 'bis' => $bis, 'zeiten' => '', 'stunden' => '', 'aushang' => '', 'hinweis' => '',
+        // Art und Stunden vorbelegt, z. B. aus dem Modul Kalender („Arzt fällt aus“ → „Praxis geschlossen eintragen“); gespeichert wird erst mit „Speichern“
+        $art = is_string($q['art'] ?? null) && isset(Zeiten::ARTEN[$q['art']]) ? $q['art'] : 'urlaub';
+        $stunden = is_string($q['stunden'] ?? null) && preg_match('/^[0-9:, –-]{1,60}$/uD', $q['stunden']) ? $q['stunden'] : '';
+        $leer = ['id' => '', 'art' => $art, 'titel' => '', 'von' => $von !== '' ? $von : $heute, 'bis' => $bis, 'zeiten' => '', 'stunden' => $stunden, 'aushang' => '', 'hinweis' => '',
             'homepage' => true, 'telefon' => true, 'google' => $this->google, 'personal' => false, 'vertretung' => []];
         if ($eingabe !== null || $neu) $teil = $this->bearbeiten($eingabe ?? $leer, $neu);
         elseif ($gewaehlt) $teil = $this->bearbeiten($gewaehlt, false);

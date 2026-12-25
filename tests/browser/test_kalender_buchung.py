@@ -178,6 +178,34 @@ class KalenderBuchung(unittest.TestCase):
             self.assertEqual(self.fehler, [])
             s.close()
 
+    def test_wer_sagt_ab(self):
+        """„Patient sagt ab“ ist vorgewählt: kein Klick mehr. „Praxis sagt ab“ kostet einen und zeigt, was dann von selbst geschieht. Auch mit der Tastatur."""
+        expect = online.expect
+        for breite in (1440, 390):
+            s = self.seite(breite, '/?tag=2027-01-12')
+            z = s.locator('.kal-tag .kal-z.gebucht').filter(has=s.locator('.kal-absagen input[name=sms]')).last
+            z.locator('details.plus-menue summary').click()
+            f = z.locator('.kal-absagen')
+            expect(f.get_by_label('Patient sagt ab')).to_be_checked()
+            satz = f.get_by_text('Geht beides nicht, steht er in der Telefonliste.')
+            expect(f.get_by_text('Bestätigung per SMS')).to_be_visible()
+            expect(satz).to_be_hidden()
+            f.scroll_into_view_if_needed()
+            self.bild(s, f'wer-patient-{breite}', False)
+            f.get_by_label('Patient sagt ab').focus()
+            s.keyboard.press('ArrowRight')
+            expect(f.get_by_label('Praxis sagt ab')).to_be_checked()
+            expect(satz).to_be_visible()
+            expect(f.get_by_text('Bestätigung per SMS')).to_be_hidden()
+            self.bild(s, f'wer-praxis-{breite}', False)
+            if breite == 390:
+                f.get_by_role('button', name='Absagen').click()
+                f.locator('.loeschen-frage').get_by_role('button', name='Ja').click()
+                expect(s.locator('form.rueck')).to_contain_text('Termin abgesagt.')
+                self.bild(s, f'wer-danach-{breite}', False)
+            self.assertEqual(self.fehler, [])
+            s.close()
+
     def test_telefontermin_und_einstellung(self):
         expect = online.expect
         for breite in (1440, 390):

@@ -7,7 +7,7 @@ class Ansicht {
     /** Pfad → [Titel, Symbol, Recht]; Knöpfe oben auf jeder Seite, dazu „+“ */
     public const SEITEN = ['/' => ['Tag', 'kalender', 'kalender'], '/woche' => ['Woche', 'tabelle', 'kalender'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'einstellen']];
     /** Seiten ohne eigenen Knopf: Pfad → [Titel, Recht] */
-    public const WEITERE = ['/vergeben' => ['Termin vergeben', 'kalender'], '/verlegen' => ['Termin verlegen', 'kalender'], '/angaben' => ['Angaben zum Termin', 'kalender'], '/druck' => ['Tagesliste', 'kalender'], '/links' => ['Terminlinks', 'kalender']];
+    public const WEITERE = ['/vergeben' => ['Termin vergeben', 'kalender'], '/verlegen' => ['Termin verlegen', 'kalender'], '/angaben' => ['Angaben zum Termin', 'kalender'], '/druck' => ['Tagesliste', 'kalender'], '/links' => ['Terminlinks', 'kalender'], '/ausfall' => ['Arzt fällt aus', 'kalender'], '/telefonliste' => ['Telefonliste', 'kalender'], '/telefonliste/druck' => ['Telefonliste', 'kalender']];
     /** @var array<string,bool> */
     public static array $r = [];
     public static string $csrf = '';
@@ -47,7 +47,7 @@ class Ansicht {
         return $ok;
     }
 
-    /** Knopf „Rückgängig“ der Basis, solange er etwas bewirkt. $seite = '' (Tag) | woche | einstellungen */
+    /** Knopf „Rückgängig“ der Basis, solange er etwas bewirkt. $seite = '' (Tag) | woche | einstellungen | telefonliste */
     public static function rueck(\PraxisherzModul $k, string $tag, string $seite = ''): string {
         $z = Rueckgaengig::offen($k, $k->benutzer());
         return $z ? \PraxisherzModul::rueckLeiste($z['rest'], self::u('/aktion'), ['aktion' => 'rueckgaengig', 'id' => (string)$z['id'], 'zurueck' => $tag, 'seite' => $seite, 'praxisherz-csrf' => self::$csrf], $z['text']) : '';
@@ -76,8 +76,10 @@ class Ansicht {
         return '<div class="kal-schalter" id="' . $was . '"><div><h3>' . $titel . '</h3><p>' . $text . '</p></div>' . self::form('schalter', ['was' => $was, 'an' => $an ? 0 : 1], '<button class="schalter' . ($an ? ' an' : '') . '" title="' . ($an ? 'Ausschalten' : 'Einschalten') . '" aria-label="' . $titel . ($an ? ' ausschalten' : ' einschalten') . '"></button>', 'kal-schaltform') . $dazu . '</div>';
     }
 
+    /** Vorschau einer Nachricht: Für den Code im Link steht ein einziges „…“ statt einer langen Punktreihe */
+    protected static function vorschau(string $text): string { return self::h((string)preg_replace('/…{2,}/u', '…', $text)); }
     /** So lautet die SMS, mit Zahl der Zeichen */
-    protected static function wortlaut(string $text, int $zeichen): string { return '<blockquote class="kal-wortlaut">' . self::h($text) . '<small class="muted">' . self::laenge($zeichen) . '</small></blockquote>'; }
+    protected static function wortlaut(string $text, int $zeichen): string { return '<blockquote class="kal-wortlaut">' . self::vorschau($text) . '<small class="muted">' . self::laenge($zeichen) . '</small></blockquote>'; }
     protected static function laenge(int $zeichen): string { return ($zeichen > Nachricht::EINE ? 'Das sind zwei SMS' : 'Passt in eine SMS') . ' (' . $zeichen . ' Zeichen).'; }
 
     protected static function geb(string $datum): string { return $datum !== '' ? 'geb. ' . Zeit::datum($datum) . substr($datum, 0, 4) : ''; }

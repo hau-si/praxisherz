@@ -297,6 +297,8 @@ final class Mehrere {
             $folge = $weg[0] === 'folge' && count($liste) === 2 && $liste[1]['art'] === $weg[1];
             Speicher::tun('INSERT INTO verbund(wer, art) VALUES(?, ?)', [mb_substr($wer, 0, 120), $folge ? 'folge' : 'reihe']);
             $v = (int)Speicher::pdo()->lastInsertId();
+            // Ersetzt einer davon einen ausgefallenen aus einer anderen Reihe: Dort bleibt dessen Platz, dieser gehört zu den neuen
+            foreach (Speicher::zeilen('SELECT neu, termin FROM ausfall_termine WHERE neu IN (SELECT value FROM json_each(?))', [json_encode($ids)]) as $x) self::umziehen((int)$x['neu'], (int)$x['termin']);
             foreach ($ids as $i => $id) Speicher::tun('UPDATE termine SET verbund = ?, verbund_nr = ? WHERE id = ?', [$v, $i + 1, $id]);
             if ($folge) Speicher::tun('INSERT INTO verbund_schritte(verbund, nr, mindestens, einheit) VALUES(?, 2, ?, ?)', [$v, (int)$weg[3], $weg[2]]);
             return [$ids, true, array_values(array_unique($hinweise))];
@@ -314,7 +316,7 @@ final class Mehrere {
     private static function sms(\PraxisherzModul $k, array $in, array $ids, string $art, string $wer, bool $zettel = false): array {
         if (empty($in['sms'])) return [[], ''];
         $termine = array_map(static fn(int $id): array => (array)Termine::eins($k, $id), $ids);
-        try { $n = Nachricht::senden($k, $ids[0], $art, $wer, $in['fremd'] ?? '', false, false, $in['anders'] ?? '', $art === 'absage' ? self::absageText($k, $termine) : self::smsText($k, $termine, $zettel)); }
+        try { $n = Nachricht::senden($k, $ids[0], $art, $wer, $in['fremd'] ?? '', false, false, $in['anders'] ?? '', $art === 'absage' ? self::absageText($k, $termine, true) : self::smsText($k, $termine, $zettel)); }
         catch (\InvalidArgumentException $e) { return [[], 'Keine SMS: ' . $e->getMessage()]; }
         Speicher::tun('UPDATE verbund SET ' . ($art === 'absage' ? 'absage' : 'sms') . ' = ? WHERE id = (SELECT verbund FROM termine WHERE id = ?)', [$n, $ids[0]]);
         return [[$n], ''];
@@ -346,11 +348,11 @@ final class Mehrere {
     /** „Guten Tag, Ihre …“, „Guten Tag, wir …“ */
     private static function anrede(string $s): string { return 'Guten Tag, ' . (str_starts_with($s, 'Wir') ? lcfirst($s) : $s); }
 
-    /** Eine SMS für alle, die entfallen. */
-    public static function absageText(\PraxisherzModul $k, array $z): string {
-        $gruss = ' Bitte rufen Sie uns an. ' . Nachricht::gruss($k);
+    /** Eine SMS für alle, die entfallen. $wunsch = der Patient hat selbst abgesagt: nur bestätigen */
+    public static function absageText(\PraxisherzModul $k, array $z, bool $wunsch = false): string {
+        $gruss = ($wunsch ? ' ' : ' Bitte rufen Sie uns an. ') . Nachricht::gruss($k); $ist = $wunsch ? ' sind abgesagt.' : ' entfallen leider.';
         $tag = Zeit::tagVon($z[0]['beginn']);
-        $s = count($z) > 2 ? 'Ihre ' . count($z) . ' Termine ab ' . (string)preg_replace('/ (um|ab) \d\d:\d\d Uhr$/D', '', Zeit::satz($tag, Zeit::uhrVon($z[0]['beginn']))) . ' entfallen leider.' : 'Ihre Termine am ' . self::wann($z[0]) . ' und am ' . self::wann($z[1]) . ' entfallen leider.';
+        $s = count($z) > 2 ? 'Ihre ' . count($z) . ' Termine ab ' . (string)preg_replace('/ (um|ab) \d\d:\d\d Uhr$/D', '', Zeit::satz($tag, Zeit::uhrVon($z[0]['beginn']))) . $ist : 'Ihre Termine am ' . self::wann($z[0]) . ' und am ' . self::wann($z[1]) . $ist;
         return Nachricht::kuerzen(['Guten Tag, ' . $s . $gruss, $s . $gruss]);
     }
 
@@ -379,14 +381,17 @@ final class Mehrere {
         $ids = Speicher::schreiben(static function () use ($k, $id, $in, $wer): array {
             $ids = self::abHier($id);
             if (count($ids) < 2) return [];
-            foreach ($ids as $i => $t) Termine::absagen($k, $t, $wer, !$i && is_scalar($in['fassung'] ?? null) && $in['fassung'] !== '' ? (int)$in['fassung'] : null);
+            foreach ($ids as $i => $t) Termine::absagen($k, $t, $wer, !$i && is_scalar($in['fassung'] ?? null) && $in['fassung'] !== '' ? (int)$in['fassung'] : null, Aktionen::vonPraxis($in) ? 'abgesagt' : Termine::WUNSCH);
             return $ids;
         });
         if (!$ids) return Aktionen::tun($k, ['ab_hier' => '0'] + $in, $login, $wer);                  // die anderen gibt es nicht mehr
-        [$n, $dazu] = self::sms($k, $in, $ids, 'absage', $wer);
+        if (Aktionen::vonPraxis($in)) {
+            [$n, $dazu] = Absage::praxis($k, $ids, $wer);
+            if ($n) Speicher::tun('UPDATE verbund SET absage = ? WHERE id = (SELECT verbund FROM termine WHERE id = ?)', [$n[0], $ids[0]]);
+        } else [$n, $dazu] = self::sms($k, $in, $ids, 'absage', $wer);
         Rueckgaengig::merkenEigen($login, 'mehrere-absagen', implode(',', $ids) . '|' . implode(',', $n));
         $z = (array)Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$id]);
-        return [implode(' ', array_filter(['Termine abgesagt.', count($ids) . ' Termine ab ' . Zeit::kurz((string)$z['tag']) . ' entfallen' . ($n ? ', eine SMS geht hinaus.' : '.'), $dazu, Aktionen::danach('nachAbsagen', $k, $in, $id, $wer)])), '/?tag=' . $z['tag'] . '&id=' . $id];
+        return [implode(' ', array_filter(['Termine abgesagt.', count($ids) . ' Termine ab ' . Zeit::kurz((string)$z['tag']) . ' entfallen' . ($n && $dazu === '' ? ', eine SMS geht hinaus.' : '.'), $dazu, Aktionen::danach('nachAbsagen', $k, $in, $id, $wer)])), '/?tag=' . $z['tag'] . '&id=' . $id];
     }
 
     /** Verlegt oder verschoben: Die Zugehörigkeit zieht auf den neuen Termin um (in der Schreibsperre), beim Zurücknehmen auf den alten. Passt der Abstand wieder, ist der Fall unter „Bitte klären“ erledigt. */

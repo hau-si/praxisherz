@@ -36,6 +36,13 @@
   });
 
   // ---- Termin vergeben: „Patient wählt selbst“ ----
+  // Rechte Spalte höher als das Fenster (aufgeklappt, viele Hinweise): Sie haftet dann mit ihrem unteren Rand, sonst wäre „Link schicken“ erst ganz am Ende der Seite zu sehen
+  var spalte = eins('.kal-rechts');
+  if (spalte && window.ResizeObserver) {
+    var haften = function () { spalte.style.top = spalte.offsetHeight + 24 > window.innerHeight ? window.innerHeight - spalte.offsetHeight - 12 + 'px' : ''; };
+    new ResizeObserver(haften).observe(spalte); window.addEventListener('resize', haften);
+  }
+
   var knopf = eins('[data-kal-link]');
   if (!knopf) return;
   var ab = eins('[data-kal-ab]'), frei = eins('[data-kal-frei]'), grund = eins('[data-kal-linkgrund]'), wort = eins('span', knopf), kasten = knopf.closest('details'), auskunft = null, selbst = false;

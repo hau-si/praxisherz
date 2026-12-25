@@ -40,7 +40,7 @@ check($tun(['aktion' => 'rueckgaengig', 'id' => $r['id']])[0] === 'Zurückgenomm
 scheitert(fn() => $tun(['aktion' => 'rueckgaengig', 'id' => $r['id']]), InvalidArgumentException::class, 'nur einmal');
 // Ist die SMS schon hinaus, bleibt der Termin
 [, $ziel] = $tun($in); $id = (int)substr((string)strrchr($ziel, '='), 1);
-$tun(['aktion' => 'absagen', 'id' => $id, 'sms' => 1]);
+$tun(['aktion' => 'absagen', 'id' => $id, 'von' => 'praxis']);
 check(str_contains($auftraege()[1]['text'] ?? '', 'entfällt leider') || str_contains($auftraege()[0]['text'], 'entfällt leider'), 'Absage-SMS');
 $leeren();                                                                                             // der Dienst der Basis hat verschickt
 $m = scheitert(fn() => $tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']]), InvalidArgumentException::class, 'zu spät');
@@ -56,7 +56,7 @@ check($auftraege() === [] && Termine::eins($k, $id)['stand'] === 'gebucht' && Te
 // ---- Eine wartende SMS, die nicht mehr stimmt, geht nicht hinaus
 [, $ziel] = $tun(['uhr' => '10:25'] + $in); $id = (int)substr((string)strrchr($ziel, '='), 1);
 check(count($auftraege()) === 1, 'wartet');
-$tun(['aktion' => 'absagen', 'id' => $id]);                                                            // ohne „Absage per SMS“
+$tun(['aktion' => 'absagen', 'id' => $id]);                                                            // der Patient, ohne „Bestätigung per SMS“
 check($auftraege() === [], 'abgesagt, bevor die Bestätigung hinaus war');
 check($tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']])[0] === 'Zurückgenommen. Die SMS zum Termin ging noch nicht hinaus. Bitte neu schicken.', 'Termin gilt wieder, SMS fehlt');
 $tun(['aktion' => 'sms', 'id' => $id]);
@@ -199,45 +199,47 @@ PraxisherzPatienten::$meldungen = "$dir/meldungen";
 verbinden($dir);
 $x = Termine::vergeben($k, ['terminart' => 'akut', 'tag' => '2027-01-18', 'uhr' => '10:30', 'patient' => $tom], 'x')['id'];
 check($tun(['aktion' => 'angaben', 'id' => $x, 'handy' => '0160 1234567', 'stimmt' => '+491601234567'])[0] === 'Angaben gespeichert. Handynummer beim Patienten eingetragen.' && count($gemeldet()) === 1, 'Haken unter „Angaben ändern“');
-// Allen absagen: an eine andere als die hinterlegte Nummer nie von selbst
+// Von selbst (Arzt fällt aus, Erinnerung): an eine andere als die hinterlegte Nummer nie
 $y = Termine::vergeben($k, ['terminart' => 'akut', 'tag' => '2027-01-18', 'uhr' => '10:35', 'patient' => $pia, 'handy' => '0151 23456780'], 'x')['id'];
 check(!Kontakt::vonSelbst(Kontakt::sms(Termine::eins($k, $y))) && Kontakt::vonSelbst(Kontakt::sms(Termine::eins($k, $x))), 'von selbst nur ohne Abweichung');
 $leeren();
-check(str_starts_with($tun(['aktion' => 'alle-absagen', 'tag' => '2027-01-18', 'ids' => [$x, $y], 'sms' => 1])[0], '2 abgesagt, 1 SMS. Bitte noch anrufen: 1.') && count($auftraege()) === 1, 'Allen absagen');
+/** „Rückgängig“ einer Zeile, wie sie „Allen absagen“ vor „Arzt fällt aus“ hinterließ */
+$alleAb = static function (string $tag, array $ids, bool $sperren = false) use ($k): array {
+    $s = $ohne = [];
+    $gesperrt = $sperren && Tagessperre::setzen($tag, true, 'x');
+    foreach ($ids as $i) { Termine::absagen($k, $i, 'x', null, 'allen abgesagt'); try { $s[] = Nachricht::senden($k, $i, 'absage', 'x', '', false, true); } catch (InvalidArgumentException) { $ohne[] = $i; } }
+    Rueckgaengig::merken('carla', 'alle', $ids, $s, $gesperrt ? $tag : '');
+    return [count($s), count($ohne)];
+};
+check($alleAb('2027-01-18', [$x, $y]) === [1, 1] && count($auftraege()) === 1, 'beide abgesagt, eine SMS von selbst');
 Speicher::tun("DELETE FROM verlauf WHERE termin IN (SELECT id FROM termine WHERE tag = '2027-01-18')"); foreach (['nachrichten', 'termin_anliegen'] as $tab) Speicher::tun("DELETE FROM $tab WHERE termin IN (SELECT id FROM termine WHERE tag = '2027-01-18')");
 Speicher::tun("DELETE FROM termine WHERE tag = '2027-01-18'"); Speicher::tun('DELETE FROM personen WHERE id NOT IN (SELECT person FROM termine)');
 $leeren(); Termine::zurueckholen($k, $kid, 'x');
 
-// ---- Allen absagen: von selbst nur, wo es sicher geht
+// ---- Mehrere auf einmal: von selbst nur, wo es sicher geht; „Rückgängig“ nimmt Termine, SMS und Sperre zusammen zurück
 $leeren();
 $ohne = Termine::vergeben($k, ['terminart' => 'akut', 'tag' => '2027-01-15', 'uhr' => '10:05', 'patient' => ['nachname' => 'Beispiel']], 'x')['id'];
-$m = $tun(['aktion' => 'alle-absagen', 'tag' => '2027-01-15', 'ids' => [$kid, $ohne], 'sms' => 1])[0];
-check(str_starts_with($m, '2 abgesagt, 1 SMS. Bitte noch anrufen: 1.') && count($auftraege()) === 1, $m);
-check($tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']])[0] === '2 Termine wieder eingetragen.' && $auftraege() === [] && count(Termine::offeneAm('2027-01-15')) === 2, 'alle zurück');
-check(!str_contains($m, 'gesperrt') && !Tagessperre::gilt('2027-01-15'), 'ohne den Haken bleibt der Tag offen');
-// Mit „Tag für neue Termine sperren“: in einem Schritt, und „Rückgängig“ hebt beides auf
-$alle = ['aktion' => 'alle-absagen', 'tag' => '2027-01-15', 'ids' => [$kid, $ohne], 'sms' => 1, 'sperren' => 1];
-[$m, $ziel] = $tun($alle);
-check($ziel === '/?tag=2027-01-15&id=' . $ohne && str_contains(Rueckgaengig::offen($k, 'carla')['text'], 'Die SMS wird'), 'führt zu denen, die man anrufen muss: ' . $ziel);
+$offenAm = static fn(string $tag): int => Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = ? AND stand IN ('vorgemerkt', 'gebucht')", [$tag]);
+check($alleAb('2027-01-15', [$kid, $ohne]) === [1, 1] && count($auftraege()) === 1, 'eine SMS, einen anrufen');
+check($tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']])[0] === '2 Termine wieder eingetragen.' && $auftraege() === [] && $offenAm('2027-01-15') === 2, 'alle zurück');
+check(!Tagessperre::gilt('2027-01-15'), 'der Tag blieb offen');
+$alleAb('2027-01-15', [$kid, $ohne], true);
+check(str_contains(Rueckgaengig::offen($k, 'carla')['text'], 'Die SMS wird') && Tagessperre::gilt('2027-01-15'), 'eine SMS: Einzahl');
 Speicher::tun("INSERT INTO rueck(login, aktion, termine, nachrichten, zeit, gesperrt) SELECT 'mehrzahl', aktion, termine, '[1,2]', zeit, '' FROM rueck ORDER BY id DESC LIMIT 1");
 check(str_contains(Rueckgaengig::offen($k, 'mehrzahl')['text'], 'Die SMS werden gleich'), 'mehrere SMS: Mehrzahl');
-check(str_ends_with($m, ' Der Tag ist für neue Termine gesperrt.') && Tagessperre::gilt('2027-01-15') && !str_contains($m, 'Öffnungszeiten'), $m);
 $m = $tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']])[0];
 check($m === '2 Termine wieder eingetragen. Der Tag ist wieder offen für neue Termine.' && !Tagessperre::gilt('2027-01-15'), 'Sperre mit zurückgenommen: ' . $m);
 // War der Tag schon vorher gesperrt, bleibt er es
 $tun(['aktion' => 'tag-sperren', 'tag' => '2027-01-15']);
-$tun($alle); $leeren();
+$alleAb('2027-01-15', [$kid, $ohne], true); $leeren();
 $m = $tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']])[0];
 check($m === '1 von 2 Terminen wieder eingetragen. Die SMS ist schon verschickt. Der Termin bleibt deshalb unverändert.' && Tagessperre::gilt('2027-01-15'), 'vorher gesperrt: bleibt: ' . $m);
 $tun(['aktion' => 'tag-freigeben', 'tag' => '2027-01-15']);
 Termine::zurueckholen($k, $kid, 'x');
-// Gibt es nichts abzusagen, sperrt der Klick auch nicht
-scheitert(fn() => $tun(['ids' => []] + $alle), InvalidArgumentException::class, 'nichts abzusagen');
-check(!Tagessperre::gilt('2027-01-15'), 'dann auch keine Sperre');
 
 // ---- Rechte
 $mfa = modul($dir, ['PRAXISHERZ_RECHTE' => 'kalender']);
-foreach (['alle-absagen', 'zeiten-speichern', 'art-speichern', 'aufbewahrung', 't2med-gesperrt', 'zeitplan-speichern', 'zeitplan-loeschen', 'art-puffer', 'art-knapp', 'anlass-loeschen'] as $x) check(scheitert(fn() => Aktionen::tun($mfa, ['aktion' => $x, 'tag' => $heute], 'carla', 'x'), InvalidArgumentException::class, $x) === 'Dafür fehlt das Recht.', "Recht für $x");
+foreach (['ausfall-eintragen', 'ausfall-rueck', 'zeiten-speichern', 'art-speichern', 'aufbewahrung', 't2med-gesperrt', 'zeitplan-speichern', 'zeitplan-loeschen', 'art-puffer', 'art-knapp', 'anlass-loeschen'] as $x) check(scheitert(fn() => Aktionen::tun($mfa, ['aktion' => $x, 'tag' => $heute], 'carla', 'x'), InvalidArgumentException::class, $x) === 'Dafür fehlt das Recht.', "Recht für $x");
 
 // ---- Stand der SMS und Hinweise: nur Zahlen
 $n = Nachricht::senden($k, $kid, 'neu', 'x');
