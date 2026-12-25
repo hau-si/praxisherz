@@ -6,7 +6,7 @@
     bash tests/run-all.sh --nur kalender        nur Aufgaben, deren Name „kalender“ enthält (mehrfach möglich)
     bash tests/run-all.sh --liste [gruppe …]    nur zeigen, was laufen würde
     bash tests/run-all.sh --dauer [gruppe …]    danach die gemessenen Zeiten nach tests/dauer.txt schreiben
-    PLAETZE=2 bash tests/run-all.sh             höchstens zwei Aufgaben zugleich (sonst anderthalbmal so viele wie Prozessorkerne, höchstens acht)
+    PLAETZE=2 bash tests/run-all.sh             höchstens zwei Aufgaben zugleich (sonst anderthalbmal so viele wie Prozessorkerne, höchstens acht; auf GitHub so viele wie Kerne)
 
 Regeln:
 - Die Ausgabe jeder Aufgabe wird gesammelt und am Stück gedruckt, nie vermischt; rote Aufgaben stehen am Ende noch einmal vollständig.
@@ -274,8 +274,10 @@ def main(args: list[str]) -> int:
     if not gewaehlt:
         print('Keine Aufgabe passt.')
         return 1
-    plaetze = max(1, int(os.environ.get('PLAETZE') or min(8, (os.cpu_count() or 1) * 3 // 2)))      # viele Tests warten mehr, als sie rechnen
-    gut, laeufe = laufen(gewaehlt, plaetze, os.environ.get('PRUEFWERKZEUGE') == 'pflicht')
+    pflicht, kerne = os.environ.get('PRUEFWERKZEUGE') == 'pflicht', os.cpu_count() or 1
+    # Viele Tests warten mehr, als sie rechnen. Auf GitHub sind die Gruppen klein und die Rechner langsam: dort lieber verlässlich als noch schneller.
+    plaetze = max(1, int(os.environ.get('PLAETZE') or (kerne if pflicht else min(8, kerne * 3 // 2))))
+    gut, laeufe = laufen(gewaehlt, plaetze, pflicht)
     if dauer:
         dauer_schreiben(laeufe)
     if luecken:
