@@ -83,10 +83,12 @@ final class Merkblatt {
 
     // ---- Ausgeben ----------------------------------------------------------------------------------------------------------
 
-    /** Drucker für Merkblätter = Bürodrucker der Praxis ('' = nicht zugeordnet, dann nur ansehen). */
+    /**
+     * Drucker für Merkblätter = Praxisdrucker des PCs ('' = nicht zugeordnet, dann nur ansehen). Gibt es den zugeordneten Drucker nicht mehr, bleibt der
+     * Knopf stehen und drucken() sagt, was zu tun ist – besser als ein Knopf, der über Nacht verschwindet.
+     */
     public static function drucker(\PraxisherzModul $k): string {
-        $d = $k->druckerRollen()['buero'];
-        return $d !== '' && in_array($d, array_column($k->drucker(), 'name'), true) ? $d : '';
+        return $k->druckerRollen()['buero'];
     }
 
     /** Drucken; ein doppelter Klick druckt nur einmal. */
@@ -99,7 +101,7 @@ final class Merkblatt {
             try { $k->drucken($drucker, (string)file_get_contents(self::pfad($m)), 'Merkblatt', ['media=A4']); }
             catch (\Throwable $e) { Speicher::pdo()->prepare('DELETE FROM merkblatt_versand WHERE id = ?')->execute([$nr]); throw $e; }
         }
-        return '„' . $m['name'] . '“ wird gedruckt.';
+        return '„' . $m['name'] . '“ wird' . $k->amDrucker('buero') . ' gedruckt.';
     }
 
     /** Eintrag im Verzeichnis zu den Angaben der Patientenkarte; null = nicht sicher. */
@@ -136,7 +138,7 @@ final class Merkblatt {
         $mail = $w['mail'];
         $sms = $w['sms'];
         if ($sms['an'] !== '') $sms['an'] = Mitteilen::nummer($sms['an']);
-        return ['merkblaetter' => ['druck' => self::drucker($k) !== '', 'mail' => $mail, 'sms' => $sms, 'alle' => dk_basis() . '/merkblaetter',
+        return ['merkblaetter' => ['druck' => self::drucker($k) !== '', 'druck_am' => trim($k->amDrucker('buero')), 'mail' => $mail, 'sms' => $sms, 'alle' => dk_basis() . '/merkblaetter',
             'liste' => array_map(static fn(array $m): array => ['id' => (int)$m['id'], 'name' => (string)$m['name'], 'suche' => (string)$m['stichwoerter'], 'stern' => (bool)$m['stern'], 'link' => $m['link'] !== '', 'pdf' => dk_basis() . '/merkblaetter/datei/' . (int)$m['id']], $liste)]];
     }
 

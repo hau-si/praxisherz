@@ -188,6 +188,10 @@ $gesehen = null; $geht = true;
 $mitBon = new PraxisherzModul('kalender', $rolle + ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_RECHTE' => 'kalender'], "$dir/verb", "$dir/schluessel", "$dir/drucker.json",
     static function (array $args, string $daten) use (&$gesehen, &$geht): array { $gesehen = [$args, $daten]; return $geht ? ['code' => 0, 'output' => 'request id is Bon-1 (1 file(s))'] : ['code' => 1, 'stderr' => 'offline']; });
 check(Bon::drucken($mitBon, $neu, 'Carla Muster') === 'Zettel wird gedruckt.' && Bon::gedruckt($neu) && in_array('raw', $gesehen[0], true), 'gedruckt und gemerkt');
+// zwei Anmeldeplätze: Die Meldung nennt den Drucker dieses PCs, die Papierbreite ist seine
+$platz2 = new PraxisherzModul('kalender', ['PRAXISHERZ_DRUCKER' => rawurlencode((string)json_encode(['bon' => 'Bon', 'bonbreite' => 58, 'mehrere' => ['bon'], 'alle' => ['bon' => 'Bon-1', 'bonbreite' => 80]]))], "$dir/verb", "$dir/schluessel", "$dir/drucker.json",
+    static function (array $args, string $daten) use (&$gesehen): array { $gesehen = [$args, $daten]; return ['code' => 0, 'output' => 'request id is Bon-2 (1 file(s))']; });
+check(Bon::drucken($platz2, $neu, 'Carla Muster') === 'Zettel wird auf „Bon“ gedruckt.' && $platz2->bonBreite() === 58, 'Drucker dieses PCs');
 $geht = false;
 $m = Aktionen::tun($mitBon, ['aktion' => 'vergeben', 'terminart' => 'akut', 'tag' => '2027-01-15', 'uhr' => '10:00', 'patient' => MAX, 'zettel' => 1, 'schon' => 1], 'carla', 'Carla Muster')[0];
 check(str_starts_with($m, 'Termin vergeben. Zettel wurde nicht gedruckt.') && Termine::amTag($k, '2027-01-15') !== [], 'Druckfehler: Der Termin bleibt: ' . $m);

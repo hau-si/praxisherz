@@ -388,6 +388,8 @@ $o = aufruf($dir, '/tasks/bestellung/etiketten?format=rolle', 'ben', 'abhaken,be
 check(str_contains($o, 'etikett.css?g=50x25') && str_contains($o, '50 × 25 mm'), 'Browserdruck nennt die Größe');
 $o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
 check(str_contains($o, 'name="aktion" value="etiketten-drucken"') && str_contains($o, 'Direkt auf dem Etikettendrucker (50 × 25 mm)'), 'Knopf für den Direktdruck');
+$zweiter = ['PRAXISHERZ_DRUCKER' => rawurlencode((string)json_encode(['etikett' => 'Etikett-2', 'etikettformat' => ['groesse' => '38x25', 'dpi' => 203], 'mehrere' => ['etikett'], 'alle' => ['etikett' => 'Etiketten']]))];
+check(str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $zweiter), 'Direkt auf dem Etikettendrucker „Etikett-2“ (38 × 25 mm)'), 'mehrere Etikettendrucker: Name und Größe dieses PCs');
 $o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'etiketten-drucken', 'artikel' => '2']), $drucker);
 check(str_contains(urldecode($o), 'Drucker „Etiketten“ ist in Praxisherz nicht eingerichtet'), 'Direktdruck: klare Meldung, wenn die Warteschlange fehlt');
 check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'etiketten-drucken'), 'ohne Etikettendrucker kein Direktdruck');

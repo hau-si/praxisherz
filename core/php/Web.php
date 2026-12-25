@@ -308,6 +308,7 @@ final class Web {
             'POST /konto/handy' => fn() => $this->saveHandy($r),
             'POST /konto/t2med' => fn() => $this->saveT2med($r),
             'POST /konto/arbeitsplatz' => fn() => $this->meinArbeitsplatz($r),
+            'POST /konto/drucken' => fn() => $this->heuteDrucken($r),
             'POST /konto/name' => fn() => $this->saveName($r),
             'POST /konto/email-code' => fn() => $this->confirmEmail($r),
             'POST /konto/geraete' => fn() => $this->revoke($r),
@@ -1943,7 +1944,7 @@ final class Web {
             ->with('X-Praxisherz-Rechte', implode(',', $access['rights']))
             ->with('X-Praxisherz-Csrf', self::moduleCsrf($session['csrf'], $module))
             ->with('X-Praxisherz-Bestaetigt', (string)(int)$session['confirmed_at'])
-            ->with('X-Praxisherz-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
+            ->with('X-Praxisherz-Drucker', $this->druckerKopf($r, $module))
             ->with('X-Praxisherz-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte']) || $this->kartenBrowser($r), $this->notrufRahmen($r, (string)$session['csrf'])))
             ->with('X-Praxisherz-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master() + ['internet' => (new PraxisInternet($this->db))->laden()], JSON_UNESCAPED_UNICODE)))
             ->with('X-Praxisherz-Arbeitsplatz', $this->arbeitsplatzKopf($r))
@@ -2003,6 +2004,25 @@ final class Web {
         return $d ? rawurlencode((string)json_encode($d, JSON_UNESCAPED_UNICODE)) : '';
     }
 
+    /** Drucker je Rolle für den PC dieses Browsers (Druckplatz.php); legt dem Modul zugleich den Stand für Drucke ohne Anfrage hin. */
+    private function druckerKopf(Request $r, string $module): string {
+        $d = $this->dp();
+        try { $d->melden($module, $this->ap()->liste()); } catch (\Throwable) { /* beim nächsten Mal */ }
+        // Ein Modul in älterer Fassung merkt sich den Drucker der letzten Anfrage für alles Spätere: Es bekommt weiter den für alle, bis es aktualisiert ist.
+        $kennt = (int)($this->modules->all()[$module]['module']['core_api'] ?? 0) >= Druckplatz::API;
+        return rawurlencode((string)json_encode($d->kopf($kennt ? $this->pcId($r) : null), JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Geänderte Drucker gleich an die Module geben. */
+    private function druckerMelden(): void {
+        try { $this->dp()->meldenAllen($this->modules, $this->ap()->liste()); } catch (\Throwable) { /* sonst bei der nächsten Anfrage an das Modul */ }
+    }
+
+    /** PC, an dem dieser Browser sitzt (Cookie, sonst die Adresse), oder null. */
+    private function pcId(?Request $r): ?string {
+        return $r === null ? null : ($this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r))['id'] ?? null);
+    }
+
     /** Arbeitsplatz des Browsers für Modulseiten (Name und ob der Agent verbunden ist; leer, wenn unbekannt). */
     /** PC des Browsers ({id, name, online}, dazu Bereich und Telefon) und die Bereiche der Praxis (Bereiche::kopf); leer, wenn es nichts gibt. */
     private function arbeitsplatzKopf(Request $r): string {
@@ -2039,6 +2059,7 @@ final class Web {
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
         if ($notruf !== null) $out['notruf'] = $notruf;
+        if ($this->dp()->gibtWahl()) $out['druckwahl'] = true;
         if (in_array('recall', $out['basis'], true)) $out['recall'] = (int)$this->db->setting('recall.zahl');
         if (in_array('hausbesuche', $out['basis'], true)) $out['hausbesuche'] = Hausbesuche::stand($this->db)['heute'];
         if ($admin) {
@@ -2632,8 +2653,12 @@ final class Web {
         // Morgenübersicht (Wahl des Nutzers 21.12.2026, StartSeite.php): Die Basis zeigt Störungen und wer fehlt, core.js ergänzt die Hinweise der Module
         // aus denselben Abfragen wie für die Zähler der Seitenleiste. Sie ersetzt „Mein Überblick“ und die Liste „Ihre Module“ (steht im Menü).
         $rollen = [];
-        try { $rollen = array_filter($this->printerRoles()); } catch (\Throwable) { /* ohne Zuordnung */ }
+        $pc = $this->pcId($this->req);
+        try { $rollen = array_filter($this->dp()->fuerPc($pc)); } catch (\Throwable) { /* ohne Zuordnung */ }
         $seite = new StartSeite($this->db, (string)$this->session['login'], $admin, $rollen, $this->printers, $this->connections, $this->backup, $this->system);
+        $seite->druckplatz = $this->dp();
+        $seite->pc = $pc;
+        $seite->pcNamen = array_column($this->ap()->liste(), 'name', 'id');
         if ($admin || in_array('zeiten', $this->users->basisRechte($uid), true)) $seite->schliessung = $this->schliessungsstand(new Zeiten($this->db), $uid);
         if ($this->darfHausbesuche()) $seite->hausbesuche = Hausbesuche::stand($this->db);
         if ($this->darfPatienten()) $seite->kontaktliste = Kontaktliste::stand($this->db);
@@ -3111,7 +3136,7 @@ final class Web {
                 . ($hat ? '<form method="post" action="/konto/t2med">' . $csrf . '<input type="hidden" name="aktion" value="loeschen"><button class="secondary" data-loeschen="T2med-Anmeldung entfernen?">Entfernen</button></form>' : '')) . '</div>';
         }
         // Entwurf B (28.11.2026): links Profil und Arbeitsplatz, rechts die Anmeldewege; Abmelden oben rechts.
-        $platz = $this->arbeitsplatzFold($fold, $csrf);
+        $platz = $this->arbeitsplatzFold($fold, $csrf) . $this->druckenFold($fold, $csrf);
         $ton = $this->tonAn($uid);
         $platz .= '<div id="hinweise">' . $fold('Hinweise', '<span class="tag fold-status' . ($ton ? ' ok' : '') . '">' . ($ton ? 'Ton an' : 'Ton aus') . '</span>',
             '<p class="muted">Kommt ein Fax, ein Anliegen am Telefon oder eine Rechnung neu an, ertönt in geöffneten Praxisherz-Seiten ein kurzer Ton. Der Browser spielt ihn erst, nachdem Sie auf der Seite einmal geklickt oder getippt haben.</p>'
@@ -5201,27 +5226,6 @@ final class Web {
     }
 
     public const PRINTER_ROLES = ['buero' => 'Praxisdrucker (A4, Rechnungen)', 'bon' => 'Bondrucker (Belege)', 'etikett' => 'Etikettendrucker (QR-Etiketten)'];
-    /** Übliche Etikettengrößen (Breite × Höhe in mm); 50 × 25 passt zum Zebra ZD411 mit Standardetiketten. */
-    public const ETIKETTEN = ['50x25' => '50 × 25 mm', '38x25' => '38 × 25 mm', '57x32' => '57 × 32 mm', '62x29' => '62 × 29 mm', '76x51' => '76 × 51 mm',
-        '100x50' => '100 × 50 mm', '102x76' => '102 × 76 mm', '102x152' => '102 × 152 mm (Versand)'];
-
-    /** Etikettengröße und Auflösung des Etikettendruckers (für alle Module). */
-    private function etikett(): array {
-        $g = (string)$this->db->setting('drucker.etikett');
-        return ['groesse' => isset(self::ETIKETTEN[$g]) ? $g : '50x25', 'dpi' => (int)$this->db->setting('drucker.etikett_dpi') === 300 ? 300 : 203];
-    }
-
-    /** Papierbreite des Bondruckers in mm (58 oder 80); gilt für alle Module. */
-    private function bonWidth(): int { return (int)$this->db->setting('drucker.bonbreite') === 80 ? 80 : 58; }
-
-    /** Zuordnung Rolle → Warteschlange (Einrichtung → Drucker); nur noch vorhandene Warteschlangen. */
-    private function printerRoles(): array {
-        $d = json_decode((string)$this->db->setting('drucker.rollen'), true);
-        $names = $this->printers ? array_column($this->printers->status()['queues'], 'name') : [];
-        $out = [];
-        foreach (self::PRINTER_ROLES as $k => $_) $out[$k] = is_array($d) && is_string($d[$k] ?? null) && in_array($d[$k], $names, true) ? $d[$k] : '';
-        return $out;
-    }
 
     // --- Arbeitsplatz-Starter (zentral für alle Module) ---------------------------------------------------------
 
@@ -5387,6 +5391,7 @@ final class Web {
 
     private function ap(): Arbeitsplaetze { return $this->ap ??= new Arbeitsplaetze($this->db); }
     private function bereiche(): Bereiche { return new Bereiche($this->db); }
+    private function dp(): Druckplatz { return new Druckplatz($this->db, $this->printers); }
     private function nr(): Notruf { return new Notruf($this->db); }
 
     // ---- Notfallruf (Notruf.php; Einrichtung → Arbeitsplätze → Notfallruf) -----------------------------------------
@@ -5807,6 +5812,45 @@ final class Web {
         return Response::redirect('/konto#arbeitsplatz')->with('Set-Cookie', $cookie);
     }
 
+    /** „Heute woanders drucken“: Ausnahme für den PC, an dem dieser Browser sitzt; gilt bis Mitternacht für alle, die an diesem PC arbeiten. */
+    private function heuteDrucken(Request $r): Response {
+        $pc = $this->pcId($r) ?? throw new Problem('Dieser Browser gehört zu keinem PC. Bitte zuerst unter „Mein Arbeitsplatz“ „Diesen PC erkennen“ wählen.', 422);
+        $wahl = [];
+        foreach (Druckplatz::ROLLEN as $rolle) if (isset($r->post[$rolle])) $wahl[$rolle] = $r->field($rolle, 40);
+        try {
+            $this->dp()->heuteSetzen($pc, $wahl);
+        } catch (\InvalidArgumentException $e) {
+            throw new Problem($e->getMessage(), 422);
+        }
+        $this->druckerMelden();
+        $this->flash(($this->dp()->nurHeute()[$pc] ?? []) ? 'Gespeichert. Das gilt bis heute Abend; morgen druckt dieser PC wieder wie eingerichtet.' : 'Dieser PC druckt wie eingerichtet.');
+        return Response::redirect('/konto#drucken');
+    }
+
+    /** Mein Konto → „Drucker an diesem PC“: nur, wenn es für eine Aufgabe mehrere Drucker gibt. */
+    private function druckenFold(callable $fold, string $csrf): string {
+        $d = $this->dp();
+        $p = $this->req === null ? null : $this->ap()->fuerBrowser($this->req->remote, Arbeitsplaetze::cookieWert($this->req));
+        $heute = $p ? $d->nurHeute()[$p['id']] ?? [] : [];
+        // Auch eine Ausnahme, deren Drucker inzwischen entfernt ist, muss sich zurücknehmen lassen.
+        $rollen = array_values(array_filter(Druckplatz::ROLLEN, static fn($r) => isset($heute[$r]) || in_array($r, $d->mehrere(), true)));
+        if (!$rollen) return '';
+        if (!$p) return '<div id="drucken">' . $fold('Drucker an diesem PC', '<span class="tag fold-status">für alle</span>', '<p class="muted">Dieser Browser gehört zu keinem PC. Er druckt dort, wo es für alle eingestellt ist. '
+            . 'Sitzen Sie an einem Praxis-PC? Dann oben unter „Mein Arbeitsplatz“ „Diesen PC erkennen“ wählen.</p>') . '</div>';
+        $sonst = array_merge($d->fuerAlle(), $d->jePc()[$p['id']] ?? []);
+        $felder = '';
+        foreach ($rollen as $rolle) {
+            $jetzt = $heute[$rolle] ?? '';
+            $felder .= '<label>' . Druckplatz::NAMEN[$rolle] . '<select name="' . $rolle . '"><option value="">' . V::h($sonst[$rolle] === '' ? 'wie eingerichtet (keiner)' : $sonst[$rolle] . ' (wie eingerichtet)') . '</option>';
+            foreach ($d->kandidaten($rolle) as $q) if ($q !== $sonst[$rolle]) $felder .= '<option value="' . V::h($q) . '"' . ($q === $jetzt ? ' selected' : '') . '>' . V::h($q) . '</option>';
+            if ($jetzt !== '' && !in_array($jetzt, $d->kandidaten($rolle), true)) $felder .= '<option value="' . V::h($jetzt) . '" selected>' . V::h($jetzt) . ' – nicht mehr da</option>';
+            $felder .= '</select></label>';
+        }
+        return '<div id="drucken">' . $fold('Drucker an diesem PC', $heute ? '<span class="tag warn fold-status">heute woanders</span>' : '<span class="tag ok fold-status">wie eingerichtet</span>',
+            '<p class="muted">Papierstau oder Drucker defekt? Wählen Sie hier für heute einen anderen Drucker. Das gilt für alle an „' . V::h($p['name']) . '“ und endet um Mitternacht von selbst.</p>'
+            . '<form method="post" action="/konto/drucken">' . $csrf . $felder . '<button>Für heute speichern</button></form>', (bool)$heute) . '</div>';
+    }
+
     /** Knopf, der das Starterprogramm des PCs aufruft: Es holt den Code für diesen PC und öffnet die Seite neu (Arbeitsplatz erkannt). */
     public const ERKENNEN = 'praxisherz://?weiter=%2Fkonto%23arbeitsplatz';
 
@@ -5886,7 +5930,9 @@ final class Web {
         $geraete = $be->pruefgeraete();
         $jePc = $be->pruefgeraetJePc();
         $mitGeraet = $geraete || $jePc;
-        if (!$bereiche && !$mitTel && !$mitGeraet) return '';
+        [$druckerTabelle, $druckerFehler] = $this->pcDruckerTabelle($pcs);
+        $mitBereich = $bereiche || $mitTel || $mitGeraet;
+        if (!$mitBereich && $druckerTabelle === '') return '';
         $zu = $be->zuordnung();
         $ohneAnrufer = $be->ohneAnrufer();
         $pcMoeglich = $be->pcMoeglich();
@@ -5916,16 +5962,58 @@ final class Web {
             }
             $zeilen .= '</tr>';
         }
-        return '<section class="card" id="zuordnung"><div class="kartenkopf"><h2>' . ($mitGeraet ? 'Bereich, Telefon und Gerät je PC' : 'Bereich und Telefon je PC') . '</h2>' . V::hilfe('Bereich: Wer sich an diesem PC anmeldet, bekommt den Bereich für heute vorgeschlagen (Modul Aufgaben). '
+        $titel = !$mitBereich ? 'Drucker je PC' : 'Bereich' . ($druckerTabelle !== '' ? ($mitGeraet ? ', Telefon, Gerät und Drucker' : ', Telefon und Drucker') : ($mitGeraet ? ', Telefon und Gerät' : ' und Telefon')) . ' je PC';
+        return '<section class="card" id="zuordnung"><div class="kartenkopf"><h2>' . $titel . '</h2>' . V::hilfe((!$mitBereich ? '' : 'Bereich: Wer sich an diesem PC anmeldet, bekommt den Bereich für heute vorgeschlagen (Modul Aufgaben). '
                 . 'Telefon: Damit wählt Praxisherz an diesem PC, und bei einem Anruf erscheint hier das Fenster zum Öffnen des Patienten. '
                 . ($pcMoeglich ? '„Dieser Rechner ist das Telefon“: Telefonieren mit dem Headset an diesem PC oder Mac, ohne Tischtelefon. Der Rechner bekommt eine eigene Nebenstelle; das kleine Telefonfenster öffnet sich nach der Anmeldung von selbst. Mit Tischtelefon: dieses hier wählen; jede Person kann am Praxisherz-Symbol zwischen Tischtelefon und Rechner umschalten. ' : '')
                 . 'Letzte Anrufer: Das Fenster hinter dem Symbol neben der Uhr zeigt, wer heute angerufen hat, mit Rückruf und Akte. Jede Person an diesem PC sieht das ohne Anmeldung – an PCs mit Publikumsverkehr besser ausschalten.'
-                . ($mitGeraet ? ' Daten prüfen an: Auf diesem Tablet oder Unterschriftenpad erscheint die Seite „Stimmen Ihre Daten?“ nach einem Klick in der Patientenkarte.' : '')) . '</div>'
-            . ($bereiche ? '' : '<p class="muted">Bereiche legen Sie im Reiter <a href="/hilfe/arbeitsplatz?ansicht=bereiche">„Bereiche“</a> an.</p>')
+                . ($mitGeraet ? ' Daten prüfen an: Auf diesem Tablet oder Unterschriftenpad erscheint die Seite „Stimmen Ihre Daten?“ nach einem Klick in der Patientenkarte.' : '')
+                . ($druckerTabelle !== '' ? ' ' : '')) . ($druckerTabelle !== '' ? 'Drucker: „wie für alle“ nimmt den Drucker aus Einrichtung → Drucker → Zuordnung. Steht an einem PC ein eigener Drucker, wählen Sie ihn hier; dann druckt alles, was an diesem PC beginnt, dort.' : '')) . '</div>'
+            . ($bereiche || !$mitBereich ? '' : '<p class="muted">Bereiche legen Sie im Reiter <a href="/hilfe/arbeitsplatz?ansicht=bereiche">„Bereiche“</a> an.</p>')
             . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('pc-zuordnen') . ($mitTel ? '<input type="hidden" name="anrufer_da" value="1">' : '') . ($mitGeraet ? '<input type="hidden" name="pruefgeraet_da" value="1">' : '')
-            . '<div class="tabelle-rollen"><table class="bereich-tabelle pc-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th><th>Letzte Anrufer</th>' : '') . ($mitGeraet ? '<th>Daten prüfen an</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . (!$mitBereich ? '' : '<div class="tabelle-rollen"><table class="bereich-tabelle pc-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th><th>Letzte Anrufer</th>' : '') . ($mitGeraet ? '<th>Daten prüfen an</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>')
+            . ($druckerTabelle === '' ? '' : ($mitBereich ? '<h3 id="pc-drucker">Drucker je PC</h3>' : '<span id="pc-drucker"></span>')) . $druckerFehler . $druckerTabelle
             . ($pcFehler !== '' && $pcWartet ? '<p class="error" role="alert">' . V::h($pcFehler) . '</p>' : '')
             . '<p><button class="primary">Speichern</button></p></form></section>';
+    }
+
+    /**
+     * Drucker je PC: eine Spalte je Rolle, für die es mehr als einen Drucker gibt (oder für die ein PC schon eine Abweichung hat). Sonst leer.
+     * Eigene Tabelle unter „Bereich und Telefon“, damit eine Zeile nie breiter wird als die Seite.
+     * @param list<array<string,mixed>> $pcs @return array{0:string,1:string} Tabelle, Fehlermeldung
+     */
+    private function pcDruckerTabelle(array $pcs): array {
+        $d = $this->dp();
+        $je = $d->jePc();
+        $rollen = array_values(array_filter(Druckplatz::ROLLEN, static fn($r) => count($d->kandidaten($r)) > 1 || array_filter($je, static fn($w) => isset($w[$r]))));
+        if (!$rollen) return ['', ''];
+        $alle = $d->fuerAlle();
+        $zeilen = '';
+        foreach ($pcs as $p) {
+            $zeilen .= '<tr><td><strong>' . V::h($p['name']) . '</strong></td>';
+            foreach ($rollen as $r) {
+                $an = $je[$p['id']][$r] ?? '';
+                $da = $d->kandidaten($r);
+                $zeilen .= '<td data-t="' . Druckplatz::NAMEN[$r] . '"><select name="drucker_' . $r . '[' . V::h($p['id']) . ']" aria-label="' . Druckplatz::NAMEN[$r] . ' an ' . V::h($p['name']) . '">'
+                    . '<option value="">' . V::h($alle[$r] !== '' ? $alle[$r] : 'keiner') . ' (wie für alle)</option>';
+                // Der Drucker für alle steht schon in der ersten Zeile; ein zweites Mal nur, wenn er an diesem PC fest eingetragen ist.
+                foreach ($da as $q) if ($q !== $alle[$r] || $q === $an) $zeilen .= '<option value="' . V::h($q) . '"' . ($q === $an ? ' selected' : '') . '>' . V::h($q) . '</option>';
+                if ($an !== '' && !in_array($an, $da, true)) $zeilen .= '<option value="' . V::h($an) . '" selected>' . V::h($an) . ' – nicht mehr da</option>';
+                $zeilen .= '</select></td>';
+            }
+            $zeilen .= '</tr>';
+        }
+        $kopf = implode('', array_map(static fn($r) => '<th>' . Druckplatz::NAMEN[$r] . '</th>', $rollen));
+        return ['<div class="tabelle-rollen"><table class="bereich-tabelle pc-tabelle pc-drucker"><thead><tr><th>PC</th>' . $kopf . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>', $this->druckerFehlt($d, $pcs)];
+    }
+
+    /** Meldung für PCs, deren Drucker entfernt wurde: Dort scheitert der Druck, bis jemand neu wählt (nie still woanders). */
+    private function druckerFehlt(Druckplatz $d, array $pcs): string {
+        $da = $d->vorhandene();
+        $je = $d->jePc();
+        $saetze = [];
+        foreach ($pcs as $p) foreach ($je[$p['id']] ?? [] as $r => $q) if (!in_array($q, $da, true)) $saetze[] = $p['name'] . ': ' . Druckplatz::NAMEN[$r] . ' „' . $q . '“';
+        return $saetze ? '<p class="error">Diese Drucker gibt es nicht mehr: ' . V::h(implode('; ', $saetze)) . '. Dort wird nichts gedruckt, bis unter <a href="/hilfe/arbeitsplatz#pc-drucker">Einrichtung → Arbeitsplätze</a> ein anderer gewählt ist.</p>' : '';
     }
 
     /** Eingerichtete Arbeitsplätze als Liste (Entwurf B): Name, Rechner, Adresse, Stand, Version, „⋯“ mit Umbenennen und Entfernen. */
@@ -5975,6 +6063,10 @@ final class Web {
                 if ($r->field('anrufer_da', 1) === '1') $be->anruferSetzen($pcs, array_values(array_filter((array)($r->post['anrufer'] ?? []), 'is_string')));
                 $be->zuordnen($pcs, array_map('strval', array_filter((array)($r->post['bereich'] ?? []), 'is_string')),
                     array_map('strval', array_filter((array)($r->post['telefon'] ?? []), 'is_string')));
+                $dr = [];
+                foreach (Druckplatz::ROLLEN as $rolle) if (is_array($r->post['drucker_' . $rolle] ?? null)) $dr[$rolle] = $r->post['drucker_' . $rolle];
+                if ($dr) $this->dp()->setzen($pcs, $dr);
+                $this->druckerMelden();
                 if ($r->field('pruefgeraet_da', 1) === '1') $be->pruefgeraetSetzen($pcs, array_filter((array)($r->post['pruefgeraet'] ?? []), 'is_string'));
                 $this->flash('Zuordnung je PC gespeichert.');
                 return Response::redirect('/hilfe/arbeitsplatz#zuordnung');
@@ -5990,9 +6082,11 @@ final class Web {
             } else {
                 $this->ap()->entfernen($p['id']);
                 $this->bereiche()->pcEntfernt($p['id']);
+                $this->dp()->pcEntfernt($p['id']);
                 $this->audit->write($admin, 'arbeitsplatz-entfernt', $p['name']);
                 $this->flash('Arbeitsplatz „' . $p['name'] . '“ entfernt. Sein Agent hat keinen Zugang mehr; zum erneuten Einrichten das Paket auf dem PC ausführen.');
             }
+            $this->druckerMelden();
             return Response::redirect('/hilfe/arbeitsplatz#plaetze');
         }
         if ($aktion !== 'erneuern') throw new Problem('Unbekannte Aktion.', 400);
@@ -6231,19 +6325,26 @@ final class Web {
             . (!$st['service'] ? '<p class="error">Der Druckerdienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '');
         $host = $this->printerHost();
         $fold = fn(string $id, string $titel, string $inhalt, bool $offen = false) => '<details class="fold" id="' . $id . '"' . ($offen ? ' open' : '') . '><summary><h2>' . V::h($titel) . '</h2></summary>' . $inhalt . '</details>';
+        $dp = $this->dp();
+        $pcs = $this->ap()->liste();
+        $namen = array_column($pcs, 'name', 'id');
+        $unterscheidet = $dp->gibtWahl();   // sonst bleibt die Seite wie für kleine Praxen
         if ($bereich === 'drucker') {
+            $body .= $this->druckerFehlt($dp, $pcs);
             $zeilen = '';
             foreach ($st['queues'] as $q) {
                 if ($q['modul'] !== '') continue;
+                $nutzung = $unterscheidet ? $dp->nutzung((string)$q['name'], $namen) : [];
                 $menu = '<form method="post" action="/verwaltung/drucker">' . $this->hidden('testseite', ['name' => $q['name']]) . '<button class="mod-item"' . $dis . '>' . V::icon('/verwaltung/drucker') . ' Testseite</button></form>'
-                    . ($q['managed'] ? '<form method="post" action="/verwaltung/drucker">' . $this->hidden('entfernen', ['name' => $q['name']]) . '<button class="mod-item danger-text" data-loeschen="Drucker „' . V::h($q['name']) . '“ entfernen?"' . $dis . '>' . V::icon('st:papierkorb') . ' Entfernen</button></form>' : '');
-                $zeilen .= '<div class="mod-zeile"><span class="t-ico">' . V::icon('/verwaltung/drucker') . '</span><div><p class="mod-name">' . V::h($q['name']) . '</p><p class="muted mod-desc">' . V::h($q['description']) . '</p></div>'
+                    . ($q['managed'] ? '<form method="post" action="/verwaltung/drucker">' . $this->hidden('entfernen', ['name' => $q['name']]) . '<button class="mod-item danger-text" data-loeschen="Drucker „' . V::h($q['name']) . '“ entfernen?"' . ($nutzung ? ' title="Hier drucken: ' . V::h(implode('; ', $nutzung)) . '"' : '') . $dis . '>' . V::icon('st:papierkorb') . ' Entfernen</button></form>' : '');
+                $zeilen .= '<div class="mod-zeile"><span class="t-ico">' . V::icon('/verwaltung/drucker') . '</span><div><p class="mod-name">' . V::h($q['name']) . '</p><p class="muted mod-desc">' . V::h($q['description']) . '</p>'
+                    . ($nutzung ? '<p class="mod-desc dr-nutzung">' . implode('<br>', array_map([V::class, 'h'], $nutzung)) . '</p>' : ($unterscheidet ? '<p class="muted mod-desc dr-nutzung">wird noch von keinem PC benutzt – <a href="/hilfe/arbeitsplatz#pc-drucker">beim PC wählen</a></p>' : '')) . '</div>'
                     . '<p class="muted mod-ver">' . V::h($q['address']) . '</p><span class="mod-zustand"><span class="pkt' . ($q['state'] === 'bereit' ? ' an' : '') . '"></span><span class="muted">' . V::h($q['state']) . '</span></span>'
                     . '<span class="muted mod-desc">' . ($q['managed'] ? 'von Praxisherz' : 'fremd') . '</span>'
                     . '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($q['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">' . $menu . '</div></details></div>';
             }
             $neu = $error !== null || ($this->req?->query['neu'] ?? '') === '1';
-            $kopf = '<div class="kartenkopf"><h2>Drucker der Praxis</h2>' . V::hilfe('Echte Drucker und Bondrucker, die in der Praxis stehen. Einmal hier eingerichtet, können alle Module sie nutzen; sie brauchen keine Freigabe.')
+            $kopf = '<div class="kartenkopf"><h2>Drucker der Praxis</h2>' . V::hilfe('Echte Drucker und Bondrucker, die in der Praxis stehen. Einmal hier eingerichtet, können alle Module sie nutzen; sie brauchen keine Freigabe. Zweiter Anmeldeplatz mit eigenem Drucker? Auch ihn hier hinzufügen, danach unter Einrichtung → Arbeitsplätze beim PC wählen.')
                 . self::plus('/verwaltung/drucker?neu=1#neu', 'Drucker hinzufügen') . '</div>';
             $body .= '<section class="card mod-liste dr-liste">' . $kopf . ($zeilen !== '' ? $zeilen : '<p class="muted leerstand">Noch keine Drucker. Mit dem „+“ einen Drucker suchen oder von Hand eintragen.</p>') . '</section>';
             $found = '';
@@ -6262,7 +6363,7 @@ final class Web {
                     . '<div><h3>Von Hand eintragen</h3><form method="post" action="/verwaltung/drucker">' . $this->hidden('anlegen')
                     . '<label>Art<select name="art">' . $kinds . '</select></label>'
                     . V::input('adresse', 'IP-Adresse oder Name des Druckers', 'text', '', 'placeholder="192.0.2.80" required maxlength="300"')
-                    . V::input('name', 'Name der Warteschlange (leer = Vorschlag)', 'text', '', 'maxlength="40"')
+                    . V::input('name', 'Name, ohne Leerzeichen (leer = Vorschlag)', 'text', '', 'maxlength="40" placeholder="z. B. Bon-Anmeldung2"')
                     . '<button' . $dis . '>Anlegen</button></form></div></div>'
                     . ($found !== '' ? '<table class="dr-gefunden"><tr><th>Gefunden</th><th>Anschluss</th><th></th></tr>' . $found . '</table>' : ($st['searched'] ? '<p class="muted">Bei der letzten Suche wurde kein weiterer Drucker gefunden.</p>' : '')) . '</section>';
             } elseif ($found !== '') {
@@ -6299,7 +6400,7 @@ final class Web {
                 . $this->virtualPrinterHelp($st['queues'])
                 . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('abgleichen') . '<button class="secondary"' . $dis . '>Virtuelle Drucker der Module abgleichen</button></form></section>';
         } elseif ($bereich === 'zuordnung') {
-            $roles = $this->printerRoles();
+            $roles = $dp->fuerAlle();
             $pick = '';
             $keiner = !array_filter($st['queues'], static fn($q) => $q['modul'] === '');
             foreach (self::PRINTER_ROLES as $k => $label) {
@@ -6307,16 +6408,26 @@ final class Web {
                 foreach ($st['queues'] as $q) if ($q['modul'] === '') $opts .= '<option value="' . V::h($q['name']) . '"' . ($roles[$k] === $q['name'] ? ' selected' : '') . '>' . V::h($q['name']) . '</option>';
                 $pick .= '<label>' . V::h($label) . '<select name="' . $k . '" id="rolle-' . $k . '">' . $opts . '</select></label>';
             }
-            $width = $this->bonWidth();
-            $pick .= '<label>Papierbreite des Bondruckers' . V::hilfe('Gilt für alle Module, die Bons drucken (Kasse, Terminzettel). 58 mm: Epson TM-m10, 80 mm: Epson TM-m30III.') . '<select name="bonbreite"><option value="58"' . ($width === 58 ? ' selected' : '') . '>58 mm (Epson TM-m10)</option><option value="80"' . ($width === 80 ? ' selected' : '') . '>80 mm (Epson TM-m30III)</option></select></label>';
-            $et = $this->etikett();
-            $pick .= '<label>Etikettengröße' . V::hilfe('Gilt für alle Module, die Etiketten drucken (z. B. QR-Etiketten unter Aufgaben → Bestellung). Zebra ZD411: meist 50 × 25 mm.') . '<select name="etikettgroesse">'
-                . implode('', array_map(static fn($k, $l) => '<option value="' . V::h($k) . '"' . ($et['groesse'] === $k ? ' selected' : '') . '>' . V::h($l) . '</option>', array_keys(self::ETIKETTEN), self::ETIKETTEN)) . '</select></label>'
-                . '<label>Auflösung des Etikettendruckers<select name="etikett_dpi"><option value="203"' . ($et['dpi'] === 203 ? ' selected' : '') . '>203 dpi (8 Punkte je mm, z. B. ZD411d)</option>'
-                . '<option value="300"' . ($et['dpi'] === 300 ? ' selected' : '') . '>300 dpi (12 Punkte je mm)</option></select></label>';
+            // Papierbreite und Etikettengröße gehören zum Drucker: ein Feld wie bisher, bei mehreren Druckern je Drucker eines.
+            $bons = count($dp->kandidaten('bon')) > 1 ? $dp->kandidaten('bon') : [''];
+            foreach ($bons as $q) {
+                $width = $dp->format($q === '' ? $roles['bon'] : $q)['bonbreite'];
+                $pick .= '<label>' . ($q === '' ? 'Papierbreite des Bondruckers' : 'Papierbreite von „' . V::h($q) . '“') . V::hilfe('Gilt für alle Module, die Bons drucken (Kasse, Terminzettel). 58 mm: Epson TM-m10, 80 mm: Epson TM-m30III.')
+                    . '<select name="' . ($q === '' ? 'bonbreite' : 'breite[' . V::h($q) . ']') . '"><option value="58"' . ($width === 58 ? ' selected' : '') . '>58 mm (Epson TM-m10)</option><option value="80"' . ($width === 80 ? ' selected' : '') . '>80 mm (Epson TM-m30III)</option></select></label>';
+            }
+            $etiketten = count($dp->kandidaten('etikett')) > 1 ? $dp->kandidaten('etikett') : [''];
+            foreach ($etiketten as $q) {
+                $et = $dp->format($q === '' ? $roles['etikett'] : $q)['etikettformat'];
+                $pick .= '<label>' . ($q === '' ? 'Etikettengröße' : 'Etikettengröße von „' . V::h($q) . '“') . V::hilfe('Gilt für alle Module, die Etiketten drucken (z. B. QR-Etiketten unter Aufgaben → Bestellung). Zebra ZD411: meist 50 × 25 mm.')
+                    . '<select name="' . ($q === '' ? 'etikettgroesse' : 'groesse[' . V::h($q) . ']') . '">'
+                    . implode('', array_map(static fn($k, $l) => '<option value="' . V::h($k) . '"' . ($et['groesse'] === $k ? ' selected' : '') . '>' . V::h($l) . '</option>', array_keys(Druckplatz::ETIKETTEN), Druckplatz::ETIKETTEN)) . '</select></label>'
+                    . '<label>' . ($q === '' ? 'Auflösung des Etikettendruckers' : 'Auflösung von „' . V::h($q) . '“') . '<select name="' . ($q === '' ? 'etikett_dpi' : 'dpi[' . V::h($q) . ']') . '"><option value="203"' . ($et['dpi'] === 203 ? ' selected' : '') . '>203 dpi (8 Punkte je mm, z. B. ZD411d)</option>'
+                    . '<option value="300"' . ($et['dpi'] === 300 ? ' selected' : '') . '>300 dpi (12 Punkte je mm)</option></select></label>';
+            }
             $body .= '<section class="card"><div class="kartenkopf"><h2>Wofür welcher Drucker?</h2>' . V::hilfe('Module drucken auf diese Zuordnung; in den Einstellungen der Module wird kein Drucker und keine Papierbreite mehr gewählt.') . '</div>'
                 . ($keiner ? '<p class="error">Es gibt noch keinen Drucker zur Auswahl. Bitte zuerst einen eintragen (Einrichtung → Drucker → Drucker hinzufügen).</p>' : '')
-                . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('rollen') . '<div class="form-zwei">' . $pick . '</div><button>Zuordnung speichern</button></form></section>';
+                . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('rollen') . '<div class="form-zwei">' . $pick . '</div><button>Zuordnung speichern</button></form>'
+                . (!$unterscheidet ? '' : '<p class="hilfe-zeile">Diese Auswahl gilt für alle PCs. Steht an einem PC ein eigener Drucker? <a href="/hilfe/arbeitsplatz#pc-drucker">Drucker je PC wählen</a></p>') . '</section>';
         } else {
             $jobRows = '';
             foreach ($st['jobs'] as $j) {
@@ -6377,24 +6488,44 @@ final class Web {
             . '<li>„vBriefversand“: Für den Sammelversand per Post in T2med vorübergehend den Rechnungsdrucker auf diesen Drucker umstellen; jede Rechnung geht sofort an Letterxpress.</li></ul>' . ($inline ? '</div>' : '</details>');
     }
 
+    /** Zuordnung für alle PCs; dazu Papierbreite und Etikettengröße: ein Feld für alle (nur ein Drucker) oder je Drucker eines. */
     private function saveRoles(Request $r): void {
-        $names = array_column($this->pr()->status()['queues'], 'name');
+        $names = array_map('strval', array_column($this->pr()->status()['queues'], 'name'));
         $out = [];
         foreach (self::PRINTER_ROLES as $k => $_) {
             $v = $r->field($k, 40);
             if ($v !== '' && !in_array($v, $names, true)) throw new Problem('Unbekannter Drucker.', 422);
             $out[$k] = $v;
         }
+        $dp = $this->dp();
+        $je = $alle = [];
+        // Angabe => [Rolle, Feld für alle, Feld je Drucker, erlaubt, Meldung, Einstellung für alle]
+        foreach (['bonbreite' => ['bon', 'bonbreite', 'breite', ['58', '80'], 'Bitte 58 mm oder 80 mm als Papierbreite wählen.', 'drucker.bonbreite'],
+            'groesse' => ['etikett', 'etikettgroesse', 'groesse', array_keys(Druckplatz::ETIKETTEN), 'Bitte eine Etikettengröße aus der Liste wählen.', 'drucker.etikett'],
+            'dpi' => ['etikett', 'etikett_dpi', 'dpi', ['203', '300'], 'Bitte 203 oder 300 dpi wählen.', 'drucker.etikett_dpi']] as $k => [$rolle, $feld, $feldJe, $erlaubt, $meldung, $einst]) {
+            $werte = array_filter((array)($r->post[$feldJe] ?? []), static fn($q) => in_array((string)$q, $names, true), ARRAY_FILTER_USE_KEY);
+            $wert = $r->field($feld, 10);
+            foreach ([...array_values($werte), ...($wert !== '' ? [$wert] : [])] as $w) if (!in_array($w, $erlaubt, true)) throw new Problem($meldung, 422);
+            foreach ($werte as $q => $w) $je[$q][$k] = $w;
+            // Der Wert des Druckers für alle ist zugleich der Rückfall für Drucker ohne eigene Angabe.
+            $drucker = $out[$rolle];
+            if (isset($werte[$drucker])) $wert = $werte[$drucker];
+            elseif ($wert !== '' && $drucker !== '') $je[$drucker][$k] = $wert;
+            if ($wert !== '') $alle[$einst] = $wert;
+        }
         $this->db->store('drucker.rollen', json_encode($out, JSON_THROW_ON_ERROR));
-        $width = $r->field('bonbreite', 3);
-        if ($width !== '' && !in_array($width, ['58', '80'], true)) throw new Problem('Bitte 58 mm oder 80 mm als Papierbreite wählen.', 422);
-        if ($width !== '') $this->db->store('drucker.bonbreite', $width);
-        $groesse = $r->field('etikettgroesse', 10);
-        if ($groesse !== '' && !isset(self::ETIKETTEN[$groesse])) throw new Problem('Bitte eine Etikettengröße aus der Liste wählen.', 422);
-        if ($groesse !== '') $this->db->store('drucker.etikett', $groesse);
-        $dpi = $r->field('etikett_dpi', 3);
-        if ($dpi !== '' && !in_array($dpi, ['203', '300'], true)) throw new Problem('Bitte 203 oder 300 dpi wählen.', 422);
-        if ($dpi !== '') $this->db->store('drucker.etikett_dpi', $dpi);
+        foreach ($alle as $einst => $wert) $this->db->store($einst, $wert);
+        $dp->formatSetzen($je);
+        $this->druckerMelden();
+    }
+
+    /** Neuer Drucker: Die Art nennt beim Bondrucker schon die Papierbreite (TM-m10 = 58 mm, TM-m30III = 80 mm); sie gilt nur für diesen Drucker. */
+    private function druckerAnlegen(Request $r, array $share): void {
+        $art = $r->field('art', 20);
+        $name = trim($r->field('name', 60)) ?: $this->pr()->vorschlag($art, $r->field('adresse', 400));
+        $this->pr()->add($art, $name, $r->field('adresse', 400), $share);
+        $mm = ['tm-m10' => 58, 'tm-m30iii' => 80][$art] ?? 0;
+        if ($mm > 0) $this->dp()->formatSetzen([$name => ['bonbreite' => $mm]]);
     }
 
     private function printersAction(Request $r, string $admin): Response {
@@ -6405,7 +6536,7 @@ final class Web {
             match ($a) {
                 'suchen' => $p->search(),
                 'rollen' => $this->saveRoles($r),
-                'anlegen' => $p->add($r->field('art', 20), $r->field('name', 60), $r->field('adresse', 400), $share),
+                'anlegen' => $this->druckerAnlegen($r, $share),
                 'entfernen' => $p->remove($r->field('name', 60)),
                 'testseite' => $p->testPage($r->field('name', 60)),
                 'freigabe' => $p->share($r->field('name', 60), $share),
@@ -7008,7 +7139,7 @@ final class Web {
             'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']) || ($this->req !== null && $this->kartenBrowser($this->req)), 'ton' => $this->tonAn((int)$this->session['user_id']),
             'basis' => $this->users->basisRechte((int)$this->session['user_id']), 'recall' => $this->darfRecall() ? (int)$this->db->setting('recall.zahl') : 0, 'hausbesuche' => $this->darfHausbesuche() ? Hausbesuche::stand($this->db)['heute'] : 0,
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
-            'notruf' => $this->notrufRahmen($this->req, (string)$this->session['csrf']), 'pfad' => $this->req?->path ?? '', 'frage' => http_build_query($this->req?->query ?? []), 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
+            'druckwahl' => $this->dp()->gibtWahl(), 'notruf' => $this->notrufRahmen($this->req, (string)$this->session['csrf']), 'pfad' => $this->req?->path ?? '', 'frage' => http_build_query($this->req?->query ?? []), 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
     }
 
     private function issuer(): string { return $this->config->practice !== '' ? 'Praxisherz ' . $this->config->practice : 'Praxisherz'; }

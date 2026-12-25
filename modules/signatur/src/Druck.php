@@ -12,23 +12,28 @@ final class Druck {
     /** Für Tests: fn(array $daten): string liefert das PDF des Entwurfs. */
     public static $pdfNachbau = null;
 
-    /** Warteschlange des Praxisdruckers; im Hintergrund (ohne Anfrage) die zuletzt gemerkte. */
+    /** Warteschlange des Praxisdruckers für diese Anfrage (die Basis nennt den des PCs); ohne Anfrage der gemerkte für alle. */
     public static function drucker(\PraxisherzModul $k): string {
         $q = (string)($k->druckerRollen()['buero'] ?? '');
         return $q !== '' ? $q : Seite::einstellung('drucker_buero');
     }
 
-    /** Bei Seitenaufrufen: Zuordnung des Praxisdruckers für den Hintergrunddienst merken. */
+    /** Praxisdrucker für einen Vorgang: der des PCs, an dem er angelegt wurde – egal, wer den Druck anstößt (Pad-Dienst oder die Seite an einem anderen PC). */
+    private static function druckerVorgang(\PraxisherzModul $k, string $platz): string {
+        return $k->druckerFuer('buero', $platz) ?: Seite::einstellung('drucker_buero');
+    }
+
+    /** Bei Seitenaufrufen: Praxisdrucker für alle PCs merken, falls der Hintergrunddienst nichts anderes weiß. */
     public static function merken(\PraxisherzModul $k): void {
-        $q = (string)($k->druckerRollen()['buero'] ?? '');
+        $q = $k->druckerFuerAlle()['buero'];
         if ($q !== Seite::einstellung('drucker_buero')) Seite::einstellungSetzen('drucker_buero', $q);
     }
 
     /** Vorwahl „Danach drucken“ für neue Vorgänge (Einstellungen). */
     public static function vorwahl(): bool { return Seite::einstellung('druck_nachher') === '1'; }
 
-    private static function senden(\PraxisherzModul $k, string $pdf, string $titel): string {
-        $q = self::drucker($k);
+    private static function senden(\PraxisherzModul $k, string $pdf, string $titel, ?string $drucker = null): string {
+        $q = $drucker ?? self::drucker($k);
         if ($q === '') throw new \RuntimeException('Es ist kein Praxisdrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“).');
         if (!str_starts_with($pdf, '%PDF-')) throw new \RuntimeException('Das Dokument konnte nicht aufbereitet werden.');
         return $k->drucken($q, $pdf, $titel, ['media=A4']);
@@ -92,13 +97,13 @@ final class Druck {
 
     /**
      * Druckt jedes fällige unterschriebene PDF genau einmal (Seitenaufruf und Pad-Dienst rufen das; wer zuerst kommt, druckt).
-     * Ein Fehlschlag steht am Vorgang (gedruckt_nach = −1, Meldung ohne Patientendaten); von selbst wird nicht wiederholt.
+     * Gedruckt wird am Praxisdrucker des PCs, an dem der Vorgang angelegt wurde. Ein Fehlschlag steht am Vorgang (gedruckt_nach = −1, Meldung ohne Patientendaten); von selbst wird nicht wiederholt.
      */
     public static function lauf(\PraxisherzModul $k, ?int $jetzt = null): array {
         $jetzt ??= time();
         $pdo = Speicher::pdo();
         $aus = [];
-        foreach ($pdo->query("SELECT id, unterschrieben FROM vorgaenge WHERE druck_nachher=1 AND gedruckt_nach=0 AND status IN ('unterschrieben','uebertragen') ORDER BY id LIMIT 10")->fetchAll() as $z) {
+        foreach ($pdo->query("SELECT id, unterschrieben, platz FROM vorgaenge WHERE druck_nachher=1 AND gedruckt_nach=0 AND status IN ('unterschrieben','uebertragen') ORDER BY id LIMIT 10")->fetchAll() as $z) {
             $id = (int)$z['id'];
             $pfad = Seite::pdfPfad($id);
             if ($pfad === null) {
@@ -110,7 +115,7 @@ final class Druck {
             $st->execute([$jetzt, $id]);
             if ($st->rowCount() !== 1) continue;
             try {
-                self::senden($k, (string)file_get_contents($pfad), 'Signatur unterschrieben');
+                self::senden($k, (string)file_get_contents($pfad), 'Signatur unterschrieben', self::druckerVorgang($k, (string)$z['platz']));
                 $aus[] = "Vorgang $id: gedruckt.";
             } catch (\Throwable $e) {
                 $pdo->prepare('UPDATE vorgaenge SET gedruckt_nach=-1, meldung=? WHERE id=?')->execute([mb_substr('Druck nach der Unterschrift fehlgeschlagen: ' . $e->getMessage(), 0, 300), $id]);

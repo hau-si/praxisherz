@@ -50,6 +50,9 @@ FAELLE = {
     'passwort ändern': '/konto#k-passwort',
     'rechner sperren': '/verwaltung/sicherheit?bereich=karte',
     'etiketten': '/verwaltung/drucker?bereich=zuordnung',
+    'zweiter bondrucker': '/hilfe/arbeitsplatz#pc-drucker',
+    'drucker je pc': '/hilfe/arbeitsplatz#pc-drucker',
+    'papierstau': '/konto#drucken',
     'abmeldung': '/verwaltung/sicherheit?bereich=zugang',
     'lizenzschlüssel': '/verwaltung/lizenz',
     'passkeys': '/konto#k-passkeys',
@@ -62,7 +65,7 @@ FAELLE = {
 }
 PHP = r'''require "core/php/bootstrap.php";
 $m = new ReflectionMethod(Praxisherz\Core\View::class, "suchIndex"); $m->setAccessible(true);
-echo $m->invoke(null, ["admin" => true, "apps" => [], "appmeta" => []]);'''
+echo $m->invoke(null, ["admin" => true, "druckwahl" => true, "apps" => [], "appmeta" => []]);'''
 
 
 @unittest.skipUnless(shutil.which('node') and shutil.which('php'), 'node oder php fehlt')
@@ -95,6 +98,14 @@ class Suche(unittest.TestCase):
         treffer = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
         for q, ziel in faelle.items():
             self.assertIn(ziel, treffer[q][:3], f'„{q}“: {treffer[q]}')
+
+    def test_drucker_je_pc_nur_mit_mehreren_druckern(self):
+        """Mit einem Drucker je Aufgabe führt kein Treffer zu Feldern, die es dort nicht gibt."""
+        ohne = json.loads(subprocess.run(['php', '-r', PHP.replace('"druckwahl" => true, ', '')], capture_output=True, text=True, check=True, cwd=WURZEL).stdout)
+        ziele = {e[0]: e[1] for e in ohne['einstellungen']}
+        self.assertNotIn('/konto#drucken', ziele.values())
+        self.assertNotIn('/hilfe/arbeitsplatz#pc-drucker', ziele.values())
+        self.assertEqual(ziele['Eigener Drucker für einen PC (Anmeldung, Sprechzimmer)'], '/verwaltung/drucker')
 
     def test_anliegen_im_telefon(self):
         """Wörter der Anwender für die Schritte am Anliegen und den Stand der Telefonansage."""

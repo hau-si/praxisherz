@@ -130,11 +130,7 @@ final class Hausbesuche {
     private static function anAufgaben(int $danach): void {
         $ordner = Bereiche::ordner('tasks');
         if (!@is_dir($ordner) || is_link($ordner)) return;
-        $datei = $ordner . '/hausbesuche.json';
-        $neu = (string)json_encode(['format' => 1, 'danach' => $danach]);
-        if ((string)@file_get_contents($datei) === $neu || @file_put_contents($datei . '.neu', $neu) === false) return;
-        @chmod($datei . '.neu', 0644);
-        @rename($datei . '.neu', $datei);
+        Bereiche::hinlegen($ordner . '/hausbesuche.json', (string)json_encode(['format' => 1, 'danach' => $danach]));
     }
 
     /** @return array{heute:int, dringend:int, danach:int, handy:int} heutige (und liegen gebliebene) Besuche, handy = Berichte vom Handy zum Ansehen; ohne die Datei zu öffnen */

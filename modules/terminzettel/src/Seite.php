@@ -209,13 +209,14 @@ final class Seite {
     public static function ueberblick(): array {
         $basis = json_decode((string)@file_get_contents(self::$data . '/basis.json'), true);
         $bon = is_array($basis) ? (string)($basis['drucker']['bon'] ?? '') : '';
+        $jePc = array_filter((array)(tz_modul()->druckerStand()['pcs'] ?? []), static fn($p) => is_array($p) && ($p['bon'] ?? '') !== '') !== [];
         $werte = self::werte(is_array($basis) ? (array)($basis['praxis'] ?? []) : []);
         $name = trim($werte['name_text']) !== '';
         $angekommen = array_filter(self::protokoll(50), static fn($l) => str_contains($l, 'Bon an die Warteschlange')) !== [];
         return [
             ['title' => 'Benötigte Hardware: Bondrucker', 'optional' => true, 'state' => 'open',
                 'hint' => 'Empfohlen: Epson TM-m30III (Bondrucker für Terminliste und Kasse).', 'link' => ''],
-            ['title' => 'Bondrucker für den Terminzettel zugeordnet', 'optional' => true, 'state' => $bon !== '' ? 'done' : 'open',
+            ['title' => 'Bondrucker für den Terminzettel zugeordnet', 'optional' => true, 'state' => $bon !== '' || $jePc ? 'done' : 'open',
                 'hint' => 'Einrichtung → Drucker → „Wofür welcher Drucker?“ (Bondrucker wählen)', 'link' => '/terminzettel/#einrichtung'],
             ['title' => 'Terminzettel: Praxisname im Kopf', 'state' => $name ? 'done' : 'open', 'optional' => true,
                 'hint' => 'Praxisname, Adresse und Logo für den Bon unter „Kopf“ eintragen', 'link' => '/terminzettel/#kopf'],
@@ -320,9 +321,12 @@ final class Seite {
         self::schreiben('layout.json', self::overlay($values));
     }
 
-    /** Bondrucker und Praxisdaten der Basis als basis.json übernehmen, damit der Druckdienst (ohne Web-Anfrage) sie kennt. */
+    /**
+     * Bondrucker und Praxisdaten der Basis als basis.json übernehmen, damit der Druckdienst (ohne Web-Anfrage) sie kennt. Bewusst der Drucker für alle:
+     * Welcher PC gedruckt hat, stellt der Druckdienst je Auftrag selbst fest (lib/absender.py).
+     */
     public static function syncBasis(\PraxisherzModul $k): void {
-        $neu = ['drucker' => $k->druckerRollen(), 'praxis' => $k->praxis(), 'bonbreite' => $k->bonBreite()];
+        $neu = ['drucker' => $k->druckerFuerAlle(), 'praxis' => $k->praxis(), 'bonbreite' => $k->bonBreite($k->druckerFuerAlle()['bon'])];
         $alt = json_decode((string)@file_get_contents(self::$data . '/basis.json'), true);
         if ($alt !== $neu) {
             self::schreiben('basis.json', $neu);
@@ -373,11 +377,11 @@ final class Seite {
         return ['code' => proc_close($p), 'out' => $out, 'stderr' => $err];
     }
 
-    /** Testdruck mit Beispieldaten auf den zugeordneten Bondrucker. */
+    /** Testdruck mit Beispieldaten auf den Bondrucker dieses PCs, in dessen Papierbreite. */
     public static function testdruck(\PraxisherzModul $k, array $values): string {
         $queue = $k->druckerRollen()['bon'];
         if ($queue === '') throw new \InvalidArgumentException('Kein Bondrucker zugeordnet: Einrichtung → Drucker → „Wofür welcher Drucker?“.');
-        $bytes = self::beispiel(self::overlay($values), 'escpos')['data'];
+        $bytes = self::beispiel(['model' => $k->bonBreite() === 80 ? 'tm-m30iii' : 'tm-m10'] + self::overlay($values), 'escpos')['data'];
         return $k->drucken($queue, $bytes, 'Terminzettel Test', ['raw']);
     }
 }

@@ -107,7 +107,7 @@ final class VergebenAnsicht extends Ansicht {
 
     /** Haken „Zettel“, nur mit zugeordnetem Bondrucker. Die Wahl merkt sich der Browser je Person. */
     private static function zettel(\PraxisherzModul $k): string {
-        return Bon::drucker($k) === '' ? '' : '<label class="check kal-zettel"><input type="checkbox" name="zettel" value="1" form="kal-form" data-kal-merken="zettel"> Zettel für den Patienten drucken</label>';
+        return Bon::drucker($k) === '' ? '' : '<label class="check kal-zettel"><input type="checkbox" name="zettel" value="1" form="kal-form" data-kal-merken="zettel"> Zettel für den Patienten drucken' . (($am = $k->amDrucker('bon')) !== '' ? ' <small>' . trim(\htmlspecialchars($am, ENT_QUOTES)) . '</small>' : '') . '</label>';
     }
 
     /** Wortlaut wie beim Senden, für Tag und Uhrzeit steht Nachricht::WANN. */

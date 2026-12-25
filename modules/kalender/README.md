@@ -42,6 +42,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
   öffnet „Termin vergeben“ mit Patient, Nummer, Anlass und Wunsch nach Rezept oder AU. Am Termin steht „Zurück zum Anliegen“.
 - **Zettel:** Ist ein Bondrucker zugeordnet, druckt der Haken „Zettel für den Patienten drucken“ beim Vergeben und Verlegen einen Terminzettel mit Praxis, Tag, Uhrzeit und Telefonnummer. Name, Terminart und Anlass
   stehen nicht darauf. Ob Sie Zettel möchten, merkt sich der Browser für jede angemeldete Person; die SMS ist immer vorgewählt.
+  Hat ein PC einen eigenen Drucker (Einrichtung → Arbeitsplätze → „Drucker je PC“), kommt der Zettel dort heraus.
 - **Absagen:** Sie wählen, wer absagt. „Patient sagt ab“ ist vorgewählt: Er bekommt auf Wunsch eine kurze Bestätigung per SMS, sonst nichts, und steht nie auf der Telefonliste. „Praxis sagt ab“: Er bekommt von selbst eine SMS, sonst eine E-Mail,
   mit dem Link zu einer neuen Zeit, wenn es online welche gibt. Geht beides nicht oder kommt es nicht an, steht er auf der Telefonliste. Beim Absagen aus einem Anliegen im Telefon ist es dasselbe Formular.
 - **Termine** vergeben, verlegen, absagen, zurückholen, einschieben; „Ist da“, „Fertig“, „Nicht erschienen“ (nur vermerkt).

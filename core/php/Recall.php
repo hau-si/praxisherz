@@ -643,10 +643,7 @@ final class Recall {
         if (!in_array('brief', array_column($this->anlaesse(), 'quelle'), true)) array_unshift($o, ['id' => 0, 'name' => self::BRIEF_ANLASS['name'], 'vorlauf' => self::BRIEF_ANLASS['vorlauf'], 'wann' => 'einmal']);
         $neu = (string)json_encode(['format' => 1, 'anlaesse' => $o], JSON_UNESCAPED_UNICODE);
         $datei = $ordner . '/erinnerung-anlaesse.json';
-        if ((string)@file_get_contents($datei) === $neu) return;
-        if (@file_put_contents($datei . '.neu', $neu) === false) return;
-        @chmod($datei . '.neu', 0644);          // das Modul liest sie (Gruppe des Ordners ist ph-core); keine Patienten
-        @rename($datei . '.neu', $datei);
+        Bereiche::hinlegen($datei, $neu);   // das Modul liest sie (Gruppe des Ordners ist ph-core); keine Patienten
     }
 
     // ---- Schritte an einem Eintrag -------------------------------------------------------------------------------------------

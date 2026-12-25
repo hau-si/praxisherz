@@ -134,6 +134,11 @@ purpose = "Rechnungswunsch, Kontakt und Einwilligung aus dem Verzeichnis lesen; 
 required = false
 
 [[connections]]
+id = "arbeitsplatz"
+purpose = "Quittung und Rechnung am Drucker des PCs, an dem die Zahlung begann"
+required = false
+
+[[connections]]
 id = "letterxpress"
 purpose = "Rechnungen per Post versenden"
 required = false

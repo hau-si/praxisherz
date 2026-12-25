@@ -116,11 +116,8 @@ final class Kontaktliste {
             $o[$k] = ['stand' => $p['stand'], 'marke' => $p['id'] . '.' . $p['fassung'], 'zeit' => (int)$p['geaendert'], 'wer' => $p['stand'] === 'erledigt' ? (string)$p['erledigt_wer'] : ''];
         }
         ksort($o, SORT_STRING);
-        $datei = $ordner . '/kontaktliste.json';
         $neu = (string)json_encode(['format' => 1, 'vorgaenge' => (object)$o], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-        if ((string)@file_get_contents($datei) === $neu || @file_put_contents($datei . '.neu', $neu) === false) return;
-        @chmod($datei . '.neu', 0644);         // das Modul liest sie (Gruppe des Ordners ist ph-core); weder Text noch Patient
-        @rename($datei . '.neu', $datei);
+        Bereiche::hinlegen($ordner . '/kontaktliste.json', $neu);         // das Modul liest sie (Gruppe des Ordners ist ph-core); weder Text noch Patient
     }
 
     /** Überfällige Punkte heute, ohne die Datei zu öffnen. */

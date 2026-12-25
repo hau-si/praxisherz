@@ -525,8 +525,9 @@ final class Ansicht {
      * unterschriebene PDF danach von selbst, wenn „danach drucken“ an ist (Vorwahl in den Einstellungen). app.js bedient beides.
      */
     private static function druckWeg(bool $danach): string {
+        $titel = sg_h('Dokument jetzt' . sg_modul()->amDrucker('buero') . ' drucken (zum Mitlesen)');
         return '<div class="dw" role="group" aria-label="Drucken" data-dw>'
-            . '<button type="button" class="dw-p" data-dw-vor title="Dokument jetzt drucken (zum Mitlesen)" aria-label="Dokument jetzt drucken (zum Mitlesen)">' . self::sym('drucken') . '</button>'
+            . '<button type="button" class="dw-p" data-dw-vor title="' . $titel . '" aria-label="' . $titel . '">' . self::sym('drucken') . '</button>'
             . '<span class="dw-txt"><b data-dw-titel>Jetzt drucken</b><span data-dw-text></span></span>'
             . '<button type="button" class="dw-x" data-dw-nach aria-pressed="' . ($danach ? 'true' : 'false') . '"></button>'
             . '<input type="checkbox" name="druck_nachher" value="1" hidden' . ($danach ? ' checked' : '') . '></div>';
@@ -537,7 +538,7 @@ final class Ansicht {
         if ($v['status'] === 'abgebrochen' || ($v['art'] === Daten::ART && !$pdf)) return '';
         $zeit = (int)($v[$pdf ? 'gedruckt_nach' : 'gedruckt_vor'] ?? 0);
         $bald = $pdf && $zeit === 0 && (int)($v['druck_nachher'] ?? 0) === 1;
-        $titel = $zeit > 0 ? 'Gedruckt um ' . date('H:i', $zeit) . ' – noch einmal drucken' : ($zeit < 0 ? 'Druck fehlgeschlagen – erneut drucken' : ($bald ? 'Wird gleich von selbst gedruckt' : ($pdf ? 'Unterschrieben drucken' : 'Zum Mitlesen drucken')));
+        $titel = $zeit > 0 ? 'Gedruckt um ' . date('H:i', $zeit) . ' – noch einmal drucken' : ($zeit < 0 ? 'Druck fehlgeschlagen – erneut drucken' : ($bald ? 'Wird gleich von selbst gedruckt' : ($pdf ? 'Unterschrieben drucken' : 'Zum Mitlesen drucken'))) . ($bald ? '' : sg_modul()->amDrucker('buero'));
         $frage = $zeit > 0 ? 'Schon gedruckt um ' . date('H:i', $zeit) . ' Uhr. Noch einmal drucken?' : ($bald ? 'Wird gleich von selbst gedruckt. Trotzdem jetzt drucken?' : '');
         return '<button type="button" class="ib' . ($zeit > 0 ? ' an' : ($zeit < 0 ? ' rot' : '')) . '" data-druck="' . (int)$v['id'] . '"' . ($frage !== '' ? ' data-druck-frage="' . sg_h($frage) . '"' : '')
             . ' title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '">' . self::sym('drucken') . '</button> ';
@@ -546,7 +547,7 @@ final class Ansicht {
     private static function druckVorwahl(string $csrfFeld): string {
         $an = Druck::vorwahl();
         return '<details class="fold" id="drucken" data-symbol="drucken"><summary><h2>Drucken' . self::hilfe('Ist das an, kommt das unterschriebene Dokument von selbst aus dem Praxisdrucker; beim Schicken ans Pad lässt es sich für den einzelnen Vorgang ab- oder anwählen. '
-            . 'Vor der Unterschrift druckt ein Klick auf das Drucker-Symbol sofort ein Exemplar zum Mitlesen; danach wird dann nicht von selbst noch einmal gedruckt. Gedruckt wird am Praxisdrucker (Einrichtung → Drucker).') . '</h2><span class="tag ' . ($an ? 'ok">an' : '">aus') . '</span></summary><div class="us-body">'
+            . 'Vor der Unterschrift druckt ein Klick auf das Drucker-Symbol sofort ein Exemplar zum Mitlesen; danach wird dann nicht von selbst noch einmal gedruckt. Gedruckt wird am Praxisdrucker (Einrichtung → Drucker); hat der PC einen eigenen, an diesem.') . '</h2><span class="tag ' . ($an ? 'ok">an' : '">aus') . '</span></summary><div class="us-body">'
             . (Druck::drucker(sg_modul()) === '' ? '<p class="' . ($an ? 'error' : 'muted') . '">Es ist kein Praxisdrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“).</p>' : '')
             . '<form method="post" action="' . self::anker('drucken') . '" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="druck-vorwahl">'
             . '<label class="check"><input type="checkbox" name="druck_nachher" value="1"' . ($an ? ' checked' : '') . '> Unterschriebenes Dokument von selbst drucken (vorgewählt)</label>'

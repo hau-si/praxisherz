@@ -175,6 +175,13 @@ try { Seite::beispiel($o, 'png', fn() => ['code' => 1, 'out' => '', 'stderr' => 
 catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'python3-pil'), 'Hinweis auf fehlende Pakete'); }
 wirft(fn() => Seite::testdruck(new PraxisherzModul('terminzettel', ['PRAXISHERZ_DRUCKER' => rawurlencode('{"bon":""}')]), Seite::werte()), 'Testdruck ohne Bondrucker');
 
+// Zwei Anmeldeplätze: Gespeichert wird der Bondrucker für alle, Probedruck und Anzeige richten sich nach dem PC
+$zwei = new PraxisherzModul('terminzettel', ['PRAXISHERZ_DRUCKER' => rawurlencode((string)json_encode(['buero' => '', 'bon' => 'Bon-2', 'etikett' => '', 'bonbreite' => 58, 'mehrere' => ['bon'],
+    'alle' => ['buero' => '', 'bon' => 'Bon-1', 'etikett' => '', 'bonbreite' => 80]]))]);
+Seite::syncBasis($zwei);
+$b = json_decode((string)file_get_contents("$dir/basis.json"), true);
+check($b['drucker']['bon'] === 'Bon-1' && $b['bonbreite'] === 80, 'basis.json hält den Drucker eines einzelnen PCs fest: ' . json_encode($b));
+
 // Ansicht: Eingaben werden maskiert, kein Inline-Skript
 $html = Ansicht::seite('/terminzettel', ['heading' => '<script>x</script>'] + Seite::werte(), 'tok', 'Bon-1', null, '<b>Fehler</b>', 'server');
 check(!str_contains($html, '<script>x') && !str_contains($html, '<b>Fehler') && str_contains($html, 'Bon-1') && !str_contains($html, '<script') && !str_contains($html, '<html'), 'Ansicht maskiert nicht oder enthält ein Skript/ein eigenes Dokument');

@@ -18,7 +18,21 @@ class ReceiptPrinter {
     private const STREIFEN = 128;
     private const SCHWELLE = 180;
 
+    /** Drucker eines anderen PCs statt des Druckers aus den Einstellungen. */
+    private string $anderer = '';
+    private int $andereBreite = 0;
+
     public function __construct(private Config $config) {}
+
+    /** Derselbe Drucker-Zugang, aber auf eine bestimmte Warteschlange mit ihrer Papierbreite (58 oder 80 mm). */
+    public function an(string $warteschlange, int $mm): static {
+        $neu = clone $this;
+        $neu->anderer = $warteschlange;
+        $neu->andereBreite = Config::PRINTER_MODELS[$mm === 80 ? 'tm-m30iii' : 'tm-m10']['width_dots'];
+        return $neu;
+    }
+
+    public function label(): string { return $this->anderer !== '' ? $this->anderer : (string)$this->config->get('printing', 'queue', ''); }
 
     public function prepare(string $source): string {
         if (!extension_loaded('gd')) {
@@ -82,6 +96,7 @@ class ReceiptPrinter {
     }
 
     public function width(): int {
+        if ($this->andereBreite > 0) return $this->andereBreite;
         $geraet = $this->config->get('printing', 'model', 'tm-m10');
         $vorgabe = Config::PRINTER_MODELS[$geraet]['width_dots'] ?? 420;
         return $this->config->get('printing', 'width_dots', $vorgabe);
@@ -104,7 +119,7 @@ class ReceiptPrinter {
     /** CUPS-RAW (z. B. TM-m30III im Netz): die ESC/POS-Daten gehen unverändert durch. */
     private function ueberCups(string $daten): void {
         $server = $this->config->get('printing', 'cups_server', '');
-        $warteschlange = $this->config->get('printing', 'queue');
+        $warteschlange = $this->label();
         Cups::submit($server, $warteschlange, 'Praxisherz Beleg', ['-o', 'raw'], $daten,
             fn(array $argumente, string $eingabe) => $this->cups($argumente, $eingabe));
     }

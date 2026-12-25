@@ -96,6 +96,7 @@ final class View {
         ['Ärztliche Vertretung: Briefe und Rückfragen', '/verwaltung/vertretung', 'Benutzer und Gruppen', 'vertretung vertreten arzt ärztin abwesend urlaub krank vidieren rückfragen rücksprache briefe wer vertritt wen'],
         ['Virtuelle Drucker', '/verwaltung/drucker?bereich=virtuell', 'Drucker', 'vkasse vtermine vfax ipp'],
         ['Wofür welcher Drucker? Papierbreite Bondrucker', '/verwaltung/drucker?bereich=zuordnung', 'Drucker', 'zuordnung bon beleg papier 58 80 rolle'],
+        ['Eigener Drucker für einen PC (Anmeldung, Sprechzimmer)', '/hilfe/arbeitsplatz#pc-drucker', 'Arbeitsplätze', 'drucker bondrucker praxisdrucker etikettendrucker zweiter mehrere zwei je pc arbeitsplatz anmeldung anmeldeplatz zuordnen zuordnung'],
         ['Etikettendrucker (Größe der Etiketten)', '/verwaltung/drucker?bereich=zuordnung', 'Drucker', 'etikett etiketten label aufkleber zebra größe dpi'],
         ['Druckaufträge', '/verwaltung/drucker?bereich=auftraege', 'Drucker', 'warteschlange abbrechen'],
         ['Kontodaten, IBAN', '/verwaltung/praxis?bereich=konto', 'Praxisdaten', 'bank überweisung bic kontoinhaber'],
@@ -174,6 +175,7 @@ final class View {
         ['Passkeys (Anmelden ohne Passwort)', '/konto#k-passkeys', 'Mein Konto', 'passkey fingerabdruck gesicht pin schlüssel'],
         ['Gemerkte Geräte', '/konto#k-geraete', 'Mein Konto', 'gerät angemeldet bleiben abmelden überall'],
         ['Mein Arbeitsplatz (dieser PC)', '/konto#arbeitsplatz', 'Mein Konto', 'arbeitsplatz pc rechner akte öffnen telefon'],
+        ['Heute woanders drucken (dieser PC)', '/konto#drucken', 'Mein Konto', 'drucker drucken anderer woanders ausweichen papierstau defekt störung bondrucker praxisdrucker heute'],
         ['Name und Bild', '/konto', 'Mein Konto', 'anzeigename avatar profil name ändern'],
         ['T2med-Anmeldung mit Karte', '/konto#k-t2med', 'Mein Konto', 't2med anmelden anmeldung karte mitarbeiterkarte automatisch passwort benutzername hinterlegen login'],
         ['Meine Farbe', '/konto#k-farbe', 'Mein Konto', 'farbe avatar farbig seitenleiste angemeldet wer ist angemeldet'],
@@ -337,7 +339,9 @@ final class View {
     private static function suchIndex(array $nav): string {
         $seiten = $einst = $vorg = [];
         $seiten[] = ['Mein Konto', '/konto', '', 'passwort e-mail authenticator passkey abmelden'];
-        foreach (self::SUCHE_KONTO as $e) $einst[] = $e;
+        // Drucker je PC (Druckplatz.php): Mit nur einem Drucker je Aufgabe gibt es dort nichts zu wählen; die Suche führt dann dahin, wo der zweite hinzukommt.
+        $wahl = !empty($nav['druckwahl']);
+        foreach (self::SUCHE_KONTO as $e) if ($wahl || $e[1] !== '/konto#drucken') $einst[] = $e;
         $seiten[] = ['Hilfe', '/hilfe', '', 'hilfe anleitung anleitungen handbuch erklaerung wie geht das'];
         foreach (Hilfe::liste() as $name => $k) $einst[] = [$k['titel'], '/hilfe/' . $name, 'Hilfe', $k['suche']];
         foreach ((array)($nav['apps'] ?? []) as $href => $name) {
@@ -350,7 +354,7 @@ final class View {
         }
         if (!empty($nav['admin'])) {
             foreach (self::MENU as $gruppe => $teile) foreach ($teile as $items) foreach ($items as $href => $label) $seiten[] = [$label, $href, $gruppe, ''];
-            foreach (self::SUCHE_BASIS as $e) $einst[] = $e;
+            foreach (self::SUCHE_BASIS as $e) $einst[] = $wahl || $e[1] !== '/hilfe/arbeitsplatz#pc-drucker' ? $e : [$e[0], '/verwaltung/drucker', 'Drucker', $e[3]];
             foreach ([...array_slice(self::SUCHE_PATIENTEN, 1), ...array_slice(self::SUCHE_RECALL, 1), ...array_slice(self::SUCHE_HAUSBESUCHE, 1), ...self::SUCHE_TEXTE] as $e) $einst[] = $e;
         } elseif (isset($nav['basis'])) {
             $b = (array)$nav['basis'];
@@ -440,7 +444,7 @@ final class View {
         'Name der Praxis' => '/verwaltung/praxis', 'T2med' => 'herz', 'E-Mail' => 'mail', 'Benachrichtigung' => 'glocke', 'SMS' => 'sms', 'Letterxpress' => 'senden', 'Netzwerkspeicher' => 'ordner',
         'Onlinespeicher' => 'st:wolke', 'Vorhandene Sicherungen' => 'verlauf', 'Aufbewahrung' => 'archiv', 'Platzbedarf' => 'statistik', 'Umfang' => 'checkliste', 'Aushang' => 'dokument',
         'Paket für jeden Arbeitsplatz' => 'import', 'Namen von Praxisherz' => 'link', 'Zertifikat' => 'schloss', 'Servername' => 'st:server', 'Danach' => 'checkliste', 'Uhrzeit' => 'uhr', 'Installer' => 'einstellungen',
-        'Bereich und Telefon' => 'telefon', 'Bereiche' => 'team', 'Druckaufträge' => 'liste', 'Drucker' => 'drucken', 'Benutzer' => 'team', 'Gruppe' => 'team', 'Gemerkte Geräte' => 'bildschirm', 'Mein Arbeitsplatz' => 'bildschirm',
+        'Bereich und Telefon' => 'telefon', 'Bereich, Telefon' => 'telefon', 'Bereiche' => 'team', 'Druckaufträge' => 'liste', 'Drucker' => 'drucken', 'Benutzer' => 'team', 'Gruppe' => 'team', 'Gemerkte Geräte' => 'bildschirm', 'Mein Arbeitsplatz' => 'bildschirm',
         'Hinweise' => 'glocke', 'Netz' => 'kopf:netz', 'Ports' => 'kopf:netz', 'Dienst' => '/verwaltung/sso', 'neu starten' => '/verwaltung/neustart', 'Weitere Module' => '/verwaltung/module', 'Installiert' => 'import', 'Verfügbar' => 'import',
         'Kanal' => 'aktualisieren', 'Zurück auf' => 'rueckgaengig', 'Einstellungen exportieren' => 'export', 'Zugang zu Modulen' => '/verwaltung/module', 'Ortsvorwahl' => 'telefon', 'Regeln' => 'filter', 'Liste aus T2med' => 'import', 'Alle Patienten löschen' => 'loeschen',
         'Regelmäßige Zeiten' => 'uhr', 'Feiertage' => 'kalender', 'Bereitschaftsdienst' => 'arzt', 'Vertretungspraxen' => 'arztpraxis', 'Wer vertritt wen' => 'arzt', 'Praxis anlegen' => 'arztpraxis', 'Vertretung für' => 'senden',

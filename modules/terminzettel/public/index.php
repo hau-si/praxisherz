@@ -80,7 +80,7 @@ try {
                 $meldung = Seite::logoAusPraxis() ? 'Eigenes Logo entfernt. Gedruckt wird das Logo aus den Praxisdaten.' : 'Logo entfernt.';
             } elseif ($aktion === 'testdruck') {
                 Seite::testdruck($k, Seite::werte($k->praxis()));
-                $meldung = 'Beispiel-Terminzettel an den Bondrucker übergeben (gespeichertes Layout).';
+                $meldung = 'Beispiel-Terminzettel ' . (($am = $k->amDrucker('bon')) !== '' ? 'gedruckt' . $am : 'an den Bondrucker übergeben') . ' (gespeichertes Layout).';
             } else {
                 throw new InvalidArgumentException('Unbekannte Aktion.');
             }

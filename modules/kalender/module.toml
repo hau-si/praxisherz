@@ -5,7 +5,7 @@
 id = "kalender"
 name = "Kalender"
 version = "0.1.0-beta.7"
-core_api = "19"
+core_api = "20"
 description = "Termine der Praxis: Akuttermine und andere Terminarten vergeben, verlegen und absagen, mit Tagesliste, Bestätigung per SMS und Schutz vor doppelter Vergabe."
 
 [system]

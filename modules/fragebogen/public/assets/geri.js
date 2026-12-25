@@ -158,7 +158,7 @@
       if (d.antworten) b.appendChild(tab);
       stufen('Summe', d.summe);
       if (d.hinweis) b.appendChild(el('p', 'muted klein', d.hinweis));
-      if (art === 'uhr') { var dr = knopf('Vorlage drucken', 'primary', 'drucken'); dr.addEventListener('click', function () { vorlage(dr); }); b.appendChild(dr); }
+      if (art === 'uhr') { var dr = knopf('Vorlage drucken', 'primary', 'drucken'); if (D.drucker_am) dr.title = 'Druckt' + D.drucker_am; dr.addEventListener('click', function () { vorlage(dr); }); b.appendChild(dr); }
       b.appendChild(el('p', 'muted klein', 'Quelle: ' + d.quelle));
       return b;
     }
@@ -183,7 +183,7 @@
         return;
       }
       b.disabled = true;
-      h.api('geri-vorlage', d).then(function () { h.meldung('Vorlage für den Uhrentest wird gedruckt.', true, bei); }, function (e) {
+      h.api('geri-vorlage', d).then(function () { h.meldung('Vorlage für den Uhrentest wird' + (D.drucker_am || '') + ' gedruckt.', true, bei); }, function (e) {
         D.drucker = false;      // der nächste Klick öffnet das PDF, damit es ohne Drucker weitergeht
         h.meldung(e.message + ' Noch ein Klick öffnet die Vorlage als PDF.', false, bei);
       }).then(function () { b.disabled = false; });
@@ -305,7 +305,7 @@
 
       // Gedächtnis: Uhrentest
       b = block('uhr', 'Gedächtnis');
-      var dr = h.ib('drucken', 'Vorlage für den Uhrentest drucken');
+      var dr = h.ib('drucken', 'Vorlage für den Uhrentest' + (D.drucker_am || '') + ' drucken');
       dr.addEventListener('click', function () { vorlage(dr); });
       teil.uhr.kopf.appendChild(dr);
       z = el('div', 'ge-messen'); z.dataset.geFeld = 'uhr';

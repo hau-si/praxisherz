@@ -67,8 +67,7 @@ final class Auskunft {
             'patient' => ['nummer' => (string)$e['nummer'], 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'geburtsdatum' => (string)$e['geburt']],
             'person' => ['name' => (string)$a['name'], 'verhaeltnis' => (string)$a['wer'], 'umfang' => (string)$a['umfang'], 'ab' => (string)$a['ab'], 'bis' => (string)$a['bis']]], JSON_UNESCAPED_UNICODE);
         // Der Ordner gehört der Signatur (2770, Gruppe ph-core): nur sie und die Basis kommen hinein; lesbar für beide, die Signatur löscht die Datei.
-        if (@file_put_contents($datei . '.neu', $json) !== strlen($json) || !@chmod($datei . '.neu', 0644) || !@rename($datei . '.neu', $datei)) {
-            @unlink($datei . '.neu');
+        if (!Bereiche::hinlegen($datei, $json)) {
             Verzeichnis::auskunftAuftrag($rid, $aid, '', $wer);
             throw new \InvalidArgumentException('Der Auftrag ließ sich nicht an die Signatur geben. Bitte später erneut versuchen.');
         }

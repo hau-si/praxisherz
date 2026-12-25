@@ -78,8 +78,8 @@ final class Geri {
         return $n === 0 ? 0 : ($n === $letzte && $letzte > 1 ? 2 : 1);
     }
 
-    /** Beschreibung für die Seite (scores.js/geri.js). $drucker = „Vorlage drucken“ geht gleich auf Papier (Praxisdrucker zugeordnet). */
-    public static function beschreibung(bool $drucker = false): array {
+    /** Beschreibung für die Seite (scores.js/geri.js). $drucker = „Vorlage drucken“ geht gleich auf Papier (Praxisdrucker zugeordnet), $am = Name des Druckers dieses PCs bei mehreren. */
+    public static function beschreibung(bool $drucker = false, string $am = ''): array {
         $alltag = [];
         foreach (self::GRUPPEN as $gruppe => $ids) {
             foreach ($ids as $id) {
@@ -89,7 +89,7 @@ final class Geri {
             }
         }
         return ['titel' => self::TITEL, 'alltag' => $alltag, 'spalten' => self::SPALTEN, 'stuerze' => self::STUERZE, 'uhr' => array_column(self::optionen('uhrentest-shulman', 'uhr'), 'text'),
-            'gruende' => array_map(static fn(array $m): array => $m[1], self::MESSUNGEN), 'haken' => self::HAKEN, 'regeln' => self::REGELN, 'hilfe' => self::hilfe(), 'drucker' => $drucker];
+            'gruende' => array_map(static fn(array $m): array => $m[1], self::MESSUNGEN), 'haken' => self::HAKEN, 'regeln' => self::REGELN, 'hilfe' => self::hilfe(), 'drucker' => $drucker, 'drucker_am' => $am];
     }
 
     /** Anleitungen hinter dem „?“ samt Bewertung: Zeilen [Wert, Wortlaut]; Alltag mit der Frage und allen Antworten im vollen Wortlaut. */

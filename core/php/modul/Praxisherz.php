@@ -106,7 +106,7 @@ final class PraxisherzModul {
         $nr = is_array($d) && is_array($d['notruf'] ?? null) ? $d['notruf'] : [];
         $notruf = preg_match('/^[0-9a-f]{32}$/D', (string)(is_string($nr['datei'] ?? null) ? $nr['datei'] : '')) && preg_match('/^[0-9a-f]{64}$/D', (string)(is_string($nr['csrf'] ?? null) ? $nr['csrf'] : ''))
             ? ['an' => ($nr['an'] ?? false) === true, 'datei' => $nr['datei'], 'csrf' => $nr['csrf'], 'raum' => is_string($nr['raum'] ?? null) ? mb_substr($nr['raum'], 0, 40) : ''] : null;
-        return ['notruf' => $notruf, 'recall' => $zahl('recall'), 'hausbesuche' => $zahl('hausbesuche'), 'basis' => $basis, 'apps' => $apps, 'ids' => $ids, 'rechte' => $rechte, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'karte' => is_array($d) && ($d['karte'] ?? false) === true, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'name' => is_array($d) && is_string($d['name'] ?? null) ? mb_substr($d['name'], 0, 100) : '', 'farbe' => is_array($d) && is_int($d['farbe'] ?? null) && $d['farbe'] >= 1 && $d['farbe'] <= 20 ? $d['farbe'] : 0,
+        return ['notruf' => $notruf, 'druckwahl' => is_array($d) && ($d['druckwahl'] ?? false) === true, 'recall' => $zahl('recall'), 'hausbesuche' => $zahl('hausbesuche'), 'basis' => $basis, 'apps' => $apps, 'ids' => $ids, 'rechte' => $rechte, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'karte' => is_array($d) && ($d['karte'] ?? false) === true, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'name' => is_array($d) && is_string($d['name'] ?? null) ? mb_substr($d['name'], 0, 100) : '', 'farbe' => is_array($d) && is_int($d['farbe'] ?? null) && $d['farbe'] >= 1 && $d['farbe'] <= 20 ? $d['farbe'] : 0,
             'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
     }
 
@@ -152,7 +152,7 @@ final class PraxisherzModul {
         $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'name' => $m['name'] !== '' ? $m['name'] : $this->name(), 'farbe' => $m['farbe'], 'admin' => $m['admin'],
             'csrf' => '', 'sitzung' => $m['sitzung'], 'karte' => $m['karte'], 'ton' => $m['ton'], 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
             'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'], 'basis' => $m['basis'], 'recall' => $m['recall'], 'hausbesuche' => $m['hausbesuche'],
-            'notruf' => $m['notruf'], 'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
+            'notruf' => $m['notruf'], 'druckwahl' => $m['druckwahl'], 'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
         foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href] = ['todo' => count(array_keys($m['todo'], $href, true)), 'hinweise' => in_array($href, $m['hinweise'], true), 'rechte' => $m['rechte'][$href] ?? null] + $meta;
         return \Praxisherz\Core\View::page($titel, $inhalt, $nav, $this->praxis()['name'], null, $extra);
     }
@@ -245,27 +245,87 @@ final class PraxisherzModul {
         return $out;
     }
 
-    /** Zuordnung der Drucker (Einrichtung → Drucker): buero = Praxisdrucker (A4), bon = Bondrucker; leer = nicht zugeordnet. */
-    public function druckerRollen(): array {
+    /** Angaben der Basis zu den Druckern dieser Anfrage (Kopf X-Praxisherz-Drucker); leer ohne Anfrage. */
+    private function druckerKopf(): array {
         $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_DRUCKER'] ?? '')), true);
+        return is_array($d) ? $d : [];
+    }
+
+    private static function druckerGueltig(mixed $n): string { return is_string($n) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/D', $n) ? $n : ''; }
+
+    /**
+     * Drucker für diese Anfrage: buero = Praxisdrucker (A4), bon = Bondrucker, etikett = Etikettendrucker; leer = nicht zugeordnet.
+     * Seit core_api 20 schon der Drucker des PCs, an dem der Browser sitzt (Einrichtung → Arbeitsplätze), sonst der für alle (Einrichtung → Drucker).
+     */
+    public function druckerRollen(): array {
+        $d = $this->druckerKopf();
         $out = [];
-        foreach (['buero', 'bon', 'etikett'] as $k) $out[$k] = is_array($d) && is_string($d[$k] ?? null) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/D', $d[$k]) ? $d[$k] : '';
+        foreach (['buero', 'bon', 'etikett'] as $k) $out[$k] = self::druckerGueltig($d[$k] ?? null);
         return $out;
     }
 
-    /** Papierbreite des Bondruckers in Millimetern (58 oder 80), zentral unter Einrichtung → Drucker eingestellt. */
-    public function bonBreite(): int {
-        $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_DRUCKER'] ?? '')), true);
-        return is_array($d) && ($d['bonbreite'] ?? null) === 80 ? 80 : 58;
+    /** Drucker für alle PCs, ohne die Abweichung dieses PCs (core_api 20). Zum Merken für später, wenn das Modul keinen PC kennt. */
+    public function druckerFuerAlle(): array {
+        $d = $this->druckerKopf() ?: ($this->druckerStand() ?? []);
+        $d = is_array($d['alle'] ?? null) ? $d['alle'] : $d;
+        $out = [];
+        foreach (['buero', 'bon', 'etikett'] as $k) $out[$k] = self::druckerGueltig($d[$k] ?? null);
+        return $out;
     }
+
+    /**
+     * Drucker je PC für alles, was ohne Anfrage dieses PCs druckt (core_api 20): `drucker.json` der Basis im Ordner der Verbindung „arbeitsplatz“.
+     * null = keine Datei (kleine Praxis, nichts zu unterscheiden, oder ohne die Verbindung). Format in docs/MODUL-SCHNITTSTELLE.md.
+     */
+    public function druckerStand(): ?array {
+        $o = $this->verbindung('arbeitsplatz')['ordner'] ?? null;
+        if (!is_string($o) || $o === '') return null;
+        $datei = $o . '/drucker.json';
+        if (!@is_file($datei) || is_link($datei) || (int)@filesize($datei) > 262144) return null;
+        $d = json_decode((string)@file_get_contents($datei), true);
+        return is_array($d) && ($d['format'] ?? 0) === 1 ? $d : null;
+    }
+
+    /**
+     * Drucker einer Rolle für einen bestimmten PC (core_api 20), z. B. für einen Vorgang, der dort begonnen hat und jetzt im Hintergrund druckt.
+     * '' oder ein unbekannter PC (entfernt, Handy, Tablet) = Drucker für alle. Ergebnis '' = nichts bekannt (ohne Anfrage und ohne `drucker.json`)
+     * oder nicht zugeordnet. Ein Drucker, den es nicht mehr gibt, kommt mit Namen zurück: drucken() meldet ihn dann, statt still woanders zu drucken.
+     */
+    public function druckerFuer(string $rolle, string $pc = ''): string {
+        if ($pc !== '' && $this->druckerKopf() && ($this->arbeitsplatz()['id'] ?? '') === $pc) return $this->druckerRollen()[$rolle] ?? '';
+        $w = $pc !== '' ? ($this->druckerStand()['pcs'][$pc] ?? null) : null;
+        if (is_array($w)) {
+            $heute = is_array($w['heute'] ?? null) && ($w['heute']['tag'] ?? '') === (new DateTimeImmutable('now', new DateTimeZone('Europe/Berlin')))->format('Y-m-d') ? $w['heute'] : [];
+            $d = self::druckerGueltig($heute[$rolle] ?? null) ?: self::druckerGueltig($w[$rolle] ?? null);
+            if ($d !== '') return $d;
+        }
+        return $this->druckerFuerAlle()[$rolle] ?? '';
+    }
+
+    /** Zusatz für Knöpfe und Titel, z. B. ' auf „Bon-2“' (core_api 20); '' solange es für diese Rolle nur einen Drucker gibt. */
+    public function amDrucker(string $rolle): string {
+        $d = $this->druckerKopf();
+        $q = $this->druckerRollen()[$rolle] ?? '';
+        return $q !== '' && in_array($rolle, is_array($d['mehrere'] ?? null) ? $d['mehrere'] : [], true) ? ' auf „' . $q . '“' : '';
+    }
+
+    /** Formate eines Druckers aus Kopf oder Datei. */
+    private function druckerFormat(string $drucker, string $rolle): array {
+        $d = $this->druckerKopf();
+        if ($drucker === '' || $drucker === ($this->druckerRollen()[$rolle] ?? '')) return $d ?: ($this->druckerStand()['alle'] ?? []);
+        return $this->druckerStand()['drucker'][$drucker] ?? (is_array($d['alle'] ?? null) ? $d['alle'] : $d);
+    }
+
+    /** Papierbreite in Millimetern (58 oder 80; Einrichtung → Drucker → Zuordnung): des Bondruckers dieser Anfrage oder (core_api 20) eines bestimmten Druckers. */
+    public function bonBreite(string $drucker = ''): int { return ($this->druckerFormat($drucker, 'bon')['bonbreite'] ?? null) === 80 ? 80 : 58; }
 
     /** Etikettengrößen, die die Basis kennt (Einrichtung → Drucker → „Wofür welcher Drucker?“), Breite × Höhe in mm. */
     public const ETIKETTEN = ['50x25' => [50, 25], '38x25' => [38, 25], '57x32' => [57, 32], '62x29' => [62, 29], '76x51' => [76, 51], '100x50' => [100, 50], '102x76' => [102, 76], '102x152' => [102, 152]];
 
-    /** Eingestellte Etikettengröße und Auflösung des Etikettendruckers: ['breite' => mm, 'hoehe' => mm, 'dpi' => 203|300, 'name' => '50x25']. */
-    public function etikett(): array {
-        $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_DRUCKER'] ?? '')), true);
-        $e = is_array($d) && is_array($d['etikettformat'] ?? null) ? $d['etikettformat'] : [];
+    /** Etikettengröße und Auflösung des Etikettendruckers dieser Anfrage (oder, core_api 20, eines bestimmten): ['breite' => mm, 'hoehe' => mm, 'dpi' => 203|300, 'name' => '50x25']. */
+    public function etikett(string $drucker = ''): array {
+        $e = $this->druckerFormat($drucker, 'etikett')['etikettformat'] ?? null;
+        $e = is_array($e) ? $e : [];
         $name = is_string($e['groesse'] ?? null) && isset(self::ETIKETTEN[$e['groesse']]) ? $e['groesse'] : '50x25';
         return ['breite' => self::ETIKETTEN[$name][0], 'hoehe' => self::ETIKETTEN[$name][1], 'dpi' => ($e['dpi'] ?? null) === 300 ? 300 : 203, 'name' => $name];
     }
@@ -1182,7 +1242,7 @@ final class PraxisherzModul {
      * $optionen: CUPS-Optionen „name=wert“ (z. B. media=A4, sides=two-sided-long-edge, raw).
      */
     public function drucken(string $drucker, string $daten, string $titel, array $optionen = []): string {
-        if (!in_array($drucker, array_column($this->drucker(), 'name'), true)) throw new RuntimeException('Drucker „' . $drucker . '“ ist in Praxisherz nicht eingerichtet. Bitte einen anderen wählen (Einrichtung → Drucker → „Wofür welcher Drucker?“) oder ihn neu eintragen (Einrichtung → Drucker → Drucker hinzufügen).');
+        if (!in_array($drucker, array_column($this->drucker(), 'name'), true)) throw new RuntimeException('Drucker „' . $drucker . '“ ist in Praxisherz nicht eingerichtet. Bitte einen anderen wählen (für alle: Einrichtung → Drucker → Zuordnung; für einen PC: Einrichtung → Arbeitsplätze) oder ihn neu eintragen (Einrichtung → Drucker → „+“).');
         $args = ['/usr/bin/lp', '-d', $drucker, '-t', mb_substr((string)preg_replace('/[^A-Za-z0-9 ._\/-]/', '', $titel), 0, 60) ?: 'Praxisherz'];
         foreach ($optionen as $o) {
             if (!is_string($o) || !preg_match('/^[a-z][a-z0-9-]{0,40}(=[A-Za-z0-9_.,-]{1,60})?$/D', $o)) throw new RuntimeException('Druckoption ungültig.');
