@@ -1662,6 +1662,15 @@ Austauschordner `personal_qm` (beide Module melden ihn mit `[[exchange]]` an): P
 für die 14 Tage davor (`von`), weil ein Protokoll oft erst später fertig wird. **Nur Anmeldenamen je Tag, nie Art oder Grund der Abwesenheit.** Das QM wählt
 diese Personen in der Teambesprechung nicht als anwesend vor und zeigt „abwesend“. Ohne das Modul Personal sind alle vorgewählt.
 
+### Zettel zum Termin: Kalender → Terminzettel
+
+Austauschordner `kalender_terminzettel` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).
+
+- `<32 Hex>.json` (Kalender): `{"format": 1, "zeit": <Unix>, "drucker": "<Warteschlange>", "breite": 58|80, "termine": [{"tag": "2027-01-14", "uhr": "10:05", "art": ""|"anruf"}], "hinweise": ["Bitte beachten: …"]}`.
+  Nie Name, Terminart, Anlass oder Rufnummer. Höchstens 60 Termine, nach 60 Sekunden ungültig.
+- `<32 Hex>.ergebnis` (Terminzettel): `{"stand": "gedruckt"|"fehler"}`; der Kalender löscht es nach dem Lesen, Übriges verschwindet nach einer Stunde.
+- Terminzettel nimmt einen Auftrag durch Umbenennen und löscht ihn vor dem Druck. Liegt er nach 4 Sekunden noch da, zieht ihn der Kalender zurück und druckt den schlichten Zettel selbst.
+
 ## Besetzung und fehlende Personen (Personal → Kalender)
 
 Austauschordner `kalender_personal` (beide Module melden ihn mit `[[exchange]]` an). Personal schreibt `besetzung.json` (0660, erst `.neu`, dann umbenennen, nur bei Änderung), der Kalender liest sie nur:

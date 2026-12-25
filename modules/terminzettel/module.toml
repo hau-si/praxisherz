@@ -10,6 +10,7 @@ description = "Terminblatt aus T2med als Bon auf dem Bondrucker: virtueller Druc
 [system]
 packages = ["php-fpm", "php-cli", "python3", "python3-pil", "python3-qrcode", "poppler-utils", "tesseract-ocr", "tesseract-ocr-deu", "ghostscript", "libgxps-utils", "fonts-dejavu-core", "cups-client"]
 user = "ph-terminzettel"
+services = ["praxisherz-terminzettel-auftraege.service", "praxisherz-terminzettel-auftraege.path"]
 data = "/var/lib/praxisherz/terminzettel"
 
 [web]
@@ -35,6 +36,11 @@ required = false
 id = "arbeitsplatz"
 purpose = "Terminzettel am Bondrucker des PCs, an dem er abgeschickt wurde"
 required = false
+
+# Zettel des Kalenders: Aufträge herein (nur Tag, Uhrzeit, Vorbereitung, Drucker; nie Name oder Terminart), Ergebnis hinaus.
+[[exchange]]
+module = "kalender"
+purpose = "Zettel für Termine aus dem Kalender mit Logo, QR-Code und dem Layout von hier drucken"
 
 [[rights]]
 id = "layout"

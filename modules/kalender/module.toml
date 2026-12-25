@@ -95,6 +95,11 @@ purpose = "An Tagen, an denen das Team unterbesetzt ist, weniger Zeiten anbieten
 module = "fragebogen"
 purpose = "Fragebogen zum Termin verschicken, Antworten am Termin zeigen (alles verschlüsselt)"
 
+# Zettel zum Termin: Aufträge hinaus (nur Tag, Uhrzeit, Vorbereitung, Drucker; nie Name oder Terminart), Ergebnis herein.
+[[exchange]]
+module = "terminzettel"
+purpose = "Zettel zum Termin mit Logo und QR-Code im Layout des Moduls Terminzettel drucken"
+
 [backup]
 paths = ["/var/lib/praxisherz/kalender"]
 

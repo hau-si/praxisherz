@@ -1,0 +1,30 @@
+# Praxisherz, Modul terminzettel: Zettel im Auftrag des Kalenders drucken. Läuft kurz, ausgelöst von praxisherz-terminzettel-auftraege.path.
+[Unit]
+Description=Praxisherz Modul terminzettel (Zettel aus dem Kalender drucken)
+
+[Service]
+Type=oneshot
+User=ph-terminzettel
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/terminzettel
+ExecStart=/usr/bin/python3 -B /opt/praxisherz/terminzettel/current/lib/auftraege.py
+TimeoutStartSec=2min
+UMask=0077
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/terminzettel -/var/spool/praxisherz/austausch/kalender_terminzettel

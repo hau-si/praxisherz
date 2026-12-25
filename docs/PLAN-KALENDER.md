@@ -91,7 +91,7 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
 - **Regeln je Patient – gebaut (Fassung 11):** je Terminart bekannt, Versicherung, Alter, Höchstzahl je Quartal; „Bitte ansprechen“ ab einer Schwelle; Online-Sperre nur nach einem Gespräch (Recht `sperren`), höchstens 12 Monate. Alles nur Hinweise für das Team:
   Eine Online-Buchung wird immer angenommen und sieht nach außen gleich aus, der Termin steht dann unter „Bitte klären“. Dringende Terminarten sind ausgenommen. Vorgabe aus, rechtlich nicht geprüft.
 - **Noch nicht:** automatischer Anruf, Übergabe aus Recall und Sono.
-- **Offen:** Das Modul Terminzettel nimmt keine Aufträge anderer Module an. Zettel des Kalenders haben deshalb kein Logo, keinen QR-Code und keine eigene Gestaltung.
+- **Zettel – gebaut:** Mit dem Modul Terminzettel druckt es die Zettel des Kalenders mit Logo, QR-Codes und seinem Layout (Austausch `kalender_terminzettel`); ohne das Modul oder ohne Antwort in 4 Sekunden kommt der schlichte Zettel.
 
 ## Offen
 

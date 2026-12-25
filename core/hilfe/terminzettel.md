@@ -22,6 +22,14 @@ Drucken Sie in T2med die Terminliste des Patienten. Der Zettel kommt sofort aus 
 
 > Klappt nicht: Es kommt kein Zettel? Öffnen Sie links [[Terminzettel]] und klicken Sie auf [[Beispiel-Terminzettel drucken]]. Kommt das Beispiel, ist in T2med der falsche Drucker gewählt. Kommt auch das nicht, liegt es am Bondrucker: [Der Drucker druckt nicht](/hilfe/drucker#druckt-nicht).
 
+## Zettel aus dem Kalender {#kalender}
+Auch Termine aus dem Modul Kalender drucken Sie als Zettel im selben Layout, mit Logo und QR-Codes. Name und Terminart stehen dort nie darauf.
+
+#### Zettel mitdrucken
+Setzen Sie beim Vergeben im Kalender den Haken [[Zettel für den Patienten drucken]].
+
+> Klappt nicht: Kommt ein Zettel ohne Logo heraus, hat das Modul Terminzettel nicht geantwortet. Sehen Sie im Terminzettel im Protokoll nach.
+
 ## Zettel gestalten {#gestalten}
 
 #### Terminzettel öffnen
