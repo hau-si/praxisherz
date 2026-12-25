@@ -14,7 +14,7 @@ if (str_starts_with($pfad, '/assets/') && is_file($f = "$wurzel/core/public$pfad
     return true;
 }
 date_default_timezone_set('Europe/Berlin');
-if (getenv('HB_MITTAG')) require __DIR__ . '/mittag-vorschau.php';
+if (getenv('HB_UHR')) require __DIR__ . '/uhr-vorschau.php';
 $dir = (string)getenv('HB_DATEN');
 $neu = ($argv[1] ?? '') === 'init';
 if ($neu) {

@@ -13,6 +13,8 @@ export XDEBUG_MODE=off
 PYTHONPYCACHEPREFIX=$(mktemp -d); export PYTHONPYCACHEPREFIX; trap 'rm -rf -- "$PYTHONPYCACHEPREFIX"' EXIT
 # Wie auf dem Server (core/lib/praxisherz/module.py): PHP rechnet in deutscher Zeit. Sonst haben Test und Seite zwischen 0 und 1 Uhr verschiedene Tage.
 export PHP_INI_SCAN_DIR=":$PYTHONPYCACHEPREFIX"; echo 'date.timezone = Europe/Berlin' > "$PYTHONPYCACHEPREFIX/zeitzone.ini"
+# Python, Node und der Browser ebenso: Ohne TZ rechnen sie in UTC und haben kurz nach Mitternacht einen anderen Tag als die Seiten.
+export TZ=Europe/Berlin
 # Im Hintergrund, damit ein Abbruch (Strg+C, kill) sofort ankommt; der Läufer beendet dann auch die laufenden Tests.
 python3 -B tests/laeufer.py "$@" & lauf=$!
 trap 'kill "$lauf" 2> /dev/null' INT TERM

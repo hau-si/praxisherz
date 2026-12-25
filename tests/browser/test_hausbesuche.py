@@ -354,7 +354,7 @@ class Hausbesuche(unittest.TestCase):
             self.bild(pg, f'gebaut-erledigt-{art}')
 
     def test_ziffern(self):
-        self.basis(HB_ZIFFERN='1', HB_MITTAG='1')
+        self.basis(HB_ZIFFERN='1', HB_UHR='19:30')
         nr = {n: self.wert(f"SELECT id FROM besuche WHERE rid = {self.rid[n]} AND stand = 'offen'")[0] for n in ('erika', 'udo', 'max', 'ina', 'ohne')}
         pg = self.seite(f"{SEITE}?id={nr['erika']}")                              # ausgeschaltet geliefert: nichts davon
         self.assertEqual(pg.locator('.zf').count() + pg.locator('a[href*="ansicht=ziffern"]').count(), 0)
@@ -446,7 +446,7 @@ class Hausbesuche(unittest.TestCase):
         self.assertIn('Schon eingetragen war: 01415', pg.locator('#ziffern').inner_text())
         # Palliativ im Heim mit Vertrag: zwei Wege, die sich im Quartal ausschließen; vorgewählt ist keiner
         with contextlib.closing(sqlite3.connect(self.db)) as db:
-            db.execute('UPDATE angaben SET palliativ = date(), anlage30 = 1 WHERE rid = ?', (self.rid['erika'],))
+            db.execute('UPDATE angaben SET palliativ = (SELECT date(besucht, \'unixepoch\') FROM besuche WHERE id = ?), anlage30 = 1 WHERE rid = ?', (nr['erika'], self.rid['erika']))
             db.execute('UPDATE besuche SET dringend = 0 WHERE id = ?', (nr['erika'],))
             db.commit()
         for breite, art in ((390, 'handy'), (1440, 'pc')):

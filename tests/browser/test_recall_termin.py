@@ -132,6 +132,32 @@ class RecallTermin(unittest.TestCase):
         pg.wait_for_timeout(1200)
         self.assertEqual(pg.locator('[data-kal-recall]').input_value(), '')
 
+    def test_stichwort_behaelt_die_erinnerung(self):
+        """Erst „Offen im Recall“, dann das Stichwort: Die Seite kommt mit längerer Dauer neu, Wunschzeit und Erinnerung bleiben; Warteliste und Reihe stehen daneben."""
+        for breite in (1440, 390):
+            pg = self.seite(f'/sono/?id={self.wie["studie"]}&bereich=alle', breite)
+            pg.goto(self.url + '/kalender/vergeben?art=' + self.wie['art'], wait_until='networkidle')
+            k = pg.locator('[data-kal-recall-offen]')
+            k.get_by_role('button', name=re.compile(', um ')).click()
+            erinnerung, wunsch = pg.locator('[data-kal-recall]').input_value(), pg.locator('[data-kal-wtext]').input_value()
+            pg.locator('#kal-worum').fill('Leber')
+            pg.locator('.kal-suche-treffer a', has_text='40 Min.').wait_for()
+            self.bild(pg, f'kalender-alles-{breite}')
+            pg.locator('#kal-worum').press('Enter')
+            pg.wait_for_url('**anlass=*')
+            pg.locator('[data-kal-wunsch-aus] [data-kal-zeit]:checked').wait_for(state='attached')
+            self.assertEqual((pg.locator('[data-kal-recall]').input_value(), pg.locator('[data-kal-wtext]').input_value()), (erinnerung, wunsch))
+            k.locator('.on').wait_for()
+            self.assertIn('40 Min.', pg.locator('.kal-fazit').inner_text())
+            self.assertEqual(pg.locator('.kal-warte-neu').count(), 1)
+            self.bild(pg, f'kalender-anlass-{breite}')
+            # Erinnerung wieder abgewählt: Auch die nächste Seite kennt sie nicht mehr
+            k.locator('.on').click()
+            pg.locator('#kal-worum').fill('Leber')
+            pg.locator('#kal-worum').press('Enter')
+            pg.wait_for_url(lambda u: 'recall=' not in u)
+            self.assertEqual((pg.locator('[data-kal-recall]').input_value(), pg.locator('[data-kal-wtext]').input_value()), ('', ''))
+
     def test_an_die_kasse(self):
         pg = self.seite(f'/sono/?id={self.wie["studie"]}&bereich=alle')
         pg.get_by_role('link', name='An die Kasse').click()

@@ -1807,13 +1807,15 @@ if (Mlkem::verfuegbar()) {
     Speicher::pdo()->prepare('DELETE FROM bewertungen WHERE id > ?')->execute([$bwMax]);    // spätere Zählungen bleiben gleich
 }
 $heute = date('Y-m-d', $jetzt);
-$aw = Bewertung::auswertung($heute, $heute);
+// Der Briefkasten merkt sich nur den Tag, und zwar nach UTC: Kurz nach Mitternacht ist das noch der Tag davor.
+$bwTag = gmdate('Y-m-d', $jetzt); $bwZeit = (int)strtotime($bwTag . ' 12:00');
+$aw = Bewertung::auswertung($bwTag, $bwTag);
 check($aw['anzahl'] === 2 && $aw['tablet'] === 1 && $aw['homepage'] === 1 && $aw['link'] === 0 && $aw['aushang'] === 0 && $aw['texte'] === 1 && $aw['werte'] === 6 && abs($aw['schnitt'] - 19 / 6) < 0.001, 'Auswertung: ' . json_encode($aw));
 check($aw['fragen'][0]['id'] === 'gesamt' && $aw['fragen'][0]['n'] === 2 && $aw['fragen'][0]['schnitt'] === 3.5 && $aw['fragen'][1]['verteilung'] === [4 => 0, 3 => 1, 2 => 1, 1 => 0] && $aw['fragen'][2]['n'] === 1, 'je Frage mit Verteilung');
 $kom = Bewertung::kommentare($k, null, null);
-check(count($kom) === 1 && str_contains($kom[0]['texte']['text'], 'Wartezeit') && $kom[0]['wert'] === 4 && $kom[0]['monat'] === Bewertung::MONATE_LANG[(int)date('n', $jetzt)] . ' ' . date('Y', $jetzt), 'Freitext mit Monat, ohne Tag');
+check(count($kom) === 1 && str_contains($kom[0]['texte']['text'], 'Wartezeit') && $kom[0]['wert'] === 4 && $kom[0]['monat'] === Bewertung::MONATE_LANG[(int)date('n', $bwZeit)] . ' ' . date('Y', $bwZeit), 'Freitext mit Monat, ohne Tag');
 $zeile = Speicher::pdo()->query('SELECT * FROM bewertungen WHERE text <> \'\'')->fetch();
-check(str_starts_with($zeile['text'], 'v1:') && !str_contains(json_encode($zeile), 'Wartezeit') && $zeile['tag'] === $heute, 'Freitext verschlüsselt gespeichert, nur der Tag');
+check(str_starts_with($zeile['text'], 'v1:') && !str_contains(json_encode($zeile), 'Wartezeit') && $zeile['tag'] === $bwTag, 'Freitext verschlüsselt gespeichert, nur der Tag');
 // Verlauf und Vergleich mit dem Zeitraum davor (Zahlen direkt eingetragen)
 $ein = Speicher::pdo()->prepare('INSERT INTO bewertungen (tag, quelle, werte) VALUES (?, ?, ?)');
 foreach ([[-40, 2], [-45, 2], [-100, 1], [-200, 4]] as [$tage, $w]) $ein->execute([date('Y-m-d', $jetzt + $tage * 86400), 'link', json_encode(['gesamt' => $w])]);

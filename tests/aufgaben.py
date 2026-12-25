@@ -39,7 +39,7 @@ HILFSDATEIEN = {
     'tests/php/lib.php': 'tests/php/core.php', 'tests/php/browser.php': 'tests/php/web.php', 'tests/php/verbindungen_hilfe.php': 'tests/php/verbindungen.php',
     'tests/browser/aushang-vorschau.php': 'tests/browser/test_aushang.py', 'tests/browser/hausbesuche-vorschau.php': 'tests/browser/test_hausbesuche.py',
     'tests/browser/leiste-vorschau.php': 'tests/browser/test_leiste.py',
-    'tests/browser/mittag-vorschau.php': 'tests/browser/hausbesuche-vorschau.php', 'tests/browser/notruf-vorschau.php': 'tests/browser/test_notruf.py',
+    'tests/browser/uhr-vorschau.php': 'tests/browser/hausbesuche-vorschau.php', 'tests/browser/notruf-vorschau.php': 'tests/browser/test_notruf.py',
     'tests/browser/startseite-vorschau.php': 'tests/browser/test_heute.py', 'tests/browser/stellen-homepage.php': 'tests/browser/test_stellen_homepage.py',
     'tests/browser/texte-vorschau.php': 'tests/browser/test_texte_seite.py', 'tests/browser/unterwegs-vorschau.php': 'tests/browser/test_unterwegs.py',
     'tests/browser/direkte-wege.test.js': 'tests/browser/test_wege.py', 'tests/browser/eingaben.test.js': 'tests/browser/test_eingaben.py',
