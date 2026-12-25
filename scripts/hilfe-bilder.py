@@ -40,7 +40,24 @@ BILDER = {
 }
 # Name: (Adresse in der Modul-Vorschau, Ausschnitt, [Markierungen], Felder), z. B.
 # 'dokumente-akte': ('/dokumente/', 'main', ['button:has-text("In die Akte")'], {}),
+# Adressen mit „basis:“ kommen aus scripts/basis-vorschau (Hausbesuche, Recall), mit „notruf:“ aus der Vorschau des Notfallrufs.
 MODULE = {
+    'vidieren': ('/dokumente/vidieren?ansicht=einzeln', 'form.dk-gesehen', ['form.dk-gesehen button:has-text("Gesehen")', 'form.dk-gesehen .dk-schnell'], {}),
+    'sono-befund': ('/sono/?id=3', '.so-mitte', ['#so-bar button:has-text("In die Akte")', '.so-organwahl'], {}),
+    'teambesprechung': ('/qm/besprechung?b=2', '#bs-live', ['.bs-leute', '.bs-inhalt'], {}),
+    'bestellen': ('/tasks/bestellung', '.tk', ['.tk input[type=search]', 'section.tk-kgruppe'], {}),
+    'urlaub-beantragen': ('/personal/urlaub?neu=1&als=carla', 'section.card:has(.pe-zr)', ['.pe-zr-monate', 'button:has-text("Antrag stellen")'],
+                          {'input[name=von]': '2027-01-11', 'input[name=bis]': '2027-01-15'}),
+    'dienstplan': ('/personal/dienstplan?woche=2027-01-18&ma=2&tag=2027-01-19', '.pe-dp-zwei', ['#dp-tag'], {}),
+    'mitteilung': ('/homepage/?neu=1', '.hp-zwei', ['#neu textarea', '.hp-vorschau-karte'], {'#neu input[name=titel]': 'Neue Telefonzeiten', '#neu textarea': 'Ab Montag erreichen Sie uns auch mittwochs am Nachmittag.'}),
+    'hausbesuche': ('basis:/verwaltung/hausbesuche', '.hb-raster', ['a[href$="hausbesuche?id=1"]', 'button:has-text("Besuch erledigt")'], {}),
+    'recall': ('basis:/verwaltung/recall', '.rc-raster', ['.rc-karte button:has-text("schicken")'], {}),
+    'notfallruf': ('notruf:/', '.side', ['[data-notruf=laut]', '[data-notruf=leise]'], {}),
+}
+VORSCHAUEN = {   # Art: (Variable für den Datenordner, Befehl zum Anlegen, Router)
+    '': ('VORSCHAU_DATEN', ['scripts/modul-vorschau/init.php'], 'scripts/modul-vorschau/router.php'),
+    'basis': ('BASIS_DATEN', ['scripts/basis-vorschau/router.php', 'init'], 'scripts/basis-vorschau/router.php'),
+    'notruf': ('NR_DATEN', ['tests/browser/notruf-vorschau.php', 'init'], 'tests/browser/notruf-vorschau.php'),
 }
 # Wie im Browser nach der Wahl „SMB“ bzw. „.fritz.box“ (die Skripte der Seite fehlen hier); Hinweise, die nicht zum gezeigten Schritt gehören, stören nur.
 VORHER = """() => { document.querySelectorAll('[data-nur=sftp]').forEach(e => e.hidden = true);
@@ -61,15 +78,18 @@ def chrome():
 
 
 @contextlib.contextmanager
-def vorschau(ordner):
-    """Modul-Vorschau auf einem freien Port, mit eigenen Daten; liefert ihre Adresse."""
-    umgebung = os.environ | {'VORSCHAU_DATEN': os.path.join(ordner, 'vorschau')}
-    os.makedirs(umgebung['VORSCHAU_DATEN'], exist_ok=True)
-    subprocess.run(['php', str(WURZEL / 'scripts/modul-vorschau/init.php')], check=True, stdout=subprocess.DEVNULL, env=umgebung)
+def vorschau(ordner, art=''):
+    """Vorschau der Module (art leer), der Basis oder des Notfallrufs auf einem freien Port, mit eigenen Daten; liefert ihre Adresse."""
+    variable, init, router = VORSCHAUEN[art]
+    daten = os.path.join(ordner, 'vorschau-' + (art or 'module'))
+    umgebung = os.environ | {variable: daten}
+    os.makedirs(daten, exist_ok=True)
+    php = ['php', '-d', 'date.timezone=Europe/Berlin']
+    subprocess.run([*php, *(str(WURZEL / x) if '/' in x else x for x in init)], check=True, stdout=subprocess.DEVNULL, env=umgebung)
     with socket.socket() as s:
         s.bind(('127.0.0.1', 0))
         port = s.getsockname()[1]
-    server = subprocess.Popen(['php', '-d', 'date.timezone=Europe/Berlin', '-S', f'127.0.0.1:{port}', str(WURZEL / 'scripts/modul-vorschau/router.php')], cwd=WURZEL, env=umgebung,
+    server = subprocess.Popen(['php', '-d', 'date.timezone=Europe/Berlin', '-S', f'127.0.0.1:{port}', str(WURZEL / router)], cwd=WURZEL, env=umgebung,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(100):
@@ -91,14 +111,16 @@ def main():
     with tempfile.TemporaryDirectory(prefix='hilfe-bilder-') as ordner, contextlib.ExitStack() as laufend, sync_playwright() as p:
         if any(n in BILDER for n in namen):
             subprocess.run(['php', str(WURZEL / 'scripts/hilfe-bilder.php'), ordner], check=True, stdout=subprocess.DEVNULL)
-        server = laufend.enter_context(vorschau(ordner)) if any(n in MODULE for n in namen) else ''
+        arten = {MODULE[n][0].partition(':')[0] if ':' in MODULE[n][0].partition('?')[0] else '' for n in namen if n in MODULE}
+        server = {a: laufend.enter_context(vorschau(ordner, a)) for a in sorted(arten)}
         browser = p.chromium.launch(executable_path=chrome(), args=['--no-sandbox', '--no-proxy-server'], env=os.environ | {'LANG': 'de_DE.UTF-8', 'LANGUAGE': 'de'})   # sonst zeigen Datumsfelder MM/TT/JJJJ
         seite = browser.new_page(viewport={'width': 1180, 'height': 1000}, locale='de-DE')
         for name in namen:
             if name in MODULE:
                 adresse, bereich, marken, felder = MODULE[name]
-                seite.goto(server + adresse)
-                seite.wait_for_load_state('networkidle')
+                art, _, pfad = adresse.partition(':') if ':' in adresse.partition('?')[0] else ('', '', adresse)
+                seite.goto(server[art] + pfad)
+                seite.wait_for_load_state('load' if art else 'networkidle')   # Basis und Notfallruf fragen dauernd nach
             else:
                 bereich, marken, felder = BILDER[name]
                 seite.goto(pathlib.Path(ordner, name + '.html').as_uri())
@@ -108,6 +130,8 @@ def main():
                     e.select_option(text)
                 else:
                     e.fill(text)
+            if name in MODULE and felder:
+                seite.wait_for_timeout(800)   # Vorschau und Kalender im Bild ziehen nach
             seite.evaluate(VORHER)
             unten = 0
             for m in marken:
