@@ -68,8 +68,7 @@ label = "Kasse: Monats- und Jahresansicht der Vorgänge"
 
 [backup]
 paths = ["/var/lib/praxisherz/kasse"]
-snapshot = "bin/backup-snapshot"
-settings = ["/var/lib/praxisherz/kasse/grundwerte.json", "/var/lib/praxisherz/kasse/sicherung"]
+settings = ["/var/lib/praxisherz/kasse/grundwerte.json"]
 
 [[printers]]
 name = "vKasse"

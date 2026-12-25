@@ -2,7 +2,7 @@
 <?php
 declare(strict_types=1);
 // Haken des Moduls für die Basis (laufen als ph-kasse, nie als root): install, update, remove, busy, health,
-// setup-overview, backup-snapshot. Aufruf über die gleichnamigen Verweise in bin/ bzw. mit dem Namen als Argument.
+// setup-overview. Aufruf über die gleichnamigen Verweise in bin/ bzw. mit dem Namen als Argument.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 use PraxisherzKasse\{Database, Module, Settings, Suite};
 
@@ -24,6 +24,15 @@ try {
             Suite::ensureGrundwerte();
             $db = new Database(Suite::$data);
             $db->migrate();
+            // Zweite Kopie der Datenbank aus früheren Fassungen (die Datensicherung der Basis kopiert sie selbst): weg, wenn keine Zahlung nur dort steht
+            if (is_file($kopie = Suite::$data . '/sicherung/payments.sqlite') && !is_link($kopie)) {
+                try {
+                    $db->query('ATTACH ? AS kopie', [$kopie]);
+                    $nurDort = (int)$db->one('SELECT (SELECT COUNT(*) FROM kopie.payments WHERE id NOT IN (SELECT id FROM main.payments)) AS n')['n'];
+                    $db->query('DETACH kopie');
+                    if ($nurDort === 0 && unlink($kopie)) @rmdir(dirname($kopie));
+                } catch (PDOException) { /* nicht lesbar: liegen lassen */ }
+            }
             echo "Datenbank auf Version " . (int)$db->query('PRAGMA user_version')->fetchColumn() . ".\n";
             exit(0);
         case 'remove':
@@ -42,13 +51,6 @@ try {
         case 'setup-overview':
             $config = Settings::effective(Suite::baseConfig());
             echo json_encode(['items' => Module::overview($config), 'auskunft' => (static function () use ($config): ?array { try { return PraxisherzKasse\Auskunft::sammeln($config); } catch (Throwable) { return null; } })()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n";
-            exit(0);
-        case 'backup-snapshot':
-            // Stimmige Kopie der Datenbank für die Sicherung (VACUUM INTO), neben der laufenden Datei.
-            $target = Suite::$data . '/sicherung/payments.sqlite';
-            if (!is_dir(dirname($target))) mkdir(dirname($target), 0700);
-            @unlink($target);
-            if (is_file(Suite::$data . '/payments.sqlite')) (new Database(Suite::$data))->query('VACUUM INTO ' . "'" . str_replace("'", "''", $target) . "'");
             exit(0);
         case 'signatur-ablage':
             // Unterschriebene PDFs aus Signatur in T2med ablegen (Dienst praxisherz-kasse-signatur, ausgelöst vom Austauschordner).
@@ -79,10 +81,16 @@ try {
                 fwrite(STDERR, 'Fehler beim Abgleich der Zahlungen: ' . ($e instanceof RuntimeException ? $e->getMessage() : get_class($e)) . "\n");
                 $code = 1;
             }
+            try {
+                $app->besucheAufraeumen();    // Aufrufe ohne jede Zahlung nach 90 Tagen, einmal am Tag
+            } catch (\Throwable $e) {
+                fwrite(STDERR, 'Fehler beim Aufräumen: ' . get_class($e) . "\n");
+                $code = 1;
+            }
             ks_buchhaltung($app, 20);       // danach und zeitlich begrenzt: Der nächste Abgleich der Zahlungen soll nicht warten
             exit($code);
         default:
-            fwrite(STDERR, "Aufruf: praxisherz-kasse install|update|remove|busy|health|setup-overview|backup-snapshot|signatur-ablage|buchhaltung|zahlungen\n");
+            fwrite(STDERR, "Aufruf: praxisherz-kasse install|update|remove|busy|health|setup-overview|signatur-ablage|buchhaltung|zahlungen\n");
             exit(2);
     }
 } catch (\Throwable $e) {

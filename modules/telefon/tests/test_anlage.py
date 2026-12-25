@@ -442,7 +442,7 @@ class Anlage(unittest.TestCase):
         self.assertEqual(self.a.anmeldung_gruende(jetzt, [self.tmp / 'fehlt.log']), {})
         # Die Zugriffe der eigenen Dienste (AMI) verdrängen die Telefone nicht aus den gelesenen 256 KB; ältere Teile zählen mit
         ami = ('[2026-12-21 11:00:00] SECURITY[1] res_security_log.c: SecurityEvent="SuccessfulAuth",EventTV="x",Severity="Informational",Service="AMI",EventVersion="1",'
-               'AccountID="praxisherz-web",SessionID="y",LocalAddress="IPV4/TCP/127.0.0.1/5038",RemoteAddress="IPV4/TCP/127.0.0.1/4000"\n')
+               'AccountID="praxisherz-web",SessionID="y",LocalAddress="IPV4/TCP/127.0.0.1/1",RemoteAddress="IPV4/TCP/127.0.0.1/4000"\n')
         neu = self.tmp / 'neu.log'
         neu.write_text(ami * 2000 + ev.format(z='2026-12-21 11:01:00', a='SuccessfulAuth', k='202', ip='198.51.100.8'))
         self.assertEqual(sorted(self.a.anmeldung_gruende(jetzt, [log, neu])), ['201'], 'spätere Anmeldung in der neuen Datei löscht den Grund in der alten')

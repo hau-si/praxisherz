@@ -289,8 +289,16 @@ try {
     [, $rc, $out] = $hook('setup-overview');
     $ov = json_decode(substr($out, (int)strpos($out, '{')), true);
     check($rc === 0 && is_array($ov['items'] ?? null) && $ov['items'] !== [], 'Haken setup-overview: ' . $out);
-    [, $rc] = $hook('backup-snapshot');
-    check($rc === 0 && is_file("$fresh/sicherung/payments.sqlite"), 'Haken backup-snapshot');
+    // Zweite Kopie der Datenbank aus früheren Fassungen: beim Update weg, aber nie, wenn eine Zahlung nur dort steht
+    mkdir("$fresh/sicherung", 0700);
+    $pdo->exec("VACUUM INTO '$fresh/sicherung/payments.sqlite'");
+    $alt = new PDO("sqlite:$fresh/sicherung/payments.sqlite");
+    $alt->exec("UPDATE payments SET id='nur-hier'");
+    check($hook('update')[1] === 0 && is_file("$fresh/sicherung/payments.sqlite"), 'Update löscht eine Kopie mit einer Zahlung, die sonst fehlt');
+    $alt->exec("UPDATE payments SET id='p1'"); $alt = null;
+    check($hook('update')[1] === 0 && !file_exists("$fresh/sicherung") && (int)$pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn() === 1, 'zweite Kopie der Datenbank nach dem Update noch da');
+    mkdir("$fresh/sicherung"); file_put_contents("$fresh/sicherung/payments.sqlite", 'keine Datenbank');
+    check($hook('update')[1] === 0 && is_file("$fresh/sicherung/payments.sqlite"), 'unlesbare Datei: Update scheitert oder löscht sie');
     echo "OK: Kasse in Praxisherz: Adressen, Rechte, CSRF, Starter, Ablage, Überblick, Drucker und Haken.\n";
 } finally {
     foreach ($dirs as $dir) rmtree($dir);

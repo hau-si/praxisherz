@@ -156,6 +156,7 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
   Am Handy ruft ein Tipp auf die Nummer an. Fehlt die Ärztin, kann die Vertretung den Rückruf übernehmen.
 - **Telefon ausgefallen:** Läuft die Anlage oder die Leitung länger als etwa zwei Minuten nicht, steht das bei allen mit Zugang zum Telefon rot unter „Jetzt wichtig“ – beim Admin mit dem Weg zur richtigen Seite.
 - **Ansage bei Schließungen:** Unter Praxis → Öffnungszeiten steht an jeder Schließung, ob die Telefonansage fertig ist, mit „Anhören“; daneben Homepage und Google. Fehlt etwas, erinnert die Startseite zwei Praxistage vorher.
+- **Protokoll der Anmeldungen:** Welches Telefon sich wann an der Anlage angemeldet hat, bleibt 2 Tage und nur im Arbeitsspeicher (höchstens 5 MB; nach einem Neustart des Servers leer). Warnungen und Fehler bleiben 7 Tage gespeichert.
 - **Statistik:** Anrufe je Tag, Anliegen, angenommene Anrufe, Wartezeit, Zeiten mit den meisten Anrufen – ohne Nummern und Namen.
 - **T2med:** Patienten suchen und die Akte am Arbeitsplatz öffnen.
 - **Einstellungen:** links die Themen (Übersicht, Telefone, Warteschlange, Ansagen und Sprachmenü, Rückrufe, Anliegen, In die Akte, Leitungen) mit farbigem Punkt für den Zustand, rechts immer nur ein Teil; weitere Teile eines Themas stehen darüber als Reiter. „Übersicht“ zeigt, was noch fehlt, je mit einem Knopf zur richtigen Stelle. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen. Admins können hängende Gespräche unter „Zustand der Anlage“ beenden.
