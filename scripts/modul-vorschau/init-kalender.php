@@ -2,7 +2,7 @@
 // Kalender: erfundene Terminzeiten und Termine für heute und die nächsten Tage. Eingebunden von init.php ($ziel).
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__, 2) . '/modules/kalender/src/bootstrap.php';
-use PraxisherzKalender\{Abgeben, Besetzung, Frei, Nachricht, Oeffnung, Online, Ressourcen, Speicher as KalenderSpeicher, T2medSperre, Terminarten, Termine, Zeit as KalenderZeit, Zeitplaene, Zeitsperre};
+use PraxisherzKalender\{Abgeben, Anruf, Besetzung, Frei, Mehrere, Nachricht, Oeffnung, Online, Ressourcen, Speicher as KalenderSpeicher, T2medSperre, Terminarten, Termine, Zeit as KalenderZeit, Zeitplaene, Zeitsperre};
 foreach (['kalender', 'kalender-ausgang', 'kalender-platz', 'verbindungen', 'austausch/kalender_telefon'] as $o) if (!is_dir("$ziel/$o")) mkdir("$ziel/$o", 0755, true);
 if (!is_file("$ziel/schluessel/kalender.key")) file_put_contents("$ziel/schluessel/kalender.key", bin2hex(random_bytes(32)));
 $sprech = ['mo' => ['08:00-12:00', '15:00-18:00'], 'di' => ['08:00-12:00'], 'mi' => ['08:00-12:00'], 'do' => ['08:00-12:00', '15:00-18:00'], 'fr' => ['08:00-12:00'], 'sa' => [], 'so' => []];
@@ -104,6 +104,26 @@ if ($andere) {
         if (!is_dir("$ziel/austausch/kalender_personal")) mkdir("$ziel/austausch/kalender_personal", 0755, true);
         file_put_contents("$ziel/austausch/kalender_personal/besetzung.json", json_encode(['format' => 1, 'von' => $heute, 'bis' => KalenderZeit::plus($heute, 92), 'mindest' => true, 'knapp' => [], 'weg' => ['drmuster' => [KalenderZeit::plus($heute, 2) => 'ganz']]]));
     }
+    T2medSperre::bestaetigen('', 'Carla Muster');
+}
+// VORSCHAU_KALENDER_BUCHUNG=1: Blutabnahme mit zweitem Termin „Laborbesprechung“ am Telefon, heute drei Anrufe (einer schon versucht) und eine Reihe von vier Blutabnahmen
+if (getenv('VORSCHAU_KALENDER_BUCHUNG') === '1') {
+    KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 455);
+    $blut = Terminarten::speichern($kk, '', ['name' => 'Blutabnahme', 'dauer' => '10', 'farbe' => '4', 'symbol' => 'labor', 'vorbereitung' => 'Bitte nüchtern kommen.']);
+    Terminarten::zeitenSpeichern($kk, $blut, array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], '8-10'));
+    $labor = Terminarten::speichern($kk, '', ['name' => 'Laborbesprechung', 'dauer' => '10', 'farbe' => '9', 'symbol' => 'telefon', 'anruf' => '1']);
+    Terminarten::zeitenSpeichern($kk, $labor, array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], '9:30-10, 11:30-12:30'));
+    Mehrere::folgeSpeichern($blut, ['folge' => $labor, 'mindestens' => '3', 'einheit' => 'werktage']);
+    $ids = [];
+    foreach ([[570, 'Beispiel', 'Karl', '1962-10-05', '030 1234567'], [580, 'Musterfrau', 'Rosa', '1949-04-21', '030 7654321'], [590, 'Beispiel', 'Otto', '1955-12-12', '0151 23456783']] as [$m, $nach, $vor, $geb, $nr])
+        try { $ids[] = Termine::vergeben($kk, ['terminart' => $labor, 'beginn' => KalenderZeit::punkt($heute, $m), 'patient' => ['nachname' => $nach, 'vorname' => $vor, 'geburtsdatum' => $geb], 'rueckruf' => $nr, 'anlass' => 'Blutwerte'], 'Carla Muster')['id']; }
+        catch (\RuntimeException | InvalidArgumentException) { /* am Wochenende gibt es keine Terminzeiten */ }
+    $erste = Frei::naechste($blut, Oeffnung::paket($kk), 1)[0]['beginn'] ?? 0;
+    if ($erste) {
+        $z = Mehrere::vorschlag($kk, ['art' => $blut, 'beginn' => (string)$erste, 'weg' => 'reihe', 'einheit' => 'wochen', 'abstand' => '1', 'anzahl' => '4']);
+        Mehrere::vergeben($kk, ['terminart' => $blut, 'mehr' => array_map('strval', array_filter(array_column($z, 'beginn'))), 'mehr_art' => array_fill(0, 4, $blut), 'mehr_weg' => 'reihe:wochen:1:4', 'patient' => ['nachname' => 'Probe', 'vorname' => 'Pia', 'geburtsdatum' => '1960-04-03'], 'handy' => '0151 23456784', 'sms' => '1', 'anlass' => 'Kontrolle'], 'niemand', 'Carla Muster');
+    }
+    if ($ids) { KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 572); Anruf::nichtErreicht($kk, $ids[0], null, 'Carla Muster'); }
     T2medSperre::bestaetigen('', 'Carla Muster');
 }
 KalenderZeit::$jetzt = null;

@@ -18,10 +18,11 @@ final class Nachricht {
      * SMS passen: Reicht der Platz nicht, entfällt zuerst „Guten Tag, “, dann der Hinweissatz (beim Verlegen „Der bisherige Termin entfällt.“).
      * $eigen = Nummer beim Patienten hinterlegt (Kontakt::lage); sonst nie Name, Terminart oder Hinweissatz. $code = Code des Links samt Zusatz (Aenderlink::code), '' = ohne
      * Link, null = Vorschau. Sagt die Praxis ab, führt der Link gleich zu den freien Zeiten, wenn die Terminart welche auf der Homepage hat (Absagelink::neueZeit).
-     * @param array<string,mixed> $t Termine::eins() oder tag, uhr, hinweis, art_name, patient
+     * @param array<string,mixed> $t Termine::eins() oder tag, uhr, hinweis, art_name, patient, anruf
      */
     public static function text(\PraxisherzModul $k, array $t, string $art, bool $eigen, string $wann = '', ?string $code = null): string {
-        $wann = $wann !== '' ? $wann : Zeit::satz($t['tag'], $t['uhr']);
+        $anruf = Anruf::istAnruf($t);                                                                  // „wir rufen Sie am … ab … Uhr an“ statt „Ihr Termin ist am … um …“
+        $wann = $wann !== '' ? $wann : Zeit::satz($t['tag'], $t['uhr'], $anruf);
         $anrede = $eigen && $k->darfNennen('name') ? $k->textEinsetzen('{{anrede}}', ['anrede' => \PraxisherzModul::anrede($t['patient'])], 'sms') : '';
         $was = $eigen && $k->darfNennen('termin') ? ' (' . $t['art_name'] . ')' : '';
         if ($art === 'absage') {
@@ -30,10 +31,11 @@ final class Nachricht {
         }
         $code = $art === 'absage' ? '' : $code ?? (Absagelink::gilt($k) ? Aenderlink::platz($t) : '');
         [$satz, $dazu] = match ($art) {
-            'verlegt' => [' ist jetzt am ' . $wann . '.', ' Der bisherige Termin entfällt.'],
-            'absage' => [' am ' . $wann . ' entfällt leider. Bitte rufen Sie uns an.', ''],
-            default => [' ist am ' . $wann . '.', $eigen && $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : ''],
+            'verlegt' => ['Ihr Termin' . self::WAS . ' ist jetzt am ' . $wann . '.', ' Der bisherige Termin entfällt.'],
+            'absage' => ['Ihr Termin' . self::WAS . ' am ' . $wann . ' entfällt leider. Bitte rufen Sie uns an.', ''],
+            default => ['Ihr Termin' . self::WAS . ' ist am ' . $wann . '.', $eigen && $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : ''],
         };
+        if ($anruf) $satz = Anruf::satz($art, $wann);
         return self::mitLink($k, $t, $wann, static fn(bool $aendern): string => self::fassen($k, $anrede, $was, $wann, $satz, $dazu, Absagelink::text($code, $aendern)));
     }
 
@@ -43,6 +45,8 @@ final class Nachricht {
         return $text !== '' && self::passt($text, $wann) ? $text : $bauen(false);
     }
 
+    /** Steht im Satz dort, wo die Terminart genannt werden darf (fassen) */
+    private const WAS = "\x01";
     /** Wie TAG_LAENGE für den kurzen Tag: „24. September um 10:00 Uhr“ */
     private const KURZ_LAENGE = 26;
 
@@ -51,12 +55,13 @@ final class Nachricht {
      * reicht. '' = auch die kürzeste ist zu lang, dann bittet die SMS um einen Anruf.
      */
     private static function neueZeit(\PraxisherzModul $k, array $t, string $anrede, string $was, string $code): string {
-        $lang = Zeit::satz($t['tag'], $t['uhr']); $kurz = Zeit::tagMonat($t['tag']) . ' um ' . $t['uhr'] . ' Uhr';
+        [$ding, $um] = Anruf::istAnruf($t) ? ['unser Anruf', ' ab '] : ['Ihr Termin', ' um ']; $Ding = ucfirst($ding);
+        $lang = Zeit::satz($t['tag'], $t['uhr'], $um === ' ab '); $kurz = Zeit::tagMonat($t['tag']) . $um . $t['uhr'] . ' Uhr';
         $ende = ' ' . Aenderlink::mitCode($code) . strtr(' ' . self::gruss($k), self::SCHLICHT);
         $f = [];
-        if ($anrede . $was !== '') $f[] = [($anrede ?: 'Guten Tag') . ', Ihr Termin' . $was . ' am ' . $lang . ' entfällt leider. Neue Zeit wählen:', $lang];
-        array_push($f, ['Guten Tag, Ihr Termin am ' . $lang . ' entfällt leider. Neue Zeit wählen:', $lang], ['Ihr Termin am ' . $lang . ' entfällt leider. Neue Zeit wählen:', $lang], ['Ihr Termin am ' . $kurz . ' entfällt leider. Neue Zeit wählen:', $kurz],
-            ['Ihr Termin am ' . $kurz . ' entfällt leider. Neue Zeit:', $kurz], ['Ihr Termin am ' . $kurz . ' entfällt. Neue Zeit:', $kurz]);
+        if ($anrede . $was !== '') $f[] = [($anrede ?: 'Guten Tag') . ', ' . $ding . $was . ' am ' . $lang . ' entfällt leider. Neue Zeit wählen:', $lang];
+        array_push($f, ['Guten Tag, ' . $ding . ' am ' . $lang . ' entfällt leider. Neue Zeit wählen:', $lang], [$Ding . ' am ' . $lang . ' entfällt leider. Neue Zeit wählen:', $lang], [$Ding . ' am ' . $kurz . ' entfällt leider. Neue Zeit wählen:', $kurz],
+            [$Ding . ' am ' . $kurz . ' entfällt leider. Neue Zeit:', $kurz], [$Ding . ' am ' . $kurz . ' entfällt. Neue Zeit:', $kurz]);
         foreach ($f as [$satz, $wann]) if (self::passt($text = strtr($satz, self::SCHLICHT) . $ende, $wann, $wann === $lang ? self::TAG_LAENGE : self::KURZ_LAENGE)) return $text;
         return '';
     }
@@ -71,11 +76,11 @@ final class Nachricht {
     private const TAG_LAENGE = 38;
 
     /**
-     * Anrede, „Ihr Termin“, Terminart, $satz, $dazu, $link und Unterschrift. Über 320 Zeichen fällt zuerst die Terminart weg, dann der Name; ohne beides entfällt „Guten Tag, “,
+     * Anrede, $satz mit der Terminart ($was) an der Stelle WAS, $dazu, $link und Unterschrift. Über 320 Zeichen fällt zuerst die Terminart weg, dann der Name; ohne beides entfällt „Guten Tag, “,
      * wenn sie sonst nicht in eine SMS passt. $dazu entfällt nur mit Link. $online = Bestätigung einer Online-Buchung: $dazu nur zusammen mit der Terminart.
      */
     private static function fassen(\PraxisherzModul $k, string $anrede, string $was, string $wann, string $satz, string $dazu, string $link, bool $online = false): string {
-        $bauen = static fn(string $a, string $w, string $d): string => strtr($a . 'Ihr Termin' . $w . $satz . ($online && $w === '' ? '' : $d), self::SCHLICHT) . $link . strtr(' ' . self::gruss($k), self::SCHLICHT);
+        $bauen = static fn(string $a, string $w, string $d): string => strtr($a . str_replace(self::WAS, $w, $a === '' ? ucfirst($satz) : $satz) . ($online && $w === '' ? '' : $d), self::SCHLICHT) . $link . strtr(' ' . self::gruss($k), self::SCHLICHT);
         $lang = static fn(string $text): bool => !self::passt($text, $wann);
         foreach ([$anrede, ''] as $a) foreach ([$was, ''] as $w) {
             $gruss = ($a !== '' ? $a : 'Guten Tag') . ', ';
@@ -110,10 +115,10 @@ final class Nachricht {
 
     /**
      * SMS zu einem Termin ablegen. $gezeigt = Marken aus PraxisherzPatienten::fremdHinweis (Nummer gehört auch jemand anderem), $anders = Marke aus Kontakt::lage (beim
-     * Patienten steht eine andere Nummer): Beides muss vorher auf der Seite gestanden haben. $nochmal = bewusst ein zweites Mal.
+     * Patienten steht eine andere Nummer): Beides muss vorher auf der Seite gestanden haben. $nochmal = bewusst ein zweites Mal. $fertig = Wortlaut für mehrere Termine (Mehrere), ohne Link.
      * Wirft InvalidArgumentException, wenn keine SMS möglich ist. @return int Nummer in der Tabelle nachrichten
      */
-    public static function senden(\PraxisherzModul $k, int $id, string $art, string $wer, mixed $gezeigt = '', bool $nochmal = false, bool $vonSelbst = false, mixed $anders = ''): int {
+    public static function senden(\PraxisherzModul $k, int $id, string $art, string $wer, mixed $gezeigt = '', bool $nochmal = false, bool $vonSelbst = false, mixed $anders = '', ?string $fertig = null): int {
         $t = Termine::eins($k, $id);
         if (!$t || !isset(self::ARTEN[$art])) throw new \InvalidArgumentException('Diesen Termin gibt es nicht mehr.');
         if (!in_array($t['stand'], $art === 'absage' ? ['abgesagt'] : ['gebucht', 'vorgemerkt'], true)) throw new \InvalidArgumentException('Die SMS passt nicht mehr zum Termin (' . Termine::STAENDE[$t['stand']] . ').');
@@ -127,7 +132,7 @@ final class Nachricht {
         if (\PraxisherzPatienten::fremdPruefen($ziel['fremd'], $gezeigt) !== '') throw new \InvalidArgumentException('Die Handynummer gehört jemand anderem oder nicht nur dem Patienten. Es wurde nichts verschickt. Bitte prüfen und noch einmal senden.');      // ohne den Namen: Die Meldung steht in der Adresse
         if ($ziel['anders'] !== '' && $anders !== $ziel['marke']) throw new \InvalidArgumentException('Beim Patienten steht eine andere Handynummer. Es wurde nichts verschickt. Bitte prüfen und noch einmal senden.');
         // Erst eintragen, dann ablegen: Zwei Klicks im selben Augenblick ergeben eine SMS
-        $link = $art === 'absage' ? Absagelink::neueZeit($k, $t) : Absagelink::gilt($k);
+        $link = $fertig === null && ($art === 'absage' ? Absagelink::neueZeit($k, $t) : Absagelink::gilt($k));
         $nummer = self::nummer($k, $ziel['handy']);
         $n = Speicher::schreiben(static function () use ($k, $t, $art, $wer, $nochmal, $link, $nummer): int {
             // Auch „noch einmal“ geht erst, wenn die vorige hinaus ist: Ein Doppelklick ergäbe sonst zwei
@@ -138,7 +143,7 @@ final class Nachricht {
             return $n;
         });
         $code = $link ? Aenderlink::code($k, (array)Termine::eins($k, $id), $art === 'absage') : '';
-        $fehler = self::ablegen($k, $n, $ziel['handy'], self::text($k, $t, $art, $ziel['eigen'], '', $code));
+        $fehler = self::ablegen($k, $n, $ziel['handy'], $fertig ?? self::text($k, $t, $art, $ziel['eigen'], '', $code));
         if ($fehler !== '') throw new \InvalidArgumentException('SMS nicht verschickt: ' . $fehler);
         return $n;
     }
@@ -212,9 +217,11 @@ final class Nachricht {
         $eigen = \PraxisherzPatienten::seine(Kontakt::eintrag($t['patient']), $t['handy']);
         $anrede = $eigen && $k->darfNennen('name') ? $k->textEinsetzen('{{anrede}}', ['anrede' => \PraxisherzModul::anrede($t['patient'])], 'sms') : '';
         $was = $eigen && $k->darfNennen('termin') ? ' (' . $t['art_name'] . ')' : '';
-        $wann = Zeit::satz($t['tag'], $t['uhr']);
-        if ($art === 'absage') return self::fassen($k, $anrede, $was, $wann, ' am ' . $wann . ' ist abgesagt.', '', '', true);
-        [$satz, $dazu] = $art === 'verlegt' ? [' ist jetzt am ' . $wann . '.', ' Der bisherige Termin entfällt.'] : [' ist am ' . $wann . '.', $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : ''];
+        $anruf = Anruf::istAnruf($t);
+        $wann = Zeit::satz($t['tag'], $t['uhr'], $anruf);
+        if ($art === 'absage') return self::fassen($k, $anrede, $was, $wann, $anruf ? Anruf::satz('abgesagt', $wann) : 'Ihr Termin' . self::WAS . ' am ' . $wann . ' ist abgesagt.', '', '', true);
+        [$satz, $dazu] = $art === 'verlegt' ? ['Ihr Termin' . self::WAS . ' ist jetzt am ' . $wann . '.', ' Der bisherige Termin entfällt.'] : ['Ihr Termin' . self::WAS . ' ist am ' . $wann . '.', $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : ''];
+        if ($anruf) $satz = Anruf::satz($art, $wann);
         return self::mitLink($k, $t, $wann, static fn(bool $aendern): string => self::fassen($k, $anrede, $was, $wann, $satz, $dazu, Absagelink::online($k, $t, $aendern), $art !== 'verlegt'));
     }
 
@@ -229,11 +236,11 @@ final class Nachricht {
         return true;
     }
 
-    /** SMS eines Termins, die noch im Ausgang warten und nicht mehr stimmen (abgesagt, verlegt, andere Nummer). @return bool true = eine SMS zum Termin angehalten */
-    public static function anhalten(\PraxisherzModul $k, int $termin): bool {
+    /** SMS eines Termins, die noch im Ausgang warten und nicht mehr stimmen (abgesagt, verlegt, andere Nummer). Eine SMS für mehrere Termine bleibt, wenn sich nur einer davon ändert: Dazu geht danach eine eigene; $auchAlle = mit ihr. @return bool true = eine SMS zum Termin angehalten */
+    public static function anhalten(\PraxisherzModul $k, int $termin, bool $auchAlle = false): bool {
         $o = false;
         Erinnerung::anhalten($k, $termin);
-        foreach (Speicher::zeilen("SELECT id, art FROM nachrichten WHERE termin = ? AND stand = 'wartet' AND (job <> '' OR ab > 0)", [$termin]) as $n) $o = (self::zurueck($k, (int)$n['id']) && $n['art'] !== 'verzug') || $o;
+        foreach (Speicher::zeilen("SELECT id, art FROM nachrichten WHERE termin = ? AND stand = 'wartet' AND (job <> '' OR ab > 0)" . ($auchAlle ? '' : ' AND id NOT IN (SELECT sms FROM verbund)'), [$termin]) as $n) $o = (self::zurueck($k, (int)$n['id']) && $n['art'] !== 'verzug') || $o;
         return $o;
     }
 

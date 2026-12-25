@@ -36,10 +36,10 @@ final class Anliegen {
     public static function angebot(\PraxisherzModul $k, string $base, array $patient): ?array {
         $art = self::art();
         if (!$art) return null;
-        $zeiten = array_map(static fn(array $p): array => ['beginn' => $p['beginn'], 'nah' => Zeit::nah($p['tag']), 'uhr' => $p['uhr'], 'wann' => self::wann($p['beginn']), 'satz' => Zeit::satz($p['tag'], $p['uhr'])], Frei::naechste((string)$art['kennung'], Oeffnung::paket($k), 3));
+        $zeiten = array_map(static fn(array $p): array => ['beginn' => $p['beginn'], 'nah' => Zeit::nah($p['tag']), 'uhr' => $p['uhr'], 'wann' => self::wann($p['beginn']), 'satz' => Zeit::satz($p['tag'], $p['uhr'], Anruf::istAnruf($art))], Frei::naechste((string)$art['kennung'], Oeffnung::paket($k), 3));
         return ['art' => (string)$art['kennung'], 'name' => (string)$art['name'], 'dauer' => (int)$art['dauer'], 'zeiten' => $zeiten, 'seite' => $base . '/vergeben',
             'termine' => array_map(static fn(array $t): array => ['wann' => self::wann($t['beginn']), 'name' => $t['art_name'], 'link' => $base . '/?tag=' . $t['tag'] . '&id=' . $t['id'] . '#t' . $t['id']], Termine::fuerPatient($k, $patient, true)),
-            'sms' => $k->nachrichtenBereit()['sms'] ? Nachricht::text($k, ['hinweis' => (string)$art['hinweis'], 'art_name' => (string)$art['name'], 'patient' => $patient], 'neu', true, Nachricht::WANN) : '', 'platz' => Nachricht::WANN] + (($link = Terminlink::angebot($k, $patient)) ? ['link' => $link] : []);
+            'sms' => $k->nachrichtenBereit()['sms'] ? Nachricht::text($k, ['hinweis' => (string)$art['hinweis'], 'art_name' => (string)$art['name'], 'anruf' => Anruf::istAnruf($art), 'patient' => $patient], 'neu', true, Nachricht::WANN) : '', 'platz' => Nachricht::WANN] + (($link = Terminlink::angebot($k, $patient)) ? ['link' => $link] : []);
     }
 
     /** „Di 12.01., 10:30 Uhr“ */
@@ -73,8 +73,8 @@ final class Anliegen {
         $zeit = is_array($d) && is_int($d['zeit'] ?? null) ? $d['zeit'] : 0;
         if (!is_array($d) || $zeit < time() - self::FRIST || $zeit > time() + 60 || ($d['login'] ?? '') !== $login || $login === '' || !preg_match(self::VORGANG, (string)($d['vorgang'] ?? '')) || !preg_match('/^[0-9a-f]{32}$/D', (string)($d['kennung'] ?? ''))) throw $weg;
         $t = static fn(string $f): string => is_string($d[$f] ?? null) ? $d[$f] : '';
-        return ['vorgang' => $d['vorgang'], 'kennung' => $d['kennung'], 'fuer' => mb_substr($t('fuer'), 0, 4000), 'patient' => Angaben::patient(is_array($d['patient'] ?? null) ? $d['patient'] : []), 'handy' => \PraxisherzModul::handy($t('handy')),
-            'rueckruf' => mb_substr($t('rueckruf'), 0, 40), 'weg' => $t('weg'), 'stimmt' => ($d['stimmt'] ?? false) === true, 'anlass' => mb_substr($t('anlass'), 0, Angaben::TEXT_MAX), 'rezept' => ($d['rezept'] ?? false) === true, 'au' => ($d['au'] ?? false) === true];
+        return ['vorgang' => $d['vorgang'], 'kennung' => $d['kennung'], 'fuer' => mb_substr($t('fuer'), 0, 4000), 'patient' => Angaben::patient(is_array($d['patient'] ?? null) ? $d['patient'] : []), 'handy' => \PraxisherzModul::handy($t('handy')), 'rueckruf' => Anruf::sauber($t('rueckruf')),
+            'weg' => $t('weg'), 'stimmt' => ($d['stimmt'] ?? false) === true, 'anlass' => mb_substr($t('anlass'), 0, Angaben::TEXT_MAX), 'rezept' => ($d['rezept'] ?? false) === true, 'au' => ($d['au'] ?? false) === true];
     }
 
     /** Übergaben, die niemand eingelöst hat, und Reste früherer Seiten. */
@@ -143,7 +143,7 @@ final class Anliegen {
      */
     public static function vergeben(\PraxisherzModul $k, array $in, string $login, string $wer): array {
         $d = self::lesen($in['code'] ?? null, $login);
-        $e = self::zuordnen($k, $d, ['terminart' => $in['art'] ?? '', 'beginn' => $in['beginn'] ?? '', 'patient' => $d['patient'], 'handy' => $d['handy'], 'anlass' => $d['anlass'], 'rezept' => $d['rezept'], 'au_fragen' => $d['au'], 'kennung' => $d['kennung'], 'quelle' => 'telefon', 'schon' => 1], $wer, empty($in['zweiter']));
+        $e = self::zuordnen($k, $d, ['terminart' => $in['art'] ?? '', 'beginn' => $in['beginn'] ?? '', 'patient' => $d['patient'], 'handy' => $d['handy'], 'anlass' => $d['anlass'], 'rezept' => $d['rezept'], 'au_fragen' => $d['au'], 'kennung' => $d['kennung'], 'quelle' => 'telefon', 'schon' => 1] + ($d['rueckruf'] !== '' ? ['rueckruf' => $d['rueckruf']] : []), $wer, empty($in['zweiter']));
         if ($e['neu']) {
             [$n, $grund] = self::sms($k, $d, !empty($in['stimmt']), $e['id'], $wer);
             Rueckgaengig::merken($login, 'vergeben', [$e['id']], $n);

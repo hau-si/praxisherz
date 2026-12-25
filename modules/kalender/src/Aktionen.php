@@ -29,7 +29,7 @@ final class Aktionen {
     }
 
     /** nachVergeben() oder nachAbsagen() aller eigenen Klassen. Der Termin steht dann schon: Was dort nicht geht, sagt die Meldung. */
-    private static function danach(string $wann, \PraxisherzModul $k, array $in, int $termin, string $wer): string {
+    public static function danach(string $wann, \PraxisherzModul $k, array $in, int $termin, string $wer): string {
         $o = [];
         foreach (self::EIGENE as $c) try { $o[] = $c::$wann($k, $in, $termin, $wer); } catch (\InvalidArgumentException $e) { $o[] = $e->getMessage(); }
         return implode(' ', array_filter($o));
@@ -169,18 +169,20 @@ final class Aktionen {
         if (str_starts_with($f('aktion'), 'anlass-')) return '/einstellungen#anlaesse';
         $beginn = ctype_digit($f('beginn')) && strlen($f('beginn')) < 12 ? (int)$f('beginn') : 0;
         if (!$beginn && ($tag = Zeit::tag($f('tag'))) !== null && preg_match('/^([01]?\d|2[0-3])[:.]([0-5]\d)$/D', trim($f('uhr')), $m)) $beginn = (int)Zeit::punkt($tag, (int)$m[1] * 60 + (int)$m[2]);
-        $mehr = ($beginn ? '&beginn=' . $beginn : '') . ($belegt && ($belegt->mehr || $belegt->einschieben) ? '&trotz=' . ($belegt->mehr ? 'mehr' : 'einschieben') : '');
+        $liste = $f('aktion') === 'vergeben' ? Mehrere::adresse($in) : '';
+        $mehr = $liste . ($beginn ? '&beginn=' . $beginn : '') . ($belegt && ($belegt->mehr || $belegt->einschieben) ? '&trotz=' . ($belegt->mehr ? 'mehr' : 'einschieben') : '');
         if (ctype_digit($f('bei')) && strlen($f('bei')) < 9) $mehr .= '&bei=' . $f('bei');
         return match ($f('von_seite')) {
             'vergeben' => '/vergeben?art=' . rawurlencode(mb_substr($f('terminart'), 0, 30)) . $mehr . (preg_match('/^[0-9a-f]{32}$/D', $f('vorgang')) ? '&vorgang=' . $f('vorgang') : ''),
             'verlegen' => $id ? '/verlegen?id=' . $id . $mehr : '',
             'angaben' => $id ? '/angaben?id=' . $id : '',
-            default => '',
+            // Schnellleiste: Fehlt die Nummer für den Anruf, steht das Feld auf der ganzen Seite
+            default => $f('aktion') === 'vergeben' && Anruf::istAnruf((array)Terminarten::eine($f('terminart'))) ? '/vergeben?art=' . $f('terminart') . $mehr : '',
         };
     }
 
     /** Haken „Nummer stimmt, beim Patienten eintragen“ (Feld stimmt = die gezeigte Nummer): nur, wenn sie auch am Termin steht. @return string Meldung, '' = nichts zu tun */
-    private static function nummer(\PraxisherzModul $k, array $in, int $id, string $wer): string {
+    public static function nummer(\PraxisherzModul $k, array $in, int $id, string $wer): string {
         $n = is_string($in['stimmt'] ?? null) ? \PraxisherzModul::handy($in['stimmt']) : '';
         $t = $n !== '' ? Termine::eins($k, $id) : null;
         return $t && $t['handy'] === $n ? Kontakt::bestaetigen($t['patient'], $n, $wer) : '';

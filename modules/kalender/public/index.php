@@ -94,7 +94,7 @@ try {
         if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
-        try { $json(['zeilen' => Mehrere::vorschlag($k, $_POST)]); } catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+        try { $zeilen = Mehrere::vorschlag($k, $_POST); $json(['zeilen' => $zeilen] + Mehrere::dazu($k, $zeilen)); } catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
     }
     // Termin am Anliegen (Modul Telefon): Der Browser schickt nur den Code der Übergabe, nie Angaben zum Patienten
     if ($rel === '/anliegen') {

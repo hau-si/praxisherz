@@ -1,101 +1,102 @@
 <?php
 declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
-// Seiten der weiteren Buchungswege: „Online buchen und absagen“, Frage vor der Buchung, „Patient wählt selbst“, „Bitte klären“, „Terminlinks“, Anliegen im Telefon über POST /kalender/anliegen.
-// Nur erfundene Daten; auf den Seiten ist es Dienstag, 12.01.2027, 10:02 Uhr.
+// Seiten zu Telefontermin und mehreren Terminen: Einstellungen, „Termin vergeben“, Tagesliste, Rechte, Adressen ohne Patient und Nummer. Nur erfundene Daten; dort ist es Dienstag, 12.01.2027, 10:02 Uhr.
 require __DIR__ . '/seitenhilfe.php';
-require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
 use Praxisherz\Core\Verzeichnis;
-use PraxisherzKalender\{Anliegen, Nachricht, Online, OnlineArten, Speicher, Terminarten, Terminlink, Termine, Zeit};
+use PraxisherzKalender\{Speicher, Terminarten, Termine};
 
-foreach (['homepage', 'patienten', 'meldungen', 'austausch', 'austausch/uebergabe'] as $o) mkdir("$dir/$o", 0770);
-Verzeichnis::$ordner = PraxisherzPatienten::$ordner = "$dir/patienten"; PraxisherzPatienten::$meldungen = "$dir/meldungen"; Anliegen::$austausch = "$dir/austausch";
-Verzeichnis::speichern(0, ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburt' => '01.04.1970', 'handy' => '0151 23456789', 'nummer' => '4711'], 'patient', 'x');
-Verzeichnis::speichern(0, ['nachname' => 'Beispiel', 'vorname' => 'Eva', 'geburt' => '02.05.1980', 'handy' => '0152 1112223', 'nummer' => '4712'], 'patient', 'x');
-verbinden($dir, [], [], ['texte' => ['rueck' => 10, 'praxis' => ['name' => 'Praxis Dr. Beispiel']]]);
-Zeit::$jetzt = uhr('2027-01-12', '10:02'); Speicher::$data = "$dir/daten"; Online::$austausch = "$dir/homepage"; $wp['plugin'] = '0.19.0';
+verbinden($dir);
+foreach (['patienten', 'meldungen'] as $o) mkdir("$dir/$o", 0770);
+Speicher::$data = "$dir/daten";
 $k = modul($dir);
+PraxisherzPatienten::$ordner = "$dir/patienten"; PraxisherzPatienten::verzeichnis(); Verzeichnis::$ordner = "$dir/patienten"; Verzeichnis::$nurLesen = false; Verzeichnis::zuruecksetzen();
+Verzeichnis::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1970-04-01', 'handy' => '0171 2345678'], 'patient');
+Verzeichnis::speichern(0, ['nummer' => '4712', 'vorname' => 'Pia', 'nachname' => 'Probe', 'geburt' => '1960-04-03', 'tel' => ['030 9876543']], 'patient');
+const PIA = ['nummer' => '4712', 'vorname' => 'Pia', 'nachname' => 'Probe', 'geburtsdatum' => '1960-04-03'];
+const TELEFON = ['apps' => ['/telefon/' => 'Telefon'], 'ids' => ['/telefon/' => 'telefon']];
+$inhalt = static fn(string $html): string => substr($html, (int)strpos($html, '<main'));
 Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
-$blut = Terminarten::speichern($k, '', ['name' => 'Blutabnahme', 'dauer' => '10', 'symbol' => 'labor']); Terminarten::zeitenSpeichern($k, $blut, ['do' => '8-9', 'mo' => '8-9']);
-$einst = "/einstellungen?art=$blut&mehr=absagen"; $vergeben = "/vergeben?art=$blut";
-$seite = static fn(string $p, string $r = 'kalender,absagen_alle,einstellen'): string => anfrage($p, null, $r)['html'];
-$nurText = static fn(string $h): string => trim((string)preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($h))));
-$hat = static function (string $h, string ...$worte) use ($nurText): void { foreach ($worte as $w) check(str_contains($h, $w) || str_contains($nurText($h), $w), "„{$w}“ fehlt: " . (getenv("ZEIG") ? $nurText($h) : "")); };
-$ohne = static function (string $h, string ...$worte): void { foreach ($worte as $w) check(!str_contains($h, $w), "„{$w}“ steht da"); };
-$zeile = static fn(string $h): string => (string)strstr((string)strstr($h, 'id="absagen"'), '</details>', true);
-$takt = static function () use (&$k): void { Speicher::zuruecksetzen(); for ($i = 0; $i < 2; $i++) { bote(); Online::schritt($k); } bote(); };
+$tel = Terminarten::speichern($k, '', ['name' => 'Laborbesprechung', 'dauer' => '10', 'aktiv' => '1', 'farbe' => '7', 'symbol' => 'labor', 'hinweis' => '']);
+Terminarten::zeitenSpeichern($k, $tel, array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], '10-12'));
 
-// ---- Ausgeschaltet: Es ist, als gäbe es das alles nicht ----
-$h = $seite($vergeben); $hat($h, 'Link zum Selbstwählen: an dieser Terminart ausgeschaltet.', 'mehr=absagen#absagen'); $ohne($h, 'link-schicken', 'Patient wählt selbst');
-$ohne($seite($vergeben, 'kalender'), 'mehr=absagen#absagen');
-$ohne($seite('/vergeben?art=akut'), 'Selbstwählen', 'Patient wählt selbst');
-$ohne($seite('/'), 'Terminlink');
-$hat($seite('/links'), 'In den letzten 30 Tagen wurde kein Terminlink verschickt.');
-check(anfrage('/links', null, 'einstellen')['code'] !== 200 || !str_contains($seite('/links', 'einstellen'), 'Terminlink'), 'nur mit Recht');
+// ==== Telefontermin ====
+// Einstellungen: Haken in „Name, Dauer und Hinweise“, der graue Wert sagt es
+$h = $inhalt(anfrage('/einstellungen?art=' . $tel . '&mehr=name')['html']);
+check(str_contains($h, 'Die Praxis ruft den Patienten an') && !str_contains($h, 'Praxis ruft an</span>') && str_contains($h, 'So lautet die SMS (90 Zeichen):'), "Haken mit Wortlaut: " . (preg_match("~kal-anrufwahl.{0,900}~s", $h, $m) ? $m[0] : substr($h, 0, 900)));
+$felder = ['aktion' => 'art-speichern', 'art' => $tel, 'mehr' => 'name', 'name' => 'Laborbesprechung', 'dauer' => '10', 'aktiv' => '1', 'farbe' => '7', 'symbol' => 'labor', 'hinweis' => '', 'anruf' => '1'];
+check($tun($felder, 'kalender')['code'] === 303 && str_contains($text($tun($felder, 'kalender')), 'Recht'), 'nur mit dem Recht für Einstellungen');
+$a = $tun($felder);
+check(str_contains($a['ort'], '&mehr=name') && str_ends_with($a['ort'], '#name') && str_contains(anfrage('/einstellungen?art=' . $tel)['html'], '<span class="muted">10 Minuten, Praxis ruft an</span>'), $a['ort']);
 
-// ---- Einstellung ----
-$h = $seite($einst);
-$hat($h, 'Aus', 'Nur mit Terminlink', 'Für alle auf der Homepage', 'Diese Termine vergeben nur Sie.', 'Auf der Homepage steht davon nichts. Nur wer von Ihnen einen Link bekommt, kann wählen.', 'Auf Ihrer Homepage steht dann neben „Ich bin akut krank“ die Kachel „Termin buchen“. Ihr bisheriger Link „Andere Termine“ bleibt.',
-    'die nächsten 4 Wochen', 'am Tag davor', 'höchstens 2 je halbem Tag', 'In den nächsten 4 Wochen sind 48 Zeiten frei: 24 gehen online, 24 bleiben bei Ihnen.', 'Mo 08:00–09:00, Do 08:00–09:00', 'Notfall- und Krisenwörter');
-$ohne($zeile($h), 'Vor der Buchung eine Frage stellen');
-check(str_contains($h, 'id="absagen" open') && preg_match('#Online buchen und absagen</strong><span class="muted">aus</span>#', $h) === 1, 'grauer Wert „aus“, Zeile offen');
-$f = ['aktion' => 'onlineart-speichern', 'art' => $blut, 'mehr' => 'absagen', 'online_name' => '', 'vorlauf_tage' => '28', 'vorlauf_min' => '1440', 'homepage_anteil' => '50'];
-$a = $tun(['online' => 'link'] + $f); check(str_contains($text($a), 'in T2med gesperrt') && str_ends_with($a['ort'], '#absagen') && str_contains($a['ort'], "art=$blut&mehr=absagen"), $a['ort']);
-check(str_contains($text($tun(['online' => 'alle', 'gesperrt' => '1'] + $f)), 'ärztlich geprüft'), 'für alle nur mit geprüften Wörtern');
-check($text($tun(['online' => 'link', 'gesperrt' => '1'] + $f, 'kalender')) === 'Dafür fehlt das Recht.', 'nur mit Recht');
-$a = $tun(['online' => 'link', 'gesperrt' => '1'] + $f); check($text($a) === 'Blutabnahme ist jetzt mit Terminlink buchbar.', $text($a));
-Speicher::zuruecksetzen(); $h = $seite($einst); $hat($h, 'Mit Terminlink wird nicht gefragt.', 'Wenn Patienten absagen oder verschieben'); check(str_contains($h, '<span class="muted">nur mit Terminlink</span>'), 'grauer Wert');
-$hat($seite('/einstellungen'), 'Andere Terminarten online'); $ohne($seite('/einstellungen'), 'Andere Terminarten kommen später.');
+// „Termin vergeben“: Pflichtfeld nur hier; die Zeiten und die Vorschau sagen „ab“
+$h = $inhalt(anfrage('/vergeben?art=' . $tel)['html']);
+check(str_contains($h, 'Nummer für den Anruf') && strpos($h, 'name="rueckruf"') < strpos($h, 'name="handy"') && str_contains($h, 'data-satz="Dienstag, 12. Januar ab 10:00 Uhr"') && str_contains($h, 'wir rufen Sie am <span data-kal-satzzeit>…</span> an.') && str_contains($h, 'Praxis ruft an'), 'Formular');
+check(!str_contains(anfrage('/vergeben?art=akut')['html'], 'rueckruf'), 'nur beim Telefontermin');
+$frage = static fn(array $p, string $art): array => (array)json_decode(anfrage('/patient', ['praxisherz-csrf' => CSRF, 'patient' => $p, 'handy' => '', 'art' => $art])['html'], true);
+check($frage(PIA, $tel)['rueckruf'] === '030 9876543' || preg_replace('/\D/', '', $frage(PIA, $tel)['rueckruf']) === '0309876543', 'Vorschlag aus dem Verzeichnis: ' . json_encode($frage(PIA, $tel)['rueckruf'] ?? null));
+check(!array_key_exists('rueckruf', $frage(PIA, 'akut')), 'sonst nicht mitgeschickt');
+check(str_contains((string)json_decode(anfrage('/wunsch?art=' . $tel . '&text=')['html'] ?: '[]', true)['tage'][0]['zeiten'][0]['satz'] ?? '', ' ab '), 'Wunschzeit');
+$in = ['aktion' => 'vergeben', 'terminart' => $tel, 'beginn' => (string)uhr('2027-01-12', '10:00'), 'patient' => MAX, 'handy' => '0171 2345678', 'von_seite' => 'vergeben'];
+$a = $tun($in + ['rueckruf' => '']);
+check($text($a) === 'Bitte die Nummer eintragen, unter der wir anrufen.' && str_contains($a['ort'], '/kalender/vergeben?art=' . $tel) && !preg_match('/Muster|2345678|4711/', $a['ort']), $a['ort']);
+$a = $tun($in + ['rueckruf' => '030 1234567']);
+check(str_starts_with($text($a), 'Termin vergeben.') && !preg_match('/1234567|2345678|Muster/', $a['ort']), $a['ort']);
+$id = Speicher::zahl('SELECT MAX(id) FROM termine');
+$menue = ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(TELEFON))];
+$h = $inhalt(anfrage('/', null, 'kalender', $menue)['html']);
+check(preg_match('~class="primary small mit-icon" data-kal-anrufen="0301234567"~', $h) === 1 && str_contains($h, 'Zuerst fragen, wer am Apparat ist.') && !preg_match('~(href|action|title)="[^"]*1234567~', $h), 'Anrufen mit dem Modul Telefon');
+$h = $inhalt(anfrage('/')['html']);
+check(!str_contains($h, 'data-kal-anrufen') && str_contains($h, '<strong class="kal-nr kal-rufnr" data-kal-p>0301234567</strong>'), 'ohne das Modul Telefon die Nummer als Text');
+$fassung = Termine::eins($k, $id)['fassung'];
+$a = $tun(['aktion' => 'nicht-erreicht', 'id' => $id, 'fassung' => $fassung, 'von_tag' => '2027-01-12'], 'kalender');
+check($a['code'] === 303 && str_contains($a['ort'], 'id=' . $id) && str_contains(anfrage('/')['html'], '1 × nicht erreicht, zuletzt 10:02'), 'Nicht erreicht');
+check(str_contains($text($tun(['aktion' => 'nicht-erreicht', 'id' => $id], 'einstellen')), 'Recht'), 'nur mit dem Recht für den Kalender');
+$h = $inhalt(anfrage('/angaben?id=' . $id)['html']);
+check(str_contains($h, 'name="rueckruf"') && str_contains($h, 'value="0301234567"'), 'Angaben ändern');
+check(str_contains(anfrage('/')['html'], '/kalender/assets/buchung.js?v=') && anfrage('/assets/buchung.css')['code'] === 200, 'eigene Dateien');
 
-// ---- Frage ----
-$q = ['aktion' => 'frage-speichern', 'art' => $blut, 'mehr' => 'absagen', 'frage_an' => '1', 'frage' => 'Haben Sie Brustschmerzen?', 'richtig' => 'ja', 'hinweis' => ''];
-check($text($tun($q)) === 'Bitte nicht nach Beschwerden fragen.', 'nie nach Beschwerden');
-check($text($tun(['frage' => 'Haben wir die Blutabnahme mit Ihnen vereinbart?', 'hinweis' => 'Bitte rufen Sie uns vorher an.'] + $q)) === 'Frage gespeichert.', 'gespeichert');
-$hat($seite($einst), 'Wer „Nein“ antippt, sieht: „Bitte rufen Sie uns vorher an.“ und kann diesen Termin nicht online buchen.', 'Nur Organisatorisches fragen, nie nach Beschwerden oder Krankheiten.');
-$h = $seite('/einstellungen?mehr=frage'); $hat($h, 'Am besten keine Frage: Wer krank ist, soll schnell durchkommen.', 'Frage vor der Buchung'); check(str_contains($h, 'id="frage" open'), 'Zeile beim Akuttermin');
-check(str_ends_with($tun(['art' => 'akut', 'frage' => 'Waren Sie schon einmal bei uns?'] + $q)['ort'], '#frage'), 'zurück zur Zeile'); $tun(['aktion' => 'frage-speichern', 'art' => 'akut']);
+// ==== Mehrere Termine und zweiter Termin danach ====
+$blut = Terminarten::speichern($k, '', ['name' => 'Blutabnahme', 'dauer' => '10', 'aktiv' => '1', 'farbe' => '4', 'symbol' => 'labor', 'hinweis' => '']);
+Terminarten::zeitenSpeichern($k, $blut, array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], '8-10'));
+// Einstellung: rechts „nein“, Satz mit Beispiel, live beim Tippen
+$h = $inhalt(anfrage('/einstellungen?art=' . $blut . '&mehr=zweiter')['html']);
+check(preg_match('~<summary[^>]*>.*?Zweiter Termin danach.*?<span class="muted">nein</span>~s', $h) === 1 && str_contains($h, '<option value="' . $tel . '">Laborbesprechung</option>') && preg_match('~<select name="folge".*?</select>~s', $h, $m) === 1 && !str_contains($m[0], $blut), 'Einstellung, nie auf sich selbst');
+$folge = ['aktion' => 'folge-speichern', 'art' => $blut, 'mehr' => 'zweiter', 'folge' => $tel, 'mindestens' => '3', 'einheit' => 'werktage'];
+check(str_contains($text($tun($folge, 'kalender')), 'Recht'), 'nur mit dem Recht für Einstellungen');
+$probe = anfrage('/zeiten-probe', $folge, 'einstellen', ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]);
+check($probe['code'] === 200 && str_contains((string)json_encode(json_decode($probe['html'], true), JSON_UNESCAPED_UNICODE), 'Laborbesprechung frühestens am <strong>Do 21.01.'), 'Beispiel beim Tippen: ' . $probe['html']);
+$a = $tun($folge);
+check(str_ends_with($a['ort'], '#zweiter') && preg_match('~Zweiter Termin danach.*?<span class="muted">Laborbesprechung</span>~s', anfrage('/einstellungen?art=' . $blut)['html']) === 1, $a['ort']);
+check(str_contains($text($tun(['folge' => $blut] + $folge)), 'Terminart'), 'auf sich selbst');
+// „Termin vergeben“: der übliche Weg offen, alles andere zugeklappt; die Suchfelder gehören zu keinem Formular
+$h = $inhalt(anfrage('/vergeben?art=' . $blut)['html']);
+check(str_contains($h, 'Danach: <strong>Laborbesprechung</strong>, frühestens 3 Werktage später') && str_contains($h, 'data-fest="folge:' . $tel . ':werktage:3"') && preg_match('~<details class="kal-andere kal-mehrere"[^>]*open~', $h) === 0 && !str_contains($h, 'data-da='), 'Weg offen');
+check(preg_match_all('~<(input|select)[^>]*data-kal-(reihe|folge)="[^>]*~', $h, $m) === 6 && !array_filter($m[0], static fn(string $x): bool => !str_contains($x, 'form=""') || str_contains($x, ' name=')), 'die Felder suchen nur: ' . json_encode($m[0]));
+$h = $inhalt(anfrage('/vergeben?art=akut')['html']);
+check(!str_contains($h, 'class="kal-danach"') && str_contains($h, 'Mehrere Termine') && str_contains($h, 'Zweiter Termin danach'), 'ohne Einstellung nur zugeklappt');
+// Vorschläge: nur mit Marke und Recht, schreiben nichts, ohne Patient
+$koerper = ['art' => $blut, 'beginn' => (string)uhr('2027-01-18', '09:00'), 'weg' => 'reihe', 'einheit' => 'wochen', 'abstand' => '1', 'anzahl' => '4'];
+$suche = static fn(array $p, string $rechte = 'kalender'): array => anfrage('/mehrere', $p, $rechte, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]);
+$vor = Speicher::zahl('SELECT COUNT(*) FROM termine');
+$d = json_decode($suche($koerper)['html'], true);
+check(count($d['zeilen']) === 4 && $d['zeilen'][0]['wann'] === 'Mo 18.01.' && $d['sms']['ohne'] === 'Guten Tag, Ihre 4 Termine stehen fest. Der erste ist am Montag, 18. Januar um 09:00 Uhr. Ihre Praxis Dr. Beispiel' && str_contains($d['sms']['mit'], 'Zettel') && Speicher::zahl('SELECT COUNT(*) FROM termine') === $vor, json_encode($d, JSON_UNESCAPED_UNICODE));
+check(isset(json_decode($suche(['anzahl' => '99'] + $koerper)['html'], true)['error']), 'Fehler als Satz');
+check($suche($koerper, 'einstellen')['code'] === 403, 'ohne das Recht für den Kalender');
+check(anfrage('/mehrere', $koerper)['code'] === 403, 'ohne Marke');
+// Vergeben, Anzeige, Menü, Absagen
+$ein = ['aktion' => 'vergeben', 'terminart' => $blut, 'beginn' => $koerper['beginn'], 'patient' => MAX, 'handy' => '0171 2345678', 'von_seite' => 'vergeben', 'mehr' => array_map('strval', array_column($d['zeilen'], 'beginn')), 'mehr_art' => array_fill(0, 4, $blut), 'mehr_weg' => 'reihe:wochen:1:4'];
+$a = $tun(['mehr' => [$koerper['beginn'], '0'], 'kennung' => bin2hex(random_bytes(16))] + $ein);
+check(str_contains($text($a), 'nichts vergeben') && !preg_match('/Muster|2345678|4711/', $a['ort']), $a['ort']);
+$a = $tun($ein + ['kennung' => bin2hex(random_bytes(16))], 'kalender');
+check(str_starts_with($text($a), 'Termine vergeben.') && str_contains($a['ort'], 'tag=2027-01-18') && Speicher::zahl('SELECT COUNT(*) FROM termine') === $vor + 4, $text($a));
+$h = $inhalt(anfrage('/?tag=2027-01-18')['html']);
+check(str_contains($h, '1 von 4') && str_contains($h, 'Alle 4 Termine zeigen') && preg_match('~name="ab_hier" value="0" checked~', $h) === 1 && str_contains($h, 'ab hier alle 4'), 'Tagesliste');
+$id = Speicher::zahl('SELECT id FROM termine WHERE verbund_nr = 3 ORDER BY id DESC LIMIT 1');
+check(str_contains($text($tun(['aktion' => 'absagen', 'id' => $id, 'ab_hier' => '1'], 'einstellen')), 'Recht'), 'nur mit dem Recht für den Kalender');
+check(str_starts_with($text($tun(['aktion' => 'absagen', 'id' => $id, 'ab_hier' => '1'], 'kalender')), 'Termine abgesagt.') && Speicher::zahl("SELECT COUNT(*) FROM termine WHERE verbund > 0 AND stand = 'gebucht'") === 2, 'ab hier');
+// Nach einem Fehler steht die Liste in der Adresse, nur mit festen Formen
+$h = anfrage('/vergeben?art=' . $blut . '&mehr=1,2&mehr_art=' . $blut . ',' . $blut . '&mehr_weg=reihe:wochen:1:2')['html'];
+check(str_contains($h, 'data-da="1,2"') && str_contains($h, 'data-da-weg="reihe:wochen:1:2"') && !str_contains(anfrage('/vergeben?art=' . $blut . '&mehr=1,%22x&mehr_art=a')['html'], 'data-da='), 'Liste nach einem Fehler');
 
-// ---- „Patient wählt selbst“ ----
-$hat($seite($vergeben), '„Patient wählt selbst“ geht gerade nicht.');                                       // noch kein Kontakt zur Homepage
-Speicher::zuruecksetzen(); Online::schritt($k); $takt();
-$h = $seite($vergeben);
-$hat($h, 'Patient wählt selbst', 'Guten Tag, bitte wählen Sie bis zum 26. Januar Ihren Termin: https://www.example.org/?pb#… Ihre Praxis Dr. Beispiel', 'Der Link gilt bis Di 26.01. und nur für einen Termin. Dafür sind gerade 48 Zeiten frei.', 'Eilt es, bitte selbst einen Termin vergeben oder anrufen.', 'in 2 Wochen');
-check(substr_count($h, 'name="ab_tage"') === 1 && !str_contains($h, 'in 4 Wochen</option>') && preg_match('/value="link-schicken" formnovalidate/', $h) === 1, 'Frühestens: nur, was in den Zeitraum passt');
-$p = ['aktion' => 'link-schicken', 'terminart' => $blut, 'von_seite' => 'vergeben', 'patient' => MAX, 'handy' => '0151 23456789', 'kennung' => bin2hex(random_bytes(16)), 'ab_tage' => '0'];
-$pruef = static fn(array $wer): array => (array)json_decode(anfrage('/patient', ['praxisherz-csrf' => CSRF, 'patient' => $wer, 'art' => $blut, 'handy' => ''])['html'], true);
-check($pruef(MAX)['link'] === '', 'noch keiner unterwegs');
-$a = $tun(['handy' => ''] + $p); check(str_contains($text($a), 'Keine Handynummer') && str_ends_with($a['ort'], '#selbst') && str_contains($a['ort'], "/vergeben?art=$blut"), $a['ort']);
-$a = $tun($p); check($text($a) === 'Terminlink wird gleich verschickt.' && str_starts_with($a['ort'], '/kalender/?'), $a['ort']);
-$h = $seite((string)substr($a['ort'], 9)); $hat($h, 'Terminlink wird gleich verschickt', 'Rückgängig', '1 Terminlink unterwegs'); check(substr_count($h, 'Terminlink wird gleich verschickt') === 1, 'die Meldung steht einmal da');
-check($pruef(MAX)['link'] === 'Di 26.01.' && $pruef(['nummer' => '4712', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburtsdatum' => '1980-05-02'])['link'] === '', 'schon unterwegs');
-check(str_contains($text($tun(['kennung' => bin2hex(random_bytes(16))] + $p)), 'Ein Link ist schon unterwegs, gültig bis Di 26.01.'), 'nicht zweimal');
-// Rückgängig auf der Seite
-Speicher::zuruecksetzen(); $r = (int)Speicher::zahl("SELECT id FROM rueck WHERE login = 'carla'");
-check($text($tun(['aktion' => 'zurueck', 'id' => $r])) === 'Zurückgenommen. Es ging keine SMS hinaus.' || str_contains($text($tun(['aktion' => 'rueckgaengig', 'id' => $r])), 'Zurückgenommen'), 'Rückgängig');
-Speicher::zuruecksetzen(); check(Speicher::zahl("SELECT COUNT(*) FROM terminlinks WHERE stand = 'zurueck'") === 1, 'zurückgenommen');
-
-// ---- Seite „Terminlinks“ und „Bitte klären“ ----
-$tun(['kennung' => bin2hex(random_bytes(16))] + $p); Speicher::zuruecksetzen(); $id = Speicher::zahl('SELECT MAX(id) FROM terminlinks');
-$h = $seite('/links'); $hat($h, 'Unterwegs', 'Max Mustermann', 'Blutabnahme', 'geschickt am Di 12.01., 10:02 Uhr von Carla Muster', 'gilt bis Di 26.01.', 'Zurückziehen', 'Beendet', 'zurückgezogen');
-check(str_contains($h, 'data-kal-p') && !str_contains($h, '+49151'), 'der Name lässt sich ausblenden, keine Nummer');
-$a = $tun(['aktion' => 'link-zurueckziehen', 'id' => $id, 'seite' => 'links']); check(str_starts_with($text($a), 'Terminlink zurückgezogen.') && str_starts_with($a['ort'], '/kalender/links'), $a['ort']);
-Speicher::zuruecksetzen(); Speicher::tun("UPDATE terminlinks SET stand = 'abgelaufen' WHERE id = ?", [$id]);
-$h = $seite('/'); $hat($h, 'Bitte klären', 'Max Mustermann', 'hat den Terminlink nicht benutzt (Blutabnahme, geschickt am Di 12.01. von Carla Muster).', 'Termin vergeben', 'Noch einmal schicken', 'Erledigt'); $ohne($h, 'Am Telefon nie bestätigen');
-$hat(anfrage('/hinweise')['html'], '1 Terminlink nicht benutzt');
-$a = $tun(['aktion' => 'link-termin', 'id' => $id]); check(preg_match('#^/kalender/vergeben\?art=' . $blut . '&vorgang=[0-9a-f]{32}$#D', $a['ort']) === 1, 'ohne Angaben in der Adresse: ' . $a['ort']);
-$h = $seite(substr($a['ort'], 9)); $hat($h, 'Mustermann'); check(str_contains($h, 'data-fest='), 'Patient steht fest');
-$a = $tun(['aktion' => 'link-nochmal', 'id' => $id]); check($text($a) === 'Terminlink wird gleich verschickt.', $text($a)); $ohne($seite('/'), 'nicht benutzt');
-Speicher::zuruecksetzen(); $id = Speicher::zahl('SELECT MAX(id) FROM terminlinks'); Speicher::tun("UPDATE terminlinks SET stand = 'fehler', meldung = 'Die Homepage antwortet nicht. Es ging keine SMS hinaus.' WHERE id = ?", [$id]);
-$hat($seite('/'), 'Der Terminlink für', 'kam nicht an (Blutabnahme, Di 12.01. von Carla Muster). Die Homepage antwortet nicht. Es ging keine SMS hinaus.');
-$tun(['aktion' => 'link-erledigt', 'id' => $id]); $ohne($seite('/'), 'kam nicht an');
-
-// ---- „Warum nicht online?“ an der freien Zeit ----
-$h = $seite('/?tag=2027-01-14'); $hat($h, 'nur mit Terminlink', "art=$blut&amp;mehr=absagen#absagen");
-$hat($seite('/woche?tag=2027-01-14'), 'Diese Zeit steht nicht auf der Homepage. Wählen kann sie nur, wer von Ihnen einen Terminlink bekommt.');
-
-// ---- Anliegen im Telefon: die Wege über POST /kalender/anliegen ----
-$h = anfrage('/anliegen', [], 'kalender'); check(str_contains($h['html'], 'Sitzung abgelaufen'), 'nur mit Marke');
-
-// ---- Fremdes in den Feldern steht nie als HTML da ----
-$tun(['frage' => 'Alles <b>gut</b>?', 'hinweis' => '"><script>x</script>'] + $q); $ohne($seite($einst), '<b>gut', '<script>x');
-echo "Kalender: Seiten für weitere Terminarten online, Frage und Terminlink in Ordnung.\n";
+echo "Kalender: Seiten zu Telefontermin und mehreren Terminen in Ordnung.\n";

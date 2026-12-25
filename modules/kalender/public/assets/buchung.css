@@ -23,3 +23,28 @@
   .kal-klaeren li[id^="l"] .kal-knoepfe { justify-content: flex-start; }
   main .kal-vorschlaege.vg-chips { overflow: visible; } main .kal-vorschlaege .vg-chip { white-space: normal; }
 }
+/* Kalender: Telefontermin und mehrere Termine. Farben und Größen aus den festen Stufen der Basis. */
+/* Telefontermin */
+.kal-ab { display: block; font-size: 12px; font-weight: 400; line-height: 1; color: #4f635e; } .kal-wblock .kal-ab, .kal-wt .kal-ab, .kal-liste.kurz .kal-ab { display: inline; font-size: 13px; }
+.kal-tel svg { width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; color: #315f53; }
+.kal-rufnr { font-size: 18px; white-space: nowrap; margin-right: 6px; }
+.kal-knoepfe:has(> .kal-apparat:not([hidden])) { flex-wrap: wrap; } .kal-apparat { flex-basis: 100%; text-align: right; font-size: 14px; color: #203c43; } .kal-apparat[hidden] { display: none; } .kal-apparat > span { font-weight: 650; }
+.kal-anrufwahl { margin: 16px 0 0; } .kal-anrufwahl > label.check { margin: 0; } .kal-anrufwahl .kal-nur-an, .kal-anrufwahl .kal-nur-aus { padding-left: 28px; } .kal-anrufwahl p { margin: 8px 0; font-size: 14px; } .kal-anrufwahl p.kal-warn { padding: 9px 12px; border-radius: 10px; background: #fff0ca; color: #6b4d00; }
+.kal-anrufwahl small.muted { display: block; margin-top: 6px; font-size: 13px; }
+.kal-anrufwahl:not(:has([data-kal-anruf]:checked)) .kal-nur-an, .kal-anrufwahl:has([data-kal-anruf]:checked) .kal-nur-aus { display: none; }
+@media screen { html.kal-ohne-namen label:has(> [data-kal-rueckruf]) { display: none !important; } }
+@media (max-width: 900px) { .kal-apparat { text-align: left; } .kal-z:has(.kal-rufnr) .kal-knoepfe, .kal-z:has([data-kal-anrufen]) .kal-knoepfe { flex-wrap: wrap; justify-content: flex-start; } }
+/* Mehrere Termine */
+.kal-danach { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0 0; padding: 10px 14px; border-radius: 10px; background: #f1f5f4; font-size: 14px; } .kal-danach[hidden], .kal-mehrere[hidden], .kal-reihe[hidden] { display: none; } .kal-danach > span { flex: 1 1 220px; } .kal-danach svg { width: 18px; height: 18px; color: #315f53; }
+.kal-mehrere > .kal-andere-innen { max-width: none; } .kal-weg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; } .kal-weg + .kal-weg { margin-top: 14px; padding-top: 14px; border-top: 1px solid #dce5e2; } .kal-weg h3 { flex-basis: 100%; margin: 0; font-size: 14px; } .kal-weg select, .kal-einst .kal-luft-zahl select { width: auto; margin: 0; } .kal-weg > button { margin: 0; } .kal-weg label.kal-luft-zahl { flex-wrap: nowrap; max-width: none; } .kal-weg .kal-luft-zahl input[type="number"] { width: 68px; min-width: 0; margin: 0; }
+.kal-einst:has([data-kal-folge] option[value=""]:checked) .kal-nur-folge { display: none; } .kal-nur-folge { margin: 0 0 16px; } .kal-nur-folge > small { display: block; margin-top: 6px; }
+.kal-reihe { margin-top: 14px; padding: 14px 16px; border: 1px solid #a3d0c2; border-radius: 12px; background: #fbfcfb; } .kal-reihe[aria-busy] { opacity: .6; } .kal-reihe h3 { margin: 0 0 6px; font-size: 16px; } .kal-reihe > p { margin: 0; }
+ol.kal-reihenliste { margin: 0; padding: 0; list-style: none; counter-reset: reihe; } .kal-reihenliste > li { counter-increment: reihe; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 8px 0; border-top: 1px solid #dce5e2; } .kal-reihenliste > li:first-child { border-top: 0; }
+.kal-reihenliste > li::before { content: counter(reihe); min-width: 18px; color: #5c6e69; font-variant-numeric: tabular-nums; } .kal-reihenliste > li > div:first-of-type { flex: 1 1 200px; min-width: 0; } .kal-reihenliste strong { font-variant-numeric: tabular-nums; } .kal-reihenliste li.fehlt > div:first-of-type > strong { color: #b42318; }
+.kal-reihenknoepfe { display: flex; gap: 16px; } .kal-reihenknoepfe button.link { margin: 0; min-height: 28px; font-size: 14px; }
+.kal-umliegend { flex-basis: 100%; margin: 6px 0 4px 32px; } .kal-umtag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; } .kal-umtag > strong { min-width: 76px; font-size: 14px; } .kal-umtag button.vg-chip { margin: 0; padding: 5px 12px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; } .kal-umtag button[hidden] { display: none; } .kal-umtag button.link { margin: 0; min-height: 0; font-size: 13px; } .kal-fazit [data-kal-dazu-zahl] { display: block; }
+.kal-reihe > p.kal-reihenfuss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 8px; } .kal-reihenfuss button { margin: 0 0 0 auto; }
+.kal-alle > summary { padding: 8px 10px; border-radius: 8px; color: #203c43; font-size: 14px; font-weight: 600; list-style: none; cursor: pointer; } .kal-alle > summary:hover { background: #eef4f1; } .kal-alle > summary::-webkit-details-marker { display: none; } .kal-alle ol { margin: 0; padding: 0 10px 8px 34px; font-size: 14px; } .kal-alle li { padding: 2px 0; } :is(.kal-z) .plus-menue-liste .kal-alle li a { display: inline; padding: 0; }
+.kal-abhier { padding: 8px 10px 0; }
+@media (max-width: 760px) { .kal-reihenliste > li > div:first-of-type { flex-basis: calc(100% - 40px); } .kal-reihenknoepfe { flex-basis: 100%; padding-left: 32px; gap: 24px; } .kal-reihenknoepfe button.link { min-height: 40px; } .kal-umliegend { margin-left: 0; } .kal-umtag > strong { flex-basis: 100%; } .kal-umtag button.vg-chip { padding: 9px 12px; } .kal-umtag button.link { min-height: 40px; } .kal-danach > button { width: auto; } }
+.kal-los[data-mehrere] small:not(:empty)::before { content: "ab "; }

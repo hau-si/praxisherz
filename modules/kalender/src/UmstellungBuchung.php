@@ -10,7 +10,7 @@ final class UmstellungBuchung {
     public static function tun(\PDO $pdo): void {
         // terminarten.anruf = die Praxis ruft an (Anruf). online_weg = wer online buchen kann, zählt nur mit online = 1: alle | link (nur mit Terminlink). online_name = Name auf der Homepage, '' = Name der
         // Terminart (OnlineArten). frage = eine Frage vor dem Buchen, frage_richtig = Antwort, mit der es weitergeht, frage_hinweis = Satz bei der anderen (Frage).
-        // termine.versuche, versuch_zeit = Telefontermin nicht erreicht: wie oft, zuletzt wann. verbund.art = folge (zweiter Termin danach) | reihe (mehrere auf einmal, Mehrere).
+        // termine.versuche, versuch_zeit = Telefontermin nicht erreicht: wie oft, zuletzt wann. verbund.art = folge (zweiter Termin danach) | reihe (mehrere auf einmal, Mehrere); sms, absage = Nummer der einen Nachricht für alle.
         // terminlinks = „Patient wählt selbst“ (Terminlink); daten verschlüsselt, der Code steht nur als Prüfwert da. Je Anliegen und je Patient mit Terminart höchstens ein wartender oder offener.
         // rueck.link = „Rückgängig“ gilt diesem Terminlink. nachrichten.weg = SMS oder E-Mail, takt = wer die Zeile verschickt (Nachricht::online oder Absage), link = Terminlink darin; je 0 oder die Vorgabe = wie bisher.
         $pdo->exec("ALTER TABLE terminarten ADD COLUMN anruf INT NOT NULL DEFAULT 0;
@@ -22,6 +22,8 @@ final class UmstellungBuchung {
             ALTER TABLE termine ADD COLUMN versuche INT NOT NULL DEFAULT 0;
             ALTER TABLE termine ADD COLUMN versuch_zeit INT NOT NULL DEFAULT 0;
             ALTER TABLE verbund ADD COLUMN art TEXT NOT NULL DEFAULT 'folge' CHECK(art IN ('folge','reihe'));
+            ALTER TABLE verbund ADD COLUMN sms INT NOT NULL DEFAULT 0;
+            ALTER TABLE verbund ADD COLUMN absage INT NOT NULL DEFAULT 0;
             CREATE INDEX termine_verbund ON termine(verbund) WHERE verbund IS NOT NULL;
             CREATE TABLE terminlinks(id INTEGER PRIMARY KEY AUTOINCREMENT, kennung TEXT NOT NULL UNIQUE, code_hash TEXT NOT NULL UNIQUE, terminart TEXT NOT NULL REFERENCES terminarten(kennung),
                 person INT NOT NULL REFERENCES personen(id), daten TEXT NOT NULL, quelle TEXT NOT NULL CHECK(quelle IN ('team','anliegen','recall','absage')), vorgang TEXT NOT NULL DEFAULT '', fuer TEXT NOT NULL DEFAULT '',

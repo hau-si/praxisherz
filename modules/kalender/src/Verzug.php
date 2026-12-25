@@ -47,13 +47,13 @@ final class Verzug {
         return $v ? $v['minuten'] . '.' . $v['seit'] . '.' . implode(',', array_map('strval', (array)Speicher::zeile('SELECT COUNT(*) AS n, COALESCE(MAX(i.zeit), 0) AS z, COALESCE(SUM(n.stand = \'fehler\'), 0) AS f FROM verzug_info i LEFT JOIN nachrichten n ON n.id = i.nachricht'))) : (self::an() ? '' : 'aus');
     }
 
-    /** Kommt heute noch jemand? */
-    public static function kommtNoch(): bool { return Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = ? AND stand IN ('gebucht', 'vorgemerkt') AND beginn > CAST(? AS INTEGER)", [Zeit::heute(), Zeit::jetzt()]) > 0; }
+    /** Kommt heute noch jemand in die Praxis? Wer angerufen wird, wartet zu Hause; dafür heißt es „ab“. */
+    public static function kommtNoch(): bool { return Speicher::zahl("SELECT COUNT(*) FROM termine t JOIN terminarten a ON a.kennung = t.terminart WHERE t.tag = ? AND t.stand IN ('gebucht', 'vorgemerkt') AND a.anruf = 0 AND t.beginn > CAST(? AS INTEGER)", [Zeit::heute(), Zeit::jetzt()]) > 0; }
 
     // ---- Wer erfährt es wie -----------------------------------------------------------------------------------------
 
     /**
-     * Termine von heute, die noch kommen (nicht „ist da“, abgesagt oder vorbei).
+     * Termine von heute, die noch kommen (nicht „ist da“, abgesagt oder vorbei), ohne Telefontermine.
      * @return array{sms:list<array<string,mixed>>, anrufen:list<array{termin:array<string,mixed>, grund:string}>, informiert:list<int>}
      */
     public static function lage(\PraxisherzModul $k): array {
@@ -63,7 +63,7 @@ final class Verzug {
         Nachricht::abgleichen($k);
         $geht = $k->nachrichtenBereit()['sms'];
         foreach (Termine::amTag($k, Zeit::heute()) as $t) {
-            if (!in_array($t['stand'], ['gebucht', 'vorgemerkt'], true) || $t['beginn'] <= Zeit::jetzt()) continue;
+            if (!in_array($t['stand'], ['gebucht', 'vorgemerkt'], true) || $t['beginn'] <= Zeit::jetzt() || Anruf::istAnruf($t)) continue;
             $da = self::informiert($t['id'], $v);
             if ($da === 'ja') { $o['informiert'][] = $t['id']; continue; }
             $grund = $da !== '' ? $da : ($geht ? self::ohneSms($k, $t) : 'SMS ist nicht eingerichtet');

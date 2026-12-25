@@ -269,6 +269,7 @@ final class Termine {
         $nach = self::anlegen($k, $buchung, $art, $tag, ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => 0, 'ressourcen' => [], 'reserve' => (int)($z['fenster'] ?? 0) < 0], (int)$alt['person'], (string)$alt['quelle'], $daten, self::anliegenVon($id), $id, (int)$alt['fassung'] + 1);
         Speicher::tun('UPDATE termine SET sicher = ?, geaendert = ? WHERE id = ?', [(int)$alt['sicher'], (int)$alt['geaendert'] + ($neu ? 0 : 1), $nach]);
         self::nachziehen($alt, $nach, $tag);
+        if ($alt['verbund'] !== null && Mehrere::hinweise($nach)) Klaeren::melden('abstand', $nach);
         Nachricht::anhalten($k, $id);
         if ($doppelt) Klaeren::melden('doppelt', $nach);
         if (!self::ausAngebot($nach, $art, $z, $beginn, $ende)) Klaeren::melden('platz', $nach);
@@ -442,15 +443,16 @@ final class Termine {
             $t = Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$id]);
             if (!$t) throw new \InvalidArgumentException('Diesen Termin gibt es nicht mehr.');
             if ($t['stand'] === $neu) return;                                                        // zwei klicken dasselbe
-            if (!in_array($neu, self::WEGE[$t['stand']] ?? [], true)) throw new \InvalidArgumentException('Das geht nicht: Der Termin ist ' . self::STAENDE[$t['stand']] . '.');
+            $anruf = Anruf::istAnruf((array)Terminarten::eine((string)$t['terminart']));
+            if (!in_array($neu, self::WEGE[$t['stand']] ?? [], true)) throw new \InvalidArgumentException('Das geht nicht: Der Termin ist ' . ($anruf ? Anruf::stand((string)$t['stand']) : self::STAENDE[$t['stand']]) . '.');
             if ($t['tag'] > Zeit::heute()) throw new \InvalidArgumentException('Der Termin ist erst am ' . Zeit::datum((string)$t['tag']));
-            if ($neu === 'nicht_erschienen' && (int)$t['beginn'] > Zeit::jetzt()) throw new \InvalidArgumentException('„Nicht erschienen“ geht erst nach der Uhrzeit des Termins.');
+            if ($neu === 'nicht_erschienen' && (int)$t['beginn'] > Zeit::jetzt()) throw new \InvalidArgumentException('„' . ($anruf ? 'Nicht erreicht' : 'Nicht erschienen') . '“ geht erst nach der Uhrzeit des Termins.');
             $daten = self::auf($k, (string)$t['daten']);
             if ($neu === 'gebucht' || $neu === 'nicht_erschienen') unset($daten['da'], $daten['fertig']);
             if ($neu === 'da') { $daten['da'] ??= Zeit::jetzt(); unset($daten['fertig']); }
             if ($neu === 'fertig') $daten['fertig'] = Zeit::jetzt();
             Speicher::tun('UPDATE termine SET stand = ?, daten = ?, fassung = fassung + 1 WHERE id = ?', [$neu, self::zu($k, $daten), $id]);
-            Speicher::verlauf($k, $id, (int)$t['person'], self::STAENDE[$neu], $wer);
+            Speicher::verlauf($k, $id, (int)$t['person'], $anruf ? Anruf::stand($neu) : self::STAENDE[$neu], $wer);
             if ($neu === 'nicht_erschienen') Zaehler::eintragen($t, 'nicht_erschienen'); else Zaehler::weg((string)$t['kennung'], 'nicht_erschienen');
         });
     }
@@ -476,7 +478,7 @@ final class Termine {
             Speicher::tun('DELETE FROM termin_anliegen WHERE termin = ?', [$id]);
             foreach ($a['anliegen'] as $x) Speicher::tun('INSERT INTO termin_anliegen(termin, anliegen) VALUES(?, ?)', [$id, $x]);
             Speicher::verlauf($k, $id, (int)$t['person'], 'Angaben geändert', $wer);
-            return ($daten['handy'] ?? '') !== ($alt['handy'] ?? '') && Nachricht::anhalten($k, $id) ? ['Die SMS an die alte Nummer wurde noch angehalten. Bitte neu schicken.'] : [];
+            return ($daten['handy'] ?? '') !== ($alt['handy'] ?? '') && Nachricht::anhalten($k, $id, true) ? ['Die SMS an die alte Nummer wurde noch angehalten. Bitte neu schicken.'] : [];
         });
     }
 

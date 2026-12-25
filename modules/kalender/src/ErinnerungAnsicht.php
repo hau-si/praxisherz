@@ -34,7 +34,7 @@ final class ErinnerungAnsicht extends Ansicht {
         $folge = $dringend ? (count($arten) === 1 ? 'Bisher gibt es nur die Terminart „' . self::h((string)$arten[array_key_first($arten)]['name']) . '“. Für sie' : 'Bisher gibt es nur dringende Termine. Für sie') . ' lohnt sich eine Erinnerung meist nicht.' : self::folge($zahlen, array_column($mit, 'kennung'), Erinnerung::wahl());
         $a = reset($mit) ?: (reset($arten) ?: ['name' => 'Termin', 'kennung' => '']);
         $weg = $k->nachrichtenBereit()['sms'] ? 'sms' : 'mail';
-        $text = Erinnerung::text($k, ['tag' => Zeit::plus(Zeit::heute(), 1), 'uhr' => '10:30', 'terminart' => (string)$a['kennung'], 'art_name' => (string)$a['name'], 'patient' => ['nachname' => 'Mustermann', 'vorname' => 'Max']], $weg);
+        $text = Erinnerung::text($k, ['tag' => Zeit::plus(Zeit::heute(), 1), 'uhr' => '10:30', 'terminart' => (string)$a['kennung'], 'art_name' => (string)$a['name'], 'anruf' => !empty($a['anruf']), 'patient' => ['nachname' => 'Mustermann', 'vorname' => 'Max']], $weg);
         $n = mb_strlen($text);
         return self::form('erinnerung-speichern', [], $titel . $haken . $fehlt . '<div class="kal-erinnern-mehr"><fieldset><legend>Wann?</legend><div class="kal-erinnern-wann"><div class="vg-chips">' . $tage . '</div><label>ab <select name="uhr" aria-label="Uhrzeit">' . $uhren . '</select> Uhr</label></div></fieldset>'
             . '<fieldset><legend>Wie?</legend><div class="vg-chips">' . $wege . '</div></fieldset><fieldset><legend>Bei diesen Terminarten</legend>' . $liste . '</fieldset>'
