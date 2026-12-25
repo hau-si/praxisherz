@@ -1,4 +1,5 @@
 """scripts/hilfe-seite.py: WordPress-Blöcke und Textfassung aus core/hilfe/*.md."""
+import importlib.util
 import pathlib
 import re
 import subprocess
@@ -36,6 +37,14 @@ class HilfeSeite(unittest.TestCase):
         for bild in re.findall(r'src="https://www\.example\.org/b/([^"]+)"', self.html):
             self.assertTrue((self.ziel / 'bilder' / bild).is_file(), bild)
         self.assertEqual(len(re.findall('<img ', self.html)), len(list((self.ziel / 'bilder').iterdir())))
+
+    def test_verweise_zwischen_hilfeseiten(self):
+        spec = importlib.util.spec_from_file_location('hilfe_seite', WURZEL / 'scripts/hilfe-seite.py')
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        teile = [['link', 'Drucker', '/hilfe/drucker#zuordnen'], ['link', 'PCs', '/hilfe/arbeitsplatz#paket'], ['link', 'Server', '/verwaltung/server']]
+        self.assertEqual(m.Wordpress({}, 'b').inline(teile), '<strong>Drucker</strong><strong>PCs</strong><strong>Server</strong>')
+        self.assertEqual(m.Wordpress({}, 'b', '/hilfe/').inline(teile), '<a href="/hilfe/drucker/#zuordnen">Drucker</a><strong>PCs</strong><strong>Server</strong>')
 
     def test_text_ohne_auszeichnung(self):
         self.assertIn('Schritt A1: Datei herunterladen', self.text)

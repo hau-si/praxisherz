@@ -332,7 +332,10 @@ final class Web {
 
     // ---- Hilfe (/hilfe, /hilfe/<name>; Dateien core/hilfe/*.md) – für jede angemeldete Person ------------------------
 
-    private function hilfe(): HilfeSeite { return new HilfeSeite((int)$this->session['user_admin'] === 1, $this->users->basisRechte((int)$this->session['user_id'])); }
+    private function hilfe(): HilfeSeite {
+        $pfade = array_map(fn($id) => $this->modules->webPath((string)$id), array_keys($this->users->access((int)$this->session['user_id'])));
+        return new HilfeSeite((int)$this->session['user_admin'] === 1, $this->users->basisRechte((int)$this->session['user_id']), array_values(array_filter($pfade)));
+    }
 
     private function hilfeUebersicht(string $suche): Response {
         return Response::html(V::page('Hilfe', $this->hilfe()->uebersicht($suche), $this->nav(), $this->config->practice));
@@ -6772,7 +6775,7 @@ final class Web {
             'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']) || ($this->req !== null && $this->kartenBrowser($this->req)), 'ton' => $this->tonAn((int)$this->session['user_id']),
             'basis' => $this->users->basisRechte((int)$this->session['user_id']), 'recall' => $this->darfRecall() ? (int)$this->db->setting('recall.zahl') : 0, 'hausbesuche' => $this->darfHausbesuche() ? Hausbesuche::stand($this->db)['heute'] : 0,
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
-            'notruf' => $this->notrufRahmen($this->req, (string)$this->session['csrf']), 'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
+            'notruf' => $this->notrufRahmen($this->req, (string)$this->session['csrf']), 'pfad' => $this->req?->path ?? '', 'frage' => http_build_query($this->req?->query ?? []), 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
     }
 
     private function issuer(): string { return $this->config->practice !== '' ? 'Praxisherz ' . $this->config->practice : 'Praxisherz'; }

@@ -613,6 +613,11 @@ final class View {
         $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>' . (($extra['unter'] ?? '') !== '' ? '<p class="seiten-unter">' . self::h((string)$extra['unter']) . '</p>' : '');
         $inner = !empty($extra['roh']) ? $body : ($werkzeuge !== '' ? '<header class="seitenkopf"><div>' . $titel . '</div><nav class="start-tools" aria-label="' . self::h($title) . '">' . $werkzeuge . '</nav></header>'
             : ($nav !== null && $path !== '/' ? '<header class="seitenkopf"><div>' . $titel . '</div></header>' : $titel)) . self::cards($body);
+        // „?“ neben dem Titel jeder Seite, auch der Module: öffnet die passende Hilfe in einem neuen Tab, damit nichts Eingetipptes verloren geht.
+        if (!preg_match('#^/hilfe(/(?!arbeitsplatz$)|$)#D', $path)) {
+            $inner = (string)preg_replace('#</h1>#', '</h1><a class="hilfe-knopf seiten-hilfe" href="' . self::h(Hilfe::zurSeite($path . '?' . ($nav['frage'] ?? (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_QUERY)))) . '" target="_blank" rel="noopener" title="Hilfe zu dieser Seite (neuer Tab)" aria-label="Hilfe zu dieser Seite">'
+                . self::icon('hilfe') . '</a>', $inner, 1);
+        }
         $klasse = !empty($extra['roh']) ? ' class="modul"' : ($werkzeuge !== '' || !empty($extra['breit']) ? ' class="breit"' : '');
         // Mobile Ansicht (Entwurf B „Leiste unten“, Wahl des Nutzers 29.11.2026): Start, die ersten drei Anwendungen und „Mehr“. core.js setzt die
         // Reihenfolge und die Zähler aus der Seitenleiste; „Mehr“ zeigt die Seitenleiste als ganze Seite. Am PC ist die Leiste unsichtbar (core.css).

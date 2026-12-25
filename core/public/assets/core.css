@@ -2292,6 +2292,9 @@ p.kl-fuss.kl-fuss.kl-fuss { display: flex; flex-wrap: wrap; gap: 8px; margin: 12
 /* Hilfe (/hilfe, Dateien core/hilfe/*.md): Inhaltsleiste links, Karten mit nummerierten Schritten rechts */
 /* „Hilfe“ und „Tastatur (F1)“ in einer Zeile: Die Einrichtung muss ohne Rollen in die Leiste passen (tests/browser/leiste.test.js) */
 .side-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; } .side-foot a.wechsel { flex: 1 0 100%; } .side-foot .tasten-knopf { margin-top: 0; }
+/* „?“ neben dem Titel jeder Seite: öffnet die passende Hilfe */
+main h1:has(+ .seiten-hilfe) { display: inline-block; } @media (max-width: 760px) { main h1:has(+ .seiten-hilfe) { max-width: calc(100% - 38px); } }
+a.hilfe-knopf.seiten-hilfe { position: relative; top: -5px; width: 28px; height: 28px; margin: -6px 0 -6px 8px; text-decoration: none; } .seiten-hilfe svg { width: 18px; height: 18px; } @media print { .seiten-hilfe { display: none; } }
 .side-foot a.hilfe-link { display: flex; align-items: center; gap: 8px; padding: 0; color: var(--gruen-9); font-size: 14px; font-weight: 600; text-decoration: none; }
 .side-foot a.hilfe-link:hover, .side-foot a.hilfe-link[aria-current] { color: var(--teal); text-decoration: underline; }
 .side-foot a.hilfe-link .ico { width: 18px; height: 18px; }
@@ -2299,8 +2302,9 @@ p.kl-fuss.kl-fuss.kl-fuss { display: flex; flex-wrap: wrap; gap: 8px; margin: 12
 .hilfe-verweis { display: flex; align-items: center; gap: 8px; } .hilfe-verweis .ico { flex: none; width: 18px; height: 18px; }
 .hilfe-suche form { display: flex; align-items: flex-end; gap: 10px; } .hilfe-suche .hilfe-feld { flex: 1; margin: 0; } .hilfe-suche input { margin-bottom: 0; }
 .hilfe-themen { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.hilfe-themen a { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; color: inherit; text-decoration: none; }
-.hilfe-themen a:hover { border-color: var(--teal); background: var(--soft); }
+.hilfe-thema { padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.hilfe-thema > a { display: flex; gap: 12px; color: inherit; text-decoration: none; } .hilfe-thema > a:hover strong { color: var(--teal); text-decoration: underline; }
+.hilfe-thema ul { margin: 6px 0 0 36px; padding: 0; list-style: none; } .hilfe-thema li a { display: block; padding: 5px 0; }
 .hilfe-themen .ico { flex: none; width: 24px; height: 24px; color: var(--teal); } .hilfe-themen small { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; line-height: 1.4; }
 .hilfe-stellen { margin: 0; padding-left: 20px; } .hilfe-stellen li { margin: 4px 0; }
 .hilfe-seite { display: grid; grid-template-columns: 240px minmax(0, 860px); gap: 20px; align-items: start; }

@@ -6,6 +6,8 @@ reihe: 10
 suche: installation installieren einrichten aufsetzen server neu nas synology virtuelle maschine vm hyper-v windows usb stick rufus lizenzschlüssel zertifikat warnung erste einrichtung anleitung
 programm: /verwaltung/assistent
 symbol: herunter
+seiten: /verwaltung/einrichtung#fertig /verwaltung/praxis#assistent /verwaltung/server#teil-3 /verwaltung/sicherheit?bereich=firewall#firewall /verwaltung/t2med#teil-5 /verwaltung/lizenz#lizenzschluessel-eintragen /verwaltung/updates#neueste-version-holen /verwaltung/module#module
+aufgaben: nein
 stand: 24.12.2026
 ---
 Diese Anleitung führt Sie vom Herunterladen bis zum ersten Arbeitstag. Sie brauchen kein Technikwissen. Gehen Sie die Teile der Reihe nach durch und haken Sie auf dem Ausdruck ab, was fertig ist. Läuft Praxisherz bei Ihnen schon, steigen Sie bei [Teil 2](#teil-2) ein.

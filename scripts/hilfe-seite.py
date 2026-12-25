@@ -1,6 +1,6 @@
 """Hilfeseiten für die Internetseite und für KI-Agenten aus derselben Datei wie im Programm (core/hilfe/<name>.md).
 
-Aufruf: python3 scripts/hilfe-seite.py <Zielordner> [Name …] [--bilder https://www.example.org/hilfe/bilder]
+Aufruf: python3 scripts/hilfe-seite.py <Zielordner> [Name …] [--bilder https://www.example.org/hilfe/bilder] [--hilfe https://www.example.org/hilfe]
 Schreibt je Seite <name>.html (WordPress-Blöcke, im Editor unter „Code-Editor“ einfügen) und <name>.txt (reiner Text), dazu die Bilder nach <Zielordner>/bilder.
 Gelesen wird mit Hilfe::seite() der Basis, es gibt also nur eine Auslegung der Auszeichnung. Das Skript veröffentlicht nichts.
 """
@@ -24,8 +24,8 @@ def lesen():
 class Wordpress:
     """Blockbaum → HTML mit den Kommentaren des Blockeditors."""
 
-    def __init__(self, kasten, bilder):
-        self.kasten, self.bilder = kasten, bilder.rstrip('/')
+    def __init__(self, kasten, bilder, hilfe=''):
+        self.kasten, self.bilder, self.hilfe = kasten, bilder.rstrip('/'), hilfe.rstrip('/')    # hilfe: Adresse der Hilfeseiten im Internet, '' = ohne Verweise untereinander
 
     def inline(self, teile):
         o = ''
@@ -33,6 +33,9 @@ class Wordpress:
             h = html.escape(t[1])
             if t[0] == 'link' and t[2].startswith(('https://', '#')):
                 o += f'<a href="{html.escape(t[2])}">{h}</a>'
+            elif t[0] == 'link' and self.hilfe and t[2].startswith('/hilfe/') and not t[2].startswith('/hilfe/arbeitsplatz'):
+                name, _, anker = t[2][7:].partition('#')
+                o += f'<a href="{html.escape(self.hilfe)}/{name}/{"#" + anker if anker else ""}">{h}</a>'
             elif t[0] in ('fett', 'knopf', 'link'):    # Seiten im Programm gibt es auf der Internetseite nicht
                 o += f'<strong>{h}</strong>'
             elif t[0] == 'eingabe':
@@ -53,7 +56,8 @@ class Wordpress:
     def liste(self, punkte, nummern=False, vor=''):
         tag = 'ol' if nummern else 'ul'
         innen = ''.join(f'<!-- wp:list-item -->\n<li>{vor}{self.inline(p)}</li>\n<!-- /wp:list-item -->\n' for p in punkte)
-        return f'<!-- wp:list{" " + json.dumps({"ordered": True}) if nummern else ""} -->\n<{tag} class="wp-block-list">{innen}</{tag}>\n<!-- /wp:list -->\n'
+        art = ' {"ordered":true}' if nummern else ''     # ohne Leerzeichen im JSON: so schreibt es WordPress beim Speichern
+        return f'<!-- wp:list{art} -->\n<{tag} class="wp-block-list">{innen}</{tag}>\n<!-- /wp:list -->\n'
 
     def block(self, b):
         art = b['art']
@@ -157,6 +161,7 @@ def main():
     p.add_argument('ziel', type=pathlib.Path)
     p.add_argument('namen', nargs='*')
     p.add_argument('--bilder', default='bilder', help='Adresse, unter der die Bilder auf der Internetseite liegen')
+    p.add_argument('--hilfe', default='', help='Adresse der Hilfeseiten auf der Internetseite, für Verweise untereinander')
     a = p.parse_args()
     daten = lesen()
     fehlt = [n for n in a.namen if n not in daten['seiten']]
@@ -165,7 +170,7 @@ def main():
     (a.ziel / 'bilder').mkdir(parents=True, exist_ok=True)
     for name in a.namen or daten['seiten']:
         s = daten['seiten'][name]
-        (a.ziel / f'{name}.html').write_text(Wordpress(daten['titel'], a.bilder).seite(s), encoding='utf-8')
+        (a.ziel / f'{name}.html').write_text(Wordpress(daten['titel'], a.bilder, a.hilfe).seite(s), encoding='utf-8')
         (a.ziel / f'{name}.txt').write_text(Text(daten['titel']).seite(s), encoding='utf-8')
         for datei in bilder(b for x in s['abschnitte'] for b in x['bloecke']):
             shutil.copyfile(WURZEL / 'core/public/assets/hilfe' / datei, a.ziel / 'bilder' / datei)
