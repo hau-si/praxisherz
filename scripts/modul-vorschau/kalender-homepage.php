@@ -23,6 +23,6 @@ function kalender_homepage(array $neu = [], string $absage = ''): void {
         if (!is_dir("$o/eingang")) mkdir("$o/eingang", 0770);
         file_put_contents("$o/eingang/$id.json", json_encode(['format' => 1, 'buchung' => $id, 'platz' => '', 'eingang' => Zeit::jetzt(), 'lesbar' => true, 'daten' => base64_encode(sodium_crypto_box_seal((string)json_encode(['art' => 'absage', 'buchung' => $id, 'code' => $absage]), (string)base64_decode($s['dienst'])))]));
     }
-    file_put_contents("$o/ist.json", json_encode(['ok' => true, 'meldung' => '', 'zeit' => Zeit::jetzt(), 'folge' => $s['folge'], 'folge_dort' => $s['folge'], 'gilt_bis' => Zeit::jetzt() + 900, 'buchungen' => $b, 'tabellen' => true, 'plugin' => '0.17.0',
+    file_put_contents("$o/ist.json", json_encode(['ok' => true, 'meldung' => '', 'zeit' => Zeit::jetzt(), 'folge' => $s['folge'], 'folge_dort' => $s['folge'], 'gilt_bis' => Zeit::jetzt() + 900, 'buchungen' => $b, 'tabellen' => true, 'plugin' => version_compare((string)($alt['plugin'] ?? ''), '0.17.0', '>') ? $alt['plugin'] : '0.17.0',
         'zurueckgesetzt' => 0, 'adresse' => 'https://www.example.org', 'signatur' => 'bekannt']));
 }

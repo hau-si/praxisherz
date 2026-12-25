@@ -60,7 +60,7 @@ final class BuchungAnsicht extends Ansicht {
         foreach (Frage::ANTWORT as $w => $t) $ja .= self::chip('radio', 'richtig', $w, $t, $w === $richtig);
         return self::form('frage-speichern', ['art' => (string)$a['kennung']], ($a['kennung'] === Online::art() ? '<p class="muted">Am besten keine Frage: Wer krank ist, soll schnell durchkommen.</p>' : '')
             . '<div class="hilfe-zeile"><label class="check"><input type="checkbox" name="frage_an" value="1"' . ($an ? ' checked' : '') . '> Vor der Buchung eine Frage stellen</label>' . \PraxisherzModul::hilfe('Nur Organisatorisches fragen, nie nach Beschwerden oder Krankheiten. Die Antwort bleibt im Browser des Patienten und wird nirgends gespeichert. Eine Sperre ist es nicht: Wer zurückgeht und anders antwortet, kommt weiter.') . '</div>'
-            . '<div class="kal-frage"><div class="vg-chips kal-vorschlaege" role="group" aria-label="Vorschläge">' . $vor . '</div>'
+            . '<div class="kal-fragefelder"><div class="vg-chips kal-vorschlaege" role="group" aria-label="Vorschläge">' . $vor . '</div>'
             . '<label>Ja/Nein-Frage<input name="frage" maxlength="' . Frage::MAX . '" value="' . self::h((string)$a['frage']) . '"></label>'
             . '<div class="kal-weiter"><span>Weiter geht es mit</span><div class="vg-chips" role="radiogroup" aria-label="Weiter geht es mit">' . $ja . '</div></div>'
             . '<label>Hinweis bei der anderen Antwort<textarea name="hinweis" rows="2" maxlength="' . Frage::HINWEIS_MAX . '" placeholder="' . Frage::HINWEIS . '">' . self::h((string)$a['frage_hinweis']) . '</textarea></label>'
@@ -71,7 +71,7 @@ final class BuchungAnsicht extends Ansicht {
     public static function weitere(): string {
         $o = '';
         foreach (Terminarten::liste() as $a) if (OnlineArten::istWeitere($a)) $o .= '<li><a href="' . self::a('/einstellungen?art=' . $a['kennung'] . '&mehr=absagen#absagen') . '">' . self::ico((string)$a['symbol']) . '<strong>' . self::h((string)$a['name']) . '</strong><span class="muted">' . self::onlineWert($a) . '</span></a></li>';
-        return $o === '' ? '' : '<h3 class="kal-unterteil">Andere Terminarten online</h3><ul class="kal-andere">' . $o . '</ul>';
+        return $o === '' ? '' : '<h3 class="kal-unterteil">Andere Terminarten online</h3><ul class="kal-weitere">' . $o . '</ul>';
     }
 
     // ---- Termin vergeben, verlegen, Angaben ändern ------------------------------------------------------------------
@@ -95,7 +95,7 @@ final class BuchungAnsicht extends Ansicht {
             . '<div class="kal-sms"><p>' . self::h($text) . '</p><small class="muted">' . ($zwei ? '2 SMS. ' : '') . 'Name, Terminart und Anlass stehen nie darin.</small></div>'
             . '<p>Der Link gilt bis ' . Zeit::kurz($bis) . ' und nur für einen Termin. <span data-kal-frei>' . (Terminlink::zuWenig($frei[0]) ?: 'Dafür sind gerade ' . $frei[0] . ' Zeiten frei.') . '</span></p>'
             . '<p class="muted">Eilt es, bitte selbst einen Termin vergeben oder anrufen.</p>'
-            . '<p class="error" data-kal-linkgrund hidden></p><button class="primary mit-icon" form="kal-form" name="aktion" value="link-schicken" formnovalidate data-kal-link>' . self::ico('sms') . '<span>Link schicken</span></button></div></details>';
+            . '<p class="kal-linkgrund" data-kal-linkgrund hidden></p><button class="primary mit-icon" form="kal-form" name="aktion" value="link-schicken" formnovalidate data-kal-link>' . self::ico('sms') . '<span>Link schicken</span></button></div></details>';
     }
 
     /** Zusätzliche Felder der Antwort auf die Wahl des Patienten (POST /kalender/patient), im Skript als Ereignis kal:patient: link = bis wann sein Link zu dieser Terminart gilt, '' = keiner unterwegs. @return array<string,mixed> */
