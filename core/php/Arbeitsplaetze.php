@@ -106,7 +106,7 @@ final class Arbeitsplaetze {
         // Fast immer liegt nichts an: Dann keine Schreibsperre (alle zwei Sekunden je PC).
         if (!$this->db->one('SELECT 1 AS da FROM arbeitsplatz_auftraege WHERE (platz=? AND abgeholt=0) OR erstellt<?', [$platz['id'], $jetzt - 86400])) return [];
         return $this->db->transaction(function () use ($platz, $jetzt): array {
-            $this->db->query("UPDATE arbeitsplatz_auftraege SET abgeholt=?, erledigt=?, ergebnis='verfallen' WHERE platz=? AND abgeholt=0 AND typ='gdt' AND erstellt<?",
+            $this->db->query("UPDATE arbeitsplatz_auftraege SET abgeholt=?, erledigt=?, ergebnis='verfallen', daten='' WHERE platz=? AND abgeholt=0 AND typ='gdt' AND erstellt<?",
                 [$jetzt, $jetzt, $platz['id'], $jetzt - self::GDT_FRIST]);
             $offen = $this->db->query("SELECT id, typ, daten FROM arbeitsplatz_auftraege WHERE platz=? AND abgeholt=0 AND (typ<>'gdt2' OR ergebnis<>'wartet' OR erledigt<?) ORDER BY erstellt LIMIT 10",
                 [$platz['id'], $jetzt - 30])->fetchAll();
@@ -120,20 +120,24 @@ final class Arbeitsplaetze {
         });
     }
 
-    /** Rückmeldung des Agents. Liefert true, wenn ein GDT-Ergebnis (gdt2) endgültig gescheitert ist (für das Protokoll). */
+    /**
+     * Rückmeldung des Agents. Liefert true, wenn ein GDT-Ergebnis (gdt2) endgültig gescheitert ist (für das Protokoll).
+     * Nach „ok“ oder einem endgültigen Fehler ist der Inhalt (Text, PDF) weg; die Zeile mit dem Ausgang bleibt den Tag über für die Anzeige und damit
+     * die Kennung nicht zweimal vergeben wird. Eine zweite Rückmeldung zum selben Auftrag ändert nichts mehr.
+     */
     public function ergebnis(array $platz, string $auftrag, bool $ok, string $text): bool {
         $text = mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]/u', ' ', $text)), 0, 200);
         // GDT-Ergebnis, dessen voriges T2med noch nicht übernommen hat: in 30 Sekunden erneut geben (höchstens einen Tag lang;
         // erledigt = Zeitpunkt des letzten Versuchs, solange ergebnis „wartet“ ist).
         if (!$ok && str_starts_with($text, 'belegt')) {
-            $n = $this->db->query("UPDATE arbeitsplatz_auftraege SET abgeholt=0, erledigt=?, ergebnis='wartet' WHERE id=? AND platz=? AND typ='gdt2' AND erstellt>=?",
+            $n = $this->db->query("UPDATE arbeitsplatz_auftraege SET abgeholt=0, erledigt=?, ergebnis='wartet' WHERE id=? AND platz=? AND typ='gdt2' AND daten<>'' AND erstellt>=?",
                 [time(), $auftrag, $platz['id'], time() - 86400])->rowCount();
             if ($n > 0) {
                 $this->quittieren($auftrag, 'wartet', '');
                 return false;
             }
         }
-        $n = $this->db->query('UPDATE arbeitsplatz_auftraege SET erledigt=?, ergebnis=? WHERE id=? AND platz=?', [time(), ($ok ? 'ok' : 'fehler') . ($text !== '' ? ': ' . $text : ''), $auftrag, $platz['id']])->rowCount();
+        $n = $this->db->query('UPDATE arbeitsplatz_auftraege SET erledigt=?, ergebnis=?, daten=\'\' WHERE id=? AND platz=? AND daten<>\'\'', [time(), ($ok ? 'ok' : 'fehler') . ($text !== '' ? ': ' . $text : ''), $auftrag, $platz['id']])->rowCount();
         if ($n > 0) $this->quittieren($auftrag, $ok ? 'ok' : 'fehler', $ok ? '' : $text);
         return !$ok && $n > 0 && $this->db->one("SELECT 1 FROM arbeitsplatz_auftraege WHERE id=? AND typ='gdt2'", [$auftrag]) !== null;
     }

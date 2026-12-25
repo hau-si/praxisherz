@@ -182,7 +182,11 @@ function test_agent(): void {
     check(count($r['auftraege']) === 1 && $r['auftraege'][0]['typ'] === 'gdt' && $r['auftraege'][0]['daten']['datei'] === 'AUFRUFi.gdt'
         && str_contains($r['auftraege'][0]['daten']['inhalt'], "30004711\r\n"), 'Agent holt den GDT-Auftrag');
     check(json_decode(ap_req($b, 'POST', '/agent/abholen', [], $auth)->body, true)['auftraege'] === [], 'Auftrag nur einmal');
+    $daten = fn(): string => (string)$env->db->one('SELECT daten FROM arbeitsplatz_auftraege WHERE id=?', [$j['auftrag']])['daten'];
+    check(str_contains($daten(), '4711'), 'ohne Rückmeldung bleibt der Inhalt');
     ap_req($b, 'POST', '/agent/ergebnis', ['auftrag' => $j['auftrag'], 'ok' => true, 'text' => 'geschrieben'], $auth);
+    check($daten() === '', 'nach „ok“ ist der Inhalt weg, die Zeile bleibt');
+    check(!str_contains((string)file_get_contents($env->dir . '/audit.log'), 'akte-oeffnen') && str_contains((string)file_get_contents($env->dir . '/audit.log'), 'arbeitsplatz-angemeldet'), '„Akte öffnen“ steht nicht im Protokoll');
     check(json_decode(ap_req($b, 'GET', '/arbeitsplatz/stand?id=' . $j['auftrag'], [], [], '192.0.2.50', $sitzung)->body, true)['stand'] === 'ok: geschrieben', 'Stand abfragbar');
     // Verfallene Aufrufe werden nicht mehr ausgeliefert
     $env->db->query('INSERT INTO arbeitsplatz_auftraege(id,platz,typ,daten,erstellt) VALUES(?,?,?,?,?)', ['alt0000000000000', $a['id'], 'gdt', '{}', time() - 300]);

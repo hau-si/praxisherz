@@ -177,7 +177,8 @@ CREATE TABLE IF NOT EXISTS karten (
     zuletzt INTEGER NOT NULL DEFAULT 0,
     zuletzt_platz TEXT NOT NULL DEFAULT ''
 );
--- Laufende Prüfung einer Karte (höchstens 30 Sekunden; daten verschlüsselt, weil Kartennummer und Zufallszahlen darin stehen).
+-- Laufende Prüfung einer Karte: nur Rückfall, wenn der Arbeitsspeicher (Fluechtig) nicht geht (höchstens 30 Sekunden; daten verschlüsselt, weil
+-- Kartennummer und Zufallszahlen darin stehen).
 CREATE TABLE IF NOT EXISTS karten_vorgaenge (
     id TEXT PRIMARY KEY,
     platz TEXT NOT NULL REFERENCES arbeitsplaetze(id) ON DELETE CASCADE,

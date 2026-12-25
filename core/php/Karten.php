@@ -262,7 +262,7 @@ final class Karten {
         }
         if (!$this->an()) return ['fertig' => true, 'ok' => false, 'meldung' => 'Die Anmeldung mit Karte ist ausgeschaltet.'];
         if ($ereignis === 'aufgelegt') {
-            $this->db->query('DELETE FROM karten_vorgaenge WHERE platz=? OR erstellt<?', [$platz['id'], self::jetzt() - self::VORGANG_FRIST]);
+            $this->vorgangWeg((string)$platz['id']);
             $atr = self::hex((string)($json['atr'] ?? ''), 40);
             if ($atr === null || !Desfire::kontaktlos($atr)) return ['fertig' => true, 'ok' => false, 'meldung' => 'Keine kontaktlose Karte.'];
             $lernen = $this->anlernen();
@@ -274,9 +274,9 @@ final class Karten {
         }
         if ($ereignis !== 'antwort') return ['fertig' => true, 'ok' => false, 'meldung' => 'Unbekannte Meldung.'];
         $id = (string)($json['vorgang'] ?? '');
-        $v = preg_match('/^[0-9a-f]{16}$/D', $id) ? $this->db->one('SELECT daten FROM karten_vorgaenge WHERE id=? AND platz=? AND erstellt>=?', [$id, $platz['id'], self::jetzt() - self::VORGANG_FRIST]) : null;
-        if (!$v) return ['fertig' => true, 'ok' => false, 'meldung' => 'Vorgang abgelaufen. Bitte die Karte neu auflegen.'];
-        try { $z = json_decode($this->secrets->decrypt((string)$v['daten'], 'karte:vorgang'), true); } catch (\RuntimeException) { $z = null; }
+        $v = preg_match('/^[0-9a-f]{16}$/D', $id) ? $this->vorgangLesen($id, (string)$platz['id']) : null;
+        if ($v === null) return ['fertig' => true, 'ok' => false, 'meldung' => 'Vorgang abgelaufen. Bitte die Karte neu auflegen.'];
+        try { $z = json_decode($this->secrets->decrypt($v, 'karte:vorgang'), true); } catch (\RuntimeException) { $z = null; }
         if (!is_array($z)) return $this->ende($id, [], $platz, false, 'Vorgang unlesbar. Bitte die Karte neu auflegen.');
         $antworten = [];
         foreach (array_slice(is_array($json['antworten'] ?? null) ? $json['antworten'] : [], 0, 8) as $a) {
@@ -297,13 +297,37 @@ final class Karten {
         return (string)hex2bin($s);
     }
 
+    // Laufende Prüfung: verschlüsselter Zwischenstand, je PC höchstens einer (VORGANG_FRIST Sekunden gültig), im Arbeitsspeicher. Nur wenn das
+    // Schreiben dort nicht geht, in der Datenbank. Nach einem Neustart mitten im Auflegen legt man die Karte neu auf.
+    private function vorgangMerken(string $id, string $platz, string $daten): void {
+        $f = $this->db->fluechtig;
+        if ($f->schreiben('kartenvorgang-' . $platz, $id . ':' . self::jetzt() . ':' . $daten)) return;
+        $f->verwerfen('kartenvorgang-' . $platz);
+        $this->db->query('INSERT INTO karten_vorgaenge(id,platz,daten,erstellt) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET daten=excluded.daten', [$id, $platz, $daten, self::jetzt()]);
+    }
+
+    private function vorgangLesen(string $id, string $platz): ?string {
+        $ab = self::jetzt() - self::VORGANG_FRIST;
+        $t = explode(':', (string)$this->db->fluechtig->lesen('kartenvorgang-' . $platz), 3);
+        if (count($t) === 3 && $t[0] === $id) return (int)$t[1] >= $ab ? $t[2] : null;
+        $v = $this->db->one('SELECT daten FROM karten_vorgaenge WHERE id=? AND platz=? AND erstellt>=?', [$id, $platz, $ab]);
+        return $v ? (string)$v['daten'] : null;
+    }
+
+    private function vorgangWeg(string $platz): void {
+        $this->db->fluechtig->verwerfen('kartenvorgang-' . $platz);
+        // Nur nach einem Rückfall auf die Datenbank steht dort etwas.
+        $ab = self::jetzt() - self::VORGANG_FRIST;
+        if ($this->db->one('SELECT 1 AS da FROM karten_vorgaenge WHERE platz=? OR erstellt<?', [$platz, $ab])) $this->db->query('DELETE FROM karten_vorgaenge WHERE platz=? OR erstellt<?', [$platz, $ab]);
+    }
+
     private function weiter(string $id, string $platz, array $z, array $befehle): array {
-        $this->db->query('INSERT INTO karten_vorgaenge(id,platz,daten,erstellt) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET daten=excluded.daten', [$id, $platz, $this->secrets->encrypt((string)json_encode($z), 'karte:vorgang'), self::jetzt()]);
+        $this->vorgangMerken($id, $platz, $this->secrets->encrypt((string)json_encode($z), 'karte:vorgang'));
         return ['vorgang' => $id, 'apdus' => array_map('bin2hex', $befehle), 'fertig' => false];
     }
 
     private function ende(string $id, array $z, array $platz, bool $ok, string $meldung, array $mehr = []): array {
-        $this->db->query('DELETE FROM karten_vorgaenge WHERE id=?', [$id]);
+        $this->vorgangWeg((string)$platz['id']);
         if (($z['art'] ?? '') === 'anlernen' && ($a = $this->anlernen()) && !isset($a['ergebnis'])) $this->anlernErgebnis($a, $ok, $meldung);
         return ['fertig' => true, 'ok' => $ok, 'meldung' => $meldung] + $mehr;
     }
@@ -357,7 +381,9 @@ final class Karten {
             if ($alt && $alt['karte'] !== $z['karte']) $this->sitzungenBeenden((string)$platz['id']);
             $this->db->query('INSERT INTO karten_lage(platz,karte,seit,gesehen,abgemeldet) VALUES(?,?,?,?,0) ON CONFLICT(platz) DO UPDATE SET karte=excluded.karte, seit=excluded.seit, gesehen=excluded.gesehen, abgemeldet=0',
                 [$platz['id'], $z['karte'], $jetzt, $jetzt]);
-            $this->db->query('UPDATE karten SET zuletzt=?, zuletzt_platz=? WHERE id=?', [$jetzt, $platz['id'], $z['karte']]);
+            // „Zuletzt benutzt“ auf den Tag genau: nur die erste Benutzung des Tages und der Wechsel an einen anderen PC
+            $this->db->query('UPDATE karten SET zuletzt=?, zuletzt_platz=? WHERE id=? AND (zuletzt<? OR zuletzt_platz IS NOT ?)',
+                [$jetzt, $platz['id'], $z['karte'], (int)strtotime(date('Y-m-d 00:00:00', $jetzt)), $platz['id']]);
         });
         $name = (string)($wer['display'] !== '' ? $wer['display'] : $wer['login']);
         [$sperren, $nach] = $this->sperrRegel((string)$platz['id']);

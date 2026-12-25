@@ -26,6 +26,7 @@ function test_uebersichten(): void {
     check(str_contains($r->body, 'Papierkorb &lt;b&gt;') && str_contains($r->body, '7 Tagen') && str_contains($r->body, 'nie gelöscht') && str_contains($r->body, '>fest<'), 'Löschfristen');
     check(str_contains($r->body, 'href="/beispiel/einstellungen#x"') && !preg_match('#Fremd</td>.*?href="/verwaltung/module"#s', strstr($r->body, 'ueb-tab', false) ? substr($r->body, strpos($r->body, 'ueb-tab'), 4000) : ''), 'Links nur ins eigene Modul');
     check(str_contains($r->body, 'Datensicherungen') && str_contains($r->body, '/verwaltung/sicherung#aufbewahrung'), 'Fristen der Basis');
+    check(str_contains($r->body, 'Protokoll der Mitarbeiterkarten') && str_contains($r->body, 'Aufträge an die PCs'), 'Karten und Aufträge an die PCs');
     $k = $b->get('/verwaltung/uebersichten?ansicht=ki')->body;
     check(str_contains($k, 'Beispiel: Lesen') || str_contains($k, ': Lesen'), 'KI-Aufgabe');
     check(str_contains($k, '>nein<') && str_contains($k, '>ja, zugestimmt<') && str_contains($k, 'Einschalten') && str_contains($k, 'beispiel-7b'), 'KI: extern oder im Haus');

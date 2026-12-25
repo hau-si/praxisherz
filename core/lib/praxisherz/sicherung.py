@@ -1104,7 +1104,9 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
         paths.append(str(auskunft))
     # Nie in die Sicherung: das Passwort selbst, das Blatt mit dem Passwort, die laufende Datenbank (dafür der Stand oben).
     excludes = [str(ETC / 'passwort'), str(STATE / 'blatt.html'), str(DATA / 'core' / 'core.sqlite'), str(DATA / 'core' / 'core.sqlite-wal'),
-                str(DATA / 'core' / 'core.sqlite-shm'), str(DATA / 'core' / 'anfragen'), *(str(DATA / 'core' / f'{n}{e}') for n in (*NUR_BASIS, NIE) for e in ('', '-journal'))]
+                str(DATA / 'core' / 'core.sqlite-shm'), str(DATA / 'core' / 'anfragen'),
+                str(DATA / 'core' / 'karten-protokoll'),          # Alltag der Mitarbeiterkarten: nach 7 Tagen weg, auch in Kopien (core/php/AuditLog.php)
+                *(str(DATA / 'core' / f'{n}{e}') for n in (*NUR_BASIS, NIE) for e in ('', '-journal'))]
     # Zugangstoken für T2med gelten nur Minuten; die Dateien der Module (mit dem API-Schlüssel) schreibt „verteilen“ nach jeder Installation neu.
     excludes += [str(TARGETS.parent / n) for n in ('zugang', 't2med-zugang.json', 'module')]
     registry = _registry()

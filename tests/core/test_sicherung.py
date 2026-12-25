@@ -410,8 +410,12 @@ class Schluesselblatt(Umgebung):
         self.assertIn(str(d / 'firmware'), excludes)
         self.assertIn(str(d / 'ton'), excludes)
         self.assertIn('gespeichert', self.s.dispatch({'action': 'umfang', 'umfang': {'beispiel': {'ton': True}}}))
-        _, excludes, _ = self.s.prepare()
+        pfade, excludes, _ = self.s.prepare()
         self.assertNotIn(str(d / 'ton'), excludes)
+        # Protokoll der Mitarbeiterkarten (7 Tage) nie, das Änderungsprotokoll daneben immer
+        self.assertIn(str(self.t / 'data/core/karten-protokoll'), excludes)
+        self.assertIn(str(self.t / 'data/core'), pfade)
+        self.assertNotIn(str(self.t / 'data/core/audit.log'), excludes)
         self.assertEqual(self.status()['umfang'], {'beispiel': {'ton': True}})
         for schlecht in ({'fremd': {}}, {'beispiel': {'firmware': True}}, {'beispiel': {'ton': 'ja'}}):
             with self.assertRaises(self.s.Fehler):

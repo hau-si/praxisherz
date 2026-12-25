@@ -4088,7 +4088,10 @@ final class Web {
 
     private function protocol(): Response {
         $lines = array_map(fn($l) => '<li><code>' . V::h($l) . '</code></li>', $this->audit->recent(200));
-        return Response::html(V::page('Protokoll', '<p>Anmeldungen und Änderungen, neueste zuerst. Ohne Passwörter, Codes und Patientendaten.</p><ol class="log">' . implode('', $lines) . '</ol>',
+        $karten = array_map(fn($l) => '<li><code>' . V::h($l) . '</code></li>', $this->audit->karten());
+        $kartenTeil = $karten || $this->karten()->an() ? '<h2 id="karten">Mitarbeiterkarten, letzte ' . AuditLog::KARTEN_TAGE . ' Tage</h2>'
+            . ($karten ? '<ol class="log">' . implode('', $karten) . '</ol>' : '<p class="muted leerstand">Noch keine Einträge.</p>') : '';
+        return Response::html(V::page('Protokoll', '<p>Anmeldungen und Änderungen, neueste zuerst. Ohne Passwörter, Codes und Patientendaten.</p><ol class="log">' . implode('', $lines) . '</ol>' . $kartenTeil,
             $this->nav(), $this->config->practice));
     }
 
@@ -5629,16 +5632,15 @@ final class Web {
         }
         if ($r->path === '/agent/abholen' && $r->method === 'POST') {
             $auftraege = $this->ap()->abholen($platz, $r->remote, (string)($json['version'] ?? ''), (string)($json['zustand'] ?? ''));
-            // Ergebnisse der Module auf dem GDT-Weg (6310 mit PDF) für diesen PC (oder ohne bestimmten PC).
+            // Ergebnisse der Module auf dem GDT-Weg (6310 mit PDF) für diesen PC (oder ohne bestimmten PC). Ins Protokoll kommen
+            // nur Fehler; Gelungenes steht im Modul und in T2med.
             foreach ($this->ap()->gdtErgebnisse($platz, fn(array $j, string $mid, string $system): ?array => $this->gdtErgebnisBauen($j, $mid, $system), null,
                 fn(string $mid, string $datei, string $grund) => $this->gdtFehlerMelden($mid, $datei, $grund)) as $e) {
-                $this->audit->write('agent', 'gdt-ergebnis', $e['modul'] . ' → ' . $platz['name']);
                 unset($e['modul']);
                 $auftraege[] = $e;
             }
-            // „Akte öffnen“ am Fenster „Praxisherz“ dieses PCs (letzte Anrufer des Moduls Telefon). Patientennummer wird nicht protokolliert.
+            // „Akte öffnen“ am Fenster „Praxisherz“ dieses PCs (letzte Anrufer des Moduls Telefon). Wird nicht protokolliert.
             foreach ($this->ap()->akten((string)$platz['id'], self::TEL_MODUL) as $a) {
-                $this->audit->write('agent', 'akte-oeffnen', self::TEL_MODUL . ' → ' . $platz['name']);
                 $auftraege[] = $a;
             }
             // Lebenszeichen zur aufliegenden Karte: Meldet der Agent keine (mehr), enden die Sitzungen dieses Lesers.
@@ -5682,7 +5684,7 @@ final class Web {
         return $modul === 'core' ? $this->darfPatienten() : preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul) === 1 && isset($this->users->access((int)$this->session['user_id'])[$modul]);
     }
 
-    /** „Akte öffnen“: GDT-Aufruf an den Agent des PCs, an dem der Browser sitzt. Patientennummer wird nicht protokolliert. */
+    /** „Akte öffnen“: GDT-Aufruf an den Agent des PCs, an dem der Browser sitzt. Wird nicht protokolliert (Alltag, keine Änderung). */
     private function akteOeffnen(Request $r): Response {
         $json = json_decode($r->body, true);
         $json = is_array($json) ? $json : [];
@@ -5695,7 +5697,6 @@ final class Web {
         if (time() - (int)$platz['zuletzt'] > Arbeitsplaetze::ONLINE) return Response::json(['error' => 'Der Agent auf „' . $platz['name'] . '“ antwortet gerade nicht. Bitte den PC einschalten oder neu starten (Einrichtung → Arbeitsplätze zeigt den Stand).'], 409);
         $gdt = Arbeitsplaetze::gdt((string)($json['patientennummer'] ?? ''));
         $id = $this->ap()->auftrag($platz['id'], 'gdt', ['datei' => 'AUFRUFi.gdt', 'inhalt' => $gdt]);
-        $this->audit->write((string)$this->session['login'], 'akte-oeffnen', $modul . ' → ' . $platz['name']);
         return Response::json(['ok' => true, 'auftrag' => $id, 'platz' => $platz['name']]);
     }
 

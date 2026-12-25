@@ -465,6 +465,18 @@ class Updater(Umgebung):
         self.assertEqual(self.status()['state'], 'done', self.status())
         self.assertFalse((self.up.latest_snapshot('0.3.0') / 'daten' / 'leitung').exists())
 
+    def test_kartenprotokoll_nicht_im_schnappschuss(self):
+        # Protokoll der Mitarbeiterkarten: nach 7 Tagen weg, deshalb nie in eine Kopie; ein Rücksprung lässt es stehen
+        (self.t / 'daten' / 'karten-protokoll').mkdir()
+        tag = self.t / 'daten' / 'karten-protokoll' / '2026-12-21.log'
+        tag.write_text('Karte')
+        (self.t / 'daten' / 'audit.log').write_text('Änderung')
+        snap = self.up.snapshot('0.3.0')
+        self.assertFalse((snap / 'daten' / 'karten-protokoll').exists())
+        self.assertTrue((snap / 'daten' / 'audit.log').is_file())
+        self.up.restore(snap)
+        self.assertEqual((tag.read_text(), (self.t / 'daten' / 'audit.log').read_text()), ('Karte', 'Änderung'))
+
     def test_pruefung_nach_start_ruecksprung(self):
         self.publish('0.4.0', extra={'KAPUTT': '1'})
         self.request({'action': 'installieren', 'version': '0.4.0'})
