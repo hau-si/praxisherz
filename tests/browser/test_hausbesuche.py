@@ -60,10 +60,10 @@ class Hausbesuche(unittest.TestCase):
             s.wait(timeout=10)
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def basis(self):
+    def basis(self, **mehr):
         """Eigene Daten je Prüfung, damit keine von der anderen abhängt."""
         ordner = tempfile.mkdtemp(dir=self.tmp)
-        env = dict(os.environ, HB_DATEN=ordner, PHP_CLI_SERVER_WORKERS='3')
+        env = dict(os.environ, HB_DATEN=ordner, PHP_CLI_SERVER_WORKERS='3', **mehr)
         self.rid = json.loads(subprocess.run(['php', 'tests/browser/hausbesuche-vorschau.php', 'init'], cwd=ROOT, env=env, check=True, capture_output=True, text=True).stdout)
         server, self.url = starten('tests/browser/hausbesuche-vorschau.php', env)
         self.server.append(server)
@@ -230,6 +230,100 @@ class Hausbesuche(unittest.TestCase):
             self.assertIn('von Dr. Beispiel', pg.locator('.hb-besuch').inner_text())
             pg.locator('summary', has_text='Person oder Uhrzeit ändern').click()
             self.bild(pg, f'gebaut-erledigt-{art}')
+
+    def test_ziffern(self):
+        self.basis(HB_ZIFFERN='1')
+        nr = {n: self.wert(f"SELECT id FROM besuche WHERE rid = {self.rid[n]} AND stand = 'offen'")[0] for n in ('erika', 'udo', 'max', 'ina', 'ohne')}
+        pg = self.seite(f"{SEITE}?id={nr['erika']}")                              # ausgeschaltet geliefert: nichts davon
+        self.assertEqual(pg.locator('.zf').count() + pg.locator('a[href*="ansicht=ziffern"]').count(), 0)
+        kopf = pg.context
+        kopf.add_cookies([{'name': 'als', 'value': 'admin', 'url': self.url}])
+        pg.goto(f'{self.url}{SEITE}?ansicht=einstellungen', wait_until='networkidle')
+        karte = pg.locator('#ziffern-einst')
+        for text in ('Der Arzt entscheidet', 'schickt nichts an eine Abrechnung', 'Stand der Regeln: gültig ab'):
+            self.assertIn(text, karte.inner_text())
+        self.assertFalse(karte.locator('input[name=an]').is_checked())
+        karte.locator('input[name=an]').check()
+        self.bild(pg, 'gebaut-ziffern-einstellung')
+        karte.get_by_role('button', name='Speichern').click()
+        pg.get_by_text('Eingeschaltet.').wait_for()
+        kopf.clear_cookies()
+
+        def klick(k):
+            with pg.expect_response(lambda r: r.request.method == 'POST') as a:
+                k.click()
+            self.assertEqual(a.value.status, 200, a.value.text())
+            pg.locator('.zf:not([aria-busy]), .zf-tour:not([aria-busy])').first.wait_for()
+        pg = self.seite(f"{SEITE}?id={nr['erika']}")
+        zf = pg.locator('#ziffern')
+        klick(zf.get_by_role('button', name='Dr. Beispiel'))
+        reihe = zf.locator('button.zf-z[aria-checked=true]', has_text='01415')
+        reihe.wait_for()
+        self.bild(pg, 'gebaut-ziffern-pc')
+        klick(reihe)
+        aus = zf.locator('button[data-zf-an="01415"]')
+        self.assertEqual((aus.get_attribute('aria-checked'), pg.evaluate('document.activeElement.dataset.zfAn')), ('false', '01415'))          # Fokus bleibt auf der Zeile
+        klick(aus)
+        zf.locator('summary[aria-label="Angaben zum Besuch"]').click()
+        self.bild(pg, 'gebaut-ziffern-angaben')
+        klick(zf.locator('.zf-ang', has_text='Unverzüglich gefahren').get_by_role('button', name='Nein'))
+        self.assertTrue(zf.locator('.zf-angaben').is_visible())                   # bleibt aufgeklappt
+        klick(zf.locator('.zf-ang', has_text='Unverzüglich gefahren').get_by_role('button', name='Nein'))
+        kopie = zf.locator('[data-copy]').first
+        self.assertIn('01415', kopie.get_attribute('data-copy'))
+        with pg.expect_response(lambda r: r.request.method == 'POST'):            # Berichtigung am Besuch zieht die Karte nach, ohne neu zu laden
+            pg.locator('#hb-form label.vg-chip', has_text='Dringend').click()
+        zf.locator('.zf-f.rot').wait_for(state='detached')
+        with pg.expect_response(lambda r: r.request.method == 'POST'):
+            pg.locator('#hb-form label.vg-chip', has_text='Dringend').click()
+        zf.locator('.zf-f.rot').wait_for()
+        for n in ('erika', 'udo', 'max', 'ina', 'ohne'):
+            pg.goto(f'{self.url}{SEITE}?id={nr[n]}', wait_until='networkidle')
+            pg.get_by_role('button', name='Besuch erledigt').click()
+            pg.locator('.hb-rueck .zf-leiste').wait_for()
+        for n in ('udo', 'ina', 'ohne'):
+            self.bild(self.seite(f'{SEITE}?id={nr[n]}&ansicht=erledigt'), f'gebaut-ziffern-{n}')
+        # Versicherung fehlt: ein Tipp, dann rechnet es
+        pg = self.seite(f"{SEITE}?id={nr['ohne']}&ansicht=erledigt", 390)
+        zf = pg.locator('#ziffern')
+        klick(zf.get_by_role('button', name='Gesetzlich', exact=True))
+        zf.locator('button.zf-z[aria-checked=true]').first.wait_for()
+        self.assertGreaterEqual(zf.locator('button.zf-z').first.bounding_box()['height'], 44)
+        self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
+        self.bild(pg, 'gebaut-ziffern-handy')
+        # Liste für die Anmeldung
+        for breite, art in ((390, 'handy'), (1440, 'pc')):
+            pg = self.seite(f'{SEITE}?ansicht=ziffern', breite)
+            if breite < 760:
+                self.assertEqual(pg.locator('.zf-akte').count(), 5)
+                z = pg.locator('.zf-akte', has_text='Musterfrau, Erika')
+                klick(z.get_by_role('checkbox'))
+                self.assertEqual(z.get_by_role('checkbox').get_attribute('aria-checked'), 'true')
+            self.assertEqual(pg.locator('#tour h2 .badge').inner_text(), '4')
+            self.bild(pg, f'gebaut-tour-{art}')
+        # Danach geändert: Haken weg, Wortlaut zum Vergleichen
+        pg = self.seite(f"{SEITE}?id={nr['erika']}&ansicht=erledigt")
+        klick(pg.locator('#ziffern button[data-zf-an="01415"]'))
+        self.assertIn('Schon eingetragen war: 01415', pg.locator('#ziffern').inner_text())
+        # Palliativ im Heim mit Vertrag: zwei Wege, die sich im Quartal ausschließen; vorgewählt ist keiner
+        with contextlib.closing(sqlite3.connect(self.db)) as db:
+            db.execute('UPDATE angaben SET palliativ = date(), anlage30 = 1 WHERE rid = ?', (self.rid['erika'],))
+            db.execute('UPDATE besuche SET dringend = 0 WHERE id = ?', (nr['erika'],))
+            db.commit()
+        for breite, art in ((390, 'handy'), (1440, 'pc')):
+            pg = self.seite(f"{SEITE}?id={nr['erika']}&ansicht=erledigt", breite)
+            if breite < 760:
+                klick(pg.locator('#ziffern .zf-fehlt').get_by_role('button', name='45', exact=True))
+            self.assertEqual(pg.locator('#ziffern .zf-weg').count(), 2)
+            self.bild(pg, f'gebaut-ziffern-wege-{art}')
+        klick(pg.locator('#ziffern .zf-weg').first)
+        self.assertEqual(pg.locator('#ziffern .zf-weg').count(), 0)
+        klick(pg.get_by_role('button', name='Anderen Weg wählen'))
+        self.assertEqual(pg.locator('#ziffern .zf-weg').count(), 2)
+        # Ohne Skript geht dasselbe mit Neuladen; nirgends sonst steht eine Ziffer
+        for pfad in ('/', f'{SEITE}/druck', SEITE):
+            pg = self.seite(pfad)
+            self.assertNotRegex(pg.locator('main, body').first.inner_text(), r'014(1[0-8])|Punkte')
 
     def test_patientenkarte_in_den_modulen(self):
         env = dict(os.environ, VORSCHAU_DATEN=f'{self.tmp}/module', OMP_THREAD_LIMIT='1', PHP_CLI_SERVER_WORKERS='3')

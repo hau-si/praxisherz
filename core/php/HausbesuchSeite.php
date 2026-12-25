@@ -17,11 +17,14 @@ final class HausbesuchSeite {
     /** „Besucht von“: Auswahl (Besuchsdaten::besucher) und Vorauswahl der angemeldeten Person. @var array{array<string,string>, string} */
     public array $besucher = [[], ''];
 
+    /** Karte und Liste „Ziffern“ (nur eingeschaltet), sonst null: Dann steht nirgends etwas davon. */
+    public ?ZiffernSeite $ziffern = null;
+
     /** $telefon = darf am Telefon des Arbeitsplatzes wählen, $verzeichnis = Recht auf das Verzeichnis (Anschrift ergänzen), $recall = Recall mit Recht darauf, $module = Module, die diese Person öffnen darf (null = alle), $listen = PatientenKarte::listeStand (Liste „Für den nächsten Kontakt“, null ohne Recht). */
     public function __construct(private Hausbesuche $h, private string $csrf, private bool $telefon = false, private bool $verzeichnis = false, private ?Recall $recall = null, private ?array $module = null, private ?\Closure $listen = null, private bool $admin = false, private bool $entfernung = false) {}
 
-    public static function werkzeuge(string $ansicht): string {
-        return V::reiter(self::PFAD, 'Besuche', 'hausbesuch', in_array($ansicht, ['', 'erledigt'], true)) . '<a class="button secondary mit-icon" href="' . self::PFAD . '/druck" target="_blank" rel="noopener">' . V::icon('drucken') . 'Drucken</a>'
+    public static function werkzeuge(string $ansicht, ?int $ziffern = null): string {
+        return V::reiter(self::PFAD, 'Besuche', 'hausbesuch', in_array($ansicht, ['', 'erledigt'], true)) . ($ziffern === null ? '' : V::reiter(self::PFAD . '?ansicht=ziffern', 'Ziffern', 'liste', $ansicht === 'ziffern', $ziffern)) . '<a class="button secondary mit-icon" href="' . self::PFAD . '/druck" target="_blank" rel="noopener">' . V::icon('drucken') . 'Drucken</a>'
             . V::reiter(self::PFAD . '?ansicht=einstellungen', 'Einstellungen', 'einstellungen', $ansicht === 'einstellungen')
             . self::plus(' hb-plus-oben');
     }
@@ -58,7 +61,7 @@ final class HausbesuchSeite {
         if (!$r) return '';
         $knopf = $r['sekunden'] > 0 ? $this->form('zurueck', ['id' => $r['id'], 'fassung' => $r['fassung']], '<button class="secondary mit-icon">' . V::icon('rueckgaengig') . 'Rückgängig</button>', ' data-nicht-merken data-rueck="' . $r['sekunden'] . '"') : '';
         $feld = '';
-        if ($r['art'] === 'erledigt') $feld = $this->form('danach', ['id' => $r['id']], '<label for="hb-dann">Aufgabe für die Anmeldung</label>' . $this->danachChips('hb-dann')
+        if ($r['art'] === 'erledigt') $feld = ($this->ziffern?->leiste((int)$r['id']) ?? '') . $this->form('danach', ['id' => $r['id']], '<label for="hb-dann">Aufgabe für die Anmeldung</label>' . $this->danachChips('hb-dann')
             . '<span class="hb-eingabe"><input id="hb-dann" name="danach" maxlength="' . Hausbesuche::DANACH_MAX . '" value="' . V::h($r['danach']) . '" placeholder="z. B. Rezept, Überweisung, Labor"><button class="secondary">Speichern</button></span>', ' class="hb-dann" data-nicht-merken');
         return '<div class="rueck hb-rueck"><span role="status">' . V::h($r['text']) . '</span>' . $knopf . $feld . '</div>';
     }
@@ -204,14 +207,15 @@ final class HausbesuchSeite {
         $zurueck = '<a class="hb-zurueck" href="' . self::PFAD . ($b['stand'] === 'offen' ? '' : '?ansicht=erledigt') . '">' . V::icon('zurueck') . 'Zur Liste</a>';
         $stand = $this->listen ? ($this->listen)((int)$b['rid']) : null;
         $liste = $stand === null ? '' : '<section class="card hb-naechster"><h2>Für den nächsten Kontakt</h2>' . PatientenSeite::listeFeld((int)$b['rid'], $marke, $stand, true) . '</section>';
-        if ($b['stand'] !== 'offen') return $zurueck . $this->fertig($b) . (($stand['offen'] ?? 0) > 0 ? $liste : '');
+        $zf = $this->ziffern?->zeigt($b) ? $this->ziffern->karte((int)$b['id']) : '';
+        if ($b['stand'] !== 'offen') return $zurueck . $this->fertig($b) . $zf . (($stand['offen'] ?? 0) > 0 ? $liste : '');
         $dringend = (int)$b['dringend'] > 0;
         $von = $b['von'] !== '' ? $b['von'] : $this->besucher[1];
-        $da = $stand !== null;          // immer an derselben Stelle, auch leer: Beim Patienten fällt noch etwas ein, ohne danach zu suchen
-        // Der erste Absendeknopf gilt für Enter: speichern, nie abhaken. Mit Liste stehen Anschrift und Knöpfe als eigene Karte darüber, der Rest des Besuchs darunter.
+        $da = $stand !== null || $zf !== '';          // immer an derselben Stelle, auch die leere Liste: Beim Patienten fällt noch etwas ein, ohne danach zu suchen
+        // Der erste Absendeknopf gilt für Enter: speichern, nie abhaken. Mit Liste oder Ziffern stehen Anschrift und Knöpfe als eigene Karte darüber, der Rest des Besuchs darunter.
         $enter = '<button type="submit" form="hb-form" name="aktion" value="speichern" class="nur-ansage" tabindex="-1" aria-hidden="true">Speichern</button>';
         $o = '<form method="post" action="' . self::PFAD . '" id="hb-form" class="hb-form">' . V::csrf($this->csrf) . '<input type="hidden" name="id" value="' . $b['id'] . '">';
-        foreach (['grund' => $b['grund'], 'danach' => $b['danach'], 'routine' => (string)$b['routine'], 'dringend' => $dringend ? '1' : '', 'mitnehmen' => (string)json_encode($b['mitnehmen'], JSON_UNESCAPED_UNICODE), 'bestellt' => Hausbesuche::eingabeZeit(Hausbesuche::bestelltAm($b)), 'von' => $von] as $k => $w) $o .= '<input type="hidden" name="vorher[' . $k . ']" value="' . V::h($w) . '">';
+        foreach (['grund' => $b['grund'], 'danach' => $b['danach'], 'routine' => (string)$b['routine'], 'dringend' => $dringend ? '1' : '', 'mitnehmen' => (string)json_encode($b['mitnehmen'], JSON_UNESCAPED_UNICODE), 'bestellt' => Hausbesuche::eingabeZeit(Hausbesuche::bestelltAm($b)), 'von' => $von] as $k => $w) if ($k !== 'von' || $zf === '') $o .= '<input type="hidden" name="vorher[' . $k . ']" value="' . V::h($w) . '">';
         $wert = static fn(string $k, string $sonst): string => is_string($eingabe[$k] ?? null) ? $eingabe[$k] : $sonst;
         $rufe = $b['rufe'];
         $tun = '<div class="hb-knoepfe" data-meldung-hier><button type="submit" form="hb-form" name="aktion" value="erledigt" class="primary mit-icon">' . V::icon('haken') . 'Besuch erledigt</button>'
@@ -223,14 +227,14 @@ final class HausbesuchSeite {
             $tun .= '</div></details>';
         }
         $tun .= '</div>';
-        $anfang = $zurueck . '<section class="card hb-besuch">' . $enter . $this->wohin($b) . ($da ? $tun . '</section>' . $liste . '<section class="card hb-besuch">' : '');
+        $anfang = $zurueck . '<section class="card hb-besuch">' . $enter . $this->wohin($b) . ($da ? $tun . '</section>' . $zf . $liste . '<section class="card hb-besuch">' : '');
         $o .= ($da ? '' : $tun) . '<div class="hb-feld" id="hb-wann"><span class="hb-titel">Wann</span><div class="vg-chips hb-wann">' . $this->tagChips($b, false)
             . ($b['tag'] !== '' ? '<button type="submit" name="aktion" value="tag:ohne" class="vg-chip">Ohne Tag</button>' : '')
             . '<label class="hb-datum"><span class="nur-ansage">Anderer Tag</span><input type="date" name="datum" min="' . Zeiten::heute() . '" value="' . V::h($wert('datum', $b['tag'] >= Zeiten::heute() ? $b['tag'] : '')) . '"><button type="submit" name="aktion" value="tag:datum" class="vg-chip">Tag übernehmen</button></label>'
             . '<label class="vg-chip hb-dringend' . ($dringend ? ' on' : '') . '"><input type="hidden" name="dringend_da" value="1"><input type="checkbox" name="dringend" value="1"' . ($dringend ? ' checked' : '') . '><span>Dringend</span></label></div>' . self::zeitFeld('bestellt', 'Bestellt', Hausbesuche::bestelltAm($b))
             . ($b['tag'] === '' ? '<small class="muted">' . ($b['faellig'] !== '' ? 'Routine, fällig ab ' . Zeiten::lang($b['faellig']) : 'Noch kein Tag gewählt.') . '</small>' : (!in_array($b['tag'], [Zeiten::heute()], true) ? '<small class="muted">Vorgemerkt für ' . V::h(($b['tag'] < Zeiten::heute() ? 'den ' . Zeiten::lang($b['tag']) . ' (noch offen)' : Hausbesuche::tagText($b['tag']))) . '</small>' : '')) . '</div>';
         $o .= '<div class="hb-feld"><label class="hb-titel" for="hb-grund">Grund</label><textarea id="hb-grund" name="grund" rows="3" maxlength="' . Hausbesuche::GRUND_MAX . '">' . V::h($wert('grund', $b['grund'])) . '</textarea>' . $this->quellen($b) . '</div>';
-        if ($b['tag'] !== '') $o .= $this->von($von);
+        if ($b['tag'] !== '' && $zf === '') $o .= $this->von($von);          // sonst steht es in der Karte „Ziffern“
         $auswahl = $this->h->einstellungen()['mitnehmen'];
         $frei = array_diff($b['mitnehmen'], $auswahl);
         $o .= '<fieldset class="hb-feld"><legend class="hb-titel">Mitnehmen</legend><input type="hidden" name="mitnehmen_da" value="1"><div class="vg-chips">';
@@ -305,8 +309,8 @@ final class HausbesuchSeite {
         $wer = $this->besucher[0][$b['von']] ?? Besuchsdaten::ROLLEN[explode(':', $b['von'])[0]] ?? '';
         $o = '<section class="card hb-besuch">' . $this->wohin($b) . '<div class="hb-feld"><p class="hb-text"><span class="tag ok">erledigt</span> ' . V::h('Besucht ' . self::wann($um) . ($wer !== '' ? ' von ' . $wer : ($b['erledigt_wer'] !== '' ? ' · ' . $b['erledigt_wer'] : ''))) . '</p>'
             . ($bestellt > 0 ? '<p class="hb-text"><span class="tag err">dringend</span> bestellt ' . V::h(self::wann($bestellt)) . '</p>' : '')
-            . '<details class="hb-platzform"><summary>' . ($b['von'] === '' ? 'Eintragen, wer besucht hat' : 'Person oder Uhrzeit ändern') . '</summary>'
-            . $this->form('besucht', ['id' => $b['id']], $this->von($b['von']) . '<div class="hb-zeiten">' . ($bestellt > 0 ? self::zeitFeld('bestellt', 'Bestellt', $bestellt) : '') . self::zeitFeld('besucht', 'Besucht', $um) . '</div><button class="secondary">Speichern</button>', ' class="hb-form"') . '</details></div>';
+            . '<details class="hb-platzform"><summary>' . ($this->ziffern ? 'Uhrzeit ändern' : ($b['von'] === '' ? 'Eintragen, wer besucht hat' : 'Person oder Uhrzeit ändern')) . '</summary>'
+            . $this->form('besucht', ['id' => $b['id']], ($this->ziffern ? '' : $this->von($b['von'])) . '<div class="hb-zeiten">' . ($bestellt > 0 ? self::zeitFeld('bestellt', 'Bestellt', $bestellt) : '') . self::zeitFeld('besucht', 'Besucht', $um) . '</div><button class="secondary">Speichern</button>', ' class="hb-form"') . '</details></div>';
         if ($b['grund'] !== '') $o .= '<div class="hb-feld"><span class="hb-titel">Grund</span><p class="hb-text">' . nl2br(V::h($b['grund'])) . '</p>' . $this->quellen($b) . '</div>';
         $o .= '<div class="hb-feld">' . ($b['danach_stand'] === 'erledigt' ? '<span class="hb-titel">Aufgabe für die Anmeldung</span><p class="hb-text">' . V::h($b['danach']) . ' <span class="tag ok">erledigt</span> <small class="muted">' . V::h(self::wann((int)$b['danach_zeit']) . ($b['danach_wer'] !== '' ? ' · ' . $b['danach_wer'] : '')) . '</small></p>'
             : $this->form('danach', ['id' => $b['id']], '<label class="hb-titel" for="hb-danach">Aufgabe für die Anmeldung</label>' . $this->danachChips('hb-danach') . '<span class="hb-eingabe"><input id="hb-danach" name="danach" maxlength="' . Hausbesuche::DANACH_MAX . '" value="' . V::h($b['danach']) . '"><button class="secondary">Speichern</button></span>')) . '</div>';

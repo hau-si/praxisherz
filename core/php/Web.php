@@ -903,6 +903,9 @@ final class Web {
         $seite = new HausbesuchSeite($h, (string)$this->session['csrf'], $tel !== null && ($tel['admin'] || in_array('waehlen', $tel['rights'], true)), $this->darfPatienten(), $recall, array_keys($zugang), $this->kartenBasis()->listeStand(...),
             (int)$this->session['user_admin'] === 1, Entfernung::an($this->db));
         $seite->besucher = [Besuchsdaten::besucher($this->db), Besuchsdaten::vorwahl($this->db, $uid)];
+        $zf = Hausbesuche::ziffernEinst($this->db);
+        $ziffern = fn(): ZiffernSeite => new ZiffernSeite($h, (string)$this->session['csrf'], $zf, [Besuchsdaten::besucher($this->db), Besuchsdaten::vorwahl($this->db, $uid)], array_keys($zugang), $this->darfPatienten());
+        if ($zf['an']) $seite->ziffern = $ziffern();
         if ($get && $r->path === $p . '/druck') return Response::html($seite->druck($r->get('ansicht', 10), $this->config->practice));
         if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
@@ -922,7 +925,7 @@ final class Web {
                 if (!$schon && isset($r->post['von']) && $r->post['von'] !== ($r->post['vorher']['von'] ?? '')) Besuchsdaten::vorwahlMerken($this->db, $uid, $r->field('von', 20));          // gilt für diese Person bis zum Abend
                 switch ($aktion) {
                     case 'speichern':
-                        if ($still) return Response::json(['ok' => true, 'vorher' => Hausbesuche::vorher($r->post)]);
+                        if ($still) return Response::json(['ok' => true, 'vorher' => Hausbesuche::vorher($r->post)] + ($seite->ziffern?->zeigt($h->besuch($id) ?? ['stand' => '']) ? ['ziffern' => $ziffern()->karte($id)] : []));
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?id=' . $id);
                     case 'erledigt':
@@ -945,7 +948,7 @@ final class Web {
                     case 'besucht':
                         $vorVon = (string)($h->besuch($id)['von'] ?? '');
                         $h->besuchtSetzen($id, $r->post);
-                        if ($r->field('von', 20) !== $vorVon) Besuchsdaten::vorwahlMerken($this->db, $uid, $r->field('von', 20));
+                        if (isset($r->post['von']) && $r->field('von', 20) !== $vorVon) Besuchsdaten::vorwahlMerken($this->db, $uid, $r->field('von', 20));
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?id=' . $id . '&ansicht=erledigt');
                     case 'platz':          // Stockwerk, Tür, Klingel, Weg: gleich vor Ort ergänzt
@@ -991,6 +994,31 @@ final class Web {
                         $h->einstellungenSpeichern($r->post);
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?ansicht=einstellungen');
+                    case 'ziffern':          // ein Klick in der Karte „Ziffern“ oder in der Liste der Tour; nichts davon ins Protokoll
+                        if (!$zf['an']) throw new \InvalidArgumentException('Die Ziffernvorschläge sind ausgeschaltet.');
+                        $befehl = $r->field('befehl', 60);
+                        if ($befehl === '' && ($k = $r->field('angabe', 20)) !== '') $befehl = 'ang:' . $k . ':' . $r->field('zahl', 6);
+                        $b = $h->besuch($id) ?? throw new \InvalidArgumentException('Diesen Besuch gibt es nicht mehr.');
+                        if (str_starts_with($befehl, 'vers:')) {
+                            if (!$this->darfPatienten()) throw new Problem('Dafür fehlt das Recht auf das Verzeichnis (Einrichtung → Benutzer und Gruppen).', 403);
+                            [$vers, $hzv] = explode('-', substr($befehl, 5), 2) + ['', ''];
+                            if (!in_array($vers, ['gesetzlich', 'privat', 'hzv'], true) || ($vers === 'hzv') !== ($hzv !== '') || !isset(Besuchsdaten::HZV[$hzv])) throw new \InvalidArgumentException('Ungültige Auswahl.');
+                            Verzeichnis::versicherungSetzen((int)$b['rid'], $vers, $wer);
+                            if ($hzv !== '') $h->daten()->speichern((int)$b['rid'], ['hzv' => $hzv], $wer);
+                            if ($b['stand'] === 'erledigt') $h->ziffernMerken($id);
+                        } else {
+                            $h->ziffernKlick($id, $befehl, $wer, Besuchsdaten::vorwahl($this->db, $uid));
+                            if (str_starts_with($befehl, 'von:')) Besuchsdaten::vorwahlMerken($this->db, $uid, substr($befehl, 4));
+                        }
+                        $tour = $r->field('wo', 5) === 'tour';
+                        if ($still) return Response::json(['ok' => true, 'html' => $tour ? $ziffern()->tour() : $ziffern()->karte($id), 'offen' => $h->ziffernOffen()]);
+                        return Response::redirect($p . ($tour ? '?ansicht=ziffern' : '?id=' . $id . ($b['stand'] === 'offen' ? '' : '&ansicht=erledigt') . '#ziffern'));
+                    case 'ziffern-einst':
+                        if ((int)$this->session['user_admin'] !== 1) throw new Problem('Das kann nur ein Admin ändern.', 403);
+                        $h->ziffernEinstellen($an = $r->field('an', 1) === '1', $r->field('trenner', 10));
+                        $this->audit->write((string)$this->session['login'], 'ziffern-einstellung', $an ? 'ein' : 'aus');
+                        $this->flash($an === $zf['an'] ? 'Gespeichert.' : ($an ? 'Eingeschaltet. Die Ziffern stehen jetzt bei den Hausbesuchen von heute.' : 'Ausgeschaltet.'));
+                        return Response::redirect($p . '?ansicht=einstellungen#ziffern-einst');
                     case 'entfernung': case 'entfernung-praxis':
                         if ((int)$this->session['user_admin'] !== 1) throw new Problem('Das kann nur ein Admin ändern.', 403);
                         $war = Entfernung::an($this->db);
@@ -1010,7 +1038,9 @@ final class Web {
                 $neu = $aktion === 'neu';
             }
         } else $h->aufraeumen(orte: false);
-        if ($ansicht === 'einstellungen') $body = $seite->einstellungen($eingabe);
+        if ($ansicht === 'ziffern' && !$zf['an']) return Response::redirect($p . '?ansicht=einstellungen#ziffern-einst');          // aus der Suche, noch ausgeschaltet
+        if ($ansicht === 'einstellungen') $body = $seite->einstellungen($eingabe) . ZiffernSeite::einstellung($zf, (int)$this->session['user_admin'] === 1, (string)$this->session['csrf'], $seite->besucher[0]);
+        elseif ($ansicht === 'ziffern' && $seite->ziffern) $body = $seite->ziffern->tour();
         elseif ($neu) {
             if ($get && $rid > 0 && ($da = $h->offenFuer($rid))) { $this->flash('Für diesen Patienten ist schon ein Besuch vorgemerkt.'); return Response::redirect($p . '?id=' . $da['id']); }
             $body = $seite->neu($rid, $get ? $r->get('q', 100) : '', $eingabe);
@@ -1022,7 +1052,7 @@ final class Web {
                 $rueck['text'] .= $n === 1 ? ' 1 Punkt bleibt auf der Liste für den nächsten Kontakt.' : " $n Punkte bleiben auf der Liste für den nächsten Kontakt.";
             $body = $seite->start($id, $ansicht, $rueck, $eingabe);
         }
-        return Response::html(V::page('Hausbesuche', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => HausbesuchSeite::werkzeuge($neu ? 'neu' : $ansicht)]), $fehler ? 422 : 200);
+        return Response::html(V::page('Hausbesuche', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => HausbesuchSeite::werkzeuge($neu ? 'neu' : $ansicht, $zf['an'] ? $h->ziffernOffen() : null)]), $fehler ? 422 : 200);
     }
 
     private function zeiten(Request $r, bool $get, ?string $fehler = null, ?array $eingabe = null): Response {

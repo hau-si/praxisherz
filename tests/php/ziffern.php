@@ -387,7 +387,7 @@ $h->ziffernSpeichern($offen, ['minuten' => 15], [], 'Anna'); check($h->merker()-
 // ohne „Besucht von“ kein Merker; Tag berichtigt zieht mit
 $h->besuchtSetzen($a, ['besucht' => '2026-12-17T10:00', 'von' => 'arzt']); check(array_unique(array_column($h->merker()->fuer($ada), 'tag')) === ['2026-12-17'], 'Tag berichtigt');
 $h->merker()->vonHand($ada, 'ebm', '03000', '2026-12-01', true); check(count($h->merker()->fuer($ada)) === 4, 'von Hand');
-$o = $h->ziffern($a); check(str_contains($warum($o, '03000'), 'Schon eingetragen, zuletzt am 01.12.2026'), 'von Hand zählt: ' . $warum($o, '03000'));
+$o = $h->ziffern($a); check(str_contains($warum($o, '03000'), 'Schon abgerechnet, von Hand vermerkt.'), 'von Hand zählt: ' . $warum($o, '03000'));
 $h->oeffnen($a); check(array_column($h->merker()->fuer($ada), 'ziffer') === ['03000'], 'wieder geöffnet: nur der Handeintrag bleibt');
 $h->merker()->vonHand($ada, 'ebm', '03000', '2026-12-01', false); check($h->merker()->fuer($ada) === [], 'Handeintrag entfernt');
 foreach ([['ebm', '<b>', '2026-12-01'], ['xyz', '03000', '2026-12-01'], ['ebm', '03000', '2099-01-01']] as [$s, $x, $t]) { $gut = false; try { $h->merker()->vonHand($ada, $s, $x, $t, true); } catch (InvalidArgumentException) { $gut = true; } check($gut, "abgelehnt: $s $x $t"); }

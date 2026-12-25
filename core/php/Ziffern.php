@@ -38,9 +38,57 @@ final class Ziffern {
         $da = array_values(array_filter($alle, static fn(string $n): bool => $n <= $tag));
         $name = $da ? end($da) : $alle[0];
         $datei = ($ordner ?? self::ordner()) . '/' . $name . '.json';
-        $satz = self::pruefen(json_decode((string)file_get_contents($datei), true, 32, JSON_THROW_ON_ERROR));
-        if ($satz['gueltig_ab'] !== $name) throw new \UnexpectedValueException("Regeln $name: Dateiname und gueltig_ab passen nicht zusammen.");
-        return $satz + ['zu_alt' => !$da];
+        static $gelesen = [];          // je Anfrage einmal lesen und prüfen: Die Liste der Tour rechnet viele Besuche
+        if (!isset($gelesen[$datei])) {
+            $satz = self::pruefen(json_decode((string)file_get_contents($datei), true, 32, JSON_THROW_ON_ERROR));
+            if ($satz['gueltig_ab'] !== $name) throw new \UnexpectedValueException("Regeln $name: Dateiname und gueltig_ab passen nicht zusammen.");
+            $gelesen[$datei] = $satz;
+        }
+        return $gelesen[$datei] + ['zu_alt' => !$da];
+    }
+
+    /**
+     * Welche Angaben am Besuch (Ziffernlage::ANGABEN) hier überhaupt etwas ändern: jene, von denen eine Regel dieses Rechenwegs abhängt, deren übrige Bedingungen passen.
+     * @param list<string> $besuch mögliche Besuchsziffern aus dem Vorschlag @return list<string>
+     */
+    public static function relevant(array $lage, array $satz, array $besuch): array {
+        $lage += Ziffernlage::LEER; $o = [];
+        foreach ($satz['regeln'] as $r) {
+            if (!in_array($lage['system'], $r['system'], true) || $r['art'] === 'hinweis' || $r['art'] === 'warum') continue;
+            foreach (array_intersect(array_unique([...array_keys($r['wenn']), ...(isset($r['mal']) ? [$r['mal']['aus']] : [])]), array_keys(Ziffernlage::ANGABEN)) as $k) {
+                if (isset($o[$k])) continue;
+                foreach ($r['wenn'] as $m => $soll) {
+                    if ($m === $k || ($m === 'besuch' && !$besuch)) continue;
+                    if ($m === 'besuch' ? !array_filter($besuch, static fn(string $z): bool => self::trifft($soll, $z) !== false) : self::trifft($soll, $lage[$m]) === false) continue 2;
+                }
+                $o[$k] = true;
+            }
+        }
+        return array_keys($o);
+    }
+
+    /**
+     * Angehakte Ziffern zum Übertragen, in der Reihenfolge der Karte; mehrfache stehen mehrfach da. Beim HZV-Patienten gehört ein Teil auf den Schein der KVB: Dann sind es
+     * zwei Gruppen. Das Wegegeld der GOÄ hat keine Ziffer und steht unter „dazu“. @return array{gruppen:list<array{titel:string, ziffern:list<string>}>, dazu:string}
+     */
+    public static function uebertragen(array $v): array {
+        $g = []; $dazu = '';
+        foreach ($v['zeilen'] as $z) {
+            if (!$z['an'] || $z['ziffer'] === '') continue;
+            if ($z['ziffer'] === 'Wegegeld') { $dazu = 'Wegegeld ' . number_format($z['cent'] / 100, 2, ',', '.') . ' €'; continue; }
+            $t = str_starts_with($v['system'], 'hzv-') ? ($z['kvb'] ? 'KVB' : 'HZV') : '';
+            $g[$t] = [...($g[$t] ?? []), ...array_fill(0, max(1, (int)$z['mal']), $z['anzeige']), ...$z['mit']];
+        }
+        ksort($g); $o = [];          // zuerst der Vertrag, dann die KVB
+        foreach ($g as $t => $l) $o[] = ['titel' => count($g) > 1 || $t === 'KVB' ? $t : '', 'ziffern' => $l];
+        return ['gruppen' => $o, 'dazu' => $dazu];
+    }
+
+    /** Dasselbe als ein Text, z. B. „1410 4402 | KVB 37102H“: zum Anzeigen und um zu merken, was eingetragen wurde. */
+    public static function text(array $v): string {
+        $u = self::uebertragen($v);
+        $t = array_map(static fn(array $g): string => trim(($g['titel'] === 'KVB' ? 'KVB ' : '') . implode(' ', $g['ziffern'])), $u['gruppen']);
+        return implode(' | ', $u['dazu'] !== '' ? [...$t, $u['dazu']] : $t);
     }
 
     /** Aufbau prüfen: Ein unbekannter Schlüssel oder ein unbekanntes Merkmal ist ein Fehler, damit ein Tippfehler nie eine Bedingung verschluckt. */
@@ -299,7 +347,7 @@ final class Ziffern {
             if (array_sum(array_column($da, 'anzahl')) < $max) continue;
             $tage = array_column($da, 'tag'); sort($tage);
             $im = ['tag' => 'am Tag', 'monat' => 'im Monat', 'quartal' => 'im Quartal', 'halbjahr' => 'in sechs Monaten', 'kalenderjahr' => 'im Jahr', 'jahr4' => 'in vier Quartalen'][$zeit];
-            $text = ($max > 1 ? "Höchstzahl erreicht: $max-mal $im" : 'Schon eingetragen') . ', zuletzt am ' . Zeiten::lang(end($tage)) . '.';
+            $text = !array_filter($da, static fn(array $m): bool => $m['besuch'] > 0) ? 'Schon abgerechnet, von Hand vermerkt.' : ($max > 1 ? "Höchstzahl erreicht: $max-mal $im" : 'Schon eingetragen') . ', zuletzt am ' . Zeiten::lang(end($tage)) . '.';
             break;
         }
         if ($text === '') foreach ($merker as $m) {
@@ -307,7 +355,7 @@ final class Ziffern {
             if (in_array($x, $z['ersetzt'], true)) { if (self::imZeitraum('quartal', $lage['tag'], $m['tag'])) $z['hinweis'] = trim("Ersetzt $x vom " . Zeiten::kurz($m['tag']) . ' ' . $z['hinweis']); continue; }
             $zeiten = array_keys($sperren[$z['kvb'] ? 'kvb' : $lage['system']][$k][$x] ?? []);
             // Ein zweiter Besuch am selben Tag ist erlaubt; was sonst nur in derselben Sitzung ausschließt, bleibt am selben Tag ohne Haken
-            foreach ($zeiten as $zeit) if ($zeit === 'besuch' ? $m['tag'] === $lage['tag'] && !in_array($z['gruppe'], ['besuch', 'weg', 'unzeit', 'zuschlag'], true) : self::imZeitraum($zeit, $lage['tag'], $m['tag'])) { $text = "Geht nicht neben $x, eingetragen am " . Zeiten::lang($m['tag']) . '.'; break 2; }
+            foreach ($zeiten as $zeit) if ($zeit === 'besuch' ? $m['tag'] === $lage['tag'] && !in_array($z['gruppe'], ['besuch', 'weg', 'unzeit', 'zuschlag'], true) : self::imZeitraum($zeit, $lage['tag'], $m['tag'])) { $text = "Geht nicht neben $x, " . ($m['besuch'] > 0 ? 'eingetragen am ' . Zeiten::lang($m['tag']) : 'von Hand vermerkt') . '.'; break 2; }
         }
         if ($text === '') return $z;
         if ($z['wahlweg'] !== '' || $z['art'] === 'quartal') { $o['warum'][] = ['ziffer' => $z['anzeige'], 'text' => $text]; return null; }

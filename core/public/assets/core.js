@@ -315,8 +315,8 @@ document.addEventListener('click', function (e) {
   if (!b) return;
   // Zwischenablage des Browsers; lehnt er ab (kein https, keine Erlaubnis), Ersatzweg über ein verstecktes Feld. Klappt beides nicht,
   // sagt der Knopf das, statt still nichts zu tun (Meldung des Nutzers 21.12.2026: Webmenü-Passwort der Telefone).
-  const text = b.dataset.copy, alt = b.textContent;
-  const zeigen = (wort) => { b.textContent = wort; setTimeout(() => { b.textContent = alt; }, 1800); };
+  const text = b.dataset.copy, wo = b.querySelector('[data-copy-text]') || b, alt = wo.textContent;          // Knopf mit Symbol: nur das Wort tauschen
+  const zeigen = (wort) => { wo.textContent = wort; setTimeout(() => { wo.textContent = alt; }, 1800); };
   const ersatz = () => {
     const feld = document.createElement('textarea');
     feld.value = text; feld.setAttribute('readonly', ''); feld.className = 'kopier-feld';
@@ -1898,7 +1898,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   // Die Kasse hat einen eigenen Weg (Karte ohne data-pk-modul).
   document.addEventListener('click', function (e) {
     var k = e.target && e.target.closest ? e.target.closest('.pk-akte') : null;
-    var karte = k ? k.closest('.patient-karte[data-pk-modul]') : null;
+    var karte = k ? k.closest('.patient-karte[data-pk-modul], .zf-akte[data-pk-modul]') : null;
     if (!karte) return;
     var info = karte.querySelector('.pk-info');
     var alt = info ? info.textContent : '';
@@ -5356,6 +5356,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
           if (!r.ok || !j.ok) throw new Error(j.error || 'Nicht gespeichert (HTTP ' + r.status + ').');
           // Ab jetzt zählt das Gespeicherte als „vorher“: Sonst gälte Zurückändern als „hier hat niemand etwas geändert“
           Object.keys(j.vorher || {}).forEach(function (k) { var v = form.querySelector('input[name="vorher[' + k + ']"]'); if (v) v.value = j.vorher[k]; });
+          if (j.ziffern && PH.zfTauschen) PH.zfTauschen(document.getElementById('ziffern'), j.ziffern);          // z. B. „Dringend“ oder die Bestellzeit geändert
           zuletzt = jetzt; stand.textContent = 'Gespeichert'; stand.classList.remove('schlecht');
         }); }).catch(function (f) { stand.textContent = f.message === 'Failed to fetch' || /NetworkError|Load failed/.test(f.message) ? 'Keine Verbindung. Bitte noch einmal „Speichern“.' : f.message; stand.classList.add('schlecht'); });
       });
@@ -5383,6 +5384,57 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       Array.prototype.forEach.call(l.children, function (z, i) { var k = z.querySelectorAll('.hb-schieben button'); if (k.length === 2) { k[0].disabled = i === 0; k[1].disabled = i === l.children.length - 1; } });
       fetch('/verwaltung/hausbesuche', { method: 'POST', credentials: 'same-origin', body: d }).then(function (r) { if (!r.ok) throw new Error(); }).catch(function () { PH.meldung('Die Reihenfolge ist nicht gespeichert. Bitte die Seite neu laden.', false, l); });
     } });
+  });
+})();
+
+// Ziffern zum Hausbesuch (ZiffernSeite.php): Jeder Klick ist ein Absendeknopf. Hier tauscht sich danach nur die Karte aus; Aufgeklapptes, Fokus und Stelle bleiben.
+(function () {
+  var PH = window.Praxisherz, lauf = Promise.resolve();
+  function klapp(k) { return Array.prototype.filter.call(k.querySelectorAll('details[data-zf-klapp]'), function (d) { return d.open; }).map(function (d) { return d.getAttribute('data-zf-klapp'); }); }
+  PH.zfTauschen = function (karte, html) {
+    if (!karte) return;
+    var auf = klapp(karte), a = document.activeElement, t = new DOMParser().parseFromString(html, 'text/html'), feld = a && karte.contains(a) ? [a.getAttribute('form') || '', a.value || '', a.getAttribute('data-zf-an'), a.getAttribute('aria-label') || a.textContent] : null;
+    var neu = t.querySelector('[data-zf]');          // die Karte so, wie die Basis sie zeichnet; Skripte darin liefen nie
+    if (!neu) return;
+    neu = document.importNode(neu, true);
+    auf.forEach(function (n) { var d = neu.querySelector('details[data-zf-klapp="' + n + '"]'); if (d) d.open = true; });
+    karte.replaceWith(neu);
+    if (!feld) return;
+    // Derselbe Knopf heißt nach dem Klick anders (an ↔ ab): zuerst die Ziffer, dann der Befehl ohne Wert, dann die Beschriftung
+    var k = Array.prototype.slice.call(neu.querySelectorAll('button')), stamm = function (b) { return (b.getAttribute('form') || '') + '|' + b.value.split(':').slice(0, 2).join(':').replace(/^ein:.*/, 'ein'); };
+    var ziel = (feld[2] && k.find(function (b) { return b.getAttribute('data-zf-an') === feld[2]; })) || k.find(function (b) { return b.value === feld[1] && b.value !== ''; })
+      || k.find(function (b) { return b.value && stamm(b) === feld[0] + '|' + feld[1].split(':').slice(0, 2).join(':').replace(/^ein:.*/, 'ein') && b.textContent === feld[3]; }) || k.find(function (b) { return /^ein:/.test(feld[1]) && /^ein:/.test(b.value) && b.getAttribute('form') === feld[0]; });
+    if (ziel) ziel.focus({ preventScroll: true });
+  };
+  document.addEventListener('submit', function (e) {
+    var f = e.target, knopf = e.submitter;
+    if (!f.matches || !f.matches('form[data-zf-form]')) return;
+    var karte = f.closest('[data-zf]');
+    if (!karte) return;
+    e.preventDefault();
+    var d = new URLSearchParams(new FormData(f)), id = karte.id;
+    if (knopf && knopf.name) d.set(knopf.name, knopf.value);
+    d.set('still', '1');
+    if (knopf && knopf.getAttribute('role') === 'checkbox') knopf.setAttribute('aria-checked', knopf.getAttribute('aria-checked') === 'true' ? 'false' : 'true');          // sofort sichtbar
+    karte.setAttribute('aria-busy', 'true');
+    lauf = lauf.then(function () {
+      return fetch(f.getAttribute('action'), { method: 'POST', credentials: 'same-origin', body: d }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || !j.html) throw new Error(j.error || 'Nicht gespeichert (HTTP ' + r.status + '). Bitte die Seite neu laden.');
+        PH.zfTauschen(document.getElementById(id), j.html);
+        var tab = document.querySelector('.start-tools a[href$="ansicht=ziffern"]'), z = tab && tab.querySelector('.zaehler');
+        if (z) { z.textContent = j.offen; z.hidden = !j.offen; }
+      }); }).catch(function (f2) {
+        var da = document.getElementById(id);
+        da.removeAttribute('aria-busy');
+        if (knopf && knopf.getAttribute('role') === 'checkbox' && da.contains(knopf)) knopf.setAttribute('aria-checked', knopf.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+        PH.meldung(f2.message === 'Failed to fetch' || /NetworkError|Load failed/.test(f2.message) ? 'Keine Verbindung. Nicht gespeichert.' : f2.message, false, da.querySelector('.zf-fuss') || da.lastElementChild);
+      });
+    });
+  });
+  // „Jetzt erheben“: Der Fragebogen öffnet sich mit diesem Patienten; gewählt wird er erst mit dem Klick.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('a[data-zf-patient]') : null;
+    if (a && PH.patient) try { PH.patient.oeffnen(JSON.parse(a.getAttribute('data-zf-patient'))); } catch (f) { /* unlesbar: dann ohne Patient */ }
   });
 })();
 

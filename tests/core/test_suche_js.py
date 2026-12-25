@@ -19,6 +19,8 @@ FAELLE = {
     'wegegeldzone': '/verwaltung/patienten',
     'Entfernung': '/verwaltung/patienten',
     'Luftlinie': '/verwaltung/hausbesuche?ansicht=einstellungen#entfernung',
+    'ziffern kopieren': '/verwaltung/hausbesuche?ansicht=ziffern',
+    'ziffernvorschlag': '/verwaltung/hausbesuche?ansicht=einstellungen#ziffern-einst',
     'pvs': '/verwaltung/patienten',
     'verrechnungsstelle': '/verwaltung/patienten',
     'patientenübersicht aus t2med': '/verwaltung/t2med?reiter=drittanbieter',

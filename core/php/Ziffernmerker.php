@@ -18,7 +18,8 @@ final class Ziffernmerker {
 
     /** Tabellen der Fassung 4 von hausbesuche.sqlite. */
     public static function anlegen(\PDO $pdo): void {
-        $pdo->exec("CREATE TABLE ziffern (besuch INTEGER PRIMARY KEY, angaben TEXT NOT NULL DEFAULT '{}', wahl TEXT NOT NULL DEFAULT '{}', regeln TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL DEFAULT 0)");
+        $pdo->exec("CREATE TABLE ziffern (besuch INTEGER PRIMARY KEY, angaben TEXT NOT NULL DEFAULT '{}', wahl TEXT NOT NULL DEFAULT '{}', regeln TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL DEFAULT 0,
+            ein_text TEXT NOT NULL DEFAULT '', ein_wer TEXT NOT NULL DEFAULT '', ein_zeit INTEGER NOT NULL DEFAULT 0)");          // ein_… = „in T2med eingetragen“: was, von wem, wann
         // besuch 0 = von Hand als „schon abgerechnet“ eingetragen
         $pdo->exec('CREATE TABLE merker (rid INTEGER NOT NULL, system TEXT NOT NULL, ziffer TEXT NOT NULL, tag TEXT NOT NULL, besuch INTEGER NOT NULL DEFAULT 0, anzahl INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (rid, system, ziffer, tag, besuch))');
         $pdo->exec('CREATE INDEX merker_besuch ON merker (besuch)');
@@ -29,11 +30,12 @@ final class Ziffernmerker {
 
     // ---- Angaben am Besuch ----------------------------------------------------------------------------------------------------
 
-    /** @return array{angaben:array<string,bool|int|float|string>, wahl:array{an:array<string,int>, weg:string}, regeln:string} */
+    /** @return array{angaben:array<string,bool|int|float|string>, wahl:array{an:array<string,int>, weg:string}, regeln:string, ein_text:string, ein_wer:string, ein_zeit:int} */
     public function besuch(int $id): array {
-        $z = $this->alle('SELECT angaben, wahl, regeln FROM ziffern WHERE besuch = CAST(? AS INTEGER)', [$id])[0] ?? [];
+        $z = $this->alle('SELECT angaben, wahl, regeln, ein_text, ein_wer, ein_zeit FROM ziffern WHERE besuch = CAST(? AS INTEGER)', [$id])[0] ?? [];
         $w = json_decode((string)($z['wahl'] ?? ''), true);
-        return ['angaben' => self::angabenPruefen((array)json_decode((string)($z['angaben'] ?? ''), true)), 'wahl' => self::wahlPruefen(is_array($w) ? $w : []), 'regeln' => (string)($z['regeln'] ?? '')];
+        return ['angaben' => self::angabenPruefen((array)json_decode((string)($z['angaben'] ?? ''), true)), 'wahl' => self::wahlPruefen(is_array($w) ? $w : []), 'regeln' => (string)($z['regeln'] ?? ''),
+            'ein_text' => (string)($z['ein_text'] ?? ''), 'ein_wer' => (string)($z['ein_wer'] ?? ''), 'ein_zeit' => (int)($z['ein_zeit'] ?? 0)];
     }
 
     /** Nur bekannte Angaben mit erlaubten Werten; was fehlt oder leer ist, bleibt „nicht bekannt“. „ja“ nimmt 1/0 und true/false. */
@@ -60,6 +62,12 @@ final class Ziffernmerker {
     public function speichern(int $besuch, array $angaben, array $wahl, string $regeln, string $wer): void {
         $this->tun('INSERT INTO ziffern (besuch, angaben, wahl, regeln, wer, zeit) VALUES (CAST(? AS INTEGER), ?, ?, ?, ?, CAST(? AS INTEGER)) ON CONFLICT (besuch) DO UPDATE SET angaben = excluded.angaben, wahl = excluded.wahl, regeln = excluded.regeln, wer = excluded.wer, zeit = excluded.zeit',
             [$besuch, json_encode((object)self::angabenPruefen($angaben), JSON_THROW_ON_ERROR), json_encode((object)self::wahlPruefen($wahl), JSON_THROW_ON_ERROR), $regeln, mb_substr($wer, 0, 80), time()]);
+    }
+
+    /** „In T2med eingetragen“ mit dem Wortlaut der Ziffern merken; $an = false nimmt den Haken weg, der Wortlaut bleibt nur, wenn sich der Vorschlag danach geändert hat ($text = null). */
+    public function eingetragen(int $besuch, bool $an, ?string $text = '', string $wer = ''): void {
+        if ($an) $this->tun('INSERT INTO ziffern (besuch, ein_text, ein_wer, ein_zeit) VALUES (CAST(? AS INTEGER), ?, ?, CAST(? AS INTEGER)) ON CONFLICT (besuch) DO UPDATE SET ein_text = excluded.ein_text, ein_wer = excluded.ein_wer, ein_zeit = excluded.ein_zeit', [$besuch, (string)$text, mb_substr($wer, 0, 80), time()]);
+        else $this->tun('UPDATE ziffern SET ein_zeit = 0' . ($text === null ? '' : ", ein_text = '', ein_wer = ''") . ' WHERE besuch = CAST(? AS INTEGER)', [$besuch]);
     }
 
     // ---- Merker ---------------------------------------------------------------------------------------------------------------

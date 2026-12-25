@@ -88,6 +88,13 @@ if ($neu) {
         Verzeichnis::speichern($max, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1940', 'versicherung' => 'gesetzlich', 'anschrift' => "Hauptstr. 5a\n12345 Musterstadt", 'tel' => ['030 1234580']], 'patient', 'Anna');
         Verzeichnis::speichern($ina, ['nummer' => '818', 'vorname' => 'Ina', 'nachname' => 'Beispiel', 'geburt' => '05.05.1944', 'versicherung' => 'privat', 'anschrift' => "Dorfplatz 2\n12399 Beispielhausen", 'tel' => ['030 1234590']], 'patient', 'Anna');
     }
+    if (getenv('HB_ZIFFERN')) {          // Ziffern zum Hausbesuch: Versicherungen, Heim mit Vertrag; eingeschaltet wird im Test. Otto bleibt ohne Versicherung, Erikas Palliativ-Angabe ohne
+        foreach ([[$erika, 'gesetzlich'], [$udo, 'hzv'], [$max, 'gesetzlich'], [$ina, 'privat']] as [$p, $v]) Verzeichnis::versicherungSetzen($p, $v, 'Anna');
+        $d->speichern($udo, ['hzv' => 'aok'], 'Anna'); $d->speichern($erika, ['palliativ' => ''], 'Anna');
+        $d->heimSpeichern($heim, ['koop' => 1, 'koop_ab' => '2026-01-01', 'kvb' => '2026-02-01'], 'Anna');
+        Besuchsdaten::personSpeichern($env->db, $doc, Besuchsdaten::personPruefen(['rolle' => 'arzt', 'palli_zusatz' => '1', 'palli_kvb' => '2026-05-01']));
+        $h->vormerken($ohne, ['tag' => 'heute'], 'Anna');
+    }
     echo json_encode(['max' => $max, 'erika' => $erika, 'kai' => $kai, 'ohne' => $ohne, 'udo' => $udo, 'ina' => $ina, 'heim' => $heim, 'wb' => $wb, 'doc' => $doc]);
     return true;
 }

@@ -393,11 +393,13 @@ final class Hausbesuche {
             return ['fassung' => $f, 'naechster' => $wann];
         });
         $this->merken();
+        if ($o['fassung'] > 0) $this->ziffernTour($this->zeileVon($id));
         return $o;
     }
 
     /** „Rückgängig“: genau der Schritt mit dieser Fassung; ein neu angelegter Besuch verschwindet, ein erledigter ist wieder offen (der nächste Routinebesuch weg). */
     public function zurueck(int $id, int $fassung): string {
+        $war = $this->alle('SELECT * FROM besuche WHERE id = CAST(? AS INTEGER)', [$id])[0] ?? [];
         $text = $this->sperre(function () use ($id, $fassung): string {
             $b = $this->zeileVon($id);
             if ((int)$b['fassung'] !== $fassung || $b['davor'] === '') throw new \InvalidArgumentException('Zu spät: Der Besuch wurde inzwischen geändert.');
@@ -410,6 +412,7 @@ final class Hausbesuche {
             return $b['stand'] !== 'offen' && ($alt['stand'] ?? '') === 'offen' ? 'Zurückgenommen. Der Besuch steht wieder in der Liste.' : 'Zurückgenommen.';
         });
         $this->merken();
+        if ($war) $this->ziffernTour($war);
         return $text;
     }
 
@@ -441,10 +444,12 @@ final class Hausbesuche {
         if ((int)$b['folge'] > 0) $this->tun("DELETE FROM besuche WHERE id = CAST(? AS INTEGER) AND stand = 'offen' AND fassung = 1 AND tag = ''", [(int)$b['folge']]);
         if ($this->offenFuer((int)$b['rid'])) throw new \InvalidArgumentException('Für diesen Patienten ist schon ein neuer Besuch vorgemerkt.');
         $this->merker()->weg((int)$b['id']);
+        $this->merker()->eingetragen((int)$b['id'], false, null);          // was schon in T2med steht, bleibt zum Vergleichen vermerkt
     }
 
     /** Aus der Liste „Erledigt“ wieder öffnen: heute. */
     public function oeffnen(int $id): void {
+        $war = $this->zeileVon($id);
         $this->sperre(function () use ($id): void {
             $b = $this->zeileVon($id);
             if ($b['stand'] === 'offen') return;
@@ -452,6 +457,7 @@ final class Hausbesuche {
             $this->schreiben($b, ['stand' => 'offen', 'tag' => Zeiten::heute(), 'erledigt' => 0, 'erledigt_wer' => '', 'danach_stand' => '', 'folge' => 0, 'besucht' => 0]);
         });
         $this->merken();
+        $this->ziffernTour($war);
     }
 
     /** Besuch entfällt (stand „weg“, mit Rückgängig; endgültig gelöscht am nächsten Tag). @return int Fassung */
@@ -477,16 +483,18 @@ final class Hausbesuche {
     public function besuchtSetzen(int $id, array $in): void {
         $besucht = self::zeitpunkt($in['besucht'] ?? '', 'Besucht um');
         $bestellt = self::zeitpunkt($in['bestellt'] ?? '', 'Bestellt');
-        $von = $this->von($in['von'] ?? '');
+        $von = isset($in['von']) ? $this->von($in['von']) : null;          // steht „Besucht von“ in der Karte „Ziffern“, fehlt es hier und bleibt
+        $war = $this->zeileVon($id);
         $this->sperre(function () use ($id, $besucht, $bestellt, $von): void {
             $b = $this->zeileVon($id);
             if ($b['stand'] !== 'erledigt') throw new \InvalidArgumentException('Dieser Besuch ist noch nicht erledigt.');
             if ($bestellt > 0 && (int)$b['dringend'] > 0 && $bestellt > ($besucht ?: (int)$b['erledigt'])) throw new \InvalidArgumentException('Der Besuch war vor der Bestellung. Bitte die Uhrzeiten prüfen.');
             // Dieselbe Minute wie zuvor ist keine Änderung: Der genaue Zeitpunkt bleibt
-            $this->tun('UPDATE besuche SET von = ?, besucht = CAST(? AS INTEGER), bestellt = CAST(? AS INTEGER) WHERE id = CAST(? AS INTEGER)', [$von, self::eingabeZeit($besucht) === self::eingabeZeit((int)$b['erledigt']) ? 0 : $besucht,
+            $this->tun('UPDATE besuche SET von = ?, besucht = CAST(? AS INTEGER), bestellt = CAST(? AS INTEGER) WHERE id = CAST(? AS INTEGER)', [$von ?? $b['von'], self::eingabeZeit($besucht) === self::eingabeZeit((int)$b['erledigt']) ? 0 : $besucht,
                 (int)$b['dringend'] === 0 ? 0 : (self::eingabeZeit($bestellt) === self::eingabeZeit((int)$b['dringend']) ? 0 : $bestellt), $id]);
             $this->merker()->tagSetzen($id, date('Y-m-d', $besucht ?: (int)$b['erledigt']));
         });
+        $this->ziffernTour($war, $this->zeileVon($id));
     }
 
     /** Aufgabe für die Anmeldung, nach dem Besuch eingetragen oder geändert ('' = keine). */
@@ -707,8 +715,117 @@ final class Hausbesuche {
         $b = $this->zeileVon($id);
         if ($b['stand'] !== 'erledigt') return;
         $l = $b['von'] !== '' ? $this->ziffernLage($id) : [];
-        if (!$l) { $this->merker()->weg($id); return; }
-        $this->merker()->setzen($id, (int)$b['rid'], $l['lage']['tag'], Ziffern::vorschlag($l['lage'], $l['merker'], Ziffern::satz($l['lage']['tag']), $l['wahl']));
+        $v = $l ? Ziffern::vorschlag($l['lage'], $l['merker'], Ziffern::satz($l['lage']['tag']), $l['wahl']) : null;
+        if ($v) $this->merker()->setzen($id, (int)$b['rid'], $l['lage']['tag'], $v); else $this->merker()->weg($id);
+        // Schon in T2med eingetragen und jetzt anders: Der Haken geht weg, der alte Wortlaut bleibt zum Vergleichen
+        $m = $this->merker()->besuch($id);
+        if ($m['ein_zeit'] > 0 && $m['ein_text'] !== ($v ? Ziffern::text($v) : '')) $this->merker()->eingetragen($id, false, null);
+    }
+
+    // ---- Ziffern: Einstellung, Karte und Tour ---------------------------------------------------------------------------------
+
+    /** Zwischen den Ziffern beim Kopieren; welche Schreibweise T2med annimmt, ist nicht geprüft. */
+    public const TRENNER = ['leer' => [' ', 'Leerzeichen: 01410 Z2'], 'strich' => ['-', 'Bindestrich: 01410-Z2'], 'komma' => [', ', 'Komma: 01410, Z2']];
+
+    /** Ab Werk aus. seit = Tag des Einschaltens: Frühere Besuche stehen nicht als „noch offen“ da. @return array{an:bool, seit:int, trenner:string} */
+    public static function ziffernEinst(Database $db): array {
+        $d = json_decode((string)$db->setting('ziffern.einst'), true);
+        return ['an' => is_array($d) && ($d['an'] ?? false) === true, 'seit' => is_int($d['seit'] ?? null) ? $d['seit'] : 0, 'trenner' => is_string($d['trenner'] ?? null) && isset(self::TRENNER[$d['trenner']]) ? $d['trenner'] : 'leer'];
+    }
+
+    public function ziffernEinstellen(bool $an, string $trenner): void {
+        $war = self::ziffernEinst($this->db);
+        $this->db->store('ziffern.einst', (string)json_encode(['an' => $an, 'seit' => $an && !$war['an'] ? (int)strtotime(Zeiten::heute()) : $war['seit'], 'trenner' => isset(self::TRENNER[$trenner]) ? $trenner : 'leer'], JSON_THROW_ON_ERROR));
+        if ($an && !$war['an']) foreach ($this->alle("SELECT * FROM besuche WHERE stand = 'erledigt' AND erledigt >= CAST(? AS INTEGER) GROUP BY von", [(int)strtotime(Zeiten::heute())]) as $b) $this->ziffernTour($b);
+    }
+
+    /**
+     * Nach „Besuch erledigt“, „Rückgängig“ oder einer Berichtigung: die Ziffern aller Besuche dieser Person an diesem Tag neu merken, denn wer im selben Haus führt, kann sich
+     * geändert haben. Ein Fehler hier darf nie den Besuch aufhalten; ins Protokoll kommt nur seine Art. @param array ...$besuche Zeilen aus besuche
+     */
+    private function ziffernTour(array ...$besuche): void {
+        if (!self::ziffernEinst($this->db)['an']) return;
+        $touren = []; $ids = [];
+        foreach ($besuche as $b) { if ($b['stand'] === 'erledigt') $touren[$b['von'] . '|' . date('Y-m-d', self::besuchtAm($b))] = true; $ids[] = (int)$b['id']; }
+        try {
+            $this->sperre(function () use ($touren, $ids): void {
+                foreach ($this->alle("SELECT * FROM besuche WHERE stand = 'erledigt' ORDER BY CASE WHEN besucht > 0 THEN besucht ELSE erledigt END, id") as $b)
+                    if (in_array((int)$b['id'], $ids, true) || isset($touren[$b['von'] . '|' . date('Y-m-d', self::besuchtAm($b))])) $this->merkerNeu((int)$b['id']);
+            });
+        } catch (\Throwable $e) { error_log('Ziffern zum Hausbesuch nicht gemerkt: ' . $e::class); }
+    }
+
+    /** Alles für die Karte „Ziffern“ bzw. eine Zeile der Tour; $von = Vorauswahl der angemeldeten Person. @return array{b:array, lage:array, merker:list<array>, wahl:array, satz:array, v:array, m:array}|array{} */
+    public function ziffernStand(int $id, string $von = ''): array {
+        $b = $this->besuch($id);
+        $l = $b ? $this->ziffernLage($id, $von) : [];
+        if (!$l) return [];
+        $satz = Ziffern::satz($l['lage']['tag']);
+        return ['b' => $b, 'satz' => $satz, 'v' => Ziffern::vorschlag($l['lage'], $l['merker'], $satz, $l['wahl']), 'm' => $this->merker()->besuch($id)] + $l;
+    }
+
+    /** Erledigte Besuche seit dem Einschalten, deren Ziffern noch niemand als eingetragen abgehakt hat. */
+    public function ziffernOffen(): int {
+        $e = self::ziffernEinst($this->db);
+        return $e['an'] ? (int)$this->eins("SELECT COUNT(*) FROM besuche b LEFT JOIN ziffern z ON z.besuch = b.id WHERE b.stand = 'erledigt' AND b.erledigt >= CAST(? AS INTEGER) AND COALESCE(z.ein_zeit, 0) = 0", [$e['seit']]) : 0;
+    }
+
+    /** Liste für die Anmeldung: die Besuche von heute und was von früher noch offen ist, jeweils in der Reihenfolge der Fahrt. @return array{heute:list<array>, frueher:list<array>} */
+    public function ziffernListe(): array {
+        $o = ['heute' => [], 'frueher' => []]; $heute = Zeiten::heute();
+        foreach ($this->alle("SELECT b.id, b.erledigt, b.besucht, b.stand, COALESCE(z.ein_zeit, 0) AS ein FROM besuche b LEFT JOIN ziffern z ON z.besuch = b.id WHERE b.stand = 'erledigt' AND b.erledigt >= CAST(? AS INTEGER) ORDER BY CASE WHEN b.besucht > 0 THEN b.besucht ELSE b.erledigt END, b.id", [self::ziffernEinst($this->db)['seit']]) as $z) {
+            $da = date('Y-m-d', self::besuchtAm($z)) === $heute;
+            if (($da || (int)$z['ein'] === 0) && ($s = $this->ziffernStand((int)$z['id']))) $o[$da ? 'heute' : 'frueher'][] = $s;
+        }
+        return $o;
+    }
+
+    /**
+     * Ein Klick in der Karte „Ziffern“, je für sich gespeichert (zwei Geräte überschreiben sich nicht):
+     *   an:<Ziffer>:1|0 · ang:<Angabe>:<Wert> ('' = wieder von selbst) · weg:koop|palliativ|'' · von:<wer> · hand:<Ziffer> (schon abgerechnet) · handweg:<System>:<Ziffer>:<Tag> · ein:1|0
+     */
+    public function ziffernKlick(int $id, string $befehl, string $wer, string $vorwahl = ''): void {
+        [$was, $k, $w, $x] = explode(':', $befehl, 4) + ['', '', '', ''];
+        $b = $this->zeileVon($id);
+        if ($b['stand'] === 'weg') self::mussOffenSein($b);
+        if ($was === 'von') {
+            if (($von = $this->von(substr($befehl, 4))) === '') throw new \InvalidArgumentException('Bitte wählen, wer besucht hat.');
+            if ($b['stand'] === 'offen') $this->speichern($id, ['von' => $von]);
+            else { $this->sperre(fn() => $this->tun('UPDATE besuche SET von = ? WHERE id = CAST(? AS INTEGER)', [$von, $id])); $this->ziffernTour($b, $this->zeileVon($id)); }
+            return;
+        }
+        $this->sperre(function () use ($id, $was, $k, $w, $x, $wer, $vorwahl): void {
+            $s = $this->ziffernStand($id, $vorwahl);
+            if (!$s) throw new \InvalidArgumentException('Diesen Besuch gibt es nicht mehr.');
+            [$angaben, $wahl] = [$s['m']['angaben'], $s['wahl']];
+            $zeile = static function (string $k) use ($s): array { foreach ([...$s['v']['zeilen'], ...array_merge(...array_column($s['v']['wege'], 'zeilen'))] as $z) if ($z['ziffer'] === $k && $k !== '') return $z; throw new \InvalidArgumentException('Der Vorschlag hat sich inzwischen geändert. Bitte noch einmal ansehen.'); };
+            switch ($was) {
+                case 'an':
+                    $zeile($k);
+                    unset($wahl['an'][$k]);          // der jüngste Klick steht hinten
+                    $wahl['an'][$k] = $w === '1' ? 1 : 0;
+                    break;
+                case 'ang':
+                    if (!isset(Ziffernlage::ANGABEN[$k])) throw new \InvalidArgumentException('Ungültige Angabe.');
+                    unset($angaben[$k]);
+                    if (trim($w) !== '' && !($neu = Ziffernmerker::angabenPruefen([$k => trim($w)]))) throw new \InvalidArgumentException('Bitte eine Zahl von 0 bis 1440 eintragen.');
+                    $angaben += $neu ?? [];
+                    break;
+                case 'weg': $wahl['weg'] = $k; break;
+                case 'hand':
+                    $z = $zeile($k); $q = Ziffern::quartal($s['lage']['tag']);
+                    $this->merker()->vonHand((int)$s['b']['rid'], $z['kvb'] ? 'ebm' : $s['v']['system'], $k, sprintf('%04d-%02d-01', intdiv($q, 4), $q % 4 * 3 + 1), true);
+                    break;
+                case 'handweg': $this->merker()->vonHand((int)$s['b']['rid'], $k, $w, $x, false); break;
+                case 'ein':
+                    if ($s['b']['stand'] !== 'erledigt') throw new \InvalidArgumentException('Dieser Besuch ist noch nicht erledigt.');
+                    $this->merker()->eingetragen($id, $k === '1', Ziffern::text($s['v']), $wer);
+                    return;
+                default: throw new \InvalidArgumentException('Unbekannte Aktion.');
+            }
+            if (in_array($was, ['an', 'ang', 'weg'], true)) $this->merker()->speichern($id, $angaben, $wahl, $s['satz']['gueltig_ab'], $wer);
+            if ($s['b']['stand'] === 'erledigt') $this->merkerNeu($id);
+        });
     }
 
     // ---- Aufräumen ------------------------------------------------------------------------------------------------------------

@@ -58,6 +58,8 @@ final class View {
         ['Hausbesuche einstellen (Mitnehmen, Aufgaben danach, Löschfrist)', '/verwaltung/hausbesuche?ansicht=einstellungen', 'Praxis → Hausbesuche', 'hausbesuch mitnehmen tasche arzttasche aufgabe danach löschen frist tage aufbewahren'],
         ['Wer besucht hat, wann bestellt und wann besucht', '/verwaltung/hausbesuche', 'Praxis → Hausbesuche', 'besucht von uhrzeit bestellt dringend dringlich näpa verah mfa arzt stockwerk tür klingel palliativ palliativpatient pflegegrad'],
         ['Entfernung (Luftlinie) und Wegegeldzone berechnen', '/verwaltung/hausbesuche?ansicht=einstellungen#entfernung', 'Praxis → Hausbesuche', 'wegegeld wegegeldzone wegepauschale zone zonen z1 z2 z3 entfernung luftlinie km kilometer kvb goä hzv adresssuche photon openstreetmap lage der praxis koordinaten online-dienst'],
+        ['Ziffern der heutigen Tour (in T2med eintragen)', '/verwaltung/hausbesuche?ansicht=ziffern', 'Praxis → Hausbesuche', 'ziffern ziffer abrechnung abrechnen tour eingetragen eintragen anmeldung kopieren gop ebm goä hzv 01410 01411 01412 01413 01415 38100 leistungsziffern'],
+        ['Ziffernvorschläge beim Hausbesuch ein- oder ausschalten', '/verwaltung/hausbesuche?ansicht=einstellungen#ziffern-einst', 'Praxis → Hausbesuche', 'ziffern vorschlagen vorschlag ziffernvorschlag abrechnung stand der regeln ebm goä hzv palliativ trennzeichen'],
     ];
 
     /** Suchziele der Texte (für Admins in SUCHE_BASIS, sonst mit dem Recht „texte“). */
