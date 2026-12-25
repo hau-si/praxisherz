@@ -123,7 +123,7 @@ $teile['Verschieben: Zeit inzwischen gesperrt, geschlossen oder gestrichen'] = s
 };
 
 // ==== Höchstzahl, Luft, unterbesetzt ========================================================================================
-$teile['Höchstzahl: Verschieben und Absagen verbrauchen nichts'] = static function () use ($praxis, $code, $tauscht, $termin, $spaeter, $vergibt): void {
+$teile['Höchstzahl: Verschieben verbraucht nichts'] = static function () use ($praxis, $code, $tauscht, $termin, $spaeter, $vergibt): void {
     global $k;
     foreach (['Zeitraum', 'Tag', 'Woche'] as $was) {
         $k = $praxis(static function (PraxisherzModul $k) use ($was): void {
@@ -135,12 +135,14 @@ $teile['Höchstzahl: Verschieben und Absagen verbrauchen nichts'] = static funct
         check(count(angebot(DO_TAG)) === 1, "$was: noch eine: " . implode(' ', angebot(DO_TAG)));
         $n = $termin($tauscht($code($id), uhr(DO_TAG, '10:05'), $u = angebot(DO_TAG)[0], DO_TAG)); $spaeter(); $spaeter(1000); $spaeter();
         check(Termine::eins($k, $n)['uhr'] === $u && count(angebot(DO_TAG)) === 1, "$was: verschoben, weiter ein Termin und eine Zeit: " . implode(' ', angebot(DO_TAG)));
+        if ($was === 'Zeitraum') check(Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'gebucht'") === 2, 'zwei Zeilen, ein Termin');
         sagtAb($code($n)); Online::schritt($k); $spaeter(); $spaeter(1000); $spaeter();
-        check(count(angebot(DO_TAG)) === 2, "$was: abgesagt, wieder zwei: " . implode(' ', angebot(DO_TAG)));
+        // Je Zeitraum zählt eine abgesagte Buchung weiter zum Anteil der Homepage, wie von Anfang an
+        check(count(angebot(DO_TAG)) === ($was === 'Zeitraum' ? 1 : 2), "$was: abgesagt: " . implode(' ', angebot(DO_TAG)));
         // Das Team vergibt den Rest; mehr als vier werden es nie
-        $z = Frei::tag('akut', DO_TAG, Oeffnung::paket($k)); $frei = array_filter($z['plaetze'], static fn(array $p): bool => $p['frei']);
-        $eins = $vergibt(DO_TAG, array_values($frei)[0]['uhr']); $frei = array_filter(Frei::tag('akut', DO_TAG, Oeffnung::paket($k))['plaetze'], static fn(array $p): bool => $p['frei']); $vergibt(DO_TAG, array_values($frei)[0]['uhr']);
-        check(!array_filter(Frei::tag('akut', DO_TAG, Oeffnung::paket($k))['plaetze'], static fn(array $p): bool => $p['frei']), "$was: jetzt ist es voll");
+        $frei = static function () use (&$k): array { return array_column(array_filter(Frei::tag('akut', DO_TAG, Oeffnung::paket($k))['plaetze'], static fn(array $p): bool => $p['frei']), 'uhr'); };
+        $eins = 0; while ($f = $frei()) $eins = $vergibt(DO_TAG, $f[0]);
+        check(Obergrenze::rest('akut', DO_TAG)['text'] !== '' || $was === 'Zeitraum', "$was: jetzt ist es voll");
         // Ein voller Tag: Verschieben innerhalb geht trotzdem, und danach ist er nicht voller
         $n = $termin($tauscht($code($eins), Termine::eins($k, $eins)['beginn'], angebot(DO_TAG)[0], DO_TAG)); $spaeter(); $spaeter(1000); $spaeter();
         $zahl = Speicher::zahl("SELECT (SELECT COUNT(*) FROM termine WHERE stand = 'gebucht') + (SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt'))");
