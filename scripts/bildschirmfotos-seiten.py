@@ -30,6 +30,7 @@ shots = [
   ('kasse-versand-mail', K+'/kasse/', 1440, 900), ('kasse-versand-post', K+'/kasse/', 1440, 900), ('kasse-sammelversand', K+'/kasse/', 1440, 900),
   ('kasse-igel', K+'/kasse/', 1440, 900), ('kasse-goae', K+'/kasse/', 1440, 1000), ('weg-der-rechnung', None, 1400, 690), ('architektur', None, 1600, 900),
   ('kalender-tag', M+'/kalender/', 1440, 1160), ('kalender-woche', M+'/kalender/woche', 1440, 900), ('kalender-vergeben', M+'/kalender/vergeben', 1440, 1100),
+  ('auswertung-start', M+'/auswertung/', 1440, 1100), ('auswertung-ziffern', M+'/auswertung/ziffern', 1440, 1100), ('auswertung-einlesen', M+'/auswertung/einlesen', 1440, 900),
   ('terminzettel', M+'/terminzettel/', 1280, 1990),
   ('signatur-vorgaenge', M+'/signatur/', 1440, 1080), ('signatur-pads', M+'/signatur/einstellungen', 1440, 1000), ('signatur-software', M+'/signatur/einstellungen', 1440, 900),
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),
@@ -286,7 +287,7 @@ async def main():
                 handy = {'is_mobile': True, 'has_touch': True, 'device_scale_factor': 2} if w < 760 else {}
                 pg = await b.new_page(viewport={'width': w, 'height': h}, locale='de-DE', timezone_id='Europe/Berlin', **handy)
                 if os.environ.get('BILDER_VERSATZ'): await pg.clock.install(time=datetime.datetime.fromtimestamp(JETZT, datetime.timezone.utc))
-                if url and url.startswith(L): await pg.route(re.compile(re.escape(L) + '/(kasse|terminzettel|signatur|qm|tasks|personal|fragebogen|telefon|dokumente|sono|homepage|kalender)/'), modul_antwort)
+                if url and url.startswith(L): await pg.route(re.compile(re.escape(L) + '/(kasse|terminzettel|signatur|qm|tasks|personal|fragebogen|telefon|dokumente|sono|homepage|kalender|auswertung)/'), modul_antwort)
                 if name in VERSAND: await pg.route('**/api.php', lambda r: versand_an(r, 'post' if name == 'kasse-versand-post' else 'mail'))
                 if url and url.startswith(K): await pg.route('**/api.php', eingerichtet)
                 if name == 'homepage-anfrage':

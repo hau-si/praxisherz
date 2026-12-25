@@ -171,6 +171,10 @@ final class View {
      * 'vorgaenge' => [Bezeichnung, Unterpfad mit %s für den Suchtext]. Die Basis kennt keine Patientendaten: Vorgänge sucht das Modul selbst.
      */
     private const SUCHE_MODULE = [
+        'auswertung' => ['seiten' => [['Auswertung der Abrechnung (Überblick)', '', 'auswertung controlling statistik abrechnung quartal vergleich vorjahr ziffern weniger mehr kv ebm hzv goä umsatz summe'], ['Ziffern', 'ziffern', 'ziffer ziffern gop ebm goä hzv leistung anzahl verlauf vertrag aok bkk tk ersatzkassen igel'],
+            ['Leistungen über EBM und HZV zusammen', 'ziffern?ansicht=gruppen', 'geriatrie besuche impfungen vorsorge psychosomatik chroniker gruppe leistung zusammen ebm hzv'], ['Statistik aus T2med einlesen', 'einlesen', 'einlesen import csv export datei statistik ebm-ziffern goä-ziffern hzv quartal hochladen'],
+            ['Fachrichtung und HZV-Bundesland', 'einstellungen#paket', 'fachrichtung hausarzt hzv bundesland bayern paket vertrag'], ['Wann ein Hinweis kommt', 'einstellungen#hinweise', 'schwelle prozent mindestzahl starke änderung hinweis auswertung'],
+            ['Kürzel aus T2med und Personen', 'einstellungen#personen', 'kürzel arztrolle arzt name zuordnen benutzer leistungskontrolle mfa'], ['Ziffergruppen', 'einstellungen#gruppen', 'ziffergruppe gruppe ziffern zuordnen leistung ändern'], ['Eingelesene Quartale löschen', 'einstellungen#aufbewahrung', 'löschfrist aufbewahrung quartal statistik löschen']]],
         'kasse' => ['seiten' => [['Vorgänge (Tag, Woche, Monat)', 'vorgaenge', 'zahlungen storno export excel'], ['Noch in T2med buchen', 'vorgaenge?ansicht=buchen', 'buchen gebucht abhaken abgehakt nachbuchen t2med rechnung bezahlt offen vergessen haken'], ['IGeL und Leistungen', 'igel', 'leistung katalog goä preis'], ['Einstellungen', 'einstellungen', 'sumup kartenleser beleg bondrucker rechnungsnummer'], ['Automatisch in T2med eintragen (nach der Bezahlung)', 'einstellungen#s-fhir', 'automatisch akte t2med dokumentation dokumentieren rückschrieb zurückschreiben eintrag ohne klick zahlung'], ['Rechnungsversand (E-Mail, Post, Duplikat)', 'einstellungen#s-versand', 'rechnung versenden email mail verschlüsselt pdf zip passwort sms geburtsdatum sammelversand massenversand duplikat post brief versandweg'],
             ['Was gedruckt wird (Rechnung und Quittung nach der Zahlung)', 'einstellungen#s-drucken', 'rechnung drucken druck ausdrucken automatisch nach der zahlung vorher quittung beleg barzahlung kartenzahlung praxisdrucker bondrucker igel eigene'],
             ['Zahlungsart und Ablauf (nach der Zahlung)', 'einstellungen#s-ablauf', 'zahlungsart vorgewählt vorauswahl karte bar nächste rechnung weiter fertig ablauf bezahlen'], ['Höchstbetrag je Zahlung', 'einstellungen#s-app', 'grenze betrag limit höchstbetrag'], ['Überweisung (Verwendungszweck)', 'einstellungen#s-bank', 'überweisung verwendungszweck qr girocode'],
@@ -287,6 +291,7 @@ final class View {
      * passende Anfang; ohne Zeile sieht das Ziel, wer das Modul öffnen darf. Neue Seite mit eigenem Recht ⇒ hier eintragen.
      */
     private const SUCHE_RECHTE = [
+        'auswertung' => ['' => 'ansehen', 'einlesen' => 'einlesen', 'einstellungen' => ''],
         'kasse' => ['vorgaenge' => 'kassieren paid export storno periods', 'vorgaenge?ansicht=buchen' => 'paid', '?suche=' => 'kassieren', 'igel' => 'catalog', 'einstellungen' => 'inbox letter catalog', 'einstellungen#' => ''],
         'signatur' => ['vorgaenge' => 'vorgaenge', 'editor' => 'vorlagen', 'einstellungen' => 'vorlagen', 'einstellungen#pad' => ''],
         'telefon' => ['anrufe' => 'anrufe', 'fenster' => 'waehlen', 'sms' => 'vorgaenge', '?bereich=' => 'vorgaenge', '?suche=' => 'vorgaenge', 'anlage' => 'status nebenstellen', 'rufgruppen' => 'rufgruppen', 'rufgruppen?b=' => '', 'sprachmenue' => 'sprachmenue', 'statistik' => 'statistik',
@@ -376,6 +381,7 @@ final class View {
         '/verwaltung/neustart' => '<path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1011.4 0"/>',
         // Startseite: Einrichtung, Module und Serverwerte
         'start:einrichtung' => '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9"/>',
+        'modul:auswertung' => '<path d="M4 4v16h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/><path d="M8 7l3-2 3 1 5-3"/>',
         'modul:kasse' => '<rect x="4" y="13" width="16" height="7" rx="1"/><path d="M7 13V6h10v7M9 9h6M8 17h.01M12 17h.01M16 17h.01"/>',
         'modul:terminzettel' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
         'modul:fax' => '<rect x="8" y="9" width="13" height="11" rx="1"/><path d="M11 9V4h7v5"/><path d="M3 9a2 2 0 012-2h1a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M12 13h2M16 13h2M12 16h2M16 16h2"/>',

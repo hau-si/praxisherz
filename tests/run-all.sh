@@ -266,6 +266,15 @@ for h in modules/tasks/bin/*; do sh -n "$h"; done
 fi
 
 if gruppe module; then
+step 'Modul Auswertung (modules/auswertung/tests)'
+php modules/auswertung/tests/lesen.php
+php modules/auswertung/tests/rechnen.php
+php modules/auswertung/tests/seiten.php
+grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/auswertung/module.toml | head -1)" modules/auswertung/VERSION || { echo 'modules/auswertung/VERSION passt nicht zu module.toml'; exit 1; }
+for h in modules/auswertung/bin/*; do sh -n "$h"; done
+fi
+
+if gruppe module; then
 step 'Modul Kalender (modules/kalender/tests)'
 php modules/kalender/tests/termine.php
 php modules/kalender/tests/zeitplan.php
@@ -401,6 +410,7 @@ python3 -B -m unittest tests/browser/test_t2med_uebersicht.py
 python3 -B -m unittest tests/browser/test_kasse_rueck.py
 python3 -B -m unittest tests/browser/test_kasse_vertraege.py
 python3 -B -m unittest tests/browser/test_vertraege_editor.py
+python3 -B -m unittest tests/browser/test_auswertung.py
 python3 -B -m unittest tests/browser/test_fragebogen_karten.py
 python3 -B -m unittest tests/browser/test_abschnittseite.py
 python3 -B -m unittest tests/browser/test_heim.py

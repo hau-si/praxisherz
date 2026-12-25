@@ -126,7 +126,7 @@ function test_abhaengigkeit_fax_braucht_telefon(): void {
 
 function test_modulsymbole_vorhanden(): void {
     $fallback = Praxisherz\Core\View::icon('modul:gibt-es-nicht', 'app');
-    foreach (['kasse', 'terminzettel', 'signatur', 'fax', 'telefon', 'sono', 'dokumente', 'kalender'] as $id) check(Praxisherz\Core\View::icon('modul:' . $id, 'app') !== $fallback, 'Symbol für Modul fehlt: ' . $id);
+    foreach (['kasse', 'terminzettel', 'signatur', 'fax', 'telefon', 'sono', 'dokumente', 'kalender', 'auswertung'] as $id) check(Praxisherz\Core\View::icon('modul:' . $id, 'app') !== $fallback, 'Symbol für Modul fehlt: ' . $id);
 }
 
 function test_starter_weiterleitung_im_seitenkopf(): void {

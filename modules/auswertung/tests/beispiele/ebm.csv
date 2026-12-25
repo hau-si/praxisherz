@@ -1,0 +1,36 @@
+﻿Ziffer;Leistungstext;Anzahl;Wert;Summe;Wert (€);Summe (€);VersichertenStatusM;VersichertenStatusF;VersichertenStatusR;Arztrolle: EB(999999901);Arztrolle: MM(999999902);Beh.-Ort: HP(999999900);Benutzer: eb;Benutzer: cm;Benutzer: Gelöschter Benutzer
+03001;Versichertenpauschale bis 4. Lebensjahr;21;100;2100;10,111111111;212,333333331;10;4;7;12;9;21;14;7;0
+03002;Versichertenpauschale 5. bis 18. Lebensjahr;96;100;9600;10,111111111;970,666666656;48;19;29;58;38;96;64;32;0
+03003;Versichertenpauschale 19. bis 54. Lebensjahr;402;100;40200;10,111111111;4064,666666622;201;80;121;245;157;402;268;134;0
+03004;Versichertenpauschale 55. bis 75. Lebensjahr;421;100;42100;10,111111111;4256,777777731;210;84;127;256;165;421;280;141;0
+03005;Versichertenpauschale ab 76. Lebensjahr;244;100;24400;10,111111111;2467,111111084;122;48;74;148;96;244;162;82;0
+03040;Vorhaltung der zur Erfüllung von Aufgaben der hausärztlichen Grundversorgung notwendigen Strukturen;1184;100;118400;11,222222222;13287,111110848;592;236;356;722;462;1184;789;395;0
+03220;Zuschlag für die Behandlung und Betreuung eines Patienten mit mindestens einer lebensverändernden chronischen Erkrankung;612;100;61200;10,333333333;6323,999999796;306;122;184;373;239;612;408;204;0
+03221;Zuschlag für die intensive Behandlung chronisch Kranker;455;100;45500;5,123456789;2331,172838995;227;91;137;277;178;455;303;152;0
+03220H;Zuschlag chronische Erkrankung (Heim);14;100;1400;10,333333333;144,666666662;7;2;5;8;6;14;9;5;0
+03230;Problemorientiertes ärztliches Gespräch, das aufgrund von Art und Schwere der Erkrankung erforderlich ist;398;100;39800;12,307712345;4898,46951331;199;79;120;241;157;398;265;133;0
+03230V;Problemorientiertes ärztliches Gespräch (Video);9;100;900;12,307712345;110,769411105;4;1;4;5;4;9;6;3;0
+03321;Belastungs-Elektrokardiographie;34;100;3400;20,123456789;684,197530826;17;6;11;20;14;34;22;12;0
+03322;Aufzeichnung eines Langzeit-EKG;42;100;4200;5,111111111;214,666666662;21;8;13;25;17;42;28;14;0
+03324;Langzeit-Blutdruckmessung;77;100;7700;6,222222222;479,111111094;38;15;24;46;31;77;51;26;0
+03360;Hausärztlich-geriatrisches Basisassessment;62;100;6200;11,444444444;709,555555528;31;12;19;37;25;62;41;21;0
+03362;Hausärztlich-geriatrischer Betreuungskomplex;58;100;5800;18,555555555;1076,22222219;29;11;18;35;23;58;38;20;0
+01410;Besuch eines Kranken;64;100;6400;21,666666666;1386,666666624;32;12;20;39;25;64;42;22;0
+01413;Besuch eines weiteren Kranken;71;100;7100;9,777777777;694,222222167;35;14;22;43;28;71;47;24;0
+01732;Gesundheitsuntersuchung bei Erwachsenen;96;100;9600;31,888888888;3061,333333248;48;19;29;58;38;96;64;32;0
+01745;Früherkennungsuntersuchung auf Hautkrebs;58;100;5800;24,999999999;1449,999999942;29;11;18;35;23;58;38;20;0
+01746;Zuschlag Hautkrebs-Früherkennung;24;100;2400;19,123123123;458,954954952;12;4;8;14;10;24;16;8;0
+01737;Ausgabe und Weiterleitung eines Stuhlprobenentnahmesystems;33;100;3300;5,432109876;179,259625908;16;6;11;20;13;33;22;11;0
+02300;Kleinchirurgischer Eingriff I und/oder primäre Wundversorgung;27;100;2700;6,543210987;176,666696649;13;5;9;16;11;27;18;9;0
+02310;Behandlung sekundär heilender Wunden;19;100;1900;21,098765432;400,876543208;9;3;7;11;8;19;12;7;0
+33012;Sonographische Untersuchung der Schilddrüse;41;100;4100;8,123456789;333,061728349;20;8;13;25;16;41;27;14;0
+33042;Sonographische Untersuchung des Abdomens;118;100;11800;13,123456789;1548,567901102;59;23;36;71;47;118;78;40;0
+35100;Differentialdiagnostische Klärung psychosomatischer Krankheitszustände;142;100;14200;19,191919191;2725,252525122;71;28;43;86;56;142;94;48;0
+35110;Verbale Intervention bei psychosomatischen Krankheitszuständen;87;100;8700;19,191919191;1669,696969617;43;17;27;53;34;87;58;29;0
+30130;Hyposensibilisierungsbehandlung;52;100;5200;9,898989898;514,747474696;26;10;16;31;21;52;34;18;0
+89102A;Impfung, erste Dosis;38;100;3800;7,575757575;287,87878785;19;7;12;23;15;38;25;13;0
+89112;Grippeimpfung;12;100;1200;7,575757575;90,9090909;6;2;4;7;5;12;8;4;0
+32025;Glucose;210;100;21000;1,01010101;212,1212121;105;42;63;128;82;210;140;70;0
+32004;Kennnummer;61;100;6100;0;0;30;12;19;37;24;61;40;21;0
+88192;Kennnummer;330;100;33000;0;0;165;66;99;201;129;330;220;110;0
+99873T;Kennnummer;17;100;1700;0;0;8;3;6;10;7;17;11;6;0

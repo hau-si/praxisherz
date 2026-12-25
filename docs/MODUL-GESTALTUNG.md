@@ -202,7 +202,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Notfallwörter | `warnung` | `notfall` |
 | Kühlschränke | `thermometer` | `kühlschr` |
 | Geräte | `geraet` | `gerät` |
-| Google-Unternehmensprofil | `arztpraxis` | `google`, `praxis und` |
+| Google-Unternehmensprofil, Fachrichtung | `arztpraxis` | `google`, `praxis und`, `fachrichtung` |
 | Versand | `senden` | `versand` |
 | Verbindung ins Internet, Homepage | `link` | `feste links`, `direktlinks`, `verbindung`, `briefkasten` |
 | Fortbildungen | `dokument` | `fortbildung`, `nachweis` |

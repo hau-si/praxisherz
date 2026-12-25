@@ -1,0 +1,14 @@
+﻿Ziffer;Leistungstext;Anzahl;Abr.-Art;Wert;Faktor;Summe;Cent/Punkt;Wert (€);Sachkosten (€);Summe (€);Arztrolle: EB(999999901);Arztrolle: MM(999999902);Beh.-Ort: HP(999999900);PAG: Beispielkasse;Benutzer: eb;Benutzer: cm;Benutzer: Gelöschter Benutzer
+1;Beratung, auch mittels Fernsprecher;133;GOÄ;100;2,3;13300;5,82873;10,72;0;1425,76;81;52;133;13;88;45;0
+3;Eingehende, das gewöhnliche Maß übersteigende Beratung ;61;GOÄ;100;2,3;6100;5,82873;20,11;0;1226,71;37;24;61;6;40;21;0
+5;Symptombezogene Untersuchung;84;GOÄ;100;2,3;8400;5,82873;10,72;0;900,48;51;33;84;8;56;28;0
+7;Vollständige körperliche Untersuchung;47;GOÄ;100;2,3;4700;5,82873;21,45;0;1008,15;28;19;47;4;31;16;0
+7;Vollständige körperliche Untersuchung;3;GOÄ;100;3,5;300;5,82873;32,64;0;97,92;1;2;3;0;2;1;0
+410;Ultraschalluntersuchung eines Organs;29;GOÄ;100;2,3;2900;5,82873;26,81;0;777,49;17;12;29;2;19;10;0
+420;Ultraschalluntersuchung von bis zu drei weiteren Organen;71;GOÄ;100;2,3;7100;5,82873;10,72;0;761,12;43;28;71;7;47;24;0
+1;Beratung, auch mittels Fernsprecher;12;KVB I-III;100;1,9;1200;5,82873;8,86;0;106,32;7;5;12;1;8;4;0
+7;Vollständige körperliche Untersuchung;4;POST - B;100;2,2;400;5,82873;20,52;0;82,08;2;2;4;0;2;2;0
+5;Symptombezogene Untersuchung;3;STANDARDTARIF;100;1,8;300;5,82873;8,39;0;25,17;1;2;3;0;2;1;0
+Amp VitC;Infusion Vitamin C;26;IGEL;100;1;2600;5,82873;25;0;650;15;11;26;2;17;9;0
+269a;Akupunktur;14;IGEL;100;2,3;1400;5,82873;46,92;0;656,88;8;6;14;1;9;5;0
+W1;Attest;31;IGEL;100;1;3100;5,82873;10;0;310;18;13;31;3;20;11;0

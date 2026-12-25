@@ -1,0 +1,36 @@
+<?php
+declare(strict_types=1);
+namespace PraxisherzAuswertung;
+
+/** Geprüfte Summen eines Bereichs (ebm, hzv, goae). Gleiche Schlüssel sind schon zusammengezählt. */
+final class Statistik {
+    public const BEREICHE = ['ebm' => 'EBM', 'hzv' => 'HZV', 'goae' => 'Privat'];
+    /** @var array<string, array{vertrag:string, ziffer:string, abr:string, text:string, anzahl:int, summe:int}> */
+    public array $zeilen = [];
+    /** @var array{arzt: array<string, array<string,int>>, benutzer: array<string, array<string,int>>} Kürzel → Schlüssel der Zeile → Anzahl */
+    public array $anteile = ['arzt' => [], 'benutzer' => []];
+    public int $gelesen = 0;
+
+    /** @param list<string> $uebergangen Überschriften, die niemand kennt und die deshalb nicht gelesen wurden */
+    public function __construct(public readonly string $bereich, public array $uebergangen = []) {}
+
+    /** @param array<string,int> $arzt @param array<string,int> $benutzer */
+    public function dazu(string $vertrag, string $ziffer, string $abr, string $text, int $anzahl, int $summe, array $arzt = [], array $benutzer = []): void {
+        $s = $vertrag . "\t" . $ziffer . "\t" . $abr;
+        $z = $this->zeilen[$s] ?? ['vertrag' => $vertrag, 'ziffer' => $ziffer, 'abr' => $abr, 'text' => $text, 'anzahl' => 0, 'summe' => 0];
+        $z['anzahl'] += $anzahl; $z['summe'] += $summe;
+        if ($z['text'] === '') $z['text'] = $text;
+        $this->zeilen[$s] = $z;
+        foreach (['arzt' => $arzt, 'benutzer' => $benutzer] as $art => $liste) foreach ($liste as $wer => $n) if ($n > 0) $this->anteile[$art][(string)$wer][$s] = ($this->anteile[$art][(string)$wer][$s] ?? 0) + $n;
+        $this->gelesen++;
+    }
+    public function summe(): int { return array_sum(array_column($this->zeilen, 'summe')); }
+
+    /** Gleiche Zahlen ⇒ gleicher Wert, unabhängig von Reihenfolge, Spalten und Benutzern. */
+    public function pruefwert(): string {
+        $t = [];
+        foreach ($this->zeilen as $s => $z) $t[] = $s . "\t" . $z['anzahl'] . "\t" . $z['summe'];
+        sort($t, SORT_STRING);
+        return hash('sha256', $this->bereich . "\n" . implode("\n", $t));
+    }
+}
