@@ -31,9 +31,9 @@ final class T2medZugang {
     public const INFOTYP_VORGABE = 2;
     /**
      * „Anzahl der Zeilen“ in der Gerätedatei: so viele Befundzeilen (6220) übernimmt T2med in den Eintrag. Sono-Befunde haben je Organ eine Zeile
-     * (Meldung des Nutzers 17.12.2026: nach 5 Zeilen abgeschnitten). Höchstwert in T2med nicht bekannt.
+     * (Meldung des Nutzers 17.12.2026: nach 5 Zeilen abgeschnitten), das Telefon schreibt die Dokumentation der Hausbesuche. Höchstwert in T2med nicht bekannt.
      */
-    public const ZEILEN = ['sono' => 99, 'fragebogen' => 99];
+    public const ZEILEN = ['sono' => 99, 'fragebogen' => 99, 'telefon' => 99];
     public const ZEILEN_VORGABE = 5;
 
 

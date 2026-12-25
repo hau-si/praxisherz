@@ -28,6 +28,9 @@ final class HausbesuchSeite {
     /** „Unterwegs“ am Handy: Berichte und Handys; von Web gesetzt. */
     public ?UnterwegsSeite $unterwegs = null;
 
+    /** Karte „Dokumentation“ am Besuch; von Web gesetzt. */
+    public ?BesuchsdokuSeite $doku = null;
+
     public static function werkzeuge(string $ansicht, ?int $ziffern = null, bool $handy = false): string {
         return V::reiter(self::PFAD, 'Besuche', 'hausbesuch', in_array($ansicht, ['', 'erledigt'], true)) . ($ziffern === null ? '' : V::reiter(self::PFAD . '?ansicht=ziffern', 'Ziffern', 'liste', $ansicht === 'ziffern', $ziffern)) . '<a class="button secondary mit-icon" href="' . self::PFAD . '/druck" target="_blank" rel="noopener">' . V::icon('drucken') . 'Drucken</a>'
             . ($handy ? V::reiter(self::PFAD . '?ansicht=handy', 'Handy', 'qr', $ansicht === 'handy') : '')
@@ -57,7 +60,7 @@ final class HausbesuchSeite {
         $auto = $id === 0;
         if ($auto && !$erledigt) foreach ($liste as $orte) foreach ($orte as $g) foreach ($g['besuche'] as $b) { $id = $b['id']; break 3; }
         $besuch = $id > 0 ? $this->h->besuch($id) : null;
-        $o = $this->rueck($rueck) . ($erledigt ? '' : $this->unterwegs?->offene($besuch ? $id : 0)) . ($besuch ? '<div class="pk-platz' . ($auto ? ' hb-auto-karte' : '') . '">' . $this->patient($besuch) . '</div>' : '') . ($erledigt ? '' : $this->danach());
+        $o = $this->rueck($rueck) . ($erledigt ? '' : $this->unterwegs?->offene($besuch ? $id : 0) . $this->doku?->liegen($besuch ? $id : 0)) . ($besuch ? '<div class="pk-platz' . ($auto ? ' hb-auto-karte' : '') . '">' . $this->patient($besuch) . '</div>' : '') . ($erledigt ? '' : $this->danach());
         return $o . '<div class="hb-raster' . ($auto || !$besuch ? ' hb-auto' : '') . '">' . $this->spalte($liste, $erledigt, $auto ? 0 : $id, $id) . '<div class="hb-rechts">'
             . ($besuch ? $this->besuch($besuch, $eingabe) : '<section class="card"><p class="leerstand">' . V::icon('hausbesuch') . ($erledigt ? 'Bitte links einen Besuch wählen.' : 'Kein Hausbesuch offen.') . '</p></section>') . '</div></div>';
     }
@@ -217,10 +220,11 @@ final class HausbesuchSeite {
         $liste = $stand === null ? '' : '<section class="card hb-naechster"><h2>Für den nächsten Kontakt</h2>' . PatientenSeite::listeFeld((int)$b['rid'], $marke, $stand, true) . '</section>';
         $akte = $this->akte ? ($this->akte)($b['e'], $marke) : '';          // „Medikamente und Impfungen“ aus T2med (AkteLesen), nur am offenen Besuch
         $zf = $this->ziffern?->zeigt($b) ? $this->ziffern->karte((int)$b['id']) : '';
-        if ($b['stand'] !== 'offen') return $zurueck . $this->fertig($b) . $zf . (($stand['offen'] ?? 0) > 0 ? $liste : '');
+        $doku = $this->doku?->karte((int)$b['id']) ?? '';
+        if ($b['stand'] !== 'offen') return $zurueck . $this->fertig($b) . $doku . $zf . (($stand['offen'] ?? 0) > 0 ? $liste : '');
         $dringend = (int)$b['dringend'] > 0;
         $von = $b['von'] !== '' ? $b['von'] : $this->besucher[1];
-        $da = $stand !== null || $zf !== '' || $akte !== '';          // immer an derselben Stelle, auch die leere Liste: Beim Patienten fällt noch etwas ein, ohne danach zu suchen
+        $da = $stand !== null || $zf !== '' || $akte !== '' || $doku !== '';          // immer an derselben Stelle, auch die leere Liste: Beim Patienten fällt noch etwas ein, ohne danach zu suchen
         // Der erste Absendeknopf gilt für Enter: speichern, nie abhaken. Mit Liste oder Ziffern stehen Anschrift und Knöpfe als eigene Karte darüber, der Rest des Besuchs darunter.
         $enter = '<button type="submit" form="hb-form" name="aktion" value="speichern" class="nur-ansage" tabindex="-1" aria-hidden="true">Speichern</button>';
         $o = '<form method="post" action="' . self::PFAD . '" id="hb-form" class="hb-form">' . V::csrf($this->csrf) . '<input type="hidden" name="id" value="' . $b['id'] . '">';
@@ -236,7 +240,7 @@ final class HausbesuchSeite {
             $tun .= '</div></details>';
         }
         $tun .= '</div>';
-        $anfang = $zurueck . '<section class="card hb-besuch">' . $enter . $this->wohin($b) . ($da ? $tun . '</section>' . $zf . $liste . $akte . '<section class="card hb-besuch">' : '');
+        $anfang = $zurueck . '<section class="card hb-besuch">' . $enter . $this->wohin($b) . ($da ? $tun . '</section>' . $doku . $zf . $liste . $akte . '<section class="card hb-besuch">' : '');
         $o .= ($da ? '' : $tun) . '<div class="hb-feld" id="hb-wann"><span class="hb-titel">Wann</span><div class="vg-chips hb-wann">' . $this->tagChips($b, false)
             . ($b['tag'] !== '' ? '<button type="submit" name="aktion" value="tag:ohne" class="vg-chip">Ohne Tag</button>' : '')
             . '<label class="hb-datum"><span class="nur-ansage">Anderer Tag</span><input type="date" name="datum" min="' . Zeiten::heute() . '" value="' . V::h($wert('datum', $b['tag'] >= Zeiten::heute() ? $b['tag'] : '')) . '"><button type="submit" name="aktion" value="tag:datum" class="vg-chip">Tag übernehmen</button></label>'

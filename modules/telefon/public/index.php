@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Akut, AkutAnsicht, Kurzbogen, Kalenderlink, Kalendertermin, Ansagenstand, FertigAnsicht, Stoerung, Gerade, Kontaktliste, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
+use PraxisherzTelefon\{Besuchsakte, Akut, AkutAnsicht, Kurzbogen, Kalenderlink, Kalendertermin, Ansagenstand, FertigAnsicht, Stoerung, Gerade, Kontaktliste, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -336,6 +336,14 @@ try {
         } catch (InvalidArgumentException | RuntimeException $e) {
             $json(['error' => $e->getMessage()], 409);
         }
+    }
+    // Dokumentation eines Hausbesuchs in die Akte (Seite Hausbesuche der Basis, core.js): schreiben, Stand, Antwort auf „Steht der Eintrag in T2med?“ (Besuchsakte)
+    if ($rel === '/besuch-akte') {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $json(['error' => 'POST erforderlich.'], 405);
+        if (!$darfVorgaenge || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Dafür fehlt Ihnen im Telefon das Recht für Anliegen, oder die Sitzung ist abgelaufen. Bitte die Seite neu laden.'], 403);
+        $ein = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 262144), true);
+        try { $json(Besuchsakte::antworten($k, static fn(): T2med => tf_t2med($k), is_array($ein) ? $ein : [])); }
+        catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 409); }
     }
     // Klick auf eine freie Zeit am Anliegen: Angaben für den Kalender verschlüsselt ablegen, der Browser bekommt nur den einmaligen Code (Kalendertermin)
     if ($rel === '/termin-uebergabe') {

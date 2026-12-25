@@ -89,7 +89,7 @@ $arten = [
     'basis' => ['core.sqlite', 10, 'DROP TABLE notruf_kommt; DROP TABLE notruf_geraete; DROP TABLE notrufe'],
     'verzeichnis' => ['patienten.sqlite', 8, 'ALTER TABLE patienten DROP COLUMN geschlecht; DROP TABLE auskunft; DROP TABLE t2med_offen'],
     'recall' => ['recall.sqlite', 2, 'ALTER TABLE sono_offen DROP COLUMN woher'],
-    'hausbesuche' => ['hausbesuche.sqlite', 1, 'DROP TABLE berichte; DROP TABLE orte; DROP TABLE angaben; DROP TABLE heime; DROP TABLE stockwerke; DROP TABLE ziffern; DROP TABLE merker; ALTER TABLE besuche DROP COLUMN bestellt; ALTER TABLE besuche DROP COLUMN besucht; ALTER TABLE besuche DROP COLUMN von'],
+    'hausbesuche' => ['hausbesuche.sqlite', 1, 'DROP TABLE dokus; DROP TABLE berichte; DROP TABLE orte; DROP TABLE angaben; DROP TABLE heime; DROP TABLE stockwerke; DROP TABLE ziffern; DROP TABLE merker; ALTER TABLE besuche DROP COLUMN bestellt; ALTER TABLE besuche DROP COLUMN besucht; ALTER TABLE besuche DROP COLUMN von'],
     'unterwegs' => ['unterwegs.sqlite', 0, 'DROP TABLE geraete; DROP TABLE kopplung; DROP TABLE touren'],
     'kontaktliste' => ['kontaktliste.sqlite', 0, 'DROP TABLE punkte'],
     'dokumente' => ['dokumente.db', 24, 'DROP TABLE uebergaben; DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
@@ -126,10 +126,10 @@ $dir = tmpdir();
 alle('hausbesuche', $dir, 1);
 $db = $pdo("$dir/hausbesuche.sqlite");
 [$jetzt, $soll] = [$fassung($db), spalten($db)];
-check($jetzt === 5, "hausbesuche: Fassung $jetzt – neue Fassung hier eintragen");
+check($jetzt === 6, "hausbesuche: Fassung $jetzt – neue Fassung hier eintragen");
 $db = null;
-$ab = [4 => 'DROP TABLE berichte', 3 => 'DROP TABLE ziffern; DROP TABLE merker', 2 => 'DROP TABLE angaben; DROP TABLE heime; DROP TABLE stockwerke; ALTER TABLE besuche DROP COLUMN bestellt; ALTER TABLE besuche DROP COLUMN besucht; ALTER TABLE besuche DROP COLUMN von', 1 => 'DROP TABLE orte'];
-foreach ([4, 3, 2, 1] as $von) {
+$ab = [5 => 'DROP TABLE dokus', 4 => 'DROP TABLE berichte', 3 => 'DROP TABLE ziffern; DROP TABLE merker', 2 => 'DROP TABLE angaben; DROP TABLE heime; DROP TABLE stockwerke; ALTER TABLE besuche DROP COLUMN bestellt; ALTER TABLE besuche DROP COLUMN besucht; ALTER TABLE besuche DROP COLUMN von', 1 => 'DROP TABLE orte'];
+foreach ([5, 4, 3, 2, 1] as $von) {
     $dir = tmpdir(); alle('hausbesuche', $dir, 1);
     $db = $pdo("$dir/hausbesuche.sqlite");
     $db->exec("INSERT INTO besuche (rid, grund, erstellt, geaendert) VALUES (7, 'Kontrolle', 1, 1)");

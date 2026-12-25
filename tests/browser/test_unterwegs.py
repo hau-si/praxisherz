@@ -172,6 +172,12 @@ class Unterwegs(unittest.TestCase):
         s.click('.besuchskopf button:has-text("Besuche")')
         self.assertNotRegex(s.evaluate('document.body.innerText'), r'(?i)palliativ|pflegegrad|014(1[0-8])')
         s.click('.auf:has-text("Musterfrau, Erika")')
+        self.assertEqual([s.input_value(f'[name={k}]') for k in ('anamnese', 'befund', 'therapie')], ['', '', ''])          # nie vorausgewählt
+        s.click('button:text-is("Lunge")')                                       # Textbaustein: hinein, heraus, wieder hinein
+        s.click('button:text-is("Lunge")')
+        self.assertEqual(s.input_value('[name=befund]'), '')
+        s.click('button:text-is("Lunge")')
+        s.fill('[name=therapie]', 'Ramipril abends')
         s.fill('[name=notiz]', 'Lunge frei, trinkt wenig')
         s.fill('[name=sys]', '135')
         s.fill('[name=dia]', '80')
@@ -193,8 +199,8 @@ class Unterwegs(unittest.TestCase):
         s = self.auf()
         self.oeffnen()
         s.click('.auf:has-text("Musterfrau, Erika")')
-        self.assertEqual([s.input_value(f'[name={k}]') for k in ('notiz', 'sys', 'puls', 'temp', 'wunsch')],
-                         ['Lunge frei, trinkt wenig', '135', '78', '37,2', 'Rezept Paracetamol'])
+        self.assertEqual([s.input_value(f'[name={k}]') for k in ('befund', 'therapie', 'notiz', 'sys', 'puls', 'temp', 'wunsch')],
+                         ['Lunge: seitengleich belüftet, keine Nebengeräusche.', 'Ramipril abends', 'Lunge frei, trinkt wenig', '135', '78', '37,2', 'Rezept Paracetamol'])
         self.assertTrue(s.is_checked('.punkte li:first-child input'))
         s.click('button:has-text("Besuch erledigt")')
         s.wait_for_selector('text=erledigt >> nth=0')
@@ -206,7 +212,7 @@ class Unterwegs(unittest.TestCase):
         s.wait_for_timeout(800)
         # Nichts im Klartext: weder im Speicher der Seite noch in den Dateien des Browsers; der Service Worker hat nur die Hülle
         x = s.evaluate(SPEICHER)
-        for wort in ('Musterfrau', 'Erika', 'Hüfte', 'Lunge', 'Paracetamol', 'Parkweg', CODE):
+        for wort in ('Musterfrau', 'Erika', 'Hüfte', 'trinkt wenig', 'Ramipril', 'Paracetamol', 'Parkweg', CODE):
             self.assertNotIn(wort, x['alles'] + x['sonst'] + ''.join(x['keys']), wort)
         self.assertIn('CryptoKey false', x['alles'])
         self.assertEqual(x['pfade'], ['/unterwegs/' + d for d in ('', 'app.css', 'app.js', 'manifest.webmanifest', 'symbol-180.png', 'symbol-512.png')])
@@ -246,6 +252,15 @@ class Unterwegs(unittest.TestCase):
         text = p.inner_text('.uw-bericht')
         for wort in ('Vom Handy', 'Lunge frei, trinkt wenig', 'RR 135/80 mmHg', 'Puls 78/min', 'Temperatur 37,2', 'Rezept Paracetamol', 'Labor'):
             self.assertIn(wort, text)
+        if os.environ.get('HB_BILDER'):
+            s.click('nav button:has-text("Besuche")')
+            s.click('.auf:has-text("Musterfrau, Erika")')
+            s.screenshot(path=os.environ['HB_BILDER'] + '/handy.png', full_page=True)
+        # Ein Klick übernimmt alles in die Dokumentation am PC
+        p.locator('.uw-bericht').get_by_role('button', name='In die Dokumentation').click()
+        p.wait_for_selector('.uw-bericht .tag.ok:has-text("übernommen")')
+        self.assertEqual([p.input_value(f'#doku [name={k}]') for k in ('befund', 'therapie', 'notiz', 'rr', 'puls', 'temp')],
+                         ['Lunge: seitengleich belüftet, keine Nebengeräusche.', 'Ramipril abends', 'Lunge frei, trinkt wenig', '135/80', '78', '37,2'])
         self.assertIsNone(p.evaluate('navigator.serviceWorker.controller'), 'der Service Worker fasst das übrige Praxisherz nicht an')
         p.close()
 
