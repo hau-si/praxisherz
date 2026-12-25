@@ -104,7 +104,8 @@ final class HausbesuchSeite {
             $zu = $k === 'spaeter' && !in_array($gewaehlt, array_merge(...array_map(static fn(array $g): array => array_column($g['besuche'], 'id'), $liste[$k])), true);
             $o .= $k === 'spaeter' ? '<details class="hb-abschnitt"' . ($zu ? '' : ' open') . '><summary><h3>' . $kopf . '</h3></summary>' . $innen . '</details>' : '<section class="hb-abschnitt"><h3>' . $kopf . '</h3>' . $innen . '</section>';
         }
-        return $o . ($leer ? '<p class="leerstand">' . V::icon('hausbesuch') . 'Nichts vorgemerkt. Der grüne Knopf oben legt einen Besuch an.</p>' : '') . '</aside>';
+        return $o . ($leer ? '<p class="leerstand">' . V::icon('hausbesuch') . 'Nichts vorgemerkt. Der grüne Knopf oben legt einen Besuch an.</p>' : '')
+            . '<p class="muted hb-am-handy"><a href="' . HandySeite::PFAD . '">Am Handy nutzen</a></p></aside>';
     }
 
     private static function erste(string $t): string { return (string)strtok($t, "\n"); }

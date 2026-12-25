@@ -55,6 +55,7 @@ final class Ziele {
         'bereiche' => ['Einrichtung → Arbeitsplätze → Bereiche', '/hilfe/arbeitsplatz?ansicht=bereiche', 'admin', 'Bereiche öffnen'],
         'paket' => ['Einrichtung → Arbeitsplätze → PC einrichten', '/hilfe/arbeitsplatz?einrichten=1#paket', '', 'Diesen PC einrichten'],
         'pcs' => ['Einrichtung → Arbeitsplätze → PCs', '/hilfe/arbeitsplatz#plaetze', 'admin', 'PCs öffnen'],
+        'handy-verbinden' => ['Einrichtung → Arbeitsplätze → Handy oder Tablet verbinden', '/hilfe/arbeitsplatz#handy', 'admin', 'QR-Code fürs Handy öffnen'],
         'pc-telefon' => ['Einrichtung → Arbeitsplätze → Bereich und Telefon', '/hilfe/arbeitsplatz#zuordnung', 'admin', 'Telefon zuordnen'],
         'server' => ['Einrichtung → Server', '/verwaltung/server', 'admin', 'Server öffnen'],
         'server-uhr' => ['Einrichtung → Server → Uhrzeit', '/verwaltung/server?bereich=zustand#server-uhr', 'admin', 'Uhrzeit prüfen'],
@@ -109,6 +110,7 @@ final class Ziele {
         'passwort' => ['Mein Konto → Passwort', '/konto#k-passwort', '', 'Passwort ändern'],
         'otp' => ['Mein Konto → Authenticator-App', '/konto#k-otp', '', 'Authenticator-App einrichten'],
         'mein-pc' => ['Mein Konto → Mein Arbeitsplatz', '/konto#arbeitsplatz', '', 'Diesen PC auswählen'],
+        'am-handy' => ['Mein Konto → Praxisherz am Handy', '/konto#k-am-handy', '', 'QR-Code fürs Handy öffnen'],
         'konto-t2med' => ['Mein Konto → T2med-Anmeldung', '/konto#k-t2med', '', 'Zugangsdaten hinterlegen'],
     ];
 

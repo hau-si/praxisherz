@@ -9,6 +9,9 @@ from pathlib import Path
 WURZEL = Path(__file__).resolve().parents[2]
 # Suchtext → Adresse, die unter den ersten drei Einstellungen stehen muss
 FAELLE = {
+    'iphone': '/hilfe/arbeitsplatz#handy',
+    'home-bildschirm': '/hilfe/handy',
+    'app': '/hilfe/handy',
     'notizzettel': '/verwaltung/patienten',
     'pvs': '/verwaltung/patienten',
     'verrechnungsstelle': '/verwaltung/patienten',

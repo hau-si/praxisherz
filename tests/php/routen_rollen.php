@@ -71,6 +71,8 @@ const ROUTEN = [
     '/abmelden' => [['POST', '/abmelden', K_ANGEMELDET, ['ausgelassen' => 'meldet die Testsitzung ab; ohne CSRF-Marke wird geprüft']]],
     '/wechseln' => [['GET', '/wechseln', K_OFFEN, ['niemand' => 303]]],
     '/hilfe/arbeitsplatz' => [['GET', '/hilfe/arbeitsplatz', K_OFFEN, ['niemand' => 200]]],
+    '/hilfe/handy' => [['GET', '/hilfe/handy', K_OFFEN, ['niemand' => 200]], ['GET', '/hilfe/handy?geraet=iphone', K_OFFEN, ['niemand' => 200]]],
+    '/hilfe/praxisherz.mobileconfig' => [['GET', '/hilfe/praxisherz.mobileconfig', K_OFFEN, ['niemand' => [200, 404], 'ok' => [200, 404]]]],
     '/arbeitsplatz/koppeln' => [['GET', '/arbeitsplatz/koppeln?code=' . HEX32 . '&weiter=/', K_OFFEN, ['niemand' => 303]]],
     '/uhrzeit/korrigieren' => [['POST', '/uhrzeit/korrigieren', K_ANGEMELDET, ['ok' => 303]]],
     '/uhrzeit/abgleichen' => [['POST', '/uhrzeit/abgleichen', K_ANGEMELDET, ['ok' => [200, 403, 503]]]],

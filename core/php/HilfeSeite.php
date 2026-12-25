@@ -61,6 +61,12 @@ final class HilfeSeite {
         return '<div class="hilfe-seite"><nav class="hilfe-inhalt" aria-label="Inhalt"><strong>Inhalt</strong><ol>' . $liste . '</ol>' . ($s['stand'] !== '' ? '<p class="muted">Stand: ' . V::h($s['stand']) . '</p>' : '') . '</nav><div class="hilfe-text">' . $inhalt . '</div></div>';
     }
 
+    /** Nur der Inhalt eines Abschnitts (für Seiten des Programms, die dieselben Schritte zeigen). */
+    public function abschnitt(string $name, string $id): string {
+        foreach (Hilfe::seite($name)['abschnitte'] ?? [] as $a) if ($a['id'] === $id) return $this->bloecke($a['bloecke']);
+        return '';
+    }
+
     /** Knopfleiste der Anleitung: zurück zur Übersicht, zugehörige Seite im Programm, Drucken. */
     public function werkzeuge(array $s): string {
         $programm = $s['programm'] !== '' && $this->darf($s['programm']) ? '<a class="button secondary mit-icon" href="' . V::h($s['programm']) . '">' . V::icon('oeffnen') . 'Seite im Programm öffnen</a>' : '';

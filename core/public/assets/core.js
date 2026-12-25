@@ -5811,3 +5811,9 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     }, 1500);
   })();
 })();
+
+// /hilfe/handy am iPad: Safari gibt sich dort als Mac aus, deshalb zeigt der Server zuerst den QR-Code. Ein Mac hat keinen Touchscreen.
+(function () {
+  var k = document.querySelector('[data-handy-ipad]');
+  if (k && /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && !location.search) location.replace(k.dataset.handyIpad);
+})();

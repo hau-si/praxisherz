@@ -264,6 +264,8 @@ final class Web {
             case '/abmelden': if (!$get) return $this->logout($r); break;
             case '/wechseln': if ($get) return $this->switchUser($r); break;
             case '/hilfe/arbeitsplatz': if ($get) return $this->workstationHelp(); break;
+            case '/hilfe/handy': if ($get) return $this->handyHilfe($r); break;
+            case '/hilfe/praxisherz.mobileconfig': if ($get) return $this->handyProfil(); break;
             case '/arbeitsplatz/koppeln': if ($get) return $this->arbeitsplatzKoppeln($r); break;
             case '/uhrzeit/korrigieren': if (!$get && $this->session) return $this->clockFix($r); break;
             case '/uhrzeit/abgleichen': if (!$get && $this->session) return $this->uhrAktion($r); break;
@@ -333,6 +335,7 @@ final class Web {
     // ---- Hilfe (/hilfe, /hilfe/<name>; Dateien core/hilfe/*.md) – für jede angemeldete Person ------------------------
 
     private function hilfe(): HilfeSeite {
+        if (($this->session['stage'] ?? '') !== 'full') return new HilfeSeite(false, [], []);      // ohne Anmeldung keine Links ins Programm
         $pfade = array_map(fn($id) => $this->modules->webPath((string)$id), array_keys($this->users->access((int)$this->session['user_id'])));
         return new HilfeSeite((int)$this->session['user_admin'] === 1, $this->users->basisRechte((int)$this->session['user_id']), array_values(array_filter($pfade)));
     }
@@ -346,6 +349,32 @@ final class Web {
         if ($s === null) throw new Problem('Diese Hilfeseite gibt es nicht.', 404);
         $h = $this->hilfe();
         return Response::html(V::page($s['titel'], $h->anleitung($s), $this->nav(), $this->config->practice, 'Hilfe', ['werkzeuge' => $h->werkzeuge($s)]));
+    }
+
+    // ---- Handy oder Tablet verbinden (HandySeite; Text in core/hilfe/handy.md) – ohne Anmeldung, vorher vertraut das Handy Praxisherz nicht ----
+
+    private function handy(): HandySeite {
+        $ips = $this->serverIps();
+        $hier = (string)($_SERVER['SERVER_ADDR'] ?? '');
+        $ip = in_array($hier, $ips, true) ? $hier : ($ips[0] ?? '');
+        return new HandySeite($this->serverUrl(), $ip !== '' ? 'https://' . $ip : '');
+    }
+
+    private function handyGeraet(): string { return HandySeite::geraet((string)$this->req?->header('user-agent'), (string)$this->req?->get('geraet', 10)); }
+
+    private function handyHilfe(Request $r): Response {
+        $s = Hilfe::seite('handy');
+        if ($s === null) throw new Problem('Diese Hilfeseite gibt es nicht.', 404);
+        $h = $this->hilfe();
+        $nav = $this->nav();
+        return Response::html(V::page($s['titel'], $this->handy()->seite($h, $s, $this->handyGeraet(), $this->qr, $r->header('user-agent')), $nav, $this->config->practice, 'Hilfe', $nav ? ['werkzeuge' => $h->werkzeuge($s)] : []));
+    }
+
+    /** Zertifikat der Praxis als Profil für iPhone und iPad; so öffentlich wie /ca.crt. */
+    private function handyProfil(): Response {
+        $p = HandySeite::profil((string)@file_get_contents(self::$caFile), $this->config->practice);
+        if ($p === null) throw new Problem('Das Zertifikat des Servers ist noch nicht da.', 404);
+        return new Response(200, $p, [['Content-Type', 'application/x-apple-aspen-config'], ['Content-Disposition', 'inline; filename="Praxisherz.mobileconfig"']]);
     }
 
     // ---- Texte und Signatur (Praxis → Texte und Signatur; Basis-Admins und Recht „core:texte“) ---------------------
@@ -1267,10 +1296,9 @@ final class Web {
         $lead = '<p class="lead">Pro PC genügt ein Paket: Es richtet den Praxisherz-Agent ein (Starter für T2med, Zertifikat von Praxisherz, virtuelle Drucker, „Akte öffnen“). Unter Windows hält der Agent danach alles selbst aktuell, auch neue Drucker und Module; ein zweites Mal ist das Paket nur zur Reparatur nötig. '
             . 'Der PC muss außerdem den Namen von Praxisherz kennen (Schritt 2). Klappt etwas nicht, steht unten jeder Schritt auch zum Einrichten von Hand.</p>';
         $zertifikat = ''
-            . '<details class="fold" id="zertifikat"' . ($offen ? ' open' : '') . '><summary><h2>Zertifikat herunterladen und installieren (PC und Handy)</h2></summary>'
-            . '<p>Ohne diesen Schritt zeigt der Browser „Nicht sicher“. Die Datei ist kein Programm, sondern der Ausweis von Praxisherz. Sie braucht jedes Gerät einmal, auch Handy und Tablet.</p>'
+            . '<details class="fold" id="zertifikat"' . ($offen ? ' open' : '') . '><summary><h2>Zertifikat herunterladen und installieren (PC von Hand)</h2></summary>'
+            . '<p>Ohne diesen Schritt zeigt der Browser „Nicht sicher“. Die Datei ist kein Programm, sondern der Ausweis von Praxisherz. Jedes Gerät braucht sie einmal. Für iPhone, iPad und Android steht alles unter <a href="#handy">Handy oder Tablet verbinden</a>.</p>'
             . '<p class="row-buttons"><a class="button primary mit-icon" href="/ca.crt" download="praxisherz-ca.crt">' . V::icon('st:herunter') . 'Zertifikat herunterladen (praxisherz-ca.crt)</a></p>'
-            . '<p class="muted">Am Handy direkt eintippen: <code>https://' . V::h($ips[0] ?? $name) . '/ca.crt</code> (der Browser warnt dabei einmal; „Erweitert“ → „Weiter“ ist hier in Ordnung, die Datei ist öffentlich).</p>'
             . ($fp !== '' ? '<p class="muted">Zum Vergleich – so muss der Fingerabdruck (SHA-256) lauten:<br><code>' . V::h($fp) . '</code></p>' : '')
             . '<details class="how" open><summary>Windows</summary><ol class="steps"><li>Die heruntergeladene Datei <strong>praxisherz-ca.crt</strong> doppelklicken.</li>'
             . '<li>„Zertifikat installieren …“ → <strong>Lokaler Computer</strong> → Weiter (Admin-Bestätigung).</li>'
@@ -1282,17 +1310,9 @@ final class Web {
             . '<li>Eingeben (mit Leerzeichen am Ende, noch ohne Eingabetaste): <code>sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain </code></li>'
             . '<li>Die geladene Datei <code>praxisherz-ca.crt</code> ins Terminal-Fenster ziehen, Eingabetaste drücken und das Mac-Passwort eingeben.</li>'
             . '<li>Browser ganz schließen und neu öffnen (Firefox hat einen eigenen Zertifikatsspeicher).</li></ol></details>'
-            . '<details class="how" open><summary>iPhone und iPad</summary><ol class="steps"><li>Diese Seite in <strong>Safari</strong> öffnen (nicht in Chrome) und das Zertifikat laden → „Zulassen“.</li>'
-            . '<li>Einstellungen → Profil geladen → Installieren.</li><li>Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → „Praxisherz …“ einschalten.</li></ol></details>'
-            . '<details class="how" open><summary>Android (Chrome am Handy oder Tablet)</summary><ol class="steps">'
-            . '<li>Zertifikat laden (Knopf oben oder Adresse eintippen). Chrome meldet „Datei kann Ihr Gerät beschädigen“ o. Ä.: <strong>Trotzdem behalten</strong>. Die Datei liegt danach unter „Downloads“.</li>'
-            . '<li>Einstellungen des Handys öffnen → <strong>Sicherheit und Datenschutz</strong> → Weitere Sicherheitseinstellungen → Verschlüsselung und Anmeldedaten → <strong>Zertifikat installieren</strong> → <strong>CA-Zertifikat</strong> '
-            . '(Namen je nach Hersteller etwas anders; am schnellsten über die Suche in den Einstellungen nach „Zertifikat“).</li>'
-            . '<li>Warnung mit „Trotzdem installieren“ bestätigen und <code>praxisherz-ca.crt</code> aus „Downloads“ wählen. Verlangt Android eine Bildschirmsperre, zuerst PIN oder Muster einrichten.</li>'
-            . '<li>Chrome ganz schließen (in der App-Übersicht wegwischen) und Praxisherz neu öffnen.</li></ol>'
-            . '<p class="muted">Nicht „VPN und Apps“ wählen, sondern „CA-Zertifikat“. Das Zertifikat gilt dann für Chrome und die meisten anderen Apps.</p></details>'
             . '<details class="how"><summary>Firefox (eigener Zertifikatsspeicher)</summary><ol class="steps"><li>Einstellungen → Datenschutz &amp; Sicherheit → Zertifikate → Zertifikate anzeigen → '
             . 'Zertifizierungsstellen → Importieren → „Dieser CA vertrauen, um Websites zu identifizieren“.</li></ol></details></details>';
+        $handy = $this->handy()->karte($this->hilfe(), $this->handyGeraet(), $this->qr, (string)$this->req?->header('user-agent'));
         $namen = ''
             . '<h2 id="name">2. Den Namen von Praxisherz bekannt machen</h2>'
             . '<p>Praxisherz heißt <strong>' . V::h($name) . '</strong> und hat die Adresse <strong>' . V::h($ip) . '</strong>. Jeder PC muss diesen Namen kennen, sonst findet er den Server nicht.</p>'
@@ -1333,16 +1353,17 @@ final class Web {
                 return Response::html(V::page('Arbeitsplätze', $this->bereicheSeite(), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $this->arbeitsplatzReiter('bereiche')]));
             }
             $body = ($this->starter !== null ? $this->arbeitsplatzListe() . $this->pcZuordnungKarte() : '')
+                . $handy
                 . ($paket !== '' ? $fold('paket', '1. Paket für jeden Arbeitsplatz (Starter, Zertifikat, Drucker)', (string)preg_replace('#^<h2 id="paket">[^<]*</h2>#', '', $paket), $auf) : '')
                 . $fold('name', ($paket !== '' ? '2.' : '1.') . ' Namen von Praxisherz bekannt machen (das Paket trägt ihn am PC selbst ein)', (string)preg_replace('#^<h2 id="name">[^<]*</h2>#', '', $namen), $auf && $paket === '')
                 . $zertifikat
                 . $fold('hand', 'Drucker von Hand einrichten (falls das Paket nicht klappt)', $druckerBlock)
                 . '<p class="muted hilfe-zeile">Pro PC genügt ein Paket; unter Windows hält der Agent danach alles selbst aktuell.' . V::hilfe(html_entity_decode(strip_tags($lead), ENT_QUOTES, 'UTF-8')) . '</p>';
-            $werkzeuge = $this->arbeitsplatzReiter('') . ' <a class="button secondary mit-icon" href="/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat">' . V::icon('st:herunter') . 'Zertifikat (auch Handy)</a> '
+            $werkzeuge = $this->arbeitsplatzReiter('') . ' <a class="button secondary mit-icon" href="#handy">' . V::icon('qr') . 'Handy verbinden</a> '
                 . '<a class="button mit-icon" href="/hilfe/arbeitsplatz?einrichten=1#paket">' . V::icon('st:plus') . 'Arbeitsplatz einrichten</a>';
             return Response::html(V::page('Arbeitsplätze', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $werkzeuge]));
         }
-        $body = $lead . $paket . $namen . $von;
+        $body = $this->handyGeraet() !== 'pc' ? $handy . $lead . $paket . $namen . $von : $lead . $paket . $namen . $von . $handy;
         return Response::html(V::page('Arbeitsplätze einrichten', $body, $this->nav(), $this->config->practice, 'Einrichtung'));
     }
 
@@ -2938,6 +2959,9 @@ final class Web {
         $platz .= '<div id="hinweise">' . $fold('Hinweise', '<span class="tag fold-status' . ($ton ? ' ok' : '') . '">' . ($ton ? 'Ton an' : 'Ton aus') . '</span>',
             '<p class="muted">Kommt ein Fax, ein Anliegen am Telefon oder eine Rechnung neu an, ertönt in geöffneten Praxisherz-Seiten ein kurzer Ton. Der Browser spielt ihn erst, nachdem Sie auf der Seite einmal geklickt oder getippt haben.</p>'
             . '<form method="post" action="/konto/hinweise">' . $csrf . V::checkbox('ton', '1', 'Ton bei Neuem', $ton) . '<p class="actions"><button>Speichern</button> <button type="button" class="secondary" data-ton-probe>Probe hören</button></p></form>') . '</div>';
+        $geraet = $this->handyGeraet();
+        $platz .= '<div id="k-am-handy">' . $fold('Praxisherz am Handy', '', $geraet === 'pc' ? $this->handy()->qr($this->qr) . '<p class="muted"><a href="' . HandySeite::PFAD . '">Ganze Anleitung lesen</a></p>'
+            : '<p>Einmal verbinden, dann kommt keine Warnung mehr, und Praxisherz liegt als Symbol auf dem Handy.</p><p><a class="button" href="' . HandySeite::PFAD . '">Anleitung für dieses Gerät</a></p>') . '</div>';
         $body = V::error($error) . V::notice($notice) . '<div class="konto-raster"><div>' . $profil . ($platz !== '' ? '<section class="card konto">' . $platz . '</section>' : '') . '</div>'
             . '<section class="card konto">' . $folds . '</section></div>';
         V::$status = [];
