@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzPersonal\{Abschluss, Ansicht, Besetzungsplan, BewerbungAnsicht, Bewerbungen, HomepageAnsicht, Textvorlagen, Verdacht, LehrAnsicht, Lehrpraxis, Luecken, Umplanen, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Unterschrift, Urlaub, UrlaubAnsicht, Verbandbuch, VerbandbuchAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
+use PraxisherzPersonal\{Abschluss, Ansicht, Besetzungsplan, BewerbungAnsicht, Bewerbungen, HomepageAnsicht, Textvorlagen, Verdacht, LehrAnsicht, Lehrpraxis, Luecken, Umplanen, Checklisten, Dienst, DienstAnsicht, Dokumente, Einspringen, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Unterschrift, Urlaub, UrlaubAnsicht, Verbandbuch, VerbandbuchAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -96,6 +96,7 @@ try {
         echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     };
+    if ($methode === 'GET' && in_array($rel, ['/', '', '/dienstplan', '/hinweise'], true)) Einspringen::abgleichen($k);
     if ($rel === '/hinweise') {
         if ($r['bewerbungen'] || $r['akte']) $einsammeln();
         // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend.
@@ -714,6 +715,25 @@ try {
                         return DienstAnsicht::wer(['name' => $v['name']], $l['tag']) . ['neu' => $l['name'] . ' eingeteilt.', 'laenger' => 'Dienst verlängert.', 'platz' => 'umgesetzt nach ' . $l['name'] . '.'][$v['weg']];
                     });
                     pe_weiter($hier, 'dienst', '', '', $k1);
+                case 'einspringen-fragen':
+                    // Geht nach außen: nur eingeschaltet, nur auf Knopfdruck, nur an die eigene Nummer oder Adresse der Person
+                    $darf($r['dienstplan']);
+                    $a = Einspringen::fragen($k, is_string($_POST['luecke'] ?? null) ? $_POST['luecke'] : '', $zahl('schicht'), is_string($_POST['weg'] ?? null) ? $_POST['weg'] : '', $ma, $zahl('dienst'), $wer);
+                    pe_weiter($hier . '#dp-tag', '', '', $a['name'] . ' wird per ' . ($a['per'] === 'sms' ? 'SMS' : 'E-Mail') . ' gefragt.');
+                case 'einspringen-zurueck':
+                    $darf($r['dienstplan']);
+                    Einspringen::zurueckziehen(is_string($_POST['frage'] ?? null) ? $_POST['frage'] : '');
+                    pe_weiter($hier . '#dp-tag', '', '', 'Anfrage zurückgezogen.');
+                case 'einspringen-antwort':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    if (!$ich) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
+                    $ja = ($_POST['ja'] ?? '') === '1';
+                    Einspringen::antworten(is_string($_POST['frage'] ?? null) ? $_POST['frage'] : '', (int)$ich['id'], $ja);
+                    pe_weiter($hier, '', '', $ja ? 'Danke! Die Praxisleitung sieht Ihre Zusage.' : 'Danke für die Antwort.');
+                case 'einspringen-einst':
+                    $darf($r['dienstplan']);
+                    Einspringen::einstellen($_POST['art'] ?? null);
+                    pe_weiter($base . '/einstellungen#einspringen', 'art');
                 case 'dienst-lassen':
                     $darf($r['dienstplan']);
                     $k1 = Umplanen::merken([], $wer['login'], static function (): string {

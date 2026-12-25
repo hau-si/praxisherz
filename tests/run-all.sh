@@ -239,6 +239,7 @@ php modules/personal/tests/zeiten.php
 php modules/personal/tests/stempelluecken.php
 php modules/personal/tests/urlaub.php
 php modules/personal/tests/dienst.php
+php modules/personal/tests/einspringen.php
 php modules/personal/tests/besetzung.php
 php modules/personal/tests/lehrpraxis.php
 php modules/personal/tests/bewerbungen.php

@@ -223,7 +223,7 @@ final class Ansicht {
             if (self::$r['leitung'] || self::$r['urlaub'] || self::$r['dienstplan']) return $o . self::leitungsStart() . '</div>';
             return $o . '<section class="card">' . \PraxisherzModul::leer('person', 'Mit Ihrem Konto ist noch keine Personalakte verknüpft. Die Praxisleitung trägt das in der Akte unter „Konto in Praxisherz“ ein.') . '</section></div>';
         }
-        $o .= UrlaubAnsicht::restKarte($m, self::u('/'));
+        $o .= DienstAnsicht::einspringenKarten((int)$m['id'], self::u('/')) . UrlaubAnsicht::restKarte($m, self::u('/'));
         $v = Personal::vertrag($m['id'], self::heute());
         if (Zeiten::an() && (int)$m['zeit'] === 1) {
             $o .= ZeitAnsicht::luecken($m) . '<div class="pe-zeit-oben">' . ZeitAnsicht::uhr($m) . ZeitAnsicht::woche($m) . '</div>' . self::meineKacheln($m) . '<section class="card"><h2>Meine Zeiten</h2>' . ZeitAnsicht::monat($m, $get, '/', [], false) . '</section>';

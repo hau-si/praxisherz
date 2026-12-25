@@ -40,6 +40,7 @@ try {
             \PraxisherzPersonal\Bewerbungen::stellenMelden();
             \PraxisherzPersonal\Bewerbungen::einsammeln($sendenB, (string)($km->praxis()['name'] ?: Speicher::einstellung('praxis_name', '')));
         } catch (\Throwable $e) { error_log('personal: Bewerbungen: ' . get_class($e)); }
+        \PraxisherzPersonal\Einspringen::abgleichen(pe_modul());
         \PraxisherzPersonal\Urlaub::abwesendMelden();   // Vertretung im Modul Dokumente, Telefon, QM und Besetzung im Modul Kalender: Zeitraum rückt jeden Tag weiter
         $an = Fristen::mailAdressen();
         if (!$an) exit(0);

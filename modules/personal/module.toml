@@ -103,7 +103,7 @@ purpose = "Stellen, Lehrplätze und freie Wochen auf der Homepage zeigen; Bewerb
 
 [[exchange]]
 module = "fragebogen"
-purpose = "Anmeldung zur Lehrpraxis: freie Wochen an den Fragebogen geben, ausgefüllte Anmeldungen als Anfrage übernehmen"
+purpose = "Lehrpraxis: freie Wochen hin, Anmeldungen zurück; Antwort auf „Können Sie einspringen?“ über einen Link"
 
 [[connections]]
 id = "zeiten"
@@ -112,7 +112,7 @@ required = false
 
 [[connections]]
 id = "nachrichten"
-purpose = "E-Mail an die Praxisleitung, wenn eine Frist näher rückt (ohne Gehalt und ohne Gesprächsinhalte)"
+purpose = "E-Mail an die Leitung vor Fristen (ohne Gehalt, ohne Gesprächsinhalte); auf Wunsch Anfrage zum Einspringen"
 required = false
 
 [[connections]]

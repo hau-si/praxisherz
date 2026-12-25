@@ -402,6 +402,16 @@ form.pe-dp-vor { margin: 0 0 6px; }
 .pe-dp-vor button span { grid-column: 2; color: #5c6e69; font-size: 13px; white-space: normal; }
 .pe-dp-vor i { width: 9px; height: 9px; border-radius: 999px; background: #d99a00; }
 .pe-dp-vor i.ja { background: #12695d; }
+/* „Fragen“ neben dem Vorschlag, danach der Stand darunter */
+.pe-dp-mitfrage { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 0 0 6px; }
+.pe-dp-mitfrage form { margin: 0; }
+.pe-dp-mitfrage form.inline button { height: 100%; min-height: 44px; margin: 0; }
+.pe-dp-gefragt { display: flex; gap: 6px; align-items: center; margin: -2px 0 4px 10px; font-size: 13px; color: #5c6e69; }
+.pe-dp-gefragt .ico { width: 16px; height: 16px; flex: none; }
+.pe-dp-gefragt.ja { color: #12695d; font-weight: 600; }
+.pe-dp-gefragt.fehler { color: #993d2b; }
+.pe-dp-gefragt + form { margin: 0 0 8px 10px; }
+.pe-einspringen p { margin: 0 0 8px; }
 .pe-dp-nicht { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .pe-dp-niemand { font-weight: 600; font-size: 14px; margin: 4px 0 8px; }
 .pe-dp-geprueft { font-size: 13px; }

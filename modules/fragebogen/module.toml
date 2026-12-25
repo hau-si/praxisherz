@@ -106,7 +106,7 @@ purpose = "Versandwahl für Rechnungen und unterschriebene Verträge an die Kass
 # Anmeldung zur Lehrpraxis: Personal meldet freie Wochen (freie-wochen.json, nur Montage), der Fragebogen gibt die Anmeldung zurück (anmeldung/<kennung>.json).
 [[exchange]]
 module = "personal"
-purpose = "Anmeldung zur Lehrpraxis: freie Wochen aus Personal als Antwortmöglichkeiten, ausgefüllte Anmeldung an Personal"
+purpose = "Lehrpraxis: freie Wochen und Anmeldungen; „Können Sie einspringen?“ verschicken und die Antwort zurückgeben"
 
 [[connections]]
 id = "t2med"

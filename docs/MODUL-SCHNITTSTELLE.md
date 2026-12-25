@@ -981,6 +981,17 @@ Austauschordner `fragebogen_personal` (beide Module melden ihn mit `[[exchange]]
   nur die E-Mail-Adresse an, ein Geburtsdatum gibt es nicht (der Briefkasten bekommt im Bogen `ohne_geb: true` und fragt nicht danach).
   Fragebogen meldet gleich nach dem Eingang. Personal prüft jeden Wert, legt Person und Zeiträume im Stand „Anfrage“ an und löscht die Datei.
 
+## „Können Sie einspringen?“ (Personal ↔ Fragebogen)
+
+Im selben Ordner `fragebogen_personal`; nur, wenn die Praxis das Fragen einschaltet (Personal → Einstellungen → Dienstplan). Nie steht darin, wer gefragt ist (nur Nummer oder Adresse) oder wer fehlt.
+
+- Fragebogen schreibt bei jedem Abgleich `einspringen-bereit.json`: `{"format": 1, "zeit": …, "sms": true, "mail": true}`, solange ein Briefkasten eingerichtet ist. Älter als zehn Minuten oder ohne den
+  Weg: Personal verschickt selbst, ohne Link; die Person antwortet dann in Praxisherz.
+- Personal legt `einspringen/<16 Hex>.json` ab: `{"format": 1, "kennung", "per": "sms|mail", "an", "wann": "Mi 23.12., 8:00–12:00 Uhr, Empfang", "praxis", "bis": <Ende des Dienstes>, "betreff", "text"}`,
+  `text` mit `{{link}}`. Fragebogen löscht die Datei, bevor es verschickt (jeder Auftrag nur einmal); Personal nimmt eine noch liegende beim Zurückziehen weg.
+- Fragebogen legt eine Einladung ohne Geburtsdatum an (Spalte `vertretung` = `{"einspringen": "<kennung>"}`, in keiner Liste) und schreibt `einspringen-antwort/<kennung>.stand.json` `{"format": 1, "kennung",
+  "zeit", "ok", "meldung"}`, nach der Antwort `einspringen-antwort/<kennung>.antwort.json` `{"format": 1, "kennung", "zeit", "ja": true}`. Personal liest und löscht beide. Eine Zusage trägt nie von selbst ein.
+
 ## Kurzfragebögen vor Rückruf oder Termin (Telefon ↔ Fragebogen)
 
 Austauschordner `fragebogen_telefon` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen). Das Telefon bietet am
