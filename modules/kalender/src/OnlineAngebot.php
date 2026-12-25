@@ -134,7 +134,7 @@ final class OnlineAngebot {
         // Auch von der Höchstzahl geht nur der eingestellte Anteil hinaus
         $platz = [];
         foreach ($raeume as $x => $r) $platz[$x] = $r['rest'] === null ? self::HOECHSTENS : max(0, min(count($bleibt[$x] ?? []) + $r['rest'], intdiv($r['hoechstens'] * (int)$a['homepage_anteil'], 100)
-            - Speicher::zahl("SELECT COUNT(*) FROM online WHERE terminart = ? AND stand = 'gebucht' AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER)", [$art, (int)Zeit::punkt($tag, $r['von']), (int)Zeit::punkt($tag, $r['bis'])])));
+            - Speicher::zahl("SELECT COUNT(*) FROM termine WHERE terminart = ? AND quelle = 'homepage' AND eingeschoben = 0 AND stand NOT IN ('abgesagt', 'verlegt') AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER)", [$art, (int)Zeit::punkt($tag, $r['von']), (int)Zeit::punkt($tag, $r['bis'])])));
         foreach ($bleibt as $x => $liste) $platz[$x] -= count($bleibt[$x] = array_slice($liste, 0, $platz[$x], true));
         $bleibt = array_replace(...($bleibt ? array_values($bleibt) : [[]]));
         // Dasselbe am Tag und in der Woche, über alle Zeiträume; die frühesten Zeiten bleiben
