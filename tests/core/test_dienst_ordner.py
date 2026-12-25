@@ -29,6 +29,16 @@ class Dienstordner(unittest.TestCase):
     def test_postabruf_reicht_messdaten_weiter(self):
         pfade = dict(strenge_dienste('dokumente'))[WURZEL / 'modules/dokumente/systemd/praxisherz-dokumente-post.service']
         self.assertIn('-/var/spool/praxisherz/austausch/dokumente_qm', pfade.split())
+        self.assertIn('-/var/spool/praxisherz/arbeitsplatz/dokumente', pfade.split())      # zurückgekommene Erinnerungen an den Recall
+
+    def test_recall_und_kalender(self):
+        """Terminlinks und vergebene Termine gehen über den Ordner des Kalenders in beide Richtungen."""
+        dienst = (WURZEL / 'installer/vorlagen/praxisherz-recall.service').read_text(encoding='utf-8')
+        for mid in ('sono', 'dokumente', 'kalender'):
+            self.assertIn('-/var/spool/praxisherz/arbeitsplatz/' + mid, dienst)
+        for n in ('online', 'pflege', 'menue'):
+            pfade = dict(strenge_dienste('kalender'))[WURZEL / f'modules/kalender/systemd/praxisherz-kalender-{n}.service'].split()
+            self.assertIn('-/var/spool/praxisherz/arbeitsplatz/kalender', pfade, n)
 
     def test_personal_meldet_abwesende(self):
         """Urlaub::abwesendMelden läuft auch im Erinnerungsdienst: Dokumente, Telefon, QM (Teambesprechung) und Kalender (Besetzungsplan)."""

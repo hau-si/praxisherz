@@ -139,6 +139,8 @@ details.how li { margin: 6px 0; }
 .so-bs label { margin: 0 0 6px; }
 .so-bs textarea { margin: 0; font-size: 14px; line-height: 1.45; }
 .so-haken { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 12px; }
+.so-weiter { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.so-selbst { margin-top: 14px; } .so-selbst .so-haken { max-height: 260px; overflow-y: auto; }
 .so-haken label.check { margin: 3px 0; font-size: 14px; }
 #so-import progress { width: 100%; height: 14px; margin-top: 10px; accent-color: #12695d; }
 

@@ -10,8 +10,8 @@ $ordner = testordner('vertraege');
 PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna Beispiel'], $ordner . '/verbindungen'));
 date_default_timezone_set('Europe/Berlin');      // Zeitzone der Beispieleinstellungen
 $aus = $ordner . '/austausch';
-foreach (['fragebogen', 'signatur'] as $m) mkdir("$aus/$m", 0770, true);
-Versand::$austausch = "$aus/fragebogen"; Versand::$austauschSignatur = "$aus/signatur";
+foreach (['fragebogen', 'signatur', 'sono'] as $m) mkdir("$aus/$m", 0770, true);
+Versand::$austausch = "$aus/fragebogen"; Versand::$austauschSignatur = "$aus/signatur"; PraxisherzKasse\Vertraege::$austauschSono = "$aus/sono";
 $werte = testwerte($ordner);
 $werte['sumup'] = sumupLive();
 $werte['practice'] = ['name' => 'Praxis Dr. med. Erika Beispiel', 'street' => 'Musterstraße 1', 'city' => '12345 Musterstadt', 'contact' => ''] + ($werte['practice'] ?? []);
@@ -28,7 +28,7 @@ $attest = $leistung('Attest', '10,00', false);
 
 // ---- Leistungsliste -------------------------------------------------------------------------------------------------------------------
 Vertraege::listeSchreiben($app->db);
-foreach (['fragebogen', 'signatur'] as $m) {
+foreach (['fragebogen', 'signatur', 'sono'] as $m) {
     $l = json_decode((string)file_get_contents("$aus/$m/leistungen.json"), true);
     pruefe($l['format'] === 1 && array_column($l['leistungen'], 'name') === ['Attest', 'Reiseberatung', 'Ultraschall auf Wunsch'], "Liste für $m");
     pruefe(array_keys($l) === ['format', 'leistungen'] && array_keys($l['leistungen'][1]) === ['id', 'name', 'code'] && $l['leistungen'][1] === ['id' => $reise, 'name' => 'Reiseberatung', 'code' => '1'], 'nur Bezeichnung, Ziffer und Kennung – keine Preise');

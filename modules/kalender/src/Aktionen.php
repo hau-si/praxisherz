@@ -17,7 +17,7 @@ final class Aktionen {
      * Eine Aktion steht nur an einer Stelle (tests/aufbau.php).
      * @var list<class-string>
      */
-    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class, AusfallAktionen::class, MenueAktionen::class];
+    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class, AusfallAktionen::class, MenueAktionen::class, RecallAktionen::class];
 
     /** Nötiges Recht, '' = diese Aktion gibt es nicht */
     public static function recht(string $aktion): string { return self::RECHTE[$aktion] ?? (($c = self::eigene($aktion)) !== null ? $c::RECHTE[$aktion] : ''); }
@@ -164,7 +164,7 @@ final class Aktionen {
         $mehr = $liste . ($beginn ? '&beginn=' . $beginn : '') . ($belegt && ($belegt->mehr || $belegt->einschieben) ? '&trotz=' . ($belegt->mehr ? 'mehr' : 'einschieben') : '');
         if (ctype_digit($f('bei')) && strlen($f('bei')) < 9) $mehr .= '&bei=' . $f('bei');
         return match ($f('von_seite')) {
-            'vergeben' => '/vergeben?art=' . rawurlencode(mb_substr($f('terminart'), 0, 30)) . $mehr . (preg_match('/^[0-9a-f]{32}$/D', $f('vorgang')) ? '&vorgang=' . $f('vorgang') : ''),
+            'vergeben' => '/vergeben?art=' . rawurlencode(mb_substr($f('terminart'), 0, 30)) . $mehr . (preg_match('/^[0-9a-f]{32}$/D', $f('vorgang')) ? '&vorgang=' . $f('vorgang') : '') . (preg_match(RecallTermin::VERWEIS, $f('recall')) ? '&recall=' . $f('recall') : '') . (preg_match(RecallTermin::FUER, $f('recall_fuer')) ? '&fuer=' . $f('recall_fuer') : ''),
             'verlegen' => $id ? '/verlegen?id=' . $id . $mehr : '',
             'angaben' => $id ? '/angaben?id=' . $id : '',
             // Schnellleiste: Fehlt die Nummer für den Anruf, steht das Feld auf der ganzen Seite

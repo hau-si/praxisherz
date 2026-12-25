@@ -3,10 +3,10 @@ titel: Recall: an Termine erinnern
 kurz: Patienten für eine Erinnerung vormerken, eine Liste aus T2med einlesen und die Nachrichten verschicken.
 gruppe: Im Praxisalltag
 reihe: 106
-suche: recall erinnern erinnerung wieder einbestellen einbestellung impfung grippeimpfung vorsorge gesundheitsuntersuchung kontrolle liste csv einlesen massenversand sms e-mail zustimmung einwilligung abmelden warteliste
+suche: recall von selbst automatisch tagesliste nachfassen vorschläge aortenscreening kontrolltermin erinnern erinnerung wieder einbestellen einbestellung impfung grippeimpfung vorsorge gesundheitsuntersuchung kontrolle liste csv einlesen massenversand sms e-mail zustimmung einwilligung abmelden warteliste
 programm: /verwaltung/recall
 symbol: glocke
-seiten: /verwaltung/recall?neu=1#vormerken /verwaltung/recall?ansicht=einlesen#liste /verwaltung/recall?ansicht=einstellungen#einstellen
+seiten: /verwaltung/recall?neu=1#vormerken /verwaltung/recall?ansicht=einlesen#liste /verwaltung/recall?ansicht=einstellungen#einstellen /verwaltung/recall?vorschlag=1#vorschlaege
 stand: 25.12.2026
 ---
 Mit dem Recall laden Sie Patienten zur richtigen Zeit wieder ein, zum Beispiel zur Impfung. Sie finden ihn unter **Praxis → Recall**.
@@ -19,7 +19,7 @@ Mit dem Recall laden Sie Patienten zur richtigen Zeit wieder ein, zum Beispiel z
 Klicken Sie auf das Plus („Patient vormerken“) und suchen Sie den Patienten.
 
 #### Anlass und Datum
-Wählen Sie den Anlass, zum Beispiel „Grippeimpfung“, und wann er wieder dran ist.
+Wählen Sie den Anlass, zum Beispiel „Grippeimpfung“, und wann er wieder dran ist. Für den Abstand genügt ein Klick, zum Beispiel auf „12 Monate“.
 
 #### Zustimmung prüfen
 Steht dort „Noch nicht gefragt“, fragen Sie den Patienten. Sagt er Ja, klicken Sie auf [[Zustimmung eintragen]].
@@ -56,9 +56,38 @@ Klicken Sie auf den grünen Knopf mit der Zahl, zum Beispiel „2 schicken“, u
 Praxisherz verschickt langsam und nur zu den eingestellten Zeiten. So klingelt das Telefon nicht bei allen gleichzeitig. Mit [[Anhalten]] stoppen Sie den Rest.
 
 #### Anrufen, wo keine Nachricht ankommt
-Unter „Bitte anrufen“ stehen Patienten, die Praxisherz nicht erreichen konnte. Nach dem Anruf klicken Sie auf den Haken („Angerufen“).
+Unter „Bitte anrufen“ stehen Patienten, die Praxisherz nicht erreichen konnte. Nach dem Anruf klicken Sie auf den Haken („Angerufen“). Kam eine E-Mail zurück, steht das dabei. Prüfen Sie dann die Adresse oder schicken Sie eine SMS.
+
+#### Noch einmal erinnern
+Meldet sich jemand vier Wochen lang nicht, steht er einmal wieder unter „fällig“. Danach steht er unter „Bitte anrufen“. Mehr als zwei Nachrichten bekommt niemand.
 
 > Danach: Unter [[Verlauf]] sehen Sie, was wann hinausging.
+
+## Termin dazu vergeben {#termin}
+
+#### Am Tresen
+Öffnen Sie im Kalender „Termin vergeben“. Oben steht „Offen im Recall“ mit einem Knopf je Erinnerung. Ein Klick stellt die Zeit ein.
+
+> Danach: Ist der Termin vergeben, ist die Erinnerung erledigt. Wird er abgesagt, kommt sie wieder.
+
+#### Patient wählt selbst
+Wählen Sie am Anlass eine Terminart. Dann steht in jeder Nachricht ein eigener Link zu den freien Zeiten. Das geht nur mit Terminarten, die Sie im Kalender für Terminlinks eingerichtet haben.
+
+## Vorschläge nach Alter {#vorschlaege}
+
+#### Liste öffnen
+Unten auf der Recall-Seite steht „Vorschläge nach Alter“, zum Beispiel für Männer ab 65 das Aortenscreening.
+
+#### Auswählen
+Sehen Sie in der Akte nach, ob die Untersuchung schon war. Haken Sie an, wer erinnert werden soll, und klicken Sie auf [[Angehakte vormerken]]. Von selbst merkt Praxisherz hier niemanden vor.
+
+## Von selbst verschicken {#selbst}
+
+#### Einschalten
+Das kann nur ein Admin, für jeden Anlass einzeln: Stift am Anlass, Haken bei „Von selbst verschicken“. Ab Werk ist das aus.
+
+#### Morgens ansehen
+Oben auf der Recall-Seite steht, wer heute eine Nachricht bekommt. Sie geht erst drei Stunden später hinaus. Mit dem Kreuz nehmen Sie einen Patienten heraus, mit [[Heute nicht]] alle.
 
 ## Einmal einrichten {#einstellen}
 

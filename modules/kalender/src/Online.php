@@ -150,6 +150,7 @@ final class Online {
         if (!self::laeuft()) { @unlink(self::marke()); if (self::ordnerDa()) @unlink(self::$austausch . '/soll.json'); return 0; }
         if (!is_file(self::marke())) @touch(self::marke());
         if (!self::ordnerDa()) { Nachricht::online($k); return 0; }
+        $ganz = RecallTermin::annehmen($k) > 0 || $ganz;                                              // Terminlinks für Erinnerungen der Basis
         $sperre = fopen(Speicher::$data . '/online.sperre', 'c');
         if (!$sperre || !flock($sperre, LOCK_EX)) return 0;
         try {
@@ -164,6 +165,7 @@ final class Online {
         } finally { flock($sperre, LOCK_UN); fclose($sperre); }
         Terminlink::versenden($k);
         Nachricht::online($k);
+        RecallTermin::melden($k);
         if ($n) Anliegen::abgleichen($k);                                                             // hat der Patient abgesagt, erfährt es auch das Anliegen im Telefon
         return $n;
     }

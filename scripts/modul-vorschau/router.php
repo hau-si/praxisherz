@@ -105,6 +105,7 @@ if (str_starts_with($path, '/kasse') && (string)getenv('VORSCHAU_KASSE') !== '')
     putenv('VORSCHAU_DATEN=' . getenv('VORSCHAU_KASSE'));
     putenv('PRAXISHERZ_PATIENTEN_ORDNER=' . $daten . '/patienten');
     putenv('PRAXISHERZ_PATIENTEN_MELDUNGEN=' . $daten . '/meldungen');
+    putenv('VORSCHAU_KASSE_SONO=' . $daten . '/austausch/kasse_sono');
     return require $root . '/scripts/kasse-vorschau/router.php';
 }
 if (!preg_match('#^/(terminzettel|signatur|qm|tasks|telefon|homepage|fragebogen|personal|sono|dokumente|kalender|auswertung)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /telefon, /homepage, /fragebogen und /personal'; return true; }
@@ -163,6 +164,7 @@ putenv('PRAXISHERZ_AUSTAUSCH_SIGNATUR=' . $daten . '/austausch/fragebogen_signat
 putenv('PRAXISHERZ_SIGNATUR_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_signatur');
 putenv('PRAXISHERZ_TELEFON_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_telefon');   // Kurzfragebögen am Anliegen (tests/browser/test_kurzbogen.py legt den Ordner an)
 putenv('PRAXISHERZ_AUSTAUSCH_TELEFON=' . $daten . '/austausch/fragebogen_telefon');
+putenv('PRAXISHERZ_SONO_KASSE=' . $daten . '/austausch/kasse_sono');   // Leistungsliste für „An die Kasse“ (tests/browser/test_recall_termin.py)
 putenv('PRAXISHERZ_KALENDER_PERSONAL=' . $daten . '/austausch/kalender_personal');
 putenv('PRAXISHERZ_TELEFON_KALENDER=' . $daten . '/austausch/kalender_telefon');   // „Termin geben“ am Anliegen (Telefon und Kalender)
 putenv('PRAXISHERZ_KALENDER_TELEFON=' . $daten . '/austausch/kalender_telefon');

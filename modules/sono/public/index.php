@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rolle und Rechte als PRAXISHERZ_* übergeben. Ausnahme: POST /starter/sono (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzSono\{Ansicht, Bausteine, EinstAnsicht, Geraete, Import, Messwerte, Pdf, Recall, Speicher, Start, Studien, Tirads, Uebertragung};
+use PraxisherzSono\{Ansicht, Bausteine, EinstAnsicht, Geraete, Import, Messwerte, Pdf, Recall, Speicher, Start, Studien, Tirads, Uebertragung, Weiter};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -564,7 +564,7 @@ try {
             }
             $befund = Studien::befund($k, $s);
             if ($s['status'] === 'uebertragen') {
-                $mitte .= '<div class="so-arbeit">' . $davor . Ansicht::bilderStreifen($s, $bilder, false) . Ansicht::fertig($s, Bausteine::text($s['art'], $befund), $r['befund'], Recall::anzeige($k, $s, $befund)) . '</div>';
+                $mitte .= '<div class="so-arbeit">' . $davor . Ansicht::bilderStreifen($s, $bilder, false) . Ansicht::fertig($s, Bausteine::text($s['art'], $befund), $r['befund'], Recall::anzeige($k, $s, $befund) . Weiter::knoepfe($k, $s)) . '</div>';
             } elseif ($r['befund']) {
                 $mitte .= Ansicht::befundKarte($s, Bausteine::vorlage($s['art'], (string)$s['geschlecht']), $befund, sono_vorwerte($k, $vorher), Uebertragung::hindernis($k, $s),
                     ['zuletzt' => Studien::vorbefund($k, $s), 'mitte' => $davor, 'bilder' => $bilder, 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder), 'auf' => is_string($_GET['auf'] ?? null) ? $_GET['auf'] : '']);

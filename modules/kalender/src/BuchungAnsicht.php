@@ -169,7 +169,7 @@ final class BuchungAnsicht extends Ansicht {
             $l['meldung'] !== '' => ' <small class="muted">' . self::h((string)$l['meldung']) . '</small>',
             default => '',
         };
-        return '<li><div>' . self::ico((string)$l['symbol']) . '<span>' . self::wer($k, $l) . ' <span class="muted">' . self::h((string)$l['art_name']) . '</span><small class="muted kal-klein">' . ($l['quelle'] === 'absage' ? 'in der Absage' : 'geschickt') . ' am ' . Zeit::kurz(Zeit::tagVon((int)$l['zeit'])) . ', ' . Zeit::uhrVon((int)$l['zeit']) . ' Uhr' . ($l['wer'] !== '' ? ' von ' . self::h((string)$l['wer']) : '') . '</small></span></div>'
+        return '<li><div>' . self::ico((string)$l['symbol']) . '<span>' . self::wer($k, $l) . ' <span class="muted">' . self::h((string)$l['art_name']) . '</span><small class="muted kal-klein">' . (['absage' => 'in der Absage', 'recall' => 'in der Erinnerung'][$l['quelle']] ?? 'geschickt') . ' am ' . Zeit::kurz(Zeit::tagVon((int)$l['zeit'])) . ', ' . Zeit::uhrVon((int)$l['zeit']) . ' Uhr' . ($l['wer'] !== '' ? ' von ' . self::h((string)$l['wer']) : '') . '</small></span></div>'
             . '<div><span class="tag' . ($vergeblich ? ' warn' : ($l['stand'] === 'gebucht' ? ' ok' : '')) . '">' . Terminlink::STAENDE[$l['stand']] . '</span>' . $dazu . '</div><div class="kal-knoepfe">'
             . ($offen ? self::form('link-zurueckziehen', ['id' => $l['id'], 'seite' => 'links'], '<button class="secondary small" data-frage="Link zurückziehen?">Zurückziehen</button>', 'inline') : ($vergeblich ? self::linkKnoepfe($l, 'links') : '')) . '</div></li>';
     }

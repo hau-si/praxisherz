@@ -274,8 +274,8 @@ final class Bausteine {
         $s = Speicher::pdo()->prepare('SELECT daten FROM bausteine WHERE art = ?');
         $s->execute([$art]);
         $d = json_decode((string)$s->fetchColumn(), true);
-        if (is_array($d) && is_array($d['organe'] ?? null) && $d['organe']) return self::aufbereiten($d) + ['procedere' => self::procedereListe($d['procedere'] ?? null) ?? self::procedereVorgabe($art), 'indikation' => self::procedereListe($d['indikation'] ?? null) ?? self::indikationVorgabe($art), 'leistung' => self::leistungVorgabe($art, $d['leistung'] ?? null), 'eigen' => true];
-        return self::aufbereiten(self::VORGABE[$art]) + ['procedere' => self::procedereVorgabe($art), 'indikation' => self::indikationVorgabe($art), 'leistung' => self::leistungVorgabe($art, null), 'eigen' => false];
+        if (is_array($d) && is_array($d['organe'] ?? null) && $d['organe']) return self::aufbereiten($d) + ['procedere' => self::procedereListe($d['procedere'] ?? null) ?? self::procedereVorgabe($art), 'indikation' => self::procedereListe($d['indikation'] ?? null) ?? self::indikationVorgabe($art), 'leistung' => self::leistungVorgabe($art, $d['leistung'] ?? null), 'selbst' => Weiter::pruefen($d['selbst'] ?? null), 'eigen' => true];
+        return self::aufbereiten(self::VORGABE[$art]) + ['procedere' => self::procedereVorgabe($art), 'indikation' => self::indikationVorgabe($art), 'leistung' => self::leistungVorgabe($art, null), 'selbst' => [], 'eigen' => false];
     }
 
     /** Vorbelegte Leistungsziffern einer Untersuchungsart: eigene der Praxis, sonst die mitgelieferten. @return array{kasse:string,privat:string} */
@@ -326,7 +326,8 @@ final class Bausteine {
         $daten = ['titel' => $titel, 'normal' => self::sauber($e['normal'] ?? '', 400), 'werte' => array_values(array_unique($werte)), 'organe' => $organe,
             'procedere' => self::procedereListe(preg_split('/\R/u', (string)($e['procedere'] ?? '')) ?: []) ?? [],
             'indikation' => self::procedereListe(preg_split('/\R/u', (string)($e['indikation'] ?? '')) ?: []) ?? [],
-            'leistung' => ['kasse' => self::sauber($e['leistung_kasse'] ?? '', self::LEISTUNG_MAX), 'privat' => self::sauber($e['leistung_privat'] ?? '', self::LEISTUNG_MAX)]];
+            'leistung' => ['kasse' => self::sauber($e['leistung_kasse'] ?? '', self::LEISTUNG_MAX), 'privat' => self::sauber($e['leistung_privat'] ?? '', self::LEISTUNG_MAX)],
+            'selbst' => isset($e['selbst_da']) ? Weiter::pruefen($e['selbst'] ?? null) : self::vorlageAlle($art)['selbst']];      // ohne Kasse steht die Auswahl nicht auf der Seite
         Speicher::pdo()->prepare('INSERT INTO bausteine (art, daten, geaendert, geaendert_von) VALUES (?, ?, ?, ?) ON CONFLICT(art) DO UPDATE SET daten = excluded.daten, geaendert = excluded.geaendert, geaendert_von = excluded.geaendert_von')
             ->execute([$art, (string)json_encode($daten, JSON_UNESCAPED_UNICODE), $jetzt ?? time(), mb_substr($wer, 0, 80)]);
     }

@@ -4652,6 +4652,8 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     });
     if (liste.length > MAX) { var m = el('li', 'pk-recall'), a = el('a', '', (liste.length - MAX) + ' weitere Erinnerungen'); a.href = stand.verzeichnis.uebersicht; m.appendChild(a); marken.push([m, 2]); }
     inZeile(karte, 'recall', marken);
+    // „Termin vergeben“ im Kalender bietet dazu Knöpfe an (recall.js dort): auch, was erst später fällig ist
+    try { document.dispatchEvent(new CustomEvent('ph-recall', { detail: { liste: (stand.verzeichnis && stand.verzeichnis.erinnerungen) || [] } })); } catch (e) { /* ohne DOM (Tests) */ }
   }
   /**
    * Hausbesuch (Praxis → Hausbesuche; nur mit dem Recht darauf): am Anliegen, am Dokument und in der Übersicht eine Kachel, die ihn mit einem Klick für heute vormerkt,
@@ -5396,6 +5398,13 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (tag && o && o.getAttribute('data-faellig')) tag.value = o.getAttribute('data-faellig');
     var titel = document.querySelector('[data-rc-titel]');            // mit Vorlauf ist das Datum der Termin, erinnert wird vorher
     if (titel && o && o.getAttribute('data-titel')) titel.textContent = o.getAttribute('data-titel');
+  });
+  document.addEventListener('click', function (e) {                   // Abstände und „Passt zum Alter“ füllen nur die Felder, gespeichert wird mit „Vormerken“
+    var c = e.target.closest ? e.target.closest('[data-rc-datum], [data-rc-nimm]') : null;
+    if (!c) return;
+    if (c.hasAttribute('data-rc-datum')) tag.value = c.getAttribute('data-rc-datum');
+    else { wahl.value = c.getAttribute('data-rc-nimm'); wahl.dispatchEvent(new Event('change', { bubbles: true })); }
+    c.parentElement.querySelectorAll('.vg-chip').forEach(function (x) { x.classList.toggle('on', x === c); });
   });
   var art = document.querySelector('[data-rc-art]');
   if (art) {

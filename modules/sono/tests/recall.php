@@ -3,8 +3,8 @@ declare(strict_types=1);
 // Modul Sono: vereinbarte Kontrolle aus dem Procedere → Meldung an den Recall der Basis. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-foreach (['Zeiten', 'Recall'] as $x) require_once dirname(__DIR__, 3) . '/core/php/' . $x . '.php';
-use PraxisherzSono\{Ansicht, Bausteine, Fhir, Recall, Speicher, Studien, Tirads, Uebertragung};
+foreach (['Zeiten', 'RecallAblauf', 'Recall'] as $x) require_once dirname(__DIR__, 3) . '/core/php/' . $x . '.php';
+use PraxisherzSono\{Ansicht, Bausteine, Fhir, Recall, Speicher, Studien, Tirads, Uebertragung, Weiter};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 date_default_timezone_set('Europe/Berlin');
@@ -171,6 +171,24 @@ $e2 = $neu('venen', '7010'); $speichern($e2, 'Kontrolle in 12 Monaten', $felder(
 Uebertragung::oeffnen($e2); Studien::artSetzen($e2, 'carotis'); $ab($e2); Recall::melden($k, $e2); $m = array_column($meldungen(), null, 'kennung');
 check(count($m) === 2 && $m[$m2['kennung']]['art'] === 'carotis' && $m[$m1['kennung']]['termin'] === $m1['termin'], 'Art berichtigt: frühere noch einmal gemeldet: ' . json_encode($m));
 Uebertragung::oeffnen($e2); $ab($e2); Recall::melden($k, $e2); check(count($meldungen()) === 1, 'danach nicht noch einmal');
+// „Kontrolltermin geben“ und „An die Kasse“: nur mit Kalender bzw. Kasse, nie Patient oder Befund in der Adresse
+$menue = static fn(array $ids): PraxisherzModul => new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => array_fill_keys(array_keys($ids), 'x'), 'ids' => $ids]))], "$dir/verbindungen", "$dir/schluessel");
+$alle = $menue(['/kalender/' => 'kalender', '/kasse/' => 'kasse']);
+$w = $neu('schilddruese', '7020'); $speichern($w, 'Kontrolle in 6 Monaten', $felder($w)); check(Weiter::knoepfe($alle, Studien::eins($w)) === '', 'erst nach dem Abschluss');
+$ab($w); Recall::melden($k, $w); $m = $meldungen()[0]; $s = Studien::eins($w); $html = Weiter::knoepfe($alle, $s);
+check(str_contains($html, 'href="/kalender/vergeben?recall=sono%3A' . $m['kennung'] . '&amp;fuer=sono-schilddruese&amp;wunsch=' . $m['termin'] . '"') && !str_contains($html, (string)$s['nachname']) && !str_contains($html, '7020') && !str_contains($html, '/kasse/'), 'Kontrolltermin: ' . $html);
+check(Weiter::knoepfe($k, $s) === '' && Weiter::termin($alle, ['geburtsdatum' => ''] + $s) === '' && Weiter::termin($alle, ['quelle' => 'import'] + $s) === '', 'ohne Kalender oder ohne eindeutigen Patienten kein Knopf');
+Uebertragung::oeffnen($w); $speichern($w, 'Kontrolle in 2 Jahren', $felder($w)); $ab($w); Recall::melden($k, $w); $meldungen(); check(Weiter::termin($alle, Studien::eins($w)) === '', 'zu weit im Voraus: Der Recall erinnert');
+Weiter::$austausch = "$dir/kasse"; mkdir("$dir/kasse"); $l1 = str_repeat('1', 32); $l2 = str_repeat('2', 32);
+check(Weiter::auswahl([]) === '', 'ohne Kasse keine Auswahl');
+file_put_contents("$dir/kasse/leistungen.json", json_encode(['format' => 1, 'leistungen' => [['id' => $l1, 'name' => 'Attest', 'code' => ''], ['id' => $l2, 'name' => 'Ultraschall <Schilddrüse>', 'code' => '417'], ['id' => 'x', 'name' => 'kaputt', 'code' => '']]]));
+check(Weiter::liste() === [$l1 => 'Attest', $l2 => 'Ultraschall <Schilddrüse> (GOÄ 417)'] && Weiter::kasse($alle, $s) === '', 'nichts hinterlegt: kein Knopf');
+$v = Bausteine::vorlage('schilddruese'); $form = ['titel' => $v['titel'], 'normal' => $v['normal'], 'organ' => array_map(static fn($o) => ['id' => $o['id'], 'name' => $o['name'], 'nur' => $o['nur'], 'text' => Bausteine::alsText($o)], $v['organe'])];
+Bausteine::speichern('schilddruese', $form + ['selbst_da' => '1', 'selbst' => [$l2, str_repeat('3', 32), '../x']], 'Test');
+$html = Weiter::kasse($alle, $s); check(str_contains($html, 'href="/kasse/?leistung=' . $l2 . '"') && str_contains($html, 'Ultraschall &lt;Schilddrüse&gt;') && Weiter::kasse($k, $s) === '' && Weiter::kasse($alle, ['art' => 'venen'] + $s) === '', 'An die Kasse, Gelöschtes fehlt: ' . $html);
+check(strpos($a = Weiter::auswahl(Bausteine::vorlage('schilddruese')['selbst']), $l2) < strpos($a, $l1) && substr_count($a, ' checked') === 1, 'Gewähltes zuerst');
+Bausteine::speichern('schilddruese', $form, 'Test'); check(Bausteine::vorlage('schilddruese')['selbst'][0] === $l2, 'ohne die Auswahl auf der Seite bleibt sie');
+Bausteine::zuruecksetzen('schilddruese');
 // Ohne Verbindung (ältere Basis): Grund, keine Meldung
 file_put_contents("$dir/verbindungen/sono.json", '{}');
 $g = $neu('carotis'); check(str_contains($speichern($g, 'Kontrolle in 6 Monaten', $felder($g)), 'Verbindung'), 'ohne Verbindung');

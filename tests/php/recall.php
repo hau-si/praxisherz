@@ -407,7 +407,7 @@ $melde(60, 'abdomen', $tag(0), $tag(90)); check($r2->lauf()['aus Sono vorgemerkt
 // Eigener Rhythmus am mitgelieferten Anlass; umbenannt für etwas anderes: nichts ungefragt in die Nachricht
 foreach ([['Sono-Kontrolle', 'abstand', 12, 4, 'Ultraschallkontrolle', 'sono'], ['Darmspiegelung', 'eintrag', 0, 0, '', '']] as $i => [$name, $art, $abst, $vl, $txt, $q]) {
     mkdir("$dir/alt$i"); $alt = new PDO("sqlite:$dir/alt$i/recall.sqlite", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-    foreach ((new PDO("sqlite:$dir/alt/recall.sqlite"))->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name IN ('posten', 'abbestellt', 'anlaesse')")->fetchAll(PDO::FETCH_COLUMN) as $sql) $alt->exec((string)preg_replace("/, (?:vorlauf INTEGER NOT NULL DEFAULT 0|(?:text|zusatz|quelle|stichtag) TEXT NOT NULL DEFAULT '')/", '', $sql));
+    foreach ((new PDO("sqlite:$dir/alt/recall.sqlite"))->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name IN ('posten', 'abbestellt', 'anlaesse')")->fetchAll(PDO::FETCH_COLUMN) as $sql) $alt->exec((string)preg_replace("/, (?:vorlauf INTEGER NOT NULL DEFAULT 0|(?:text|zusatz|quelle|stichtag|geschlecht|terminart|nach|marke|an|termin_k|termin_url|vorher) TEXT NOT NULL DEFAULT ''|(?:auto|nachfassen|ab_alter|versuch|frei|hand|termin_zeit) INTEGER NOT NULL DEFAULT 0)/", '', $sql));
     $alt->exec("INSERT INTO anlaesse (id, name, symbol, art, abstand) VALUES (3, '$name', 'sono-abdomen', '$art', $abst); PRAGMA user_version = 1");
     $r3 = new Recall($env->db, new Zeiten($env->db), "$dir/alt$i"); $a3 = $r3->anlaesse()[3];
     check([(int)$a3['vorlauf'], $a3['text'], $a3['quelle'], $a3['name'], $a3['art']] === [$vl, $txt, $q, $name, $art], "umgestellt: $name: " . json_encode($a3));

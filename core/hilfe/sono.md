@@ -34,6 +34,14 @@ Prüfen Sie Beurteilung, Procedere und Leistung. Klicken Sie dann auf [[In die A
 
 > Tipp: Eigene Sätze und Vorschläge ändern Sie unter [[Bausteine]].
 
+## Kontrolltermin geben und an die Kasse {#weiter}
+
+#### Kontrolltermin
+Haben Sie im Befund eine Kontrolle vereinbart, steht nach dem Abschluss der Knopf [[Kontrolltermin geben]]. Der Kalender öffnet sich mit dem Patienten und dem richtigen Tag.
+
+#### Selbstzahler
+Unter „Bausteine“ haken Sie einmal je Untersuchung an, welche Leistungen der Kasse dazugehören. Am Befund steht dann [[An die Kasse]]. Dort sind die Leistungen schon angehakt.
+
 ## Ein Sonogerät verbinden {#geraet}
 Das macht der Admin einmal je Gerät. Sie brauchen Zugang zu den Netzwerk-Einstellungen am Gerät; oft hilft dabei der Kundendienst des Herstellers.
 

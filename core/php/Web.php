@@ -806,6 +806,7 @@ final class Web {
         $eingabe = [];
         $bearbeiten = $get ? $r->get('bearbeiten', 12) : '';
         $rid = (int)$q('rid');
+        $vorschlag = $get ? (int)$r->get('vorschlag', 12) : 0;
         if (!$get) {
             $aktion = $r->field('aktion', 30);
             $liste = $p . '?' . http_build_query(($anlass > 0 ? ['anlass' => $anlass] : []) + ['gruppe' => $r->field('gruppe', 12)]);
@@ -821,8 +822,26 @@ final class Web {
                         else $this->flash(($n === 0 ? 'Es war niemand mehr fällig.' : ($n === 1 ? '1 Erinnerung steht' : $n . ' Erinnerungen stehen') . ' in der Warteliste.' . ($fertig > 0 && $recall->angehalten() === '' ? ' Fertig etwa ' . date('d.m., H:i', $fertig) . ' Uhr.' : '')) . ($ohne !== '' ? ' ' . $ohne : ''));
                         return Response::redirect($r->field('id', 12) !== '' ? $liste : $p);
                     case 'schritt':
-                        $this->flash($recall->schritt((int)$r->field('id', 12), $r->field('was', 12), $wer, $r->field('datum', 12)));
-                        return Response::redirect($liste);
+                        $id = (int)$r->field('id', 12);
+                        if ($r->field('was', 12) === 'sms') {          // nach einer zurückgekommenen E-Mail: gleich in die Warteliste
+                            $recall->schritt($id, 'nochmal', $wer);
+                            $n = $recall->schicken(0, $wer, $id);
+                            $this->flash($n > 0 ? 'Die SMS steht in der Warteliste.' : 'Es geht keine SMS an diesen Patienten.');
+                            return Response::redirect($liste);
+                        }
+                        $this->flash($recall->schritt($id, $r->field('was', 12), $wer, $r->field('datum', 12)));
+                        return Response::redirect($r->field('heim', 2) === '1' ? $p : $liste);
+                    case 'heute-nicht':
+                        $n = $recall->heuteNicht();
+                        $this->flash($n === 0 ? 'Zu spät: Die Erinnerungen sind schon unterwegs.' : 'Heute geht nichts von selbst hinaus. Am nächsten Praxistag stehen dieselben wieder auf der Liste.');
+                        return Response::redirect($p);
+                    case 'vorschlag': case 'vorschlag-weg':
+                        $rids = array_values(array_filter(array_map('intval', array_slice(is_array($r->post['rids'] ?? null) ? $r->post['rids'] : [], 0, 200))));
+                        if ($anlass === 0) throw new \InvalidArgumentException('Diesen Anlass gibt es nicht mehr.');
+                        $n = $aktion === 'vorschlag' ? $recall->vorschlagVormerken($anlass, $rids, $r->field('faellig', 12), $wer) : $recall->vorschlagWeg($anlass, $rids);
+                        $this->audit->write((string)$this->session['login'], 'recall-' . $aktion, (string)$n);
+                        $this->flash($aktion === 'vorschlag' ? ($n === 0 ? 'Schon vorgemerkt.' : $n . ' vorgemerkt. ' . ((int)($recall->anlaesse()[$anlass]['auto'] ?? 0) ? 'Dieser Anlass geht von selbst hinaus, wenn er fällig ist.' : 'Verschickt wird dadurch noch nichts.')) : $n . ' werden dafür nicht mehr vorgeschlagen.');
+                        return Response::redirect($p . '?vorschlag=' . $anlass);
                     case 'anhalten': case 'weiter':
                         $recall->anhalten($aktion === 'anhalten');
                         $this->flash($aktion === 'anhalten' ? 'Angehalten. Es geht nichts mehr hinaus, bis Sie weiter verschicken.' : 'Der Versand läuft wieder.');
@@ -841,13 +860,13 @@ final class Web {
                         $erg = $recall->ausListe($anlass, true, $r->field('faellig', 12), $wer);
                         $n = $erg['mail'] + $erg['sms'] + $erg['anrufen'] + $erg['ohne'] + $erg['nein'];
                         $this->audit->write((string)$this->session['login'], 'recall-liste', (string)$n);
-                        $this->flash($n . ' vorgemerkt. Verschickt wird erst, wenn Sie auf „schicken“ drücken.');
+                        $this->flash($n . ' vorgemerkt. ' . ((int)($recall->anlaesse()[$anlass]['auto'] ?? 0) ? 'Wer fällig ist, steht am nächsten Praxistag auf der Tagesliste und geht dann von selbst hinaus.' : 'Verschickt wird erst, wenn Sie auf „schicken“ drücken.'));
                         return Response::redirect($p . '?anlass=' . $anlass);
                     case 'import-abbrechen':
                         if (Verzeichnis::importArt() === 'recall') Verzeichnis::importAbbrechen();
                         return Response::redirect($p);
                     case 'anlass':
-                        $recall->anlassSpeichern((int)$r->field('id', 12), $r->post);
+                        $recall->anlassSpeichern((int)$r->field('id', 12), $r->post, (int)$this->session['user_admin'] === 1);
                         $this->flash('Gespeichert.');
                         return Response::redirect($p);
                     case 'anlass-loeschen':
@@ -865,6 +884,7 @@ final class Web {
                 if ($aktion === 'einstellungen') { $ansicht = 'einstellungen'; $eingabe = array_map(static fn($x) => is_string($x) ? $x : '', $r->post); }
                 elseif ($aktion === 'anlass') { $bearbeiten = (int)$r->field('id', 12) > 0 ? $r->field('id', 12) : 'neu'; $eingabe = array_map(static fn($x) => is_string($x) ? $x : '', $r->post); }
                 elseif ($aktion === 'import') $ansicht = 'einlesen';
+                elseif (str_starts_with($aktion, 'vorschlag')) $vorschlag = $anlass;
             }
         }
         $tel = $this->users->access((int)$this->session['user_id'])[self::TEL_MODUL] ?? null;
@@ -872,6 +892,7 @@ final class Web {
             (int)$this->session['user_admin'] === 1, isset($this->patientenNutzer()['fragebogen']), $this->bereiche()->pruefgeraete() !== []);
         if ($bearbeiten !== '') $body = $seite->anlass((int)$bearbeiten, $eingabe);
         elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($eingabe);
+        elseif (isset($recall->anlaesse()[$vorschlag])) $body = $seite->vorschlag($vorschlag);
         elseif ($ansicht === 'verlauf') $body = $seite->verlauf();
         elseif ($ansicht === 'einlesen') $body = $seite->einlesen($anlass, Verzeichnis::importOffen() && Verzeichnis::importArt() === 'recall' ? $recall->ausListe($anlass) : null);
         elseif ($rid > 0 || $q('neu', 2) === '1') $body = $seite->neu($rid, $anlass, $get ? $r->get('q', 100) : '');

@@ -46,6 +46,8 @@ final class View {
         ['Patient für eine Erinnerung vormerken', '/verwaltung/recall?neu=1', 'Praxis → Recall', 'recall vormerken erinnern patient kontrolle termin'],
         ['Liste für den Recall einlesen', '/verwaltung/recall?ansicht=einlesen', 'Praxis → Recall', 'recall csv import liste t2med patientensuche'],
         ['Erinnerungen: wie viele E-Mails in der Stunde und am Tag', '/verwaltung/recall?ansicht=einstellungen#grenzen', 'Praxis → Recall', 'recall grenze anzahl e-mails pro stunde tag gmail gesperrt sperre langsam drosseln uhrzeit'],
+        ['Erinnerungen von selbst verschicken (Tagesliste, Bedenkzeit)', '/verwaltung/recall?ansicht=einstellungen#selbst', 'Praxis → Recall', 'recall automatisch von selbst verschicken tagesliste bedenkzeit anhalten stoppen uhrzeit'],
+        ['Noch einmal erinnern, danach anrufen', '/verwaltung/recall?ansicht=einstellungen#anlaesse', 'Praxis → Recall', 'recall zweite erinnerung nachfassen noch einmal anrufen keine antwort nicht gemeldet wochen'],
         ['Text der Erinnerungen', '/verwaltung/recall?ansicht=einstellungen#texte', 'Praxis → Recall', 'recall text vorlage sms e-mail abbestellen terminbuchung link anlass worum es geht'],
         ['Anlässe der Erinnerungen (Rhythmus, Vorlauf, Text)', '/verwaltung/recall?ansicht=einstellungen#anlaesse', 'Praxis → Recall', 'recall anlass anlässe vorlauf wochen vorher rhythmus abstand monat so steht es in der nachricht'],
     ];

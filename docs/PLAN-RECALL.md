@@ -63,9 +63,9 @@ T2med gibt über die dokumentierte Schnittstelle keine Liste fälliger Untersuch
 ## Stufen
 
 1. CSV aus T2med mit Vorschau, Knopf „Erinnern“, Liste, Versand per Klick mit Einwilligungsprüfung und Weg E-Mail → SMS → Anruf, Abbestellen mit einem Klick, Anlässe und Texte.
-2. Sonographie (gebaut); Vorschläge aus Gesundheitsuntersuchung, Alter und Geschlecht; automatischer Versand als Option (Vorgabe aus).
-3. Antwort über den Link, zweite Erinnerung, Auswertung (geschickt, Termin vereinbart).
-4. Terminerinnerung, sobald T2med Termine bereitstellt.
+2. Sonographie, Vorschläge nach Alter und Geschlecht (nur zur Auswahl, nie Impfungen), automatischer Versand als Option (Vorgabe aus): gebaut. Offen: Vorschlag aus dem ausgefüllten Bogen zur Gesundheitsuntersuchung.
+3. Zweite Erinnerung, „Bitte anrufen“, zurückgekommene E-Mails, Terminwahl über einen persönlichen Link, vergebener Termin erledigt die Erinnerung: gebaut (`core/php/RecallAblauf.php`). Offen: Auswertung.
+4. Terminerinnerung: im Modul Kalender gebaut.
 
 ## Offen
 
