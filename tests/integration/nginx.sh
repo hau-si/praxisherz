@@ -84,7 +84,14 @@ assert len(d.get("x-praxisherz-csrf", [""])[0]) == 64, d
 echo '== Erneut installieren ändert nichts Wichtiges'
 fp=$(/opt/praxisherz/core/current/bin/praxisherz-zertifikat status | head -1)
 key=$(sha256sum /etc/praxisherz/core/secret.key)
+# Der erste Lauf hat die Agent-Programme gebaut (wie aus einem Git-Klon). Der zweite findet sie fertig vor, wie im Release-Archiv: Beide Wege des Installers
+# sind geprüft, und das Bauen (eineinhalb Minuten) läuft nur einmal. $repo ist hier eine Kopie (tests/integration/ubuntu-26-04.sh).
+agent=/opt/praxisherz/core/current/client-dist/SHA256SUMS
+[ -f "$agent" ] || fail 'Agent-Programme nicht gebaut'
+gebaut=$(sha256sum < "$agent"); cp -r -- "${agent%/*}" "$repo/core/client-dist"
 PRAXISHERZ_OHNE_SYSTEMD=1 bash "$repo/installer/install.sh" > "$T/zweiter-lauf.log" 2>&1 || fail 'zweiter Lauf'
+[ "$gebaut" = "$(sha256sum < "$agent")" ] || fail 'Mitgelieferte Agent-Programme nicht übernommen'
+if grep -q 'Agent-Programme bauen' "$T/zweiter-lauf.log"; then fail 'Mitgelieferte Agent-Programme noch einmal gebaut'; fi
 [ "$fp" = "$(/opt/praxisherz/core/current/bin/praxisherz-zertifikat status | head -1)" ] || fail 'CA beim zweiten Lauf ersetzt'
 [ "$key" = "$(sha256sum /etc/praxisherz/core/secret.key)" ] || fail 'Schlüssel beim zweiten Lauf ersetzt'
 [ "$(stat -c '%a %U %G' /etc/praxisherz/core/secret.key)" = '640 root ph-core' ] || fail 'Schlüsselrechte'

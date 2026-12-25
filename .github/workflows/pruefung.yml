@@ -1,13 +1,14 @@
 name: Prüfung
-# Die eine Prüfung für alles: läuft bei jedem Push und wird von den Veröffentlichungs-Läufen (beta.yml, release.yml) als
-# erster Schritt aufgerufen (workflow_call) – dort also mit denselben Werkzeugen (shellcheck, ruff) wie hier.
-# Die Tests laufen in Gruppen gleichzeitig (tests/run-all.sh, dort steht, was wozu gehört); zusammen sind es alle Tests.
-# fail-fast: false – scheitert eine Gruppe, laufen die übrigen trotzdem zu Ende, damit alle Fehler auf einmal zu sehen sind.
-# Höchstens zehn Teile (dazu der kurze unter Windows): Bei jedem Push laufen „Prüfung“ und „Beta-Release“ zugleich, GitHub lässt 20 Jobs gleichzeitig zu.
+# Die eine Prüfung für alles. Sie läuft je Stand genau einmal vollständig: auf „main“ und bei Pull Requests von hier aus, auf „beta“ und bei einem Tag als
+# Teil der Veröffentlichung (beta.yml, release.yml rufen sie auf, workflow_call) – auf „beta“ auch dann, wenn es keine neue Version gibt. Deshalb steht
+# „beta“ nicht unter „push“; sonst liefe dort alles doppelt.
+# Die Tests laufen in Gruppen auf eigenen Rechnern (tests/aufgaben.py, dort steht, was wozu gehört), darin mehrere zugleich (tests/laeufer.py);
+# zusammen sind es alle Tests. fail-fast: false – scheitert eine Gruppe, laufen die übrigen zu Ende, damit alle Fehler auf einmal zu sehen sind.
+# GitHub lässt 20 Jobs gleichzeitig zu; hier sind es zwölf.
 # Nur Leserechte; das Zugriffstoken bleibt nach dem Auschecken nicht im Arbeitsordner (persist-credentials: false).
 on:
   push:
-    branches: [main, beta]
+    branches: [main]
   pull_request:
   workflow_call:
 permissions:
@@ -20,22 +21,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gruppe: [kern, module, telefon, anlage, browser1, browser2]
+        gruppe: [kern, module, telefon, anlage, browser1, browser2, browser3]
     env:
       GRUPPE: ${{ matrix.gruppe }}
-      PRUEFWERKZEUGE: pflicht   # shellcheck und ruff dürfen hier nicht fehlen (tests/run-all.sh)
+      PRUEFWERKZEUGE: pflicht   # nichts darf sich still überspringen (Ausnahmen: DARF_FEHLEN in tests/laeufer.py)
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
       # Dazu die Werkzeuge des Moduls Kasse (PDF, Bilder, Excel-Prüfung, Texterkennung).
       - run: sudo bash tests/integration/pakete.sh shellcheck php-cli php-sqlite3 php-mbstring php-gd php-curl php-xml php-zip openssl nginx librsvg2-bin poppler-utils qpdf fonts-dejavu-core ghostscript python3-openpyxl python3-pil python3-fonttools dcmtk python3-pydicom python3-numpy python3-qrcode tesseract-ocr tesseract-ocr-deu asterisk asterisk-modules asterisk-prompt-de libtiff-tools python3-reportlab python3-pypdf python3-pytest python3-cryptography python3-yaml ffmpeg
-      # Datenbank des WordPress-Plugins (Akuttermine; Homepage-Tests in „module“, Browser-Tests in „browser2“): nur das Programm, kein Dienst, die Tests
+      # Datenbank des WordPress-Plugins (Akuttermine; Homepage-Tests in „module“ und Browser-Tests): nur das Programm, kein Dienst, die Tests
       # starten ihre eigene Instanz (modules/homepage/tests/mariadb.sh). Das MySQL des Runners wird dabei entfernt. In Ubuntu 26.04 unten überspringen
       # sich diese Tests: Diese Datenbank läuft auf dem Webspace, nie auf dem Praxisserver.
-      - if: matrix.gruppe == 'module' || matrix.gruppe == 'browser2'
+      - if: matrix.gruppe == 'module' || startsWith(matrix.gruppe, 'browser')
         run: sudo bash tests/integration/pakete.sh mariadb-server-core mariadb-client-core php-mysql
-      # Playwright für die Browser-Tests (tests/browser); als Browser dient das Chrome des Runners, fehlt es, werden sie übersprungen.
+      # Playwright für die Browser-Tests (tests/browser); als Browser dient das Chrome des Runners. Fehlt etwas davon, ist der Lauf rot.
       - run: python3 -m pip install --user --break-system-packages ruff playwright
       # Paketdienst von Asterisk anhalten; der Faxtest des Moduls Telefon startet eine eigene Instanz.
       - run: sudo systemctl stop asterisk || true
@@ -69,7 +70,7 @@ jobs:
       fail-fast: false
       matrix:
         # „nginx“ = Ende-zu-Ende-Prüfung statt Testgruppe. Die Browser-Tests überspringen sich hier (kein Playwright).
-        gruppe: [kern module browser1 browser2, telefon, anlage, nginx]
+        gruppe: [kern module browser1 browser2 browser3, telefon, anlage, nginx]
     env:
       GRUPPE: ${{ matrix.gruppe }}
     steps:
