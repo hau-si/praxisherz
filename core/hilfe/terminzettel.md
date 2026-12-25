@@ -26,7 +26,7 @@ Drucken Sie in T2med die Terminliste des Patienten. Der Zettel kommt sofort aus 
 Auch Termine aus dem Modul Kalender drucken Sie als Zettel im selben Layout, mit Logo und QR-Codes. Name und Terminart stehen dort nie darauf.
 
 #### Zettel mitdrucken
-Setzen Sie beim Vergeben im Kalender den Haken [[Zettel für den Patienten drucken]].
+Setzen Sie beim Vergeben im Kalender den Haken „Zettel für den Patienten drucken“.
 
 > Klappt nicht: Kommt ein Zettel ohne Logo heraus, hat das Modul Terminzettel nicht geantwortet. Sehen Sie im Terminzettel im Protokoll nach.
 

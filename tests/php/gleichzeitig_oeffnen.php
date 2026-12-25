@@ -88,14 +88,18 @@ $fassung = static fn(PDO $db): int => (int)$db->query('PRAGMA user_version')->fe
 $arten = [
     'basis' => ['core.sqlite', 10, 'DROP TABLE notruf_kommt; DROP TABLE notruf_geraete; DROP TABLE notrufe'],
     'verzeichnis' => ['patienten.sqlite', 8, 'ALTER TABLE patienten DROP COLUMN geschlecht; DROP TABLE auskunft; DROP TABLE t2med_offen'],
-    'recall' => ['recall.sqlite', 2, 'ALTER TABLE sono_offen DROP COLUMN woher'],
+    'recall' => ['recall.sqlite', 2, 'ALTER TABLE sono_offen DROP COLUMN woher; DROP INDEX posten_marke; DROP INDEX posten_nach; DROP INDEX posten_termin; DROP TABLE fruehere; DROP TABLE unzustellbar; DROP TABLE vorschlag_weg; '
+        . 'ALTER TABLE anlaesse DROP COLUMN auto; ALTER TABLE anlaesse DROP COLUMN nachfassen; ALTER TABLE anlaesse DROP COLUMN ab_alter; ALTER TABLE anlaesse DROP COLUMN geschlecht; ALTER TABLE anlaesse DROP COLUMN terminart; '
+        . 'ALTER TABLE posten DROP COLUMN versuch; ALTER TABLE posten DROP COLUMN frei; ALTER TABLE posten DROP COLUMN hand; ALTER TABLE posten DROP COLUMN termin_zeit; ALTER TABLE posten DROP COLUMN nach; '
+        . 'ALTER TABLE posten DROP COLUMN marke; ALTER TABLE posten DROP COLUMN an; ALTER TABLE posten DROP COLUMN termin_k; ALTER TABLE posten DROP COLUMN termin_url; ALTER TABLE posten DROP COLUMN vorher'],
     'hausbesuche' => ['hausbesuche.sqlite', 1, 'DROP TABLE dokus; DROP TABLE berichte; DROP TABLE orte; DROP TABLE angaben; DROP TABLE heime; DROP TABLE stockwerke; DROP TABLE ziffern; DROP TABLE merker; ALTER TABLE besuche DROP COLUMN bestellt; ALTER TABLE besuche DROP COLUMN besucht; ALTER TABLE besuche DROP COLUMN von'],
     'unterwegs' => ['unterwegs.sqlite', 0, 'DROP TABLE geraete; DROP TABLE kopplung; DROP TABLE touren'],
     'kontaktliste' => ['kontaktliste.sqlite', 0, 'DROP TABLE punkte'],
     'dokumente' => ['dokumente.db', 24, 'DROP TABLE uebergaben; DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
         . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet'],
     'auswertung' => ['auswertung.db', 0, 'DROP TABLE anteile; DROP TABLE zeilen; DROP TABLE einlesungen; DROP TABLE vorschau; DROP TABLE geprueft; DROP TABLE einstellungen'],
-    'kalender' => ['kalender.db', 9, 'DROP TABLE menue; DROP TABLE menue_auftraege; ALTER TABLE termine DROP COLUMN menue'],
+    'kalender' => ['kalender.db', 9, 'DROP TABLE menue; DROP TABLE menue_auftraege; ALTER TABLE termine DROP COLUMN menue; '
+        . 'ALTER TABLE anliegen DROP COLUMN bogen_titel; DROP TABLE terminboegen; DROP TABLE anrufe; DROP TABLE anruf_ja; DROP TABLE wochen; ALTER TABLE termine DROP COLUMN angemeldet; ALTER TABLE warteliste DROP COLUMN zeit; ALTER TABLE warteliste DROP COLUMN wer; ALTER TABLE warteliste DROP COLUMN abgelehnt; ALTER TABLE warteliste DROP COLUMN beendet'],
     'fragebogen' => ['fragebogen.db', 19, 'ALTER TABLE einladungen DROP COLUMN pvs_offen'],
     'homepage' => ['homepage.db', 4, ''],
     'kasse' => ['payments.sqlite', 38, 'ALTER TABLE vertraege DROP COLUMN bis; ALTER TABLE payments DROP COLUMN druck_platz'],

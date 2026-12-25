@@ -102,6 +102,7 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
   Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC. Kommen mehrere in Frage, wählt man den
   richtigen mit „Diesen wählen“ oder sucht im Telefonbuch (dasselbe Suchfeld wie in Dokumente); der gewählte Patient gilt dann für den Akteneintrag.
 - **Hausbesuch mit einem Klick:** Das Symbol mit dem Arztkoffer in der Patientenleiste des Anliegens merkt den Besuch für heute vor, mit dem Grund aus dem Anliegen (Praxis → Hausbesuche).
+- **Dokumentation des Hausbesuchs in die Akte:** Was am Hausbesuch aufgeschrieben ist, schreibt das Modul nach T2med, dieselbe Dokumentation nie zweimal. Bei unklarem Ausgang fragt die Seite nach.
 - **Anrufen und SMS in jeder Patientenkarte:** In Kasse, Signatur, Sono, Fragebogen und Dokumente stehen „Anrufen“ und „SMS“ als Symbole
   in der Leiste mit dem Namen, sobald die Nummer im Verzeichnis steht (Rechte „Patienten suchen“ und „Wählen“ bzw. „Anliegen“). Ist am Platz noch kein Telefon gewählt, fragt die Karte einmal danach. Die Karte zeigt auch offene Anliegen des Patienten.
 - **Antworten per SMS:** Verschickt die Praxis SMS über ein eigenes Gerät mit SIM-Karte (Einrichtung → Verbindungen → SMS), kommen Antworten von Patienten auf Wunsch als Anliegen an.

@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.116
+
+- **Fragebogen zum Termin:** Der Kalender kann beim Vergeben einen Ihrer eingeschalteten Bögen per SMS schicken. Die Antworten stehen danach verschlüsselt am Termin.
+- Braucht Kalender ab 0.1.0-beta.10. Nicht mit echter SMS oder auf der VM geprüft.
+
 ## 0.1.0-beta.115
 
 - Einstellungen und Stände werden nur noch bei einer Änderung geschrieben, sonst höchstens alle paar Minuten. An der Bedienung ändert sich nichts. Nicht auf der VM geprüft.

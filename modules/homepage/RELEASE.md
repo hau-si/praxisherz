@@ -1,5 +1,13 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.66
+
+- **Plugin 0.20.0:** Schreibt jemand unter „Sonstiges“ von akuten Beschwerden, schlägt das Formular den Akuttermin vor. Bei Notfallwörtern steht sofort die 112 da.
+- **Andere Sprachen (ab Werk aus):** Englisch, Türkisch, Ukrainisch und Russisch über den Terminformularen. Notfallwörter erkennt das Formular nur auf Deutsch, deshalb steht der Hinweis auf die 112 in den anderen Sprachen dauerhaft da.
+- **Seite zum Anmelden am Eingang (ab Werk aus):** Patienten scannen den Aushang und geben Nachname und Geburtsdatum ein. Die Antwort ist immer dieselbe.
+- Eingeschaltet wird beides im Kalender. Das Plugin aktualisiert sich von selbst, wenn Sie das in WordPress erlaubt haben.
+- Übersetzungen nicht von Muttersprachlern oder ärztlich geprüft. Nicht mit echtem WordPress oder auf der VM geprüft.
+
 ## 0.1.0-beta.65
 
 - Einstellungen und Stände werden nur noch bei einer Änderung geschrieben, sonst höchstens alle paar Minuten. An der Bedienung ändert sich nichts. Nicht auf der VM geprüft.

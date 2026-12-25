@@ -64,7 +64,7 @@ final class RecallSeite {
     private function vorschlaege(): string {
         $o = '';
         foreach ($this->r->anlaesse() as $id => $a) if (($n = $this->r->vorschlagZahl($a)) > 0) $o .= '<a class="button secondary mit-icon" href="' . self::adresse(['vorschlag' => $id]) . '">' . V::icon($a['symbol']) . V::h($a['name'] . ': ' . self::zahl($n)) . '</a>';
-        return $o === '' ? '' : '<section class="card rc-rufen"><div class="kartenkopf"><h2>Vorschläge nach Alter</h2>' . V::hilfe('Patienten, die nach Alter und Geschlecht zu einem Anlass passen und dort noch nie standen. Was in der Akte steht, weiß Praxisherz nicht: Bitte dort nachsehen, ob die Untersuchung schon war. Vorgemerkt wird nur, wen Sie anhaken. Ab welchem Alter vorgeschlagen wird, steht am Anlass.') . '<div class="vz-reihe">' . $o . '</div></div></section>';
+        return $o === '' ? '' : '<section class="card rc-rufen" id="vorschlaege"><div class="kartenkopf"><h2>Vorschläge nach Alter</h2>' . V::hilfe('Patienten, die nach Alter und Geschlecht zu einem Anlass passen und dort noch nie standen. Was in der Akte steht, weiß Praxisherz nicht: Bitte dort nachsehen, ob die Untersuchung schon war. Vorgemerkt wird nur, wen Sie anhaken. Ab welchem Alter vorgeschlagen wird, steht am Anlass.') . '<div class="vz-reihe">' . $o . '</div></div></section>';
     }
 
     public function vorschlag(int $id): string {

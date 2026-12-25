@@ -10,6 +10,9 @@ from pathlib import Path
 WURZEL = Path(__file__).resolve().parents[2]
 # Suchtext → Adresse, die unter den ersten drei Einstellungen stehen muss
 FAELLE = {
+    'hausbesuch dokumentation': '/verwaltung/hausbesuche',
+    'nachfassen': '/verwaltung/recall?ansicht=einstellungen#anlaesse',
+    'aortenscreening vorschlagen': '/verwaltung/recall#vorschlaege',
     'iphone': '/hilfe/arbeitsplatz#handy',
     'home-bildschirm': '/hilfe/handy',
     'app': '/hilfe/handy',

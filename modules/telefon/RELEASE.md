@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.220
+
+- **Hausbesuch in die Akte:** schreibt die Dokumentation eines Hausbesuchs nach T2med: nach einem Aufruf aus der Akte, ohne Aufruf nur mit Freigabe, oder über GDT. Dieselbe Dokumentation wird nie zweimal geschrieben; bei unklarem Ausgang fragt die Seite nach.
+- **Automatischer Anruf vor dem Termin (ab Werk aus):** wählt und spricht für den Kalender. Eine Leitung bleibt frei, und niemand wird angerufen, während jemand wartet. Nummer und Geburtsdatum stehen in keinem Protokoll.
+- **Terminart am Anliegen** wählbar, wenn der Kalender mehrere hat.
+- Nach dem Update einmal `install.sh`, zusammen mit dem Kalender ab 0.1.0-beta.10. Anrufe nur mit einer Testanlage geprüft, nicht mit echter Leitung, T2med oder auf der VM.
+
 ## 0.1.0-beta.219
 
 - Der Stand der Anlage, laufende Anrufe, „Anna hat es offen“ und das Lebenszeichen des Telefonfensters liegen im Arbeitsspeicher statt auf der Platte. Bisher wurden sie bei offener Seite alle paar Sekunden neu geschrieben.

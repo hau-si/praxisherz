@@ -54,6 +54,8 @@ Stellenliste und Bewerbungsformular (`[praxisherz_stellen]`):
   fehlen sie oder der Kontakt, ist auf der Homepage nichts buchbar. Den Zustand zeigt Homepage → Einstellungen → Online-Anfrage → „Akuttermin online“.
 - **Termin buchen** (ab Plugin 0.19.0): Sind im Kalender weitere Terminarten online, steht im Fenster der Online-Anfrage die Kachel „Termin buchen“. Ihr bisheriger Link zur Terminbuchung bleibt und heißt dann „Andere Termine“.
   **Terminlink:** Der Kalender kann einzelnen Patienten einen Link schicken, auch für Terminarten, die sonst nirgends öffentlich stehen. Er gilt für eine Buchung. Direktlink: `?anfrage=termin`.
+- **Akute Beschwerden unter „Sonstiges“** (ab Plugin 0.20.0): Das Formular schlägt den Akuttermin vor; bei Notfallwörtern steht sofort die 112 da.
+- **Andere Sprachen und Anmelden am Eingang** (ab Plugin 0.20.0, Vorgabe aus, einzuschalten im Kalender): Englisch, Türkisch, Ukrainisch und Russisch über den Terminformularen; eine Seite, auf der sich Patienten per QR-Code vom Aushang anmelden.
 - **Absagen über den Link in der SMS** (ab Plugin 0.17.0) geht auch, wenn Akuttermin und Online-Anfrage ausgeschaltet sind: Der Kalender setzt den Link auch in die SMS zu Terminen, die das Team vergibt.
 - **Direktlinks** (ab Plugin 0.16.0), z. B. fürs Google-Unternehmensprofil: `https://www.example.org/?anfrage=akut` öffnet auf der Homepage gleich den Akuttermin, `?anfrage=kontakt` gleich „Sonstiges“ (Nachricht an die
   Praxis). Gibt es das gerade nicht, erscheint die Auswahl; ist beim Akuttermin nichts frei, „Bitte rufen Sie uns an“. Beide Adressen stehen mit „Kopieren“ und „Ansehen“ unter Homepage → Einstellungen →

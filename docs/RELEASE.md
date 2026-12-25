@@ -1,5 +1,34 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.496
+
+- **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh`. Grund: neue Dienste für Warteliste, Anrufe und Zettel, ein geänderter Dienst des Recalls und neue Ordner zwischen den Modulen.
+- Zusammen aktualisieren: Kalender 0.1.0-beta.10, Homepage 0.1.0-beta.66 (Plugin 0.20.0), Telefon 0.1.0-beta.220, Terminzettel 1.3.0-beta.57, Fragebogen 0.1.0-beta.116, Sono 0.1.0-beta.63, Kasse 2.3.4-beta.168, Dokumente 0.1.0-beta.87.
+  Schnittstelle für Module und Agent unverändert.
+- **Ab Werk aus:** alles, was von selbst handelt oder nach außen geht (Recall von selbst verschicken, Warteliste, automatischer Anruf, Anmelden am Eingang, andere Sprachen, Online-Sperre, KI-Suche).
+
+**Hausbesuch dokumentieren**
+
+- Am Besuch schreiben Sie Anamnese, Werte, Befund, Therapie und Notiz auf, mit Textbausteinen zum Antippen. Gespeichert wird von selbst. Schreiben zwei am selben Besuch, bleiben beide Texte erhalten.
+- „In die Akte schreiben“ bringt alles nach T2med (über das Modul Telefon). Was noch fehlt, steht auf der Seite Hausbesuche unter „Noch nicht in der Akte“ und als Zahl auf der Startseite. Es wird nie von selbst gelöscht; Übertragenes nach 30 Tagen (einstellbar).
+- „Unterwegs“ am Handy hat dieselben Felder, auch ohne Netz. Am PC übernimmt „In die Dokumentation“ alles mit einem Klick.
+- Schreiben Sie über GDT, lesen Sie die Gerätedatei „SMS an Patienten“ in T2med einmal neu ein, sonst kommen vermutlich nur fünf Zeilen an.
+
+**Recall**
+
+- Meldet sich jemand vier Wochen nicht, wird er noch einmal fällig, danach steht er unter „Bitte anrufen“. Zurückgekommene E-Mails sehen Sie dort sofort.
+- Je Anlass „Von selbst verschicken“: morgens eine Tagesliste, drei Stunden Bedenkzeit, „Heute nicht“ hält alles an. Höchstens zwei Nachrichten je Erinnerung.
+- Auf Wunsch steht in der Nachricht ein eigener Link zu freien Zeiten im Kalender. „Vorschläge nach Alter“ merkt nur vor, wen Sie anhaken.
+
+**Kalender und Module**
+
+- Kontrolltermin mit einem Klick aus Sono und Recall, Stichwortsuche, Warteliste, Reihen, Wartende und mehr: siehe die Notizen der Module.
+
+Datenbanken: `recall.sqlite` Fassung 4, `hausbesuche.sqlite` Fassung 6, `kalender.db` Fassung 11; umgestellt wird beim ersten Öffnen.
+
+Nicht geprüft: VM, T2med, iPhone, echte Telefonleitung, SMS, E-Mail, WordPress und Bondrucker. Die Textbausteine und Altersgrenzen sind nicht ärztlich, der automatische Versand, die Anrufe und die Sperre nicht rechtlich geprüft.
+Tests laufen jetzt auch kurz nach Mitternacht und an Feiertagen gleich.
+
 ## 0.22.0-beta.495
 
 - **Seitenleiste mit mehr Platz für die Module:** Die Zeilen teilen sich die Höhe des Bildschirms und werden rund ein Drittel höher. Kopf, Notfall und Fuß brauchen weniger Platz.

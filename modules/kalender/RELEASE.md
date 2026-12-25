@@ -1,5 +1,22 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.10
+
+Alles, was nach außen geht oder von selbst handelt, ist ab Werk aus.
+
+- **Nach dem Update einmal nötig:** `sudo bash installer/install.sh` (neue Dienste für Warteliste und Anrufe, neue Austauschordner).
+- **Kontrolltermin mit einem Klick:** Aus dem Sono-Befund oder über „Offen im Recall“ kommen Wunschzeit und Terminart mit. Ist der Termin vergeben, ist die Erinnerung erledigt; wird er abgesagt, kommt sie wieder.
+- **Stichwort:** „Was braucht der Patient?“ findet Terminart, Dauer und Fragebogen. Die Antworten des Bogens stehen am Termin. Eine KI hilft auf Wunsch, wenn die Liste nichts findet; sie bekommt nur das Stichwort.
+- **Warteliste:** Wird etwas frei, bieten Sie es per SMS mit Frist an, einem nach dem anderen. Zugesagt wird am Telefon.
+- **Reihen:** auch im Abstand von Monaten; mit „ab hier alle“ verlegen Sie den Rest auf einmal.
+- **Automatischer Anruf vor dem Termin** für Patienten ohne SMS und E-Mail, nur mit Zustimmung. Tag und Uhrzeit sagt der Computer erst nach dem Geburtsdatum. „Probe anrufen“ geht vor dem Einschalten. Braucht Telefon ab 0.1.0-beta.220.
+- **Regeln je Terminart** (Alter, Versicherung, Höchstzahl) und „Bitte ansprechen“ sind nur Hinweise fürs Team. Eine Online-Sperre gibt es nur nach einem Gespräch und mit dem neuen Recht „Online-Sperre“, das niemand von selbst hat.
+- **Wartende** mit Wartezeit, Selbst anmelden per QR-Aushang, Zahlen je Woche als Summen, Sprachwahl für die Homepage. Anmelden und Sprachen brauchen das Plugin ab 0.20.0.
+- **Zettel** druckt das Modul Terminzettel mit Logo und QR-Codes. Antwortet es nicht, kommt der schlichte Zettel.
+- Datenbank-Fassung 11, die Umstellung läuft beim ersten Öffnen.
+- **Vor dem Einschalten rechtlich prüfen lassen:** Höchstzahl je Versicherung, Zählen verpasster Termine, Online-Sperre, automatische Anrufe.
+- Nicht geprüft: VM, echte Telefonleitung, SMS, WordPress, KI-Dienst, Bondrucker. Dokumente vor dem Termin hochladen ist nicht gebaut.
+
 ## 0.1.0-beta.9
 
 - Einstellungen und Stände werden nur noch bei einer Änderung geschrieben, sonst höchstens alle paar Minuten. An der Bedienung ändert sich nichts. Nicht auf der VM geprüft.

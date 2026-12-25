@@ -1,5 +1,10 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.87
+
+- **Erinnerung kam zurück:** Ist eine E-Mail des Recalls nicht zustellbar, meldet Dokumente das an den Recall. Übergeben werden nur eine Marke und die Zeit, nie Adresse oder Name.
+- Nur mit nachgestellten Meldungen geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.86
 
 - Einstellungen und Stände werden nur noch bei einer Änderung geschrieben, sonst höchstens alle paar Minuten. An der Bedienung ändert sich nichts. Nicht auf der VM geprüft.

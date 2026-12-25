@@ -1,5 +1,10 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.57
+
+- **Zettel aus dem Kalender:** druckt sie im eigenen Layout mit Logo und QR-Codes. Name und Terminart stehen nie darauf.
+- Nach dem Update einmal `install.sh` (neuer Dienst). Nicht mit echtem Bondrucker oder auf der VM geprüft.
+
 ## 1.3.0-beta.56
 
 - **Drucker je PC:** Der Zettel kommt am Bondrucker des PCs heraus, der die Terminliste aus T2med geschickt hat; das Protokoll nennt den PC. Ist der PC nicht erkennbar (Terminalserver, mehrere PCs mit einer Adresse), gilt der Drucker für alle.

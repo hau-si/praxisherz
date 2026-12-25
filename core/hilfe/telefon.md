@@ -34,7 +34,7 @@ Ist das Anliegen noch offen, klicken Sie auf [[Erledigt]]. Das nächste öffnet 
 
 > Tipp: Bei Rezepten und Überweisungen steht die passende SMS oft schon bereit, zum Beispiel [[SMS: Rezept ist fertig]]. Der Text steht daneben. Ein Klick verschickt ihn, und das Anliegen ist erledigt.
 
-> Tipp: Will der Patient einen Termin, stehen unter „Termin geben“ oft schon die nächsten freien Zeiten. Ein Klick vergibt den Termin. Daneben steht, ob der Patient eine SMS bekommt.
+> Tipp: Will der Patient einen Termin, stehen unter „Termin geben“ oft schon die nächsten freien Zeiten. Hat Ihre Praxis mehrere Terminarten, wählen Sie zuerst die passende. Ein Klick auf eine Zeit vergibt den Termin. Daneben steht, ob der Patient eine SMS bekommt.
 
 > Tipp: Ruft jemand an und Sie gehen selbst ans Telefon? Mit dem grünen Plus schreiben Sie das Anliegen von Hand auf.
 

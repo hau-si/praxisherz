@@ -51,11 +51,34 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 - **Zu jedem Update gehört die Produktseite (Wunsch des Nutzers 25.12.2026):** Sobald die Releases da sind, `test.praxisherz.de` auf den veröffentlichten Stand bringen: Modulseiten, Übersicht, „Zuletzt neu“, Bilder und Hilfe. Nur dort,
   nie `praxisherz.de`. Nur Funktionen nennen, die veröffentlicht sind; ausgeschaltet Mitgeliefertes auch so nennen. Keine Preise, nur erfundene Daten in Texten und Bildern.
 
-## Hinweise für neue Sitzungen (Stand 25.12.2026)
+## Hinweise für neue Sitzungen (Stand 26.12.2026)
 
-**Stand:** Basis 0.22.0-beta.495 (Agent 2.30.0), Dokumente (`dokumente`) 0.1.0-beta.86, Sono (`sono`) 0.1.0-beta.62, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.115, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.167, Terminzettel 1.3.0-beta.56, Signatur 0.1.0-beta.118, Telefon 0.1.0-beta.219, QM (`qm`) 0.1.0-beta.36, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.65, Kalender (`kalender`) 0.1.0-beta.9, Auswertung (`auswertung`) 0.1.0-beta.1, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.496 (Agent 2.30.0), Dokumente (`dokumente`) 0.1.0-beta.87, Sono (`sono`) 0.1.0-beta.63, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.116, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.168, Terminzettel 1.3.0-beta.57, Signatur 0.1.0-beta.118, Telefon 0.1.0-beta.220, QM (`qm`) 0.1.0-beta.36, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.66, Kalender (`kalender`) 0.1.0-beta.10, Auswertung (`auswertung`) 0.1.0-beta.1, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Recall und Termine (Basis beta.496, Kalender beta.10, Sono beta.63, Kasse beta.168)
+
+- `core/php/RecallAblauf.php` (Teil von `Recall`: Tagesliste, Nachfassen, Terminlink, Meldungen; vor `Recall.php` laden), `recall.sqlite` Fassung 4. Je Patient und Anlass höchstens ein offener Eintrag (Index `posten_offen`): gesammelt auf „offen“ nur mit `UPDATE OR IGNORE`. `posten.vorher` holt den Stand nach einer Absage zurück. Von selbst höchstens zwei Nachrichten je Erinnerung.
+- Kalender `RecallTermin|RecallAktionen`, `assets/recall.js`: Adresse `/kalender/vergeben?recall=…&fuer=sono-<art>&wunsch=…`, **nie mit Patientenangaben**; `recall.js` trägt die gewählte Erinnerung in Stichwort- und Anlass-Links weiter. `RecallTermin::WARTEN` = `Recall::LINK_WARTEN` (900 s).
+- Sono `src/Weiter.php`. „An die Kasse“ = `/kasse/?leistung=<32 Hex>[,…]` (`ks-vorwahl`, 60 s, einmal), Leistungsliste über `Vertraege::listeSchreiben`. Test `tests/browser/test_recall_termin.py`. Offen: Vorschlag aus dem Bogen zur Gesundheitsuntersuchung, Auswertung.
+
+### Dokumentation der Hausbesuche (Basis beta.496, Telefon beta.220)
+
+- `core/php/Besuchsdoku.php` (Tabelle `dokus`; Stände offen | schreibt | unterwegs | unklar | fertig; Konflikt je Feld über `DokuKonflikt`, `fremd` muss die Seite anzeigen), `BesuchsdokuSeite.php`. Geschrieben wird vom Browser über `POST /telefon/besuch-akte` (`Besuchsakte.php`, Merker ohne Text und Patient). **Gesundheitstext nie über einen Austauschordner; was nicht in der Akte steht, wird nie von selbst gelöscht.**
+- Speichern im Hintergrund: Nach dem Abmelden kommt die Anmeldeseite mit HTTP 200, deshalb immer `ok` in der Antwort prüfen. Offen: Freigabe (Anlage 2) für Anamnese, Befund und Procedere im Modul Telefon.
+
+### Kalender: Regeln, Warteliste, Anmelden, Anruf (Kalender beta.10 mit DB 11, Homepage beta.66 mit Plugin 0.20.0, Terminzettel beta.57, Fragebogen beta.116; ab Werk aus)
+
+- **Regeln sind Hinweise fürs Team, nach außen immer gleich** (Test `online_gleich`). Sperren nur mit Recht `sperren`, das keine Gruppe vorgewählt hat.
+- Warteliste: ein laufendes Angebot nur in `Speicher::schreiben` und nur mit `stand = 'angeboten' AND angebot = <Termin>` ändern. Dauer: Wer freie Zeiten zu einem Anlass zeigt, gibt sie mit (`Frei::laengerAus`, `Frei::$laenger` danach zurücksetzen).
+- Erinnerungsanruf: Der Kalender entscheidet, das Telefon wählt nur (`lib/kzf_terminanruf.py`, `src/Terminanruf.php`). Tag, Uhrzeit und Terminart erst nach dem Geburtsdatum, nie der Name; Zustimmung getrennt von SMS und E-Mail.
+- Texte in den Terminformularen ändern ⇒ `UEBERSETZT` in `anfrage.js` nachziehen (`sprachen.test.js`). Jede Klasse, die der Router des Kalenders nennt, gehört in seine `use`-Zeile (`aufbau.php`). Zettel und Bogen: Austausch `kalender_terminzettel`, `fragebogen_kalender`. Formate in `docs/MODUL-SCHNITTSTELLE.md`; `purpose` höchstens 120 Zeichen.
+- Offen: Dokumente vor dem Termin verschlüsselt hochladen (28, vierter Teil).
+
+### Tests unabhängig von Uhr und Feiertag (Basis beta.496)
+
+- `tests/run-all.sh` setzt `TZ=Europe/Berlin` für alles. `tests/browser/uhr-vorschau.php` stellt mit `HB_UHR` eine feste Uhrzeit am nächsten gewöhnlichen Arbeitstag. Der Briefkasten rechnet den Bewertungstag in UTC. Neue Datenbank-Fassung ⇒ Rückbau in `tests/php/gleichzeitig_oeffnen.php`.
 
 ### Seitenleiste: Zeilen füllen die Höhe (Basis beta.495; Wahl des Nutzers 25.12.2026: Entwurf A, Herz neben dem Namen)
 
@@ -86,7 +109,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 
 ### Hausbesuche: Stammdaten, Qualifikationen, Ziffern (Basis beta.493, Personal beta.78; Wahl des Nutzers: Entwurf A; Ziffern ab Werk aus)
 
-- `hausbesuche.sqlite` Fassung 5 (2 Orte, 3 Angaben und Heime, 4 Ziffern und Merker, 5 Berichte vom Handy); **neue Fassung einer Datenbank ⇒ Rückbau in `tests/php/gleichzeitig_oeffnen.php`**. `Besuchsdaten.php|BesuchsdatenSeite.php`: gespeichert wird nur Geändertes (`ang_vorher[…]`). Uhrzeit des Besuchs nur über `Hausbesuche::besuchtAm()`.
+- `hausbesuche.sqlite` Fassung 6 (2 Orte, 3 Angaben und Heime, 4 Ziffern und Merker, 5 Berichte vom Handy, 6 Dokumentation); **neue Fassung einer Datenbank ⇒ Rückbau in `tests/php/gleichzeitig_oeffnen.php`**. `Besuchsdaten.php|BesuchsdatenSeite.php`: gespeichert wird nur Geändertes (`ang_vorher[…]`). Uhrzeit des Besuchs nur über `Hausbesuche::besuchtAm()`.
 - **Palliativ, Pflegegrad, Diagnosen, Assessment und Ziffern nur in dieser Datei:** nie in `patienten.sqlite`, Verlauf, Protokoll, Nachrichten, Austausch, Adressen, Startseite oder Fahrtliste. Angaben nur mit den Rechten Patienten und Hausbesuche.
 - `core/php/Qualifikationen.php` liest die Meldung von Personal (`src/Qualifikationen.php`, DB 27, `melden()` nach jeder Änderung an Beschäftigung, Konto oder Austritt). **Mit Modul Personal gilt nur die Akte**, auch wenn sie leer ist; nach 14 Tagen ohne Prüfung gilt nichts. Kein „gültig bis“ je Qualifikation.
 - **Regeln in `core/ziffern/<gültig ab>.json`:** neuer Stand = neue Datei, alte nie ändern, jede Regel mit `quelle`. `Ziffernlage` (Merkmale, `null` = unbekannt) → `Ziffern::vorschlag` (reine Rechnung) → `ZiffernSeite`; `strittig|unklar` nie vorgewählt, `quali_geri` braucht eine Begründung. Ein Stockwerk ist nie ein Grund für eine Ziffer.

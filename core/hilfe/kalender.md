@@ -164,7 +164,7 @@ Patienten buchen dann Akuttermine selbst. Ein Teil der freien Zeiten geht online
 Sie brauchen dafür das Modul Homepage, verbunden mit Ihrer WordPress-Seite, und eine SMS-Verbindung unter **Einrichtung → Verbindungen → SMS**. Fehlt etwas davon, steht es unter „Online buchen“.
 
 #### Notfall- und Krisenwörter prüfen
-Klicken Sie auf [[Einstellungen]] und dann auf [[Notfall- und Krisenwörter]]. Tippt ein Patient eines dieser Wörter ein, steht sofort groß die 112 da. Eine Ärztin oder ein Arzt liest die Liste durch und fügt mit [[Ergänzen]] hinzu, was fehlt.
+Klicken Sie auf [[Einstellungen]] und dann auf [[Notfall- und Krisenwörter]]. Tippt ein Patient eines dieser Wörter ein, steht sofort groß die 112 da, auch in der Online-Anfrage unter „Sonstiges“. Eine Ärztin oder ein Arzt liest die Liste durch und fügt mit [[Ergänzen]] hinzu, was fehlt.
 
 #### Festlegen, was online geht
 Klicken Sie links auf [[Online buchen]]. Wählen Sie, wie weit im Voraus Patienten buchen können und wie viele Zeiten online gehen, zum Beispiel [[jede zweite Zeit]]. Darunter steht gleich, wie viele das sind. Die Zeiten für den nächsten Termintag gehen am Abend vorher ab 18 Uhr online, wenn Sie nichts anderes wählen.

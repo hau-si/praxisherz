@@ -1,5 +1,40 @@
 [
   {
+    "version": "0.22.0-beta.496",
+    "punkte": [
+      {
+        "titel": "Hausbesuch dokumentieren",
+        "text": "Schreiben Sie Anamnese, Werte, Befund und Therapie direkt am Hausbesuch auf, mit „Unterwegs“ auch ohne Netz am Handy. Nach dem Durchlesen kommt alles mit einem Klick in die Akte.",
+        "link": "/verwaltung/hausbesuche",
+        "modul": "core:hausbesuche"
+      },
+      {
+        "titel": "Termin finden mit einem Stichwort",
+        "text": "Tippen Sie „Vorsorge“ oder „Knie“: Der Kalender wählt Terminart, Dauer und Fragebogen. Neu sind auch Wartende mit Wartezeit und ganze Reihen, die Sie auf einmal verlegen.",
+        "link": "/kalender/vergeben",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Kontrolltermin gleich aus dem Ultraschall",
+        "text": "Am fertigen Befund öffnet ein Klick den Kalender mit Patient und Wunschzeit. Ist der Termin vergeben, ist die Erinnerung erledigt.",
+        "link": "/hilfe/sono#weiter",
+        "modul": "sono"
+      },
+      {
+        "titel": "Recall fasst nach",
+        "text": "Meldet sich jemand vier Wochen lang nicht, wird er noch einmal fällig, danach steht er unter „Bitte anrufen“. Kam eine E-Mail zurück, sehen Sie das sofort.",
+        "link": "/verwaltung/recall",
+        "modul": "core:recall"
+      },
+      {
+        "titel": "Neu zum Einschalten",
+        "text": "Warteliste mit SMS-Angebot, Anruf vor dem Termin für Patienten ohne Handy, Anmelden per QR-Code am Eingang, andere Sprachen auf der Homepage, Recall von selbst. Alles ist aus, bis Sie es einschalten. Vorher einmal install.sh ausführen.",
+        "link": "/hilfe/kalender#warteliste",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.495",
     "punkte": [
       {

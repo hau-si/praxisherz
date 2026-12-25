@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.168
+
+- **Leistungen aus dem Ultraschall:** Klicken Sie im Sono-Befund auf „An die Kasse“, sind die hinterlegten Leistungen für diesen Patienten einmal angehakt. Kassiert wird erst, wenn Sie in der Kasse klicken.
+- Sono bekommt dafür die Liste Ihrer Leistungen, ohne Preise. Nicht auf der VM geprüft.
+
 ## 2.3.4-beta.167
 
 - Der Hintergrunddienst für offene Zahlungen legt Zwischendateien im Arbeitsspeicher an. Nicht auf der VM geprüft.

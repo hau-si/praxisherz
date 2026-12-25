@@ -446,7 +446,8 @@ class Hausbesuche(unittest.TestCase):
         self.assertIn('Schon eingetragen war: 01415', pg.locator('#ziffern').inner_text())
         # Palliativ im Heim mit Vertrag: zwei Wege, die sich im Quartal ausschließen; vorgewählt ist keiner
         with contextlib.closing(sqlite3.connect(self.db)) as db:
-            db.execute('UPDATE angaben SET palliativ = (SELECT date(besucht, \'unixepoch\') FROM besuche WHERE id = ?), anlage30 = 1 WHERE rid = ?', (nr['erika'], self.rid['erika']))
+            db.execute("UPDATE angaben SET palliativ = (SELECT date(besucht, 'unixepoch') FROM besuche WHERE id = ?), anlage30 = 1 WHERE rid = ?",
+                       (nr['erika'], self.rid['erika']))
             db.execute('UPDATE besuche SET dringend = 0 WHERE id = ?', (nr['erika'],))
             db.commit()
         for breite, art in ((390, 'handy'), (1440, 'pc')):
