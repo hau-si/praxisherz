@@ -224,7 +224,11 @@ final class Erinnerungsanruf {
         if (Speicher::zahl("SELECT COUNT(*) FROM anrufe WHERE termin IS NOT NULL AND ausgang NOT IN ('belegt', 'weg') AND zeit >= CAST(? AS INTEGER)", [(int)Zeit::punkt(Zeit::heute(), 0)]) >= self::jeTag()) return null;
         $paket = Oeffnung::paket($k);
         if (Oeffnung::grund(Oeffnung::tag($paket, Zeit::heute()), $m = Zeit::minuteVon($jetzt), $m + 1) !== '') return null;      // heute oder gerade geschlossen: Niemand ist da, falls der Patient zurückruft
-        foreach (self::kandidaten($paket, Zeit::heute()) as $z) {
+        // Wer heute schon vergeblich an der Reihe war (Telefon belegt, Nummer nicht wählbar), kommt nach den anderen: Sonst hielte einer alle auf
+        $ohne = array_column(Speicher::zeilen("SELECT termin, COUNT(*) AS n FROM anrufe WHERE termin IS NOT NULL AND ausgang IN ('belegt', 'weg') AND zeit >= CAST(? AS INTEGER) GROUP BY termin", [(int)Zeit::punkt(Zeit::heute(), 0)]), 'n', 'termin');
+        $reihe = self::kandidaten($paket, Zeit::heute());
+        usort($reihe, static fn(array $a, array $b): int => (int)($ohne[$a['id']] ?? 0) <=> (int)($ohne[$b['id']] ?? 0));
+        foreach ($reihe as $z) {
             $da = self::bisher((int)$z['id']);
             if (count($da) >= self::versuche() || ($da && (isset(self::FERTIG[end($da)['ausgang']]) || (int)end($da)['zeit'] > $jetzt - self::pause()))) continue;
             // Sagt er den ersten Termin ab, klingelt es nicht gleich noch einmal wegen des zweiten

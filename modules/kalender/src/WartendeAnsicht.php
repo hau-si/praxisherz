@@ -19,7 +19,7 @@ final class WartendeAnsicht extends Ansicht {
     public static function einstellung(): string {
         $an = Anmeldung::an(); $fehlt = Anmeldung::fehlt();
         $o = '<h3 id="sprachen">Andere Sprachen</h3><p>Über den Terminformularen der Homepage wählt der Patient Deutsch, Englisch, Türkisch, Ukrainisch oder Russisch, auch für die Notfallhinweise. Ihre eigenen Texte und die SMS bleiben deutsch.</p>'
-            . (Anmeldung::kann() || Anmeldung::sprachen() ? self::form('sprachen-an', ['an' => Anmeldung::sprachen() ? 0 : 1], '<button class="secondary">' . (Anmeldung::sprachen() ? 'Ausschalten' : 'Einschalten') . '</button>', 'inline') : '')
+            . (Anmeldung::kann() || Anmeldung::sprachen() ? self::form('sprachen-an', ['an' => Anmeldung::sprachen() ? 0 : 1], '<button class="secondary">' . (Anmeldung::sprachen() ? 'Ausschalten' : 'Einschalten') . '</button>', 'inline') : '<p class="muted">Geht mit der neuen Fassung des Plugins auf Ihrer Homepage.</p>')
             . '<h3 id="anmelden">Selbst anmelden am Eingang</h3><p>Der Patient scannt Ihren Aushang und gibt Nachname und Geburtsdatum ein. Hier steht er dann als „ist da“. Wer nicht gefunden wird, geht wie immer zum Empfang.</p>';
         if ($fehlt !== '') $o .= '<div class="kal-hinweis" role="note">' . self::ico('info') . '<div>' . self::h($fehlt) . '</div></div>';
         if (!$an) return $o . ($fehlt === '' ? self::form('anmelden-an', ['an' => 1], '<button class="secondary">Einschalten</button>', 'inline') : '');

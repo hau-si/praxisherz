@@ -73,12 +73,14 @@ final class Warteliste {
 
     /** Von der Liste nehmen; ein laufendes Angebot muss vorher zu- oder abgesagt sein. */
     public static function streichen(int $id): void {
-        if (Speicher::zahl("SELECT COUNT(*) FROM warteliste WHERE id = ? AND stand = 'angeboten'", [$id])) throw new \InvalidArgumentException('Hier läuft gerade ein Angebot. Bitte zuerst „Nimmt an“ oder „Möchte nicht“ anklicken.');
-        self::beenden($id, 'weg');
+        if (!self::beenden($id, 'weg') && Speicher::zahl("SELECT COUNT(*) FROM warteliste WHERE id = ? AND stand = 'angeboten'", [$id])) throw new \InvalidArgumentException('Hier läuft gerade ein Angebot. Bitte zuerst „Nimmt an“ oder „Passt nicht“ anklicken.');
         self::markeSetzen();
     }
 
-    private static function beenden(int $id, string $stand): void { Speicher::tun("UPDATE warteliste SET stand = ?, beendet = ? WHERE id = ? AND stand IN ('wartet', 'angeboten')", [$stand, Zeit::jetzt(), $id]); }
+    /** $angebot = nur dieses laufende Angebot, 0 = nur, wer noch wartet: Der Dienst kann in demselben Augenblick anbieten oder freigeben. @return bool false = steht nicht mehr so da */
+    private static function beenden(int $id, string $stand, int $angebot = 0): bool {
+        return Speicher::tun("UPDATE warteliste SET stand = ?, beendet = ? WHERE id = ? AND " . ($angebot ? "stand = 'angeboten' AND angebot = ?" : "stand = 'wartet'"), [$stand, Zeit::jetzt(), $id, ...($angebot ? [$angebot] : [])]) > 0;
+    }
 
     // ---- Lesen ------------------------------------------------------------------------------------------------------
 
@@ -190,7 +192,7 @@ final class Warteliste {
             return $t;
         });
         try { Nachricht::senden($k, $termin, 'neu', $wer, '', false, true, '', self::text($k, $beginn, $bis)); }
-        catch (\InvalidArgumentException $e) {
+        catch (\Throwable $e) {                                                                     // auch bei einer Störung: Ohne SMS weiß niemand von der gehaltenen Zeit
             self::freigeben($k, $w['id'], $termin, $wer, false);
             throw $e;
         }
@@ -198,31 +200,39 @@ final class Warteliste {
         return $termin;
     }
 
-    /** Das Angebot endet ohne Zusage: Zeit wieder frei, der Patient wartet weiter. $gefragt = er hatte es bekommen, diese Zeit kommt nicht wieder. Er bekommt keine zweite SMS. */
-    private static function freigeben(\PraxisherzModul $k, int $id, int $termin, string $wer, bool $gefragt): void {
-        Speicher::schreiben(static function () use ($k, $id, $termin, $wer, $gefragt): void {
+    /** Das Angebot endet ohne Zusage: Zeit wieder frei, der Patient wartet weiter. $gefragt = er hatte es bekommen, diese Zeit kommt nicht wieder. Er bekommt keine zweite SMS. @return bool false = eben zugesagt oder schon frei, dann bleibt der Termin, wie er ist */
+    private static function freigeben(\PraxisherzModul $k, int $id, int $termin, string $wer, bool $gefragt): bool {
+        return Speicher::schreiben(static function () use ($k, $id, $termin, $wer, $gefragt): bool {
+            if (!Speicher::zahl("SELECT COUNT(*) FROM warteliste WHERE id = ? AND stand = 'angeboten' AND angebot = ?", [$id, $termin])) return false;
             $t = Speicher::zeile('SELECT stand, beginn FROM termine WHERE id = ?', [$termin]);
             if ($t && in_array($t['stand'], ['gebucht', 'vorgemerkt'], true)) Termine::absagen($k, $termin, $wer, null, 'Angebot beendet');
             $alt = (array)json_decode((string)(Speicher::zeile('SELECT abgelehnt FROM warteliste WHERE id = ?', [$id])['abgelehnt'] ?? '[]'), true);
             Speicher::tun("UPDATE warteliste SET stand = 'wartet', angebot = NULL, angebot_bis = NULL, abgelehnt = ? WHERE id = ? AND stand = 'angeboten'", [json_encode($gefragt && $t ? [...$alt, (int)$t['beginn']] : $alt), $id]);
+            return true;
         });
     }
 
     /** „Nimmt an“: Der gehaltene Termin gilt. @return int Nummer des Termins */
     public static function annehmen(int $id): int {
-        $w = Speicher::zeile("SELECT w.angebot, t.stand FROM warteliste w JOIN termine t ON t.id = w.angebot WHERE w.id = ? AND w.stand = 'angeboten'", [$id]);
-        if (!$w || !in_array($w['stand'], Termine::OFFEN, true)) throw new \InvalidArgumentException('Das Angebot gilt nicht mehr. Bitte einen neuen Termin vergeben.');
-        self::beenden($id, 'fertig');
+        $t = Speicher::schreiben(static function () use ($id): int {
+            $w = Speicher::zeile("SELECT w.angebot, w.stand AS liste, t.stand FROM warteliste w JOIN termine t ON t.id = w.angebot WHERE w.id = ? AND w.stand IN ('angeboten', 'fertig')", [$id]);
+            if (!$w || !in_array($w['stand'], Termine::OFFEN, true)) throw new \InvalidArgumentException('Das Angebot gilt nicht mehr. Bitte einen neuen Termin vergeben.');
+            if ($w['liste'] === 'angeboten') self::beenden($id, 'fertig', (int)$w['angebot']);        // sonst haben zwei dasselbe angeklickt
+            return (int)$w['angebot'];
+        });
         self::markeSetzen();
-        return (int)$w['angebot'];
+        return $t;
     }
 
     /** „Möchte nicht“: $weiter = er bleibt auf der Liste. */
     public static function ablehnen(\PraxisherzModul $k, int $id, bool $weiter, string $wer): void {
-        $w = Speicher::zeile("SELECT angebot FROM warteliste WHERE id = ? AND stand = 'angeboten'", [$id]);
-        if (!$w) return;                                                                             // zwei klicken dasselbe
-        self::freigeben($k, $id, (int)$w['angebot'], $wer, true);
-        if (!$weiter) self::beenden($id, 'weg');
+        Speicher::schreiben(static function () use ($k, $id, $weiter, $wer): void {
+            $w = Speicher::zeile('SELECT stand, angebot FROM warteliste WHERE id = ?', [$id]);
+            if ($w && $w['stand'] === 'fertig') throw new \InvalidArgumentException('Der Termin wurde gerade zugesagt. Bitte in der Tagesliste absagen.');
+            if (!$w || $w['stand'] !== 'angeboten') return;                                          // zwei klicken dasselbe
+            self::freigeben($k, $id, (int)$w['angebot'], $wer, true);
+            if (!$weiter) self::beenden($id, 'weg');
+        });
         self::markeSetzen();
     }
 
@@ -231,7 +241,7 @@ final class Warteliste {
         $w = Speicher::zeile("SELECT angebot FROM warteliste WHERE id = ? AND stand = 'angeboten'", [$id]);
         if (!$w) throw new \InvalidArgumentException('Das Angebot gilt nicht mehr.');
         foreach (Speicher::zeilen('SELECT id FROM nachrichten WHERE termin = ?', [$w['angebot']]) as $n) if (!Nachricht::zurueck($k, (int)$n['id'])) throw new \InvalidArgumentException('Zu spät: Die SMS ist schon verschickt.');
-        self::freigeben($k, $id, (int)$w['angebot'], $wer, false);
+        if (!self::freigeben($k, $id, (int)$w['angebot'], $wer, false)) throw new \InvalidArgumentException('Das Angebot gilt nicht mehr.');
         self::markeSetzen();
         return 'Zurückgenommen. Die Zeit ist wieder frei.';
     }
@@ -242,8 +252,8 @@ final class Warteliste {
     public static function abgleichen(\PraxisherzModul $k): int {
         $n = 0;
         foreach (Speicher::zeilen("SELECT w.id, w.angebot, w.angebot_bis, t.stand AS termin_stand FROM warteliste w LEFT JOIN termine t ON t.id = w.angebot WHERE w.stand = 'angeboten'") as $w) {
-            if (in_array($w['termin_stand'], ['da', 'fertig', 'verlegt', 'nicht_erschienen'], true)) { self::beenden((int)$w['id'], 'fertig'); $n++; }
-            elseif (!in_array($w['termin_stand'], ['gebucht', 'vorgemerkt'], true) || (int)$w['angebot_bis'] <= Zeit::jetzt()) { self::freigeben($k, (int)$w['id'], (int)$w['angebot'], 'Praxisherz', true); $n++; }
+            if (in_array($w['termin_stand'], ['da', 'fertig', 'verlegt', 'nicht_erschienen'], true)) $n += (int)self::beenden((int)$w['id'], 'fertig', (int)$w['angebot']);
+            elseif (!in_array($w['termin_stand'], ['gebucht', 'vorgemerkt'], true) || (int)$w['angebot_bis'] <= Zeit::jetzt()) $n += (int)self::freigeben($k, (int)$w['id'], (int)$w['angebot'], 'Praxisherz', true);
         }
         if (Speicher::zahl("SELECT COUNT(*) FROM warteliste WHERE stand = 'wartet' AND bis < ?", [Zeit::heute()])) $n += Speicher::tun("UPDATE warteliste SET stand = 'weg', beendet = ? WHERE stand = 'wartet' AND bis < ?", [Zeit::jetzt(), Zeit::heute()]);
         if ($n) self::markeSetzen();

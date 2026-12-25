@@ -50,9 +50,12 @@ final class Terminbogen {
     private static function paar(\PraxisherzModul $k): string {
         $g = Speicher::wert('bogen_geheim');
         if ($g !== '') return (string)base64_decode($k->entschluesseln($g, 'terminbogen'), true);
-        $p = sodium_crypto_box_keypair();
-        Speicher::setzen('bogen_geheim', $k->verschluesseln(base64_encode($p), 'terminbogen'));
-        return $p;
+        return Speicher::schreiben(static function () use ($k): string {
+            if (($g = Speicher::wert('bogen_geheim')) !== '') return (string)base64_decode($k->entschluesseln($g, 'terminbogen'), true);      // eben von einem anderen Klick angelegt
+            $p = sodium_crypto_box_keypair();
+            Speicher::setzen('bogen_geheim', $k->verschluesseln(base64_encode($p), 'terminbogen'));
+            return $p;
+        });
     }
 
     /** Erst anderer Name, dann umbenennen: Das andere Modul sieht nie eine halbe Datei. */
@@ -90,8 +93,8 @@ final class Terminbogen {
             'geschlecht' => (string)(Kontakt::eintrag($p)['geschlecht'] ?? ''), 'telefon' => $sms['handy'], 'wer' => $wer], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         $pub = base64_encode(sodium_crypto_box_publickey(self::paar($k)));
         if (@file_get_contents(self::$austausch . '/antwort-schluessel') !== $pub && !self::schreiben(self::$austausch . '/antwort-schluessel', $pub)) throw new \InvalidArgumentException('Der Fragebogen ließ sich nicht ablegen.');
-        // Zuerst merken, dann ablegen: So findet jede Antwort ihren Termin
-        Speicher::tun("INSERT INTO terminboegen(auftrag, termin, bogen, stand, zeit, daten, wer) VALUES(?, ?, ?, 'unterwegs', ?, ?, ?)", [$auftrag, $id, $b['id'], time(), $k->verschluesseln((string)json_encode(['titel' => $b['titel']], JSON_UNESCAPED_UNICODE), 'termin'), mb_substr($wer, 0, 120)]);
+        // Zuerst merken, dann ablegen: So findet jede Antwort ihren Termin. Klicken zwei zugleich, geht nur einer hinaus.
+        if (!Speicher::tun("INSERT INTO terminboegen(auftrag, termin, bogen, stand, zeit, daten, wer) SELECT ?, t.id, ?, 'unterwegs', CAST(? AS INTEGER), ?, ? FROM termine t WHERE t.id = ? AND NOT EXISTS (SELECT 1 FROM terminboegen b WHERE b.termin = t.id AND b.stand IN ('unterwegs', 'pruefen', 'da'))", [$auftrag, $b['id'], time(), $k->verschluesseln((string)json_encode(['titel' => $b['titel']], JSON_UNESCAPED_UNICODE), 'termin'), mb_substr($wer, 0, 120), $id])) throw new \InvalidArgumentException('Zu diesem Termin ist schon ein Fragebogen unterwegs.');
         if (!self::schreiben(self::$austausch . '/auftraege/' . $auftrag . '.json', (string)json_encode(['format' => 1, 'anliegen' => $kennung, 'ab' => time() + max(0, min(110, $warten)), 'box' => base64_encode(sodium_crypto_box_seal($klar, self::angebot()['schluessel'] ?? ''))]))) {
             Speicher::tun('DELETE FROM terminboegen WHERE auftrag = ?', [$auftrag]);
             throw new \InvalidArgumentException('Der Fragebogen ließ sich nicht ablegen. Es ging nichts hinaus.');

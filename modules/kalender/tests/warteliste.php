@@ -6,6 +6,15 @@ require __DIR__ . '/hilfe.php';
 use Praxisherz\Core\Verzeichnis;
 use PraxisherzKalender\{Aktionen, Ansicht, EinstAnsicht, Erinnerung, Nachricht, Pflege, Speicher, TagAnsicht, Terminarten, Termine, VergebenAnsicht, Warteliste, WartelisteAnsicht, Zeit};
 
+// Eigener Prozess: „Nimmt an“ oder der Dienst nach Ablauf der Frist, im selben Augenblick
+if (($argv[1] ?? '') === 'lauf') {
+    [, , $dir, $was, $id, $start, $jetzt] = $argv;
+    Speicher::$data = "$dir/daten"; $k = modul($dir); Zeit::$jetzt = (int)$jetzt; Warteliste::eine($k, (int)$id); class_exists(Termine::class);
+    while (microtime(true) < (float)$start) usleep(100);
+    try { if ($was === 'ja') { Warteliste::annehmen((int)$id); echo 'ja'; } else echo Warteliste::abgleichen($k) ? 'frei' : ''; } catch (InvalidArgumentException) { }
+    exit;
+}
+
 $dir = einrichten(); mkdir("$dir/patienten"); mkdir("$dir/meldungen"); verbinden($dir, [], [], ['texte' => ['rueck' => 10, 'praxis' => ['name' => 'Praxis Dr. Beispiel', 'telefon' => '08651 000000']]]);
 Speicher::$data = "$dir/daten"; $k = $GLOBALS['kal_test_modul'] = modul($dir);
 PraxisherzPatienten::$ordner = "$dir/patienten"; PraxisherzPatienten::$meldungen = "$dir/meldungen";
@@ -65,7 +74,7 @@ Zeit::$jetzt -= 3601;
 $tun(['aktion' => 'warte-anbieten', 'id' => (string)$eins, 'beginn' => (string)uhr('2027-01-14', '10:05')]);
 $a = $tun(['aktion' => 'warte-ja', 'id' => (string)$eins]);
 check($a[0] === 'Der Termin steht.' && str_starts_with($a[1], '/?tag=2027-01-14') && $stand($eins) === 'fertig' && Warteliste::zahlen() === ['wartet' => 0, 'angeboten' => 0], 'Zusage');
-scheitert(fn() => $tun(['aktion' => 'warte-ja', 'id' => (string)$eins]), InvalidArgumentException::class, 'zweimal zusagen');
+check($tun(['aktion' => 'warte-ja', 'id' => (string)$eins])[0] === 'Der Termin steht.', 'zweimal zusagen');
 
 // ---- Absagen meldet, dass jemand wartet; ohne Handynummer nur anrufen
 $tun($neu(3)); $drei = Speicher::zahl('SELECT MAX(id) FROM warteliste');
@@ -99,4 +108,28 @@ Warteliste::abgleichen($k);
 check($stand($x) === 'weg' && !is_file(Warteliste::marke()), 'Wartezeit vorbei');
 Zeit::$jetzt = uhr('2027-02-08', '09:00'); Pflege::loeschen();
 check(Speicher::zahl('SELECT COUNT(*) FROM warteliste') === 0, 'nach einer Woche gelöscht');
+
+// ---- Zusage und Ende der Frist im selben Augenblick: Wem der Termin zugesagt ist, dem sagt der Dienst nicht mehr ab
+Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
+$frei = new ReflectionMethod(Warteliste::class, 'freigeben');
+$bietet = static function () use ($k, $tun, $neu): array {
+    $tun($neu(1)); $w = Speicher::zahl("SELECT id FROM warteliste WHERE stand = 'wartet'"); $merk = [];
+    $t = Warteliste::anbieten($k, $w, Warteliste::passend(Warteliste::eine($k, $w), [], 1, $merk)[0]['beginn'], 'x');
+    return [$w, $t];
+};
+[$w, $t] = $bietet();
+check(Warteliste::annehmen($w) === $t && Warteliste::annehmen($w) === $t && $frei->invoke(null, $k, $w, $t, 'Praxisherz', true) === false && $stand($w) === 'fertig' && Termine::eins($k, $t)['stand'] === 'gebucht', 'zugesagt bleibt zugesagt, zweimal geklickt auch');
+scheitert(fn() => Warteliste::ablehnen($k, $w, true, 'x'), InvalidArgumentException::class, 'schon zugesagt: nicht still absagen');
+Termine::absagen($k, $t, 'x');
+$wie = [];
+for ($i = 0; $i < 6; $i++) {
+    [$w, $t] = $bietet();
+    $start = sprintf('%.3f', microtime(true) + 0.6); $p = [];
+    foreach (['ja', 'frist', 'ja', 'frist'] as $was) $p[] = [proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', __FILE__, 'lauf', $dir, $was, (string)$w, $start, (string)(Zeit::$jetzt + 3601)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r), $r];
+    $aus = '';
+    foreach ($p as [$h, $r]) { $aus .= stream_get_contents($r[1]); $f = (string)stream_get_contents($r[2]); proc_close($h); check($f === '', $f); }
+    $ja = Termine::eins($k, $t)['stand'] === 'gebucht'; $wie[] = $aus;
+    check($ja ? $stand($w) === 'fertig' && $aus === 'jaja' : $stand($w) === 'wartet' && $aus === 'frei', "halb zugesagt: $aus");
+    if ($ja) Termine::absagen($k, $t, 'x'); else Warteliste::streichen($w);
+}
 echo "Warteliste: vormerken, anbieten, Frist, Zusage, von selbst nur in der Sprechzeit in Ordnung.\n";

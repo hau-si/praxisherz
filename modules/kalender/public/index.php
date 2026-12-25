@@ -72,7 +72,7 @@ try {
         if ($methode !== ($rel === '/patient' ? 'POST' : 'GET')) $json(['error' => 'Falsche Anfrage.'], 405);
         if ($rel === '/stand') $json(['stand' => TagAnsicht::stand($k)]);
         $f = static fn(array $von, string $n): string => is_string($von[$n] ?? null) ? $von[$n] : '';
-        if (in_array($rel, ['/frei', '/wunsch'], true) && ($m = $f($_GET, 'dauer')) !== '' && ctype_digit($m) && (int)$m >= Terminarten::DAUER_MIN && (int)$m <= Terminarten::DAUER_MAX && (int)$m % 5 === 0) Frei::$laenger = [$f($_GET, 'art') => (int)$m];
+        if (in_array($rel, ['/frei', '/wunsch'], true)) Frei::laengerAus($_GET);
         // Was liegt in der Zeit, die gesperrt werden soll?
         if ($rel === '/zeit-lage') try { $json(['text' => Zeitsperre::vorschau($_GET, Oeffnung::paket($k))]); } catch (InvalidArgumentException $e) { $json(['text' => $e->getMessage(), 'fehler' => true]); }
         if ($rel === '/frei') {
@@ -109,6 +109,7 @@ try {
         if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        Frei::laengerAus($_POST);
         try { $zeilen = Mehrere::vorschlag($k, $_POST); $json(['zeilen' => $zeilen] + Mehrere::dazu($k, $zeilen)); } catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
     }
     // Termin am Anliegen (Modul Telefon): Der Browser schickt nur den Code der Übergabe, nie Angaben zum Patienten

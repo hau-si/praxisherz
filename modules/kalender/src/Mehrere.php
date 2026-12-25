@@ -226,7 +226,7 @@ final class Mehrere {
             $p = self::platz($z['art'], $tag, $z['beginn'], $gut, $paket, $person);
             if (!$p) {
                 $andere = $gut;                                                                      // die Zeilen danach behalten ihre Zeit
-                foreach (array_slice($liste, $i + 1) as $n) if ($n['beginn']) { $x = self::art($n['art']); $andere[] = self::eigen($x, ['beginn' => $n['beginn'], 'ende' => $n['beginn'] + (int)$x['dauer'] * 60, 'fenster' => 0], $n['tag']); }
+                foreach (array_slice($liste, $i + 1) as $n) if ($n['beginn']) { $x = self::art($n['art']); $andere[] = self::eigen($x, ['beginn' => $n['beginn'], 'ende' => $n['beginn'] + (Frei::$laenger[$n['art']] ?? (int)$x['dauer']) * 60, 'fenster' => 0], $n['tag']); }
                 [$p, $wo, $grund] = self::suchen($z['art'], $tag, Zeit::minuteVon($z['beginn']), max($tag, Zeit::heute()), 'reihe', $andere, $paket, $person);
                 if ($p) $tag = $wo; else $grund = 'nichts frei bis ' . Zeit::kurz($wo);
             }
@@ -417,8 +417,12 @@ final class Mehrere {
                 $minute = max(0, min(1435, Zeit::minuteVon((int)$z['beginn']) + ($art === $alt['terminart'] ? $minuten : 0)));
                 $leute = Ressourcen::bedarf($art)['personen'];
                 $bei = count($leute) > 1 && in_array($b = Ressourcen::jeTermin((string)$z['tag'])[$t]['id'] ?? 0, $leute, true) ? $b : 0;      // zuerst bei derselben Person
-                [$p, $am, $grund] = self::suchen($art, $soll, $minute, max($hin, Zeit::heute()), 'reihe', [], $paket, $bei, $t);
-                if (!$p && $bei) [$p, $am, $grund] = self::suchen($art, $soll, $minute, max($hin, Zeit::heute()), 'reihe', [], $paket, 0, $t);
+                $vorher = Frei::$laenger;
+                try {
+                    Frei::$laenger = [$art => Terminarten::dauer((array)Terminarten::eine($art), Termine::anliegenVon($t))];      // sein Anlass braucht vielleicht länger als die Terminart
+                    [$p, $am, $grund] = self::suchen($art, $soll, $minute, max($hin, Zeit::heute()), 'reihe', [], $paket, $bei, $t);
+                    if (!$p && $bei) [$p, $am, $grund] = self::suchen($art, $soll, $minute, max($hin, Zeit::heute()), 'reihe', [], $paket, 0, $t);
+                } finally { Frei::$laenger = $vorher; }
                 if (!$p) throw new \InvalidArgumentException('Für den Termin vom ' . Zeit::kurz((string)$z['tag']) . ' ist ab ' . Zeit::kurz($soll) . ' eine Woche lang nichts frei. Es wurde nichts verlegt.');
                 if ($p['beginn'] === (int)$z['beginn']) { $wo[$t] = $t; continue; }
                 $x = Termine::verlegen($k, $t, ['reihe' => 1, 'beginn' => $p['beginn'], 'bei' => $bei && in_array($bei, array_column($p['ressourcen'], 0), true) ? (string)$bei : ''], $wer);
@@ -435,7 +439,7 @@ final class Mehrere {
         [$n, $dazu] = self::sms($k, $in, $e['ids'], 'verlegt', $wer, $gedruckt);
         Rueckgaengig::merkenEigen($login, 'mehrere-verlegen', implode(',', $e['folge']) . '|' . implode(',', $n));
         $z = (array)Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$e['ids'][0]]);
-        return [implode(' ', array_filter(['Termine verlegt.', count($e['ids']) . ' Termine ab ' . Zeit::kurz((string)$z['tag']) . '.', $e['anders'] ? 'Nicht genau wie gewünscht: ' . implode(', ', $e['anders']) . '.' : '', $dazu, $zettel, ...$e['hinweise']])), '/?tag=' . $z['tag'] . '&id=' . $e['ids'][0]];
+        return [implode(' ', array_filter(['Termine verlegt.', count($e['ids']) . ' Termine ab ' . Zeit::kurz((string)$z['tag']), $e['anders'] ? 'Nicht genau wie gewünscht: ' . implode(', ', $e['anders']) . '.' : '', $dazu, $zettel, ...$e['hinweise']])), '/?tag=' . $z['tag'] . '&id=' . $e['ids'][0]];
     }
 
     /** Verlegt oder verschoben: Die Zugehörigkeit zieht auf den neuen Termin um (in der Schreibsperre), beim Zurücknehmen auf den alten. Passt der Abstand wieder, ist der Fall unter „Bitte klären“ erledigt. */

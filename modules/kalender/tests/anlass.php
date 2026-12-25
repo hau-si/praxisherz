@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Es wird nichts verschickt. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 use Praxisherz\Core\Verzeichnis;
-use PraxisherzKalender\{Aktionen, AnlassAnsicht, AnlassKi, Anliegen, Ansicht, EinstWoerter, Frei, Hinweise, Nachricht, Oeffnung, RegelnAktionen, Rueckgaengig, Speicher, TagAnsicht, Terminarten, Terminbogen, Termine, VergebenAnsicht, Woerter, Zeit};
+use PraxisherzKalender\{Aktionen, AnlassAnsicht, AnlassKi, Anliegen, Ansicht, EinstWoerter, Frei, Hinweise, Mehrere, Nachricht, Oeffnung, RegelnAktionen, Rueckgaengig, Speicher, TagAnsicht, Terminarten, Terminbogen, Termine, VergebenAnsicht, Woerter, Zeit};
 
 $dir = einrichten();
 foreach (['patienten', 'meldungen', 'austausch', 'austausch/uebergabe', 'bogen', 'bogen/antworten'] as $o) mkdir("$dir/$o", 0770);
@@ -70,6 +70,18 @@ $html = VergebenAnsicht::vergeben($k, $vor, 0, '', anlass: $check);
 check(str_contains($html, 'data-kal-anlass-suche') && preg_match('/value="' . $check . '"[^>]*checked/', $html) === 1 && str_contains($html, 'data-dauer="40"') && str_contains($html, 'Fragebogen „Vorsorge vorbereiten“') && str_contains($html, 'name="anlass_wahl" value="' . $check . '"'), 'vorgewählt');
 check(!str_contains($html, '09:40') || !str_contains($html, 'value="' . uhr('2027-01-13', '09:40') . '"'), 'nur Zeiten mit vierzig Minuten Platz');
 Frei::$laenger = [];
+// Mehrere Termine: Der Vorschlag rechnet mit der Dauer des Anlasses, sonst wäre beim Vergeben die Hälfte „nicht mehr frei“
+$belegt = Termine::vergeben($k, ['terminart' => $vor, 'beginn' => uhr('2027-01-20', '08:20'), 'patient' => ['nachname' => 'Probe']], 'x')['id'];
+$reihe = static fn(string $dauer): array => (static function () use ($dauer, $k, $vor): array { Frei::laengerAus(['art' => $vor, 'dauer' => $dauer]); $z = Mehrere::vorschlag($k, ['art' => $vor, 'beginn' => (string)uhr('2027-01-13', '08:00'), 'weg' => 'reihe', 'abstand' => '1', 'einheit' => 'wochen', 'anzahl' => '2']); Frei::$laenger = []; return array_column($z, 'uhr'); })();
+check($reihe('') === ['08:00', '08:00'] && $reihe('40') === ['08:00', '08:40'] && $reihe('41') === ['08:00', '08:00'], 'Vorschlag mit längerem Anlass: ' . json_encode($reihe('40')));
+Termine::absagen($k, $belegt, 'x');
+// Eine Reihe mit längerem Anlass verlegen: jeder Termin mit seiner Dauer
+$tun(['aktion' => 'vergeben', 'terminart' => $vor, 'patient' => ['nachname' => 'Reihe', 'vorname' => 'Rita'], 'anliegen' => [(string)$check], 'mehr' => [(string)uhr('2027-02-03', '08:00'), (string)uhr('2027-02-10', '08:00')], 'mehr_art' => [$vor, $vor], 'mehr_weg' => 'reihe:wochen:1:2']);
+$r = array_map('intval', array_column(Speicher::zeilen("SELECT id FROM termine WHERE verbund IS NOT NULL AND stand = 'gebucht' ORDER BY beginn"), 'id'));
+$belegt = Termine::vergeben($k, ['terminart' => $vor, 'beginn' => uhr('2027-02-11', '08:20'), 'patient' => ['nachname' => 'Probe']], 'x')['id'];
+$m = $tun(['aktion' => 'verlegen', 'id' => (string)$r[0], 'ab_hier' => '1', 'beginn' => (string)uhr('2027-02-04', '08:00')])[0]; check(str_contains($m, 'Do 04.02. ') && !str_contains($m, '..'), $m);
+$r = array_map(static fn(array $z): string => date('d.m. H:i', (int)$z['beginn']) . ' ' . ((int)$z['ende'] - (int)$z['beginn']) / 60, Speicher::zeilen("SELECT beginn, ende FROM termine WHERE verbund IS NOT NULL AND stand = 'gebucht' ORDER BY beginn"));
+check($r === ['04.02. 08:00 40', '11.02. 08:40 40'], 'Reihe verlegt: ' . json_encode($r));
 
 // ---- Vergeben: Die Dauer rechnet der Server aus dem Anlass; der Fragebogen geht erst nach „Rückgängig“ hinaus und nur an die hinterlegte Nummer
 $max = MAX;

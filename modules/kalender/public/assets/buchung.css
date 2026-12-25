@@ -46,6 +46,9 @@ ol.kal-reihenliste { margin: 0; padding: 0; list-style: none; counter-reset: rei
 .kal-reihe > p.kal-reihenfuss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 8px; } .kal-reihenfuss button { margin: 0 0 0 auto; }
 .kal-alle > summary { padding: 8px 10px; border-radius: 8px; color: #203c43; font-size: 14px; font-weight: 600; list-style: none; cursor: pointer; } .kal-alle > summary:hover { background: #eef4f1; } .kal-alle > summary::-webkit-details-marker { display: none; } .kal-alle ol { margin: 0; padding: 0 10px 8px 34px; font-size: 14px; } .kal-alle li { padding: 2px 0; } :is(.kal-z) .plus-menue-liste .kal-alle li a { display: inline; padding: 0; }
 .kal-abhier { padding: 8px 10px 0; }
+/* „Verlegen“: Was mit den anderen geschieht, steht erst da, wenn sie mitgehen */
+.kal-abhier:has(+ .kal-abhier-text) { padding: 8px 0; }
+.kal-abhier:has(input[value="0"]:checked) + .kal-abhier-text { display: none; }
 @media (max-width: 760px) { .kal-reihenliste > li > div:first-of-type { flex-basis: calc(100% - 40px); } .kal-reihenknoepfe { flex-basis: 100%; padding-left: 32px; gap: 24px; } .kal-reihenknoepfe button.link { min-height: 40px; } .kal-umliegend { margin-left: 0; } .kal-umtag > strong { flex-basis: 100%; } .kal-umtag button.vg-chip { padding: 9px 12px; } .kal-umtag button.link { min-height: 40px; } .kal-danach > button { width: auto; } }
 .kal-los[data-mehrere] small:not(:empty)::before { content: "ab "; }
 /* Am Handy ist unten kein Platz für etwas, das ausgeschaltet ist */

@@ -20,6 +20,11 @@ final class Frei {
     public const TELEFON = 'wird gerade am Telefon vergeben';
     /** Ein Anlass verlangt länger als die Terminart: Terminart → Minuten. Nur für die Seite, die gerade Zeiten zeigt; beim Vergeben steht die Dauer ausdrücklich da. @var array<string,int> */
     public static array $laenger = [];
+    /** Dauer aus einer Abfrage der Seite (/frei, /wunsch, /mehrere); Unbrauchbares gilt nicht. */
+    public static function laengerAus(array $in): void {
+        $m = $in['dauer'] ?? null;
+        if (is_string($m) && ctype_digit($m) && (int)$m >= Terminarten::DAUER_MIN && (int)$m <= Terminarten::DAUER_MAX && (int)$m % 5 === 0 && is_string($in['art'] ?? null)) self::$laenger = [$in['art'] => (int)$m];
+    }
     /** So viele Tage voraus sucht das Team höchstens nach einer freien Zeit. */
     public const VORAUS = 92;
 

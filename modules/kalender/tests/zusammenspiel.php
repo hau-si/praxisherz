@@ -245,7 +245,7 @@ $teile['Pflege: von verschobenen, erinnerten und abgesagten Terminen bleibt nich
     check(Termine::eins($k, $id) === null && Termine::eins($k, $n) !== null && Speicher::zeilen('PRAGMA foreign_key_check') === [], 'der Nachfolger bleibt');
     Zeit::$jetzt = uhr('2027-01-29', '09:00'); Pflege::lauf($k); check(Termine::eins($k, $n) === null && Termine::eins($k, $neu) !== null, 'einen Tag später auch er');
     Zeit::$jetzt = uhr('2027-03-02', '09:00'); Pflege::lauf($k);
-    $bleibt = ['terminarten', 'anliegen', 'anliegen_woerter', 'ressourcen', 'bedarf', 'fenster', 'fenster_arten', 'einstellungen', 'zeitplaene', 't2med_gesperrt', 'sqlite_sequence', 'online_eingang', 'praxisurlaube', 'zaehler', 'personen', 'muster'];
+    $bleibt = ['terminarten', 'anliegen', 'anliegen_woerter', 'ressourcen', 'bedarf', 'fenster', 'fenster_arten', 'einstellungen', 'zeitplaene', 't2med_gesperrt', 'sqlite_sequence', 'online_eingang', 'praxisurlaube', 'zaehler', 'personen', 'muster', 'wochen'];                    // wochen: nur Summen
     foreach (array_diff(array_column(Speicher::zeilen("SELECT name FROM sqlite_master WHERE type = 'table'"), 'name'), $bleibt) as $t) check(Speicher::zahl("SELECT COUNT(*) FROM $t") === 0, "$t ist leer: " . json_encode(Speicher::zeilen("SELECT * FROM $t LIMIT 2")));
     check(Speicher::zahl('SELECT COUNT(*) FROM online_eingang WHERE termin IS NOT NULL') === 0 && !Speicher::zahl('SELECT COUNT(*) FROM personen WHERE id NOT IN (SELECT person FROM zaehler)') && Speicher::zahl("SELECT COUNT(*) FROM zeitplaene WHERE regel = 'tag'") === 0, 'auch keine Verweise und keine vergangenen Tage');
 };

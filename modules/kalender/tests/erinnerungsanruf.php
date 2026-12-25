@@ -161,6 +161,12 @@ $auf('2027-01-14', '16:59'); check($ruf() === '' && Erinnerungsanruf::nachsehen(
 $praxis(); $t = $neu('2027-01-15', '08:00'); $auf('2027-01-14', '10:00');
 $r = $ruf(); $frage('wen', $r); $frage('ende', $r, ['ausgang' => 'belegt']); $auf('2027-01-14', '10:05'); check($ruf() === '', 'Pause'); $auf('2027-01-14', '10:11'); check($ruf() !== '', 'belegt zählt nicht als Versuch');
 $auf('2027-01-14', '10:15'); check(Speicher::zeile('SELECT ausgang FROM anrufe ORDER BY id DESC')['ausgang'] === '' && $ruf() === '' && Speicher::zeile('SELECT ausgang FROM anrufe ORDER BY id DESC')['ausgang'] === 'belegt', 'nie abgeholt');
+// Danach sind zuerst die anderen dran: Eine Nummer, die nie zu wählen ist, hält nicht alle auf
+$praxis(); Verzeichnis::speichern(0, ['nummer' => '13', 'vorname' => 'Rosa', 'nachname' => 'Probe', 'geburt' => '1950-02-02', 'tel' => ['030 23125201'], 'tel_art' => ['Privat']], 'patient'); $db("UPDATE patienten SET einw_erinnerung = 'ja'");
+$rosa = ['nummer' => '13', 'vorname' => 'Rosa', 'nachname' => 'Probe', 'geburtsdatum' => '1950-02-02']; Erinnerungsanruf::merken($k, $rosa, true, 'Carla Muster');
+$t = $neu('2027-01-15', '08:00'); $t2 = $neu('2027-01-15', '09:00', $rosa); $wen = [];
+foreach (['10:00', '10:11', '10:22'] as $um) { $auf('2027-01-14', $um); $r = $ruf(); $wen[] = Speicher::zahl('SELECT termin FROM anrufe WHERE ruf = ?', [$r]); $frage('wen', $r); $frage('ende', $r, ['ausgang' => 'belegt']); }
+check($wen === [$t, $t2, $t], 'der Reihe nach: ' . json_encode($wen));
 // Neustart mitten im Gespräch: zählt
 $praxis(); $t = $neu('2027-01-15', '08:00'); $auf('2027-01-14', '10:00'); $r = $ruf(); $frage('wen', $r); $auf('2027-01-14', '10:20'); check($ruf() === '' && str_contains($zeile($t), 'Anruf ging nicht'), $zeile($t));
 // Telefon den ganzen Tag gestört: am Abend erfährt es das Team

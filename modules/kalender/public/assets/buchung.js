@@ -125,7 +125,7 @@
     function knopf(text, klasse, tun) { var b = neu('button', text, klasse); b.type = 'button'; b.addEventListener('click', tun); return b; }
     function wert(was, feld) { var f = eins('[data-kal-' + was + '="' + feld + '"]'); return f ? f.value.trim() : ''; }
     function fragen(felder) {
-      var k = new URLSearchParams({ art: platz.getAttribute('data-art'), bei: form && form.elements.bei ? form.elements.bei.value : '' });
+      var k = new URLSearchParams({ art: platz.getAttribute('data-art'), dauer: platz.getAttribute('data-dauer') || '', bei: form && form.elements.bei ? form.elements.bei.value : '' });
       Object.keys(felder).forEach(function (f) { [].concat(felder[f]).forEach(function (w) { k.append(f + (Array.isArray(felder[f]) ? '[]' : ''), w); }); });
       return fetch(platz.getAttribute('data-ziel'), { method: 'POST', credentials: 'same-origin', headers: { 'X-Praxisherz-Csrf': platz.getAttribute('data-csrf') }, body: k }).then(function (r) { return r.json(); });
     }
