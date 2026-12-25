@@ -1,4 +1,4 @@
-# Praxisherz, Modul telefon: Protokolle (7 Tage) und liegengebliebene Empfangsdateien aufräumen.
+# Praxisherz, Modul telefon: Protokolle (7 Tage, Anmeldungen 2 Tage) und liegengebliebene Empfangsdateien aufräumen.
 [Unit]
 Description=Praxisherz Modul telefon (Aufräumen)
 
@@ -26,4 +26,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/telefon -/var/spool/praxisherz/austausch/dokumente_telefon
+ReadWritePaths=/var/lib/praxisherz/telefon -/run/praxisherz/telefon -/var/spool/praxisherz/austausch/dokumente_telefon

@@ -435,12 +435,18 @@ class Anlage(unittest.TestCase):
                        + ev.format(z='2026-12-19 10:00:00', a='FailedACL', k='204', ip='198.51.100.10'))
         import datetime
         jetzt = datetime.datetime(2026, 12, 21, 12, 0).timestamp()
-        g = self.a.anmeldung_gruende(jetzt, log)
+        g = self.a.anmeldung_gruende(jetzt, [log])
         self.assertEqual(sorted(g), ['201', '202'])
         self.assertEqual((g['201']['grund'], g['201']['adresse']), ('Passwort falsch', '198.51.100.7'))
         self.assertIn('Netz nicht erlaubt', g['202']['grund'])
-        self.assertEqual(self.a.anmeldung_gruende(jetzt, self.tmp / 'fehlt.log'), {})
-        self.assertIn('anmeldung.log => security', self.a.base_files()['logger.conf'])
+        self.assertEqual(self.a.anmeldung_gruende(jetzt, [self.tmp / 'fehlt.log']), {})
+        # Die Zugriffe der eigenen Dienste (AMI) verdrängen die Telefone nicht aus den gelesenen 256 KB; ältere Teile zählen mit
+        ami = ('[2026-12-21 11:00:00] SECURITY[1] res_security_log.c: SecurityEvent="SuccessfulAuth",EventTV="x",Severity="Informational",Service="AMI",EventVersion="1",'
+               'AccountID="praxisherz-web",SessionID="y",LocalAddress="IPV4/TCP/127.0.0.1/5038",RemoteAddress="IPV4/TCP/127.0.0.1/4000"\n')
+        neu = self.tmp / 'neu.log'
+        neu.write_text(ami * 2000 + ev.format(z='2026-12-21 11:01:00', a='SuccessfulAuth', k='202', ip='198.51.100.8'))
+        self.assertEqual(sorted(self.a.anmeldung_gruende(jetzt, [log, neu])), ['201'], 'spätere Anmeldung in der neuen Datei löscht den Grund in der alten')
+        self.assertIn('\nanmeldung.log => security', self.a.base_files()['logger.conf'])
         self.assertIn('res_security_log', self.a.MODULES)
 
     def test_warteschlange(self):
@@ -523,6 +529,109 @@ class Anlage(unittest.TestCase):
         os.utime(log / 'messages.log.alt', (old, old))
         self.assertEqual(self.a.pflege(), 1)
         self.assertTrue((log / 'messages.log').exists())
+
+    def test_anmeldungen_im_arbeitsspeicher(self):
+        ram = self.tmp / 'ram' / self.tmp.name
+        ram.mkdir(parents=True)
+        log = self.tmp / 'asterisk' / 'log'
+        log.mkdir(parents=True)
+        with mock.patch.dict(os.environ, {'PRAXISHERZ_FLUECHTIG': str(ram.parent)}):
+            conf = self.a.base_files()['logger.conf']
+            self.assertIn(f'\n{ram}/anmeldung.log => security\n', conf)
+            self.assertIn('\nmessages.log => warning,error\n', conf, 'Warnungen und Fehler bleiben auf der Platte')
+            # Obergrenze: zusammen höchstens ANMELDUNG_MAX, das Neueste bleibt und die laufende Datei beginnt von vorn
+            datei = ram / 'anmeldung.log'
+            zeile = b'x' * 99 + b'\n'
+            with open(datei, 'ab', buffering=0) as asterisk:                          # Asterisk hält sie offen und hängt nur an
+                for n in range(6):
+                    asterisk.write(zeile * 25000 + b'Stand %d\n' % n)
+                    self.a.anmeldung_begrenzen()
+                    self.assertEqual(datei.stat().st_size, 0)
+                    self.assertLessEqual(sum(p.stat().st_size for p in ram.iterdir()), self.a.ANMELDUNG_MAX)
+                asterisk.write(b'weiter\n')
+            self.assertEqual(datei.read_bytes(), b'weiter\n')
+            teile = self.a.anmeldung_dateien()
+            self.assertEqual((len(teile), teile[-1]), (2, datei))
+            self.assertTrue(teile[0].read_bytes().startswith(b'x' * 99 + b'\n') and teile[0].read_bytes().endswith(b'Stand 5\n'))
+            self.assertEqual(teile[0].stat().st_mode & 0o777, 0o600)
+            klein = datei.stat().st_mtime_ns
+            self.a.anmeldung_begrenzen()
+            self.assertEqual((datei.stat().st_mtime_ns, len(self.a.anmeldung_dateien())), (klein, 2), 'nichts zu tun: nichts geschrieben')
+            # Kein Platz im Arbeitsspeicher: Die Grenze gilt trotzdem
+            datei.write_bytes(zeile * 25000)
+            with mock.patch.object(self.a.os, 'open', side_effect=OSError(28, 'voll')):
+                self.a.anmeldung_begrenzen()
+            self.assertEqual(datei.stat().st_size, 0)
+            # 2 Tage: frühere Teile enden mit dem täglichen Wechsel; Warnungen und Fehler bleiben 7 Tage
+            now = time.time()
+            for p, tage in ((teile[0], 1), (ram / 'anmeldung.log.1', 0.5), (log / 'messages.log.1', 6), (log / 'messages.log.2', 8), (log / 'anmeldung.log.1', 3)):
+                p.write_text('x')
+                os.utime(p, (now - tage * 86400, now - tage * 86400))
+            with mock.patch.object(self.a, 'running', return_value=True), mock.patch.object(self.a, 'rx', return_value=(0, '')) as rx:
+                self.a.pflege(now=now)
+            rx.assert_called_with('logger rotate')
+            self.assertEqual(sorted(p.name for p in ram.iterdir()), ['anmeldung.log', 'anmeldung.log.1'])
+            self.assertEqual([p.name for p in log.iterdir()], ['messages.log.1'])
+            # Ohne Ordner im Arbeitsspeicher (oder ohne Recht dort): bei den übrigen Protokollen, mit derselben Grenze
+            shutil.rmtree(ram)
+            self.assertIn('\nanmeldung.log => security\n', self.a.base_files()['logger.conf'])
+            (log / 'anmeldung.log').write_bytes(zeile * 25000)
+            self.a.anmeldung_begrenzen()
+            self.assertEqual((log / 'anmeldung.log').stat().st_size, 0)
+        for dienst in ('asterisk', 'ereignisse', 'pflege'):
+            text = (LIB.parents[1] / 'systemd' / f'praxisherz-telefon-{dienst}.service').read_text()
+            self.assertRegex(text, r'(?m)^ReadWritePaths=.* -/run/praxisherz/telefon( |$)')
+
+    @unittest.skipUnless(os.path.exists('/usr/sbin/asterisk'), 'Asterisk fehlt')
+    def test_anmeldungen_mit_echter_anlage(self):
+        """Asterisk schreibt in den Arbeitsspeicher, hängt nach dem Kürzen richtig an und wechselt die Datei am Tagesende."""
+        import socket
+        ram = self.tmp / 'ram' / self.tmp.name
+        ram.mkdir(parents=True)
+        umgebung = {**os.environ, 'PRAXISHERZ_FLUECHTIG': str(ram.parent), 'PRAXISHERZ_DATEN': str(self.tmp)}
+        with mock.patch.dict(os.environ, umgebung), mock.patch.object(self.a, 'ASTERISK', '/usr/sbin/asterisk'):
+            self.a.grundgeruest()
+            with socket.socket() as frei:
+                frei.bind(('127.0.0.1', 0))
+                port = frei.getsockname()[1]
+            manager = self.a.ETC / 'manager.conf'
+            manager.write_text(manager.read_text().replace(f'port={self.a.AMI_PORT}', f'port={port}'))
+            p = subprocess.Popen(['/usr/sbin/asterisk', '-f', '-n', '-C', str(self.a.ETC / 'asterisk.conf')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                datei = ram / 'anmeldung.log'
+
+                def anmelden(name):
+                    ende = time.time() + 60
+                    while True:
+                        try:
+                            with socket.create_connection(('127.0.0.1', port), timeout=5) as s:
+                                s.sendall(f'Action: Login\r\nUsername: {name}\r\nSecret: x\r\n\r\n'.encode())
+                                while s.recv(1000):
+                                    pass
+                        except OSError:
+                            pass
+                        for _ in range(10):
+                            if datei.is_file() and name.encode() in datei.read_bytes():
+                                return
+                            time.sleep(0.1)
+                        self.assertLess(time.time(), ende, 'nichts im Protokoll der Anmeldungen')
+                anmelden('erster')
+                self.assertEqual(datei.stat().st_mode & 0o077, 0)
+                self.assertEqual(list((self.tmp / 'asterisk' / 'log').glob('anmeldung*')), [])
+                with mock.patch.object(self.a, 'ANMELDUNG_TEIL', 100):
+                    self.a.anmeldung_begrenzen()
+                anmelden('zweiter')
+                self.assertNotIn(b'\0', datei.read_bytes(), 'kein Loch nach dem Kürzen')
+                self.assertNotIn(b'erster', datei.read_bytes())
+                vorher = len(self.a.anmeldung_dateien())
+                self.a.pflege()
+                anmelden('dritter')
+                self.assertNotIn(b'zweiter', datei.read_bytes())
+                self.assertGreater(len(self.a.anmeldung_dateien()), vorher - 1)
+                self.assertIn(b'zweiter', b''.join(x.read_bytes() for x in self.a.anmeldung_dateien()))
+            finally:
+                p.terminate()
+                p.wait(30)
 
     def test_pflege_wartende_anrufe(self):
         """Steht die Umwandlung tagelang, geht keine Aufnahme vor der Bearbeitung verloren; Erledigtes und Gelöschtes bleibt nicht ewig liegen."""

@@ -43,6 +43,7 @@ AUFBEWAHREN = 2 * 366 * 86400
 WS_GRUND = 'Praxisherz'
 WS_TELEFON = re.compile(r'PJSIP/(\d{2,8})')
 WS_PRUEFEN = 300
+PROTOKOLL_PRUEFEN = 5
 
 
 def ab_datei() -> Path:
@@ -828,6 +829,17 @@ def lesen(sock: socket.socket):
         yield msg
 
 
+def anmeldungen_begrenzen() -> None:
+    """Protokoll der Anmeldungen liegt im Arbeitsspeicher: Dieser Dienst hält seine Obergrenze ein (lib/anlage.py, anmeldung_begrenzen)."""
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import anlage
+    try:
+        anlage.anmeldung_begrenzen()
+    except OSError as e:
+        print(f'telefon-ereignisse: Protokoll der Anmeldungen: {type(e).__name__}', file=sys.stderr, flush=True)
+
+
 def anlage_stand() -> tuple:
     try:
         s = (DATA / 'anlage.json').stat()
@@ -846,7 +858,7 @@ def lauf() -> None:
     hinweise = Anrufhinweise(anruf_ordner())
     liste = Anruferliste()
     rueckrufe = Rueckrufe()
-    zuletzt = geprueft = gefragt = 0
+    zuletzt = geprueft = gefragt = begrenzt = 0
     ab = ab_lesen()
     angemeldet = False
     wechsel, stand = Platzwechsel(), None
@@ -896,6 +908,9 @@ def lauf() -> None:
         if angemeldet and ab and time.time() - geprueft > WS_PRUEFEN:
             sock.sendall(b'Action: QueueStatus\r\n\r\n')
             geprueft = time.time()
+        if time.time() - begrenzt > PROTOKOLL_PRUEFEN:
+            anmeldungen_begrenzen()
+            begrenzt = time.time()
         if time.time() - zuletzt > 3600:
             aufraeumen(con)
             con.commit()

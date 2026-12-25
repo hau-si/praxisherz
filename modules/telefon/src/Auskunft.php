@@ -36,12 +36,13 @@ final class Auskunft {
         $modelle = $l['an'] ? array_unique(array_filter([Ki::modellWirksam($k, $l['anbieter'], $l['modell'], 'gespraech'), Ki::modellWirksam($k, $l['anbieter_ton'], $l['modell_ton'], 'ton')])) : [];
         $ki[] = ['aufgabe' => 'Gespräch mit der KI am Telefon', 'anbieter' => implode(', ', array_unique(array_filter(array_merge($namen, array_values($extern))))), 'modell' => implode(', ', $modelle), 'extern' => $l['an'] ? $extern !== [] : null,
             'an' => $l['an'] && $grund === '', 'grund' => $grund, 'link' => $hier . '?b=ki'];
-        // Werte wie ERLEDIGT_TAGE, TON_TAGE, WAHLPROTOKOLL_TAGE in lib/anlage.py und AUFBEWAHREN in lib/telefon-ereignisse (Test tests/test_auskunft.py)
+        // Werte wie ERLEDIGT_TAGE, TON_TAGE, WAHLPROTOKOLL_TAGE, ANMELDUNG_TAGE in lib/anlage.py und AUFBEWAHREN in lib/telefon-ereignisse (Test tests/test_auskunft.py)
         return (($t = Antworttexte::uebergabe()) !== null ? ['texte' => $t] : []) + ['fristen' => [
             ['was' => 'Erledigte Anliegen und Papierkorb', 'nach' => '7 Tagen', 'link' => ''],
             ['was' => 'Tonaufnahmen der Anliegen', 'nach' => '14 Tagen, wenn erledigt', 'link' => ''],
             ['was' => 'Wahlprotokoll (Rufnummern)', 'nach' => '30 Tagen', 'link' => ''],
             ['was' => 'Statistik der Anrufe', 'nach' => '2 Jahren', 'link' => ''],
+            ['was' => 'Anmeldungen der Telefone an der Anlage (Nebenstelle, Adresse)', 'nach' => '2 Tagen', 'link' => ''],
             ['was' => 'Tagesliste der Anrufer (Rufnummern)', 'nach' => Anrufer::LOESCHEN_AB . ' Uhr am nächsten Praxistag', 'link' => ''],
             ['was' => 'Kurzer Verlauf je Patient (nur Zeit, Art, wer)', 'nach' => ($m = Kurzverlauf::monate()) > 0 ? $m . ' Monaten' : 'nicht gespeichert', 'link' => $hier . '?b=verlauf'],
             ['was' => 'Offene Anliegen, auch Rückrufliste „Hat aufgelegt“', 'nach' => '', 'link' => $hier . '?b=rueckruf']], 'ki' => $ki, 'mails' => []];
