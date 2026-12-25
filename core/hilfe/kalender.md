@@ -1,0 +1,158 @@
+---
+titel: Kalender: Termine vergeben
+kurz: Akutzeiten eintragen, Termine vergeben, online buchen lassen, absagen, wenn der Arzt ausfällt, und an Termine erinnern.
+gruppe: Im Praxisalltag
+reihe: 50
+suche: kalender termin termine vergeben akuttermin akutzeiten akutsprechstunde terminzeiten eintragen einschieben online buchen online-buchung homepage terminlink patient wählt selbst arzt fällt aus krank absagen telefonliste terminerinnerung erinnern sms t2med sperren
+programm: /kalender/
+symbol: kalender
+stand: 25.12.2026
+---
+Jeder Abschnitt ist eine Aufgabe mit wenigen Schritten. Lesen Sie nur, was Sie gerade brauchen. Zuerst kommen die Akutzeiten: Ohne sie gibt es nichts zu vergeben.
+
+Den Kalender öffnen Sie links mit [[Kalender]]. Steht er dort nicht, installiert ihn der Admin unter **Einrichtung → Module**. Oben rechts wechseln Sie zwischen [[Tag]], [[Woche]] und [[Einstellungen]]. Auf schmalen Bildschirmen steht für „Einstellungen“ nur ein Zahnrad. Fehlt es ganz, haben Sie dafür kein Recht. Das vergibt der Admin.
+
+> Achtung: Praxisherz und T2med kennen die Termine des anderen nicht. Sperren Sie die Zeiten, die Sie hier eintragen, auch in T2med. Sonst gibt es Termine doppelt.
+
+**Ausgeschaltet, bis Sie es einschalten:** Online-Buchung, Terminlink und Terminerinnerung.
+
+## Akutzeiten eintragen {#akutzeiten}
+Das machen Sie einmal. Danach zeigt der Kalender von selbst die freien Zeiten.
+
+#### Terminzeiten öffnen
+Klicken Sie auf [[Einstellungen]] und links auf [[Terminzeiten]]. Beim ersten Mal führt auch der Knopf [[Terminzeiten eintragen]] dorthin. „Akuttermin“ ist schon ausgewählt.
+
+#### Uhrzeiten eintragen
+Schreiben Sie zu jedem Wochentag die Uhrzeit, zum Beispiel `10-11`. Zwei Zeiten an einem Tag trennen Sie mit einem Komma: `10-11, 15-16:30`. Ein leeres Feld heißt: an diesem Tag keine Termine. Darunter lesen Sie, wie viele Termine es in der Woche werden.
+
+![Terminzeiten je Wochentag mit dem Knopf „Zeiten speichern“](kalender-zeiten.png "Beispiel: Mo, Di, Do und Fr von 10 bis 11 Uhr, Mi von 8 bis 9 Uhr")
+
+#### Speichern
+Klicken Sie auf [[Zeiten speichern]].
+
+#### In T2med sperren
+Oben steht jetzt „Bitte in T2med sperren“ mit Ihren Zeiten. Sperren Sie diese in T2med. Klicken Sie danach hier auf [[In T2med gesperrt]].
+
+#### Dauer prüfen
+Ein Akuttermin dauert 5 Minuten. Soll es anders sein, klicken Sie unter „Mehr zu dieser Terminart“ auf [[Name, Dauer und Hinweise]], ändern die Minuten und klicken auf [[Speichern]].
+
+> Danach: Unter [[Tag]] stehen die freien Zeiten. Urlaub, Feiertage und Schließungen aus **Praxis → Öffnungszeiten** gelten von selbst.
+
+> Tipp: Andere Zeiten nur an einem Tag? Wählen Sie den Tag und klicken Sie unter der Tagesliste auf [[Andere Zeiten an diesem Tag]]. Nach dem Urlaub oder am Quartalsanfang immer andere Zeiten? Dafür gibt es bei den Terminzeiten den Knopf [[Andere Zeiten]].
+
+## Termin vergeben {#termin-vergeben}
+
+#### Patienten suchen
+Tippen Sie unter [[Tag]] oben Name, Geburtsdatum oder Patientennummer ein und wählen Sie den Patienten aus. Steht er nicht im Verzeichnis, klicken Sie auf [[Von Hand]].
+
+#### Anlass und SMS prüfen
+Jetzt erscheinen die Anlässe zum Antippen; das ist freiwillig. Darunter steht, an welche Nummer die SMS mit Tag und Uhrzeit geht. Möchte der Patient keine, nehmen Sie den Haken weg.
+
+#### Auf die Zeit klicken
+Der grüne Knopf zeigt immer die nächste freie Zeit, zum Beispiel [[10:10 eintragen]]. Ein Klick darauf, und der Termin ist vergeben. Daneben steht die erste freie Zeit an einem anderen Tag.
+
+![Nächster freier Termin mit Anlässen, SMS und dem Knopf „10:10 eintragen“](kalender-vergeben.png "Ein Klick auf die Zeit vergibt den Termin")
+
+#### Oder eine andere Zeit wählen
+Klicken Sie auf das runde Plus oben rechts („Termin vergeben“). Dort sehen Sie weitere freie Zeiten und können AU, Rezept und eine Notiz angeben. Zum Schluss klicken Sie auf [[Termin vergeben]].
+
+> Danach: Oben steht „Termin vergeben.“ Mit [[Rückgängig]] nehmen Sie ihn einige Sekunden lang zurück; erst danach geht die SMS hinaus. Der Anlass steht nie in der SMS.
+
+> Klappt nicht: Steht dort „Bitte zuerst den Patienten wählen.“, ist oben noch niemand ausgewählt. Nach jedem Termin ist das Feld mit Absicht wieder leer, damit niemand den Termin des vorigen Anrufers bekommt.
+
+## Online-Buchung auf der Homepage einschalten {#online-buchung}
+Patienten buchen dann Akuttermine selbst. Ein Teil der freien Zeiten geht online, der Rest bleibt für Ihr Team. Alle anderen Termine laufen auf der Homepage weiter wie bisher.
+
+Sie brauchen dafür das Modul Homepage, verbunden mit Ihrer WordPress-Seite, und eine SMS-Verbindung unter **Einrichtung → Verbindungen → SMS**. Fehlt etwas davon, steht es unter „Online buchen“.
+
+#### Notfall- und Krisenwörter prüfen
+Klicken Sie auf [[Einstellungen]] und dann auf [[Notfall- und Krisenwörter]]. Tippt ein Patient eines dieser Wörter ein, steht sofort groß die 112 da. Eine Ärztin oder ein Arzt liest die Liste durch und fügt mit [[Ergänzen]] hinzu, was fehlt.
+
+#### Festlegen, was online geht
+Klicken Sie links auf [[Online buchen]]. Wählen Sie, wie weit im Voraus Patienten buchen können und wie viele Zeiten online gehen, zum Beispiel [[jede zweite Zeit]]. Darunter steht gleich, wie viele das sind. Die Zeiten für den nächsten Termintag gehen am Abend vorher ab 18 Uhr online, wenn Sie nichts anderes wählen.
+
+#### Zwei Haken setzen
+Bestätigen Sie, dass die Zeiten in T2med gesperrt sind und dass die Wörter ärztlich geprüft sind. Ihr Name und die Uhrzeit werden dazu gespeichert.
+
+#### Einschalten
+Klicken Sie auf [[Online-Buchung einschalten]].
+
+![Online buchen mit den beiden Haken und dem Knopf „Online-Buchung einschalten“](kalender-online.png "Ohne die beiden Haken lässt sich die Online-Buchung nicht einschalten")
+
+#### Auf der Homepage nachsehen
+Warten Sie eine Minute und öffnen Sie Ihre Homepage. Im Fenster der Online-Anfrage steht jetzt „Ich bin akut krank“. In Praxisherz sehen Sie unter Homepage → Einstellungen → Online-Anfrage bei „Termine online“, ob es läuft.
+
+> Danach: Online gebuchte Termine tragen in der Tagesliste die Marke „online“. Der Patient bekommt eine SMS mit einem Link zum Absagen. Passt etwas nicht, zum Beispiel ein unbekannter Name, steht es unter [[Tag]] bei „Bitte klären“.
+
+> Tipp: Wird es zu viel, klicken Sie auf der Tagesseite auf [[Anhalten]]. Dann bucht niemand mehr online. Gebuchte Termine bleiben.
+
+> Achtung: Die Online-Buchung ist nur für akute Beschwerden und kein Notfallkontakt. Ergänzen Sie vor dem Einschalten die Datenschutzerklärung Ihrer Homepage.
+
+## Patient wählt selbst: Terminlink schicken {#terminlink}
+Sie schicken eine SMS mit einem Link, und der Patient sucht sich zu Hause eine Zeit aus. Das geht bei allen Terminarten außer dem Akuttermin, zum Beispiel bei der Blutabnahme. Auch dafür brauchen Sie das Modul Homepage und SMS.
+
+#### Einmal einschalten
+Klicken Sie auf [[Einstellungen]], dann auf [[Terminzeiten]] und auf die Terminart. Öffnen Sie weiter unten [[Online buchen und absagen]] und wählen Sie [[Nur mit Terminlink]]. Sind die Zeiten in T2med gesperrt, setzen Sie den Haken und klicken auf [[Speichern]].
+
+#### Patienten und Terminart wählen
+Klicken Sie auf das runde Plus oben rechts, suchen Sie den Patienten und wählen Sie die Terminart. Prüfen Sie die Handynummer.
+
+#### Patient wählt selbst
+Klicken Sie unter „Termin vergeben“ auf [[Patient wählt selbst]]. Bei „Frühestens“ legen Sie fest, ab wann der Termin sein darf.
+
+#### Link schicken
+Lesen Sie den Text der SMS und klicken Sie auf [[Link schicken]].
+
+![Aufgeklappt: „Patient wählt selbst“ mit „Frühestens“, dem Text der SMS und dem Knopf „Link schicken“](kalender-terminlink.png "In der SMS stehen weder Name noch Terminart")
+
+> Danach: Der Link gilt 14 Tage und für einen Termin. Hat der Patient gewählt, steht der Termin im Kalender. Hat er den Link nicht benutzt, steht das unter [[Tag]] bei „Bitte klären“. Dort schicken Sie ihn noch einmal oder vergeben den Termin selbst.
+
+> Tipp: Eilt es, vergeben Sie den Termin besser selbst oder rufen an.
+
+## Arzt fällt aus: absagen und Telefonliste {#arzt-faellt-aus}
+Sie sagen alle Termine eines Zeitraums auf einmal ab. Wer keine Nachricht bekommen kann, steht auf der Telefonliste.
+
+#### „Arzt fällt aus“ öffnen
+Klicken Sie unter [[Tag]] neben den Zahlen des Tages auf [[Arzt fällt aus]].
+
+#### Zeitraum wählen
+Klicken Sie auf [[Heute]], [[Morgen]] oder [[Anderer Zeitraum]]. Sind im Kalender mehrere Personen eingetragen, wählen Sie auch, wer ausfällt.
+
+#### Nachsehen
+Sie lesen, wie viele Termine es sind, wer eine Nachricht bekommt und wen Sie anrufen müssen. Unter [[Termine ansehen]] nehmen Sie den Haken weg, wenn ein Termin bleiben soll. Mit [[Text ändern]] ändern Sie die Nachricht. Bis hierher ist nichts abgesagt.
+
+#### Absagen
+Klicken Sie auf den grünen Knopf, zum Beispiel [[4 Termine absagen]]. Neue Termine gibt es in dieser Zeit dann nicht mehr.
+
+![„Wer fällt wann aus?“ mit dem Zeitraum, der Nachricht und dem Knopf „4 Termine absagen“](kalender-ausfall.png "Vor dem Klick steht da, wer eine SMS bekommt und wen Sie anrufen müssen")
+
+> Danach: Die Nachrichten gehen erst nach etwa 3 Minuten hinaus. So lange nimmt [[Rückgängig]] alles zurück. Der Grund steht nie in der Nachricht.
+
+#### Telefonliste abarbeiten
+Klicken Sie auf [[Telefonliste]] und beim ersten Patienten auf [[Anrufen]] oder [[Ich rufe an]]. Die anderen sehen dann, dass Sie ihn gerade anrufen. Möchte er einen neuen Termin, klicken Sie auf eine der freien Zeiten. Sonst klicken Sie auf [[Erreicht, kein neuer Termin]] oder [[Nicht erreicht]].
+
+![Telefonliste: Patient, freie Zeiten für einen neuen Termin, „Erreicht, kein neuer Termin“ und „Nicht erreicht“](kalender-telefonliste.png "Ein Klick auf eine freie Zeit vergibt gleich den neuen Termin")
+
+#### Wenn sich etwas ändert
+Oben in der Telefonliste stehen [[Früher zurück]] und [[Länger weg]].
+
+> Achtung: Homepage und Telefonansage erfahren davon nichts. Ist die ganze Praxis zu, klicken Sie auf [[Praxis geschlossen eintragen]]. Termine, die nur in T2med stehen, sagen Sie dort ab.
+
+## Terminerinnerung einschalten {#terminerinnerung}
+Praxisherz erinnert Patienten per SMS oder E-Mail an ihren Termin. Das geht nur bei Patienten, die zugestimmt haben und deren Handynummer oder E-Mail-Adresse im Verzeichnis steht. Sie brauchen eine Verbindung für SMS oder E-Mail unter **Einrichtung → Verbindungen**.
+
+#### Haken setzen
+Klicken Sie auf [[Einstellungen]], dann auf [[Erinnerung und SMS]]. Setzen Sie den Haken bei „Patienten automatisch an Termine erinnern“.
+
+#### Zeitpunkt wählen
+Wählen Sie, wann erinnert wird, zum Beispiel [[1 Tag vorher]] ab 10 Uhr, und ob zuerst per SMS oder per E-Mail.
+
+#### Terminarten wählen und speichern
+Setzen Sie Haken bei den Terminarten, an die erinnert werden soll. Beim Akuttermin lohnt es sich meist nicht, weil er zu kurzfristig ist. Klicken Sie auf [[Speichern]].
+
+![Terminerinnerung mit Zeitpunkt, Weg, Terminarten und dem Text der SMS](kalender-erinnerung.png "Darunter steht, wie viele Patienten in den nächsten 7 Tagen erinnert werden")
+
+#### Patienten fragen
+Fragen Sie beim Vergeben, ob Sie erinnern dürfen. Sagt der Patient ja, setzen Sie den Haken [[Darf an Termine erinnert werden (bitte fragen)]]. Fällt es Ihnen erst später ein, klicken Sie am Termin auf die drei Punkte und auf [[Hat Erinnerungen zugestimmt]].
+
+> Danach: In der Tagesliste steht am Termin, wann der Patient erinnert wird oder warum nicht. In der Nachricht steht nie, worum es geht.

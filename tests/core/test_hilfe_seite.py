@@ -30,12 +30,16 @@ class HilfeSeite(unittest.TestCase):
         self.assertEqual(self.html.count('<!--'), len(re.findall(r'<!-- /?wp:[a-z-]+( \{[^>]*\})? -->', self.html)))
 
     def test_links_und_bilder(self):
-        ids = set(re.findall(r' id="([^"]+)"', self.html))
-        for ziel in re.findall(r'href="([^"]+)"', self.html):
-            self.assertTrue(ziel.startswith('https://') or ziel[1:] in ids, ziel)    # nie Seiten des Praxisservers
-        for bild in re.findall(r'src="https://www\.example\.org/b/([^"]+)"', self.html):
-            self.assertTrue((self.ziel / 'bilder' / bild).is_file(), bild)
-        self.assertEqual(len(re.findall('<img ', self.html)), len(list((self.ziel / 'bilder').iterdir())))
+        alle = set()
+        for datei in sorted(self.ziel.glob('*.html')):
+            seite = datei.read_text(encoding='utf-8')
+            ids = set(re.findall(r' id="([^"]+)"', seite))
+            for ziel in re.findall(r'href="([^"]+)"', seite):
+                self.assertTrue(ziel.startswith('https://') or ziel[1:] in ids, f'{datei.name}: {ziel}')    # nie Seiten des Praxisservers
+            bilder = re.findall(r'src="https://www\.example\.org/b/([^"]+)"', seite)
+            self.assertEqual(len(re.findall('<img ', seite)), len(bilder), datei.name)
+            alle.update(bilder)
+        self.assertEqual(alle, {b.name for b in (self.ziel / 'bilder').iterdir()})
 
     def test_text_ohne_auszeichnung(self):
         self.assertIn('Schritt A1: Datei herunterladen', self.text)

@@ -136,6 +136,18 @@ function test_befehle(): void {
     check(count($s) === 15 && str_starts_with($s[3]['titel'], 'Zugriff nur für Praxisherz') && str_starts_with($s[9]['titel'], 'Docker für Whisper') && str_starts_with($s[10]['titel'], 'Whisper starten') && str_starts_with($s[12]['titel'], 'Neustart') && str_starts_with($s[14]['titel'], 'Herunterfahren'), 'Schritte verschoben');
 }
 
+/** Knöpfe, die die Anleitung zum Kalender nennt, heißen im Modul genauso. */
+function test_kalender_knoepfe(): void {
+    $modul = '';
+    foreach (glob(dirname(__DIR__, 2) . '/modules/kalender/src/*.php') as $f) $modul .= file_get_contents($f);
+    preg_match_all('/\[\[([^\]]+)\]\]/u', (string)file_get_contents(dirname(__DIR__, 2) . '/core/hilfe/kalender.md'), $m);
+    check(count(array_unique($m[1])) > 40, 'Knöpfe nicht gefunden');
+    foreach (array_unique($m[1]) as $k) {
+        $wort = trim((string)preg_replace('/^(\d+:\d+|\d+ Termine) /u', '', $k));      // „10:10 eintragen“, „4 Termine absagen“: die Zahl setzt das Programm ein
+        check(str_contains($modul, $wort), "Kalender: Knopf „{$k}“ gibt es nicht mehr");
+    }
+}
+
 function test_empfehlungen(): void {
     $text = (string)file_get_contents(dirname(__DIR__, 2) . '/core/hilfe/ki-server.md');
     foreach (KiSeite::KARTEN as [$karte, $modell, $getestet, $ton]) {
