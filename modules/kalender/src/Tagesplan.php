@@ -8,7 +8,7 @@ final class Tagesplan {
      * zu = Grund, wenn an dem Tag geschlossen ist; gesperrt = geschlossene Stunden; sperre = für neue Termine gesperrt (Tagessperre); ausfall = wer dann ausfällt (Ausfall::amTag); zeiten = Terminzeiten je Terminart, plaene = welche Zeile gilt (Zeitplan::fuer), bleibt = was die Unterbesetzung lässt (Besetzung::bleibt).
      * zeilen: typ „termin“ (alle Felder aus Termine::eins, bei = Name der Person, '' bei nur einer), „frei“ (bei = Namen der Personen, die dort noch frei sind; von = Terminart, die diese Zeit abgibt; draussen = dieselbe Uhrzeit steht auch online; beginn, uhr, arten = Kennungen, die dort beginnen können; mehr = nur mit Rückfrage, luft = weil sie frei bleiben soll, knapp = weil wir unterbesetzt sind, voll = weil die Höchstzahl erreicht ist),
      * „online“ (gerade auf der Homepage angeboten: erst holen; geht = wird schon geholt) oder „sperre“ (eine gesperrte Zeit, zusammengefasst; draussen = Uhrzeiten, die bis
-     * draussen_bis noch online gebucht werden können).
+     * draussen_bis noch online gebucht werden können). „telefon“ = wählt gerade jemand am Telefonmenü (Menue::gehalten), höchstens fünf Minuten.
      * @return array{tag:string, titel:string, zu:string, gesperrt:list<string>, sperre:bool, ausfall:list<array{von:int,bis:int,person:int}>, zeiten:array<string,string>, plaene:array<string,array<string,mixed>>, bleibt:array<string,int>, zeilen:list<array<string,mixed>>, haengt:list<string>, haengt_bis:int, zahlen:array{frei:int,luft:int,online:int,offen:int,da:int,fertig:int,weg:int}}
      */
     public static function tag(\PraxisherzModul $k, string $tag, ?array $paket = null): array {
@@ -41,6 +41,8 @@ final class Tagesplan {
         $wer = $namen ? Ressourcen::jeTermin($tag) : [];
         $termine = array_map(static fn(array $t): array => ['typ' => 'termin', 'bei' => $wer[$t['id']]['name'] ?? ''] + $t, Termine::amTag($k, $tag));
         $online = array_diff_key($online, $frei);
+        $telefon = [];
+        foreach (Menue::gehalten($tag) as $h) if ($h['ende'] > Zeit::jetzt() && !isset($frei[$h['beginn']])) $telefon[$h['beginn']] = ['typ' => 'telefon', 'beginn' => $h['beginn'], 'ende' => $h['ende'], 'uhr' => Zeit::uhrVon($h['beginn']), 'arten' => [$h['terminart']]];
         $sperren = [];
         // Was die Homepage noch nicht zurückgegeben hat, obwohl es hier gesperrt ist: je Sperre, sonst für den ganzen Tag
         $rest = array_filter($draussen, static fn(array $d): bool => !isset($online[$d['beginn']]) && !isset($frei[$d['beginn']]) && $d['bis'] > Zeit::jetzt());
@@ -53,7 +55,7 @@ final class Tagesplan {
             $sperren[] = ['typ' => 'sperre', 'sperre' => $s['id'], 'beginn' => Zeit::punkt($tag, $s['von']) ?? (int)Zeit::punkt($tag, $s['von'] + 60), 'ende' => $ende, 'uhr' => Zeit::uhr($s['von']), 'spanne' => Zeitsperre::spanne($s),
                 'grund' => $s['grund'], 'fuer' => $s['person'] ? Ressourcen::namen([$s['person']])[0] ?? '' : '', 'woche' => $s['woche'], 'wann' => Zeitsperre::wann($s), 'wer' => $s['wer'], 'draussen' => $uhren($darin), 'draussen_bis' => $darin ? max(array_column($darin, 'bis')) : 0];
         }
-        $zeilen = [...$termine, ...array_values($frei), ...array_values($online), ...$sperren];
+        $zeilen = [...$termine, ...array_values($frei), ...array_values($online), ...array_values($telefon), ...$sperren];
         $rang = static fn(array $z): array => [$z['beginn'], ['sperre' => 0, 'termin' => 1][$z['typ']] ?? 2, $z['id'] ?? 0];
         usort($zeilen, static fn(array $a, array $b): int => $rang($a) <=> $rang($b));
         $zahl = static fn(string ...$s): int => count(array_filter($termine, static fn(array $t): bool => in_array($t['stand'], $s, true)));
@@ -81,7 +83,7 @@ final class Tagesplan {
         for ($i = 1, $tag = $nach; $i <= Frei::VORAUS; $i++) {
             $tag = Zeit::plus($tag, 1);
             if (Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = ? AND stand IN ('halten', 'vorgemerkt', 'gebucht', 'da')", [$tag])) return $tag;
-            if (Oeffnung::tag($paket, $tag)['zu'] === '') foreach ($arten as $a) foreach (Frei::tag((string)$a, $tag, $paket)['plaetze'] as $p) if ($p['frei'] || $p['mehr'] || $p['online']) return $tag;
+            if (Oeffnung::tag($paket, $tag)['zu'] === '') foreach ($arten as $a) foreach (Frei::tag((string)$a, $tag, $paket)['plaetze'] as $p) if ($p['frei'] || $p['mehr'] || $p['online'] || $p['grund'] === Frei::TELEFON) return $tag;
         }
         return null;
     }

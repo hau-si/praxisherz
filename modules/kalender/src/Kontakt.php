@@ -75,11 +75,11 @@ final class Kontakt {
     }
 
     /**
-     * Wohin geht die Antwort auf einen Klick hinter dem Link der SMS? Bei einer Online-Buchung immer an die Nummer, die der Patient eingetippt hat: Dort ist für alle alles gleich.
+     * Wohin geht die Antwort auf einen Klick hinter dem Link der SMS? Hat er selbst gebucht (Homepage, Telefonmenü), immer an die Nummer, die er eingetippt oder mit der er angerufen hat: Dort ist für alle alles gleich.
      * Sonst an die Nummer am Termin, ohne sie an die hinterlegte; nie an jemanden, der keine SMS möchte. '' = es geht keine. @param array<string,mixed> $t Termine::eins()
      */
     public static function antwort(array $t): string {
-        if ($t['quelle'] === 'homepage' && $t['handy'] !== '') return $t['handy'];
+        if (Termine::selbstGebucht($t) && $t['handy'] !== '') return $t['handy'];
         if ($t['handy'] !== '') return self::sms($t)['keine'] ? '' : $t['handy'];
         $s = ($e = self::eintrag($t['patient'])) ? self::sms(['handy' => (string)\Praxisherz\Core\Verzeichnis::eigenerKontakt($e)['handy'], 'handy_von' => 'verzeichnis'] + $t) : null;
         return $s && $s['eigen'] && self::vonSelbst($s) ? $s['handy'] : '';

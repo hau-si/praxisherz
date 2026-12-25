@@ -10,8 +10,8 @@ namespace PraxisherzKalender;
 final class OnlineAngebot {
     /** Neue Zeiten kommen gesammelt zur vollen zehnten Minute dazu: Sonst verriete das Angebot, was in der Praxis gerade geschah. */
     private const SAMMELN = 600;
-    /** So viele freie Zeiten behält das Team heute mindestens. */
-    private const TEAM_MIN = 2;
+    /** So viele freie Zeiten behält das Team heute mindestens; vom Telefonmenü an jedem Tag (MenueAngebot). */
+    public const TEAM_MIN = 2;
     private const HOECHSTENS = 200;
     /** Weitere Terminarten: Bis hierhin rechnet auch der Dienst alle paar Sekunden nach; spätere Tage nach jeder Änderung und sonst zur vollen zehnten Minute. */
     private const NAH = 14;
@@ -42,15 +42,25 @@ final class OnlineAngebot {
      * (rechnen) und für die Auskunft ans Team (warum). Was gesperrt ist oder wo jemand ausfällt, kommt hier nicht an: Das sagt schon Frei::tag. $l = lage() dieses Tages
      */
     private static function hindernis(array $a, string $tag, array $p, array $l): string {
+        return self::regel($a, $p, $l['bestaetigt'][$p['quelle']], !self::verteilt($a, $l['raeume'][$p['fenster']], Zeit::minuteVon($p['beginn']), $l['besetzt'])) ?: match (true) {
+            Speicher::zahl('SELECT COUNT(*) FROM online WHERE terminart = ? AND beginn = ? AND bleibt = 1', [$a['kennung'], $p['beginn']]) > 0 => 'geholt',
+            self::freigabe($a, $tag) > Zeit::jetzt() => 'spaeter',
+            default => '',
+        };
+    }
+
+    /**
+     * Was für jeden gilt, der selbst bucht, auf der Homepage und am Telefonmenü (MenueAngebot): Luft und Unterbesetzung bleiben beim Team, nicht zu kurz vorher, in T2med gesperrt.
+     * @param list<array{0:int,1:int}> $bestaetigt Zeiten, für die das jemand bestätigt hat (T2medSperre::amTag) @param bool $team fällt nach dem Anteil der Homepage ans Team
+     */
+    public static function regel(array $a, array $p, array $bestaetigt, bool $team = false): string {
         $m = Zeit::minuteVon($p['beginn']);
         return match (true) {
             $p['knapp'] => 'knapp',
             $p['luft'] => 'luft',
-            !self::verteilt($a, $l['raeume'][$p['fenster']], $m, $l['besetzt']) => 'team',
+            $team => 'team',
             $p['beginn'] - (int)$a['vorlauf_min'] * 60 <= Zeit::jetzt() => 'kurz',
-            !array_filter($l['bestaetigt'][$p['quelle']], static fn(array $f): bool => $m >= $f[0] && $m + (int)$a['dauer'] <= $f[1]) => 'offen',
-            Speicher::zahl('SELECT COUNT(*) FROM online WHERE terminart = ? AND beginn = ? AND bleibt = 1', [$a['kennung'], $p['beginn']]) > 0 => 'geholt',
-            self::freigabe($a, $tag) > Zeit::jetzt() => 'spaeter',
+            !array_filter($bestaetigt, static fn(array $f): bool => $m >= $f[0] && $m + (int)$a['dauer'] <= $f[1]) => 'offen',
             default => '',
         };
     }
@@ -80,6 +90,7 @@ final class OnlineAngebot {
      */
     public static function rechnen(\PraxisherzModul $k, ?array $ist, bool $ganz = true): void {
         $jetzt = Zeit::jetzt();
+        Menue::abgelaufen();
         $paket = Oeffnung::paket($k);
         $an = !Online::halt() && $k->nachrichtenBereit()['sms'];
         $bereit = $an && Online::bereit($ist);
@@ -187,13 +198,17 @@ final class OnlineAngebot {
     }
 
     /**
-     * Ein Tag aus Sicht der Homepage; ändert nichts. bleibt = angebotene Zeiten, die es bleiben (Nummer → buchbar bis), zurueck = Nummern, die heute zu viel sind und dem Team
+     * Ein Tag aus Sicht der Homepage; ändert nichts. Was gerade jemand am Telefonmenü wählt, zählt für alles, was schon draußen ist, wie frei: Sonst nähme jeder Anruf der Homepage dauerhaft Zeiten weg.
+     * Neu hinaus geht nur, was auch jetzt wirklich frei ist. bleibt = angebotene Zeiten, die es bleiben (Nummer → buchbar bis), zurueck = Nummern, die heute zu viel sind und dem Team
      * gehören, steht = Beginne, die schon angeboten sind (nie zweimal dieselbe Uhrzeit, auch wenn zwei Personen frei sind), kandidaten = Zeiten, die hinausdürfen, platz = wie viele noch je Zeitraum, gesamt = wie viele noch an diesem Tag, team = freie Zeiten des Teams, besetzt = Besetzung::bleibt(), bestaetigt = in T2med gesperrte Zeiten, je Terminart, die Zeiten abgibt ('' = die eigenen).
      */
     private static function lage(array $a, string $tag, array $paket, int $dazu = 0): array {
         $jetzt = Zeit::jetzt();
         $art = (string)$a['kennung'];
-        $f = Frei::tag($art, $tag, $paket);
+        $haelt = Menue::gehalten($tag) !== [];
+        $f = Frei::tag($art, $tag, $paket, 0, 0, $haelt);
+        $nun = $haelt ? Frei::tag($art, $tag, $paket) : $f;
+        $frei = array_column(array_filter($nun['plaetze'], static fn(array $p): bool => $p['frei']), null, 'beginn');
         $raeume = array_column($f['fenster'], null, 'id');
         // Was gerade geholt wird, aber noch nicht zurück ist, darf wieder hinaus (kurz angehalten und weiter); was das Team geholt hat, nicht
         $da = array_column(Speicher::zeilen("SELECT * FROM online WHERE terminart = ? AND tag = ? AND stand IN ('angeboten', 'wird_geholt') AND bleibt = 0 ORDER BY beginn", [$art, $tag]), null, 'beginn');
@@ -210,7 +225,7 @@ final class OnlineAngebot {
             $h = self::hindernis($a, $tag, $p, compact('raeume', 'besetzt', 'bestaetigt'));
             $bis = $p['beginn'] - (int)$a['vorlauf_min'] * 60;
             if ($dort && in_array($h, ['', 'offen'], true) && (int)$z['ende'] === $p['ende']) { $bleibt[$p['fenster']][(int)$z['nr']] = $bis; $steht[$p['beginn']] = true; }
-            elseif (!$z && $p['frei'] && $h === '') $kandidaten[] = $p + ['bis' => $bis];
+            elseif (!$z && $h === '' && isset($frei[$p['beginn']])) $kandidaten[] = $frei[$p['beginn']] + ['bis' => $bis];
         }
         // Mehr vergeben als erlaubt (bewusst über die Höchstzahl)? Dann gehen die spätesten Zeiten zurück
         // Auch von der Höchstzahl geht nur der eingestellte Anteil hinaus; wer über seinen Link getauscht hat, zählt nur einmal
@@ -219,6 +234,7 @@ final class OnlineAngebot {
             - Speicher::zahl("SELECT COUNT(*) FROM online o WHERE terminart = ? AND stand = 'gebucht' AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER)
                 AND NOT EXISTS (SELECT 1 FROM online_eingang e JOIN termine t ON t.ersetzt = e.termin JOIN online_eingang n ON n.buchung = t.kennung WHERE e.platz = o.platz)", [$art, (int)Zeit::punkt($tag, $r['von']), (int)Zeit::punkt($tag, $r['bis'])])));
         foreach ($bleibt as $x => $liste) $platz[$x] -= count($bleibt[$x] = array_slice($liste, 0, $platz[$x], true));
+        if ($haelt) foreach ($nun['fenster'] as $r) if ($r['rest'] !== null) $platz[$r['id']] = min($platz[$r['id']], max(0, $r['rest']));
         $bleibt = array_replace(...($bleibt ? array_values($bleibt) : [[]]));
         // Dasselbe am Tag und in der Woche, über alle Zeiträume; die frühesten Zeiten bleiben
         $grenze = Obergrenze::online($a, $tag, count($bleibt), $dazu);
@@ -227,6 +243,7 @@ final class OnlineAngebot {
         $heute = $tag === Zeit::heute();
         $kommt = $heute ? Speicher::zahl("SELECT COUNT(*) FROM online WHERE terminart = ? AND tag = ? AND stand = 'wird_geholt' AND bleibt = 1 AND ende > ?", [$art, $tag, $jetzt]) : 0;
         while ($heute && $bleibt && $team + $kommt < self::TEAM_MIN) { $zurueck[] = $nr = array_key_last($bleibt); unset($bleibt[$nr]); $kommt++; }
+        $team = count(array_filter($frei, static fn(array $p): bool => $p['ende'] > $jetzt));       // für neue Zeiten zählt, was dem Team wirklich bleibt
         return compact('raeume', 'bleibt', 'zurueck', 'steht', 'kandidaten', 'team', 'platz', 'gesamt', 'heute', 'besetzt', 'bestaetigt');
     }
 

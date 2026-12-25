@@ -16,16 +16,18 @@ final class Frei {
     public const VOLL = 'Höchstzahl erreicht';
     public const LUFT = 'Luft';
     public const KNAPP = 'Unterbesetzt';
+    /** Zeit, die gerade jemand am Telefonmenü wählt (Menue); höchstens fünf Minuten. */
+    public const TELEFON = 'wird gerade am Telefon vergeben';
     /** So viele Tage voraus sucht das Team höchstens nach einer freien Zeit. */
     public const VORAUS = 92;
 
     /**
-     * Alle Zeiten einer Terminart an einem Tag, jeder Beginn einmal. $ohne = Termin, dessen Kästchen als frei gelten (beim Verlegen der eigene); $person = nur bei ihr (0 = egal).
+     * Alle Zeiten einer Terminart an einem Tag, jeder Beginn einmal. $ohne = Termin, dessen Kästchen als frei gelten (beim Verlegen der eigene); $person = nur bei ihr (0 = egal). $ohneMenue = als hielte das Telefonmenü gerade nichts (nur für das Angebot der Homepage).
      * da = Personen, die dort Termine haben könnten, bei = wo davon noch frei ist (nur, wenn es mehrere sind); offen = nur Vergebenes oder Angebotenes steht im Weg; geliehen, quelle = Name und Kennung der Terminart, die diese Zeit abgibt.
      * @param array<string,mixed> $paket Oeffnung::paket()
      * @return array{art:string, tag:string, dauer:int, zu:string, plan:array{plan:int,regel:string,text:string}, bleibt:int, fenster:list<array{id:int,von:int,bis:int,hoechstens:int,rest:?int,geliehen:string}>, plaetze:list<array{beginn:int,ende:int,uhr:string,frei:bool,grund:string,mehr:bool,online:bool,offen:bool,luft:bool,knapp:bool,sperre:int,voll:string,fenster:int,ressourcen:list<array{0:int,1:int}>,da:list<int>,bei:list<int>,geliehen:string,quelle:string}>}
      */
-    public static function tag(string $kennung, string $tag, array $paket, int $ohne = 0, int $person = 0): array {
+    public static function tag(string $kennung, string $tag, array $paket, int $ohne = 0, int $person = 0, bool $ohneMenue = false): array {
         $art = Terminarten::eine($kennung);
         $o = ['art' => $kennung, 'tag' => $tag, 'dauer' => (int)($art['dauer'] ?? 0), 'zu' => '', 'plan' => ['plan' => 0, 'regel' => 'normal', 'text' => ''], 'bleibt' => 100, 'fenster' => [], 'plaetze' => []];
         if (!$art || !(int)$art['aktiv']) return ['zu' => 'Terminart ausgeschaltet'] + $o;
@@ -39,6 +41,10 @@ final class Frei {
         $lage = Oeffnung::tag($paket, $tag);
         $o['zu'] = $lage['zu'];
         $belegt = self::belegt($tag, $ohne);
+        // Was das Telefonmenü gerade hält: Die Zeit ist belegt, der Grund aber ein anderer
+        $menue = Menue::gehalten($tag);
+        $ohneTelefon = $menue ? array_diff_key($belegt, array_flip(array_merge(...array_column($menue, 'kaestchen')))) : $belegt;
+        if ($ohneMenue) $belegt = $ohneTelefon;
         $fest = array_diff($belegt, ['homepage', 'wird_geholt']);                 // was auch ohne die Homepage belegt wäre
         $bedarf = self::bedarf($kennung);
         $leute = array_column($bedarf[1] ?? [], 0);
@@ -47,7 +53,7 @@ final class Frei {
         $dauer = $o['dauer'];
         $sperre = Tagessperre::gilt($tag) ? Tagessperre::GRUND : '';
         $sperren = $sperre === '' ? Zeitsperre::amTag($tag) : [];
-        $grenze = Obergrenze::rest($kennung, $tag, $ohne)['text'];
+        $grenze = Obergrenze::rest($kennung, $tag, $ohne, $ohneMenue)['text'];
         $je = [];
         foreach ($fenster as $f) {
             $wer = $f['ressource'] ? array_values(array_intersect($leute, [$f['ressource']])) : (isset($f['nur']) ? array_values(array_intersect($leute, $f['nur'])) : $leute);
@@ -55,9 +61,10 @@ final class Frei {
             if ($leute && !$wer) continue;                               // Zeiten einer Person, die gerade nicht eingeteilt oder nicht gewünscht ist
             $raum = [$tag, $kennung, (int)Zeit::punkt($tag, (int)$f['von']), (int)Zeit::punkt($tag, (int)$f['bis'])];
             // Gezählt werden die Nummern und die Termine selbst: Wer vor der Höchstzahl oder darüber hinaus vergeben wurde, hat keine Nummer
-            // Was gerade online angeboten ist, zählt mit
-            $da = $f['hoechstens'] === null ? 0 : max(Speicher::zahl('SELECT COUNT(*) FROM kontingent WHERE fenster = ? AND tag = ? AND terminart = ? AND (termin IS NULL OR termin <> CAST(? AS INTEGER))', [$f['id'], $tag, $kennung, $ohne]),
-                Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND tag = ? AND terminart = ? AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER)", $raum)
+            // Was gerade online angeboten ist oder am Telefon gewählt wird, zählt mit
+            $haelt = array_filter($menue, static fn(array $z): bool => $z['terminart'] === $kennung && $z['beginn'] >= $raum[2] && $z['beginn'] < $raum[3]);
+            $da = $f['hoechstens'] === null ? 0 : max(Speicher::zahl('SELECT COUNT(*) FROM kontingent WHERE fenster = ? AND tag = ? AND terminart = ? AND (termin IS NULL OR termin <> CAST(? AS INTEGER))', [$f['id'], $tag, $kennung, $ohne]) - ($ohneMenue ? count(array_filter($haelt, static fn(array $z): bool => $z['kontingent'] > 0)) : 0),
+                ($ohneMenue ? 0 : count($haelt)) + Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND tag = ? AND terminart = ? AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER)", $raum)
                 + Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = ? AND terminart = ? AND eingeschoben = 0 AND stand NOT IN ('abgesagt', 'verlegt') AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER) AND id <> CAST(? AS INTEGER)",
                     [...$raum, $ohne]));
             $o['fenster'][] = ['id' => (int)$f['id'], 'von' => (int)$f['von'], 'bis' => (int)$f['bis'], 'hoechstens' => (int)$f['hoechstens'], 'rest' => $f['hoechstens'] === null ? null : (int)$f['hoechstens'] - $da, 'geliehen' => $f['geliehen'] ?? ''];
@@ -86,7 +93,7 @@ final class Frei {
                 $knapp = Besetzung::gestrichen($art, $bleibt, (int)$f['von'], $m);
                 // Was die abgebende Terminart frei halten will, bleibt auch für andere frei
                 foreach ($f['frei_halten'] ?? [] as [$von, $bis, $was]) if ($m < $bis && $m + $dauer > $von) { if ($was === self::LUFT) $luft = true; else $knapp = true; }
-                $grund = Oeffnung::grund($lage, $m, $m + $dauer) ?: ($leute && !$anwesend ? Ressourcen::nichtDa($wer) : ($wo === null && !$online ? 'belegt' : ($ende <= $jetzt ? 'vorbei' : ($aus ? Tagessperre::GRUND : $sperre))));
+                $grund = Oeffnung::grund($lage, $m, $m + $dauer) ?: ($leute && !$anwesend ? Ressourcen::nichtDa($wer) : ($wo === null && !$online ? ($menue && self::ressourcen($dafuer, $ohneTelefon, $beginn, $ende, $art) !== null ? self::TELEFON : 'belegt') : ($ende <= $jetzt ? 'vorbei' : ($aus ? Tagessperre::GRUND : $sperre))));
                 $gesperrt = $grund === '' && $zeitsperre ? $zeitsperre['id'] : 0;
                 $grund = $grund ?: ($gesperrt ? Zeitsperre::text($zeitsperre) : '');
                 $offen = $grund === '';

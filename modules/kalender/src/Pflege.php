@@ -31,6 +31,7 @@ final class Pflege {
             $grenze = [Zeit::plus(Zeit::heute(), -self::tage()), Zeit::plus(Zeit::heute(), -self::TAGE)];
             Ausfall::loeschen($alt, $grenze);
             Anliegen::loeschen($alt, $grenze);
+            Menue::loeschen($alt, $grenze);
             foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'erinnerungen' => 'termin', 'warteliste' => 'angebot'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
             $n = Speicher::tun("DELETE FROM termine WHERE id IN ($alt)", $grenze);
             Online::loeschen();
@@ -49,9 +50,12 @@ final class Pflege {
         Kalendertage::merken(Oeffnung::paket($k));
         Zeitplaene::aufraeumen($k);
         Terminzeiten::schreiben($k);
+        MenuePatient::runde($k);                                                                      // falls der Dienst nicht läuft
+        MenueAuftrag::reste();
         $n = self::loeschen();
         Anliegen::abgleichen($k);
         Online::anstossen($k);
+        Menue::anstossen($k);
         return $n;
     }
 }

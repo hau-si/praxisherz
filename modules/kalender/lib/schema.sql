@@ -1,7 +1,7 @@
 -- Datenbank des Moduls Kalender, Fassung 1 (kalender.db). Grundsatz: Jeder Termin belegt je Person, Raum oder Gerät die 5-Minuten-Kästchen seiner Zeit
 -- (Tabelle zellen, Nummer = Weltzeit durch 300). Der Schlüssel (ressource, spur, zelle) ist einmalig: Zwei Termine auf derselben Zeit lehnt die Datenbank ab.
 -- Was danach dazukam, steht in Speicher::umstellen und den Klassen Umstellung…. Von den hier vorbereiteten Tabellen sind inzwischen in Gebrauch: zaehler (ab Fassung 6), folgearten, verbund und
--- verbund_schritte (ab Fassung 8, „Mehrere Termine“). serien, warteliste, grenzen, rueckfragen und sperren sind für spätere Stufen vorgesehen und bleiben leer.
+-- verbund_schritte (ab Fassung 8, „Mehrere Termine“), terminarten.telefon (ab Fassung 10, Telefonmenü). serien, warteliste, grenzen, rueckfragen und sperren sind für spätere Stufen vorgesehen und bleiben leer.
 CREATE TABLE terminarten(
   kennung TEXT PRIMARY KEY, name TEXT NOT NULL, farbe INT, symbol TEXT, pos INT, aktiv INT NOT NULL DEFAULT 0,
   dauer INT NOT NULL CHECK(dauer % 5 = 0 AND dauer BETWEEN 5 AND 240), puffer_vor INT DEFAULT 0 CHECK(puffer_vor % 5 = 0), puffer_nach INT DEFAULT 0 CHECK(puffer_nach % 5 = 0),
@@ -38,7 +38,7 @@ CREATE TABLE termin_anliegen(termin INT NOT NULL REFERENCES termine(id), anliege
 CREATE TABLE zellen(ressource INT NOT NULL, spur INT NOT NULL, zelle INT NOT NULL, art TEXT NOT NULL CHECK(art IN ('termin','puffer','homepage','wird_geholt','gesperrt')),
   termin INT REFERENCES termine(id), PRIMARY KEY(ressource, spur, zelle)) WITHOUT ROWID;
 CREATE TABLE kontingent(fenster INT NOT NULL, tag TEXT NOT NULL, terminart TEXT NOT NULL, nr INT NOT NULL CHECK(nr >= 1), termin INT REFERENCES termine(id),
-  PRIMARY KEY(fenster, tag, terminart, nr), FOREIGN KEY(fenster, terminart) REFERENCES fenster_arten(fenster, terminart)) WITHOUT ROWID;   -- termin leer = an die Homepage gegeben
+  PRIMARY KEY(fenster, tag, terminart, nr), FOREIGN KEY(fenster, terminart) REFERENCES fenster_arten(fenster, terminart)) WITHOUT ROWID;   -- termin leer = an die Homepage gegeben oder am Telefonmenü gehalten
 CREATE TRIGGER kontingent_voll BEFORE INSERT ON kontingent WHEN NEW.nr > (SELECT hoechstens FROM fenster_arten WHERE fenster = NEW.fenster AND terminart = NEW.terminart)
   BEGIN SELECT RAISE(ABORT, 'Höchstzahl erreicht'); END;
 CREATE TABLE warteliste(id INTEGER PRIMARY KEY, person INT, terminart TEXT, daten TEXT, von TEXT, bis TEXT, zeiten TEXT, stand TEXT, angebot INT REFERENCES termine(id), angebot_bis INT);   -- angebot = gehaltener Termin

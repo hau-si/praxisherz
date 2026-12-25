@@ -15,7 +15,7 @@ final class Anliegen {
     public const SEITE = 7200;
     public const VORGANG = '/^[A-Za-z0-9_-]{1,80}$/D';
     private const LEBT = "('halten', 'vorgemerkt', 'gebucht', 'da')";
-    private const SCHRITTE = "('vergeben', 'eingeschoben', 'verlegt', 'verlegen zurückgenommen', 'abgesagt', 'per Link abgesagt', 'auf Wunsch abgesagt', 'allen abgesagt', 'zurückgenommen', 'zurückgeholt', 'online gebucht')";
+    private const SCHRITTE = "('vergeben', 'eingeschoben', 'verlegt', 'verlegen zurückgenommen', 'abgesagt', 'per Link abgesagt', 'auf Wunsch abgesagt', 'allen abgesagt', 'zurückgenommen', 'zurückgeholt', 'online gebucht', 'am Telefon gebucht')";
     private const ABGELAUFEN = 'Das hat zu lange gedauert. Es wurde nichts vergeben. Bitte noch einmal klicken.';
 
     public static function ordnerDa(): bool { return @is_dir(self::$austausch) && !is_link(self::$austausch); }
@@ -217,13 +217,14 @@ final class Anliegen {
     private static function zeilen(string $wo = '', array $w = []): array {
         $letzter = static fn(string $feld): string => "(SELECT $feld FROM verlauf WHERE termin = t.id AND was IN " . self::SCHRITTE . ' ORDER BY id DESC LIMIT 1)';
         $o = [];
-        foreach (Speicher::zeilen('SELECT v.vorgang, v.termin, v.fuer, v.fassung, v.gemeldet, t.beginn, t.stand, t.ersetzt, ' . $letzter('was') . ' AS was, ' . $letzter('wer') . ' AS wer, ' . $letzter('zeit') . ' AS zeit,
+        foreach (Speicher::zeilen('SELECT v.vorgang, v.termin, v.fuer, v.fassung, v.gemeldet, t.beginn, t.stand, t.ersetzt, t.menue, ' . $letzter('was') . ' AS was, ' . $letzter('wer') . ' AS wer, ' . $letzter('zeit') . ' AS zeit,
             ' . "(SELECT CASE WHEN n.art = 'absage' AND t.stand <> 'abgesagt' THEN 'keine' ELSE n.stand END FROM nachrichten n WHERE n.termin = t.id AND n.art <> 'verzug' AND n.stand <> 'zurueck' ORDER BY n.id DESC LIMIT 1) AS sms" . '
             FROM vorgaenge v JOIN termine t ON t.id = v.termin ' . $wo, $w) as $z) {
             $stand = $z['stand'] === 'abgesagt' ? ($z['was'] === 'zurückgenommen' ? 'zurueck' : 'abgesagt') : ($z['ersetzt'] !== null ? 'verlegt' : 'gebucht');
             $o[] = ['vorgang' => (string)$z['vorgang'], 'termin' => (int)$z['termin'], 'beginn' => (int)$z['beginn'], 'stand' => $stand, 'sms' => in_array($z['sms'], ['wartet', 'gesendet', 'fehler'], true) ? $z['sms'] : 'keine',
                 'wer' => (string)$z['wer'], 'zeit' => (int)$z['zeit'], 'fuer' => (string)$z['fuer'], 'fassung' => (int)$z['fassung'], 'gemeldet' => (string)$z['gemeldet']]
-                + (in_array($stand, ['abgesagt', 'zurueck'], true) && Ausfall::still((int)$z['termin']) ? ['still' => true] : []);      // Arzt fällt aus: Darum kümmert sich die Telefonliste, das Anliegen bleibt zu
+                + (in_array($stand, ['abgesagt', 'zurueck'], true) && Ausfall::still((int)$z['termin']) ? ['still' => true] : [])      // Arzt fällt aus: Darum kümmert sich die Telefonliste, das Anliegen bleibt zu
+                + ((int)$z['menue'] ? ['menue' => true] : []);                                       // nur dann: Sonst änderten sich die Standdateien aller Termine
         }
         return $o;
     }

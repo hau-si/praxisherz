@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Hinweise, Karte, Mehrere, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Telefonliste, Termine, Terminlink, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
+use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Hinweise, Karte, Mehrere, Menue, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Telefonliste, Termine, Terminlink, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -44,6 +44,7 @@ try {
     $wer = $k->name() !== '' ? $k->name() : $k->benutzer();
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
+    try { Menue::abgelaufen(); } catch (Throwable) { }                                               // steht der Dienst, wird die Zeit trotzdem frei
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
     if ($rel === '/hinweise') {

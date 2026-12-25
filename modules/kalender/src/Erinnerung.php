@@ -113,8 +113,8 @@ final class Erinnerung {
         if ((!$bereit['sms'] && !$bereit['mail']) || \PraxisherzPatienten::verzeichnis() === null) return null;
         // Steht er unter „Termine klären“ (geschlossen, andere Zeiten an dem Tag, Arzt nicht da)? Eine Erinnerung schickte den Patienten vielleicht vor verschlossene Türen
         if (isset($t['id']) && ($frage = Termine::offeneFrage($k, (int)$t['id'])) !== '') return $nein($frage === 'zu' ? self::ZU : self::KLAEREN);
-        // Online gebucht und nicht bestätigt: Wer das ist, steht nicht fest
-        if ($t['quelle'] === 'homepage' && empty($t['sicher']) && $t['handy_von'] === 'patient') return $nein(self::UNSICHER);
+        // Selbst gebucht und nicht bestätigt: Wer das ist, steht nicht fest
+        if (Termine::selbstGebucht($t) && empty($t['sicher']) && $t['handy_von'] === 'patient') return $nein(self::UNSICHER);
         $e = Kontakt::eintrag($t['patient']);
         if (!$e) return $nein(self::OHNE);
         $ja = (string)($e['einw_erinnerung'] ?? '');

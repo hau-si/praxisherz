@@ -50,7 +50,7 @@ final class AnrufAnsicht extends Ansicht {
     }
 
     /** Ruft die Praxis eine Nummer an, die nur aus der Online-Buchung stammt? */
-    public static function fremd(array $t): bool { return Anruf::istAnruf($t) && $t['quelle'] === 'homepage' && $t['rueckruf'] === '' && $t['handy_von'] === 'patient'; }
+    public static function fremd(array $t): bool { return Anruf::istAnruf($t) && Termine::selbstGebucht($t) && $t['rueckruf'] === '' && $t['handy_von'] === 'patient'; }
 
     /** „1 × nicht erreicht, zuletzt 10:24“ */
     public static function marke(array $t): string {

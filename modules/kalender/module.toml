@@ -12,7 +12,7 @@ description = "Termine der Praxis: Akuttermine und andere Terminarten vergeben, 
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "cups-client"]
 user = "ph-kalender"
 data = "/var/lib/praxisherz/kalender"
-services = ["praxisherz-kalender-pflege.service", "praxisherz-kalender-pflege.timer", "praxisherz-kalender-online.service", "praxisherz-kalender-online.path", "praxisherz-kalender-erinnern.service", "praxisherz-kalender-erinnern.timer", "praxisherz-kalender-absagen.service", "praxisherz-kalender-absagen.timer"]
+services = ["praxisherz-kalender-pflege.service", "praxisherz-kalender-pflege.timer", "praxisherz-kalender-online.service", "praxisherz-kalender-online.path", "praxisherz-kalender-menue.service", "praxisherz-kalender-menue.timer", "praxisherz-kalender-erinnern.service", "praxisherz-kalender-erinnern.timer", "praxisherz-kalender-absagen.service", "praxisherz-kalender-absagen.timer"]
 
 [web]
 path = "/kalender"
@@ -68,7 +68,7 @@ required = false
 # Termin am Anliegen: Das Telefon gibt Patient, Anlass und Nummer verschlüsselt herüber, zurück geht nur der Stand (Uhrzeit, vergeben/verlegt/abgesagt, SMS).
 [[exchange]]
 module = "telefon"
-purpose = "Termin am Anliegen vergeben und seinen Stand dort zeigen"
+purpose = "Termin am Anliegen vergeben, Stand dort zeigen; Akuttermine im Telefonmenü vergeben (Rufnummer verschlüsselt)"
 
 # Akuttermine online: soll.json hinaus (freie Zeiten, ohne Patienten), ist.json und versiegelte Buchungen herein.
 [[exchange]]
