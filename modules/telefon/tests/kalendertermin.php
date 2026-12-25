@@ -301,5 +301,5 @@ $o = $senden('vorgang-termin', $m, ['fassung' => $f[1], 'stimmt' => $stimmt[1], 
 $auftrag = glob("$dir/nachrichten/*.json");
 check(count($auftrag) === 1, 'eine Nachricht: ' . strip_tags(implode(' ', preg_match_all('#<p class="error[^>]*>.*?</p>#s', $o, $x) ? $x[0] : [])));
 $job = json_decode((string)file_get_contents($auftrag[0]), true);
-check(Vorgaenge::ort($m) === 'erledigt' && str_contains(json_encode($job, JSON_UNESCAPED_UNICODE), '10:20 Uhr') && !str_contains(json_encode($job), '2030'), 'E-Mail mit der Zeit aus dem Kalender, nicht aus dem Formular');
+check(Vorgaenge::ort($m) === 'erledigt' && str_contains(json_encode($job, JSON_UNESCAPED_UNICODE), '10:20 Uhr') && !preg_match('/2030-01-01|01\.01\.|03:00/', (string)json_encode($job)), 'E-Mail mit der Zeit aus dem Kalender, nicht aus dem Formular');
 echo "Telefon: Termin am Anliegen bestanden\n";

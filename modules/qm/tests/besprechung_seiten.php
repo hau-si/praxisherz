@@ -93,7 +93,8 @@ $o = $seite("/qm/besprechung?b=$b&vorfuehren=1");
 check(str_contains($o, 'bs-vor') && str_contains($o, 'data-bs-weiter') && !str_contains($o, 'class="start-tools'), 'Vorführen ohne Knopfleiste');
 file_put_contents("$dir/personal/abwesend.json", json_encode(['format' => 1, 'von' => $heute, 'bis' => $heute, 'tage' => [$heute => ['ben']]]));
 $o = $seite('/qm/besprechung');
-check(str_contains($o, 'Ben Beispiel · abwesend') && !str_contains($o, 'krank'), 'abwesend laut Personal, ohne Grund');
+$inhalt = strstr($o, '<main') ?: '';          // ohne Seitenleiste: Deren Suchwörter nennen „krank“ (Hilfe zum Kalender)
+check(str_contains($inhalt, 'Ben Beispiel · abwesend') && !str_contains($inhalt, 'krank'), 'abwesend laut Personal, ohne Grund');
 check(str_contains($seite("/qm/besprechung/druck?b=$b", 'ben', 'lesen'), 'Teambesprechung: Themen') && str_contains($seite("/qm/besprechung/druck?b=$b", 'ben', ''), '#CODE=403'), 'Themen zum Ausdrucken');
 
 // ---- Abschluss, Rückgängig, Lesemappe ---------------------------------------------------------------------------------------------
