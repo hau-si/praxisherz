@@ -28,6 +28,8 @@ $austausch = (string)getenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_TELEFON');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzPersonal\Urlaub::$austauschTelefon = $austausch;
 $austausch = (string)getenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_QM');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzPersonal\Urlaub::$austauschQm = $austausch;
+$austausch = (string)getenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_KALENDER');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzPersonal\Besetzungsplan::$ordner = $austausch;
 // Nur für Tests und die Vorschau: Ordner für den Praxiskalender der Basis an anderer Stelle.
 $austausch = (string)getenv('PRAXISHERZ_PERSONAL_KALENDER');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzPersonal\Kalender::$ordner = $austausch;

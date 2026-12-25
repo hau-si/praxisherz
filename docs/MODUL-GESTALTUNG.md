@@ -178,11 +178,12 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Texte und Vorlagen | `bearbeiten` | `texte`, `antworten`, `vorlage` |
 | Fax | `fax` | `fax` |
 | Eingänge und Anfragen | `eingang` | `eingang`, `eingänge`, `anfrage` |
-| Schutz und Sicherheit | `schloss` | `schutz`, `sicherheit`, `sperren` |
+| Schutz und Sicherheit | `schloss` | `schutz`, `sicherheit`, `sperren`, `gesperrt` |
 | Zeitmodelle | `wartet` | `zeitmodell` |
 | Zeiten, Zeiterfassung, Zeitfenster, Verzug | `uhr` | `zeiterfassung`, `zeitfenster`, `öffnungszeit`, `liegen zurück`, `^zeiten ` |
 | Benachrichtigung und Erinnerung | `glocke` | `erinner`, `vormerk`, `benachrichtig`, `^töne ` |
 | Urlaub | `reise` | `urlaub` |
+| Verpasste Termine | `flagge` | `verpasst` |
 | Dienstplan, Wochenplan, Termine | `kalender` | `plan `, `termin` |
 | Anlässe für Termine | `liste` | `anlässe` |
 | TIRADS-Rechner | `sono-schilddruese` | `tirads` |

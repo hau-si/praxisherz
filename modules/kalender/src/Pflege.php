@@ -22,11 +22,13 @@ final class Pflege {
             Speicher::tun('DELETE FROM kontingent WHERE tag < ?', [Zeit::heute()]);
             Speicher::tun('DELETE FROM tage WHERE tag < ?', [Zeit::heute()]);
             Zeitsperre::loeschen();
+            Erinnerung::loeschen();
+            Zaehler::loeschen();
             Speicher::tun('DELETE FROM rueck WHERE zeit < ?', [Zeit::jetzt() - 3600]);
             $alt = 'SELECT id FROM termine WHERE tag < ?';
             $grenze = [Zeit::plus(Zeit::heute(), -self::tage())];
             Anliegen::loeschen($alt, $grenze);
-            foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'warteliste' => 'angebot'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
+            foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'erinnerungen' => 'termin', 'warteliste' => 'angebot'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
             $n = Speicher::tun('DELETE FROM termine WHERE tag < ?', $grenze);
             Online::loeschen();
             // Personen ohne einen einzigen Termin; wer später in Zähler, Warteliste oder Sperren steht, bleibt
@@ -38,6 +40,9 @@ final class Pflege {
 
     public static function lauf(\PraxisherzModul $k): int {
         Nachricht::abgleichen($k);
+        Erinnerung::abgleichen($k);
+        Kalendertage::merken(Oeffnung::paket($k));
+        Zeitplaene::aufraeumen($k);
         Terminzeiten::schreiben($k);
         $n = self::loeschen();
         Anliegen::abgleichen($k);

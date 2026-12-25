@@ -61,15 +61,26 @@ final class Terminarten {
             $werte = [$n['name'], $n['dauer'], $n['puffer_vor'], $n['puffer_nach'], $n['takt'], $n['farbe'], $n['symbol'], $n['hinweis'], $n['luft'], $n['pos'], $n['aktiv']];
             if ($alt) {
                 Speicher::tun('UPDATE terminarten SET name=?, dauer=?, puffer_vor=?, puffer_nach=?, takt=?, farbe=?, symbol=?, hinweis=?, luft=?, pos=?, aktiv=? WHERE kennung = ?', [...$werte, $kennung]);
+                Verschieben::speichern($kennung, $in);
                 return $kennung;
             }
             $neu = 't' . bin2hex(random_bytes(5));
-            Speicher::tun('INSERT INTO terminarten(name, dauer, puffer_vor, puffer_nach, takt, farbe, symbol, hinweis, luft, pos, aktiv, kennung) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', [...$werte, $neu]);
+            Speicher::tun('INSERT INTO terminarten(name, dauer, puffer_vor, puffer_nach, takt, farbe, symbol, hinweis, luft, pos, aktiv, kennung, nr) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', [...$werte, $neu, self::nummer()]);
             Speicher::tun('INSERT INTO bedarf(terminart, gruppe, ressource) VALUES(?, 1, ?)', [$neu, self::PRAXIS]);
+            Verschieben::speichern($neu, $in);
             return $neu;
         });
         Terminzeiten::schreiben($k);
         return $kennung;
+    }
+
+    /** Nächste feste Nummer einer Terminart (Spalte nr, einzige Nummer nach außen): nie zweimal, auch nicht nach dem Löschen. Im Link der SMS stünden 62 und 63 als „-“ und „_“ am Ende und
+     *  gehörten für manches Handy nicht mehr zur Adresse; ab 64 passt sie nicht mehr hinein. */
+    private static function nummer(): int {
+        $nr = max((int)Speicher::wert('terminart_nr'), Speicher::zahl('SELECT COALESCE(MAX(nr), 0) FROM terminarten')) + 1;
+        if ($nr === 62 || $nr === 63) $nr = 64;
+        Speicher::setzen('terminart_nr', (string)$nr);
+        return $nr;
     }
 
     /** Zeiten je Wochentag. @return array<string, list<array{0:int,1:int}>> Schlüssel mo … so */
@@ -119,7 +130,7 @@ final class Terminarten {
                 }
             }
             Speicher::tun('UPDATE fenster_arten SET hoechstens = ? WHERE terminart = ?', [$hoechstens, $kennung]);
-            if ($anders) Speicher::setzen('t2med_sperren', (string)Zeit::jetzt());
+            if ($anders) T2medSperre::geaendert();
             return true;
         });
         if ($geaendert) Terminzeiten::schreiben($k);
@@ -141,15 +152,6 @@ final class Terminarten {
         }
         return $o;
     }
-
-    /** Muss nach einer Änderung noch in T2med gesperrt werden? Praxisherz kann das nicht prüfen, das Team hakt es ab. '' = nichts offen. */
-    public static function t2medHinweis(): string {
-        if (Speicher::wert('t2med_sperren') === '') return '';
-        $t = [];
-        foreach (self::liste() as $a) if (($z = self::zeitenText((string)$a['kennung'])) !== '') $t[] = $a['name'] . ': ' . $z;
-        return $t ? 'Bitte diese Zeiten auch in T2med sperren: ' . implode('; ', $t) . '.' : 'Es gibt keine Terminzeiten mehr. Bitte die gesperrten Zeiten in T2med wieder freigeben.';
-    }
-    public static function t2medErledigt(): void { Speicher::setzen('t2med_sperren', ''); }
 
     // ---- Anlässe zum Antippen ---------------------------------------------------------------------------------------
 

@@ -1,0 +1,21 @@
+/* Kalender: Erinnerung, Verschieben, Vorbereitung und Zähler. Farben und Größen aus den festen Stufen der Basis. */
+.kal-erinnern h3 { display: flex; align-items: center; gap: 8px; } .kal-erinnern > label.check { margin: 8px 0 0; }
+.kal-erinnern + .kal-schalter { margin-top: 24px; padding-top: 16px; border-top: 1px solid #dce5e2; }
+.kal-erinnern-mehr { display: none; max-width: 640px; } .kal-erinnern:has(input[name="an"]:checked) .kal-erinnern-mehr { display: block; }
+.kal-erinnern fieldset { margin: 16px 0 0; padding: 0; border: 0; } .kal-erinnern legend { margin: 0 0 6px; padding: 0; font-size: 14px; font-weight: 650; }
+.kal-erinnern fieldset label.check { margin: 0; padding: 4px 0; font-weight: 400; } .kal-erinnern .vg-chips { margin: 0; } .kal-erinnern > button { margin-top: 16px; }
+.kal-erinnern-wann { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; } .kal-erinnern-wann > label { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; } .kal-erinnern-wann select { width: auto; min-width: 72px; margin: 0; }
+.kal-folge { margin: 16px 0; padding: 10px 14px; border-radius: 10px; background: #f1f5f4; font-size: 14px; }
+label.kal-satzfeld { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 12px 0 0; font-weight: 400; } label.kal-satzfeld input[type="number"][name] { width: 84px; margin: 0; }
+.kal-aendern:not(:has(input[name="verschieben"]:checked)) .kal-nur-verschieben { display: none; } .kal-aendern .kal-nur-verschieben { padding-left: 28px; }
+.kal-klein { display: block; margin-top: 2px; font-size: 13px; }
+/* Tagesliste */
+.kal-z .plus-menue-liste p.kal-vorbereitung { margin: 0; padding: 8px 10px; max-width: 260px; color: #5c6e69; font-size: 13px; }
+.kal-zaehler { margin: 0; font-size: 13px; color: #5c6e69; } .kal-zaehler > summary { display: inline-block; list-style: none; cursor: pointer; } .kal-zaehler > summary::-webkit-details-marker { display: none; } .kal-zaehler > summary:hover { text-decoration: underline; }
+.kal-zaehler ul { margin: 6px 0 4px; padding: 0; list-style: none; } .kal-zaehler li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 0; } .kal-zaehler li form { margin: 0; }
+/* Termin vergeben */
+.kal-darf { margin: 12px 0 0; } .kal-darf p { margin: 0; font-size: 14px; } .kal-darf label.check { margin: 0; } .kal-darf [hidden], .kal-darf[hidden] { display: none; }
+[data-kal-zaehler] { margin: 12px 0 0; font-size: 14px; }
+.kal-sagen { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0 0; padding: 10px 14px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; font-size: 15px; } .kal-sagen svg { flex: none; width: 20px; height: 20px; color: #886100; }
+/* Handy */
+@media (max-width: 760px) { .kal-aendern textarea { min-height: 168px; } .kal-z .kal-zaehler li { justify-content: space-between; } }

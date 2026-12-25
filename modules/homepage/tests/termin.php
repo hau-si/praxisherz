@@ -78,8 +78,18 @@ if ($buehne) {      // für den Browser-Test: beide Dienste wie im Betrieb
     $dienst('homepage'); $dienst('kalender');
     for ($t = 0; $t < 200 && !str_contains((string)@file_get_contents("$url/?rest_route=/praxisherz/v1/termin/frei"), '"platz"'); $t++) usleep(100000);
     echo json_encode(['url' => $url, 'ausgang' => "$o/ausgang", 'daten' => "$o/kalender/kalender.db"]) . "\n";
-    // „takt“ = nächster SMS-Takt sofort, Ende der Eingabe = Schluss
-    while (($zeile = fgets(STDIN)) !== false) if (trim($zeile) === 'takt') { Speicher::tun("UPDATE nachrichten SET ab = 1 WHERE job = '' AND ab > 1"); echo "gut\n"; }
+    // „takt“ = nächster SMS-Takt sofort, „verschieben“ = Patienten dürfen selbst verschieben, Max Mustermann steht im Verzeichnis, „praxis-sagt-ab“ = das Team sagt den gebuchten Termin ab (mit SMS), Ende der Eingabe = Schluss
+    while (($zeile = fgets(STDIN)) !== false) {
+        if (trim($zeile) === 'takt') Speicher::tun("UPDATE nachrichten SET ab = 1 WHERE job = '' AND ab > 1");
+        elseif (trim($zeile) === 'verschieben') {
+            PraxisherzPatienten::verzeichnis(); $v = \Praxisherz\Core\Verzeichnis::class; $v::$ordner = "$o/patienten"; $v::$nurLesen = false; $v::zuruecksetzen();
+            $v::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1970-04-01', 'handy' => '0170 1234567'], 'patient');
+            \PraxisherzKalender\Verschieben::regeln('akut', ['wahl' => '1', 'verschieben' => '1', 'aendern_bis' => '15', 'warn' => '0']); Online::schritt($k);
+        }
+        elseif (trim($zeile) === 'praxis-sagt-ab') { $id = (int)Speicher::zeile("SELECT id FROM termine WHERE stand = 'gebucht' ORDER BY id DESC LIMIT 1")['id']; Termine::absagen($k, $id, 'Carla'); Nachricht::senden($k, $id, 'absage', 'Carla'); Online::schritt($k); }
+        else continue;
+        echo "gut\n";
+    }
     exit(0);
 }
 if (!$node) { echo "Akuttermin, ganzer Weg: übersprungen (Node fehlt)\n"; exit(0); }
@@ -132,7 +142,7 @@ check(Online::schritt($k) === 1 && ($t = $termin($b))['patient']['nachname'] ===
 $lauf('Quittung');
 check((int)$wpdb->get_var("SELECT COUNT(*) FROM wp_praxisherz_termin WHERE buchung <> '" . str_repeat('0', 32) . "' AND paket IS NOT NULL") === 0, 'Geheimtext auf dem Webspace gelöscht');
 $s = $sms();
-check(count($s) === 1 && $s[0]['an'] === '+491701234567' && preg_match('~^Guten Tag, Ihr Termin ist am \w+, \d+\. \w+ um \d\d:\d\d Uhr\. Absagen: ' . preg_quote($url, '~') . '/\?pt#([A-Za-z0-9_-]{22}) Ihre Praxis Dr\. Beispiel$~Du', $s[0]['text'], $m) === 1, 'SMS: ' . json_encode($s));
+check(count($s) === 1 && $s[0]['an'] === '+491701234567' && preg_match('~^Guten Tag, Ihr Termin ist am \w+, \d+\. \w+ um \d\d:\d\d Uhr\. Absagen: ' . preg_quote($url, '~') . '/\?pt#([A-Za-z0-9_-]{22})[A-Za-z0-9_-]{4} Ihre Praxis Dr\. Beispiel$~Du', $s[0]['text'], $m) === 1, 'SMS: ' . json_encode($s));
 foreach ([str_repeat('A', 22), $m[1]] as $i => $code) {
     check(($e = $browser(['art' => 'absage', 'buchung' => $kennung(), 'code' => $code])) === 'ok', "Absage: $e");
     $lauf('Absage abholen'); Online::schritt($k);
@@ -231,7 +241,7 @@ $t = Termine::vergeben($k, ['terminart' => 'akut', 'tag' => $morgen, 'uhr' => '8
 check(Absagelink::fehlt($k) === '' && str_contains(Bote::zustand()['text'], 'Absagen über den Link') && Bote::zustand()['art'] === 'aus', 'nur Absagen: ' . Absagelink::fehlt($k) . Bote::zustand()['text']);
 Nachricht::senden($k, $t, 'neu', 'Carla');
 $s = array_values(array_filter($sms(), static fn(array $x): bool => $x['an'] === '+4915123456789'));
-check(count($s) === 1 && preg_match('~ Absagen: ' . preg_quote($url, '~') . '/\?pt#([A-Za-z0-9_-]{22}) Ihre Praxis Dr\. Beispiel$~Du', $s[0]['text'], $m) === 1, 'Link in der SMS des Teams: ' . json_encode($s));
+check(count($s) === 1 && preg_match('~ Absagen: ' . preg_quote($url, '~') . '/\?pt#([A-Za-z0-9_-]{22})[A-Za-z0-9_-]{4} Ihre Praxis Dr\. Beispiel$~Du', $s[0]['text'], $m) === 1, 'Link in der SMS des Teams: ' . json_encode($s));
 $seite = (string)file_get_contents("$url/?pt");
 check(str_contains($seite, 'ph-ab-ja') && str_contains($seite, 'tel:03023125100') && !str_contains($seite, $m[1]), 'Absageseite mit Telefonnummer, auch wenn der Akuttermin aus ist');
 check(($e = $browser(['art' => 'absage', 'buchung' => $kennung(), 'code' => $m[1]])) === 'ok', 'Absage angenommen: ' . $e);

@@ -18,10 +18,25 @@ final class Klaeren {
         'spaet' => 'hat online gebucht, die Buchung kam erst nach der Uhrzeit an.',
         'unlesbar' => 'Die Angaben dazu sind nicht lesbar. Die Zeit ist gesperrt.',
         'fehlt' => 'Der Termin dazu fehlt hier. Der Patient hat vielleicht schon eine SMS. Die Zeit ist gesperrt.',
+        // Wollte über den Link der SMS verschieben (Klasse Verschieben); platz = die gewünschte Zeit. An der Tagesliste steht dafür der Knopf „Verlegen“
+        'verschieben_oft' => 'Schon dreimal verschoben.',
+        'verschieben_alt' => 'Die Praxis hatte ihn inzwischen verlegt.',
+        'verschieben_spaet' => 'Zu kurz vorher.',
+        'verschieben_weg' => 'Die Zeit war schon weg.',
+        'verschieben_nachher' => 'Der Wunsch kam erst nach der Uhrzeit des Termins hier an. Bitte anrufen.',
     ];
     private const OFFEN = "('halten', 'vorgemerkt', 'gebucht')";
 
+    /** Satz für die Tagesliste, ohne Patient. $z = Zeile aus offen() */
+    public static function text(array $z): string {
+        $grund = self::GRUENDE[$z['grund']] ?? 'Bitte prüfen.';
+        if (!str_starts_with($z['grund'], 'verschieben')) return $grund;
+        return 'wollte online auf ' . Zeit::kurz(Zeit::tagVon((int)$z['platz'])) . ', ' . Zeit::uhrVon((int)$z['platz']) . ' verschieben. ' . $grund . ($z['grund'] === 'verschieben_nachher' ? '' : ' Der Termin gilt weiter wie bisher.');
+    }
+
     public static function melden(string $grund, ?int $termin, string $platz = '', string $buchung = ''): void {
+        // Wer es mehrmals versucht, steht einmal da, mit seinem letzten Wunsch
+        if ($termin !== null && str_starts_with($grund, 'verschieben')) Speicher::tun("DELETE FROM klaeren WHERE termin = ? AND erledigt = 0 AND grund LIKE 'verschieben%'", [$termin]);
         Speicher::tun('INSERT INTO klaeren(termin, platz, buchung, grund, zeit) VALUES(?, ?, ?, ?, ?)', [$termin, $platz, $buchung, $grund, Zeit::jetzt()]);
     }
 
@@ -37,8 +52,15 @@ final class Klaeren {
             ORDER BY COALESCE(t.beginn, CAST(k.platz AS INTEGER)), k.id', [Zeit::heute(), Zeit::heute(), (int)Zeit::punkt(Zeit::heute(), 0)]));
     }
 
-    /** Nach dem Verlegen gilt der Fall für den neuen Termin. */
-    public static function umziehen(int $von, int $nach): void { Speicher::tun('UPDATE klaeren SET termin = ? WHERE termin = ? AND erledigt = 0', [$nach, $von]); }
+    /** Vermerk „wer“ an einem Wunsch zu verschieben, den das Verlegen erledigt hat. */
+    private const VERLEGT = 'verlegt';
+
+    /** Nach dem Verlegen gilt der Fall für den neuen Termin; ein Wunsch zu verschieben ist damit erledigt. Wird das Verlegen zurückgenommen, steht er wieder da. */
+    public static function umziehen(int $von, int $nach): void {
+        Speicher::tun("UPDATE klaeren SET erledigt = 0, wer = '' WHERE termin = ? AND wer = ? AND grund LIKE 'verschieben%'", [$nach, self::VERLEGT]);
+        Speicher::tun("UPDATE klaeren SET erledigt = ?, wer = ? WHERE termin = ? AND erledigt = 0 AND grund LIKE 'verschieben%'", [Zeit::jetzt(), self::VERLEGT, $von]);
+        Speicher::tun('UPDATE klaeren SET termin = ? WHERE termin = ? AND erledigt = 0', [$nach, $von]);
+    }
 
     public static function erledigt(int $id, string $wer): void { Speicher::tun('UPDATE klaeren SET erledigt = ?, wer = ? WHERE id = ? AND erledigt = 0', [Zeit::jetzt(), mb_substr($wer, 0, 120), $id]); }
 

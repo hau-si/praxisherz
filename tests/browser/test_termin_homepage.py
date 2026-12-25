@@ -629,11 +629,10 @@ class Akuttermin(unittest.TestCase):
         self.assertEqual([x['platz'] for x in a['pakete']], [''])
         erste = re.sub(r'\s+', ' ', s.locator('main').inner_text())
         # zweite SMS im selben Tab: Der Browser lädt von selbst nicht neu, gelten muss trotzdem der neue Link
-        with s.expect_navigation(wait_until='load'):
-            s.evaluate("location.hash = 'ZweiterCodeAusDerSMS-1'")
-        expect(s.locator('.ph-ab-ja')).to_be_visible()
-        with s.expect_navigation(wait_until='load'):
-            s.evaluate("location.hash = 'DritterCodeAusDerSMS-1'")
+        for code in ('ZweiterCodeAusDerSMS-1', 'DritterCodeAusDerSMS-1'):
+            s.evaluate("c => { document.documentElement.dataset.vorher = '1'; location.hash = c; }", code)
+            expect(s.locator('html:not([data-vorher]) .ph-ab-ja')).to_be_visible()      # erst wenn die Seite wirklich neu geladen ist
+            s.wait_for_load_state('load')
         self.assertEqual(len([u for u in self.adressen if u.endswith('/v1/termin')]), 1, 'auch danach nichts ohne Tippen')
         # unsinniger Link: genau derselbe Ablauf
         s.goto('about:blank')

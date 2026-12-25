@@ -163,6 +163,7 @@ php modules/telefon/tests/kontaktliste.php
 php modules/telefon/tests/sofort.php
 php modules/telefon/tests/kurzbogen.php
 php modules/telefon/tests/kalendertermin.php
+php modules/telefon/tests/kalenderlink.php
 php modules/telefon/tests/uebersicht.php
 php modules/telefon/tests/anliegen.php
 php modules/telefon/tests/anrufer.php
@@ -236,6 +237,7 @@ php modules/personal/tests/zeiten.php
 php modules/personal/tests/stempelluecken.php
 php modules/personal/tests/urlaub.php
 php modules/personal/tests/dienst.php
+php modules/personal/tests/besetzung.php
 php modules/personal/tests/lehrpraxis.php
 php modules/personal/tests/bewerbungen.php
 php modules/personal/tests/abschluss.php
@@ -273,8 +275,14 @@ php modules/kalender/tests/online.php
 php modules/kalender/tests/online_gleich.php
 php modules/kalender/tests/alltag.php
 php modules/kalender/tests/absagelink.php
+php modules/kalender/tests/verschieben.php
+php modules/kalender/tests/erinnerung.php
+php modules/kalender/tests/erinnerung_stau.php
+php modules/kalender/tests/zaehler.php
 php modules/kalender/tests/verzug.php
 php modules/kalender/tests/umstellung.php
+php modules/kalender/tests/aufbau.php
+php modules/kalender/tests/haken.php
 php modules/kalender/tests/woerter.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kalender/module.toml | head -1)" modules/kalender/VERSION || { echo 'modules/kalender/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/kalender/bin/*; do sh -n "$h"; done
@@ -381,6 +389,7 @@ python3 -B -m unittest tests/browser/test_aushang.py
 python3 -B -m unittest tests/browser/test_stellen_homepage.py
 python3 -B -m unittest tests/browser/test_homepage_urlaub.py
 python3 -B -m unittest tests/browser/test_termin_homepage.py
+python3 -B -m unittest tests/browser/test_termin_link.py
 python3 -B -m unittest tests/browser/test_termin_ablauf.py
 python3 -B -m unittest tests/browser/test_stellen_personal.py
 python3 -B -m unittest tests/browser/test_verbandbuch.py
@@ -400,6 +409,7 @@ python3 -B -m unittest tests/browser/test_kalender.py
 python3 -B -m unittest tests/browser/test_kalender_online.py
 python3 -B -m unittest tests/browser/test_kalender_alltag.py
 python3 -B -m unittest tests/browser/test_termin_anliegen.py
+python3 -B -m unittest tests/browser/test_terminlink_anliegen.py
 python3 -B -m unittest tests/browser/test_kuehlschrank.py
 python3 -B -m unittest tests/browser/test_fehlerbuch.py
 python3 -B -m unittest tests/browser/test_besprechung.py

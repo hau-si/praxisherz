@@ -20,7 +20,12 @@ class Ansicht {
     protected static function n(int $z, string $ein, string $viele): string { return $z . ' ' . ($z === 1 ? $ein : $viele); }
 
     public static function datei(string $f): string { return self::a('/assets/' . $f) . '?v=' . \PraxisherzDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f); }
-    public static function kopf(): string { return '<link rel="stylesheet" href="' . self::datei('kalender.css') . '"><script src="' . self::datei('vorab.js') . '"></script><script src="' . self::datei('kalender.js') . '" defer></script>'; }
+    /** Eigene Dateien der Teile, die es noch nicht überall gibt; eingebunden nur, wenn die Datei da ist. Stile nach, Skripte vor kalender.js, damit sie dessen Ereignisse kal:zeit und kal:patient von Anfang an hören. */
+    private const TEILE = ['erinnerung', 'zeiten', 'buchung'];
+    public static function kopf(): string {
+        $teile = static fn(string $endung, string $vor, string $nach): string => implode('', array_map(static fn(string $t): string => is_file(dirname(__DIR__) . "/public/assets/$t.$endung") ? $vor . self::datei("$t.$endung") . $nach : '', self::TEILE));
+        return '<link rel="stylesheet" href="' . self::datei('kalender.css') . '">' . $teile('css', '<link rel="stylesheet" href="', '">') . '<script src="' . self::datei('vorab.js') . '"></script>' . $teile('js', '<script src="', '" defer></script>') . '<script src="' . self::datei('kalender.js') . '" defer></script>';
+    }
 
     public static function kopfzeile(string $route): string {
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Kalender</p><h1>' . (self::SEITEN[$route][0] ?? self::WEITERE[$route][0]) . '</h1></div><nav class="start-tools" aria-label="Kalender">';
@@ -38,7 +43,7 @@ class Ansicht {
 
     /** Was von der Meldung bleibt, wenn „Termin vergeben.“ schon neben „Rückgängig“ steht: nur, was noch zu wissen ist. */
     public static function rest(string $ok): string {
-        foreach (Rueckgaengig::TEXT as $t) if (str_starts_with($ok, $t . '.')) return trim(substr($ok, strlen($t) + 1));
+        foreach (Rueckgaengig::texte() as $t) if (str_starts_with($ok, $t . '.')) return trim(substr($ok, strlen($t) + 1));
         return $ok;
     }
 
@@ -65,6 +70,14 @@ class Ansicht {
         $ziel = $w['ziel'] !== '' && !empty(self::$r['einstellen']) ? ' <a href="' . self::a('/einstellungen' . $w['ziel']) . '">Einstellung ansehen</a>' : '';
         return '<details class="kal-warum"><summary title="' . self::h($w['satz']) . '">' . self::h($w['wort']) . '</summary><p>' . self::h($w['satz']) . $ziel . '</p></details>';
     }
+
+    /** Schalter an oder aus mit einem Klick, daneben, was er tut. $dazu = fertiges HTML darunter */
+    protected static function schalter(string $was, bool $an, string $titel, string $text, string $dazu = ''): string {
+        return '<div class="kal-schalter" id="' . $was . '"><div><h3>' . $titel . '</h3><p>' . $text . '</p></div>' . self::form('schalter', ['was' => $was, 'an' => $an ? 0 : 1], '<button class="schalter' . ($an ? ' an' : '') . '" title="' . ($an ? 'Ausschalten' : 'Einschalten') . '" aria-label="' . $titel . ($an ? ' ausschalten' : ' einschalten') . '"></button>', 'kal-schaltform') . $dazu . '</div>';
+    }
+
+    /** So lautet die SMS, mit Zahl der Zeichen */
+    protected static function wortlaut(string $text, int $zeichen): string { return '<blockquote class="kal-wortlaut">' . self::h($text) . '<small class="muted">' . ($zeichen > Nachricht::EINE ? 'Das sind zwei SMS' : 'Passt in eine SMS') . ' (' . $zeichen . ' Zeichen).</small></blockquote>'; }
 
     protected static function geb(string $datum): string { return $datum !== '' ? 'geb. ' . Zeit::datum($datum) . substr($datum, 0, 4) : ''; }
 

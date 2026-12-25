@@ -82,7 +82,7 @@ class TerminAmAnliegen(unittest.TestCase):
                 if os.path.isfile(f):
                     os.unlink(f)
         self.php(KOPF + 'PraxisherzKalender\\Terminarten::zeitenSpeichern($k, "akut", ["mo" => "10-11", "di" => "10-11", "mi" => "8-9", "do" => "10-11", "fr" => "10-11"]);'
-                 'PraxisherzKalender\\Terminarten::t2medErledigt();')
+                 'PraxisherzKalender\\T2medSperre::bestaetigen();')
 
     def seite(self, breite=1440, hoehe=1000, als=''):
         kontext = self.browser.new_context(viewport={'width': breite, 'height': hoehe}, locale='de-DE')

@@ -1,0 +1,31 @@
+# Praxisherz, Modul kalender: fällige Terminerinnerungen in den Nachrichten-Ausgang legen; nur, solange sie in den Einstellungen an sind.
+[Unit]
+Description=Praxisherz Modul kalender (Terminerinnerung)
+ConditionPathExists=/var/lib/praxisherz/kalender/erinnern.an
+
+[Service]
+Type=oneshot
+User=ph-kalender
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/kalender
+ExecStart=/usr/bin/php /opt/praxisherz/kalender/current/lib/haken.php erinnern
+TimeoutStartSec=55
+UMask=0077
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/kalender -/var/spool/praxisherz/nachrichten/kalender -/var/spool/praxisherz/patienten

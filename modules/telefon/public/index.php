@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Kurzbogen, Kalendertermin, Ansagenstand, FertigAnsicht, Stoerung, Gerade, Kontaktliste, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
+use PraxisherzTelefon\{Kurzbogen, Kalenderlink, Kalendertermin, Ansagenstand, FertigAnsicht, Stoerung, Gerade, Kontaktliste, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -341,7 +341,8 @@ try {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $json(['error' => 'POST erforderlich.'], 405);
         if (!$darfVorgaenge || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Nicht erlaubt. Bitte die Seite neu laden.'], 403);
         $ein = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
-        try { $json(Kalendertermin::uebergabe($k, is_string($ein['id'] ?? null) ? $ein['id'] : '', is_string($ein['marke'] ?? null) ? $ein['marke'] : '')); }
+        $wozu = ($ein['zweck'] ?? '') === 'link' ? Kalenderlink::uebergabe(...) : Kalendertermin::uebergabe(...);     // „Patient wählt selbst“ oder eine Zeit
+        try { $json($wozu($k, is_string($ein['id'] ?? null) ? $ein['id'] : '', is_string($ein['marke'] ?? null) ? $ein['marke'] : '')); }
         catch (InvalidArgumentException | RuntimeException $e) { $json(['error' => $e->getMessage()], 409); }
     }
     // Marke zum Wählen aus anderen Modulen (Praxisherz.anrufen in core.js, z. B. „Absender anrufen“ in Dokumente): nur gleiche Herkunft, nur mit Recht „Wählen“.
@@ -697,7 +698,7 @@ try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen',
                 'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
-                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck'];
+                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck', 'vorgang-link', 'vorgang-link-zurueck'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
             // Beim Erledigen (auch nach einer SMS) gleich in die Akte schreiben (Wunsch des Nutzers 19.12.2026): nur mit passendem Patienten aus T2med
             // oder eindeutigem Patienten ohne Aufruf aus der Akte; Text wie im Feld „In die Akte“ (Vorgabe), dazu die SMS. Liefert den Zusatz zur Meldung.
@@ -749,7 +750,7 @@ try {
                 'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rueckrufliste', 'kurzverlauf', 'pc-favoriten', 'rufgruppe-schalten', 'rufgruppe-zulassen', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
-                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck' => null,
+                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck', 'vorgang-link', 'vorgang-link-zurueck' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
                 'whisper-einrichten' => Anlage::whisperWahl($cfg, $_POST),
                 'leitung-speichern' => Anlage::leitungSpeichern($cfg, $_POST, $k),
@@ -832,7 +833,7 @@ try {
                 // „Rückgängig“ für Erledigt und Papierkorb: gleiche Sekunden wie beim Senden (Praxis → Texte und Signatur, 0 = aus)
                 $sekunden = method_exists($k, 'rueckSekunden') ? $k->rueckSekunden() : 0;
                 $abKennung = '';
-                $terminRueck = null;
+                $terminRueck = $linkRueck = null;
                 // „Max Mustermann, Rezept“ für die Bestätigung – das nächste Anliegen steht dann schon da
                 $werWas = static function (string $id) use ($k): string {
                     $v = Vorgaenge::eins($k, $id);
@@ -884,6 +885,22 @@ try {
                         $t = Vorgaenge::stand($id)['termin'];
                         if (($t['stand'] ?? '') !== 'zurueck') throw new InvalidArgumentException('Nicht sicher, ob der Termin zurückgenommen ist. Bitte im Kalender nachsehen.');
                         return 'Zurückgenommen. ' . Kalendertermin::wann($t['beginn']) . ' ist wieder frei, es ging keine SMS hinaus.' . (Vorgaenge::ort($id) === 'offen' ? ' Das Anliegen ist wieder offen.' : '');
+                    })(),
+                    // „Patient wählt selbst“: Den Link hat der Kalender verschickt; auch hier zählt nur seine Standdatei
+                    'vorgang-link' => (function () use ($k, $id, $sekunden, &$linkRueck) {
+                        Kalenderlink::einsammeln($k);
+                        $st = Vorgaenge::stand($id, Vorgaenge::ort($id) ?? 'offen');
+                        if (!Kalenderlink::unterwegs($st)) throw new InvalidArgumentException('Vom Kalender ist kein Terminlink da. Bitte dort nachsehen.');
+                        $l = $st['link'];
+                        if ($sekunden > 0 && $l['wer'] === ($k->name() ?: $k->benutzer())) $linkRueck = ['id' => $id, 'vorgang' => $l['vorgang'], 'rest' => $k->rueckRest($l['zeit'])];
+                        return 'Der Terminlink wird gleich verschickt und gilt bis ' . Wiedervorlage::datumKurz($l['bis']) . (Wiedervorlage::spaeter($st) ? ' Das Anliegen liegt so lange unter „Später“.' : '');
+                    })(),
+                    'vorgang-link-zurueck' => (function () use ($k, $id) {
+                        Kalenderlink::einsammeln($k);
+                        $l = Vorgaenge::stand($id, Vorgaenge::ort($id) ?? 'offen')['link'];
+                        if (($l['stand'] ?? '') === 'gebucht') throw new InvalidArgumentException('Der Patient hat gerade einen Termin gewählt.');
+                        if (($l['stand'] ?? '') !== 'zurueck') throw new InvalidArgumentException('Nicht sicher, ob der Terminlink zurückgezogen ist. Bitte im Kalender nachsehen.');
+                        return $l['sms'] === 'gesendet' ? 'Zurückgezogen. Der Link in der SMS gilt nicht mehr.' : 'Zurückgezogen. Es ging keine SMS hinaus.';
                     })(),
                     'vorgang-nicht' => (function () use ($k, $id, $warten, $gleich, $sekunden, $werWas, $verschickt, &$abKennung) {
                         $wer = $werWas($id);
@@ -1030,7 +1047,7 @@ try {
                 if ($aktion === 'vorgang-neu') { $_GET['id'] = (string)$neueId; unset($_GET['neu']); }
                 if ($aktion === 'vorgang-alle-uebernehmen') unset($_GET['id']);
                 if ($aktion === 'vorgang-zurueck') $rueckgaengig = $id;
-                if (in_array($aktion, ['vorgang-senden-zurueck', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-termin-zurueck'], true) || ($aktion === 'vorgang-termin-vergeben' && Vorgaenge::ort($id) !== 'erledigt')) { $_GET['id'] = $id; unset($_GET['bereich']); }   // zurück zum Anliegen in seinem Reiter
+                if (in_array($aktion, ['vorgang-senden-zurueck', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-termin-zurueck', 'vorgang-link-zurueck'], true) || ($aktion === 'vorgang-termin-vergeben' && Vorgaenge::ort($id) !== 'erledigt') || ($aktion === 'vorgang-link' && !Wiedervorlage::spaeter(Vorgaenge::stand($id)))) { $_GET['id'] = $id; unset($_GET['bereich']); }   // zurück zum Anliegen in seinem Reiter
                 if ($aktion === 'vorgang-mail' && !empty($_POST['erledigt'])) { Vorgaenge::erledigen($k, $id, $auftrag); $meldung .= ' Anliegen als erledigt markiert.'; }
                 if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) {
                     Vorgaenge::erledigen($k, $id, $auftrag);
@@ -1206,7 +1223,8 @@ try {
         $getan = $fehler === null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? (string)($_POST['aktion'] ?? '') : '';
         $abgeschlossen = in_array($getan, ['vorgang-sofort', 'vorgang-kurz', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-erledigt', 'vorgang-loeschen', 'vorgang-zurueck', 'vorgang-ruecksprache', 'vorgang-wv', 'vorgang-liste-bleibt', 'vorgang-spam', 'vorgang-offen'], true)
             || (in_array($getan, ['vorgang-sms', 'vorgang-mail', 'vorgang-akte'], true) && !empty($_POST['erledigt']))
-            || ($getan === 'vorgang-termin-vergeben' && Vorgaenge::ort((string)($_POST['id'] ?? '')) === 'erledigt');
+            || ($getan === 'vorgang-termin-vergeben' && Vorgaenge::ort((string)($_POST['id'] ?? '')) === 'erledigt')
+            || ($getan === 'vorgang-link' && Vorgaenge::ort((string)($_POST['id'] ?? '')) === 'offen' && Wiedervorlage::spaeter(Vorgaenge::stand((string)$_POST['id'])));
         $gid = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
         $inzwischen = $hinweisOben = '';
         $warLeer = false;
@@ -1304,10 +1322,10 @@ try {
             // Vorbelegung des Wählfelds aus einem anderen Modul (z. B. „Absender anrufen“ in Dokumente): nur eine Nummer, gewählt wird erst auf Knopfdruck.
             'nummer_vor' => $nummerVor,
             'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $nameVon($mein), 'inzwischen' => $inzwischen, 'hinweis_oben' => $hinweisOben,
-            'marke' => $marke, 'gerade' => Gerade::anzeige($k->benutzer()), 'rueckrufe' => $darfRuecksprache ? tf_rueckrufe($k) : [], 'abschluss' => $abschluss, 'termin_rueck' => $terminRueck ?? null, 'kalender' => $darfVorgaenge ? Kalendertermin::pfad($k) : '', 'kasten' => $darfVorgaenge && $auswahl !== null ? Kalendertermin::kasten($k, $auswahl) : null, 'misslungen' => (string)$fehler, 'zuletzt_arzt' => Rueckfragen::zuletzt($k->benutzer()),
+            'marke' => $marke, 'gerade' => Gerade::anzeige($k->benutzer()), 'rueckrufe' => $darfRuecksprache ? tf_rueckrufe($k) : [], 'abschluss' => $abschluss, 'termin_rueck' => $terminRueck ?? null, 'link_rueck' => $linkRueck ?? null, 'kalender' => $darfVorgaenge ? Kalendertermin::pfad($k) : '', 'kasten' => $darfVorgaenge && $auswahl !== null ? Kalendertermin::kasten($k, $auswahl) : null, 'misslungen' => (string)$fehler, 'zuletzt_arzt' => Rueckfragen::zuletzt($k->benutzer()),
             'fertig' => $darfVorgaenge && $auswahl !== null ? Sofort::angebote($k, $auswahl) : [],
             'senden' => $gesendet !== null ? ['rest' => Sms::knopfRest($k, $gesendet)] + $gesendet : null, 'entwurf' => $getan === 'vorgang-senden-zurueck' || ($fehler !== null && in_array($_POST['aktion'] ?? '', ['vorgang-sms', 'vorgang-mail'], true)) ? ['id' => (string)($_POST['id'] ?? '')] + $eingaben() : null,
-            'meldung_ort' => $getan === 'vorgang-zurueck' || $gesendet !== null || $abschluss !== null || ($terminRueck ?? null) !== null ? 'oben' : ($getan === 'vorgang-alle-uebernehmen' ? 'liste' : ($naechstes && $auswahl !== null ? 'danach' : '')), 'offen' => $gewollt || $naechstes, 'selbst' => $naechstes, 'angeklickt' => $angeklickt, 'status' => $status, 'aufschreiben' => $aufschreiben,
+            'meldung_ort' => $getan === 'vorgang-zurueck' || $gesendet !== null || $abschluss !== null || ($terminRueck ?? $linkRueck ?? null) !== null ? 'oben' : ($getan === 'vorgang-alle-uebernehmen' ? 'liste' : ($naechstes && $auswahl !== null ? 'danach' : '')), 'offen' => $gewollt || $naechstes, 'selbst' => $naechstes, 'angeklickt' => $angeklickt, 'status' => $status, 'aufschreiben' => $aufschreiben,
             'abwesend' => Rueckfragen::abwesend(), 'verwaist' => $darfVorgaenge ? Vorgaenge::verwaist($k->benutzer()) : [], 'rueckgaengig' => $rueckgaengig, 'kurz' => Rueckfragen::kurz(),
             'anrufe' => $darfAnrufe, 'stand' => $darfAnrufe ? $standLive : [], 'schlange' => $schlangeVon($standLive, $mein), 'darf_schlange' => $darfSchlange, 'cfg' => $cfg, 'platz' => $k->arbeitsplatz(), 'platz_telefon' => Anrufe::platzTelefon($k, $cfg), 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
             'wv' => $darfVorgaenge && $auswahl !== null && ($auswahl['ort'] ?? '') === 'offen' && !isset($auswahl['fehler']) ? ['vorschlaege' => Wiedervorlage::vorschlaege($k), 'plaetze' => Wiedervorlage::plaetze(),

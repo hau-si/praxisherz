@@ -25,6 +25,7 @@
  * nur den Geheimtext.
  * Ab 0.16.0 auch der Akuttermin (Kachel, Kurzcode, Absage-Seite /?pt) mit demselben Verfahren und eigenem Schlüssel, dazu die Direktlinks
  * ?anfrage=akut und ?anfrage=kontakt (zum Beispiel fürs Google-Unternehmensprofil).
+ * Ab 0.18.0 zeigt die Seite /?pt Tag und Uhrzeit (stehen im Link hinter „#“), dazu Verschieben, neue Zeit nach einer Absage der Praxis und Handykalender.
  * Spamschutz: Ticket vom Plugin (Mindestzeit, einmal gültig) und eine kleine Rechenaufgabe (SHA-256 mit führenden Null-Bits).
  * Kein Cookie, keine fremden Dienste.
  */
@@ -794,6 +795,70 @@
     return p;
   }
 
+  // ---- Gemeinsam für das Formular und die Seite hinter dem Link (ab 0.18.0) ----
+  /**
+   * Freie Zeiten zum Antippen: groß die nächste, darunter die übrigen nach Tagen. ziel wird neu gefüllt (.ph-t-naechster und .ph-t-zeiten, fehlen sie, entstehen
+   * sie); nehmen(zeit) nach dem Antippen; jetzt in Sekunden. Rechnet nur mit der geladenen Liste, fragt nie nach.
+   */
+  function zeitWahl(ziel, zeiten, nehmen, jetzt) {
+    var platz = function (klasse) { return ziel.querySelector('.' + klasse) || ziel.appendChild(el('div', klasse)); };
+    var gross = platz('ph-t-naechster'), liste = platz('ph-t-zeiten'), h = teileZeit(jetzt).tag, tag = '', raster = null;
+    gross.textContent = liste.textContent = '';
+    zeiten.forEach(function (z, i) {
+      var t = teileZeit(z.beginn);
+      if (i === 0) {
+        gross.appendChild(el('p', '', 'Ihr nächster freier Termin'));
+        gross.appendChild(el('strong', '', wannText(z.beginn, h)));
+        if (/^(heute|morgen)$/.test(tagWort(t.tag, h))) gross.appendChild(el('p', '', tagLang(t.tag)));
+        var nimm = el('button', 'ph-t-haupt', 'Diesen nehmen');
+        nimm.addEventListener('click', function () { nehmen(z); });
+        gross.appendChild(nimm);
+        return;
+      }
+      if (t.tag !== tag) {
+        if (!tag) liste.appendChild(el('p', 'ph-t-frage', 'Andere Zeit'));
+        tag = t.tag;
+        var wort = tagWort(tag, h);
+        liste.appendChild(el('p', 'ph-t-tag', (/^(heute|morgen)$/.test(wort) ? wort.charAt(0).toUpperCase() + wort.slice(1) + ', ' : '') + tagLang(tag)));
+        raster = el('div', 'ph-t-raster');
+        liste.appendChild(raster);
+      }
+      var b = el('button', 'ph-t-zeit', t.uhr);
+      b.setAttribute('aria-label', tagLang(t.tag) + ', ' + t.uhr + ' Uhr');
+      b.addEventListener('click', function () { nehmen(z); });
+      raster.appendChild(b);
+    });
+  }
+  /** Öffentliche Regeln einer Terminart (Nummer aus dem Link); {} = nichts bekannt, zum Beispiel ein älterer Praxisserver. */
+  function regelZu(frei, nr) { var r = frei && nr > 0 && frei.regeln ? frei.regeln[nr] : null; return r && typeof r === 'object' ? r : {}; }
+  /** Freie Zeiten dieser Terminart; null = öffentlich gibt es keine, dann geht es nur am Telefon. Bisher steht nur der Akuttermin online. */
+  function zeitenZu(frei, nr) { return frei && nr > 0 && frei.nr === nr && Array.isArray(frei.zeiten) ? frei.zeiten : null; }
+  /** „Montag, 4. Januar um 11:00 Uhr“, wenn die Praxis anruft „… ab 11:00 Uhr“ (so steht es auch in der SMS). */
+  function satzZeit(sek, anruf) { var t = teileZeit(sek); return tagLang(t.tag) + (anruf ? ' ab ' : ' um ') + t.uhr + UHR; }
+  /** Eintrag für den Handykalender. Er heißt nur „Termin“: ohne Praxis, Ort, Link und Vorbereitung, denn den Kalender sehen oft auch andere. */
+  function kalenderDatei(beginn, uid, jetzt) {
+    var utc = function (sek) { return new Date(sek * 1000).toISOString().replace(/[-:]|\.[0-9]+/g, ''); };
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Praxis//Termin//DE', 'BEGIN:VEVENT', 'UID:' + uid, 'DTSTAMP:' + utc(jetzt), 'DTSTART:' + utc(beginn), 'DURATION:PT30M', 'SUMMARY:Termin',
+      'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+  }
+  /** Taste „In den Handykalender“ mit Hinweis darunter. Die Datei entsteht im Browser, beim Webserver kommt nichts an. */
+  function kalenderTaste(beginn) {
+    var h = el('div', 'ph-t-handykalender'), b = el('button', 'ph-t-zweit', 'In den Handykalender'), uid = kennung();
+    b.addEventListener('click', function () {
+      var a = el('a'), u = URL.createObjectURL(new Blob([kalenderDatei(beginn, uid, Date.now() / 1000)], {type: 'text/calendar;charset=utf-8'}));
+      a.href = u;
+      a.download = 'termin.ics';
+      a.hidden = true;
+      h.appendChild(a);
+      a.click();
+      h.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+    });
+    h.appendChild(b);
+    h.appendChild(el('p', 'ph-t-klein', 'Ändert sich der Termin, bitte auch dort ändern.'));
+    return h;
+  }
+
   function terminEinrichten(box) {
     var form = box.querySelector('.ph-t-form'), huelle = box.closest('.ph-af-huelle'), fenster = box.closest('dialog');
     var eigen = huelle ? box.parentNode : null;                                                                    // Hälfte mit dem Akuttermin
@@ -809,7 +874,8 @@
     var verneint = {}, auTag = '', auPlatz = eins('.ph-t-au'), zStand = '';
     var wache = false, still = false, rollen = 'auto';   // Eintrag für die Zurück-Taste, siehe unten
     var abgelehnt = false;                               // „Bitte rufen Sie uns an“ kam erst beim Buchen: Die Eingaben stehen noch da
-    var heute = function () { return teileZeit(frei ? frei.jetzt + (Date.now() - geladen) / 1000 : Date.now() / 1000).tag; };
+    var jetzt = function () { return frei ? frei.jetzt + (Date.now() - geladen) / 1000 : Date.now() / 1000; };
+    var heute = function () { return teileZeit(jetzt()).tag; };
     var angehakt = function (name) { return alle('input[name="' + name + '"]').filter(function (i) { return i.checked; }).map(function (i) { return i.value; }); };
     /** Gewählte Felder kennzeichnen (Klasse statt :has(), das ältere Handys nicht kennen). */
     var malen = function () { alle('.ph-t-wahl').forEach(function (l) { l.classList.toggle('ph-t-an', l.querySelector('input').checked); }); };
@@ -987,33 +1053,8 @@
     // ---- Zeit wählen ----
     var gibtEs = function (z) { return frei.zeiten.some(function (x) { return x.platz === z.platz; }); };
     var zeitenZeichnen = function () {
-      var gross = eins('.ph-t-naechster'), liste = eins('.ph-t-zeiten'), h = heute(), tag = '', raster = null;
-      gross.textContent = liste.textContent = '';
       zStand = JSON.stringify(frei.zeiten);
-      frei.zeiten.forEach(function (z, i) {
-        var t = teileZeit(z.beginn);
-        if (i === 0) {
-          gross.appendChild(el('p', '', 'Ihr nächster freier Termin'));
-          gross.appendChild(el('strong', '', wannText(z.beginn, h)));
-          if (/^(heute|morgen)$/.test(tagWort(t.tag, h))) gross.appendChild(el('p', '', tagLang(t.tag)));
-          var nimm = el('button', 'ph-t-haupt', 'Diesen nehmen');
-          nimm.addEventListener('click', function () { nehmen(z); });
-          gross.appendChild(nimm);
-          return;
-        }
-        if (t.tag !== tag) {
-          if (!tag) liste.appendChild(el('p', 'ph-t-frage', 'Andere Zeit'));
-          tag = t.tag;
-          var wort = tagWort(tag, h);
-          liste.appendChild(el('p', 'ph-t-tag', (/^(heute|morgen)$/.test(wort) ? wort.charAt(0).toUpperCase() + wort.slice(1) + ', ' : '') + tagLang(tag)));
-          raster = el('div', 'ph-t-raster');
-          liste.appendChild(raster);
-        }
-        var b = el('button', 'ph-t-zeit', t.uhr);
-        b.setAttribute('aria-label', tagLang(t.tag) + ', ' + t.uhr + ' Uhr');
-        b.addEventListener('click', function () { nehmen(z); });
-        raster.appendChild(b);
-      });
+      zeitWahl(eins('[data-seite="2"]'), frei.zeiten, nehmen, jetzt());
     };
     var nehmen = function (z) { platz = z; weiterNachZeit(); };
     var weiterNachZeit = function () {
@@ -1091,13 +1132,15 @@
     /** Hinweis der Praxis zu dieser Terminart. */
     var nur = function () { return (frei && frei.hinweis) || 'Nur für akute Beschwerden, keine anderen Anliegen.'; };
     var fertig = function (wann) {
-      var k = eins('.ph-t-fertig'), t = teileZeit(wann);
+      var k = eins('.ph-t-fertig'), t = teileZeit(wann), r = regelZu(frei, frei ? frei.nr : 0);
       vergessen();
       k.textContent = '';
-      k.appendChild(el('p', '', 'Ihr Termin:'));
-      k.appendChild(el('strong', '', tagLang(t.tag) + ', ' + t.uhr + UHR));
+      k.appendChild(el('p', '', r.a ? 'Wir rufen Sie an:' : 'Ihr Termin:'));
+      k.appendChild(el('strong', '', r.a ? satzZeit(wann, true) : tagLang(t.tag) + ', ' + t.uhr + UHR));
+      if (r.vor) k.appendChild(el('p', 'ph-t-vorb', r.vor));
       k.appendChild(el('p', 'ph-t-nur', nur()));
       k.appendChild(el('p', '', 'Sie bekommen eine SMS. Damit können Sie auch absagen.'));
+      k.appendChild(kalenderTaste(wann));
       abschluss(k);
     };
     /** Keine Antwort bekommen. Noch einmal gefragt wird mit derselben Kennung: Ist die Buchung schon da, sagt die Homepage nur noch einmal ja. */
@@ -1218,11 +1261,11 @@
     } else if (zuerst) beginnen(); else laden();
   }
 
-  /** Seite /?pt: Der Code aus der SMS steht hinter „#“. Ohne gültigen Code läuft alles genauso ab, damit die Seite nichts verrät. */
+  /** Seite /?pt mit einem Link ohne Tag und Uhrzeit (SMS vor 0.18.0): nur absagen. Der Code aus der SMS steht hinter „#“. Ohne gültigen Code läuft alles genauso ab, damit die Seite nichts verrät. */
   function absageEinrichten(seite) {
     var knopf = seite.querySelector('.ph-ab-ja'), status = seite.querySelector('.ph-ab-status'), route = seite.getAttribute('data-route') || '';
     if (!knopf || !krypto || !krypto.subtle) return;
-    var code = decodeURIComponent((location.hash.match(/^#([A-Za-z0-9_-]{22})$/) || ['', ''])[1]) || b64(zufall(17)).replace(/\+/g, '-').replace(/\//g, '_').slice(0, 22);
+    var code = linkLesen(location.hash, Date.now() / 1000).code || b64(zufall(17)).replace(/\+/g, '-').replace(/\//g, '_').slice(0, 22);
     var vorrat = ticketVorrat(route), daten = {art: 'absage', buchung: kennung(), code: code};
     vorrat.holen().catch(function () {});
     // Zweiter Link im selben Tab: Der Browser lädt dann nicht neu, abgesagt würde der Termin aus der ersten SMS
@@ -1245,6 +1288,235 @@
       }
       status.focus();
     });
+  }
+
+  // ---- Seite hinter dem Link aus der SMS (ab 0.18.0): www.example.org/?pt#<Code><Zeit><Nummer>[n] ----------------------------
+  // Tag und Uhrzeit stehen im Link hinter „#“, der Browser schickt das nie an den Webserver. Gezeigt wird nur, was im Link steht und was ohnehin öffentlich
+  // ist. So sieht die Seite für gültige, erfundene, abgesagte und verlegte Termine immer gleich aus; geprüft wird erst auf dem Praxisserver.
+  var Z64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  var LINK_AB = 1735689600;      // 01.01.2025, 0 Uhr UTC; ab da zählen drei Zeichen in Schritten von fünf Minuten
+  var LINK_SCHRITT = 300;
+  var LINK_RUND = 262144;        // 64 × 64 × 64 Schritte sind rund 910 Tage, danach geht es von vorn los
+  /**
+   * Link lesen: 22 Zeichen Code (SMS vor 0.18.0), dahinter 3 Zeichen Zeit und 1 Zeichen Nummer der Terminart, dahinter „n“, wenn die Praxis abgesagt hat und der
+   * Patient eine neue Zeit wählen soll. beginn 0 = keine Zeit im Link, code '' = kein brauchbarer Link. Von den möglichen Zeiten gilt die, die jetzt am nächsten liegt.
+   * Manche SMS-Apps nehmen ein Zeichen dahinter mit in den Link oder schneiden ihn ab. Der Code zählt dann trotzdem: Sonst sähe die Absage gelungen aus und käme nie an.
+   */
+  function linkLesen(hash, jetzt) {
+    var text = String(hash || ''), m = text.match(/^#([A-Za-z0-9_-]{22})([A-Za-z0-9_-]{3})([A-Za-z0-9_-])(n?)(?![A-Za-z0-9_-])/);
+    if (!m) return {code: (text.match(/^#([A-Za-z0-9_-]{22})/) || ['', ''])[1], beginn: 0, nr: 0, neu: false};
+    var w = m[2].split('').reduce(function (s, c) { return s * 64 + Z64.indexOf(c); }, 0);
+    var runde = Math.round(((jetzt - LINK_AB) / LINK_SCHRITT - w) / LINK_RUND);
+    return {code: m[1], beginn: LINK_AB + (w + runde * LINK_RUND) * LINK_SCHRITT, nr: Z64.indexOf(m[3]), neu: m[4] === 'n'};
+  }
+  /** Verschieben: Die Praxis erlaubt es (v), es gibt öffentliche Zeiten dieser Terminart, und bis zum Termin bleiben mehr als „bis“ Minuten. */
+  function darfVerschieben(frei, nr, beginn, jetzt) {
+    var r = regelZu(frei, nr);
+    return r.v === true && zeitenZu(frei, nr) !== null && jetzt <= beginn - (r.bis || 0) * 60;
+  }
+  /** Weniger als „warn“ Minuten vorher: erst nachfragen. 0 = nie. */
+  function mussWarnen(frei, nr, beginn, jetzt) { var w = regelZu(frei, nr).warn || 0; return w > 0 && beginn - jetzt < w * 60; }
+  /** Nach einer Absage der Praxis: neue Zeit noch „neu“ Tage nach dem entfallenen Termin, unabhängig von „v“ und den Fristen. */
+  function darfNeuWaehlen(frei, beginn, jetzt) { return !!frei && jetzt <= beginn + (frei.neu || 0) * 86400; }
+
+  function linkEinrichten(seite) {
+    var l = linkLesen(location.hash, Date.now() / 1000), ziel = seite.querySelector('.ph-l-ansicht');
+    if (ziel && location.hash.length < 2) {
+      // Neu geladen, nachdem alles erledigt war, oder die Adresse ohne den Teil hinter „#“: Hier gibt es nichts abzusagen
+      seite.querySelector('.ph-ab-frage').hidden = true;
+      ziel.appendChild(el('h1', '', 'Ihr Termin'));
+      ziel.appendChild(el('p', 'ph-l-satz', 'Bitte öffnen Sie den Link aus unserer letzten SMS.'));
+      ziel.hidden = false;
+      window.addEventListener('hashchange', function () { location.reload(); });
+      return;
+    }
+    if (!l.beginn || !ziel || !krypto || !krypto.subtle || typeof Intl === 'undefined') { absageEinrichten(seite); return; }
+    var route = seite.getAttribute('data-route') || '', telefon = seite.getAttribute('data-telefon') || '', kontakt = seite.getAttribute('data-kontakt') || '';
+    var vorrat = ticketVorrat(route), frei = null, geladen = 0, ansicht = '', auffrischen = null, sendet = false, vergeben = {};
+    var absage = {art: 'absage', buchung: kennung(), code: l.code};
+    var wache = false, still = null, zurueckZu = null, leise = false;
+    var jetzt = function () { return frei ? frei.jetzt + (Date.now() - geladen) / 1000 : Date.now() / 1000; };
+    var regel = function () { return regelZu(frei, l.nr); };
+    var wann = function (sek) { return satzZeit(sek, regel().a); };
+
+    // Zurück-Taste: eine Ansicht zurück statt weg von der Seite. Dafür liegt ein zweiter Eintrag derselben Adresse im Verlauf.
+    var wacheAn = function () { if (wache || !window.history || !history.pushState) return; try { history.pushState({phLink: 1}, ''); wache = true; } catch (e) { wache = false; } };
+    var wacheAus = function (danach) { if (wache) { wache = false; still = danach; history.back(); } else danach(); };
+    window.addEventListener('popstate', function () {
+      if (still) { var f = still; still = null; f(); return; }
+      if (!wache) return;
+      wache = false;
+      if (sendet) wacheAn(); else if (zurueckZu) zurueckZu();
+    });
+    var ohneCode = function () { if (window.history && history.replaceState) history.replaceState(null, '', location.origin + location.pathname + location.search); };
+
+    /** Ansicht zeigen. zurueck = Ansicht davor (null: erste). auffrischen = was zu tun ist, wenn neue Zeiten geladen sind. */
+    var zeigen = function (name, titel, teile, zurueck, frisch) {
+      var erste = ansicht === '', h = el('h1', '', titel), bleibt = leise && ansicht === name, hoehe = window.pageYOffset, dabei = ziel.contains(document.activeElement);
+      ansicht = name;
+      zurueckZu = zurueck || null;
+      auffrischen = frisch || null;
+      h.tabIndex = -1;
+      ziel.textContent = '';
+      [h].concat(teile).forEach(function (t) { if (t) ziel.appendChild(t); });
+      seite.querySelector('.ph-l-fuss').hidden = !!ziel.querySelector('a[href^="tel:"]') || !telefon;     // die Nummer steht dann schon als Taste da
+      if (zurueck) wacheAn(); else if (name === 'termin' || name === 'zeit') wacheAus(function () {});
+      if (erste) return;
+      window.scrollTo(0, bleibt ? hoehe : 0);          // von selbst nachgeladen: Wer gerade eine Zeit sucht, bleibt an seiner Stelle
+      if (!bleibt || dabei) h.focus({preventScroll: true});
+    };
+    var taste = function (klasse, text, tun) { var b = el('button', klasse, text); b.addEventListener('click', tun); return b; };
+    var tasten = function (l) { var d = el('div', 'ph-t-tasten'); l.forEach(function (t) { if (t) d.appendChild(t); }); return d; };
+    var anrufen = function (text) { return telefon ? anrufTaste(telefon, text, 'ph-t-zweit') : null; };
+    var gross = function (vor, sek) { var p = el('p', 'ph-l-wann'); if (vor) p.appendChild(el('span', '', vor)); p.appendChild(el('b', '', wann(sek))); return p; };
+    var meldung = function (text) { var p = el('p', 'ph-t-meldung', text); p.setAttribute('role', 'status'); return p; };
+
+    var laden = async function () {
+      try { var j = await holen(route + '/termin/frei'); if (!j || j.ok !== true || !Array.isArray(j.zeiten)) throw new Error('Antwort'); frei = j; geladen = Date.now(); } catch (e) { if (Date.now() - geladen > BEHALTEN) frei = null; }
+      if (auffrischen && !sendet) { leise = true; try { auffrischen(); } finally { leise = false; } }
+    };
+    /** Zeiten zur Wahl; ohne die bisherige und ohne solche, die gerade ein anderer genommen hat. */
+    var zeiten = function () { return (zeitenZu(frei, l.nr) || []).filter(function (z) { return !vergeben[z.platz] && (l.neu || z.beginn !== l.beginn); }); };
+
+    // ---- Ansicht 1: Ihr Termin ----
+    var termin = function () {
+      // Geht die Uhr des Handys falsch, stellt die Uhrzeit der Homepage es gleich danach richtig
+      if (l.beginn <= jetzt()) { zeigen('termin', 'Dieser Termin ist vorbei.', [], null, function () { if (l.beginn > jetzt()) termin(); else if (frei) auffrischen = null; }); return; }
+      var andere = taste('ph-t-haupt', 'Bitte warten …', function () { fragen('zeit', andere); }), nicht = el('p', 'ph-l-satz', 'Andere Zeit? Bitte rufen Sie uns an.');
+      var nein = taste('ph-t-zweit', 'Absagen', function () { fragen('absagen', nein); });
+      var vor = el('p', 'ph-t-vorb'), wort = gross('', l.beginn);
+      var fuellen = function (da) {
+        if (l.beginn <= jetzt()) { termin(); return; }
+        var geht = da && darfVerschieben(frei, l.nr, l.beginn, jetzt());
+        andere.hidden = da && !geht;
+        andere.disabled = !da;
+        andere.textContent = da ? 'Andere Zeit wählen' : 'Bitte warten …';
+        nicht.hidden = !da || geht;
+        vor.textContent = regel().vor || '';
+        vor.hidden = !regel().vor;
+        wort.lastChild.textContent = wann(l.beginn);
+        ziel.querySelector('h1').textContent = regel().a ? 'Wir rufen Sie an' : 'Ihr Termin';
+      };
+      zeigen('termin', 'Ihr Termin', [wort, vor, nicht, tasten([andere, nein, kalenderTaste(l.beginn)]),
+        el('p', 'ph-t-klein', 'So stand es in unserer SMS. Haben wir den Termin danach geändert oder abgesagt, gilt unsere letzte SMS.')], null, function () { fuellen(true); });
+      fuellen(bereit);
+    };
+    var bereit = false;       // die erste Antwort ist da (auch eine gescheiterte)
+
+    // ---- Ansicht 2: kurz vorher erst nachfragen ----
+    var fragen = async function (was, knopf) {
+      if (!bereit) { knopf.disabled = true; knopf.textContent = 'Bitte warten …'; await geholt; if (ansicht !== 'termin') return; }
+      if (mussWarnen(frei, l.nr, l.beginn, jetzt())) warnung(was); else weiter(was, termin);
+    };
+    var weiter = function (was, zurueck) { if (was === 'zeit') zeit('', zurueck); else absagen(zurueck); };
+    var warnung = function (was) {
+      var r = regel(), p = el('p', 'ph-l-satz', r.text || '');
+      if (!r.text) {
+        p.appendChild(document.createTextNode('Es kann etwas dazwischenkommen. Aber so kurz vorher können wir den Platz oft nicht mehr vergeben. Das führt zu '));
+        p.appendChild(el('b', '', 'Ausfällen in der Praxis'));
+        p.appendChild(document.createTextNode(r.a ? '. Passt es Ihnen doch? Danke!' : '. Können Sie doch kommen? Danke!'));
+      }
+      zeigen('warnung', r.a ? 'Passt es Ihnen doch?' : 'Können Sie doch kommen?', [p, tasten([taste('ph-t-haupt', 'Termin behalten', termin),
+        taste('ph-t-zweit', was === 'zeit' ? 'Trotzdem verschieben' : 'Trotzdem absagen', function () { weiter(was, function () { warnung(was); }); }), anrufen('Ich bin krank – Praxis anrufen')]),
+        frei && frei.vermerk ? el('p', 'ph-t-klein', 'Kurzfristige Änderungen vermerken wir in der Praxis.') : null], termin);
+    };
+
+    var entfallen = function () { return (regel().a ? 'Unser Anruf' : 'Ihr Termin') + ' ist entfallen'; };
+    // ---- Ansicht 3: neue Zeit (auch nach einer Absage der Praxis, dann ist es die erste Ansicht) ----
+    var zeit = function (text, zurueck) {
+      var liste = zeiten(), noch = !l.neu || darfNeuWaehlen(frei, l.beginn, jetzt());
+      var kopf = gross(l.neu ? 'Bisher:' : regel().a ? 'Unser Anruf bis jetzt:' : 'Ihr Termin bis jetzt:', l.beginn), wahl = el('div', 'ph-l-zeiten'), teile = [kopf];
+      var stand = function () { return JSON.stringify([!!frei, !l.neu || darfNeuWaehlen(frei, l.beginn, jetzt()), zeiten()]); }, vorher = stand();
+      if (liste.length && noch) {
+        if (l.neu) teile.push(el('p', 'ph-l-satz', 'Bitte wählen Sie eine neue Zeit.'));
+        zeitWahl(wahl, liste, function (z) { bestaetigen(z, function () { zeit('', zurueck); }); }, jetzt());
+        teile.push(meldung(text), wahl);
+        if (l.neu) teile.push(el('p', 'ph-t-klein', 'Haben Sie schon eine neue Zeit gewählt? Dann gilt unsere letzte SMS.'));
+        else teile.push(tasten([taste('ph-t-zweit', 'Termin behalten', termin)]));
+      } else if (l.neu) {
+        var b = taste('ph-t-zweit', 'Noch einmal versuchen', async function () { b.disabled = true; b.textContent = 'Bitte warten …'; await laden(); if (ansicht === 'zeit') zeit('', zurueck); });
+        var k = el('a', 'ph-t-zweit', 'Nachricht an die Praxis');
+        k.href = kontakt || '#';
+        teile.push(el('p', 'ph-l-satz', !noch && frei ? 'Über diesen Link geht es nicht mehr. Bitte rufen Sie uns an.' : frei ? 'Online ist gerade nichts frei. Bitte rufen Sie uns an.' : 'Online gerade nicht möglich, bitte rufen Sie uns an.'),
+          tasten([telefon ? anrufTaste(telefon, telefon, 'ph-t-haupt') : null, kontakt ? k : null, frei && !noch ? null : b]));
+      } else {
+        teile.push(meldung(text), el('p', 'ph-l-satz', 'Gerade ist keine andere Zeit frei. Ihr Termin bleibt bestehen.'),
+          tasten([taste('ph-t-haupt', 'Termin behalten', termin), taste('ph-t-zweit', 'Absagen', function () { absagen(function () { zeit('', zurueck); }); }), anrufen('Praxis anrufen')]));
+      }
+      zeigen('zeit', l.neu ? entfallen() : 'Neue Zeit wählen', teile, zurueck, function () { if (stand() !== vorher) zeit('', zurueck); });
+    };
+
+    // ---- Ansicht 4: bestätigen ----
+    var bestaetigen = function (z, zurueck) {
+      // Für den Webserver ist es eine gewöhnliche Buchung; dass sie einen Termin ersetzt, steht nur im verschlüsselten Paket. Je gewählter Zeit eine Kennung:
+      // Beim Wiederholen bucht dieselbe Kennung nie doppelt.
+      var d = {art: 'verschieben', buchung: kennung(), platz: z.platz, code: l.code, von: l.beginn}, unsicher = false;
+      var text = l.neu ? 'Diese Zeit nehmen' : 'Auf diese Zeit verschieben', status = meldung('');
+      var ja = taste('ph-t-haupt', text, function () {
+        if (!l.neu && !darfVerschieben(frei, l.nr, l.beginn, jetzt())) { termin(); return; }
+        senden(ja);
+      });
+      var senden = async function (knopf) {
+        if (sendet) return;
+        var e = 'zu', vorher = knopf.textContent;
+        sendet = true;
+        knopf.disabled = true;
+        knopf.textContent = 'Bitte warten …';
+        status.textContent = '';
+        try { e = await terminSenden(route, vorrat, frei.schluessel, d, d.platz, ''); } catch (x) { e = 'zu'; }
+        sendet = false;
+        if (e === 'ok') { ergebnis(); return; }
+        vorrat.holen().catch(function () {});
+        if (e === 'weg') { vergeben[d.platz] = 1; auffrischen = null; await laden(); zeit(zeiten().length ? 'Diese Zeit ist gerade weg. Bitte wählen Sie eine andere.' : 'Diese Zeit ist gerade weg.', zurueckWeiter); return; }
+        if (e === 'unklar' || unsicher) { unsicher = true; unklar(senden); return; }
+        knopf.disabled = false;
+        knopf.textContent = vorher;
+        status.textContent = l.neu ? 'Das hat gerade nicht geklappt. Bitte versuchen Sie es noch einmal oder rufen Sie uns an.' : 'Das hat gerade nicht geklappt, Ihr Termin bleibt wie bisher. Bitte versuchen Sie es noch einmal oder rufen Sie uns an.';
+      };
+      zeigen('bestaetigen', l.neu ? 'Diese Zeit nehmen?' : 'Termin verschieben?', [gross('Neu:', z.beginn), l.neu ? null : gross('Bisher:', l.beginn), status, tasten([ja, taste('ph-t-zweit', 'Zurück', zurueck)])], zurueck);
+    };
+    var zurueckWeiter = l.neu ? null : termin;       // von der Zeitenliste zurück
+    var unklar = function (senden) {
+      var n = taste('ph-t-haupt', 'Noch einmal versuchen', function () { senden(n); });
+      zeigen('unklar', 'Wir wissen nicht, ob es geklappt hat.', [el('p', 'ph-l-satz', 'Bitte versuchen Sie es noch einmal. Doppelt gebucht wird dabei nichts.'), tasten([n]), el('p', 'ph-l-satz', 'Kommt keine SMS, rufen Sie uns bitte an.')]);
+    };
+
+    // ---- Ansicht 5: Ergebnis, immer gleich ----
+    var schluss = function (titel, satz) {
+      wacheAus(ohneCode);
+      zeigen('fertig', titel, [satz ? el('p', 'ph-l-satz', satz) : null, tasten([taste('ph-t-zweit', 'Fertig', function () { location.assign(location.origin + location.pathname); })])]);
+    };
+    var ergebnis = function () { schluss('Wir haben Ihren Wunsch bekommen.', 'Die neue Zeit gilt, sobald unsere SMS da ist.' + (l.neu ? '' : ' Bis dahin gilt Ihr Termin wie bisher.')); };
+
+    // ---- Absagen ----
+    var absagen = function (zurueck) {
+      var status = meldung(''), ja = taste('ph-t-haupt', 'Ja, absagen', async function () {
+        if (sendet) return;
+        var e = 'zu';
+        sendet = true;
+        ja.disabled = true;
+        ja.textContent = 'Wird abgesagt …';
+        status.textContent = '';
+        try { if (!frei) await laden(); e = await terminSenden(route, vorrat, frei.schluessel, absage, '', ''); } catch (x) { e = 'zu'; }
+        sendet = false;
+        if (e === 'ok') { schluss('Danke. Falls der Termin noch bestand, ist er abgesagt.', ''); return; }
+        vorrat.holen().catch(function () {});
+        ja.disabled = false;
+        ja.textContent = 'Ja, absagen';
+        status.textContent = 'Gerade nicht möglich, bitte rufen Sie uns an.';
+      });
+      zeigen('absagen', 'Möchten Sie den ' + (regel().a ? 'Anruf' : 'Termin') + ' am ' + wann(l.beginn) + ' absagen?', [status, tasten([ja, taste('ph-t-zweit', 'Nein, behalten', termin)])], zurueck);
+    };
+
+    seite.querySelector('.ph-ab-frage').hidden = true;
+    seite.querySelector('.ph-ab-status').hidden = true;
+    ziel.hidden = false;
+    // Zweiter Link im selben Tab: Der Browser lädt dann nicht neu, gelten muss aber der neue
+    window.addEventListener('hashchange', function () { location.reload(); });
+    vorrat.holen().catch(function () {});
+    if (l.neu) zeigen('zeit', 'Ihr Termin ist entfallen', [gross('Bisher:', l.beginn), el('p', 'ph-l-satz', 'Freie Zeiten werden geladen …')]); else termin();
+    var geholt = laden().then(function () { bereit = true; if (l.neu) zeit('', null); else if (auffrischen) auffrischen(); });
+    setInterval(function () { if (auffrischen && !document.hidden && !sendet) laden(); }, TERMIN_NEU);
   }
 
   /**
@@ -1279,7 +1551,7 @@
     document.querySelectorAll('.ph-anfrage').forEach(einrichten);
     document.querySelectorAll('.ph-bewerbung').forEach(bewerbungEinrichten);
     document.querySelectorAll('.ph-termin').forEach(terminEinrichten);
-    document.querySelectorAll('.ph-absage').forEach(absageEinrichten);
+    document.querySelectorAll('.ph-absage').forEach(linkEinrichten);
     var knopf = document.querySelector('.ph-af-knopf');
     var fenster = document.querySelector('.ph-af-fenster'), oeffnen = null;
     // Steht das Formular schon auf der Seite (Kurzcode), braucht es den schwebenden Knopf nicht: Er läge auf der Taste „Weiter“.
@@ -1302,7 +1574,7 @@
     direktlink(fenster, oeffnen);
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {wortsuche: wortsuche, handyNummer: handyNummer, geburtstag: geburtstag, wannText: wannText, terminSenden: terminSenden, ticketVorrat: ticketVorrat, ANLASS_SYMBOLE: ANLASS_SYMBOLE, TERMIN_INFO: TERMIN_INFO, TERMIN_INFO2: TERMIN_INFO2, TERMIN_STUFE: TERMIN_STUFE, urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, auffuellen: auffuellen, STUFEN: STUFEN, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
+  if (typeof module === 'object' && module.exports) module.exports = {linkLesen: linkLesen, darfVerschieben: darfVerschieben, mussWarnen: mussWarnen, darfNeuWaehlen: darfNeuWaehlen, regelZu: regelZu, zeitenZu: zeitenZu, satzZeit: satzZeit, kalenderDatei: kalenderDatei, wortsuche: wortsuche, handyNummer: handyNummer, geburtstag: geburtstag, wannText: wannText, terminSenden: terminSenden, ticketVorrat: ticketVorrat, ANLASS_SYMBOLE: ANLASS_SYMBOLE, TERMIN_INFO: TERMIN_INFO, TERMIN_INFO2: TERMIN_INFO2, TERMIN_STUFE: TERMIN_STUFE, urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, auffuellen: auffuellen, STUFEN: STUFEN, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

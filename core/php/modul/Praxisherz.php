@@ -588,14 +588,15 @@ final class PraxisherzModul {
     private static function ab(int $warten): array { return $warten > 0 ? ['ab' => time() + min($warten, 60)] : []; }
 
     /** Mit $warten abgelegte Nachricht zurücknehmen. false = zu spät, sie geht hinaus. */
-    public function nachrichtZurueck(string $job): bool {
+    public function nachrichtZurueck(string $job, bool $gleich = false): bool {
         $n = $this->verbindung('nachrichten');
         if (!$n || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return false;
         $datei = $n['ausgang'] . "/$job.json";
         clearstatcache();
         $a = json_decode((string)@file_get_contents($datei), true);
         // Zwei Sekunden Abstand zum Dienst der Basis, der ab „ab“ verschickt: Was hier gelöscht wird, hat er sicher noch nicht begonnen.
-        if (!is_array($a) || !is_int($a['ab'] ?? null) || time() > $a['ab'] - 2 || !@unlink($datei)) return false;
+        // $gleich = auch ohne Wartezeit: Dann kann sie in diesem Augenblick doch noch hinausgehen; das sagt kurz darauf nachricht().
+        if (!is_array($a) || (!$gleich && (!is_int($a['ab'] ?? null) || time() > $a['ab'] - 2)) || !@unlink($datei)) return false;
         @unlink($n['ausgang'] . "/$job.anhang");
         return true;
     }

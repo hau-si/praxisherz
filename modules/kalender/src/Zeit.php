@@ -54,9 +54,9 @@ final class Zeit {
     public static function datum(string $tag): string { return substr($tag, 8, 2) . '.' . substr($tag, 5, 2) . '.'; }
     /** „Di 12.01.“ */
     public static function kurz(string $tag): string { return ucfirst(array_keys(self::TAGE)[self::wochentag($tag) - 1]) . ' ' . self::datum($tag); }
-    /** Für Nachrichten an Patienten: „Montag, 4. Januar um 11:00 Uhr“ (nach „am“), das Jahr nur bei Terminen in ferner Zukunft. */
-    public static function satz(string $tag, string $uhr): string {
-        return array_values(self::TAGE)[self::wochentag($tag) - 1] . ', ' . self::tagMonat($tag, self::abstand(self::heute(), $tag) > 330) . ' um ' . $uhr . ' Uhr';
+    /** Für Nachrichten an Patienten: „Montag, 4. Januar um 11:00 Uhr“ (nach „am“), das Jahr nur bei Terminen in ferner Zukunft. $ab: „… ab 11:00 Uhr“, wenn die Uhrzeit nur ungefähr gilt. */
+    public static function satz(string $tag, string $uhr, bool $ab = false): string {
+        return array_values(self::TAGE)[self::wochentag($tag) - 1] . ', ' . self::tagMonat($tag, self::abstand(self::heute(), $tag) > 330) . ($ab ? ' ab ' : ' um ') . $uhr . ' Uhr';
     }
 
     /** „Dienstag, 12. Januar 2027“ */

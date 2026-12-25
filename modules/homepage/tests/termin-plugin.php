@@ -167,9 +167,19 @@ check(!preg_match('/kein Notfall\b/i', $kurz), 'die Seite behauptet nie „kein 
 check(!str_contains($kurz, 'Erkältung') && !str_contains($kurz, 'data-angebot'), 'Anlässe und Zeiten nicht in der Seite (Zwischenspeicher)');
 update_option('praxisherz_anfrage', ['schluessel' => $oeffentlich, 'arten' => ['rezept'], 'knopf' => false, 'termin' => '']);
 check(praxisherz_anfrage_knopf() === '' && !str_contains($wp_kurzcodes['praxisherz_termin']([]), 'data-weg="sonstiges"') && str_contains($wp_kurzcodes['praxisherz_termin']([]), 'Nur ein Rezept?'), 'Knopf laut Praxisherz aus; nur eingerichtete Wege');
-$ab = praxisherz_termin_absageseite();
+$ab = praxisherz_termin_huelle(praxisherz_termin_absageseite());
 check(str_contains($ab, 'Möchten Sie den Termin aus unserer SMS absagen?') && str_contains($ab, 'Ja, absagen') && str_contains($ab, 'tel:03023125100') && !preg_match('~(src|href)="(?!https://www\.example\.org/|tel:)~', $ab) && str_contains($ab, 'noindex'), 'Absage-Seite: keine fremden Adressen');
 check(formular_offen($ab) === [] && str_contains($ab, 'ph-ab-ja" disabled'), 'Absage-Seite ohne Skript gesperrt');
+check(str_contains($ab, 'data-telefon="030 23125100" data-kontakt=""') && str_contains($ab, '<div class="ph-l-ansicht" hidden></div>'), 'ohne schwebenden Knopf kein Weg zur Online-Anfrage');
+// Seite hinter dem Link (ab 0.18.0): immer dieselbe, auch bei ausgeschaltetem Akuttermin; der Weg „Nachricht an die Praxis“ nur, wenn der Direktlink ihn öffnet
+update_option('praxisherz_termin', ['an' => false, 'telefon' => '030 23125100']);
+delete_option('praxisherz_anfrage');
+check((praxisherz_anfrage_ticket_route(null)->data['ok'] ?? null) === true, 'Ticket für die Seite hinter dem Link auch, wenn Akuttermin und Online-Anfrage aus sind');
+foreach ([[['sonstiges'], true, 'https://www.example.org/?anfrage=kontakt'], [['rezept'], true, ''], [['sonstiges'], false, '']] as [$arten, $knopf, $soll]) {
+    update_option('praxisherz_anfrage', ['schluessel' => $oeffentlich, 'arten' => $arten, 'knopf' => $knopf, 'termin' => '']);
+    check(str_contains($s = praxisherz_termin_absageseite(), 'data-telefon="030 23125100" data-kontakt="' . $soll . '"') && str_contains($s, 'href="tel:03023125100"'), 'Weg zur Praxis: ' . json_encode([$arten, $knopf]));
+}
+update_option('praxisherz_termin', ['an' => true, 'telefon' => '030 23125100']);
 // Symbole der Anlässe gleich der Basis
 require_once dirname(__DIR__, 3) . '/core/php/Symbole.php';
 $sym = Praxisherz\Core\Symbole::ALLE;
@@ -189,6 +199,15 @@ foreach ([['platz' => "1'2"], ['zellen' => []], ['zellen' => ["a'b"]], ['zellen'
 check(praxisherz_termine_bereinigen(uebertragung([$z, $z]), time()) === null && praxisherz_termine_bereinigen(uebertragung(array_map(fn($i) => zeit(60 + $i, ["$i"]), range(1, 201))), time()) === null, 'doppelte Zeit, zu viele Zeiten');
 $t = praxisherz_termin_texte(['anlaesse' => [['id' => 3, 'name' => '<b>Fieber</b>', 'symbol' => '"><script>', 'woerter' => ['a' => 5, 'heiß']], ['id' => 'x', 'name' => 'y']], 'telefon' => 'javascript:1', 'notfall' => 'x']);
 check($t['anlaesse'] === [['id' => 3, 'name' => 'b Fieber /b', 'symbol' => '', 'woerter' => ['heiß']]] && $t['telefon'] === '' && $t['notfall'] === [], 'Texte gesäubert: ' . json_encode($t));
+// Regeln je Terminart (ab 0.18.0): festes Format, gegen dieselbe Datei prüfen anfrage.js und der Kalender
+$beispiel = json_decode((string)file_get_contents(__DIR__ . '/termin-link-beispiel.json'), true);
+check(praxisherz_termin_texte($beispiel['texte'] + TEXTE) == $beispiel['texte'] + TEXTE, 'Beispiel kommt unverändert an');
+check(praxisherz_termin_regeln([]) === [] && praxisherz_termin_regeln(['regeln' => 'x', 'nr' => '3', 'neu' => '7', 'vermerk' => 1]) === [], 'älterer Praxisserver oder Unsinn: keine Regeln');
+$r = praxisherz_termin_regeln(['nr' => 64, 'neu' => 99, 'vermerk' => true, 'regeln' => [0 => ['v' => true, 'bis' => 5], 64 => ['v' => true, 'bis' => 5], 'x' => ['v' => true, 'bis' => 5], 1 => 'x', 2 => [], 3 => ['v' => 1, 'bis' => 5], 4 => ['v' => true, 'bis' => '60'],
+    5 => ['v' => true, 'bis' => -5, 'warn' => 999999, 'text' => "<b>Bitte</b>\n" . str_repeat('ä', 400), 'vor' => str_repeat('ö', 200), 'a' => 'ja', 'name' => 'Blutabnahme'], 63 => ['v' => true, 'bis' => 10081, 'a' => true]]]);
+check(array_keys($r['regeln']) === [2, 3, 4, 5, 63] && $r['nr'] === 0 && $r['neu'] === 14 && $r['vermerk'] === true, 'nur Nummern von 1 bis 63: ' . json_encode($r));
+check($r['regeln'][2] === ['v' => false, 'bis' => 0, 'warn' => 0, 'text' => '', 'vor' => '', 'a' => false] && !$r['regeln'][3]['v'] && !$r['regeln'][4]['v'], 'ohne eindeutige Erlaubnis und Frist kein Verschieben');
+check($r['regeln'][5]['bis'] === 0 && $r['regeln'][5]['warn'] === 20160 && mb_strlen($r['regeln'][5]['text']) <= 300 && !preg_match('/[<>\n]/', $r['regeln'][5]['text']) && mb_strlen($r['regeln'][5]['vor']) <= 160 && $r['regeln'][5]['a'] === false && !isset($r['regeln'][5]['name']) && $r['regeln'][63]['bis'] === 10080 && $r['regeln'][63]['a'], 'begrenzt, nur Text, der Name der Terminart geht nie hinaus');
 
 // ---- echte Datenbank ----
 if (!extension_loaded('mysqli')) { echo "PHP ohne mysqli – Prüfungen der Akuttermine mit echter Datenbank übersprungen.\n"; exit(0); }
@@ -249,6 +268,10 @@ check(praxisherz_termine_route(new WP_REST_Request(...$unterschrift(['format' =>
 // ---- Angebot und freie Zeiten ----
 $f = frei();
 check($f['ok'] && $f['buchen'] && array_keys($f['zeiten'][0]) === ['platz', 'beginn', 'ende'] && $f['anlaesse'] == TEXTE['anlaesse'] && $f['notfall'] === TEXTE['notfall'] && $f['telefon'] === '030 23125100' && $f['schluessel'] === $oeffentlich, 'freie Zeiten mit Texten');
+check(json_encode([$f['regeln'], $f['nr'], $f['neu'], $f['vermerk']]) === '[{},0,0,false]', 'älterer Praxisserver: keine Regeln, für die Seite hinter dem Link bleiben Tag, Absagen und Handykalender');
+abgleich([], ['buchen' => false, 'texte' => $beispiel['texte'] + TEXTE]);
+$f = json_decode((string)json_encode(frei()), true);
+check(array_intersect_key($f, $beispiel['texte']) == $beispiel['texte'] && !$f['buchen'] && str_contains((string)json_encode(frei()), '"regeln":{"3":{'), 'Regeln auch bei angehaltener Buchung, Nummern als Schlüssel');
 abgleich([zeit(10, ['x.1']), zeit(90, ['x.3']), zeit(60, ['x.2'])]);
 check(array_column(frei()['zeiten'], 'beginn') === [zeit(60, [])['beginn'], zeit(90, [])['beginn']], 'zu knappe Zeit fehlt, Reihenfolge nach Uhrzeit');
 check(senden(kennung(), zeit(10, [])['platz']) === 'weg', 'zu knappe Zeit ist weg');
@@ -362,6 +385,16 @@ $aus = array_count_values(prozesse(array_map(fn($i) => ['buchen', kennung(), $ue
 $n = zahl("SELECT COUNT(*) FROM wp_praxisherz_termin WHERE platz <> ''");
 check(!isset($aus['zu']) && ($aus['ok'] ?? 0) === $n && $n >= 1 && $n <= 2 && stimmig($ueber) && zahl('SELECT COUNT(*) FROM wp_praxisherz_termin_zelle') === 3 * $n, 'überlappende Zeiten: ' . json_encode($aus));
 
+// die Datenbank bricht wegen gegenseitigen Wartens ab: dreimal hintereinander merkt der Patient nichts davon, danach „geht gerade nicht“ ohne Rest
+$wpdb->query("CREATE TRIGGER stau BEFORE INSERT ON wp_praxisherz_termin_zelle FOR EACH ROW BEGIN IF @stau > 0 THEN SET @stau = @stau - 1; SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213; END IF; END");
+foreach ([3 => '', 4 => 'zu'] as $mal => $soll) {
+    leeren();
+    abgleich($ueber);
+    $wpdb->query("SET @stau = $mal");
+    check(praxisherz_termin_speichern(kennung(), $ueber[0]['platz'], paket(), time()) === $soll && zahl('SELECT @stau') === 0 && stimmig($ueber) && zahl("SELECT COUNT(*) FROM wp_praxisherz_termin WHERE platz <> ''") === ($soll === '' ? 1 : 0), $mal . ' Abbrüche hintereinander');
+}
+$wpdb->query('DROP TRIGGER stau');
+
 // ---- Buchen gegen Abgleich: Was der Praxisserver holt, wird nie zugleich gebucht ----
 leeren();
 $an = "$ordner/an";
@@ -455,6 +488,15 @@ if ($node) {
     check($a['pakete'][0]['platz'] === '' && $klar['code'] === $absage['code'] && $klar['art'] === 'absage', 'Absage abgeholt');
     $a = $rest(uebertragung([$voll], ['schluessel' => $eigen['oeffentlich'], 'quittung' => [$absage['buchung']], 'frei' => [$id]]));
     check($a['buchungen'] === [] && $a['pakete'] === [] && count(frei()['zeiten']) === 1, 'Zeit ist wieder frei');
+    // Verschieben: für den Webspace eine gewöhnliche Buchung (gleiche Felder, gleiche Länge); worum es geht, steht nur im Paket
+    $neu = array_replace($beispiel['verschieben'], ['buchung' => kennung()]);
+    check(($e = $browser($neu)) === 'ok', 'Verschieben aus dem Browser: ' . $e);
+    $zeile = $wpdb->get_row("SELECT * FROM wp_praxisherz_termin WHERE buchung = '{$neu['buchung']}'");
+    check($zeile['platz'] === $voll['platz'] && strlen((string)base64_decode(json_decode($zeile['paket'], true)['ct'])) === 8208 && !str_contains(json_encode($zeile), 'verschieben'), 'in der Datenbank nicht von einer Buchung zu unterscheiden');
+    $a = $rest(uebertragung([$voll], ['schluessel' => $eigen['oeffentlich']]));
+    $klar = Anfragen::entschluesseln($a['pakete'][0], $geheim, 'praxisherz-termin-v1', 'praxisherz-termin-v2');
+    unset($klar['fuell']);
+    check(count($a['pakete']) === 1 && $klar == ['platz' => $voll['platz']] + $neu && array_keys($klar) == array_keys($beispiel['verschieben']), 'Verschieben abgeholt: ' . json_encode($klar));
     // Seite zum Absagen: eigene Antwort ohne Zwischenspeicher
     $seite = (string)file_get_contents("http://127.0.0.1:$port/?pt");
     $kopf = strtolower(implode("\n", $http_response_header));

@@ -88,6 +88,9 @@
     return ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'][tag.getDay()] + ', ' + tag.getDate() + '. ' +
       ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][tag.getMonth()] + (fern ? ' ' + tag.getFullYear() : '') + ' um ' + uhr + ' Uhr';
   }
+  /** Ereignisse für erinnerung.js, zeiten.js und buchung.js: kal:zeit {beginn, satz} bei jeder anderen Wahl der Zeit (beginn 0 = keine oder eingeschoben), kal:patient mit der Antwort zum Patienten (null = keiner gewählt) */
+  function melden(was, detail) { document.dispatchEvent(new CustomEvent('kal:' + was, { detail: detail })); }
+  var zeitGemeldet = '';
   function wannZeigen() {
     var z = eins('[data-kal-zeit]:checked'), ein = z && z.hasAttribute('data-kal-ein'), text = z ? z.getAttribute('data-wann') : '', satz = z ? z.getAttribute('data-satz') : '';
     var tag = eins('[data-kal-tag]'), uhr = eins('[data-kal-uhr]'), schalter = eins('[data-kal-einschieben]');
@@ -103,6 +106,8 @@
     if (fehlt && (warn.hidden || eins('input', warn).checked)) fehlt.remove();
     alle('[data-kal-wann]').forEach(function (x) { x.textContent = text || (x.tagName === 'STRONG' ? 'Bitte eine Zeit wählen' : '…'); });
     alle('[data-kal-satzzeit]').forEach(function (x) { x.textContent = satz || '…'; });
+    var beginn = z && !ein ? +z.value : 0;
+    if (zeitGemeldet !== beginn + satz) { zeitGemeldet = beginn + satz; melden('zeit', { beginn: beginn, satz: satz }); }
   }
   function kachel(z, an) {
     var l = neu('label', '', 'kal-zeit'), r = neu('input');
@@ -308,6 +313,7 @@
       alle('[data-kal-handy]').forEach(function (x) { if (laden && x.hasAttribute('data-wieder')) wieder = true; else x.value = ''; });
       if (!laden) alle('.kal-dazu [name="anliegen[]"]').forEach(function (x) { x.checked = false; });
       smsMoeglich(false);
+      melden('patient', null);
       if (p && formulare.length) nachsehen(true);      // „Woche“ zeigt nur, wer gewählt ist
     }
     /** Zu einer Nummer, die gerade getippt wird, ist noch nichts bekannt: Vorschau ohne Hinweissatz, wie sie dann auch hinausginge. */
@@ -380,6 +386,7 @@
         });
         wortlaut();
         fragen();
+        melden('patient', d);
       }).catch(function () { /* ohne Auskunft lässt sich der Termin trotzdem vergeben */ });
     }
     if (felder) {

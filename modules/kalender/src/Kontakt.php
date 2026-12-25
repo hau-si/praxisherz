@@ -74,6 +74,36 @@ final class Kontakt {
         return ['handy' => $n, 'grund' => $grund, 'keine' => ($e['einw_sms'] ?? '') === 'nein', 'fremd' => $n !== '' ? \PraxisherzPatienten::fremd($e, $n) : [], 'eintrag' => $e] + $l;
     }
 
+    /**
+     * Wohin geht die Antwort auf einen Klick hinter dem Link der SMS? Bei einer Online-Buchung immer an die Nummer, die der Patient eingetippt hat: Dort ist für alle alles gleich.
+     * Sonst an die Nummer am Termin, ohne sie an die hinterlegte; nie an jemanden, der keine SMS möchte. '' = es geht keine. @param array<string,mixed> $t Termine::eins()
+     */
+    public static function antwort(array $t): string {
+        if ($t['quelle'] === 'homepage' && $t['handy'] !== '') return $t['handy'];
+        if ($t['handy'] !== '') return self::sms($t)['keine'] ? '' : $t['handy'];
+        $s = ($e = self::eintrag($t['patient'])) ? self::sms(['handy' => (string)\Praxisherz\Core\Verzeichnis::eigenerKontakt($e)['handy'], 'handy_von' => 'verzeichnis'] + $t) : null;
+        return $s && $s['eigen'] && self::vonSelbst($s) ? $s['handy'] : '';
+    }
+
+    /**
+     * Darf an diesen Termin eine E-Mail? Nur an die Adresse, die beim Patienten im Verzeichnis steht und ihm allein gehört (Verzeichnis::seineAdresse), nie an ein Heim oder
+     * jemand anderen. $nurJa = er muss E-Mails ausdrücklich zugestimmt haben; sonst genügt, dass er sie nicht ablehnt. grund = warum nicht ('' = ja).
+     * @param array<string,mixed> $t Termine::eins() @return array{mail:string, grund:string}
+     */
+    public static function mail(array $t, bool $nurJa = false): array {
+        $e = self::eintrag($t['patient']);
+        $a = trim((string)($e['email'] ?? ''));
+        $grund = match (true) {
+            $a === '' => 'Keine E-Mail-Adresse im Verzeichnis.',
+            ($e['einw'] ?? '') === 'nein' => 'Möchte keine E-Mails.',
+            \PraxisherzPatienten::fremd($e, $a) !== [] => 'Die E-Mail-Adresse gehört nicht nur dem Patienten.',
+            !\PraxisherzPatienten::seine($e, $a) => 'Die E-Mail-Adresse ist noch nicht geprüft.',
+            $nurJa && ($e['einw'] ?? '') !== 'ja' => 'Hat E-Mails noch nicht zugestimmt.',
+            default => '',
+        };
+        return ['mail' => $grund === '' ? $a : '', 'grund' => $grund];
+    }
+
     /** Darf die SMS auch ohne Nachfrage hinaus („Allen absagen“)? Nicht, wenn der Patient keine möchte, die Nummer jemand anderem gehört oder beim Patienten eine andere steht. */
     public static function vonSelbst(array $sms): bool { return $sms['grund'] === '' && !$sms['keine'] && $sms['anders'] === '' && \PraxisherzPatienten::fremdFrage($sms['fremd']) === ''; }
 }

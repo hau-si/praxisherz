@@ -117,6 +117,36 @@ foreach ([[], ['nennen' => ['name', 'termin']]] as $runde => $texte) foreach ($f
 }
 check($soll['sms'] === ['+491701234567', 'Guten Tag, Ihr Termin ist am Dienstag, 12. Januar um 10:25 Uhr. Absagen: https://www.example.org/?pt#… Ihre Praxis Dr. Beispiel', 1], json_encode($soll['sms'], JSON_UNESCAPED_UNICODE));
 
+// ---- Verschieben über den Link: Getauscht, abgelehnt oder unbekannter Code – die Homepage zeigt bis zur nächsten Viertelstunde jedes Mal dasselbe. Danach kann eine Zeit wieder frei sein, wie nach jeder Absage ----
+$faelle = ['getauscht' => '', 'schon dreimal' => 'UPDATE termine SET geaendert = 3', 'zu spät' => 'UPDATE terminarten SET aendern_bis = 600', 'Termin inzwischen weg' => "UPDATE termine SET stand = 'verlegt'", 'unbekannter Code' => null, 'Praxis hat abgesagt' => 'absagen'];
+$soll = null;
+foreach ($faelle as $name => $sql) {
+    [$dir, $k] = neuePraxis();
+    $neu = ['plugin' => '0.18.0'];
+    PraxisherzKalender\Verschieben::regeln('akut', ['wahl' => '1', 'verschieben' => '1', 'aendern_bis' => '15', 'warn' => '0']);
+    Online::schritt($k); bote($neu);
+    $b = bucht('10:25'); Online::schritt($k); bote($neu);
+    $t = (int)Speicher::zeile('SELECT termin FROM online_eingang WHERE buchung = ?', [$b])['termin'];
+    $code = $sql === null ? str_repeat('B', 22) : Termine::absageCode($k, (string)Termine::eins($k, $t)['link']);
+    if ($sql === 'absagen') Termine::absagen($k, $t, 'x'); elseif ($sql) Speicher::pdo()->exec($sql);
+    $b2 = bin2hex(random_bytes(16));
+    $z = array_values(array_filter($wp['angebot'], static fn(array $a): bool => $a['beginn'] === uhr('2027-01-12', '10:15')))[0];
+    unset($wp['angebot'][$z['platz']]); $wp['buchungen'][$b2] = $z['platz'];
+    eingang($b2, $z['platz'], ['art' => 'verschieben', 'buchung' => $b2, 'platz' => $z['platz'], 'code' => $code, 'von' => uhr('2027-01-12', '10:25')]);
+    melden($neu); Online::schritt($k);
+    $bild = [angebot(), angebot('2027-01-13'), in_array($b2, soll()['quittung'], true), array_diff(soll()['frei'], [$b]), soll()['buchen'], array_keys(soll())];
+    bote($neu);
+    foreach ([660, 180] as $s) { Zeit::$jetzt += $s; melden(['zeit' => Zeit::$jetzt] + $neu); $wp['zeit'] = Zeit::$jetzt; bote($neu); Online::schritt($k); bote($neu); }
+    // Hat die Praxis abgesagt, gab schon das die Zeit frei, ganz gleich, ob danach jemand wählt
+    array_push($bild, $sql === 'absagen' ? array_values(array_diff(angebot(), ['10:25'])) : angebot(), angebot('2027-01-13'), array_diff(soll()['frei'], [$b]));
+    foreach ([120, 660] as $s) { Zeit::$jetzt += $s; $wp['zeit'] = Zeit::$jetzt; bote($neu); Online::schritt($k); bote($neu); }
+    check(!in_array('10:15', angebot(), true), "$name: die gewünschte Zeit steht heute nicht noch einmal da");
+    if ($name === 'getauscht') check(in_array('10:25', angebot(), true), 'die frei gewordene Zeit geht wieder hinaus: ' . json_encode(angebot()));
+    Zeit::$jetzt -= 1620;
+    $soll ??= $bild;
+    check($bild === $soll, "Verschieben, $name sieht außen anders aus: " . json_encode([$soll, $bild], JSON_UNESCAPED_UNICODE));
+}
+
 // ---- Abbruch an jeder Stelle: Der nächste Schritt holt nach, nichts doppelt, nichts verloren ----
 [$dir, $k] = neuePraxis();
 foreach (['AFTER INSERT ON main.termine', 'AFTER UPDATE ON main.zellen', 'AFTER INSERT ON main.verlauf', 'AFTER INSERT ON main.nachrichten', "AFTER UPDATE ON main.online WHEN new.stand = 'gebucht'", 'AFTER INSERT ON main.online_eingang', "AFTER UPDATE ON main.einstellungen WHEN new.name = 'online_folge'"] as $i => $wo) {
@@ -130,6 +160,21 @@ foreach (['AFTER INSERT ON main.termine', 'AFTER UPDATE ON main.zellen', 'AFTER 
     check(Speicher::zahl("SELECT COUNT(*) FROM termine WHERE beginn = ? AND stand = 'gebucht'", [uhr('2027-01-12', $uhr)]) === 1 && Speicher::zahl('SELECT COUNT(*) FROM nachrichten WHERE termin = (SELECT termin FROM online_eingang WHERE buchung = ?)', [$b]) === 1 && in_array($b, soll()['quittung'], true)
         && !glob("$dir/homepage/eingang/*.json"), "$wo: genau ein Termin, eine Bestätigung");
     bote();
+}
+// Dasselbe beim Verschieben: ein Termin, eine SMS, nichts dazwischen
+foreach (["AFTER UPDATE ON main.termine WHEN new.stand = 'verlegt'", 'AFTER INSERT ON main.termine', 'AFTER UPDATE ON main.zellen', "AFTER UPDATE ON main.online WHEN new.stand = 'gebucht'", 'AFTER INSERT ON main.online_eingang'] as $wo) {
+    [$dir, $k] = neuePraxis();
+    PraxisherzKalender\Verschieben::regeln('akut', ['wahl' => '1', 'verschieben' => '1', 'aendern_bis' => '15', 'warn' => '0']);
+    Online::schritt($k); bote();
+    $b = bucht('10:25'); Online::schritt($k); bote();
+    $t = Termine::eins($k, (int)Speicher::zeile('SELECT termin FROM online_eingang WHERE buchung = ?', [$b])['termin']);
+    $b2 = bucht('10:15', ['art' => 'verschieben', 'code' => Termine::absageCode($k, (string)$t['link']), 'von' => $t['beginn']]);
+    Speicher::zuruecksetzen();
+    check(ende(kind('stirbt', $dir, (string)Zeit::$jetzt, $wo)) === '', "Verschieben, Abbruch: $wo");
+    check(Speicher::zahl("SELECT COUNT(*) FROM termine WHERE stand = 'gebucht' AND beginn = ?", [$t['beginn']]) === 1 && Speicher::zahl('SELECT COUNT(*) FROM termine') === 1, "$wo: nichts Halbes");
+    Online::schritt($k); Online::schritt($k);
+    check(Speicher::zahl("SELECT COUNT(*) FROM termine WHERE stand = 'gebucht'") === 1 && Speicher::zahl("SELECT COUNT(*) FROM termine WHERE stand = 'gebucht' AND beginn = ?", [uhr('2027-01-12', '10:15')]) === 1
+        && Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE art = 'verlegt'") === 1 && in_array($b2, soll()['quittung'], true), "$wo: getauscht, eine SMS");
 }
 // Nach dem COMMIT, aber vor dem Löschen der Datei bzw. vor soll.json: dieselbe Datei kommt noch einmal, soll.json ist alt
 [$dir, $k] = neuePraxis();

@@ -5,7 +5,7 @@ declare(strict_types=1);
 // Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
-use PraxisherzKalender\{Absagelink, Belegt, Frei, Klaeren, Kontakt, Nachricht, Oeffnung, Online, Speicher, Tagessperre, Terminarten, Termine, Woerter, Zeit};
+use PraxisherzKalender\{Absagelink, Belegt, Frei, Klaeren, Kontakt, Nachricht, Oeffnung, Online, Speicher, T2medSperre, Tagessperre, Terminarten, Termine, Woerter, Zeit};
 
 $dir = einrichten();
 verbinden($dir);
@@ -50,7 +50,7 @@ Absagelink::setzen(true);
 $ein = ['online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'];
 scheitert(fn() => Online::speichern($k, 'akut', ['gesperrt' => ''] + $ein, 'Dr. Beispiel'), InvalidArgumentException::class, 'ohne „in T2med gesperrt“');
 scheitert(fn() => Online::speichern($k, 'akut', ['woerter' => ''] + $ein, 'Dr. Beispiel'), InvalidArgumentException::class, 'ohne geprüfte Wörter');
-check(!Online::arten() && !Online::haken('akut') && !Online::woerterHaken(), 'nichts halb gespeichert');
+check(!Online::arten() && !T2medSperre::bestaetigt('akut') && !Online::woerterHaken(), 'nichts halb gespeichert');
 foreach ([['vorlauf_tage' => '15'], ['vorlauf_min' => '4'], ['homepage_anteil' => '40'], ['vorlauf_tage' => 'x']] as $falsch) scheitert(fn() => Online::speichern($k, 'akut', $falsch + $ein, 'x'), InvalidArgumentException::class, 'geprüft: ' . key($falsch));
 verbinden($dir, [], [], ['nachrichten' => ['sms' => false]] + $texte());
 check(str_contains(scheitert(fn() => Online::speichern(modul($dir), 'akut', $ein, 'x'), InvalidArgumentException::class, 'ohne SMS'), 'SMS'), 'Grund: SMS');
@@ -60,7 +60,7 @@ Terminarten::speichern($k, 'akut', ['aktiv' => 0]);
 check(str_contains(Online::geht($k, 'akut'), 'ausgeschaltet') && str_contains(scheitert(fn() => Online::speichern($k, 'akut', $ein, 'x'), InvalidArgumentException::class, 'Terminart aus'), 'ausgeschaltet'), 'ausgeschaltete Terminart: nicht so tun, als stünden gleich Zeiten auf der Homepage');
 Terminarten::speichern($k, 'akut', ['aktiv' => 1]);
 Online::speichern($k, 'akut', $ein, 'Dr. Beispiel');
-check(Online::haken('akut')['name'] === 'Dr. Beispiel' && Online::woerterHaken()['zeit'] === $jetzt && is_file(Online::marke()), 'Haken mit Name und Zeit, Dienst startet');
+check(T2medSperre::bestaetigt('akut')['name'] === 'Dr. Beispiel' && Online::woerterHaken()['zeit'] === $jetzt && is_file(Online::marke()), 'Haken mit Name und Zeit, Dienst startet');
 // Erst Kontakt, dann Kästchen: Solange die Homepage nicht antwortet, bleibt alles beim Team
 check(soll()['angebot'] === [] && soll()['buchen'] === true && count(team()) === 12, 'ohne Kontakt keine Zeit vergeben');
 check(Online::zustand($k)['art'] === 'wartet', 'Zustand: wartet');
@@ -269,9 +269,9 @@ Tagessperre::setzen('2027-01-13', false, 'x');
 bote(); Online::schritt($k);
 Terminarten::zeitenSpeichern($k, 'akut', ['mi' => '8-9:30'] + WOCHE);
 Zeit::$jetzt = uhr('2027-01-12', '09:31'); bote(); Online::schritt($k);
-check(max(angebot('2027-01-13')) === '08:45' && Online::unbestaetigt('akut') === 'Mittwoch 08:00–09:30', 'neue Zeiten erst nach dem Haken: ' . Online::unbestaetigt('akut') . ' ' . implode(' ', angebot('2027-01-13')));
+check(max(angebot('2027-01-13')) === '08:45' && T2medSperre::unbestaetigt('akut') === 'Mittwoch 08:00–09:30', 'neue Zeiten erst nach dem Haken: ' . T2medSperre::unbestaetigt('akut') . ' ' . implode(' ', angebot('2027-01-13')));
 Online::speichern($k, 'akut', $ein, 'Dr. Beispiel');
-check(max(angebot('2027-01-13')) === '09:25' && Online::unbestaetigt('akut') === '', 'bestätigt: gleich dabei');
+check(max(angebot('2027-01-13')) === '09:25' && T2medSperre::unbestaetigt('akut') === '', 'bestätigt: gleich dabei');
 Terminarten::zeitenSpeichern($k, 'akut', WOCHE, 6);
 bote(); Online::schritt($k); bote(); Online::schritt($k); Online::weiter($k, false); bote(); Online::schritt($k);
 check(count(angebot('2027-01-13')) <= 3, 'höchstens der Anteil der Höchstzahl: ' . count(angebot('2027-01-13')));
@@ -326,7 +326,8 @@ foreach (array_slice(angebot('2027-01-13'), 0, 3) as $i => $uhr) {
 check($bild === [[], [], ['viele']], 'der dritte Name mit derselben Nummer steht unter „Bitte klären“: ' . json_encode($bild));
 
 // ---- Datenbank der veröffentlichten Fassung 4: online eingeschaltet, eine Buchung verlegt und wieder verlegt, eine SMS wartet
-const RUECKBAU5 = 'DROP TABLE zeitsperren_aus; DROP TABLE zeitsperren; DROP TABLE verzug_info; ALTER TABLE rueck DROP COLUMN sperre; ALTER TABLE terminarten DROP COLUMN luft; ALTER TABLE terminarten DROP COLUMN freigabe; ALTER TABLE terminarten DROP COLUMN freigabe_uhr;
+const RUECKBAU = 'DROP TABLE erinnerungen; DROP INDEX terminarten_nr; ALTER TABLE termine DROP COLUMN vereinbart; ALTER TABLE terminarten DROP COLUMN nr; ALTER TABLE terminarten DROP COLUMN verschieben; ALTER TABLE terminarten DROP COLUMN vorbereitung_link;
+    DROP TABLE zeitsperren_aus; DROP TABLE zeitsperren; DROP TABLE verzug_info; ALTER TABLE rueck DROP COLUMN sperre; ALTER TABLE terminarten DROP COLUMN luft; ALTER TABLE terminarten DROP COLUMN freigabe; ALTER TABLE terminarten DROP COLUMN freigabe_uhr;
     ALTER TABLE tage DROP COLUMN verzug; ALTER TABLE tage DROP COLUMN verzug_seit; ALTER TABLE tage DROP COLUMN verzug_wer; ALTER TABLE termine DROP COLUMN link_kennung; PRAGMA user_version = 4';
 $t = Speicher::zeile("SELECT id FROM termine WHERE link_hash IS NOT NULL AND stand = 'gebucht' ORDER BY id DESC LIMIT 1")['id'];
 foreach (['10:00', '10:10'] as $uhr) $t = Termine::verlegen($k, (int)$t, ['tag' => '2027-01-21', 'uhr' => $uhr], 'x')['id'];
@@ -337,7 +338,7 @@ $sms = Speicher::zeilen('SELECT * FROM nachrichten ORDER BY id');
 check(array_filter(array_column($sms, 'nummer')) !== [] && !preg_grep('/^(\+49.*|0\d+)$/', array_column($sms, 'nummer')), 'je SMS nur ein Prüfwert der Nummer');
 $sms = array_map(static fn(array $n): array => ['nummer' => ''] + $n, $sms);                          // die vorige Fassung kannte ihn noch nicht
 foreach ([1, 0] as $online) {
-    Speicher::pdo()->exec("UPDATE terminarten SET online = $online; " . RUECKBAU5);
+    Speicher::pdo()->exec("UPDATE terminarten SET online = $online; " . RUECKBAU);
     Speicher::zuruecksetzen();
     $a = Terminarten::eine('akut');
     check(Speicher::zahl('PRAGMA user_version') === Speicher::VERSION && [$a['freigabe'], (int)$a['freigabe_uhr'], (int)$a['luft']] === [$online ? 'sofort' : 'abend', 1080, 0], 'wer schon online bucht, behält „sofort“, sonst am Abend vorher: ' . json_encode($a));
@@ -360,7 +361,7 @@ foreach ([[1, 'Nur Akutabklärung, keine anderen Anliegen.', 'Nur für akute Bes
     $bild = static fn(): array => [Speicher::zeilen('SELECT id, terminart, tag, beginn, ende, stand, person, daten FROM termine ORDER BY id'), Speicher::zeilen('SELECT * FROM zellen'), Speicher::zeilen('SELECT id, termin, art, fassung, job, stand FROM nachrichten'), Speicher::zeilen('SELECT kennung, name, dauer, pos, aktiv FROM terminarten ORDER BY kennung')];
     $vorher = $bild();
     $db = Speicher::pdo();
-    $db->exec(RUECKBAU5);
+    $db->exec(RUECKBAU);
     $db->exec('DELETE FROM anliegen_woerter; DROP TABLE online; DROP TABLE online_eingang; DROP TABLE klaeren; DROP INDEX termine_link; ALTER TABLE nachrichten DROP COLUMN ab; UPDATE terminarten SET vorlauf_tage = 14; DELETE FROM einstellungen WHERE name = \'online_art\'');
     if ($von < 2) $db->exec('DROP TABLE vorgaenge; DROP TABLE uebergaben');
     $db->exec("PRAGMA user_version = $von");
