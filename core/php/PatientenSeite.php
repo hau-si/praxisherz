@@ -156,10 +156,10 @@ final class PatientenSeite {
         $karte = Symbole::patientKarte(['vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'nummer' => (string)$e['nummer'], 'geburtsdatum' => (string)$e['geburt'], 'modul' => 'core', 'csrf' => $marke,
             'quelle' => 'telefonbuch', 'sicher' => $sicher, 'ohne' => ['offen', 'notiz', 'uebersicht', 'liste'], 'id' => 'pu-karte',
             'info' => implode(' · ', array_filter([$e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer']))],
-            ($this->geri && $sicher && (string)$e['geburt'] !== '' ? '<a class="button secondary pk-knopf" href="/fragebogen/scores?geri=1">' . V::icon('checkliste') . 'Geri-Assessment</a>' : '')
-            . '<a class="button secondary pk-knopf" href="' . self::PFAD . '?id=' . $rid . '">' . V::icon('bearbeiten') . 'Bearbeiten</a>'
+            ($this->geri && $sicher && (string)$e['geburt'] !== '' ? '<a class="button secondary pk-knopf" href="/fragebogen/scores?geri=1" title="Geri-Assessment für diesen Patienten">' . V::icon('bewegung') . '<span>Geri-Assessment</span></a>' : '')
+            . ($sicher ? '' : '<a class="button secondary pk-knopf" href="' . self::PFAD . '?id=' . $rid . '#vz-haupt" title="Patientendaten ändern (Verzeichnis)">' . V::icon('bearbeiten') . '<span>Ändern</span></a>')      // sonst setzt core.js den Stift
             . '<button type="button" class="pk-knopf pk-weg pk-symbol" data-ph-weg="' . self::PFAD . '" title="Patient entfernen (der Eintrag im Verzeichnis bleibt)" aria-label="Patient entfernen">' . V::icon('loeschen') . '</button>');
-        $leer = '<p class="pu-leer muted">' . ($sicher ? 'Wird geladen …' : 'Ohne Patientennummer und eindeutiges Geburtsdatum lässt sich nichts sicher zuordnen. Bitte unter „Bearbeiten“ ergänzen.') . '</p>';
+        $leer = '<p class="pu-leer muted">' . ($sicher ? 'Wird geladen …' : 'Ohne Patientennummer und eindeutiges Geburtsdatum lässt sich nichts sicher zuordnen. Bitte unter „Ändern“ ergänzen.') . '</p>';
         // Steht etwas auf der Liste, zuerst; sonst nur das Feld zum Eintragen unter dem Offenen
         $da = ($liste['offen'] ?? 0) > 0;
         $naechster = $liste === null ? '' : '<section class="card pu-naechster" aria-labelledby="pu-t4"><h2 id="pu-t4">Für den nächsten Kontakt</h2>' . self::listeFeld($rid, $marke, $liste) . '</section>';
@@ -376,15 +376,17 @@ final class PatientenSeite {
         // Einen Patienten im Verzeichnis öffnen wählt ihn für alle Module dieses Tabs (core.js, data-ph-oeffnet); die Mülltonne nimmt nur die Wahl zurück.
         $tab = (string)$e['geburt'] !== '' ? ' data-ph-oeffnet="' . V::h((string)json_encode(['quelle' => (string)$e['nummer'] !== '' ? 'telefonbuch' : 'hand', 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'],
             'geburtsdatum' => (string)$e['geburt'], 'nummer' => (string)$e['nummer'], 'geschlecht' => (string)$e['geschlecht']], JSON_UNESCAPED_UNICODE)) . '"' : '';
-        // „Daten prüfen“ und G | P | ? kommen aus der gemeinsamen Patientenkarte (core.js); Wünsche und Einwilligungen stehen hier schon darunter.
+        // „Daten prüfen“, Übersicht und Versicherung kommen aus der gemeinsamen Patientenkarte (core.js); Wünsche und Einwilligungen stehen hier schon darunter.
         $marke = Web::moduleCsrf($this->csrf, 'core');
         $wer = Symbole::karteWer(['vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'nummer' => (string)$e['nummer'], 'geburtsdatum' => (string)$e['geburt'],
-            'ohne' => ['offen', 'notiz', 'uebersicht', 'einwilligung', 'anrufen', 'sms', 'auskunft']], 'core', $marke);
+            'ohne' => ['offen', 'notiz', 'aendern', 'einwilligung', 'anrufen', 'sms', 'auskunft']], 'core', $marke);
         return '<div class="pk-platz"><div class="patient-karte"' . $tab . $wer . '><div class="pk-marke ' . $quelle[0] . '">' . V::icon($e['quelle'] === 't2med' ? 'adressbuch' : 'person') . '<span>' . $quelle[1] . '</span></div>'
             . '<div class="pk-text"><strong>' . V::h(Verzeichnis::name($e)) . '</strong><span>' . V::h(implode(' · ', array_filter([
-                $e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer', $e['geschlecht'] !== '' ? strtolower(Verzeichnis::GESCHLECHT[$e['geschlecht']] ?? '') : '',
+                $e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer',
                 (int)$e['hand'] === 1 ? 'hier geändert' : '']))) . '</span></div>'
-            . '<div class="pk-knoepfe"><a class="button secondary pk-knopf" href="' . V::h(self::uebersichtAdresse((int)$e['rid'])) . '">' . V::icon('person') . 'Übersicht</a><button type="button" class="pk-knopf pk-weg pk-symbol" data-ph-weg="' . self::adresse($d) . '" title="Patient entfernen (der Eintrag im Verzeichnis bleibt)" aria-label="Patient entfernen">' . V::icon('loeschen') . '</button></div></div></div>';
+            . '<div class="pk-knoepfe">' . ($wer !== '' ? '' : '<a class="button secondary pk-knopf" href="' . V::h(self::uebersichtAdresse((int)$e['rid'])) . '" title="Übersicht des Patienten">' . V::icon('verlauf') . '<span>Übersicht</span></a>') . '<button type="button" class="pk-knopf pk-weg pk-symbol" data-ph-weg="' . self::adresse($d) . '" title="Patient entfernen (der Eintrag im Verzeichnis bleibt)" aria-label="Patient entfernen">' . V::icon('loeschen') . '</button></div></div></div>'
+            // Über den Stift einer Patientenleiste hierher gekommen: core.js zeigt den Weg zurück
+            . '<a class="pu-zurueck" data-ph-rueck="' . (int)$e['rid'] . '" href="' . self::PFAD . '" hidden>' . V::icon('zurueck') . '<span>Zurück</span></a>';
     }
 
     private function patient(?array $e, array $d): string {

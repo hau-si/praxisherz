@@ -11,7 +11,7 @@ final class PatientenpostAnsicht {
     private static function patientKarte(array $f, string $mehr = ''): string {
         $p = Patientenpost::patient($f);
         $info = implode(' · ', array_filter([$p['geburtsdatum'] !== '' ? 'geb. ' . Dokumente::datumText($p['geburtsdatum']) : '', $p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']));
-        return \PraxisherzModul::patientKarte(($p['nachname'] !== '' ? ['nachname' => $p['nachname'], 'vorname' => $p['vorname']] : ['name' => 'Kein Patient']) + ['info' => $info, 'quelle' => $p['nachname'] === '' ? '' : ($p['quelle'] === 'telefonbuch' ? 'telefonbuch' : 'hand'),
+        return \PraxisherzModul::patientKarte(($p['nachname'] !== '' ? ['nachname' => $p['nachname'], 'vorname' => $p['vorname']] : ['name' => 'Kein Patient']) + ['info' => ($p['nachname'] !== '' && $p['quelle'] === 'dokument' ? 'Aus dem Dokument · ' : '') . $info, 'quelle' => $p['nachname'] === '' ? '' : ($p['quelle'] === 'telefonbuch' ? 'telefonbuch' : 'hand'),
             'akte' => $p['nummer'] !== '', 'nummer' => $p['nummer'], 'modul' => 'dokumente', 'csrf' => self::csrf(), 'geburtsdatum' => $p['geburtsdatum'],
             'etikett' => $p['nachname'] === '' ? 'Patient' : (['telefonbuch' => 'Verzeichnis', 'dokument' => 'Aus dem Dokument'][$p['quelle']] ?? 'Von Hand')], $mehr);
     }
@@ -64,13 +64,13 @@ final class PatientenpostAnsicht {
         return $o . '</div>';
     }
 
-    /** Kopf der Seite: Patientenkarte, im Entwurf mit „Patient ändern“ bzw. der Suche; ohne Patient bleibt die Karte leer. */
+    /** Kopf der Seite: Patientenkarte, im Entwurf mit „Anderer Patient“ bzw. der Suche; ohne Patient bleibt die Karte leer. */
     public static function oben(array $f): string {
         $ohne = Patientenpost::patient($f)['nachname'] === '';
         // Per KIM geht das Dokument an eine Praxis oder Klinik: dort wird kein Patient gewählt
         if ($f['status'] !== 'entwurf' || $f['weg'] === 'kim') return self::patientKarte($f);
         if ($ohne) return self::patientForm($f);
-        return self::patientKarte($f, '<button type="button" class="ib" title="Patient ändern" aria-label="Patient ändern" data-dk-pkauf aria-expanded="false">' . Ansicht::ico('bearbeiten') . '</button>') . self::patientForm($f);
+        return self::patientKarte($f, Ansicht::anderer()) . self::patientForm($f);
     }
 
     public static function rechts(array $f, \PraxisherzModul $k): string {

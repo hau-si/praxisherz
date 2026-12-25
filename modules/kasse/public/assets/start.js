@@ -52,7 +52,7 @@ function patientKarte() {
   const v = a && a.versand, marke = $('pk-versand');
   marke.hidden = !v;
   if (v) {
-    marke.textContent = 'Versand: ' + (v.weg === 'mail' ? 'E-Mail' + ({sms: ' mit SMS'}[v.passwort] || '') : v.weg === 'post' ? 'Post' + (v.duplikat ? ' mit Duplikat' : '') : 'nicht festgelegt');
+    marke.textContent = 'Versand: ' + (v.weg === 'mail' ? 'E-Mail' : v.weg === 'post' ? 'Post' : 'offen');      // kurz; Passwort, Duplikat im Titel
     marke.title = v.weg === 'mail' ? 'Rechnungsversand: verschlüsselt per E-Mail' + ({sms: ', Passwort per SMS', birthdate: ', Passwort ist das Geburtsdatum'}[v.passwort] || '')
       : v.weg === 'post' ? 'Rechnungsversand: per Post' + (v.duplikat ? ' mit Duplikat' : '') : 'Für diesen Patienten ist kein Versandweg hinterlegt.';
   }
@@ -524,9 +524,9 @@ window.addEventListener('message', event => {
 (() => {
   const platz = $('pk-platz'), schluessel = 'ks-kopf-hoehe';
   if (platz.clientWidth < 600) return;       // am Handy steht zuerst nur die Liste da
-  let hoch = platz.clientWidth > 900 ? 209 : 375;
+  let hoch = platz.clientWidth < 880 && PH && PH.lesen() ? 102 : 58;
   try { hoch = parseInt(sessionStorage.getItem(schluessel) || String(hoch), 10); } catch { /* ohne sessionStorage */ }
-  if (hoch >= 78 && hoch <= 500) { platz.style.minHeight = hoch + 'px'; setTimeout(() => { platz.style.minHeight = ''; }, 2000); }
+  if (hoch >= 58 && hoch <= 300) { platz.style.minHeight = hoch + 'px'; setTimeout(() => { platz.style.minHeight = ''; }, 2000); }
   addEventListener('pagehide', () => { try { if (!platz.style.minHeight && platz.offsetHeight && !platz.querySelector('.pk-feld:not([hidden])')) sessionStorage.setItem(schluessel, platz.offsetHeight); } catch { /* ohne sessionStorage */ } });
 })();
 new ResizeObserver(() => document.documentElement.style.setProperty('--ks-kopf', $('pk-platz').offsetHeight + 14 + 'px')).observe($('pk-platz'));

@@ -379,9 +379,9 @@ class Ablaeufe(unittest.TestCase):
         self.assertEqual(self.fehler, [])
 
     def test_telefon_aufklappen(self):
-        # „Patient ändern“ öffnet das Suchfeld, „Mehr“ samt Wiedervorlage bleibt in der Karte, Aufklappzeilen der Einstellungen gehen mit der Maus auf
+        # „Anderer Patient“ öffnet das Suchfeld, „Mehr“ samt Wiedervorlage bleibt in der Karte, Aufklappzeilen der Einstellungen gehen mit der Maus auf
         pg = self.seite('module', '/telefon/', 1440)
-        pg.get_by_role('button', name='Patient ändern').click()
+        pg.get_by_role('button', name='Anderer Patient').click()
         such = pg.locator('#tf-panders input[type=search]')
         such.wait_for()
         self.assertNotEqual(such.input_value(), '')   # Name aus dem Anliegen vorbelegt …

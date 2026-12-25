@@ -12,7 +12,7 @@ main.modul { max-width: 1400px; }
 .start-grid { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .start-left { height: calc(100vh - 176px - var(--ks-kopf, 0px) - var(--ks-rueck, 0px)); min-height: 440px; display: flex; flex-direction: column; box-sizing: border-box; }
 .start-right { min-width: 0; }
-@media (min-width: 1201px) { html:not(.ph-da) #pk-platz { min-height: 209px; } }        /* bis die Skripte laufen, danach start.js */
+html:not(.ph-da) #pk-platz { min-height: 58px; }        /* bis die Skripte laufen, danach start.js */
 .work-frame { width: calc(100% + 4px); height: calc(100vh - 172px - var(--ks-kopf, 0px) - var(--ks-rueck, 0px)); min-height: 440px; margin: -4px -2px 0; border: 0; background: transparent; display: block; }
 .inbox-list { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
 .inbox-list:empty { display: none; }
@@ -81,18 +81,21 @@ main.modul #welcome { max-width: 780px; }
 /* Patientenkopf: Lage, Breite und Schrift kommen aus core.css (pk-platz, docs/MODUL-GESTALTUNG.md). Hier nur, was es allein in der Kasse gibt. */
 #patient-karte .pk-knoepfe:not(:has(> :not([hidden]))) { display: none; }
 button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
-.pk-tabs { display: flex; align-items: center; gap: 4px; padding: 8px 14px 8px 4px; }
-#patient-karte:not(.schmal) > .pk-tabs:has(+ .pk-knoepfe > :not([hidden])) { padding-right: 0; }
-/* Mittlere Breite: Name, Umschalter und Knopf in einer Zeile */
-#patient-karte.eng:not(.schmal) > .pk-text { flex-basis: 170px; }
-#patient-karte > .pk-knoepfe { margin-left: auto; }
+.pk-tabs { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 0; }
 .pk-tabs[hidden] { display: none; }
-.pk-tab { display: inline-flex; align-items: center; gap: 5px; min-height: 0; padding: 7px 9px; border-radius: 10px; border: 1px solid #cad8d2; background: #fbfcfb; color: #315f53; font-size: 13px; font-weight: 650; }
-.pk-tab[aria-pressed="true"] { border: 2px solid var(--teal, #12695d); background: #e5f3ed; color: #16503f; padding: 6px 8px; }
-.pk-tab[data-tab="rechnung"] svg { color: #c0392b; }
-/* Schmale Karte: Umschalter in eigener Zeile unter dem Namen */
-#patient-karte.schmal > .pk-tabs { order: 2; flex: 1 0 100%; padding: 0 14px 10px; }
-#patient-karte.schmal > .pk-tabs > .pk-tab { flex: 1 1 0; justify-content: center; min-height: 44px; }
+.pk-tab { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: auto; min-height: 34px; margin: 0; padding: 4px 9px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #315f53; font-size: 13px; font-weight: 650; white-space: nowrap; }
+.pk-tab svg { width: 18px; height: 18px; flex: none; }
+.pk-tab[aria-pressed="true"] { border-color: #12695d; background: #12695d; color: #ffffff; }
+.pk-tab[aria-pressed="true"]:hover { filter: none; }
+/* Wird es eng, tragen die beiden nur ihr Symbol (Wort im Titel); in der schmalen Karte und am Handy ebenso, in der Zeile des Namens */
+#patient-karte.eng .pk-tab { width: 34px; padding: 0; }
+#patient-karte.eng .pk-tab > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#patient-karte.handy .pk-tab { width: 44px; min-height: 44px; }
+/* Handy: Die beiden stehen rechts neben den Icons (die sich wischen lassen), Name und „Versand“ haben die ganze Breite */
+#patient-karte.handy > .pk-text { flex: 1 0 calc(100% - 92px); }
+#patient-karte.handy > .pk-raster { flex: 1 1 180px; }
+#patient-karte.handy > .pk-tabs { order: 6; gap: 2px; height: 44px; padding: 0 4px 6px 2px; }
+#patient-karte.handy > .pk-mehr { order: 7; }
 /* Handy (Entwurf A): erst die Liste, die Kassenansicht als ganze Seite mit „Rechnungen“ zurück (start.js setzt body.ks-auf). */
 .ks-zurueck { display: none; }
 @media (max-width: 760px) {
@@ -115,8 +118,8 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 .versand-leiste[hidden] { display: none; }
 .versand-wahl { width: 18px; height: 18px; margin: 0 2px 0 0; cursor: pointer; }
 /* Neben dem Geburtsdatum: gemerkter Versandweg als Textlink */
-.pk-zeile { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
-button.pk-versand { min-height: 0; padding: 2px 0; border: 0; border-radius: 0; background: none; color: #16503f; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.pk-zeile { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+button.pk-versand { width: auto; min-height: 0; margin: 0; padding: 0; line-height: 18px; border: 0; border-radius: 0; background: none; color: #16503f; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .pk-platz > .pk-versand-feld { padding: 12px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); align-items: start; gap: 8px 16px; }
 .pk-versand-feld > :is(strong, .knoepfe) { grid-column: 1 / -1; }
 .pk-platz > .pk-versand-feld[hidden], .pk-versand-feld .kontakt[hidden] { display: none; }

@@ -104,7 +104,7 @@ class T2medKontakt(unittest.TestCase):
         pg.goto(self.url + '/telefon/anrufe', wait_until='domcontentloaded')
         pg.evaluate("p => sessionStorage.setItem('ph-patient', JSON.stringify(Object.assign({id: 'a'.repeat(16), zeit: Date.now()}, p)))", patient)
         pg.goto(self.url + '/dokumente/?id=1', wait_until='networkidle')
-        pg.locator('.pk-offen li').first.wait_for()
+        pg.locator('.pk-offen').first.wait_for(state='attached')
         return pg
 
     def fertig(self, pg):
@@ -152,7 +152,8 @@ class T2medKontakt(unittest.TestCase):
         self.assertEqual(self.mit(self.T2MED).locator('.pk-t2med', has_text='max2@example.org').count(), 1)
 
     def test_alles_zugleich(self):
-        """Heim, Auskunft, Recall, Notiz, T2med-Frage, „Daten prüfen“, Hausbesuch und Merkblatt an einer Karte: jedes einmal, Fragen unten, nichts zu breit."""
+        """Heim, Auskunft, Recall, Notiz, T2med-Frage, „Daten prüfen“, Hausbesuch und Merkblatt an einer Karte: jedes einmal,
+        Fragen zuerst, der Rest hinter „+N“, nichts zu breit."""
         subprocess.run(['php', 'scripts/modul-vorschau/init-recall.php', f'{self.tmp}/module'], cwd=ROOT, check=True, capture_output=True, timeout=30)
         subprocess.run(['php', '-r', VOLL, '--', str(ROOT), f'{self.tmp}/module/patienten'], check=True, capture_output=True, timeout=30)
         subprocess.run(['php', '-r', MERKBLATT, '--', str(ROOT), f'{self.tmp}/module/dokumente'], check=True, capture_output=True, timeout=30)
@@ -164,7 +165,7 @@ class T2medKontakt(unittest.TestCase):
             with self.subTest(breite=breite):
                 pg = self.mit(self.T2MED, breite)
                 k = pg.locator('.patient-karte').first
-                k.locator('.pk-recall li').first.wait_for()
+                k.locator('.pk-recall').first.wait_for(state='attached')
                 k.locator('[data-pk-kachel="pruefen"]').wait_for()
                 k.locator('[data-pk-kachel="hausbesuch"]').wait_for()
                 teile = {'.pk-heim': 1, '.pk-ausk': 1, '.pk-recall': 1, '.pk-notiz': 1, '.pk-t2med': 2,
@@ -174,13 +175,16 @@ class T2medKontakt(unittest.TestCase):
                 rand = k.bounding_box()
                 for x in k.locator('button:visible, a:visible').all():
                     b = x.bounding_box()
-                    if not x.evaluate("e => !!e.closest('.handy .pk-reihe')"):         # am Handy eine Zeile zum Wischen
+                    if not x.evaluate("e => !!e.closest('.schmal .pk-raster')"):         # am Handy lassen sich die Icons wischen
                         self.assertLessEqual(b['x'] + b['width'], rand['x'] + rand['width'] + 1, x.inner_text())
-                oben = [k.locator(x).first.bounding_box()['y'] for x in ('.pk-heim', '.pk-raster', '.pk-recall li', '.pk-t2med')]
-                self.assertEqual(oben, sorted(oben))
-                self.assertLess(k.locator('.pk-notiz').bounding_box()['y'], oben[1])        # Notizzettel und Auskunft oben beim Namen
-                self.assertLess(k.locator('.pk-ausk').bounding_box()['y'], oben[1])
-                self.assertLess(k.bounding_box()['height'], {1440: 500, 1024: 910, 390: 640}[breite])        # alles auf einmal
+                self.assertLess(k.bounding_box()['height'], {1440: 100, 1024: 145, 390: 185}[breite])        # trotz allem schmal; am Handy steht die Frage an T2med ganz da
+                plus = k.locator('.pk-plus button')
+                self.assertRegex(plus.inner_text(), r'^\+\d+$')
+                plus.click()
+                stelle = k.evaluate("""k => ['.pk-t2med', '.pk-recall', '.pk-notiz', '.pk-ausk', '.pk-heim'].map((x) =>
+                    [...k.querySelector('.pk-reihe').children].findIndex((e) => e.matches(x) || e.querySelector(x)))""")
+                self.assertEqual(stelle, sorted(stelle))         # Fragen und Fälliges vor Notiz, Auskunft und Heim
+                self.assertEqual(k.locator('.pk-reihe > li:not(.pk-plus):visible').count(), k.locator('.pk-reihe > li:not(.pk-plus)').count())
                 self.fertig(pg)
 
     def test_nach_daten_pruefen(self):

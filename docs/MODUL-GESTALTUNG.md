@@ -356,39 +356,42 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
 - Bildschirmfoto mit `scripts/modul-vorschau` (Port 8098) und neben ein anderes Modul legen: gleiche Breite, gleicher Kopf.
 - Tests prüfen die Knopfleiste (Symbol vorhanden, aktuelle Seite `aria-current`, fehlende Rechte = kein Knopf).
 
-## Arbeitsseiten mit Patient (Kopf mit Kachelraster, Entwurf B, gewählt am 24.12.2026)
+## Arbeitsseiten mit Patient (schmale Patientenleiste, Wunsch vom 25.12.2026)
 
 Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftige):
 
-- **Oben der Patient über die ganze Breite, darunter links die Vorgänge und rechts die Arbeitsfläche.** Die Patientenkarte ist der Kopf der Seite: direkt
+- **Oben der Patient als eine schmale Leiste über die ganze Breite, darunter links die Vorgänge und rechts die Arbeitsfläche.** Die Leiste (`.patient-karte`) steht direkt
   unter dem Seitenkopf, **vor** Liste und Arbeitsfläche, in jedem Modul an derselben Stelle und gleich breit. Ohne Patienten steht dort die leere Karte (Patientenwahl).
   Dafür gibt es genau eine Regel der Basis: `<div class="pk-platz">…Karte…</div>` gleich hinter `.seitenkopf` (Meldungen der Seite dürfen dazwischen stehen). Module geben der Karte
-  weder Breite noch Abstand noch einen Platz in ihrem Raster. Knapp bleibt sie nur im Fenster „Anruf“, im Vollbild des Geri-Assessments und im Lesemodus (Klasse `knapp`).
+  weder Breite noch Höhe noch Abstand noch einen Platz in ihrem Raster; sie ist überall gleich schmal, auch leer.
   Baut erst das Skript die Karte in ein leeres Element, bekommt dieses die Klasse `pk-gleich`: Dann ist ihr Platz beim Laden schon frei, und die Seite rutscht nicht.
-  Wo eine Seite selbst niemanden wählt (Kalender, „Woche“), steht der Kopf nur, wenn schon jemand gewählt ist, nie leer. Der wichtigste Knopf der Seite bleibt auch unter einem hohen Kopf
+  Wo eine Seite selbst niemanden wählt (Kalender, „Woche“), steht der Kopf nur, wenn schon jemand gewählt ist, nie leer. Der wichtigste Knopf der Seite bleibt
   ohne Rollen im Bild (Kalender: `.kal-fuss`); Hinweise zum Patienten stehen darüber, nie darunter verborgen.
   Die Lage in allen Modulen prüft `tests/browser/test_patientenkopf_lage.py`; **eine neue Seite mit Patient dort eintragen.**
-- **Patientenkarte** (Bauteil der Basis, Klassen in `core.css`):
-  - **Links das Feld der Quelle** (Entwurf A, Wahl des Nutzers 14.12.2026; Basis ab 0.22.0-beta.315), in allen Modulen gleich:
-    - **T2med** (per FHIR aus der Akte aufgerufen): rot mit Herz und „T2med“ (`'t2med' => true`).
-    - **Verzeichnis** (in der Suche gewählt): blau mit Buch und „Verzeichnis“ (`'quelle' => 'telefonbuch'`, `.pk-marke.neutral.buch`).
-    - **Von Hand** oder anderer Stand: grau mit Person und Etikett (`'quelle' => 'hand'` bzw. `etikett`).
-    - Mit Patientennummer steht darunter klein „Akte öffnen“; ein Klick auf das Feld oder den Namen öffnet die Akte. Ein eigener Knopf
-      „Akte öffnen“ daneben entfällt.
-    - Ohne Patienten zeigt das Feld eine Lupe „Patient“, daneben das Suchfeld im Verzeichnis, der Satz „Oder in T2med beim Patienten
+- **Patientenleiste** (Bauteil der Basis, Klassen in `core.css`):
+  - **Links das Zeichen der Quelle**, in allen Modulen gleich, das Wort steht im Hinweis:
+    - **T2med** (per FHIR aus der Akte aufgerufen): rotes Herz (`'t2med' => true`).
+    - **Verzeichnis** (in der Suche gewählt): blaues Buch (`'quelle' => 'telefonbuch'`, `.pk-marke.neutral.buch`).
+    - **Von Hand** oder anderer Stand: graue Person (`'quelle' => 'hand'` bzw. `etikett`). Muss der Stand zu lesen sein („Von der KI“), gehört er vor die Angaben (`info`).
+    - Mit Patientennummer öffnet ein Klick auf Zeichen oder Namen die Akte. Ein eigener Knopf „Akte öffnen“ daneben entfällt.
+    - Ohne Patienten zeigt das Feld eine Lupe, daneben das Suchfeld im Verzeichnis, der Satz „Oder in T2med beim Patienten
       aufrufen.“ und rechts „Von Hand“ (`Praxisherz.patientWahl`).
     - Zurück an T2med geht ein Patient aus dem Verzeichnis über den automatischen Abgleich (`PraxisherzFhir::kontextOhneAkte` mit
       Patientennummer und Geburtsdatum), nur, wenn die Basis dem Modul einen Zugang ohne Aufruf gibt.
-  - Daneben die Versicherung (H, P, G oder ?) und der Name groß, darunter Geburtsdatum, Alter (ergänzt core.js) und Patientennummer.
+  - Daneben der Name, dahinter klein die Versicherung („Privat“, „HZV“, „Gesetzlich“; ein Klick ändert sie), darunter Geburtsdatum, Alter (ergänzt core.js) und Patientennummer.
+  - **Die Farbe der ganzen Leiste sagt die Versicherung:** Privat blau, HZV orange, Gesetzlich grün, alles Pastell (`.v-privat|.v-hzv|.v-gesetzlich`, setzt core.js). Einen eigenen Knopf dafür gibt es
+    nicht. Nur solange sie unbekannt ist, bleibt die Leiste weiß, und vor dem Namen steht ein gelbes „?“ zum Anklicken. Icons, Marken und Knöpfe haben deshalb immer einen eigenen weißen oder
+    farbigen Grund; der Stand (grün, gelb, rot) muss auf allen drei Tönen zu lesen sein.
   - Rechts die Knöpfe:
     - **„Zum Patienten“** holt ihn zurück, wenn gerade etwas anderes offen ist.
     - **„Zur Kasse“** bzw. ein anderes Modul führt in das Modul, aus dem der Patient kam.
-    - **Entfernen** steht immer ganz rechts, Mülltonne mit dem Wort darunter (`pk-knopf pk-weg pk-symbol`; das Wort setzt core.css), und nimmt ihn heraus.
+    - **„Anderer Patient“** ist eine Lupe (Telefon, Dokumente). Ein Stift heißt in der Leiste immer „Patientendaten ändern“.
+    - **Entfernen** steht immer ganz rechts, rote Mülltonne ohne Wort (`pk-knopf pk-weg pk-symbol`), und nimmt ihn heraus.
   - Ein Klick auf Name oder T2med-Etikett öffnet die Akte in T2med (`POST /arbeitsplatz/akte` mit der Patientennummer, GDT über den
     Praxisherz-Agent), wenn die Patientennummer bekannt ist.
   - Hat ein Modul zwei Arbeitsflächen für den Patienten (Kasse: offene T2med-Rechnung und IGeL-Liste), stehen kompakte Umschalter in der
-    obersten Zeile der Karte vor „Entfernen“ (`.pk-tabs`: „T2m-Rechnung“ mit Herz, „IGeL“ mit Igel). Die Mitte wechselt, das Bezahl- bzw. Abschlussfeld bleibt rechts an derselben Stelle.
-  - Der Name hat Vorrang: Er wird nicht gekürzt, Knöpfe rücken notfalls in eine zweite Zeile.
+    obersten Zeile der Karte vor „Entfernen“ (`.pk-tabs`, nur Symbol mit Hinweis: „T2m-Rechnung“, „IGeL“). Die Mitte wechselt, das Bezahl- bzw. Abschlussfeld bleibt rechts an derselben Stelle.
+  - Der Name hat Vorrang: Er wird nicht gekürzt; ist zu wenig Platz, rücken die Icons in eine zweite Zeile.
   - Ohne Patient darf die Karte das Eingabefeld für den Namen tragen.
   - **Der Patient steht nur in dieser Karte, nie ein zweites Mal als Formular** (Durchsicht vom 19.12.2026). Braucht ein Modul weitere
     Angaben zum Patienten (Fragebogen: Handynummer, E-Mail, fehlendes Geburtsdatum oder Geschlecht), hängen sie als schmaler Streifen unten
@@ -454,42 +457,46 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
 - **Symbole statt Emojis:** einfache Liniensymbole (24er-Raster, Strich 2, `stroke="currentColor"`), z. B. für Zahlungsarten Karte,
   Geldschein, Bank, Brief.
 
-### Markup der Patientenkarte
+### Markup der Patientenleiste
 
 **Seit Basis 0.22.0-beta.255 (core_api 5) nicht mehr selbst bauen**, sondern das Bauteil der Basis nehmen:
 `PraxisherzModul::patientKarte(['name' => …, 'info' => 'geb. … · Nr. …', 't2med' => true, 'nummer' => …, 'modul' => '<id>', 'csrf' => $k->csrf()], $knoepfe)`
 mit `PraxisherzModul::patientWeg('Patient entfernen')` (Mülltonne; `$typ = 'submit'` in einem Formular), im Browser `Praxisherz.patientKarte({…, knoepfe: […]})`
-und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet core.js die Akte bei Klick auf Herz oder Name. Die Karte steht in `pk-platz`
-direkt unter dem Seitenkopf, nie klein in einer Seitenkarte.
+und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet core.js die Akte bei Klick auf Herz oder Name. Die Leiste steht in `pk-platz`
+direkt unter dem Seitenkopf, nie klein in einer Seitenkarte. Text eines Knopfs in ein `<span>` setzen: Auf schmalen Leisten bleibt dann nur das Symbol, der Text wird zum Hinweis.
 **Anrufen, SMS, Einwilligungen und „Offen für diesen Patienten“ ergänzt die Basis in jeder Karte** (`docs/MODUL-SCHNITTSTELLE.md`, „Patientenkarte“): keine eigenen Knöpfe
 dafür in den Modulen; hat eine Seite sie schon (Anliegen im Telefon), mit `ohne` abwählen.
 
 Aufbau (core.js, überall gleich):
 
-1. **Oberste Zeile:** Quelle | Versicherung und Name | Notizzettel (gelb) | Knöpfe des Moduls (Textknöpfe `.pk-knopf` oder rund `.ib`, „Patient ändern“ mit Stift) | Entfernen.
-2. **Kachelraster** (`.pk-raster`, `button|a.pk-k[data-pk-kachel]`): gleich große Kacheln, Symbol mit ein bis zwei Wörtern, feste Reihenfolge – erst Handlungen (weiß): Anrufen,
-   SMS schreiben, Übersicht, Erinnern, Merkblatt, Auf die Liste, Hausbesuch, Daten prüfen; dann Abfragen (grün ✓, gelb ?, rot ✕, nie Farbe allein): E-Mail, SMS, Erinnerungen, PVS,
-   Datenschutz, Rechnung. Fehlt Recht oder Modul, entfällt die Kachel; fehlt nur die Nummer, bleibt sie grau und führt zum Eintragen. Am PC eine Reihe (ist sie zu eng, zwei
-   gleich lange), am Handy fünf je Reihe. Eine Nummer: ein Klick wählt; mehrere: die Auswahl klappt auf. „Daten prüfen“ startet mit
-   einem Klick am Gerät dieses PCs; „Anderes Gerät“ ist der kleine Pfeil an der Kachel, auf einer schmalen Karte ein Feld in der Zeile darunter.
-3. **Ein Aufklappfeld** unter dem Raster (`.pk-feld`), immer nur eines offen; Esc oder ein zweiter Klick schließt. Eine Abfrage öffnet das **Frageband** (`.pk-frage`): kurze Frage, Stand
+1. **Die Leiste** (am PC höchstens 64 px hoch): Quelle | Name, Versicherung, Angaben | Icons | Knöpfe des Moduls | Entfernen.
+2. **Icons** (`.pk-raster` > drei `.pk-gruppe`, darin `button|a.pk-k[data-pk-kachel]`): nur Symbole, jedes mit `title` und demselben `aria-label`, der sagt, was es tut und wie es steht.
+   Feste Reihenfolge (`GRUPPEN` in core.js): **Kontakt** Anrufen, SMS schreiben | **Akte** Patientendaten ändern, Übersicht, Erinnern, Merkblatt, Auf die Liste, Hausbesuch, Daten prüfen |
+   **Wünsche und Einwilligungen** E-Mail, SMS, Erinnerungen, PVS, Datenschutz, Rechnung (✓ grün, ? gelb, ✕ rot, nie Farbe allein). Fehlt Recht oder Modul, entfällt das Icon; fehlt nur
+   die Nummer, bleibt es gestrichelt und führt zum Eintragen. Eine Nummer: ein Klick wählt; mehrere: die Auswahl klappt auf. „Daten prüfen“ startet mit einem Klick am Gerät dieses PCs;
+   „Anderes Gerät“ ist der kleine Pfeil daneben. **Die Glocke gehört dem Recall, die Einwilligung in Terminerinnerungen ist der Kalender.**
+3. **Stift „Patientendaten ändern (Verzeichnis)“** (`.pk-stift`): in jedem Modul das erste Icon der Gruppe „Akte“, ein Klick, auch am Handy ohne Wischen; nur mit dem Recht „Patienten“. Er führt zum
+   Eintrag gleich bei den änderbaren Feldern (`/verwaltung/patienten?id=<Kennung>#vz-haupt`; nie Name oder Patientennummer in der Adresse). Dort steht oben „Zurück zu <Modul>“
+   (`a[data-ph-rueck]`), und der Patient des Tabs bekommt die neuen Angaben von selbst. Steht jemand noch nicht im Verzeichnis, trägt derselbe Stift ein „+“ und nimmt ihn mit den Angaben der Leiste auf.
+   Auf dem Eintrag selbst entfällt er. **Ein Modul baut keinen eigenen Stift.** Je Modul prüft das `tests/browser/test_patientenkarte.py` (`test_stift_…`).
+4. **Ein Aufklappfeld** unter der Leiste (`.pk-feld`), immer nur eines offen; Esc oder ein zweiter Klick schließt. Eine Abfrage öffnet das **Frageband** (`.pk-frage`): kurze Frage, Stand
    mit seit wann und woher, Antworten als gleich große Knöpfe, rechts „Allem zugestimmt“. Nach einer Antwort springt es zur nächsten offenen Abfrage. Hat jemand
    inzwischen etwas anderes geöffnet (z. B. eine SMS), bleibt es offen, der Cursor bleibt dort, und die Meldung mit „Rückgängig“ steht unten in der Leiste.
-4. **Offenes** (je Modul ein kurzes Feld), Recall und Hausbesuch als kleine Felder in einer Zeile.
+5. **Offenes** (`ul.pk-reihe`): nur, wenn es etwas gibt, und immer genau eine Zeile von etwa 35 px. Reihenfolge: was gerade läuft oder eben passiert ist, Dringendes (rot), Fälliges und Fragen (gelb), dann
+   Notiz, Vorgänge, Hausbesuch, Auskunft, Heim. Was nicht hineinpasst, steht hinter „+2“ in der Farbe des Dringendsten dahinter; ein Klick zeigt alles. Neues dort nur über `inZeile(karte, teil, [[li, Stufe]])`,
+   nie als eigene Zeile. Den Satz „Nichts Weiteres offen“ gibt es nicht mehr.
 
-Mit einer Zeile Offenem ist der Kopf über die ganze Breite höchstens 215 px hoch. core.js setzt `.schmal` (unter 600 px) und `.eng` (unter 900 px) nach der Breite der Karte,
-nicht des Fensters; Regeln dazu immer mit `.patient-karte.schmal`.
+core.js setzt nach der Breite der Leiste, nicht des Fensters, `.eng` (unter 1200 px, engere Abstände), `.schmal` (unter 880 px oder wenn kein Platz für den Namen bliebe: Icons in einer zweiten Zeile) und
+`.handy` (unter 600 px).
 
-**Am Handy** (Fenster bis 760 px, core.js setzt am Kopf der Seite zusätzlich `.handy`) ist der geschlossene Kopf mit zwei Kachelreihen höchstens etwa 330 px hoch, damit die Arbeit
-ohne Rollen beginnt. Versteckt wird nichts:
+**Am Handy** ist die Leiste zwei knappe Zeilen hoch (etwa 102 px), damit die Arbeit ohne Rollen beginnt. Versteckt wird nichts:
 
-- Oberste Zeile: Name in 18 px (über 30 Zeichen 16 px, nie gekürzt), darunter die Angaben und die **Notiz in einer Zeile**; Antippen zeigt den ganzen Text mit Name und Datum und den Weg zur
-  Übersicht. „Entfernen“ steht immer oben rechts, „Patient ändern“ darunter; Knöpfe mit Text (Umschalter der Kasse, „Bearbeiten“) bekommen eine eigene Zeile.
-- Kacheln: fünf je Reihe, 54 px hoch (nie unter 44), Beschriftung 12 px.
-- **Offenes in EINER Zeile zum Wischen**, Rotes zuerst, dann Gelbes, Hausbesuch, der Rest. Geht es rechts weiter, liegt ein Pfeil über der angeschnittenen Marke und schiebt weiter; Tastatur und
-  Vorleseprogramm erreichen jede Marke ohne ihn. Neues beim Offenen kommt in diese Zeile (`.pk-reihe`), nie in eine zweite.
-- **Nichts rutscht nach:** Kacheln, Offenes und Notiz haben ihren Platz schon, bevor die Module geantwortet haben (`freihalten`, `--pk-kopf`; die Zahl der Kacheln merkt sich der Browser je Seite).
-  Wer am Handy etwas in den Kopf einbaut, das später kommt, hält ihm den Platz genauso frei. Alles prüft `tests/browser/test_patientenkopf_lage.py` (`test_handy_…`).
+- Erste Zeile: Name in 18 px (über 30 Zeichen 16 px, nie gekürzt), darunter die Angaben; rechts die Knöpfe des Moduls und „Entfernen“. Ein Knopf mit wichtigem Wort (`pk-wort`, „Patient stimmt“) bekommt eine eigene Zeile.
+- Zweite Zeile: die Icons, 38 px groß mit unsichtbarem Rand (44 px zum Tippen). Passen nicht alle, lassen sie sich wischen; rechts liegt dann ein Pfeil, mit Punkt, wenn dahinter noch etwas zu fragen ist.
+  Tastatur und Vorleseprogramm erreichen jedes Icon ohne ihn.
+- Die Notiz in der Zeile mit dem Offenen klappt beim Antippen ganz auf, mit Name, Datum und dem Weg zur Übersicht.
+- **Nichts rutscht nach:** Icons und die Zeile mit dem Offenen haben ihren Platz schon, bevor die Module geantwortet haben (`freihalten`; der Browser merkt sich je Modul die Zahl der Icons und ob es zuletzt etwas Offenes gab).
+  Wer etwas in die Leiste einbaut, das später kommt, hält ihm den Platz genauso frei. Die Höhen prüft `tests/browser/test_patientenkopf_lage.py`.
 
 Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
 und Signatur (Namensfeld in der Karte) bauen sie noch selbst, mit denselben Klassen.

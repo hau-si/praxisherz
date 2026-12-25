@@ -251,7 +251,7 @@ $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['darf
 check(!str_contains($html, 'Diesen wählen') && !str_contains($html, 'data-tf-psuche'), 'ohne Recht keine Wahl');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [$tb]], null, null);
 check(!str_contains($html, 'Diesen wählen') && str_contains($html, '<div class="pk-anhang tf-panders" id="tf-panders" hidden>') && str_contains($html, 'pk-marke pk-akte neutral buch')
-    && str_contains($html, 'aria-label="Patient ändern"') && str_contains($html, '<strong>Mustermann, Max</strong>') && str_contains($html, 'passt: ') && !str_contains($html, 'title="Wahl aufheben"'), 'eindeutig: Karte „Verzeichnis“, „Patient ändern“ öffnet die Suche');
+    && str_contains($html, 'aria-label="Anderer Patient"') && str_contains($html, '<strong>Mustermann, Max</strong>') && str_contains($html, 'passt: ') && !str_contains($html, 'title="Wahl aufheben"'), 'eindeutig: Karte „Verzeichnis“, „Anderer Patient“ öffnet die Suche');
 // Das Sprachmenü fragt nicht jede Nummer nach dem Geburtsdatum: Marke am Anruf, solange der Patient nicht feststeht und keine Aufnahme dazu da ist
 $ohneGeb = static function (array $daten, array $c, string $vid = '20261203_091500_000001') use ($v): bool {
     $x = ['id' => $vid, 'typ' => 'sonstiges', 'daten' => $daten + ['quelle' => '', 'vorname' => '', 'nachname' => 'Mustermann', 'telefon' => '+49301234567', 'id' => '+49301234567', 'anliegen' => 'Rezept']] + $v;

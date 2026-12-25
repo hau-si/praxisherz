@@ -298,7 +298,7 @@ Patientenpost::patientSetzen($vor, ['nachname' => 'Neu', 'vorname' => 'Nina', 'g
 $vd = Patientenpost::daten(Faxen::eins($vor));
 check($vd['email'] === 'hand@example.org' && $vd['handy'] === '+491705556667', 'von Hand eingetippte E-Mail und Handynummer bleiben beim Eintragen des Patienten: ' . json_encode($vd));
 Patientenpost::$verzeichnis = fn(array $p) => $zentral;
-check(str_contains(PatientenpostAnsicht::oben(Faxen::eins($vor)), 'data-dk-pkform') && str_contains(PatientenpostAnsicht::oben(Faxen::eins($vor)), 'Patient ändern'), 'Patientenleiste oben mit Formular');
+check(str_contains(PatientenpostAnsicht::oben(Faxen::eins($vor)), 'data-dk-pkform') && str_contains(PatientenpostAnsicht::oben(Faxen::eins($vor)), 'Anderer Patient'), 'Patientenleiste oben mit Formular');
 // Schriftlich, aber „Dokumente nur in der Praxis“: wieder nur nach Haken
 $zentral = ['einw' => 'ja', 'einw_quelle' => 'signatur', 'dokumente' => 'nein'] + $zentral;
 check(!Patientenpost::ohneRueckfrage($zentral) && Patientenpost::ohneRueckfrage(['dokumente' => 'mail'] + $zentral), 'Wunsch „nur in der Praxis“ geht vor');

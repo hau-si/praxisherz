@@ -1908,8 +1908,8 @@ class Ansicht {
                 . '" maxlength="100" placeholder="Name, Geburtsdatum oder Patientennummer"></label>'
                 . $formular('vorgang-patient', '<input type="hidden" name="nummer" value="" data-tf-pnummer>', 'tf-inline') . '</div>';
         }
-        // „Patient ändern“ rechts in der Karte öffnet das Suchfeld darunter (app.js, data-tf-auf)
-        $aendern = static fn(string $grund = ''): string => $suche === '' ? '' : '<button type="button" class="ib" title="Patient ändern' . ($grund !== '' ? ' (automatisch zugeordnet, ' . $h($grund) . ')' : '') . '" aria-label="Patient ändern" data-tf-auf="tf-panders" aria-controls="tf-panders" aria-expanded="false">' . self::sym('bearbeiten') . '</button>';
+        // „Anderer Patient“ (Lupe) rechts in der Karte öffnet das Suchfeld darunter (app.js, data-tf-auf); der Stift gehört dem Verzeichnis
+        $aendern = static fn(string $grund = ''): string => $suche === '' ? '' : '<button type="button" class="secondary pk-knopf" title="Anderer Patient' . ($grund !== '' ? ' (automatisch zugeordnet, ' . $h($grund) . ')' : '') . '" aria-label="Anderer Patient" data-tf-auf="tf-panders" aria-controls="tf-panders" aria-expanded="false">' . self::sym('suche') . '<span>Anderer Patient</span></button>';
         $aendernFeld = $suche === '' ? '' : '<div class="pk-anhang tf-panders" id="tf-panders" hidden>' . $suche . '</div>';
         // Patientenkarte der Basis (blau, „Verzeichnis“): Klick links oder auf den Namen öffnet die Akte über die Patientennummer
         // Anrufen und SMS stehen am Anliegen selbst; geraten zugeordnet (nur ein Merkmal passt) ⇒ keine Angaben aus anderen Modulen
@@ -1935,10 +1935,10 @@ class Ansicht {
         $z = Verzeichnis::zuordnen($treffer);
         if ($z['p'] !== null) {
             // eindeutig (ein sicherer Treffer oder überhaupt nur einer über Nummer oder Name): gilt von selbst (Wunsch des Nutzers 16.12.2026)
-            // zwei Merkmale passen: kein Zusatz in der Karte; passt nur eines, steht es dort. Der Grund steht immer am Knopf „Patient ändern“
+            // zwei Merkmale passen: kein Zusatz in der Karte; passt nur eines, steht es dort. Der Grund steht immer am Knopf „Anderer Patient“
             $passt = 'passt: ' . self::gruende($z['p']['gruende']);
             // Nur vermutet: ein Klick bestätigt ihn, dann gibt es auch Liste, Hausbesuch und alles andere an der Karte
-            $stimmt = $darf && !($z['p']['sicher'] ?? false) && ltrim((string)$z['p']['nummer'], '0') !== '' ? $formular('vorgang-patient', '<button type="submit" class="secondary mit-icon pk-knopf">' . self::sym('haken') . 'Patient stimmt</button>', 'tf-inline', ['nummer' => ltrim((string)$z['p']['nummer'], '0')]) : '';
+            $stimmt = $darf && !($z['p']['sicher'] ?? false) && ltrim((string)$z['p']['nummer'], '0') !== '' ? $formular('vorgang-patient', '<button type="submit" class="secondary pk-knopf pk-wort">' . self::sym('haken') . 'Patient stimmt</button>', 'tf-inline', ['nummer' => ltrim((string)$z['p']['nummer'], '0')]) : '';
             $o = '<section class="pk-platz tf-patient mit-karte" data-meldung-hier' . $tab($z['p'], ($z['p']['sicher'] ?? false) === true) . '>' . $karte($z['p'], ($z['p']['sicher'] ?? false) ? '' : $passt, $stimmt . $aendern($passt), ($z['p']['sicher'] ?? false) === true) . $anhang($ruft($z['p']) . $merken($z['p']) . $merkenMail($z['p'], false));
             return $o . $aendernFeld . '</section>';
         }
@@ -1951,10 +1951,10 @@ class Ansicht {
         $kandidaten = '';
         foreach ($z['vorschlaege'] as $p) $kandidaten .= $zeile($p, isset($ausk[(int)($p['rid'] ?? 0)]) && !$ausk[(int)$p['rid']]['eigen'] ? Verzeichnis::auskunftSatz($ausk[(int)$p['rid']]) : 'passt: ' . self::gruende($p['gruende']), $waehlenKnopf((string)$p['nummer']));
         if ($kandidaten !== '') $kandidaten = $anhang('<ul class="tf-kandidaten">' . $kandidaten . '</ul>');
-        if (!$darf) return self::leereKarte('Kein Patient', $satz, $name !== '' ? '<button type="button" class="secondary pk-knopf tf-suchen" data-suche="' . $h($name) . '">Im Verzeichnis suchen</button>' : '', $kandidaten);
+        if (!$darf) return self::leereKarte('Kein Patient', $satz, $name !== '' ? '<button type="button" class="secondary pk-knopf pk-wort tf-suchen" data-suche="' . $h($name) . '">Im Verzeichnis suchen</button>' : '', $kandidaten);
         // Leere Karte mit Suchfeld, wie Praxisherz.patientWahl; die Treffer erscheinen unter der Karte (app.js, data-tf-ptreffer)
         return '<section class="pk-platz tf-patient" data-meldung-hier><section class="patient-karte ph-wahl" aria-label="Patient wählen"><div class="pk-marke neutral">' . self::sym('suche') . '<span>Patient</span></div>'
-            . '<div class="pk-text ph-suche" data-tf-psuche>' . self::sym('suche') . '<input type="search" data-tf-psuche-feld value="' . $h($name) . '" maxlength="100" placeholder="Patient suchen: Name, Geburtsdatum oder Patientennummer" aria-label="Patient im Verzeichnis suchen">'
+            . '<div class="pk-text ph-suche" data-tf-psuche><input type="search" data-tf-psuche-feld value="' . $h($name) . '" maxlength="100" placeholder="Patient suchen: Name, Geburtsdatum oder Patientennummer" aria-label="Patient im Verzeichnis suchen">'
             . '<span class="muted ph-wahl-hinweis">' . $h($satz) . '</span>' . $formular('vorgang-patient', '<input type="hidden" name="nummer" value="" data-tf-pnummer>', 'tf-inline') . '</div></section>'
             . '<ul class="ph-treffer" data-tf-ptreffer hidden></ul>' . $kandidaten . '</section>';
     }

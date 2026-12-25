@@ -140,7 +140,10 @@ class Heim(unittest.TestCase):
             with self.subTest(breite=breite):
                 pg = self.seite(f"/dokumente/?id={self.id['dok']}", breite)
                 zeile = pg.locator('.patient-karte .pk-heim')
-                zeile.wait_for()
+                zeile.wait_for(state='attached')
+                if breite == 390:                    # am Handy hinter „+N“
+                    pg.locator('.patient-karte .pk-plus button').click()
+                self.assertTrue(zeile.is_visible())
                 self.assertEqual(zeile.inner_text().replace('\xa0', ' '), 'Seniorenheim Beispiel · Wohnbereich Zwiesel · Zi. 214')
                 pg.locator('.patient-karte [data-pk-kachel="anrufen"]').click()
                 rufe = pg.locator('.pk-nummern button').all_inner_texts()

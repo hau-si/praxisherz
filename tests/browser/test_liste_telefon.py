@@ -88,7 +88,7 @@ class ListeTelefon(unittest.TestCase):
         expect(hinweis).to_be_hidden()
         auf = pg.locator('.tf-aktionen [data-tf-auf-liste]')
         expect(auf).to_be_visible()                                            # neben „Erledigt“; an der Karte nur „Liste“, nicht noch einmal dasselbe
-        expect(pg.locator('.pk-raster :is(.pk-kl-neu, .pk-kl-auf):visible')).to_have_attribute('aria-label', 'Liste. Etwas für den nächsten Kontakt aufschreiben')
+        expect(pg.locator('.pk-raster :is(.pk-kl-neu, .pk-kl-auf):visible')).to_have_attribute('aria-label', 'Auf die Liste: etwas für den nächsten Kontakt aufschreiben')
         self.assertEqual(1, pg.get_by_role('button', name='Auf die Liste', exact=True).count())
         auf.click()
         expect(hinweis).to_be_visible()

@@ -217,9 +217,8 @@
     // -- Patient
     // Ohne Patienten aus T2med: dieselbe Auswahl wie in allen Modulen (Basis: Telefonbuch oder von Hand, Patient gilt für den ganzen Tab).
     var wahlBox = null, anhang = false;        // anhang: Zeile „Für Formeln rechnen als“ unten am Patientenkopf nötig
-    /** Im Vollbild des Geri-Assessments ist der Patientenkopf knapp (Klasse der Basis) und ohne Anhang. */
+    /** Im Vollbild des Geri-Assessments ist die Patientenleiste ohne Anhang. */
     function kopfForm() {
-      document.querySelectorAll('#sc-pkarte .patient-karte').forEach(function (k) { k.classList.toggle('knapp', geriAn); });
       document.getElementById('sc-patient').hidden = geriAn || !anhang;
     }
     function wahlAnlegen(oben) {

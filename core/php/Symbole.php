@@ -213,9 +213,9 @@ final class Symbole {
     }
 
     /**
-     * Patientenkarte (Entwurf B3, docs/MODUL-GESTALTUNG.md) in allen Modulen gleich, oben über der Arbeitsfläche. $p: name (oder nachname und vorname = „Mustermann, Max“), info („geb. … · Nr. …“ unter dem
-     * Namen), t2med (true = Patient per FHIR aus T2med: rotes Feld mit großem Herz), quelle (telefonbuch = blaues Feld mit Telefonbuch-Symbol,
-     * hand = „Von Hand“), akte (true = Akte auch ohne T2med/Telefonbuch öffnen), etikett (Text des neutralen Feldes), nummer (Patientennummer;
+     * Patientenleiste (docs/MODUL-GESTALTUNG.md) in allen Modulen gleich, oben über der Arbeitsfläche. $p: name (oder nachname und vorname = „Mustermann, Max“), info („geb. … · Nr. …“ unter dem
+     * Namen), t2med (true = Patient per FHIR aus T2med: rotes Herz), quelle (telefonbuch = blaues Buch = Verzeichnis,
+     * hand = „Von Hand“), akte (true = Akte auch ohne T2med/Telefonbuch öffnen), etikett (Titel des grauen Zeichens), nummer (Patientennummer;
      * mit modul und csrf öffnet ein Klick auf das linke Feld oder den Namen die Akte über /arbeitsplatz/akte), id, klasse.
      * $knoepfe: fertiges HTML rechts (Entfernen mit patientWeg()).
      * Mit modul, csrf und Patientennummer bzw. Name und Geburtsdatum (geburtsdatum oder „geb. TT.MM.JJJJ“ in info) ergänzt core.js die Karte in jedem
@@ -244,7 +244,7 @@ final class Symbole {
         $etikett = ($p['etikett'] ?? '') === 'Telefonbuch' ? 'Verzeichnis' : ($p['etikett'] ??  ($buch ? 'Verzeichnis' : (($p['quelle'] ?? '') === 'hand' ? 'Von Hand' : 'Patient')));
         $inhalt = $t2 ? self::svg('herz-voll', 'ico pk-herz') . '<span>T2med</span>' : self::svg($buch ? 'adressbuch' : 'person', 'ico pk-person') . '<span>' . $h($etikett) . '</span>';
         $o .= $akte ? '<button type="button" class="pk-marke pk-akte' . ($t2 ? '' : ' neutral') . ($buch ? ' buch' : '') . '" title="Patientenakte in T2med öffnen">' . $inhalt . '<small class="pk-akte-text">Akte öffnen</small></button>'
-            : '<div class="pk-marke' . ($t2 ? '' : ' neutral') . ($buch ? ' buch' : '') . '"' . ($t2 ? ' title="Patient aus T2med übergeben"' : ($buch ? ' title="Patient aus dem Verzeichnis"' : '')) . '>' . $inhalt . '</div>';
+            : '<div class="pk-marke' . ($t2 ? '' : ' neutral') . ($buch ? ' buch' : '') . '"' . ($t2 ? ' title="Patient aus T2med übergeben"' : ($buch ? ' title="Patient aus dem Verzeichnis"' : ($etikett !== 'Patient' ? ' title="Patient: ' . $h($etikett) . '"' : ''))) . '>' . $inhalt . '</div>';
         $name = '<strong>' . $h(implode(', ', array_filter([(string)($p['nachname'] ?? ''), (string)($p['vorname'] ?? '')], static fn(string $t): bool => $t !== '')) ?: ($p['name'] ?? '')) . '</strong>';
         $o .= '<div class="pk-text">' . ($akte ? '<button type="button" class="pk-name pk-akte" title="Patientenakte in T2med öffnen">' . $name . '</button>' : $name)
             . '<span class="pk-info">' . $h(str_replace('Patientennummer ', 'Nr. ', (string)($p['info'] ?? ''))) . '</span></div>';

@@ -22,9 +22,9 @@ except ImportError:  # pragma: no cover
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), None)
 TEXTE = {'dokumente': 'Brief ', 'kasse': 'Rechnung', 'telefon': 'Rezept', 'fragebogen': 'Fragebogen da', 'signatur': 'Unterschrift', 'sono': 'Sono-Befund fehlt'}
-# Höhe des Kopfs mit allem (Kachelraster und Offenes): über die ganze Breite am PC höchstens 215 px; schmal zwei bzw. drei Reihen Kacheln
-HOCH = 215
-KACHELN = ['anrufen', 'sms', 'uebersicht', 'erinnern', 'merkblatt', 'liste-neu', 'liste', 'hausbesuch', 'pruefen',
+# Höhe der Leiste ohne die Zeile mit dem Offenen: am PC eine Zeile, schmal (unter 880 px) die Icons in einer zweiten
+HOCH, HOCH_SCHMAL = 60, 106
+KACHELN = ['anrufen', 'sms', 'aendern', 'uebersicht', 'erinnern', 'merkblatt', 'liste-neu', 'liste', 'hausbesuch', 'pruefen',
            'frage-email', 'frage-sms', 'frage-erinnerung', 'frage-abrechnung', 'frage-datenschutz', 'frage-rechnung']
 MAX = "{quelle: 'telefonbuch', vorname: 'Max', nachname: 'Mustermann', geburtsdatum: '1970-04-01', nummer: '4711'}"
 
@@ -73,7 +73,7 @@ class Patientenkarte(unittest.TestCase):
 
     @staticmethod
     def frage(karte, was):
-        """Kachel einer Abfrage antippen (wenn ihr Band noch zu ist) und das Frageband zurückgeben."""
+        """Icon einer Abfrage antippen (wenn ihr Band noch zu ist) und das Frageband zurückgeben."""
         band = karte.locator(f'[data-pk-frage="{was}"]')
         if not band.is_visible():
             karte.locator(f'[data-pk-kachel="frage-{was}"]').click()
@@ -85,14 +85,14 @@ class Patientenkarte(unittest.TestCase):
         return karte.locator(f'[data-pk-kachel="frage-{was}"]').get_attribute('aria-label')
 
     def privat(self, karte):
-        """Als privat vermerken: Buchstabe neben dem Namen, Auswahl, Rückfrage (ein einzelner Klick ändert nichts)."""
+        """Als privat vermerken: „?“ oder Wort neben dem Namen, Auswahl, Rückfrage (ein einzelner Klick ändert nichts)."""
         karte.locator('.pk-vers').click()
         karte.locator('.pk-versicherung').get_by_role('button', name='Privat').click()
         karte.get_by_text('Auf „Privat“ ändern?').wait_for()
-        self.assertEqual(karte.locator('.pk-vers.p').count(), 0)
+        self.assertNotIn('v-privat', karte.get_attribute('class'))
         karte.locator('.pk-versicherung .loeschen-frage button').first.click()
-        karte.locator('.pk-vers.p').wait_for()
-        self.assertEqual(karte.locator('.pk-vers').inner_text(), 'P')
+        karte.locator('.pk-vers', has_text='Privat').wait_for()
+        self.assertIn('v-privat', karte.get_attribute('class'))         # die ganze Leiste ist blau
 
     def nicht_privat(self):
         """Für die anderen Tests zurück auf „noch nicht bekannt“."""
@@ -120,7 +120,7 @@ class Patientenkarte(unittest.TestCase):
         pg.goto(self.url + pfad, wait_until='networkidle')
         if pfad == '/kasse/' and breite < 700:       # am Handy zuerst die Liste, die Karte nach dem Antippen
             pg.locator('.vg-zeile-kopf').first.click()
-        pg.locator('.pk-offen li').first.wait_for()
+        pg.locator('.pk-offen').first.wait_for(state='attached')
         return pg
 
     @staticmethod
@@ -141,7 +141,7 @@ class Patientenkarte(unittest.TestCase):
             for breite in (1440, 1024, 390):
                 pg = self.oeffnen(pfad, breite)
                 pg.wait_for_timeout(300)
-                felder = pg.locator('.pk-offen > li').all_inner_texts()
+                felder = pg.locator('.pk-offen').all_text_contents()
                 for anderes, text in TEXTE.items():
                     if anderes != modul:
                         self.assertEqual(sum(text in t for t in felder), 1, f'{modul}: genau ein Feld für {anderes}: {felder}')
@@ -149,8 +149,8 @@ class Patientenkarte(unittest.TestCase):
                     self.assertFalse([t for t in felder if TEXTE[modul] in t], f'{modul}: eigener Vorgang doppelt')
                 self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
                 self.assertEqual(pg.locator('.pk-raster').get_by_role('button', name='SMS schreiben').count(), 0 if modul == 'telefon' else 1, modul)
-                self.raster(pg.locator('.patient-karte.mit-mehr').first, f'{modul} {breite}')
-                self.assertEqual(pg.locator('.patient-karte.mit-mehr .pk-text').first.inner_text().count('Jahre'), 1, f'{modul}: Alter einmal')
+                self.raster(pg.locator('.patient-karte:has(> .pk-raster)').first, f'{modul} {breite}')
+                self.assertEqual(pg.locator('.patient-karte:has(> .pk-raster) .pk-text').first.inner_text().count('Jahre'), 1, f'{modul}: Alter einmal')
                 if modul == 'kasse':
                     knopf = pg.frame_locator('.start-right iframe').locator('button', has_text='mit Karte').first.bounding_box()
                     self.assertLess(knopf['y'] + knopf['height'], {1440: 500, 1024: 700, 390: 860}[breite], f'{breite}: „mit Karte“ ohne Scrollen')
@@ -158,36 +158,30 @@ class Patientenkarte(unittest.TestCase):
                 self.zu(pg)
 
     def raster(self, karte, wo):
-        """Kacheln: feste Reihenfolge, alle gleich groß, kein Wort läuft hinaus; am Handy fünf je Reihe und groß genug zum Tippen; über die ganze Breite flach."""
-        m = karte.evaluate("""(k) => ({breite: k.clientWidth, hoehe: k.offsetHeight, offen: k.querySelector('.pk-mehr > .pk-reihe').offsetHeight,
-            kacheln: [...k.querySelectorAll('.pk-raster > :not([hidden])')].map((e) => { const x = e.matches('.pk-k') ? e : e.querySelector('.pk-k'), r = x.getBoundingClientRect(),
-                w = x.querySelector('.pk-k-wort').getBoundingClientRect();
-                return {was: e.dataset.pkKachel, b: Math.round(r.width), h: Math.round(r.height), y: Math.round(r.y), raus: x.scrollWidth > x.clientWidth
-                    || w.top < r.top || w.bottom > r.bottom}; })})""")
-        self.assertEqual([x['was'] for x in m['kacheln']], [n for n in KACHELN if n in [x['was'] for x in m['kacheln']]], wo)
-        self.assertLessEqual(max(x['b'] for x in m['kacheln']) - min(x['b'] for x in m['kacheln']), 1, wo)
-        self.assertEqual(len({x['h'] for x in m['kacheln']}), 1, wo)
-        self.assertFalse([x['was'] for x in m['kacheln'] if x['raus']], f'{wo}: Wort läuft aus der Kachel')
-        self.assertGreaterEqual(min(x['b'] for x in m['kacheln']), 44, wo)
-        reihen = [sum(x['y'] == y for x in m['kacheln']) for y in sorted({x['y'] for x in m['kacheln']})]
-        if m['breite'] < 600:
-            self.assertEqual(reihen[:-1], [5] * (len(reihen) - 1), wo)
-        elif m['breite'] > 1000:
-            self.assertEqual(len(reihen), 1, wo)
-            self.assertLessEqual(m['hoehe'] - max(0, m['offen'] - 46), HOCH, wo)       # mit einer Zeile Offenem
-        else:
-            self.assertLessEqual(len(reihen), 2, wo)
+        """Icons: feste Reihenfolge in drei Gruppen, gleich groß, in einer Zeile,
+        jedes mit Hinweis und demselben Namen für Vorleseprogramme; die Leiste bleibt schmal."""
+        m = karte.evaluate("""(k) => ({
+            schmal: k.matches('.schmal'), breite: k.clientWidth, hoehe: k.offsetHeight,
+            offen: (k.querySelector('.pk-mehr > .pk-reihe:not([hidden])') || {}).offsetHeight || 0,
+            icons: [...k.querySelectorAll('.pk-gruppe:not([hidden]) > :not([hidden])')].map((e) => {
+                const x = e.matches('.pk-k') ? e : e.querySelector('.pk-k'), r = x.getBoundingClientRect();
+                return {was: e.dataset.pkKachel, b: Math.round(r.width), h: Math.round(r.height), y: Math.round(r.y), titel: x.title, name: x.getAttribute('aria-label')}; })})""")
+        self.assertEqual([x['was'] for x in m['icons']], [n for n in KACHELN if n in [x['was'] for x in m['icons']]], wo)
+        handy = m['breite'] < 600
+        self.assertEqual({(x['b'], x['h']) for x in m['icons']}, {(38, 38) if handy else (34, 34)}, wo)      # am Handy mit unsichtbarem Rand 44 px
+        self.assertEqual(len({x['y'] for x in m['icons']}), 1, wo)
+        self.assertFalse([x for x in m['icons'] if not x['titel'] or x['titel'] != x['name']], wo)
+        self.assertLessEqual(m['hoehe'] - m['offen'], HOCH_SCHMAL if m['schmal'] else HOCH, wo)
+        self.assertLess(m['offen'], 48, f'{wo}: Offenes in einer Zeile')
 
     def test_kopf_ueber_die_ganze_breite(self):
-        """In „pk-platz“ direkt unter dem Seitenkopf: am PC höchstens 215 px mit einer Zeile Offenem, dazu das Alter und „Entfernen“ mit Wort."""
+        """In „pk-platz“ direkt unter dem Seitenkopf, mit dem Alter bei den Angaben."""
         for breite in (1440, 1100, 820, 390):
             pg = self.oeffnen('/sono/?id=3', breite)
             karte = pg.locator('.pk-platz > .patient-karte')
             self.raster(karte, f'Kopf {breite}')
-            if breite == 1440:
-                self.assertLessEqual(karte.bounding_box()['height'], HOCH)
             self.assertRegex(karte.locator('.pk-info').inner_text(), r'geb\. 01\.04\.1970 · \d\d\sJahre · ')
-            self.assertIn('Entfernen', karte.locator('.pk-weg').evaluate('(e) => getComputedStyle(e, "::after").content'))
+            self.assertIn('entfernen', karte.locator('.pk-weg').get_attribute('aria-label'))
             self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
             self.fertig()
             self.zu(pg)
@@ -211,7 +205,7 @@ class Patientenkarte(unittest.TestCase):
                         elif not patient:
                             pg.locator('#free-entry').click()
                     karte = pg.locator('.pk-platz .patient-karte:visible')
-                    (pg.locator('.pk-offen li').first if patient else pg.locator('.pk-platz .ph-wahl')).wait_for()
+                    (pg.locator('.pk-offen').first if patient else pg.locator('.pk-platz .ph-wahl')).wait_for()
                     pg.wait_for_timeout(500)
                     k, kopf = karte.bounding_box(), pg.locator('.seitenkopf').bounding_box()
                     wo = f'{pfad} {breite} {"mit" if patient else "ohne"} Patient'
@@ -306,7 +300,7 @@ class Patientenkarte(unittest.TestCase):
                     pg.goto(self.url + pfad, wait_until='networkidle')
                 if modul == 'kasse' and breite < 700:
                     pg.locator('.vg-zeile-kopf').first.click()
-                pg.locator('.pk-offen li').first.wait_for()
+                pg.locator('.pk-offen').first.wait_for(state='attached')
                 fehler = pg.evaluate("""(lang) => {
                     const k = [...document.querySelectorAll('.patient-karte')].find((x) => x.offsetHeight), name = k.querySelector('.pk-text strong');
                     name.textContent = lang;
@@ -343,7 +337,7 @@ class Patientenkarte(unittest.TestCase):
         feld = pg.locator('.pk-offen button', has_text='5 Anliegen')
         feld.wait_for()
         self.assertIn('err', feld.get_attribute('class'))
-        self.assertIn('5 Anliegen', pg.locator('.pk-offen li').first.inner_text())       # Dringendes zuerst
+        self.assertIn('5 Anliegen', pg.locator('.pk-offen').first.inner_text())       # Dringendes zuerst
         feld.click()
         liste = pg.locator('.pk-liste:visible')
         self.assertEqual(liste.locator('a').all_inner_texts(), [z['text'] for z in zeilen] + ['2 weitere in Telefon'])
@@ -520,7 +514,7 @@ class Patientenkarte(unittest.TestCase):
                 karte.locator('.pk-pfeil').click()
             # Ein Klick auf die Kachel startet, am Handy wie am PC; „anderes Gerät“ ist dort ein eigenes Feld zum Tippen
             pfeil = karte.get_by_role('button', name='Daten prüfen: anderes Gerät')
-            self.assertGreaterEqual(pfeil.bounding_box()['height'], 40 if breite == 390 else 24)
+            self.assertGreaterEqual(pfeil.bounding_box()['height'], 38 if breite == 390 else 34)
             pfeil.click()
             karte.locator('.pk-geraete').get_by_role('button', name='Unterschriftenpad Labor').wait_for()
             pfeil.click()
@@ -693,7 +687,7 @@ class Patientenkarte(unittest.TestCase):
         self.addCleanup(self.nicht_privat)
         self.privat(karte)
         karte.locator('[data-pk-kachel="frage-rechnung"].warn[aria-label*="Rechnungsweg offen"]').wait_for()
-        self.assertTrue(karte.locator('.pk-vers.p').evaluate('(e) => e === document.activeElement'))
+        self.assertTrue(karte.locator('.pk-vers', has_text='Privat').evaluate('(e) => e === document.activeElement'))
         self.fertig()
 
     def test_privat_und_keine_sms(self):
@@ -710,7 +704,7 @@ class Patientenkarte(unittest.TestCase):
         karte.locator('.pk-vers').click()
         karte.locator('.pk-versicherung').get_by_role('button', name='Gesetzlich').click()
         karte.locator('.pk-versicherung .loeschen-frage button').first.click()
-        karte.locator('.pk-vers.g').wait_for()
+        karte.locator('.pk-vers', has_text='Gesetzlich').wait_for()
         self.privat(karte)
         self.assertEqual(karte.locator('[data-pk-kachel="frage-erinnerung"]').count(), 1)
         self.frage(karte, 'sms').get_by_role('button', name='Nein').click()         # noch nie zugestimmt: ohne Rückfrage
@@ -935,7 +929,7 @@ class Patientenkarte(unittest.TestCase):
         self.fertig()
 
     def test_ohne_rechte_und_ausgefallen(self):
-        """Ohne Rechte bleibt nur die oberste Zeile und beim nächsten Laden kein Platz für Kacheln frei; antwortet ein Modul nicht, steht der Rest da."""
+        """Ohne Rechte bleiben nur Name und Angaben, und beim nächsten Laden ist kein Platz für Icons frei; antwortet ein Modul nicht, steht der Rest da."""
         pg, leer = self.neu(), []
         pg.route('**/patienten/karte', lambda r: r.fulfill(json={'ok': True, 'module': [], 'verzeichnis': None}))
         pg.add_init_script("new MutationObserver(() => { if (document.querySelector('.pk-k.leer')) window.phLeer = 1; }).observe(document, {childList: true, subtree: true})")
@@ -943,7 +937,7 @@ class Patientenkarte(unittest.TestCase):
             pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
             pg.wait_for_timeout(500)
             leer.append(pg.evaluate('window.phLeer || 0'))
-            self.assertEqual(pg.locator('.patient-karte').first.locator('.pk-mehr').count(), 0)
+            self.assertEqual(pg.locator('.patient-karte').first.locator('.pk-mehr, .pk-raster').count(), 0)
         self.assertEqual(leer, [1, 0])
         pg.unroute('**/patienten/karte')
         self.abfragen(pg, besuch={'offen': False})
@@ -959,17 +953,143 @@ class Patientenkarte(unittest.TestCase):
         karte.locator('.pk-besuch').get_by_role('button', name='Auf heute').wait_for()
         self.fertig()
 
+    def stift(self, name, pfad):
+        """„Patientendaten ändern“: am PC und am Handy ein Klick (ohne Wischen) zum Eintrag bei den änderbaren Feldern, „Zurück zu …“ und danach überall die neuen Angaben."""
+        with contextlib.closing(sqlite3.connect(f'{self.tmp}/module/patienten/patienten.sqlite', timeout=10)) as db:
+            rid = db.execute("SELECT rid FROM patienten WHERE nummer = '4711'").fetchone()[0]
+
+        def vorname(neu):
+            with contextlib.closing(sqlite3.connect(f'{self.tmp}/module/patienten/patienten.sqlite', timeout=10)) as db, db:
+                db.execute('UPDATE patienten SET vorname = ? WHERE rid = ?', (neu, rid))
+        self.addCleanup(vorname, 'Max')
+        for breite in (1440, 390):
+            wo = f'{name} {breite}'
+            pg = self.neu(breite)
+            pg.goto(self.url + '/fragebogen/', wait_until='domcontentloaded')
+            pg.evaluate(f'Praxisherz.patient.waehlen({MAX})')
+            pg.goto(self.url + pfad, wait_until='networkidle')
+            if name == 'kasse' and breite < 700:
+                pg.locator('.vg-zeile-kopf').first.click()
+            karte = pg.locator('.patient-karte:visible').first
+            stift = karte.locator('.pk-stift')
+            stift.wait_for()
+            self.assertEqual((stift.count(), stift.get_attribute('title'), stift.get_attribute('aria-label')), (1, *['Patientendaten ändern (Verzeichnis)'] * 2), wo)
+            self.assertEqual(stift.get_attribute('href'), f'/verwaltung/patienten?id={rid}#vz-haupt', wo)
+            self.assertEqual(karte.locator('.pk-gruppe').nth(1).locator('.pk-k').first.get_attribute('data-pk-kachel'), 'aendern', f'{wo}: immer dieselbe Stelle')
+            rand, b = karte.bounding_box(), stift.bounding_box()
+            self.assertLess(b['x'] + b['width'], rand['x'] + rand['width'] - 40, f'{wo}: ohne Wischen zu sehen')
+            heim = pg.url
+            stift.click()
+            pg.wait_for_url(f'**/verwaltung/patienten?id={rid}#vz-haupt')       # auch aus der Kasse im ganzen Fenster
+            feld = pg.locator('form#vz-haupt input[name=vorname]')
+            self.assertTrue(feld.is_visible(), wo)
+            self.assertEqual(pg.locator('.pk-stift').count(), 0, f'{wo}: beim Eintrag selbst kein Stift')
+            vorname('Maximilian')         # wie nach „Speichern“
+            pg.reload(wait_until='networkidle')
+            weg = pg.locator('a.pu-zurueck')
+            self.assertTrue(weg.is_visible() and weg.inner_text().startswith('Zurück'), wo)
+            weg.click()
+            pg.wait_for_load_state('networkidle')
+            self.assertEqual(pg.url.split('#')[0], heim.split('#')[0], wo)
+            self.assertEqual(pg.evaluate('Praxisherz.patient.lesen().vorname'), 'Maximilian', wo)
+            if name not in ('kasse', 'dokumente', 'telefon', 'sono'):       # dort nennt die Leiste den Namen des Vorgangs
+                pg.locator('.patient-karte:visible strong', has_text='Maximilian').first.wait_for()
+            vorname('Max')
+            self.adressen = [a for a in self.adressen if not a.startswith(self.url + '/telefon/sms?nr=')]        # eigene Adresse der SMS-Seite, nicht die der Leiste
+            self.fertig()
+            pg.close()
+
+    def test_stift_sono(self):
+        self.stift('sono', '/sono/?id=3')
+
+    def test_stift_dokumente(self):
+        self.stift('dokumente', '/dokumente/?id=1')
+        self.stift('dokumente', '/dokumente/ausgang?bereich=gesendet&id=6')
+
+    def test_stift_telefon(self):
+        self.stift('telefon', self.seiten()[2][1])
+        self.stift('sms', '/telefon/sms')
+
+    def test_stift_kasse(self):
+        self.stift('kasse', '/kasse/')
+
+    def test_stift_signatur(self):
+        self.stift('signatur', '/signatur/')
+
+    def test_stift_fragebogen(self):
+        self.stift('fragebogen', '/fragebogen/')
+        self.stift('scores', '/fragebogen/scores')
+
+    def test_stift_kalender(self):
+        self.stift('kalender', '/kalender/vergeben')
+
+    def test_stift_uebersicht(self):
+        with contextlib.closing(sqlite3.connect(f'{self.tmp}/module/patienten/patienten.sqlite')) as db:
+            rid = db.execute("SELECT rid FROM patienten WHERE nummer = '4711'").fetchone()[0]
+        self.stift('uebersicht', f'/verwaltung/patienten?id={rid}&ansicht=uebersicht')
+
+    def test_stift_nimmt_neue_patienten_auf(self):
+        """Noch nicht im Verzeichnis: Derselbe Stift nimmt den Patienten mit den Angaben der Leiste auf und öffnet den neuen Eintrag. Ohne Patientennummer gibt es ihn nicht."""
+        pg = self.neu(390)
+        pg.goto(self.url + '/signatur/', wait_until='domcontentloaded')
+        neu = "{quelle: 'hand', vorname: 'Nora', nachname: 'Neubeispiel', geburtsdatum: '1991-02-03', nummer: '%s'}"
+        pg.evaluate(f"Praxisherz.patient.waehlen({neu % ''})")
+        pg.goto(self.url + '/signatur/', wait_until='networkidle')
+        self.assertEqual(pg.locator('.pk-stift').count(), 0)
+        pg.evaluate(f"Praxisherz.patient.waehlen({neu % '58001'})")
+        pg.goto(self.url + '/signatur/', wait_until='networkidle')
+        pg.locator('.pk-stift').click()
+        pg.get_by_text('Dieser Patient steht noch nicht im Verzeichnis.').wait_for()
+        pg.get_by_role('button', name='Aufnehmen').click()
+        pg.wait_for_url('**/verwaltung/patienten?id=*#vz-haupt')
+        self.assertEqual([pg.locator(f'form#vz-haupt input[name={n}]').input_value() for n in ('vorname', 'nachname', 'geburt', 'nummer')],
+                         ['Nora', 'Neubeispiel', '03.02.1991', '58001'])
+        self.assertTrue(pg.locator('a.pu-zurueck').is_visible())
+        self.assertFalse([a for a in self.adressen if '/patienten/wahl' not in a and ('Neubeispiel' in a or '58001' in a)])
+
+    def test_farbe_sagt_die_versicherung(self):
+        """Blau, orange, grün mit dem Wort hinter dem Namen; nur ohne Angabe weiß mit „?“.
+        Ohne Offenes ist die Leiste eine Zeile, und kein Satz sagt, dass nichts offen ist."""
+        self.addCleanup(self.nicht_privat)
+        farben = set()
+        for art, klasse, wort in (('', '', '?'), ('privat', 'v-privat', 'Privat'), ('hzv', 'v-hzv', 'HZV'), ('gesetzlich', 'v-gesetzlich', 'Gesetzlich')):
+            with contextlib.closing(sqlite3.connect(f'{self.tmp}/module/patienten/patienten.sqlite', timeout=10)) as db, db:
+                db.execute("UPDATE patienten SET versicherung = ? WHERE nummer = '4711'", (art,))
+            for breite in (1440, 390):
+                pg = self.neu(breite)
+                for modul in ('telefon', 'dokumente', 'sono', 'fragebogen', 'signatur', 'kasse', 'kalender'):
+                    pg.route(f'**/{modul}/patient-karte', self.antworten('{"zeilen": [], "anzahl": 0}'))
+                pg.goto(self.url + '/signatur/', wait_until='domcontentloaded')
+                pg.evaluate(f'Praxisherz.patient.waehlen({MAX})')
+                pg.goto(self.url + '/signatur/', wait_until='networkidle')
+                karte = pg.locator('.patient-karte').first
+                karte.locator('.pk-stift').wait_for()
+                vers = karte.locator('.pk-vers')
+                self.assertEqual((vers.count(), vers.inner_text()), (1, wort))
+                self.assertEqual([k for k in karte.get_attribute('class').split() if k.startswith('v-')], [klasse] if klasse else [])
+                farben.add(karte.evaluate('(k) => getComputedStyle(k).backgroundColor'))
+                karte.locator('.pk-notiz').first.wait_for()         # nur die Notiz: eine Zeile darunter
+                self.assertNotIn('ichts ', karte.inner_text())
+                karte.evaluate("(k) => k.querySelectorAll('.pk-reihe > li').forEach((e) => e.remove())")
+                karte.evaluate("(k) => { k.querySelector('.pk-reihe').hidden = true; }")
+                self.assertLessEqual(karte.bounding_box()['height'], 64 if breite == 1440 else 106, f'{art} {breite}')
+                vers.click()
+                karte.locator('.pk-versicherung').get_by_role('button', name='HZV').wait_for()
+                self.fertig()
+                pg.close()
+        self.assertEqual(len(farben), 4, farben)
+
     def test_nichts_springt(self):
-        """Vor der Antwort ist die Zeile schon frei; braucht die Karte mehr, bleibt das Feld, in das jemand schreibt, an seiner Stelle."""
+        """Vor der Antwort hat die Leiste schon ihre Höhe; kommt eine Zeile mit Offenem dazu, bleibt das Feld, in das jemand schreibt, an seiner Stelle."""
         for breite in (1440, 390):
             pg = self.neu(breite)
             pg.route('**/patienten/karte', lambda route: (time.sleep(1.2), route.continue_()))
             pg.goto(self.url + '/sono/?id=3', wait_until='domcontentloaded')
-            pg.locator('.patient-karte.mit-mehr').wait_for()
+            pg.locator('.patient-karte:has(> .pk-raster)').wait_for()
             feld = pg.locator('.so-gitter textarea:visible, .so-gitter input[type=text]:visible').first
             feld.focus()
             vorher = feld.bounding_box()['y']
-            pg.locator('.pk-offen li').first.wait_for()
+            pg.locator('.pk-offen').first.wait_for()
             pg.wait_for_timeout(300)
             self.assertAlmostEqual(feld.bounding_box()['y'], vorher, delta=2, msg=str(breite))
             self.assertEqual(self.fehler, [])

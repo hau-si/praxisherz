@@ -158,6 +158,9 @@ class Hausbesuche(unittest.TestCase):
             teil = pg.locator('.pk-besuch').first
             kachel = pg.locator('[data-pk-kachel="hausbesuch"]')
             kachel.click()
+            teil.wait_for(state='attached')
+            if not teil.is_visible():                # am Handy hinter „+N“; Icon und Meldung sagen es schon
+                pg.locator('.pk-plus button').click()
             teil.get_by_role('link', name='Hausbesuch heute vorgemerkt').wait_for()
             self.assertEqual(self.wert('SELECT modul, kennung FROM quellen'), ('dokumente', '1'))
             self.assertTrue(self.wert('SELECT grund FROM besuche')[0])
@@ -167,6 +170,9 @@ class Hausbesuche(unittest.TestCase):
                 pg.locator('button[data-pk-kachel="hausbesuch"]').wait_for()
                 self.assertEqual(self.wert('SELECT COUNT(*) FROM besuche')[0], 0)
         pg = self.seite(f'/verwaltung/patienten?id={rid}&ansicht=uebersicht', 390)
+        pg.locator('.pk-besuch').wait_for(state='attached')
+        if not pg.locator('.pk-besuch').is_visible():
+            pg.locator('.pk-plus button').click()
         pg.locator('.pk-besuch').get_by_role('link', name='Hausbesuch heute vorgemerkt').wait_for()
         # Anliegen im Telefon: Knopf bzw. Stand an der Karte des zugeordneten Patienten
         pg = self.seite('/telefon/')

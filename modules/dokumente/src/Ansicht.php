@@ -423,13 +423,18 @@ class Ansicht {
     /** Leere Karte mit Suche im Verzeichnis (wie Praxisherz.patientWahl), „Von Hand“ öffnet $formular im Streifen darunter (dokumente.js; ohne Skript ist es offen). */
     public static function patientSuche(string $satz, string $formular): string {
         return '<section class="patient-karte ph-wahl" aria-label="Patient wählen"><div class="pk-marke neutral">' . self::ico('suche') . '<span>Patient</span></div>'
-            . '<div class="pk-text ph-suche" data-dk-psuche>' . self::ico('suche') . '<input type="search" data-dk-psuche-feld value="" maxlength="100" autocomplete="off" placeholder="Patient suchen: Name, Geburtsdatum oder Patientennummer" aria-label="Patient im Verzeichnis suchen">'
+            . '<div class="pk-text ph-suche" data-dk-psuche><input type="search" data-dk-psuche-feld value="" maxlength="100" autocomplete="off" placeholder="Patient suchen: Name, Geburtsdatum oder Patientennummer" aria-label="Patient im Verzeichnis suchen">'
             . '<span class="muted ph-wahl-hinweis" data-dk-pstand aria-live="polite">' . dk_h($satz) . '</span></div>'
-            . '<div class="pk-knoepfe"><button type="button" class="pk-knopf secondary mit-icon" data-dk-phand aria-expanded="false">' . self::ico('bearbeiten') . 'Von Hand</button></div></section>'
+            . '<div class="pk-knoepfe"><button type="button" class="pk-knopf secondary mit-icon" data-dk-phand aria-expanded="false" title="Patient von Hand eingeben">' . self::ico('plus') . '<span>Von Hand</span></button></div></section>'
             . '<ul class="ph-treffer" data-dk-ptreffer hidden></ul><div class="pk-anhang dk-pkform" data-dk-pkform>' . $formular . '</div>';
     }
 
-    /** „Patient ändern“ im Streifen unter der Karte: Suche im Verzeichnis, sonst $formular von Hand. Ohne Skript bleiben die Felder sichtbar. */
+    /** „Anderer Patient“ rechts in der Karte (Lupe) klappt den Streifen darunter auf; der Stift daneben gehört dem Verzeichnis (core.js). */
+    public static function anderer(): string {
+        return '<button type="button" class="pk-knopf secondary" title="Anderer Patient" aria-label="Anderer Patient" data-dk-pkauf aria-expanded="false">' . self::ico('suche') . '<span>Anderer Patient</span></button>';
+    }
+
+    /** „Anderer Patient“ im Streifen unter der Karte: Suche im Verzeichnis, sonst $formular von Hand. Ohne Skript bleiben die Felder sichtbar. */
     public static function patientAendern(string $vorbelegt, string $formular): string {
         return '<div class="pk-anhang dk-pkform" data-dk-pkform hidden><div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Anderen Patienten im Verzeichnis suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h($vorbelegt)
             . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer"></label><p class="dk-klein" data-dk-pstand aria-live="polite"></p>'
@@ -438,14 +443,15 @@ class Ansicht {
 
     /**
      * Patientenkarte der Basis über Liste und Dokument (gleich in allen Modulen, docs/MODUL-GESTALTUNG.md): rot mit Herz, wenn der Patient
-     * in T2med gefunden ist; blau „Verzeichnis“, wenn er dort gewählt wurde; sonst neutral mit dem Stand als Etikett. Mit Patientennummer öffnet ein
-     * Klick auf das linke Feld oder den Namen die Akte. $weg = Mülltonne rechts (Patient vom Dokument nehmen).
+     * in T2med gefunden ist; blau, wenn er im Verzeichnis gewählt wurde; sonst grau, und der Stand steht vor den Angaben. Mit Patientennummer öffnet ein
+     * Klick auf Zeichen oder Namen die Akte. $weg = Mülltonne rechts (Patient vom Dokument nehmen).
      */
     private static function patientKarte(array $d, string $mehr = '', string $weg = ''): string {
         $name = Dokumente::patientName($d);
         dk_modul();
-        $info = implode(' · ', array_filter([$d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']));
         $stand = (string)$d['p_stand'];
+        $wort = ['ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med'][$stand] ?? '';
+        $info = implode(' · ', array_filter([$name !== '' ? $wort : '', $d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']));
         // Fax aus einem Pflegeheim des Verzeichnisses: Die Karte bietet „Wohnt in …?“ an, wenn beim Patienten noch kein Heim steht
         $c = $d['quelle'] === 'fax' && $d['status'] !== 'papierkorb' && Faxen::patientSicher($d) ? Faxen::zurFaxnummer((string)$d['herkunft']) : null;
         $wohnt = $c && $c['symbol'] === 'pflegeheim' ? ['wohnt' => ['heim' => $c['rid'], 'bereich' => $c['pos'] > 0 ? $c['bid'] : 0, 'text' => $c['name']]] : [];
@@ -456,10 +462,10 @@ class Ansicht {
             'liste' => Liste::vorschlag($d) + (self::vidierbar($d) ? ['eigener' => true] : []),                                                                               // „Auf die Liste“ für den nächsten Kontakt
             // Nur geraten (KI unsicher, mehrere Treffer) oder Papierkorb: nichts aus anderen Modulen zeigen
             'sicher' => $d['status'] !== 'papierkorb' && $stand !== 'mehrdeutig' && !in_array('patient', Dokumente::unsicher($d), true),
-            'etikett' => match ($stand) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', 'hand' => 'Von Hand', 'telefonbuch' => 'Verzeichnis', default => 'Patient' }], $mehr . $weg);
+            'etikett' => $wort !== '' ? $wort : (['hand' => 'Von Hand', 'telefonbuch' => 'Verzeichnis'][$stand] ?? 'Patient')], $mehr . $weg);
     }
 
-    /** Kopf der Seite: Patientenkarte mit „In T2med suchen“ und „Patient ändern“, darunter Warnungen und die Auswahl bei mehreren Treffern; ohne Patient die Suche. */
+    /** Kopf der Seite: Patientenkarte mit „Patient stimmt“ und „Anderer Patient“, darunter Warnungen und die Auswahl bei mehreren Treffern; ohne Patient die Suche. */
     protected static function patientBereich(array $d, \PraxisherzModul $k): string {
         $id = (int)$d['id'];
         $status = (string)$d['status'];
@@ -469,17 +475,17 @@ class Ansicht {
         $mehr = '';
         $erneut = in_array($d['p_stand'], ['mehrdeutig', 'unbekannt'], true);
         $suchen = $darf && Akte::an() && $hindernis === '' && $d['p_nachname'] !== '' && $d['p_geb'] !== '' && $d['p_stand'] !== 'gefunden';
-        // Unklar, bis jemand „Patient stimmt“ anklickt (gilt dann für das ganze Dokument, Akte::zweifel) oder den Patienten ändert.
+        // Unklar, bis jemand „Patient stimmt“ anklickt (gilt dann für das ganze Dokument, Akte::zweifel) oder einen anderen Patienten wählt.
         // Schon vor der Suche in T2med warnen, damit der Klick mit offenen Augen geschieht.
         $passt = $status !== 'papierkorb' && $d['p_nachname'] !== '' && !$erneut ? Akte::zweifel($d) : '';
         $unklar = $passt !== '' || ($status !== 'papierkorb' && !$erneut && in_array('patient', Dokumente::unsicher($d), true));
         if ($passt === '' && $unklar) $passt = 'Die KI war sich beim Patienten nicht sicher. Bitte mit dem Dokument vergleichen.';
         $gesehen = '<input type="hidden" name="gesehen" value="' . dk_h(Akte::patientMarke($d)) . '">';
         if ($suchen) {
-            $mehr .= self::form('patient-suchen', $id, ($erneut ? '' : $gesehen) . '<button class="button ' . ($d['p_stand'] === 'mehrdeutig' ? 'secondary' : 'primary') . ' mit-icon" title="' . (Akte::gdt($k) ? 'Der Patient wird für das Ablegen in T2med übernommen (mit Patientennummer).' : 'Praxisherz sucht genau diesen Patienten in T2med.') . '">'
+            $mehr .= self::form('patient-suchen', $id, ($erneut ? '' : $gesehen) . '<button class="button ' . ($d['p_stand'] === 'mehrdeutig' ? 'secondary' : 'primary') . ' pk-knopf pk-wort" title="' . (Akte::gdt($k) ? 'Der Patient wird für das Ablegen in T2med übernommen (mit Patientennummer).' : 'Praxisherz sucht genau diesen Patienten in T2med.') . '">'
                 . self::ico($erneut ? 'suche' : 'haken') . ($erneut ? 'Noch einmal suchen' : 'Patient stimmt') . '</button>', 'inline');
         } elseif ($unklar && (self::$r['eingang'] || self::$r['vidieren'])) {
-            $mehr .= self::form('patient-stimmt', $id, $gesehen . '<button class="button primary mit-icon" title="Danach fragt Praxisherz an diesem Dokument nicht mehr.">' . self::ico('haken') . 'Patient stimmt</button>', 'inline');
+            $mehr .= self::form('patient-stimmt', $id, $gesehen . '<button class="button primary pk-knopf pk-wort" title="Danach fragt Praxisherz an diesem Dokument nicht mehr.">' . self::ico('haken') . 'Patient stimmt</button>', 'inline');
         }
         $formular = self::form('patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle><div data-dk-phandfelder><div class="dk-vier">' . self::feld('Nachname', 'nachname', (string)$d['p_nachname'], 'maxlength="80"') . self::feld('Vorname', 'vorname', (string)$d['p_vorname'], 'maxlength="80"')
                 . self::feld('Geburtsdatum', 'geburtsdatum', Dokumente::datumText((string)$d['p_geb']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Patientennummer', 'nummer', (string)$d['p_nummer'], 'maxlength="12" inputmode="numeric"') . '</div>'
@@ -489,9 +495,7 @@ class Ansicht {
             $da = implode(' · ', array_filter([$d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']));
             return self::patientSuche($da !== '' ? 'Name nicht erkannt, nur ' . $da : 'Kein Patient erkannt', $formular);
         }
-        // Unklar: Knopf mit Text; sonst rund neben Anrufen und SMS (Reihe wie in allen Modulen)
-        $gross = $unklar || $suchen ? 'Patient ändern' : '';
-        if ($darf) $mehr .= '<button type="button" class="' . ($gross !== '' ? 'button secondary mit-icon' : 'ib" title="Patient ändern" aria-label="Patient ändern') . '" data-dk-pkauf aria-expanded="false">' . self::ico('bearbeiten') . $gross . '</button>';
+        if ($darf) $mehr .= self::anderer();
         // Mülltonne rechts: Patient vom Dokument nehmen (leeres Formular „patient“ = entfernt; danach kann neu gewählt werden)
         $weg = $darf && $name !== '' ? self::form('patient', $id, '<input type="hidden" name="nachname" value=""><input type="hidden" name="vorname" value=""><input type="hidden" name="geburtsdatum" value=""><input type="hidden" name="nummer" value="">'
             . \PraxisherzModul::patientWeg('Patient vom Dokument nehmen', 'data-loeschen="Patient entfernen?"', 'submit'), 'inline') : '';
@@ -851,7 +855,7 @@ class Ansicht {
                 $o .= '<button form="dk-akte-form" class="button ' . ($geht && !$antwortFehlt && !self::vidierbar($d) ? 'primary' : 'secondary') . ' mit-icon"' . ($geht ? '' : ' disabled') . (Akte::unklar($d) !== null ? ' data-frage="In T2med nachgesehen?"' : '') . '>' . self::ico('ordner') . ((int)$d['dok_ok'] ? 'Eintrag in die Akte' : 'In die Akte') . '</button>';
                 if ($fehlt !== null) $grund = self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']);
                 elseif (!$geht) $grund = Dokumente::patientName($d) === '' || $d['p_geb'] === '' ? 'Zum Ablegen fehlt noch der Patient. <button type="button" class="dk-link" data-dk-pkauf>Patient eintragen</button>'
-                    : ($d['p_stand'] === 'unbekannt' ? 'Zum Ablegen fehlt der Patient aus T2med. <button type="button" class="dk-link" data-dk-pkauf>Patient ändern</button>' : ($d['p_stand'] === 'mehrdeutig' ? 'Bitte oben den richtigen Patienten wählen.' : 'Bitte oben „Patient stimmt“ drücken.'));
+                    : ($d['p_stand'] === 'unbekannt' ? 'Zum Ablegen fehlt der Patient aus T2med. <button type="button" class="dk-link" data-dk-pkauf>Anderer Patient</button>' : ($d['p_stand'] === 'mehrdeutig' ? 'Bitte oben den richtigen Patienten wählen.' : 'Bitte oben „Patient stimmt“ drücken.'));
             } elseif (($fehlt = Akte::hinweis($k)) !== null) { $grund = self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']); $leise = ' leise'; }       // in Praxen ohne Freischaltung an jedem Dokument
             $aerzte = '<option value="">Alle Ärztinnen und Ärzte</option>';
             $liste = Dokumente::aerzte($personen);

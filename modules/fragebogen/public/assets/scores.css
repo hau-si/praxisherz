@@ -135,7 +135,7 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
 .geri-auf #sc-angaben, .geri-auf #sc-mappe, .geri-auf #sc-verlauf, .geri-auf .sc-spalte { display: none; }
 .sc-zw.geri-auf { grid-template-columns: minmax(0, 1fr); }
 .geri-auf .sc-rechts { gap: 8px; }
-/* Schmaler Kopf: Titel und Rückweg in einer Zeile mit der Knopfleiste, Patientenkarte knapp – so passt alles ohne Rollen auf den Bildschirm */
+/* Schmaler Kopf: Titel und Rückweg in einer Zeile mit der Knopfleiste – so passt alles ohne Rollen auf den Bildschirm */
 main:has(.geri-auf) .pk-platz { margin-bottom: 8px; }
 button.sc-alle { display: none; width: auto; margin: 0; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 button.sc-alle:hover { text-decoration: underline; }
