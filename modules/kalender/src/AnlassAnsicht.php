@@ -24,7 +24,7 @@ final class AnlassAnsicht extends Ansicht {
         if (!$d) return '';
         $felder = array_map(static fn(array $x): array => ['id' => $x['id'], 'name' => $x['name'], 'woerter' => $x['woerter'], 'dazu' => implode(' · ', array_filter([$x['art_name'], $x['dauer'] . ' Min.', $x['bogen'] !== '' ? 'Fragebogen' : ''])), 'link' => self::u('/vergeben?art=' . $x['art'] . '&anlass=' . $x['id'] . $mit)], $d);
         $ki = AnlassKi::anbieter($k) ? ' data-ki="' . self::a('/anlass-ki') . '" data-csrf="' . self::h(self::$csrf) . '" data-warten="' . AnlassKi::WARTEN . '"' : '';
-        return '<div class="kal-suche" data-kal-anlass-suche' . $ki . '><label for="kal-worum">Worum geht es? <small class="muted">Stichwort, zum Beispiel ' . self::h(mb_strtolower((string)$d[0]['name'])) . '</small></label><input type="search" id="kal-worum" maxlength="' . AnlassKi::SATZ_MAX . '" autocomplete="off" placeholder="Anliegen suchen" form="" data-nicht-merken><div class="kal-suche-aus" aria-live="polite" hidden></div>'
+        return '<div class="kal-suche" data-kal-anlass-suche' . $ki . '><label for="kal-worum">Was braucht der Patient? <small class="muted">Stichwort, zum Beispiel „' . self::h((string)$d[0]['name']) . '“</small></label><input type="search" id="kal-worum" maxlength="' . AnlassKi::SATZ_MAX . '" autocomplete="off" placeholder="Anliegen suchen" form="" data-nicht-merken><div class="kal-suche-aus" aria-live="polite" hidden></div>'
             . '<script type="application/json">' . json_encode($felder, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . '</script></div>';
     }
 

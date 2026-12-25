@@ -68,7 +68,7 @@ Der Anrufer sagt „Vorsorge“ oder „Knie“, und der Kalender weiß, welcher
 Klicken Sie auf [[Einstellungen]] und links auf [[Anlässe]]. Öffnen Sie einen Anlass und tragen Sie Schlagwörter ein. Dort wählen Sie auch die Terminart, eine eigene Dauer und den Fragebogen. Bleibt die Dauer leer, gilt die der Terminart. Klicken Sie auf [[Speichern]].
 
 #### Stichwort eintippen
-Klicken Sie auf das runde Plus („Termin vergeben“). Tippen Sie oben bei „Worum geht es?“ ein Stichwort und klicken Sie auf den passenden Vorschlag. Terminart, Dauer und Anlass sind dann schon gewählt.
+Klicken Sie auf das runde Plus („Termin vergeben“). Tippen Sie oben bei „Was braucht der Patient?“ ein Stichwort und klicken Sie auf den passenden Vorschlag. Terminart, Dauer und Anlass sind dann schon gewählt.
 
 #### Termin vergeben
 Wählen Sie Patient und Zeit wie sonst. Gehört ein Fragebogen dazu, ist der Haken „Fragebogen … per SMS schicken“ schon gesetzt. Er geht nur an eine Handynummer, die beim Patienten hinterlegt ist.

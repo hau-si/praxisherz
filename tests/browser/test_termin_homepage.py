@@ -180,6 +180,52 @@ class Akuttermin(unittest.TestCase):
         s.locator('.ph-termin [name=handy]').fill('0170 1234567')
         s.locator('.ph-termin [name=einwilligung]').check()
 
+    def test_sonstiges_erkennt_akutes(self):
+        """Akute Beschwerden unter „Sonstiges“: Vorschlag Akuttermin beim Tippen, bei Notfallwörtern die 112; vorher geht nichts hinaus."""
+        for breite in (390, 1440):
+            with self.subTest(breite=breite):
+                self.setUp()
+                self.angebot()
+                s = self.seite('/praxis/', breite)
+                s.locator('.ph-af-knopf').click()
+                s.locator('.ph-af-kachel', has=s.locator('input[value=sonstiges]')).click()
+                feld, platz = s.locator('textarea[name=nachricht]'), s.locator('.ph-af-akut')
+                feld.fill('Ich brauche eine Bescheinigung')
+                s.wait_for_timeout(500)
+                self.assertEqual(platz.inner_text(), '')
+                feld.fill('Ich habe seit gestern Fieber')
+                expect(platz).to_contain_text('Der nächste Akuttermin ist heute, 10:25')
+                self.bild(s, f'sonst-akut-{breite}')
+                feld.fill('Ich habe Atemnot')
+                expect(platz).to_contain_text('Ist das jetzt ein Notfall?')
+                self.assertEqual(platz.locator('.ph-t-112').get_attribute('href'), 'tel:112')
+                self.assertTrue(s.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                self.bild(s, f'sonst-notfall-{breite}')
+                s.locator('form.ph-af').dispatch_event('submit')      # sonst meldet der Browser zuerst die leeren Felder
+                expect(s.locator('.ph-af-status')).to_contain_text('zuerst die Frage')
+                platz.get_by_role('button', name='Nein, kein Notfall').click()
+                self.assertEqual(platz.inner_text(), '')
+                feld.fill('Ich habe Atemnot und Fieber')
+                platz.get_by_role('button', name='Nein, nur Nachricht').click()
+                self.assertEqual(platz.inner_text(), '')
+                feld.fill('')
+                feld.fill('Fieber')
+                platz.get_by_role('button', name='Akuttermin buchen').click()
+                expect(s.locator('.ph-termin:not(.ph-arten) .ph-t-schritt')).to_contain_text('Schritt 1 von 3')
+                self.assertEqual([u for u in self.adressen if 'Fieber' in u or 'fieber' in u], [])
+                s.context.close() if breite == 390 else None
+                if breite == 390:
+                    self.kontext = None
+        # Nichts frei: anrufen statt schreiben
+        self.kontext.close()
+        self.setUp()
+        self.angebot([])
+        s = self.seite('/praxis/')
+        s.locator('.ph-af-knopf').click()
+        s.locator('.ph-af-kachel', has=s.locator('input[value=sonstiges]')).click()
+        s.locator('textarea[name=nachricht]').fill('Fieber')
+        expect(s.locator('.ph-af-akut a.ph-t-haupt')).to_have_attribute('href', 'tel:03023125100')
+
     def test_fenster(self):
         for breite in (390, 1440):
             with self.subTest(breite=breite):

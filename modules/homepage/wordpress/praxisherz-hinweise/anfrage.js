@@ -306,10 +306,11 @@
     var anliegenLeeren = function () {
       box.querySelectorAll('input[name="art"]').forEach(function (c) { c.checked = box.querySelector('.ph-af-einzeln') ? c.checked : false; });
       leeren.forEach(function (f) { f(); });
-      form.querySelectorAll('.ph-af-teil textarea').forEach(function (t) { t.value = ''; });
+      form.querySelectorAll('.ph-af-teil textarea').forEach(function (t) { t.value = ''; t.dispatchEvent(new Event('input')); });
       form.querySelectorAll('.ph-af-wahl').forEach(function (w) { var r = w.querySelector('input[type="radio"]'); if (r) r.checked = true; });
     };
     umschalten();
+    var notfallfrage = sonstigesWachen(box);
     // Alles vergessen, auch Name, Geburtsdatum und Telefon.
     var uhr = null;
     var vergessen = function () {
@@ -338,6 +339,7 @@
       e.preventDefault();
       var arten = gewaehlt(box);
       if (!arten.length) { status.textContent = textAus(box, 'wahl', 'Bitte oben mindestens ein Anliegen ankreuzen.'); return; }
+      if (notfallfrage()) { status.textContent = 'Bitte zuerst die Frage oben beantworten.'; return; }
       if (!form.reportValidity()) return;
       knopf.disabled = true;
       status.textContent = 'Wird verschlüsselt und gesendet …';
@@ -888,16 +890,56 @@
     return k;
   }
   /** Notfall- oder Krisenkasten zu dem, was jemand getippt hat; null = nichts gefunden oder schon verneint. nochmal() nach „Nein“. */
-  function wortKasten(suche, verneint, telefon, nochmal) {
+  function wortKasten(suche, verneint, telefon, nochmal, weiter) {
     var offen = function (l) { return l.filter(function (w) { return !verneint[w]; }); };
     var not = offen(suche.notfall), krise = offen(suche.krise);
     if (!not.length && !krise.length) return null;
-    var nein = taste('ph-t-zweit', not.length ? 'Nein, kein Notfall' : 'Weiter zum Termin', function () { not.concat(krise).forEach(function (w) { verneint[w] = true; }); nochmal(); });
+    var nein = taste('ph-t-zweit', not.length ? 'Nein, kein Notfall' : weiter || 'Weiter zum Termin', function () { not.concat(krise).forEach(function (w) { verneint[w] = true; }); nochmal(); });
     return not.length ? kasten('ph-t-rot', 'Ist das jetzt ein Notfall?', 'Dann rufen Sie bitte sofort 112 an. Warten Sie nicht auf einen Termin.', [anrufTaste('112', '112 anrufen', 'ph-t-112'), nein])
       : kasten('ph-t-ruhig', 'Sie sind nicht allein.', 'Bei Gefahr rufen Sie bitte 112 an. Reden können Sie jederzeit, kostenlos: Telefonseelsorge 0800 111 0 111.',
         [anrufTaste('112', '112 anrufen', 'ph-t-112'), anrufTaste('08001110111', '0800 111 0 111 anrufen', 'ph-t-haupt'), telefon ? anrufTaste(telefon, 'Praxis anrufen', 'ph-t-zweit') : null, nein]);
   }
   /** Zur Online-Anfrage wechseln, die passende Kachel ist dann schon angekreuzt. von und zu = Teile der Hülle. */
+  /**
+   * „Sonstiges“: Wer dort akute Beschwerden beschreibt, bekommt beim Tippen den Akuttermin vorgeschlagen, bei Notfall- und Krisenwörtern die 112. Nur, wenn die Seite einen Akuttermin hat; die Wörter
+   * kommen mit den freien Zeiten. Was jemand schreibt, bleibt dabei im Browser. Liefert eine Funktion: Steht noch eine Notfallfrage offen? Dann geht nichts hinaus, bis sie beantwortet ist.
+   */
+  function sonstigesWachen(box) {
+    var feld = box.querySelector('.ph-af-teil[data-art="sonstiges"] textarea'), huelle = box.closest('.ph-af-huelle');
+    var akut = (huelle && huelle.querySelector('.ph-termin:not(.ph-arten)')) || document.querySelector('.ph-termin:not(.ph-arten)');
+    if (!feld || !akut) return function () { return false; };
+    var platz = el('div', 'ph-af-akut'), frei = null, laedt = null, verneint = {}, nein = false;
+    platz.setAttribute('aria-live', 'polite');
+    feld.insertAdjacentElement('afterend', platz);
+    var offen = function () { return platz.querySelector('.ph-t-rot, .ph-t-ruhig') !== null; };
+    var malen = function () {
+      var vorher = offen();
+      platz.textContent = '';
+      if (!frei || feld.value.trim() === '') return;
+      var s = wortsuche(feld.value, {notfall: frei.notfall, krise: frei.krise, anlaesse: frei.anlaesse});
+      var telefon = frei.telefon || akut.getAttribute('data-telefon') || '';
+      var k = wortKasten(s, verneint, telefon, function () { malen(); feld.focus(); }, 'Weiter zur Nachricht');
+      if (k) { platz.appendChild(k); if (!vorher) platz.scrollIntoView({block: 'center'}); return; }
+      if (nein || !s.vorschlaege.length) return;
+      var z = frei.buchen && frei.zeiten.length ? frei.zeiten[0] : null;
+      if (!z && !telefon) return;
+      k = kasten('ph-t-akut', 'Haben Sie akute Beschwerden?', z ? 'Der nächste Akuttermin ist ' + wannText(z.beginn, teileZeit(frei.jetzt).tag) + '.' : 'Dann rufen Sie uns bitte an. Eine Nachricht lesen wir vielleicht erst später.',
+        [z ? taste('ph-t-haupt', 'Akuttermin buchen', function () { if (akut.phAkut) akut.phAkut(); if (!akut.closest('dialog')) akut.scrollIntoView(); }) : anrufTaste(telefon, 'Praxis anrufen', 'ph-t-haupt'),
+          taste('ph-t-zweit', 'Nein, nur Nachricht', function () { nein = true; malen(); feld.focus(); })]);
+      platz.appendChild(k);
+    };
+    var laden = function () {
+      if (laedt) return;
+      laedt = freiLaden(box.getAttribute('data-route') || '').then(function (j) {
+        if (!j || j.ok !== true || !Array.isArray(j.zeiten)) return;
+        frei = {buchen: !!j.buchen, zeiten: j.zeiten, jetzt: j.jetzt, telefon: j.telefon || '', notfall: j.notfall || [], krise: j.krise || [], anlaesse: j.anlaesse || []};
+        malen();
+      }).catch(function () { laedt = null; });      // nächstes Zeichen: noch einmal
+    };
+    feld.addEventListener('focus', function () { laedt = null; laden(); });
+    feld.addEventListener('input', function () { if (feld.value.trim() === '') { verneint = {}; nein = false; } laden(); malen(); });
+    return function () { if (feld.closest('fieldset').disabled) return false; malen(); if (!offen()) return false; platz.scrollIntoView({block: 'center'}); return true; };
+  }
   function anfrageZeigen(huelle, von, zu, art) {
     var fenster = huelle.closest('dialog');
     von.hidden = true;
