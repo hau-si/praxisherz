@@ -50,7 +50,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Was man braucht
 
 - Ein Sonogerät mit Netzwerkanschluss und freigeschalteter DICOM-Funktion (Worklist und Storage; für Messwerte zusätzlich „Structured Report“). Bei manchen Herstellern ist das eine kostenpflichtige Option.
-- T2med mit Drittanbieter-Anbindung (Einrichtung → T2med) und den Praxisherz-Agent am Arbeitsplatz.
+- T2med mit eingerichteter Verbindung (Einrichtung → T2med) und den Praxisherz-Agent am Arbeitsplatz.
 - Für die Ablage: einen Netzwerkspeicher unter Einrichtung → Verbindungen, für Sono freigegeben.
 
 ## Einrichten
