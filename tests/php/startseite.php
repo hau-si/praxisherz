@@ -9,6 +9,7 @@ require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 use Praxisherz\Core\{Backup, Connections, Kalenderebenen, Printers, StartSeite, SystemStatus, Zeiten};
 
 /** Nachgebildetes /proc und /sys in einem Verzeichnis. */
+SystemStatus::$platte = ['frei' => 200.0 * 1073741824, 'gesamt' => 250.0 * 1073741824];   // sonst rot, sobald auf dem Testrechner weniger als ein Zehntel frei ist
 function sys_fixture(string $dir, array $o = []): SystemStatus {
     foreach (['proc', 'sys/class/thermal/thermal_zone0', 'sys/class/hwmon/hwmon1'] as $d) mkdir("$dir/$d", 0777, true);
     file_put_contents("$dir/proc/meminfo", "MemTotal:        8000000 kB\nMemFree: 100 kB\nMemAvailable:    " . ($o['ram'] ?? 6000000) . " kB\n");
