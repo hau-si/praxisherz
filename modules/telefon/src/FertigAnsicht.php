@@ -294,7 +294,7 @@ final class FertigAnsicht extends Ansicht {
             $o .= '<li><a class="tf-rueckruf-wer" href="' . $h(tf_basis()) . '/?bereich=ruecksprache&amp;id=' . $h($x['id']) . '"><strong>' . $h($x['name']) . '</strong>' . ($x['frage'] !== '' ? ' <span>' . $h(mb_strlen($x['frage']) > 140 ? mb_substr($x['frage'], 0, 138) . ' …' : $x['frage']) . '</span>' : '')
                 . ' <small>zugesagt ' . $h(self::wann($x['wann'])) . ($x['versuch'] > 0 ? ' · ' . Vorgaenge::versuchText($x['versuch']) : '') . ($x['spaeter'] !== '' ? ' · wieder ' . $h($x['spaeter']) : '') . '</small></a><span class="tf-rueckruf-knoepfe">'
                 . ($x['nummer'] === '' ? '<small class="muted">keine Nummer</small>' : ($waehlen ? $form('anrufen', '<button class="primary mit-icon" type="submit" title="' . $h($x['nummer'] . ' anrufen') . '">' . self::symbol('/anrufe') . 'Anrufen</button>', ['nummer' => $x['nummer']]) : self::nummerLink($x['nummer'])))
-                . $form('vorgang-erledigt', '<button class="secondary mit-icon" type="submit">' . self::symbol('haken') . 'Erledigt</button>') . '</span></li>';
+                . $form('vorgang-erledigt', '<button class="secondary mit-icon" type="submit"' . ($x['ohne_namen'] ?? '') . '>' . self::symbol('haken') . 'Erledigt</button>') . '</span></li>';
         }
         return $o . '</ul></section>';
     }

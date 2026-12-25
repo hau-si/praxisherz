@@ -38,7 +38,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/telefon -/var/spool/praxisherz/austausch/dokumente_telefon -/var/spool/praxisherz/ki/telefon
+ReadWritePaths=/var/lib/praxisherz/telefon -/var/spool/praxisherz/austausch/dokumente_telefon -/var/spool/praxisherz/ki/telefon -/var/spool/praxisherz/austausch/kalender_telefon
 
 [Install]
 WantedBy=multi-user.target

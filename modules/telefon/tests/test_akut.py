@@ -1,0 +1,834 @@
+"""Akuttermin im Telefonmenü (lib/kzf_akut.py): Ablauf mit nachgestelltem Kanal, nachgestelltem Kalender und gestellter Uhr, Austauschformat, Ansagen.
+Nur erfundene Daten (Praxis Beispiel, 0301234…). Der gemeinsame Test mit dem echten Kalender liegt nicht hier."""
+import array
+import base64
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+import wave
+from datetime import date, datetime
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+from zoneinfo import ZoneInfo
+
+HERE = Path(__file__).resolve().parent
+MODUL = HERE.parent
+for p in (HERE, MODUL / 'lib', MODUL / 'kienzlefon'):
+    sys.path.insert(0, str(p))
+import kzf_akut as ka  # noqa: E402
+import kzf_einfach as ke  # noqa: E402
+import test_einfach as te  # noqa: E402
+
+BERLIN = ZoneInfo('Europe/Berlin')
+MONTAG = datetime(2026, 12, 7, 9, 0, tzinfo=BERLIN)          # ein Montag, 9 Uhr
+HANDY, FEST = '01701234567', '0301234567'
+KRYPTO = subprocess.run([sys.executable, '-c', 'import cryptography'], capture_output=True).returncode == 0
+
+
+def ton(pfad: Path, laut: int, sekunden: float = 1.0) -> None:
+    with wave.open(str(pfad), 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(array.array('h', (int(laut * math.sin(i / 3)) for i in range(int(8000 * sekunden)))).tobytes())
+
+
+class Uhr:
+    """Gestellte Uhr statt des Moduls time: Warten kostet im Test keine Zeit. Bei jedem Schritt darf der Kalender arbeiten."""
+
+    def __init__(self, start: datetime):
+        self.t, self.dann = start.timestamp(), []
+
+    def time(self):
+        return self.t
+
+    monotonic = time
+
+    def sleep(self, s):
+        self.t += s
+        for f in self.dann:
+            f()
+
+
+class Kalender:
+    """Nachgestellter Dienst des Kalenders: öffnet die Aufträge mit dem geheimen Schlüssel, hält und bucht.
+    halten: gut|voll|stumm (nimmt nicht), buchen: gut|weg|stumm|verschluckt (gebucht, aber keine Antwort)|langsam (nach 5 s)|andere (falsche Zeit)."""
+
+    def __init__(self, t: Path, uhr: Uhr, zeiten: list[datetime], *, halten='gut', buchen='gut', sms=True):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+        self.m, self.uhr, self.halten, self.buchen, self.sms = t / 'kalender_telefon' / 'menue', uhr, halten, buchen, sms
+        self.zeiten = [int(z.timestamp()) for z in zeiten]
+        self.geheim = X25519PrivateKey.generate()
+        self.pk = self.geheim.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        for o in ('auftraege', 'antworten', 'patient'):
+            (self.m / o).mkdir(parents=True, exist_ok=True)
+        self.ablegen('schluessel.json', {'format': 1, 'pk': ka._b64(self.pk)})
+        self.bereit()
+        self.auftraege: list[dict] = []
+        self.haelt: dict[str, list[int]] = {}
+        self.zu: set[str] = set()
+        self.gebucht: list[dict] = []
+        self.spaeter: list[tuple[float, str, dict]] = []
+        uhr.dann.append(self.lauf)
+
+    def bereit(self, an=True, termintage=True, ansagen=None, alter=1.0):
+        if ansagen is None:
+            ansagen = sorted({f'{d.isoweekday()}-{d.hour * 60 + d.minute:04d}' for d in (datetime.fromtimestamp(z, BERLIN) for z in self.zeiten)}) or ['1-0600']
+        self.ablegen('bereit.json', {'format': 1, 'an': an, 'termintage': termintage, 'ansagen': ansagen})
+        os.utime(self.m / 'bereit.json', (self.uhr.t - alter,) * 2)
+
+    def ablegen(self, name, d):
+        (self.m / name).write_text(json.dumps(d), encoding='utf-8')
+
+    def oeffnen(self, huelle: dict, art: str, name: str) -> dict:
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+        from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+        from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+        epk, nonce, ct = (base64.urlsafe_b64decode(huelle[x] + '=' * (-len(huelle[x]) % 4)) for x in ('epk', 'nonce', 'ct'))
+        k = HKDF(hashes.SHA256(), 32, epk + self.pk, ka.INFO).derive(self.geheim.exchange(X25519PublicKey.from_public_bytes(epk)))
+        return json.loads(ChaCha20Poly1305(k).decrypt(nonce, ct, ka.INFO + f'|{art}|{name}'.encode()))
+
+    def lauf(self):
+        for wann, name, d in list(self.spaeter):
+            if self.uhr.t >= wann:
+                self.spaeter.remove((wann, name, d))
+                self.antworten(name, d)
+        offen = []
+        for f in (self.m / 'auftraege').glob('*.json'):
+            offen.append((self.oeffnen(json.loads(f.read_text()), 'auftrag', f.stem), f))
+        for a, f in sorted(offen, key=lambda x: (x[0]['zeit'], x[0]['art'] == 'loslassen')):
+            if (a['art'] == 'halten' and self.halten == 'stumm') or (a['art'] == 'buchen' and self.buchen == 'stumm'):
+                continue
+            f.unlink()
+            self.auftraege.append({**a, 'auftrag': f.stem})
+            getattr(self, '_' + a['art'])(a, f.stem)
+
+    def antworten(self, name, d):
+        self.ablegen(f'antworten/{name}.json', {'format': 1, 'auftrag': name, **d})
+
+    def _halten(self, a, name):
+        if self.halten == 'voll' or a['anruf'] in self.zu or not self.zeiten:
+            return self.antworten(name, {'stand': 'voll'})
+        self.haelt[a['anruf']] = self.zeiten
+        return self.antworten(name, {'stand': 'frei', 'zeiten': [{'nr': n, 'beginn': z} for n, z in enumerate(self.zeiten, 1)]})
+
+    def _loslassen(self, a, name):
+        self.haelt.pop(a['anruf'], None)
+        self.zu.add(a['anruf'])
+
+    def _buchen(self, a, name):
+        z = self.haelt.pop(a['anruf'], [])
+        if self.buchen == 'weg' or not 1 <= a['nr'] <= len(z) or self.uhr.t > a['bis']:
+            return self.antworten(name, {'stand': 'weg'})
+        beginn = z[a['nr'] - 1]
+        self.gebucht.append({**a, 'beginn': beginn})
+        d = {'stand': 'gebucht', 'beginn': beginn + (600 if self.buchen == 'andere' else 0), 'sms': self.sms}
+        if self.buchen == 'langsam':
+            self.spaeter.append((self.uhr.t + 5, name, d))
+        elif self.buchen != 'verschluckt':
+            self.antworten(name, d)
+        return None
+
+
+class Kanal:
+    """Nachgestellter Kanal: Tasten je Ansage (während sie läuft) bzw. nach der Ansage; beim n-ten Befehl legt der Anrufer auf."""
+
+    def __init__(self, uhr: Uhr, nummer: str, tasten: dict, danach: dict, aufnahmen: dict, auflegen: int | None, pres='0'):
+        self.environment = {'agi_callerid': nummer, 'agi_callingpres': pres}
+        self.uhr, self.auflegen, self.n = uhr, auflegen, 0
+        self.tasten = {k: list(v) for k, v in tasten.items()}
+        self.danach = {k: list(v) for k, v in danach.items()}
+        self.laut = {k: list(v) for k, v in aufnahmen.items()}
+        self.gespielt, self.befehle, self.aufnahmen, self.zeiten = [], [], [], []
+        self.letzte = ''
+        self.aufgelegt = False
+
+    def _schritt(self, befehl, dauer):
+        from kienzlefon.agi import AgiHangup
+        self.n += 1
+        if self.aufgelegt or self.n == self.auflegen:
+            self.aufgelegt = True
+            raise AgiHangup(befehl)
+        self.befehle.append(befehl)
+        self.zeiten.append((self.uhr.t, befehl))
+        self.uhr.sleep(dauer)
+
+    def stream_file(self, pfad, digits=''):
+        name = self.letzte = Path(pfad).name
+        self._schritt(f'STREAM FILE {name} "{digits}"', 1.5)
+        self.gespielt.append(name)
+        z = self.tasten[name].pop(0) if self.tasten.get(name) else ''
+        return z if z and z in digits else None
+
+    def command(self, befehl):
+        self._schritt(befehl, 0)
+        if not befehl.startswith('WAIT FOR DIGIT'):
+            return SimpleNamespace(result=0)
+        if self.danach.get(self.letzte):
+            self.uhr.sleep(1)
+            return SimpleNamespace(result=ord(self.danach[self.letzte].pop(0)))
+        self.uhr.sleep(int(befehl.split()[-1]) / 1000)
+        return SimpleNamespace(result=0)
+
+    def set_variable(self, name, wert):
+        self._schritt(f'SET VARIABLE {name}', 0)
+
+    def goto(self, ziel):
+        self._schritt(f'GOTO {ziel}', 0)
+
+    def record(self, pfad, silence_seconds=0, max_seconds=0):
+        p = Path(pfad)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        laut = self.laut[p.name].pop(0) if self.laut.get(p.name) else 6000
+        ton(p, laut)
+        self.aufnahmen.append(p.name)
+        self._schritt(f'RECORD FILE {p.name}', 4)
+        return SimpleNamespace(status='SUCCESS', present=True)
+
+
+HEUTE = [MONTAG.replace(hour=10, minute=20), MONTAG.replace(hour=10, minute=40), MONTAG.replace(day=8, hour=10)]
+
+
+@unittest.skipUnless(KRYPTO, 'python3-cryptography fehlt')
+class Grund(unittest.TestCase):
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.t, True)
+        self.config = _config_einmal(self.t)
+        self.kzf = self.t / 'kienzlefon'
+        self.kzf.mkdir(exist_ok=True)
+        (self.kzf / 'einfach.json').write_text(json.dumps({'an': True}))
+        self.neu()
+        p = mock.patch.dict('os.environ', {'PRAXISHERZ_TELEFON_KALENDER': str(self.t / 'kalender_telefon')})
+        p.start()
+        self.addCleanup(p.stop)
+        klasse, probe = ke.ablauf_klasse(), self
+
+        class Test(klasse):
+            def _worker_healthy(self):
+                return probe.worker
+
+            def _jetzt(self):
+                return datetime.fromtimestamp(probe.uhr.t, BERLIN).replace(tzinfo=None)
+        self.Klasse, self.worker = Test, True
+
+    def neu(self, start=MONTAG, zeiten=HEUTE, **mehr):
+        """Neuer, bereiter Kalender und leere Warteschlange der Vorgänge."""
+        for o in ('kalender_telefon', 'run', 'kienzlefon/spool', 'kienzlefon/akut'):
+            shutil.rmtree(self.t / o, True)
+        (self.t / 'run').mkdir()
+        (self.kzf / 'geburtsdatum-frage.json').unlink(missing_ok=True)
+        self.uhr = Uhr(start)
+        self.kal = Kalender(self.t, self.uhr, zeiten, **mehr)
+        self.ansagen_da()
+
+    def ansagen_da(self):
+        o = self.kzf / 'akut'
+        o.mkdir(exist_ok=True)
+        b = json.loads((self.kal.m / 'bereit.json').read_text())
+        for n in (*ka.TEXTE, *(ka.uhrzeiten(b['ansagen']) or {})):
+            (o / f'{n}.ulaw').write_bytes(b'x')
+
+    def anruf(self, nummer=HANDY, tasten=None, danach=None, aufnahmen=None, auflegen=None, bekannt=False, ohne=None, offen=False, pres='0'):
+        tasten = {'rezept_menue': ['2'], **(tasten or {})}
+        self.k = Kanal(self.uhr, nummer, tasten, danach or {}, aufnahmen or {}, auflegen, pres)
+        cls = type(self.config)
+        with mock.patch.object(cls, 'practice_is_open', return_value=offen), mock.patch.object(cls, 'phone_is_open', return_value=offen), \
+                mock.patch.object(cls, 'specialist_is_available', return_value=False), mock.patch.object(cls, 'current_override', return_value=None), \
+                mock.patch.object(ke, 'OHNE_FRAGE', ohne or {True: 100, False: 100}), mock.patch.object(ke, 'nummer_bekannt', side_effect=[bekannt] * 3), \
+                mock.patch.object(ka, 'time', self.uhr):
+            self.Klasse(self.config, self.k, self.kzf).run()
+        self.kal.lauf()
+        return self.k
+
+    def ab(self, name='akut_frage'):
+        return self.k.gespielt[self.k.gespielt.index(name):]
+
+    def vorgaenge(self) -> list[dict]:
+        return [json.loads(f.read_text()) for f in sorted((self.t / 'kienzlefon' / 'spool').rglob('call.json'))]
+
+    def akut(self) -> dict:
+        v = self.vorgaenge()
+        self.assertEqual(len(v), 1)
+        return v[0]['_kienzlefon']['akut']
+
+
+_vorlage: dict = {}
+
+
+def _config_einmal(t: Path):
+    """Der RSA-Schlüssel der Testkonfiguration kostet Zeit: einmal erzeugen, dann kopieren."""
+    from kienzlefon.config import load_config
+    if not _vorlage:
+        te._config(t)
+        _vorlage.update(toml=(t / 'k.toml').read_text(encoding='utf-8').replace(str(t), '@T@'), pub=(t / 'pub.pem').read_bytes())
+    (t / 'k.toml').write_text(_vorlage['toml'].replace('@T@', str(t)), encoding='utf-8')
+    (t / 'pub.pem').write_bytes(_vorlage['pub'])
+    return load_config(t / 'k.toml')
+
+
+GEBUCHT = ['akut_gebucht', 'z-heute-0640', 'akut_sms', 'akut_beschwerden', 'akut_ende', 'z-heute-0640', 'akut_tschuess']
+
+
+class Weg(Grund):
+    WAHL = {'akut_frage': ['1'], 'akut_t2': ['2']}
+
+    def test_gebucht(self):
+        self.anruf(tasten=self.WAHL)
+        self.assertEqual(self.ab(), ['akut_frage', 'akut_notfall', 'akut_frei', 'z-heute-0620', 'akut_t1', 'z-heute-0640', 'akut_t2',
+                                     'z-heute-0640', 'akut_erst', 'hinweis', 'name', 'akut_moment', *GEBUCHT])
+        self.assertEqual([a['art'] for a in self.kal.auftraege], ['halten', 'buchen'])
+        halten, buchen = self.kal.auftraege
+        self.assertEqual((halten['nummer'], halten['bis'] - halten['zeit']), ('+491701234567', 12))
+        self.assertEqual((buchen['nr'], buchen['nummer'], buchen['bis'] - buchen['zeit'], buchen['anruf']), (2, '+491701234567', 8, halten['anruf']))
+        self.assertEqual(self.akut(), {'stand': 'gebucht', 'beginn': int(HEUTE[1].timestamp()), 'gesagt': True, 'sms': True})
+        v = self.vorgaenge()[0]
+        self.assertEqual((v['_kienzlefon']['vorgang_id'], v['typ']), (buchen['vorgang'], 'termin'))
+        self.assertEqual(self.k.aufnahmen, ['name.wav', 'grund.wav'])
+        self.assertEqual(list((self.kal.m / 'antworten').iterdir()), [])          # gelesen und gelöscht
+
+    def test_dateien_im_austausch(self):
+        rechte = []
+        self.uhr.dann.insert(0, lambda: rechte.extend((f.stat().st_mode & 0o777, f.name, f.read_text()) for f in (self.kal.m / 'auftraege').iterdir()))
+        maske = os.umask(0o077)
+        try:
+            self.anruf(tasten=self.WAHL)
+        finally:
+            os.umask(maske)
+        self.assertGreaterEqual(len(rechte), 2)
+        for r, name, text in rechte:
+            self.assertEqual(r, 0o660)
+            self.assertRegex(name, r'^[0-9a-f]{32}\.json$')
+            self.assertNotIn('1701234567', text)
+
+    def test_festnetz_ohne_sms(self):
+        self.neu(sms=False)
+        self.anruf(FEST, tasten=self.WAHL)
+        self.assertEqual(self.ab('akut_gebucht'), [x.replace('akut_sms', 'akut_ohne_sms') for x in GEBUCHT])
+        self.assertEqual(self.kal.auftraege[0]['nummer'], '+49301234567')
+        self.assertIs(self.akut()['sms'], False)
+
+    def test_andere_termine_wie_heute(self):
+        self.anruf(tasten={'akut_frage': ['2']})
+        self.assertEqual(self.ab(), ['akut_frage', 'hinweis', 'name', 'termin_frage', 'danke'])
+        self.assertNotIn('akut', self.vorgaenge()[0]['_kienzlefon'])
+        self.assertEqual(self.kal.auftraege, [])
+
+    def test_frage_falsch_und_still(self):
+        self.anruf(tasten={'akut_frage': ['5']})
+        self.assertEqual(self.ab(), ['akut_frage', 'ungueltig', 'akut_frage', 'hinweis', 'name', 'termin_frage', 'danke'])
+        self.neu()
+        self.anruf(danach={'akut_frage': ['*', '#', '1'], 'akut_sonst': ['4']})          # * und # zählen nicht
+        self.assertEqual(self.ab()[:3], ['akut_frage', 'akut_notfall', 'akut_frei'])
+        self.assertEqual(self.ab()[-6:], ['akut_sonst', 'akut_aufnahme', 'hinweis', 'name', 'termin_frage', 'danke'])
+        self.assertEqual(self.akut(), {'stand': 'wunsch', 'beginn': 0, 'gesagt': False, 'sms': False})
+        self.assertEqual(self.kal.haelt, {})
+
+    def test_sterne_verlaengern_die_bedenkzeit_nicht(self):
+        self.anruf(danach={'akut_frage': ['*'] * 100})
+        t = {b.split()[2]: z for z, b in self.k.zeiten if b.startswith('STREAM FILE')}
+        self.assertEqual(self.k.gespielt.count('akut_frage'), 2)
+        self.assertLess(t['hinweis'] - t['akut_frage'], 12)
+
+    def test_doppelte_eins(self):
+        """Die zweite 1 fällt in „Frei ist:“ und wählt nichts; # und * in den Zeiten auch nicht."""
+        self.anruf(tasten={'akut_frage': ['1'], 'akut_notfall': ['1'], 'akut_frei': ['1'], 'z-heute-0620': ['#'], 'akut_t1': ['*'], 'akut_sonst': ['4']})
+        self.assertEqual(self.kal.gebucht, [])
+        self.assertIn('akut_aufnahme', self.k.gespielt)
+
+    def test_noch_einmal_und_zwei_durchgaenge(self):
+        self.anruf(tasten={'akut_frage': ['1'], 'akut_sonst': ['0', '0', '0', '7', '3']})
+        self.assertEqual(self.k.gespielt.count('akut_frei'), 5)          # dreimal „noch einmal“, eine falsche, dann gewählt
+        self.assertEqual(self.k.gespielt.count('ungueltig'), 1)
+        self.assertEqual(self.kal.gebucht[0]['beginn'], int(HEUTE[2].timestamp()))
+        self.assertEqual(self.ab('akut_gebucht')[1], 'z-morgen-0600')
+        self.neu()
+        self.anruf(tasten={'akut_frage': ['1'], 'akut_sonst': ['0'] * 9})
+        self.assertEqual(self.k.gespielt.count('akut_frei'), 5)          # endet immer
+        self.assertIn('akut_aufnahme', self.k.gespielt)
+        self.assertEqual((self.kal.gebucht, self.kal.haelt), ([], {}))
+
+    def test_nur_angesagte_nummern(self):
+        self.neu(zeiten=HEUTE[:1])
+        self.anruf(tasten={'akut_frage': ['1'], 'akut_sonst': ['2', '3']})
+        self.assertEqual(self.kal.gebucht, [])
+        self.assertEqual(self.k.gespielt.count('ungueltig'), 2)
+
+    def test_voll_und_stumm(self):
+        ende = ['akut_voll', 'hinweis', 'name', 'termin_frage', 'danke']
+        self.neu(halten='voll')
+        self.anruf(tasten=self.WAHL)
+        self.assertEqual(self.ab(), ['akut_frage', 'akut_notfall', *ende])
+        self.assertEqual(self.akut()['stand'], 'wunsch')
+        self.assertFalse((self.t / 'run/akut-pause').exists())
+        self.neu(halten='stumm')
+        self.anruf(tasten=self.WAHL)
+        self.assertEqual(self.ab(), ['akut_frage', 'akut_notfall', 'akut_moment', *ende])
+        self.assertEqual([a['art'] for a in self.kal.auftraege], ['loslassen'])
+        self.assertEqual(list((self.kal.m / 'auftraege').iterdir()), [])
+        self.assertTrue((self.t / 'run/akut-pause').exists())
+        # die nächste Minute wie ohne diese Funktion, danach wieder
+        os.utime(self.t / 'run/akut-pause', (self.uhr.t,) * 2)
+        self.kal.bereit()
+        self.anruf()
+        self.assertNotIn('akut_frage', self.k.gespielt)
+        self.uhr.t += 61
+        self.kal.bereit()
+        self.anruf()
+        self.assertIn('akut_frage', self.k.gespielt)
+
+    def test_weg(self):
+        self.neu(buchen='weg')
+        self.anruf(tasten=self.WAHL)
+        self.assertEqual(self.ab('akut_moment'), ['akut_moment', 'akut_weg', 'akut_beschwerden', 'danke'])
+        self.assertEqual(self.akut()['stand'], 'weg')
+
+    def test_buchen_ohne_antwort(self):
+        self.neu(buchen='stumm')                                           # niemand nahm den Auftrag: sicher nicht gebucht
+        self.anruf(tasten=self.WAHL)
+        self.assertEqual(self.ab('akut_weg'), ['akut_weg', 'akut_beschwerden', 'danke'])
+        self.assertEqual((self.akut()['stand'], self.kal.haelt, self.kal.gebucht), ('weg', {}, []))
+        self.neu(buchen='verschluckt')                                     # genommen, aber keine Antwort: unklar
+        self.anruf(tasten=self.WAHL)
+        self.assertEqual(self.ab('akut_unklar'), ['akut_unklar', 'akut_beschwerden', 'danke'])
+        self.assertEqual(self.akut(), {'stand': 'unklar', 'beginn': int(HEUTE[1].timestamp()), 'gesagt': False, 'sms': False})
+        self.neu(buchen='andere')                                          # Antwort mit einer anderen Zeit: nie „gebucht“
+        self.anruf(tasten=self.WAHL)
+        self.assertNotIn('akut_gebucht', self.k.gespielt)
+        self.assertEqual(self.akut()['stand'], 'unklar')
+
+    def test_nie_lange_still(self):
+        for halten, buchen in (('stumm', 'gut'), ('gut', 'langsam'), ('gut', 'verschluckt'), ('gut', 'stumm')):
+            self.neu(halten=halten, buchen=buchen)
+            self.anruf(tasten=self.WAHL)
+            z = [(t, b) for t, b in self.k.zeiten if not b.startswith('WAIT')]
+            i = next(n for n, (_, b) in enumerate(z) if 'akut_notfall' in b)
+            for (a, x), (b, _) in zip(z[i:], z[i + 1:], strict=False):
+                self.assertLessEqual(b - a - (4 if x.startswith('RECORD') else 1.5), 3.0, (halten, buchen, x))
+            self.assertEqual('akut_gebucht' in self.k.gespielt, buchen == 'langsam', (halten, buchen))
+
+    def test_name(self):
+        self.anruf(tasten=self.WAHL, aufnahmen={'name.wav': [0, 6000]})
+        self.assertEqual(self.ab('name')[:3], ['name', 'akut_name', 'akut_moment'])
+        self.assertEqual(self.k.aufnahmen, ['name.wav', 'name.wav', 'grund.wav'])
+        ton_ = self.vorgaenge()[0]['_kienzlefon']['audio']
+        self.assertEqual([(a['datei'], a['status']) for a in ton_], [(a['datei'], 'recorded') for a in ton_])
+        self.assertEqual(len(ton_), 2)
+        self.assertEqual(self.akut()['stand'], 'gebucht')
+        self.neu()
+        self.anruf(tasten=self.WAHL, aufnahmen={'name.wav': [0, 0]})
+        self.assertEqual(self.ab('akut_name'), ['akut_name', 'akut_aufnahme', 'termin_frage', 'danke'])
+        self.assertEqual((self.akut(), self.kal.gebucht, self.kal.haelt), ({'stand': 'wunsch', 'beginn': 0, 'gesagt': False, 'sms': False}, [], {}))
+
+    def test_geburtsdatum_manchmal(self):
+        """Bekannt und unbekannt: gleiche Folge, bis auf die eine Frage; sie hält die Buchung nie auf."""
+        folgen = {}
+        for bekannt in (True, False):
+            for ohne in (100, 0):
+                self.neu()
+                self.anruf(tasten=self.WAHL, bekannt=bekannt, ohne={True: ohne, False: ohne}, aufnahmen={'geburtsdatum.wav': [0]})
+                folgen[bekannt, ohne] = self.k.befehle
+                self.assertEqual(self.akut()['stand'], 'gebucht')
+        self.assertEqual(folgen[True, 100], folgen[False, 100])
+        self.assertEqual(folgen[True, 0], folgen[False, 0])
+        mit, ohne = folgen[True, 0], folgen[True, 100]
+        self.assertEqual([b for b in mit if 'geburtsdatum' not in b], ohne)
+        self.assertEqual(sum('geburtsdatum' in b for b in mit), 2)
+
+    def test_keine_umwandlung(self):
+        """Das Telefon kann gerade nichts aufnehmen: vor jeder Buchung loslassen, dann wie heute."""
+        self.worker = False
+        self.anruf(tasten=self.WAHL)
+        self.assertEqual((self.kal.gebucht, self.kal.haelt, self.vorgaenge()), ([], {}, []))
+        self.assertIn('praxis_zu', self.k.gespielt)
+
+    def test_mitternacht(self):
+        spaet = MONTAG.replace(hour=23, minute=59, second=45)
+        self.neu(start=spaet, zeiten=[MONTAG.replace(day=8, hour=10)])
+        self.kal.bereit()
+        self.anruf(tasten={'akut_frage': ['1'], 'akut_t1': ['1']})
+        self.assertEqual([x for x in self.k.gespielt if x.startswith('z-')], ['z-morgen-0600', 'z-heute-0600', 'z-heute-0600', 'z-heute-0600'])
+
+    def test_wochentag_und_zu_weit(self):
+        fr, naechster_mo = MONTAG.replace(day=11, hour=10, minute=5), MONTAG.replace(day=14, hour=10)
+        self.neu(zeiten=[fr, naechster_mo])
+        self.anruf(tasten={'akut_frage': ['1'], 'akut_sonst': ['2', '1']})
+        self.assertIn('z-5-0605', self.k.gespielt)
+        self.assertNotIn('akut_t2', self.k.gespielt)
+        self.assertEqual(self.kal.gebucht[0]['beginn'], int(fr.timestamp()))
+
+    def test_ansage_verschwindet_unterwegs(self):
+        weg = [self.kzf / 'akut' / f'z-heute-{m}.ulaw' for m in ('0620', '0640')]
+
+        def loeschen():
+            if self.kal.haelt:
+                for f in weg:
+                    f.unlink(missing_ok=True)
+        self.uhr.dann.append(loeschen)
+        self.anruf(tasten={'akut_frage': ['1'], 'akut_t1': ['1'], 'akut_t3': ['3']})
+        self.assertNotIn('akut_t1', self.k.gespielt)
+        self.assertEqual(self.kal.gebucht[0]['nr'], 3)                    # die Nummer bleibt die des Kalenders
+
+
+class Auflegen(Grund):
+    FAELLE = [dict(), dict(buchen='langsam'), dict(buchen='weg'), dict(buchen='stumm'), dict(buchen='verschluckt'), dict(halten='stumm'), dict(halten='voll')]
+
+    def test_an_jeder_stelle(self):
+        """Nie bleibt etwas gehalten, nie wird „gebucht“ gesagt, ohne dass es stimmt, nie ein Termin ohne Anliegen."""
+        geprueft = gebucht = 0
+        for fall in self.FAELLE:
+            n = 0
+            while True:
+                n += 1
+                self.neu(**fall)
+                k = self.anruf(tasten=Weg.WAHL, ohne={True: 0, False: 0}, auflegen=n)
+                lage = (fall, n, k.befehle[-3:])
+                self.uhr.t += 20
+                self.kal.lauf()
+                self.assertEqual(self.kal.haelt, {}, lage)
+                self.assertEqual(list((self.kal.m / 'auftraege').iterdir()), [], lage)
+                self.assertLessEqual(len(self.kal.gebucht), 1, lage)
+                if 'akut_gebucht' in k.gespielt:
+                    self.assertEqual(len(self.kal.gebucht), 1, lage)
+                v = self.vorgaenge()
+                self.assertLessEqual(len(v), 1, lage)
+                a = v[0]['_kienzlefon'].get('akut', {}) if v else {}
+                if self.kal.gebucht:
+                    gebucht += 1
+                    self.assertIn(a.get('stand'), ('gebucht', 'unklar'), lage)
+                    self.assertEqual(a['beginn'], self.kal.gebucht[0]['beginn'], lage)
+                    gehoert = 'akut_gebucht' in k.gespielt and k.gespielt[k.gespielt.index('akut_gebucht') + 1:][:1] == ['z-heute-0640']
+                    self.assertEqual(a['gesagt'], gehoert, lage)
+                elif a:
+                    self.assertIn(a['stand'], ('wunsch', 'abgebrochen', 'weg'), lage)
+                geprueft += 1
+                if not k.aufgelegt:
+                    break
+        self.assertGreater(geprueft, 120)
+        self.assertGreater(gebucht, 20)
+
+    def test_beim_warten(self):
+        """Aufgelegt, während gebucht wird: zurückgezogen = nicht gebucht; schon genommen = Termin steht, ohne dass die Zeit angesagt war."""
+        self.neu(buchen='stumm')
+        self.anruf(tasten=Weg.WAHL)
+        n = next(i for i, b in enumerate(self.k.befehle, 1) if 'akut_moment' in b)
+        self.neu(buchen='stumm')
+        self.anruf(tasten=Weg.WAHL, auflegen=n)
+        self.assertEqual(self.akut(), {'stand': 'abgebrochen', 'beginn': int(HEUTE[1].timestamp()), 'gesagt': False, 'sms': False})
+        self.neu(buchen='langsam')
+        self.anruf(tasten=Weg.WAHL, auflegen=n + 1)
+        self.assertEqual(self.akut(), {'stand': 'gebucht', 'beginn': int(HEUTE[1].timestamp()), 'gesagt': False, 'sms': True})
+
+
+class Stoerung(Grund):
+    def test_fehler_an_jeder_stelle(self):
+        """Eine Störung (kein Auflegen) beim n-ten Ton: Der Anruf endet trotzdem in einer Aufnahme, und nichts Falsches wird gesagt."""
+        from kienzlefon.agi import AgiError
+        for n in range(1, 40):
+            self.neu()
+            zaehler = [0]
+            echt = ka.Akut._sage
+
+            def sage(selbst, name, ziffern='', _z=zaehler, _n=n, _echt=echt):
+                _z[0] += 1
+                if _z[0] == _n:
+                    raise AgiError('Test')
+                return _echt(selbst, name, ziffern)
+            with mock.patch.object(ka.Akut, '_sage', sage):
+                self.anruf(tasten=Weg.WAHL)
+            v = self.vorgaenge()
+            self.assertEqual(len(v), 1, n)
+            self.assertIn('grund.wav', self.k.aufnahmen, n)
+            self.assertEqual(self.kal.haelt, {}, n)
+            if self.kal.gebucht:
+                self.assertIn(v[0]['_kienzlefon']['akut']['stand'], ('gebucht', 'unklar'), n)
+            else:
+                self.assertNotIn('akut_gebucht', self.k.gespielt, n)
+            if zaehler[0] < n:
+                break
+        else:
+            self.fail('zu viele Ansagen')
+        self.assertGreater(n, 14)
+
+    def test_platte_voll(self):
+        echt = os.replace
+
+        def voll(von, nach):
+            if 'auftraege' in str(nach):
+                raise OSError('voll')
+            echt(von, nach)
+        with mock.patch.object(ka.os, 'replace', voll):
+            self.anruf(tasten=Weg.WAHL)
+        self.assertEqual(self.ab(), ['akut_frage', 'akut_notfall', 'akut_voll', 'hinweis', 'name', 'termin_frage', 'danke'])
+        self.assertEqual(list((self.kal.m / 'auftraege').iterdir()), [])
+
+    def test_modul_kaputt(self):
+        for wo in ('beginnen', 'moeglich'):
+            self.neu()
+            with mock.patch.object(ka, wo, side_effect=RuntimeError):
+                self.anruf()
+            self.assertEqual(self.k.gespielt[-4:], ['hinweis', 'name', 'termin_frage', 'danke'])
+
+
+class Bedingung(Grund):
+    """Fehlt irgendetwas, ist Taste 2 Befehl für Befehl die heutige."""
+
+    def heute(self, **mehr):
+        self.uhr.dann.clear()
+        with mock.patch.object(ka, 'beginnen', return_value='normal'):
+            self.anruf(**mehr)
+        return self.k.befehle
+
+    def test_wie_heute(self):
+        aus = {
+            'kein Kalender': lambda: shutil.rmtree(self.t / 'kalender_telefon'),
+            'kein bereit.json': lambda: (self.kal.m / 'bereit.json').unlink(),
+            'aus': lambda: self.kal.bereit(an=False),
+            'keine Tage': lambda: self.kal.bereit(termintage=False),
+            'alt': lambda: self.kal.bereit(alter=60),
+            'Zukunft': lambda: self.kal.bereit(alter=-60),
+            'Schlüssel': lambda: self.kal.ablegen('schluessel.json', {'format': 1, 'pk': 'abc'}),
+            'Ansage': lambda: (self.kzf / 'akut/akut_ohne_sms.ulaw').unlink(),
+            'Uhrzeit': lambda: (self.kzf / 'akut/z-1-0620.ulaw').unlink(),
+            'neue Uhrzeit': lambda: self.kal.bereit(ansagen=['1-0620', '4-0700']),
+            'keine Uhrzeit': lambda: self.kal.bereit(ansagen=[]),
+            'kaputte Uhrzeit': lambda: self.kal.bereit(ansagen=['8-0620']),
+            'Ordner fehlt': lambda: (self.kal.m / 'auftraege').rmdir(),
+        }
+        soll = self.heute()
+        for name, tun in aus.items():
+            self.neu()
+            tun()
+            self.uhr.dann.clear()
+            self.kal.lauf = lambda: None
+            self.anruf()
+            self.assertEqual(self.k.befehle, soll, name)
+            self.assertEqual((self.t / 'run/akut-ordner').exists(), name == 'Ordner fehlt', name)
+            self.assertNotIn('akut', self.vorgaenge()[0]['_kienzlefon'])
+        self.neu()
+        self.anruf()
+        self.assertNotEqual(self.k.befehle, soll)
+
+    def test_nummern(self):
+        for nr, pres in ((HANDY, '32'), (HANDY, '67'), ('anonymous', '0'), ('', '0'), ('201', '0'), ('0900123456', '0'), ('02331123456', '0'), ('+492331123456', '0'), ('12', '0')):
+            self.neu()
+            self.anruf(nr, pres=pres)
+            self.assertNotIn('akut_frage', self.k.gespielt, (nr, pres))
+        for nr, soll in ((HANDY, '+491701234567'), ('+491701234567', '+491701234567'), ('00491701234567', '+491701234567'), ('491701234567', '+491701234567'),
+                         (FEST, '+49301234567')):
+            self.assertEqual(ka.nummer(self.config, {'agi_callerid': nr, 'agi_callingpres': '0'}), soll, nr)
+
+    def test_auch_bei_offener_praxis_ohne_ansagen_bleibt_der_ablauf(self):
+        """Fehlen alle neuen Ansagen, bleibt der einfache Ablauf trotzdem bereit (sie sind freiwillig)."""
+        einfach = self.kzf / 'einfach'
+        einfach.mkdir()
+        quelle = (MODUL / 'lib/kzf_einfach.py').read_text(encoding='utf-8')
+        self.assertNotIn('akut', quelle[quelle.index('def bereit('):quelle.index('def nummer_bekannt(')])
+
+
+@unittest.skipUnless(KRYPTO, 'python3-cryptography fehlt')
+class Format(unittest.TestCase):
+    """Gemeinsame Prüfdatei mit dem Kalender (dieselbe Datei liegt in beiden Modulen)."""
+    B = json.loads((HERE / 'menue-beispiel.json').read_text(encoding='utf-8'))
+
+    def test_gleiche_datei(self):
+        andere = MODUL.parent / 'kalender/tests/menue-beispiel.json'
+        if andere.is_file():
+            self.assertEqual(andere.read_bytes(), (HERE / 'menue-beispiel.json').read_bytes())
+
+    def test_huellen(self):
+        pk = ka._roh(self.B['kalender']['pk'], 32)
+        for name, h in self.B['huellen'].items():
+            _, art, datei = h['aad'].split('|')
+            x = ka.versiegeln(h['klar'], pk, art, datei, esk=ka._roh(h['esk'], 32), nonce=ka._roh(h['huelle']['nonce'], 12))
+            self.assertEqual(x, h['huelle'], name)
+
+    def test_antworten_und_bereit(self):
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        (t / 'menue/antworten').mkdir(parents=True)
+        with mock.patch.dict('os.environ', {'PRAXISHERZ_TELEFON_KALENDER': str(t)}):
+            a = self.B['antworten']['frei']
+            f = t / 'menue/antworten' / f'{a["auftrag"]}.json'
+            f.write_text(json.dumps(a))
+            d = ka.Auftraege.antwort(a['auftrag'])
+            self.assertEqual(ka.zeiten_lesen(d, self.B['jetzt']), [(z['nr'], z['beginn']) for z in a['zeiten']])
+            self.assertFalse(f.exists())
+            f.write_text(json.dumps({**a, 'auftrag': 'f' * 32}))
+            self.assertIsNone(ka.Auftraege.antwort(a['auftrag']))
+            f.write_text(json.dumps({**a, 'x': 'y' * 5000}))
+            self.assertIsNone(ka.Auftraege.antwort(a['auftrag']))
+            for name in ('schluessel.json', 'bereit.json'):
+                (t / 'menue' / name).write_text(json.dumps(self.B['dateien'][name]))
+            self.assertEqual(ka._b64(ka.schluessel()), self.B['kalender']['pk'])
+            self.assertIn('z-3-0480', ka.uhrzeiten(ka.bereit_lesen()['ansagen']))
+        for name, a in self.B['antworten'].items():
+            self.assertEqual(bool(ka.zeiten_lesen(a, self.B['jetzt'])), name == 'frei', name)
+        for kaputt in ([], [{'nr': 2, 'beginn': self.B['jetzt'] + 60}], [{'nr': 1, 'beginn': '1'}], [{'nr': 1, 'beginn': self.B['jetzt'] - 1}], 'x', [1]):
+            self.assertEqual(ka.zeiten_lesen({'stand': 'frei', 'zeiten': kaputt}, self.B['jetzt']), [])
+
+
+class Texte(unittest.TestCase):
+    def test_uhrzeiten(self):
+        u = ka.uhrzeiten(['1-0620', '1-0600', '3-0485', '1-0620'])
+        self.assertEqual(u['z-heute-0620'], 'Heute um 10 Uhr 20.')
+        self.assertEqual(u['z-morgen-0600'], 'Morgen um 10 Uhr.')
+        self.assertEqual(u['z-3-0485'], 'Am Mittwoch um 8 Uhr 5.')
+        self.assertEqual(len(u), 9)
+        self.assertIsNone(ka.uhrzeiten([f'{t}-{m:04d}' for t in range(1, 8) for m in range(480, 580)]))
+        for kaputt in (None, 'x', ['0-0600'], ['1-1440'], ['1-600'], [1]):
+            self.assertIsNone(ka.uhrzeiten(kaputt))
+        # die Zeiten der Beispielpraxis
+        praxis = [f'{t}-{m:04d}' for t in (1, 2, 4, 5) for m in range(600, 660, 10)] + [f'3-{m:04d}' for m in range(480, 540, 10)]
+        self.assertEqual(len(ka.uhrzeiten(praxis)), 54)
+
+    def test_name(self):
+        mo = date(2026, 12, 7)
+        self.assertEqual([ka.z_name(datetime(2026, 12, d, 10, 5), mo) for d in (6, 7, 8, 9, 13, 14)],
+                         [None, 'z-heute-0605', 'z-morgen-0605', 'z-3-0605', 'z-7-0605', None])
+
+    def test_pruefen(self):
+        self.assertEqual(ka.pruefen({}), {'texte': {}})
+        self.assertEqual(ka.pruefen({'texte': {'akut_frei': ' Frei\nsind: ', 'akut_t1': ka.TEXTE['akut_t1'][1], 'x': 'y'}}), {'texte': {'akut_frei': 'Frei sind:'}})
+        for name, text in (('akut_notfall', 'Bitte legen Sie auf.'), ('akut_frage', 'Drücken Sie die 1.'), ('akut_frage', 'Drücken Sie die 12.'),
+                           ('akut_t2', 'Dafür die 3.'), ('akut_sonst', 'Nichts davon?'), ('akut_voll', 'x' * 301)):
+            with self.assertRaises(ka.Fehler, msg=name):
+                ka.pruefen({'texte': {name: text}})
+        for name, (_, vorgabe) in ka.TEXTE.items():
+            self.assertEqual(ka.pruefen({'texte': {name: vorgabe + ' '}}), {'texte': {}})
+            self.assertEqual(list(ka.pruefen({'texte': {name: vorgabe + ' Danke.'}})['texte']), [name])
+
+    def test_keine_ansage_verraet_etwas(self):
+        for name, (_, text) in ka.TEXTE.items():
+            self.assertNotRegex(text.lower(), r'bekannt|schon einen|bereits|gesperrt|geburtsdatum|\{', name)
+
+    def test_php_gleich(self):
+        if not shutil.which('php'):
+            self.skipTest('php fehlt')
+        code = "use PraxisherzTelefon\\Akut; require 'src/Akut.php'; echo json_encode([Akut::TEXTE, Akut::ZIFFERN, Akut::BEISPIELE, Akut::MAX_TEXT]);"
+        d = json.loads(subprocess.run(['php', '-r', code], cwd=MODUL, capture_output=True, text=True, check=True).stdout)
+        self.assertEqual([list(d[0]), d[0]], [list(ka.TEXTE), {k: list(v) for k, v in ka.TEXTE.items()}])
+        self.assertEqual(d[1:], [ka.ZIFFERN, list(ka.BEISPIELE), ka.MAX_TEXT])
+
+    def test_dienst_darf_schreiben(self):
+        text = (MODUL / 'systemd/praxisherz-telefon-asterisk.service').read_text()
+        self.assertRegex(text, r'ReadWritePaths=.* -/var/spool/praxisherz/austausch/kalender_telefon\b')
+
+    def test_kryptographie_erst_spaet(self):
+        """Taste 2 darf für niemanden langsamer werden: cryptography erst laden, wenn jemand die 1 gedrückt hat."""
+        code = f'import sys; sys.path.insert(0, {str(MODUL / "lib")!r}); import kzf_akut; print("cryptography" in sys.modules)'
+        self.assertEqual(subprocess.run([sys.executable, '-c', code], capture_output=True, text=True).stdout.strip(), 'False')
+
+
+class Hoeren(unittest.TestCase):
+    def test_zu_hoeren(self):
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        f = t / 'a.wav'
+        self.assertFalse(ka.zu_hoeren(f))
+        for laut, sek, soll in ((0, 2, False), (100, 2, False), (6000, 2, True), (6000, 0.1, False), (1000, 0.5, True)):
+            ton(f, laut, sek)
+            self.assertIs(ka.zu_hoeren(f), soll, (laut, sek))
+        f.write_bytes(b'RIFF' + b'\0' * 200)          # nicht lesbar: im Zweifel hat jemand gesprochen
+        self.assertTrue(ka.zu_hoeren(f))
+        f.write_bytes(b'\0' * 44)
+        self.assertFalse(ka.zu_hoeren(f))
+
+
+class Erzeugen(unittest.TestCase):
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.t, True)
+        self.kzf, self.m = self.t / 'kzf', self.t / 'kalender_telefon/menue'
+        self.kzf.mkdir()
+        p = mock.patch.dict('os.environ', {'PRAXISHERZ_TELEFON_KALENDER': str(self.m.parent)})
+        p.start()
+        self.addCleanup(p.stop)
+        self.gesprochen: list[str] = []
+
+        def ton_(_gen, satz, ziel, _name):
+            self.gesprochen.append(satz)
+            ziel.with_suffix('.ulaw').write_bytes(b'x')
+            ziel.with_suffix('.alaw').write_bytes(b'x')
+        for p in (mock.patch.object(ke, '_ton', ton_), mock.patch.object(ke, 'stimme_kennung', lambda _c: 'test'),
+                  mock.patch.dict('sys.modules', {'kienzlefon.prompts': SimpleNamespace(PromptGenerator=lambda _c: None)})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def lauf(self):
+        self.gesprochen.clear()
+        text = ka.erzeugen(None, self.kzf)
+        return text, list(self.gesprochen)
+
+    def bereit(self, an, ansagen):
+        self.m.mkdir(parents=True, exist_ok=True)
+        (self.m / 'bereit.json').write_text(json.dumps({'format': 1, 'an': an, 'termintage': True, 'ansagen': ansagen}))
+
+    def test_erzeugen(self):
+        self.assertEqual(self.lauf(), ('Akuttermin am Telefon: kein Kalender', []))
+        self.m.mkdir(parents=True)
+        self.assertEqual(sorted(self.lauf()[1]), sorted([x for _, x in ka.TEXTE.values()] + list(ka.BEISPIELE.values())))
+        self.bereit(False, ['1-0600'])
+        self.assertEqual(self.lauf()[1], [])                         # noch nicht eingeschaltet: keine Uhrzeiten
+        self.bereit(True, ['1-0600'])
+        self.assertEqual(sorted(self.lauf()[1]), ['Am Montag um 10 Uhr.', 'Heute um 10 Uhr.', 'Morgen um 10 Uhr.'])
+        self.assertEqual(ka.fehlende(self.kzf, ka.bereit_lesen()), [])
+        self.assertEqual(self.lauf()[1], [])                         # nur Geändertes
+        (self.kzf / 'akut.json').write_text(json.dumps({'texte': {'akut_frei': 'Frei sind:'}}))
+        self.assertEqual(self.lauf()[1], ['Frei sind:'])
+        (self.kzf / 'akut/akut_t1.ulaw').unlink()
+        self.assertEqual(ka.fehlende(self.kzf, ka.bereit_lesen()), ['akut_t1'])
+        self.assertEqual(self.lauf()[1], [ka.TEXTE['akut_t1'][1]])
+        with mock.patch.dict('os.environ', {'PRAXISHERZ_ALLE_NEU': '1'}):
+            self.assertEqual(len(self.lauf()[1]), len(ka.TEXTE) + 2 + 3)
+
+    def test_alte_uhrzeiten_erst_nach_einer_woche(self):
+        self.bereit(True, ['1-0600'])
+        self.lauf()
+        self.bereit(True, ['2-0600'])
+        self.lauf()
+        alt = self.kzf / 'akut/z-1-0600.ulaw'
+        self.assertTrue(alt.exists())
+        stand = json.loads((self.kzf / 'akut/stand.json').read_text())
+        self.assertEqual(list(stand['weg']), ['z-1-0600'])
+        stand['weg']['z-1-0600'] -= 8 * 86400
+        (self.kzf / 'akut/stand.json').write_text(json.dumps(stand))
+        self.lauf()
+        self.assertEqual(sorted(f.name for f in (self.kzf / 'akut').glob('z-*.ulaw')), ['z-2-0600.ulaw', 'z-heute-0600.ulaw', 'z-morgen-0600.ulaw'])
+        self.assertFalse((self.kzf / 'akut/z-1-0600.alaw').exists())
+
+    def test_zu_viele(self):
+        self.bereit(True, [f'{t}-{m:04d}' for t in range(1, 8) for m in range(480, 580)])
+        text, gesprochen = self.lauf()
+        self.assertIn('zu viele Uhrzeiten', text)
+        self.assertEqual(len(gesprochen), len(ka.TEXTE) + 2)
+
+
+class Anlage(unittest.TestCase):
+    def test_einstellungen(self):
+        import anlage
+        cfg = {'leitungen': [{'id': 'l1', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
+               'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123456'}, 'netz': {'lokal': '192.0.2.0/24'}, 'kienzlefon': {'aktiv': True},
+               'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24}]}
+        self.assertEqual(anlage.check(cfg)['kienzlefon']['akut'], {'texte': {}})
+        cfg['kienzlefon']['akut'] = {'texte': {'akut_notfall': 'Bitte legen Sie auf.'}}
+        with self.assertRaisesRegex(anlage.Fehler, 'Akuttermin: .*1 1 2'):
+            anlage.check(cfg)
+
+    def test_sicherung(self):
+        m = tomllib.loads((MODUL / 'module.toml').read_text(encoding='utf-8'))
+        pfade = [p for x in m['backup']['optional'] if x['id'] == 'ansagen' for p in x['paths']]
+        self.assertIn('/var/lib/praxisherz/telefon/kienzlefon/akut', pfade)
+
+
+if __name__ == '__main__':
+    unittest.main()

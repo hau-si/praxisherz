@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Kurzbogen, Kalenderlink, Kalendertermin, Ansagenstand, FertigAnsicht, Stoerung, Gerade, Kontaktliste, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
+use PraxisherzTelefon\{Akut, AkutAnsicht, Kurzbogen, Kalenderlink, Kalendertermin, Ansagenstand, FertigAnsicht, Stoerung, Gerade, Kontaktliste, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -61,7 +61,8 @@ function tf_rueckrufe(PraxisherzModul $k): array {
         foreach ((array)$x['kommentare'] as $y) if (($y['art'] ?? '') === 'frage') $frage = (string)$y['text'];
         $wert = static fn(string $f): string => is_scalar($x['daten'][$f] ?? null) ? (string)$x['daten'][$f] : '';
         $o[] = ['id' => (string)$x['id'], 'name' => Ansicht::anzeigename($x, $namen[$x['id']] ?? ''), 'frage' => $frage, 'nummer' => Anrufe::nummerNormal($wert('telefon')) ?? Anrufe::nummerNormal($wert('id')) ?? '',
-            'wann' => Vorgaenge::selbst($x['stand']), 'spaeter' => Wiedervorlage::spaeter($x['stand']) ? Wiedervorlage::wannText($x['stand']['wv']) : '', 'versuch' => (int)($x['stand']['versuch']['n'] ?? 0)];
+            'wann' => Vorgaenge::selbst($x['stand']), 'spaeter' => Wiedervorlage::spaeter($x['stand']) ? Wiedervorlage::wannText($x['stand']['wv']) : '', 'versuch' => (int)($x['stand']['versuch']['n'] ?? 0),
+            'ohne_namen' => AkutAnsicht::frage($x)];
     }
     return $o;
 }
@@ -473,6 +474,17 @@ try {
         fclose($f);
         exit;
     }
+    if (preg_match('#^/akut-ansage/([a-z0-9_]{1,30})$#D', $rel, $m)) {
+        // „Ablauf anhören“ im Sprachablauf: nur Ansagen aus der festen Liste (Akut::TEXTE, BEISPIELE)
+        if (!$darfSprachmenue) $k->verweigern();
+        $datei = Akut::tondatei($m[1]);
+        if ($datei === null) { http_response_code(404); exit; }
+        header('Content-Type: audio/wav');
+        header('Cache-Control: no-cache');
+        header('Content-Length: ' . filesize($datei));
+        readfile($datei);
+        exit;
+    }
     if ($rel === '/stimmprobe') {
         // Hörprobe einer Google-Stimme: nur ein fester Beispielsatz geht an Google (zwischengespeichert).
         if (!$admin) $k->verweigern();
@@ -723,7 +735,7 @@ try {
                     return ' Akteneintrag nicht geschrieben: ' . $e->getMessage();
                 }
             };
-            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern'];
+            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'akut-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern'];
             // Wer nur Rücksprachen bekommt (Recht „ruecksprache“ ohne „vorgaenge“), darf nur antworten und kommentieren – und nur bei Anliegen zur Rücksprache.
             $rsStand = $vorgang || ($aktion === 'anrufen' && ($_POST['id'] ?? '') !== '') ? Vorgaenge::stand((string)($_POST['id'] ?? '')) : [];
             $rsMeine = ($rsStand['status'] ?? '') === 'ruecksprache' && Rueckfragen::sieht($k->benutzer(), (string)($rsStand['rs']['an'] ?? ''));
@@ -741,7 +753,7 @@ try {
                 $aktion === 'mein-telefon' => ($darfWaehlen || $darfAnrufe || $darfSchlange) && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'warteschlange' => $darfSchlange && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'akte-einst', $aktion === 'rueckfragen-speichern' => $darfVorgaenge && $rel === '/rueckfragen',
-                in_array($aktion, ['sprachmenue-texte', 'einfach-speichern', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
+                in_array($aktion, ['sprachmenue-texte', 'einfach-speichern', 'akut-speichern', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
                 $aktion === 'ki-speichern', $aktion === 'live-speichern', $aktion === 'ws-abmelden', $aktion === 'rueckrufliste', $aktion === 'rueckruf-anbieten', $aktion === 'kurzverlauf', $aktion === 'pc-favoriten', $aktion === 'anrufakte-speichern' => $admin && $rel === '/einstellungen',
                 default => $darfNebenstellen,
             };
@@ -752,6 +764,7 @@ try {
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
                 'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck', 'vorgang-link', 'vorgang-link-zurueck' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
+                'akut-speichern' => Akut::speichern($cfg, $_POST),
                 'whisper-einrichten' => Anlage::whisperWahl($cfg, $_POST),
                 'leitung-speichern' => Anlage::leitungSpeichern($cfg, $_POST, $k),
                 'leitung-loeschen' => Anlage::leitungLoeschen($cfg, (string)($_POST['id'] ?? '')),
@@ -845,6 +858,11 @@ try {
                 $gleich = $warten > 0 ? ' wird gleich verschickt' : ' wird verschickt';
                 $meldung = match ($aktion) {
                     'vorgang-erledigt' => (function () use ($k, $id, $akteNebenbei, $sekunden, $werWas, &$abKennung) {
+                        // „Zuordnen und erledigt“ am Akuttermin aus dem Telefonmenü: erst der Patient (nur aus dem Verzeichnis), dann erledigt
+                        if (is_string($_POST['zuordnen'] ?? null) && $_POST['zuordnen'] !== '') {
+                            if (!$k->recht('patienten')) throw new InvalidArgumentException('Zum Zuordnen fehlt Ihnen das Recht „Verzeichnis“.');
+                            Vorgaenge::patientWaehlen($k, $id, $_POST['zuordnen']);
+                        }
                         $wer = $werWas($id);
                         $abKennung = Vorgaenge::abschliessen($k, $id, 'erledigt', $sekunden);
                         return 'Erledigt: ' . $wer . '.' . (!empty($_POST['akte']) ? $akteNebenbei($id, '') : '');
@@ -1077,7 +1095,7 @@ try {
                     try { Anlage::auftrag('erzeugen'); $meldung .= ' Die Ansagen des Gesprächs werden jetzt erzeugt (einige Minuten); danach meldet sich die KI.'; }
                     catch (InvalidArgumentException) { $meldung .= ' Ein Auftrag läuft noch; bitte danach „Ansagen erzeugen“ wählen.'; }
                 }
-            } elseif ($aktion === 'einfach-speichern') {
+            } elseif ($aktion === 'einfach-speichern' || $aktion === 'akut-speichern') {
                 $r = Anlage::speichern($neu, $k);
                 $cfg = $neu;
                 $meldung = 'Gespeichert.';

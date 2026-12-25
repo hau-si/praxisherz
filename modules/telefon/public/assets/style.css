@@ -946,3 +946,10 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
   #tf-terminlink > span { flex: 1 1 calc(100% - 30px); }
   #tf-terminlink > form { margin-left: 26px; }
 }
+
+/* Akuttermin aus dem Telefonmenü: Kasten am Anliegen und Texte im Sprachablauf */
+.tf-akut .tf-akut-wer { margin: 8px 0 0; }
+.tf-akut-probe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tf-akut-text { display: flex; gap: 8px; align-items: center; }
+.tf-akut-text textarea { flex: 1; min-width: 0; }
+[data-tf-akut] button[aria-pressed="true"] { background: #12695d; color: #ffffff; }

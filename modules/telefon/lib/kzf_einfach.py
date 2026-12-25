@@ -4,6 +4,7 @@ Tasten (in den Einstellungen änderbar, Vorgabe):
   1 = Rezept oder Überweisung, 2 = Terminwunsch – beide auch bei geschlossener Praxis. Gefragt werden Name und je nach Nummer das
       Geburtsdatum (geburtsdatum_fragen: bei bekannter Nummer meistens nicht, sonst meistens schon). Danach das Anliegen in einer
       Aufnahme. Es erscheint wie bisher unter „Anliegen“ (Whisper wandelt im Hintergrund in Text um).
+      Akuttermine lassen sich dort selbst buchen, wenn der Kalender das erlaubt (lib/kzf_akut.py, Vorgabe aus).
   3 = Warteschlange der Praxis (nur zu Telefonzeiten).
   9 = medizinisches Fachpersonal (rotes Telefon bzw. Sonderwarteschlange von Kienzlefon).
 Ist die Praxis geschlossen, sagt der Ablauf aus Praxis → Öffnungszeiten der Basis an, wer vertritt (Vertretungspraxis, Bereitschaftsdienst)
@@ -648,11 +649,20 @@ def ablauf_klasse():
                 self._aufnehmen(CallType.OTHER, 'rezept_ueberweisung', 'rezept_frage', FieldName.CONCERN, 'anliegen.wav', 'other')
                 return True
             if f == 'termin':
-                self._aufnehmen(CallType.APPOINTMENT, 'termin', 'termin_frage', FieldName.REASON, 'grund.wav', 'appointment')
+                # Akuttermin selbst buchen (lib/kzf_akut.py), wenn der Kalender das gerade anbietet; sonst ändert sich hier nichts
+                try:
+                    import kzf_akut
+                    ergebnis = kzf_akut.beginnen(self)
+                except AgiHangup:
+                    raise
+                except Exception:  # noqa: BLE001 – der Terminwunsch geht immer
+                    ergebnis = 'normal'
+                if ergebnis != 'fertig':
+                    self._aufnehmen(CallType.APPOINTMENT, 'termin', 'termin_frage', FieldName.REASON, 'grund.wav', 'appointment', akut=ergebnis == 'akut')
                 return True
             return False
 
-        def _aufnehmen(self, typ, kategorie: str, frage: str, feld, datei: str, route: str) -> None:
+        def _aufnehmen(self, typ, kategorie: str, frage: str, feld, datei: str, route: str, akut: bool = False) -> None:
             self._stat_route(route)
             self.call = self._create_call_if_admitted(typ, kategorie)
             if self.call is None:
@@ -662,18 +672,25 @@ def ablauf_klasse():
                 else:
                     self._sage('praxis_zu')
                 return
+            if akut:
+                record = self.call.load()
+                record['_kienzlefon']['akut'] = {'stand': 'wunsch', 'beginn': 0, 'gesagt': False, 'sms': False}
+                self.call.save(record)
             self._sage('hinweis')
             self._person()
             self._feld(feld, frage, datei, lang=True)
             self._sage('danke')
             self._finish_call('abgeschlossen')
 
+        def _geburtsdatum_fragen(self) -> bool:
+            try:
+                return geburtsdatum_fragen(self.kzf, self.caller_id, nummer_bekannt(self.daten, self.caller_id), self._jetzt().date())
+            except Exception:  # noqa: BLE001 – Verzeichnis oder Schlüssel nicht lesbar: immer fragen
+                return True
+
         def _person(self) -> None:
             """Fragen zur Person mit den festen Ansagen (auch nach dem Gespräch mit der KI; diese Aufnahmen gehen nie an die KI)."""
-            try:
-                fragen = geburtsdatum_fragen(self.kzf, self.caller_id, nummer_bekannt(self.daten, self.caller_id), self._jetzt().date())
-            except Exception:  # noqa: BLE001 – Verzeichnis oder Schlüssel nicht lesbar: immer fragen
-                fragen = True
+            fragen = self._geburtsdatum_fragen()
             # Vor- und Nachname in einer Aufnahme (Wunsch des Nutzers 10.12.2026); Feld nachname, die Basis teilt beim Anzeigen (Vorgaenge::nameTeilen)
             self._feld(FieldName.LAST_NAME, 'name', 'name.wav', lang=False)
             if fragen:

@@ -79,7 +79,7 @@ class Ansicht {
         'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'ohne-whisper' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
         'nebenstelle-mac' => 'telefone', 'pc-selbst-weg' => 'telefone', 'annehmen-probe' => 'telefone', 'annehmen-aus' => 'telefone', 'nebenstelle-geraet' => 'telefone', 'telefone-alle' => 'alle', 'firmware-quelle' => 'firmware', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'telefon-neu' => 'telefone', 'firmware-link' => 'firmware', 'firmware-pruefen' => 'firmware', 'prov-speichern' => 'einrichtung', 'firmware-loeschen' => 'firmware', 'tasten-speichern' => 'alle', 'nebenstelle-tasten' => 'telefone',
         'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'anrufakte-speichern' => 'anrufakte', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki', 'live-speichern' => 'live',
-        'einfach-speichern' => 'e-ablauf', 'klingeln-speichern' => 'reihenfolge', 'rufgruppen-speichern' => 'reihenfolge'];
+        'einfach-speichern' => 'e-ablauf', 'akut-speichern' => 'e-akut', 'klingeln-speichern' => 'reihenfolge', 'rufgruppen-speichern' => 'reihenfolge'];
     /** Gewählter Bereich (?b=…), Einstellungen der Anlage und Zustand für die Punkte der Leiste, Admin. */
     public static string $bereich = '';
     public static ?array $cfg = null;
@@ -1230,8 +1230,16 @@ class Ansicht {
         $termin = '';
         $kasten = is_array($c['kasten'] ?? null) && $offen && !$nur && !$beiMir && !$fehlerfall && $linkOhne !== 'gewaehlt' ? $c['kasten'] : null;
         if (!$nur && !isset($v['fehler'])) {
-            $weiter = '';
-            if ($offen && !$beiMir && Kalendertermin::unbekannt($st)) {
+            $weiter = $akut = '';
+            if ($offen && !$beiMir && AkutAnsicht::fuehrt($v)) {
+                // Am Telefon selbst gebucht: Der Kasten führt die Knöpfe (zuordnen und erledigen, sonst anrufen)
+                $haupt = 'termin';
+                $sofort = null;
+                $schreibKnopf = $feld !== '' ? self::aufKnopf('tf-schreiben', self::sym('sms'), 'SMS schreiben', false, $feldAuf) : '';
+                $passt = $gewaehlt ?? Verzeichnis::zuordnen((array)($c['patienten'] ?? []))['p'];
+                $akut = AkutAnsicht::kasten($v, (string)($c['kalender'] ?? ''), ($c['darf_waehlen_patient'] ?? false) ? $passt : null, $formular, str_replace('<button class="primary ', '<button class="secondary ', $anrufKnopf), $schreibKnopf, $akteGeht);
+                [$anrufKnopf, $erledigtKnopf, $schreibKnopf] = ['', '', ''];
+            } elseif ($offen && !$beiMir && Kalendertermin::unbekannt($st)) {
                 $weiter = FertigAnsicht::terminMail($st['termin'], $f, $formular);
                 $nr = $rueckruf ?? '';
                 $haupt = 'termin';
@@ -1240,7 +1248,8 @@ class Ansicht {
                 $weiter .= '<div class="tf-tz-knoepfe">' . ($kannAnrufen ? $formular('anrufen', '<button class="' . ($weiter === '' ? 'primary' : 'secondary') . ' mit-icon" type="submit" title="' . $h($rueckruf . ' anrufen') . '">' . self::symbol('/anrufe') . 'Anrufen</button>', 'tf-inline', ['nummer' => $rueckruf]) : ($nr !== '' && $weiter === '' ? FertigAnsicht::nummerLink($nr) : ''))
                     . $formular('vorgang-erledigt', '<button class="secondary mit-icon" type="submit">' . self::symbol('haken') . 'Weiß Bescheid – erledigt</button>' . ($akteGeht ? self::haken('akte', 'Auch in die Akte', true) : ''), 'tf-inline') . '</div>';
             }
-            $termin = FertigAnsicht::terminZeile($v, (string)($c['kalender'] ?? ''), $zugeordnet, $weiter) . FertigAnsicht::linkZeile($v, $zugeordnet, true, $csrf);
+            if ($akut === '') $akut = AkutAnsicht::kasten($v, (string)($c['kalender'] ?? ''));
+            $termin = ($akut !== '' ? $akut : FertigAnsicht::terminZeile($v, (string)($c['kalender'] ?? ''), $zugeordnet, $weiter)) . FertigAnsicht::linkZeile($v, $zugeordnet, true, $csrf);
             // Terminwunsch ⇒ die nächste freie Zeit ist der Hauptknopf (app.js nimmt dann das Grün vom bisherigen); bei Rezept, Überweisung und Warnzeichen bleibt es, wie es war
             if ($kasten !== null) $termin .= FertigAnsicht::terminKasten($kasten, $formular, $csrf, !Kurzbogen::warnzeichen($v) && $folge !== 'rueckruf' && $linkOhne !== 'fehler' && ($folge === 'termin' || $arten === ['termin']) && !Kalenderlink::unterwegs($st), Kalenderlink::geht($st, $kasten));
         }
@@ -1359,7 +1368,7 @@ class Ansicht {
         }
         if (str_contains($hinweis, 'tf-fehlt')) $o .= $hinweis;
         $weg = ($v['ort'] ?? '') === 'papierkorb';
-        $o .= $formular('vorgang-loeschen', '<button class="danger mit-icon" type="submit" data-loeschen="' . ($weg ? 'Endgültig löschen?' : 'In den Papierkorb?') . '">' . self::sym('loeschen') . ($weg ? 'Endgültig löschen' : 'In den Papierkorb') . '</button>', '', $weg ? ['endgueltig' => '1'] : []);
+        $o .= $formular('vorgang-loeschen', '<button class="danger mit-icon" type="submit"' . ($weg || !Akut::ohneNamen($v) ? ' data-loeschen="' . ($weg ? 'Endgültig löschen?' : 'In den Papierkorb?') . '"' : AkutAnsicht::frage($v, 'loeschen')) . '>' . self::sym('loeschen') . ($weg ? 'Endgültig löschen' : 'In den Papierkorb') . '</button>', '', $weg ? ['endgueltig' => '1'] : []);
         // Alle Schritte: Eingang, KI, Versand
         $schritte = ['Eingegangen ' . self::kurzzeit((string)$v['zeit'])];
         $namen = ['ki' => 'KI hat zusammengefasst', 'kitext' => 'KI hat die Aufnahme in Text umgewandelt', 'kisms' => 'KI hat Antworten vorgeschlagen', 'kidring' => 'KI hat auf Dringlichkeit geprüft', 'akteweg' => ''];
@@ -1412,7 +1421,7 @@ class Ansicht {
             $eben = FertigAnsicht::ebenVergeblich($v['stand']);
             $nr = Anrufe::nummerNormal(self::wert($v['daten']['telefon'] ?? '')) ?? Anrufe::nummerNormal(self::wert($v['daten']['id'] ?? ''));
             $o .= '<div class="tf-selbst">' . ($nr !== null && ($c['waehlen'] ?? false) ? $formular('anrufen', '<button class="primary mit-icon" type="submit">' . self::symbol('/anrufe') . 'Anrufen</button>', '', ['nummer' => $nr]) : ($nr !== null ? FertigAnsicht::nummerLink($nr) : ''))
-                . $formular('vorgang-erledigt', '<button class="secondary mit-icon" type="submit">' . self::symbol('haken') . 'Erledigt</button>')
+                . $formular('vorgang-erledigt', '<button class="secondary mit-icon" type="submit"' . AkutAnsicht::frage($v) . '>' . self::symbol('haken') . 'Erledigt</button>')
                 . ($nur ? '<button class="secondary mit-icon" type="button" data-tf-auf="tf-nicht" aria-controls="tf-nicht" aria-expanded="' . ($eben ? 'true' : 'false') . '">' . self::sym('uhr') . 'Nicht erreicht</button>' : '')
                 . $formular('vorgang-selbst', '<button class="secondary" type="submit" name="an" value="0">Doch nicht selbst anrufen</button>') . '</div>';
             return $o . ($nur ? '<section class="tf-fertig" id="tf-nicht"' . ($eben ? '' : ' hidden') . '>' . FertigAnsicht::nichtTeil($v, [], $formular, $eben) . '</section>' : '') . '</div></div>';
@@ -1938,7 +1947,7 @@ class Ansicht {
             // zwei Merkmale passen: kein Zusatz in der Karte; passt nur eines, steht es dort. Der Grund steht immer am Knopf „Patient ändern“
             $passt = 'passt: ' . self::gruende($z['p']['gruende']);
             // Nur vermutet: ein Klick bestätigt ihn, dann gibt es auch Liste, Hausbesuch und alles andere an der Karte
-            $stimmt = $darf && !($z['p']['sicher'] ?? false) && ltrim((string)$z['p']['nummer'], '0') !== '' ? $formular('vorgang-patient', '<button type="submit" class="secondary mit-icon pk-knopf">' . self::sym('haken') . 'Patient stimmt</button>', 'tf-inline', ['nummer' => ltrim((string)$z['p']['nummer'], '0')]) : '';
+            $stimmt = $darf && (!($z['p']['sicher'] ?? false) || Akut::ohneNamen($v)) && ltrim((string)$z['p']['nummer'], '0') !== '' ? $formular('vorgang-patient', '<button type="submit" class="secondary mit-icon pk-knopf">' . self::sym('haken') . 'Patient stimmt</button>', 'tf-inline', ['nummer' => ltrim((string)$z['p']['nummer'], '0')]) : '';
             $o = '<section class="pk-platz tf-patient mit-karte" data-meldung-hier' . $tab($z['p'], ($z['p']['sicher'] ?? false) === true) . '>' . $karte($z['p'], ($z['p']['sicher'] ?? false) ? '' : $passt, $stimmt . $aendern($passt), ($z['p']['sicher'] ?? false) === true) . $anhang($ruft($z['p']) . $merken($z['p']) . $merkenMail($z['p'], false));
             return $o . $aendernFeld . '</section>';
         }

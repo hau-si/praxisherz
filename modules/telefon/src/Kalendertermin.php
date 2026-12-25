@@ -35,7 +35,9 @@ final class Kalendertermin {
         if (!is_array($t) || !is_int($t['termin'] ?? null) || !is_int($t['fassung'] ?? null) || !is_int($t['beginn'] ?? null) || !in_array($t['stand'] ?? '', self::STAENDE, true)) return null;
         return ['termin' => $t['termin'], 'fassung' => $t['fassung'], 'beginn' => $t['beginn'], 'stand' => $t['stand'], 'sms' => in_array($t['sms'] ?? '', self::SMS, true) ? $t['sms'] : 'keine', 'wer' => (string)($t['wer'] ?? ''),
             'zeit' => (int)($t['zeit'] ?? 0), 'fuer' => (string)($t['fuer'] ?? ''), 'getan' => is_array($t['getan'] ?? null) ? $t['getan'] : null,
-            'still' => ($t['still'] ?? false) === true && !in_array($t['stand'], self::LEBT, true)];
+            'still' => ($t['still'] ?? false) === true && !in_array($t['stand'], self::LEBT, true)]
+            // im Telefonmenü selbst gebucht (Akut); ungesagt = der Anrufer hat die Zeit nicht mehr gehört. Nur dann im Stand, sonst bliebe kein alter Stand gleich
+            + (($t['menue'] ?? false) === true ? ['menue' => true] + (($t['ungesagt'] ?? false) === true ? ['ungesagt' => true] : []) : []);
     }
 
     /** Der Termin, der gilt, sonst null (abgesagt, zurückgenommen, keiner). */
@@ -45,10 +47,10 @@ final class Kalendertermin {
     public const PATIENT = 'Patient';
 
     /** Hat der Patient von diesem Termin erfahren (SMS verschickt oder unterwegs, oder er hat ihn selbst gewählt)? */
-    public static function weiss(array $t): bool { return in_array($t['stand'], self::LEBT, true) && (in_array($t['sms'], ['wartet', 'gesendet'], true) || $t['wer'] === self::PATIENT); }
+    public static function weiss(array $t): bool { return in_array($t['stand'], self::LEBT, true) && (in_array($t['sms'], ['wartet', 'gesendet'], true) || ($t['wer'] === self::PATIENT && !($t['ungesagt'] ?? false))); }
 
-    /** Steht ein Termin, von dem der Patient noch nichts weiß? Dann verschwindet das Anliegen nicht von selbst. */
-    public static function unbekannt(array $stand): bool { return ($t = self::gilt($stand)) !== null && !self::weiss($t) && $t['beginn'] > time(); }
+    /** Steht ein Termin, von dem der Patient noch nichts weiß, oder am Telefon gebucht und noch ohne Namen? Dann verschwindet das Anliegen nicht von selbst. */
+    public static function unbekannt(array $stand): bool { return ($t = self::gilt($stand)) !== null && $t['beginn'] > time() && (!self::weiss($t) || (($t['menue'] ?? false) === true && !Akut::zugeordnet($stand))); }
 
     /** Der Termin gehört zu einem anderen Patienten, als inzwischen am Anliegen steht: wessen („Max Muster, geb. 01.02.1960“), sonst ''. */
     public static function andere(\PraxisherzModul $k, array $t, ?array $patient): string {
@@ -92,7 +94,7 @@ final class Kalendertermin {
      */
     public static function kasten(\PraxisherzModul $k, array $v): ?array {
         if (isset($v['fehler']) || ($v['ort'] ?? '') !== 'offen' || Vorgaenge::systemfehler($v) || $v['stand']['status'] === 'ruecksprache' || Vorgaenge::istSpam((string)$v['id'], $v['stand'])
-            || self::gilt($v['stand']) !== null || self::pfad($k) === '' || !self::da()) return null;
+            || self::gilt($v['stand']) !== null || Akut::ohneNamen($v) || self::pfad($k) === '' || !self::da()) return null;
         $p = Sofort::patient($k, $v);
         if ($p === null || trim((string)($p['nachname'] ?? '')) === '' || (ltrim((string)($p['nummer'] ?? ''), '0') === '' && (string)($p['geburt'] ?? '') === '')) return ['patient' => null, 'marke' => '', 'weg' => '', 'an' => '', 'grund' => ''];
         $weg = self::weg($v, $p);
@@ -164,7 +166,7 @@ final class Kalendertermin {
         $d = json_decode((string)@file_get_contents($f), true);
         $id = basename($f, '.json');
         if (!is_array($d) || ($d['format'] ?? 0) !== 1 || ($d['vorgang'] ?? '') !== $id || !preg_match('/^[A-Za-z0-9_-]{1,80}$/D', $id)) return null;
-        $t = self::ausStand(array_diff_key($d, ['getan' => 1]));
+        $t = self::ausStand(array_diff_key($d, ['getan' => 1, 'ungesagt' => 1]));
         return $t === null ? null : ['vorgang' => $id, 'wer' => mb_substr($t['wer'], 0, 120), 'zeit' => min($t['zeit'], time())] + $t;
     }
 
@@ -175,7 +177,10 @@ final class Kalendertermin {
     public static function einsammeln(?\PraxisherzModul $k = null): int {
         return self::neue('termine', 'kalendertermine.json', static function (string $f) use (&$k): bool {
             $x = self::lesen($f);
-            return $x !== null && Vorgaenge::terminAngekommen($k ??= tf_modul(), $x);
+            if ($x === null) return false;
+            // Am Telefon gebucht: Der Anruf läuft noch, das Anliegen kommt erst. Bis dahin (höchstens, bis der Termin vorbei ist) nicht als gelesen merken
+            if (($x['menue'] ?? false) === true && $x['beginn'] > time() && Vorgaenge::ort($x['vorgang']) === null) throw new Spaeter();
+            return Vorgaenge::terminAngekommen($k ??= tf_modul(), $x);
         });
     }
 
@@ -194,6 +199,7 @@ final class Kalendertermin {
         $n = 0;
         foreach ($neu as $id => $marke) {
             try { if ($tun(self::$austausch . '/' . $ordner . '/' . $id . '.json')) $n++; }
+            catch (Spaeter) { unset($da[$id]); }
             catch (\Throwable $e) { error_log('telefon: Stand des Kalenders zum Anliegen: ' . get_class($e)); unset($da[$id]); }      // beim nächsten Blick noch einmal
         }
         // Eben Geschriebenes beim nächsten Mal noch einmal lesen: In derselben Sekunde könnte die Datei ersetzt worden sein, ohne dass man es ihr ansieht
@@ -210,3 +216,6 @@ final class Kalendertermin {
         return [date('Y-m-d', $t['beginn']), date('H:i', $t['beginn'])];
     }
 }
+
+/** Das Anliegen zu einer Standdatei gibt es noch nicht: beim nächsten Blick noch einmal, ohne Eintrag im Protokoll. */
+final class Spaeter extends \RuntimeException {}

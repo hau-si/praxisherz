@@ -706,6 +706,37 @@ document.addEventListener('click', (e) => {
   });
 })();
 
+// „Ablauf anhören“ zum Akuttermin (Sprachablauf): spielt die genannten Ansagen nacheinander, ein zweiter Klick hält an.
+(function () {
+  const feld = document.querySelector('[data-tf-akut]');
+  if (!feld) return;
+  const meldung = feld.querySelector('[data-tf-akut-meldung]');
+  const ton = new Audio();
+  let lauf = null;
+  const ende = () => {
+    ton.pause();
+    if (lauf) lauf.knopf.removeAttribute('aria-pressed');
+    lauf = null;
+  };
+  const weiter = () => {
+    const name = lauf && lauf.namen.shift();
+    if (!name) { ende(); return; }
+    ton.src = feld.dataset.tfAkut + name;
+    ton.play().catch(() => { if (lauf) { ende(); meldung.textContent = 'Die Ansage ließ sich nicht abspielen.'; } });
+  };
+  ton.addEventListener('ended', weiter);
+  feld.addEventListener('click', (e) => {
+    const knopf = e.target.closest('[data-tf-akut-ton]');
+    if (!knopf) return;
+    const war = lauf && lauf.knopf === knopf;
+    ende();
+    if (war) return;
+    lauf = { knopf, namen: knopf.dataset.tfAkutTon.split(' ') };
+    knopf.setAttribute('aria-pressed', 'true');
+    weiter();
+  });
+})();
+
 // Aufnahmen am Anliegen: Abspielen/Pause, 5 s zurück und vor, 1×/1,5× (im Browser gemerkt); Spulen in der Lautstärkekurve mit Klick, Ziehen, Finger
 // oder Pfeiltasten. Es spielt immer nur eine Aufnahme.
 (function () {

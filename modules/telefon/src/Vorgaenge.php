@@ -151,6 +151,7 @@ final class Vorgaenge {
         if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung') $t = 'Rezept/Überweisung';
         if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'ki_gespraech') $t = 'Anliegen';
         if (($v['typ'] ?? '') === 'aufgelegt' && ($v['stand']['anrufe']['rueckruf'] ?? 0) > 0) $t = 'Rückruf zugesagt';      // Taste in der Warteschlange
+        if (Akut::marke($v['daten'] ?? null) !== null) $t = 'Termin · Akut';      // im Telefonmenü „akut krank“ gewählt (lib/kzf_akut.py)
         // Im Gespräch mit der KI aufgenommen (lib/kzf_live.py): Marke dahinter, ohne Anbieter oder Modell
         return (($v['daten']['quelle'] ?? '') === 'homepage' ? 'Homepage · ' : '') . $t . (($v['daten']['_kienzlefon']['ki_gespraech'] ?? false) === true ? ' · KI-Gespräch' : '');
     }
@@ -311,7 +312,7 @@ final class Vorgaenge {
         }
         $zeit = (string)($r['_kienzlefon']['erstellt_am'] ?? '') ?: date('c');
         self::ablegen(null, $id, ['typ' => (string)($r['typ'] ?? ''), 'received_at' => $zeit, 'payload' => $r],
-            ['umwandlung' => 'folgt'] + (($r['_kienzlefon']['abschluss'] ?? '') === 'ki_notfall' ? ['dringend' => true] : []));
+            ['umwandlung' => 'folgt'] + (($r['_kienzlefon']['abschluss'] ?? '') === 'ki_notfall' || Akut::dringend(Akut::marke($r)) ? ['dringend' => true] : []));
         self::marke($id, 'angezeigt');
         return 1;
     }
@@ -341,7 +342,7 @@ final class Vorgaenge {
     /** Gleich wieder aufgelegt: keine Aufnahme oder zusammen kürzer als OHNE_TON. Im Zweifel (technischer Fehler, Datei fehlt oder ist nicht lesbar) nein. */
     public static function ohneTon(string $d, ?array $call = null): bool {
         $call ??= json_decode((string)@file_get_contents("$d/call.json"), true);
-        if (!is_array($call) || ($call['_kienzlefon']['errors'] ?? []) !== []) return false;
+        if (!is_array($call) || ($call['_kienzlefon']['errors'] ?? []) !== [] || Akut::fest(Akut::marke($call))) return false;
         $summe = 0.0;
         foreach ((array)($call['_kienzlefon']['audio'] ?? []) as $a) {
             if (!is_array($a) || ($a['status'] ?? '') === 'empty' || ($a['datei_vorhanden'] ?? true) === false) continue;
@@ -383,7 +384,11 @@ final class Vorgaenge {
         // Erst der Stand, dann der Text: Bricht es dazwischen ab, liegt der Text noch da und kommt beim nächsten Mal
         if ($ort !== null && ($s = self::stand($id, $ort))['umwandlung'] !== null) self::standSchreiben($id, $ort, ['umwandlung' => null] + $s);
         if (!rename($f, $ziel)) throw new \RuntimeException('Der Text ließ sich nicht übernehmen.');
-        if ($ort === null) { self::marke($id, 'angezeigt'); return 1; }
+        if ($ort === null) {
+            if ($d !== null && Akut::dringend(Akut::marke(json_decode((string)@file_get_contents("$d/call.json"), true)))) self::standSchreiben($id, 'offen', ['dringend' => true] + self::stand($id, 'offen'));
+            self::marke($id, 'angezeigt');
+            return 1;
+        }
         if ($ort !== 'offen') touch($ziel, $alt); else touch($ziel);       // die Löschfrist erledigter Anliegen läuft weiter
         return 0;
     }
@@ -402,12 +407,17 @@ final class Vorgaenge {
             if (is_file(self::textOrdner() . "/$id.json.enc")) { $offen = true; continue; }     // eben fertig geworden
             $s = self::stand($id, $ort);
             $leer = $wo === 'ready' && self::alleLeer($id);
-            if ($leer && self::unberuehrt($id, $ort, $s)) {
+            if ($leer && !Akut::fest(self::akutImSpool($id)) && self::unberuehrt($id, $ort, $s)) {
                 foreach (['.json.enc', '.stand.json'] as $e) @unlink(self::pfad($id, $ort, $e));
                 continue;
             }
             self::standSchreiben($id, $ort, ['umwandlung' => $leer ? 'leer' : 'fehler'] + $s);
         }
+    }
+
+    /** Marke „Akuttermin im Telefonmenü“ eines Anrufs, solange er im Spool liegt (Akut::marke). */
+    private static function akutImSpool(string $id): ?array {
+        return ($d = self::spool($id)) === null ? null : Akut::marke(json_decode((string)@file_get_contents("$d/call.json"), true));
     }
 
     private static function alleLeer(string $id): bool {
@@ -488,6 +498,7 @@ final class Vorgaenge {
             $ort = self::ortOderFehler($id);
             self::standSchreiben($id, $ort, ['hand' => $art . $name === '' ? null : ['d' => $k->verschluesseln((string)json_encode(['art' => $art, 'name' => $name], JSON_UNESCAPED_UNICODE), 'vorgaenge-hand'), 'zeit' => time()]] + self::stand($id, $ort));
         });
+        Akut::zuordnen($k, $id);
         self::tat($k, $id, $art . $name === '' ? 'hat Name und Art zurückgesetzt' : 'hat eingetragen: ' . implode(', ', array_filter([$name, self::HAND[$art][1] ?? ''])));
     }
 
@@ -584,7 +595,16 @@ final class Vorgaenge {
             // Termin aus dem Modul Kalender (Kalendertermin): termin, fassung, beginn, stand, sms, wer, zeit, fuer (verschlüsselt), getan = damit erledigt und wie es davor war
             'termin' => Kalendertermin::ausStand($d['termin'] ?? null),
             // Terminlink „Patient wählt selbst“ (Kalenderlink): vorgang, fassung, stand, bis, sms, wer, zeit, fuer (verschlüsselt), vorher = Wiedervorlage davor
-            'link' => Kalenderlink::ausStand($d['link'] ?? null)];
+            'link' => Kalenderlink::ausStand($d['link'] ?? null),
+            // Patient zum Akuttermin aus dem Telefonmenü an den Kalender gegeben (Akut::zuordnen): fassung, da = false: Wahl wieder aufgehoben
+            'zuordnung' => is_int($d['zuordnung']['fassung'] ?? null) ? ['fassung' => $d['zuordnung']['fassung'], 'da' => ($d['zuordnung']['da'] ?? false) === true] : null];
+    }
+
+    public static function zuordnungSetzen(string $id, array $z): void {
+        self::gesperrt(static function () use ($id, $z): void {
+            $ort = self::ortOderFehler($id);
+            self::standSchreiben($id, $ort, ['zuordnung' => $z] + self::stand($id, $ort));
+        });
     }
 
     /** Reiter eines offenen Anliegens: der Bearbeitungsstand; eine liegen gebliebene Antwort des Arztes steht für alle unter „Neu“ (Rueckfragen). */
@@ -675,6 +695,7 @@ final class Vorgaenge {
             self::standSchreiben($id, $ort, $st);
         });
         $wer = $p !== null ? Verzeichnis::name($p) . ' (Nr. ' . $nummer . ')' : '';
+        Akut::zuordnen($k, $id);
         self::tat($k, $id, $p !== null ? 'hat den Patienten gewählt: ' . $wer : 'hat die Wahl des Patienten aufgehoben');
         return $wer;
     }
@@ -1053,6 +1074,9 @@ final class Vorgaenge {
             $galt = Kalendertermin::gilt($s);
             $getan = $galt !== null || $x['stand'] === 'zurueck' ? $alt['getan'] ?? null : null;
             $t = ['getan' => $getan] + array_diff_key($x, ['vorgang' => 1]);
+            $menue = ($x['menue'] ?? false) === true;
+            // Am Telefon gebucht, aber aufgelegt, bevor die Zeit angesagt war: Der Anrufer weiß es nur mit einer SMS (Kalendertermin::weiss)
+            if ($menue && ($alt === null ? (self::akutImSpool($id)['gesagt'] ?? true) === false : ($alt['ungesagt'] ?? false) && $alt['beginn'] === $x['beginn'])) $t['ungesagt'] = true;
             $gilt = in_array($x['stand'], ['gebucht', 'verlegt'], true);
             // Selbst gewählt: Damit ist der Link verbraucht, auch wenn dessen Standdatei noch fehlt
             $link = $gilt && $galt === null && $x['wer'] === Kalendertermin::PATIENT && Kalenderlink::lebt($s['link']) ? ['link' => ['stand' => 'gebucht'] + $s['link']] : [];
@@ -1063,12 +1087,13 @@ final class Vorgaenge {
                 !$gilt => ($alt['stand'] ?? '') === 'abgesagt' ? '' : 'hat den Termin ' . $wann . ' abgesagt',
                 $galt !== null => $galt['beginn'] === $x['beginn'] ? '' : 'hat den Termin verlegt: ' . $wann . ' (vorher ' . Kalendertermin::wann($galt['beginn']) . ')',
                 $alt !== null && $alt['termin'] === $x['termin'] => 'hat den Termin ' . $wann . ' zurückgeholt',
-                $x['wer'] === Kalendertermin::PATIENT => 'hat den Termin ' . $wann . ' selbst gewählt',
+                $x['wer'] === Kalendertermin::PATIENT => 'hat den Termin ' . $wann . ($menue ? ' am Telefon' : '') . ' selbst gewählt',
                 default => 'hat den Termin ' . $wann . ' vergeben',
             };
             self::kalenderTat($k, $id, $ort, $x, $tat);
             $jetzt = time();
-            if (Kalendertermin::weiss($t) && $getan === null && $s['status'] !== 'ruecksprache' && ($ort === 'offen' || ($ort === 'erledigt' && $s['erledigt'] === null))) {
+            // Aus dem Telefonmenü: Name und Beschwerden sind auf Band, das muss jemand hören. Das Anliegen erledigt sich nie von selbst
+            if (!$menue && Kalendertermin::weiss($t) && $getan === null && $s['status'] !== 'ruecksprache' && ($ort === 'offen' || ($ort === 'erledigt' && $s['erledigt'] === null))) {
                 $t['getan'] = ['zeit' => $jetzt, 'vor' => ['wv' => $s['wv'], 'datei' => (int)@filemtime(self::pfad($id, $ort)), 'spam' => self::spamWertung($id)]];
                 self::verschieben($id, 'erledigt');
                 $ich = $k->benutzer() !== '' && $x['wer'] === ($k->name() ?: $k->benutzer()) ? $k->benutzer() : '';
