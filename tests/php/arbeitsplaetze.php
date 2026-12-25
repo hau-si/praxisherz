@@ -141,6 +141,8 @@ function test_agent(): void {
     check(!isset($neu([])['server']) && $neu([])['patienten'][0]['gdt'] !== '', 'bis drei wie bisher');
     $tel = ['lage' => 'klingelt', 'annehmen' => true, 'kanal' => 'PJSIP/201-1'];
     check($neu(['telefon' => $tel])['telefon'] === ['lage' => 'klingelt', 'annehmen' => true] && !isset($neu(['telefon' => $tel], '2.20.0')['telefon']) && !isset($neu(['telefon' => ['lage' => 'x']])['telefon']), 'Knöpfe am Tischtelefon');
+    check($neu(['patienten' => [], 'nummer' => '', 'zeile' => 'Wartet in der Warteschlange'])['zeile'] === 'Wartet in der Warteschlange' && !isset($neu(['zeile' => "a\nb"])['zeile'], $neu([])['zeile'])
+        && $neu(['patienten' => [], 'zeile' => "a\nb"]) === null, 'wartet in der Warteschlange: auch ohne Telefon und ohne Treffer');
     check($neu(['patienten' => [], 'telefon' => $tel])['patienten'] === [] && $neu(['patienten' => [], 'nummer' => '', 'telefon' => $tel])['titel'] === 'Anruf – Nummer unterdrückt'
         && $neu(['patienten' => []]) === null && $neu(['nummer' => '', 'telefon' => $tel]) === null && $neu(['patienten' => [], 'telefon' => $tel], '2.20.0') === null, 'unbekannte Nummer nur mit Knöpfen');
     unlink($ordner . '/telefon/' . $a['id'] . '.json');

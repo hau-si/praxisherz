@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"syscall"
@@ -498,7 +499,7 @@ func (t *trayZustand) tonHolen() bool {
 	}
 	s := t.ton.Stand()
 	s.Gespraech = nil
-	neu := s != t.fenster.Ton
+	neu := !reflect.DeepEqual(s, t.fenster.Ton)
 	t.fenster.Ton = s
 	return neu
 }

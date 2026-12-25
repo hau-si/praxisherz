@@ -51,7 +51,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.29.0"
+const version = "2.30.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -673,6 +673,9 @@ func (a *Agent) anrufSetzen(n *Anruf) {
 	}
 	if a.anruf != nil && hashOf(a.anruf) == hashOf(n) {
 		return
+	}
+	if a.anruf != nil && a.anruf.Kennung != n.Kennung {
+		a.anrufAlt, a.anrufEnde = a.anruf, time.Now() // Klick, der gerade unterwegs ist
 	}
 	a.anruf = n
 	if err := anrufMelden(a.Ordner, n); err != nil {

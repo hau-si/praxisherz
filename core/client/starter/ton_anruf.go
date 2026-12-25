@@ -59,15 +59,18 @@ func (m *AnrufMischer) mischen(d *AnrufAnzeige, s TonStand) *AnrufInhalt {
 			i.Titel = "Unbekannte Nummer"
 		}
 		if d != nil {
-			i.BeimServer = d.Kennung
-			if g.Richtung != "aus" {
+			i.Zeile = d.WartetZeile()
+			if !d.WartetNur() {
+				i.BeimServer = d.Kennung
+			}
+			if g.Richtung != "aus" && !d.WartetNur() {
 				i.Patienten, i.T2med, i.Praxisherz, i.Server = d.Patienten, d.T2med, d.Praxisherz, d.Server
 			}
 		}
 		return i
 	}
 	if m.letzter != nil && m.letzter.IstTon { // Gespräch zu Ende: „Besetzt“ und Ähnliches bleibt kurz stehen
-		if d != nil {
+		if d != nil && !d.WartetNur() {
 			m.Weg = d.Kennung
 		}
 		if s.Text != "" {
@@ -82,12 +85,12 @@ func (m *AnrufMischer) mischen(d *AnrufAnzeige, s TonStand) *AnrufInhalt {
 
 // Bild: ändert sich dieser Text, wird das Fenster neu gezeichnet (die Dauer läuft ohne Neuzeichnen weiter).
 func (i *AnrufInhalt) Bild() string {
-	b := fmt.Sprint(i.Kennung, i.Lage, i.Ende, len(i.Patienten))
+	b := fmt.Sprint(i.Kennung, i.Lage, i.Ende, i.Zeile, len(i.Patienten))
 	if i.Telefon != nil {
 		b += fmt.Sprint(i.Telefon.Lage, i.Telefon.Annehmen)
 	}
 	if g := i.Ton; g != nil {
-		b += fmt.Sprint(g.Name, g.Stumm, g.Gehalten, g.Annehmend, g.Rueck, g.RueckName)
+		b += fmt.Sprint(g.Name, g.Stumm, g.Gehalten, g.Annehmend, g.Getrennt, g.Rueck, g.RueckName)
 	}
 	return b
 }
@@ -98,6 +101,8 @@ func (i *AnrufInhalt) Satz(jetzt time.Time) string {
 	switch {
 	case g == nil:
 		return i.Ende
+	case g.Getrennt:
+		return "Headset getrennt – der Ton ist aus"
 	case g.Rueck == "gespraech":
 		return "Rückfrage mit " + g.RueckName
 	case g.Rueck != "":
@@ -157,6 +162,10 @@ func AnrufInhaltTeile(i AnrufInhalt, alle bool, k TonKlapp, jetzt time.Time) ([]
 	const rand, breit = anrufRand, anrufWeiteTon - 2*anrufRand
 	t := []AnrufTeil{{Art: "titel", X: rand, Y: rand, W: breit, H: 22, Text: i.Titel}, {Art: "satz", X: rand, Y: rand + 22, W: breit, H: 18, Text: i.Satz(jetzt)}}
 	y, x := rand+48, rand
+	if i.Zeile != "" {
+		t = append(t, AnrufTeil{Art: "klein", X: rand, Y: rand + 42, W: breit, H: 18, Text: i.Zeile})
+		y += 20
+	}
 	g := i.Ton
 	if g == nil {
 		return t, anrufWeiteTon, y + rand - 8
@@ -188,6 +197,10 @@ func AnrufInhaltTeile(i AnrufInhalt, alle bool, k TonKlapp, jetzt time.Time) ([]
 			return "an"
 		}
 		return ""
+	}
+	if g.Getrennt { // nie von selbst laut
+		breiter("Über Lautsprecher weiter", TonBefehl{Was: "weiter"})
+		y += 4
 	}
 	frei := i.Lage == "gespraech" && g.Rueck == ""
 	switch {

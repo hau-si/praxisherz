@@ -45,7 +45,7 @@ try {
         PraxisherzTelefon\Gerade::abgleichen();                 // beendete Rückrufe am Anliegen vermerken, auch wenn die Seite schon zu ist
         PraxisherzTelefon\Ansagenstand::melden(PraxisherzTelefon\Wiedervorlage::paket(tf_modul()), PraxisherzTelefon\Anrufe::basisOrdner());     // Ansagen zu Urlaub und Schließungen: Stand für die Basis
         PraxisherzTelefon\Akut::melden(tf_modul());             // Akuttermin im Telefonmenü: Zustand für den Kalender, fehlende Ansagen anstoßen
-        PraxisherzTelefon\Stoerung::pruefen(Anlage::laden(), Anlage::status());     // Beginn einer Störung merken: gemeldet wird erst nach zwei Minuten
+        PraxisherzTelefon\Stoerung::melden(tf_modul(), Anlage::laden(), Anlage::status());     // Beginn einer Störung merken; nach zwei Minuten auf Wunsch E-Mail oder SMS
         PraxisherzTelefon\Antworttexte::aufraeumen();
         PraxisherzTelefon\Kurzverlauf::lauf(tf_modul());       // kurzer Verlauf je Patient: vor dem Löschen festhalten, Abgelaufenes entfernen
         exit(0);

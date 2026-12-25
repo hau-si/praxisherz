@@ -5935,6 +5935,7 @@ final class Web {
         if (!$mitBereich && $druckerTabelle === '') return '';
         $zu = $be->zuordnung();
         $ohneAnrufer = $be->ohneAnrufer();
+        $warte = $be->abWarteschlange();
         $pcMoeglich = $be->pcMoeglich();
         $pcNr = $be->pcNebenstellen();
         $pcFehler = $be->pcFehler();
@@ -5952,7 +5953,8 @@ final class Web {
             foreach ($telefone as $x) $t .= '<option value="' . V::h($x['nummer']) . '"' . (($zu[$id]['telefon'] ?? '') === $x['nummer'] ? ' selected' : '') . '>' . V::h($x['nummer'] . ($x['name'] !== '' ? ' ' . $x['name'] : '')) . '</option>';
             $zeilen .= '<tr><td><strong>' . V::h($p['name']) . '</strong><input type="hidden" name="pc[]" value="' . V::h($id) . '"></td><td data-t="Bereich">' . ($bereiche ? $b . '</select>' : '<span class="muted">–</span>') . '</td>'
                 . ($mitTel ? '<td data-t="Telefon">' . $t . '</select>' . $pcZeile . '</td><td data-t="Letzte Anrufer"><label class="checkbox"><input type="checkbox" name="anrufer[]" value="' . V::h($id) . '"' . (in_array($id, $ohneAnrufer, true) ? '' : ' checked')
-                    . ' aria-label="Letzte Anrufer an ' . V::h($p['name']) . '"> zeigen</label></td>' : '');
+                    . ' aria-label="Letzte Anrufer an ' . V::h($p['name']) . '"> zeigen</label></td><td data-t="Fenster „Anruf“"><label class="checkbox"><input type="checkbox" name="warteschlange[]" value="' . V::h($id) . '"' . (in_array($id, $warte, true) ? ' checked' : '')
+                    . ' aria-label="Fenster „Anruf“ an ' . V::h($p['name']) . ' schon ab Warteschlange"> ab Warteschlange</label></td>' : '');
             if ($mitGeraet) {
                 $an = $jePc[$id] ?? '';
                 $zeilen .= '<td data-t="Daten prüfen an"><select name="pruefgeraet[' . V::h($id) . ']" aria-label="Daten prüfen an ' . V::h($p['name']) . '"><option value="">– kein festes Gerät –</option>';
@@ -5966,12 +5968,13 @@ final class Web {
         return '<section class="card" id="zuordnung"><div class="kartenkopf"><h2>' . $titel . '</h2>' . V::hilfe((!$mitBereich ? '' : 'Bereich: Wer sich an diesem PC anmeldet, bekommt den Bereich für heute vorgeschlagen (Modul Aufgaben). '
                 . 'Telefon: Damit wählt Praxisherz an diesem PC, und bei einem Anruf erscheint hier das Fenster zum Öffnen des Patienten. '
                 . ($pcMoeglich ? '„Dieser Rechner ist das Telefon“: Telefonieren mit dem Headset an diesem PC oder Mac, ohne Tischtelefon. Der Rechner bekommt eine eigene Nebenstelle; das kleine Telefonfenster öffnet sich nach der Anmeldung von selbst. Mit Tischtelefon: dieses hier wählen; jede Person kann am Praxisherz-Symbol zwischen Tischtelefon und Rechner umschalten. ' : '')
-                . 'Letzte Anrufer: Das Fenster hinter dem Symbol neben der Uhr zeigt, wer heute angerufen hat, mit Rückruf und Akte. Jede Person an diesem PC sieht das ohne Anmeldung – an PCs mit Publikumsverkehr besser ausschalten.'
+                . 'Letzte Anrufer: Das Fenster hinter dem Symbol neben der Uhr zeigt, wer heute angerufen hat, mit Rückruf und Akte. Jede Person an diesem PC sieht das ohne Anmeldung – an PCs mit Publikumsverkehr besser ausschalten. '
+                . 'Fenster „Anruf“: Es kommt, sobald das Telefon dieses PCs klingelt. Mit „ab Warteschlange“ kommt es schon, wenn ein Anrufer in die Warteschlange kommt, auch wenn das eigene Telefon besetzt oder abgemeldet ist. „Annehmen“ erscheint, sobald es hier klingelt.'
                 . ($mitGeraet ? ' Daten prüfen an: Auf diesem Tablet oder Unterschriftenpad erscheint die Seite „Stimmen Ihre Daten?“ nach einem Klick in der Patientenkarte.' : '')
                 . ($druckerTabelle !== '' ? ' ' : '')) . ($druckerTabelle !== '' ? 'Drucker: „wie für alle“ nimmt den Drucker aus Einrichtung → Drucker → Zuordnung. Steht an einem PC ein eigener Drucker, wählen Sie ihn hier; dann druckt alles, was an diesem PC beginnt, dort.' : '')) . '</div>'
             . ($bereiche || !$mitBereich ? '' : '<p class="muted">Bereiche legen Sie im Reiter <a href="/hilfe/arbeitsplatz?ansicht=bereiche">„Bereiche“</a> an.</p>')
             . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('pc-zuordnen') . ($mitTel ? '<input type="hidden" name="anrufer_da" value="1">' : '') . ($mitGeraet ? '<input type="hidden" name="pruefgeraet_da" value="1">' : '')
-            . (!$mitBereich ? '' : '<div class="tabelle-rollen"><table class="bereich-tabelle pc-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th><th>Letzte Anrufer</th>' : '') . ($mitGeraet ? '<th>Daten prüfen an</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>')
+            . (!$mitBereich ? '' : '<div class="tabelle-rollen"><table class="bereich-tabelle pc-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th><th>Letzte Anrufer</th><th>Fenster „Anruf“</th>' : '') . ($mitGeraet ? '<th>Daten prüfen an</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>')
             . ($druckerTabelle === '' ? '' : ($mitBereich ? '<h3 id="pc-drucker">Drucker je PC</h3>' : '<span id="pc-drucker"></span>')) . $druckerFehler . $druckerTabelle
             . ($pcFehler !== '' && $pcWartet ? '<p class="error" role="alert">' . V::h($pcFehler) . '</p>' : '')
             . '<p><button class="primary">Speichern</button></p></form></section>';
@@ -6060,7 +6063,10 @@ final class Web {
                 }
                 $pcs = array_values(array_filter((array)($r->post['pc'] ?? []), 'is_string'));
                 $pcs = array_values(array_intersect($pcs, array_column($this->ap()->liste(), 'id')));
-                if ($r->field('anrufer_da', 1) === '1') $be->anruferSetzen($pcs, array_values(array_filter((array)($r->post['anrufer'] ?? []), 'is_string')));
+                if ($r->field('anrufer_da', 1) === '1') {
+                    $be->anruferSetzen($pcs, array_values(array_filter((array)($r->post['anrufer'] ?? []), 'is_string')));
+                    $be->abWarteschlangeSetzen($pcs, array_values(array_filter((array)($r->post['warteschlange'] ?? []), 'is_string')));
+                }
                 $be->zuordnen($pcs, array_map('strval', array_filter((array)($r->post['bereich'] ?? []), 'is_string')),
                     array_map('strval', array_filter((array)($r->post['telefon'] ?? []), 'is_string')));
                 $dr = [];

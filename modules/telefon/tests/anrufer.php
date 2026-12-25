@@ -346,6 +346,9 @@ $ring = ['format' => 1, 'art' => 'anruf', 'kennung' => 'a1b2c3d4e5f60718', 'zeit
 file_put_contents("$dir/platz/pc1.json", json_encode($ring));
 check(Anrufer::oeffnenZiel($beide, $code(Anrufer::oeffnen($k, 'pc1', 'a1b2c3d4e5f60718', 0, '', $host)))['ziel'] === '/verwaltung/patienten?id=' . $ridVon('4711') . '&ansicht=uebersicht', 'Anruf klingelt');
 wirft(fn() => Anrufer::oeffnen($k, 'pc3', 'a1b2c3d4e5f60718', 0, '', $host), 'klingelt an einem anderen PC');
+file_put_contents("$dir/platz/pc1.json", json_encode(['kennung' => 'ffffc3d4e5f60718', 'vorher' => 'a1b2c3d4e5f60718', 'zeile' => 'Wartet: Beispiel, Jonas'] + $ring));
+check(Anrufer::oeffnen($k, 'pc1', 'a1b2c3d4e5f60718', 0, '', $host) !== null, 'Zeile kam gerade dazu: der Klick mit der bisherigen Kennung gilt');
+file_put_contents("$dir/platz/pc1.json", json_encode($ring));
 wirft(fn() => Anrufer::oeffnen($k, 'pc1', 'a1b2c3d4e5f60718', 1, '', $host), 'zweiter Name fehlt');
 file_put_contents("$dir/platz/pc1.json", json_encode(['bis' => time() - 1] + $ring));
 wirft(fn() => Anrufer::oeffnen($k, 'pc1', 'a1b2c3d4e5f60718', 0, '', $host), 'Anruf vorbei');

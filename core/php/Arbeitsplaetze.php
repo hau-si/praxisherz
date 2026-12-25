@@ -389,6 +389,7 @@ final class Arbeitsplaetze {
      * Klingelt gerade das Telefon dieses Arbeitsplatzes mit einem bekannten Anrufer? Liefert für den Agent Kennung, Titel und je Patient
      * Anzeigetext und GDT-Satz (leer ohne Patientennummer; nur, wenn das Modul „In Praxisherz öffnen“ kennt: praxisherz = true), sonst null. Bei mehr als drei
      * Patienten geht kein GDT-Satz mit (server = true, je Patient t2med): Der Klick holt ihn über das Modul. An einem Tischtelefon dazu telefon {lage, annehmen}. Liest nur, prüft jedes Feld; was nicht passt, gilt als nicht vorhanden.
+     * zeile = kurzer Satz im Fenster: „Wartet in der Warteschlange“ (noch ohne eigenes Telefon) oder „Wartet: Muster, Eva“ neben dem eigenen Anruf.
      * auskunft = Name der Auskunftsperson, der die Nummer gehört („Anna Beispiel ruft an für“; '' = mehrere), umfang „termine“ steht dann beim Patienten.
      */
     public function anruf(string $platz, ?int $jetzt = null, string $version = ''): ?array {
@@ -408,8 +409,11 @@ final class Arbeitsplaetze {
             $telefon = $neu && is_array($t) && in_array($t['lage'] ?? null, ['klingelt', 'gespraech'], true) ? ['lage' => $t['lage'], 'annehmen' => ($t['annehmen'] ?? false) === true] : null;
             if (!is_array($p) || !array_is_list($p) || count($p) > ($neu ? self::ANRUF_LISTE : self::ANRUF_MAX)) continue;
             // Ohne bekannten Patienten nur, wenn es am Tischtelefon etwas zu klicken gibt (dann auch bei unterdrückter Nummer)
-            if (!preg_match('/^\+?[0-9]{3,20}$/D', $nummer) && !($nummer === '' && !$p && $telefon)) continue;
-            if (!$p && !$telefon) continue;
+            // oder wenn der Anrufer in der Warteschlange wartet (zeile; ältere Agents zeigen ein Fenster ganz ohne Patienten dann nicht an).
+            $z = $d['zeile'] ?? '';
+            $zeile = is_string($z) && mb_check_encoding($z, 'UTF-8') && mb_strlen($z) <= 120 && !preg_match('/[\x00-\x1f\x7f]/', $z) ? trim($z) : '';
+            if (!preg_match('/^\+?[0-9]{3,20}$/D', $nummer) && !($nummer === '' && !$p && ($telefon || $zeile !== ''))) continue;
+            if (!$p && !$telefon && $zeile === '') continue;
             $server = count($p) > self::ANRUF_MAX;
             $ausk = $p && is_string($d['auskunft'] ?? null) && mb_check_encoding($d['auskunft'], 'UTF-8') && mb_strlen($d['auskunft']) <= 60 && !preg_match('/[\x00-\x1f\x7f]/', $d['auskunft']) ? trim($d['auskunft']) : null;
             $liste = [];
@@ -424,7 +428,7 @@ final class Arbeitsplaetze {
             }
             if ($liste === null || ($beste !== null && $beste[0] >= $zeit)) continue;
             $beste = [$zeit, ['kennung' => (string)$d['kennung'], 'titel' => $ausk !== null ? ($ausk !== '' ? $ausk . ' ruft an für' : $nummer . ' ruft an für') : ($nummer !== '' ? 'Anruf von ' . $nummer : 'Anruf – Nummer unterdrückt'), 'patienten' => $liste]
-                + ($oeffnen ? ['praxisherz' => true] : []) + ($server ? ['server' => true] : []) + ($telefon ? ['telefon' => $telefon] : [])];
+                + ($oeffnen ? ['praxisherz' => true] : []) + ($server ? ['server' => true] : []) + ($telefon ? ['telefon' => $telefon] : []) + ($zeile !== '' ? ['zeile' => $zeile] : [])];
         }
         return $beste[1] ?? null;
     }

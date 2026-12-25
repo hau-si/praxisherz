@@ -550,7 +550,7 @@ try {
         if (($_GET['team'] ?? '') === '1' && $darfVorgaenge && ($u = Vorgaenge::uebernehmenMelden($k->benutzer(), tf_basis() . '/?bereich=bearbeitung'))) $zusatz['uebernehmen'] = $u;
         // Telefon ausgefallen: für alle mit Zugang zum Telefon, der Admin mit dem direkten Weg
         $gestoert = [];
-        try { $gestoert = Stoerung::hinweise(Anlage::laden(), Anlage::status(30), $admin, tf_basis()); } catch (Throwable $e) { error_log('telefon stoerung: ' . get_class($e)); }
+        try { $gestoert = Stoerung::hinweise(Anlage::laden(), Anlage::status(30), $admin, tf_basis(), null, $k); } catch (Throwable $e) { error_log('telefon stoerung: ' . get_class($e)); }
         echo json_encode($zusatz + ['hinweise' => [...$gestoert, ...($darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache, $admin) : [])]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
@@ -754,7 +754,7 @@ try {
                 $aktion === 'warteschlange' => $darfSchlange && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'akte-einst', $aktion === 'rueckfragen-speichern' => $darfVorgaenge && $rel === '/rueckfragen',
                 in_array($aktion, ['sprachmenue-texte', 'einfach-speichern', 'akut-speichern', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
-                $aktion === 'ki-speichern', $aktion === 'live-speichern', $aktion === 'ws-abmelden', $aktion === 'rueckrufliste', $aktion === 'rueckruf-anbieten', $aktion === 'kurzverlauf', $aktion === 'pc-favoriten', $aktion === 'anrufakte-speichern' => $admin && $rel === '/einstellungen',
+                $aktion === 'ki-speichern', $aktion === 'live-speichern', $aktion === 'ws-abmelden', $aktion === 'rueckrufliste', $aktion === 'rueckruf-anbieten', $aktion === 'kurzverlauf', $aktion === 'pc-favoriten', $aktion === 'anrufakte-speichern', $aktion === 'ausfall-speichern', $aktion === 'ausfall-probe' => $admin && $rel === '/einstellungen',
                 default => $darfNebenstellen,
             };
             if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.');
@@ -791,7 +791,7 @@ try {
                 'nebenstelle-loeschen' => Anlage::nebenstelleLoeschen($cfg, (string)($_POST['nummer'] ?? '')),
                 'pc-selbst-weg' => PcTelefon::ohneSelbst($k, (string)($_POST['pc'] ?? '')),
                 'passwort-neu' => Anlage::nebenstellePasswortNeu($cfg, (string)($_POST['nummer'] ?? ''), $k),
-                'zugang-zeigen', 'verzeichnis-speichern', 'anrufakte-speichern', 'kanaele-beenden', 'telefon-neu', 'firmware-link', 'firmware-pruefen' => null,
+                'zugang-zeigen', 'verzeichnis-speichern', 'anrufakte-speichern', 'ausfall-speichern', 'ausfall-probe', 'kanaele-beenden', 'telefon-neu', 'firmware-link', 'firmware-pruefen' => null,
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
             };
             if ($aktion === 'akte-einst') {
@@ -1142,6 +1142,12 @@ try {
             } elseif ($aktion === 'anrufakte-speichern') {
                 Verzeichnis::einstellungenSpeichern(['anrufakte' => $_POST['anrufakte'] ?? '']);
                 $meldung = 'Gespeichert.';
+            } elseif ($aktion === 'ausfall-speichern') {
+                Stoerung::einstellungSpeichern($_POST);
+                $meldung = 'Gespeichert.';
+            } elseif ($aktion === 'ausfall-probe') {
+                Stoerung::probe($k);
+                $meldung = 'Die Probe ist unterwegs. Sie kommt in etwa einer Minute an.';
             } elseif ($aktion === 'firmware-loeschen') {
                 Anlage::firmwareLoeschen((string)($_POST['modell'] ?? ''), $k);
                 $meldung = 'Firmware gelöscht. Die Telefone dieses Modells bekommen keine Firmware-Adresse mehr.';

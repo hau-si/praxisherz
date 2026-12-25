@@ -15,9 +15,9 @@
     if (aus) return;
     clearTimeout(eilig);
     eilig = setTimeout(function () {
-      var g = akt, d = { angemeldet: !!(ua && ua.isRegistered()), fehler: fehler, text: meldung,
+      var g = akt, d = { angemeldet: !!(ua && ua.isRegistered()), fehler: fehler, text: meldung, mik: namen('audioinput'), hoer: namen('audiooutput'), fehlt: fehlt(),
         lage: !g ? 'bereit' : g.angenommen ? 'gespraech' : g.richtung === 'ein' ? 'klingelt' : 'waehlt',
-        gespraech: g ? { id: g.id, richtung: g.richtung, nummer: g.nummer, name: g.name, seit: g.start, stumm: (rueck || g).stumm, gehalten: g.haelt, annehmend: g.nimmtAn, rueckfrage: !rueck ? '' : rueck.angenommen ? 'gespraech' : 'waehlt', rueckfrage_name: rueck ? rueck.name || rueck.nummer : '' } : null };
+        gespraech: g ? { id: g.id, richtung: g.richtung, nummer: g.nummer, name: g.name, seit: g.start, stumm: (rueck || g).stumm, gehalten: g.haelt, annehmend: g.nimmtAn, rueckfrage: !rueck ? '' : rueck.angenommen ? 'gespraech' : 'waehlt', getrennt: getrennt, rueckfrage_name: rueck ? rueck.name || rueck.nummer : '' } : null };
       post('stand', d).catch(function () {});
     }, immer ? 0 : 20);
   }
@@ -28,7 +28,7 @@
     try { if (kanal) kanal.close(); } catch (e) { /* schon zu */ }
     klingelnAus();
     [akt, rueck].forEach(function (g) { if (g) try { g.s.terminate(); } catch (e) { /* schon beendet */ } });
-    if (lokal) lokal.getTracks().forEach(function (t) { t.stop(); });
+    lokalAus();
     try { if (ua) ua.stop(); } catch (e) { /* schon aus */ }
     setTimeout(function () { location.replace('about:blank'); }, 700);     // Auflegen und Abmelden gehen noch hinaus
   }
@@ -54,29 +54,99 @@
   function klingelnAn() { if (muster) return; muster = tonfolge(KLINGELN, 0.22); klingel.srcObject = muster.strom; klingel.play().catch(function () {}); }
   function klingelnAus() { if (!muster) return; muster.stop(); muster = null; klingel.pause(); klingel.srcObject = null; }
 
-  // ---- Mikrofon: nur während eines Gesprächs offen; Standardgerät des Systems ----
+  // ---- Geräte (gleiche Regeln wie das Telefonfenster): gewählt nach Namen, leer = Standardgerät des Systems. Die Wahl merkt der Agent. ----
+  var ART = { mik: 'audioinput', hoer: 'audiooutput', kling: 'audiooutput' }, wahl = { mik: '', hoer: '', kling: '' };
+  var liste = [], laufAus = null, getrennt = false, ueberSystem = false;     // laufAus: worüber das Gespräch wirklich läuft
+  function echt(d) { return d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications'; }
+  function laden() { return navigator.mediaDevices.enumerateDevices().then(function (l) { liste = l; }).catch(function () {}); }
+  function namen(art) { return liste.filter(function (d) { return d.kind === art && echt(d) && d.label; }).map(function (d) { return d.label; }).filter(function (n, i, l) { return l.indexOf(n) === i; }); }
+  /** Kennung des gewählten Geräts; '' = keines gewählt (System), null = gewählt, aber nicht angesteckt. */
+  function gefunden(was) {
+    if (!wahl[was]) return '';
+    var d = liste.find(function (x) { return x.kind === ART[was] && echt(x) && x.label === wahl[was]; });
+    return d ? d.deviceId : null;
+  }
+  function fehlt() { return ['mik', 'hoer', 'kling'].filter(function (was) { return gefunden(was) === null; }).map(function (was) { return wahl[was]; }).filter(function (n, i, l) { return l.indexOf(n) === i; }); }
+  function ausgang(el, was) {
+    var id = gefunden(was) || '';
+    return el.sinkId === id ? Promise.resolve() : el.setSinkId(id).catch(function () { return el.setSinkId('').catch(function () {}); });
+  }
+  function ausgaenge() { return Promise.all([ausgang(audio, 'hoer'), ausgang(klingel, 'kling')]); }
+  function laufMerken() {
+    if (ueberSystem || getrennt) return;             // das abgezogene Headset bleibt gemerkt, damit es nach dem Einstecken von selbst wieder gilt
+    var id = gefunden('hoer') || 'default', d = liste.find(function (x) { return x.kind === 'audiooutput' && x.deviceId === id; });
+    laufAus = d ? { id: d.deviceId, gruppe: d.groupId } : null;
+  }
+  function laufDa() {
+    if (!laufAus || (!laufAus.gruppe && laufAus.id === 'default')) return true;
+    return liste.some(function (x) { return x.kind === 'audiooutput' && echt(x) && (x.deviceId === laufAus.id || (laufAus.gruppe && x.groupId === laufAus.gruppe)); });
+  }
+
+  // ---- Mikrofon: nur während eines Gesprächs offen ----
+  function lokalAus() { if (lokal) lokal.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); lokal = null; }
   function mikrofonHolen() {
-    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }).then(function (s) {
-      if (lokal) lokal.getTracks().forEach(function (t) { t.stop(); });
-      lokal = s; fehler = ''; return s;
+    var id = ueberSystem ? '' : gefunden('mik'), mit = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    var holen = function (ton) { return navigator.mediaDevices.getUserMedia({ audio: ton, video: false }); };
+    return (id ? holen(Object.assign({ deviceId: { exact: id } }, mit)).catch(function (e) { if (e.name === 'NotAllowedError' || e.name === 'SecurityError') throw e; return holen(mit); }) : holen(mit)).then(function (s) {
+      lokalAus(); lokal = s; fehler = '';
+      s.getAudioTracks()[0].onended = geaendert;
+      return s;
     }, function (e) {
       fehler = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'mikrofon_gesperrt' : 'mikrofon_fehlt'; melden(); throw e;
     });
   }
   function mikrofonDa() { var t = lokal && lokal.getAudioTracks()[0]; return t && t.readyState === 'live' ? Promise.resolve(lokal) : mikrofonHolen(); }
-  function mikrofonAus() { if (akt || rueck || !lokal) return; lokal.getTracks().forEach(function (t) { t.stop(); }); lokal = null; }
-  navigator.mediaDevices.addEventListener('devicechange', function () {
-    if (!akt || !akt.angenommen) return;
-    // Headset an- oder abgesteckt: Mikrofon im laufenden Gespräch tauschen
-    mikrofonHolen().then(function (s) {
-      [akt, rueck].forEach(function (g) {
-        var pc = g && g.s.connection, sender = pc && pc.getSenders()[0]; if (!sender) return;
-        var neu = s.getAudioTracks()[0].clone(), alt = sender.track; neu.enabled = alt ? alt.enabled : true;
-        sender.replaceTrack(neu).then(function () { if (alt) alt.stop(); });
-      });
-      melden();
+  function mikrofonAus() { if (!akt && !rueck) lokalAus(); }
+  function sender(g) { var pc = g && g.s.connection; return pc && pc.getSenders()[0]; }
+  /** Bis jemand auf „Headset getrennt“ antwortet, hört auch der Anrufer nichts aus dem Raum. */
+  function sprechen() { [akt, rueck].forEach(function (g) { var x = sender(g); if (x && x.track) x.track.enabled = !(getrennt || g.stumm || g.haelt); }); }
+  function still() { if (getrennt) sprechen(); }       // JsSIP schaltet das Mikrofon bei jedem Aushandeln selbst wieder ein
+  /** Mikrofon im laufenden Gespräch tauschen, ohne es zu unterbrechen. */
+  function mikrofonTauschen() {
+    return mikrofonHolen().then(function (s) {
+      return Promise.all([akt, rueck].map(function (g) {
+        var x = sender(g); if (!x) return null;
+        var neu = s.getAudioTracks()[0].clone(), alt = x.track; neu.enabled = !(getrennt || g.stumm || g.haelt);
+        return x.replaceTrack(neu).then(function () { if (alt) alt.stop(); sprechen(); });
+      }));
     }).catch(function () {});
-  });
+  }
+  function hoerbar() { audio.muted = false; sprechen(); hoeren(); }
+  /** Headset an- oder abgesteckt. */
+  function geaendert() {
+    var laeuft = function () { return akt && (akt.angenommen || akt.richtung === 'aus'); };       // auch schon beim Wählen: sonst käme die Antwort laut aus dem Raum
+    if (laeuft() && !ueberSystem) audio.muted = true;       // sofort still: der Browser springt beim Abziehen sonst selbst auf den Lautsprecher
+    return laden().then(function () {
+      if (!laeuft()) { ruhe(); return ausgaenge(); }
+      if (ueberSystem ? gefunden('hoer') === null || !laufDa() : !laufDa()) {
+        if (!ueberSystem) { getrennt = true; sprechen(); return null; }
+        var m = lokal && lokal.getAudioTracks()[0];
+        return m && m.readyState === 'live' ? null : mikrofonTauschen();
+      }
+      getrennt = ueberSystem = false;                        // Gerät ist (wieder) da: von selbst zurück
+      var t = lokal && lokal.getAudioTracks()[0], soll = gefunden('mik'), ist = t && t.getSettings ? t.getSettings().deviceId : '';
+      return Promise.all([ausgaenge(), !t || t.readyState !== 'live' || (soll && ist !== soll) ? mikrofonTauschen() : null]).then(function () { laufMerken(); if (!getrennt) hoerbar(); });
+    }).then(function () { melden(); });
+  }
+  function ruhe() { getrennt = ueberSystem = false; laufAus = null; audio.muted = false; }
+  /** „Über Lautsprecher weiter“ */
+  function weiter() {
+    if (!getrennt) return;
+    ueberSystem = true; getrennt = false;
+    mikrofonTauschen().then(function () { return audio.setSinkId(''); }).catch(function () {}).then(function () { if (!getrennt) hoerbar(); melden(); });
+  }
+  /** Wahl im Fenster des Agents. Einen angesteckten Lautsprecher zu wählen ist auch die Antwort auf „Headset getrennt“. */
+  function waehlen(w) {
+    var alt = wahl, frei = getrennt && w.hoer !== alt.hoer; wahl = w;
+    if (frei && gefunden('hoer') !== null) getrennt = false;
+    ueberSystem = false;
+    ausgaenge().then(function () {
+      laufMerken();
+      var t = lokal && lokal.getAudioTracks()[0];
+      return (akt || rueck) && (w.mik !== alt.mik || !t || t.readyState !== 'live') ? mikrofonTauschen() : null;
+    }).then(function () { if (!getrennt) hoerbar(); melden(); });
+  }
+  navigator.mediaDevices.addEventListener('devicechange', geaendert);
 
   // ---- Telefon ----
   var OPT = { pcConfig: { iceServers: [], bundlePolicy: 'max-bundle' }, rtcOfferConstraints: { offerToReceiveAudio: true, offerToReceiveVideo: false } };
@@ -102,7 +172,7 @@
     ua.on('newRTCSession', function (d) { if (d.originator === 'remote') ankommend(d.session, d.request); });
     ua.start();
   }
-  function auffrischen(mal) { var g = akt; if (!g || !g.angenommen || g.s.isEnded()) return; if (!g.s.renegotiate({ useUpdate: false }) && mal > 0) setTimeout(function () { auffrischen(mal - 1); }, 2000); }
+  function auffrischen(mal) { var g = akt; if (!g || !g.angenommen || g.s.isEnded()) return; if (!g.s.renegotiate({ useUpdate: false }) && mal > 0) setTimeout(function () { auffrischen(mal - 1); }, 2000); still(); }
   function hoeren() {
     var g = rueck || akt, s = g ? g.strom || (g.frei && g.frei.strom) || null : null;
     if (audio.srcObject !== s) audio.srcObject = s;
@@ -115,7 +185,8 @@
     g.s.on('peerconnection', function (d) { spur(d.peerconnection); });
     g.s.on('icecandidate', function (d) { clearTimeout(eis); eis = setTimeout(d.ready, 500); });
     g.s.on('progress', function () { if (g.richtung === 'aus' && !g.strom && !g.frei) { g.frei = tonfolge(FREI, 0.08); hoeren(); } });
-    g.s.on('confirmed', function () { if (g.angenommen) return; g.angenommen = true; g.start = Math.floor(Date.now() / 1000); freiAus(g); melden(); });
+    g.s.on('confirmed', function () { if (g.angenommen) return; g.angenommen = true; g.start = Math.floor(Date.now() / 1000); freiAus(g); laufMerken(); still(); melden(); });
+    g.s.on('unhold', still); g.s.on('unmuted', still);
     g.s.on('ended', function (d) { ende(g, d); }); g.s.on('failed', function (d) { ende(g, d); });
   }
   function grund(g, d) {
@@ -131,6 +202,7 @@
       if (rueck) { akt = rueck; rueck = null; }      // Anrufer hat aufgelegt, während angekündigt wurde
       if (grund(g, d)) sagen(grund(g, d));
     }
+    if (!akt) ruhe();
     hoeren(); mikrofonAus(); melden();
   }
   function halten(g) { return new Promise(function (ok) { if (g.haelt || g.s.isEnded()) { ok(); return; } g.haelt = true; g.s.once('ended', ok); if (!g.s.hold({ useUpdate: false }, ok)) { g.haelt = false; ok(); } }); }
@@ -157,7 +229,7 @@
     mikrofonDa().then(function () {
       waehlt = false;
       if (akt || aus) return;
-      akt = neu(ua.call(sip(nr), Object.assign({ mediaStream: strom() }, OPT)), 'aus', nr, name); binden(akt); hoeren(); melden();
+      akt = neu(ua.call(sip(nr), Object.assign({ mediaStream: strom() }, OPT)), 'aus', nr, name); binden(akt); laufMerken(); hoeren(); melden();
     }).catch(function () { waehlt = false; melden(); });
   }
   function uebergeben(nr, ersetzt) {
@@ -169,9 +241,11 @@
   }
   /** Befehl des Agents. Jeder nennt das Gespräch, das er meint: Ein später Klick trifft nie ein anderes. */
   function tun(b) {
+    if (b.was === 'geraete') { waehlen(b.wahl); return; }
     if (b.was === 'ende') { schluss(); return; }
     if (b.was === 'waehlen') { rufen(b.nummer, b.name || ''); return; }
     var g = akt; if (!g || b.gespraech !== g.id) return;
+    if (b.was === 'weiter') { weiter(); return; }
     if (b.was === 'annehmen') { if (!g.angenommen && g.richtung === 'ein') annehmen(g); }
     else if (b.was === 'ablehnen') { if (!g.angenommen) { klingelnAus(); g.s.terminate({ status_code: 486 }); } }
     else if (b.was === 'auflegen') { (rueck || g).s.terminate(); }
@@ -187,6 +261,7 @@
       else if (b.wie === 'fertig' && rueck && rueck.angenommen) uebergeben(rueck.nummer, rueck);
       else if (b.wie === 'zurueck' && rueck) rueck.s.terminate();
     }
+    still();
     melden();
   }
 
@@ -195,7 +270,10 @@
   kanal.onerror = schluss;                 // nie von selbst neu verbinden: unter der alten Adresse könnte ein anderes Programm antworten
   window.addEventListener('pagehide', schluss);
   setInterval(function () { melden(true); }, 5000);
-  post('zugang').then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('zugang')); }).then(anmelden).catch(schluss);
-  // Mikrofon einmal kurz öffnen: fehlt es oder ist es gesperrt, steht das gleich im Fenster und nicht erst beim ersten Anruf
-  mikrofonHolen().then(function () { mikrofonAus(); melden(); }).catch(function () {});
+  post('zugang').then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('zugang')); }).then(function (z) {
+    wahl = z.geraete || wahl;
+    // Mikrofon einmal kurz öffnen: fehlt es oder ist es gesperrt, steht das gleich im Fenster und nicht erst beim ersten Anruf. Erst danach nennt der Browser die Geräte.
+    mikrofonHolen().then(laden, laden).then(function () { mikrofonAus(); return ausgaenge(); }).then(function () { melden(); }).catch(function () {});
+    anmelden(z);
+  }).catch(schluss);
 })();

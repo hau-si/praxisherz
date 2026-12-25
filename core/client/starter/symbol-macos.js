@@ -314,6 +314,7 @@ function tonDauer(g) {
 
 // Zeile unter dem Namen (gleich in symbol-linux.py).
 function tonSatz(g, lage) {
+  if (g.getrennt) return 'Headset getrennt – der Ton ist aus';
   if (g.rueckfrage) return (g.rueckfrage === 'gespraech' ? 'Rückfrage mit ' : 'Rückfrage: ruft ') + (g.rueckfrage_name || '');
   if (lage === 'gespraech') return (g.gehalten ? 'Gehalten · ' : g.stumm ? 'Stumm · ' : '') + tonDauer(g);
   return g.annehmend ? 'Wird verbunden …' : lage === 'klingelt' ? 'klingelt an diesem Mac' : 'Wählt …';
@@ -323,13 +324,14 @@ function tonSatz(g, lage) {
 function tonAnruf(a) {
   var s = ton.stand, g = s.gespraech, alt = anruf.daten;
   if (g) {
-    var da = a && g.richtung !== 'aus' ? a : { patienten: [], t2med: [], server: false, praxisherz: false };
+    var wartet = a && a.zeile && !a.telefon;   // dieser Anrufer steht in der Warteschlange, das Gespräch ist ein anderes
+    var da = a && !wartet && g.richtung !== 'aus' ? a : { patienten: [], t2med: [], server: false, praxisherz: false };
     return { kennung: 'ton-' + g.id, titel: g.name || g.nummer || 'Unbekannte Nummer', patienten: da.patienten, t2med: da.t2med, server: da.server, praxisherz: da.praxisherz,
-      telefon: null, ton: g, lage: s.lage, anruf: a ? a.kennung : '' };
+      telefon: null, ton: g, lage: s.lage, anruf: a && !wartet ? a.kennung : '', zeile: a ? anrufWartet(a) : '' };
   }
   if (alt && alt.ton !== undefined) {   // Gespräch zu Ende: „Besetzt“ und Ähnliches bleibt kurz stehen
-    if (a) anruf.weg = a.kennung;
-    if (s.text) return { kennung: alt.kennung, titel: alt.titel, patienten: [], t2med: [], server: false, praxisherz: false, telefon: null, ton: null, ende: s.text };
+    if (a && (a.telefon || !a.zeile)) anruf.weg = a.kennung;
+    if (s.text) return { kennung: alt.kennung, titel: alt.titel, patienten: [], t2med: [], server: false, praxisherz: false, telefon: null, ton: null, ende: s.text, zeile: '' };
   }
   return a;
 }
@@ -359,13 +361,21 @@ function tonKlappen(teil) {
 }
 
 // Klick auf „Tischtelefon“ oder „dieser Mac“; gilt ab dem nächsten Anruf.
-function tonGeraet(was) {
-  telFragen(['ton', 'geraet', was], '', function (r, runde) {
+function tonGeraet(was) { tonAuftrag(['ton', 'geraet', was], ''); }
+
+function tonAuftrag(args, eingabe) {
+  telFragen(args, eingabe, function (r, runde) {
     var text = r.ok ? '' : (r.text || 'Das hat nicht geklappt.');
     if (runde !== tel.runde || !tel.fenster) { if (text) hinweis('Praxisherz', text); return; }
     tel.meldung = text; tel.meldungBis = Date.now() + 40000;
     telZeichnen();
   });
+}
+
+// Zeile neben einem anderen Gespräch an diesem Rechner. Gleich WartetZeile in anruf.go.
+function anrufWartet(a) {
+  if (a.telefon || !a.zeile) return a.zeile;
+  return 'Wartet: ' + (a.patienten.length === 1 ? a.patienten[0].split(' · geb. ')[0] : a.titel.replace(/^Anruf (von|–) /, ''));
 }
 
 function anrufNorm(t) {
@@ -395,9 +405,10 @@ function anrufPruefen(roh) {
   try {
     var d = JSON.parse(roh || '{}'), t = d && d.telefon;
     t = t && (t.lage === 'klingelt' || t.lage === 'gespraech') ? { lage: t.lage, annehmen: t.annehmen === true } : null;
-    if (!d || !/^[0-9a-f]{16}$/.test(d.kennung || '') || !Array.isArray(d.patienten) || (d.patienten.length < 1 && !t) || d.patienten.length > ANRUF_MAX) return null;
+    var zeile = d && typeof d.zeile === 'string' ? d.zeile.slice(0, 120) : '';
+    if (!d || !/^[0-9a-f]{16}$/.test(d.kennung || '') || !Array.isArray(d.patienten) || (d.patienten.length < 1 && !t && !zeile) || d.patienten.length > ANRUF_MAX) return null;
     for (var i = 0; i < d.patienten.length; i++) if (typeof d.patienten[i] !== 'string' || !d.patienten[i] || d.patienten[i].length > 120) return null;
-    return { kennung: d.kennung, titel: String(d.titel || 'Anruf').slice(0, 120), patienten: d.patienten, server: d.server === true, telefon: t,
+    return { kennung: d.kennung, titel: String(d.titel || 'Anruf').slice(0, 120), patienten: d.patienten, server: d.server === true, telefon: t, zeile: zeile,
       t2med: d.patienten.map(function (p, i) { return !Array.isArray(d.t2med) || i >= d.t2med.length || d.t2med[i] === true; }), praxisherz: d.praxisherz === true };
   } catch (e) { return null; }
 }
@@ -536,11 +547,13 @@ function anrufZeichnen() {
   if (!a.ton) rund(B - R - 24, y - 2, 24, 'Schließen', 'zu', '', anrufWeg);   // laufendes Gespräch: erst auflegen
   y += 24;
   anruf.satz = null;
+  if (a.zeile) { text(R, y - 2, B - 2 * R, a.zeile, 'klein'); y += 20; }
   if (a.ton === null) { text(R, y - 2, B - 2 * R, a.ende, 'klein'); y += 20; }
   if (a.ton) {
     var g = a.ton, ruhig = a.lage === 'gespraech' && !g.rueckfrage, an = function (ja) { return ja ? 'an' : ''; };
     anruf.satz = text(R, y - 2, B - 2 * R, tonSatz(g, a.lage), 'klein');
     y += 24;
+    if (g.getrennt) { knopf(B - 2 * R, 'Über Lautsprecher weiter', function () { tonTun('weiter'); }); y += 34; x = R; }   // nie von selbst laut
     if (a.lage === 'klingelt') {
       if (!g.annehmend) { reihe('Annehmen', 'hoerer', 'gruen', function () { tonTun('annehmen'); }); reihe('Ablehnen', 'auflegen', 'rot', function () { tonTun('ablehnen'); }); y += 46; }
     } else if (g.rueckfrage) {   // seltene Schritte der Rückfrage: mit Worten, untereinander
@@ -670,7 +683,7 @@ function anrufTick() {
     var a = tonAnruf(anrufLesen());
     if (!a) { anruf.weg = ''; if (anruf.fenster) anrufSchliessen(); return; }
     if (a.kennung === anruf.weg) { if (anruf.fenster) anrufSchliessen(); return; }
-    var bild = JSON.stringify([a.kennung, a.telefon, a.ton, a.lage, a.ende, a.ton === undefined ? 0 : a.patienten]);
+    var bild = JSON.stringify([a.kennung, a.telefon, a.ton, a.lage, a.ende, a.zeile, a.ton === undefined ? 0 : a.patienten]);
     if (a.kennung !== anruf.kennung) { anrufSchliessen(); anrufOeffnen(a); anruf.bild = bild; }
     else if (bild !== anruf.bild) { anruf.daten = a; anruf.bild = bild; anruf.meldung = ''; anrufZeichnen(); }   // angenommen: andere Knöpfe
     else if (anruf.satz && a.ton) anruf.satz.stringValue = $(tonSatz(a.ton, a.lage));
@@ -1226,7 +1239,7 @@ function telZeichnen() {
       }
     } else if (!tel.stand || tel.stand.an) {
       if (!liste.length) { flaeche(y, 1, 0xe5ebe8); text(R, y + 7, B - 2 * R, 16, tel.stand ? 'Heute hat noch niemand angerufen.' : 'Lädt …', 12, false, 0x5c6e69); y += 30; }
-      var unten = 28 + 44 + (tel.details ? 24 * (ansicht.Zeilen || []).length + 62 : 0);   // Klappzeile, Fuß, Details
+      var unten = 28 + 44 + (tel.details ? 24 * (ansicht.Zeilen || []).length + 62 + (ton.stand.geraete ? 84 : 0) : 0);   // Klappzeile, Fuß, Details
       teil = telAusschnitt(liste, tel.alle && !tel.details ? 10 : 3, tel.ab, tel.namen, tel.platz - y - unten);
       liste.slice(teil.ab, teil.bis).forEach(function (a) {
         var patienten = a.patienten || [], selbst = telSelbst(a), auf = tel.namen === a.id, breit = B - R - 16 - 31;
@@ -1273,13 +1286,13 @@ function telZeichnen() {
   // Womit wird telefoniert? Tischtelefon | dieser Mac (Telefon im Agent); das aktive ist grün
   var rechner = ton.stand.aktiv === 'rechner', geraete = [];
   if (ton.stand.moeglich) {
-    geraete.push(['rechner', rechner ? 'Dieser Mac ist das Telefon' + (ton.stand.name ? ' (' + ton.stand.name + ')' : '') : 'An diesem Mac telefonieren', 'headphones', '🎧', rechner]);
+    geraete.push(['rechner', rechner ? (ton.stand.geraete ? 'Headset wählen' : 'Dieser Mac ist das Telefon') + (ton.stand.name ? ' (' + ton.stand.name + ')' : '') : 'An diesem Mac telefonieren', 'headphones', '🎧', rechner]);
     if (ton.stand.tisch || rechner) geraete.push(['tisch', ton.stand.tisch ? 'Tischtelefon ' + ton.stand.tisch : 'An diesem Mac nicht mehr telefonieren', 'phone.fill', '☎', !rechner]);
   }
   geraete.forEach(function (d, i) {
     var gx = B - R - (geht ? 46 : 0) - 24 - i * 26;
     if (d[4]) flaeche(y + (hoch - 22) / 2, 22, 0xdcebe5, gx, 24);
-    leise(knopf(gx, y + (hoch - 22) / 2, 24, 22, d[1], d[2], function () { tonGeraet(d[0]); }, d[4] ? 0x12695d : 0x8a9b96, d[3]));
+    leise(knopf(gx, y + (hoch - 22) / 2, 24, 22, d[1], d[2], function () { if (d[0] === 'rechner' && rechner && ton.stand.geraete) { tel.details = !tel.details; telZeichnen(); } else tonGeraet(d[0]); }, d[4] ? 0x12695d : 0x8a9b96, d[3]));
   });
   var fuss = text(R, y + 7, B - 2 * R - (geht ? 46 : 0) - 26 * geraete.length, hoch - 12, tel.meldung || (tel.schaltet ? 'Wird umgeschaltet …' : '') || (ton.stand.grund || '') || (tel.stand && tel.stand.fuss) || ansicht.Unter || '', 12, false, 0x5c6e69);
   if (hoch > 30) { fuss.lineBreakMode = 0; fuss.maximumNumberOfLines = zeilen; }
@@ -1301,6 +1314,21 @@ function telZeichnen() {
     } else knopf(B - R - 44, y + 3, 48, 24, an ? 'an' : 'aus', '', telSchlange).toolTip = $(titel);
   }
   y += hoch;
+  // Mikrofon, Lautsprecher, Klingeln für das Telefon im Agent; leer = Standardgerät des Systems. Gleich tonArten in fenster.go.
+  if (tel.details && ton.stand.geraete) [['mik', 'Mikrofon'], ['hoer', 'Lautsprecher'], ['kling', 'Klingeln']].forEach(function (d) {
+    var g = ton.stand.geraete, wahl = g.wahl[d[0]] || '', liste = [''].concat(g[d[0] === 'mik' ? 'mik' : 'hoer'] || []);
+    if (liste.indexOf(wahl) < 0) liste.push(wahl);   // gewählt, aber gerade nicht angesteckt
+    text(R, y + 4, 86, 16, d[1], 12, false, 0x1d3b36);
+    var p = $.NSPopUpButton.alloc.initWithFramePullsDown($.NSMakeRect(R + 88, y, B - 2 * R - 88, 24), false);
+    liste.forEach(function (n) { p.menu.addItemWithTitleActionKeyEquivalent($(n || 'wie im System'), null, $('')); });
+    p.selectItemAtIndex(liste.indexOf(wahl));
+    p.toolTip = $(wahl || 'wie im System');
+    try { p.setAccessibilityLabel($(d[1])); } catch (e) {}
+    p.target = ziel; p.action = 'telKlick:'; p.tag = tel.aktionen.length;
+    tel.aktionen.push(function () { tonAuftrag(['ton', 'tun'], JSON.stringify({ was: 'geraete', wie: d[0], name: liste[Number(p.indexOfSelectedItem)] || '' })); });
+    inhalt.addSubview(p);
+    y += 28;
+  });
   if (tel.details || !mitFeld) {
     (ansicht.Zeilen || []).forEach(function (z) {
       text(R, y, 14, 16, '●', 12, false, PUNKTE[z.Farbe] || 0x9aa5a2);
