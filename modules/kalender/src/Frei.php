@@ -31,6 +31,8 @@ final class Frei {
         if (!$art || !(int)$art['aktiv']) return ['zu' => 'Terminart ausgeschaltet'] + $o;
         $o['plan'] = Zeitplan::fuer($kennung, $tag, $paket);
         $fenster = Zeitplan::vonPlan($o['plan']['plan'], $kennung, Zeit::wochentag($tag));
+        // Andere Zeiten ganz ohne Zeit heißen „keine Termine“: Dann gibt es auch keine von anderen
+        if (!$fenster && $o['plan']['regel'] !== 'normal' && !array_filter(Zeitplan::zeiten($o['plan']['plan']))) return $o;
         $fenster = [...$fenster, ...Abgeben::fenster($kennung, $tag, $paket, $fenster)];
         if (!$fenster) return $o;
         $o['bleibt'] = $bleibt = Besetzung::bleibt($art, $tag, $o['plan']['regel']);

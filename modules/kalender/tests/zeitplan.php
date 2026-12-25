@@ -53,6 +53,11 @@ $um('2027-02-24', '18:00'); Kalendertage::merken($paket);
 check($s(Kalendertage::nachUrlaub('2027-02-24', 1, $paket)) === '02-22..02-28', 'auch mitten in der Woche danach');
 $um('2027-04-25'); Kalendertage::merken($paket);
 check(Speicher::zahl('SELECT COUNT(*) FROM praxisurlaube') === 0, 'nach 60 Tagen vergessen');
+// Nach dem Urlaub noch zwei Tage geschlossen: Am ersten Praxistag stehen auch sie nicht mehr im Paket. Die Woche danach beginnt trotzdem erst jetzt, und bestätigt bleibt bestätigt
+$um('2027-05-20'); $lang = [$urlaub('2027-05-31', '2027-06-04'), ['art' => 'fortbildung'] + $urlaub('2027-06-07', '2027-06-08', 'f1')];
+check($s(Kalendertage::naechstes('nach_urlaub', 1, $basis($lang))) === '06-09..06-15', 'geplant');
+foreach (['2027-06-04', '2027-06-06', '2027-06-08', '2027-06-09', '2027-06-10'] as $t) { $um($t); Kalendertage::merken($paket = $basis(array_values(array_filter($lang, static fn(array $e): bool => $e['bis'] >= $t)))); check($s(Kalendertage::naechstes('nach_urlaub', 1, $paket)) === '06-09..06-15', "am $t: " . $s(Kalendertage::naechstes('nach_urlaub', 1, $paket))); }
+Speicher::tun('DELETE FROM praxisurlaube');
 $um('2027-01-12');
 Kalendertage::merken($basis([$urlaub('2027-02-08', '2027-02-19')])); Kalendertage::merken($basis());
 check(Speicher::zahl('SELECT COUNT(*) FROM praxisurlaube') === 0, 'gelöscht, bevor er beginnt');
@@ -133,6 +138,9 @@ Terminarten::zeitenSpeichern($k, 'akut', $woche('9-12')); Zeitplaene::aufraeumen
 check($zeiten('2027-02-02') === '09:00–12:00' && $zeiten('2027-01-29') === '10:00–11:00' && Speicher::zahl("SELECT COUNT(*) FROM zeitplaene WHERE regel = 'normal'") === 4, '„Jede Woche“ ändern trifft den geltenden Stand');
 $um('2027-02-20'); Zeitplaene::aufraeumen($k);
 check(Speicher::zahl("SELECT COUNT(*) FROM zeitplaene WHERE regel = 'normal'") === 3 && $zeiten('2027-03-02') === '10:00–11:00', 'abgelöster Stand nach der Löschfrist weg');
+$um('2027-03-05'); $spaet = $neu('2027-03-09', '10:30');
+check((Zeitplaene::probe('akut', 'normal', ['zeit' => $woche('14-15')], $paket)['zeilen'][0] ?? '') === '1 vergebener Termin liegt dann außerhalb und bleibt: Di 09.03., 10:30.', 'auch wenn der geltende und der abgelöste Stand beide ein Datum haben');
+Termine::absagen($k, $spaet, 'x');
 $um('2027-01-12');
 foreach (Speicher::zeilen("SELECT id FROM zeitplaene WHERE regel = 'normal' AND ab > '2027-01-12'") as $z) Zeitplaene::loeschen($k, (int)$z['id']);
 Speicher::tun("INSERT OR IGNORE INTO zeitplaene(terminart, regel) VALUES('akut', 'normal')");
@@ -179,6 +187,19 @@ Zeitplaene::tagSetzen($k, '2027-03-31', ['akut' => '8-9, 16-17'], 'x');
 check(array_column(T2medSperre::offen($paket), 'satz') === ['Akuttermin, Mi 31. März, 16:00–17:00'], 'einzelner Tag sofort und nur, was fehlt: ' . T2medSperre::hinweis($paket));
 Zeitplaene::tagWieImmer($k, '2027-03-31');
 check(T2medSperre::offen($paket) === [] && Speicher::zahl('SELECT COUNT(*) FROM t2med_gesperrt WHERE plan NOT IN (SELECT id FROM zeitplaene)') === 0, 'mit der Zeile fällt die Bestätigung weg');
+// Zwei Urlaube nah beieinander, „nach dem Urlaub“ drei Wochen lang: Jeder Tag gehört zu genau einem Mal, und nach dem Klick ist nichts mehr offen
+$bestaetigt = static function () use (&$paket): array { $o = T2medSperre::offen($paket); T2medSperre::bestaetigenPosten(array_map(static fn(array $p): string => $p['kennung'] . ':' . $p['pruef'], $o), 'Carla', $paket); return array_column($o, 'wann'); };
+$zwei = Zeitplaene::speichern($k, 'akut', 'nach_urlaub', ['wochen' => 3, 'zeit' => $woche('8-9, 10-11')], 'x');
+$paket = $basis([$urlaub('2027-01-18', '2027-01-22'), $urlaub('2027-02-01', '2027-02-05', 'u2')]);
+check(($o = $bestaetigt()) === ['Mo 25. bis Fr 29. Januar'] && T2medSperre::offen($paket) === [], 'nur die Tage bis zum nächsten Urlaub: ' . json_encode($o));
+$um('2027-01-20'); check(($o = $bestaetigt()) === ['Mo 8. bis Fr 26. Februar'] && T2medSperre::offen($paket) === [] && T2medSperre::gilt('akut', '2027-02-08', 480, 485, $paket), 'der zweite Urlaub: ' . json_encode($o) . T2medSperre::hinweis($paket));
+// Gezeigt war nur 8–9 Uhr; 10–11 Uhr ist nur gesperrt, solange die gewöhnliche Woche es ist
+Terminarten::zeitenSpeichern($k, 'akut', $woche('14-15'));
+check(count(T2medSperre::offen($paket)) === 3, 'die geänderte Woche und, was sie nicht mehr deckt, stehen gleich zusammen da: ' . T2medSperre::hinweis($paket)); T2medSperre::bestaetigen('akut', 'Carla', []);
+check(!T2medSperre::gilt('akut', '2027-02-08', 600, 605, $paket) && T2medSperre::gilt('akut', '2027-02-08', 480, 485, $paket) && str_contains(T2medSperre::hinweis($paket), 'Fr 26. Februar: Mo Di Do Fr 10:00–11:00, Mi 08:00–09:00.'), 'was die neue Woche nicht mehr deckt, wird gefragt: ' . T2medSperre::hinweis($paket));
+$bestaetigt(); check(T2medSperre::offen($paket) === [] && T2medSperre::gilt('akut', '2027-02-08', 480, 485, $paket) && T2medSperre::gilt('akut', '2027-02-08', 600, 605, $paket), 'beides bestätigt');
+Zeitplaene::loeschen($k, $zwei); Terminarten::zeitenSpeichern($k, 'akut', WOCHE); T2medSperre::bestaetigen('akut', 'Carla', []);
+$um('2027-01-12'); $paket = $basis([$urlaub('2027-02-08', '2027-02-19')]);
 
 // ==== 8. Pausen: Der Takt folgt von selbst ================================================================================
 $ch = Terminarten::speichern($k, '', ['name' => 'Check-up', 'dauer' => '25']);

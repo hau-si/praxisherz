@@ -92,7 +92,7 @@ final class PersonenAnsicht extends Ansicht {
             if ($r['person']) { $personen .= $chip('personen', $b['personen']); $n++; } else $dazu .= $chip('dazu', $b['dazu']);
         }
         $o = '<div class="vg-chips kal-wer-wahl" role="group" aria-label="Einer davon"><span class="muted">Einer davon:</span>' . $personen . '</div>'
-            . ($dazu !== '' ? '<div class="vg-chips kal-wer-wahl" role="group" aria-label="Dazu frei"><span class="muted">Dazu frei:</span>' . $dazu . '</div>' : '')
+            . ($dazu !== '' ? '<div class="vg-chips kal-wer-wahl" role="group" aria-label="Dazu muss frei sein"><span class="muted">Dazu muss frei sein:</span>' . $dazu . '</div>' : '')
             . ($n > 1 ? '<label class="check"><input type="checkbox" name="je_person" value="1"' . (Zeitplan::jePerson($art) ? ' checked' : '') . '> Jede Person hat eigene Zeiten</label><p class="muted">Gilt ab zwei gewählten Personen. Ohne Haken gelten für alle dieselben Zeiten.</p>' : '')
             . '<div class="kal-probe" data-kal-probetext="bedarf" aria-live="polite">' . self::brauchtSatz($a, $b['personen'], $b['dazu']) . '</div>';
         return self::form('art-bedarf', ['art' => $art, 'mehr' => 'braucht'], $o . '<div class="row-buttons"><button class="secondary">Speichern</button><a href="' . self::a('/einstellungen?person=neu') . '#person">Person oder Gerät hinzufügen</a></div>', 'kal-einst kal-schmal', ZeitenAnsicht::probeAttr());

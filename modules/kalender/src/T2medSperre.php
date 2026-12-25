@@ -5,7 +5,7 @@ namespace PraxisherzKalender;
 /**
  * „In T2med gesperrt“: Praxisherz und T2med wissen nichts voneinander, deshalb bestätigt das Team, dass dieselben Zeiten dort gesperrt sind. Einzige Stelle, die diese
  * Bestätigungen liest und schreibt (Tabelle t2med_gesperrt): je Zeile der Terminzeiten und je Eintreten (ab = erster Tag; '' = jede Woche). Eine Zeit gilt als bestätigt, wenn sie ganz in
- * einer bestätigten Zeit derselben Zeile liegt oder in der bestätigten gewöhnlichen Woche: Was dort jede Woche gesperrt ist, ist es auch in der Urlaubswoche.
+ * einer bestätigten Zeit derselben Zeile liegt oder in der bestätigten gewöhnlichen Woche, solange sie dort steht: Was jede Woche gesperrt ist, ist es auch in der Urlaubswoche.
  * $paket = Oeffnung::paket(); ohne es sind Urlaub und Schließungen nicht bekannt.
  */
 final class T2medSperre {
@@ -26,7 +26,11 @@ final class T2medSperre {
         $t = array_keys(Zeit::TAGE)[Zeit::wochentag($tag) - 1];
         $p = Zeitplan::fuer($art, $tag, $paket);
         $o = self::zeiten(Zeitplan::normal($art, $tag), '')[$t] ?? [];
-        return $p['regel'] === 'normal' ? $o : [...$o, ...(self::zeiten($p['plan'], $p['von'])[$t] ?? [])];
+        if ($p['regel'] === 'normal') return $o;
+        // Aus der gewöhnlichen Woche nur, was dort noch steht: Wer sie ändert, verschiebt auch die Sperre in T2med
+        $woche = Zeitplan::woche($art, $tag)[$t]; $noch = [];
+        foreach ($o as [$von, $bis]) foreach ($woche as [$x, $y]) if (max($von, $x) < min($bis, $y)) $noch[] = [max($von, $x), min($bis, $y)];
+        return [...$noch, ...(self::zeiten($p['plan'], $p['von'])[$t] ?? [])];
     }
 
     /** Hat jemand bestätigt, dass diese Zeit in T2med gesperrt ist? Erst danach geht sie online. $von, $bis = Minuten */
@@ -45,7 +49,10 @@ final class T2medSperre {
      * sie buchbar sind). Fallen Zeiten weg, ist nichts zu tun: Eine zu lange Sperre in T2med schadet nicht. kennung und pruef gehören in das Formular (bestaetigenPosten).
      * @return list<array{art:string, name:string, zeiten:string, wann:string, was:string, satz:string, kennung:string, pruef:string}> zeiten = nur die offenen; wann = „Mo 22. bis Fr 26. Februar“, '' = jede Woche; was = beides zusammen; satz = mit dem Namen
      */
-    public static function offen(array $paket = [], string $nur = ''): array {
+    public static function offen(array $paket = [], string $nur = ''): array { return array_map(static fn(array $p): array => array_diff_key($p, ['offen' => 1]), self::alle($paket, $nur)); }
+
+    /** offen() mit den offenen Zeiten selbst (Feld offen) */
+    private static function alle(array $paket, string $nur = ''): array {
         $o = [];
         foreach (Terminarten::liste() as $a) if ($nur === '' || $a['kennung'] === $nur) foreach (self::posten($a, $paket) as $p) $o[] = $p;
         return $o;
@@ -67,13 +74,13 @@ final class T2medSperre {
                 continue;
             }
             foreach ($regel === 'tag' ? ($ab >= $heute ? [['von' => $ab, 'bis' => $ab]] : []) : Kalendertage::alle($regel, (int)$p['wochen'], $paket, $bis) as $s) {
-                // Nur Tage, an denen diese Zeile wirklich gilt und die Praxis offen ist
+                // Nur Tage, an denen diese Zeile bei diesem Eintreten wirklich gilt (nach dem nächsten Urlaub ist es ein neues) und die Praxis offen ist
                 $offen = array_fill_keys(array_keys(Zeit::TAGE), []); $tage = [];
                 for ($tag = max($s['von'], $heute); $tag <= $s['bis']; $tag = Zeit::plus($tag, 1)) {
                     $t = array_keys(Zeit::TAGE)[Zeit::wochentag($tag) - 1];
-                    if (!$zeiten[$t] || Zeitplan::fuer($art, $tag, $paket)['plan'] !== $id || Oeffnung::tag($paket, $tag)['zu'] !== '') continue;
+                    if (!$zeiten[$t] || ($g = Zeitplan::fuer($art, $tag, $paket))['plan'] !== $id || $g['von'] !== $s['von'] || Oeffnung::tag($paket, $tag)['zu'] !== '') continue;
                     $weg = array_values(array_filter($zeiten[$t], static fn(array $z): bool => !self::gilt($art, $tag, $z[0], $z[1], $paket)));
-                    if ($weg) { $offen[$t] = $weg; $tage[] = $tag; }
+                    if ($weg) { $offen[$t] = [...$offen[$t], ...array_values(array_filter($weg, static fn(array $z): bool => !in_array($z, $offen[$t], true)))]; sort($offen[$t]); $tage[] = $tag; }
                 }
                 if ($tage) $o[] = self::einPosten($a, $id, $s['von'], $zeiten, $offen, Kalendertage::spanne($tage[0], end($tage)), $regel === 'tag' ? '' : ' ' . lcfirst(Zeitplan::WIEDER[$regel]), $tage);
             }
@@ -93,7 +100,7 @@ final class T2medSperre {
         // Gelten an allen genannten Tagen dieselben Zeiten, genügt die Uhrzeit
         $verschieden = array_unique(array_map(Zeit::zeitraeumeText(...), array_filter($offen)));
         $was = $wann === '' ? $text : ($tage && count($verschieden) === 1 ? $wann . ', ' . end($verschieden) : $wann . ': ' . $text);
-        return ['art' => (string)$a['kennung'], 'name' => (string)$a['name'], 'zeiten' => $text, 'wann' => $wann, 'was' => $was, 'satz' => $a['name'] . $wozu . ', ' . $was, 'kennung' => $plan . '.' . $ab, 'pruef' => substr(hash('sha256', $plan . '|' . $ab . '|' . json_encode($zeiten)), 0, 16)];
+        return ['art' => (string)$a['kennung'], 'name' => (string)$a['name'], 'zeiten' => $text, 'wann' => $wann, 'was' => $was, 'satz' => $a['name'] . $wozu . ', ' . $was, 'kennung' => $plan . '.' . $ab, 'pruef' => substr(hash('sha256', $plan . '|' . $ab . '|' . json_encode([$zeiten, $offen])), 0, 16), 'offen' => $offen];
     }
 
     /** offen() als ein Satz für Seitenleiste und Startseite; '' = nichts offen */
@@ -107,15 +114,18 @@ final class T2medSperre {
 
     // ---- Bestätigen -----------------------------------------------------------------------------------------------------
 
-    private static function merken(int $plan, string $ab, string $wer): void {
-        Speicher::tun('INSERT OR REPLACE INTO t2med_gesperrt(plan, ab, zeiten, name, zeit) VALUES(?, ?, ?, ?, ?)', [$plan, $ab, (string)json_encode((object)array_filter(Zeitplan::zeiten($plan))), mb_substr($wer, 0, 120), Zeit::jetzt()]);
+    /** Bestätigt ist nur, was gezeigt wurde ($offen; null = die ganze Zeile), dazu was für dieses Eintreten schon bestätigt war und noch gilt. Was nur wegen der gewöhnlichen Woche gesperrt ist, hängt weiter an ihr. */
+    private static function merken(int $plan, string $ab, string $wer, ?array $offen = null): void {
+        $zeiten = Zeitplan::zeiten($plan); $da = self::zeiten($plan, $ab) ?? [];
+        if ($offen !== null) foreach ($zeiten as $t => $z) $zeiten[$t] = array_values(array_filter($z, static fn(array $x): bool => in_array($x, $offen[$t] ?? [], true) || self::in($da[$t] ?? [], $x[0], $x[1])));
+        Speicher::tun('INSERT OR REPLACE INTO t2med_gesperrt(plan, ab, zeiten, name, zeit) VALUES(?, ?, ?, ?, ?)', [$plan, $ab, (string)json_encode((object)array_filter($zeiten)), mb_substr($wer, 0, 120), Zeit::jetzt()]);
     }
 
     /** Alles Offene bestätigen; mit $art nur diese Terminart, auch ihre gewöhnliche Woche noch einmal (Haken unter „Online buchen“). */
     public static function bestaetigen(string $art = '', string $wer = '', array $paket = []): void {
         Speicher::schreiben(static function () use ($art, $wer, $paket): void {
             if ($art !== '' && ($n = Zeitplan::normal($art, Zeit::heute()))) self::merken($n, '', $wer);
-            foreach (self::offen($paket, $art) as $p) self::merken(...[...self::teile($p['kennung']), $wer]);
+            foreach (self::alle($paket, $art) as $p) self::merken(...[...self::teile($p['kennung']), $wer, $p['offen']]);
         });
     }
 
@@ -126,9 +136,9 @@ final class T2medSperre {
     public static function bestaetigenPosten(array $gezeigt, string $wer, array $paket): void {
         Speicher::schreiben(static function () use ($gezeigt, $wer, $paket): void {
             $offen = [];
-            foreach (self::offen($paket) as $p) $offen[$p['kennung'] . ':' . $p['pruef']] = $p['kennung'];
+            foreach (self::alle($paket) as $p) $offen[$p['kennung'] . ':' . $p['pruef']] = $p;
             if (!$gezeigt || array_diff($gezeigt, array_keys($offen))) throw new \InvalidArgumentException('Die Zeiten haben sich geändert, bitte noch einmal ansehen.');
-            foreach ($gezeigt as $g) self::merken(...[...self::teile($offen[$g]), $wer]);
+            foreach ($gezeigt as $g) self::merken(...[...self::teile($offen[$g]['kennung']), $wer, $offen[$g]['offen']]);
         });
     }
 

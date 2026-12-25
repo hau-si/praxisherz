@@ -41,6 +41,9 @@ $jetzt('2027-01-18', '00:00'); check($nm('2027-01-21') === $zwoelf && $nm('2027-
 $p = array_values(array_filter(Frei::tag('akut', '2027-01-21', $paket)['plaetze'], static fn(array $p): bool => $p['uhr'] === '15:00'))[0];
 check($p['geliehen'] === 'Check-up' && $p['fenster'] < 0 && $nm('2027-01-28') === [], 'nur dieser Tag');
 check(array_column(Wunsch::suchen('akut', $paket, 'do nachmittags')['tage'], 'tag') === ['Do 21.01.'], 'die Suche findet sie');
+// „Leer: An diesem Tag gibt es keine Akuttermine“ heißt auch: keine von anderen
+\PraxisherzKalender\Zeitplaene::tagSetzen($k, '2027-01-21', ['akut' => ''], 'x'); check($frei('akut', '2027-01-21') === [] && $nm('2027-01-21', $check) === ['15:00', '15:30'], 'leerer Tag bleibt leer');
+\PraxisherzKalender\Zeitplaene::tagWieImmer($k, '2027-01-21');
 Abgeben::speichern($check, ['reserve_tage' => '0', 'an' => ['akut']]);
 check($nm('2027-01-21') === [], 'am selben Tag: noch nicht'); $jetzt('2027-01-21'); check($nm('2027-01-21') === $zwoelf, 'am selben Tag');
 Abgeben::speichern($check, ['reserve_tage' => '3', 'an' => ['akut']]);

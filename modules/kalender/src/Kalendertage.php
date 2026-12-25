@@ -58,7 +58,8 @@ final class Kalendertage {
         $o = [];
         foreach (Speicher::zeilen('SELECT ereignis, von, bis, nach FROM praxisurlaube WHERE bis < ?', [Zeit::heute()]) as $z) $o[(string)$z['ereignis']] = ['von' => (string)$z['von'], 'bis' => (string)$z['bis'], 'nach' => (string)$z['nach']];
         foreach (self::ausPaket($paket) as $id => $u) $o[$id] = $u + ['nach' => ''];
-        foreach ($o as &$u) if ($u['nach'] === '' || $u['nach'] >= Zeit::heute()) $u['nach'] = self::danach($u['bis'], $paket);
+        // Beendete Schließungen kennt das Paket nicht mehr: War der erste Praxistag gestern noch nicht da, kann er frühestens heute sein
+        foreach ($o as &$u) if ($u['nach'] === '' || $u['nach'] >= Zeit::heute()) $u['nach'] = self::danach($u['nach'] === '' ? $u['bis'] : max($u['bis'], Zeit::plus(Zeit::heute(), -1)), $paket);
         unset($u);
         usort($o, static fn(array $a, array $b): int => [$a['von'], $a['bis']] <=> [$b['von'], $b['bis']]);
         return $o;
@@ -141,7 +142,8 @@ final class Kalendertage {
         if (!$paket) return;
         $heute = Zeit::heute();
         $neu = [];
-        foreach (self::urlaube($paket) as $u) $neu[] = [$u['von'], $u['bis'], $u['nach']];
+        foreach (self::urlaube($paket) as $u) $neu[$u['von'] . $u['bis']] = [$u['von'], $u['bis'], $u['nach']];
+        $neu = array_values($neu);
         $ids = [];
         foreach (self::ausPaket($paket) as $id => $u) $ids[$u['von'] . $u['bis']] = $id;
         $alt = array_map('array_values', Speicher::zeilen('SELECT von, bis, nach FROM praxisurlaube ORDER BY von, bis'));

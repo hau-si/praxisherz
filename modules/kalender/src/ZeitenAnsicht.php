@@ -43,7 +43,8 @@ final class ZeitenAnsicht extends Ansicht {
 
     private static function art(array $a, array $paket, string $mehr, int $zeile, string $neu): string {
         $art = (string)$a['kennung'];
-        $kopf = '<p class="kal-artkopf">' . self::ico((string)$a['symbol']) . '<strong>' . self::h((string)$a['name']) . '</strong> <span class="muted">' . (int)$a['dauer'] . ' Minuten</span></p>';
+        // Gibt es nur eine Terminart, sagt der Chip darüber schon alles
+        $kopf = count(Terminarten::liste(false)) < 2 ? '' : '<p class="kal-artkopf">' . self::ico((string)$a['symbol']) . '<strong>' . self::h((string)$a['name']) . '</strong> <span class="muted">' . (int)$a['dauer'] . ' Minuten</span></p>';
         $zeilen = Zeitplan::zeilen($art, $paket);
         $jede = $zeilen[count($zeilen) - 1];
         // Neue Praxis: gleich das Wochenformular, alles Weitere nach dem ersten Speichern
@@ -248,12 +249,12 @@ final class ZeitenAnsicht extends Ansicht {
             $satz = match ($w) { 100 => 'Es ändert sich nichts, auch wenn jemand fehlt.', 50 => 'Von ' . self::n($n, 'Zeit', 'Zeiten') . ' am ' . $tag . ' bleiben ' . $halb . '. Vergebene Termine bleiben.', default => 'An so einem Tag gibt es keine freien Zeiten. Vergebene Termine bleiben.' };
             $texte .= '<span data-kal-knapp-text="' . $w . '"' . ($w === $wert ? '' : ' hidden') . '>' . self::h($satz) . '</span>';
         }
-        return '<p>Fehlt jemand im Team, bleiben:</p><div class="vg-chips" role="group" aria-label="Welche Zeiten bleiben">' . $chips . '</div><p class="kal-probe">' . $texte . '</p>' . self::erkannt();
+        return '<p>Fehlt jemand im Team:</p><div class="vg-chips" role="group" aria-label="Welche Zeiten bleiben">' . $chips . '</div><p class="kal-probe">' . $texte . '</p>' . self::erkannt();
     }
 
     /** Höchstzahl am Tag und in der Woche; darunter, was das heißt */
     private static function hoechstzahl(array $a): string {
-        $zahl = static fn(string $feld, string $danach, string $sonst): string => '<label class="kal-luft-zahl"><span>Höchstens</span><input type="number" name="' . $feld . '" min="1" max="' . Obergrenze::MAX[$feld] . '" value="' . $a[$feld] . '" placeholder="ohne Grenze" aria-label="' . $sonst . '"> ' . $danach . '</label>';
+        $zahl = static fn(string $feld, string $danach, string $sonst): string => '<label class="kal-luft-zahl"><span>Höchstens</span><input type="number" name="' . $feld . '" min="1" max="' . Obergrenze::MAX[$feld] . '" value="' . $a[$feld] . '" aria-label="' . $sonst . '"> ' . $danach . '</label>';
         return '<div class="kal-pausen kal-grenze">' . $zahl('max_tag', 'am Tag', 'Höchstens am Tag') . $zahl('max_woche', 'in der Woche', 'Höchstens in der Woche') . '</div>'
             . '<div class="kal-probe" data-kal-probetext="grenze" aria-live="polite">' . self::grenzHtml($a) . '</div><p class="muted">Leer = ohne Grenze. Es zählen alle Termine dieser Art, auch eingeschobene.</p>';
     }

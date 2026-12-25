@@ -229,7 +229,8 @@ final class Zeitplaene {
 
     /** „2 vergebene Termine liegen dann außerhalb und bleiben: Mi 13.01., 08:00 und 08:05.“ */
     private static function ausserhalb(array $p, array $paket): string {
-        $neu = ['id' => $p['id'] ?: -1, 'terminart' => $p['art']['kennung'], 'regel' => $p['regel'], 'ab' => $p['ab'], 'wochen' => $p['wochen']];
+        // „Jede Woche“ kommt ohne Datum: Der Stand, der heute gilt, kann aber selbst eines haben
+        $neu = ['id' => $p['id'] ?: -1, 'terminart' => $p['art']['kennung'], 'regel' => $p['regel'], 'ab' => $p['ab'] !== '' || !$p['id'] ? $p['ab'] : (string)(Zeitplan::einer($p['id'])['ab'] ?? ''), 'wochen' => $p['wochen']];
         $plaene = [$neu, ...array_filter(Zeitplan::plaene((string)$p['art']['kennung']), static fn(array $x): bool => (int)$x['id'] !== $neu['id'])];
         usort($plaene, static fn(array $a, array $b): int => $b['ab'] <=> $a['ab']);
         $je = []; $gilt = []; $n = 0;

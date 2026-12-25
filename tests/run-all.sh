@@ -268,6 +268,7 @@ step 'Modul Kalender (modules/kalender/tests)'
 php modules/kalender/tests/termine.php
 php modules/kalender/tests/zeitplan.php
 php modules/kalender/tests/zeitplan_online.php
+php modules/kalender/tests/zufall.php
 php modules/kalender/tests/besetzung.php
 php modules/kalender/tests/obergrenze.php
 php modules/kalender/tests/ressourcen.php

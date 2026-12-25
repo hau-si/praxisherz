@@ -60,6 +60,13 @@ for ($v = 1; $v < Speicher::VERSION; $v++) {
     check((int)Terminarten::eine(Terminarten::speichern($k, '', ['name' => 'Probe', 'dauer' => '10']))['nr'] === count($nr) + 1, "Fassung $v: nächste Nummer");
     Pflege::lauf($k);
 }
+// Wer schon online bucht, merkt vom Update nichts: Kein Angebot kommt zurück, nichts ist neu zu bestätigen
+for ($v = 4; $v < Speicher::VERSION; $v++) {
+    [$dir, $k, $bild] = $alt($v);
+    $da = array_column(array_filter($bild['online'], static fn(array $z): bool => $z['stand'] === 'angeboten' && $z['bis'] > Zeit::jetzt()), 'nr');
+    $wp = ['folge' => (int)Speicher::wert('online_folge', '0'), 'angebot' => [], 'buchungen' => [], 'zeit' => Zeit::jetzt()]; melden(); Online::schritt($k);
+    check(count($da) > 5 && !array_diff($da, array_column(Speicher::zeilen("SELECT nr FROM online WHERE stand = 'angeboten'"), 'nr')) && T2medSperre::unbestaetigt('akut', Oeffnung::paket($k)) === '', "Fassung $v: das laufende Angebot bleibt");
+}
 [$dir, $k] = $alt(5);
 check(count(Terminarten::liste()) === 2 && (int)Terminarten::liste()[1]['luft'] === 3 && Zeitsperre::amTag('2027-01-21') !== [], 'Fassung 5: zweite Terminart und gesperrte Zeit');
 

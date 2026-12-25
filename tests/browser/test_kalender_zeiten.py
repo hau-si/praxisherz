@@ -195,7 +195,9 @@ class KalenderPersonen(unittest.TestCase):
             expect(satz).to_contain_text('nur für Termine „Impfung“.')
             s.select_option('#abgeben [name=reserve_tage]', '')
             expect(satz).to_have_text('Diese Zeiten bleiben immer nur für Termine „Impfung“.')
+            expect(s.locator('#abgeben .kal-wer-wahl')).to_be_hidden()
             s.select_option('#abgeben [name=reserve_tage]', '1')
+            expect(s.locator('#abgeben .kal-wer-wahl')).to_be_visible()
             expect(satz).to_contain_text('Do 14. Januar: 12 Zeiten bleiben bis Di 12. Januar')
             self.bild(s, f'abgeben-{breite}')
             # Übermorgen (Do 14.01.) fehlt Dr. Muster laut Personal; heute sind beide da

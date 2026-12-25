@@ -23,6 +23,7 @@ $klar = static fn(string $h): string => trim((string)preg_replace('/\s+/u', ' ',
 
 // ==== Eine reine Akutpraxis sieht davon nichts =============================================================================
 $e = anfrage('/einstellungen?art=akut')['html']; $e = substr($e, (int)strpos($e, '<main'));
+check(!str_contains($e, 'kal-artkopf') && substr_count($e, '<details class="kal-mehr"') === 4, 'nur eine Terminart: ihr Name steht einmal da, vier Zeilen darunter');
 check(!preg_match("/id=\"(personen|abgeben|braucht)\"/", $e, $mm) && !preg_match("/.{60}(Gerät|abgeben).{40}/su", $e, $mm), "Einstellungen ohne Personen und Abgeben: " . ($mm[0] ?? ""));
 foreach (['/?tag=2027-01-14', '/vergeben?art=akut', '/?tag=2027-01-14&sperren=1', '/woche?tag=2027-01-14', '/druck?tag=2027-01-14'] as $s) { $h = $klar(anfrage($s)['html']); check(!preg_match('/\bBei:|Für: alle|frei bei|frei Praxis/', $h), "$s: $h"); }
 
