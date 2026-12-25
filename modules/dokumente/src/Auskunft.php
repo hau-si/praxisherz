@@ -17,7 +17,8 @@ final class Auskunft {
         $ki = ['anbieter' => ($a['name'] ?? '') . (is_array($x) ? ' (Ersatz: ' . $a['ersatz']['name'] . ')' : ''), 'modell' => $a ? (Ki::modell($a, (string)Ki::laden()['modell']) ?: (string)($a['modell'] ?? '')) : '', 'extern' => $a ? $a['extern'] || ($x['extern'] ?? false) : null, 'an' => $z['an'], 'grund' => $z['grund']];
         $aus = Speicher::wert('mail_sortieren', 'vorschlag') === 'aus';
         return (($t = Textbausteine::uebergabe()) !== null ? ['texte' => $t] : []) + ['fristen' => [
-            ['was' => 'Erledigte Dokumente', 'nach' => $tage(Speicher::wert('aufbewahren')), 'link' => $hier . '#aufbewahrung'],
+            ...(Speicher::eigen('aufbewahren') ? [] : [['was' => 'Erledigte Dokumente, deren Annahme T2med bestätigt hat', 'nach' => $tage((string)Dokumente::AKTE_TAGE), 'link' => $hier . '#aufbewahrung']]),
+            ['was' => Speicher::eigen('aufbewahren') ? 'Erledigte Dokumente' : 'Alle anderen erledigten Dokumente', 'nach' => $tage(Speicher::wert('aufbewahren')), 'link' => $hier . '#aufbewahrung'],
             ['was' => 'Vorgemerkte Erinnerungen (Anlass und Termin; der Eintrag im Recall bleibt)', 'nach' => 'dem Löschen des Dokuments', 'link' => ''],
             ['was' => 'Papierkorb', 'nach' => $tage((string)Dokumente::PAPIERKORB_TAGE), 'link' => ''],
             ['was' => 'Gesendete und fehlgeschlagene Faxe', 'nach' => $tage(Speicher::wert('fax_tage')), 'link' => $hier . '#aufbewahrung'],

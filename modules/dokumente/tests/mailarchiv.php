@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Rechnungsausgang, Abgleich mit dem Telefon, Antworten, Seite). Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once __DIR__ . '/hilfe.php';
 use PraxisherzDokumente\{Anliegen, Ansicht, Dokumente, Faxen, Ki, MailAnsicht, Mailarchiv, Mailpdf, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -60,6 +61,19 @@ check($d1['quelle'] === 'mail' && $d1['status'] === 'offen' && (int)$d1['mail_or
 $mm = Mailarchiv::mail($d1);
 check($mm['von'] === 'max@example.org' && preg_match('/_mail-[0-9a-f]{12}$/', $mm['kennung']) && $mm['telefon'] === 'offen' && $mm['antwort_id'] === '<a1@example.org>', 'Angaben zur E-Mail: ' . json_encode($mm));
 check(count(Mailarchiv::mail(Dokumente::eins($m2))['anhaenge']) === 1 && Mailarchiv::anhangPfad($m2, 1) !== null && Mailarchiv::anhangPfad($m2, 2) === null, 'Anhang liegt beim Archiv');
+// Anhang beim Anliegen und im Archiv: eine Datei, zwei Namen. Löschen oder Ersetzen auf der einen Seite lässt die andere, wie sie ist
+$ordner = "$dir/daten/anliegen/doppelt"; mkdir($ordner, 0700, true);
+file_put_contents("$ordner/1.pdf", $inhalt = dk_text_pdf([['Anhang doppelt']]));
+file_put_contents("$ordner/1.original", 'Original');
+$mz = Mailarchiv::aufnehmen(['von' => 'max@example.org', 'betreff' => 'Doppelt', 'text' => 'Siehe Anhang', 'kennung' => 'doppelt', 'ordner' => $ordner, 'anhaenge' => [['nr' => 1, 'name' => 'a.pdf']]], time());
+$archiv = "$dir/daten/mailanhang/$mz/1.pdf";
+clearstatcache();
+check(fileinode($archiv) === fileinode("$ordner/1.pdf") && stat($archiv)['nlink'] === 2 && is_file(substr($archiv, 0, -4) . '.original'), 'Anhang belegt nur einmal Platz');
+foreach (glob("$ordner/*") as $f) unlink($f);
+check(file_get_contents($archiv) === $inhalt && file_get_contents(substr($archiv, 0, -4) . '.original') === 'Original', 'Archiv bleibt, wenn das Anliegen aufgeräumt ist');
+check(Speicher::verweisen($archiv, "$ordner/1.pdf") && Speicher::verweisen($archiv, "$ordner/1.pdf") && !Speicher::verweisen("$dir/gibtesnicht", "$ordner/2.pdf"), 'vorhandenes Ziel wird ersetzt');
+Dokumente::setzen($mz, ['status' => 'papierkorb']); Dokumente::loeschen($mz);
+check(!is_file($archiv) && file_get_contents("$ordner/1.pdf") === $inhalt, 'und umgekehrt');
 check(str_starts_with(Dokumente::titel($d1), 'E-Mail: Atemnot seit gestern'), 'Titel einer E-Mail');
 // Nicht im Posteingang, aber in dessen Suche; Zahlen getrennt
 check(Dokumente::liste('offen') === [] && count(Dokumente::liste('offen', 'Atemnot')) === 1 && Dokumente::zahlen('anna')['offen'] === 0, 'E-Mails stehen nicht im Posteingang, die Suche findet sie');
@@ -182,7 +196,6 @@ check($dok > 0 && Dokumente::eins($dok)['quelle'] === 'email' && (int)Dokumente:
 wirft(fn() => Mailarchiv::anhangInEingang($m2, 1, 'Anna Muster'), 'nicht doppelt');
 
 // ---- PDF-Anhänge neu geschrieben: nur die Seiten bleiben (Skripte, eingebettete Dateien, Startbefehle, Links weg) ----
-require_once __DIR__ . '/hilfe.php';
 $V = PraxisherzDokumente\Verarbeitung::class;
 $lesbar = static function (string $pdf) use ($dir): array {
     file_put_contents("$dir/p.pdf", $pdf);

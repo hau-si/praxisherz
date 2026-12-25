@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"sync/atomic"
 	"time"
 )
@@ -90,6 +91,9 @@ type SchutzVorgabe struct {
 	Knoepfe  bool   `json:"knoepfe"` // „Abmelden“ und „Herunterfahren“ zeigen
 	Stempel  bool   `json:"stempel"` // „Pause beginnen“ und „Ausstempeln“ zeigen
 }
+
+// kartenGenannt: Namen stehen in den Meldungen des Servers in Anführungszeichen („gehört schon zu …“).
+var kartenGenannt = regexp.MustCompile(`„[^“]*“`)
 
 // Kartenwaechter hält den Zustand zwischen zwei Blicken auf den Leser.
 type Kartenwaechter struct {
@@ -321,11 +325,11 @@ func (k *Kartenwaechter) aufgelegt(s Leserstand) {
 	k.liegt.Store(k.ok)
 	switch {
 	case k.ok:
-		k.log("Karte anerkannt: %s", antwort.Meldung)
+		k.log("Karte anerkannt") // nie, wessen Karte (die Meldung nennt den Namen)
 	case antwort.Ok:
 		k.log("Karte: %s", antwort.Meldung)
 	default:
-		k.log("Karte nicht anerkannt: %s", antwort.Meldung)
+		k.log("Karte nicht anerkannt: %s", kartenGenannt.ReplaceAllString(antwort.Meldung, "(Name weggelassen)"))
 	}
 }
 

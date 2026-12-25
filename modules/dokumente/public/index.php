@@ -125,25 +125,26 @@ try {
     if (preg_match('#^/ausgang/seite/([0-9]{1,9})/([0-9]{1,3})\.png$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); exit; }
         try {
-            $png = Faxen::seitenbild(Faxen::eins((int)$m[1]) ?? throw new InvalidArgumentException('Fax nicht gefunden.'), (int)$m[2]);
+            $bild = Faxen::seitenbild(Faxen::eins((int)$m[1]) ?? throw new InvalidArgumentException('Fax nicht gefunden.'), (int)$m[2]);
         } catch (InvalidArgumentException | RuntimeException) { http_response_code(404); exit; }
-        header('Content-Type: image/png');
+        header('Content-Type: ' . Verarbeitung::bildArt($bild));
         header('Cache-Control: private, max-age=86400');
-        header('Content-Length: ' . strlen($png));
-        echo $png;
+        header('Content-Length: ' . strlen($bild));
+        echo $bild;
         exit;
     }
     if (preg_match('#^/ausgang/(datei|bericht)/([0-9]{1,9})$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); exit; }
         $f = Faxen::eins((int)$m[2]);
-        $pfad = $f ? ($m[1] === 'bericht' ? Faxen::berichtPfad($f) : Faxen::pfad($f)) : '';
-        if ($pfad === '' || !is_file($pfad)) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
+        // Der Bericht liegt nur als eine Seite auf der Platte; hier kommt das gefaxte Dokument wieder dahinter
+        $pdf = !$f ? null : ($m[1] === 'bericht' ? Faxen::bericht($f) : (is_file(Faxen::pfad($f)) ? (string)file_get_contents(Faxen::pfad($f)) : null));
+        if ($pdf === null) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
         header('Content-Type: application/pdf');
         header('Cache-Control: no-store');
         header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
         header('Content-Disposition: attachment; filename="Fax-' . (int)$m[2] . ($m[1] === 'bericht' ? '-Bericht' : '') . '.pdf"');
-        header('Content-Length: ' . filesize($pfad));
-        readfile($pfad);
+        header('Content-Length: ' . strlen($pdf));
+        echo $pdf;
         exit;
     }
     if ($rel === '/ausgang/hochladen') {
@@ -215,12 +216,12 @@ try {
         $d = Dokumente::eins((int)$m[1]);
         try {
             if (!$d) throw new InvalidArgumentException('Dokument nicht gefunden.');
-            $png = Verarbeitung::seitenbild($d, (int)$m[2]);
+            $bild = Verarbeitung::seitenbild($d, (int)$m[2]);
         } catch (InvalidArgumentException) { http_response_code(404); exit; }
-        header('Content-Type: image/png');
+        header('Content-Type: ' . Verarbeitung::bildArt($bild));
         header('Cache-Control: private, max-age=86400');   // die Adresse trägt die Fassung der Datei
-        header('Content-Length: ' . strlen($png));
-        echo $png;
+        header('Content-Length: ' . strlen($bild));
+        echo $bild;
         exit;
     }
     if (preg_match('#^/datei/([0-9]{1,9})$#D', $rel, $m)) {
@@ -817,10 +818,11 @@ try {
                     $fristen = [];
                     foreach (['aufbewahren' => ['aufbewahren', 'Erledigte Dokumente'], 'fax_tage' => ['fax_tage', 'Faxe'], 'werbung_tage' => ['mail_werbung_tage', 'Werbung und Spam']] as $feld => [$wert, $name]) {
                         $tage = trim($text($feld));
+                        if ($feld === 'aufbewahren' && isset($_POST[$feld]) && $tage === '') { $fristen[$wert] = null; continue; }      // leer = Vorgabe von Praxisherz
                         if (!preg_match('/^[0-9]{1,4}$/D', $tage)) throw new InvalidArgumentException($name . ': Tage bitte als Zahl von 0 bis 9999 (0 = nie löschen).');
                         $fristen[$wert] = (string)(int)$tage;
                     }
-                    foreach ($fristen as $wert => $tage) Speicher::setzen($wert, $tage);
+                    foreach ($fristen as $wert => $tage) $tage === null ? Speicher::vergessen($wert) : Speicher::setzen($wert, $tage);
                     dk_weiter($base . '/einstellungen#' . $teil, 'gespeichert');
                 default:
                     dk_weiter($zurueck, '', 'Unbekannte Aktion.');

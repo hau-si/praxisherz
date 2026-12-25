@@ -91,6 +91,15 @@ check(str_contains($o, '<p class="error" role="alert">Der Empfang für die Sonog
 file_put_contents("$dir/daten/dienst.json", json_encode(['zeit' => time(), 'warteliste' => true, 'bilder' => true]));
 $o = aufruf($dir, '/sono/', 'auftrag');
 check(!str_contains($o, 'neue Bilder kommen nicht an') && str_contains($o, 'Empfang läuft'), 'Empfang läuft');
+// Im Betrieb liegt der Stand im Arbeitsspeicher; es gilt der jüngere (der Dienst weicht auf den Datenordner aus, wenn das nicht geht)
+mkdir("$dir/ram/daten", 0700, true);
+$GLOBALS["um"] = ["PRAXISHERZ_FLUECHTIG" => "$dir/ram"];
+check(str_contains(aufruf($dir, '/sono/', 'auftrag'), 'Empfang läuft'), 'Empfang: Stand im Datenordner gilt weiter');
+rename("$dir/daten/dienst.json", "$dir/ram/daten/dienst.json");
+check(str_contains(aufruf($dir, '/sono/', 'auftrag'), 'Empfang läuft'), 'Empfang: Stand im Arbeitsspeicher');
+file_put_contents("$dir/daten/dienst.json", json_encode(['zeit' => time() - 30, 'warteliste' => false, 'bilder' => false]));
+check(str_contains(aufruf($dir, '/sono/', 'auftrag'), 'Empfang läuft'), 'Empfang: der jüngere Stand gilt');
+unset($GLOBALS["um"]);
 unlink("$dir/daten/dienst.json");
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'akte', 'akte_kuerzel' => 'US', 'akte_umfang' => 'kurz']));
 $e = db($dir)->query('SELECT name, wert FROM einstellungen')->fetchAll(PDO::FETCH_KEY_PAIR);

@@ -44,6 +44,10 @@ EXCHANGE = Path(E('PRAXISHERZ_AUSTAUSCH', '/var/spool/praxisherz/austausch/dokum
 PROGRAM = Path(E('PRAXISHERZ_PROGRAMM', '/opt/praxisherz/telefon/current'))
 ASTERISK = E('PRAXISHERZ_ASTERISK', '/usr/sbin/asterisk')
 LOG_KEEP_DAYS = 7
+# Protokoll der Anmeldungen (auch aller erfolgreichen): im Arbeitsspeicher, kurz und mit fester Obergrenze. Warnungen und Fehler (messages.log) bleiben auf der Platte.
+ANMELDUNG_TAGE = 2
+ANMELDUNG_MAX = 5 << 20      # höchstens so viel zusammen
+ANMELDUNG_TEIL = 2 << 20     # so groß darf die laufende Datei werden; der Rest ist Luft bis zur nächsten Prüfung (lib/telefon-ereignisse, alle paar Sekunden)
 
 PROVIDER_PORT = 5070
 PHONE_PORT = 5060
@@ -1252,6 +1256,12 @@ stutter = 425+400
 """
 
 
+def fluechtig() -> Path | None:
+    """Ordner im Arbeitsspeicher (wie PraxisherzModul::fluechtig); None, wenn es ihn nicht gibt oder der Dienst dort nicht schreiben darf."""
+    o = Path(E('PRAXISHERZ_FLUECHTIG') or ('/run/praxisherz' if str(DATA).startswith('/var/lib/praxisherz/') else '/nicht')) / DATA.name
+    return o if o.is_dir() and os.access(o, os.W_OK) else None
+
+
 def base_files() -> dict[str, str]:
     """Grunddateien ohne Zugangsdaten der Leitungen (asterisk.conf, Module, Protokoll, AMI, RTP)."""
     run = AST / 'run'
@@ -1264,11 +1274,12 @@ def base_files() -> dict[str, str]:
                           '[options]\ndefaultlanguage = de\nhideconnect = yes\nastctlpermissions = 0600\nlive_dangerously = no\n'),
         'modules.conf': ('; Nur die Module, die die Anlage braucht (keine automatische Ladung: weniger Angriffsfläche, keine Fehlermeldungen).\n'
                          '[modules]\nautoload=no\n' + ''.join(f'load => {m}.so\n' for m in module_liste())),
-        'logger.conf': ('; Nur Warnungen und Fehler (Rufnummern sind personenbezogen); Aufräumen nach 7 Tagen (anlage.py pflege).\n'
+        'logger.conf': ('; Nur Warnungen und Fehler (Rufnummern sind personenbezogen); Aufräumen nach 7 Tagen, Anmeldungen nach 2 (anlage.py pflege).\n'
                         '[general]\ndateformat=%F %T\nrotatestrategy=timestamp\nqueue_log=no\n\n[logfiles]\nmessages.log => warning,error\n'
                         # Abgelehnte Anmeldungen der Telefone (falsches Passwort, unbekannte Nebenstelle, Netz nicht erlaubt): Sicherheitsereignisse
                         # mit Nebenstelle und Adresse, ohne Rufnummern von Anrufern; die Einstellungen zeigen daraus den letzten Grund je Telefon.
-                        'anmeldung.log => security\n'),
+                        # Jede Abfrage der Seiten meldet sich an der Anlage an und schreibt hier mit: deshalb im Arbeitsspeicher (anmeldung_begrenzen).
+                        f'{ram / "anmeldung.log" if (ram := fluechtig()) else "anmeldung.log"} => security\n'),
         'cdr.conf': '[general]\nenable=no\n',
         # Knopf „Neu einrichten“: Snom holt die Einstellungsdatei neu und startet neu (SIP NOTIFY check-sync).
         # „Einstellungen neu laden“ (Normalfall, Wunsch des Nutzers 20.12.2026): dasselbe ohne Neustart.
@@ -2192,6 +2203,8 @@ def anwenden(cfg: dict) -> dict:
             rx('module reload res_rtp_asterisk.so')
         if 'http.conf' in grund:
             rx('module reload http')
+        if 'logger.conf' in grund:
+            rx('logger reload')
         if 'manager.conf' in grund:
             rx('manager reload')
         if 'modules.conf' in grund:
@@ -2359,16 +2372,57 @@ ANMELDUNG_ZEILE = re.compile(r'^\[(?P<zeit>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\][^\n
                              r'[^\n]*?RemoteAddress="IPV[46]/(?:UDP|TCP|TLS)/(?P<adresse>[0-9A-Fa-f:.]{3,45})/', re.M)
 
 
-def anmeldung_gruende(now: float | None = None, pfad: Path | None = None) -> dict:
-    """Letzter Grund je Nebenstelle: {nummer: {zeit, grund, adresse}}; eine spätere erfolgreiche Anmeldung löscht ihn."""
+def anmeldung_dateien() -> list[Path]:
+    """Alle Teile des Protokolls, ältester zuerst (im Arbeitsspeicher; ging das nicht, bei den übrigen Protokollen)."""
+    teile = []
+    for ordner in {fluechtig(), AST / 'log'} - {None}:
+        for p in ordner.glob('anmeldung.log*'):
+            try:
+                if p.is_file() and not p.is_symlink():
+                    teile.append((p.stat().st_mtime, p.name == 'anmeldung.log', p))
+            except OSError:
+                pass
+    return [t[-1] for t in sorted(teile)]
+
+
+def anmeldung_begrenzen(now: float | None = None) -> None:
+    """Obergrenze des Protokolls: Wird die laufende Datei zu groß, kommt ihr neuester Teil daneben und sie beginnt von vorn (Asterisk hängt nur an);
+    von den früheren Teilen bleiben die neuesten, zusammen höchstens ANMELDUNG_MAX."""
+    dateien = anmeldung_dateien()
+    voll = False
+    for p in [p for p in dateien if p.name == 'anmeldung.log' and p.stat().st_size > ANMELDUNG_TEIL]:
+        voll = True
+        ziel = p.with_name(f'anmeldung.log.{time.time_ns() if now is None else int(now * 1e9)}')
+        try:
+            with open(p, 'rb') as f:
+                f.seek(-ANMELDUNG_TEIL, 2)
+                rest = f.read(ANMELDUNG_TEIL).partition(b'\n')[2]
+            with open(os.open(ziel, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'wb') as f:
+                f.write(rest)
+        except OSError:                       # kein Platz: Die Grenze gilt trotzdem, dann fehlt dieser Teil
+            ziel.unlink(missing_ok=True)
+        os.truncate(p, 0)
+    summe = ANMELDUNG_MAX // 2                # für die laufende Datei
+    for p in reversed(anmeldung_dateien() if voll else dateien):
+        if p.name != 'anmeldung.log':
+            summe += p.stat().st_size
+            if summe > ANMELDUNG_MAX:
+                p.unlink(missing_ok=True)
+
+
+def anmeldung_gruende(now: float | None = None, dateien: list[Path] | None = None) -> dict:
+    """Letzter Grund je Nebenstelle: {nummer: {zeit, grund, adresse}}; eine spätere erfolgreiche Anmeldung löscht ihn. Gelesen werden die letzten
+    256 KB, ohne die Zugriffe der eigenen Dienste (AMI), die sonst die Telefone verdrängen."""
     now = time.time() if now is None else now
-    pfad = pfad or AST / 'log' / 'anmeldung.log'
-    try:
-        with open(pfad, 'rb') as f:
-            f.seek(max(0, f.seek(0, 2) - 262144))
-            text = f.read().decode('utf-8', 'replace')
-    except OSError:
-        return {}
+    zeilen: list[bytes] = []
+    for pfad in anmeldung_dateien() if dateien is None else dateien:
+        try:
+            with open(pfad, 'rb') as f:
+                f.seek(max(0, f.seek(0, 2) - ANMELDUNG_MAX))
+                zeilen += [z for z in f if b'Service="AMI"' not in z]
+        except OSError:
+            pass
+    text = b''.join(zeilen)[-262144:].decode('utf-8', 'replace')
     aus: dict = {}
     for m in ANMELDUNG_ZEILE.finditer(text):
         if m['art'] not in ANMELDUNG_GRUND:
@@ -2452,7 +2506,7 @@ def _auf_der_liste(ordner: Path) -> set[str]:
 
 
 def pflege(now: float | None = None) -> int:
-    """Protokolle älter als 7 Tage und liegengebliebene Empfangsdateien löschen; Wahlprotokolle auf WAHLPROTOKOLL_TAGE kürzen."""
+    """Protokolle älter als 7 Tage (Anmeldungen: ANMELDUNG_TAGE) und liegengebliebene Empfangsdateien löschen; Wahlprotokolle auf WAHLPROTOKOLL_TAGE kürzen."""
     now = now or time.time()
     removed = 0
     # Datensparsamkeit: Kienzlefon schreibt jede Wahl (Anrufer, gewählte Nummer) und jede Bedienung der Ansagen per Telefon in ein
@@ -2495,8 +2549,21 @@ def pflege(now: float | None = None) -> int:
                     removed += 1
             except OSError:
                 pass
-    if running():
+    laeuft = running()
+    # Ein früherer Teil endet mit dem täglichen Wechsel unten und reicht einen Tag zurück: Nach ANMELDUNG_TAGE ist seine älteste Zeile zu alt.
+    for p in anmeldung_dateien():
+        try:
+            if (p.name != 'anmeldung.log' or not laeuft) and p.stat().st_mtime < now - (ANMELDUNG_TAGE - 1) * 86400 + 3600:
+                p.unlink()
+                removed += 1
+        except OSError:
+            pass
+    if laeuft:
         rx('logger rotate')
+    try:
+        anmeldung_begrenzen()
+    except OSError:
+        pass
     # Einmal am Tag nach neuer Firmware der Telefone suchen lassen (nur Hinweis; Dienst praxisherz-telefon-ansagen, der darf ins Netz)
     try:
         cfg = json.loads((DATA / 'anlage.json').read_text(encoding='utf-8'))

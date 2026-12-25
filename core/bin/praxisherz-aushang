@@ -3,14 +3,16 @@
 declare(strict_types=1);
 // Praxisaushang automatisch drucken (Praxis → Öffnungszeiten → Aushang): jeden Morgen vom Dienst praxisherz-aushang als ph-core gestartet.
 // Druckt für jeden Urlaub bzw. jede Schließung, deren Drucktag (n Praxisöffnungstage vorher) erreicht ist, einmal den Aushang in der eingestellten Anzahl.
+// Vorher räumt der Lauf das Protokoll der Mitarbeiterkarten auf (Tage, die zu alt sind; sonst blieben sie liegen, solange niemand eine Karte auflegt).
 // Ins Protokoll nur Anzahl und Drucker, keine Inhalte.
 require dirname(__DIR__) . '/php/bootstrap.php';
 
-use Praxisherz\Core\{Aushang, Config, Database, Problem, Zeiten};
+use Praxisherz\Core\{Aushang, AuditLog, Config, Database, Problem, Zeiten};
 
 // Nur für Tests: heutiges Datum vorgeben.
 if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)getenv('PRAXISHERZ_HEUTE'))) Zeiten::$heute = (string)getenv('PRAXISHERZ_HEUTE');
 $config = Config::load(getenv('PRAXISHERZ_CORE_CONFIG') ?: Config::FILE);
+(new AuditLog($config->dataDir))->kartenAufraeumen();
 $db = new Database($config->dataDir);
 $z = new Zeiten($db);
 $a = new Aushang($db, $z);

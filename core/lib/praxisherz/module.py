@@ -62,15 +62,18 @@ HEALTH_SECONDS = int(E('PRAXISHERZ_MODULE_HEALTH_SECONDS', '60'))
 SYSTEMD_RUN = Path(E('PRAXISHERZ_SYSTEMD_RUN', '/run/systemd/system'))
 KEEP_RELEASES = 2                                 # die laufende und die vorige Version
 KEEP_SNAPSHOTS = 1                                # Rückweg nach dem letzten Update
-SNAPSHOT_TAGE = 14                                # ältere Schnappschüsse der Module entfernen; der neueste bleibt immer
+SNAPSHOT_TAGE = 14                                # ältere Schnappschüsse der Module entfernen; der neueste bleibt …
+SNAPSHOT_GELUNGEN = 3 * 86400                     # … bis das Update so lange gelungen und seitdem gesichert ist (entbehrlich())
 # Große Teile der Datenordner, die sich neu laden oder erzeugen lassen: nicht im Schnappschuss vor einem Update, der Rückweg übernimmt sie
 # aus dem laufenden Datenordner. Bewusst eine eigene Liste (backup.exclude der Module nennt auch Aufnahmen und Dateien der Programmversion).
 NEU_LADBAR = {
     'telefon': ('firmware', 'piper', 'kokoro', 'whisper', 'kienzlefon/modelle', 'kienzlefon/piper-voices', 'kienzlefon/kokoro', 'stimmproben', '.cache'),
     'dokumente': ('vorschau', 'arbeit'),
 }
-# Dateien, die nach dem Anlegen nie mehr geändert werden: im Schnappschuss nur verlinkt (kein zusätzlicher Platz).
+# Dateien, deren Inhalt nie an Ort und Stelle geändert wird (höchstens tritt eine neue Datei an ihre Stelle): im Schnappschuss nur verlinkt,
+# also kein zusätzlicher Platz. Bei Dokumente ersetzen Dokumente::anlegen und Verarbeitung::ersetzen immer durch Umbenennen (Test).
 UNVERAENDERLICH = {'sono': re.compile(r'studien/\d+/\d{1,6}(?:-\d{1,4})?\.(?:jpg|mp4)'),
+                   'dokumente': re.compile(r'dateien/\d{8}-\d{6}-[0-9a-f]{12}\.pdf'),
                    **dict.fromkeys(('personal', 'tasks'), re.compile(r'dokumente/[0-9a-f]{64}\.pdf'))}    # Name = Prüfsumme des Inhalts
 # beispiel: nur für Tests, nie installierbar.
 EXCLUDED = frozenset({'beispiel'})
@@ -808,8 +811,39 @@ def snapshot(mid: str, version: str, anhalten=None) -> Path | None:
     return target
 
 
-def schnappschuesse_aufraeumen(mid: str | None = None, behalten: int = KEEP_SNAPSHOTS) -> None:
-    """Höchstens „behalten“ Schnappschüsse je Modul, ältere als SNAPSHOT_TAGE nur, solange es der neueste ist."""
+def _gelungen_merken(mid: str, snap: Path | None) -> None:
+    """Nach einem gelungenen Update: Nur eine so gemerkte Kopie wird später entbehrlich, nie die eines gescheiterten."""
+    if snap is not None:
+        alle = read_status().get('gelungen')
+        set_status(gelungen={**(alle if isinstance(alle, dict) else {}), mid: {'kopie': snap.name, 'zeit': int(time.time())}})
+
+
+def _gesichert_seit(mid: str, zeit: int) -> bool:
+    """Begann nach „zeit“ eine Sicherung, die gelungen ist und dieses Modul ohne Hinweis enthält? Im Zweifel nein."""
+    from . import sicherung
+    try:
+        if not sicherung.settings().get('ziel') or not (installed().get(mid) or {}).get('backup', {}).get('paths'):
+            return False
+        s = sicherung.read_status()['letzte_sicherung']
+        return s['ok'] is True and int(s['zeit']) - int(s['dauer']) > zeit and not any(str(h).startswith(f'{mid}:') for h in s['hinweise'])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def entbehrlich(mid: str, snaps: list[Path]) -> list[Path]:
+    """Was von den Schnappschüssen eines Moduls (älteste zuerst) weg kann: alle bis auf den jüngsten; auch der jüngste, wenn sein Update seit
+    SNAPSHOT_GELUNGEN gelungen und seitdem gesichert ist – danach benutzt ihn niemand mehr. Ohne eingerichtete Sicherung bleibt er."""
+    weg = snaps[:-KEEP_SNAPSHOTS]
+    alle = read_status().get('gelungen')
+    g = alle.get(mid) if isinstance(alle, dict) else None
+    if snaps and isinstance(g, dict) and g.get('kopie') == snaps[-1].name and isinstance(g.get('zeit'), int) \
+            and time.time() - g['zeit'] >= SNAPSHOT_GELUNGEN and _gesichert_seit(mid, g['zeit']):
+        weg = snaps
+    return weg
+
+
+def schnappschuesse_aufraeumen(mid: str | None = None, behalten: int = KEEP_SNAPSHOTS, nachts: bool = False) -> None:
+    """Höchstens „behalten“ Schnappschüsse je Modul, ältere als SNAPSHOT_TAGE nur, solange es der neueste ist. nachts: dazu, was entbehrlich() nennt."""
     wurzel = STATE / 'schnappschuesse'
     grenze = (time.time() - SNAPSHOT_TAGE * 86400) * 1e9
     for ordner in ([wurzel / mid] if mid else sorted(wurzel.iterdir()) if wurzel.is_dir() else []):
@@ -819,14 +853,16 @@ def schnappschuesse_aufraeumen(mid: str | None = None, behalten: int = KEEP_SNAP
         for n, alt in enumerate(snaps):
             if n < len(snaps) - behalten or (n < len(snaps) - 1 and _snap_zeit(alt) < grenze):
                 shutil.rmtree(alt, ignore_errors=True)
+        for alt in entbehrlich(ordner.name, snaps) if nachts else []:
+            shutil.rmtree(alt, ignore_errors=True)
 
 
 def aufraeumen() -> None:
-    """Nächtlicher Schritt: alte Schnappschüsse der Module entfernen (nie während einer Installation)."""
+    """Nächtlicher Schritt: alte und entbehrliche Schnappschüsse der Module entfernen (nie während einer Installation)."""
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
     with open(STATE / '.sperre', 'w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        schnappschuesse_aufraeumen()
+        schnappschuesse_aufraeumen(nachts=True)
 
 
 def _ohne_verweis(wurzel: Path, rel: str) -> bool:
@@ -983,6 +1019,7 @@ def install(mid: str, version: str | None = None) -> str:
     finally:
         _drucker_starten(drucker_liefen)
         shutil.rmtree(work, ignore_errors=True)
+    _gelungen_merken(mid, snap)
     cleanup(mid, current)
     log(f'{mid}: {new} {"aktualisiert" if have else "installiert"}.')
     return f'{m["module"]["name"]} {new} ' + ('aktualisiert, Dienste neu gestartet.' if have else 'installiert. Rechte vergeben unter Einrichtung → Benutzer und Gruppen.')

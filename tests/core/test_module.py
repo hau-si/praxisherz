@@ -9,6 +9,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -371,7 +372,6 @@ class Modulverwaltung(unittest.TestCase):
         self.assertEqual((self.t / 'opt' / 'test-kasse' / 'current').resolve().parent.name, '1.0.0')
 
     def test_alte_schnappschuesse_nach_frist(self):
-        import time
         ordner = self.t / 'state' / 'schnappschuesse' / 'test-kasse'
         tag = 86400 * 10 ** 9
         for alter in (40, 30, 3):
@@ -382,6 +382,79 @@ class Modulverwaltung(unittest.TestCase):
         (ordner / f'1.0.40-{time.time_ns() - 40 * tag}').mkdir(parents=True)
         self.mo.aufraeumen()
         self.assertEqual(len(list(ordner.iterdir())), 1, 'der neueste Schnappschuss bleibt immer')
+
+    def nachts(self, tage, sicherung, ziel='x', backup=True):
+        """Nächtlicher Schritt „tage“ nach heute; liefert die Namen der übrigen Kopien."""
+        import praxisherz.sicherung as s
+        m = {'test-kasse': {'module': {}, **({'backup': {'paths': ['/x']}} if backup else {})}}
+        jetzt = time.time() + tage * 86400
+        with mock.patch.object(s, 'settings', return_value={'ziel': ziel} if ziel else {}), mock.patch.object(s, 'read_status', return_value={'letzte_sicherung': sicherung}), \
+                mock.patch.object(self.mo, 'installed', return_value=m), mock.patch.object(self.mo.time, 'time', return_value=jetzt):
+            self.mo.aufraeumen()
+        return [p.name for p in (self.t / 'state' / 'schnappschuesse' / 'test-kasse').iterdir()]
+
+    def test_kopie_nach_gelungenem_update_und_sicherung_entbehrlich(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'kasse.sqlite').write_text('daten')
+        self.bundle('1.1.0')
+        self.mo.dispatch({'action': 'aktualisieren', 'id': 'test-kasse'})
+        zeit = self.mo.read_status()['gelungen']['test-kasse']['zeit']
+        gut = {'ok': True, 'zeit': zeit + 86400, 'dauer': 60, 'hinweise': ['anderes: Schnappschuss-Haken fehlgeschlagen']}
+        for fall, tage, sicherung, mehr in (
+                ('zu früh', 2.9, gut, {}), ('keine Sicherung eingerichtet', 30, gut, {'ziel': ''}), ('nie gesichert', 30, None, {}),
+                ('gescheitert', 30, {**gut, 'ok': False}, {}), ('älter als das Update', 30, {**gut, 'zeit': zeit - 5}, {}),
+                ('schon vor dem Update begonnen', 30, {**gut, 'zeit': zeit + 30}, {}),
+                ('Hinweis zu diesem Modul', 30, {**gut, 'hinweise': ['test-kasse: Von „x“ gelang keine Kopie']}, {}),
+                ('Modul ohne Sicherung', 30, gut, {'backup': False})):
+            with self.subTest(fall):
+                self.assertEqual(len(self.nachts(tage, sicherung, **mehr)), 1, fall)
+        self.assertEqual(self.nachts(3.1, gut), [])
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'daten', 'die Daten selbst bleiben')
+
+    def test_kopie_eines_gescheiterten_updates_bleibt(self):
+        """Ließen sich die Daten nicht zurückholen, ist die Kopie der einzige Stand von vorher."""
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'kasse.sqlite').write_text('daten')
+        self.bundle('1.1.0')
+        (self.data() / 'FEHLER-health').write_text('')
+        with mock.patch.object(self.mo, 'restore', side_effect=OSError('geht nicht')), self.assertRaises(self.mo.Fehler):
+            self.mo.dispatch({'action': 'aktualisieren', 'id': 'test-kasse'})
+        gut = {'ok': True, 'zeit': int(time.time()) + 86400, 'dauer': 60, 'hinweise': []}
+        self.assertEqual(len(self.nachts(30, gut)), 1)
+
+    def test_dokumente_nur_verlinkt(self):
+        """PDFs in Dokumente kosten in der Kopie keinen Platz; tritt später eine neue Datei an ihre Stelle, behält die Kopie die alte."""
+        daten = self.t / 'daten' / 'dokumente'
+        (daten / 'dateien').mkdir(parents=True)
+        name = '20260102-030405-0123456789ab.pdf'
+        pdf = daten / 'dateien' / name
+        pdf.write_bytes(b'%PDF- alt')
+        (daten / 'dateien' / (name + '.neu')).write_bytes(b'halb')
+        (daten / 'dokumente.sqlite').write_bytes(b'db')
+        os.utime(pdf, (time.time() - 60,) * 2)
+        snap = self.mo.snapshot('dokumente', '1.0.0')
+        self.assertEqual((snap / 'dateien' / name).stat().st_ino, pdf.stat().st_ino)
+        for f in ('dokumente.sqlite', f'dateien/{name}.neu'):
+            self.assertNotEqual((snap / f).stat().st_ino, (daten / f).stat().st_ino, f)
+        (daten / 'neu.pdf').write_bytes(b'%PDF- gedreht')
+        os.replace(daten / 'neu.pdf', pdf)
+        self.mo.restore('dokumente', snap)
+        self.assertEqual(pdf.read_bytes(), b'%PDF- alt')
+
+    def test_dokumente_aendert_pdfs_nie_an_ort_und_stelle(self):
+        """Voraussetzung für die Verlinkung. Schlägt das an: Schreibstelle auf „.neu“ und rename umstellen, nicht den Test."""
+        src = ROOT / 'modules' / 'dokumente' / 'src'
+        teile = {p.name: p.read_text(encoding='utf-8') for p in [*src.glob('*.php'), ROOT / 'modules/dokumente/public/index.php']}
+        for n, text in teile.items():
+            self.assertNotRegex(text, r"(?:file_put_contents|fopen|touch|chmod)\(\s*Dokumente::pfad\(", n)
+            self.assertNotRegex(text, r'copy\([^;]*,\s*Dokumente::pfad\(', n)
+            if n != 'Dokumente.php':
+                self.assertNotIn("ordner('dateien')", text, n)
+        self.assertIn("file_put_contents($ziel . '.neu', $pdf)", teile['Dokumente.php'])
+        self.assertIn("rename($ziel . '.neu', $ziel)", teile['Dokumente.php'])
+        self.assertRegex(teile['Verarbeitung.php'], r'function ersetzen\(string \$pdf, string \$neu\): bool \{[^}]*return rename\(\$neu, \$pdf\);')
+        self.assertNotRegex(teile['Verarbeitung.php'], r'(?:file_put_contents|fopen|touch|chmod)\(\$pdf\b')
+        self.assertNotRegex(teile['Verarbeitung.php'], r'copy\([^;]*,\s*\$pdf\)|--replace-input')
 
     @unittest.skipUnless(os.geteuid() == 0, 'braucht root')
     def test_kopie_folgt_nie_einem_ausgetauschten_ordner(self):

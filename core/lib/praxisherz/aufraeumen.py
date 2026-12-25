@@ -220,20 +220,20 @@ def _journal_zuviel() -> int:
     eigene = protokoll.eigene_werte()
     if eigene & {'SystemMaxUse', 'SystemKeepFree'}:
         return 0                          # der Server hat eine eigene Grenze, das Journal hält sie selbst ein
-    return max(0, groesse(LOG / 'journal') - 200 * MB) if (LOG / 'journal').is_dir() else 0
+    return max(0, groesse(LOG / 'journal') - protokoll.MAX_MB * MB) if (LOG / 'journal').is_dir() else 0
 
 
 def protokolle() -> list[Path]:
-    """Weggelegte Protokolle aus /var/log, älter als 14 Tage; auch das letzte, wenn rsyslog abgeschaltet ist."""
-    return [p for p in _kinder(LOG) if p.is_file() and _alter(p) > 14 * TAG and (PROTOKOLL_ALT.fullmatch(p.name) or PROTOKOLL_LIEGT.fullmatch(p.name))]
+    """Weggelegte Protokolle aus /var/log, älter als eine Woche; auch das letzte, wenn rsyslog abgeschaltet ist."""
+    return [p for p in _kinder(LOG) if p.is_file() and _alter(p) > protokoll.TAGE * TAG and (PROTOKOLL_ALT.fullmatch(p.name) or PROTOKOLL_LIEGT.fullmatch(p.name))]
 
 
 def schnappschuesse() -> list[Path]:
-    """Kopien der Daten vor einem Update: je Modul bleibt die jüngste, bei der Basis die beiden jüngsten und die zur vorigen Version."""
+    """Kopien der Daten vor einem Update: je Modul bleibt die jüngste (bis module.entbehrlich), bei der Basis die beiden jüngsten und die zur vorigen Version."""
     out = update.alte_schnappschuesse()
     for ordner in _kinder(module.STATE / 'schnappschuesse'):
         if ordner.name != 'core':
-            out += sorted((p for p in _kinder(ordner) if p.is_dir() and module._snap_zeit(p)), key=module._snap_zeit)[:-module.KEEP_SNAPSHOTS]
+            out += module.entbehrlich(ordner.name, sorted((p for p in _kinder(ordner) if p.is_dir() and module._snap_zeit(p)), key=module._snap_zeit))
     return out
 
 

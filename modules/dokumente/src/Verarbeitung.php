@@ -8,7 +8,8 @@ namespace PraxisherzDokumente;
  * die Ansicht und das Drehen und Löschen einzelner Seiten von Hand.
  *
  * Programme laufen ohne Shell und nur mit Pipes (open_basedir). Zwischendateien liegen im Datenordner und enden auf .pdf bzw. .png:
- * Unter Ubuntu 26.04 dürfen qpdf und Ghostscript (AppArmor) sonst nichts lesen oder schreiben.
+ * Unter Ubuntu 26.04 dürfen qpdf und Ghostscript (AppArmor) sonst nichts lesen oder schreiben. Deshalb hängt der Dienst auch den Arbeitsspeicher
+ * für die Bilder der Texterkennung im Datenordner ein (<daten>/ram).
  */
 final class Verarbeitung {
     public const MAX_SEITEN = 60;            // mehr Seiten liest die Texterkennung nicht (Rest bleibt ohne Text)
@@ -235,7 +236,7 @@ final class Verarbeitung {
     }
 
     /** Seitenbilder und Fundstellen, die seit $tage Tagen niemand neu erzeugt hat, löschen (sie entstehen beim Ansehen wieder). Liefert die Anzahl. */
-    public static function vorschauAufraeumen(int $tage = 14, ?int $jetzt = null): int {
+    public static function vorschauAufraeumen(int $tage = 2, ?int $jetzt = null): int {
         $n = 0;
         foreach (glob(Speicher::ordner('vorschau') . '/*') ?: [] as $f) if (is_file($f) && (int)filemtime($f) < ($jetzt ?? time()) - $tage * 86400 && @unlink($f)) $n++;
         return $n;
@@ -404,41 +405,45 @@ final class Verarbeitung {
         } finally { self::tmpWeg($tmp); }
     }
 
+    /** Ordner im Arbeitsspeicher für die Seitenbilder der Texterkennung (nur im Dienst aufbereiten, Obergrenze dort); null = der des Dienstes. */
+    public static ?string $ram = null;
+
+    /** Ordner im Arbeitsspeicher oder '' (nicht eingehängt, z. B. außerhalb des Dienstes): Dann liegen die Bilder wie die übrigen Zwischendateien auf der Platte. */
+    private static function ram(): string {
+        $r = self::$ram ?? Speicher::$data . '/ram';
+        $a = @stat($r); $b = @stat(Speicher::$data);
+        return $a && $b && $a['dev'] !== $b['dev'] && is_writable($r) ? $r : '';
+    }
+
     /**
-     * Text erkennen: Seiten als Bild (300 dpi, Graustufen), auf Wunsch falsch herum liegende Seiten in der PDF drehen, dann Tesseract (Deutsch).
-     * Die erkannte Schrift liegt danach unsichtbar in der PDF (durchsuchbar, markierbar). Liefert [Text, Zahl gedrehter Seiten,
-     * vollständig?]. Nach $zeit Sekunden ist Schluss: der bis dahin erkannte Text bleibt; eine Seite, an der Tesseract scheitert, bleibt ohne Text.
+     * Text erkennen: Seite für Seite als Bild (300 dpi, Graustufen), auf Wunsch falsch herum liegende Seiten in der PDF drehen, dann Tesseract (Deutsch).
+     * Jedes Bild ist gleich nach dem Lesen wieder weg. Die erkannte Schrift liegt danach unsichtbar in der PDF (durchsuchbar, markierbar). Liefert [Text, Zahl
+     * gedrehter Seiten, vollständig?]. Nach $zeit Sekunden ist Schluss: der bis dahin erkannte Text bleibt; eine Seite, an der Tesseract scheitert, bleibt ohne Text.
      */
     public static function erkennen(string $pdf, bool $drehen, int $zeit = self::ZEIT_DOKUMENT): array {
         $ende = microtime(true) + $zeit;
         $tmp = self::tmp();
-        $bilder = fn(int $von, int $bis, string $muster) => self::gs(['-sDEVICE=pnggray', '-r300', '-dFirstPage=' . $von, '-dLastPage=' . $bis, '-o', $tmp . '/' . $muster, $pdf]);
+        $ram = self::ram();
+        $schnell = $ram !== '' ? $ram . '/' . bin2hex(random_bytes(6)) : '';
+        if ($schnell !== '' && !@mkdir($schnell, 0700)) $schnell = '';
         try {
-            $code = $bilder(1, self::MAX_SEITEN, 's%03d.png');
-            $seiten = glob($tmp . '/s*.png') ?: [];
-            if ($code !== 0 || !$seiten) throw new \RuntimeException('Seiten ließen sich nicht in Bilder umwandeln.');
-            sort($seiten);
-            $falsch = [];
-            if ($drehen) foreach ($seiten as $i => $bild) {
-                if (microtime(true) > $ende - $zeit / 2) break;      // die Hälfte der Zeit bleibt für den Text
-                if ($grad = self::richtung($bild)) $falsch[$i + 1] = $grad;
-            }
-            if ($falsch && self::seitenDrehen($pdf, $falsch)) {
-                foreach (array_keys($falsch) as $nr) {          // gedrehte Seiten neu als Bild für die Texterkennung
-                    if ($bilder($nr, $nr, 'd.png') === 0 && is_file($tmp . '/d.png')) rename($tmp . '/d.png', sprintf('%s/s%03d.png', $tmp, $nr));
-                }
-            } else $falsch = [];
-            $text = $ebenen = [];
+            $falsch = $text = $ebenen = [];
             $ganz = true;
-            foreach ($seiten as $i => $bild) {
-                $rest = (int)ceil($ende - microtime(true));
-                if ($rest <= 0) { $ganz = false; break; }
-                $basis = sprintf('%s/t%03d', $tmp, $i + 1);
-                [$c] = self::programm(['/usr/bin/tesseract', $bild, $basis, '-l', 'deu', '--psm', '3', '-c', 'textonly_pdf=1', 'txt', 'pdf'], min(self::ZEIT, $rest));
-                if ($c !== 0 || !is_file("$basis.txt")) { $ganz = false; $text[] = ''; continue; }
-                $text[] = trim(str_replace("\f", '', (string)file_get_contents("$basis.txt")));
-                if (is_file("$basis.pdf") && count($ebenen) === $i) $ebenen[] = "$basis.pdf";      // lückenlos von vorn, damit Ebene und Seite zusammenpassen
+            $bilder = 0;
+            for ($nr = 1, $n = min(self::seitenZahl($pdf), self::MAX_SEITEN); $nr <= $n; $nr++) {
+                if (microtime(true) >= $ende) { $ganz = false; break; }
+                $s = self::seiteLesen($pdf, $nr, $schnell !== '' ? $schnell : $tmp, $drehen, $ende);
+                // Der Arbeitsspeicher reicht nicht (sehr große Seite): diese Seite auf der Platte
+                if ($s['text'] === null && $schnell !== '') $s = self::seiteLesen($pdf, $nr, $tmp, $drehen, $ende);
+                if ($s['bild']) $bilder++;
+                if ($s['grad']) $falsch[$nr] = $s['grad'];
+                if ($s['text'] === null) { $ganz = false; $text[] = ''; continue; }
+                $text[] = $s['text'];
+                if ($s['ebene'] !== '' && count($ebenen) === $nr - 1) $ebenen[] = $s['ebene'];      // lückenlos von vorn, damit Ebene und Seite zusammenpassen
             }
+            if (!$bilder) throw new \RuntimeException('Seiten ließen sich nicht in Bilder umwandeln.');
+            // Alle Drehungen auf einmal: Die PDF wird dafür nur einmal neu geschrieben. Ging es nicht, passen die Ebenen nicht zu den Seiten; der Text bleibt.
+            if ($falsch && !self::seitenDrehen($pdf, $falsch)) $falsch = $ebenen = [];
             if (trim(implode('', $text)) === '' && !$ganz) throw new \RuntimeException('Texterkennung nicht möglich.');
             if ($ebenen) {
                 $schicht = $tmp . '/ebene.pdf';
@@ -446,7 +451,43 @@ final class Verarbeitung {
                 if (self::qpdf(['--empty', '--pages', ...$ebenen, '--', $schicht], $schicht) && self::qpdf([$pdf, '--overlay', $schicht, '--', $neu], $neu)) self::ersetzen($pdf, $neu);
             }
             return [mb_scrub(implode("\n\f\n", $text), 'UTF-8'), count($falsch), $ganz];
-        } finally { self::tmpWeg($tmp); }
+        } finally {
+            self::tmpWeg($tmp);
+            if ($schnell !== '') self::tmpWeg($schnell);
+        }
+    }
+
+    /**
+     * Eine Seite lesen; die Zwischenbilder liegen in $o und sind danach weg, nur die Textebene bleibt bis zum Ende des Dokuments.
+     * text = null: nicht gelesen (Seite nicht umwandelbar, Tesseract gescheitert, Zeit um). grad = so weit liegt die Seite falsch (die PDF bleibt unverändert).
+     * @return array{text:?string,ebene:string,grad:int,bild:bool}
+     */
+    private static function seiteLesen(string $pdf, int $nr, string $o, bool $drehen, float $ende): array {
+        $e = ['text' => null, 'ebene' => '', 'grad' => 0, 'bild' => false];
+        $basis = sprintf('%s/t%03d', $o, $nr);
+        [$bild, $eine] = [$o . '/seite.png', $o . '/seite.pdf'];
+        $rest = static fn(): int => max(1, min(self::ZEIT, (int)ceil($ende - microtime(true))));
+        // Nur ein vollständiges Bild zählt: Ist der Speicher voll, endet die Datei mittendrin
+        $malen = static function (string $aus, int $seite) use ($bild, $rest): bool {
+            [$c] = self::programm(['/usr/bin/gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=pnggray', '-r300', '-dFirstPage=' . $seite, '-dLastPage=' . $seite, '-o', $bild, $aus], $rest());
+            clearstatcache(true, $bild);
+            return $c === 0 && is_file($bild) && filesize($bild) > 100 && str_contains((string)file_get_contents($bild, false, null, filesize($bild) - 12), 'IEND');
+        };
+        try {
+            if (!$malen($pdf, $nr)) return $e;
+            $e['bild'] = true;
+            if ($drehen && ($grad = self::richtung($bild)) && self::qpdf([$pdf, '--pages', '.', (string)$nr, '--', '--rotate=+' . $grad . ':1', $eine], $eine)) {
+                if (!$malen($eine, 1)) return $e;
+                $e['grad'] = $grad;
+            }
+            [$c] = self::programm(['/usr/bin/tesseract', $bild, $basis, '-l', 'deu', '--psm', '3', '-c', 'textonly_pdf=1', 'txt', 'pdf'], $rest());
+            if ($c !== 0 || !is_file("$basis.txt")) return $e;
+            $e['text'] = trim(str_replace("\f", '', (string)file_get_contents("$basis.txt")));
+            if (is_file("$basis.pdf")) $e['ebene'] = "$basis.pdf";
+            return $e;
+        } finally {
+            foreach ([$bild, $eine, "$basis.txt", ...($e['text'] === null ? ["$basis.pdf"] : [])] as $f) @unlink($f);
+        }
     }
 
     /**
@@ -469,28 +510,48 @@ final class Verarbeitung {
     }
 
     // ---- Ansicht und Seiten von Hand -----------------------------------------------------------------------------
-    /** Seite als PNG (150 dpi, groß lesbar) für die Ansicht; zwischengespeichert in <daten>/vorschau, je Fassung der Datei. */
+    /** Seite als Bild (PNG oder JPEG, 150 dpi, groß lesbar) für die Ansicht; zwischengespeichert in <daten>/vorschau, je Fassung der Datei. */
     public static function seitenbild(array $d, int $seite): string {
         if ($seite < 1 || $seite > max(1, (int)$d['seiten'])) throw new \InvalidArgumentException('Seite nicht gefunden.');
         return self::bild(Dokumente::pfad($d), $seite, (string)(int)$d['id']);
     }
 
-    /** Eine Seite einer PDF als PNG, zwischengespeichert unter <daten>/vorschau/<kennung>-<seite>-<fassung>.png. */
+    /** Eine Seite einer PDF als Bild, zwischengespeichert unter <daten>/vorschau/<kennung>-<seite>-<fassung>.png oder .jpg – was von beiden kleiner ist. */
     public static function bild(string $pdf, int $seite, string $kennung): string {
         if ($seite < 1 || !is_file($pdf) || !preg_match('/^f?[0-9]{1,9}$/D', $kennung)) throw new \InvalidArgumentException('Seite nicht gefunden.');
-        $cache = Speicher::ordner('vorschau') . '/' . $kennung . '-' . $seite . '-' . substr(sha1(filemtime($pdf) . '|' . filesize($pdf) . '|150'), 0, 12) . '.png';
-        if (is_file($cache)) return (string)file_get_contents($cache);
+        $stamm = Speicher::ordner('vorschau') . '/' . $kennung . '-' . $seite . '-';
+        $cache = $stamm . substr(sha1(filemtime($pdf) . '|' . filesize($pdf) . '|150'), 0, 12);
+        foreach (['.png', '.jpg'] as $e) if (is_file($cache . $e)) return (string)file_get_contents($cache . $e);
         $tmp = self::tmp();
         try {
             $ziel = $tmp . '/seite.png';
             $code = self::gs(['-sDEVICE=png16m', '-r150', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-dFirstPage=' . $seite, '-dLastPage=' . $seite, '-o', $ziel, $pdf]);
-            $png = $code === 0 && is_file($ziel) ? (string)file_get_contents($ziel) : '';
+            $bild = $code === 0 && is_file($ziel) ? (string)file_get_contents($ziel) : '';
         } finally { self::tmpWeg($tmp); }
-        if (!str_starts_with($png, "\x89PNG")) throw new \RuntimeException('Keine Ansicht möglich.');
-        foreach (glob(Speicher::ordner('vorschau') . '/' . $kennung . '-' . $seite . '-*.png') ?: [] as $alt) @unlink($alt);
-        file_put_contents($cache, $png);
-        @chmod($cache, 0600);
-        return $png;
+        if (!str_starts_with($bild, "\x89PNG")) throw new \RuntimeException('Keine Ansicht möglich.');
+        $jpg = self::alsJpeg($bild);
+        $endung = '.png';
+        if ($jpg !== '' && strlen($jpg) < strlen($bild)) [$bild, $endung] = [$jpg, '.jpg'];
+        foreach (glob($stamm . '*.{png,jpg}', GLOB_BRACE) ?: [] as $alt) @unlink($alt);
+        file_put_contents($cache . $endung, $bild);
+        @chmod($cache . $endung, 0600);
+        return $bild;
+    }
+
+    /** Dieselbe Seite als JPEG (Scans sind so viel kleiner, digital erzeugte Seiten größer); '' bei sehr großen Seiten – sie bräuchten zu viel Arbeitsspeicher. */
+    private static function alsJpeg(string $png): string {
+        $i = @getimagesizefromstring($png);
+        if (!$i || $i[0] * $i[1] > 10_000_000 || !($b = @imagecreatefromstring($png))) return '';
+        ob_start();
+        imagejpeg($b, null, 85);
+        return (string)ob_get_clean();
+    }
+
+    public static function bildArt(string $bild): string { return str_starts_with($bild, "\xFF\xD8") ? 'image/jpeg' : 'image/png'; }
+
+    /** Seitenbilder und Fundstellen eines Dokuments („12“) oder Faxes („f12“) verwerfen: erledigt, geändert oder gelöscht. Beim Ansehen entstehen sie neu. */
+    public static function vorschauWeg(string $kennung): void {
+        foreach (glob(Speicher::ordner('vorschau') . '/' . $kennung . '-*.{png,jpg,json}', GLOB_BRACE) ?: [] as $f) @unlink($f);
     }
 
     private static function bearbeitbar(int $id): array {
@@ -545,6 +606,15 @@ final class Verarbeitung {
         Dokumente::vermerken($neu, $wer, 'Abgetrennt von einem Dokument mit ' . $n . ' Seiten (ab Seite ' . $ab . ')');
         self::nachAenderung($d, $wer, 'Geteilt: Seiten ab ' . $ab . ' sind ein eigenes Dokument');
         return $neu;
+    }
+
+    /** Nur die erste Seite von $pdf nach $ziel (endet auf .pdf); false = nichts geschrieben. */
+    public static function ersteSeite(string $pdf, string $ziel): bool {
+        $tmp = self::tmp();
+        try {
+            $neu = $tmp . '/neu.pdf';
+            return self::qpdf([$pdf, '--pages', '.', '1', '--', $neu], $neu) && self::ersetzen($ziel, $neu);
+        } finally { self::tmpWeg($tmp); }
     }
 
     /** Mehrere PDF-Dateien hintereinander zu einer; liefert den Inhalt. @param list<string> $pfade */
@@ -639,7 +709,7 @@ final class Verarbeitung {
     private static function nachAenderung(array $d, string $wer, string $was): void {
         $pdf = Dokumente::pfad($d);
         clearstatcache(true, $pdf);
-        foreach (glob(Speicher::ordner('vorschau') . '/' . (int)$d['id'] . '-*.png') ?: [] as $f) @unlink($f);
+        self::vorschauWeg((string)(int)$d['id']);
         Dokumente::setzen((int)$d['id'], ['seiten' => self::seitenZahl($pdf), 'groesse' => (int)filesize($pdf), 'text' => mb_substr(self::text($pdf), 0, self::TEXT_MAX)]);
         Dokumente::vermerken((int)$d['id'], $wer, $was);
     }

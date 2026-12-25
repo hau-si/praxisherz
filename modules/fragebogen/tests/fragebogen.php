@@ -931,6 +931,18 @@ Einladungen::aufraeumen();
 check(Einladungen::eins($neu['id']) === null && Einladungen::eins($v['id']) === null && Einladungen::eins($z['id']) !== null, 'nach den Fristen gelöscht, nicht Abgelegtes bleibt');
 check(Einladungen::zaehler()['ausgefuellt'] === 2, 'Zähler (falsches Geburtsdatum freigegeben und spät abgeholt)');
 
+// Zurückgezogene: nach 7 Tagen, aber erst, wenn der Briefkasten das Löschen bestätigt hat; Abgelaufene behalten ihre eigene Frist
+$alt8 = [];
+foreach (['weg' => ['zurueckgezogen', 0, 8], 'offen' => ['zurueckgezogen', 1, 40], 'frisch' => ['zurueckgezogen', 0, 6], 'abgelaufen' => ['abgelaufen', 0, 8]] as $n => [$st, $wo, $t]) {
+    $alt8[$n] = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna')['id'];
+    Speicher::pdo()->prepare('UPDATE einladungen SET status = ?, weg_offen = ?, geaendert = ?, ablauf = ? WHERE id = ?')->execute([$st, $wo, time() - $t * 86400, time() + 86400, $alt8[$n]]);
+}
+Einladungen::aufraeumen();
+check(array_map(static fn($id) => Einladungen::eins($id) !== null, $alt8) === ['weg' => false, 'offen' => true, 'frisch' => true, 'abgelaufen' => true], 'zurückgezogene Einladungen');
+$nach = array_column(PraxisherzFragebogen\Auskunft::sammeln()['fristen'], 'nach', 'was');
+check($nach['Zurückgezogene Einladungen (sobald der Briefkasten sie gelöscht hat)'] === '7 Tagen' && $nach['Abgelaufene Einladungen'] === '30 Tagen', 'Übersicht der Löschfristen');
+foreach ($alt8 as $id) Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$id]);
+
 // ---- Start aus T2med: Zuordnung -----------------------------------------------------------------------------------------------
 check(Start::passt(['pid' => 'p-1', 'name' => 'A', 'geburtsdatum' => ''], ['pid' => 'p-1']) && !Start::passt(['pid' => 'p-1', 'name' => 'A', 'geburtsdatum' => ''], ['pid' => 'p-2']), 'Zuordnung über T2med-Kennung');
 check(Start::passt(['pid' => '', 'name' => 'Max  Mustermann', 'geburtsdatum' => '1970-04-01'], ['pid' => 'x', 'name' => 'max mustermann', 'geburtsdatum' => '1970-04-01'])

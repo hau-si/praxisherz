@@ -396,7 +396,7 @@ if [ -z "$nosystemd" ]; then
   /opt/praxisherz/core/current/bin/praxisherz-firewall nachziehen || echo "Firewall konnte nicht angepasst werden – bitte unter Einrichtung → Sicherheit → Firewall neu laden."
 fi
 if [ -z "$nosystemd" ]; then
-  # Systemprotokoll: nur Wichtiges, höchstens 200 MB und 14 Tage (eigene Werte des Servers gelten weiter)
+  # Systemprotokoll: nur Wichtiges, höchstens 50 MB und 7 Tage (eigene Werte des Servers gelten weiter)
   /opt/praxisherz/core/current/bin/praxisherz-wartung einrichten || echo 'Hinweis: Das Systemprotokoll ließ sich nicht begrenzen.'
   systemctl daemon-reload
   # Der php-fpm-Dienst der Distribution (Pool www-data) wird nicht gebraucht.

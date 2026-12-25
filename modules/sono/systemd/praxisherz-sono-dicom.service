@@ -33,7 +33,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/sono -/var/spool/praxisherz/ablage/sono
+ReadWritePaths=/var/lib/praxisherz/sono -/run/praxisherz/sono -/var/spool/praxisherz/ablage/sono
 
 [Install]
 WantedBy=multi-user.target

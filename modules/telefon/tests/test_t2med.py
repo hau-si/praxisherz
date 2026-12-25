@@ -115,6 +115,15 @@ class Anrufername(unittest.TestCase):
         self.assertEqual(lauf('ziel', '0309999999'), '', 'unbekannte Nummer')
 
 
+class ProtokollDerAnmeldungen(unittest.TestCase):
+    def test_dienst_haelt_die_grenze(self):
+        ereignisse.anmeldungen_begrenzen()                   # lädt lib/anlage.py
+        import anlage
+        with mock.patch.object(anlage, 'anmeldung_begrenzen', side_effect=OSError(28, 'voll')) as m:
+            ereignisse.anmeldungen_begrenzen()               # stört den Dienst nie
+        m.assert_called_once()
+
+
 class Platzwechsel(unittest.TestCase):
     """Rechner (205) neben dem Tischtelefon (201): In der Warteschlange klingelt nur das gewählte Gerät."""
 

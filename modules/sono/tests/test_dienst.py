@@ -1,5 +1,6 @@
 """Modul Sono: Hintergrunddienst mit echten DICOM-Verbindungen (DCMTK aus Ubuntu); ohne DCMTK oder pydicom übersprungen. Nur erfundene Daten."""
 import io
+import json
 import os
 import shutil
 import socket
@@ -458,6 +459,47 @@ class EchtesDicom(Grund):
         sonodienst.stand_schreiben(self.dir, {'warteliste': True, 'bilder': True})
         with open(os.path.join(self.dir, 'dienst.json'), encoding='utf-8') as f:
             self.assertIn('"warteliste": true', f.read())
+
+
+@unittest.skipIf(FEHLT != '', f'Python-Paket fehlt: {FEHLT}')
+class StandImArbeitsspeicher(unittest.TestCase):
+    """Lebenszeichen des Dienstes: im Arbeitsspeicher, nur wenn das nicht geht, im Datenordner."""
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.daten, self.ram = os.path.join(t.name, 'platte', 'sono'), os.path.join(t.name, 'ram', 'sono')
+        os.makedirs(self.daten)
+        os.makedirs(self.ram)
+        self.addCleanup(sonodienst.GESCHRIEBEN.clear)
+        p = mock.patch.dict(os.environ, {'PRAXISHERZ_FLUECHTIG': os.path.join(t.name, 'ram')})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def zeit(self, ordner):
+        with open(os.path.join(ordner, 'dienst.json'), encoding='utf-8') as f:
+            return json.load(f)['zeit']
+
+    def test_ram_statt_platte(self):
+        with open(os.path.join(self.daten, 'dienst.json'), 'w') as f:
+            f.write('{}')                                   # Stand von früher
+        an = {'warteliste': True, 'bilder': True}
+        sonodienst.stand_schreiben(self.daten, an, lambda: 1000)
+        self.assertEqual((os.listdir(self.ram), os.listdir(self.daten)), (['dienst.json'], []))
+        self.assertEqual(os.stat(os.path.join(self.ram, 'dienst.json')).st_mode & 0o777, 0o600)
+        sonodienst.stand_schreiben(self.daten, an, lambda: 1020)
+        self.assertEqual(self.zeit(self.ram), 1000, 'unverändert: höchstens alle 30 Sekunden')
+        sonodienst.stand_schreiben(self.daten, an, lambda: 1030)
+        self.assertEqual(self.zeit(self.ram), 1030)
+
+    def test_rueckfall_auf_die_platte(self):
+        os.mkdir(os.path.join(self.ram, '.dienst.json.neu'))      # Schreiben im Arbeitsspeicher scheitert
+        sonodienst.stand_schreiben(self.daten, {'bilder': True}, lambda: 1000)
+        self.assertEqual(self.zeit(self.daten), 1000)
+        os.rmdir(os.path.join(self.ram, '.dienst.json.neu'))
+        os.rmdir(self.ram)                                        # Ordner fehlt ganz
+        sonodienst.stand_schreiben(self.daten, {'bilder': False}, lambda: 1010)
+        self.assertEqual(self.zeit(self.daten), 1010)
 
 
 if __name__ == '__main__':

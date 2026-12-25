@@ -1089,6 +1089,7 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 				pause = 60 * time.Second
 			}
 		}
+		protokollPflegen(a.Ordner, time.Now()) // auch wenn tagelang keine Zeile dazukommt
 		if a.cfg != nil {
 			a.zertBinden()
 			a.kartenStarten(stop)

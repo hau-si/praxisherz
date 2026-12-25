@@ -301,7 +301,10 @@ try {
     if (preg_match('#^/pad-vorschau/([1-9][0-9]{0,9})\.(png|json)$#D', $rel, $m)) {
         // Live-Vorschau: was der Patient gerade am Pad sieht (vom Pad-Dienst geschrieben, nur während der Vorgang am Pad liegt).
         if (!$darfVorgang) $k->verweigern();
-        $datei = Speicher::$data . '/vorschau/' . $m[1] . '.' . $m[2];
+        // Im Arbeitsspeicher, nur wenn das nicht ging, im Datenordner (lib/padauftrag.py, Vorschau)
+        $name = '/vorschau/' . $m[1] . '.' . $m[2];
+        $datei = \PraxisherzModul::fluechtig(Speicher::$data) . $name;
+        if (!is_file($datei)) $datei = Speicher::$data . $name;
         header('Cache-Control: no-store');
         header('X-Content-Type-Options: nosniff');
         if (!is_file($datei) || is_link($datei)) { http_response_code(404); exit; }

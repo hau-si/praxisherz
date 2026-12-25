@@ -7,6 +7,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -235,6 +237,7 @@ func protokoll(dir, format string, args ...any) {
 			continue
 		}
 		datei := filepath.Join(d, "starter.log")
+		protokollPflegen(d, time.Now())
 		if st, err := os.Stat(datei); err == nil && st.Size() > ProtokollGroesse {
 			_ = os.Rename(datei, datei+".1")
 		}
@@ -248,6 +251,57 @@ func protokoll(dir, format string, args ...any) {
 			return
 		}
 	}
+}
+
+// KartenzeilenTage: So lange bleiben Zeilen zur Mitarbeiterkarte (aufgelegt, abgenommen, Sichtschutz, Anmeldung in T2med) in starter.log.
+const KartenzeilenTage = 7
+
+// kartenzeile: Zeile mit Zeitpunkt, die zur Mitarbeiterkarte gehört (auch die Meldungen des Symbols dazu).
+var kartenzeile = regexp.MustCompile(`^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (?:Symbol: )?(?:Karte|Kartenwechsel|Sichtschutz|Rechner sperren|T2med-Anmeldung)\b`)
+
+var (
+	pflegeMu    sync.Mutex
+	pflegeStand = map[string]string{} // Ordner → Tag, an dem dort zuletzt aufgeräumt wurde
+)
+
+// protokollPflegen entfernt einmal am Tag die alten Kartenzeilen aus starter.log und starter.log.1 im Ordner d. Alle anderen Zeilen bleiben.
+func protokollPflegen(d string, jetzt time.Time) {
+	pflegeMu.Lock()
+	defer pflegeMu.Unlock()
+	tag := jetzt.Format("2006-01-02")
+	if pflegeStand[d] == tag {
+		return
+	}
+	pflegeStand[d] = tag
+	grenze := jetzt.AddDate(0, 0, -KartenzeilenTage).Format("2006-01-02 15:04:05")
+	for _, name := range []string{"starter.log", "starter.log.1"} {
+		datei := filepath.Join(d, name)
+		alt, err := os.ReadFile(datei)
+		if err != nil {
+			continue
+		}
+		neu := kartenzeilenOhne(alt, grenze)
+		if len(neu) == len(alt) {
+			continue
+		}
+		// Erst daneben schreiben, dann tauschen: Bricht es ab oder fehlt das Recht dazu, bleibt das Protokoll, wie es ist (morgen wieder).
+		tmp := datei + ".neu"
+		if os.WriteFile(tmp, neu, 0o644) != nil || os.Rename(tmp, datei) != nil {
+			_ = os.Remove(tmp)
+		}
+	}
+}
+
+// kartenzeilenOhne: Inhalt ohne die Kartenzeilen vor grenze (Zeitpunkt wie in nowString).
+func kartenzeilenOhne(b []byte, grenze string) []byte {
+	neu := make([]byte, 0, len(b))
+	for _, z := range bytes.SplitAfter(b, []byte("\n")) {
+		if m := kartenzeile.FindSubmatch(z); m != nil && string(m[1]) < grenze {
+			continue
+		}
+		neu = append(neu, z...)
+	}
+	return neu
 }
 
 // protokollDatei: starter.log des Agents im Datenordner, sonst das des Benutzers; "" wenn es keins gibt.

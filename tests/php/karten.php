@@ -190,7 +190,11 @@ function test_anlernen_und_anmelden(): void {
     check(($d['ok'] ?? false) === true && $d['weiter'] === '/konto' && $pc->cookie !== null, 'Mit Karte angemeldet');
     $konto = $pc->get('/konto');
     check($konto->status === 200 && str_contains($konto->body, 'data-karte="1"') && str_contains($konto->body, 'Carla'), 'Sitzung trägt die Kartenmarke');
-    check(str_contains((string)file_get_contents($env->dir . '/audit.log'), 'karte-ok'), 'Anmeldung steht im Protokoll');
+    // Alltag der Karten in der Tagesdatei, nicht im Änderungsprotokoll; das Anlernen bleibt dort
+    $audit = (string)file_get_contents($env->dir . '/audit.log');
+    $tag = (string)file_get_contents($env->dir . '/karten-protokoll/' . date('Y-m-d') . '.log');
+    check(str_contains($tag, ' carla karte-ok ') && str_contains($tag, ' agent karte-aufgelegt ') && !str_contains($audit, 'karte-ok') && !str_contains($audit, 'karte-aufgelegt') && str_contains($audit, 'karte-angelernt'),
+        'Anmeldung steht im Kartenprotokoll');
     // Lebenszeichen des Agents hält die Karte, Module sehen die Marke im Menü
     k_agent($admin, '/agent/abholen', ['version' => '2.5.0', 'stand' => '', 'karte' => true], $platz['token']);
     check($pc->get('/sitzung/stand')->status === 200, 'Sitzung lebt');
@@ -463,7 +467,8 @@ function test_sichtschutz(): void {
     check($status === 200 && $d === ['ok' => true], 'Richtiges Passwort: ' . $status);
     check(($ab()['sichtschutz_offen'] ?? false) === true && ($ab()['sichtschutz_offen'] ?? false) === true, 'Agent erfährt es bei jeder Abfrage, bis die nächste Karte kommt');
     $audit = (string)file_get_contents($env->dir . '/audit.log');
-    check(str_contains($audit, 'sichtschutz-auf') && str_contains($audit, 'sichtschutz-fehlgeschlagen') && !str_contains($audit, $pw), 'Protokoll ohne Passwort');
+    $tag = (string)file_get_contents($env->dir . '/karten-protokoll/' . date('Y-m-d') . '.log');
+    check(str_contains($tag, 'sichtschutz-auf') && !str_contains($tag, $pw) && !str_contains($audit, 'sichtschutz-auf') && str_contains($audit, 'sichtschutz-fehlgeschlagen') && !str_contains($audit, $pw), 'Protokoll ohne Passwort');
     // Nächste Karte: neuer Stand
     k_auflegen($admin, $platz['token'], $karte);
     check(!isset($ab()['sichtschutz_offen']), 'Nach der nächsten Karte wieder zu');
@@ -541,7 +546,11 @@ function test_stempeln_am_sichtschutz(): void {
     check($kopf($admin, 'beispiel') === null, 'Andere Module erfahren nichts');
     $m = new PraxisherzModul('kasse', ['PRAXISHERZ_KARTE' => (string)$admin->get('/_auth/kasse')->header('X-Praxisherz-Karte')]);
     check(count($m->kartenStempel()) === 2 && $m->karte() === null, 'Helfer für Module liest die Wünsche, ohne Karte keine Karte');
-    check(str_contains((string)file_get_contents($env->dir . '/audit.log'), 'karte-stempel'), 'Steht im Protokoll');
+    $tag = $env->dir . '/karten-protokoll/' . date('Y-m-d') . '.log';
+    check(str_contains((string)file_get_contents($tag), 'karte-stempel') && !str_contains((string)file_get_contents($env->dir . '/audit.log'), 'karte-stempel'), 'Steht im Kartenprotokoll');
+    // Das Stempeln braucht das Kartenprotokoll nicht: Ohne die Datei bekommt Personal weiter dieselben Wünsche
+    unlink($tag);
+    check($kopf($admin) === $k, 'Stempel ohne Kartenprotokoll');
     // Nächste Karte: neue Marke, neue Wünsche möglich; mit Passwort aufgehoben: keine Wünsche mehr
     $a = k_auflegen($admin, $platz['token'], $karte);
     check($stempel($marke, 'geht')[0] === 403, 'Alte Marke gilt nicht mehr');
@@ -551,6 +560,72 @@ function test_stempeln_am_sichtschutz(): void {
     $env->db->store('karte.stempelwuensche', (string)json_encode([['id' => str_repeat('a', 16), 'login' => 'carla', 'art' => 'geht', 'zeit' => time() - 8 * 86400]]));
     check($kopf($admin) === null, 'Alte Wünsche werden nicht mehr geliefert');
     Karten::$stempelModul = 'personal';
+}
+
+/** Protokoll der Karten: sieben Tage in eigenen Dateien, die Einträge des Änderungsprotokolls bleiben. */
+function test_kartenprotokoll(): void {
+    [$env, $st, $admin, $platz, $karte] = k_fertig('nie');
+    $o = $env->dir . '/karten-protokoll';
+    foreach (glob("$o/*") ?: [] as $f) unlink($f);
+    if (!is_dir($o)) mkdir($o, 0700);
+    $tag = static fn(int $n): string => date('Y-m-d', (int)strtotime("today -$n days"));
+    foreach ([1, 6, 7, 30] as $n) file_put_contents("$o/{$tag($n)}.log", "{$tag($n)} 08:00:00 192.0.2.50 agent karte-aufgelegt tag$n an LABOR\n");
+    file_put_contents("$o/notiz.txt", 'fremd');
+    $env->audit->write('admin', 'karte-entfernt', 'carla');
+    // Die Seite zeigt nie etwas Älteres, auch wenn noch nicht aufgeräumt ist
+    check(str_contains($admin->get('/verwaltung/protokoll')->body, 'tag6 an LABOR') && !str_contains($admin->last->body, 'tag7') && !str_contains($admin->last->body, 'tag30'), 'sieben Tage');
+    k_auflegen($admin, $platz['token'], $karte);
+    check(is_file("$o/{$tag(0)}.log") && is_file("$o/{$tag(1)}.log") && is_file("$o/{$tag(6)}.log") && !is_file("$o/{$tag(7)}.log") && !is_file("$o/{$tag(30)}.log") && is_file("$o/notiz.txt"), 'erste Zeile des Tages räumt auf');
+    check((fileperms("$o/{$tag(0)}.log") & 0777) === 0600, 'nur für die Basis lesbar');
+    $z = $env->audit->karten();
+    check(str_contains($z[0], 'karte-aufgelegt') && str_contains((string)end($z), 'tag6') && count($env->audit->karten(1)) === 1, 'neueste zuerst');
+    $s = $admin->get('/verwaltung/sicherheit?bereich=protokoll')->body;
+    check(str_contains($s, 'Mitarbeiterkarten, letzte 7 Tage') && str_contains($s, 'karte-aufgelegt') && str_contains($s, 'karte-entfernt carla'), 'beides unter Sicherheit → Protokoll');
+    check(str_contains((string)file_get_contents($env->dir . '/audit.log'), 'karte-entfernt carla'), 'Änderungen bleiben im Änderungsprotokoll');
+    // Legt niemand mehr eine Karte auf, räumt der Lauf am Morgen auf
+    file_put_contents("$o/{$tag(8)}.log", "alt\n");
+    file_put_contents($env->dir . '/core.json', json_encode(['hostnames' => ['praxisherz.example.org'], 'data_dir' => $env->dir, 'secret_key' => $env->dir . '/secret.key', 'modules' => $env->dir . '/modules.json', 'practice' => 'Praxis Beispiel']));
+    exec('PRAXISHERZ_CORE_CONFIG=' . escapeshellarg($env->dir . '/core.json') . ' php ' . escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-aushang') . ' 2>&1', $aus, $code);
+    check($code === 0 && !is_file("$o/{$tag(8)}.log") && is_file("$o/{$tag(6)}.log"), 'Lauf am Morgen: ' . implode(' ', $aus));
+}
+
+/** Laufende Prüfung im Arbeitsspeicher (sonst Datenbank), „zuletzt benutzt“ einmal je Tag und PC. */
+function test_pruefung_ohne_datenbank(): void {
+    [$env, $st, $admin, $platz, $karte] = k_fertig('nie');
+    $db = $env->db;
+    $f = $env->dir . '/fluechtig/kartenvorgang-' . $platz['id'];
+    $anfang = fn(): array => k_agent($admin, '/agent/karte', ['ereignis' => 'aufgelegt', 'atr' => bin2hex($karte->atr)], $platz['token']);
+    $weiter = fn(array $a): array => k_agent($admin, '/agent/karte', ['ereignis' => 'antwort', 'vorgang' => $a['vorgang'],
+        'antworten' => array_map(fn(string $h): string => bin2hex($karte->senden((string)hex2bin($h))), $a['apdus'])], $platz['token']);
+    $zeilen = fn(): int => (int)$db->one('SELECT COUNT(*) n FROM karten_vorgaenge')['n'];
+    $a = $anfang();
+    check(is_file($f) && $zeilen() === 0 && !str_contains((string)file_get_contents($f), 'schritt'), 'verschlüsselt im Arbeitsspeicher');
+    $a = $weiter($a);
+    check($zeilen() === 0 && $weiter($a)['ok'] === true && !is_file($f), 'geprüft, nichts bleibt liegen');
+    // Neu gestartet oder zu lange gewartet: neu auflegen
+    $a = $anfang();
+    unlink($f);
+    check(str_contains($weiter($a)['meldung'], 'neu auflegen'), 'nach einem Neustart');
+    $a = $anfang();
+    file_put_contents($f, preg_replace('/^([0-9a-f]+):\d+:/', '$1:' . (time() - 60) . ':', (string)file_get_contents($f)));
+    check(str_contains($weiter($a)['meldung'], 'neu auflegen'), 'abgelaufen');
+    // „Zuletzt benutzt“: am selben Tag am selben PC nicht noch einmal geschrieben, an einem neuen Tag schon
+    $heute = (int)strtotime('today');
+    $db->query('UPDATE karten SET zuletzt=?', [$heute]);
+    k_auflegen($admin, $platz['token'], $karte);
+    check((int)$db->one('SELECT zuletzt FROM karten')['zuletzt'] === $heute, 'einmal je Tag');
+    $db->query('UPDATE karten SET zuletzt=?', [$heute - 1]);
+    k_auflegen($admin, $platz['token'], $karte);
+    check((int)$db->one('SELECT zuletzt FROM karten')['zuletzt'] >= $heute, 'neuer Tag');
+    $db->query('UPDATE karten SET zuletzt=?, zuletzt_platz=?', [$heute, 'anderswo']);
+    k_auflegen($admin, $platz['token'], $karte);
+    check($db->one('SELECT zuletzt_platz FROM karten')['zuletzt_platz'] === $platz['id'], 'anderer PC');
+    // Kein Arbeitsspeicher: Rückfall auf die Datenbank, Karte gilt trotzdem
+    exec('rm -r ' . escapeshellarg($env->dir . '/fluechtig'));
+    file_put_contents($env->dir . '/fluechtig', '');
+    $a = $anfang();
+    check($zeilen() === 1, 'Datenbank als Rückfall');
+    check($weiter($weiter($a))['ok'] === true && $zeilen() === 0, 'geprüft und aufgeräumt');
 }
 
 function test_t2med_anmeldung(): void {
@@ -609,7 +684,7 @@ function test_t2med_anmeldung(): void {
     check(str_contains($admin->get('/verwaltung/sicherheit?bereich=karte')->body, 'Gespeichert für 1 PC.'), 'Meldung nach Sammelspeichern');
     $admin->post('/verwaltung/karten', ['aktion' => 'platz-regeln', 'pc_' . $platz['id'] => '1', 'sperren_' . $platz['id'] => '', 'verzoegerung_' . $platz['id'] => '',
         'schutz_' . $platz['id'] => '', 'aussehen_' . $platz['id'] => '', 't2med_' . $platz['id'] => '1', 't2med_vorn_' . $platz['id'] => '1']);
-    $log = (string)file_get_contents($env->dir . '/audit.log');
+    $log = (string)file_get_contents($env->dir . '/audit.log') . file_get_contents($env->dir . '/karten-protokoll/' . date('Y-m-d') . '.log');
     check(str_contains($log, 'T2med-Anmeldung freigegeben') && !str_contains($log, 'T2-Geheim-42') && !str_contains($log, 'cbeispiel'), 'Protokoll ohne Geheimnisse');
 
     // Nächster Tag: erst wieder nach Anmeldung mit Passwort

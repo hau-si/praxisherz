@@ -1313,7 +1313,8 @@ class Ansicht {
     /** Einstellungen → Aufbewahrung: alle Löschfristen des Moduls an einer Stelle (eigene Aktion, ändert nur diese drei Felder). */
     private static function aufbewahrung(): string {
         return '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><div class="fold-body"><p>Nach so vielen Tagen löscht Praxisherz von selbst. 0 = nie.</p>' . self::einstForm('aufbewahrung',
-            self::feld('Erledigte Dokumente', 'aufbewahren', Speicher::wert('aufbewahren'), 'inputmode="numeric" maxlength="4"') . '<p class="dk-klein">Dokumente mit offener Aufgabe bleiben.</p>'
+            self::feld('Erledigte Dokumente', 'aufbewahren', Speicher::eigen('aufbewahren') ? Speicher::wert('aufbewahren') : '', 'inputmode="numeric" maxlength="4" placeholder="' . dk_h(Speicher::VORGABE['aufbewahren']) . '"')
+            . '<p class="dk-klein">Leer: ' . Dokumente::AKTE_TAGE . ' Tage, wenn T2med die Annahme über die Schnittstelle bestätigt hat, sonst ' . Speicher::VORGABE['aufbewahren'] . ' Tage. Tragen Sie eine Zahl ein, gilt sie für alle. Dokumente mit offener Aufgabe bleiben.</p>'
             . self::feld('Gesendete und fehlgeschlagene Faxe', 'fax_tage', Speicher::wert('fax_tage'), 'inputmode="numeric" maxlength="4"')
             . self::feld('Werbung und Spam bei den E-Mails (kommt zuerst in den Papierkorb)', 'werbung_tage', Speicher::wert('mail_werbung_tage', '30'), 'inputmode="numeric" maxlength="4"')
             . '<button class="button secondary">Speichern</button>')

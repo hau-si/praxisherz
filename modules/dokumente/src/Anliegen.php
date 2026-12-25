@@ -176,7 +176,7 @@ final class Anliegen {
         if (!preg_match(self::KENNUNG, $kennung)) $kennung = date('Ymd_His', $zeit) . '_mail-' . bin2hex(random_bytes(6));
         if ($dateien && !is_file(self::ordner($kennung) . '/index.json')) {
             if (!is_dir(self::ordner($kennung))) mkdir(self::ordner($kennung), 0700, true);
-            foreach ($dateien as $nr => $pfad) if (@copy($pfad, self::ordner($kennung) . "/$nr.pdf")) chmod(self::ordner($kennung) . "/$nr.pdf", 0600);
+            foreach ($dateien as $nr => $pfad) Speicher::verweisen($pfad, self::ordner($kennung) . "/$nr.pdf");
             file_put_contents(self::ordner($kennung) . '/index.json', (string)json_encode(['zeit' => $zeit, 'von' => $p['email'], 'betreff' => $p['betreff'], 'anhaenge' => $p['anhaenge']], JSON_UNESCAPED_UNICODE));
         }
         if (!self::ablegen($pub, $kennung, ['mail_kennung' => $kennung, '_kienzlefon' => ['erstellt_am' => date('c', $zeit)]] + $p, $zeit) || !self::hinlegen('wieder', $kennung . '.json', (string)json_encode(['kennung' => $kennung])))

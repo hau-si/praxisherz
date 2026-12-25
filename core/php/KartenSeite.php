@@ -73,7 +73,7 @@ final class KartenSeite {
         $zeilen = '';
         foreach ($this->k->liste() as $c) {
             $zeilen .= '<tr><td>' . V::h($c['display'] !== '' ? $c['display'] : $c['login']) . ((int)$c['active'] === 1 ? '' : ' <span class="tag warn">Konto nicht aktiv</span>') . '</td><td>' . V::h($c['name']) . '</td>'
-                . '<td>' . date('d.m.Y', (int)$c['erstellt']) . '</td><td>' . ((int)$c['zuletzt'] > 0 ? date('d.m.Y H:i', (int)$c['zuletzt']) . ($c['platz'] !== '' ? ' · ' . V::h($c['platz']) : '') : '–') . '</td>'
+                . '<td>' . date('d.m.Y', (int)$c['erstellt']) . '</td><td>' . ((int)$c['zuletzt'] > 0 ? date('d.m.Y', (int)$c['zuletzt']) . ($c['platz'] !== '' ? ' · ' . V::h($c['platz']) : '') : '–') . '</td>'
                 . '<td><form method="post" action="/verwaltung/karten">' . $this->hidden('karte-loeschen', ['id' => (string)$c['id']])
                 . '<button class="ib rot" title="Karte entfernen" aria-label="Karte entfernen" data-loeschen="Karte entfernen?">' . V::icon('st:papierkorb') . '</button></form></td></tr>';
         }

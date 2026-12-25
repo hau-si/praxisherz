@@ -15,6 +15,7 @@ final class Auskunft {
             ...($buch ? [['was' => 'Bezahlte Rechnungen (PDF), solange die Buchhaltung sie braucht', 'nach' => 'höchstens ' . Buchhaltung::PDF_TAGE . ' Tagen ab der Zahlung', 'link' => Suite::base() . '/settings.php#s-buchhaltung']] : []),
             ['was' => $buch ? 'Übrige Rechnungen im Eingang (PDF)' : 'Rechnungen im Eingang (PDF)', 'nach' => $tage . ' Tagen', 'link' => Suite::base() . '/settings.php#s-invoice_inbox'],
             ['was' => 'Nicht erkannte Rechnungen (PDF)', 'nach' => InboxLog::KEEP_DAYS . ' Tagen', 'link' => ''],
+            ['was' => 'Aufrufe der Kasse ohne jede Zahlung (Name, Geburtsdatum, Anschrift)', 'nach' => App::BESUCH_TAGE . ' Tagen', 'link' => ''],
             ['was' => 'Zahlungen, Belege und Stornos', 'nach' => '', 'link' => '']], 'ki' => [], 'mails' => []];
     }
 }

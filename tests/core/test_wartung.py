@@ -191,6 +191,27 @@ class Aufraeumen(Grund):
             (q / 'discard_max_bytes').write_text(wert)
             self.assertIs(au.trim(), erwartet)
 
+    def test_grenzen_des_protokolls_ueberall_gleich(self):
+        php = (ROOT / 'core/php/Wartung.php').read_text(encoding='utf-8')
+        self.assertIn(f'Älter als {pr.TAGE} Tage oder über {pr.MAX_MB} MB.', php)
+        jung, alt = self.datei('log/kern.log.1'), self.datei('log/auth.log.1')
+        os.utime(jung, (time.time() - 6 * 86400,) * 2)
+        os.utime(alt, (time.time() - 8 * 86400,) * 2)
+        self.assertNotIn(jung, au.protokolle())
+        self.assertIn(alt, au.protokolle())
+        (self.t / 'log/journal').mkdir()
+        with mock.patch.object(au, 'groesse', return_value=60 * au.MB):
+            self.assertEqual(au._journal_zuviel(), 10 * au.MB)
+        with mock.patch.object(au, 'groesse', return_value=40 * au.MB):
+            self.assertEqual(au._journal_zuviel(), 0)
+
+    def test_entbehrliche_kopie_eines_moduls(self):
+        """Der jüngste Schnappschuss verschwindet nur, wenn die Modulverwaltung ihn für entbehrlich hält."""
+        ordner = self.t / 'daten/module/schnappschuesse/kasse'
+        self.assertEqual([p.name for p in au.schnappschuesse() if p.parent == ordner], ['1.0.0-100'])
+        with mock.patch.object(au.module, 'entbehrlich', side_effect=lambda mid, snaps: snaps if mid == 'kasse' else []):
+            self.assertEqual([p.name for p in au.schnappschuesse() if p.parent == ordner], ['1.0.0-100', '1.1.0-200'])
+
     def test_seite_kennt_alle_punkte(self):
         php = (ROOT / 'core/php/Wartung.php').read_text(encoding='utf-8')
         block = php.split('public const PUNKTE = [', 1)[1].split('];', 1)[0]
@@ -214,9 +235,12 @@ class Protokoll(Grund):
         d = (self.t / 'etc/system/praxisherz-.service.d/50-protokoll.conf').read_text()
         self.assertIn('\nLogLevelMax=notice\nSyslogLevel=notice\n', d)
         j = (self.t / 'etc/journald.conf.d/50-praxisherz.conf').read_text()
-        self.assertIn('SystemMaxUse=200M\n', j)
-        self.assertIn('MaxRetentionSec=14day\n', j)
+        self.assertIn('SystemMaxUse=50M\n', j)
+        self.assertIn('MaxRetentionSec=7day\n', j)
+        self.assertIn('MaxFileSec=1day\n', j)        # sonst löscht das Journal eine Datei mit bis zu einem Monat auf einmal
         self.assertIn('systemctl restart systemd-journald.service', self.befehle)
+        self.assertIn('journalctl --vacuum-size=50M', self.befehle)
+        self.assertIn('journalctl --vacuum-time=7d', self.befehle)
         self.befehle.clear()
         self.assertEqual(pr.einrichten(self.lauf), [])
         self.assertEqual([b for b in self.befehle if ' is-' not in b], [], 'zweiter Lauf schreibt und startet nichts')

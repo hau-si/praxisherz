@@ -3,10 +3,12 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 LIB = os.path.join(os.path.dirname(__file__), '..', 'lib')
 sys.path.insert(0, LIB)
@@ -370,6 +372,53 @@ class AblaufTest(unittest.TestCase):
         self.assertEqual(os.listdir(vorschau), [], 'Vorschau nach dem Vorgang gelöscht')
         with open(os.path.join(self.ordner, '1.pdf'), 'rb') as fh:
             self.assertTrue(fh.read().startswith(b'%PDF'))
+
+    @unittest.skipUnless(shutil.which('php'), 'php fehlt')
+    def test_seite_liest_die_vorschau(self):
+        wurzel = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        daten, ram = os.path.join(self.wurzel, 'signatur'), os.path.join(self.wurzel, 'ram', 'signatur')
+        for o in (daten, ram):
+            os.makedirs(os.path.join(o, 'vorschau'))
+
+        def hole(rechte='vorgaenge'):
+            code = (f"$_SERVER = ['REQUEST_URI' => '/signatur/pad-vorschau/5.json', 'REQUEST_METHOD' => 'GET', 'PRAXISHERZ_PFAD' => '/signatur', 'PRAXISHERZ_BENUTZER' => 'anna', "
+                    f"'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => '{rechte}'] + $_SERVER; require 'modules/signatur/public/index.php';")
+            return subprocess.run(['php', '-r', code], cwd=wurzel, capture_output=True, text=True, timeout=60,
+                                  env={**os.environ, 'PRAXISHERZ_DATEN': daten, 'PRAXISHERZ_FLUECHTIG': os.path.dirname(ram),
+                                       'PRAXISHERZ_SUITE_HILFE': os.path.join(wurzel, 'core/php/modul/Praxisherz.php')}).stdout
+        self.assertEqual(hole(), '')
+        for o, text in ((daten, 'platte'), (ram, 'ram')):
+            with open(os.path.join(o, 'vorschau', '5.json'), 'w') as fh:
+                fh.write(text)
+            self.assertEqual(hole(), text, 'zuerst der Arbeitsspeicher, sonst der Datenordner')
+        self.assertNotIn('ram', hole(''), 'nur mit dem Recht auf Vorgänge')
+
+    def test_vorschau_im_arbeitsspeicher(self):
+        ram = os.path.join(self.wurzel, 'ram', os.path.basename(self.wurzel))
+        os.makedirs(ram)
+        platte, im_ram = os.path.join(self.wurzel, 'vorschau'), os.path.join(ram, 'vorschau')
+        da = []
+
+        class Schauen(Fake):
+            def ereignis(self, t):
+                da.append(sorted(os.listdir(im_ram)))
+                return super().ereignis(t)
+        with mock.patch.dict(os.environ, {'PRAXISHERZ_FLUECHTIG': os.path.dirname(ram)}):
+            v = self.c.execute('SELECT * FROM vorgaenge WHERE id=1').fetchone()
+            self.assertEqual(padauftrag.ablauf(self.c, v, Schauen(['Weiter', 'OK']), self.ordner), 'unterschrieben')
+            self.assertEqual(da[0], ['1.json', '1.png'])
+            self.assertEqual((os.listdir(im_ram), os.path.exists(platte)), ([], False), 'nach dem Vorgang gelöscht, nie auf der Platte')
+            self.assertTrue(os.path.isfile(os.path.join(self.ordner, '1.pdf')), 'das unterschriebene Dokument liegt weiter im Datenordner')
+            # Obergrenze: Ein zu großes Bild geht auf die Platte, und im Arbeitsspeicher bleibt kein älteres liegen
+            s = padauftrag.Vorschau(self.wurzel, 7)
+            s._schreiben('7.png', b'alt')
+            s._schreiben('7.png', b'x' * (s.BILD_MAX + 1))
+            self.assertEqual((os.listdir(im_ram), os.listdir(platte)), ([], ['7.png']))
+            # Reste nach einem Absturz: der Dienst räumt beim Start beide Ordner
+            s._schreiben('7.json', b'{}')
+            padauftrag.vorschau_leeren(self.wurzel)
+            self.assertEqual((os.listdir(im_ram), os.listdir(platte)), ([], []))
+            self.assertTrue(os.path.isfile(os.path.join(self.ordner, '1.pdf')))
 
     def test_zurueck_loeschen_und_leere_bestaetigung(self):
         erg, f = self.lauf(['Weiter', 'Zurück', 'Weiter', 'Löschen', 'OK'], unterschrieben=False)

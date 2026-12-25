@@ -43,6 +43,7 @@ def beim_start(c) -> None:
     c.commit()
     if n:
         padauftrag.log(f'{n} Vorgang/Vorgänge zurückgesetzt.')
+    padauftrag.vorschau_leeren(padauftrag.DATEN)
 
 
 def pdf_nachholen(c, ordner: str | None = None) -> int:
@@ -141,6 +142,7 @@ def einmal(c, starten=None) -> None:
         if proc.poll() is None:
             continue
         del LAUFEND[pad_id]
+        padauftrag.Vorschau(padauftrag.DATEN, vid).weg()      # nach einem Absturz läge sie sonst noch da
         # Endete der Prozess, ohne den Vorgang abzuschließen (Absturz), darf er nicht „am Pad“ hängen bleiben.
         if padauftrag.status_setzen(c, vid, 'fehler', 'Der Pad-Prozess ist unerwartet beendet worden.'):
             padauftrag.log(f'Vorgang {vid}: Prozess beendet (Code {proc.returncode}) ohne Ergebnis.')

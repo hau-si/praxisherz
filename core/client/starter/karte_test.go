@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -116,12 +117,12 @@ func TestKarteNichtAnerkannt(t *testing.T) {
 	n := 0
 	server := func(a KartenAnfrage) (KartenAntwort, error) {
 		n++
-		return KartenAntwort{Fertig: true, Ok: false, Meldung: "Diese Karte ist nicht angelernt."}, nil
+		return KartenAntwort{Fertig: true, Ok: false, Meldung: "Diese Karte gehört schon zu „carla“."}, nil
 	}
 	gesperrt := 0
 	var zeilen []string
 	k := waechter(l, server, &gesperrt)
-	k.Protokoll = func(f string, a ...any) { zeilen = append(zeilen, f) }
+	k.Protokoll = func(f string, a ...any) { zeilen = append(zeilen, fmt.Sprintf(f, a...)) }
 	k.Schritt()
 	k.Schritt()
 	l.staende = nil
@@ -130,7 +131,7 @@ func TestKarteNichtAnerkannt(t *testing.T) {
 	if n != 1 || gesperrt != 0 || k.Liegt() || l.verbunde != 0 {
 		t.Fatalf("fremde Karte: einmal fragen, nie sperren, nichts melden (n=%d, gesperrt=%d)", n, gesperrt)
 	}
-	if len(zeilen) != 1 || !strings.Contains(zeilen[0], "nicht anerkannt") {
+	if len(zeilen) != 1 || !strings.Contains(zeilen[0], "nicht anerkannt") || strings.Contains(zeilen[0], "carla") {
 		t.Fatalf("Protokoll: %v", zeilen)
 	}
 	// Neu auflegen fragt wieder

@@ -139,10 +139,10 @@ check((int)$d['seiten'] === 2 && $d['schritte'] === '' && trim($d['text'], " \n\
 foreach (['leer', 'ocr', 'drehen', 'verkleinern'] as $s) Speicher::setzen($s, '1');
 // Seiten von Hand
 $png = Verarbeitung::seitenbild($d, 1);
-check(str_starts_with($png, "\x89PNG") && count(glob("$dir/daten/vorschau/$idRoh-1-*.png")) === 1, 'Seitenbild');
+check(in_array(Verarbeitung::bildArt($png), ['image/png', 'image/jpeg'], true) && imagecreatefromstring($png) && count(glob("$dir/daten/vorschau/$idRoh-1-*")) === 1 && Verarbeitung::seitenbild($d, 1) === $png, 'Seitenbild');
 wirft(fn() => Verarbeitung::seitenbild($d, 3), 'Seite 3 gibt es nicht');
 Verarbeitung::drehen($idRoh, 1, 90, 'Anna Muster');
-check(count(glob("$dir/daten/vorschau/$idRoh-*.png")) === 0, 'Vorschau nach dem Drehen verworfen');
+check(count(glob("$dir/daten/vorschau/$idRoh-*")) === 0, 'Vorschau nach dem Drehen verworfen');
 Verarbeitung::seiteLoeschen($idRoh, 2, 'Anna Muster');
 check((int)Dokumente::eins($idRoh)['seiten'] === 1, 'Seite entfernt');
 check(str_contains(wirft(fn() => Verarbeitung::seiteLoeschen($idRoh, 1, 'Anna Muster'), 'letzte Seite'), 'letzte Seite'), 'die letzte Seite bleibt');
@@ -367,7 +367,7 @@ check(Speicher::wert('kuerzel') === 'n', 'Kürzel Notiz');
 $fhir->fehlerEintrag = 'T2med hat den Eintrag abgelehnt (HTTP 500).';
 check(str_contains(wirft(fn() => Akte::ablegen($k, $idKlinik, true, 'Anna Muster'), 'Eintrag scheitert'), 'HTTP 500'), 'Fehler beim Eintrag');
 $d = Dokumente::eins($idKlinik);
-check((int)$d['dok_ok'] === 1 && (int)$d['eintrag_ok'] === 0 && $d['status'] === 'offen' && str_contains($d['fehler'], 'HTTP 500') && count($fhir->dokumente) === 1, 'Dokument liegt, Eintrag offen');
+check((int)$d['dok_ok'] === 1 && (int)$d['eintrag_ok'] === 0 && $d['status'] === 'offen' && str_contains($d['fehler'], 'HTTP 500') && count($fhir->dokumente) === 1 && (int)$d['dok_bestaetigt'] > 0, 'Dokument liegt und ist bestätigt, Eintrag offen');
 wirft(fn() => Verarbeitung::drehen($idKlinik, 1, 90, 'Anna Muster'), 'nach der Ablage bleiben die Seiten');
 $fhir->fehlerEintrag = '';
 Akte::ablegen($k, $idKlinik, true, 'Anna Muster');
@@ -1120,9 +1120,80 @@ check(count($sf) >= 1 && is_file(Verarbeitung::scanFehlerPfad($sf[0]['name'])), 
 wirft(fn() => Verarbeitung::scanFehlerPfad('../dokumente.db'), 'Pfad außerhalb');
 Verarbeitung::scanFehlerWeg($sf[0]['name'], false);
 check(count(Verarbeitung::scanFehler()) === count($sf) - 1, 'Scan gelöscht');
-file_put_contents(Speicher::ordner('vorschau') . '/alt.png', 'x'); touch(Speicher::ordner('vorschau') . '/alt.png', time() - 20 * 86400);
-file_put_contents(Speicher::ordner('vorschau') . '/neu.png', 'x');
-check(Verarbeitung::vorschauAufraeumen() >= 1 && !is_file(Speicher::ordner('vorschau') . '/alt.png') && is_file(Speicher::ordner('vorschau') . '/neu.png'), 'nur alte Vorschaubilder weg');
+file_put_contents(Speicher::ordner('vorschau') . '/alt.png', 'x'); touch(Speicher::ordner('vorschau') . '/alt.png', time() - 2 * 86400 - 60);
+file_put_contents(Speicher::ordner('vorschau') . '/neu.png', 'x'); touch(Speicher::ordner('vorschau') . '/neu.png', time() - 2 * 86400 + 600);
+check(Verarbeitung::vorschauAufraeumen() >= 1 && !is_file(Speicher::ordner('vorschau') . '/alt.png') && is_file(Speicher::ordner('vorschau') . '/neu.png'), 'nach zwei Tagen weg, vorher nicht');
+// Je Seite das kleinere Format: Text bleibt PNG, ein verrauschter Scan wird JPEG
+$fein = Dokumente::anlegen('scan', dk_text_pdf([['Digital erzeugter Brief']]), 'digital.pdf');
+$rausch = imagecreatetruecolor(1240, 1754);
+for ($y = 0; $y < 1754; $y += 2) for ($x = 0; $x < 1240; $x += 2) { $g = random_int(200, 255); imagefilledrectangle($rausch, $x, $y, $x + 1, $y + 1, ($g << 16) | ($g << 8) | $g); }
+ob_start(); imagepng($rausch); $rauschPdf = Verarbeitung::alsPdf((string)ob_get_clean());
+$grob = Dokumente::anlegen('scan', $rauschPdf, 'rauschen.pdf');
+foreach ([$fein, $grob] as $x) Dokumente::setzen($x, ['status' => 'offen', 'seiten' => 1]);
+check(Verarbeitung::bildArt(Verarbeitung::seitenbild(Dokumente::eins($fein), 1)) === 'image/png' && glob("$dir/daten/vorschau/$fein-1-*.png") && Verarbeitung::bildArt(Verarbeitung::seitenbild(Dokumente::eins($grob), 1)) === 'image/jpeg' && glob("$dir/daten/vorschau/$grob-1-*.jpg"), 'kleineres Format je Seite');
+// Beim Erledigen sind die Bilder dieses Dokuments sofort weg, die PDF und andere Bilder bleiben; beim Ansehen entstehen sie neu
+Dokumente::erledigen($grob, 'Anna Muster');
+check(!glob("$dir/daten/vorschau/$grob-*") && glob("$dir/daten/vorschau/$fein-1-*") && is_file(Dokumente::pfad(Dokumente::eins($grob))) && Verarbeitung::seitenbild(Dokumente::eins($grob), 1) !== '', 'erledigt: Seitenbilder weg, Dokument bleibt');
+
+// --- Texterkennung: Seite für Seite, Bilder im Arbeitsspeicher, danach nirgends Reste; ohne Arbeitsspeicher dasselbe Ergebnis ---
+$zweiSeiten = dk_zusammen("$dir/arbeit", [Verarbeitung::alsPdf(dk_scan_png("$dir/arbeit", DK_BRIEF_KLINIK)), Verarbeitung::alsPdf(dk_scan_png("$dir/arbeit", DK_BRIEF_FACHARZT, 90))]);
+$lesen = static function () use ($dir, $zweiSeiten): array { file_put_contents("$dir/lesen.pdf", $zweiSeiten); return [...Verarbeitung::erkennen("$dir/lesen.pdf", true), Verarbeitung::text("$dir/lesen.pdf")]; };
+$platte = $lesen();
+check(substr_count($platte[0], "\n\f\n") === 1 && $platte[1] === 1 && $platte[2] && preg_match('/Kolonkarzinom.*\f.*Echokardiographie/s', $platte[0]) === 1 && preg_match('/Kolonkarzinom.*Echokardiographie/s', $platte[3]) === 1, 'zwei Seiten, eine gedreht: ' . json_encode($platte));
+check(!glob("$dir/daten/arbeit/*/*"), 'keine Zwischenbilder übrig');
+if (is_writable('/dev/shm') && stat('/dev/shm')['dev'] !== stat("$dir/daten")['dev']) {
+    Verarbeitung::$ram = '/dev/shm/dokumente-test-' . bin2hex(random_bytes(4));
+    mkdir(Verarbeitung::$ram, 0700);
+    check($lesen() === $platte && array_diff(scandir(Verarbeitung::$ram), ['.', '..']) === [], 'im Arbeitsspeicher dasselbe Ergebnis, danach leer');
+    rmdir(Verarbeitung::$ram);
+}
+// Ein Ordner auf derselben Platte ist kein Arbeitsspeicher; eine beschädigte Datei bleibt, wie sie ist
+Verarbeitung::$ram = "$dir/daten/arbeit";
+check((new ReflectionMethod(Verarbeitung::class, 'ram'))->invoke(null) === '', 'nur ein eingehängter Arbeitsspeicher zählt');
+Verarbeitung::$ram = null;
+file_put_contents("$dir/kaputt.pdf", "%PDF-1.4\nnichts");
+wirft(fn() => Verarbeitung::erkennen("$dir/kaputt.pdf", true), 'nicht lesbar');
+check(file_get_contents("$dir/kaputt.pdf") === "%PDF-1.4\nnichts" && !glob("$dir/daten/arbeit/*/*"), 'beschädigte Datei unverändert');
+
+// --- 14 Tage nur mit bestätigter Annahme durch T2med und nur, wenn nichts mehr auf das Dokument verweist ---
+$wahl = Speicher::eigen('aufbewahren') ? Speicher::wert('aufbewahren') : null;
+Speicher::vergessen('aufbewahren');
+check(Speicher::wert('aufbewahren') === '30' && !Speicher::eigen('aufbewahren'), 'Vorgabe');
+$vor = static fn(int $tage): int => time() - $tage * 86400;
+$fall = static function (string $name, array $felder = []) use ($vor): int {
+    $id = Dokumente::anlegen('scan', dk_text_pdf([['Aufbewahrung ' . $name]]), $name);
+    Dokumente::setzen($id, $felder + ['status' => 'erledigt', 'erledigt' => $vor(15), 'dok_ok' => 1, 'dok_bestaetigt' => $vor(15), 'abgelegt' => $vor(15)]);
+    return $id;
+};
+$weg = $fall('bestätigt');
+$bleibt = ['frisch' => $fall('frisch', ['erledigt' => $vor(13)]), 'GDT' => $fall('gdt', ['dok_bestaetigt' => 0]), 'nie abgelegt' => $fall('nie', ['dok_ok' => 0, 'dok_bestaetigt' => 0, 'abgelegt' => 0]), 'ungeklärt' => $fall('unklar', ['akte_unklar' => 'eintrag_ok|5|1']),
+    'wieder offen' => $fall('offen', ['status' => 'offen']), 'Frist' => $fall('frist', ['frist' => date('Y-m-d', time() + 86400)]), 'dringend' => $fall('dringend', ['dringend' => 1, 'vidiert_zeit' => 0])];
+foreach (['Aufgabe', 'Fax', 'Erinnerung', 'Mitteilung', 'Übergabe', 'gleich'] as $n) $bleibt[$n] = $fall($n);
+$pdo = Speicher::pdo();
+Dokumente::aufgabeNeu($bleibt['Aufgabe'], 'Termin vereinbaren', '', '', $anna, $personen);
+$pdo->exec("INSERT INTO faxe (status, quelle, titel, datei, erstellt, fertig, weg, dokument) VALUES ('gesendet', 'dokument', 'x', 'x.pdf', " . time() . ', ' . time() . ", 'fax', {$bleibt['Fax']})");
+$pdo->exec("INSERT INTO erinnerungen (kennung, dokument, anlass, termin, patient, wer, zeit) VALUES ('auf-1', {$bleibt['Erinnerung']}, 'Kontrolle', '2027-06-01', 'x', 'anna', 1)");
+$pdo->exec("INSERT INTO mitteilungen (dokument, weg, wer, zeit) VALUES ({$bleibt['Mitteilung']}, 'sms', 'anna', 1)");
+$pdo->exec("INSERT INTO uebergaben (kennung, dokument, art, teile, zeit) VALUES ('auf-2', {$bleibt['Übergabe']}, 'nochmal', 'dok_ok', " . time() . ')');
+$fall('verweist', ['status' => 'offen', 'gleich' => $bleibt['gleich']]);
+$datei = Dokumente::pfad(Dokumente::eins($weg));
+Dokumente::aufraeumen();
+check(Dokumente::eins($weg) === null && !is_file($datei), 'nach 14 Tagen gelöscht, wenn T2med es angenommen hat');
+foreach ($bleibt as $n => $id) check(Dokumente::eins($id) !== null && is_file(Dokumente::pfad(Dokumente::eins($id))), "$n: bleibt über 14 Tage");
+foreach (['GDT', 'nie abgelegt', 'Fax'] as $n) Dokumente::setzen($bleibt[$n], ['erledigt' => $vor(31)]);
+Dokumente::aufraeumen();
+check(Dokumente::eins($bleibt['GDT']) === null && Dokumente::eins($bleibt['nie abgelegt']) === null && Dokumente::eins($bleibt['Fax']) === null && Dokumente::eins($bleibt['Erinnerung']) !== null, 'alles andere nach 30 Tagen');
+$auskunft = static fn(): array => array_column(PraxisherzDokumente\Auskunft::sammeln()['fristen'], 'nach', 'was');
+check($auskunft()['Erledigte Dokumente, deren Annahme T2med bestätigt hat'] === '14 Tagen' && $auskunft()['Alle anderen erledigten Dokumente'] === '30 Tagen', 'Übersicht nennt beide Fristen');
+// Die eigene Einstellung der Praxis geht vor, auch „nie“
+foreach (['0', '30', '90'] as $t) {
+    Speicher::setzen('aufbewahren', $t);
+    $e = $fall('eigene Frist ' . $t);
+    Dokumente::aufraeumen();
+    check(Dokumente::eins($e) !== null, "eigene Frist $t geht vor");
+}
+check(isset($auskunft()['Erledigte Dokumente']) && !isset($auskunft()['Alle anderen erledigten Dokumente']), 'eigene Frist: eine Zeile');
+if ($wahl === null) Speicher::vergessen('aufbewahren'); else Speicher::setzen('aufbewahren', $wahl);
 check(!array_key_exists('text', Dokumente::liste('', '', '')[0]), 'Listen ohne den erkannten Text');
 // Reste abgebrochener Läufe: nach einem Tag weg, auch mit Unterordnern; ein Ordner mit frischer Datei und Ziele von Verweisen bleiben
 $arbeit = Speicher::ordner('arbeit');

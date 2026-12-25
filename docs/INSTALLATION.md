@@ -119,7 +119,7 @@ davon starten.
 - Automatische Sicherheitsupdates der Distribution **ohne automatischen Neustart**.
 - AppArmor-Ergänzungen für Programme, die Module anmelden (`gs`, `qpdf`).
 
-- **Systemprotokoll** auf 200 MB und 14 Tage begrenzt (eigene Werte unter `/etc/systemd/journald.conf*` gelten weiter); geladene Paketdateien löscht Ubuntu wöchentlich.
+- **Systemprotokoll** auf 50 MB und 7 Tage begrenzt (eigene Werte unter `/etc/systemd/journald.conf*` gelten weiter); geladene Paketdateien löscht Ubuntu wöchentlich.
 
 Mehrfaches Ausführen ist erlaubt; Schlüssel, Zertifizierungsstelle, Daten und eigene Einstellungen bleiben erhalten.
 

@@ -44,7 +44,13 @@ Karte verloren: in der Liste entfernen. Sie meldet dann niemanden mehr an.
 - Konten mit Admin-Rechten: mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). Nach einer Kartenanmeldung verlangen
   Einstellungen und heikle Aktionen zusätzlich Passwort (und Code).
 - Kontaktkarten im selben Leser (z. B. ein Praxisausweis) fasst Praxisherz nicht an: Nur kontaktlose Karten bekommen Befehle.
-- Protokoll: `karte-ok`, `karte-aufgelegt`, `karte-abgenommen`, `karte-abgelehnt`, `karte-angelernt`, `karte-entfernt`.
+- Protokoll: Abgelehnte, angelernte und entfernte Karten (`karte-abgelehnt`, `karte-angelernt`, `karte-entfernt`) stehen im Änderungsprotokoll. Der Alltag
+  (`karte-aufgelegt`, `karte-ok`, `karte-abgenommen`, `sichtschutz-auf`, `karte-stempel`) steht getrennt in einer Datei je Tag
+  (`/var/lib/praxisherz/core/karten-protokoll`), ist nach 7 Tagen weg und kommt weder in die Datensicherung noch in die Kopie vor Updates. Beides zeigt
+  Einrichtung → Sicherheit → Protokoll. Stempel und Zeiterfassung lesen diese Dateien nicht.
+- Am PC (`starter.log`) stehen Kartenzeilen ohne Namen und sind nach 7 Tagen weg.
+- „Zuletzt benutzt“ in der Kartenliste ist auf den Tag genau. Die laufende Prüfung liegt nur im Arbeitsspeicher; nach einem Neustart mitten im Auflegen
+  die Karte neu auflegen.
 
 ## Technik in Kürze
 
@@ -172,4 +178,4 @@ unbekannt wer angemeldet ist, Maske nach Strg+Umschalt+Q als neues Fenster (seit
 Windows-Fehlernummer – oder „der Dienst hat nichts abgegeben“; dann nennt die Zeile „T2med-Anmeldung: …“ des Dienstes ohne „Symbol:“ den Grund, z. B.
 Remotedesktop-Sitzung, anderes Programm, schon dreimal abgegeben oder keine Zugangsdaten bereit), Abbruch oder „eingetippt“.
 Fehlt „T2med-Anmeldung bereit“, hat der Server nichts freigegeben (allgemein aus, am PC aus, nichts hinterlegt oder heute nicht mit Passwort angemeldet;
-im Protokoll der Basis steht dann „karte-aufgelegt“ ohne „(T2med-Anmeldung freigegeben)“).
+unter „Mitarbeiterkarten“ im Protokoll der Basis steht dann „karte-aufgelegt“ ohne „(T2med-Anmeldung freigegeben)“).

@@ -229,6 +229,33 @@ final class App {
         $this->db->query("DELETE FROM visits WHERE patient_id='' AND expires_at < ? AND id NOT IN (SELECT visit_id FROM launch_tickets) AND id NOT IN (SELECT visit_id FROM visit_access)", [$jetzt]);
     }
 
+    /** So lange nach dem Ende der Sitzung bleiben Aufrufe der Kasse ohne jede Zahlung stehen (Name, Geburtsdatum, Anschrift). */
+    public const BESUCH_TAGE = 90;
+    private const BESUCHE_JE_LAUF = 2000;
+
+    /**
+     * Aufrufe, zu denen nie eine Zahlung begann, nach BESUCH_TAGE löschen (Zeitdienst, einmal am Tag). Jede Zeile in payments zählt, auch gescheitert,
+     * abgebrochen oder storniert. Liegt zu einem Aufruf noch ein Dokument bei Signatur (signatur_offen), bleibt er: Seine Ablage verweist darauf.
+     * Auch ein Aufruf mit vermerkter Unterschrift (signiert_at) bleibt: Der Vermerk ist ein Nachweis.
+     */
+    public function besucheAufraeumen(?int $jetzt = null): int {
+        $jetzt ??= time();
+        $tag = date('Y-m-d', $jetzt);
+        if (($this->db->one("SELECT value FROM settings WHERE key='besuche_aufgeraeumt'")['value'] ?? '') === $tag) return 0;
+        return $this->db->transaction(function () use ($jetzt, $tag): int {
+            $weg = array_column($this->db->query('SELECT id FROM visits WHERE expires_at < ? AND signatur_offen = 0 AND signiert_at = 0
+                AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.visit_id = visits.id) LIMIT ' . self::BESUCHE_JE_LAUF,
+                [$jetzt - self::BESUCH_TAGE * 86400])->fetchAll(), 'id');
+            foreach (array_chunk($weg, 500) as $ids) {
+                $platz = implode(',', array_fill(0, count($ids), '?'));
+                foreach (['launch_tickets WHERE visit_id', 'visit_access WHERE visit_id', 'visits WHERE id'] as $wo) $this->db->query("DELETE FROM $wo IN ($platz)", $ids);
+            }
+            // Mehr als ein Lauf auf einmal löscht: Der nächste macht in einer Minute weiter
+            if (count($weg) < self::BESUCHE_JE_LAUF) $this->db->query("INSERT INTO settings(key,value,updated_at) VALUES('besuche_aufgeraeumt',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at", [$tag, $jetzt]);
+            return count($weg);
+        });
+    }
+
     /**
      * Besuch zum geladenen Patienten (in einer Transaktion aufrufen): Ein offener Besuch desselben Patienten im selben Kontext wird fortgesetzt
      * (z. B. nach erneutem Aufruf), sonst ein neuer angelegt bzw. der Platzhalter $platzhalter gefüllt. Gibt die Kennung des Besuchs zurück.

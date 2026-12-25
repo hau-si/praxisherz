@@ -151,3 +151,38 @@ func TestProtokollRotiertUndDatei(t *testing.T) {
 		t.Fatal("Protokoll des Datenordners zuerst")
 	}
 }
+
+// Zeilen zur Mitarbeiterkarte sind nach sieben Tagen weg, alles andere bleibt; aufgeräumt wird je Ordner einmal am Tag.
+func TestKartenzeilenNachSiebenTagenWeg(t *testing.T) {
+	dir := t.TempDir()
+	jetzt := time.Now()
+	am := func(tage int, text string) string {
+		return jetzt.AddDate(0, 0, -tage).Format("2006-01-02 15:04:05") + " " + text + "\n"
+	}
+	weg := am(9, "Karte anerkannt: Carla") + am(8, "Kartenwechsel erkannt") + am(8, "Karte abgenommen: abgemeldet") + am(8, "Sichtschutz mit Passwort aufgehoben") +
+		am(8, "T2med-Anmeldung bereit, bis die Karte abgenommen wird") + am(8, "Symbol: T2med-Anmeldung: keine Maske erkannt")
+	bleibt := am(30, "Agent 2.0.0 gestartet") + am(20, "Fehler: Server nicht erreichbar") + "Zeile ohne Zeitpunkt, Karte\n" + am(9, "Symbol: Telefon an diesem Rechner: Karte") +
+		am(8, "Kartendrucker eingerichtet") + am(6, "Karte anerkannt") + am(0, "Karte abgenommen: abgemeldet")
+	log, vorige := filepath.Join(dir, "starter.log"), filepath.Join(dir, "starter.log.1")
+	os.WriteFile(log, []byte(weg+bleibt), 0o644)
+	os.WriteFile(vorige, []byte(bleibt+weg), 0o644)
+	protokollPflegen(dir, jetzt)
+	for _, f := range []string{log, vorige} {
+		if b, _ := os.ReadFile(f); string(b) != bleibt {
+			t.Fatalf("%s: %s", f, b)
+		}
+	}
+	if l, _ := os.ReadDir(dir); len(l) != 2 {
+		t.Fatalf("Zwischendatei liegt noch: %v", l)
+	}
+	// am selben Tag nicht noch einmal, am nächsten wieder
+	os.WriteFile(log, []byte(weg), 0o644)
+	protokollPflegen(dir, jetzt)
+	if b, _ := os.ReadFile(log); string(b) != weg {
+		t.Fatal("zweites Aufräumen am selben Tag")
+	}
+	protokollPflegen(dir, jetzt.AddDate(0, 0, 1))
+	if b, _ := os.ReadFile(log); len(b) != 0 {
+		t.Fatalf("am nächsten Tag: %s", b)
+	}
+}

@@ -1,3 +1,0 @@
-#!/bin/sh
-# Haken „backup-snapshot“ des Moduls kasse (läuft als ph-kasse).
-exec /usr/bin/php "$(dirname "$0")/praxisherz-kasse" backup-snapshot

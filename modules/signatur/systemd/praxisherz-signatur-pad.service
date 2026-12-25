@@ -36,7 +36,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/signatur -/var/spool/praxisherz/austausch/kasse_signatur -/var/spool/praxisherz/austausch/fragebogen_signatur -/var/spool/praxisherz/austausch/personal_signatur -/var/spool/praxisherz/arbeitsplatz/signatur -/var/spool/praxisherz/patienten
+ReadWritePaths=/var/lib/praxisherz/signatur -/run/praxisherz/signatur -/var/spool/praxisherz/austausch/kasse_signatur -/var/spool/praxisherz/austausch/fragebogen_signatur -/var/spool/praxisherz/austausch/personal_signatur -/var/spool/praxisherz/arbeitsplatz/signatur -/var/spool/praxisherz/patienten
 
 [Install]
 WantedBy=multi-user.target

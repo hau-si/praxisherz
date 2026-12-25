@@ -303,6 +303,12 @@ check($a['weiter'] === 1 && count($a['angelegt']) === 1 && $a['gesamt'] === 4, '
 $a = $m->invokeArgs(null, [Speicher::ordner('tmp') . '/' . basename(glob("$dir/tmp/upload-*.zip")[0]), &$plan, [], 1, null, [], $anna, false, null]);
 check($a['weiter'] === null && count($a['angelegt']) === 2 && $a['gesamt'] === 5, 'Rest mit nachgetragenen Links: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
 array_map('unlink', glob("$dir/tmp/upload-*"));
+// Reste abgebrochener Importe: nach einem Tag weg; laufende Übertragungen und fremde Dateien bleiben
+foreach (['upload-a.zip' => 25, 'upload-a.zip.plan.json' => 25, 'impXYZ' => 25, 'upload-b.zip' => 23, 'impNEU' => 1, 'anderes.pdf' => 99] as $n => $std) { file_put_contents("$dir/tmp/$n", 'x'); touch("$dir/tmp/$n", time() - $std * 3600); }
+Import::aufraeumen();
+$rest = array_map('basename', glob("$dir/tmp/*"));
+check(array_values(array_diff(['upload-b.zip', 'impNEU', 'anderes.pdf'], $rest)) === [] && array_intersect(['upload-a.zip', 'upload-a.zip.plan.json', 'impXYZ'], $rest) === [], 'Reste nach einem Tag: ' . json_encode($rest));
+foreach (['upload-b.zip', 'impNEU', 'anderes.pdf'] as $n) unlink("$dir/tmp/$n");
 
 // Gerüste, Überblick
 foreach (Gerueste::alle() as $k => $g) check(Html::reinigen($g['inhalt']) !== '' && in_array($g['ordner'], Speicher::ORDNER, true), "Gerüst $k");

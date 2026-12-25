@@ -71,26 +71,51 @@ def pdf_erzeugen(c: sqlite3.Connection, vid: int, ordner: str) -> bool:
         return False
 
 
-class Vorschau:
-    """Was der Patient gerade am Pad sieht, für die Seite (Vorschlag A): <daten>/vorschau/<vorgang>.png (verkleinert) und .json
-    (Seite, Seitenzahl, Stiftpunkte). Nur im Datenordner (0600), nach dem Vorgang gelöscht."""
+def vorschau_orte(daten: str) -> list[str]:
+    """Ordner der Live-Vorschau: im Arbeitsspeicher (wie PraxisherzModul::fluechtig), dahinter als Ersatz der Datenordner."""
+    o = os.path.join(os.environ.get('PRAXISHERZ_FLUECHTIG') or ('/run/praxisherz' if daten.startswith('/var/lib/praxisherz/') else '/nicht'), os.path.basename(daten))
+    return [os.path.join(x, 'vorschau') for x in ([o] if os.path.isdir(o) and os.access(o, os.W_OK) else []) + [daten]]
 
-    def __init__(self, ordner: str, vid: int):
-        self.ordner, self.vid, self.stand = ordner, vid, {}
-        try:
-            os.makedirs(ordner, mode=0o700, exist_ok=True)
-        except OSError:
-            self.ordner = ''
+
+def vorschau_leeren(daten: str) -> None:
+    """Beim Start des Dienstes liegt nichts am Pad: Reste eines abgebrochenen Vorgangs löschen."""
+    for ordner in vorschau_orte(daten):
+        for name in os.listdir(ordner) if os.path.isdir(ordner) and not os.path.islink(ordner) else []:
+            try:
+                os.remove(os.path.join(ordner, name))
+            except OSError:
+                pass
+
+
+class Vorschau:
+    """Was der Patient gerade am Pad sieht, für die Seite (Vorschlag A): vorschau/<vorgang>.png (verkleinert) und .json
+    (Seite, Seitenzahl, Stiftpunkte), 0600, nach dem Vorgang gelöscht. Im Arbeitsspeicher liegt je Pad höchstens ein Bild bis
+    BILD_MAX; ein größeres und alles, was dort nicht geht, kommt in den Datenordner."""
+    BILD_MAX = 1 << 20
+
+    def __init__(self, daten: str, vid: int):
+        self.orte, self.vid, self.stand = vorschau_orte(daten), vid, {}
 
     def _schreiben(self, name: str, daten: bytes) -> None:
-        if not self.ordner:
-            return
-        ziel = os.path.join(self.ordner, name)
-        tmp = ziel + '.tmp'
+        for ordner in self.orte:
+            ziel = os.path.join(ordner, name)
+            try:
+                if len(daten) > self.BILD_MAX and ordner != self.orte[-1]:
+                    raise OSError('zu groß')
+                os.makedirs(ordner, mode=0o700, exist_ok=True)
+                with open(ziel + '.tmp', 'wb') as fh:
+                    fh.write(daten)
+                os.replace(ziel + '.tmp', ziel)
+                return
+            except OSError:
+                # Die Seite sieht zuerst im Arbeitsspeicher nach: Dort darf dann nichts Älteres liegen bleiben.
+                self._loeschen(ziel)
+                self._loeschen(ziel + '.tmp')
+
+    @staticmethod
+    def _loeschen(pfad: str) -> None:
         try:
-            with open(tmp, 'wb') as fh:
-                fh.write(daten)
-            os.replace(tmp, ziel)
+            os.remove(pfad)
         except OSError:
             pass
 
@@ -114,11 +139,9 @@ class Vorschau:
         self._schreiben(f'{self.vid}.json', json.dumps({**self.stand, 'zeit': int(time.time())}).encode())
 
     def weg(self) -> None:
-        for e in ('png', 'json'):
-            try:
-                os.remove(os.path.join(self.ordner, f'{self.vid}.{e}'))
-            except OSError:
-                pass
+        for ordner in self.orte:
+            for e in ('png', 'json', 'png.tmp', 'json.tmp'):
+                self._loeschen(os.path.join(ordner, f'{self.vid}.{e}'))
 
 
 class Abbruch(Exception):
@@ -145,7 +168,7 @@ def fern_taste(c: sqlite3.Connection, vid: int, namen: dict) -> str | None:
 
 def ablauf(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, jetzt=time.time, leerlauf: int = LEERLAUF) -> str:
     """Führt den Vorgang am Gerät aus. Rückgabe: 'unterschrieben', 'zurueck' (am Pad abgebrochen/Zeit abgelaufen), 'abgebrochen' (Seite) oder 'fehler'."""
-    vorschau = Vorschau(os.path.join(os.path.dirname(os.path.abspath(ausgabe)), 'vorschau'), int(vorgang['id']))
+    vorschau = Vorschau(os.path.dirname(os.path.abspath(ausgabe)), int(vorgang['id']))
     # Bedienwörter am Pad in der Sprache der Vorlage (Sprachfassung aus dem Editor).
     padtexte.SPRACHE = str(vorgang['sprache']) if 'sprache' in vorgang.keys() and vorgang['sprache'] else 'de'
     try:

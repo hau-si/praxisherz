@@ -326,6 +326,33 @@ final class Faxen {
     public static function pfad(array $f): string { return Speicher::ordner('ausgang') . '/' . $f['datei']; }
     public static function berichtPfad(array $f): string { return Speicher::ordner('ausgang') . '/' . substr((string)$f['datei'], 0, -4) . '-bericht.pdf'; }
 
+    /** Datei ersetzen, nie hineinschreiben: Andere Einträge können auf denselben Inhalt verweisen (Rundfax, Speicher::verweisen). */
+    private static function ersetzen(string $pfad, string $inhalt): void {
+        if (file_put_contents($pfad . '.neu', $inhalt) !== strlen($inhalt)) { @unlink($pfad . '.neu'); throw new \RuntimeException('Dokument ließ sich nicht speichern (Speicherplatz?).'); }
+        chmod($pfad . '.neu', 0600);
+        rename($pfad . '.neu', $pfad);
+    }
+
+    /**
+     * Bericht der Telefonanlage übernehmen (Berichtsseite + gefaxtes Dokument). Liegt das Dokument vollständig daneben, bleibt nur die Berichtsseite; bericht()
+     * setzt beides wieder zusammen. Im Zweifel (Seitenzahl passt nicht) bleibt der ganze Bericht.
+     */
+    private static function berichtMerken(array $f, string $pdf): void {
+        $ziel = self::berichtPfad($f);
+        if (is_file(self::pfad($f)) && ($n = Verarbeitung::seitenZahl(self::pfad($f))) > 0 && Verarbeitung::seitenZahl($pdf) === $n + 1 && Verarbeitung::ersteSeite($pdf, $ziel)) return;
+        @copy($pdf, $ziel);
+        @chmod($ziel, 0600);
+    }
+
+    /** Sende- oder Fehlerbericht zum Öffnen und Drucken: Berichtsseite und dahinter das gefaxte Dokument. null = kein Bericht. */
+    public static function bericht(array $f): ?string {
+        $b = self::berichtPfad($f);
+        if (!is_file($b)) return null;
+        if (is_file(self::pfad($f)) && Verarbeitung::seitenZahl($b) === 1) try { return Verarbeitung::zusammen([$b, self::pfad($f)]); }
+        catch (\RuntimeException) { error_log('dokumente: Faxbericht ' . (int)$f['id'] . ' ließ sich nicht mit dem Dokument zusammensetzen.'); }
+        return (string)file_get_contents($b);
+    }
+
     private static function setzen(int $id, array $felder): void {
         $felder['geaendert'] = time();
         Speicher::pdo()->prepare('UPDATE faxe SET ' . implode(', ', array_map(fn($f) => "$f = ?", array_keys($felder))) . ' WHERE id = ?')->execute([...array_values($felder), $id]);
@@ -492,8 +519,11 @@ final class Faxen {
         if ($dazu) {
             $pdf = self::zusammen([self::pfad($f), ...array_map(self::pfad(...), $dazu)]);
             if (strlen($pdf) > Dokumente::MAX_PDF) throw new \InvalidArgumentException('Zusammen sind die Dokumente zu groß (höchstens 30 MB).');
-            file_put_contents(self::pfad($f), $pdf);
-            self::vorschauWeg($id);
+            // Ein Bericht vom früheren Versuch zeigt, was damals gefaxt wurde: erst zusammensetzen, dann das Dokument ersetzen
+            $bisher = self::bericht($f);
+            if ($bisher !== null) self::ersetzen(self::berichtPfad($f), $bisher);
+            self::ersetzen(self::pfad($f), $pdf);
+            Verarbeitung::vorschauWeg('f' . $id);
             foreach ($dazu as $x) self::entfernen($x);
             $f['seiten'] = Verarbeitung::seitenZahl(self::pfad($f));
             self::setzen($id, ['seiten' => $f['seiten'], 'groesse' => strlen($pdf)]);
@@ -501,10 +531,9 @@ final class Faxen {
         $pdo = Speicher::pdo();
         foreach ($empf as $i => $e) {
             $ziel = $f;
-            if ($i > 0) {   // weitere Empfänger: eigene Zeile mit eigener Kopie
+            if ($i > 0) {   // weitere Empfänger: eigene Zeile und eigener Dateiname, aber nur einmal Platz
                 $name = date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.pdf';
-                copy(self::pfad($f), Speicher::ordner('ausgang') . '/' . $name);
-                chmod(Speicher::ordner('ausgang') . '/' . $name, 0600);
+                if (!Speicher::verweisen(self::pfad($f), Speicher::ordner('ausgang') . '/' . $name)) throw new \RuntimeException('Dokument ließ sich nicht speichern (Speicherplatz?).');
                 $pdo->prepare('INSERT INTO faxe (status, datei, titel, seiten, groesse, quelle, herkunft, erstellt, von, geaendert, dokument) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                     ->execute(['entwurf', $name, $f['titel'], $f['seiten'], (int)filesize(self::pfad($f)), $f['quelle'], $f['herkunft'], $f['erstellt'], $f['von'], time(), (int)$f['dokument']]);
                 $ziel = self::eins((int)$pdo->lastInsertId());
@@ -714,12 +743,10 @@ final class Faxen {
         self::entfernen($f);
     }
 
-    private static function vorschauWeg(int $id): void { foreach (glob(Speicher::ordner('vorschau') . '/f' . $id . '-*.png') ?: [] as $v) @unlink($v); }
-
     private static function entfernen(array $f): void {
         @unlink(self::pfad($f));
         @unlink(self::berichtPfad($f));
-        self::vorschauWeg((int)$f['id']);
+        Verarbeitung::vorschauWeg('f' . (int)$f['id']);
         Speicher::pdo()->prepare('DELETE FROM faxe WHERE id = ?')->execute([(int)$f['id']]);
         self::dokumentStand((int)($f['dokument'] ?? 0));
     }
@@ -780,7 +807,7 @@ final class Faxen {
                 $grund = self::zeile($r['reason'] ?? ($art === 'OK' ? 'OK' : 'OTHER'), 20);
                 $status = $art === 'OK' ? 'gesendet' : ($grund === 'cancelled' ? 'abgebrochen' : 'fehler');
                 $pdf = substr($p, 0, -5) . '__' . $art . '.pdf';
-                if (is_file($pdf) && !is_link($pdf) && filesize($pdf) <= Dokumente::MAX_PDF + 2_000_000) { @copy($pdf, self::berichtPfad($f)); @chmod(self::berichtPfad($f), 0600); }
+                if (is_file($pdf) && !is_link($pdf) && filesize($pdf) <= Dokumente::MAX_PDF + 2_000_000) self::berichtMerken($f, $pdf);
                 self::setzen((int)$f['id'], ['status' => $status, 'grund' => $grund, 'fertig' => $jetzt, 'stand' => '', 'naechster' => 0, 'versuche' => self::versucheAus($j), 'gesendet_seiten' => (int)($r['faxpages_sent'] ?? 0),
                     'fehlertext' => self::zeile($r['faxerror'] ?? '', 120), 'gemeldet' => 0]);
                 @unlink($pdf); @unlink($p);

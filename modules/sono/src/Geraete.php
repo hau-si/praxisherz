@@ -149,9 +149,16 @@ final class Geraete {
     /** Geräte, die Bilder geschickt haben, aber nicht eingerichtet sind. */
     public static function unbekannte(): array { return Speicher::pdo()->query('SELECT ae, zeit, zahl FROM unbekannt ORDER BY zeit DESC LIMIT 10')->fetchAll(); }
 
-    /** Zustand des Hintergrunddienstes: ['laeuft' => bool, 'warteliste' => bool, 'bilder' => bool, 'ports' => [...]]. */
+    /**
+     * Zustand des Hintergrunddienstes: ['laeuft' => bool, 'warteliste' => bool, 'bilder' => bool, 'ports' => [...]]. Der Dienst schreibt ihn in den
+     * Arbeitsspeicher und nur, wenn das nicht geht, in den Datenordner (lib/sonodienst.py, stand_schreiben): Es gilt der jüngere.
+     */
     public static function dienst(?int $jetzt = null): array {
-        $d = json_decode((string)@file_get_contents(Speicher::$data . '/dienst.json'), true);
+        $d = null;
+        foreach (array_unique([\PraxisherzModul::fluechtig(Speicher::$data), Speicher::$data]) as $ordner) {
+            $x = is_file("$ordner/dienst.json") ? json_decode((string)@file_get_contents("$ordner/dienst.json"), true) : null;
+            if (is_array($x) && (int)($x['zeit'] ?? 0) > (int)($d['zeit'] ?? 0)) $d = $x;
+        }
         $frisch = is_array($d) && (int)($d['zeit'] ?? 0) > ($jetzt ?? time()) - 60;
         return ['laeuft' => $frisch, 'warteliste' => $frisch && !empty($d['warteliste']), 'bilder' => $frisch && !empty($d['bilder']), 'stau' => $frisch && !empty($d['stau']),
             'ports' => ['warteliste' => (int)($d['ports']['warteliste'] ?? 11112), 'bilder' => (int)($d['ports']['bilder'] ?? 11113)]];

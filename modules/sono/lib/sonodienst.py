@@ -451,21 +451,37 @@ def befehle(daten: str = DATEN) -> dict[str, list[str]]:
             'bilder': ['/usr/bin/storescp', '+xa', '-od', os.path.join(daten, 'eingang'), '+uf', '-fe', '.dcm', '-dhl', '--fork', str(PORT_BILD)]}
 
 
-GESCHRIEBEN: dict[str, tuple[dict, float]] = {}
+GESCHRIEBEN: dict[str, tuple[dict, float, str]] = {}
+
+
+def fluechtig(daten: str) -> str:
+    """Ordner im Arbeitsspeicher (wie PraxisherzModul::fluechtig); gibt es ihn nicht oder darf der Dienst dort nicht schreiben, der Datenordner."""
+    o = os.path.join(os.environ.get('PRAXISHERZ_FLUECHTIG') or ('/run/praxisherz' if daten.startswith('/var/lib/praxisherz/') else '/nicht'), os.path.basename(daten))
+    return o if os.path.isdir(o) and os.access(o, os.W_OK) else daten
 
 
 def stand_schreiben(daten: str, laeuft: dict[str, bool], jetzt=time.time) -> None:
-    """Zustand für die Seite: bei jeder Änderung, sonst nur alle 30 Sekunden (Geraete::dienst glaubt ihm 60 Sekunden lang)."""
+    """Zustand für die Seite, im Arbeitsspeicher (nur wenn das nicht geht, im Datenordner): bei jeder Änderung, sonst alle 30 Sekunden
+    (Geraete::dienst glaubt ihm 60 Sekunden lang)."""
     d = {'warteliste': laeuft.get('warteliste', False), 'bilder': laeuft.get('bilder', False), 'ports': {'warteliste': PORT_WL, 'bilder': PORT_BILD},
          'stau': any(v > 1 for v, _ in STAU.values())}
     alt = GESCHRIEBEN.get(daten)
-    if alt and alt[0] == d and 0 <= jetzt() - alt[1] < 30 and os.path.exists(os.path.join(daten, 'dienst.json')):
+    if alt and alt[0] == d and 0 <= jetzt() - alt[1] < 30 and os.path.exists(os.path.join(alt[2], 'dienst.json')):
         return
-    GESCHRIEBEN[daten] = (d, jetzt())
-    neu = os.path.join(daten, '.dienst.json.neu')
-    with open(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'w', encoding='utf-8') as f:
-        json.dump({'zeit': int(jetzt()), **d}, f)
-    os.replace(neu, os.path.join(daten, 'dienst.json'))
+    for ort in dict.fromkeys((fluechtig(daten), daten)):
+        neu = os.path.join(ort, '.dienst.json.neu')
+        try:
+            with open(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'w', encoding='utf-8') as f:
+                json.dump({'zeit': int(jetzt()), **d}, f)
+            os.replace(neu, os.path.join(ort, 'dienst.json'))
+        except OSError:
+            if ort == daten:
+                raise
+            continue
+        GESCHRIEBEN[daten] = (d, jetzt(), ort)
+        if ort != daten and os.path.exists(os.path.join(daten, 'dienst.json')):
+            os.unlink(os.path.join(daten, 'dienst.json'))
+        return
 
 
 def haupt() -> int:

@@ -91,6 +91,7 @@ class Auskunft(unittest.TestCase):
         self.assertEqual(konstante('modules/telefon/lib/telefon-ereignisse', 'AUFBEWAHREN') // (366 * 86400), 2)
         self.assertEqual(nach[3], '2 Jahren')
         fristen = {z['was']: z['nach'] for z in self.auskunft('telefon')['auskunft']['fristen']}
+        self.assertEqual(fristen['Anmeldungen der Telefone an der Anlage (Nebenstelle, Adresse)'], f"{konstante('modules/telefon/lib/anlage.py', 'ANMELDUNG_TAGE')} Tagen")
         self.assertEqual(fristen['Tagesliste der Anrufer (Rufnummern)'], '20 Uhr am nächsten Praxistag')
         self.assertEqual(fristen['Kurzer Verlauf je Patient (nur Zeit, Art, wer)'], '12 Monaten')
         self.assertEqual(fristen['Offene Anliegen, auch Rückrufliste „Hat aufgelegt“'], '')

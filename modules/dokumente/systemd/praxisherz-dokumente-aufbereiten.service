@@ -21,6 +21,9 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+# Seitenbilder der Texterkennung im Arbeitsspeicher statt auf der Platte, höchstens 64 MB (eine Seite nach der anderen; was nicht passt, geht auf die Platte).
+# Im Datenordner, weil Ghostscript und qpdf unter Ubuntu 26.04 (AppArmor) nicht überall lesen und schreiben dürfen.
+TemporaryFileSystem=/var/lib/praxisherz/dokumente/ram:mode=1777,size=64M
 PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

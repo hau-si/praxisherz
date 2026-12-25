@@ -279,14 +279,16 @@ function test_agent_ergebnisse(): void {
     $r3 = $ap->gdtErgebnisse($agent, $bauen);
     check($r3[0]['id'] === $q && $stand($q) === 'unterwegs' && !isset($r3[0]['daten']['quittung']), 'abgeholt, noch keine Rückmeldung');
     $ap->ergebnis($agent, $q, false, 'belegt: T2med hat das vorige Ergebnis noch nicht übernommen');
-    check($stand($q) === 'wartet', 'T2med ist noch mit dem vorigen beschäftigt');
+    $daten = static fn(string $id): string => (string)$env->db->one('SELECT daten FROM arbeitsplatz_auftraege WHERE id=?', [$id])['daten'];
+    check($stand($q) === 'wartet' && $daten($q) !== '', 'T2med ist noch mit dem vorigen beschäftigt; der Inhalt bleibt');
     $ap->ergebnis($agent, $q, true, 'geschrieben');
+    check($daten($q) === '' && !$ap->ergebnis($agent, $q, false, 'belegt: noch da') && $ap->stand($q, $agent['id']) === 'ok: geschrieben', 'übernommen: Inhalt weg, eine späte Rückmeldung ändert nichts');
     check($stand($q) === 'ok' && !str_contains((string)file_get_contents("$dir/sono/quittung-$q.json"), 'Beispiel'), 'erst jetzt geschrieben; nie Patientendaten');
     PraxisherzGdt::quittungWeg($k, $q);
     check($stand($q) === 'weg' && !PraxisherzGdt::zurueckziehen($k, $q), 'gelesen und gelöscht');
     $q = $legen();
     $ap->gdtErgebnisse($agent, $bauen);
-    $ap->ergebnis($agent, $q, false, 'PDF nicht geschrieben');
+    check($ap->ergebnis($agent, $q, false, 'PDF nicht geschrieben') && $daten($q) === '', 'endgültiger Fehler: ins Protokoll, Inhalt weg');
     check(PraxisherzGdt::quittung($k, $q)['text'] === 'PDF nicht geschrieben' && $stand($q) === 'fehler', 'Fehler am PC mit Grund');
     $q = $legen();
     $ap->gdtErgebnisse($agent, static fn() => null);

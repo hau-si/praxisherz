@@ -827,6 +827,11 @@ final class Einladungen {
         return ['ok' => true, 'meldung' => '', 'neu' => $neu, 'verworfen' => $verworfen];
     }
 
+    /** Zurückgezogene Einladungen nach so vielen Tagen löschen; eine kürzere Frist der Praxis für abgelaufene gilt auch hier. */
+    public const ZURUECK_TAGE = 7;
+
+    public static function zurueckTage(): int { return min(self::ZURUECK_TAGE, self::einstellungen()['abgelaufen_tage']); }
+
     /** Abgelaufene Einladungen markieren (Schlüssel löschen); nach den eingestellten Fristen ganz löschen. */
     public static function aufraeumen(?int $jetzt = null): void {
         $jetzt ??= time();
@@ -836,7 +841,9 @@ final class Einladungen {
         $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
         $pdo->prepare('UPDATE einladungen SET geheim = \'\', anhang = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
         $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND daten = \'\' AND ' . Warnzeichen::loeschbar($jetzt) . ' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
-        $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
+        $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelaufen\' AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
+        // weg_offen = 1: Der Briefkasten hat das Löschen noch nicht bestätigt; so lange bleibt die Einladung stehen, sonst fehlte ihm der Auftrag dazu.
+        $pdo->prepare('DELETE FROM einladungen WHERE status = \'zurueckgezogen\' AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - self::zurueckTage() * 86400]);
         Lehranmeldung::aufraeumen($jetzt);
         FesteLinks::aufraeumen($e['ohne_tage'], $jetzt);
         Daten::aufraeumen($jetzt);

@@ -367,11 +367,15 @@ def _apply_ownership(root: Path, owners: dict, fallback: os.stat_result) -> None
             setze('.', dfd, '.')
 
 
+NICHT_SICHERN = ('anfragen', 'karten-protokoll')
+
+
 def _nicht_sichern(folder: str, names: list[str]) -> list[str]:
-    """Nicht in den Schnappschuss: wartende Anfragen sowie Sockets, Pipes und Gerätedateien (lassen sich nicht kopieren, der Schnappschuss bräche ab)."""
+    """Nicht in den Schnappschuss: wartende Anfragen, das Protokoll der Mitarbeiterkarten (nach 7 Tagen weg, core/php/AuditLog.php) sowie Sockets,
+    Pipes und Gerätedateien (lassen sich nicht kopieren, der Schnappschuss bräche ab)."""
     skip = []
     for n in names:
-        if n == 'anfragen':
+        if n in NICHT_SICHERN:
             skip.append(n)
             continue
         try:
@@ -430,7 +434,7 @@ def restore(snap: Path) -> None:
             continue
         fallback = dest.stat()
         for item in dest.iterdir():
-            if item.name == 'anfragen':
+            if item.name in NICHT_SICHERN:
                 continue
             shutil.rmtree(item) if item.is_dir() and not item.is_symlink() else item.unlink()
         # Datenbanken zuletzt und in einem Schritt an ihren Platz: Minutendienste oder praxisherz-datenbanken dürfen nie eine halbe öffnen.
