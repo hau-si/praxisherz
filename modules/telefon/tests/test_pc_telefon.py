@@ -1214,7 +1214,7 @@ WebSocket.prototype.send = function (d) {
 
 
 
-@unittest.skipUnless(ok(), 'Asterisk fehlt (oder Port 5038 belegt)')
+@unittest.skipUnless(ok(), 'Asterisk, nginx, PHP oder Chromium fehlt (oder Port 5038 belegt)')
 class Leitung(unittest.TestCase):
     def test_anruf_nur_mit_kennzeichen(self):
         """Anbieter ohne feste Adresse (line=yes, z. B. Fonial): Anrufe mit dem Kennzeichen der Anmeldung kommen an, ohne nicht. Der Anbieter ist nachgestellt."""

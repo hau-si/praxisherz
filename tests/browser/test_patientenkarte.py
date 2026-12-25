@@ -301,6 +301,7 @@ class Patientenkarte(unittest.TestCase):
                 if modul == 'kasse' and breite < 700:
                     pg.locator('.vg-zeile-kopf').first.click()
                 pg.locator('.pk-offen').first.wait_for(state='attached')
+                pg.locator('.patient-karte:visible .pk-text strong').first.wait_for()
                 fehler = pg.evaluate("""(lang) => {
                     const k = [...document.querySelectorAll('.patient-karte')].find((x) => x.offsetHeight), name = k.querySelector('.pk-text strong');
                     name.textContent = lang;

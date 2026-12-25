@@ -44,6 +44,9 @@ jobs:
       # Erzeugte Firewall-Regeln mit echtem nft prüfen (braucht root, daher hier mit sudo und nicht im Container).
       - if: matrix.gruppe == 'kern'
         run: sudo bash tests/integration/pakete.sh nftables && sudo python3 -B -m unittest -v tests.core.test_firewall.EchtesNft
+      # Verschlüsselte Zugangsdaten zu T2med mit echtem systemd-creds (braucht ebenfalls root).
+      - if: matrix.gruppe == 'kern'
+        run: sudo python3 -B -m unittest -v tests.core.test_t2med_geheim
   # Agent unter echtem Windows: Zugriffsrechte der lokalen Kanäle, Telefon, T2med-Anmeldung.
   # Unter Wine sind Dienst und Person derselbe Benutzer; was Windows ihnen untereinander verbietet, zeigt nur das echte.
   windows:

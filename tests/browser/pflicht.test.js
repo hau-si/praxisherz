@@ -22,7 +22,7 @@ const SEITE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><link 
 <div id="spaeter"></div></main></body></html>`;
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
+  const browser = await chromium.launch();
   try {
     const seite = async (pfad) => {
       const page = await browser.newPage();
