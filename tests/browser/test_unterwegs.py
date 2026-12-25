@@ -270,7 +270,11 @@ class Unterwegs(unittest.TestCase):
             s.wait_for_timeout(200)
         self.assertEqual(self.frage('SELECT COUNT(*), MAX(gesperrt) FROM berichte'), [(1, 0)])
         self.assertEqual(self.frage('SELECT stand FROM geraete', 'unterwegs'), [('leer',)])
-        x = s.evaluate(SPEICHER)
+        for _ in range(50):          # die Praxis merkt es, bevor das Handy ihre Antwort verarbeitet hat
+            x = s.evaluate(SPEICHER)
+            if 'abgabe=' not in x['alles']:
+                break
+            s.wait_for_timeout(100)
         self.assertEqual(x['keys'], ['kopf'])
         self.assertNotIn('abgabe=', x['alles'])
 
