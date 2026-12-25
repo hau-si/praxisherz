@@ -28,7 +28,7 @@ Wählen Sie „Aktion hinzufügen“, suchen Sie „Kasse“ und bestätigen Sie
 > Klappt nicht: Finden Sie „Kasse“ nicht, fehlt in T2med der Eintrag „Praxisherz“ (dort unter „Drittanbieter-Zugriffe verwalten“). Passiert beim Klicken nichts, ist der PC noch nicht verbunden: [Neuen PC verbinden](/hilfe/drucker#pc).
 
 ## Akte in T2med öffnen {#akte-oeffnen}
-In Praxisherz öffnet ein Klick auf den Namen in der Patientenkarte die Akte in T2med. Dafür braucht jeder PC einmal ein Gerät in T2med.
+In Praxisherz öffnet ein Klick auf den Namen des Patienten oben auf der Seite die Akte in T2med. Dafür braucht jeder PC einmal ein Gerät in T2med.
 
 #### Gerät in T2med anlegen
 Legen Sie in T2med ein GDT-Gerät an, zum Beispiel mit dem Namen `Praxisherz`.

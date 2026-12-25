@@ -14,7 +14,7 @@ Alle geplanten Hausbesuche stehen auf einer Liste, geordnet nach Tag, Heim und O
 ## Hausbesuch vormerken {#vormerken}
 
 #### Patienten suchen
-Klicken Sie auf das Plus („Hausbesuch vormerken“) und suchen Sie den Patienten. Schneller geht es an der Patientenkarte in Telefon oder Dokumente: Der Knopf „Hausbesuch“ merkt ihn gleich für heute vor.
+Klicken Sie auf das Plus („Hausbesuch vormerken“) und suchen Sie den Patienten. Schneller geht es in Telefon oder Dokumente: Das Symbol mit dem Arztkoffer oben beim Patienten merkt ihn gleich für heute vor.
 
 #### Tag wählen
 Wählen Sie [[Heute]], den nächsten Praxistag daneben oder einen anderen Tag. Steht der Tag noch nicht fest, wählen Sie „Noch ohne Tag“. Eilt es, setzen Sie den Haken bei „Dringend“.

@@ -17,7 +17,7 @@ Faxe, gescannte Briefe und E-Mails kommen von selbst an. Sie öffnen das links m
 Klicken Sie links auf das Dokument. Dringendes steht oben. Rechts lesen Sie es, mit [[Lesen]] über die ganze Breite.
 
 #### Patienten prüfen
-Oben steht der Patient, den Praxisherz erkannt hat. Vergleichen Sie Name und Geburtsdatum mit dem Brief. Steht dort „Patient prüfen“ und alles passt, klicken Sie auf [[Patient stimmt]]. Passt es nicht oder fehlt er, klicken Sie auf den Stift oder suchen ihn oben.
+Oben steht der Patient, den Praxisherz erkannt hat. Vergleichen Sie Name und Geburtsdatum mit dem Brief. Steht dort „Patient prüfen“ und alles passt, klicken Sie auf [[Patient stimmt]]. Passt es nicht oder fehlt er, klicken Sie auf die Lupe („Anderer Patient“) oder suchen ihn oben.
 
 #### Muss ein Arzt es sehen?
 Dann klicken Sie auf [[An Arzt]], wählen die Person und klicken auf [[Vorlegen]]. Das Dokument steht danach unter „Beim Arzt“ und kommt mit dem Vermerk zurück.
@@ -82,7 +82,7 @@ Merkblätter sind PDF-Dateien Ihrer Praxis, zum Beispiel zur Vorbereitung auf di
 Klicken Sie oben auf [[Ausgang]] und dann auf [[Merkblätter]]. Mit dem grünen Plus wählen Sie die PDF-Datei. Gibt es das Merkblatt auch im Internet, tragen Sie mit dem Stift den Link ein.
 
 #### Beim Patienten öffnen
-Klicken Sie in der Patientenkarte auf [[Merkblatt geben]]. Das geht in jedem Programm mit Patientenkarte.
+Klicken Sie oben in der Zeile mit dem Patienten auf das Blatt („Merkblatt geben“). Das geht in jedem Programm, das oben den Patienten zeigt. Am Handy wischen Sie die Symbole zur Seite, wenn es nicht zu sehen ist.
 
 #### Weg wählen
 Klicken Sie beim richtigen Merkblatt auf [[Drucken]], [[E-Mail]], [[SMS]] oder [[QR-Code]]. Den QR-Code scannt der Patient mit dem Handy vom Bildschirm. Mit [[Auf Bon drucken]] bekommt er ihn auf einem kleinen Zettel.

@@ -24,6 +24,8 @@ Tragen Sie Handynummer oder E-Mail ein und klicken Sie auf [[Speichern]].
 
 > Danach: Alle Programme benutzen sofort die neuen Angaben.
 
+> Tipp: Steht der Patient in einem Programm oben, klicken Sie dort auf den Stift. Er öffnet den Eintrag, und mit „Zurück“ kommen Sie wieder an Ihre Stelle.
+
 > Achtung: In T2med ändert sich dadurch nichts. Tragen Sie die neue Nummer auch dort ein.
 
 > Klappt nicht: SMS gehen nur an Handynummern. Eine Festnetznummer gehört unter „Telefonnummern“.

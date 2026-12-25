@@ -17,7 +17,7 @@ Anrufer sprechen auf, was sie brauchen. Jede Aufnahme steht als Anliegen in der 
 Unter „Neu“ steht Dringendes oben. Rechts sehen Sie, worum es geht: die Aufnahme zum Anhören, den Text dazu und oben den Patienten.
 
 #### Patienten prüfen
-Stimmt der Patient oben nicht, klicken Sie dort auf den Stift und suchen den richtigen.
+Stimmt der Patient oben nicht, klicken Sie dort auf die Lupe („Anderer Patient“) und suchen den richtigen.
 
 #### Antworten
 Klicken Sie auf [[Zurückrufen]] oder [[SMS schreiben]]. Für die SMS wählen Sie einen fertigen Text. Mit dem Haken „Danach als erledigt markieren“ heißt der Knopf [[Senden und erledigt]]. Ohne Haken heißt er [[SMS senden]], und das Anliegen bleibt offen.
