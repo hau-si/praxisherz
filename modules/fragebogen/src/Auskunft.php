@@ -15,6 +15,7 @@ final class Auskunft {
         return ['internet' => array_filter(Postfach::rechtlichesEigen()), 'fristen' => [
             ['was' => 'In T2med abgelegte Fragebögen', 'nach' => $e['behalten_tage'] . ' Tagen', 'link' => $hier . '#aufbewahrung'],
             ['was' => 'Abgelaufene Einladungen', 'nach' => $e['abgelaufen_tage'] . ' Tagen', 'link' => $hier . '#aufbewahrung'],
+            ['was' => 'Zurückgezogene Einladungen (sobald der Briefkasten sie gelöscht hat)', 'nach' => Einladungen::zurueckTage() . (Einladungen::zurueckTage() === 1 ? ' Tag' : ' Tagen'), 'link' => ''],
             ['was' => 'Über feste Links ausgefüllt und keinem Patienten zugeordnet', 'nach' => $e['ohne_tage'] . ' Tagen', 'link' => $hier . '#aufbewahrung'],
             ['was' => 'Verlauf der Scores', 'nach' => $s['verlauf_tage'] . ' Tagen', 'link' => $hier . '#aufbewahrung'],
             ['was' => 'Gemerkte Angaben für die Scores', 'nach' => Mappe::angabenTage() . ' Tagen', 'link' => $hier . '#scores'],

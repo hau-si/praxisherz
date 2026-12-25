@@ -273,6 +273,10 @@ check(str_ends_with(ort(aktion($dir, 'admin', $fristen)), 'einstellungen?ok=gesp
 $o = ort(aktion($dir, 'admin', ['aufbewahren' => '5', 'werbung_tage' => 'viele'] + $fristen));
 check(str_contains($o, 'fehler=Werbung+und+Spam') && str_ends_with($o, '#aufbewahrung') && $wert('aufbewahren') === '90', 'falsche Frist: nichts gespeichert, zurück am selben Teil');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'aufbewahrung', 'aufbewahren' => '7'])), 'fehler=') && $wert('aufbewahren') === '90' && $wert('fax_tage') === '45', 'fehlende Felder setzen nichts zurück');
+$hatWert = static fn(): bool => (new PDO('sqlite:' . "$dir/daten/dokumente.db"))->query("SELECT 1 FROM werte WHERE schluessel = 'aufbewahren'")->fetchColumn() !== false;
+check(str_contains(ort(aktion($dir, 'admin', ['aufbewahren' => ''] + $fristen)), 'ok=gespeichert') && !$hatWert() && preg_match('/name="aufbewahren" value="" [^>]*placeholder="30".*?Leer: 14 Tage, wenn T2med/s', aufruf($dir, '/dokumente/einstellungen', 'admin')) === 1, 'leer: Vorgabe von Praxisherz');
+check(str_contains(ort(aktion($dir, 'admin', ['fax_tage' => ''] + $fristen)), 'fehler=Faxe') && !$hatWert(), 'nur bei den Dokumenten darf das Feld leer sein');
+aktion($dir, 'admin', $fristen);
 check($wert('dringend_arzt') === '1' && $wert('dringend_stunden') === '4', 'Aufbewahrung lässt die Häkchen beim Vidieren stehen');
 aktion($dir, 'admin', ['aktion' => 'ablauf', 'dringend_arzt' => '1', 'dringend_stunden' => '4']);
 aktion($dir, 'admin', ['aktion' => 'mail-einst', 'sortieren' => 'vorschlag']);

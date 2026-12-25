@@ -21,7 +21,7 @@ $anna = ['login' => 'anna', 'name' => 'Anna Muster'];
 $brief = dk_text_pdf([['Befundanforderung', 'Patient: Mustermann, Max, geb. 01.04.1970'], ['Seite 2']]);
 
 /** Nachgestellter Fax-Dienst der Telefonanlage: schließt einen Auftrag mit Bericht ab (wie lib/kfx/faxdienst.py). */
-function dienst_fertig(string $ax, string $job, bool $ok, string $grund, array $versuche = []): void {
+function dienst_fertig(string $ax, string $job, bool $ok, string $grund, array $versuche = [], bool $ohneDokument = false): void {
     $quelle = is_dir("$ax/processing/$job") ? "$ax/processing/$job" : "$ax/queue/$job";
     $j = json_decode((string)file_get_contents("$quelle/job.json"), true);
     $j['status'] = $ok ? 'OK' : 'FAILED';
@@ -31,7 +31,9 @@ function dienst_fertig(string $ax, string $job, bool $ok, string $grund, array $
     foreach ([$ziel, $ax . ($ok ? '/sendeberichte' : '/sendefehler') . '/eingang'] as $d) if (!is_dir($d)) mkdir($d, 0770, true);
     $stamm = preg_replace('/\.pdf$/', '', $j['source']['filename_original']) . '__' . $job;
     copy("$quelle/doc.pdf", ($ok ? "$ax/sendeberichte/eingang" : "$ax/sendefehler/eingang") . "/$stamm.pdf");
-    copy("$quelle/doc.pdf", "$ziel/{$stamm}__" . ($ok ? 'OK' : 'FAILED') . '.pdf');
+    // Bericht der Telefonanlage: eine Berichtsseite, dahinter das gefaxte Dokument ($ohneDokument: es war dort nicht lesbar)
+    file_put_contents("$quelle/seite.pdf", dk_text_pdf([[$ok ? 'Sendebericht' : 'Fax nicht gesendet', 'Auftrag ' . $job]]));
+    file_put_contents("$ziel/{$stamm}__" . ($ok ? 'OK' : 'FAILED') . '.pdf', PraxisherzDokumente\Verarbeitung::zusammen(["$quelle/seite.pdf", ...($ohneDokument ? [] : ["$quelle/doc.pdf"])]));
     file_put_contents("$ziel/$stamm.json", json_encode($j));
     foreach (glob("$quelle/{,.}*", GLOB_BRACE) as $f) if (is_file($f)) unlink($f);
     rmdir($quelle);
@@ -146,6 +148,55 @@ check(Faxen::abgleichen() === 1, 'Sendebericht abgeholt');
 $f = Faxen::eins($id);
 check($f['status'] === 'gesendet' && (int)$f['gesendet_seiten'] === 2 && is_file(Faxen::berichtPfad($f)) && !glob("$dir/austausch/sendeberichte/*.{json,pdf}", GLOB_BRACE) && !glob("$dir/austausch/sendeberichte/eingang/*"), 'gesendet');
 check(count(Faxen::verlauf($f)) === 2 && array_column(Faxen::liste('gesendet'), 'status') === ['gesendet', 'abgebrochen'] || count(Faxen::liste('gesendet')) === 2, 'Verlauf und Liste „Gesendet“');
+
+// Bericht: nur die Berichtsseite liegt auf der Platte, beim Öffnen steht das gefaxte Dokument wieder ganz dahinter
+$alsText = static function (?string $pdf) use ($dir): array { file_put_contents("$dir/ansehen.pdf", (string)$pdf); return [Verarbeitung::seitenZahl("$dir/ansehen.pdf"), Verarbeitung::text("$dir/ansehen.pdf")]; };
+[$n, $t] = $alsText(Faxen::bericht($f));
+check(Verarbeitung::seitenZahl(Faxen::berichtPfad($f)) === 1 && Verarbeitung::seitenZahl(Faxen::pfad($f)) === 2, 'nur die Berichtsseite gespeichert, das Fax vollständig daneben');
+check($n === 3 && preg_match('/Sendebericht.*Auftrag ' . $f['job'] . '.*Befundanforderung.*Mustermann.*Seite 2/s', $t) === 1, "Bericht mit dem ganzen Dokument: $n Seiten, " . json_encode($t));
+// Passt die Seitenzahl nicht zusammen, bleibt der Bericht, wie die Telefonanlage ihn geliefert hat
+$merken = new ReflectionMethod(Faxen::class, 'berichtMerken');
+$echt = (string)file_get_contents(Faxen::berichtPfad($f));
+file_put_contents("$dir/anders.pdf", dk_text_pdf([['Sendebericht'], ['Anderes Dokument'], ['Blatt B'], ['Blatt C']]));
+$merken->invoke(null, $f, "$dir/anders.pdf");
+check(Verarbeitung::seitenZahl(Faxen::berichtPfad($f)) === 4 && $alsText(Faxen::bericht($f))[0] === 4 && str_contains($alsText(Faxen::bericht($f))[1], 'Anderes Dokument'), 'im Zweifel bleibt der ganze Bericht');
+rename(Faxen::pfad($f), "$dir/weg.pdf");
+$merken->invoke(null, $f, "$dir/anders.pdf");
+file_put_contents("$dir/eine.pdf", $echt);
+check(Verarbeitung::seitenZahl(Faxen::berichtPfad($f)) === 4, 'fehlt das Fax, bleibt der ganze Bericht');
+copy("$dir/eine.pdf", Faxen::berichtPfad($f));
+check(Faxen::bericht($f) === $echt, 'fehlt das Fax beim Öffnen, kommt wenigstens die Berichtsseite');
+rename("$dir/weg.pdf", Faxen::pfad($f));
+check(Faxen::bericht(['datei' => 'nichtda.pdf'] + $f) === null, 'ohne Bericht nichts');
+
+// --- Rundfax: jede Zeile hat ihren Dateinamen, das PDF belegt nur einmal Platz ---
+Faxen::$wege = null;
+$rund = Faxen::entwurf($brief, 'upload', 'Rundfax.pdf', 'Anna Muster');
+check(Faxen::senden($rund, [['name' => 'Eins', 'nummer' => '030 2220001'], ['name' => 'Zwei', 'nummer' => '030 2220002'], ['name' => 'Drei', 'nummer' => '030 2220003']], [], $anna) === 3, 'an drei Empfänger');
+$r = Speicher::pdo()->query("SELECT * FROM faxe WHERE nummer LIKE '493022200%' ORDER BY id")->fetchAll();
+clearstatcache();
+check(count(array_unique(array_column($r, 'datei'))) === 3 && count(array_unique(array_map(fn($x) => fileinode(Faxen::pfad($x)), $r))) === 1, 'drei Namen, eine Datei');
+foreach ($r as $i => $x) dienst_fertig("$dir/austausch", $x['job'], false, $i === 0 ? 'FAX' : 'BUSY');
+check(Faxen::abgleichen() === 3, 'drei Berichte');
+// Eines noch einmal mit einem weiteren Dokument: Die anderen beiden zeigen weiter, was an sie ging
+Faxen::alsEntwurf((int)$r[0]['id'], 'Anna Muster');
+$dazu = Faxen::entwurf(dk_text_pdf([['Nachtrag']]), 'upload', 'Nachtrag.pdf', 'Anna Muster');
+$x = Faxen::eins((int)$r[0]['id']);
+Faxen::$austausch = "$dir/keine-anlage";
+wirft(fn() => Faxen::senden((int)$x['id'], [['name' => 'Eins', 'nummer' => '030 2220001']], [$dazu], $anna), 'ohne Telefonanlage');
+Faxen::$austausch = "$dir/austausch";
+check(Verarbeitung::seitenZahl(Faxen::pfad($x)) === 2, 'nichts verändert');
+Faxen::senden((int)$x['id'], [['name' => 'Eins', 'nummer' => '030 2220001']], [$dazu], $anna);
+clearstatcache();
+check(array_map(fn($y) => Verarbeitung::seitenZahl(Faxen::pfad($y)), $r) === [3, 2, 2] && $alsText(Faxen::bericht(Faxen::eins((int)$r[1]['id'])))[0] === 3, 'die anderen Faxe bleiben, wie sie waren');
+dienst_fertig("$dir/austausch", Faxen::eins((int)$r[0]['id'])['job'], true, 'OK');
+Faxen::abgleichen();
+check($alsText(Faxen::bericht(Faxen::eins((int)$r[0]['id'])))[0] === 4, 'neuer Bericht mit dem Nachtrag');
+// Eines löschen: Das PDF der anderen bleibt
+Faxen::loeschen((int)$r[1]['id']);
+check(!is_file(Faxen::pfad($r[1])) && Verarbeitung::seitenZahl(Faxen::pfad($r[2])) === 2 && is_file(Faxen::berichtPfad($r[2])), 'gelöscht wird nur der eine Name');
+foreach ([0, 2] as $i) Faxen::loeschen((int)$r[$i]['id']);
+Faxen::$wege = function (string $q) use (&$buch): array { return array_values(array_filter($buch, fn($w) => $q === '' || str_contains(mb_strtolower($w['name']), mb_strtolower($q)))); };
 
 // --- Empfänger ändern, Auftrag verloren ---
 Faxen::alsEntwurf($zwei, 'Anna Muster');

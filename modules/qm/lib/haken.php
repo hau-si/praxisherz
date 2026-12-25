@@ -9,8 +9,7 @@ try {
     if ($haken === 'install' || $haken === 'update') {
         Speicher::pdo();
         Speicher::ordner('bilder');
-        // Reste abgebrochener Importe entfernen
-        foreach (glob(Speicher::ordner('tmp') . '/imp*') ?: [] as $f) if (is_file($f) && filemtime($f) < time() - 3600) @unlink($f);
+        PraxisherzQm\Import::aufraeumen();
         echo "Qualitätsmanagement bereit.\n";
         exit(0);
     }

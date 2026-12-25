@@ -102,9 +102,9 @@ final class Import {
         return Speicher::ordner('tmp') . '/upload-' . $upload . '-' . substr(hash('sha256', $login), 0, 12) . '.zip';
     }
 
-    /** Abgebrochene Übertragungen nach einem Tag löschen. */
-    private static function aufraeumen(): void {
-        foreach (glob(Speicher::ordner('tmp') . '/upload-*') ?: [] as $f) if (filemtime($f) < time() - 86400) @unlink($f);
+    /** Reste abgebrochener Importe (Übertragung, ihr Plan, Zwischendatei) nach einem Tag löschen; läuft bei jeder Abfrage der Hinweise mit. */
+    public static function aufraeumen(): void {
+        foreach (glob(Speicher::ordner('tmp') . '/{upload-,imp}*', GLOB_BRACE) ?: [] as $f) if (is_file($f) && filemtime($f) < time() - 86400) @unlink($f);
     }
 
     /**

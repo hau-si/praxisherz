@@ -126,6 +126,7 @@ final class Dokumente {
     /** Einzelne Spalten setzen (nur bekannte Namen). */
     public static function setzen(int $id, array $felder): void {
         if (!$felder) return;
+        if (($felder['status'] ?? '') === 'erledigt') Verarbeitung::vorschauWeg((string)$id);      // niemand arbeitet mehr daran
         foreach (array_keys($felder) as $f) if (!preg_match('/^[a-z_]{1,20}$/D', (string)$f)) throw new \LogicException('Spalte.');
         $felder['geaendert'] = time();
         Speicher::pdo()->prepare('UPDATE dokumente SET ' . implode(', ', array_map(fn($f) => "$f = ?", array_keys($felder))) . ' WHERE id = ?')->execute([...array_values($felder), $id]);
@@ -623,17 +624,21 @@ final class Dokumente {
         self::entfernen($d);
     }
 
+    /** Erledigtes, dessen Annahme T2med bestätigt hat, nach so vielen Tagen löschen (nur ohne eigene Einstellung der Praxis). */
+    public const AKTE_TAGE = 14;
+
     private static function entfernen(array $d): void {
         @unlink(self::pfad($d));
         if ((int)($d['mail_ordner'] ?? 0) > 0) Mailarchiv::anhaengeLoeschen((int)$d['id']);
-        foreach (glob(Speicher::ordner('vorschau') . '/' . (int)$d['id'] . '-*.{png,json}', GLOB_BRACE) ?: [] as $f) @unlink($f);
+        Verarbeitung::vorschauWeg((string)(int)$d['id']);
         Speicher::pdo()->prepare('DELETE FROM dokumente WHERE id = ?')->execute([$d['id']]);
         Ki::vorherWeg((int)$d['id']);
     }
 
     /**
      * Aufräumen (Dienst): Papierkorb nach 7 Tagen, Erledigtes nach der eingestellten Zahl von Tagen (0 = nie) – das Original liegt dann in der
-     * Akte bzw. beim Absender. Liefert die Anzahl.
+     * Akte bzw. beim Absender. Hat die Praxis nichts eingestellt, reichen AKTE_TAGE, wenn T2med die Annahme bestätigt hat und nichts mehr auf das
+     * Dokument verweist (Fax, Übergabe an einen PC, vorgemerkte Erinnerung, Mitteilung unterwegs, Hinweis „gibt es schon“). Liefert die Anzahl.
      */
     public static function aufraeumen(?int $jetzt = null): int {
         $jetzt ??= time();
@@ -643,9 +648,13 @@ final class Dokumente {
         $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE status = 'papierkorb' AND geaendert < ?");
         $s->execute([$jetzt - self::PAPIERKORB_TAGE * 86400]);
         foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
-        $tage = (int)Speicher::wert('aufbewahren');
-        if ($tage > 0) {
-            $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner = 0 AND status = 'erledigt' AND erledigt > 0 AND erledigt < ? AND NOT (? = '1' AND " . self::dringendSql() . ") AND NOT (frist != '' AND beantwortet = 0) AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)");
+        $fristen = [[(int)Speicher::wert('aufbewahren'), '']];
+        if (!Speicher::eigen('aufbewahren')) $fristen[] = [self::AKTE_TAGE, " AND dok_ok = 1 AND dok_bestaetigt > 0 AND akte_unklar = '' AND fehler = '' AND NOT EXISTS (SELECT 1 FROM faxe f WHERE f.dokument = dokumente.id)
+            AND NOT EXISTS (SELECT 1 FROM uebergaben u WHERE u.dokument = dokumente.id) AND NOT EXISTS (SELECT 1 FROM erinnerungen e WHERE e.dokument = dokumente.id AND e.weg = 0)
+            AND NOT EXISTS (SELECT 1 FROM mitteilungen m WHERE m.dokument = dokumente.id AND m.stand IN ('wartet','fehler')) AND NOT EXISTS (SELECT 1 FROM dokumente x WHERE x.gleich = dokumente.id AND x.status NOT IN ('erledigt','papierkorb'))"];
+        foreach ($fristen as [$tage, $nur]) {
+            if ($tage <= 0) continue;
+            $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner = 0 AND status = 'erledigt' AND erledigt > 0 AND erledigt < ? AND NOT (? = '1' AND " . self::dringendSql() . ") AND NOT (frist != '' AND beantwortet = 0) AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)$nur");
             $s->execute([$jetzt - $tage * 86400, Speicher::wert('dringend_arzt')]);
             foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
         }

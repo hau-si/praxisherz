@@ -181,10 +181,9 @@ final class Mailarchiv {
             $o = self::anhangOrdner($id);
             if (!is_dir($o)) mkdir($o, 0700, true);
             $nr = count($anhaenge) + 1;
-            if (!@copy($quelle, "$o/$nr.pdf")) continue;
-            chmod("$o/$nr.pdf", 0600);
+            if (!Speicher::verweisen($quelle, "$o/$nr.pdf")) continue;
             $original = substr($quelle, 0, -4) . '.original';
-            if (is_file($original) && !is_link($original) && @copy($original, "$o/$nr.original")) chmod("$o/$nr.original", 0600);
+            if (is_file($original) && !is_link($original)) Speicher::verweisen($original, "$o/$nr.original");
             $anhaenge[] = ['nr' => $nr, 'name' => mb_substr((string)($a['name'] ?? "Anhang $nr"), 0, 120), 'groesse' => (int)($a['groesse'] ?? 0), 'seiten' => (int)($a['seiten'] ?? 0),
                 'sauber' => ($a['sauber'] ?? false) === true, 'rechnung' => ($a['rechnung'] ?? false) === true];
         }

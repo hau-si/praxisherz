@@ -209,6 +209,8 @@ try {
     // Dateien aus E-Mails einlesen: Die Startseite von Praxisherz fragt die Hinweise laufend ab, ein eigener Dienst ist nicht nötig.
     if ($rel === '/hinweise' || str_starts_with($rel, '/kuehlschrank')) KuehlEingang::lauf();
 
+    if ($rel === '/hinweise') Import::aufraeumen();      // Reste abgebrochener Importe
+
     if ($rel === '/hinweise') {
         // Für die Morgenübersicht der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend, nur Zahlen und Fristen.
         header('Content-Type: application/json; charset=utf-8');

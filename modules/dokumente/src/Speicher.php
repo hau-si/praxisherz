@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 26;
+    public const VERSION = 27;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -46,6 +46,24 @@ final class Speicher {
 
     public static function setzen(string $schluessel, string $wert): void {
         self::pdo()->prepare('INSERT INTO werte (schluessel, wert) VALUES (?, ?) ON CONFLICT(schluessel) DO UPDATE SET wert = excluded.wert WHERE werte.wert IS NOT excluded.wert')->execute([$schluessel, $wert]);
+    }
+
+    /** Hat die Praxis diesen Wert selbst eingestellt (sonst gilt die Vorgabe)? */
+    public static function eigen(string $schluessel): bool {
+        $s = self::pdo()->prepare('SELECT 1 FROM werte WHERE schluessel = ?');
+        $s->execute([$schluessel]);
+        return (bool)$s->fetchColumn();
+    }
+
+    /** Zurück zur Vorgabe. */
+    public static function vergessen(string $schluessel): void { self::pdo()->prepare('DELETE FROM werte WHERE schluessel = ?')->execute([$schluessel]); }
+
+    /** Dieselbe Datei an einem zweiten Ort: harter Verweis (belegt nur einmal Platz), wenn der Datenträger das kann, sonst eine Kopie. Wer eine solche Datei ändert, muss sie ersetzen (rename), nie hineinschreiben. */
+    public static function verweisen(string $von, string $nach): bool {
+        if (file_exists($nach)) @unlink($nach);
+        if (!@link($von, $nach) && !@copy($von, $nach)) return false;
+        chmod($nach, 0600);
+        return true;
     }
 
     private static function migrieren(\PDO $pdo): void {
@@ -305,6 +323,8 @@ final class Speicher {
                 teile TEXT NOT NULL, pc TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL, stand TEXT NOT NULL DEFAULT '')");
             $pdo->exec('CREATE INDEX uebergaben_dokument ON uebergaben (dokument)');
         }
+        // T2med hat das ganze Dokument über die Schnittstelle angenommen (Zeit); per GDT geschrieben oder von Hand nachgesehen zählt nicht (Dokumente::aufraeumen)
+        if ($v < 27) $pdo->exec('ALTER TABLE dokumente ADD COLUMN dok_bestaetigt INTEGER NOT NULL DEFAULT 0');
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
 }

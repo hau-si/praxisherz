@@ -122,7 +122,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Fax senden (Bereich „Ausgang“):** auf einen Faxdrucker (vFax1 …) drucken, eine PDF-Datei hineinziehen, in den Netzwerkordner „Fax-Ausgang“
   legen oder ein Dokument aus dem Posteingang nehmen. Links alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts
   Empfänger und Versuche. Empfänger aus dem Verzeichnis der Praxis (Praxis → Verzeichnis → Feste Nummern, auch Bereiche einer Einrichtung; dort stehen Faxnummer, Telefonnummer für „Absender anrufen“, Kurzname für die Benennung und Symbol) mit Favoriten (Arztpraxis, Krankenhaus, Apotheke, Pflegeheim, Labor; das Telefonbuch des früheren Moduls Fax wird übernommen), bis zu fünf Empfänger je Fax (jeder bekommt ein eigenes), mehrere Entwürfe zu einem Fax,
-  Faxdrucker mit fester Nummer (senden sofort), Bericht je Fax mit jedem Versuch, „Erneut senden“, Abbrechen. Sonderrufnummern sind gesperrt,
+  Faxdrucker mit fester Nummer (senden sofort), Bericht je Fax mit jedem Versuch und dem gefaxten Dokument, „Erneut senden“, Abbrechen. Sonderrufnummern sind gesperrt,
   das Ausland nur nach Freigabe durch den Admin. Auf Wunsch E-Mail bei jedem empfangenen Fax.
 - **E-Mails von Patienten als Anliegen:** Ein E-Mail-Postfach mit dem Haken „Nachrichten als Anliegen ins Telefon geben“ landet nicht im Posteingang:
   Text und Absender gehen verschlüsselt an das Modul Telefon (dort zuordnen, beantworten, erledigen). Gefährliche Anhänge werden nie angenommen,
@@ -155,7 +155,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 1. Einrichtung → Module → „Dokumente“ installieren.
 2. Einrichtung → Drucker → „Ordner zum Ablegen (Windows-Freigabe)“: Freigabe „Scaneingang“ einschalten, Kennwort vergeben; am Scanner den dort gezeigten Pfad mit der IP-Adresse (z. B. `\\192.0.2.10\Scaneingang`) als Ziel und die Anmeldung NTLMv2 eintragen.
 3. Für die KI: unter Einrichtung → Verbindungen → KI einen Anbieter anlegen.
-4. Dokumente → Einstellungen: Eingänge, Erkennen und benennen (Aufbereitung, KI, Benennung), Sortieren und Regeln, Arzt und Akte (auch die Knöpfe beim Vidieren), Fax und Versand nach Bedarf einstellen. Alle Löschfristen stehen unter Aufbewahrung. Nicht lesbare Scans meldet der Posteingang oben (ansehen, noch einmal einlesen, löschen).
+4. Dokumente → Einstellungen: Eingänge, Erkennen und benennen (Aufbereitung, KI, Benennung), Sortieren und Regeln, Arzt und Akte (auch die Knöpfe beim Vidieren), Fax und Versand nach Bedarf einstellen. Alle Löschfristen stehen unter Aufbewahrung. Erledigte Dokumente löscht das Modul nach 30 Tagen, nach 14 Tagen, wenn T2med die Annahme über die Schnittstelle bestätigt hat (nicht bei GDT) und nichts mehr auf das Dokument verweist; tragen Sie eine Zahl ein, gilt nur sie. Seitenbilder für die Ansicht bleiben zwei Tage und verschwinden beim Erledigen; sie entstehen beim Ansehen neu. Nicht lesbare Scans meldet der Posteingang oben (ansehen, noch einmal einlesen, löschen).
 5. Für E-Mail, eFax oder KIM: Einrichtung → Verbindungen → E-Mail bzw. KIM → Adresse hinzufügen, „Speichern und prüfen“; was mit den Nachrichten geschieht, steht unter Dokumente → Einstellungen → Postfächer abrufen. Für KIM brauchen Sie
    KIM-Adresse und Passwort, den Mailserver des Anbieters mit Port, Adresse und POP3-Port des KIM-Clientmoduls im Praxisnetz und den
    Aufrufkontext des Konnektors (Mandant, Client-System, Arbeitsplatz). Ruft auch T2med dieses Postfach ab: „Befunde … löschen“ eingeschaltet

@@ -410,7 +410,7 @@ final class Akte {
         if ($u === null || $u['frisch'] || !in_array($d['status'], ['offen', 'vidiert'], true)) throw new \InvalidArgumentException('Zu diesem Dokument ist nichts mehr zu entscheiden.');
         $da = array_fill_keys($u['teil'] === 'alles' ? ['dok_ok', 'eintrag_ok'] : [$u['teil']], 1);
         $d = $da + $d;
-        Dokumente::setzen($id, $da + ['akte_unklar' => '', 'fehler' => '']);
+        Dokumente::setzen($id, $da + ['akte_unklar' => '', 'fehler' => ''] + (isset($da['dok_ok']) ? ['dok_bestaetigt' => 0] : []));
         Dokumente::vermerken($id, $wer, 'In T2med nachgesehen: ' . ($u['teil'] === 'eintrag_ok' ? 'Der Eintrag' : 'Das Dokument') . ' steht in der Akte');
         if (!(int)$d['dok_ok'] || ($u['eintrag'] && !(int)$d['eintrag_ok'])) return false;
         self::abgelegt($id, $wer, $jetzt);
@@ -494,7 +494,7 @@ final class Akte {
             // Ohne Eintrag geht per GDT wenigstens der Titel als Befundzeile mit: T2med bildet den Karteieintrag aus diesen Zeilen (sonst „Dokument <Datum>“).
             $teile[] = ['name' => 'Dokument', 'gdt' => ['pdf' => $pdf, 'text' => $eintrag ? '' : $titel],
                 'fhir' => $schreiben('dok_ok', static fn($f, string $kontext, string $token) => $f->dokumentAblegen($kontext, $token, $pdf, $titel, $jetzt)),
-                'gesichert' => static function (string $weg = '') use ($id, $marke, &$perGdt): void { if ($weg === 'gdt') $perGdt[] = 'dok_ok'; Dokumente::setzen($id, ['dok_ok' => 1, 'akte_unklar' => $marke('laeuft')]); }];
+                'gesichert' => static function (string $weg = '') use ($id, $marke, &$perGdt): void { if ($weg === 'gdt') $perGdt[] = 'dok_ok'; Dokumente::setzen($id, ['dok_ok' => 1, 'dok_bestaetigt' => in_array($weg, ['fhir', 'geraet'], true) ? time() : 0, 'akte_unklar' => $marke('laeuft')]); }];
         }
         if ($eintrag) {
             $text = self::eintragText($d);
