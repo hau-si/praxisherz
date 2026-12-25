@@ -949,7 +949,8 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 
 /* Akuttermin aus dem Telefonmenü: Kasten am Anliegen und Texte im Sprachablauf */
 .tf-akut .tf-akut-wer { margin: 8px 0 0; }
+.tf-akut .tf-tz-knoepfe .tf-weg-knopf, .tf-akut .tf-tz-knoepfe .tf-weg-knopf button { margin: 0; }
 .tf-akut-probe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tf-akut-text { display: flex; gap: 8px; align-items: center; }
-.tf-akut-text textarea { flex: 1; min-width: 0; }
+.tf-akut-text textarea { flex: 1; min-width: 0; min-height: 0; field-sizing: content; }   /* so hoch wie der Text; sonst gelten die Zeilen aus dem HTML */
 [data-tf-akut] button[aria-pressed="true"] { background: #12695d; color: #ffffff; }

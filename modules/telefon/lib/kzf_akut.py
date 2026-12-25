@@ -659,12 +659,12 @@ class Akut:
         if self.a.call_queued:
             return FERTIG
         try:
-            if self.stand == 'abgebrochen':
+            if self.stand in ('', 'abgebrochen'):
                 self.stand = 'wunsch'
                 self._merken(stand=self.stand, beginn=0)
             if self.stand in ('weg', 'unklar'):
                 self._sage(f'akut_{self.stand}')
-            return self._rest(lambda: self.a._sage('termin_frage') if self.stand == 'wunsch' else self._sage('akut_beschwerden'),
+            return self._rest(lambda: (self._sage('akut_aufnahme'), self.a._sage('termin_frage')) if self.stand == 'wunsch' else self._sage('akut_beschwerden'),
                               self._erinnerung if self.stand == 'gebucht' else None)
         except AgiHangup:
             raise

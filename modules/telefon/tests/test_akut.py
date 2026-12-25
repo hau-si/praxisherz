@@ -6,13 +6,16 @@ import json
 import math
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import tomllib
 import unittest
 import wave
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -83,10 +86,16 @@ class Kalender:
         if ansagen is None:
             ansagen = sorted({f'{d.isoweekday()}-{d.hour * 60 + d.minute:04d}' for d in (datetime.fromtimestamp(z, BERLIN) for z in self.zeiten)}) or ['1-0600']
         self.ablegen('bereit.json', {'format': 1, 'an': an, 'termintage': termintage, 'ansagen': ansagen})
+        self.lebt(alter)
+
+    def lebt(self, alter=1.0):
         os.utime(self.m / 'bereit.json', (self.uhr.t - alter,) * 2)
 
     def ablegen(self, name, d):
-        (self.m / name).write_text(json.dumps(d), encoding='utf-8')
+        # wie der echte Dienst: erst fertig schreiben, dann umbenennen – das Telefon darf nie eine halbe Datei sehen
+        tmp = self.m / f'.{os.urandom(8).hex()}.tmp'
+        tmp.write_text(json.dumps(d), encoding='utf-8')
+        os.replace(tmp, self.m / name)
 
     def oeffnen(self, huelle: dict, art: str, name: str) -> dict:
         from cryptography.hazmat.primitives import hashes
@@ -559,6 +568,14 @@ class Stoerung(Grund):
             self.fail('zu viele Ansagen')
         self.assertGreater(n, 14)
 
+    def test_gleich_nach_dem_anlegen(self):
+        """Der Anruf ist angelegt, aber noch nichts daran vermerkt: Das Anliegen trägt trotzdem die Marke „Akut“, und der Anrufer hört, dass wir uns melden."""
+        with mock.patch.object(self.Klasse, '_stat_route', side_effect=RuntimeError):
+            self.anruf(tasten=Weg.WAHL)
+        self.assertEqual(self.ab('akut_erst'), ['akut_erst', 'akut_aufnahme', 'termin_frage', 'danke'])
+        self.assertEqual(self.akut(), {'stand': 'wunsch', 'beginn': 0, 'gesagt': False, 'sms': False})
+        self.assertEqual(([a['art'] for a in self.kal.auftraege], self.kal.haelt), (['halten', 'loslassen'], {}))
+
     def test_platte_voll(self):
         echt = os.replace
 
@@ -828,6 +845,121 @@ class Anlage(unittest.TestCase):
         m = tomllib.loads((MODUL / 'module.toml').read_text(encoding='utf-8'))
         pfade = [p for x in m['backup']['optional'] if x['id'] == 'ansagen' for p in x['paths']]
         self.assertIn('/var/lib/praxisherz/telefon/kienzlefon/akut', pfade)
+
+
+def _asterisk() -> bool:
+    if not Path('/usr/sbin/asterisk').exists() or not next(Path('/usr/lib').glob('*/asterisk/modules/app_senddtmf.so'), None):
+        return False
+    with socket.socket() as s:
+        return s.connect_ex(('127.0.0.1', 5038)) != 0 and subprocess.run(['/usr/bin/python3', '-c', 'import cryptography'], capture_output=True).returncode == 0
+
+
+@unittest.skipUnless(KRYPTO and _asterisk(), 'Asterisk oder python3-cryptography fehlt (oder Port 5038 belegt)')
+class EchtesAsterisk(unittest.TestCase):
+    """Ein Anruf in den Praxiseingang mit echtem Asterisk und dem echten AGI: Tasten kommen über die Leitung, aufgenommen wird ein Dauerton. Der Kalender ist nachgestellt."""
+
+    def test_anruf_bucht(self):
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'PRAXISHERZ_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8',
+               'TZ': 'Europe/Berlin', 'PRAXISHERZ_TELEFON_KALENDER': str(t / 'kalender_telefon')}
+        cfg = {'leitungen': [{'id': 'l1', 'name': 'Test', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
+               'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123456'}, 'netz': {'lokal': '192.0.2.0/24'},
+               'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24}], 'kienzlefon': {'aktiv': True, 'tts': 'piper', 'einfach': {'an': True}}}
+        r = subprocess.run(['/usr/bin/python3', '-B', str(MODUL / 'lib/anlage.py'), 'anwenden'], input=json.dumps(cfg), capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # Kalender: morgen 10.20 und 10.40 Uhr; er sieht alle 0,1 Sekunden nach
+        morgen = (datetime.now(BERLIN) + timedelta(days=1)).replace(hour=10, minute=20, second=0, microsecond=0)
+        uhr = SimpleNamespace(t=time.time(), dann=[])
+        kal = Kalender(t, uhr, [morgen, morgen + timedelta(minutes=20)])
+        ende, fehler = threading.Event(), []
+
+        def dienst():
+            while not ende.wait(0.1):
+                try:
+                    uhr.t = time.time()
+                    kal.lebt()
+                    kal.lauf()
+                except Exception as e:  # noqa: BLE001
+                    fehler.append(repr(e))
+        # Ansagen: je eine Sekunde Stille; welche gerade läuft, zeigt die offene Datei von Asterisk
+        kzf = t / 'kienzlefon'
+        with (kzf / 'kienzlefon.toml').open('rb') as f:
+            namen = {kzf / 'ansagen' / n for n in tomllib.load(f)['ansagen']}
+        b = json.loads((kal.m / 'bereit.json').read_text())
+        namen |= {kzf / ke.ORDNER / n for n in ke.TEXTE} | {kzf / 'akut' / n for n in (*ka.TEXTE, *ka.uhrzeiten(b['ansagen']))}
+        for n in namen:
+            n.parent.mkdir(parents=True, exist_ok=True)
+            n.with_name(n.name + '.ulaw').write_bytes(b'\xff' * 8000)
+        (t / 'whisper').mkdir(exist_ok=True)
+        (t / 'whisper/bereit.json').write_text('{}')
+        conf = str(t / 'asterisk/etc/asterisk.conf')
+        p = subprocess.Popen(['/usr/sbin/asterisk', '-f', '-n', '-C', conf], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(lambda: (p.poll() is None and p.terminate(), p.wait(10)))
+        faden = threading.Thread(target=dienst, daemon=True)
+        faden.start()
+        self.addCleanup(lambda: (ende.set(), faden.join(5)))
+
+        def rx(cmd):
+            return subprocess.run(['/usr/sbin/asterisk', '-C', conf, '-rx', cmd], capture_output=True, text=True, timeout=20).stdout
+        for _ in range(40):
+            time.sleep(0.5)
+            if 'Asterisk' in rx('core show version'):
+                break
+        for m in ('app_senddtmf', 'app_milliwatt'):
+            rx(f'module load {m}.so')
+        php = 'require $argv[1] . "/src/bootstrap.php"; $r = PraxisherzTelefon\\Ami::verbinden()->aktion($argv[2], json_decode($argv[3], true)); echo $r[0]["response"] ?? "";'
+
+        def ami(aktion, **felder):
+            r = subprocess.run(['php', '-r', php, str(MODUL), aktion, json.dumps(felder)], capture_output=True, text=True, env=env, timeout=30)
+            self.assertEqual(r.stdout, 'Success', f'{aktion}: {r.stderr}')
+
+        def offen():
+            o = set()
+            for f in Path(f'/proc/{p.pid}/fd').iterdir():
+                try:
+                    o.add(Path(os.readlink(f)))
+                except OSError:
+                    continue
+            return {x.name for x in o if x.is_relative_to(kzf)}
+
+        def anruf(auflegen=''):
+            # Je Ansage bzw. Aufnahme einmal die Taste; der Rest läuft von selbst. Bei der Ansage „auflegen“ legt der Anrufer auf.
+            tasten = {'rezept_menue.ulaw': '2', 'menue.ulaw': '2', 'akut_frage.ulaw': '1', 'akut_t2.ulaw': '2', 'name.wav': '5', 'geburtsdatum.wav': '5', 'grund.wav': '5'}
+            vorher = set((kzf / 'spool').glob('queue/*/call.json'))
+            kal.auftraege.clear()
+            kal.gebucht.clear()
+            ami('Originate', Channel='Local/s@kfx-phone-in', Application='Milliwatt', CallerID='<01701234567>', Async='true', Timeout='30000')
+            gehoert, frist = [], time.time() + 120
+            while time.time() < frist and not set((kzf / 'spool').glob('queue/*/call.json')) - vorher:
+                for n in sorted(offen() - set(gehoert)):
+                    gehoert.append(n)
+                    if n not in tasten and n != auflegen:
+                        continue
+                    kanal = next(z.split('!')[0] for z in rx('core show channels concise').splitlines() if '!Milliwatt!' in z)
+                    if n == auflegen:
+                        rx(f'channel request hangup {kanal}')
+                    else:
+                        time.sleep(0.5 if n.endswith('.wav') else 0.1)
+                        ami('PlayDTMF', Channel=kanal, Digit=tasten[n])
+                time.sleep(0.03)
+            stand = f'{gehoert} {fehler} {[a["art"] for a in kal.auftraege]}\n{(t / "asterisk/log/messages.log").read_text()[-1500:]}'
+            v = [json.loads(f.read_text()) for f in set((kzf / 'spool').glob('queue/*/call.json')) - vorher]
+            self.assertEqual(len(v), 1, stand)
+            self.assertEqual([a['art'] for a in kal.auftraege], ['halten', 'buchen'], stand)
+            self.assertEqual((kal.gebucht[0]['nummer'], kal.gebucht[0]['vorgang'], kal.gebucht[0]['nr']), ('+491701234567', v[0]['_kienzlefon']['vorgang_id'], 2))
+            return gehoert, v[0]['_kienzlefon'], stand
+        gehoert, v, stand = anruf()
+        self.assertEqual(v['akut'], {'stand': 'gebucht', 'beginn': kal.zeiten[1], 'gesagt': True, 'sms': True}, stand)
+        self.assertTrue({'nachname', 'grund'} <= {a['feld'] for a in v['audio'] if a['datei_vorhanden']}, stand)
+        for n in ('akut_notfall', 'z-morgen-0620', 'z-morgen-0640', 'akut_gebucht', 'akut_tschuess'):
+            self.assertIn(f'{n}.ulaw', gehoert)
+        # Aufgelegt, während „Ihr Termin steht“ beginnt: Der Termin gilt, das Anliegen sagt, dass die Zeit nicht zu hören war
+        gehoert, v, stand = anruf('akut_gebucht.ulaw')
+        self.assertEqual(v['akut'], {'stand': 'gebucht', 'beginn': kal.zeiten[1], 'gesagt': False, 'sms': True}, stand)
+        self.assertNotIn('akut_beschwerden.ulaw', gehoert)
+        self.assertNotIn('1701234567', (t / 'asterisk/log/messages.log').read_text())
+        self.assertEqual(fehler, [])
 
 
 if __name__ == '__main__':

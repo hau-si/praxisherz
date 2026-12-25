@@ -120,7 +120,7 @@ final class AkutAnsicht extends Ansicht {
         $felder = '';
         foreach (Akut::TEXTE as $n => [$titel, $vorgabe]) {
             $wert = Akut::text($e, $n);
-            $felder .= '<div class="tf-ansage"><label for="a-' . $n . '">' . $h($titel) . '</label><div class="tf-akut-text"><textarea id="a-' . $n . '" name="text[' . $n . ']" rows="2" maxlength="' . Akut::MAX_TEXT . '" placeholder="' . $h($vorgabe) . '">' . $h($wert) . '</textarea>'
+            $felder .= '<div class="tf-ansage"><label for="a-' . $n . '">' . $h($titel) . '</label><div class="tf-akut-text"><textarea id="a-' . $n . '" name="text[' . $n . ']" rows="' . min(5, max(1, (int)ceil(mb_strlen($wert) / 34))) . '" maxlength="' . Akut::MAX_TEXT . '" placeholder="' . $h($vorgabe) . '">' . $h($wert) . '</textarea>'
                 . '<button type="button" class="ib" data-tf-akut-ton="' . $n . '" title="Anhören" aria-label="' . $h('„' . $titel . '“ anhören') . '"' . ($da($n) ? '' : ' disabled') . '>' . self::sym('abspielen') . '</button></div>'
                 . ($wert !== $vorgabe ? '<small class="muted">Leer = Vorgabe: „' . $h($vorgabe) . '“</small>' : '') . '</div>';
         }
