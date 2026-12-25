@@ -274,7 +274,26 @@ check($wirft(static fn() => Mappe::ablegen($k, $fhir, $pt, [], $jetzt), InvalidA
 $fhir->status = 500;
 check($wirft(static fn() => Mappe::ablegen($k, $fhir, $pt, [$z1['id'], $z2['id']], $jetzt), InvalidArgumentException::class, 'unklar') && Mappe::verlauf($k, $pt['schluessel'])[0]['abgelegt'] === 0, 'Fehler von T2med: nichts als abgelegt vermerkt');
 $fhir->status = 200;
-check($wirft(static fn() => Mappe::ablegen($k, $fhir, $pt, [$z1['id'], $z2['id']], $jetzt), InvalidArgumentException::class, 'zuerst in T2med nachsehen'), 'ungeklärter Ausgang: nie ohne Nachsehen noch einmal');
+check($wirft(static fn() => Mappe::ablegen($k, $fhir, $pt, [$z1['id'], $z2['id']], $jetzt), InvalidArgumentException::class, 'Steht der Eintrag in T2med?'), 'ungeklärter Ausgang: nie ohne Nachsehen noch einmal');
+// Abbruch vor und nach dem Schreiben: vorher ist „unklar“ gemerkt; „Ja“ vermerkt nur, sicher Abgelehntes darf gleich wieder
+foreach ([false, true] as $da) {
+    $weg = new class([], $da) extends PraxisherzFragebogen\Fhir {
+        public int $n = 0;
+        public function __construct(array $v, private bool $da) { parent::__construct($v); }
+        public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void { if ($this->da) $this->n++; throw new Error('Abbruch'); }
+    };
+    $zx = Mappe::speichern($k, $pt, $score, $antworten, 'Erika', $jetzt + 11);
+    try { Mappe::ablegen($k, $weg, $pt, [$zx['id']], $jetzt + 12); check(false, 'kein Abbruch'); } catch (Error) {}
+    $fhir->anfragen = [];
+    check($wirft(static fn() => Mappe::ablegen($k, $fhir, $pt, [$zx['id']], $jetzt + 13), InvalidArgumentException::class, 'Steht der Eintrag in T2med?') && $fhir->anfragen === [], 'Abbruch mitten im Schreiben: erst nachsehen');
+    if ($da) check(Mappe::steht($k, $pt, [$zx['id']], $jetzt + 14) === 1 && $fhir->anfragen === [], '„Ja“: nur vermerkt');
+    else check(Mappe::ablegen($k, $fhir, $pt, [$zx['id']], $jetzt + 14, true) === 1 && count($fhir->anfragen) === 1, '„Nein, erneut schreiben“');
+    check($wirft(static fn() => Mappe::steht($k, $pt, [$zx['id']], $jetzt + 15), InvalidArgumentException::class, 'nichts mehr'), 'beantwortet');
+    Speicher::pdo()->prepare('DELETE FROM score_ergebnisse WHERE id = ?')->execute([$zx['id']]);
+}
+$fhir->status = 422; $zx = Mappe::speichern($k, $pt, $score, $antworten, 'Erika', $jetzt + 11);
+check($wirft(static fn() => Mappe::ablegen($k, $fhir, $pt, [$zx['id']], $jetzt + 12), InvalidArgumentException::class, 'nicht abgelegt') && Mappe::verlauf($k, $pt['schluessel'])[0]['unklar'] === 0, 'sicher abgelehnt: keine Frage');
+Speicher::pdo()->prepare('DELETE FROM score_ergebnisse WHERE id = ?')->execute([$zx['id']]); $fhir->status = 200;
 $fhir->anfragen = [];
 check(Mappe::ablegen($k, $fhir, $pt, [$z1['id'], $z2['id'], 99999, $z['id']], $jetzt + 20, true) === 2, 'zwei Scores abgelegt (fremde Nummern zählen nicht)');
 $b = $fhir->anfragen[0]['body']['entry'][0]['resource'];

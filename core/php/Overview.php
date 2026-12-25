@@ -227,6 +227,7 @@ final class Overview {
                 $out[] = self::item('Versand von E-Mail und SMS: ' . ($art === 'geraet' ? 'eigenes SMS-Gerät gestört' : ($art === 'mail' ? 'E-Mail' : 'SMS') . ' scheitert'), 'error',
                     $f['meldung'] . ($f['seit'] ? ' (seit ' . View::date($f['seit']) . ')' : ''), '/verwaltung/verbindungen?v=' . ($art === 'geraet' ? 'sms' : $art));
             }
+            if (($geheim = Connections::t2medGeheimText($c)) !== '') $out[] = self::item('Zugangsdaten für T2med', 'error', $geheim, '/verwaltung/t2med');
             // Bleibt, bis es unter Verbindungen als erledigt markiert ist: Ohne das Postfach kämen dessen E-Mails und Faxe nicht mehr an.
             foreach ($c['postfach_offen'] as $o) $out[] = self::item('Postfach aus Dokumente neu eintragen', 'error', $o['text'], '/verwaltung/verbindungen');
             // Seit über einem Tag nicht angekommen oder aufgegeben: Die Dateien fehlen auf dem Netzwerkspeicher und belegen Platz auf dem Server.

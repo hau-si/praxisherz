@@ -4812,13 +4812,14 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       if (j.meldung && !(j.rueckgaengig && j.rueckgaengig.aktion)) P.meldung(j.meldung, true);
     };
     var basis = function (aktion, z) { return function () { return schicken('/patienten/karte', { modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer, aktion: aktion, feld: z.feld, kennung: z.kennung }, '', false); }; };
-    var schreiben = function (z) { return function () {
+    var schreiben = function (z, wahl) { return function () {
       var eigen = koennen.filter(function (x) { return x.m.id === p.modul; })[0], x = eigen || koennen[0];
       var zugang = eigen ? Promise.resolve({ kontext: p.ref }) : P.patient.holen(x.m.id).then(function (u) {
         if (!u || !u.code) throw new Error((u && u.fehler) || 'Der Zugang zu T2med ist abgelaufen. Bitte den Patienten erneut aus T2med öffnen.');
         return { uebergabe: u.code, von: u.von };
       });
-      return zugang.then(function (d) { d.patient = k.wer; d.aktion = 't2med-uebernehmen'; d.feld = z.feld; d.kennung = z.kennung; return schicken(x.m.pfad + '/patient-karte', d, x.m.csrf, false); }).then(function (j) {
+      return zugang.then(function (d) { d.patient = k.wer; d.aktion = 't2med-uebernehmen'; d.feld = z.feld; d.kennung = z.kennung; if (wahl) { d.wahl = wahl; d.alt = z.frage.alt; } return schicken(x.m.pfad + '/patient-karte', d, x.m.csrf, false); }).then(function (j) {
+        if (j.frage) { z.frage = j.frage; return {}; }      // T2med steht anders da oder nennt keine Version: erst entscheiden, geschrieben ist noch nichts
         v.t2med = v.t2med.filter(function (y) { return y !== z; });
         return { meldung: j.meldung || 'In T2med eingetragen.' };
       });
@@ -4836,7 +4837,12 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       return b;
     };
     if (fragen || gdt || v.t2med_hand || (hier && !koennen.length)) (v.t2med || []).forEach(function (z) {
-      if (fragen) {
+      if (fragen && z.frage) {
+        var g = zeile(z.frage.satz);
+        schritt(g, z.frage.alt === '' ? 'Eintragen' : 'Ersetzen', '', schreiben(z, 'ersetzen'));
+        if (z.frage.alt !== '') schritt(g, 'Zusätzlich eintragen', 'secondary', schreiben(z, 'zusatz'));
+        schritt(g, 'Nicht ändern', 'secondary', basis('t2med-nein', z)).title = 'Für diesen Wert nicht mehr fragen';
+      } else if (fragen) {
         var f = zeile((z.feld === 'handy' ? 'Neue Handynummer ' : 'Neue E-Mail-Adresse ') + z.wert + ' in T2med übernehmen?');
         schritt(f, 'Übernehmen', '', schreiben(z)); schritt(f, 'Nein', 'secondary', basis('t2med-nein', z)).title = 'Für diesen Wert nicht mehr fragen';
       } else schritt(zeile('In T2med noch eintragen: ' + z.was + ' ' + z.wert), 'Erledigt', 'secondary', basis('t2med-erledigt', z));

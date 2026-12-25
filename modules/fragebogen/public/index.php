@@ -410,7 +410,9 @@ try {
                     Mappe::loeschen($k, $p, (int)($d['id'] ?? 0), $wer, $r['loeschen']);
                     $json(['ok' => true] + $stand($p));
                 case 'ablegen':
-                    $n = Mappe::ablegen($k, fb_fhir(), $p, is_array($d['ids'] ?? null) ? $d['ids'] : [], null, ($d['nachgesehen'] ?? false) === true);
+                    $ids = is_array($d['ids'] ?? null) ? $d['ids'] : [];
+                    if (($d['steht'] ?? false) === true) { Mappe::steht($k, $p, $ids); $json(['ok' => true, 'abgelegt' => 0, 'weg' => ''] + $stand($p)); }
+                    $n = Mappe::ablegen($k, fb_fhir(), $p, $ids, null, ($d['nachgesehen'] ?? false) === true);
                     $json(['ok' => true, 'abgelegt' => $n, 'weg' => Mappe::$weg] + $stand($p));
                 case 'geri-rechnen':
                     $json(['ok' => true] + Geri::rechnen($p, Geri::pruefen($antworten), Mappe::verlauf($k, $p), time()));
@@ -696,7 +698,7 @@ try {
                 case 'ablegen':
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
-                    if (!$e || $e['status'] !== 'ausgefuellt') throw new InvalidArgumentException('Dieser Fragebogen ist nicht (mehr) zum Ablegen bereit.');
+                    if (!$e || !($e['status'] === 'ausgefuellt' || ($e['status'] === 'abgelegt' && Uebertragung::marke($e)->fehlt()))) throw new InvalidArgumentException('Dieser Fragebogen ist nicht (mehr) zum Ablegen bereit.');
                     if ((int)$e['geb_ok'] === 0) throw new InvalidArgumentException('Bitte erst das Geburtsdatum prüfen und freigeben.');
                     $kontext = (string)($_POST['kontext'] ?? '');
                     $p = Start::patient($kontext);
@@ -714,6 +716,17 @@ try {
                     $naechster = $erg['lesen'] ? '' : Einladungen::naechster($p);
                     if ($erg['weg'] !== 'fhir') fb_weiter($base . ($naechster !== '' ? '/?reiter=ausgefuellt&id=' . $naechster : '/?reiter=abgelegt&id=' . $id), 'abgelegt-weg' . ($naechster !== '' ? '-weiter' : ''));
                     fb_weiter($base . '/?reiter=ausgefuellt' . ($naechster !== '' ? '&id=' . $naechster : ''), ($extra ? 'abgelegt-mehr' : 'abgelegt') . ($naechster !== '' ? '-weiter' : ''));
+                case 'ablage-nachgesehen':
+                    // „Steht der Eintrag in T2med?“ nach einem Abbruch oder ohne Antwort von T2med; danach geht gleich hinaus, was noch fehlt
+                    $darf($r['lesen']);
+                    $ja = match ($_POST['wahl'] ?? '') { 'ja' => true, 'nein' => false, default => throw new InvalidArgumentException('Bitte „Ja“ oder „Nein“ wählen.') };
+                    try {
+                        $erg = Uebertragung::nachgesehen($k, fb_fhir(), $id, $ja, (string)($_POST['stand'] ?? ''), $praxis, $wer);
+                    } catch (RuntimeException $x) {
+                        throw new InvalidArgumentException('Vermerkt. ' . $x->getMessage());
+                    }
+                    if ($erg && $erg['nicht']) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, '', 'Vermerkt. Nicht geklappt – ' . implode(' ', $erg['nicht']));
+                    fb_weiter($base . '/?reiter=abgelegt&id=' . $id, $erg && $erg['kontakt'] ? 'kontakt-frage' : 'nachgesehen');
                 case 'kontakt-wahl':
                     // Neue Telefonnummer/E-Mail: „ja“ = in T2med ersetzen, „nein“ = nur als Akteneintrag; sofort, wenn ein T2med-Zugang da ist, sonst später automatisch.
                     $darf($r['lesen']);
@@ -723,11 +736,12 @@ try {
                         Uebertragung::kontaktErledigt($k, $e);
                         fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-nein');
                     }
-                    Uebertragung::waehlen($k, $e, (string)($_POST['wahl'] ?? ''));
+                    Uebertragung::waehlen($k, $e, (string)($_POST['wahl'] ?? ''), (string)($_POST['stand'] ?? ''));
                     try {
                         [$p, $token] = Uebertragung::zugang($k, fb_fhir(), $e, Uebertragung::kontextFuer($e));
                         if ($p === null) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-spaeter');
-                        Uebertragung::kontaktAusfuehren($k, fb_fhir(), Einladungen::eins($id) ?? $e, $p, $token);
+                        // Steht in T2med inzwischen etwas anderes als angezeigt: mit dem frischen Stand noch einmal fragen
+                        if (!Uebertragung::kontaktAusfuehren($k, fb_fhir(), Einladungen::eins($id) ?? $e, $p, $token)) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-geaendert');
                     } catch (PraxisherzUnklar $x) {
                         throw new InvalidArgumentException($x->getMessage());
                     } catch (RuntimeException $x) {
@@ -819,7 +833,7 @@ try {
                 case 'ablage':
                 case 'kontaktdaten':
                     $darf($r['admin']);
-                    Einladungen::einstellungenSpeichern($aktion, $_POST);
+                    Einladungen::einstellungenSpeichern($aktion, $_POST, $wer);
                     fb_weiter($base . '/einstellungen#' . $aktion, 'einst');
                 case 'aufbewahrung':
                     // Fristen der Einladungen und der Scores stehen in einem Formular: alles oder nichts

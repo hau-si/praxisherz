@@ -266,6 +266,8 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-mail-bezug svg { width: 16px; height: 16px; vertical-align: -3px; }
 .tf-ae { min-width: 0; display: grid; gap: 10px; }
 .tf-ae-kopf { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.tf-ae-frage { margin: 6px 0 14px; }
+.tf-ae-frage p { margin: 0 0 8px; }
 .tf-ae-kopf strong { display: inline-flex; align-items: center; gap: 6px; }
 .tf-ae-wahl { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .tf-ae textarea { max-width: 100%; font-family: ui-monospace, monospace; font-size: 13px; width: 100%; box-sizing: border-box; }

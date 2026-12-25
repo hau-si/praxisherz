@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 29;
+    public const VERSION = 30;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -310,6 +310,11 @@ final class Speicher {
             // „Wer darf Auskunft bekommen?“ (Verzeichnis der Basis): Muster einmal anlegen; neue Installationen bekommen es mit den anderen Mustern.
             [$art, $titel, $text] = Seite::AUSKUNFT_MUSTER;
             $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert) VALUES (?, ?, ?, 1, 1, ?)')->execute([$art, $titel, $text, time()]);
+        }
+        if ($v < 30) {
+            // marke: was beim Schreiben in die Akte schon sicher steht und was offen ist (PraxisherzMarke); kontakt_frage: bisherige Kontaktdaten, wie die Rückfrage sie zeigt (JSON)
+            $da = array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name');
+            foreach (['marke', 'kontakt_frage'] as $n) if (!in_array($n, $da, true)) $pdo->exec("ALTER TABLE vorgaenge ADD COLUMN $n TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
     }

@@ -2,7 +2,7 @@
 
 Grundlage: Integrationsleitfaden FHIR-API von T2med, Abschnitte 1a, 5.1a, 10, 11 und 12 (Variante B); auf
 fhir.t2med.de/funktionsumfang als unterstützt geführt (ab T2med 26.10). Die Basis meldet die Praxis einmal an, hält den
-Refresh-Token root-eigen und verteilt nur ein kurzlebiges Zugangstoken an Module, die die Verbindung „t2med_geraet“
+Refresh-Token verschlüsselt (t2med_geheim.py) und verteilt nur ein kurzlebiges Zugangstoken an Module, die die Verbindung „t2med_geraet“
 anmelden (Datei /etc/praxisherz/verbindungen/zugang/<modul>.json, root:ph-<modul>, 0640).
 
 - Client-Authentifizierung bei allen Aufrufen nur im Kopf Authorization: Basic base64(client_id:client_secret),
@@ -200,18 +200,26 @@ def _tokens_uebernehmen(g: dict, d: dict, jetzt: int) -> str:
     return tok
 
 
-def abfragen(t2: dict, g: dict, jetzt: int | None = None, sofort: bool = False) -> str | None:
-    """Schritt 2: Token abholen (Polling). Liefert das Zugangstoken, sonst None (Vorgang läuft noch oder ist beendet; Stand in g)."""
+def wartezeit(g: dict, jetzt: int | None = None) -> int:
+    """Sekunden, bis T2med die nächste Abfrage erlaubt (0 = jetzt)."""
+    jetzt = int(time.time()) if jetzt is None else jetzt
+    return max(0, int((g.get('vorgang') or {}).get('naechste') or 0) - jetzt)
+
+
+def abfragen(t2: dict, g: dict, jetzt: int | None = None) -> str | None:
+    """Schritt 2: Token abholen (Polling). Liefert das Zugangstoken, sonst None (Vorgang läuft noch oder ist beendet; Stand in g).
+    Nie öfter, als T2med vorgibt – auch nicht über den Knopf „Prüfen“ und nicht nach einem Netzfehler."""
     v = g.get('vorgang')
-    if not v:
+    if not v or not g.get('client_secret'):          # gerade nicht zu entschlüsseln: ohne Secret lehnt T2med ab und die Anmeldung wäre verloren
         return None
     jetzt = int(time.time()) if jetzt is None else jetzt
     if jetzt >= int(v['bis']):
         g['vorgang'] = None
         g['fehler'] = 'Der Code ist abgelaufen, bevor die Anmeldung bestätigt wurde. Bitte erneut anmelden.'
         return None
-    if not sofort and jetzt < int(v.get('naechste', 0)):
+    if wartezeit(g, jetzt):
         return None
+    v['naechste'] = jetzt + int(v['intervall'])
     _, url = adressen(t2['base_url'], g.get('auth_url', ''))
     status, d = _post(t2, url, {'grant_type': GRANT_GERAET, 'device_code': v['device_code'], 'client_id': g['client_id']}, g['client_id'], g['client_secret'], g)
     if status == 200:
@@ -223,7 +231,6 @@ def abfragen(t2: dict, g: dict, jetzt: int | None = None, sofort: bool = False) 
         return tok
     fehler = d.get('error')
     if fehler == 'authorization_pending':
-        v['naechste'] = jetzt + int(v['intervall'])
         return None
     if fehler == 'slow_down':
         v['intervall'] = min(int(v['intervall']) + 5, 120)          # Leitfaden: mindestens 5 Sekunden länger warten
@@ -237,7 +244,7 @@ def abfragen(t2: dict, g: dict, jetzt: int | None = None, sofort: bool = False) 
 def erneuern(t2: dict, g: dict, jetzt: int | None = None, immer: bool = False) -> str | None:
     """Neues Zugangstoken über den Refresh-Token, wenn das bisherige bald abläuft. None = nichts zu tun oder gescheitert (Stand in g)."""
     jetzt = int(time.time()) if jetzt is None else jetzt
-    if not g.get('refresh_token') or (not immer and int(g.get('zugang_bis') or 0) - jetzt > VORLAUF):
+    if not g.get('refresh_token') or not g.get('client_secret') or (not immer and int(g.get('zugang_bis') or 0) - jetzt > VORLAUF):
         return None
     _, url = adressen(t2['base_url'], g.get('auth_url', ''))
     try:

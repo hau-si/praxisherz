@@ -152,7 +152,7 @@ final class PatientenSeite {
      * Übersicht eines Patienten (Wahl des Nutzers 22.12.2026: Entwurf A mit den Filterblasen aus B): Patientenkarte, „Noch offen“, „Notiz oder Aufgabe“,
      * „Zuletzt“. Alles von den Modulen holt core.js ([data-ph-uebersicht]) direkt bei ihnen; die Basis sieht und speichert davon nichts.
      */
-    public function uebersicht(array $e, ?array $liste = null): string {
+    public function uebersicht(array $e, ?array $liste = null, string $akte = ''): string {
         $rid = (int)$e['rid'];
         $marke = Web::moduleCsrf($this->csrf, 'core');
         $sicher = ((string)$e['nummer'] !== '' || (string)$e['geburt'] !== '') && ((string)$e['nummer'] !== '' || !Verzeichnis::mehrdeutig(['nummer' => '', 'vorname' => $e['vorname'], 'nachname' => $e['nachname'], 'geburtsdatum' => $e['geburt']]));
@@ -173,7 +173,7 @@ final class PatientenSeite {
             . '<p class="pu-anruf" role="status" hidden></p>'
             . '<div class="pu-raster"><div class="pu-links">' . ($da ? $naechster : '') . '<section class="card pu-offen" aria-labelledby="pu-t1"><h2 id="pu-t1">Noch offen <span class="pu-zahl" hidden></span></h2><div class="pu-inhalt" aria-live="polite">' . $leer . '</div></section>' . ($da ? '' : $naechster) . '</div>'
             . '<section class="card pu-notiz" aria-labelledby="pu-t2"><h2 id="pu-t2">Notiz oder Aufgabe</h2><div class="pu-inhalt"></div></section>'
-            . '<section class="card pu-zuletzt" aria-labelledby="pu-t3"><h2 id="pu-t3">Zuletzt</h2><div class="pu-inhalt">' . $leer . '</div></section></div></div>';
+            . '<section class="card pu-zuletzt" aria-labelledby="pu-t3"><h2 id="pu-t3">Zuletzt</h2><div class="pu-inhalt">' . $leer . '</div></section></div>' . $akte . '</div>';
     }
 
     /**

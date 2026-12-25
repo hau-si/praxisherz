@@ -21,10 +21,11 @@ final class Groups {
         'recall' => 'Recall: Patienten an Termine erinnern, Listen dafür einlesen und Erinnerungen verschicken (Praxis → Recall)',
         'hausbesuche' => 'Hausbesuche: vormerken, planen, abhaken und drucken (Praxis → Hausbesuche)',
         'unterwegs' => 'Hausbesuche aufs eigene Handy mitnehmen, auch ohne Netz (Praxis → Hausbesuche → Handy; nur zusammen mit „Hausbesuche“)',
+        'akte' => 'Akte: Medikationsplan und Impfungen aus T2med ansehen (am Hausbesuch und in der Patientenübersicht)',
         'texte' => 'Texte für SMS, E-Mail und Fax und die E-Mail-Signatur ändern (Praxis → Texte und Signatur)'];
 
-    /** Patientendaten auf dem eigenen Handy: Das vergibt der Admin bewusst, die MFA hat es nicht von Haus aus. */
-    private const NICHT_MFA = ['unterwegs'];
+    /** Rechte der Basis, die die MFA nicht von selbst bekommt: Patientendaten auf dem eigenen Handy und Inhalte der Akte vergibt der Admin bewusst. */
+    public const NICHT_MFA = ['unterwegs', 'akte'];
 
     public function __construct(private Database $db, private Modules $modules) {}
 

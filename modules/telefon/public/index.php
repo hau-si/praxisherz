@@ -697,7 +697,7 @@ try {
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen',
-                'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
+                'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'vorgang-akte-da', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
                 'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck', 'vorgang-link', 'vorgang-link-zurueck'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
             // Beim Erledigen (auch nach einer SMS) gleich in die Akte schreiben (Wunsch des Nutzers 19.12.2026): nur mit passendem Patienten aus T2med
@@ -973,6 +973,7 @@ try {
                         $v = Vorgaenge::eins($k, $id);
                         $war = (string)($v['ort'] ?? '');
                         if ($v === null || isset($v['fehler']) || !in_array($war, ['offen', 'erledigt'], true) || ($war === 'offen' && Vorgaenge::istSpam($id, $v['stand']))) throw new InvalidArgumentException('Anliegen nicht gefunden.');
+                        if (is_string($_POST['nachgesehen'] ?? null)) Akte::nachgesehen($k, $id, false, $_POST['nachgesehen']);      // „Nein, erneut schreiben“
                         $ohne = (string)($_POST['ohne'] ?? '');
                         $gewaehlt = Vorgaenge::gewaehlt($k, $v);   // von Hand gewählter Patient: die Patientennummer entscheidet
                         if ($ohne !== '') {
@@ -987,6 +988,7 @@ try {
                         if ($war === 'offen' && !empty($_POST['erledigt'])) { $wer = $werWas($id); $abKennung = Vorgaenge::abschliessen($k, $id, 'erledigt', $sekunden); return 'Akteneintrag in T2med geschrieben. Erledigt: ' . $wer . '.'; }
                         return 'Akteneintrag in T2med geschrieben.';
                     })(),
+                    'vorgang-akte-da' => (function () use ($k, $id) { $da = ($_POST['wahl'] ?? '') !== 'nein'; Akte::nachgesehen($k, $id, $da, (string)($_POST['stand'] ?? '')); return $da ? 'Vermerkt: Der Eintrag steht in T2med.' : 'Vermerkt: Der Eintrag steht nicht in T2med. Zum Schreiben bitte die Akte in T2med öffnen.'; })(),
                     'akte-vergessen' => (function () use ($k) { Akte::vergessen($k); return 'Patient aus T2med vergessen.'; })(),
                     'vorgang-patient' => (function () use ($k, $id) {
                         $wer = Vorgaenge::patientWaehlen($k, $id, (string)($_POST['nummer'] ?? ''));

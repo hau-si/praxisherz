@@ -191,6 +191,14 @@ function test_zugang_je_modul(): void {
     $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang']);
     $a = req_v($env)['daten']['kasse'];
     check($a['weg'] === 'fhir' && $a['aufruf'] === false && $a['ohne'] === false, 'alles aus: ' . json_encode($a));
+    // Neue Kontaktdaten: Rückfrage als Einstellung für alle Module, Vorgabe an, mit Hinweis auf das Risiko
+    $p = $b->get('/verwaltung/t2med')->body;
+    check(preg_match('/name="rueckfrage" value="1"[^>]*checked/', $p) === 1 && str_contains($p, 'value="t2med-kontakt"') && str_contains($p, 'unbemerkt verloren gehen'), 'Einstellung Rückfrage fehlt oder ist nicht an');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-kontakt', 'zurueck' => 't2med']);
+    $a = req_v($env);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med' && $a['action'] === 't2med-kontakt' && $a['daten']['rueckfrage'] === false && $a['daten']['wer'] !== '', 'Rückfrage aus: ' . json_encode($a));
+    $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-kontakt', 'zurueck' => 't2med', 'rueckfrage' => '1']);
+    check(req_v($env)['daten']['rueckfrage'] === true, 'Rückfrage an');
     // Alle acht Kombinationen: jeder Haken bedeutet, was er sagt; Satz und gelbe Marke
     $Z = \Praxisherz\Core\T2medZugang::class;
     foreach ([false, true] as $g) foreach ([false, true] as $f) foreach ([false, true] as $o) {
@@ -242,6 +250,15 @@ function test_t2med_geraet(): void {
         else check(str_contains($p, '<details class="fold" open id="t2med-geraet">') && str_contains($p, 'ABCD-EFGH') && str_contains($p, 'code=&lt;x&gt;')
             && str_contains($p, 'value="pruefen"') && str_contains($p, 'value="trennen"') && !str_contains($p, 'Geheim')
             && str_contains($p, 'Benutzerdaten aus T2med') && str_contains($p, 'Zertifikat des Anmeldeservers abrufen') && str_contains($p, str_repeat('cd', 32)) && str_contains($p, 'Übernehmen und fest hinterlegen'), 'Device Flow: laufende Anmeldung');
+    }
+    // Zugangsdaten verschlüsselt: nur wenn etwas nicht stimmt, steht auf der Seite, was zu tun ist
+    foreach ([[[], [], ''], [['t2med.api_key'], [], 'Bitte den API-Schlüssel neu eintragen.'], [['t2med.api_key', 't2med_geraet.client_secret', 't2med_geraet.refresh_token'], [], 'Bitte den API-Schlüssel und das Client-Secret neu eintragen und danach „Anmelden“ klicken.'],
+        [['t2med_geraet.client_secret', 't2med_geraet.refresh_token'], [], 'Bitte das Client-Secret neu eintragen und danach'], [['t2med_geraet.refresh_token'], [], 'Bitte neu anmelden.'], [[], ['t2med.api_key'], 'noch nicht verschlüsselt']] as [$zu, $klar, $text]) {
+        [$env2, $c2] = con_env(['t2med_speicher' => ['verschlossen' => $zu, 'klartext' => $klar]]);
+        check(\Praxisherz\Core\Connections::t2medGeheimText($c2->status()) === '' ? $text === '' : $text !== '' && str_contains(\Praxisherz\Core\Connections::t2medGeheimText($c2->status()), $text), 'Hinweis Zugangsdaten: ' . $text);
+        [$b2] = admin_browser($env2);
+        $b2->web = fn() => $b2->defaultWeb(null, null, $c2);
+        check($text === '' ? !str_contains($b2->get('/verwaltung/t2med')->body, 'Zugangsdaten für T2med') : str_contains($b2->get('/verwaltung/t2med')->body, $text), 'Hinweis auf der Seite T2med: ' . $text);
     }
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-geraet-schritt', 'schritt' => 'starten', 'zurueck' => 't2med']);
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med' && req_v($env) === ['action' => 't2med-geraet-starten'], 'Device Flow: Knopf Anmelden');

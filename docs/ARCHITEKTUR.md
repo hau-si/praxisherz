@@ -341,6 +341,11 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 ### Geheimnisse und Daten
 
 - Zugangsdaten verschlüsselt gespeichert, Schlüssel nur für root und den Modul-Benutzer lesbar, nie im Webinterface angezeigt.
+- Zugang zu T2med (Client-Secret, Refresh-Token, laufende Anmeldung, API-Schlüssel der Basis): im Schlüsselspeicher des Systems (`systemd-creds`, AES-256-GCM,
+  Schlüssel des Servers in `/var/lib/systemd/credential.secret`, nur root, in keiner Sicherung). Das schützt Kopien der Einstellungen und Sicherungen, nicht vor
+  root auf dem Server und nicht, wenn jemand die ganze unverschlüsselte Festplatte hat. Module, die T2med über FHIR nutzen, bekommen eine Kopie des API-Schlüssels,
+  lesbar nur für ihr Konto. Die Sicherung enthält die Zugangsdaten verschlüsselt mit ihrem eigenen Passwort, damit ein Umzug ohne neue Anmeldung gelingt;
+  geht das nicht, sagen Installer, Startseite und Einrichtung → T2med, was neu einzutragen ist.
 - Optional Festplattenverschlüsselung der VM (Ubuntu 26.04 unterstützt TPM-gestützte Verschlüsselung; in der VM über vTPM).
 - Datensparsamkeit: an externe Dienste nur, was nötig ist (SumUp: Betrag und Referenz, keine Patientendaten).
   Für Letterxpress und Netzwerkspeicher sind Auftragsverarbeitungsverträge nötig.
@@ -443,7 +448,7 @@ für Steuerberatung oder Prüfung), nicht als Datensicherung.
    installieren, „Aus Sicherung wiederherstellen“ mit dem Wiederherstellungsblatt. Das Blatt beschreibt auch die
    Wiederherstellung von Hand mit restic.
    Zur Sicherung gehört ein kleiner Systemstand (Liste der Module mit Versionen, Update-Kanal, Drucker der Praxis; nie
-   Passwörter): Daraus installiert die Komplett-Wiederherstellung die Module wieder – nur, wenn mindestens die gesicherte
+   Passwörter, nur die Zugangsdaten für T2med, verschlüsselt mit dem Passwort dieser Sicherung): Daraus installiert die Komplett-Wiederherstellung die Module wieder – nur, wenn mindestens die gesicherte
    Version angeboten wird –, legt die Drucker neu an, setzt Kanal und Zeitplan und meldet, was von Hand zu tun bleibt.
 
 **Abwägung:** Das Passwort muss auf dem Server liegen, damit die Sicherung nachts ohne Eingabe läuft. Wer den

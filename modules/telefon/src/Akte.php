@@ -354,11 +354,29 @@ final class Akte {
      * PC dieses Browsers (Wunsch des Nutzers 16.12.2026). Der Weg steht danach im Verlauf des Anliegens.
      */
     private static function inDieAkte(\PraxisherzModul $k, T2med $t2med, string $id, string $kuerzel, string $text, int $jetzt, array $a): void {
+        $marke = Vorgaenge::akteMarke($id);
+        if ($marke->steht('Akteneintrag')) {        // geschrieben, aber vor dem Vermerk abgebrochen
+            Vorgaenge::akteVermerken($k, $id, $jetzt);
+            throw new \InvalidArgumentException('Der Eintrag von vorhin steht schon in T2med und ist jetzt hier vermerkt.');
+        }
         $basis = (string)$a['basis'];           // '' = Adresse der Basis, erst beim Schreiben gelesen: Ist nur GDT an, gibt es keine
-        $r = \PraxisherzRueckweg::ablegen($k, $a + ['fhir' => $t2med, 'daten' => Anlage::$data, 'aktion' => Sms::AKTION, 'titel' => 'Telefon', 'jetzt' => $jetzt,
+        try { $r = \PraxisherzRueckweg::ablegen($k, $a + ['marke' => $marke, 'fhir' => $t2med, 'daten' => Anlage::$data, 'aktion' => Sms::AKTION, 'titel' => 'Telefon', 'jetzt' => $jetzt,
             'platz' => static fn(): string => \PraxisherzGdt::platzHier($k),
-            'teile' => [['name' => 'Akteneintrag', 'gdt' => ['text' => $text], 'fhir' => static fn($f, string $kontext, string $token) => $f->eintragSchreiben($basis !== '' ? $basis : $f->basisUrl(), $kontext, $token, $kuerzel, $text, $jetzt)]]]);
+            'teile' => [['name' => 'Akteneintrag', 'gdt' => ['text' => $text], 'fhir' => static fn($f, string $kontext, string $token) => $f->eintragSchreiben($basis !== '' ? $basis : $f->basisUrl(), $kontext, $token, $kuerzel, $text, $jetzt)]]]); }
+        catch (\Throwable $e) {
+            if ($e->getMessage() === \PraxisherzMarke::LAEUFT || !$marke->abgebrochen($jetzt)) throw $e;
+            throw $e instanceof \RuntimeException ? $e : new \PraxisherzUnklar(\PraxisherzMarke::HINWEIS);
+        }
         Vorgaenge::akteVermerken($k, $id, $jetzt, $r['text']);
+    }
+
+    /**
+     * „Steht der Eintrag in T2med?“ beantwortet, nachdem jemand dort nachgesehen hat. Ja: am Anliegen vermerkt; Nein: Der Eintrag darf noch einmal geschrieben werden.
+     * $kennung = Stand, den die Person gesehen hat (PraxisherzMarke::kennung).
+     */
+    public static function nachgesehen(\PraxisherzModul $k, string $id, bool $steht, string $kennung, ?int $jetzt = null): void {
+        Vorgaenge::akteMarke($id)->beantworten($steht, $kennung, $jetzt);
+        if ($steht) Vorgaenge::akteVermerken($k, $id, $jetzt ?? time());
     }
 
     /** Eintrag schreiben (nur bei passendem Patienten) und am Anliegen festhalten. */

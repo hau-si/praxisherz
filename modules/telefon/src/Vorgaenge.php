@@ -557,6 +557,8 @@ final class Vorgaenge {
         if ($status === 'ruecksprache' && $rs === null) $status = 'bearbeitung';
         return ['status' => $status, 'rs' => $status === 'ruecksprache' ? $rs : null, 'antwort' => is_array($d['antwort'] ?? null) ? $d['antwort'] : null, 'bearbeiter' => (string)($d['bearbeiter'] ?? ''), 'name' => (string)($d['name'] ?? ''),
             'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : [], 'mal' => max(1, (int)($d['mal'] ?? 1)),
+            // akte_marke: Akteneintrag, dessen Ausgang in T2med noch offen ist (PraxisherzMarke, ohne Inhalt); '' = nichts offen
+            'akte_marke' => is_string($d['akte_marke'] ?? null) ? $d['akte_marke'] : '',
             'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null, 'erledigt' => is_array($d['erledigt'] ?? null) ? $d['erledigt'] : null,
             'patient' => is_array($d['patient'] ?? null) && is_string($d['patient']['n'] ?? null) ? $d['patient'] : null,
             'wv' => is_array($d['wv'] ?? null) && is_string($d['wv']['tag'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d['wv']['tag']) ? $d['wv'] : null,
@@ -1772,11 +1774,22 @@ final class Vorgaenge {
         return $out;
     }
 
+    /** „Wird geschrieben“ am Anliegen: vor dem Eintrag gesetzt, danach weg – so bleibt nach einem Abbruch die Frage „Steht der Eintrag in T2med?“ stehen. */
+    public static function akteMarke(string $id): \PraxisherzMarke {
+        return new \PraxisherzMarke(self::stand($id)['akte_marke'], static fn(string $neu, string $alt): bool => self::gesperrt(static function () use ($id, $neu, $alt): bool {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            if ($s['akte_marke'] !== $alt) return false;
+            self::standSchreiben($id, $ort, ['akte_marke' => $neu] + $s);
+            return true;
+        }));
+    }
+
     /** Akteneintrag in T2med geschrieben: im Stand (Zeit, wer) und als Kommentar festhalten. */
     public static function akteVermerken(\PraxisherzModul $k, string $id, int $zeit, string $weg = ''): void {
         self::gesperrt(static function () use ($k, $id, $zeit, $weg): void {
             $ort = self::ortOderFehler($id);
-            self::standSchreiben($id, $ort, ['akte' => ['zeit' => $zeit, 'name' => $k->name() ?: $k->benutzer()]] + self::stand($id, $ort));
+            self::standSchreiben($id, $ort, ['akte_marke' => '', 'akte' => ['zeit' => $zeit, 'name' => $k->name() ?: $k->benutzer()]] + self::stand($id, $ort));
             self::tat($k, $id, 'hat in die Akte geschrieben');
             // Der Weg („per GDT, weil …“) ist Technik: nie unter „Bearbeitung“, sondern am Akteneintrag und unter „Alle Schritte“. Der Eintrag ist
             // schon geschrieben – lässt sich der Weg nicht vermerken, darf das nicht wie ein Fehlschlag aussehen.

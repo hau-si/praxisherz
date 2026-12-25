@@ -225,7 +225,7 @@ try {
     file_put_contents("$g/9.json", json_encode(['vorgang' => 9, 'ref' => $v['id'], 'titel' => 'IGeL-Vertrag', 'akte' => 'Aufgeklärt', 'zeit' => time()]));
     file_put_contents("$g/9.pdf", "%PDF-1.4 erfunden");
     PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', [], "$g/verb"));      // Hintergrunddienst: niemand angemeldet, kein PC
-    $h = (new ReflectionMethod($app, 'signaturEinzeln'))->invoke($app, "$g/9.json", "$g/9.pdf", 9, time());
+    $h = (new ReflectionMethod($app, 'signaturEinzeln'))->invoke($app, "$g/9.json", "$g/9.pdf", "$g/9.marke", 9, time());
     $j = json_decode((string)file_get_contents(glob("$g/erg/gdt-*.json")[0] ?? '/dev/null'), true);
     check($gdt() === 1 && str_contains($h, 'per GDT, weil') && $j['pdf'] !== '' && $j['text'] === 'Aufgeklärt' && $j['patient']['nummer'] === '5005' && $j['platz'] === str_repeat('e', 16), 'Signatur nach Ablauf per GDT: ' . json_encode([$h, $j]));
     PraxisherzKasse\Suite::use(null);

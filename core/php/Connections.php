@@ -41,12 +41,28 @@ final class Connections {
             'ki' => is_array($s['ki'] ?? null) ? $s['ki'] : ['anbieter' => [], 'vorrang' => []],
             'grenzen' => (is_array($s['grenzen'] ?? null) ? $s['grenzen'] : []) + ['sms' => 0, 'briefe' => 0, 'ki' => 0, 'warnung' => 80, 'mail' => '', 'guthaben_sms' => 0, 'guthaben_briefe' => 0],
             't2med_geraet' => is_array($s['t2med_geraet'] ?? null) ? $s['t2med_geraet'] : null,
+            't2med_speicher' => ['verschlossen' => array_values(array_filter((array)($s['t2med_speicher']['verschlossen'] ?? []), 'is_string')),
+                'klartext' => array_values(array_filter((array)($s['t2med_speicher']['klartext'] ?? []), 'is_string'))],
             't2med_zugang' => is_array($s['t2med_zugang'] ?? null) ? $s['t2med_zugang'] : [],
+            't2med_akte' => is_array($s['t2med_akte'] ?? null) ? $s['t2med_akte'] : [],
+            't2med_kontakt' => is_array($s['t2med_kontakt'] ?? null) ? $s['t2med_kontakt'] : [],
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
             'postfach_offen' => array_values(array_filter((array)($s['postfach_offen'] ?? []), fn($o) => is_array($o) && is_string($o['id'] ?? null) && is_string($o['text'] ?? null))),
             'hinweise' => array_values(array_filter((array)($s['hinweise'] ?? []), 'is_string')), 'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null,
             'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => $this->wartend() !== [] || $this->arbeitet(), 'service' => is_file(self::$unit)];
+    }
+
+    /** Stimmt etwas mit den verschlüsselten Zugangsdaten für T2med nicht (t2med_geheim.py)? Liefert, was zu tun ist, sonst ''. */
+    public static function t2medGeheimText(array $st): string {
+        $zu = $st['t2med_speicher']['verschlossen'] ?? [];
+        if ($zu) {
+            $was = array_filter(['den API-Schlüssel' => in_array('t2med.api_key', $zu, true), 'das Client-Secret' => in_array('t2med_geraet.client_secret', $zu, true)]);
+            $neu = $was ? 'Bitte ' . implode(' und ', array_keys($was)) . ' neu eintragen' . (count($zu) > 1 || !isset($was['den API-Schlüssel']) ? ' und danach „Anmelden“ klicken.' : '.') : 'Bitte neu anmelden.';
+            return 'Gespeicherte Zugangsdaten für T2med lassen sich auf diesem Server nicht entschlüsseln, zum Beispiel nach dem Umzug auf einen anderen Server. Gelöscht ist nichts. ' . $neu;
+        }
+        return ($st['t2med_speicher']['klartext'] ?? []) ? 'Die Zugangsdaten für T2med sind noch nicht verschlüsselt. Praxisherz versucht es jede Minute von selbst. '
+            . 'Bleibt der Hinweis stehen, bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).' : '';
     }
 
     /**
@@ -354,6 +370,12 @@ final class Connections {
 
     /** Zugang je Modul zu T2med (FHIR mit/ohne Aufruf oder GDT); geprüft und verteilt im root-Dienst. */
     public function saveT2medZugang(array $zugang): void { $this->write(['action' => 't2med-zugang', 'daten' => $zugang]); }
+
+    /** Medikationsplan und Impfungen aus der Akte (AkteLesen): Schalter, Datum der Freigabe, Testpatienten; geprüft im root-Dienst. */
+    public function saveT2medAkte(array $d): void { $this->write(['action' => 't2med-akte', 'daten' => $d]); }
+
+    /** Rückfrage vor dem Ändern von Kontaktdaten in T2med (gilt für alle Module); vermerkt wird, wer sie wann aus- oder eingeschaltet hat. */
+    public function saveT2medKontakt(bool $rueckfrage, string $wer): void { $this->write(['action' => 't2med-kontakt', 'daten' => ['rueckfrage' => $rueckfrage, 'wer' => mb_substr($wer, 0, 80)]]); }
 
     /** Öffnungszeiten (fertig ausgerechnetes Paket aus Zeiten::paket) an die Module verteilen lassen. */
     public function saveZeiten(array $paket): void { $this->write(['action' => 'zeiten', 'daten' => $paket]); }

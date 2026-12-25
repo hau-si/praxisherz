@@ -422,6 +422,13 @@ try {
                     if ($weiter && $naechste) sono_weiter(Ansicht::u('/', ['id' => $naechste, 'neu_da' => 1]), $getan . ' Das ist die nächste offene Untersuchung.', '', true);
                     if ($weiter) sono_weiter(Ansicht::u('/', ['liste' => 1]), $getan . ' Es gibt keine weitere offene Untersuchung.', '', true);
                     sono_weiter($hier, ($aktion === 'senden' ? trim('An T2med übertragen. ' . (string)(Studien::eins($id)['akte_weg'] ?? '')) : 'Abgeschlossen.') . $recall);
+                case '/ nachgesehen':
+                    // „Steht der Eintrag in T2med?“ nach einem Abbruch oder ohne Antwort von T2med
+                    $darf($r['befund']);
+                    $ja = match ($_POST['wahl'] ?? '') { 'ja' => true, 'nein' => false, default => throw new InvalidArgumentException('Bitte „Ja“ oder „Nein“ wählen.') };
+                    try { Uebertragung::nachgesehen($k, sono_fhir(), $id, $wer, $ja, (string)($_POST['stand'] ?? '')); }
+                    catch (RuntimeException $x) { throw new InvalidArgumentException('Vermerkt. ' . $x->getMessage()); }
+                    sono_weiter($hier, trim('Der Befund steht in der Akte. ' . (string)(Studien::eins($id)['akte_weg'] ?? '')) . rtrim(' ' . Recall::melden($k, $id)));
                 case '/ oeffnen':
                     $darf($r['befund']);
                     Uebertragung::oeffnen($id);

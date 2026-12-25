@@ -212,6 +212,46 @@ check($post[0] === $basis && $post[2] === 'POST' && $post[1] === 'token-1' && $o
     && $obs['valueString'] === "Online-Anfrage: Rezept\nRamipril", 'Observation mit Kontext und Kürzel: ' . json_encode($post));
 $st = Vorgaenge::stand($id);
 check(($st['akte']['name'] ?? '') === 'Anna Muster' && str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'hat in die Akte geschrieben'), 'am Anliegen vermerkt');
+// Abbruch vor oder nach dem Schreiben und keine Antwort: Frage am Anliegen, nichts geht von selbst oder nebenbei noch einmal hinaus (Entscheidung 25.12.2026)
+$ab = new class($verb ?? [], $t) extends T2med {
+    public int $da = 0; public string $wie = '';
+    public function __construct(array $v, private T2med $vorbild) { parent::__construct(['base_url' => $vorbild->basisUrl(), 'api_key' => 'beispiel']); }
+    public function eintragSchreiben(string $basis, string $kontext, string $token, string $kuerzel, string $text, int $zeit): void {
+        if ($this->wie === 'vor') throw new Error('Abbruch');
+        $this->da++;
+        if ($this->wie === 'nach') throw new Error('Abbruch');
+        if ($this->wie === 'stumm') throw new PraxisherzUnklar(PraxisherzUnklar::MELDUNG);
+    }
+};
+foreach (['vor', 'nach', 'stumm'] as $wie) foreach ([false, true] as $hart) {
+    $akteVorher = Vorgaenge::stand($id)['akte'];
+    $ab->da = 0; $ab->wie = $wie; $jz = null;
+    $x = null; try { Akte::schreiben($k, $ab, $id, $v, 'Rückruf erledigt', 'TEL'); } catch (Throwable $x) {}
+    check($x instanceof PraxisherzUnklar && Vorgaenge::stand($id)['akte'] === $akteVorher, "Abbruch $wie: nicht als geschrieben vermerkt: " . get_debug_type($x) . " " . ($x?->getMessage() ?? ""));
+    $m = Vorgaenge::akteMarke($id);
+    if ($hart) {
+        Vorgaenge::akteMarke($id)->setzen(['Akteneintrag'], 'laeuft', time());
+        try { Akte::schreiben($k, $ab, $id, $v, 'Rückruf erledigt', 'TEL'); check(false, 'zweiter Lauf'); } catch (RuntimeException $x) { check($x->getMessage() === PraxisherzMarke::LAEUFT, 'solange es noch laufen könnte: warten'); }
+        $jz = time() + 301; $m = Vorgaenge::akteMarke($id);
+    }
+    $ab->wie = ''; $da = $ab->da;
+    try { Akte::schreiben($k, $ab, $id, $v, 'Rückruf erledigt', 'TEL', $jz); check(false, 'über die Frage hinweg'); } catch (PraxisherzUnklar) {}
+    check($ab->da === $da, 'nichts wiederholt');
+    $vf = $v; $vf['stand']['akte_marke'] = str_replace('"laeuft"', '"unklar"', $m->text());
+    $html = Ansicht::start([$vf], 'neu', ['neu' => 1, 'bearbeitung' => 0], $vf, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p], 'sms' => ['bereit' => false]], null, null);
+    check(str_contains($html, 'Steht der Eintrag in T2med?') && str_contains($html, 'value="vorgang-akte-da"') && str_contains($html, 'Nein, erneut schreiben') && str_contains($html, 'name="nachgesehen"') && str_contains($html, 'In T2med nachsehen'), 'Frage am Anliegen');
+    check(substr_count($html, 'Nein, erneut schreiben') === 1, 'ein Knopf „Nein“, der gleich schreibt');
+    $html = Ansicht::start([$vf], 'neu', ['neu' => 1, 'bearbeitung' => 0], $vf, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false]], null, null);
+    check(substr_count($html, 'name="wahl" value="nein"') === 1, 'ohne geöffnete Akte: „Nein“ wird vermerkt');
+    try { Akte::nachgesehen($k, $id, true, 'veraltet', $jz); check(false, 'veraltete Antwort'); } catch (InvalidArgumentException) {}
+    Akte::nachgesehen($k, $id, $da === 1, Vorgaenge::akteMarke($id)->kennung(), $jz);
+    if ($da === 0) Akte::schreiben($k, $ab, $id, $v, 'Rückruf erledigt', 'TEL', $jz);
+    check($ab->da === 1 && Vorgaenge::stand($id)['akte'] !== null && Vorgaenge::stand($id)['akte_marke'] === '', "Abbruch $wie: am Ende genau einmal");
+}
+// Geschrieben, aber vor dem Vermerk abgebrochen: nur noch vermerken
+Vorgaenge::akteMarke($id)->setzen(['Akteneintrag'], 'ok', time());
+wirft(fn() => Akte::schreiben($k, $ab, $id, $v, 'Rückruf erledigt', 'TEL'), 'schon geschrieben', 'steht schon in T2med');
+check($ab->da === 1 && Vorgaenge::stand($id)['akte_marke'] === '', 'nachträglich vermerkt');
 // Anzeige am Anliegen
 $v = Vorgaenge::liste($k, 'offen')[0];
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p], 'akte_neu' => true,

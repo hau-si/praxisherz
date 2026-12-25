@@ -283,6 +283,7 @@ final class Web {
         // „Akte öffnen“ aus Modulseiten: JSON mit der CSRF-Marke des Moduls (die Seite kennt nur diese).
         if ($r->path === '/arbeitsplatz/akte' && !$get) return $this->akteOeffnen($r);
         if ($r->path === '/patienten/karte' && !$get) return $this->patientenKarte($r);
+        if ($r->path === '/patienten/akte' && !$get) return $this->patientenAkte($r);
         if ($r->path === '/patienten/suche' && !$get) return $this->patientenSuche($r);
         if ($r->path === '/arbeitsplatz/stand' && $get) return $this->akteStand($r);
         if (!$get) $this->checkCsrf($r);
@@ -731,7 +732,7 @@ final class Web {
         elseif ($ansicht === 'uebersicht') {
             $eintrag = Verzeichnis::eintrag((int)$r->get('id', 12));
             if (!$eintrag || $eintrag['art'] !== 'patient') throw new Problem('Diesen Patienten gibt es im Verzeichnis nicht mehr.', 404);
-            $body = $seite->uebersicht($eintrag, $this->kartenBasis()->listeStand((int)$eintrag['rid']));
+            $body = $seite->uebersicht($eintrag, $this->kartenBasis()->listeStand((int)$eintrag['rid']), $this->akteKarte($eintrag, self::moduleCsrf((string)$this->session['csrf'], 'core')));
         } else {
             $id = (int)$r->get('id', 12);
             $eintrag = $id > 0 ? Verzeichnis::eintrag($id) : null;
@@ -951,6 +952,7 @@ final class Web {
         $recall = $this->darfRecall() && is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null;
         $seite = new HausbesuchSeite($h, (string)$this->session['csrf'], $tel !== null && ($tel['admin'] || in_array('waehlen', $tel['rights'], true)), $this->darfPatienten(), $recall, array_keys($zugang), $this->kartenBasis()->listeStand(...),
             (int)$this->session['user_admin'] === 1, Entfernung::an($this->db));
+        $seite->akte = $this->akteKarte(...);
         $seite->besucher = [Besuchsdaten::besucher($this->db), Besuchsdaten::vorwahl($this->db, $uid)];
         $zf = Hausbesuche::ziffernEinst($this->db);
         $ziffern = fn(): ZiffernSeite => new ZiffernSeite($h, (string)$this->session['csrf'], $zf, [Besuchsdaten::besucher($this->db), Besuchsdaten::vorwahl($this->db, $uid)], array_keys($zugang), $this->darfPatienten());
@@ -4821,6 +4823,13 @@ final class Web {
                 case 't2med-zugang':
                     $c->saveT2medZugang(T2medZugang::ausFormular($r->post, T2medZugang::module($this->modules)));
                     $what = 't2med-zugang'; break;
+                case 't2med-akte':
+                    $c->saveT2medAkte(AkteLesen::ausFormular($r->post));
+                    AkteLesen::vergessen();
+                    $what = 't2med-akte'; break;
+                case 't2med-kontakt':
+                    $c->saveT2medKontakt($an = $f('rueckfrage') === '1', $admin);
+                    $what = 't2med-kontakt ' . ($an ? 'Rueckfrage an' : 'Rueckfrage aus'); break;
                 case 'mail-adresse':
                     $c->saveMailAdresse(['konto' => $f('konto', 8), 'fach' => $f('fach', 8), 'adresse' => $f('adresse'), 'benutzer' => $f('benutzer'), 'passwort' => $f('passwort'),
                         'senden' => $f('senden') === '1', 'host' => $f('host'), 'port' => $f('port', 10), 'sicherheit' => $f('sicherheit', 20), 'empfangen' => $f('empfangen') === '1',
@@ -4998,12 +5007,25 @@ final class Web {
         return $links;
     }
 
+    /** Neue Kontaktdaten in T2med: eine Einstellung für alle Module (PraxisherzFhir::kontaktSchreiben), Vorgabe Rückfrage an. */
+    private function t2medKontaktTeil(array $e, array $zurueck): string {
+        $an = ($e['rueckfrage'] ?? true) !== false;
+        V::$status['Neue Kontaktdaten in T2med'] = [$an, 'mit Rückfrage', 'ohne Rückfrage'];
+        return '<h2>Neue Kontaktdaten in T2med</h2><p class="muted">Gilt für alle Module, die Telefonnummer oder E-Mail-Adresse in T2med eintragen.</p>'
+            . '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-kontakt', $zurueck)
+            . V::checkbox('rueckfrage', '1', 'Vorher fragen, wenn T2med keine Versionsnummer nennt', $an)
+            . '<p class="muted small hilfe-zeile">Gefragt wird: „In T2med steht: …. Ersetzen durch …?“' . V::hilfe('Nennt T2med eine Versionsnummer, bemerkt es selbst, wenn dort inzwischen jemand etwas geändert hat; dann braucht es keine Rückfrage. Fehlt sie, fällt eine gleichzeitige Änderung nicht auf. Deshalb entscheidet vorher jemand aus der Praxis. Regeln, die ausdrücklich „Rückfrage“ oder „Nie“ sagen (Fragebogen → Neue Kontaktdaten), gelten unabhängig davon.') . '</p>'
+            . '<p class="' . ($an ? 'muted small' : 'error') . '">' . ($an ? 'Ohne Rückfrage: ' : 'Rückfrage ist aus: ') . 'Hat jemand die Patientendaten in T2med im selben Augenblick geändert, kann diese Änderung unbemerkt verloren gehen. Praxisherz liest unmittelbar vorher und prüft danach, bei einer Abweichung fragt es trotzdem.</p>'
+            . '<button>Speichern</button>' . ((int)($e['wann'] ?? 0) > 0 ? ' <span class="muted small">Zuletzt geändert am ' . V::h(View::date((int)$e['wann'])) . ' von ' . V::h((string)($e['wer'] ?? '')) . '</span>' : '') . '</form>';
+    }
+
     private function t2medPage(?string $error, string $reiter): Response {
         if (!isset(self::T2MED_REITER[$reiter])) $reiter = 'fhir';
         $st = $this->con()->status();
         $t2 = $st['t2med'] ?? [];
         $links = $this->t2medReiter($reiter);
-        $body = V::error($error) . ($reiter === 'fhir' && $st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : '');
+        $geheim = Connections::t2medGeheimText($st);
+        $body = V::error($error) . ($reiter === 'fhir' && $geheim !== '' ? '<p class="error">' . V::h($geheim) . '</p>' : '') . ($reiter === 'fhir' && $st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : '');
         if ($reiter === 'fhir') {
             $set = static fn(bool $on) => $on ? 'gespeichert – leer lassen für unverändert' : '';
             $zurueck = ['zurueck' => 't2med'];
@@ -5029,7 +5051,8 @@ final class Web {
                     . $this->testLine($st['tests'], 't2med') . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 't2med'] + $zurueck) . '<button>Verbindung prüfen</button></form> '
                     . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 't2med'] + $zurueck) . '<button class="danger" data-loeschen="T2med-Verbindung entfernen?">Entfernen</button></form>';
             }
-            $body .= $this->t2medGeraetTeil($st, $zurueck)
+            $body .= $this->t2medKontaktTeil($st['t2med_kontakt'] ?? [], $zurueck) . $this->t2medGeraetTeil($st, $zurueck)
+                . AkteLesen::einstellung($st['t2med_akte'] ?? [], $this->hidden('t2med-akte', $zurueck), (bool)($st['t2med_geraet']['verbunden'] ?? false), static fn(string $n): string => ($e = Verzeichnis::nachPatientennummer($n)) ? Verzeichnis::name($e) : '')
                 . AkteProbe::karte($this->hidden('akte-probelesen'), (bool)($st['t2med_geraet']['verbunden'] ?? false));
             V::$status['Verbindung zu T2med (FHIR)'] = [trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false), 'eingerichtet', 'nicht eingerichtet'];
         } elseif ($reiter === 'zugang') {
@@ -5715,6 +5738,29 @@ final class Web {
         return $gdt;
     }
 
+    // ---- Medikationsplan und Impfungen aus T2med (AkteLesen) ----------------------------------------------------------
+    private function akteLesen(): AkteLesen { return new AkteLesen($this->users->secrets(), $this->connections?->status()['t2med_akte'] ?? []); }
+
+    private function darfAkte(): bool { return in_array(AkteLesen::RECHT, $this->users->basisRechte((int)$this->session['user_id']), true); }
+
+    /** Karte „Medikamente und Impfungen“ am Hausbesuch und in der Übersicht; '' ohne Recht, ohne Freigabe oder wenn der Patient kein Testpatient ist. */
+    private function akteKarte(array $e, string $marke): string { return $this->darfAkte() ? $this->akteLesen()->karte($e, $marke) : ''; }
+
+    /** Inhalt der Karte (akte.js): POST /patienten/akte mit {rid, marke, was}. Der Patient steht nur im Körper; im Protokoll nur, dass gelesen wurde. */
+    private function patientenAkte(Request $r): Response {
+        $j = json_decode($r->body, true);
+        $j = is_array($j) ? $j : [];
+        if (!hash_equals(self::moduleCsrf((string)$this->session['csrf'], 'core'), is_string($j['marke'] ?? null) ? $j['marke'] : '')) return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$this->darfAkte() || (!$this->darfPatienten() && !$this->darfHausbesuche())) return Response::json(['error' => 'Für die Akte fehlt das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
+        $e = is_int($j['rid'] ?? null) ? Verzeichnis::eintrag($j['rid']) : null;
+        $l = $this->akteLesen();
+        if (!$e || $l->fuer($e) === '') return Response::json(['error' => 'Für diesen Patienten ist das Lesen der Akte nicht eingeschaltet (Einrichtung → T2med).'], 404);
+        $was = in_array($j['was'] ?? '', ['oeffnen', 'neu'], true) ? $j['was'] : 'stand';
+        if ($was !== 'stand') $this->audit->write((string)$this->session['login'], 'akte-gelesen');
+        $d = $l->holen($e, $was);
+        return Response::json(['stand' => $d['stand'], 'html' => AkteLesen::inhalt($d)])->with('Cache-Control', 'no-store');
+    }
+
     private function akteStand(Request $r): Response {
         $platz = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
         return Response::json(['stand' => $platz ? $this->ap()->stand($r->get('id', 20), $platz['id']) : 'unbekannt']);
@@ -6092,7 +6138,7 @@ final class Web {
             . '<p class="notice">Vorbereitet für eine spätere Freigabe durch T2med. Bitte erst nutzen, wenn T2med diese Anmeldung für Praxisherz freigegeben hat; zum Ausprobieren nur mit einer Testumgebung.</p>'
             . '<p>Damit kann Praxisherz auch ohne Klick in der Akte auf T2med zugreifen, z. B. um einen ausgefüllten Fragebogen später abzulegen. Die Praxis bestätigt die Anmeldung einmal in T2med; danach erneuert Praxisherz den Zugang selbst. '
             . 'Für jeden solchen Eintrag sucht Praxisherz den Patienten nach Name und Geburtsdatum, nimmt ihn nur bei genau einem Treffer mit derselben Patientennummer und legt dann einen Kontext an (Arzt aus der LANR, Betriebsstätte aus der BSNR). '
-            . 'Welche Module das dürfen, legen Sie unter Einrichtung → T2med → Zugang je Modul fest (nur mit Datum der Freigabe). Nur diese Module bekommen ein kurzlebiges Zugangstoken; Client-Secret und Refresh-Token bleiben in der Basis (nur root).</p>'
+            . 'Welche Module das dürfen, legen Sie unter Einrichtung → T2med → Zugang je Modul fest (nur mit Datum der Freigabe). Nur diese Module bekommen ein kurzlebiges Zugangstoken; Client-Secret und Refresh-Token bleiben verschlüsselt in der Basis.</p>'
             . (trim((string)($st['t2med']['base_url'] ?? '')) === '' ? '<p class="error">Zuerst fehlt die Adresse des FHIR-Servers. ' . V::ziel('t2med-adresse') . '</p>' : '')
             . '<ol class="steps"><li>In T2med unter <strong>„Drittanbieter-Zugriffe verwalten“</strong> den Zugang für Praxisherz anlegen. Das <strong>Client-Secret</strong> zeigt T2med dabei nur einmal an: gleich kopieren.</li>'
             . '<li>Client-ID und Client-Secret unten eintragen und speichern.</li><li><strong>„Anmelden“</strong> klicken und die angezeigte Adresse im Browser öffnen.</li>'

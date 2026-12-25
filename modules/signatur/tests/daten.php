@@ -131,7 +131,7 @@ check(!str_contains((string)$pdo->query('SELECT daten FROM datenpruefung')->fetc
 $fhir = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => ['https://192.0.2.7/']]) extends Fhir {
     public array $neu = []; public bool $aus = false; public string $telefon = '0711 123456';
     public function patient(string $kontext, string $token): array { return ['id' => 'p7', 'nummer' => '77', 'name' => 'Eva Beispiel', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geschlecht' => 'female', 'geburtsdatum' => '1980-05-06', 'telefon' => $this->telefon, 'email' => '', 'adresse' => '']; }
-    public function kontaktSchreiben(string $pid, string $token, string $telefon, string $email, array $zusatz = []): array {
+    public function kontaktSchreiben(string $pid, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = [], array $nurLeer = []): array {
         if ($this->aus) throw new RuntimeException('T2med antwortet nicht.');
         $this->neu[] = [$pid, $telefon, $email, $zusatz]; return ['telefon' => $telefon !== '', 'email' => $email !== ''];
     }

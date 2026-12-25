@@ -352,10 +352,18 @@
       var text = heute.slice().reverse().map(function (z) { return z.text; }).join('\n');
       var leiste = el('div', 'fb-aktionen');
       if (stand.patient.ablegbar && neu.length) {
-        var ab = knopf('In T2med ablegen (' + neu.length + ')', 'primary', 'hoch');
         // Antwort von T2med beim letzten Mal ungeklärt: erst nachsehen, sonst steht es doppelt in der Akte
-        var unklar = neu.some(function (z) { return z.unklar; });
-        if (unklar) ab.setAttribute('data-frage', 'In T2med nachgesehen, steht nicht dort?');
+        var offen = neu.filter(function (z) { return z.unklar; }), unklar = offen.length > 0;
+        var ab = unklar ? knopf('Nein, erneut schreiben', 'secondary', 'hoch') : knopf('In T2med ablegen (' + neu.length + ')', 'primary', 'hoch');
+        if (unklar) {
+          liste.appendChild(el('p', '', 'Steht der Eintrag in T2med? Ob T2med gespeichert hat, ist nicht sicher. Bitte in der Akte nachsehen, sonst steht es dort doppelt.'));
+          var da = knopf('Ja', 'secondary', 'haken');
+          da.addEventListener('click', function () {
+            da.disabled = true;
+            api('ablegen', {patient: patientRef(), ids: offen.map(function (z) { return z.id; }), steht: true}).then(uebernehmen).catch(function (e) { da.disabled = false; meldung(e.message, false, leiste); });
+          });
+          leiste.appendChild(da);
+        }
         ab.addEventListener('click', function () {
           ab.disabled = true;
           api('ablegen', {patient: patientRef(), ids: neu.map(function (z) { return z.id; }), nachgesehen: unklar}).then(function (j) {

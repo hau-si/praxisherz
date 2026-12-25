@@ -13,6 +13,8 @@ final class HausbesuchSeite {
     public const PFAD = '/verwaltung/hausbesuche';
 
     private ?string $vorwahl = null;
+    /** Karte „Medikamente und Impfungen“: fn(array $eintrag, string $marke): string (Web::akteKarte) */
+    public ?\Closure $akte = null;
 
     /** „Besucht von“: Auswahl (Besuchsdaten::besucher) und Vorauswahl der angemeldeten Person. @var array{array<string,string>, string} */
     public array $besucher = [[], ''];
@@ -213,11 +215,12 @@ final class HausbesuchSeite {
         $zurueck = '<a class="hb-zurueck" href="' . self::PFAD . ($b['stand'] === 'offen' ? '' : '?ansicht=erledigt') . '">' . V::icon('zurueck') . 'Zur Liste</a>' . $this->unterwegs?->dabei((int)$b['id']) . $this->unterwegs?->amBesuch((int)$b['id']);
         $stand = $this->listen ? ($this->listen)((int)$b['rid']) : null;
         $liste = $stand === null ? '' : '<section class="card hb-naechster"><h2>Für den nächsten Kontakt</h2>' . PatientenSeite::listeFeld((int)$b['rid'], $marke, $stand, true) . '</section>';
+        $akte = $this->akte ? ($this->akte)($b['e'], $marke) : '';          // „Medikamente und Impfungen“ aus T2med (AkteLesen), nur am offenen Besuch
         $zf = $this->ziffern?->zeigt($b) ? $this->ziffern->karte((int)$b['id']) : '';
         if ($b['stand'] !== 'offen') return $zurueck . $this->fertig($b) . $zf . (($stand['offen'] ?? 0) > 0 ? $liste : '');
         $dringend = (int)$b['dringend'] > 0;
         $von = $b['von'] !== '' ? $b['von'] : $this->besucher[1];
-        $da = $stand !== null || $zf !== '';          // immer an derselben Stelle, auch die leere Liste: Beim Patienten fällt noch etwas ein, ohne danach zu suchen
+        $da = $stand !== null || $zf !== '' || $akte !== '';          // immer an derselben Stelle, auch die leere Liste: Beim Patienten fällt noch etwas ein, ohne danach zu suchen
         // Der erste Absendeknopf gilt für Enter: speichern, nie abhaken. Mit Liste oder Ziffern stehen Anschrift und Knöpfe als eigene Karte darüber, der Rest des Besuchs darunter.
         $enter = '<button type="submit" form="hb-form" name="aktion" value="speichern" class="nur-ansage" tabindex="-1" aria-hidden="true">Speichern</button>';
         $o = '<form method="post" action="' . self::PFAD . '" id="hb-form" class="hb-form">' . V::csrf($this->csrf) . '<input type="hidden" name="id" value="' . $b['id'] . '">';
@@ -233,7 +236,7 @@ final class HausbesuchSeite {
             $tun .= '</div></details>';
         }
         $tun .= '</div>';
-        $anfang = $zurueck . '<section class="card hb-besuch">' . $enter . $this->wohin($b) . ($da ? $tun . '</section>' . $zf . $liste . '<section class="card hb-besuch">' : '');
+        $anfang = $zurueck . '<section class="card hb-besuch">' . $enter . $this->wohin($b) . ($da ? $tun . '</section>' . $zf . $liste . $akte . '<section class="card hb-besuch">' : '');
         $o .= ($da ? '' : $tun) . '<div class="hb-feld" id="hb-wann"><span class="hb-titel">Wann</span><div class="vg-chips hb-wann">' . $this->tagChips($b, false)
             . ($b['tag'] !== '' ? '<button type="submit" name="aktion" value="tag:ohne" class="vg-chip">Ohne Tag</button>' : '')
             . '<label class="hb-datum"><span class="nur-ansage">Anderer Tag</span><input type="date" name="datum" min="' . Zeiten::heute() . '" value="' . V::h($wert('datum', $b['tag'] >= Zeiten::heute() ? $b['tag'] : '')) . '"><button type="submit" name="aktion" value="tag:datum" class="vg-chip">Tag übernehmen</button></label>'
@@ -255,7 +258,7 @@ final class HausbesuchSeite {
             . ($w > 0 ? '<small class="muted">Nach „Besuch erledigt“ steht der nächste von selbst an.</small>' : '') . '</fieldset>';
         return $anfang . $o . '<p class="hb-fuss"><button type="submit" name="aktion" value="speichern" class="secondary">Speichern</button><span class="hb-stand muted" role="status" data-hb-stand></span>'
             . '<button type="submit" form="hb-weg" class="ib rot" data-loeschen="Besuch entfällt?" title="Besuch entfällt" aria-label="Besuch entfällt">' . V::icon('loeschen') . '</button></p></form>'
-            . $this->form('weg', ['id' => $b['id']], '', ' id="hb-weg" hidden') . '</section>';
+            . $this->form('weg', ['id' => $b['id']], '', ' id="hb-weg" hidden') . '</section>' . ($da ? '' : $akte);
     }
 
     /** Wohin: Heim mit Wohnbereich und Zimmer bzw. eigene Anschrift; fehlt sie, gleich hier eintragen. */

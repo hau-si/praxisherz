@@ -192,7 +192,8 @@ final class Uebertragung {
     /**
      * Befund abschließen. $t2med = an T2med senden ($teile: 'pdf', 'eintrag'); sonst nur abschließen (PDF bleibt im Modul und im Netzwerkordner).
      * Das Dokument wird nie doppelt geschickt (dok_ok, ebenso die zusätzlichen Bilder als PDF oder TIFF: tiff_ok, nur mit Einstellung „akte_bilder“); scheitert der Akteneintrag, bleibt die
-     * Untersuchung offen und der Knopf schickt nur ihn erneut. Wege: PraxisherzRueckweg (Aufruf, Device Flow, GDT); „akte_weg“ sagt, wie es hineinkam.
+     * Untersuchung offen und der Knopf schickt nur ihn erneut. Bricht der Vorgang mittendrin ab oder antwortet T2med nicht, hält die Spalte „marke“ (\PraxisherzMarke) fest, was offen ist:
+     * Dann geht nichts hinaus, bis jemand in T2med nachgesehen hat (nachgesehen()). Wege: PraxisherzRueckweg (Aufruf, Device Flow, GDT); „akte_weg“ sagt, wie es hineinkam.
      */
     public static function abschliessen(\PraxisherzModul $k, Fhir $fhir, int $id, string $wer, bool $t2med, array $teile = ['pdf', 'eintrag'], ?int $jetzt = null): void {
         $jetzt ??= time();
@@ -206,22 +207,46 @@ final class Uebertragung {
         $pdo = Speicher::pdo();
         $weg = '';
         if ($t2med) {
-            $grund = self::hindernis($k, $s, $jetzt);
+            // Steht nach „Ja“ schon alles in der Akte, braucht es keinen Zugang mehr
+            $marke = self::marke($s);
+            $da = $teile && !array_filter($teile, static fn(string $t): bool => !$marke->steht($t === 'pdf' ? 'Befund-PDF' : 'Akteneintrag') && !($t === 'pdf' && (int)$s['dok_ok']));
+            $grund = $da ? '' : self::hindernis($k, $s, $jetzt);
             if ($grund !== '') throw new \RuntimeException($grund);
             try {
-                $r = self::inDieAkte($k, $fhir, $s, $befund, $pdf, $teile, $jetzt);
+                $r = self::inDieAkte($k, $fhir, $s, $befund, $pdf, $teile, $jetzt, $marke);
                 if ($r !== null) {
                     $weg = $r['text'];
                     if ($r['weg'] === 'geraet') $s['kontext'] = Start::ohneAkte($r['kontext'], $r['patient'], $jetzt);
                 }
             } catch (\Throwable $e) {
+                if ($e->getMessage() !== \PraxisherzMarke::LAEUFT && $marke->abgebrochen($jetzt) && !$e instanceof \RuntimeException) $e = new \RuntimeException(\PraxisherzMarke::HINWEIS);
                 $pdo->prepare('UPDATE studien SET fehler = ? WHERE id = ?')->execute([mb_substr($e->getMessage(), 0, 300), $id]);
                 throw new \RuntimeException($e->getMessage());
             }
         }
         self::pdfMerken($id, $pdf);
-        $pdo->prepare("UPDATE studien SET status = 'uebertragen', uebertragen = ?, uebertragen_von = ?, fehler = '', kontext = ?, akte_weg = ?, pdf_abgelegt = 0 WHERE id = ?")
+        $pdo->prepare("UPDATE studien SET status = 'uebertragen', uebertragen = ?, uebertragen_von = ?, fehler = '', kontext = ?, akte_weg = ?, pdf_abgelegt = 0, marke = '' WHERE id = ?")
             ->execute([$jetzt, mb_substr($wer, 0, 80), $t2med ? $s['kontext'] : '', mb_substr($weg, 0, 600), $id]);
+    }
+
+    /** Was von dieser Untersuchung sicher in der Akte steht und was offen ist; gespeichert wird nur, wenn niemand anders dazwischenkam. */
+    public static function marke(array $s): \PraxisherzMarke {
+        $id = (int)$s['id'];
+        return new \PraxisherzMarke((string)($s['marke'] ?? ''), static function (string $neu, string $alt) use ($id): bool {
+            $q = Speicher::pdo()->prepare('UPDATE studien SET marke = ? WHERE id = ? AND marke = ?');
+            $q->execute([$neu, $id, $alt]);
+            return $q->rowCount() === 1;
+        });
+    }
+
+    /** Jemand hat in T2med nachgesehen („Steht der Eintrag in T2med?“): Ja = gilt als geschrieben, Nein = genau dieser Teil geht noch einmal hinaus. Danach wird wie gewählt abgeschlossen. */
+    public static function nachgesehen(\PraxisherzModul $k, Fhir $fhir, int $id, string $wer, bool $steht, string $kennung, ?int $jetzt = null): void {
+        $s = Studien::eins($id);
+        if (!$s || !in_array($s['status'], ['bilder', 'befund', 'warteliste'], true)) throw new \InvalidArgumentException('Hier ist nichts mehr zu entscheiden.');
+        $marke = self::marke($s);
+        $marke->beantworten($steht, $kennung, $jetzt);
+        Speicher::pdo()->prepare("UPDATE studien SET fehler = '' WHERE id = ?")->execute([$id]);
+        self::abschliessen($k, $fhir, $id, $wer, true, array_keys(array_filter(['pdf' => $marke->kennt('Befund-PDF') || (int)$s['dok_ok'], 'eintrag' => $marke->kennt('Akteneintrag')])), $jetzt);
     }
 
     /**
@@ -229,7 +254,7 @@ final class Uebertragung {
      * sich gemerkt (dok_ok, tiff_ok, gesendet). Per GDT gehen PDF und Text (mit Diagnosen und Procedere im Text); kodierte Diagnosen und die
      * zusätzlichen Bilder kann GDT nicht. Lehnt T2med die zusätzlichen Bilder ab, bleibt es beim Hinweis (sie sind auch im Befund-PDF). null = nichts zu senden.
      */
-    private static function inDieAkte(\PraxisherzModul $k, Fhir $fhir, array $s, array $befund, string $pdf, array $teile, int $jetzt): ?array {
+    private static function inDieAkte(\PraxisherzModul $k, Fhir $fhir, array $s, array $befund, string $pdf, array $teile, int $jetzt, \PraxisherzMarke $marke): ?array {
         $pdo = Speicher::pdo();
         $id = (int)$s['id'];
         $zeit = (int)($s['bilder_zeit'] ?: $s['erstellt']);
@@ -265,7 +290,8 @@ final class Uebertragung {
                 'fhir' => static fn(Fhir $f, string $x, string $t) => $f->eintragAblegen($x, $t, $kuerzel, $akte, $jetzt, $mehr['diagnosen'], $mehr['procedere'], $weitere),
                 'gesichert' => static function (string $weg) use ($pdo, $id, $s, $mehr, $jetzt): void {
                     if ($weg === 'gdt') return;      // stehen nur im Text: nicht als kodiert gesendet merken, die nächste Ablage über FHIR holt sie nach
-                    $merken = $pdo->prepare('INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) VALUES (?, ?, ?, ?, ?, ?)');
+                    // auch nach „Ja“ auf die Rückfrage: höchstens einmal je Untersuchung
+                    $merken = $pdo->prepare('INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM gesendet WHERE studie = CAST(?1 AS INTEGER) AND art = ?3 AND schluessel = ?4)');
                     foreach ($mehr['diagnosen'] as $d) $merken->execute([$id, self::patientKennung($s), 'dx', $d['icd'], $d['rel'], $jetzt]);
                     if ($mehr['procedere'] !== '') $merken->execute([$id, self::patientKennung($s), 'proc', sha1($mehr['procedere']), '', $jetzt]);
                 }];
@@ -274,7 +300,7 @@ final class Uebertragung {
         $p = Start::patient((string)$s['kontext'], $jetzt);
         // Kontext aus einem früheren Device Flow gilt nicht als Aufruf: die Kette legt dafür einen neuen an.
         return \PraxisherzRueckweg::ablegen($k, ['kontext' => !empty($p['ohne_akte']) ? '' : (string)$s['kontext'], 'token' => (string)(Start::token($k, (string)$s['kontext'], $jetzt) ?? ''), 'bis' => $p['bis'] ?? null,
-            'platz' => static fn(): string => \PraxisherzGdt::platzHier($k), 'patient' => self::patientFuerT2med($s), 'daten' => Speicher::$data, 'aktion' => 'sono', 'titel' => $titel . ' ' . date('d.m.Y', $zeit), 'fhir' => $fhir, 'teile' => $a, 'jetzt' => $jetzt,
+            'platz' => static fn(): string => \PraxisherzGdt::platzHier($k), 'patient' => self::patientFuerT2med($s), 'daten' => Speicher::$data, 'aktion' => 'sono', 'titel' => $titel . ' ' . date('d.m.Y', $zeit), 'fhir' => $fhir, 'teile' => $a, 'marke' => $marke, 'jetzt' => $jetzt,
             'abgelaufen' => 'Die Verbindung zur Patientenakte ist abgelaufen. Bitte in T2med erneut „Sono“ anklicken.']);
     }
 
@@ -282,7 +308,7 @@ final class Uebertragung {
     public static function oeffnen(int $id): void {
         $s = Studien::eins($id);
         if (!$s || $s['status'] !== 'uebertragen' || $s['quelle'] === 'import') throw new \InvalidArgumentException('Diese Untersuchung lässt sich nicht wieder öffnen.');
-        Speicher::pdo()->prepare("UPDATE studien SET status = 'befund', dok_ok = 0, tiff_ok = 0, uebertragen = 0 WHERE id = ?")->execute([$id]);
+        Speicher::pdo()->prepare("UPDATE studien SET status = 'befund', dok_ok = 0, tiff_ok = 0, uebertragen = 0, marke = '' WHERE id = ?")->execute([$id]);
     }
 
     public static function unterordner(array $s): string {

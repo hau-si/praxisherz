@@ -342,6 +342,13 @@ pruefe($netz->schreibend('t2med.example.org') === $schreibvorgaenge, 'Ungeklärt
 $netz->akte = 'ok';
 pruefe($app->document($besuch, $zahlung['id'], true)['doc_status'] === 'written', 'Bestätigte Wiederholung schreibt nicht');
 pruefe($netz->schreibend('t2med.example.org') === $schreibvorgaenge + 1, 'Bestätigte Wiederholung nicht genau einmal geschrieben');
+// „Ja“ (steht schon in T2med): nur abschließen, nichts schreiben; ohne offene Frage abgelehnt
+$app->db->query("UPDATE payments SET doc_status = 'writing' WHERE id = ?", [$zahlung['id']]);
+$nach = $app->document($besuch, $zahlung['id'], steht: true);
+pruefe($nach['doc_status'] === 'written' && $netz->schreibend('t2med.example.org') === $schreibvorgaenge + 1, '„Ja“ schreibt noch einmal');
+$app->db->query("UPDATE payments SET doc_status = 'failed' WHERE id = ?", [$zahlung['id']]);
+try { $app->document($besuch, $zahlung['id'], steht: true); pruefe(false, '„Ja“ ohne offene Frage angenommen'); } catch (\PraxisherzKasse\Problem) {}
+$app->db->query("UPDATE payments SET doc_status = 'written' WHERE id = ?", [$zahlung['id']]);
 pruefe($netz->undokumentiert === [], 'Nicht dokumentierte T2med-Funktion: ' . implode(', ', $netz->undokumentiert));
 pruefe(($netz->letzterEintrag['resourceType'] ?? '') === 'Observation' && !str_contains((string)json_encode($netz->letzterEintrag), $token), 'Akteneintrag ist keine Observation oder enthält den Zugang');
 echo "OK: Keine Patientendaten an SumUp; Akteneintrag bei Ablehnung, verlorener Antwort und bestätigter Wiederholung; nur dokumentierte T2med-Funktionen.\n";

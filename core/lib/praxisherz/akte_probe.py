@@ -48,6 +48,7 @@ MAX_GRUPPEN = 200
 MAX_TITEL = 200
 MAX_PFADE = 150
 MAX_AUFTRAEGE = 20
+LAUF = 300                        # Sekunden, danach beginnt ein Lauf nichts Neues (TimeoutStartSec=600); für Wartende startet die .path-Einheit ihn neu
 AUFTRAG_MAX = 4096
 PATIENT = 'https://fhir.t2med.de/StructureDefinition/FhirApiPatient|1.0.0'
 AUFTRAG = re.compile(r'^auftrag-([0-9a-f]{32})\.json$')
@@ -150,6 +151,32 @@ def _abschnitte(c: dict, tiefe: int = 0) -> list[tuple[bool, str]]:
     return out
 
 
+def eintrag(c: dict) -> tuple[dict, set[str]]:
+    """Ein Eintrag der Akte (Composition) als Titel, Zeitpunkt und reiner Text; dazu die Namen der Elemente im Text."""
+    titel = _zeile(c.get('title'), MAX_TITEL)
+    texte, tags = [], set()
+    for ist_titel, inhalt in _abschnitte(c):
+        if ist_titel:                                    # nur, wenn er mehr sagt als der Titel des Eintrags
+            t = _zeile(inhalt, MAX_TITEL)
+            if t == titel:
+                continue
+        else:
+            t, e = reiner_text(inhalt)
+            tags |= e
+        if t:
+            texte.append(t)
+    wann, angabe = _zeit(c.get('date'))
+    return {'titel': titel, 'wann': wann, 'zeit': angabe, 'text': '\n'.join(texte)}, tags
+
+
+def ressourcen_von(bundle: object) -> tuple[list[dict], bool]:
+    """Ressourcen der Antwort und ob T2med weitere Seiten nennt (gelesen wird nur die erste)."""
+    if not isinstance(bundle, dict) or bundle.get('resourceType') != 'Bundle':
+        raise Fehler('T2med hat etwas anderes als eine Akte geliefert. Bitte die FHIR-Adresse prüfen: Einrichtung → T2med → FHIR-Adresse.')
+    return ([e['resource'] for e in (bundle.get('entry') if isinstance(bundle.get('entry'), list) else []) if isinstance(e, dict) and isinstance(e.get('resource'), dict)],
+            any(isinstance(x, dict) and x.get('relation') == 'next' for x in (bundle.get('link') if isinstance(bundle.get('link'), list) else [])))
+
+
 def _aufbau(wert: object, pfad: str, tiefe: int, pfade: set[str], kennungen: set[str], dokumente: dict[str, set[str]]) -> None:
     """Namen der Felder, technische Kennungen (Profile, Code-Systeme mit Code) und Ziele der Verweise; nie freie Texte oder Kennungen von Personen.
     dokumente sammelt je Dokumentverweis seine Namen (nur für die Suche und die Anzeige, nie für den Aufbau)."""
@@ -187,10 +214,7 @@ def _aufbau(wert: object, pfad: str, tiefe: int, pfade: set[str], kennungen: set
 
 
 def auswerten(bundle: object, von: str, bis: str) -> dict:
-    if not isinstance(bundle, dict) or bundle.get('resourceType') != 'Bundle':
-        raise Fehler('T2med hat etwas anderes als eine Akte geliefert. Bitte die FHIR-Adresse prüfen: Einrichtung → T2med → FHIR-Adresse.')
-    ressourcen = [e['resource'] for e in (bundle.get('entry') if isinstance(bundle.get('entry'), list) else [])
-                  if isinstance(e, dict) and isinstance(e.get('resource'), dict)]
+    ressourcen, weitere = ressourcen_von(bundle)
     eintraege: list[dict] = []
     felder: dict[str, int] = {}
     elemente: dict[str, int] = {}
@@ -207,22 +231,10 @@ def auswerten(bundle: object, von: str, bis: str) -> dict:
         _aufbau(r, '', 0, pfade, kennungen, dokumente)
         for p in pfade:
             felder[p] = felder.get(p, 0) + 1
-        titel = _zeile(r.get('title'), MAX_TITEL)
-        texte, tags = [], set()
-        for ist_titel, inhalt in _abschnitte(r):
-            if ist_titel:                                # nur, wenn er mehr sagt als der Titel des Eintrags
-                t = _zeile(inhalt, MAX_TITEL)
-                if t == titel:
-                    continue
-            else:
-                t, e = reiner_text(inhalt)
-                tags |= e
-            if t:
-                texte.append(t)
+        e, tags = eintrag(r)
         for t in tags:
             elemente[t] = elemente.get(t, 0) + 1
-        wann, angabe = _zeit(r.get('date'))
-        eintraege.append({'titel': titel or '(ohne Titel)', 'wann': wann, 'zeit': angabe, 'text': '\n'.join(texte)})
+        eintraege.append({**e, 'titel': e['titel'] or '(ohne Titel)'})
     eintraege.sort(key=lambda e: -e['wann'])
 
     def suchen(*muster: re.Pattern) -> tuple[list[int], list[str]]:
@@ -262,7 +274,6 @@ def auswerten(bundle: object, von: str, bis: str) -> dict:
     aus = [{'titel': t, 'zahl': len(ns), 'zeit': eintraege[ns[0]]['zeit'],
             'texte': [{'zeit': eintraege[n]['zeit'], 'text': eintraege[n]['text'][:MAX_TEXT], 'laenge': len(eintraege[n]['text'])} for n in ns if n in gezeigt]}
            for t, ns in sichtbar]
-    weitere = any(isinstance(x, dict) and x.get('relation') == 'next' for x in (bundle.get('link') if isinstance(bundle.get('link'), list) else []))
 
     def wieviel(eintr: int, doks: int) -> str:
         teile = [f'in {eintr} ' + ('Eintrag' if eintr == 1 else 'Einträgen')] if eintr else []
@@ -395,8 +406,8 @@ def _passt(p: dict, a: dict) -> bool:
                for n in (p.get('name') if isinstance(p.get('name'), list) else []))
 
 
-def lesen(t2: dict, token: str, a: dict) -> dict:
-    """Patient suchen (nur bei genau einem Treffer weiter), eAkte lesen, auswerten."""
+def suchen(t2: dict, token: str, a: dict) -> tuple[list[dict], int]:
+    """Dokumentierte Patientensuche (family, given, birthdate): Treffer und ihre Zahl laut T2med."""
     suche = '/Patient?' + urllib.parse.urlencode({'family': a['nachname'], 'given': a['vorname'], 'birthdate': a['geburtsdatum']}, quote_via=urllib.parse.quote)
     status, d = _holen(t2, token, suche, {'X-FHIR-Profile': PATIENT}, False)
     if status != 200:
@@ -406,16 +417,25 @@ def lesen(t2: dict, token: str, a: dict) -> dict:
         treffer = [d]
     elif isinstance(d, dict) and isinstance(d.get('entry'), list):
         treffer = [e['resource'] for e in d['entry'] if isinstance(e, dict) and isinstance(e.get('resource'), dict) and e['resource'].get('resourceType') == 'Patient']
-    zahl = max(len(treffer), d['total'] if isinstance(d, dict) and isinstance(d.get('total'), int) else 0)
+    return treffer, max(len(treffer), d['total'] if isinstance(d, dict) and isinstance(d.get('total'), int) else 0)
+
+
+def akte(t2: dict, token: str, pid: str, von: str, bis: str) -> object:
+    """eAkte eines Patienten in einem Zeitraum (GET /Patient/{id}/$eakte); einzige Stelle, an der Praxisherz die Akte liest."""
+    status, d = _holen(t2, token, f'/Patient/{pid}/$eakte?' + urllib.parse.urlencode({'start': von, 'end': bis, 'embedEncounter': 'false'}), {}, True)
+    if status != 200:
+        raise _ablehnung(status, d, True)
+    return d
+
+
+def lesen(t2: dict, token: str, a: dict) -> dict:
+    """Patient suchen (nur bei genau einem Treffer weiter), eAkte lesen, auswerten."""
+    treffer, zahl = suchen(t2, token, a)
     if zahl > 1:
         raise Fehler('T2med findet mehrere Patienten mit diesen Angaben. Nichts gelesen. Bitte einen eindeutigen Testpatienten nehmen.')
     if not treffer or not _passt(treffer[0], a) or not isinstance(treffer[0].get('id'), str) or not ID.match(treffer[0]['id']):
         raise Fehler('T2med findet keinen Patienten mit genau diesem Namen und Geburtsdatum. Nichts gelesen. Bitte so schreiben wie in T2med.')
-    pfad = f"/Patient/{treffer[0]['id']}/$eakte?" + urllib.parse.urlencode({'start': a['von'], 'end': a['bis'], 'embedEncounter': 'false'})
-    status, d = _holen(t2, token, pfad, {}, True)
-    if status != 200:
-        raise _ablehnung(status, d, True)
-    return auswerten(d, a['von'], a['bis'])
+    return auswerten(akte(t2, token, treffer[0]['id'], a['von'], a['bis']), a['von'], a['bis'])
 
 
 def _zugang(v) -> tuple[dict, str]:
@@ -445,11 +465,7 @@ def _zugang(v) -> tuple[dict, str]:
 
 
 # ---- Aufträge ----------------------------------------------------------------------------------------------------
-def _pruefen(roh: bytes) -> dict:
-    try:
-        d = json.loads(roh)
-    except ValueError:
-        d = None
+def _pruefen(d: object) -> dict:
     if not isinstance(d, dict) or d.get('testpatient') is not True:
         raise Fehler('Der Auftrag ist ungültig.')
     out = {}
@@ -488,7 +504,7 @@ def _auftrag(pfad: Path, uid: int) -> bytes | None:
     return roh
 
 
-def _ablegen(kennung: str, daten: dict, uid: int, chown: bool) -> None:
+def _ablegen(kennung: str, daten: dict, uid: int, chown: bool, art: str = 'ergebnis') -> None:
     """Ergebnis nur für ph-core. Der Ordner gehört ph-core: neue Datei mit zufälligem Namen, nie einem Verweis folgen."""
     tmp = ORDNER / f'.neu-{secrets.token_hex(8)}'
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -498,14 +514,15 @@ def _ablegen(kennung: str, daten: dict, uid: int, chown: bool) -> None:
             f.flush()
             if chown:
                 os.fchown(f.fileno(), uid, pwd.getpwuid(uid).pw_gid)
-        os.replace(tmp, ORDNER / f'ergebnis-{kennung}.json')
+        os.replace(tmp, ORDNER / f'{art}-{kennung}.json')
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
 
 
 def aufraeumen(alter: int = LEBEN) -> int:
-    """Alles löschen, was zu lange liegt: nicht abgeholte Ergebnisse, liegen gebliebene Aufträge und halbe Dateien."""
+    """Alles löschen, was zu lange liegt: nicht abgeholte Ergebnisse, liegen gebliebene Aufträge und halbe Dateien. Der verschlüsselte
+    Zwischenspeicher der Karte „Medikamente und Impfungen“ (heute-…, AkteLesen.php) bleibt bis zum Ende des Tages."""
     zahl = 0
     try:
         namen = os.listdir(ORDNER)
@@ -516,6 +533,8 @@ def aufraeumen(alter: int = LEBEN) -> int:
         p = ORDNER / n
         try:
             zeit = p.lstat().st_mtime
+            if n.startswith('heute-') and datetime.date.fromtimestamp(zeit) == datetime.date.fromtimestamp(jetzt):
+                continue
             if jetzt - zeit >= alter or zeit > jetzt + 60:      # „in der Zukunft“: die Uhr wurde gestellt
                 p.unlink()
                 zahl += 1
@@ -526,11 +545,13 @@ def aufraeumen(alter: int = LEBEN) -> int:
 
 def lauf() -> int:
     """Wartende Aufträge abarbeiten (praxisherz-akte-probe.service). Liefert ihre Zahl."""
+    from . import akte_lesen
     from . import verbindungen as v
     aufraeumen()
+    ende = time.monotonic() + LAUF
     uid = v.app_uid()
     zahl = 0
-    while zahl < MAX_AUFTRAEGE:
+    while zahl < MAX_AUFTRAEGE and time.monotonic() < ende:
         try:
             namen = sorted(n for n in os.listdir(ORDNER) if AUFTRAG.match(n))
         except OSError:
@@ -546,14 +567,22 @@ def lauf() -> int:
         if roh is None:
             (ORDNER / f'ergebnis-{kennung}.json').unlink(missing_ok=True)
             continue
+        (ORDNER / f'teil-{kennung}.json').unlink(missing_ok=True)     # Zwischenstand eines früheren Lesens, den niemand abgeholt hat
         a: dict = {}
         try:
-            a = _pruefen(roh)
-            t2, token = _zugang(v)
-            ergebnis = lesen(t2, token, a)
+            try:
+                d = json.loads(roh)
+            except ValueError:
+                d = None
+            if isinstance(d, dict) and d.get('art') == 'patient':
+                ergebnis = akte_lesen.auftrag(v, d, lambda teil, k=kennung: _ablegen(k, teil, uid, v.CHOWN, 'teil'))
+            else:
+                a = _pruefen(d)
+                t2, token = _zugang(v)
+                ergebnis = lesen(t2, token, a)
         except (Fehler, v.Fehler, t2med_geraet.Fehler) as e:
             ergebnis = {'stand': 'fehler', 'meldung': str(e)[:400]}
         except Exception as e:                           # nie ein Traceback ins Protokoll: er könnte Angaben aus der Akte enthalten
             ergebnis = {'stand': 'fehler', 'meldung': f'Die Antwort von T2med ließ sich nicht auswerten ({type(e).__name__}).'}
-        _ablegen(kennung, {**ergebnis, 'eingabe': a}, uid, v.CHOWN)
+        _ablegen(kennung, {**ergebnis, 'eingabe': a} if a else ergebnis, uid, v.CHOWN)
     return zahl

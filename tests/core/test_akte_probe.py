@@ -78,7 +78,9 @@ class T2med(http.server.BaseHTTPRequestHandler):
         pass
 
 
-class Probe(ta.Umgebung):
+class Nachbau(ta.Umgebung):
+    """Umgebung mit nachgebautem T2med, auch für test_akte_lesen."""
+
     def setUp(self):
         super().setUp()
         self.d = self.t / 'probelesen'
@@ -109,6 +111,8 @@ class Probe(ta.Umgebung):
                                        'zugang_bis': int(time.time()) + bis, **(g or {})}})
         self.vb._write(self.vb.ETC / 't2med-zugang.json', {'token': token, 'bis': int(time.time()) + bis}, 0o600)
 
+
+class Probe(Nachbau):
     def lauf(self, auftrag=None, **mehr):
         """Auftrag ablegen und den Dienst laufen lassen; prüft dabei, dass nichts ausgegeben wird und kein Auftrag liegen bleibt."""
         p = self.d / f'auftrag-{K}.json'

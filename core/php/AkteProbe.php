@@ -34,7 +34,7 @@ final class AkteProbe {
     }
 
     /** Liest der Dienst gerade etwas anderes? Er arbeitet Aufträge nacheinander ab. */
-    private static function beschaeftigt(): bool {
+    public static function beschaeftigt(): bool {
         foreach (glob(self::$ordner . '/ergebnis-*.json') ?: [] as $f) if (self::laeuft($f)) return true;
         return false;
     }

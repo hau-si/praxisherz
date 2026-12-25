@@ -383,6 +383,41 @@ check(Uebertragung::pdfDatei($id) !== null, 'PDF gemerkt');
 wirft(fn() => Studien::befundSpeichern($k, $id, $b, 'anna'), 'übertragener Befund ist nicht änderbar');
 Uebertragung::abschliessen($k, $fhir, $hand, 'anna', false);
 check(Studien::eins($hand)['status'] === 'uebertragen' && count($fhir->dokumente) === 1, 'Abschließen ohne T2med');
+// Abbruch an jeder Stelle: danach steht jeder Teil genau einmal in T2med, gefragt wird nur bei offenem Ausgang (Entscheidung 25.12.2026)
+$ab = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4']) extends Fhir {
+    public array $akte = []; public int $n = 0; public int $bei = 0;
+    private function tun(string $was): void { if (++$this->n === $this->bei) throw new Error('Abbruch'); $this->akte[] = $was; if (++$this->n === $this->bei) throw new Error('Abbruch'); }
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->tun('Befund-PDF'); }
+    public function bilderAblegen(string $kontext, string $token, string $tiff, string $titel, int $zeit): void { $this->tun('Bilder als eigenes Dokument'); }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = '', array $weitere = []): void { $this->tun('Akteneintrag'); }
+};
+Speicher::setzen('akte_bilder', 'tiff');
+foreach (range(1, 6) as $bei) foreach ([false, true] as $hart) {
+    $x = Studien::anlegen(['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711'], 'abdomen', 0, 'hand', 'anna');
+    $bildAnlegen($x, 1, 1);
+    Speicher::pdo()->prepare('UPDATE studien SET kontext = ?, pid = ? WHERE id = ?')->execute(['ctx-1', 'p-4711', $x]);
+    Studien::befundSpeichern($k, $x, ['procedere' => 'Kontrolle in 6 Monaten'] + Studien::befund($k, Studien::eins($x)), 'anna');
+    $ab->akte = []; $ab->n = 0; $ab->bei = $bei;
+    check(str_contains(wirft(fn() => Uebertragung::abschliessen($k, $ab, $x, 'anna', true), 'Abbruch'), 'nicht sicher'), "Abbruch $bei: Meldung");
+    $s = Studien::eins($x); $t = null;
+    if ($hart) {      // Vorgang ganz weg: nur „wird geschrieben“ steht da, die Frage kommt nach fünf Minuten
+        Speicher::pdo()->prepare("UPDATE studien SET marke = ?, fehler = '' WHERE id = ?")->execute([str_replace('"unklar"', '"laeuft"', $s['marke']), $x]);
+        check(str_contains(wirft(fn() => Uebertragung::abschliessen($k, $ab, $x, 'anna', true), 'läuft noch'), 'einen Augenblick') && !Uebertragung::marke(Studien::eins($x))->unklar(time()), 'solange es noch laufen könnte, nichts');
+        $t = time() + 301;
+    }
+    $da = $ab->akte; $m = Uebertragung::marke(Studien::eins($x)); $offen = $m->unklar($t);
+    check(count($offen) === 1 && wirft(fn() => Uebertragung::abschliessen($k, $ab, $x, 'anna', true, ['pdf', 'eintrag'], $t), 'Knopf') !== '' && $ab->akte === $da, "Abbruch $bei: der Knopf schreibt nicht über die Frage hinweg");
+    $html = Ansicht::befundKarte(['marke' => str_replace('"laeuft"', '"unklar"', $m->text())] + Studien::eins($x), Bausteine::vorlage('abdomen'), Studien::befund($k, Studien::eins($x)), [], '');
+    check(str_contains($html, 'Steht der Eintrag in T2med?') && str_contains($html, '>Nein, erneut schreiben<') && !str_contains($html, 'data-so-senden'), 'Frage statt „In die Akte“');
+    $kn = Uebertragung::marke(Studien::eins($x))->kennung();
+    wirft(fn() => Uebertragung::nachgesehen($k, $ab, $x, 'anna', true, 'veraltet', $t), 'Antwort zu einem anderen Stand');
+    Uebertragung::nachgesehen($k, $ab, $x, 'anna', in_array($offen[0], $ab->akte, true), $kn, $t);
+    $s = Studien::eins($x);
+    check($ab->akte === ['Befund-PDF', 'Bilder als eigenes Dokument', 'Akteneintrag'] && $s['status'] === 'uebertragen' && $s['marke'] === '', "Abbruch $bei: " . json_encode($ab->akte, JSON_UNESCAPED_UNICODE) . $s['status']);
+    check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM gesendet WHERE studie = $x AND art = 'proc'")->fetchColumn() === 1, 'Procedere einmal gemerkt');
+    Speicher::pdo()->exec("DELETE FROM gesendet WHERE studie = $x"); Speicher::pdo()->exec("DELETE FROM bilder WHERE studie = $x"); Speicher::pdo()->exec("DELETE FROM studien WHERE id = $x");
+}
+Speicher::setzen('akte_bilder', '');
 // ohne Aufruf aus der Akte: nur mit Zugang der Basis; Kontext über die Suche (Patientennummer geprüft)
 $ga = Studien::anlegen(['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711'], 'abdomen', 0, 'hand', 'anna');
 $bildAnlegen($ga, 1, 1);

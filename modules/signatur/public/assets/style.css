@@ -309,3 +309,7 @@ select.us-sprache { width: auto; min-height: 34px; padding: 2px 6px; font-size: 
 
 /* Aus der Patientenkarte eines anderen Moduls geöffnet (#v-<Nummer>) */
 .us-vz:target { box-shadow: 0 0 0 2px #12695d; }
+/* Rückfrage am Vorgang („Steht der Eintrag in T2med?“, „In T2med steht: …“): Text über den Antworten, in einer eigenen Zeile */
+:is(.vg-aktionen, .us-aktionen > div) .us-frage { order: 1; flex: 1 0 100%; display: grid; gap: 4px; justify-items: inherit; white-space: normal; }
+.us-aktionen > div:has(.us-frage) { flex-wrap: wrap; }
+.us-frage form { display: flex; flex-wrap: wrap; gap: 6px; }

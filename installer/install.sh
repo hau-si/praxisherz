@@ -219,6 +219,8 @@ rm -rf -- "$release.alt"; [ -e "$release" ] && mv -- "$release" "$release.alt"
 mv -- "$tmp" "$release"; rm -rf -- "$release.alt"
 ln -sfn "releases/$version" /opt/praxisherz/core/.current.neu && mv -Tf /opt/praxisherz/core/.current.neu /opt/praxisherz/core/current
 for tool in praxisherz-admin praxisherz-zertifikat praxisherz-web praxisherz-modul-pruefen praxisherz-update praxisherz-verbindungen praxisherz-sicherung praxisherz-ueberblick praxisherz-drucker praxisherz-servername praxisherz-module praxisherz-neustart; do ln -sfn "/opt/praxisherz/core/current/bin/$tool" "/usr/local/sbin/$tool"; done
+# Schlüssel des Servers für den Schlüsselspeicher (Zugangsdaten für T2med): Die abgeschotteten Dienste dürfen ihn nur lesen. Gibt es ihn schon, bleibt er.
+systemd-creds setup >/dev/null 2>&1 || true
 
 if [ -n "$restore" ]; then
   echo '== Wiederherstellung aus der Sicherung'

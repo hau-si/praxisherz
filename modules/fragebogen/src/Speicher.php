@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 22;
+    public const VERSION = 23;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -275,6 +275,12 @@ final class Speicher {
             if (!in_array('anhang', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN anhang TEXT NOT NULL DEFAULT ''");
             // Kurzfragebögen: Beim Patienten warnen nur noch Brustschmerz und starke, plötzliche Luftnot, alles andere nur in der Praxis
             Warnzeichen::stufenNachtragen($pdo);
+        }
+        if ($v < 23) {
+            // Was beim Schreiben in die Akte schon sicher steht und was offen ist (PraxisherzMarke); schon ungeklärte Bögen bekommen dieselbe Frage
+            $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
+            if (!in_array('marke', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN marke TEXT NOT NULL DEFAULT ''");
+            $pdo->exec("UPDATE einladungen SET marke = '{\"t\":{\"PDF\":[\"unklar\",' || unklar || '],\"Akteneintrag\":[\"\",0],\"Kontaktdaten\":[\"\",0]},\"v\":1,\"z\":' || unklar || '}' WHERE status = 'ausgefuellt' AND unklar > 0 AND marke = ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

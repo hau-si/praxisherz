@@ -1384,45 +1384,91 @@ class PraxisherzFhir {
      * Eine Handynummer ersetzt nur eine Handynummer, nie das Festnetz (und umgekehrt); steht nur die andere Art da, kommt sie dazu. Steht die Nummer
      * schon irgendwo dort, auch anders geschrieben, bleibt alles, wie es ist.
      * $zusatz: Angaben ('telefon', 'email'), die zusätzlich eingetragen werden – die vorhandene bleibt stehen (nichts doppelt).
+     *
+     * Vor fremden Änderungen schützt die Versionsnummer (If-Match). Liefert T2med keine, schreibt die Methode nicht von selbst, sondern wirft PraxisherzKontaktFrage
+     * mit dem Stand in T2med – außer die Praxis hat diese Rückfrage ausgeschaltet (Einrichtung → T2med, Verbindung „t2med“, kontakt_rueckfrage) oder jemand hat sie
+     * beantwortet: $bestaetigt = je Angabe der Wert, der dabei als „In T2med steht“ angezeigt war ('' = nichts). Steht dort inzwischen etwas anderes, meldet T2med einen
+     * Versionskonflikt (409, 412) oder zeigt die Kontrolle danach einen anderen Stand, wird immer noch einmal gefragt, auch bei ausgeschalteter Rückfrage.
+     * $nurLeer: Angaben, die ohne Rückfrage nur eingetragen werden dürfen, solange in T2med dazu nichts steht (Einstellung „nur wenn leer“); sonst Frage.
+     * @param array{telefon?:string,email?:string} $bestaetigt
      * @return array{telefon:bool,email:bool} was tatsächlich geändert wurde
      */
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array {
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = [], array $nurLeer = []): array {
         if (!preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $patientId)) throw new InvalidArgumentException('Ungültige Patienten-ID.');
-        $basis = $this->basisUrl();
-        $url = $basis . '/Patient/' . rawurlencode($patientId);
-        $alt = $this->anfrage($url, $token);
-        if ($alt['status'] !== 200 || !is_array($alt['body']) || ($alt['body']['resourceType'] ?? '') !== 'Patient' || ($alt['body']['id'] ?? '') !== $patientId) {
-            throw new RuntimeException('Der Patient konnte vor dem Ändern nicht aus T2med gelesen werden (HTTP ' . $alt['status'] . '). Bitte frisch aus der Patientenakte öffnen.');
+        $url = $this->basisUrl() . '/Patient/' . rawurlencode($patientId);
+        $p = $this->kontaktLesen($url, $token, $patientId) ?? throw new RuntimeException('Der Patient konnte vor dem Ändern nicht aus T2med gelesen werden (HTTP ' . $this->kontaktStatus . '). Bitte frisch aus der Patientenakte öffnen.');
+        [$telecom, $offen] = self::kontaktPlan($p, $telefon, $email, $zusatz);
+        if (!$offen) return ['telefon' => false, 'email' => false];
+        $version = (string)preg_replace('~^.*/_history/~', '', (string)($p['meta']['versionId'] ?? ''));
+        $mitVersion = preg_match('/^\d{1,12}$/D', $version) === 1;
+        foreach ($offen as $art => $o) {
+            if (!array_key_exists($art, $bestaetigt)) {
+                if ((!$mitVersion && ($this->v['kontakt_rueckfrage'] ?? true) !== false) || ($o['alt'] !== '' && in_array($art, $nurLeer, true))) throw new PraxisherzKontaktFrage($offen);
+            } elseif (!in_array($art, $zusatz, true) && self::kontaktForm($art, (string)$bestaetigt[$art]) !== self::kontaktForm($art, $o['alt'])) throw new PraxisherzKontaktFrage($offen, true);
         }
-        $p = $alt['body'];
-        $version = (string)($p['meta']['versionId'] ?? '');
-        $teil = $version !== '' ? preg_replace('~^.*/_history/~', '', $version) : '';
+        $p['telecom'] = $telecom;
+        $p['meta']['profile'] = [self::PATIENT];
+        $kopf = ['Content-Type: application/fhir+json'];
+        if ($mitVersion) $kopf[] = 'If-Match: W/"' . $version . '"';
+        // Antwort offen (Zeitablauf, Serverfehler): Die Kontrolle danach sagt, ob es dort steht.
+        try { $status = (int)$this->anfrage($url, $token, 'PUT', $p, $kopf)['status']; } catch (PraxisherzUnklar) { $status = 408; }
+        $konflikt = in_array($status, [409, 412], true);
+        if (!$konflikt && !self::statusUnklar($status)) throw new RuntimeException('T2med hat die Änderung abgelehnt (HTTP ' . $status . ').', $status);
+        try { $da = $this->kontaktLesen($url, $token, $patientId); } catch (RuntimeException) { $da = null; }
+        if ($da === null) throw new RuntimeException($konflikt ? 'Der Patient wurde in T2med inzwischen geändert. Bitte frisch aus der Patientenakte öffnen und erneut übernehmen.'
+            : 'Ob T2med die neuen Kontaktdaten gespeichert hat, ließ sich nicht prüfen. Bitte erneut übernehmen: Was dort schon steht, wird nicht noch einmal eingetragen.');
+        [, $rest] = self::kontaktPlan($da, $telefon, $email, $zusatz);
+        if ($rest) {
+            if ($status >= 300 && !$konflikt) throw new RuntimeException('T2med hat die neuen Kontaktdaten nicht gespeichert (HTTP ' . $status . ').', $status);
+            throw new PraxisherzKontaktFrage($rest, true);
+        }
+        return ['telefon' => isset($offen['telefon']), 'email' => isset($offen['email'])];
+    }
+
+    /** Letzter HTTP-Status von kontaktLesen(). */
+    private int $kontaktStatus = 0;
+
+    /** Patient frisch lesen (GET /Patient/<id>); null = keine brauchbare Antwort. */
+    private function kontaktLesen(string $url, string $token, string $id): ?array {
+        $a = $this->anfrage($url, $token);
+        $this->kontaktStatus = (int)$a['status'];
+        return $a['status'] === 200 && is_array($a['body']) && ($a['body']['resourceType'] ?? '') === 'Patient' && ($a['body']['id'] ?? '') === $id ? $a['body'] : null;
+    }
+
+    /**
+     * Was für neue Kontaktdaten am Patienten zu ändern ist: die neue Liste „telecom“ und je Angabe, die dort noch fehlt, der neue und der bisherige Wert ('' = nichts
+     * derselben Art). Ersetzt wird die Angabe, die auch patient() zuerst nennt.
+     * @return array{0:array, 1:array<string, array{neu:string, alt:string}>}
+     */
+    private static function kontaktPlan(array $p, string $telefon, string $email, array $zusatz): array {
         $telecom = is_array($p['telecom'] ?? null) ? array_values($p['telecom']) : [];
-        $geaendert = ['telefon' => false, 'email' => false];
+        $offen = [];
         foreach (['telefon' => ['phone', $telefon], 'email' => ['email', $email]] as $art => [$system, $wert]) {
             if ($wert === '') continue;
-            $stelle = null; $da = false;
+            $stelle = null; $da = false; $rang = PHP_INT_MAX;
             $gleich = self::kontaktForm($art, $wert);
             foreach ($telecom as $i => $c) {
                 if (!is_array($c) || ($c['use'] ?? '') === 'old' || !in_array($c['system'] ?? '', $art === 'telefon' ? ['phone', 'sms'] : [$system], true)) continue;
                 $w = trim((string)($c['value'] ?? ''));
+                $r = (int)($c['rank'] ?? PHP_INT_MAX);
                 if (self::kontaktForm($art, $w) === $gleich) $da = true;
-                elseif ($stelle === null && ($art === 'email' || (PraxisherzModul::handy($w) !== '') === (PraxisherzModul::handy($wert) !== ''))) $stelle = $i;
+                elseif (($stelle === null || $r < $rang) && ($art === 'email' || (PraxisherzModul::handy($w) !== '') === (PraxisherzModul::handy($wert) !== ''))) { $stelle = $i; $rang = $r; }
             }
             if ($da) continue;
+            $offen[$art] = ['neu' => $wert, 'alt' => $stelle === null ? '' : trim((string)$telecom[$stelle]['value'])];
             if ($stelle === null || in_array($art, $zusatz, true)) $telecom[] = ['system' => $system, 'value' => $wert, 'use' => 'home'];
             else $telecom[$stelle]['value'] = $wert;
-            $geaendert[$art] = true;
         }
-        if (!$geaendert['telefon'] && !$geaendert['email']) return $geaendert;
-        $p['telecom'] = $telecom;
-        $p['meta']['profile'] = [self::PATIENT];
-        $kopf = ['Content-Type: application/fhir+json'];
-        if ($teil !== '' && preg_match('/^\d{1,12}$/D', $teil)) $kopf[] = 'If-Match: W/"' . $teil . '"';
-        $neu = $this->anfrage($url, $token, 'PUT', $p, $kopf);
-        if (in_array($neu['status'], [409, 412], true)) throw new RuntimeException('Der Patient wurde in T2med inzwischen geändert. Bitte frisch aus der Patientenakte öffnen und erneut übernehmen.');
-        if ($neu['status'] < 200 || $neu['status'] > 299) throw new RuntimeException('T2med hat die Änderung abgelehnt (HTTP ' . $neu['status'] . ').', (int)$neu['status']);
-        return $geaendert;
+        return [$telecom, $offen];
+    }
+
+    /** Welche bekannte Angabe von T2med (Patient aus patient()) würde dieser Wert ersetzen? Handy nur Handy, Festnetz nur Festnetz; '' = keine. */
+    public static function kontaktAlt(string $art, string $wert, array $patient): string {
+        $handy = PraxisherzModul::handy($wert) !== '';
+        foreach ([(string)($patient[$art] ?? ''), ...array_filter((array)($patient[$art === 'email' ? 'emails' : 'telefone'] ?? []), 'is_string')] as $w) {
+            if ($w !== '' && ($art === 'email' || (PraxisherzModul::handy($w) !== '') === $handy)) return $w;
+        }
+        return '';
     }
 
     /** Telefonnummer bzw. E-Mail-Adresse in vergleichbarer Form (0170 1234567 = +49 170 1234567, Groß- und Kleinschreibung egal). */
@@ -1975,6 +2021,148 @@ class PraxisherzUnklar extends RuntimeException {
 }
 
 /**
+ * Kontaktdaten in T2med werden nicht von selbst geändert, jemand entscheidet: „In T2med steht: …. Ersetzen durch …?“ mit den Antworten aus ANTWORTEN.
+ * offen = je Angabe (telefon, email) der neue und der bisherige Wert; geaendert = T2med zeigt einen anderen Stand als den, der angezeigt war.
+ */
+class PraxisherzKontaktFrage extends RuntimeException {
+    /** Antworten in jedem Modul gleich (Entscheidung des Nutzers 25.12.2026). */
+    public const ANTWORTEN = ['ersetzen' => 'Ersetzen', 'zusatz' => 'Zusätzlich eintragen', 'nicht' => 'Nicht ändern'];
+    public const GEAENDERT = 'In T2med hat sich die Angabe inzwischen geändert. Bitte noch einmal entscheiden.';
+
+    /** @param array<string, array{neu:string, alt:string}> $offen */
+    public function __construct(public readonly array $offen, public readonly bool $geaendert = false) {
+        parent::__construct(($geaendert ? 'In T2med hat sich die Angabe inzwischen geändert. ' : '') . implode(' ', array_map(static fn(array $o): string => self::satz($o['alt'], $o['neu']), $offen)));
+    }
+
+    public static function satz(string $alt, string $neu): string {
+        return $alt === '' ? 'In T2med steht dazu noch nichts. ' . $neu . ' eintragen?' : 'In T2med steht: ' . $alt . '. Ersetzen durch ' . $neu . '?';
+    }
+
+    /** Bisherige Werte je Angabe, wie sie angezeigt werden – für $bestaetigt von kontaktSchreiben(). @return array<string,string> */
+    public function alt(): array { return array_map(static fn(array $o): string => $o['alt'], $this->offen); }
+}
+
+/**
+ * „Wird geschrieben“ festhalten, bevor etwas an T2med geht (Entscheidung des Nutzers 25.12.2026): Bricht der Vorgang mittendrin ab oder bleibt die Antwort aus, weiß Praxisherz
+ * je Teil (Dokument, Akteneintrag …), was sicher in der Akte steht, was sicher nicht und was offen ist. Offenes wiederholt nie jemand von selbst: Eine Person sieht in der Akte
+ * nach und beantwortet FRAGE. Sicher Abgelehntes darf der Hintergrund wiederholen, höchstens VERSUCHE-mal mit wachsendem Abstand.
+ *
+ * Das Modul hält die Marke als Text in einer Spalte und gibt sie PraxisherzRueckweg::ablegen() als „marke“ mit. $speichern = fn(string $neu, string $alt): bool schreibt sie nur,
+ * wenn noch $alt dort steht (UPDATE … WHERE marke = ?) – so schreiben zwei Läufe nie zugleich. Kein Inhalt, keine Patientendaten.
+ */
+final class PraxisherzMarke {
+    /** Wortlaut in jedem Modul gleich. */
+    public const FRAGE = 'Steht der Eintrag in T2med?';
+    public const JA = 'Ja';
+    public const NEIN = 'Nein, erneut schreiben';
+    public const HINWEIS = 'Ob T2med gespeichert hat, ist nicht sicher. Bitte in der Akte nachsehen, sonst steht es dort doppelt.';
+    public const LAEUFT = 'Wird gerade in die Akte geschrieben. Bitte einen Augenblick warten.';
+    /** Höchstens so viele Versuche von selbst; zwischen zwei Versuchen PAUSE Sekunden, jedes Mal doppelt so lang, höchstens PAUSE_MAX. */
+    public const VERSUCHE = 10;
+    public const PAUSE = 600;
+    public const PAUSE_MAX = 21600;
+    public const AUFGEHOERT = 'Nach ' . self::VERSUCHE . ' Versuchen aufgehört. Bitte die Ursache beheben und von Hand erneut ablegen.';
+    /** Steht „wird geschrieben“ länger da, lebt der Vorgang nicht mehr (eine Schreibanfrage dauert höchstens eine Minute). */
+    public const FRIST = 300;
+
+    /** @var array<string, array{0:string, 1:int}> Teil → [Stand, Zeit]; Stand: '' = nicht in der Akte, laeuft, unklar, ok, aus = abgelehnt, bleibt weg */
+    private array $teile = [];
+    private int $versuche = 0;
+    private int $zuletzt = 0;
+
+    public function __construct(private string $roh = '', private ?\Closure $speichern = null) {
+        $d = $roh === '' ? [] : json_decode($roh, true);
+        foreach (is_array($d['t'] ?? null) ? $d['t'] : [] as $name => $t) if (is_array($t) && in_array($t[0] ?? null, ['', 'laeuft', 'unklar', 'ok', 'aus'], true)) $this->teile[(string)$name] = [$t[0], (int)($t[1] ?? 0)];
+        $this->versuche = (int)($d['v'] ?? 0);
+        $this->zuletzt = (int)($d['z'] ?? 0);
+    }
+
+    /** Text für die Spalte; '' = nichts gemerkt. */
+    public function text(): string { return $this->roh; }
+
+    /** Kennung dieses Stands für die Knöpfe der Frage: Eine Antwort gilt nur für den Stand, den die Person gesehen hat. */
+    public function kennung(): string { return substr(hash('sha256', $this->roh), 0, 16); }
+
+    /** Teile, bei denen nur eine Person klären kann, ob sie in der Akte stehen. $jetzt: „wird geschrieben“ zählt erst nach FRIST (ohne: sofort). @return list<string> */
+    public function unklar(?int $jetzt = null): array {
+        return array_map('strval', array_keys(array_filter($this->teile, static fn(array $t): bool => $t[0] === 'unklar' || ($t[0] === 'laeuft' && ($jetzt === null || $jetzt - $t[1] >= self::FRIST)))));
+    }
+
+    /** Dieser Lauf ist gescheitert oder ein früherer abgebrochen: Was noch als „wird geschrieben“ dasteht, muss jemand klären. @return list<string> alles Ungeklärte */
+    public function abgebrochen(int $jetzt): array {
+        foreach ($this->teile as $n => $t) if ($t[0] === 'laeuft') $this->teile[$n] = ['unklar', $jetzt];
+        $this->sichern();
+        return $this->unklar();
+    }
+
+    /** Schreibt gerade ein anderer Lauf? */
+    public function laeuft(int $jetzt): bool { return (bool)array_filter($this->teile, static fn(array $t): bool => $t[0] === 'laeuft' && $jetzt - $t[1] < self::FRIST); }
+
+    public function steht(string $teil): bool { return ($this->teile[$teil][0] ?? '') === 'ok'; }
+
+    /** Von T2med abgelehnte Zugabe oder von der Person weggelassen: geht nicht mehr von selbst hinaus. */
+    public function ausgelassen(string $teil): bool { return ($this->teile[$teil][0] ?? '') === 'aus'; }
+
+    /** Gehört dieser Teil zu dieser Ablage (schon einmal angemeldet)? */
+    public function kennt(string $teil): bool { return isset($this->teile[$teil]); }
+
+    /** Angefangen, aber sicher noch nicht in der Akte. @return list<string> */
+    public function fehlt(): array { return array_map('strval', array_keys(array_filter($this->teile, static fn(array $t): bool => $t[0] === ''))); }
+
+    /** @return list<string> */
+    public function stehende(): array { return array_map('strval', array_keys(array_filter($this->teile, static fn(array $t): bool => $t[0] === 'ok'))); }
+
+    /** Darf der Hintergrund es (noch einmal) versuchen? */
+    public function faellig(int $jetzt): bool {
+        return !$this->laeuft($jetzt) && !$this->unklar() && !$this->aufgehoert() && ($this->versuche === 0 || $jetzt - $this->zuletzt >= min(self::PAUSE_MAX, self::PAUSE * 2 ** ($this->versuche - 1)));
+    }
+
+    public function aufgehoert(): bool { return $this->versuche >= self::VERSUCHE; }
+
+    /** Eine Person hat die Ablage selbst ausgelöst: Die Zählung des Hintergrunds beginnt neu. */
+    public function vonVorn(): void {
+        $this->versuche = $this->zuletzt = 0;
+        $this->sichern();
+    }
+
+    /** Neuer Versuch von selbst: vor allem anderen festhalten, damit auch ein Abbruch ohne Meldung mitzählt. */
+    public function versuch(int $jetzt): void {
+        $this->versuche++;
+        $this->zuletzt = $jetzt;
+        $this->sichern();
+    }
+
+    /** Teile dieser Ablage anmelden, bevor der erste hinausgeht: So ist auch bekannt, was nach einem Abbruch noch fehlt. @param list<string> $namen */
+    public function anmelden(array $namen): void {
+        foreach ($namen as $n) $this->teile[$n] ??= ['', 0];
+        $this->sichern();
+    }
+
+    /** @param list<string> $namen */
+    public function setzen(array $namen, string $stand, int $jetzt): void {
+        foreach ($namen as $n) $this->teile[$n] = [$stand, $jetzt];
+        $this->sichern();
+    }
+
+    /** Eine Person hat nachgesehen: Es steht dort (true) oder nicht (false, dann darf neu geschrieben werden). @return list<string> beantwortete Teile */
+    public function beantworten(bool $steht, string $kennung, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        $teile = $this->unklar($jetzt);
+        if (!$teile || !hash_equals($this->kennung(), $kennung)) throw new InvalidArgumentException('Hier hat sich inzwischen etwas geändert. Bitte die Seite neu laden.');
+        $this->versuche = 0;
+        $this->setzen($teile, $steht ? 'ok' : '', $jetzt);
+        return $teile;
+    }
+
+    private function sichern(): void {
+        $neu = (string)json_encode(['t' => (object)$this->teile, 'v' => $this->versuche, 'z' => $this->zuletzt], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($neu === $this->roh) return;
+        if ($this->speichern !== null && ($this->speichern)($neu, $this->roh) === false) throw new RuntimeException(self::LAEUFT);
+        $this->roh = $neu;
+    }
+}
+
+/**
  * T2med führt den Patienten nicht, nicht eindeutig oder mit anderem Geburtsdatum bzw. anderer Nummer. Kein technischer Fehler: Es wird nichts
  * abgelegt, auch nicht per GDT nach derselben Nummer – sonst stünde der Eintrag in einer fremden Akte.
  */
@@ -2007,7 +2195,9 @@ final class PraxisherzRueckweg {
      *  patient               pid (T2med-ID), nummer, nachname, vorname (oder name = voller Name), geburtsdatum (JJJJ-MM-TT), geschlecht – aus dem Aufruf bzw. Verzeichnis
      *  teile                 Liste: name („Dokument“), steht (schon in der Akte), fhir = fn($fhir, $kontext, $token) schreibt den Teil oder wirft,
      *                        gdt = ['text' => …, 'pdf' => …] oder null (geht nicht per GDT), nicht = was dabei per GDT wegfällt („kodierte Diagnosen“),
-     *                        gesichert = fn($weg, $kontext) gleich nach dem Schreiben (Merker des Moduls),
+     *                        gesichert = fn($weg, $kontext) gleich nach dem Schreiben (Merker des Moduls); weg = steht: laut Marke schon in der Akte (nach einem Abbruch
+     *                        oder der Antwort „Ja“), der Merker wird nachgeholt – mit Marke also mehrmals möglich,
+     *                        key = Name in der Marke (sonst name), ohne_marke = true: Wiederholen schadet nicht (z. B. Kontaktdaten, die frisch verglichen werden),
      *                        zusatz = true: scheitert der Teil, bleibt es beim Hinweis (kein anderer Weg, kein Fehler),
      *                        haupt = true: ohne diesen Teil geht nichts anderes hinaus (Module, die bei einem Fehler alles noch einmal schicken); lehnt
      *                        T2med ihn inhaltlich ab, geht er sofort per GDT und die übrigen danach weiter über FHIR
@@ -2015,6 +2205,8 @@ final class PraxisherzRueckweg {
      *  daten                 Datenordner des Moduls (für GDT-Kontexte), aktion (Gerät), titel (GDT-Titel)
      *  platz                 Arbeitsplatz für die GDT-Datei oder Closure, die ihn liefert bzw. mit verständlicher Meldung wirft; ohne Angabe der PC dieses
      *                        Browsers (PraxisherzGdt::platzHier). Ein unbekannter PC ist ein Fehler, nie irgendein Agent; ein GDT-Auftrag behält seinen PC
+     *  marke                 PraxisherzMarke des Vorgangs: Jeder Teil steht vor dem Schreiben als „wird geschrieben“ da; was laut Marke schon in der Akte ist, geht nicht
+     *                        noch einmal hinaus, und bei ungeklärtem Ausgang geht nichts, bis eine Person geantwortet hat (PraxisherzUnklar)
      *  zugang                Closure statt $k->t2medZugang() (Tests), abgelaufen = eigene Meldung bei abgelaufenem Aufruf, jetzt
      * Liefert ['weg' => fhir|geraet|gdt (letzter benutzter Weg), 'kontext' => zuletzt benutzter Kontext, 'patient' => Patient beim Device Flow, 'kennung' => GDT-Datei, 'grund' => warum nicht
      * der vorige Weg, 'satz' => für die Anzeige („per GDT, weil …“), 'nicht' => Liste (was fehlt), 'hinweise' => Liste, 'text' => alles in einem Satz].
@@ -2024,7 +2216,19 @@ final class PraxisherzRueckweg {
         $kontext = (string)($a['kontext'] ?? '');
         $gdtKontext = PraxisherzGdt::istKontext($kontext);
         $patient = self::patient($a, $kontext, $jetzt);
+        $marke = $a['marke'] ?? null;
+        if ($marke !== null) {
+            if ($marke->laeuft($jetzt)) throw new RuntimeException(PraxisherzMarke::LAEUFT);
+            if ($marke->unklar()) throw new PraxisherzUnklar(PraxisherzMarke::HINWEIS);
+            foreach ($a['teile'] as $i => $t) if (empty($t['ohne_marke']) && $marke->steht(self::schluessel($t))) {
+                $a['teile'][$i]['steht'] = true;
+                if (isset($t['gesichert'])) $t['gesichert']('steht', '');
+            }
+            foreach ($a['teile'] as $i => $t) $a['teile'][$i] = ['marke' => empty($t['ohne_marke']) ? $marke : null, 'uhr' => $jetzt - time()] + $a['teile'][$i];
+            $marke->anmelden(array_map(self::schluessel(...), array_values(array_filter($a['teile'], static fn($t) => empty($t['steht']) && empty($t['ohne_marke'])))));
+        }
         $offen = array_values(array_filter($a['teile'] ?? [], static fn($t) => empty($t['steht'])));
+        if (!$offen && $marke !== null) return ['weg' => '', 'kontext' => '', 'patient' => [], 'kennung' => '', 'grund' => '', 'satz' => '', 'nicht' => [], 'hinweise' => [], 'text' => ''];
         if (!$offen) throw new RuntimeException('Nichts an T2med zu übergeben.');
         $e = ['weg' => '', 'kontext' => '', 'patient' => [], 'kennung' => '', 'grund' => '', 'satz' => '', 'nicht' => [], 'hinweise' => [], 'wege' => []];
         $gruende = []; $fehler = [];
@@ -2096,6 +2300,14 @@ final class PraxisherzRueckweg {
         return $e;
     }
 
+    private static function schluessel(array $t): string { return (string)($t['key'] ?? $t['name']); }
+
+    /** Stand dieser Teile in der Marke des Vorgangs festhalten (ohne Marke nichts). */
+    private static function merken(array $teile, string $stand): void {
+        $je = array_filter($teile, static fn($t) => ($t['marke'] ?? null) !== null);
+        if ($je) reset($je)['marke']->setzen(array_map(self::schluessel(...), array_values($je)), $stand, time() + (int)reset($je)['uhr']);
+    }
+
     /** Anzeige am Vorgang: „In die Akte per GDT, weil …“ mit dem, was offen bleibt; '' wenn alles einfach über den Aufruf ging. */
     private static function text(array $e): string {
         $o = $e['weg'] === 'fhir' && $e['grund'] === '' ? '' : 'In die Akte ' . $e['satz'] . '.';
@@ -2150,9 +2362,11 @@ final class PraxisherzRueckweg {
         $abgelehnt = [];
         while ($offen) {
             $t = $offen[0];
-            try { $t['fhir']($zugriff(), $kontext, $token); }
+            try { $f = $zugriff(); self::merken([$t], 'laeuft'); $t['fhir']($f, $kontext, $token); }
             catch (\RuntimeException | \InvalidArgumentException $x) {
+                self::merken([$t], $x instanceof PraxisherzUnklar ? 'unklar' : (!empty($t['zusatz']) ? 'aus' : ''));
                 if (!empty($t['zusatz'])) { $e['hinweise'][] = $t['name'] . ': ' . $x->getMessage(); array_shift($offen); continue; }
+                if ($x instanceof PraxisherzKontaktFrage) throw $x;        // nichts geschrieben, erst entscheidet jemand – kein anderer Weg nimmt ihm das ab
                 if ($x instanceof PraxisherzUnklar) {
                     $rest = array_merge(array_column($abgelehnt, 'name'), array_column(array_slice($offen, 1), 'name'));
                     if (!$rest) throw $x;
@@ -2167,6 +2381,7 @@ final class PraxisherzRueckweg {
                 } else $abgelehnt[] = array_shift($offen);
                 continue;
             }
+            self::merken([$t], 'ok');
             array_shift($offen);
             $e['weg'] = $weg; $e['kontext'] = $kontext; $e['wege'][(string)$t['name']] = $weg;
             if (isset($t['gesichert'])) $t['gesichert']($weg, $kontext);
@@ -2195,7 +2410,11 @@ final class PraxisherzRueckweg {
         // Module suchen in T2med teils nur nach dem Nachnamen (vorname leer) und geben den vollen Namen als „name“ mit.
         $name = trim((string)($patient['name'] ?? '')); $nach = (string)$patient['nachname'];
         if ((string)$patient['vorname'] === '' && $nach !== '' && str_ends_with($name, ' ' . $nach)) $patient['vorname'] = trim(mb_substr($name, 0, -mb_strlen($nach)));
-        $e['kennung'] = PraxisherzGdt::schreiben($k, $aktion, $patient, implode("\n", $texte), $pdf, (string)($a['titel'] ?? ''), $platz, $jetzt);
+        self::merken($mit, 'laeuft');
+        try { $e['kennung'] = PraxisherzGdt::schreiben($k, $aktion, $patient, implode("\n", $texte), $pdf, (string)($a['titel'] ?? ''), $platz, $jetzt); }
+        catch (\RuntimeException | \InvalidArgumentException $x) { self::merken($mit, ''); throw $x; }       // keine Datei geschrieben: sicher nichts angekommen
+        self::merken($mit, 'ok');
+        self::merken(array_values(array_filter($offen, static fn($t) => !is_array($t['gdt'] ?? null))), 'aus');      // geht per GDT nicht, steht als Hinweis am Vorgang
         $e['weg'] = 'gdt';
         $e['kontext'] = $kontext;
         foreach ($offen as $t) {
@@ -2761,8 +2980,10 @@ final class PraxisherzT2medKontakt {
      * Schritt „t2med-uebernehmen“ der Patientenkarte. $in: feld, kennung (aus der Karte, der Wert selbst kommt immer aus dem Verzeichnis) und entweder kontext
      * (Aufruf aus T2med in diesem Modul) oder uebergabe + von (Aufruf in einem anderen Modul). $wege: fhir = fn(): PraxisherzFhir,
      * zugang = fn(string $kontext): ?string – Zugriffstoken eines gültigen Aufrufs dieses Moduls, den diese Person hier geöffnet hat.
+     * Muss erst jemand entscheiden (PraxisherzKontaktFrage), kommt ['frage' => ['satz' => …, 'alt' => …]] zurück und es ist nichts geschrieben; die Antwort steht dann in
+     * $in als wahl (ersetzen | zusatz) mit alt (der angezeigte bisherige Wert). „Nicht ändern“ ist der Schritt t2med-nein der Basis.
      */
-    public static function uebernehmen(PraxisherzModul $k, array $wege, array $patient, array $in): string {
+    public static function uebernehmen(PraxisherzModul $k, array $wege, array $patient, array $in): string|array {
         if (!$k->darfPatienten()) throw new InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Einrichtung → Benutzer und Gruppen).');
         $v = self::bereit() ? PraxisherzPatienten::verzeichnis() : null;
         $e = $v ? $v::sicher($patient) : null;
@@ -2789,8 +3010,12 @@ final class PraxisherzT2medKontakt {
         $handy = $z['feld'] === 'handy';
         // Bisherige Angaben derselben Art in T2med: Eine einzige wird ersetzt, bei mehreren (z. B. Angehörige) ist unklar, welche – dann kommt die neue dazu
         $bisher = $handy ? array_values(array_filter($p['telefone'], static fn(string $t): bool => PraxisherzModul::handy($t) !== '')) : $p['emails'];
-        $dazu = count($bisher) > 1;
-        $r = $fhir->kontaktSchreiben($p['id'], $token, $handy ? PraxisherzDaten::handyAnzeige($z['wert']) : '', $handy ? '' : $z['wert'], $dazu ? [$handy ? 'telefon' : 'email'] : []);
+        $art = $handy ? 'telefon' : 'email';
+        $wahl = in_array($in['wahl'] ?? '', ['ersetzen', 'zusatz'], true) && is_string($in['alt'] ?? null) ? $in['wahl'] : '';
+        $dazu = $wahl === 'zusatz' || ($wahl === '' && count($bisher) > 1);
+        try { $r = $fhir->kontaktSchreiben($p['id'], $token, $handy ? PraxisherzDaten::handyAnzeige($z['wert']) : '', $handy ? '' : $z['wert'], $dazu ? [$art] : [], $wahl !== '' ? [$art => mb_substr($in['alt'], 0, 254)] : []); }
+        catch (PraxisherzKontaktFrage $x) { return ['frage' => ['satz' => $x->getMessage(), 'alt' => $x->alt()[$art] ?? '']]; }
+        if ($wahl === 'ersetzen' && $in['alt'] !== '') $bisher = [$in['alt']];
         self::melden(['nummer' => (string)$e['nummer'], 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'geburtsdatum' => (string)$e['geburt']], ['steht' => [$z['feld'] => [$z['wert']]]], $k->name());
         $was = $handy ? 'Handynummer' : 'E-Mail-Adresse';
         if (!$r[$handy ? 'telefon' : 'email']) return $was . ' stand in T2med schon so.';
@@ -2830,7 +3055,7 @@ final class PraxisherzKarte {
         if ($t2med !== null && $k->darfPatienten()) {
             $ohne = $mehr;
             $mehr = static fn(array $patient): array => ($ohne ? $ohne($patient) : []) + ['t2med' => true];
-            $aktionen['t2med-uebernehmen'] = static fn(array $patient, array $in): string => PraxisherzT2medKontakt::uebernehmen($k, $t2med, $patient, $in);
+            $aktionen['t2med-uebernehmen'] = static fn(array $patient, array $in): string|array => PraxisherzT2medKontakt::uebernehmen($k, $t2med, $patient, $in);
         }
         if ($pruefen !== null) {
             $darf = $k->darfPatienten(); $alt = $mehr;
@@ -2862,6 +3087,8 @@ final class PraxisherzKarte {
                 if (!isset($aktionen[$aktion])) $senden(['error' => 'Unbekannter Schritt.'], 422);
                 // Meldung als Text oder ['meldung' => …, 'rueckgaengig' => ['aktion' => …, 'kennung' => …, 'sekunden' => …]] (Knopf „Rückgängig“ in der Karte)
                 $erg = $aktionen[$aktion]($patient, $in);
+                // Noch nichts getan, erst muss jemand entscheiden („In T2med steht: …. Ersetzen durch …?“)
+                if (is_array($erg) && is_array($erg['frage'] ?? null)) $senden(['ok' => true, 'frage' => $erg['frage']]);
                 $meldung = is_array($erg) ? (string)($erg['meldung'] ?? '') : (string)$erg;
                 $rueck = is_array($erg) && is_array($erg['rueckgaengig'] ?? null) && (int)($erg['rueckgaengig']['sekunden'] ?? 0) > 0 ? ['rueckgaengig' => $erg['rueckgaengig']] : [];
                 // Der Schritt ist getan (z. B. SMS im Ausgang): Ein Fehler beim Nachladen darf das nicht verdecken – sonst schickt jemand noch einmal.

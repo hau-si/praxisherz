@@ -709,7 +709,7 @@ check(code($weg(['trotzdem' => true])) === 200 && $db->query("SELECT status FROM
 // Unklare Ablage: eine Zeile in der Dokumentkarte, „Steht schon in der Akte“ ein Klick; ohne Recht am Posteingang nur der Hinweis
 $uk = $anlegen('scan', '', 'vier', ", fehler = 'Ob es ankam, ist unklar.', akte_unklar = 'dok_ok|" . (time() - 5000) . "|1'");
 $s = aufruf($dir, "/dokumente/?id=$uk", 'anna');
-check(str_contains($s, 'class="dk-hin dk-unklar" role="alert"') && str_contains($s, 'Unklar, ob das Dokument in der Akte steht') && str_contains($s, 'Ob es ankam, ist unklar.') && str_contains($s, 'value="akte-steht"') && str_contains($s, 'data-frage="In T2med nachgesehen?"'), 'unklare Ablage');
+check(str_contains($s, 'class="dk-hin dk-unklar" role="alert"') && str_contains($s, 'Steht der Eintrag in T2med?') && str_contains($s, '>Nein, erneut schreiben<') && !str_contains($s, 'Steht schon in der Akte') && str_contains($s, 'Ob es ankam, ist unklar.') && str_contains($s, 'value="akte-steht"') && str_contains($s, 'data-frage="In T2med nachgesehen?"'), 'unklare Ablage');
 check(substr_count($s, 'Ob es ankam, ist unklar.') === 1, 'Grund steht nur einmal');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'akte-steht', 'id' => (string)$uk])), 'ok=') && !str_contains(aufruf($dir, "/dokumente/?id=$uk", 'anna'), 'dk-unklar'), 'nachgesehen: Hinweis weg');
 // „Kollegin fehlt“: Zeile in der Liste, übernehmen, rückgängig, Morgenübersicht
