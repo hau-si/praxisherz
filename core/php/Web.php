@@ -44,7 +44,7 @@ final class Web {
                 ? Response::json(['error' => $e->getMessage()], $e->http)
                 : Response::html(V::page('Hinweis', V::error($e->getMessage()) . '<p><a href="/">Zur Startseite</a></p>', $this->nav(), $this->config->practice), $e->http);
         }
-        return self::secure($this->applyFlash($req, $this->lizenzHinweis($req, $this->offenKasten($req, $response))));
+        return self::secure($this->applyFlash($req, $this->lizenzHinweis($req, $this->protokollHinweis($req, $this->offenKasten($req, $response)))));
     }
 
     private ?Lizenz $lizenz = null;
@@ -1554,11 +1554,13 @@ final class Web {
         if ($bereich === 'zustand') {
             $kacheln = '';
             $warten = false;
+            $wartung = new Wartung($this->db);
             try { [$kacheln, $warten] = $this->statusTiles(); } catch (\Throwable) { /* ohne Werte nur der Hinweis */ }
             $r = Response::html(V::page('Server', '<section class="card kacheln-flach" id="server-zustand" aria-label="Server-Zustand">' . ($kacheln !== '' ? $kacheln : '<p class="muted leerstand">Keine Werte verfügbar.</p>') . '</section>'
+                . $wartung->karte(V::csrf($this->session['csrf']))
                 . '<section class="card" id="server-uhr"><h2>Uhrzeit</h2>' . $this->uhrHilfe('/verwaltung/server?bereich=zustand', true) . '</section>',
                 $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]));
-            return $warten ? $r->with('Refresh', '3; url=/verwaltung/server?bereich=zustand') : $r;
+            return $warten || $wartung->wartet() ? $r->with('Refresh', '3; url=/verwaltung/server?bereich=zustand') : $r;
         }
         if ($bereich === 'neustart') {
             $csrf = V::csrf($this->session['csrf']);
@@ -2870,6 +2872,9 @@ final class Web {
     private function plattenVerlauf(float $belegt): array {
         $alt = json_decode((string)$this->db->setting('system.verlauf'), true);
         $punkte = SystemStatus::verlaufErgaenzen(is_array($alt) ? $alt : [], $belegt, time());
+        // Derselbe Tag und kaum anders (unter 100 MB): nicht bei jedem Seitenaufruf neu schreiben
+        $a = is_array($alt) ? end($alt) : false; $n = end($punkte);
+        if (is_array($a) && count($alt) === count($punkte) && ($a[0] ?? 0) === $n[0] && abs((float)($a[1] ?? 0) - $n[1]) < 1e8) return $punkte;
         if ($punkte !== $alt) $this->db->store('system.verlauf', json_encode($punkte, JSON_THROW_ON_ERROR));
         return $punkte;
     }
@@ -3392,6 +3397,7 @@ final class Web {
         if ($r->path === '/verwaltung/t2med/probelesen') return $get ? $this->akteProbePage() : $this->akteProbeStart($r, $admin);
         if ($get && $r->path === '/verwaltung/t2med/gdt/alle.zip') return $this->t2medGdtAlle($admin);
         if ($get && preg_match('#^/verwaltung/t2med/gdt/([a-z0-9-]{1,31})\.json$#D', $r->path, $m)) return $this->t2medGdtDatei($m[1], $admin);
+        if ($r->path === '/verwaltung/wartung' && !$get) return $this->wartungDo($r, $admin);
         if ($r->path === '/verwaltung/neustart') return $get ? $this->restartPage() : $this->restartDo($r, $admin);
         if ($r->path === '/verwaltung/praxis') return $get ? $this->practicePage() : $this->practiceSave($r, $admin);
         if ($r->path === '/verwaltung/server') return $get ? $this->serverPage() : $this->serverSave($r, $admin);
@@ -3910,6 +3916,7 @@ final class Web {
             [$titel, $inhalt] = ['Virenschutz', $this->virenBody()];
             if (in_array($this->virenStand()['zustand'], ['laeuft_einrichtung', 'wird_entfernt'], true)) $refresh = '5; url=/verwaltung/sicherheit?bereich=viren';
         } elseif ($bereich === 'diagnose') {
+            $wartung = new Wartung($this->db);
             // Diagnose-Paket (Wunsch des Nutzers, 28.11.2026): Der Admin sieht vorab genau, was in der Datei steht.
             $claude = '<h2 id="claude">Hilfe mit Claude</h2><p>Öffnet Claude (claude.ai) in Ihrem eigenen Konto mit einer vorbereiteten Frage. Claude liest dann Anleitung und Quelltext von Praxisherz nach und führt Sie durch die Schritte. '
                 . 'Dafür muss im Claude-Konto die Websuche eingeschaltet sein. <strong>Bitte keine Patientendaten, Namen oder Passwörter eingeben.</strong> Antworten können falsch sein.</p>'
@@ -3917,7 +3924,8 @@ final class Web {
             [$titel, $inhalt] = ['Diagnose-Paket', '<p>Bei einer Störung können Sie diese Datei an die Person weitergeben, die Ihnen hilft. Sie enthält Versionen, Auslastung, offene Einrichtungspunkte und das Update-Protokoll – '
                 . '<strong>keine Patientendaten, keine Benutzernamen, keine Zugangsdaten und keine Netzadressen</strong>. Den vollständigen Inhalt können Sie unten ansehen.</p>'
                 . '<p class="actions"><a class="button primary mit-icon" href="/verwaltung/sicherheit/diagnose.txt" download>' . V::icon('st:herunter') . 'Diagnose-Paket herunterladen</a></p>'
-                . '<details class="how"><summary>Inhalt ansehen</summary><pre class="diagnose" tabindex="0">' . V::h($this->diagnoseText()) . '</pre></details>' . $claude];
+                . '<details class="how"><summary>Inhalt ansehen</summary><pre class="diagnose" tabindex="0">' . V::h($this->diagnoseText()) . '</pre></details>' . $wartung->protokollTeil(V::csrf($this->session['csrf'])) . $claude];
+            if (is_file($this->db->directory . '/anfragen/wartung.json')) $refresh = '3; url=/verwaltung/sicherheit?bereich=diagnose';
         } else {
             [$titel, $inhalt] = ['Protokoll', self::stripCards(self::inner($this->protocol()))];
         }
@@ -5158,6 +5166,19 @@ final class Web {
             . '<form method="post" action="/verwaltung/neustart">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="art" value="' . $art . '">'
             . '<button class="danger" data-loeschen="' . ($art === 'server' ? 'Server neu starten?' : 'Dienste neu starten?') . '">' . ($art === 'server' ? 'Server jetzt neu starten' : 'Dienste jetzt neu starten') . '</button></form></section>';
         return Response::html(V::page('Neu starten', $body, $this->nav(), $this->config->practice), $error ? 422 : 200);
+    }
+
+    /** Speicherplatz aufräumen, ausführliches Protokoll (core/php/Wartung.php). */
+    private function wartungDo(Request $r, string $admin): Response {
+        try {
+            [$ziel, $meldung, $eintrag] = (new Wartung($this->db))->aktion($r);
+        } catch (Problem $e) {
+            $this->flash($e->getMessage(), true);
+            return Response::redirect($r->field('aktion', 20) === 'protokoll' ? '/verwaltung/sicherheit?bereich=diagnose#ausfuehrlich' : '/verwaltung/server?bereich=zustand#platz');
+        }
+        if ($eintrag !== '') $this->audit->write($admin, ...explode(' ', $eintrag, 2));
+        $this->flash($meldung);
+        return Response::redirect($ziel);
     }
 
     private function restartDo(Request $r, string $admin): Response {
@@ -7097,6 +7118,14 @@ final class Web {
         $kasten = '<section class="offen-kasten" aria-label="Noch offen"><h2>Auf dieser Seite noch offen (' . count($punkte) . ')</h2><a class="offen-alle" href="/verwaltung/einrichtung">Alle Punkte</a>' . $zeilen
             . '</section>';
         $response->body = (string)preg_replace_callback('#<main\b[^>]*>(?:<header class="seitenkopf">.*?</header>|(?:<p class="eyebrow">.*?</p>)?<h1>.*?</h1>)?#s', static fn(array $m): string => $m[0] . $kasten, $response->body, 1);
+        return $response;
+    }
+
+    /** Solange das ausführliche Protokoll an ist, sagt das jede Seite der Basis den Admins. */
+    private function protokollHinweis(Request $req, Response $response): Response {
+        if (!$this->session || $req->method !== 'GET' || $response->status !== 200 || !str_starts_with((string)$response->header('Content-Type'), 'text/html')) return $response;
+        if (($this->session['stage'] ?? '') !== 'full' || (int)($this->session['user_admin'] ?? 0) !== 1 || ($hinweis = Wartung::hinweis()) === '') return $response;
+        $response->body = (string)preg_replace_callback('#<main\b[^>]*>(?:<header class="seitenkopf">.*?</header>)?#s', static fn(array $m): string => $m[0] . $hinweis, $response->body, 1);
         return $response;
     }
 

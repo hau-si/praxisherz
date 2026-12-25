@@ -275,8 +275,8 @@ Freigegeben am 22.11.2026. Ablauf je Teil (Basis oder Modul):
 2. **Prüfung vor dem Auspacken:** Signatur, Teil, Kanal, nur neuere Versionen, Prüfsummen, `module.toml`,
    API-Verträglichkeit.
 3. **Versionsordner:** `/opt/praxisherz/<teil>/releases/<version>/`, aktiv über den Verweis `current`.
-   Die letzten drei Versionen bleiben erhalten.
-4. **Sicherung vorher:** restic-Sicherung, falls eingerichtet, und immer ein lokaler Daten-Schnappschuss des Teils.
+   Die laufende und die vorige Version bleiben erhalten.
+4. **Sicherung vorher:** restic-Sicherung, falls eingerichtet (entfällt, wenn die letzte gelungene höchstens sechs Stunden alt ist), und immer ein lokaler Daten-Schnappschuss des Teils.
    Kein Update, solange ein Modul über `hooks.busy` „beschäftigt“ meldet.
 5. **Umschalten:** Dienste stoppen, Migration, Verweis atomar umsetzen, starten.
 6. **Prüfung nach dem Start:** Dienste aktiv und Gesundheitsprüfung (`/_health` bzw. `hooks.health`) binnen 60 Sekunden.
@@ -328,13 +328,32 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
   Heikle Aktionen fragen einmal je 24 Stunden erneut nach Passwort und OTP.
 - Sperre nach Fehlversuchen je Absender, wachsend; CSRF-Schutz, Origin-Prüfung, sichere Cookies.
 
+### Schreiben und Speicherplatz
+
+Der Server läuft oft als VM, deren Datenträger jeden einmal beschriebenen Block behält. Deshalb gilt für alle Teile:
+
+- **Nur bei einer Änderung schreiben.** Statusdateien vergleicht `dateien.unveraendert()` bzw. `verbindungen._steht_schon()`; Einstellungen in SQLite mit
+  `… DO UPDATE SET wert = excluded.wert WHERE wert IS NOT excluded.wert`. Unverändertes bekommt höchstens alle paar Minuten eine neue Uhrzeit.
+- **Lebenszeichen und kurzlebige Zwischenspeicher der Basis** liegen in `/run/praxisherz/core/fluechtig` (`core/php/Fluechtig.php`), nicht in der Datenbank. Nach einem
+  Neustart sind sie leer; was dauerhaft gelten muss, gehört nie dorthin.
+- **`praxisherz-datenbanken.service`** hält je Datenbank eine Verbindung offen. Ohne sie schriebe SQLite nach jeder kurzen Anfrage das ganze Schreibprotokoll um
+  (gemessen: 549 statt 160 KB in der Minute). `synchronous=FULL` bleibt. Fehlt der Dienst, läuft alles wie sonst.
+- **Systemprotokoll:** Ein Zusatz für alle `praxisherz-*.service` (`core/lib/praxisherz/protokoll.py`) lässt die Start- und Endzeilen von systemd weg. Fehler und die eigenen
+  Ausgaben der Programme bleiben. Das Journal ist auf 200 MB und 14 Tage begrenzt; eigene Werte unter `/etc/systemd/journald.conf*` gehen vor. rsyslog wird nur
+  abgeschaltet, wenn dort nichts Eigenes eingestellt ist.
+- **Ausführliches Protokoll** (Einrichtung → Sicherheit → Diagnose, `sudo praxisherz-admin protokoll an 1h`): Vorgabe aus, endet von selbst nach einer Stunde oder einem Tag,
+  liegt nur unter `/run`. Dauernd laufende Dienste sehen in `/run/praxisherz/protokoll/stand.json` nach. Nie Patientendaten, Rufnummern oder Geheimnisse, auch dann nicht.
+- **Aufräumen** (Einrichtung → Server → Zustand, dazu einmal in der Woche; `core/lib/praxisherz/aufraeumen.py`): Der Auftrag der Weboberfläche nennt nur Punkte, nie
+  Pfade; root ermittelt jedes Mal neu, was dazugehört. Nie angefasst werden Patientendaten, Dokumente, Aufnahmen, Rechnungen, Sicherungen, Papierkörbe, Einstellungen und
+  Schlüssel; Unbekanntes wird nur genannt. Unter der Sperre von Updates und Modulen, nie während einer Sicherung.
+
 ### Trennung der Module
 
 - Jedes Modul läuft als eigener Systembenutzer, mit eigenem Datenordner (0700) und eigener Datenbank.
 - Jedes Modul hat einen eigenen Socket-Ordner `/run/praxisherz/<id>/` (0750, Gruppe `www-data`): nur das Modul und nginx kommen
   hinein, kein anderes Modul kann es an der Anmeldung vorbei ansprechen.
 - systemd-Härtung je Dienst (`NoNewPrivileges`, `ProtectSystem=strict`, `ReadWritePaths` nur auf den Datenordner,
-  `PrivateTmp`, eingeschränkte Adressfamilien).
+  `PrivateTmp` bzw. bei Diensten im Minutentakt ein eigenes `/tmp` im Arbeitsspeicher, eingeschränkte Adressfamilien).
 - Ein Modul bekommt nur seine eigenen Geheimnisse. Root-Aktionen (Firewall, Drucker, Updates) laufen nur über
   geprüfte Anfragedateien an kleine root-Dienste, wie heute bei Firewall und Update.
 

@@ -13,6 +13,7 @@ import re
 import subprocess
 import time
 
+from . import dateien
 from . import manifest
 from pathlib import Path
 
@@ -95,6 +96,8 @@ def check_auskunft(raw: str, web_path: str | None) -> dict | None:
 
 def _write(path: Path, data: dict) -> None:
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
+    if dateien.unveraendert(path, data):
+        return
     tmp = path.with_name('.' + path.name + '.neu')
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
     # Die Auskunft nennt Empfänger von E-Mails: nur die Basis (ph-core) liest die Datei, nicht jedes Modul.

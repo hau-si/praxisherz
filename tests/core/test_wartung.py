@@ -1,0 +1,337 @@
+"""Speicherplatz und Systemprotokoll: gelöscht wird nur Entbehrliches (aufraeumen.py), das Protokoll bleibt klein (protokoll.py),
+Datenbanken bleiben offen und werden nur verkleinert (datenbanken.py)."""
+import fcntl
+import importlib
+import json
+import os
+import re
+import sqlite3
+import stat
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'core' / 'lib'))
+from praxisherz import aufraeumen as au  # noqa: E402
+from praxisherz import datenbanken as db  # noqa: E402
+from praxisherz import protokoll as pr  # noqa: E402
+
+ALT = time.time() - 40 * 86400
+
+
+class Grund(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.t = Path(os.path.realpath(d.name))
+
+    def setze(self, ziel, **werte):
+        for name, wert in werte.items():
+            p = mock.patch.object(ziel, name, wert)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def datei(self, rel, inhalt='x' * 5000, alt=True):
+        p = self.t / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(inhalt)
+        if alt:
+            for q in (p, *p.parents):
+                if q == self.t:
+                    break
+                os.utime(q, (ALT, ALT))
+        return p
+
+
+class Aufraeumen(Grund):
+    def setUp(self):
+        super().setUp()
+        t = self.t
+        self.setze(au.update, STATE=t / 'daten/update', CORE=t / 'opt/praxisherz/core')
+        self.setze(au.module, STATE=t / 'daten/module', PROGRAMS=t / 'opt/praxisherz', DATA=t / 'daten', UNITS=t / 'units', BUNDLED=t / 'opt/praxisherz/core/current/modules',
+                   APT='/bin/true', SYSTEMD_RUN=t / 'nix')
+        self.setze(db, DATA=t / 'daten')
+        self.setze(au, STATE=t / 'daten/wartung', APT=t / 'apt', LOG=t / 'log', TMP=(t / 'tmp',), OPT=t / 'opt', HOME=t / 'home', BLOCK=t / 'block', _restic=lambda: False)
+        self.setze(au.protokoll, SYSTEMD=t / 'systemd', kuerzen=lambda *_: None)
+        k = 'opt/praxisherz/core/'
+        for v in ('0.22.0-beta.8', '0.22.0-beta.9', '0.22.0-beta.10', '0.22.0-beta.11'):
+            self.datei(k + f'releases/{v}/VERSION', v)
+        (t / k / 'current').symlink_to('releases/0.22.0-beta.10')
+        self.datei(k + 'releases/.neu.abc/rest')
+        self.datei(k + 'releases/.neu.jetzt/rest', alt=False)
+        for v in ('1.0.0', '1.1.0', '1.2.0'):
+            self.datei(f'opt/praxisherz/kasse/releases/{v}/kasse/module.toml')
+        (t / 'opt/praxisherz/kasse/current').symlink_to('releases/1.2.0/kasse')
+        self.datei('opt/praxisherz/fort/releases/1.0.0/fort/x')          # entfernt: kein „current“
+        self.setze(au.module, installed=lambda: {'kasse': {}}, zu_neu=lambda: {})
+        self.datei('daten/update/arbeit/core-1/x')
+        self.datei('daten/module/arbeit/kasse/x')
+        for n in ('1.0.0-100', '1.1.0-200'):
+            self.datei(f'daten/module/schnappschuesse/kasse/{n}/kasse.sqlite')
+        for n in ('0.22.0-beta.9-50', '0.22.0-beta.8-100', '0.22.0-beta.9-200'):
+            self.datei(f'daten/update/schnappschuesse/core/{n}/daten/core.sqlite')
+        self.datei('apt/a_1_amd64.deb')
+        self.datei('log/syslog.2.gz')
+        self.datei('daten/telefon/.cache/pip/x')
+        self.datei('daten/dokumente/vorschau/1-1.png')
+        self.datei('tmp/praxisherz-sicherung-abc/x')
+        # ---- alles ab hier bleibt
+        self.bleibt = [self.datei(r) for r in (
+            'daten/kasse/kasse.key', 'daten/kasse/rechnungen/1.pdf', 'daten/dokumente/original/1.pdf', 'daten/dokumente/papierkorb/2.pdf',
+            'daten/telefon/kienzlefon/spool/ready/a/audio/b.wav',
+            'daten/sono/studien/1/1.jpg', 'daten/fort/x.sqlite', 'daten/core/core.sqlite', 'daten/patienten/patienten.sqlite', 'daten/kasse.vorher/kasse.sqlite',
+            'home/person/eigenes', 'opt/fremd/alt',
+            'daten/sicherung/stand', 'log/praxis.log', 'log/apt/history.log', 'tmp/fremdes/x', 'daten/dokumente/vorschau/unter/x', 'daten/update/status.json')]
+        self.bleibt += [self.datei('log/auth.log', alt=False), self.datei('daten/dokumente/vorschau/neu.png', alt=False), self.datei('tmp/praxisherz-laeuft/x', alt=False)]
+        self.fremd = self.datei('ziel/wichtig')
+        # Verweise an allen Stellen, an denen gelöscht wird: Ihr Ziel bleibt
+        for rel in ('daten/telefon/.cache/weg', 'daten/dokumente/vorschau/weg', 'tmp/praxisherz-verweis', 'daten/module/arbeit/weg',
+            'opt/praxisherz/core/releases/0.21.0', 'daten/update/arbeit/core-1/weg'):
+            (t / rel).symlink_to(t / 'ziel')
+
+    def bestand(self):
+        return {str(p): p.read_bytes() for p in [*self.bleibt, self.fremd]}
+
+    def test_nur_entbehrliches(self):
+        vorher = self.bestand()
+        d = au.ansehen()
+        self.assertEqual({p['id'] for p in d['punkte'] if p['zahl']}, set(au.PUNKTE) - {'datenbanken'} - {'pakete'} | {'pakete'})
+        self.assertEqual(self.bestand(), vorher)
+        self.assertTrue((self.t / 'apt/a_1_amd64.deb').exists(), 'Ansehen löscht nichts')
+        erg = au.aufraeumen(list(au.PUNKTE))
+        self.assertEqual(erg['fehler'], [])
+        self.assertEqual(self.bestand(), vorher)
+        t = self.t
+        da = sorted(p.name for p in (t / 'opt/praxisherz/core/releases').iterdir())
+        self.assertEqual(da, ['.neu.jetzt', '0.21.0', '0.22.0-beta.10', '0.22.0-beta.9'], 'laufende und vorige bleiben')
+        self.assertEqual(sorted(p.name for p in (t / 'opt/praxisherz/kasse/releases').iterdir()), ['1.1.0', '1.2.0'])
+        self.assertFalse((t / 'opt/praxisherz/fort').exists())
+        self.assertEqual([p.name for p in (t / 'daten/module/schnappschuesse/kasse').iterdir()], ['1.1.0-200'])
+        self.assertEqual(sorted(p.name for p in (t / 'daten/update/schnappschuesse/core').iterdir()), ['0.22.0-beta.8-100', '0.22.0-beta.9-200'])
+        for weg in ('daten/update/arbeit/core-1', 'daten/module/arbeit/kasse', 'log/syslog.2.gz', 'daten/telefon/.cache/pip',
+            'daten/dokumente/vorschau/1-1.png', 'tmp/praxisherz-sicherung-abc'):
+            self.assertFalse((t / weg).exists(), weg)
+        self.assertEqual(au.stand()['letzte']['punkte'], list(au.PUNKTE))
+
+    def test_nur_gewaehltes(self):
+        au.aufraeumen(['geladen', '../../etc', 'alles'])
+        self.assertEqual(au.stand()['letzte']['punkte'], ['geladen'])
+        self.assertTrue((self.t / 'log/syslog.2.gz').exists())
+
+    def test_nie_waehrend_eines_updates(self):
+        for ordner in ('update', 'module'):
+            with open(self.t / f'daten/{ordner}/.sperre', 'w') as f:
+                fcntl.flock(f, fcntl.LOCK_EX)
+                with self.assertRaises(au.Fehler):
+                    au.aufraeumen(list(au.PUNKTE))
+        for name, wert in (('_restic', lambda: True), ('_systemctl_aktiv', lambda _: 'praxisherz-sicherung.service')):
+            with mock.patch.object(au, name, wert), self.assertRaises(au.Fehler):
+                au.aufraeumen(list(au.PUNKTE))
+        self.assertTrue((self.t / 'log/syslog.2.gz').exists())
+
+    def test_verweis_statt_ordner(self):
+        """Ist ein ganzer Ordner durch einen Verweis ersetzt, geschieht darin nichts."""
+        ziel = self.datei('anderswo/1.png').parent
+        import shutil
+        shutil.rmtree(self.t / 'daten/dokumente/vorschau')
+        (self.t / 'daten/dokumente/vorschau').symlink_to(ziel)
+        self.assertEqual([p for p, _ in au.zwischenspeicher() if 'dokumente' in str(p)], [])
+
+    def test_unbekanntes_wird_nur_genannt(self):
+        with mock.patch.object(au, 'MB', 1):
+            pfade = {u['pfad'] for u in au.unbekannt()}
+        self.assertTrue({str(self.t / 'opt/fremd'), str(self.t / 'daten/kasse.vorher')} <= pfade)
+
+    def test_woechentlich(self):
+        au.taeglich()
+        self.assertTrue(au.stand()['letzte']['von_selbst'])
+        self.datei('daten/update/arbeit/core-2/x')
+        au.taeglich()
+        self.assertTrue((self.t / 'daten/update/arbeit/core-2').exists(), 'erst nach einer Woche wieder')
+
+    def test_behalten(self):
+        v = ['1.0.0', '1.1.0', '1.2.0', '1.3.0']
+        self.assertEqual(au._behalten(v, '1.2.0'), {'1.1.0', '1.2.0'})
+        self.assertEqual(au._behalten(v, '1.0.0'), {'1.0.0', '1.3.0'}, 'nach einem Rücksprung ohne ältere bleibt die neueste')
+        self.assertEqual(au._behalten(['1.0.0'], '1.0.0'), {'1.0.0'})
+
+    def test_trim(self):
+        st = os.stat(self.t / 'daten')
+        q = self.t / 'block' / f'{os.major(st.st_dev)}:{os.minor(st.st_dev)}' / 'queue'
+        self.assertFalse(au.trim())
+        q.mkdir(parents=True)
+        for wert, erwartet in (('0\n', False), ('2147450880\n', True)):
+            (q / 'discard_max_bytes').write_text(wert)
+            self.assertIs(au.trim(), erwartet)
+
+    def test_seite_kennt_alle_punkte(self):
+        php = (ROOT / 'core/php/Wartung.php').read_text(encoding='utf-8')
+        block = php.split('public const PUNKTE = [', 1)[1].split('];', 1)[0]
+        self.assertEqual(re.findall(r"^\s+'([a-z]+)' => \[", block, re.M), list(au.PUNKTE))
+
+
+class Protokoll(Grund):
+    def setUp(self):
+        super().setUp()
+        t = self.t
+        self.setze(pr, SYSTEMD=t / 'etc', SYSTEMD_RUN=t / 'run', RUN=t / 'stand', RSYSLOG=t / 'rsyslog.d')
+        self.befehle = []
+
+    def lauf(self, *befehl):
+        self.befehle.append(' '.join(befehl))
+        return 0
+
+    def test_einrichten_nur_einmal(self):
+        self.assertTrue(pr.einrichten(self.lauf))
+        d = (self.t / 'etc/system/praxisherz-.service.d/50-protokoll.conf').read_text()
+        self.assertIn('\nLogLevelMax=notice\nSyslogLevel=notice\n', d)
+        j = (self.t / 'etc/journald.conf.d/50-praxisherz.conf').read_text()
+        self.assertIn('SystemMaxUse=200M\n', j)
+        self.assertIn('MaxRetentionSec=14day\n', j)
+        self.assertIn('systemctl restart systemd-journald.service', self.befehle)
+        self.befehle.clear()
+        self.assertEqual((pr.einrichten(self.lauf), self.befehle), ([], []), 'zweiter Lauf schreibt und startet nichts')
+
+    def test_eigene_werte_gelten_weiter(self):
+        (self.t / 'etc/journald.conf.d').mkdir(parents=True)
+        (self.t / 'etc/journald.conf').write_text('[Journal]\n#SystemMaxUse=\nMaxRetentionSec=1year\n')
+        (self.t / 'etc/journald.conf.d/praxis.conf').write_text('[Journal]\nSystemMaxUse=2G\n')
+        pr.einrichten(self.lauf)
+        j = (self.t / 'etc/journald.conf.d/50-praxisherz.conf').read_text()
+        self.assertNotIn('SystemMaxUse', j)
+        self.assertNotIn('MaxRetentionSec', j)
+        self.assertIn('ForwardToSyslog=no', j)
+        self.assertFalse([b for b in self.befehle if 'vacuum' in b])
+
+    def test_rsyslog_mit_eigenem_bleibt(self):
+        d = self.t / 'rsyslog.d'
+        d.mkdir()
+        gut = mock.Mock(returncode=0, stdout='')
+        with mock.patch.object(pr.subprocess, 'run', return_value=gut), mock.patch.object(pr.Path, 'exists', return_value=False):
+            (d / '50-default.conf').touch()
+            self.assertTrue(pr.rsyslog_entbehrlich())
+            (d / '10-weiterleiten.conf').touch()
+            self.assertFalse(pr.rsyslog_entbehrlich())
+
+    def test_ausfuehrlich_endet_von_selbst(self):
+        self.assertEqual(pr.bis(), 0, 'Vorgabe aus')
+        ende = pr.an('1h', self.lauf, jetzt=1000)
+        self.assertEqual(ende, 4600)
+        self.assertEqual((pr.bis(4599), pr.bis(4601)), (4600, 0))
+        self.assertTrue(any(b.startswith('systemd-run --unit=praxisherz-protokoll-ende --on-active=3600') and b.endswith('protokoll aus') for b in self.befehle))
+        zusatz = self.t / 'run/system/praxisherz-.service.d/90-ausfuehrlich.conf'
+        self.assertIn('LogLevelMax=debug', zusatz.read_text())
+        pr.nachsehen(self.lauf)              # Zeit um (1970): auch ohne Zeitgeber aus
+        self.assertFalse(zusatz.exists() or (self.t / 'stand/stand.json').exists())
+        self.assertFalse(pr.aus(self.lauf))
+
+    def test_ohne_zeitgeber_nicht_an(self):
+        with self.assertRaises(RuntimeError):
+            pr.an('1d', lambda *b: 1 if b[0] == 'systemd-run' else 0)
+        self.assertEqual(pr.bis(), 0)
+        self.assertFalse((self.t / 'run/system/praxisherz-.service.d/90-ausfuehrlich.conf').exists())
+
+
+class Datenbanken(Grund):
+    def setUp(self):
+        super().setUp()
+        self.setze(db, DATA=self.t)
+        self.d = self.t / 'kasse'
+        self.d.mkdir()
+        self.f = self.d / 'kasse.sqlite'
+
+    def anlegen(self, pfad, wal=True):
+        con = sqlite3.connect(pfad)
+        if wal:
+            con.execute('PRAGMA journal_mode=WAL')
+        con.execute('CREATE TABLE t (x)')
+        con.execute("INSERT INTO t VALUES ('a')")
+        con.commit()
+        con.close()
+
+    def test_halten_und_austausch(self):
+        self.anlegen(self.f)
+        self.anlegen(self.d / 'ohne.sqlite', wal=False)
+        (self.d / 'verweis.sqlite').symlink_to(self.f)
+        (self.d / 'keine.sqlite').write_text('kein SQLite')
+        self.assertFalse(Path(str(self.f) + '-wal').exists())
+        h = db.Halter()
+        self.addCleanup(lambda: [c.close() for c, _ in h.offen.values()])
+        self.assertEqual((h.suchen(), h.suchen()), (1, 0))
+        self.assertEqual(list(h.offen), [str(self.f)])
+        con = sqlite3.connect(self.f)
+        con.execute("INSERT INTO t VALUES ('b')")
+        con.commit()
+        con.close()
+        self.assertTrue(Path(str(self.f) + '-wal').exists(), 'Schreibprotokoll bleibt nach dem Schließen')
+        self.assertFalse(h.ausgetauscht())
+        os.rename(self.f, self.d / 'alt')
+        self.assertTrue(h.ausgetauscht())
+
+    def test_austausch_beendet(self):
+        ende = []
+        with mock.patch.object(db.Halter, 'ausgetauscht', return_value=True):
+            db.halten(beenden=ende.append)
+        self.assertEqual(ende, [0])
+
+    def test_verkleinern(self):
+        self.anlegen(self.f)
+        con = sqlite3.connect(self.f)
+        con.execute('CREATE TABLE gross (b)')
+        con.executemany('INSERT INTO gross VALUES (?)', [(os.urandom(100_000),) for _ in range(30)])
+        con.commit()
+        con.execute('DELETE FROM gross')
+        con.commit()
+        con.close()
+        st = self.d.stat()
+        self.assertEqual(db.verkleinern(self.f, st), 0, 'lohnt sich nicht')
+        with mock.patch.object(db, 'MB', 1024):
+            self.assertEqual([p for p, _ in db.alle()], [self.f])
+            self.assertGreater(db.verkleinern(self.f, st), 2_000_000)
+        con = sqlite3.connect(self.f)
+        self.assertEqual(con.execute('SELECT x FROM t').fetchall(), [('a',)])
+        con.close()
+
+    def test_rechte_des_besitzers(self):
+        if os.geteuid() != 0:
+            self.skipTest('nur als root')
+        with db.als(65534, 65534):
+            self.assertEqual((os.geteuid(), os.getegid()), (65534, 65534))
+        self.assertEqual((os.geteuid(), os.getegid()), (0, 0))
+
+
+class Programm(unittest.TestCase):
+    def test_einheiten(self):
+        v = ROOT / 'installer/vorlagen'
+        sh = (ROOT / 'installer/install.sh').read_text(encoding='utf-8')
+        for n in ('datenbanken.service', 'wartung.path', 'wartung.service', 'wartung-anwenden.service', 'wartung.timer'):
+            self.assertTrue((v / f'praxisherz-{n}').is_file())
+            self.assertIn(f'"$vorlagen/praxisherz-{n}"', sh)
+        for n in ('datenbanken.service', 'wartung.path', 'wartung.timer'):
+            self.assertRegex(sh, rf'systemctl enable --now [^\n]*praxisherz-{re.escape(n)}')
+        for b in ('praxisherz-wartung', 'praxisherz-datenbanken'):
+            self.assertTrue((ROOT / 'core/bin' / b).stat().st_mode & stat.S_IXUSR)
+        fluechtig = (v / 'tmpfiles-praxisherz.conf').read_text()
+        fpm = (v / 'php-fpm-core.conf').read_text()
+        self.assertIn('d /run/praxisherz/core/fluechtig 0700 ph-core ph-core -', fluechtig)
+        for p in ('/run/praxisherz/core/fluechtig/', '/run/praxisherz/protokoll/', '/var/lib/praxisherz/wartung/', '/etc/systemd/system/praxisherz-wartung.path'):
+            self.assertIn(f':{p}:', fpm)
+
+    def test_auftrag(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d)
+            (t / 'wartung.json').write_text(json.dumps({'art': 'loeschen', 'punkte': ['/etc']}))
+            env = {**os.environ, 'PRAXISHERZ_WARTUNG_ANFRAGE': str(t / 'wartung.json'), 'PRAXISHERZ_WARTUNG_STATE': str(t / 's')}
+            r = subprocess.run([sys.executable, ROOT / 'core/bin/praxisherz-wartung', 'anwenden'], env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)
+            self.assertFalse((t / 'wartung.json').exists(), 'sonst startete der Pfad-Dienst endlos')
+
+
+if __name__ == '__main__':
+    importlib.invalidate_caches()
+    unittest.main()

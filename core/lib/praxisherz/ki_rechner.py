@@ -196,8 +196,14 @@ class Steuerung:
 
     def _schreiben(self, stand: dict) -> None:
         ziel = self.ordner / 'rechner.json'
+        text = json.dumps(stand, ensure_ascii=False)
+        try:
+            if ziel.read_text(encoding='utf-8') == text:
+                return                    # nichts Neues: alle 30 Sekunden nichts auf die Platte
+        except (OSError, ValueError):
+            pass
         neu = ziel.with_name('.rechner.json.neu')
-        neu.write_text(json.dumps(stand, ensure_ascii=False), encoding='utf-8')
+        neu.write_text(text, encoding='utf-8')
         os.chmod(neu, 0o644)
         os.replace(neu, ziel)
 

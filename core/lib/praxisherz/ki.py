@@ -41,7 +41,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import grenzen as grenzen_mod
-from . import dateien, ki_rechner, ki_zeiten
+from . import dateien, ki_rechner, ki_zeiten, protokoll
 
 E = os.environ.get
 CONFIG = Path(E('PRAXISHERZ_KI_KONFIG', '/etc/praxisherz/verbindungen/ki.json'))
@@ -122,6 +122,12 @@ class Weg(Fehler):
 
 def log(text: str) -> None:
     print(f'ki: {text}', flush=True)
+
+
+def einzelheit(text: str) -> None:
+    """Nur mit ausführlichem Protokoll (protokoll.py): Der Dienst läuft dauernd, sieht deshalb selbst nach."""
+    if protokoll.bis():
+        log(text)
 
 
 # ---- Anbieter prüfen und speichern (als root über verbindungen.py) -----------------------------------------------
@@ -1146,7 +1152,7 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
         if grund == 'aus':
             SCHLANGE.zurueck(mid, name)
         if grund == 'aus' or not SCHLANGE.gescheitert(mid, name, ende, (aid, job['art']), zaehlt):
-            log(f'{mid}: {job["art"]} über {aid} wartet weiter ({grund}).')
+            einzelheit(f'{mid}: {job["art"]} über {aid} wartet weiter ({grund}).')
             return
         meldung = str(e)
     except Fehler as e:                    # der Anbieter hat geantwortet und lehnt ab: Warten hilft nicht
@@ -1168,7 +1174,7 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
             stand_merken(aid, True)
         WECKER.melden(aid, True)
     _fertig(ordner, name, 'fertig' if fertig else 'fehler', text=text, meldung=meldung, dauer=dauer)
-    log(f'{mid}: {job["art"]} über {aid} {"fertig" if fertig else "fehlgeschlagen"} ({dauer:.1f} s).')
+    (einzelheit if fertig else log)(f'{mid}: {job["art"]} über {aid} {"fertig" if fertig else "fehlgeschlagen"} ({dauer:.1f} s).')
 
 
 def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None, grenze: int = 0, zeiten: dict | None = None, now: float | None = None,
@@ -1280,7 +1286,7 @@ def _bearbeiten(anbieter: dict, mid: str, ordner: Path, name: str, alter: float,
     if an is e:
         SCHLANGE.eingesprungen(a['id'], e['id'], time.time())
     _fertig(ordner, name, 'fertig', text=text, dauer=dauer)
-    log(f'{mid}: {job["art"]} über {an["id"]} fertig ({dauer:.1f} s).')
+    einzelheit(f'{mid}: {job["art"]} über {an["id"]} fertig ({dauer:.1f} s).')
 
 
 def _knapp(a: dict, e: dict | None, now: float) -> bool:
@@ -1467,6 +1473,19 @@ def _grund(a: dict, module: set, zeiten: dict | None, voll: bool, an: bool, now:
     return {'grund': grund, 'ab': 0}
 
 
+STAND_ALTER = 240                 # Sekunden: Unverändertes höchstens so selten neu schreiben (Module und Basis glauben einem Stand 600 s lang)
+GEMERKT: dict = {}                # Datei → (Inhalt ohne Zeit, wann geschrieben)
+
+
+def _unveraendert(ziel: Path, inhalt: dict, now: float) -> bool:
+    """Steht genau das schon dort und ist noch frisch? Sonst merken, dass es jetzt geschrieben wird."""
+    alt = GEMERKT.get(ziel)
+    if alt and alt[0] == inhalt and 0 <= now - alt[1] < STAND_ALTER and ziel.is_file():
+        return True
+    GEMERKT[ziel] = (json.loads(json.dumps(inhalt)), now)
+    return False
+
+
 def schlange_schritt(v: Verteiler, cfg: dict, now: float) -> tuple[dict, dict]:
     """Stand der Schlange schreiben, ohne Inhalte: STATE/schlange.json für die Basis ({Anbieter: {n, seit, grund, ab}}) und je Modul
     schlange.stand in dessen Ausgang ({Anbieter: {grund, ab, seit, ersatz}}; das Modul sagt damit, wann die KI weitermacht; seit = Beginn eines
@@ -1504,7 +1523,9 @@ def schlange_schritt(v: Verteiler, cfg: dict, now: float) -> tuple[dict, dict]:
         x.update(_grund(anbieter[aid], module[aid], zeiten, voll, an[aid], now))
     arbeitet = {aid: x for aid, x in dict(SCHLANGE.ersatz).items() if aid in anbieter and (e := ersatz(anbieter, anbieter[aid])) and e['id'] == x['id']
                 and an[e['id']] and e['id'] not in SCHLANGE.ausfall}      # ist er selbst ausgefallen, arbeitet er nicht
-    _schreiben(STATE / 'schlange.json', {'zeit': int(now), 'anbieter': stand, 'ersatz': arbeitet, 'ausfall': SCHLANGE.merken()}, 0o644)
+    gesamt = {'anbieter': stand, 'ersatz': arbeitet, 'ausfall': SCHLANGE.merken()}
+    if not _unveraendert(STATE / 'schlange.json', gesamt, now):
+        _schreiben(STATE / 'schlange.json', {'zeit': int(now), **gesamt}, 0o644)
 
     def springt_ein(a: dict) -> str:
         e = ersatz(anbieter, a)
@@ -1520,9 +1541,12 @@ def schlange_schritt(v: Verteiler, cfg: dict, now: float) -> tuple[dict, dict]:
             continue
         # Auch ohne wartende Aufträge: Ein Knopf im Browser soll gleich sagen können, dass der Rechner aus ist, statt darauf zu warten.
         d = {aid: {**_grund(a, {str(mid)}, zeiten, voll, an[aid], now), **mehr[aid]} for aid, a in anbieter.items()}
+        if _unveraendert(ordner / 'schlange.stand', d, now):
+            continue
         try:
             dateien.schreiben(ordner, 'schlange.stand', json.dumps({'zeit': int(now), 'anbieter': d}).encode('utf-8'), 0o644)
         except OSError as e:
+            GEMERKT.pop(ordner / 'schlange.stand', None)
             log(f'{mid}: Stand der Schlange nicht geschrieben ({e.strerror or e}).')
     return alle, wach
 

@@ -8,16 +8,28 @@ declare(strict_types=1);
 //   sudo praxisherz-admin entsperren                Anmeldesperren nach Fehlversuchen aufheben
 //   sudo praxisherz-admin benutzer                  Konten auflisten
 //   sudo praxisherz-admin uhrzeit ["JJJJ-MM-TT HH:MM"]  Uhr mit dem Zeitserver abgleichen bzw. von Hand stellen (Code der App passt nicht)
+//   sudo praxisherz-admin protokoll [an 1h | an 1d | aus]  ausführliches Protokoll für kurze Zeit ein- oder ausschalten
+//   sudo praxisherz-admin speicherplatz [aufraeumen]    zeigen, was Platz braucht; Entbehrliches löschen
 require dirname(__DIR__) . '/php/bootstrap.php';
 
 use Praxisherz\Core\{AuditLog, Config, Database, Modules, Problem, Secrets, Throttle, Users};
 
-const USAGE = "Aufruf: sudo praxisherz-admin einrichtungslink | zuruecksetzen NAME | entsperren | benutzer | uhrzeit [\"JJJJ-MM-TT HH:MM\"]\n";
+const USAGE = "Aufruf: sudo praxisherz-admin einrichtungslink | zuruecksetzen NAME | entsperren | benutzer | uhrzeit [\"JJJJ-MM-TT HH:MM\"] | protokoll [an 1h | an 1d | aus] | speicherplatz [aufraeumen]\n";
 
 function fail(string $message, int $code = 1): never { fwrite(STDERR, $message . "\n"); exit($code); }
 
 if (PHP_SAPI !== 'cli') fail('Nur an der Konsole.');
 $args = array_slice($argv, 1);
+// Protokoll und Speicherplatz: als root über das Programm der Wartung (Einrichtung → Server → Zustand)
+$wartung = match (implode(' ', $args)) {
+    'protokoll' => ['protokoll', 'stand'], 'protokoll aus' => ['protokoll', 'aus'], 'protokoll an 1h' => ['protokoll', 'an', '1h'], 'protokoll an 1d' => ['protokoll', 'an', '1d'],
+    'speicherplatz' => ['ansehen'], 'speicherplatz aufraeumen' => ['aufraeumen'], default => null,
+};
+if ($wartung) {
+    if (getenv('PRAXISHERZ_ADMIN_TEST') !== '1' && posix_geteuid() !== 0) fail('Bitte mit sudo ausführen.');
+    $p = proc_open([getenv('PRAXISHERZ_WARTUNG_PROGRAMM') ?: dirname(__DIR__) . '/bin/praxisherz-wartung', ...$wartung], [1 => STDOUT, 2 => STDERR], $pipes);
+    exit(is_resource($p) && proc_close($p) === 0 ? 0 : 1);
+}
 if (!$args || !in_array($args[0], ['einrichtungslink', 'zuruecksetzen', 'entsperren', 'benutzer', 'uhrzeit'], true) || ($args[0] === 'zuruecksetzen' && count($args) !== 2)
     || (!in_array($args[0], ['zuruecksetzen', 'uhrzeit'], true) && count($args) !== 1) || count($args) > 2) {
     fwrite(STDERR, USAGE);

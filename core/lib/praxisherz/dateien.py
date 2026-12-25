@@ -7,6 +7,7 @@ und O_NOFOLLOW: Verweise werden als Verweise übernommen, nie verfolgt.
 from __future__ import annotations
 
 import errno
+import json
 import os
 import re
 import secrets
@@ -210,6 +211,17 @@ def text(n: int) -> str:
 
 
 # ---- Einzelne Dateien in Ordnern, die einem anderen Benutzer gehören -------------------------------------------------
+def unveraendert(pfad: Path, neu: dict, alter: int = 3600) -> bool:
+    """Steht in dieser Statusdatei schon dasselbe (bis auf „zeit“, und die ist höchstens eine Stunde alt)? Dann muss nichts auf die Platte."""
+    try:
+        alt = json.loads(pfad.read_text(encoding='utf-8'))
+        her = int(neu['zeit']) - int(alt['zeit'])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    ohne = {k: v for k, v in alt.items() if k != 'zeit'}
+    return 0 <= her < alter and ohne == json.loads(json.dumps({k: v for k, v in neu.items() if k != 'zeit'}))
+
+
 def lesen(pfad: Path, grenze: int) -> bytes:
     """Inhalt einer normalen Datei, höchstens grenze + 1 Bytes. Verweise, Pipes und Geräte lehnt es ab (OSError), ohne je zu warten."""
     fd = os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)

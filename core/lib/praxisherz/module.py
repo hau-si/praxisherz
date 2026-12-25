@@ -60,17 +60,18 @@ VERTEILEN = E('PRAXISHERZ_VERTEILEN', str(Path(__file__).resolve().parents[2] / 
 OWNER = E('PRAXISHERZ_MODULE_OWNER', '')          # nur Tests: Eigentümer statt ph-<id> (ohne root)
 HEALTH_SECONDS = int(E('PRAXISHERZ_MODULE_HEALTH_SECONDS', '60'))
 SYSTEMD_RUN = Path(E('PRAXISHERZ_SYSTEMD_RUN', '/run/systemd/system'))
-KEEP_RELEASES = 3
-KEEP_SNAPSHOTS = 3
+KEEP_RELEASES = 2                                 # die laufende und die vorige Version
+KEEP_SNAPSHOTS = 1                                # Rückweg nach dem letzten Update
 SNAPSHOT_TAGE = 14                                # ältere Schnappschüsse der Module entfernen; der neueste bleibt immer
 # Große Teile der Datenordner, die sich neu laden oder erzeugen lassen: nicht im Schnappschuss vor einem Update, der Rückweg übernimmt sie
 # aus dem laufenden Datenordner. Bewusst eine eigene Liste (backup.exclude der Module nennt auch Aufnahmen und Dateien der Programmversion).
 NEU_LADBAR = {
-    'telefon': ('firmware', 'piper', 'kokoro', 'whisper', 'kienzlefon/modelle', 'kienzlefon/piper-voices', 'kienzlefon/kokoro', 'stimmproben'),
+    'telefon': ('firmware', 'piper', 'kokoro', 'whisper', 'kienzlefon/modelle', 'kienzlefon/piper-voices', 'kienzlefon/kokoro', 'stimmproben', '.cache'),
     'dokumente': ('vorschau', 'arbeit'),
 }
 # Dateien, die nach dem Anlegen nie mehr geändert werden: im Schnappschuss nur verlinkt (kein zusätzlicher Platz).
-UNVERAENDERLICH = {'sono': re.compile(r'studien/\d+/\d{1,6}(?:-\d{1,4})?\.(?:jpg|mp4)')}
+UNVERAENDERLICH = {'sono': re.compile(r'studien/\d+/\d{1,6}(?:-\d{1,4})?\.(?:jpg|mp4)'),
+                   **dict.fromkeys(('personal', 'tasks'), re.compile(r'dokumente/[0-9a-f]{64}\.pdf'))}    # Name = Prüfsumme des Inhalts
 # beispiel: nur für Tests, nie installierbar.
 EXCLUDED = frozenset({'beispiel'})
 ID = re.compile(r'^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$')
@@ -487,10 +488,10 @@ def fpm_conf(m: dict) -> str:
                 *(['/var/lib/praxisherz/patienten/', '/var/spool/praxisherz/patienten/'] if braucht_patienten(m) else [])]
     return '\n'.join([
         f'; Praxisherz, Modul {mid}: eigene php-fpm-Instanz als ph-{mid}. Von der Modulverwaltung geschrieben; Änderungen gehen verloren.',
-        '[global]', 'error_log = syslog', f'syslog.ident = praxisherz-{mid}-php', 'log_level = notice', 'daemonize = no', '',
+        '[global]', 'error_log = syslog', f'syslog.ident = praxisherz-{mid}-php', 'log_level = warning', 'daemonize = no', '',
         f'[{mid}]', f'listen = /run/praxisherz/{mid}/web.sock',
         f'; Der Ordner /run/praxisherz/{mid} (0750, ph-{mid}:www-data) lässt nur das Modul und nginx hinein.', 'listen.mode = 0666',
-        'pm = ondemand', 'pm.max_children = 8', 'pm.process_idle_timeout = 60s', 'pm.max_requests = 500',
+        'pm = ondemand', 'pm.max_children = 8', 'pm.process_idle_timeout = 60s', 'pm.max_requests = 5000',
         # Auffangnetz: max_execution_time zählt Wartezeit auf Programme und Netz nicht; hängende Anfragen belegten sonst auf Dauer die acht Plätze.
         'request_terminate_timeout = 300s', 'clear_env = yes',
         'catch_workers_output = yes', 'decorate_workers_output = no', f'env[PRAXISHERZ_MODUL] = {mid}', 'env[PATH] = /usr/bin:/bin',
@@ -789,7 +790,7 @@ def snapshot(mid: str, version: str, anhalten=None) -> Path | None:
     target = STATE / 'schnappschuesse' / mid / f'{version}-{time.time_ns()}'
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(target.parent, 0o700)
-    schnappschuesse_aufraeumen(mid, KEEP_SNAPSHOTS - 1)        # erst Platz schaffen, dann prüfen und kopieren
+    schnappschuesse_aufraeumen(mid)                            # erst Platz schaffen, dann prüfen und kopieren; der letzte bleibt, bis der neue fertig ist
     zu_wenig = dateien.platz_fehlt(target.parent, dateien.groesse(data, ohne, hart))
     if zu_wenig:
         raise Fehler(zu_wenig + ' Das Modul läuft unverändert weiter.')
@@ -801,6 +802,7 @@ def snapshot(mid: str, version: str, anhalten=None) -> Path | None:
     except BaseException:
         shutil.rmtree(target, ignore_errors=True)   # halber Schnappschuss (z. B. Datenträger voll): nie als Rückweg, Platz freigeben
         raise
+    schnappschuesse_aufraeumen(mid)
     return target
 
 

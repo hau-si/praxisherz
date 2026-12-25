@@ -2442,3 +2442,7 @@ button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(
 .uw-frueher { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--grau-5); } .uw-frueher p.muted { margin: 4px 0 0; font-size: 13px; }
 .uw-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; } .uw-knoepfe form { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; } .uw-knoepfe :is(button, .button, select) { margin: 0; width: auto; }
 @media (max-width: 760px) { .uw-knoepfe > *, .uw-knoepfe form > *, .uw-koppeln form { flex: 1 1 100%; } .uw-knoepfe :is(button, .button, select), .uw-koppeln button { width: 100%; min-height: 46px; justify-content: center; } }
+
+/* Speicherplatz (Einrichtung → Server → Zustand, core/php/Wartung.php) */
+.platz-liste { width: 100%; max-width: 760px; } .platz-liste td { vertical-align: top; } .platz-liste td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.platz-liste label { margin: 0; } .platz-text { display: block; } #platz form button.small { width: auto; margin: 0 0 0 8px; }

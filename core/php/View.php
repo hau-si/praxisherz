@@ -112,6 +112,7 @@ final class View {
         ['Notfallruf an alle PCs (Probealarm, Räume, Protokoll)', '/hilfe/arbeitsplatz?ansicht=notruf', 'Arbeitsplätze', 'notfall notruf alarm hilfe rufen hilferuf probealarm leise still bedrohung überfall panikknopf 112 110 raum räume'],
         ['Servername', '/verwaltung/server', 'Server', 'name adresse dns router'],
         ['Server-Zustand (Prozessor, Speicher, Festplatte)', '/verwaltung/server?bereich=zustand', 'Server', 'auslastung platte ram'],
+        ['Speicherplatz und Aufräumen', '/verwaltung/server?bereich=zustand#platz', 'Server', 'speicherplatz aufräumen platz platte voll festplatte ssd vm wächst größer trim cache alte versionen löschen verschleiß'],
         ['Neu starten (Dienste, Server)', '/verwaltung/server?bereich=neustart', 'Server', 'neustart reboot'],
         ['Uhrzeit des Servers stellen', '/verwaltung/server?bereich=zustand#server-uhr', 'Server', 'uhr zeit zeitserver ntp authenticator code falsch'],
         ['Zwei-Faktor für Admins verlangen', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'authenticator otp pflicht zwei faktor 2fa'],
@@ -160,6 +161,7 @@ final class View {
         ['Einrichtungsassistent', '/verwaltung/assistent', 'Einrichtung', 'assistent erste schritte einrichten wizard anfang'],
         ['Hilfe mit Claude', '/verwaltung/sicherheit?bereich=diagnose#claude', 'Sicherheit', 'hilfe support chat ki claude frage anleitung'],
         ['Diagnose-Paket', '/verwaltung/sicherheit?bereich=diagnose', 'Sicherheit', 'diagnose fehler hilfe support stoerung protokoll'],
+        ['Ausführliches Protokoll (Fehlersuche)', '/verwaltung/sicherheit?bereich=diagnose#ausfuehrlich', 'Sicherheit', 'protokoll journal journald log debug debugmodus ausführlich fehlersuche systemprotokoll'],
         ['Passwortregeln', '/verwaltung/sicherheit?bereich=passwoerter', 'Sicherheit', 'passwort mindestlänge stärke'],
         ['Protokoll (Anmeldungen und Änderungen)', '/verwaltung/sicherheit?bereich=protokoll', 'Sicherheit', 'audit log'],
     ];

@@ -1,0 +1,39 @@
+# Praxisherz: je Datenbank eine Verbindung offen halten. Sonst schreibt SQLite nach jeder kurzen Anfrage das ganze Schreibprotokoll um (core/lib/praxisherz/datenbanken.py).
+# Ohne diesen Dienst läuft alles genauso, es wird nur mehr auf die Platte geschrieben.
+[Unit]
+Description=Praxisherz Datenbanken offen halten
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-datenbanken halten
+Restart=always
+RestartSec=5
+# Hart beenden: Ein ordentliches Schließen könnte das Schreibprotokoll einer eben zurückgespielten Datenbank löschen.
+KillSignal=SIGKILL
+SuccessExitStatus=SIGKILL
+UMask=0077
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+ReadWritePaths=/var/lib/praxisherz
+
+[Install]
+WantedBy=multi-user.target

@@ -4,7 +4,6 @@ Description=Praxisherz Netzwerkspeicher alle 5 Minuten (Wiederholung fehlgeschla
 [Timer]
 OnBootSec=2min
 OnCalendar=*:0/5
-Persistent=true
 
 [Install]
 WantedBy=timers.target

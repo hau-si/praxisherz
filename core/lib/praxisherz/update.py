@@ -48,8 +48,8 @@ STOP = E('PRAXISHERZ_UPDATE_STOP', 'systemctl stop praxisherz-core-php.service')
 START = E('PRAXISHERZ_UPDATE_START', 'systemctl restart praxisherz-core-php.service nginx.service')
 HEALTH = E('PRAXISHERZ_UPDATE_HEALTH', '')            # leer = /_health über den ersten Servernamen
 HEALTH_SECONDS = int(E('PRAXISHERZ_UPDATE_HEALTH_SECONDS', '60'))
-KEEP_RELEASES = 3
-KEEP_SNAPSHOTS = 5
+KEEP_RELEASES = 2                                 # die laufende und die vorige Version
+KEEP_SNAPSHOTS = 2                                # zwei Rückwege; der ältere, falls ein Update nur neu eingespielt wurde
 MAX_LIST = 2 * 1024 * 1024
 
 
@@ -492,6 +492,13 @@ def pre_backup() -> None:
     cmd = E('PRAXISHERZ_UPDATE_SICHERUNG', '/opt/praxisherz/core/current/bin/praxisherz-sicherung')
     if not cmd or not Path(cmd).is_file() or not Path(E('PRAXISHERZ_SICHERUNG_ETC', '/etc/praxisherz/sicherung'), 'einstellungen.json').is_file():
         return
+    try:
+        letzte = json.loads(Path(E('PRAXISHERZ_SICHERUNG_STATE', '/var/lib/praxisherz/sicherung'), 'status.json').read_text(encoding='utf-8'))['letzte_sicherung']
+        if letzte['ok'] is True and 0 <= time.time() - int(letzte['zeit']) < 6 * 3600:
+            log('Sicherung vor dem Update: Die letzte ist höchstens 6 Stunden alt und genügt.')
+            return
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
     try:
         r = subprocess.run([cmd, 'jetzt'], capture_output=True, text=True, timeout=6 * 3600)
         log('Sicherung vor dem Update: ' + ('erfolgreich.' if r.returncode == 0 else 'fehlgeschlagen – ' + (r.stderr.strip() or r.stdout.strip())[-200:]))

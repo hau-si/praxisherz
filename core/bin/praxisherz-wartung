@@ -1,0 +1,101 @@
+#!/usr/bin/python3 -IB
+"""Systemprotokoll und Speicherplatz (nur root; Einrichtung → Server → Zustand und Einrichtung → Sicherheit → Diagnose).
+
+  praxisherz-wartung anwenden              Auftrag des Webinterfaces (anfragen/wartung.json) ausführen
+  praxisherz-wartung einrichten            Protokoll begrenzen (vom Installer)
+  praxisherz-wartung taeglich              Stand auffrischen, einmal in der Woche aufräumen (praxisherz-wartung.timer)
+  praxisherz-wartung ansehen               zeigen, was wie viel Platz braucht und was weg kann; löscht nichts
+  praxisherz-wartung aufraeumen [PUNKT …]  Entbehrliches löschen (ohne Punkt: alles aus der Liste)
+  praxisherz-wartung protokoll [an 1h|an 1d|aus|stand]   ausführliches Protokoll
+"""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from praxisherz import aufraeumen, dateien, protokoll  # noqa: E402
+
+REQUEST = Path(os.environ.get('PRAXISHERZ_WARTUNG_ANFRAGE', '/var/lib/praxisherz/core/anfragen/wartung.json'))
+
+
+def anwenden() -> int:
+    try:
+        d = json.loads(dateien.lesen(REQUEST, 4096))
+        art, punkte, dauer = d.get('art'), d.get('punkte'), d.get('dauer')
+    except (OSError, ValueError, AttributeError):
+        art = punkte = dauer = None
+    REQUEST.unlink(missing_ok=True)      # zuerst löschen: sonst startet der Pfad-Dienst endlos neu
+    if art == 'ansehen':
+        aufraeumen.ansehen()
+    elif art == 'aufraeumen' and isinstance(punkte, list):
+        try:
+            aufraeumen.aufraeumen([p for p in punkte if isinstance(p, str)])
+        except aufraeumen.Fehler as e:
+            aufraeumen._merken(fehler=str(e), laeuft=0)
+    elif art == 'protokoll' and dauer in protokoll.DAUER:
+        protokoll.an(dauer)
+    elif art == 'protokoll' and dauer == 'aus':
+        protokoll.aus()
+    else:
+        print('Unbekannte Anfrage.', file=sys.stderr)
+        return 1
+    return 0
+
+
+def zeigen(d: dict) -> None:
+    print('Belegt:')
+    for b in d['belegung']:
+        print(f'  {dateien.text(b["bytes"]):>10}  {b["teil"]}')
+    print('Kann weg:')
+    for p in d['punkte']:
+        print(f'  {dateien.text(p["bytes"]) if p["bytes"] else "nichts":>10}  {p["id"]}')
+    for u in d['unbekannt']:
+        print(f'Unbekannt, wird nie gelöscht: {u["pfad"]} ({dateien.text(u["bytes"])})')
+    print('TRIM: ' + ('ja' if d['trim'] else 'nein – freier Platz lässt sich nicht an den Datenträger des Hosts zurückgeben'))
+
+
+def main(a: list[str]) -> int:
+    if a == ['anwenden']:
+        return anwenden()
+    if os.geteuid() != 0 and os.environ.get('PRAXISHERZ_WARTUNG_TEST') != '1':
+        print('Bitte mit sudo ausführen.', file=sys.stderr)
+        return 1
+    if a == ['einrichten']:
+        print('\n'.join(protokoll.einrichten()) or 'Protokoll: nichts zu ändern.')
+        return 0
+    if a == ['taeglich']:
+        aufraeumen.taeglich()
+        return 0
+    if a == ['ansehen']:
+        zeigen(aufraeumen.ansehen())
+        return 0
+    if a[:1] == ['aufraeumen'] and set(a[1:]) <= set(aufraeumen.PUNKTE):
+        try:
+            aufraeumen.aufraeumen(a[1:] or list(aufraeumen.PUNKTE))
+        except aufraeumen.Fehler as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
+    if a[:2] == ['protokoll', 'an'] and len(a) == 3 and a[2] in protokoll.DAUER:
+        try:
+            print(time.strftime('Ausführliches Protokoll an bis %d.%m.%Y %H:%M. Ansehen: journalctl -f -u "praxisherz-*"', time.localtime(protokoll.an(a[2]))))
+        except RuntimeError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
+    if a == ['protokoll', 'aus']:
+        protokoll.aus()
+        print('Ausführliches Protokoll aus.')
+        return 0
+    if a in (['protokoll'], ['protokoll', 'stand']):
+        bis = protokoll.bis()
+        print(time.strftime('an bis %d.%m.%Y %H:%M', time.localtime(bis)) if bis else 'aus')
+        return 0
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

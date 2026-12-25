@@ -170,7 +170,7 @@ install -d -m 0755 -o ph-nachrichten -g ph-nachrichten /var/lib/praxisherz/nachr
 install -d -m 0755 -o root -g root /var/spool/praxisherz/ki
 install -d -m 0755 -o ph-ki -g ph-ki /var/lib/praxisherz/ki
 install -d -m 0700 -o root -g root /etc/praxisherz/sicherung /var/cache/praxisherz-sicherung
-install -d -m 0755 -o root -g root /var/lib/praxisherz/sicherung /var/lib/praxisherz/ueberblick /var/lib/praxisherz/servername /var/lib/praxisherz/module /etc/praxisherz/module
+install -d -m 0755 -o root -g root /var/lib/praxisherz/sicherung /var/lib/praxisherz/ueberblick /var/lib/praxisherz/servername /var/lib/praxisherz/module /var/lib/praxisherz/wartung /etc/praxisherz/module
 install -d -m 0700 -o ph-ablage -g ph-ablage /var/lib/praxisherz/ablage/.ssh
 install -d -m 2750 -o ph-core -g ph-patienten /var/lib/praxisherz/patienten
 install -d -m 3770 -o ph-core -g ph-patienten /var/spool/praxisherz/patienten
@@ -189,6 +189,15 @@ cp -r -- "$src/." "$tmp/"
 if [ ! -f "$tmp/client-dist/SHA256SUMS" ] && [ -f "$here/scripts/starter-bauen" ] && [ -d "$here/core/client/starter" ]; then
   schritt='Agent-Programme'; echo '== Agent-Programme bauen'
   if ! command -v go >/dev/null; then wait_apt; DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends golang-go || true; fi
+  # Bauen schreibt mehrere hundert MB: Sind Quelltext und Go unverändert, genügen die Programme der vorigen Version.
+  agentquelle=$( { cd "$here" && find core/client/starter scripts/starter-bauen -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum; go version 2>/dev/null || true; } | sha256sum | cut -d' ' -f1)
+  for d in /opt/praxisherz/core/releases/*/client-dist; do
+    if [ -f "$d/SHA256SUMS" ] && [ "$(cat -- "$d.quelle" 2>/dev/null)" = "$agentquelle" ] && ( cd "$d" && sha256sum --quiet -c SHA256SUMS >/dev/null 2>&1 ); then
+      cp -r -- "$d" "$tmp/client-dist"; echo 'Unverändert, übernommen.'; break
+    fi
+  done
+fi
+if [ -n "${agentquelle:-}" ] && [ ! -f "$tmp/client-dist/SHA256SUMS" ]; then
   gocache=$(mktemp -d)
   if ! { command -v go >/dev/null && STARTER_ZIEL="$tmp/client-dist" GOCACHE="$gocache" GOPATH="$gocache/pfad" GOTOOLCHAIN=local \
          bash "$here/scripts/starter-bauen"; }; then
@@ -200,7 +209,9 @@ if [ ! -f "$tmp/client-dist/SHA256SUMS" ] && [ -f "$here/scripts/starter-bauen" 
     else echo 'Hinweis: Agent-Programme fehlen (Bauen nicht möglich). Einrichtung → Arbeitsplätze bietet dann nur Skripte an; Update über Einrichtung → Updates bringt sie mit.'; fi
   fi
   rm -rf -- "$gocache"
+  if [ -z "${vorher+x}" ] && [ -f "$tmp/client-dist/SHA256SUMS" ]; then agentneu=1; fi
 fi
+if [ -n "${agentquelle:-}" ] && { [ -n "${agentneu:-}" ] || [ -z "${gocache:-}" ]; }; then printf '%s\n' "$agentquelle" > "$tmp/client-dist.quelle"; fi
 # Installer mit ablegen: Damit kann der Updater später auf genau diese Version zurückspringen.
 rm -rf -- "$tmp/installer"; mkdir "$tmp/installer"; cp -r -- "$here/installer/." "$tmp/installer/"
 # Mitgelieferte Module (ohne Beispielmodul): installierbar über Einrichtung → Module.
@@ -218,7 +229,7 @@ chown -R root:root "$tmp"; chmod -R u=rwX,go=rX "$tmp"
 rm -rf -- "$release.alt"; [ -e "$release" ] && mv -- "$release" "$release.alt"
 mv -- "$tmp" "$release"; rm -rf -- "$release.alt"
 ln -sfn "releases/$version" /opt/praxisherz/core/.current.neu && mv -Tf /opt/praxisherz/core/.current.neu /opt/praxisherz/core/current
-for tool in praxisherz-admin praxisherz-zertifikat praxisherz-web praxisherz-modul-pruefen praxisherz-update praxisherz-verbindungen praxisherz-sicherung praxisherz-ueberblick praxisherz-drucker praxisherz-servername praxisherz-module praxisherz-neustart; do ln -sfn "/opt/praxisherz/core/current/bin/$tool" "/usr/local/sbin/$tool"; done
+for tool in praxisherz-admin praxisherz-zertifikat praxisherz-web praxisherz-modul-pruefen praxisherz-update praxisherz-verbindungen praxisherz-sicherung praxisherz-ueberblick praxisherz-drucker praxisherz-servername praxisherz-module praxisherz-neustart praxisherz-wartung; do ln -sfn "/opt/praxisherz/core/current/bin/$tool" "/usr/local/sbin/$tool"; done
 # Schlüssel des Servers für den Schlüsselspeicher (Zugangsdaten für T2med): Die abgeschotteten Dienste dürfen ihn nur lesen. Gibt es ihn schon, bleibt er.
 systemd-creds setup >/dev/null 2>&1 || true
 
@@ -309,6 +320,8 @@ if ! grep -rqs 'APT::Periodic::Unattended-Upgrade' /etc/apt/apt.conf.d/; then
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
 fi
 printf '// Praxisherz: Neustarts plant die Praxis selbst.\nUnattended-Upgrade::Automatic-Reboot "false";\n' > /etc/apt/apt.conf.d/52praxisherz-unattended
+# Geladene Paketdateien einmal in der Woche löschen (sie sind schon installiert); eigene Werte des Servers gelten weiter.
+if ! grep -rqs --exclude=53praxisherz-platz 'APT::Periodic::CleanInterval' /etc/apt/apt.conf.d/; then printf 'APT::Periodic::CleanInterval "7";\n' > /etc/apt/apt.conf.d/53praxisherz-platz; fi
 # Nach Sicherheitsupdates startet Ubuntu Dienste neu (needrestart). Vorgänge von Praxisherz, die gerade laufen (Update, Module, Sicherung …), davon ausnehmen.
 install -d -m 0755 -o root -g root /etc/needrestart/conf.d
 install -m 0644 -o root -g root "$vorlagen/needrestart-praxisherz.conf" /etc/needrestart/conf.d/praxisherz.conf
@@ -337,7 +350,7 @@ install -m 0644 "$vorlagen/tmpfiles-praxisherz.conf" /etc/tmpfiles.d/praxisherz.
 if [ -n "$nosystemd" ]; then
   install -d -m 0755 -o root -g root /run/praxisherz; install -d -m 0750 -o ph-core -g www-data /run/praxisherz/core
   install -d -m 0755 -o ph-core -g www-data /run/praxisherz/core/notruf
-  install -d -m 0700 -o ph-core -g ph-core /run/praxisherz/probelesen
+  install -d -m 0700 -o ph-core -g ph-core /run/praxisherz/probelesen /run/praxisherz/core/fluechtig; install -d -m 0755 -o root -g root /run/praxisherz/protokoll
 else
   systemd-tmpfiles --create /etc/tmpfiles.d/praxisherz.conf
 fi
@@ -354,7 +367,8 @@ install -m 0644 "$vorlagen/praxisherz-zertifikat.service" "$vorlagen/praxisherz-
   "$vorlagen/praxisherz-akte-probe.path" "$vorlagen/praxisherz-akte-probe.service" \
   "$vorlagen/praxisherz-google-beitraege.timer" "$vorlagen/praxisherz-google-beitraege.service" "$vorlagen/praxisherz-google-beitraege-auffrischen.service" "$vorlagen/praxisherz-google-beitraege-auffrischen.timer" \
   "$vorlagen/praxisherz-guthaben.service" "$vorlagen/praxisherz-guthaben.timer" \
-  "$vorlagen/praxisherz-platz.service" "$vorlagen/praxisherz-platz.timer" \
+  "$vorlagen/praxisherz-platz.service" "$vorlagen/praxisherz-platz.timer" "$vorlagen/praxisherz-datenbanken.service" \
+  "$vorlagen/praxisherz-wartung.path" "$vorlagen/praxisherz-wartung-anwenden.service" "$vorlagen/praxisherz-wartung.service" "$vorlagen/praxisherz-wartung.timer" \
   "$vorlagen/praxisherz-sicherung.path" "$vorlagen/praxisherz-sicherung-anwenden.service" "$vorlagen/praxisherz-sicherung.service" "$vorlagen/praxisherz-sicherung.timer" \
   "$vorlagen/praxisherz-ueberblick.path" "$vorlagen/praxisherz-ueberblick.service" "$vorlagen/praxisherz-ueberblick.timer" \
   "$vorlagen/praxisherz-drucker.path" "$vorlagen/praxisherz-drucker-anwenden.service" "$vorlagen/praxisherz-drucker.timer" \
@@ -382,18 +396,21 @@ if [ -z "$nosystemd" ]; then
   /opt/praxisherz/core/current/bin/praxisherz-firewall nachziehen || echo "Firewall konnte nicht angepasst werden – bitte unter Einrichtung → Sicherheit → Firewall neu laden."
 fi
 if [ -z "$nosystemd" ]; then
+  # Systemprotokoll: nur Wichtiges, höchstens 200 MB und 14 Tage (eigene Werte des Servers gelten weiter)
+  /opt/praxisherz/core/current/bin/praxisherz-wartung einrichten || echo 'Hinweis: Das Systemprotokoll ließ sich nicht begrenzen.'
   systemctl daemon-reload
   # Der php-fpm-Dienst der Distribution (Pool www-data) wird nicht gebraucht.
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now praxisherz-core-php.service praxisherz-zertifikat.timer praxisherz-firewall.path
   systemctl enable praxisherz-firewall.service praxisherz-update-start.service
-  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-akte-probe.path praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-patienten.path praxisherz-recall.timer praxisherz-entfernung.path praxisherz-entfernung.timer praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer praxisherz-guthaben.timer praxisherz-platz.timer
+  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-akte-probe.path praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-patienten.path praxisherz-recall.timer praxisherz-entfernung.path praxisherz-entfernung.timer praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer praxisherz-guthaben.timer praxisherz-platz.timer praxisherz-datenbanken.service praxisherz-wartung.path praxisherz-wartung.timer
   # Die frühere Pfad-Einheit der Google-Beiträge bemerkte Aufträge in den Unterordnern der Module nicht; jetzt sieht ein Zeitgeber jede Minute nach.
   systemctl disable --now praxisherz-google-beitraege.path >/dev/null 2>&1 || true
   rm -f /etc/systemd/system/praxisherz-google-beitraege.path
   # Die Pfad-Einheit der Verbindungen achtet seit Basis 0.22 auf ein Muster (je Auftrag eine Datei): eine laufende Einheit übernimmt das erst nach einem Neustart.
   systemctl try-restart praxisherz-verbindungen.path || true
-  systemctl try-restart praxisherz-ki.service || true   # läuft dauernd: nach einem Update mit dem neuen Programm
+  systemctl try-restart praxisherz-ki.service praxisherz-datenbanken.service || true   # laufen dauernd: nach einem Update mit dem neuen Programm
+  systemctl enable --now fstrim.timer >/dev/null 2>&1 || true   # gelöschte Blöcke einmal in der Woche melden (nur, wenn der Datenträger das kann)
   # Druckserver: CUPS und smbd; nmbd (NetBIOS) und der AD-Dienst werden nicht gebraucht.
   systemctl disable --now nmbd.service samba-ad-dc.service >/dev/null 2>&1 || true
   systemctl enable avahi-daemon.service cups.service smbd.service >/dev/null 2>&1 || true
@@ -449,6 +466,8 @@ if [ -n "$restore" ]; then
   schritt='Module und Drucker nach der Wiederherstellung'; echo '== Module und Drucker nach der Wiederherstellung'
   /opt/praxisherz/core/current/bin/praxisherz-sicherung nacharbeit || echo 'Hinweis: Module und Drucker bitte unter Einrichtung → Module und Einrichtung → Drucker prüfen.'
 fi
+# Von Hand aktualisiert: Hier räumt kein Updater auf. Es bleiben die neue und die vorige Version.
+if [ -z "$update$nosystemd$restore" ]; then /opt/praxisherz/core/current/bin/praxisherz-wartung aufraeumen versionen geladen pakete || true; fi
 if [ -n "$admin_reset" ]; then /opt/praxisherz/core/current/bin/praxisherz-admin zuruecksetzen "$admin_reset"; fi
 if [ -n "$nosystemd" ] || [ -n "$update" ]; then exit 0; fi
 if ! /opt/praxisherz/core/current/bin/praxisherz-admin benutzer 2>/dev/null | grep -q 'Basis-Admin'; then

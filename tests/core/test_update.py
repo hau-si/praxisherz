@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -263,6 +264,22 @@ class Updater(Umgebung):
         self.assertEqual((self.t / 'sicherung-aufgerufen').read_text().strip(), 'jetzt')
         self.assertEqual(self.status()['state'], 'done', 'fehlgeschlagene Sicherung darf das Update nicht aufhalten')
         self.assertIn('Sicherung vor dem Update: fehlgeschlagen', (self.t / 'state' / 'update.log').read_text())
+
+    def test_keine_zweite_sicherung_binnen_sechs_stunden(self):
+        """Mehrere Updates am selben Tag: Eine frische gelungene Sicherung genügt, jede weitere schriebe alle Datenbanken noch einmal."""
+        (self.t / 'sicherung').mkdir()
+        (self.t / 'sicherung' / 'einstellungen.json').write_text('{}')
+        fake = self.t / 'praxisherz-sicherung'
+        fake.write_text(f'#!/bin/sh\necho x >> {self.t / "aufgerufen"}\n')
+        fake.chmod(0o755)
+        st = self.t / 'sicherung-stand'
+        st.mkdir()
+        with mock.patch.dict(os.environ, {'PRAXISHERZ_UPDATE_SICHERUNG': str(fake), 'PRAXISHERZ_SICHERUNG_STATE': str(st)}):
+            for ok, her, laeufe in ((True, 3600, 0), (False, 60, 1), (True, 7 * 3600, 2), (True, -86400, 3)):
+                (st / 'status.json').write_text(json.dumps({'letzte_sicherung': {'ok': ok, 'zeit': int(time.time()) - her}}))
+                self.up.pre_backup()
+                self.assertEqual((self.t / 'aufgerufen').read_text().count('x') if (self.t / 'aufgerufen').exists() else 0, laeufe, her)
+        self.assertIn('höchstens 6 Stunden alt', (self.t / 'state' / 'update.log').read_text())
 
     def assert_unchanged(self, needle):
         s = self.status()
@@ -528,7 +545,7 @@ class Updater(Umgebung):
             self.publish(v)
             self.request({'action': 'installieren', 'version': v})
         self.assertEqual(self.current(), '0.7.0')
-        self.assertEqual(self.up.local_releases(), ['0.5.0', '0.6.0', '0.7.0'])
+        self.assertEqual(self.up.local_releases(), ['0.6.0', '0.7.0'])
 
     def test_beschaeftigtes_modul(self):
         self.publish('0.4.0')

@@ -162,7 +162,7 @@ class Modulverwaltung(unittest.TestCase):
             letzter = self.mo.snapshot('test-kasse', f'0.1.0-beta.{n}')
             self.assertTrue(letzter.is_dir(), f'Schnappschuss beta.{n} wurde gleich wieder gelöscht')
         namen = sorted(p.name.rsplit('-', 1)[0] for p in letzter.parent.iterdir())
-        self.assertEqual(namen, ['0.1.0-beta.10', '0.1.0-beta.11', '0.1.0-beta.9'])
+        self.assertEqual(namen, ['0.1.0-beta.11'])
         (self.data() / 'kasse.sqlite').write_text('kaputt')
         self.mo.restore('test-kasse', letzter)
         self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'daten beta.11')

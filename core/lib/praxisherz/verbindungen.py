@@ -87,12 +87,28 @@ def app_uid() -> int:
 
 
 # ---- Speichern ---------------------------------------------------------------------------------------------------
+def _steht_schon(path: Path, text: str, mode: int, group: str | None) -> bool:
+    """Gleicher Inhalt mit gleichen Rechten? Dann nicht neu schreiben: Das kostete die Platte und weckte die Dienste, die auf Änderungen warten."""
+    try:
+        st = path.lstat()
+        if not stat.S_ISREG(st.st_mode) or stat.S_IMODE(st.st_mode) != mode or st.st_size != len(text.encode('utf-8')):
+            return False
+        if group and CHOWN and (st.st_uid, st.st_gid) != (0, grp.getgrnam(group).gr_gid):
+            return False
+        return path.read_text(encoding='utf-8') == text
+    except (OSError, KeyError, ValueError):
+        return False
+
+
 def _write(path: Path, data: dict | str, mode: int, group: str | None = None) -> None:
     path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=1)
+    if _steht_schon(path, text, mode, group):
+        return
     tmp = path.with_name('.' + path.name + '.neu')
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
     with os.fdopen(fd, 'w', encoding='utf-8') as f:
-        f.write(data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=1))
+        f.write(text)
     os.chmod(tmp, mode)
     if group and CHOWN:
         shutil.chown(tmp, 'root', group)

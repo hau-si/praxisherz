@@ -1,0 +1,9 @@
+[Unit]
+Description=Praxisherz Speicherplatz nachts prüfen und wöchentlich aufräumen
+
+[Timer]
+OnCalendar=*-*-* 04:40:00
+RandomizedDelaySec=20min
+
+[Install]
+WantedBy=timers.target

@@ -183,7 +183,7 @@ final class Database {
     }
 
     public function store(string $key, string $value): void {
-        $this->query('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',
+        $this->query('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at WHERE settings.value IS NOT excluded.value OR excluded.updated_at-settings.updated_at NOT BETWEEN 0 AND 59',
             [$key, $value, time()]);
     }
 }

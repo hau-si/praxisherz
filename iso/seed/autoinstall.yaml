@@ -23,6 +23,7 @@ autoinstall:
   storage:
     layout:
       name: lvm
+      sizing-policy: all
   packages:
     - ca-certificates
     - python3

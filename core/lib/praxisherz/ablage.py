@@ -316,8 +316,11 @@ def load_targets() -> dict[str, dict]:
 
 def _status(jobs: dict) -> None:
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
+    d = {'zeit': int(time.time()), 'auftraege': jobs, **liegengeblieben(jobs)}
+    if dateien.unveraendert(STATE / 'status.json', d):
+        return
     tmp = STATE / '.status.neu'
-    tmp.write_text(json.dumps({'zeit': int(time.time()), 'auftraege': jobs, **liegengeblieben(jobs)}, ensure_ascii=False, indent=1))
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
     os.chmod(tmp, 0o644)
     os.replace(tmp, STATE / 'status.json')
 

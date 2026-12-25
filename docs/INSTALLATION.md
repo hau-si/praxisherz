@@ -119,7 +119,24 @@ davon starten.
 - Automatische Sicherheitsupdates der Distribution **ohne automatischen Neustart**.
 - AppArmor-Ergänzungen für Programme, die Module anmelden (`gs`, `qpdf`).
 
+- **Systemprotokoll** auf 200 MB und 14 Tage begrenzt (eigene Werte unter `/etc/systemd/journald.conf*` gelten weiter); geladene Paketdateien löscht Ubuntu wöchentlich.
+
 Mehrfaches Ausführen ist erlaubt; Schlüssel, Zertifizierungsstelle, Daten und eigene Einstellungen bleiben erhalten.
+
+## Die VM wächst
+
+Die Datei einer virtuellen Festplatte wächst mit jedem Block, der einmal beschrieben wurde. Gelöschtes gibt sie nur frei, wenn der Datenträger der VM „TRIM“ kann.
+Praxisherz schreibt deshalb wenig, räumt einmal in der Woche auf und meldet freie Blöcke, wo es geht (`fstrim`).
+
+Ob es geht, zeigt **Einrichtung → Server → Zustand → Speicherplatz** oder am Server `lsblk -D`: Steht bei DISC-MAX `0B`, geht es nicht. Dann hilft nur das VM-Programm:
+
+- **Synology Virtual Machine Manager:** Die virtuelle Festplatte meldet nichts zurück, und verkleinern lässt sie sich dort nicht. Abhilfe: Sicherung prüfen, neue VM anlegen,
+  mit `sudo bash installer/install.sh --wiederherstellen` alles zurückholen, alte VM löschen. Nötig ist das nur, wenn der Platz am NAS knapp wird.
+- **Proxmox/QEMU:** Festplatte als VirtIO SCSI mit „Discard“ einrichten, danach `sudo fstrim -av`.
+- **Hyper-V (VHDX):** meldet freie Blöcke zurück; die Datei verkleinert „Datenträger bearbeiten → Komprimieren“ bei ausgeschalteter VM.
+- **VMware:** dünn bereitgestellte Festplatte und Hardware-Version 11 oder neuer; sonst bei ausgeschalteter VM „Compact“.
+
+Vorher immer eine Sicherung machen. Diese Wege stammen aus den Beschreibungen der Hersteller und sind nicht mit Praxisherz ausprobiert.
 
 ## Weitere Aufrufe
 
@@ -129,6 +146,8 @@ Mehrfaches Ausführen ist erlaubt; Schlüssel, Zertifizierungsstelle, Daten und 
 | `sudo bash installer/install.sh --kanal beta` | Update-Kanal festlegen (`stabil` oder `beta`) |
 | `sudo bash installer/install.sh --wiederherstellen` | Neue VM nach Totalausfall: Angaben vom Schlüsselblatt eingeben, alles kommt zurück |
 | `sudo praxisherz-sicherung einstellungen-einspielen DATEI` | Export der Einstellungen zurücklegen, danach Installer erneut ausführen |
+| `sudo praxisherz-admin speicherplatz` / `speicherplatz aufraeumen` | Zeigen, was Platz braucht, bzw. Entbehrliches löschen (sonst Einrichtung → Server → Zustand) |
+| `sudo praxisherz-admin protokoll an 1h` / `aus` | Ausführliches Protokoll für eine Stunde ein- bzw. ausschalten |
 | `sudo praxisherz-module liste` | Installierte und verfügbare Module (sonst Einrichtung → Module im Webinterface) |
 | `sudo praxisherz-module installieren kasse` / `entfernen kasse [--daten-loeschen]` | Modul an der Konsole installieren bzw. entfernen |
 
