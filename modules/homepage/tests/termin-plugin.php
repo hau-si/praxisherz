@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul homepage: Akuttermine im WordPress-Plugin. Gegen eine echte MariaDB (eigener Ordner, nur Socket): gleichzeitige Buchungen, Abgleich des
 // Praxisservers, Abbrüche, Grenzen, Aufräumen, Webspaces ohne passende Tabellen; mit Node der ganze Weg Angebot → Buchung → Abholen → Quittung → Absage.
 // Ohne MariaDB laufen nur die Prüfungen, die keine brauchen. Nur erfundene Daten.
@@ -367,7 +368,7 @@ leeren();
 $an = "$ordner/an";
 touch($an);
 $p = [];
-for ($i = 0; $i < 6; $i++) $p[] = proc_open([PHP_BINARY, __FILE__, 'prozess', 'schleife', $an], [1 => ['file', "$ordner/schleife$i", 'w']], $x);
+for ($i = 0; $i < 6; $i++) $p[] = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', __FILE__, 'prozess', 'schleife', $an], [1 => ['file', "$ordner/schleife$i", 'w']], $x);
 $geholt = $gebucht = [];
 $ende = microtime(true) + 6;
 for ($i = 0; microtime(true) < $ende; $i++) {
@@ -404,7 +405,7 @@ foreach (['INSERT INTO wp_praxisherz_termin_zelle', 'COMMIT'] as $vor) {
 }
 // hängender Abgleich: niemand wartet länger als nötig, danach geht es weiter
 $marke = "$ordner/gesperrt";
-$h = proc_open([PHP_BINARY, __FILE__, 'prozess', 'gesperrt', $marke], [], $x);
+$h = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', __FILE__, 'prozess', 'gesperrt', $marke], [], $x);
 for ($t = 0; $t < 100 && !is_file($marke); $t++) { usleep(50000); clearstatcache(); }
 $ab = microtime(true);
 $g = prozesse([['buchen', kennung(), $voll['platz']]])[0];
@@ -424,7 +425,7 @@ if ($node) {
     Speicher::$data = "$ordner/daten2";
     $k = new PraxisherzModul('homepage', ['PRAXISHERZ_BENUTZER' => 'anna'], "$ordner/verbindungen", "$ordner/schluessel");
     for ($port = 0; !$port;) { $x = random_int(20000, 60000); if ($s = @stream_socket_server("tcp://127.0.0.1:$x")) { fclose($s); $port = $x; } }
-    $server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.php'], [1 => ['file', "$ordner/server.log", 'w'], 2 => ['file', "$ordner/server.log", 'a']], $x, __DIR__, ['WP_HOME' => "http://127.0.0.1:$port", 'PATH' => '/usr/bin:/bin'] + getenv());
+    $server = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.php'], [1 => ['file', "$ordner/server.log", 'w'], 2 => ['file', "$ordner/server.log", 'a']], $x, __DIR__, ['WP_HOME' => "http://127.0.0.1:$port", 'PATH' => '/usr/bin:/bin'] + getenv());
     for ($t = 0; $t < 50 && !@fsockopen('127.0.0.1', $port); $t++) usleep(100000);
     Homepage::einrichten($k, "http://127.0.0.1:$port", praxisherz_hinweise_schluessel());
     $eigen = Anfragen::schluessel($k, 'termin');

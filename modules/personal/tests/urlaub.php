@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul personal: Urlaub (Antrag, Genehmigung, Urlaubskonto mit Übertrag und Verfall, Feiertage aus der Basis), Abwesenheiten und Stundenkonto. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';

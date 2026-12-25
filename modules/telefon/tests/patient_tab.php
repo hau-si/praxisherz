@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Anliegen und Patient des Tabs (nur nach einem Klick, nur gewählt oder sicher zugeordnet) sowie „Adresse beim Patienten speichern“ an E-Mail-Anliegen.
 // Seiten über public/index.php, Verzeichnis der Basis im Testordner. Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -23,7 +24,7 @@ $seite = static function (string $uri, array $post = [], string $rechte = 'vorga
     $env = ['PRAXISHERZ_TELEFON_PERSONAL' => "$dir/fehlt", 'PRAXISHERZ_AUSTAUSCH' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_PATIENTEN_MELDUNGEN' => "$dir/spool", 'PRAXISHERZ_DATEN' => "$dir/daten",
         'PRAXISHERZ_ASTERISK' => '/bin/false', 'PRAXISHERZ_PROGRAMM' => dirname(__DIR__), 'PATH' => '/usr/bin:/bin'];
     $ob = dirname(__DIR__, 3) . PATH_SEPARATOR . $dir . PATH_SEPARATOR . sys_get_temp_dir();
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . $ob, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . $ob, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     $out = (string)stream_get_contents($pipes[1]); $err = (string)stream_get_contents($pipes[2]); proc_close($p);
     check($err === '', "$uri: PHP-Meldung: $err");
     return $out;

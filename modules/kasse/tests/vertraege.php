@@ -313,5 +313,5 @@ $melden(['name' => 'Max Nachfolger', 'geburtsdatum' => '1980-09-09', 'nummer' =>
 pruefe(count($stand($max)) === 1, 'der eigene Vertrag gilt');
 echo "Verträge aus Signatur und Fragebogen, Leistungsliste, „Noch in T2med buchen“: ok\n";
 // Zusammen mit Rechnungsnummer, Wechsel der Zahlungsart und Storno (eigener Datenordner)
-passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/vertraege-zahlart.php'), $code);
+passthru(escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(__DIR__ . '/vertraege-zahlart.php'), $code);
 exit($code);

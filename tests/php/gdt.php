@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // GDT-Weg zu T2med: Auftrag lesen (\PraxisherzGdt), Ergebnis ablegen, Satz 6310 bauen (T2medZugang), Ergebnisse an den Agent (Arbeitsplaetze).
 // Nur erfundene Daten.
 require __DIR__ . '/lib.php';
@@ -345,7 +346,7 @@ function test_hilfe_vom_autoloader(): void {
     $wurzel = dirname(__DIR__, 2);
     foreach (['fragebogen', 'signatur', 'sono', 'telefon', 'dokumente', 'kasse'] as $m) {
         $code = 'require ' . var_export("$wurzel/modules/$m/src/bootstrap.php", true) . '; echo class_exists("PraxisherzGdt") && class_exists("PraxisherzModul", false) ? "ja" : "nein";';
-        $aus = shell_exec('cd /tmp && PRAXISHERZ_SUITE_HILFE=' . escapeshellarg("$wurzel/core/php/modul/Praxisherz.php") . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>&1');
+        $aus = shell_exec('cd /tmp && PRAXISHERZ_SUITE_HILFE=' . escapeshellarg("$wurzel/core/php/modul/Praxisherz.php") . ' ' . escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin -r ' . escapeshellarg($code) . ' 2>&1');
         check(trim((string)$aus) === 'ja', "$m: Autoloader lädt die Modulhilfe: " . trim((string)$aus));
     }
 }

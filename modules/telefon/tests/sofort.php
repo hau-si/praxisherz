@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul telefon: fertige Antworten mit einem Klick (Rezept fertig, Karte fehlt, Termin mitteilen), „Rückgängig“ zu Erledigt und Papierkorb, „Nicht erreicht“ mit
 // Uhrzeit, wer gerade dran ist, Rückfragen mit Folge, „Ich rufe selbst an“, Störung des Telefons und die Live-Abfrage der Liste. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
@@ -231,7 +232,7 @@ $web = static function (string $adresse, string $login = 'carla', string $rechte
     $code = '$_POST = ' . var_export($post ?? [], true) . '; ' . '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
         . ' $GLOBALS["tf_test_modul"] = new PraxisherzModul("telefon", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-r', $code], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, null, ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_ASTERISK' => '/bin/false', 'PRAXISHERZ_PROGRAMM' => dirname(__DIR__), 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_TELEFON_PERSONAL' => "$dir/personal", 'PATH' => (string)getenv('PATH')]);
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-r', $code], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, null, ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_ASTERISK' => '/bin/false', 'PRAXISHERZ_PROGRAMM' => dirname(__DIR__), 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_TELEFON_PERSONAL' => "$dir/personal", 'PATH' => (string)getenv('PATH')]);
     fclose($pipes[0]);
     $o = (string)stream_get_contents($pipes[1]); $err = (string)stream_get_contents($pipes[2]);
     proc_close($p);

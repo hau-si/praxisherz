@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul personal: Stellen und Bewerbungen – Ausschreiben, Meldung an die Homepage, Übernahme von dort, Schritte mit E-Mail, Einstellen, Löschfrist. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
@@ -181,7 +182,7 @@ for ($i = 0; $i < 5; $i++) $lege("b00000000000000$i", ['stelle' => $s1, 'vorname
 $code = 'require $argv[1] . "/src/bootstrap.php"; require $argv[4]; PraxisherzPersonal\\Speicher::$data = $argv[2]; PraxisherzPersonal\\Bewerbungen::$austausch = $argv[3]; while (microtime(true) < (float)$argv[5]);
     PraxisherzPersonal\\Bewerbungen::einsammeln(function ($an) { echo "$an\n"; }, "P");';
 $laeufe = [];
-for ($i = 0; $i < 4; $i++) { $laeufe[$i] = proc_open([PHP_BINARY, '-r', $code, '--', dirname(__DIR__), Speicher::$data, $hin, dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', (string)(($los ??= microtime(true) + 0.7))], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $rohre[$i]); }
+for ($i = 0; $i < 4; $i++) { $laeufe[$i] = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-r', $code, '--', dirname(__DIR__), Speicher::$data, $hin, dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', (string)(($los ??= microtime(true) + 0.7))], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $rohre[$i]); }
 $mails = '';
 foreach ($laeufe as $i => $l) { $mails .= stream_get_contents($rohre[$i][1]); $fehlerText = stream_get_contents($rohre[$i][2]); check(proc_close($l) === 0 && $fehlerText === '', "Lauf $i: $fehlerText"); }
 check(array_count_values(explode("\n", trim($mails))) === array_fill_keys(explode("\n", trim($mails)), 1) && substr_count($mails, "\n") === 5

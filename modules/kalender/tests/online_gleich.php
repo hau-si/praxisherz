@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Prüfregel „nach außen immer gleich“: Wer auf der Homepage bucht, darf nicht erkennen, ob jemand hier Patient ist, schon einen Termin hat, gesperrt vermerkt ist oder keine SMS
 // möchte. Verglichen werden je Fall das nächste Angebot (soll.json), Empfänger, Wortlaut und Zeitpunkt der SMS und das Angebot danach. Dazu Abbrüche an jeder Stelle: nie zwei
 // Termine, nie zwei SMS, nichts verloren. Und Team gegen Homepage im selben Augenblick. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
@@ -44,7 +45,7 @@ if (($argv[1] ?? '') === 'kind') {
     }
     exit(0);
 }
-function kind(string ...$arg): array { $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', __FILE__, 'kind', ...$arg], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r); return [$p, $r]; }
+function kind(string ...$arg): array { $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', __FILE__, 'kind', ...$arg], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r); return [$p, $r]; }
 function ende(array $k): string { $a = stream_get_contents($k[1][1]) . stream_get_contents($k[1][2]); proc_close($k[0]); return $a; }
 
 // ---- Gleich nach außen ----

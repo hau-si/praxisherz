@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Wohin Nachrichten an Patienten gehen und was sie nennen dürfen: hinterlegte Nummern und Adressen (Verzeichnis::seineNummer, seineAdresse), Sperre gegen
 // Nummern aus Anliegen, Liste der früher von selbst übernommenen, Einstellung „Was Nachrichten nennen dürfen“. Nur erfundene Daten.
 require __DIR__ . '/lib.php';

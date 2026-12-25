@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Geschwindigkeit der Basis: Die Zahl der Abfragen wächst nicht mit Tagen, Modulen oder Einträgen, und das Merken innerhalb eines Aufrufs zeigt nie einen
 // alten Stand. Gezählt werden Abfragen, keine Zeiten (hängen vom Rechner ab). Nur erfundene Daten.
 require __DIR__ . '/lib.php';

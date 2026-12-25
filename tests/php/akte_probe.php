@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // „Akte probelesen“ (Einrichtung → T2med): Karte, Auftrag, einmaliges Anzeigen. Gelesen wird im root-Dienst (tests/core/test_akte_probe.py).
 // Nur erfundene Personen.
 require __DIR__ . '/lib.php';

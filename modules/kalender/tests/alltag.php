@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Alltag: einzelne Zeiten sperren, Luft lassen, Uhrzeit für die Freigabe und die Auskunft „warum nicht online?“. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';

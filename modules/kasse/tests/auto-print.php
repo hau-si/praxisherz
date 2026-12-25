@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Rechnung automatisch drucken: T2med-Rechnung auf dem Praxisdrucker, App-Rechnung wahlweise
 // auf Praxis- oder Bondrucker (TM-m10 per Samba, TM-m30III per CUPS-RAW).
 require dirname(__DIR__) . '/src/bootstrap.php';

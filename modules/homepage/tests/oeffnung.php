@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul homepage: Öffnungszeiten-Karte (Sprechzeiten aus der Basis, Bereitschaftsdienst, Feiertage, Urlaub mit Vertretung) und Plugin-Seite dazu.
 // Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';

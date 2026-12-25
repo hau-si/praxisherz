@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul Dokumente, „Antworten“ auf dem Fax: leerer Bereich, Umbruch (PHP und JavaScript gleich), fertige PDF, Senden, Ergebnis, Akte, Textbausteine,
 // KI-Vorschläge, „Senden“ am Dokument, Aufgaben beim Vidieren. Telefonanlage, T2med und KI sind nachgestellt, nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
@@ -307,7 +308,7 @@ $parallel = static function (string $code) use ($dir): array {
     $kopf = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . '; use PraxisherzDokumente\\{Faxen, Speicher}; Speicher::$data = ' . var_export("$dir/daten", true)
         . '; Faxen::$austausch = ' . var_export("$dir/austausch", true) . '; Speicher::pdo(); while (microtime(true) < (float)$argv[1]) usleep(200); try { ' . $code . ' echo "ok"; } catch (Throwable $e) { echo $e->getMessage(); }';
     $p = []; $ab = (string)(microtime(true) + 0.6);
-    foreach (['a', 'b'] as $n) { $p[$n] = proc_open([PHP_BINARY, '-r', $kopf, $ab, $n], [1 => ['pipe', 'w']], $r[$n]); }
+    foreach (['a', 'b'] as $n) { $p[$n] = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-r', $kopf, $ab, $n], [1 => ['pipe', 'w']], $r[$n]); }
     $o = [];
     foreach ($p as $n => $x) { $o[] = stream_get_contents($r[$n][1]); proc_close($x); }
     sort($o);

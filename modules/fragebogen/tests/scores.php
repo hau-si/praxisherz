@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul Fragebogen – Scores: Formelsprache, Prüfen und Rechnen eines Scores, Ausgabetext, Import/Export, Mappe (gemerkte Angaben, Verlauf,
 // Ablage in T2med mit nachgestellter FHIR-Schnittstelle). Nur erfundene Daten und ein erfundener Beispiel-Score.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }

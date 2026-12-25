@@ -183,7 +183,7 @@ wirft(static fn() => Besprechung::weg($warten, true), 'mit Ergebnis nicht mehr h
 $prog = 'require $argv[1]; require $argv[2]; date_default_timezone_set("Europe/Berlin"); PraxisherzQm\\Speicher::$data = $argv[3]; PraxisherzQm\\Besprechung::$jetzt = (int)$argv[6]; $basis = "";
     for ($i = 0; $i < 8; $i++) { $basis = PraxisherzQm\\Besprechung::ergebnis((int)$argv[4], $basis, $basis . ($basis === "" ? "" : "\\n") . $argv[5] . $i)["wert"]; usleep(random_int(0, 4000)); }';
 $laufend = [];
-foreach (['A', 'B', 'C', 'D', 'E'] as $wer) { $laufend[] = proc_open([PHP_BINARY, '-r', $prog, '--', dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', dirname(__DIR__) . '/src/bootstrap.php', Speicher::$data, (string)$ausflug, $wer, (string)Besprechung::$jetzt], [1 => STDERR, 2 => STDERR], $rohre); }
+foreach (['A', 'B', 'C', 'D', 'E'] as $wer) { $laufend[] = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-r', $prog, '--', dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', dirname(__DIR__) . '/src/bootstrap.php', Speicher::$data, (string)$ausflug, $wer, (string)Besprechung::$jetzt], [1 => STDERR, 2 => STDERR], $rohre); }
 foreach ($laufend as $l) check(proc_close($l) === 0, 'Schreiber beendet sich sauber');
 $zeilen = explode("\n", array_column(Besprechung::themen($b1), 'ergebnis', 'id')[$ausflug]);
 sort($zeilen);

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Nach einem Update öffnen Seiten und Dienste dieselbe Datenbank im selben Augenblick. Umstellen darf nur einer; die anderen warten und finden sie fertig vor
 // (früher „table already exists“ oder „duplicate column name“). Für die Basis und jedes Modul: neue Datei, Datei der vorigen Fassung und – ist die Fassung
 // aktuell – Öffnen ohne Schreibsperre. Mehrere echte Prozesse, nur erfundene Daten.
@@ -57,7 +58,7 @@ function alle(string $was, string $dir, int $zahl, int $weg = 0): array {
     $start = sprintf('%.3f', microtime(true) + 0.35);
     $p = [];
     for ($i = 0; $i < $zahl; $i++) {
-        $p[$i] = [proc_open([PHP_BINARY, '-d', 'display_errors=stderr', __FILE__, 'oeffnen', $was, $dir, $start], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r), $r];
+        $p[$i] = [proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', __FILE__, 'oeffnen', $was, $dir, $start], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r), $r];
     }
     $aus = [];
     if ($weg > 0) {
@@ -105,7 +106,7 @@ check(array_diff($speicher, array_keys($arten)) === [], 'Module ohne diesen Test
 require_once WURZEL . '/core/php/bootstrap.php';
 $pruefen = new ReflectionMethod(Praxisherz\Core\Database::class, 'beschreibbar');
 $fluechtig = tmpdir() . '/core.sqlite-wal';
-$p = proc_open([PHP_BINARY, '-r', '$b = microtime(true) + 1.5; while (microtime(true) < $b) { file_put_contents($argv[1], "x"); unlink($argv[1]); }', $fluechtig], [], $r);
+$p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-r', '$b = microtime(true) + 1.5; while (microtime(true) < $b) { file_put_contents($argv[1], "x"); unlink($argv[1]); }', $fluechtig], [], $r);
 for ($bis = microtime(true) + 1.2, $n = $falsch = 0; microtime(true) < $bis; $n++) if (!$pruefen->invoke(null, $fluechtig)) $falsch++;
 proc_close($p);
 check($n > 100 && $falsch === 0, "Datei verschwindet gerade: $falsch von $n falsch als gesperrt gemeldet");

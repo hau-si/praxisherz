@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul tasks: Einstieg public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt). Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 $dir = sys_get_temp_dir() . '/tasks-seiten-' . bin2hex(random_bytes(4));
@@ -23,7 +24,7 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["tk_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
     $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_TASKS_WURZEL' => "$dir/austausch", 'PRAXISHERZ_TASKS_HAUSBESUCHE' => "$dir/austausch/hausbesuche.json", 'PRAXISHERZ_TASKS_VERBINDUNGEN' => "$dir/verbindungen"];
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
     $out = (string)stream_get_contents($pipes[1]);
@@ -789,7 +790,7 @@ $pdo = db($dir);
 $pdo->exec("INSERT INTO funktionen (name) VALUES ('Sterilisation')");
 $fid = (int)$pdo->lastInsertId();
 $pdo->prepare('INSERT INTO funktion_personen (funktion, login) VALUES (?, ?)')->execute([$fid, 'anna']);
-$pdo->prepare("INSERT INTO aufgaben (titel, art, ziel, intervall, erstellt) VALUES ('Charge freigeben', 'funktion', ?, 'tag', ?)")->execute([$fid, time()]);
+$pdo->prepare("INSERT INTO aufgaben (titel, art, ziel, intervall, wochentage, erstellt) VALUES ('Charge freigeben', 'funktion', ?, 'tag', '1234567', ?)")->execute([$fid, time()]);
 $aid = (int)$pdo->lastInsertId();
 $kopf3 = static fn(bool $weg): array => ['PRAXISHERZ_PERSONEN' => rawurlencode(json_encode(array_map(fn($p) => $p['l'] === 'anna' && $weg ? $p + ['x' => true] : $p, PERSONEN)))];
 $frage = static fn(string $wer, bool $weg): array => $voll(aufruf($dir, '/tasks/hinweise', $wer, 'abhaken', 'mitarbeiter', null, $kopf3($weg)));
@@ -808,7 +809,7 @@ check(str_contains($o, 'ok=uebernommen-nichts'), 'zweimal geht nicht');
 $pdo->exec("INSERT INTO funktionen (name) VALUES ('Kaffeemaschine')");      // eigene Aufgabe von Ben an jedem Wochentag
 $fid = (int)$pdo->lastInsertId();
 $pdo->prepare('INSERT INTO funktion_personen (funktion, login) VALUES (?, ?)')->execute([$fid, 'ben']);
-$pdo->prepare("INSERT INTO aufgaben (titel, art, ziel, intervall, erstellt) VALUES ('Entkalken', 'funktion', ?, 'tag', ?)")->execute([$fid, time()]);
+$pdo->prepare("INSERT INTO aufgaben (titel, art, ziel, intervall, wochentage, erstellt) VALUES ('Entkalken', 'funktion', ?, 'tag', '1234567', ?)")->execute([$fid, time()]);
 $beide = ['PRAXISHERZ_PERSONEN' => rawurlencode(json_encode(array_map(fn($p) => in_array($p['l'], ['anna', 'ben'], true) ? $p + ['x' => true] : $p, PERSONEN)))];
 $u = $voll(aufruf($dir, '/tasks/hinweise', 'carla', 'abhaken', 'mitarbeiter', null, $beide))['uebernehmen'] ?? [];
 check(in_array('/tasks/#uebernehmen-ben', array_column($u, 'link'), true) && count(array_unique(array_column($u, 'link'))) === count($u), 'eigener Link je Person: ' . json_encode($u));
@@ -817,7 +818,7 @@ check(str_contains($o, 'ok=uebernommen') && !str_contains($o, 'uebernommen-nicht
 // Fristen der Übersicht = Fristen des Hakens
 $php = static function (string $datei, string $arg = '') use ($dir): string {
     putenv("PRAXISHERZ_DATEN=$dir/daten"); putenv('PRAXISHERZ_SUITE_HILFE=' . dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
-    return (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/' . $datei) . ' ' . $arg);
+    return (string)shell_exec(escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(dirname(__DIR__) . '/lib/' . $datei) . ' ' . $arg);
 };
 $a = array_column(json_decode($php('ueberblick.php'), true)['auskunft']['fristen'] ?? [], 'nach', 'was');
 check(str_starts_with($a['Abgehakte Aufgaben und Messwerte'], '3 Jahren') && str_starts_with($a['Arbeitsplatzwahl je Tag'], '400 Tagen') && $a['Gerätebuch mit Wartungen und Dokumenten'] === '', 'Löschfristen: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
@@ -850,7 +851,9 @@ check(($t['team'] ?? null) === [] && !isset($t['uebernehmen']), '„Team heute�
 $o = aufruf($dir, '/tasks/team', 'erika', '', 'admin');
 check(str_contains($o, 'Heute ist die Praxis zu') && str_contains($o, 'id="pinnwand"') && !str_contains($o, 'value="abhaken"'), 'Team-Tafel: nur die Pinnwand');
 check(str_contains($zeile(), '>Praxis zu<') && !str_contains($zeile(), 'fällig'), 'Abläufe: an einem Schließtag nichts fällig: ' . $zeile());
-$zu(array_map(fn(int $w): string => $wann(7 * $w + 1), range(0, 9)));
+$n = 1;
+while (date('N', (int)strtotime($wann($n))) > 5) $n++;      // der nächste Wochentag von Montag bis Freitag: Samstag und Sonntag zeigt das Raster nicht
+$zu(array_map(fn(int $w): string => $wann(7 * $w + $n), range(0, 9)));
 $o = aufruf($dir, '/tasks/raster?platz=1', 'erika', '', 'admin');
 check(substr_count($o, '>Praxis zu</small>') === 1, 'Wochenraster: Wochentag ohne Sprechzeit steht im Kopf');
 check(str_contains(aufruf($dir, '/tasks/aufgabe', 'erika', '', 'admin'), 'nur bei einer Sonderöffnung.</small>'), 'ebenso im Formular der Aufgabe');

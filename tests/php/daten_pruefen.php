@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // „Daten prüfen“ (PraxisherzDaten in der Modulhilfe): offene Fragen, Vorbelegung, Prüfung, Vergleich, Meldungen, Geräteliste und das Feld „pruefen“ der
 // Patientenkarte mit Rechten. Nur erfundene Daten.
 require __DIR__ . '/lib.php';
@@ -111,7 +112,7 @@ $ruf = static function (array $ein, array $menue) use ($dir, $root): array {
         PraxisherzKarte::beantworten(new PraxisherzModul("signatur", $_SERVER), static fn() => [["text" => "Offen", "link" => "/signatur/"]], null,
             ["pruefen" => static function (array $p, array $in) use (&$laeuft): string { $laeuft = ["wo" => "Pad", "kennung" => $in["ziel"]]; return "Unterwegs."; }], "Vorgänge",
             static function () use (&$laeuft): array { return ["ziele" => [["id" => "pad:3", "name" => "Pad", "bereit" => true]], "laeuft" => $laeuft]; });';
-    $p = proc_open([PHP_BINARY, '-r', $code], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $r);
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-r', $code], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $r);
     fwrite($r[0], (string)json_encode($ein + ['patient' => EVA])); fclose($r[0]);
     $aus = stream_get_contents($r[1]) . stream_get_contents($r[2]); proc_close($p);
     return json_decode($aus, true) ?? ['roh' => $aus];

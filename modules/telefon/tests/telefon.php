@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul telefon: Einstellungen, Verschlüsselung der Passwörter, Generator-Aufruf, Seiten. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -166,7 +167,7 @@ check(count($l) === 2 && $l[1]['id'] === '20261126_101500_000002' && $l[0]['date
 $alle = static fn(array $l, string $bereich, string $csrf, array $sms = []) => implode('', array_map(fn($v) => Ansicht::start($l, $bereich, ['neu' => 0, 'bearbeitung' => 0], $v,
     ['csrf' => $csrf, 'sms' => $sms, 'ich' => 'admin', 'waehlen' => false], null, null), $l ?: [null]));
 $html = $alle($l, 'neu', $k->csrf());
-check(str_contains($html, 'Max Mustermann') && str_contains($html, '<strong>Ibuprofen') && str_contains($html, 'data-kopieren="Pantoprazol 20"') && str_contains($html, 'Rezept') && str_contains($html, 'Anruf 26.11. 09:14 · +4930123456')
+check(str_contains($html, 'Max Mustermann') && str_contains($html, '<strong>Ibuprofen') && str_contains($html, 'data-kopieren="Pantoprazol 20"') && str_contains($html, 'Rezept') && preg_match('/Anruf 26\.11\.(2026)? 09:14 · \+4930123456/', $html) === 1
     && str_contains($html, '1. Termin') && str_contains($html, 'Kontrolle') && str_contains($html, 'Name nicht verstanden'), 'Vorgänge-Seite');
 Vorgaenge::verschieben('20261126_091400_000001');
 check(Vorgaenge::anzahlOffen() === 1 && count(Vorgaenge::liste($k, 'erledigt')) === 1, 'Erledigt');
@@ -839,7 +840,7 @@ for ($n = 0; $n < 8; $n++) {
         . ' for ($i = 0; $i < 5; $i++) { Vorgaenge::kommentieren($k, ' . var_export($vid, true) . ', "Notiz ' . $n . '-$i"); Vorgaenge::anliegenAbhaken($k, ' . var_export($vid, true) . ', ' . $n . ' * 5 + $i, true);'
         . ' Vorgaenge::dringend(' . var_export($vid, true) . ', true); Anrufe::meinTelefonSetzen($k, ' . var_export($cfgA, true) . ', "20" . ($i % 4 + 1)); }';
     $ob = dirname(__DIR__, 3) . PATH_SEPARATOR . $dir;
-    $arbeiter[] = [proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . $ob, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes), $pipes];
+    $arbeiter[] = [proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . $ob, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes), $pipes];
 }
 foreach ($arbeiter as [$p, $pipes]) {
     $err = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);

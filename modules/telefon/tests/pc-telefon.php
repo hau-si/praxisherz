@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // PC oder Mac als Telefon: Nebenstellen angleichen (PcTelefon), Seite und Adressen des Telefonfensters mit ihren Rechten. Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
@@ -48,7 +49,7 @@ function aufruf(string $dir, string $uri, string $rechte, ?string $pc = 'pc-a', 
         . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . '; $GLOBALS["tf_test_modul"] = new PraxisherzModul("telefon", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
     $ob = dirname(__DIR__, 3) . PATH_SEPARATOR . $dir . PATH_SEPARATOR . sys_get_temp_dir();
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', "open_basedir=$ob", '-r', $code], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $r, null,
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', "open_basedir=$ob", '-r', $code], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $r, null,
         ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_ASTERISK' => '/bin/false', 'PRAXISHERZ_PROGRAMM' => dirname(__DIR__), 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_AUSTAUSCH' => "$dir/fehlt", 'PATH' => '/usr/bin:/bin']);
     fwrite($r[0], $json !== null ? (is_string($json) ? $json : (string)json_encode($json)) : '');
     fclose($r[0]);

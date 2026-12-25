@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Verbindungen im Webinterface (ohne root-Dienst) und Hilfsdatei für Module (core/php/modul/Praxisherz.php).
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';

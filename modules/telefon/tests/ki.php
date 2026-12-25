@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul telefon: KI-Zusammenfassung (src/Ki.php) und Einstellungen des einfachen Ablaufs (src/Einfach.php). Nur erfundene Daten;
 // der KI-Dienst der Basis ist nachgestellt (PraxisherzModul::$kiNachbau), es geht nichts ins Internet.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';

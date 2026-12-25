@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul Dokumente, Fax-Ausgang: Entwürfe, Empfänger und Sperren, Senden über den Austauschordner (Telefonanlage nachgestellt), Stand,
 // Berichte, erneut senden, abbrechen, Telefonbuch, Faxdrucker, Ordner „Fax-Ausgang“, Aufräumen, E-Mail bei neuem Fax. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
@@ -177,7 +178,7 @@ check(Faxen::eins($d1)['nummer'] === '' && Faxen::eins($d2)['nummer'] === '49309
 check(Faxen::sofortSenden() === 1 && Faxen::eins($d2)['status'] === 'wartet' && Faxen::eins($d1)['status'] === 'entwurf', '„sofort“ sendet ohne Klick');
 // Der Druckauftrag als eigener Prozess (wie vom virtuellen Drucker der Basis gestartet)
 file_put_contents("$dir/auftrag.pdf", $brief);
-$p = proc_open([PHP_BINARY, dirname(__DIR__) . '/lib/druckauftrag.php', 'vFax', "$dir/auftrag.pdf"], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
+$p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', dirname(__DIR__) . '/lib/druckauftrag.php', 'vFax', "$dir/auftrag.pdf"], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
     ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'IPP_JOB_NAME' => 'Rezeptanforderung', 'PATH' => '/usr/bin:/bin']);
 fclose($pipes[0]); stream_get_contents($pipes[1]); $err = (string)stream_get_contents($pipes[2]);
 check(proc_close($p) === 0 && str_contains($err, 'INFO:'), 'Druckauftrag: ' . $err);

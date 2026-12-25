@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Buchhaltung: Buchungen aus Zahlungen und Stornos, DATEV-Buchungsstapel (CSV und ZIP), Monatskacheln, Nachträge,
 // Automatik am Monatsanfang, Lexware Office (nachgestellte Schnittstelle), Einstellungen und Datenschutz. Nur erfundene Daten.
 require __DIR__ . '/lib.php';

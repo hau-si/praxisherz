@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul telefon: Anliegen auf der Liste „Für den nächsten Kontakt“ der Basis (kontaktliste.json: nur Kennung und Stand). Das Anliegen darf nie verschwinden. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';

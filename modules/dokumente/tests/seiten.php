@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul Dokumente: Einstieg public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt, mit open_basedir).
 // Nur erfundene Daten.
 require_once __DIR__ . '/hilfe.php';
@@ -34,7 +35,7 @@ function aufruf(string $dir, string $uri, string $wer, ?array $post = null, arra
         . ' $GLOBALS["dk_test_modul"] = new PraxisherzModul("dokumente", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
     $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_DOKUMENTE_PERSONAL' => "$dir/personal", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
     $aus = (string)stream_get_contents($pipes[1]);
@@ -48,7 +49,7 @@ function ort(string $aus): string { return preg_match('/#ORT=(.*)$/', $aus, $m) 
 function aktion(string $dir, string $wer, array $felder): string { return aufruf($dir, '/dokumente/aktion', $wer, $felder + ['csrf' => CSRF, 'zurueck' => '/dokumente/']); }
 /** Aufbereitung wie der Dienst (eigener Prozess, ohne Webserver). */
 function dienst(string $dir, string $haken): void {
-    $p = proc_open([PHP_BINARY, dirname(__DIR__) . '/lib/haken.php', $haken], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', dirname(__DIR__) . '/lib/haken.php', $haken], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
         ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_DOKUMENTE_PERSONAL' => "$dir/personal", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin']);
     fclose($pipes[0]); stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]);
     check(proc_close($p) === 0, "Haken $haken: $err");
@@ -538,7 +539,7 @@ check($vid > 0 && str_contains($s, 'value="Hausarztpraxis Erika Muster"') && str
 // --- E-Mail-Archiv: Seite, Ordner, Ziehen und Ablegen, Rechte ---
 $anlegen = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
     . ' echo PraxisherzDokumente\Mailarchiv::aufnehmen(["kennung" => "20261220_080500_mail-0a1b2c3d4e5f", "von" => "rechnung@labor.example.org", "name" => "Labor Beispiel GmbH", "betreff" => "Rechnung 2026-1187", "text" => "Anbei unsere Rechnung.", "an" => [], "anhaenge" => []], time());';
-$mailId = (int)shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_DOKUMENTE_TELEFON=' . escapeshellarg("$dir/austausch") . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($anlegen));
+$mailId = (int)shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_DOKUMENTE_TELEFON=' . escapeshellarg("$dir/austausch") . ' ' . escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin -r ' . escapeshellarg($anlegen));
 check($mailId > 0, 'E-Mail im Archiv angelegt');
 $s = aufruf($dir, '/dokumente/emails', 'anna');
 check(str_contains($s, 'data-dk-aktualisieren'), 'E-Mails: Drehpfeil im Kopf');
@@ -624,7 +625,7 @@ aktion($dir, 'anna', ['aktion' => 'patient', 'id' => (string)$fid, 'nachname' =>
 check(str_contains(aufruf($dir, '/dokumente/?id=' . $fid, 'anna'), 'data-dk-patient="{&quot;nachname&quot;:&quot;Mustermann') && !str_contains(aufruf($dir, '/dokumente/?id=' . $wid, 'anna'), 'data-dk-patient') && !str_contains(aufruf($dir, '/dokumente/', 'anna'), 'data-dk-patient'), 'Patient des Tabs nur beim geöffneten Dokument mit sicherem Patienten');
 foreach (['verarbeiten'] as $h) dienst($dir, $h);
 foreach (['health', 'busy', 'update'] as $h) dienst($dir, $h);
-$u = json_decode((string)shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php') . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true);
+$u = json_decode((string)shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php') . ' ' . escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true);
 check(is_array($u['items'] ?? null) && count($u['items']) >= 3, 'Einrichtungs-Überblick');
 // --- Faxen direkt am Dokument (21.12.2026): Antworten, Senden, Textbausteine, Aufgaben beim Vidieren, Rückfrage beim Papierkorb ---
 putenv("PRAXISHERZ_DATEN=$dir/daten");

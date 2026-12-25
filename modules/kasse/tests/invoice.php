@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // IGeL-/GOÄ-Rechnung der Kasse: Übernahme alter Datenbanken, Festpreise mit GOÄ-Angaben, Kombinationen ohne doppelte
 // Positionen, Begründungen, neutrale Daten an SumUp, fester Rechnungsstand, Rechnungsnummer, Akteneintrag, Beleg als
 // PDF und Bon (mit und ohne SumUp-Originalbeleg). Alle Namen, Anschriften und Beträge sind erfunden.

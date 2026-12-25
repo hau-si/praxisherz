@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // „Wir liegen zurück“: eintragen, ändern, aufgeholt; die SMS an alle, die noch kommen (wer, welche Nummer, wie oft), Rückgängig, zwei Klicks zugleich, Verlegen und Absagen.
 // Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
@@ -173,7 +174,7 @@ Zeit::$jetzt = $jetzt;
 $ids = []; foreach (['10:00', '10:05', '10:10', '10:15', '10:20'] as $i => $u) $ids[] = $neu($u, "Muster$i", '0151 2345670' . $i);
 $fort(); Verzug::setzen($k, 30, 'x');
 $los = (string)(microtime(true) + 1.5); $kinder = [];
-for ($i = 0; $i < 4; $i++) $kinder[] = [proc_open([PHP_BINARY, '-d', 'display_errors=stderr', __FILE__, 'kind', $dir, (string)Zeit::$jetzt, $los, implode(',', $ids)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r), $r];
+for ($i = 0; $i < 4; $i++) $kinder[] = [proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', __FILE__, 'kind', $dir, (string)Zeit::$jetzt, $los, implode(',', $ids)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r), $r];
 $summe = 0; foreach ($kinder as [$p, $r]) { $x = stream_get_contents($r[1]); $f = stream_get_contents($r[2]); check($f === '' && ctype_digit($x), "Kind: $x $f"); $summe += (int)$x; proc_close($p); }
 check($summe === 5 && count($sms()) === 5, "zusammen fünf SMS, nicht $summe");
 

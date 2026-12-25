@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // 20 echte Prozesse vergeben, verlegen und sagen im selben Augenblick ab: Nie liegen zwei Termine auf derselben Zeit, nie bleibt etwas Halbes. Nur erfundene Daten.
 require __DIR__ . '/hilfe.php';
 use PraxisherzKalender\{Anliegen, Belegt, Speicher, Terminarten, Termine, Zeit, Zeitsperre};
@@ -54,7 +55,7 @@ Speicher::zuruecksetzen();
 $alle = static function (string $was) use ($dir, $gross): array {
     $start = sprintf('%.3f', microtime(true) + 0.8);
     $p = [];
-    for ($i = 0; $i < PROZESSE; $i++) $p[] = [proc_open([PHP_BINARY, '-d', 'display_errors=stderr', __FILE__, 'lauf', $dir, $gross, (string)$i, $start, $was], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r), $r];
+    for ($i = 0; $i < PROZESSE; $i++) $p[] = [proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', __FILE__, 'lauf', $dir, $gross, (string)$i, $start, $was], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r), $r];
     return array_map(static function (array $x): array {
         $aus = (string)stream_get_contents($x[1][1]); $fehler = (string)stream_get_contents($x[1][2]);
         proc_close($x[0]);

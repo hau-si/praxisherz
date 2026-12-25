@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul personal: Einstieg public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt, mit open_basedir). Nur erfundene Daten.
 require __DIR__ . '/seiten-hilfe.php';
 
@@ -117,7 +118,7 @@ $o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fo
 check(str_contains(ort($o), 'ok=nachweis-weg') && str_contains(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin'), 'Zertifikat NäPA') && str_contains(aufruf($dir, '/personal/dokument/1', 'erika', '', 'admin'), '%PDF')
     && str_contains(aufruf($dir, '/personal/dokument/1', 'ben', 'eigenes,fortbildungen'), '#CODE=403'), 'Eintrag gelöscht: PDFs bleiben, aber nur noch mit Recht „akte“');
 // Dokument nachträglich einem Eintrag zuordnen (Auswahl im Bearbeiten-Formular)
-aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-eintragen', 'ma' => '1', 'art' => (string)$naepa, 'datum' => $tag('-2 months'), 'stunden' => '8', 'kosten' => '99']));
+aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-eintragen', 'ma' => '1', 'art' => (string)$naepa, 'datum' => max($tag('-2 months'), date('Y-01-01')), 'stunden' => '8', 'kosten' => '99']));
 $nwid2 = (int)db($dir)->query('SELECT MAX(id) FROM nachweise')->fetchColumn();
 $o = aufruf($dir, '/personal/team?id=1&reiter=dokumente&dok=1', 'erika', '', 'admin');
 check(str_contains($o, 'name="nachweis"') && str_contains($o, '<option value="' . $nwid2 . '">NäPA') && str_contains($o, '<option value="0" selected>'), 'Bearbeiten-Formular bietet die Einträge an');
@@ -128,11 +129,11 @@ check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'eri
 $o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen');
 check(str_contains($o, 'href="/personal/team?id=1&amp;reiter=fortbildungen&amp;nw=' . $nwid2 . '#nw"') && str_contains($o, 'Fortbildungsstunden ' . date('Y') . ': <strong>'), 'Stift je Zeile; Fortbildungsstunden des Jahres ohne Soll');
 $o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen&nw=' . $nwid2, 'ben', 'eigenes,fortbildungen');
-check(str_contains($o, 'id="nw"') && str_contains($o, 'value="nachweis-aendern"') && str_contains($o, 'value="99"') && str_contains($o, 'value="8"') && str_contains($o, '„NäPA (Nicht-ärztliche Praxisassistenz) vom ' . date('d.m.Y', strtotime('-2 months')) . '“ ändern'), 'Formular zum Ändern ist vorbelegt');
-$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-aendern', 'id' => (string)$nwid2, 'art' => (string)$naepa, 'datum' => $tag('-2 months'), 'stunden' => '12', 'kosten' => '150', 'anbieter' => 'Akademie Beispiel']));
+check(str_contains($o, 'id="nw"') && str_contains($o, 'value="nachweis-aendern"') && str_contains($o, 'value="99"') && str_contains($o, 'value="8"') && str_contains($o, '„NäPA (Nicht-ärztliche Praxisassistenz) vom ' . date('d.m.Y', max(strtotime('-2 months'), strtotime(date('Y-01-01')))) . '“ ändern'), 'Formular zum Ändern ist vorbelegt');
+$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-aendern', 'id' => (string)$nwid2, 'art' => (string)$naepa, 'datum' => max($tag('-2 months'), date('Y-01-01')), 'stunden' => '12', 'kosten' => '150', 'anbieter' => 'Akademie Beispiel']));
 check(str_contains(ort($o), 'ok=nachweis-geaendert') && (float)db($dir)->query("SELECT stunden FROM nachweise WHERE id = $nwid2")->fetchColumn() === 12.0 && (int)db($dir)->query("SELECT kosten_cent FROM nachweise WHERE id = $nwid2")->fetchColumn() === 15000, 'Eintrag geändert');
 check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-aendern', 'id' => (string)$nwid2, 'art' => (string)$naepa, 'datum' => '']))), 'nw=' . $nwid2 . '&fehler='), 'Fehler führt zurück ins Formular');
-check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'carla', 'eigenes', 'mitarbeiter', $post(['aktion' => 'nachweis-aendern', 'id' => (string)$nwid2, 'art' => (string)$naepa, 'datum' => $tag('-1 month')]))), '#CODE=403') || (float)db($dir)->query("SELECT stunden FROM nachweise WHERE id = $nwid2")->fetchColumn() === 12.0, 'Ändern nur mit Recht');
+check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'carla', 'eigenes', 'mitarbeiter', $post(['aktion' => 'nachweis-aendern', 'id' => (string)$nwid2, 'art' => (string)$naepa, 'datum' => max($tag('-1 month'), date('Y-01-01'))]))), '#CODE=403') || (float)db($dir)->query("SELECT stunden FROM nachweise WHERE id = $nwid2")->fetchColumn() === 12.0, 'Ändern nur mit Recht');
 // Soll je Jahr: Einstellung, Anzeige Ist/Soll in Akte und Mein Bereich
 $o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'fortbildung-soll', 'soll' => '20']));
 check(str_contains(ort($o), 'ok=fortbildung-soll') && str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'name="soll" value="20"'), 'Soll gespeichert: ' . ort($o));
@@ -308,7 +309,7 @@ file_put_contents("$dir/verbindungen/personal.json", json_encode(['nachrichten' 
 $haken = static function () use ($dir): array {
     $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; $GLOBALS["pe_test_modul"] = new PraxisherzModul("personal", [], ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' $argv = ["haken.php", "erinnern"]; require ' . var_export(dirname(__DIR__) . '/lib/haken.php', true) . ';';
-    exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(PHP_BINARY) . ' -d open_basedir=' . escapeshellarg(BASEDIR) . ' -r ' . escapeshellarg($code) . ' 2>&1', $aus, $rc);
+    exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin -d open_basedir=' . escapeshellarg(BASEDIR) . ' -r ' . escapeshellarg($code) . ' 2>&1', $aus, $rc);
     return [$rc, implode("\n", $aus)];
 };
 [$rc, $aus] = $haken();
@@ -1068,7 +1069,7 @@ check(str_contains(ort(aufruf($dir, '/personal/team?ansicht=fortbildungen', 'ben
 $o = aufruf($dir, '/personal/fortbildungen-druck', 'ben', 'eigenes,fortbildungen');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'nachweis.css') && str_contains($o, 'Anna Muster') && str_contains($o, 'Hygiene') && !str_contains($o, '<aside class="side">'), 'Übersicht zum Drucken ohne Rahmen');
 check(str_contains(aufruf($dir, '/personal/fortbildungen-druck', 'ben', 'eigenes,akte'), '#CODE=403'), 'Druckübersicht nur mit dem Recht');
-$o = aufruf($dir, '/personal/fortbildungen-nachweis?jahr=' . date('Y'), 'anna', 'eigenes');
+$o = aufruf($dir, '/personal/fortbildungen-nachweis?jahr=' . substr($tag('-3 days'), 0, 4), 'anna', 'eigenes');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'Anna Muster') && str_contains($o, 'Hygiene') && str_contains($o, 'Unterschrift'), 'eigener Fortbildungsnachweis');
 check(str_contains(aufruf($dir, '/personal/fortbildungen-nachweis?ma=1', 'ben', 'eigenes'), '#CODE=403') && str_contains(aufruf($dir, '/personal/fortbildungen-nachweis?ma=1', 'ben', 'eigenes,fortbildungen'), 'Anna Muster'), 'fremder Nachweis nur mit dem Recht');
 check(str_contains(aufruf($dir, '/personal/', 'anna', 'eigenes'), 'href="/personal/fortbildungen-nachweis?ma=1&amp;jahr=' . date('Y') . '"'), 'Mein Bereich: Knopf „Nachweis drucken“');
@@ -1182,9 +1183,9 @@ db($dir)->exec("DELETE FROM fristen WHERE gruppe <> ''");
 
 // Haken und Überblick
 $env = 'PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
-exec("$env " . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/haken.php') . ' health 2>&1', $aus, $rc);
+exec("$env " . escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(dirname(__DIR__) . '/lib/haken.php') . ' health 2>&1', $aus, $rc);
 check($rc === 0, 'Haken health: ' . implode(' ', $aus));
-$ueber = json_decode((string)shell_exec("$env " . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true)['items'] ?? [];
+$ueber = json_decode((string)shell_exec("$env " . escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true)['items'] ?? [];
 check(count($ueber) === 4 && $ueber[0]['title'] === 'Benötigte Hardware' && count(array_filter($ueber, fn($p) => empty($p['optional']))) === 0, 'Überblick: nur freiwillige Punkte');
 // Protokoll der Zeiterfassung: Gesamtansicht, Stand der Kette, Exporte
 $s = aufruf($dir, '/personal/team?ansicht=zeiten', 'ben', 'eigenes,zeiten');

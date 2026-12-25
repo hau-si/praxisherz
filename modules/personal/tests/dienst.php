@@ -633,7 +633,7 @@ $lauf = static function (array $codes) use ($dir): void {
         . 'Speicher::$data = ' . var_export(Speicher::$data, true) . '; Dienst::$austausch = ' . var_export("$dir/austausch", true) . '; Zeiten::$jetzt = strtotime("2027-06-01 09:00"); Speicher::pdo();'
         . 'while (microtime(true) < ' . (microtime(true) + 0.3) . ') usleep(50); try { ';
     $pr = [];
-    foreach ($codes as $c) $pr[] = proc_open([PHP_BINARY, '-r', $kopf . $c . ' } catch (InvalidArgumentException) { }'], [], $pi);
+    foreach ($codes as $c) $pr[] = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-r', $kopf . $c . ' } catch (InvalidArgumentException) { }'], [], $pi);
     foreach ($pr as $q) proc_close($q);
 };
 for ($n = 0; $n < 4; $n++) {

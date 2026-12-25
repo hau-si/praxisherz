@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Praxis → Öffnungszeiten: Feiertage, Prüfung der Eingaben, Texte, Paket für die Module, Seite mit Recht „core:zeiten“ (MFA). Nur erfundene Daten.
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
