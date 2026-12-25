@@ -92,6 +92,9 @@ class Ausfall(unittest.TestCase):
         expect(otto(anna).get_by_text('„Ihr Termin heute um 11:20 Uhr entfällt leider.“')).to_be_visible()
         anna.wait_for_timeout(500)
         self.assertEqual(folge[:2], ['kalender/telefonliste/rufen', 'telefon/anrufe/marke'])
+        # Noch kein Telefon gewählt: Die Meldung steht unter dem Knopf, der Name bleibt lesbar
+        expect(otto(anna).locator('[data-ph-meldung]')).to_contain_text('ein Telefon wählen')
+        self.assertGreater(otto(anna).locator('.kal-wer').bounding_box()['width'], 300)
         self.bild(anna, '5-anruf-1440')
         # Carla sieht es nach wenigen Sekunden, ohne neu zu laden; ihre Notiz an einem anderen Patienten bleibt stehen
         tom = carla.locator('.kal-tl-z', has_text='Beispielmann, Tom')
@@ -127,6 +130,36 @@ class Ausfall(unittest.TestCase):
         expect(ida.locator('[data-kal-stand]')).to_contain_text('1 × nicht erreicht, zuletzt 09:40 · wieder ab 09:55')
         self.assertEqual(ida.locator('[data-kal-notiz]').input_value(), 'Anrufbeantworter')
         self.assertEqual(fehler, [])
+
+    def test_ein_patient_ruft_an(self):
+        """Morgens halb acht: Seine SMS wartet noch, da ruft er schon an. Name, neue Zeit, fertig; die SMS geht nicht mehr hinaus."""
+        expect = online.expect
+        self.daten(True)
+        for breite in (1440, 390):
+            s = self.seite(breite, '/telefonliste')
+            # Über der Liste höchstens zwei Kästen; „Später“ steht erst da, wenn dort jemand wartet
+            self.assertEqual(s.locator('main .kal-hinweis:visible, main .kal-af-wer:visible').count(), 2)
+            expect(s.locator('.vg-chip', has_text='Später')).to_be_hidden()
+            expect(s.get_by_text('Nummer bitte in T2med nachsehen').first).to_be_visible()
+            feld = s.get_by_role('searchbox', name='Name suchen')
+            feld.fill('musterfrau lena')
+            feld.press('Enter')
+            zeile = s.locator('.kal-tl-z')
+            expect(zeile).to_have_count(1)
+            if breite == 1440:
+                expect(zeile.locator('[data-kal-stand]')).to_have_text('SMS wird verschickt')
+                zeile.get_by_role('button', name='Neuer Termin').click()
+                zeile = s.locator('.kal-tl-z', has_text='Musterfrau, Lena')
+                expect(zeile.locator('[data-kal-mehr]')).to_be_visible()
+                self.bild(s, '13-patient-ruft-an-1440')
+                zeile.locator('button[value^="neu:"]').first.click()
+                expect(s.get_by_text('Neuer Termin vergeben.')).to_be_visible()
+                expect(s.locator('.kal-af-rueck')).to_contain_text('Die 5 Nachrichten gehen')
+            else:
+                expect(zeile.locator('[data-kal-stand]')).to_contain_text('Neuer Termin: ')
+                self.bild(s, '13-patient-ruft-an-390')
+            self.assertEqual(self.fehler, [])
+            s.close()
 
     def test_handy_tastatur_und_namen_aus(self):
         expect = online.expect

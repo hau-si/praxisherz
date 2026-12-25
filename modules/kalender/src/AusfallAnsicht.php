@@ -139,9 +139,9 @@ final class AusfallAnsicht extends Ansicht {
         $mehrTage = $tage > 1;
         foreach ($v['termine'] as $t) $zeilen[(int)$t['unklar']] .= '<li><label class="check"><input type="checkbox" name="ids[]" value="' . $t['id'] . '"' . ($t['unklar'] ? '' : ' checked') . '> <span class="kal-uhr">' . ($mehrTage ? Zeit::kurz($t['tag']) . ' ' : '') . $t['uhr'] . '</span> <span>' . self::name($t['name'], 'span') . ' <small class="muted">' . self::h($t['art_name']) . '</small></span></label><small class="kal-af-weg">'
             . match ($t['weg']['weg']) { 'sms' => 'SMS', 'mail' => 'E-Mail', default => '<strong>anrufen:</strong> ' . self::h($t['weg']['grund']) } . '</small></li>';
-        $o .= '<details class="kal-af-termine"' . ($zeilen[1] !== '' ? ' open' : '') . '><summary>Termine ansehen</summary><p class="muted">Haken weg: Der Termin bleibt, zum Beispiel, weil ihn jemand anders übernimmt.</p><ul>' . $zeilen[0] . '</ul>' . ($zeilen[1] !== '' ? '<p><strong>Eingeschoben, bei wem steht nicht fest.</strong> Bitte anhaken, was auch entfällt.</p><ul>' . $zeilen[1] . '</ul>' : '') . '</details>';
-        return self::form('ausfall-eintragen', $versteckt, $o . self::nachricht($k, $v, $gruppe) . ($alt ? '<input type="hidden" name="sperren" value="1">' : '<label class="check kal-af-sperren"><input type="checkbox" name="sperren" value="1" checked> Zeit für neue Termine sperren</label>')
-            . '<div class="kal-knoepfe"><button class="primary" data-kal-zahl>' . self::n(count($mit), 'Termin', 'Termine') . ' absagen</button> <a href="' . self::a('/') . '">Abbrechen</a></div><p class="muted">3 Minuten lang lässt sich alles zurücknehmen. Termine, die nur in T2med stehen, kennt Praxisherz nicht. Bitte dort nachsehen.</p>', 'kal-af-form', ' data-kal-af');
+        $o .= '<details class="kal-af-termine"' . ($zeilen[1] !== '' ? ' open' : '') . '><summary>Termine ansehen</summary><p class="muted">Haken weg: Der Termin bleibt, zum Beispiel, weil ihn jemand anders übernimmt.</p><ul>' . $zeilen[0] . '</ul>' . ($zeilen[1] !== '' ? '<p><strong>Eingeschoben, bei wem steht nicht fest.</strong> Bitte anhaken, was auch entfällt.</p><ul>' . $zeilen[1] . '</ul>' : '') . ($alt ? '' : '<label class="check kal-af-sperren"><input type="checkbox" name="sperren" value="1" checked> Zeit für neue Termine sperren</label>') . '</details>';
+        return self::form('ausfall-eintragen', $versteckt, $o . self::nachricht($k, $v, $gruppe) . ($alt ? '<input type="hidden" name="sperren" value="1">' : '')
+            . '<div class="kal-knoepfe"><button class="primary" data-kal-zahl>' . self::n(count($mit), 'Termin', 'Termine') . ' absagen</button> <a href="' . self::a('/') . '">Abbrechen</a></div><p class="muted"><span class="kal-af-gesperrt">Neue Termine gibt es in dieser Zeit dann nicht. </span>3 Minuten lang lässt sich alles zurücknehmen. Termine, die nur in T2med stehen, kennt Praxisherz nicht. Bitte dort nachsehen.</p>', 'kal-af-form', ' data-kal-af');
     }
 
     /** Was steht in der Nachricht? Je Wahl der Wortlaut, zu sehen ist der gewählte (ausfall.css). */
@@ -174,7 +174,7 @@ final class AusfallAnsicht extends Ansicht {
             }
         }
         if ($bsp === null) return '<input type="hidden" name="weiter" value="' . $v['weiter'] . '"><input type="hidden" name="vertretung" value="' . self::h($v['vertretung']) . '">';
-        return '<div class="kal-af-text">' . $texte . '<details class="kal-af-wahl"><summary>Text ändern</summary><div role="radiogroup" aria-label="Was steht in der Nachricht?">' . $wahl . '</div></details></div>';
+        return '<div class="kal-af-text"><h3>Das steht in der Nachricht</h3>' . $texte . '<details class="kal-af-wahl"><summary>Text ändern</summary><div role="radiogroup" aria-label="Was steht in der Nachricht?">' . $wahl . '</div></details></div>';
     }
 
     /** „Früher zurück“: ab wann, und was mit denen geschieht, die ihre Absage schon haben */
@@ -221,11 +221,11 @@ final class AusfallAnsicht extends Ansicht {
         // Wer ist nicht da, mit den zwei Wegen zurück und weiter
         $wer = '';
         foreach ($laufend as $a) $wer .= '<li>' . self::ico('arzt') . '<span>' . self::h(Ausfall::satz($a)) . '</span>' . (self::darf() ? '<span class="kal-knoepfe"><a class="button secondary small" href="' . self::a('/ausfall?frueher=' . $a['id']) . '">Früher zurück</a><a class="button secondary small" href="' . self::a('/ausfall?laenger=' . $a['id']) . '">Länger weg</a></span>' : '') . '</li>';
-        if ($wer !== '') $o .= '<ul class="card kal-af-wer">' . $wer . '</ul>' . self::schliessung($k, $laufend);
+        if ($wer !== '') $o .= '<ul class="card kal-af-wer">' . $wer . self::schliessung($k, $laufend) . '</ul>';
         $o .= '<section class="card kal-tl" data-kal-tl data-stand="' . self::a('/telefonliste/stand') . '" data-rufen="' . self::a('/telefonliste/rufen') . '" data-csrf="' . self::h(self::$csrf) . '"><div class="zeitkopf"><h2>' . ($zahlen['alle'] ? $zahlen['fertig'] . ' von ' . $zahlen['alle'] . ' erledigt' : 'Telefonliste') . '</h2>'
             . '<a class="ib" href="' . self::a('/telefonliste/druck') . '" target="_blank" rel="noopener" title="Telefonliste drucken" aria-label="Telefonliste drucken" data-tasten-druck>' . self::ico('drucken') . '</a>' . self::auge()
-            . '<form method="get" action="' . self::a('/telefonliste') . '" class="kal-tl-suche" role="search"><input type="search" name="suche" value="' . self::h($suche) . '" placeholder="Name suchen" aria-label="Name suchen" maxlength="60" autocomplete="off"></form></div><div class="vg-chips">';
-        foreach (Telefonliste::BEREICHE as $b => $t) $o .= '<a class="vg-chip' . ($b === $bereich && $suche === '' ? ' on' : '') . '"' . ($b === $bereich && $suche === '' ? ' aria-current="page"' : '') . ' href="' . self::a('/telefonliste' . ($b === 'anrufen' ? '' : '?bereich=' . $b)) . '">' . $t . ' <span class="n" data-kal-n="' . $b . '">' . $je[$b] . '</span></a>';
+            . '<form method="get" action="' . self::a('/telefonliste') . '" class="kal-tl-suche" role="search"><input type="search" name="suche" value="' . self::h($suche) . '" placeholder="Ruft jemand an? Name suchen" aria-label="Name suchen" maxlength="60" autocomplete="off"></form></div><div class="vg-chips">';
+        foreach (Telefonliste::BEREICHE as $b => $t) $o .= '<a class="vg-chip' . ($b === $bereich && $suche === '' ? ' on' : '') . '"' . ($b === $bereich && $suche === '' ? ' aria-current="page"' : '') . ' href="' . self::a('/telefonliste' . ($b === 'anrufen' ? '' : '?bereich=' . $b)) . '"' . ($b === 'spaeter' && !$je[$b] && $bereich !== $b ? ' hidden' : '') . '>' . $t . ' <span class="n" data-kal-n="' . $b . '">' . $je[$b] . '</span></a>';
         $o .= '</div>';
         $zeilen = Telefonliste::zeilen($k, $bereich, $suche, $auf);
         if (!$zeilen) return $o . \PraxisherzModul::leer($suche !== '' ? 'suche' : 'haken', $suche !== '' ? 'Niemand mit diesem Namen.' : match ($bereich) {
@@ -253,7 +253,7 @@ final class AusfallAnsicht extends Ansicht {
             $m = $k->menue();
             $von = Zeit::tagVon($a['von']); $bis = Zeit::tagVon($a['bis'] - 1);
             $stunden = $von === $bis && (Zeit::minuteVon($a['von']) || Zeit::minuteVon($a['bis'])) ? Zeit::uhrVon($a['von']) . '-' . (Zeit::minuteVon($a['bis']) ? Zeit::uhrVon($a['bis']) : '23:59') : '';
-            return '<div class="kal-hinweis" role="note">' . self::ico('warnung') . '<div>Homepage und Telefonansage sagen noch, dass Sie geöffnet haben.' . (!empty($m['admin']) || in_array('zeiten', $m['basis'] ?? [], true) ? '</div><a class="button secondary small" href="/verwaltung/zeiten?' . self::h(http_build_query(['neu' => 1, 'art' => 'geschlossen', 'von' => $von, 'bis' => $bis] + ($stunden !== '' ? ['stunden' => $stunden] : []))) . '">Praxis geschlossen eintragen</a></div>' : ' Bitte jemanden mit dem Recht „Öffnungszeiten“ bitten.</div></div>');
+            return '<li class="kal-af-offen">' . self::ico('warnung') . '<span>Homepage und Telefonansage sagen noch, dass Sie geöffnet haben.' . (!empty($m['admin']) || in_array('zeiten', $m['basis'] ?? [], true) ? '</span><span class="kal-knoepfe"><a class="button secondary small" href="/verwaltung/zeiten?' . self::h(http_build_query(['neu' => 1, 'art' => 'geschlossen', 'von' => $von, 'bis' => $bis] + ($stunden !== '' ? ['stunden' => $stunden] : []))) . '">Praxis geschlossen eintragen</a></span></li>' : ' Bitte jemanden mit dem Recht „Öffnungszeiten“ bitten.</span></li>');
         }
         return '';
     }
@@ -277,6 +277,7 @@ final class AusfallAnsicht extends Ansicht {
             . '<small class="kal-tl-stand" data-kal-stand>' . self::h(self::satz($z, $k->benutzer())) . '</small>' . self::auchZeile($z['auch']) . '</div><div class="kal-tl-ruf">';
         if ($erste !== '') $o .= '<a class="kal-nr" data-kal-p href="tel:' . self::h((string)preg_replace('/[^0-9+]/', '', $erste)) . '">' . self::h(self::nr($erste)) . '</a>';
         if ($offen) {
+            if ($erste === '') $o .= '<span class="kal-tl-ohne">Nummer bitte in T2med nachsehen</span>';
             $telefon = in_array('telefon', $k->menue()['ids'] ?? [], true) && $erste !== '';
             $fremd = $z['ruft'] !== '' && !$ich;
             $o .= self::form('tl-rufen', ['id' => $z['id'], 'bereich' => $bereich] + ($fremd ? ['trotzdem' => 1] : []), '<button class="' . ($ich || $fremd ? 'secondary' : 'primary') . ' small mit-icon" data-kal-ruf="' . ($telefon ? '1' : '') . '"' . ($fremd ? ' data-frage="Trotzdem anrufen?"' : '') . '>' . self::ico('anruf') . ($telefon ? 'Anrufen' : 'Ich rufe an') . '</button>', 'inline')
@@ -303,7 +304,6 @@ final class AusfallAnsicht extends Ansicht {
         $o = '<p class="kal-tl-sagen">' . ($doch ? '„Ihr Termin ' . self::wannSatz($t) . ' kann doch stattfinden. Möchten Sie kommen?“' : '„' . (count($z['termine']) > 1 ? 'Ihre Termine ' . Ressourcen::und(array_map(self::wannSatz(...), $z['termine'])) . ' entfallen' : ($t['anruf'] ? 'Unser Anruf ' : 'Ihr Termin ') . self::wannSatz($t) . ($vorbei ? ' ist ausgefallen.' : ' entfällt')) . ($vorbei && count($z['termine']) === 1 ? '“' : ' leider.“')) . '</p>';
         if ($praxis) $o .= '<p>Dringend: ' . self::h($praxis['name'] . ', ' . ($praxis['anschrift'] !== '' ? $praxis['anschrift'] . ', ' : '') . 'Tel. ' . $praxis['telefon']) . '</p>';
         if ($z['nummern']['ungeprueft']) $o .= '<p class="kal-tl-achtung">' . self::ico('warnung') . '<span>Nummer nicht hinterlegt. Bitte Name und Geburtsdatum erfragen.</span></p>';
-        elseif (!$z['nummern']['liste']) $o .= '<p class="kal-tl-achtung">' . self::ico('warnung') . '<span>Keine Nummer hinterlegt. Bitte in T2med nachsehen.</span></p>';
         foreach ($z['nummern']['liste'] as $i => $n) if ($i || $n['wem'] !== '') $o .= '<p class="kal-tl-nr">' . ($i ? 'Andere Nummer: ' : '') . '<a class="kal-nr" data-kal-p href="tel:' . self::h((string)preg_replace('/[^0-9+]/', '', $n['nummer'])) . '">' . self::h(self::nr($n['nummer'])) . '</a>' . ($n['wem'] !== '' ? ' <strong>Das ist die Nummer von ' . self::h($n['wem']) . '.</strong>' : '') . '</p>';
         if ($t['verbund'] && ($dazu = Speicher::zeilen("SELECT id, tag, beginn FROM termine WHERE verbund = ? AND id <> ? AND stand IN ('vorgemerkt', 'gebucht') AND beginn > CAST(? AS INTEGER) ORDER BY beginn LIMIT 6", [$t['verbund'], $t['id'], Zeit::jetzt()])))
             $o .= '<p class="kal-tl-achtung">' . self::ico('kalender') . '<span>Dazu gehört: ' . implode(', ', array_map(static fn(array $x): string => '<a href="' . self::a('/?tag=' . $x['tag'] . '&id=' . $x['id']) . '#t' . $x['id'] . '">' . Zeit::kurz((string)$x['tag']) . ', ' . Zeit::uhrVon((int)$x['beginn']) . '</a>', $dazu)) . '. Bitte prüfen.</span></p>';

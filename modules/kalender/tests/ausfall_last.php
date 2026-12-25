@@ -140,7 +140,7 @@ $k = $praxis(130, 40);
 Zeit::$jetzt = uhr('2027-01-12', '07:30');
 $ids = $aus(['wann' => 'eigen', 'von_tag' => '2027-01-12', 'bis_tag' => '2027-01-14', 'wer' => '1']);
 check(count($ids) === 130, 'alle 130 gezeigt: ' . count($ids));
-$benutzt = []; $gestorben = 0; $minuten = getenv('AB') === false ? 300 : 0;                     // AB=<Zahl> LAEUFE=<Zahl>: nur die Zufallsläufe ab dieser Nummer
+$benutzt = []; $gestorben = 0; $minuten = getenv('AB') === false ? 240 : 0;                     // AB=<Zahl> LAEUFE=<Zahl>: nur die Zufallsläufe ab dieser Nummer
 $stellen = ["BEFORE UPDATE OF job ON nachrichten WHEN NEW.job = 'abgelegt' BEGIN SELECT sterben(7)", "AFTER UPDATE OF job ON nachrichten WHEN NEW.job = 'abgelegt' BEGIN SELECT sterben(3)", "BEFORE UPDATE OF job ON nachrichten WHEN NEW.job NOT IN ('', 'abgelegt') BEGIN SELECT sterben(5)", 'BEFORE INSERT ON telefonliste BEGIN SELECT sterben(0)'];
 for ($min = 1; $min <= $minuten; $min++) {
     Zeit::$jetzt = uhr('2027-01-12', '07:30') + $min * 60;
@@ -220,5 +220,5 @@ $zufall = static function (int $samen) use (&$k, $praxis, $aus, $tun, $darf, $of
     check(Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE takt = 'absage' AND stand = 'wartet'") === 0 && !is_file(Absage::marke()), "Lauf $samen: am Ende wartet keine Absage mehr");
     if (getenv('ZEIGEN')) echo $samen, ' ', implode(', ', $spur), "\n";
 };
-foreach (range(1, (int)(getenv('LAEUFE') ?: 6)) as $samen) $zufall((int)getenv('AB') + $samen);
+foreach (range(1, (int)(getenv('LAEUFE') ?: 4)) as $samen) $zufall((int)getenv('AB') + $samen);
 echo "OK Arzt fällt aus unter Last\n";

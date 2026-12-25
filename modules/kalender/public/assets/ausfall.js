@@ -72,7 +72,7 @@
       fetch(karte.getAttribute('data-stand'), { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
         laeuft = false;
         if (!d) return;
-        Object.keys(d.bereiche).forEach(function (b) { var n = eins('[data-kal-n="' + b + '"]', karte); if (n) n.textContent = d.bereiche[b]; });
+        Object.keys(d.bereiche).forEach(function (b) { var n = eins('[data-kal-n="' + b + '"]', karte); if (n) { n.textContent = d.bereiche[b]; if (d.bereiche[b]) n.parentNode.hidden = false; } });
         alle('.kal-tl-z[data-zeile]', karte).forEach(function (li) {
           var z = d.zeilen[li.getAttribute('data-zeile')], text = eins('[data-kal-stand]', li), fertig = li.classList.contains('fertig');
           if (!z || fertig) return;
