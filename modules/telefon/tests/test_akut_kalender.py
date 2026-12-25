@@ -153,7 +153,10 @@ class Anlage:
             m = {}
             while 'Response' not in m:                       # dazwischen kann ein Ereignis liegen, z. B. „FullyBooted“
                 m = {}
-                while (z := self.f.readline().rstrip('\r\n')) or not m:
+                while (roh := self.f.readline()).rstrip('\r\n') or not m:
+                    if not roh:
+                        raise AssertionError('Verbindung zur Anlage abgerissen (läuft eine zweite auf Port 5038?)')
+                    z = roh.rstrip('\r\n')
                     k, _, v = z.partition(':')
                     m[k] = v.strip()
         return m.get('Response') == 'Success'
