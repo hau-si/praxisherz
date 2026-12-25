@@ -1,12 +1,12 @@
 ---
 titel: Telefon: Anliegen und Ansagen
-kurz: Anliegen abarbeiten, zurückrufen, den Arzt fragen, Anrufe annehmen und Ansagen ändern.
+kurz: Anliegen abarbeiten, zurückrufen, den Arzt fragen, Anrufe annehmen, mit Headset telefonieren und Ansagen ändern.
 gruppe: Im Praxisalltag
 reihe: 40
-suche: telefon anliegen anrufe rückruf zurückrufen nicht erreicht besetzt sms schicken antworten rezept überweisung terminwunsch arzt fragen rückfrage warteschlange wartet niemand klingelt nicht abmelden anmelden pause ansage anrufbeantworter begrüßung bandansage sprachmenü tasten stimme antworttext fertiger text e-mail-signatur
+suche: telefon anliegen anrufe rückruf zurückrufen nicht erreicht besetzt sms schicken antworten rezept überweisung terminwunsch arzt fragen rückfrage warteschlange wartet niemand klingelt nicht abmelden anmelden pause headset kopfhörer mikrofon lautsprecher fenster anruf telefon ausgefallen störung ausfall melden ansage anrufbeantworter begrüßung bandansage sprachmenü tasten stimme antworttext fertiger text e-mail-signatur
 programm: /telefon/
 symbol: telefon
-seiten: /telefon/anrufe#warteschlange /telefon/sprachmenue#ansage /verwaltung/texte#texte
+seiten: /telefon/anrufe#warteschlange /telefon/sprachmenue#ansage /verwaltung/texte#texte /telefon/einstellungen?b=ausfall#ausfall
 stand: 25.12.2026
 ---
 Anrufer sprechen auf, was sie brauchen. Jede Aufnahme steht als Anliegen in der Liste, dazu die Online-Anfragen und E-Mails von Patienten. Die Liste öffnen Sie links mit [[Telefon]].
@@ -37,6 +37,8 @@ Ist das Anliegen noch offen, klicken Sie auf [[Erledigt]]. Das nächste öffnet 
 > Tipp: Will der Patient einen Termin, stehen unter „Termin geben“ oft schon die nächsten freien Zeiten. Ein Klick vergibt den Termin. Daneben steht, ob der Patient eine SMS bekommt.
 
 > Tipp: Ruft jemand an und Sie gehen selbst ans Telefon? Mit dem grünen Plus schreiben Sie das Anliegen von Hand auf.
+
+> Tipp: Gehört eine E-Mail gar nicht ins Telefon, zum Beispiel ein Arztbrief? Klicken Sie auf [[Mehr]] und auf [[Nach Dokumente geben]]. Patient und Notizen gehen mit.
 
 > Klappt nicht: Fehlt [[SMS schreiben]], steht am Anliegen keine Handynummer. An Festnetznummern verschickt Praxisherz keine SMS.
 
@@ -85,6 +87,48 @@ Der Knopf daneben sagt, was gerade gilt. [[Ich nehme Anrufe an]] heißt: Ihr Tel
 Klicken Sie auf die Zahl der Wartenden oder oben auf [[Anrufe]]. Dort stehen die Wartenden, alle Telefone und die letzten Anrufe.
 
 > Klappt nicht: Es klingelt nirgends? Dann sind vielleicht alle abgemeldet. Unter [[Anrufe]] sehen Sie, welche Telefone mitklingeln.
+
+## Mit dem Headset am PC telefonieren {#headset}
+Das geht an PCs mit dem Praxisherz-Symbol in der Leiste, bei Windows unten rechts neben der Uhr.
+
+#### Telefon am PC einschalten
+Klicken Sie auf das Praxisherz-Symbol und dann auf den Kopfhörer.
+
+#### Headset wählen
+Klicken Sie noch einmal auf den Kopfhörer. Wählen Sie bei „Mikrofon“ und „Lautsprecher“ Ihr Headset. Bei „Klingeln“ nehmen Sie besser den Lautsprecher des PCs, dann hören Sie es auch ohne Headset.
+
+#### Ausprobieren
+Rufen Sie eine Kollegin an. Die Wahl gilt für Sie an diesem PC und bleibt gespeichert.
+
+> Klappt nicht: Ist das Headset im Gespräch abgezogen, ist der Ton aus, aber der Anrufer bleibt dran. Stecken Sie es wieder ein oder klicken Sie auf „Über Lautsprecher weiter“.
+
+## Fenster „Anruf“ schon in der Warteschlange zeigen {#fenster}
+Das Fenster zeigt am PC, wer anruft. Normal erscheint es, wenn es bei Ihnen klingelt. Auf Wunsch kommt es schon, sobald jemand wartet. Das stellt der Admin ein.
+
+#### PCs öffnen
+Öffnen Sie **Einrichtung → Arbeitsplätze → PCs**.
+
+#### Haken setzen
+Setzen Sie beim PC den Haken „ab Warteschlange“.
+
+#### Speichern
+Klicken Sie auf [[Speichern]].
+
+> Danach: Im Fenster steht zuerst, wer wartet. [[Annehmen]] erscheint, sobald es bei Ihnen klingelt.
+
+## Bescheid bekommen, wenn das Telefon ausfällt {#ausfall}
+Fällt das Telefon aus, steht das nach zwei Minuten rot auf der Startseite. Auf Wunsch kommt zusätzlich eine E-Mail oder SMS. Das stellt der Admin ein.
+
+#### Seite öffnen
+Klicken Sie auf [[Einstellungen]] und links auf [[Ausfall melden]].
+
+#### Empfänger eintragen
+Setzen Sie den Haken „Bei Ausfall zusätzlich benachrichtigen“. Tragen Sie bei „E-Mail an“ oder „SMS an“ ein, wer es erfahren soll. Wählen Sie darunter, ob nur zu den Sprechzeiten oder immer.
+
+#### Speichern und ausprobieren
+Klicken Sie auf [[Speichern]] und dann auf [[Probe schicken]].
+
+> Achtung: Ist in der ganzen Praxis das Internet weg, geht auch keine Nachricht hinaus. Dann sehen Sie es nur auf der Startseite.
 
 ## Fertige Texte ändern {#texte}
 Die Sätze für SMS, E-Mail und Fax gelten für alle Programme.

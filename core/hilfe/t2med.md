@@ -1,9 +1,9 @@
 ---
 titel: Praxisherz und T2med
-kurz: Praxisherz aus der Akte öffnen, die Akte aus Praxisherz öffnen und Hilfe, wenn nichts in der Akte ankommt.
+kurz: Praxisherz aus der Akte öffnen, die Akte aus Praxisherz öffnen und Hilfe, wenn etwas nicht in der Akte ankommt.
 gruppe: Für Admins: einrichten
 reihe: 165
-suche: t2med akte funktionsleiste knopf öffnen patient übernehmen zurückschreiben fhir gdt schnittstelle kommt nicht in der akte an verbindung drittanbieter
+suche: t2med akte funktionsleiste knopf öffnen patient übernehmen zurückschreiben fhir gdt schnittstelle kommt nicht in der akte an verbindung drittanbieter steht der eintrag in t2med doppelt unklar kontaktdaten ersetzen
 programm: /verwaltung/t2med
 symbol: herz
 stand: 25.12.2026
@@ -57,3 +57,25 @@ Ein Aufruf aus der Akte gilt höchstens 4 Stunden. Öffnen Sie den Patienten in 
 > Danach: Der Eintrag steht in der Karteikarte des Patienten.
 
 > Klappt nicht: Ist die Verbindung rot, hat sich in T2med meist der Schlüssel oder das Zertifikat geändert. Beides tragen Sie unter **Einrichtung → T2med → API-Schlüssel** und **Einrichtung → T2med → Zertifikat** neu ein.
+
+## „Steht der Eintrag in T2med?“ {#frage}
+Bricht die Verbindung beim Speichern ab, weiß Praxisherz nicht, ob der Eintrag angekommen ist. Dann fragt es nach und schreibt nichts von selbst ein zweites Mal.
+
+#### In T2med nachsehen
+Öffnen Sie die Akte des Patienten und suchen Sie den Eintrag oder das Dokument.
+
+#### Antworten
+Steht es dort, klicken Sie auf [[Ja]]. Fehlt es, klicken Sie auf [[Nein, erneut schreiben]].
+
+> Achtung: Antworten Sie nicht auf Verdacht. Bei „Nein“ steht der Eintrag sonst doppelt in der Akte.
+
+## Neue Telefonnummer oder E-Mail in T2med ersetzen? {#kontaktdaten}
+Gibt ein Patient neue Kontaktdaten an, fragt Praxisherz manchmal, bevor es sie in T2med ändert. Sie sehen, was dort steht und was neu ist.
+
+#### Vergleichen
+Lesen Sie beide Angaben. Fragen Sie im Zweifel den Patienten.
+
+#### Entscheiden
+Mit [[Ersetzen]] gilt nur noch die neue Angabe. Mit [[Zusätzlich eintragen]] bleiben beide stehen. Mit [[Nicht ändern]] bleibt in T2med alles, wie es ist.
+
+> Tipp: Ob gefragt wird, stellt der Admin unter **Einrichtung → T2med** bei „Neue Kontaktdaten in T2med“ ein.

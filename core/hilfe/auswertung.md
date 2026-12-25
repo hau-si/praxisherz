@@ -1,43 +1,44 @@
 ---
 titel: Abrechnung auswerten
 kurz: Die Statistiken aus T2med je Quartal einlesen und sehen, was sich geändert hat.
-gruppe: Module
-reihe: 200
+gruppe: Team und Praxis
+reihe: 155
 suche: auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand 97009 grundpauschale schätzung
 programm: /auswertung/
 symbol: statistik
+seiten: /auswertung/einlesen#einlesen /auswertung/zuschlaege#zuschlaege /auswertung/zuschlaege?ansicht=voraussetzungen#voraussetzungen
 stand: 25.12.2026
 ---
 Das Modul „Auswertung“ vergleicht die Abrechnungsstatistik eines Quartals mit dem Vorjahr. Es zeigt, welche Ziffern deutlich häufiger oder seltener vorkommen, neu sind oder fehlen. Dafür braucht es drei Dateien aus T2med.
 
 ## Dateien aus T2med holen {#dateien}
 #### Statistik öffnen
-In T2med [[Statistiken]] öffnen und [[EBM-Ziffern]] wählen.
+Öffnen Sie in T2med „Statistiken“ und wählen Sie „EBM-Ziffern“.
 
 #### Zeitraum einstellen
-Als Zeitraum genau ein Quartal einstellen, zum Beispiel 01.07. bis 30.09. Dann [[Aktualisieren]] anklicken.
+Stellen Sie genau ein Quartal ein, zum Beispiel 01.07. bis 30.09. Klicken Sie dann auf „Aktualisieren“.
 
 > Achtung: Der Zeitraum steht nicht in der Datei. Praxisherz kann also nicht prüfen, ob er stimmt.
 
 #### Exportieren
-[[Export]] anklicken und die Datei speichern.
+Klicken Sie auf „Export“ und speichern Sie die Datei.
 
 #### Wiederholen
-Dasselbe mit [[GOÄ-Ziffern]] und [[HZV]]. Den Zeitraum dabei nicht ändern.
+Machen Sie dasselbe mit „GOÄ-Ziffern“ und „HZV“. Lassen Sie den Zeitraum gleich.
 
 > Klappt nicht: Heißen die Punkte bei Ihnen etwas anders, suchen Sie in T2med die Statistik der abgerechneten Ziffern. Wichtig ist nur der Export dieser Tabelle.
 
 ## Einlesen {#einlesen}
 #### Quartal wählen
-In Praxisherz unter „Auswertung“ den Knopf [[Einlesen]] anklicken und dasselbe Quartal wählen. Vorgeschlagen ist das zuletzt abgeschlossene.
+Klicken Sie in der Auswertung auf [[Einlesen]] und wählen Sie dasselbe Quartal. Vorgeschlagen ist das zuletzt abgeschlossene.
 
 #### Dateien hineinziehen
-Alle drei Dateien zusammen in das Feld ziehen. Praxisherz erkennt an der ersten Zeile, welche welche ist.
+Ziehen Sie alle drei Dateien zusammen in das Feld. Praxisherz erkennt an der ersten Zeile, welche welche ist.
 
 > Danach: Sie sehen je Datei Art, Zahl der Zeilen und Summe. Gespeichert ist noch nichts.
 
 #### Übernehmen
-Stimmt alles, [[Übernehmen]] anklicken. Mit [[Rückgängig]] nehmen Sie es zurück.
+Stimmt alles, klicken Sie auf [[Übernehmen]]. Mit [[Rückgängig]] nehmen Sie es zurück.
 
 > Tipp: Lesen Sie am Anfang auch das Quartal aus dem Vorjahr ein. Ohne früheres Quartal gibt es keinen Vergleich.
 
@@ -62,7 +63,7 @@ Die Beträge sind die Summen, wie sie in der Statistik stehen. Sie sind **nicht 
 Manche Ziffern setzen KV und HÄVG selbst zu. In der Statistik fehlen sie. Unter [[Zuschläge]] schätzt Praxisherz diese Beträge. Ein Klick auf eine Zeile zeigt Rechenweg und Quelle.
 
 #### Angaben eintragen
-In den Einstellungen „Zuschläge der KV“ und „HZV-Pauschalen“ ausfüllen. Das geht nur als Administrator.
+Füllen Sie in den Einstellungen „Zuschläge der KV“ und „HZV-Pauschalen“ aus. Das kann nur der Admin.
 
 #### Zahlen zum Quartal
 Unter [[Zahlen zum Quartal]] stehen Zahlen, die sich jedes Quartal ändern, zum Beispiel die Eingeschriebenen je HZV-Vertrag. Zahlen aus dem Vorquartal schlägt Praxisherz nur vor.

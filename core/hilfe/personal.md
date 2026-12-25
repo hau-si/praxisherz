@@ -1,9 +1,9 @@
 ---
 titel: Arbeitszeit, Urlaub und Dienstplan
-kurz: Kommen und Gehen stempeln, Urlaub beantragen und genehmigen, Dienste planen, Unfälle ins Verbandbuch eintragen.
+kurz: Kommen und Gehen stempeln, Urlaub beantragen und genehmigen, Dienste planen, zum Einspringen fragen, Unfälle ins Verbandbuch eintragen.
 gruppe: Team und Praxis
 reihe: 120
-suche: arbeitszeit stempeln ausstempeln einstempeln krank melden kommen gehen pause vergessen nachtragen korrektur mehrarbeit stundenkonto monatsabschluss lohnbüro urlaub beantragen genehmigen resturlaub frei krank krankmeldung jemand ist krank fortbildung fza dienstplan dienst schicht einteilen tauschen musterwoche lücke vertretung verbandbuch unfall nadelstich verletzung arbeitsunfall
+suche: arbeitszeit stempeln ausstempeln einstempeln krank melden kommen gehen pause vergessen nachtragen korrektur mehrarbeit stundenkonto monatsabschluss lohnbüro urlaub beantragen genehmigen resturlaub frei krank krankmeldung jemand ist krank fortbildung fza dienstplan dienst schicht einteilen tauschen musterwoche lücke vertretung einspringen fragen qualifikation näpa verah telemedizin geriatrie verbandbuch unfall nadelstich verletzung arbeitsunfall
 programm: /personal/
 symbol: person
 seiten: /personal/urlaub#urlaub /personal/urlaub?ansicht=antraege#genehmigen /personal/dienstplan#dienstplan /personal/dienstplan?ansicht=tausch#tausch /personal/verbandbuch#verbandbuch /personal/team?ansicht=zeiten#zeiten-pruefen
@@ -98,6 +98,26 @@ Klicken Sie auf [[Veröffentlichen]]. Vorher sieht nur die Planung den Entwurf.
 
 > Tipp: Eine gute Woche speichern Sie mit [[Diese Woche als Musterwoche speichern]].
 
+## Zum Einspringen fragen {#einspringen}
+Fehlt jemand, fragt Praxisherz passende Kolleginnen und Kollegen per SMS oder E-Mail.
+
+#### Einmal einschalten
+Klicken Sie auf [[Einstellungen]] und öffnen Sie [[Zum Einspringen fragen]]. Wählen Sie, ob per SMS oder nur per E-Mail gefragt wird, und klicken Sie auf [[Speichern]]. Handynummer und E-Mail-Adresse trägt jede Person selbst unter **Mein Konto** ein.
+
+#### Lücke anklicken
+Klicken Sie im [[Dienstplan]] auf die Lücke. Unter „Wer könnte?“ steht neben dem Namen [[Fragen]].
+
+#### Fragen
+Klicken Sie darauf und bestätigen Sie. In der Nachricht stehen nur Tag, Uhrzeit und Arbeitsplatz, nie wer fehlt und warum.
+
+#### So antwortet die Kollegin
+Sie tippt auf den Link in der Nachricht oder antwortet auf ihrer Startseite mit [[Ja, ich kann]] oder [[Leider nicht]].
+
+#### Einteilen
+Eine Zusage ändert den Plan noch nicht. Klicken Sie die Lücke wieder an und teilen Sie die Person mit einem Klick auf den Namen ein.
+
+> Tipp: Hat es sich erledigt, klicken Sie auf [[Anfrage zurückziehen]].
+
 ## Dienst tauschen {#tausch}
 
 #### Dienst anbieten
@@ -108,6 +128,20 @@ Angebotene Dienste stehen unter [[Tausch]]. Wer einspringen kann, klickt auf [[I
 
 #### Bestätigen
 Die Praxisleitung klickt auf [[Bestätigen]]. Erst dann steht der Tausch im Plan.
+
+## Qualifikationen eintragen {#qualifikationen}
+Praxisherz schlägt manche Ziffern nur vor, wenn jemand die nötige Qualifikation hat, zum Beispiel NäPa oder VERAH.
+
+#### Person öffnen
+Klicken Sie auf [[Team]] und wählen Sie die Person.
+
+#### Angaben machen
+Unter „Stammdaten“ finden Sie „Qualifikationen“. Tragen Sie ein, was vorliegt. Bei der NäPa gehört das Datum der Genehmigung dazu.
+
+#### Speichern
+Klicken Sie auf [[Qualifikationen speichern]].
+
+> Klappt nicht: Bleibt es ohne Wirkung, fehlt in der Akte das „Konto in Praxisherz“. Tragen Sie Qualifikationen nur hier ein, nicht am Benutzerkonto.
 
 ## Unfall ins Verbandbuch eintragen {#verbandbuch}
 Hierher gehört jede Verletzung bei der Arbeit, auch eine kleine: Nadelstich, Schnitt, Sturz, Spritzer ins Auge.

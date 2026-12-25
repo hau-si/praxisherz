@@ -1,11 +1,12 @@
 ---
 titel: Kalender: Termine vergeben
-kurz: Akutzeiten eintragen, Termine vergeben, online buchen lassen, absagen, wenn der Arzt ausfällt, und an Termine erinnern.
+kurz: Akutzeiten eintragen, Termine vergeben, online und am Telefon buchen lassen, absagen, wenn der Arzt ausfällt, und an Termine erinnern.
 gruppe: Im Praxisalltag
 reihe: 50
-suche: kalender termin termine vergeben akuttermin akutzeiten akutsprechstunde terminzeiten eintragen einschieben online buchen online-buchung homepage terminlink patient wählt selbst arzt fällt aus krank absagen telefonliste terminerinnerung erinnern sms t2med sperren
+suche: kalender termin termine vergeben akuttermin akutzeiten akutsprechstunde terminzeiten eintragen einschieben online buchen online-buchung telefonmenü am telefon buchen selbst buchen taste anrufer bucht homepage terminlink patient wählt selbst arzt fällt aus krank absagen telefonliste terminerinnerung erinnern sms t2med sperren
 programm: /kalender/
 symbol: kalender
+seiten: /kalender/vergeben#termin-vergeben /kalender/links#terminlink /kalender/ausfall#arzt-faellt-aus /kalender/telefonliste#arzt-faellt-aus /kalender/einstellungen#akutzeiten
 stand: 25.12.2026
 ---
 Jeder Abschnitt ist eine Aufgabe mit wenigen Schritten. Lesen Sie nur, was Sie gerade brauchen. Zuerst kommen die Akutzeiten: Ohne sie gibt es nichts zu vergeben.
@@ -14,7 +15,7 @@ Den Kalender öffnen Sie links mit [[Kalender]]. Steht er dort nicht, installier
 
 > Achtung: Praxisherz und T2med kennen die Termine des anderen nicht. Sperren Sie die Zeiten, die Sie hier eintragen, auch in T2med. Sonst gibt es Termine doppelt.
 
-**Ausgeschaltet, bis Sie es einschalten:** Online-Buchung, Terminlink und Terminerinnerung.
+**Ausgeschaltet, bis Sie es einschalten:** Online-Buchung, Buchen am Telefon, Terminlink und Terminerinnerung.
 
 ## Akutzeiten eintragen {#akutzeiten}
 Das machen Sie einmal. Danach zeigt der Kalender von selbst die freien Zeiten.
@@ -87,6 +88,28 @@ Warten Sie eine Minute und öffnen Sie Ihre Homepage. Im Fenster der Online-Anfr
 > Tipp: Wird es zu viel, klicken Sie auf der Tagesseite auf [[Anhalten]]. Dann bucht niemand mehr online. Gebuchte Termine bleiben.
 
 > Achtung: Die Online-Buchung ist nur für akute Beschwerden und kein Notfallkontakt. Ergänzen Sie vor dem Einschalten die Datenschutzerklärung Ihrer Homepage.
+
+## Akuttermin am Telefon buchen {#telefonmenue}
+Anrufer buchen einen Akuttermin selbst über die Tasten, auch wenn bei Ihnen gerade niemand frei ist. Sie brauchen dafür das Modul Telefon mit dem einfachen Ablauf und einer Stimme. Fehlt etwas davon, steht es dabei.
+
+#### Seite öffnen
+Klicken Sie auf [[Einstellungen]] und links auf [[Am Telefon buchen]].
+
+#### Einschalten
+Lesen Sie, wie viele Zeiten für Ihr Team übrig bleiben. Setzen Sie den Haken bei „Diese Zeiten sind in T2med gesperrt“ und klicken Sie auf [[Einschalten]]. Die Ansagen entstehen von selbst. Das dauert ein paar Minuten.
+
+#### Einmal anhören
+Klicken Sie auf [[Ablauf anhören]]. So klingt es für den Anrufer.
+
+#### Das erlebt der Anrufer
+Er drückt im Telefonmenü „Termin“ und dann die 1 für „akut krank“. Er hört bis zu drei freie Zeiten und wählt eine mit der Taste. Danach nennt er seinen Namen und die Beschwerden. Hat er vom Handy angerufen, kommt eine SMS. Passt keine Zeit, nimmt das Telefon sein Anliegen auf wie bisher.
+
+#### Patienten zuordnen
+Der neue Termin steht unter [[Tag]] zuerst ohne Namen bei „Bitte klären“. Klicken Sie dort auf [[Aufnahme anhören]]. Am Anliegen wählen Sie den Patienten und klicken auf „Zuordnen und erledigt“.
+
+> Tipp: Wird es zu viel, klicken Sie auf der Tagesseite auf [[Anhalten]]. Mit [[Wieder einschalten]] geht es weiter. Gebuchte Termine bleiben.
+
+> Klappt nicht: Steht auf der Tagesseite in Rot, was fehlt, führt der Link daneben zur richtigen Stelle. Bis dahin nimmt das Telefon Terminwünsche auf wie bisher.
 
 ## Patient wählt selbst: Terminlink schicken {#terminlink}
 Sie schicken eine SMS mit einem Link, und der Patient sucht sich zu Hause eine Zeit aus. Das geht bei allen Terminarten außer dem Akuttermin, zum Beispiel bei der Blutabnahme. Auch dafür brauchen Sie das Modul Homepage und SMS.

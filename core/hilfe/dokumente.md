@@ -1,12 +1,12 @@
 ---
 titel: Dokumente: Briefe, Faxe und E-Mails
-kurz: Post zuordnen und in die Akte legen, dem Arzt vorlegen, faxen, E-Mails sortieren und beantworten.
+kurz: Post zuordnen und in die Akte legen, dem Arzt vorlegen, faxen, E-Mails beantworten und Merkblätter geben.
 gruppe: Im Praxisalltag
 reihe: 60
-suche: dokumente posteingang post brief arztbrief fax faxen faxeingang scan scannen eingescannt e-mail mail patient zuordnen falscher patient akte ablegen vorlegen erledigt papierkorb ausgang senden verschicken hochladen anhang ordner spam werbung
+suche: dokumente posteingang post brief arztbrief fax faxen faxeingang scan scannen eingescannt e-mail mail patient zuordnen falscher patient akte ablegen vorlegen erledigt papierkorb ausgang senden verschicken hochladen anhang ordner spam werbung merkblatt merkblätter infoblatt qr-code link nicht in t2med
 programm: /dokumente/
 symbol: eingang
-seiten: /dokumente/ausgang#senden /dokumente/emails#emails
+seiten: /dokumente/ausgang#senden /dokumente/emails#emails /dokumente/merkblaetter#merkblatt
 stand: 25.12.2026
 ---
 Faxe, gescannte Briefe und E-Mails kommen von selbst an. Sie öffnen das links mit [[Dokumente]]. Wie Ärztinnen und Ärzte Dokumente ansehen und abhaken, steht unter [Dokumente vidieren](/hilfe/vidieren).
@@ -30,6 +30,8 @@ Klicken Sie auf [[In die Akte]]. Gehört es in keine Akte, zum Beispiel Werbung,
 > Danach: Das Dokument steht in T2med beim Patienten und hier unter „Ablage: Erledigt“.
 
 > Tipp: Muss noch jemand etwas tun? Klicken Sie auf [[Aufgabe]] und schreiben Sie, was und wer. Eigene Dateien fügen Sie mit dem grünen Plus hinzu.
+
+> Klappt nicht: Steht „Nicht in T2med“ am Dokument, lesen Sie den Grund darunter. Prüfen Sie, ob der PC an ist, und klicken Sie noch einmal auf [[In die Akte]]. Hat sich der PC gar nicht gemeldet, sehen Sie zuerst in T2med nach. Ist es dort, klicken Sie auf [[Ja]]. Sonst steht es doppelt in der Akte.
 
 > Klappt nicht: Meldet Praxisherz, dass es diesen PC nicht kennt? Öffnen Sie **Mein Konto → Mein Arbeitsplatz** und klicken Sie auf [[Diesen PC erkennen]]. Danach noch einmal [[In die Akte]]. Das Dokument bleibt so lange offen, es geht nichts verloren.
 
@@ -67,6 +69,24 @@ Ziehen Sie die E-Mail mit der Maus auf den Ordner. Ohne Maus: Klicken Sie auf [[
 #### Vorschläge übernehmen
 Schlägt Praxisherz Ordner vor, legt [[Alle so einsortieren]] alles auf einmal ab.
 
+> Tipp: Schreibt ein Patient, der eine Antwort vom Team braucht? Klicken Sie auf [[Mehr]] und auf [[Als Anliegen ins Telefon geben]]. Im Telefon geht sie mit „Nach Dokumente geben“ auch wieder zurück.
+
 > Danach: Nach dem Einsortieren steht oben kurz [[Rückgängig]].
 
 > Achtung: Antworten per E-Mail sind nicht verschlüsselt. Schreiben Sie nichts zu Befunden hinein.
+
+## Merkblatt geben {#merkblatt}
+Merkblätter sind PDF-Dateien Ihrer Praxis, zum Beispiel zur Vorbereitung auf die Blutabnahme.
+
+#### Merkblatt einmal hochladen
+Klicken Sie oben auf [[Ausgang]] und dann auf [[Merkblätter]]. Mit dem grünen Plus wählen Sie die PDF-Datei. Gibt es das Merkblatt auch im Internet, tragen Sie mit dem Stift den Link ein.
+
+#### Beim Patienten öffnen
+Klicken Sie in der Patientenkarte auf [[Merkblatt geben]]. Das geht in jedem Programm mit Patientenkarte.
+
+#### Weg wählen
+Klicken Sie beim richtigen Merkblatt auf [[Drucken]], [[E-Mail]], [[SMS]] oder [[QR-Code]]. Den QR-Code scannt der Patient mit dem Handy vom Bildschirm. Mit [[Auf Bon drucken]] bekommt er ihn auf einem kleinen Zettel.
+
+> Danach: E-Mail und SMS nehmen Sie einige Sekunden lang mit [[Rückgängig]] zurück.
+
+> Klappt nicht: SMS und QR-Code gehen nur bei Merkblättern mit Link. Ist „SMS“ oder „E-Mail“ grau, steht dabei, was fehlt, zum Beispiel die Handynummer.

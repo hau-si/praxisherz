@@ -131,7 +131,8 @@ class Suche(unittest.TestCase):
         start = js.index('  function norm(t) {')
         online, woerter = '/kalender/einstellungen#online', '/kalender/einstellungen#woerter'
         karte, direkt = '/homepage/einrichtung#akuttermin', '/homepage/einrichtung#direktlinks'
-        faelle = {'online buchen': online, 'Terminbuchung': online, 'Terminbuchung aktivieren': online, 'Akuttermin Homepage': online,
+        faelle = {'Telefonmenü buchen': '/kalender/einstellungen#telefonmenue', 'am Telefon buchen': '/kalender/einstellungen#telefonmenue',
+                  'online buchen': online, 'Terminbuchung': online, 'Terminbuchung aktivieren': online, 'Akuttermin Homepage': online,
                   'Termin Homepage': online, 'Notfallwörter': woerter, 'Zeit sperren': '/kalender/einstellungen#gesperrt',
                   'Namen ausblenden': '/kalender/',
                   'Luft': '/kalender/einstellungen#luft', 'Puffer': '/kalender/einstellungen#luft', 'Uhrzeit Freigabe': '/kalender/einstellungen#freigabe',
