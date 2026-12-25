@@ -71,6 +71,8 @@ switch ($was) {
             if ($frei) try { Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => $frei[random_int(0, min(3, count($frei) - 1))], 'patient' => ['nachname' => 'Team' . getmypid() . 'x' . $n]], 'Carla Muster'); $n++; } catch (Belegt) { $belegt++; }
             // Die festen Grenzen (10 Buchungen je halbe Stunde, 30 am Tag) prüft kalender/tests/menue.php; hier sollen viele zugleich buchen: ältere Buchungen gelten als von gestern
             Speicher::schreiben(static fn() => Speicher::tun("UPDATE menue SET zeit = zeit - 90000 WHERE stand = 'gebucht' AND zeit BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER)", [time() - 80000, time() - 5]));
+            // Wen es mitten im Anruf hart trifft, der hält seine Zeiten bis zum Ablauf der Frist, und mehr als drei halten nie zugleich: hier zwölf Sekunden statt fünf Minuten
+            Speicher::schreiben(static fn() => Speicher::tun("UPDATE menue SET bis = CAST(? AS INTEGER) WHERE stand = 'gehalten' AND zeit < CAST(? AS INTEGER)", [time() - 1, time() - 12]));
             usleep(random_int(300, 900) * 1000);
         }
         $zeige([$n, $belegt]); break;
