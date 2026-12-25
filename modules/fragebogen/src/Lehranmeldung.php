@@ -132,6 +132,42 @@ final class Lehranmeldung {
         $tmp = $datei . '.' . bin2hex(random_bytes(4)) . '.tmp';
         if (@file_put_contents($tmp, (string)json_encode(['format' => 1, 'zeit' => time()] + $a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) === false) return false;
         @chmod($tmp, 0660);
-        return @rename($tmp, $datei);
+        if (!@rename($tmp, $datei)) return false;
+        Speicher::setzen('lehr_uebergeben', (string)json_encode([(string)$e['id'] => time()] + self::uebergeben()));
+        return true;
+    }
+
+    /** Kopie hier so viele Tage nach der Übergabe löschen (die Fristen für die Anmeldung selbst führt Personal). */
+    public const KOPIE_TAGE = 30;
+    /** Bögen ohne vermerkte Übergabe (vor dieser Fassung ausgefüllt), wenn es das Modul Personal gibt. */
+    public const OHNE_VERMERK_TAGE = 365;
+
+    /** @return array<string,int> Kennung der Einladung → Zeit der Übergabe an Personal */
+    private static function uebergeben(): array {
+        $d = json_decode(Speicher::wert('lehr_uebergeben'), true);
+        return is_array($d) ? array_filter($d, 'is_int') : [];
+    }
+
+    /**
+     * Ausgefüllte Anmeldungen löschen, die Personal übernommen hat: Sonst bliebe hier eine Kopie über die Löschfristen von Personal hinaus.
+     * Liegt die Übergabedatei noch (Personal hat sie nicht abgeholt) oder fehlt Personal, bleibt der Bogen. @return int Zahl
+     */
+    public static function aufraeumen(int $jetzt): int {
+        if (!@is_dir(self::$austausch)) return 0;
+        $zeiten = self::uebergeben();
+        $n = 0;
+        $st = Speicher::pdo()->prepare("SELECT id, bogen, ausgefuellt FROM einladungen WHERE status IN ('ausgefuellt', 'abgelegt') AND ausgefuellt > 0 AND ausgefuellt < ? AND bogen LIKE '%lehrwochen%' AND " . Warnzeichen::loeschbar($jetzt));
+        $st->execute([$jetzt - self::KOPIE_TAGE * 86400]);
+        foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $e) {
+            $bogen = json_decode((string)$e['bogen'], true);
+            if (!is_array($bogen) || !self::hat($bogen)) continue;
+            $ab = isset($zeiten[$e['id']]) ? $zeiten[$e['id']] + self::KOPIE_TAGE * 86400 : (int)$e['ausgefuellt'] + self::OHNE_VERMERK_TAGE * 86400;
+            if ($ab >= $jetzt || @is_file(self::$austausch . '/anmeldung/' . substr(hash('sha256', (string)$e['id']), 0, 16) . '.json')) continue;
+            Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$e['id']]);
+            $n++;
+        }
+        $da = array_flip(Speicher::pdo()->query('SELECT id FROM einladungen')->fetchAll(\PDO::FETCH_COLUMN));
+        if ($rest = array_diff_key($zeiten, $da)) Speicher::setzen('lehr_uebergeben', (string)json_encode((object)array_diff_key($zeiten, $rest)));
+        return $n;
     }
 }
