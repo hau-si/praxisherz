@@ -315,6 +315,7 @@ final class Ausfall {
         if (count($ids) > self::TERMINE_MAX) { $o['fehler'] = 'Das sind mehr als ' . self::TERMINE_MAX . ' Termine. Bitte in zwei Schritten eintragen.'; return $o; }
         foreach ($ids as $id) if ($x = Termine::eins($k, $id)) $o['termine'][] = ['unklar' => in_array($id, $t['unklar'], true), 'weg' => Absage::weg($k, $x), 'link' => Absage::mitLink($k, $x)] + $x;
         usort($o['termine'], static fn(array $a, array $b): int => [$a['beginn'], $a['id']] <=> [$b['beginn'], $b['id']]);
+        foreach (Absage::einWeg($o['termine'], array_map(static fn(array $t): array => $t['weg'], $o['termine'])) as $i => $w) $o['termine'][$i]['weg'] = $w;
         $l = Absage::terminlinks($k, array_values(array_map(static fn(array $t): array => ['termin' => $t, 'weg' => $t['weg']], array_filter($o['termine'], static fn(array $t): bool => !$t['unklar']))), self::linkAb($z['bis']));
         foreach ($o['termine'] as $i => $t) if (isset($l['links'][$t['id']])) $o['termine'][$i] = ['link' => true, 'terminlink' => true] + $t;
         $o['knapp'] = $l['knapp'];
@@ -341,7 +342,10 @@ final class Ausfall {
         if ($ressource && !isset(Ressourcen::personen()[$ressource])) throw new \InvalidArgumentException('Diese Person gibt es nicht mehr. Bitte neu wählen.');
         // Wer welche Nachricht bekommt, vor der Schreibsperre: Das Verzeichnis gehört der Basis
         $wege = $frage = [];
-        foreach (array_intersect($gezeigt, $ids) as $id) if ($t = Termine::eins($k, $id)) { $wege[$id] = Absage::weg($k, $t); if (Absage::weiterFuer($t, $weiter) === 'link') $frage[] = ['termin' => $t, 'weg' => $wege[$id]]; }
+        $termine = [];
+        foreach (array_intersect($gezeigt, $ids) as $id) if ($t = Termine::eins($k, $id)) { $termine[$id] = $t; $wege[$id] = Absage::weg($k, $t); }
+        $wege = Absage::einWeg($termine, $wege);
+        foreach ($termine as $id => $t) if (Absage::weiterFuer($t, $weiter) === 'link') $frage[] = ['termin' => $t, 'weg' => $wege[$id]];
         $links = Absage::terminlinks($k, $frage, self::linkAb($bis))['links'];
         $e = self::schreiben(static function () use ($links, $k, $marke, $ressource, $von, $bis, $sperren, $weiter, $vertretung, $gezeigt, $wege, $wer, $laenger): array {
             $jetzt = Zeit::jetzt();

@@ -52,7 +52,7 @@ $neu = static function (string $art, string $tag, string $uhr, int $i, int $bei 
 $reihe = static function (array $ids): void { Speicher::tun("INSERT INTO verbund(wer, art) VALUES('Carla', 'reihe')"); $v = (int)Speicher::pdo()->lastInsertId(); foreach ($ids as $i => $id) Speicher::tun('UPDATE termine SET verbund = ?, verbund_nr = ? WHERE id = ?', [$v, $i + 1, $id]); };
 /** Ausfall wie über die Seite, alle gezeigten Termine angekreuzt. @return int Nummer */
 $aus = static function (array $q, array $mehr = []) use (&$k, $tun): int {
-    $v = Ausfall::vorschau($k, $q); check($v['fehler'] === '' && $v['wer'] !== null && !$v['schon'], 'Vorschau: ' . $v['fehler']); $ids = array_map('strval', array_column($v['termine'], 'id'));
+    $v = Ausfall::vorschau($k, $q); if ($v['fehler'] !== '' || $v['wer'] === null || $v['schon']) throw new InvalidArgumentException('Vorschau: ' . $v['fehler']); $ids = array_map('strval', array_column($v['termine'], 'id'));
     $tun($mehr + ['aktion' => 'ausfall-eintragen', 'marke' => bin2hex(random_bytes(16)), 'von' => (string)$v['von'], 'bis' => (string)$v['bis'], 'wer' => (string)$v['wer'], 'laenger' => (string)$v['laenger'], 'sperren' => '1', 'weiter' => 'link', 'gezeigt' => implode(',', $ids), 'ids' => $ids]);
     return (int)Speicher::zeile('SELECT MAX(id) AS m FROM ausfaelle')['m'];
 };
@@ -99,10 +99,10 @@ $waehlt = static function (string $code, bool $letzte = false) use (&$k): int {
 /** So viele Sekunden vergehen; Homepage, Online-Dienst, Absage-Dienst und Versand arbeiten */
 $weiter = static function (int $s) use (&$k, $basis): int { Zeit::$jetzt += $s; bote(); Online::schritt($k); $n = Absage::lauf($k); $basis(); return $n; };
 
-if (getenv('NUR') !== 'einzeln') {
+if (!in_array(getenv('NUR'), ['einzeln', 'zufall'], true)) {
 // ==== 130 Absagen, dazu alles andere ==========================================================================================================
 $log = tempnam(sys_get_temp_dir(), 'kal'); ini_set('error_log', $log); register_shutdown_function(static fn(): bool => @unlink($log));
-mt_srand(7); $k = $praxis(); $uhrzeit = static fn(int $min): string => sprintf('%02d:%02d', intdiv($min, 60), $min % 60);
+mt_srand((int)(getenv('SAMEN') ?: 7)); $k = $praxis(); $uhrzeit = static fn(int $min): string => sprintf('%02d:%02d', intdiv($min, 60), $min % 60);
 $tage = ['2027-01-12', '2027-01-13', '2027-01-14']; $p = 0;
 for ($i = 0; $i < 72; $i++) $neu('akut', $tage[$i % 3], $uhrzeit(480 + intdiv($i, 3) * 5), $p++);                         // 72 Akuttermine
 for ($i = 0; $i < 28; $i++) $neu($blut, $tage[$i % 3], $uhrzeit(660 + intdiv($i, 3) % 6 * 10), $p++);                     // 28 Blutabnahmen
@@ -136,7 +136,7 @@ check(Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE takt = 'absage' AND
 for (; $min <= 480; $min += 5) { Zeit::$jetzt = uhr('2027-01-12', '07:30') + $min * 60; Erinnerung::lauf($k); Online::schritt($k); bote(); $basis(); $pruefen("Minute $min"); }      // am Nachmittag holen die Erinnerungen auf
 check(($n = count(array_filter($versand, static fn(array $v): bool => $v['was'] === 'erinnerung'))) === 21, "alle Erinnerungen für morgen gingen hinaus: $n");
 check(Speicher::zahl("SELECT COUNT(*) FROM terminlinks WHERE quelle = 'team' AND sms = 'gesendet'") === 12, 'und die zwölf Terminlinks des Teams');
-check($gewaehlt > 5, "über den Terminlink neu gewählt: $gewaehlt");
+if (!getenv('SAMEN')) check($gewaehlt > 5, "über den Terminlink neu gewählt: $gewaehlt");
 check(Speicher::zeilen('PRAGMA foreign_key_check') === [], 'Verweise');
 check(Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = '2027-01-21' AND stand = 'gebucht' AND verbund > 0") === 9, 'der dritte Teil der Reihen steht noch');
 // Datenschutz: Was offen liegt oder mitgeschrieben wird, sagt nichts über Patienten: soll.json, Protokoll, Adressen in Nachrichten, Datenbank
@@ -147,12 +147,14 @@ check(count($codes) > 80, 'Codes: ' . count($codes));
 foreach ($offenes as $wo => $text) foreach ([...$codes, 'MusterA', 'MusterB', 'MusterE', 'Geheimes', 'Husten seit', '5000001', '171500', '1721000', '"1970-04-01"', '555100'] as $x) check(!str_contains($text, $x), "$wo enthält $x");
 check($offenes['Protokoll'] === '' && !str_contains($offenes['soll.json'], 'Blutabnahme'), 'nichts im Protokoll, die Terminart „nur mit Terminlink“ steht nicht öffentlich: ' . mb_substr($offenes['Protokoll'], 0, 200));
 foreach ($verschont as $id) check(Termine::eins($k, $id)['stand'] === 'gebucht', 'Dr. Muster ist da');
+if (getenv('SAMEN')) exit(0);
 }
 
 $sms = static function (): array { global $versand; return array_values(array_map(static fn(array $v): string => $v['text'], array_filter($versand, static fn(array $v): bool => $v['art'] === 'sms'))); };
 $grund = static fn(int $t): string => (string)(Speicher::zeile('SELECT l.grund FROM ausfall_termine x JOIN telefonliste l ON l.id = x.zeile WHERE x.termin = ?', [$t])['grund'] ?? '');
 $links = static fn(): array => array_column(Speicher::zeilen('SELECT stand FROM terminlinks ORDER BY id'), 'stand');
 
+if (getenv('NUR') !== 'zufall') {
 // ==== Eine Reihe, ein Teil fällt aus: Die anderen Termine bleiben, der Patient wählt für den einen neu ============================================
 $k = $praxis(); Zeit::$jetzt = uhr('2027-01-12', '07:30'); bote(); Online::schritt($k); bote();
 $r = [$neu('akut', '2027-01-14', '10:00', 1), $neu('akut', '2027-01-21', '10:00', 1), $neu('akut', '2027-01-28', '10:00', 1)]; $reihe($r);
@@ -192,6 +194,13 @@ $tun(['aktion' => 'rueckgaengig', 'id' => (string)Rueckgaengig::offen($k, 'carla
 check(Termine::eins($k, $r[0])['verbund'] === $v && Termine::eins($k, $n)['verbund'] === 0 && array_column(Mehrere::alle($v), 'id') === [$r[1]], 'zurückgenommen: der Platz gehört wieder dem ausgefallenen');
 $z = (array)Speicher::zeile("SELECT id, fassung FROM telefonliste WHERE stand = 'offen'"); check($z !== [], 'und die Zeile steht wieder da');
 
+// ==== Ein Patient, zwei Termine, die Nummer steht nur am zweiten: eine Nachricht für beide, nicht SMS und E-Mail ==========================================
+$k = $praxis(); Zeit::$jetzt = uhr('2027-01-12', '07:30'); bote(); Online::schritt($k); bote();
+foreach ([6, 8] as $i) { $x[$i] = $neu('akut', '2027-01-14', '09:00', $i); Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-14', '09:30'), 'bei' => '1', 'patient' => $patient($i), 'handy' => '0172 77' . (10000 + $i), 'schon' => 1, 'einschieben' => 1], 'Carla'); }
+$v = Ausfall::vorschau($k, ['wann' => 'tag', 'von' => '2027-01-14', 'wer' => '1']); check(array_unique(array_column(array_column($v['termine'], 'weg'), 'weg')) === ['sms'], 'die Vorschau sagt es auch so: ' . json_encode(array_column($v['termine'], 'weg')));
+$aus(['wann' => 'tag', 'von' => '2027-01-14', 'wer' => '1']); $weiter(181);
+check(count($versand) === 2 && count($sms()) === 2 && str_contains($sms()[0], '09:00 Uhr und am 14. Januar um 09:30 Uhr entfallen leider.') && Speicher::zahl('SELECT COUNT(*) FROM telefonliste') === 0, json_encode([$sms(), count($versand)], JSON_UNESCAPED_UNICODE)); $niemandVergessen('eine Nachricht');
+
 // ==== Telefontermin beim ausgefallenen Arzt ===================================================================================================
 $k = $praxis(); Zeit::$jetzt = uhr('2027-01-12', '07:30'); bote(); Online::schritt($k); bote();
 $a = $neu($ruf, '2027-01-14', '11:00', 1); $o = $neu($ruf, '2027-01-14', '11:10', 8);                                              // Nr. 8 hat nur Festnetz
@@ -223,6 +232,15 @@ $teamLink(1); for ($i = 0; $i < 4; $i++) $weiter(20); check(count($sms()) === 1 
 $id = $aus($alles); $weiter(20); $weiter(20); check($links() === ['offen'] && $waehlt($c[1]) === 0 && zeitenVon((int)Terminarten::eine($blut)['nr']) === [], 'nichts zu wählen');
 $tun(['aktion' => 'ausfall-rueck', 'id' => (string)$id]); for ($i = 0; $i < 11; $i++) $weiter(60); check($waehlt($c[1]) > 0 && $links() === ['gebucht'], 'danach geht der Link wieder: ' . json_encode($links()));
 
+// d) Die Praxis sagt ab, und noch bevor die SMS mit dem neuen Terminlink hinausgeht, wählt der Patient über den Link seiner Bestätigung neu: Dann gilt auch der Terminlink nicht mehr
+$k = $praxis(); Zeit::$jetzt = uhr('2027-01-12', '07:30'); bote(); Online::schritt($k); bote();
+$teamLink(1); for ($i = 0; $i < 4; $i++) $weiter(20); preg_match('/\\?pb#([A-Za-z0-9_-]{22})/', $sms()[0], $c); $t = $waehlt($c[1]); for ($i = 0; $i < 8; $i++) $weiter(30);
+check($t > 0 && preg_match('/\\?pt#([A-Za-z0-9_-]{22})/', $sms()[1] ?? '', $c) === 1, 'Bestätigung mit Link: ' . json_encode($sms(), JSON_UNESCAPED_UNICODE));
+$tun(['aktion' => 'absagen', 'id' => (string)$t, 'von' => 'praxis']); $weiter(20); $weiter(20); check($links() === ['gebucht', 'offen'], json_encode($links()));
+$z = array_values(array_filter($wp['angebot'], static fn(array $a): bool => (Speicher::zeile('SELECT terminart FROM online WHERE platz = ?', [$a['platz']])['terminart'] ?? '') === $blut))[0];
+$b = bin2hex(random_bytes(16)); unset($wp['angebot'][$z['platz']]); $wp['buchungen'][$b] = $z['platz']; eingang($b, $z['platz'], ['art' => 'verschieben', 'buchung' => $b, 'platz' => $z['platz'], 'code' => $c[1], 'von' => 0]); melden(); for ($i = 0; $i < 12; $i++) $weiter(30);
+check($links() === ['gebucht', 'erledigt'] && count($sms()) === 3 && str_contains($sms()[2], 'Ihr Termin ist am'), json_encode([$links(), $sms()], JSON_UNESCAPED_UNICODE)); $niemandVergessen('schneller als die SMS');
+
 // ==== Rückgängig an jeder Stelle: danach steht alles wie vorher ======================================================================================
 $bild = static fn(): array => ['termine' => Speicher::zeilen('SELECT id, stand, beginn, verbund, verbund_nr FROM termine ORDER BY id'), 'zellen' => Speicher::zeilen("SELECT ressource, spur, zelle, termin FROM zellen WHERE termin IS NOT NULL ORDER BY ressource, spur, zelle"),
     'links' => Speicher::zahl("SELECT COUNT(*) FROM terminlinks WHERE stand IN ('wartet', 'offen')"), 'liste' => Speicher::zahl("SELECT COUNT(*) FROM telefonliste WHERE stand = 'offen'"), 'wartet' => Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE takt = 'absage' AND stand = 'wartet'"), 'ausfall' => count(Ausfall::laufende())];
@@ -245,4 +263,63 @@ foreach ([0, 40, 175] as $nach) foreach (['ausfall-rueck', 'frueher', 'laenger']
 $k = $praxis(); Zeit::$jetzt = uhr('2027-01-12', '07:30'); bote(); Online::schritt($k); bote(); $neu('akut', '2027-01-14', '10:00', 1); $id = $aus(['wann' => 'tag', 'von' => '2027-01-14', 'wer' => '1']); $weiter(181);
 check(str_contains(scheitert(fn() => $tun(['aktion' => 'ausfall-rueck', 'id' => (string)$id]), InvalidArgumentException::class, 'zu spät'), 'Früher zurück'), 'sagt, was noch geht'); $niemandVergessen('zu spät');
 check(Speicher::zeilen('PRAGMA foreign_key_check') === [], 'Verweise');
+}
+
+// ==== Alles durcheinander, je Lauf in zufälliger Reihenfolge; mehr mit LAEUFE=<Zahl> AB=<Zahl> =====================================================
+$stimmt = static function (string $wann, array $holte) use ($niemandVergessen): void {
+    global $versand;
+    $niemandVergessen($wann);
+    check(Speicher::zeilen("SELECT t.id FROM termine t JOIN zellen z ON z.termin = t.id WHERE t.stand = 'abgesagt'") === [], "$wann: Ein abgesagter Termin belegt noch Zeit");
+    $z = Speicher::zeilen("SELECT verbund, verbund_nr FROM termine WHERE verbund IS NOT NULL AND stand IN ('gebucht', 'vorgemerkt') GROUP BY verbund, verbund_nr HAVING COUNT(*) > 1"); check($z === [], "$wann: zwei Termine auf demselben Platz einer Reihe " . json_encode($z));
+    $z = Speicher::zeilen("SELECT neu FROM ausfall_termine WHERE neu IS NOT NULL GROUP BY neu HAVING COUNT(*) > 1"); check($z === [], "$wann: ein neuer Termin für zwei ausgefallene " . json_encode($z));
+    $z = Speicher::zeilen("SELECT n.termin FROM nachrichten n WHERE n.takt = 'absage' AND n.job <> '' AND n.stand IN ('wartet', 'gesendet') GROUP BY n.termin HAVING COUNT(*) > 1 + (SELECT COUNT(*) FROM verlauf v WHERE v.termin = n.termin AND v.was = 'zurückgeholt')"); check($z === [], "$wann: zwei Absagen für einen Termin " . json_encode($z));
+    $z = array_diff(array_map('intval', array_column(Speicher::zeilen("SELECT DISTINCT n.termin FROM nachrichten n JOIN termine t ON t.id = n.termin WHERE n.takt = 'absage' AND n.job <> '' AND n.stand IN ('wartet', 'gesendet') AND t.stand IN ('vorgemerkt', 'gebucht')"), 'termin')), $holte); check($z === [], "$wann: Der Termin steht wieder, aber die Absage ging hinaus " . json_encode($z));
+    $z = Speicher::zeilen("SELECT l.id FROM terminlinks l WHERE l.quelle = 'absage' AND l.stand IN ('wartet', 'offen') AND NOT EXISTS(SELECT 1 FROM nachrichten n WHERE n.link = l.id AND n.stand IN ('wartet', 'gesendet', 'fehler'))"); check($z === [], "$wann: Der Link einer Absage, die niemand bekommt, gilt noch " . json_encode($z));
+    $z = Speicher::zeilen("SELECT l.id FROM telefonliste l WHERE l.stand = 'offen' AND NOT EXISTS(SELECT 1 FROM ausfall_termine x WHERE x.zeile = l.id)"); check($z === [], "$wann: Zeile ohne Termin " . json_encode($z));
+    $n = count(array_filter($versand, static fn(array $v): bool => $v['art'] === 'sms' && $v['ab'] > Zeit::$jetzt - 3600)); check($n <= 60, "$wann: $n SMS in 60 Minuten");
+};
+$durcheinander = static function (int $samen) use (&$k, $praxis, $patient, $neu, $reihe, $aus, $tun, $basis, $waehlt, $stimmt): void {
+    global $m, $blut, $ruf, $wp, $versand;
+    mt_srand($samen); $k = $praxis(); $tag = static fn(int $i): string => Zeit::plus('2027-01-12', $i);
+    for ($i = 0; $i < 24; $i++) { $art = [$blut, 'akut', $ruf, 'akut'][$i % 4]; $um = ($art === 'akut' ? 480 : 660) + intdiv($i, 4) * 10; $t = [$neu($art, $tag($i % 3), sprintf('%02d:%02d', intdiv($um, 60), $um % 60), $i, $art === $ruf || $i % 2 ? 1 : $m)];
+        if ($i % 6 < 2) { $t[] = $neu($art, $tag($i % 3 + 7), sprintf('%02d:%02d', intdiv($um, 60), $um % 60), $i); $t[] = $neu($i % 12 < 6 ? $art : $ruf, $tag($i % 3 + 14), sprintf('11:%02d', $i % 6 * 10), $i); $reihe($t); } }
+    Zeit::$jetzt = uhr('2027-01-12', '07:30'); for ($i = 0; $i < 3; $i++) { Zeit::$jetzt += 30; Online::schritt($k); bote(); }
+    $eins = static fn(array $a): mixed => $a ? $a[array_rand($a)] : null; $spur = $holte = $benutzt = [];
+    $darf = static function (callable $f): bool { try { $f(); return true; } catch (InvalidArgumentException | PraxisherzKalender\Belegt) { return false; } };
+    for ($i = 0; $i < 60; $i++) {
+        Zeit::$jetzt += mt_rand(1, 12) * 20; $was = $i === 0 ? 0 : mt_rand(0, 17); $a = $eins(Ausfall::laufende()); $z = $eins(Speicher::zeilen("SELECT id, fassung FROM telefonliste WHERE stand = 'offen'"));
+        $t = (int)($eins(Speicher::zeilen("SELECT id FROM termine WHERE stand = 'gebucht' AND beginn > " . Zeit::$jetzt))['id'] ?? 0); $weg = (int)($eins(Speicher::zeilen("SELECT t.id FROM ausfall_termine x JOIN termine t ON t.id = x.termin WHERE x.behalten = 0 AND t.stand = 'abgesagt' AND t.beginn > " . Zeit::$jetzt))['id'] ?? 0);
+        $code = $eins(array_diff_key(array_filter($versand, static fn(array $v): bool => $v['stand'] === 'gesendet' && str_contains($v['text'], '/?p')), $benutzt)); $c = []; if ($code) preg_match('/\?p([bt])#([A-Za-z0-9_-]{22})/', $code['text'], $c);
+        $frei = static function (int $t) use (&$k, $eins): int { return (int)($eins(Frei::naechste((string)Termine::eins($k, $t)['terminart'], Oeffnung::paket($k), 6))['beginn'] ?? 1); };
+        [$name, $f] = match (true) {
+            $was <= 1 => ['fällt aus', static fn() => $aus(['wann' => 'eigen', 'von_tag' => $tag(mt_rand(0, 2)), 'bis_tag' => $tag(mt_rand(2, 8)), 'wer' => (string)$eins([1, 1, $m, 0])], ['weiter' => $eins(['link', 'link', 'link', 'anruf', 'wir'])])],
+            $was === 2 => ['früher', static fn() => $a ? $tun(['aktion' => 'ausfall-frueher', 'id' => (string)$a['id'], 'ab' => (string)($a['von'] + mt_rand(0, 3) * 86400), 'fragen' => $eins(['', '1'])]) : null],
+            $was === 3 => ['Rückgängig', static fn() => $a ? $tun(['aktion' => 'ausfall-rueck', 'id' => (string)$a['id']]) : null],
+            $was === 4 => ['am Telefon vergeben', static fn() => $z ? $tun(['aktion' => 'tl-schritt', 'id' => (string)$z['id'], 'fassung' => (string)$z['fassung'], 'was' => 'neu:' . $frei((int)Speicher::zeile('SELECT termin FROM ausfall_termine WHERE zeile = ?', [$z['id']])['termin']) . ':0', 'kennung' => bin2hex(random_bytes(16)), 'notiz' => '']) : null],
+            $was === 5 => ['Zeile ' . ($x = $eins(['erreicht', 'nicht', 'kommt', 'fertig'])), static function () use ($z, $x, $tun, &$holte): void { if (!$z) return; $ids = array_column(Speicher::zeilen('SELECT termin FROM ausfall_termine WHERE zeile = ?', [$z['id']]), 'termin'); $tun(['aktion' => 'tl-schritt', 'id' => (string)$z['id'], 'fassung' => (string)$z['fassung'], 'was' => $x, 'notiz' => '']); if ($x === 'kommt') array_push($holte, ...$ids); }],
+            $was === 6 => ['zurückholen', static function () use ($weg, $tun, &$holte): void { if ($weg) { $tun(['aktion' => 'zurueckholen', 'id' => (string)$weg]); $holte[] = $weg; } }],
+            $was === 7 => ['Praxis sagt ab', static fn() => $t ? $tun(['aktion' => 'absagen', 'id' => (string)$t, 'von' => 'praxis', 'ab_hier' => $eins(['', '1'])]) : null],
+            $was === 8 => ['Patient sagt ab', static fn() => $t ? $tun(['aktion' => 'absagen', 'id' => (string)$t, 'von' => 'patient', 'ab_hier' => $eins(['', '1']), 'sms' => '1']) : null],
+            $was === 9 => ['verlegen', static fn() => $t ? $tun(['aktion' => 'verlegen', 'id' => (string)$t, 'beginn' => (string)$frei($t)]) : null],
+            $was === 10 => ['Team-Link', static fn() => Terminlink::anlegen($k, ['terminart' => $blut, 'patient' => $patient($x = $eins([0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14])), 'handy' => '0171 ' . (5000000 + $x), 'handy_von' => 'verzeichnis', 'quelle' => 'team', 'neu' => $eins([true, false])], 'Carla')],
+            $was === 11 => ['neu vergeben', static fn() => $weg ? $tun(['aktion' => 'vergeben', 'terminart' => Termine::eins($k, $weg)['terminart'], 'beginn' => (string)$frei($weg), 'patient' => Termine::eins($k, $weg)['patient'], 'rueckruf' => '030 5550000', 'schon' => '1'] + Termine::eins($k, $weg)['patient']) : null],
+            $was === 12 => ['Rückgängig-Leiste', static fn() => ($r = Rueckgaengig::offen($k, 'carla')) ? $tun(['aktion' => 'rueckgaengig', 'id' => (string)$r['id']]) : null],
+            $was === 13 => ['doch anrufen', static fn() => $weg && ($x = Speicher::zeile('SELECT x.ausfall, t.person FROM ausfall_termine x JOIN termine t ON t.id = x.termin WHERE t.id = ?', [$weg])) ? $tun(['aktion' => 'tl-dazu', 'ausfall' => (string)$x['ausfall'], 'person' => (string)$x['person']]) : null],
+            $was === 14 => ['auch', static fn() => ($s = $eins(Ausfall::stehtNoch())) ? $tun(['aktion' => $eins(['ausfall-auch', 'ausfall-behalten']), 'id' => (string)$s['id']]) : null],
+            default => ['Patient wählt', static function () use ($c, $code, $waehlt, &$benutzt, &$k, $eins): void {
+                global $wp, $versand; if (!$c) return; $benutzt[array_search($code, $versand, true)] = 1;
+                if ($c[1] === 'b') { $waehlt($c[2], (bool)mt_rand(0, 1)); return; }
+                $t = Speicher::zeile('SELECT terminart, beginn FROM termine WHERE link_hash = ?', [hash('sha256', $c[2])]); if (mt_rand(0, 4) === 0) { sagtAb($c[2]); return; }
+                $z = $t ? $eins(array_filter($wp['angebot'], static fn(array $a): bool => (Speicher::zeile('SELECT terminart FROM online WHERE platz = ?', [$a['platz']])['terminart'] ?? '') === $t['terminart'])) : null; if (!$z) return;
+                $b = bin2hex(random_bytes(16)); unset($wp['angebot'][$z['platz']]); $wp['buchungen'][$b] = $z['platz']; eingang($b, $z['platz'], ['art' => 'verschieben', 'buchung' => $b, 'platz' => $z['platz'], 'code' => $c[2], 'von' => (int)$t['beginn']]); melden();
+            }],
+        };
+        $ok = $darf($f); $spur[] = Zeit::uhrVon(Zeit::$jetzt) . " $name" . ($ok ? '' : ' (nein)');
+        if (mt_rand(0, 3)) Online::schritt($k); if (mt_rand(0, 3)) bote(); Online::schritt($k); if (is_file(Absage::marke())) Absage::lauf($k); if ($i % 6 === 0) Erinnerung::lauf($k); if ($i % 25 === 24) Pflege::lauf($k); $basis(); Nachricht::abgleichen($k); Absage::abgleichen($k);
+        $stimmt("Lauf $samen, Schritt $i: " . implode(', ', array_slice($spur, -12)), $holte);
+    }
+    Zeit::$jetzt += 4000; bote(); Online::schritt($k); Absage::lauf($k); $basis(); Zeit::$jetzt += 60; Absage::lauf($k); $stimmt("Lauf $samen, am Ende: " . implode(', ', $spur), $holte);
+    check(Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE takt = 'absage' AND stand = 'wartet'") === 0 && Speicher::zeilen('PRAGMA foreign_key_check') === [], "Lauf $samen: am Ende wartet keine Absage mehr");
+};
+foreach (range(1, (int)(getenv('LAEUFE') ?: 2)) as $samen) $durcheinander((int)getenv('AB') + $samen);
 echo "OK Ausfall mit allen Buchungswegen\n";

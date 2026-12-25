@@ -55,6 +55,17 @@ final class Absage {
         return $m !== '' ? ['weg' => 'mail', 'an' => $m, 'grund' => ''] : $liste($grund);
     }
 
+    /**
+     * Fallen mehrere Termine desselben Patienten auf einmal aus, bekommt er eine Nachricht und nicht zwei: Geht zu einem davon eine SMS, stehen die anderen mit darin, auch wenn an ihnen keine Nummer steht.
+     * Nicht, wenn er die Nummer nur selbst eingetippt hat. @param array<int,array<string,mixed>> $termine Termine::eins() @param array<int,array{weg:string, an:string, grund:string}> $wege dieselben Schlüssel @return array<int,array{weg:string, an:string, grund:string}>
+     */
+    public static function einWeg(array $termine, array $wege): array {
+        $sms = $wer = [];
+        foreach ($wege as $i => $w) if (!self::selbst($termine[$i])) { $wer[$i] = (string)json_encode($termine[$i]['patient']); if ($w['weg'] === 'sms') $sms[$wer[$i]] ??= $w; }
+        foreach ($wer as $i => $p) $wege[$i] = $sms[$p] ?? $wege[$i];
+        return $wege;
+    }
+
     /** Online gebucht, und die getippte Nummer steht nicht beim Patienten: Wer das ist, steht nicht fest. */
     public static function selbst(array $t): bool { return $t['quelle'] === 'homepage' && $t['handy_von'] === 'patient' && $t['handy'] !== ''; }
 
@@ -299,6 +310,7 @@ final class Absage {
         try {
             $termine = array_map(static fn(int $t): array => (array)Termine::eins($k, $t), $ids);
             $w = $weg === 'mail' ? ['weg' => 'mail', 'an' => Kontakt::mail($termine[0], true)['mail'], 'grund' => ''] : self::weg($k, $termine[0]);
+            if ($weg === 'sms') foreach (array_slice($termine, 1) as $t) if ($w['weg'] !== 'sms') $w = self::weg($k, $t);      // die Nummer steht vielleicht nur an einem der Termine (einWeg)
             if ($w['weg'] !== $weg || $w['an'] === '') throw new \RuntimeException('Der Weg gilt nicht mehr.');      // inzwischen geändert: abgleichen() nimmt den nächsten
             $a = Speicher::zeile('SELECT a.weiter, a.vertretung FROM ausfall_termine x JOIN ausfaelle a ON a.id = x.ausfall WHERE x.termin = ?', [$ids[0]]) ?? ['weiter' => 'anruf', 'vertretung' => ''];
             $weiter = self::weiterFuer($termine[0], (string)$a['weiter']);

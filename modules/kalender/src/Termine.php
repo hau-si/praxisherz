@@ -308,6 +308,7 @@ final class Termine {
         self::nachziehen($alt, $nach, $tag);
         if ($alt['verbund'] !== null && Mehrere::hinweise($nach)) Klaeren::melden('abstand', $nach);
         Nachricht::anhalten($k, $id);
+        if ($neu) Terminlink::ueberholt((int)$alt['person'], (string)$alt['terminart']);             // stand in der Absage, die nicht mehr hinausgeht, ein Terminlink, gilt auch er nicht mehr
         if ($doppelt) Klaeren::melden('doppelt', $nach);
         if (!self::ausAngebot($nach, $art, $z, $beginn, $ende)) Klaeren::melden('platz', $nach);
         self::beiMerken($k, $nach);
