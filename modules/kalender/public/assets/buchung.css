@@ -48,5 +48,7 @@ ol.kal-reihenliste { margin: 0; padding: 0; list-style: none; counter-reset: rei
 .kal-abhier { padding: 8px 10px 0; }
 @media (max-width: 760px) { .kal-reihenliste > li > div:first-of-type { flex-basis: calc(100% - 40px); } .kal-reihenknoepfe { flex-basis: 100%; padding-left: 32px; gap: 24px; } .kal-reihenknoepfe button.link { min-height: 40px; } .kal-umliegend { margin-left: 0; } .kal-umtag > strong { flex-basis: 100%; } .kal-umtag button.vg-chip { padding: 9px 12px; } .kal-umtag button.link { min-height: 40px; } .kal-danach > button { width: auto; } }
 .kal-los[data-mehrere] small:not(:empty)::before { content: "ab "; }
+/* Am Handy ist unten kein Platz für etwas, das ausgeschaltet ist */
+@media (max-width: 760px) { .kal-fuss p.kal-selbst-anbieten { display: none; } }
 /* Handy: „Anrufen“ und „…“ in einer Zeile, darunter „Erreicht“ und „Nicht erreicht“ */
 @media (max-width: 480px) { .kal-knoepfe > [data-kal-anrufen], .kal-knoepfe > .kal-rufnr { flex: 1 1 calc(100% - 56px); order: -2; margin-right: 0; } .kal-knoepfe:has(> [data-kal-anrufen], > .kal-rufnr) > details { order: -1; } }

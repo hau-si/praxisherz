@@ -321,6 +321,26 @@ class Arten(pt.Link):
         expect(s.locator('.ph-l-satz')).to_have_text('Andere Zeit? Bitte rufen Sie uns an.')
 
     # ---- Terminlink /?pb ----
+    def test_terminlink_nur_tastatur(self):
+        """Ohne Maus: Die Überschrift hat den Fokus, von dort führen wenige Tabs und die Eingabetaste bis zur Buchung."""
+        self.stand()
+        s = self.oeffnen(f'/?pb#{CODE}', 390)
+        self.ueberschrift(s, 'Bitte wählen Sie Ihren Termin')
+
+        def bis(name, hoechstens):
+            for n in range(1, hoechstens + 1):
+                s.keyboard.press('Tab')
+                if s.evaluate('document.activeElement.textContent').strip() == name:
+                    self.assertNotEqual(s.evaluate('getComputedStyle(document.activeElement).outlineStyle'), 'none', f'{name}: Fokus ist zu sehen')
+                    return s.keyboard.press('Enter')
+            return self.fail(f'{name} nach {hoechstens} Tabs nicht erreicht')
+        bis('Diesen nehmen', 4)              # davor die beiden Notrufnummern
+        self.ueberschrift(s, 'Passt diese Zeit?')
+        self.assertEqual(s.evaluate('document.activeElement.tagName'), 'H1')
+        bis('Termin buchen', 1)
+        expect(s.locator('.ph-t-fertig')).to_contain_text('Sie bekommen eine SMS.', timeout=30000)
+        self.assertTrue(s.evaluate('document.activeElement.classList.contains("ph-t-fertig")'), 'die Bestätigung wird vorgelesen')
+
     def test_terminlink(self):
         for breite in (390, 1440):
             with self.subTest(breite=breite):

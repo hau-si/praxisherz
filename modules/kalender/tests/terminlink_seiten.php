@@ -27,7 +27,7 @@ $takt = static function () use (&$k): void { Speicher::zuruecksetzen(); for ($i 
 
 // ---- Ausgeschaltet: Es ist, als gäbe es das alles nicht ----
 $h = $seite($vergeben); $hat($h, 'Link zum Selbstwählen: an dieser Terminart ausgeschaltet.', 'mehr=absagen#absagen'); $ohne($h, 'link-schicken', 'Patient wählt selbst');
-$ohne($seite($vergeben, 'kalender'), 'mehr=absagen#absagen');
+$ohne($seite($vergeben, 'kalender'), 'mehr=absagen#absagen', 'Selbstwählen');                    // wer es nicht einschalten kann, liest davon nichts
 $ohne($seite('/vergeben?art=akut'), 'Selbstwählen', 'Patient wählt selbst');
 $ohne($seite('/'), 'Terminlink');
 $hat($seite('/links'), 'In den letzten 30 Tagen wurde kein Terminlink verschickt.');
