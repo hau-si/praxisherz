@@ -32,6 +32,11 @@ BILDER = {
     'netzwerkspeicher': ('#ziel-neu', ['button:has-text("Ziel speichern")'], {'select[name=art]': 'smb', 'input[name=id]': 'nas-sicherung', 'input[name=name]': 'NAS im Büro', 'input[name=host]': '192.0.2.20',
                                                                              'input[name=freigabe]': 'praxis', 'input[name=benutzer]': 'praxisherz'}),
     'sicherung': ('#ziel', ['select[name=id]', 'button:has-text("Sicherung einrichten")'], {}),
+    'sicherung-zurueck': ('#wiederherstellen', ['#wiederherstellen tr:nth-child(2) select', '#wiederherstellen tr:nth-child(2) button.danger'], {}),
+    'verbindungen-mail': ('details:has(> summary:has-text("E-Mail-Adresse hinzufügen"))', ['details:has(> summary:has-text("E-Mail-Adresse hinzufügen")) button:has-text("Speichern und prüfen")'],
+                          {'details:has(> summary:has-text("E-Mail-Adresse hinzufügen")) input[name=adresse]': 'praxis@example.org'}),
+    'benutzer-konto': ('main', ['main input[readonly], main code', 'main .rollen'], {}),
+    'zeiten-urlaub': ('main section.card:has(input[name=von])', ['input[name=von]', 'input[name=bis]', '.zt-vzeile select'], {'input[name=von]': '2027-02-08', 'input[name=bis]': '2027-02-12', 'input[name=titel]': 'Winterurlaub'}),
 }
 # Name: (Adresse in der Modul-Vorschau, Ausschnitt, [Markierungen], Felder), z. B.
 # 'dokumente-akte': ('/dokumente/', 'main', ['button:has-text("In die Akte")'], {}),
@@ -87,7 +92,7 @@ def main():
         if any(n in BILDER for n in namen):
             subprocess.run(['php', str(WURZEL / 'scripts/hilfe-bilder.php'), ordner], check=True, stdout=subprocess.DEVNULL)
         server = laufend.enter_context(vorschau(ordner)) if any(n in MODULE for n in namen) else ''
-        browser = p.chromium.launch(executable_path=chrome(), args=['--no-sandbox', '--no-proxy-server'])
+        browser = p.chromium.launch(executable_path=chrome(), args=['--no-sandbox', '--no-proxy-server'], env=os.environ | {'LANG': 'de_DE.UTF-8', 'LANGUAGE': 'de'})   # sonst zeigen Datumsfelder MM/TT/JJJJ
         seite = browser.new_page(viewport={'width': 1180, 'height': 1000}, locale='de-DE')
         for name in namen:
             if name in MODULE:

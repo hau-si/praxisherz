@@ -1,0 +1,77 @@
+---
+titel: Verzeichnis: Patienten und feste Nummern
+kurz: Handynummer und E-Mail eines Patienten ändern, die Liste aus T2med einlesen und wichtige Nummern speichern.
+gruppe: Im Praxisalltag
+reihe: 45
+suche: verzeichnis telefonbuch adressbuch patient patienten patientenliste handynummer e-mail kontaktdaten einwilligung liste einlesen csv import feste nummern krankenhaus apotheke
+programm: /verwaltung/patienten
+symbol: adressbuch
+stand: 25.12.2026
+seiten: /verwaltung/patienten?art=fest#feste-nummern /verwaltung/patienten?ansicht=einlesen#einlesen
+---
+Aus dem Verzeichnis kennt Praxisherz Namen, Nummern und Wünsche Ihrer Patienten. Alle Programme benutzen es.
+
+## Handynummer oder E-Mail ändern {#kontakt}
+
+#### Patienten suchen
+Öffnen Sie **Praxis → Verzeichnis** und tippen Sie Namen, Geburtsdatum oder Patientennummer in „Patient suchen“ ein.
+
+#### Eintrag öffnen
+Klicken Sie auf den Namen und dann oben auf [[Bearbeiten]].
+
+#### Ändern und speichern
+Tragen Sie Handynummer oder E-Mail ein und klicken Sie auf [[Speichern]].
+
+> Danach: Alle Programme benutzen sofort die neuen Angaben.
+
+> Achtung: In T2med ändert sich dadurch nichts. Tragen Sie die neue Nummer auch dort ein.
+
+> Klappt nicht: SMS gehen nur an Handynummern. Eine Festnetznummer gehört unter „Telefonnummern“.
+
+## Festhalten, was der Patient möchte {#wuensche}
+Der Patient entscheidet, ob er Rechnungen und Dokumente per E-Mail bekommt und ob Sie ihm SMS schicken dürfen.
+
+#### Eintrag öffnen
+Öffnen Sie den Patienten und klicken Sie auf [[Bearbeiten]]. Gehen Sie zu „Wünsche und Einwilligungen“.
+
+#### Wünsche anklicken
+Wählen Sie bei Dokumenten, Rechnungen, SMS und Erinnerungen, was der Patient gesagt hat. Klicken Sie auf [[Speichern]].
+
+#### Daten bestätigen
+Haben Sie Handynummer und E-Mail mit dem Patienten durchgesehen, klicken Sie auf [[Heute geprüft]].
+
+> Danach: Unter „Daten geprüft“ steht das heutige Datum.
+
+## Patientenliste aus T2med einlesen {#einlesen}
+Lesen Sie die Liste etwa einmal im Monat ein. Neue Patienten kommen dazu, geänderte werden angepasst.
+
+#### Liste in T2med ausgeben
+Öffnen Sie in T2med die Patientensuche mit allen Patienten. Blenden Sie Patientennummer, Vorname, Nachname, Geburtsdatum, Geschlecht, E-Mail und die Telefonnummern ein. Speichern Sie die Liste als CSV-Datei.
+
+#### Datei auswählen
+Öffnen Sie **Praxis → Verzeichnis → Liste einlesen** und ziehen Sie die Datei in das Feld oder klicken Sie auf [[Datei auswählen]].
+
+#### Prüfen
+Praxisherz zeigt, was neu ist und was sich ändert. Noch ist nichts gespeichert.
+
+#### Einlesen
+Passt alles, klicken Sie auf [[Einlesen]].
+
+> Danach: Unter „Patienten“ stehen alle Einträge. Ruft jemand an, erscheint der Name.
+
+> Achtung: Löschen Sie die Datei danach vom PC und leeren Sie den Papierkorb. Sie enthält alle Patienten.
+
+> Klappt nicht: Stehen Nummern ohne Vorwahl in der Liste, tragen Sie unter **Praxis → Verzeichnis → Ortsvorwahl** Ihre Vorwahl ein.
+
+## Nummer eines Krankenhauses oder Pflegeheims speichern {#feste-nummern}
+
+#### Feste Nummer anlegen
+Öffnen Sie **Praxis → Verzeichnis**, klicken Sie auf [[Feste Nummern]] und dann oben auf das Plus.
+
+#### Angaben eintragen
+Tippen Sie Name, Telefon und Fax ein und wählen Sie ein passendes Symbol. Klicken Sie auf [[Speichern]].
+
+#### Stationen ergänzen
+Hat ein Haus mehrere Nummern, klicken Sie am Eintrag auf das Plus („Bereich hinzufügen“). So bekommt jede Station ihre eigene Nummer.
+
+> Danach: Ruft die Station an, steht ihr Name am Telefon. Beim Faxen finden Sie die Nummer über die Suche.
