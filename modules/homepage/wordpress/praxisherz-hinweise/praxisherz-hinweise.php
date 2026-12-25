@@ -1927,7 +1927,7 @@ function praxisherz_terminlink_seite(): string {
     $kontakt = $a && !empty($a['knopf']) && in_array('sonstiges', $a['arten'], true) ? home_url('/?anfrage=kontakt') : '';
     return '<main class="ph-anfrage ph-absage ph-buchlink" data-route="' . esc_attr(home_url('/?rest_route=/praxisherz/v1')) . '" data-telefon="' . esc_attr($telefon) . '" data-kontakt="' . esc_attr($kontakt) . '">'
         . '<p class="ph-t-praxis">' . esc_html(get_bloginfo('name')) . '</p>' . praxisherz_termin_notfall()
-        . '<div class="ph-l-ansicht"><h1>Ihr Termin</h1><p class="ph-l-satz">Über diesen Link geht gerade nichts mehr. Haben Sie schon gebucht, steht alles in Ihrer SMS. Sonst rufen Sie uns bitte an.</p>' . praxisherz_termin_anruf($telefon, 'ph-t-haupt') . '</div></main>';
+        . '<div class="ph-l-ansicht"><h1>Ihr Termin</h1><noscript><p class="ph-l-satz">Zum Wählen braucht diese Seite JavaScript. Bitte schalten Sie es ein oder rufen Sie uns an.</p></noscript><p class="ph-l-satz ph-l-neutral">Über diesen Link geht gerade nichts mehr. Haben Sie schon gebucht, steht alles in Ihrer SMS. Sonst rufen Sie uns bitte an.</p>' . praxisherz_termin_anruf($telefon, 'ph-t-haupt') . '</div></main>';
 }
 
 add_action('template_redirect', function () {
