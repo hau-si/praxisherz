@@ -108,10 +108,11 @@ class Heim(unittest.TestCase):
         for breite in (1440, 390):
             with self.subTest(breite=breite):
                 pg = self.seite(f"/verwaltung/patienten?id={self.id['rosa']}", breite)
-                haken, heim, wb = pg.locator('input[name=heimpatient]'), pg.locator('select[name=heim]'), pg.locator('select[name=heim_bereich]')
+                haken, daheim = (pg.locator(f'label:has(> input[name=wohnform][value={w}])') for w in ('heim', 'wohnung'))
+                heim, wb = pg.locator('select[name=heim]'), pg.locator('select[name=heim_bereich]')
                 self.assertFalse(heim.is_visible())
                 self.assertTrue(pg.locator('textarea[name=anschrift]').is_visible())
-                haken.check()
+                haken.click()
                 self.assertTrue(heim.is_visible())
                 self.assertFalse(pg.locator('textarea[name=anschrift]').is_visible(), 'im Heim gilt dessen Anschrift')
                 heim.select_option(str(self.id['heim']))
@@ -119,8 +120,8 @@ class Heim(unittest.TestCase):
                 wb.select_option(str(self.id['wb']))
                 pg.locator('input[name=zimmer]').fill('12a')
                 self.fertig(pg, f'haken-{breite}')
-                haken.uncheck()                     # versehentlich: nichts ist verloren
-                haken.check()
+                daheim.click()                     # versehentlich: nichts ist verloren
+                haken.click()
                 self.assertEqual((heim.input_value(), wb.input_value(), pg.locator('input[name=zimmer]').input_value()), (str(self.id['heim']), str(self.id['wb']), '12a'))
                 heim.select_option(str(self.id['see']))
                 self.assertFalse(wb.is_visible(), 'ein Heim ohne Bereiche fragt nicht danach')
@@ -195,10 +196,10 @@ class Heim(unittest.TestCase):
                 db.execute('UPDATE faxe SET patient = ? WHERE id = ?', (alt, self.id['fax']))
 
     def test_eingaben_bleiben(self):
-        """Haken ohne Heim: Die Meldung der Basis (hier nachgestellt) verliert weder Haken noch Zimmer noch Wohnbereich."""
+        """„Pflegeheim“ ohne Heim: Die Meldung der Basis (hier nachgestellt) verliert weder Wohnform noch Zimmer noch Wohnbereich."""
         pg = self.seite(f"/verwaltung/patienten?id={self.id['rosa']}")
         adresse = pg.url
-        pg.locator('input[name=heimpatient]').check()
+        pg.locator('label:has(> input[name=wohnform][value=heim])').click()
         pg.locator('select[name=heim]').select_option(str(self.id['heim']))
         pg.locator('select[name=heim_bereich]').select_option(str(self.id['wb']))
         pg.locator('input[name=zimmer]').fill('77')
@@ -211,7 +212,7 @@ class Heim(unittest.TestCase):
         pg.route('**/verwaltung/patienten*', antwort)
         pg.locator('#vz-haupt button.primary').click()
         pg.get_by_text('Bitte prüfen.').wait_for()
-        self.assertTrue(pg.locator('input[name=heimpatient]').is_checked())
+        self.assertTrue(pg.locator('input[name=wohnform][value=heim]').is_checked())
         self.assertEqual([pg.locator(f'[name={n}]').input_value() for n in ('heim', 'heim_bereich', 'zimmer')], [str(self.id['heim']), str(self.id['wb']), '77'])
 
     def test_senden_am_dokument(self):

@@ -25,6 +25,9 @@ final class View {
         ['Übersicht eines Patienten: Offenes, Zuletzt, Notiz und Aufgabe', '/verwaltung/patienten', 'Praxis → Verzeichnis', 'patientenübersicht dashboard überblick notizzettel notiz aufgabe todo zettel verlauf historie letzte anliegen'],
         ['Feste Nummern (Einrichtungen mit Bereichen, Fax, E-Mail, KIM)', '/verwaltung/patienten?art=fest', 'Praxis → Verzeichnis', 'telefonbuch faxnummer fax kim email apotheke labor krankenhaus pflegeheim pflegedienst sanitaetshaus physiotherapie wohnbereich station stockwerk abteilung bereich kurzname kurzwahl'],
         ['Heimpatienten (Heim, Wohnbereich, Zimmer)', '/verwaltung/patienten?filter=heim', 'Praxis → Verzeichnis', 'heimpatient heimpatienten pflegeheim seniorenheim altenheim bewohner wohnbereich zimmer zimmernummer station anschrift adresse'],
+        ['Wohnform, Stockwerk, Tür und Klingel eines Patienten', '/verwaltung/patienten', 'Praxis → Verzeichnis', 'wohnform wohnt stockwerk etage tür klingel hauseingang weg wohnung betreutes wohnen wohngruppe haushalt'],
+        ['HZV-Vertrag und Betreuarzt eines Patienten', '/verwaltung/patienten', 'Praxis → Verzeichnis', 'hzv hzv-vertrag hausarztvertrag betreuarzt aok bkk tk svlfg lkk bosch ikk ersatzkassen'],
+        ['Kooperationsvertrag und Stationen eines Pflegeheims', '/verwaltung/patienten?art=fest', 'Praxis → Verzeichnis', 'kooperationsvertrag kooperation heimvertrag pflegeheim station stationen wohnbereiche kvb auskunft berechtigung 01410'],
         ['Auskunftspersonen eines Patienten (Angehörige, Betreuer, Pflegedienst)', '/verwaltung/patienten', 'Praxis → Verzeichnis', 'auskunft auskunftsperson angehoerige ehepartner betreuer vollmacht bevollmaechtigter schweigepflichtentbindung entbindung'],
         ['Privat- und HZV-Patienten als Liste markieren', '/verwaltung/patienten?ansicht=einlesen#privat', 'Praxis → Verzeichnis', 'privat privatpatienten hzv hausarztvertrag hausarztzentrierte csv import liste versicherung marke pkv'],
         ['Patientenliste aus T2med einlesen', '/verwaltung/patienten?ansicht=einlesen', 'Praxis → Verzeichnis', 'csv import telefonbuch t2med patientensuche'],
@@ -52,6 +55,7 @@ final class View {
         ['Hausbesuch vormerken', '/verwaltung/hausbesuche?neu=1', 'Praxis → Hausbesuche', 'hausbesuch vormerken eintragen neu patient besuch heim dringend'],
         ['Besuchsliste drucken', '/verwaltung/hausbesuche/druck', 'Praxis → Hausbesuche', 'hausbesuch liste drucken ausdrucken tasche papier'],
         ['Hausbesuche einstellen (Mitnehmen, Aufgaben danach, Löschfrist)', '/verwaltung/hausbesuche?ansicht=einstellungen', 'Praxis → Hausbesuche', 'hausbesuch mitnehmen tasche arzttasche aufgabe danach löschen frist tage aufbewahren'],
+        ['Wer besucht hat, wann bestellt und wann besucht', '/verwaltung/hausbesuche', 'Praxis → Hausbesuche', 'besucht von uhrzeit bestellt dringend dringlich näpa verah mfa arzt stockwerk tür klingel palliativ palliativpatient pflegegrad'],
     ];
 
     /** Suchziele der Texte (für Admins in SUCHE_BASIS, sonst mit dem Recht „texte“). */
@@ -82,6 +86,7 @@ final class View {
         ['Schließung eintragen (Urlaub, Fortbildung)', '/verwaltung/zeiten?neu=1', 'Öffnungszeiten', 'urlaub geschlossen sonderöffnung stundenweise'],
         ['Praxisaushang', '/verwaltung/zeiten?ansicht=aushang', 'Öffnungszeiten', 'aushang pdf drucken urlaub schild anzahl ausdrucke stück exemplare kopien'],
         ['Benutzer anlegen', '/verwaltung/benutzer/neu', 'Benutzer und Gruppen', 'mitarbeiter konto neu'],
+        ['Rolle bei Hausbesuchen (NäPa, VERAH, Palliativmedizin)', '/verwaltung/benutzer', 'Benutzer und Gruppen', 'näpa verah genehmigung kvb palliativmedizin zusatzbezeichnung anlage 30 qualifikation geriatrie telemedizin rolle hausbesuch'],
         ['Gruppe hinzufügen', '/verwaltung/gruppen?neu=1', 'Benutzer und Gruppen', 'rolle rechte mfa arzt'],
         ['Ärztliche Vertretung: Briefe und Rückfragen', '/verwaltung/vertretung', 'Benutzer und Gruppen', 'vertretung vertreten arzt ärztin abwesend urlaub krank vidieren rückfragen rücksprache briefe wer vertritt wen'],
         ['Virtuelle Drucker', '/verwaltung/drucker?bereich=virtuell', 'Drucker', 'vkasse vtermine vfax ipp'],

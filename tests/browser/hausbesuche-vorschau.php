@@ -4,7 +4,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/php/lib.php';
 require dirname(__DIR__) . '/php/browser.php';
 
-use Praxisherz\Core\{AuditLog, Auth, Bereiche, Config, Database, Hausbesuche, Kontaktliste, Modules, Passkeys, Recall, Request, Secrets, Users, Verzeichnis, Zeiten};
+use Praxisherz\Core\{AuditLog, Auth, Bereiche, Besuchsdaten, Config, Database, Hausbesuche, Kontaktliste, Modules, Passkeys, Recall, Request, Secrets, Users, Verzeichnis, Zeiten};
 
 $wurzel = dirname(__DIR__, 2);
 $pfad = (string)parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
@@ -51,6 +51,14 @@ if ($neu) {
     $max = $pat('4711', 'Max', 'Mustermann', '01.04.1940', "Hauptstr. 5a\n12345 Musterstadt", '030 1234580'); $ina = $pat('818', 'Ina', 'Beispiel', '05.05.1944', "Dorfplatz 2\n12399 Beispielhausen", '030 1234590');
     $ohne = $pat('819', 'Otto', 'Muster', '06.06.1946', '', '030 1234591');
     $h = new Hausbesuche($env->db, new Zeiten($env->db), $dir);
+    $d = $h->daten();
+    $d->stockwerkSetzen($wb, '2');
+    $d->speichern($max, ['wohnform' => 'wohnung', 'stock' => '3. OG', 'tuer' => 'links', 'klingel' => 'Musterfamilie', 'weg' => 'Eingang im Hof'], 'Carla Muster');
+    $d->speichern($erika, ['pflegegrad' => 1, 'geri' => 'syndrom', 'palliativ' => Zeiten::plus(Zeiten::heute(), -40)], 'Carla Muster');
+    Besuchsdaten::personSpeichern($env->db, $id, Besuchsdaten::personPruefen(['rolle' => 'mfa']));
+    [$doc] = $env->user('beispiel');
+    $env->db->query('UPDATE users SET display = ? WHERE id = ?', ['Dr. Beispiel', $doc]);
+    Besuchsdaten::personSpeichern($env->db, $doc, Besuchsdaten::personPruefen(['rolle' => 'arzt', 'palli_zusatz' => '1']));
     $h->vormerken($erika, ['tag' => 'heute', 'grund' => 'Heute Nacht aus dem Bett gestürzt, Schmerzen an der Hüfte rechts', 'dringend' => true, 'mitnehmen' => ['Verbandmaterial'], 'danach' => 'Rezept', 'modul' => 'dokumente', 'kennung' => '3'], 'Carla Muster');
     $h->vormerken($udo, ['tag' => 'heute', 'grund' => 'Verbandwechsel', 'routine' => '4'], 'Carla Muster');
     $h->vormerken($max, ['tag' => 'heute', 'grund' => 'Blutdruck', 'modul' => 'telefon', 'kennung' => 'a1'], 'Carla Muster');
@@ -71,13 +79,14 @@ if ($neu) {
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     file_put_contents("$dir/cookie", (string)$b->cookie);
-    echo json_encode(['max' => $max, 'erika' => $erika, 'kai' => $kai, 'ohne' => $ohne, 'udo' => $udo]);
+    file_put_contents("$dir/cookie-admin", (string)admin_browser($env)[0]->cookie);          // nur für „Benutzer und Gruppen“
+    echo json_encode(['max' => $max, 'erika' => $erika, 'kai' => $kai, 'ohne' => $ohne, 'udo' => $udo, 'heim' => $heim, 'wb' => $wb, 'doc' => $doc]);
     return true;
 }
 if (!str_starts_with($pfad, '/verwaltung/') && !in_array($pfad, ['/', '/patienten/karte', '/patienten/suche', '/patienten/wahl'], true)) { http_response_code(404); header('Content-Type: application/json'); echo '{}'; return true; }
 $b = new Browser($env);
 $json = str_starts_with((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json');
-$r = $b->defaultWeb()->handle(new Request($_SERVER['REQUEST_METHOD'], $pfad, Request::strings($_GET), Request::strings($_POST), [Auth::COOKIE => (string)file_get_contents("$dir/cookie")],
+$r = $b->defaultWeb()->handle(new Request($_SERVER['REQUEST_METHOD'], $pfad, Request::strings($_GET), Request::strings($_POST), [Auth::COOKIE => (string)file_get_contents("$dir/cookie" . (str_starts_with($pfad, '/verwaltung/benutzer') ? '-admin' : ''))],
     ['host' => $b->host, 'origin' => 'https://' . $b->host, 'user-agent' => 'Test'] + ($json ? ['content-type' => 'application/json'] : []), $b->ip, $json ? (string)file_get_contents('php://input') : ''));
 http_response_code($r->status);
 foreach ($r->headers as [$k, $v]) if (strcasecmp($k, 'Set-Cookie') !== 0) header("$k: $v");

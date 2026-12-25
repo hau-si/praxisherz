@@ -181,6 +181,10 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   Verzeichnis. Kein Modul liest die Datei: Der Knopf an der Patientenkarte schickt Grund und Vorgang an die Basis, an das Modul Aufgaben geht nur eine Zahl. In Adressen,
   Protokoll und auf der Startseite steht nie ein Name. „Karte öffnen“ gibt erst nach dem Tipp und nur die Adresse an den Kartendienst. Erledigtes löscht der Dienst
   `praxisherz-recall` einmal am Tag nach der eingestellten Frist (Vorgabe 90 Tage).
+- **Stammdaten für Hausbesuche** (`core/php/Besuchsdaten.php`): Wohnform, Stockwerk, Tür, Klingel und Hinweis zum Weg, HZV-Vertrag, Vertrag und Stationen eines Heims, Stockwerk eines Wohnbereichs. Sie stehen in
+  `hausbesuche.sqlite`, nicht im Verzeichnis, das alle Module lesen. Pflegegrad, geriatrische Diagnose, palliativ und Assessment sind Gesundheitsangaben: Sie sieht und ändert nur, wer die Rechte „Patienten“ und
+  „Hausbesuche“ hat; am Besuch selbst steht nur „palliativ“. Sie stehen nie in Verlauf, Protokoll, Nachrichten, Austauschdateien, Adressen, auf der Startseite oder der gedruckten Fahrtliste. Wird der Patient
+  gelöscht, gehen sie mit. Rolle und Genehmigungen eines Benutzers (NäPa, VERAH, Palliativmedizin) trägt nur ein Admin ein; sie stehen in den Einstellungen der Basis und gehen mit dem Konto.
 - **Liste „Für den nächsten Kontakt“ der Basis** (Patientenkarte, Übersicht, Hausbesuch; Recht „Patienten“, MFA): eigene Datei `/var/lib/praxisherz/core/kontaktliste.sqlite` (0600, nur ph-core, in der
   Sicherung), der Patient nur als Nummer seines Eintrags. Kein Modul liest die Datei: Der Knopf an der Patientenkarte schickt Text und Vorgang an die Basis, Telefon und Dokumente bekommen nur Kennung und Stand
   ihrer eigenen Vorgänge. In Adressen, Protokoll und auf der Startseite steht nie ein Name oder Text. Wird der Patient gelöscht, gehen seine Punkte mit; Abgehaktes löscht der Dienst `praxisherz-recall` nach der

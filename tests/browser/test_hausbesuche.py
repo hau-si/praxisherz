@@ -142,6 +142,94 @@ class Hausbesuche(unittest.TestCase):
         self.assertEqual(orte.all_inner_texts()[1:], ['2. Musterstadt', '3. Beispielhausen'])
         pg.locator('.hb-auch', has_text='Probe, Kai').get_by_role('button', name='dazunehmen').click()
         pg.locator('.vg-zeile', has_text='Probe, Kai').wait_for()
+        self.assertIn('2. OG, Zi. 3', pg.locator('.vg-zeile', has_text='Probe, Kai').inner_text())
+
+    def bild(self, pg, name):
+        if os.environ.get('PRAXISHERZ_BILDER'):
+            pg.screenshot(path=f"{os.environ['PRAXISHERZ_BILDER']}/{name}.png", full_page=True)
+
+    def test_stammdaten(self):
+        """Wohnform, Stockwerk, HZV-Vertrag, Heim und Benutzer: aufgeklappt nur, was zur Wahl gehört; am Besuch gleich bei der Adresse."""
+        self.basis()
+        verzeichnis = '/verwaltung/patienten'
+        for breite, art in ((1440, 'pc'), (390, 'handy')):
+            pg = self.seite(f'{verzeichnis}?id={self.rid["max"]}', breite)
+            hzv, vertrag = pg.locator('input[name=versicherung][value=hzv]'), pg.locator('select[name="ang[hzv]"]')
+            wahl = {w: pg.locator(f'label:has(> input[name=wohnform][value={w}])') for w in ('heim', 'haushalt')}
+            self.assertEqual(vertrag.is_hidden(), breite > 760)                  # beim zweiten Mal steht der Vertrag schon da
+            pg.locator('label', has=hzv).click()
+            vertrag.select_option('aok')
+            wahl['heim'].click()
+            self.assertTrue(pg.locator('input[name="ang[stock]"]').is_hidden() and pg.locator('input[name="ang[h_stock]"]').is_visible())
+            wahl['haushalt'].click()
+            self.assertEqual(pg.locator('input[name="ang[stock]"]').input_value(), '3. OG' if breite > 760 else '4. OG')
+            pg.locator('input[name="ang[stock]"]').fill('4')
+            pg.locator('.zf-besuch > summary').click()
+            self.assertTrue(pg.locator('input[name="ang[palliativ]"]').is_hidden())
+            pg.get_by_label('Palliativpatient').check()
+            self.assertTrue(pg.locator('input[name="ang[palliativ]"]').is_visible())
+            self.bild(pg, f'gebaut-patient-{art}')
+            pg.get_by_label('Palliativpatient').uncheck()
+            pg.locator('#vz-haupt button.primary', has_text='Speichern').click()
+            pg.wait_for_load_state('networkidle')
+            self.assertEqual(self.wert(f"SELECT wohnform, stock, tuer, hzv, palliativ FROM angaben WHERE rid = {self.rid['max']}"), ('haushalt', '4. OG', 'links', 'aok', ''))
+
+            pg = self.seite(f'{verzeichnis}?art=fest&id={self.rid["heim"]}', breite)
+            ab = pg.locator('input[name=koop_ab]')
+            if breite > 760:
+                self.assertTrue(ab.is_hidden() and pg.locator('input[name=auskunft]').is_hidden())
+                pg.get_by_label('Kooperationsvertrag mit unserer Praxis').check()
+                pg.get_by_label('Wohnbereiche sind eigene Stationen').check()
+                ab.fill('2026-01-01')
+                pg.locator('input[name=kvb]').fill('2026-02-15')
+                pg.locator('#heimdaten button.primary').click()
+                pg.locator('#heimdaten .tag.ok', has_text='Vertrag gilt').wait_for()
+            self.assertIn('2. OG', pg.locator('body').inner_text())
+            self.bild(pg, f'gebaut-heim-{art}')
+
+            pg = self.seite(f'/verwaltung/benutzer/{self.rid["doc"]}', breite)
+            self.assertTrue(pg.locator('input[name="hb[palli_kvb]"]').is_visible() and pg.locator('input[name="hb[naepa]"]').is_hidden())
+            self.bild(pg, f'gebaut-benutzer-arzt-{art}')
+            pg.locator('label:has(> input[name="hb[rolle]"][value=naepa])').click()
+            self.assertTrue(pg.locator('input[name="hb[palli_kvb]"]').is_hidden() and pg.locator('input[name="hb[naepa]"]').is_visible())
+            self.bild(pg, f'gebaut-benutzer-naepa-{art}')
+
+    def test_besuch_bestellt_und_besucht(self):
+        self.basis()
+        for breite, art in ((1440, 'pc'), (390, 'handy')):
+            pg = self.seite(SEITE, breite)
+            pg.locator('.vg-zeile', has_text='Mustermann, Max').locator('a.vg-zeile-kopf').click()
+            pg.wait_for_load_state('networkidle')
+            self.assertEqual(pg.locator('.hb-platz').inner_text(), '3. OG, Tür links')
+            bestellt = pg.locator('#hb-form input[name=bestellt]')
+            if breite > 760:
+                self.assertTrue(bestellt.is_hidden())
+                self.assertTrue(pg.locator('input[name=von][value^="mfa:"]').is_checked())          # die angemeldete Person
+                pg.locator('#hb-form label.vg-chip', has_text='Dringend').click()
+                self.assertTrue(bestellt.is_visible() and bestellt.input_value())
+                with pg.expect_response(lambda r: r.request.method == 'POST'):
+                    pg.locator('#hb-form label.vg-chip', has_text='Dr. Beispiel').click()
+                pg.locator('[data-hb-stand]', has_text='Gespeichert').wait_for()
+                pg.wait_for_timeout(1500)
+                self.assertEqual(self.wert(f"SELECT dringend > 0, von FROM besuche WHERE rid = {self.rid['max']}"), (1, f'arzt:{self.rid["doc"]}'))
+            self.bild(pg, f'gebaut-besuch-{art}')
+        for name in ('ändern', 'Stockwerk und Tür'):
+            pg.locator('.hb-platzform summary', has_text=name).first.wait_for()
+        pg.locator('.hb-platzform summary').click()
+        pg.locator('.hb-platzform input[name="ang[tuer]"]').fill('rechts')
+        pg.locator('.hb-platzform button').click()
+        pg.locator('.hb-platz', has_text='Tür rechts').wait_for()
+        pg.goto(self.url + SEITE, wait_until='networkidle')
+        self.bild(pg, 'gebaut-liste-handy')
+        pg.locator('.vg-zeile', has_text='Mustermann, Max').get_by_role('button', name='Erledigt').click()
+        pg.locator('.hb-rueck').get_by_text('Besuch erledigt.').wait_for()
+        self.assertEqual(self.wert(f"SELECT von FROM besuche WHERE rid = {self.rid['max']}")[0], f'arzt:{self.rid["doc"]}')
+        nr = self.wert(f"SELECT id FROM besuche WHERE rid = {self.rid['max']}")[0]
+        for breite, art in ((390, 'handy'), (1440, 'pc')):
+            pg = self.seite(f'{SEITE}?id={nr}&ansicht=erledigt', breite)
+            self.assertIn('von Dr. Beispiel', pg.locator('.hb-besuch').inner_text())
+            pg.locator('summary', has_text='Person oder Uhrzeit ändern').click()
+            self.bild(pg, f'gebaut-erledigt-{art}')
 
     def test_patientenkarte_in_den_modulen(self):
         env = dict(os.environ, VORSCHAU_DATEN=f'{self.tmp}/module', OMP_THREAD_LIMIT='1', PHP_CLI_SERVER_WORKERS='3')

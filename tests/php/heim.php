@@ -97,15 +97,15 @@ check((int)$d['heim'] === $heim && (int)$d['heim_bereich'] === 0 && $d['zimmer']
 [$b] = admin_browser($env);
 $p = '/verwaltung/patienten';
 $s = $b->get("$p?id=$max")->body;
-check(str_contains($s, 'name="heimpatient" value="1" checked') && str_contains($s, '<option value="' . $heim . '" selected>') && str_contains($s, 'value="' . $wbZ . '" selected') && str_contains($s, 'name="zimmer" value="214"')
+check(str_contains($s, 'name="wohnform" value="heim" checked') && str_contains($s, '<option value="' . $heim . '" selected>') && str_contains($s, 'value="' . $wbZ . '" selected') && str_contains($s, 'name="zimmer" value="214"')
     && str_contains($s, '<optgroup label="Andere feste Einträge">') && str_contains($s, 'Heim anlegen') && !preg_match('/style="|onclick=/', $s), 'Heimpatient: alles offen und gewählt');
 $s = $b->get("$p?neu=1")->body;
-check(str_contains($s, 'name="heimpatient" value="1">') && str_contains($s, '<option value="' . $heim . '" selected>'), 'neuer Patient: Haken leer, das einzige Pflegeheim vorgewählt');
+check(str_contains($s, 'name="wohnform" value="heim">') && !preg_match('/name="wohnform" value="\w+" checked/', $s) && str_contains($s, '<option value="' . $heim . '" selected>'), 'neuer Patient: keine Wohnform gewählt, das einzige Pflegeheim vorgewählt');
 $form = ['aktion' => 'speichern', 'art' => 'patient', 'rid' => (string)$max, 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburt' => '01.04.1940', 'nummer' => '4711', 'heim_da' => '1', 'anschrift' => 'Altweg 3'];
-$r = $b->post($p, $form + ['heimpatient' => '1', 'heim' => '0', 'zimmer' => '7']);
-check($r->status === 422 && str_contains($r->body, 'class="error"') && str_contains($r->body, 'Bitte das Heim wählen') && Verzeichnis::eintrag($max)['zimmer'] === '214', 'Haken ohne Heim: Meldung, nichts gespeichert');
-$r = $b->post($p, $form);
-check($r->status === 303 && (int)Verzeichnis::eintrag($max)['heim'] === 0 && Verzeichnis::eintrag($max)['zimmer'] === '' && Verzeichnis::anschriftVon(Verzeichnis::eintrag($max)) === 'Altweg 3', 'Haken weg: Verknüpfung gelöst, eigene Anschrift gilt wieder');
+$r = $b->post($p, $form + ['wohnform' => 'heim', 'heim' => '0', 'zimmer' => '7']);
+check($r->status === 422 && str_contains($r->body, 'class="error"') && str_contains($r->body, 'Bitte das Heim wählen') && Verzeichnis::eintrag($max)['zimmer'] === '214', 'Pflegeheim ohne Heim: Meldung, nichts gespeichert');
+$r = $b->post($p, $form + ['wohnform' => 'wohnung']);
+check($r->status === 303 && (int)Verzeichnis::eintrag($max)['heim'] === 0 && Verzeichnis::eintrag($max)['zimmer'] === '' && Verzeichnis::anschriftVon(Verzeichnis::eintrag($max)) === 'Altweg 3', 'andere Wohnform: Verknüpfung gelöst, eigene Anschrift gilt wieder');
 $s = $b->get("$p?art=fest&id=$heim")->body;
 check(str_contains($s, 'id="bewohner"') && str_contains($s, 'MusterBerta, Berta') && str_contains($s, 'Wohnbereich Zwiesel · Zi. 10') && str_contains($s, 'data-vz-bsuche') && str_contains($s, "Parkweg 1\n12345"), 'Eintrag des Heims: Anschrift, Bewohner, Suche');
 check(!str_contains($b->get("$p?art=fest&id=$zwei")->body, 'id="bewohner"') && str_contains($b->get("$p?art=fest&neu=1&symbol=pflegeheim")->body, 'value="pflegeheim" checked'), 'Apotheke & Co. ohne Bewohner; „Heim anlegen“ wählt das Symbol vor');

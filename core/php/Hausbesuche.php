@@ -14,7 +14,7 @@ namespace Praxisherz\Core;
  * Protokolle, Hinweise der Startseite und die Datei für das Modul Aufgaben enthalten nur Zahlen.
  */
 final class Hausbesuche {
-    private const FASSUNG = 1;
+    private const FASSUNG = 3;
     public const GRUND_MAX = 300;
     public const DANACH_MAX = 300;
     public const MITNEHMEN_MAX = 40;        // Zeichen je Eintrag
@@ -27,7 +27,7 @@ final class Hausbesuche {
     public const ABSCHNITTE = ['heute' => 'Heute', 'woche' => 'Diese Woche', 'ohne' => 'Noch ohne Tag', 'routine' => 'Routine fällig', 'spaeter' => 'Später'];
     /** Modul => [„aus …“, Adresse mit %s]: Woher ein Besuch kommt. Die Module nennen nur eine Kennung, den Weg dorthin kennt die Basis. */
     public const QUELLEN = ['telefon' => ['Anliegen im Telefon', '/telefon/?id=%s'], 'dokumente' => ['Dokument', '/dokumente/?id=%s']];
-    private const STAND = ['tag', 'faellig', 'dringend', 'grund', 'mitnehmen', 'danach', 'danach_stand', 'danach_wer', 'danach_zeit', 'routine', 'stand', 'erledigt', 'erledigt_wer', 'folge'];
+    private const STAND = ['tag', 'faellig', 'dringend', 'grund', 'mitnehmen', 'danach', 'danach_stand', 'danach_wer', 'danach_zeit', 'routine', 'stand', 'erledigt', 'erledigt_wer', 'folge', 'bestellt', 'besucht', 'von'];
     private const TAGE = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
     private \PDO $pdo;
@@ -44,18 +44,29 @@ final class Hausbesuche {
 
     private function anlegenDb(): void {
         $this->sperre(function (): void {
-            if ((int)$this->eins('PRAGMA user_version') >= 1) return;
-            $this->pdo->exec("CREATE TABLE besuche (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, tag TEXT NOT NULL DEFAULT '', faellig TEXT NOT NULL DEFAULT '', dringend INTEGER NOT NULL DEFAULT 0,
-                grund TEXT NOT NULL DEFAULT '', mitnehmen TEXT NOT NULL DEFAULT '[]', danach TEXT NOT NULL DEFAULT '', danach_stand TEXT NOT NULL DEFAULT '', danach_wer TEXT NOT NULL DEFAULT '', danach_zeit INTEGER NOT NULL DEFAULT 0,
-                routine INTEGER NOT NULL DEFAULT 0, heim INTEGER NOT NULL DEFAULT 0, bereich INTEGER NOT NULL DEFAULT 0, stand TEXT NOT NULL DEFAULT 'offen', erledigt INTEGER NOT NULL DEFAULT 0, erledigt_wer TEXT NOT NULL DEFAULT '',
-                folge INTEGER NOT NULL DEFAULT 0, davor TEXT NOT NULL DEFAULT '', fassung INTEGER NOT NULL DEFAULT 1, wer TEXT NOT NULL DEFAULT '', erstellt INTEGER NOT NULL, geaendert INTEGER NOT NULL)");
-            $this->pdo->exec("CREATE UNIQUE INDEX besuche_offen ON besuche (rid) WHERE stand = 'offen'");
-            $this->pdo->exec('CREATE INDEX besuche_stand ON besuche (stand, erledigt)');
-            $this->pdo->exec('CREATE TABLE quellen (besuch INTEGER NOT NULL, modul TEXT NOT NULL, kennung TEXT NOT NULL, zeit INTEGER NOT NULL, PRIMARY KEY (besuch, modul, kennung))');
-            $this->pdo->exec('CREATE TABLE reihenfolge (ort TEXT PRIMARY KEY, pos INTEGER NOT NULL, zeit INTEGER NOT NULL)');
-            $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
+            $da = (int)$this->eins('PRAGMA user_version');
+            if ($da < 1) $this->fassung1();
+            // Stammdaten für Hausbesuche (Besuchsdaten); am Besuch, wann bestellt, wann besucht und von wem (0 bzw. '' = gilt der Zeitpunkt des Hakens, noch niemand gewählt)
+            if ($da < 3) {
+                Besuchsdaten::anlegen($this->pdo);
+                foreach (['bestellt INTEGER NOT NULL DEFAULT 0', 'besucht INTEGER NOT NULL DEFAULT 0', "von TEXT NOT NULL DEFAULT ''"] as $spalte) $this->pdo->exec("ALTER TABLE besuche ADD COLUMN $spalte");
+            }
+            if ($da < self::FASSUNG) $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
         });
     }
+
+    private function fassung1(): void {
+        $this->pdo->exec("CREATE TABLE besuche (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, tag TEXT NOT NULL DEFAULT '', faellig TEXT NOT NULL DEFAULT '', dringend INTEGER NOT NULL DEFAULT 0,
+            grund TEXT NOT NULL DEFAULT '', mitnehmen TEXT NOT NULL DEFAULT '[]', danach TEXT NOT NULL DEFAULT '', danach_stand TEXT NOT NULL DEFAULT '', danach_wer TEXT NOT NULL DEFAULT '', danach_zeit INTEGER NOT NULL DEFAULT 0,
+            routine INTEGER NOT NULL DEFAULT 0, heim INTEGER NOT NULL DEFAULT 0, bereich INTEGER NOT NULL DEFAULT 0, stand TEXT NOT NULL DEFAULT 'offen', erledigt INTEGER NOT NULL DEFAULT 0, erledigt_wer TEXT NOT NULL DEFAULT '',
+            folge INTEGER NOT NULL DEFAULT 0, davor TEXT NOT NULL DEFAULT '', fassung INTEGER NOT NULL DEFAULT 1, wer TEXT NOT NULL DEFAULT '', erstellt INTEGER NOT NULL, geaendert INTEGER NOT NULL)");
+        $this->pdo->exec("CREATE UNIQUE INDEX besuche_offen ON besuche (rid) WHERE stand = 'offen'");
+        $this->pdo->exec('CREATE INDEX besuche_stand ON besuche (stand, erledigt)');
+        $this->pdo->exec('CREATE TABLE quellen (besuch INTEGER NOT NULL, modul TEXT NOT NULL, kennung TEXT NOT NULL, zeit INTEGER NOT NULL, PRIMARY KEY (besuch, modul, kennung))');
+        $this->pdo->exec('CREATE TABLE reihenfolge (ort TEXT PRIMARY KEY, pos INTEGER NOT NULL, zeit INTEGER NOT NULL)');
+    }
+
+    public function daten(): Besuchsdaten { return new Besuchsdaten($this->pdo); }
 
     private function alle(string $sql, array $werte = []): array { $st = $this->pdo->prepare($sql); $st->execute($werte); return $st->fetchAll(); }
     private function eins(string $sql, array $werte = []): mixed { $st = $this->pdo->prepare($sql); $st->execute($werte); return $st->fetchColumn(); }
@@ -146,6 +157,34 @@ final class Hausbesuche {
         return (int)$t;
     }
 
+    /** „2026-12-25T08:20“ → Zeit; '' = 0. Nie in der Zukunft, höchstens ein Jahr her. */
+    private static function zeitpunkt(mixed $v, string $was): int {
+        $t = str_replace('T', ' ', self::zeile($v));
+        if ($t === '') return 0;
+        $d = \DateTimeImmutable::createFromFormat('!Y-m-d H:i', substr($t, 0, 16));
+        if (!$d || $d->format('Y-m-d H:i') !== substr($t, 0, 16)) throw new \InvalidArgumentException("$was: bitte Tag und Uhrzeit eintragen.");
+        if ($d->getTimestamp() > time() + 60) throw new \InvalidArgumentException("$was: Die Uhrzeit liegt in der Zukunft.");
+        if ($d->getTimestamp() < time() - 366 * 86400) throw new \InvalidArgumentException("$was: Der Tag liegt mehr als ein Jahr zurück.");
+        return $d->getTimestamp();
+    }
+
+    /** „Besucht von“: Rolle oder Rolle:Konto; Konten ohne diese Rolle zählen nur mit der Rolle. */
+    private function von(mixed $v): string {
+        if (!is_string($v) || !preg_match('/^(' . implode('|', array_keys(Besuchsdaten::ROLLEN)) . ')(:\d{1,9})?$/D', $v, $m)) return '';
+        return isset($m[2]) && Besuchsdaten::person($this->db, (int)substr($m[2], 1))['rolle'] === $m[1] ? $v : $m[1];
+    }
+
+    /** Wann der dringende Besuch bestellt wurde (0 = nicht dringend) und wann der Besuch war (0 = noch nicht). */
+    public static function bestelltAm(array $b): int { return (int)$b['dringend'] > 0 ? ((int)$b['bestellt'] ?: (int)$b['dringend']) : 0; }
+    public static function besuchtAm(array $b): int { return $b['stand'] === 'erledigt' ? ((int)$b['besucht'] ?: (int)$b['erledigt']) : 0; }
+
+    /** Anliegen im Telefon tragen ihren Eingang in der Kennung (JJJJMMTT_HHMMSS_…): Dann wurde der Besuch bestellt, nicht erst beim Klick auf „Hausbesuch“. */
+    private static function eingang(string $modul, string $kennung): int {
+        if ($modul !== 'telefon' || !preg_match('/^(\d{8}_\d{6})_/', $kennung, $m) || !($d = \DateTimeImmutable::createFromFormat('!Ymd_His', $m[1]))) return 0;
+        $z = $d->getTimestamp();
+        return $z <= time() && $z > time() - 14 * 86400 ? $z : 0;
+    }
+
     /** heute | morgen (nächster Praxistag) | Datum | '' = ohne Tag → JJJJ-MM-TT */
     public function tag(mixed $v): string {
         $t = self::zeile($v);
@@ -232,21 +271,22 @@ final class Hausbesuche {
         $grund = self::text($in['grund'] ?? '', 100000, 'Grund');
         $kurz = mb_strlen($grund) > self::GRUND_MAX ? mb_substr($grund, 0, self::GRUND_MAX - 1) . '…' : $grund;
         $dringend = !empty($in['dringend']) ? time() : 0;
+        $bestellt = $dringend ? self::eingang((string)($in['modul'] ?? ''), (string)($in['kennung'] ?? '')) : 0;
         $danach = self::text($in['danach'] ?? '', self::DANACH_MAX, 'Danach');
         $routine = self::wochen($in['routine'] ?? '');
         $mit = self::mitnehmen($in['mitnehmen'] ?? []);
         $heim = Verzeichnis::heimVon($e) ? null : Verzeichnis::heimVon(['heim' => (int)($in['heim'] ?? 0), 'heim_bereich' => (int)($in['bereich'] ?? 0), 'zimmer' => '']);
-        $o = $this->sperre(function () use ($rid, $in, $wer, $tag, $kurz, $dringend, $danach, $routine, $mit, $heim): array {
+        $o = $this->sperre(function () use ($rid, $in, $wer, $tag, $kurz, $dringend, $bestellt, $danach, $routine, $mit, $heim): array {
             $b = $this->offenFuer($rid);
             if (!$b) {
                 $jetzt = time();
-                $this->tun('INSERT INTO besuche (rid, tag, dringend, grund, mitnehmen, danach, routine, heim, bereich, davor, wer, erstellt, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    [$rid, $tag, $dringend, $kurz, json_encode($mit, JSON_UNESCAPED_UNICODE), $danach, $routine, $heim['rid'] ?? 0, $heim['bid'] ?? 0, 'neu', mb_substr($wer, 0, 80), $jetzt, $jetzt]);
+                $this->tun('INSERT INTO besuche (rid, tag, dringend, bestellt, grund, mitnehmen, danach, routine, heim, bereich, davor, wer, erstellt, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [$rid, $tag, $dringend, $bestellt, $kurz, json_encode($mit, JSON_UNESCAPED_UNICODE), $danach, $routine, $heim['rid'] ?? 0, $heim['bid'] ?? 0, 'neu', mb_substr($wer, 0, 80), $jetzt, $jetzt]);
                 $id = (int)$this->pdo->lastInsertId();
                 $this->quelle($id, (string)($in['modul'] ?? ''), (string)($in['kennung'] ?? ''));
                 return ['id' => $id, 'neu' => true, 'fassung' => 1];
             }
-            $neu = array_filter(['grund' => self::dazu((string)$b['grund'], $kurz), 'dringend' => (int)$b['dringend'] ?: $dringend, 'danach' => self::dazu((string)$b['danach'], $danach), 'routine' => (int)$b['routine'] ?: $routine,
+            $neu = array_filter(['grund' => self::dazu((string)$b['grund'], $kurz), 'dringend' => (int)$b['dringend'] ?: $dringend, 'bestellt' => (int)$b['dringend'] ? (int)$b['bestellt'] : $bestellt, 'danach' => self::dazu((string)$b['danach'], $danach), 'routine' => (int)$b['routine'] ?: $routine,
                 'mitnehmen' => (string)json_encode(array_slice(array_values(array_unique([...self::liste($b['mitnehmen']), ...$mit])), 0, self::LISTE_MAX), JSON_UNESCAPED_UNICODE),
                 'tag' => $tag !== '' && !empty($in['tag_vor']) && ((string)$b['tag'] === '' || $tag < $b['tag']) ? $tag : (string)$b['tag']], static fn($w, $k): bool => (string)$w !== (string)$b[$k], ARRAY_FILTER_USE_BOTH);
             if ($heim && !(int)$b['heim']) $neu += ['heim' => $heim['rid'], 'bereich' => $heim['bid']];
@@ -266,12 +306,17 @@ final class Hausbesuche {
         if (array_key_exists('mitnehmen_da', $in)) $o['mitnehmen'] = (string)json_encode(self::mitnehmen([...(array)($in['mitnehmen'] ?? []), $in['mitnehmen_frei'] ?? '']), JSON_UNESCAPED_UNICODE);
         if (array_key_exists('routine', $in)) $o['routine'] = self::wochen(($in['routine'] ?? '') === 'frei' ? ($in['routine_frei'] ?? '') : $in['routine']);
         if (array_key_exists('dringend_da', $in)) $o['dringend'] = empty($in['dringend']) ? 0 : ((int)$b['dringend'] ?: time());
+        if (array_key_exists('bestellt', $in)) $o['bestellt'] = isset($o['dringend']) && !$o['dringend'] ? 0 : self::zeitpunkt($in['bestellt'], 'Bestellt');
+        if (array_key_exists('von', $in)) $o['von'] = is_scalar($in['von']) ? (string)$in['von'] : '';
         return $o;
     }
 
+    /** Zeit für <input type="datetime-local">; 0 = leer. */
+    public static function eingabeZeit(int $z): string { return $z > 0 ? date('Y-m-d\TH:i', $z) : ''; }
+
     /** Zum Vergleichen: dieselbe Angabe immer gleich geschrieben, so wie im Formular unter vorher[…]. */
     private static function gleich(string $k, mixed $w): string {
-        return match ($k) { 'dringend' => $w ? '1' : '', 'mitnehmen' => (string)json_encode(self::liste($w), JSON_UNESCAPED_UNICODE), default => trim(str_replace("\r", '', is_scalar($w) ? (string)$w : '')) };
+        return match ($k) { 'dringend' => $w ? '1' : '', 'bestellt' => self::eingabeZeit((int)$w), 'mitnehmen' => (string)json_encode(self::liste($w), JSON_UNESCAPED_UNICODE), default => trim(str_replace("\r", '', is_scalar($w) ? (string)$w : '')) };
     }
 
     /** vorher[…] für die Seite, nachdem sie diese Eingaben von selbst gespeichert hat: Ab jetzt zählt gegen sie, sonst ließe sich nichts zurückändern. @return array<string,string> */
@@ -289,6 +334,7 @@ final class Hausbesuche {
         $b = $this->zeileVon($id);
         self::mussOffenSein($b);
         $werte = self::formular($in, $b);
+        if (isset($werte['von'])) $werte['von'] = $this->von($werte['von']);
         foreach ($werte as $k => $w) if (self::gleich($k, $w) === self::gleich($k, $b[$k]) || (array_key_exists($k, $vorher) && self::gleich($k, $w) === self::gleich($k, $vorher[$k]))) unset($werte[$k]);
         if (!$werte) return (int)$b['fassung'];
         $f = $this->sperre(function () use ($id, $werte): int { $b = $this->zeileVon($id); self::mussOffenSein($b); return $this->schreiben($b, $werte); });
@@ -320,15 +366,17 @@ final class Hausbesuche {
 
     /**
      * Besuch erledigt: Danach-Aufgabe wird offen, bei Routine entsteht der nächste. War er es schon (Doppelklick, zweites Gerät), geschieht nichts.
+     * $von = wer besucht hat, solange am Besuch noch niemand steht (Vorauswahl der angemeldeten Person).
      * @return array{fassung:int, naechster:string} fassung 0 = war schon erledigt
      */
-    public function erledigen(int $id, string $wer): array {
-        $o = $this->sperre(function () use ($id, $wer): array {
+    public function erledigen(int $id, string $wer, string $von = ''): array {
+        $von = $this->von($von);
+        $o = $this->sperre(function () use ($id, $wer, $von): array {
             $b = $this->zeileVon($id);
             if ($b['stand'] === 'weg') self::mussOffenSein($b);
             if ($b['stand'] !== 'offen') return ['fassung' => 0, 'naechster' => ''];
             $jetzt = time(); $wann = '';
-            $f = $this->schreiben($b, ['stand' => 'erledigt', 'erledigt' => $jetzt, 'erledigt_wer' => mb_substr($wer, 0, 80), 'danach_stand' => $b['danach'] !== '' ? 'offen' : '']);
+            $f = $this->schreiben($b, ['stand' => 'erledigt', 'erledigt' => $jetzt, 'erledigt_wer' => mb_substr($wer, 0, 80), 'besucht' => 0, 'von' => $b['von'] !== '' ? $b['von'] : $von, 'danach_stand' => $b['danach'] !== '' ? 'offen' : '']);
             if ((int)$b['routine'] > 0) {
                 $wann = $this->praxistag(Zeiten::plus(Zeiten::heute(), 7 * (int)$b['routine']));
                 $this->tun('INSERT INTO besuche (rid, faellig, grund, mitnehmen, routine, heim, bereich, wer, erstellt, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -393,7 +441,7 @@ final class Hausbesuche {
             $b = $this->zeileVon($id);
             if ($b['stand'] === 'offen') return;
             $this->wiederOffen($b);
-            $this->schreiben($b, ['stand' => 'offen', 'tag' => Zeiten::heute(), 'erledigt' => 0, 'erledigt_wer' => '', 'danach_stand' => '', 'folge' => 0]);
+            $this->schreiben($b, ['stand' => 'offen', 'tag' => Zeiten::heute(), 'erledigt' => 0, 'erledigt_wer' => '', 'danach_stand' => '', 'folge' => 0, 'besucht' => 0]);
         });
         $this->merken();
     }
@@ -407,13 +455,28 @@ final class Hausbesuche {
 
     /** Alle Patienten sind aus dem Verzeichnis gelöscht (Praxis → Verzeichnis → Einstellungen): Besuche gibt es dann auch keine mehr. */
     public function leeren(): void {
-        $this->sperre(function (): void { foreach (['besuche', 'quellen', 'reihenfolge'] as $t) $this->tun("DELETE FROM $t"); });
+        $this->sperre(function (): void { foreach (['besuche', 'quellen', 'reihenfolge'] as $t) $this->tun("DELETE FROM $t"); $this->daten()->leeren(); });
         $this->merken();
     }
 
     private function loeschenGanz(int $id): void {
         $this->tun('DELETE FROM besuche WHERE id = CAST(? AS INTEGER)', [$id]);
         $this->tun('DELETE FROM quellen WHERE besuch = CAST(? AS INTEGER)', [$id]);
+    }
+
+    /** Nach dem Besuch berichtigt: von wem, wann, und bei einem dringenden, wann er bestellt war. Kein eigener Schritt für „Rückgängig“ („Besuch erledigt“ bleibt zurücknehmbar). */
+    public function besuchtSetzen(int $id, array $in): void {
+        $besucht = self::zeitpunkt($in['besucht'] ?? '', 'Besucht um');
+        $bestellt = self::zeitpunkt($in['bestellt'] ?? '', 'Bestellt');
+        $von = $this->von($in['von'] ?? '');
+        $this->sperre(function () use ($id, $besucht, $bestellt, $von): void {
+            $b = $this->zeileVon($id);
+            if ($b['stand'] !== 'erledigt') throw new \InvalidArgumentException('Dieser Besuch ist noch nicht erledigt.');
+            if ($bestellt > 0 && (int)$b['dringend'] > 0 && $bestellt > ($besucht ?: (int)$b['erledigt'])) throw new \InvalidArgumentException('Der Besuch war vor der Bestellung. Bitte die Uhrzeiten prüfen.');
+            // Dieselbe Minute wie zuvor ist keine Änderung: Der genaue Zeitpunkt bleibt
+            $this->tun('UPDATE besuche SET von = ?, besucht = CAST(? AS INTEGER), bestellt = CAST(? AS INTEGER) WHERE id = CAST(? AS INTEGER)', [$von, self::eingabeZeit($besucht) === self::eingabeZeit((int)$b['erledigt']) ? 0 : $besucht,
+                (int)$b['dringend'] === 0 ? 0 : (self::eingabeZeit($bestellt) === self::eingabeZeit((int)$b['dringend']) ? 0 : $bestellt), $id]);
+        });
     }
 
     /** Aufgabe für die Anmeldung, nach dem Besuch eingetragen oder geändert ('' = keine). */
@@ -478,7 +541,7 @@ final class Hausbesuche {
         foreach ([...($handy !== '' ? [['original' => $handy, 'art' => 'Handy']] : []), ...$e['nummern']] as $n) if (!in_array(Verzeichnis::schluessel((string)$n['original']), array_map(static fn($r) => Verzeichnis::schluessel($r['nummer']), $rufe), true))
             $rufe[] = ['nummer' => (string)$n['original'], 'art' => 'Patient' . ($n['art'] !== '' ? ' (' . $n['art'] . ')' : '')];
         $ort = $heim ? $heim['heim'] : self::ortsname($anschrift);
-        return ['id' => (int)$b['id'], 'mitnehmen' => self::liste($b['mitnehmen'])] + $b + ['e' => $e, 'name' => Verzeichnis::name($e), 'wohnt' => $heim, 'aus_fax' => $ausFax && $heim !== null, 'anschrift' => $anschrift, 'karte' => self::kartenAdresse($anschrift), 'rufe' => $rufe,
+        return ['id' => (int)$b['id'], 'mitnehmen' => self::liste($b['mitnehmen'])] + $b + ['e' => $e, 'name' => Verzeichnis::name($e), 'wohnt' => $heim, 'aus_fax' => $ausFax && $heim !== null, 'platz' => $this->daten()->platz($e, $heim), 'anschrift' => $anschrift, 'karte' => self::kartenAdresse($anschrift), 'rufe' => $rufe,
             'ort' => $heim ? 'h:' . $heim['rid'] : 'o:' . mb_strtolower($ort), 'ortsname' => $ort !== '' ? $ort : 'Anschrift fehlt'];
     }
 
@@ -516,8 +579,13 @@ final class Hausbesuche {
             $o[$a][$x['ort']]['besuche'][] = $x;
         }
         foreach ($o as $a => $orte) {
-            foreach ($orte as $k => $g) usort($orte[$k]['besuche'], static fn(array $x, array $y): int => ($y['dringend'] > 0) <=> ($x['dringend'] > 0) ?: strcmp($x['tag'] ?: $x['faellig'], $y['tag'] ?: $y['faellig'])
-                ?: strnatcasecmp($x['wohnt']['text'] ?? '', $y['wohnt']['text'] ?? '') ?: strcasecmp($x['name'], $y['name']));
+            foreach ($orte as $k => $g) {
+                // Im Heim nach Wohnbereich, Stockwerk, Zimmer; sonst nach Anschrift, Stockwerk, Tür: So liegen Nachbarn beieinander. Der Tag trennt nur, wo der Abschnitt mehrere hat.
+                $station = $g['heim'] ? array_flip(array_map('intval', array_column(Verzeichnis::bereicheVon([$g['heim']['rid']])[$g['heim']['rid']] ?? [], 'bid'))) : [];
+                usort($orte[$k]['besuche'], static fn(array $x, array $y): int => ($y['dringend'] > 0) <=> ($x['dringend'] > 0) ?: ($a === 'heute' ? 0 : strcmp($x['tag'] ?: $x['faellig'], $y['tag'] ?: $y['faellig']))
+                    ?: ($g['heim'] ? ($station[$x['wohnt']['bid']] ?? 999) <=> ($station[$y['wohnt']['bid']] ?? 999) : strnatcasecmp($x['karte'], $y['karte']))
+                    ?: Besuchsdaten::vergleich($x['platz']['stock'], $x['wohnt']['zimmer'] ?? $x['platz']['tuer'], $y['platz']['stock'], $y['wohnt']['zimmer'] ?? $y['platz']['tuer']) ?: strcasecmp($x['name'], $y['name']));
+            }
             $vorn = static function (array $g) use ($folge): int { foreach ($g['besuche'] as $b) if ((int)$b['dringend'] > ($folge[$g['ort']][1] ?? 0)) return 0; return 1; };
             uasort($orte, static fn(array $x, array $y): int => $vorn($x) <=> $vorn($y) ?: ($folge[$x['ort']][0] ?? 9999) <=> ($folge[$y['ort']][0] ?? 9999) ?: ($x['heim'] === null) <=> ($y['heim'] === null) ?: strcasecmp($x['name'], $y['name']));
             $o[$a] = array_values($orte);
@@ -557,6 +625,7 @@ final class Hausbesuche {
         // Leeres oder nicht lesbares Verzeichnis (Wiederherstellung, Einlesen): dann nichts löschen
         if ((Verzeichnis::stand()['patienten'] ?? 0) > 0) foreach ($this->alle('SELECT id, rid FROM besuche') as $b) if ((Verzeichnis::eintrag((int)$b['rid'])['art'] ?? '') !== 'patient') $weg[] = $b['id'];
         foreach ($weg = array_unique(array_map('intval', $weg)) as $id) $this->loeschenGanz($id);
+        $this->daten()->aufraeumen();
         $this->merken();
         return count($weg);
     }

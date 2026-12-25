@@ -519,7 +519,9 @@ final class Web {
             try {
                 switch ($aktion) {
                     case 'speichern':
+                        $neu = $art === 'patient' ? Besuchsdaten::pruefen($r->post, $this->darfHausbesuche()) : [];          // zuerst prüfen: Eine falsche Angabe speichert gar nichts
                         $rid = Verzeichnis::speichern($rid, $r->post, $art, $wer);
+                        if ($neu) $this->hausbesuchBuch()->daten()->speichern($rid, $neu, $wer);
                         $alles = '';
                         if ($art === 'patient') {
                             Verzeichnis::einwilligungenAusFormular($rid, $r->post, $wer);
@@ -529,16 +531,23 @@ final class Web {
                         return Response::redirect($p . '?' . http_build_query(array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid])));
                     case 'bereich-speichern':
                         $bid = Verzeichnis::bereichSpeichern($rid, (int)$r->field('bid', 12), $r->post, $wer);
+                        if (isset($r->post['stock'])) $this->hausbesuchBuch()->daten()->stockwerkSetzen($bid, $r->post['stock']);
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?' . http_build_query(['art' => 'fest', 'id' => $rid, 'b' => $bid]));
                     case 'bereich-loeschen':
                         Verzeichnis::bereichLoeschen($rid, (int)$r->field('bid', 12), $wer);
+                        $this->besucheAufraeumen();
                         $this->flash('Bereich gelöscht.');
                         return Response::redirect($p . '?' . http_build_query(['art' => 'fest', 'id' => $rid]));
                     case 'bewohner':
                         Verzeichnis::heimSetzen((int)$r->field('patient', 12), $rid, (int)$r->field('heim_bereich', 12), $r->field('zimmer', Verzeichnis::ZIMMER_MAX), $wer);
                         $this->flash('Als Bewohner eingetragen.');
                         return Response::redirect($p . '?' . http_build_query(['art' => 'fest', 'id' => $rid]) . '#bewohner');
+                    case 'heim-daten':
+                        if ((Verzeichnis::eintrag($rid)['art'] ?? '') !== 'fest') throw new \InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+                        $this->hausbesuchBuch()->daten()->heimSpeichern($rid, Besuchsdaten::heimPruefen($r->post), $wer);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?' . http_build_query(['art' => 'fest', 'id' => $rid]) . '#heimdaten');
                     case 'auskunft-speichern':
                         $aid = Verzeichnis::auskunftSpeichern($rid, $aid, $r->post, $wer);
                         $this->flash('Gespeichert.');
@@ -668,6 +677,7 @@ final class Web {
         // Knopf „Geri-Assessment“ der Übersicht: nur mit Modul Fragebogen und dem Recht auf die Scores
         $geri = $fb && $ansicht === 'uebersicht' && !$this->liz()->gesperrt('fragebogen') && in_array('scores', $this->users->access((int)$this->session['user_id'])['fragebogen']['rights'] ?? [], true);
         $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1), $fb, $geri);
+        $seite->daten = new BesuchsdatenSeite(is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->daten() : null, $this->darfHausbesuche(), (string)$this->session['csrf']);
         $st = Verzeichnis::stand();
         if ($ansicht === 'pruefen' && Verzeichnis::importOffen()) {
             try { $body = Verzeichnis::importArt() === 'recall' ? $seite->einlesen($st) : (isset(Verzeichnis::VERSLISTE[Verzeichnis::importArt()]) ? $seite->pruefenVers(Verzeichnis::versListe()) : $seite->pruefen(Verzeichnis::abgleich())); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
@@ -847,10 +857,12 @@ final class Web {
         if (!$this->darfHausbesuche()) throw new Problem('Für die Hausbesuche fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
         $p = HausbesuchSeite::PFAD;
         $h = $this->hausbesuchBuch();
-        $zugang = $this->users->access((int)$this->session['user_id']);
+        $uid = (int)$this->session['user_id'];
+        $zugang = $this->users->access($uid);
         $tel = $zugang[self::TEL_MODUL] ?? null;
         $recall = $this->darfRecall() && is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null;
         $seite = new HausbesuchSeite($h, (string)$this->session['csrf'], $tel !== null && ($tel['admin'] || in_array('waehlen', $tel['rights'], true)), $this->darfPatienten(), $recall, array_keys($zugang), $this->kartenBasis()->listeStand(...));
+        $seite->besucher = [Besuchsdaten::besucher($this->db), Besuchsdaten::vorwahl($this->db, $uid)];
         if ($get && $r->path === $p . '/druck') return Response::html($seite->druck($r->get('ansicht', 10), $this->config->practice));
         if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
@@ -867,13 +879,14 @@ final class Web {
             try {
                 $schon = $aktion === 'erledigt' && ($h->besuch($id)['stand'] ?? '') === 'erledigt';          // Doppelklick oder zweites Gerät: nur Bescheid sagen
                 if (!$schon && in_array($aktion, ['speichern', 'erledigt', 'tag'], true) && isset($r->post['grund'])) $h->speichern($id, $r->post, is_array($r->post['vorher'] ?? null) ? $r->post['vorher'] : []);
+                if (!$schon && isset($r->post['von']) && $r->post['von'] !== ($r->post['vorher']['von'] ?? '')) Besuchsdaten::vorwahlMerken($this->db, $uid, $r->field('von', 20));          // gilt für diese Person bis zum Abend
                 switch ($aktion) {
                     case 'speichern':
                         if ($still) return Response::json(['ok' => true, 'vorher' => Hausbesuche::vorher($r->post)]);
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?id=' . $id);
                     case 'erledigt':
-                        $o = $h->erledigen($id, $wer);
+                        $o = $h->erledigen($id, $wer, Besuchsdaten::vorwahl($this->db, $uid));
                         $this->audit->write((string)$this->session['login'], 'hausbesuch-erledigt', '');
                         if ($o['fassung'] === 0) $this->flash('Der Besuch war schon erledigt.');
                         if ($schon && trim($r->field('danach', 1000)) !== '' && ($h->besuch($id)['danach'] ?? '') === '') $h->danachSetzen($id, $r->field('danach', 1000));          // am zweiten Gerät eingetragen: nicht verlieren
@@ -889,6 +902,18 @@ final class Web {
                     case 'zurueck':
                         $this->flash($h->zurueck($id, (int)$r->field('fassung', 9)));
                         return Response::redirect($p . ($h->besuch($id) ? '?id=' . $id . ($h->besuch($id)['stand'] === 'offen' ? '' : '&ansicht=erledigt') : ''));
+                    case 'besucht':
+                        $vorVon = (string)($h->besuch($id)['von'] ?? '');
+                        $h->besuchtSetzen($id, $r->post);
+                        if ($r->field('von', 20) !== $vorVon) Besuchsdaten::vorwahlMerken($this->db, $uid, $r->field('von', 20));
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?id=' . $id . '&ansicht=erledigt');
+                    case 'platz':          // Stockwerk, Tür, Klingel, Weg: gleich vor Ort ergänzt
+                        if (!$this->darfPatienten()) throw new Problem('Dafür fehlt das Recht auf das Verzeichnis (Einrichtung → Benutzer und Gruppen).', 403);
+                        $b = $h->besuch($id) ?? throw new \InvalidArgumentException('Diesen Besuch gibt es nicht mehr.');
+                        $h->daten()->speichern((int)$b['rid'], Besuchsdaten::pruefen(($b['wohnt'] ? ['wohnform' => 'heim', 'heim' => (string)$b['wohnt']['rid']] : []) + array_intersect_key($r->post, ['ang' => 1, 'ang_vorher' => 1]), false), $wer);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?id=' . $id);
                     case 'weg': return $dann($id, $h->loeschen($id));
                     case 'oeffnen':
                         $h->oeffnen($id);
@@ -3379,7 +3404,7 @@ final class Web {
             . $farbwahl . '</div><h2>Rollen</h2><input type="hidden" name="rollen_gesendet" value="1"><div class="rollen">' . $chips . '</div>'
             . '<p class="muted small">Die Rolle gilt dauerhaft: Ändert sich die <a href="/verwaltung/benutzer#gruppen">Gruppe</a>, ändern sich die Rechte aller Mitglieder mit. '
             . '<span class="legende"><span class="punkt blau"></span> von der Rolle &nbsp; <span class="punkt gelb"></span> einzeln geändert</span></p>'
-            . V::checkbox('admin', '1', 'Basis-Admin', (int)$user['admin'] === 1) . V::checkbox('active', '1', 'Konto aktiv', (int)$user['active'] === 1)
+            . V::checkbox('admin', '1', 'Basis-Admin', (int)$user['admin'] === 1) . V::checkbox('active', '1', 'Konto aktiv', (int)$user['active'] === 1) . BesuchsdatenSeite::person(Besuchsdaten::person($this->db, $id))
             . '<p class="nach-liste"><button>Speichern</button></p>'
             . ($modules !== '' ? '<h2>Rechte</h2><p><button type="button" class="secondary" data-reset>Alle Einzeländerungen zurücknehmen (zurück auf Rolle)</button></p>' . $modules : '<p>Es sind noch keine Module installiert.</p>')
             . '<p class="nach-liste"><button class="secondary">Speichern</button></p></form>'
@@ -3481,7 +3506,9 @@ final class Web {
             $rights[$m][] = $right;
         }
         try {
-            $this->db->transaction(function () use ($id, $r, $moduleAdmin, $rights, $roles): void {
+            $besuch = is_array($r->post['hb'] ?? null) ? Besuchsdaten::personPruefen($r->post['hb']) : null;
+            $this->db->transaction(function () use ($id, $r, $moduleAdmin, $rights, $roles, $besuch): void {
+                if ($besuch !== null) Besuchsdaten::personSpeichern($this->db, $id, $besuch);
                 $self = $id === (int)$this->session['user_id'];
                 $this->users->update($id, $r->field('display', 80), $self || $r->field('admin') === '1', $self || $r->field('active') === '1');
                 if ($roles !== null) $this->users->setRoles($id, $roles);
@@ -3490,7 +3517,7 @@ final class Web {
                 $this->users->setBasisRechte($id, $rights['core'] ?? []);
                 foreach (array_diff(array_keys($rights), array_keys($this->modules->all()), ['core']) as $unknown) throw new Problem('Unbekanntes Modul.', 422);
             });
-        } catch (Problem $e) {
+        } catch (Problem | \InvalidArgumentException $e) {
             return $this->userEdit($id, $e->getMessage());
         }
         $after = $this->users->find($id);

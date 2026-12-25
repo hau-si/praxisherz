@@ -5336,6 +5336,9 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   document.querySelectorAll('.hb-form').forEach(function (f) {
     f.addEventListener('change', function () { f.querySelectorAll('label.vg-chip').forEach(function (l) { l.classList.toggle('on', l.querySelector('input:not([type="hidden"])').checked); }); });
     var frei = f.querySelector('.hb-frei input:not([type="radio"])');
+    // Jetzt als dringend gekennzeichnet: bestellt ist er gerade eben, ändern lässt es sich gleich darunter
+    var dr = f.querySelector('input[name="dringend"]'), best = f.querySelector('input[name="bestellt"]');
+    if (dr && best) dr.addEventListener('change', function () { if (dr.checked && !best.value) { var j = new Date(); best.value = new Date(j.getTime() - j.getTimezoneOffset() * 60000).toISOString().slice(0, 16); } });
     if (frei) frei.addEventListener('input', function () { frei.closest('label').querySelector('input[type="radio"]').checked = true; f.dispatchEvent(new Event('change')); });
   });
   var form = document.getElementById('hb-form');
