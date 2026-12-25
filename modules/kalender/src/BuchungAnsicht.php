@@ -13,8 +13,8 @@ final class BuchungAnsicht extends Ansicht {
     /** Grauer Wert dazu, '' = es bleibt beim Wert von „Wenn Patienten absagen oder verschieben“ */
     public static function onlineWert(array $a): string { return ''; }
     /** Zeile „Zweiter Termin danach“; '' = die Zeile fehlt */
-    public static function zweiter(array $a): string { return ''; }
-    public static function zweiterWert(array $a): string { return ''; }
+    public static function zweiter(array $a): string { return MehrereAnsicht::zweiter($a); }
+    public static function zweiterWert(array $a): string { return MehrereAnsicht::zweiterWert($a); }
     /** „Online buchen“ (Akuttermin), Zeile „Frage vor der Buchung“; '' = die Zeile fehlt */
     public static function frage(array $a): string { return ''; }
     public static function frageWert(array $a): string { return ''; }
@@ -24,7 +24,7 @@ final class BuchungAnsicht extends Ansicht {
     // ---- Termin vergeben, verlegen, Angaben ändern ------------------------------------------------------------------
 
     /** Unter den Zeiten von „Termin vergeben“ und „Verlegen“ ($ohne = Termin, der verlegt wird, sonst 0): „Mehrere Termine“ */
-    public static function unterZeiten(\PraxisherzModul $k, string $art, int $ohne): string { return ''; }
+    public static function unterZeiten(\PraxisherzModul $k, string $art, int $ohne): string { return $ohne ? '' : MehrereAnsicht::unterZeiten($art); }
     /** Über der Handynummer: „Nummer für den Anruf“. $nr = steht schon am Termin oder am Anliegen */
     public static function nummer(array $art, string $nr = ''): string { return Anruf::istAnruf($art) ? AnrufAnsicht::nummer($nr) : ''; }
     /** Unter dem Knopf „Termin vergeben“: „Patient wählt selbst“. $vorgang = Kennung aus „Andere Zeit“ des Telefons, sonst '' */
@@ -41,11 +41,13 @@ final class BuchungAnsicht extends Ansicht {
     /** Vor der Uhrzeit: „ab“ */
     public static function vorUhr(array $t): string { return Anruf::istAnruf($t) ? '<small class="kal-ab">ab</small> ' : ''; }
     /** Hinter den Marken des Termins: „2 von 6“, „1 × nicht erreicht“ */
-    public static function marke(array $t): string { return Anruf::istAnruf($t) ? AnrufAnsicht::marke($t) : ''; }
+    public static function marke(array $t): string { return ($t['verbund'] ? MehrereAnsicht::marke($t) : '') . (Anruf::istAnruf($t) ? AnrufAnsicht::marke($t) : ''); }
     /** Im Menü „…“ des Termins, vor „Absagen“: „Alle 6 Termine zeigen“ */
-    public static function menue(array $t): string { return ''; }
+    public static function menue(array $t): string { return $t['verbund'] ? MehrereAnsicht::menue($t) : ''; }
     /** Im Formular „Absagen“: „nur dieser“, „ab hier alle 4“ (Feld ab_hier) */
-    public static function absagen(array $t): string { return ''; }
+    public static function absagen(array $t): string { return $t['verbund'] ? MehrereAnsicht::absagen($t) : ''; }
+    /** Statt der eigenen Zeile zur SMS: „in der SMS zu Mo 11.01.“, wenn eine SMS für mehrere Termine gilt; '' = die eigene */
+    public static function smsAlle(array $t): string { return $t['verbund'] && !$t['sms'] ? MehrereAnsicht::sms($t) : ''; }
     /** „Bitte klären“: je Terminlink, den niemand benutzt hat, eine Zeile (li) */
     public static function linkZeilen(\PraxisherzModul $k): string { return ''; }
     /** Darunter klein: „3 Terminlinks unterwegs“ */

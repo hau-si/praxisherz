@@ -64,8 +64,8 @@ final class TagAnsicht extends Ansicht {
             }
             $wann = Zeit::kurz($z['tag']) . ', ' . $z['uhr'];
             $o .= '<li id="k' . $z['id'] . '"><div>' . ($t ? '<a href="' . self::a('/?tag=' . $z['tag'] . '&id=' . $t['id']) . '#t' . $t['id'] . '"><strong>' . $wann . '</strong></a> ' . self::name($t['name'], 'span') . ' ' : '<strong>Online gebucht um ' . $wann . ' Uhr.</strong> ') . $text . ($t && $t['handy'] !== '' ? ' <span class="kal-nr" data-kal-p>Handynummer: ' . self::h(self::nr($t['handy'])) . '</span>' : '') . '</div><div class="kal-knoepfe">'
-                . ($t ? (str_starts_with($z['grund'], 'verschieben') ? '<a class="button small" href="' . self::a('/verlegen?id=' . $t['id']) . '">Verlegen</a>' : '') : '<a class="button small" href="' . self::a('/vergeben?beginn=' . Zeit::punkt($z['tag'], (int)substr($z['uhr'], 0, 2) * 60 + (int)substr($z['uhr'], 3)) . '&trotz=einschieben') . '">Termin von Hand eintragen</a>' . self::form('klaeren-frei', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small" data-frage="Hat sich niemand gemeldet?">Zeit freigeben</button>', 'inline'))
-                . self::form('klaeren-erledigt', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small">' . ($z['grund'] === 'doppelt' ? 'Beide so lassen' : 'Erledigt') . '</button>', 'inline') . '</div></li>';
+                . ($t ? ($z['grund'] === 'abstand' || str_starts_with($z['grund'], 'verschieben') ? '<a class="button small" href="' . self::a('/verlegen?id=' . $t['id']) . '">Verlegen</a>' : '') : '<a class="button small" href="' . self::a('/vergeben?beginn=' . Zeit::punkt($z['tag'], (int)substr($z['uhr'], 0, 2) * 60 + (int)substr($z['uhr'], 3)) . '&trotz=einschieben') . '">Termin von Hand eintragen</a>' . self::form('klaeren-frei', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small" data-frage="Hat sich niemand gemeldet?">Zeit freigeben</button>', 'inline'))
+                . self::form('klaeren-erledigt', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small">' . ($z['grund'] === 'doppelt' ? 'Beide so lassen' : ($z['grund'] === 'abstand' ? 'So lassen' : 'Erledigt')) . '</button>', 'inline') . '</div></li>';
         }
         $links = BuchungAnsicht::linkZeilen($k);
         return ($o . $links === '' ? '' : '<section class="kal-klaeren" id="klaeren"><h2>' . self::ico('warnung') . 'Bitte klären</h2>' . ($o === '' ? '' : '<p>Online gebucht. Am Telefon nie bestätigen, ob jemand Patient ist.</p>') . '<ul>' . $o . $links . '</ul></section>') . BuchungAnsicht::unterwegs();
@@ -216,7 +216,7 @@ final class TagAnsicht extends Ansicht {
             foreach ($weg as $i => $t) {
                 $kann = $t['ende'] > Zeit::jetzt();
                 $sms = $t['sms'] && $t['sms']['stand'] === 'fehler' && $kann ? Kontakt::sms($t) : null;
-                $o .= '<li class="kal-z weg" id="t' . $t['id'] . '"><span class="kal-uhr">' . $t['uhr'] . '</span><div class="kal-wer">' . self::name($t['name']) . self::smsZeile($t) . ($kann && (($t['sms']['art'] ?? '') !== 'absage' || $t['sms']['stand'] === 'zurueck') ? '<small class="muted">Absage ohne SMS</small>' : '') . (isset($selbst[$i]) ? '<small class="muted">vom Patienten abgesagt</small>' : '') . '</div><div class="kal-knoepfe">'
+                $o .= '<li class="kal-z weg" id="t' . $t['id'] . '"><span class="kal-uhr">' . $t['uhr'] . '</span><div class="kal-wer">' . self::name($t['name']) . self::smsZeile($t) . ($kann && (($t['sms']['art'] ?? '') !== 'absage' || $t['sms']['stand'] === 'zurueck') && (!$t['verbund'] || BuchungAnsicht::smsAlle($t) === '') ? '<small class="muted">Absage ohne SMS</small>' : '') . (isset($selbst[$i]) ? '<small class="muted">vom Patienten abgesagt</small>' : '') . '</div><div class="kal-knoepfe">'
                     . ($sms && $sms['grund'] === '' ? self::form('sms', ['id' => $t['id'], 'nochmal' => 1], self::nummerHinweis($sms) . '<button class="secondary small"' . (($f = self::nummerFrage($sms)) !== '' ? ' data-frage="' . self::h($f) . '"' : '') . '>Absage noch einmal per SMS</button>', 'inline') : '')
                     . ($kann ? self::form('zurueckholen', ['id' => $t['id'], 'von_tag' => $tag] + ($trotz === $t['id'] ? ['einschieben' => 1] : []), '<button class="secondary small">' . ($trotz === $t['id'] ? 'Trotzdem einschieben' : 'Zurückholen') . '</button>', 'inline') : '') . '</div></li>';
             }
@@ -269,6 +269,7 @@ final class TagAnsicht extends Ansicht {
     }
 
     private static function smsZeile(array $t): string {
+        if ($t['verbund'] && ($alle = BuchungAnsicht::smsAlle($t)) !== '') return $alle;
         if (!$t['sms'] || $t['sms']['stand'] === 'zurueck') return '';
         $weg = $t['sms']['weg'] === 'mail' ? 'E-Mail' : 'SMS';
         return $t['sms']['stand'] === 'fehler' ? '<small class="kal-fehler">' . $weg . ' nicht verschickt' . ($t['sms']['meldung'] !== '' ? '<span data-kal-p>: ' . self::h((string)$t['sms']['meldung']) . '</span>' : '') . '</small>'

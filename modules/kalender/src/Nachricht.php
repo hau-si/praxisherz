@@ -115,10 +115,10 @@ final class Nachricht {
 
     /**
      * SMS zu einem Termin ablegen. $gezeigt = Marken aus PraxisherzPatienten::fremdHinweis (Nummer gehört auch jemand anderem), $anders = Marke aus Kontakt::lage (beim
-     * Patienten steht eine andere Nummer): Beides muss vorher auf der Seite gestanden haben. $nochmal = bewusst ein zweites Mal.
+     * Patienten steht eine andere Nummer): Beides muss vorher auf der Seite gestanden haben. $nochmal = bewusst ein zweites Mal. $fertig = Wortlaut für mehrere Termine (Mehrere), ohne Link.
      * Wirft InvalidArgumentException, wenn keine SMS möglich ist. @return int Nummer in der Tabelle nachrichten
      */
-    public static function senden(\PraxisherzModul $k, int $id, string $art, string $wer, mixed $gezeigt = '', bool $nochmal = false, bool $vonSelbst = false, mixed $anders = ''): int {
+    public static function senden(\PraxisherzModul $k, int $id, string $art, string $wer, mixed $gezeigt = '', bool $nochmal = false, bool $vonSelbst = false, mixed $anders = '', ?string $fertig = null): int {
         $t = Termine::eins($k, $id);
         if (!$t || !isset(self::ARTEN[$art])) throw new \InvalidArgumentException('Diesen Termin gibt es nicht mehr.');
         if (!in_array($t['stand'], $art === 'absage' ? ['abgesagt'] : ['gebucht', 'vorgemerkt'], true)) throw new \InvalidArgumentException('Die SMS passt nicht mehr zum Termin (' . Termine::STAENDE[$t['stand']] . ').');
@@ -132,7 +132,7 @@ final class Nachricht {
         if (\PraxisherzPatienten::fremdPruefen($ziel['fremd'], $gezeigt) !== '') throw new \InvalidArgumentException('Die Handynummer gehört jemand anderem oder nicht nur dem Patienten. Es wurde nichts verschickt. Bitte prüfen und noch einmal senden.');      // ohne den Namen: Die Meldung steht in der Adresse
         if ($ziel['anders'] !== '' && $anders !== $ziel['marke']) throw new \InvalidArgumentException('Beim Patienten steht eine andere Handynummer. Es wurde nichts verschickt. Bitte prüfen und noch einmal senden.');
         // Erst eintragen, dann ablegen: Zwei Klicks im selben Augenblick ergeben eine SMS
-        $link = $art === 'absage' ? Absagelink::neueZeit($k, $t) : Absagelink::gilt($k);
+        $link = $fertig === null && ($art === 'absage' ? Absagelink::neueZeit($k, $t) : Absagelink::gilt($k));
         $nummer = self::nummer($k, $ziel['handy']);
         $n = Speicher::schreiben(static function () use ($k, $t, $art, $wer, $nochmal, $link, $nummer): int {
             // Auch „noch einmal“ geht erst, wenn die vorige hinaus ist: Ein Doppelklick ergäbe sonst zwei
@@ -143,7 +143,7 @@ final class Nachricht {
             return $n;
         });
         $code = $link ? Aenderlink::code($k, (array)Termine::eins($k, $id), $art === 'absage') : '';
-        $fehler = self::ablegen($k, $n, $ziel['handy'], self::text($k, $t, $art, $ziel['eigen'], '', $code));
+        $fehler = self::ablegen($k, $n, $ziel['handy'], $fertig ?? self::text($k, $t, $art, $ziel['eigen'], '', $code));
         if ($fehler !== '') throw new \InvalidArgumentException('SMS nicht verschickt: ' . $fehler);
         return $n;
     }
@@ -236,11 +236,11 @@ final class Nachricht {
         return true;
     }
 
-    /** SMS eines Termins, die noch im Ausgang warten und nicht mehr stimmen (abgesagt, verlegt, andere Nummer). @return bool true = eine SMS zum Termin angehalten */
-    public static function anhalten(\PraxisherzModul $k, int $termin): bool {
+    /** SMS eines Termins, die noch im Ausgang warten und nicht mehr stimmen (abgesagt, verlegt, andere Nummer). Eine SMS für mehrere Termine bleibt, wenn sich nur einer davon ändert: Dazu geht danach eine eigene; $auchAlle = mit ihr. @return bool true = eine SMS zum Termin angehalten */
+    public static function anhalten(\PraxisherzModul $k, int $termin, bool $auchAlle = false): bool {
         $o = false;
         Erinnerung::anhalten($k, $termin);
-        foreach (Speicher::zeilen("SELECT id, art FROM nachrichten WHERE termin = ? AND stand = 'wartet' AND (job <> '' OR ab > 0)", [$termin]) as $n) $o = (self::zurueck($k, (int)$n['id']) && $n['art'] !== 'verzug') || $o;
+        foreach (Speicher::zeilen("SELECT id, art FROM nachrichten WHERE termin = ? AND stand = 'wartet' AND (job <> '' OR ab > 0)" . ($auchAlle ? '' : ' AND id NOT IN (SELECT sms FROM verbund)'), [$termin]) as $n) $o = (self::zurueck($k, (int)$n['id']) && $n['art'] !== 'verzug') || $o;
         return $o;
     }
 

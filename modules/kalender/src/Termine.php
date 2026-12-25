@@ -269,6 +269,7 @@ final class Termine {
         $nach = self::anlegen($k, $buchung, $art, $tag, ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => 0, 'ressourcen' => [], 'reserve' => (int)($z['fenster'] ?? 0) < 0], (int)$alt['person'], (string)$alt['quelle'], $daten, self::anliegenVon($id), $id, (int)$alt['fassung'] + 1);
         Speicher::tun('UPDATE termine SET sicher = ?, geaendert = ? WHERE id = ?', [(int)$alt['sicher'], (int)$alt['geaendert'] + ($neu ? 0 : 1), $nach]);
         self::nachziehen($alt, $nach, $tag);
+        if ($alt['verbund'] !== null && Mehrere::hinweise($nach)) Klaeren::melden('abstand', $nach);
         Nachricht::anhalten($k, $id);
         if ($doppelt) Klaeren::melden('doppelt', $nach);
         if (!self::ausAngebot($nach, $art, $z, $beginn, $ende)) Klaeren::melden('platz', $nach);
@@ -477,7 +478,7 @@ final class Termine {
             Speicher::tun('DELETE FROM termin_anliegen WHERE termin = ?', [$id]);
             foreach ($a['anliegen'] as $x) Speicher::tun('INSERT INTO termin_anliegen(termin, anliegen) VALUES(?, ?)', [$id, $x]);
             Speicher::verlauf($k, $id, (int)$t['person'], 'Angaben geändert', $wer);
-            return ($daten['handy'] ?? '') !== ($alt['handy'] ?? '') && Nachricht::anhalten($k, $id) ? ['Die SMS an die alte Nummer wurde noch angehalten. Bitte neu schicken.'] : [];
+            return ($daten['handy'] ?? '') !== ($alt['handy'] ?? '') && Nachricht::anhalten($k, $id, true) ? ['Die SMS an die alte Nummer wurde noch angehalten. Bitte neu schicken.'] : [];
         });
     }
 

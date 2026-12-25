@@ -294,6 +294,9 @@ php modules/kalender/tests/umstellung.php
 php modules/kalender/tests/aufbau.php
 php modules/kalender/tests/haken.php
 php modules/kalender/tests/haken_buchung.php
+php modules/kalender/tests/anruf.php
+php modules/kalender/tests/mehrere.php
+php modules/kalender/tests/buchung_seiten.php
 php modules/kalender/tests/woerter.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kalender/module.toml | head -1)" modules/kalender/VERSION || { echo 'modules/kalender/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/kalender/bin/*; do sh -n "$h"; done
@@ -420,6 +423,7 @@ python3 -B -m unittest tests/browser/test_kalender.py
 python3 -B -m unittest tests/browser/test_kalender_online.py
 python3 -B -m unittest tests/browser/test_kalender_alltag.py
 python3 -B -m unittest tests/browser/test_kalender_zeiten.py
+python3 -B -m unittest tests/browser/test_kalender_buchung.py
 python3 -B -m unittest tests/browser/test_termin_anliegen.py
 python3 -B -m unittest tests/browser/test_terminlink_anliegen.py
 python3 -B -m unittest tests/browser/test_kuehlschrank.py

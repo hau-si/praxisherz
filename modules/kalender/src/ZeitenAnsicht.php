@@ -176,6 +176,7 @@ final class ZeitenAnsicht extends Ansicht {
         }
         if ($f('aktion') === 'art-abgeben') return ['texte' => ['abgeben' => ($a = Terminarten::eine($f('art'))) ? PersonenAnsicht::abgebenSatz($a, $in, Oeffnung::paket($k)) : '']];
         if ($f('aktion') === 'art-bedarf') return ['texte' => ['bedarf' => ($a = Terminarten::eine($f('art'))) ? PersonenAnsicht::brauchtSatz($a, ...ZeitenAktionen::bedarf($in)) : '']];
+        if ($f('aktion') === 'folge-speichern') return ['texte' => ['folge' => ($a = Terminarten::eine($f('art'))) ? MehrereAnsicht::beispiel($a, $in) : '']];
         if ($f('aktion') === 'art-hoechstzahl') {
             $a = Terminarten::eine($f('art'));
             try { return ['texte' => ['grenze' => $a ? self::grenzHtml(Obergrenze::lesen($in) + $a) : '']]; } catch (\InvalidArgumentException $e) { return ['texte' => ['grenze' => self::probeHtml(['fehler' => $e->getMessage()])]]; }

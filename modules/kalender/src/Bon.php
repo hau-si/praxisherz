@@ -29,14 +29,53 @@ final class Bon {
         return $o . "\x1b\x64\x04\x1d\x56\x42\x00";
     }
 
+    /** Ein Zettel für mehrere Termine: je Termin eine Zeile. Die Vorbereitung nennt den Tag, wenn sie nicht für alle gilt. @param list<array<string,mixed>> $termine Termine::eins(), frühester zuerst @param array<string,string> $vorbereitung Terminart → Vorbereitung */
+    public static function datenMehrere(array $termine, string $praxis, string $telefon, int $breite, array $vorbereitung = []): string {
+        $spalten = $breite === 80 ? 48 : 32;
+        $zeilen = static fn(string $s): string => wordwrap((string)mb_convert_encoding((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $s), 'CP850', 'UTF-8'), $spalten, "\n", true) . "\n";
+        $o = "\x1b\x40\x1b\x74\x13\x1b\x61\x01" . ($praxis !== '' ? "\x1b\x45\x01" . $zeilen($praxis) . "\x1b\x45\x00" : '') . "\n" . $zeilen('Ihre Termine') . "\n\x1b\x45\x01\x1d\x21\x01";
+        foreach ($termine as $t) {
+            $tag = Zeit::kurz($t['tag']) . substr($t['tag'], 0, 4);
+            $uhr = Anruf::istAnruf($t) ? 'ab ' . $t['uhr'] . ' Uhr, wir rufen an' : $t['uhr'] . ' Uhr';
+            $o .= mb_strlen($tag . $uhr) + 2 > $spalten ? $zeilen($tag) . $zeilen($uhr) : $zeilen($tag . '  ' . $uhr);
+        }
+        $o .= "\x1d\x21\x00\x1b\x45\x00\n";
+        $gleich = count(array_unique(array_column($termine, 'terminart'))) === 1;
+        $da = [];
+        foreach ($termine as $t) {
+            if (($v = $vorbereitung[$t['terminart']] ?? '') === '' || isset($da[$t['terminart']])) continue;
+            $da[$t['terminart']] = true;
+            $o .= $zeilen('Bitte beachten' . ($gleich ? '' : ' am ' . Zeit::kurz($t['tag'])) . ': ' . $v) . "\n";
+        }
+        if ($telefon !== '') $o .= $zeilen('Wenn Sie nicht können:') . $zeilen('Tel. ' . $telefon);
+        return $o . "\x1b\x64\x04\x1d\x56\x42\x00";
+    }
+
+    /** @param list<int> $ids @return array{0:bool, 1:string} gedruckt?, Meldung für das Team; wirft nie */
+    public static function druckenMehrere(\PraxisherzModul $k, array $ids, string $wer): array {
+        if (($drucker = self::drucker($k)) === '') return [false, 'Zettel wurde nicht gedruckt: Es ist kein Bondrucker zugeordnet.'];
+        $termine = array_map(static fn(int $id): array => (array)Termine::eins($k, $id), $ids);
+        $vor = [];
+        foreach ($termine as $t) $vor[$t['terminart']] = trim((string)(Terminarten::eine($t['terminart'])['vorbereitung'] ?? ''));
+        try { $k->drucken($drucker, self::datenMehrere($termine, ...self::kopf($k), breite: $k->bonBreite(), vorbereitung: $vor), 'Terminzettel', ['raw']); }
+        catch (\Throwable $e) { return [false, 'Zettel wurde nicht gedruckt. ' . ($e instanceof \RuntimeException ? $e->getMessage() : '')]; }
+        foreach ($ids as $id) Speicher::verlauf($k, $id, null, self::GEDRUCKT, $wer);
+        return [true, 'Zettel wird gedruckt.'];
+    }
+
+    /** @return array{praxis:string, telefon:string} */
+    private static function kopf(\PraxisherzModul $k): array {
+        $p = $k->praxis();
+        return ['praxis' => trim((string)($p['name'] ?? '')), 'telefon' => preg_match('/\+?\d[\d \/()-]{4,}\d/', (string)($p['contact'] ?? ''), $m) ? trim($m[0]) : ''];
+    }
+
     /** Zettel drucken. @return string Meldung für das Team; wirft nie: Der Termin steht in jedem Fall. */
     public static function drucken(\PraxisherzModul $k, int $termin, string $wer): string {
         $t = Termine::eins($k, $termin);
         $drucker = self::drucker($k);
         if (!$t || !in_array($t['stand'], ['gebucht', 'vorgemerkt'], true)) return 'Zettel wurde nicht gedruckt: Der Termin gilt nicht mehr.';
         if ($drucker === '') return 'Zettel wurde nicht gedruckt: Es ist kein Bondrucker zugeordnet.';
-        $praxis = $k->praxis();
-        try { $k->drucken($drucker, self::daten($t, trim((string)($praxis['name'] ?? '')), preg_match('/\+?\d[\d \/()-]{4,}\d/', (string)($praxis['contact'] ?? ''), $m) ? trim($m[0]) : '', $k->bonBreite(), (string)(Terminarten::eine($t['terminart'])['vorbereitung'] ?? '')), 'Terminzettel', ['raw']); }
+        try { $k->drucken($drucker, self::daten($t, ...self::kopf($k), breite: $k->bonBreite(), vorbereitung: (string)(Terminarten::eine($t['terminart'])['vorbereitung'] ?? '')), 'Terminzettel', ['raw']); }
         catch (\Throwable $e) { return 'Zettel wurde nicht gedruckt. ' . ($e instanceof \RuntimeException ? $e->getMessage() : ''); }
         Speicher::verlauf($k, $termin, null, self::GEDRUCKT, $wer);
         return 'Zettel wird gedruckt.';
