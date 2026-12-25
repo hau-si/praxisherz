@@ -126,7 +126,7 @@ final class LehrAnsicht {
         $hier = self::u($q0 + ['p' => $p['id']]);
         $kontakt = array_filter([self::h((string)$p['uni']), str_replace("\n", ', ', self::h((string)($p['adresse'] ?? ''))), self::h((string)$p['telefon']), $p['email'] !== '' ? '<a href="mailto:' . self::h((string)$p['email']) . '">' . self::h((string)$p['email']) . '</a>' : '']);
         $o = '<section class="card pe-lehrperson" id="lp-person"><div class="pe-lehrtitel"><h2>' . self::h($p['vorname'] . ' ' . $p['nachname']) . ' <span class="tag">' . self::h(Lehrpraxis::ARTEN[$p['art']]) . '</span>' . ($p['famulatur'] > 0 ? ' <span class="tag">' . self::h(Lehrpraxis::FAMULATUR[$p['famulatur']]) . '</span>' : '')
-            . ($p['quelle'] === 'homepage' ? ' <span class="tag">über die Homepage</span>' : '') . ($p['archiv'] ? ' <span class="tag">Archiv</span>' : '') . '</h2>'
+            . (($h = Lehrpraxis::herkunft($p)) !== '' ? ' <span class="tag">' . ($h === 'homepage' ? 'über die Homepage' : 'über den Fragebogen') . '</span>' : '') . ($p['archiv'] ? ' <span class="tag">Archiv</span>' : '') . '</h2>'
             . '<span class="pe-lehrknoepfe"><a class="ib" href="' . self::h($hier . '&aendern=1#lp-person') . '" title="Angaben ändern" aria-label="Angaben ändern">' . Ansicht::ico('bearbeiten') . '</a>'
             . Ansicht::form('lehr-archiv', ['id' => $p['id'], 'an' => $p['archiv'] ? '0' : '1'] + $q0, 'inline') . '<button class="ib" title="' . ($p['archiv'] ? 'Aus dem Archiv holen' : 'Ins Archiv') . '" aria-label="' . ($p['archiv'] ? 'Aus dem Archiv holen' : 'Ins Archiv') . '">' . Ansicht::ico('archiv') . '</button></form>'
             . Ansicht::form('lehr-person-loeschen', ['id' => $p['id']] + $q0, 'inline') . Ansicht::muell('Person löschen', 'Mit allen Dokumenten löschen?') . '</form></span></div>'
@@ -134,7 +134,7 @@ final class LehrAnsicht {
             . ($p['ziele'] !== '' ? '<h3>Persönliche Ziele</h3><blockquote class="pe-bw-text">' . nl2br(self::h((string)$p['ziele'])) . '</blockquote>' : '')
             . ($p['nachricht'] !== '' ? '<h3>Nachricht</h3><blockquote class="pe-bw-text">' . nl2br(self::h((string)$p['nachricht'])) . '</blockquote>' : '')
             . ($p['quelle'] === 'homepage' && $p['email'] !== '' ? '<p class="muted">' . ($p['bestaetigt'] > 0 ? 'Eingang am ' . date('d.m.Y', $p['bestaetigt']) . ' per E-Mail bestätigt.' : 'Eingang nicht von selbst bestätigt.') . '</p>' : '')
-            . (($weg = Lehrpraxis::loeschZeit($p)) !== null ? '<p class="muted">Wird ohne Zusage am ' . date('d.m.Y', $weg) . ' von selbst gelöscht.</p>' : '');
+            . '<p class="muted" id="lp-frist">' . self::h(Lehrpraxis::loeschStand($p)['text']) . '</p>';
 
         // Zeiträume
         $o .= '<div class="pe-zwei-gleich"><div class="card"><h3>Zeiträume</h3>';

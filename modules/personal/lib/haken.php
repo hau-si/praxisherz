@@ -28,6 +28,8 @@ try {
         try { \PraxisherzPersonal\Abschluss::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung: ' . get_class($e)); }
         // Verbandbuch: nach fünf Jahren löschen (fest). Nichts davon ins Protokoll, auch nicht die Zahl.
         try { \PraxisherzPersonal\Verbandbuch::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung Verbandbuch: ' . get_class($e)); }
+        // Lehrpraxis: zehn Jahre nach dem Praktikum, ohne Zusage früher (fest); auch hier keine Zahl und kein Name.
+        try { \PraxisherzPersonal\Lehrpraxis::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung Lehrpraxis: ' . get_class($e)); }
         // Prüfwerte der Zeiterfassung ins Systemprotokoll (nur Zahl der Zeilen und Prüfwert, nie Namen oder Zeiten): Dort kann das Modul nichts ändern.
         try {
             foreach (\PraxisherzPersonal\Kette::stand() as $t => $s) echo 'personal: ' . $t . ' ' . ($s['ok'] ? $s['zahl'] . ' Zeilen, Prüfwert ' . ($s['kopf'] !== '' ? $s['kopf'] : '-') : 'KETTE VERÄNDERT ab Zeile ' . $s['fehler']) . "\n";

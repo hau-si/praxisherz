@@ -1219,6 +1219,9 @@ check(str_contains(urldecode(ort(aufruf($dir, $lp, 'ben', 'eigenes,zeiten', 'mit
 $o = aufruf($dir, $lp . '&ab=' . $jahr . '-01&p=' . $lid . '&zusage=' . $lid, 'ben', 'eigenes,akte');
 check(str_contains($o, 'Mia Beispiel') && str_contains($o, 'class="lb"') && str_contains($o, '07.–11.06.' . $jahr) && str_contains($o, 'Hallo Mia,') && str_contains($o, 'Zusage: Blockpraktikum in der Praxis Dr. med. Erika Beispiel')
     && str_contains($o, 'data-hochladen="/personal/hochladen?lehr=' . $lid . '"') && str_contains($o, 'class="ls"') && str_contains($o, 'Per E-Mail schicken'), 'Person mit Kalender, Zusage und Ablage');
+check(str_contains($o, 'Wird mit allen Dokumenten am 11.09.' . ($jahr + 10) . ' von selbst gelöscht, 10 Jahre nach dem Ende des Praktikums.')
+    && str_contains(aufruf($dir, $lp . '&p=' . $jid, 'ben', 'eigenes,akte'), 'Wird nicht von selbst gelöscht: kein Zeitraum geplant oder geleistet.'), 'Löschdatum an der Person');
+check(str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'Lehrpraxis nach einer Zusage immer 10 Jahre nach dem Ende'), 'Aufbewahrung nennt die Lehrpraxis');
 check(str_contains(ort($post(['aktion' => 'lehr-zusage', 'id' => (string)$lid, 'vorlage' => '1', 'betreff' => 'Ihr {art}', 'text' => 'Hallo {vorname}, bis bald: {zeitraum}'])), 'ok=lehr-vorlage')
     && str_contains(aufruf($dir, $lp . '&zusage=' . $lid, 'ben', 'eigenes,akte'), 'Hallo Mia, bis bald:'), 'eigene Vorlage der Zusage');
 $o = ort($post(['aktion' => 'lehr-zusage', 'id' => (string)$lid, 'betreff' => 'Zusage', 'text' => 'Guten Tag, wir sagen zu.']));

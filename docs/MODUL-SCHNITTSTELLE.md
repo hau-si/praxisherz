@@ -952,7 +952,7 @@ auf `%PDF-`), zuletzt `bewerbung/<16 Hex>.json` (höchstens 64 KB), für Stellen
 Bei Stellen fehlen die Felder der Lehrpraxis und nicht Ausgefülltes; Personal legt `fach`, `monate`, `ab`, `umfang`, `ziele` in `bewerbungen.angaben` ab und schlägt ein Datum in `ab` beim
 Einstellen als Eintritt vor. Personal prüft jeden Wert, übernimmt jede Kennung nur einmal und löscht die Dateien. Lehrbewerbungen
 werden eine Person der Lehrpraxis mit den Wochen als Anfrage; nicht mehr freie Wochen stehen in der Notiz (jede Woche einzeln geprüft), bei ausgeschaltetem Lehrplatz alle.
-Unbestätigte Anfragen der Homepage nehmen keine freie Woche weg. Ohne Zusage löscht Personal sie nach sechs Monaten (abgesagt, im Archiv oder Wunsch verstrichen), nie bearbeitete ohne Zeitraum nach einem Jahr. Danach geht auf Wunsch die Eingangsbestätigung hinaus.
+Unbestätigte Anfragen der Homepage nehmen keine freie Woche weg. Ohne Zusage löscht Personal sie nach sechs Monaten (abgesagt, im Archiv oder Wunsch verstrichen), nie bearbeitete ohne Zeitraum nach einem Jahr (gleich bei Anmeldungen aus dem Fragebogen); nach einer Zusage zehn Jahre nach dem Ende des Praktikums. Nach der Übernahme geht auf Wunsch die Eingangsbestätigung hinaus.
 
 **Keine Internetadressen, Verdacht.** In keinem Textfeld sind Internetadressen erlaubt (auch E-Mail-Adressen nur im E-Mail-Feld). Das Formular meldet es am
 Feld. Weil sich das im Browser umgehen lässt, prüft Personal nach dem Entschlüsseln noch einmal; Homepage verwirft deswegen nichts, sondern gibt die

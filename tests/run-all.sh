@@ -242,6 +242,7 @@ php modules/personal/tests/urlaub.php
 php modules/personal/tests/dienst.php
 php modules/personal/tests/besetzung.php
 php modules/personal/tests/lehrpraxis.php
+php modules/personal/tests/lehrfrist.php
 php modules/personal/tests/bewerbungen.php
 php modules/personal/tests/abschluss.php
 php modules/personal/tests/verbandbuch.php
