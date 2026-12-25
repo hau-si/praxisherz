@@ -61,6 +61,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Was man braucht
 
 - SumUp-Konto und Kartenterminal (Solo) für Kartenzahlungen; Bondrucker (z. B. Epson TM-m30III) für Belege.
+- Mehrere Kassenplätze: Hat ein PC einen eigenen Drucker (Einrichtung → Arbeitsplätze → „Drucker je PC“), kommen Beleg und Rechnung dort heraus. Quittung und Rechnung, die nach der Zahlung von selbst drucken, kommen an dem PC, an dem die Zahlung begann – auch wenn ein anderer sie abschließt.
 - Verbindungen der Basis (Einrichtung → Verbindungen): E-Mail, SMS, Letterxpress, Netzwerkspeicher – je nachdem, was genutzt wird; dazu die T2med-Anbindung (Einrichtung → T2med).
 - Praxisherz-Agent auf den Arbeitsplätzen (virtuelle Drucker „vKasse“ und „vBriefversand“, Aufruf aus T2med `praxisherz://?aktion=kasse`).
 

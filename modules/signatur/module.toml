@@ -76,7 +76,7 @@ required = false
 
 [[connections]]
 id = "arbeitsplatz"
-purpose = "Unterschriftenpads melden: Wahl je PC für „Daten prüfen“ unter Einrichtung → Arbeitsplätze; Praxisdrucker des PCs für den Druck nach der Unterschrift"
+purpose = "Pads melden (Wahl je PC für „Daten prüfen“); nach der Unterschrift am Drucker des PCs drucken, an dem es begann"
 required = false
 
 [[connections]]

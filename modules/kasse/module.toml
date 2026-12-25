@@ -135,7 +135,7 @@ required = false
 
 [[connections]]
 id = "arbeitsplatz"
-purpose = "Drucker des PCs kennen, an dem eine Zahlung begann (Quittung nach der Kartenzahlung, Rechnung nach dem Abschluss)"
+purpose = "Quittung und Rechnung am Drucker des PCs, an dem die Zahlung begann"
 required = false
 
 [[connections]]
