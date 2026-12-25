@@ -18,7 +18,7 @@ was sich nicht geändert hat oder nach einem Neustart fehlen darf – nie an Nac
 | `PrivateTmp=yes` an einem Dienst, der jede Minute läuft | `TemporaryFileSystem=/tmp:mode=1777,size=128M /var/tmp:mode=1777,size=128M` |
 | Listen, Protokolle und Ordner, die immer weiter wachsen | Höchstzahl und Löschfrist gleich mit einbauen |
 | Dieselbe Datei an zwei Orten | einmal ablegen, sonst darauf verweisen |
-| Zwischendateien liegen lassen | im selben Lauf löschen (`finally`). Was trotzdem übrig bleiben kann, heißt `/tmp/praxisherz-…` oder steht in `core/lib/praxisherz/aufraeumen.py` (`PUNKTE`) |
+| Zwischendateien liegen lassen | im selben Lauf löschen (`finally`). Was trotzdem übrig bleiben kann, heißt `/tmp/praxisherz-<zweck>-<8 Zeichen>` (wie von `tempfile.mkdtemp`) oder steht in `core/lib/praxisherz/aufraeumen.py` (`PUNKTE`) |
 
 Vorlage für einen Dienst: `modules/beispiel/systemd/`. Wie die Basis das umsetzt (Datenbanken offen halten, Journal begrenzen, Aufräumen):
 `docs/ARCHITEKTUR.md`, „Schreiben und Speicherplatz“.

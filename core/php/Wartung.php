@@ -19,7 +19,7 @@ final class Wartung {
         'geladen' => ['Geladene Update-Dateien', 'Ausgepackte Dateien früherer Updates.'],
         'pakete' => ['Paketdateien von Ubuntu', 'Schon installiert; Ubuntu lädt sie bei Bedarf neu.'],
         'protokolle' => ['Alte Systemprotokolle', 'Älter als 14 Tage oder über 200 MB. Das Protokoll unter Einrichtung → Sicherheit bleibt.'],
-        'schnappschuesse' => ['Alte Kopien vor Updates', 'Von jedem Modul bleibt die jüngste. Die eigentliche Sicherung bleibt unberührt.'],
+        'schnappschuesse' => ['Alte Kopien vor Updates', 'Von jedem Modul bleibt die jüngste, dazu jede, die für den Weg zurück nötig ist. Die eigentliche Sicherung bleibt unberührt.'],
         'zwischenspeicher' => ['Zwischenspeicher und Vorschaubilder', 'Entstehen von selbst neu.'],
         'reste' => ['Programme entfernter Module', 'Nur die Programme; gespeicherte Daten bleiben.'],
         'zwischendateien' => ['Liegengebliebene Zwischendateien', 'Älter als ein Tag.'],
@@ -103,7 +103,7 @@ final class Wartung {
             $summe += $b;
             $zeilen .= '<tr><td><label class="checkbox"><input type="checkbox" name="punkte[]" value="' . V::h($p['id']) . '" checked> <span>' . V::h($titel) . '<small class="muted platz-text">' . V::h($text) . '</small></span></label></td><td class="num">' . SystemStatus::bytes($b) . '</td></tr>';
         }
-        $o .= $zeilen !== '' ? '<h3>Kann weg</h3>' . $form('aufraeumen', '<table class="platz-liste"><tbody>' . $zeilen . '</tbody></table><p class="actions"><button class="primary mit-icon" data-loeschen="Jetzt aufräumen?"' . ($wartet ? ' disabled' : '') . '>' . V::icon('loeschen') . 'Aufräumen (' . SystemStatus::bytes($summe) . ')</button></p>')
+        $o .= $zeilen !== '' ? '<h3>Kann weg (' . SystemStatus::bytes($summe) . ')</h3>' . $form('aufraeumen', '<table class="platz-liste"><tbody>' . $zeilen . '</tbody></table><p class="actions"><button class="primary mit-icon" data-loeschen="Jetzt aufräumen?"' . ($wartet ? ' disabled' : '') . '>' . V::icon('loeschen') . 'Ausgewähltes aufräumen</button></p>')
             : '<p>Es gibt nichts aufzuräumen.</p>';
         $teile = '';
         foreach (array_slice((array)($d['belegung'] ?? []), 0, 25) as $t) {
@@ -113,7 +113,7 @@ final class Wartung {
             $teile .= '<tr><td>' . V::h(($daten ? 'Daten: ' : '') . (self::TEILE[$kurz] ?? ucfirst($kurz))) . '</td><td class="num">' . SystemStatus::bytes((float)($t['bytes'] ?? 0)) . '</td></tr>';
         }
         $o .= '<details class="how"><summary>Was den Platz braucht</summary><table class="platz-liste"><tbody>' . $teile . '</tbody></table>';
-        foreach ((array)($d['unbekannt'] ?? []) as $u) $o .= '<p class="muted">Gehört nicht zu Praxisherz und bleibt deshalb liegen: <code>' . V::h((string)($u['pfad'] ?? '')) . '</code> (' . SystemStatus::bytes((float)($u['bytes'] ?? 0)) . ')</p>';
+        foreach ((array)($d['unbekannt'] ?? []) as $u) $o .= '<p class="muted">Gehört zu keinem installierten Teil und bleibt liegen: <code>' . V::h((string)($u['pfad'] ?? '')) . '</code> (' . SystemStatus::bytes((float)($u['bytes'] ?? 0)) . ')</p>';
         $o .= '</details>';
         if (($d['trim'] ?? null) === false) $o .= '<p class="muted hilfe-zeile">Gelöschtes verkleinert die Datei der virtuellen Maschine nicht.' . V::hilfe('Die Festplatte dieses Servers meldet freien Platz nicht zurück (kein TRIM). Praxisherz benutzt frei gewordenen Platz wieder, die Datei im VM-Programm bleibt aber so groß wie bisher. Abhilfe: Anleitung „Installation“, Abschnitt „Die VM wächst“.') . '</p>';
         return $o . $form('ansehen', '<p class="muted">Gemessen ' . V::h(self::wann((int)($d['zeit'] ?? 0))) . ' <button class="secondary small"' . ($wartet ? ' disabled' : '') . '>Neu messen</button></p>') . '</section>';

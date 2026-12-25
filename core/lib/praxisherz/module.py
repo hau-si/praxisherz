@@ -459,8 +459,8 @@ def _switch(mid: str, target: Path) -> None:
     os.replace(link, base / 'current')
 
 
-def cleanup(mid: str) -> None:
-    keep = set(local_releases(mid)[-KEEP_RELEASES:])
+def cleanup(mid: str, vorige: str | None = None) -> None:
+    keep = {*local_releases(mid)[-KEEP_RELEASES:], vorige}
     current = (PROGRAMS / mid / 'current').resolve()
     for p in (PROGRAMS / mid / 'releases').iterdir():
         if p.name.startswith('.') or (p.name not in keep and current.parent != p):
@@ -983,7 +983,7 @@ def install(mid: str, version: str | None = None) -> str:
     finally:
         _drucker_starten(drucker_liefen)
         shutil.rmtree(work, ignore_errors=True)
-    cleanup(mid)
+    cleanup(mid, current)
     log(f'{mid}: {new} {"aktualisiert" if have else "installiert"}.')
     return f'{m["module"]["name"]} {new} ' + ('aktualisiert, Dienste neu gestartet.' if have else 'installiert. Rechte vergeben unter Einrichtung → Benutzer und Gruppen.')
 

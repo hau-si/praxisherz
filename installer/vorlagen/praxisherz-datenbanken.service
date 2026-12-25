@@ -3,6 +3,8 @@
 [Unit]
 Description=Praxisherz Datenbanken offen halten
 After=local-fs.target
+# Nach einem Rücksprung auf eine ältere Version fehlt das Programm: dann nicht alle 5 Sekunden neu versuchen.
+ConditionPathExists=/opt/praxisherz/core/current/bin/praxisherz-datenbanken
 
 [Service]
 Type=simple

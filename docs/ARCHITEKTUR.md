@@ -337,7 +337,7 @@ Der Server läuft oft als VM, deren Datenträger jeden einmal beschriebenen Bloc
   `… DO UPDATE SET wert = excluded.wert WHERE wert IS NOT excluded.wert`. Unverändertes bekommt höchstens alle paar Minuten eine neue Uhrzeit.
 - **Lebenszeichen und kurzlebige Zwischenspeicher der Basis** liegen in `/run/praxisherz/core/fluechtig` (`core/php/Fluechtig.php`), nicht in der Datenbank. Nach einem
   Neustart sind sie leer; was dauerhaft gelten muss, gehört nie dorthin.
-- **`praxisherz-datenbanken.service`** hält je Datenbank eine Verbindung offen. Ohne sie schriebe SQLite nach jeder kurzen Anfrage das ganze Schreibprotokoll um
+- **`praxisherz-datenbanken.service`** hält je Datenbank eine Verbindung offen, je Datenordner in einem eigenen Prozess mit den Rechten des Besitzers (root öffnet nie eine Datenbank eines Moduls). Ohne sie schriebe SQLite nach jeder kurzen Anfrage das ganze Schreibprotokoll um
   (gemessen: 549 statt 160 KB in der Minute). `synchronous=FULL` bleibt. Fehlt der Dienst, läuft alles wie sonst.
 - **Systemprotokoll:** Ein Zusatz für alle `praxisherz-*.service` (`core/lib/praxisherz/protokoll.py`) lässt die Start- und Endzeilen von systemd weg. Fehler und die eigenen
   Ausgaben der Programme bleiben. Das Journal ist auf 200 MB und 14 Tage begrenzt; eigene Werte unter `/etc/systemd/journald.conf*` gehen vor. rsyslog wird nur

@@ -530,6 +530,37 @@ class Updater(Umgebung):
         self.request({'action': 'zurueck', 'version': '0.2.0'})
         self.assertIn('nicht aufbewahrt', self.status()['message'])
 
+    def test_rueckweg_bleibt_nach_gescheiterten_updates(self):
+        """Der Schnappschuss zur vorigen Version fällt nie weg, solange sie aufbewahrt ist: Sonst liefe sie mit den Daten der neueren."""
+        self.publish('0.4.0')
+        self.request({'action': 'installieren', 'version': '0.4.0'})
+        (self.t / 'daten' / 'core.sqlite').write_text('daten 0.4.0')
+        for _ in range(3):
+            self.up.snapshot('0.4.0')
+        self.assertEqual(sorted(p.name.rsplit('-', 1)[0] for p in (self.t / 'state/schnappschuesse/core').iterdir()), ['0.3.0', '0.4.0', '0.4.0'])
+        self.request({'action': 'zurueck', 'version': '0.3.0'})
+        self.assertEqual((self.status()['state'], self.current(), self.data()), ('done', '0.3.0', 'daten 0.3.0'))
+
+    def test_ohne_schnappschuss_bleiben_die_daten(self):
+        with self.assertRaises(self.up.Fehler):
+            self.up.restore(self.t / 'state/schnappschuesse/core/0.3.0-1')
+        self.assertEqual(self.data(), 'daten 0.3.0')
+
+    def test_datenbank_kommt_zuletzt_und_in_einem_schritt(self):
+        """Dienste, die mitten im Zurückspielen eine Datenbank öffnen, sehen sie ganz und mit ihrem Schreibprotokoll – oder gar nicht."""
+        from unittest import mock
+        for n in ('core.sqlite-wal', 'zz.txt'):
+            (self.up.DATA / n).write_text(n)
+        snap = self.up.snapshot('0.3.0')
+        echt, folge = os.replace, []
+        with mock.patch.object(self.up.os, 'replace', side_effect=lambda a, b: (folge.append((Path(a).read_text(), Path(b).name)), echt(a, b))):
+            self.up.restore(snap)
+        namen = [n for _, n in folge if (self.up.DATA / n).is_file()]
+        self.assertLess(namen.index('core.sqlite-wal'), namen.index('core.sqlite'))
+        self.assertGreater(namen.index('core.sqlite'), namen.index('zz.txt'))
+        self.assertIn(('daten 0.3.0', 'core.sqlite'), folge)
+        self.assertEqual([p.name for p in self.up.DATA.glob('.*')], [])
+
     def test_von_hand_zurueck_nicht_ohne_die_module(self):
         self.publish('0.4.0')
         self.request({'action': 'installieren', 'version': '0.4.0'})

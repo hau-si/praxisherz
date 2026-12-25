@@ -2445,4 +2445,4 @@ button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(
 
 /* Speicherplatz (Einrichtung → Server → Zustand, core/php/Wartung.php) */
 .platz-liste { width: 100%; max-width: 760px; } .platz-liste td { vertical-align: top; } .platz-liste td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.platz-liste label { margin: 0; } .platz-text { display: block; } #platz form button.small { width: auto; margin: 0 0 0 8px; }
+.platz-liste label { display: flex; gap: 8px; align-items: flex-start; margin: 0; } .platz-liste input { flex: none; margin: 4px 0 0; } .platz-text { display: block; font-weight: 400; } #platz form button.small { width: auto; margin: 0 0 0 8px; }

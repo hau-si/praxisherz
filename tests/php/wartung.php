@@ -29,7 +29,7 @@ function test_aufraeumen(): void {
         ['id' => 'geladen', 'zahl' => 1, 'bytes' => 1000], ['id' => 'fremd', 'zahl' => 1, 'bytes' => 1 << 30]], 'belegung' => [['teil' => 'daten:telefon', 'bytes' => 3 << 30], ['teil' => 'daten:<b>', 'bytes' => 1 << 30], ['teil' => 'programme', 'bytes' => 1 << 30]],
         'unbekannt' => [['pfad' => '/opt/altes', 'bytes' => 65 * 1048576]], 'letzte' => ['zeit' => time() - 60, 'bytes' => 2 << 30, 'punkte' => ['pakete'], 'fehler' => [['id' => 'pakete', 'meldung' => 'beschäftigt']], 'von_selbst' => true]]));
     $s = $b->get(ZUSTAND)->body;
-    check(substr_count($s, 'name="punkte[]"') === 2 && str_contains($s, '450 MB') && str_contains($s, 'Aufräumen (672 MB)') && str_contains($s, 'data-loeschen="Jetzt aufräumen?"'), 'Liste mit Haken, Summe und Rückfrage; Kleines und Unbekanntes fehlt');
+    check(substr_count($s, 'name="punkte[]"') === 2 && str_contains($s, '450 MB') && str_contains($s, 'Kann weg (672 MB)') && str_contains($s, 'data-loeschen="Jetzt aufräumen?"'), 'Liste mit Haken, Summe und Rückfrage; Kleines und Unbekanntes fehlt');
     check(str_contains($s, '2,0 GB frei gemacht') && str_contains($s, 'von selbst') && str_contains($s, 'Paketdateien von Ubuntu: beschäftigt'), 'Ergebnis und Fehler des letzten Laufs');
     check(str_contains($s, 'Daten: Telefon') && str_contains($s, '/opt/altes') && str_contains($s, 'verkleinert die Datei der virtuellen Maschine nicht') && !str_contains($s, 'Daten: <b>'), 'Belegung, Unbekanntes nur genannt, Hinweis ohne TRIM, nichts ungefiltert');
     check(!is_file($datei), 'Ansehen löscht nichts');

@@ -134,6 +134,11 @@ class Modulverwaltung(unittest.TestCase):
         self.assertEqual((self.t / 'opt' / 'test-kasse' / 'current').resolve().parent.name, '1.1.0')
         self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'daten 1.1.0')
         self.assertEqual(json.loads((self.t / 'modules.json').read_text())['modules'][0]['module']['version'], '1.1.0')
+        # Danach klappt 1.3.0: Aufbewahrt bleibt die Version, die vorher lief – nicht nur die gescheiterte.
+        (self.data() / 'FEHLER-health').unlink(missing_ok=True)
+        self.bundle('1.3.0')
+        self.mo.dispatch({'action': 'aktualisieren', 'id': 'test-kasse'})
+        self.assertLessEqual({'1.1.0', '1.3.0'}, set(self.mo.local_releases('test-kasse')))
 
     def test_update_mit_socket_im_datenordner(self):
         """Eine laufende Telefonanlage legt asterisk.ctl (Unix-Socket) im Datenordner ab; der Schnappschuss darf daran nicht scheitern."""

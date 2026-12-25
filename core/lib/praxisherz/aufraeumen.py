@@ -28,13 +28,15 @@ LOG = Path(E('PRAXISHERZ_WARTUNG_LOG', '/var/log'))
 TMP = tuple(Path(p) for p in E('PRAXISHERZ_WARTUNG_TMP', '/tmp:/var/tmp').split(':'))
 OPT = Path(E('PRAXISHERZ_WARTUNG_OPT', '/opt'))
 HOME = Path(E('PRAXISHERZ_WARTUNG_HOME', '/home'))
+MOUNTS = Path(E('PRAXISHERZ_WARTUNG_MOUNTS', '/proc/self/mountinfo'))
 BLOCK = Path(E('PRAXISHERZ_WARTUNG_BLOCK', '/sys/dev/block'))
 TAG = 86400
 MB = 1 << 20
 WOCHE = 7 * TAG - 3600
 PROTOKOLL_ALT = re.compile(r'(?:syslog|messages|debug|(?:kern|auth|mail|user|daemon|cron|ufw)\.log)\.\d+(?:\.gz)?')
 PROTOKOLL_LIEGT = re.compile(r'syslog|messages|debug|(?:kern|auth|mail|user|daemon|cron|ufw)\.log')
-ZWISCHEN = re.compile(r'praxisherz-[A-Za-z0-9_.-]+|restic-check-cache-\d+')
+# So heißen Zwischendateien von tempfile (Zweck + acht zufällige Zeichen); was jemand selbst dorthin legt, heißt anders oder ist für andere lesbar.
+ZWISCHEN = re.compile(r'praxisherz-[a-z]+-(?!\d{8}$)[a-z0-9_]{8}|restic-check-cache-\d+')
 # Laufen sie, wird nichts gelöscht.
 BESCHAEFTIGT = ('praxisherz-sicherung.service', 'praxisherz-sicherung-anwenden.service', 'praxisherz-update-anwenden.service', 'praxisherz-module-anwenden.service',
                 'praxisherz-module-auto.service', 'praxisherz-uebersetzung-lokal.service', 'praxisherz-telefon-ansagen.service', 'praxisherz-virenschutz.service',
@@ -103,8 +105,18 @@ def _sagen(stufe: int, text: str) -> None:
     print((f'<{stufe}>' if os.environ.get('JOURNAL_STREAM') else '') + text, flush=True)
 
 
+def _eingehaengt(p: Path) -> bool:
+    """Ist p oder etwas darin ein eingehängter Datenträger (z. B. der Netzwerkspeicher einer abgebrochenen Sicherung)? Dort wird nie gelöscht."""
+    try:
+        text = MOUNTS.read_text(encoding='utf-8', errors='surrogateescape')
+    except OSError:
+        return True
+    orte = [re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), z.split(' ')[4]) for z in text.splitlines() if z.count(' ') > 4]
+    return any(o == str(p) or o.startswith(str(p) + '/') for o in orte)
+
+
 def _weg(p: Path) -> None:
-    if not _echt(p.parent) or p.is_symlink():
+    if not _echt(p.parent) or p.is_symlink() or _eingehaengt(p):
         return
     if p.is_dir():
         shutil.rmtree(p, ignore_errors=True)       # folgt keinem Verweis (arbeitet mit geöffneten Ordnern)
@@ -143,8 +155,7 @@ def ruhe():
                 fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 raise Fehler('Gerade läuft ein Update oder eine Modulinstallation. Bitte danach noch einmal versuchen.') from None
-        laeuft = _systemctl_aktiv(BESCHAEFTIGT)
-        if laeuft or _restic():
+        if _beschaeftigt():
             raise Fehler('Gerade läuft eine Sicherung oder eine Installation. Bitte danach noch einmal versuchen.')
         yield
     finally:
@@ -152,12 +163,16 @@ def ruhe():
             f.close()
 
 
+def _beschaeftigt() -> bool:
+    return bool(_systemctl_aktiv(BESCHAEFTIGT)) or _restic()
+
+
 def _restic() -> bool:
-    """Läuft restic, auch von Hand gestartet?"""
+    """Läuft eine Sicherung, auch von Hand gestartet?"""
     try:
         for p in Path(E('PRAXISHERZ_WARTUNG_PROC', '/proc')).glob('[0-9]*/comm'):
             try:
-                if p.read_text().strip() == 'restic':
+                if p.read_text().strip() in ('restic', 'praxisherz-sich'):      # der Name eines Programms endet hier nach 15 Zeichen
                     return True
             except OSError:
                 continue
@@ -214,12 +229,11 @@ def protokolle() -> list[Path]:
 
 
 def schnappschuesse() -> list[Path]:
-    """Kopien der Daten vor einem Update: je Teil bleibt die jüngste, bei der Basis die beiden jüngsten."""
-    out = []
-    for wurzel in {update.STATE / 'schnappschuesse', module.STATE / 'schnappschuesse'}:
-        for ordner in _kinder(wurzel):
-            alle = sorted((p for p in _kinder(ordner) if p.is_dir() and module._snap_zeit(p)), key=module._snap_zeit)
-            out += alle[:-update.KEEP_SNAPSHOTS] if ordner.name == 'core' else alle[:-module.KEEP_SNAPSHOTS]
+    """Kopien der Daten vor einem Update: je Modul bleibt die jüngste, bei der Basis die beiden jüngsten und die zur vorigen Version."""
+    out = update.alte_schnappschuesse()
+    for ordner in _kinder(module.STATE / 'schnappschuesse'):
+        if ordner.name != 'core':
+            out += sorted((p for p in _kinder(ordner) if p.is_dir() and module._snap_zeit(p)), key=module._snap_zeit)[:-module.KEEP_SNAPSHOTS]
     return out
 
 
@@ -246,8 +260,10 @@ def reste() -> list[Path]:
 
 def zwischendateien() -> list[Path]:
     """Liegengebliebenes der Dienste in /tmp: Name von Praxisherz bzw. restic, gehört root, älter als ein Tag."""
-    ich = os.geteuid()
-    return [p for ordner in TMP for p in _kinder(ordner) if ZWISCHEN.fullmatch(p.name) and p.lstat().st_uid == ich and _alter(p) > TAG]
+    def eigen(p: Path) -> bool:
+        st = p.lstat()
+        return st.st_uid == os.geteuid() and not st.st_mode & 0o077 and _alter(p) > TAG and not _eingehaengt(p)
+    return [p for ordner in TMP for p in _kinder(ordner) if ZWISCHEN.fullmatch(p.name) and eigen(p)]
 
 
 def _pfade_weg(pfade: list[Path]) -> None:
@@ -274,8 +290,7 @@ def _zwischenspeicher_weg() -> None:
 def _datenbanken_zahl() -> tuple[int, int]:
     lohnt = []
     for p, st in datenbanken.alle():
-        with datenbanken.als(st.st_uid, st.st_gid):
-            gesamt, frei = datenbanken.leer(p)
+        gesamt, frei = datenbanken.platz(p, st)
         if datenbanken.lohnt(gesamt, frei):
             lohnt.append(frei)
     return len(lohnt), sum(lohnt)
@@ -385,6 +400,8 @@ def aufraeumen(punkte: list[str], von_selbst: bool = False) -> dict:
         for kennung in punkte:
             zahl, weg = PUNKTE[kennung]
             try:
+                if _beschaeftigt():
+                    raise Fehler('übergangen, eine Sicherung hat begonnen')
                 vorher = zahl()[1]
                 weg()
                 gewonnen += max(0, vorher - zahl()[1])

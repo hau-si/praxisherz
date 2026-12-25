@@ -18,7 +18,7 @@ Praxisherz räumt einmal in der Woche von selbst auf. Wollen Sie sofort Platz sc
 Öffnen Sie **Einrichtung → Server** und oben [[Zustand]]. Unter „Speicherplatz“ steht, was weg kann und wie viel Platz es braucht. Mit [[Neu messen]] wird die Liste aufgefrischt.
 
 #### Löschen
-Nehmen Sie den Haken weg, wo etwas bleiben soll. Klicken Sie auf [[Aufräumen]] und bestätigen Sie die Frage.
+Nehmen Sie den Haken weg, wo etwas bleiben soll. Klicken Sie auf [[Ausgewähltes aufräumen]] und bestätigen Sie die Frage.
 
 > Danach: Oben steht, wie viel frei geworden ist.
 

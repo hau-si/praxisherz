@@ -1,6 +1,7 @@
 # Praxisherz: Entbehrliches löschen, Speicherplatz messen, ausführliches Protokoll schalten (root; core/lib/praxisherz/aufraeumen.py).
 [Unit]
 Description=Praxisherz Wartung anwenden
+ConditionPathExists=/opt/praxisherz/core/current/bin/praxisherz-wartung
 
 [Service]
 Type=oneshot

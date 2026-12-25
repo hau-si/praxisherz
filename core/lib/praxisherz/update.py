@@ -395,20 +395,31 @@ def snapshot(version: str) -> Path:
         # Halber Schnappschuss (z. B. Datenträger voll): nie als Rückweg anbieten, Platz wieder freigeben.
         shutil.rmtree(target, ignore_errors=True)
         raise
-    snaps = sorted((STATE / 'schnappschuesse' / 'core').iterdir(), key=lambda p: int(p.name.rsplit('-', 1)[1]))
-    for old in snaps[:-KEEP_SNAPSHOTS]:
+    for old in alte_schnappschuesse():
         shutil.rmtree(old, ignore_errors=True)
     return target
+
+
+def alte_schnappschuesse() -> list[Path]:
+    """Was weg kann: Es bleiben die jüngsten und zu jeder hier aufbewahrten Version der jüngste – ohne ihn gäbe es keinen Weg zurück zu ihr."""
+    ordner = STATE / 'schnappschuesse' / 'core'
+    if not ordner.is_dir() or ordner.is_symlink():
+        return []
+    snaps = sorted((p for p in ordner.iterdir() if p.is_dir() and not p.is_symlink() and p.name.rsplit('-', 1)[-1].isdigit()), key=lambda p: int(p.name.rsplit('-', 1)[1]))
+    bleibt = {*snaps[-KEEP_SNAPSHOTS:], *(latest_snapshot(v) for v in local_releases())}
+    return [p for p in snaps if p not in bleibt]
 
 
 def latest_snapshot(version: str) -> Path | None:
     """Neuester Schnappschuss, der beim Wechsel weg von `version` entstand (Name „<version>-<zeit>“)."""
     folder = STATE / 'schnappschuesse' / 'core'
-    found = [p for p in folder.iterdir() if p.is_dir() and p.name.rsplit('-', 1)[0] == version] if folder.is_dir() else []
+    found = [p for p in folder.iterdir() if p.is_dir() and re.fullmatch(re.escape(version) + r'-\d+', p.name)] if folder.is_dir() else []
     return max(found, key=lambda p: int(p.name.rsplit('-', 1)[1]), default=None)
 
 
 def restore(snap: Path) -> None:
+    if not (snap / 'daten').is_dir():
+        raise Fehler('Der Schnappschuss der Daten fehlt; die Daten bleiben unverändert.')
     try:
         owners = json.loads((snap / 'besitz.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -422,14 +433,17 @@ def restore(snap: Path) -> None:
             if item.name == 'anfragen':
                 continue
             shutil.rmtree(item) if item.is_dir() and not item.is_symlink() else item.unlink()
-        for item in src.iterdir():
+        # Datenbanken zuletzt und in einem Schritt an ihren Platz: Minutendienste oder praxisherz-datenbanken dürfen nie eine halbe öffnen.
+        for item in sorted(src.iterdir(), key=lambda p: (bool(dateien.SQLITE.search(p.name)), p.name)):
             # Verweise bleiben Verweise (nie ihr Ziel kopieren: sonst landeten fremde root-Dateien im Datenordner der Weboberfläche).
             if item.is_symlink():
                 os.symlink(os.readlink(item), dest / item.name)
             elif item.is_dir():
                 shutil.copytree(item, dest / item.name, symlinks=True)
             else:
-                shutil.copy2(item, dest / item.name, follow_symlinks=False)
+                neu = dest / f'.{item.name}.zurueck'
+                shutil.copy2(item, neu, follow_symlinks=False)
+                os.replace(neu, dest / item.name)
         _apply_ownership(dest, (owners.get(name) if isinstance(owners, dict) else None) or {}, fallback)
 
 

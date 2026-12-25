@@ -55,7 +55,8 @@ class Aufraeumen(Grund):
         self.setze(au.module, STATE=t / 'daten/module', PROGRAMS=t / 'opt/praxisherz', DATA=t / 'daten', UNITS=t / 'units', BUNDLED=t / 'opt/praxisherz/core/current/modules',
                    APT='/bin/true', SYSTEMD_RUN=t / 'nix')
         self.setze(db, DATA=t / 'daten')
-        self.setze(au, STATE=t / 'daten/wartung', APT=t / 'apt', LOG=t / 'log', TMP=(t / 'tmp',), OPT=t / 'opt', HOME=t / 'home', BLOCK=t / 'block', _restic=lambda: False)
+        self.setze(au, STATE=t / 'daten/wartung', APT=t / 'apt', LOG=t / 'log', TMP=(t / 'tmp',), OPT=t / 'opt', HOME=t / 'home',
+                   BLOCK=t / 'block', MOUNTS=t / 'mounts', _restic=lambda: False)
         self.setze(au.protokoll, SYSTEMD=t / 'systemd', kuerzen=lambda *_: None)
         k = 'opt/praxisherz/core/'
         for v in ('0.22.0-beta.8', '0.22.0-beta.9', '0.22.0-beta.10', '0.22.0-beta.11'):
@@ -78,15 +79,21 @@ class Aufraeumen(Grund):
         self.datei('log/syslog.2.gz')
         self.datei('daten/telefon/.cache/pip/x')
         self.datei('daten/dokumente/vorschau/1-1.png')
-        self.datei('tmp/praxisherz-sicherung-abc/x')
+        self.datei('tmp/praxisherz-sicherung-ab12cd34/x')
         # ---- alles ab hier bleibt
         self.bleibt = [self.datei(r) for r in (
             'daten/kasse/kasse.key', 'daten/kasse/rechnungen/1.pdf', 'daten/dokumente/original/1.pdf', 'daten/dokumente/papierkorb/2.pdf',
             'daten/telefon/kienzlefon/spool/ready/a/audio/b.wav',
             'daten/sono/studien/1/1.jpg', 'daten/fort/x.sqlite', 'daten/core/core.sqlite', 'daten/patienten/patienten.sqlite', 'daten/kasse.vorher/kasse.sqlite',
             'home/person/eigenes', 'opt/fremd/alt',
-            'daten/sicherung/stand', 'log/praxis.log', 'log/apt/history.log', 'tmp/fremdes/x', 'daten/dokumente/vorschau/unter/x', 'daten/update/status.json')]
-        self.bleibt += [self.datei('log/auth.log', alt=False), self.datei('daten/dokumente/vorschau/neu.png', alt=False), self.datei('tmp/praxisherz-laeuft/x', alt=False)]
+            'daten/sicherung/stand', 'log/praxis.log', 'log/apt/history.log', 'tmp/fremdes/x', 'tmp/praxisherz-sicherung-20251224/x', 'tmp/praxisherz-rechnungen/x',
+            'tmp/praxisherz-export-offen123/x', 'tmp/praxisherz-quellen-ab12cd35/nas 1/x',
+            'daten/dokumente/vorschau/unter/x', 'daten/update/status.json')]
+        self.bleibt += [self.datei('log/auth.log', alt=False), self.datei('daten/dokumente/vorschau/neu.png', alt=False),
+                        self.datei('tmp/praxisherz-sicherung-laeuft12/x', alt=False)]
+        for n in ('sicherung-ab12cd34', 'quellen-ab12cd35', 'sicherung-laeuft12'):
+            (t / 'tmp' / f'praxisherz-{n}').chmod(0o700)
+        (t / 'mounts').write_text(f'31 22 0:40 / {t}/tmp/praxisherz-quellen-ab12cd35/nas\\0401 rw - cifs //192.0.2.9/a rw\n')
         self.fremd = self.datei('ziel/wichtig')
         # Verweise an allen Stellen, an denen gelöscht wird: Ihr Ziel bleibt
         for rel in ('daten/telefon/.cache/weg', 'daten/dokumente/vorschau/weg', 'tmp/praxisherz-verweis', 'daten/module/arbeit/weg',
@@ -113,7 +120,7 @@ class Aufraeumen(Grund):
         self.assertEqual([p.name for p in (t / 'daten/module/schnappschuesse/kasse').iterdir()], ['1.1.0-200'])
         self.assertEqual(sorted(p.name for p in (t / 'daten/update/schnappschuesse/core').iterdir()), ['0.22.0-beta.8-100', '0.22.0-beta.9-200'])
         for weg in ('daten/update/arbeit/core-1', 'daten/module/arbeit/kasse', 'log/syslog.2.gz', 'daten/telefon/.cache/pip',
-            'daten/dokumente/vorschau/1-1.png', 'tmp/praxisherz-sicherung-abc'):
+            'daten/dokumente/vorschau/1-1.png', 'tmp/praxisherz-sicherung-ab12cd34'):
             self.assertFalse((t / weg).exists(), weg)
         self.assertEqual(au.stand()['letzte']['punkte'], list(au.PUNKTE))
 
@@ -131,6 +138,22 @@ class Aufraeumen(Grund):
         for name, wert in (('_restic', lambda: True), ('_systemctl_aktiv', lambda _: 'praxisherz-sicherung.service')):
             with mock.patch.object(au, name, wert), self.assertRaises(au.Fehler):
                 au.aufraeumen(list(au.PUNKTE))
+        self.assertTrue((self.t / 'log/syslog.2.gz').exists())
+
+    def test_eingehaengtes_bleibt(self):
+        """Der Netzwerkspeicher einer abgebrochenen Sicherung hängt noch in /tmp: nie hineinlöschen, auch nicht ohne lesbare Liste."""
+        p = self.t / 'tmp/praxisherz-quellen-ab12cd35'
+        au._weg(p)
+        self.assertTrue((p / 'nas 1/x').exists())
+        with mock.patch.object(au, 'MOUNTS', self.t / 'fehlt'):
+            au._weg(self.t / 'log/syslog.2.gz')
+            self.assertEqual(au.zwischendateien(), [])
+        self.assertTrue((self.t / 'log/syslog.2.gz').exists())
+
+    def test_sicherung_beginnt_mittendrin(self):
+        with mock.patch.object(au, '_restic', side_effect=[False, False, *[True] * 20]):
+            erg = au.aufraeumen(['versionen', 'geladen', 'protokolle'])
+        self.assertEqual([f['id'] for f in erg['fehler']], ['geladen', 'protokolle'])
         self.assertTrue((self.t / 'log/syslog.2.gz').exists())
 
     def test_verweis_statt_ordner(self):
@@ -267,7 +290,7 @@ class Datenbanken(Grund):
         (self.d / 'verweis.sqlite').symlink_to(self.f)
         (self.d / 'keine.sqlite').write_text('kein SQLite')
         self.assertFalse(Path(str(self.f) + '-wal').exists())
-        h = db.Halter()
+        h = db.Halter(self.d)
         self.addCleanup(lambda: [c.close() for c, _ in h.offen.values()])
         self.assertEqual((h.suchen(), h.suchen()), (1, 0))
         self.assertEqual(list(h.offen), [str(self.f)])
@@ -280,11 +303,67 @@ class Datenbanken(Grund):
         os.rename(self.f, self.d / 'alt')
         self.assertTrue(h.ausgetauscht())
 
-    def test_austausch_beendet(self):
-        ende = []
-        with mock.patch.object(db.Halter, 'ausgetauscht', return_value=True):
-            db.halten(beenden=ende.append)
-        self.assertEqual(ende, [0])
+    def warten(self, bedingung, was):
+        for _ in range(400):
+            if bedingung():
+                return
+            time.sleep(.02)
+        self.fail(was)
+
+    def test_je_ordner_ein_prozess(self):
+        """Kein Prozess mit root-Rechten öffnet eine Datenbank; ein Austausch betrifft nur den einen Ordner, und nichts geht dabei verloren."""
+        import signal
+        anderer = self.t / 'qm'
+        anderer.mkdir()
+        (self.t / 'leer').mkdir()
+        self.anlegen(self.f)
+        self.anlegen(anderer / 'qm.db')
+        root = os.geteuid() == 0
+        if root:
+            self.t.chmod(0o755)
+            for d, uid in ((self.d, 64001), (anderer, 64002), (self.t / 'leer', 64003)):
+                for p in (d, *d.iterdir()):
+                    os.chown(p, uid, uid)
+        kinder = {}
+
+        def ende():
+            for pid in kinder.values():
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+        self.addCleanup(ende)
+        db.nachsehen(kinder, pause=.05)
+        shm = Path(str(self.f) + '-shm')
+        self.warten(lambda: shm.exists() and Path(str(anderer / 'qm.db') + '-shm').exists(), 'hält beide')
+        kasse, qm = kinder[self.d], kinder[anderer]
+        self.warten(lambda: 'sqlite' in ' '.join(os.readlink(f) for f in Path(f'/proc/{kasse}/fd').iterdir()), 'offen')
+        if root:
+            st = Path(f'/proc/{kasse}/status').read_text()
+            self.assertRegex(st, r'Uid:\t64001\t64001\t64001\t64001\n')
+            self.assertRegex(st, r'CapPrm:\t0+\n')
+            self.assertEqual(shm.stat().st_uid, 64001)
+        # Zurückspielen: neuer Ordner an derselben Stelle, darin eine neue Datei
+        neu = self.t / 'kasse.neu'
+        neu.mkdir()
+        self.anlegen(neu / 'kasse.sqlite')
+        if root:
+            for p in (neu, *neu.iterdir()):
+                os.chown(p, 64001, 64001)
+        os.rename(self.d, self.t / 'kasse.vorher')
+        os.rename(neu, self.d)
+        con = sqlite3.connect(self.f)
+        con.execute("INSERT INTO t VALUES ('neu')")
+        con.commit()
+        self.warten(lambda: Path(f'/proc/{kasse}/stat').read_text().split()[2] == 'Z', 'beendet sich')
+        self.assertEqual(sqlite3.connect(self.f).execute('SELECT count(*) FROM t').fetchone(), (2,))
+        con.close()
+        db.nachsehen(kinder, pause=.05)
+        self.assertEqual(kinder[anderer], qm, 'das andere Modul bleibt unberührt')
+        self.assertNotEqual(kinder[self.d], kasse)
+        self.assertNotIn(self.t / 'kasse.vorher', kinder)
+
+    def test_grosse_datenbank_nie_sperren(self):
+        self.assertTrue(db.lohnt(150 * db.MB, 60 * db.MB))
+        self.assertFalse(db.lohnt(900 * db.MB, 400 * db.MB), 'das dauerte länger, als die Module warten')
 
     def test_verkleinern(self):
         self.anlegen(self.f)
