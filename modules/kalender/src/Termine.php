@@ -264,7 +264,7 @@ final class Termine {
         // Hat er nach der Absage schon einen anderen bekommen, zum Beispiel am Telefon, sieht das Team nach
         $doppelt = $neu && self::fuerPatient($k, self::patientVon($k, (int)$alt['person']), true);
         Speicher::tun("UPDATE termine SET stand = 'verlegt' WHERE id = ?", [$id]);
-        $nach = self::anlegen($k, $buchung, $art, $tag, ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => 0, 'ressourcen' => []], (int)$alt['person'], (string)$alt['quelle'], $daten, self::anliegenVon($id), $id, (int)$alt['fassung'] + 1);
+        $nach = self::anlegen($k, $buchung, $art, $tag, ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => 0, 'ressourcen' => [], 'reserve' => (int)($z['fenster'] ?? 0) < 0], (int)$alt['person'], (string)$alt['quelle'], $daten, self::anliegenVon($id), $id, (int)$alt['fassung'] + 1);
         Speicher::tun('UPDATE termine SET sicher = ?, geaendert = ? WHERE id = ?', [(int)$alt['sicher'], (int)$alt['geaendert'] + ($neu ? 0 : 1), $nach]);
         self::nachziehen($alt, $nach, $tag);
         Nachricht::anhalten($k, $id);

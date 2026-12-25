@@ -111,7 +111,7 @@ namespace {
     $folge($s, ['<i>woche2027-01-11</i></a>', '<i>woche2027-01-12</i></a>', '<i>woche2027-01-15</i></a>'], 'Woche');
 
     // ---- Termin vergeben und verlegen ----
-    $folge(VergebenAnsicht::vergeben($k, 'akut', 0, ''), ['data-kal-einschieben', '<i>unter-akut-0</i>', 'data-kal-smsan', '<i>haken-akut</i>', '<i>sagen-akut</i>', 'Termin vergeben</button>'], 'Vergeben');
+    $folge(VergebenAnsicht::vergeben($k, 'akut', 0, ''), ['data-kal-einschieben', '<i>unter-akut-0</i>', 'data-kal-smsan', '<i>haken-akut</i>', '<i>sagen-akut</i>', 'Termin vergeben<small'], 'Vergeben');
     $s = VergebenAnsicht::verlegen($k, Termine::eins($k, $id), '');
     $folge($s, ["<i>unter-akut-$id</i>", '<i>sagen-akut</i>', '<button'], 'Verlegen'); check(!str_contains($s, 'haken-akut'), 'die Zustimmung nur beim Vergeben');
     check(VergebenAnsicht::auskunft($k, MAX, '', 'akut')['erinnerung'] === 'Mustermannakut0', 'Antwort auf die Wahl des Patienten');

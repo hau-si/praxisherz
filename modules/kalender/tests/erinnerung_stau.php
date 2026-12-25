@@ -159,6 +159,6 @@ check(in_array(['doppelt', $n['termin']], array_map(static fn(array $o): array =
 // ---- Einstellungen: nur eine dringende Terminart, ihr Name bleibt, wie er ist; Zeiten eines Tages von früh nach spät ----
 $k = $praxis(); Terminarten::zeitenSpeichern($k, $B, ['mo' => '8-9', 'di' => '8-9', 'mi' => '', 'do' => '', 'fr' => '']);
 check(\PraxisherzKalender\Tagesplan::tag($k, '2027-01-18')['zeiten'] === [$B => '08:00–09:00', 'akut' => '10:00–11:00'], 'früh vor spät');
-Speicher::tun("DELETE FROM terminarten WHERE kennung <> 'akut'");
+Speicher::tun("UPDATE terminarten SET aktiv = 0 WHERE kennung <> 'akut'");
 check(str_contains(strip_tags(ErinnerungAnsicht::fold($k)), 'Bisher gibt es nur die Terminart „Akuttermin“. Für sie lohnt sich eine Erinnerung meist nicht.'), strip_tags(ErinnerungAnsicht::fold($k)));
 echo "Terminerinnerung bei Störung, Absage und Widerruf: ok\n";
