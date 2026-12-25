@@ -235,6 +235,11 @@ Faxen::favoritSetzen('030 7770001', true);
 check((int)array_column(Faxen::kontakte(), 'favorit', 'nummer')['49307770001'] === 1 && Faxen::kontakt(41)['benennung'] === 'Seniorenheim Beispielpark WB 1', 'Favorit für einen Eintrag aus dem Verzeichnis');
 Faxen::favoritSetzen('030 7770001', false);
 check((int)array_column(Faxen::kontakte(), 'favorit', 'nummer')['49307770001'] === 0, 'Favorit zurückgenommen');
+// Symbol der Einrichtung mit Stockwerk, auch am Absender (Faxnummer, KIM-Adresse, sonst genau der Name)
+$sym = static fn(array $d): string => PraxisherzDokumente\FaxAnsicht::kontaktSymbol(Faxen::vonWem($d + ['quelle' => 'scan', 'herkunft' => '', 'absender' => '']) ?? []);
+check(str_contains($s = PraxisherzDokumente\FaxAnsicht::kontaktSymbol($nachNr['49307770001']), 'title="Sanitätshaus"') && str_contains($s, 'title="Stockwerk 1">1</span>'), "Symbol und Stockwerk: $s");
+check($sym(['quelle' => 'fax', 'herkunft' => '0307770001']) === $s && $sym(['absender' => 'seniorenheim beispielpark · Wohnbereich 1']) === $s, 'am Absender');
+check(str_contains($sym(['quelle' => 'kim', 'herkunft' => 'labor@kim.example.org']), 'title="Labor"') && $sym(['absender' => 'Unbekannt']) === '' && $sym([]) === '', 'KIM-Absender; Unbekannte ohne Symbol');
 check(Faxen::empfaenger([['name' => 'Seniorenheim Beispielpark · Wohnbereich 1', 'nummer' => '']])[0]['nummer'] === '49307770001', 'Empfänger nur mit Namen: Nummer aus dem Verzeichnis');
 Faxen::$wege = null;
 

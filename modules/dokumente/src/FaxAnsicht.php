@@ -125,10 +125,12 @@ final class FaxAnsicht {
         return $o . '</div>';
     }
 
-    /** Symbol eines Empfängers ('' = keins). */
+    /** Symbol eines Empfängers, mit Stockwerk (UG, EG, 1–9) als kleine runde Marke; hat der Bereich ein eigenes Symbol, gilt dieses ('' = keins). */
     public static function kontaktSymbol(array $c): string {
-        $s = (string)($c['symbol'] ?? '');
-        return $s !== '' && isset(Faxen::SYMBOLE[$s]) ? '<span class="dk-ksym" title="' . dk_h(Faxen::SYMBOLE[$s]) . '">' . Ansicht::ico($s) . '</span>' : '';
+        $z = (string)($c['zeichen'] ?? $c['bereich_symbol'] ?? '');
+        $stock = in_array($z, ['UG', 'EG', '1', '2', '3', '4', '5', '6', '7', '8', '9'], true);
+        $s = $z !== '' && !$stock ? $z : (string)($c['symbol'] ?? '');
+        return ($s !== '' && isset(Faxen::SYMBOLE[$s]) ? '<span class="dk-ksym" title="' . dk_h(Faxen::SYMBOLE[$s]) . '">' . Ansicht::ico($s) . '</span>' : '') . ($stock ? '<span class="vz-ziffer" title="Stockwerk ' . $z . '">' . $z . '</span>' : '');
     }
 
     private static function rechts(array $f, \PraxisherzModul $k): string {
@@ -140,7 +142,7 @@ final class FaxAnsicht {
         if ($status === 'entwurf') {
             $buch = '';
             $kontakte = Faxen::kontakte();
-            $symbolZu = array_column($kontakte, 'symbol', 'nummer');
+            $symbolZu = array_column($kontakte, null, 'nummer');
             foreach ($kontakte as $c) $buch .= '<option value="' . dk_h($c['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($c['nummer'])) . '">' . dk_h(Faxen::anzeige($c['nummer'])) . '</option>';
             // Heim des Patienten: vorgewählt, solange am Entwurf noch kein anderer Empfänger steht; erst beim Anzeigen bestimmt, wechselt also mit dem Patienten
             $heim = Faxen::heim(Patientenpost::patient($f));
@@ -156,7 +158,7 @@ final class FaxAnsicht {
                 if (isset($schon[$c['nummer']]) || count($schon) >= 10) continue;
                 $schon[$c['nummer']] = true;
                 $chips .= '<button type="button" class="vg-chip" data-fx-wahl data-name="' . dk_h($c['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($c['nummer'])) . '" title="' . dk_h(Faxen::anzeige($c['nummer'])) . '">'
-                    . self::kontaktSymbol(['symbol' => $symbolZu[$c['nummer']] ?? '']) . dk_h($c['name']) . '</button>';
+                    . self::kontaktSymbol($symbolZu[$c['nummer']] ?? []) . dk_h($c['name']) . '</button>';
             }
             $weitere = '';
             for ($i = 1; $i < Faxen::MAX_EMPFAENGER; $i++) $weitere .= self::empfZeile($i);

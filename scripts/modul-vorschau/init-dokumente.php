@@ -73,6 +73,14 @@ dk_verzeichnis("$ziel/patienten", [
     ['name' => 'Dr. med. Max Beispiel (Kardiologie)', 'fax' => '030 1234573', 'notiz' => 'Befunde', 'symbol' => 'arztpraxis'],
     ['name' => 'Seniorenheim Am Beispielpark', 'fax' => '030 5550177', 'telefon' => '030 5550170', 'symbol' => 'pflegeheim'],
     ['name' => 'Pflegedienst Muster', 'fax' => '030 1234574', 'symbol' => 'pflegedienst']]);
+// Wohnbereich mit Stockwerk-Zeichen
+(static function () use ($ziel): void {
+    $v = Praxisherz\Core\Verzeichnis::class;
+    [$v::$ordner, $v::$nurLesen] = ["$ziel/patienten", false];
+    $v::zuruecksetzen();
+    foreach ($v::festWege('Beispielpark') as $w) if ((int)$w['pos'] === 0) $v::bereichSpeichern((int)$w['rid'], 0, ['name' => 'Wohnbereich 2', 'kurz' => 'WB 2', 'fax' => '030 5550178', 'symbol' => '2'], 'Anna Beispiel');
+    $v::zuruecksetzen();
+})();
 foreach (['030 1234570', '030 1234571', '030 1234572'] as $n) Faxen::favoritSetzen($n, true);
 Faxen::druckerSpeichern([['name' => 'vFax'], ['name' => 'vFaxLabor', 'bezeichnung' => 'Labor Beispiel', 'nummer' => '030 1234570']]);
 $fx = static function (string $titel, array $zeilen, string $quelle, array $felder) : int {

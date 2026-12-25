@@ -183,7 +183,7 @@ class Ansicht {
         if ($fax === 'wartet' || $fax === 'gesendet') $info[] = $fax === 'wartet' ? 'Fax unterwegs' : 'Fax angekommen';
         return '<a class="vg-zeile dk-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '" data-id="' . (int)$d['id'] . '"' . ($unterwegs ? ' data-dk-gdt' : '') . ' data-dringend="' . ($dringend ? 1 : 0) . '"' . (Dokumente::dringendOffen($d) ? ' data-ungesehen' : '') . ' data-quelle="' . dk_h($d['quelle']) . '" data-ohne="' . (in_array($d['p_stand'], ['gefunden', 'telefonbuch', 'hand'], true) ? 0 : 1) . '"'
             . ' data-suche="' . dk_h(mb_strtolower(implode(' ', [$patient, $titel, (string)$d['absender'], (string)$d['herkunft'], (string)$d['p_nummer'], Dokumente::datumText((string)$d['p_geb'])]))) . '"'
-            . ($aktiv ? ' aria-current="true"' : '') . '><strong data-dk-zeilentitel>' . dk_h($titel) . '</strong><small>' . dk_h(self::infozeile($info)) . self::aufListe((int)$d['id'], ' · ') . '</small>'
+            . ($aktiv ? ' aria-current="true"' : '') . '><strong>' . FaxAnsicht::kontaktSymbol(Faxen::vonWem($d) ?? []) . '<span data-dk-zeilentitel>' . dk_h($titel) . '</span></strong><small>' . dk_h(self::infozeile($info)) . self::aufListe((int)$d['id'], ' · ') . '</small>'
             . ($auftrag !== '' ? '<span class="dk-auftrag">' . self::ico('arzt') . '<span><b>' . dk_h((string)$d['vidiert_name']) . ':</b> ' . dk_h($auftrag) . '</span></span>' : '')
             . ($marken !== '' ? '<span class="vg-marken">' . $marken . '</span>' : '') . '</a>';
     }
@@ -649,7 +649,7 @@ class Ansicht {
         $quelle = Dokumente::QUELLEN[$d['quelle']] ?? 'Dokument';
         $zeile = implode(' · ', array_filter([(string)$d['absender'], Dokumente::datumText((string)$d['datum']), $quelle . ' ' . self::zeit((int)$d['eingang']), (int)$d['seiten'] . ((int)$d['seiten'] === 1 ? ' Seite' : ' Seiten')]));
         $o = '<section class="card dk-dok"><header class="dk-dokkopf"><button type="button" class="ib" data-dk-listeknopf title="Liste aus- oder einblenden" aria-label="Liste aus- oder einblenden">' . self::ico('liste') . '</button>'
-            . '<div class="dk-dokname"><div class="dk-titelzeile">' . $kopf . '</div><p class="muted" title="' . dk_h(($d['herkunft'] !== '' ? 'von ' . $d['herkunft'] . ' · ' : '') . self::groesse((int)$d['groesse'])) . '">' . dk_h($zeile) . self::aufListe($id, ' · ') . '</p></div>'
+            . '<div class="dk-dokname"><div class="dk-titelzeile">' . $kopf . '</div><p class="muted" title="' . dk_h(($d['herkunft'] !== '' ? 'von ' . $d['herkunft'] . ' · ' : '') . self::groesse((int)$d['groesse'])) . '">' . ($d['absender'] !== '' ? FaxAnsicht::kontaktSymbol(Faxen::vonWem($d) ?? []) : '') . dk_h($zeile) . self::aufListe($id, ' · ') . '</p></div>'
             . (!$neu ? '<button type="button" class="button secondary mit-icon" data-dk-lesen title="Dokument über die ganze Breite, Zusammenfassung oben (Taste L)">' . self::ico('bildschirm') . 'Lesen</button>' : '') . '</header>';
         $o .= self::gesehenZeile($d) . self::aktionen($d, $personen, $k, (bool)$stellen) . self::hinweise($d, $personen);
         if ($neu) return $o . '<p class="leerstand">' . self::ico('wartet') . 'Das Dokument wird gerade aufbereitet (leere Seiten, Drehen, Texterkennung). Die Seite lädt von selbst neu.</p></section>';

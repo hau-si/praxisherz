@@ -87,7 +87,7 @@ try {
         // Empfänger für „Senden“ und „Antworten“ aus dem Verzeichnis der Praxis: nur Einträge mit Faxnummer
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         if (!$r['fax']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        $json(['kontakte' => array_map(static fn(array $c): array => ['name' => (string)$c['name'], 'nummer' => Faxen::anzeige((string)$c['nummer'])], Faxen::kontakte())]);
+        $json(['kontakte' => array_map(static fn(array $c): array => ['name' => (string)$c['name'], 'nummer' => Faxen::anzeige((string)$c['nummer']), 'symbol' => (string)$c['symbol'], 'zeichen' => (string)$c['zeichen']], Faxen::kontakte())]);
     }
     if ($rel === '/absender') {
         // Vorschläge beim Tippen für den Absender: feste Einrichtungen des Verzeichnisses (nie Patienten), Name und Benennung

@@ -106,7 +106,7 @@ final class Faxen {
 
     /**
      * Empfänger zum Faxen: Einträge des Verzeichnisses mit Faxnummer (Wunsch des Nutzers 21.12.2026: nur diese), jede Faxnummer einmal, Favoriten zuerst.
-     * Schlüssel: id (Kennung des Wegs), rid, bid, pos, name, nummer, notiz, favorit, symbol, telefon, kim, email, benennung, einrichtung.
+     * Schlüssel: id (Kennung des Wegs), rid, bid, pos, name, nummer, notiz, favorit, symbol, zeichen (des Bereichs: Stockwerk oder Symbol), telefon, kim, email, benennung, einrichtung.
      */
     public static function kontakte(string $suche = ''): array {
         $fav = self::favoriten();
@@ -117,7 +117,7 @@ final class Faxen {
             $sym = (string)($z['symbol'] ?? '');
             $o[$n] = ['id' => (int)$z['bid'], 'rid' => (int)$z['rid'], 'bid' => (int)$z['bid'], 'pos' => (int)($z['pos'] ?? 0),
                 'name' => trim((string)$z['name'] . ((string)($z['bereich'] ?? '') !== '' ? ' · ' . $z['bereich'] : '')), 'nummer' => $n, 'notiz' => (string)($z['notiz'] ?? ''),
-                'favorit' => isset($fav[$n]) ? 1 : 0, 'symbol' => isset(self::SYMBOLE[$sym]) ? $sym : '', 'telefon' => self::nummer((string)($z['telefon'] ?? '')),
+                'favorit' => isset($fav[$n]) ? 1 : 0, 'symbol' => isset(self::SYMBOLE[$sym]) ? $sym : '', 'zeichen' => (string)($z['bereich_symbol'] ?? ''), 'telefon' => self::nummer((string)($z['telefon'] ?? '')),
                 'kim' => (string)($z['kim'] ?? ''), 'email' => (string)($z['email'] ?? ''), 'benennung' => (string)($z['benennung'] ?? ''), 'einrichtung' => (string)$z['name']];
         }
         $o = array_values($o);
@@ -136,6 +136,20 @@ final class Faxen {
         if ($n === '') return null;
         foreach (self::kontakte() as $c) if ($c['nummer'] === $n) return $c;
         return null;
+    }
+
+    /** Eintrag des Verzeichnisses, von dem ein Dokument kommt (für das Symbol): Faxnummer, KIM-Adresse, E-Mail, sonst genau dieser Name; null = keiner. */
+    public static function vonWem(array $d): ?array {
+        static $wege = null;
+        if ($wege === null || self::$wege) {
+            $wege = [];
+            foreach (self::zentralWege() ?? [] as $z) {
+                $name = trim((string)$z['name'] . ((string)($z['bereich'] ?? '') !== '' ? ' · ' . $z['bereich'] : ''));
+                foreach (['f' . self::nummer((string)($z['fax'] ?? '')), 'a' . mb_strtolower((string)($z['kim'] ?? '')), 'a' . mb_strtolower((string)($z['email'] ?? '')), 'n' . mb_strtolower($name)] as $s) if (strlen($s) > 1) $wege[$s] ??= $z;
+            }
+        }
+        $h = (string)$d['herkunft'];
+        return ($d['quelle'] === 'fax' ? $wege['f' . self::nummer($h)] ?? null : ($h !== '' ? $wege['a' . self::adresse($h)] ?? null : null)) ?? $wege['n' . mb_strtolower((string)$d['absender'])] ?? null;
     }
 
     /** Weg aus dem Verzeichnis als Absender: rid, bid, name (wie in kontakte()), benennung, telefon. */
