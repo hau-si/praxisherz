@@ -6,6 +6,7 @@ reihe: 195
 suche: update aktualisieren neue version aktualisierung modul module installieren entfernen programm hinzufügen neustart
 programm: /verwaltung/updates
 symbol: hoch
+seiten: /verwaltung/module#module
 stand: 25.12.2026
 ---
 Praxisherz besteht aus einer Basis und einzelnen Programmen, den Modulen. Beide bekommen Updates.

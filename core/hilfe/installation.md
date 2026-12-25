@@ -6,7 +6,7 @@ reihe: 10
 suche: installation installieren einrichten aufsetzen server neu nas synology virtuelle maschine vm hyper-v windows usb stick rufus lizenzschlüssel zertifikat warnung erste einrichtung anleitung
 programm: /verwaltung/assistent
 symbol: herunter
-seiten: /verwaltung/einrichtung#fertig /verwaltung/praxis#assistent /verwaltung/server#teil-3 /verwaltung/sicherheit?bereich=firewall#firewall /verwaltung/t2med#teil-5 /verwaltung/lizenz#lizenzschluessel-eintragen /verwaltung/module#module
+seiten: /verwaltung/einrichtung#fertig /verwaltung/praxis#assistent /verwaltung/server#teil-3 /verwaltung/sicherheit?bereich=firewall#firewall /verwaltung/t2med#teil-5 /verwaltung/lizenz#lizenzschluessel-eintragen
 aufgaben: nein
 stand: 24.12.2026
 ---

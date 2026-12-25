@@ -3,7 +3,7 @@ titel: Arbeitszeit, Urlaub und Dienstplan
 kurz: Kommen und Gehen stempeln, Urlaub beantragen und genehmigen, Dienste planen, Unfälle ins Verbandbuch eintragen.
 gruppe: Team und Praxis
 reihe: 120
-suche: arbeitszeit stempeln kommen gehen pause vergessen nachtragen korrektur mehrarbeit stundenkonto monatsabschluss lohnbüro urlaub beantragen genehmigen resturlaub frei krank krankmeldung jemand ist krank fortbildung fza dienstplan dienst schicht einteilen tauschen musterwoche lücke vertretung verbandbuch unfall nadelstich verletzung arbeitsunfall
+suche: arbeitszeit stempeln ausstempeln einstempeln krank melden kommen gehen pause vergessen nachtragen korrektur mehrarbeit stundenkonto monatsabschluss lohnbüro urlaub beantragen genehmigen resturlaub frei krank krankmeldung jemand ist krank fortbildung fza dienstplan dienst schicht einteilen tauschen musterwoche lücke vertretung verbandbuch unfall nadelstich verletzung arbeitsunfall
 programm: /personal/
 symbol: person
 seiten: /personal/urlaub#urlaub /personal/urlaub?ansicht=antraege#genehmigen /personal/dienstplan#dienstplan /personal/dienstplan?ansicht=tausch#tausch /personal/verbandbuch#verbandbuch /personal/team?ansicht=zeiten#zeiten-pruefen

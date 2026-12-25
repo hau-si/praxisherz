@@ -3,10 +3,10 @@ titel: Telefon: Anliegen und Ansagen
 kurz: Anliegen abarbeiten, zurückrufen, den Arzt fragen, Anrufe annehmen und Ansagen ändern.
 gruppe: Im Praxisalltag
 reihe: 40
-suche: telefon anliegen anrufe rückruf zurückrufen nicht erreicht besetzt sms antworten rezept überweisung terminwunsch arzt fragen rückfrage warteschlange wartet niemand klingelt nicht abmelden anmelden pause ansage anrufbeantworter begrüßung bandansage sprachmenü tasten stimme
+suche: telefon anliegen anrufe rückruf zurückrufen nicht erreicht besetzt sms schicken antworten rezept überweisung terminwunsch arzt fragen rückfrage warteschlange wartet niemand klingelt nicht abmelden anmelden pause ansage anrufbeantworter begrüßung bandansage sprachmenü tasten stimme antworttext fertiger text e-mail-signatur
 programm: /telefon/
 symbol: telefon
-seiten: /telefon/anrufe#warteschlange /telefon/sprachmenue#ansage
+seiten: /telefon/anrufe#warteschlange /telefon/sprachmenue#ansage /verwaltung/texte#texte
 stand: 25.12.2026
 ---
 Anrufer sprechen auf, was sie brauchen. Jede Aufnahme steht als Anliegen in der Liste, dazu die Online-Anfragen und E-Mails von Patienten. Die Liste öffnen Sie links mit [[Telefon]].
@@ -20,7 +20,7 @@ Unter „Neu“ steht Dringendes oben. Rechts sehen Sie, worum es geht: die Aufn
 Stimmt der Patient oben nicht, klicken Sie dort auf den Stift und suchen den richtigen.
 
 #### Antworten
-Klicken Sie auf [[Zurückrufen]] oder [[SMS schreiben]]. Bei der SMS wählen Sie einen fertigen Text und klicken auf [[Senden und erledigt]]. Soll das Anliegen offen bleiben, nehmen Sie vorher den Haken „Danach als erledigt markieren“ weg.
+Klicken Sie auf [[Zurückrufen]] oder [[SMS schreiben]]. Für die SMS wählen Sie einen fertigen Text. Mit dem Haken „Danach als erledigt markieren“ heißt der Knopf [[Senden und erledigt]]. Ohne Haken heißt er [[SMS senden]], und das Anliegen bleibt offen.
 
 ![Ein Anliegen mit den Knöpfen „Zurückrufen“, „SMS schreiben“ und „Erledigt“](telefon-anliegen.png "Alle Schritte stehen in einer Zeile. Seltenes steht unter „Mehr“.")
 
@@ -33,6 +33,8 @@ Ist das Anliegen noch offen, klicken Sie auf [[Erledigt]]. Das nächste öffnet 
 > Danach: Oben steht, was Sie erledigt haben. Mit [[Rückgängig]] holen Sie es einige Sekunden lang zurück. Später finden Sie es unter „Ablage: Erledigt“.
 
 > Tipp: Bei Rezepten und Überweisungen steht die passende SMS oft schon bereit, zum Beispiel [[SMS: Rezept ist fertig]]. Der Text steht daneben. Ein Klick verschickt ihn, und das Anliegen ist erledigt.
+
+> Tipp: Will der Patient einen Termin, stehen unter „Termin geben“ oft schon die nächsten freien Zeiten. Ein Klick vergibt den Termin. Daneben steht, ob der Patient eine SMS bekommt.
 
 > Tipp: Ruft jemand an und Sie gehen selbst ans Telefon? Mit dem grünen Plus schreiben Sie das Anliegen von Hand auf.
 
@@ -83,6 +85,20 @@ Der Knopf daneben sagt, was gerade gilt. [[Ich nehme Anrufe an]] heißt: Ihr Tel
 Klicken Sie auf die Zahl der Wartenden oder oben auf [[Anrufe]]. Dort stehen die Wartenden, alle Telefone und die letzten Anrufe.
 
 > Klappt nicht: Es klingelt nirgends? Dann sind vielleicht alle abgemeldet. Unter [[Anrufe]] sehen Sie, welche Telefone mitklingeln.
+
+## Fertige Texte ändern {#texte}
+Die Sätze für SMS, E-Mail und Fax gelten für alle Programme.
+
+#### Text wählen
+Öffnen Sie **Praxis → Texte und Signatur** und klicken Sie links auf den Text. Einen neuen legen Sie mit dem grünen Plus an.
+
+#### Text ändern
+Ändern Sie den Satz. Was bei jedem Patienten anders ist, zum Beispiel Datum oder Termin, fügen Sie mit den Knöpfen unter dem Text ein. Die Vorschau zeigt, was der Patient liest.
+
+#### Speichern
+Klicken Sie auf [[Speichern]].
+
+> Tipp: Auf derselben Seite steht die E-Mail-Signatur. Sie kommt unter jede E-Mail an Patienten.
 
 ## Ansage am Telefon ändern {#ansage}
 Das darf nur, wer das Recht dazu hat, meist der Admin.

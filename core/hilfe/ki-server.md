@@ -11,6 +11,8 @@ stand: 24.12.2026
 ---
 Diese Anleitung richtet einen Rechner mit Grafikkarte ein, der für Praxisherz Texte zusammenfasst und Aufnahmen in Text umwandelt. Alles bleibt im Haus. Sie brauchen keine Programmierkenntnisse: Jeder Schritt besteht aus Befehlen zum Kopieren und einem Satz, woran Sie erkennen, dass er geklappt hat.
 
+Nutzen Sie einen Anbieter im Internet? Dann brauchen Sie keinen eigenen Rechner: [KI eines Anbieters verbinden](/hilfe/verbindungen#ki).
+
 **Was davon erprobt ist:** Die Karte RTX 3060 mit 12 GB läuft so in einer Praxis mit Praxisherz: Ollama mit dem Modell Gemma 4 12B QAT für Texte und Whisper large-v3-turbo im Programm Speaches für Aufnahmen. Die Befehle unten sind aus den Anleitungen der Hersteller zusammengestellt und noch nicht als Ganzes auf einem Rechner mit Grafikkarte durchgespielt worden. Das gilt besonders für das Wecken und Herunterfahren (Schritte 14 und 15). Kommt etwas anders als beschrieben: anhalten und unter [Fehlerhilfe](#fehlerhilfe) nachsehen.
 
 ## Welche Karte, welches Modell

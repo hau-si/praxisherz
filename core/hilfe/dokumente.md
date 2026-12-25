@@ -17,7 +17,7 @@ Faxe, gescannte Briefe und E-Mails kommen von selbst an. Sie öffnen das links m
 Klicken Sie links auf das Dokument. Dringendes steht oben. Rechts lesen Sie es, mit [[Lesen]] über die ganze Breite.
 
 #### Patienten prüfen
-Oben steht der Patient, den Praxisherz erkannt hat. Vergleichen Sie Name und Geburtsdatum mit dem Brief. Stimmt er nicht oder fehlt er, klicken Sie auf den Stift oder suchen ihn oben.
+Oben steht der Patient, den Praxisherz erkannt hat. Vergleichen Sie Name und Geburtsdatum mit dem Brief. Steht dort „Patient prüfen“ und alles passt, klicken Sie auf [[Patient stimmt]]. Passt es nicht oder fehlt er, klicken Sie auf den Stift oder suchen ihn oben.
 
 #### Muss ein Arzt es sehen?
 Dann klicken Sie auf [[An Arzt]], wählen die Person und klicken auf [[Vorlegen]]. Das Dokument steht danach unter „Beim Arzt“ und kommt mit dem Vermerk zurück.
@@ -51,7 +51,7 @@ Klicken Sie auf [[Fax senden]] oder [[Per E-Mail senden]]. E-Mails an Patienten 
 
 > Danach: Angekommenes steht unter „Gesendet“.
 
-> Klappt nicht: Steht dort rot „Nicht gesendet“, war die Leitung besetzt oder die Nummer falsch. Klicken Sie das Fax an. Stimmt die Nummer, klicken Sie auf [[Erneut senden]], sonst auf [[Empfänger ändern]].
+> Klappt nicht: Steht unter „Offen“ rot „Nicht gesendet“, war oft die Leitung besetzt oder die Nummer falsch. Klicken Sie das Fax an, dann lesen Sie den Grund. Stimmt die Nummer, klicken Sie auf [[Erneut senden]], sonst auf [[Empfänger ändern]].
 
 ## E-Mails sortieren und beantworten {#emails}
 

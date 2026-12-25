@@ -2,7 +2,7 @@
 titel: Terminzettel drucken
 kurz: Termine aus T2med groß und gut lesbar auf den Bondrucker drucken und den Zettel gestalten.
 gruppe: Im Praxisalltag
-reihe: 165
+reihe: 92
 suche: terminzettel termin zettel terminliste bon bondrucker drucken ausdruck patient termine große schrift logo qr-code kalender absagen vtermine kein papier druckt nicht
 programm: /terminzettel/
 symbol: kalender

@@ -3,11 +3,11 @@ titel: E-Mail, SMS und KI verbinden
 kurz: Damit Praxisherz E-Mails und SMS verschicken und Texte zusammenfassen kann.
 gruppe: Für Admins: einrichten
 reihe: 180
-suche: e-mail mail postfach smtp sms seven verbinden versand kommt nicht an künstliche intelligenz ki anbieter avv vertrag kosten grenze
+suche: e-mail mail postfach smtp sms seven verbinden versand kommt nicht an künstliche intelligenz ki anbieter avv vertrag kosten grenze virus viren virenschutz anhang
 programm: /verwaltung/verbindungen
 symbol: mail
 stand: 25.12.2026
-seiten: /verwaltung/verbindungen?v=mail#mail /verwaltung/verbindungen?v=sms#sms /verwaltung/verbindungen?v=grenzen#grenzen
+seiten: /verwaltung/verbindungen?v=mail#mail /verwaltung/verbindungen?v=sms#sms /verwaltung/verbindungen?v=grenzen#grenzen /verwaltung/sicherheit?bereich=viren#viren
 ---
 Diese Verbindungen richten Sie einmal ein. Danach nutzen sie alle Programme.
 
@@ -85,3 +85,11 @@ Laden Sie das PDF in der Zeile „Vertrag (AVV) fehlt“ hoch. Liegt der Vertrag
 Tragen Sie eine E-Mail-Adresse für die Warnung ein und klicken Sie auf [[Speichern]].
 
 > Danach: Praxisherz warnt vorher und hält an, wenn die Grenze erreicht ist. Codes zum Anmelden gehen immer hinaus.
+
+## Anhänge auf Viren prüfen {#viren}
+Der Virenschutz prüft Anhänge, bevor sie im Posteingang oder an einem Anliegen erscheinen.
+
+#### Einschalten
+Öffnen Sie **Einrichtung → Sicherheit → Virenschutz** und klicken Sie auf [[Virenschutz einrichten]]. Das Laden dauert einige Minuten.
+
+> Danach: Dort steht „✓ eingerichtet“.

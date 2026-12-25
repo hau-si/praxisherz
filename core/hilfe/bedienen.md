@@ -33,7 +33,7 @@ Tippen Sie Ihr Passwort ein und klicken Sie auf [[Anmelden]].
 Klicken Sie links oben in das Suchfeld über dem Menü oder drücken Sie die Tasten Strg und K.
 
 #### Wort eintippen
-Tippen Sie, was Sie suchen, zum Beispiel „Urlaub“ oder „Drucker“. Unter dem Feld erscheinen die passenden Seiten und Anleitungen. Klicken Sie eine an.
+Tippen Sie, was Sie suchen, zum Beispiel „Urlaub“, „Drucker“ oder den Namen eines Patienten. Darunter erscheinen Seiten, Anleitungen und Patienten. Klicken Sie an, was Sie brauchen.
 
 > Tipp: Neben dem Titel jeder Seite steht ein Fragezeichen. Es öffnet die passende Anleitung in einem neuen Tab. Ihre Eingaben bleiben dabei stehen.
 

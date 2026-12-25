@@ -17,7 +17,7 @@ Hier steht, was jeden Tag, jede Woche oder jeden Monat zu tun ist. Öffnen Sie l
 Oben steht „Heute bin ich“. Tippen Sie an, wo Sie heute arbeiten, zum Beispiel Empfang oder Labor. Gibt es einen Dienstplan, ist das schon richtig eingestellt.
 
 #### Abhaken
-Tippen Sie auf den Kreis vor der Aufgabe. Praxisherz merkt sich Name und Uhrzeit.
+Tippen Sie auf das Kästchen vor der Aufgabe. Praxisherz merkt sich Name und Uhrzeit.
 
 #### Messwert eintragen
 Bei manchen Aufgaben gehört eine Zahl dazu, zum Beispiel die Temperatur im Kühlschrank. Tragen Sie die Zahl ein. Liegt sie außerhalb des erlaubten Bereichs, schreiben Sie kurz dazu, was Sie gemacht haben.
@@ -58,7 +58,7 @@ Klicken Sie auf [[Als bestellt abhaken]]. So bestellt niemand doppelt.
 
 > Danach: Unter [[Bestellt]] sehen Sie, was unterwegs ist.
 
-> Klappt nicht: Fehlt ein Artikel, legen Sie ihn unter [[Artikel und Lieferanten]] mit [[Neuer Artikel]] an.
+> Klappt nicht: Fehlt ein Artikel, klicken Sie unter den Artikeln auf [[Neuer Artikel]]. Sehen Sie das nicht, fehlt Ihnen das Recht zum Bestellen.
 
 ## Vorrat: Nichts läuft unbemerkt ab {#vorrat}
 

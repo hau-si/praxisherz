@@ -42,6 +42,8 @@ Steht dort „Geb.-Datum falsch“, passt es nicht zum Patienten. Klären Sie da
 #### In die Akte legen
 Klicken Sie auf [[In T2med ablegen]]. Oft ist das schon von selbst geschehen, dann steht der Bogen unter „Ablage: Abgelegt“.
 
+> Tipp: Unter „Ohne Patient“ stehen Bögen, die jemand über die Homepage oder den Aushang ausgefüllt hat. Klicken Sie den Bogen an, vergleichen Sie Name und Geburtsdatum und wählen Sie den Patienten.
+
 > Klappt nicht: Lässt sich der Bogen nicht ablegen, öffnen Sie den Patienten in T2med und klicken dort auf „Fragebogen“. Danach genügt hier ein Klick.
 
 > Achtung: Die Antworten liest niemand sofort. Für Notfälle ist der Fragebogen nicht gedacht.

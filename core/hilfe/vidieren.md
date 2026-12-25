@@ -66,6 +66,6 @@ Fehlt eine Ärztin oder ein Arzt, steht das über der Liste, mit der Zahl der of
 Klicken Sie auf [[Ich übernehme]]. Die offenen Aufgaben gehören dann Ihnen.
 
 #### Vertretung fest eintragen
-Der Admin legt unter „Einstellungen“ → „Vertretung beim Vidieren“ fest, wer wen vertritt. Dann sieht die Vertretung vorgelegte Dokumente von selbst.
+Der Admin legt einmal fest, wer wen vertritt: [So geht es](/hilfe/benutzer#vertretung). Bei Urlaub im Programm Personal sieht die Vertretung die Dokumente dann von selbst.
 
 > Klappt nicht: „Zu vidieren“ fehlt? Dann haben Sie das Recht dazu nicht. Der Admin vergibt es unter **Einrichtung → Benutzer und Gruppen**.
