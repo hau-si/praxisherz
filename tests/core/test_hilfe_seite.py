@@ -20,6 +20,11 @@ class HilfeSeite(unittest.TestCase):
         cls.html = (cls.ziel / 'installation.html').read_text(encoding='utf-8')
         cls.text = (cls.ziel / 'installation.txt').read_text(encoding='utf-8')
 
+    def test_kein_doppelpunkt_nach_fragezeichen(self):
+        for f in list(self.ziel.glob('*.html')) + list(self.ziel.glob('*.txt')):
+            self.assertNotRegex(re.sub(r'<[^>]*>', '', f.read_text(encoding='utf-8')), r'\?:', f.name)
+        self.assertIn('<strong>Klappt es nicht?</strong>', self.html)
+
     def test_bloecke_sind_geschlossen(self):
         offen = []
         for zu, name, _ in re.findall(r'<!-- (/?)wp:([a-z-]+)( \{[^>]*\})? -->', self.html):

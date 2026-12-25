@@ -3,7 +3,7 @@ titel: PCs und Drucker
 kurz: Einen neuen PC verbinden, Drucker anlegen und festlegen, welcher Drucker wofür da ist.
 gruppe: Für Admins: einrichten
 reihe: 160
-suche: drucker drucken bondrucker praxisdrucker etikettendrucker belegdrucker papier druckt nicht geht nicht testseite pc computer agent neuer arbeitsplatz einrichten
+suche: drucker drucken bondrucker praxisdrucker etikettendrucker belegdrucker papier druckt nicht geht nicht testseite pc computer agent neuer arbeitsplatz einrichten zwei drucker mehrere anmeldeplatz je pc
 programm: /verwaltung/drucker
 symbol: drucken
 stand: 25.12.2026
@@ -61,6 +61,24 @@ Wählen Sie beim Bondrucker die Papierbreite und beim Etikettendrucker die Etike
 > Danach: Kasse, Terminzettel und Aufgaben drucken auf diesen Geräten.
 
 > Klappt nicht: Ist der Ausdruck abgeschnitten, passt meist die Papierbreite oder die Etikettengröße nicht.
+
+## Zwei Anmeldeplätze: eigener Drucker je PC {#je-pc}
+So druckt jeder Platz auf dem Drucker, der daneben steht.
+
+#### Beide Drucker anlegen
+Legen Sie zuerst beide Drucker an: [Neuen Drucker anlegen](#anlegen).
+
+#### Drucker je PC wählen
+Öffnen Sie **Einrichtung → Arbeitsplätze → PCs**. Unter „Drucker je PC“ wählen Sie in der Zeile des PCs den Bondrucker, den Praxisdrucker und den Etikettendrucker. „(wie für alle)“ heißt: Es gilt die Zuordnung der ganzen Praxis.
+
+#### Speichern
+Klicken Sie auf [[Speichern]].
+
+> Danach: Drucken Sie an jedem Platz einen Beleg zur Probe.
+
+> Tipp: Ist ein Drucker heute kaputt, öffnen Sie an diesem PC **Mein Konto**. Unter „Drucker an diesem PC“ wählen Sie einen anderen und klicken auf [[Für heute speichern]]. Um Mitternacht gilt wieder die normale Einstellung.
+
+> Klappt nicht: Fehlt die Auswahl, ist für diese Aufgabe erst ein Drucker angelegt.
 
 ## Der Drucker druckt nicht {#druckt-nicht}
 

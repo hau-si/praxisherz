@@ -71,7 +71,9 @@ class Wordpress:
         if art in ('punkte', 'nummern', 'haken'):
             return self.liste(b['punkte'], art == 'nummern', '☐ ' if art == 'haken' else '')
         if art == 'kasten':
-            return ('<!-- wp:quote -->\n<blockquote class="wp-block-quote">' + self.absatz(f'<strong>{html.escape(self.kasten[b["kasten"]])}:</strong> {self.inline(b["text"])}')
+            titel = self.kasten[b['kasten']]
+            titel += '' if titel.endswith('?') else ':'
+            return ('<!-- wp:quote -->\n<blockquote class="wp-block-quote">' + self.absatz(f'<strong>{html.escape(titel)}</strong> {self.inline(b["text"])}')
                     + '</blockquote>\n<!-- /wp:quote -->\n')
         if art == 'bild':
             u = f'<figcaption class="wp-element-caption">{html.escape(b["unterschrift"])}</figcaption>' if b['unterschrift'] else ''
