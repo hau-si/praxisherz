@@ -231,11 +231,12 @@ $aufruf = static function () use ($gemerkt, $k, $zw): array {
     clearstatcache();
     return [$n, (string)file_get_contents($zw), array_keys(json_decode($k->entschluesseln((string)file_get_contents($zw), 'vorgaenge-zwischen'), true))];
 };
+// Eines mehr ist erlaubt: Zum absichtlich beschädigten Anliegen liefert OpenSSL ab 3.2 statt eines Fehlers Zufallsdaten, selten gerade 32 Byte lang.
 foreach (['ein Schlüssel je Anliegen' => [[2, 100], 8], 'Höchstzahl erreicht' => [[2, 5], 5]] as $fall => [$g, $soll]) {
     $grenzen->setValue(null, $g);
     file_put_contents($zw, $k->verschluesseln('{"alt1":"eA==","alt2":"eA==","alt3":"eA=="}', 'vorgaenge-zwischen'));
     [$n, $datei, $marken] = $aufruf();
-    check($n === count($l) + 6 && count($marken) <= $g[1] && count(array_diff($marken, ['alt1', 'alt2', 'alt3'])) === $soll, "$fall: Gebrauchte bleiben, Unbenutzte gehen zuerst: " . json_encode([$n, count($l), $marken]));
+    check($n === count($l) + 6 && count($marken) <= $g[1] && in_array(count(array_diff($marken, ['alt1', 'alt2', 'alt3'])), [$soll, min($soll + 1, $g[1])], true), "$fall: Gebrauchte bleiben, Unbenutzte gehen zuerst: " . json_encode([$n, count($l), $marken]));
     foreach ([1, 2] as $_) check($aufruf() === [$n, $datei, $marken], "$fall: nächster Aufruf gleich, Datei nicht neu geschrieben");
 }
 $grenzen->setValue(null, [1500, 10000]);
