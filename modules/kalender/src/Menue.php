@@ -16,7 +16,7 @@ final class Menue {
     private const TELEFON_ALT = 300;
     /** So lange nach dem Einschalten ist es normal, dass Dienst und Telefon sich noch nicht gemeldet haben. */
     private const ANLAUF = 300;
-    /** So viele verschiedene Ansagen für Uhrzeiten nimmt das Telefon. */
+    /** So viele Ansagen für Uhrzeiten nimmt das Telefon höchstens (telefon/lib/kzf_akut.py: MAX_UHRZEITEN). */
     public const ANSAGEN_MAX = 600;
     /** Ab so vielen Buchungen in 15 Minuten fragt die Tagesliste nach. */
     public const VIELE = 6;
@@ -175,8 +175,11 @@ final class Menue {
         if (!self::nimmtAn()) return ['format' => 1, 'an' => false, 'termintage' => false, 'ansagen' => []];
         $paket = Oeffnung::paket($k);
         $ansagen = MenueAngebot::ansagen($paket);
-        return ['format' => 1, 'an' => $ansagen !== [] && count($ansagen) <= self::ANSAGEN_MAX && MenueAngebot::bestaetigt($paket), 'termintage' => MenueAngebot::termintage($paket), 'ansagen' => count($ansagen) <= self::ANSAGEN_MAX ? $ansagen : []];
+        return ['format' => 1, 'an' => $ansagen !== [] && !self::zuViele($ansagen) && MenueAngebot::bestaetigt($paket), 'termintage' => MenueAngebot::termintage($paket), 'ansagen' => self::zuViele($ansagen) ? [] : $ansagen];
     }
+
+    /** Das Telefon spricht zu „1-0600“ drei Sätze: „Am Montag um 10 Uhr“ und, für alle Tage gemeinsam, „Heute um 10 Uhr“ und „Morgen um 10 Uhr“. @param list<string> $ansagen */
+    public static function zuViele(array $ansagen): bool { return count($ansagen) + 2 * count(array_unique(array_map(static fn(string $x): string => substr($x, 2), $ansagen))) > self::ANSAGEN_MAX; }
 
     /** bereit.json erneuern: der Inhalt nur, wenn er sich ändert, die Änderungszeit immer. */
     public static function lebenszeichen(array $bereit): void {
@@ -273,7 +276,7 @@ final class Menue {
         $paket = Oeffnung::paket($k);
         $offen = ($g = T2medSperre::unbestaetigt(self::art(), $paket)) === '' ? '' : 'Zeiten noch nicht als in T2med gesperrt bestätigt: ' . $g . '.';
         if ($offen !== '' && !MenueAngebot::bestaetigt($paket)) return $o('rot', 'offen', $offen);
-        if (count(MenueAngebot::ansagen($paket)) > self::ANSAGEN_MAX) return $o('rot', 'viele', 'Zu viele verschiedene Uhrzeiten für das Telefon.');
+        if (self::zuViele(MenueAngebot::ansagen($paket))) return $o('rot', 'viele', 'Zu viele verschiedene Uhrzeiten für das Telefon. Bitte die Zeiten für Akuttermine verkürzen.');
         $frisch = Zeit::jetzt() - (int)(self::vermerk('menue_an')['zeit'] ?? 0) < self::ANLAUF;
         if (!($lebt = self::lebt()) || self::telefon() === '') return $frisch ? $o('gelb', 'anlauf', 'Wird eingerichtet. Das dauert etwa eine Minute.')
             : (!$lebt ? $o('rot', 'dienst', 'Der Dienst für das Telefonmenü läuft nicht. Das Telefon nimmt Terminwünsche auf wie bisher. Bitte unter Einrichtung → Module das Modul Kalender neu starten.') : $o('rot', 'still', 'Das Modul Telefon meldet sich nicht.'));

@@ -55,7 +55,7 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
 - **Akuttermin im Telefonmenü buchen (freiwillig, Vorgabe aus):** Wer „Termin“ wählt, wird gefragt, ob es um einen Akuttermin geht. Bei Ja kommt der Hinweis auf die 112 (Brustschmerzen, plötzliche starke
   Luftnot), dann nennt das Telefon bis zu drei freie Zeiten aus dem Modul Kalender. Der Anrufer wählt mit einer Taste und sagt seinen Namen (manchmal auch das Geburtsdatum). „Gebucht“ hört er erst, wenn der
   Kalender den Termin eingetragen hat; an eine Handynummer geht eine SMS. Alle anderen Terminwünsche werden aufgenommen wie bisher.
-  - **Einschalten** im Kalender unter Einstellungen → „Akuttermin am Telefon buchen“. Texte, Zustand und „Ablauf anhören“ stehen im Sprachablauf unter „Akuttermin buchen“. Braucht den einfachen Ablauf und eine Sprachausgabe.
+  - **Einschalten** im Kalender unter Einstellungen → „Am Telefon buchen“. Texte, Zustand und „Ablauf anhören“ stehen im Sprachablauf unter „Akuttermin buchen“. Braucht den einfachen Ablauf und eine Sprachausgabe.
   - **Am Anliegen „Termin · Akut“** steht die gebuchte Zeit. Bitte die Aufnahme anhören und den Patienten zuordnen: „Zuordnen und erledigt“ trägt den Namen im Kalender ein. Das Anliegen schließt sich nie von selbst, zugeordnet wird immer von Ihnen.
   - Hat jemand aufgelegt, bevor die Zeit angesagt war, und bekommt er keine SMS, steht „Bitte anrufen“ am Anliegen.
   - Fällt der Kalender aus, fehlt eine Ansage oder ist die Nummer unterdrückt, läuft der Anruf wie bisher: Aufnahme, Anliegen. Der Anrufer hört nie, ob seine Nummer bekannt ist oder schon ein Termin besteht.

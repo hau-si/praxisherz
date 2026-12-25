@@ -69,6 +69,8 @@ check($da() === ['10:00', '10:10', '10:20', '10:30', 'Mi 13.01. 08:00', 'Mi 13.0
 check(count(MenueAngebot::fuerAnruf(Oeffnung::paket($k))) === 3, 'eine Ansage nennt höchstens drei');
 $bereit = Menue::bereit($k);
 check($bereit['an'] && $bereit['termintage'] && count($bereit['ansagen']) === 30 && $bereit['ansagen'][0] === '1-0600' && in_array('3-0480', $bereit['ansagen'], true) && $bereit['ansagen'] === array_values(array_unique($bereit['ansagen'])), 'Uhrzeiten für die Ansagen');
+$viele = static fn(int $tage, int $n): bool => Menue::zuViele(array_merge(...array_map(static fn(int $t): array => array_map(static fn(int $i): string => sprintf('%d-%04d', $t, 480 + 5 * $i), range(1, $n)), range(1, $tage))));
+check(!$viele(4, 100) && $viele(4, 101) && !$viele(1, 180) && $viele(7, 67), 'höchstens 600 Ansagen: je Uhrzeit auch „heute“ und „morgen“');
 $vergeben('10:00'); $vergeben('10:10'); $vergeben('10:20');
 check(array_slice($da(), 0, 2) === ['10:30', 'Mi 13.01. 08:00'], 'von drei freien bleibt eine fürs Telefon');
 $vergeben('10:30');

@@ -11,7 +11,7 @@ GEWAEHLT=" ${*:-$GRUPPEN} "
 for g in $GEWAEHLT; do case " $GRUPPEN " in *" $g "*) ;; *) echo "Unbekannte Gruppe: $g (möglich: $GRUPPEN)"; exit 2 ;; esac; done
 gruppe() { local g; for g in "$@"; do case "$GEWAEHLT" in *" $g "*) return 0 ;; esac; done; return 1; }
 # Tests der Telefonanlage: die lange laufenden Dateien bilden die Gruppe „anlage“, alles Übrige gehört zu „telefon“.
-TELEFON_ANLAGE='test_rueckruf test_zeiten'
+TELEFON_ANLAGE='test_akut_kalender test_rueckruf test_zeiten'
 telefon_tests() {
   local f n
   for f in modules/telefon/tests/test_*.py; do

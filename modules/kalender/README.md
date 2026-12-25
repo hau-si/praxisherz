@@ -86,6 +86,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 - **Akuttermin am Telefon buchen** (Vorgabe aus, nur mit dem Modul Telefon): Wer anruft, drückt nach „Termin“ die 1 und wählt mit einer Taste eine von höchstens drei freien Zeiten, heute oder am nächsten Termintag. Den Namen spricht er auf Band,
   bestätigt wird per SMS mit Link zum Absagen; ohne Handynummer hört er die Zeit zweimal. Alle anderen Terminwünsche nimmt das Telefon auf wie bisher.
   - Es gelten dieselben Regeln wie online (Minuten vorher, Luft, Höchstzahl, unterbesetzt, gesperrte Tage). An jedem Tag bleiben zwei freie Zeiten beim Team; was auf der Homepage steht, bleibt dort.
+  - Das Telefon spricht höchstens 600 verschiedene Zeitansagen. Bei Akutterminen von 5 Minuten reicht das für etwa 7 Stunden an jedem Werktag; sind es mehr, sagt der Kalender das und das Telefon nimmt auf wie bisher.
   - Solange jemand wählt, höchstens 5 Minuten, steht an der Zeit „wird gerade am Telefon vergeben“.
   - Der Termin heißt zuerst „ohne Namen“ und steht unter „Bitte klären“: „Aufnahme anhören“ öffnet das Anliegen im Telefon, dort ordnen Sie den Patienten zu. Von selbst geschieht das nie, denn Rufnummern lassen sich fälschen.
   - **Anhalten:** ein Klick auf der Tagesseite, ohne Rückfrage. Bei ungewöhnlich vielen Buchungen fragt der Kalender nach; höchstens 3 am Tag je Rufnummer, 10 je halbe Stunde und 30 am Tag insgesamt.
