@@ -1,5 +1,16 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.78
+
+- **Wichtig, Lehrpraxis löscht jetzt von selbst:** Angaben und Dokumente verschwinden zehn Jahre nach dem Ende des Praktikums endgültig (eine spätere Rechnung verlängert). Anmeldungen ohne Zusage: sechs Monate nach Absage oder Wunschzeitraum, ohne Zeitraum ein
+  Jahr nach dem Eingang. **Der erste tägliche Lauf nach dem Update löscht alles, was schon abgelaufen ist.** Sehen Sie das Archiv der Lehrpraxis vorher durch. Das Löschdatum steht an der Person. Ein Ende, das mehr als zehn Jahre zurückliegt, lässt sich nicht mehr eintragen.
+- **Qualifikationen für Hausbesuche:** In der Akte unter „Stammdaten“ tragen Sie NäPa, VERAH und Telemedizin ein, bei Ärztinnen und Ärzten Geriatrie und Palliativmedizin. **Mit diesem Modul gelten nur noch die Angaben aus der Akte**, nicht mehr die am Benutzer; auch Ärzte brauchen dafür
+  eine Akte mit „Konto in Praxisherz“. Die Person sieht ihre Angaben nur lesend.
+- **Einspringen (ab Werk aus):** Kolleginnen und Kollegen mit einem Klick per SMS oder E-Mail fragen (Einstellungen → Dienstplan). Die Nachricht nennt nur Tag, Uhrzeit und Arbeitsplatz. Eingetragen wird erst, wenn Sie den Namen antippen; danach bekommen alle Gefragten Bescheid.
+  Klären Sie vorher mit dem Team, ob Sie privat fragen dürfen (nicht rechtlich geprüft). Braucht das Modul Fragebogen.
+- Der Praxiskalender der Basis bekommt offene Anträge und Tage unter der Mindestbesetzung, ohne Gründe.
+- Datenbank Fassung 27. Nicht mit echtem SMS- und E-Mail-Versand und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.77
 
 - Das Modul Kalender erfährt, an welchen Tagen die Mindestbesetzung unterschritten ist und wer wann fehlt: nur Anmeldename und Tag, ganz, vormittags oder nachmittags, nie der Grund. Es zählen nur genehmigte Abwesenheiten.

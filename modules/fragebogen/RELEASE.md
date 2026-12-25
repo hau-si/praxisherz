@@ -1,5 +1,15 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.114
+
+- **Schmale Patientenleiste** bei Einladungen und Scores. Handynummer und E-Mail bzw. „Für Formeln rechnen als“ hängen als weißer Streifen darunter. Nach dem Geschlecht fragt die Seite erst, wenn es auch im Verzeichnis fehlt.
+- **Nichts doppelt in T2med:** Nach einem Abbruch fragt der Bogen „Steht der Eintrag in T2med?“. Lehnt T2med eine Ablage ab, versucht Praxisherz es höchstens zehnmal.
+- **Kontaktdaten:** Die Rückfrage nennt den Wert aus T2med, die Regeln nennen, wer sie wann geändert hat. „Automatisch eintragen, wenn in T2med nichts steht“ sieht unmittelbar vor dem Schreiben noch einmal nach.
+- **Einspringen:** verschickt die Frage „Können Sie einspringen?“ aus dem Modul Personal und gibt die Antwort zurück (dort ab Werk aus). Eine neue Fassung des Briefkastens ist nicht nötig.
+- **Lehrpraxis:** Die Kopie der Anmeldung wird 30 Tage nach der Übergabe an Personal gelöscht.
+- QR-Code und Bon drucken am Drucker dieses PCs.
+- Datenbank Fassung 23. Braucht die Basis ab 0.22.0-beta.493. Nicht mit echtem T2med, SMS- und E-Mail-Versand, Briefkasten oder auf der VM geprüft.
+
 ## 0.1.0-beta.113
 
 - **Neuer Patientenkopf** (wie in allen Modulen): eine Zeile mit Name, Geburtsdatum und Notiz, darunter gleich große Kacheln mit Symbol. Weiß = etwas tun, Farbe = Stand einer Abfrage.

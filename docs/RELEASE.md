@@ -1,5 +1,49 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.493
+
+- **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh` (neuer Dienst für die Entfernung, Schlüsselspeicher für die T2med-Zugangsdaten, neue Verbindung für Kasse und Terminzettel).
+- **Vorher ansehen:** Die Lehrpraxis löscht Abgelaufenes jetzt von selbst, der erste tägliche Lauf sofort und endgültig (`modules/personal/RELEASE.md`). Mit dem Modul Personal gelten Qualifikationen (NäPa, VERAH, Geriatrie, Palliativmedizin) nur noch aus der Personalakte.
+- **Ab Werk aus:** Ziffernvorschläge, Entfernung, „Unterwegs“, Akuttermin im Telefonmenü, Ausfallmeldung des Telefons, Einspringen und das Lesen von Medikamenten und Impfungen aus der Akte.
+- Zusammen aktualisieren: Kasse 2.3.4-beta.166, Signatur 0.1.0-beta.117, Sono 0.1.0-beta.61, Fragebogen 0.1.0-beta.114, Dokumente 0.1.0-beta.85, Telefon 0.1.0-beta.218, Kalender 0.1.0-beta.8, Personal 0.1.0-beta.78, Aufgaben 0.1.0-beta.58, Terminzettel 1.3.0-beta.56.
+  Die Arbeitsplätze holen sich den Agent 2.30.0 von selbst. Schnittstelle für Module 20.
+
+**Patientenleiste und Bedienung**
+
+- **Schmale Patientenleiste:** eine Zeile mit Name, Geburtsdatum, Alter und Nummer, rechts kleine Symbole; in jedem Modul gleich hoch und an derselben Stelle. Die Farbe zeigt die Versicherung (Privat blau, HZV orange, Gesetzlich grün, dazu das Wort); ist sie offen, steht dort ein „?“.
+  Offenes erscheint nur, wenn es etwas gibt. Der Stift führt in jedem Modul zu den Patientendaten im Verzeichnis und zurück. Am Handy zwei knappe Zeilen. Der Inhalt darunter rutscht beim Laden nicht mehr nach.
+- **Hilfe nach Aufgaben:** kurze Anleitungen für alle Module, jede Aufgabe in wenigen Schritten. Das „?“ neben dem Titel einer Seite öffnet die passende Stelle. Die Suche versteht Alltagswörter („Drucker druckt nicht“).
+- **Handy oder Tablet verbinden:** QR-Code unter Mein Konto und Einrichtung → Arbeitsplätze, Anleitung für iPhone, iPad und Android. iPhone und iPad laden das Zertifikat als Profil.
+- **Pflichtfelder** tragen in Formularen einen roten Stern. Ohne Stern bleiben die Anmeldung und Formulare mit nur einem Feld.
+- **Praxiskalender:** Jahr und Monat zeigen auch beantragte Abwesenheiten, Tage mit zu wenig Personal (nur mit eingestellter Mindestbesetzung) und den Bereitschaftsdienst.
+
+**Hausbesuche**
+
+- **Stammdaten:** Wohnform, Stockwerk, Tür, Klingel und Hinweis zum Weg, HZV-Vertrag, Pflegegrad, palliativ und letztes Assessment; am Heim Kooperationsvertrag und Wohnbereiche. Sortiert wird nach Haus, Stockwerk und Zimmer. Am Besuch steht, wer besucht hat und wann bestellt wurde.
+- **Ziffern vorschlagen (ab Werk aus):** nach EBM, HZV Bayern und GOÄ, jede mit einem Satz warum. Liste „Ziffern der heutigen Tour“ zum Kopieren und Abhaken. Es ist nur ein Vorschlag, der Arzt entscheidet; Praxisherz trägt nichts in die Abrechnung ein.
+  **Die Regeln sind nicht ärztlich gegengelesen** und gelten ab 01.01.2027; bis dahin steht das am Besuch.
+- **Entfernung und Wegegeldzone (ab Werk aus):** Luftlinie und Zone unter der Anschrift, im Verzeichnis und am Besuch. An die Adresssuche Photon (komoot) gehen nur Straße, Hausnummer, PLZ und Ort: einmal für die Praxis und einmal je Patientenanschrift, erst wenn jemand sie öffnet. Bei einem Einfamilienhaus lässt das
+  trotzdem auf eine Person schließen. Von Hand Eingetragenes geht vor. Datenschutz nicht rechtlich geprüft.
+- **„Unterwegs“ (ab Werk aus):** Besuche von heute verschlüsselt aufs eigene Handy mitnehmen, ohne Netz eintragen, in der Praxis abgleichen. Nach 24 Stunden, fünf falschen Codes oder einer Sperre lassen sich die Besuche dort nicht mehr öffnen; Eingetragenes bleibt verschlüsselt, bis die Praxis es hat. Widerspricht sich etwas, gilt die Praxis.
+  Ziffern, Diagnosen und Versicherung gehen nicht mit. **Vor der ersten Fahrt einmal im Flugmodus ausprobieren** (Hilfe „Hausbesuche ohne Netz am Handy“). Neues Recht, Vorgabe Admin und Arzt; geänderte Gruppen bekommen es von Hand.
+- **Qualifikationen** kommen aus der Personalakte, sonst vom Benutzer. Ohne gemeldete Geriatrie erscheinen die Ziffern nicht, die sie verlangen.
+- **Medikamente und Impfungen aus T2med (ab Werk aus):** jüngster Medikationsplan und die Impfungen aus der eigenen Praxis, wörtlich aus der Akte. Bis zur Freigabe durch T2med nur mit eingetragenen Testpatienten. Die Liste ist kein Impfstatus. Neues Recht „Akte“ (Vorgabe Admin und Arzt).
+
+**Drucker, Telefon am PC und T2med**
+
+- **Drucker je PC:** Bon-, Praxis- und Etikettendrucker je PC (Einrichtung → Arbeitsplätze), vorbelegt „wie für alle“. „Drucker an diesem PC“ unter Mein Konto gilt für heute, etwa bei Papierstau. Ein entfernter Drucker wird gemeldet, nie still ersetzt. Mit nur einem Drucker ändert sich nichts.
+- **Agent 2.30.0:** Mikrofon, Lautsprecher und Klingeln fest wählen (noch einmal auf den Kopfhörer klicken). Wird das Headset abgezogen, sind Ton und Mikrofon aus, bis jemand „Über Lautsprecher weiter“ klickt. Das Fenster „Anruf“ zeigt, wer wartet, und kommt je PC auf Wunsch schon ab der Warteschlange.
+- **Zugangsdaten für T2med** liegen verschlüsselt im Schlüsselspeicher des Servers; vorhandene Installationen stellen sich von selbst um. Ältere Sicherungen enthalten sie bis zu ihrem Ablauf in der bisherigen Form.
+- **Nichts doppelt in T2med:** Bricht das Schreiben in die Akte ab, schreibt Praxisherz nichts von selbst noch einmal, sondern fragt „Steht der Eintrag in T2med?“.
+- **Neue Kontaktdaten in T2med:** Bevor eine Nummer oder E-Mail-Adresse ersetzt wird, fragt Praxisherz bei Bedarf nach. Abschaltbar unter Einrichtung → T2med; bei einem Konflikt fragt es trotzdem.
+- GDT: Module erfahren, ob der PC die Datei geschrieben hat (bisher wertet das nur Dokumente aus).
+
+**Neues Modul und Tests**
+
+- **Auswertung** 0.1.0-beta.1: Statistiken aus T2med (EBM, HZV, GOÄ) je Quartal einlesen und mit dem Vorjahr vergleichen, Zuschläge schätzen, die zehn Voraussetzungen der Vorhaltepauschale. Gespeichert werden nur Summen, keine Patientendaten. Installieren unter Einrichtung → Module.
+- Tests laufen mehrere zugleich und werden gefunden statt aufgezählt.
+- Alles nur mit Tests und in Chromium mit erfundenen Daten geprüft: nicht auf der VM, nicht mit echtem T2med, Drucker, Telefon oder Headset, nicht unter Windows oder am Mac und nicht auf einem echten Handy.
+
 ## 0.22.0-beta.492
 
 - Kalender: „Arzt fällt aus“ mit Telefonliste, neuer Termin gleich in der Absage, Terminlink „Patient wählt selbst“, weitere Terminarten online, Telefontermin, mehrere Termine auf einmal (`modules/kalender/RELEASE.md`).

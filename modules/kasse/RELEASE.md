@@ -1,5 +1,13 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.166
+
+- **Schmale Patientenleiste:** „T2m-Rechnung“ und „IGeL“ stehen als kleine Umschalter neben den Symbolen. Der Stift öffnet die Patientendaten im Verzeichnis. Rechnungsliste und Kassenansicht rutschen beim Laden nicht mehr nach.
+- **Drucker je PC:** Quittung und Rechnung kommen am Drucker des PCs heraus, an dem die Zahlung begann. Nach der Zahlung steht da, an welchem Bondrucker der Beleg liegt.
+- **Nichts doppelt in T2med:** Unterschriebene Dokumente legt die Kasse nach einem Abbruch nicht ein zweites Mal ab. Konnte sie ihre Antwort an Signatur nicht speichern, holt sie das nach. Wurde der Akteneintrag zu einer Zahlung unterbrochen, fragt sie „Steht der Eintrag in T2med?“.
+- Pflichtfelder in der Kassenansicht sind gekennzeichnet.
+- Datenbank Fassung 40. Braucht die Basis ab 0.22.0-beta.493. Nicht mit echtem Drucker, Kartenterminal, T2med oder auf der VM geprüft.
+
 ## 2.3.4-beta.165
 
 - **Neuer Patientenkopf** (wie in allen Modulen): eine Zeile mit Name, Geburtsdatum und Notiz, darunter gleich große Kacheln mit Symbol. Weiß = etwas tun, Farbe = Stand einer Abfrage.

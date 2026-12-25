@@ -1,5 +1,11 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.61
+
+- **Nichts doppelt in T2med:** Solange unklar ist, ob ein Befund angekommen ist, steht dort „Steht der Eintrag in T2med?“ statt „In die Akte“. Diagnosen und Procedere werden dabei nicht doppelt gemerkt.
+- Hinweise nennen den Reiter „Drittanbieter“ statt der alten Bezeichnung.
+- Datenbank Fassung 12. Braucht die Basis ab 0.22.0-beta.493. Nicht mit echtem T2med oder auf der VM geprüft.
+
 ## 0.1.0-beta.60
 
 - **Neuer Patientenkopf** (wie in allen Modulen): eine Zeile mit Name, Geburtsdatum und Notiz, darunter gleich große Kacheln mit Symbol. Weiß = etwas tun, Farbe = Stand einer Abfrage.

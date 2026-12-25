@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.58
+
+- Etiketten drucken am Etikettendrucker dieses PCs; Knöpfe nennen ihn, wenn es mehrere gibt. Braucht die Basis ab 0.22.0-beta.493. Nicht mit echtem Drucker geprüft.
+
 ## 0.1.0-beta.57
 
 - „Aus anderen Modulen“ zeigt Aufgaben aus der Teambesprechung und führt direkt dorthin.

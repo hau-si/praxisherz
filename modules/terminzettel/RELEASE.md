@@ -1,5 +1,10 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.56
+
+- **Drucker je PC:** Der Zettel kommt am Bondrucker des PCs heraus, der die Terminliste aus T2med geschickt hat; das Protokoll nennt den PC. Ist der PC nicht erkennbar (Terminalserver, mehrere PCs mit einer Adresse), gilt der Drucker für alle.
+- Braucht die Basis ab 0.22.0-beta.493. Nicht mit T2med, echtem Bondrucker oder auf der VM geprüft.
+
 ## 1.3.0-beta.55
 
 - Die Beispiele in der Vorschau passen zusammen (Termine vor dem Urlaub, Vertretung mit eigenem Namen).

@@ -1,5 +1,58 @@
 [
   {
+    "version": "0.22.0-beta.493",
+    "punkte": [
+      {
+        "titel": "Patientenleiste wieder schmal",
+        "text": "Eine Zeile mit kleinen Symbolen. Die Farbe zeigt die Versicherung: Privat blau, HZV orange, Gesetzlich grün. Mit dem Stift ändern Sie Telefon, Adresse und mehr. Mit der Lupe wählen Sie einen anderen Patienten.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Hilfe zu jeder Seite",
+        "text": "Klicken Sie auf das Fragezeichen neben dem Titel. Es öffnet die passende kurze Anleitung. Oder tippen Sie in der Hilfe ein, was nicht klappt.",
+        "link": "/hilfe",
+        "modul": ""
+      },
+      {
+        "titel": "Hausbesuche: Stockwerk, Ziffern, Unterwegs",
+        "text": "Stockwerk, Tür und Klingel stehen bei der Adresse. Ein Admin kann zwei Dinge einschalten: Vorschläge für Abrechnungsziffern und „Unterwegs“, also die Besuche von heute auf dem Handy, auch ohne Empfang.",
+        "link": "/verwaltung/hausbesuche",
+        "modul": "core:hausbesuche"
+      },
+      {
+        "titel": "Eigener Drucker für jeden PC",
+        "text": "Zwei Anmeldeplätze, zwei Bondrucker: Wählen Sie den Drucker unter Einrichtung → Arbeitsplätze beim PC. Belege und Zettel kommen dann am richtigen Platz heraus.",
+        "link": "/hilfe/drucker#je-pc",
+        "modul": "admin"
+      },
+      {
+        "titel": "Akuttermin am Telefon buchen",
+        "text": "Wer akut krank ist, wählt im Telefonmenü selbst eine freie Zeit; aufs Handy kommt eine SMS. Alle anderen Terminwünsche landen wie bisher bei den Anliegen. Zu Beginn ist es ausgeschaltet.",
+        "link": "/hilfe/kalender#telefonmenue",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Neues Modul: Auswertung",
+        "text": "Vergleicht Ihre Abrechnungsstatistik aus T2med mit dem Vorjahr. Gespeichert werden nur Summen, keine Patientendaten. Installieren unter Einrichtung → Module.",
+        "link": "/hilfe/auswertung",
+        "modul": "admin"
+      },
+      {
+        "titel": "T2med: nichts doppelt, nichts verloren",
+        "text": "Wurde ein Akteneintrag unterbrochen, fragt Praxisherz „Steht der Eintrag in T2med?“. Kommt ein Dokument nicht bis zum PC, liegt es mit „Nicht in T2med“ wieder offen im Posteingang.",
+        "link": "/hilfe/t2med#frage",
+        "modul": ""
+      },
+      {
+        "titel": "Lehrpraxis löscht alte Angaben von selbst",
+        "text": "Im Modul Personal: zehn Jahre nach dem Praktikum, ohne Zusage nach einigen Monaten. Das gilt sofort und endgültig. Das Datum steht an jeder Person; sehen Sie das Archiv gleich durch.",
+        "link": "/personal/team?ansicht=lehrpraxis",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.492",
     "punkte": [
       {

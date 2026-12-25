@@ -1,5 +1,15 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.8
+
+- **Akuttermin am Telefon buchen (ab Werk aus):** Wer anruft, drückt nach „Termin“ die 1 und wählt mit einer Taste eine von höchstens drei freien Zeiten. Bestätigt wird per SMS. Alle anderen Terminwünsche werden aufgenommen wie bisher.
+- Einschalten unter Einstellungen → Am Telefon buchen. Nötig sind das Modul Telefon ab 0.1.0-beta.218 mit einfachem Ablauf und eine eingerichtete Stimme.
+- Der Termin heißt zuerst „ohne Namen“ und steht unter „Bitte klären“. „Aufnahme anhören“ führt zum Anliegen, dort ordnen Sie den Patienten zu.
+- An jedem Tag bleiben zwei freie Zeiten beim Team, und was auf der Homepage steht, bietet das Telefon nicht an. „Anhalten“ auf der Tagesseite wirkt sofort. Schiebt das Team dort ein, wo gerade jemand am Telefon wählt, gehört die Zeit dem Team.
+- Grenze: höchstens 600 Zeitansagen. Bei Akutterminen von 5 Minuten reicht das für etwa 7 Stunden an jedem Werktag; sind es mehr, sagt der Kalender das.
+- Zettel drucken am Bondrucker dieses PCs. Der Hinweis „Namen ausgeblendet“ ist so niedrig wie die neue Patientenleiste.
+- Datenbank Fassung 10, neuer Dienst für das Telefonmenü; beides richtet das Update des Moduls ein. Mit echtem Asterisk 20 und nachgestelltem Anrufer geprüft; nicht mit echtem Telefon, SMS-Versand, T2med oder auf der VM.
+
 ## 0.1.0-beta.7
 
 - **Arzt fällt aus:** Zeitraum antippen, ansehen, absagen. Vorher steht da, wer eine SMS oder E-Mail bekommt und wen Sie anrufen müssen. Die Nachrichten gehen erst nach 3 Minuten hinaus, so lange nimmt „Rückgängig“ alles zurück. Ein Grund steht nie in der Nachricht. „Früher zurück“ und „Länger weg“ ändern den Zeitraum später.

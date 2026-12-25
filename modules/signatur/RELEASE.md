@@ -1,5 +1,13 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.117
+
+- **Schmale Patientenleiste** mit Stift zu den Patientendaten im Verzeichnis; das Namensfeld blitzt beim Laden nicht mehr kurz auf.
+- **Drucker je PC:** Das unterschriebene Dokument druckt am Praxisdrucker des PCs, an dem der Vorgang begann.
+- **Nichts doppelt in T2med:** PDF und Akteneintrag entstehen auch nach einem Abbruch nur einmal. Ist der Ausgang unklar, fragt die Vorgangsliste „Steht der Eintrag in T2med?“. Das gilt auch, wenn die Kasse beim Ablegen abgebrochen hat.
+- Vor neuen Kontaktdaten in T2med fragt Praxisherz bei Bedarf nach (Einstellung der Basis).
+- Datenbank Fassung 30. Braucht die Basis ab 0.22.0-beta.493. Nicht mit echtem Pad, Drucker, T2med oder auf der VM geprüft.
+
 ## 0.1.0-beta.116
 
 - **Neuer Patientenkopf** (wie in allen Modulen): eine Zeile mit Name, Geburtsdatum und Notiz, darunter gleich große Kacheln mit Symbol. Weiß = etwas tun, Farbe = Stand einer Abfrage.

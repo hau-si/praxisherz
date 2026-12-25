@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.36
+
+- Nur eine Prüfung im Testlauf angepasst (Suchwörter im Menü); am Programm ändert sich nichts.
+
 ## 0.1.0-beta.35
 
 - **Teambesprechung:** Termine einzeln oder wiederkehrend, bei geschlossener Praxis am nächsten Praxistag. Alle mit Zugang schlagen Themen vor. Punkte aus dem Fehlerbuch (ohne Namen), Fragen der Patientenbefragung unter dem Ziel

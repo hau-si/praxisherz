@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.218
+
+- **Akuttermin im Telefonmenü buchen (ab Werk aus, eingeschaltet wird im Kalender):** Wer „Termin“ wählt und akut krank ist, hört den Hinweis auf die 112 und dann bis zu drei freie Zeiten. Er wählt mit einer Taste und sagt seinen Namen. „Gebucht“ hört er erst,
+  wenn der Termin im Kalender steht; an eine Handynummer geht eine SMS. Alle anderen Terminwünsche bleiben Anliegen.
+- Das Anliegen „Termin · Akut“ zeigt die gebuchte Zeit. „Zuordnen und erledigt“ trägt den Namen im Kalender ein; von selbst schließt es sich nie. Texte ändern und anhören: Sprachablauf → „Akuttermin buchen“.
+- Fällt der Kalender aus, fehlt eine Ansage oder ist die Nummer unterdrückt, läuft der Anruf wie bisher. Das Gespräch mit der KI bucht nicht.
+- **Ausfall melden (ab Werk aus):** Kommen keine Anrufe mehr an, geht auf Wunsch zusätzlich eine E-Mail oder SMS hinaus, zu den Sprechzeiten oder immer, bei langem Ausfall alle vier Stunden noch einmal. Mit Probe-Knopf. Ohne Internet kommt auch diese Nachricht nicht an.
+- **Fenster „Anruf“ ab Warteschlange:** Je PC einschaltbar (Einrichtung → Arbeitsplätze → PCs). „Annehmen“ kommt dazu, sobald es an diesem Platz klingelt.
+- **E-Mail-Anliegen:** „Mehr“ → „Nach Dokumente geben“ übergibt die ganze E-Mail mit Patient und Notizen. Hier liegt das Anliegen noch 7 Tage im Papierkorb.
+- **Schmale Patientenleiste** am Anliegen, bei SMS und im Fenster „Anruf“: Lupe = anderer Patient, Stift = Patientendaten im Verzeichnis.
+- **Nichts doppelt in T2med:** Bricht „In die Akte schreiben“ ab, fragt das Anliegen „Steht der Eintrag in T2med?“.
+- Braucht die Basis ab 0.22.0-beta.493. Mit echtem Asterisk 20 und nachgestelltem Anrufer geprüft; nicht mit echtem Telefon, Headset, SMS- und E-Mail-Versand, T2med oder auf der VM.
+
 ## 0.1.0-beta.217
 
 - „Patient wählt selbst“ am Anliegen: Das Team schickt dem Patienten einen Link, er wählt seine Zeit. Solange der Link gilt, steht das Anliegen unter „Später“; danach erledigt es sich oder steht wieder unter „Neu“.

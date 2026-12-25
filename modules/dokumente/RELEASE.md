@@ -1,5 +1,17 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.85
+
+- **Erledigt heißt: am PC angekommen.** Geht ein Dokument über GDT an T2med, gilt es erst als erledigt, wenn der PC die Datei geschrieben hat. Bis dahin steht es unter „Geht gerade an T2med“. Klappt es nicht, liegt es wieder offen im Posteingang, rot mit
+  „Nicht in T2med“ und Grund. Ob T2med die Datei danach eingelesen hat, erfährt Praxisherz nicht.
+- **Ganze E-Mails verschieben:** „Mehr“ → „Als Anliegen ins Telefon geben“ macht aus einer E-Mail ein Anliegen. Umgekehrt kommen E-Mail-Anliegen aus dem Telefon mit Patient und Notizen hierher. Gibt es die E-Mail hier nicht mehr, geht das Anliegen dort wieder auf.
+- **PDF-Anhänge aus E-Mails** werden vor dem Öffnen neu geschrieben, ohne Skripte, eingebettete Dateien und Links. Bei E-Rechnungen geht das Original in den Rechnungsausgang. PDFs mit Kennwort lassen sich nicht bereinigen und sind so gekennzeichnet.
+- **KIM nicht zustellbar:** Kommt eine gesendete Nachricht zurück, steht sie im Ausgang wieder unter „Offen“, rot und mit Grund.
+- **Merkblätter mit Link** gibt es auch als QR-Code, am Bildschirm und auf dem Bondrucker.
+- Alle markierten E-Mails gehen mit einem Klick in den Rechnungsausgang. Absender und Empfänger zeigen Symbol und Stockwerk-Zeichen aus dem Verzeichnis.
+- **Schmale Patientenleiste:** Lupe = anderer Patient, Stift = Patientendaten ändern. Gedruckt wird am Drucker dieses PCs.
+- Datenbank Fassung 26. Zusammen mit Basis 0.22.0-beta.493 und Telefon 0.1.0-beta.218 aktualisieren. Nicht mit echtem T2med, unter Windows, mit echtem Postfach, KIM-Clientmodul, Bondrucker oder auf der VM geprüft.
+
 ## 0.1.0-beta.84
 
 - **Neuer Patientenkopf** (wie in allen Modulen): eine Zeile mit Name, Geburtsdatum und Notiz, darunter gleich große Kacheln mit Symbol. Weiß = etwas tun, Farbe = Stand einer Abfrage.
