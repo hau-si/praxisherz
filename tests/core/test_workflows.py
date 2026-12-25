@@ -1,11 +1,17 @@
 """Prüft die GitHub-Workflows (.github/workflows): Schreibrecht nur im Veröffentlichungs-Job, dieselbe Prüfung (mit shellcheck
-und ruff) vor jeder Veröffentlichung, kein Zugriffstoken im ausgecheckten Arbeitsordner."""
+und ruff) vor jeder Veröffentlichung und je Stand nur einmal, kein Zugriffstoken im ausgecheckten Arbeitsordner. Dazu der Testlauf selbst
+(tests/run-all.sh, aufgaben.py, laeufer.py, einheit.py): Es geht kein Test verloren, und jeder rote fällt auf."""
+import contextlib
+import io
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 try:
     import yaml
@@ -14,10 +20,21 @@ except ImportError:      # python3-yaml fehlt: am eigenen Rechner überspringen,
 
 ROOT = Path(__file__).resolve().parents[2]
 WF = ROOT / '.github' / 'workflows'
+sys.path.insert(0, str(ROOT / 'tests'))
+import aufgaben  # noqa: E402
+import laeufer  # noqa: E402
+from aufgaben import Aufgabe  # noqa: E402
 
 
 def laden(name: str) -> dict:
     return yaml.safe_load((WF / name).read_text(encoding='utf-8'))
+
+
+def vorher(jobs: dict, job: str) -> set[str]:
+    """Alle Jobs, die grün sein müssen, bevor $job beginnt."""
+    n = jobs[job].get('needs') or []
+    alle = {n} if isinstance(n, str) else set(n)
+    return alle.union(*(vorher(jobs, x) for x in alle))
 
 
 @unittest.skipIf(yaml is None, 'python3-yaml nicht installiert')
@@ -35,9 +52,11 @@ class Workflows(unittest.TestCase):
             for verboten in ('run-all.sh', 'starter-bauen', 'release-bauen', 'python3', 'bash '):
                 self.assertNotIn(verboten, text, name)
             self.assertIn('gh release create', text)
-            self.assertIn('bauen', v['needs'])
-            # Gebaut wird erst nach der Prüfung, und die Prüfung ist dieselbe wie bei jedem Push.
-            self.assertIn('pruefung', w['jobs']['bauen']['needs'], name)
+            # Veröffentlicht wird erst nach dem Bauen und der ganz grünen Prüfung; nichts davon darf scheitern (kein always() o. Ä.).
+            self.assertLessEqual({'bauen', 'pruefung'}, vorher(w['jobs'], 'veroeffentlichen'), name)
+            for job, d in w['jobs'].items():
+                self.assertNotRegex(str(d.get('if', '')), r'always|failure|cancelled|success', f'{name}: {job}')
+                self.assertNotIn('continue-on-error', str(d), f'{name}: {job}')
             self.assertEqual(w['jobs']['pruefung']['uses'], './.github/workflows/pruefung.yml', name)
             self.assertEqual(w['jobs']['pruefung'].get('permissions'), {'contents': 'read'}, name)
 
@@ -52,33 +71,47 @@ class Workflows(unittest.TestCase):
         self.assertRegex(text, r'integration/pakete\.sh [^\n]*shellcheck')
         self.assertIn('ruff', text)
         self.assertIn('bash tests/run-all.sh "$GRUPPE"', text)
-        # Ohne MariaDB überspringen sich die Tests der Akuttermine still
+        # Ohne MariaDB überspringen sich die Tests der Akuttermine: in jeder Gruppe, die eine solche Datei hat
         db = [s for s in tests['steps'] if 'mariadb-server-core' in s.get('run', '')]
         self.assertEqual(len(db), 1)
         self.assertIn('php-mysql', db[0]['run'])
-        lauf = (ROOT / 'tests' / 'run-all.sh').read_text(encoding='utf-8')
-        for datei in ('modules/homepage/tests/termin-plugin.php', 'modules/homepage/tests/termin.php',
-                      'tests/browser/test_termin_homepage.py', 'tests/browser/test_termin_link.py', 'tests/browser/test_termin_ablauf.py'):
-            gruppe = re.findall(r'^if gruppe (\w+); then$', lauf[:lauf.index(datei)], re.M)[-1]
-            self.assertIn(f"matrix.gruppe == '{gruppe}'", db[0]['if'], datei)
+        self.assertEqual(db[0]['if'], "matrix.gruppe == 'module' || startsWith(matrix.gruppe, 'browser')")
+        mit = {a.gruppe for a in aufgaben.alle_aufgaben() if (ROOT / a.name).is_file() and re.search(r'mariadb|MariaDB', (ROOT / a.name).read_text(encoding='utf-8'))
+               and a.name != 'tests/core/test_workflows.py'}
+        self.assertTrue(mit)
+        self.assertLessEqual(mit, {'module', *aufgaben.BROWSER})
+
+    def test_beta_wird_genau_einmal_geprueft(self):
+        """Ein Push auf „beta“: eine vollständige Prüfung, immer, auch ohne neue Version, und kein Lauf wird von einem neueren verdrängt."""
+        def bei(name):
+            w = laden(name)
+            return w.get('on', w.get(True))
+        self.assertEqual(bei('pruefung.yml')['push']['branches'], ['main'])
+        self.assertEqual(bei('beta.yml')['push']['branches'], ['beta'])
+        w = laden('beta.yml')
+        self.assertEqual(set(w['jobs']['pruefung']), {'uses', 'permissions'})      # kein „needs“, kein „if“
+        self.assertNotIn('concurrency', w)
+        self.assertNotIn('concurrency', laden('pruefung.yml'))
+        self.assertEqual([j for j, d in w['jobs'].items() if 'concurrency' in d], ['veroeffentlichen'])
+        for datei in WF.glob('*.yml'):
+            if datei.name not in ('beta.yml', 'release.yml', 'pruefung.yml'):
+                self.assertNotIn('run-all.sh', datei.read_text(encoding='utf-8'), datei.name)
 
     def test_jede_gruppe_laeuft(self):
-        """Die Gruppen aus tests/run-all.sh laufen auf GitHub alle, auf beiden Systemen und je genau einmal."""
-        text = (ROOT / 'tests' / 'run-all.sh').read_text(encoding='utf-8')
-        gruppen = re.search(r"^GRUPPEN='([^']+)'$", text, re.M).group(1).split()
+        """Die Gruppen aus tests/aufgaben.py laufen auf GitHub alle, auf beiden Systemen und je genau einmal."""
         jobs = laden('pruefung.yml')['jobs']
         teile = 0
         for name, mehr in (('tests', []), ('ubuntu-26-04', ['nginx'])):
             s = jobs[name]['strategy']
             self.assertIs(s['fail-fast'], False, name)
-            self.assertEqual(sorted(' '.join(s['matrix']['gruppe']).split()), sorted(gruppen + mehr), name)
+            self.assertEqual(sorted(' '.join(s['matrix']['gruppe']).split()), sorted([*aufgaben.GRUPPEN, *mehr]), name)
             self.assertEqual(jobs[name]['env']['GRUPPE'], '${{ matrix.gruppe }}', name)
             teile += len(s['matrix']['gruppe'])
-        self.assertLessEqual(teile, 10)          # Prüfung und Beta-Release laufen zugleich, GitHub erlaubt 20 Jobs
+        self.assertLessEqual(teile + len(jobs) - 2 + len(laden('beta.yml')['jobs']) - 1, 20)          # GitHub erlaubt 20 Jobs gleichzeitig
         self.assertIn('bash tests/integration/ubuntu-26-04.sh "${gruppen[@]}"', '\n'.join(x.get('run', '') for x in jobs['ubuntu-26-04']['steps']))
         self.assertIn('go test -v -run "Ton|Kanal|Gleiches|T2med" .', '\n'.join(x.get('run', '') for x in jobs['windows']['steps']))
         innen = (ROOT / 'tests' / 'integration' / 'ubuntu-26-04.sh').read_text(encoding='utf-8')
-        self.assertIn('then bash tests/integration/nginx.sh < /dev/null; else bash tests/run-all.sh "$@" < /dev/null; fi', innen)
+        self.assertIn('then bash tests/integration/nginx.sh < /dev/null; else PLAETZE=$(nproc) bash tests/run-all.sh "$@" < /dev/null; fi', innen)
 
     def test_kein_token_im_arbeitsordner(self):
         for datei in sorted(WF.glob('*.yml')):
@@ -96,58 +129,234 @@ class Workflows(unittest.TestCase):
                     self.assertNotIn('${{', s.get('run', ''), f'{name}: {job}')
 
 
-class Testlauf(unittest.TestCase):
-    """tests/run-all.sh: Mit PRUEFWERKZEUGE=pflicht ist ein fehlendes Prüfwerkzeug ein Fehler, sonst nur ein Hinweis."""
+class Aufgabenliste(unittest.TestCase):
+    """tests/aufgaben.py: Jede Testdatei läuft, in genau einer Gruppe."""
 
-    def funktion(self) -> str:
-        text = (ROOT / 'tests' / 'run-all.sh').read_text(encoding='utf-8')
-        m = re.search(r'^werkzeug_fehlt\(\) \{\n.*?^\}\n', text, re.M | re.S)
-        self.assertIsNotNone(m)
-        self.assertIn('ruff check --no-cache --select E,F,W,B --line-length 180', text)
-        self.assertIn('werkzeug_fehlt ruff', text)
-        self.assertIn('werkzeug_fehlt shellcheck', text)
-        self.assertNotIn('Stilprüfung übersprungen', text)
-        return m.group(0)
+    def test_alles_zugeordnet(self):
+        self.assertEqual(aufgaben.luecken(), [])
+        alle = aufgaben.alle_aufgaben()
+        namen = [a.name for a in alle]
+        self.assertEqual(len(namen), len(set(namen)))
+        self.assertEqual({a.gruppe for a in alle}, set(aufgaben.GRUPPEN))
+        # Unabhängig nachgesehen, was git kennt: alles, was nach Test aussieht, ist eine Aufgabe oder eine benannte Hilfsdatei
+        r = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard'], cwd=ROOT, capture_output=True, text=True)
+        if r.returncode == 0 and r.stdout:
+            sieht_so_aus = {d for d in r.stdout.splitlines() if re.search(r'(^|/)tests/(.*/)?(test_[^/]+\.py|[^/]+\.php|[^/]+\.test\.js)$', d) and '/fixtures/' not in d
+                            and not d.startswith(aufgaben.EIGENE_LAEUFE) and (ROOT / d).is_file()}
+            self.assertGreater(len(sieht_so_aus), 300)
+            self.assertEqual(sieht_so_aus - set(namen) - set(aufgaben.HILFSDATEIEN), set())
 
-    def test_jeder_abschnitt_gehoert_zu_einer_gruppe(self):
-        """Kein Abschnitt außerhalb eines Blocks „if gruppe …“, nur bekannte Gruppen, jede wird benutzt."""
-        text = (ROOT / 'tests' / 'run-all.sh').read_text(encoding='utf-8')
-        gruppen = re.search(r"^GRUPPEN='([^']+)'$", text, re.M).group(1).split()
-        rumpf = text[text.index('\nif gruppe '):]
-        bloecke = re.findall(r'^if gruppe ([a-z0-9 ]+); then\n(.*?)^fi$(?=\n\n)', rumpf, re.M | re.S)
-        self.assertEqual({g for b in bloecke for g in b[0].split()}, set(gruppen))
-        self.assertEqual(sum(len(re.findall(r"^ *step '", b[1], re.M)) for b in bloecke), len(re.findall(r"^ *step '", text, re.M)))
-        rest = re.sub(r'^if gruppe [a-z0-9 ]+; then\n.*?^fi$(?=\n\n)', '', rumpf, flags=re.M | re.S).split()
-        self.assertEqual(rest[:3], ['if', '[', '"$GEWAEHLT"'])          # übrig bleibt nur die Schlusszeile
+    def test_neue_datei_laeuft_von_selbst(self):
+        with tempfile.TemporaryDirectory() as d:
+            w = Path(d)
+            for f in ('tests/browser/test_neu.py', 'tests/core/test_neu.py', 'tests/php/neu.php', 'modules/neu/tests/neu.php', 'modules/neu/tests/test_neu.py',
+                      'modules/telefon/tests/test_neu.py', 'modules/telefon/tests/test_zeiten.py', 'modules/kasse/tests/neu.test.js', 'modules/neu/tests/fixtures/x.php'):
+                (w / f).parent.mkdir(parents=True, exist_ok=True)
+                (w / f).write_text('')
+            with mock.patch.object(aufgaben, 'ROOT', w):
+                je = {a.name: a.gruppe for a in aufgaben.alle_aufgaben() if '/tests/' in a.name or a.name.startswith('tests/')}
+                self.assertIn('steht in HILFSDATEIEN, ist aber nicht da', ' '.join(aufgaben.luecken()))
+        self.assertIn(je.pop('tests/browser/test_neu.py'), aufgaben.BROWSER)
+        for n in [n for n in je if n.endswith('Python)')]:
+            je.pop(n)
+        self.assertEqual(je, {'tests/core/test_neu.py': 'kern', 'tests/php/neu.php': 'module', 'modules/neu/tests/neu.php': 'module', 'modules/neu/tests/test_neu.py': 'module',
+                              'modules/telefon/tests/test_neu.py': 'telefon', 'modules/telefon/tests/test_zeiten.py': 'anlage', 'modules/kasse/tests/neu.test.js': 'kern'})
 
-    def test_gleichzeitig_zaehlt_nach(self):
-        """tests/gleichzeitig.py: alles läuft, ein roter Test, eine kaputte Datei und eine Datei, die vorzeitig endet, fallen auf."""
-        gut = 'import unittest\nclass A(unittest.TestCase):\n    def test_1(self): pass\nclass B(unittest.TestCase):\n    def test_2(self): %s\n'
-        faelle = {'gut': ('pass', 0, '3 von 3 Tests in 3 Teilen'), 'rot': ('self.fail("x")', 1, 'test_a.B (Ende 1'),
-                  'weg': ('import os; os._exit(0)', 1, '(Ende 0, 0 von 1 Tests)'), 'kaputt': ('((', 1, 'SyntaxError')}
-        for name, (rumpf, code, text) in faelle.items():
-            with self.subTest(name), tempfile.TemporaryDirectory() as d:
-                (Path(d) / 'test_a.py').write_text(gut % rumpf)
-                (Path(d) / 'test_b.py').write_text('import unittest\nclass C(unittest.TestCase):\n    def test_3(self): pass\n')
-                r = subprocess.run([sys.executable, '-B', str(ROOT / 'tests' / 'gleichzeitig.py'), d, 'test_a'], capture_output=True, text=True)
-                self.assertEqual(r.returncode, code, r.stdout + r.stderr)
-                self.assertIn(text, r.stdout)
+    def test_browser_gleichmaessig(self):
+        """Die Gruppen unterscheiden sich höchstens um die längste Datei."""
+        b = [a for a in aufgaben.alle_aufgaben() if a.gruppe in aufgaben.BROWSER]
+        last = {g: sum(a.dauer for a in b if a.gruppe == g) for g in aufgaben.BROWSER}
+        self.assertLessEqual(max(last.values()) - min(last.values()), max(a.dauer for a in b), last)
 
     def test_unbekannte_gruppe(self):
         r = subprocess.run(['bash', 'tests/run-all.sh', 'gibtesnicht'], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
         self.assertIn('Unbekannte Gruppe', r.stdout)
 
-    def test_telefon_vollstaendig(self):
-        """Jede Testdatei des Telefon-Moduls läuft in genau einer der beiden Gruppen."""
-        text = (ROOT / 'tests' / 'run-all.sh').read_text(encoding='utf-8')
-        kopf = text[text.index("GRUPPEN='"):text.index('# Wie auf dem Server: ohne Xdebug')]
-        je = {g: subprocess.run(['bash', '-c', kopf + '\ntelefon_tests', 'x', *g.split()], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
-              for g in ('telefon', 'anlage', 'kern', '')}
-        alle = sorted(p.stem for p in (ROOT / 'modules' / 'telefon' / 'tests').glob('test_*.py'))
-        self.assertTrue(je['telefon'] and je['anlage'])
-        self.assertEqual(sorted(je['telefon'] + je['anlage']), alle)
-        self.assertEqual((sorted(je['']), je['kern']), (alle, []))
+
+GUT = 'import unittest\nclass A(unittest.TestCase):\n    def test_1(self): pass\nclass B(unittest.TestCase):\n    def test_2(self): %s\n'
+
+
+class Testlauf(unittest.TestCase):
+    """tests/laeufer.py und tests/einheit.py mit kleinen Beispieldateien."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.d = Path(d.name)
+
+    def laufen(self, *liste: Aufgabe, plaetze: int = 3, pflicht: bool = False):
+        for a in liste:
+            a.ordner = str(self.d)
+        aus = io.StringIO()
+        with contextlib.redirect_stdout(aus):
+            gut, laeufe = laeufer.laufen(list(liste), plaetze, pflicht)
+        return gut, {x.a.name: x for x in laeufe}, aus.getvalue()
+
+    def py(self, name: str, text: str, **k) -> Aufgabe:
+        (self.d / f'{name}.py').write_text(text)
+        return Aufgabe(name, 'kern', [], modul=name, **k)
+
+    def sh(self, name: str, text: str, **k) -> Aufgabe:
+        return Aufgabe(name, 'kern', ['sh', '-c', text], **k)
+
+    def test_jeder_rote_faellt_auf(self):
+        faelle = {'rot': ('self.fail("x")', 'Ende 1'), 'weg': ('import os; os._exit(0)', 'vorzeitig beendet'), 'kaputt': ('((', 'Ende 1'), 'fehler': ('1/0', 'Ende 1')}
+        gut, je, aus = self.laufen(self.py('test_gut', GUT % 'pass'), *(self.py(f'test_{n}', GUT % r) for n, (r, _) in faelle.items()),
+                                   self.py('test_leer', 'import unittest\n'), self.sh('ende3', 'echo vorher; exit 3'), self.sh('danach', 'echo ok'))
+        self.assertFalse(gut)
+        self.assertEqual(len(je), 8)            # nach einem roten laufen alle übrigen weiter
+        self.assertEqual((je['test_gut'].gruende, je['danach'].gruende, je['test_gut'].tests), ([], [], 2))
+        for n, (_, grund) in faelle.items():
+            self.assertIn(grund, '; '.join(je[f'test_{n}'].gruende), n)
+        self.assertTrue(je['test_leer'].gruende)
+        self.assertEqual(je['ende3'].gruende, ['Ende 3'])
+        self.assertIn('SyntaxError', aus)
+        schluss = aus[aus.index('FEHLGESCHLAGEN:'):]
+        self.assertEqual(sorted(re.findall(r'^  (\w+)', schluss, re.M)), ['ende3', 'test_fehler', 'test_kaputt', 'test_leer', 'test_rot', 'test_weg'])
+        self.assertEqual(aus.count('AssertionError: x'), 2)      # einmal gleich, einmal am Ende
+
+    def test_ende_des_ganzen_laufs(self):
+        for text, code in (('exit 0', 0), ('exit 1', 1)):
+            with mock.patch.object(aufgaben, 'alle_aufgaben', lambda t=text: [self.sh('a', t)]), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(laeufer.main([]), code)
+        with mock.patch.object(aufgaben, 'alle_aufgaben', lambda: [self.sh('a', 'exit 0')]), mock.patch.object(aufgaben, 'luecken', lambda: ['x fehlt']), \
+                contextlib.redirect_stdout(io.StringIO()) as aus:
+            self.assertEqual(laeufer.main([]), 1)
+        self.assertIn('x fehlt', aus.getvalue())
+
+    def test_verlorene_tests(self):
+        """Endet eine Klasse, bevor ihre Tests begonnen haben, stimmt die Zahl nicht mehr."""
+        text = GUT % 'pass' + ('def load_tests(l, t, p):\n    class S(unittest.TestSuite):\n        def run(self, r, d=False):\n'
+                               '            for x in list(self)[:1]: x(r)\n            return r\n    return S(t)\n')
+        gut, je, aus = self.laufen(self.py('test_halb', text))
+        self.assertFalse(gut)
+        self.assertIn('Nur 1 von 2 Tests gelaufen', aus)
+
+    def test_uebersprungen_steht_da(self):
+        text = ('import unittest\n@unittest.skip("Grund eins")\nclass A(unittest.TestCase):\n    def test_1(self): pass\n    def test_2(self): pass\n'
+                'class B(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls): raise unittest.SkipTest("nur mit nachgebautem restic")\n    def test_3(self): pass\n')
+        aufgabe = [self.py('test_s', text), self.sh('p', 'echo "Etwas übersprungen (Beispiel fehlt)."'), Aufgabe('n', 'kern', ['false'], fehlt='node')]
+        gut, _, aus = self.laufen(*aufgabe)
+        self.assertTrue(gut, aus)
+        self.assertIn('  2 × Grund eins', aus)
+        self.assertIn('  1 × nur mit nachgebautem restic', aus)
+        self.assertIn('Beispiel fehlt', aus[aus.index('== Ergebnis'):])
+        self.assertIn('  1 × node fehlt', aus)
+        gut, je, aus = self.laufen(*aufgabe, pflicht=True)
+        self.assertFalse(gut)
+        self.assertEqual(je['test_s'].gruende, ['übersprungen, muss hier aber laufen: Grund eins'])
+        self.assertTrue(je['p'].gruende and je['n'].gruende)
+
+    def test_ausgabe_nie_vermischt(self):
+        zeilen = 'for i in 1 2 3 4 5 6; do echo "$0 $i"; sleep 0.02; echo "$0 fehler $i" >&2; done'
+        _, _, aus = self.laufen(*(Aufgabe(f'a{n}', 'kern', ['sh', '-c', zeilen, f'a{n}']) for n in range(6)), plaetze=6)
+        for n in range(6):
+            self.assertIn(''.join(f'a{n} {i}\na{n} fehler {i}\n' for i in range(1, 7)), aus)
+
+    def test_sperre_und_allein(self):
+        """Gleiche Sperre nie zugleich, „allein“ ohne jeden Nachbarn – alles andere sehr wohl zugleich."""
+        spur = self.d / 'spur'
+        spur.write_text('')
+        schritt = 'echo "+$0" >> spur; sleep 0.3; echo "-$0" >> spur; echo ok'
+        gut, je, _ = self.laufen(*(Aufgabe(n, 'kern', ['sh', '-c', schritt, n], sperre='x' if n[0] == 's' else '', allein='Zeitmessung' if n[0] == 'z' else '')
+                                   for n in ('s1', 's2', 's3', 'z1', 'z2', 'f1', 'f2', 'f3')), plaetze=4)
+        self.assertTrue(gut)
+        da, zugleich = set(), 0
+        for z in spur.read_text().split():
+            (da.add if z[0] == '+' else da.discard)(z[1:])
+            zugleich = max(zugleich, len(da))
+            self.assertLessEqual(sum(n[0] == 's' for n in da), 1)
+            if any(n[0] == 'z' for n in da):
+                self.assertEqual(len(da), 1)
+        self.assertGreater(zugleich, 1)
+        self.assertEqual(len(je), 8)
+
+    def test_eigener_ordner_und_nichts_bleibt_laufen(self):
+        # „setsid“: auch ein Server in eigener Prozessgruppe
+        gut, je, aus = self.laufen(self.sh('a', 'echo "[$TMPDIR]"; touch "$TMPDIR/x"; setsid sleep 300 & echo "kind=$!"; sleep 0.3'),
+                                   self.sh('b', 'ls "$TMPDIR"; echo "[$TMPDIR]"'))
+        self.assertTrue(gut)
+        ordner = re.findall(r'^\[(.+)\]$', aus, re.M)
+        _, _, rechte = self.laufen(self.sh('c', 'd=$TMPDIR; while [ "$d" != / ] && [ "$d" != /tmp ]; do stat -c "recht %A" "$d"; d=$(dirname "$d"); done'))
+        self.assertNotRegex(rechte, r'recht .{9}-', 'ein Dienst mit eigenem Benutzer (nginx) muss den Ordner betreten können')
+        self.assertEqual(len(set(ordner)), 2)
+        self.assertFalse(any(os.path.exists(o) for o in ordner))
+        self.assertNotIn('x\n', je['b'].ausgabe)
+        self.zu_ende(int(re.search(r'kind=(\d+)', aus).group(1)))
+
+    def zu_ende(self, kind: int) -> None:
+        for _ in range(50):
+            try:
+                if Path(f'/proc/{kind}/stat').read_text().rsplit(')', 1)[1].split()[0] == 'Z':
+                    break
+            except OSError:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail('Kindprozess läuft weiter')
+
+    def test_zeitgrenze(self):
+        with mock.patch.object(laeufer, 'GRENZE', 0.5):
+            gut, je, _ = self.laufen(self.sh('a', 'echo da; sleep 60'), self.sh('b', 'echo ok'))
+        self.assertFalse(gut)
+        self.assertIn('abgebrochen', je['a'].gruende[0])
+        self.assertIn('da', je['a'].ausgabe)
+        self.assertEqual(je['b'].gruende, [])
+
+    def test_abbruch_und_signale(self):
+        """Im Hintergrund gestartet (SIGINT abgeschaltet) bekommen die Tests trotzdem ihre Signale; „kill“ beendet auch laufende Tests, das Ende ist nie grün."""
+        (self.d / 'a.sh').write_text('echo "kind=$$" > lebt; exec sleep 300')
+        code = ('import signal, sys; sys.path.insert(0, sys.argv[1]); import aufgaben, laeufer; from aufgaben import Aufgabe\n'
+                'aufgaben.alle_aufgaben = lambda: [Aufgabe("a", "kern", ["sh", "a.sh"], ordner=sys.argv[2])]\n'
+                'laeufer.signale(); laeufer.main([])\n')
+        p = subprocess.Popen(['sh', '-c', "trap '' INT; exec \"$@\"", 'sh', sys.executable, '-B', '-c', code, str(ROOT / 'tests'), str(self.d)],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        lebt = self.d / 'lebt'
+        for _ in range(100):
+            if lebt.is_file() and lebt.read_text():
+                break
+            time.sleep(0.1)
+        kind = int(lebt.read_text().split('=')[1])
+        ignoriert = int(re.search(r'^SigIgn:\s+(\w+)', Path(f'/proc/{kind}/status').read_text(), re.M).group(1), 16)
+        self.assertEqual(ignoriert & 2, 0, 'SIGINT ist für die Tests abgeschaltet')
+        p.terminate()
+        p.communicate(timeout=30)
+        self.assertNotEqual(p.returncode, 0)
+        self.zu_ende(kind)
+
+    def test_je_klasse_sind_alle(self):
+        a = self.py('test_k', GUT % 'pass')
+        a.ordner, a.name = str(self.d), 'x/test_k.py'
+        with mock.patch.object(laeufer, 'JE_KLASSE', ('x/test_k.py',)):
+            teile = laeufer.je_klasse([a])
+            gut, je, _ = self.laufen(a)
+        self.assertEqual([t.klasse for t in teile], ['A', 'B'])
+        self.assertEqual((gut, sum(x.tests for x in je.values())), (True, 2))
+
+    def test_php_ohne_ausgabe(self):
+        gut, je, _ = self.laufen(Aufgabe('leer.php', 'kern', ['php', '-r', '']), Aufgabe('gut.php', 'kern', ['php', '-r', 'echo "ok";']))
+        self.assertFalse(gut)
+        self.assertEqual((je['leer.php'].gruende, je['gut.php'].gruende), (['ohne jede Ausgabe beendet'], []))
+
+
+class Schritte(unittest.TestCase):
+    """tests/schritte.sh: Mit PRUEFWERKZEUGE=pflicht ist ein fehlendes Prüfwerkzeug ein Fehler, sonst nur ein Hinweis."""
+
+    def funktion(self) -> str:
+        text = (ROOT / 'tests' / 'schritte.sh').read_text(encoding='utf-8')
+        m = re.search(r'^werkzeug_fehlt\(\) \{\n.*?^\}\n', text, re.M | re.S)
+        self.assertIsNotNone(m)
+        self.assertIn('ruff check --no-cache --select E,F,W,B --line-length 180', text)
+        self.assertIn('werkzeug_fehlt ruff', text)
+        self.assertIn('werkzeug_fehlt shellcheck', text)
+        return m.group(0)
+
+    def test_jeder_schritt_wird_benutzt(self):
+        text = (ROOT / 'tests' / 'schritte.sh').read_text(encoding='utf-8')
+        schritte = set(re.findall(r'^schritt_(\w+)\(\)', text, re.M))
+        self.assertEqual(schritte, set(re.search(r'^  ([a-z|]+)\) "schritt_\$1"', text, re.M).group(1).split('|')))
+        self.assertEqual(schritte, {a.befehl[2] for a in aufgaben.alle_aufgaben() if a.befehl[1:2] == ['tests/schritte.sh']})
 
     def test_pflicht_oder_hinweis(self):
         f = self.funktion()

@@ -28,6 +28,7 @@ FRIST = 3000   # Millisekunden: Ziel des Notfallrufs
 class NotrufBrowser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.vorlagen = {}
         cls.pw = sync_playwright().start()
         try:
             cls.browser = cls.pw.chromium.launch(args=['--no-proxy-server', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'],
@@ -40,12 +41,19 @@ class NotrufBrowser(unittest.TestCase):
     def tearDownClass(cls):
         cls.browser.close()
         cls.pw.stop()
+        for v in cls.vorlagen.values():
+            shutil.rmtree(v, True)
 
     def starten(self, **mehr):
         tmp = tempfile.mkdtemp(prefix='ph-notruf-')
         self.addCleanup(shutil.rmtree, tmp, True)
         env = {**os.environ, 'NR_DATEN': tmp, 'PHP_CLI_SERVER_WORKERS': '4', **mehr}
-        subprocess.run(['php', ROUTER, 'init'], env=env, check=True, cwd=ROOT)
+        # Die erfundenen Daten entstehen einmal (drei Sekunden, fast nur Passwort-Prüfwerte), jeder Test bekommt seine eigene Kopie.
+        v = self.vorlagen.get(tuple(mehr.items()))
+        if v is None:
+            v = self.vorlagen[tuple(mehr.items())] = tempfile.mkdtemp(prefix='ph-notruf-')
+            subprocess.run(['php', ROUTER, 'init'], env={**env, 'NR_DATEN': v}, check=True, cwd=ROOT)
+        shutil.copytree(v, tmp, dirs_exist_ok=True)
         with socket.socket() as s:
             s.bind(('127.0.0.1', 0))
             port = s.getsockname()[1]

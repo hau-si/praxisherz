@@ -329,8 +329,11 @@ def basis_telefone() -> dict | None:
 def schlange_plaetze() -> set[str]:
     """PCs, an denen das Fenster „Anruf“ schon kommt, wenn jemand in der Warteschlange wartet (Einrichtung → Arbeitsplätze → PCs; Vorgabe: keiner)."""
     ordner = anruf_ordner()
+    if not ordner:
+        return set()
     try:
-        return {pc for pc in json.loads((ordner / 'pc-telefon.json').read_text(encoding='utf-8'))['warteschlange'] if isinstance(pc, str) and PLATZ.fullmatch(pc)} if ordner else set()
+        plaetze = json.loads((ordner / 'pc-telefon.json').read_text(encoding='utf-8'))['warteschlange']
+        return {pc for pc in plaetze if isinstance(pc, str) and PLATZ.fullmatch(pc)}
     except (OSError, ValueError, KeyError, TypeError):
         return set()
 

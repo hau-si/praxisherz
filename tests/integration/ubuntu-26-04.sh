@@ -27,6 +27,6 @@ bash /quelle/tests/integration/pakete.sh git ca-certificates python3 shellcheck 
 cp -r --preserve=mode,timestamps,links /quelle /pruefung
 cd /pruefung
 git config --global --add safe.directory /pruefung
-if [ "$*" = nginx ]; then bash tests/integration/nginx.sh < /dev/null; else bash tests/run-all.sh "$@" < /dev/null; fi
+if [ "$*" = nginx ]; then bash tests/integration/nginx.sh < /dev/null; else PLAETZE=$(nproc) bash tests/run-all.sh "$@" < /dev/null; fi
 exit 0
 INNEN

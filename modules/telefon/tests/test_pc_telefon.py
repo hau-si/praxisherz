@@ -133,6 +133,7 @@ def tonspur(datei: Path, hz: int) -> None:
 
 HOEREN = '''async (sekunden) => {
   const a = document.querySelector('[data-ff-audio]'); const c = new AudioContext(); await c.resume();
+  for (let i = 0; i < 100 && !a.srcObject; i++) await new Promise(r => setTimeout(r, 100));      // auf einem langsamen Rechner nach dem Neuverbinden
   const q = c.createMediaStreamSource(a.srcObject), n = c.createAnalyser(); n.fftSize = 8192; q.connect(n);
   const f = new Float32Array(n.frequencyBinCount); let best = [-200, 0];
   for (let i = 0; i < sekunden * 10; i++) { await new Promise(r => setTimeout(r, 100)); n.getFloatFrequencyData(f);

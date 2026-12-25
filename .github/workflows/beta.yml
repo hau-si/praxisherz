@@ -3,6 +3,11 @@ name: Beta-Release
 # Tests automatisch als Vorabversion (Prerelease) veröffentlicht. Server im Beta-Kanal (Verwaltung → Updates → Kanal) erkennen
 # sie dadurch selbst. Stabile Versionen entstehen weiterhin nur durch einen Tag auf „main“ (release.yml).
 #
+# Dieser Lauf ist zugleich die Prüfung für den Zweig „beta“: Der Job „pruefung“ hängt von nichts ab und läuft bei jedem Push
+# vollständig, auch ohne neue Version. Veröffentlicht wird nur, wenn er ganz grün ist und es etwas Neues gibt.
+# Es gibt bewusst keine „concurrency“ für den ganzen Lauf: GitHub bricht wartende Läufe ab, sobald ein neuerer kommt, ein Stand
+# bliebe dann ungeprüft. Nur das Veröffentlichen läuft nacheinander.
+#
 # Rechte: Alles läuft nur mit Leserechten – suchen, prüfen (dieselbe Prüfung wie pruefung.yml, mit shellcheck und ruff) und
 # bauen. Schreiben darf allein der letzte Job „veroeffentlichen“; er führt keinen Code aus dem Repository aus, sondern lädt
 # nur die fertig gebauten Dateien hoch.
@@ -11,9 +16,6 @@ on:
     branches: [beta]
 permissions:
   contents: read
-concurrency:
-  group: beta-release
-  cancel-in-progress: false
 jobs:
   suchen:
     runs-on: ubuntu-latest
@@ -47,13 +49,12 @@ jobs:
           if [ -s sauber.txt ]; then echo 'neu=ja' >> "$GITHUB_OUTPUT"; else echo 'neu=nein' >> "$GITHUB_OUTPUT"; fi
           { echo 'teile<<TEILE_ENDE'; cat sauber.txt; echo 'TEILE_ENDE'; } >> "$GITHUB_OUTPUT"
   pruefung:
-    needs: suchen
-    if: needs.suchen.outputs.neu == 'ja'
     uses: ./.github/workflows/pruefung.yml
     permissions:
       contents: read
+  # Baut schon, während die Prüfung läuft (nur Leserechte, veröffentlicht nichts); auf beides wartet erst der letzte Job.
   bauen:
-    needs: [suchen, pruefung]
+    needs: suchen
     if: needs.suchen.outputs.neu == 'ja'
     runs-on: ubuntu-latest
     steps:
@@ -82,9 +83,12 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   veroeffentlichen:
-    needs: [suchen, bauen]
+    needs: [suchen, pruefung, bauen]      # nur, wenn alle drei grün sind
     if: needs.suchen.outputs.neu == 'ja'
     runs-on: ubuntu-latest
+    concurrency:
+      group: beta-veroeffentlichen
+      cancel-in-progress: false
     permissions:
       contents: write   # nur hier: Release und Tag anlegen
     steps:
@@ -98,6 +102,8 @@ jobs:
         run: |
           while read -r part version notes; do
             [ -n "$part" ] || continue
+            # Zwei Pushes kurz nacheinander mit derselben Version: Der erste hat sie schon veröffentlicht.
+            if gh release view "$part-v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$part $version: schon veröffentlicht."; continue; fi
             title="$part $version"; [ "$part" = core ] && title="Basis $version"
             gh release create "$part-v$version" ausgabe/"$part"-"$version".tar.gz ausgabe/"$part"-"$version".manifest.json --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file "ausgabe/notizen-$part.md"

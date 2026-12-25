@@ -36,6 +36,7 @@ class KalenderZeiten(unittest.TestCase):
             self.bild(s, f'zeiten-wahl-{breite}')
             s.get_by_role('link', name='am Quartalsende').click()
             self.assertEqual(s.get_by_label('Mittwoch', exact=True).input_value(), '08:00–09:00')
+            s.wait_for_load_state()          # erst dann hört das Skript auf das Tippen (unter Last tippte der Test vorher)
             satz = s.locator('#zeile .kal-probe')
             expect(satz).to_contain_text('Nächstes Mal: Mo 22. bis Mi 31. März.')
             s.get_by_label('Mittwoch', exact=True).fill('8-10')
