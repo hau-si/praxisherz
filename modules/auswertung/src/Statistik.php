@@ -5,7 +5,7 @@ namespace PraxisherzAuswertung;
 /** Geprüfte Summen eines Bereichs (ebm, hzv, goae). Gleiche Schlüssel sind schon zusammengezählt. */
 final class Statistik {
     public const BEREICHE = ['ebm' => 'EBM', 'hzv' => 'HZV', 'goae' => 'Privat'];
-    /** @var array<string, array{vertrag:string, ziffer:string, abr:string, text:string, anzahl:int, summe:int}> */
+    /** @var array<string, array{vertrag:string, ziffer:string, abr:string, text:string, anzahl:int, summe:int, punkte:int}> */
     public array $zeilen = [];
     /** @var array{arzt: array<string, array<string,int>>, benutzer: array<string, array<string,int>>} Kürzel → Schlüssel der Zeile → Anzahl */
     public array $anteile = ['arzt' => [], 'benutzer' => []];
@@ -16,10 +16,10 @@ final class Statistik {
     public function __construct(public readonly string $bereich, public array $uebergangen = []) {}
 
     /** @param array<string,int> $arzt @param array<string,int> $benutzer */
-    public function dazu(string $vertrag, string $ziffer, string $abr, string $text, int $anzahl, int $summe, array $arzt = [], array $benutzer = []): void {
+    public function dazu(string $vertrag, string $ziffer, string $abr, string $text, int $anzahl, int $summe, array $arzt = [], array $benutzer = [], int $punkte = 0): void {
         $s = $vertrag . "\t" . $ziffer . "\t" . $abr;
-        $z = $this->zeilen[$s] ?? ['vertrag' => $vertrag, 'ziffer' => $ziffer, 'abr' => $abr, 'text' => $text, 'anzahl' => 0, 'summe' => 0];
-        $z['anzahl'] += $anzahl; $z['summe'] += $summe;
+        $z = $this->zeilen[$s] ?? ['vertrag' => $vertrag, 'ziffer' => $ziffer, 'abr' => $abr, 'text' => $text, 'anzahl' => 0, 'summe' => 0, 'punkte' => 0];
+        $z['anzahl'] += $anzahl; $z['summe'] += $summe; $z['punkte'] += $punkte;
         if ($z['text'] === '') $z['text'] = $text;
         // Bis hierher rechnet PHP exakt mit ganzen Zahlen; so viel setzt keine Praxis um
         $this->umfang += abs($summe);

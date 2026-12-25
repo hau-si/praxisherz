@@ -2627,9 +2627,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['drucken', ['drucke', 'etikett']],
     ['archiv', ['aufbewahr', 'löschfrist', 'archiv']],
     ['unterschrift', ['einwilligung', '^unterschrift ']],
-    ['euro', ['zahlung', 'sumup', 'tarif', 'gehalt']],
+    ['euro', ['zahlung', 'sumup', 'tarif', 'gehalt', 'zuschläge']],
     ['beleg', ['eigene rechnung']],
-    ['rechnung', ['rechnungen aus']],
+    ['rechnung', ['rechnungen aus', 'hzv pauschale']],
     ['haken', ['^knöpfe ']],
     ['arzt', ['vidier', 'arzt und']],
     ['herz', ['t2med', '^akte ', '4 stunden']],
@@ -2648,7 +2648,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['kalender', ['plan ', 'termin']],
     ['liste', ['anlässe']],
     ['sono-schilddruese', ['tirads']],
-    ['tabelle', ['buchhaltung', 'messwert', 'rechner']],
+    ['tabelle', ['buchhaltung', 'messwert', 'rechner', 'beträge']],
     ['team', ['benutzer', 'personen', 'funktionen', 'bewerbung', 'rufgruppen']],
     ['verlauf', ['protokoll', 'zustand', 'eingelesene']],
     ['statistik', ['auswertung', 'scores', 'statistik']],
@@ -3609,7 +3609,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   window.Praxisherz = window.Praxisherz || {};
   // „Einstellungen → …“: Seite und Anker
   var MODUL = {
-    '/auswertung': ['/auswertung/einstellungen', {'Fachrichtung und HZV': 'paket', 'Hinweise': 'hinweise', 'Ärzte und Benutzer': 'personen', 'Ziffergruppen': 'gruppen', 'Aufbewahrung': 'aufbewahrung'}],
+    '/auswertung': ['/auswertung/einstellungen', {'Fachrichtung und HZV': 'paket', 'Zuschläge der KV': 'zuschlaege', 'HZV-Pauschalen': 'hzvpauschalen', 'Beträge und Regelstand': 'betraege', 'Hinweise': 'hinweise', 'Ärzte und Benutzer': 'personen', 'Ziffergruppen': 'gruppen', 'Aufbewahrung': 'aufbewahrung'}],
     '/kasse': ['/kasse/einstellungen', {'Überblick': 'g-ueberblick', 'Bezahlen': 'g-bezahlen', 'Zahlungsart und Ablauf': 's-ablauf', 'SumUp': 's-sumup', 'Höchstbetrag': 's-app', 'Überweisung': 's-bank', 'Drucken': 'g-drucken', 'Was gedruckt wird': 's-drucken', 'Praxisdrucker': 's-office_printing', 'Bondrucker': 's-printing', 'Rechnungen aus T2med': 'g-rechnungen', 'Rechnungen übernehmen': 's-invoice_inbox', 'Rechnungseingang': 's-inbox-list', 'Rechnungsvorlagen': 's-vorlagen', 'In die Akte': 'g-akte', 'Eigene Rechnungen': 'g-eigene', 'Umsatzsteuer': 's-tax', 'Rechnungsnummern': 's-numbers', 'Beleg': 's-practice', 'Ablage im Netzwerkordner': 's-invoice_export', 'Versand': 'g-versand', 'E-Mail-Versand': 's-mail', 'Rechnungsversand': 's-versand', 'Letterxpress': 's-letterxpress', 'Buchhaltung': 'g-buchhaltung'}],
     '/personal': ['/personal/einstellungen', {'Arbeitszeit': 'g-arbeitszeit', 'Zeiterfassung': 'zeit', 'Zeitmodelle': 'zeitmodelle', 'Stundenkonto': 'stundenkonto', 'Urlaub': 'urlaub', 'Urlaubssperren': 'urlaubssperren', 'Dienstplan': 'dienstplan', 'Arbeitsplätze und Lücken': 'dienst-luecken', 'Mindestbesetzung': 'mindestbesetzung', 'Musterwochen': 'musterwochen', 'Gehalt': 'g-gehalt', 'Rechner': 'rechner', 'Tarif': 'tarif', 'Fortbildungen': 'arten', 'Checklisten': 'checklisten', 'Erinnerungen': 'erinnerungen', 'Verbandbuch': 'verbandbuch', 'Aufbewahrung': 'aufbewahrung'}],
     '/fragebogen': ['/fragebogen/einstellungen', {'Ausfüllen': 'g-ausfuellen', 'Briefkasten': 'briefkasten', 'Tablets': 'tablets', 'Schutz und Gültigkeit': 'schutz', 'Feste Links': 'feste', 'In die Akte': 'g-akte', 'Automatisch ablegen': 'ablage', 'Neue Kontaktdaten': 'kontaktdaten', 'Kürzel in T2med': 'eintraege', 'Einwilligung': 'einwilligung', 'Scores': 'scores', 'Aufbewahrung': 'aufbewahrung'}],

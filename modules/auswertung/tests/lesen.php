@@ -32,7 +32,7 @@ check(!str_contains(json_encode([$p->zeilen, $p->anteile, $p->uebergangen], JSON
 
 // ---- Schreibweisen: Anführungszeichen, ohne BOM, Windows-1252, LF, „;“ am Ende, andere Spaltenfolge
 $t = $lesen("Leistungstext;Ziffer;Summe (€);Anzahl;\n\"Ein \"\"Text\"\"; mit Semikolon\";03230;\"1,50\";3;\n\n");
-check($t->zeilen["\t03230\t"] === ['vertrag' => '', 'ziffer' => '03230', 'abr' => '', 'text' => 'Ein "Text"; mit Semikolon', 'anzahl' => 3, 'summe' => 1500000000], 'Anführungszeichen');
+check($t->zeilen["\t03230\t"] === ['vertrag' => '', 'ziffer' => '03230', 'abr' => '', 'text' => 'Ein "Text"; mit Semikolon', 'anzahl' => 3, 'summe' => 1500000000, 'punkte' => 0], 'Anführungszeichen');
 $w = $lesen(mb_convert_encoding("Ziffer;Leistungstext;Anzahl;Summe (€)\n1;Gespräch;2;3\n", 'Windows-1252', 'UTF-8'));
 check($w->zeilen["\t1\t"]['text'] === 'Gespräch', 'Windows-1252');
 check($lesen("Ziffer;Leistungstext;Anzahl;Summe (€);Neue Spalte\n1;x;2;3;geheim\n")->uebergangen === ['Neue Spalte'], 'unbekannte Spalte wird genannt, nicht gelesen');

@@ -1,0 +1,147 @@
+{
+ "format": 1,
+ "art": "regeln",
+ "teil": "kv",
+ "land": "BY",
+ "fach": "hausarzt",
+ "name": "KV Bayern, Hausarzt",
+ "von": "2027-1",
+ "geprueft_bis": "2027-1",
+ "geprueft_am": "2026-12-25",
+ "quellen": {
+  "ebm": {"name": "EBM, Ausgabe 1. Quartal 2027 (22.12.2026)", "url": "https://www.kbv.de/documents/praxis/abrechnung/ebm/2027-1-ebm.pdf"},
+  "vorhalte": {"name": "KVB-Rundschreiben zur Vorhaltepauschale, 29.09.2025", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Service/Serviceschreiben/2025-DS/KVB-RS-250929-EBM-Vorhaltepauschale-ab-Januar-2026.pdf"},
+  "versorgung": {"name": "KVB-Rundschreiben zur Versorgungspauschale, 10.06.2026", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Service/Serviceschreiben/2026-DS/KVB-RS-260610-neue-hausaerztliche-Versorgungspauschale-Chroniker.pdf"},
+  "hvm": {"name": "Honorarverteilungsmaßstab der KVB, gültig ab 01.01.2027", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Service/Rechtsquellen/HVM/KVB-RQ-HVM-ab-010127.pdf"},
+  "wege": {"name": "KVB-Merkblatt Wegegebühren, 27.07.2026", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Service/Merkblaetter/Abrechnung/KVB-Merkblatt-Wegegebuehren.pdf"},
+  "ti": {"name": "KVB-Übersicht TI-Pauschalen 2026", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Praxisfuehrung/Telematikinfrastruktur/TI-Uebersichten/KVB-Uebersicht-TI-Pauschalen-2026.pdf"},
+  "verwaltung": {"name": "KVB-Bekanntmachung Verwaltungskosten, 12.12.2025", "url": "https://www.kvb.de/fileadmin/kvb/Ueber-uns/Bekanntmachungen/Verwaltungskosten/KVB-Bekanntmachung-251212-Aenderung-Verwaltungskosten.pdf"},
+  "covid": {"name": "KVB INFOS 3-4/2024 (nennt 16,00 € nur für 2024)", "url": ""},
+  "bewertung27": {"name": "Bewertungsausschuss, 853. Sitzung (Punktwert 2027)", "url": "https://www.kbv.de/documents/infothek/rechtsquellen/bewertungsausschuss/gesamtverguetung/2027/ba-853-ow-2027.pdf"},
+  "porto": {"name": "Bewertungsausschuss, 866. Sitzung (Porto 2027)", "url": "https://www.kbv.de/documents/infothek/rechtsquellen/bewertungsausschuss/ebm/2027/ba-866-porto.pdf"}
+ },
+ "faelle": {
+  "VP": ["03000-03005"],
+  "VS": ["03100", "03103", "03104"],
+  "VF": ["03110", "03113", "03114"],
+  "folge": ["88230"],
+  "video": ["88220"],
+  "hzv": ["88194", "88192"],
+  "hzv_labor": ["88192"]
+ },
+ "groesse": {
+  "unter": 400,
+  "ueber": 1200
+ },
+ "impfungen": {
+  "mindestens": 10,
+  "faktor": 0.6,
+  "ziffern": ["89*", "88349"]
+ },
+ "stufen": [
+  2,
+  8
+ ],
+ "knapp": 0.5,
+ "folgequartal": {
+  "ziffern": ["03110", "03113", "03114"],
+  "von": ["03100", "03103", "03104"],
+  "prozent": 8
+ },
+ "kriterien": [
+  {"nr": 1, "kurz": "Haus- und Pflegeheimbesuche", "schwelle": 5, "ziffern": ["01410", "01411", "01412", "01413", "01415", "01721", "03062", "03063", "38100", "38105"]},
+  {"nr": 2, "kurz": "Geriatrie und Palliativmedizin", "schwelle": 12, "ziffern": ["03360", "03362", "03370-03373", "30980", "30984", "37300", "37302", "37305", "37306", "37314", "37317", "37318", "37320"]},
+  {"nr": 3, "kurz": "Zusammenarbeit mit Pflegeheimen", "schwelle": 1, "ziffern": ["37100", "37102", "37105", "37113", "37120"]},
+  {"nr": 4, "kurz": "Schutzimpfungen", "schwelle": {"1": 7, "2": 7, "3": 7, "4": 25}, "ziffern": ["89*", "88349"], "abzug": "impf_hzv", "hinweis": "Schwelle 7 %, im 4. Quartal 25 %. Impfungen von HZV-Patienten zählen nach dem Wortlaut nicht mit; eine ausdrückliche Aussage der KV dazu wurde nicht gefunden."},
+  {"nr": 5, "kurz": "Kleine Chirurgie, Wunden, nach Operationen", "schwelle": 3, "ziffern": ["02300-02302", "02310-02313", "31600"]},
+  {"nr": 6, "kurz": "Ultraschall Bauch oder Schilddrüse", "schwelle": 2, "ziffern": ["33012", "33042"]},
+  {"nr": 7, "kurz": "Langzeit-EKG, Langzeit-Blutdruck, Belastungs-EKG, Lungenfunktion", "schwelle": 3, "ziffern": ["03241", "03321", "03322", "03324", "03330"]},
+  {"nr": 8, "kurz": "Videosprechstunde", "schwelle": 1, "ziffern": ["01450"]},
+  {"nr": 9, "kurz": "Qualitätszirkel oder Zusammenarbeit", "art": "zirkel", "ziffern": ["99340"], "hinweis": "Regelmäßige Teilnahme an Qualitätszirkeln, fachgleiche Gemeinschaftspraxis (BAG) oder angestellter Arzt. Die Kennnummer 99340 gilt für das Quartal der Teilnahme und das nächste."},
+  {"nr": 10, "kurz": "Sprechstunde zu Randzeiten", "art": "randzeiten", "ziffern": [], "hinweis": "Mindestens alle 14 Tage 60 Minuten: mittwochs oder freitags nach 15 Uhr oder an einem Werktag nach 19 oder vor 8 Uhr. Die Zeiten müssen der KV gemeldet sein."}
+ ],
+ "sicherstellung": {
+  "faelle": ["VP", "VS", "VF"],
+  "bereiche": [
+   {"name": "Kleine Chirurgie und Wunden", "ziffern": ["02300-02302", "02310-02313"], "mindestens": 1},
+   {"name": "Hausbesuche", "ziffern": ["01410", "01411", "01412"], "mindestens": 5},
+   {"name": "Lungenfunktion", "ziffern": ["03330"], "mindestens": 1},
+   {"name": "Ultraschall", "ziffern": ["33000-33002", "33010-33012", "33040-33044", "33050-33052", "33060-33062", "33076", "33080", "33081", "33090-33092"], "mindestens": 1}
+  ]
+ },
+ "ti": {
+  "aerzte": 3,
+  "monate": 3,
+  "anteil": [1, 0.5, 0]
+ },
+ "betraege": {
+  "punktwert": {"name": "Punktwert", "wert": 0.130207, "einheit": "€", "quelle": "bewertung27", "sicher": "naeherung", "hinweis": "Bundeswert; der bayerische Wert für 2027 ist noch nicht veröffentlicht.", "jahr": true},
+  "97009.4": {"name": "Sicherstellungszuschlag (97009) bei 4 Bereichen", "wert": 5.0, "einheit": "€", "quelle": "hvm", "sicher": "belegt", "hinweis": "Die KVB kann den Betrag ändern."},
+  "97009.3": {"name": "Sicherstellungszuschlag (97009) bei 3 Bereichen", "wert": 3.0, "einheit": "€", "quelle": "hvm", "sicher": "belegt"},
+  "97010A": {"name": "Leistungszuschlag Geriatrie (97010A)", "wert": 3.0, "einheit": "€", "quelle": "hvm", "sicher": "belegt"},
+  "97010B": {"name": "Leistungszuschlag Palliativ (97010B)", "wert": 5.0, "einheit": "€", "quelle": "hvm", "sicher": "belegt"},
+  "97010C": {"name": "Leistungszuschlag Pflegeheim (97010C)", "wert": 5.0, "einheit": "€", "quelle": "hvm", "sicher": "belegt"},
+  "97010D": {"name": "Leistungszuschlag Besuche durch das Team (97010D)", "wert": 5.0, "einheit": "€", "quelle": "hvm", "sicher": "belegt"},
+  "97010E": {"name": "Leistungszuschlag U3 (97010E)", "wert": 5.0, "einheit": "€", "quelle": "hvm", "sicher": "belegt"},
+  "97010F": {"name": "Leistungszuschlag U4 (97010F)", "wert": 5.0, "einheit": "€", "quelle": "hvm", "sicher": "belegt"},
+  "97010G": {"name": "Leistungszuschlag J1 (97010G)", "wert": 5.0, "einheit": "€", "quelle": "hvm", "sicher": "belegt"},
+  "40220": {"name": "Wegepauschale 40220", "wert": 4.84, "einheit": "€", "quelle": "wege", "sicher": "naeherung", "hinweis": "Preis 2026; für 2027 ist noch keiner veröffentlicht."},
+  "40222": {"name": "Wegepauschale 40222", "wert": 9.56, "einheit": "€", "quelle": "wege", "sicher": "naeherung", "hinweis": "Preis 2026; für 2027 ist noch keiner veröffentlicht."},
+  "40224": {"name": "Wegepauschale 40224", "wert": 14.01, "einheit": "€", "quelle": "wege", "sicher": "naeherung", "hinweis": "Preis 2026; für 2027 ist noch keiner veröffentlicht."},
+  "40226": {"name": "Wegepauschale 40226", "wert": 9.56, "einheit": "€", "quelle": "wege", "sicher": "naeherung", "hinweis": "Preis 2026; für 2027 ist noch keiner veröffentlicht."},
+  "40228": {"name": "Wegepauschale 40228", "wert": 14.78, "einheit": "€", "quelle": "wege", "sicher": "naeherung", "hinweis": "Preis 2026; für 2027 ist noch keiner veröffentlicht."},
+  "40230": {"name": "Wegepauschale 40230", "wert": 20.13, "einheit": "€", "quelle": "wege", "sicher": "naeherung", "hinweis": "Preis 2026; für 2027 ist noch keiner veröffentlicht."},
+  "88349": {"name": "COVID-19-Impfung (88349), je Impfung", "wert": null, "einheit": "€", "quelle": "covid", "sicher": "unsicher", "hinweis": "Für Bayern ist kein aktueller Betrag belegt. Ohne Eintrag wird nichts gerechnet."},
+  "porto": {"name": "Höchstwert Porto (40110, 40111) je Arzt", "wert": 9.2, "einheit": "€", "quelle": "porto", "sicher": "belegt"},
+  "ti": {"name": "TI-Pauschale je Monat", "wert": 269.42, "einheit": "€", "quelle": "ti", "sicher": "naeherung", "hinweis": "Rechnerisch aus dem Betrag 2026 und dem Punktwert 2027; der veröffentlichte Betrag fehlt noch."},
+  "vk.mit": {"name": "Verwaltungskosten mit digitaler Einwilligung", "wert": 2.9, "einheit": "%", "quelle": "verwaltung", "sicher": "naeherung", "hinweis": "Satz von 2026; für 2027 ist noch keiner veröffentlicht."},
+  "vk.ohne": {"name": "Verwaltungskosten ohne digitale Einwilligung", "wert": 3.1, "einheit": "%", "quelle": "verwaltung", "sicher": "naeherung", "hinweis": "Satz von 2026; für 2027 ist noch keiner veröffentlicht."}
+ },
+ "posten": [
+  {"id": "03040", "gruppe": "Vorhaltepauschale", "ziffer": "03040", "name": "Vorhaltepauschale", "art": "grund", "basis": "VP", "punkte": 128, "klein": -13, "gross": 9, "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03041", "gruppe": "Vorhaltepauschale", "ziffer": "03041 / 03042", "name": "Zuschlag nach den Voraussetzungen", "art": "zuschlag", "basis": "VP", "punkte": [10, 30], "ziffern": ["03041", "03042"], "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03043", "gruppe": "Vorhaltepauschale", "ziffer": "03043", "name": "Vorhaltung zur Versorgungspauschale", "art": "grund", "basis": "VS", "punkte": 179, "klein": -18, "gross": 13, "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03044", "gruppe": "Vorhaltepauschale", "ziffer": "03044 / 03045", "name": "Zuschlag nach den Voraussetzungen", "art": "zuschlag", "basis": "VS", "punkte": [14, 42], "ziffern": ["03044", "03045"], "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03046", "gruppe": "Vorhaltepauschale", "ziffer": "03046", "name": "Vorhaltung im Folgequartal", "art": "fest", "basis": "VF", "punkte": 77, "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03047", "gruppe": "Vorhaltepauschale", "ziffer": "03047 / 03048", "name": "Zuschlag nach den Voraussetzungen des Vorquartals", "art": "zuschlag", "basis": "VF", "punkte": [6, 18], "ziffern": ["03047", "03048"], "vorquartal": true, "quelle": "versorgung", "sicher": "belegt"},
+  {"id": "video1", "gruppe": "Vorhaltepauschale", "ziffer": "", "name": "Abschlag für Fälle nur mit Video auf 03040 bis 03042", "art": "video", "von": ["03040", "03041"], "prozent": 20, "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "03060", "gruppe": "Weitere Zuschläge", "ziffer": "03060 / 03061", "name": "NäPa-Zuschlag", "art": "napa", "ziffern": ["03060", "03061"], "punkte": {"VP": 34, "VS": 48}, "hoechst": 23800, "hzv": 34, "schalter": "napa", "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03064", "gruppe": "Weitere Zuschläge", "ziffer": "03064", "name": "Zuschlag zum NäPa-Besuch (03062)", "art": "je", "zaehler": ["03062"], "punkte": 20, "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03065", "gruppe": "Weitere Zuschläge", "ziffer": "03065", "name": "Zuschlag zum NäPa-Mitbesuch (03063)", "art": "je", "zaehler": ["03063"], "punkte": 14, "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03222", "gruppe": "Weitere Zuschläge", "ziffer": "03222", "name": "Zuschlag zur Chronikerpauschale (03220)", "art": "je", "zaehler": ["03220"], "minus": ["03362", "01630"], "punkte": 10, "hinweis": "Abgezogen sind 03362 und 01630, weil der Zuschlag daneben nicht gezahlt wird.", "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "01452", "gruppe": "Weitere Zuschläge", "ziffer": "01452", "name": "Zuschlag für Videofälle bekannter Patienten", "art": "je", "zaehler": ["88220"], "punkte": 30, "schalter": "video_bekannt", "hinweis": "Obergrenze: zählt nur für bekannte Patienten.", "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "01942", "gruppe": "Weitere Zuschläge", "ziffer": "01942", "name": "Zuschlag zur RSV-Prophylaxe (01941)", "art": "je", "zaehler": ["01941"], "punkte": 34, "schalter": "rsv", "hinweis": "Entfällt, wenn der Antikörper über den Sprechstundenbedarf bezogen werden kann.", "quelle": "ebm", "sicher": "unsicher"},
+  {"id": "32001", "gruppe": "Weitere Zuschläge", "ziffer": "32001", "name": "Laborbonus", "art": "labor", "punkte": 19, "voll": 1.42, "null": 3.37, "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "97009", "gruppe": "Weitere Zuschläge", "ziffer": "97009", "name": "Sicherstellungszuschlag der KVB", "art": "sicherstellung", "quelle": "hvm", "sicher": "belegt"},
+  {"id": "97010A", "gruppe": "Weitere Zuschläge", "ziffer": "97010A", "name": "Leistungszuschlag Geriatrie", "art": "je_euro", "zaehler": ["03360", "03362", "30980", "30988"], "ohne_h": ["30988"], "hinweis": "Obergrenze: Mehrere Ziffern im selben Kontakt zählen nur einmal.", "quelle": "hvm", "sicher": "naeherung"},
+  {"id": "97010B", "gruppe": "Weitere Zuschläge", "ziffer": "97010B", "name": "Leistungszuschlag Palliativ", "art": "je_euro", "zaehler": ["03370-03373", "37300", "37302", "37305", "37306", "37314", "37317", "37318", "37320"], "ohne_h": ["37302", "37317"], "hinweis": "Obergrenze: Mehrere Ziffern im selben Kontakt zählen nur einmal.", "quelle": "hvm", "sicher": "naeherung"},
+  {"id": "97010C", "gruppe": "Weitere Zuschläge", "ziffer": "97010C", "name": "Leistungszuschlag Pflegeheim", "art": "je_euro", "zaehler": ["01415", "01442", "37100", "37102", "37105", "37120"], "ohne_h": ["37100", "37102", "37105"], "hinweis": "Obergrenze: höchstens fünf je Fall.", "quelle": "hvm", "sicher": "naeherung"},
+  {"id": "97010D", "gruppe": "Weitere Zuschläge", "ziffer": "97010D", "name": "Leistungszuschlag Besuche durch das Team", "art": "je_euro", "zaehler": ["03062", "03063", "38100", "38105", "38200", "38205"], "hinweis": "Obergrenze: höchstens fünf je Fall.", "quelle": "hvm", "sicher": "naeherung"},
+  {"id": "97010E", "gruppe": "Weitere Zuschläge", "ziffer": "97010E", "name": "Leistungszuschlag U3", "art": "je_euro", "zaehler": ["01713"], "quelle": "hvm", "sicher": "belegt"},
+  {"id": "97010F", "gruppe": "Weitere Zuschläge", "ziffer": "97010F", "name": "Leistungszuschlag U4", "art": "je_euro", "zaehler": ["01714"], "quelle": "hvm", "sicher": "belegt"},
+  {"id": "97010G", "gruppe": "Weitere Zuschläge", "ziffer": "97010G", "name": "Leistungszuschlag J1", "art": "je_euro", "zaehler": ["01720"], "quelle": "hvm", "sicher": "belegt"},
+  {"id": "40220", "gruppe": "Ohne Betrag in der Datei", "ziffer": "40220", "name": "Wegepauschale", "art": "ohne_betrag", "zaehler": ["40220"], "quelle": "wege", "sicher": "naeherung"},
+  {"id": "40222", "gruppe": "Ohne Betrag in der Datei", "ziffer": "40222", "name": "Wegepauschale", "art": "ohne_betrag", "zaehler": ["40222"], "quelle": "wege", "sicher": "naeherung"},
+  {"id": "40224", "gruppe": "Ohne Betrag in der Datei", "ziffer": "40224", "name": "Wegepauschale", "art": "ohne_betrag", "zaehler": ["40224"], "quelle": "wege", "sicher": "naeherung"},
+  {"id": "40226", "gruppe": "Ohne Betrag in der Datei", "ziffer": "40226", "name": "Wegepauschale", "art": "ohne_betrag", "zaehler": ["40226"], "quelle": "wege", "sicher": "naeherung"},
+  {"id": "40228", "gruppe": "Ohne Betrag in der Datei", "ziffer": "40228", "name": "Wegepauschale", "art": "ohne_betrag", "zaehler": ["40228"], "quelle": "wege", "sicher": "naeherung"},
+  {"id": "40230", "gruppe": "Ohne Betrag in der Datei", "ziffer": "40230", "name": "Wegepauschale", "art": "ohne_betrag", "zaehler": ["40230"], "quelle": "wege", "sicher": "naeherung"},
+  {"id": "40220zone", "gruppe": "Ohne Betrag in der Datei", "ziffer": "40220", "name": "Wegepauschale, von der KV ergänzt", "art": "zone", "zaehler": ["01410", "01411", "01412", "01415", "01418"], "minus": ["40220", "40222", "40224", "40226", "40228", "40230"], "betrag": "40220", "schalter": "zone", "hinweis": "Fehlt die Zone, ergänzt die KVB die kürzeste. Bei manchen Besuchen (99039) gilt das nicht.", "quelle": "wege", "sicher": "naeherung"},
+  {"id": "88349", "gruppe": "Ohne Betrag in der Datei", "ziffer": "88349", "name": "COVID-19-Impfung", "art": "ohne_betrag", "zaehler": ["88349"], "quelle": "covid", "sicher": "unsicher"},
+  {"id": "video2", "gruppe": "Abzüge und Höchstwerte", "ziffer": "", "name": "Abschlag für Fälle nur mit Video auf 03000 bis 03005", "art": "video_pauschale", "prozent": 20, "schalter": "videoabschlag", "hinweis": "Gerechnet, als hätten alle diese Fälle eine Versichertenpauschale. Ob T2med schon gekürzt hat, sagt die Datei nicht.", "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "d01450", "gruppe": "Abzüge und Höchstwerte", "ziffer": "01450", "name": "Höchstwert Videozuschlag, 700 Punkte je Arzt", "art": "deckel_punkte", "zaehler": ["01450"], "punkte": 700, "je": "arzt", "quelle": "ebm", "sicher": "belegt"},
+  {"id": "d03230", "gruppe": "Abzüge und Höchstwerte", "ziffer": "03230", "name": "Höchstwert Gespräch, 64 Punkte je Fall", "art": "deckel_punkte", "zaehler": ["03230"], "punkte": 64, "je": "fall", "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "dporto", "gruppe": "Abzüge und Höchstwerte", "ziffer": "40110 / 40111", "name": "Höchstwert Porto", "art": "deckel_euro", "zaehler": ["40110", "40111"], "betrag": "porto", "quelle": "porto", "sicher": "belegt"}
+ ],
+ "nicht": [
+  ["01450, 03062, 03103, 03220, 03221, 03230, 40128, 86900, 86901, 97016, 97022 bis 97024, 97130, 89xxx", "stehen schon mit Betrag in der Datei"],
+  ["03010 Terminzuschlag", "ist seit dem 01.01.2027 gestrichen"],
+  ["01647, 01648 (ePA)", "sind seit dem 01.01.2027 gestrichen"],
+  ["01700, 01701 Laborgrundpauschale", "gilt nur für Laborärzte und bestimmte Auftragsleistungen"],
+  ["Aufschlag für Gemeinschaftspraxen", "gerechnet wird wie für eine Einzelpraxis"],
+  ["Schwerpunktpraxen (Diabetes, HIV, Substitution)", "eigene Regeln bei der Vorhaltepauschale"],
+  ["03040 neben 03030", "zählt zur Hälfte; wie oft, zeigt die Statistik nicht"],
+  ["Kein 03040 bei bestimmten fachärztlichen Leistungen", "die Statistik zeigt keine einzelnen Fälle"],
+  ["Quotierung der übrigen Leistungen", "die Höhe steht erst im Honorarbescheid"]
+ ]
+}

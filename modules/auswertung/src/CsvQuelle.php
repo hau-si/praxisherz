@@ -4,7 +4,7 @@ namespace PraxisherzAuswertung;
 
 /**
  * Statistikdatei aus T2med (Export von EBM-Ziffern, GOÄ-Ziffern oder HZV). Die Art steht in der Kopfzeile. Spalten mit Angaben zu Patienten lehnen die ganze Datei ab.
- * Nicht übernommen werden LANR und BSNR (Klammer hinter dem Kürzel), Behandlungsort, Privatabrechnungsgruppe, Versichertenstatus und Punktwerte. Meldungen nennen Zeile und Spalte, nie den Inhalt.
+ * Nicht übernommen werden LANR und BSNR (Klammer hinter dem Kürzel), Behandlungsort, Privatabrechnungsgruppe und Versichertenstatus. Meldungen nennen Zeile und Spalte, nie den Inhalt.
  */
 final class CsvQuelle implements Quelle {
     public const MAX = 2_000_000;
@@ -72,7 +72,8 @@ final class CsvQuelle implements Quelle {
             if ($n === null) throw new \InvalidArgumentException('In Zeile ' . $nr . ' ist die Anzahl keine Zahl.');
             $summe = Zahl::lesen((string)$z[$betrag]);
             if ($summe === null) throw new \InvalidArgumentException('In Zeile ' . $nr . ' ist die Summe kein Betrag wie „1234,56“ (ohne Tausenderpunkt).');
-            $s->dazu($bereich === 'hzv' ? mb_substr($feld('Vertrag'), 0, 60) : '', $ziffer, $bereich === 'goae' ? mb_substr($feld('Abr.-Art'), 0, 40) : '', mb_substr($text, 0, 300), $n, $summe, self::zaehlen($arzt, $z, $nr), self::zaehlen($benutzer, $z, $nr));
+            $s->dazu($bereich === 'hzv' ? mb_substr($feld('Vertrag'), 0, 60) : '', $ziffer, $bereich === 'goae' ? mb_substr($feld('Abr.-Art'), 0, 40) : '', mb_substr($text, 0, 300), $n, $summe, self::zaehlen($arzt, $z, $nr), self::zaehlen($benutzer, $z, $nr),
+                $bereich === 'ebm' ? (int)round((Zahl::lesen($feld('Summe')) ?? 0) / Zahl::EURO) : 0);
         }
         if ($s->zeilen === []) throw new \InvalidArgumentException('In der Datei stehen keine Ziffern. Bitte in T2med den Zeitraum prüfen und vor dem Export „Aktualisieren“ wählen.');
         return $s;

@@ -269,6 +269,7 @@ if gruppe module; then
 step 'Modul Auswertung (modules/auswertung/tests)'
 php modules/auswertung/tests/lesen.php
 php modules/auswertung/tests/rechnen.php
+php modules/auswertung/tests/regeln.php
 php modules/auswertung/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/auswertung/module.toml | head -1)" modules/auswertung/VERSION || { echo 'modules/auswertung/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/auswertung/bin/*; do sh -n "$h"; done

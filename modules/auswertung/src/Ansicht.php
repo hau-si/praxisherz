@@ -7,9 +7,9 @@ class Ansicht {
     /** @var array{ansehen:bool, einlesen:bool, admin:bool} */
     public static array $r = ['ansehen' => false, 'einlesen' => false, 'admin' => false];
     public static string $csrf = '';
-    private const SEITEN = ['/' => ['Start', 'start', 'ansehen'], '/ziffern' => ['Ziffern', 'liste', 'ansehen'], '/einlesen' => ['Einlesen', 'import', 'einlesen'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'admin']];
-    private const TITEL = ['/' => 'Überblick', '/einlesen' => 'Statistik einlesen'];
-    public const GELD = 'Summen, wie sie in der Statistik von T2med stehen. Ohne Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und ohne HZV-Grundpauschalen; nicht der Auszahlungsbetrag.';
+    private const SEITEN = ['/' => ['Start', 'start', 'ansehen'], '/ziffern' => ['Ziffern', 'liste', 'ansehen'], '/zuschlaege' => ['Zuschläge', 'euro', 'ansehen'], '/einlesen' => ['Einlesen', 'import', 'einlesen'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'admin']];
+    private const TITEL = ['/' => 'Überblick', '/zuschlaege' => 'Zuschläge und Pauschalen', '/einlesen' => 'Statistik einlesen'];
+    public const GELD = 'Summen, wie sie in der Statistik von T2med stehen. Ohne Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und ohne HZV-Grundpauschalen; nicht der Auszahlungsbetrag. Was voraussichtlich dazukommt, steht unter „Zuschläge“.';
     public const KONTAKTE = 'Die Ziffer 0000 wird bei jedem Arztkontakt angesetzt, abgerechnet wird sie in der Regel nur einmal im Quartal. Ihre Anzahl sagt also nicht, wie viele HZV-Patienten da waren; diese Zahl steht nicht in der Datei. Änderungen bei der HZV ordnet Praxisherz deshalb nur gegen die Arztkontakte (0000) desselben Vertrags ein.';
 
     public static function h(string $s): string { return aw_h($s); }
@@ -44,15 +44,19 @@ class Ansicht {
         return array_key_first($bestand);
     }
 
-    /** Quartale als Chips, daneben Vergleich und Stand. */
-    public static function zeile(array $bestand, Vergleich $w, string $route, array $dazu = []): string {
-        $q = $w->quartal; $alle = array_map('strval', array_keys($bestand)); $vorn = array_slice($alle, 0, 5);
+    /** Quartale als Chips */
+    protected static function chips(array $bestand, string $q, string $route, array $dazu = []): string {
+        $alle = array_map('strval', array_keys($bestand)); $vorn = array_slice($alle, 0, 5);
         if (!in_array($q, $vorn, true)) $vorn[] = $q;
         $chip = static fn(string $x): string => '<a class="vg-chip' . ($x === $q ? ' on' : '') . '" href="' . self::a($route . '?' . http_build_query(['q' => $x] + $dazu)) . '"' . ($x === $q ? ' aria-current="true"' : ' aria-label="' . Quartal::name($x) . '"') . '>' . ($x === $q ? Quartal::name($x) : Quartal::kurz($x)) . '</a>';
-        $o = '<div class="aw-zeit"><nav class="vg-chips" aria-label="Quartal">' . implode('', array_map($chip, $vorn));
+        $o = '<nav class="vg-chips" aria-label="Quartal">' . implode('', array_map($chip, $vorn));
         $rest = array_values(array_diff($alle, $vorn));
         if ($rest) $o .= '<details class="aw-aelter"><summary class="vg-chip">Ältere</summary><div class="vg-chips">' . implode('', array_map($chip, $rest)) . '</div></details>';
-        $o .= '</nav><p class="muted">';
+        return $o . '</nav>';
+    }
+    /** Chips, daneben Vergleich und Stand. */
+    public static function zeile(array $bestand, Vergleich $w, string $route, array $dazu = []): string {
+        $q = $w->quartal; $o = '<div class="aw-zeit">' . self::chips($bestand, $q, $route, $dazu) . '<p class="muted">';
         $vq = $w->vorquartale();
         if (count($vq) === 1) $o .= 'verglichen mit ' . Quartal::name($vq[0]) . ($vq[0] === Quartal::minus($q, 1) ? ', weil das Vorjahr fehlt. Manches schwankt mit der Jahreszeit.' : '');
         elseif ($vq) $o .= 'verglichen: ' . implode(', ', array_filter(array_map(static fn(string $b, array $x): string => $x['vor'] === null ? '' : Statistik::BEREICHE[$b] . ' mit ' . Quartal::kurz($x['vor']['quartal']), array_keys($w->bereiche), $w->bereiche)));

@@ -8,7 +8,7 @@ final class Auskunft {
     public static function sammeln(): array {
         $j = Einst::aufheben();
         return ['fristen' => [
-            ['was' => 'Eingelesene Quartale (Summen je Ziffer, ohne Patienten)', 'nach' => $j > 0 ? $j . ' Jahren' : '', 'link' => '/auswertung/einstellungen#aufbewahrung'],
+            ['was' => 'Eingelesene Quartale (Summen je Ziffer, ohne Patienten) und Zahlen zum Quartal', 'nach' => $j > 0 ? $j . ' Jahren' : '', 'link' => '/auswertung/einstellungen#aufbewahrung'],
             ['was' => 'Geprüfte, aber nicht übernommene Dateien (nur Summen)', 'nach' => '1 Stunde', 'link' => ''],
             ['was' => 'Statistikdateien aus T2med', 'nach' => 'dem Lesen sofort', 'link' => '']], 'ki' => [], 'mails' => []];
     }

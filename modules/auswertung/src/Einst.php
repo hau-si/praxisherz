@@ -52,11 +52,15 @@ final class Einst {
     /** Gewähltes Paket ('' = andere/keine); null = noch nie gefragt. */
     public static function fach(): ?string { $w = self::lesen('fach'); return is_string($w) ? $w : null; }
     public static function hzv(): ?string { $w = self::lesen('hzv'); return is_string($w) ? $w : null; }
+    /** Land der KV; ohne eigene Angabe das der HZV, denn deren Verträge gibt es nur dort. '' = andere */
+    public static function kv(): ?string { $w = self::lesen('kv'); return is_string($w) ? $w : (isset(Regelstand::laender()[(string)self::hzv()]) ? self::hzv() : null); }
     public static function gefragt(): bool { return self::fach() !== null && self::hzv() !== null; }
 
-    public static function paketeSetzen(string $fach, string $hzv): void {
+    public static function paketeSetzen(string $fach, string $hzv, ?string $kv = null): void {
         if ($fach !== '' && !isset(Pakete::liste('fach')[$fach])) throw new \InvalidArgumentException('Bitte eine Fachrichtung aus der Liste wählen.');
         if ($hzv !== '' && !isset(Pakete::liste('hzv')[$hzv])) throw new \InvalidArgumentException('Bitte ein Bundesland aus der Liste wählen.');
+        if ($kv !== null && $kv !== '' && !isset(Regelstand::laender()[$kv])) throw new \InvalidArgumentException('Bitte eine KV aus der Liste wählen.');
+        if ($kv !== null) self::setzen('kv', $kv);
         self::setzen('fach', $fach); self::setzen('hzv', $hzv);
     }
 

@@ -3,7 +3,7 @@ titel: Abrechnung auswerten
 kurz: Die Statistiken aus T2med je Quartal einlesen und sehen, was sich geändert hat.
 gruppe: Module
 reihe: 200
-suche: auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung
+suche: auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 näpa laborbonus voraussetzungen regelstand 97009 verah grundpauschale schätzung
 programm: /auswertung/
 symbol: statistik
 stand: 25.12.2026
@@ -56,7 +56,30 @@ Ist alles in Ordnung, klicken Sie auf [[Geprüft, ist in Ordnung]]. Ändert sich
 Die Ziffer 0000 wird bei jedem Arztkontakt angesetzt. Abgerechnet wird sie in der Regel nur einmal im Quartal. Wie viele HZV-Patienten da waren, steht nicht in der Datei.
 
 ## Was die Summen bedeuten {#summen}
-Die Beträge sind die Summen, wie sie in der Statistik stehen. Sie sind **nicht der Auszahlungsbetrag**. Es fehlen Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und die HZV-Grundpauschalen.
+Die Beträge sind die Summen, wie sie in der Statistik stehen. Sie sind **nicht der Auszahlungsbetrag**. Es fehlen Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und die HZV-Grundpauschalen. Was davon voraussichtlich dazukommt, steht unter [[Zuschläge]].
+
+## Was voraussichtlich dazukommt {#zuschlaege}
+Manche Ziffern setzen KV und HÄVG selbst zu. In der Statistik fehlen sie. Unter [[Zuschläge]] schätzt Praxisherz diese Beträge. Ein Klick auf eine Zeile zeigt Rechenweg und Quelle.
+
+#### Angaben eintragen
+In den Einstellungen „Zuschläge der KV“ und „HZV-Pauschalen“ ausfüllen. Das geht nur als Administrator.
+
+#### Zahlen zum Quartal
+Unter [[Zahlen zum Quartal]] stehen Zahlen, die sich jedes Quartal ändern, zum Beispiel die Eingeschriebenen je HZV-Vertrag. Zahlen aus dem Vorquartal schlägt Praxisherz nur vor.
+
+> Achtung: Das ist eine Schätzung, nicht der Honorarbescheid. „Näherung“ heißt: Die Datei oder die Veröffentlichung reicht nicht für eine genaue Rechnung.
+
+- **Bitte eintragen:** Hier fehlt eine Angabe. Der Posten ist noch nicht gerechnet.
+- **Regeln geprüft am:** So aktuell sind Beträge und Voraussetzungen. Steht dort eine Warnung, können sie veraltet sein. Neue Regeln kommen mit einer neuen Version des Moduls.
+- **Eigener Betrag:** Unter „Beträge und Regelstand“ lässt sich jeder Betrag ändern und auf die Vorgabe zurücksetzen.
+
+## Die 10 Voraussetzungen der Vorhaltepauschale {#voraussetzungen}
+Ab zwei erfüllten Voraussetzungen gibt es einen Zuschlag, ab acht einen höheren. Unter [[Vorhaltepauschale]] steht je Punkt, welcher Anteil der Fälle erreicht ist und welcher nötig ist. Das Fragezeichen nennt die Ziffern.
+
+- **Knapp:** Der Anteil liegt höchstens einen halben Prozentpunkt neben der Schwelle.
+- **Offen:** Hier fehlt eine Angabe. Offene Punkte zählen nicht als erfüllt.
+
+Praxisherz zählt nur, was in der Statistik steht. Eintragen dürfen Sie nur, was wirklich erbracht wurde und für den Patienten nötig war.
 
 ## Was gespeichert wird {#daten}
 Gespeichert werden je Ziffer nur Anzahl und Summe und wie oft jeder Arzt sie eingetragen hat. Die Datei selbst bleibt nicht auf dem Server. Eine Datei mit Angaben zu Patienten lehnt Praxisherz ab. LANR und BSNR übernimmt es nicht.

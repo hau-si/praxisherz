@@ -20,6 +20,11 @@ const AW_EBM = [
     ['35100', 'Differentialdiagnostische Klärung psychosomatischer Krankheitszustände', 142, 139, 19191919191], ['35110', 'Verbale Intervention bei psychosomatischen Krankheitszuständen', 87, 121, 19191919191], ['30130', 'Hyposensibilisierungsbehandlung', 52, 49, 9898989898],
     ['89102A', 'Impfung, erste Dosis', 38, 33, 7575757575], ['89112', 'Grippeimpfung', 12, 9, 7575757575], ['32025', 'Glucose', 210, 204, 1010101010], ['32004', 'Kennnummer', 61, 12, 0], ['88192', 'Kennnummer', 330, 301, 0], ['99873T', 'Kennnummer', 17, 11, 0],
 ];
+/** Was für „Dazu kommt voraussichtlich“ nötig ist: Fälle, Kennnummern und Leistungen ohne Betrag. Die 03040 fehlt dann, wie in echten Dateien. */
+const AW_EBM_DAZU = [
+    ['03100', 'Versorgungspauschale', 210, 200, 9111111111], ['03110', 'Versichertenpauschale im Folgequartal', 40, 38, 3111111111], ['88230', 'Kennnummer', 38, 36, 0], ['88220', 'Kennnummer', 24, 20, 0], ['88194', 'Kennnummer', 402, 398, 0], ['03062', 'Besuch durch die NäPa', 26, 22, 18111111111], ['03063', 'Mitbesuch durch die NäPa', 9, 8, 12111111111],
+    ['88349B', 'COVID-19-Impfung', 44, 40, 0], ['99340', 'Kennnummer', 1, 1, 0], ['40220', 'Wegepauschale', 22, 20, 0], ['37100', 'Zuschlag Pflegeheim', 9, 9, 14111111111], ['01450', 'Zuschlag Videosprechstunde', 24, 20, 5111111111],
+];
 const AW_HZV = [
     ['AOK_BY_HZV_S15', '0000', 'Arzt-Patienten-Kontakt', 812, 790, 0], ['AOK_BY_HZV_S15', '0003', 'Zuschlag chronische Erkrankung', 231, 226, 15151515151], ['AOK_BY_HZV_S15', '1410', 'Besuch', 44, 41, 35353535353], ['AOK_BY_HZV_S15', '2310', 'Behandlung chronischer Wunden', 12, 14, 22222222222],
     ['AOK_BY_HZV_S15', '03360', 'Geriatrisches Basisassessment', 26, 44, 17171717171], ['AOK_BY_HZV_S15', '01732', 'Gesundheitsuntersuchung', 47, 45, 40404040404], ['AOK_BY_HZV_S15', '33042', 'Sonographie Abdomen', 51, 34, 21212121212], ['AOK_BY_HZV_S15', '35110', 'Verbale Intervention', 39, 37, 23232323232],
@@ -34,13 +39,13 @@ const AW_GOAE = [
     ['Amp VitC', 'Infusion Vitamin C', 'IGEL', '1', 26, 18, 25000000000], ['269a', 'Akupunktur', 'IGEL', '2,3', 14, 15, 46920000000], ['W1', 'Attest', 'IGEL', '1', 31, 29, 10000000000],
 ];
 
-/** @param 'ebm'|'hzv'|'goae' $art; $vorher: die Zahlen des Vergleichsquartals; $faktor: alles in Prozent davon; $aerzte: Kürzel => Anteil in Prozent */
-function aw_beispiel(string $art, bool $vorher = false, int $faktor = 100, array $aerzte = ['EB' => 61, 'MM' => 39]): string {
+/** @param 'ebm'|'hzv'|'goae' $art; $vorher: die Zahlen des Vergleichsquartals; $faktor: alles in Prozent davon; $aerzte: Kürzel => Anteil in Prozent; $dazu: EBM mit AW_EBM_DAZU */
+function aw_beispiel(string $art, bool $vorher = false, int $faktor = 100, array $aerzte = ['EB' => 61, 'MM' => 39], bool $dazu = false): string {
     $kopf = ['ebm' => 'Ziffer;Leistungstext;Anzahl;Wert;Summe;Wert (€);Summe (€)', 'hzv' => 'Vertrag;Ziffer;Leistungstext;Anzahl;Betrag;Summe', 'goae' => 'Ziffer;Leistungstext;Anzahl;Abr.-Art;Wert;Faktor;Summe;Cent/Punkt;Wert (€);Sachkosten (€);Summe (€)'][$art] . ($art === 'goae' ? '' : ';VersichertenStatusM;VersichertenStatusF;VersichertenStatusR');
     foreach (array_keys($aerzte) as $i => $a) $kopf .= ";Arztrolle: $a(99999990" . ($i + 1) . ')';
     $kopf .= ';Beh.-Ort: HP(999999900)' . ($art === 'goae' ? ';PAG: Beispielkasse' : '') . ';Benutzer: eb;Benutzer: cm;Benutzer: Gelöschter Benutzer';
     $z = [$kopf];
-    foreach (['ebm' => AW_EBM, 'hzv' => AW_HZV, 'goae' => AW_GOAE][$art] as $p) {
+    foreach (['ebm' => $dazu ? [...array_filter(AW_EBM, static fn(array $x): bool => $x[0] !== '03040'), ...AW_EBM_DAZU] : AW_EBM, 'hzv' => AW_HZV, 'goae' => AW_GOAE][$art] as $p) {
         $nano = array_pop($p); $alt = array_pop($p); $neu = array_pop($p);
         $n = intdiv(($vorher ? $alt : $neu) * $faktor, 100);
         if ($n === 0) continue;

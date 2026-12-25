@@ -11,7 +11,7 @@ if (($argv[1] ?? '') === 'anfrage') {
     exit;
 }
 require __DIR__ . '/hilfe.php';
-use PraxisherzAuswertung\{Einlesen, Einst, Regeln, Speicher, Vergleich, Gruppen};
+use PraxisherzAuswertung\{Angaben, Einlesen, Einst, Regeln, Speicher, Vergleich, Gruppen};
 
 $dir = einrichten(); $wurzel = dirname(__DIR__, 3);
 const CSRF = 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
@@ -36,7 +36,7 @@ $pruefen = static fn(string $csv, string $rechte = 'einlesen', array $s = []): a
 $nehmen = static fn(array $in, string $rechte = 'einlesen', array $s = []): array => ($a = anfrage('/einlesen/uebernehmen', null, $rechte, $s + $kopf, (string)json_encode($in))) + ['j' => (array)json_decode($a['html'], true)];
 
 // ---- Rechte
-foreach (['/' => 'ansehen', '/ziffern' => 'ansehen', '/einlesen' => 'einlesen'] as $s => $recht) {
+foreach (['/' => 'ansehen', '/ziffern' => 'ansehen', '/zuschlaege' => 'ansehen', '/einlesen' => 'einlesen'] as $s => $recht) {
     check(anfrage($s, null, $recht)['code'] === 200, "$s mit $recht"); check(anfrage($s, null, '')['code'] === 403, "$s ohne Recht"); check(anfrage($s)['code'] === 200, "$s Admin");
 }
 check(anfrage('/ziffern', null, 'einlesen')['code'] === 403 && anfrage('/einlesen', null, 'ansehen')['code'] === 403 && anfrage('/', null, 'einlesen')['ort'] === '/auswertung/einlesen', 'nur das eigene Recht');
@@ -82,7 +82,7 @@ $h = anfrage('/?q=2026-3&h=' . $r['kennung'], null, 'ansehen')['html']; check(st
 $a = $tun(['aktion' => 'geprueft-weg', 'kennung' => $r['kennung'], 'q' => '2026-3'], 'ansehen'); check(str_contains($a['ort'], 'h=' . $r['kennung']) && Regeln::geprueft() === [], 'aufgehoben');
 
 // ---- Aktionen: Recht, CSRF, fremde Seite, Meldung nur mit Unterschrift
-foreach (['paket', 'hinweise', 'personen', 'je-benutzer', 'gruppe', 'gruppe-weg', 'gruppen-vorgabe', 'aufbewahrung', 'zurueck', 'entfernen', 'unbekannt'] as $x) check($tun(['aktion' => $x], 'ansehen')['code'] === 403, "$x nicht mit „ansehen“");
+foreach (['paket', 'hinweise', 'personen', 'je-benutzer', 'gruppe', 'gruppe-weg', 'gruppen-vorgabe', 'aufbewahrung', 'angaben-kv', 'angaben-hzv', 'betraege', 'betrag-zurueck', 'quartal', 'zurueck', 'entfernen', 'unbekannt'] as $x) check($tun(['aktion' => $x], 'ansehen')['code'] === 403, "$x nicht mit „ansehen“");
 check($tun(['aktion' => 'paket'], 'ansehen,einlesen')['code'] === 403 && $tun(['aktion' => 'geprueft', 'kennung' => $r['kennung'], 'q' => '2026-3'], 'einlesen')['code'] === 403 && $tun(['aktion' => 'hinweise'], 'admin', ['HTTP_SEC_FETCH_SITE' => 'cross-site'])['code'] === 403, 'fremd');
 $a = $tun(['aktion' => 'geprueft', 'kennung' => $r['kennung'], 'q' => '2026-3', 'praxisherz-csrf' => 'x']); check(str_contains($text($a), 'Sitzung abgelaufen') && Regeln::geprueft() === [], 'ohne CSRF nichts');
 check(!str_contains(anfrage('/?ok=Gefaelscht&s=x')['html'], 'Gefaelscht'), 'fremde Meldung nicht gezeigt');
@@ -99,7 +99,7 @@ check(str_contains(anfrage('/ziffern?nutzer=cm')['html'], '>Alle Ärzte</a>') &&
 
 // ---- Einstellungen
 $h = anfrage('/einstellungen')['html'];
-check(substr_count($h, '<details class="fold"') === 5 && str_contains($h, 'Leistungskontrolle von Beschäftigten') && str_contains($h, 'name="name[MM]"') && str_contains($h, 'EBM: 03230') && !str_contains($h, 'name="name[cm]"') && str_contains($h, 'Angaben ohne Gewähr'), 'Einstellungen');
+check(substr_count($h, '<details class="fold"') === 8 && str_contains($h, 'Leistungskontrolle von Beschäftigten') && str_contains($h, 'name="name[MM]"') && str_contains($h, 'EBM: 03230') && !str_contains($h, 'name="name[cm]"') && str_contains($h, 'Angaben ohne Gewähr'), 'Einstellungen');
 check($text($tun(['aktion' => 'personen', 'name' => ['MM' => 'Dr. Max Muster']])) === 'Gespeichert.' && str_contains(anfrage('/ziffern')['html'], '>Dr. Max Muster</a>'), 'Name statt Kürzel');
 check($text($tun(['aktion' => 'hinweise', 'schwelle' => '30', 'mindest' => '50'])) === 'Gespeichert.' && Einst::schwelle() === 30 && str_contains($text($tun(['aktion' => 'hinweise', 'schwelle' => '1', 'mindest' => '50'])), 'Liste'), 'Schwellen');
 check($text($tun(['aktion' => 'gruppe', 'id' => 'gespraech', 'name' => 'Gespräche', 'muster' => "EBM: 03230\nPrivat: 1"])) === 'Gespeichert.' && str_contains(anfrage('/ziffern?ansicht=gruppen')['html'], '>Gespräche</a>') && str_contains($text($tun(['aktion' => 'gruppe', 'id' => 'gespraech', 'name' => 'Gespräche', 'muster' => 'xx'])), 'muss mit'), 'Gruppe ändern');
@@ -126,6 +126,46 @@ foreach (['/?q=2024-1', '/ziffern?q=2024-1', '/ziffern?q=2024-1&b=ebm&v=&z=%3Cim
 lies("Ziffer;Leistungstext;Anzahl;Summe (€)\n01410;Besuch;55;5\n", '2024-2'); lies("Vertrag;Ziffer;Leistungstext;Anzahl;Summe\nTK_HZV;1410;Besuch;30;3\nTK_HZV;0000;K;90;0\n", '2024-2');
 check(str_contains(anfrage('/?q=2024-2')['html'], 'verglichen mit 1. Quartal 2024, weil das Vorjahr fehlt.'), 'Vorquartal wird gesagt');
 $h = anfrage('/ziffern?q=2024-2&ansicht=gruppen')['html']; check(preg_match('~>Besuche</a>.*?<strong>85</strong></td><td class="z muted">–</td>~s', $h) === 1, 'HZV fehlt im früheren Quartal: keine Vergleichszahl für EBM und HZV zusammen');
+
+// ---- Zuschläge: vor dem ersten Regelstand nur eine Warnung
+$h = anfrage('/zuschlaege?q=2026-3')['html']; check(str_contains($h, 'Für das 3. Quartal 2026 sind die Abrechnungsregeln nicht geprüft') && !str_contains($h, 'Gesamtschätzung'), 'ohne geprüften Stand nichts gerechnet');
+check(str_contains(anfrage('/?q=2026-3')['html'], 'sind die Abrechnungsregeln nicht geprüft'), 'auch auf der Startseite');
+$h = anfrage('/zuschlaege?q=2026-4')['html']; check(str_contains($h, 'Zwischenstand.') && str_contains($h, 'Regeln geprüft am 25.12.2026'), 'laufend: Zwischenstand');
+heute('2027-01-15'); lies(aw_beispiel('ebm', dazu: true), '2026-4', true); lies(aw_beispiel('hzv'), '2026-4', false);
+check((int)Speicher::zeile("SELECT punkte FROM zeilen z JOIN einlesungen e ON e.id = z.einlesung WHERE e.aktiv = 1 AND e.quartal = '2026-4' AND ziffer = '03230'")['punkte'] === 39800, 'Punkte aus der Datei');
+$h = anfrage('/zuschlaege')['html'];
+foreach (['EBM: Dazu kommt voraussichtlich', '<b>03040</b>', 'Bitte eintragen</a>', '/auswertung/einstellungen?q=2026-4#f-labor_fallwert', '/auswertung/zuschlaege?q=2026-4&amp;ansicht=zahlen#f-e-AOK_BY_HZV', '/auswertung/einstellungen?q=2026-4#f-88349', 'nicht der Honorarbescheid', 'Näherung</span>', 'Die 0000 steht 812-mal da', 'Das rechnet Praxisherz nicht', 'Bis dahin ist die Schätzung zu niedrig', '#f-ti_fehlt'] as $t) check(str_contains($h, $t), "Zuschläge: $t");
+check(!preg_match('/ style="|<script>|vergessen|verschenk|verlier/i', substr($h, (int)strpos($h, '<header class="seitenkopf"'))), 'keine Inline-Stile, kein Drängen');
+$h = anfrage('/zuschlaege', null, 'ansehen')['html']; check(!str_contains($h, 'Bitte eintragen</a>') && str_contains($h, 'Kann ein Admin eintragen') && !str_contains($h, 'Zahlen zum Quartal</a>') && !str_contains(anfrage('/zuschlaege?ansicht=zahlen', null, 'ansehen')['html'], '<form'), 'Eintragen nur Admin');
+$h = anfrage('/zuschlaege?ansicht=voraussetzungen', null, 'ansehen')['html'];
+check(substr_count($h, 'class="aw-nr"') === 10 && preg_match('/\d+ von 10 erfüllt, \d offen/', $h) === 1 && str_contains($h, '99340 steht in diesem Quartal') && str_contains($h, 'Sicherstellung (97009)') && str_contains($h, 'nötig 25 %') && str_contains($h, 'was wirklich erbracht wurde'), 'Voraussetzungen');
+$h = anfrage('/')['html']; check(str_contains($h, 'aw-paarkarten') && substr_count($h, 'erfüllt</span>') + substr_count($h, 'verfehlt</span>') + substr_count($h, 'offen</span>') === 10 && str_contains($h, 'ansicht=voraussetzungen'), 'Karten auf der Startseite');
+
+// ---- Einstellungen und Zahlen zum Quartal
+file_put_contents("$dir/verb/auswertung.json", json_encode(['zeiten' => ['woche' => ['sprech' => ['mi' => ['14:00-17:00']]]]]));
+$h = anfrage('/einstellungen')['html']; check(str_contains($h, 'id="f-napa"') && str_contains($h, 'id="f-verah_std"') && str_contains($h, 'Mittwoch 15:00 bis 17:00 Uhr') && str_contains($h, 'id="f-punktwert"') && str_contains($h, 'id="f-AOK_BY_HZV-p1a"') && !preg_match('/id="f-(napa|bag|psycho)"[^>]* checked/', $h) && preg_match('/id="f-videoabschlag"[^>]* checked/', $h) === 1, 'Vorgaben leer oder nein');
+$a = $tun(['aktion' => 'angaben-kv', 'a' => ['aerzte' => '1,5', 'napa' => '1', 'labor_bonus' => '100', 'ti_fehlt' => '0', 'randzeiten' => 'ja', 'verah_std' => '36']]); check($text($a) === 'Gespeichert.' && str_ends_with($a['ort'], '#zuschlaege') && ($d = Angaben::dauerhaft())['aerzte'] === 1.5 && $d['napa'] === true && $d['bag'] === false && !isset($d['verah_std']), 'Angaben gespeichert, nur die gezeigten Felder');
+check($text($tun(['aktion' => 'angaben-hzv', 'a' => ['verah_std' => '36', 'verah_seit' => '', 'verband' => '1']])) === 'Gespeichert.' && ($d = Angaben::dauerhaft())['napa'] === true && $d['verah_std'] === '36', 'HZV lässt die KV-Angaben stehen');
+foreach ([['aerzte', '0', '0,25'], ['aerzte', 'zwei', 'Zahl wie'], ['labor_bonus', '120', 'bis 100'], ['randzeiten', 'x', 'Liste']] as [$n, $w, $t]) check(str_contains($text($tun(['aktion' => 'angaben-kv', 'a' => [$n => $w]])), $t), "$n=$w abgelehnt");
+$h = anfrage('/zuschlaege?ansicht=zahlen')['html']; check(str_contains($h, 'Zahlen zum 4. Quartal 2026') && str_contains($h, 'id="f-e-AOK_BY_HZV"') && str_contains($h, 'id="f-k1-BKK_BY_HZV"') && !str_contains($h, 'id="f-e-EK_BY_HZV"') && !str_contains($h, 'data-wert='), 'Zahlen: nur Verträge der Praxis, kein Vorschlag ohne Vorquartal');
+$a = $tun(['aktion' => 'quartal', 'q' => '2026-4', 'a' => ['e.AOK_BY_HZV' => '1.250', 'k.AOK_BY_HZV' => '900', 'krit_vor' => '6', 'faelle_kv' => '']]); check($text($a) === 'Gespeichert.' && str_contains($a['ort'], 'ansicht=zahlen&q=2026-4') && Angaben::quartal('2026-4') === ['krit_vor' => 6, 'e.AOK_BY_HZV' => 1250, 'k.AOK_BY_HZV' => 900], json_encode(Angaben::quartal('2026-4')));
+foreach ([['krit_vor', '11'], ['e.AOK_BY_HZV', '12,5'], ['e.AOK_BY_HZV', '-1'], ['k.AOK_BY_HZV', '1.5']] as [$n, $w]) check(str_contains($text($tun(['aktion' => 'quartal', 'q' => '2026-4', 'a' => [$n => $w]])), 'ganze Zahl') && count(Angaben::quartal('2026-4')) === 3, "$n=$w abgelehnt");
+check(str_contains($text($tun(['aktion' => 'quartal', 'q' => '2020-1', 'a' => []])), 'nicht mehr da'), 'nur eingelesene Quartale');
+lies(aw_beispiel('ebm', false, 20, dazu: true), '2027-1'); lies(aw_beispiel('hzv', false, 20), '2027-1');
+$h = anfrage('/zuschlaege?q=2027-1&ansicht=zahlen')['html']; check(str_contains($h, 'Im 4. Quartal 2026: 1250') && str_contains($h, 'data-wert="1250"') && str_contains($h, 'Gerechnet für 4. Quartal 2026') && preg_match('/id="f-e-AOK_BY_HZV"[^>]* value=""/', $h) === 1 && Angaben::quartal('2027-1') === [], 'Vorquartal nur als Vorschlag');
+
+// ---- Eigene Beträge
+$b = $tun(['aktion' => 'betraege', 'teil' => 'kv', 'q' => '2026-4', 'a' => ['88349' => '16', '97009.4' => '5', 'punktwert' => '']]); check($text($b) === 'Gespeichert.' && Angaben::eigene() === ['88349' => ['2026-4' => '16']], 'nur Abweichungen gespeichert: ' . json_encode(Angaben::eigene()));
+$h = anfrage('/zuschlaege?q=2026-4')['html']; check(str_contains($h, 'eigener Betrag</span>') && str_contains($h, '704,00 €') && !str_contains($h, '#f-88349"'), 'COVID-Impfung mit eigenem Betrag');
+$h = anfrage('/einstellungen?q=2027-1')['html']; check(str_contains($h, 'gilt seit 4. Quartal 2026 weiter, obwohl es neue Regeln gibt') && str_contains($h, 'auf Vorgabe zurück</button>'), 'neuer Stand: Hinweis auf den eigenen Betrag');
+check($text($tun(['aktion' => 'betrag-zurueck', 'teil' => 'kv', 'q' => '2027-1', 'schluessel' => '88349'])) === 'Die Vorgabe gilt wieder.' && Angaben::eigene() === ['88349' => ['2026-4' => '16', '2027-1' => null]], 'zurück ab dem neuen Stand, das alte Quartal bleibt');
+check(str_contains($text($tun(['aktion' => 'betraege', 'teil' => 'kv', 'q' => '2026-4', 'a' => ['97009.4' => 'viel']])), 'Zahl wie') && str_contains($text($tun(['aktion' => 'betraege', 'teil' => 'kv', 'q' => '2020-1'])), 'keine Regeln'), 'Unsinn abgelehnt');
+$h = anfrage('/zuschlaege?q=2026-4')['html']; check(str_contains($h, 'Gesamtschätzung') && str_contains($h, 'Im Vergleich') === false, 'kein Vergleich ohne früheren Stand');
+Einst::paketeSetzen('hausarzt', 'BY', ''); check(str_contains(anfrage('/zuschlaege?q=2026-4')['html'], 'Für Ihre KV gibt es noch keine Regeln') && str_contains(anfrage('/einstellungen')['html'], 'keine Regeln für Ihre KV'), 'andere KV'); Einst::paketeSetzen('hausarzt', 'BY', 'BY');
+heute('2027-05-20'); lies(aw_beispiel('ebm', dazu: true), '2027-1', true); lies(aw_beispiel('hzv'), '2027-1', true); lies(aw_beispiel('ebm', false, 40, dazu: true), '2027-2');
+check(str_contains(anfrage('/zuschlaege?q=2027-2')['html'], 'Regeln für dieses Quartal nicht geprüft') && str_contains(anfrage('/hinweise')['html'], 'Abrechnungsregeln') && !str_contains(anfrage('/hinweise', null, 'einlesen')['html'], 'Abrechnungsregeln'), 'veralteter Stand: deutliche Warnung, Hinweis an Admins');
+check(str_contains(anfrage('/zuschlaege?q=2027-1')['html'], 'Im Vergleich'), 'Vergleich mit dem Vorquartal');
+Einst::setzen('aufheben', 3); Einst::setzen('quartal:2020-1', ['krit_vor' => 1]); Einlesen::aufraeumen(); check(Angaben::quartal('2020-1') === [] && Angaben::quartal('2026-4') !== [], 'Zahlen zum Quartal werden mit gelöscht'); Einst::setzen('aufheben', 0); heute('2026-10-05');
 
 // ---- Hinweise der Module, feste Dateien, Haken
 check(json_decode(anfrage('/hinweise', null, 'ansehen')['html'], true) === ['hinweise' => []] && anfrage('/hinweise', [])['code'] === 405, 'Hinweise');

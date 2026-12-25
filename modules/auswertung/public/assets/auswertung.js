@@ -9,6 +9,21 @@
   const einzel = eins('.aw-einzel');
   if (einzel && new URLSearchParams(location.search).has('h') && matchMedia('(max-width: 1000px)').matches) einzel.scrollIntoView();
 
+  // „Bitte eintragen“: zum Feld springen (die Einstellungen öffnet core.js), Vorschläge aus dem Vorquartal nur auf Klick einsetzen
+  const zumFeld = () => {
+    const f = /^#f-[\w-]+$/.test(location.hash) && document.getElementById(location.hash.slice(1));
+    if (!f) return;
+    for (let d = f.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    setTimeout(() => { f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); (f.closest('.aw-feld, .aw-betrag') || f).classList.add('aw-ziel'); }, 50);
+  };
+  addEventListener('hashchange', zumFeld); zumFeld();
+  document.querySelectorAll('[data-aw-einsetzen]').forEach((k) => {
+    k.hidden = false;
+    k.addEventListener('click', () => {
+      (k.dataset.awEinsetzen === 'alle' ? [...document.querySelectorAll('[data-aw-einsetzen][data-wert]')] : [k]).forEach((x) => { const f = document.getElementById(x.dataset.awEinsetzen); if (f && (x === k || !f.value)) f.value = x.dataset.wert; });
+    });
+  });
+
   // ---- Ziffern
   const filter = eins('[data-aw-filter]'), tab = eins('[data-aw-tab]');
   if (filter && tab) {

@@ -148,8 +148,30 @@ class Auswertung(unittest.TestCase):
         s.click('.rueck button')
         s.wait_for_selector('text=Rückgängig gemacht.')
         s.click('.aw-karte:has-text("Weniger: Hausärztliches Gespräch")')
+        # Zuschläge: ohne geprüfte Regeln eine Warnung; Zwischenstand rechnet, „Bitte eintragen“ springt zum Feld
+        s.goto(self.url + '/zuschlaege?q=2026-3')
+        self.assertIn('Abrechnungsregeln nicht geprüft', s.inner_text('main'))
+        s.goto(self.url + '/einlesen')
+        s.select_option('[data-aw-quartal]', '2026-4')
+        self.waehlen(s, 'ebm', 'hzv')
+        s.wait_for_selector('.aw-vorschau li:nth-child(2)')
+        s.click('[data-aw-uebernehmen]')
+        s.wait_for_selector('.rueck button')
+        s.goto(self.url + '/zuschlaege?q=2026-4')
+        s.click('.aw-po >> nth=0')
+        self.assertTrue(s.is_visible('.aw-po[open] >> text=Quelle:'))
+        s.click('.aw-fehlt li:has-text("Laborfallwert") a')
+        s.wait_for_selector('.aw-feld.aw-ziel #f-labor_fallwert:focus')
+        s.fill('#f-labor_fallwert', '1,40')
+        s.click('#zuschlaege button.primary')
+        s.wait_for_selector('text=Gespeichert.')
+        s.goto(self.url + '/zuschlaege?q=2026-4')
+        self.assertIn('Laborbonus', s.inner_text('.aw-posten-karte >> nth=0'))
+        s.click('.aw-fehlt li:has-text("Eingeschriebene") a >> nth=0')
+        s.wait_for_selector('#f-e-AOK_BY_HZV:focus')
         self.assertEqual(self.fehler, [])
-        for pfad in ('/', '/ziffern', '/ziffern?ansicht=gruppen', '/einlesen', '/einstellungen', '/ziffern?b=ebm&v=&z=03230&a='):
+        for pfad in ('/', '/zuschlaege?q=2026-4', '/zuschlaege?q=2026-4&ansicht=voraussetzungen', '/zuschlaege?q=2026-4&ansicht=zahlen',
+                     '/ziffern', '/ziffern?ansicht=gruppen', '/einlesen', '/einstellungen', '/ziffern?b=ebm&v=&z=03230&a='):
             for breite in (390, 820, 1440):
                 with self.subTest(pfad=pfad, breite=breite):
                     self.breite(self.seite(pfad, breite))

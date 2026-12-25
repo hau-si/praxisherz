@@ -27,7 +27,7 @@ final class StartAnsicht extends Ansicht {
             if ($fertig) $o .= '<details class="aw-fertig"' . (in_array($aktiv, array_column($fertig, 'kennung'), true) ? ' open' : '') . '><summary>Geprüft (' . count($fertig) . ')</summary>' . self::karten($fertig, $q, $aktiv, $geprueft) . '</details>';
         }
         $o .= '</div><div class="aw-rechts">' . ($x !== null ? self::einzelheit($k, $w, $x, $geprueft[$x['kennung']] ?? null) : ($w->hatVergleich() ? '' : self::posten($w))) . self::summen($w) . '</div></div>';
-        return $o;
+        return $o . ZuschlagAnsicht::start($q);
     }
 
     private static function rueck(string $lauf, ?string $q): string {

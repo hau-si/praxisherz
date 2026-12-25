@@ -60,7 +60,7 @@ final class Einlesen {
     public static function uebernehmen(array $dateien, string $login, string $wer): array {
         if ($dateien === [] || count($dateien) > self::MAX_DATEIEN) throw new \InvalidArgumentException($dateien === [] ? 'Bitte zuerst eine Datei wählen.' : 'Höchstens ' . self::MAX_DATEIEN . ' Dateien auf einmal.');
         return Speicher::schreiben(static function () use ($dateien, $login, $wer): array {
-            $jetzt = Quartal::jetzt(); $lauf = bin2hex(random_bytes(8)); $schon = []; $neueste = ''; $zeilen = Speicher::pdo()->prepare('INSERT INTO zeilen(einlesung, vertrag, ziffer, abr, text, anzahl, summe) VALUES(?,?,?,?,?,?,?)');
+            $jetzt = Quartal::jetzt(); $lauf = bin2hex(random_bytes(8)); $schon = []; $neueste = ''; $zeilen = Speicher::pdo()->prepare('INSERT INTO zeilen(einlesung, vertrag, ziffer, abr, text, anzahl, summe, punkte) VALUES(?,?,?,?,?,?,?,?)');
             $anteile = Speicher::pdo()->prepare('INSERT INTO anteile(einlesung, art, kuerzel, vertrag, ziffer, abr, anzahl) VALUES(?,?,?,?,?,?,?)');
             foreach ($dateien as $d) {
                 $q = $d['quartal'] ?? null;
@@ -80,7 +80,7 @@ final class Einlesen {
                 Speicher::tun('UPDATE einlesungen SET aktiv = 0 WHERE quartal = ? AND bereich = ?', [$q, $b]);
                 Speicher::tun('INSERT INTO einlesungen(quartal, bereich, zeit, stand, voll, wer, pruef, zeilen, summe, lauf) VALUES(?,?,?,?,?,?,?,?,?,?)', [$q, $b, $jetzt, $v['stand'], $v['stand'] > Quartal::ende($q) ? 1 : 0, mb_substr($wer, 0, 100), $v['pruef'], count($daten['zeilen']), array_sum(array_column($daten['zeilen'], 'summe')), $lauf]);
                 $id = (int)Speicher::pdo()->lastInsertId();
-                foreach ($daten['zeilen'] as $z) $zeilen->execute([$id, $z['vertrag'], $z['ziffer'], $z['abr'], $z['text'], $z['anzahl'], $z['summe']]);
+                foreach ($daten['zeilen'] as $z) $zeilen->execute([$id, $z['vertrag'], $z['ziffer'], $z['abr'], $z['text'], $z['anzahl'], $z['summe'], $z['punkte'] ?? 0]);
                 foreach ($daten['anteile'] as $art => $leute) {
                     foreach ($leute as $kuerzel => $liste) foreach ($liste as $s => $n) $anteile->execute([$id, $art, (string)$kuerzel, ...explode("\t", (string)$s), $n]);
                 }
@@ -120,6 +120,7 @@ final class Einlesen {
         if (($j = Einst::aufheben()) > 0) {
             $grenze = Quartal::minus(Quartal::laufend(), $j * 4);
             foreach (['einlesungen', 'geprueft'] as $t) Speicher::tun("DELETE FROM $t WHERE quartal < ?", [$grenze]);
+            Speicher::tun("DELETE FROM einstellungen WHERE name LIKE 'quartal:%' AND substr(name, 9) < ?", [$grenze]);
         }
     }
     /** Eingelesene Quartale, das neueste zuerst. @return array<string, array<string, array<string,mixed>>> Quartal → Bereich → Einlesung (mit frueher = es gibt eine davor) */

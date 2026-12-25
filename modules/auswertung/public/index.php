@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzAuswertung\{Ansicht, CsvQuelle, Einlesen, EinlesenAnsicht, Einst, EinstAnsicht, Gruppen, Hinweise, Konflikt, Quartal, Regeln, Speicher, StartAnsicht, Vergleich, ZiffernAnsicht};
+use PraxisherzAuswertung\{Ansicht, CsvQuelle, Einlesen, EinlesenAnsicht, Einst, EinstAnsicht, Gruppen, Hinweise, Konflikt, Quartal, Regeln, Speicher, StartAnsicht, Vergleich, ZiffernAnsicht, ZuschlagAnsicht, Angaben, Regelstand};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -81,11 +81,12 @@ try {
         if ($methode !== 'POST') { http_response_code(405); exit("Nur POST.\n"); }
         $f = static fn(string $n): string => is_string($_POST[$n] ?? null) ? $_POST[$n] : '';
         $aktion = $f('aktion');
-        $recht = ['geprueft' => 'ansehen', 'geprueft-weg' => 'ansehen', 'zurueck' => 'einlesen', 'entfernen' => 'einlesen', 'paket' => 'admin', 'hinweise' => 'admin', 'personen' => 'admin', 'je-benutzer' => 'admin', 'gruppe' => 'admin', 'gruppe-weg' => 'admin', 'gruppen-vorgabe' => 'admin', 'aufbewahrung' => 'admin'][$aktion] ?? null;
+        $recht = ['geprueft' => 'ansehen', 'geprueft-weg' => 'ansehen', 'zurueck' => 'einlesen', 'entfernen' => 'einlesen', 'paket' => 'admin', 'hinweise' => 'admin', 'personen' => 'admin', 'je-benutzer' => 'admin', 'gruppe' => 'admin', 'gruppe-weg' => 'admin', 'gruppen-vorgabe' => 'admin', 'aufbewahrung' => 'admin', 'angaben-kv' => 'admin', 'angaben-hzv' => 'admin', 'betraege' => 'admin', 'betrag-zurueck' => 'admin', 'quartal' => 'admin'][$aktion] ?? null;
         if ($fremd || $recht === null || !$r[$recht]) $k->verweigern();
         $q = Quartal::gueltig($f('q')) ? $f('q') : '';
-        $heim = match (true) { in_array($aktion, ['geprueft', 'geprueft-weg', 'zurueck'], true) => '/' . ($q !== '' ? '?q=' . $q : ''), $aktion === 'entfernen' => '/einlesen#bestand', default => '/einstellungen#' . (['paket' => 'paket', 'hinweise' => 'hinweise', 'personen' => 'personen', 'je-benutzer' => 'personen', 'aufbewahrung' => 'aufbewahrung'][$aktion] ?? 'gruppen') };
+        $heim = match (true) { in_array($aktion, ['geprueft', 'geprueft-weg', 'zurueck'], true) => '/' . ($q !== '' ? '?q=' . $q : ''), $aktion === 'entfernen' => '/einlesen#bestand', $aktion === 'quartal' => '/zuschlaege?ansicht=zahlen' . ($q !== '' ? '&q=' . $q : ''), default => '/einstellungen' . ($q !== '' ? '?q=' . $q : '') . '#' . (['paket' => 'paket', 'hinweise' => 'hinweise', 'personen' => 'personen', 'je-benutzer' => 'personen', 'aufbewahrung' => 'aufbewahrung', 'angaben-kv' => 'zuschlaege', 'angaben-hzv' => 'hzvpauschalen', 'betraege' => 'betraege', 'betrag-zurueck' => 'betraege'][$aktion] ?? 'gruppen') };
         if (!$k->csrfGueltig($f('praxisherz-csrf'))) $weiter($heim, '', 'Sitzung abgelaufen. Bitte noch einmal versuchen.');
+        $a = is_array($_POST['a'] ?? null) ? $_POST['a'] : [];
         $eins = static function (string $n, array $werte) use ($f): int { if (!ctype_digit($f($n)) || !in_array((int)$f($n), $werte, true)) throw new InvalidArgumentException('Bitte einen Wert aus der Liste wählen.'); return (int)$f($n); };
         try {
             switch ($aktion) {
@@ -93,7 +94,7 @@ try {
                 case 'geprueft-weg': Regeln::aufheben($f('kennung')); $weiter($heim . ($q !== '' ? '&h=' . rawurlencode($f('kennung')) : ''), 'Vermerk aufgehoben.');
                 case 'zurueck': $n = Einlesen::zuruecknehmen($f('lauf')); $weiter($r['ansehen'] ? '/' : '/einlesen', $n === 1 ? 'Rückgängig gemacht.' : $n . ' Dateien rückgängig gemacht.');
                 case 'entfernen': $weiter($heim, Einlesen::entfernen(ctype_digit($f('id')) && strlen($f('id')) < 12 ? (int)$f('id') : 0) ? 'Der vorige Stand gilt wieder.' : 'Entfernt.');
-                case 'paket': if ($f('hzv') === '-') throw new InvalidArgumentException('Bitte ein Bundesland wählen.'); Einst::paketeSetzen($f('fach'), $f('hzv')); $weiter($heim, 'Gespeichert.');
+                case 'paket': if ($f('hzv') === '-') throw new InvalidArgumentException('Bitte ein Bundesland wählen.'); Einst::paketeSetzen($f('fach'), $f('hzv'), is_string($_POST['kv'] ?? null) ? $_POST['kv'] : null); $weiter($heim, 'Gespeichert.');
                 case 'hinweise': $s = $eins('schwelle', Einst::SCHWELLEN); $m = $eins('mindest', Einst::MINDEST); Einst::setzen('schwelle', $s); Einst::setzen('mindest', $m); $weiter($heim, 'Gespeichert.');
                 case 'personen': Einst::personenSetzen(is_array($_POST['name'] ?? null) ? $_POST['name'] : [], $k->personen()); $weiter($heim, 'Gespeichert.');
                 case 'je-benutzer':
@@ -103,17 +104,24 @@ try {
                 case 'gruppe': Gruppen::speichern($f('id'), $f('name'), mb_substr($f('muster'), 0, 20000)); $weiter($heim, 'Gespeichert.');
                 case 'gruppe-weg': Gruppen::entfernen($f('id')); $weiter($heim, 'Leistung gelöscht. Ihre Ziffern stehen jetzt unter „Sonstige“.');
                 case 'gruppen-vorgabe': Einst::weg('gruppen'); $weiter($heim, 'Die Vorgabe gilt wieder.');
+                case 'angaben-kv': case 'angaben-hzv': Angaben::speichern(substr($aktion, 8), $a); $weiter($heim, 'Gespeichert.');
+                case 'quartal': if ($q === '' || !isset(Einlesen::bestand()[$q])) throw new InvalidArgumentException('Dieses Quartal ist nicht mehr da.'); Angaben::quartalSpeichern($q, $a, Regelstand::fuer('hzv', Einst::hzv(), Einst::fach(), $q)); $weiter($heim, 'Gespeichert.');
+                case 'betraege': case 'betrag-zurueck':
+                    $stand = in_array($f('teil'), ['kv', 'hzv'], true) && $q !== '' ? Regelstand::fuer($f('teil'), $f('teil') === 'kv' ? Einst::kv() : Einst::hzv(), Einst::fach(), $q) : null;
+                    if ($stand === null) throw new InvalidArgumentException('Für dieses Quartal gibt es keine Regeln.');
+                    if ($aktion === 'betraege') Angaben::betraegeSpeichern($stand->daten, $a); else Angaben::betragZurueck($stand->daten, $f('schluessel'));
+                    $weiter($heim, $aktion === 'betraege' ? 'Gespeichert.' : 'Die Vorgabe gilt wieder.');
                 case 'aufbewahrung': Einst::setzen('aufheben', $eins('aufheben', Einst::AUFHEBEN)); Einlesen::aufraeumen(); $weiter($heim, 'Gespeichert.');
             }
         } catch (InvalidArgumentException $e) { $weiter($heim, '', $e->getMessage()); }
     }
     if ($methode !== 'GET' && $methode !== 'HEAD') { http_response_code(405); exit("Nur GET.\n"); }
     if ($rel === '/' && !$r['ansehen']) { $GLOBALS['aw_ort'] = $base . '/einlesen'; header('Location: ' . $GLOBALS['aw_ort'], true, 303); exit; }
-    $recht = ['/' => 'ansehen', '/ziffern' => 'ansehen', '/einlesen' => 'einlesen', '/einstellungen' => 'admin'][$rel] ?? null;
+    $recht = ['/' => 'ansehen', '/ziffern' => 'ansehen', '/zuschlaege' => 'ansehen', '/einlesen' => 'einlesen', '/einstellungen' => 'admin'][$rel] ?? null;
     if ($recht === null) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); exit("Diese Seite gibt es nicht.\n"); }
     if (!$r[$recht]) $k->verweigern();
     if ($rel === '/') Einlesen::aufraeumen();
-    $html = match ($rel) { '/' => StartAnsicht::seite($k, $_GET), '/ziffern' => ZiffernAnsicht::seite($_GET), '/einlesen' => EinlesenAnsicht::seite($k, $_GET), default => EinstAnsicht::seite($k) };
+    $html = match ($rel) { '/' => StartAnsicht::seite($k, $_GET), '/ziffern' => ZiffernAnsicht::seite($_GET), '/zuschlaege' => ZuschlagAnsicht::seite($k, $_GET), '/einlesen' => EinlesenAnsicht::seite($k, $_GET), default => EinstAnsicht::seite($k, $_GET) };
     $meldung = '';
     foreach (['ok' => 'notice', 'fehler' => 'error'] as $n => $klasse) if (is_string($_GET[$n] ?? null) && is_string($_GET['s'] ?? null) && hash_equals($zeichen($_GET[$n]), $_GET['s'])) $meldung = '<p class="' . $klasse . '" role="' . ($n === 'ok' ? 'status' : 'alert') . '">' . aw_h($_GET[$n]) . '</p>';
     if ($meldung !== '') $html = (string)preg_replace('~</header>~', '</header>' . str_replace(['\\', '$'], ['\\\\', '\\$'], $meldung), $html, 1);
