@@ -2249,6 +2249,7 @@ PraxisherzFragebogen\Lehranmeldung::$austausch = $esDir = "$dir/es"; mkdir("$esD
 $esA = ['format' => 1, 'kennung' => 'c1c2c3c4c5c6c7c8', 'per' => 'sms', 'an' => '+491701234567', 'wann' => 'Mi 23.12., 8:00–12:00 Uhr, Empfang', 'praxis' => 'Praxis Beispiel', 'bis' => time() + 86400, 'betreff' => 'Können Sie einspringen?', 'text' => 'Praxis Beispiel: Bitte hier antworten: {{link}}'];
 foreach (['kennung' => 'x', 'an' => '01234', 'bis' => time() - 5, 'text' => 'ohne Link', 'per' => 'fax'] as $f => $w) check(PraxisherzFragebogen\Einspringen::auftrag([$f => $w] + $esA) === null, "Einspringen: ungültig ($f)");
 file_put_contents("$esDir/einspringen/{$esA['kennung']}.json", json_encode($esA));
+file_put_contents("$esDir/einspringen/d1d2d3d4d5d6d7d8.json", json_encode(['kennung' => 'd1d2d3d4d5d6d7d8', 'bis' => time() - 5] + $esA));
 $esVor = glob("$dir/ausgang/*.json");
 check(Einladungen::abgleichen($vtK2, 'Praxis')['ok'] && Einladungen::abgleichen($vtK2, 'Praxis')['ok'], 'Abgleich mit Frage zum Einspringen');
 $esNeu = array_values(array_diff(glob("$dir/ausgang/*.json"), $esVor));
@@ -2256,6 +2257,7 @@ $esSms = json_decode((string)file_get_contents($esNeu[0] ?? '/dev/null'), true);
 check(count($esNeu) === 1 && $esSms['an'] === '+491701234567' && str_contains($esSms['text'], $url . '/f/') && !is_file("$esDir/einspringen/{$esA['kennung']}.json"), 'eine SMS mit Link');
 $esBereit = json_decode((string)file_get_contents("$esDir/einspringen-bereit.json"), true);
 check($esBereit['sms'] === true && time() - $esBereit['zeit'] < 60 && json_decode((string)file_get_contents("$esDir/einspringen-antwort/{$esA['kennung']}.stand.json"), true)['ok'] === true, 'bereit und verschickt gemeldet');
+check(json_decode((string)file_get_contents("$esDir/einspringen-antwort/d1d2d3d4d5d6d7d8.stand.json"), true)['ok'] === false && (glob("$esDir/einspringen/*") ?: []) === [], 'ungültiger Auftrag wird gemeldet, nicht still verworfen');
 $esE = Speicher::pdo()->query("SELECT * FROM einladungen WHERE vertretung LIKE '%einspringen%'")->fetch();
 [$code, $auf] = bk($url, '/f/' . $esE['id'] . '/oeffnen', ['code' => '']);
 check($code === 200 && ($auf['bogen']['ohne_geb'] ?? false) === true && count($auf['bogen']['bausteine']) === 1 && str_contains($auf['bogen']['bausteine'][0]['hilfe'], 'Mi 23.12.'), 'Antwortseite: eine Frage');

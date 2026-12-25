@@ -988,7 +988,8 @@ Im selben Ordner `fragebogen_personal`; nur, wenn die Praxis das Fragen einschal
 - Fragebogen schreibt bei jedem Abgleich `einspringen-bereit.json`: `{"format": 1, "zeit": …, "sms": true, "mail": true}`, solange ein Briefkasten eingerichtet ist. Älter als zehn Minuten oder ohne den
   Weg: Personal verschickt selbst, ohne Link; die Person antwortet dann in Praxisherz.
 - Personal legt `einspringen/<16 Hex>.json` ab: `{"format": 1, "kennung", "per": "sms|mail", "an", "wann": "Mi 23.12., 8:00–12:00 Uhr, Empfang", "praxis", "bis": <Ende des Dienstes>, "betreff", "text"}`,
-  `text` mit `{{link}}`. Fragebogen löscht die Datei, bevor es verschickt (jeder Auftrag nur einmal); Personal nimmt eine noch liegende beim Zurückziehen weg.
+  `text` mit `{{link}}`. Fragebogen löscht die Datei, bevor es verschickt (jeder Auftrag nur einmal); Personal nimmt eine noch liegende beim Zurückziehen
+  weg, ebenso nach zehn Minuten ohne Stand (dann „nicht verschickt“). Unbrauchbare Aufträge meldet Fragebogen mit `"ok": false`. Weiter als 95 Tage voraus geht die Frage ohne Link hinaus.
 - Fragebogen legt eine Einladung ohne Geburtsdatum an (Spalte `vertretung` = `{"einspringen": "<kennung>"}`, in keiner Liste) und schreibt `einspringen-antwort/<kennung>.stand.json` `{"format": 1, "kennung",
   "zeit", "ok", "meldung"}`, nach der Antwort `einspringen-antwort/<kennung>.antwort.json` `{"format": 1, "kennung", "zeit", "ja": true}`. Personal liest und löscht beide. Eine Zusage trägt nie von selbst ein.
 

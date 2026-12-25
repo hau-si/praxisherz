@@ -105,7 +105,42 @@ check(count($p) === 1 && $p[0]['an'] === ['emma@example.org'] && str_contains($p
 $d = $frage($dora, $key);
 $melden($d['id'], 'stand', ['ok' => false, 'meldung' => 'SMS-Text ist zu lang.']); Einspringen::abgleichen($k);
 check($stand($dora, $key) === 'fehler' && str_contains(Einspringen::standText(Einspringen::zurLuecke($key)[(int)$dora['id']]), 'zu lang'), 'gescheiterter Versand sichtbar');
-check($frage($dora, $key)['stand'] === 'wartet', 'danach noch einmal fragbar');
-Zeiten::$jetzt = (int)strtotime('2027-06-11 07:00');
-check(Einspringen::liste() === [], 'nach dem Tag ist nichts mehr gemerkt');
+$e = $frage($dora, $key);
+check($e['stand'] === 'wartet' && !in_array('fehler', array_column(Einspringen::liste(), 'stand'), true), 'danach noch einmal fragbar, der Fehler ist weg');
+// Fragebogen holt den Auftrag nicht ab: nach zehn Minuten sagen, die Nachricht geht nicht mehr hinaus
+Zeiten::$jetzt += 700; Einspringen::abgleichen($k);
+check($stand($dora, $key) === 'fehler' && !is_file("$dir/fragebogen/einspringen/{$e['id']}.json") && $post() === [], 'nicht abgeholt: gemeldet statt endlos „wird verschickt“');
+// Ohne Link gefragt; danach ausgeschaltet: Der Bescheid geht trotzdem hinaus. Lücke wieder offen: noch einmal fragbar
+unlink("$dir/fragebogen/einspringen-bereit.json");
+$e = $frage($dora, $key); Einspringen::antworten($e['id'], (int)$dora['id'], true); $post();
+Einspringen::einstellen('');
+Luecken::fuellen($key, 0, 'neu', (int)$dora['id'], 0);
+Einspringen::abgleichen($k); Zeiten::$jetzt += 130; Einspringen::abgleichen($k);
+$p = $post();
+check(count($p) === 1 && str_contains($p[0]['text'], 'Sie sind eingetragen'), 'Bescheid auch nach dem Ausschalten');
+Dienst::loeschen((int)Dienst::amTag((int)$dora['id'], $tag)[0]['id']);
+Einspringen::einstellen('sms');
+check($stand($dora, $key) === '' && $frage($dora, $key)['stand'] === 'geschickt', 'Lücke wieder offen: noch einmal fragbar');
+// Fehlen zwei Personen, bleibt die Lücke nach der ersten offen: Die Eingetragene bekommt trotzdem Bescheid, die andere bleibt gefragt
+$post();
+$fr = '2027-06-11';
+Speicher::einstellen('urlaub_mindest_mfa', '3'); Urlaub::vergessen();
+$fd = Dienst::speichern(0, $fay, ['datum' => $fr, 'von' => '8', 'bis' => '12']);
+$key = "mmfa-$fr";
+$frage($dora, $key); $frage($emma, $key);
+check(count($post()) === 2, 'zwei gefragt');
+Dienst::speichern(0, $dora, ['datum' => $fr, 'von' => '8', 'bis' => '12']);
+Einspringen::abgleichen($k); Zeiten::$jetzt += 130; Einspringen::abgleichen($k);
+$p = $post();
+check(Luecken::eine($key) !== null && count($p) === 1 && $p[0]['art'] === 'sms' && str_contains($p[0]['text'], 'Sie sind eingetragen') && $stand($emma, $key) === 'geschickt', 'Bescheid bei noch offener Lücke: ' . json_encode($p, JSON_UNESCAPED_UNICODE));
+// Fällt am selben Tag noch jemand aus, steht im Plan nur noch dieser Ausfall: Emma darf kein „hat sich erledigt“ bekommen
+$w = Urlaub::beantragen($fay, ['art' => 'krank', 'von' => $fr, 'bis' => $fr], $erika, true);
+Dienst::abwesenheit((int)$fay['id'], $fr, $fr, $w);
+check(Luecken::eine($key) === null && Luecken::eine("a$w-$fd") !== null, 'nur noch der Ausfall steht da');
+Einspringen::abgleichen($k); Zeiten::$jetzt += 130; Einspringen::abgleichen($k);
+check($post() === [] && $stand($emma, $key) === 'geschickt', 'weiter gefragt, kein falscher Bescheid');
+$melden(str_repeat('0', 16), 'antwort', ['ja' => true]);
+Zeiten::$jetzt = (int)strtotime('2027-06-12 07:00');
+Einspringen::abgleichen($k);
+check(Einspringen::liste() === [] && Speicher::einstellung('einspringen_anfragen', '') === '[]' && (glob("$dir/fragebogen/einspringen-antwort/*") ?: []) === [] && $post() === [], 'nach dem Tag ist nichts mehr gemerkt');
 echo "personal: Einspringen in Ordnung\n";

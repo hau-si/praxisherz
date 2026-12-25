@@ -18,6 +18,8 @@ final class Einspringen {
     public const BESCHEID_NACH = 120;
     /** Der Abgleich des Moduls Fragebogen läuft jede Minute; meldet er sich so lange nicht, geht die Nachricht ohne Link hinaus. */
     private const BEREIT_FRIST = 600;
+    /** Weiter voraus gibt es keine Antwortseite (Grenze im Modul Fragebogen: 100 Tage); dann antwortet die Person in Praxisherz. */
+    private const ONLINE_TAGE = 95;
 
     public static function art(): string {
         $a = Speicher::einstellung('einspringen', '');
@@ -38,21 +40,22 @@ final class Einspringen {
 
     private static function sichern(array $liste): void { Speicher::einstellen('einspringen_anfragen', (string)json_encode(array_slice(array_values($liste), -100), JSON_UNESCAPED_UNICODE)); }
 
-    /** @return array<int,array> Akte → ihre Anfrage zu dieser Lücke (ohne zurückgezogene) */
+    /** @return array<int,array> Akte → ihre Anfrage zu dieser offenen Lücke; Zurückgezogenes und Abgeschlossenes zählt nicht (die Lücke ist wieder offen: noch einmal fragbar) */
     public static function zurLuecke(string $key): array {
         $out = [];
-        foreach (self::liste() as $a) if ($a['luecke'] === $key && $a['stand'] !== 'zurueck') $out[(int)$a['ma']] = $a;
+        foreach (self::liste() as $a) if ($a['luecke'] === $key && !in_array($a['stand'], ['zurueck', 'eingetragen', 'erledigt'], true)) $out[(int)$a['ma']] = $a;
         return $out;
     }
 
     /** @return list<array> Anfragen, die diese Person noch beantworten (oder ändern) kann */
     public static function fuer(int $ma): array { return array_values(array_filter(self::liste(), static fn($a) => (int)$a['ma'] === $ma && in_array($a['stand'], self::OFFEN, true) && (int)$a['zu'] === 0)); }
 
-    /** Wie ist die Person erreichbar? @param array{sms:bool,mail:bool} $bereit @return array{0:string,1:string}|null [sms|mail, Nummer oder Adresse] */
-    public static function weg(array $m, array $bereit): ?array {
+    /** Wie ist die Person erreichbar? @param array{sms:bool,mail:bool} $bereit @param ?string $art null = Einstellung; Bescheid geht auf dem Weg der Frage @return array{0:string,1:string}|null [sms|mail, Nummer oder Adresse] */
+    public static function weg(array $m, array $bereit, ?string $art = null): ?array {
+        $art ??= self::art();
         $nr = \PraxisherzModul::handy((string)$m['telefon']);
-        if (self::art() === 'sms' && $bereit['sms'] && $nr !== '') return ['sms', $nr];
-        return self::art() !== '' && $bereit['mail'] && filter_var((string)$m['email'], FILTER_VALIDATE_EMAIL) ? ['mail', (string)$m['email']] : null;
+        if ($art === 'sms' && $bereit['sms'] && $nr !== '') return ['sms', $nr];
+        return $art !== '' && $bereit['mail'] && filter_var((string)$m['email'], FILTER_VALIDATE_EMAIL) ? ['mail', (string)$m['email']] : null;
     }
 
     /** Steht eine Antwortseite bereit (Briefkasten eingerichtet, Abgleich läuft)? */
@@ -91,7 +94,7 @@ final class Einspringen {
             if (!$an) throw new InvalidArgumentException('Für ' . $x['name'] . ' fehlt eine Handynummer oder E-Mail-Adresse (Mein Konto), oder der Versand ist nicht eingerichtet (Einrichtung → Verbindungen).');
             $plaetze = array_filter(array_map(static fn($p) => Dienst::plaetze()[$p] ?? '', array_filter(Dienst::platzFolge($x['werte']))));
             $a = ['id' => bin2hex(random_bytes(8)), 'luecke' => $key, 'ma' => $ma, 'name' => $x['name'], 'tag' => $l['tag'], 'von' => (int)$x['werte']['von'], 'bis' => (int)$x['werte']['bis'],
-                'platz' => mb_substr(implode(' → ', array_unique($plaetze)), 0, 40), 'per' => $an[0], 'online' => self::online($an[0]), 'stand' => 'wartet', 'zeit' => Zeiten::jetzt(), 'wer' => (string)$wer['name'], 'antwort' => 0, 'zu' => 0, 'job' => '', 'meldung' => ''];
+                'platz' => mb_substr(implode(' → ', array_unique($plaetze)), 0, 40), 'per' => $an[0], 'online' => $l['tag'] <= Zeiten::plus(Zeiten::heute(), self::ONLINE_TAGE) && self::online($an[0]), 'stand' => 'wartet', 'zeit' => Zeiten::jetzt(), 'wer' => (string)$wer['name'], 'antwort' => 0, 'zu' => 0, 'job' => '', 'meldung' => ''];
             $frage = self::praxis($k) . ': Können Sie einspringen? ' . self::wann($a) . '. Das ist freiwillig. ';
             $betreff = 'Können Sie einspringen? ' . self::wann($a);
             if ($a['online']) {
@@ -102,7 +105,7 @@ final class Einspringen {
                 $a['job'] = self::schicken($k, $an, $betreff, $frage . 'Bitte antworten Sie in Praxisherz unter Personal → Dienstplan oder rufen Sie kurz an.');
                 $a['stand'] = 'geschickt';
             }
-            self::sichern([...self::liste(), $a]);
+            self::sichern([...array_filter(self::liste(), static fn($x) => $x['luecke'] !== $key || (int)$x['ma'] !== $ma || $x['stand'] !== 'fehler'), $a]);   // der frühere Fehlschlag ist damit erledigt
             return $a;
         });
     }
@@ -148,6 +151,14 @@ final class Einspringen {
         });
     }
 
+    /** Wird noch jemand gesucht? Fällt am selben Tag noch jemand aus, verdeckt dieser Ausfall die gefragte Lücke im Plan – erledigt ist sie dann nicht. */
+    private static function nochOffen(array $a): bool {
+        if (Luecken::eine($a['luecke'])) return true;
+        if ($a['luecke'][0] === 'a') return false;
+        foreach (Luecken::woche(Zeiten::montag($a['tag'])) as $l) if ($l['tag'] === $a['tag'] && ($l['art'] === 'ausfall' || ($l['art'] === 'mindest' && $a['luecke'][0] === 'm'))) return true;
+        return false;
+    }
+
     /** Steht die Person in der gefragten Zeit im Plan? */
     private static function eingetragen(array $a): bool {
         $st = Speicher::pdo()->prepare('SELECT 1 FROM dienste WHERE mitarbeiter = CAST(? AS INTEGER) AND datum = ? AND von <= CAST(? AS INTEGER) AND bis >= CAST(? AS INTEGER)');
@@ -158,27 +169,33 @@ final class Einspringen {
     /** Stände und Antworten vom Modul Fragebogen übernehmen; nach dem Besetzen der Lücke Bescheid geben. Läuft bei Seitenaufrufen und beim Hinweis-Abruf; wirft nie. */
     public static function abgleichen(\PraxisherzModul $k): void {
         try {
-            if (!self::liste()) return;
             $dateien = [];
             foreach (@glob(Lehrpraxis::$austausch . '/einspringen-antwort/*.json') ?: [] as $f) if (preg_match('#/([0-9a-f]{16})\.(stand|antwort)\.json$#D', $f, $t)) $dateien[$t[1]][$t[2]] = $f;
+            if (!self::liste()) {   // nichts mehr offen: auch die Namen vergangener Tage nicht behalten
+                if (Speicher::einstellung('einspringen_anfragen', '[]') !== '[]') Speicher::gesperrt(static fn() => self::sichern(self::liste()));
+                foreach ($dateien as $d) foreach ($d as $f) @unlink($f);
+                return;
+            }
             $bescheid = Speicher::gesperrt(static function () use ($k, $dateien): array {
                 $jetzt = Zeiten::jetzt();
                 $vorher = $liste = self::liste();
-                $bescheid = [];
+                $bescheid = $offen = [];
                 foreach ($liste as &$a) {
                     foreach (['stand', 'antwort'] as $art) {
                         $d = isset($dateien[$a['id']][$art]) ? json_decode((string)@file_get_contents($dateien[$a['id']][$art], false, null, 0, 4000), true) : null;
                         if (!is_array($d) || ($d['format'] ?? 0) !== 1) continue;
                         if ($art === 'stand' && $a['stand'] === 'wartet') [$a['stand'], $a['meldung']] = ($d['ok'] ?? false) === true ? ['geschickt', ''] : ['fehler', is_string($d['meldung'] ?? null) ? mb_substr($d['meldung'], 0, 200) : ''];
-                        if ($art === 'antwort' && is_bool($d['ja'] ?? null) && in_array($a['stand'], self::OFFEN, true)) { $a['stand'] = $d['ja'] ? 'ja' : 'nein'; $a['antwort'] = $jetzt; }
+                        if ($art === 'antwort' && is_bool($d['ja'] ?? null) && in_array($a['stand'], [...self::OFFEN, 'fehler'], true)) { $a['stand'] = $d['ja'] ? 'ja' : 'nein'; $a['antwort'] = $jetzt; }
                     }
                     if ($a['stand'] === 'geschickt' && $a['job'] !== '' && ($n = $k->nachricht($a['job']))['stand'] === 'fehler') [$a['stand'], $a['meldung']] = ['fehler', mb_substr($n['meldung'], 0, 200)];
+                    // Fragebogen meldet sich nicht (ausgeschaltet, entfernt, gestört): nicht endlos „wird verschickt“
+                    if ($a['stand'] === 'wartet' && $jetzt - (int)$a['zeit'] > self::BEREIT_FRIST) [$a['meldung'], $a['stand']] = [self::nochNichtVerschickt($a) ? 'Das Modul Fragebogen hat die Nachricht nicht abgeholt.' : 'unklar, ob die Nachricht hinausging', 'fehler'];
                     $weg = $a['stand'] === 'zurueckziehen';
                     if (!$weg && !in_array($a['stand'], self::OFFEN, true)) continue;
-                    if (!$weg && Luecken::eine($a['luecke'])) { $a['zu'] = 0; continue; }
+                    $drin = !$weg && self::eingetragen($a);   // fehlen mehrere, bleibt die Lücke offen: Für die Eingetragene ist sie trotzdem erledigt
+                    if (!$weg && !$drin && ($offen[$a['luecke']] ??= self::nochOffen($a))) { $a['zu'] = 0; continue; }
                     if ((int)$a['zu'] === 0) $a['zu'] = $jetzt;
                     if ($jetzt - (int)$a['zu'] < self::BESCHEID_NACH) continue;
-                    $drin = !$weg && self::eingetragen($a);
                     if (!self::nochNichtVerschickt($a) && ($a['stand'] !== 'nein' || $drin)) $bescheid[] = $a + ['drin' => $drin];
                     $a['stand'] = $weg ? 'zurueck' : ($drin ? 'eingetragen' : 'erledigt');
                 }
@@ -187,12 +204,12 @@ final class Einspringen {
                 return $bescheid;
             });
             foreach ($dateien as $d) foreach ($d as $f) @unlink($f);
-            foreach ($bescheid as $a) {
+            foreach ($bescheid as $a) try {   // scheitert einer, bekommen die anderen trotzdem Bescheid
                 $m = Personal::mitarbeiter((int)$a['ma'], Zeiten::heute());
-                $an = $m ? self::weg($m, $k->nachrichtenBereit()) : null;
+                $an = $m ? self::weg($m, $k->nachrichtenBereit(), (string)$a['per']) : null;   // auch wenn das Fragen inzwischen ausgeschaltet ist
                 if ($an) self::schicken($k, $an, ($a['drin'] ? 'Sie sind eingetragen: ' : 'Hat sich erledigt: ') . self::wann($a), self::praxis($k) . ': ' . ($a['drin'] ? 'Danke, Sie sind eingetragen: ' . self::wann($a) . '.'
                     : 'Die Anfrage zum Einspringen (' . self::wann($a) . ') hat sich erledigt. Vielen Dank.'));
-            }
+            } catch (\Throwable $e) { error_log('personal: Einspringen, Bescheid: ' . get_class($e)); }
         } catch (\Throwable $e) { error_log('personal: Einspringen: ' . get_class($e)); }
     }
 

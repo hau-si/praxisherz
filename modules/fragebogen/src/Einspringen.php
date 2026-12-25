@@ -35,7 +35,11 @@ final class Einspringen {
         foreach (array_slice(@glob($ordner . '/einspringen/*.json') ?: [], 0, self::MAX) as $datei) {
             $a = self::auftrag(json_decode((string)@file_get_contents($datei, false, null, 0, 8000), true));
             // Wegnehmen, bevor etwas hinausgeht: jeder Auftrag nur einmal. Hat Personal ihn gerade zurückgezogen, ist er schon weg.
-            if (!@unlink($datei) || $a === null) continue;
+            if (!@unlink($datei)) continue;
+            if ($a === null) {   // unbrauchbar oder der Dienst ist schon vorbei: sagen statt still verwerfen
+                if (preg_match('/^([0-9a-f]{16})\.json$/D', basename($datei), $t)) self::melden($t[1], 'stand', ['ok' => false, 'meldung' => 'Die Anfrage war nicht mehr gültig.']);
+                continue;
+            }
             try {
                 $e = Einladungen::anlegenOhnePatient($k, self::TITEL, self::bogen($a), self::TITEL, '', (string)json_encode(['einspringen' => $a['kennung']]), $a['bis'], time());
                 $text = str_replace('{{link}}', Einladungen::link($k, $e), $a['text']);
