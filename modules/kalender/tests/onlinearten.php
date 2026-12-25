@@ -126,11 +126,11 @@ check(strlen((string)file_get_contents(Online::$austausch . '/soll.json')) < 262
 
 // ---- Der Satz „46 Zeiten frei: 23 gehen online“ ----
 $k = $frisch(); $blut = $art('Blutabnahme', ['do' => '8-9', 'mo' => '8-9']);
-$zahl = OnlineArten::zahlen(Terminarten::eine($blut), Oeffnung::paket($k), 14, 1440);
+$zahl = OnlineArten::zahlen(Terminarten::eine($blut), Oeffnung::paket($k))[14][1440];
 check($zahl['frei'] === 24 && $zahl['online'] === [33 => 8, 50 => 12, 67 => 16], json_encode($zahl));
 OnlineArten::speichern($k, $blut, ['homepage_anteil' => '50'] + ALLE, 'x'); $runde();
 check(count(zeitenVon($nr($blut))) === 12, 'und so viele gehen hinaus: ' . count(zeitenVon($nr($blut))));
-check(OnlineArten::zahlen(Terminarten::eine($blut), Oeffnung::paket($k), 14, 1440) === $zahl, 'die Zahl bleibt gleich, wenn sie draußen sind');
+check(OnlineArten::zahlen(Terminarten::eine($blut), Oeffnung::paket($k))[14][1440] === $zahl, 'die Zahl bleibt gleich, wenn sie draußen sind');
 
 // ---- Frage vor der Buchung ----
 foreach ([[['frage' => ''], 'eintragen'], [['richtig' => 'x'], 'wählen'], [['frage' => str_repeat('a', 121)], '120'], [['hinweis' => str_repeat('a', 161)], '160'], [['frage' => 'Haben Sie Brustschmerzen?'], 'nicht nach Beschwerden'], [['frage' => 'Haben Sie Atemnot oder Husten?'], 'nicht nach Beschwerden']] as [$in, $wort])

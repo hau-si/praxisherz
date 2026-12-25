@@ -113,7 +113,8 @@ final class OnlineArten {
 
     /** Womit das Formular vorbelegt ist: Was noch nie eingestellt wurde, steht auf der Vorgabe. @return array{vorlauf_tage:int, vorlauf_min:int, homepage_anteil:int} */
     public static function formular(array $a): array {
-        return ['vorlauf_tage' => isset(self::TAGE[(int)$a['vorlauf_tage']]) ? (int)$a['vorlauf_tage'] : self::TAGE_VORGABE, 'vorlauf_min' => isset(self::SPAETESTENS[(int)$a['vorlauf_min']]) ? (int)$a['vorlauf_min'] : self::SPAETESTENS_VORGABE,
+        // „Spätestens“ steht erst nach dem ersten Speichern auf einem Wert, den es hier gibt
+        return ['vorlauf_tage' => isset(self::TAGE[(int)$a['vorlauf_tage']], self::SPAETESTENS[(int)$a['vorlauf_min']]) ? (int)$a['vorlauf_tage'] : self::TAGE_VORGABE, 'vorlauf_min' => isset(self::SPAETESTENS[(int)$a['vorlauf_min']]) ? (int)$a['vorlauf_min'] : self::SPAETESTENS_VORGABE,
             'homepage_anteil' => isset(Online::ANTEILE[(int)$a['homepage_anteil']]) ? (int)$a['homepage_anteil'] : 50];
     }
 
@@ -150,13 +151,21 @@ final class OnlineArten {
         return $arten;
     }
 
-    /** So viele Zeiten einer Terminart sind frei und wie viele davon gingen online („In den nächsten 4 Wochen sind 46 Zeiten frei: 23 gehen online, 23 bleiben bei Ihnen.“), je Anteil. @return array{frei:int, online:array<int,int>} */
-    public static function zahlen(array $a, array $paket, int $tage, int $min): array {
-        $o = ['frei' => 0, 'online' => array_fill_keys(array_keys(Online::ANTEILE), 0)];
-        for ($i = 0; $i <= $tage; $i++) {
-            $z = OnlineAngebot::frei(['vorlauf_min' => $min, 'online_weg' => 'alle'] + $a, Zeit::plus(Zeit::heute(), $i), $paket);
-            $o['frei'] += $z['frei'];
-            foreach ($z['online'] as $n => $x) $o['online'][$n] += $x;
+    /**
+     * So viele Zeiten sind frei und so viele davon gingen online, für jede Wahl unter „Buchbar“ und „Spätestens“ („In den nächsten 4 Wochen sind 46 Zeiten frei: 23 gehen online, 23 bleiben bei Ihnen.“)
+     * @return array<int, array<int, array{frei:int, online:array<int,int>}>> Tage → Minuten vorher → Zahlen
+     */
+    public static function zahlen(array $a, array $paket): array {
+        $o = [];
+        $s = array_fill_keys(array_keys(self::SPAETESTENS), ['frei' => 0, 'online' => array_fill_keys(array_keys(Online::ANTEILE), 0)]);
+        for ($i = 0; $i <= max(array_keys(self::TAGE)); $i++) {
+            // Bis wann vorher macht nur an den ersten Tagen einen Unterschied
+            foreach (array_keys(self::SPAETESTENS) as $j => $min) {
+                if ($i < 4 || $j === 0) $z = OnlineAngebot::frei(['vorlauf_min' => $min] + $a, Zeit::plus(Zeit::heute(), $i), $paket);
+                $s[$min]['frei'] += $z['frei'];
+                foreach ($z['online'] as $n => $x) $s[$min]['online'][$n] += $x;
+            }
+            if (isset(self::TAGE[$i])) $o[$i] = $s;
         }
         return $o;
     }

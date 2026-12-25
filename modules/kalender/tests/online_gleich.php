@@ -223,6 +223,36 @@ foreach (['vergeben', 'geholt', 'gesperrt', 'jede Woche gesperrt', 'Luft'] as $w
 }
 check(count(array_unique($bilder)) === 1, 'von außen nicht zu unterscheiden: ' . json_encode(array_map(static fn(string $b): string => substr($b, 0, 200), $bilder)));
 
+// ---- Weitere Terminart, „für alle“: bekannt, unbekannt, schon ein Termin – und ob jemand einen Terminlink hat, sieht man dem öffentlichen Angebot nicht an ----
+$soll = null;
+foreach (['bekannt', 'unbekannt', 'schon ein Termin', 'mit Terminlink', 'Terminlink einer anderen Terminart'] as $name) {
+    [$dir, $k] = neuePraxis();
+    $schreiben($dir);
+    if ($name === 'unbekannt') Verzeichnis::speichern(0, ['nummer' => '1', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburt' => '1980-01-01'], 'patient'); else Verzeichnis::speichern(0, $max + ['handy' => '0170 1234567'], 'patient');
+    Verzeichnis::zuruecksetzen();
+    $alle = Terminarten::speichern($k, '', ['name' => 'Blutabnahme', 'dauer' => 10]); $link = Terminarten::speichern($k, '', ['name' => 'Besprechung', 'dauer' => 10]);
+    foreach ([[$alle, 'alle', ['do' => '8-9']], [$link, 'link', ['do' => '9-12', 'mo' => '9-12']]] as [$a, $weg, $zeiten]) { Terminarten::zeitenSpeichern($k, $a, $zeiten); }
+    $wp['plugin'] = '0.19.0'; Online::schritt($k); bote(); Online::schritt($k);
+    foreach ([[$alle, 'alle'], [$link, 'link']] as [$a, $weg]) PraxisherzKalender\OnlineArten::speichern($k, $a, ['online' => $weg, 'vorlauf_tage' => '28', 'vorlauf_min' => '1440', 'homepage_anteil' => '50', 'gesperrt' => '1'], 'x');
+    Online::schritt($k); bote(); Online::schritt($k); bote();
+    if ($name === 'schon ein Termin') Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-14', '10:00'), 'patient' => MAX], 'x');
+    if (str_contains($name, 'Terminlink')) PraxisherzKalender\Terminlink::anlegen($k, ['terminart' => $name === 'mit Terminlink' ? $alle : $link, 'patient' => MAX, 'handy' => '+491701234567', 'handy_von' => 'verzeichnis', 'vonSelbst' => true], 'x');
+    $nr = (int)Terminarten::eine($alle)['nr'];
+    $aussen = static fn(): array => [angebot(), zeitenVon($nr), array_values(array_map(static fn(array $a): array => array_diff_key($a, ['angebot' => 1]), array_filter(soll()['arten'], static fn(array $a): bool => $a['alle']))), soll()['texte'], soll()['buchen'], soll()['zeigen'], soll()['frei']];
+    Online::schritt($k); bote(); Online::schritt($k); bote();
+    $bild = ['vorher' => $aussen()];
+    $b = bucht(substr($bild['vorher'][1][0], 11), ['anlaesse' => [], 'au' => null, 'beratung' => false, 'text' => ''], '2027-01-14'); Online::schritt($k);
+    $bild['danach'] = [$aussen(), in_array($b, soll()['quittung'], true)];
+    Zeit::$jetzt = uhr('2027-01-12', '09:10'); bote(); Online::schritt($k); bote(); Online::schritt($k);
+    $bild['später'] = $aussen();
+    $bild['sms'] = array_values(array_filter(array_map(static fn(array $s): array => [$s['an'], preg_replace('/\?pt#[A-Za-z0-9_-]+/', '?pt#…', $s['text'])], sms($dir)), static fn(array $s): bool => !str_contains($s[1], '?pb#')));
+    check(count($bild['sms']) === 1 && $bild['vorher'][1] !== [] && $bild['später'][1] !== $bild['vorher'][1], "$name: eine Bestätigung");
+    Zeit::$jetzt = uhr('2027-01-12', '09:00');
+    $soll ??= $bild;
+    check($bild === $soll, "Weitere Terminart, $name sieht außen anders aus: " . json_encode([$soll, $bild], JSON_UNESCAPED_UNICODE));
+}
+unset($wp['plugin']);
+
 // ---- Team und Homepage im selben Augenblick: je Zeit genau ein Termin ----
 [$dir, $k] = neuePraxis();
 $zeiten = [];

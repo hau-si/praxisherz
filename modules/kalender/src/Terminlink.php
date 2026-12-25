@@ -78,6 +78,14 @@ final class Terminlink {
         return $n;
     }
 
+    /** Dasselbe für jede Wahl unter „Frühestens“, die in den buchbaren Zeitraum passt. @return array<int,int> Tage bis zum frühesten Termin → freie Zeiten */
+    public static function freiJe(\PraxisherzModul $k, array $a): array {
+        $a = OnlineArten::wirksam($a); $paket = Oeffnung::paket($k); $heute = Zeit::heute();
+        $o = array_map(static fn(): int => 0, array_filter(self::AB, static fn(int $t): bool => $t < (int)$a['vorlauf_tage'], ARRAY_FILTER_USE_KEY));
+        foreach (OnlineAngebot::tage($a, $paket) as $tag) { $n = OnlineAngebot::waehlbar($a, $tag, $paket); $i = Zeit::abstand($heute, $tag); foreach ($o as $t => $_) if ($i >= $t) $o[$t] += $n; }
+        return $o;
+    }
+
     /** „In diesem Zeitraum sind nur 2 Zeiten frei. …“, '' = es sind genug */
     public static function zuWenig(int $n): string { return $n >= self::MINDEST ? '' : 'In diesem Zeitraum ' . ($n < 1 ? 'ist keine Zeit' : ($n === 1 ? 'ist nur 1 Zeit' : 'sind nur ' . $n . ' Zeiten')) . ' frei. Bitte vergeben Sie den Termin selbst.'; }
 

@@ -278,12 +278,14 @@ php modules/kalender/tests/abgeben.php
 php modules/kalender/tests/gleichzeitig.php
 php modules/kalender/tests/sms.php
 php modules/kalender/tests/seiten.php
+php modules/kalender/tests/buchung_seiten.php
 php modules/kalender/tests/zeiten_seiten.php
 php modules/kalender/tests/wunsch.php
 php modules/kalender/tests/anliegen.php
 php modules/kalender/tests/online.php
 php modules/kalender/tests/online_gleich.php
 php modules/kalender/tests/onlinearten.php
+php modules/kalender/tests/terminlink.php
 php modules/kalender/tests/alltag.php
 php modules/kalender/tests/absagelink.php
 php modules/kalender/tests/verschieben.php
