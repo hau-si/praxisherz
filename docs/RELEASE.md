@@ -7,6 +7,11 @@
 - Unten stehen „Einrichtung“, „Hilfe“ und „Schmal“. „Tastatur“ steht auf der Seite Hilfe; F1 geht überall.
 - Notfall und „Leise“ bedienen Sie wie bisher.
 
+**Module, Updates und Lizenz: kein Blinken mehr**
+
+- Während etwas läuft, lädt die Seite nicht mehr alle paar Sekunden neu. Sie fragt im Hintergrund nach und tauscht nur aus, was sich geändert hat. Erst am Ende lädt sie einmal.
+- Beim runden Pfeil dreht sich nur noch der Pfeil selbst, ohne zweiten Kreis. Startet Praxisherz zwischendurch neu, steht das dabei.
+
 **Behoben: „Fehler“ an der Kachel KI-Anbieter**
 
 - Eine einmal gescheiterte „Verbindung prüfen“ blieb stehen, auch wenn die KI längst wieder ging. Der KI-Dienst fragt jetzt selbst nach: nach 10, 20 und 40 Minuten, danach stündlich, mit einer winzigen Anfrage ohne Praxisdaten und nur, solange etwas offen ist.

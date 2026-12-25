@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import unittest
+import zoneinfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_fragebogen_karten as karten
@@ -44,6 +45,11 @@ if ($weg === "fhir") {
         "oauth_token" => "geheim", "fhir_base_url" => "https://t2med.example.org/r4"], $t2, "praxis.example.org")["url"];
 } else $url = Start::ausGdt($k, ["aktion" => "fragebogen-geri", "arbeitsplatz" => "abababababababab", "gdt" => base64_encode($gdt)], "praxis.example.org")["url"];
 preg_match("/launch=([0-9a-f]{64})/", $url, $m); echo $m[1];'''
+
+
+def heute_hier():
+    """Heute in deutscher Zeit, wie die Vorschau; sonst ist zwischen 23 und 24 Uhr UTC ein anderer Tag."""
+    return datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Berlin')).date()
 
 
 @unittest.skipUnless(sync_playwright and shutil.which('php'), 'Playwright oder php fehlt')
@@ -100,7 +106,7 @@ class GeriImBrowser(unittest.TestCase):
 
     def test_ein_klick(self):
         pg = self.aus_der_akte('5101', 'Max', 'Mustermann')
-        tag = (datetime.date.today() - datetime.timedelta(days=200)).strftime('%d.%m.%Y')
+        tag = (heute_hier() - datetime.timedelta(days=200)).strftime('%d.%m.%Y')
         haupt = pg.locator('.ge-haupt button')
         self.assertEqual(haupt.inner_text(), 'Heute geprüft, alles unverändert')
         satz = pg.locator('.ge-haupt p').inner_text()
@@ -201,7 +207,7 @@ class GeriImBrowser(unittest.TestCase):
         pg.route('**/scores/api', lambda r: r.abort() if '"geri-ablegen"' in (r.request.post_data or '') else r.continue_())
         with pg.expect_request(lambda r: '"geri-speichern"' in (r.post_data or '')) as anfrage:
             pg.locator('.ge-haupt button').click()
-        self.assertEqual(json.loads(anfrage.value.post_data)['fuer'], {'name': 'Paul Beispiel', 'geburtsdatum': '1943-04-01', 'tag': datetime.date.today().isoformat()})
+        self.assertEqual(json.loads(anfrage.value.post_data)['fuer'], {'name': 'Paul Beispiel', 'geburtsdatum': '1943-04-01', 'tag': heute_hier().isoformat()})
         pg.get_by_text('gespeichert, aber noch nicht in der Akte').wait_for()
         self.assertIn('Keine Verbindung zum Server.', pg.locator('p.error').inner_text())
         self.assertEqual(self.eintraege(), [])

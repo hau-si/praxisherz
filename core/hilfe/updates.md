@@ -21,7 +21,7 @@ Am besten nach der Sprechstunde: Praxisherz ist dabei einige Minuten nicht errei
 Öffnen Sie **Einrichtung → Updates** und klicken Sie oben auf den runden Pfeil.
 
 #### Installieren
-Steht dort „Neue Version verfügbar“, klicken Sie auf [[Jetzt installieren]]. Warten Sie, bis „fertig“ erscheint. Die Seite lädt sich selbst neu.
+Steht dort „Neue Version verfügbar“, klicken Sie auf [[Jetzt installieren]]. Warten Sie, bis „fertig“ erscheint. Der Stand erscheint von selbst, die Seite müssen Sie nicht neu laden.
 
 > Danach: Oben steht „Aktuell – keine neuere Version“. Was neu ist, lesen Sie auf der Startseite.
 

@@ -91,7 +91,7 @@ final class Web {
         if ($s['schluessel'] !== '') $zeilen[] = 'Schlüssel: ' . V::h($s['schluessel']);
         if ($s['status'] === 'gueltig') $zeilen[] = 'Gültig bis: ' . ($s['gueltig_bis'] ? date('d.m.Y', $s['gueltig_bis']) : 'unbefristet');
         $zeilen[] = 'Zuletzt geprüft: ' . ($s['geprueft'] ? V::date($s['geprueft']) : 'noch nie');
-        $body = ($s['wartet'] ? '<div class="working" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><div><strong>Die Lizenz wird geprüft …</strong><p>Die Seite lädt sich gleich selbst neu.</p></div></div>' : '')
+        $body = ($s['wartet'] ? V::laeuft(3, 'Die Lizenz wird geprüft …', 'Das Ergebnis erscheint gleich hier.') : '')
             . V::error($error)
             . (!$s['service'] ? '<p class="error">Der Lizenz-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
             . '<section class="card"><div class="update-state ' . $kind . '"><span class="big" aria-hidden="true">' . ($s['zustand'] === 'ok' ? '✓' : '!') . '</span><div><strong>' . $kopf . '</strong>'
@@ -107,7 +107,7 @@ final class Web {
             . V::input('schluessel', 'Lizenzschlüssel', 'text', '', 'id="schluessel" required autocomplete="off" spellcheck="false" maxlength="40" placeholder="PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"')
             . '<p class="muted">Den Schlüssel erhalten Sie vom Herausgeber. Er gilt für genau einen Server.</p><button' . ($s['wartet'] ? ' disabled' : '') . '>Schlüssel speichern und prüfen</button></form></details>';
         $response = Response::html(V::page('Lizenz', $body, $this->nav(), $this->config->practice, 'Einrichtung', $opts), $error ? 409 : 200);
-        return $s['wartet'] ? $response->with('Refresh', '3') : $response;
+        return $response;
     }
 
     /** Rechner: je Stellenanteil eine Zahl mit − und +; core.js rechnet den Preis mit (ohne Skript rechnet der Server beim Absenden). */
@@ -4208,17 +4208,16 @@ final class Web {
         $body = V::error($error);
         if ($busy) {
             $what = $st['running'] ? V::h(($actions[$st['running']['action']] ?? 'Vorgang') . ' von „' . $st['running']['id'] . '“ läuft …') : 'Auftrag wird übernommen …';
-            $body .= '<div class="working" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><div><strong>' . $what . '</strong>'
-                . '<p>Das kann einige Minuten dauern (Pakete werden geladen). Danach werden die Dienste des Moduls automatisch neu gestartet. Bitte nichts anderes anklicken; die Seite lädt sich selbst neu.</p></div></div>';
+            $body .= V::laeuft(4, $what, 'Das kann einige Minuten dauern (Pakete werden geladen). Danach werden die Dienste des Moduls automatisch neu gestartet. Bitte nichts anderes anklicken; der Stand erscheint hier von selbst.');
         } elseif ($st['last']) {
             $body .= $st['last']['ok'] ? V::notice($st['last']['message']) : V::error('Nicht erfolgreich: ' . $st['last']['message']);
         }
         if (!$st['service']) $body .= '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>';
         $opts = ['werkzeuge' => $werkzeuge];
         if ($protokoll) {
-            $body .= '<section class="card"><h2>Protokoll</h2>' . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
+            $body .= '<section class="card"><h2>Protokoll</h2>' . ($st['log'] ? '<pre class="notes" data-leise-teil="protokoll">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
             $response = Response::html(V::page('Module', $body, $this->nav(), $this->config->practice, 'Einrichtung', $opts), $error ? 409 : 200);
-            return $busy ? $response->with('Refresh', '4') : $response;
+            return $response;
         }
         // Abhängigkeiten (module.toml: requires): Namen der Module, installierte IDs, wer welches Modul braucht.
         $namen = [];
@@ -4262,7 +4261,7 @@ final class Web {
                 : '<form method="post" action="/verwaltung/module"><input type="hidden" name="aktion" value="pruefen">' . $csrf . '<button class="pille ok" title="Aktuell – klicken, um nach einem Update zu sehen"' . $off . '>✓ aktuell ' . V::icon('st:aktualisieren') . '</button></form>';
             $logo = $m['path'] ? '<a class="t-ico mod-open" href="' . V::h($m['path']) . '/" title="' . V::h($m['name']) . ' öffnen" aria-label="' . V::h($m['name']) . ' öffnen">' . V::icon('modul:' . $m['id']) . '</a>'
                 : '<span class="t-ico">' . V::icon('modul:' . $m['id']) . '</span>';
-            $zeilen .= '<div class="mod-zeile" id="m-' . V::h($m['id']) . '">' . $logo . '<div><p class="mod-name">' . V::h($m['name']) . '</p>' . ($m['description'] !== '' ? '<p class="muted mod-desc">' . V::h($m['description']) . '</p>' : '') . '</div>'
+            $zeilen .= '<div class="mod-zeile" data-leise-teil="m-' . V::h($m['id']) . '" id="m-' . V::h($m['id']) . '">' . $logo . '<div><p class="mod-name">' . V::h($m['name']) . '</p>' . ($m['description'] !== '' ? '<p class="muted mod-desc">' . V::h($m['description']) . '</p>' : '') . '</div>'
                 . '<p class="muted mod-ver">' . V::h($m['version']) . '</p><span class="mod-zustand">' . $zustand . '</span><div class="mod-rechts">' . $pille . '</div>' . $more . '</div>';
         }
         // Nach einem Rücksprung der Basis: Module, deren Schnittstelle diese Basis noch nicht kennt
@@ -4301,7 +4300,7 @@ final class Web {
         $body .= $zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p>Noch keine Module installiert. Module erweitern Praxisherz um Programme wie die Kasse; jedes läuft unter einem eigenen Systembenutzer und sieht nur seine eigenen Daten.</p></section>';
         if ($weitere !== '') $body .= '<details class="fold"' . ($zeilen === '' ? ' open' : '') . '><summary><h2>' . V::heading('Weitere Module') . ' <span class="tag">' . count($st['available']) . ' verfügbar</span></h2></summary><div class="card mod-liste">' . $weitere . '</div></details>';
         $response = Response::html(V::page('Module', $body, $this->nav(), $this->config->practice, 'Einrichtung', $opts), $error ? 409 : 200);
-        return $busy ? $response->with('Refresh', '4') : $response;
+        return $response;
     }
 
     private function modulesAction(Request $r, string $admin): Response {
@@ -4348,15 +4347,15 @@ final class Web {
             . ($this->liz()->aktiv() ? V::reiter('/verwaltung/lizenz', 'Lizenz', '/verwaltung/sicherheit', false) : '')
             . V::drehpfeil('/verwaltung/updates', 'pruefen', 'Jetzt nach Updates sehen', $csrf, $busy);
         $labels = ['idle' => 'bereit', 'requested' => 'Auftrag wird übernommen …', 'running' => 'Aktualisierung läuft (' . $st['step'] . ') …', 'done' => 'fertig', 'failed' => 'nicht erfolgreich'];
-        $working = $busy ? '<div class="working" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><div><strong>Update läuft – bitte nicht erneut starten und nichts anderes anklicken.</strong>'
-            . '<p>' . V::h($st['state'] === 'requested' ? 'Der Auftrag wird übernommen …' : 'Aktueller Schritt: ' . $st['step']) . '. Die Seite lädt sich alle 5 Sekunden selbst neu und kann zwischendurch kurz nicht erreichbar sein. '
-            . 'Erst wenn hier „fertig“ steht, ist das Update ganz durchgelaufen.</p></div></div>' : '';
+        $working = $busy ? V::laeuft(5, 'Update läuft – bitte nicht erneut starten und nichts anderes anklicken.',
+            ($st['state'] === 'requested' ? 'Der Auftrag wird übernommen …' : 'Aktueller Schritt: ' . V::h($st['step']) . '.') . ' Der Stand erscheint hier von selbst; Praxisherz startet zwischendurch kurz neu. '
+            . 'Erst wenn der Zustand „fertig“ heißt, ist das Update ganz durchgelaufen.') : '';
         $opts = ['werkzeuge' => $werkzeuge];
         if ($protokoll) {
             $body = $working . V::error($error) . V::notice($notice) . '<section class="card"><h2>Protokoll</h2>'
-                . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
+                . ($st['log'] ? '<pre class="notes" data-leise-teil="protokoll">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
             $response = Response::html(V::page('Updates', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 409 : 200);
-            return $busy ? $response->with('Refresh', '5') : $response;
+            return $response;
         }
         $rows = '';
         foreach ($st['available'] as $a) {
@@ -4373,7 +4372,7 @@ final class Web {
         $body = $working . V::error($error) . V::notice($notice)
             . (!$st['service'] ? '<p class="error">Der Update-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
             . '<section class="card"><div class="update-state ' . $kind . '"><span class="big" aria-hidden="true">' . ($failed ? '!' : ($st['available'] ? '↑' : '✓')) . '</span><div><strong>' . V::h($head) . '</strong>'
-            . '<span class="muted">Installiert: Basis ' . V::h($st['installed']) . ' · Zustand: ' . V::h($labels[$st['state']] ?? $st['state'])
+            . '<span class="muted" data-leise-teil="zustand">Installiert: Basis ' . V::h($st['installed']) . ' · Zustand: ' . V::h($labels[$st['state']] ?? $st['state'])
             . ($st['message'] !== '' ? ' (' . V::h($st['message']) . ')' : '') . ' · Zuletzt geprüft: ' . V::date($st['checked_at']) . '</span></div></div>'
             . ($st['error'] ? '<p class="error">' . V::h($st['error']) . '</p>' : '')
             . $rows
@@ -4398,7 +4397,7 @@ final class Web {
             $body .= '<button class="danger" data-loeschen="Daten zurücksetzen?" title="Setzt Praxisherz und die Daten auf den Stand dieser Version zurück"' . ($busy ? ' disabled' : '') . '>Zurück auf diese Version</button></form></details>';
         }
         $response = Response::html(V::page('Updates', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 409 : 200);
-        return $busy ? $response->with('Refresh', '5') : $response;
+        return $response;
     }
 
     /** Klicksperre: Update-Abfragen (Basis und Module) höchstens alle 10 Sekunden, damit das GitHub-Limit nicht aufgebraucht wird. */

@@ -7,6 +7,13 @@
         "text": "Die Zeilen sind höher und füllen den Bildschirm. Das Herz oben links führt zur Startseite. „Benutzer wechseln“ ist jetzt der runde Knopf mit den zwei Pfeilen neben Ihrem Namen, „Einrichtung“ und „Hilfe“ stehen unten.",
         "link": "/",
         "modul": ""
+      },
+      {
+        "titel": "Updates ohne Blinken",
+        "text": "Während ein Update oder ein Modul eingespielt wird, bleibt die Seite ruhig stehen und zeigt den Stand von selbst.",
+        "link": "/verwaltung/updates",
+        "modul": "",
+        "admin": true
       }
     ]
   },

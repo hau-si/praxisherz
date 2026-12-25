@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import zoneinfo
 
 try:
     from playwright.sync_api import sync_playwright
@@ -133,7 +134,7 @@ class Patientenkarte(unittest.TestCase):
         self.assertFalse([a for a in self.adressen if '/patienten/wahl' not in a and ( 'ustermann' in a or '4711' in a or '1970' in a)], 'Angaben zum Patienten in einer Adresse')
 
     def seiten(self):
-        heute = datetime.date.today().strftime('%Y%m%d')
+        heute = datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Berlin')).date().strftime('%Y%m%d')
         return (('sono', '/sono/?id=3'), ('dokumente', '/dokumente/?id=1'), ('telefon', f'/telefon/?id={heute}_081200_000001'), ('kasse', '/kasse/'))
 
     def test_offenes_in_jedem_modul(self):
