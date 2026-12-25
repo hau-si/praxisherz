@@ -134,7 +134,7 @@ final class HausbesuchSeite {
     private function zeile(string $abschnitt, array $b, int $aktiv): string {
         $heute = Zeiten::heute();
         $dringend = (int)$b['dringend'] > 0;
-        $wo = $b['wohnt'] ? implode(', ', array_filter([$b['wohnt']['bereich'], $b['platz']['stock'], $b['wohnt']['zimmer'] !== '' ? 'Zi. ' . preg_replace('/^zi(mmer|\.)?\s*/iu', '', $b['wohnt']['zimmer']) : ''], 'strlen')) : implode(', ', array_filter([(string)strtok($b['karte'], ','), $b['platz']['text']], 'strlen'));
+        $wo = $b['wohnt'] ? implode(', ', array_filter([$b['wohnt']['bereich'], $b['platz']['stock'], $b['wohnt']['zimmer'] !== '' ? 'Zi. ' . preg_replace('/^zi(mmer|\.)?\s*/iu', '', $b['wohnt']['zimmer']) : ''], 'strlen')) : implode(', ', array_filter([(string)strtok($b['karte'], ','), $b['platz']['text'], $b['platz']['klingel'] !== '' ? 'Klingel ' . $b['platz']['klingel'] : ''], 'strlen'));          // eigene Zeile: Das braucht man vor der Tür
         $wann = match (true) {
             $abschnitt === 'heute' && $b['tag'] < $heute => 'offen seit ' . Zeiten::kurz($b['tag']),
             $abschnitt === 'heute' => '',
@@ -142,8 +142,8 @@ final class HausbesuchSeite {
             $b['faellig'] !== '' => 'alle ' . self::mal((int)$b['routine'], 'Woche', 'Wochen') . ($b['zuletzt'] > 0 ? ' · zuletzt ' . Zeiten::kurz(date('Y-m-d', $b['zuletzt'])) : '') . ($abschnitt === 'spaeter' ? ' · fällig ' . Zeiten::kurz($b['faellig']) : ''),
             default => '',
         };
-        $o = '<li class="vg-zeile ' . ($dringend ? 'rot' : (['heute' => 'blau', 'routine' => 'gelb', 'ohne' => 'gelb'][$abschnitt] ?? 'grau')) . ($b['id'] === $aktiv ? ' aktiv' : '') . '"><a class="vg-zeile-kopf" href="' . self::adresse(['id' => $b['id']]) . '"><span><strong>' . V::h($b['name']) . '</strong><small>'
-            . V::h(implode(' · ', array_filter([$wann, self::erste($b['grund']), $wo], 'strlen'))) . '</small></span>' . ($dringend ? '<span class="tag err">dringend</span>' : ($abschnitt === 'routine' ? '<span class="tag warn">fällig</span>' : '')) . '</a>';
+        $o = '<li class="vg-zeile ' . ($dringend ? 'rot' : (['heute' => 'blau', 'routine' => 'gelb', 'ohne' => 'gelb'][$abschnitt] ?? 'grau')) . ($b['id'] === $aktiv ? ' aktiv' : '') . '"><a class="vg-zeile-kopf" href="' . self::adresse(['id' => $b['id']]) . '"><span><strong>' . V::h($b['name']) . '</strong>' . ($wo !== '' ? '<small class="hb-wo">' . V::h($wo) . '</small>' : '')
+            . '<small>' . V::h(implode(' · ', array_filter([$wann, self::erste($b['grund'])], 'strlen'))) . '</small></span>' . ($dringend ? '<span class="tag err">dringend</span>' : ($abschnitt === 'routine' ? '<span class="tag warn">fällig</span>' : '')) . '</a>';
         if (in_array($abschnitt, ['ohne', 'routine'], true)) $o .= '<div class="vg-chips hb-tage">' . $this->tagChips($b, true) . '<a class="vg-chip" href="' . self::adresse(['id' => $b['id']]) . '#hb-wann">Anderer Tag</a></div>';
         else $o .= '<div class="hb-schnell">' . ($b['rufe'] ? $this->ruf($b['rufe'][0]['nummer'], 'Anrufen', 'secondary', $b['rufe'][0]['art'] . ' anrufen') : '') . (!$b['wohnt'] && $b['karte'] !== '' ? $this->karte($b['karte'], 'secondary') : '')
             . $this->form('erledigt', ['id' => $b['id']], '<button class="primary mit-icon">' . V::icon('haken') . 'Erledigt</button>') . '</div>';

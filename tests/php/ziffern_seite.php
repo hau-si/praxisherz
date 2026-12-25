@@ -72,16 +72,32 @@ $klick($ids['cem'], 'vers:hzv-quatsch', soll: 422); $klick($ids['cem'], 'vers:hz
 
 // ---- Tour: eintragen, danach geändert ----
 check($h->ziffernOffen() === 3, 'drei offen');
-$t = $klick($ids['ben'], 'ein:1', 'tour'); check($t['offen'] === 2 && str_contains($t['html'], 'aria-checked="true"') && str_contains($t['html'], 'Carla'), 'abgehakt mit Name');
+$marke = static fn(int $id): string => 'ein:1:' . Hausbesuche::ziffernMarke($h->ziffernStand($id)['v']);
+$alt = $marke($ids['ben']); $klick($ids['ben'], 'an:01410:0');          // am anderen Gerät abgewählt, während die Liste hier noch den alten Wortlaut zeigt
+$t = $klick($ids['ben'], $alt, 'tour', 422); check(str_contains($t['error'], 'inzwischen geändert') && str_contains($t['html'], 'id="tour"') && $h->merker()->besuch($ids['ben'])['ein_zeit'] === 0, 'nur abhaken, was die Seite gezeigt hat; dazu der Stand von jetzt');
+$klick($ids['ben'], 'ein:1', 'tour', 422); $klick($ids['ben'], 'an:01410:1');
+$t = $klick($ids['ben'], $marke($ids['ben']), 'tour'); check($t['offen'] === 2 && str_contains($t['html'], 'aria-checked="true"') && str_contains($t['html'], 'Carla'), 'abgehakt mit Name');
 $klick($ids['ben'], 'an:01410:0'); $m = $h->merker()->besuch($ids['ben']);
 check($m['ein_zeit'] === 0 && $m['ein_text'] !== '' && $h->ziffernOffen() === 3 && str_contains($c->get("$p?ansicht=ziffern")->body, 'Schon eingetragen war: ' . $m['ein_text']), 'geändert: Haken weg, Wortlaut bleibt');
-$klick($ids['ben'], 'ein:1'); $klick($ids['ben'], 'ein:0'); check($h->merker()->besuch($ids['ben'])['ein_text'] === '', 'selbst zurückgenommen: kein Rest');
+$klick($ids['ben'], $marke($ids['ben'])); $klick($ids['ben'], 'ein:0'); check($h->merker()->besuch($ids['ben'])['ein_text'] === '', 'selbst zurückgenommen: kein Rest');
 $f = $h->vormerken($pat('9', 'Frueher', 'gesetzlich', "Weg 9\n12345 Musterstadt"), ['tag' => 'heute'], 'Carla')['id']; $h->erledigen($f, 'Carla', $von);
 $pdo->exec('UPDATE besuche SET erledigt = erledigt - 172800, besucht = 0 WHERE id = ' . (int)$f);
 check($h->ziffernListe()['frueher'] === [], 'vor dem Einschalten Erledigtes zählt nicht');
 $env->db->store('ziffern.einst', (string)json_encode(['an' => true, 'seit' => time() - 400000, 'trenner' => 'strich']));
 check(count($h->ziffernListe()['frueher']) === 1 && str_contains($c->get("$p?ansicht=ziffern")->body, 'Von früher noch offen'), 'von früher noch offen');
-$ohne = $c->post($p, ['aktion' => 'ziffern', 'id' => (string)$f, 'befehl' => 'ein:1', 'wo' => 'tour']); check($ohne->status === 303 && $h->ziffernListe()['frueher'] === [], 'geht auch ohne Skript');
+$ohne = $c->post($p, ['aktion' => 'ziffern', 'id' => (string)$f, 'befehl' => $marke((int)$f), 'wo' => 'tour']); check($ohne->status === 303 && $h->ziffernListe()['frueher'] === [], 'geht auch ohne Skript');
+
+// ---- Nachträglich im Verzeichnis geändert: Liste und Merker ziehen nach, ein Haken zu anderem Wortlaut geht weg; Abgehaktes von früher bleibt ----
+$n = $pat('10', 'Nachtrag', '', "Weg 10\n12345 Musterstadt"); $ni = (int)$h->vormerken($n, ['tag' => 'heute'], 'Carla')['id']; $h->erledigen($ni, 'Carla', $von); check($merker($n) === '', 'ohne Versicherung kein Merker');
+Verzeichnis::versicherungSetzen($n, 'gesetzlich', 'Test'); $c->get("$p?ansicht=ziffern"); check(str_contains($merker($n), '01410'), 'Versicherung im Verzeichnis eingetragen: gemerkt');
+$klick($ni, $marke($ni), 'tour'); Verzeichnis::versicherungSetzen($n, 'privat', 'Test');
+$s = $c->get("$p?id=$ni&ansicht=erledigt")->body; check($h->merker()->besuch($ni)['ein_zeit'] === 0 && str_contains($s, 'Schon eingetragen war: 01410') && !str_contains($merker($n), '01410'), 'danach privat: Haken weg, alter Wortlaut daneben');
+Verzeichnis::versicherungSetzen($n, 'gesetzlich', 'Test'); $c->get("$p?ansicht=ziffern"); $klick($ni, $marke($ni), 'tour'); $pdo->exec("UPDATE besuche SET erledigt = erledigt - 86400 WHERE id = $ni");
+Verzeichnis::versicherungSetzen($n, 'privat', 'Test'); $c->get("$p?id=$ni&ansicht=erledigt"); $c->get("$p?ansicht=ziffern"); check($h->merker()->besuch($ni)['ein_zeit'] > 0 && str_contains($merker($n), '01410'), 'gestern abgehakt: bleibt');
+$n2 = $pat('11', 'Nachbar', 'gesetzlich', "Weg 11\n12345 Musterstadt"); $ni2 = (int)$h->vormerken($n2, ['tag' => 'heute'], 'Carla')['id']; $h->erledigen($ni2, 'Carla', $von); $pdo->exec("UPDATE besuche SET erledigt = erledigt - 86400 WHERE id = $ni2");
+$c->get("$p?id=$ni2&ansicht=erledigt"); check($h->merker()->besuch($ni)['ein_zeit'] > 0 && str_contains($merker($n2), '01410'), 'einen Besuch von gestern ansehen: der Haken beim Nachbarn bleibt');
+check($c->post($p, ['aktion' => 'ziffern', 'id' => (string)$ni, 'befehl' => 'ein:0', 'csrf' => 'falsch', 'still' => '1'])->status === 403 && $h->merker()->besuch($ni)['ein_zeit'] > 0, 'ohne gültige Marke geht kein Klick');
+check($c->post($p, ['aktion' => 'platz', 'id' => (string)$ni, 'ang' => ['stock' => '2'], 'ang_vorher' => ['stock' => '']])->header('Location') === "$p?id=$ni&ansicht=erledigt", 'Stockwerk am erledigten Besuch: zurück zu ihm');
 
 // ---- Kopieren: mehrfach, HZV und KVB getrennt, Wegegeld ohne Ziffer ----
 $z = static fn(string $ziffer, array $x = []): array => $x + ['an' => true, 'ziffer' => $ziffer, 'anzeige' => $ziffer, 'mal' => 1, 'mit' => [], 'kvb' => false, 'cent' => 0];

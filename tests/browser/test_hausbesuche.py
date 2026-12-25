@@ -290,6 +290,7 @@ class Hausbesuche(unittest.TestCase):
         zf.locator('button.zf-z[aria-checked=true]').first.wait_for()
         self.assertGreaterEqual(zf.locator('button.zf-z').first.bounding_box()['height'], 44)
         self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
+        self.assertEqual(pg.locator('.zf-ein').evaluate('k => getComputedStyle(k).filter'), 'none')          # nach dem Tipp nicht grau, als wäre er gesperrt
         self.bild(pg, 'gebaut-ziffern-handy')
         # Liste für die Anmeldung
         for breite, art in ((390, 'handy'), (1440, 'pc')):
@@ -299,6 +300,20 @@ class Hausbesuche(unittest.TestCase):
                 z = pg.locator('.zf-akte', has_text='Musterfrau, Erika')
                 klick(z.get_by_role('checkbox'))
                 self.assertEqual(z.get_by_role('checkbox').get_attribute('aria-checked'), 'true')
+                # Am anderen Gerät inzwischen geändert: nicht abhaken, sondern den neuen Stand zeigen
+                with contextlib.closing(sqlite3.connect(self.db)) as db:
+                    db.execute('INSERT INTO ziffern (besuch, wahl) VALUES (?, ?) ON CONFLICT (besuch) DO UPDATE SET wahl = excluded.wahl', (nr['max'], '{"an": {"01410": 0}}'))
+                    db.commit()
+                z = pg.locator('.zf-akte', has_text='Mustermann, Max')
+                self.assertIn('01410', z.inner_text())
+                z.get_by_role('checkbox').click()
+                pg.get_by_text('Der Vorschlag hat sich inzwischen geändert.').wait_for()
+                self.assertNotIn('01410', z.inner_text())
+                self.assertEqual(z.get_by_role('checkbox').get_attribute('aria-checked'), 'false')
+                with contextlib.closing(sqlite3.connect(self.db)) as db:
+                    db.execute("UPDATE ziffern SET wahl = '{}' WHERE besuch = ?", (nr['max'],))
+                    db.commit()
+                pg.reload(wait_until='networkidle')
             self.assertEqual(pg.locator('#tour h2 .badge').inner_text(), '4')
             self.bild(pg, f'gebaut-tour-{art}')
         # Danach geändert: Haken weg, Wortlaut zum Vergleichen

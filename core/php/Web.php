@@ -956,7 +956,7 @@ final class Web {
                         $b = $h->besuch($id) ?? throw new \InvalidArgumentException('Diesen Besuch gibt es nicht mehr.');
                         $h->daten()->speichern((int)$b['rid'], Besuchsdaten::pruefen(($b['wohnt'] ? ['wohnform' => 'heim', 'heim' => (string)$b['wohnt']['rid']] : []) + array_intersect_key($r->post, ['ang' => 1, 'ang_vorher' => 1]), false), $wer);
                         $this->flash('Gespeichert.');
-                        return Response::redirect($p . '?id=' . $id);
+                        return Response::redirect($p . '?id=' . $id . ($b['stand'] === 'offen' ? '' : '&ansicht=erledigt'));
                     case 'weg': return $dann($id, $h->loeschen($id));
                     case 'oeffnen':
                         $h->oeffnen($id);
@@ -1005,7 +1005,7 @@ final class Web {
                             if (!in_array($vers, ['gesetzlich', 'privat', 'hzv'], true) || ($vers === 'hzv') !== ($hzv !== '') || !isset(Besuchsdaten::HZV[$hzv])) throw new \InvalidArgumentException('Ungültige Auswahl.');
                             Verzeichnis::versicherungSetzen((int)$b['rid'], $vers, $wer);
                             if ($hzv !== '') $h->daten()->speichern((int)$b['rid'], ['hzv' => $hzv], $wer);
-                            if ($b['stand'] === 'erledigt') $h->ziffernMerken($id);
+                            if ($b['stand'] === 'erledigt') $h->ziffernNeu($id);
                         } else {
                             $h->ziffernKlick($id, $befehl, $wer, Besuchsdaten::vorwahl($this->db, $uid));
                             if (str_starts_with($befehl, 'von:')) Besuchsdaten::vorwahlMerken($this->db, $uid, substr($befehl, 4));
@@ -1031,7 +1031,7 @@ final class Web {
                     default: throw new Problem('Unbekannte Aktion.', 400);
                 }
             } catch (\InvalidArgumentException $e) {
-                if ($still) return Response::json(['error' => $e->getMessage()], 422);
+                if ($still) return Response::json(['error' => $e->getMessage()] + ($aktion === 'ziffern' && $zf['an'] && $h->besuch($id) ? ['html' => $r->field('wo', 5) === 'tour' ? $ziffern()->tour() : $ziffern()->karte($id), 'offen' => $h->ziffernOffen()] : []), 422);          // Ziffern: gleich mit dem Stand von jetzt
                 $fehler = $e->getMessage();
                 $eingabe = array_filter($r->post, 'is_string');
                 if (in_array($aktion, ['einstellungen', 'entfernung'], true)) $ansicht = 'einstellungen';

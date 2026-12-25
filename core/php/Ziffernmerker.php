@@ -80,12 +80,29 @@ final class Ziffernmerker {
     /** Die angehakten Ziffern eines erledigten Besuchs merken; was vorher zu ihm gemerkt war, wird ersetzt. @param array $vorschlag Ergebnis von Ziffern::vorschlag() */
     public function setzen(int $besuch, int $rid, string $tag, array $vorschlag): void {
         $this->weg($besuch);
+        foreach (self::eintraege($vorschlag) as [$system, $ziffer, $anzahl]) $this->tun('INSERT INTO merker (rid, system, ziffer, tag, besuch, anzahl) VALUES (CAST(? AS INTEGER), ?, ?, ?, CAST(? AS INTEGER), CAST(? AS INTEGER)) ON CONFLICT DO NOTHING',
+            [$rid, $system, $ziffer, $tag, $besuch, $anzahl]);
+    }
+
+    /** Was ein Vorschlag an Merkern ergibt. @return array<string, array{string, string, int}> „System|Ziffer“ => [System, Ziffer, Anzahl] */
+    private static function eintraege(array $vorschlag): array {
+        $o = [];
         foreach ($vorschlag['zeilen'] as $z) {
             if (!$z['an'] || $z['ziffer'] === '') continue;
             // Was beim HZV-Patienten über die KVB geht (37102H), zählt dort im selben Quartal wie die Ziffer ohne H; 99039 gehört zur gewählten Besuchsziffer
-            foreach ([$z['ziffer'], ...$z['mit']] as $ziffer) $this->tun('INSERT INTO merker (rid, system, ziffer, tag, besuch, anzahl) VALUES (CAST(? AS INTEGER), ?, ?, ?, CAST(? AS INTEGER), CAST(? AS INTEGER)) ON CONFLICT DO NOTHING',
-                [$rid, $z['kvb'] ? 'ebm' : $vorschlag['system'], Ziffern::kern($ziffer, $z['kvb']), $tag, $besuch, $ziffer === $z['ziffer'] ? $z['haeufig'] : 1]);
+            foreach ([$z['ziffer'], ...$z['mit']] as $ziffer) {
+                $e = [$z['kvb'] ? 'ebm' : $vorschlag['system'], Ziffern::kern($ziffer, $z['kvb']), $ziffer === $z['ziffer'] ? (int)$z['haeufig'] : 1];
+                $o["$e[0]|$e[1]"] ??= $e;
+            }
         }
+        return $o;
+    }
+
+    /** Stehen zu diesem Besuch noch genau die Merker, die der Vorschlag von jetzt ergibt? @param list<array> $merker fuer() */
+    public static function aktuell(int $besuch, array $merker, array $vorschlag): bool {
+        $da = [];
+        foreach ($merker as $m) if ($m['besuch'] === $besuch) $da["$m[system]|$m[ziffer]"] = [$m['system'], $m['ziffer'], $m['anzahl']];
+        return $da == self::eintraege($vorschlag);
     }
 
     /** „Schon abgerechnet“ (von der Praxis, nicht aus einem Hausbesuch) an einem Tag eintragen oder wieder entfernen. */

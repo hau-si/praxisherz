@@ -764,6 +764,25 @@ final class Hausbesuche {
         return ['b' => $b, 'satz' => $satz, 'v' => Ziffern::vorschlag($l['lage'], $l['merker'], $satz, $l['wahl']), 'm' => $this->merker()->besuch($id)] + $l;
     }
 
+    /**
+     * Wie ziffernStand(), für die Anzeige: Kam nach „Besuch erledigt“ etwas dazu (Entfernung gefunden, Versicherung oder Vertrag im Verzeichnis eingetragen), wird die Tour neu
+     * gemerkt; ein Haken „In T2med eingetragen“ zu einem anderen Wortlaut geht dabei weg. Abgehaktes von früheren Tagen bleibt, wie es eingetragen wurde.
+     */
+    public function ziffernFrisch(int $id, string $von = ''): array {
+        $s = $this->ziffernStand($id, $von);
+        if (!$s || $s['b']['stand'] !== 'erledigt' || $s['b']['von'] === '' || ($s['m']['ein_zeit'] > 0 && $s['lage']['tag'] !== Zeiten::heute())) return $s;
+        if (Ziffernmerker::aktuell($id, $s['merker'], $s['v']) && ($s['m']['ein_zeit'] === 0 || $s['m']['ein_text'] === Ziffern::text($s['v']))) return $s;
+        if ($s['lage']['tag'] === Zeiten::heute()) $this->ziffernTour($this->zeileVon($id));
+        else $this->sperre(fn() => $this->merkerNeu($id));          // früherer Tag: nur dieser Besuch, sonst verlöre ein Nachbar beim bloßen Ansehen seinen Haken
+        return $this->ziffernStand($id, $von);
+    }
+
+    /** Am Patienten hat sich etwas geändert, das den Vorschlag betrifft (z. B. die Versicherung): die ganze Tour, denn auch der Nachbar kann davon abhängen. */
+    public function ziffernNeu(int $id): void { $this->ziffernTour($this->zeileVon($id)); }
+
+    /** Kurzer Prüfwert des Wortlauts: „In T2med eingetragen“ gilt nur für das, was die Seite gezeigt hat. */
+    public static function ziffernMarke(array $v): string { return substr(hash('sha256', Ziffern::text($v)), 0, 12); }
+
     /** Erledigte Besuche seit dem Einschalten, deren Ziffern noch niemand als eingetragen abgehakt hat. */
     public function ziffernOffen(): int {
         $e = self::ziffernEinst($this->db);
@@ -775,14 +794,14 @@ final class Hausbesuche {
         $o = ['heute' => [], 'frueher' => []]; $heute = Zeiten::heute();
         foreach ($this->alle("SELECT b.id, b.erledigt, b.besucht, b.stand, COALESCE(z.ein_zeit, 0) AS ein FROM besuche b LEFT JOIN ziffern z ON z.besuch = b.id WHERE b.stand = 'erledigt' AND b.erledigt >= CAST(? AS INTEGER) ORDER BY CASE WHEN b.besucht > 0 THEN b.besucht ELSE b.erledigt END, b.id", [self::ziffernEinst($this->db)['seit']]) as $z) {
             $da = date('Y-m-d', self::besuchtAm($z)) === $heute;
-            if (($da || (int)$z['ein'] === 0) && ($s = $this->ziffernStand((int)$z['id']))) $o[$da ? 'heute' : 'frueher'][] = $s;
+            if (($da || (int)$z['ein'] === 0) && ($s = $this->ziffernFrisch((int)$z['id']))) $o[$da ? 'heute' : 'frueher'][] = $s;
         }
         return $o;
     }
 
     /**
      * Ein Klick in der Karte „Ziffern“, je für sich gespeichert (zwei Geräte überschreiben sich nicht):
-     *   an:<Ziffer>:1|0 · ang:<Angabe>:<Wert> ('' = wieder von selbst) · weg:koop|palliativ|'' · von:<wer> · hand:<Ziffer> (schon abgerechnet) · handweg:<System>:<Ziffer>:<Tag> · ein:1|0
+     *   an:<Ziffer>:1|0 · ang:<Angabe>:<Wert> ('' = wieder von selbst) · weg:koop|palliativ|'' · von:<wer> · hand:<Ziffer> (schon abgerechnet) · handweg:<System>:<Ziffer>:<Tag> · ein:1:<Marke>|0
      */
     public function ziffernKlick(int $id, string $befehl, string $wer, string $vorwahl = ''): void {
         [$was, $k, $w, $x] = explode(':', $befehl, 4) + ['', '', '', ''];
@@ -819,6 +838,8 @@ final class Hausbesuche {
                 case 'handweg': $this->merker()->vonHand((int)$s['b']['rid'], $k, $w, $x, false); break;
                 case 'ein':
                     if ($s['b']['stand'] !== 'erledigt') throw new \InvalidArgumentException('Dieser Besuch ist noch nicht erledigt.');
+                    if ($k === '1' && $w !== self::ziffernMarke($s['v'])) throw new \InvalidArgumentException('Der Vorschlag hat sich inzwischen geändert. Bitte noch einmal ansehen.');
+                    if ($k === '1') $this->merkerNeu($id);
                     $this->merker()->eingetragen($id, $k === '1', Ziffern::text($s['v']), $wer);
                     return;
                 default: throw new \InvalidArgumentException('Unbekannte Aktion.');

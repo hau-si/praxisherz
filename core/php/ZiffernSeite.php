@@ -35,7 +35,7 @@ final class ZiffernSeite {
     public function zeigt(array $b): bool { return $this->einst['an'] && ($b['stand'] === 'erledigt' || ($b['stand'] === 'offen' && $b['tag'] !== '' && $b['tag'] <= Zeiten::heute())); }
 
     private function stand(int $id): array {
-        try { return $this->h->ziffernStand($id, $this->besucher[1]); }
+        try { return $this->h->ziffernFrisch($id, $this->besucher[1]); }
         catch (\Throwable $e) { error_log('Ziffern zum Hausbesuch nicht berechnet: ' . $e::class); return []; }
     }
 
@@ -213,7 +213,7 @@ final class ZiffernSeite {
     /** „In T2med eingetragen“ zum Abhaken. */
     private function haken(int $id, array $s): string {
         $an = $s['m']['ein_zeit'] > 0;
-        return self::knopf($id, 'ein:' . ($an ? 0 : 1), '<i>' . V::icon('haken') . '</i><span>In T2med eingetragen' . ($an ? '<small>' . V::h(date('d.m. H:i', $s['m']['ein_zeit']) . ($s['m']['ein_wer'] !== '' ? ' · ' . $s['m']['ein_wer'] : '')) . '</small>' : '') . '</span>', 'zf-ein' . ($an ? ' an' : ''), ' role="checkbox" aria-checked="' . ($an ? 'true' : 'false') . '"')
+        return self::knopf($id, 'ein:' . ($an ? '0' : '1:' . Hausbesuche::ziffernMarke($s['v'])), '<i>' . V::icon('haken') . '</i><span>In T2med eingetragen' . ($an ? '<small>' . V::h(date('d.m. H:i', $s['m']['ein_zeit']) . ($s['m']['ein_wer'] !== '' ? ' · ' . $s['m']['ein_wer'] : '')) . '</small>' : '') . '</span>', 'zf-ein' . ($an ? ' an' : ''), ' role="checkbox" aria-checked="' . ($an ? 'true' : 'false') . '"')
             . ($an || $s['m']['ein_text'] === '' ? '' : '<small class="zf-anders">' . ($s['m']['ein_text'] !== Ziffern::text($s['v']) ? '<span class="tag warn">geändert</span> ' : '') . 'Schon eingetragen war: ' . V::h($s['m']['ein_text']) . '</small>');
     }
 

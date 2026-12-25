@@ -5419,10 +5419,10 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     karte.setAttribute('aria-busy', 'true');
     lauf = lauf.then(function () {
       return fetch(f.getAttribute('action'), { method: 'POST', credentials: 'same-origin', body: d }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok || !j.html) throw new Error(j.error || 'Nicht gespeichert (HTTP ' + r.status + '). Bitte die Seite neu laden.');
-        PH.zfTauschen(document.getElementById(id), j.html);
+        if (j.html) PH.zfTauschen(document.getElementById(id), j.html);          // auch bei einem Fehler: dann mit dem Stand von jetzt
         var tab = document.querySelector('.start-tools a[href$="ansicht=ziffern"]'), z = tab && tab.querySelector('.zaehler');
-        if (z) { z.textContent = j.offen; z.hidden = !j.offen; }
+        if (z && j.html) { z.textContent = j.offen; z.hidden = !j.offen; }
+        if (!r.ok || !j.html) throw new Error(j.error || 'Nicht gespeichert (HTTP ' + r.status + '). Bitte die Seite neu laden.');
       }); }).catch(function (f2) {
         var da = document.getElementById(id);
         da.removeAttribute('aria-busy');
