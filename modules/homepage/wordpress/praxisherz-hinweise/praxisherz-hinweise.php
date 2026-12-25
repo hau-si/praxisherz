@@ -1386,6 +1386,7 @@ function praxisherz_termin_frei_route($anfrage) {
     // Ab 0.19.0: Terminarten „für alle“ mit ihren Zeiten (auch ohne freie) und die Frage vor dem Akuttermin. Was es nur mit Terminlink gibt, steht hier nie.
     $o += ['frage' => $t['frage'] ?? null, 'arten' => []];
     foreach ($s['arten'] ?? [] as $nr => $a) if ($a['alle']) $o['arten'][] = ['nr' => (int)$nr, 'name' => $a['name'], 'anruf' => $a['anruf'], 'hinweis' => $a['hinweis'], 'frage' => $a['frage'], 'zeiten' => $je[$nr] ?? []];
+    if (!empty($t['sprachen'])) $o['sprachen'] = true;
     return praxisherz_anfrage_antwort($o + ['jetzt' => $jetzt]);
 }
 
@@ -1538,6 +1539,7 @@ function praxisherz_termin_texte($d): array {
     $o['hinweis'] = (string)praxisherz_text_pruefen($d['hinweis'] ?? null, 160, 1);
     $o['telefon'] = is_string($d['telefon'] ?? null) && preg_match('~^[0-9+][0-9 ()/-]{2,29}$~D', $d['telefon']) ? $d['telefon'] : '';
     if (is_array($d['frage'] ?? null)) $o['frage'] = $d['frage'];     // geprüft in praxisherz_termine_bereinigen
+    if (($d['sprachen'] ?? null) === true) $o['sprachen'] = true;     // ab 0.20.0: Sprachwahl über den Terminformularen
     return $o + praxisherz_termin_regeln($d);
 }
 
@@ -1929,6 +1931,25 @@ function praxisherz_terminlink_seite(): string {
         . '<p class="ph-t-praxis">' . esc_html(get_bloginfo('name')) . '</p>' . praxisherz_termin_notfall()
         . '<div class="ph-l-ansicht"><h1>Ihr Termin</h1><noscript><p class="ph-l-satz">Zum Wählen braucht diese Seite JavaScript. Bitte schalten Sie es ein oder rufen Sie uns an.</p></noscript><p class="ph-l-satz ph-l-neutral">Über diesen Link geht gerade nichts mehr. Haben Sie schon gebucht, steht alles in Ihrer SMS. Sonst rufen Sie uns bitte an.</p>' . praxisherz_termin_anruf($telefon, 'ph-t-haupt') . '</div></main>';
 }
+
+/** Seite hinter dem Aushang am Eingang: www.example.org/?pa#<Code> (ab 0.20.0). Für jeden dieselbe; Nachname und Geburtsdatum gehen verschlüsselt an die Praxis. */
+function praxisherz_termin_daseite(): string {
+    $tmj = '';
+    foreach ([['tag', 'Tag', 'TT', 2], ['monat', 'Monat', 'MM', 2], ['jahr', 'Jahr', 'JJJJ', 4]] as [$name, $titel, $platz, $n]) $tmj .= '<input name="' . $name . '" inputmode="numeric" maxlength="' . $n . '" placeholder="' . $platz . '" aria-label="' . $titel . '" autocomplete="off">';
+    return '<main class="ph-anfrage ph-termin ph-absage ph-da" data-route="' . esc_attr(home_url('/?rest_route=/praxisherz/v1')) . '"><p class="ph-t-praxis">' . esc_html(get_bloginfo('name')) . '</p><h1>Sie haben einen Termin?</h1>'
+        . '<noscript><p>Bitte kommen Sie zum Empfang.</p></noscript><form method="post" autocomplete="off" novalidate><fieldset class="ph-af-sperre" disabled>'
+        . '<label class="ph-af-feld" for="ph-da-name">Nachname</label><input id="ph-da-name" name="nachname" maxlength="60" autocomplete="off">'
+        . '<div role="group" aria-label="Geburtsdatum"><span class="ph-af-feld">Geburtsdatum</span><div class="ph-t-geb">' . $tmj . '</div></div>'
+        . '<div class="ph-af-fang" aria-hidden="true"><label>Webseite <input name="webseite" tabindex="-1" autocomplete="off"></label></div>'
+        . '<button type="submit" class="ph-t-haupt">Ich bin da</button></fieldset><p class="ph-t-fehlt" role="status"></p></form>'
+        . '<div class="ph-da-fertig" tabindex="-1" hidden><p class="ph-t-gross">Danke. Bitte nehmen Sie Platz.</p></div>'
+        . '<p class="ph-t-klein">Neues Quartal, keinen Termin oder neu hier? Bitte kommen Sie mit Ihrer Versichertenkarte zum Empfang.</p></main>';
+}
+
+add_action('template_redirect', function () {
+    if (($_GET['pa'] ?? null) !== '' || get_option('praxisherz_termin', null) === null) return;
+    praxisherz_termin_nackt(praxisherz_termin_daseite());
+}, 0);
 
 add_action('template_redirect', function () {
     if (($_GET['pb'] ?? null) !== '' || get_option('praxisherz_termin', null) === null) return;

@@ -21,7 +21,7 @@ AUSNAHMEN = {
     'modules/kasse/src/SettingsPage.php': 'Probedruck als SVG-Seite',
     'modules/kasse/src/SumUpClient.php': 'Platzhalterbild im Testmodus',
     'modules/kasse/src/Qr.php': 'QR-Code', 'modules/tasks/src/Qr.php': 'QR-Code', 'modules/fragebogen/src/Qr.php': 'QR-Code',
-    'modules/dokumente/src/Qr.php': 'QR-Code',
+    'modules/dokumente/src/Qr.php': 'QR-Code', 'modules/kalender/src/Qr.php': 'QR-Code',
     'modules/kasse/seiten/index.php': 'Logo im Kopf der eingebetteten Ansicht und Herz der T2med-Verbindung',
     'modules/kasse/seiten/start.php': 'Patientenkarte (Bauteil der Basis mit Herz bzw. Dokument)',
     'modules/signatur/src/Ansicht.php': 'Patientenkarte (Bauteil der Basis mit Herz bzw. Person)',

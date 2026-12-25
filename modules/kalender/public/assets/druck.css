@@ -8,5 +8,7 @@ td, th { border: 1px solid #8a9b96; padding: 6px 8px; text-align: left; vertical
 td:first-child { width: 44px; } tr.frei td { height: 26px; } .h { width: 48px; }
 .kasten { display: inline-block; width: 16px; height: 16px; border: 1px solid #4f635e; border-radius: 2px; }
 .kal-tl-druck td:first-child { white-space: nowrap; }
+.kal-aushang main { text-align: center; padding-top: 30px; } .kal-aushang h1 { font-size: 32px; margin: 24px 0 10px; } .kal-aushang p { font-size: 20px; line-height: 1.4; } .kal-aushang .gross { font-size: 28px; } .kal-aushang .nicht-drucken { font-size: 14px; }
+.kal-aushang .qr { margin: 30px auto; width: 300px; } .kal-aushang .qr svg { display: block; width: 100%; height: auto; }
 @media print { .nicht-drucken { display: none; } body.kal-druck { margin: 0; max-width: none; padding: 0; } }
 @page { size: A4; margin: 14mm; }

@@ -1190,6 +1190,9 @@ Der Klartext ist immer genau 8192 Byte lang (Feld `fuell`), damit niemand Buchun
 {"art": "absage", "buchung": "…", "code": "<22 Zeichen base64url>", "fuell": "   …"}
 ```
 
+Ab Plugin 0.20.0, Anmelden am Eingang (Seite `/?pa#<Code des Aushangs>`), gleicher Weg wie die Absage (`platz` leer): `{"art": "da", "buchung": "…", "code": "<22 Zeichen base64url>", "nachname": "…", "geburtsdatum": "JJJJ-MM-TT", "fuell": "   …"}`.
+Die Antwort sagt nie, ob es einen Termin gibt. `texte.sprachen: true` (Kalender → Plugin → `termin/frei`) schaltet die Sprachwahl über den Terminformularen ein; übersetzt wird nur im Browser, das Paket bleibt deutsch.
+
 `fuer` ist `selbst`, `kind` oder `andere`; `au` ist `null` oder `ab` (höchstens drei Tage vor dem Termintag) und `tage` 1 bis 14. `buchung` und `platz` stehen auch im Klartext: **Der Praxisserver muss alles
 erneut prüfen** und vergleicht beide mit den offenen Feldern; passen sie nicht, gilt das Paket als unlesbar. Vorgesehen, aber noch nirgends angeboten: `art` `verschieben` (bis dahin ablehnen).
 

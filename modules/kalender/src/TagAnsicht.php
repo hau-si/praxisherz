@@ -24,7 +24,7 @@ final class TagAnsicht extends Ansicht {
         $danach = Tagesplan::naechsterTag($k, $tag, $paket);
         self::$warum = Online::warum($k, array_values(array_filter([$tag >= Zeit::heute() ? $tag : null, $danach])), $paket);
         $sperren = $sperren !== '' && SperrAnsicht::geht($p) ? SperrAnsicht::formular($paket, $tag, $sperren, $von) : '';
-        return self::zuKlaeren($k) . RegelnAnsicht::ansprechen($k) . WartelisteAnsicht::kasten() . ($leer ? self::ohneZeiten() : self::schnell($k, $paket))
+        return self::zuKlaeren($k) . RegelnAnsicht::ansprechen($k) . WartelisteAnsicht::kasten() . ($tag === Zeit::heute() ? WartendeAnsicht::kasten($k) : '') . ($leer ? self::ohneZeiten() : self::schnell($k, $paket))
             . '<div class="kal-tage' . ($danach ? '' : ' allein') . '">' . self::liste($k, $p, $wahl, $trotz, $sperren) . ($danach ? self::naechster(Tagesplan::tag($k, $danach, $paket)) : '') . '</div>'
             . '<p hidden data-kal-stand="' . self::a('/stand') . '" data-kal-jetzt="' . self::stand($k) . '"></p>';
     }

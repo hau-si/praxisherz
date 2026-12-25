@@ -13,7 +13,7 @@ final class EinstAnsicht extends Ansicht {
         $erinnern = ErinnerungAnsicht::fold($k);
         return '<div data-einst>'
             . self::bereich('<details class="fold" id="zeiten" data-symbol="kalender" open><summary><h2>Terminzeiten</h2>', ZeitenAnsicht::bereich($k, $arten, $wahl, $mehr, $zeile, $neu))
-            . self::bereich('<details class="fold" id="online" data-symbol="bildschirm"><summary><h2>Online buchen</h2>', EinstOnline::bereich($k, $mehr))
+            . self::bereich('<details class="fold" id="online" data-symbol="bildschirm"><summary><h2>Online buchen</h2>', self::mitAnmeldung(EinstOnline::bereich($k, $mehr)))
             . self::bereich('<details class="fold" id="telefonmenue" data-symbol="telefon"><summary><h2>Am Telefon buchen</h2>', EinstMenue::bereich($k))
             . self::bereich($erinnern === '' ? '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>SMS an Patienten</h2>' : '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>Erinnerung und SMS</h2>', self::nachrichten($k, $erinnern))
             . self::bereich('<details class="fold" id="anlaesse" data-symbol="liste"><summary><h2>Anlässe</h2>', EinstWoerter::anlaesse($arten, $k))
@@ -23,6 +23,8 @@ final class EinstAnsicht extends Ansicht {
             . self::bereich('<details class="fold" id="zaehler" data-symbol="flagge"><summary><h2>Verpasste Termine</h2>', ErinnerungAnsicht::verpasst($k))
             . self::bereich('<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2>', self::aufbewahrung()) . '</div>';
     }
+
+    private static function mitAnmeldung(?array $b): ?array { return $b === null ? null : [$b[0] . WartendeAnsicht::einstellung(), $b[1]]; }
 
     /** @param array{0:string, 1:string}|null $b Inhalt, Zustand */
     private static function bereich(string $anfang, ?array $b): string { return $b === null ? '' : $anfang . '<span class="muted">' . self::h($b[1]) . '</span></summary>' . $b[0] . '</details>'; }

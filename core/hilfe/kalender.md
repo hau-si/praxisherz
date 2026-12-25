@@ -98,6 +98,35 @@ Klicken Sie auf [[Nimmt an]] oder [[Passt nicht]]. Hat er schon einen späteren 
 
 > Klappt nicht: Steht dort „Bitte anrufen“, hat der Patient keine Handynummer oder möchte keine SMS.
 
+## Wartende und Anmelden am Eingang {#wartende}
+Wer da ist, steht über der Tagesliste mit seiner Wartezeit. Dazu klicken Sie am Termin auf [[Ist da]], oder der Patient meldet sich selbst an.
+
+#### Selbst anmelden lassen
+Klicken Sie auf [[Einstellungen]], wählen Sie [[Online buchen]] und klicken Sie unter „Selbst anmelden am Eingang“ auf [[Einschalten]]. Drucken Sie dann den Aushang mit [[Aushang drucken]] und hängen Sie ihn am Eingang auf.
+
+> Danach: Der Patient scannt den Code und gibt Nachname und Geburtsdatum ein. Gibt es genau einen passenden Termin, steht er bei Ihnen als „ist da“.
+
+> Klappt nicht: Dafür braucht es das Modul Homepage und die neueste Fassung des Plugins. Aus dem WLAN der Praxis gehen nur fünf Anmeldungen in der Stunde, über das Handynetz mehr.
+
+#### Neuer QR-Code
+Hat jemand den Code weitergegeben, klicken Sie auf [[Neuer QR-Code]] und hängen den Aushang neu auf.
+
+## Andere Sprachen {#sprachen}
+Auf Wunsch wählt der Patient über den Terminformularen der Homepage Englisch, Türkisch, Ukrainisch oder Russisch.
+
+#### Einschalten
+Klicken Sie auf [[Einstellungen]], wählen Sie [[Online buchen]] und klicken Sie unter „Andere Sprachen“ auf [[Einschalten]].
+
+> Gut zu wissen: Ihre eigenen Texte, die SMS und die Seite zum Absagen bleiben deutsch. Notfallwörter erkennt das Formular nur auf Deutsch, deshalb steht der Hinweis auf die 112 in jeder anderen Sprache dauerhaft da.
+
+## Zahlen je Woche {#zahlen}
+Wie viele Termine es gab, wer sie eingetragen hat und wie viele nicht kamen, zeigt eine Tabelle je Woche.
+
+#### Tabelle öffnen
+Klicken Sie auf [[Woche]] und oben auf das Tabellensymbol [[Zahlen je Woche]].
+
+> Gut zu wissen: Es sind nur Summen, ohne Patienten und ohne Namen aus dem Team.
+
 ## Regeln je Patient {#regeln}
 Manche Termine sind nur für bestimmte Patienten gedacht, zum Beispiel ab einem Alter. Ihr Team sieht einen Hinweis, wenn etwas nicht passt. Abgewiesen wird niemand, und der Patient erfährt nichts davon. Akuttermine sind immer ausgenommen.
 

@@ -130,7 +130,7 @@ final class Online {
 
     /** Läuft Online oder der Absagelink, oder ist davon noch etwas offen (Zeiten draußen, Termine mit Link, wartende SMS)? */
     public static function laeuft(): bool {
-        return (bool)self::arten() || (self::ordnerDa() && Absagelink::braucht()) || Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND ende > ?", [Zeit::jetzt()])
+        return (bool)self::arten() || (self::ordnerDa() && Anmeldung::an()) || (self::ordnerDa() && Absagelink::braucht()) || Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND ende > ?", [Zeit::jetzt()])
             || Speicher::zahl("SELECT COUNT(*) FROM termine WHERE (quelle = 'homepage' OR link_hash IS NOT NULL) AND stand IN ('gebucht', 'vorgemerkt') AND beginn > ?", [Zeit::jetzt()]) || Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE stand = 'wartet' AND job = '' AND ab > 0 AND takt = 'online'") || Terminlink::laeuft();
     }
 

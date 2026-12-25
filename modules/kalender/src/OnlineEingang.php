@@ -33,7 +33,7 @@ final class OnlineEingang {
         $klar = $kiste !== false && !$unlesbar ? sodium_crypto_box_seal_open($kiste, OnlineSoll::paar($k)) : false;
         $d = $klar !== false ? json_decode($klar, true) : null;
         // Was offen daneben steht, muss zum Inhalt passen
-        if (!is_array($d) || ($d['buchung'] ?? null) !== $buchung || !in_array($d['art'] ?? null, ['buchung', 'absage', ...(Verschieben::an() ? ['verschieben'] : [])], true) || ($d['art'] !== 'absage' && ($platz === '' || ($d['platz'] ?? null) !== $platz)) || ($d['art'] === 'absage' && $platz !== '')) $d = null;
+        if (!is_array($d) || ($d['buchung'] ?? null) !== $buchung || !in_array($d['art'] ?? null, ['buchung', 'absage', 'da', ...(Verschieben::an() ? ['verschieben'] : [])], true) || (!in_array($d['art'], ['absage', 'da'], true) && ($platz === '' || ($d['platz'] ?? null) !== $platz)) || ($d['art'] === 'absage' && $platz !== '')) $d = null;
         // Wann das Paket auf dem Webspace ankam; fehlt die Angabe oder liegt sie in der Zukunft, dann jetzt
         $eingang = is_int($h['eingang'] ?? null) && $h['eingang'] > 0 ? min($h['eingang'], Zeit::jetzt()) : Zeit::jetzt();
         Speicher::schreiben(static function () use ($k, $buchung, $platz, $d, $eingang): void {
@@ -55,6 +55,7 @@ final class OnlineEingang {
                 if (Speicher::zahl("SELECT COUNT(*) FROM klaeren WHERE grund = 'unlesbar' AND zeit >= CAST(? AS INTEGER)", [(int)Zeit::punkt(Zeit::heute(), 0)]) >= self::UNLESBAR) Online::anhalten($k, '', 'unlesbar');
                 return;
             }
+            if ($d['art'] === 'da') { $merken('absage', null, Anmeldung::annehmen($k, $d, $eingang) ? 'ok' : 'nichts'); return; }
             if ($d['art'] === 'absage') {
                 $t = Termine::absagenPerLink($k, is_string($d['code'] ?? null) ? $d['code'] : '', $eingang);
                 $merken('absage', $t, $t ? 'ok' : 'nichts');

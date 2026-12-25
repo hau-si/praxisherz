@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Aktionen, AnlassKi, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Frei, Hinweise, Karte, Mehrere, Menue, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Telefonliste, Terminarten, Termine, Terminlink, VergebenAnsicht, WartelisteAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
+use PraxisherzKalender\{Aktionen, AnlassKi, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Frei, Hinweise, Karte, Mehrere, Menue, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Telefonliste, Terminarten, Termine, Terminlink, VergebenAnsicht, WartelisteAnsicht, WartendeAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -178,6 +178,11 @@ try {
         header('Cache-Control: no-store');
         exit(Druck::seite($k, $tag));
     }
+    if ($rel === '/aushang') {
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store');
+        exit(WartendeAnsicht::aushang($k));
+    }
     if ($rel === '/telefonliste/druck') {
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
@@ -197,6 +202,7 @@ try {
         '/angaben' => VergebenAnsicht::aendern($t),
         '/links' => BuchungAnsicht::links($k),
         '/warteliste' => WartelisteAnsicht::seite($k),
+        '/zahlen' => WartendeAnsicht::auswertung($g('art')),
         '/ausfall' => AusfallAnsicht::formular($k, $_GET),
         '/telefonliste' => AusfallAnsicht::telefonliste($k, $_GET),
         default => EinstAnsicht::seite($k, $g('art'), $g('mehr'), $zahl('zeile'), $g('neu')),

@@ -31,7 +31,7 @@ final class OnlineSoll {
             'zellen' => array_map(static fn(array $c): string => $c[0] . '.' . $c[1] . '.' . $c[2], (array)json_decode((string)$z['zellen'], true))];
         $weitere = OnlineArten::fuerHomepage($o);
         $frage = $akut && OnlineArten::kann() ? Frage::fuerHomepage($akut) : [];
-        return ['buchen' => ($akut || $weitere) && !Online::halt() && $k->nachrichtenBereit()['sms'], 'zeigen' => $akut !== null, 'angebot' => $o[Online::art()] ?? [], 'texte' => Woerter::fuerHomepage($k, $akut) + Aenderlink::fuerHomepage() + ($frage ? ['frage' => $frage] : [])] + $weitere;
+        return ['buchen' => ($akut || $weitere) && !Online::halt() && $k->nachrichtenBereit()['sms'], 'zeigen' => $akut !== null, 'angebot' => $o[Online::art()] ?? [], 'texte' => Woerter::fuerHomepage($k, $akut) + Aenderlink::fuerHomepage() + ($frage ? ['frage' => $frage] : []) + (Anmeldung::sprachen() && Anmeldung::kann() ? ['sprachen' => true] : [])] + $weitere;
     }
 
     /** Schlüsselpaar für die versiegelten Eingänge: Das Modul Homepage kann hineinlegen, aber nicht mehr lesen. */

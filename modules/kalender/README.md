@@ -40,6 +40,8 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
   Wird ein Termin verlegt und der Abstand zu klein, sagt der Kalender es; hat der Patient selbst verschoben, steht es unter „Bitte klären“. Werktage sind die Tage, an denen die Praxis laut Öffnungszeiten offen ist.
 - **Termin aus dem Telefon:** Am Anliegen stehen die nächsten freien Zeiten; ein Klick vergibt, schickt die SMS und erledigt das Anliegen (`modules/telefon/README.md`, „Termin geben“). „Andere Zeit“
   öffnet „Termin vergeben“ mit Patient, Nummer, Anlass und Wunsch nach Rezept oder AU. Am Termin steht „Zurück zum Anliegen“.
+- **Warteliste, Regeln je Patient, Wartende:** Vormerken, wenn nichts passt; Hinweise fürs Team, wenn eine Terminart nicht passt (bekannt, Versicherung, Alter, Höchstzahl je Quartal); „Bitte ansprechen“ und Online-Sperre nur nach einem Gespräch;
+  wer wartet und wie lange, auf Wunsch mit Anmeldung über einen Aushang mit QR-Code. **Zahlen je Woche** nur als Summen. **Sprachwahl** auf der Homepage (Englisch, Türkisch, Ukrainisch, Russisch). Alles ab Werk aus.
 - **Zettel:** Ist ein Bondrucker zugeordnet, druckt der Haken „Zettel für den Patienten drucken“ beim Vergeben und Verlegen einen Terminzettel mit Praxis, Tag, Uhrzeit und Telefonnummer. Name, Terminart und Anlass
   stehen nicht darauf. Mit dem Modul Terminzettel erscheint der Zettel in dessen Layout: mit Logo und QR-Code, wenn sie dort eingeschaltet sind. Ob Sie Zettel möchten, merkt sich der Browser für jede angemeldete Person; die SMS ist immer vorgewählt.
   Hat ein PC einen eigenen Drucker (Einrichtung → Arbeitsplätze → „Drucker je PC“), kommt der Zettel dort heraus.
