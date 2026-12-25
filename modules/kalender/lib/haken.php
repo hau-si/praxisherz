@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 // Haken des Moduls (laufen als ph-kalender, nie als root): install, update, remove, busy, health; pflege = stündlicher Dienst, online = Dauerdienst, solange Termine online buchbar sind,
-// erinnern = alle fünf Minuten, solange die Terminerinnerung an ist.
+// erinnern = alle fünf Minuten, solange die Terminerinnerung an ist, absagen = jede Minute, solange Absagen auf den Versand warten.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Erinnerung, Online, Pflege, Speicher, Terminzeiten};
+use PraxisherzKalender\{Absage, Erinnerung, Online, Pflege, Speicher, Terminzeiten};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -22,6 +22,11 @@ try {
     if ($haken === 'erinnern') {
         $n = Erinnerung::lauf(kal_modul());
         if ($n) echo "$n Erinnerungen verschickt.\n";
+        exit(0);
+    }
+    if ($haken === 'absagen') {
+        $n = Absage::lauf(kal_modul());
+        if ($n) echo "$n Absagen verschickt.\n";
         exit(0);
     }
     if ($haken === 'pflege') {

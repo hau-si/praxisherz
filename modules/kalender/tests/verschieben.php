@@ -5,7 +5,7 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Wortlaut und Länge der SMS, nach außen immer gleich. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
-use PraxisherzKalender\{Absagelink, Aenderlink, Aktionen, Klaeren, Nachricht, Online, Speicher, Terminarten, Termine, Verschieben, Zeit};
+use PraxisherzKalender\{Absage, Absagelink, Aenderlink, Aktionen, Klaeren, Nachricht, Online, Speicher, Terminarten, Termine, Verschieben, Zeit};
 
 const NEU = ['plugin' => '0.18.0'];
 const ONLINE = ['online' => '1', 'vorlauf_tage' => '3', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'];
@@ -143,13 +143,16 @@ $b = $tauscht($code, uhr('2027-01-12', '10:25'), '10:05'); $takt();
 check($sms() === [] && in_array($b, soll()['quittung'], true) && Speicher::zahl("SELECT COUNT(*) FROM termine WHERE stand = 'gebucht'") === 0, 'wer selbst abgesagt hat, bekommt über den Link keinen neuen');
 
 // ---- Die PRAXIS hat abgesagt: SMS mit Link zu den freien Zeiten, der Patient wählt neu ----
-foreach (['einzeln', 'allen'] as $weg) {
+foreach (['einzeln', 'Ausfall'] as $weg) {
     $k = $praxis();
     $b0 = bucht('10:25'); melden(NEU); Online::schritt($k); $id = $termin($b0); $code = $codeVon($id); $takt(); $leeren(); bote(NEU);
     Speicher::tun('UPDATE termine SET sicher = 1 WHERE id = ?', [$id]);
     Termine::angabenAendern($k, $id, ['anliegen' => [1, 3], 'handy' => '0170 1234567'], 'x');         // vom Team geprüft: Jetzt darf eine SMS dorthin
     if ($weg === 'einzeln') Aktionen::tun($k, ['aktion' => 'absagen', 'id' => $id, 'sms' => 1], 'carla', 'Carla Muster');
-    else Aktionen::tun($k, ['aktion' => 'alle-absagen', 'tag' => '2027-01-12', 'ids' => (string)$id, 'sms' => 1], 'carla', 'Carla Muster');
+    else {
+        Aktionen::tun($k, ['aktion' => 'ausfall-eintragen', 'marke' => str_repeat('a', 32), 'von' => (string)Zeit::jetzt(), 'bis' => (string)uhr('2027-01-13', '00:00'), 'wer' => '0', 'weiter' => 'link', 'gezeigt' => (string)$id, 'ids' => [(string)$id]], 'carla', 'Carla Muster');
+        Zeit::$jetzt += 181; Absage::lauf($k);
+    }
     $s = $sms();
     check(count($s) === 1 && $s[0] === 'Ihr Termin am Dienstag, 12. Januar um 10:25 Uhr entfällt leider. Neue Zeit wählen: https://www.example.org/?pt#' . $code . Aenderlink::zusatz(uhr('2027-01-12', '10:25'), 1, true) . ' Ihre Praxis Dr. Beispiel' || (count($s) === 1 && mb_strlen($s[0]) <= 160 && str_contains($s[0], $code . Aenderlink::zusatz(uhr('2027-01-12', '10:25'), 1, true) . ' Ihre')), "$weg: " . json_encode($s, JSON_UNESCAPED_UNICODE));
     check(mb_strlen($s[0]) <= 160 && !str_contains($s[0], 'rufen'), "$weg: eine SMS, " . mb_strlen($s[0]));

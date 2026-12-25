@@ -9,7 +9,7 @@ namespace PraxisherzKalender;
 final class Aktionen {
     /** Aktion → nötiges Recht */
     public const RECHTE = ['vergeben' => 'kalender', 'verlegen' => 'kalender', 'absagen' => 'kalender', 'zurueckholen' => 'kalender', 'stand' => 'kalender', 'stand-zurueck' => 'kalender', 'angaben' => 'kalender', 'sms' => 'kalender', 'zettel' => 'kalender', 'rueckgaengig' => 'kalender', 'tag-sperren' => 'kalender', 'tag-freigeben' => 'kalender', 'zeit-sperren' => 'kalender', 'zeit-freigeben' => 'kalender',
-        'alle-absagen' => 'absagen_alle', 'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen',
+        'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen',
         'verzug' => 'kalender', 'verzug-sms' => 'kalender', 'online-anhalten' => 'kalender', 'online-weiter' => 'kalender', 'klaeren-erledigt' => 'kalender', 'klaeren-frei' => 'kalender', 'online-speichern' => 'einstellen', 'online-geprueft' => 'einstellen', 'schalter' => 'einstellen', 'online-zuruecknehmen' => 'einstellen', 'woerter-ergaenzen' => 'einstellen', 'woerter-entfernen' => 'einstellen'];
 
     /**
@@ -46,7 +46,7 @@ final class Aktionen {
         $tag = static fn(int $t): string => '/?tag=' . (string)(Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$t])['tag'] ?? Zeit::heute()) . '&id=' . $t;
         $heim = $text('zurueck') === 'einstellungen' ? '/einstellungen#online' : '/?tag=' . (Zeit::tag($in['von_tag'] ?? null) ?? Zeit::heute());
         // Seite, von der ein Knopf kam, den es in Tag, Woche und Einstellungen gibt
-        $seite = static fn(string $am): string => match ($text('seite')) { 'woche' => '/woche?tag=' . $am, 'einstellungen' => '/einstellungen#gesperrt', default => '/?tag=' . $am };
+        $seite = static fn(string $am): string => match ($text('seite')) { 'woche' => '/woche?tag=' . $am, 'einstellungen' => '/einstellungen#gesperrt', 'telefonliste' => '/telefonliste', default => '/?tag=' . $am };
         switch ($aktion) {
             case 'vergeben':
                 if (is_array($in['mehr'] ?? null)) return Mehrere::vergeben($k, $in, $login, $wer);      // Feld mehr[] = mehrere Zeiten; ein einzelnes „mehr“ heißt trotz Rückfrage
@@ -68,18 +68,6 @@ final class Aktionen {
                 [$n, $dazu] = Absage::einzeln($k, $in, $id, $wer) ?? self::sms($k, $in, $id, 'absage', $wer);
                 Rueckgaengig::merken($login, 'absagen', [$id], $n);
                 return [implode(' ', array_filter(['Termin abgesagt.', $dazu, self::danach('nachAbsagen', $k, $in, $id, $wer)])), $tag($id)];
-            case 'alle-absagen':
-                $am = Zeit::tag($in['tag'] ?? null) ?? throw new \InvalidArgumentException('Bitte den Tag angeben.');
-                // Sperren und absagen in einem Schritt: Dazwischen vergibt niemand eine frei gewordene Zeit
-                [$ids, $gesperrt] = Speicher::schreiben(static function () use ($k, $in, $am, $text, $wer): array {
-                    $gesperrt = !empty($in['sperren']) && Tagessperre::setzen($am, true, $wer);
-                    $ids = Termine::allenAbsagen($k, $am, array_filter(is_array($in['ids'] ?? null) ? $in['ids'] : explode(',', $text('ids')), 'is_scalar'), $wer);
-                    if (!$ids) throw new \InvalidArgumentException('Es gibt keinen offenen Termin mehr.');
-                    return [$ids, $gesperrt];
-                });
-                $s = !empty($in['sms']) ? Nachricht::sendenAlle($k, $ids, $wer) : ['nachrichten' => [], 'ohne' => $ids];
-                Rueckgaengig::merken($login, 'alle', $ids, $s['nachrichten'], $gesperrt ? $am : '');
-                return [count($ids) . ' abgesagt, ' . count($s['nachrichten']) . ' SMS.' . ($s['ohne'] ? ' Bitte noch anrufen: ' . count($s['ohne']) . '.' : '') . (($n = count(Termine::offeneAm($am))) ? ' Achtung: ' . $n . ' weitere kamen gerade dazu und gelten noch.' : '') . (Tagessperre::gilt($am) ? ' Der Tag ist für neue Termine gesperrt.' : ''), '/?tag=' . $am . ($s['ohne'] ? '&id=' . $s['ohne'][0] : '')];      // id: klappt die Liste der Abgesagten auf, dort steht, wen man anruft
             case 'tag-sperren': case 'tag-freigeben':
                 $am = Zeit::tag($in['tag'] ?? null) ?? throw new \InvalidArgumentException('Bitte den Tag angeben.');
                 Tagessperre::setzen($am, $aktion === 'tag-sperren', $wer);

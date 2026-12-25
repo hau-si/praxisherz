@@ -7,7 +7,7 @@ class Ansicht {
     /** Pfad → [Titel, Symbol, Recht]; Knöpfe oben auf jeder Seite, dazu „+“ */
     public const SEITEN = ['/' => ['Tag', 'kalender', 'kalender'], '/woche' => ['Woche', 'tabelle', 'kalender'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'einstellen']];
     /** Seiten ohne eigenen Knopf: Pfad → [Titel, Recht] */
-    public const WEITERE = ['/vergeben' => ['Termin vergeben', 'kalender'], '/verlegen' => ['Termin verlegen', 'kalender'], '/angaben' => ['Angaben zum Termin', 'kalender'], '/druck' => ['Tagesliste', 'kalender'], '/links' => ['Terminlinks', 'kalender']];
+    public const WEITERE = ['/vergeben' => ['Termin vergeben', 'kalender'], '/verlegen' => ['Termin verlegen', 'kalender'], '/angaben' => ['Angaben zum Termin', 'kalender'], '/druck' => ['Tagesliste', 'kalender'], '/links' => ['Terminlinks', 'kalender'], '/ausfall' => ['Arzt fällt aus', 'kalender'], '/telefonliste' => ['Telefonliste', 'kalender'], '/telefonliste/druck' => ['Telefonliste', 'kalender']];
     /** @var array<string,bool> */
     public static array $r = [];
     public static string $csrf = '';
@@ -47,7 +47,7 @@ class Ansicht {
         return $ok;
     }
 
-    /** Knopf „Rückgängig“ der Basis, solange er etwas bewirkt. $seite = '' (Tag) | woche | einstellungen */
+    /** Knopf „Rückgängig“ der Basis, solange er etwas bewirkt. $seite = '' (Tag) | woche | einstellungen | telefonliste */
     public static function rueck(\PraxisherzModul $k, string $tag, string $seite = ''): string {
         $z = Rueckgaengig::offen($k, $k->benutzer());
         return $z ? \PraxisherzModul::rueckLeiste($z['rest'], self::u('/aktion'), ['aktion' => 'rueckgaengig', 'id' => (string)$z['id'], 'zurueck' => $tag, 'seite' => $seite, 'praxisherz-csrf' => self::$csrf], $z['text']) : '';

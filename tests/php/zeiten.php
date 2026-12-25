@@ -258,6 +258,12 @@ function test_seite_und_recht(): void {
         && count((new Zeiten($env->db))->ereignisse()) === 1, 'Vorschau: ' . $vs->body);
     $vf = json_decode($m->post('/verwaltung/zeiten', ['aktion' => 'vorschau', 'art' => 'urlaub', 'von' => '2027-02-05', 'bis' => '2027-02-01'])->body, true);
     check($vf['ok'] === false && str_contains($vf['fehler'], 'liegt vor'), 'Vorschau mit Fehler');
+    // Vorbelegt aus dem Kalender („Arzt fällt aus“): Art, Zeitraum und Stunden; Unbekanntes fällt weg
+    $vor = $m->get('/verwaltung/zeiten?neu=1&art=geschlossen&von=2026-12-07&bis=2026-12-08&stunden=10:00-13:30')->body;
+    check(preg_match('/<option value="geschlossen" selected/', $vor) === 1 && preg_match('/name="von"[^>]*value="2026-12-07"/', $vor) === 1 && preg_match('/name="bis"[^>]*value="2026-12-08"/', $vor) === 1 && preg_match('/name="stunden"[^>]*value="10:00-13:30"/', $vor) === 1, 'Schließung vorbelegt');
+    $vor = $m->get('/verwaltung/zeiten?neu=1&art=xyz&stunden=%3Cb%3E')->body;
+    check(preg_match('/<option value="urlaub" selected/', $vor) === 1 && preg_match('/name="stunden"[^>]*value="[^"]/', $vor) === 0, 'Unbekanntes fällt weg');
+    check($m->get('/verwaltung/zeiten?neu=1&art[]=x&stunden[]=x')->status === 200, 'Listen in der Adresse');
     $neuSeite = $m->get('/verwaltung/zeiten?neu=1')->body;
     check(str_contains($neuSeite, 'data-zt-vorschau') && str_contains($neuSeite, 'So hört es der Anrufer'), 'Vorschau auch bei neuem Eintrag');
     // Jahresplaner (Entwurf C): Zeitraum wählen, „Wir vertreten“ eintragen, Tag öffnen, Zeitraum entfernen, „Praxis geschlossen“

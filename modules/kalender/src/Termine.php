@@ -393,6 +393,7 @@ final class Termine {
             Mehrere::umziehen($neu, (int)$alt['id']);
             foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?', 'UPDATE online_eingang SET termin = ? WHERE termin = ?', 'UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
             foreach (['termin_anliegen', 'erinnerungen'] as $tabelle) Speicher::tun("DELETE FROM $tabelle WHERE termin = ?", [$neu]);
+            Speicher::tun('UPDATE ausfall_termine SET neu = ? WHERE neu = ? AND termin <> ?', [$alt['id'], $neu, $alt['id']]);
             Speicher::tun('DELETE FROM termine WHERE id = ?', [$neu]);
             self::wiederBelegen($k, $alt);
             Speicher::tun("UPDATE termine SET stand = 'gebucht', fassung = ? WHERE id = ?", [(int)$t['fassung'] + 1, $alt['id']]);
@@ -408,6 +409,7 @@ final class Termine {
             self::freigeben($id);
             Speicher::tun("UPDATE termine SET stand = 'abgesagt', fassung = fassung + 1 WHERE id = ?", [$id]);
             Speicher::verlauf($k, $id, (int)$t['person'], $was, $wer);
+            if ($was === 'zurückgenommen') Ausfall::neuZurueck($id);
             Nachricht::anhalten($k, $id);                                                             // sonst käme noch „Ihr Termin …“ für einen abgesagten Termin
         });
     }
@@ -423,6 +425,7 @@ final class Termine {
             Speicher::verlauf($k, $id, (int)$t['person'], 'zurückgeholt', $wer);
             Zaehler::weg((string)$t['kennung'], 'abgesagt_kurz');
             Ausfall::behalten($id);
+            Nachricht::doch($id);
         });
     }
 
@@ -449,23 +452,6 @@ final class Termine {
         if (is_numeric($fassung) && (int)$fassung !== (int)$t['fassung']) throw new \InvalidArgumentException('Dieser Termin wurde gerade geändert. Bitte die Liste neu laden.');
         if (!in_array($t['stand'], self::AENDERBAR, true)) throw new \InvalidArgumentException('Das geht nicht mehr: Der Termin ist ' . self::STAENDE[$t['stand']] . '.');
         return $t;
-    }
-
-    /**
-     * „Allen absagen“: genau die gezeigten Termine absagen, die noch offen sind. @param list<int> $ids
-     * @return list<int> wirklich abgesagte, frühester zuerst
-     */
-    public static function allenAbsagen(\PraxisherzModul $k, string $tag, array $ids, string $wer): array {
-        return Speicher::schreiben(static function () use ($k, $tag, $ids, $wer): array {
-            $o = [];
-            foreach (self::offeneAm($tag) as $id) if (in_array($id, array_map('intval', $ids), true)) { self::absagen($k, $id, $wer, null, 'allen abgesagt'); $o[] = $id; }
-            return $o;
-        });
-    }
-
-    /** Termine des Tages, denen „Allen absagen“ gilt (vergeben, noch nicht da). @return list<int> */
-    public static function offeneAm(string $tag): array {
-        return array_map('intval', array_column(Speicher::zeilen("SELECT id FROM termine WHERE tag = ? AND stand IN ('vorgemerkt', 'gebucht') ORDER BY beginn, id", [$tag]), 'id'));
     }
 
     // ---- Stand ------------------------------------------------------------------------------------------------------

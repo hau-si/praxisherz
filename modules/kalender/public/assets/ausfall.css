@@ -1,0 +1,54 @@
+/* „Arzt fällt aus“ und Telefonliste */
+.kal-af-knopf { margin-left: auto; }
+.kal-zahlen-zeile .kal-verzug-wahl + .kal-af-knopf { margin-left: 0; }
+@media (min-width: 761px) { .kal-zahlen-zeile:has(.kal-af-knopf) > .kal-zahlen { flex: 1 1 240px; } }
+.kal-hinweis > .button { flex: none; align-self: center; margin: 0; }
+.kal-hinweis.kal-af-leise { padding: 8px 14px; border-color: #dce5e2; background: #fbfcfb; } .kal-hinweis.kal-af-leise > svg { color: #4f635e; align-self: center; } .kal-hinweis.kal-af-leise > div { align-self: center; }
+.kal-hinweis.kal-af-rueck { border-color: #a3d0c2; background: #f3faf7; } .kal-hinweis.kal-af-rueck > svg { color: #1f6f5c; }
+.kal-af-rueck > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .kal-af-rueck .kal-knoepfe { margin-left: auto; } .kal-af-rueck button { margin: 0; }
+.kal-af-steht { list-style: none; margin: 6px 0 0; padding: 0; } .kal-af-steht li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 4px 0; } .kal-af-steht form, .kal-af-steht button { margin: 0; }
+.kal-hinweis > div > .kal-knoepfe { justify-content: flex-start; flex-wrap: wrap; margin-top: 8px; } .kal-af-rueck > div > .kal-knoepfe { margin-top: 0; }
+
+.kal-af { max-width: 860px; } .kal-af h2 { margin: 0 0 12px; } .kal-af h3 { margin: 0 0 6px; font-size: 14px; }
+.kal-af .vg-chips { flex-wrap: wrap; } .kal-af .vg-chip { text-decoration: none; } .kal-af .vg-chip small { font-weight: 400; }
+.kal-af-zeile { margin: 0 0 16px; } .kal-af-wann { margin: 8px 0 0; } .kal-af-wann a { margin-left: 8px; font-size: 14px; }
+.kal-af-eigen { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; margin: 10px 0 0; } .kal-af-eigen > small { flex-basis: 100%; } .kal-af-eigen button { margin: 0; }
+.kal-af-punkt { display: flex; gap: 8px; } .kal-af-punkt label { margin: 0; font-size: 14px; } .kal-af-punkt input { display: block; margin: 4px 0 0; } .kal-af-punkt input[type=date] { width: 160px; } .kal-af-punkt input:not([type=date]) { width: 110px; }
+.kal-af-fehler { padding: 10px 14px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; }
+.kal-af-zahl { margin: 0 0 12px; padding: 12px 16px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; } .kal-af-zahl p { margin: 0 0 4px; } .kal-af-zahl p:last-child { margin: 0; } .kal-af-gross strong { font-size: 20px; }
+.kal-af .vg-chips + .kal-af-zahl { margin-top: 12px; }
+.kal-af-da { color: #6b4d00; font-weight: 600; }
+.kal-af-termine { margin: 0 0 12px; } .kal-af-termine > summary, .kal-af-wahl > summary { cursor: pointer; color: #315f53; font-weight: 650; font-size: 14px; } .kal-af-termine p { margin: 6px 0; font-size: 14px; }
+.kal-af-termine ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid #dce5e2; } .kal-af-termine li { display: flex; align-items: center; gap: 12px; padding: 6px 2px; border-bottom: 1px solid #dce5e2; }
+.kal-af-termine li label { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; margin: 0; font-weight: 400; } .kal-af-termine li .kal-uhr { flex: none; font-size: 15px; } .kal-af-weg { flex: none; max-width: 45%; font-size: 13px; text-align: right; }
+.kal-af-text { margin: 0 0 12px; } .kal-af-text blockquote { display: none; } .kal-af-wahl { margin-top: 8px; } .kal-af-wahl > div { padding: 8px 0 0; } .kal-af-wahl label.check { margin: 0 0 8px; font-weight: 400; } .kal-af-wahl label small { display: block; }
+.kal-af-text:has(input[value=link]:checked) [data-weiter=link], .kal-af-text:has(input[value=anruf]:checked) [data-weiter=anruf], .kal-af-text:has(input[value=vertretung]:checked) [data-weiter=vertretung], .kal-af-text:has(input[value=wir]:checked) [data-weiter=wir] { display: block; }
+.kal-af-text blockquote[hidden] { display: none !important; } .kal-af-praxis { margin: 0 0 10px 28px; font-size: 14px; } .kal-af-text:not(:has(input[value=vertretung]:checked)) .kal-af-praxis { display: none; }
+.kal-af-termine .kal-af-sperren { margin: 12px 0; } .kal-af-form:has(input[name=sperren]:not(:checked)) .kal-af-gesperrt { display: none; } .kal-af .kal-knoepfe { justify-content: flex-start; gap: 16px; } .kal-af .kal-knoepfe button, .kal-af .kal-knoepfe .button { margin: 0; } .kal-af-form > p:last-child { margin: 12px 0 0; font-size: 14px; }
+.kal-af-form .check { display: flex; align-items: flex-start; gap: 8px; }
+
+.kal-af-wer { list-style: none; margin: 0 0 14px; padding: 6px 16px; } .kal-af-wer li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 0; } .kal-af-wer li + li { border-top: 1px solid #dce5e2; } .kal-af-wer li > svg { width: 18px; height: 18px; color: #4f635e; } .kal-af-wer li > span:nth-of-type(1) { flex: 1 1 260px; font-weight: 600; } .kal-af-wer .button { margin: 0; } .kal-af-wer li.kal-af-offen > svg { color: #6b4d00; } .kal-af-wer li.kal-af-offen > span:nth-of-type(1) { font-weight: 400; }
+.kal-tl .zeitkopf { flex-wrap: wrap; justify-content: flex-start; } .kal-tl .zeitkopf > .ib { margin: 0; } .kal-tl-suche { margin: 0; } .kal-tl-suche input { margin: 0; width: 270px; }
+.kal-tl .vg-chip[hidden] { display: none; } .kal-tl > .vg-chips { flex-wrap: wrap; margin: 0 0 10px; } .kal-tl .vg-chip { gap: 4px; text-decoration: none; } .kal-tl .vg-chip .n { font-weight: 700; }
+.kal-tl-regel { margin: 0 0 10px; font-size: 14px; }
+.kal-tl-liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid #dce5e2; } .kal-tl-z { border-bottom: 1px solid #dce5e2; border-left: 4px solid #c2570c; padding: 10px 4px 10px 12px; }
+.kal-tl-z.vorbei { border-left-color: #cad8d2; } .kal-tl-z.fertig { border-left-color: #2e9a6b; } .kal-tl-z.ich { background: #f3faf7; border-left-color: #12695d; } .kal-tl-z.fremd { background: #f1f5f4; }
+.kal-tl-kopf { display: grid; grid-template-columns: 124px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; } .kal-tl-kopf .kal-uhr { font-size: 16px; } .kal-tl-stand { color: #6b4d00; } .kal-tl-z.fertig .kal-tl-stand { color: #1f6f5c; } .kal-tl-z.fremd .kal-tl-stand { color: #1f4f82; font-weight: 600; }
+.kal-tl-ruf { display: flex; align-items: center; justify-content: flex-end; gap: 8px; } .kal-tl-ruf form, .kal-tl-ruf button { margin: 0; } .kal-tl-ruf .kal-nr { white-space: nowrap; font-weight: 600; } .kal-tl-z.ich .kal-tl-ruf .kal-nr { font-size: 20px; }
+/* Meldung nach „Anrufen“ (kein Telefon gewählt, jemand anders ruft an): unter dem Knopf, der Name behält seinen Platz */
+.kal-tl-kopf:has([data-ph-meldung]) { grid-template-columns: 124px minmax(0, 1fr) minmax(0, 380px); } .kal-tl-ruf form:has([data-ph-meldung]) { display: block; flex: 1 1 0; min-width: 0; text-align: right; } .kal-tl-ruf [data-ph-meldung] { margin: 6px 0 0; font-size: 14px; text-align: left; }
+.kal-tl-ohne { max-width: 130px; color: #6b4d00; font-size: 13px; text-align: right; }
+.kal-tl-mehr { margin: 10px 0 4px 136px; } .kal-tl-mehr[hidden] { display: none; } .kal-tl-mehr > p { margin: 0 0 8px; } .kal-tl-sagen { font-size: 16px; } .kal-tl-achtung { display: flex; align-items: center; gap: 6px; color: #6b4d00; font-weight: 600; } .kal-tl-achtung svg { flex: none; width: 18px; height: 18px; } .kal-tl-nr .kal-nr { font-weight: 600; }
+.kal-tl-form { margin: 0; } .kal-tl-form button { margin: 0; } .kal-tl-neu { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; } .kal-tl-neu button small { font-weight: 400; }
+.kal-tl-notiz { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; } .kal-tl .kal-tl-notiz input[name] { flex: 1; margin: 0; } .kal-tl-form > small { display: block; margin: 4px 0 10px; font-size: 13px; }
+.kal-tl-form .kal-knoepfe { justify-content: flex-start; flex-wrap: wrap; gap: 8px; } .kal-tl-form .plus-menue-liste { right: auto; left: 0; } .kal-tl-form .plus-menue-liste button.link { display: block; width: 100%; padding: 8px 10px; border-radius: 8px; color: #1d2b27; font-size: 14px; font-weight: 600; text-align: left; text-decoration: none; } .kal-tl-form .plus-menue-liste button.link:hover { background: #eef4f1; }
+.kal-tl-ab { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; } .kal-tl-ab label { margin: 0; white-space: nowrap; font-size: 14px; display: flex; align-items: center; gap: 8px; } .kal-tl .kal-tl-ab input[type=date] { margin: 0; width: 160px; } .kal-tl-ab button { margin: 0; }
+html.kal-ohne-namen .kal-tl-mehr, html.kal-ohne-namen .kal-tl-z .kal-wer small:not(.kal-tl-stand) { display: none; } html.kal-ohne-namen .kal-tl-z.ich .kal-tl-mehr:not([hidden]) { display: block; }
+html.kal-ohne-namen .kal-tl-z.ich [data-kal-p] { display: inline !important; } html.kal-ohne-namen .kal-tl-z.ich .kal-statt { display: none !important; }
+@media (max-width: 760px) {
+  .kal-tl-kopf, .kal-tl-kopf:has([data-ph-meldung]) { grid-template-columns: minmax(0, 1fr); } .kal-tl-ohne { flex-basis: 100%; max-width: none; text-align: left; } .kal-tl-ruf form:has([data-ph-meldung]) { flex-basis: 100%; text-align: left; } .kal-tl-ruf { justify-content: flex-start; flex-wrap: wrap; } .kal-tl-mehr { margin-left: 0; } .kal-tl-suche { margin: 0; flex: 1 1 100%; } .kal-tl-suche input { width: 100%; }
+  .kal-hinweis:has(> .button) { flex-wrap: wrap; } .kal-hinweis:has(> .button) > div { flex: 1 1 calc(100% - 40px); } .kal-hinweis:has(> .button) > .button { margin-left: 32px; } .kal-af-punkt { flex-wrap: wrap; } .kal-tl-ab { flex-wrap: wrap; } .kal-tl-form .kal-knoepfe button.secondary { flex: 1 1 auto; }
+  .kal-af-termine li { flex-wrap: wrap; gap: 0 8px; } .kal-af-termine li label { flex: 1 1 62%; } .kal-af-weg { max-width: none; margin-left: 28px; text-align: left; } .kal-af-knopf { margin-left: 0; }
+}
+@media (min-width: 761px) { .kal-hinweis.kal-af-rueck > svg, .kal-hinweis:has(> .button) > svg, .kal-hinweis:has(> .button) > div { align-self: center; } }
+@media print { .kal-tl-ruf, .kal-tl-mehr { display: none; } }

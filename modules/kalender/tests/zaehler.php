@@ -68,7 +68,9 @@ check($n['ergebnis'] === 'ok' && $n['termin'] !== $t && $zahl('verschoben_kurz')
 
 // ---- Nie gezählt: die Praxis, unsichere Patienten, der Akuttermin mit Frist 0 ----
 Speicher::tun('DELETE FROM zaehler');
-$t = $neu('2027-01-13', '08:00'); Termine::verlegen($k, $t, ['tag' => '2027-01-13', 'uhr' => '08:30', 'schon' => 1], 'x'); Termine::allenAbsagen($k, '2027-01-13', array_column(Speicher::zeilen("SELECT id FROM termine WHERE tag = '2027-01-13' AND stand = 'gebucht'"), 'id'), 'x');
+$t = $neu('2027-01-13', '08:00'); Termine::verlegen($k, $t, ['tag' => '2027-01-13', 'uhr' => '08:30', 'schon' => 1], 'x'); $ids = implode(',', array_column(Speicher::zeilen("SELECT id FROM termine WHERE tag = '2027-01-13' AND stand = 'gebucht'"), 'id'));
+$tun(['aktion' => 'ausfall-eintragen', 'marke' => str_repeat('a', 32), 'von' => (string)uhr('2027-01-13', '00:00'), 'bis' => (string)uhr('2027-01-14', '00:00'), 'wer' => '0', 'weiter' => 'anruf', 'gezeigt' => $ids, 'ids' => explode(',', $ids)]);
+check($ids !== '' && Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = '2027-01-13' AND stand = 'gebucht'") === 0, 'Arzt fällt aus: alle abgesagt');
 check($zahl() === 0, 'Praxis verlegt und sagt allen ab');
 $t = $neu('2027-01-12', '10:00', ['nachname' => 'Ohnenummer', 'vorname' => 'Kim', 'geburtsdatum' => '1990-01-01']); Zeit::$jetzt = uhr('2027-01-12', '10:30'); Termine::stand($k, $t, 'nicht_erschienen', 'x'); check($zahl() === 0, 'vom Team ohne Patientennummer');
 Zeit::$jetzt = uhr('2027-01-12', '10:06');

@@ -170,22 +170,14 @@ final class Nachricht {
         return rtrim(mb_substr($text, 0, self::EINE));                                                 // nur bei einem Praxisnamen über 80 Zeichen
     }
 
-    /**
-     * Nach „Allen absagen“: SMS an alle, bei denen es von selbst geht (Kontakt::vonSelbst); frühester Termin zuerst, weil der Ausgang
-     * nur 60 SMS in der Stunde verschickt. @param list<int> $ids @return array{nachrichten:list<int>, ohne:list<int>} ohne = bitte anrufen
-     */
-    public static function sendenAlle(\PraxisherzModul $k, array $ids, string $wer): array {
-        $o = ['nachrichten' => [], 'ohne' => []];
-        foreach ($ids as $id) try { $o['nachrichten'][] = self::senden($k, $id, 'absage', $wer, '', false, true); } catch (\InvalidArgumentException) { $o['ohne'][] = $id; }
-        return $o;
-    }
-
     // ---- Online gebucht: gemeinsamer Takt ---------------------------------------------------------------------------
 
     /** Alle zwei Minuten gehen die Bestätigungen gesammelt hinaus, dazu bis zu einer Minute Streuung. */
     private const TAKT = 120;
     /** So viele SMS legt der Kalender in 60 Minuten höchstens ab. Die Basis verschickt 60 je Modul und Stunde, der Rest scheitert dort nach einer halben Stunde. */
     private const JE_STUNDE = 50;
+    /** Bestätigungen an Patienten, die selbst gebucht oder neu gewählt haben, dürfen etwas darüber hinaus: Fallen viele Termine aus, folgen auf die Absagen gleich viele Bestätigungen. Für einzelne SMS des Teams bleibt Platz. */
+    private const JE_STUNDE_ONLINE = 55;
     private const ABGELEGT = 'abgelegt';
 
     /**
@@ -197,10 +189,22 @@ final class Nachricht {
         Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer, ab) SELECT id, ?, fassung, 'wartet', ?, 'Homepage', ? FROM termine WHERE id = ?", [$art, $jetzt, (intdiv($jetzt, self::TAKT) + 1) * self::TAKT + random_int(0, 60), $termin]);
     }
 
-    /** Fällige Bestätigungen in den Ausgang legen, jede höchstens einmal: Erst beansprucht, dann abgelegt. Bricht es dazwischen ab, fragt das Team nach (abgleichen). */
+    /** Der Termin gilt doch: Wartete seine Bestätigung beim Absagen noch und ging deshalb nicht hinaus, kommt sie jetzt (in der Schreibsperre). */
+    public static function doch(int $termin): void {
+        $n = Speicher::zeile("SELECT id, stand, job, takt, art FROM nachrichten WHERE termin = ? AND art <> 'verzug' AND takt <> 'absage' ORDER BY id DESC LIMIT 1", [$termin]);
+        if ($n && $n['stand'] === 'zurueck' && $n['job'] === '' && $n['takt'] === 'online' && $n['art'] !== 'absage')
+            Speicher::tun("UPDATE nachrichten SET stand = 'wartet', ab = MAX(ab, CAST(? AS INTEGER)), zeit = ?, fassung = (SELECT fassung FROM termine WHERE id = nachrichten.termin) WHERE id = ?", [Zeit::jetzt(), Zeit::jetzt(), $n['id']]);
+    }
+
+    /**
+     * Fällige Bestätigungen in den Ausgang legen, jede höchstens einmal: Erst beansprucht, dann abgelegt. Bricht es dazwischen ab, fragt das Team nach (abgleichen). Ist die Stunde voll,
+     * warten sie, für alle gleich; wessen Termin in den nächsten 24 Stunden liegt, kommt zuerst.
+     */
     public static function online(\PraxisherzModul $k): void {
-        foreach (Speicher::zeilen("SELECT id, termin, art FROM nachrichten WHERE stand = 'wartet' AND job = '' AND takt = 'online' AND ab > 0 AND ab <= CAST(? AS INTEGER) ORDER BY ab, id LIMIT 30", [Zeit::jetzt()]) as $n) {
-            if (!Speicher::tun("UPDATE nachrichten SET job = ? WHERE id = ? AND job = '' AND stand = 'wartet'", [self::ABGELEGT, $n['id']])) continue;
+        foreach (Speicher::zeilen("SELECT n.id, n.termin, n.art FROM nachrichten n JOIN termine t ON t.id = n.termin WHERE n.stand = 'wartet' AND n.job = '' AND n.takt = 'online' AND n.ab > 0 AND n.ab <= CAST(? AS INTEGER) ORDER BY t.beginn > CAST(? AS INTEGER), n.ab, n.id LIMIT 30", [Zeit::jetzt(), Zeit::jetzt() + 86400]) as $n) {
+            $mein = Speicher::schreiben(static fn(): ?int => self::platz(self::JE_STUNDE_ONLINE) < 1 ? null : Speicher::tun("UPDATE nachrichten SET job = ?, zeit = ? WHERE id = ? AND job = '' AND stand = 'wartet'", [self::ABGELEGT, Zeit::jetzt(), $n['id']]));
+            if ($mein === null) return;
+            if (!$mein) continue;
             $t = Termine::eins($k, (int)$n['termin']);
             try {
                 if (!$t || $t['ende'] <= Zeit::jetzt()) throw new \RuntimeException('Der Termin war schon vorbei.');
@@ -255,9 +259,9 @@ final class Nachricht {
     }
 
     /** So viele SMS dürfen jetzt noch in den Ausgang, alle Arten zusammen. Wer viele auf einmal verschickt, fragt vorher. Abgelegtes zählt auch, wenn es dort scheiterte. */
-    public static function platz(): int {
+    public static function platz(int $grenze = self::JE_STUNDE): int {
         $ab = [Zeit::jetzt() - 3600];
-        return max(0, self::JE_STUNDE - Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE weg = 'sms' AND job <> '' AND stand <> 'zurueck' AND zeit > CAST(? AS INTEGER)", $ab)
+        return max(0, $grenze - Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE weg = 'sms' AND job <> '' AND stand <> 'zurueck' AND zeit > CAST(? AS INTEGER)", $ab)
             - Speicher::zahl("SELECT COUNT(*) FROM erinnerungen WHERE weg = 'sms' AND job <> '' AND stand <> 'zurueck' AND zeit > CAST(? AS INTEGER)", $ab)
             - Speicher::zahl("SELECT COUNT(*) FROM terminlinks WHERE job <> '' AND geaendert > CAST(? AS INTEGER)", $ab));
     }

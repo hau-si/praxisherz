@@ -12,7 +12,7 @@ if (($argv[1] ?? '') === 'oeffnen') {            // Unterprozess: im selben Auge
 }
 require __DIR__ . '/bote.php';
 use Praxisherz\Core\Verzeichnis;
-use PraxisherzKalender\{Abgeben, Belegt, Besetzung, Erinnerung, Frei, Klaeren, Obergrenze, Oeffnung, Online, Pflege, Ressourcen, Speicher, T2medSperre, Tagessperre, Terminarten, Termine, Verschieben, Zaehler, Zeit, Zeitplaene, Zeitsperre};
+use PraxisherzKalender\{Ausfall, Abgeben, Belegt, Besetzung, Erinnerung, Frei, Klaeren, Obergrenze, Oeffnung, Online, Pflege, Ressourcen, Speicher, T2medSperre, Tagessperre, Terminarten, Termine, Verschieben, Zaehler, Zeit, Zeitplaene, Zeitsperre};
 
 const NEU = ['plugin' => '0.18.0'];
 const ONLINE = ['online' => '1', 'vorlauf_tage' => '3', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'];
@@ -66,11 +66,18 @@ $tauscht = static function (string $code, int $von, string $uhr, string $tag, bo
 };
 /** Nächste volle zehn Minuten: neue Zeiten gehen hinaus */
 $spaeter = static function (int $sekunden = 660): void { global $k; Zeit::$jetzt += $sekunden; bote(NEU); Online::schritt($k); bote(NEU); };
+/** Die ganze Praxis fällt an diesem Tag aus; genau das, was die Vorschau zeigt. @return array{0:int, 1:list<int>} Nummer des Ausfalls, abgesagte Termine */
+$faelltAus = static function (PraxisherzModul $k, string $tag): array {
+    $v = Ausfall::vorschau($k, ['wann' => 'eigen', 'von_tag' => $tag, 'bis_tag' => $tag, 'wer' => '0']);
+    check($v['fehler'] === '' && $v['schon'] === null, 'Vorschau: ' . $v['fehler']);
+    $ids = array_column($v['termine'], 'id');
+    return [Ausfall::eintragen($k, bin2hex(random_bytes(16)), 0, $v['von'], $v['bis'], true, 'link', '', $ids, $ids, 'x')['id'], $ids];
+};
 
 $teile = [];
 
 // ==== Personen =============================================================================================================
-$teile['Person: online gebucht, abgesagt, zurückgeholt'] = static function () use ($praxis, $bei, $termin, $zeile, $personal): void {
+$teile['Person: online gebucht, abgesagt, zurückgeholt'] = static function () use ($praxis, $bei, $termin, $zeile, $personal, $faelltAus): void {
     global $k;
     // Dr. Beispiel fehlt: Die Zeiten auf der Homepage sind bei Dr. Muster
     $k = $praxis(static function (PraxisherzModul $k) use ($personal): void { Ressourcen::speichern(1, ['name' => 'Dr. Beispiel', 'spuren' => '1', 'login' => 'beispiel'], ['beispiel', 'muster']); $personal(['beispiel' => ['2027-01-12' => 'ganz']]); }, true);
@@ -81,8 +88,8 @@ $teile['Person: online gebucht, abgesagt, zurückgeholt'] = static function () u
     check($bei($id) === 'Dr. Muster', 'zurückgeholt bei ' . $bei($id));
     $n = Termine::verlegen($k, $id, ['tag' => DO_TAG, 'uhr' => '10:00', 'bei' => '1'], 'Carla')['id'];
     check($bei($n) === 'Dr. Beispiel' && Termine::verlegenZurueck($k, $n, 'Carla') === $id && $bei($id) === 'Dr. Muster', 'Verlegen zurück: bei ' . $bei($id));
-    check(Termine::allenAbsagen($k, '2027-01-12', [$id], 'Carla') === [$id], 'allen abgesagt');
-    Termine::zurueckholen($k, $id, 'Carla', false, false); check($bei($id) === 'Dr. Muster', '„Allen absagen“ zurück: bei ' . $bei($id));
+    [$aus, $ids] = $faelltAus($k, '2027-01-12'); check($ids === [$id] && Termine::eins($k, $id)['stand'] === 'abgesagt', 'Arzt fällt aus: allen abgesagt');
+    Ausfall::rueckgaengig($k, $aus, 'Carla'); check($bei($id) === 'Dr. Muster', '„Arzt fällt aus“ zurückgenommen: bei ' . $bei($id));
 };
 $teile['Person: beim Verschieben bleibt sie, wenn sie da frei ist'] = static function () use ($praxis, $bei, $termin, $code, $tauscht, $vergibt, $personal, $spaeter, $zeile, $verlauf): void {
     global $k;
@@ -287,7 +294,7 @@ $stimmt = static function (string $nach): void {
     check(!Speicher::zahl("SELECT COUNT(*) FROM online_eingang e WHERE art = 'buchung' AND ergebnis = 'ok' AND termin NOT IN (SELECT id FROM termine)") && Speicher::zeilen('PRAGMA foreign_key_check') === [], "$nach: Verweise");
     foreach (Speicher::zeilen('SELECT link_hash, COUNT(*) AS n FROM termine WHERE link_hash IS NOT NULL GROUP BY link_hash') as $z) check((int)$z['n'] === 1, "$nach: Link doppelt");
 };
-$teile['Durcheinander: Bestand stimmt nach jedem Schritt'] = static function () use ($praxis, $stimmt, $personal, $code, $tauscht, $vergibt, $spaeter, &$argv): void {
+$teile['Durcheinander: Bestand stimmt nach jedem Schritt'] = static function () use ($praxis, $stimmt, $personal, $code, $tauscht, $vergibt, $spaeter, $faelltAus, &$argv): void {
     global $k, $wp;
     foreach (range((int)($argv[2] ?? 1), (int)($argv[2] ?? 1) + (int)($argv[3] ?? 2) - 1) as $lauf) {
         mt_srand($lauf);
@@ -321,7 +328,7 @@ $teile['Durcheinander: Bestand stimmt nach jedem Schritt'] = static function () 
                 elseif ($was === 13 && $z(0, 2) === 0) Zeitsperre::setzen(['tag' => $tag, 'von' => '10:' . $z(0, 4) . '0', 'bis' => '10:55', 'wie' => 'einmal', 'fuer' => (string)$z(0, 2)], 'x', $paket);
                 elseif ($was === 13 && $z(0, 1) === 0) { if ($z(0, 1)) Zeitplaene::speichern($k, 'akut', 'tag', ['ab' => $tag, 'zeiten' => $eins(['9-11', '10:30-11:30', '10-10:30'])], 'x'); else Zeitplaene::tagWieImmer($k, $tag); T2medSperre::bestaetigen('', 'Dr. Beispiel', Oeffnung::paket($k)); }
                 elseif ($was === 13) Tagessperre::setzen($tag, (bool)$z(0, 1) && !Tagessperre::gilt($tag), 'x');
-                elseif ($was === 14 && $offen && $z(0, 3) === 0) { $ids = Termine::offeneAm($tag); Termine::allenAbsagen($k, $tag, $ids, 'x'); $stimmt("$nach, allen abgesagt"); foreach ($ids as $id) Termine::zurueckholen($k, $id, 'x', false, false); }
+                elseif ($was === 14 && $offen && $z(0, 3) === 0) { [$aus] = $faelltAus($k, $tag); $stimmt("$nach, allen abgesagt"); Ausfall::rueckgaengig($k, $aus, 'x'); }
             } catch (Belegt | InvalidArgumentException) { }
             $stimmt($nach);
             if ($i % 4 === 0) { $spaeter($z(0, 1) ? 660 : 60); $stimmt("$nach, danach"); }

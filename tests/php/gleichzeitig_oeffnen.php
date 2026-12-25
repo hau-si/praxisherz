@@ -87,7 +87,7 @@ $arten = [
     'kontaktliste' => ['kontaktliste.sqlite', 0, 'DROP TABLE punkte'],
     'dokumente' => ['dokumente.db', 24, 'DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
         . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet'],
-    'kalender' => ['kalender.db', 7, 'DROP INDEX termine_verbund; DROP TABLE terminlinks; ALTER TABLE terminarten DROP COLUMN anruf; ALTER TABLE terminarten DROP COLUMN online_weg; ALTER TABLE terminarten DROP COLUMN online_name; ALTER TABLE terminarten DROP COLUMN frage; ALTER TABLE terminarten DROP COLUMN frage_richtig; ALTER TABLE terminarten DROP COLUMN frage_hinweis; ALTER TABLE termine DROP COLUMN versuche; ALTER TABLE termine DROP COLUMN versuch_zeit; ALTER TABLE verbund DROP COLUMN art; ALTER TABLE verbund DROP COLUMN sms; ALTER TABLE verbund DROP COLUMN absage; ALTER TABLE rueck DROP COLUMN link; ALTER TABLE nachrichten DROP COLUMN weg; ALTER TABLE nachrichten DROP COLUMN takt; ALTER TABLE nachrichten DROP COLUMN link'],
+    'kalender' => ['kalender.db', 8, 'DROP TABLE ausfall_termine; DROP TABLE telefonliste; DROP TABLE ausfaelle'],
     'fragebogen' => ['fragebogen.db', 19, 'ALTER TABLE einladungen DROP COLUMN pvs_offen'],
     'homepage' => ['homepage.db', 4, ''],
     'kasse' => ['payments.sqlite', 38, 'ALTER TABLE vertraege DROP COLUMN bis'],

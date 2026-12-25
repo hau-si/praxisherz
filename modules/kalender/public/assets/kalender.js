@@ -521,7 +521,7 @@
     if (document.hidden) return;
     if (eins('main .patient-karte .pk-feld:not([hidden])')) return;      // im Patientenkopf ist etwas offen, z. B. eine SMS
     var a = document.activeElement;
-    if ((a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || eins('.kal-holt, main details.plus-menue[open], main .kal-allen[open], main .kal-sperre details[open], main .kal-verzug-wahl[open], .loeschen-frage, .kal-dazu input:checked, form.rueck, .kal-zsperre, .kal-warum[open], .ph-hand:not([hidden])')) return;
+    if ((a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || eins('.kal-holt, main details.plus-menue[open], main .kal-sperre details[open], main .kal-verzug-wahl[open], .loeschen-frage, .kal-dazu input:checked, form.rueck, .kal-zsperre, .kal-warum[open], .ph-hand:not([hidden])')) return;
     fetch(stand.getAttribute('data-kal-stand'), { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || !d.stand || d.stand === stand.getAttribute('data-kal-jetzt')) return;
       var u = new URL(location.href);

@@ -1,0 +1,34 @@
+# Praxisherz, Modul kalender: Absagen der Praxis (Arzt fällt aus) in den Nachrichten-Ausgang legen und nachsehen, ob sie hinausgingen; nur, solange welche warten.
+[Unit]
+Description=Praxisherz Modul kalender (Absagen verschicken)
+ConditionPathExists=/var/lib/praxisherz/kalender/absagen.an
+
+[Service]
+Type=oneshot
+# Läuft jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
+User=ph-kalender
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/kalender
+ExecStart=/usr/bin/php /opt/praxisherz/kalender/current/lib/haken.php absagen
+TimeoutStartSec=55
+UMask=0077
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/kalender -/var/spool/praxisherz/nachrichten/kalender -/var/spool/praxisherz/patienten -/var/spool/praxisherz/austausch/kalender_telefon
