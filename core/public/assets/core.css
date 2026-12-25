@@ -2161,6 +2161,7 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .rc-mehr { display: block; font-size: 13px; }
 .rc-schritte { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
 .rc-ruf { display: flex; flex-direction: column; align-items: flex-end; } .rc-ruf button { margin: 0; } .rc-ruf p { max-width: 320px; margin: 6px 0 0; }
+[data-rc-nur][hidden] { display: none; }
 .rc-dieser { margin: 0 0 12px; } form[data-rc-suche] button[hidden] { display: none; }
 .card:has(.rc-spaeter[open]) { overflow: visible; }
 .rc-spaeter { position: relative; } .rc-spaeter > summary { list-style: none; cursor: pointer; } .rc-spaeter > summary::-webkit-details-marker { display: none; }

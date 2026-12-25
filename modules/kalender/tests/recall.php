@@ -27,7 +27,7 @@ OnlineArten::speichern($k, $vor, ['online' => 'link', 'vorlauf_tage' => '28', 'v
 $schritt = static function (int $s = 0) use (&$k): void { Zeit::$jetzt += $s; Online::schritt($k); bote(); Online::schritt($k); };
 $schritt(); $schritt(); $schritt();
 $da = static function () use ($dir): array { $o = []; foreach (glob("$dir/arbeitsplatz/recall-*.json") ?: [] as $f) if (!str_contains($f, 'recall-link-')) { $o[] = (array)json_decode((string)file_get_contents($f), true); check(basename($f) === 'recall-' . end($o)['kennung'] . '.json', 'Dateiname'); unlink($f); } return $o; };
-$bitte = static function (string $art, string $nummer = '12', string $geburt = '1980-01-01', string $kennung = '') use ($dir): string { $kennung = $kennung ?: bin2hex(random_bytes(16)); file_put_contents("$dir/arbeitsplatz/recall-link-$kennung.json", json_encode(['format' => 1, 'kennung' => $kennung, 'art' => $art, 'nummer' => $nummer, 'geburt' => $geburt, 'zeit' => 1])); return $kennung; };
+$bitte = static function (string $art, string $nummer = '12', string $geburt = '1980-01-01', string $kennung = '') use ($dir): string { $kennung = $kennung ?: bin2hex(random_bytes(16)); file_put_contents("$dir/arbeitsplatz/recall-link-$kennung.json", json_encode(['format' => 1, 'kennung' => $kennung, 'art' => $art, 'nummer' => $nummer, 'geburt' => $geburt, 'zeit' => Zeit::$jetzt])); return $kennung; };
 $ohneSms = static fn() => check(glob("$dir/ausgang/*.json") === [], 'keine SMS von hier');
 $tun = static function (array $in) use (&$k): array { $e = Aktionen::tun($k, $in, 'carla', 'Carla Muster'); RecallTermin::melden($k); return $e; };
 const EVA = ['nummer' => '12', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburtsdatum' => '1980-01-01'];
@@ -51,6 +51,7 @@ foreach (['falsches Geburtsdatum' => [$vor, '12', '1981-01-01'], 'unbekannt' => 
     check(count($m) === 1 && $m[0]['link'] === $b2 && $m[0]['adresse'] === '', "$was: geht nicht: " . json_encode($m));
 }
 file_put_contents("$dir/arbeitsplatz/recall-link-" . str_repeat('a', 32) . '.json', 'x'); $schritt(); check($da() === [] && glob("$dir/arbeitsplatz/recall-link-*") === [], 'Unlesbares verworfen');
+$bitte($vor); $schritt(1000); check($da() === [] && glob("$dir/arbeitsplatz/recall-link-*") === [], 'zu alte Bitte: Die Nachricht ist schon unterwegs, kein Link mehr');
 
 // ---- Selbst gewählt, dann abgesagt ----
 $z = array_values(array_filter(array_column(soll()['arten'], 'angebot')[0] ?? []))[0]; $n = bin2hex(random_bytes(16));

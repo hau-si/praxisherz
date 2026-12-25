@@ -77,6 +77,21 @@ check(Verzeichnis::eintrag($eva)['einw_erinnerung'] === 'nein', 'abmelden mit de
 $pdo->exec("UPDATE posten SET stand = 'gesendet', weg = 'mail', nach = '2027-01-01', versuch = 1"); $r->vormerken($eva, 1, $heute, 'Carla');
 $lauf($w2 + 120); check($eins('SELECT group_concat(stand) FROM (SELECT stand FROM posten ORDER BY id)') === 'gesendet,offen', 'neuer Eintrag geht vor');
 
+// Dritte nie von selbst; Termin vergeben und abgesagt: steht wieder dort, wo es vorher stand
+$pdo->exec("DELETE FROM posten"); $r->vormerken($eva, 1, $heute, 'Carla'); $r->anlassSpeichern(1, ['auto_da' => '1', 'auto' => '1'] + $r->anlaesse()[1], true);
+foreach ([[2, '', 0, 'faellig'], [2, Recall::OHNE_ANTWORT, 0, 'anrufen'], [1, '', 1, 'faellig']] as [$v, $f, $soll, $grp]) {
+    $pdo->prepare("UPDATE posten SET stand = 'offen', gesendet = 1, versuch = ?, fehler = ?, nach = ''")->execute([$v, $f]); $id = (int)$eins('SELECT MIN(id) FROM posten'); $w2 = $werktag($w2 + 86400);
+    $r->schritt($id, 'erledigt', 'Kalender'); $r->schritt($id, 'offen', 'Kalender'); check($r->zahlen()[1][$grp] === 1, "Absage: wieder unter $grp");
+    check($lauf($w2)['auf der Tagesliste'] === $soll, "von selbst nach $v Nachrichten: $soll"); $r->heuteNicht($w2);
+}
+// Älterer Eintrag wieder offen, ein jüngerer wartet auf die zweite Erinnerung: Der Dienst bleibt nicht daran hängen
+$pdo->exec("INSERT INTO posten (rid, anlass, faellig, erstellt, stand, gesendet, nach, versuch) SELECT rid, anlass, faellig, 1, 'gesendet', 1, '2027-01-01', 1 FROM posten"); $lauf($w2 + 60);
+check($eins('SELECT group_concat(stand || nach) FROM (SELECT stand, nach FROM posten ORDER BY id)') === 'offen,gesendet', 'nur ein offener Eintrag je Anlass');
+// Bedenkzeit über das Ende der Versandzeit hinaus: Die Liste nennt den nächsten Praxistag
+$w2 = $werktag($w2 + 86400); $r->schritt((int)$eins('SELECT MIN(id) FROM posten'), 'nochmal', 'Carla'); $lauf($w2 + 10 * 3600); $x = $r->heuteVonSelbst($w2 + 10 * 3600);
+check(count($x) === 1 && (int)$x[0]['frei'] === $werktag($w2 + 86400), 'nächster Praxistag, 8 Uhr: ' . date('d.m. H:i', (int)($x[0]['frei'] ?? 0)));
+$r->heuteNicht($w2); $r->anlassSpeichern(1, ['auto_da' => '1', 'auto' => ''] + $r->anlaesse()[1], true);
+
 // ---- E-Mail kam zurück: der Adresse nicht mehr trauen, SMS vorschlagen ------------------------------------------------------
 $pdo->exec('DELETE FROM posten'); $r->vormerken($eva, 1, $heute, 'Carla'); $r->schicken(1, 'Carla'); $s = $werktag($w2 + 70 * 86400); $lauf($s);
 $j = $jobs()[0]; check(preg_match('/^[0-9a-f]{16}$/D', (string)($j['marke'] ?? '')) === 1 && !str_contains((string)json_encode($j['marke']), substr((string)$eins('SELECT kennung FROM posten'), 0, 8)), 'Marke an der E-Mail'); $raus($s);
@@ -111,6 +126,13 @@ foreach (['stumm', 'nein', 'ohne'] as $was) {
     if ($was === 'nein') { $sagt(['was' => 'link', 'link' => $link()[0]['kennung'], 'stand' => 'nein']); $lauf($s + 60); } elseif ($was === 'stumm') $lauf($s + 1000);
     check($erst === ($was === 'ohne' ? 1 : 0) && count($jobs()) === 1 && !str_contains($jobs()[0]['text'], 'Online buchen'), "$was: ohne Link"); $raus($s); $lauf($s + 1060);
 }
+// Lange Warteliste: Links nur für die Nächsten; wählt jemand noch über den Link der ersten Nachricht, zählt es
+$pdo->exec('DELETE FROM posten'); array_map('unlink', glob("$dir/kal/recall-*")); $arten(true); $viele = [];
+for ($i = 0; $i < 8; $i++) { $viele[] = $x = $pat((string)(100 + $i), "Vor$i", '01.02.1960', "v$i@example.org"); Verzeichnis::einwilligungSetzen($x, 'ja', 'muendlich', 'Test', null, 'erinnerung'); $r->vormerken($x, 2, $heute, 'Carla'); }
+$r->schicken(2, 'Carla'); $s = $werktag($s + 86400); $lauf($s); $lauf($s + 60); $lauf($s + 120); $k1 = (string)$eins("SELECT MIN(termin_k) FROM posten WHERE termin_k <> ''"); check((int)$eins("SELECT COUNT(*) FROM posten WHERE termin_k <> ''") === 5, 'fünf im Voraus, nicht alle');
+ $pdo->exec("UPDATE posten SET stand = 'offen' WHERE termin_k <> '$k1'"); $pdo->exec("UPDATE posten SET stand = 'offen', gesendet = 1, versuch = 1 WHERE termin_k = '$k1'");
+$r->schicken(2, 'Carla'); $sagt(['was' => 'termin', 'link' => $k1, 'stand' => 'vergeben']); $lauf($s + 180); check($eins("SELECT stand FROM posten WHERE termin_k = '$k1'") === 'erledigt', 'Link der ersten Nachricht gilt weiter');
+$pdo->exec('DELETE FROM posten'); array_map('unlink', glob("$dir/kal/recall-*")); $r->vormerken($eva, 2, $heute, 'Carla'); $pdo->exec("UPDATE posten SET stand = 'gesendet', gesendet = 1"); $s += 1000; foreach ($viele as $x) Verzeichnis::entfernen($x, 'Test');
 // Am Tresen vergeben: über die Nummer der Erinnerung, Patient muss passen
 $pid = (int)$eins('SELECT id FROM posten'); $sagt(['was' => 'termin', 'posten' => $pid, 'nummer' => '2', 'geburt' => '1950-02-01', 'stand' => 'vergeben']); $lauf($s + 1200); check($eins('SELECT stand FROM posten') === 'gesendet', 'fremder Patient: nichts');
 $sagt(['was' => 'termin', 'posten' => $pid, 'nummer' => '1', 'geburt' => '1970-02-01', 'stand' => 'vergeben']); $lauf($s + 1260); check($eins("SELECT stand || wer FROM posten WHERE id = $pid") === 'erledigtKalender', 'vergeben: erledigt');
@@ -129,6 +151,7 @@ $wirft(fn() => $r->vorschlagVormerken(4, [], $heute, 'x'), 'anhaken');
 $p = $b->get('/verwaltung/recall'); check(str_contains($p->body, 'Aortenscreening: 1') && str_contains($p->body, 'Vorschläge nach Alter'), 'Karte auf der Startseite');
 $p = $b->get('/verwaltung/recall?vorschlag=4'); check($p->status === 200 && str_contains($p->body, 'Beispiel, Ben') && !str_contains($p->body, ' checked'), 'niemand ist vorgewählt');
 check($b->post('/verwaltung/recall', ['aktion' => 'vorschlag', 'anlass' => '4', 'faellig' => $heute, 'rids' => [(string)$ben]])->status === 303 && $namen(4) === [] && (int)$eins('SELECT COUNT(*) FROM posten') === 1, 'angehakt und vorgemerkt');
+$pdo->exec("UPDATE posten SET stand = 'erledigt'"); check($r->vorschlagVormerken(4, [$ben, $ben, $leo], $heute, 'x') === 0 && (int)$eins('SELECT COUNT(*) FROM posten') === 1, 'zweimal gedrückt oder zu jung: nichts doppelt');
 check($b->post('/verwaltung/recall', ['aktion' => 'vorschlag-weg', 'anlass' => '2', 'rids' => [(string)$ina]])->status === 303 && $namen(2) === ['Ben', 'Eva'], 'nicht mehr vorschlagen');
 check($b->post('/verwaltung/recall', ['aktion' => 'vorschlag', 'anlass' => '2', 'faellig' => 'x', 'rids' => [(string)$eva]])->status === 422, 'falsches Datum');
 
@@ -140,5 +163,6 @@ check($b->post('/verwaltung/recall', ['aktion' => 'anlass', 'id' => '2', 'name' 
     && array_intersect_key($r->anlaesse()[2], ['auto' => 1, 'nachfassen' => 1, 'terminart' => 1]) == ['auto' => 1, 'nachfassen' => 6, 'terminart' => 'vorsorge'], 'gespeichert');
 $env->db->store('recall.tagesliste', ''); $pdo->exec('DELETE FROM posten'); $r->vormerken($eva, 2, $heute, 'Carla'); $r->schicken(2, 'Von selbst', 0, time() + 3600);
 $p = $b->get('/verwaltung/recall')->body; check(str_contains($p, '1 Erinnerung geht ab ') && str_contains($p, 'Heute nicht') && str_contains($p, 'title="Nicht schicken"'), 'Tagesliste oben auf der Seite');
+$p = $b->post('/verwaltung/recall', ['aktion' => 'anlass', 'id' => '2', 'name' => '', 'art' => 'abstand', 'abstand' => '36', 'auto_da' => '1'])->body; check(str_contains($p, 'name="auto"') && !preg_match('/name="auto"[^>]* checked/', $p), 'weggenommener Haken bleibt nach einem Fehler weg');
 check($b->post('/verwaltung/recall', ['aktion' => 'heute-nicht'])->status === 303 && $r->wartend() === 0, 'heute nicht');
 echo "recall_ablauf ok\n";

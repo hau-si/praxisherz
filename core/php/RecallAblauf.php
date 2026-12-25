@@ -32,8 +32,15 @@ trait RecallAblauf {
         if (!$this->imFenster($jetzt, $e) || $this->angehalten() !== '' || self::briefkasten($jetzt)['url'] === '') return 0;
         $this->db->store('recall.tagesliste', $heute);
         $n = 0;
-        foreach ($an as $id => $a) $n += $this->schicken((int)$id, self::SELBST, 0, $jetzt + 3600 * $e['stunden']);
+        $frei = $this->frei($jetzt + 3600 * $e['stunden'], $e);
+        foreach ($an as $id => $a) $n += $this->schicken((int)$id, self::SELBST, 0, $frei);
         return $n;
+    }
+
+    /** Endet die Bedenkzeit erst nach der Versandzeit, geht es am nächsten Praxistag zu Beginn weiter: So steht auf der Seite die richtige Uhrzeit. */
+    private function frei(int $t, array $e): int {
+        for ($i = 0, $z = $t; $i < 120 && !$this->imFenster($z, $e); $i++) $z = (int)strtotime(date('Y-m-d', $z) . ((int)date('G', $z) < $e['von'] ? '' : ' +1 day') . sprintf(' %02d:00', $e['von']));
+        return $i < 120 ? $z : $t;
     }
 
     /** Was heute von selbst hinausgeht und noch angehalten werden kann. @return list<array> wie liste() */
@@ -48,14 +55,14 @@ trait RecallAblauf {
 
     /** Nach Ablauf der Frist: einmal wieder fällig, nach der zweiten Nachricht „Bitte anrufen“. @return int Einträge */
     private function nachfassen(int $jetzt): int {
-        $l = $this->alle("SELECT x.id, x.versuch, a.nachfassen, EXISTS (SELECT 1 FROM posten y WHERE y.rid = x.rid AND y.anlass = x.anlass AND y.zusatz = x.zusatz AND y.id > x.id) AS neuer
+        $l = $this->alle("SELECT x.id, x.versuch, a.nachfassen, EXISTS (SELECT 1 FROM posten y WHERE y.rid = x.rid AND y.anlass = x.anlass AND y.zusatz = x.zusatz AND y.id <> x.id AND (y.id > x.id OR y.stand IN ('offen', 'warte', 'unterwegs'))) AS neuer
             FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.stand = 'gesendet' AND x.nach <> '' AND x.nach <= ?", [date('Y-m-d', $jetzt)]);
         if (!$l) return 0;
         return $this->sperre(function () use ($l): int {
             $n = 0;
             foreach ($l as $x) {
                 if ((int)$x['neuer'] || (int)$x['nachfassen'] === 0) { $this->tun("UPDATE posten SET nach = '' WHERE id = CAST(? AS INTEGER)", [$x['id']]); continue; }
-                $n += $this->tun("UPDATE posten SET stand = 'offen', nach = '', fehler = ? WHERE id = CAST(? AS INTEGER) AND stand = 'gesendet'", [(int)$x['versuch'] >= 2 ? self::OHNE_ANTWORT : '', $x['id']]);
+                $n += $this->tun("UPDATE OR IGNORE posten SET stand = 'offen', nach = '', fehler = ? WHERE id = CAST(? AS INTEGER) AND stand = 'gesendet'", [(int)$x['versuch'] >= 2 ? self::OHNE_ANTWORT : '', $x['id']]);
             }
             return $n;
         });
@@ -79,7 +86,7 @@ trait RecallAblauf {
                     $mail = (string)(Verzeichnis::eintrag((int)$x['rid'])['email'] ?? '');
                     $gleich = $mail !== '' && self::adressWert($mail) === $x['an'];                // inzwischen steht dort eine andere: einfach noch einmal
                     if ($gleich) $this->tun('INSERT OR REPLACE INTO unzustellbar (rid, adresse, zeit) VALUES (?, ?, ?)', [$x['rid'], $mail, $jetzt]);
-                    $this->tun("UPDATE posten SET stand = 'offen', nach = '', versuch = MAX(0, versuch - 1), fehler = ? WHERE marke = ? AND stand = 'gesendet'
+                    $this->tun("UPDATE OR IGNORE posten SET stand = 'offen', nach = '', versuch = MAX(0, versuch - 1), fehler = ? WHERE marke = ? AND stand = 'gesendet'
                         AND NOT EXISTS (SELECT 1 FROM posten y WHERE y.rid = posten.rid AND y.anlass = posten.anlass AND y.zusatz = posten.zusatz AND y.id > posten.id)", [$gleich ? self::MAIL_ZURUECK : '', $marke]);
                 });
                 $n++;
@@ -101,8 +108,9 @@ trait RecallAblauf {
      * Geburtsdatum; nie der Anlass). Geht es nicht, geht die Nachricht ohne ihn hinaus.
      */
     private function linksAnfordern(int $jetzt): void {
-        $l = $this->alle("SELECT x.rid, MIN(x.id) AS erste, a.terminart FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.stand = 'warte' AND x.termin_zeit = 0 AND a.terminart <> ''
-            GROUP BY x.rid HAVING MAX(x.frei) <= CAST(? AS INTEGER) ORDER BY erste LIMIT " . self::LINK_VORAUS, [$jetzt]);
+        // Nur für die, die als Nächste dran sind: Bei einer langen Warteliste wären sonst alle Links lange vor ihrer Nachricht vergeben
+        $l = $this->alle("SELECT x.rid, a.terminart FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.stand = 'warte' AND x.termin_zeit = 0 AND a.terminart <> ''
+            AND x.rid IN (SELECT rid FROM posten WHERE stand = 'warte' GROUP BY rid HAVING MAX(frei) <= CAST(? AS INTEGER) ORDER BY MIN(id) LIMIT " . self::LINK_VORAUS . ') GROUP BY x.rid, a.terminart ORDER BY MIN(x.id)', [$jetzt]);
         if (!$l) return;
         $arten = @is_dir(self::$kalender) && !is_link(self::$kalender) ? self::terminarten(true) : [];
         foreach ($l as $x) {
@@ -110,7 +118,7 @@ trait RecallAblauf {
             $k = bin2hex(random_bytes(16));
             $geht = isset($arten[$x['terminart']]) && $e && $e['nummer'] !== '' && $e['geburt'] !== '' && Bereiche::hinlegen(self::$kalender . '/recall-link-' . $k . '.json',
                 (string)json_encode(['format' => 1, 'kennung' => $k, 'art' => $x['terminart'], 'nummer' => (string)$e['nummer'], 'geburt' => (string)$e['geburt'], 'zeit' => $jetzt]));
-            $this->tun("UPDATE posten SET termin_k = ?, termin_zeit = CAST(? AS INTEGER) WHERE rid = CAST(? AS INTEGER) AND stand = 'warte' AND anlass IN (SELECT id FROM anlaesse WHERE terminart = ?)", [$geht ? $k : '', $geht ? $jetzt : 1, $x['rid'], $x['terminart']]);
+            $this->tun("UPDATE posten SET termin_k = CASE WHEN ? <> '' THEN ? ELSE termin_k END, termin_zeit = CAST(? AS INTEGER) WHERE rid = CAST(? AS INTEGER) AND stand = 'warte' AND anlass IN (SELECT id FROM anlaesse WHERE terminart = ?)", [$geht ? $k : '', $k, $geht ? $jetzt : 1, $x['rid'], $x['terminart']]);
         }
     }
 
@@ -169,7 +177,7 @@ trait RecallAblauf {
         $jahr = (int)substr($heute, 0, 4) - (int)$a['ab_alter'];
         $g = (string)$a['geschlecht'];
         return ["p.art = 'patient' AND p.geburt <> '' AND p.geburt <= ? AND p.einw_erinnerung <> 'nein'" . ($g !== '' ? ' AND p.geschlecht = ?' : '')
-            . ' AND NOT EXISTS (SELECT 1 FROM posten x WHERE x.rid = p.rid AND x.anlass = CAST(? AS INTEGER)) AND NOT EXISTS (SELECT 1 FROM vorschlag_weg w WHERE w.rid = p.rid AND w.anlass = CAST(? AS INTEGER))',
+            . ' AND p.rid NOT IN (SELECT rid FROM posten WHERE anlass = CAST(? AS INTEGER)) AND p.rid NOT IN (SELECT rid FROM vorschlag_weg WHERE anlass = CAST(? AS INTEGER))',
             [sprintf('%04d', $jahr) . substr($heute, 4), ...($g !== '' ? [$g] : []), $a['id'], $a['id']]];
     }
 
@@ -197,12 +205,18 @@ trait RecallAblauf {
         return $o;
     }
 
-    /** Angehakte vormerken. @param list<int> $rids @return int */
+    /** Angehakte vormerken; wer inzwischen schon vorgemerkt ist (Doppelklick, zweiter Platz), bleibt, wie er ist. @param list<int> $rids @return int */
     public function vorschlagVormerken(int $anlass, array $rids, string $faellig, string $wer): int {
         if (!$rids) throw new \InvalidArgumentException('Bitte zuerst Patienten anhaken.');
         $faellig = self::datum($faellig);
-        foreach ($rids as $rid) $this->vormerken((int)$rid, $anlass, Zeiten::lang($faellig), $wer);
-        return count($rids);
+        $a = $this->anlaesse()[$anlass] ?? throw new \InvalidArgumentException('Diesen Anlass gibt es nicht mehr.');
+        if (!$this->verzeichnisDa()) return 0;
+        [$wo, $w] = $this->passt($a, Zeiten::heute());
+        return $this->sperre(function () use ($rids, $anlass, $faellig, $wer, $wo, $w): int {
+            $n = 0;
+            foreach ($rids as $rid) $n += $this->tun("INSERT OR IGNORE INTO posten (rid, anlass, faellig, wer, erstellt) SELECT p.rid, CAST(? AS INTEGER), ?, ?, CAST(? AS INTEGER) FROM v.patienten p WHERE p.rid = CAST(? AS INTEGER) AND $wo", [$anlass, $faellig, $wer, time(), (int)$rid, ...$w]);
+            return $n;
+        });
     }
 
     /** „Nicht vorschlagen“: für diesen Anlass nicht mehr zeigen, zum Beispiel weil die Untersuchung schon war. @param list<int> $rids */

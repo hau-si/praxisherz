@@ -137,7 +137,7 @@ final class Recall {
                 foreach (['auto' => 0, 'nachfassen' => 0, 'ab_alter' => 0] as $s => $n) $this->pdo->exec("ALTER TABLE anlaesse ADD COLUMN $s INTEGER NOT NULL DEFAULT $n");
                 foreach (['geschlecht', 'terminart'] as $s) $this->pdo->exec("ALTER TABLE anlaesse ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
                 foreach (['versuch', 'frei', 'hand', 'termin_zeit'] as $s) $this->pdo->exec("ALTER TABLE posten ADD COLUMN $s INTEGER NOT NULL DEFAULT 0");
-                foreach (['nach', 'marke', 'an', 'termin_k', 'termin_url'] as $s) $this->pdo->exec("ALTER TABLE posten ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
+                foreach (['nach', 'marke', 'an', 'termin_k', 'termin_url', 'vorher'] as $s) $this->pdo->exec("ALTER TABLE posten ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
                 $this->pdo->exec("CREATE INDEX posten_marke ON posten (marke) WHERE marke <> ''");
                 $this->pdo->exec("CREATE INDEX posten_nach ON posten (nach) WHERE nach <> ''");
                 $this->pdo->exec("CREATE INDEX posten_termin ON posten (termin_k) WHERE termin_k <> ''");
@@ -702,7 +702,7 @@ final class Recall {
                 case 'erledigt':
                     if (!in_array($x['stand'], ['offen', 'gesendet', 'warte'], true)) throw new \InvalidArgumentException('Der Eintrag ist schon erledigt.');
                     $jetzt = time();
-                    $setzen("stand = 'erledigt', erledigt = CAST(? AS INTEGER)", [$jetzt]);          // „fehler“ bleibt: nach dem Zurücknehmen heißt es wieder „bitte anrufen“
+                    $setzen("stand = 'erledigt', vorher = CASE stand WHEN 'gesendet' THEN 'gesendet' ELSE 'offen' END, erledigt = CAST(? AS INTEGER)", [$jetzt]);          // „fehler“ bleibt: nach dem Zurücknehmen heißt es wieder „bitte anrufen“
                     [$a, $naechster, $zusatz] = $this->folge($x, Zeiten::heute());
                     if ($naechster === '') return 'Erledigt.';
                     $this->tun('INSERT OR IGNORE INTO posten (rid, anlass, zusatz, faellig, wer, erstellt) VALUES (?, ?, ?, ?, ?, ?)', [$x['rid'], $x['anlass'], $zusatz, $naechster, $wer, $jetzt]);
@@ -712,10 +712,10 @@ final class Recall {
                     [, $naechster, $zusatz] = $this->folge($x, (new \DateTimeImmutable('@' . (int)$x['erledigt']))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('Y-m-d'));
                     if ($naechster !== '') $this->tun("DELETE FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = ? AND quelle = '' AND faellig = ? AND erstellt = CAST(? AS INTEGER) AND stand = 'offen' AND kennung = '' AND id <> CAST(? AS INTEGER)",
                         [$x['rid'], $x['anlass'], $zusatz, $naechster, $x['erledigt'], $id]);
-                    $neu = (int)$x['gesendet'] > 0 ? 'gesendet' : 'offen';
+                    $neu = $x['vorher'] !== '' ? (string)$x['vorher'] : ((int)$x['gesendet'] > 0 ? 'gesendet' : 'offen');          // schon einmal erinnert und wieder fällig bleibt fällig
                     if ($neu === 'offen' && $this->eins("SELECT 1 FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = ? AND stand IN ('offen', 'warte', 'unterwegs')", [$x['rid'], $x['anlass'], $x['zusatz']]))
                         throw new \InvalidArgumentException('Für diesen Anlass ist schon wieder etwas vorgemerkt.');
-                    $setzen('stand = ?, erledigt = 0', [$neu]);
+                    $setzen("stand = ?, vorher = '', erledigt = 0", [$neu]);
                     return 'Zurückgenommen: nicht erledigt.';
                 case 'angerufen':
                     if (!$offen) throw new \InvalidArgumentException('Der Eintrag ist schon weiter.');
@@ -808,14 +808,15 @@ final class Recall {
     public function schicken(int $anlass, string $wer, int $nur = 0, int $frei = 0): int {
         $ids = array_column($this->liste($nur > 0 ? 0 : $anlass, 'faellig', 100000), null, 'id');
         if ($nur > 0) $ids = array_intersect_key($ids, [$nur => 1]);
-        if ($frei > 0) $ids = array_filter($ids, static fn($x) => (int)$x['hand'] === 0);
+        if ($frei > 0) $ids = array_filter($ids, static fn($x) => (int)$x['hand'] === 0 && (int)$x['versuch'] < 2);          // eine dritte Nachricht nie von selbst
         $this->uebersprungen = 0;
         return $this->sperre(function () use ($ids, $wer, $frei): int {
             $n = 0;
             foreach ($ids as $id => $x) {
                 $p = in_array($x['lage'], ['mail', 'sms'], true) ? Verzeichnis::eintrag((int)$x['rid']) : null;
                 $fremd = $p ? self::fremd($p, $x['lage'] === 'mail' ? (string)$p['email'] : Verzeichnis::handyVon($p)) : '';
-                $ok = $this->tun("UPDATE posten SET stand = ?, fehler = ?, wer = ?, frei = CAST(? AS INTEGER), termin_k = '', termin_zeit = 0, termin_url = '' WHERE id = CAST(? AS INTEGER) AND stand = 'offen'", [$fremd === '' ? 'warte' : 'offen', $fremd, $wer, $fremd === '' ? $frei : 0, $id]);
+                $ok = $this->tun("UPDATE posten SET stand = ?, fehler = ?, wer = ?, frei = CAST(? AS INTEGER), termin_zeit = 0, termin_url = '' WHERE id = CAST(? AS INTEGER) AND stand = 'offen'",          // termin_k bleibt: Wählt er noch über den Link der ersten Nachricht, zählt es
+                     [$fremd === '' ? 'warte' : 'offen', $fremd, $wer, $fremd === '' ? $frei : 0, $id]);
                 if ($fremd === '') $n += $ok; else $this->uebersprungen += $ok;
             }
             return $n;

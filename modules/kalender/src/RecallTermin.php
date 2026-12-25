@@ -11,6 +11,8 @@ namespace PraxisherzKalender;
  */
 final class RecallTermin {
     private const MAX = 600;
+    /** So lange (Sekunden) wartet die Basis auf den Link (Recall::LINK_WARTEN); danach ist die Nachricht schon unterwegs. */
+    private const WARTEN = 900;
     /** Verweis auf die Erinnerung, wie er in Adresse und Formular steht: posten:<Nummer> oder sono:<Kennung der Untersuchung> */
     public const VERWEIS = '/^(?:posten:[1-9]\d{0,9}|sono:[0-9a-f]{16})$/D';
     /** Wofür die Terminart gemerkt wird, zum Beispiel sono-schilddruese */
@@ -45,7 +47,7 @@ final class RecallTermin {
             $d = is_link($f) || (int)@filesize($f) > 2000 ? null : json_decode((string)@file_get_contents($f), true);
             @unlink($f);
             $kennung = is_string($d['kennung'] ?? null) && preg_match('/^[0-9a-f]{32}$/D', $d['kennung']) ? $d['kennung'] : '';
-            if ($kennung === '' || basename($f) !== 'recall-link-' . $kennung . '.json' || ($d['format'] ?? null) !== 1 || isset(self::stand()['links'][$kennung])) continue;
+            if ($kennung === '' || basename($f) !== 'recall-link-' . $kennung . '.json' || ($d['format'] ?? null) !== 1 || !is_int($d['zeit'] ?? null) || $d['zeit'] < Zeit::jetzt() - self::WARTEN || isset(self::stand()['links'][$kennung])) continue;
             $id = self::link($k, $kennung, $d);
             self::aendern(static function (array &$s) use ($kennung, $id): void { $s['links'][$kennung] = ['id' => $id, 'da' => false, 'zeit' => Zeit::jetzt()]; });
             if ($id) $n++;

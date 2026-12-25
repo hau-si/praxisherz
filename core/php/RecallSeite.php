@@ -280,6 +280,7 @@ final class RecallSeite {
     // ---- Anlass, Verlauf, Einstellungen --------------------------------------------------------------------------------------
 
     public function anlass(int $id, array $in = []): string {
+        if (isset($in['auto_da'])) $in += ['auto' => 0];          // nach einer Fehlermeldung: ein weggenommener Haken bleibt weg
         $a = $in + ($this->r->anlaesse()[$id] ?? ['name' => '', 'symbol' => 'glocke', 'art' => 'abstand', 'monat' => 10, 'abstand' => 12, 'vorlauf' => 0, 'text' => '', 'quelle' => '', 'auto' => 0, 'nachfassen' => Recall::NACHFASSEN, 'ab_alter' => 0, 'geschlecht' => '', 'terminart' => '']);
         $o = '<label>Name <input name="name" maxlength="40" required value="' . V::h((string)$a['name']) . '" placeholder="z. B. Grippeimpfung"></label>'
             . '<label>So steht es in der Nachricht <input name="text" maxlength="' . Recall::TEXT_MAX . '" value="' . V::h((string)$a['text']) . '" placeholder="leer = ohne Anlass"></label><p class="muted">'

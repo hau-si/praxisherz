@@ -840,7 +840,7 @@ final class Web {
                         if ($anlass === 0) throw new \InvalidArgumentException('Diesen Anlass gibt es nicht mehr.');
                         $n = $aktion === 'vorschlag' ? $recall->vorschlagVormerken($anlass, $rids, $r->field('faellig', 12), $wer) : $recall->vorschlagWeg($anlass, $rids);
                         $this->audit->write((string)$this->session['login'], 'recall-' . $aktion, (string)$n);
-                        $this->flash($aktion === 'vorschlag' ? $n . ' vorgemerkt. Verschickt wird dadurch noch nichts.' : $n . ' werden dafür nicht mehr vorgeschlagen.');
+                        $this->flash($aktion === 'vorschlag' ? ($n === 0 ? 'Schon vorgemerkt.' : $n . ' vorgemerkt. ' . ((int)($recall->anlaesse()[$anlass]['auto'] ?? 0) ? 'Dieser Anlass geht von selbst hinaus, wenn er fällig ist.' : 'Verschickt wird dadurch noch nichts.')) : $n . ' werden dafür nicht mehr vorgeschlagen.');
                         return Response::redirect($p . '?vorschlag=' . $anlass);
                     case 'anhalten': case 'weiter':
                         $recall->anhalten($aktion === 'anhalten');
@@ -860,7 +860,7 @@ final class Web {
                         $erg = $recall->ausListe($anlass, true, $r->field('faellig', 12), $wer);
                         $n = $erg['mail'] + $erg['sms'] + $erg['anrufen'] + $erg['ohne'] + $erg['nein'];
                         $this->audit->write((string)$this->session['login'], 'recall-liste', (string)$n);
-                        $this->flash($n . ' vorgemerkt. Verschickt wird erst, wenn Sie auf „schicken“ drücken.');
+                        $this->flash($n . ' vorgemerkt. ' . ((int)($recall->anlaesse()[$anlass]['auto'] ?? 0) ? 'Wer fällig ist, steht am nächsten Praxistag auf der Tagesliste und geht dann von selbst hinaus.' : 'Verschickt wird erst, wenn Sie auf „schicken“ drücken.'));
                         return Response::redirect($p . '?anlass=' . $anlass);
                     case 'import-abbrechen':
                         if (Verzeichnis::importArt() === 'recall') Verzeichnis::importAbbrechen();
