@@ -22,7 +22,7 @@ $a = anfrage('/einstellungen');
 check($a['code'] === 200 && str_contains($a['html'], 'Akuttermin') && !str_contains($a['html'], '10:00') && str_contains($a['html'], 'data-loeschen="Anlass löschen?"') && substr_count($a['html'], 'name="zeit[') === 7, 'Einstellungen: keine Zeiten vorgegeben');
 // Nichts zeigen, was es noch nicht gibt; ohne das Modul Homepage steht bei „Online buchen“ nur der Grund
 check(!str_contains($a['html'], 'homepage_anteil') && str_contains($a['html'], 'Dafür braucht es das Modul Homepage'), 'online geht erst mit dem Modul Homepage');
-check(!preg_match('/Warteliste|Serie|Quartal/i', strip_tags($inhalt($a['html']))), 'Einstellungen nennen nur, was schon geht');
+check(!preg_match('/Serie/i', strip_tags($inhalt($a['html']))) && preg_match('~name="modus" value="" checked~', $a['html']) === 1, 'Einstellungen nennen nur, was schon geht; Warteliste ab Werk aus');
 check(preg_match('~<h2>Erinnerung und SMS</h2><span class="muted">Aus<~', $a['html']) === 1 && preg_match('~<h2>Verpasste Termine</h2><span class="muted">Aus<~', $a['html']) === 1, 'Erinnerung und Zähler sind aus, bis die Praxis sie einschaltet');
 
 // ---- Einstellen, vergeben, abhaken – nur über die Formulare

@@ -17,7 +17,7 @@ final class Aktionen {
      * Eine Aktion steht nur an einer Stelle (tests/aufbau.php).
      * @var list<class-string>
      */
-    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class, AusfallAktionen::class, MenueAktionen::class, RegelnAktionen::class];
+    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class, AusfallAktionen::class, MenueAktionen::class, RegelnAktionen::class, WartelisteAktionen::class];
 
     /** Nötiges Recht, '' = diese Aktion gibt es nicht */
     public static function recht(string $aktion): string { return self::RECHTE[$aktion] ?? (($c = self::eigene($aktion)) !== null ? $c::RECHTE[$aktion] : ''); }
@@ -49,7 +49,7 @@ final class Aktionen {
         $tag = static fn(int $t): string => '/?tag=' . (string)(Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$t])['tag'] ?? Zeit::heute()) . '&id=' . $t;
         $heim = $text('zurueck') === 'einstellungen' ? '/einstellungen#online' : '/?tag=' . (Zeit::tag($in['von_tag'] ?? null) ?? Zeit::heute());
         // Seite, von der ein Knopf kam, den es in Tag, Woche und Einstellungen gibt
-        $seite = static fn(string $am): string => match ($text('seite')) { 'woche' => '/woche?tag=' . $am, 'einstellungen' => '/einstellungen#gesperrt', 'telefonliste' => '/telefonliste', default => '/?tag=' . $am };
+        $seite = static fn(string $am): string => match ($text('seite')) { 'woche' => '/woche?tag=' . $am, 'einstellungen' => '/einstellungen#gesperrt', 'telefonliste' => '/telefonliste', 'warteliste' => '/warteliste', default => '/?tag=' . $am };
         switch ($aktion) {
             case 'vergeben':
                 if (is_array($in['mehr'] ?? null)) return Mehrere::vergeben($k, $in, $login, $wer);      // Feld mehr[] = mehrere Zeiten; ein einzelnes „mehr“ heißt trotz Rückfrage

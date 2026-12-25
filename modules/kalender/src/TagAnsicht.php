@@ -24,7 +24,7 @@ final class TagAnsicht extends Ansicht {
         $danach = Tagesplan::naechsterTag($k, $tag, $paket);
         self::$warum = Online::warum($k, array_values(array_filter([$tag >= Zeit::heute() ? $tag : null, $danach])), $paket);
         $sperren = $sperren !== '' && SperrAnsicht::geht($p) ? SperrAnsicht::formular($paket, $tag, $sperren, $von) : '';
-        return self::zuKlaeren($k) . ($leer ? self::ohneZeiten() : self::schnell($k, $paket))
+        return self::zuKlaeren($k) . WartelisteAnsicht::kasten() . ($leer ? self::ohneZeiten() : self::schnell($k, $paket))
             . '<div class="kal-tage' . ($danach ? '' : ' allein') . '">' . self::liste($k, $p, $wahl, $trotz, $sperren) . ($danach ? self::naechster(Tagesplan::tag($k, $danach, $paket)) : '') . '</div>'
             . '<p hidden data-kal-stand="' . self::a('/stand') . '" data-kal-jetzt="' . self::stand($k) . '"></p>';
     }
@@ -32,7 +32,7 @@ final class TagAnsicht extends Ansicht {
     /** Prüfwert über alle Termine, gesperrten Tage und Zeiten: Ändert ihn jemand an einem anderen PC, lädt die Liste neu. Ohne Angaben zum Patienten. */
     public static function stand(\PraxisherzModul $k): string {
         $z = Speicher::zeile('SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS m, COALESCE(SUM(fassung), 0) AS f FROM termine');
-        return substr(hash('sha256', implode('.', array_map('strval', (array)$z)) . '|' . Zeit::heute() . '|' . Tagessperre::stand() . '|' . Zeitsperre::stand() . '|' . Online::pruefwert($k) . '|' . Menue::pruefwert() . '|' . Verzug::pruefwert() . Erinnerung::pruefwert() . TagZeiten::pruefwert() . Terminlink::pruefwert() . Terminbogen::pruefwert() . Ausfall::stand()), 0, 16);
+        return substr(hash('sha256', implode('.', array_map('strval', (array)$z)) . '|' . Zeit::heute() . '|' . Tagessperre::stand() . '|' . Zeitsperre::stand() . '|' . Online::pruefwert($k) . '|' . Menue::pruefwert() . '|' . Verzug::pruefwert() . Erinnerung::pruefwert() . TagZeiten::pruefwert() . Terminlink::pruefwert() . Terminbogen::pruefwert() . Warteliste::pruefwert() . Ausfall::stand()), 0, 16);
     }
 
     // ---- Oben -------------------------------------------------------------------------------------------------------
@@ -321,7 +321,7 @@ final class TagAnsicht extends Ansicht {
         $klein = in_array($t['stand'], ['fertig', 'nicht_erschienen'], true);
         $viele = count(Terminarten::liste()) > 1;
         return '<li class="kal-z ' . $t['stand'] . ($t['id'] === $wahl ? ' wahl' : '') . ' pf-' . $t['farbe'] . '" id="t' . $t['id'] . '"><span class="kal-uhr">' . BuchungAnsicht::vorUhr($t) . $t['uhr'] . '</span><div class="kal-wer">' . (Anruf::istAnruf($t) ? '<span class="kal-tel" title="Die Praxis ruft an">' . self::ico('telefon') . '</span>' : '') . self::name($t['name']) . ($t['bei'] !== '' ? ' <small class="kal-bei">' . self::h($t['bei']) . '</small>' : '')
-            . ($klein ? ' <span class="muted" data-kal-p>' . self::h($anlass) . '</span>' : ' <span class="muted kal-geb" data-kal-p>' . self::geb($t['patient']['geburtsdatum']) . '</span>' . ($viele ? '<span class="kal-statt kal-artname">' . self::h($t['art_name']) . '</span>' : '') . '<div data-kal-p>' . ($viele ? '<span class="kal-artname">' . self::h($t['art_name']) . '</span> ' : '') . ($anlass !== '' ? self::h($anlass) : (Terminarten::anliegen((string)$t['terminart']) && !self::nurAufBand($t) ? '<span class="muted">Kein Anlass angegeben</span>' : '')) . self::marken($t) . BuchungAnsicht::marke($t) . (self::nurAufBand($t) ? ' ' . self::aufnahme(\kal_modul(), $t, 'kal-hoeren') : '') . '</div>'
+            . ($klein ? ' <span class="muted" data-kal-p>' . self::h($anlass) . '</span>' : ' <span class="muted kal-geb" data-kal-p>' . self::geb($t['patient']['geburtsdatum']) . '</span>' . ($viele ? '<span class="kal-statt kal-artname">' . self::h($t['art_name']) . '</span>' : '') . '<div data-kal-p>' . ($viele ? '<span class="kal-artname">' . self::h($t['art_name']) . '</span> ' : '') . ($anlass !== '' ? self::h($anlass) : (Terminarten::anliegen((string)$t['terminart']) && !self::nurAufBand($t) ? '<span class="muted">Kein Anlass angegeben</span>' : '')) . self::marken($t) . WartelisteAnsicht::marke($t['id']) . BuchungAnsicht::marke($t) . (self::nurAufBand($t) ? ' ' . self::aufnahme(\kal_modul(), $t, 'kal-hoeren') : '') . '</div>'
                 . ($t['notiz'] !== '' ? '<small class="kal-notiz" data-kal-p>' . self::ico('notiz') . self::h($t['notiz']) . '</small>' : '') . ($t['trotz'] !== '' ? '<small class="muted">eingeschoben trotz: ' . self::h($t['trotz']) . '</small>' : '') . self::smsZeile($t) . (isset(self::$informiert[$t['id']]) ? '<small class="muted">weiß vom Verzug</small>' : '') . ErinnerungAnsicht::zeile($t) . Zaehler::zeile(\kal_modul(), $t['patient']) . AnlassAnsicht::boegen(\kal_modul(), $t)) . '</div><div class="kal-knoepfe">' . $k . '</div></li>';
     }
 

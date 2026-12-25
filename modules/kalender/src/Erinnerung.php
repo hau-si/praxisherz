@@ -255,7 +255,7 @@ final class Erinnerung {
         foreach (Terminarten::liste() as $a) if ($s = self::stufen($a)) $stufen[$a['kennung']] = $s;
         if (!$stufen) return 0;
         $n = 0; $uhr = self::uhr();
-        foreach (Speicher::zeilen("SELECT id, terminart, tag, beginn, vereinbart, sicher FROM termine WHERE stand IN ('vorgemerkt', 'gebucht') AND beginn >= CAST(? AS INTEGER) AND tag <= ? ORDER BY beginn, id", [$jetzt + self::VORHER, Zeit::plus(Zeit::heute(), max(array_map('max', $stufen)))]) as $z) {
+        foreach (Speicher::zeilen("SELECT id, terminart, tag, beginn, vereinbart, sicher FROM termine WHERE stand IN ('vorgemerkt', 'gebucht') AND beginn >= CAST(? AS INTEGER) AND tag <= ? AND id NOT IN (SELECT angebot FROM warteliste WHERE stand = 'angeboten' AND angebot IS NOT NULL) ORDER BY beginn, id", [$jetzt + self::VORHER, Zeit::plus(Zeit::heute(), max(array_map('max', $stufen)))]) as $z) {
             if (!isset($stufen[$z['terminart']])) continue;
             $p = self::plan($z, $stufen[$z['terminart']], $uhr, array_column(Speicher::zeilen('SELECT stufe FROM erinnerungen WHERE termin = ?', [$z['id']]), 'stufe', 'stufe'));
             if (!$p['stufe'] || $p['ab'] > $jetzt) continue;

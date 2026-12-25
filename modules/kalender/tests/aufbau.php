@@ -40,6 +40,10 @@ $alle = array_merge(array_keys(Aktionen::RECHTE), ...array_map(static fn(string 
 check($alle === array_unique($alle), 'Aktion doppelt: ' . implode(', ', array_diff_key($alle, array_unique($alle))));
 foreach ($alle as $a) check(in_array(Aktionen::recht($a), $rechte, true), "Aktion $a ohne gültiges Recht");
 foreach (Aktionen::EIGENE as $c) check(array_diff_key($c::RUECK, $c::RECHTE) === [] && !preg_grep('/\.$/', $c::RUECK), "$c: „Rückgängig“ nur zu eigenen Aktionen, Text ohne Punkt");
+// Der Router steht außerhalb des Namensraums: Jede Klasse, die er nennt, muss oben eingebunden sein
+$router = (string)file_get_contents(dirname(__DIR__) . '/public/index.php');
+preg_match('/^use PraxisherzKalender\\\\\{(.*)\};$/m', $router, $x); $da = array_map('trim', explode(',', $x[1] ?? ''));
+foreach (array_keys($quellen) as $name) if (preg_match('/(?<![\\w\\\\])' . $name . '::/', $router)) check(in_array($name, $da, true), "index.php: $name nicht eingebunden");
 foreach ($quellen as $name => $text) {
     preg_match_all("/(?:self|Ansicht)::form\('([a-z0-9-]+)'|name=\"aktion\" value=\"([a-z0-9-]+)\"/", $text, $x);
     foreach (array_filter([...$x[1], ...$x[2]]) as $a) check(in_array($a, $alle, true), "$name: Knopf mit unbekannter Aktion $a");

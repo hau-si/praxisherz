@@ -86,7 +86,9 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
 - **Telefontermin – gebaut:** „Die Praxis ruft an“ je Terminart, am Termin „Anrufen“, „Erreicht“, „Nicht erreicht“.
 - **Mehrere Termine in einem Zug – gebaut:** Reihe oder zweiter Termin danach, alle oder keiner, eine SMS, ein Zettel.
 - **„Arzt fällt aus“ – gebaut (Fassung 9):** Zeitraum wählen, ansehen, absagen. SMS, mit Einwilligung E-Mail, sonst Telefonliste mit freien Zeiten als Knöpfen; 3 Minuten „Rückgängig“; gleich ein Link zu einer neuen Zeit.
-- **Noch nicht:** Buchen am Telefonmenü, automatischer Anruf, Warteliste, Regeln je Patient, Übergabe aus Recall und Sono.
+- **Stichwort, Dauer und Fragebogen je Anlass, KI als letzter Schritt, Reihen in Monaten, ganze Reihe verlegen – gebaut (Fassung 11):** Fragebogen über den Austausch mit dem Modul Fragebogen; KI ab Werk aus, nur mit Stichwort und Namen der Anlässe.
+- **Warteliste – gebaut (Fassung 11):** vormerken mit Wunschzeiten, Angebot = gehaltener Termin mit Frist, einer nach dem anderen. Aus, „Das Team bietet an“ oder „Von selbst“ (nur in der Sprechzeit). Vorgabe aus. Zusagen geht nur am Telefon, nicht per Link.
+- **Noch nicht:** automatischer Anruf, Übergabe aus Recall und Sono.
 - **Offen:** Das Modul Terminzettel nimmt keine Aufträge anderer Module an. Zettel des Kalenders haben deshalb kein Logo, keinen QR-Code und keine eigene Gestaltung.
 
 ## Offen

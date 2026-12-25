@@ -25,6 +25,7 @@ final class Pflege {
             Erinnerung::loeschen();
             Zaehler::loeschen();
             Terminlink::loeschen();
+            Warteliste::loeschen();
             Speicher::tun('DELETE FROM rueck WHERE zeit < ?', [Zeit::jetzt() - 3600]);
             // Steht ein Termin noch offen auf der Telefonliste, bleibt er auch bei kürzerer Frist so lange
             $alt = "SELECT id FROM termine WHERE tag < ? AND NOT (tag >= ? AND id IN (SELECT x.termin FROM ausfall_termine x JOIN telefonliste l ON l.id = x.zeile WHERE l.stand = 'offen'))";
@@ -47,6 +48,7 @@ final class Pflege {
         Nachricht::abgleichen($k);
         Erinnerung::abgleichen($k);
         Absage::abgleichen($k);
+        Warteliste::abgleichen($k);
         Kalendertage::merken(Oeffnung::paket($k));
         Zeitplaene::aufraeumen($k);
         Terminzeiten::schreiben($k);

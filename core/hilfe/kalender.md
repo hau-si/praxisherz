@@ -77,6 +77,27 @@ Wählen Sie Patient und Zeit wie sonst. Gehört ein Fragebogen dazu, ist der Hak
 
 > Tipp: Findet die Liste nichts, kann eine KI helfen. Das ist ausgeschaltet. Der Admin schaltet es unter „Anlässe“ ein. Die KI bekommt nur Ihr Stichwort und die Namen der Anlässe. Tippen Sie dort keinen Namen ein. Dauert es zu lange, klicken Sie auf [[Überspringen]].
 
+## Warteliste: jemand möchte früher kommen {#warteliste}
+Keine Zeit passt, der Patient käme aber gern, sobald etwas frei wird. Er bekommt die Zeit per SMS angeboten, einer nach dem anderen.
+
+#### Einmal einschalten
+Klicken Sie auf [[Einstellungen]] und links auf [[Erinnerung und SMS]]. Wählen Sie bei „Warteliste“, ob das Team anbietet oder Praxisherz von selbst. Dort steht auch, wie lange ein Angebot gilt. Klicken Sie auf [[Speichern]].
+
+#### Patient vormerken
+Klicken Sie auf das runde Plus („Termin vergeben“) und wählen Sie den Patienten. Öffnen Sie [[Auf die Warteliste]], tippen Sie Tageszeit und Wochentage an und klicken Sie auf [[Vormerken]].
+
+#### Freie Zeit anbieten
+Über der Tagesliste steht der Knopf [[Warteliste]]. Klicken Sie dort beim Patienten auf eine Uhrzeit. Die Zeit wird für ihn freigehalten, und die SMS geht hinaus.
+
+#### Der Patient ruft an
+Klicken Sie auf [[Nimmt an]] oder [[Passt nicht]]. Hat er schon einen späteren Termin, steht der daneben. Diesen sagen Sie bitte selbst ab.
+
+> Danach: Meldet er sich nicht bis zum Ende der Frist, ist die Zeit von selbst wieder frei.
+
+> Gut zu wissen: Von selbst geht eine SMS nur hinaus, solange die Praxis bis zum Ende der Frist offen ist, und höchstens dreimal je Patient.
+
+> Klappt nicht: Steht dort „Bitte anrufen“, hat der Patient keine Handynummer oder möchte keine SMS.
+
 ## Mehrere Termine auf einmal {#reihe}
 
 #### Ersten Termin wählen

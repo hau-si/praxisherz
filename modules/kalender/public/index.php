@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Hinweise, Karte, Mehrere, Menue, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Telefonliste, Termine, Terminlink, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
+use PraxisherzKalender\{Aktionen, AnlassKi, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Frei, Hinweise, Karte, Mehrere, Menue, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Telefonliste, Terminarten, Termine, Terminlink, VergebenAnsicht, WartelisteAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -167,7 +167,7 @@ try {
     $zahl = static fn(string $n): int => ctype_digit($g($n)) && strlen($g($n)) < 12 ? (int)$g($n) : 0;
     $meldung = '';
     $tag = Zeit::tag($g('tag')) ?? Zeit::heute();
-    $rueck = in_array($rel, ['/', '/woche', '/einstellungen', '/telefonliste'], true) && $r['kalender'] ? Ansicht::rueck($k, $tag, trim($rel, '/')) : '';
+    $rueck = in_array($rel, ['/', '/woche', '/einstellungen', '/telefonliste', '/warteliste'], true) && $r['kalender'] ? Ansicht::rueck($k, $tag, trim($rel, '/')) : '';
     foreach (['ok' => ['notice', 'status'], 'fehler' => ['error', 'alert']] as $f => [$klasse, $rolle]) if ($g($f) !== '' && hash_equals($zeichen($g($f)), $g('s'))) {
         $m = $f === 'ok' && $rueck !== '' ? Ansicht::rest($g($f)) : $g($f);
         if ($m !== '') $meldung = '<p class="' . $klasse . '" role="' . $rolle . '">' . kal_h($m) . '</p>';
@@ -196,6 +196,7 @@ try {
         '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn'), $g('bei')),
         '/angaben' => VergebenAnsicht::aendern($t),
         '/links' => BuchungAnsicht::links($k),
+        '/warteliste' => WartelisteAnsicht::seite($k),
         '/ausfall' => AusfallAnsicht::formular($k, $_GET),
         '/telefonliste' => AusfallAnsicht::telefonliste($k, $_GET),
         default => EinstAnsicht::seite($k, $g('art'), $g('mehr'), $zahl('zeile'), $g('neu')),

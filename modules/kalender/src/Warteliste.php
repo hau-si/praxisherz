@@ -1,0 +1,280 @@
+<?php
+declare(strict_types=1);
+namespace PraxisherzKalender;
+
+/**
+ * Warteliste: Wer gern früher käme, wird mit seinen Wunschzeiten vorgemerkt. Wird etwas frei, bekommt es einer nach dem anderen per SMS angeboten. Ein Angebot ist ein gewöhnlicher Termin, der bis zur
+ * Frist gehalten wird: So bekommt ihn niemand sonst. Meldet sich der Patient nicht, wird die Zeit wieder frei. Vorgabe aus; „von selbst“ verschickt nur, solange die Praxis bis zum Ende der Frist offen ist.
+ * Eine SMS geht nur an eine hinterlegte oder vom Team geprüfte Nummer. Zu- und absagen kann der Patient nur am Telefon; einen Link gibt es nicht.
+ */
+final class Warteliste {
+    public const MODI = ['' => 'Aus', 'vorschlagen' => 'Das Team bietet an', 'selbst' => 'Von selbst anbieten'];
+    /** Minuten, die ein Angebot gilt */
+    public const FRISTEN = [30 => '30 Minuten', 60 => '1 Stunde', 120 => '2 Stunden', 180 => '3 Stunden'];
+    /** Tage, die jemand wartet */
+    public const BIS = [7 => '1 Woche', 14 => '2 Wochen', 28 => '4 Wochen', 56 => '8 Wochen'];
+    /** So viel Zeit (Sekunden) bleibt nach der Frist mindestens bis zum Termin. */
+    private const WEG = 3600;
+    /** So viele Tage voraus wird gesucht. */
+    private const VORAUS = 28;
+    /** Nach so vielen Angeboten ohne Zusage fragt nichts mehr von selbst. */
+    public const VERSUCHE = 3;
+    /** Höchstens so viele Angebote je Lauf */
+    private const JE_LAUF = 5;
+    /** Beendete Einträge bleiben so viele Tage lesbar. */
+    private const BLEIBT = 7;
+
+    public static function modus(): string { return isset(self::MODI[$m = Speicher::wert('warte_modus')]) ? $m : ''; }
+    public static function an(): bool { return self::modus() !== ''; }
+    public static function frist(): int { return isset(self::FRISTEN[$f = (int)Speicher::wert('warte_frist', '120')]) ? $f : 120; }
+
+    public static function einstellen(mixed $modus, mixed $frist): void {
+        if (!is_string($modus) || !isset(self::MODI[$modus]) || !is_scalar($frist) || !isset(self::FRISTEN[(int)$frist])) throw new \InvalidArgumentException('Bitte eine der angezeigten Möglichkeiten wählen.');
+        Speicher::setzen('warte_modus', $modus);
+        Speicher::setzen('warte_frist', (string)(int)$frist);
+        self::markeSetzen();
+    }
+
+    /** Der Dienst läuft nur, solange er etwas zu tun haben kann: Ein Angebot läuft, oder es soll von selbst angeboten werden und jemand wartet. */
+    public static function marke(): string { return Speicher::$data . '/warteliste.an'; }
+    public static function markeSetzen(): void {
+        $an = Speicher::zahl("SELECT COUNT(*) FROM warteliste WHERE stand = 'angeboten'" . (self::modus() === 'selbst' ? " OR stand = 'wartet'" : '')) > 0;
+        if ($an !== is_file(self::marke())) { if ($an) @file_put_contents(self::marke(), "1\n"); else @unlink(self::marke()); }
+    }
+
+    // ---- Vormerken --------------------------------------------------------------------------------------------------
+
+    /** Patient vormerken. $in: terminart, patient, handy, warte_bis (Tage), warte_tage[] (1–7), warte_haelfte ('' | vm | nm), warte_notiz. Steht er schon da, gelten die neuen Wünsche. @return array{id:int, neu:bool} */
+    public static function vormerken(\PraxisherzModul $k, array $in, string $wer): array {
+        if (!self::an()) throw new \InvalidArgumentException('Die Warteliste ist ausgeschaltet.');
+        $art = Terminarten::eine(is_string($in['terminart'] ?? null) ? $in['terminart'] : '');
+        if (!$art || !(int)$art['aktiv']) throw new \InvalidArgumentException('Bitte eine Terminart wählen.');
+        $p = Angaben::patient(is_array($in['patient'] ?? null) ? $in['patient'] : []);
+        $tage = is_scalar($in['warte_bis'] ?? null) && isset(self::BIS[(int)$in['warte_bis']]) ? (int)$in['warte_bis'] : 28;
+        $w = array_values(array_intersect(range(1, 7), array_map('intval', array_filter(is_array($in['warte_tage'] ?? null) ? $in['warte_tage'] : [], 'is_scalar'))));
+        $h = in_array($in['warte_haelfte'] ?? '', ['vm', 'nm'], true) ? $in['warte_haelfte'] : '';
+        $notiz = is_string($in['warte_notiz'] ?? null) ? mb_substr(trim((string)preg_replace('/\s+/u', ' ', $in['warte_notiz'])), 0, 200) : '';
+        $daten = $k->verschluesseln((string)json_encode(Kontakt::angabe($p, $in['handy'] ?? '', 'team') + ['notiz' => $notiz], JSON_UNESCAPED_UNICODE), 'termin');
+        $e = Speicher::schreiben(static function () use ($k, $art, $p, $tage, $w, $h, $daten, $wer): array {
+            $person = Termine::person($k, $p);
+            $werte = [$daten, Zeit::heute(), Zeit::plus(Zeit::heute(), $tage), json_encode(['tage' => $w, 'haelfte' => $h]), mb_substr($wer, 0, 120)];
+            $da = Speicher::zeile("SELECT id, stand FROM warteliste WHERE person = ? AND terminart = ? AND stand IN ('wartet', 'angeboten')", [$person, $art['kennung']]);
+            if ($da) {
+                Speicher::tun('UPDATE warteliste SET daten = ?, von = ?, bis = ?, zeiten = ?, wer = ? WHERE id = ?', [...$werte, $da['id']]);
+                if ($da['stand'] === 'wartet') Speicher::tun("UPDATE warteliste SET abgelehnt = '[]' WHERE id = ?", [$da['id']]);
+                return ['id' => (int)$da['id'], 'neu' => false];
+            }
+            Speicher::tun("INSERT INTO warteliste(person, terminart, stand, zeit, daten, von, bis, zeiten, wer) VALUES(?, ?, 'wartet', ?, ?, ?, ?, ?, ?)", [$person, $art['kennung'], Zeit::jetzt(), ...$werte]);
+            return ['id' => (int)Speicher::pdo()->lastInsertId(), 'neu' => true];
+        });
+        self::markeSetzen();
+        return $e;
+    }
+
+    /** Von der Liste nehmen; ein laufendes Angebot muss vorher zu- oder abgesagt sein. */
+    public static function streichen(int $id): void {
+        if (Speicher::zahl("SELECT COUNT(*) FROM warteliste WHERE id = ? AND stand = 'angeboten'", [$id])) throw new \InvalidArgumentException('Hier läuft gerade ein Angebot. Bitte zuerst „Nimmt an“ oder „Möchte nicht“ anklicken.');
+        self::beenden($id, 'weg');
+        self::markeSetzen();
+    }
+
+    private static function beenden(int $id, string $stand): void { Speicher::tun("UPDATE warteliste SET stand = ?, beendet = ? WHERE id = ? AND stand IN ('wartet', 'angeboten')", [$stand, Zeit::jetzt(), $id]); }
+
+    // ---- Lesen ------------------------------------------------------------------------------------------------------
+
+    /** Zahl der Wartenden und der laufenden Angebote. @return array{wartet:int, angeboten:int} */
+    public static function zahlen(): array {
+        $z = Speicher::zeile("SELECT COALESCE(SUM(stand = 'wartet'), 0) AS w, COALESCE(SUM(stand = 'angeboten'), 0) AS a FROM warteliste WHERE stand IN ('wartet', 'angeboten')");
+        return ['wartet' => (int)$z['w'], 'angeboten' => (int)$z['a']];
+    }
+
+    /** Bis wann gilt das Angebot, das dieser Termin ist? 0 = er ist keines */
+    public static function bisFuer(int $termin): int { return (int)(Speicher::zeile("SELECT angebot_bis FROM warteliste WHERE angebot = ? AND stand = 'angeboten'", [$termin])['angebot_bis'] ?? 0); }
+
+    /** @return array<string,mixed> Zeile mit Patient, Nummer und Notiz */
+    private static function lesen(\PraxisherzModul $k, array $z): array {
+        $d = (array)json_decode((string)$k->entschluesseln((string)$z['daten'], 'termin'), true) + ['handy' => '', 'handy_von' => '', 'notiz' => ''];
+        $w = (array)json_decode((string)$z['zeiten'], true) + ['tage' => [], 'haelfte' => ''];
+        $art = Terminarten::eine((string)$z['terminart']) ?? ['name' => (string)$z['terminart'], 'symbol' => 'kalender'];
+        return ['id' => (int)$z['id'], 'person' => (int)$z['person'], 'terminart' => (string)$z['terminart'], 'art_name' => (string)$art['name'], 'symbol' => (string)$art['symbol'], 'patient' => Termine::patientVon($k, (int)$z['person']), 'handy' => (string)$d['handy'], 'handy_von' => (string)$d['handy_von'],
+            'notiz' => (string)$d['notiz'], 'von' => (string)$z['von'], 'bis' => (string)$z['bis'], 'tage' => array_map('intval', (array)$w['tage']), 'haelfte' => (string)$w['haelfte'], 'stand' => (string)$z['stand'], 'zeit' => (int)$z['zeit'], 'angebot' => (int)$z['angebot'], 'angebot_bis' => (int)$z['angebot_bis'],
+            'abgelehnt' => array_map('intval', (array)json_decode((string)$z['abgelehnt'], true)), 'wer' => (string)$z['wer']];
+    }
+
+    /** Alle, die warten oder gerade ein Angebot haben; wer am längsten wartet, zuerst. @return list<array<string,mixed>> */
+    public static function liste(\PraxisherzModul $k): array {
+        return array_map(static fn(array $z): array => self::lesen($k, $z), Speicher::zeilen("SELECT * FROM warteliste WHERE stand IN ('wartet', 'angeboten') ORDER BY stand = 'wartet', zeit, id"));
+    }
+
+    public static function eine(\PraxisherzModul $k, int $id): ?array { return ($z = Speicher::zeile('SELECT * FROM warteliste WHERE id = ?', [$id])) ? self::lesen($k, $z) : null; }
+
+    /** Wohin geht die SMS an diesen Wartenden? Wie Kontakt::sms, mit der Nummer aus dem Verzeichnis, wenn beim Vormerken keine angegeben wurde. */
+    public static function sms(array $w): array {
+        $t = ['patient' => $w['patient'], 'handy' => $w['handy'], 'handy_von' => $w['handy_von']];
+        if ($t['handy'] === '' && ($e = Kontakt::eintrag($w['patient']))) $t = ['handy' => (string)\Praxisherz\Core\Verzeichnis::eigenerKontakt($e)['handy'], 'handy_von' => 'verzeichnis'] + $t;
+        return Kontakt::sms($t);
+    }
+
+    /** Warum bekommt er kein Angebot per SMS? '' = es geht */
+    public static function ohneSms(array $w): string {
+        $s = self::sms($w);
+        return match (true) { $s['grund'] !== '' => $s['grund'], $s['keine'] => 'Der Patient möchte keine SMS.', !Kontakt::vonSelbst($s) => 'Die Handynummer ist nicht eindeutig.', default => '' };
+    }
+
+    // ---- Was passt? -------------------------------------------------------------------------------------------------
+
+    /**
+     * Freie Zeiten, die zu den Wünschen passen, früheste zuerst: noch nicht angeboten und so weit weg, dass Frist und Weg hineinpassen. $merk = schon gerechnete Tage je Terminart.
+     * @return list<array{beginn:int, tag:string, uhr:string}>
+     */
+    public static function passend(array $w, array $paket, int $anzahl, array &$merk): array {
+        $o = []; $ab = Zeit::jetzt() + self::frist() * 60 + self::WEG;
+        $bis = min($w['bis'], Zeit::plus(Zeit::heute(), self::VORAUS));
+        for ($tag = max($w['von'], Zeit::heute()); $tag <= $bis && count($o) < $anzahl; $tag = Zeit::plus($tag, 1)) {
+            if ($w['tage'] && !in_array(Zeit::wochentag($tag), $w['tage'], true)) continue;
+            foreach ($merk[$w['terminart']][$tag] ??= self::freie($w['terminart'], $tag, $paket) as $p) {
+                if ($p['beginn'] < $ab || in_array($p['beginn'], $w['abgelehnt'], true) || ($w['haelfte'] !== '' && ($w['haelfte'] === 'vm') !== ($p['uhr'] < '12:00'))) continue;
+                $o[] = $p;
+                if (count($o) >= $anzahl) break;
+            }
+        }
+        return $o;
+    }
+
+    /** @return list<array{beginn:int, tag:string, uhr:string}> */
+    private static function freie(string $art, string $tag, array $paket): array {
+        if (Tagessperre::gilt($tag)) return [];
+        return array_values(array_map(static fn(array $p): array => ['beginn' => (int)$p['beginn'], 'tag' => $tag, 'uhr' => (string)$p['uhr']], array_filter(Frei::tag($art, $tag, $paket)['plaetze'], static fn(array $p): bool => (bool)$p['frei'])));
+    }
+
+    /** Der Patient hat eben einen Termin dieser Terminart bekommen: Er braucht nicht mehr zu warten. @return string Satz für die Meldung, '' = er stand nicht darauf */
+    public static function erledigt(\PraxisherzModul $k, int $termin): string {
+        $n = Speicher::tun("UPDATE warteliste SET stand = 'fertig', beendet = ? WHERE stand = 'wartet' AND EXISTS (SELECT 1 FROM termine t WHERE t.id = ? AND t.person = warteliste.person AND t.terminart = warteliste.terminart)", [Zeit::jetzt(), $termin]);
+        if ($n) self::markeSetzen();
+        return $n ? 'Von der Warteliste genommen.' : '';
+    }
+
+    /** Eben wurde etwas frei: Wem passt diese Zeit? @return string Satz für die Meldung, '' = niemandem, oder die Warteliste ist aus */
+    public static function frei(\PraxisherzModul $k, int $termin): string {
+        if (!self::an() || !($t = Speicher::zeile('SELECT terminart, tag, beginn FROM termine WHERE id = ?', [$termin]))) return '';
+        $merk = []; $n = 0; $paket = Oeffnung::paket($k);
+        foreach (self::liste($k) as $w) {
+            if ($w['stand'] !== 'wartet' || $w['terminart'] !== $t['terminart'] || $t['tag'] < $w['von'] || $t['tag'] > $w['bis']) continue;
+            if (in_array((int)$t['beginn'], array_column(self::passend(['von' => $t['tag'], 'bis' => $t['tag']] + $w, $paket, 200, $merk), 'beginn'), true)) $n++;
+        }
+        return $n ? 'Die Zeit passt für ' . ($n === 1 ? 'einen Patienten' : $n . ' Patienten') . ' auf der Warteliste.' . (self::modus() === 'selbst' ? ' Sie wird gleich angeboten.' : '') : '';
+    }
+
+    // ---- Anbieten ---------------------------------------------------------------------------------------------------
+
+    public static function text(\PraxisherzModul $k, int $beginn, int $bis): string {
+        $wann = Zeit::satz(Zeit::tagVon($beginn), Zeit::uhrVon($beginn));
+        $frist = (Zeit::tagVon($bis) === Zeit::heute() ? 'heute' : 'morgen') . ' ' . Zeit::uhrVon($bis) . ' Uhr';
+        $tel = Woerter::praxis($k)[1]; $gruss = ' ' . Nachricht::gruss($k);
+        return Nachricht::kuerzen(['Ein Termin ist frei: ' . $wann . '. Wir halten ihn bis ' . $frist . ' für Sie frei. Bitte rufen Sie bis dahin an' . ($tel !== '' ? ': ' . $tel : '.') . $gruss,
+            'Ein Termin ist frei: ' . $wann . '. Bitte bis ' . $frist . ' anrufen' . ($tel !== '' ? ': ' . $tel : '.') . $gruss, 'Termin frei: ' . Zeit::kurz(Zeit::tagVon($beginn)) . ' ' . Zeit::uhrVon($beginn) . ' Uhr. Bitte bis ' . $frist . ' anrufen.' . $gruss], $wann);
+    }
+
+    /** Diese Zeit für ihn halten und die SMS schicken. Geht eines nicht, bleibt alles, wie es war. @return int Nummer des Termins */
+    public static function anbieten(\PraxisherzModul $k, int $id, int $beginn, string $wer): int {
+        $w = self::eine($k, $id);
+        if (!self::an() || !$w || $w['stand'] !== 'wartet') throw new \InvalidArgumentException('Dieser Patient wartet nicht mehr oder hat schon ein Angebot.');
+        if (($g = self::ohneSms($w)) !== '') throw new \InvalidArgumentException($g . ' Bitte anrufen.');
+        if ($beginn < Zeit::jetzt() + self::frist() * 60) throw new \InvalidArgumentException('Dafür ist es zu knapp. Bitte anrufen.');
+        $bis = Zeit::jetzt() + self::frist() * 60;
+        $s = self::sms($w);
+        $termin = Speicher::schreiben(static function () use ($k, $w, $beginn, $wer, $bis, $s): int {
+            if (Speicher::zahl("SELECT COUNT(*) FROM warteliste WHERE person = ? AND stand = 'angeboten'", [$w['person']])) throw new \InvalidArgumentException('Dieser Patient hat schon ein Angebot.');
+            $t = Termine::vergeben($k, ['terminart' => $w['terminart'], 'beginn' => $beginn, 'patient' => $w['patient'], 'handy' => $s['handy'], 'schon' => true, 'notiz' => $w['notiz']], $wer)['id'];
+            if (!Speicher::tun("UPDATE warteliste SET stand = 'angeboten', angebot = ?, angebot_bis = CAST(? AS INTEGER) WHERE id = ? AND stand = 'wartet'", [$t, $bis, $w['id']])) throw new \InvalidArgumentException('Dieser Patient hat schon ein Angebot.');
+            return $t;
+        });
+        try { Nachricht::senden($k, $termin, 'neu', $wer, '', false, true, '', self::text($k, $beginn, $bis)); }
+        catch (\InvalidArgumentException $e) {
+            self::freigeben($k, $w['id'], $termin, $wer, false);
+            throw $e;
+        }
+        self::markeSetzen();
+        return $termin;
+    }
+
+    /** Das Angebot endet ohne Zusage: Zeit wieder frei, der Patient wartet weiter. $gefragt = er hatte es bekommen, diese Zeit kommt nicht wieder. Er bekommt keine zweite SMS. */
+    private static function freigeben(\PraxisherzModul $k, int $id, int $termin, string $wer, bool $gefragt): void {
+        Speicher::schreiben(static function () use ($k, $id, $termin, $wer, $gefragt): void {
+            $t = Speicher::zeile('SELECT stand, beginn FROM termine WHERE id = ?', [$termin]);
+            if ($t && in_array($t['stand'], ['gebucht', 'vorgemerkt'], true)) Termine::absagen($k, $termin, $wer, null, 'Angebot beendet');
+            $alt = (array)json_decode((string)(Speicher::zeile('SELECT abgelehnt FROM warteliste WHERE id = ?', [$id])['abgelehnt'] ?? '[]'), true);
+            Speicher::tun("UPDATE warteliste SET stand = 'wartet', angebot = NULL, angebot_bis = NULL, abgelehnt = ? WHERE id = ? AND stand = 'angeboten'", [json_encode($gefragt && $t ? [...$alt, (int)$t['beginn']] : $alt), $id]);
+        });
+    }
+
+    /** „Nimmt an“: Der gehaltene Termin gilt. @return int Nummer des Termins */
+    public static function annehmen(int $id): int {
+        $w = Speicher::zeile("SELECT w.angebot, t.stand FROM warteliste w JOIN termine t ON t.id = w.angebot WHERE w.id = ? AND w.stand = 'angeboten'", [$id]);
+        if (!$w || !in_array($w['stand'], Termine::OFFEN, true)) throw new \InvalidArgumentException('Das Angebot gilt nicht mehr. Bitte einen neuen Termin vergeben.');
+        self::beenden($id, 'fertig');
+        self::markeSetzen();
+        return (int)$w['angebot'];
+    }
+
+    /** „Möchte nicht“: $weiter = er bleibt auf der Liste. */
+    public static function ablehnen(\PraxisherzModul $k, int $id, bool $weiter, string $wer): void {
+        $w = Speicher::zeile("SELECT angebot FROM warteliste WHERE id = ? AND stand = 'angeboten'", [$id]);
+        if (!$w) return;                                                                             // zwei klicken dasselbe
+        self::freigeben($k, $id, (int)$w['angebot'], $wer, true);
+        if (!$weiter) self::beenden($id, 'weg');
+        self::markeSetzen();
+    }
+
+    /** „Rückgängig“ nach „Anbieten“: nur, solange die SMS noch wartet. */
+    public static function rueckgaengig(\PraxisherzModul $k, int $id, string $wer): string {
+        $w = Speicher::zeile("SELECT angebot FROM warteliste WHERE id = ? AND stand = 'angeboten'", [$id]);
+        if (!$w) throw new \InvalidArgumentException('Das Angebot gilt nicht mehr.');
+        foreach (Speicher::zeilen('SELECT id FROM nachrichten WHERE termin = ?', [$w['angebot']]) as $n) if (!Nachricht::zurueck($k, (int)$n['id'])) throw new \InvalidArgumentException('Zu spät: Die SMS ist schon verschickt.');
+        self::freigeben($k, $id, (int)$w['angebot'], $wer, false);
+        self::markeSetzen();
+        return 'Zurückgenommen. Die Zeit ist wieder frei.';
+    }
+
+    // ---- Dienst -----------------------------------------------------------------------------------------------------
+
+    /** Angebote nachziehen: Frist um, Termin von Hand abgesagt, verlegt oder schon da; Wartezeit zu Ende. @return int Zahl der Änderungen */
+    public static function abgleichen(\PraxisherzModul $k): int {
+        $n = 0;
+        foreach (Speicher::zeilen("SELECT w.id, w.angebot, w.angebot_bis, t.stand AS termin_stand FROM warteliste w LEFT JOIN termine t ON t.id = w.angebot WHERE w.stand = 'angeboten'") as $w) {
+            if (in_array($w['termin_stand'], ['da', 'fertig', 'verlegt', 'nicht_erschienen'], true)) { self::beenden((int)$w['id'], 'fertig'); $n++; }
+            elseif (!in_array($w['termin_stand'], ['gebucht', 'vorgemerkt'], true) || (int)$w['angebot_bis'] <= Zeit::jetzt()) { self::freigeben($k, (int)$w['id'], (int)$w['angebot'], 'Praxisherz', true); $n++; }
+        }
+        if (Speicher::zahl("SELECT COUNT(*) FROM warteliste WHERE stand = 'wartet' AND bis < ?", [Zeit::heute()])) $n += Speicher::tun("UPDATE warteliste SET stand = 'weg', beendet = ? WHERE stand = 'wartet' AND bis < ?", [Zeit::jetzt(), Zeit::heute()]);
+        if ($n) self::markeSetzen();
+        return $n;
+    }
+
+    /** Ist die Praxis jetzt offen und noch, wenn die Frist endet? Nur dann kann der Patient anrufen. */
+    public static function offen(array $paket): bool {
+        $l = Oeffnung::tag($paket, Zeit::heute()); $m = Zeit::minuteVon(Zeit::jetzt());
+        if ($l['sprech'] === null || Oeffnung::grund($l, $m, $m + 1) !== '') return false;
+        foreach ($l['sprech'] as [$von, $bis]) if ($m >= $von && $m + self::frist() <= $bis) return Oeffnung::grund($l, $m, $m + self::frist()) === '';
+        return false;
+    }
+
+    /** Alle fünf Minuten: Abgelaufenes freigeben, danach (nur „von selbst“) der Reihe nach anbieten; je Zeit einer. @return int Zahl der Angebote */
+    public static function lauf(\PraxisherzModul $k): int {
+        self::abgleichen($k);
+        if (self::modus() !== 'selbst' || !$k->nachrichtenBereit()['sms'] || Absage::wartet() || !self::offen($paket = Oeffnung::paket($k))) return 0;
+        $n = 0; $merk = [];
+        foreach (self::liste($k) as $w) {
+            if ($n >= self::JE_LAUF) break;
+            if ($w['stand'] !== 'wartet' || count($w['abgelehnt']) >= self::VERSUCHE || self::ohneSms($w) !== '' || !($p = self::passend($w, $paket, 1, $merk))) continue;
+            try { self::anbieten($k, $w['id'], $p[0]['beginn'], 'Praxisherz'); $n++; $merk = []; }
+            catch (\InvalidArgumentException | Belegt) { continue; }                                   // gerade vergeben, oder die SMS geht nicht: Er wartet weiter
+        }
+        return $n;
+    }
+
+    /** Stündliche Pflege: Beendetes nach einer Woche löschen, damit auch die Person verschwinden kann. */
+    public static function loeschen(): void { Speicher::tun("DELETE FROM warteliste WHERE stand IN ('fertig', 'weg') AND beendet < CAST(? AS INTEGER)", [Zeit::jetzt() - self::BLEIBT * 86400]); }
+
+    /** Für die Anzeige an einem anderen PC (TagAnsicht::stand) */
+    public static function pruefwert(): string { $z = self::zahlen(); return $z['wartet'] . '.' . $z['angeboten'] . '|'; }
+}

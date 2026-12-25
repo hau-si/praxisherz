@@ -30,7 +30,7 @@ final class EinstAnsicht extends Ansicht {
     /** Erinnerung und SMS: Terminerinnerung ($erinnern; '' = gibt es noch nicht, dann heißt der Bereich „SMS an Patienten“), Link zum Absagen, „Wir liegen zurück“. @return array{0:string, 1:string} */
     private static function nachrichten(\PraxisherzModul $k, string $erinnern): array {
         $text = Nachricht::verzugText($k, 30);
-        return [$erinnern . self::absagelink($k)
+        return [$erinnern . WartelisteAnsicht::einstellung($k) . self::absagelink($k)
             . self::schalter('verzug', Verzug::an(), 'Knopf „Wir liegen zurück“', 'Steht an der Tagesliste von heute. Der Verzug ist für alle zu sehen. Wer noch kommt, bekommt auf Knopfdruck eine SMS, nie von selbst; wer keine bekommen kann, steht zum Anrufen da.', self::wortlaut($text, mb_strlen($text)))
             . '<p class="muted">Ob Name und Terminart in der SMS stehen dürfen: <a href="/verwaltung/texte#nennen">Was Nachrichten nennen dürfen</a> (Praxis → Texte und Signatur).</p>',
             ErinnerungAnsicht::wert() ?: (Absagelink::an() ? 'mit Link zum Absagen' : 'ohne Link zum Absagen')];

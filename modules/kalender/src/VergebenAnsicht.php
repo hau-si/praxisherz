@@ -168,7 +168,7 @@ final class VergebenAnsicht extends Ansicht {
         return '<div class="pk-platz">' . ($v ? self::patientFest($v['patient']) : self::patientPlatz()) . '</div><div class="kal-zwei">' . self::form('vergeben', ['terminart' => $kennung, 'kennung' => bin2hex(random_bytes(16)), 'von_seite' => 'vergeben'] + ($anlass ? ['anlass_wahl' => $anlass] : []) + ($person ? ['bei' => $person] : []) + ($v ? ['vorgang' => $vorgang] : []), self::patientFelder() . $o, 'card kal-formular', ' id="kal-form" data-kal-form')
             . '<div class="kal-rechts"><section class="card"><h2>Termin</h2>' . self::wann($art) . $handy . '<div data-kal-meldungen></div>'
             . ($sms ? self::smsKasten(self::smsText($k, $art, [], 'neu', false), '', '<label class="check"><input type="checkbox" name="sms" value="1" form="kal-form" data-kal-smsan disabled> SMS schicken</label>') : '') . ErinnerungAnsicht::haken($k, $art) . AnlassAnsicht::haken($k, $anlass) . self::zettel($k)
-            . '</section><div class="kal-fuss">' . ErinnerungAnsicht::sagen($art) . '<button class="primary mit-icon kal-los" form="kal-form">' . self::ico('haken') . '<span>Termin vergeben<small data-kal-wann></small></span></button>' . BuchungAnsicht::waehltSelbst($k, $art, $v ? $vorgang : '') . '</div></div></div>';
+            . '</section><div class="kal-fuss">' . ErinnerungAnsicht::sagen($art) . '<button class="primary mit-icon kal-los" form="kal-form">' . self::ico('haken') . '<span>Termin vergeben<small data-kal-wann></small></span></button>' . BuchungAnsicht::waehltSelbst($k, $art, $v ? $vorgang : '') . WartelisteAnsicht::vormerken($art) . '</div></div></div>';
     }
 
     /** Patient aus dem Anliegen: steht fest. Wer jemand anderen braucht, wählt ihn im Telefon. */
