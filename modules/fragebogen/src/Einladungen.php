@@ -29,14 +29,16 @@ final class Einladungen {
     public const KONTAKT_REGELN = ['frage' => 'Rückfrage beim Praxisteam', 'leer' => 'Automatisch eintragen, wenn in T2med nichts steht – sonst Rückfrage',
         'ersetzen' => 'Immer automatisch ersetzen', 'zusatz' => 'Automatisch zusätzlich eintragen (Vorhandenes bleibt)', 'nie' => 'Nie in die Patientendaten – nur als Akteneintrag'];
 
-    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int, ohne_tage:int, automatisch:bool, pruefung_sperre:bool, kontakt_telefon:string, kontakt_email:string} */
+    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int, ohne_tage:int, automatisch:bool, pruefung_sperre:bool, kontakt_telefon:string, kontakt_email:string, kontakt_wer:string, kontakt_wann:int} */
     public static function einstellungen(): array {
         $d = json_decode(Speicher::wert('einstellungen'), true);
         $d = is_array($d) ? $d : [];
         $zahl = static fn(string $n, int $vor, int $min, int $max): int => is_int($d[$n] ?? null) ? max($min, min($max, $d[$n])) : $vor;
         return ['faktor' => isset(self::FAKTOREN[$d['faktor'] ?? '']) ? $d['faktor'] : 'geburtsdatum', 'link_tage' => $zahl('link_tage', 14, 1, 90),
             'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'ohne_tage' => $zahl('ohne_tage', 90, 7, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false, 'pruefung_sperre' => ($d['pruefung_sperre'] ?? false) === true,
-            'kontakt_telefon' => isset(self::KONTAKT_REGELN[$d['kontakt_telefon'] ?? '']) ? $d['kontakt_telefon'] : 'frage', 'kontakt_email' => isset(self::KONTAKT_REGELN[$d['kontakt_email'] ?? '']) ? $d['kontakt_email'] : 'frage'];
+            'kontakt_telefon' => isset(self::KONTAKT_REGELN[$d['kontakt_telefon'] ?? '']) ? $d['kontakt_telefon'] : 'frage', 'kontakt_email' => isset(self::KONTAKT_REGELN[$d['kontakt_email'] ?? '']) ? $d['kontakt_email'] : 'frage',
+            // Die Regeln ändern nur Admins (public/index.php); wer sie zuletzt wann geändert hat
+            'kontakt_wer' => is_string($d['kontakt_wer'] ?? null) ? $d['kontakt_wer'] : '', 'kontakt_wann' => is_int($d['kontakt_wann'] ?? null) ? $d['kontakt_wann'] : 0];
     }
 
     /** Teile der Einstellungen: je Formular die Felder, die es ändert. */
@@ -47,7 +49,7 @@ final class Einladungen {
         'abgelaufen_tage' => [1, 365, 'Aufbewahrung abgelaufener Einladungen'], 'ohne_tage' => [7, 365, 'Löschen ohne Zuordnung']];
 
     /** Speichert genau einen Teil (Schlüssel aus TEILE); alles andere bleibt, wie es ist. Ein fehlendes Häkchen des Teils heißt „aus“. */
-    public static function einstellungenSpeichern(string $teil, array $p): void {
+    public static function einstellungenSpeichern(string $teil, array $p, string $wer = ''): void {
         $o = self::einstellungen();
         foreach (self::TEILE[$teil] as $n) {
             $w = is_string($p[$n] ?? null) ? trim($p[$n]) : '';
@@ -62,7 +64,8 @@ final class Einladungen {
                 $o[$n] = $w;
             }
         }
-        Speicher::setzen('einstellungen', (string)json_encode($o));
+        if ($teil === 'kontaktdaten') { $o['kontakt_wer'] = mb_substr($wer, 0, 80); $o['kontakt_wann'] = time(); }
+        Speicher::setzen('einstellungen', (string)json_encode($o, JSON_UNESCAPED_UNICODE));
     }
 
     /** Fehlende Handynummer bzw. E-Mail-Adresse an einer offenen Einladung nachtragen, damit der Link dorthin gehen kann. */

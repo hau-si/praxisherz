@@ -408,6 +408,16 @@ final class Daten {
                 $fhir->eintragAblegen((string)$p['kontext'], $token, 'FB', Uebertragung::kontaktText('Kontaktdaten vom Patienten am ' . date('d.m.Y', (int)$e['ausgefuellt']) . ' geprüft (nicht in die Patientendaten übernommen):', $nur['telefon'] ?? '', $nur['email'] ?? ''), $jetzt ?? time());
             }
             return $fertig($schreiben ? 'Auch in T2med eingetragen.' : ($nur ? 'In T2med als Akteneintrag vermerkt.' : 'In T2med stand es schon so.'));
+        } catch (\PraxisherzKontaktFrage $x) {
+            // Ohne Versionsnummer oder nach einer Änderung in T2med entscheidet das Praxisteam: an der Patientenkarte, sonst von Hand
+            $dort = $merker ? \PraxisherzT2medKontakt::anKarte($wer, ['handy' => (string)($x->offen['telefon']['neu'] ?? ''), 'email' => (string)($x->offen['email']['neu'] ?? '')], 'Modul Fragebogen', false) : [];
+            $satz = count($dort) === count($x->offen) ? Uebertragung::KARTE : $x->getMessage() . ' Bitte in T2med von Hand entscheiden.';
+            foreach (array_keys($x->offen) as $art) unset($z['t2'][$art]);
+            if (!isset($z['t2']['telefon']) && !isset($z['t2']['email'])) return $fertig($satz);
+            self::merken($k, $id, $z);       // der andere Wert geht beim nächsten Lauf nach seiner Regel hinaus
+            return $satz;
+        } catch (\PraxisherzUnklar $x) {
+            return isset($e) && !isset(self::lesen($k, Einladungen::eins($id) ?? $e)['t2']) ? \PraxisherzMarke::FRAGE . ' ' . \PraxisherzMarke::HINWEIS : 'In T2med noch nicht: ' . $x->getMessage();
         } catch (\InvalidArgumentException | \RuntimeException $x) {
             return 'In T2med noch nicht: ' . $x->getMessage();
         }
@@ -426,6 +436,9 @@ final class Daten {
             if ($jetzt - (int)$z['t2']['zeit'] > self::T2_TAGE * 86400) { unset($z['t2']); self::merken($k, (string)$e['id'], $z); continue; }
             // Mit einem Aufruf aus der Akte gleich, sonst höchstens alle 30 Minuten (T2med nicht mit Fehlversuchen bedrängen)
             if (Uebertragung::kontextFuer($e, $jetzt) === null && $jetzt - (int)($z['t2']['versuch'] ?? 0) < 1800) continue;
+            // Höchstens so oft wie jede andere Ablage; danach steht die Angabe weiter im Verzeichnis, in T2med trägt sie das Praxisteam ein
+            $z['t2']['versuche'] = (int)($z['t2']['versuche'] ?? 0) + (Uebertragung::kontextFuer($e, $jetzt) !== null || Uebertragung::ohneAkte($k, $e) !== null ? 1 : 0);
+            if ($z['t2']['versuche'] > \PraxisherzMarke::VERSUCHE) { unset($z['t2']); self::merken($k, (string)$e['id'], $z); continue; }
             $z['t2']['versuch'] = $jetzt;
             self::merken($k, (string)$e['id'], $z);
             self::nachT2med($k, $fhir, (string)$e['id'], $jetzt, true);

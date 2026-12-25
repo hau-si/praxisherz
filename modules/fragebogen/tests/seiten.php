@@ -104,7 +104,9 @@ check($sp('aufbewahrung', ['behalten_tage' => '60', 'abgelaufen_tage' => '20', '
 check($sp('score-einstellungen', ['angaben_tage' => '90']) === '/fragebogen/einstellungen?ok=einst#scores', 'Scores');
 check($sp('eintragstypen', ['eintrag_familie' => 'fa', 'eintrag_sozial' => 'soz', 'eintrag_alkohol' => 'alc', 'score_kuerzel' => 'SC']) === '/fragebogen/einstellungen?ok=einst#eintraege', 'Kürzel');
 check($sp('schutz', ['faktor' => 'waehlen', 'link_tage' => '10']) === '/fragebogen/einstellungen?ok=einst#schutz', 'Schutz');
-check($es() == ['faktor' => 'waehlen', 'link_tage' => 10, 'pruefung_sperre' => false, 'automatisch' => true, 'kontakt_telefon' => 'zusatz', 'kontakt_email' => 'leer', 'behalten_tage' => 60, 'abgelaufen_tage' => 20, 'ohne_tage' => 45]
+$eJetzt = $es();
+check(($eJetzt['kontakt_wer'] ?? '') === 'Anna Muster' && time() - (int)($eJetzt['kontakt_wann'] ?? 0) < 120 && str_contains(aufruf($dir, '/fragebogen/einstellungen', '', 'admin'), 'von Anna Muster.'), 'neue Kontaktdaten: vermerkt, wer und wann');
+check(array_diff_key($eJetzt, ['kontakt_wer' => 1, 'kontakt_wann' => 1]) == ['faktor' => 'waehlen', 'link_tage' => 10, 'pruefung_sperre' => false, 'automatisch' => true, 'kontakt_telefon' => 'zusatz', 'kontakt_email' => 'leer', 'behalten_tage' => 60, 'abgelaufen_tage' => 20, 'ohne_tage' => 45]
     && $ss() == ['verlauf_tage' => 365, 'angaben_tage' => 90, 'kuerzel' => 'SC'], 'kein Teil setzt die anderen zurück: ' . json_encode([$es(), $ss()]));
 $vorher = [$es(), $ss()];
 $x = $sp('aufbewahrung', ['behalten_tage' => '61', 'abgelaufen_tage' => '21', 'ohne_tage' => '46', 'verlauf_tage' => '0']);
@@ -363,9 +365,20 @@ check(is_file(substr($neu, 0, -5) . '.weg') && !str_contains(aufruf($dir, '/frag
 db($dir)->prepare("UPDATE einladungen SET status = 'abgelegt', abgelegt = ?, kontakt_offen = ? WHERE id = ?")->execute([time(),
     $fk->verschluesseln(json_encode(['telefon' => '0171 5555555', 't2_telefon' => '0171 1111111', 't2_email' => '', 'wahl' => '']), 'antworten'), $e3['id']]);
 $o = aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'lesen');
-check(str_contains($o, 'Der Patient hat andere Kontaktdaten angegeben') && str_contains($o, '0171 5555555') && str_contains($o, 'Ja, in T2med ersetzen') && str_contains($o, 'Kontakt prüfen'), 'Frage nach den Kontaktdaten');
-$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'kontakt-wahl', 'id' => $e3['id'], 'wahl' => 'nein']));
+check(str_contains($o, 'Der Patient hat andere Kontaktdaten angegeben') && str_contains($o, '0171 5555555') && str_contains($o, 'In T2med steht: 0171 1111111. Ersetzen durch 0171 5555555?') && preg_match('/<button[^>]*>.*Ersetzen<\/button>.*Zusätzlich eintragen<\/button>.*Nicht ändern<\/button>/sU', $o) && str_contains($o, 'Kontakt prüfen'), 'Frage nach den Kontaktdaten');
+check(!str_contains(ort(aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'kontakt-wahl', 'id' => $e3['id'], 'wahl' => 'ja', 'stand' => 'veraltet']))), 'ok='), 'Antwort nur zu den gezeigten Werten');
+$kst = substr(hash('sha256', json_encode(['0171 5555555', '0171 1111111', '', '', ''])), 0, 16);
+$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'kontakt-wahl', 'id' => $e3['id'], 'wahl' => 'nein', 'stand' => $kst]));
 check(str_contains(ort($o), 'ok=kontakt-spaeter') && str_contains(aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'lesen'), 'Gewählt: nur als Akteneintrag'), 'Wahl ohne T2med-Zugang gemerkt');
+
+// Abgebrochene Ablage: „Steht der Eintrag in T2med?“ statt „In T2med ablegen“; „Ja“ vermerkt nur (das PDF steht), der Rest wartet auf den Zugang
+$marke = '{"t":{"Kontaktdaten":["ok",1],"PDF":["laeuft",1],"Akteneintrag":["ok",1]},"v":1,"z":1}';
+db($dir)->prepare("UPDATE einladungen SET status = 'ausgefuellt', geb_ok = 1, kontakt_offen = '', marke = ? WHERE id = ?")->execute([$marke, $e3['id']]);
+$o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $e3['id'], 'lesen');
+check(str_contains($o, 'Steht der Eintrag in T2med?') && str_contains($o, 'Nein, erneut schreiben') && !str_contains($o, 'data-fb-ablegen'), 'Frage statt Knopf');
+$n = ['aktion' => 'ablage-nachgesehen', 'id' => $e3['id'], 'wahl' => 'ja', 'stand' => substr(hash('sha256', $marke), 0, 16)];
+check(str_contains(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post($n)), '#CODE=403') || !str_contains(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post($n))), 'ok='), 'nur mit dem Recht „lesen“');
+check(str_contains(ort(aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post($n))), 'ok=nachgesehen') && db($dir)->query('SELECT status FROM einladungen WHERE id = ' . db($dir)->quote($e3['id']))->fetchColumn() === 'abgelegt', '„Ja“: abgelegt');
 
 // ---- Tablets und Bewertung (Briefkasten auf einem geschlossenen Anschluss: sofort „nicht erreichbar“) -----------------------
 db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('bk_url', 'http://127.0.0.1:9') ON CONFLICT(name) DO UPDATE SET wert = excluded.wert");

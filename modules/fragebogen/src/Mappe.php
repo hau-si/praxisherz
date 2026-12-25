@@ -310,6 +310,26 @@ final class Mappe {
         return self::gesperrt($p, static fn(): int => self::schreiben($k, $fhir, $p, $ids, $jetzt ?? time(), $nachgesehen));
     }
 
+    /** „Steht der Eintrag in T2med?“ – Ja: Jemand hat ihn dort gesehen, die ungeklärten Scores gelten als abgelegt. @return int Anzahl */
+    public static function steht(\PraxisherzModul $k, array $p, array $ids, ?int $jetzt = null): int {
+        return self::gesperrt($p, static function () use ($k, $p, $ids, $jetzt): int {
+            $ids = array_flip(array_map('intval', $ids));
+            $zeilen = array_filter(self::verlauf($k, $p), static fn($z) => isset($ids[$z['id']]) && $z['abgelegt'] === 0 && $z['unklar'] > 0);
+            if (!$zeilen) throw new \InvalidArgumentException('Hier ist nichts mehr zu entscheiden.');
+            self::abgelegt($k, $p, $zeilen, $jetzt ?? time());
+            return count($zeilen);
+        });
+    }
+
+    private static function abgelegt(\PraxisherzModul $k, array $p, array $zeilen, int $jetzt): void {
+        $s = Speicher::pdo()->prepare('UPDATE score_ergebnisse SET abgelegt = ? WHERE id = ?');
+        foreach ($zeilen as $z) {
+            $s->execute([$jetzt, $z['id']]);
+            self::unklarMerken($k, $z['id'], 0);
+            self::weg($k, $p, self::ersetzte($k, $z['statt']));       // steht jetzt in der Akte: Rückgängig gibt es nicht mehr
+        }
+    }
+
     private static function schreiben(\PraxisherzModul $k, Fhir $fhir, array $p, array $ids, int $jetzt, bool $nachgesehen): int {
         self::$weg = '';
         $a = self::kette($k, $p, $jetzt);
@@ -317,26 +337,23 @@ final class Mappe {
         $ids = array_flip(array_map('intval', $ids));
         $zeilen = array_reverse(array_values(array_filter(self::verlauf($k, $p), static fn($z) => isset($ids[$z['id']]) && $z['abgelegt'] === 0 && $z['text'] !== '')));
         if (!$zeilen) throw new \InvalidArgumentException('Es gibt nichts abzulegen.');
-        if (!$nachgesehen && array_filter($zeilen, static fn(array $z): bool => $z['unklar'] > 0)) throw new \InvalidArgumentException('Ob der Eintrag schon in der Akte steht, ist unklar. Bitte zuerst in T2med nachsehen, dann unter „In T2med ablegen“ bestätigen.');
+        if (!$nachgesehen && array_filter($zeilen, static fn(array $z): bool => $z['unklar'] > 0)) throw new \InvalidArgumentException(\PraxisherzMarke::FRAGE . ' Das ist unklar. ' . \PraxisherzMarke::HINWEIS);
         $text = implode("\n", array_map(static fn($z) => $z['text'], $zeilen));
         if (mb_strlen($text) > 4000) throw new \InvalidArgumentException('Der Akteneintrag wäre zu lang (über 4000 Zeichen). Bitte weniger Scores auf einmal ablegen.');
         $kuerzel = Scores::einstellungen()['kuerzel'];
+        // Vor dem Schreiben festhalten: Bricht der Vorgang mittendrin ab, sieht erst jemand in T2med nach
+        foreach ($zeilen as $z) self::unklarMerken($k, $z['id'], $jetzt);
         try {
             $r = \PraxisherzRueckweg::ablegen($k, $a + ['fhir' => $fhir, 'teile' => [['name' => 'Akteneintrag', 'gdt' => ['text' => $text],
                 'fhir' => static fn($f, string $kontext, string $token) => $f->eintragAblegen($kontext, $token, $kuerzel, $text, $jetzt)]]]);
         } catch (\PraxisherzUnklar $x) {
-            foreach ($zeilen as $z) self::unklarMerken($k, $z['id'], $jetzt);
             throw new \InvalidArgumentException($x->getMessage());
-        } catch (\RuntimeException $x) {
+        } catch (\InvalidArgumentException | \RuntimeException $x) {
+            foreach ($zeilen as $z) self::unklarMerken($k, $z['id'], 0);      // sicher nicht geschrieben
             throw new \InvalidArgumentException('In T2med nicht abgelegt: ' . $x->getMessage());
         }
         self::$weg = $r['text'];
-        $s = Speicher::pdo()->prepare('UPDATE score_ergebnisse SET abgelegt = ? WHERE id = ?');
-        foreach ($zeilen as $z) {
-            $s->execute([$jetzt, $z['id']]);
-            if ($z['unklar']) self::unklarMerken($k, $z['id'], 0);
-            self::weg($k, $p, self::ersetzte($k, $z['statt']));       // steht jetzt in der Akte: Rückgängig gibt es nicht mehr
-        }
+        self::abgelegt($k, $p, $zeilen, $jetzt);
         return count($zeilen);
     }
 

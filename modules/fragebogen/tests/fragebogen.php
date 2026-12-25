@@ -427,7 +427,8 @@ check(($fasse($gel)['was'] ?? null) === ['Größe und Gewicht'], 'Antwort ohne E
 foreach (['aufnahmelang', 'privat'] as $m) if (in_array('packyears', array_column(Muster::dateien()[$m]['bausteine'], 'rechnung'), true)) check(Boegen::pruefen(['bausteine' => $fasse(Muster::dateien()[$m]['bausteine'])['bausteine'] ?? []]) !== [], "Muster $m lässt sich zusammenfassen");
 
 // ---- Einstellungen und Hilfen ------------------------------------------------------------------------------------------------
-check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'ohne_tage' => 90, 'automatisch' => true, 'pruefung_sperre' => false, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
+$ohneWer = static fn(): array => array_diff_key(Einladungen::einstellungen(), ['kontakt_wer' => 1, 'kontakt_wann' => 1]);
+check($ohneWer() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'ohne_tage' => 90, 'automatisch' => true, 'pruefung_sperre' => false, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
 /** Alle Teile der Einstellungen auf einmal; was fehlt, bekommt die Vorgabe (Häkchen: aus). */
 $einst = static function (array $p): void {
     $p += ['faktor' => 'geburtsdatum', 'link_tage' => '14', 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'ohne_tage' => '90'];
@@ -435,13 +436,13 @@ $einst = static function (array $p): void {
 };
 // Jeder Teil ändert nur seine eigenen Felder, auch die Häkchen der anderen bleiben
 $einst(['faktor' => 'sms', 'link_tage' => '7', 'pruefung_sperre' => '1', 'automatisch' => '1', 'kontakt_telefon' => 'zusatz', 'kontakt_email' => 'nie', 'behalten_tage' => '40', 'abgelaufen_tage' => '50', 'ohne_tage' => '60']);
-$eVoll = Einladungen::einstellungen();
+$eVoll = $ohneWer();
 check($eVoll === ['faktor' => 'sms', 'link_tage' => 7, 'behalten_tage' => 40, 'abgelaufen_tage' => 50, 'ohne_tage' => 60, 'automatisch' => true, 'pruefung_sperre' => true, 'kontakt_telefon' => 'zusatz', 'kontakt_email' => 'nie'], 'alle Teile gespeichert');
 foreach (['schutz' => [['faktor' => 'waehlen', 'link_tage' => '9'], ['faktor' => 'waehlen', 'link_tage' => 9, 'pruefung_sperre' => false]], 'ablage' => [[], ['automatisch' => false]],
     'kontaktdaten' => [['kontakt_telefon' => 'leer', 'kontakt_email' => 'frage', 'automatisch' => '', 'faktor' => 'geburtsdatum'], ['kontakt_telefon' => 'leer', 'kontakt_email' => 'frage']],
     'aufbewahrung' => [['behalten_tage' => '11', 'abgelaufen_tage' => '12', 'ohne_tage' => '13', 'link_tage' => '90'], ['behalten_tage' => 11, 'abgelaufen_tage' => 12, 'ohne_tage' => 13]]] as $teil => [$felder, $anders]) {
     Einladungen::einstellungenSpeichern($teil, $felder);
-    check(Einladungen::einstellungen() == $anders + $eVoll, "Teil $teil ändert nur seine Felder");
+    check($ohneWer() == $anders + $eVoll, "Teil $teil ändert nur seine Felder");
     $einst(['faktor' => 'sms', 'link_tage' => '7', 'pruefung_sperre' => '1', 'automatisch' => '1', 'kontakt_telefon' => 'zusatz', 'kontakt_email' => 'nie', 'behalten_tage' => '40', 'abgelaufen_tage' => '50', 'ohne_tage' => '60']);
 }
 $einst(['automatisch' => '1']);
@@ -1184,7 +1185,7 @@ $t2 = new class([]) extends PraxisherzFragebogen\Fhir {
             'geschlecht' => 'female', 'geburtsdatum' => $patient['geburtsdatum'], 'telefon' => '', 'email' => '', 'adresse' => '']];
     }
     public array $zusatz = [];
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { $this->zusatz = $zusatz; $this->aufrufe[] = ['kontakt', $patientId, $telefon, $email]; return ['telefon' => $telefon !== '', 'email' => $email !== '']; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { $this->zusatz = $zusatz; $this->aufrufe[] = ['kontakt', $patientId, $telefon, $email]; return ['telefon' => $telefon !== '', 'email' => $email !== '']; }
 };
 $einst(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
 $auto = static function (string $pid, string $name, string $handy) use ($k, $aufnahme): string {
@@ -1192,6 +1193,11 @@ $auto = static function (string $pid, string $name, string $handy) use ($k, $auf
     Speicher::pdo()->prepare("UPDATE einladungen SET status = 'ausgefuellt', geb_ok = 1, ausgefuellt = ?, antworten = ? WHERE id = ?")->execute([time(),
         $k->verschluesseln(json_encode(['antworten' => ['grund' => 'Kontrolle', 'med' => 'nein', 'all' => 'nein', 'handy' => $handy], 'geburtsdatum' => '1980-02-03']), 'antworten'), $neu['id']]);
     return $neu['id'];
+};
+// Pause des Dienstes nach einem Fehlschlag ist vorbei
+$pauseVorbei = static function (string $id): void {
+    $d = json_decode((string)Einladungen::eins($id)['marke'], true); $d['z'] = 0;
+    Speicher::pdo()->prepare('UPDATE einladungen SET auto_versuch = 0, marke = ? WHERE id = ?')->execute([json_encode($d, JSON_UNESCAPED_UNICODE), $id]);
 };
 $a1 = $auto('p-901', 'Moritz Probe', '0171 9999999');
 Uebertragung::automatisch($k, $t2, 'Praxis');      // ältere Bögen aus den Tests oben (mit gültigem Zugang) gehen dabei weg
@@ -1203,7 +1209,7 @@ $t2->kaputt = true;
 check(Uebertragung::automatisch($k, $t2, 'Praxis')['fehler'] === 1 && Einladungen::eins($a1)['auto_fehler'] === 'T2med antwortet nicht.', 'Fehler gemerkt');
 $t2->kaputt = false;
 check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0, 'nach einem Fehler erst nach der Pause erneut');
-Speicher::pdo()->prepare('UPDATE einladungen SET auto_versuch = 0 WHERE id = ?')->execute([$a1]);
+$pauseVorbei($a1);
 check(Uebertragung::automatisch($k, $t2, 'Praxis') === ['abgelegt' => 1, 'kontakt' => 0, 'fehler' => 0], 'automatisch abgelegt');
 $e1 = Einladungen::eins($a1);
 check($e1['status'] === 'abgelegt' && $e1['abgelegt_von'] === 'automatisch' && $e1['auto_fehler'] === '' && $t2->aufrufe[0] === ['pdf', 'k901', 'tok901', true] && $t2->aufrufe[1][0] === 'eintrag', 'PDF und Akteneintrag');
@@ -1283,10 +1289,10 @@ $gKontext('ctx-950', 'p-950', '+49 171 5550000');
 check(Uebertragung::automatisch($k, $t2, 'Praxis')['kontakt'] === 1 && Einladungen::eins($gb)['kontakt_offen'] === '' && count($t2->aufrufe) === $vorher, 'verglichen: gleich, erledigt');
 Speicher::pdo()->prepare('UPDATE einladungen SET kontakt_offen = ? WHERE id = ?')->execute([$ge['kontakt_offen'], $gb]);
 Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'ctx-950'");
-$gKontext('ctx-950b', 'p-950', '0171 1');
+$gKontext('ctx-950b', 'p-950', '0171 1000000');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 $go = Uebertragung::kontaktOffen($k, Einladungen::eins($gb));
-check($go['t2_telefon'] === '0171 1' && !isset($go['unbekannt']) && $go['wahl'] === '', 'verglichen: abweichend, Rückfrage mit dem Stand aus T2med');
+check($go['t2_telefon'] === '0171 1000000' && !isset($go['unbekannt']) && $go['wahl'] === '', 'verglichen: abweichend, Rückfrage mit dem Stand aus T2med');
 // Steht der Patient sicher im Verzeichnis, fragt auch nach der Ablage per GDT nur die Patientenkarte
 $vz = \Praxisherz\Core\Verzeichnis::class; class_exists('PraxisherzPatienten') && class_exists($vz) || require_once $repo . '/core/php/Verzeichnis.php';
 $patAlt = [\PraxisherzPatienten::$ordner, \PraxisherzPatienten::$meldungen]; mkdir("$dir/gvz/spool", 0770, true);
@@ -1316,7 +1322,7 @@ check($lauf['fehler'] === 1 && count(glob("$dir/gdt-erg/gdt-*.json")) === 1 && E
 Uebertragung::automatisch($k, $tu, 'Praxis', time() + 86400);
 check($tu->n === 1 && count(glob("$dir/gdt-erg/gdt-*.json")) === 1, 'ungeklärt: nicht von selbst wiederholt');
 // Von Hand ungeklärt: dieselbe Sperre für den Dienst
-Speicher::pdo()->exec("UPDATE einladungen SET unklar = 0, auto_fehler = '', auto_versuch = 0");
+Speicher::pdo()->exec("UPDATE einladungen SET unklar = 0, marke = '', auto_fehler = '', auto_versuch = 0 WHERE status = 'ausgefuellt'");
 $hand = static fn($f) => Uebertragung::ablegen($k, $f, Einladungen::eins($gu), Uebertragung::kontextFuer(Einladungen::eins($gu)), 'Praxis', 'anna');
 try { $hand($tu); check(false, 'abgelegt'); } catch (PraxisherzUnklar) {}
 check($tu->n === 2 && (int)Einladungen::eins($gu)['unklar'] > 0 && str_contains(Einladungen::eins($gu)['auto_fehler'], 'in der Akte nachsehen'), 'von Hand ungeklärt: am Bogen gemerkt');
@@ -1325,14 +1331,18 @@ check(count($t2->aufrufe) === $vorher && count(glob("$dir/gdt-erg/gdt-*.json")) 
 // Nach dem Ablegen gleich der nächste: ohne Patienten aus T2med irgendeiner, sonst nur einer desselben Patienten
 check(Einladungen::naechster(null) === (string)Einladungen::liste('ausgefuellt')[0]['id'] && Einladungen::naechster(['pid' => 'p-951', 'name' => 'Gerda Datei', 'geburtsdatum' => '1980-02-03']) === (string)$gu
     && Einladungen::naechster(['pid' => 'p-fremd', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01']) === '', 'nächster ausgefüllter Bogen wechselt nie den Patienten aus T2med');
-// danach von Hand abgelegt: Meldung und Sperre weg, die gewählte Übernahme der Telefonnummer läuft
-$hand($t2);
+// Der Knopf schreibt nicht über die offene Frage hinweg; „Nein, erneut schreiben“ legt ab: Meldung und Sperre weg, die gewählte Übernahme der Telefonnummer läuft
+try { $hand($t2); check(false, 'über die Frage hinweg geschrieben'); } catch (PraxisherzUnklar) {}
+check(count($t2->aufrufe) === $vorher, 'nichts geschrieben, solange die Frage offen ist');
+$gx = Einladungen::eins($gu);
+try { Uebertragung::nachgesehen($k, $t2, $gu, false, 'veraltet', 'Praxis', 'anna'); check(false, 'Antwort zu einem anderen Stand'); } catch (InvalidArgumentException) {}
+check(Uebertragung::nachgesehen($k, $t2, $gu, false, Uebertragung::marke($gx)->kennung(), 'Praxis', 'anna')['weg'] === 'fhir', '„Nein, erneut schreiben“');
 $gx = Einladungen::eins($gu);
 check($gx['status'] === 'abgelegt' && (int)$gx['unklar'] === 0 && $gx['auto_fehler'] === '' && (int)$gx['auto_versuch'] === 0, 'nach dem Ablegen aufgeräumt');
 Uebertragung::waehlen($k, $gx, 'ja');
 $tp = new class([]) extends PraxisherzFragebogen\Fhir {
     public int $n = 0;
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { $this->n++; throw new PraxisherzUnklar(PraxisherzUnklar::MELDUNG); }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { $this->n++; throw new PraxisherzUnklar(PraxisherzUnklar::MELDUNG); }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void { $this->n++; throw new PraxisherzUnklar(PraxisherzUnklar::MELDUNG); }
 };
 check(Uebertragung::automatisch($k, $tp, 'Praxis')['fehler'] === 1 && $tp->n === 1, 'Zeitablauf beim Ändern der Kontaktdaten');
@@ -1388,18 +1398,18 @@ check(end($t2->aufrufe)[0] === 'eintrag' && str_contains(end($t2->aufrufe)[3], '
 $einst($basisE);
 // zusätzlich eintragen: die vorhandene Angabe bleibt, nichts doppelt
 $tz = new class([]) extends PraxisherzFragebogen\Fhir {
-    public array $gesendet = [];
+    public array $gesendet = []; public ?array $da = null;
     public function __construct(array $v) { parent::__construct(['base_url' => 'https://t2med.example.org/fhir'] + $v); }
     protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $daten = null, array $kopf = [], string $pfad = ''): array {
-        if ($methode === 'GET') return ['status' => 200, 'body' => ['resourceType' => 'Patient', 'id' => 'p-1', 'meta' => ['versionId' => '3'], 'telecom' => [['system' => 'phone', 'value' => '0171 0000009', 'use' => 'home']]]];
-        $this->gesendet[] = $daten;
+        if ($methode === 'GET') return ['status' => 200, 'body' => $this->da ?? ['resourceType' => 'Patient', 'id' => 'p-1', 'meta' => ['versionId' => '3'], 'telecom' => [['system' => 'phone', 'value' => '0171 0000009', 'use' => 'home']]]];
+        $this->gesendet[] = $this->da = $daten;
         return ['status' => 200, 'body' => $daten];
     }
 };
 check($tz->kontaktSchreiben('p-1', 'tok', '0174 1234567', 'max@example.org', ['telefon', 'email']) === ['telefon' => true, 'email' => true]
     && array_column($tz->gesendet[0]['telecom'], 'value') === ['0171 0000009', '0174 1234567', 'max@example.org'], 'zusätzlich: vorhandene Nummer bleibt, neue dahinter');
 check($tz->kontaktSchreiben('p-1', 'tok', '0171 0000009', '', ['telefon']) === ['telefon' => false, 'email' => false] && count($tz->gesendet) === 1, 'zusätzlich: gleiche Nummer nicht doppelt');
-$tz->kontaktSchreiben('p-1', 'tok', '0174 1234567', '');
+$tz->da = null; $tz->kontaktSchreiben('p-1', 'tok', '0174 1234567', '');
 check(array_column($tz->gesendet[1]['telecom'], 'value') === ['0174 1234567'], 'ersetzen: vorhandene Nummer überschrieben');
 // Ein kaputter Bogen hält die anderen nicht auf: unerwarteter Fehler (kein gewöhnlicher T2med-Fehler) bei einem, der nächste wird abgelegt.
 Uebertragung::automatisch($k, $t2, 'Praxis');
@@ -1420,12 +1430,12 @@ $t3 = new class([]) extends PraxisherzFragebogen\Fhir {
         $this->abgelegt[] = $kontext;
     }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void {}
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { return ['telefon' => false, 'email' => false]; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { return ['telefon' => false, 'email' => false]; }
 };
 $lauf = Uebertragung::automatisch($k, $t3, 'Praxis');
 check($lauf['fehler'] === 1 && $lauf['abgelegt'] === 1 && $t3->abgelegt === ['k932'] && Einladungen::eins($b2)['status'] === 'abgelegt', 'unerwarteter Fehler an einem Bogen: der nächste wird trotzdem abgelegt: ' . json_encode($lauf));
 $f1 = Einladungen::eins($b1);
-check($f1['status'] === 'ausgefuellt' && str_contains($f1['auto_fehler'], 'nicht automatisch ablegen (TypeError)') && !str_contains($f1['auto_fehler'], 'erfunden') && (int)$f1['auto_versuch'] > 0, 'Fehler am Bogen vermerkt, ohne Inhalt: ' . $f1['auto_fehler']);
+check($f1['status'] === 'ausgefuellt' && (int)$f1['unklar'] > 0 && $f1['auto_fehler'] === PraxisherzMarke::HINWEIS && !str_contains($f1['auto_fehler'], 'erfunden') && (int)$f1['auto_versuch'] > 0, 'Fehler am Bogen vermerkt, ohne Inhalt: ' . $f1['auto_fehler']);
 check($t3->vermerk === ['k931' => 1, 'k932' => 1] && Einladungen::eins($b2)['auto_fehler'] === '' && (int)Einladungen::eins($b2)['auto_versuch'] === 0, 'Vermerk nur während des Versuchs, nach dem Ablegen gelöscht');
 // Bricht der Lauf an einem Bogen ganz ab (z. B. Speicher erschöpft, nicht abfangbar), bleibt der Vermerk stehen: Der nächste Lauf
 // überspringt diesen Bogen für die Pause und kommt zu den anderen.
@@ -1436,11 +1446,156 @@ $t3->abgelegt = [];
 $lauf = Uebertragung::automatisch($k, $t3, 'Praxis');
 check($lauf === ['abgelegt' => 1, 'kontakt' => 0, 'fehler' => 0] && $t3->abgelegt === ['k933'] && Einladungen::eins($b1)['auto_fehler'] === Uebertragung::UNTERBROCHEN, 'abgebrochener Bogen wird übersprungen, die anderen laufen');
 $lauf = Uebertragung::automatisch($k, $t3, 'Praxis', time() + Uebertragung::PAUSE + 1);
-check($lauf['fehler'] === 1 && str_contains(Einladungen::eins($b1)['auto_fehler'], 'TypeError'), 'nach der Pause neuer Versuch');
+check($lauf['fehler'] === 0 && $t3->abgelegt === ['k933'], 'Abbruch mitten im Schreiben: kein neuer Versuch von selbst');
 Einladungen::loeschen($b1);
 $einst(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
 $a4 = $auto('p-901', 'Moritz Probe', '0171 9999999');
 check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0 && Einladungen::eins($a4)['status'] === 'ausgefuellt', 'abgeschaltet: nicht automatisch');
+
+Speicher::pdo()->exec('PRAGMA synchronous = OFF');      // viele kleine Läufe hintereinander
+// ---- Abbruch an jeder Stelle: danach steht jeder Teil genau einmal in T2med, gefragt wird nur bei offenem Ausgang (Entscheidung 25.12.2026) ------------------
+Speicher::pdo()->exec("DELETE FROM einladungen WHERE name IN ('Moritz Probe', 'Erika Beispiel', 'Max Mustermann')");
+$ab = new class([]) extends PraxisherzFragebogen\Fhir {
+    public array $akte = []; public int $n = 0; public int $bei = 0; public mixed $wirft = null; public string $teil = '';
+    private function tun(string $was): void {
+        if ($this->wirft && $was === $this->teil) throw $this->wirft;
+        if (++$this->n === $this->bei) throw new Error('Abbruch');
+        $this->akte[] = $was;
+        if (++$this->n === $this->bei) throw new Error('Abbruch');
+    }
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->tun('PDF'); }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void { $this->tun(str_contains($text, 'Kontaktdaten laut') ? 'Kontakt' : 'Akteneintrag'); }
+};
+$abBogen = static function (string $n) use ($k, $auto): string {
+    Speicher::pdo()->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(["kab$n", json_encode(['pid' => "p-ab$n", 'name' => 'Rita Abbruch', 'geburtsdatum' => '1980-02-03', 'telefon' => '0171 0000005', 'email' => '']), $k->verschluesseln("tok$n", 't2med'), time() + 86400]);
+    return $auto("p-ab$n", 'Rita Abbruch', '0174 9999999');
+};
+$einst($basisE + ['kontakt_telefon' => 'nie']);      // dritter Schreibvorgang: Kontaktdaten als Akteneintrag
+$jz = time();
+foreach (range(1, 6) as $bei) foreach (['Fehler', 'Dienst weg', 'von Hand'] as $art) {
+    $x = $abBogen("$bei-" . substr($art, -1)); $ab->akte = []; $ab->n = 0; $ab->bei = $bei; $fragen = 0;
+    try {
+        if ($art === 'von Hand') Uebertragung::ablegen($k, $ab, Einladungen::eins($x), Uebertragung::kontextFuer(Einladungen::eins($x)), 'Praxis', 'anna');
+        else Uebertragung::automatisch($k, $ab, 'Praxis', $jz);
+    } catch (Throwable) {}
+    if ($art === 'Dienst weg') {      // niemand konnte noch etwas vermerken: nur „wird geschrieben“ steht da
+        $m = str_replace('"unklar"', '"laeuft"', Einladungen::eins($x)['marke']);
+        Speicher::pdo()->prepare('UPDATE einladungen SET marke = ?, unklar = 0, auto_fehler = ?, auto_versuch = ? WHERE id = ?')->execute([$m, Uebertragung::UNTERBROCHEN, $jz, $x]);
+        $da = count($ab->akte);
+        Uebertragung::automatisch($k, $ab, 'Praxis', $jz + 60);
+        check(count($ab->akte) === $da, "$art $bei: solange es noch laufen könnte, nichts");
+    }
+    for ($t = $jz + 700; $t < $jz + 6000; $t += 700) {
+        Uebertragung::automatisch($k, $ab, 'Praxis', $t);
+        $e = Einladungen::eins($x); $m = Uebertragung::marke($e);
+        if ($offen = $m->unklar()) {
+            check((int)$e['unklar'] > 0 && $e['auto_fehler'] !== '', "$art $bei: am Bogen vermerkt"); $fragen++;
+            try { Uebertragung::nachgesehen($k, $ab, $x, in_array($offen[0], $ab->akte, true), $m->kennung(), 'Praxis', 'anna', $t); } catch (RuntimeException) {}
+        }
+        if (!empty(Uebertragung::kontaktOffen($k, $e)['unklar'])) {
+            $fragen++;
+            if (in_array('Kontakt', $ab->akte, true)) Uebertragung::kontaktErledigt($k, $e); else Uebertragung::waehlen($k, $e, 'nein');
+        }
+    }
+    $e = Einladungen::eins($x);
+    $da = $ab->akte; sort($da);
+    check($da === ['Akteneintrag', 'Kontakt', 'PDF'] && $fragen === 1 && $e['status'] === 'abgelegt' && $e['kontakt_offen'] === '' && $e['auto_fehler'] === '', "$art, Abbruch $bei: " . json_encode([$ab->akte, $fragen, $e['status'], $e['auto_fehler'], $e['marke']]));
+    Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$x]);
+}
+// Abbruch vor dem Schreiben (z. B. Speicher beim PDF): keine Frage, aber höchstens zehn Versuche
+$ab->bei = 0; $ab->akte = [];
+$x = $abBogen('v'); $zahl = 0;
+for ($t = $jz; $t < $jz + 2 * 86400; $t += 600) {
+    Speicher::pdo()->exec("UPDATE kontexte SET bis = " . ($t + 3600) . " WHERE kontext = 'kabv'");
+    if (Uebertragung::marke(Einladungen::eins($x))->faellig($t)) { $zahl++; Uebertragung::marke(Einladungen::eins($x))->versuch($t); Speicher::pdo()->prepare('UPDATE einladungen SET auto_fehler = ?, auto_versuch = ? WHERE id = ?')->execute([Uebertragung::UNTERBROCHEN, $t, $x]); }
+}
+Uebertragung::automatisch($k, $ab, 'Praxis', $t);
+check($zahl === PraxisherzMarke::VERSUCHE && $ab->akte === [] && Einladungen::eins($x)['auto_fehler'] === PraxisherzMarke::AUFGEHOERT, "Abbruch vor dem Schreiben: $zahl Versuche");
+Uebertragung::ablegen($k, $ab, Einladungen::eins($x), Uebertragung::kontextFuer(Einladungen::eins($x), $t), 'Praxis', 'anna', true, $t);
+check($ab->akte === ['PDF', 'Akteneintrag', 'Kontakt'] && Einladungen::eins($x)['auto_fehler'] === '', 'von Hand geht es weiter');
+// Eintrag sicher abgelehnt: PDF nie doppelt, der Dienst holt nur den Eintrag nach – höchstens zehnmal
+$x = $abBogen('r'); $ab->akte = []; $ab->teil = 'Akteneintrag'; $ab->wirft = new RuntimeException('Kürzel unbekannt', 422); $n = 0;
+for ($t = $jz; $t < $jz + 2 * 86400; $t += 600) {
+    Speicher::pdo()->exec("UPDATE kontexte SET bis = " . ($t + 3600) . " WHERE kontext = 'kabr'");
+    $vor = Uebertragung::marke(Einladungen::eins($x))->faellig($t); Uebertragung::automatisch($k, $ab, 'Praxis', $t); $n += (int)$vor;
+}
+check($n === PraxisherzMarke::VERSUCHE && $ab->akte === ['PDF', 'Kontakt'] && str_contains(Einladungen::eins($x)['auto_fehler'], 'Kürzel unbekannt') && str_contains(Einladungen::eins($x)['auto_fehler'], 'aufgehört'), "abgelehnt: $n Versuche " . json_encode($ab->akte) . Einladungen::eins($x)['auto_fehler']);
+$ab->wirft = null;
+Uebertragung::ablegen($k, $ab, Einladungen::eins($x), Uebertragung::kontextFuer(Einladungen::eins($x), $t), 'Praxis', 'anna', true, $t);
+check($ab->akte === ['PDF', 'Kontakt', 'Akteneintrag'] && Einladungen::eins($x)['auto_fehler'] === '', 'von Hand nur der fehlende Eintrag');
+$einst($basisE);
+
+// ---- Kontaktdaten ohne Versionsnummer oder mit geändertem Stand: immer Rückfrage „In T2med steht: … Ersetzen durch …?“ -----------------------------------------
+$kv = new class([]) extends PraxisherzFragebogen\Fhir {
+    public array $telecom = []; public string $version = ''; public array $wege = []; public int $put = 200; public mixed $zwischen = null; public bool $abbruch = false;
+    public function __construct(array $v) { parent::__construct($v + ['base_url' => 'https://t2med.example.org/fhir', 'launch_urls' => []]); }
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {}
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void { $this->wege[] = 'Eintrag'; }
+    protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $daten = null, array $kopf = [], string $pfad = ''): array {
+        $this->wege[] = $methode;
+        if ($methode === 'PUT') {
+            if ($this->zwischen) { ($this->zwischen)(); $this->zwischen = null; }
+            if ($this->put >= 400) return ['status' => $this->put, 'body' => null];
+            $this->telecom = $daten['telecom'];
+            if ($this->abbruch) { $this->abbruch = false; throw new Error('Abbruch'); }
+            return ['status' => 200, 'body' => $daten];
+        }
+        return ['status' => 200, 'body' => ['resourceType' => 'Patient', 'id' => basename((string)parse_url($url, PHP_URL_PATH)), 'telecom' => $this->telecom] + ($this->version !== '' ? ['meta' => ['versionId' => $this->version]] : [])];
+    }
+    public function handy(): array { return array_column($this->telecom, 'value'); }
+};
+$handy = static fn(string $n): array => [['system' => 'phone', 'value' => $n, 'use' => 'mobile']];
+$kvLos = static function (string $n) use ($k, $kv, $abBogen, $handy): string { $kv->wege = []; $kv->telecom = $handy('0171 0000005'); $x = $abBogen($n); Uebertragung::automatisch($k, $kv, 'Praxis'); return $x; };
+$einst($basisE + ['kontakt_telefon' => 'ersetzen']);
+$x = $kvLos('k1'); $d = Uebertragung::kontaktOffen($k, Einladungen::eins($x));
+check($d['telefon'] === '0174 9999999' && $d['t2_telefon'] === '0171 0000005' && $d['wahl'] === '' && !in_array('PUT', $kv->wege, true) && $kv->handy() === ['0171 0000005'], 'ohne Versionsnummer schreibt auch „immer ersetzen“ nicht von selbst: ' . json_encode($d));
+// Inzwischen anderer Stand in T2med: noch einmal fragen, dann ersetzen
+$kv->telecom = $handy('0172 0000006');
+try { Uebertragung::waehlen($k, Einladungen::eins($x), 'ja', 'veraltet'); check(false, 'Antwort zu einem anderen Stand'); } catch (InvalidArgumentException) {}
+Uebertragung::waehlen($k, Einladungen::eins($x), 'ja', Uebertragung::kontaktKennung($d));
+Uebertragung::automatisch($k, $kv, 'Praxis');
+$d = Uebertragung::kontaktOffen($k, Einladungen::eins($x));
+check($d['wahl'] === '' && !empty($d['geaendert']) && $d['t2_telefon'] === '0172 0000006' && !in_array('PUT', $kv->wege, true) && Einladungen::eins($x)['auto_fehler'] === '', 'anderer Stand als angezeigt: nicht geschrieben, frisch gefragt: ' . json_encode([$d, $kv->wege, Einladungen::eins($x)['auto_fehler']]));
+Uebertragung::waehlen($k, Einladungen::eins($x), 'ja', Uebertragung::kontaktKennung($d)); $kv->wege = [];
+Uebertragung::automatisch($k, $kv, 'Praxis');
+check($kv->handy() === ['0174 9999999'] && $kv->wege === ['GET', 'PUT', 'GET'] && Einladungen::eins($x)['kontakt_offen'] === '', '„Ersetzen“: frisch gelesen, geschrieben, geprüft: ' . json_encode($kv->wege));
+$x = $kvLos('k2'); Uebertragung::waehlen($k, Einladungen::eins($x), 'zusatz'); Uebertragung::automatisch($k, $kv, 'Praxis');
+check($kv->handy() === ['0171 0000005', '0174 9999999'], '„Zusätzlich eintragen“');
+$x = $kvLos('k3'); Uebertragung::waehlen($k, Einladungen::eins($x), 'nein'); Uebertragung::automatisch($k, $kv, 'Praxis');
+check($kv->handy() === ['0171 0000005'] && end($kv->wege) === 'Eintrag', '„Nicht ändern“: Patientendaten bleiben, Angabe als Akteneintrag');
+// Mit Versionsnummer schreibt die Regel; Konflikt (409, 412) ⇒ Rückfrage mit dem frischen Stand
+$kv->version = '7';
+$x = $kvLos('k4'); check($kv->handy() === ['0174 9999999'] && Einladungen::eins($x)['kontakt_offen'] === '', 'mit Versionsnummer: Regel gilt');
+foreach ([409, 412] as $s) {
+    $kv->put = $s; $kv->zwischen = static function () use ($kv, $handy): void { $kv->telecom = $handy('0173 0000007'); };
+    $x = $kvLos("k$s"); $d = Uebertragung::kontaktOffen($k, Einladungen::eins($x));
+    check($d['wahl'] === '' && $d['t2_telefon'] === '0173 0000007' && $kv->handy() === ['0173 0000007'], "HTTP $s: gefragt");
+}
+$kv->put = 200;
+// Rückfrage in der Basis ausgeschaltet: ohne Versionsnummer schreiben, aber frisch gelesen und geprüft; „frage“ in der Regel gilt weiter
+$aus = new (get_class($kv))(['kontakt_rueckfrage' => false]); $merk = $kv; $kv = $aus;
+$kvAus = static function (string $n) use ($k, $aus, $abBogen, $handy): string { $aus->wege = []; $aus->telecom = $handy('0171 0000005'); $x = $abBogen($n); Uebertragung::automatisch($k, $aus, 'Praxis'); return $x; };
+$x = $kvAus('k5'); check($aus->handy() === ['0174 9999999'] && $aus->wege === ['Eintrag', 'GET', 'PUT', 'GET'] && Einladungen::eins($x)['kontakt_offen'] === '', 'Rückfrage aus: ' . json_encode($aus->wege));
+// Abbruch mitten im Ändern: der nächste Lauf liest frisch und schreibt nichts doppelt
+$aus->abbruch = true; $x = $kvAus('k6');
+check($aus->handy() === ['0174 9999999'] && Uebertragung::marke(Einladungen::eins($x))->fehlt() === ['Kontaktdaten'], 'Abbruch nach dem Ändern: ' . Einladungen::eins($x)['marke']);
+$aus->wege = []; Uebertragung::automatisch($k, $aus, 'Praxis', time() + 700);
+check(!in_array('PUT', $aus->wege, true) && Einladungen::eins($x)['kontakt_offen'] === '' && Uebertragung::marke(Einladungen::eins($x))->fehlt() === [], 'nachgeholt, nichts doppelt: ' . json_encode($aus->wege) . Einladungen::eins($x)['marke']);
+$einst($basisE);
+$x = $kvAus('k7'); check(!in_array('PUT', $aus->wege, true) && Uebertragung::kontaktOffen($k, Einladungen::eins($x))['wahl'] === '', 'Regel „frage“ bleibt auch mit ausgeschalteter Rückfrage');
+// Ändern scheitert immer: nach zehn Versuchen entscheidet wieder das Praxisteam
+$merk->version = '7'; $merk->put = 422; $merk->telecom = $handy('0171 0000005');
+Uebertragung::waehlen($k, Einladungen::eins($x), 'ja'); $n = 0;
+for ($t = $jz; $t < $jz + 2 * 86400; $t += 600) { Speicher::pdo()->exec("UPDATE kontexte SET bis = " . ($t + 3600) . " WHERE kontext = 'kabk7'"); $merk->wege = []; Uebertragung::automatisch($k, $merk, 'Praxis', $t); $n += (int)in_array('PUT', $merk->wege, true); }
+check($n === PraxisherzMarke::VERSUCHE && Uebertragung::kontaktOffen($k, Einladungen::eins($x))['wahl'] === '' && Einladungen::eins($x)['auto_fehler'] === PraxisherzMarke::AUFGEHOERT, "Kontaktdaten: $n Versuche");
+Speicher::pdo()->exec("DELETE FROM einladungen WHERE name = 'Rita Abbruch'"); Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext LIKE 'kab%'");
+// Regeln für neue Kontaktdaten: Vorgabe „frage“, wer und wann wird vermerkt
+check(Einladungen::einstellungen()['kontakt_telefon'] === 'frage' && Einladungen::einstellungen()['kontakt_email'] === 'frage', 'Vorgabe: Rückfrage');
+Einladungen::einstellungenSpeichern('kontaktdaten', ['kontakt_telefon' => 'zusatz', 'kontakt_email' => 'frage'], 'Anna Admin');
+check(Einladungen::einstellungen()['kontakt_wer'] === 'Anna Admin' && abs(Einladungen::einstellungen()['kontakt_wann'] - time()) < 5, 'Vermerk wer und wann');
+Einladungen::einstellungenSpeichern('ablage', [], 'Berta Admin');
+check(Einladungen::einstellungen()['kontakt_wer'] === 'Anna Admin' && Einladungen::einstellungen()['kontakt_telefon'] === 'zusatz', 'andere Einstellungen ändern den Vermerk nicht');
+$einst($basisE);
 
 // ---- Tablet in der Praxis: koppeln, Fragebogen schicken, Geburtsdatum am Tablet ----------------------------------------------
 $knoten = static function (string $datei, string $js, array $args) use ($repo): mixed {
@@ -2386,6 +2541,28 @@ check(Einladungen::eins($did)['daten'] !== '', 'von selbst: wartet auf den Zugan
 $alsBasis(fn() => $V::t2medSetzen($rid, 'handy', $V::t2Kennung('handy', '+491711112224'), 'nein', 'Test'));
 $t2->aufrufe = [];
 check($D::nachholen($k, $t2) === 1 && $t2->aufrufe === [] && Einladungen::eins($did) === null, 'an der Karte „Nein“ gesagt: wird auch später nicht eingetragen');
+// Mit Zugang, aber T2med nennt keine Versionsnummer: nicht von selbst schreiben, die Patientenkarte fragt. Ein immer scheiternder Versuch endet nach PraxisherzMarke::VERSUCHE
+$kdp = static fn(int $bis) => Speicher::pdo()->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['kdp', json_encode(['pid' => 'p-77', 'nummer' => '77', 'name' => 'Eva Beispiel', 'geburtsdatum' => $eva['geburtsdatum'],
+    'telefon' => '0170 1234567', 'email' => 'eva@example.org', 'kontext' => 'kdp']), $k->verschluesseln('tok-dp', 't2med'), $bis]);
+$tf = new class([]) extends PraxisherzFragebogen\Fhir {
+    public int $n = 0; public bool $fragt = false;
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array {
+        $this->n++;
+        throw $this->fragt ? new PraxisherzKontaktFrage(['telefon' => ['alt' => '0170 1234567', 'neu' => $telefon]]) : new RuntimeException('T2med lehnt die Änderung ab.');
+    }
+};
+[$did, $t] = $neueNummer('0171 1112225');
+$kdp(time() + 9 * 86400);
+foreach (range(1, 15) as $i) $D::nachholen($k, $tf, time() + $i * 1900);
+check($tf->n === PraxisherzMarke::VERSUCHE && Einladungen::eins($did) === null, "höchstens zehn Versuche: {$tf->n}");
+[$did, $t] = [null, null]; Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'kdp'");
+[$did, $t] = $neueNummer('0171 1112226');
+$kdp(time() + 3600); $tf->fragt = true; $tf->n = 0;
+$D::nachholen($k, $tf); $D::nachholen($k, $tf);
+$alsBasis(fn() => $V::meldungen(['fragebogen']));
+check($tf->n === 1 && Einladungen::eins($did) === null && in_array(['handy', '+491711112226'], $karte(), true), 'Rückfrage geht an die Patientenkarte: ' . json_encode($karte()));
+Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'kdp'");
+$alsBasis(fn() => $V::t2medSetzen($rid, 'handy', $V::t2Kennung('handy', '+491711112226'), 'nein', 'Test'));
 $einst($basisE);
 // Ausgefüllter Bogen eines Patienten, den das Verzeichnis sicher kennt
 $ridO = $alsBasis(static fn() => $V::speichern(0, ['nummer' => '920', 'vorname' => 'Olga', 'nachname' => 'Muster', 'geburt' => '03.02.1980', 'tel' => ['0174 9200001']], 'patient', 'Test'));
