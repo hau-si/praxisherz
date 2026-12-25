@@ -91,7 +91,7 @@ $l = Erinnern::liste(Dokumente::eins($id));
 check(count($l) === 1 && $l[0]['anlass'] === 'Kontrolltermin' && !$l[0]['fremd'] && $l[0]['wer'] === 'Anna Muster' && str_contains(json_encode(Dokumente::bearbeitung(Dokumente::eins($id)), JSON_UNESCAPED_UNICODE), 'Erinnerung vorgemerkt: Kontrolltermin am 01.06.2027'), 'am Dokument vermerkt, wer es war');
 wirft(fn() => $merken($id), 'schon vorgemerkt');
 // Die Basis nimmt genau diese Datei an (gemeinsamer Aufbau)
-foreach (['Zeiten', 'Recall'] as $c) require_once dirname(__DIR__, 3) . "/core/php/$c.php";
+foreach (['Zeiten', 'RecallAblauf', 'Recall'] as $c) require_once dirname(__DIR__, 3) . "/core/php/$c.php";
 $lesen = new ReflectionMethod(Praxisherz\Core\Recall::class, 'briefLesen');
 check(($lesen->invoke(null, $dateien()[0], time() + 86400)['termin'] ?? '') === '2027-06-01', 'Recall der Basis versteht die Meldung');
 // Patient danach geändert: steht rot am Dokument; zurücknehmen
@@ -102,6 +102,12 @@ Erinnern::zuruecknehmen($k, $id, $kn, 'Anna Muster');
 check(json_decode((string)file_get_contents($dateien()[0]), true) === ['format' => 1, 'kennung' => $kn, 'geloescht' => true] && Erinnern::liste(Dokumente::eins($id)) === [], 'zurückgenommen');
 wirft(fn() => Erinnern::zuruecknehmen($k, $id, $kn, 'Anna Muster'), 'schon zurückgenommen');
 array_map('unlink', $dateien());
+
+// ---- Unzustellbare Erinnerung: Marke an den Recall, sonst an das Telefon ----------------------------------------------------------------
+$zurueck = static fn(): array => glob("$dir/recall/zustellfehler-*.json") ?: [];
+check(Erinnern::mailZurueck($k, '0a1b2c3d4e5f6a7b', strtotime('2026-12-20 08:00:00')) && !Erinnern::mailZurueck($k, '../x', 1) && count($zurueck()) === 1, 'zurückgekommen: gemeldet, kaputte Marke nicht');
+check(json_decode((string)file_get_contents($zurueck()[0]), true) === ['format' => 1, 'marke' => '0a1b2c3d4e5f6a7b', 'zeit' => strtotime('2026-12-20 08:00:00')] && (fileperms($zurueck()[0]) & 0777) === 0660, 'nur Marke und Zeit');
+array_map('unlink', $zurueck());
 
 // ---- Nur bei sicher zugeordnetem Patienten -------------------------------------------------------------------------------------------
 foreach ([['p_nummer' => ''], ['p_geb' => ''], ['p_stand' => 'mehrdeutig'], ['p_stand' => 'unbekannt'], ['p_geb' => '1970-04-02'], ['p_nummer' => '9999'], ['p_nachname' => ''],

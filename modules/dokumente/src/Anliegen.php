@@ -115,13 +115,14 @@ final class Anliegen {
     }
 
     /**
-     * Eine Antwort aus dem Telefon kam als unzustellbar zurück: zustellfehler/<marke>.json {marke, code, zeit} – nur die Marke der E-Mail und
+     * Eine Antwort aus dem Telefon oder eine Erinnerung aus dem Recall der Basis kam als unzustellbar zurück: zustellfehler/<marke>.json {marke, code, zeit} – nur die Marke der E-Mail und
      * der Statuscode des Mailservers, keine Adresse, kein Text. false = Telefon gerade nicht erreichbar (die Meldung kommt beim nächsten Abruf wieder).
      */
     public static function zustellfehler(array $f, int $zeit): bool {
         $marke = (string)($f['marke'] ?? '');
         if (!preg_match('/^[0-9a-f]{16}$/D', $marke)) return true;      // nichts zuzuordnen: als erledigt merken
-        if (!self::moeglich()) return false;
+        $recall = Erinnern::mailZurueck(\dk_modul(), $marke, $zeit);      // Erinnerungen der Basis tragen dieselbe Art Marke; wem sie gehört, weiß nur der Absender
+        if (!self::moeglich()) return $recall;
         $ordner = self::ax() . '/zustellfehler';
         if (!@is_dir($ordner)) { if (!@mkdir($ordner, 0770) && !@is_dir($ordner)) return false; @chmod($ordner, 0770); }
         $code = preg_match('/^5\.\d{1,3}\.\d{1,3}$/D', (string)($f['code'] ?? '')) ? (string)$f['code'] : '';

@@ -16,7 +16,7 @@ final class Terminzeiten {
         return (self::$ordner ?? (((string)getenv('PRAXISHERZ_ARBEITSPLATZ_SPOOL') ?: '/var/spool/praxisherz/arbeitsplatz') . '/kalender')) . '/terminzeiten.json';
     }
 
-    /** @return ?list<array{kennung:string, name:string, dauer:int, symbol:string, farbe:int, tage:array<string,list<string>>}> null = nichts gemeldet */
+    /** @return ?list<array{kennung:string, name:string, dauer:int, symbol:string, farbe:int, tage:array<string,list<string>>, link:bool}> null = nichts gemeldet */
     public static function lesen(): ?array {
         $datei = self::datei();
         if (!@is_file($datei) || (int)@filesize($datei) > self::MAX_BYTES) return null;
@@ -32,7 +32,7 @@ final class Terminzeiten {
                 if (is_string($z) && preg_match('/^([01]\d|2[0-3]):[0-5]\d-(([01]\d|2[0-3]):[0-5]\d|24:00)$/D', $z) && substr($z, 0, 5) < substr($z, 6)) $tage[$t][] = $z;
             }
             $o[] = ['kennung' => $a['kennung'], 'name' => $name, 'dauer' => $a['dauer'], 'symbol' => is_string($a['symbol'] ?? null) && isset(Symbole::ALLE[$a['symbol']]) ? $a['symbol'] : 'kalender',
-                'farbe' => is_int($a['farbe'] ?? null) && $a['farbe'] >= 1 && $a['farbe'] <= 20 ? $a['farbe'] : 0, 'tage' => $tage];
+                'farbe' => is_int($a['farbe'] ?? null) && $a['farbe'] >= 1 && $a['farbe'] <= 20 ? $a['farbe'] : 0, 'tage' => $tage, 'link' => ($a['link'] ?? false) === true];
         }
         return $o;
     }

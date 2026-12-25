@@ -34,6 +34,16 @@ final class Erinnern {
         return $o;
     }
 
+    /** Eine E-Mail mit dieser Marke kam zurück: dem Recall melden (zustellfehler-<Marke>.json, nur Marke und Zeit). Gehört sie nicht zu ihm, löscht er die Datei. false = kein Recall. */
+    public static function mailZurueck(\PraxisherzModul $k, string $marke, int $zeit): bool {
+        $ordner = self::ordner($k);
+        if ($ordner === '' || !@is_dir($ordner) || !preg_match('/^[0-9a-f]{16}$/D', $marke)) return false;
+        $tmp = $ordner . '/.' . $marke . '.' . bin2hex(random_bytes(4));
+        $neu = (string)json_encode(['format' => 1, 'marke' => $marke, 'zeit' => $zeit > 0 && $zeit <= time() + 300 ? $zeit : time()]);
+        if (@file_put_contents($tmp, $neu) !== strlen($neu) || !@chmod($tmp, 0660) || !@rename($tmp, "$ordner/zustellfehler-$marke.json")) { @unlink($tmp); return false; }
+        return true;
+    }
+
     // ---- Vorschlag -----------------------------------------------------------------------------------------------------------
 
     /**

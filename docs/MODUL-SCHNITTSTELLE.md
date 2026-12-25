@@ -1315,6 +1315,9 @@ Die Kasse liest beide Ordner gleich und vermerkt als Quelle „signatur“.
 Austauschordner `kasse_signatur` und `fragebogen_kasse`, beide Richtungen gleich aufgebaut. Alle Dateien erst unter anderem Namen schreiben, dann
 umbenennen, 0660. Fehlt ein Modul (der Ordner ist nicht da) oder schreibt eine ältere Fassung nichts, geht alles weiter wie ohne diesen Austausch.
 
+**„An die Kasse“ aus Sono:** Die Kasse legt dieselbe Leistungsliste auch in `kasse_sono`. Sono öffnet `/kasse/?leistung=<32 Hex>[,<32 Hex>…]` (höchstens 10) im selben Tab: Die
+Leistungen sind für den Patienten des Tabs einmal angehakt, kassiert wird erst nach dem Klick dort. Ein anderes Modul kann denselben Weg nehmen.
+
 **Leistungsliste** `leistungen.json` (schreibt nur die Kasse, bei jeder Änderung des Katalogs; ohne Preise, ohne Patienten):
 
 ```json
@@ -1407,6 +1410,9 @@ Im selben Austauschordner `dokumente_telefon`:
   Telefon kam als unzustellbar zurück. `marke` = die 16 Hex-Zeichen, die das Telefon der Antwort mitgegeben hat (`mailSenden(…, $kopf)`,
   siehe unten), `code` = Status des Mailservers wie `5.1.1` ('' = unbekannt). Keine Adresse, kein Text. Das Anliegen trägt seitdem auch
   `bezug` (Marke, wenn der Patient auf eine Antwort der Praxis antwortet; sonst '').
+
+- `zustellfehler-<Marke>.json` (Dokumente → Basis, Ordner der Verbindung `arbeitsplatz`): `{"format": 1, "marke": "<16 Hex>", "zeit": …}` – dieselbe Meldung geht auch an den
+  Recall, weil nur der Absender weiß, wem die Marke gehört. Eine fremde Marke löscht er. Gehört sie zu einer Erinnerung, steht der Patient unter „Bitte anrufen“.
 
 **Gesprächsfaden und Marke (Basis ab 0.22.0-beta.415):** `mailSenden($an, $betreff, $text, $anhang, $von, $kopf)` mit
 `$kopf = ['antwort_auf' => '<Message-ID der Nachricht, auf die geantwortet wird>', 'marke' => '<16 Hex-Zeichen>']` (beides freiwillig,
@@ -1728,6 +1734,24 @@ schreiben nie eine (Test `modules/dokumente/tests/erinnern.php`). Ordner der Ver
 
 Die Basis (`Recall::briefMeldungen`) liest wie bei Sono: Patient nur über Nummer **und** Geburtsdatum, sonst wartet die Meldung 7 Tage und steht so lange auf der Recall-Seite.
 Jede Meldung ist ein eigener Eintrag. Verschickt wird dadurch nichts; dafür gelten Klick, Einstellung und Einwilligung im Recall.
+
+## Termin aus dem Recall (Basis ↔ Kalender)
+
+Alles im Ordner der Verbindung `arbeitsplatz` des Kalenders (0660, zuerst als Punktdatei, dann umbenannt, höchstens 2 KB). Anlass, Name und Nachricht gehen nie an den
+Kalender, Terminart und Uhrzeit nie an die Basis.
+
+- `terminzeiten.json`: je Terminart zusätzlich `link` (true = ein persönlicher Terminlink ist möglich). Nur solche lassen sich am Anlass wählen.
+- `recall-link-<32 Hex>.json` (Basis → Kalender): `{"format": 1, "kennung": "<32 Hex>", "art": "<Kennung der Terminart>", "nummer": "4711", "geburt": "1970-04-01", "zeit": …}` –
+  bitte einen persönlichen Terminlink anlegen. Der Kalender schickt dafür nie eine SMS; der Link steht in der Nachricht des Recalls.
+- `recall-<16 Hex>.json` (Kalender → Basis), zwei Arten:
+  - `{"was": "link", "link": "<32 Hex>", "adresse": "https://…"}` – leere Adresse = es geht nicht (keine freie Zeit, schon ein Termin dieser Art). Kommt 15 Minuten keine Antwort,
+    geht die Nachricht ohne eigenen Link hinaus.
+  - `{"was": "termin", "stand": "vergeben"|"abgesagt", …}` mit genau einem Verweis: `link` (32 Hex), `posten` (Nummer der Erinnerung) oder `sono` (Kennung aus der Meldung von
+    Sono); bei `posten` und `sono` dazu `nummer` und `geburt`, die zum Eintrag passen müssen. „vergeben“ erledigt die Erinnerung, „abgesagt“ holt sie zurück. Verlegen meldet nichts.
+
+**Adresse zum Vergeben:** `/kalender/vergeben?recall=posten:<Nummer>|sono:<16 Hex>&fuer=sono-<Untersuchungsart>&wunsch=JJJJ-MM-TT` (alles freiwillig). Nie Name, Nummer oder
+Geburtsdatum in der Adresse: Es gilt der Patient des Tabs. `fuer` = der Kalender merkt sich die zuletzt gewählte Terminart und wählt sie beim nächsten Mal vor. Die offenen Vorgaben
+bekommt die Seite im Browser über das Ereignis `ph-recall` der Patientenkarte (nur mit dem Recht „Recall“).
 
 ## Vertretungsanfrage (Basis → Fragebogen → Basis, Basis ab 0.22.0-beta.377)
 

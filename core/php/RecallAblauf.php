@@ -1,0 +1,213 @@
+<?php
+declare(strict_types=1);
+namespace Praxisherz\Core;
+
+/**
+ * Teil von Recall: was nach dem Vormerken von selbst weitergeht. Nichts davon verschickt etwas, solange der Schalter „von selbst“ am Anlass aus ist (Vorgabe).
+ *
+ * Tagesliste: Am Morgen eines Praxistags kommen die Fälligen der eingeschalteten Anlässe in die Warteliste, dürfen aber erst Stunden später hinaus (posten.frei). Bis dahin
+ * lassen sich Einzelne abwählen (posten.hand = 1: nie mehr von selbst) oder alle anhalten. Einwilligung, Weg und Abmeldelink prüft wie immer naechste().
+ * Nachfassen: Wer sich nach einigen Wochen (anlaesse.nachfassen) nicht gemeldet hat, ist noch einmal fällig; nach der zweiten Nachricht heißt es „Bitte anrufen“.
+ * Unzustellbar: Dokumente meldet eine zurückgekommene E-Mail über ihre Marke; an diese Adresse geht dann nichts mehr, bis im Verzeichnis eine andere steht.
+ * Termin: Mit einer Terminart am Anlass (anlaesse.terminart) bekommt jeder Patient einen eigenen Link vom Modul Kalender. Ein vergebener Termin erledigt die Erinnerung.
+ * Vorschläge: Wer nach Alter und Geschlecht zu einem Anlass passt und dort noch nie stand; vorgemerkt wird nur, wen jemand anhakt. Aus der Akte liest das nichts.
+ */
+trait RecallAblauf {
+    private const SELBST = 'Von selbst';
+    private const KALENDER = 'Kalender';
+    public const OHNE_ANTWORT = 'Zweimal erinnert, noch kein Termin.';
+    public const MAIL_ZURUECK = 'Die E-Mail kam zurück.';
+    /** Hinweise statt Fehler: Auf der Seite steht davor kein „Nicht verschickt“. */
+    public const HINWEISE = [self::OHNE_ANTWORT, self::MAIL_ZURUECK];
+    private const LINK_WARTEN = 900;           // so lange (Sekunden) wartet eine Nachricht auf ihren Terminlink, dann geht sie ohne ihn hinaus
+    private const LINK_VORAUS = 5;             // so viele Patienten im Voraus
+
+    // ---- Von selbst: die Tagesliste --------------------------------------------------------------------------------------------
+
+    /** Einmal je Praxistag die Fälligen der eingeschalteten Anlässe einreihen. @return int Einträge */
+    private function tagesliste(int $jetzt): int {
+        $heute = date('Y-m-d', $jetzt);
+        if ((string)$this->db->setting('recall.tagesliste') === $heute || !($an = array_filter($this->anlaesse(), static fn($a) => (int)$a['auto'] === 1))) return 0;
+        $e = $this->einstellungen();
+        if (!$this->imFenster($jetzt, $e) || $this->angehalten() !== '' || self::briefkasten($jetzt)['url'] === '') return 0;
+        $this->db->store('recall.tagesliste', $heute);
+        $n = 0;
+        foreach ($an as $id => $a) $n += $this->schicken((int)$id, self::SELBST, 0, $jetzt + 3600 * $e['stunden']);
+        return $n;
+    }
+
+    /** Was heute von selbst hinausgeht und noch angehalten werden kann. @return list<array> wie liste() */
+    public function heuteVonSelbst(?int $jetzt = null): array {
+        return array_values(array_filter($this->liste(0, 'warte', 2000), static fn($x) => $x['stand'] === 'warte' && (int)$x['frei'] > ($jetzt ?? time())));
+    }
+
+    /** „Heute nicht“: Die Tagesliste zurücknehmen; am nächsten Praxistag stehen dieselben wieder darauf. */
+    public function heuteNicht(?int $jetzt = null): int { return $this->tun("UPDATE posten SET stand = 'offen', frei = 0 WHERE stand = 'warte' AND frei > CAST(? AS INTEGER)", [$jetzt ?? time()]); }
+
+    // ---- Zweite Erinnerung, dann anrufen ---------------------------------------------------------------------------------------
+
+    /** Nach Ablauf der Frist: einmal wieder fällig, nach der zweiten Nachricht „Bitte anrufen“. @return int Einträge */
+    private function nachfassen(int $jetzt): int {
+        $l = $this->alle("SELECT x.id, x.versuch, a.nachfassen, EXISTS (SELECT 1 FROM posten y WHERE y.rid = x.rid AND y.anlass = x.anlass AND y.zusatz = x.zusatz AND y.id > x.id) AS neuer
+            FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.stand = 'gesendet' AND x.nach <> '' AND x.nach <= ?", [date('Y-m-d', $jetzt)]);
+        if (!$l) return 0;
+        return $this->sperre(function () use ($l): int {
+            $n = 0;
+            foreach ($l as $x) {
+                if ((int)$x['neuer'] || (int)$x['nachfassen'] === 0) { $this->tun("UPDATE posten SET nach = '' WHERE id = CAST(? AS INTEGER)", [$x['id']]); continue; }
+                $n += $this->tun("UPDATE posten SET stand = 'offen', nach = '', fehler = ? WHERE id = CAST(? AS INTEGER) AND stand = 'gesendet'", [(int)$x['versuch'] >= 2 ? self::OHNE_ANTWORT : '', $x['id']]);
+            }
+            return $n;
+        });
+    }
+
+    // ---- Zurückgekommene E-Mails -----------------------------------------------------------------------------------------------
+
+    /** Marke einer Nachricht (steht in der Message-ID) aus ihrer Kennung; verrät die Kennung nicht. */
+    private static function marke(string $kennung): string { return substr(hash('sha256', 'recall-marke|' . $kennung), 0, 16); }
+    private static function adressWert(string $mail): string { return hash('sha256', mb_strtolower(trim($mail))); }
+
+    /** Meldungen aus Dokumente (zustellfehler-<Marke>.json: Marke, Statuscode, Zeit – nie Adresse oder Text). Was nicht zum Recall gehört, wird gelöscht. @return int zugeordnet */
+    private function unzustellbar(int $jetzt): int {
+        $n = 0;
+        foreach (array_slice(@glob(self::$dokumente . '/zustellfehler-*.json') ?: [], 0, 500) as $f) {
+            $marke = preg_match('/^zustellfehler-([0-9a-f]{16})\.json$/D', basename($f), $m) && !is_link($f) ? $m[1] : '';
+            $x = $marke !== '' ? $this->alle("SELECT rid, an, stand FROM posten WHERE marke = ? AND weg = 'mail' LIMIT 1", [$marke])[0] ?? null : null;
+            if ($x && $x['stand'] === 'unterwegs') continue;                                      // das Ergebnis des Versands kommt gleich
+            if ($x) {
+                $this->sperre(function () use ($x, $marke, $jetzt): void {
+                    $mail = (string)(Verzeichnis::eintrag((int)$x['rid'])['email'] ?? '');
+                    $gleich = $mail !== '' && self::adressWert($mail) === $x['an'];                // inzwischen steht dort eine andere: einfach noch einmal
+                    if ($gleich) $this->tun('INSERT OR REPLACE INTO unzustellbar (rid, adresse, zeit) VALUES (?, ?, ?)', [$x['rid'], $mail, $jetzt]);
+                    $this->tun("UPDATE posten SET stand = 'offen', nach = '', versuch = MAX(0, versuch - 1), fehler = ? WHERE marke = ? AND stand = 'gesendet'
+                        AND NOT EXISTS (SELECT 1 FROM posten y WHERE y.rid = posten.rid AND y.anlass = posten.anlass AND y.zusatz = posten.zusatz AND y.id > posten.id)", [$gleich ? self::MAIL_ZURUECK : '', $marke]);
+                });
+                $n++;
+            }
+            @unlink($f);
+        }
+        return $n;
+    }
+
+    // ---- Termin im Kalender ----------------------------------------------------------------------------------------------------
+
+    /** Terminarten, für die der Kalender gerade einen Link verschicken kann: Kennung → Name. @return array<string,string> */
+    public static function terminarten(bool $nurLink = false): array {
+        return array_column(array_filter(Terminzeiten::lesen() ?? [], static fn($a) => !$nurLink || $a['link']), 'name', 'kennung');
+    }
+
+    /**
+     * Für die nächsten Patienten der Warteliste einen eigenen Terminlink anfordern (recall-link-<Kennung>.json im Ordner des Kalenders: Terminart, Patientennummer und
+     * Geburtsdatum; nie der Anlass). Geht es nicht, geht die Nachricht ohne ihn hinaus.
+     */
+    private function linksAnfordern(int $jetzt): void {
+        $l = $this->alle("SELECT x.rid, MIN(x.id) AS erste, a.terminart FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.stand = 'warte' AND x.termin_zeit = 0 AND a.terminart <> ''
+            GROUP BY x.rid HAVING MAX(x.frei) <= CAST(? AS INTEGER) ORDER BY erste LIMIT " . self::LINK_VORAUS, [$jetzt]);
+        if (!$l) return;
+        $arten = @is_dir(self::$kalender) && !is_link(self::$kalender) ? self::terminarten(true) : [];
+        foreach ($l as $x) {
+            $e = Verzeichnis::eintrag((int)$x['rid']);
+            $k = bin2hex(random_bytes(16));
+            $geht = isset($arten[$x['terminart']]) && $e && $e['nummer'] !== '' && $e['geburt'] !== '' && Bereiche::hinlegen(self::$kalender . '/recall-link-' . $k . '.json',
+                (string)json_encode(['format' => 1, 'kennung' => $k, 'art' => $x['terminart'], 'nummer' => (string)$e['nummer'], 'geburt' => (string)$e['geburt'], 'zeit' => $jetzt]));
+            $this->tun("UPDATE posten SET termin_k = ?, termin_zeit = CAST(? AS INTEGER) WHERE rid = CAST(? AS INTEGER) AND stand = 'warte' AND anlass IN (SELECT id FROM anlaesse WHERE terminart = ?)", [$geht ? $k : '', $geht ? $jetzt : 1, $x['rid'], $x['terminart']]);
+        }
+    }
+
+    /**
+     * Meldungen des Kalenders (recall-<Kennung>.json, docs/MODUL-SCHNITTSTELLE.md „Termin aus dem Recall“): „link“ = der Terminlink steht bereit oder geht nicht,
+     * „termin“ = zu dieser Erinnerung ist ein Termin vergeben bzw. abgesagt. Zugeordnet wird über die Kennung des Links, die Nummer der Erinnerung oder die Kennung
+     * der Untersuchung aus Sono; bei beiden müssen Patientennummer und Geburtsdatum passen. @return int erledigte Erinnerungen
+     */
+    private function kalenderMeldungen(int $jetzt): int {
+        $n = 0;
+        foreach (self::meldungsDateien(self::$kalender, 'json') as $f) {
+            if (preg_match('/^recall-link-/', basename($f))) { if (@filemtime($f) < $jetzt - 86400) @unlink($f); continue; }      // eigene Anforderung, die niemand abgeholt hat
+            $d = is_link($f) ? null : (self::meldungLesen($f)[1] ?? null);
+            if ($d === null) { @unlink($f); continue; }
+            $ok = ($d['was'] ?? '') === 'link' ? $this->linkMeldung($d) : $this->terminMeldung($d, $jetzt);
+            if ($ok === null) { if ((int)($d['zeit'] ?? 0) < $jetzt - self::SONO_WARTEN) @unlink($f); continue; }                    // später noch einmal
+            $n += (int)$ok;
+            @unlink($f);
+        }
+        return $n;
+    }
+
+    private function linkMeldung(array $d): bool {
+        $k = is_string($d['link'] ?? null) && preg_match('/^[0-9a-f]{32}$/D', $d['link']) ? $d['link'] : '';
+        if ($k === '') return false;
+        $a = is_string($d['adresse'] ?? null) && strlen($d['adresse']) <= 200 && preg_match('#^https://[A-Za-z0-9./:_?=&%\#-]+$#D', $d['adresse']) ? $d['adresse'] : '';
+        // „1“ = es gibt keinen: Die Nachricht wartet nicht länger
+        $this->tun($a !== '' ? "UPDATE posten SET termin_url = ? WHERE termin_k = ? AND stand = 'warte'" : "UPDATE posten SET termin_url = ?, termin_zeit = 1 WHERE termin_k = ? AND stand = 'warte'", [$a, $k]);
+        return false;
+    }
+
+    /** true = eine Erinnerung ist damit erledigt, null = später noch einmal. */
+    private function terminMeldung(array $d, int $jetzt): ?bool {
+        $wo = null;
+        if (is_string($d['link'] ?? null) && preg_match('/^[0-9a-f]{32}$/D', $d['link'])) $wo = ['termin_k = ?', [$d['link']]];
+        elseif (is_string($d['nummer'] ?? null) && ($e = Verzeichnis::nachPatientennummer($d['nummer'])) && (string)$e['geburt'] === ($d['geburt'] ?? '')) {
+            if (is_string($d['sono'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $d['sono'])) $wo = ['quelle = ? AND rid = CAST(? AS INTEGER)', [$d['sono'], $e['rid']]];
+            elseif (is_int($d['posten'] ?? null)) $wo = ['id = CAST(? AS INTEGER) AND rid = CAST(? AS INTEGER)', [$d['posten'], $e['rid']]];
+        }
+        if ($wo === null) return false;
+        $l = $this->alle('SELECT id, stand, wer FROM posten WHERE ' . $wo[0], $wo[1]);
+        if (!$l) return isset($d['sono']) && ($d['stand'] ?? '') === 'vergeben' ? null : false;        // Sono meldet die Kontrolle erst mit dem Abschluss der Untersuchung
+        if (in_array('unterwegs', array_column($l, 'stand'), true)) return null;
+        $n = 0;
+        foreach ($l as $x) try {
+            if (($d['stand'] ?? '') === 'vergeben' && $x['stand'] !== 'erledigt') { $this->schritt((int)$x['id'], 'erledigt', self::KALENDER); $n++; }
+            elseif (($d['stand'] ?? '') === 'abgesagt' && $x['stand'] === 'erledigt' && $x['wer'] === self::KALENDER) $this->schritt((int)$x['id'], 'offen', self::KALENDER);
+        } catch (\InvalidArgumentException) { /* inzwischen steht dort etwas Neueres: Das gilt */ }
+        return $n > 0;
+    }
+
+    // ---- Vorschläge nach Alter und Geschlecht ------------------------------------------------------------------------------------
+
+    /** Bedingung für v.patienten p zum Anlass $a: passt nach Alter und Geschlecht, stand dort noch nie und ist nicht ausgeblendet. @return array{string, list<mixed>} */
+    private function passt(array $a, string $heute): array {
+        $jahr = (int)substr($heute, 0, 4) - (int)$a['ab_alter'];
+        $g = (string)$a['geschlecht'];
+        return ["p.art = 'patient' AND p.geburt <> '' AND p.geburt <= ? AND p.einw_erinnerung <> 'nein'" . ($g !== '' ? ' AND p.geschlecht = ?' : '')
+            . ' AND NOT EXISTS (SELECT 1 FROM posten x WHERE x.rid = p.rid AND x.anlass = CAST(? AS INTEGER)) AND NOT EXISTS (SELECT 1 FROM vorschlag_weg w WHERE w.rid = p.rid AND w.anlass = CAST(? AS INTEGER))',
+            [sprintf('%04d', $jahr) . substr($heute, 4), ...($g !== '' ? [$g] : []), $a['id'], $a['id']]];
+    }
+
+    /** So viele Patienten passen zu diesem Anlass und standen dort noch nie. */
+    public function vorschlagZahl(array $a, ?string $heute = null): int {
+        if ((int)$a['ab_alter'] < 1 || !$this->verzeichnisDa()) return 0;
+        [$wo, $w] = $this->passt($a, $heute ?? Zeiten::heute());
+        return (int)$this->eins("SELECT COUNT(*) FROM v.patienten p WHERE $wo", $w);
+    }
+
+    /** Zum Durchsehen, wer Erinnerungen möchte zuerst. @return list<array{rid:int,nummer:string,vorname:string,nachname:string,geburt:string,einw_erinnerung:string}> */
+    public function vorschlagListe(array $a, int $max = 50, ?string $heute = null): array {
+        if ((int)$a['ab_alter'] < 1 || !$this->verzeichnisDa()) return [];
+        [$wo, $w] = $this->passt($a, $heute ?? Zeiten::heute());
+        return $this->alle("SELECT p.rid, p.nummer, p.vorname, p.nachname, p.geburt, p.einw_erinnerung FROM v.patienten p WHERE $wo ORDER BY p.einw_erinnerung <> 'ja', p.nachname COLLATE NOCASE, p.vorname COLLATE NOCASE, p.rid LIMIT " . $max, $w);
+    }
+
+    /** Anlässe, die nach Alter und Geschlecht zu diesem Patienten passen und bei ihm noch nie standen. @return list<int> */
+    public function passtZu(int $rid, ?string $heute = null): array {
+        $o = [];
+        foreach ($this->verzeichnisDa() ? $this->anlaesse() : [] as $id => $a) if ((int)$a['ab_alter'] > 0) {
+            [$wo, $w] = $this->passt($a, $heute ?? Zeiten::heute());
+            if ($this->eins("SELECT 1 FROM v.patienten p WHERE p.rid = CAST(? AS INTEGER) AND $wo", [$rid, ...$w])) $o[] = (int)$id;
+        }
+        return $o;
+    }
+
+    /** Angehakte vormerken. @param list<int> $rids @return int */
+    public function vorschlagVormerken(int $anlass, array $rids, string $faellig, string $wer): int {
+        if (!$rids) throw new \InvalidArgumentException('Bitte zuerst Patienten anhaken.');
+        $faellig = self::datum($faellig);
+        foreach ($rids as $rid) $this->vormerken((int)$rid, $anlass, Zeiten::lang($faellig), $wer);
+        return count($rids);
+    }
+
+    /** „Nicht vorschlagen“: für diesen Anlass nicht mehr zeigen, zum Beispiel weil die Untersuchung schon war. @param list<int> $rids */
+    public function vorschlagWeg(int $anlass, array $rids): int {
+        if (!$rids) throw new \InvalidArgumentException('Bitte zuerst Patienten anhaken.');
+        return $this->sperre(function () use ($anlass, $rids): int { $n = 0; foreach ($rids as $rid) $n += $this->tun('INSERT OR IGNORE INTO vorschlag_weg (anlass, rid) VALUES (?, ?)', [$anlass, (int)$rid]); return $n; });
+    }
+}
