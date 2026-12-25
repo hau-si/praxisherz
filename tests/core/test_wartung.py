@@ -335,7 +335,12 @@ class Datenbanken(Grund):
         shm = Path(str(self.f) + '-shm')
         self.warten(lambda: shm.exists() and Path(str(anderer / 'qm.db') + '-shm').exists(), 'hält beide')
         kasse, qm = kinder[self.d], kinder[anderer]
-        self.warten(lambda: 'sqlite' in ' '.join(os.readlink(f) for f in Path(f'/proc/{kasse}/fd').iterdir()), 'offen')
+        def offen():
+            try:
+                return 'sqlite' in ' '.join(os.readlink(f) for f in Path(f'/proc/{kasse}/fd').iterdir())
+            except PermissionError:   # Container ohne CAP_SYS_PTRACE: Dort zeigt schon die Datei -shm, dass die Datenbank offen ist
+                return shm.exists()
+        self.warten(offen, 'offen')
         if root:
             st = Path(f'/proc/{kasse}/status').read_text()
             self.assertRegex(st, r'Uid:\t64001\t64001\t64001\t64001\n')
@@ -385,7 +390,7 @@ class Datenbanken(Grund):
 
     def test_rechte_des_besitzers(self):
         if os.geteuid() != 0:
-            self.skipTest('nur als root')
+            self.skipTest('braucht root')
         with db.als(65534, 65534):
             self.assertEqual((os.geteuid(), os.getegid()), (65534, 65534))
         self.assertEqual((os.geteuid(), os.getegid()), (0, 0))

@@ -168,6 +168,7 @@ putenv('PRAXISHERZ_TELEFON_KALENDER=' . $daten . '/austausch/kalender_telefon');
 putenv('PRAXISHERZ_KALENDER_TELEFON=' . $daten . '/austausch/kalender_telefon');
 putenv('PRAXISHERZ_KALENDER_HOMEPAGE=' . $daten . '/austausch/homepage_kalender');   // „Online buchen“ (nur mit VORSCHAU_KALENDER_ONLINE=1 beim Anlegen)
 putenv('PRAXISHERZ_HOMEPAGE_KALENDER=' . $daten . '/austausch/homepage_kalender');
+putenv('PRAXISHERZ_PERSONAL_KALENDER=' . $daten . '/austausch/basis_personal');   // sonst gälte der echte Ordner des Servers
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_TASKS_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_HOMEPAGE=' . $daten . '/austausch/homepage_personal');   // Stellen, Lehrplätze und Bewerbungen
