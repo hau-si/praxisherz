@@ -235,6 +235,7 @@ fi
 if gruppe module; then
 step 'Modul Personal (modules/personal/tests)'
 php modules/personal/tests/personal.php
+php modules/personal/tests/qualifikationen.php
 php modules/personal/tests/zeiten.php
 php modules/personal/tests/stempelluecken.php
 php modules/personal/tests/urlaub.php

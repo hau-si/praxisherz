@@ -8,10 +8,11 @@ $haken = (string)($argv[1] ?? '');
 try {
     if ($haken === 'install' || $haken === 'update') {
         Speicher::pdo();
+        \PraxisherzPersonal\Qualifikationen::melden();
         echo "Personal bereit.\n";
         exit(0);
     }
-    if ($haken === 'remove') { \PraxisherzPersonal\Besetzungsplan::entfernen(); exit(0); } // Daten bleiben erhalten
+    if ($haken === 'remove') { \PraxisherzPersonal\Besetzungsplan::entfernen(); \PraxisherzPersonal\Qualifikationen::entfernen(); exit(0); } // Daten bleiben erhalten
     if ($haken === 'busy') exit(0);
     if ($haken === 'health') {
         foreach (['pdo_sqlite', 'mbstring', 'sodium'] as $ext) {
@@ -41,6 +42,7 @@ try {
             \PraxisherzPersonal\Bewerbungen::einsammeln($sendenB, (string)($km->praxis()['name'] ?: Speicher::einstellung('praxis_name', '')));
         } catch (\Throwable $e) { error_log('personal: Bewerbungen: ' . get_class($e)); }
         \PraxisherzPersonal\Urlaub::abwesendMelden();   // Vertretung im Modul Dokumente, Telefon, QM und Besetzung im Modul Kalender: Zeitraum rückt jeden Tag weiter
+        \PraxisherzPersonal\Qualifikationen::melden();   // wer gestern ausgeschieden ist, zählt nicht mehr
         $an = Fristen::mailAdressen();
         if (!$an) exit(0);
         $k = pe_modul();

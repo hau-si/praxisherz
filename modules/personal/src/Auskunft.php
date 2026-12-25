@@ -18,6 +18,7 @@ final class Auskunft {
             ['was' => 'Abgesagte Bewerbungen mit Unterlagen', 'nach' => intdiv(Bewerbungen::LOESCHEN_TAGE, 30) . ' Monaten', 'link' => ''],
             ['was' => 'Verbandbuch', 'nach' => Verbandbuch::JAHRE . ' Jahren', 'link' => ''],
             ['was' => 'Meldung an Telefon und Dokumente, wer fehlt (nur Anmeldename)', 'nach' => 'dem jeweiligen Tag', 'link' => ''],
+            ['was' => 'Meldung an die Basis: Qualifikationen für Hausbesuche (nur Anmeldename)', 'nach' => 'dem Austritt', 'link' => ''],
             ['was' => 'Personalakten, Verträge, Dokumente', 'nach' => '', 'link' => '']], 'ki' => [],
             'mails' => [['was' => 'Fristen (Nachweise, Verträge, Gespräche)', 'an' => $an, 'noetig' => true, 'link' => $hier . '#erinnerungen'],
                 ['was' => 'Neuer Urlaubsantrag', 'an' => $urlaub ? $an : [], 'noetig' => $urlaub, 'hinweis' => $urlaub ? '' : 'ausgeschaltet', 'link' => $hier . '#urlaub'],

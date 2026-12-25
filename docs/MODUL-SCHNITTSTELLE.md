@@ -1942,6 +1942,25 @@ prüft jede Angabe und speichert nichts.
 - `mindest` (darf fehlen): Mindestbesetzung `[{"art": "mfa", "name": "MFA", "zahl": 2}]`, `art` leer = alle zusammen.
 - Höchstens 512 KB und 3000 Zeilen je Ebene; ungültige Zeilen fallen weg, ein anderes `format` wird nicht gelesen.
 
+## Qualifikationen für Hausbesuche (Personal → Basis)
+
+NäPa, VERAH, Palliativmedizin und Geriatrie trägt die Praxisleitung in der Personalakte ein (Team → Akte → Stammdaten → Qualifikationen, Recht `akte`). Das Modul Personal schreibt
+sie als `qualifikationen.json` in seinen Ordner der Verbindung `arbeitsplatz` (`/var/spool/praxisherz/arbeitsplatz/personal`, Datei 0660, über eine Zwischendatei); die Basis liest nur
+und prüft jede Angabe. Nie Name, Personalnummer, Fortbildungen oder anderes aus der Akte:
+
+```json
+{"format": 1, "stand": "2027-02-01T09:15:00", "personen": [
+  {"login": "carla", "art": "mfa", "naepa": "2024-02-01", "verah": "2023-03-01", "tele": "", "geri": false, "palli_zusatz": false, "palli_kvb": "", "kurs40": false}]}
+```
+
+- Nur aktive Akten (bis einschließlich Austrittstag) mit Konto und mindestens einer Angabe. `personen` leer heißt: Das Modul ist da, niemand hat etwas eingetragen. Fehlt die Datei, gibt
+  es das Modul nicht (beim Entfernen löscht es sie).
+- `art`: `mfa`, `azubi`, `arzt` oder `sonst` (Beschäftigung in der Akte). Angaben, die nicht dazu passen, sind leer: `naepa`, `verah`, `tele` nur bei `mfa` und `sonst`, die übrigen nur bei
+  `arzt`; `azubi` steht deshalb nie darin.
+- `naepa` = Genehmigung der KVB, `verah` = VERAH seit, `tele` = Telemedizin gemeldet, `palli_kvb` = Genehmigung der KVB nach Anlage 30: Datum `JJJJ-MM-TT` oder leer, nie in der Zukunft.
+  `geri` = Qualifikation Geriatrie gemeldet (HZV), `palli_zusatz` = Zusatzbezeichnung, `kurs40` = 40-Stunden-Kurs (HZV): `true` oder `false`. Bedeutung wie `Besuchsdaten::PERSON` der Basis.
+- `stand` = letzte Änderung einer Angabe. Geschrieben wird sofort bei Änderung von Angaben, Beschäftigung, Konto oder Austritt und beim Löschen der Akte, dazu einmal am Tag geprüft.
+
 ## Terminzeiten (Kalender → Basis)
 
 Das Modul Kalender meldet seine Terminzeiten, damit Praxis → Öffnungszeiten → Zeiten sie neben den Sprechzeiten zeigt. Geändert werden sie nur im

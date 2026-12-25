@@ -12,7 +12,7 @@ final class Ansicht {
         'verband-neu' => 'Eingetragen.', 'verband-fremd' => 'Eingetragen. Sehen können den Eintrag nur die betroffene Person und wer das Recht „Verbandbuch“ hat.', 'verband-nachtrag' => 'Nachtrag gespeichert.', 'verband-schritte' => 'Schritte gespeichert.',
         'lehr' => 'Gespeichert.', 'lehr-neu' => 'Eingetragen.', 'lehr-weg' => 'Gelöscht.', 'lehr-zeit' => 'Zeitraum eingetragen.', 'lehr-bestaetigt' => 'Zeitraum bestätigt.', 'lehr-abgesagt' => 'Zeitraum abgesagt.',
         'lehr-sperre' => 'Zeitraum gesperrt.', 'lehr-sperre-weg' => 'Sperre aufgehoben.', 'lehr-zusage' => 'Die Zusage wird verschickt.', 'lehr-vorlage' => 'Als Vorlage gespeichert.', 'lehr-archiv' => 'Ins Archiv verschoben.', 'lehr-aktuell' => 'Aus dem Archiv geholt.',
-        'akte' => 'Akte gespeichert.', 'akte-neu' => 'Akte angelegt. Als Nächstes den Vertragsstand eintragen.', 'akte-weg' => 'Akte gelöscht.',
+        'akte' => 'Akte gespeichert.', 'akte-neu' => 'Akte angelegt. Als Nächstes den Vertragsstand eintragen.', 'akte-weg' => 'Akte gelöscht.', 'qualifikation' => 'Qualifikationen gespeichert.',
         'vertrag' => 'Vertragsstand gespeichert.', 'vertrag-weg' => 'Vertragsstand gelöscht.', 'gespraech' => 'Gespräch gespeichert.', 'gespraech-weg' => 'Gespräch gelöscht.',
         'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet. Zertifikat oder Rechnung können Sie gleich als PDF dazulegen.', 'nachweis-weg' => 'Eintrag gelöscht.', 'nachweis-geaendert' => 'Eintrag geändert.', 'fortbildung-soll' => 'Soll gespeichert.', 'dok' => 'Dokument gespeichert.', 'dok-geaendert' => 'Dokument geändert.', 'dok-weg' => 'Dokument gelöscht.',
         'abschnitt' => 'Abschnitt eingetragen.', 'abschnitt-weg' => 'Abschnitt gelöscht.', 'frist' => 'Frist eingetragen.', 'frist-weg' => 'Frist erledigt.', 'tarif' => 'Tarif gespeichert.', 'tarif-import' => 'Tabelle gelesen – bitte die Vorschau prüfen.', 'tarif-import-ok' => 'Tabelle übernommen.', 'tarif-import-weg' => 'Import verworfen.', 'tarif-weg' => 'Fassung gelöscht.', 'rechner' => 'Rechner gespeichert.',
@@ -254,7 +254,7 @@ final class Ansicht {
             $o .= '</ul>';
         } else $o .= '<p class="muted leerstand">Für Sie steht nichts an.</p>';
         $o .= '</section></div>' . self::meineEinarbeitung($m) . '<section class="card"><h2>Meine Fortbildungen und Nachweise</h2>' . self::stundenZeile((int)$m['id'], self::heute())
-            . '<p class="pe-knoepfe">' . self::nachweisDruck((int)$m['id'], (int)substr(self::heute(), 0, 4)) . '</p>' . self::nachweisTabelle(Nachweise::liste($m['id']), false, $m['id']) . self::melden($m, $get)
+            . '<p class="pe-knoepfe">' . self::nachweisDruck((int)$m['id'], (int)substr(self::heute(), 0, 4)) . '</p>' . self::nachweisTabelle(Nachweise::liste($m['id']), false, $m['id']) . self::meineQualifikationen($m) . self::melden($m, $get)
             . '</section>';
         return $o . '</div>';
     }
@@ -514,6 +514,33 @@ final class Ansicht {
             . '<p class="actions"><button class="primary">' . ($m ? 'Speichern' : 'Akte anlegen') . '</button></p></form>';
     }
 
+    /** Qualifikationen für Hausbesuche: nur Zeilen, die zur Beschäftigung passen; bei „Sonstige“ zugeklappt, solange nichts eingetragen ist. */
+    private static function qualifikationen(array $m): string {
+        $felder = Qualifikationen::felder((string)$m['art']);
+        if (!$felder) return '';
+        $w = Qualifikationen::lesen((int)$m['id'], (string)$m['art']);
+        $hilfe = ['naepa' => 'Das Datum der Genehmigung, nicht das der Fortbildung.', 'palli_kvb' => 'Für 37300 und 37302 braucht es diese Genehmigung. Die Zusatzbezeichnung allein genügt nicht.'];
+        $daten = $haken = '';
+        foreach ($felder as $f) {
+            [$name, $datum] = Qualifikationen::FELDER[$f];
+            if ($datum) $daten .= self::feld($name . (isset($hilfe[$f]) ? ' ' . self::hilfe($hilfe[$f]) : ''), $f, (string)$w[$f], 'date', ' max="' . Zeiten::heute() . '"');
+            else $haken .= '<label class="check"><input type="checkbox" name="' . $f . '" value="1"' . ($w[$f] ? ' checked' : '') . '> ' . pe_h($name) . '</label>';
+        }
+        $o = '<p class="pe-hin">Für Hausbesuche und Ziffernvorschläge.' . ($m['art'] !== 'arzt' && self::$r['fortbildungen'] ? ' Auffrischung und Zertifikate stehen unter <a href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'fortbildungen'])) . '">Fortbildungen</a>.' : '') . '</p>'
+            . ((string)$m['login'] === '' ? '<p class="pe-hin">' . self::tag('Ohne Konto', 'warn') . ' Die Angaben wirken erst, wenn oben ein „Konto in Praxisherz“ gewählt ist.</p>' : (!$m['aktiv'] ? '<p class="pe-hin">Nach dem Austritt wirken die Angaben nicht mehr.</p>' : ''))
+            . self::form('qualifikation-speichern', ['ma' => $m['id']], 'pe-form', self::u('/team', ['id' => $m['id'], 'reiter' => 'stamm'])) . $haken . '<div class="pe-felder">' . $daten . '</div><p class="actions"><button class="secondary">Qualifikationen speichern</button></p></form>';
+        if ($m['art'] !== 'sonst') return '<div id="qualifikationen"><h3>Qualifikationen</h3>' . $o . '</div>';
+        return '<details class="fold" id="qualifikationen"' . (array_filter($w) ? ' open' : '') . '><summary>Qualifikationen (NäPa, VERAH)</summary>' . $o . '</details>';
+    }
+
+    /** Mein Bereich: die eigenen Qualifikationen, nur lesend. */
+    private static function meineQualifikationen(array $m): string {
+        $texte = Qualifikationen::texte((int)$m['id'], (string)$m['art']);
+        if (!$texte) return '';
+        return '<h3 id="qualifikationen">Meine Qualifikationen</h3><ul class="pe-fristen">' . implode('', array_map(static fn(string $t): string => '<li><span class="pe-was">' . pe_h($t) . '</span></li>', $texte))
+            . '</ul><p class="pe-hin">Für Hausbesuche und Ziffernvorschläge. Ändern kann sie die Praxisleitung in der Akte.</p>';
+    }
+
     /** Rechner für den Beginn der Berufsjahre: aus der Stufe oder aus den Abschnitten des Berufswegs. */
     private static function berufsjahre(array $m): string {
         $hier = self::u('/team', ['id' => $m['id'], 'reiter' => 'stamm', 'bj' => 1]) . '#berufsjahre';
@@ -553,7 +580,7 @@ final class Ansicht {
 
     private static function reiterStamm(array $m, array $personen, array $fristen): string {
         $hier = self::u('/team', ['id' => $m['id'], 'reiter' => 'stamm']);
-        $o = '<div id="stammdaten">' . self::stammFormular($m, $personen) . '</div>' . self::berufsjahre($m) . self::checklisten($m) . '<h3 id="fristen">Eigene Fristen ' . self::hilfe('Für alles, was Praxisherz nicht selbst ausrechnet, z. B. „Arbeitszeugnis schreiben“ oder „Schlüssel zurück“. Die Frist erscheint unter Team → Fristen. Der Stift ändert Text oder Datum; Punkte der Checklisten stehen oben.') . '</h3>';
+        $o = '<div id="stammdaten">' . self::stammFormular($m, $personen) . '</div>' . self::qualifikationen($m) . self::berufsjahre($m) . self::checklisten($m) . '<h3 id="fristen">Eigene Fristen ' . self::hilfe('Für alles, was Praxisherz nicht selbst ausrechnet, z. B. „Arbeitszeugnis schreiben“ oder „Schlüssel zurück“. Die Frist erscheint unter Team → Fristen. Der Stift ändert Text oder Datum; Punkte der Checklisten stehen oben.') . '</h3>';
         $eigene = array_values(array_filter($fristen, fn($f) => $f['art'] === 'eigene' && $f['mitarbeiter'] === $m['id'] && $f['gruppe'] === ''));
         if ($eigene) {
             $o .= '<ul class="pe-fristen">';
