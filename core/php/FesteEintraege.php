@@ -45,9 +45,6 @@ final class FesteEintraege {
         if (!@is_dir($ordner) || is_link($ordner)) return;
         $json = (string)json_encode(['format' => 1, 'eintraege' => (object)$alle], JSON_UNESCAPED_UNICODE);
         $datei = $ordner . '/verzeichnis.json';
-        if ((string)@file_get_contents($datei) === $json) return;
-        if (@file_put_contents($datei . '.neu', $json) === false) return;
-        @chmod($datei . '.neu', 0644);   // nur feste Einträge (Einrichtungen), keine Patienten
-        @rename($datei . '.neu', $datei);
+        Bereiche::hinlegen($datei, $json);   // nur feste Einträge (Einrichtungen), keine Patienten
     }
 }

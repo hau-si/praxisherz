@@ -44,7 +44,7 @@ function sample_modules(): Modules {
     // Nur das Beispielmodul aus dem Repository; das echte Modul kasse hat eigene Tests (modules/kasse/tests).
     $data['modules'] = array_values(array_filter($data['modules'], fn($m) => $m['module']['id'] === 'beispiel'));
     $kasse = $data['modules'][0];
-    $kasse['module']['id'] = 'kasse'; $kasse['module']['name'] = 'Kasse'; $kasse['web']['path'] = '/kasse';
+    $kasse['module']['id'] = 'kasse'; $kasse['module']['name'] = 'Kasse'; $kasse['module']['core_api'] = '20'; $kasse['web']['path'] = '/kasse';
     $kasse['rights'] = [['id' => 'paid', 'label' => 'Bezahlt-Liste abhaken'], ['id' => 'catalog', 'label' => 'Leistungen bearbeiten']];
     $data['modules'][] = $kasse;
     return Modules::fromArray($data['modules']);

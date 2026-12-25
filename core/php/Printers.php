@@ -52,6 +52,27 @@ final class Printers {
 
     public function search(): void { $this->write(['action' => 'suchen']); }
 
+    /** Vorgeschlagener Name je Art (wie KINDS in drucker.py). */
+    private const VORSCHLAG = ['tm-m10' => 'TM-m10', 'tm-m30iii' => 'TM-m30III', 'bon' => 'Bondrucker', 'office' => 'Praxisdrucker', 'zebra' => 'Etiketten'];
+
+    /**
+     * Name für einen Drucker ohne eigene Angabe. Steht schon einer mit diesem Namen an einer anderen Adresse, bekommt der neue eine Nummer („TM-m30III-2“):
+     * Unter demselben Namen würde er den ersten ersetzen, und beide Anmeldeplätze druckten auf dem neuen.
+     */
+    public function vorschlag(string $kind, string $address): string {
+        $basis = self::VORSCHLAG[$kind] ?? '';
+        if ($basis === '') return '';
+        $da = [];
+        foreach ($this->status()['queues'] as $q) $da[strtolower((string)$q['name'])] = (string)$q['address'];
+        $host = strtolower((string)preg_replace(['~^[a-z]+://(?:[^/@]*@)?~i', '~^\[([^\]]+)\].*$~', '~^([^/:]+)[:/].*$~'], ['', '$1', '$1'], trim($address)));
+        for ($nr = 1; $nr < 100; $nr++) {
+            $name = $basis . ($nr > 1 ? '-' . $nr : '');
+            $dort = $da[strtolower($name)] ?? null;
+            if ($dort === null || ($host !== '' && strtolower($dort) === $host)) return $name;
+        }
+        return $basis;
+    }
+
     public function add(string $kind, string $name, string $address, array $share): void {
         if (!isset(self::KINDS[$kind])) throw new Problem('Bitte die Art des Druckers wählen.', 422);
         $name = trim($name);

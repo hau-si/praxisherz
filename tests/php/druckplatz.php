@@ -96,7 +96,7 @@ function test_nur_heute(): void {
     Druckplatz::$heute = '2027-01-14';
     $d->heuteSetzen($b, ['bon' => 'Bon-1']);
     check($d->fuerPc($b)['bon'] === 'Bon-1' && $d->fuerPc($a)['bon'] === 'Bon-1' && $d->jePc()[$b]['bon'] === 'Bon-2', 'heute am Drucker der anderen Anmeldung');
-    check($d->nutzung('Bon-1', [$a => 'Anmeldung 1', $b => 'Anmeldung 2']) === ['Bondrucker für alle übrigen PCs', 'heute auch Bondrucker für Anmeldung 2'], 'Seite Drucker nennt die Ausnahme von heute');
+    check($d->nutzung('Bon-1', [$a => 'Anmeldung 1', $b => 'Anmeldung 2']) === ['Bondrucker für alle übrigen PCs', 'heute auch Bondrucker für Anmeldung 2'] && $d->nutzung('Bon-2', [$a => 'Anmeldung 1', $b => 'Anmeldung 2']) === ['Bondrucker an Anmeldung 2 (heute woanders)'], 'Seite Drucker nennt die Ausnahme von heute');
     $d->heuteSetzen($b, ['bon' => 'Bon-2']);
     check($d->nurHeute() === [], 'wie eingerichtet gewählt: keine Ausnahme');
     $d->heuteSetzen($b, ['bon' => 'Bon-1', 'buero' => 'A4-2']);
@@ -145,19 +145,40 @@ function test_datei_und_modulhilfe(): void {
     check(json_decode((string)file_get_contents($datei), true)['pcs'] === [], 'vorhandene Datei nachgezogen');
 }
 
+function test_ordner_gehoert_dem_modul(): void {
+    [$env, $d, , $b] = dr_env();
+    $ap = new Arbeitsplaetze($env->db);
+    $datei = Bereiche::ordner('kasse') . '/drucker.json';
+    $fremd = $env->dir . '/geheim'; file_put_contents($fremd, 'bleibt');
+    symlink($fremd, $datei . '.neu'); symlink($fremd, $datei);
+    $d->setzen([$b], ['bon' => [$b => 'Bon-2']]);
+    $d->melden('kasse', $ap->liste());
+    check(file_get_contents($fremd) === 'bleibt' && !is_link($datei) && json_decode((string)file_get_contents($datei), true)['pcs'][$b]['bon'] === 'Bon-2', 'ein Verweis im Ordner des Moduls lenkt die Basis nicht um');
+    check((fileperms($datei) & 0777) === 0644 && count(glob($datei . '.*')) === 1, 'lesbar für das Modul, keine Reste');
+}
+
 function test_seiten(): void {
     [$env, , $a, $b] = dr_env();
     $w = dr_browser($env);
     $h = $w->get('/hilfe/arbeitsplatz')->body;
     check(str_contains($h, 'id="zuordnung"') && str_contains($h, 'name="drucker_bon[' . $b . ']"') && str_contains($h, 'name="drucker_buero[' . $a . ']"') && !str_contains($h, 'drucker_etikett[') && str_contains($h, 'Bon-1 (wie für alle)'), 'Drucker je PC neben Bereich und Telefon');
     $form = ['aktion' => 'pc-zuordnen', 'pc' => [$a, $b], 'drucker_bon' => [$a => '', $b => 'Bon-2'], 'drucker_buero' => [$a => '', $b => 'A4-2']];
+    check(substr_count($h, '>Bon-1</option>') === 0 && substr_count($h, '>Bon-2</option>') === 2, 'der Drucker für alle steht nicht zweimal in der Auswahl');
     check($w->post('/verwaltung/arbeitsplaetze', $form)->status === 303, 'Speichern');
+    $stand = static fn(): array => json_decode((string)@file_get_contents(Bereiche::ordner('kasse') . '/drucker.json'), true) ?: [];
+    check(($stand()['pcs'][$b]['bon'] ?? '') === 'Bon-2', 'die Module erfahren es sofort, nicht erst beim nächsten Seitenaufruf');
     $d = new Druckplatz($env->db, new Printers($env->db));
     check($d->jePc() === [$b => ['buero' => 'A4-2', 'bon' => 'Bon-2']], 'gespeichert: ' . json_encode($d->jePc()));
     $w->weitere['ph_platz'] = $b;
     $kopf = json_decode(rawurldecode((string)$w->get('/_auth/kasse')->header('X-Praxisherz-Drucker')), true);
     check((new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => (string)$w->last->header('X-Praxisherz-Menue')]))->menue()['druckwahl'] === true, 'Suche auch auf Modulseiten');
     check(($kopf['bon'] ?? '') === 'Bon-2' && ($kopf['buero'] ?? '') === 'A4-2' && ($kopf['alle']['bon'] ?? '') === 'Bon-1' && is_file(Bereiche::ordner('kasse') . '/drucker.json'), 'Kopf für das Modul am PC: ' . json_encode($kopf));
+    // Modul in älterer Fassung: Es merkt sich den Drucker der letzten Anfrage, deshalb bekommt es weiter den für alle
+    $alt = $env->modules->all();
+    $alt['kasse']['module']['core_api'] = '19';
+    $neu = $env->modules; $env->modules = Praxisherz\Core\Modules::fromArray(array_values($alt));
+    check((json_decode(rawurldecode((string)$w->get('/_auth/kasse')->header('X-Praxisherz-Drucker')), true)['bon'] ?? '') === 'Bon-1', 'ältere Fassung eines Moduls: Drucker für alle');
+    $env->modules = $neu;
     unset($w->weitere['ph_platz']);
     check((json_decode(rawurldecode((string)$w->get('/_auth/kasse')->header('X-Praxisherz-Drucker')), true)['bon'] ?? '') === 'Bon-1', 'Handy, Tablet: Drucker für alle');
     check($w->post('/verwaltung/arbeitsplaetze', ['drucker_bon' => [$b => 'Etiketten']] + $form)->status === 422, 'falsche Art abgelehnt');
@@ -173,6 +194,14 @@ function test_seiten(): void {
     $w->post('/verwaltung/drucker', ['bon' => 'Bon-2'] + $rollen + ['breite' => ['Bon-1' => '80', 'Bon-2' => '58']]);
     check($d->fuerAlle()['bon'] === 'Bon-2' && $env->db->setting('drucker.bonbreite') === '58' && $d->format('Bon-1')['bonbreite'] === 80, 'Breite gehört zum Drucker');
     $w->post('/verwaltung/drucker', $rollen);
+    // Neuer Bondrucker: Seine Art nennt die Papierbreite schon, die anderen behalten ihre
+    check($w->post('/verwaltung/drucker', ['aktion' => 'anlegen', 'art' => 'tm-m30iii', 'name' => 'Bon-3', 'adresse' => '192.0.2.83'])->status === 303 && $d->format('Bon-3')['bonbreite'] === 80 && $d->format('Bon-2')['bonbreite'] === 58, 'Breite aus der Art des neuen Druckers');
+    // Zweites Gerät derselben Art ohne eigenen Namen: Es darf das erste nicht ersetzen
+    dr_status($env, ['TM-m30III' => 'Bondrucker'] + ALLE_DRUCKER);
+    $pr = new Printers($env->db);
+    check($pr->vorschlag('tm-m30iii', '192.0.2.99') === 'TM-m30III-2' && $pr->vorschlag('tm-m30iii', 'socket://192.0.2.99:9100') === 'TM-m30III-2', 'zweiter Drucker bekommt eine Nummer');
+    check($pr->vorschlag('tm-m30iii', '192.0.2.80') === 'TM-m30III' && $pr->vorschlag('tm-m30iii', 'socket://192.0.2.80:9100') === 'TM-m30III' && $pr->vorschlag('zebra', '192.0.2.99') === 'Etiketten-2' && $pr->vorschlag('tm-m10', '192.0.2.99') === 'TM-m10', 'gleiche Adresse: derselbe Drucker');
+    dr_status($env);
     // Entfernter Drucker: beide Seiten sagen es
     dr_status($env, array_diff_key(ALLE_DRUCKER, ['Bon-2' => 1]));
     foreach (['/hilfe/arbeitsplatz', '/verwaltung/drucker'] as $u) check(str_contains($w->get($u)->body, 'Diese Drucker gibt es nicht mehr: ANMELDUNG2: Bondrucker „Bon-2“'), $u . ': entfernter Drucker gemeldet');
@@ -195,6 +224,11 @@ function test_mein_konto_und_startseite(): void {
     check(str_contains($w->get('/konto')->body, 'heute woanders'), 'Zustand sichtbar');
     $w->post('/konto/drucken', ['bon' => '', 'buero' => '']);
     check($d->nurHeute() === [], 'wieder wie eingerichtet');
+    // Der für heute gewählte Drucker wird entfernt, je Rolle bleibt nur einer: Die Ausnahme lässt sich weiter zurücknehmen
+    $w->post('/konto/drucken', ['bon' => 'Bon-1']);
+    dr_status($env, ['A4-1' => 'Praxisdrucker', 'Bon-2' => 'Bondrucker']);
+    check(str_contains($w->get('/konto')->body, 'Bon-1 – nicht mehr da</option>') && !str_contains($w->last->body, '<select name="buero">') && $w->post('/konto/drucken', ['bon' => ''])->status === 303 && $d->nurHeute() === [], 'Ausnahme mit entferntem Drucker');
+    dr_status($env);
     // Startseite: Störung nennt den Drucker; am eigenen führt sie zur Ausnahme
     $pr = dr_status($env, ALLE_DRUCKER, ['Bon-2']);
     foreach ([[$b, '/konto#drucken', 'Bondrucker „Bon-2“'], [$a, '', 'Drucker „Bon-2“']] as [$pc, $link, $titel]) {

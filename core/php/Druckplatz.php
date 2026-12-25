@@ -17,6 +17,8 @@ namespace Praxisherz\Core;
  * Ein entfernter Drucker bleibt bei seinem PC eingetragen: Der Druck meldet dann einen Fehler. Er geht nie still an einen anderen Drucker.
  */
 final class Druckplatz {
+    /** Ab dieser Schnittstelle merken sich Module den PC statt des Druckers (Web::druckerKopf). */
+    public const API = 20;
     public const ROLLEN = ['buero', 'bon', 'etikett'];
     /** Kurzer Name je Rolle für Tabellen und Sätze. */
     public const NAMEN = ['buero' => 'Praxisdrucker', 'bon' => 'Bondrucker', 'etikett' => 'Etikettendrucker'];
@@ -185,7 +187,8 @@ final class Druckplatz {
     }
 
     /**
-     * Wer druckt auf diesem Drucker? Je Rolle ein Satzteil: „Bondrucker für alle PCs“ bzw. „Bondrucker an Anmeldung 2“; „heute auch …“ bei einer Ausnahme.
+     * Wer druckt auf diesem Drucker? Je Rolle ein Satzteil: „Bondrucker für alle PCs“ bzw. „Bondrucker an Anmeldung 2“; „heute auch …“ bzw.
+     * „(heute woanders)“ bei einer Ausnahme.
      * @param array<string,string> $namen PC → Name @return list<string>
      */
     public function nutzung(string $drucker, array $namen): array {
@@ -198,7 +201,7 @@ final class Druckplatz {
             $andere = false;
             foreach ($namen as $id => $name) {
                 $w = $je[(string)$id][$r] ?? '';
-                if ($w === $drucker) $pcs[] = $name;
+                if ($w === $drucker) $pcs[] = $name . (!in_array($heute[(string)$id][$r] ?? '', ['', $drucker], true) ? ' (heute woanders)' : '');
                 elseif ($w !== '') $andere = true;
             }
             if ($alle[$r] === $drucker) $out[] = self::NAMEN[$r] . ($andere ? ' für alle übrigen PCs' : ' für alle PCs');
@@ -233,10 +236,12 @@ final class Druckplatz {
         $formate = [];
         foreach ($this->vorhandene() as $d) $formate[$d] = $this->format($d);
         $neu = (string)json_encode(['format' => 1, 'alle' => $this->mitFormat($this->fuerAlle()), 'mehrere' => $mehrere, 'drucker' => (object)$formate, 'pcs' => (object)$pcs], JSON_UNESCAPED_UNICODE);
-        if ((string)@file_get_contents($datei) === $neu) return;
-        if (@file_put_contents($datei . '.neu', $neu) === false) return;
-        @chmod($datei . '.neu', 0644);   // das Modul liest sie; nichts Geheimes
-        @rename($datei . '.neu', $datei);
+        Bereiche::hinlegen($datei, $neu);
+    }
+
+    /** Nach einer Änderung allen Modulen gleich Bescheid geben: Was im Hintergrund druckt (Terminzettel, Signatur, Kasse), wartet nicht auf den nächsten Seitenaufruf. */
+    public function meldenAllen(Modules $module, array $plaetze): void {
+        foreach (array_keys($module->all()) as $id) $this->melden((string)$id, $plaetze);
     }
 
     /**

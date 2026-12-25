@@ -843,7 +843,7 @@ $k->druckerStand();            // Inhalt von drucker.json oder null
 ```
 
 Ohne Anfrage brauchen diese Aufrufe die Verbindung `arbeitsplatz`: Die Basis legt in den Ordner des Moduls `drucker.json` (0644, nur lesen, ersetzt
-über eine Zwischendatei, geschrieben bei Anfragen an das Modul und nur bei Änderung). **Fehlt die Datei, gibt es nichts zu unterscheiden** (kleine
+über eine Zwischendatei, geschrieben gleich beim Speichern der Zuordnung und bei Anfragen an das Modul, nur bei Änderung). **Fehlt die Datei, gibt es nichts zu unterscheiden** (kleine
 Praxis) – dann gilt der vom Modul gemerkte Drucker für alle:
 
 ```json
@@ -854,6 +854,7 @@ Praxis) – dann gilt der vom Modul gemerkte Drucker für alle:
 
 - `pcs` enthält nur PCs mit eigenem Drucker. `heute` gilt nur am genannten Tag und geht vor (Mein Konto → „Drucker an diesem PC“). `ip` fehlt, wenn sich
   mehrere PCs eine Adresse teilen.
+- Module mit `core_api` unter 20 bekommen im Kopf weiter den Drucker für alle: Sie merken sich ihn für spätere Drucke und würden sonst am PC der letzten Anfrage drucken.
 - Im Kopf stehen `alle` (wie oben) und `mehrere` nur, wenn es etwas zu unterscheiden gibt.
 - **Nie still woanders drucken:** Ein entfernter Drucker kommt weiter mit seinem Namen zurück; `drucken()` meldet dann „ist in Praxisherz nicht
   eingerichtet“. Diese Meldung anzeigen, nicht auf einen anderen Drucker ausweichen.

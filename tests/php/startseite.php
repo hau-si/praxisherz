@@ -16,6 +16,7 @@ function sys_fixture(string $dir, array $o = []): SystemStatus {
     file_put_contents("$dir/proc/cpuinfo", "processor\t: 0\nmodel name\t: Test\n\nprocessor\t: 1\nmodel name\t: Test\n");
     file_put_contents("$dir/proc/uptime", "190000.55 3000.00\n");
     if (isset($o['temp'])) file_put_contents("$dir/sys/class/thermal/thermal_zone0/temp", (string)$o['temp']);
+    SystemStatus::$platte = ['frei' => 9e11, 'gesamt' => 1e12];      // unabhängig von der Festplatte des Prüfrechners
     return new SystemStatus("$dir/proc", "$dir/sys", $dir);
 }
 

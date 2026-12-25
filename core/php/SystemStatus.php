@@ -7,6 +7,9 @@ namespace Praxisherz\Core;
  * Liest nur /proc und /sys (kein Befehl, keine Rechte nötig); fehlt ein Wert (z. B. Temperatur in einer VM), bleibt er null.
  */
 final class SystemStatus {
+    /** Nur für Tests: Festplatte vorgeben, damit sie nicht vom Prüfrechner abhängen. @var ?array{frei:float,gesamt:float} */
+    public static ?array $platte = null;
+
     public function __construct(private string $proc = '/proc', private string $sys = '/sys', private string $dir = '/var/lib/praxisherz/core') {}
 
     /** @return array{disk:?array{frei:float,gesamt:float},ram:?array{frei:float,gesamt:float},cpu:?array{last:float,kerne:int,prozent:int},temp:?float,laufzeit:?int} */
@@ -14,7 +17,7 @@ final class SystemStatus {
         $path = is_dir($this->dir) ? $this->dir : '/';
         $frei = @disk_free_space($path);
         $gesamt = @disk_total_space($path);
-        return ['disk' => $frei !== false && $gesamt ? ['frei' => (float)$frei, 'gesamt' => (float)$gesamt] : null,
+        return ['disk' => self::$platte ?? ($frei !== false && $gesamt ? ['frei' => (float)$frei, 'gesamt' => (float)$gesamt] : null),
             'ram' => $this->ram(), 'cpu' => $this->cpu(), 'temp' => $this->temperatur(), 'laufzeit' => $this->laufzeit()];
     }
 

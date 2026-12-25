@@ -1206,9 +1206,9 @@
     else if (d?.status === 'failed') zeile('err', 'Rechnung nicht gedruckt', d.error);
     else if (d) zeile('warte', 'Rechnung wird gedruckt …', d.label);
     const b = z.beleg_auto, belegName = z.method === 'card' ? 'Kartenbeleg' : 'Quittung';
-    if (b === 'submitted') zeile('ok', belegName + ' gedruckt', st.print?.receipt_label?.startsWith('Bondrucker') ? st.print.receipt_label : 'Bondrucker');
+    if (b === 'submitted') zeile('ok', belegName + ' gedruckt', z.beleg_am || 'Bondrucker');
     else if (b === 'simulated') zeile('ok', belegName + ' im Testmodus nachgestellt (nichts gedruckt)');
-    else if (b === 'unknown') zeile('err', belegName + ': Druck nicht bestätigt', 'Drucker prüfen, bevor erneut gedruckt wird.');
+    else if (b === 'unknown') zeile('err', belegName + ': Druck nicht bestätigt', (z.beleg_am || 'Drucker') + ' prüfen, bevor erneut gedruckt wird.');
     else if (b) zeile('warte', belegName + ' wird gedruckt …');
     if ((!st.manual && !st.ohne_akte) || st.akte_ohne_aufruf) {
       if (z.doc_status === 'written') zeile('ok', st.fhir_mock ? 'Testdokumentation gespeichert (nichts in T2med geschrieben)' : 'In der T2med-Akte dokumentiert', z.akte_weg || '');

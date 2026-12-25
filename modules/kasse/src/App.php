@@ -3014,6 +3014,8 @@ final class App {
         $ergebnis['invoice_print'] = $this->printState($p);
         // Von selbst gedruckter Beleg (Quittung nach Karte bzw. Bar), für die Liste nach der Zahlung.
         $ergebnis['beleg_auto'] = $this->db->one('SELECT status FROM receipt_prints WHERE request_id = ?', ['quittung-' . $p['id']])['status'] ?? null;
+        // Bei mehreren Bondruckern: der des PCs, an dem die Zahlung begann – dort liegt der Beleg, auch wenn ein anderer PC die Zahlung ansieht.
+        $ergebnis['beleg_am'] = $ergebnis['beleg_auto'] !== null && Suite::amDrucker('bon') !== '' ? 'Bondrucker „' . Suite::druckerAn((string)($p['druck_platz'] ?? ''))['bon'] . '“' : '';
         return $ergebnis;
     }
     private function exportState(array $p): ?array {

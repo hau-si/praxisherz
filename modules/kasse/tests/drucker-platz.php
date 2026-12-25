@@ -89,7 +89,7 @@ foreach ([[PC_B, PC_A, 'Bon-2', 420], [PC_A, PC_B, 'Bon-1', 576], [PC_B, null, '
     $vorher = count(Lp::$auftraege);
     $an($bis); $x = $app();
     if ($bis === null) { $x->db->query('UPDATE payments SET created_at = created_at - 600, checked_at = 0 WHERE id=?', [$z['id']]); $x->zahlungenAbgleichen(); }
-    else $x->poll($besuch, $z['id']);
+    else pruefe($x->poll($besuch, $z['id'])['beleg_am'] === 'Bondrucker „' . $soll . '“', "Anzeige $i nennt nicht den Drucker, an dem der Beleg liegt");
     pruefe(count(Lp::$auftraege) === $vorher + 1 && Lp::letzter() === $soll && $breite() === $punkte, "Quittung $i: " . Lp::letzter() . ' ' . $breite() . ', Aufträge ' . (count(Lp::$auftraege) - $vorher));
 }
 

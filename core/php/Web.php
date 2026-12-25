@@ -1827,7 +1827,14 @@ final class Web {
     private function druckerKopf(Request $r, string $module): string {
         $d = $this->dp();
         try { $d->melden($module, $this->ap()->liste()); } catch (\Throwable) { /* beim nächsten Mal */ }
-        return rawurlencode((string)json_encode($d->kopf($this->pcId($r)), JSON_UNESCAPED_UNICODE));
+        // Ein Modul in älterer Fassung merkt sich den Drucker der letzten Anfrage für alles Spätere: Es bekommt weiter den für alle, bis es aktualisiert ist.
+        $kennt = (int)($this->modules->all()[$module]['module']['core_api'] ?? 0) >= Druckplatz::API;
+        return rawurlencode((string)json_encode($d->kopf($kennt ? $this->pcId($r) : null), JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Geänderte Drucker gleich an die Module geben. */
+    private function druckerMelden(): void {
+        try { $this->dp()->meldenAllen($this->modules, $this->ap()->liste()); } catch (\Throwable) { /* sonst bei der nächsten Anfrage an das Modul */ }
     }
 
     /** PC, an dem dieser Browser sitzt (Cookie, sonst die Adresse), oder null. */
@@ -5579,6 +5586,7 @@ final class Web {
         } catch (\InvalidArgumentException $e) {
             throw new Problem($e->getMessage(), 422);
         }
+        $this->druckerMelden();
         $this->flash(($this->dp()->nurHeute()[$pc] ?? []) ? 'Gespeichert. Das gilt bis heute Abend; morgen druckt dieser PC wieder wie eingerichtet.' : 'Dieser PC druckt wie eingerichtet.');
         return Response::redirect('/konto#drucken');
     }
@@ -5586,14 +5594,16 @@ final class Web {
     /** Mein Konto → „Drucker an diesem PC“: nur, wenn es für eine Aufgabe mehrere Drucker gibt. */
     private function druckenFold(callable $fold, string $csrf): string {
         $d = $this->dp();
-        if (!($mehrere = $d->mehrere())) return '';
         $p = $this->req === null ? null : $this->ap()->fuerBrowser($this->req->remote, Arbeitsplaetze::cookieWert($this->req));
+        $heute = $p ? $d->nurHeute()[$p['id']] ?? [] : [];
+        // Auch eine Ausnahme, deren Drucker inzwischen entfernt ist, muss sich zurücknehmen lassen.
+        $rollen = array_values(array_filter(Druckplatz::ROLLEN, static fn($r) => isset($heute[$r]) || in_array($r, $d->mehrere(), true)));
+        if (!$rollen) return '';
         if (!$p) return '<div id="drucken">' . $fold('Drucker an diesem PC', '<span class="tag fold-status">für alle</span>', '<p class="muted">Dieser Browser gehört zu keinem PC. Er druckt dort, wo es für alle eingestellt ist. '
             . 'Sitzen Sie an einem Praxis-PC? Dann oben unter „Mein Arbeitsplatz“ „Diesen PC erkennen“ wählen.</p>') . '</div>';
         $sonst = array_merge($d->fuerAlle(), $d->jePc()[$p['id']] ?? []);
-        $heute = $d->nurHeute()[$p['id']] ?? [];
         $felder = '';
-        foreach ($mehrere as $rolle) {
+        foreach ($rollen as $rolle) {
             $jetzt = $heute[$rolle] ?? '';
             $felder .= '<label>' . Druckplatz::NAMEN[$rolle] . '<select name="' . $rolle . '"><option value="">' . V::h($sonst[$rolle] === '' ? 'wie eingerichtet (keiner)' : $sonst[$rolle] . ' (wie eingerichtet)') . '</option>';
             foreach ($d->kandidaten($rolle) as $q) if ($q !== $sonst[$rolle]) $felder .= '<option value="' . V::h($q) . '"' . ($q === $jetzt ? ' selected' : '') . '>' . V::h($q) . '</option>';
@@ -5750,7 +5760,8 @@ final class Web {
                 $da = $d->kandidaten($r);
                 $zeilen .= '<td data-t="' . Druckplatz::NAMEN[$r] . '"><select name="drucker_' . $r . '[' . V::h($p['id']) . ']" aria-label="' . Druckplatz::NAMEN[$r] . ' an ' . V::h($p['name']) . '">'
                     . '<option value="">' . V::h($alle[$r] !== '' ? $alle[$r] : 'keiner') . ' (wie für alle)</option>';
-                foreach ($da as $q) $zeilen .= '<option value="' . V::h($q) . '"' . ($q === $an ? ' selected' : '') . '>' . V::h($q) . '</option>';
+                // Der Drucker für alle steht schon in der ersten Zeile; ein zweites Mal nur, wenn er an diesem PC fest eingetragen ist.
+                foreach ($da as $q) if ($q !== $alle[$r] || $q === $an) $zeilen .= '<option value="' . V::h($q) . '"' . ($q === $an ? ' selected' : '') . '>' . V::h($q) . '</option>';
                 if ($an !== '' && !in_array($an, $da, true)) $zeilen .= '<option value="' . V::h($an) . '" selected>' . V::h($an) . ' – nicht mehr da</option>';
                 $zeilen .= '</select></td>';
             }
@@ -5819,6 +5830,7 @@ final class Web {
                 $dr = [];
                 foreach (Druckplatz::ROLLEN as $rolle) if (is_array($r->post['drucker_' . $rolle] ?? null)) $dr[$rolle] = $r->post['drucker_' . $rolle];
                 if ($dr) $this->dp()->setzen($pcs, $dr);
+                $this->druckerMelden();
                 if ($r->field('pruefgeraet_da', 1) === '1') $be->pruefgeraetSetzen($pcs, array_filter((array)($r->post['pruefgeraet'] ?? []), 'is_string'));
                 $this->flash('Zuordnung je PC gespeichert.');
                 return Response::redirect('/hilfe/arbeitsplatz#zuordnung');
@@ -5838,6 +5850,7 @@ final class Web {
                 $this->audit->write($admin, 'arbeitsplatz-entfernt', $p['name']);
                 $this->flash('Arbeitsplatz „' . $p['name'] . '“ entfernt. Sein Agent hat keinen Zugang mehr; zum erneuten Einrichten das Paket auf dem PC ausführen.');
             }
+            $this->druckerMelden();
             return Response::redirect('/hilfe/arbeitsplatz#plaetze');
         }
         if ($aktion !== 'erneuern') throw new Problem('Unbekannte Aktion.', 400);
@@ -6089,7 +6102,7 @@ final class Web {
                 $menu = '<form method="post" action="/verwaltung/drucker">' . $this->hidden('testseite', ['name' => $q['name']]) . '<button class="mod-item"' . $dis . '>' . V::icon('/verwaltung/drucker') . ' Testseite</button></form>'
                     . ($q['managed'] ? '<form method="post" action="/verwaltung/drucker">' . $this->hidden('entfernen', ['name' => $q['name']]) . '<button class="mod-item danger-text" data-loeschen="Drucker „' . V::h($q['name']) . '“ entfernen?"' . ($nutzung ? ' title="Hier drucken: ' . V::h(implode('; ', $nutzung)) . '"' : '') . $dis . '>' . V::icon('st:papierkorb') . ' Entfernen</button></form>' : '');
                 $zeilen .= '<div class="mod-zeile"><span class="t-ico">' . V::icon('/verwaltung/drucker') . '</span><div><p class="mod-name">' . V::h($q['name']) . '</p><p class="muted mod-desc">' . V::h($q['description']) . '</p>'
-                    . ($nutzung ? '<p class="mod-desc dr-nutzung">' . implode('<br>', array_map([V::class, 'h'], $nutzung)) . '</p>' : ($unterscheidet ? '<p class="muted mod-desc dr-nutzung">wird von keinem PC benutzt</p>' : '')) . '</div>'
+                    . ($nutzung ? '<p class="mod-desc dr-nutzung">' . implode('<br>', array_map([V::class, 'h'], $nutzung)) . '</p>' : ($unterscheidet ? '<p class="muted mod-desc dr-nutzung">wird noch von keinem PC benutzt – <a href="/hilfe/arbeitsplatz#pc-drucker">beim PC wählen</a></p>' : '')) . '</div>'
                     . '<p class="muted mod-ver">' . V::h($q['address']) . '</p><span class="mod-zustand"><span class="pkt' . ($q['state'] === 'bereit' ? ' an' : '') . '"></span><span class="muted">' . V::h($q['state']) . '</span></span>'
                     . '<span class="muted mod-desc">' . ($q['managed'] ? 'von Praxisherz' : 'fremd') . '</span>'
                     . '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($q['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">' . $menu . '</div></details></div>';
@@ -6114,7 +6127,7 @@ final class Web {
                     . '<div><h3>Von Hand eintragen</h3><form method="post" action="/verwaltung/drucker">' . $this->hidden('anlegen')
                     . '<label>Art<select name="art">' . $kinds . '</select></label>'
                     . V::input('adresse', 'IP-Adresse oder Name des Druckers', 'text', '', 'placeholder="192.0.2.80" required maxlength="300"')
-                    . V::input('name', 'Name der Warteschlange (leer = Vorschlag)', 'text', '', 'maxlength="40"')
+                    . V::input('name', 'Name, ohne Leerzeichen (leer = Vorschlag)', 'text', '', 'maxlength="40" placeholder="z. B. Bon-Anmeldung2"')
                     . '<button' . $dis . '>Anlegen</button></form></div></div>'
                     . ($found !== '' ? '<table class="dr-gefunden"><tr><th>Gefunden</th><th>Anschluss</th><th></th></tr>' . $found . '</table>' : ($st['searched'] ? '<p class="muted">Bei der letzten Suche wurde kein weiterer Drucker gefunden.</p>' : '')) . '</section>';
             } elseif ($found !== '') {
@@ -6267,6 +6280,16 @@ final class Web {
         $this->db->store('drucker.rollen', json_encode($out, JSON_THROW_ON_ERROR));
         foreach ($alle as $einst => $wert) $this->db->store($einst, $wert);
         $dp->formatSetzen($je);
+        $this->druckerMelden();
+    }
+
+    /** Neuer Drucker: Die Art nennt beim Bondrucker schon die Papierbreite (TM-m10 = 58 mm, TM-m30III = 80 mm); sie gilt nur für diesen Drucker. */
+    private function druckerAnlegen(Request $r, array $share): void {
+        $art = $r->field('art', 20);
+        $name = trim($r->field('name', 60)) ?: $this->pr()->vorschlag($art, $r->field('adresse', 400));
+        $this->pr()->add($art, $name, $r->field('adresse', 400), $share);
+        $mm = ['tm-m10' => 58, 'tm-m30iii' => 80][$art] ?? 0;
+        if ($mm > 0) $this->dp()->formatSetzen([$name => ['bonbreite' => $mm]]);
     }
 
     private function printersAction(Request $r, string $admin): Response {
@@ -6277,7 +6300,7 @@ final class Web {
             match ($a) {
                 'suchen' => $p->search(),
                 'rollen' => $this->saveRoles($r),
-                'anlegen' => $p->add($r->field('art', 20), $r->field('name', 60), $r->field('adresse', 400), $share),
+                'anlegen' => $this->druckerAnlegen($r, $share),
                 'entfernen' => $p->remove($r->field('name', 60)),
                 'testseite' => $p->testPage($r->field('name', 60)),
                 'freigabe' => $p->share($r->field('name', 60), $share),

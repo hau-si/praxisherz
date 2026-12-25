@@ -240,10 +240,21 @@ final class Bereiche {
         $ohne = $this->ohneAnrufer();
         $neu = (string)json_encode(['format' => 1, 'telefone' => (object)$t] + ($selbst ? ['pc_telefone' => (object)$selbst] : []) + ($ohne ? ['ohne_anrufer' => $ohne] : []), JSON_UNESCAPED_UNICODE);
         $datei = $ordner . '/pc-telefon.json';
-        if ((string)@file_get_contents($datei) === $neu) return;
-        if (@file_put_contents($datei . '.neu', $neu) === false) return;
-        @chmod($datei . '.neu', 0644);   // das Modul liest sie (Gruppe des Ordners ist ph-core); nichts Geheimes
-        @rename($datei . '.neu', $datei);
+        self::hinlegen($datei, $neu);
+    }
+
+    /**
+     * Datei in den Ordner eines Moduls legen, nur bei Änderung. Der Ordner gehört dem Modul: Die Zwischendatei hat deshalb einen Namen, den es nicht
+     * kennt, und wird neu angelegt („x“) – ein dort vorbereiteter Verweis kann nie eine Datei der Basis überschreiben. Lesbar für das Modul, nichts Geheimes.
+     */
+    public static function hinlegen(string $datei, string $inhalt): void {
+        if (!is_link($datei) && (string)@file_get_contents($datei) === $inhalt) return;
+        $tmp = $datei . '.' . bin2hex(random_bytes(8));
+        $f = @fopen($tmp, 'x');
+        if ($f === false) return;
+        $ok = fwrite($f, $inhalt) === strlen($inhalt);
+        $ok = fclose($f) && $ok && @chmod($tmp, 0644) && @rename($tmp, $datei);
+        if (!$ok) @unlink($tmp);
     }
 
     /** Name des PCs aus der Liste der Arbeitsplätze, für die Nebenstelle. */
