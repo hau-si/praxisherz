@@ -23,23 +23,28 @@ final class Besetzungsplan {
     /** Gibt es den Kalender als Gegenüber? */
     public static function da(): bool { return @is_dir(self::$ordner); }
 
+    /** Tage, an denen durch genehmigte Abwesenheiten weniger Personen da sind als die Mindestbesetzung verlangt; auch für den Praxiskalender. @return list<array{tag:string,text:string}> */
+    public static function knappeTage(string $von, string $bis): array {
+        if (!($mindest = Urlaub::mindest())) return [];
+        $team = Personal::liste(true, $von);
+        $belegung = Urlaub::belegung($von, $bis, ['genehmigt']);
+        $pt = Urlaub::praxistage();
+        $out = [];
+        for ($d = $von; $d <= $bis; $d = Zeiten::plus($d, 1)) {
+            if (isset($pt['feiertag'][$d]) || isset($pt['zu'][$d])) continue;
+            $b = Urlaub::besetzung($team, $d, $belegung);
+            // Nur wenn auch jemand fehlt: Wer freitags nach Vertrag immer zu dritt ist, hat seine Terminzeiten schon darauf eingestellt; soll 0 = Tag, an dem ohnehin niemand arbeitet (Wochenende)
+            if ($b['soll'] > 0 && $b['weg'] !== [] && ($k = Urlaub::knapp($b, $mindest))) $out[] = ['tag' => $d, 'text' => Urlaub::knappText($k)];
+        }
+        return $out;
+    }
+
     /** @return array{format:int, von:string, bis:string, mindest:bool, knapp:list<string>, weg:object} */
     public static function daten(): array {
         $von = Urlaub::heute();
         $bis = Zeiten::plus($von, self::TAGE);
         $mindest = Urlaub::mindest();
-        $knapp = [];
-        if ($mindest) {
-            $team = Personal::liste(true, $von);
-            $belegung = Urlaub::belegung($von, $bis, ['genehmigt']);
-            $pt = Urlaub::praxistage();
-            for ($d = $von; $d <= $bis; $d = Zeiten::plus($d, 1)) {
-                if (isset($pt['feiertag'][$d]) || isset($pt['zu'][$d])) continue;
-                $b = Urlaub::besetzung($team, $d, $belegung);
-                // Nur wenn auch jemand fehlt: Wer freitags nach Vertrag immer zu dritt ist, hat seine Terminzeiten schon darauf eingestellt
-                if ($b['soll'] > 0 && $b['weg'] !== [] && Urlaub::knapp($b, $mindest)) $knapp[] = $d;   // soll 0: Tag, an dem ohnehin niemand arbeitet (Wochenende)
-            }
-        }
+        $knapp = array_column(self::knappeTage($von, $bis), 'tag');
         $st = Speicher::pdo()->prepare("SELECT a.von, a.bis, a.halb, m.login FROM abwesenheiten a JOIN mitarbeiter m ON m.id = a.mitarbeiter
             WHERE a.status = 'genehmigt' AND a.praxis = '' AND a.von <= ? AND a.bis >= ? AND m.login <> '' AND (m.austritt = '' OR m.austritt >= ?) ORDER BY m.login, a.von, a.id");
         $st->execute([$bis, $von, $von]);

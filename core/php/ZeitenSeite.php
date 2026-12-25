@@ -34,16 +34,39 @@ final class ZeitenSeite {
     public ?array $terminzeiten = null;
     /** So viele Striche je Tag höchstens (weitere als dunkler Strich). */
     private const STRICHE = 4;
+    /** Aussehen eines Balkens: Urlaub kräftig, abwesend blass, beantragt gestrichelt bzw. nur umrandet. */
+    private const BALKEN = ['urlaub' => 'ur', 'abwesend' => 'ab', 'offen' => 'fr'];
 
-    /** Striche unter der Tageszahl: je abwesender Person einer in ihrer Farbe, Lehrpraxis als Punkt. */
+    /** Zu wenig Personal an diesem Tag: Zeiten unter der Mindestbesetzung aus dem veröffentlichten Dienstplan, sonst aus den genehmigten Abwesenheiten; '' = genug oder unbekannt. */
+    private function wenig(string $d): string {
+        if ($this->dienstplan === null) { $this->dienstplan = []; foreach ($this->ebenen['dienste'] ?? [] as $z) $this->dienstplan[$z['tag']][] = $z; }
+        if (!isset($this->dienstplan[$d])) return isset($this->ebenen['knapp'][$d]) && $this->z->offenAm($d) ? $this->ebenen['knapp'][$d] : '';
+        $min = static fn(string $x): int => (int)substr($x, 0, 2) * 60 + (int)substr($x, 3, 2);
+        $offen = array_map(static fn(string $x): array => [$min($x), $min(substr($x, 6))], $this->z->offenAm($d));
+        return implode(', ', Kalenderebenen::knapp($this->dienstplan[$d], $offen, $this->ebenen['mindest'] ?? []));
+    }
+    /** @var ?array<string,list<array>> Tag → veröffentlichte Dienste */
+    private ?array $dienstplan = null;
+
+    /** Wer an diesem Tag Bereitschaftsdienst hat: „Praxis Beispiel 9–21 Uhr“, mehrere mit Komma; '' = nichts eingetragen. */
+    private function dienstAm(string $d): string {
+        $this->praxisnamen ??= array_column($this->z->praxen(), 'name', 'id');
+        $kurz = static fn(string $x): string => (int)substr($x, 0, 2) . (substr($x, 3) !== '00' ? substr($x, 2) : '');
+        return implode(', ', array_map(fn(array $x): string => ($this->praxisnamen[$x['praxis']] ?? 'eingetragen') . ' ' . $kurz($x['von']) . '–' . $kurz($x['bis'] === '00:00' ? '24:00' : $x['bis']) . ' Uhr', $this->z->diensteAm($d)));
+    }
+    /** @var ?array<string,string> */
+    private ?array $praxisnamen = null;
+
+    /** Striche unter der Tageszahl: je abwesender Person einer in ihrer Farbe (beantragt = gestrichelt), Lehrpraxis als Punkt. */
     private function striche(array $tag): string {
         $o = ''; $n = 0;
         $team = [];
         foreach ($tag['team'] as $z) $team[$z['name']] = $z;
+        foreach ($tag['offen'] as $z) $team[$z['name']] ??= ['art' => 'offen'] + $z;
         foreach ($team as $z) {
             if (++$n > self::STRICHE) { $o .= '<i class="mehr"></i>'; break; }
             $f = $this->farben[$z['login']] ?? 0;
-            $o .= '<i class="' . ($z['art'] === 'urlaub' ? 'ur' : 'ab') . ($f > 0 ? ' pf-' . $f : '') . ($z['halb'] !== '' ? ' halb' : '') . '"></i>';
+            $o .= '<i class="' . self::BALKEN[$z['art']] . ($f > 0 ? ' pf-' . $f : '') . ($z['halb'] !== '' ? ' halb' : '') . '"></i>';
         }
         return ($o !== '' ? '<span class="zt-str zt-e-team">' . $o . '</span>' : '') . ($tag['lehr'] ? '<span class="zt-e-lehr"></span>' : '');
     }
@@ -141,7 +164,8 @@ final class ZeitenSeite {
         $vor = $start->modify('-6 month')->format('Y-m'); $nach = $start->modify('+6 month')->format('Y-m');
         $bisMonat = $start->modify('+11 month');
         $eb = $this->ebenen !== null ? Kalenderebenen::tage($this->ebenen, $start->format('Y-m-d'), $bisMonat->format('Y-m-t')) : [];
-        $chips = $this->ebenenChips();
+        $mitDienst = $this->z->dienste() !== [];
+        $chips = $this->ebenenChips(false, $mitDienst);
         $o = '<section class="card">' . $this->zeitkopf('jahr', self::MONATE[$m] . ' ' . $j . ' – ' . self::MONATE[(int)$bisMonat->format('n')] . ' ' . $bisMonat->format('Y'),
                 $heute >= $ab . '-01' && $heute <= $bisMonat->format('Y-m-t') ? $heute : $ab . '-01', '?ab=' . $vor, '?ab=' . $nach, $ab !== substr($heute, 0, 7) ? '?' : '', ['Sechs Monate zurück', 'Sechs Monate weiter'])
             . $chips . '<div class="zt-jahr" data-zt-jahr="' . self::PFAD . '?ab=' . $ab . '">';
@@ -157,12 +181,17 @@ final class ZeitenSeite {
                 if ($we) { $k[] = 'we'; unset($eb[$d]); }   // am Wochenende keine Striche (Urlaube laufen meist über das Wochenende)
                 if ($d === $heute) $k[] = 'heute';
                 if ($von !== null && $d >= $von && $d <= $bis) $k[] = 'sel';
-                $o .= '<a class="' . implode(' ', array_unique($k)) . '" data-d="' . $d . '" href="' . self::PFAD . '?ab=' . $ab . '&amp;tag=' . $d . '" title="' . Zeiten::lang($d) . (isset($eb[$d]) ? ' – ' . V::h(Kalenderebenen::wortlaut($eb[$d])) : '') . '">' . $t . (isset($eb[$d]) ? $this->striche($eb[$d]) : '') . '</a>';
+                // Bereitschaftsdienst nur an freien Tagen: Ein Dienst „jeden Mittwoch“ stünde sonst als Marke an lauter Praxistagen
+                $dienst = $mitDienst && ($we || array_intersect(['f', 'u'], $k)) ? $this->dienstAm($d) : '';
+                $wenig = $this->ebenen !== null && $d >= $heute ? $this->wenig($d) : '';
+                $worte = array_filter([isset($eb[$d]) ? Kalenderebenen::wortlaut($eb[$d]) : '', $wenig !== '' ? 'zu wenig Personal: ' . $wenig : '', $dienst !== '' ? 'Bereitschaftsdienst: ' . $dienst : ''], 'strlen');
+                $o .= '<a class="' . implode(' ', array_unique($k)) . '" data-d="' . $d . '" href="' . self::PFAD . '?ab=' . $ab . '&amp;tag=' . $d . '" title="' . V::h(implode(' – ', [Zeiten::lang($d), ...$worte])) . '">' . $t
+                    . (isset($eb[$d]) ? $this->striche($eb[$d]) : '') . ($wenig !== '' ? '<span class="zt-e-knapp zt-e-team"></span>' : '') . ($dienst !== '' ? '<span class="zt-e-bereit"></span>' : '') . '</a>';
             }
             $o .= '</div></div>';
         }
         return $o . '</div><p class="zt-leg"><span><i class="u"></i>Praxis geschlossen</span><span><i class="v"></i>Wir vertreten (dunkler = mehrere Praxen)</span><span><i class="f"></i>Feiertag</span><span><i class="s"></i>Sonderöffnung</span>'
-            . ($this->ebenen !== null ? '<span class="zt-e-team"><i class="str"></i>Im Team abwesend (Farbe der Person)</span><span class="zt-e-lehr"><i class="lp"></i>Lehrpraxis</span>' : '') . '</p>'
+            . ($this->ebenen !== null ? '<span class="zt-e-team"><i class="str"></i>Im Team abwesend (Farbe der Person)</span><span class="zt-e-team"><i class="str fr"></i>beantragt</span><span class="zt-e-team"><i class="kn"></i>zu wenig Personal</span><span class="zt-e-lehr"><i class="lp"></i>Lehrpraxis</span>' : '') . ($mitDienst ? '<span class="zt-e-bereit"><i class="be"></i>Bereitschaftsdienst</span>' : '') . '</p>'
             . '<p class="muted small">Tage mit der Maus überstreichen zum Eintragen; einen Tag anklicken öffnet seinen Eintrag.</p></section>';
     }
 
@@ -170,11 +199,11 @@ final class ZeitenSeite {
     private string $zurueck = self::PFAD;
     private const WT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
-    private function ebenenChips(bool $dienste = false): string {
-        return $this->ebenen === null ? '' : '<p class="vg-chips zt-ebenen" data-zt-ebenen><span class="zt-ebenen-titel">Einblenden:</span>'
-            . '<button type="button" class="vg-chip on" data-ebene="team" aria-pressed="true">Team</button>'
-            . '<button type="button" class="vg-chip on" data-ebene="lehr" aria-pressed="true">Lehrpraxis</button>'
-            . ($dienste ? '<button type="button" class="vg-chip on" data-ebene="dienst" aria-pressed="true">Dienste</button>' : '') . '</p>';
+    private function ebenenChips(bool $dienste = false, bool $bereit = false): string {
+        $da = array_filter(['team' => $this->ebenen !== null ? 'Team' : '', 'lehr' => $this->ebenen !== null ? 'Lehrpraxis' : '', 'dienst' => $dienste ? 'Dienste' : '', 'bereit' => $bereit ? 'Bereitschaftsdienst' : '']);
+        $o = '';
+        foreach ($da as $k => $t) $o .= '<button type="button" class="vg-chip on" data-ebene="' . $k . '" aria-pressed="true">' . $t . '</button>';
+        return $o === '' ? '' : '<p class="vg-chips zt-ebenen" data-zt-ebenen><span class="zt-ebenen-titel">Einblenden:</span>' . $o . '</p>';
     }
 
     /** Umschalter Woche | Monat | Jahr (Reihenfolge und Form in allen Modulen gleich, .zeitwahl); $tag = ein Tag, der in der neuen Ansicht zu sehen sein soll. */
@@ -213,6 +242,7 @@ final class ZeitenSeite {
         $n = (int)$start->format('t');
         $heute = Zeiten::heute();
         $hier = self::PFAD . '?zeit=monat&amp;ab=' . $ab;
+        $mitDienst = $this->z->dienste() !== [];
         $tage = []; $lage = [];
         for ($t = 1; $t <= $n; $t++) { $d = $ab . '-' . sprintf('%02d', $t); $tage[] = $d; $lage[$d] = $this->tagLage($d); }
         $we = static fn(string $d): bool => (int)(new \DateTimeImmutable($d))->format('N') >= 6;
@@ -224,7 +254,7 @@ final class ZeitenSeite {
         };
         $balken = static fn(string $kl, string $titel): string => '<i class="' . $kl . '" title="' . V::h($titel) . '"></i>';
         $o = '<section class="card">' . $this->zeitkopf('monat', self::MONATE[(int)$start->format('n')] . ' ' . $start->format('Y'), substr($heute, 0, 7) === $ab ? $heute : $tage[0],
-                '?zeit=monat&amp;ab=' . $start->modify('-1 month')->format('Y-m'), '?zeit=monat&amp;ab=' . $start->modify('+1 month')->format('Y-m'), $ab !== substr($heute, 0, 7) ? '?zeit=monat' : '', ['Einen Monat zurück', 'Einen Monat weiter']) . $this->ebenenChips()
+                '?zeit=monat&amp;ab=' . $start->modify('-1 month')->format('Y-m'), '?zeit=monat&amp;ab=' . $start->modify('+1 month')->format('Y-m'), $ab !== substr($heute, 0, 7) ? '?zeit=monat' : '', ['Einen Monat zurück', 'Einen Monat weiter']) . $this->ebenenChips(false, $mitDienst)
             . '<div class="zt-rollen"><div class="zt-zs tage-' . $n . '" data-zt-jahr="' . $hier . '"><span class="n"></span>';
         foreach ($tage as $d) {
             $k = ['t', 'd', 'hd'];
@@ -238,19 +268,22 @@ final class ZeitenSeite {
             . $zeile('Geschlossen', fn($d) => $lage[$d]['zu'] ? $balken('zu', implode(', ', $lage[$d]['zu'])) : ($lage[$d]['f'] !== '' ? $balken('f', $lage[$d]['f']) : ''))
             . $zeile('Wir vertreten', fn($d) => $lage[$d]['v'] ? $balken(trim('vt ' . self::vStufe(count($lage[$d]['v']))), implode(', ', $lage[$d]['v'])) : '');
         if (array_filter($lage, fn($l) => $l['s'] !== [])) $o .= $zeile('Sonderöffnung', fn($d) => $lage[$d]['s'] ? $balken('so', implode(', ', $lage[$d]['s'])) : '');
+        if ($mitDienst) $o .= $zeile('Bereitschaftsdienst', fn($d) => ($x = $this->dienstAm($d)) !== '' ? $balken('be', $x) : '', 'zt-e-bereit');
         if ($this->ebenen !== null) {
             $personen = [];
             foreach ($this->ebenen['personen'] as $p) $personen[$p['name']] = $p['login'];
-            foreach ($eb as $tag) foreach ($tag['team'] as $z) $personen[$z['name']] ??= $z['login'];
+            foreach ($eb as $tag) foreach ([...$tag['team'], ...$tag['offen']] as $z) $personen[$z['name']] ??= $z['login'];
             $o .= '<span class="g zt-e-team">Team</span>';
+            $wenig = array_filter(array_combine($tage, array_map(fn(string $d): string => $d >= $heute ? $this->wenig($d) : '', $tage)), 'strlen');
+            if ($wenig) $o .= $zeile('Zu wenig Personal', fn($d) => isset($wenig[$d]) ? $balken('kn', $wenig[$d]) : '', 'zt-e-team');
             if (!$personen) $o .= '<span class="leer zt-e-team">In diesem Monat ist niemand als abwesend eingetragen.</span>';
             foreach ($personen as $name => $login) {
                 $f = $this->farben[$login] ?? 0;
                 $o .= $zeile((string)$name, function (string $d) use ($eb, $name, $f, $we, $balken): string {
                     if ($we($d)) return '';
-                    foreach ($eb[$d]['team'] ?? [] as $z) {
-                        if ($z['name'] === $name) return $balken(($z['art'] === 'urlaub' ? 'ur' : 'ab') . ($f > 0 ? ' pf-' . $f : '') . ($z['halb'] !== '' ? ' halb' : ''),
-                            ($z['art'] === 'urlaub' ? 'Urlaub' : 'abwesend') . ($z['halb'] !== '' ? ($z['halb'] === 'vm' ? ', vormittags' : ', nachmittags') : ''));
+                    foreach ([...($eb[$d]['team'] ?? []), ...array_map(static fn(array $z): array => ['art' => 'offen'] + $z, $eb[$d]['offen'] ?? [])] as $z) {
+                        if ($z['name'] === $name) return $balken(self::BALKEN[$z['art']] . ($f > 0 ? ' pf-' . $f : '') . ($z['halb'] !== '' ? ' halb' : ''),
+                            ['urlaub' => 'Urlaub', 'abwesend' => 'abwesend', 'offen' => 'beantragt'][$z['art']] . ($z['halb'] !== '' ? ($z['halb'] === 'vm' ? ', vormittags' : ', nachmittags') : ''));
                     }
                     return '';
                 }, 'zt-e-team');
@@ -267,7 +300,7 @@ final class ZeitenSeite {
             }
         }
         return $o . '</div></div><p class="zt-leg"><span><i class="u"></i>Praxis geschlossen</span><span><i class="f"></i>Feiertag</span><span><i class="v"></i>Wir vertreten (dunkler = mehrere Praxen)</span>'
-            . ($this->ebenen !== null ? '<span class="zt-e-team"><i class="str"></i>Urlaub (Farbe der Person), blass = abwesend</span><span class="zt-e-lehr"><i class="lp"></i>Lehrpraxis</span>' : '') . '</p>'
+            . ($this->ebenen !== null ? '<span class="zt-e-team"><i class="str"></i>Urlaub (Farbe der Person), blass = abwesend, nur umrandet = beantragt</span><span class="zt-e-lehr"><i class="lp"></i>Lehrpraxis</span>' : '') . '</p>'
             . '<p class="muted small">Tageszahlen mit der Maus überstreichen zum Eintragen; einen Tag anklicken öffnet seinen Eintrag.</p></section>';
     }
 
@@ -314,7 +347,7 @@ final class ZeitenSeite {
             foreach ($l['zu'] as $x) $zeilen .= '<small class="zu">' . V::h($x) . '</small>';
             foreach ($l['s'] as $x) $zeilen .= '<small class="so">' . V::h($x) . '</small>';
             if ($l['v']) $zeilen .= '<small class="' . trim('vt ' . self::vStufe(count($l['v']))) . '">Wir vertreten: ' . V::h(implode(', ', $l['v'])) . '</small>';
-            if (isset($eb[$d]) && $eb[$d]['team']) $zeilen .= '<small class="zt-e-team">' . V::h(Kalenderebenen::wortlaut(['team' => $eb[$d]['team']])) . '</small>';
+            if (isset($eb[$d]) && ($eb[$d]['team'] || $eb[$d]['offen'])) $zeilen .= '<small class="zt-e-team">' . V::h(Kalenderebenen::wortlaut(['lehr' => []] + $eb[$d])) . '</small>';
             if (isset($di[$d])) foreach (Kalenderebenen::knapp(array_merge(...array_values($di[$d])), $offen[$d], $this->ebenen['mindest'] ?? []) as $x) $zeilen .= '<small class="knapp zt-e-dienst">' . V::h($x) . '</small>';
             if (isset($eb[$d]) && $eb[$d]['lehr']) $zeilen .= '<small class="zt-e-lehr">' . V::h(Kalenderebenen::wortlaut(['lehr' => $eb[$d]['lehr']])) . '</small>';
             $o .= '<a class="' . implode(' ', $k) . '" data-d="' . $d . '" href="' . $hier . '&amp;tag=' . $d . '"><b>' . self::WT[(int)(new \DateTimeImmutable($d))->format('N') - 1] . ' ' . V::h(Zeiten::kurz($d)) . '</b>' . $zeilen . '</a>';
@@ -364,8 +397,8 @@ final class ZeitenSeite {
             . V::input('notiz', 'Notiz (optional, z. B. Schlüssel, Sprechzeiten)', 'text', '', 'maxlength="200"');
         $team = '';
         if ($this->ebenen !== null) {
-            $alle = ['team' => [], 'lehr' => []];
-            foreach (Kalenderebenen::tage($this->ebenen, $von, $bis) as $tag) foreach (['team', 'lehr'] as $e) foreach ($tag[$e] as $z) $alle[$e][$z['name'] . '|' . $z['von']] = ['halb' => ''] + $z;
+            $alle = ['team' => [], 'offen' => [], 'lehr' => []];
+            foreach (Kalenderebenen::tage($this->ebenen, $von, $bis) as $tag) foreach (['team', 'offen', 'lehr'] as $e) foreach ($tag[$e] as $z) $alle[$e][$z['name'] . '|' . $z['von']] = ['halb' => ''] + $z;
             $w = Kalenderebenen::wortlaut($alle);
             if ($w !== '') $team = '<p class="zt-wahl-team small">In dieser Zeit – ' . V::h($w) . '</p>';
         }

@@ -99,6 +99,7 @@ final class Urlaub {
         }
         foreach ($neu as $feld => $n) Speicher::einstellen($feld, (string)$n);
         Besetzungsplan::melden();
+        Kalender::melden();   // „zu wenig Personal“ im Praxiskalender der Basis
     }
 
     // ---- Feiertage und Schließtage der Praxis ---------------------------------------------------------------------------------
@@ -582,6 +583,7 @@ final class Urlaub {
         });
         if (!in_array($art, ['krank', 'mutterschutz'], true)) Personal::merken((int)$m['id'], $wer, self::ARTEN[$art] . ' ' . self::spanne($von, $bis) . ($leitung ? ' eingetragen' : ' beantragt'));
         if ($leitung) self::abwesendMelden();
+        else Kalender::melden();   // offener Antrag: nur im Praxiskalender der Basis („beantragt“)
         return $id;
     }
 
@@ -742,6 +744,7 @@ final class Urlaub {
         if (!$a || (int)$a['mitarbeiter'] !== $eigene || $a['status'] !== 'beantragt') throw new InvalidArgumentException('Zurückziehen geht nur bei eigenen, noch offenen Anträgen. Genehmigtes streicht die Praxisleitung.');
         self::pdo()->prepare('UPDATE abwesenheiten SET status = \'zurueck\', e_zeit = ? WHERE id = ?')->execute([time(), $id]);
         Personal::merken($eigene, $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ' zurückgezogen');
+        Kalender::melden();
     }
 
     /** Streichen durch die Praxisleitung (auch Genehmigtes). */

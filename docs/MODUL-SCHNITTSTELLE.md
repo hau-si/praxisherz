@@ -1951,6 +1951,10 @@ prüft jede Angabe und speichert nichts.
 - `dienste` (ab Personal 0.1.0-beta.62, darf fehlen): Dienste veröffentlichter Wochen, je Block zwischen den Pausen
   `{"name", "login", "art": "mfa", "tag": "2027-02-08", "von": 450, "bis": 780, "platz": "Empfang"}` (Minuten seit Mitternacht).
 - `mindest` (darf fehlen): Mindestbesetzung `[{"art": "mfa", "name": "MFA", "zahl": 2}]`, `art` leer = alle zusammen.
+- `offen` (darf fehlen): beantragte, noch nicht entschiedene Abwesenheiten ab heute, Form wie `team`. Sie stehen getrennt, damit niemand sie für
+  abwesend hält; der Kalender zeichnet sie gestrichelt bzw. nur umrandet und nennt sie „beantragt“.
+- `knapp` (darf fehlen): Tage bis ein Jahr voraus, an denen genehmigte Abwesenheiten die Mindestbesetzung unterschreiten, `[{"tag": "2027-02-15", "text":
+  "MFA 1 von 2"}]` – nie Namen oder Gründe. Für Tage mit veröffentlichtem Dienstplan rechnet die Basis selbst aus `dienste` und `mindest`.
 - Höchstens 512 KB und 3000 Zeilen je Ebene; ungültige Zeilen fallen weg, ein anderes `format` wird nicht gelesen.
 
 ## Terminzeiten (Kalender → Basis)

@@ -27,7 +27,7 @@ später Patiententermine mit Schnittstelle zu T2med, buchbar über die Homepage 
   „abwesend“ – so, wie sie im Urlaubsplan des Moduls jede Person sieht; nie krank) und geplante Zeiten der Lehrpraxis.
 - Der Jahreskalender zeigt die Ebenen „Team“ (Strich je Person in ihrer Farbe, höchstens vier je Tag) und „Lehrpraxis“ (Punkt), mit Chips
   zum Ein- und Ausblenden; die Auswahl eines Zeitraums nennt, wer in der Zeit fehlt.
-- Noch nicht: Marke an offenen Tagen mit zu wenig Personal (Zahlen aus `Urlaub::knapp`), beantragte Urlaube, Bereitschaftsdienst als Ebene.
+- Nachgeholt: rote Marke an Tagen mit zu wenig Personal, beantragte Abwesenheiten (gestrichelt), Bereitschaftsdienst als Ebene (Jahr: nur an freien Tagen; Monat: eigene Zeile).
 - „Eigenes Modul Kalender“: Der Kalender bleibt Seite der Basis, solange er nur Ebenen der Basis und des Personals zeigt. Ein eigenes Modul
   lohnt erst mit Patiententerminen (Stufe 4), weil dann Patientendaten, eigene Rechte und ein eigener Dienst dazukommen.
 

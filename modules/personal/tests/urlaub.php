@@ -649,6 +649,17 @@ $carlaK = array_values(array_map(fn($t) => [$t['art'], $t['halb'], $t['von'], $t
 check($kal['format'] === 1 && $carlaK === [['abwesend', '', '2031-06-02', '2031-06-02'], ['urlaub', '', '2031-06-03', '2031-06-05'], ['urlaub', 'vm', '2031-06-10', '2031-06-10'], ['urlaub', '', '2031-06-16', '2031-06-16']],
     'Kalender: Zeiträume je Person: ' . json_encode($carlaK));
 check(!str_contains($rohK, 'krank') && str_contains($rohK, 'Carla') && (fileperms("$dir/kalender/kalender.json") & 0777) === 0660 && $kal['lehr'] === [] && in_array(['name' => 'Carla Beispiel', 'login' => 'carla'], $kal['personen'], true), 'Kalender ohne „krank“, mit Namen und Personenliste, lesbar für die Basis: ' . json_encode($kal['personen']));
+// Offene Anträge stehen getrennt unter „offen“ (sofort nach dem Beantragen und Zurückziehen), Tage unter der Mindestbesetzung unter „knapp“
+$kalender = static fn(): array => json_decode((string)file_get_contents("$dir/kalender/kalender.json"), true);
+$uo = Urlaub::beantragen($carla, ['art' => 'urlaub', 'von' => '2031-06-24', 'bis' => '2031-06-25'], ['login' => 'carla', 'name' => 'Carla Beispiel'], false);
+check(array_map(fn($t) => [$t['login'], $t['art'], $t['von'], $t['bis']], $kalender()['offen']) === [['carla', 'urlaub', '2031-06-24', '2031-06-25']]
+    && !in_array('2031-06-24', array_column($kalender()['team'], 'von'), true), 'Kalender: offener Antrag nur unter „offen“');
+Urlaub::zurueckziehen($uo, (int)$carla['id'], ['login' => 'carla', 'name' => 'Carla Beispiel']);
+check($kalender()['offen'] === [] && $kalender()['knapp'] === [], 'zurückgezogen ist nichts mehr offen; ohne Mindestbesetzung kein knapper Tag');
+Speicher::einstellen('urlaub_mindest', '50'); Urlaub::vergessen(); PraxisherzPersonal\Kalender::melden();
+check(in_array('2031-06-16', array_column($kalender()['knapp'], 'tag'), true) && !in_array('2031-06-17', array_column($kalender()['knapp'], 'tag'), true)
+    && preg_match('/^insgesamt \d+ von 50$/D', $kalender()['knapp'][0]['text']) === 1, 'knapp nur an Tagen, an denen jemand fehlt: ' . json_encode($kalender()['knapp']));
+Speicher::einstellen('urlaub_mindest', '0'); Urlaub::vergessen(); PraxisherzPersonal\Kalender::melden();
 $uk = Urlaub::beantragen($carla, ['art' => 'krank', 'von' => '2031-06-04', 'bis' => '2031-06-04'], $erika, true);
 $kal = json_decode((string)file_get_contents("$dir/kalender/kalender.json"), true);
 check(in_array(['urlaub', '2031-06-03', '2031-06-05'], array_map(fn($t) => [$t['art'], $t['von'], $t['bis']], $kal['team']), true), 'krank im Urlaub bleibt im Kalender Urlaub');
