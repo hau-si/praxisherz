@@ -31,7 +31,7 @@ class KalenderOnline(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         env = dict(os.environ, VORSCHAU_DATEN=self.tmp, PRAXISHERZ_KALENDER_JETZT=JETZT, VORSCHAU_KALENDER_ONLINE='1')
         subprocess.run(['php', 'scripts/modul-vorschau/init.php'], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.anlegen(env)
+        getattr(self, 'anlegen', lambda env: None)(env)      # weitere erfundene Daten (test_kalender_links)
         with socket.socket() as s:
             s.bind(('127.0.0.1', 0))
             port = s.getsockname()[1]
@@ -55,9 +55,6 @@ class KalenderOnline(unittest.TestCase):
             self.skipTest(f'kein Browser: {e}')
         self.addCleanup(self.browser.close)
         self.still = Path(self.tmp) / 'austausch/homepage_kalender/still'
-
-    def anlegen(self, env):
-        """Weitere erfundene Daten für die Unterklassen"""
 
     def seite(self, breite, pfad='/'):
         s = self.browser.new_page(viewport={'width': breite, 'height': 1000 if breite > 600 else 844}, locale='de-DE')

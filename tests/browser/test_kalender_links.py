@@ -23,7 +23,8 @@ class KalenderLinks(online.KalenderOnline):
             self.assertEqual((r.returncode, r.stderr), (0, ''), r.stdout[-800:])
 
     def bild(self, s, name, ganz=True):
-        breit = s.evaluate('[...document.querySelectorAll("main *")].filter(e => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest(".start-tools, .vg-chips, table")).map(e => e.outerHTML.slice(0, 120))')
+        breit = s.evaluate('''[...document.querySelectorAll("main *")].filter(e => e.getBoundingClientRect().right > innerWidth + 1
+            && !e.closest(".start-tools, .vg-chips, table")).map(e => e.outerHTML.slice(0, 120))''')
         self.assertTrue(s.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'{name}: läuft über {breit[:3]}')
         if os.environ.get('BILDER'):
             s.wait_for_timeout(250)

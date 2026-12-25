@@ -8,7 +8,7 @@ require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 2) . '/kalender/src/bootstrap.php';
 use PraxisherzHomepage\{Anfragen, Homepage, Speicher as HpSpeicher, Termine as Bote};
-use PraxisherzKalender\{Absagelink, Klaeren, Nachricht, Online, Speicher, Terminarten, Termine, Zeit};
+use PraxisherzKalender\{Absagelink, Klaeren, Nachricht, Online, OnlineArten, Speicher, Terminarten, Terminlink, Termine, Zeit};
 
 const PLUGIN = __DIR__ . '/../wordpress/praxisherz-hinweise';
 const TAEGLICH = ['mo' => '8-10', 'di' => '8-10', 'mi' => '8-10', 'do' => '8-10', 'fr' => '8-10', 'sa' => '8-10', 'so' => '8-10'];
@@ -248,9 +248,42 @@ check(str_contains($seite, 'ph-ab-ja') && str_contains($seite, 'tel:03023125100'
 check(($e = $browser(['art' => 'absage', 'buchung' => $kennung(), 'code' => $m[1]])) === 'ok', 'Absage angenommen: ' . $e);
 $warten(static fn(): bool => Termine::eins($k, $t)['stand'] === 'abgesagt', 'Dienste: Termin des Teams vom Patienten abgesagt');
 Absagelink::setzen(false);
+// ---- Weitere Terminart und „Patient wählt selbst“, der ganze Weg mit beiden Diensten (Plugin ab 0.19.0) ----
+if (version_compare(PRAXISHERZ_HINWEISE_VERSION, '0.19.0', '>=')) {
+    Online::speichern($k, 'akut', $ein, 'Dr. Beispiel');
+    $blut = Terminarten::speichern($k, '', ['name' => 'Blutabnahme', 'dauer' => '10', 'symbol' => 'labor']);
+    Terminarten::zeitenSpeichern($k, $blut, array_fill_keys(array_keys(TAEGLICH), '10-12'));
+    \PraxisherzKalender\Frage::speichern($blut, ['frage_an' => '1', 'frage' => 'Haben wir die Blutabnahme mit Ihnen vereinbart?', 'richtig' => 'ja', 'hinweis' => 'Bitte rufen Sie uns vorher an.']);
+    $art = static fn(string $weg): string => OnlineArten::speichern($k, $blut, ['online' => $weg, 'online_name' => '', 'vorlauf_tage' => '14', 'vorlauf_min' => '1440', 'homepage_anteil' => '50', 'gesperrt' => '1'], 'Dr. Beispiel');
+    $art('alle');
+    $warten(static fn(): bool => ($frei()['arten'][0]['zeiten'] ?? []) !== [], static fn(): string => 'weitere Terminart steht auf der Homepage: ' . json_encode($frei()['arten'] ?? null) . json_encode($ist()));
+    $a = $frei()['arten'][0];
+    check($a['name'] === 'Blutabnahme' && $a['frage'] === ['text' => 'Haben wir die Blutabnahme mit Ihnen vereinbart?', 'richtig' => 'ja', 'hinweis' => 'Bitte rufen Sie uns vorher an.'], 'Name und Frage: ' . json_encode($a['frage']));
+    $b = $kennung();
+    check(($e = $browser($person($b, ['platz' => $a['zeiten'][0]['platz'], 'nachname' => 'Muster', 'vorname' => 'Lena', 'anlaesse' => [], 'text' => 'Bitte am linken Arm', 'beratung' => false]))) === 'ok', 'öffentlich gebucht: ' . $e);
+    $warten(static fn(): bool => ($termin($b)['terminart'] ?? '') === $blut && $termin($b)['anlass'] === 'Bitte am linken Arm', 'im Kalender mit der richtigen Terminart');
+    $art('link');
+    $warten(static fn(): bool => ($frei()['arten'] ?? []) === [], 'nur mit Terminlink: Auf der Homepage steht davon nichts');
+    array_map('unlink', glob("$o/ausgang/*") ?: []);
+    $id = Terminlink::anlegen($k, ['terminart' => $blut, 'patient' => ['nachname' => 'Beispiel', 'vorname' => 'Eva', 'geburtsdatum' => '1980-05-02'], 'handy' => '0152 11122233', 'handy_von' => 'team', 'kennung' => $kennung()], 'Carla');
+    $link = '';
+    $warten(static function () use ($o, $url, &$link): bool {
+        foreach (glob("$o/ausgang/*.json") ?: [] as $f) if (preg_match('~' . preg_quote($url, '~') . '/\?pb#([A-Za-z0-9_-]{22}) ~', (string)json_decode((string)file_get_contents($f), true)['text'], $m)) $link = $m[1];
+        return $link !== '';
+    }, static fn(): string => 'SMS mit Terminlink: ' . json_encode(Terminlink::eins($id)));
+    $jsLink = 'const a = require(process.argv[1]), r = process.argv[2], c = process.argv[3]; (async () => { const w = await a.linkWert(c), l = await (await fetch(r + "/termin/link", {method: "POST", body: JSON.stringify({link: w})})).json(), v = a.ticketVorrat(r);'
+        . 'if (!l.zeiten.length) return console.log("nichts"); const d = {art: "buchung", buchung: process.argv[4], platz: l.zeiten[0].platz, link: c}; console.log(await a.terminSenden(r, v, l.schluessel, d, d.platz, "", w)); })().catch(e => { console.error(e); process.exit(1); });';
+    $mitLink = static fn(string $id): string => trim((string)shell_exec('node -e ' . escapeshellarg($jsLink) . ' ' . escapeshellarg((string)realpath(PLUGIN . '/anfrage.js')) . ' ' . escapeshellarg("$url/?rest_route=/praxisherz/v1") . ' ' . escapeshellarg($link) . " $id 2>&1"));
+    $b = $kennung();
+    check(($e = $mitLink($b)) === 'ok', 'über den Link gebucht: ' . $e);
+    $warten(static fn(): bool => ($termin($b)['patient']['nachname'] ?? '') === 'Beispiel' && $termin($b)['terminart'] === $blut && Terminlink::eins($id)['stand'] === 'gebucht', 'im Kalender beim richtigen Patienten, der Link ist verbraucht');
+    $warten(static fn(): bool => $mitLink($kennung()) === 'nichts', 'der Link gilt nur einmal');
+    $art('aus');
+}
 // Ausschalten: Dienste enden, wenn nichts mehr offen ist
 foreach (Speicher::zeilen("SELECT id FROM termine WHERE stand = 'gebucht'") as $z) Termine::absagen($k, (int)$z['id'], 'x');
 Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE stand = 'wartet'");
+Speicher::tun("UPDATE terminlinks SET sms = 'gesendet' WHERE sms = 'wartet'");
 Online::speichern($k, 'akut', ['online' => ''] + $ein, 'Dr. Beispiel');
 $warten(static fn(): bool => !is_file("$o/austausch/soll.json") && !is_file("$o/homepage/termine.an") && !is_file("$o/kalender/online.an"), fn(): string => 'ausgeschaltet: Dienste und Marken enden: ' . file_get_contents("$ordner/homepage.log") . file_get_contents("$ordner/kalender.log") . json_encode($ist()));
 $nach = (array)json_decode((string)file_get_contents("$url/?rest_route=/praxisherz/v1/termin/frei"), true);
