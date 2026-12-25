@@ -106,10 +106,10 @@ final class AntwortAnsicht extends Ansicht {
             } elseif (in_array($f['akte_stand'], ['offen', 'laeuft'], true)) $o .= '<p class="dk-faxweg">' . self::ico('ordner') . '<span>' . $was . ' ist angekommen und wird in die Akte geschrieben.</span></p>';
             elseif ($f['akte_stand'] === 'hand') {
                 $passt = $d['p_stand'] === 'gefunden' ? Akte::zweifel($d) : '';
-                $o .= '<div class="dk-pruefen" role="alert"><strong>' . self::ico('warnung') . 'Antwort angekommen, aber noch nicht in der Akte</strong><p>' . dk_h($f['akte_fehler']) . '</p>'
+                $o .= '<div class="dk-pruefen" role="alert"><strong>' . self::ico('warnung') . 'Antwort angekommen, aber noch nicht in der Akte</strong><p>' . (Akte::antwortUnklar($f) ? '<strong>' . \PraxisherzMarke::FRAGE . '</strong> ' : '') . dk_h($f['akte_fehler']) . '</p>'
                     . (self::$r['eingang'] || self::$r['vidieren'] ? self::form('antwort-akte', $id, $fid . ($passt !== '' ? '<label class="dk-haken"><input type="checkbox" name="trotzdem" value="1" required> Der Patient stimmt – ich habe das Dokument geprüft</label>' : '')
-                        . '<button class="button primary mit-icon"' . (Akte::antwortUnklar($f) ? ' data-frage="In T2med nachgesehen?"' : '') . '>' . self::ico('ordner') . 'Antwort in die Akte</button>')
-                        . self::form('antwort-ohne', $id, $fid . '<button class="dk-link"' . (Akte::antwortUnklar($f) ? '' : ' data-frage="Wirklich nicht in die Akte?"') . '>' . (Akte::antwortUnklar($f) ? 'Steht schon in der Akte' : 'Nicht in die Akte') . '</button>', 'inline') : '') . '</div>';
+                        . '<button class="button primary mit-icon"' . (Akte::antwortUnklar($f) ? ' data-frage="In T2med nachgesehen?"' : '') . '>' . self::ico('ordner') . (Akte::antwortUnklar($f) ? \PraxisherzMarke::NEIN : 'Antwort in die Akte') . '</button>')
+                        . self::form('antwort-ohne', $id, $fid . '<button class="dk-link"' . (Akte::antwortUnklar($f) ? '' : ' data-frage="Wirklich nicht in die Akte?"') . '>' . (Akte::antwortUnklar($f) ? \PraxisherzMarke::JA : 'Nicht in die Akte') . '</button>', 'inline') : '') . '</div>';
             }
         }
         return $o;

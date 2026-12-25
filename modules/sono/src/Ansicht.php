@@ -403,6 +403,7 @@ final class Ansicht {
         $grund = $hindernis === '' ? '' : 'Ohne Übertragung an T2med abschließen? Das PDF bleibt hier und im Netzwerkordner.';
         $alles = trim($frage . ($frage !== '' && $grund === '' ? ' Trotzdem in die Akte?' : '') . ' ' . $grund);
         $mehr = ' data-so-senden data-grund="' . sono_h($grund) . '"' . ($alles !== '' ? ' data-frage="' . sono_h($alles) . '"' : '') . $f . ' type="submit" name="aktion"';
+        if (Uebertragung::marke($s)->unklar(time())) return $o . '</span></div>';
         return $o . '<input type="hidden"' . $f . ' name="gesehen" id="so-gesehen" value="' . Studien::frageKennung($frage) . '">'
             . '<button class="secondary mit-icon"' . $mehr . ' value="' . ($grund === '' ? 'senden' : 'abschliessen') . '">' . self::ico($grund === '' ? 'senden' : 'haken') . '<span>' . ($grund === '' ? 'In die Akte' : 'Abschließen') . '</span></button>'
             . '<button class="primary mit-icon"' . $mehr . ' value="' . ($grund === '' ? 'senden' : 'abschliessen') . '-weiter">' . self::ico('weiter') . '<span>' . ($grund === '' ? 'Akte und nächste' : 'Abschließen und nächste') . '</span></button></span></div>';
@@ -485,8 +486,13 @@ final class Ansicht {
      */
     public static function befundKarte(array $s, array $vorlage, array $befund, array $vorwerte, string $hindernis, array $mehr = []): string {
         $zuletzt = $mehr['zuletzt'] ?? null;
+        $marke = Uebertragung::marke($s);
         $o = self::leiste($s, $befund, $hindernis);
-        if ($s['fehler'] !== '') $o .= '<p class="error">Letzter Versuch: ' . sono_h($s['fehler']) . '</p>';
+        // Abgebrochen oder ohne Antwort von T2med: erst nachsehen; bis dahin gibt es „In die Akte“ nicht
+        if ($marke->unklar(time())) $o .= '<section class="card so-nachsehen" role="group" aria-label="' . \PraxisherzMarke::FRAGE . '"><h2>' . \PraxisherzMarke::FRAGE . '</h2><p>' . sono_h(\PraxisherzMarke::HINWEIS) . ' Gemeint ist: ' . sono_h(implode(', ', $marke->unklar())) . '.</p>'
+            . '<form method="post" action="' . sono_h(self::u('/')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="nachgesehen"><input type="hidden" name="id" value="' . (int)$s['id'] . '"><input type="hidden" name="stand" value="' . $marke->kennung() . '">'
+            . '<button class="secondary" type="submit" name="wahl" value="ja">' . \PraxisherzMarke::JA . '</button> <button class="secondary" type="submit" name="wahl" value="nein">' . \PraxisherzMarke::NEIN . '</button></form></section>';
+        elseif ($s['fehler'] !== '') $o .= '<p class="error">Letzter Versuch: ' . sono_h($s['fehler']) . '</p>';
         if ($hindernis !== '') $o .= '<p class="hinweis so-hindernis">' . self::ico('info') . sono_h($hindernis) . '</p>';
         $o .= '<div class="so-arbeit"><div class="card so-kopf" id="so-kopf">' . self::kopfFelder($vorlage, $befund) . '</div>';
         if (!empty($befund['vor'])) $o .= '<p class="hinweis so-vorbefund" id="so-vorbefund"><span class="tag warn">Vorbefund</span> Vorbelegt mit dem Befund vom <strong>' . date('d.m.Y', (int)$befund['vor']['zeit'])

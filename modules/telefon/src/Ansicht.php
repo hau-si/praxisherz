@@ -1816,16 +1816,25 @@ class Ansicht {
         $ohne = $akte['ohne'] ?? null;
         $passt = is_array($p) && Akte::passtZu($v, $p, $gewaehlt);
         // Aufklappbar (Entwurf A): der Text ist vorbereitet; offen gleich nach dem Aufruf aus T2med oder bei einem anderen Patienten (Warnung)
-        $geschrieben = is_array($st['akte'] ?? null) ? self::tag('ok', 'geschrieben von ' . (string)($st['akte']['name'] ?? '') . ', ' . self::uhr((int)($st['akte']['zeit'] ?? 0))) : '';
+        // Abgebrochen oder ohne Antwort von T2med: erst nachsehen, dann „Ja“ oder „Nein, erneut schreiben“ (derselbe Text, derselbe Weg)
+        $marke = new \PraxisherzMarke((string)($st['akte_marke'] ?? ''));
+        $offeneFrage = $marke->unklar(time()) !== [];
+        $geschrieben = $offeneFrage ? self::tag('err', 'In T2med nachsehen') : (is_array($st['akte'] ?? null) ? self::tag('ok', 'geschrieben von ' . (string)($st['akte']['name'] ?? '') . ', ' . self::uhr((int)($st['akte']['zeit'] ?? 0))) : '');
         // Welcher Weg in die Akte benutzt wurde („per GDT, weil …“): gleich sichtbar, ohne aufzuklappen; alle Einträge unter „Mehr“ → „Alle Schritte“
-        $weg = $geschrieben !== '' ? (string)(Akte::kiKommentar($v, 'akteweg')['text'] ?? '') : '';
+        $weg = $geschrieben !== '' && !$offeneFrage ? (string)(Akte::kiKommentar($v, 'akteweg')['text'] ?? '') : '';
         if ($weg !== '') $geschrieben .= '<small class="tf-ae-weg muted">' . $h($weg) . '</small>';
-        $o = '<details class="tf-weg tf-ae" data-meldung-hier data-ae data-kopf="' . $h($bs['kopf']) . '"' . ($neu || (is_array($p) && !$passt) ? ' open' : '') . '><summary>' . self::sym('dokument') . '<h3>In die Akte schreiben</h3> <span class="muted">'
-            . ($geschrieben !== '' ? '' : (is_array($p) || is_array($ohne) ? ($passt || is_array($ohne) ? 'Text ist vorbereitet' : 'anderer Patient geöffnet') : 'zuerst die Akte öffnen')) . '</span>' . $geschrieben . '</summary><div class="tf-ae-kopf">' . $wahl . '</div>';
+        $o = '<details class="tf-weg tf-ae" data-meldung-hier data-ae data-kopf="' . $h($bs['kopf']) . '"' . ($neu || $offeneFrage || (is_array($p) && !$passt) ? ' open' : '') . '><summary>' . self::sym('dokument') . '<h3>In die Akte schreiben</h3> <span class="muted">'
+            . ($geschrieben !== '' ? '' : (is_array($p) || is_array($ohne) ? ($passt || is_array($ohne) ? 'Text ist vorbereitet' : 'anderer Patient geöffnet') : 'zuerst die Akte öffnen')) . '</span>' . $geschrieben . '</summary>'
+            . ($offeneFrage ? '<div class="tf-ae-frage"><p><strong>' . \PraxisherzMarke::FRAGE . '</strong> ' . $h(\PraxisherzMarke::HINWEIS) . '</p>'
+                . $formular('vorgang-akte-da', '<button class="secondary" type="submit">' . \PraxisherzMarke::JA . '</button>'
+                    // „Nein“ schreibt mit dem Text unten gleich noch einmal; ohne geöffnete Akte wird die Antwort erst vermerkt
+                    . ((is_array($p) ? $passt : is_array($ohne)) ? '' : ' <button class="secondary" type="submit" name="wahl" value="nein">' . \PraxisherzMarke::NEIN . '</button>'), 'tf-inline', ['stand' => $marke->kennung()]) . '</div>' : '')
+            . '<div class="tf-ae-kopf">' . $wahl . '</div>';
         $text = '<textarea name="text" rows="5" maxlength="2000" required data-akte-text aria-label="Text für die Akte">' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>';
         // Ein Knopf für beides: bei offenen Anliegen danach gleich erledigt (Haken vorbelegt, abwählbar)
         $knopf = ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '') : '')
-            . '<button class="secondary mit-icon" type="submit">' . self::sym('dokument') . ($offen ? 'In die Akte und erledigt' : 'In die Akte schreiben') . '</button>';
+            . '<button class="secondary mit-icon" type="submit">' . self::sym('dokument') . ($offeneFrage ? \PraxisherzMarke::NEIN : ($offen ? 'In die Akte und erledigt' : 'In die Akte schreiben')) . '</button>'
+            . ($offeneFrage ? '<input type="hidden" name="nachgesehen" value="' . $marke->kennung() . '">' : '');
         tf_modul();
         if (!is_array($p) && is_array($ohne)) {
             // ohne Aufruf aus der Akte (Einstellung): eindeutiger Patient aus dem Telefonbuch; T2med prüft Name, Geburtsdatum und Patientennummer noch einmal

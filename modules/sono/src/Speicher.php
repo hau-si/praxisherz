@@ -11,7 +11,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 11;
+    public const VERSION = 12;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -201,6 +201,11 @@ final class Speicher {
             if (!in_array('recall_offen', $spalten, true)) $pdo->exec('ALTER TABLE studien ADD COLUMN recall_offen INTEGER NOT NULL DEFAULT 0');
             $pdo->exec('CREATE INDEX IF NOT EXISTS studien_recall ON studien (recall_offen) WHERE recall_offen = 1');
             $pdo->exec('CREATE TABLE IF NOT EXISTS recall_weg (kennung TEXT PRIMARY KEY)');          // gelöschte Untersuchungen, deren Rückzug noch nicht geschrieben ist
+        }
+        if ($v < 12) {
+            // Was beim Schreiben in die Akte schon sicher steht und was offen ist (PraxisherzMarke)
+            $spalten = array_column($pdo->query('PRAGMA table_info(studien)')->fetchAll(), 'name');
+            if (!in_array('marke', $spalten, true)) $pdo->exec("ALTER TABLE studien ADD COLUMN marke TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
