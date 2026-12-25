@@ -14,7 +14,7 @@ namespace Praxisherz\Core;
  * Protokolle, Hinweise der Startseite und die Datei für das Modul Aufgaben enthalten nur Zahlen.
  */
 final class Hausbesuche {
-    private const FASSUNG = 1;
+    private const FASSUNG = 4;         // 2 = Orte (Entfernung), 3 = Angaben zum Wohnen, 4 = Berichte vom Handy (Handyberichte)
     public const GRUND_MAX = 300;
     public const DANACH_MAX = 300;
     public const MITNEHMEN_MAX = 40;        // Zeichen je Eintrag
@@ -44,17 +44,22 @@ final class Hausbesuche {
 
     private function anlegenDb(): void {
         $this->sperre(function (): void {
-            if ((int)$this->eins('PRAGMA user_version') >= 1) return;
-            $this->pdo->exec("CREATE TABLE besuche (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, tag TEXT NOT NULL DEFAULT '', faellig TEXT NOT NULL DEFAULT '', dringend INTEGER NOT NULL DEFAULT 0,
-                grund TEXT NOT NULL DEFAULT '', mitnehmen TEXT NOT NULL DEFAULT '[]', danach TEXT NOT NULL DEFAULT '', danach_stand TEXT NOT NULL DEFAULT '', danach_wer TEXT NOT NULL DEFAULT '', danach_zeit INTEGER NOT NULL DEFAULT 0,
-                routine INTEGER NOT NULL DEFAULT 0, heim INTEGER NOT NULL DEFAULT 0, bereich INTEGER NOT NULL DEFAULT 0, stand TEXT NOT NULL DEFAULT 'offen', erledigt INTEGER NOT NULL DEFAULT 0, erledigt_wer TEXT NOT NULL DEFAULT '',
-                folge INTEGER NOT NULL DEFAULT 0, davor TEXT NOT NULL DEFAULT '', fassung INTEGER NOT NULL DEFAULT 1, wer TEXT NOT NULL DEFAULT '', erstellt INTEGER NOT NULL, geaendert INTEGER NOT NULL)");
-            $this->pdo->exec("CREATE UNIQUE INDEX besuche_offen ON besuche (rid) WHERE stand = 'offen'");
-            $this->pdo->exec('CREATE INDEX besuche_stand ON besuche (stand, erledigt)');
-            $this->pdo->exec('CREATE TABLE quellen (besuch INTEGER NOT NULL, modul TEXT NOT NULL, kennung TEXT NOT NULL, zeit INTEGER NOT NULL, PRIMARY KEY (besuch, modul, kennung))');
-            $this->pdo->exec('CREATE TABLE reihenfolge (ort TEXT PRIMARY KEY, pos INTEGER NOT NULL, zeit INTEGER NOT NULL)');
-            $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
+            $da = (int)$this->eins('PRAGMA user_version');
+            if ($da < 1) $this->fassung1();
+            if ($da < 4) Handyberichte::anlegen($this->pdo);
+            if ($da < self::FASSUNG) $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
         });
+    }
+
+    private function fassung1(): void {
+        $this->pdo->exec("CREATE TABLE besuche (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, tag TEXT NOT NULL DEFAULT '', faellig TEXT NOT NULL DEFAULT '', dringend INTEGER NOT NULL DEFAULT 0,
+            grund TEXT NOT NULL DEFAULT '', mitnehmen TEXT NOT NULL DEFAULT '[]', danach TEXT NOT NULL DEFAULT '', danach_stand TEXT NOT NULL DEFAULT '', danach_wer TEXT NOT NULL DEFAULT '', danach_zeit INTEGER NOT NULL DEFAULT 0,
+            routine INTEGER NOT NULL DEFAULT 0, heim INTEGER NOT NULL DEFAULT 0, bereich INTEGER NOT NULL DEFAULT 0, stand TEXT NOT NULL DEFAULT 'offen', erledigt INTEGER NOT NULL DEFAULT 0, erledigt_wer TEXT NOT NULL DEFAULT '',
+            folge INTEGER NOT NULL DEFAULT 0, davor TEXT NOT NULL DEFAULT '', fassung INTEGER NOT NULL DEFAULT 1, wer TEXT NOT NULL DEFAULT '', erstellt INTEGER NOT NULL, geaendert INTEGER NOT NULL)");
+        $this->pdo->exec("CREATE UNIQUE INDEX besuche_offen ON besuche (rid) WHERE stand = 'offen'");
+        $this->pdo->exec('CREATE INDEX besuche_stand ON besuche (stand, erledigt)');
+        $this->pdo->exec('CREATE TABLE quellen (besuch INTEGER NOT NULL, modul TEXT NOT NULL, kennung TEXT NOT NULL, zeit INTEGER NOT NULL, PRIMARY KEY (besuch, modul, kennung))');
+        $this->pdo->exec('CREATE TABLE reihenfolge (ort TEXT PRIMARY KEY, pos INTEGER NOT NULL, zeit INTEGER NOT NULL)');
     }
 
     private function alle(string $sql, array $werte = []): array { $st = $this->pdo->prepare($sql); $st->execute($werte); return $st->fetchAll(); }
@@ -66,6 +71,9 @@ final class Hausbesuche {
         $this->pdo->exec('BEGIN IMMEDIATE');
         try { $o = $f(); $this->pdo->exec('COMMIT'); return $o; } catch (\Throwable $e) { $this->pdo->exec('ROLLBACK'); throw $e; }
     }
+
+    /** Berichte vom Handy („Unterwegs“); sie liegen in derselben Datei. */
+    public function berichte(Secrets $geheim, ?Kontaktliste $liste = null): Handyberichte { return new Handyberichte($this->pdo, $this, $geheim, $liste); }
 
     // ---- Einstellungen und Zahlen für Menü und Startseite ---------------------------------------------------------------------
 
@@ -96,8 +104,9 @@ final class Hausbesuche {
             $tage[$b['tag']][0]++; $tage[$b['tag']][1] += (int)$b['d'];
         }
         ksort($tage);
-        $danach = (int)$this->eins("SELECT COUNT(*) FROM besuche WHERE danach_stand = 'offen'");
-        $neu = (string)json_encode(['tage' => (object)$tage, 'danach' => $danach], JSON_THROW_ON_ERROR);
+        $danach = (int)$this->eins("SELECT (SELECT COUNT(*) FROM besuche WHERE danach_stand = 'offen') + (SELECT COUNT(*) FROM berichte WHERE wunsch = 'offen')");          // Wünsche vom Handy sind auch Aufgaben für die Anmeldung
+        $handy = (int)$this->eins("SELECT COUNT(*) FROM berichte WHERE stand = 'offen'");
+        $neu = (string)json_encode(['tage' => (object)$tage, 'danach' => $danach] + ($handy > 0 ? ['handy' => $handy] : []), JSON_THROW_ON_ERROR);
         if ($neu !== $this->db->setting('hausbesuche.stand')) $this->db->store('hausbesuche.stand', $neu);
         self::anAufgaben($danach);
     }
@@ -113,11 +122,11 @@ final class Hausbesuche {
         @rename($datei . '.neu', $datei);
     }
 
-    /** @return array{heute:int, dringend:int, danach:int} heutige (und liegen gebliebene) Besuche; ohne die Datei zu öffnen */
+    /** @return array{heute:int, dringend:int, danach:int, handy:int} heutige (und liegen gebliebene) Besuche, handy = Berichte vom Handy zum Ansehen; ohne die Datei zu öffnen */
     public static function stand(Database $db, ?string $heute = null): array {
         $heute ??= Zeiten::heute();
         $d = json_decode((string)$db->setting('hausbesuche.stand'), true);
-        $o = ['heute' => 0, 'dringend' => 0, 'danach' => is_array($d) && is_int($d['danach'] ?? null) ? $d['danach'] : 0];
+        $o = ['heute' => 0, 'dringend' => 0, 'danach' => is_array($d) && is_int($d['danach'] ?? null) ? $d['danach'] : 0, 'handy' => is_array($d) && is_int($d['handy'] ?? null) ? $d['handy'] : 0];
         foreach (is_array($d) && is_array($d['tage'] ?? null) ? $d['tage'] : [] as $tag => $n) if ((string)$tag <= $heute && is_array($n)) { $o['heute'] += (int)($n[0] ?? 0); $o['dringend'] += (int)($n[1] ?? 0); }
         return $o;
     }
@@ -320,15 +329,16 @@ final class Hausbesuche {
 
     /**
      * Besuch erledigt: Danach-Aufgabe wird offen, bei Routine entsteht der nächste. War er es schon (Doppelklick, zweites Gerät), geschieht nichts.
+     * $zeit = wann der Besuch war, wenn er erst später gemeldet wird (Handy ohne Netz); 0 = jetzt.
      * @return array{fassung:int, naechster:string} fassung 0 = war schon erledigt
      */
-    public function erledigen(int $id, string $wer): array {
-        $o = $this->sperre(function () use ($id, $wer): array {
+    public function erledigen(int $id, string $wer, int $zeit = 0): array {
+        $o = $this->sperre(function () use ($id, $wer, $zeit): array {
             $b = $this->zeileVon($id);
             if ($b['stand'] === 'weg') self::mussOffenSein($b);
             if ($b['stand'] !== 'offen') return ['fassung' => 0, 'naechster' => ''];
             $jetzt = time(); $wann = '';
-            $f = $this->schreiben($b, ['stand' => 'erledigt', 'erledigt' => $jetzt, 'erledigt_wer' => mb_substr($wer, 0, 80), 'danach_stand' => $b['danach'] !== '' ? 'offen' : '']);
+            $f = $this->schreiben($b, ['stand' => 'erledigt', 'erledigt' => $zeit > 0 ? min($zeit, $jetzt) : $jetzt, 'erledigt_wer' => mb_substr($wer, 0, 80), 'danach_stand' => $b['danach'] !== '' ? 'offen' : '']);
             if ((int)$b['routine'] > 0) {
                 $wann = $this->praxistag(Zeiten::plus(Zeiten::heute(), 7 * (int)$b['routine']));
                 $this->tun('INSERT INTO besuche (rid, faellig, grund, mitnehmen, routine, heim, bereich, wer, erstellt, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -407,13 +417,16 @@ final class Hausbesuche {
 
     /** Alle Patienten sind aus dem Verzeichnis gelöscht (Praxis → Verzeichnis → Einstellungen): Besuche gibt es dann auch keine mehr. */
     public function leeren(): void {
-        $this->sperre(function (): void { foreach (['besuche', 'quellen', 'reihenfolge'] as $t) $this->tun("DELETE FROM $t"); });
+        $this->sperre(function (): void { foreach (['besuche', 'quellen', 'reihenfolge', 'berichte'] as $t) $this->tun("DELETE FROM $t"); });
         $this->merken();
     }
 
     private function loeschenGanz(int $id): void {
         $this->tun('DELETE FROM besuche WHERE id = CAST(? AS INTEGER)', [$id]);
         $this->tun('DELETE FROM quellen WHERE besuch = CAST(? AS INTEGER)', [$id]);
+        // Was vom Handy kam und noch niemand angesehen hat, bleibt „ohne Besuch“ stehen
+        $this->tun("UPDATE berichte SET besuch = 0 WHERE besuch = CAST(? AS INTEGER) AND (stand = 'offen' OR wunsch = 'offen')", [$id]);
+        $this->tun('DELETE FROM berichte WHERE besuch = CAST(? AS INTEGER)', [$id]);
     }
 
     /** Aufgabe für die Anmeldung, nach dem Besuch eingetragen oder geändert ('' = keine). */
@@ -549,14 +562,15 @@ final class Hausbesuche {
 
     // ---- Aufräumen ------------------------------------------------------------------------------------------------------------
 
-    /** Erledigtes nach der eingestellten Frist, Entfallenes am nächsten Tag, Besuche gelöschter Patienten sofort. Eine offene Aufgabe für die Anmeldung hält ihren Besuch. @return int Anzahl */
+    /** Erledigtes nach der eingestellten Frist, Entfallenes am nächsten Tag, Besuche gelöschter Patienten sofort. Eine offene Aufgabe für die Anmeldung und ein nicht übernommener Bericht vom Handy halten ihren Besuch. @return int Anzahl */
     public function aufraeumen(?int $jetzt = null): int {
         $jetzt ??= time();
-        $weg = array_column($this->alle("SELECT id FROM besuche WHERE (stand = 'erledigt' AND danach_stand <> 'offen' AND erledigt < CAST(? AS INTEGER)) OR (stand = 'weg' AND erledigt < CAST(? AS INTEGER))",
+        $weg = array_column($this->alle("SELECT id FROM besuche WHERE (stand = 'erledigt' AND danach_stand <> 'offen' AND erledigt < CAST(? AS INTEGER) AND NOT EXISTS (SELECT 1 FROM berichte r WHERE r.besuch = besuche.id AND (r.stand = 'offen' OR r.wunsch = 'offen'))) OR (stand = 'weg' AND erledigt < CAST(? AS INTEGER))",
             [$jetzt - $this->einstellungen()['behalten'] * 86400, $jetzt - 86400]), 'id');
         // Leeres oder nicht lesbares Verzeichnis (Wiederherstellung, Einlesen): dann nichts löschen
         if ((Verzeichnis::stand()['patienten'] ?? 0) > 0) foreach ($this->alle('SELECT id, rid FROM besuche') as $b) if ((Verzeichnis::eintrag((int)$b['rid'])['art'] ?? '') !== 'patient') $weg[] = $b['id'];
         foreach ($weg = array_unique(array_map('intval', $weg)) as $id) $this->loeschenGanz($id);
+        $this->tun("DELETE FROM berichte WHERE besuch = 0 AND wirkung = 1 AND stand <> 'offen' AND wunsch <> 'offen' AND MAX(geprueft_zeit, angekommen) < CAST(? AS INTEGER)", [$jetzt - $this->einstellungen()['behalten'] * 86400]);
         $this->merken();
         return count($weg);
     }

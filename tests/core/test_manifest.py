@@ -287,7 +287,7 @@ class Web(Fehler):
                 self.invalid(replace('path = "/beispiel"', f'path = "{bad}"'), 'web.path')
 
     def test_pfad_reserviert(self):
-        for path in ('/anmelden', '/verwaltung', '/api'):
+        for path in ('/anmelden', '/verwaltung', '/api', '/unterwegs'):
             with self.subTest(path):
                 self.invalid(replace('path = "/beispiel"', f'path = "{path}"'), 'web.path', 'reserviert')
 

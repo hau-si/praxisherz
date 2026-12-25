@@ -183,6 +183,14 @@ class Sichern(Umgebung):
             self.assertEqual(sqlite3.connect(stand).execute('SELECT v FROM t').fetchone()[0], n)
             self.assertFalse((out / str(self.t / 'data/core' / n).lstrip('/')).exists(), f'{n}: laufende Datei gehört nicht in die Sicherung')
 
+    def test_handys_nie_in_der_sicherung(self):
+        # Gekoppelte Handys („Unterwegs“): Nach dem Zurückspielen wäre ein gesperrtes Handy sonst wieder frei
+        for endung in ('', '-journal'):
+            (self.t / 'data/core' / f'unterwegs.sqlite{endung}').write_bytes(b'x')
+        self.ready()
+        self.assertTrue(self.s.backup()['ok'])
+        self.assertEqual([str(p) for p in self.restore_all().rglob('unterwegs.sqlite*')], [])
+
     def test_falsches_passwort(self):
         self.ready()
         (self.t / 'etc/praxisherz/sicherung/passwort').write_text('falsch\n')

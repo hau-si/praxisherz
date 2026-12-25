@@ -2423,3 +2423,18 @@ button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(
 .handy-knoepfe { display: flex; flex-wrap: wrap; gap: 10px; } .handy-karte .hilfe-schritte > li:last-child { padding-bottom: 4px; }
 .hb-am-handy { margin: 14px 4px 0; font-size: 14px; }
 @media (max-width: 760px) { .handy-knoepfe .button { flex: 1 1 100%; justify-content: center; min-height: 48px; margin: 0; } .hb-am-handy { display: none; } }
+
+/* Unterwegs (Hausbesuche am Handy): Reiter „Handy“, Berichte „Vom Handy“ (core/php/UnterwegsSeite.php); die Seite am Handy selbst hat core/public/unterwegs/app.css */
+.uw-handys, .uw-koppeln { max-width: 760px; }
+.uw-handys ul { list-style: none; margin: 0; padding: 0; } .uw-handys li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--grau-4); } .uw-handys li:first-child { border-top: 0; }
+.uw-handys li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .uw-handys small { display: block; color: var(--grau-9); } .uw-handys form, .uw-handys button { margin: 0; }
+.uw-schritte { margin: 0 0 12px; padding-left: 22px; } .uw-schritte li { margin: 0 0 12px; } .uw-schritte p { margin: 4px 0 0; } .uw-schritte :is(svg, img).qr { display: block; width: 180px; height: 180px; margin: 8px 0; }
+.uw-code { font-size: 32px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+.uw-koppeln form { margin: 0; } .uw-koppeln button { width: auto; margin: 0; }
+.uw-handys small.uw-warnung, .uw-warnung, .uw-warnung .hb-text { color: var(--rot-8); } .uw-hinweis { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--gelb-1); }
+.uw-dabei { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 4px 10px; font-size: 14px; } .uw-dabei .ico { width: 16px; height: 16px; flex: none; }
+.uw-offen > div + div, .uw-offen > article + article { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--grau-4); } .uw-kurz { margin: 0; padding: 6px 0; }
+.uw-bericht { margin: 10px 0 14px; } .uw-offen { margin-top: 14px; } .uw-kopf { margin: 0 0 6px; } .uw-bericht .hb-feld, .uw-offen .hb-feld { margin: 8px 0; }
+.uw-frueher { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--grau-5); } .uw-frueher p.muted { margin: 4px 0 0; font-size: 13px; }
+.uw-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; } .uw-knoepfe form { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; } .uw-knoepfe :is(button, .button, select) { margin: 0; width: auto; }
+@media (max-width: 760px) { .uw-knoepfe > *, .uw-knoepfe form > *, .uw-koppeln form { flex: 1 1 100%; } .uw-knoepfe :is(button, .button, select), .uw-koppeln button { width: 100%; min-height: 46px; justify-content: center; } }

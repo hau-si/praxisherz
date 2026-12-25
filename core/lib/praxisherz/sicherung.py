@@ -1062,6 +1062,8 @@ def _modul_datenbanken(mid: str, pfade: list[str], ausschluss: list[str], stand:
 
 # Datenbanken der Basis neben core.sqlite: Erinnerungen (Praxis → Recall), Hausbesuche, Listen „Für den nächsten Kontakt“
 NUR_BASIS = ('recall.sqlite', 'hausbesuche.sqlite', 'kontaktliste.sqlite')
+# Gekoppelte Handys („Unterwegs“): nie sichern. Sonst wäre nach dem Zurückspielen ein gesperrtes Handy wieder frei.
+NIE = 'unterwegs.sqlite'
 
 
 def prepare() -> tuple[list[str], list[str], list[str]]:
@@ -1097,7 +1099,7 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
         paths.append(str(auskunft))
     # Nie in die Sicherung: das Passwort selbst, das Blatt mit dem Passwort, die laufende Datenbank (dafür der Stand oben).
     excludes = [str(ETC / 'passwort'), str(STATE / 'blatt.html'), str(DATA / 'core' / 'core.sqlite'), str(DATA / 'core' / 'core.sqlite-wal'),
-                str(DATA / 'core' / 'core.sqlite-shm'), str(DATA / 'core' / 'anfragen'), *(str(DATA / 'core' / f'{n}{e}') for n in NUR_BASIS for e in ('', '-journal'))]
+                str(DATA / 'core' / 'core.sqlite-shm'), str(DATA / 'core' / 'anfragen'), *(str(DATA / 'core' / f'{n}{e}') for n in (*NUR_BASIS, NIE) for e in ('', '-journal'))]
     registry = _registry()
     _system_stand(stand / SYSTEM, registry, notes)
     for m in registry:

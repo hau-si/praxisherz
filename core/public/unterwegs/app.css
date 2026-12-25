@@ -1,0 +1,91 @@
+/* „Unterwegs“ am Handy (Entwurf A). Farben und Stufen wie in core.css; eigene Datei, weil die Hülle nichts anderes lädt. */
+:root { --weiss: #ffffff; --grund: #f1f5f4; --linie: #dce5e2; --leise: #5c6e69; --text: #203c43; --dunkel: #1d2b27; --haupt: #12695d; --hell: #e5f3ed; --rot: #b42318; --rot-hell: #fbeeea; --blau: #2d6aa8; --gelb-hell: #fff0ca; --gelb: #6b4d00; --gruen: #2e9a6b;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--text); background: var(--grund); -webkit-text-size-adjust: 100%; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font-size: 16px; line-height: 1.45; -webkit-tap-highlight-color: transparent; }
+#app { max-width: 640px; margin: 0 auto; min-height: 100vh; }
+h1, h2, p, ul, ol { margin: 0; }
+h1 { font-size: 24px; line-height: 1.2; color: var(--dunkel); }
+h2 { font-size: 18px; line-height: 1.3; color: var(--dunkel); }
+small { font-size: 13px; }
+a { color: var(--haupt); }
+.leise { color: var(--leise); font-size: 14px; }
+.mitte { text-align: center; }
+.gross { font-size: 18px; font-weight: 700; }
+.bild { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: calc(14px + env(safe-area-inset-top)) 16px 10px; }
+.kopf > div { min-width: 0; }
+.besuchskopf { align-items: center; }
+.stand { flex: none; white-space: nowrap; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--hell); color: #16503f; text-align: center; }
+.stand.gelb { background: var(--gelb-hell); color: var(--gelb); }
+main { display: flex; flex-direction: column; gap: 14px; padding: 4px 16px calc(96px + env(safe-area-inset-bottom)); }
+main.schmal { max-width: 440px; margin: 0 auto; padding-top: calc(48px + env(safe-area-inset-top)); }
+main.schmal > h1 { text-align: center; }
+.schloss { color: var(--haupt); text-align: center; }
+.schloss .bild { width: 40px; height: 40px; }
+.karte { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--weiss); border: 1px solid var(--linie); border-radius: 14px; }
+.karte ol { padding-left: 20px; }
+.karte li + li { margin-top: 8px; }
+.hinweis { padding: 10px 14px; border-radius: 12px; background: var(--gelb-hell); color: var(--gelb); }
+.fehler { padding: 10px 14px; border-radius: 12px; background: var(--rot-hell); color: var(--rot); }
+
+form { display: flex; flex-direction: column; gap: 12px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; min-width: 0; }
+input:not([type=checkbox]), textarea { width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 16px; font-weight: 400; color: var(--dunkel); background: var(--weiss); border: 1px solid #b9c7c3; border-radius: 12px; appearance: none; }
+textarea { resize: vertical; }
+input.gross { font-size: 20px; letter-spacing: 2px; text-transform: uppercase; }
+:is(input, textarea, button, a, summary):focus-visible { outline: 3px solid #a3d0c2; outline-offset: 1px; }
+
+button, .knopf { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 8px 14px; font: inherit; font-size: 15px; font-weight: 600; border: 1px solid transparent; border-radius: 12px; background: none; color: var(--haupt); text-decoration: none; cursor: pointer; }
+button:disabled { opacity: .6; }
+.haupt { background: var(--haupt); color: var(--weiss); }
+.zweit { background: var(--weiss); border-color: #b9c7c3; }
+.zweit.rot { color: var(--rot); }
+.link { min-height: 44px; padding: 4px 6px; margin-left: -6px; }
+.knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
+.knoepfe > * { flex: 1 1 0; min-width: 0; padding: 8px 6px; }
+
+.ort { display: flex; flex-direction: column; gap: 8px; }
+.ort + .ort { margin-top: 6px; }
+.besuch { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--weiss); border: 1px solid var(--linie); border-left: 5px solid var(--blau); border-radius: 14px; }
+.besuch.rot { border-left-color: var(--rot); }
+.besuch.gruen { border-left-color: var(--gruen); background: #f3faf7; }
+.auf { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 2px 8px; min-height: 44px; padding: 0; color: var(--text); font-weight: 400; text-align: left; }
+.auf strong { font-size: 18px; color: var(--dunkel); }
+.auf small, .auf .grund { flex: 1 0 100%; }
+.auf small { color: var(--leise); }
+.grund { white-space: pre-line; overflow-wrap: anywhere; }
+.auf .fertig { display: flex; align-items: center; gap: 4px; color: #1f6f5c; font-weight: 600; }
+.warten { color: var(--gelb); }
+.marke { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.marke.rot { background: var(--rot-hell); color: var(--rot); }
+.kartenfrage { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: var(--grund); font-size: 14px; }
+
+.grundtext, .anschrift { white-space: pre-line; overflow-wrap: anywhere; }
+.wahl, .punkte { list-style: none; padding: 0; }
+.karte :is(.wahl, .punkte) li { display: flex; align-items: center; gap: 8px; margin: 0; border-top: 1px solid var(--linie); }
+.karte :is(.wahl, .punkte) li:first-child { border-top: 0; }
+.wahl label, .punkte label { flex: 1; flex-direction: row; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; font-size: 16px; font-weight: 400; }
+.wahl small, .punkte small { display: block; color: var(--leise); }
+input[type=checkbox] { width: 26px; height: 26px; flex: none; margin: 0; accent-color: var(--haupt); }
+.werte { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.frage { color: var(--gelb); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 40px; padding: 6px 14px; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 14px; }
+.chip[aria-pressed=true] { background: var(--haupt); color: var(--weiss); }
+summary { font-weight: 600; min-height: 32px; }
+details .knopf { margin-top: 8px; width: 100%; }
+
+.unten, .fest { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; gap: 8px; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: var(--weiss); border-top: 1px solid var(--linie); }
+.unten > *, .fest > * { flex: 1; }
+.unten button { flex-direction: column; gap: 2px; min-height: 48px; font-size: 12px; color: var(--leise); }
+.unten button.an { color: var(--haupt); }
+.fest .haupt { flex: 2; }
+#meldung:not(:empty) { position: fixed; left: 16px; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 608px; margin: 0 auto; padding: 8px 14px; min-height: 48px; border-radius: 12px; background: var(--dunkel); color: var(--weiss); }
+#meldung .link { color: #bfe0d2; margin: 0; }
+/* Beim Wegwischen: leere Fläche statt Namen im Umschalter des Handys */
+#decke { display: none; position: fixed; inset: 0; z-index: 9; background: var(--grund); }
+body.zu #decke { display: block; }
+body.zu #app { visibility: hidden; }

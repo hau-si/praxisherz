@@ -22,6 +22,12 @@ function oeffnen(string $was, string $dir): void {
             $db = new Praxisherz\Core\Database("$dir/basis"); $db->migrate();
             (new Praxisherz\Core\Hausbesuche($db, new Praxisherz\Core\Zeiten($db), $dir))->zahlen();
             break;
+        case 'unterwegs':
+            $db = new Praxisherz\Core\Database($dir); $db->migrate();
+            $m = Praxisherz\Core\Modules::fromArray([]);
+            file_put_contents($schluessel = tempnam($dir, 'k'), Praxisherz\Core\Secrets::generateKey());
+            (new Praxisherz\Core\Unterwegs($db, new Praxisherz\Core\Users($db, Praxisherz\Core\Secrets::fromFile($schluessel), $m), new Praxisherz\Core\AuditLog($dir)))->gekoppelt();
+            break;
         case 'kontaktliste':
             Praxisherz\Core\Verzeichnis::$ordner = $dir;
             $db = new Praxisherz\Core\Database("$dir/basis"); $db->migrate();
@@ -41,7 +47,7 @@ function oeffnen(string $was, string $dir): void {
 
 if (($argv[1] ?? '') === 'oeffnen') {
     [, , $was, $dir, $start] = $argv;
-    if (in_array($was, ['basis', 'verzeichnis', 'recall', 'hausbesuche', 'kontaktliste'], true)) require WURZEL . '/core/php/bootstrap.php';
+    if (in_array($was, ['basis', 'verzeichnis', 'recall', 'hausbesuche', 'kontaktliste', 'unterwegs'], true)) require WURZEL . '/core/php/bootstrap.php';
     else { require WURZEL . '/core/php/modul/Praxisherz.php'; require WURZEL . "/modules/$was/src/bootstrap.php"; }
     foreach (['Speicher', 'Database', 'Kurzverlauf', 'Anlage', 'Seite'] as $k) class_exists('Praxisherz' . ucfirst($was) . '\\' . $k);      // vorher laden: dann zählt nur das Öffnen
     while (microtime(true) < (float)$start) usleep(200);
@@ -83,7 +89,8 @@ $arten = [
     'basis' => ['core.sqlite', 10, 'DROP TABLE notruf_kommt; DROP TABLE notruf_geraete; DROP TABLE notrufe'],
     'verzeichnis' => ['patienten.sqlite', 8, 'ALTER TABLE patienten DROP COLUMN geschlecht; DROP TABLE auskunft; DROP TABLE t2med_offen'],
     'recall' => ['recall.sqlite', 2, 'ALTER TABLE sono_offen DROP COLUMN woher'],
-    'hausbesuche' => ['hausbesuche.sqlite', 0, 'DROP TABLE besuche; DROP TABLE quellen; DROP TABLE reihenfolge'],
+    'hausbesuche' => ['hausbesuche.sqlite', 1, 'DROP TABLE berichte'],
+    'unterwegs' => ['unterwegs.sqlite', 0, 'DROP TABLE geraete; DROP TABLE kopplung; DROP TABLE touren'],
     'kontaktliste' => ['kontaktliste.sqlite', 0, 'DROP TABLE punkte'],
     'dokumente' => ['dokumente.db', 24, 'DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
         . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet'],
@@ -147,7 +154,7 @@ foreach ($arten as $was => [$name, $davor, $rueckbau]) {
     $aus = alle($was, $neu, 1);
     check($ok($aus) && spalten($pdo("$neu/$name")) === $sollSpalten, "$was, neue Datei nach Abbruch: " . implode(' | ', $aus));
     // Beschädigte Datei: gleich ein Fehler, keine Seite wartet darauf
-    if (!in_array($was, ['verzeichnis', 'recall', 'hausbesuche', 'kontaktliste', 'telefon'], true)) {
+    if (!in_array($was, ['verzeichnis', 'recall', 'hausbesuche', 'kontaktliste', 'unterwegs', 'telefon'], true)) {
         $kaputt = tmpdir();
         file_put_contents("$kaputt/$name", str_repeat('keine Datenbank ', 300));
         $t = microtime(true);
