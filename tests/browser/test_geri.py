@@ -24,7 +24,8 @@ date_default_timezone_set("Europe/Berlin");
 [, $ziel, $nummer, $vor, $nach, $frueher, $weg] = $argv; Speicher::$data = "$ziel/fragebogen";
 PraxisherzPatienten::$ordner = "$ziel/keine"; PraxisherzPatienten::$meldungen = "$ziel/keine";
 $k = new PraxisherzModul("fragebogen", ["PRAXISHERZ_BENUTZER" => "anna"], "$ziel/verbindungen", "$ziel/schluessel");
-if ($frueher === "1") { $alt = time() - 200 * 86400;
+if ($frueher === "1") { $alt = strtotime("-200 days 12:00");   // mittags: derselbe Tag in jeder Zeitzone, auch über die Zeitumstellung
+   
     $p = Mappe::patient(["name" => "$vor $nach", "geburtsdatum" => "1943-04-01", "nummer" => $nummer, "quelle" => "telefonbuch"], $alt);
     $alltag = ["treppe" => 1, "baden" => 1, "harn" => 1] + array_fill_keys(array_keys(Geri::ALLTAG), 0);
     $werte = ["alltag" => $alltag, "tug" => 14, "stuerze" => 1, "uhr" => 3, "neu" => ["tug", "stuerze", "uhr"], "syndrom" => true, "versicherung" => "gesetzlich"];
