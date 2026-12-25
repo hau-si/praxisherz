@@ -209,7 +209,7 @@ $halb = ['10:05', '10:15', '10:25', '10:35', '10:45', '10:55'];
 check(angebot('2027-01-14') === $halb, 'jede Uhrzeit einmal: ' . implode(' ', angebot('2027-01-14')));
 $nr = static fn(): array => array_column(Speicher::zeilen("SELECT nr FROM online WHERE stand = 'angeboten' AND tag > '2027-01-12' ORDER BY nr"), 'nr');
 $vorher = $nr(); $runden(4); check($nr() === $vorher, 'das Angebot bleibt ruhig stehen');
-check($platz('akut', '2027-01-14', '10:05')['bei'] === [$neuP] && !isset(Online::warum($k, ['2027-01-14'], $paket)['2027-01-14'][uhr('2027-01-14', '10:05')]), 'die zweite Person bleibt fürs Team, ohne „Warum nicht online?“');
+check($platz('akut', '2027-01-14', '10:05')['bei'] === [$neuP] && !isset(Online::warum($k, ['2027-01-14'], $paket)['2027-01-14']['akut'][uhr('2027-01-14', '10:05')]), 'die zweite Person bleibt fürs Team, ohne „Warum nicht online?“');
 check(str_contains($klar(anfrage('/?tag=2027-01-14')['html']), '10:05 frei bei Dr. Neu auch online angeboten'), 'Tagesliste');
 $vergeben('akut', '10:05'); Online::schritt($k); $runden(2); check(in_array('10:05', angebot('2027-01-14'), true), 'das Team vergibt bei der anderen, das Angebot bleibt');
 bucht('10:15', [], '2027-01-14'); Online::schritt($k); $runden(3);

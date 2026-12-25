@@ -44,6 +44,9 @@ final class OnlineEingang {
             $merken = static function (string $art, ?int $termin, string $ergebnis, int $frei = 0) use ($buchung, $platz): void {
                 Speicher::tun('INSERT INTO online_eingang(buchung, art, termin, platz, ergebnis, frei, zeit) VALUES(?, ?, ?, ?, ?, ?, ?)', [$buchung, $art, $termin, $platz, $ergebnis, $frei, Zeit::jetzt()]);
             };
+            // Über einen Terminlink gebucht: Wer es ist, steht hier. Ein Code, den es nie gab, ist so viel wert wie ein unlesbares Paket
+            $link = $d !== null && $d['art'] === 'buchung' && array_key_exists('link', $d) ? Terminlink::zumCode($d['link']) : null;
+            if ($d !== null && $d['art'] === 'buchung' && array_key_exists('link', $d) && !$link) $d = null;
             if ($d === null) {
                 $merken($platz === '' ? 'absage' : 'buchung', null, 'unlesbar');
                 if ($platz === '') return;                                                              // eine Absage ohne lesbaren Code bewirkt nichts
@@ -63,7 +66,7 @@ final class OnlineEingang {
                 $merken('buchung', $e['termin'], $e['ergebnis'], $e['frei'] ?? 0);
                 return;
             }
-            $id = Termine::online($k, $d, $buchung, $z, (int)$platz);
+            $id = $link ? Terminlink::buchen($k, $link, $d, $buchung, $z, (int)$platz) : Termine::online($k, $d, $buchung, $z, (int)$platz);
             if ($z) Speicher::tun("UPDATE online SET stand = 'gebucht', seit = ? WHERE nr = ?", [Zeit::jetzt(), $z['nr']]);
             $merken('buchung', $id, 'ok');
         });

@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzKalender;
 
 /**
- * Akuttermine auf der Homepage (docs/MODUL-SCHNITTSTELLE.md, „Akuttermin online“). Grundsatz: Wem die Zeit gehört, der vergibt sie. Jede Zeit, die hinausgeht, belegt
+ * Termine auf der Homepage (docs/MODUL-SCHNITTSTELLE.md, „Akuttermin online“): der Akuttermin und weitere Terminarten (OnlineArten). Grundsatz: Wem die Zeit gehört, der vergibt sie. Jede Zeit, die hinausgeht, belegt
  * hier vorher eigene Kästchen (Tabelle online); ans Team zurück kommt sie erst, wenn die Homepage bestätigt hat, dass sie nach dem Wegfall niemand gebucht hat – nie
  * durch Zeitablauf. Der Kalender macht das Angebot, das Modul Homepage ist nur der Bote, das Plugin entscheidet nur „frei oder nicht“.
  * Austauschordner homepage_kalender: soll.json hinaus (ohne Patienten), ist.json und eingang/ herein. Alles läuft über schritt(), im Dienst und nach jedem Klick.
@@ -11,7 +11,7 @@ namespace PraxisherzKalender;
  */
 final class Online {
     public static string $austausch = '/var/spool/praxisherz/austausch/homepage_kalender';
-    /** Online geht vorerst nur die mitgelieferte Terminart (Umstellung auf Fassung 4). */
+    /** Der Akuttermin, die mitgelieferte Terminart (Umstellung auf Fassung 4). Weitere stehen in OnlineArten. */
     public static function art(): string { return Speicher::wert('online_art'); }
     public const ANTEILE = [33 => 'jede dritte Zeit', 50 => 'jede zweite Zeit', 67 => 'zwei von drei Zeiten'];
     public const TAGE_MAX = 14;
@@ -26,8 +26,8 @@ final class Online {
 
     // ---- Einstellungen ----------------------------------------------------------------------------------------------
 
-    /** Terminarten, die online buchbar sind. @return list<array<string,mixed>> */
-    public static function arten(): array { return Speicher::zeilen('SELECT * FROM terminarten WHERE online = 1 AND aktiv = 1 ORDER BY pos, kennung'); }
+    /** Terminarten, die online stehen, auch „nur mit Terminlink“ (OnlineArten::weg); weitere mit den Werten, die für sie gelten. @return list<array<string,mixed>> */
+    public static function arten(): array { return array_map(OnlineArten::wirksam(...), Speicher::zeilen('SELECT * FROM terminarten WHERE online = 1 AND aktiv = 1 ORDER BY pos, kennung')); }
 
     public static function ordnerDa(): bool { return @is_dir(self::$austausch) && !is_link(self::$austausch); }
 
@@ -131,7 +131,7 @@ final class Online {
     /** Läuft Online oder der Absagelink, oder ist davon noch etwas offen (Zeiten draußen, Termine mit Link, wartende SMS)? */
     public static function laeuft(): bool {
         return (bool)self::arten() || (self::ordnerDa() && Absagelink::braucht()) || Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND ende > ?", [Zeit::jetzt()])
-            || Speicher::zahl("SELECT COUNT(*) FROM termine WHERE (quelle = 'homepage' OR link_hash IS NOT NULL) AND stand IN ('gebucht', 'vorgemerkt') AND beginn > ?", [Zeit::jetzt()]) || Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE stand = 'wartet' AND job = '' AND ab > 0 AND takt = 'online'");
+            || Speicher::zahl("SELECT COUNT(*) FROM termine WHERE (quelle = 'homepage' OR link_hash IS NOT NULL) AND stand IN ('gebucht', 'vorgemerkt') AND beginn > ?", [Zeit::jetzt()]) || Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE stand = 'wartet' AND job = '' AND ab > 0 AND takt = 'online'") || Terminlink::laeuft();
     }
 
     /** Marke, mit der systemd den Dienst startet (praxisherz-kalender-online.path). */
@@ -144,9 +144,9 @@ final class Online {
 
     /**
      * Eingang übernehmen, Rückmeldung auswerten, Angebot rechnen, soll.json schreiben, fällige SMS ablegen. Immer nur einer zugleich; nach einem Abbruch an jeder Stelle
-     * holt der nächste Schritt nach. @return int Zahl der übernommenen Buchungen und Absagen
+     * holt der nächste Schritt nach. $ganz = false: Es hat sich nichts geändert, nur nachsehen (OnlineAngebot::rechnen). @return int Zahl der übernommenen Buchungen und Absagen
      */
-    public static function schritt(\PraxisherzModul $k): int {
+    public static function schritt(\PraxisherzModul $k, bool $ganz = true): int {
         if (!self::laeuft()) { @unlink(self::marke()); if (self::ordnerDa()) @unlink(self::$austausch . '/soll.json'); return 0; }
         if (!is_file(self::marke())) @touch(self::marke());
         if (!self::ordnerDa()) { Nachricht::online($k); return 0; }
@@ -155,10 +155,10 @@ final class Online {
         try {
             $n = OnlineEingang::eingang($k);
             $ist = self::ist();
-            Speicher::schreiben(static function () use ($k, $ist): void {
+            Speicher::schreiben(static function () use ($k, $ist, $ganz, $n): void {
                 self::auswerten($k, $ist);
                 Terminlink::schritt($k, $ist);
-                OnlineAngebot::rechnen($k, $ist);
+                OnlineAngebot::rechnen($k, $ist, $ganz || $n > 0);
             });
             OnlineSoll::schreiben($k);                  // erst nach dem COMMIT: Nach außen geht nie eine Zeit, die hier nicht belegt ist
         } finally { flock($sperre, LOCK_UN); fclose($sperre); }
@@ -175,7 +175,7 @@ final class Online {
             clearstatcache();
             $jetzt = @filemtime(self::$austausch . '/ist.json') . '|' . @fileinode(self::$austausch . '/ist.json') . '|' . Speicher::zahl('PRAGMA data_version') . '|' . count(@glob(self::$austausch . '/eingang/*.json') ?: []);
             if ($jetzt !== $alt || time() - $zuletzt >= 5) try {
-                $n = self::schritt($k);
+                $n = self::schritt($k, $jetzt !== $alt);
                 if ($n) echo $n . " übernommen\n";
                 [$alt, $zuletzt] = [$jetzt, time()];
             } catch (\Throwable $e) {
@@ -192,6 +192,11 @@ final class Online {
     private static function auswerten(\PraxisherzModul $k, ?array $ist): void {
         if (!$ist) return;
         if ($ist['adresse'] !== '' && $ist['adresse'] !== Speicher::wert('online_adresse')) Speicher::setzen('online_adresse', $ist['adresse']);
+        if ($ist['plugin'] !== '' && $ist['plugin'] !== Speicher::wert('online_plugin')) {
+            $wartet = OnlineArten::wartet() !== '';
+            Speicher::setzen('online_plugin', $ist['plugin']);
+            if ($wartet && OnlineArten::kann()) Speicher::setzen('online_sammel', '0');                // frisch aktualisiert: Was in der Praxis schon eingeschaltet ist, geht gleich hinaus
+        }
         if ($ist['zurueckgesetzt'] > (int)Speicher::wert('online_zurueck', '0')) {
             Speicher::setzen('online_zurueck', (string)$ist['zurueckgesetzt']);
             Speicher::setzen('online_halt', '');
@@ -265,7 +270,7 @@ final class Online {
     public static function tage(array $art, array $paket): array { return OnlineAngebot::tage($art, $paket); }
     /** Ab wann geht dieser Tag online? 0 = sofort */
     public static function freigabe(array $art, string $tag): int { return OnlineAngebot::freigabe($art, $tag); }
-    /** Warum ist eine freie Zeit nicht online? @param list<string> $tage @return array<string, array<int, array{wort:string, kurz:string, satz:string, ziel:string}>> */
+    /** Warum ist eine freie Zeit nicht online? @param list<string> $tage @return array<string, array<string, array<int, array{wort:string, kurz:string, satz:string, ziel:string}>>> Tag → Terminart → Beginn */
     public static function warum(\PraxisherzModul $k, array $tage, ?array $paket = null): array { return OnlineAngebot::warum($k, $tage, $paket); }
     /** So viele Zeiten gingen bei jedem Anteil hinaus. @return array{tag:string, zahl:int, luft:int, online:array<int,int>}|null */
     public static function beispiel(array $art, array $paket): ?array { return OnlineAngebot::beispiel($art, $paket); }
@@ -297,7 +302,7 @@ final class Online {
 
     /** Gehört die Zeit schon wieder dem Team? stand: geholt | wartet | gebucht (gerade online vergeben) | weg; naechste = nächste freie Zeit des Teams. @return array<string,mixed> */
     public static function stand(\PraxisherzModul $k, string $kennung, int $beginn): array {
-        self::schritt($k);
+        self::schritt($k, false);
         $paket = Oeffnung::paket($k);
         $tag = Zeit::tagVon($beginn);
         $stand = 'weg';
@@ -327,6 +332,7 @@ final class Online {
         }
         if (!$k->nachrichtenBereit()['sms']) return ['art' => 'rot', 'text' => 'Online nicht buchbar: SMS ist nicht eingerichtet.'];
         if ($ist && $ist['plugin'] !== '' && version_compare($ist['plugin'], self::PLUGIN, '<')) return ['art' => 'wartet', 'text' => 'Das Plugin auf der Homepage wird aktualisiert. Danach geht es von selbst los.'];
+        if (!array_filter(self::arten(), static fn(array $a): bool => !OnlineArten::istWeitere($a)) && ($w = OnlineArten::wartet()) !== '') return ['art' => 'wartet', 'text' => $w];
         if ($s === null) return ['art' => 'wartet', 'text' => 'Noch kein Kontakt zur Homepage.' . ($ist && $ist['meldung'] !== '' ? ' ' . $ist['meldung'] : ' Das dauert etwa eine Minute.')];
         $grund = $ist['meldung'] !== '' ? ' ' . $ist['meldung'] : '';
         if ($s > self::ROT) return ['art' => 'rot', 'text' => 'Die Homepage antwortet seit ' . $uhr . ' nicht. Dort ist nichts mehr buchbar.' . $grund];

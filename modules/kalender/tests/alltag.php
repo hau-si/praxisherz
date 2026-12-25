@@ -142,7 +142,7 @@ Speicher::tun("DELETE FROM zeitsperren");
 $ein = ['online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1'];
 foreach ([['freigabe' => 'bald'], ['freigabe' => 'abend', 'freigabe_abend' => '25:00'], ['freigabe' => 'tag', 'freigabe_tag' => '']] as $falsch) scheitert(fn() => Online::speichern($k, 'akut', $falsch + $ein, 'x'), InvalidArgumentException::class, 'geprüft: ' . json_encode($falsch));
 $paket = static fn(): array => Oeffnung::paket($GLOBALS['k']);
-$warum = static fn(string $tag = DI): array => array_combine(array_map(Zeit::uhrVon(...), array_keys($w = Online::warum($GLOBALS['k'], [$tag], Oeffnung::paket($GLOBALS['k']))[$tag] ?? [])), array_column($w, 'wort'));
+$warum = static fn(string $tag = DI): array => array_combine(array_map(Zeit::uhrVon(...), array_keys($w = Online::warum($GLOBALS['k'], [$tag], Oeffnung::paket($GLOBALS['k']))[$tag]['akut'] ?? [])), array_column($w, 'wort'));
 check(Online::warum($k, [DI], $paket()) === [], 'ohne „Online buchen“ keine Auskunft');
 Terminarten::speichern($k, 'akut', ['luft' => '0']);
 Online::speichern($k, 'akut', $ein, 'Dr. Beispiel');
@@ -233,7 +233,7 @@ for ($runde = 0; $runde < 60; $runde++) {
     if ($r === 4) foreach (Online::draussen($tag) as $z) { Online::holen($k, 'akut', $z['beginn'], 'x'); bote(); Online::schritt($k); break; }
     foreach ($tage as $t) try { foreach (array_slice(frei($t), 0, mt_rand(0, 3)) as $u) neu($u, $t); } catch (Belegt) { }
     Online::schritt($k); bote(); Online::schritt($k); bote();
-    $vorher = Online::warum($k, $tage, $paket());
+    $vorher = array_map(static fn(array $w): array => $w['akut'], Online::warum($k, $tage, $paket()));
     foreach ($tage as $t) foreach (Frei::tag('akut', $t, $paket())['plaetze'] as $p) if ($p['frei'] || $p['mehr']) check(isset($vorher[$t][$p['beginn']]) && $vorher[$t][$p['beginn']]['satz'] !== '', "Grund fehlt: $t {$p['uhr']}");
     foreach ($vorher as $w) foreach ($w as $x) $gesehen[$x['wort'] . '|' . $x['satz'][0]] = ($gesehen[$x['wort'] . '|' . $x['satz'][0]] ?? 0) + 1;
     $gleich = array_keys(array_filter(array_replace([], ...array_values($vorher)), static fn(array $w): bool => $w['wort'] === 'gleich online'));
@@ -243,18 +243,18 @@ for ($runde = 0; $runde < 60; $runde++) {
     $neu = array_diff(array_column(soll()['angebot'], 'beginn'), $alt);
     foreach ($neu as $b) check(in_array($b, $gleich, true) || str_contains($vorher[Zeit::tagVon($b)][$b]['wort'] ?? '', 'Uhr online'), "Runde $runde: ging hinaus, obwohl dort stand: " . Zeit::uhrVon($b) . ' ' . json_encode($vorher[Zeit::tagVon($b)][$b] ?? null, JSON_UNESCAPED_UNICODE));
     foreach (array_diff($gleich, $neu) as $b) check($b - 900 <= Zeit::jetzt(), "Runde $runde: angekündigt, ging aber nicht hinaus: " . Zeit::tagVon($b) . ' ' . Zeit::uhrVon($b));
-    foreach (Online::warum($k, $tage, $paket()) as $t => $w) foreach ($w as $b => $x) check($x['wort'] !== 'gleich online', "Runde $runde: nach der Runde noch „gleich online“ $t " . Zeit::uhrVon($b));
+    foreach (Online::warum($k, $tage, $paket()) as $t => $w) foreach ($w['akut'] as $b => $x) check($x['wort'] !== 'gleich online', "Runde $runde: nach der Runde noch „gleich online“ $t " . Zeit::uhrVon($b));
 }
 $worte = array_unique(array_map(static fn(string $w): string => explode('|', $w)[0], array_keys($gesehen)));
 foreach (['gleich online', 'bleibt fürs Team', 'Luft', 'Höchstzahl erreicht', 'zu kurz vorher', 'noch nicht online', 'ab 18 Uhr online'] as $x) check(in_array($x, $worte, true), "kam vor: $x " . json_encode($gesehen, JSON_UNESCAPED_UNICODE));
 // Angehalten und geholt
 Online::anhalten($k, 'Carla Muster');
-$w = array_column(Online::warum($k, [$tage[0], $tage[1], $tage[2]], $paket())[$tage[1]] ?? Online::warum($k, $tage, $paket())[$tage[2]] ?? [], 'wort');
+$w = array_column(Online::warum($k, [$tage[0], $tage[1], $tage[2]], $paket())[$tage[1]]['akut'] ?? Online::warum($k, $tage, $paket())[$tage[2]]['akut'] ?? [], 'wort');
 check(!array_diff($w, ['angehalten', 'bleibt fürs Team', 'Luft', 'nicht bestätigt', 'zu kurz vorher', 'Höchstzahl erreicht']), 'angehalten: ' . json_encode($w, JSON_UNESCAPED_UNICODE));
 // Neue, nicht bestätigte Terminzeit
 Online::weiter($k, false);
 Terminarten::speichern($k, 'akut', ['luft' => '0']); Terminarten::zeitenSpeichern($k, 'akut', ['di' => '10-12'] + WOCHE); Zeit::$jetzt = uhr('2027-05-04', '08:00'); bote(); Online::schritt($k);
-check(($warum('2027-05-04')['11:55'] ?? '') === 'nicht bestätigt' && Online::warum($k, ['2027-05-04'], $paket())['2027-05-04'][uhr('2027-05-04', '11:55')]['ziel'] === '#online', 'neue Zeit erst nach dem Haken: ' . json_encode($warum('2027-05-04'), JSON_UNESCAPED_UNICODE));
+check(($warum('2027-05-04')['11:55'] ?? '') === 'nicht bestätigt' && Online::warum($k, ['2027-05-04'], $paket())['2027-05-04']['akut'][uhr('2027-05-04', '11:55')]['ziel'] === '#online', 'neue Zeit erst nach dem Haken: ' . json_encode($warum('2027-05-04'), JSON_UNESCAPED_UNICODE));
 
 check(Speicher::zeilen('PRAGMA foreign_key_check') === [] && Speicher::zahl("SELECT COUNT(*) FROM zellen z JOIN termine t ON t.id = z.termin WHERE t.stand IN ('abgesagt', 'verlegt')") === 0, 'Datenbank heil');
 echo "Kalender: Zeit sperren, Luft, Freigabe und „Warum nicht online?“ in Ordnung.\n";

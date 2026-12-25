@@ -5,6 +5,7 @@ namespace PraxisherzKalender;
 /**
  * Welche Zeiten gehen auf die Homepage, und warum eine nicht? Regeln für eine einzelne Zeit stehen nur in hindernis(), Mengen nur in waehlen(): So stimmen Angebot (rechnen)
  * und Auskunft ans Team (warum) immer überein. Gerechnet wird in Online::schritt; hier belegt jede Zeit ihre Kästchen, bevor sie hinausgeht.
+ * Mehrere Terminarten kommen Tag für Tag reihum dran, der Akuttermin zuerst: So verdrängt keine die andere. „Nur mit Terminlink“ gibt Zeiten erst ab, wenn jemand einen Link hat.
  */
 final class OnlineAngebot {
     /** Neue Zeiten kommen gesammelt zur vollen zehnten Minute dazu: Sonst verriete das Angebot, was in der Praxis gerade geschah. */
@@ -12,6 +13,8 @@ final class OnlineAngebot {
     /** So viele freie Zeiten behält das Team heute mindestens. */
     private const TEAM_MIN = 2;
     private const HOECHSTENS = 200;
+    /** Weitere Terminarten: Bis hierhin rechnet auch der Dienst alle paar Sekunden nach; spätere Tage nach jeder Änderung und sonst zur vollen zehnten Minute. */
+    private const NAH = 14;
 
     /**
      * Geht diese Zeit nach der festen Verteilung online? Die erste bleibt immer beim Team, Luft auch. Gezählt werden nur Zeiten, die weder Luft noch wegen Unterbesetzung gestrichen sind: Sonst
@@ -21,6 +24,7 @@ final class OnlineAngebot {
         $schritt = Frei::schritt($art);                                       // überlappende Zeiten (Takt kürzer als die Dauer) gehen nie beide weg
         $weg = static fn(int $x): bool => Frei::istLuft($art, $raum['von'], $raum['bis'], $x) || Besetzung::gestrichen($art, $bleibt, $raum['von'], $x);
         if (($m - $raum['von']) % $schritt || $weg($m)) return false;
+        if ((int)$art['homepage_anteil'] >= 100) return true;                 // nur mit Terminlink
         $i = 0;
         for ($x = $raum['von']; $x < $m; $x += $schritt) if (!$weg($x)) $i++;
         return match ((int)$art['homepage_anteil']) { 33 => $i % 3 === 2, 67 => $i % 3 !== 0, default => $i % 2 === 1 };
@@ -54,7 +58,7 @@ final class OnlineAngebot {
     /** Tage, für die online gebucht werden kann: bis zu vorlauf_tage voraus; 0 = heute und der nächste Tag mit Terminzeiten. @return list<string> */
     public static function tage(array $art, array $paket): array {
         $heute = Zeit::heute();
-        if ((int)$art['vorlauf_tage'] > 0) return array_map(static fn(int $i): string => Zeit::plus($heute, $i), range(0, min(Online::TAGE_MAX, (int)$art['vorlauf_tage'])));
+        if ((int)$art['vorlauf_tage'] > 0) return array_map(static fn(int $i): string => Zeit::plus($heute, $i), range(0, min(OnlineArten::tageMax($art), (int)$art['vorlauf_tage'])));
         for ($i = 1; $i <= Online::TAGE_MAX; $i++) {
             $tag = Zeit::plus($heute, $i);
             if (!($plaetze = Frei::tag((string)$art['kennung'], $tag, $paket)['plaetze'])) continue;
@@ -64,29 +68,48 @@ final class OnlineAngebot {
         return [$heute];
     }
 
-    /** Soll und Bestand vergleichen (in der Schreibsperre): was nicht mehr passt, wird geholt; Neues belegt erst hier seine Kästchen. */
-    public static function rechnen(\PraxisherzModul $k, ?array $ist): void {
+    /**
+     * Soll und Bestand vergleichen (in der Schreibsperre): was nicht mehr passt, wird geholt; Neues belegt erst hier seine Kästchen. $ganz = auch die Tage nach den nächsten zwei Wochen (weitere Terminarten);
+     * ohne $ganz bleibt dort, was steht.
+     */
+    public static function rechnen(\PraxisherzModul $k, ?array $ist, bool $ganz = true): void {
         $jetzt = Zeit::jetzt();
         $paket = Oeffnung::paket($k);
         $an = !Online::halt() && $k->nachrichtenBereit()['sms'];
-        $sammel = $an && Online::bereit($ist) && intdiv($jetzt, self::SAMMELN) !== (int)Speicher::wert('online_sammel', '0');      // nicht „größer“: Ging die Uhr einmal vor, käme sonst lange nichts mehr dazu
-        $behalten = [];
-        $zahl = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten'");
+        $bereit = $an && Online::bereit($ist);
+        $sammel = $bereit && intdiv($jetzt, self::SAMMELN) !== (int)Speicher::wert('online_sammel', '0');      // nicht „größer“: Ging die Uhr einmal vor, käme sonst lange nichts mehr dazu
+        $ganz = $ganz || $sammel;
+        $bis = $ganz ? '9999-12-31' : Zeit::plus(Zeit::heute(), self::NAH);
+        $eilig = $bereit && OnlineArten::kann() ? OnlineArten::eilig() : [];
+        $ganzLink = $ganz || $eilig;
+        $behalten = $aus = $tage = [];
+        foreach (Speicher::zeilen('SELECT tag FROM tage WHERE online_aus = 1') as $z) $aus[$z['tag']] = true;
+        $offen = $links = [];
         foreach ($an ? Online::arten() : [] as $a) {
-            $art = (string)$a['kennung'];
-            foreach (self::tage($a, $paket) as $tag) {
-                if (Speicher::zahl('SELECT online_aus FROM tage WHERE tag = ?', [$tag])) continue;
-                $l = self::lage($a, $tag, $paket);
-                foreach ($l['zurueck'] as $nr) Speicher::tun('UPDATE online SET bleibt = 1 WHERE nr = ?', [$nr]);
-                foreach ($l['bleibt'] as $nr => $bis) Speicher::tun("UPDATE online SET bis = ?, stand = 'angeboten' WHERE nr = ? AND (bis <> CAST(? AS INTEGER) OR stand <> 'angeboten')", [$bis, $nr, $bis]);
-                $behalten += $l['bleibt'];
-                if ($sammel) self::waehlen($l, $zahl, static function (array $p) use ($a, $tag, $l, &$behalten): bool {
-                    $nr = self::anbieten($a, $tag, $p, $l['raeume'][$p['fenster']]);
+            $weitere = OnlineArten::istWeitere($a);
+            if ($weitere && !OnlineArten::kann()) continue;                                            // das Plugin kennt nur den Akuttermin
+            if ($weitere && !(OnlineArten::weg($a) === 'link' ? $ganzLink : $ganz)) foreach (Speicher::zeilen("SELECT nr FROM online WHERE stand = 'angeboten' AND terminart = ? AND tag > ?", [$a['kennung'], $bis]) as $z) $behalten[(int)$z['nr']] = 1;
+            if (OnlineArten::weg($a) === 'link') { $links[] = $a; continue; }
+            $offen[(string)$a['kennung']] = $a;
+            foreach (self::tage($a, $paket) as $tag) if (!isset($aus[$tag]) && (!$weitere || $tag <= $bis)) $tage[$tag][$weitere ? 1 : 0][] = (string)$a['kennung'];
+        }
+        ksort($tage);
+        $akut = Online::art();
+        $zahl = [0 => Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten' AND terminart = ?", [$akut]), 1 => Speicher::zahl("SELECT COUNT(*) FROM online o JOIN terminarten a ON a.kennung = o.terminart WHERE o.stand = 'angeboten' AND o.terminart <> ? AND a.online_weg = 'alle'", [$akut])];
+        foreach ($tage as $tag => $x) foreach ([0, 1] as $w) {
+            $zuege = [];
+            foreach ($x[$w] ?? [] as $art) {
+                $l = self::lage($a = $offen[$art], (string)$tag, $paket);
+                self::bestand($l, $behalten);
+                if ($sammel) $zuege[] = self::zuege($l, $zahl[$w], [self::HOECHSTENS, OnlineArten::HOECHSTENS][$w], static function (array $p) use ($a, $tag, $l, &$behalten): bool {
+                    $nr = self::anbieten($a, (string)$tag, $p, $l['raeume'][$p['fenster']]);
                     if ($nr) $behalten[$nr] = 1;
                     return $nr > 0;
                 });
             }
+            while ($zuege = array_filter($zuege, static fn(\Generator $z): bool => $z->valid())) foreach ($zuege as $z) $z->next();
         }
+        if ($links) self::mitLink($links, $paket, $aus, $sammel, $eilig, $ganzLink ? '9999-12-31' : $bis, $behalten);
         foreach (Speicher::zeilen("SELECT nr FROM online WHERE stand = 'angeboten'") as $z) if (!isset($behalten[(int)$z['nr']])) Speicher::tun("UPDATE online SET stand = 'wird_geholt', folge = 0, seit = ? WHERE nr = ?", [$jetzt, $z['nr']]);
         if ($sammel) Speicher::setzen('online_sammel', (string)intdiv($jetzt, self::SAMMELN));
         // Neue Fassung, sobald sich etwas ändert, was die Homepage zeigt; Geholtes merkt sich, ab welcher Fassung es dort fehlt
@@ -102,6 +125,59 @@ final class OnlineAngebot {
             Speicher::setzen('online_inhalt', $pruef);
         }
         Speicher::tun("UPDATE online SET folge = CAST(? AS INTEGER) WHERE stand = 'wird_geholt' AND folge = 0", [Speicher::wert('online_folge')]);
+        Terminlink::draussen((int)Speicher::wert('online_folge'));
+    }
+
+    /** Was von diesem Tag schon draußen ist und bleibt; was heute zu viel ist, gehört wieder dem Team. @param array<int,int> $behalten */
+    private static function bestand(array $l, array &$behalten): void {
+        foreach ($l['zurueck'] as $nr) Speicher::tun('UPDATE online SET bleibt = 1 WHERE nr = ?', [$nr]);
+        foreach ($l['bleibt'] as $nr => $bis) Speicher::tun("UPDATE online SET bis = ?, stand = 'angeboten' WHERE nr = ? AND (bis <> CAST(? AS INTEGER) OR stand <> 'angeboten')", [$bis, $nr, $bis]);
+        $behalten += $l['bleibt'];
+    }
+
+    /**
+     * Terminarten „nur mit Terminlink“: höchstens zwei Zeiten je halbem Tag, zusammen höchstens OnlineArten::LINK_HOECHSTENS. Jede Gruppe von Links mit demselben frühesten Tag bekommt gleich viele; was
+     * schon draußen ist, geht vor. Ohne Link steht nichts draußen. $eilig = Terminarten, bei denen gerade jemand auf seine SMS wartet. @param list<array<string,mixed>> $arten @param array<int,int> $behalten
+     */
+    private static function mitLink(array $arten, array $paket, array $aus, bool $sammel, array $eilig, string $bis, array &$behalten): void {
+        $gruppen = [];
+        foreach ($arten as $a) $gruppen[$a['kennung']] = Terminlink::fruehestens((string)$a['kennung']);
+        $je = max(4, intdiv(OnlineArten::LINK_HOECHSTENS, max(1, array_sum(array_map('count', $gruppen)))));
+        $gesamt = 0;
+        foreach ($arten as $a) {
+            $art = (string)$a['kennung']; $ab = $gruppen[$art]; $dazu = $sammel || in_array($art, $eilig, true);
+            if (!$ab) { foreach (Speicher::zeilen("SELECT nr FROM online WHERE stand = 'angeboten' AND terminart = ?", [$art]) as $z) unset($behalten[(int)$z['nr']]); continue; }
+            $liste = $woche = [];
+            foreach (self::tage($a, $paket) as $tag) {
+                if ($tag < $ab[0] || isset($aus[$tag]) || $tag > $bis) continue;
+                $l = self::lage($a, $tag, $paket, $woche[$mo = Zeit::montag($tag)] ?? 0);
+                foreach ($l['zurueck'] as $nr) Speicher::tun('UPDATE online SET bleibt = 1 WHERE nr = ?', [$nr]);
+                $halb = []; $x = 0;
+                foreach (Speicher::zeilen('SELECT nr, beginn FROM online WHERE terminart = ? AND tag = ? ORDER BY beginn', [$art, $tag]) as $z) if (isset($l['bleibt'][(int)$z['nr']]) && ($halb[$h = Zeit::uhrVon((int)$z['beginn']) < '12:00'] = ($halb[$h] ?? 0) + 1) <= OnlineArten::LINK_JE_HALBTAG)
+                    $liste[] = ['tag' => $tag, 'nr' => (int)$z['nr'], 'bis' => $l['bleibt'][(int)$z['nr']]];
+                if ($dazu) self::waehlen($l, $x, PHP_INT_MAX, static function (array $p) use ($tag, $l, &$liste, &$halb): bool {
+                    if (($halb[$h = $p['uhr'] < '12:00'] ?? 0) >= OnlineArten::LINK_JE_HALBTAG) return false;
+                    $halb[$h] = ($halb[$h] ?? 0) + 1;
+                    $liste[] = ['tag' => $tag, 'nr' => 0, 'p' => $p, 'raum' => $l['raeume'][$p['fenster']]];
+                    return true;
+                });
+                $woche[$mo] = ($woche[$mo] ?? 0) + $x;
+                if (count(array_filter($liste, static fn(array $z): bool => $z['tag'] >= $ab[count($ab) - 1])) >= $je) break;
+            }
+            $wahl = [];
+            foreach ($ab as $von) {
+                $n = 0;
+                foreach ([true, false] as $da) foreach ($liste as $i => $z) if ($da === $z['nr'] > 0 && $z['tag'] >= $von && $n < $je) { $wahl[$i] = $z; $n++; }
+            }
+            ksort($wahl);
+            uasort($wahl, static fn(array $x, array $y): int => ($y['nr'] > 0) <=> ($x['nr'] > 0));
+            foreach ($wahl as $z) {
+                if ($gesamt >= OnlineArten::LINK_HOECHSTENS) break;
+                if ($z['nr']) self::bestand(['zurueck' => [], 'bleibt' => [$z['nr'] => $z['bis']]], $behalten);
+                elseif ($nr = self::anbieten($a, $z['tag'], $z['p'], $z['raum'])) $behalten[$nr] = 1; else continue;
+                $gesamt++;
+            }
+        }
     }
 
     /**
@@ -148,11 +224,15 @@ final class OnlineAngebot {
     }
 
     /** Welche Kandidaten gehen hinaus? Heute behält das Team eine Mindestzahl. $zahl = schon angebotene; $tun bekommt die Zeit und sagt, ob es geklappt hat. */
-    private static function waehlen(array $l, int &$zahl, callable $tun): void {
+    private static function waehlen(array $l, int &$zahl, int $max, callable $tun): void { foreach (self::zuege($l, $zahl, $max, $tun) as $_) { /* alle auf einmal */ } }
+
+    /** Dasselbe Zeit für Zeit: nach jeder, die hinausgeht, kommt eine andere Terminart dran */
+    private static function zuege(array $l, int &$zahl, int $max, callable $tun): \Generator {
         foreach ($l['kandidaten'] as $p) {
-            if (($l['heute'] && $l['team'] - 1 < self::TEAM_MIN) || $zahl >= self::HOECHSTENS || $l['gesamt'] < 1) return;
+            if (($l['heute'] && $l['team'] - 1 < self::TEAM_MIN) || $zahl >= $max || $l['gesamt'] < 1) return;
             if ($l['platz'][$p['fenster']] < 1 || !$tun($p)) continue;
             $l['team']--; $zahl++; $l['platz'][$p['fenster']]--; $l['gesamt']--;
+            yield true;
         }
     }
 
@@ -160,26 +240,32 @@ final class OnlineAngebot {
 
     /**
      * Grund je freier Zeit, nur für das Team; er steht in keiner Datei für die Homepage. @param list<string> $tage
-     * @return array<string, array<int, array{wort:string, kurz:string, satz:string, ziel:string}>> Tag → Beginn → Grund; leer, wenn „Online buchen“ aus ist
+     * @return array<string, array<string, array<int, array{wort:string, kurz:string, satz:string, ziel:string}>>> Tag → Terminart → Beginn → Grund; nur Terminarten, die online stehen
      */
     public static function warum(\PraxisherzModul $k, array $tage, ?array $paket = null): array {
-        $a = Online::arten()[0] ?? null;
-        if (!$a) return [];
-        $art = (string)$a['kennung'];
-        $paket ??= Oeffnung::paket($k);
+        $o = [];
+        foreach (Online::arten() as $a) foreach (self::warumArt($k, $a, $tage, $paket ??= Oeffnung::paket($k)) as $tag => $g) $o[$tag][(string)$a['kennung']] = $g;
+        return $o;
+    }
+
+    private static function warumArt(\PraxisherzModul $k, array $a, array $tage, array $paket): array {
+        $art = (string)$a['kennung']; $weitere = OnlineArten::istWeitere($a); $link = OnlineArten::weg($a) === 'link';
+        $ziel = $weitere ? '?art=' . $art . '&mehr=absagen#absagen' : '#online';
         $jetzt = Zeit::jetzt();
         $buchbar = self::tage($a, $paket);
-        $zustand = Online::zustand($k);
-        $zahl = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten'");
+        $zustand = $weitere && !OnlineArten::kann() ? ['art' => 'wartet', 'text' => OnlineArten::wartet() ?: 'Noch kein Kontakt zur Homepage.'] : Online::zustand($k);
+        $max = $weitere ? OnlineArten::HOECHSTENS : self::HOECHSTENS;
+        $zahl = Speicher::zahl("SELECT COUNT(*) FROM online o JOIN terminarten a ON a.kennung = o.terminart WHERE o.stand = 'angeboten' AND a.online_weg = 'alle' AND (o.terminart = ?) = CAST(? AS INTEGER)", [Online::art(), (int)!$weitere]);
         $anteil = Online::ANTEILE[(int)$a['homepage_anteil']] ?? '';
         $o = $woche = [];
         // Mit einer Höchstzahl in der Woche hängt ein Tag von den Tagen davor ab
-        $alle = $a['max_woche'] === null ? $tage : array_values(array_unique([...$tage, ...$buchbar]));
+        $wochen = array_map(Zeit::montag(...), $tage);
+        $alle = $a['max_woche'] === null ? $tage : array_values(array_unique([...$tage, ...array_filter($buchbar, static fn(string $t): bool => in_array(Zeit::montag($t), $wochen, true))]));
         sort($alle);
         foreach ($alle as $tag) {
             $l = self::lage($a, $tag, $paket, $woche[Zeit::montag($tag)] ?? 0);
             $geht = [];
-            if (in_array($tag, $buchbar, true) || $a['max_woche'] === null) self::waehlen($l, $zahl, static function (array $p) use (&$geht): bool { $geht[$p['beginn']] = true; return true; });
+            if (!$link && (in_array($tag, $buchbar, true) || $a['max_woche'] === null)) self::waehlen($l, $zahl, $max, static function (array $p) use (&$geht): bool { $geht[$p['beginn']] = true; return true; });
             $woche[Zeit::montag($tag)] = ($woche[Zeit::montag($tag)] ?? 0) + count($geht);
             if (!in_array($tag, $tage, true)) continue;
             $ab = self::freigabe($a, $tag);
@@ -188,30 +274,51 @@ final class OnlineAngebot {
                 if (!($p['frei'] || $p['mehr']) || $p['ende'] <= $jetzt || isset($l['steht'][$p['beginn']])) continue;
                 if ($p['quelle'] !== '') $l['bestaetigt'][$p['quelle']] ??= T2medSperre::amTag($p['quelle'], $tag, $paket);
                 $h = $p['grund'] === Frei::VOLL && !$p['luft'] ? 'voll' : self::hindernis($a, $tag, $p, $l);
+                if ($link && in_array($h, ['', 'team', 'kurz', 'geholt'], true)) $h = 'link';
                 if (in_array($h, ['', 'spaeter'], true)) $h = match (true) {
                     $zustand['art'] === 'halt' => 'halt', $zustand['art'] !== 'an' => 'kontakt', !in_array($tag, $buchbar, true) => 'tage', $h === 'spaeter' => 'spaeter',
-                    Speicher::zahl('SELECT online_aus FROM tage WHERE tag = ?', [$tag]) > 0 => 'aus', isset($geht[$p['beginn']]) => 'gleich', $l['heute'] && $l['platz'][$p['fenster']] > 0 && $l['gesamt'] > count($geht) => 'mindest', default => 'anteil' };
-                [$wort, $kurz, $satz, $ziel] = match ($h) {
+                    Speicher::zahl('SELECT online_aus FROM tage WHERE tag = ?', [$tag]) > 0 => 'aus', isset($geht[$p['beginn']]) => 'gleich', $l['heute'] && $l['platz'][$p['fenster']] > 0 && $l['gesamt'] > count($geht) => 'mindest', $weitere && $zahl >= $max => 'viele', default => 'anteil' };
+                [$wort, $kurz, $satz, $wohin] = match ($h) {
+                    'link' => ['nur mit Terminlink', 'Link', 'Diese Zeit steht nicht auf der Homepage. Wählen kann sie nur, wer von Ihnen einen Terminlink bekommt.', $ziel],
                     'knapp' => ['unterbesetzt', 'knapp', 'An diesem Tag sind wir unterbesetzt. Diese Zeit bleibt frei und geht nicht online.', '#zeiten'],
                     'luft' => ['Luft', 'Luft', 'Diese Zeit bleibt als Luft frei und geht nie online.', '#zeiten'],
                     'voll' => ['Höchstzahl erreicht', 'voll', ($p['voll'] ?: 'Die Höchstzahl ist erreicht.') . ' Mehr geht auch online nicht hinaus.', '#zeiten'],
-                    'team' => ['bleibt fürs Team', 'Team', 'Diese Zeit bleibt beim Team. Online geht nur ' . $anteil . '.', '#online'],
+                    'team' => ['bleibt fürs Team', 'Team', 'Diese Zeit bleibt beim Team. Online geht nur ' . $anteil . '.', $ziel],
                     'mindest' => ['bleibt fürs Team', 'Team', 'Heute behält das Team mindestens ' . self::TEAM_MIN . ' freie Zeiten.', ''],
-                    'anteil' => ['bleibt fürs Team', 'Team', 'Von der Höchstzahl geht nur ein Teil online. Der ist ' . ($l['platz'][$p['fenster']] < 1 ? 'für diesen Zeitraum ' : '') . 'schon draußen.', '#online'],
+                    'anteil' => ['bleibt fürs Team', 'Team', 'Von der Höchstzahl geht nur ein Teil online. Der ist ' . ($l['platz'][$p['fenster']] < 1 ? 'für diesen Zeitraum ' : '') . 'schon draußen.', $ziel],
                     'geholt' => ['bleibt fürs Team', 'Team', 'Das Team hat diese Zeit geholt. Sie geht an diesem Tag nicht mehr online.', ''],
-                    'kurz' => ['zu kurz vorher', 'zu spät', 'Online buchbar ist eine Zeit nur bis ' . (int)$a['vorlauf_min'] . ' Minuten vorher.', '#online'],
-                    'offen' => ['nicht bestätigt', 'prüfen', 'Es hat noch niemand bestätigt, dass diese Zeit in T2med gesperrt ist. Erst danach geht sie online.', '#online'],
+                    'kurz' => ['zu kurz vorher', 'zu spät', $weitere ? 'Online buchbar ist diese Terminart nur bis ' . match ((int)$a['vorlauf_min']) { 1440 => 'zum Tag davor', 2880 => 'zwei Tage davor', default => '2 Stunden vorher' } . '.' : 'Online buchbar ist eine Zeit nur bis ' . (int)$a['vorlauf_min'] . ' Minuten vorher.', $ziel],
+                    'offen' => ['nicht bestätigt', 'prüfen', 'Es hat noch niemand bestätigt, dass diese Zeit in T2med gesperrt ist. Erst danach geht sie online.', $ziel],
                     'halt' => ['angehalten', 'Halt', 'Die Online-Buchung ist angehalten.', ''],
-                    'kontakt' => ['wartet auf Homepage', 'wartet', $zustand['text'], '#online'],
-                    'tage' => ['noch nicht online', 'später', 'Online buchbar ist zurzeit nur ' . ((int)$a['vorlauf_tage'] === 0 ? 'heute und der nächste Termintag.' : 'bis ' . Zeit::kurz((string)end($buchbar))), '#online'],
+                    'kontakt' => ['wartet auf Homepage', 'wartet', $zustand['text'], $ziel],
+                    'tage' => ['noch nicht online', 'später', 'Online buchbar ist zurzeit nur ' . ((int)$a['vorlauf_tage'] === 0 ? 'heute und der nächste Termintag.' : 'bis ' . Zeit::kurz((string)end($buchbar))), $ziel],
+                    'viele' => ['noch nicht online', 'später', 'Auf der Homepage stehen schon ' . $max . ' Zeiten. Diese kommt dazu, sobald dort Platz ist.', ''],
                     'aus' => ['Tag nicht online', 'aus', 'Dieser Tag ist online nicht buchbar.', ''],
-                    'spaeter' => ['ab ' . ($abTag === Zeit::heute() ? '' : ($abTag === Zeit::plus(Zeit::heute(), 1) ? 'morgen ' : Zeit::kurz($abTag) . ' ')) . $abUhr . ' Uhr online', $abTag === Zeit::heute() ? 'ab ' . $abUhr : 'später', 'Diese Zeit geht am ' . Zeit::kurz($abTag) . ' um ' . Zeit::uhrVon($ab) . ' Uhr online.', '#online'],
+                    'spaeter' => ['ab ' . ($abTag === Zeit::heute() ? '' : ($abTag === Zeit::plus(Zeit::heute(), 1) ? 'morgen ' : Zeit::kurz($abTag) . ' ')) . $abUhr . ' Uhr online', $abTag === Zeit::heute() ? 'ab ' . $abUhr : 'später', 'Diese Zeit geht am ' . Zeit::kurz($abTag) . ' um ' . Zeit::uhrVon($ab) . ' Uhr online.', $ziel],
                     default => ['gleich online', 'gleich', 'Diese Zeit kommt etwa um ' . Zeit::uhrVon((intdiv($jetzt, self::SAMMELN) + 1) * self::SAMMELN) . ' Uhr auf die Homepage. Neue Zeiten gehen alle zehn Minuten gesammelt hinaus.', ''],
                 };
-                $o[$tag][$p['beginn']] = ['wort' => $wort, 'kurz' => $kurz, 'satz' => $satz, 'ziel' => $ziel];
+                $o[$tag][$p['beginn']] = ['wort' => $wort, 'kurz' => $kurz, 'satz' => $satz, 'ziel' => $wohin];
             }
         }
         return $o;
+    }
+
+    /** Wie viele Zeiten gibt dieser Tag her? frei = ohne Luft und Unterbesetzung, noch nicht zu kurz vorher; online = davon je Anteil. Ob sie in T2med schon gesperrt sind, zählt hier nicht. @return array{frei:int, online:array<int,int>} */
+    public static function frei(array $a, string $tag, array $paket): array {
+        $f = Frei::tag((string)$a['kennung'], $tag, $paket);
+        $raeume = array_column($f['fenster'], null, 'id');
+        $da = array_filter($f['plaetze'], static fn(array $p): bool => ($p['frei'] || $p['online']) && !$p['luft'] && !$p['knapp'] && $p['beginn'] - (int)$a['vorlauf_min'] * 60 > Zeit::jetzt());
+        $o = ['frei' => count($da), 'online' => []];
+        foreach (array_keys(Online::ANTEILE) as $n) $o['online'][$n] = count(array_filter($da, static fn(array $p): bool => self::verteilt(['homepage_anteil' => $n] + $a, $raeume[$p['fenster']], Zeit::minuteVon($p['beginn']), $f['bleibt'])));
+        return $o;
+    }
+
+    /** Zeiten, die jemand mit Terminlink an diesem Tag wählen könnte. „Für alle“: nur, was schon draußen ist; sonst alles, was hinausdürfte. $a = Zeile aus Online::arten() */
+    public static function waehlbar(array $a, string $tag, array $paket): int {
+        if (Speicher::zahl('SELECT online_aus FROM tage WHERE tag = ?', [$tag])) return 0;
+        if (OnlineArten::weg($a) === 'alle') return Speicher::zahl("SELECT COUNT(*) FROM online WHERE terminart = ? AND tag = ? AND stand = 'angeboten' AND bis > CAST(? AS INTEGER)", [$a['kennung'], $tag, Zeit::jetzt()]);
+        $l = self::lage($a, $tag, $paket);
+        return count($l['bleibt']) + min($l['gesamt'], count($l['kandidaten']));
     }
 
     /** Kästchen belegen, dann erst steht die Zeit im Angebot. @return int Nummer, 0 = ging nicht */

@@ -51,13 +51,13 @@ final class Absagelink {
     public static function online(\PraxisherzModul $k, array $t, bool $aendern = false): string { $l = self::text(Aenderlink::code($k, $t), $aendern); return mb_strlen($l) > self::LAENGE ? '' : $l; }
 
     /**
-     * Kann der Patient nach einer Absage der Praxis über seinen Link gleich eine neue Zeit wählen? Dafür muss die Terminart Zeiten auf der Homepage haben und das Plugin den
+     * Kann der Patient nach einer Absage der Praxis über seinen Link gleich eine neue Zeit wählen? Dafür muss die Terminart für alle online stehen (nicht nur mit Terminlink) und das Plugin den
      * Link verstehen. Das hängt nie am Patienten, sonst verriete die SMS, wer hier bekannt ist; auch nicht am Schalter für den Link zum Absagen. @param array<string,mixed> $t Termine::eins()
      */
     public static function neueZeit(\PraxisherzModul $k, array $t): bool {
         $a = Terminarten::eine((string)($t['terminart'] ?? ''));
         $s = Online::kontakt($ist = Online::ist());
-        return $a && Verschieben::an() && (int)$a['online'] === 1 && (int)$a['aktiv'] === 1 && !Online::halt() && $k->nachrichtenBereit()['sms'] && $s !== null && $s <= self::STILL && $ist['tabellen']
+        return $a && Verschieben::an() && OnlineArten::oeffentlich($a) && !Online::halt() && $k->nachrichtenBereit()['sms'] && $s !== null && $s <= self::STILL && $ist['tabellen']
             && Aenderlink::lang() && Aenderlink::nummer($a) > 0 && (int)$t['beginn'] % 300 === 0 && ($l = Aenderlink::mitCode(Aenderlink::platz($t, true))) !== '' && mb_strlen($l) <= self::LAENGE;
     }
 }

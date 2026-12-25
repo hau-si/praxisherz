@@ -23,13 +23,15 @@ final class OnlineSoll {
         if (($neu = $da ? $seit ?: $jetzt : 0) !== $seit) Speicher::setzen(self::SEIT, $neu ? (string)$neu : '');
     }
 
-    /** Was auf der Homepage steht: ohne Patienten, ohne Gründe. */
+    /** Was auf der Homepage steht: ohne Patienten, ohne Gründe. angebot, texte und zeigen gehören dem Akuttermin; weitere Terminarten und Terminlinks stehen in eigenen Feldern (OnlineArten::fuerHomepage). */
     public static function inhalt(\PraxisherzModul $k): array {
-        $arten = Online::arten();
+        $akut = array_values(array_filter(Online::arten(), static fn(array $a): bool => !OnlineArten::istWeitere($a)))[0] ?? null;
         $o = [];
-        foreach (Speicher::zeilen("SELECT * FROM online WHERE stand = 'angeboten' ORDER BY beginn, nr") as $z) $o[] = ['platz' => (string)$z['platz'], 'beginn' => (int)$z['beginn'], 'ende' => (int)$z['ende'], 'bis' => (int)$z['bis'],
+        foreach (Speicher::zeilen("SELECT * FROM online WHERE stand = 'angeboten' ORDER BY beginn, nr") as $z) $o[(string)$z['terminart']][] = ['platz' => (string)$z['platz'], 'beginn' => (int)$z['beginn'], 'ende' => (int)$z['ende'], 'bis' => (int)$z['bis'],
             'zellen' => array_map(static fn(array $c): string => $c[0] . '.' . $c[1] . '.' . $c[2], (array)json_decode((string)$z['zellen'], true))];
-        return ['buchen' => $arten && !Online::halt() && $k->nachrichtenBereit()['sms'], 'zeigen' => (bool)$arten, 'angebot' => $o, 'texte' => Woerter::fuerHomepage($k, $arten[0] ?? null) + Aenderlink::fuerHomepage()];
+        $weitere = OnlineArten::fuerHomepage($o);
+        $frage = $akut && OnlineArten::kann() ? Frage::fuerHomepage($akut) : [];
+        return ['buchen' => ($akut || $weitere) && !Online::halt() && $k->nachrichtenBereit()['sms'], 'zeigen' => $akut !== null, 'angebot' => $o[Online::art()] ?? [], 'texte' => Woerter::fuerHomepage($k, $akut) + Aenderlink::fuerHomepage() + ($frage ? ['frage' => $frage] : [])] + $weitere;
     }
 
     /** Schlüsselpaar für die versiegelten Eingänge: Das Modul Homepage kann hineinlegen, aber nicht mehr lesen. */

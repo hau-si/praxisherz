@@ -31,7 +31,7 @@ Speicher::tun('UPDATE terminarten SET homepage_anteil = 50');
 Terminarten::zeitenSpeichern($k, 'akut', ['do' => '10-10:20'] + WOCHE); Online::schritt($k); $runden(4);
 check(angebot('2027-01-14') === ['10:10'], 'zwei bleiben, eine geht online: ' . implode(' ', angebot('2027-01-14')));
 Terminarten::zeitenSpeichern($k, 'akut', WOCHE); Online::schritt($k); $runden(4);
-$w = Online::warum($k, ['2027-01-14'], $paket)['2027-01-14'];
+$w = Online::warum($k, ['2027-01-14'], $paket)['2027-01-14']['akut'];
 check($w[uhr('2027-01-14', '10:05')]['wort'] === 'unterbesetzt' && $w[uhr('2027-01-14', '10:00')]['wort'] === 'bleibt fürs Team', 'Grund für das Team: ' . json_encode(array_column($w, 'wort'), JSON_UNESCAPED_UNICODE));
 $b = Online::beispiel(Terminarten::eine('akut'), $paket);
 check($b !== null && $b['zahl'] === 12, 'Beispiel zählt den nächsten Tag');

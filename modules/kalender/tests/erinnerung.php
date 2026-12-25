@@ -182,7 +182,7 @@ check(str_contains((string)mb_convert_encoding(Bon::daten($t, 'Praxis Dr. Beispi
 
 // ---- Wortlaut mit Link: höchstens 160 Zeichen, am ganzen Jahr gleich, kein Satzzeichen hinter dem Link ----
 $k = $praxis();
-Online::schritt($k); bote(['plugin' => '0.18.0']); Online::schritt($k);
+Online::schritt($k); bote(['plugin' => '0.19.0']); Online::schritt($k);
 check(Absagelink::gilt($k), Absagelink::fehlt($k));
 $t = ['tag' => '2027-01-15', 'uhr' => '08:00', 'terminart' => $GLOBALS['B'], 'art_name' => 'Blutabnahme', 'patient' => MAX];
 $text = Erinnerung::text($k, $t);
@@ -211,7 +211,7 @@ $s = Erinnerung::text($k, $t, 'mail');
 check(str_contains($s, 'Mustermann') && str_contains($s, '(Blutabnahme)') && str_contains($s, 'Ändern oder absagen: '), 'E-Mail mit Name und Terminart, wenn erlaubt: ' . $s);
 // Vorschau = verschickter Text, der Link gilt
 Speicher::setzen('online_adresse', 'https://www.example.org'); $db($ja); $an(); $leeren();
-$id = $neu('2027-01-15', '08:00', EVA); $auf('2027-01-14', '10:00'); bote(['plugin' => '0.18.0', 'zeit' => Zeit::jetzt()]); $wp['zeit'] = Zeit::jetzt(); melden(['plugin' => '0.18.0']);
+$id = $neu('2027-01-15', '08:00', EVA); $auf('2027-01-14', '10:00'); bote(['plugin' => '0.19.0', 'zeit' => Zeit::jetzt()]); $wp['zeit'] = Zeit::jetzt(); melden(['plugin' => '0.19.0']);
 check(Erinnerung::lauf($k) === 1, 'verschickt'); $s = array_values(array_filter($ausgang(), static fn(array $x): bool => $x['art'] === 'sms'))[0]['text'];
 check(preg_match('~\?pt#([A-Za-z0-9_-]{22})[A-Za-z0-9_-]{4} ~', $s, $m) === 1 && preg_replace('~#[A-Za-z0-9_-]{26}~', '#' . str_repeat('…', 26), $s) === Erinnerung::text($k, (array)Termine::eins($k, $id)), 'Vorschau = verschickt: ' . $s);
 sagtAb($m[1]); Online::schritt($k); check(Termine::eins($k, $id)['stand'] === 'abgesagt', 'der Link in der Erinnerung gilt');

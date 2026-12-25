@@ -79,14 +79,14 @@ Online::schritt($k); $runden();
 check(count(angebot('2027-01-19')) === 6, 'ohne Grenze jede zweite');
 Obergrenze::speichern('akut', ['max_tag' => '3']); Online::schritt($k); $runden(4);
 check(angebot('2027-01-19') === ['10:05'] && $frei('2027-01-19') === 11, '3 am Tag, jede zweite: genau eine geht online, das Team sieht freie Zeiten: ' . implode(' ', angebot('2027-01-19')) . ' ' . $frei('2027-01-19'));
-$w = Online::warum($k, ['2027-01-19'], $paket)['2027-01-19'];
+$w = Online::warum($k, ['2027-01-19'], $paket)['2027-01-19']['akut'];
 check($w[uhr('2027-01-19', '10:15')]['satz'] === 'Von der Höchstzahl geht nur ein Teil online. Der ist schon draußen.', json_encode($w[uhr('2027-01-19', '10:15')], JSON_UNESCAPED_UNICODE));
 // Online Angebotenes zählt: Nach zwei Terminen fragt der Kalender nach; vergibt das Team bewusst mehr, geht das Angebot zurück
 $neu('2027-01-19', '10:00'); $neu('2027-01-19', '10:10');
 check(Obergrenze::rest('akut', '2027-01-19')['text'] === '2 vergeben und 1 online angeboten, höchstens 3 am Tag.' && count(angebot('2027-01-19')) === 1, 'Text mit Angebot');
 $neu('2027-01-19', '10:20', ['mehr' => 1]); Online::schritt($k); $runden(4);
 check(angebot('2027-01-19') === [] && Obergrenze::rest('akut', '2027-01-19')['text'] === 'An diesem Tag sind schon 3 von 3 vergeben.', 'spätestes Angebot zurück');
-$w = Online::warum($k, ['2027-01-19'], $paket)['2027-01-19'];
+$w = Online::warum($k, ['2027-01-19'], $paket)['2027-01-19']['akut'];
 check($w[uhr('2027-01-19', '10:15')]['satz'] === 'An diesem Tag sind schon 3 von 3 vergeben. Mehr geht auch online nicht hinaus.', $w[uhr('2027-01-19', '10:15')]['satz']);
 // Mehrere draußen, eine zu viel: Die späteste geht zurück
 Obergrenze::speichern('akut', ['max_tag' => '6']); Online::schritt($k); $runden(4);
@@ -101,7 +101,7 @@ check($aus('2027-01-25', '2027-01-31') === $woche, 'Woche: ' . implode(', ', $au
 foreach (['10:00', '10:10', '10:20', '10:30', '10:40'] as $u) $neu('2027-01-25', $u);
 $neu('2027-01-28', '10:00', ['mehr' => 1]); Online::schritt($k); $runden(5);
 check($aus('2027-01-25', '2027-01-31') === array_slice($woche, 0, 4), 'nur die späteste der Woche: ' . implode(', ', $aus('2027-01-25', '2027-01-31')));
-$w = Online::warum($k, ['2027-01-26'], $paket)['2027-01-26'];
+$w = Online::warum($k, ['2027-01-26'], $paket)['2027-01-26']['akut'];
 check(str_contains($w[uhr('2027-01-26', '10:15')]['satz'], 'höchstens 10 in der Woche. Mehr geht auch online nicht hinaus.'), json_encode($w[uhr('2027-01-26', '10:15')], JSON_UNESCAPED_UNICODE));
 check(!preg_match('/max|höchst|grenze/i', (string)json_encode(array_diff_key(soll(), ['texte' => 1]), JSON_UNESCAPED_UNICODE)), 'nach außen steht nie eine Grenze');
 // Anteil einer kleinen Höchstzahl kann null sein: lieber keine als die letzte

@@ -35,6 +35,12 @@ namespace PraxisherzKalender {
             public static function pruefwert(): string { return self::$wert; }
             public static function hinweise(\PraxisherzModul $k, string $base): array { return [['titel' => 'Terminlinks', 'text' => 'x', 'link' => $base . '/links']]; }
             public static function loeschen(): void { Gerufen::$l[] = ['link-weg']; }
+            // Was es sonst noch gibt, tut hier nichts
+            public static function laeuft(): bool { return false; }
+            public static function draussen(int $folge): void { }
+            public static function meldeStand(): void { }
+            public static function anliegenHat(string $vorgang): void { }
+            public static function stand(\PraxisherzModul $k, string $kennung): ?array { return null; }
         }
         final class Mehrere {
             public static function vergeben(\PraxisherzModul $k, array $in, string $login, string $wer): array { return ['Mehrere: ' . implode(',', $in['mehr']), '/']; }

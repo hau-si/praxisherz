@@ -271,10 +271,10 @@ final class ZeitenAnsicht extends Ansicht {
         foreach (['max_tag' => [$voll[1], ' am ' . $voll[0], 'an einen Tag'], 'max_woche' => [$summe, ' in der Woche', 'in eine Woche']] as $feld => [$n, $wann, $passt]) {
             if (($max = $a[$feld]) === null || !$n) continue;
             if ((int)$max >= $n) { $o[] = 'Es passen nur ' . $n . ' ' . $passt . '. Die Grenze wirkt so nicht.'; continue; }
-            $online = (int)$a['online'] ? intdiv((int)$max * (int)$a['homepage_anteil'], 100) : -1;
+            $online = OnlineArten::weg($a) === 'alle' ? intdiv((int)$max * (int)$a['homepage_anteil'], 100) : -1;
             $o[] = self::n($n, 'Zeit', 'Zeiten') . $wann . ', höchstens ' . $max . ((int)$max === 1 ? ' wird' : ' werden') . ' vergeben.' . match (true) { $online < 0 => '', $online === 0 => ' Davon geht keine online.', $online === 1 => ' Davon geht höchstens 1 online.', default => ' Davon gehen höchstens ' . $online . ' online.' };
         }
-        if ($o && !(int)$a['online'] && !str_contains(end($o), 'wirkt so nicht')) $o[] = 'Mehr geht nur mit Rückfrage.';
+        if ($o && OnlineArten::weg($a) !== 'alle' && !str_contains(end($o), 'wirkt so nicht')) $o[] = 'Mehr geht nur mit Rückfrage.';
         return $o;
     }
 

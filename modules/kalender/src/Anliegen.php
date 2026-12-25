@@ -15,10 +15,10 @@ final class Anliegen {
     public const SEITE = 7200;
     public const VORGANG = '/^[A-Za-z0-9_-]{1,80}$/D';
     private const LEBT = "('halten', 'vorgemerkt', 'gebucht', 'da')";
-    private const SCHRITTE = "('vergeben', 'eingeschoben', 'verlegt', 'verlegen zurückgenommen', 'abgesagt', 'per Link abgesagt', 'allen abgesagt', 'zurückgenommen', 'zurückgeholt')";
+    private const SCHRITTE = "('vergeben', 'eingeschoben', 'verlegt', 'verlegen zurückgenommen', 'abgesagt', 'per Link abgesagt', 'allen abgesagt', 'zurückgenommen', 'zurückgeholt', 'online gebucht')";
     private const ABGELAUFEN = 'Das hat zu lange gedauert. Es wurde nichts vergeben. Bitte noch einmal klicken.';
 
-    private static function ordnerDa(): bool { return @is_dir(self::$austausch) && !is_link(self::$austausch); }
+    public static function ordnerDa(): bool { return @is_dir(self::$austausch) && !is_link(self::$austausch); }
 
     // ---- Was am Anliegen steht --------------------------------------------------------------------------------------
 
@@ -53,7 +53,7 @@ final class Anliegen {
 
     /**
      * Übergabe einmal lesen; die Datei ist danach weg, auch wenn sie nicht passt. Sie gilt nur für die Person, die im Telefon geklickt hat.
-     * @return array{vorgang:string, kennung:string, fuer:string, patient:array<string,string>, handy:string, weg:string, stimmt:bool, anlass:string, rezept:bool, au:bool}
+     * @return array{vorgang:string, kennung:string, fuer:string, patient:array<string,string>, handy:string, rueckruf:string, weg:string, stimmt:bool, anlass:string, rezept:bool, au:bool}
      */
     public static function lesen(mixed $code, string $login): array {
         $weg = new \InvalidArgumentException(self::ABGELAUFEN);
@@ -74,7 +74,7 @@ final class Anliegen {
         if (!is_array($d) || $zeit < time() - self::FRIST || $zeit > time() + 60 || ($d['login'] ?? '') !== $login || $login === '' || !preg_match(self::VORGANG, (string)($d['vorgang'] ?? '')) || !preg_match('/^[0-9a-f]{32}$/D', (string)($d['kennung'] ?? ''))) throw $weg;
         $t = static fn(string $f): string => is_string($d[$f] ?? null) ? $d[$f] : '';
         return ['vorgang' => $d['vorgang'], 'kennung' => $d['kennung'], 'fuer' => mb_substr($t('fuer'), 0, 4000), 'patient' => Angaben::patient(is_array($d['patient'] ?? null) ? $d['patient'] : []), 'handy' => \PraxisherzModul::handy($t('handy')),
-            'weg' => $t('weg'), 'stimmt' => ($d['stimmt'] ?? false) === true, 'anlass' => mb_substr($t('anlass'), 0, Angaben::TEXT_MAX), 'rezept' => ($d['rezept'] ?? false) === true, 'au' => ($d['au'] ?? false) === true];
+            'rueckruf' => mb_substr($t('rueckruf'), 0, 40), 'weg' => $t('weg'), 'stimmt' => ($d['stimmt'] ?? false) === true, 'anlass' => mb_substr($t('anlass'), 0, Angaben::TEXT_MAX), 'rezept' => ($d['rezept'] ?? false) === true, 'au' => ($d['au'] ?? false) === true];
     }
 
     /** Übergaben, die niemand eingelöst hat, und Reste früherer Seiten. */
@@ -85,7 +85,11 @@ final class Anliegen {
 
     /** „Andere Zeit“: Angaben bis zum Vergeben hier behalten, damit sie nie in einer Adresse stehen. @return string Kennung für /vergeben?vorgang= */
     public static function merken(\PraxisherzModul $k, mixed $code, string $login): string {
-        $d = self::lesen($code, $login);
+        return self::merkenDaten($k, self::lesen($code, $login), $login);
+    }
+
+    /** Dasselbe ohne Anliegen, zum Beispiel aus einem Terminlink, den niemand benutzt hat; vorgang darf dann '' sein. @param array<string,mixed> $d wie lesen() @return string Kennung für /vergeben?vorgang= */
+    public static function merkenDaten(\PraxisherzModul $k, array $d, string $login): string {
         self::aufraeumen();
         $id = bin2hex(random_bytes(16));
         Speicher::tun('INSERT INTO uebergaben(id, login, daten, zeit) VALUES(?, ?, ?, ?)', [$id, $login, $k->verschluesseln((string)json_encode($d, JSON_UNESCAPED_UNICODE), 'termin'), time()]);
@@ -102,8 +106,12 @@ final class Anliegen {
 
     // ---- Vergeben ---------------------------------------------------------------------------------------------------
 
+    /** „Carla Beispiel hat für dieses Anliegen schon Di 12.01., 10:30 Uhr vergeben.“, '' = es gilt noch keiner */
+    public static function schon(string $vorgang): string { $t = self::termin($vorgang); return $t ? self::schonText((int)$t['id'], (int)$t['beginn']) : ''; }
+
     /** Hat das Anliegen schon einen Termin, der gilt? */
     private static function termin(string $vorgang): ?array {
+        if ($vorgang === '') return null;
         return Speicher::zeile('SELECT t.id, t.beginn FROM vorgaenge v JOIN termine t ON t.id = v.termin WHERE v.vorgang = ? AND t.stand IN ' . self::LEBT, [$vorgang]);
     }
 
@@ -119,7 +127,7 @@ final class Anliegen {
             if ($da && (!$selbst || (int)$selbst['id'] !== (int)$da['id'])) throw new Schon(self::schonText((int)$da['id'], (int)$da['beginn']));
             if ($keiner && !$da && ($termine = Termine::fuerPatient($k, $d['patient'], true))) throw new \InvalidArgumentException('Der Patient hat inzwischen einen Termin: ' . self::wann($termine[0]['beginn']) . '. Bitte noch einmal ansehen.');
             $e = Termine::vergeben($k, $in, $wer);
-            self::verbinden($d['vorgang'], $e['id'], $d['fuer']);
+            if ($d['vorgang'] !== '') { self::verbinden($d['vorgang'], $e['id'], $d['fuer']); Terminlink::anliegenHat($d['vorgang']); }
             return $e;
         });
     }
@@ -167,6 +175,7 @@ final class Anliegen {
     public static function stand(\PraxisherzModul $k, mixed $kennung, string $login, mixed $code = null): array {
         $t = is_string($kennung) && preg_match('/^[0-9a-f]{32}$/D', $kennung) ? Speicher::zeile('SELECT t.id FROM termine t JOIN vorgaenge v ON v.termin = t.id WHERE t.kennung = ?', [$kennung]) : null;
         if (!$t) {
+            if (is_string($kennung) && ($l = Terminlink::stand($k, $kennung)) !== null) return $l;       // „Link schicken“ statt einer Uhrzeit
             if (is_string($code) && preg_match('/^[0-9a-f]{32}$/D', $code) && self::ordnerDa()) @unlink(self::$austausch . '/uebergabe/' . self::name($code) . '.json');
             return ['stand' => 'unbekannt'];
         }
@@ -220,21 +229,26 @@ final class Anliegen {
     }
 
     private static function wert(array $z): string { return substr(hash('sha256', (string)json_encode(array_diff_key($z, ['fassung' => 1, 'gemeldet' => 1]))), 0, 32); }
-    private static function datei(string $vorgang): string { return self::$austausch . '/termine/' . $vorgang . '.json'; }
+    /** $ordner = termine (hier) oder links (Terminlink) */
+    private static function datei(string $vorgang, string $ordner = 'termine'): string { return self::$austausch . '/' . $ordner . '/' . $vorgang . '.json'; }
+    public static function standDa(string $vorgang, string $ordner): bool { return @is_file(self::datei($vorgang, $ordner)); }
+    public static function standWeg(string $vorgang, string $ordner): void { @unlink(self::datei($vorgang, $ordner)); }
 
     /** Dieser Termin gehört ab jetzt zu diesem Anliegen (in der Schreibsperre). $fuer = Angabe des Telefons, die es in der Standdatei wiederfindet */
     public static function verbinden(string $vorgang, int $termin, string $fuer): void {
         Speicher::tun('INSERT INTO vorgaenge(vorgang, termin, fuer) VALUES(?, ?, ?) ON CONFLICT(vorgang) DO UPDATE SET termin = excluded.termin, fuer = excluded.fuer', [$vorgang, $termin, $fuer]);
     }
 
+    /** Wie verbinden, wenn dieses Anliegen noch keinen Termin hat, der gilt (Buchung über einen Terminlink) */
+    public static function verbindenWennFrei(string $vorgang, int $termin, string $fuer): void { if (!self::termin($vorgang)) self::verbinden($vorgang, $termin, $fuer); }
+
     /** Standdateien schreiben, die fehlen oder nicht mehr stimmen. Wirft nie: Der Termin steht dann trotzdem, und der nächste Aufruf holt es nach. @return int geschrieben */
     public static function abgleichen(\PraxisherzModul $k): int {
+        Terminlink::meldeStand();
         try {
             if (!self::ordnerDa()) return 0;
             $offen = static fn(): array => array_filter(self::zeilen(), static fn(array $z): bool => $z['gemeldet'] !== self::wert($z) || !@is_file(self::datei($z['vorgang'])));
             if (!$offen()) return 0;
-            $o = self::$austausch . '/termine';
-            if (!is_dir($o)) { @mkdir($o, 0770); @chmod($o, 0770); }
             // In der Schreibsperre: Eine ältere Fassung überschreibt nie eine neuere, und was nicht auf der Platte steht, gilt nicht als gemeldet
             return Speicher::schreiben(static function () use ($offen): int {
                 $n = 0;
@@ -249,12 +263,14 @@ final class Anliegen {
         } catch (\Throwable $e) { error_log('kalender: Stand für das Telefon: ' . get_class($e)); return 0; }
     }
 
-    private static function ablegen(string $vorgang, array $d): bool {
+    /** Standdatei in einem Zug schreiben. @param array<string,mixed> $d */
+    public static function ablegen(string $vorgang, array $d, string $ordner = 'termine'): bool {
         $neu = (string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-        $tmp = self::$austausch . '/termine/.' . bin2hex(random_bytes(6)) . '.tmp';
+        if (!is_dir($o = self::$austausch . '/' . $ordner)) { @mkdir($o, 0770); @chmod($o, 0770); }
+        $tmp = $o . '/.' . bin2hex(random_bytes(6)) . '.tmp';
         if (@file_put_contents($tmp, $neu) !== strlen($neu)) { @unlink($tmp); return false; }
         @chmod($tmp, 0660);
-        if (@rename($tmp, self::datei($vorgang))) return true;
+        if (@rename($tmp, self::datei($vorgang, $ordner))) return true;
         @unlink($tmp);
         return false;
     }

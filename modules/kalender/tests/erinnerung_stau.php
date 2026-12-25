@@ -131,19 +131,19 @@ $auf('2027-01-14', '10:00'); Erinnerung::lauf($k);
 check(array_column($ausgang(), 'an') === ['+491729998887'], 'an die Nummer, die jetzt beim Patienten steht, nie an die frühere: ' . json_encode($ausgang()));
 
 // ---- Kein Handy am Termin: Wer über den Link verschiebt, erfährt es trotzdem; ohne jedes Handy führt der Link nur zum Absagen ----
-$online = static function () use (&$k, &$wp): void { Online::schritt($k); bote(['plugin' => '0.18.0']); Online::schritt($k); Speicher::tun('UPDATE terminarten SET online = 1, verschieben = 1'); $wp['zeit'] = Zeit::jetzt(); melden(['plugin' => '0.18.0']); };
-$k = $praxis(); $online(); $t = $neu('10:00'); $auf('2027-01-14', '10:00'); $wp['zeit'] = Zeit::jetzt(); melden(['plugin' => '0.18.0']); Erinnerung::lauf($k);
+$online = static function () use (&$k, &$wp): void { Online::schritt($k); bote(['plugin' => '0.19.0']); Online::schritt($k); Speicher::tun('UPDATE terminarten SET online = 1, verschieben = 1'); $wp['zeit'] = Zeit::jetzt(); melden(['plugin' => '0.19.0']); };
+$k = $praxis(); $online(); $t = $neu('10:00'); $auf('2027-01-14', '10:00'); $wp['zeit'] = Zeit::jetzt(); melden(['plugin' => '0.19.0']); Erinnerung::lauf($k);
 check(preg_match('~\?pt#([A-Za-z0-9_-]{22})[A-Za-z0-9_-]{4} ~', $s = $ausgang()[0]['text'], $m) === 1, $s); $basis('gesendet');
 $n = Verschieben::annehmen($k, ['code' => $m[1], 'von' => uhr('2027-01-15', '10:00')], str_repeat('a', 32), $platz = ['nr' => 0, 'platz' => 'x', 'terminart' => $B, 'beginn' => uhr('2027-01-18', '11:00'), 'ende' => uhr('2027-01-18', '11:10'), 'zellen' => '[]', 'fenster' => 0, 'kontingent' => 0, 'tag' => '2027-01-18'], uhr('2027-01-18', '11:00'), Zeit::jetzt());
 Verschieben::annehmen($k, ['code' => $m[1], 'von' => uhr('2027-01-15', '10:00')], str_repeat('b', 32), null, uhr('2027-01-18', '11:30'), Zeit::jetzt());
 Zeit::$jetzt += 240; Nachricht::online($k); $s = $ausgang();
 check(count($s) === 1 && $s[0]['an'] === '+491701234567' && str_contains($s[0]['text'], 'ist jetzt am Montag, 18. Januar um 11:00 Uhr'), 'eine SMS an die hinterlegte Nummer, auch nach zwei Klicks: ' . json_encode($s, JSON_UNESCAPED_UNICODE));
 check(in_array('verschieben_alt', array_column(Klaeren::offen(), 'grund'), true), 'der zweite Wunsch steht beim Team');
-$k = $praxis(); $online(); $t = $neu('10:00', 2); $auf('2027-01-14', '10:00'); $wp['zeit'] = Zeit::jetzt(); melden(['plugin' => '0.18.0']); Erinnerung::lauf($k); $s = $ausgang()[0];
+$k = $praxis(); $online(); $t = $neu('10:00', 2); $auf('2027-01-14', '10:00'); $wp['zeit'] = Zeit::jetzt(); melden(['plugin' => '0.19.0']); Erinnerung::lauf($k); $s = $ausgang()[0];
 check($s['art'] === 'mail' && preg_match('~\n\nAbsagen: https://www\.example\.org/\?pt#([A-Za-z0-9_-]{22})\n~', $s['text'], $m) === 1 && !str_contains($s['text'], 'Ändern'), $s['text']);
 check(Termine::absagenPerLink($k, $m[1], Zeit::jetzt()) === $t && Speicher::zahl('SELECT COUNT(*) FROM nachrichten') === 0, 'abgesagt, ohne Handy auch keine SMS');
 // Möchte keine SMS: Auch die Antwort auf den Klick kommt nicht als SMS
-$k = $praxis(); $online(); $db("UPDATE patienten SET einw_sms = 'nein'"); $t = $neu('10:00', 0, ['handy' => '0170 1234567']); $auf('2027-01-14', '10:00'); $wp['zeit'] = Zeit::jetzt(); melden(['plugin' => '0.18.0']); Erinnerung::lauf($k);
+$k = $praxis(); $online(); $db("UPDATE patienten SET einw_sms = 'nein'"); $t = $neu('10:00', 0, ['handy' => '0170 1234567']); $auf('2027-01-14', '10:00'); $wp['zeit'] = Zeit::jetzt(); melden(['plugin' => '0.19.0']); Erinnerung::lauf($k);
 check($ausgang()[0]['art'] === 'mail' && preg_match('~#([A-Za-z0-9_-]{22})\n~', $ausgang()[0]['text'], $m) === 1 && Termine::absagenPerLink($k, $m[1], Zeit::jetzt()) === $t && Speicher::zahl('SELECT COUNT(*) FROM nachrichten') === 0, 'möchte keine SMS');
 
 // ---- Wunsch zu verschieben, während der Praxisserver aus war: Das Team erfährt es ----

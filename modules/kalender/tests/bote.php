@@ -11,7 +11,7 @@ function bote(array $mehr = []): void {
     global $wp;
     $s = soll();
     $wp['folge'] = $s['folge'];
-    $wp['angebot'] = $s['buchen'] ? array_column($s['angebot'], null, 'platz') : [];
+    $wp['angebot'] = $s['buchen'] ? array_column(array_merge($s['angebot'], ...array_column($s['arten'] ?? [], 'angebot')), null, 'platz') : [];
     $wp['buchungen'] = array_diff_key($wp['buchungen'], array_flip($s['frei']));
     $wp['zeit'] = Zeit::jetzt();
     melden($mehr);
@@ -20,7 +20,7 @@ function melden(array $mehr = []): void {
     global $wp;
     $b = [];
     foreach ($wp['buchungen'] as $n => $p) $b[] = ['buchung' => $n, 'platz' => $p];
-    file_put_contents(Online::$austausch . '/ist.json', json_encode($mehr + ['ok' => true, 'meldung' => '', 'zeit' => $wp['zeit'], 'folge' => $wp['folge'], 'folge_dort' => $wp['folge'], 'gilt_bis' => $wp['zeit'] + 900, 'buchungen' => $b, 'tabellen' => true, 'plugin' => '0.16.0', 'zurueckgesetzt' => 0, 'adresse' => 'https://www.example.org']));
+    file_put_contents(Online::$austausch . '/ist.json', json_encode($mehr + ['ok' => true, 'meldung' => '', 'zeit' => $wp['zeit'], 'folge' => $wp['folge'], 'folge_dort' => $wp['folge'], 'gilt_bis' => $wp['zeit'] + 900, 'buchungen' => $b, 'tabellen' => true, 'plugin' => $wp['plugin'] ?? '0.16.0', 'zurueckgesetzt' => 0, 'adresse' => 'https://www.example.org']));
 }
 function eingang(string $b, string $platz, ?array $klar): void {
     @mkdir(Online::$austausch . '/eingang', 0770);
@@ -43,3 +43,5 @@ function bucht(string $uhr, array $mehr = [], string $tag = '2027-01-12'): strin
 function sagtAb(string $code): string { $b = bin2hex(random_bytes(16)); eingang($b, '', ['art' => 'absage', 'buchung' => $b, 'code' => $code]); return $b; }
 /** Uhrzeiten auf der Homepage laut soll.json. */
 function angebot(string $tag = '2027-01-12'): array { return array_values(array_map(static fn(array $a): string => Zeit::uhrVon($a['beginn']), array_filter(soll()['angebot'] ?? [], static fn(array $a): bool => Zeit::tagVon($a['beginn']) === $tag))); }
+/** Zeiten einer weiteren Terminart laut soll.json, „2027-01-14 08:00“ */
+function zeitenVon(int $nr): array { return array_map(static fn(array $a): string => Zeit::tagVon($a['beginn']) . ' ' . Zeit::uhrVon($a['beginn']), array_column(soll()['arten'] ?? [], 'angebot', 'nr')[$nr] ?? []); }

@@ -6,7 +6,7 @@ namespace PraxisherzKalender;
 final class WocheAnsicht extends Ansicht {
     /** Bis zu diesem Abstand (Minuten) stehen die Zeiten als Kästchen nebeneinander. */
     private const KAESTCHEN = 10;
-    /** @var array<string, array<int, array<string,string>>> Online::warum() für die Tage der Woche */
+    /** @var array<string, array<string, array<int, array<string,string>>>> Online::warum() für die Tage der Woche */
     private static array $warum = [];
     /** @var array<string,string> kurze Worte in den Kästchen → Erklärung in der Legende */
     private static array $worte = [];
@@ -98,7 +98,7 @@ final class WocheAnsicht extends Ansicht {
                 $o .= '<a class="sperre" href="' . self::a('/?tag=' . $am) . '#s' . $s['id'] . '" title="' . self::h(Zeitsperre::spanne($s) . ' ' . Zeitsperre::text($s)) . '">' . self::ico('schloss') . '<span>' . Zeitsperre::spanne($s) . ($s['grund'] !== '' ? ' ' . self::h($s['grund']) : ' gesperrt') . '</span></a>';
                 continue;
             }
-            $w = $a['online'] ? self::$warum[$am][$p['beginn']] ?? null : null;
+            $w = self::$warum[$am][(string)$a['kennung']][$p['beginn']] ?? null;
             if ($w && ($p['frei'] || $p['mehr'])) self::$worte[$w['kurz']] ??= $w['satz'];
             $klein = $w ? '<small>' . self::h($kurz ? $w['kurz'] : $w['wort']) . '</small>' : '';
             foreach ($dort as $t) {

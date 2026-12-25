@@ -20,7 +20,7 @@ final class Verschieben {
     public static function an(): bool { return true; }
 
     /** Ist die Terminart online für alle buchbar? Nur dann gibt es auf der Homepage Zeiten zur Wahl. */
-    public static function buchbar(array $a): bool { return (int)$a['online'] === 1 && (int)$a['aktiv'] === 1; }
+    public static function buchbar(array $a): bool { return OnlineArten::oeffentlich($a); }
 
     /** Dürfen Patienten Termine dieser Terminart selbst verschieben? */
     public static function erlaubt(array $a): bool { return self::an() && (int)$a['verschieben'] === 1 && self::buchbar($a); }

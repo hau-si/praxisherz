@@ -10,7 +10,7 @@ final class TagAnsicht extends Ansicht {
     /** Nur der erste Wartende bekommt den grünen Knopf. */
     private static bool $erster = true;
 
-    /** @var array<string, array<int, array<string,string>>> Online::warum() für die gezeigten Tage */
+    /** @var array<string, array<string, array<int, array<string,string>>>> Online::warum() für die gezeigten Tage */
     private static array $warum = [];
 
     /** $wahl = Termin, der hervorgehoben wird; $trotz = abgesagter Termin, dessen Zeit inzwischen vergeben ist; $sperren = Formular „Zeit sperren“ offen („1“ oder „10:20-10:40“), $von = woche: danach dorthin zurück. */
@@ -242,7 +242,10 @@ final class TagAnsicht extends Ansicht {
     }
 
     /** Grund, warum diese freie Zeit nicht online steht; bei Luft und Höchstzahl steht er schon da */
-    private static function nichtOnline(array $z, string $tag): ?array { return $z['mehr'] || !in_array(Online::arten()[0]['kennung'] ?? '', $z['arten'], true) ? null : self::$warum[$tag][$z['beginn']] ?? null; }
+    private static function nichtOnline(array $z, string $tag): ?array {
+        if (!$z['mehr']) foreach ($z['arten'] as $art) if (isset(self::$warum[$tag][$art][$z['beginn']])) return self::$warum[$tag][$art][$z['beginn']];
+        return null;
+    }
 
     private static function frei(array $z, string $tag): string {
         $ziel = '/vergeben?beginn=' . $z['beginn'] . (count(Terminarten::liste()) > 1 ? '&art=' . $z['arten'][0] : '');
