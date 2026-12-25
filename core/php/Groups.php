@@ -15,12 +15,16 @@ final class Groups {
     public const KEY_ABGELEHNT = 'benutzer.gruppen.abgelehnt';
     /** Rechte, die die Gruppe MFA von Haus aus bekommt (Kasse im Alltag); alle anderen Gruppen siehe defaults(). */
     private const MFA_RIGHTS = ['kassieren', 'paid', 'inbox'];
-    /** Rechte der Basis selbst (als „core:<id>“ gespeichert; „core“ ist als Modul-ID reserviert). MFA bekommt sie von Haus aus. */
+    /** Rechte der Basis selbst (als „core:<id>“ gespeichert; „core“ ist als Modul-ID reserviert). MFA bekommt sie von Haus aus, außer NICHT_MFA. */
     public const BASIS_RECHTE = ['zeiten' => 'Öffnungszeiten, Schließungen, Feiertage und Vertretungen pflegen (Praxis → Öffnungszeiten)',
         'patienten' => 'Verzeichnis: Patienten und feste Nummern suchen und pflegen, Liste aus T2med einlesen (Praxis → Verzeichnis)',
         'recall' => 'Recall: Patienten an Termine erinnern, Listen dafür einlesen und Erinnerungen verschicken (Praxis → Recall)',
         'hausbesuche' => 'Hausbesuche: vormerken, planen, abhaken und drucken (Praxis → Hausbesuche)',
+        'unterwegs' => 'Hausbesuche aufs eigene Handy mitnehmen, auch ohne Netz (Praxis → Hausbesuche → Handy; nur zusammen mit „Hausbesuche“)',
         'texte' => 'Texte für SMS, E-Mail und Fax und die E-Mail-Signatur ändern (Praxis → Texte und Signatur)'];
+
+    /** Patientendaten auf dem eigenen Handy: Das vergibt der Admin bewusst, die MFA hat es nicht von Haus aus. */
+    private const NICHT_MFA = ['unterwegs'];
 
     public function __construct(private Database $db, private Modules $modules) {}
 
@@ -28,7 +32,7 @@ final class Groups {
     public function defaults(): array {
         $all = [];
         $mfa = [];
-        foreach (array_keys(self::BASIS_RECHTE) as $r) { $all[] = 'core:' . $r; $mfa[] = 'core:' . $r; }
+        foreach (array_keys(self::BASIS_RECHTE) as $r) { $all[] = 'core:' . $r; if (!in_array($r, self::NICHT_MFA, true)) $mfa[] = 'core:' . $r; }
         foreach (array_keys($this->modules->all()) as $m) {
             foreach ($this->modules->rights($m) as $r) {
                 $all[] = $m . ':' . $r['id'];

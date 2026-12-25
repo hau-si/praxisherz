@@ -71,7 +71,7 @@ final class Besuchsdaten {
     }
 
     /** „links“ → „Tür links“; „Whg. 3“ bleibt. */
-    private static function tuerText(string $t): string { return $t === '' || preg_match('/^(tür|tuer|whg|wohnung|app|nr|zi|eingang|haus)/iu', $t) ? $t : 'Tür ' . $t; }
+    public static function tuerText(string $t): string { return $t === '' || preg_match('/^(tür|tuer|whg|wohnung|app|nr|zi|eingang|haus)/iu', $t) ? $t : 'Tür ' . $t; }
 
     /** Stockwerke der Wohnbereiche: eingetragen, sonst aus dem Stockwerk-Zeichen des Bereichs. @param list<array> $bereiche Zeilen aus dem Verzeichnis @return array<int,string> */
     public function stockwerke(array $bereiche): array {
@@ -271,10 +271,11 @@ final class Besuchsdaten {
     /** Vorauswahl für die angemeldete Person: was sie heute zuletzt gewählt hat (z. B. für den Arzt mitschreiben), sonst sie selbst; ohne Rolle nichts. */
     public static function vorwahl(Database $db, int $uid): string {
         [$tag, $von] = explode('|', (string)$db->setting('ziffern.heute.' . $uid), 2) + ['', ''];
-        if ($tag === Zeiten::heute() && isset(self::besucher($db)[$von])) return $von;
-        $rolle = self::person($db, $uid)['rolle'];
-        return $rolle === '' ? '' : "$rolle:$uid";
+        return $tag === Zeiten::heute() && isset(self::besucher($db)[$von]) ? $von : self::selbst($db, $uid);
     }
+
+    /** Die Person selbst als „Besucht von“ (am eigenen Handy); ohne Rolle ''. */
+    public static function selbst(Database $db, int $uid): string { $rolle = self::person($db, $uid)['rolle']; return $rolle === '' ? '' : "$rolle:$uid"; }
 
     public static function vorwahlMerken(Database $db, int $uid, string $von): void { if ($von !== '' && $von !== self::vorwahl($db, $uid)) $db->store('ziffern.heute.' . $uid, Zeiten::heute() . '|' . $von); }
 }

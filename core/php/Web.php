@@ -39,7 +39,7 @@ final class Web {
             $zurueck = $req->method === 'POST' && ($this->session['stage'] ?? '') === 'full' && in_array($e->http, [400, 403, 409, 422, 429], true)
                 && !str_contains($req->header('accept'), 'application/json') && str_contains($req->header('accept'), 'text/html') ? $this->herkunft($req) : '';
             if ($zurueck !== '') { $this->flash($e->getMessage(), true); return self::secure(Response::redirect($zurueck)); }
-            $response = str_starts_with($req->path, '/_') || str_contains($req->header('accept'), 'application/json') || str_contains($req->path, '/passkey')
+            $response = str_starts_with($req->path, '/_') || str_starts_with($req->path, '/unterwegs/api/') || str_contains($req->header('accept'), 'application/json') || str_contains($req->path, '/passkey')
                 ? Response::json(['error' => $e->getMessage()], $e->http)
                 : Response::html(V::page('Hinweis', V::error($e->getMessage()) . '<p><a href="/">Zur Startseite</a></p>', $this->nav(), $this->config->practice), $e->http);
         }
@@ -245,6 +245,8 @@ final class Web {
         if ($this->oidc && ($r->path === '/.well-known/openid-configuration' || in_array($r->path, ['/oidc/jwks', '/oidc/token', '/oidc/userinfo'], true))) return $this->oidcApi($r);
         if ($r->method === 'POST') $this->checkOrigin($r);
         elseif ($r->method !== 'GET' && $r->method !== 'HEAD') throw new Problem('Methode nicht erlaubt.', 405);
+        // „Unterwegs“ (Hausbesuche am Handy): eigene kleine Web-App mit eigenem Zugang. Das Anmelde-Cookie wird hier weder gelesen noch gesetzt.
+        if ($r->path === '/unterwegs' || str_starts_with($r->path, '/unterwegs/')) return $this->unterwegs($r);
 
         $this->token = $r->cookie(Auth::COOKIE);
         $this->kartenAbgleich($r, $this->token);
@@ -265,6 +267,8 @@ final class Web {
             case '/abmelden': if (!$get) return $this->logout($r); break;
             case '/wechseln': if ($get) return $this->switchUser($r); break;
             case '/hilfe/arbeitsplatz': if ($get) return $this->workstationHelp(); break;
+            case '/hilfe/handy': if ($get) return $this->handyHilfe($r); break;
+            case '/hilfe/praxisherz.mobileconfig': if ($get) return $this->handyProfil(); break;
             case '/arbeitsplatz/koppeln': if ($get) return $this->arbeitsplatzKoppeln($r); break;
             case '/uhrzeit/korrigieren': if (!$get && $this->session) return $this->clockFix($r); break;
             case '/uhrzeit/abgleichen': if (!$get && $this->session) return $this->uhrAktion($r); break;
@@ -334,7 +338,11 @@ final class Web {
 
     // ---- Hilfe (/hilfe, /hilfe/<name>; Dateien core/hilfe/*.md) – für jede angemeldete Person ------------------------
 
-    private function hilfe(): HilfeSeite { return new HilfeSeite((int)$this->session['user_admin'] === 1, $this->users->basisRechte((int)$this->session['user_id'])); }
+    private function hilfe(): HilfeSeite {
+        if (($this->session['stage'] ?? '') !== 'full') return new HilfeSeite(false, [], []);      // ohne Anmeldung keine Links ins Programm
+        $pfade = array_map(fn($id) => $this->modules->webPath((string)$id), array_keys($this->users->access((int)$this->session['user_id'])));
+        return new HilfeSeite((int)$this->session['user_admin'] === 1, $this->users->basisRechte((int)$this->session['user_id']), array_values(array_filter($pfade)));
+    }
 
     private function hilfeUebersicht(string $suche): Response {
         return Response::html(V::page('Hilfe', $this->hilfe()->uebersicht($suche), $this->nav(), $this->config->practice));
@@ -345,6 +353,32 @@ final class Web {
         if ($s === null) throw new Problem('Diese Hilfeseite gibt es nicht.', 404);
         $h = $this->hilfe();
         return Response::html(V::page($s['titel'], $h->anleitung($s), $this->nav(), $this->config->practice, 'Hilfe', ['werkzeuge' => $h->werkzeuge($s)]));
+    }
+
+    // ---- Handy oder Tablet verbinden (HandySeite; Text in core/hilfe/handy.md) – ohne Anmeldung, vorher vertraut das Handy Praxisherz nicht ----
+
+    private function handy(): HandySeite {
+        $ips = $this->serverIps();
+        $hier = (string)($_SERVER['SERVER_ADDR'] ?? '');
+        $ip = in_array($hier, $ips, true) ? $hier : ($ips[0] ?? '');
+        return new HandySeite($this->serverUrl(), $ip !== '' ? 'https://' . $ip : '');
+    }
+
+    private function handyGeraet(): string { return HandySeite::geraet((string)$this->req?->header('user-agent'), (string)$this->req?->get('geraet', 10)); }
+
+    private function handyHilfe(Request $r): Response {
+        $s = Hilfe::seite('handy');
+        if ($s === null) throw new Problem('Diese Hilfeseite gibt es nicht.', 404);
+        $h = $this->hilfe();
+        $nav = $this->nav();
+        return Response::html(V::page($s['titel'], $this->handy()->seite($h, $s, $this->handyGeraet(), $this->qr, $r->header('user-agent')), $nav, $this->config->practice, 'Hilfe', $nav ? ['werkzeuge' => $h->werkzeuge($s)] : []));
+    }
+
+    /** Zertifikat der Praxis als Profil für iPhone und iPad; so öffentlich wie /ca.crt. */
+    private function handyProfil(): Response {
+        $p = HandySeite::profil((string)@file_get_contents(self::$caFile), $this->config->practice);
+        if ($p === null) throw new Problem('Das Zertifikat des Servers ist noch nicht da.', 404);
+        return new Response(200, $p, [['Content-Type', 'application/x-apple-aspen-config'], ['Content-Disposition', 'inline; filename="Praxisherz.mobileconfig"']]);
     }
 
     // ---- Texte und Signatur (Praxis → Texte und Signatur; Basis-Admins und Recht „core:texte“) ---------------------
@@ -658,6 +692,7 @@ final class Web {
                         Verzeichnis::loeschen();
                         if (is_file($this->config->dataDir . '/hausbesuche.sqlite')) $this->hausbesuchBuch()->leeren();
                         $this->listenBuch(false)?->leeren();
+                        $this->unterwegsBuch()?->alleSperren((string)$this->session['login']);
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-patienten-geloescht', '');
                         $this->flash('Alle Patienten gelöscht.');
                         return Response::redirect($p . '?ansicht=einstellungen');
@@ -892,6 +927,19 @@ final class Web {
         return Response::redirect($m[1] === 'b' ? HausbesuchSeite::PFAD . '?id=' . $m[2] . ($e['stand'] === 'erledigt' ? '&ansicht=erledigt' : '') : PatientenSeite::PFAD . '?' . ($e['art'] === 'fest' ? 'art=fest&' : '') . 'id=' . $m[2]);
     }
 
+    /** Hausbesuche am Handy (Unterwegs); null, solange die Funktion aus ist und es nie ein Handy gab. */
+    private function unterwegsBuch(): ?Unterwegs { return Unterwegs::an($this->db) || Unterwegs::bekannt($this->db) ? new Unterwegs($this->db, $this->users, $this->audit) : null; }
+
+    /** /unterwegs/…: Hülle ohne Anmeldung (immer gleich, ohne Daten) und die Schnittstelle mit dem Zugang des Handys. */
+    private function unterwegs(Request $r): Response {
+        $u = $this->unterwegsBuch() ?? throw new Problem('Seite nicht gefunden.', 404);
+        if ($r->path === '/unterwegs') return Response::redirect(Unterwegs::PFAD);
+        $name = substr($r->path, strlen(Unterwegs::PFAD));
+        if (str_starts_with($name, 'api/')) return $r->method === 'POST' ? $u->api(substr($name, 4), $r, $this->auth->throttle, $this->hausbesuchBuch(), $this->listenBuch(false)) : Response::json(['format' => Unterwegs::FORMAT, 'zeit' => time(), 'error' => 'Methode nicht erlaubt.'], 405);
+        if ($r->method === 'POST') throw new Problem('Methode nicht erlaubt.', 405);
+        return Unterwegs::huelle($name) ?? throw new Problem('Seite nicht gefunden.', 404);
+    }
+
     private function hausbesuche(Request $r, bool $get): Response {
         if (!$this->darfHausbesuche()) throw new Problem('Für die Hausbesuche fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
         $p = HausbesuchSeite::PFAD;
@@ -906,6 +954,12 @@ final class Web {
         $zf = Hausbesuche::ziffernEinst($this->db);
         $ziffern = fn(): ZiffernSeite => new ZiffernSeite($h, (string)$this->session['csrf'], $zf, [Besuchsdaten::besucher($this->db), Besuchsdaten::vorwahl($this->db, $uid)], array_keys($zugang), $this->darfPatienten());
         if ($zf['an']) $seite->ziffern = $ziffern();
+        $adm = (int)$this->session['user_admin'] === 1;
+        $handy = $this->unterwegsBuch();
+        $berichte = $h->berichte($this->users->secrets(), $this->listenBuch(false));
+        if ($handy) $berichte->nachholen($handy->geladen(...));
+        $seite->unterwegs = $us = new UnterwegsSeite($handy, $berichte, (string)$this->session['csrf'], $uid, $adm, Unterwegs::an($this->db), in_array(Unterwegs::RECHT, $this->users->basisRechte($uid), true));
+        $kopplung = '';
         if ($get && $r->path === $p . '/druck') return Response::html($seite->druck($r->get('ansicht', 10), $this->config->practice));
         if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
@@ -1028,6 +1082,33 @@ final class Web {
                         $this->audit->write((string)$this->session['login'], 'entfernung-einstellung', $an ? 'ein' : 'aus');
                         $this->flash($aktion === 'entfernung-praxis' ? 'Die Lage der Praxis wird neu gesucht.' : ($an !== $war ? ($an ? 'Eingeschaltet. Bitte unten die Lage der Praxis prüfen.' : 'Ausgeschaltet. Es geht keine Anschrift mehr hinaus.') : 'Gespeichert.'));
                         return Response::redirect(EntfernungSeite::EINSTELLUNG);
+                    // -- „Unterwegs“: Handys und was von ihnen kommt --
+                    case 'unterwegs':
+                        if (!$adm) throw new Problem('Diese Einstellung kann nur ein Admin ändern.', 403);
+                        ($handy ?? new Unterwegs($this->db, $this->users, $this->audit))->schalten($r->field('an', 1) === '1', $r->field('einheit', 10), (string)$this->session['login']);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?ansicht=einstellungen#unterwegs');
+                    case 'handy-koppeln':
+                        $ansicht = 'handy';
+                        if (!$this->auth->confirmedRecently($this->session)) return $this->needConfirm($p . '?ansicht=handy');
+                        $kopplung = $handy?->codeFuer($uid) ?? throw new \InvalidArgumentException('„Unterwegs“ ist ausgeschaltet.');
+                        break;
+                    case 'handy-sperren':
+                        $handy?->sperren($r->field('handy', 40), (string)$this->session['login'], $adm ? 0 : $uid);
+                        $this->flash('Gesperrt. Gelöscht wird, sobald das Handy die Praxis erreicht.');
+                        return Response::redirect($p . '?ansicht=handy');
+                    case 'bericht-uebernommen':
+                        $berichte->uebernehmen((int)$r->field('bericht', 12), (int)$r->field('n', 9), $wer);
+                        $this->flash('Übernommen.');
+                        return Response::redirect($p . ($id > 0 ? '?id=' . $id : ''));
+                    case 'bericht-zuordnen':
+                        $berichte->zuordnen((int)$r->field('bericht', 12), $id);
+                        $this->flash('Der Bericht steht jetzt am Besuch.');
+                        return Response::redirect($p . '?id=' . $id);
+                    case 'wunsch-erledigt':
+                        $berichte->wunschErledigt((int)$r->field('bericht', 12), $wer);
+                        $this->flash('Aufgabe erledigt.');
+                        return Response::redirect($p);
                     default: throw new Problem('Unbekannte Aktion.', 400);
                 }
             } catch (\InvalidArgumentException $e) {
@@ -1037,10 +1118,11 @@ final class Web {
                 if (in_array($aktion, ['einstellungen', 'entfernung'], true)) $ansicht = 'einstellungen';
                 $neu = $aktion === 'neu';
             }
-        } else $h->aufraeumen(orte: false);
+        } else { $h->aufraeumen(orte: false); $handy?->aufraeumen(); }
         if ($ansicht === 'ziffern' && !$zf['an']) return Response::redirect($p . '?ansicht=einstellungen#ziffern-einst');          // aus der Suche, noch ausgeschaltet
-        if ($ansicht === 'einstellungen') $body = $seite->einstellungen($eingabe) . ZiffernSeite::einstellung($zf, (int)$this->session['user_admin'] === 1, (string)$this->session['csrf'], $seite->besucher[0]);
+        if ($ansicht === 'einstellungen') $body = $seite->einstellungen($eingabe) . $us->einstellungen(Unterwegs::einheit($this->db)) . ZiffernSeite::einstellung($zf, (int)$this->session['user_admin'] === 1, (string)$this->session['csrf'], $seite->besucher[0]);
         elseif ($ansicht === 'ziffern' && $seite->ziffern) $body = $seite->ziffern->tour();
+        elseif ($ansicht === 'handy') $body = $us->handy($kopplung, $this->serverUrl(), $this->qr);
         elseif ($neu) {
             if ($get && $rid > 0 && ($da = $h->offenFuer($rid))) { $this->flash('Für diesen Patienten ist schon ein Besuch vorgemerkt.'); return Response::redirect($p . '?id=' . $da['id']); }
             $body = $seite->neu($rid, $get ? $r->get('q', 100) : '', $eingabe);
@@ -1052,7 +1134,7 @@ final class Web {
                 $rueck['text'] .= $n === 1 ? ' 1 Punkt bleibt auf der Liste für den nächsten Kontakt.' : " $n Punkte bleiben auf der Liste für den nächsten Kontakt.";
             $body = $seite->start($id, $ansicht, $rueck, $eingabe);
         }
-        return Response::html(V::page('Hausbesuche', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => HausbesuchSeite::werkzeuge($neu ? 'neu' : $ansicht, $zf['an'] ? $h->ziffernOffen() : null)]), $fehler ? 422 : 200);
+        return Response::html(V::page('Hausbesuche', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => HausbesuchSeite::werkzeuge($neu ? 'neu' : $ansicht, $zf['an'] ? $h->ziffernOffen() : null, $us->reiter())]), $fehler ? 422 : 200);
     }
 
     private function zeiten(Request $r, bool $get, ?string $fehler = null, ?array $eingabe = null): Response {
@@ -1368,10 +1450,9 @@ final class Web {
         $lead = '<p class="lead">Pro PC genügt ein Paket: Es richtet den Praxisherz-Agent ein (Starter für T2med, Zertifikat von Praxisherz, virtuelle Drucker, „Akte öffnen“). Unter Windows hält der Agent danach alles selbst aktuell, auch neue Drucker und Module; ein zweites Mal ist das Paket nur zur Reparatur nötig. '
             . 'Der PC muss außerdem den Namen von Praxisherz kennen (Schritt 2). Klappt etwas nicht, steht unten jeder Schritt auch zum Einrichten von Hand.</p>';
         $zertifikat = ''
-            . '<details class="fold" id="zertifikat"' . ($offen ? ' open' : '') . '><summary><h2>Zertifikat herunterladen und installieren (PC und Handy)</h2></summary>'
-            . '<p>Ohne diesen Schritt zeigt der Browser „Nicht sicher“. Die Datei ist kein Programm, sondern der Ausweis von Praxisherz. Sie braucht jedes Gerät einmal, auch Handy und Tablet.</p>'
+            . '<details class="fold" id="zertifikat"' . ($offen ? ' open' : '') . '><summary><h2>Zertifikat herunterladen und installieren (PC von Hand)</h2></summary>'
+            . '<p>Ohne diesen Schritt zeigt der Browser „Nicht sicher“. Die Datei ist kein Programm, sondern der Ausweis von Praxisherz. Jedes Gerät braucht sie einmal. Für iPhone, iPad und Android steht alles unter <a href="#handy">Handy oder Tablet verbinden</a>.</p>'
             . '<p class="row-buttons"><a class="button primary mit-icon" href="/ca.crt" download="praxisherz-ca.crt">' . V::icon('st:herunter') . 'Zertifikat herunterladen (praxisherz-ca.crt)</a></p>'
-            . '<p class="muted">Am Handy direkt eintippen: <code>https://' . V::h($ips[0] ?? $name) . '/ca.crt</code> (der Browser warnt dabei einmal; „Erweitert“ → „Weiter“ ist hier in Ordnung, die Datei ist öffentlich).</p>'
             . ($fp !== '' ? '<p class="muted">Zum Vergleich – so muss der Fingerabdruck (SHA-256) lauten:<br><code>' . V::h($fp) . '</code></p>' : '')
             . '<details class="how" open><summary>Windows</summary><ol class="steps"><li>Die heruntergeladene Datei <strong>praxisherz-ca.crt</strong> doppelklicken.</li>'
             . '<li>„Zertifikat installieren …“ → <strong>Lokaler Computer</strong> → Weiter (Admin-Bestätigung).</li>'
@@ -1383,17 +1464,9 @@ final class Web {
             . '<li>Eingeben (mit Leerzeichen am Ende, noch ohne Eingabetaste): <code>sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain </code></li>'
             . '<li>Die geladene Datei <code>praxisherz-ca.crt</code> ins Terminal-Fenster ziehen, Eingabetaste drücken und das Mac-Passwort eingeben.</li>'
             . '<li>Browser ganz schließen und neu öffnen (Firefox hat einen eigenen Zertifikatsspeicher).</li></ol></details>'
-            . '<details class="how" open><summary>iPhone und iPad</summary><ol class="steps"><li>Diese Seite in <strong>Safari</strong> öffnen (nicht in Chrome) und das Zertifikat laden → „Zulassen“.</li>'
-            . '<li>Einstellungen → Profil geladen → Installieren.</li><li>Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen → „Praxisherz …“ einschalten.</li></ol></details>'
-            . '<details class="how" open><summary>Android (Chrome am Handy oder Tablet)</summary><ol class="steps">'
-            . '<li>Zertifikat laden (Knopf oben oder Adresse eintippen). Chrome meldet „Datei kann Ihr Gerät beschädigen“ o. Ä.: <strong>Trotzdem behalten</strong>. Die Datei liegt danach unter „Downloads“.</li>'
-            . '<li>Einstellungen des Handys öffnen → <strong>Sicherheit und Datenschutz</strong> → Weitere Sicherheitseinstellungen → Verschlüsselung und Anmeldedaten → <strong>Zertifikat installieren</strong> → <strong>CA-Zertifikat</strong> '
-            . '(Namen je nach Hersteller etwas anders; am schnellsten über die Suche in den Einstellungen nach „Zertifikat“).</li>'
-            . '<li>Warnung mit „Trotzdem installieren“ bestätigen und <code>praxisherz-ca.crt</code> aus „Downloads“ wählen. Verlangt Android eine Bildschirmsperre, zuerst PIN oder Muster einrichten.</li>'
-            . '<li>Chrome ganz schließen (in der App-Übersicht wegwischen) und Praxisherz neu öffnen.</li></ol>'
-            . '<p class="muted">Nicht „VPN und Apps“ wählen, sondern „CA-Zertifikat“. Das Zertifikat gilt dann für Chrome und die meisten anderen Apps.</p></details>'
             . '<details class="how"><summary>Firefox (eigener Zertifikatsspeicher)</summary><ol class="steps"><li>Einstellungen → Datenschutz &amp; Sicherheit → Zertifikate → Zertifikate anzeigen → '
             . 'Zertifizierungsstellen → Importieren → „Dieser CA vertrauen, um Websites zu identifizieren“.</li></ol></details></details>';
+        $handy = $this->handy()->karte($this->hilfe(), $this->handyGeraet(), $this->qr, (string)$this->req?->header('user-agent'));
         $namen = ''
             . '<h2 id="name">2. Den Namen von Praxisherz bekannt machen</h2>'
             . '<p>Praxisherz heißt <strong>' . V::h($name) . '</strong> und hat die Adresse <strong>' . V::h($ip) . '</strong>. Jeder PC muss diesen Namen kennen, sonst findet er den Server nicht.</p>'
@@ -1434,16 +1507,17 @@ final class Web {
                 return Response::html(V::page('Arbeitsplätze', $this->bereicheSeite(), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $this->arbeitsplatzReiter('bereiche')]));
             }
             $body = ($this->starter !== null ? $this->arbeitsplatzListe() . $this->pcZuordnungKarte() : '')
+                . $handy
                 . ($paket !== '' ? $fold('paket', '1. Paket für jeden Arbeitsplatz (Starter, Zertifikat, Drucker)', (string)preg_replace('#^<h2 id="paket">[^<]*</h2>#', '', $paket), $auf) : '')
                 . $fold('name', ($paket !== '' ? '2.' : '1.') . ' Namen von Praxisherz bekannt machen (das Paket trägt ihn am PC selbst ein)', (string)preg_replace('#^<h2 id="name">[^<]*</h2>#', '', $namen), $auf && $paket === '')
                 . $zertifikat
                 . $fold('hand', 'Drucker von Hand einrichten (falls das Paket nicht klappt)', $druckerBlock)
                 . '<p class="muted hilfe-zeile">Pro PC genügt ein Paket; unter Windows hält der Agent danach alles selbst aktuell.' . V::hilfe(html_entity_decode(strip_tags($lead), ENT_QUOTES, 'UTF-8')) . '</p>';
-            $werkzeuge = $this->arbeitsplatzReiter('') . ' <a class="button secondary mit-icon" href="/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat">' . V::icon('st:herunter') . 'Zertifikat (auch Handy)</a> '
+            $werkzeuge = $this->arbeitsplatzReiter('') . ' <a class="button secondary mit-icon" href="#handy">' . V::icon('qr') . 'Handy verbinden</a> '
                 . '<a class="button mit-icon" href="/hilfe/arbeitsplatz?einrichten=1#paket">' . V::icon('st:plus') . 'Arbeitsplatz einrichten</a>';
             return Response::html(V::page('Arbeitsplätze', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $werkzeuge]));
         }
-        $body = $lead . $paket . $namen . $von;
+        $body = $this->handyGeraet() !== 'pc' ? $handy . $lead . $paket . $namen . $von : $lead . $paket . $namen . $von . $handy;
         return Response::html(V::page('Arbeitsplätze einrichten', $body, $this->nav(), $this->config->practice, 'Einrichtung'));
     }
 
@@ -1516,7 +1590,7 @@ final class Web {
         $address = 'https://' . $short . $suffix . '/';
         $body = V::error($error) . ($st['last'] ? '<p class="' . (($st['last']['ok'] ?? false) ? 'notice' : 'error') . '">' . V::h((string)($st['last']['meldung'] ?? '')) . '</p>' : '')
             . ($st['pending'] ? '<p class="notice">Wird übernommen …</p>' : '')
-            . '<h2>Servername</h2>'
+            . '<h2>Servername</h2>' . (($handys = $this->unterwegsBuch()?->gekoppelt() ?? 0) > 0 ? '<p class="notice warn">' . ($handys === 1 ? '1 Handy ist' : $handys . ' Handys sind') . ' für Hausbesuche gekoppelt und hängen am jetzigen Namen. Vor dem Ändern bitte erst alle abgleichen, danach neu koppeln.</p>' : '')
             . '<p>Praxisherz ist zurzeit erreichbar unter ' . implode(', ', array_map(fn($n) => '<strong>' . V::h('https://' . $n . '/') . '</strong>', $st['names'])) . '.</p>'
             . '<form method="post" action="/verwaltung/server">' . $this->hidden('speichern')
             . '<label>Name des Servers<span class="name-row">'
@@ -3039,6 +3113,9 @@ final class Web {
         $platz .= '<div id="hinweise">' . $fold('Hinweise', '<span class="tag fold-status' . ($ton ? ' ok' : '') . '">' . ($ton ? 'Ton an' : 'Ton aus') . '</span>',
             '<p class="muted">Kommt ein Fax, ein Anliegen am Telefon oder eine Rechnung neu an, ertönt in geöffneten Praxisherz-Seiten ein kurzer Ton. Der Browser spielt ihn erst, nachdem Sie auf der Seite einmal geklickt oder getippt haben.</p>'
             . '<form method="post" action="/konto/hinweise">' . $csrf . V::checkbox('ton', '1', 'Ton bei Neuem', $ton) . '<p class="actions"><button>Speichern</button> <button type="button" class="secondary" data-ton-probe>Probe hören</button></p></form>') . '</div>';
+        $geraet = $this->handyGeraet();
+        $platz .= '<div id="k-am-handy">' . $fold('Praxisherz am Handy', '', $geraet === 'pc' ? $this->handy()->qr($this->qr) . '<p class="muted"><a href="' . HandySeite::PFAD . '">Ganze Anleitung lesen</a></p>'
+            : '<p>Einmal verbinden, dann kommt keine Warnung mehr, und Praxisherz liegt als Symbol auf dem Handy.</p><p><a class="button" href="' . HandySeite::PFAD . '">Anleitung für dieses Gerät</a></p>') . '</div>';
         $body = V::error($error) . V::notice($notice) . '<div class="konto-raster"><div>' . $profil . ($platz !== '' ? '<section class="card konto">' . $platz . '</section>' : '') . '</div>'
             . '<section class="card konto">' . $folds . '</section></div>';
         V::$status = [];
@@ -6878,7 +6955,7 @@ final class Web {
             'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']) || ($this->req !== null && $this->kartenBrowser($this->req)), 'ton' => $this->tonAn((int)$this->session['user_id']),
             'basis' => $this->users->basisRechte((int)$this->session['user_id']), 'recall' => $this->darfRecall() ? (int)$this->db->setting('recall.zahl') : 0, 'hausbesuche' => $this->darfHausbesuche() ? Hausbesuche::stand($this->db)['heute'] : 0,
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
-            'notruf' => $this->notrufRahmen($this->req, (string)$this->session['csrf']), 'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
+            'notruf' => $this->notrufRahmen($this->req, (string)$this->session['csrf']), 'pfad' => $this->req?->path ?? '', 'frage' => http_build_query($this->req?->query ?? []), 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
     }
 
     private function issuer(): string { return $this->config->practice !== '' ? 'Praxisherz ' . $this->config->practice : 'Praxisherz'; }
@@ -6923,7 +7000,8 @@ final class Web {
     }
 
     private static function secure(Response $response): Response {
-        $response->with('Cache-Control', 'no-store')
+        // „no-cache“ setzt nur die Hülle von „Unterwegs“ (öffentlich, ohne Daten): Mit „no-store“ bleibt in Chromium die Installation ihres Service Workers hängen
+        $response->with('Cache-Control', $response->header('Cache-Control') === 'no-cache' ? 'no-cache' : 'no-store')
             ->with('X-Content-Type-Options', 'nosniff')
             ->with('Referrer-Policy', 'same-origin')   // „no-referrer“ ließe Browser bei Formularen „Origin: null“ senden
             ->with('X-Frame-Options', 'DENY')

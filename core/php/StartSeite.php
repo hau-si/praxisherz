@@ -216,6 +216,7 @@ final class StartSeite {
             if ($eilt > 0) $wichtig .= $z; else $tun .= $z;
         }
         if (($n = (int)($this->hausbesuche['danach'] ?? 0)) > 0) $tun .= self::zeile('warn', 'hausbesuch', $n === 1 ? '1 Aufgabe nach dem Hausbesuch' : $n . ' Aufgaben nach dem Hausbesuch', 'für die Anmeldung', '/verwaltung/hausbesuche#danach', ' data-basis="1"');
+        if (($n = (int)($this->hausbesuche['handy'] ?? 0)) > 0) $tun .= self::zeile('warn', 'hausbesuch', $n === 1 ? '1 Bericht vom Handy' : $n . ' Berichte vom Handy', 'nach dem Hausbesuch', '/verwaltung/hausbesuche', ' data-basis="1"');
         if (($n = $this->kontaktliste) > 0) $tun .= self::zeile('warn', 'liste', $n === 1 ? '1 Punkt überfällig' : $n . ' Punkte überfällig', 'für den nächsten Kontakt', '/verwaltung/patienten?ansicht=ueberfaellig', ' data-basis="1"');
         $fehlt = $this->fehlt();
         $platz = $this->arbeitsplatz();

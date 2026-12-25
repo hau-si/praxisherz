@@ -8,7 +8,10 @@ namespace Praxisherz\Core;
  *
  * Kopf der Datei zwischen zwei Zeilen „---“ (je Zeile „schlüssel: wert“):
  *   titel, kurz (ein Satz), gruppe (Überschrift in der Übersicht), reihe (Zahl, Reihenfolge), suche (Suchwörter), programm (zugehörige Seite im
- *   Programm, z. B. /verwaltung/assistent), symbol (Name aus Symbole::ALLE), stand (Datum).
+ *   Programm, z. B. /verwaltung/assistent), symbol (Name aus Symbole::ALLE), stand (Datum), dazu auf Wunsch:
+ *   seiten: Seiten des Programms, deren „?“ neben dem Titel hierher führt, mit Leerzeichen getrennt; hinter # der Abschnitt dieser Hilfeseite, z. B.
+ *     /kalender/ /kalender/ausfall#arzt-faellt-aus /verwaltung/zeiten?ansicht=aushang#aushang (siehe zurSeite(); „programm“ gilt von selbst mit)
+ *   aufgaben: nein – die Abschnitte sind Teile einer langen Anleitung und stehen nicht einzeln in der Übersicht
  * Danach nur diese Auszeichnung, sonst nichts (kein HTML, es würde als Text erscheinen):
  *   ## Abschnitt {#kennung}          neue Karte und Eintrag der Inhaltsliste
  *   ### Überschrift                  Zwischenüberschrift
@@ -34,9 +37,11 @@ final class Hilfe {
 
     /**
      * Alle Hilfeseiten, geordnet nach „reihe“, dann Titel. Liest nur den Kopf jeder Datei: Die Liste steht auch im Suchindex jeder Seite.
-     * @return array<string,array{titel:string,kurz:string,gruppe:string,reihe:int,suche:string,programm:string,symbol:string,stand:string}>
+     * @return array<string,array{titel:string,kurz:string,gruppe:string,reihe:int,suche:string,programm:string,symbol:string,stand:string,seiten:string,aufgaben:bool}>
      */
     public static function liste(): array {
+        static $merk = [];      // „?“ und Suchindex brauchen dieselbe Liste auf jeder Seite
+        if (isset($merk[self::ordner()])) return $merk[self::ordner()];
         $out = [];
         foreach (glob(self::ordner() . '/*.md') ?: [] as $datei) {
             $name = basename($datei, '.md');
@@ -45,7 +50,35 @@ final class Hilfe {
             if ($kopf !== null) $out[$name] = $kopf;
         }
         uasort($out, static fn(array $a, array $b): int => $a['reihe'] <=> $b['reihe'] ?: strcoll($a['titel'], $b['titel']));
-        return $out;
+        return $merk[self::ordner()] = $out;
+    }
+
+    /**
+     * Hilfe zu einer Seite des Programms (Ziel des „?“ neben dem Titel): Es gilt der genaueste Eintrag aus „seiten“ und „programm“. Ein Eintrag passt
+     * auch auf die Seiten darunter (/kalender/ → /kalender/woche); steht eine Abfrage dabei, muss sie vorkommen. '/' ist nur die Startseite.
+     * Ohne passenden Eintrag die Übersicht.
+     */
+    public static function zurSeite(string $adresse): string {
+        [$pfad, $frage] = self::adresse($adresse);
+        $gut = [-1, '/hilfe'];
+        foreach (self::liste() as $name => $k) {
+            foreach (array_filter([...explode(' ', $k['seiten']), strtok($k['programm'], '#') ?: '']) as $eintrag) {
+                [$seite, $anker] = explode('#', $eintrag, 2) + [1 => ''];
+                [$p, $f] = self::adresse($seite);
+                if ($pfad !== $p && ($p === '' || !str_starts_with($pfad, $p . '/'))) continue;
+                if (array_diff_assoc($f, $frage) !== []) continue;
+                $wert = 100 * strlen($p) + count($f);
+                if ($wert > $gut[0]) $gut = [$wert, '/hilfe/' . $name . ($anker !== '' ? '#' . $anker : '')];
+            }
+        }
+        return $gut[1];
+    }
+
+    /** @return array{0:string,1:array<string,string>} Pfad ohne Schrägstrich am Ende und die Abfrage */
+    private static function adresse(string $a): array {
+        [$pfad, $frage] = explode('?', $a, 2) + [1 => ''];
+        parse_str($frage, $f);
+        return [rtrim($pfad, '/'), array_filter($f, is_string(...))];
     }
 
     /** @return array<string,mixed>|null null = kein Kopf oder kein Titel */
@@ -56,7 +89,8 @@ final class Hilfe {
         if (($k['titel'] ?? '') === '') return null;
         $programm = $k['programm'] ?? '';
         return ['titel' => $k['titel'], 'kurz' => $k['kurz'] ?? '', 'gruppe' => $k['gruppe'] ?? 'Weitere Themen', 'reihe' => (int)($k['reihe'] ?? 1000), 'suche' => $k['suche'] ?? '',
-            'programm' => self::ziel($programm) !== '' && $programm[0] === '/' ? $programm : '', 'symbol' => isset(Symbole::ALLE[$k['symbol'] ?? '']) ? $k['symbol'] : 'hilfe', 'stand' => $k['stand'] ?? ''];
+            'programm' => self::ziel($programm) !== '' && $programm[0] === '/' ? $programm : '', 'symbol' => isset(Symbole::ALLE[$k['symbol'] ?? '']) ? $k['symbol'] : 'hilfe', 'stand' => $k['stand'] ?? '',
+            'seiten' => trim((string)preg_replace('/\s+/', ' ', $k['seiten'] ?? '')), 'aufgaben' => ($k['aufgaben'] ?? '') !== 'nein'];
     }
 
     /**

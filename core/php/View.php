@@ -60,6 +60,7 @@ final class View {
         ['Entfernung (Luftlinie) und Wegegeldzone berechnen', '/verwaltung/hausbesuche?ansicht=einstellungen#entfernung', 'Praxis → Hausbesuche', 'wegegeld wegegeldzone wegepauschale zone zonen z1 z2 z3 entfernung luftlinie km kilometer kvb goä hzv adresssuche photon openstreetmap lage der praxis koordinaten online-dienst'],
         ['Ziffern der heutigen Tour (in T2med eintragen)', '/verwaltung/hausbesuche?ansicht=ziffern', 'Praxis → Hausbesuche', 'ziffern ziffer abrechnung abrechnen tour eingetragen eintragen anmeldung kopieren gop ebm goä hzv 01410 01411 01412 01413 01415 38100 leistungsziffern'],
         ['Ziffernvorschläge beim Hausbesuch ein- oder ausschalten', '/verwaltung/hausbesuche?ansicht=einstellungen#ziffern-einst', 'Praxis → Hausbesuche', 'ziffern vorschlagen vorschlag ziffernvorschlag abrechnung stand der regeln ebm goä hzv palliativ trennzeichen'],
+        ['Hausbesuche am eigenen Handy (Unterwegs)', '/hilfe/unterwegs', 'Hilfe', 'unterwegs handy iphone android offline ohne netz funkloch flugmodus hausbesuch mitnehmen app koppeln abgleich abgleichen code verloren sperren'],
     ];
 
     /** Suchziele der Texte (für Admins in SUCHE_BASIS, sonst mit dem Recht „texte“). */
@@ -102,7 +103,8 @@ final class View {
         ['Name und Anschrift der Praxis', '/verwaltung/praxis', 'Praxisdaten', 'adresse praxisname'],
         ['Internetadressen: Homepage, Impressum, Datenschutz, Terminbuchung', '/verwaltung/praxis?bereich=internet', 'Praxisdaten', 'internet adresse url link webseite website homepage impressum datenschutzerklärung online termin terminbuchung'],
         ['Praxislogo für Briefkopf', '/verwaltung/praxis#logo', 'Praxisdaten', 'logo briefkopf bild kopf pdf befund'],
-        ['Zertifikat herunterladen (PC, Handy, Tablet)', '/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat', 'Arbeitsplätze', 'zertifikat ca crt handy android iphone chrome nicht sicher warnung vertrauen stammzertifikat'],
+        ['Handy oder Tablet verbinden (QR-Code)', '/hilfe/arbeitsplatz#handy', 'Arbeitsplätze', 'handy tablet iphone ipad android smartphone app zertifikat vertrauen home-bildschirm startbildschirm qr-code warnung nicht sicher mobil'],
+        ['Zertifikat herunterladen (PC von Hand)', '/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat', 'Arbeitsplätze', 'zertifikat ca crt windows mac firefox chrome nicht sicher warnung vertrauen stammzertifikat fingerabdruck'],
         ['Arbeitsplatz einrichten (Paket, Agent)', '/hilfe/arbeitsplatz?einrichten=1', 'Arbeitsplätze', 'starter setup zertifikat windows mac pc rechner agent installieren drucker einrichten'],
         ['Bereiche (Empfang, Labor …)', '/hilfe/arbeitsplatz?ansicht=bereiche', 'Arbeitsplätze', 'bereich bereiche empfang labor arbeitsplatz arbeitsplaetze raum zimmer farbe dienstplan aufgaben'],
         ['Bereich und Telefon je PC', '/hilfe/arbeitsplatz#zuordnung', 'Arbeitsplätze', 'pc telefon nebenstelle zuordnen bereich rechner hot desking mein telefon softphone headset homeoffice mac als telefon'],
@@ -422,7 +424,7 @@ final class View {
         'Zugang je Modul' => 'schluessel', 'Gerätedateien' => 'import', 'Akte öffnen per GDT' => 'herz', 'Arbeitsplätze mit Agent' => 'bildschirm', 'Internetadressen' => 'link',
         'Einrichtung' => 'start:einrichtung', 'Server-Zustand' => 'st:server', 'Ihre Module' => 'app', 'KI-' => 'ki', 'KIM' => 'mail', 'Google' => 'arztpraxis', 'Übersetzung' => 'sprache',
         'Monatsgrenzen' => 'euro', 'Wer nutzt was' => 'tabelle', 'Wer das Verzeichnis nutzt' => 'tabelle', 'Virenschutz' => 'virus', 'Firewall' => 'st:mauer', 'Erpressungstrojaner' => 'schutz', 'Zugang (' => 'uhr',
-        'Zeitplan' => 'uhr', 'Protokoll' => 'verlauf', 'Diagnose' => 'puls', 'Passkeys' => 'schluessel', 'Schlüsselblatt' => 'schluessel', 'Authenticator' => 'schutz', 'Handynummer' => 'kopf:handy',
+        'Zeitplan' => 'uhr', 'Protokoll' => 'verlauf', 'Diagnose' => 'puls', 'Passkeys' => 'schluessel', 'Schlüsselblatt' => 'schluessel', 'Authenticator' => 'schutz', 'Handynummer' => 'kopf:handy', 'am Handy' => 'kopf:handy', 'Handy oder Tablet verbinden' => 'kopf:handy', 'für das Handy' => 'kopf:handy',
         'Mitarbeiterkarte' => 'karte', 'T2med mit der Karte' => 'herz', 'Kartenleser' => 'karte', 'Passwort' => 'schloss', 'Kontodaten' => 'kopf:bank', 'Anschrift' => 'kopf:ort', 'Steuer' => 'beleg', 'Praxislogo' => 'bild',
         'Name der Praxis' => '/verwaltung/praxis', 'T2med' => 'herz', 'E-Mail' => 'mail', 'Benachrichtigung' => 'glocke', 'SMS' => 'sms', 'Letterxpress' => 'senden', 'Netzwerkspeicher' => 'ordner',
         'Onlinespeicher' => 'st:wolke', 'Vorhandene Sicherungen' => 'verlauf', 'Aufbewahrung' => 'archiv', 'Platzbedarf' => 'statistik', 'Umfang' => 'checkliste', 'Aushang' => 'dokument',
@@ -622,6 +624,11 @@ final class View {
         $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>' . (($extra['unter'] ?? '') !== '' ? '<p class="seiten-unter">' . self::h((string)$extra['unter']) . '</p>' : '');
         $inner = !empty($extra['roh']) ? $body : ($werkzeuge !== '' ? '<header class="seitenkopf"><div>' . $titel . '</div><nav class="start-tools" aria-label="' . self::h($title) . '">' . $werkzeuge . '</nav></header>'
             : ($nav !== null && $path !== '/' ? '<header class="seitenkopf"><div>' . $titel . '</div></header>' : $titel)) . self::cards($body);
+        // „?“ neben dem Titel jeder Seite, auch der Module: öffnet die passende Hilfe in einem neuen Tab, damit nichts Eingetipptes verloren geht.
+        if (!preg_match('#^/hilfe(/(?!arbeitsplatz$)|$)#D', $path)) {
+            $inner = (string)preg_replace('#</h1>#', '</h1><a class="hilfe-knopf seiten-hilfe" href="' . self::h(Hilfe::zurSeite($path . '?' . ($nav['frage'] ?? (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_QUERY)))) . '" target="_blank" rel="noopener" title="Hilfe zu dieser Seite (neuer Tab)" aria-label="Hilfe zu dieser Seite">'
+                . self::icon('hilfe') . '</a>', $inner, 1);
+        }
         $klasse = !empty($extra['roh']) ? ' class="modul"' : ($werkzeuge !== '' || !empty($extra['breit']) ? ' class="breit"' : '');
         // Mobile Ansicht (Entwurf B „Leiste unten“, Wahl des Nutzers 29.11.2026): Start, die ersten drei Anwendungen und „Mehr“. core.js setzt die
         // Reihenfolge und die Zähler aus der Seitenleiste; „Mehr“ zeigt die Seitenleiste als ganze Seite. Am PC ist die Leiste unsichtbar (core.css).

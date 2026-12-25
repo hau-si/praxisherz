@@ -2334,6 +2334,9 @@ p.kl-fuss.kl-fuss.kl-fuss { display: flex; flex-wrap: wrap; gap: 8px; margin: 12
 /* Hilfe (/hilfe, Dateien core/hilfe/*.md): Inhaltsleiste links, Karten mit nummerierten Schritten rechts */
 /* „Hilfe“ und „Tastatur (F1)“ in einer Zeile: Die Einrichtung muss ohne Rollen in die Leiste passen (tests/browser/leiste.test.js) */
 .side-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; } .side-foot a.wechsel { flex: 1 0 100%; } .side-foot .tasten-knopf { margin-top: 0; }
+/* „?“ neben dem Titel jeder Seite: öffnet die passende Hilfe */
+main h1:has(+ .seiten-hilfe) { display: inline-block; } @media (max-width: 760px) { main h1:has(+ .seiten-hilfe) { max-width: calc(100% - 38px); } }
+a.hilfe-knopf.seiten-hilfe { position: relative; top: -5px; width: 28px; height: 28px; margin: -6px 0 -6px 8px; text-decoration: none; } .seiten-hilfe svg { width: 18px; height: 18px; } @media print { .seiten-hilfe { display: none; } }
 .side-foot a.hilfe-link { display: flex; align-items: center; gap: 8px; padding: 0; color: var(--gruen-9); font-size: 14px; font-weight: 600; text-decoration: none; }
 .side-foot a.hilfe-link:hover, .side-foot a.hilfe-link[aria-current] { color: var(--teal); text-decoration: underline; }
 .side-foot a.hilfe-link .ico { width: 18px; height: 18px; }
@@ -2341,8 +2344,9 @@ p.kl-fuss.kl-fuss.kl-fuss { display: flex; flex-wrap: wrap; gap: 8px; margin: 12
 .hilfe-verweis { display: flex; align-items: center; gap: 8px; } .hilfe-verweis .ico { flex: none; width: 18px; height: 18px; }
 .hilfe-suche form { display: flex; align-items: flex-end; gap: 10px; } .hilfe-suche .hilfe-feld { flex: 1; margin: 0; } .hilfe-suche input { margin-bottom: 0; }
 .hilfe-themen { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.hilfe-themen a { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; color: inherit; text-decoration: none; }
-.hilfe-themen a:hover { border-color: var(--teal); background: var(--soft); }
+.hilfe-thema { padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.hilfe-thema > a { display: flex; gap: 12px; color: inherit; text-decoration: none; } .hilfe-thema > a:hover strong { color: var(--teal); text-decoration: underline; }
+.hilfe-thema ul { margin: 6px 0 0 36px; padding: 0; list-style: none; } .hilfe-thema li a { display: block; padding: 5px 0; }
 .hilfe-themen .ico { flex: none; width: 24px; height: 24px; color: var(--teal); } .hilfe-themen small { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; line-height: 1.4; }
 .hilfe-stellen { margin: 0; padding-left: 20px; } .hilfe-stellen li { margin: 4px 0; }
 .hilfe-seite { display: grid; grid-template-columns: 240px minmax(0, 860px); gap: 20px; align-items: start; }
@@ -2454,3 +2458,26 @@ button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(
 }
 @media print { .nf-knoepfe, .nf-lauf, .nf-stapel, dialog.nf-decke { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { body > .nf-knoepfe .haelt { transform: none; } }
+
+/* Handy oder Tablet verbinden (HandySeite); ohne Anmeldung am PC braucht die Anleitung mehr Platz als das Anmeldefenster */
+.solo:has(.handy-karte) { max-width: 1100px; }
+.handy-qr { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 4px 0 14px; } .handy-qr > div { flex: 1 1 260px; min-width: 0; } .handy-qr p { margin: 0 0 8px; } .handy-qr code { overflow-wrap: anywhere; }
+.konto .handy-qr img.qr { width: 11rem; height: 11rem; }
+.handy-knoepfe { display: flex; flex-wrap: wrap; gap: 10px; } .handy-karte .hilfe-schritte > li:last-child { padding-bottom: 4px; }
+.hb-am-handy { margin: 14px 4px 0; font-size: 14px; }
+@media (max-width: 760px) { .handy-knoepfe .button { flex: 1 1 100%; justify-content: center; min-height: 48px; margin: 0; } .hb-am-handy { display: none; } }
+
+/* Unterwegs (Hausbesuche am Handy): Reiter „Handy“, Berichte „Vom Handy“ (core/php/UnterwegsSeite.php); die Seite am Handy selbst hat core/public/unterwegs/app.css */
+.uw-handys, .uw-koppeln { max-width: 760px; }
+.uw-handys ul { list-style: none; margin: 0; padding: 0; } .uw-handys li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--grau-4); } .uw-handys li:first-child { border-top: 0; }
+.uw-handys li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .uw-handys small { display: block; color: var(--grau-9); } .uw-handys form, .uw-handys button { margin: 0; }
+.uw-schritte { margin: 0 0 12px; padding-left: 22px; } .uw-schritte li { margin: 0 0 12px; } .uw-schritte p { margin: 4px 0 0; } .uw-schritte :is(svg, img).qr { display: block; width: 180px; height: 180px; margin: 8px 0; }
+.uw-code { font-size: 32px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+.uw-koppeln form { margin: 0; } .uw-koppeln button { width: auto; margin: 0; }
+.uw-handys small.uw-warnung, .uw-warnung, .uw-warnung .hb-text { color: var(--rot-8); } .uw-hinweis { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--gelb-1); }
+.uw-dabei { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 4px 10px; font-size: 14px; } .uw-dabei .ico { width: 16px; height: 16px; flex: none; }
+.uw-offen > div + div, .uw-offen > article + article { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--grau-4); } .uw-kurz { margin: 0; padding: 6px 0; }
+.uw-bericht { margin: 10px 0 14px; } .uw-offen { margin-top: 14px; } .uw-kopf { margin: 0 0 6px; } .uw-bericht .hb-feld, .uw-offen .hb-feld { margin: 8px 0; }
+.uw-frueher { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--grau-5); } .uw-frueher p.muted { margin: 4px 0 0; font-size: 13px; }
+.uw-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; } .uw-knoepfe form { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; } .uw-knoepfe :is(button, .button, select) { margin: 0; width: auto; }
+@media (max-width: 760px) { .uw-knoepfe > *, .uw-knoepfe form > *, .uw-koppeln form { flex: 1 1 100%; } .uw-knoepfe :is(button, .button, select), .uw-koppeln button { width: 100%; min-height: 46px; justify-content: center; } }

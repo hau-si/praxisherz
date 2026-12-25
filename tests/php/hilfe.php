@@ -5,7 +5,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-use Praxisherz\Core\{Hilfe, HilfeSeite, KiSeite, View, Ziele};
+use Praxisherz\Core\{Hilfe, HilfeSeite, KiSeite, Symbole, View, Ziele};
 
 /** Eigener Ordner mit einer Hilfeseite. */
 function hilfe_datei(string $text): void {
@@ -21,6 +21,12 @@ function hilfe_bloecke(array $bloecke): array {
     return $o;
 }
 
+/** Gibt es diese Hilfeseite und darauf diesen Abschnitt? */
+function hilfe_ziel_da(string $name, string $anker): bool {
+    $s = Hilfe::seite($name);
+    return $s !== null && ($anker === '' || preg_match('/ id="' . preg_quote($anker, '/') . '"/', (new HilfeSeite(true))->anleitung($s)) === 1);
+}
+
 function test_seiten_sind_vollstaendig(): void {
     Hilfe::$ordner = '';
     $dateien = array_map(fn($f) => basename($f, '.md'), glob(dirname(__DIR__, 2) . '/core/hilfe/*.md'));
@@ -28,6 +34,8 @@ function test_seiten_sind_vollstaendig(): void {
     $wege = array_map(fn($z) => $z[0], Ziele::ALLE);
     foreach (Hilfe::liste() as $name => $k) {
         foreach (['titel', 'kurz', 'suche', 'stand', 'programm'] as $feld) check($k[$feld] !== '', "$name: „{$feld}“ fehlt");
+        preg_match('/^symbol: *(.*)$/m', (string)file_get_contents(dirname(__DIR__, 2) . "/core/hilfe/$name.md"), $sym);
+        check(isset(Symbole::ALLE[$sym[1] ?? '']), "$name: Symbol „" . ($sym[1] ?? '') . '“ gibt es nicht');
         $s = Hilfe::seite($name);
         $html = (new HilfeSeite(true))->anleitung($s);
         preg_match_all('/ id="([^"]+)"/', $html, $ids);
@@ -42,6 +50,15 @@ function test_seiten_sind_vollstaendig(): void {
                 check(preg_match('#/hilfe/' . preg_quote($b['datei'], '#') . '[^>]*" alt="[^"]*" width="\d+" height="\d+"#', $html) === 1, "$name: Bild {$b['datei']} ohne Maße (Sprünge landen daneben)");
             }
             if ($b['art'] === 'schritt') check($b['bloecke'] !== [], "$name: Schritt „{$b['titel']}“ ist leer");
+        }
+        // Verweise auf andere Hilfeseiten und die Seiten, deren „?“ hierher führt
+        preg_match_all('~\]\(/hilfe/(?!arbeitsplatz\b)([a-z0-9-]+)(?:#([a-z0-9-]+))?\)~', (string)file_get_contents(dirname(__DIR__, 2) . "/core/hilfe/$name.md"), $quer, PREG_SET_ORDER);
+        foreach ($quer as $q) check(hilfe_ziel_da($q[1], $q[2] ?? ''), "$name: Verweis auf {$q[0]} führt ins Leere");
+        foreach (array_filter(explode(' ', $k['seiten'])) as $seite) {
+            check(preg_match('~^/[a-z0-9/_-]*(\?[a-z0-9_=&-]+)?(#[a-z][a-z0-9-]*)?$~D', $seite) === 1, "$name: Seite „{$seite}“ im Kopf ist falsch geschrieben");
+            [$ohne, $anker] = explode('#', $seite, 2) + [1 => ''];
+            check(hilfe_ziel_da($name, $anker), "$name: Abschnitt „{$anker}“ für das „?“ gibt es nicht");
+            check(Hilfe::zurSeite($ohne) === "/hilfe/$name" . ($anker !== '' ? "#$anker" : ''), "$name: Das „?“ auf {$ohne} führt nach " . Hilfe::zurSeite($ohne) . ' (Seite doppelt vergeben?)');
         }
         // Menüwege im Text müssen genau so in der Seitenleiste stehen (core.js macht Links daraus).
         preg_match_all('/\*\*((?:Startseite|Einrichtung|Praxis|Mein Konto) → [^*]+)\*\*/u', (string)file_get_contents(dirname(__DIR__, 2) . "/core/hilfe/$name.md"), $m);
@@ -68,6 +85,60 @@ function test_kein_html_und_keine_fremden_ziele(): void {
     foreach (['<script', '<i>', '<img src=x', '<u>', '<b>', 'href="javascript', 'boese.example.org', '/../'] as $x) check(!str_contains($html, $x), "ausgegeben: $x");
     check(str_contains($html, '&lt;script&gt;alert(1)') && str_contains($html, '<a href="/konto">Gut</a>'), 'Text oder erlaubter Link fehlt');
     foreach (['../probe', 'probe.md', 'Probe', 'arbeitsplatz', ''] as $n) check(Hilfe::seite($n) === null, "Name „{$n}“ angenommen");
+    Hilfe::$ordner = '';
+}
+
+/** Knöpfe, die eine Anleitung zu einem Modul nennt, heißen im Programm (Basis oder dieses Modul) genauso. */
+function test_knoepfe_gibt_es(): void {
+    Hilfe::$ordner = '';
+    $wurzel = dirname(__DIR__, 2);
+    $lesen = static function (string $ordner): string {
+        $t = '';
+        if (!is_dir($ordner)) return '';
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($ordner, FilesystemIterator::SKIP_DOTS)) as $f) if (in_array($f->getExtension(), ['php', 'js'], true)) $t .= file_get_contents((string)$f) . "\n";
+        return $t;
+    };
+    $basis = $lesen($wurzel . '/core/php') . $lesen($wurzel . '/core/public/assets') . $lesen($wurzel . '/core/public/unterwegs');
+    foreach (Hilfe::liste() as $name => $k) {
+        if (in_array($name, ['installation', 'ki-server'], true)) continue;      // nennen auch Knöpfe fremder Programme
+        $quelle = $basis;
+        foreach (glob($wurzel . '/modules/*/module.toml') as $f) {
+            if (!preg_match('/^path = "([^"]+)"/m', (string)file_get_contents($f), $m)) continue;
+            foreach ([$k['programm'], ...explode(' ', $k['seiten'])] as $seite) if (str_starts_with($seite . '/', $m[1] . '/') || str_starts_with($seite, $m[1] . '?')) { $quelle .= $lesen(dirname($f) . '/src') . $lesen(dirname($f) . '/seiten') . $lesen(dirname($f) . '/public'); break; }
+        }
+        $quelle = html_entity_decode($quelle, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        preg_match_all('/\[\[([^\]]+)\]\]/u', (string)file_get_contents("$wurzel/core/hilfe/$name.md"), $m);
+        foreach (array_unique($m[1]) as $knopf) {
+            // Zahlen, Uhrzeiten und Beträge setzt das Programm ein; die Stücke dazwischen müssen wörtlich vorkommen („10:10 eintragen“ → „ eintragen“)
+            foreach (preg_split('/\d+(?:[:.,]\d+)*/', $knopf) as $stueck) if (mb_strlen(trim($stueck)) > 1) check(str_contains($quelle, trim($stueck)), "$name: Knopf „{$knopf}“ gibt es im Programm nicht");
+        }
+    }
+}
+
+function test_fragezeichen_fuehrt_zur_passenden_hilfe(): void {
+    hilfe_datei("---\ntitel: Kalender\nreihe: 1\nprogramm: /kalender/\nseiten: /kalender/ausfall#ausfall /kalender/einstellungen?mehr=frage#online /verwaltung/zeiten?ansicht=aushang\n---\n## Arzt fällt aus {#ausfall}\na\n## Online\nb\n");
+    file_put_contents(Hilfe::$ordner . '/start.md', "---\ntitel: Start\nreihe: 2\nprogramm: /verwaltung/verbindungen?v=ki\nseiten: / /verwaltung/zeiten\naufgaben: nein\n---\n## Teil 1\na\n");
+    foreach (['/kalender' => '/hilfe/probe', '/kalender/' => '/hilfe/probe', '/kalender/woche?tag=2026-12-24' => '/hilfe/probe', '/kalender/ausfall?a=1' => '/hilfe/probe#ausfall', '/kalender/ausfall/liste' => '/hilfe/probe#ausfall',
+        '/kalender/einstellungen?mehr=frage&x[]=1' => '/hilfe/probe#online', '/kalender/einstellungen?mehr=anders' => '/hilfe/probe', '/kalenderblatt' => '/hilfe', '/' => '/hilfe/start', '/?neu=1' => '/hilfe/start', '/konto' => '/hilfe',
+        '/verwaltung/zeiten?ansicht=aushang' => '/hilfe/probe', '/verwaltung/zeiten?ansicht=woche' => '/hilfe/start', '/verwaltung/verbindungen?v=ki' => '/hilfe/start', '/verwaltung/verbindungen' => '/hilfe', '' => '/hilfe/start'] as $von => $ziel)
+        check(Hilfe::zurSeite($von) === $ziel, "„{$von}“ führt nach " . Hilfe::zurSeite($von) . " statt {$ziel}");
+    // Übersicht: jede Aufgabe einzeln, Teile einer langen Anleitung nicht
+    $u = (new HilfeSeite(true))->uebersicht('');
+    check(str_contains($u, '<a href="/hilfe/probe#ausfall">Arzt fällt aus</a>') && !str_contains($u, 'Teil 1') && str_contains($u, 'href="/hilfe/start"'), 'Übersicht nach Aufgaben');
+    // Auf jeder Seite der Basis und der Module neben dem Titel, einmal, in einem neuen Tab
+    $env = new Env();
+    [$b] = admin_browser($env);
+    foreach (['/' => '/hilfe/start', '/konto' => '/hilfe', '/verwaltung/zeiten' => '/hilfe/start', '/verwaltung/zeiten?ansicht=aushang' => '/hilfe/probe'] as $von => $ziel) {
+        $h = $b->get($von)->body;
+        check(substr_count($h, 'seiten-hilfe"') === 1 && preg_match('#</h1><a class="hilfe-knopf seiten-hilfe" href="' . preg_quote($ziel, '#') . '" target="_blank" rel="noopener"#', $h) === 1, "„?“ auf {$von}");
+    }
+    foreach (['/hilfe', '/hilfe/probe'] as $von) check(!str_contains($b->get($von)->body, 'seiten-hilfe"'), "„?“ auf {$von} führt im Kreis");
+    check(str_contains($b->get('/hilfe/arbeitsplatz')->body, 'seiten-hilfe"'), '„?“ auf der Seite Arbeitsplätze');
+    $alt = $_SERVER['REQUEST_URI'] ?? null;
+    $_SERVER['REQUEST_URI'] = '/kalender/ausfall?a=1';
+    $h = View::page('Kalender', '<header class="seitenkopf"><div><h1>Termine</h1></div></header><h1>x</h1>', ['pfad' => '/kalender/ausfall', 'admin' => false, 'login' => 'carla', 'csrf' => '', 'apps' => [], 'basis' => []], '', null, ['roh' => true]);
+    check(str_contains($h, '<h1>Termine</h1><a class="hilfe-knopf seiten-hilfe" href="/hilfe/probe#ausfall"') && substr_count($h, 'seiten-hilfe"') === 1, '„?“ auf der Seite eines Moduls');
+    if ($alt === null) unset($_SERVER['REQUEST_URI']); else $_SERVER['REQUEST_URI'] = $alt;
     Hilfe::$ordner = '';
 }
 
@@ -111,6 +182,14 @@ function test_ohne_recht_keine_links_in_die_einrichtung(): void {
     $s = Hilfe::seite('probe');
     $mfa = new HilfeSeite(false, ['zeiten']);
     check(str_contains($mfa->werkzeuge($s), 'href="/verwaltung/zeiten"') && str_contains($mfa->anleitung($s), '<strong>Server</strong>'), 'Recht der Basis nicht beachtet');
+    // Seiten eines Moduls nur, wer es öffnen darf (sonst „Seite nicht gefunden“) – auch als Admin
+    hilfe_datei("---\ntitel: Probe\nprogramm: /kalender/\n---\n[Aufgaben](/tasks/bestellung) [Konto](/konto) [Start](/) [Teil](#teil)\n## Teil\nx\n");
+    $s = Hilfe::seite('probe');
+    foreach ([true, false] as $admin) {
+        $h = new HilfeSeite($admin, [], ['/tasks']);
+        check(!str_contains($h->werkzeuge($s), 'href="/kalender/"') && str_contains($h->anleitung($s), 'href="/tasks/bestellung"') && str_contains($h->anleitung($s), 'href="/konto"') && str_contains($h->anleitung($s), '<a href="/">Start') && str_contains($h->anleitung($s), 'href="#teil">Teil'), 'Zugang zum Modul nicht beachtet');
+        check(str_contains((new HilfeSeite($admin, [], ['/kalender']))->werkzeuge($s), 'href="/kalender/"'), 'Seite des Moduls nicht erreichbar');
+    }
     Hilfe::$ordner = '';
 }
 
@@ -156,7 +235,8 @@ function test_empfehlungen(): void {
     check(str_contains($s, 'datalist id="ki-lokal-text"><option value="gemma4:12b-it-qat"') && str_contains($s, 'list="ki-lokal-text"'), 'Vorschläge für den eigenen Server');
     foreach (KiSeite::LOKAL_TON as $m => $_) check(str_contains($s, 'value="' . $m . '"') && substr_count((string)file_get_contents(__DIR__ . '/../../core/hilfe/ki-server.md'), $m) >= 2, 'Whisper-Modell in Vorschlag und Anleitung gleich: ' . $m);
     // Hinweis: beim neuen Eintrag offen, beim eigenen Server zu, bei anderen Arten versteckt (core.js schaltet um)
-    check(substr_count($s, 'data-ki-art="lokal"') === 3 && substr_count($s, 'data-ki-art="lokal" open>') === 1 && substr_count($s, 'data-ki-art="lokal" hidden>') === 1 && substr_count($s, 'href="/hilfe/ki-server"') === 3, 'Hinweis zu Karte und Modell');
+    check(substr_count($s, 'data-ki-art="lokal"') === 3 && substr_count($s, 'data-ki-art="lokal" open>') === 1 && substr_count($s, 'data-ki-art="lokal" hidden>') === 1 && substr_count($s, 'href="/hilfe/ki-server">Anleitung') === 3, 'Hinweis zu Karte und Modell');
+    check(str_contains($s, 'seiten-hilfe" href="/hilfe/ki-server" target="_blank"'), '„?“ der KI-Seite führt nicht zur Anleitung');
     check(str_contains($s, 'nicht selbst getestet'), 'Ungetestetes gekennzeichnet');
     $r = $b->get('/hilfe/ki-server');
     check($r->status === 200 && str_contains($r->body, 'Eigener KI-Server in der Praxis') && str_contains($r->body, 'data-copy="nvidia-smi"'), 'Anleitung im Programm');

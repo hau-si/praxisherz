@@ -23,8 +23,12 @@ final class HausbesuchSeite {
     /** $telefon = darf am Telefon des Arbeitsplatzes wählen, $verzeichnis = Recht auf das Verzeichnis (Anschrift ergänzen), $recall = Recall mit Recht darauf, $module = Module, die diese Person öffnen darf (null = alle), $listen = PatientenKarte::listeStand (Liste „Für den nächsten Kontakt“, null ohne Recht). */
     public function __construct(private Hausbesuche $h, private string $csrf, private bool $telefon = false, private bool $verzeichnis = false, private ?Recall $recall = null, private ?array $module = null, private ?\Closure $listen = null, private bool $admin = false, private bool $entfernung = false) {}
 
-    public static function werkzeuge(string $ansicht, ?int $ziffern = null): string {
+    /** „Unterwegs“ am Handy: Berichte und Handys; von Web gesetzt. */
+    public ?UnterwegsSeite $unterwegs = null;
+
+    public static function werkzeuge(string $ansicht, ?int $ziffern = null, bool $handy = false): string {
         return V::reiter(self::PFAD, 'Besuche', 'hausbesuch', in_array($ansicht, ['', 'erledigt'], true)) . ($ziffern === null ? '' : V::reiter(self::PFAD . '?ansicht=ziffern', 'Ziffern', 'liste', $ansicht === 'ziffern', $ziffern)) . '<a class="button secondary mit-icon" href="' . self::PFAD . '/druck" target="_blank" rel="noopener">' . V::icon('drucken') . 'Drucken</a>'
+            . ($handy ? V::reiter(self::PFAD . '?ansicht=handy', 'Handy', 'qr', $ansicht === 'handy') : '')
             . V::reiter(self::PFAD . '?ansicht=einstellungen', 'Einstellungen', 'einstellungen', $ansicht === 'einstellungen')
             . self::plus(' hb-plus-oben');
     }
@@ -51,7 +55,7 @@ final class HausbesuchSeite {
         $auto = $id === 0;
         if ($auto && !$erledigt) foreach ($liste as $orte) foreach ($orte as $g) foreach ($g['besuche'] as $b) { $id = $b['id']; break 3; }
         $besuch = $id > 0 ? $this->h->besuch($id) : null;
-        $o = $this->rueck($rueck) . ($besuch ? '<div class="pk-platz' . ($auto ? ' hb-auto-karte' : '') . '">' . $this->patient($besuch) . '</div>' : '') . ($erledigt ? '' : $this->danach());
+        $o = $this->rueck($rueck) . ($erledigt ? '' : $this->unterwegs?->offene($besuch ? $id : 0)) . ($besuch ? '<div class="pk-platz' . ($auto ? ' hb-auto-karte' : '') . '">' . $this->patient($besuch) . '</div>' : '') . ($erledigt ? '' : $this->danach());
         return $o . '<div class="hb-raster' . ($auto || !$besuch ? ' hb-auto' : '') . '">' . $this->spalte($liste, $erledigt, $auto ? 0 : $id, $id) . '<div class="hb-rechts">'
             . ($besuch ? $this->besuch($besuch, $eingabe) : '<section class="card"><p class="leerstand">' . V::icon('hausbesuch') . ($erledigt ? 'Bitte links einen Besuch wählen.' : 'Kein Hausbesuch offen.') . '</p></section>') . '</div></div>';
     }
@@ -75,9 +79,10 @@ final class HausbesuchSeite {
     /** Aufgaben für die Anmeldung aus erledigten Besuchen; stehen da, bis jemand sie abhakt. */
     private function danach(): string {
         $l = $this->h->danach();
-        if (!$l) return '';
-        $o = '<section class="card hb-danach" id="danach"><h2>Für die Anmeldung <span class="badge">' . count($l) . '</span></h2><ul>';
-        foreach ($l as $b) $o .= '<li><span><strong>' . V::h($b['danach']) . '</strong><small><a href="' . self::adresse(['id' => $b['id'], 'ansicht' => 'erledigt']) . '">' . V::h($b['name']) . '</a> · Besuch ' . V::h(self::wann((int)$b['erledigt'])) . ($b['erledigt_wer'] !== '' ? ' · ' . V::h($b['erledigt_wer']) : '') . '</small></span>'
+        $handy = $this->unterwegs?->wuensche() ?? [];
+        if (!$l && !$handy) return '';
+        $o = '<section class="card hb-danach" id="danach"><h2>Für die Anmeldung <span class="badge">' . (count($l) + count($handy)) . '</span></h2><ul>' . implode('', $handy);
+        foreach ($l as $b) $o .= '<li><span><strong>' . V::h($b['danach']) . '</strong><small><a href="' . self::adresse(['id' => $b['id'], 'ansicht' => 'erledigt']) . '">' . V::h($b['name']) . '</a> · Besuch ' . V::h(self::wann(Hausbesuche::besuchtAm($b))) . ($b['erledigt_wer'] !== '' ? ' · ' . V::h($b['erledigt_wer']) : '') . '</small></span>'
             . $this->form('danach-erledigt', ['id' => $b['id']], '<button class="secondary mit-icon">' . V::icon('haken') . 'Erledigt</button>') . '</li>';
         return $o . '</ul></section>';
     }
@@ -95,7 +100,7 @@ final class HausbesuchSeite {
             $l = $this->h->erledigte();
             if (!$l) return $o . '<p class="leerstand">' . V::icon('haken') . 'Noch nichts erledigt.</p></aside>';
             $o .= '<ul class="hb-liste">';
-            foreach ($l as $b) $o .= '<li class="vg-zeile gruen' . ($b['id'] === $aktiv ? ' aktiv' : '') . '"><a class="vg-zeile-kopf" href="' . self::adresse(['ansicht' => 'erledigt', 'id' => $b['id']]) . '"><span><strong>' . V::h($b['name']) . '</strong><small>' . V::h(implode(' · ', array_filter([self::wann((int)$b['erledigt']), self::erste($b['grund'])], 'strlen'))) . '</small></span></a></li>';
+            foreach ($l as $b) $o .= '<li class="vg-zeile gruen' . ($b['id'] === $aktiv ? ' aktiv' : '') . '"><a class="vg-zeile-kopf" href="' . self::adresse(['ansicht' => 'erledigt', 'id' => $b['id']]) . '"><span><strong>' . V::h($b['name']) . '</strong><small>' . V::h(implode(' · ', array_filter([self::wann(Hausbesuche::besuchtAm($b)), self::erste($b['grund'])], 'strlen'))) . '</small></span></a></li>';
             return $o . '</ul>' . ($z['erledigt'] > count($l) ? '<p class="muted">Die letzten ' . count($l) . '.</p>' : '') . '</aside>';
         }
         $leer = true;
@@ -110,7 +115,8 @@ final class HausbesuchSeite {
             $zu = $k === 'spaeter' && !in_array($gewaehlt, array_merge(...array_map(static fn(array $g): array => array_column($g['besuche'], 'id'), $liste[$k])), true);
             $o .= $k === 'spaeter' ? '<details class="hb-abschnitt"' . ($zu ? '' : ' open') . '><summary><h3>' . $kopf . '</h3></summary>' . $innen . '</details>' : '<section class="hb-abschnitt"><h3>' . $kopf . '</h3>' . $innen . '</section>';
         }
-        return $o . ($leer ? '<p class="leerstand">' . V::icon('hausbesuch') . 'Nichts vorgemerkt. Der grüne Knopf oben legt einen Besuch an.</p>' : '') . '</aside>';
+        return $o . ($leer ? '<p class="leerstand">' . V::icon('hausbesuch') . 'Nichts vorgemerkt. Der grüne Knopf oben legt einen Besuch an.</p>' : '')
+            . '<p class="muted hb-am-handy"><a href="' . HandySeite::PFAD . '">Am Handy nutzen</a></p></aside>';
     }
 
     private static function erste(string $t): string { return (string)strtok($t, "\n"); }
@@ -204,7 +210,7 @@ final class HausbesuchSeite {
     private function besuch(array $b, array $eingabe): string {
         $e = $b['e'];
         $marke = Web::moduleCsrf($this->csrf, 'core');
-        $zurueck = '<a class="hb-zurueck" href="' . self::PFAD . ($b['stand'] === 'offen' ? '' : '?ansicht=erledigt') . '">' . V::icon('zurueck') . 'Zur Liste</a>';
+        $zurueck = '<a class="hb-zurueck" href="' . self::PFAD . ($b['stand'] === 'offen' ? '' : '?ansicht=erledigt') . '">' . V::icon('zurueck') . 'Zur Liste</a>' . $this->unterwegs?->dabei((int)$b['id']) . $this->unterwegs?->amBesuch((int)$b['id']);
         $stand = $this->listen ? ($this->listen)((int)$b['rid']) : null;
         $liste = $stand === null ? '' : '<section class="card hb-naechster"><h2>Für den nächsten Kontakt</h2>' . PatientenSeite::listeFeld((int)$b['rid'], $marke, $stand, true) . '</section>';
         $zf = $this->ziffern?->zeigt($b) ? $this->ziffern->karte((int)$b['id']) : '';

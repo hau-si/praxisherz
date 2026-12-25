@@ -6,7 +6,7 @@ require dirname(__DIR__) . '/tests/php/lib.php';
 require dirname(__DIR__) . '/tests/php/browser.php';
 require dirname(__DIR__) . '/tests/php/verbindungen_hilfe.php';
 
-use Praxisherz\Core\{Auth, Backup, Config, Kalenderebenen, Lizenz, ModuleAdmin, Modules, Starter, Updates, Users, Web};
+use Praxisherz\Core\{Auth, Backup, Config, Kalenderebenen, Lizenz, ModuleAdmin, Modules, Starter, Updates, Users, Web, Zeiten};
 
 $out = $argv[1] ?? '';
 if (!is_dir($out)) { fwrite(STDERR, "Aufruf: php scripts/hilfe-bilder.php <Zielordner>\n"); exit(2); }
@@ -68,3 +68,17 @@ $s['ablage'] = [['id' => 'nas-sicherung', 'name' => 'NAS im Büro', 'art' => 'sm
 file_put_contents(Praxisherz\Core\Connections::$state . '/status.json', json_encode($s));
 $seite('arbeitsplatz-paket', $admin->get('/hilfe/arbeitsplatz?einrichten=1'));
 $seite('sicherung', $admin->get('/verwaltung/sicherung'));
+$seite('verbindungen-mail', $admin->get('/verwaltung/verbindungen?v=mail'));
+
+// ---- Eingerichtete Praxis: neue Mitarbeiterin, Praxisurlaub, vorhandene Sicherungen
+$neu = $admin->post('/verwaltung/benutzer', ['login' => 'carla', 'display' => 'Carla Muster']);
+$neu->body = (string)preg_replace('#(/einrichten\?t=)[A-Za-z0-9_-]+#', '$1BEISPIEL', $neu->body);
+$seite('benutzer-konto', $neu);
+(new Zeiten($env->db))->praxisSpeichern(['name' => 'Hausarztpraxis Max Mustermann', 'strasse' => 'Beispielweg 7', 'ort' => '12345 Musterstadt', 'telefon' => '030 1234567']);
+$seite('zeiten-urlaub', $admin->get('/verwaltung/zeiten?neu=1'));
+$tag = strtotime('today 02:30');
+file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => $tag - 90 * 86400, 'warnungen' => [], 'ziel' => ['art' => 'ziel', 'id' => 'nas-sicherung', 'ordner' => 'praxisherz-sicherung', 'name' => 'NAS im Büro'],
+    'schnappschuesse' => array_map(fn($i) => ['id' => substr(hash('sha256', "beispiel $i"), 0, 8), 'zeit' => date('Y-m-d\TH:i', $tag - $i * 86400)], [3, 2, 1, 0])]));
+$r = $admin->get('/verwaltung/sicherung');
+$r->body = (string)preg_replace('#<details([^>]*id="wiederherstellen")#', '<details open$1', $r->body);   // das Klappfeld öffnet sonst der Klick
+$seite('sicherung-zurueck', $r);

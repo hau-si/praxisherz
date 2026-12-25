@@ -50,6 +50,10 @@ const ROUTEN = [
     '/agent/karte' => [['POST', '/agent/karte', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/ergebnis' => [['POST', '/agent/ergebnis', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/zertifikat' => [['POST', '/agent/zertifikat', K_SCHLUESSEL, ['niemand' => 401]]],
+    // -- „Unterwegs“ (Hausbesuche am Handy): ab Werk aus, dann überall 404; eingeschaltet eine leere Hülle und eine Schnittstelle mit eigenem Zugang (tests/php/unterwegs.php) --
+    '/unterwegs' => [['GET', '/unterwegs', K_OFFEN, ['niemand' => 404]]],
+    '/unterwegs/*' => [['GET', '/unterwegs/', K_OFFEN, ['niemand' => 404]], ['GET', '/unterwegs/app.js', K_OFFEN, ['niemand' => 404]], ['POST', '/unterwegs/api/koppeln', K_SCHLUESSEL, ['niemand' => 404]],
+        ['POST', '/unterwegs/api/auswahl', K_SCHLUESSEL, ['niemand' => 404]], ['POST', '/unterwegs/api/tour', K_SCHLUESSEL, ['niemand' => 404]], ['POST', '/unterwegs/api/abgeben', K_SCHLUESSEL, ['niemand' => 404]]],
     '/starter-arbeitsplatz' => [['POST', '/starter-arbeitsplatz', K_SCHLUESSEL, ['niemand' => 401]], ['GET', '/starter-arbeitsplatz', K_SCHLUESSEL, ['niemand' => 405]]],
     '/starter-notruf' => [['POST', '/starter-notruf', K_SCHLUESSEL, ['niemand' => 401]], ['GET', '/starter-notruf', K_SCHLUESSEL, ['niemand' => 405]]],
     '#^/notruf-stand/([0-9a-f]{32})$#D' => [['GET', '/notruf-stand/' . HEX32, K_SCHLUESSEL, ['niemand' => 404]]],
@@ -71,6 +75,8 @@ const ROUTEN = [
     '/abmelden' => [['POST', '/abmelden', K_ANGEMELDET, ['ausgelassen' => 'meldet die Testsitzung ab; ohne CSRF-Marke wird geprüft']]],
     '/wechseln' => [['GET', '/wechseln', K_OFFEN, ['niemand' => 303]]],
     '/hilfe/arbeitsplatz' => [['GET', '/hilfe/arbeitsplatz', K_OFFEN, ['niemand' => 200]]],
+    '/hilfe/handy' => [['GET', '/hilfe/handy', K_OFFEN, ['niemand' => 200]], ['GET', '/hilfe/handy?geraet=iphone', K_OFFEN, ['niemand' => 200]]],
+    '/hilfe/praxisherz.mobileconfig' => [['GET', '/hilfe/praxisherz.mobileconfig', K_OFFEN, ['niemand' => [200, 404], 'ok' => [200, 404]]]],
     '/arbeitsplatz/koppeln' => [['GET', '/arbeitsplatz/koppeln?code=' . HEX32 . '&weiter=/', K_OFFEN, ['niemand' => 303]]],
     '/uhrzeit/korrigieren' => [['POST', '/uhrzeit/korrigieren', K_ANGEMELDET, ['ok' => 303]]],
     '/uhrzeit/abgleichen' => [['POST', '/uhrzeit/abgleichen', K_ANGEMELDET, ['ok' => [200, 403, 503]]]],
@@ -158,7 +164,8 @@ const ROUTEN = [
     '/verwaltung/recall/einlesen/lesen' => [['POST', '/verwaltung/recall/einlesen/lesen', K_ZEITEN, ['ok' => 422]]],
     // -- Hausbesuche: Basis-Recht core:hausbesuche (Gruppe MFA hat es auch) --
     '/verwaltung/hausbesuche*' => [
-        ['GET', '/verwaltung/hausbesuche', K_ZEITEN], ['GET', '/verwaltung/hausbesuche?neu=1', K_ZEITEN], ['GET', '/verwaltung/hausbesuche?ansicht=einstellungen', K_ZEITEN], ['GET', '/verwaltung/hausbesuche/druck', K_ZEITEN],
+        ['GET', '/verwaltung/hausbesuche', K_ZEITEN], ['GET', '/verwaltung/hausbesuche?neu=1', K_ZEITEN], ['GET', '/verwaltung/hausbesuche?ansicht=einstellungen', K_ZEITEN], ['GET', '/verwaltung/hausbesuche/druck', K_ZEITEN], ['GET', '/verwaltung/hausbesuche?ansicht=handy', K_ZEITEN],
+        ['POST', '/verwaltung/hausbesuche', K_ZEITEN, ['post' => ['aktion' => 'handy-koppeln'], 'ok' => 422]],
         ['POST', '/verwaltung/hausbesuche', K_ZEITEN, ['post' => ['aktion' => 'erledigt', 'id' => '999999'], 'ok' => 422]],
         ['GET', '/verwaltung/hausbesuche/gibt-es-nicht', K_ZEITEN, ['ok' => 404]],
     ],

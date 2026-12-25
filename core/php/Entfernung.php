@@ -197,10 +197,11 @@ final class Entfernung {
 
     /**
      * Entfernung zu einer Anschrift. Fehlt sie und ist die Berechnung eingeschaltet, wird sie hier vorgemerkt – also nur für Anschriften, die gerade jemand ansieht.
+     * $fragen = false: nur, was schon da ist (Liste fürs Handy).
      * @return array{stand:string, m:?float, zone:string, wer:string, ungefaehr:bool, umzug:bool} umzug = Handeintrag aus der Zeit, als die Praxis eine andere Anschrift hatte
      *     stand: leer (keine Anschrift) | aus | ungenau | wartet | spaeter | praxis (Lage der Praxis fehlt) | nicht | ok | hand
      */
-    public function fuer(string $anschrift): array {
+    public function fuer(string $anschrift, bool $fragen = true): array {
         $o = ['stand' => 'leer', 'm' => null, 'zone' => '', 'wer' => '', 'ungefaehr' => false, 'umzug' => false];
         if (trim($anschrift) === '') return $o;
         $s = $this->schluessel($anschrift);
@@ -213,7 +214,7 @@ final class Entfernung {
         // Die Anschrift der Praxis geht für sich hinaus, eine Anschrift aus dem Verzeichnis erst, wenn die Lage der Praxis feststeht
         $p = $this->praxis();
         if ($p['breite'] === null) return ['stand' => !$an ? 'aus' : ($p['stand'] === 'wartet' ? ($p['versuche'] > 0 ? 'spaeter' : 'wartet') : 'praxis')] + $o;
-        if (!$z || $z['stand'] === 'offen') { $this->vormerken($s, $t, "orte.stand = 'offen'"); return ['stand' => 'wartet'] + $o; }
+        if (!$z || $z['stand'] === 'offen') { if ($fragen) $this->vormerken($s, $t, "orte.stand = 'offen'"); return ['stand' => 'wartet'] + $o; }
         if (!$da) return ['stand' => $z['stand'] === 'wartet' ? ((int)$z['versuche'] > 0 ? 'spaeter' : 'wartet') : 'nicht'] + $o;
         $m = self::luftlinie($p['breite'], $p['laenge'], (float)$z['breite'], (float)$z['laenge']);
         return ['stand' => 'ok', 'm' => $m, 'ungefaehr' => $z['stand'] === 'ungefaehr' || $p['stand'] === 'ungefaehr'] + $o;
