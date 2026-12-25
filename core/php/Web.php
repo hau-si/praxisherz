@@ -3771,7 +3771,7 @@ final class Web {
             . '<div class="hilfe-zeile">' . V::checkbox('otp_pflicht', '1', 'Authenticator-App für Admin-Konten verlangen', $this->users->otpPflichtAn())
             . V::hilfe('Mit Haken: ohne App kein Zugang, bis sie eingerichtet ist. Ohne diesen Haken ist die App für Admins dringend empfohlen und rot markiert, aber nicht Pflicht – etwa für die Ersteinrichtung.') . '</div>'
             . '<div class="hilfe-zeile">' . V::checkbox('personen', '1', 'Auf der Anmeldeseite die zuletzt an diesem PC angemeldeten Personen zeigen', ($this->db->setting('login_personen') ?? '1') === '1')
-            . V::hilfe('Nur Namen, je PC im Browser gemerkt. Zwei Minuten vor der Abmeldung erscheint oben eine Leiste mit „Angemeldet bleiben“. Unten in der Seitenleiste steht „Benutzer wechseln“. '
+            . V::hilfe('Nur Namen, je PC im Browser gemerkt. Zwei Minuten vor der Abmeldung erscheint oben eine Leiste mit „Angemeldet bleiben“. Neben dem Namen in der Seitenleiste steht der Knopf „Benutzer wechseln“. '
                 . 'Gemerkte Geräte bleiben bis zu 30 Tage ohne Nutzung und höchstens 6 Monate angemeldet, nur aus dem Netz der Anmeldung.') . '</div><button>Speichern</button></form>';
     }
 
@@ -4679,6 +4679,7 @@ final class Web {
                 ? '<div class="card verb-kachel mit-avv' . ($fehler ? ' fehler' : '') . '"><a class="verb-ziel" href="/verwaltung/verbindungen?v=' . $key . '">' . $innen . '</a>'
                     . $this->avvLeiste($key, $avvBedarf[$key], $avvStand[$key] ?? null) . '</div>'
                 : '<a class="card verb-kachel' . ($fehler ? ' fehler' : '') . '" href="/verwaltung/verbindungen?v=' . $key . '">' . $innen . '</a>';
+            if ($key === $auswahl && $fehler && isset(V::$status[$title])) V::$status[$title] = [false, '', 'Fehler', 'err'];     // dieselbe Marke wie auf der Kachel
             if ($key === $auswahl) $gewaehlt = '<section class="card"><h2>' . $m[1] . '</h2>'
                 . (isset($avvBedarf[$key]) ? '<div class="verb-kachel avv-einzeln">' . $this->avvLeiste($key, $avvBedarf[$key], $avvStand[$key] ?? null, true) . '</div>' : '') . $m[2] . '</section>';
         }

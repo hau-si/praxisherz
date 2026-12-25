@@ -53,9 +53,14 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 
 ## Hinweise für neue Sitzungen (Stand 25.12.2026)
 
-**Stand:** Basis 0.22.0-beta.494 (Agent 2.30.0), Dokumente (`dokumente`) 0.1.0-beta.86, Sono (`sono`) 0.1.0-beta.62, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.115, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.167, Terminzettel 1.3.0-beta.56, Signatur 0.1.0-beta.118, Telefon 0.1.0-beta.219, QM (`qm`) 0.1.0-beta.36, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.65, Kalender (`kalender`) 0.1.0-beta.9, Auswertung (`auswertung`) 0.1.0-beta.1, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.495 (Agent 2.30.0), Dokumente (`dokumente`) 0.1.0-beta.86, Sono (`sono`) 0.1.0-beta.62, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.115, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.167, Terminzettel 1.3.0-beta.56, Signatur 0.1.0-beta.118, Telefon 0.1.0-beta.219, QM (`qm`) 0.1.0-beta.36, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.65, Kalender (`kalender`) 0.1.0-beta.9, Auswertung (`auswertung`) 0.1.0-beta.1, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Seitenleiste: Zeilen füllen die Höhe (Basis beta.495; Wahl des Nutzers 25.12.2026: Entwurf A, Herz neben dem Namen)
+
+- Kopf in einer Zeile: `.side-kopf` = `a.brand` (Herz, Startseite) + `.side-ich` (`a.side-person` und runder Knopf `a.wechsel`); Notfall 42 px; Fuß `.side-foot` = `a.menu-wechsel` (Einrichtung) | `a.hilfe-link` | `[data-leiste-klappen]` (Schmal). Das Kürzel der Person steht nur in der schmalen Leiste. „Tastatur“ steht auf der Seite Hilfe (`[data-tasten-hilfe]`), F1 geht überall.
+- Höhe der Zeilen: `clamp(25px, (100vh − --fest − --mehr) / --zn, 44px)`; `zn-N` zählt `View::page` je Ansicht. **Ändert sich etwas an Kopf, Fuß oder Abständen, `--fest`/`--mehr` in `core.css` mitziehen** (`tests/browser/leiste.test.js`).
 
 ### Wenig schreiben, Protokoll und Aufräumen (Basis beta.494; Wunsch des Nutzers 25.12.2026: „es werden sehr viele journaldaten geschrieben und die vm wächst unaufhörlich“; keine Entwürfe gezeigt)
 

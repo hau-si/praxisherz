@@ -6,12 +6,12 @@ const { chromium } = require('playwright');
 
 const js = fs.readFileSync(path.join(__dirname, '../../core/public/assets/core.js'), 'utf8');
 const seite = (extra = '') => `<!doctype html><html lang="de"><head><meta charset="utf-8"><script src="/assets/core.js" defer></script></head><body>
-<aside class="side"><input id="menu-suche"><div class="side-foot"></div></aside>
+<aside class="side"><input id="menu-suche"></aside>
 <main><header class="seitenkopf"><div><h1>Probe</h1></div><nav class="start-tools"><a href="/probe/">Start</a><a href="/probe/vorgaenge">Vorgänge</a><a href="/probe/einstellungen">Einstellungen</a></nav></header>
 <aside class="vg-spalte"><div class="vg-kopf"><h2>Vorgänge</h2><a class="ib haupt" href="/probe/?neu=1" title="Neu">+</a></div>
 <input type="search" id="suche" placeholder="Name suchen">
 <div class="vg-liste"><a class="vg-zeile aktiv" href="/probe/?id=1">Eins</a><a class="vg-zeile" href="/probe/?id=2">Zwei</a><a class="vg-zeile" href="/probe/?id=3" hidden>Drei</a></div></aside>
-<input id="feld" name="notiz">${extra}</main></body></html>`;
+<button type="button" class="tasten-knopf" data-tasten-hilfe hidden>Tastatur</button><input id="feld" name="notiz">${extra}</main></body></html>`;
 
 (async () => {
   const browser = await chromium.launch();

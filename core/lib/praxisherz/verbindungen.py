@@ -1776,6 +1776,17 @@ def _test_record(key: str, ok: bool, message: str, zertifikat: str = '') -> None
     _write(STATE / 'status.json', old, 0o644)
 
 
+def _test_vergessen(key: str) -> None:
+    """Ein gescheitertes Prüfergebnis entfernen."""
+    try:
+        old = json.loads((STATE / 'status.json').read_text(encoding='utf-8'))
+        if old['tests'][key].get('ok') is False:
+            del old['tests'][key]
+            _write(STATE / 'status.json', old, 0o644)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+
+
 def _post_dispatch(config: dict, action: str, d: dict, req: dict) -> str:
     """Aufträge zu E-Mail-Adressen und KIM. Erst speichern und verteilen, dann prüfen: Scheitert die Prüfung, bleiben die Angaben."""
     try:
@@ -2010,6 +2021,8 @@ def dispatch(config: dict, req: dict) -> str:
         except ki_dienst.Fehler as e:
             raise Fehler(str(e)) from None
         save(config)
+        if action == 'ki' and d.get('id'):
+            _test_vergessen('ki:' + str(d['id']))      # geänderte Angaben: Das alte Ergebnis sagt nichts mehr
         view(config, {'hinweise': distribute(config)})
         return meldung
     if action == 'virenschutz':

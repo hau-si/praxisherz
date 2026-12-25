@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.495",
+    "punkte": [
+      {
+        "titel": "Mehr Platz für die Module in der Seitenleiste",
+        "text": "Die Zeilen sind höher und füllen den Bildschirm. Das Herz oben links führt zur Startseite. „Benutzer wechseln“ ist jetzt der runde Knopf mit den zwei Pfeilen neben Ihrem Namen, „Einrichtung“ und „Hilfe“ stehen unten.",
+        "link": "/",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.494",
     "punkte": [
       {

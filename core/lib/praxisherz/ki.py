@@ -47,6 +47,7 @@ E = os.environ.get
 CONFIG = Path(E('PRAXISHERZ_KI_KONFIG', '/etc/praxisherz/verbindungen/ki.json'))
 SPOOL = Path(E('PRAXISHERZ_KI_SPOOL', '/var/spool/praxisherz/ki'))
 STATE = Path(E('PRAXISHERZ_KI_STATE', '/var/lib/praxisherz/ki'))
+PRUEFUNGEN = Path(E('PRAXISHERZ_VERB_STATE', '/var/lib/praxisherz/verbindungen')) / 'status.json'   # Ergebnisse von „Verbindung prüfen“, nur lesen
 
 ARTEN = {'lokal': 'Eigener oder anderer Server (OpenAI-kompatibel)', 'ionos': 'IONOS AI Model Hub', 'stackit': 'STACKIT AI Model Serving', 'noirdoc': 'noirdoc',
          'openai': 'OpenAI'}
@@ -1565,6 +1566,32 @@ def rechner_schritt(v: Verteiler, steuerung: ki_rechner.Steuerung, cfg: dict, no
 NAECHSTE: dict = {}               # (Anbieter, Prüfwert seiner Einstellungen) → wann wieder nachgefragt wird, ob sein Fehler noch besteht
 
 
+VERSUCHE: dict = {}               # (Anbieter, Prüfwert) → wie oft in Folge vergeblich nachgefragt wurde
+_GELESEN: dict = {}               # Ergebnisse von „Verbindung prüfen“, nur nach einer Änderung der Datei neu gelesen
+
+
+def _pruefungen() -> dict:
+    try:
+        st = PRUEFUNGEN.stat()
+        marke = (st.st_ino, st.st_mtime_ns, st.st_size)
+        if _GELESEN.get('marke') != marke:
+            t = json.loads(PRUEFUNGEN.read_text(encoding='utf-8')).get('tests')
+            _GELESEN.update(marke=marke, tests=t if isinstance(t, dict) else {})
+        return _GELESEN['tests']
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _pruefung_offen(aid: str, seit: float) -> bool:
+    """Ist „Verbindung prüfen“ nach dem letzten Ergebnis der Aufträge gescheitert? Dann sieht der Dienst auch danach (sonst bliebe die Meldung stehen,
+    bis jemand noch einmal prüft oder ein Auftrag kommt)."""
+    try:
+        t = _pruefungen()['ki:' + aid]
+        return t.get('ok') is False and float(t.get('zeit') or 0) > seit
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def nachsehen(v: Verteiler, cfg: dict, now: float) -> None:
     """Geht ein gestörter Anbieter wieder? Kommt gerade kein Auftrag, der es zeigen würde, fragt der Dienst selbst (winzige Anfrage ohne Praxisdaten
     wie „Verbindung prüfen“, zählt nicht im Monat): nach einem Ausfall am Ende der Pause, nach jedem anderen Fehler (z. B. falsches Modell) nach einer
@@ -1583,11 +1610,13 @@ def nachsehen(v: Verteiler, cfg: dict, now: float) -> None:
         if s and aid in SCHLANGE.ausfall:
             if now < s['bis'] + NACHSEHEN:
                 continue
-        elif not offen or now < NAECHSTE.get(k, int(x.get('zeit') or 0) + SPERRE):
+        elif now < NAECHSTE.get(k, int(x.get('zeit') or 0) + SPERRE if offen else 0) or not (offen or _pruefung_offen(aid, float(x.get('zeit') or 0))):
             continue
         if v.belegt(aid) or not _an(a):
             continue
-        NAECHSTE[k] = now + NACHPRUEFEN
+        # Bleibt es dabei, wird immer seltener gefragt (10, 20, 40 Minuten, dann stündlich): schont Server und Netz und kostet beim externen Anbieter kaum etwas.
+        VERSUCHE[k] = n = VERSUCHE.get(k, -1) + 1
+        NAECHSTE[k] = now + min(NACHPRUEFEN * 2 ** min(n, 6), 3600)
         art = str(x.get('art') or '')
         try:
             pruefen_anbieter(a, v.http, {'text': EIL_ZEIT['text']}, art)
@@ -1601,6 +1630,7 @@ def nachsehen(v: Verteiler, cfg: dict, now: float) -> None:
                     stand_merken(aid, False, str(e), art=art)
             continue
         NAECHSTE.pop(k, None)
+        VERSUCHE.pop(k, None)
         SCHLANGE.da(aid)
         with _SPERRE:
             stand_merken(aid, True)

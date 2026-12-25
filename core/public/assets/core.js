@@ -454,7 +454,7 @@ document.addEventListener('change', function (e) {
   // Schmale Leiste: nur Symbole, der Name steht als Hinweis am Eintrag. Gemerkt im Cookie, damit der Server die nächste Seite gleich so aufbaut.
   var leiste = document.querySelector('aside.side'), klappen = leiste && leiste.querySelector('[data-leiste-klappen]');
   function namen(schmal) {
-    leiste.querySelectorAll('.menu-ansicht a, a.side-person, a.wechsel').forEach(function (a) {
+    leiste.querySelectorAll('.menu-ansicht a, a.side-person').forEach(function (a) {
       if (!a.hasAttribute('data-titel')) a.setAttribute('data-titel', a.getAttribute('title') || '');
       var wort = a.querySelector('strong') || a.querySelector(':scope > span') || a;
       var t = schmal ? wort.textContent.replace(/[←›]/g, '').trim() : a.getAttribute('data-titel');
@@ -473,15 +473,18 @@ document.addEventListener('change', function (e) {
   }
 
   // Zwei Ansichten der Leiste: Alltag und Einrichtung. Umschalten ohne Neuladen – die Seite rechts und Eingetipptes bleiben, bis jemand einen Eintrag wählt.
-  document.querySelectorAll('nav.menu a[data-menu-zeigen]').forEach(function (a) {
+  document.querySelectorAll('aside.side a[data-menu-zeigen]').forEach(function (a) {
     a.addEventListener('click', function (e) {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // neuer Tab: die Seite selbst
       var ziel = document.querySelector('nav.menu [data-menu-ansicht="' + a.getAttribute('data-menu-zeigen') + '"]');
       if (!ziel) return;
       e.preventDefault();
+      if (!ziel.hidden) ziel = document.querySelector('nav.menu [data-menu-ansicht=alltag]');   // noch einmal auf „Einrichtung“ im Fuß: zurück zu den Anwendungen
       document.querySelectorAll('nav.menu [data-menu-ansicht]').forEach(function (x) { x.hidden = x !== ziel; });
+      var unten = document.querySelector('.side-foot a.menu-wechsel');
+      if (unten) { if (ziel.getAttribute('data-menu-ansicht') === 'einrichtung') unten.setAttribute('aria-current', 'true'); else unten.removeAttribute('aria-current'); }
       var leiste = document.querySelector('aside.side'); if (leiste) leiste.scrollTop = 0;
-      var erster = ziel.querySelector('a[data-menu-zeigen]'); if (erster) erster.focus({preventScroll: true});
+      var erster = ziel.querySelector('a[data-menu-zeigen]') || unten; if (erster) erster.focus({preventScroll: true});
     });
   });
 })();
@@ -3248,14 +3251,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   window.addEventListener('blur', function () { zahlen(false); strgZeit = 0; });
   // Strg + Klick (z. B. mehrere Zeilen wählen) ist kein „nur Strg“: sonst öffnen zwei schnelle Strg-Klicks die Übersicht.
   window.addEventListener('mousedown', function () { strgAllein = false; strgZeit = 0; }, true);
-  // Einstieg ohne Vorwissen: kleiner Knopf „Tastatur“ unten in der Seitenleiste.
-  var fuss = document.querySelector('.side-foot');
-  if (fuss) {
-    var k = document.createElement('button');
-    k.type = 'button'; k.className = 'link tasten-knopf'; k.textContent = 'Tastatur (F1)'; k.title = 'Bedienung über die Tastatur zeigen';
-    k.addEventListener('click', hilfeAuf);
-    fuss.appendChild(k);
-  }
+  // Einstieg ohne Vorwissen: Knopf „Tastatur“ auf der Seite Hilfe (im Fuß der Seitenleiste steht nur noch „Hilfe“, F1 geht überall).
+  document.querySelectorAll('[data-tasten-hilfe]').forEach(function (k) { k.hidden = false; k.addEventListener('click', hilfeAuf); });
 })();
 
 // ==== Ziehen und Ablegen – ein Bauteil für Basis und Module (docs/MODUL-GESTALTUNG.md, „Ziehen und Ablegen“) ====

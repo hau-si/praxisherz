@@ -15,7 +15,7 @@ Jede Person im Team hat ein eigenes Konto. So steht bei jedem Eintrag der richti
 Das brauchen Sie, wenn sich mehrere Personen einen PC teilen.
 
 #### Benutzer wechseln anklicken
-Der Knopf [[Benutzer wechseln]] steht links ganz unten. Speichern Sie vorher, was Sie gerade eintippen.
+Der runde Knopf mit den zwei Pfeilen steht links oben neben Ihrem Namen. Speichern Sie vorher, was Sie gerade eintippen.
 
 #### Namen wählen
 Es erscheint „Wer arbeitet jetzt?“ mit den Personen, die hier schon angemeldet waren. Klicken Sie auf Ihren Namen. Fehlt er, tippen Sie Ihren Anmeldenamen ein.

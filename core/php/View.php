@@ -417,6 +417,7 @@ final class View {
         'modul:tasks' => '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>',
         'modul:homepage' => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>',
         'modul:signatur' => '<path d="M3 17c3-4 4-8 6-8s0 6 2 6 2-4 4-4 1 3 3 3 3-1 3-1"/><path d="M3 21h18"/>',
+        'st:wechseln' => '<path d="M16 3l4 4-4 4M20 7H8M8 21l-4-4 4-4M4 17h12"/>',
         'st:disk' => '<rect x="3" y="14" width="18" height="6" rx="1"/><path d="M5 14l3-9h8l3 9M7 17h.01"/>',
         'st:ram' => '<rect x="3" y="8" width="18" height="8" rx="1"/><path d="M7 16v3M11 16v3M15 16v3M7 8V5M11 8V5M15 8V5"/>',
         'st:cpu' => '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
@@ -464,8 +465,8 @@ final class View {
         $icon = $svg !== null ? '<svg class="h-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $svg . '</svg>' : '';
         $tag = '';
         if (isset(self::$status[$title])) {
-            [$ok, $yes, $no] = self::$status[$title] + [1 => 'eingerichtet', 2 => 'nicht eingerichtet'];
-            $tag = ' <span class="tag ' . ($ok ? 'ok' : 'opt') . '">' . ($ok ? '✓ ' . self::h($yes) : self::h($no)) . '</span>';
+            [$ok, $yes, $no, $art] = self::$status[$title] + [1 => 'eingerichtet', 2 => 'nicht eingerichtet', 3 => 'opt'];
+            $tag = ' <span class="tag ' . ($ok ? 'ok' : $art) . '">' . ($ok ? '✓ ' . self::h($yes) : self::h($no)) . '</span>';
         }
         return $icon . $titleHtml . $tag;
     }
@@ -531,16 +532,21 @@ final class View {
         if (!$nav) {
             return $head . '<div class="solo">' . $brand . '<main><h1>' . self::h($title) . '</h1>' . self::cards($body) . '</main></div></body></html>';
         }
-        // Schmale Leiste (Wunsch des Nutzers 23.12.2026): Der Pfeil im Kopf lässt nur die Symbole stehen. Die Wahl steht im Cookie ph_leiste (core.js), damit
+        // Schmale Leiste (Wunsch des Nutzers 23.12.2026): Der Pfeil im Fuß lässt nur die Symbole stehen. Die Wahl steht im Cookie ph_leiste (core.js), damit
         // jede Seite – auch die der Module – gleich in der richtigen Breite aufgebaut wird und nichts springt.
         $schmal = ($_COOKIE['ph_leiste'] ?? '') === 'schmal';
         $klappen = '<button type="button" class="side-klappen" data-leiste-klappen aria-expanded="' . ($schmal ? 'false' : 'true') . '" title="' . ($schmal ? 'Leiste breit machen' : 'Leiste schmal machen, nur Symbole') . '" aria-label="Seitenleiste breit oder schmal">'
-            . self::icon('zurueck') . '</button>';
+            . self::icon('zurueck') . '<small>Schmal</small></button>';
         // Kopf der Seitenleiste: Logo wie im übrigen Design, darunter der Bereich der angemeldeten Person (Avatar und Name) in ihrer Farbe (Wunsch des Nutzers 06.12.2026).
         $pf = (int)($nav['farbe'] ?? 0);
         $wer = (string)($nav['name'] ?? '') !== '' ? (string)$nav['name'] : (string)($nav['login'] ?? '');
-        $kopf = '<div class="side-kopf' . ($pf >= 1 && $pf <= 20 ? ' pf-' . $pf : '') . '"><div class="side-oben">' . $brand . $klappen . '</div>'
-            . ($wer !== '' ? '<a class="side-person" href="/konto" data-login="' . self::h((string)($nav['login'] ?? '')) . '" title="Angemeldet als ' . self::h($wer) . ' – zu „Mein Konto“">' . self::avatar($wer, []) . '<span><strong>' . self::h($wer) . '</strong><small>' . self::h('Mein Konto' . ((string)($nav['login'] ?? '') !== '' && $nav['login'] !== $wer ? ' · ' . $nav['login'] : '')) . '</small></span></a>' : '') . '</div>';
+        // Entwurf A (25.12.2026): eine Zeile – das Herz führt zur Startseite, daneben die Person in ihrer Farbe mit dem Knopf „Benutzer wechseln“. Der meldet ab;
+        // die nächste Person landet auf ihrer eigenen Startseite (23.12.2026: die Seite der vorigen Person gab es für sie oft nicht).
+        $wechsel = '<a class="wechsel" href="/wechseln" title="Benutzer wechseln: abmelden, damit sich die nächste Person an diesem PC anmelden kann" aria-label="Benutzer wechseln">' . self::icon('st:wechseln') . '</a>';
+        $herz = str_replace('class="brand" href="/" title="Start"', 'class="brand" href="/" title="Zur Startseite" aria-label="Startseite"', substr($brand, 0, (int)strpos($brand, '<span><strong>'))) . '</a>';
+        $login = (string)($nav['login'] ?? '');
+        $kopf = '<div class="side-kopf' . ($pf >= 1 && $pf <= 20 ? ' pf-' . $pf : '') . '">' . $herz
+            . '<div class="side-ich">' . ($wer !== '' ? '<a class="side-person" href="/konto" data-login="' . self::h($login) . '" title="Angemeldet als ' . self::h($wer . ($login !== '' && $login !== $wer ? ' (' . $login . ')' : '')) . ' – zu „Mein Konto“">' . self::avatar($wer, []) . '<span><strong>' . self::h($wer) . '</strong><small>' . self::h($practice !== '' ? $practice : 'Mein Konto') . '</small></span></a>' : '') . $wechsel . '</div></div>';
         // Notfallruf (Notruf.php): „Notfall“ und „Leise“, eine Sekunde halten; am Handy schwebend über der unteren Leiste. core.js füllt den Kasten darunter.
         $nr = is_array($nav['notruf'] ?? null) ? $nav['notruf'] : null;
         $notruf = $nr !== null && $nr['an'] ? '<div class="nf-knoepfe" role="group" aria-label="Notfallruf">'
@@ -564,6 +570,8 @@ final class View {
             . '<kbd>Strg K</kbd><div id="menu-treffer" class="menu-treffer" role="listbox" hidden></div>'
             . '<script type="application/json" id="menu-suchindex">' . self::suchIndex($nav) . '</script>'
             . '<script type="application/json" id="ph-wege">' . self::wege($nav) . '</script></div>';
+        // Zahl der Zeilen je Ansicht als Klasse zn-N: core.css verteilt danach die Höhe des Bildschirms auf die Zeilen.
+        $zn = static fn(string $html): string => ' zn-' . max(6, min(30, substr_count($html, '<a ')));
         $menu = '<nav class="menu" aria-label="Menü">' . $suche;
         $alltag = '';
         // Anwendungen: nur noch ein Eintrag je Modul (mit Symbol des Moduls); der Punkt zeigt offene Einstellungen.
@@ -610,29 +618,26 @@ final class View {
                 . (in_array('zeiten', $b, true) ? $link('/verwaltung/zeiten', 'Öffnungszeiten') : $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube'))
                 . (in_array('texte', $b, true) ? $link('/verwaltung/texte', 'Texte und Signatur') : '') . '</details>';
         }
+        $unten = '';
         if ($einrichtung !== '') {
             // Seiten der Verwaltung, die nicht zu „Praxis“ gehören (auch Lizenz, Gruppen, Assistent …), zeigen die Einrichtung.
             $dort = $group !== 'Praxis' && (str_starts_with($path, '/verwaltung/') || $path === '/hilfe/arbeitsplatz');
             $neu = (int)($nav['updates'] ?? 0) + (int)($nav['module'] ?? 0) + (int)($nav['sicherung'] ?? 0);
             $punkte = (int)($nav['einrichtung'] ?? 0);
             $zahl = $punkte > 0 ? '<span class="todo-dot todo-zahl" title="' . $punkte . ($punkte === 1 ? ' Punkt' : ' Punkte') . ' der Einrichtung noch offen">' . $punkte . '</span>' : '';
-            $alltag .= '<a class="menu-wechsel" href="/verwaltung/einrichtung" data-menu-zeigen="einrichtung"' . ($dort ? ' aria-current="true"' : '') . '><span>' . self::icon('settings') . 'Einrichtung</span><span class="menu-rechts">'
-                . ($neu > 0 ? '<span class="badge" title="Neue Versionen oder Hinweise zur Sicherung">' . $neu . '</span>' : '') . $zahl . '<span class="menu-pfeil" aria-hidden="true">›</span></span></a>';
+            $unten = '<a class="menu-wechsel" href="/verwaltung/einrichtung" data-menu-zeigen="einrichtung"' . ($dort ? ' aria-current="true"' : '') . '>' . self::icon('settings') . '<small>Einrichtung</small>'
+                . ($neu > 0 ? '<span class="badge" title="Neue Versionen oder Hinweise zur Sicherung">' . $neu . '</span>' : $zahl) . '</a>';
             $einrichtung = '<a class="menu-zurueck" href="/" data-menu-zeigen="alltag"><span><span class="menu-pfeil" aria-hidden="true">←</span>Alle Anwendungen</span></a>'
                 . '<div class="menu-group"><a href="/verwaltung/einrichtung"' . ($path === '/verwaltung/einrichtung' ? ' class="current" aria-current="page"' : '') . '><span>' . self::icon('start:einrichtung') . 'Offene Punkte</span>' . $zahl . '</a></div>'
                 . $einrichtung . '<div class="menu-group menu-ende"><a href="/verwaltung/server?bereich=neustart"><span>' . self::icon('/verwaltung/neustart') . 'Neu starten</span></a></div>';
-            $menu .= '<div class="menu-ansicht" data-menu-ansicht="alltag"' . ($dort ? ' hidden' : '') . '>' . $alltag . '</div><div class="menu-ansicht" data-menu-ansicht="einrichtung"' . ($dort ? '' : ' hidden') . '>' . $einrichtung . '</div>';
+            $menu .= '<div class="menu-ansicht' . $zn($alltag) . '" data-menu-ansicht="alltag"' . ($dort ? ' hidden' : '') . '>' . $alltag . '</div><div class="menu-ansicht' . $zn($einrichtung) . '" data-menu-ansicht="einrichtung"' . ($dort ? '' : ' hidden') . '>' . $einrichtung . '</div>';
         } else {
-            $menu .= '<div class="menu-ansicht" data-menu-ansicht="alltag">' . $alltag . '</div>';
+            $menu .= '<div class="menu-ansicht' . $zn($alltag) . '" data-menu-ansicht="alltag">' . $alltag . '</div>';
         }
         $menu .= '</nav>';
-        // Anmeldename steht bei „Mein Konto“, Abmelden auf der Seite „Mein Konto“.
-        // Entwurf A (28.11.2026): „Benutzer wechseln“ fest unten – meldet ab; die nächste Person landet auf ihrer eigenen Startseite
-        // (Wunsch des Nutzers 23.12.2026: die Seite der vorigen Person gab es für sie oft nicht – „Seite nicht gefunden“).
-        $wechsel = '<a class="button secondary mit-icon wechsel" href="/wechseln" title="Abmelden, damit sich die nächste Person an diesem PC anmelden kann">'
-            . '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4M20 7H8M8 21l-4-4 4-4M4 17h12"/></svg>Benutzer wechseln</a>';
-        $hilfe = '<a class="hilfe-link" href="/hilfe"' . ($path === '/hilfe' || (str_starts_with($path, '/hilfe/') && $path !== '/hilfe/arbeitsplatz') ? ' aria-current="page"' : '') . ' title="Anleitungen zu Praxisherz">' . self::icon('hilfe') . '<span>Hilfe</span></a>';
-        $foot = '<div class="side-foot">' . $wechsel . $hilfe . '</div>';
+        // Fuß: Einrichtung | Hilfe | Schmal. Abmelden steht auf der Seite „Mein Konto“, „Tastatur“ auf der Hilfe (F1 geht überall).
+        $hilfe = '<a class="hilfe-link" href="/hilfe"' . ($path === '/hilfe' || (str_starts_with($path, '/hilfe/') && $path !== '/hilfe/arbeitsplatz') ? ' aria-current="page"' : '') . ' title="Anleitungen zu Praxisherz (F1 zeigt die Tasten)">' . self::icon('hilfe') . '<small>Hilfe</small></a>';
+        $foot = '<div class="side-foot">' . $unten . $hilfe . $klappen . '</div>';
         // Jede Seite im Rahmen hat die kleine Zeile über dem Titel (sonst springt der Titel beim Wechsel); ohne Gruppe steht dort der Produktname.
         $eyebrow = ($eyebrow ?? $group) ?: ($nav !== null ? 'Praxisherz' : '');
         // 'werkzeuge': Knopfleiste rechts im Seitenkopf (docs/MODUL-GESTALTUNG.md); solche Seiten sind breit wie die Module.

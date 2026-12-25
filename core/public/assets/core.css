@@ -34,9 +34,6 @@ nav.menu .menu-title { padding: 0 10px 4px; font-size: 12px; font-weight: 700; l
 nav.menu a { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; color: var(--gruen-9); text-decoration: none; font-weight: 600; font-size: 14px; }
 nav.menu a:hover { background: var(--soft); }
 nav.menu a.current { background: var(--gruen-2); color: var(--gruen-10); font-weight: 650; }
-.side-foot { margin-top: auto; padding: 0 10px; }
-.side-foot button.link { color: var(--muted); font-weight: 500; text-decoration: none; font-size: 13px; }
-.side-foot button.link:hover { color: var(--teal); text-decoration: underline; }
 /* Platz für den Rollbalken immer freihalten: sonst springen Breite und Knopfleiste beim Wechsel zwischen kurzen und langen Seiten (19.12.2026) */
 html { scrollbar-gutter: stable; }
 main { flex: 1 1 0; min-width: 0; max-width: 1400px; padding: 32px 40px 48px; }
@@ -220,43 +217,66 @@ a.setup-card progress.progress { margin: 10px 0 8px; }
 .chips { display: inline-flex; gap: 6px; margin-left: 6px; vertical-align: middle; }
 .tag.opt { background: var(--grau-3); color: var(--grau-9); }
 
-/* Zwei Ansichten der Seitenleiste (Entwurf A, 23.12.2026): Alltag = Anwendungen und Praxis, dazu eine Zeile „Einrichtung“; Einrichtung = nur deren Seiten.
-   Die Zeilen stehen am PC enger, damit alles ohne Rollen zu sehen ist; für Finger bleiben sie hoch. */
+/* Zwei Ansichten der Seitenleiste (Entwurf A, 23.12.2026): Alltag = Anwendungen und Praxis, Einrichtung = nur deren Seiten (Knopf im Fuß).
+   Entwurf A vom 25.12.2026: Kopf in einer Zeile, Fuß als Leiste, und die Zeilen teilen sich die übrige Höhe des Bildschirms. --zn = Zahl der Zeilen (Klasse zn-N aus
+   View::page), --fest = alles andere in der Leiste. Ändert sich Kopf, Fuß oder Abstand, --fest mitziehen; tests/browser/leiste.test.js prüft, dass nichts gerollt wird. */
 .menu-ansicht { display: flex; flex-direction: column; gap: 10px; }
 .menu-ansicht[hidden] { display: none; }
 aside.side .menu-ansicht a { padding: 4px 10px; }
 @media (pointer: coarse) { aside.side .menu-ansicht a { padding: 9px 10px; } }
-aside.side .menu-ansicht a.menu-wechsel { margin-top: 2px; padding-top: 7px; padding-bottom: 7px; border: 1px solid var(--line); }
-aside.side .menu-ansicht a.menu-wechsel[aria-current] { background: var(--gruen-2); color: var(--gruen-10); }
+.zn-6 { --zn: 6; } .zn-7 { --zn: 7; } .zn-8 { --zn: 8; } .zn-9 { --zn: 9; } .zn-10 { --zn: 10; } .zn-11 { --zn: 11; } .zn-12 { --zn: 12; } .zn-13 { --zn: 13; } .zn-14 { --zn: 14; }
+.zn-15 { --zn: 15; } .zn-16 { --zn: 16; } .zn-17 { --zn: 17; } .zn-18 { --zn: 18; } .zn-19 { --zn: 19; } .zn-20 { --zn: 20; } .zn-21 { --zn: 21; } .zn-22 { --zn: 22; } .zn-23 { --zn: 23; }
+.zn-24 { --zn: 24; } .zn-25 { --zn: 25; } .zn-26 { --zn: 26; } .zn-27 { --zn: 27; } .zn-28 { --zn: 28; } .zn-29 { --zn: 29; } .zn-30 { --zn: 30; }
+@media (min-width: 761px) {
+  aside.side { --fest: 227px; padding-top: 14px; padding-bottom: 10px; gap: 10px; } aside.side:has(> .nf-knoepfe) { --fest: 279px; }
+  nav.menu { gap: 10px; } .menu-ansicht { gap: 6px; } nav.menu .menu-group, .menu-ansicht .menu-group.zieh-liste { gap: 0; }
+  .menu-ansicht[data-menu-ansicht=einrichtung] { --mehr: 98px; }
+  aside.side .menu-ansicht a, aside.side .menu-ansicht a.menu-zurueck { box-sizing: border-box; height: clamp(25px, calc((100vh - var(--fest) - var(--mehr, 0px)) / var(--zn, 20)), 44px); padding-top: 0; padding-bottom: 0; font-size: 15px; }
+  aside.side .menu-ansicht .ico { width: 20px; height: 20px; }
+}
+@media (min-width: 761px) and (pointer: coarse) { aside.side .menu-ansicht a, aside.side .menu-ansicht a.menu-zurueck { min-height: 38px; } }
 aside.side .menu-ansicht a.menu-zurueck { padding-top: 7px; padding-bottom: 7px; border: 1px solid var(--line); color: var(--teal); font-weight: 700; }
 .menu-rechts { display: inline-flex; align-items: center; gap: 6px; } .menu-rechts > .todo-dot { margin: 0; }
 .menu-pfeil { width: 18px; text-align: center; font-size: 16px; line-height: 1; color: var(--grau-9); } .menu-zurueck .menu-pfeil { color: inherit; }
 .menu-ansicht .menu-ende { padding-top: 8px; border-top: 1px solid var(--line); }
-/* Schmale Leiste: Der Pfeil im Kopf lässt nur die Symbole stehen (Cookie ph_leiste). Am Handy ohne Wirkung. */
-.side-oben { display: flex; align-items: center; justify-content: space-between; gap: 4px; } .side-oben .brand { min-width: 0; }
-button.side-klappen { flex: none; display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--grau-9); cursor: pointer; }
-button.side-klappen:hover, button.side-klappen:focus-visible { background: var(--soft); color: var(--teal); }
+/* Kopf: Herz = Startseite, daneben die Person in ihrer Farbe mit „Benutzer wechseln“ */
+.side-kopf { display: flex; gap: 8px; flex: none; } .side-kopf .brand { padding: 0; flex: none; } .side-kopf .mark { width: 48px; height: 48px; } .side-kopf .mark-herz { width: 30px; height: 30px; }
+.side-kopf .brand:hover .mark, .side-kopf .brand:focus-visible .mark { outline: 2px solid var(--teal); outline-offset: 2px; }
+.side-ich { flex: 1; min-width: 0; display: flex; align-items: center; min-height: 48px; box-sizing: border-box; border-radius: 12px; background: var(--pf, var(--teal)); }
+.side-person { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; padding: 4px 4px 4px 12px; border-radius: 12px; color: var(--weiss); text-decoration: none; } .side-person > span:last-child { min-width: 0; }
+.side-person .avatar { display: none; } .side-person strong { display: block; font-size: 14px; line-height: 1.2; overflow-wrap: anywhere; }
+.side-person small { display: block; font-size: 12px; line-height: 1.35; color: var(--weiss); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-ich .wechsel { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-right: 6px; border-radius: 50%; color: var(--weiss); background: #ffffff2e; }
+.side-ich :is(.wechsel, .side-person):is(:hover, :focus-visible) { outline: 2px solid var(--weiss); outline-offset: -2px; }
+/* Fuß: Einrichtung | Hilfe | Schmal */
+.side-foot { display: flex; flex: none; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }
+.side-foot > :is(a, button) { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 0; border: 0; border-radius: 8px; background: none; color: var(--gruen-9); text-decoration: none; cursor: pointer; }
+.side-foot small { font-size: 12px; font-weight: 600; line-height: 1.3; color: inherit; } .side-foot .ico { width: 20px; height: 20px; }
+.side-foot > :is(a, button):is(:hover, :focus-visible) { background: var(--soft); color: var(--teal); } .side-foot > [aria-current] { background: var(--gruen-2); color: var(--gruen-10); }
+.side-foot :is(.badge, .todo-dot) { position: absolute; top: -3px; left: calc(50% + 5px); margin: 0; }
+@media (max-width: 760px) { .side-foot .side-klappen { display: none; } }
+/* Schmale Leiste: Der Pfeil im Fuß lässt nur die Symbole stehen (Cookie ph_leiste). Am Handy ohne Wirkung. */
 .menu-suche > .ico { display: none; }
-@media (max-width: 760px) { button.side-klappen { display: none; } }
 @media (min-width: 761px) {
   aside.side.schmal { flex-basis: 68px; width: 68px; padding-left: 10px; padding-right: 10px; scrollbar-width: none; }
-  aside.side.schmal { gap: 10px; } .schmal .side-oben { flex-direction: column; gap: 4px; } .schmal .menu-ansicht { gap: 6px; } .schmal .menu-ansicht .menu-ende { padding-top: 6px; } .schmal .side-klappen .ico { transform: rotate(180deg); }
-  .schmal .brand { padding: 0; } .schmal .brand > span:not(.mark), .schmal .side-person > span:last-child, .schmal .menu-untertitel, .schmal .menu-pfeil, .schmal .side-foot .tasten-knopf, .schmal .ansicht-wahl { display: none; }
-  .schmal .side-person { justify-content: center; padding: 5px 0; } .schmal .side-person .avatar { width: 34px; height: 34px; font-size: 14px; }
+  aside.side.schmal { gap: 10px; } .schmal .side-kopf { flex-direction: column; } .schmal .menu-ansicht .menu-ende { padding-top: 6px; } .schmal .side-klappen .ico { transform: rotate(180deg); }
+  .schmal .side-person > span:last-child, .schmal .menu-untertitel, .schmal .menu-pfeil, .schmal .side-foot small, .schmal .ansicht-wahl { display: none; }
+  aside.side.schmal { --fest: 346px; } aside.side.schmal:has(> .nf-knoepfe) { --fest: 438px; } .schmal .menu-ansicht[data-menu-ansicht=einrichtung] { --mehr: 44px; }
+  .schmal .side-kopf .mark { height: 40px; } .schmal .side-ich { flex-direction: column; padding: 5px 0; gap: 5px; } .schmal .side-person { flex: none; align-self: center; padding: 0; } .schmal .side-person .avatar { display: grid; width: 34px; height: 34px; font-size: 14px; background: var(--weiss); color: var(--pf, var(--teal)); } .schmal .side-ich .wechsel { margin: 0; }
   /* Suche: Lupe; beim Anklicken oder mit Strg + K klappt das Feld über die Seite auf */
   .schmal .menu-suche { height: 38px; border: 1px solid var(--line); border-radius: 10px; }
   .schmal .menu-suche > .ico { display: block; position: absolute; left: 14px; top: 9px; pointer-events: none; }
   .schmal nav.menu .menu-suche input { height: 36px; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; } .schmal .menu-suche kbd { display: none; }
   .schmal nav.menu .menu-suche:focus-within input { position: fixed; z-index: 41; width: 320px; height: 40px; padding: 8px 12px; border: 1px solid var(--teal); opacity: 1; cursor: text; box-shadow: 0 14px 40px #24463d33; }
   /* Einträge: Name nur noch für Vorleseprogramme und als Hinweis, Zähler am Symbol */
-  aside.side.schmal .menu-ansicht a { position: relative; justify-content: center; padding: 6px 0; }
+  aside.side.schmal .menu-ansicht a { position: relative; justify-content: center; padding: 0; }
   .schmal .menu-ansicht a > span:first-child { font-size: 0; gap: 0; padding: 0; } .schmal .menu-ansicht a > span:first-child .ico { width: 20px; height: 20px; }
   aside.side.schmal .menu-ansicht a .badge, aside.side.schmal .menu-ansicht a .todo-dot { position: absolute; top: 0; right: 0; margin: 0; min-width: 17px; height: 17px; padding: 0 4px; line-height: 17px; }
   .schmal .badge + .todo-dot { display: none; }
   .schmal .menu-zurueck .menu-pfeil { display: block; font-size: 18px; }
   .schmal nav.menu .menu-title { justify-content: center; padding: 6px 0 2px; letter-spacing: 0; border-top: 1px solid var(--line); } .schmal details.menu-fold > summary::after { content: ""; }
   .schmal .menu-unter { padding-top: 6px; border-top: 1px solid var(--line); }
-  .schmal .side-foot { padding: 0; } .schmal .side-foot a.wechsel { font-size: 0; gap: 0; padding: 7px 0; margin: 6px 0 0; }
+  .schmal .side-foot { flex-direction: column; gap: 2px; } .schmal .side-foot > :is(a, button) { flex: none; }
 }
 .brand:hover strong { color: var(--teal); }
 
@@ -1359,9 +1379,7 @@ form.inline > button.ib.klein { width: 28px; height: 28px; }
 /* Zähler der Module in der Seitenleiste (core.js, aus den Hinweisen der Module): rot bei Überfälligem, sonst gedeckt. */
 nav.menu .menu-app a .badge { margin-left: auto; }
 .badge.leise { background: var(--grau-4); color: var(--gruen-9); }
-/* Benutzer wechseln (Entwurf A, 28.11.2026): Knopf unten in der Seitenleiste, Kacheln auf der Anmeldeseite, Leiste vor der Abmeldung. */
-.side-foot a.wechsel { display: flex; justify-content: center; margin: 8px 0 14px; font-size: 14px; }
-.side-foot a.wechsel .ico { width: 18px; height: 18px; }
+/* Benutzer wechseln (Entwurf A, 28.11.2026): Knopf neben dem Namen in der Seitenleiste, Kacheln auf der Anmeldeseite, Leiste vor der Abmeldung. */
 .pk-reihe { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin: 12px 0 16px; }
 a.card.pk { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px; margin: 0; text-align: center; text-decoration: none; color: inherit; font-size: 14px; overflow-wrap: anywhere; }
 a.card.pk:hover { border-color: var(--teal); }
@@ -1494,12 +1512,6 @@ p.leerstand svg.ico { width: 22px; height: 22px; color: var(--grau-8); }
 .pf-6 { --pf: var(--person-6); } .pf-7 { --pf: var(--person-7); } .pf-8 { --pf: var(--person-8); } .pf-9 { --pf: var(--person-9); } .pf-10 { --pf: var(--person-10); }
 .pf-11 { --pf: var(--person-11); } .pf-12 { --pf: var(--person-12); } .pf-13 { --pf: var(--person-13); } .pf-14 { --pf: var(--person-14); } .pf-15 { --pf: var(--person-15); } .pf-16 { --pf: var(--person-16); } .pf-17 { --pf: var(--person-17); } .pf-18 { --pf: var(--person-18); } .pf-19 { --pf: var(--person-19); } .pf-20 { --pf: var(--person-20); }
 .avatar[class*="pf-"] { background: var(--pf); color: var(--weiss); }
-.side-kopf { display: flex; flex-direction: column; gap: 14px; }   /* Logo wie im übrigen Design; nur der Bereich der Person trägt ihre Farbe */
-.side-person { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--pf, var(--teal)); color: var(--weiss); text-decoration: none; }
-.side-person:hover, .side-person:focus-visible { outline: 2px solid var(--pf, var(--teal)); outline-offset: 2px; }
-.side-person .avatar { width: 42px; height: 42px; font-size: 16px; background: var(--weiss); color: var(--pf, var(--teal)); }
-.side-person small { display: block; font-size: 12px; color: var(--weiss); opacity: .85; }
-.side-person strong { display: block; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
 .farbwahl-reihe { display: flex; flex-wrap: wrap; gap: 12px; }
 button.farbwahl { width: 40px; height: 40px; min-width: 0; padding: 0; border-radius: 999px; border: 2px solid var(--weiss); background: var(--pf); cursor: pointer; }
 button.farbwahl:hover { background: var(--pf); outline: 2px solid var(--grau-8); outline-offset: 2px; }
@@ -1695,9 +1707,7 @@ details.es-wozu dd { margin: 0; }
 .tasten-liste dt { white-space: nowrap; }
 .tasten-liste dd { margin: 0; font-size: 14px; }
 kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px solid var(--grau-6); border-bottom-width: 2px; border-radius: 6px; background: var(--grau-1); font: inherit; font-size: 13px; font-weight: 600; text-align: center; }
-.side-foot .tasten-knopf { display: block; margin-top: 6px; }
 .vg-zeile:focus-visible, .vg-zeile-kopf:focus-visible, .vg-zeile:focus-within { outline: 2px solid var(--gruen-8); outline-offset: 2px; }
-@media (max-width: 760px) { .side-foot .tasten-knopf { display: none; } }
 .seitenkopf .start-tools a, .seitenkopf .start-tools button { position: relative; }
 .tasten-zahl { position: absolute; top: -8px; right: -6px; min-width: 20px; padding: 0 4px; font-size: 12px; line-height: 18px; background: var(--gelb-2); border-color: var(--gelb-4); color: var(--gelb-6); z-index: 2; }
 /* Sicherung → Umfang: was gesichert wird, wählbare Teile und Netzwerkordner */
@@ -1810,7 +1820,7 @@ a.vg-chip { text-decoration: none; }
   /* „Mehr“: die Seitenleiste als ganze Seite über dem Inhalt */
   body.menu-auf { overflow: hidden; }
   body.menu-auf aside.side { display: flex; position: fixed; inset: 0 0 calc(62px + env(safe-area-inset-bottom)) 0; z-index: 55; width: auto; max-width: none; height: auto; overflow-y: auto; border: 0; padding: 16px 14px 20px; gap: 10px; background: var(--bg, var(--grau-2)); }
-  body.menu-auf aside.side nav.menu a, body.menu-auf aside.side .side-foot a { min-height: 46px; font-size: 16px; }
+  body.menu-auf aside.side nav.menu a, body.menu-auf aside.side .menu-ansicht a { min-height: 46px; font-size: 16px; }
   body.menu-auf aside.side .menu-suche kbd { display: none; }
   /* Seitenkopf: Titel oben, Knopfleiste darunter zum Wischen */
   h1 { font-size: 24px; margin: 2px 0 10px; }
@@ -2292,15 +2302,9 @@ p.kl-fuss.kl-fuss.kl-fuss { display: flex; flex-wrap: wrap; gap: 8px; margin: 12
   .zf-wege, .zf-akte { grid-template-columns: minmax(0, 1fr); } .zf details > summary:not(.ib) { padding: 12px 0; } .zf-knoepfe { flex: 1 1 100%; } .zf-knoepfe button { flex: 1 1 100%; min-height: 48px; justify-content: center; } .zf-akte .zf-knoepfe button { flex: 1 1 130px; } .zf-akte .zf-knoepfe .zf-ein { flex: 1 1 100%; }
 }
 /* Hilfe (/hilfe, Dateien core/hilfe/*.md): Inhaltsleiste links, Karten mit nummerierten Schritten rechts */
-/* „Hilfe“ und „Tastatur (F1)“ in einer Zeile: Die Einrichtung muss ohne Rollen in die Leiste passen (tests/browser/leiste.test.js) */
-.side-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; } .side-foot a.wechsel { flex: 1 0 100%; } .side-foot .tasten-knopf { margin-top: 0; }
 /* „?“ neben dem Titel jeder Seite: öffnet die passende Hilfe */
 main h1:has(+ .seiten-hilfe) { display: inline-block; } @media (max-width: 760px) { main h1:has(+ .seiten-hilfe) { max-width: calc(100% - 38px); } }
 a.hilfe-knopf.seiten-hilfe { position: relative; top: -5px; width: 28px; height: 28px; margin: -6px 0 -6px 8px; text-decoration: none; } .seiten-hilfe svg { width: 18px; height: 18px; } @media print { .seiten-hilfe { display: none; } }
-.side-foot a.hilfe-link { display: flex; align-items: center; gap: 8px; padding: 0; color: var(--gruen-9); font-size: 14px; font-weight: 600; text-decoration: none; }
-.side-foot a.hilfe-link:hover, .side-foot a.hilfe-link[aria-current] { color: var(--teal); text-decoration: underline; }
-.side-foot a.hilfe-link .ico { width: 18px; height: 18px; }
-@media (min-width: 761px) { .schmal .side-foot a.hilfe-link { flex: 1 0 100%; justify-content: center; padding: 2px 0; } .schmal .side-foot a.hilfe-link span { display: none; } }
 .hilfe-verweis { display: flex; align-items: center; gap: 8px; } .hilfe-verweis .ico { flex: none; width: 18px; height: 18px; }
 .hilfe-suche form { display: flex; align-items: flex-end; gap: 10px; } .hilfe-suche .hilfe-feld { flex: 1; margin: 0; } .hilfe-suche input { margin-bottom: 0; }
 .hilfe-themen { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
@@ -2347,16 +2351,11 @@ dialog.bild-gross::backdrop { background: #15332bcc; } dialog.bild-gross img { d
 @media print { .hilfe-inhalt, .mnav, .menu-suche { display: none !important; } .hilfe-seite { display: block; } .hilfe-schritte > li, .hilfe-kasten, .hilfe-bild { break-inside: avoid; } .hilfe-weg:not([open]) { display: none; } .hilfe-nr { border: 2px solid var(--gruen-8); background: none; color: var(--gruen-10); } .hilfe-text :is(h2, h3) { break-after: avoid; } .hilfe-bild img { width: auto; max-height: 90mm; } main { padding: 0; } }
 
 /* ---- Notfallruf (Notruf.php, letzter Block in core.js) ---- */
-.nf-knoepfe { display: flex; gap: 8px; flex: none; } .nf-knoepfe.ruft { display: none; } aside.side:has(> .nf-knoepfe) { gap: 10px; }
-@media (min-width: 761px) { aside.side:has(> .nf-knoepfe) .side-kopf { gap: 10px; } }
-@media (pointer: fine) { aside.side:has(> .nf-knoepfe) [data-menu-ansicht=einrichtung] a:not(.menu-zurueck) { padding-top: 2px; padding-bottom: 2px; } }
-/* Alle Module und ein niedriger Bildschirm (1080 Punkte abzüglich Browser): Zeilen etwas enger, damit nichts gerollt werden muss */
-@media (min-width: 761px) and (max-height: 980px) and (pointer: fine) { aside.side:not(.schmal) .menu-ansicht:not([data-menu-ansicht=einrichtung]) a:not(.menu-wechsel) { padding-top: 3px; padding-bottom: 3px; }
-  aside.side { padding-top: 14px; padding-bottom: 14px; } .menu-ansicht .menu-group.zieh-liste { gap: 0; } }
-.nf-knoepfe button { position: relative; overflow: hidden; margin: 0; min-height: 48px; border-radius: 12px; display: flex; align-items: center; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.nf-knoepfe button > * { position: relative; pointer-events: none; } .nf-knoepfe .ico { width: 24px; height: 24px; flex: none; }
+.nf-knoepfe { display: flex; gap: 8px; flex: none; } .nf-knoepfe.ruft { display: none; }
+.nf-knoepfe button { position: relative; overflow: hidden; margin: 0; min-height: 42px; padding-top: 2px; padding-bottom: 2px; border-radius: 12px; display: flex; align-items: center; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.nf-knoepfe button > * { position: relative; pointer-events: none; } .nf-knoepfe .ico { width: 20px; height: 20px; flex: none; }
 .nf-rot { flex: 1; min-width: 0; gap: 9px; padding: 0 11px; border: 0; background: var(--rot-8); color: var(--weiss); text-align: left; } .nf-rot:hover, .nf-rot:focus-visible { background: var(--rot-9); }
-.nf-rot strong { display: block; font-size: 16px; line-height: 1.25; } .nf-rot small { display: block; font-size: 12px; font-weight: 500; color: inherit; white-space: nowrap; }
+.nf-rot strong { display: block; font-size: 16px; line-height: 1.15; } .nf-rot small { display: block; font-size: 12px; font-weight: 500; color: inherit; white-space: nowrap; }
 .nf-knoepfe .nf-leise { flex: none; width: 58px; padding: 0; flex-direction: column; justify-content: center; gap: 2px; border: 1px solid var(--grau-6); background: var(--weiss); color: var(--grau-10); } .nf-leise small { font-size: 12px; font-weight: 700; line-height: 1.2; color: inherit; }
 .nf-knoepfe button::before { content: ""; position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; background: var(--rot-11); } .nf-knoepfe .nf-leise::before { background: var(--grau-6); }
 .nf-knoepfe button.haelt::before { transform: scaleX(1); transition: transform 1s linear; }
@@ -2400,8 +2399,6 @@ button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(
 .nf-probe li small { grid-column: 1 / -1; color: var(--muted); } .nf-probe li.ok span { color: var(--gruen-7); } .nf-probe li.fehlt span { color: var(--rot-9); font-weight: 650; } .nf-tun.row-buttons { padding: 0; flex-wrap: wrap; } .nf-tun.row-buttons button { min-height: 44px; font-size: 15px; }
 .nf-hinweis { display: flex; align-items: center; gap: 14px; } .nf-hinweis > .ico { width: 28px; height: 28px; flex: none; color: var(--rot-8); } .nf-hinweis > div { flex: 1; } .nf-hinweis h2, .nf-hinweis p { margin: 0; } .nf-hinweis button, .nf-hinweis .button { margin: 0; white-space: nowrap; }
 @media (min-width: 761px) { .schmal .nf-knoepfe { flex-direction: column; } .schmal .nf-rot { flex: none; justify-content: center; padding: 0; } .schmal .nf-rot > span, .schmal .nf-leise small { display: none; } .schmal .nf-knoepfe { gap: 6px; } .schmal .nf-knoepfe button { width: 100%; min-height: 38px; } }
-@media (min-width: 761px) and (pointer: fine) { aside.side.schmal:has(> .nf-knoepfe) .menu-ansicht a { padding-top: 4px; padding-bottom: 4px; } }
-@media (min-width: 761px) and (max-height: 980px) and (pointer: fine) { aside.side.schmal:has(> .nf-knoepfe) .menu-ansicht a { padding-top: 3px; padding-bottom: 3px; } }
 @media (max-width: 900px) { .nf-seite { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   /* Die Leiste ist am Handy zu; die beiden Knöpfe schweben über der unteren Leiste (core.js hängt sie an die Seite). */

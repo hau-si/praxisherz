@@ -760,6 +760,30 @@ function test_neuestes_ergebnis_zaehlt(): void {
     check(!$rot && !str_contains($s, 'Anfragen der Module scheitern') && str_contains($s, 'antwortet'), 'gelungene Prüfung löscht den Fehler nicht');
     [$rot] = $lage($schlecht, ['ki:a1b2c3d4' => ['ok' => true, 'meldung' => 'antwortet', 'zeit' => $jetzt - 700]]);
     check($rot, 'eine Prüfung vor dem Fehlschlag darf ihn nicht verdecken');
+    // 25.12.2026: Kachel „Fehler“, auf der Seite war nichts zu sehen. Der Anbieter klappt auf und trägt die Marke.
+    $alt = ['ki:a1b2c3d4' => ['ok' => false, 'meldung' => 'nicht erreichbar', 'zeit' => $jetzt - 700]];
+    [$rot, $s] = $lage([], $alt);
+    check($rot && preg_match('#<details class="fold" open><summary><h3>KI-Rechner Text <span class="tag err">Fehler</span>#', $s) === 1, 'gescheiterte Prüfung ist sichtbar');
+    // Planmäßig aus (heute zu oder nach Praxisende): kein Fehler, weder an der Kachel noch beim Anbieter; läuft er oder müsste er laufen, bleibt es einer
+    $ki['anbieter'][0]['zeiten'] = 'praxis';
+    $mit = function (array $r) use (&$ki, &$alt): array {
+        [$env, $c] = con_env(['ki' => $ki, 'tests' => $alt]);
+        Connections::$kiStand = $env->dir . '/ki/stand.json'; Connections::$kiRechner = $env->dir . '/ki/rechner.json'; @mkdir($env->dir . '/ki');
+        file_put_contents(Connections::$kiStand, '{}');
+        file_put_contents(Connections::$kiRechner, json_encode(['rechner' => ['192.0.2.30' => $r + ['anbieter' => ['KI-Rechner Text'], 'mac' => 'aa:bb:cc:dd:ee:01']]]));
+        [$b] = admin_browser($env);
+        $b->web = fn() => $b->defaultWeb(null, null, $c);
+        return [preg_match('#verb-kachel[^"]* fehler"[^>]*>(<a class="verb-ziel")?[^>]*v=ki"#', str_replace(' href=', ' ', $b->get('/verwaltung/verbindungen')->body)) === 1, $b->get('/verwaltung/verbindungen?v=ki')->body];
+    };
+    foreach ([[['an' => false, 'heute_an' => null, 'heute_aus' => null], false], [['an' => false, 'heute_an' => $jetzt - 9000, 'heute_aus' => $jetzt - 10], false],
+        [['an' => false, 'heute_an' => $jetzt - 9000, 'heute_aus' => $jetzt + 900], true], [['an' => true, 'heute_an' => null, 'heute_aus' => null], true]] as [$r, $soll]) {
+        [$rot, $s] = $mit($r);
+        check($rot === $soll && str_contains($s, 'gerade planmäßig aus') === !$soll, 'KI-Rechner ' . json_encode($r));
+    }
+    // Herunterfahren gescheitert: Hinweis am Rechner, die Verbindung ist deshalb nicht gestört
+    $alt = [];
+    [$rot, $s] = $mit(['an' => true, 'letzte' => ['zeit' => $jetzt, 'was' => 'automatisch aus', 'ok' => false, 'meldung' => 'Permission denied']]);
+    check(!$rot && str_contains($s, 'Herunterfahren hat nicht geklappt. Permission denied'), 'Herunterfahren ist kein Fehler der Verbindung');
     $gut = ['a1b2c3d4' => ['ok' => true, 'meldung' => '', 'seit' => 0, 'zeit' => $jetzt - 60]];
     [$rot, $s] = $lage($gut, ['ki:a1b2c3d4' => ['ok' => false, 'meldung' => 'nicht <b>', 'zeit' => $jetzt - 600]]);
     check(!$rot && str_contains($s, 'klappt es wieder') && str_contains($s, 'nicht &lt;b&gt;'), 'alte gescheiterte Prüfung bleibt trotz laufender Aufträge rot');

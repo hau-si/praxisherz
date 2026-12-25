@@ -158,6 +158,15 @@ class Steuerung:
                 self.hand_aus[host] = now
         self._nachtragen(host, now)
 
+    def erledigt(self, host: str, an: bool, now: float) -> None:
+        """Eine Fehlermeldung bleibt nur, solange sie noch etwas sagt: nicht mehr, wenn der Rechner inzwischen an bzw. aus ist, und nicht am nächsten Tag."""
+        x = self.letzte.get(host)
+        if not x or x['ok']:
+            return
+        tag = [datetime.fromtimestamp(t, ki_zeiten.ZONE).date() for t in (x['zeit'], now)]
+        if tag[0] != tag[1] or an is (x['was'] == 'ein'):
+            del self.letzte[host]
+
     def lage(self, host: str, an: bool, now: float, log=print) -> str:
         """an | aus | startet | faehrt: der wirkliche Zustand. Ein laufender Vorgang endet, sobald er sichtbar geklappt hat oder die Frist um ist."""
         art, seit = self.vorgang.get(host, ('', 0.0))
@@ -231,6 +240,8 @@ class Steuerung:
             aus = self.hand_aus.get(host)
             if aus is not None and ((an and now - aus > 180) or datetime.fromtimestamp(aus, ki_zeiten.ZONE).date().isoformat() != heute):
                 del self.hand_aus[host]
+            if host not in self.vorgang:
+                self.erledigt(host, an, now)
             f = fenster_heute(g, z, now)
             auto = (einst.get(host) or {}).get('aus') is True
             if (auto and an and f and now >= f[1] + NACHLAUF and not sum(wach.get(i, 0) for i in ids) and not (ids & laufend) and self.aus_am.get(host) != heute):

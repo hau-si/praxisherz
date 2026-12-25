@@ -1,5 +1,21 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.495
+
+- **Seitenleiste mit mehr Platz für die Module:** Die Zeilen teilen sich die Höhe des Bildschirms und werden rund ein Drittel höher. Kopf, Notfall und Fuß brauchen weniger Platz.
+- Oben links führt das Herz zur Startseite, daneben steht die angemeldete Person. Der runde Knopf mit den zwei Pfeilen neben dem Namen ist „Benutzer wechseln“.
+- Unten stehen „Einrichtung“, „Hilfe“ und „Schmal“. „Tastatur“ steht auf der Seite Hilfe; F1 geht überall.
+- Notfall und „Leise“ bedienen Sie wie bisher.
+
+**Behoben: „Fehler“ an der Kachel KI-Anbieter**
+
+- Eine einmal gescheiterte „Verbindung prüfen“ blieb stehen, auch wenn die KI längst wieder ging. Der KI-Dienst fragt jetzt selbst nach: nach 10, 20 und 40 Minuten, danach stündlich, mit einer winzigen Anfrage ohne Praxisdaten und nur, solange etwas offen ist.
+- Ist der KI-Rechner planmäßig aus (nach Praxisende, Wochenende, Feiertag), ist das kein Fehler mehr.
+- Ein gescheitertes Herunterfahren steht als Hinweis beim KI-Rechner und färbt die Kachel nicht mehr rot. Es verschwindet, sobald es überholt ist, spätestens am nächsten Tag.
+- Der betroffene Anbieter klappt auf und trägt die Marke „Fehler“. Nach dem Speichern geänderter Angaben ist das alte Ergebnis weg.
+
+Module und Agent unverändert. Nur mit Tests geprüft (Browser: Chromium, KI-Server nachgestellt), nicht auf der VM.
+
 ## 0.22.0-beta.494
 
 - **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh` (neue und geänderte Dienste).

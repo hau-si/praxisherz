@@ -715,7 +715,7 @@ function test_benutzer_wechseln_und_personen_dieses_pcs(): void {
     check(isset($b->weitere['ph_personen']) && str_contains(implode('|', array_map(fn($h) => $h[1], $b->last->headers)), 'ph_personen=') , 'Anmeldung merkt die Person an diesem PC');
     check(str_contains(implode('|', array_map(fn($h) => $h[1], $b->last->headers)), 'Path=/anmelden; Secure; HttpOnly; SameSite=Strict'), 'Cookie nur für die Anmeldeseite, nicht für Skripte');
     $html = $b->get('/konto')->body;
-    check(str_contains($html, '<a class="button secondary mit-icon wechsel" href="/wechseln"') && str_contains($html, 'Benutzer wechseln</a>'), 'Knopf unten in der Seitenleiste');
+    check(str_contains($html, '<a class="wechsel" href="/wechseln"') && str_contains($html, 'aria-label="Benutzer wechseln"'), 'Knopf neben dem Namen in der Seitenleiste');
     check(preg_match('/<body[^>]* data-sitzung="1800"/', $html) === 1, 'Seite kennt die Zeit bis zur Abmeldung');
     $alt = $b->cookie;
     $r = $b->get('/wechseln?weiter=/konto');

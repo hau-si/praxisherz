@@ -43,6 +43,17 @@ const lies = (n) => fs.readFileSync(path.join(ordner, n + '.html'), 'utf8');
     await passt('Einrichtung'); await bild('leiste-einrichtung');
     await page.keyboard.press('Enter');
     assert(await eintrag('Telefon').isVisible() && !(await eintrag('Drucker').isVisible()));
+    // „Einrichtung“ im Fuß: markiert, solange sie zu sehen ist; ein zweiter Klick führt zurück
+    const unten = page.locator('.side-foot a.menu-wechsel');
+    await unten.click(); assert.strictEqual(await unten.getAttribute('aria-current'), 'true');
+    await unten.click(); assert(await eintrag('Telefon').isVisible() && await unten.getAttribute('aria-current') === null);
+    // Entwurf A (25.12.2026): Herz = Startseite neben dem Namen; die Zeilen teilen sich die Höhe, je höher der Bildschirm, desto höher
+    assert.strictEqual(await page.locator('.side-kopf .brand').getAttribute('href'), '/');
+    assert(await page.getByRole('link', { name: 'Benutzer wechseln' }).isVisible());
+    const zeile = async () => (await eintrag('Telefon').boundingBox()).height;
+    assert(await zeile() >= 34, 'Zeilen bei 940 Punkten: ' + await zeile());
+    for (const h of [800, 1080, 1300]) { await page.setViewportSize({ width: 1280, height: h }); await passt('Alltag bei ' + h); assert(await zeile() >= 27 && await zeile() <= 44); }
+    await page.setViewportSize({ width: 1280, height: 940 });
 
     // Schmal: nur Symbole, Name als Hinweis, Seite wird breiter; gilt auf der nächsten Seite weiter
     const breite = () => page.evaluate(() => [document.querySelector('aside.side').offsetWidth, document.querySelector('main').offsetLeft]);

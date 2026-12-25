@@ -312,7 +312,7 @@ function test_seitenleiste_und_konto_einklappbar(): void {
     check(str_contains($p, '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>') && !str_contains($p, 'data-menu="betrieb"'), 'Seitenleiste: Praxis einklappbar');
     // Entwurf A (23.12.2026): zwei Ansichten derselben Leiste; auf der Startseite der Alltag, auf Seiten der Einrichtung deren Liste. Beide stehen im HTML.
     $alltag = 'data-menu-ansicht="alltag"'; $einr = 'data-menu-ansicht="einrichtung"';
-    check(str_contains($p, $alltag . '>') && str_contains($p, $einr . ' hidden>') && preg_match('#<a class="menu-wechsel" href="/verwaltung/einrichtung" data-menu-zeigen="einrichtung"><span>.*?Einrichtung</span>#s', $p) === 1
+    check(str_contains($p, $alltag . '>') && str_contains($p, $einr . ' hidden>') && preg_match('#<a class="menu-wechsel" href="/verwaltung/einrichtung" data-menu-zeigen="einrichtung"><svg.*?<small>Einrichtung</small>#s', $p) === 1
         && str_contains($p, '<a class="menu-zurueck" href="/" data-menu-zeigen="alltag">') && str_contains($p, 'href="/verwaltung/server?bereich=neustart"') && !str_contains($p, 'Dienste neu starten</span>'), 'Seitenleiste: Alltag sichtbar, Einrichtung dahinter');
     foreach (['/verwaltung/verbindungen', '/verwaltung/drucker', '/verwaltung/gruppen', '/verwaltung/einrichtung', '/hilfe/arbeitsplatz'] as $seite) {
         $e = $b->get($seite)->body;
@@ -344,7 +344,7 @@ function test_seitenleiste_und_konto_einklappbar(): void {
     // Suche: Einstellungen des eigenen Kontos mit Sprungziel (z. B. „Ton“), Sichtschutz unter Sicherheit → Karten
     check(in_array('/konto#hinweise', array_column($index['einstellungen'], 1), true) && str_contains((string)json_encode($index['einstellungen'], JSON_UNESCAPED_UNICODE), 'Sichtschutz')
         && str_contains($k, '<details class="fold" id="k-passwort"') && str_contains($k, '<div id="hinweise">'), 'Suchindex: Konto-Einstellungen und Sprungziele');
-    check(!str_contains($p, 'menu-konto') && str_contains($p, 'class="side-person" href="/konto" data-login="') && str_contains($p, '<small>Mein Konto') && !str_contains($p, 'Abmelden (') && !str_contains($p, 'action="/abmelden"'), 'Seitenleiste: Mein Konto nur im Kopf (mit Anmeldename), kein Abmelden unten');
+    check(!str_contains($p, 'menu-konto') && str_contains($p, 'class="side-person" href="/konto" data-login="') && str_contains($p, '<small>Praxis') && !str_contains($p, 'Abmelden (') && !str_contains($p, 'action="/abmelden"'), 'Seitenleiste: Mein Konto nur im Kopf (mit Anmeldename), kein Abmelden unten');
     check(str_contains($k, 'profil-abmelden"') && str_contains($k, 'action="/abmelden"'), 'Mein Konto: Abmelden-Knopf');
     foreach (['Passwort ändern', 'Authenticator-App', 'Gemerkte Geräte'] as $titel) {
         check(preg_match('#<details class="fold"(?: id="k-[a-z]+")?><summary><h2>[^<]*(?:<svg.*?</svg>)?' . preg_quote($titel, '#') . '#s', $k) === 1, 'Konto: „' . $titel . '“ nicht einklappbar');

@@ -156,6 +156,14 @@ class Rechner(unittest.TestCase):
         self.s.befehl(cfg, 4000)
         self.assertEqual((self.s.letzte[h]['ok'], self.s.letzte[h]['meldung']), (True, 'Der Rechner ist schon aus.'))
 
+    def test_fehlermeldung_erledigt_sich(self):
+        h = '192.0.2.30'
+        for was, tun_an, spaeter, bleibt in (('aus', True, 60, True), ('aus', False, 60, False), ('ein', True, 60, False), ('ein', False, 60, True), ('aus', True, 90000, False)):
+            with self.subTest(was=was, an=tun_an, spaeter=spaeter):
+                self.s.letzte[h] = {'zeit': 100000, 'was': was, 'ok': False, 'meldung': 'x'}
+                self.s.erledigt(h, tun_an, 100000 + spaeter)
+                self.assertEqual(h in self.s.letzte, bleibt)
+
     def test_einschalten_ohne_mac(self):
         cfg = {**self.cfg, 'anbieter': [{**TEXT, 'wol': ''}, TON]}
         kr.befehl_schreiben(self.befehle, '192.0.2.30', 'ein', now=1000)

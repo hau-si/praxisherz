@@ -396,6 +396,7 @@ class Ersatz(unittest.TestCase):
         stand = lambda: json.loads((self.t / 'state/stand.json').read_text()).get(A['id'])      # noqa: E731
         self.aus = set()
         ki.NAECHSTE.clear()
+        ki.VERSUCHE.clear()
         jetzt = time.time()
         ki.stand_merken(A['id'], False, 'Modell fehlt', now=jetzt, art='text')
         self.antwort['A'] = 400
@@ -418,6 +419,35 @@ class Ersatz(unittest.TestCase):
         cfg['anbieter'][0]['modell'] = 'anderes'                       # Einstellung geändert: gleich nachsehen
         ki.nachsehen(self.v, cfg, jetzt + 5070)
         self.assertTrue(stand()['ok'])
+
+    def test_gescheiterte_pruefung_wird_nachgeprueft(self):
+        """Meldung des Nutzers 25.12.2026: „Verbindung prüfen“ scheiterte einmal, danach blieb „Fehler“ stehen, obwohl die KI wieder ging und kein Auftrag kam."""
+        self.konfig()
+        cfg = json.loads((self.t / 'ki.json').read_text())
+        stand = lambda: json.loads((self.t / 'state/stand.json').read_text()).get(A['id'])      # noqa: E731
+        self.aus = set()
+        ki.NAECHSTE.clear()
+        ki.VERSUCHE.clear()
+        jetzt = time.time()
+        ki.stand_merken(A['id'], True, now=jetzt - 500)
+        pruefungen = self.t / 'status.json'
+        with mock.patch.object(ki, 'PRUEFUNGEN', pruefungen):
+            n = len(self.gefragt)
+            ki.nachsehen(self.v, cfg, jetzt)                           # keine Datei: nichts zu tun
+            pruefungen.write_text(json.dumps({'tests': {'ki:' + A['id']: {'ok': False, 'zeit': jetzt - 900}}}))
+            ki.nachsehen(self.v, cfg, jetzt)                           # danach ging schon ein Auftrag
+            self.assertEqual(len(self.gefragt), n)
+            pruefungen.write_text(json.dumps({'tests': {'ki:' + A['id']: {'ok': False, 'zeit': jetzt - 60}}}))
+            self.antwort['A'] = 400
+            ki.nachsehen(self.v, cfg, jetzt)
+            self.assertGreater(len(self.gefragt), n)
+            n = len(self.gefragt)
+            ki.nachsehen(self.v, cfg, jetzt + 100)                     # nicht dauernd fragen
+            self.assertEqual(len(self.gefragt), n)
+            self.assertTrue(stand()['ok'], 'die Aufträge der Module scheitern deshalb nicht')
+            self.antwort['A'] = 200
+            ki.nachsehen(self.v, cfg, jetzt + ki.NACHPRUEFEN + 1)
+            self.assertGreaterEqual(stand()['zeit'], int(jetzt) - 60)
 
     def test_planmaessig_aus_ist_kein_fehler(self):
         self.konfig(a={'zeiten': 'praxis', 'vorlauf': 0}, zeiten=Z)

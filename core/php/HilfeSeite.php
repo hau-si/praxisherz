@@ -20,7 +20,8 @@ final class HilfeSeite {
     // ---- Übersicht -----------------------------------------------------------------------------------------------------
     public function uebersicht(string $suche): string {
         $o = '<section class="card hilfe-suche"><form method="get" action="' . self::PFAD . '" role="search"><label class="hilfe-feld">Was suchen Sie?'
-            . '<input type="search" name="suche" value="' . V::h($suche) . '" maxlength="80" placeholder="Thema oder Stichwort suchen"></label><button class="primary">Suchen</button></form></section>';
+            . '<input type="search" name="suche" value="' . V::h($suche) . '" maxlength="80" placeholder="Thema oder Stichwort suchen"></label><button class="primary">Suchen</button>'
+            . '<button type="button" class="secondary mit-icon" data-tasten-hilfe hidden title="Bedienung über die Tastatur zeigen (F1)">' . V::icon('tasten') . 'Tastatur</button></form></section>';
         if (trim($suche) !== '') {
             $treffer = Hilfe::suchen($suche);
             if (!$treffer) return $o . '<section class="card"><p class="muted leerstand">Dazu gibt es noch keine Hilfeseite. Versuchen Sie ein anderes Wort oder <a href="' . self::PFAD . '">sehen Sie alle Themen an</a>.</p></section>';
@@ -71,6 +72,7 @@ final class HilfeSeite {
     public function werkzeuge(array $s): string {
         $programm = $s['programm'] !== '' && $this->darf($s['programm']) ? '<a class="button secondary mit-icon" href="' . V::h($s['programm']) . '">' . V::icon('oeffnen') . 'Seite im Programm öffnen</a>' : '';
         return '<a class="button secondary mit-icon" href="' . self::PFAD . '">' . V::icon('zurueck') . 'Alle Hilfeseiten</a>' . $programm
+            . '<button type="button" class="secondary mit-icon" data-tasten-hilfe hidden title="Bedienung über die Tastatur zeigen (F1)">' . V::icon('tasten') . 'Tastatur</button>'
             . '<button type="button" class="secondary mit-icon" data-print>' . V::icon('drucken') . 'Drucken</button>';
     }
 

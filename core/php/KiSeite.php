@@ -85,7 +85,15 @@ final class KiSeite {
             $fehler = $stand[$id] ?? null;
             $e = (string)($a['ersatz'] ?? '');
             $laeuft = $e !== '' && ($ersatz[$id]['id'] ?? '') === $e && !isset($stand[$e]) ? $ersatz[$id] : null;      // nur bei Ausfall, und nur wenn er selbst antwortet
-            $o .= '<details class="fold"' . ($fehler ? ' open' : '') . '><summary><h3>' . V::h((string)($a['name'] ?? '')) . ' '
+            // Planmäßig aus: Was vorher scheiterte, ist gerade kein Fehler; der KI-Dienst prüft beim nächsten Start von selbst (ki.py nachsehen).
+            $t = $tests['ki:' . $id] ?? null;
+            $pruefung = is_array($t) && !($t['ok'] ?? false) && empty($t['wieder']);
+            $aus = ($fehler || $pruefung) && self::planmaessigAus($a, $rechner);
+            $meldung = $aus ? '<p class="muted">Der KI-Rechner ist gerade planmäßig aus. Die Verbindung wird beim nächsten Start von selbst geprüft.</p>' : '';
+            if ($aus) { $fehler = null; $pruefung = false; }
+            // Eine rote Meldung nie zugeklappt verstecken: Die Kachel zeigte „Fehler“, und auf der Seite war keiner zu sehen (Meldung des Nutzers 25.12.2026).
+            $o .= '<details class="fold"' . ($fehler || $pruefung ? ' open' : '') . '><summary><h3>' . V::h((string)($a['name'] ?? '')) . ' '
+                . ($fehler && !$laeuft || $pruefung ? '<span class="tag err">Fehler</span> ' : '')
                 . ($extern ? '<span class="tag opt">extern</span>' : '<span class="tag ok">im Praxisnetz</span>')
                 . (($a['zeiten'] ?? '') === 'praxis' ? ' <span class="tag">nur Praxiszeiten, ab ' . (int)($a['vorlauf'] ?? 30) . ' Min. vorher</span>' : '')
                 . (isset($schlange[$id]) ? ' <span class="tag warn">' . self::anzahl($schlange[$id]['n']) . '</span>' : '')
@@ -96,7 +104,7 @@ final class KiSeite {
                 . '<div class="verb-block">' . self::formular($a, $hidden, $anbieter)
                 . (is_array($a['bestaetigt'] ?? null) ? '<p class="muted">Datenschutz-Hinweise bestätigt von ' . V::h((string)($a['bestaetigt']['name'] ?? '')) . ' am '
                     . V::h(V::date((int)($a['bestaetigt']['zeit'] ?? 0))) . ' für ' . V::h((string)($a['bestaetigt']['ziel'] ?? '')) . '.</p>' : '')
-                . $testLine($tests, 'ki:' . $id)
+                . ($meldung ?: $testLine($tests, 'ki:' . $id))
                 . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('pruefen', ['art' => 'ki', 'id' => $id])
                 . '<button title="Schickt eine kurze Testfrage ohne Praxisdaten">Verbindung prüfen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-entfernen', ['id' => $id])
@@ -140,9 +148,21 @@ final class KiSeite {
     }
 
     /**
+     * Ein gescheitertes Ein- oder Ausschalten steht nur hier (nie als p.error): Die Verbindung selbst geht, die Kachel zeigt deshalb keinen Fehler.
      * Eine Karte je KI-Rechner (eigene Server mit derselben Adresse; Wahl des Nutzers 19.12.2026: Entwurf B): Zustand, wartende Aufträge,
      * heutige Zeiten, Einschalten/Herunterfahren, automatisch aus nach Praxisende und die Einrichtung des Herunterfahrens auf dem Rechner.
      */
+    /** Eigener Server „nur zu den Praxiszeiten“, der jetzt aus ist und aus sein darf (nach Praxisende, Wochenende, Feiertag). */
+    private static function planmaessigAus(array $a, array $stand): bool {
+        if (($a['zeiten'] ?? '') !== 'praxis') return false;
+        foreach ((array)($stand['rechner'] ?? []) as $r) {
+            if (!is_array($r) || !in_array((string)($a['name'] ?? ''), (array)($r['anbieter'] ?? []), true)) continue;
+            $jetzt = time();
+            return ($r['an'] ?? false) !== true && !(isset($r['heute_an'], $r['heute_aus']) && $jetzt >= (int)$r['heute_an'] && $jetzt < (int)$r['heute_aus']);
+        }
+        return false;
+    }
+
     /** Ein Rechner startet oder fährt gerade herunter: Die Seite lädt sich neu, bis der Zustand feststeht. */
     public static function rechnerUnterwegs(array $stand): bool {
         foreach ((array)($stand['rechner'] ?? []) as $r) {
@@ -173,8 +193,8 @@ final class KiSeite {
                 . '<p class="muted">' . ($n ? self::anzahl($n) : 'Nichts wartet') . ' · für ' . V::h(implode(', ', array_map('strval', (array)($r['anbieter'] ?? [])))) . '</p></div></div>'
                 . '<div class="ki-rechner-zeiten"><div><small>Heute an</small><b>' . V::h(self::uhr(isset($r['heute_an']) ? (int)$r['heute_an'] : null)) . '</b></div>'
                 . '<div><small>Aus ab</small><b>' . ($auto ? V::h(self::uhr(isset($r['heute_aus']) ? (int)$r['heute_aus'] : null)) . ', wenn leer' : 'von Hand') . '</b></div></div>'
-                . ($letzte ? '<p class="' . (($letzte['ok'] ?? false) ? 'notice' : 'error') . '">' . V::h(V::date((int)($letzte['zeit'] ?? 0))) . ': '
-                    . V::h((string)($letzte['meldung'] ?? '')) . '</p>' : '')
+                . ($letzte ? '<p class="' . (($letzte['ok'] ?? false) ? 'notice' : 'notice warn') . '">' . V::h(V::date((int)($letzte['zeit'] ?? 0))) . ': '
+                    . (($letzte['ok'] ?? false) ? '' : (($letzte['was'] ?? '') === 'ein' ? 'Einschalten' : 'Herunterfahren') . ' hat nicht geklappt. ') . V::h((string)($letzte['meldung'] ?? '')) . '</p>' : '')
                 . '<div class="actions">' . (($r['mac'] ?? '') === '' ? self::macFehlt($ki, (array)($r['anbieter'] ?? []))
                     : '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-rechner-befehl', ['host' => $host, 'tun' => 'ein']) . '<button class="secondary">Einschalten</button></form>') . ' '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-rechner-befehl', ['host' => $host, 'tun' => 'aus'])
