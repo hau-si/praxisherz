@@ -278,7 +278,7 @@ final class AusfallAnsicht extends Ansicht {
         $anlass = self::anlass($t);
         $vorbei = $t['beginn'] <= Zeit::jetzt();
         $o = '<li class="kal-tl-z' . ($offen ? '' : ' fertig') . ($vorbei ? ' vorbei' : '') . ($ich ? ' ich' : ($offen && $z['ruft'] !== '' ? ' fremd' : '')) . '"' . ($z['id'] ? ' id="z' . $z['id'] . '" data-zeile="' . $z['id'] . '" data-fassung="' . $z['fassung'] . '"' : '') . '><div class="kal-tl-kopf"><span class="kal-uhr">' . self::wann($t) . '</span><div class="kal-wer">' . self::name($t['name']) . ' <span data-kal-p>' . self::geb($t['patient']['geburtsdatum']) . '</span><small>' . self::h($t['art_name']) . ($anlass !== '' ? ', ' . self::h($anlass) : '') . (count($z['termine']) > 1 ? ' · auch ' . implode(', ', array_map(static fn(array $x): string => self::wann($x, 'heute'), array_slice($z['termine'], 1))) : '') . '</small>'
-            . '<small class="kal-tl-stand" data-kal-stand>' . self::h(self::satz($z, $k->benutzer())) . '</small>' . self::auchZeile($z['auch']) . '</div><div class="kal-tl-ruf">';
+            . '<small class="kal-tl-stand" data-kal-stand>' . self::h(self::satz($z, $k->benutzer())) . '</small>' . (self::nurAufBand($t) ? self::aufnahme($k, $t, 'kal-hoeren') : '') . self::auchZeile($z['auch']) . '</div><div class="kal-tl-ruf">';
         if ($erste !== '') $o .= '<a class="kal-nr" data-kal-p href="tel:' . self::h((string)preg_replace('/[^0-9+]/', '', $erste)) . '">' . self::h(self::nr($erste)) . '</a>';
         if ($offen) {
             if ($erste === '') $o .= '<span class="kal-tl-ohne">Nummer bitte in T2med nachsehen</span>';
@@ -336,7 +336,7 @@ final class AusfallAnsicht extends Ansicht {
         usort($zeilen, static fn(array $a, array $b): int => $a['t']['beginn'] <=> $b['t']['beginn']);
         if (!$zeilen) return $o . '<p>Es ist niemand anzurufen.</p></body></html>';
         $o .= '<p>Zuerst fragen, wer am Apparat ist. Termine, die nur in T2med stehen, fehlen hier.</p><table class="kal-tl-druck"><thead><tr><th>Termin</th><th>Patient</th><th>Telefon</th><th class="h">erreicht</th><th>neuer Termin am</th></tr></thead><tbody>';
-        foreach ($zeilen as $z) $o .= '<tr><td><strong>' . implode('<br>', array_map(static fn(array $t): string => Zeit::kurz($t['tag']) . ' ' . $t['uhr'], $z['termine'])) . '</strong></td><td><strong>' . self::h($z['t']['name']) . '</strong><br>' . self::geb($z['t']['patient']['geburtsdatum']) . '<br>' . self::h($z['t']['art_name']) . '</td><td>'
+        foreach ($zeilen as $z) $o .= '<tr><td><strong>' . implode('<br>', array_map(static fn(array $t): string => Zeit::kurz($t['tag']) . ' ' . $t['uhr'], $z['termine'])) . '</strong></td><td><strong>' . self::h($z['t']['name']) . '</strong><br>' . (self::nurAufBand($z['t']) ? 'Name auf der Aufnahme' : self::geb($z['t']['patient']['geburtsdatum'])) . '<br>' . self::h($z['t']['art_name']) . '</td><td>'
             . ($z['nummern']['liste'] ? implode('<br>', array_map(static fn(array $n): string => self::h(self::nr($n['nummer'])) . ($n['wem'] !== '' ? ' (' . self::h($n['wem']) . ')' : ''), $z['nummern']['liste'])) : 'keine Nummer') . ($z['nummern']['ungeprueft'] ? '<br>nicht hinterlegt, Geburtsdatum erfragen' : '') . ($z['versuche'] ? '<br>' . self::h(Telefonliste::versuche($z)) : '') . '</td><td><span class="kasten"></span></td><td></td></tr>';
         return $o . '</tbody></table><p>Nach Gebrauch in den Aktenvernichter.</p></body></html>';
     }

@@ -323,6 +323,7 @@ php modules/kalender/tests/woerter.php
 php modules/kalender/tests/menue.php
 php modules/kalender/tests/menue_gleich.php
 php modules/kalender/tests/menue_seiten.php
+php modules/kalender/tests/menue_ausfall.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kalender/module.toml | head -1)" modules/kalender/VERSION || { echo 'modules/kalender/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/kalender/bin/*; do sh -n "$h"; done
 fi
