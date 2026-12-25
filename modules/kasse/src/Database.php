@@ -5,7 +5,7 @@ namespace PraxisherzKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 39;
+    private const STAND = 40;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
@@ -53,6 +53,7 @@ final class Database {
                 'doc_number' => $t, 'storno_at' => 'INTEGER', 'invoice_json' => 'TEXT', 'inbox_id' => 'TEXT', 't2med_invoice' => 'TEXT',
                 'export_status' => $t, 'export_error' => $t, 'export_path' => $t,
                 'auto_print' => $z, 'print_status' => $t, 'print_error' => $t, 'print_info' => $t,
+                'druck_platz' => $t,   // seit Stand 40: PC, an dem die Zahlung begann; dort druckt, was danach von selbst kommt (App::amPlatz)
                 't2med_done_at' => 'INTEGER', 'payment_method' => "TEXT NOT NULL DEFAULT 'card'",
                 'corrected_cents' => 'INTEGER', 'voided_at' => 'INTEGER', 'correction_note' => $t,
                 'akte_weg' => $t, 'ohne_unterschrift_von' => $t, 'ohne_unterschrift_at' => 'INTEGER',

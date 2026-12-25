@@ -17,6 +17,10 @@ final class Cups {
         if ($result['code'] !== 0 || !preg_match('/request id is (\S+)/', $result['output'], $m)) {
             $reason = trim(preg_replace('/\s+/', ' ', substr($result['stderr'] ?: $result['output'], 0, 200)));
             error_log('praxisherz-kasse: CUPS: ' . $reason);
+            // Entfernter Drucker: sagen, wo man einen anderen wählt. Nie still auf einen anderen ausweichen.
+            if (preg_match('/does not exist|existiert nicht|unknown destination/i', $reason)) {
+                throw new Problem('Den Drucker „' . $queue . '“ gibt es in Praxisherz nicht mehr. Bitte einen anderen wählen: für alle unter Einrichtung → Drucker → Zuordnung, für einen PC unter Einrichtung → Arbeitsplätze. (' . $reason . ')', 502);
+            }
             throw new Problem('Drucker „' . $queue . '“: ' . ($reason !== '' ? $reason : 'Exit-Code ' . (int)$result['code']) . '.', 502);
         }
         return $m[1];

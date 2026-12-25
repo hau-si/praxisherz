@@ -95,10 +95,10 @@ final class Suite {
     /**
      * Praxisname, Anschrift und die Zuordnung der Drucker gehören der Basis (Einrichtung → Praxisdaten bzw. Drucker).
      * Bei jeder angemeldeten Anfrage wird die mitgelieferte Fassung als basis.json übernommen, damit auch der Starter
-     * (ohne Anmeldung) sie nutzen kann.
+     * (ohne Anmeldung) sie nutzen kann. Darin stehen immer die Drucker für alle PCs: Der Drucker eines PCs gilt nur für dessen Anfrage.
      */
     public static function syncBasis(): void {
-        try { $k = self::modul(); $b = ['praxis' => $k->praxis(), 'drucker' => $k->druckerRollen(), 'bonbreite' => $k->bonBreite()]; } catch (\Throwable) { return; }
+        try { $k = self::modul(); $d = $k->druckerFuerAlle(); $b = ['praxis' => $k->praxis(), 'drucker' => $d, 'bonbreite' => $k->bonBreite($d['bon'])]; } catch (\Throwable) { return; }
         if (implode('', $b['praxis']) === '' && !array_filter($b['drucker'])) return;
         $file = self::$data . '/basis.json';
         $json = json_encode($b, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . "\n";
@@ -122,15 +122,58 @@ final class Suite {
         return $out;
     }
 
-    /** Papierbreite des Bondruckers in mm (58 oder 80), zentral unter Einrichtung → Drucker. */
-    public static function bonBreite(): int { return (self::basis()['bonbreite'] ?? null) === 80 ? 80 : 58; }
+    /** Nennt die Basis zu dieser Anfrage Drucker? Nicht beim Starter und in den Hintergrunddiensten. */
+    private static function mitDruckern(): bool { return (string)($_SERVER['PRAXISHERZ_DRUCKER'] ?? '') !== ''; }
 
-    /** @return array{buero:string,bon:string} Warteschlangen laut Einrichtung → Drucker (leer = nicht zugeordnet). */
+    /** Papierbreite des Bondruckers in mm (58 oder 80): des PCs dieser Anfrage, sonst des Druckers für alle. */
+    public static function bonBreite(): int {
+        if (self::mitDruckern()) return self::modul()->bonBreite();
+        return (self::basis()['bonbreite'] ?? null) === 80 ? 80 : 58;
+    }
+
+    /** @return array{buero:string,bon:string} Warteschlangen für den PC dieser Anfrage, sonst die für alle (leer = nicht zugeordnet). */
     public static function druckerRollen(): array {
-        $d = self::basis()['drucker'] ?? [];
+        $d = self::mitDruckern() ? self::modul()->druckerRollen() : (self::basis()['drucker'] ?? []);
         $out = [];
         foreach (['buero', 'bon'] as $k) $out[$k] = is_array($d) && is_string($d[$k] ?? null) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/D', $d[$k]) ? $d[$k] : '';
         return $out;
+    }
+
+    /** PC, an dem der Browser dieser Anfrage sitzt ('' = keiner, z. B. Handy, oder im Hintergrund). */
+    public static function platz(): string {
+        try { $pc = (string)(self::modul()->arbeitsplatz()['id'] ?? ''); } catch (\Throwable) { return ''; }
+        return preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '';
+    }
+
+    /**
+     * Drucker für einen Druck, der an einem anderen PC begonnen hat oder im Hintergrund läuft (Quittung nach der Kartenzahlung, Rechnung nach
+     * dem Abschluss). '' bzw. unbekannter PC = Drucker für alle.
+     * @return array{buero:string,bon:string,breite:int}
+     */
+    public static function druckerAn(string $platz): array {
+        $basis = self::basis();
+        $aus = [];
+        foreach (['buero', 'bon'] as $r) $aus[$r] = is_string($basis['drucker'][$r] ?? null) ? $basis['drucker'][$r] : '';
+        $aus['breite'] = ($basis['bonbreite'] ?? null) === 80 ? 80 : 58;
+        try {
+            $k = self::modul();
+            foreach (['buero', 'bon'] as $r) $aus[$r] = $k->druckerFuer($r, $platz) ?: $aus[$r];
+            if (self::mitDruckern() || $k->druckerStand() !== null) $aus['breite'] = $k->bonBreite($aus['bon']);
+        } catch (\RuntimeException) { /* ohne Basis (Tests): was gemerkt ist */ }
+        return $aus;
+    }
+
+    /** Hat die Praxis für diese Aufgabe (buero | bon) irgendwo einen Drucker: für alle oder an einem PC? */
+    public static function druckerDa(string $rolle): bool {
+        if (self::druckerRollen()[$rolle] !== '') return true;
+        try { $pcs = (array)(self::modul()->druckerStand()['pcs'] ?? []); } catch (\Throwable) { return false; }
+        foreach ($pcs as $p) if (is_array($p) && ($p[$rolle] ?? '') !== '') return true;
+        return false;
+    }
+
+    /** Zusatz für Knöpfe und Vermerke, z. B. ' auf „Bon-2“'; '' solange es nur einen Drucker gibt. */
+    public static function amDrucker(string $rolle): string {
+        try { return self::modul()->amDrucker($rolle); } catch (\Throwable) { return ''; }
     }
 
     /** Konfiguration wie früher aus der TOML-Datei, jetzt aus Vorgaben, Grundwerten und den Verbindungen der Basis. */

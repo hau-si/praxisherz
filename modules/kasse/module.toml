@@ -6,7 +6,7 @@
 id = "kasse"
 name = "Kasse"
 version = "2.3.4-beta.165"
-core_api = "19"
+core_api = "20"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
 [system]
@@ -131,6 +131,11 @@ required = false
 [[connections]]
 id = "patienten"
 purpose = "Rechnungswunsch, Kontakt und Einwilligung aus dem Verzeichnis lesen; Wünsche und mündliche Zustimmung melden"
+required = false
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Drucker des PCs kennen, an dem eine Zahlung begann (Quittung nach der Kartenzahlung, Rechnung nach dem Abschluss)"
 required = false
 
 [[connections]]

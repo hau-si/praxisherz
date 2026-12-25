@@ -423,6 +423,7 @@
     const schon = !!rechnung.printed_at;
     const knopf = grossKnopf('drucken', schon ? 'Noch einmal drucken' : 'Rechnung drucken', 'secondary invoice-print');
     knopf.dataset.tastenDruck = '';
+    if (Z.stand.print?.office_am) knopf.title = 'Rechnung' + Z.stand.print.office_am + (schon ? ' noch einmal drucken' : ' drucken');
     knopf.onclick = async () => {
       if (schon && !await rueckfrage(knopf, {titel: 'Noch einmal drucken?', ja: 'Ja, noch einmal drucken',
         zeilen: [['Rechnung', rechnung.number || ''], ['Stand', 'Schon gedruckt um ' + uhr(rechnung.printed_at) + ' Uhr']]})) return;
@@ -1205,7 +1206,7 @@
     else if (d?.status === 'failed') zeile('err', 'Rechnung nicht gedruckt', d.error);
     else if (d) zeile('warte', 'Rechnung wird gedruckt …', d.label);
     const b = z.beleg_auto, belegName = z.method === 'card' ? 'Kartenbeleg' : 'Quittung';
-    if (b === 'submitted') zeile('ok', belegName + ' gedruckt', 'Bondrucker');
+    if (b === 'submitted') zeile('ok', belegName + ' gedruckt', st.print?.receipt_label?.startsWith('Bondrucker') ? st.print.receipt_label : 'Bondrucker');
     else if (b === 'simulated') zeile('ok', belegName + ' im Testmodus nachgestellt (nichts gedruckt)');
     else if (b === 'unknown') zeile('err', belegName + ': Druck nicht bestätigt', 'Drucker prüfen, bevor erneut gedruckt wird.');
     else if (b) zeile('warte', belegName + ' wird gedruckt …');
@@ -1371,6 +1372,7 @@
     if (z.quittung_message) Z.quittung[z.id] = z.quittung_message;
     if (quittung && Z.quittung[z.id] && Z.bonFuer !== z.id && !z.beleg_auto) bonStand('Quittung: ' + Z.quittung[z.id]);
     if (!druck.hidden && erfolgreich && ['submitted', 'simulated'].includes(z.beleg_auto) && Z.bonFuer !== z.id) druck.textContent = 'Beleg noch einmal drucken';
+    druck.title = Z.stand.print?.receipt_am ? druck.textContent + Z.stand.print.receipt_am : '';
     if (erfolgreich) mailKnopfZeigen();
     ablageZeigen(z);
     rechnungsdruckZeigen(z);
@@ -1455,6 +1457,7 @@
     feld('invoice-print').hidden = !d || d.status === 'pending';
     if (!d) return;
     feld('invoice-print').textContent = d.status === 'failed' ? 'Rechnung erneut drucken' : 'Rechnung nochmals drucken';
+    feld('invoice-print').title = d.label || '';
     feld('invoice-print-status').textContent = {
       done: 'Rechnung gedruckt: ' + d.info,
       simulated: 'Testmodus – Rechnung aufbereitet, nicht gedruckt (' + d.info + ').',

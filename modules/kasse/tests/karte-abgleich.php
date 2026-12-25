@@ -27,7 +27,7 @@ $werte = testwerte($ordner, ['sumup' => sumupLive('terminal-empfang'), 'practice
 $netz = new NetzNachbau();
 $app = new App(new Config($werte), $netz);
 $app->db->migrate();
-pruefe((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 39, 'Datenbank nicht auf Version 39');
+pruefe((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 40, 'Datenbank nicht auf Version 40');
 $_SERVER['REMOTE_ADDR'] = '192.0.2.10';
 [$anna] = besuchOeffnen($app, 'platz-anna');
 [$bert] = besuchOeffnen($app, 'platz-bert');

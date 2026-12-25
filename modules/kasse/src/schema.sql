@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS payments (
     fhir_resource_id TEXT, fhir_written_at INTEGER, error_message TEXT NOT NULL DEFAULT '',
     invoice_json TEXT, inbox_id TEXT, t2med_invoice TEXT,
     export_status TEXT NOT NULL DEFAULT '', export_error TEXT NOT NULL DEFAULT '', export_path TEXT NOT NULL DEFAULT '',
-    auto_print INTEGER NOT NULL DEFAULT 0, print_status TEXT NOT NULL DEFAULT '', print_error TEXT NOT NULL DEFAULT '', print_info TEXT NOT NULL DEFAULT '',
+    auto_print INTEGER NOT NULL DEFAULT 0, print_status TEXT NOT NULL DEFAULT '', print_error TEXT NOT NULL DEFAULT '', print_info TEXT NOT NULL DEFAULT '', druck_platz TEXT NOT NULL DEFAULT '',
     t2med_done_at INTEGER, payment_method TEXT NOT NULL DEFAULT 'card',
     corrected_cents INTEGER, voided_at INTEGER, correction_note TEXT NOT NULL DEFAULT '',
     akte_weg TEXT NOT NULL DEFAULT '', ohne_unterschrift_von TEXT NOT NULL DEFAULT '', ohne_unterschrift_at INTEGER,

@@ -300,8 +300,7 @@ final class App {
             if ($stand === null || (int)$stand['laedt'] === 0 || microtime(true) >= $frist) break;
             usleep(100000);
         }
-        try { $pc = (string)(Suite::modul()->arbeitsplatz()['id'] ?? ''); } catch (\Throwable) { $pc = ''; }
-        if (!preg_match('/^[0-9a-f]{16}$/D', $pc)) $pc = '';
+        $pc = Suite::platz();
         $ergebnis = $this->db->transaction(function () use ($hash, $cookie, $pc): array {
             $jetzt = time();
             $eintrag = $this->db->one('SELECT t.hash, t.visit_id, v.laedt, v.ladefehler FROM launch_tickets t JOIN visits v ON v.id = t.visit_id WHERE t.hash=? AND t.expires_at>=?', [$hash, $jetzt]);
@@ -1089,6 +1088,8 @@ final class App {
     /** Fügt eine Zahlung mit den angegebenen Spalten ein (in der Transaktion noch einmal geprüft: höchstens eine laufende oder erfolgreiche je Besuch). */
     private function zahlungSpeichern(array $werte): void {
         if ($this->aktiveZahlung($werte['visit_id']) !== null) throw new Problem('Für diesen Vorgang gibt es schon eine andere Zahlung. Bitte die Seite neu laden.', 409);
+        // Was später von selbst druckt (Quittung nach der Karte, Rechnung nach dem Abschluss), druckt am PC, an dem die Zahlung begann.
+        $werte['druck_platz'] = Suite::platz();
         $spalten = array_keys($werte);
         $platzhalter = implode(',', array_fill(0, count($spalten), '?'));
         $this->db->query('INSERT INTO payments(' . implode(',', $spalten) . ') VALUES(' . $platzhalter . ')', array_values($werte));
@@ -2476,7 +2477,7 @@ final class App {
         try {
             $zeile = $this->db->one('SELECT visit_id, payment_method, payment_status FROM payments WHERE id=?', [$kennung]);
             if ($zeile === null || ($zeile['payment_method'] ?? 'card') !== 'card' || $zeile['payment_status'] !== 'successful') return;
-            $this->receiptPrint(['id' => $zeile['visit_id']], ['payment_id' => $kennung, 'request_id' => 'quittung-' . $kennung]);
+            $this->amPlatz($kennung, fn() => $this->receiptPrint(['id' => $zeile['visit_id']], ['payment_id' => $kennung, 'request_id' => 'quittung-' . $kennung]));
         } catch (\Throwable $fehler) {
             error_log('praxisherz-kasse: Quittung nach Kartenzahlung: ' . ($fehler instanceof Problem ? $fehler->getMessage() : get_class($fehler)));
         }
@@ -2803,7 +2804,7 @@ final class App {
         });
         // Ablage spätestens jetzt; Fehler dabei halten den Abschluss nicht auf.
         $this->exportPayment($this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]));
-        $this->autoPrint($kennung);
+        $this->amPlatz($kennung, fn() => $this->autoPrint($kennung));
         if (!empty($payment['inbox_id'])) $this->releaseInboxPdf($payment['inbox_id']);
         return $this->publicPayment($this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]));
     }
@@ -2844,6 +2845,18 @@ final class App {
         return ['rechnung' => (string)$c->get('ablauf', 'rechnung', 'immer'), 'eigene' => (string)$c->get('ablauf', 'eigene', 'nie'),
             'zahlart' => (string)$c->get('ablauf', 'zahlart', 'card'), 'weiter' => (string)$c->get('ablauf', 'weiter', '15')];
     }
+    /**
+     * Druck, der von selbst kommt, an den Druckern des PCs, an dem diese Zahlung begonnen hat – egal, welcher PC oder Dienst ihn anstößt.
+     * Ein Klick auf „drucken“ läuft nicht hierüber: Er druckt an dem PC, an dem geklickt wird.
+     */
+    private function amPlatz(string $paymentId, \Closure $drucken): mixed {
+        $d = Suite::druckerAn((string)($this->db->one('SELECT druck_platz FROM payments WHERE id=?', [$paymentId])['druck_platz'] ?? ''));
+        [$bon, $a4] = [$this->printer, $this->office];
+        if ($d['bon'] !== '') $this->printer = $bon->an($d['bon'], $d['breite']);
+        if ($d['buero'] !== '') $this->office = $a4->an($d['buero']);
+        try { return $drucken(); } finally { [$this->printer, $this->office] = [$bon, $a4]; }
+    }
+
     /** Verfügbare Drucker und was davon nach der Zahlung gedruckt wird. */
     public function printSettings(): array {
         $office = $this->office->enabled(); $receipt = (bool)$this->config->get('printing', 'enabled', false);
@@ -2852,7 +2865,9 @@ final class App {
         $model = $this->config->get('printing', 'model', 'tm-m10');
         return ['office' => $office, 'receipt' => $receipt, 'auto_print' => $ablauf['eigene'] !== 'nie' && ($target === 'office' ? $office : $receipt),
             'app_target' => $target, 'office_label' => $office ? 'Praxisdrucker „' . $this->office->label() . '“' : '',
-            'receipt_label' => $receipt ? (Config::PRINTER_MODELS[$model]['label'] ?? 'Bondrucker') : '',
+            'receipt_label' => $receipt ? (Suite::amDrucker('bon') !== '' ? 'Bondrucker „' . $this->printer->label() . '“' : (Config::PRINTER_MODELS[$model]['label'] ?? 'Bondrucker')) : '',
+            // Zusatz für die Titel der Knöpfe an diesem PC (nur bei mehreren Druckern)
+            'office_am' => $office ? Suite::amDrucker('buero') : '', 'receipt_am' => $receipt ? Suite::amDrucker('bon') : '',
             't2med_possible' => $office, 't2med_auto' => $office && $ablauf['rechnung'] !== 'nie', 't2med_spaeter' => $office && $ablauf['rechnung'] === 'immer',
             'app_possible' => $this->config->practiceReady() && ($target === 'office' ? $office : $receipt)];
     }

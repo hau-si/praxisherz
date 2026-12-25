@@ -62,7 +62,7 @@ final class Module {
         }
         foreach (['printing' => 'Bondrucker', 'office_printing' => 'Praxisdrucker (A4)'] as $section => $label) {
             if (!$config->get($section, 'enabled', false)) continue;
-            $known = Suite::druckerRollen()[$section === 'printing' ? 'bon' : 'buero'] !== '';
+            $known = Suite::druckerDa($section === 'printing' ? 'bon' : 'buero');
             $items[] = ['title' => $label . ($known ? ' gewählt' : ': Drucker nicht in Praxisherz eingerichtet'), 'state' => $known ? 'done' : 'error',
                 'hint' => 'Einrichtung → Drucker → „Wofür welcher Drucker?“', 'link' => $link('s-' . $section)];
         }
