@@ -1,0 +1,297 @@
+{
+    "hinweis": "Gemeinsame Prüfdatei der Module kalender und telefon (Akuttermin am Telefon buchen). Schlüssel nur für Tests erzeugt, Daten erfunden. b64url ohne „=“. klartext = genau die Zeichen, die verschlüsselt wurden; esk = Einmalschlüssel, mit dem genau diese Hülle entsteht.",
+    "info": "praxisherz-menue-v1",
+    "jetzt": 1799740800,
+    "kalender": {
+        "geheim": "D9U4jcgPcb2njz5mhXOxOFQtI4cwaOvCl0eBq9ssFmg",
+        "pk": "nuP5dzo5vZJxg83gq1lPNJCaKrVpsJWuLzdfkkGIfFg"
+    },
+    "huellen": {
+        "halten": {
+            "datei": "auftraege/01010101010101010101010101010101.json",
+            "aad": "praxisherz-menue-v1|auftrag|01010101010101010101010101010101",
+            "klar": {
+                "format": 1,
+                "art": "halten",
+                "anruf": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "zeit": 1799740800,
+                "bis": 1799740812,
+                "nummer": "+491701234567"
+            },
+            "klartext": "{\"format\":1,\"art\":\"halten\",\"anruf\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"zeit\":1799740800,\"bis\":1799740812,\"nummer\":\"+491701234567\"}",
+            "esk": "rcurpzOhd_aurwoE95tIkJ9as31Y7WP6MZFnWs61e_4",
+            "huelle": {
+                "format": 1,
+                "epk": "JDTNIo1AqoxjaPq8ldQGXAMyTWHZ2bDqC912r6w8VG4",
+                "nonce": "54tXtKAMKN1GTaDh",
+                "ct": "r3o2arlAzqIngjsay_U12rGFyTAMyeKzzkp3kq7FshwIfbur-Eivtyip3S1fk_y-xK-kWspQGgwDe9wW2eoGBxLf_TKq1DtZk3lDKCNCqvCk2s31Lzcs1rjpI-H6FjsTKsSkmsfmR85DAadBJpB_DHQ6SXgy4poWCD_2Eo3yrIKphK1Ayh6W01ZK1KFiQdqU168"
+            }
+        },
+        "buchen": {
+            "datei": "auftraege/02020202020202020202020202020202.json",
+            "aad": "praxisherz-menue-v1|auftrag|02020202020202020202020202020202",
+            "klar": {
+                "format": 1,
+                "art": "buchen",
+                "anruf": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "zeit": 1799740860,
+                "bis": 1799740868,
+                "nr": 2,
+                "nummer": "+491701234567",
+                "vorgang": "20270112_090012_1a2b3c4d"
+            },
+            "klartext": "{\"format\":1,\"art\":\"buchen\",\"anruf\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"zeit\":1799740860,\"bis\":1799740868,\"nr\":2,\"nummer\":\"+491701234567\",\"vorgang\":\"20270112_090012_1a2b3c4d\"}",
+            "esk": "d4SVCRW6-A2V3R3UVhxRU0Nn5OCeTfUfHpIZV5rfsgQ",
+            "huelle": {
+                "format": 1,
+                "epk": "97zKR7FoGhOixFqIqcyUY8-msDla7PbeZiVnKQlBwS4",
+                "nonce": "JwUGkFQURHIrVd1k",
+                "ct": "6GlgOH_QLI8xSYdEQrYnklKCZOS5MvM4MucXvJod5dLMZDV04AkMkBr9mINUOvQvS40hBoIbwFmWOdPj6bo6XLgF62o5EzYrQfo-jcp6daIllqN_Id0zqf4I8tpGKk57YAxuqF9Liu05t27viq4hWP_JRwImVqrpn27viohlqVXBI47G4lVdm9DikF9KK5kdIZkGOgk4m9HHhLQgdkD1IxiCf_ivBJg-P-_6PaxbX3Ue06Vv4fylAB4-JulPIA"
+            }
+        },
+        "loslassen": {
+            "datei": "auftraege/03030303030303030303030303030303.json",
+            "aad": "praxisherz-menue-v1|auftrag|03030303030303030303030303030303",
+            "klar": {
+                "format": 1,
+                "art": "loslassen",
+                "anruf": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "zeit": 1799740870,
+                "bis": 1799741170
+            },
+            "klartext": "{\"format\":1,\"art\":\"loslassen\",\"anruf\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"zeit\":1799740870,\"bis\":1799741170}",
+            "esk": "elYJb6mnWEFW5NRJDCzbOUvaGLFZJ8jP3AbJhuCLnQ8",
+            "huelle": {
+                "format": 1,
+                "epk": "1jkqZZfUlvsTIAQDd-Z3qrBnVoa4o6GFmW6mBdF77hU",
+                "nonce": "3ZEOjLBzPOy0Bwbe",
+                "ct": "myoITwo0L5u70tK4qqA0Cdp-5oXiAwCSJdiLO1DtS228vnwvtppfLDLkciBOwgfZYfHun0yxzRVMHVGDCAzVLE9wnsiY6m4VcRzMBLBMcga09ukGJLN3Y69XVzCHAV_q9seekjwI2d9P2vKTNvkCqiNi9au3ygGmY99cHw"
+            }
+        },
+        "patient": {
+            "datei": "patient/20270112_090012_1a2b3c4d.json",
+            "aad": "praxisherz-menue-v1|patient|20270112_090012_1a2b3c4d",
+            "klar": {
+                "format": 1,
+                "vorgang": "20270112_090012_1a2b3c4d",
+                "fassung": 1799741100123,
+                "patient": {
+                    "nummer": "4711",
+                    "vorname": "Max",
+                    "nachname": "Mustermann",
+                    "geburtsdatum": "1970-04-01"
+                },
+                "wer": "Carla Beispiel"
+            },
+            "klartext": "{\"format\":1,\"vorgang\":\"20270112_090012_1a2b3c4d\",\"fassung\":1799741100123,\"patient\":{\"nummer\":\"4711\",\"vorname\":\"Max\",\"nachname\":\"Mustermann\",\"geburtsdatum\":\"1970-04-01\"},\"wer\":\"Carla Beispiel\"}",
+            "esk": "QxrTVsxwi0vRK4_vuJSNqil8cI0Kri5Ks2LAXP1yX9k",
+            "huelle": {
+                "format": 1,
+                "epk": "dWxcIq99kiUlM5rjZqe8aL4Ma_pPkdzwfVoJ5xdO3UM",
+                "nonce": "9lU7kA-Yg9RyNljB",
+                "ct": "VsaoZdg1LTPfyx24gSfkOToU4tH4YigxXGyqZ4IZ9tQg5HldLVQSLVNSC6XEfLEtcF7FTGpg3oMly1V66xRsullkIZ91SwaBiQ2h0_rcgIqix_nLziKOn6uAFMa2YU74uSzh6lji4XvZr7tMZ7rTO4EiAqa769ISW34wVKYpTaQSAb3b086ygFm4n6VqJmOJbFJGYaQn9ENwPMm6pntqabQMTma0ddb31vwVEK_1RXSIrKWFFepAI-G7GloVYRlzek7kEeB3UyAEwQ3zrt_HLg"
+            }
+        },
+        "patient_aufgehoben": {
+            "datei": "patient/20270112_090012_1a2b3c4d.json",
+            "aad": "praxisherz-menue-v1|patient|20270112_090012_1a2b3c4d",
+            "klar": {
+                "format": 1,
+                "vorgang": "20270112_090012_1a2b3c4d",
+                "fassung": 1799741200007,
+                "patient": null,
+                "wer": "Carla Beispiel"
+            },
+            "klartext": "{\"format\":1,\"vorgang\":\"20270112_090012_1a2b3c4d\",\"fassung\":1799741200007,\"patient\":null,\"wer\":\"Carla Beispiel\"}",
+            "esk": "ZiiulQb94gaSnQNC_gUGotEkUqMS9ZIP2wraTDCTq1o",
+            "huelle": {
+                "format": 1,
+                "epk": "NfsD8ztzIcRhqTIshzU5YPZXuX59DSVe8gbcpHqis0w",
+                "nonce": "AVq4U7KLfEiVMKpG",
+                "ct": "3TNmYJNvwf_a9U5EIboSvhggv7JwRUnI5If4nhiqDjomT7y25XrlBTIjHr54EdwViNSXjTCY--Zr40C7n0NWSwiqOZSkyrc5BJNHklWrcuMkMG2AEW2Yg7sGaYfBzqrBb97qzVNqEpPXBp5UpUwpEgqa6d3wD3aIhkZMQe5-4A"
+            }
+        }
+    },
+    "falsch": [
+        {
+            "warum": "Dateiname passt nicht (Hülle von „halten“ unter anderem Namen)",
+            "name": "09090909090909090909090909090909",
+            "huelle": {
+                "format": 1,
+                "epk": "JDTNIo1AqoxjaPq8ldQGXAMyTWHZ2bDqC912r6w8VG4",
+                "nonce": "54tXtKAMKN1GTaDh",
+                "ct": "r3o2arlAzqIngjsay_U12rGFyTAMyeKzzkp3kq7FshwIfbur-Eivtyip3S1fk_y-xK-kWspQGgwDe9wW2eoGBxLf_TKq1DtZk3lDKCNCqvCk2s31Lzcs1rjpI-H6FjsTKsSkmsfmR85DAadBJpB_DHQ6SXgy4poWCD_2Eo3yrIKphK1Ayh6W01ZK1KFiQdqU168"
+            }
+        },
+        {
+            "warum": "als Patient abgelegt",
+            "name": "01010101010101010101010101010101",
+            "art": "patient",
+            "huelle": {
+                "format": 1,
+                "epk": "JDTNIo1AqoxjaPq8ldQGXAMyTWHZ2bDqC912r6w8VG4",
+                "nonce": "54tXtKAMKN1GTaDh",
+                "ct": "r3o2arlAzqIngjsay_U12rGFyTAMyeKzzkp3kq7FshwIfbur-Eivtyip3S1fk_y-xK-kWspQGgwDe9wW2eoGBxLf_TKq1DtZk3lDKCNCqvCk2s31Lzcs1rjpI-H6FjsTKsSkmsfmR85DAadBJpB_DHQ6SXgy4poWCD_2Eo3yrIKphK1Ayh6W01ZK1KFiQdqU168"
+            }
+        },
+        {
+            "warum": "ein Zeichen verändert",
+            "name": "01010101010101010101010101010101",
+            "huelle": {
+                "ct": "A3o2arlAzqIngjsay_U12rGFyTAMyeKzzkp3kq7FshwIfbur-Eivtyip3S1fk_y-xK-kWspQGgwDe9wW2eoGBxLf_TKq1DtZk3lDKCNCqvCk2s31Lzcs1rjpI-H6FjsTKsSkmsfmR85DAadBJpB_DHQ6SXgy4poWCD_2Eo3yrIKphK1Ayh6W01ZK1KFiQdqU168",
+                "format": 1,
+                "epk": "JDTNIo1AqoxjaPq8ldQGXAMyTWHZ2bDqC912r6w8VG4",
+                "nonce": "54tXtKAMKN1GTaDh"
+            }
+        },
+        {
+            "warum": "fremder Schlüssel",
+            "name": "01010101010101010101010101010101",
+            "huelle": {
+                "epk": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk",
+                "format": 1,
+                "nonce": "54tXtKAMKN1GTaDh",
+                "ct": "r3o2arlAzqIngjsay_U12rGFyTAMyeKzzkp3kq7FshwIfbur-Eivtyip3S1fk_y-xK-kWspQGgwDe9wW2eoGBxLf_TKq1DtZk3lDKCNCqvCk2s31Lzcs1rjpI-H6FjsTKsSkmsfmR85DAadBJpB_DHQ6SXgy4poWCD_2Eo3yrIKphK1Ayh6W01ZK1KFiQdqU168"
+            }
+        },
+        {
+            "warum": "Schlüssel aus lauter Nullen",
+            "name": "01010101010101010101010101010101",
+            "huelle": {
+                "epk": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "format": 1,
+                "nonce": "54tXtKAMKN1GTaDh",
+                "ct": "r3o2arlAzqIngjsay_U12rGFyTAMyeKzzkp3kq7FshwIfbur-Eivtyip3S1fk_y-xK-kWspQGgwDe9wW2eoGBxLf_TKq1DtZk3lDKCNCqvCk2s31Lzcs1rjpI-H6FjsTKsSkmsfmR85DAadBJpB_DHQ6SXgy4poWCD_2Eo3yrIKphK1Ayh6W01ZK1KFiQdqU168"
+            }
+        },
+        {
+            "warum": "andere Fassung",
+            "name": "01010101010101010101010101010101",
+            "huelle": {
+                "format": 2,
+                "epk": "JDTNIo1AqoxjaPq8ldQGXAMyTWHZ2bDqC912r6w8VG4",
+                "nonce": "54tXtKAMKN1GTaDh",
+                "ct": "r3o2arlAzqIngjsay_U12rGFyTAMyeKzzkp3kq7FshwIfbur-Eivtyip3S1fk_y-xK-kWspQGgwDe9wW2eoGBxLf_TKq1DtZk3lDKCNCqvCk2s31Lzcs1rjpI-H6FjsTKsSkmsfmR85DAadBJpB_DHQ6SXgy4poWCD_2Eo3yrIKphK1Ayh6W01ZK1KFiQdqU168"
+            }
+        },
+        {
+            "warum": "Zufallszahl zu kurz",
+            "name": "01010101010101010101010101010101",
+            "huelle": {
+                "nonce": "AAAA",
+                "format": 1,
+                "epk": "JDTNIo1AqoxjaPq8ldQGXAMyTWHZ2bDqC912r6w8VG4",
+                "ct": "r3o2arlAzqIngjsay_U12rGFyTAMyeKzzkp3kq7FshwIfbur-Eivtyip3S1fk_y-xK-kWspQGgwDe9wW2eoGBxLf_TKq1DtZk3lDKCNCqvCk2s31Lzcs1rjpI-H6FjsTKsSkmsfmR85DAadBJpB_DHQ6SXgy4poWCD_2Eo3yrIKphK1Ayh6W01ZK1KFiQdqU168"
+            }
+        }
+    ],
+    "dateien": {
+        "schluessel.json": {
+            "format": 1,
+            "pk": "nuP5dzo5vZJxg83gq1lPNJCaKrVpsJWuLzdfkkGIfFg"
+        },
+        "bereit.json": {
+            "format": 1,
+            "an": true,
+            "termintage": true,
+            "ansagen": [
+                "1-0600",
+                "1-0610",
+                "2-0600",
+                "3-0480",
+                "5-1010"
+            ]
+        },
+        "bereit.json (aus)": {
+            "format": 1,
+            "an": false,
+            "termintage": true,
+            "ansagen": [
+                "1-0600"
+            ]
+        },
+        "telefon.json": {
+            "format": 1,
+            "zeit": 1799740800,
+            "stand": "ok"
+        }
+    },
+    "telefon_stand": [
+        "ok",
+        "ki",
+        "ablauf",
+        "taste",
+        "stimme",
+        "aufnahme",
+        "ordner",
+        "ansagen"
+    ],
+    "antworten": {
+        "frei": {
+            "format": 1,
+            "auftrag": "01010101010101010101010101010101",
+            "stand": "frei",
+            "zeiten": [
+                {
+                    "nr": 1,
+                    "beginn": 1799745000
+                },
+                {
+                    "nr": 2,
+                    "beginn": 1799745600
+                }
+            ]
+        },
+        "voll": {
+            "format": 1,
+            "auftrag": "01010101010101010101010101010101",
+            "stand": "voll"
+        },
+        "gebucht": {
+            "format": 1,
+            "auftrag": "02020202020202020202020202020202",
+            "stand": "gebucht",
+            "beginn": 1799745600,
+            "sms": true
+        },
+        "gebucht, ohne SMS": {
+            "format": 1,
+            "auftrag": "02020202020202020202020202020202",
+            "stand": "gebucht",
+            "beginn": 1799745600,
+            "sms": false
+        },
+        "weg": {
+            "format": 1,
+            "auftrag": "02020202020202020202020202020202",
+            "stand": "weg"
+        }
+    },
+    "termine": {
+        "vom Menü": {
+            "format": 1,
+            "fassung": 1799740861,
+            "vorgang": "20270112_090012_1a2b3c4d",
+            "termin": 12,
+            "beginn": 1799745600,
+            "stand": "gebucht",
+            "sms": "wartet",
+            "wer": "Patient",
+            "zeit": 1799740861,
+            "fuer": "",
+            "menue": true
+        },
+        "vom Team": {
+            "format": 1,
+            "fassung": 1799740861,
+            "vorgang": "20270112_085000_abc",
+            "termin": 10,
+            "beginn": 1799746200,
+            "stand": "gebucht",
+            "sms": "keine",
+            "wer": "Carla Muster",
+            "zeit": 1799740861,
+            "fuer": ""
+        }
+    }
+}
