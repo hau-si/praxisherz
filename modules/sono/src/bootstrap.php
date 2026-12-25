@@ -18,6 +18,8 @@ spl_autoload_register(static function (string $class): void {
 });
 
 $daten = (string)getenv('PRAXISHERZ_DATEN');
+// Tests und Vorschau: gemeinsamer Ordner mit der Kasse (Leistungsliste)
+if ((string)getenv('PRAXISHERZ_SONO_KASSE') !== '') PraxisherzSono\Weiter::$austausch = (string)getenv('PRAXISHERZ_SONO_KASSE');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) PraxisherzSono\Speicher::$data = $daten;
 
 /** Webpfad des Moduls (von der Basis in PRAXISHERZ_PFAD übergeben). */

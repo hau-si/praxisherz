@@ -56,6 +56,7 @@ final class Pflege {
         $n = self::loeschen();
         Anliegen::abgleichen($k);
         Online::anstossen($k);
+        RecallTermin::melden($k);                                                                     // auch ohne Online-Buchung
         Menue::anstossen($k);
         return $n;
     }

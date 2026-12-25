@@ -387,6 +387,9 @@ final class Recall {
         return true;
     }
 
+    /** Vereinbarte Kontrolle einer abgeschlossenen Untersuchung. @return array{kennung:string, termin:string}|null */
+    public static function vereinbart(array $s): ?array { $d = $s['status'] === 'uebertragen' ? self::gemeldet($s) : null; return $d && $d['termin'] !== '' ? ['kennung' => $d['kennung'], 'termin' => $d['termin']] : null; }
+
     /** Hinweis an der abgeschlossenen Untersuchung: was für den Recall vorgemerkt wurde bzw. warum nicht ('' = im Procedere steht keine Kontrolle). */
     public static function anzeige(\PraxisherzModul $k, array $s, array $befund): string {
         $d = self::gemeldet($s);

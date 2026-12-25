@@ -1485,6 +1485,17 @@
   });
   beiKlick('invoice-export', () => rechnungAblegen(Z.stand.payment.id));
 
+  /** „An die Kasse“ aus einem anderen Modul: genannte Leistungen anhaken, einmal und nur für die Ansicht, die gleich danach öffnet (nie für eine Rechnung aus dem Eingang). */
+  function vorwahlUebernehmen() {
+    let v = null;
+    try { v = JSON.parse(sessionStorage.getItem('ks-vorwahl') || 'null'); sessionStorage.removeItem('ks-vorwahl'); } catch { /* ohne sessionStorage */ }
+    if (!v || !Array.isArray(v.ids) || !(Date.now() - v.zeit < 60000) || AUS_EINGANG || Z.stand.payment) return;
+    const da = v.ids.filter(id => Z.stand.services.some(s => s.id === id));
+    da.forEach(id => Z.leistungen.add(id));
+    Z.vorwahl = da.length > 0;
+    if (da.length < v.ids.length) meldung('Eine hinterlegte Leistung gibt es nicht mehr. Bitte hier von Hand wählen und in Sono unter „Bausteine“ neu hinterlegen.');
+  }
+
   // ---- Laden ----------------------------------------------------------------------------------------------------------------
 
   async function laden() {
@@ -1515,10 +1526,12 @@
     datum.max = st.today;
     if (!st.manual) Z.vertraege = st.vertraege || [];
     steuerWahlZeigen();
+    if (!Z.geladen) vorwahlUebernehmen();
     leistungenZeigen();
     rechnungenZeigen();
     zahlungZeigen();
     inArbeitMarkieren();
+    if (Z.vorwahl) { Z.vorwahl = false; reiterSetzen('igel'); }
     // Startseite: Rechnungsliste aktualisieren – nicht beim ersten Laden, die Startseite hat die Liste gerade erst geholt.
     if (EINGEBETTET && Z.geladen) parent.postMessage('ks-refresh', location.origin);
     Z.geladen = true;

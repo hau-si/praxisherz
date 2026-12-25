@@ -29,6 +29,9 @@ final class Terminlink {
     private const ABGELEGT = 'abgelegt';
     /** Steht in folge, wenn die Zeile unter „Bitte klären“ weggeräumt ist */
     private const WEG = -1;
+    /** Diese Links stehen in einer Nachricht, die ein anderer verschickt (Absage, Recall der Basis): Von hier geht dafür keine SMS hinaus. */
+    private const IN_ANDERER = "('absage', 'recall')";
+    private static function inAnderer(string $quelle): bool { return in_array($quelle, ['absage', 'recall'], true); }
     /** So viele Tage zeigt die Seite „Terminlinks“ zurück; danach noch etwas länger aufgehoben, bis die Homepage sie sicher vergessen hat. */
     public const ZEIGEN = 30;
     private const AUFHEBEN = 45;
@@ -74,6 +77,9 @@ final class Terminlink {
         };
     }
 
+    /** Ist der Terminlink für diese Terminart eingerichtet? Ohne kurze Störungen, sonst wechselte die Auskunft an die Basis ständig. */
+    public static function moeglich(\PraxisherzModul $k, array $a): bool { return OnlineArten::istWeitere($a) && OnlineArten::weg($a) !== 'aus' && (int)$a['aktiv'] && $k->nachrichtenBereit()['sms'] && Speicher::wert('online_adresse') !== ''; }
+
     /** So viele Zeiten könnte der Patient ab diesem Tag ('' = sofort) gerade wählen; bei $genug wird aufgehört zu zählen. */
     public static function frei(\PraxisherzModul $k, array $a, string $ab = '', int $genug = PHP_INT_MAX): int {
         $n = 0; $a = OnlineArten::wirksam($a); $paket = Oeffnung::paket($k);
@@ -110,7 +116,7 @@ final class Terminlink {
      * Link anlegen. $in: terminart, patient, handy, handy_von (verzeichnis | team | patient), quelle (team | anliegen | recall | absage), ab (JJJJ-MM-TT, '' = sofort), anlass, vorgang und fuer (Anliegen im Telefon),
      * kennung (32 Hex: derselbe Klick zweimal ergibt einen Link), fremd und anders (Marken, die auf der Seite standen, wie Nachricht::senden), vonSelbst (ohne Rückfrage auf der Seite), neu (ein Link, der schon unterwegs
      * ist, wird ersetzt), statt (abgelaufener Link, den dieser ersetzt), ohne_sms (der Link steht in einer anderen Nachricht, zum Beispiel in der Absage), geprueft (genug freie Zeiten hat der Aufrufer schon gezählt).
-     * Aus einer Absage gilt ein Link, der schon unterwegs ist, einfach weiter. Wirft InvalidArgumentException; dann ging nichts hinaus. @return int Nummer
+     * Aus einer Absage und für den Recall gilt ein Link, der schon unterwegs ist, einfach weiter. Wirft InvalidArgumentException; dann ging nichts hinaus. @return int Nummer
      */
     public static function anlegen(\PraxisherzModul $k, array $in, string $wer): int {
         $a = Terminarten::eine(is_string($in['terminart'] ?? null) ? $in['terminart'] : '') ?? throw new \InvalidArgumentException('Bitte eine Terminart wählen.');
@@ -130,7 +136,7 @@ final class Terminlink {
             $art = (string)$a['kennung']; $vorgang = $t('vorgang'); $fuer = $t('fuer');
             $person = Termine::person($k, $patient);
             $offen = Speicher::zeilen("SELECT * FROM terminlinks WHERE ((person = ? AND terminart = ?) OR (vorgang = ? AND vorgang <> '')) AND stand IN " . self::OFFEN, [$person, $art, $vorgang]);
-            if ($offen && $quelle === 'absage') return (int)$offen[0]['id'];
+            if ($offen && self::inAnderer($quelle)) return (int)$offen[0]['id'];
             if ($offen && empty($in['neu'])) throw new Schon('Ein Link ist schon unterwegs, gültig bis ' . Zeit::kurz((string)$offen[0]['bis']) . ' Es wurde nichts verschickt.');
             if ($statt = Speicher::zeile("SELECT * FROM terminlinks WHERE id = ? AND stand IN ('abgelaufen', 'fehler')", [(int)($in['statt'] ?? 0)])) $offen[] = $statt;
             foreach ($offen as $z) {
@@ -138,8 +144,8 @@ final class Terminlink {
                 self::aendern((int)$z['id'], ['stand' => 'ersetzt']);
                 if ($vorgang === '' && $z['vorgang'] !== '') [$vorgang, $fuer] = [(string)$z['vorgang'], (string)$z['fuer']];      // das Anliegen im Telefon wartet jetzt auf den neuen
             }
-            $n = Speicher::zeile("SELECT COUNT(*) AS alle, COALESCE(SUM(quelle <> 'absage'), 0) AS team FROM terminlinks WHERE stand IN " . self::OFFEN);
-            if ((int)$n['alle'] >= self::HOECHSTENS_ALLE || ($quelle !== 'absage' && (int)$n['team'] >= self::HOECHSTENS)) throw new \InvalidArgumentException('Es sind schon ' . ($quelle === 'absage' ? $n['alle'] : $n['team']) . ' Terminlinks unterwegs. Bitte vergeben Sie den Termin selbst.');
+            $n = Speicher::zeile("SELECT COUNT(*) AS alle, COALESCE(SUM(quelle NOT IN " . self::IN_ANDERER . "), 0) AS team FROM terminlinks WHERE stand IN " . self::OFFEN);
+            if ((int)$n['alle'] >= self::HOECHSTENS_ALLE || (!self::inAnderer($quelle) && (int)$n['team'] >= self::HOECHSTENS)) throw new \InvalidArgumentException('Es sind schon ' . (self::inAnderer($quelle) ? $n['alle'] : $n['team']) . ' Terminlinks unterwegs. Bitte vergeben Sie den Termin selbst.');
             Speicher::tun("INSERT INTO terminlinks(kennung, code_hash, terminart, person, daten, quelle, vorgang, fuer, ab, bis, stand, fassung, wer, zeit, geaendert) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'wartet', CAST(? AS INTEGER), ?, ?, ?)",
                 [$kennung, self::hash(self::code($k, $kennung)), $art, $person, $k->verschluesseln((string)json_encode($daten, JSON_UNESCAPED_UNICODE), 'termin'), $quelle, $vorgang, $fuer, $ab, self::bis(), self::fassung($vorgang), mb_substr($wer, 0, 120), Zeit::jetzt(), Zeit::jetzt()]);
             return (int)Speicher::pdo()->lastInsertId();
@@ -178,7 +184,7 @@ final class Terminlink {
         if ($l['stand'] === 'gebucht') throw new \InvalidArgumentException('Der Patient hat schon einen Termin gewählt.');
         $offen = in_array($l['stand'], ['wartet', 'offen'], true);
         $d = self::auf($k, $l);
-        $neu = self::anlegen($k, ['terminart' => $l['terminart'], 'patient' => Termine::patientVon($k, (int)$l['person']), 'quelle' => $l['quelle'] === 'absage' ? 'team' : $l['quelle'], 'vorgang' => $l['vorgang'], 'fuer' => $l['fuer'], 'ab' => $l['ab'], 'vonSelbst' => true, 'neu' => true, 'statt' => $offen ? 0 : $id] + $d, $wer);
+        $neu = self::anlegen($k, ['terminart' => $l['terminart'], 'patient' => Termine::patientVon($k, (int)$l['person']), 'quelle' => self::inAnderer((string)$l['quelle']) ? 'team' : $l['quelle'], 'vorgang' => $l['vorgang'], 'fuer' => $l['fuer'], 'ab' => $l['ab'], 'vonSelbst' => true, 'neu' => true, 'statt' => $offen ? 0 : $id] + $d, $wer);
         Rueckgaengig::merken($login, 'link', [], [], '', 0, $neu);
         self::meldeStand();
         return $neu;
@@ -237,7 +243,7 @@ final class Terminlink {
         $jetzt = Zeit::jetzt();
         foreach (Speicher::zeilen('SELECT * FROM terminlinks WHERE stand IN ' . self::OFFEN) as $l) {
             $id = (int)$l['id']; $alt = $jetzt - (int)$l['zeit'];
-            $ohneSms = $l['quelle'] !== 'absage' && $l['job'] === '';
+            $ohneSms = !self::inAnderer((string)$l['quelle']) && $l['job'] === '';
             if ($l['bis'] < Zeit::heute()) self::aendern($id, ['stand' => 'abgelaufen']);
             elseif ($l['stand'] === 'wartet' && $ist && $ist['ok'] && (int)$l['folge'] > 0 && $ist['folge'] >= (int)$l['folge']) self::aendern($id, ['stand' => 'offen']);
             elseif ($l['stand'] === 'wartet' && $alt >= self::STILL && ((int)$l['folge'] > 0 || !Online::bereit($ist))) self::aendern($id, ['stand' => 'fehler', 'meldung' => 'Die Homepage antwortet nicht. Es ging keine SMS hinaus.']);
@@ -258,11 +264,11 @@ final class Terminlink {
 
     /**
      * Nach der Schreibsperre: bestätigte Links per SMS verschicken, jede höchstens einmal: erst beansprucht, dann abgelegt; Stand der SMS nachlesen, Standdateien schreiben. „Rückgängig“ muss vorher vorbei sein.
-     * Links aus einer Absage stehen in deren Nachricht und gehen hier nicht hinaus.
+     * Links aus einer Absage oder dem Recall stehen in deren Nachricht und gehen hier nicht hinaus.
      */
     public static function versenden(\PraxisherzModul $k): void {
         $jetzt = Zeit::jetzt();
-        if (!Online::halt()) foreach (Speicher::zeilen("SELECT * FROM terminlinks WHERE stand = 'offen' AND sms = 'wartet' AND job = '' AND quelle <> 'absage' AND zeit <= CAST(? AS INTEGER) ORDER BY id LIMIT 30", [$jetzt - $k->rueckWarten()]) as $l) {
+        if (!Online::halt()) foreach (Speicher::zeilen("SELECT * FROM terminlinks WHERE stand = 'offen' AND sms = 'wartet' AND job = '' AND quelle NOT IN " . self::IN_ANDERER . " AND zeit <= CAST(? AS INTEGER) ORDER BY id LIMIT 30", [$jetzt - $k->rueckWarten()]) as $l) {
             if (Nachricht::platz() < 1) break;                                                         // in der nächsten Stunde weiter
             if (!self::wahl($l)) continue;                                                             // inzwischen ist nichts mehr frei: warten, sonst sagt es schritt() dem Team
             if (!Speicher::tun("UPDATE terminlinks SET job = ?, geaendert = ? WHERE id = ? AND job = '' AND stand = 'offen'", [self::ABGELEGT, $jetzt, $l['id']])) continue;
@@ -373,9 +379,9 @@ final class Terminlink {
 
     // ---- Für die Seiten ---------------------------------------------------------------------------------------------
 
-    /** Links, die niemand benutzt hat oder die nicht ankamen, noch nicht weggeräumt; ältester zuerst. Aus einer Absage nie: Darum kümmert sich die Telefonliste. @return list<array<string,mixed>> */
+    /** Links, die niemand benutzt hat oder die nicht ankamen, noch nicht weggeräumt; ältester zuerst. Aus einer Absage oder dem Recall nie: Darum kümmern sich Telefonliste und Recall. @return list<array<string,mixed>> */
     public static function vergeblich(): array {
-        return Speicher::zeilen("SELECT l.*, a.name AS art_name FROM terminlinks l JOIN terminarten a ON a.kennung = l.terminart WHERE l.stand IN ('abgelaufen', 'fehler') AND l.quelle <> 'absage' AND l.folge <> CAST(? AS INTEGER) AND l.geaendert > CAST(? AS INTEGER) ORDER BY l.id", [self::WEG, Zeit::jetzt() - self::ZEIGEN * 86400]);
+        return Speicher::zeilen("SELECT l.*, a.name AS art_name FROM terminlinks l JOIN terminarten a ON a.kennung = l.terminart WHERE l.stand IN ('abgelaufen', 'fehler') AND l.quelle NOT IN " . self::IN_ANDERER . " AND l.folge <> CAST(? AS INTEGER) AND l.geaendert > CAST(? AS INTEGER) ORDER BY l.id", [self::WEG, Zeit::jetzt() - self::ZEIGEN * 86400]);
     }
 
     public static function zahlUnterwegs(): int { return Speicher::zahl('SELECT COUNT(*) FROM terminlinks WHERE stand IN ' . self::OFFEN); }
@@ -388,7 +394,7 @@ final class Terminlink {
 
     /** Für den Prüfwert der Tagesliste: ändert sich mit jedem Link, der etwas zu zeigen hat. */
     public static function pruefwert(): string {
-        $z = (array)Speicher::zeile("SELECT COUNT(*) AS n, COALESCE(SUM(stand IN ('wartet', 'offen')), 0) AS o, COALESCE(SUM(stand IN ('abgelaufen', 'fehler') AND folge <> CAST(? AS INTEGER)), 0) AS v FROM terminlinks", [self::WEG]);
+        $z = (array)Speicher::zeile("SELECT COUNT(*) AS n, COALESCE(SUM(stand IN ('wartet', 'offen')), 0) AS o, COALESCE(SUM(stand IN ('abgelaufen', 'fehler') AND quelle NOT IN " . self::IN_ANDERER . " AND folge <> CAST(? AS INTEGER)), 0) AS v FROM terminlinks", [self::WEG]);
         return $z['n'] ? $z['o'] . '.' . $z['v'] : '';
     }
 

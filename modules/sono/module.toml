@@ -42,7 +42,7 @@ purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang
 
 [[exchange]]
 module = "kasse"
-purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben; Leistungsliste der Kasse (ohne Preise)"
 
 [[rights]]
 id = "auftrag"

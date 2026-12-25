@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Hinweise, Karte, Mehrere, Menue, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Telefonliste, Termine, Terminlink, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
+use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Hinweise, Karte, Mehrere, Menue, Oeffnung, Online, PersonenAnsicht, RecallTermin, TagAnsicht, TagZeiten, Telefonliste, Termine, Terminlink, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -142,6 +142,7 @@ try {
         catch (InvalidArgumentException | Belegt $e) { $weiter(Aktionen::zurueck($_POST, $e) ?: $zurueck, '', $e->getMessage()); }
         Anliegen::abgleichen($k);
         try { Online::schritt($k); } catch (Throwable $e) { error_log('kalender online: ' . get_class($e) . ' ' . basename($e->getFile()) . ':' . $e->getLine()); }      // der Dienst holt es nach
+        RecallTermin::melden($k);
         $weiter($ziel, $text);
     }
     $seite = Ansicht::SEITEN[$rel] ?? Ansicht::WEITERE[$rel] ?? null;
@@ -178,7 +179,7 @@ try {
     $inhalt = match ($rel) {
         '/' => TagAnsicht::seite($k, $tag, $zahl('id'), $zahl('nochmal'), $g('sperren'), $g('seite')),
         '/woche' => WocheAnsicht::seite($k, $tag),
-        '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang'), $zahl('bei')),
+        '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang'), $zahl('bei'), ['recall' => $g('recall'), 'recall_fuer' => $g('fuer'), 'wunsch' => $g('wunsch')]),
         '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn'), $g('bei')),
         '/angaben' => VergebenAnsicht::aendern($t),
         '/links' => BuchungAnsicht::links($k),

@@ -31,6 +31,15 @@ let startHash = '';
     startHash = hash; history.replaceState(null, '', location.pathname + location.search);
   }
 })();
+// „An die Kasse“ aus einem anderen Modul (z. B. Sono): ?leistung=<Kennungen> – die Kassenansicht des Patienten hakt sie beim ersten Laden an. In der Adresse steht nichts zum Patienten.
+let leistungen = '';
+(() => {
+  const l = new URLSearchParams(location.search).get('leistung') || '';
+  if (!/^[a-f0-9]{32}(,[a-f0-9]{32}){0,9}$/.test(l)) return;
+  leistungen = l;
+  history.replaceState(null, '', location.pathname + location.hash);
+  try { sessionStorage.setItem('ks-vorwahl', JSON.stringify({ids: l.split(','), zeit: Date.now()})); } catch { /* ohne sessionStorage */ }
+})();
 // Patient aus T2med (Entwurf B3): bleibt oben als Karte, auch beim Wechsel zu IGeL, Vorgängen oder Einstellungen (sessionStorage dieses
 // Tabs), bis „Entfernen“; „Zum Patienten“ holt ihn zurück, wenn rechts gerade eine Rechnung oder die freie Eingabe offen ist.
 const PK = 'ks-patient';
@@ -461,10 +470,11 @@ async function listeLaden(still) {
     // Im Tab ist schon ein Patient gewählt (Verzeichnis oder anderes Modul): seine offene Rechnung, sonst die freie Eingabe mit seinem Namen.
     const imTab = ersterLauf && !startSeite && PH && PH.derselbe ? PH.lesen() : null;
     if (imTab && imTab.quelle) {
-      const seine = offen.find(i => i.birthdate && PH.derselbe(imTab, {name: i.patient, geburtsdatum: i.birthdate}));
+      const seine = leistungen ? null : offen.find(i => i.birthdate && PH.derselbe(imTab, {name: i.patient, geburtsdatum: i.birthdate}));
       ersterLauf = false;
       if (seine) oeffnen(seine); else frei();
     }
+    if (ersterLauf && leistungen && !startSeite) { ersterLauf = false; frei(); }
     if (!startSeite && neueste && (ersterLauf || (neu && frisch(neueste) && (aktiv === null || (fertig !== null && aktiv === fertig)) && !inArbeit()))) oeffnen(neueste);
     if (ersterLauf && !neueste && !startSeite) frei();
     ersterLauf = false;

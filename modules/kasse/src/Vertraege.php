@@ -25,6 +25,9 @@ final class Vertraege {
     private const MAX_VERMERKE = 50;
     private const MAX_BYTES = 32768;
 
+    /** Sono bekommt nur die Leistungsliste (Knopf „An die Kasse“ je Untersuchungsart). */
+    public static string $austauschSono = '/var/spool/praxisherz/austausch/kasse_sono';
+
     public function __construct(private Config $config, private Database $db, private Versand $versand) {}
 
     /** @return array<string, string> Quelle => Austauschordner */
@@ -44,7 +47,7 @@ final class Vertraege {
             $liste = array_map(static fn(array $s): array => ['id' => (string)$s['id'], 'name' => (string)$s['label'], 'code' => (string)$s['goae_code']], $leistungen);
             usort($liste, static fn(array $a, array $b): int => strcasecmp($a['name'], $b['name']) ?: strcmp($a['id'], $b['id']));
             $text = json_encode(['format' => 1, 'leistungen' => $liste], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            foreach (self::ordner() as $ordner) {
+            foreach ([...self::ordner(), 'sono' => self::$austauschSono] as $ordner) {
                 $ziel = $ordner . '/leistungen.json';
                 if (!@is_dir($ordner) || is_link($ziel) || (@is_file($ziel) && @file_get_contents($ziel) === $text)) continue;
                 $tmp = $ordner . '/.' . bin2hex(random_bytes(8)) . '.tmp';
