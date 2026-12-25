@@ -96,7 +96,7 @@ final class View {
         ['Zertifikat herunterladen (PC, Handy, Tablet)', '/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat', 'Arbeitsplätze', 'zertifikat ca crt handy android iphone chrome nicht sicher warnung vertrauen stammzertifikat'],
         ['Arbeitsplatz einrichten (Paket, Agent)', '/hilfe/arbeitsplatz?einrichten=1', 'Arbeitsplätze', 'starter setup zertifikat windows mac pc rechner agent installieren drucker einrichten'],
         ['Bereiche (Empfang, Labor …)', '/hilfe/arbeitsplatz?ansicht=bereiche', 'Arbeitsplätze', 'bereich bereiche empfang labor arbeitsplatz arbeitsplaetze raum zimmer farbe dienstplan aufgaben'],
-        ['Bereich und Telefon je PC', '/hilfe/arbeitsplatz#zuordnung', 'Arbeitsplätze', 'pc telefon nebenstelle zuordnen bereich rechner hot desking mein telefon softphone headset homeoffice mac als telefon'],
+        ['Bereich und Telefon je PC', '/hilfe/arbeitsplatz#zuordnung', 'Arbeitsplätze', 'pc telefon nebenstelle zuordnen bereich rechner hot desking mein telefon softphone headset homeoffice mac als telefon fenster anruf popup warteschlange letzte anrufer'],
         ['Notfallruf an alle PCs (Probealarm, Räume, Protokoll)', '/hilfe/arbeitsplatz?ansicht=notruf', 'Arbeitsplätze', 'notfall notruf alarm hilfe rufen hilferuf probealarm leise still bedrohung überfall panikknopf 112 110 raum räume'],
         ['Servername', '/verwaltung/server', 'Server', 'name adresse dns router'],
         ['Server-Zustand (Prozessor, Speicher, Festplatte)', '/verwaltung/server?bereich=zustand', 'Server', 'auslastung platte ram'],

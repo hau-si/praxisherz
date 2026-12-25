@@ -615,7 +615,7 @@ final class Anrufer {
         $datei = Anrufe::basisOrdner() . "/$pc.json";
         if (Anrufe::basisOrdner() === '' || $pc === '' || !@is_file($datei) || is_link($datei) || (int)@filesize($datei) > self::ANRUF_BYTES) return null;
         $d = json_decode((string)@file_get_contents($datei), true);
-        return is_array($d) && ($d['art'] ?? '') === 'anruf' && $id !== '' && ($d['kennung'] ?? '') === $id && (int)($d['bis'] ?? 0) > $jetzt && is_array($d['patienten'] ?? null) ? $d : null;
+        return is_array($d) && ($d['art'] ?? '') === 'anruf' && $id !== '' && in_array($id, [$d['kennung'] ?? '', $d['vorher'] ?? ''], true) && (int)($d['bis'] ?? 0) > $jetzt && is_array($d['patienten'] ?? null) ? $d : null;
     }
     /** Größte Datei eines Anrufs (50 Patienten; gleich Arbeitsplaetze::ANRUF_BYTES der Basis). */
     private const ANRUF_BYTES = 32768;

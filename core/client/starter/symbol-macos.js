@@ -323,13 +323,14 @@ function tonSatz(g, lage) {
 function tonAnruf(a) {
   var s = ton.stand, g = s.gespraech, alt = anruf.daten;
   if (g) {
-    var da = a && g.richtung !== 'aus' ? a : { patienten: [], t2med: [], server: false, praxisherz: false };
+    var wartet = a && a.zeile && !a.telefon;   // dieser Anrufer steht in der Warteschlange, das Gespräch ist ein anderes
+    var da = a && !wartet && g.richtung !== 'aus' ? a : { patienten: [], t2med: [], server: false, praxisherz: false };
     return { kennung: 'ton-' + g.id, titel: g.name || g.nummer || 'Unbekannte Nummer', patienten: da.patienten, t2med: da.t2med, server: da.server, praxisherz: da.praxisherz,
-      telefon: null, ton: g, lage: s.lage, anruf: a ? a.kennung : '' };
+      telefon: null, ton: g, lage: s.lage, anruf: a && !wartet ? a.kennung : '', zeile: a ? anrufWartet(a) : '' };
   }
   if (alt && alt.ton !== undefined) {   // Gespräch zu Ende: „Besetzt“ und Ähnliches bleibt kurz stehen
-    if (a) anruf.weg = a.kennung;
-    if (s.text) return { kennung: alt.kennung, titel: alt.titel, patienten: [], t2med: [], server: false, praxisherz: false, telefon: null, ton: null, ende: s.text };
+    if (a && (a.telefon || !a.zeile)) anruf.weg = a.kennung;
+    if (s.text) return { kennung: alt.kennung, titel: alt.titel, patienten: [], t2med: [], server: false, praxisherz: false, telefon: null, ton: null, ende: s.text, zeile: '' };
   }
   return a;
 }
@@ -368,6 +369,12 @@ function tonGeraet(was) {
   });
 }
 
+// Zeile neben einem anderen Gespräch an diesem Rechner. Gleich WartetZeile in anruf.go.
+function anrufWartet(a) {
+  if (a.telefon || !a.zeile) return a.zeile;
+  return 'Wartet: ' + (a.patienten.length === 1 ? a.patienten[0].split(' · geb. ')[0] : a.titel.replace(/^Anruf (von|–) /, ''));
+}
+
 function anrufNorm(t) {
   return String(t || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
@@ -395,9 +402,10 @@ function anrufPruefen(roh) {
   try {
     var d = JSON.parse(roh || '{}'), t = d && d.telefon;
     t = t && (t.lage === 'klingelt' || t.lage === 'gespraech') ? { lage: t.lage, annehmen: t.annehmen === true } : null;
-    if (!d || !/^[0-9a-f]{16}$/.test(d.kennung || '') || !Array.isArray(d.patienten) || (d.patienten.length < 1 && !t) || d.patienten.length > ANRUF_MAX) return null;
+    var zeile = d && typeof d.zeile === 'string' ? d.zeile.slice(0, 120) : '';
+    if (!d || !/^[0-9a-f]{16}$/.test(d.kennung || '') || !Array.isArray(d.patienten) || (d.patienten.length < 1 && !t && !zeile) || d.patienten.length > ANRUF_MAX) return null;
     for (var i = 0; i < d.patienten.length; i++) if (typeof d.patienten[i] !== 'string' || !d.patienten[i] || d.patienten[i].length > 120) return null;
-    return { kennung: d.kennung, titel: String(d.titel || 'Anruf').slice(0, 120), patienten: d.patienten, server: d.server === true, telefon: t,
+    return { kennung: d.kennung, titel: String(d.titel || 'Anruf').slice(0, 120), patienten: d.patienten, server: d.server === true, telefon: t, zeile: zeile,
       t2med: d.patienten.map(function (p, i) { return !Array.isArray(d.t2med) || i >= d.t2med.length || d.t2med[i] === true; }), praxisherz: d.praxisherz === true };
   } catch (e) { return null; }
 }
@@ -536,6 +544,7 @@ function anrufZeichnen() {
   if (!a.ton) rund(B - R - 24, y - 2, 24, 'Schließen', 'zu', '', anrufWeg);   // laufendes Gespräch: erst auflegen
   y += 24;
   anruf.satz = null;
+  if (a.zeile) { text(R, y - 2, B - 2 * R, a.zeile, 'klein'); y += 20; }
   if (a.ton === null) { text(R, y - 2, B - 2 * R, a.ende, 'klein'); y += 20; }
   if (a.ton) {
     var g = a.ton, ruhig = a.lage === 'gespraech' && !g.rueckfrage, an = function (ja) { return ja ? 'an' : ''; };

@@ -409,6 +409,70 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
         self.klingeln('0309999999')
         self.assertTrue(json.loads((self.ordner / 'platz-empfang.json').read_text())['telefon']['annehmen'], 'Rechner als Telefon: sein Telefonfenster nimmt immer an')
 
+    def test_ab_warteschlange(self):
+        def an(*pcs):
+            (self.ordner / 'pc-telefon.json').write_text(json.dumps({'format': 1, 'telefone': {'pc-a': '201', 'pc-b': '202'}, 'warteschlange': list(pcs)}))
+
+        def liegt(pc):
+            f = self.ordner / f'{pc}.json'
+            return json.loads(f.read_text()) if f.exists() else None
+
+        def kommt(lid, nummer='01701234567'):
+            self.h.ereignis({'event': 'QueueCallerJoin', 'queue': 'praxis', 'linkedid': lid, 'uniqueid': lid, 'calleridnum': nummer}, 1_700_000_000)
+
+        def ruft(lid, nummer='01701234567', kanal='k.1'):
+            self.h.ereignis({'event': 'DialBegin', 'destchannel': 'PJSIP/201-0000001a', 'destuniqueid': kanal, 'channel': 'Local/x', 'calleridnum': nummer, 'linkedid': lid},
+                            1_700_000_001)
+        (self.t / 'anlage.json').write_text(json.dumps({'nebenstellen': [{'nummer': '201', 'annehmen': 'dialog'}, {'nummer': '202'}]}))
+        with mock.patch.dict('os.environ', {'PRAXISHERZ_ARBEITSPLATZ_ORDNER': str(self.ordner)}):
+            an()
+            kommt('1.1')
+            self.assertIsNone(liegt('pc-a'), 'Vorgabe: erst beim Klingeln')
+            an('pc-a', 'pc-b')
+            kommt('1.2')
+            d = liegt('pc-a')
+            self.assertEqual((d['zeile'], d['patienten'][0]['name'], 'telefon' in d), ('Wartet in der Warteschlange', 'Mustermann, Max', False))
+            self.assertEqual(liegt('pc-b')['kennung'], d['kennung'])
+            # klingelt hier: Knöpfe; am anderen PC bleibt „wartet“
+            ruft('1.2')
+            self.assertEqual((liegt('pc-a')['telefon']['lage'], liegt('pc-a').get('zeile', '')), ('klingelt', ''))
+            self.assertEqual(liegt('pc-b')['zeile'], 'Wartet in der Warteschlange')
+            # nicht abgenommen: kommt nicht noch einmal als „wartet“
+            self.h.ereignis({'event': 'DialEnd', 'destuniqueid': 'k.1', 'dialstatus': 'BUSY', 'linkedid': '1.2'})
+            self.assertIsNone(liegt('pc-a'))
+            ruft('1.2', kanal='k.2')
+            self.h.ereignis({'event': 'DialEnd', 'destuniqueid': 'k.2', 'dialstatus': 'ANSWER', 'linkedid': '1.2'})
+            self.h.ereignis({'event': 'QueueCallerLeave', 'queue': 'praxis', 'linkedid': '1.2'})
+            self.assertEqual((liegt('pc-a')['telefon']['lage'], liegt('pc-b')), ('gespraech', None))
+            # im Gespräch kommt der nächste: Zeile im Fenster, neue Kennung (ein geschlossenes Fenster kommt wieder), die alte gilt weiter
+            vorher = liegt('pc-a')['kennung']
+            kommt('1.3', '0301112233')
+            d = liegt('pc-a')
+            self.assertEqual((d['zeile'], d['vorher'], d['telefon']['lage'], d['nummer']), ('Wartet: 0301112233', vorher, 'gespraech', '01701234567'))
+            self.assertNotEqual(d['kennung'], vorher)
+            self.assertEqual((liegt('pc-b')['patienten'], liegt('pc-b')['nummer']), ([], '0301112233'), 'auch ohne Treffer')
+            kommt('1.4', 'anonymous')
+            self.assertEqual((liegt('pc-a')['zeile'], liegt('pc-b')['nummer']), ('Wartet: Nummer unterdrückt', ''))
+            # kurz aus der Warteschlange (Rückruf angeboten) und zurück: dieselbe Kennung, kein neues Fenster
+            k = liegt('pc-b')['kennung']
+            self.h.ereignis({'event': 'QueueCallerLeave', 'queue': 'praxis', 'linkedid': '1.4'})
+            self.assertEqual(liegt('pc-b')['nummer'], '0301112233', 'der andere wartet noch')
+            kommt('1.4', 'anonymous')
+            self.assertEqual(liegt('pc-b')['kennung'], k)
+            for lid in ('1.2', '1.3', '1.4'):
+                self.h.ereignis({'event': 'Hangup', 'uniqueid': lid, 'linkedid': lid})
+            self.assertEqual((liegt('pc-a')['zeile'], liegt('pc-b')), ('', None))
+            self.h.ereignis({'event': 'Hangup', 'uniqueid': 'k.2', 'linkedid': '1.2'})
+            self.assertEqual((sorted(f.name for f in self.ordner.iterdir()), self.h.wartend, self.h.war), (['pc-telefon.json'], {}, {}))
+            # wartet jemand und das eigene Gespräch endet: der Wartende steht wieder da
+            ruft('2.1')
+            kommt('2.2')
+            self.h.ereignis({'event': 'Hangup', 'uniqueid': 'k.1', 'linkedid': '2.1'})
+            self.assertEqual(liegt('pc-a')['zeile'], 'Wartet in der Warteschlange')
+            an()
+            self.h.warten_zeigen()
+            self.assertIsNone(liegt('pc-a'), 'ausgeschaltet: weg')
+
     def test_basis_darf_lesen(self):
         # Meldung des Nutzers 23.12.2026: Es kam nie ein Fenster. Der Dienst läuft mit UMask 0077, die Datei war für die Basis unlesbar.
         dienst = (Path(ereignisse.__file__).resolve().parents[1] / 'systemd/praxisherz-telefon-ereignisse.service').read_text()

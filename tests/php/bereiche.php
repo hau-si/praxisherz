@@ -78,7 +78,11 @@ function test_uebernahme(): void {
     check($be->ohneAnrufer() === [] && !isset($datei()['ohne_anrufer']), 'Vorgabe: Anrufer überall');
     $be->anruferSetzen([$pc, 'b2'], ['b2']);
     check($be->ohneAnrufer() === [$pc] && $datei()['ohne_anrufer'] === [$pc], 'ein PC ohne Anrufer');
+    check($be->abWarteschlange() === [] && !isset($datei()['warteschlange']), 'Vorgabe: Fenster „Anruf“ erst beim Klingeln');
+    $be->abWarteschlangeSetzen([$pc, 'b2'], [$pc, '../x']);
+    check($be->abWarteschlange() === [$pc] && $datei()['warteschlange'] === [$pc], 'ein PC ab Warteschlange');
     $be->pcEntfernt($pc);
+    check($be->abWarteschlange() === [] && !isset($datei()['warteschlange']), 'mit dem PC verschwindet auch dieser Haken');
     check($be->ohneAnrufer() === [], 'mit dem PC verschwindet auch der Haken');
     check($be->zuordnung() === [], 'entfernter PC verliert seine Zuordnung');
 }
@@ -109,7 +113,9 @@ function test_seite_und_kopf(): void {
     $b->post('/verwaltung/arbeitsplaetze', ['aktion' => 'pc-zuordnen', 'pc' => [$p['id']], 'bereich' => [$p['id'] => $id], 'telefon' => [$p['id'] => '201'], 'anrufer_da' => '1']);
     check($be->ohneAnrufer() === [$p['id']] && !str_contains($b->get('/hilfe/arbeitsplatz')->body, 'value="' . $p['id'] . '" checked'), 'Haken weggenommen');
     $b->post('/verwaltung/arbeitsplaetze', ['aktion' => 'pc-zuordnen', 'pc' => [$p['id']], 'bereich' => [$p['id'] => $id], 'telefon' => [$p['id'] => '201'], 'anrufer_da' => '1', 'anrufer' => [$p['id']]]);
-    check($be->ohneAnrufer() === [], 'Haken wieder gesetzt');
+    check($be->ohneAnrufer() === [] && $be->abWarteschlange() === [], 'Haken wieder gesetzt');
+    $b->post('/verwaltung/arbeitsplaetze', ['aktion' => 'pc-zuordnen', 'pc' => [$p['id']], 'bereich' => [$p['id'] => $id], 'telefon' => [$p['id'] => '201'], 'anrufer_da' => '1', 'anrufer' => [$p['id']], 'warteschlange' => [$p['id']]]);
+    check($be->abWarteschlange() === [$p['id']] && str_contains($b->get('/hilfe/arbeitsplatz')->body, 'name="warteschlange[]" value="' . $p['id'] . '" checked'), '„ab Warteschlange“ gespeichert');
     check($be->zuordnung() === [$p['id'] => ['bereich' => (int)$id, 'telefon' => '201']], 'gespeichert, fremder PC übergangen');
     check(str_contains($b->get('/hilfe/arbeitsplatz?ansicht=bereiche')->body, 'EMPFANG-PC</span>'), 'PC erscheint beim Bereich');
     // Kopf für die Module

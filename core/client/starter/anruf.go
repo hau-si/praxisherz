@@ -58,6 +58,8 @@ type Anruf struct {
 	Praxisherz bool          `json:"praxisherz"`
 	Server     bool          `json:"server"` // lange Liste: Klicks gehen über das Telefon-Modul
 	Telefon    *AnrufTelefon `json:"telefon"`
+	// Zeile: kleiner Satz im Fenster. Ohne Telefon wartet der Anrufer in der Warteschlange, hier klingelt noch nichts; mit Telefon nennt er einen weiteren.
+	Zeile string `json:"zeile"`
 }
 
 // AnrufAnzeige: was das Symbol liest (anruf.json).
@@ -70,6 +72,7 @@ type AnrufAnzeige struct {
 	Praxisherz bool          `json:"praxisherz"`
 	Server     bool          `json:"server"`
 	Telefon    *AnrufTelefon `json:"telefon,omitempty"`
+	Zeile      string        `json:"zeile,omitempty"`
 }
 
 func anzeigeText(s string, max int) bool {
@@ -86,7 +89,7 @@ func anzeigeText(s string, max int) bool {
 
 // Gueltig prüft die Meldung, bevor sie angezeigt wird.
 func (a *Anruf) Gueltig() bool {
-	if a == nil || !anrufKennungRe.MatchString(a.Kennung) || !anzeigeText(a.Titel, 120) || len(a.Patienten) > AnrufMax || (len(a.Patienten) > AnrufDirekt && !a.Server) || (len(a.Patienten) == 0 && a.Telefon == nil) {
+	if a == nil || !anrufKennungRe.MatchString(a.Kennung) || !anzeigeText(a.Titel, 120) || len(a.Patienten) > AnrufMax || (len(a.Patienten) > AnrufDirekt && !a.Server) || (len(a.Patienten) == 0 && a.Telefon == nil && a.Zeile == "") || (a.Zeile != "" && !anzeigeText(a.Zeile, 120)) {
 		return false
 	}
 	if a.Telefon != nil && a.Telefon.Lage != "klingelt" && a.Telefon.Lage != "gespraech" {
@@ -101,12 +104,27 @@ func (a *Anruf) Gueltig() bool {
 }
 
 func (a *Anruf) anzeige() AnrufAnzeige {
-	v := AnrufAnzeige{Kennung: a.Kennung, Titel: a.Titel, Patienten: []string{}, T2med: []bool{}, Praxisherz: a.Praxisherz, Server: a.Server, Telefon: a.Telefon}
+	v := AnrufAnzeige{Kennung: a.Kennung, Titel: a.Titel, Patienten: []string{}, T2med: []bool{}, Praxisherz: a.Praxisherz, Server: a.Server, Telefon: a.Telefon, Zeile: a.Zeile}
 	for _, p := range a.Patienten {
 		v.Patienten = append(v.Patienten, p.Text)
 		v.T2med = append(v.T2med, p.GDT != "" || (a.Server && p.T2med))
 	}
 	return v
+}
+
+// WartetNur: Dieser Anrufer steht in der Warteschlange, hier klingelt sein Anruf (noch) nicht.
+func (v AnrufAnzeige) WartetNur() bool { return v.Zeile != "" && v.Telefon == nil }
+
+// WartetZeile: Zeile neben einem anderen Gespräch an diesem Rechner. Gleich in symbol-linux.py (anruf_wartet) und symbol-macos.js (anrufWartet).
+func (v AnrufAnzeige) WartetZeile() string {
+	if !v.WartetNur() {
+		return v.Zeile
+	}
+	if len(v.Patienten) == 1 {
+		name, _ := nameGeburt(v.Patienten[0])
+		return "Wartet: " + name
+	}
+	return "Wartet: " + strings.TrimPrefix(strings.TrimPrefix(v.Titel, "Anruf von "), "Anruf – ")
 }
 
 func anrufDatei(ordner string) string { return filepath.Join(ordner, "anruf.json") }
@@ -128,7 +146,7 @@ func anrufMelden(ordner string, a *Anruf) error {
 func AnrufLesen(ordner string) (AnrufAnzeige, bool) {
 	var v AnrufAnzeige
 	data, err := os.ReadFile(anrufDatei(ordner))
-	if err != nil || len(data) > 65536 || json.Unmarshal(data, &v) != nil || !anrufKennungRe.MatchString(v.Kennung) || (len(v.Patienten) == 0 && v.Telefon == nil) || len(v.Patienten) > AnrufMax {
+	if err != nil || len(data) > 65536 || json.Unmarshal(data, &v) != nil || !anrufKennungRe.MatchString(v.Kennung) || (len(v.Patienten) == 0 && v.Telefon == nil && v.Zeile == "") || len(v.Patienten) > AnrufMax {
 		return AnrufAnzeige{}, false
 	}
 	return v, true
@@ -183,6 +201,10 @@ func AnrufTeile(a AnrufAnzeige, alle bool) ([]AnrufTeil, float64) {
 	t := []AnrufTeil{{Art: "titel", X: rand, Y: rand, W: anrufWeite - 2*rand - 30, H: 22, Text: a.Titel},
 		anrufRundTeil(anrufWeite-rand-24, rand-2, 24, "zu", "Schließen", "", "zu", 0)}
 	y := rand + 30
+	if a.Zeile != "" {
+		t = append(t, AnrufTeil{Art: "klein", X: rand, Y: rand + 23, W: anrufWeite - 2*rand, H: 18, Text: a.Zeile})
+		y += 18
+	}
 	if a.Telefon != nil {
 		x := rand
 		knopf := func(symbol, titel, stil, aktion string) {

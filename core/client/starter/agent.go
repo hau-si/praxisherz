@@ -674,6 +674,9 @@ func (a *Agent) anrufSetzen(n *Anruf) {
 	if a.anruf != nil && hashOf(a.anruf) == hashOf(n) {
 		return
 	}
+	if a.anruf != nil && a.anruf.Kennung != n.Kennung {
+		a.anrufAlt, a.anrufEnde = a.anruf, time.Now() // Klick, der gerade unterwegs ist
+	}
 	a.anruf = n
 	if err := anrufMelden(a.Ordner, n); err != nil {
 		protokoll(a.Ordner, "Anruf: Anzeige nicht geschrieben (%v)", err)

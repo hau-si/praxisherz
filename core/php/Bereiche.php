@@ -151,6 +151,19 @@ final class Bereiche {
         if ($this->db->setting('bereiche.telefon_importiert') === '1') $this->telefonMelden();
     }
 
+    /** PCs, an denen das Fenster „Anruf“ schon kommt, sobald jemand in der Warteschlange wartet (Vorgabe: nirgends). @return list<string> */
+    public function abWarteschlange(): array {
+        $d = json_decode((string)($this->db->setting('bereiche.ab_warteschlange') ?? '[]'), true);
+        return array_values(array_filter(is_array($d) ? $d : [], fn($x) => is_string($x) && preg_match(self::PC, $x) === 1));
+    }
+
+    /** Haken „Ab Warteschlange“ des Reiters „PCs“. @param list<string> $pcs bekannte PCs @param list<string> $an davon eingeschaltet */
+    public function abWarteschlangeSetzen(array $pcs, array $an): void {
+        $neu = array_values(array_unique([...array_diff($this->abWarteschlange(), $pcs), ...array_filter(array_intersect($pcs, $an), fn($x) => preg_match(self::PC, $x) === 1)]));
+        $this->db->store('bereiche.ab_warteschlange', (string)json_encode($neu));
+        if ($this->db->setting('bereiche.telefon_importiert') === '1') $this->telefonMelden();
+    }
+
     /** Module mit Geräten für „Daten prüfen“ und die Art ihrer Kennung (Tablet im Fragebogen, Unterschriftenpad in der Signatur). */
     private const PRUEF_MODULE = ['fragebogen' => 'tablet', 'signatur' => 'pad'];
     private const PRUEFGERAET = '/^(tablet|pad):[A-Za-z0-9_-]{1,40}$/D';
@@ -188,6 +201,7 @@ final class Bereiche {
     public function pcEntfernt(string $id): void {
         if (isset($this->pruefgeraetJePc()[$id])) $this->pruefgeraetSetzen([$id], [$id => '']);
         if (in_array($id, $this->ohneAnrufer(), true)) $this->anruferSetzen([$id], [$id]);
+        if (in_array($id, $this->abWarteschlange(), true)) $this->abWarteschlangeSetzen([$id], []);
         $pc = $this->zuordnung();
         if (!isset($pc[$id])) return;
         unset($pc[$id]);
@@ -238,7 +252,8 @@ final class Bereiche {
             elseif ($z['telefon'] !== '') $t[$pc] = $z['telefon'];
         }
         $ohne = $this->ohneAnrufer();
-        $neu = (string)json_encode(['format' => 1, 'telefone' => (object)$t] + ($selbst ? ['pc_telefone' => (object)$selbst] : []) + ($ohne ? ['ohne_anrufer' => $ohne] : []), JSON_UNESCAPED_UNICODE);
+        $warte = $this->abWarteschlange();
+        $neu = (string)json_encode(['format' => 1, 'telefone' => (object)$t] + ($selbst ? ['pc_telefone' => (object)$selbst] : []) + ($ohne ? ['ohne_anrufer' => $ohne] : []) + ($warte ? ['warteschlange' => $warte] : []), JSON_UNESCAPED_UNICODE);
         $datei = $ordner . '/pc-telefon.json';
         if ((string)@file_get_contents($datei) === $neu) return;
         if (@file_put_contents($datei . '.neu', $neu) === false) return;

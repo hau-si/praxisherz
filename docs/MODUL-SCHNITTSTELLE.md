@@ -847,6 +847,8 @@ Einzige Art bisher: `anruf` (Modul Telefon, `lib/telefon-ereignisse`):
 - `bis` > jetzt und höchstens 1 h nach `zeit`; das Modul löscht die Datei, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
 - Freiwillig `"oeffnen": true` und je Patient `rid` (Nummer im Verzeichnis, liest nur das Modul Telefon selbst): Das Fenster zeigt dann auch „In Praxisherz öffnen“ (unten).
 - Freiwillig `"auskunft": "<Name>"` (Nummer gehört nur einer Auskunftsperson, '' = mehreren mit verschiedenen Namen) und je Patient `"umfang": "termine"`: Der Titel heißt dann „Anna Beispiel ruft an für“, am Patienten steht „nur Termine und Rezepte“.
+- Freiwillig `"zeile": "<Satz>"` (bis 120 Zeichen): steht klein im Fenster. „Wartet in der Warteschlange“ = noch klingelt hier kein Telefon (dann ohne `telefon`, `patienten` und `nummer` dürfen leer sein), „Wartet: Muster, Eva“ = weiterer
+  Anrufer, während der eigene Anruf angezeigt wird. Nur an PCs aus `warteschlange` (unten). `ruf` und `vorher` (gleichbleibende und vorige Kennung) liest nur das Modul. Ältere Agents lassen die Zeile weg.
 - Der Agent bekommt `anruf` {kennung, titel, patienten [{text, gdt}], praxisherz} (`praxisherz` nur bei `oeffnen`, `gdt` leer ohne Patientennummer) – den GDT-Satz (6301) baut die Basis, der Agent schreibt ihn nach einem Klick.
 
 ## Bereiche und Telefon je PC (Basis ab 0.22.0-beta.432, core_api 14)
@@ -884,6 +886,7 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   Freiwillig `"pc_telefone": {"<PC>": "<Name>"}`: Diese Rechner sind selbst das Telefon („Dieser Rechner ist das Telefon“). Das Modul legt je Rechner eine
   Nebenstelle an bzw. löscht sie wieder; der Kopf `X-Praxisherz-Arbeitsplatz` nennt als `telefon` dann deren Nummer.
   Freiwillig `"ohne_anrufer": ["<PC>", …]`: dort zeigt das Fenster des Agenten keine Anrufer (Haken „Letzte Anrufer“ im Reiter „PCs“, Vorgabe an).
+  Freiwillig `"warteschlange": ["<PC>", …]`: dort kommt das Fenster „Anruf“ schon, wenn jemand in die Warteschlange kommt (Haken „ab Warteschlange“, Vorgabe aus).
 - `telefon/akte-<16 Hex>.json` (Telefon → Basis, 0660): `{"format": 1, "art": "akte", "platz": "<PC>", "nummer": "<Patientennummer>", "zeit": <Unix-Zeit>}` –
   „Akte öffnen“ aus dem Fenster des Agenten. Die Basis macht beim nächsten Abruf dieses PCs einen GDT-Aufruf daraus und löscht die Datei; nach 60 Sekunden
   verfällt sie. Nur das Modul Telefon, nur für Anrufer seiner Tagesliste. Der Agent selbst bekommt nie eine Patientennummer genannt, nur Namen und Kennungen.

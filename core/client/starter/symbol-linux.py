@@ -1261,6 +1261,13 @@ def anruf_norm(text):
     return ''.join(c for c in unicodedata.normalize('NFD', text) if not '\u0300' <= c <= '\u036f')
 
 
+def anruf_wartet(d):
+    """Zeile neben einem anderen Gespräch an diesem Rechner. Gleich WartetZeile in anruf.go."""
+    if d['telefon'] or not d['zeile']:
+        return d['zeile']
+    return 'Wartet: ' + (d['patienten'][0][0].partition(' · geb. ')[0] if len(d['patienten']) == 1 else re.sub('^Anruf (von|–) ', '', d['titel']))
+
+
 def anruf_passt(text, suche):
     """Kommt jedes Wort im Namen vor? Ziffern gelten für das Geburtsdatum. Gleiche Regel wie AnrufPasst in anrufliste.go."""
     m = re.fullmatch(r'(.+?) · geb\. ([0-9]{2})\.([0-9]{2})\.([0-9]{4})', text)
@@ -1374,7 +1381,7 @@ class Anruf:
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), anbieter, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
     def lesen(self):
-        """Geprüfter Inhalt von anruf.json: {kennung, titel, patienten [(text, t2med, praxisherz)], server, telefon {lage, annehmen}|None} oder None."""
+        """Geprüfter Inhalt von anruf.json: {kennung, titel, patienten [(text, t2med, praxisherz)], server, telefon {lage, annehmen}|None, zeile} oder None."""
         try:
             with open(os.path.join(DATEN, 'anruf.json'), encoding='utf-8') as f:
                 d = json.loads(f.read(65536))
@@ -1382,9 +1389,10 @@ class Anruf:
             t2med = d.get('t2med') if isinstance(d.get('t2med'), list) else []
             t = d.get('telefon')
             t = {'lage': t['lage'], 'annehmen': t.get('annehmen') is True} if isinstance(t, dict) and t.get('lage') in ('klingelt', 'gespraech') else None
+            zeile = str(d.get('zeile') or '')[:120]
             if (isinstance(kennung, str) and len(kennung) == 16 and all(c in '0123456789abcdef' for c in kennung) and isinstance(patienten, list)
-                    and (0 if t else 1) <= len(patienten) <= self.MAX and all(isinstance(p, str) and 0 < len(p) <= 120 for p in patienten)):
-                return {'kennung': kennung, 'titel': str(d.get('titel') or 'Anruf')[:120], 'server': d.get('server') is True, 'telefon': t,
+                    and (0 if t or zeile else 1) <= len(patienten) <= self.MAX and all(isinstance(p, str) and 0 < len(p) <= 120 for p in patienten)):
+                return {'kennung': kennung, 'titel': str(d.get('titel') or 'Anruf')[:120], 'server': d.get('server') is True, 'telefon': t, 'zeile': zeile,
                         'patienten': [(p, nr >= len(t2med) or t2med[nr] is True, d.get('praxisherz') is True) for nr, p in enumerate(patienten)]}
         except (OSError, ValueError, TypeError, AttributeError):
             pass
@@ -1402,14 +1410,16 @@ class Anruf:
         s = self.ton.stand if self.ton else {}
         g = s.get('gespraech')
         if g:
-            da = bool(d) and g.get('richtung') != 'aus'
+            wartet = bool(d and d['zeile'] and not d['telefon'])     # dieser Anrufer steht in der Warteschlange, das Gespräch ist ein anderes
+            da = bool(d) and g.get('richtung') != 'aus' and not wartet
             return {'kennung': 'ton-' + g['id'], 'titel': g.get('name') or g.get('nummer') or 'Unbekannte Nummer', 'server': da and d['server'], 'telefon': None,
-                    'patienten': d['patienten'] if da else [], 'ton': g, 'lage': s.get('lage'), 'anruf': d['kennung'] if d else ''}
+                    'patienten': d['patienten'] if da else [], 'ton': g, 'lage': s.get('lage'), 'anruf': d['kennung'] if d and not wartet else '',
+                    'zeile': anruf_wartet(d) if d else ''}
         if self.daten and self.daten.get('ton') is not None:   # Gespräch zu Ende: „Besetzt“ und Ähnliches bleibt kurz stehen
-            if d:
+            if d and (d['telefon'] or not d['zeile']):
                 self.weg = d['kennung']
             if s.get('text'):
-                return {**self.daten, 'ton': {}, 'ende': s['text'], 'patienten': []}
+                return {**self.daten, 'ton': {}, 'ende': s['text'], 'patienten': [], 'zeile': ''}
             return None if d is None else d
         return d
 
@@ -1634,6 +1644,8 @@ class Anruf:
             kopf.pack_start(self.rund('Schließen', 'zu', self.zu, '', 'winzig'), False, False, 0)
         kasten.pack_start(kopf, False, False, 0)
         self.satz = None
+        if d['zeile']:
+            kasten.pack_start(self.text(d['zeile'], klein=True), False, False, 2)
         if d.get('ton') is not None:
             self.ton_zeichnen(kasten)
         t = d['telefon']

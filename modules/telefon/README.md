@@ -107,6 +107,8 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
   Tasten im Fenster „Anruf“. Braucht Chrome, Edge oder Chromium und ein Mikrofon. Steht daneben ein
   Tischtelefon, schalten Kopfhörer und Hörer um: Es klingelt nur das gewählte Gerät, auch in der Warteschlange.
 - **Tischtelefon vom PC bedienen:** Anruf am PC annehmen und auflegen, soweit das Telefon es kann (Probe je Telefon in den Einstellungen).
+- **Fenster „Anruf“ schon ab Warteschlange (Vorgabe aus, je PC):** Einrichtung → Arbeitsplätze → PCs, Haken „ab Warteschlange“. Dann steht rechts unten, wer wartet, mit Akte und Praxisherz,
+  auch wenn das eigene Telefon besetzt oder abgemeldet ist. „Annehmen“ kommt dazu, sobald es an diesem Platz klingelt.
 - **Rückruf aus der Warteschlange (Vorgabe aus):** Wer länger wartet, kann mit der 5 einen Rückruf wünschen; er steht sofort bei den Anliegen.
 - **Patientenübersicht aus T2med:** ein Klick in der Akte öffnet die Übersicht des Patienten (Aufruf „Patientenübersicht“, FHIR oder GDT).
 - **Aufgabe in der Übersicht des Patienten:** Ein Tipp auf Rezept, Überweisung, Rückruf, Termin oder Sonstiges genügt; der Eintrag steht gleich richtig einsortiert unter „Anliegen“ (für heute, wenn nichts anderes gewählt ist).

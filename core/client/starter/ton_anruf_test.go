@@ -92,6 +92,39 @@ func TestTonAnruf(t *testing.T) {
 	}
 }
 
+// Anrufer in der Warteschlange: eigenes Fenster ohne Knöpfe; neben einem anderen Gespräch nur eine Zeile.
+func TestAnrufWartet(t *testing.T) {
+	k := strings.Repeat("a", 16)
+	a := &Anruf{Kennung: k, Titel: "Anruf – Nummer unterdrückt", Zeile: "Wartet in der Warteschlange"}
+	if !a.Gueltig() || (&Anruf{Kennung: k}).Gueltig() || (&Anruf{Kennung: k, Zeile: strings.Repeat("x", 121)}).Gueltig() {
+		t.Fatal("Gueltig")
+	}
+	ordner := t.TempDir()
+	if err := anrufMelden(ordner, a); err != nil {
+		t.Fatal(err)
+	}
+	v, ok := AnrufLesen(ordner)
+	d := &v
+	if !ok || !d.WartetNur() || d.WartetZeile() != "Wartet: Nummer unterdrückt" {
+		t.Fatalf("%+v", d)
+	}
+	teile, _ := AnrufTeile(*d, false)
+	if s := anrufTexte(teile); s != "|Anruf – Nummer unterdrückt|Schließen|Wartet in der Warteschlange" {
+		t.Fatal(s)
+	}
+	d.Patienten = []string{"Beispiel, Jonas · geb. 12.03.1978"}
+	m := &AnrufMischer{}
+	g := &TonGespraech{ID: strings.Repeat("b", 16), Richtung: "ein", Nummer: "0301234568", Seit: 1700000000}
+	i := m.Mischen(d, TonStand{Lage: "gespraech", Gespraech: g})
+	teile, _, _ = AnrufInhaltTeile(*i, false, TonKlapp{}, time.Unix(1700000075, 0))
+	if s := anrufTexte(teile); !strings.Contains(s, "|Wartet: Beispiel, Jonas|") || strings.Contains(s, "geb.") || i.BeimServer != "" {
+		t.Fatal(s) // die Herzen des Wartenden gehören nicht in das Gespräch mit jemand anderem
+	}
+	if i = m.Mischen(d, TonStand{}); i == nil || i.Kennung != k {
+		t.Fatalf("nach dem Gespräch steht der Wartende da: %+v", i)
+	}
+}
+
 func TestFensterGeraete(t *testing.T) {
 	f := Fenster{Telefon: true, Stand: &TelStand{An: true, Telefon: &TelAnschluss{"201", "Empfang", "an"}}}
 	zeigt := func() string {

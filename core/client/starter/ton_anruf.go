@@ -59,15 +59,18 @@ func (m *AnrufMischer) mischen(d *AnrufAnzeige, s TonStand) *AnrufInhalt {
 			i.Titel = "Unbekannte Nummer"
 		}
 		if d != nil {
-			i.BeimServer = d.Kennung
-			if g.Richtung != "aus" {
+			i.Zeile = d.WartetZeile()
+			if !d.WartetNur() {
+				i.BeimServer = d.Kennung
+			}
+			if g.Richtung != "aus" && !d.WartetNur() {
 				i.Patienten, i.T2med, i.Praxisherz, i.Server = d.Patienten, d.T2med, d.Praxisherz, d.Server
 			}
 		}
 		return i
 	}
 	if m.letzter != nil && m.letzter.IstTon { // Gespräch zu Ende: „Besetzt“ und Ähnliches bleibt kurz stehen
-		if d != nil {
+		if d != nil && !d.WartetNur() {
 			m.Weg = d.Kennung
 		}
 		if s.Text != "" {
@@ -82,7 +85,7 @@ func (m *AnrufMischer) mischen(d *AnrufAnzeige, s TonStand) *AnrufInhalt {
 
 // Bild: ändert sich dieser Text, wird das Fenster neu gezeichnet (die Dauer läuft ohne Neuzeichnen weiter).
 func (i *AnrufInhalt) Bild() string {
-	b := fmt.Sprint(i.Kennung, i.Lage, i.Ende, len(i.Patienten))
+	b := fmt.Sprint(i.Kennung, i.Lage, i.Ende, i.Zeile, len(i.Patienten))
 	if i.Telefon != nil {
 		b += fmt.Sprint(i.Telefon.Lage, i.Telefon.Annehmen)
 	}
@@ -157,6 +160,10 @@ func AnrufInhaltTeile(i AnrufInhalt, alle bool, k TonKlapp, jetzt time.Time) ([]
 	const rand, breit = anrufRand, anrufWeiteTon - 2*anrufRand
 	t := []AnrufTeil{{Art: "titel", X: rand, Y: rand, W: breit, H: 22, Text: i.Titel}, {Art: "satz", X: rand, Y: rand + 22, W: breit, H: 18, Text: i.Satz(jetzt)}}
 	y, x := rand+48, rand
+	if i.Zeile != "" {
+		t = append(t, AnrufTeil{Art: "klein", X: rand, Y: rand + 42, W: breit, H: 18, Text: i.Zeile})
+		y += 20
+	}
 	g := i.Ton
 	if g == nil {
 		return t, anrufWeiteTon, y + rand - 8
