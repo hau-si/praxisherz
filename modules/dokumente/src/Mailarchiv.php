@@ -634,6 +634,33 @@ final class Mailarchiv {
         return count($dateien);
     }
 
+    /**
+     * Mehrere markierte E-Mails auf einmal. Schon Exportiertes geht nicht noch einmal hinaus, Spam, Papierkorb und Patientenanliegen nie. Eine unlesbare hält die übrigen nicht auf.
+     * @param list<int> $ids @return array{n: int, schon: int, fehler: list<string>}
+     */
+    public static function exportierenMehrere(\PraxisherzModul $k, array $ids, string $wer): array {
+        $h = self::exportHindernis($k);
+        if ($h !== '') throw new \InvalidArgumentException($h);
+        $o = ['n' => 0, 'schon' => 0, 'fehler' => []];
+        foreach (array_slice(array_values(array_unique($ids)), 0, 100) as $id) {
+            $titel = 'Eine E-Mail';
+            try {
+                $d = self::eins($id);
+                $titel = '„' . mb_substr((string)$d['betreff'] ?: 'ohne Betreff', 0, 60) . '“';
+                if ($d['status'] === 'papierkorb' || (int)$d['mail_ordner'] === self::fest('spam')) { $o['fehler'][] = $titel . ' liegt in Spam oder Papierkorb.'; continue; }
+                $m = self::mail($d);
+                // Versehentlich mitmarkiert: Anliegen von Patienten gehören nicht in den Ordner der Buchhaltung
+                if (in_array($m['art'], self::PATIENT, true) && (int)$d['mail_ordner'] !== self::fest('rechnungen')) { $o['fehler'][] = $titel . ' ist ein Patientenanliegen.'; continue; }
+                if ((int)$m['export'] > 0) { $o['schon']++; continue; }
+                self::exportieren($k, $id, $wer);
+                $o['n']++;
+            } catch (\InvalidArgumentException | \RuntimeException $e) {
+                $o['fehler'][] = $titel . ': ' . $e->getMessage();
+            }
+        }
+        return $o;
+    }
+
     /** Einen Anhang als eigenes Dokument in den Posteingang geben (wird dort aufbereitet und gelesen). Liefert dessen Nummer. */
     public static function anhangInEingang(int $id, int $nr, string $wer): int {
         $d = self::eins($id);

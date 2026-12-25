@@ -9,10 +9,18 @@ namespace PraxisherzDokumente;
 final class MailAnsicht extends Ansicht {
     public const MELDUNGEN = ['mail-ordner' => 'Ordner gespeichert.', 'mail-ordner-weg' => 'Ordner gelöscht. Seine E-Mails liegen wieder im Eingang.', 'mail-verschoben' => 'Verschoben.',
         'mail-sortiert' => 'Die Vorschläge der KI sind übernommen.', 'mail-vorschlag-weg' => 'Der Vorschlag ist verworfen. Die E-Mail bleibt im Eingang.', 'mail-beantwortet' => 'Die Antwort ist auf dem Weg.',
-        'mail-ki' => 'Die KI hat die E-Mail eingeordnet.', 'mail-ki-spaeter' => 'Die KI ist noch nicht so weit. Das Ergebnis kommt von selbst nach.', 'mail-export' => 'In den Rechnungsausgang gelegt.', 'mail-anhang' => 'Der Anhang liegt im Posteingang und wird dort aufbereitet.',
+        'mail-ki' => 'Die KI hat die E-Mail eingeordnet.', 'mail-ki-spaeter' => 'Die KI ist noch nicht so weit. Das Ergebnis kommt von selbst nach.', 'mail-export' => 'In den Rechnungsausgang gelegt.', 'mail-exporte' => 'Die markierten E-Mails liegen im Rechnungsausgang.', 'mail-exporte-schon' => 'Die markierten E-Mails liegen im Rechnungsausgang. Was schon früher dort war, wurde nicht noch einmal abgelegt.', 'mail-anhang' => 'Der Anhang liegt im Posteingang und wird dort aufbereitet.',
         'mail-regel' => 'Regel gespeichert. Sie gilt für E-Mails, die ab jetzt eingehen.', 'mail-regel-weg' => 'Regel gelöscht.', 'mail-zurueck' => 'Das Verschieben ist zurückgenommen.',
         'mail-antwort-zurueck' => 'Zurückgenommen: Es wurde nichts verschickt. Ihr Text steht wieder im Antwortfeld.'];
     private const FEST = ['eingang' => 'eingang', 'rechnungen' => 'rechnung', 'werbung' => 'ansage', 'spam' => 'schutz'];
+
+    /** Leiste „n gewählt“: alle markierten E-Mails in den Rechnungsausgang; ohne Netzwerkordner ausgegraut mit Grund. In Spam und Papierkorb gibt es den Knopf nicht. */
+    private static function exportKnopf(\PraxisherzModul $k, string $wo): string {
+        if (in_array($wo, ['papierkorb', (string)Mailarchiv::fest('spam')], true)) return '';
+        $h = Mailarchiv::exportHindernis($k);
+        return '<button type="button" class="button secondary mit-icon" data-dk-mailexport="' . dk_h(self::u('/emails/export')) . '" disabled' . ($h !== '' ? ' data-dk-fehlt title="' . dk_h($h . ' (Einstellungen → E-Mails)') . '"' : ' title="Die PDF-Anhänge der markierten E-Mails in den Rechnungsausgang legen"') . '>'
+            . self::ico('rechnung') . 'Rechnungsausgang</button>';
+    }
 
     private static function tagsVon(array $d, array $m): string {
         $o = '';
@@ -208,7 +216,7 @@ final class MailAnsicht extends Ansicht {
             $ziele = '<option value="">– Ordner wählen –</option>';
             foreach ($alle as $x) $ziele .= '<option value="' . (int)$x['id'] . '">' . ((int)$x['tiefe'] ? '– ' : '') . dk_h((string)$x['name']) . '</option>';
             $o .= '<div class="dk-stapel" data-dk-mailstapel hidden><strong data-dk-stapelzahl>0 gewählt</strong><button type="button" class="dk-link" data-dk-mailalle>Alle</button><select data-dk-mailziel aria-label="Verschieben nach">' . $ziele
-                . '<option value="erledigt">Erledigt</option><option value="papierkorb">Papierkorb</option></select><button type="button" class="button primary" data-dk-mailschieben disabled>Verschieben</button><button type="button" class="dk-link" data-dk-mailaus>Abbrechen</button></div>';
+                . '<option value="erledigt">Erledigt</option><option value="papierkorb">Papierkorb</option></select><button type="button" class="button primary" data-dk-mailschieben disabled>Verschieben</button>' . self::exportKnopf($k, $wo) . '<button type="button" class="dk-link" data-dk-mailaus>Abbrechen</button></div>';
         }
         $o .= '<div class="vg-liste">';
         foreach ($liste as $zeile) {

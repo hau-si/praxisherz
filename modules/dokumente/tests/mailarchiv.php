@@ -170,6 +170,12 @@ $job = json_decode((string)file_get_contents($jobs[0] ?? ''), true);
 check(count($jobs) === 1 && $job['ziel'] === 'nas1' && $job['ordner'] === 'Buchhaltung/Rechnungen' && preg_match('/^\d{4}-\d{2}-\d{2}_Labor-Beispiel-GmbH_Rechnung-2026-1187\.pdf$/', $job['name'])
     && str_starts_with((string)file_get_contents(substr($jobs[0], 0, -5) . '.daten'), '%PDF-'), 'Auftrag an die Ablage: ' . json_encode($job, JSON_UNESCAPED_UNICODE));
 check(Mailarchiv::mail(Dokumente::eins($m2))['export'] > 0, 'als exportiert vermerkt');
+// Alle markierten auf einmal: nur, was noch nicht dort ist; Papierkorb und Unbekanntes nie, der Rest geht trotzdem
+$m = Mailarchiv::exportierenMehrere($k, [$m2, $m4, $m5, $m4, 99999], 'Anna Muster');
+check($m['n'] === 1 && $m['schon'] === 1 && count($m['fehler']) === 2 && str_contains($m['fehler'][0], 'Papierkorb') && count(glob("$dir/ablage/*.json")) === 2 && Mailarchiv::mail(Dokumente::eins($m4))['export'] > 0, 'mehrere: ' . json_encode($m, JSON_UNESCAPED_UNICODE));
+check(Mailarchiv::exportierenMehrere($k, [$m2, $m4], 'Anna Muster') === ['n' => 0, 'schon' => 2, 'fehler' => []] && count(glob("$dir/ablage/*.json")) === 2, 'nichts doppelt');
+Dokumente::setzen($m4, ['mail' => (string)json_encode(['art' => 'termin', 'export' => 0] + Mailarchiv::mail(Dokumente::eins($m4)))]);
+check(Mailarchiv::exportierenMehrere($k, [$m4], 'Anna Muster')['fehler'][0] !== '' && count(glob("$dir/ablage/*.json")) === 2, 'Patientenanliegen nie zur Buchhaltung');
 // Anhang als eigenes Dokument in den Posteingang
 $dok = Mailarchiv::anhangInEingang($m2, 1, 'Anna Muster');
 check($dok > 0 && Dokumente::eins($dok)['quelle'] === 'email' && (int)Dokumente::eins($dok)['mail_ordner'] === 0 && count(Dokumente::liste('offen')) === 1, 'Anhang liegt im Posteingang');

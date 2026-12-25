@@ -512,13 +512,14 @@
       location.href = u.toString();
     };
     // Mehrere wählen ohne Strg-Taste (Handy, Tablet): der Knopf im Listenkopf macht aus dem Antippen ein Markieren; die Leiste legt alle in einen Ordner.
-    var wahl = false, wahlKnopf = document.querySelector('[data-dk-mailwahl]'), leiste = document.querySelector('[data-dk-mailstapel]');
+    var wahl = false, wahlKnopf = document.querySelector('[data-dk-mailwahl]'), leiste = document.querySelector('[data-dk-mailstapel]'), ausgang = leiste && leiste.querySelector('[data-dk-mailexport]');
     var wahlZeigen = function () {
       if (!leiste) return;
       var n = gewaehlt().length;
       leiste.hidden = !wahl && n < 2;
       leiste.querySelector('[data-dk-stapelzahl]').textContent = n + ' gewählt';
       leiste.querySelector('[data-dk-mailschieben]').disabled = n === 0 || leiste.querySelector('[data-dk-mailziel]').value === '';
+      if (ausgang) ausgang.disabled = n === 0 || ausgang.hasAttribute('data-dk-fehlt');
       wahlKnopf.classList.toggle('haupt', wahl);
       wahlKnopf.setAttribute('aria-pressed', wahl ? 'true' : 'false');
       document.body.classList.toggle('dk-wahlmodus', wahl);
@@ -562,6 +563,12 @@
         var an = gewaehlt().length < zeilen.length;
         zeilen.forEach(function (x) { x.classList.toggle('dk-gewaehlt', an); });
         wahlZeigen();
+      });
+      if (ausgang) ausgang.addEventListener('click', function () {
+        ausgang.disabled = true;
+        fetch(ausgang.dataset.dkMailexport, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({ids: gewaehlt().map(function (x) { return Number(x.dataset.dkMail); })})})
+          .then(function (r) { return r.json(); }).then(function (d) { if (d.ok) neuLaden(d.ok); else { wahlZeigen(); Praxisherz.meldung(d.error || 'Ablegen nicht möglich.', false); } })
+          .catch(function () { wahlZeigen(); Praxisherz.meldung('Keine Verbindung. Bitte noch einmal versuchen.', false); });
       });
       leiste.querySelector('[data-dk-mailziel]').addEventListener('change', wahlZeigen);
       leiste.querySelector('[data-dk-mailschieben]').addEventListener('click', function () {

@@ -339,6 +339,18 @@ try {
         }
         $json(['ok' => true, 'n' => $n, 'ordner' => $name, 'vorher' => (object)$vorher]);
     }
+    if ($rel === '/emails/export') {
+        // Mehrere markierte E-Mails in den Rechnungsausgang (Netzwerkordner)
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['eingang']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $ein = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
+        $mids = array_values(array_filter(array_map('intval', array_filter((array)($ein['ids'] ?? []), 'is_scalar')), static fn(int $i): bool => $i > 0));
+        if (!$mids) $json(['error' => 'Bitte zuerst E-Mails markieren.'], 422);
+        try { $a = Mailarchiv::exportierenMehrere($k, $mids, $wer['name']); } catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+        if ($a['fehler']) $json(['error' => $a['n'] . ' von ' . count($mids) . ' abgelegt. Nicht abgelegt: ' . implode(' ', array_slice($a['fehler'], 0, 3))], 422);
+        $json(['ok' => $a['schon'] > 0 ? 'mail-exporte-schon' : 'mail-exporte', 'n' => $a['n']]);
+    }
     if (preg_match('#^/emails/anhang/([0-9]{1,9})/([0-9]{1,2})\.pdf$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); exit; }
         if (!$r['eingang'] && !$r['vidieren']) $k->verweigern();

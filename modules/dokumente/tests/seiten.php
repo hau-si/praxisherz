@@ -555,6 +555,10 @@ $s = aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, $kopfJson, (str
 check(code($s) === 200 && str_contains($s, '"ok":true') && str_contains($s, '"ordner":"Kollegen"') && preg_match('/"vorher":\{"' . $mailId . '":"\d+"\}/', $s), 'Ziehen und Ablegen mit Ort für Rückgängig: ' . substr($s, 0, 200));
 check(code(aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'], '{}')) === 403 && code(aufruf($dir, '/dokumente/emails/verschieben', 'erika', null, $kopfJson, '{}')) === 403
     && code(aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, $kopfJson, '{"ids":[1],"ziel":"../x"}')) === 422, 'Verschieben: Marke, Recht, Ziel geprüft');
+$exp = static fn(array $kopf, string $wer = 'anna', ?array $ids = null): string => aufruf($dir, '/dokumente/emails/export', $wer, null, $kopf, (string)json_encode(['ids' => $ids ?? [$mailId]]));
+check(code($exp(['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'])) === 403 && code($exp($kopfJson, 'erika')) === 403 && code($exp($kopfJson, 'anna', [])) === 422 && str_contains($exp($kopfJson), 'noch nicht gew'), 'Export mehrerer: Marke, Recht, Auswahl, Ziel geprüft');
+$s = aufruf($dir, '/dokumente/emails?o=' . $om[1], 'anna');
+check(preg_match('/data-dk-mailexport="[^"]+" disabled data-dk-fehlt title="Der Ordner für Rechnungen ist noch nicht gewählt/', $s) === 1, 'Knopf für alle markierten: ohne Ziel ausgegraut mit Grund');
 check(is_file("$dir/austausch/zurueck/20261220_080500_mail-0a1b2c3d4e5f.json"), 'Telefon erfährt vom Einsortieren');
 $s = aufruf($dir, '/dokumente/emails?o=' . $om[1], 'anna');
 check(str_contains($s, 'Rechnung 2026-1187') && str_contains($s, 'value="mail-ordner-weg"') && str_contains($s, 'data-loeschen="Ordner löschen?"'), 'E-Mail im eigenen Ordner, Ordner änderbar');
