@@ -8,10 +8,11 @@ $haken = (string)($argv[1] ?? '');
 try {
     if ($haken === 'install' || $haken === 'update') {
         Speicher::pdo();
+        \PraxisherzPersonal\Qualifikationen::melden();
         echo "Personal bereit.\n";
         exit(0);
     }
-    if ($haken === 'remove') { \PraxisherzPersonal\Besetzungsplan::entfernen(); exit(0); } // Daten bleiben erhalten
+    if ($haken === 'remove') { \PraxisherzPersonal\Besetzungsplan::entfernen(); \PraxisherzPersonal\Qualifikationen::entfernen(); exit(0); } // Daten bleiben erhalten
     if ($haken === 'busy') exit(0);
     if ($haken === 'health') {
         foreach (['pdo_sqlite', 'mbstring', 'sodium'] as $ext) {
@@ -27,6 +28,8 @@ try {
         try { \PraxisherzPersonal\Abschluss::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung: ' . get_class($e)); }
         // Verbandbuch: nach fünf Jahren löschen (fest). Nichts davon ins Protokoll, auch nicht die Zahl.
         try { \PraxisherzPersonal\Verbandbuch::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung Verbandbuch: ' . get_class($e)); }
+        // Lehrpraxis: zehn Jahre nach dem Praktikum, ohne Zusage früher (fest); auch hier keine Zahl und kein Name.
+        try { \PraxisherzPersonal\Lehrpraxis::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung Lehrpraxis: ' . get_class($e)); }
         // Prüfwerte der Zeiterfassung ins Systemprotokoll (nur Zahl der Zeilen und Prüfwert, nie Namen oder Zeiten): Dort kann das Modul nichts ändern.
         try {
             foreach (\PraxisherzPersonal\Kette::stand() as $t => $s) echo 'personal: ' . $t . ' ' . ($s['ok'] ? $s['zahl'] . ' Zeilen, Prüfwert ' . ($s['kopf'] !== '' ? $s['kopf'] : '-') : 'KETTE VERÄNDERT ab Zeile ' . $s['fehler']) . "\n";
@@ -41,6 +44,7 @@ try {
             \PraxisherzPersonal\Bewerbungen::einsammeln($sendenB, (string)($km->praxis()['name'] ?: Speicher::einstellung('praxis_name', '')));
         } catch (\Throwable $e) { error_log('personal: Bewerbungen: ' . get_class($e)); }
         \PraxisherzPersonal\Urlaub::abwesendMelden();   // Vertretung im Modul Dokumente, Telefon, QM und Besetzung im Modul Kalender: Zeitraum rückt jeden Tag weiter
+        \PraxisherzPersonal\Qualifikationen::melden();   // wer gestern ausgeschieden ist, zählt nicht mehr
         $an = Fristen::mailAdressen();
         if (!$an) exit(0);
         $k = pe_modul();

@@ -235,12 +235,14 @@ fi
 if gruppe module; then
 step 'Modul Personal (modules/personal/tests)'
 php modules/personal/tests/personal.php
+php modules/personal/tests/qualifikationen.php
 php modules/personal/tests/zeiten.php
 php modules/personal/tests/stempelluecken.php
 php modules/personal/tests/urlaub.php
 php modules/personal/tests/dienst.php
 php modules/personal/tests/besetzung.php
 php modules/personal/tests/lehrpraxis.php
+php modules/personal/tests/lehrfrist.php
 php modules/personal/tests/bewerbungen.php
 php modules/personal/tests/abschluss.php
 php modules/personal/tests/verbandbuch.php

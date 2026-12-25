@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 26;
+    public const VERSION = 27;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -499,6 +499,11 @@ final class Speicher {
             // Die Mails der Lehrpraxis duzen jetzt: Wer den früheren mitgelieferten Text unverändert gespeichert hat, bekommt den neuen; Eigenes bleibt.
             $weg = $pdo->prepare('DELETE FROM einstellungen WHERE name = ? AND wert = ?');
             foreach (['lehr_eingang_betreff' => Lehrpraxis::EINGANG_BETREFF_SIE, 'lehr_eingang_text' => Lehrpraxis::EINGANG_TEXT_SIE, 'lehr_zusage_text' => Lehrpraxis::ZUSAGE_TEXT_SIE] as $n => $alt) $weg->execute([$n, $alt]);
+        }
+        if ($v < 27) {
+            // Qualifikationen.php: Datum JJJJ-MM-TT oder leer, Haken 0|1. Eine Zeile je Person, erst mit der ersten Angabe.
+            $pdo->exec("CREATE TABLE IF NOT EXISTS qualifikationen (mitarbeiter INTEGER PRIMARY KEY REFERENCES mitarbeiter(id) ON DELETE CASCADE, naepa TEXT NOT NULL DEFAULT '', verah TEXT NOT NULL DEFAULT '', tele TEXT NOT NULL DEFAULT '',
+                geri INTEGER NOT NULL DEFAULT 0, palli_zusatz INTEGER NOT NULL DEFAULT 0, kurs40 INTEGER NOT NULL DEFAULT 0, palli_kvb TEXT NOT NULL DEFAULT '')");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

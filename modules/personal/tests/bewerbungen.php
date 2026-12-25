@@ -16,7 +16,7 @@ Bewerbungen::$austausch = "$dir/homepage_personal";
 Bewerbungen::$jetzt = (int)strtotime('2027-03-01 10:00:00');
 $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 $pdo = Speicher::pdo();
-check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 26, 'Schema 26');
+check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 27, 'Schema 27');
 
 // ---- Stellen ----
 check(fehler(fn() => Bewerbungen::stelleSpeichern(0, ['titel' => 'MFA', 'art' => 'x', 'umfang' => 'voll', 'text' => 'a']), 'Art')

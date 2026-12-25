@@ -629,7 +629,8 @@ final class ZeitAnsicht {
         $alt = Abschluss::aeltester();
         $grenze = Abschluss::loeschGrenze();
         $o = '<p class="pe-hin">' . ($alt !== '' ? 'Älteste gespeicherte Arbeitszeit: ' . Personal::d($alt) . '. ' : 'Noch keine Arbeitszeit gespeichert. ')
-            . ($grenze !== '' ? 'Gelöscht wird alles vor dem ' . Personal::d($grenze) . '.' : 'Es wird nichts von selbst gelöscht.') . ' Abgesagte Bewerbungen mit Unterlagen löscht Praxisherz immer nach ' . intdiv(Bewerbungen::LOESCHEN_TAGE, 30) . ' Monaten.</p>';
+            . ($grenze !== '' ? 'Gelöscht wird alles vor dem ' . Personal::d($grenze) . '.' : 'Arbeitszeiten werden nicht von selbst gelöscht.') . ' Abgesagte Bewerbungen mit Unterlagen löscht Praxisherz immer nach ' . intdiv(Bewerbungen::LOESCHEN_TAGE, 30)
+            . ' Monaten, Angaben und Dokumente der Lehrpraxis nach einer Zusage immer ' . Lehrpraxis::LOESCHEN_JAHRE . ' Jahre nach dem Ende des Praktikums.</p>';
         if (self::r('akte') && ($akten = Abschluss::alteAkten())) {
             $o .= '<p class="notice warn">Seit mehr als drei Jahren ausgeschieden: ' . implode(', ', array_map(static fn($m) => '<a href="' . pe_h(Ansicht::u('/team', ['id' => $m['id'], 'zeige' => 'weg'])) . '">' . pe_h($m['name']) . '</a> (' . Personal::d((string)$m['austritt']) . ')', array_slice($akten, 0, 12)))
                 . '. Bitte prüfen, ob diese Akten noch gebraucht werden (in der Akte unter „Stammdaten“ auf „Akte löschen“). Unterlagen der Lohnabrechnung bewahrt das Lohnbüro nach eigenen Fristen auf.</p>';
