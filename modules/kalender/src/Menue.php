@@ -21,7 +21,7 @@ final class Menue {
     /** Ab so vielen Buchungen in 15 Minuten fragt die Tagesliste nach. */
     public const VIELE = 6;
     /** Was das Telefon in telefon.json melden darf */
-    private const STAENDE = ['ok', 'ki', 'ablauf', 'taste', 'stimme', 'aufnahme', 'ordner', 'ansagen'];
+    private const STAENDE = ['ok', 'ki', 'ablauf', 'taste', 'stimme', 'aufnahme', 'ordner', 'ansagen', 'ausfall'];
 
     // ---- Schalter ---------------------------------------------------------------------------------------------------
 
@@ -294,6 +294,7 @@ final class Menue {
         if (!($lebt = self::lebt()) || self::telefon() === '') return $frisch ? $o('gelb', 'anlauf', 'Wird eingerichtet. Das dauert etwa eine Minute.')
             : (!$lebt ? $o('rot', 'dienst', 'Der Dienst für das Telefonmenü läuft nicht. Das Telefon nimmt Terminwünsche auf wie bisher. Bitte unter Einrichtung → Module das Modul Kalender neu starten.') : $o('rot', 'still', 'Das Modul Telefon meldet sich nicht.'));
         $satz = match ($t = self::telefon()) {
+            'ausfall' => ['Das Telefon ist ausgefallen, zurzeit kommt kein Anruf an.', 'start'],
             'ablauf' => ['Das Telefon nutzt das ausführliche Menü. Bitte im Telefon auf „Einfach“ stellen.', 'ablauf'],
             'taste' => ['Im Telefonmenü hat „Termin“ keine Taste.', 'ablauf'],
             'stimme' => ['Im Telefon ist noch keine Stimme eingerichtet.', 'einstellungen'],

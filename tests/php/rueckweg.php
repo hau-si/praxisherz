@@ -331,6 +331,19 @@ function test_abbruch_an_jeder_stelle(): void {
     }
 }
 
+/** Marke und Quittung vom PC zusammen: eine Datei mit Quittung, die Marke steht, und ein zweiter Aufruf schreibt nichts mehr. */
+function test_marke_mit_quittung(): void {
+    $dir = tmpdir(); $k = weg_modul($dir, true, false, false); $m = new MarkenSpeicher(); $akte = [];
+    $los = static function () use ($k, $m, &$akte): array {
+        return PraxisherzRueckweg::ablegen($k, ['marke' => $m->marke(), 'quittung' => true, 'fhir' => new WegFhir(), 'aktion' => 'sono', 'titel' => 'Test', 'platz' => str_repeat('ab', 8),
+            'patient' => ['nummer' => '4711', 'nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '1985-05-12'], 'teile' => marke_teile($m, $akte)]);
+    };
+    $r = $los(); $d = array_values(weg_dateien($dir));
+    check($r['weg'] === 'gdt' && count($d) === 1 && $d[0]['quittung'] === true && PraxisherzGdt::quittung($k, $r['kennung'])['stand'] === 'liegt', 'Datei mit Quittung');
+    check(!$m->marke()->fehlt() && !$m->marke()->unklar() && $m->marke()->steht('Dokument'), 'Marke steht');
+    check($los()['kennung'] === '' && count(weg_dateien($dir)) === 1, 'kein zweites Mal');
+}
+
 function test_marke_ablehnung_und_unklar(): void {
     $dir = tmpdir(); $k = weg_modul($dir, false, true, false);
     $m = new MarkenSpeicher(); $akte = []; $wirft = [];

@@ -4,7 +4,7 @@ declare(strict_types=1);
 // (menue_hilfe.php); gegen dieselbe Prüfdatei testet das Modul Telefon. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/menue_hilfe.php';
-use PraxisherzKalender\{Absage, Aktionen, Anliegen, Anruf, Besetzung, Belegt, Frei, Klaeren, Kontakt, Menue, MenueAngebot, MenueAuftrag, MenuePatient, Nachricht, Oeffnung, Obergrenze, Online, OnlineAngebot, Pflege, Speicher, T2medSperre, Tagesplan, Tagessperre, Terminarten, Termine, Zaehler, Zeit, Zeitsperre};
+use PraxisherzKalender\{Absage, Aktionen, Anliegen, Anruf, Besetzung, Belegt, Frei, Hinweise, Klaeren, Kontakt, Menue, MenueAngebot, MenueAuftrag, MenuePatient, Nachricht, Oeffnung, Obergrenze, Online, OnlineAngebot, Pflege, Speicher, T2medSperre, Tagesplan, Tagessperre, Terminarten, Termine, Zaehler, Zeit, Zeitsperre};
 
 $HEUTE = '2027-01-12';
 /** Neue leere Praxis: Akuttermin mit 10 Minuten Dauer, Mo, Di, Do, Fr 10–11, Mi 8–9, Menü an. */
@@ -376,9 +376,11 @@ check(Speicher::zahl('SELECT COUNT(*) FROM menue') === 0 && Speicher::zahl('SELE
 // ---- Zustand: ein Satz, der erste, der zutrifft ----
 $neu();
 check(Menue::zustand($k)['text'] === 'Läuft. Zurzeit sind 8 Zeiten am Telefon frei.' && Menue::zustand($k)['art'] === 'an', Menue::zustand($k)['text']);
-foreach (['ki' => ['an', 'KI'], 'ablauf' => ['rot', 'ausführliche Menü'], 'taste' => ['rot', 'keine Taste'], 'stimme' => ['rot', 'keine Stimme'], 'aufnahme' => ['rot', 'nichts aufnehmen'], 'ordner' => ['rot', 'nichts übergeben'], 'ansagen' => ['gelb', 'entstehen gerade']] as $s => [$art, $teil]) { telefon($s); $z = Menue::zustand($k); check($z['art'] === $art && str_contains($z['text'], $teil), "Zustand $s: {$z['text']}"); }
+foreach (['ki' => ['an', 'KI'], 'ausfall' => ['rot', 'ausgefallen'], 'ablauf' => ['rot', 'ausführliche Menü'], 'taste' => ['rot', 'keine Taste'], 'stimme' => ['rot', 'keine Stimme'], 'aufnahme' => ['rot', 'nichts aufnehmen'], 'ordner' => ['rot', 'nichts übergeben'], 'ansagen' => ['gelb', 'entstehen gerade']] as $s => [$art, $teil]) { telefon($s); $z = Menue::zustand($k); check($z['art'] === $art && str_contains($z['text'], $teil), "Zustand $s: {$z['text']}"); }
 Menue::zustandMerken($k); Zeit::$jetzt += 3600;
 check(Menue::zustand($k)['art'] === 'rot' && str_contains(Menue::zustand($k)['text'], 'ließen sich nicht erzeugen'), 'Ansagen nach einer Stunde');
+telefon('ausfall'); Menue::zustandMerken($k); Zeit::$jetzt += 700; check(!str_contains((string)json_encode(Hinweise::liste($k, ['kalender' => true], '/kalender'), JSON_UNESCAPED_UNICODE), 'am Telefon geht nicht'), 'Ausfall meldet das Telefon selbst, nicht noch einmal der Kalender');
+telefon('stimme'); Menue::zustandMerken($k); Zeit::$jetzt += 700; check(str_contains((string)json_encode(Hinweise::liste($k, ['kalender' => true], '/kalender'), JSON_UNESCAPED_UNICODE), 'am Telefon geht nicht'), 'alles andere schon'); Zeit::$jetzt -= 1400;
 telefon('neu'); check(Menue::zustand($k)['grund'] === 'still', 'unbekannter Stand'); telefon('ok');
 touch(Menue::ordner('telefon.json'), time() - 301); check(Menue::zustand($k)['text'] === 'Das Modul Telefon meldet sich nicht.', 'Telefon still'); telefon('ok');
 touch(Menue::ordner('bereit.json'), time() - 46); check(Menue::zustand($k)['grund'] === 'dienst' && !Menue::lebt(), 'Dienst steht');

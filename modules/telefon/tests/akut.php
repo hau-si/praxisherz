@@ -261,6 +261,8 @@ file_put_contents("$menue/bereit.json", json_encode(['format' => 1, 'an' => fals
 check($stand() === 'ok' && !Akut::an(), 'ausgeschaltet: Uhrzeiten braucht es noch nicht');
 file_put_contents("$menue/bereit.json", json_encode(['format' => 1, 'an' => true, 'termintage' => true, 'ansagen' => ['1-0620', 'x', '2-0620']]));
 check(Akut::an() && Akut::fehlende() === ['z-heute-0620', 'z-morgen-0620', 'z-1-0620', 'z-2-0620'], 'nötige Uhrzeiten');
+Akut::melden($k, true);
+check(json_decode((string)file_get_contents("$menue/telefon.json"), true)['stand'] === 'ausfall', 'Telefon ausgefallen: Der Kalender sagt nicht „Läuft“');
 touch("$menue/bereit.json", time() - 60);
 check(!Akut::an(), 'Dienst des Kalenders steht');
 

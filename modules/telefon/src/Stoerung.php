@@ -45,6 +45,15 @@ final class Stoerung {
         return array_filter($neu, static fn($t) => $jetzt - $t >= self::AB);
     }
 
+    /** Von diesen Störungen nur die, bei denen kein Anruf mehr ankommt (nicht: reine Faxleitung). */
+    private static function ohneAnrufe(array $cfg, array $alle): array {
+        $ein = array_filter([(string)($cfg['telefon']['leitung_ein'] ?? ''), (string)($cfg['telefon']['leitung_aus'] ?? '')]);
+        return array_filter($alle, static fn(string $art): bool => $art === 'anlage' || $ein === [] || in_array(substr($art, 8), $ein, true), ARRAY_FILTER_USE_KEY);
+    }
+
+    /** Ist das Telefon für Anrufer gerade ausgefallen? Dann bucht auch niemand über das Telefonmenü (Akut::melden). */
+    public static function ausgefallen(array $cfg, array $status, ?int $jetzt = null): bool { return self::ohneAnrufe($cfg, self::pruefen($cfg, $status, $jetzt)) !== []; }
+
     /** Zeilen für die Startseite. $admin: mit Link zum Beheben, sonst „Bitte den Admin rufen.“ */
     public static function hinweise(array $cfg, array $status, bool $admin, string $base, ?int $jetzt = null, ?\PraxisherzModul $k = null): array {
         $o = [];
@@ -122,8 +131,7 @@ final class Stoerung {
         $alle = self::pruefen($cfg, $status, $jetzt);
         $e = self::einstellung();
         if (!$alle || !$e['an']) return false;
-        $ein = array_filter([(string)($cfg['telefon']['leitung_ein'] ?? ''), (string)($cfg['telefon']['leitung_aus'] ?? '')]);
-        $alle = array_filter($alle, static fn(string $art): bool => $art === 'anlage' || $ein === [] || in_array(substr($art, 8), $ein, true), ARRAY_FILTER_USE_KEY);
+        $alle = self::ohneAnrufe($cfg, $alle);
         $d = json_decode((string)@file_get_contents(self::gemeldetDatei()), true);
         $schon = array_filter(is_array($d) ? $d : [], static fn($z): bool => is_int($z) && $jetzt - $z < self::RUHE);
         $neu = array_diff_key($alle, $schon);

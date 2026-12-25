@@ -109,7 +109,7 @@ final class TagAnsicht extends Ansicht {
 
     /** Seite im Modul Telefon, die bei einem Zustand weiterhilft; '' = keine, oder diese Person öffnet das Telefon nicht */
     public static function telefonZiel(\PraxisherzModul $k, string $ziel): string {
-        if ($ziel !== '') foreach ((array)($k->menue()['ids'] ?? []) as $href => $id) if ($id === 'telefon') return rtrim((string)$href, '/') . ($ziel === 'ablauf' ? '/sprachmenue?b=e-akut#tf-bereich' : '/einstellungen');
+        if ($ziel !== '') foreach ((array)($k->menue()['ids'] ?? []) as $href => $id) if ($id === 'telefon') return rtrim((string)$href, '/') . (['ablauf' => '/sprachmenue?b=e-akut#tf-bereich', 'start' => '/'][$ziel] ?? '/einstellungen');
         return '';
     }
 

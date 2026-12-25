@@ -47,6 +47,7 @@ final class Akut {
         'stimme' => ['Es ist noch keine Stimme eingerichtet.', '/einstellungen?b=sprachmenue'],
         'aufnahme' => ['Das Telefon kann gerade nichts aufnehmen.', '/einstellungen?b=aufnahme'],
         'ordner' => ['Das Telefon kann dem Kalender nichts übergeben. Bitte unter Einrichtung → Module das Modul Telefon neu starten.', ''],
+        'ausfall' => ['Das Telefon ist ausgefallen, zurzeit kommt kein Anruf an.', '/anlage'],
         'ansagen' => ['Die Ansagen entstehen gerade. Das dauert ein paar Minuten.', ''],
     ];
     private const MAX_DATEI = 20000;
@@ -138,11 +139,11 @@ final class Akut {
         };
     }
 
-    /** Jede Minute (Haken anrufliste): Zustand an den Kalender, fehlende Ansagen anstoßen, liegen gebliebene Zuordnungen nachholen. */
-    public static function melden(\PraxisherzModul $k): void {
+    /** Jede Minute (Haken anrufliste): Zustand an den Kalender, fehlende Ansagen anstoßen, liegen gebliebene Zuordnungen nachholen. $ausfall: es kommt kein Anruf an (Stoerung). */
+    public static function melden(\PraxisherzModul $k, bool $ausfall = false): void {
         if (!self::da()) return;
         $cfg = Anlage::laden();
-        try { Anlage::atomar(self::ordner() . '/telefon.json', (string)json_encode(['format' => 1, 'zeit' => time(), 'stand' => self::zustand($cfg)]), 0660); }
+        try { Anlage::atomar(self::ordner() . '/telefon.json', (string)json_encode(['format' => 1, 'zeit' => time(), 'stand' => $ausfall ? 'ausfall' : self::zustand($cfg)]), 0660); }
         catch (\Throwable $e) { error_log('telefon: Zustand für den Kalender: ' . get_class($e)); }
         self::ansagenNachholen($cfg);
         foreach (self::offen() as $id) try { self::zuordnen($k, $id); } catch (\Throwable $e) { error_log('telefon: Zuordnung für den Kalender: ' . get_class($e)); }

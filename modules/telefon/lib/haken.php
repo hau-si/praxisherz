@@ -41,14 +41,19 @@ try {
     }
     if ($haken === 'anrufliste') {
         // Dienst praxisherz-telefon-anrufliste (jede Minute): Anrufe übernehmen, Rückrufliste führen, Abgelaufenes löschen – auch wenn niemand eine Seite öffnet.
-        PraxisherzTelefon\Anrufer::lauf(tf_modul());
-        PraxisherzTelefon\Gerade::abgleichen();                 // beendete Rückrufe am Anliegen vermerken, auch wenn die Seite schon zu ist
-        PraxisherzTelefon\Ansagenstand::melden(PraxisherzTelefon\Wiedervorlage::paket(tf_modul()), PraxisherzTelefon\Anrufe::basisOrdner());     // Ansagen zu Urlaub und Schließungen: Stand für die Basis
-        PraxisherzTelefon\Akut::melden(tf_modul());             // Akuttermin im Telefonmenü: Zustand für den Kalender, fehlende Ansagen anstoßen
-        PraxisherzTelefon\Stoerung::melden(tf_modul(), Anlage::laden(), Anlage::status());     // Beginn einer Störung merken; nach zwei Minuten auf Wunsch E-Mail oder SMS
-        PraxisherzTelefon\Antworttexte::aufraeumen();
-        PraxisherzTelefon\Kurzverlauf::lauf(tf_modul());       // kurzer Verlauf je Patient: vor dem Löschen festhalten, Abgelaufenes entfernen
-        exit(0);
+        // Jeder Schritt für sich: Scheitert einer, laufen die übrigen trotzdem. Der Ausfall steht vorn, damit ihn nichts aufhält.
+        $k = tf_modul();
+        $scheitert = false;
+        foreach ([
+            'Ausfall' => static fn() => PraxisherzTelefon\Stoerung::melden($k, Anlage::laden(), Anlage::status()),     // Beginn einer Störung merken; nach zwei Minuten auf Wunsch E-Mail oder SMS
+            'Anrufe' => static fn() => PraxisherzTelefon\Anrufer::lauf($k),
+            'Rückrufe' => static fn() => PraxisherzTelefon\Gerade::abgleichen(),                 // beendete Rückrufe am Anliegen vermerken, auch wenn die Seite schon zu ist
+            'Ansagen' => static fn() => PraxisherzTelefon\Ansagenstand::melden(PraxisherzTelefon\Wiedervorlage::paket($k), PraxisherzTelefon\Anrufe::basisOrdner()),     // zu Urlaub und Schließungen: Stand für die Basis
+            'Telefonmenü' => static fn() => PraxisherzTelefon\Akut::melden($k, PraxisherzTelefon\Stoerung::ausgefallen(Anlage::laden(), Anlage::status())),     // Akuttermin: Zustand für den Kalender, fehlende Ansagen anstoßen
+            'Antworttexte' => static fn() => PraxisherzTelefon\Antworttexte::aufraeumen(),
+            'Verlauf' => static fn() => PraxisherzTelefon\Kurzverlauf::lauf($k),       // kurzer Verlauf je Patient: vor dem Löschen festhalten, Abgelaufenes entfernen
+        ] as $was => $schritt) try { $schritt(); } catch (Throwable $e) { $scheitert = true; echo $was . ': ' . $e->getMessage() . "\n"; }
+        exit($scheitert ? 1 : 0);
     }
     if ($haken === 'remove') exit(0);   // Einstellungen bleiben im Datenordner
     if ($haken === 'busy') {

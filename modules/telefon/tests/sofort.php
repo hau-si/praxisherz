@@ -244,6 +244,8 @@ $versand(true);
 check(!Stoerung::melden($melder, $cfg, $aus, $di + 1200) && !$dauer($aus, $di + 5000), 'derselbe Ausfall nicht gleich noch einmal');
 check($dauer($ab, $di + 6000) && count($r = $raus()) === 2 && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'Leitung'), 'andere Störung: eigene Nachricht an beide');
 $nurFax = ['laeuft' => true, 'leitungen' => ['l1' => 'Registered', 'fax' => 'Rejected']];
+$lang = static function (array $stand) use ($cfg, $di): bool { static $n = 0; $ab = $di + 20000 + 1000 * $n++; Stoerung::pruefen($cfg, $stand, $ab); return !Stoerung::ausgefallen($cfg, $stand, $ab + 60) && Stoerung::ausgefallen($cfg, $stand, $ab + 130); };
+check($lang($aus) && $lang($ab) && !$lang($nurFax), 'für Anrufer ausgefallen: Anlage oder Telefonleitung nach zwei Minuten, nie die Faxleitung allein');
 check(!$dauer($nurFax, $di + 7000), 'nur die Fax-Leitung: kein Alarm');
 check($dauer($aus, $di + 1000 + 4 * 3600) && count($raus()) === 2, 'nach vier Stunden noch einmal');
 $sa = (int)strtotime('2027-01-09 03:00:00');
@@ -257,6 +259,12 @@ file_put_contents("$dir/daten/stoerung-nachricht-mail.json", '{"fehler":"x","zei
 Stoerung::einstellungSpeichern(['mail' => 'praxis@example.org']);
 check($scheitert(true) === [] && Stoerung::letzte($melder) === [], 'neu gespeichert: alter Fehler weg');
 foreach (['stoerung.json', 'stoerung-melden.json', 'stoerung-gemeldet.json'] as $weg) @unlink("$dir/daten/$weg");
+// Minutendienst als Ganzes: Der Ausfall wird gemerkt, auch wenn ein anderer Schritt nicht vorankommt
+mkdir("$dir/dienst/anrufliste.enc/x", 0700, true); file_put_contents("$dir/dienst/anlage.json", json_encode($cfg));
+$env = ['PRAXISHERZ_DATEN' => "$dir/dienst", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PRAXISHERZ_TELEFON_KALENDER' => "$dir/gibt-es-nicht", 'PRAXISHERZ_TELEFON_TASKS' => "$dir/tasks", 'PRAXISHERZ_AUSTAUSCH' => "$dir/dokumente", 'PATH' => (string)getenv('PATH')];
+$p = proc_open([PHP_BINARY, dirname(__DIR__) . '/lib/haken.php', 'anrufliste'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $rohre, null, $env);
+$raus2 = stream_get_contents($rohre[1]) . stream_get_contents($rohre[2]); proc_close($p);
+check(isset(json_decode((string)@file_get_contents("$dir/dienst/stoerung.json"), true)['seit']['anlage']) && !str_contains($raus2, 'Fatal'), 'Minutendienst merkt den Ausfall: ' . $raus2);
 
 // ---- Live-Abfrage der Liste über die Adresse ----
 Wiedervorlage::$heute = null; Wiedervorlage::$uhr = null;
