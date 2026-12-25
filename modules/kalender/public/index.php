@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Hinweise, Karte, Mehrere, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Termine, Terminlink, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
+use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Hinweise, Karte, Mehrere, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Telefonliste, Termine, Terminlink, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -118,6 +118,21 @@ try {
         } catch (Belegt $e) { $json(['error' => str_replace('Diese Zeit ist nicht mehr', 'Diese Zeit ist gerade nicht mehr', $e->getMessage()) . ' Es wurde nichts vergeben.', 'weg' => true], 409); }
         catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage(), 'weg' => $e instanceof PraxisherzKalender\Schon], 422); }
     }
+    // Telefonliste: wer gerade anruft und was schon erledigt ist; ohne Patient, ohne Telefonnummer
+    if ($rel === '/telefonliste/stand') {
+        if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        $json(['zeilen' => (object)Telefonliste::stand($k->benutzer()), 'bereiche' => Telefonliste::bereiche()]);
+    }
+    // Zeile beanspruchen, bevor der Browser wählt
+    if ($rel === '/telefonliste/rufen') {
+        if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 2048), true);
+        $e = Telefonliste::rufen(is_int($in['zeile'] ?? null) ? $in['zeile'] : 0, $k->benutzer(), $wer, ($in['trotzdem'] ?? false) === true);
+        $json($e['gut'] ? $e : ['error' => $e['text']] + $e, $e['gut'] ? 200 : 409);
+    }
     if ($rel === '/aktion') {
         if ($methode !== 'POST') $weiter('/');
         if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); header('Content-Type: text/plain; charset=utf-8'); exit("Sitzung abgelaufen. Bitte die Seite neu laden.\n"); }
@@ -137,7 +152,7 @@ try {
     $zahl = static fn(string $n): int => ctype_digit($g($n)) && strlen($g($n)) < 12 ? (int)$g($n) : 0;
     $meldung = '';
     $tag = Zeit::tag($g('tag')) ?? Zeit::heute();
-    $rueck = in_array($rel, ['/', '/woche', '/einstellungen'], true) && $r['kalender'] ? Ansicht::rueck($k, $tag, trim($rel, '/')) : '';
+    $rueck = in_array($rel, ['/', '/woche', '/einstellungen', '/telefonliste'], true) && $r['kalender'] ? Ansicht::rueck($k, $tag, trim($rel, '/')) : '';
     foreach (['ok' => ['notice', 'status'], 'fehler' => ['error', 'alert']] as $f => [$klasse, $rolle]) if ($g($f) !== '' && hash_equals($zeichen($g($f)), $g('s'))) {
         $m = $f === 'ok' && $rueck !== '' ? Ansicht::rest($g($f)) : $g($f);
         if ($m !== '') $meldung = '<p class="' . $klasse . '" role="' . $rolle . '">' . kal_h($m) . '</p>';
@@ -147,6 +162,11 @@ try {
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
         exit(Druck::seite($k, $tag));
+    }
+    if ($rel === '/telefonliste/druck') {
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store');
+        exit(AusfallAnsicht::druck($k));
     }
     if ($rel === '/verlegen' || $rel === '/angaben') {
         $t = Termine::eins($k, $zahl('id'));
@@ -161,6 +181,8 @@ try {
         '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn'), $g('bei')),
         '/angaben' => VergebenAnsicht::aendern($t),
         '/links' => BuchungAnsicht::links($k),
+        '/ausfall' => AusfallAnsicht::formular($k, $_GET),
+        '/telefonliste' => AusfallAnsicht::telefonliste($k, $_GET),
         default => EinstAnsicht::seite($k, $g('art'), $g('mehr'), $zahl('zeile'), $g('neu')),
     };
     $inhalt = $rueck . $meldung . VergebenAnsicht::patientKopf($rel, $t ?? []) . ($rel === '/' ? Ansicht::zumAnliegen($k, $zahl('id')) : '') . $inhalt;

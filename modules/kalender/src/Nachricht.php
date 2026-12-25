@@ -165,16 +165,6 @@ final class Nachricht {
         return rtrim(mb_substr($text, 0, self::EINE));                                                 // nur bei einem Praxisnamen über 80 Zeichen
     }
 
-    /**
-     * Nach „Allen absagen“: SMS an alle, bei denen es von selbst geht (Kontakt::vonSelbst); frühester Termin zuerst, weil der Ausgang
-     * nur 60 SMS in der Stunde verschickt. @param list<int> $ids @return array{nachrichten:list<int>, ohne:list<int>} ohne = bitte anrufen
-     */
-    public static function sendenAlle(\PraxisherzModul $k, array $ids, string $wer): array {
-        $o = ['nachrichten' => [], 'ohne' => []];
-        foreach ($ids as $id) try { $o['nachrichten'][] = self::senden($k, $id, 'absage', $wer, '', false, true); } catch (\InvalidArgumentException) { $o['ohne'][] = $id; }
-        return $o;
-    }
-
     // ---- Online gebucht: gemeinsamer Takt ---------------------------------------------------------------------------
 
     /** Alle zwei Minuten gehen die Bestätigungen gesammelt hinaus, dazu bis zu einer Minute Streuung. */

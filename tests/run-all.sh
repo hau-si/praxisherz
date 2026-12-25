@@ -286,6 +286,8 @@ php modules/kalender/tests/online_gleich.php
 php modules/kalender/tests/alltag.php
 php modules/kalender/tests/absagelink.php
 php modules/kalender/tests/verschieben.php
+php modules/kalender/tests/ausfall.php
+php modules/kalender/tests/telefonliste.php
 php modules/kalender/tests/erinnerung.php
 php modules/kalender/tests/erinnerung_stau.php
 php modules/kalender/tests/zaehler.php
@@ -420,6 +422,7 @@ python3 -B -m unittest tests/browser/test_kalender.py
 python3 -B -m unittest tests/browser/test_kalender_online.py
 python3 -B -m unittest tests/browser/test_kalender_alltag.py
 python3 -B -m unittest tests/browser/test_kalender_zeiten.py
+python3 -B -m unittest tests/browser/test_ausfall.py
 python3 -B -m unittest tests/browser/test_termin_anliegen.py
 python3 -B -m unittest tests/browser/test_terminlink_anliegen.py
 python3 -B -m unittest tests/browser/test_kuehlschrank.py

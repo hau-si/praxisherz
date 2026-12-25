@@ -103,7 +103,8 @@ namespace {
 
     // ---- Tagesliste ----
     $s = TagAnsicht::seite($k, '2027-01-12');
-    $folge($s, ['<h2>', '<i>ausnahme2027-01-12</i>', '<b>streifen1</b>', "<i>zeile$id</i><i>zaehler4711</i>", "<i>menue$id</i>", "<i>absagen$id</i>", 'data-loeschen="Termin absagen?"', '<div class="kal-unten">', 'Zeit sperren', '<i>fuss2027-01-12</i>', '<div class="kal-unten selten">', 'Tag für neue Termine sperren', 'Allen absagen'], 'Tag');
+    $folge($s, ['<h2>', '<i>ausnahme2027-01-12</i>', '<b>streifen1</b>', "<i>zeile$id</i><i>zaehler4711</i>", "<i>menue$id</i>", "<i>absagen$id</i>", 'data-loeschen="Termin absagen?"', '<div class="kal-unten">', 'Zeit sperren', '<i>fuss2027-01-12</i>', '<div class="kal-unten selten">', 'Tag für neue Termine sperren'], 'Tag');
+    check(!str_contains($s, 'Allen absagen') && str_contains($s, '/ausfall?von=2027-01-12'), '„Arzt fällt aus“ steht oben, „Allen absagen“ gibt es nicht mehr');
     check(!str_contains($s, "zeile$zwei<"), 'nicht am abgesagten Termin');
     TagZeiten::$streifen = 3;
     $folge(TagAnsicht::seite($k, '2027-01-12'), ['<b>streifen1</b>', '<b>streifen2</b>', '<details class="kal-streifen-zu"><summary>Satz &lt;3&gt;</summary><b>streifen3</b></details>'], 'der dritte Streifen nur als Zeile');

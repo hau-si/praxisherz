@@ -57,11 +57,17 @@ final class OnlineAngebot {
         if ((int)$art['vorlauf_tage'] > 0) return array_map(static fn(int $i): string => Zeit::plus($heute, $i), range(0, min(Online::TAGE_MAX, (int)$art['vorlauf_tage'])));
         for ($i = 1; $i <= Online::TAGE_MAX; $i++) {
             $tag = Zeit::plus($heute, $i);
-            if (!($plaetze = Frei::tag((string)$art['kennung'], $tag, $paket)['plaetze'])) continue;
-            $lage = Oeffnung::tag($paket, $tag);
-            foreach ($plaetze as $p) if (!$p['knapp'] && Oeffnung::grund($lage, $m = Zeit::minuteVon($p['beginn']), $m + (int)$art['dauer']) === '') return [$heute, $tag];
+            if (self::mitZeit($art, $tag, $paket)) return [$heute, $tag];
         }
         return [$heute];
+    }
+
+    /** Gibt es an diesem Tag Terminzeiten, die offen sind? Vergeben oder gesperrt dürfen sie sein; geschlossen, unterbesetzt oder in der Zeit eines Ausfalls nicht. $ab = erst ab diesem Zeitpunkt */
+    public static function mitZeit(array $art, string $tag, array $paket, int $ab = 0): bool {
+        $lage = Oeffnung::tag($paket, $tag);
+        foreach (Frei::tag((string)$art['kennung'], $tag, $paket)['plaetze'] as $p)
+            if ($p['beginn'] >= $ab && !$p['knapp'] && Oeffnung::grund($lage, $m = Zeit::minuteVon($p['beginn']), $m + (int)$art['dauer']) === '' && !Ausfall::sperrt($p['beginn'], $p['ende'], $p['da'])) return true;
+        return false;
     }
 
     /** Soll und Bestand vergleichen (in der Schreibsperre): was nicht mehr passt, wird geholt; Neues belegt erst hier seine Kästchen. */

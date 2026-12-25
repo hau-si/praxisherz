@@ -417,23 +417,6 @@ final class Termine {
         return $t;
     }
 
-    /**
-     * „Allen absagen“: genau die gezeigten Termine absagen, die noch offen sind. @param list<int> $ids
-     * @return list<int> wirklich abgesagte, frühester zuerst
-     */
-    public static function allenAbsagen(\PraxisherzModul $k, string $tag, array $ids, string $wer): array {
-        return Speicher::schreiben(static function () use ($k, $tag, $ids, $wer): array {
-            $o = [];
-            foreach (self::offeneAm($tag) as $id) if (in_array($id, array_map('intval', $ids), true)) { self::absagen($k, $id, $wer, null, 'allen abgesagt'); $o[] = $id; }
-            return $o;
-        });
-    }
-
-    /** Termine des Tages, denen „Allen absagen“ gilt (vergeben, noch nicht da). @return list<int> */
-    public static function offeneAm(string $tag): array {
-        return array_map('intval', array_column(Speicher::zeilen("SELECT id FROM termine WHERE tag = ? AND stand IN ('vorgemerkt', 'gebucht') ORDER BY beginn, id", [$tag]), 'id'));
-    }
-
     // ---- Stand ------------------------------------------------------------------------------------------------------
 
     /** „Ist da“, „Fertig“, „Nicht erschienen“ (nur vermerkt) oder zurück auf „vergeben“. Der Platz bleibt dabei belegt. */

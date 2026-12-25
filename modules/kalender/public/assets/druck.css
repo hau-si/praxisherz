@@ -6,5 +6,7 @@ h1 { font-size: 20px; margin: 0 0 10px; }
 table { width: 100%; border-collapse: collapse; } thead { display: table-header-group; } tr { page-break-inside: avoid; }
 td, th { border: 1px solid #8a9b96; padding: 6px 8px; text-align: left; vertical-align: top; } th { background: #eef4f1; font-size: 12px; }
 td:first-child { width: 44px; } tr.frei td { height: 26px; } .h { width: 48px; }
+.kasten { display: inline-block; width: 16px; height: 16px; border: 1px solid #4f635e; border-radius: 2px; }
+.kal-tl-druck td:first-child { white-space: nowrap; }
 @media print { .nicht-drucken { display: none; } body.kal-druck { margin: 0; max-width: none; padding: 0; } }
 @page { size: A4; margin: 14mm; }

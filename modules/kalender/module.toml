@@ -12,7 +12,7 @@ description = "Termine der Praxis: Akuttermine und andere Terminarten vergeben, 
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "cups-client"]
 user = "ph-kalender"
 data = "/var/lib/praxisherz/kalender"
-services = ["praxisherz-kalender-pflege.service", "praxisherz-kalender-pflege.timer", "praxisherz-kalender-online.service", "praxisherz-kalender-online.path", "praxisherz-kalender-erinnern.service", "praxisherz-kalender-erinnern.timer"]
+services = ["praxisherz-kalender-pflege.service", "praxisherz-kalender-pflege.timer", "praxisherz-kalender-online.service", "praxisherz-kalender-online.path", "praxisherz-kalender-erinnern.service", "praxisherz-kalender-erinnern.timer", "praxisherz-kalender-absagen.service", "praxisherz-kalender-absagen.timer"]
 
 [web]
 path = "/kalender"
@@ -33,7 +33,8 @@ mfa = true
 
 [[rights]]
 id = "absagen_alle"
-label = "Kalender: allen Patienten eines Tages absagen"
+label = "Kalender: Arzt fällt aus (Termine eines Zeitraums absagen)"
+mfa = true
 
 [[rights]]
 id = "einstellen"
@@ -51,7 +52,7 @@ required = false
 
 [[connections]]
 id = "nachrichten"
-purpose = "SMS mit Tag und Uhrzeit des Termins, auf Wunsch Terminerinnerung per SMS oder E-Mail, nie mit dem Anlass"
+purpose = "SMS mit Tag und Uhrzeit, auf Wunsch Erinnerung und Absage per SMS oder E-Mail, nie mit Anlass oder Grund"
 required = false
 
 [[connections]]

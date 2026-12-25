@@ -227,10 +227,11 @@ Termine::stand($k, $weg, 'nicht_erschienen', 'x');
 check(!in_array('10:40', $uhren('akut', $heute), true) && $gruende('akut', $heute) !== [] && Speicher::zahl('SELECT COUNT(*) FROM zaehler') === 0, 'nicht erschienen: nur vermerkt, nichts gezählt');
 check(!in_array('10:30', $uhren('akut', $heute), true) && in_array('10:45', $uhren('akut', $heute), true), 'Vergangenes ist nicht mehr frei');
 
-// ---- Zurückholen und allen absagen
+// ---- Zurückholen nach dem Absagen
 Zeit::$jetzt = uhr($heute, '09:00');
 $x = $neu('2027-02-04', '10:00'); $y = $neu('2027-02-04', '10:05'); $z = $neu('2027-02-04', '10:10');
-check(Termine::allenAbsagen($k, '2027-02-04', [$x, $z], 'x') === [$x, $z] && Termine::eins($k, $y)['stand'] === 'gebucht', 'nur die gezeigten');
+foreach ([$x, $z] as $i) Termine::absagen($k, $i, 'x');
+check(Termine::eins($k, $x)['stand'] === 'abgesagt' && Termine::eins($k, $y)['stand'] === 'gebucht', 'nur diese beiden');
 check(count(Termine::amTag($k, '2027-02-04')) === 1 && count(Termine::amTag($k, '2027-02-04', true)) === 3, 'Abgesagte nur auf Wunsch');
 Termine::zurueckholen($k, $x, 'x');
 $neu('2027-02-04', '10:10');

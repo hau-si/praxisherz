@@ -2,10 +2,10 @@
 declare(strict_types=1);
 // Update aus jeder früheren Fassung mit echtem Bestand: tests/bestand/fassung-<n>.sql hat der damalige Stand des Moduls selbst geschrieben (vergeben, zweimal verlegt, abgesagt,
 // SMS verschickt und wartend, Tag gesperrt, „Rückgängig“ offen; ab Fassung 4 auch online gebucht und verlegt, ab Fassung 5 eine zweite Terminart mit Luft und eine gesperrte Zeit, in Fassung 6 der Haken „In T2med gesperrt“ nur beim Akuttermin,
-// in Fassung 7 Verschieben, Höchstzahl, andere Zeiten und Erinnerung eingeschaltet; soll-7.json = was damals auf die Homepage ging und frei war). Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
+// in Fassung 7 Verschieben, Höchstzahl, andere Zeiten und Erinnerung eingeschaltet; soll-7.json = was damals auf die Homepage ging und frei war; in Fassung 8 eine Terminart „nur mit Terminlink“). Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
-use PraxisherzKalender\{Ansicht, Belegt, Frei, Oeffnung, Online, Pflege, Rueckgaengig, Speicher, T2medSperre, TagAnsicht, Tagessperre, Terminarten, Termine, Verzug, Zeit, Zeitplan, Zeitsperre};
+use PraxisherzKalender\{Absage, Ansicht, Ausfall, Belegt, Frei, Oeffnung, Online, Pflege, Rueckgaengig, Speicher, T2medSperre, TagAnsicht, Tagessperre, Terminarten, Termine, Verzug, Zeit, Zeitplan, Zeitsperre};
 
 Ansicht::$r = ['kalender' => true]; Ansicht::$csrf = 'x';
 /** Datenordner mit dem alten Bestand; $vorher ändert ihn noch. @return array{0:string, 1:PraxisherzModul, 2:array<string,list<array<string,mixed>>>} dazu der Inhalt vor dem Update */
@@ -44,9 +44,11 @@ for ($v = 1; $v < Speicher::VERSION; $v++) {
     }
     check($soll && ($v >= 7 || count($bild['terminarten']) === Speicher::zahl('SELECT COUNT(*) FROM zeitplaene')) && count($bild['terminarten']) === Speicher::zahl("SELECT COUNT(*) FROM zeitplaene WHERE regel = 'normal' AND ab = ''")
         && ($v >= 7 || Speicher::zahl('SELECT COUNT(*) FROM terminarten WHERE max_tag IS NOT NULL OR max_woche IS NOT NULL OR reserve_tage IS NOT NULL') === 0) && Speicher::zahl("SELECT COUNT(*) FROM einstellungen WHERE name = 't2med_sperren' OR name LIKE 'online_haken.%'") === 0, "Fassung $v: eine Zeile je Terminart, alles Neue aus");
-    // Fassung 8: Neue Spalten stehen auf der Vorgabe, keine Terminlinks, keine Telefontermine
-    check(Speicher::zahl("SELECT COUNT(*) FROM terminarten WHERE anruf <> 0 OR online_weg <> 'alle' OR online_name || frage || frage_hinweis <> '' OR frage_richtig <> 'ja'") === 0 && Speicher::zahl('SELECT COUNT(*) FROM termine WHERE versuche <> 0 OR versuch_zeit <> 0') === 0
+    // Fassung 8: Neue Spalten stehen auf der Vorgabe, keine Terminlinks, keine Telefontermine; was in Fassung 8 schon eingestellt war, bleibt
+    check(Speicher::zahl("SELECT COUNT(*) FROM terminarten WHERE anruf <> 0 OR online_weg <> 'alle' OR online_name || frage || frage_hinweis <> '' OR frage_richtig <> 'ja'") === ($v < 8 ? 0 : 1) && Speicher::zahl('SELECT COUNT(*) FROM termine WHERE versuche <> 0 OR versuch_zeit <> 0') === 0
         && Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE weg <> 'sms' OR takt <> 'online' OR link <> 0") === 0 && Speicher::zahl('SELECT COUNT(*) FROM rueck WHERE link <> 0') === 0 && Speicher::zahl('SELECT COUNT(*) FROM terminlinks') === 0, "Fassung $v: alles Neue aus");
+    // Fassung 9: niemand fällt aus, niemand ist anzurufen, und die Liste sieht aus wie vorher
+    check(array_map(static fn(string $t): int => Speicher::zahl("SELECT COUNT(*) FROM $t"), ['ausfaelle', 'telefonliste', 'ausfall_termine']) === [0, 0, 0] && Ausfall::stand() === '' && !Absage::wartet() && !is_file(Absage::marke()), "Fassung $v: kein Ausfall");
     // Alles lesbar, alle Seiten und Wege gehen
     foreach ([1, 4, 6] as $id) { $t = Termine::eins($k, $id); check($t['stand'] === 'gebucht' && $t['notiz'] === 'alte Notiz' && str_ends_with($t['name'], ', Eva') && $t['handy'] !== '', "Fassung $v: Termin $id"); }
     check(Tagessperre::gilt('2027-01-15') && (Rueckgaengig::offen($k, 'carla')['text'] ?? '') === 'Termin abgesagt.' && Speicher::zeile('PRAGMA foreign_keys')['foreign_keys'] === 1, "Fassung $v: Tag gesperrt, „Rückgängig“");

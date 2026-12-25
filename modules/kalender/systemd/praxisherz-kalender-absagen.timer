@@ -1,0 +1,11 @@
+# Praxisherz, Modul kalender: jede Minute nach wartenden Absagen sehen.
+[Unit]
+Description=Praxisherz Modul kalender (Absagen verschicken, jede Minute)
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -41,7 +41,7 @@ main.modul [hidden] { display: none; }
 .kal-zu { margin: 0 0 10px; }
 .kal-sperre { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 12px; padding: 9px 12px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; } .kal-sperre > svg { width: 18px; height: 18px; color: #886100; } .kal-sperre > a { font-size: 14px; }
 .kal-sperre form { margin: 0 0 0 auto; } .kal-sperre button { margin: 0; }
-.kal-unten { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 14px; } .kal-unten .kal-allen { margin: 0; } .kal-unten .kal-allen[open] { flex: 1 1 420px; }
+.kal-unten { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 14px; }
 .kal-sperren { margin: 0; } .kal-sperren button.link { margin: 0; font-size: 13px; font-weight: 400; color: #5c6e69; }
 .kal-stimmt { margin: 8px 0 0; font-size: 14px; } .kal-anders > svg { color: #886100; }
 .kal-liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid #dce5e2; }
@@ -69,8 +69,7 @@ main.modul [hidden] { display: none; }
 :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag:hover { background: #eef4f1; filter: none; } :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag.rot { color: #b42318; } :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag small { display: block; font-weight: 400; color: #5c6e69; }
 :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag[hidden] { display: none; }
 :is(.kal-z, .kal-sperrliste) .plus-menue-liste .loeschen-frage { padding: 6px 10px; } .kal-absagen { border-top: 1px solid #dce5e2; }
-.kal-weg, .kal-allen { margin-top: 14px; } .kal-weg > summary, .kal-allen > summary { cursor: pointer; color: #315f53; font-weight: 650; font-size: 14px; }
-.kal-allen > div { margin-top: 8px; padding: 12px 16px; border: 1px solid #f0b9a3; border-radius: 12px; background: #fff3ed; } .kal-allen p { margin: 0 0 8px; } .kal-allen form { margin: 0; } .kal-allen button.danger { margin-top: 8px; }
+.kal-weg { margin-top: 14px; } .kal-weg > summary { cursor: pointer; color: #315f53; font-weight: 650; font-size: 14px; }
 /* Woche */
 .kal-wo { display: grid; gap: 10px; align-items: start; margin-top: 12px; } .kal-wo.sp-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } .kal-wo.sp-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } .kal-wo.sp-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .kal-wspalte { position: relative; display: grid; gap: 8px; min-width: 0; }
