@@ -257,33 +257,49 @@ final class Hilfe {
         return implode(' ', array_filter($t, static fn(string $x): bool => $x !== ''));
     }
 
+    /** Füllwörter: Sie grenzen nichts ein („wie kann ich ein Fax senden“). */
+    private const FUELLWOERTER = ['ich', 'wie', 'kann', 'man', 'muss', 'der', 'die', 'das', 'den', 'dem', 'ein', 'eine', 'einen', 'und', 'oder', 'im', 'in', 'am', 'an', 'zu', 'was', 'wo', 'ist', 'mein', 'meine', 'meinen'];
+
+    /** Kommt das Wort im Text (Vergleichsform) vor? Auch in anderer Endung, wie in der Suche des Menüs (formen in core.js): „Faxe“ findet „Fax“. */
+    private static function enthaelt(string $text, string $wort): bool {
+        if (str_contains($text, $wort)) return true;
+        foreach (['en', 'er', 'es', 'e', 'n', 's'] as $e) if (strlen($wort) - strlen($e) >= 3 && str_ends_with($wort, $e) && str_contains($text, substr($wort, 0, -strlen($e)))) return true;
+        return false;
+    }
+
     /**
-     * Suche über alle Seiten: jedes Wort muss in Titel, Suchwörtern und Überschriften der Seite oder in einem ihrer Abschnitte bzw. Schritte vorkommen.
+     * Suche über alle Seiten: jedes Wort muss in Titel, Suchwörtern und Überschriften der Seite oder in einem ihrer Abschnitte bzw. Schritte vorkommen. Zuerst steht, was die
+     * Wörter im Titel oder in einer Überschrift hat. Passt nirgends alles zusammen, kommen die Seiten mit den meisten Wörtern (höchstens vier).
      * @return list<array{name:string,titel:string,kurz:string,symbol:string,stellen:list<array{id:string,titel:string}>}> beste Treffer zuerst
      */
     public static function suchen(string $was): array {
-        $worte = array_slice(preg_split('/[^a-z0-9]+/', self::norm($was), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 8);
+        $worte = array_values(array_unique(preg_split('/[^a-z0-9]+/', self::norm($was), -1, PREG_SPLIT_NO_EMPTY) ?: []));
+        $worte = array_slice(array_values(array_diff($worte, self::FUELLWOERTER)) ?: $worte, 0, 8);
         if (!$worte) return [];
-        $alle = static function (string $text) use ($worte): bool {
-            $text = self::norm($text);
-            foreach ($worte as $w) if (!str_contains($text, $w)) return false;
-            return true;
-        };
-        $oben = $unten = [];
+        $zahl = static fn(string $text): int => count(array_filter($worte, static fn(string $w): bool => self::enthaelt($text, $w)));
+        $n = count($worte);
+        $treffer = $teils = [];
         foreach (self::liste() as $name => $k) {
             $s = self::seite($name);
             $stellen = [];
+            $kopf = 0;   // meiste Wörter in einer Überschrift
+            $ganz = self::norm($k['titel'] . ' ' . $k['suche']);
             foreach ($s['abschnitte'] ?? [] as $a) {
                 $genau = [];
+                $kopf = max($kopf, $zahl(self::norm($a['titel'])));
                 foreach ($a['bloecke'] as $b) foreach ($b['art'] === 'weg' ? [$b, ...$b['bloecke']] : [$b] as $x) {
-                    if ($x['art'] === 'schritt' && $alle($x['titel'] . ' ' . self::blockText($x))) $genau[] = ['id' => $x['id'], 'titel' => 'Schritt ' . $x['nr'] . ': ' . $x['titel']];
+                    if ($x['art'] === 'schritt' && $zahl(self::norm($x['titel'] . ' ' . self::blockText($x))) === $n) $genau[] = ['id' => $x['id'], 'titel' => 'Schritt ' . $x['nr'] . ': ' . $x['titel']];
                 }
-                if (!$genau && $a['id'] !== '' && $alle($a['titel'] . ' ' . implode(' ', array_map(self::blockText(...), $a['bloecke'])))) $genau[] = ['id' => $a['id'], 'titel' => $a['titel']];
+                if (!$genau && $a['id'] !== '' && $zahl(self::norm($a['titel'] . ' ' . implode(' ', array_map(self::blockText(...), $a['bloecke'])))) === $n) $genau[] = ['id' => $a['id'], 'titel' => $a['titel']];
                 array_push($stellen, ...$genau);
             }
-            $treffer = ['name' => $name, 'titel' => $k['titel'], 'kurz' => $k['kurz'], 'symbol' => $k['symbol'], 'stellen' => array_slice($stellen, 0, 6)];
-            if ($alle($k['titel'] . ' ' . $k['suche'])) $oben[] = $treffer; elseif ($stellen) $unten[] = $treffer;
+            $eins = ['name' => $name, 'titel' => $k['titel'], 'kurz' => $k['kurz'], 'symbol' => $k['symbol'], 'stellen' => array_slice($stellen, 0, 6)];
+            $rang = 2 * $zahl(self::norm($k['titel'])) + 2 * $kopf;
+            if (($im = $zahl($ganz)) === $n) $treffer[] = [$rang + 3, $eins];
+            elseif ($stellen) $treffer[] = [$rang, $eins];
+            elseif ($im > 0) $teils[] = [$im * 10 + $rang, $eins];
         }
-        return [...$oben, ...$unten];
+        $sortiert = static function (array $l): array { usort($l, static fn(array $a, array $b): int => $b[0] <=> $a[0]); return array_column($l, 1); };   // gleicher Rang: Reihenfolge der Übersicht
+        return $treffer ? $sortiert($treffer) : array_slice($sortiert($teils), 0, 4);
     }
 }

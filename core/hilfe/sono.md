@@ -1,0 +1,62 @@
+---
+titel: Sono: Untersuchung und Befund
+kurz: Untersuchung auf das Gerät schicken, Bilder und Befund in die Akte bringen und ein neues Sonogerät verbinden.
+gruppe: Im Praxisalltag
+reihe: 100
+suche: sono ultraschall sonographie untersuchung befund befundung bilder bild messwerte warteliste worklist gerät sonogerät verbinden anschließen dicom ae titel port 11112 11113 textbausteine normalbefund vorbefund pdf akte abdomen schilddrüse kontrolle bilder kommen nicht an
+programm: /sono/
+symbol: sono-abdomen
+seiten: /sono/einstellungen#geraet
+stand: 25.12.2026
+---
+Praxisherz schickt den Patienten auf die Liste des Sonogeräts, nimmt die Bilder an und hilft beim Befund. Öffnen Sie links [[Sono]]. Die Beurteilung bleibt immer Ihre.
+
+## Untersuchen und befunden {#befund}
+
+#### Untersuchung anlegen
+Klicken Sie in T2med beim Patienten auf „Sono“. Oder klicken Sie in Praxisherz auf das runde Plus („Neue Untersuchung“) und suchen den Patienten. Wählen Sie Untersuchung und Gerät und klicken Sie auf [[Auf die Warteliste des Geräts]].
+
+#### Am Gerät untersuchen
+Wählen Sie am Gerät den Patienten aus der Liste. Name und Geburtsdatum müssen Sie dort nicht eintippen. Speichern Sie die Bilder wie gewohnt und beenden Sie die Untersuchung.
+
+#### Bilder ansehen
+Die Bilder erscheinen nach kurzer Zeit bei der Untersuchung. Ein Klick macht ein Bild groß. Mit dem Haken kommt es in das PDF, höchstens zwölf Bilder.
+
+#### Befund ändern, wo nötig
+Der Normalbefund steht schon da, oder der letzte Befund derselben Untersuchung. Klicken Sie nur an, was anders ist. Messwerte vom Gerät tragen die Marke „Gerät“. Lesen Sie den Text einmal ganz durch.
+
+#### In die Akte schicken
+Prüfen Sie Beurteilung, Procedere und Leistung. Klicken Sie dann auf [[In die Akte]] oder auf [[Akte und nächste]].
+
+![Untersuchung mit Bildern, Befund und dem Knopf „In die Akte“](sono-befund.png "Klicken Sie nur das an, was vom Normalbefund abweicht")
+
+> Danach: PDF und Eintrag stehen in T2med in der Akte. Die Untersuchung hat die Marke „in T2med“.
+
+> Tipp: Eigene Sätze und Vorschläge ändern Sie unter [[Bausteine]].
+
+## Ein Sonogerät verbinden {#geraet}
+Das macht der Admin einmal je Gerät. Sie brauchen Zugang zu den Netzwerk-Einstellungen am Gerät; oft hilft dabei der Kundendienst des Herstellers.
+
+#### Gerät in Praxisherz anlegen
+Öffnen Sie in Sono oben „Einstellungen“ (Zahnrad) und dort „Sonogeräte“. Klicken Sie auf das Plus („Gerät hinzufügen“). Tragen Sie eine Bezeichnung und den Namen des Geräts ein. Dieser Name heißt am Gerät „AE Title“. Klicken Sie auf [[Hinzufügen]].
+
+#### Werte am Gerät eintragen
+Klicken Sie beim neuen Gerät auf den Stift („Bearbeiten und Anleitung“). Dort steht genau, was am Gerät einzutragen ist. Nehmen Sie die Adresse mit Zahlen, nicht den Namen des Servers:
+
+| Am Gerät | Wert |
+|---|---|
+| Adresse des Servers | die IP-Adresse von Praxisherz, zum Beispiel 192.0.2.10 |
+| AE Title des Servers | steht in der Anleitung, zum Beispiel PHSONO1 |
+| Port der Warteliste | 11112 |
+| Port für Bilder und Messwerte | 11113 |
+
+#### Netz erlauben
+Öffnen Sie **Einrichtung → Sicherheit → Firewall**. Geben Sie die Ports 11112 und 11113 für das Netz frei, in dem das Sonogerät steht.
+
+#### Speichern-Taste am Gerät prüfen
+Am Gerät muss eingestellt sein, dass gespeicherte Bilder an den Server gehen. Sonst bleiben sie nur im Gerät.
+
+#### Ausprobieren
+Machen Sie eine Untersuchung mit einem erfundenen Namen. In den Einstellungen steht beim Gerät dann „zuletzt heute“ und die Uhrzeit.
+
+> Klappt nicht: Steht dort „Noch nichts empfangen“, stimmt meist die Adresse, der AE Title oder die Firewall nicht. Vergleichen Sie jeden Wert einzeln.

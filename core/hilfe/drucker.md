@@ -3,11 +3,11 @@ titel: PCs und Drucker
 kurz: Einen neuen PC verbinden, Drucker anlegen und festlegen, welcher Drucker wofür da ist.
 gruppe: Für Admins: einrichten
 reihe: 160
-suche: drucker drucken bondrucker praxisdrucker etikettendrucker belegdrucker papier druckt nicht testseite pc computer agent neuer arbeitsplatz einrichten
+suche: drucker drucken bondrucker praxisdrucker etikettendrucker belegdrucker papier druckt nicht geht nicht testseite pc computer agent neuer arbeitsplatz einrichten
 programm: /verwaltung/drucker
 symbol: drucken
 stand: 25.12.2026
-seiten: /hilfe/arbeitsplatz#pc /verwaltung/drucker?bereich=zuordnung#zuordnen /verwaltung/drucker?bereich=auftraege#druckt-nicht /verwaltung/drucker?bereich=virtuell#virtuell /terminzettel/#druckt-nicht
+seiten: /hilfe/arbeitsplatz#pc /verwaltung/drucker?neu=1#anlegen /verwaltung/drucker?bereich=zuordnung#zuordnen /verwaltung/drucker?bereich=auftraege#druckt-nicht /verwaltung/drucker?bereich=virtuell#virtuell
 ---
 Drucker schließen Sie einmal am Server an. Danach drucken alle PCs darüber.
 

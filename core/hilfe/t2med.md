@@ -7,7 +7,7 @@ suche: t2med akte funktionsleiste knopf öffnen patient übernehmen zurückschre
 programm: /verwaltung/t2med
 symbol: herz
 stand: 25.12.2026
-seiten: /verwaltung/t2med?reiter=funktionsleiste#knopf /verwaltung/t2med?reiter=gdt#akte-oeffnen
+seiten: /verwaltung/t2med?reiter=zugang#nichts-in-akte /verwaltung/t2med?reiter=funktionsleiste#knopf /verwaltung/t2med?reiter=gdt#akte-oeffnen
 ---
 Die Verbindung selbst richten Sie einmal ein: [T2med verbinden](/hilfe/installation#teil-5). Hier geht es um die tägliche Arbeit damit.
 

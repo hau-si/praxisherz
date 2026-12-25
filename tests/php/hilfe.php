@@ -198,6 +198,12 @@ function test_suche(): void {
     foreach (['Synology', 'usb stick', 'lizenzschluessel', 'LIZENZSCHLÜSSEL'] as $q) check((Hilfe::suchen($q)[0]['name'] ?? '') === 'installation', "„{$q}“ nicht gefunden");
     $t = Hilfe::suchen('Schlüsselblatt')[0]['stellen'] ?? [];
     check(in_array('schluesselblatt-drucken', array_column($t, 'id'), true), 'Treffer führt nicht zum Schritt');
+    // Wörter aus dem Alltag: Die passende Anleitung steht ganz oben, auch mit anderer Endung, Füllwörtern oder wenn ein Wort nirgends vorkommt.
+    foreach (['Fax senden' => 'dokumente', 'wie kann ich ein Fax verschicken' => 'dokumente', 'Passwort vergessen' => 'bedienen', 'Drucker druckt nicht' => 'drucker', 'Drucker geht nicht' => 'drucker', 'Urlaub eintragen' => 'personal',
+        'Praxisurlaub' => 'oeffnungszeiten', 'krank melden' => 'personal', 'ausstempeln vergessen' => 'personal', 'Patient zurückrufen' => 'telefon', 'Rechnung stornieren' => 'kasse', 'Karte verloren' => 'karte',
+        'Papier bestellen' => 'aufgaben', 'Öffnungszeiten ändern' => 'oeffnungszeiten', 'Fragebogen schicken' => 'fragebogen', 'Handynummer ändern' => 'verzeichnis', 'neue Mitarbeiterin' => 'benutzer', 'Virenschutz' => 'verbindungen'] as $q => $soll)
+        check(($ist = Hilfe::suchen($q)[0]['name'] ?? '') === $soll, "Suche „{$q}“: zuerst {$ist} statt {$soll}");
+    check(in_array('telefon', array_column(array_slice(Hilfe::suchen('SMS schicken'), 0, 3), 'name'), true), 'Suche „SMS schicken“ ohne das Telefon unter den ersten drei');
     check(Hilfe::suchen('gibtesnirgends') === [] && Hilfe::suchen(' <> ') === [], 'Treffer ohne Grund');
     $o = (new HilfeSeite(true))->uebersicht('<script>xgibtesnicht');
     check(!str_contains($o, '<script>') && str_contains($o, 'leerstand'), 'Suchwort ungeprüft ausgegeben');

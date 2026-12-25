@@ -40,15 +40,53 @@ BILDER = {
 }
 # Name: (Adresse in der Modul-Vorschau, Ausschnitt, [Markierungen], Felder), z. B.
 # 'dokumente-akte': ('/dokumente/', 'main', ['button:has-text("In die Akte")'], {}),
+# Feld mit dem Wert True = anklicken; Markierung mit „~“ davor = kein Rahmen, das Bild reicht nur bis dorthin; „iframe “ vor einer Auswahl = in der eingebetteten Seite (Kasse).
+# Adressen mit „alltag:“ kommen aus der Modul-Vorschau samt Kasse, Druckern, SMS- und E-Mail-Versand.
+# Adressen mit „basis:“ kommen aus scripts/basis-vorschau (Hausbesuche, Recall), mit „notruf:“ aus der Vorschau des Notfallrufs.
 MODULE = {
+    'vidieren': ('/dokumente/vidieren?ansicht=einzeln', 'form.dk-gesehen', ['form.dk-gesehen button:has-text("Gesehen")', 'form.dk-gesehen .dk-schnell'], {}),
+    'sono-befund': ('/sono/?id=3', '.so-mitte', ['#so-bar button:has-text("In die Akte")', '.so-organwahl'], {}),
+    'teambesprechung': ('/qm/besprechung?b=2', '#bs-live', ['.bs-leute', '.bs-inhalt'], {}),
+    'bestellen': ('/tasks/bestellung', '.tk', ['.tk input[type=search]', 'section.tk-kgruppe'], {}),
+    'urlaub-beantragen': ('/personal/urlaub?neu=1&als=carla', 'section.card:has(.pe-zr)', ['.pe-zr-monate', 'button:has-text("Antrag stellen")'],
+                          {'input[name=von]': '2027-01-11', 'input[name=bis]': '2027-01-15'}),
+    'dienstplan': ('/personal/dienstplan?woche=2027-01-18&ma=2&tag=2027-01-19', '.pe-dp-zwei', ['#dp-tag'], {}),
+    'mitteilung': ('/homepage/?neu=1', '.hp-zwei', ['#neu textarea', '.hp-vorschau-karte'], {'#neu input[name=titel]': 'Neue Telefonzeiten', '#neu textarea': 'Ab Montag erreichen Sie uns auch mittwochs am Nachmittag.'}),
+    'hausbesuche': ('basis:/verwaltung/hausbesuche', '.hb-raster', ['a[href$="hausbesuche?id=1"]', 'button:has-text("Besuch erledigt")'], {}),
+    'recall': ('basis:/verwaltung/recall', '.rc-raster', ['.rc-karte button:has-text("schicken")'], {}),
+    'telefon-anliegen': ('alltag:/telefon/', '.tf-vorgang', ['.tf-vorgang button:has-text("Zurückrufen")', '.tf-vorgang button:has-text("Erledigt")'], {}),
+    'telefon-rueckfrage': ('alltag:/telefon/', '.tf-rs .tf-auf-pop', ['.tf-rs button:has-text("Rezept ohne Termin")', '.tf-rs button:has-text("Frage schicken")',
+                                                                    '~.tf-rs .tf-auf-pop :text("steht danach unter")'],
+                           {'.tf-rs > summary': True, '.tf-rs textarea': 'Darf Frau Musterfrau heute noch kommen?'}),
+    'telefon-warteschlange': ('alltag:/telefon/', '.tf-leiste-live', ['.tf-annahme'], {}),
+    'telefon-ansage': ('alltag:/telefon/sprachmenue?b=t-begruessung', '.tf-ablauf-seite', ['a.tf-knoten:has-text("Begrüßung")', '#tf-bereich textarea'], {}),
+    'kasse-rechnung': ('alltag:/kasse/', 'iframe', ['iframe button:has-text("mit Karte")', '~iframe :text("Verschicken per")'],
+                       {'.vg-zeile:has-text("Mustermann") .vg-zeile-kopf': True}),
+    'kasse-igel': ('alltag:/kasse/', 'iframe', ['iframe label:has-text("Attest")', 'iframe button:has-text("mit Karte")', '~iframe button:has-text("Bar")'],
+                   {'main .ib.haupt': True, 'iframe label:has-text("Attest")': True}),
+    'signatur-pad': ('alltag:/signatur/', '.us-rechts', ['#n-pad', 'button:has-text("Ans Pad schicken")'], {'.us-dokzeile:has-text("IGeL-Vertrag")': True, 'select#n-pad': '1'}),
+    'fragebogen-schicken': ('alltag:/fragebogen/', '#einladen', ['button:has-text("QR-Code drucken")', '~button:has-text("Per E-Mail")'],
+                            {'input[placeholder^="Patient suchen"]': 'Mustermann', 'li:has-text("Mustermann, Max")': True, '.fb-kachel:has-text("Aufnahmebogen") label': True}),
+    'fragebogen-vorlage': ('alltag:/fragebogen/vorlagen?id=1', '.fb-ed', ['.fb-ed-mitte textarea', '~text=Pflichtfrage'], {}),
+    'dokumente-akte': ('alltag:/dokumente/?id=18', '.dk-dok', ['button:has-text("In die Akte")', '~summary:has-text("Mehr")'], {}),
+    'dokumente-fax': ('alltag:/dokumente/ausgang?id=2', '.dk-rechts', ['button:has-text("Fax senden")', '~.dk-rechts :text("Entwürfe verschwinden")'],
+                      {'.dk-rechts button:has-text("Labor Beispiel")': True}),
+    'terminzettel': ('alltag:/terminzettel/', '.tz-gitter', ['button:has-text("Speichern")'], {'summary:has-text("Endtext")': True}),
+    'notfallruf': ('notruf:/', '.side', ['[data-notruf=laut]', '[data-notruf=leise]'], {}),
+}
+VORSCHAUEN = {   # Art: (Variable für den Datenordner, Befehl zum Anlegen, Router)
+    '': ('VORSCHAU_DATEN', ['scripts/modul-vorschau/init.php'], 'scripts/modul-vorschau/router.php'),
+    'alltag': ('VORSCHAU_DATEN', ['scripts/modul-vorschau/init.php'], 'scripts/modul-vorschau/router.php'),
+    'basis': ('BASIS_DATEN', ['scripts/basis-vorschau/router.php', 'init'], 'scripts/basis-vorschau/router.php'),
+    'notruf': ('NR_DATEN', ['tests/browser/notruf-vorschau.php', 'init'], 'tests/browser/notruf-vorschau.php'),
 }
 # Wie im Browser nach der Wahl „SMB“ bzw. „.fritz.box“ (die Skripte der Seite fehlen hier); Hinweise, die nicht zum gezeigten Schritt gehören, stören nur.
 VORHER = """() => { document.querySelectorAll('[data-nur=sftp]').forEach(e => e.hidden = true);
   document.querySelectorAll('.lizenz-hinweis, .offen-kasten').forEach(e => e.remove());
   document.querySelectorAll('main p.hilfe-zeile strong').forEach(e => { if (e.textContent === 'https://praxisherz/') e.textContent = 'https://praxisherz.fritz.box/'; });
   if (document.activeElement) document.activeElement.blur(); }"""
-MARKE = """e => { const r = e.getBoundingClientRect(), m = document.createElement('div');
-  m.style.cssText = `position:absolute;left:${r.left + scrollX - 6}px;top:${r.top + scrollY - 6}px;width:${r.width + 12}px;height:${r.height + 12}px;border:3px solid #c2570c;border-radius:12px;z-index:999;pointer-events:none`;
+MARKE = """r => { const m = document.createElement('div');
+  m.style.cssText = `position:absolute;left:${r.x - 6}px;top:${r.y - 6}px;width:${r.w + 12}px;height:${r.h + 12}px;border:3px solid #c2570c;border-radius:12px;z-index:999;pointer-events:none`;
   document.body.appendChild(m); }"""
 
 
@@ -61,15 +99,25 @@ def chrome():
 
 
 @contextlib.contextmanager
-def vorschau(ordner):
-    """Modul-Vorschau auf einem freien Port, mit eigenen Daten; liefert ihre Adresse."""
-    umgebung = os.environ | {'VORSCHAU_DATEN': os.path.join(ordner, 'vorschau')}
-    os.makedirs(umgebung['VORSCHAU_DATEN'], exist_ok=True)
-    subprocess.run(['php', str(WURZEL / 'scripts/modul-vorschau/init.php')], check=True, stdout=subprocess.DEVNULL, env=umgebung)
+def vorschau(ordner, art=''):
+    """Vorschau der Module (art leer), der Basis oder des Notfallrufs auf einem freien Port, mit eigenen Daten; liefert ihre Adresse."""
+    variable, init, router = VORSCHAUEN[art]
+    daten = os.path.join(ordner, 'vorschau-' + (art or 'module'))
+    umgebung = os.environ | {variable: daten}
+    os.makedirs(daten, exist_ok=True)
+    php = ['php', '-d', 'date.timezone=Europe/Berlin']
+    if art == 'alltag':   # wie in scripts/bildschirmfotos.sh
+        kasse = daten + '-kasse'
+        umgebung |= {'VORSCHAU_VERSAND': '1', 'VORSCHAU_BILDER': '1', 'VORSCHAU_KASSE': kasse, 'PRAXISHERZ_PATIENTEN_MELDUNGEN': daten + '/meldungen',
+                     'PHP_CLI_SERVER_WORKERS': '4'}
+        subprocess.run([*php, str(WURZEL / 'scripts/kasse-vorschau/init.php')], check=True, stdout=subprocess.DEVNULL, env=umgebung | {'VORSCHAU_DATEN': kasse})
+    subprocess.run([*php, *(str(WURZEL / x) if '/' in x else x for x in init)], check=True, stdout=subprocess.DEVNULL, env=umgebung)
+    if art == 'alltag':
+        subprocess.run([*php, str(WURZEL / 'scripts/modul-vorschau/init-bilder.php'), daten, kasse], check=True, stdout=subprocess.DEVNULL, env=umgebung)
     with socket.socket() as s:
         s.bind(('127.0.0.1', 0))
         port = s.getsockname()[1]
-    server = subprocess.Popen(['php', '-d', 'date.timezone=Europe/Berlin', '-S', f'127.0.0.1:{port}', str(WURZEL / 'scripts/modul-vorschau/router.php')], cwd=WURZEL, env=umgebung,
+    server = subprocess.Popen(['php', '-d', 'date.timezone=Europe/Berlin', '-S', f'127.0.0.1:{port}', str(WURZEL / router)], cwd=WURZEL, env=umgebung,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(100):
@@ -82,6 +130,17 @@ def vorschau(ordner):
         server.wait()
 
 
+def stelle(seite, auswahl):
+    """Erstes Element zur Auswahl; „iframe …“ sucht in der eingebetteten Seite."""
+    return seite.frame_locator('iframe').first.locator(auswahl[7:]).first if auswahl.startswith('iframe ') else seite.locator(auswahl).first
+
+
+def kasten(seite, e):
+    """Lage eines Elements auf der ganzen Seite, auch in einer eingebetteten."""
+    r = e.bounding_box()
+    return {'x': r['x'] + seite.evaluate('scrollX'), 'y': r['y'] + seite.evaluate('scrollY'), 'w': r['width'], 'h': r['height']}
+
+
 def main():
     namen = sys.argv[1:] or [*BILDER, *MODULE]
     unbekannt = [n for n in namen if n not in BILDER and n not in MODULE]
@@ -91,35 +150,46 @@ def main():
     with tempfile.TemporaryDirectory(prefix='hilfe-bilder-') as ordner, contextlib.ExitStack() as laufend, sync_playwright() as p:
         if any(n in BILDER for n in namen):
             subprocess.run(['php', str(WURZEL / 'scripts/hilfe-bilder.php'), ordner], check=True, stdout=subprocess.DEVNULL)
-        server = laufend.enter_context(vorschau(ordner)) if any(n in MODULE for n in namen) else ''
+        arten = {MODULE[n][0].partition(':')[0] if ':' in MODULE[n][0].partition('?')[0] else '' for n in namen if n in MODULE}
+        server = {a: laufend.enter_context(vorschau(ordner, a)) for a in sorted(arten)}
         browser = p.chromium.launch(executable_path=chrome(), args=['--no-sandbox', '--no-proxy-server'], env=os.environ | {'LANG': 'de_DE.UTF-8', 'LANGUAGE': 'de'})   # sonst zeigen Datumsfelder MM/TT/JJJJ
         seite = browser.new_page(viewport={'width': 1180, 'height': 1000}, locale='de-DE')
         for name in namen:
             if name in MODULE:
                 adresse, bereich, marken, felder = MODULE[name]
-                seite.goto(server + adresse)
-                seite.wait_for_load_state('networkidle')
+                art, _, pfad = adresse.partition(':') if ':' in adresse.partition('?')[0] else ('', '', adresse)
+                seite.set_viewport_size({'width': 1400 if art == 'alltag' else 1180, 'height': 1000})   # dreispaltige Seiten erst ab dieser Breite
+                seite.goto(server[art] + pfad)
+                seite.wait_for_load_state('load' if art else 'networkidle')   # Basis und Notfallruf fragen dauernd nach
+                if art == 'alltag':
+                    seite.wait_for_timeout(1200)   # Kassenansicht und Listen kommen erst mit dem Skript
             else:
                 bereich, marken, felder = BILDER[name]
                 seite.goto(pathlib.Path(ordner, name + '.html').as_uri())
             for feld, text in felder.items():
-                e = seite.locator(feld).first
-                if feld.startswith('select'):
+                e = stelle(seite, feld)
+                if text is True:
+                    e.click()
+                    seite.wait_for_timeout(700)
+                elif feld.startswith('select'):
                     e.select_option(text)
                 else:
                     e.fill(text)
+            if name in MODULE and felder:
+                seite.wait_for_timeout(800)   # Vorschau und Kalender im Bild ziehen nach
             seite.evaluate(VORHER)
             unten = 0
             for m in marken:
-                e = seite.locator(m).first
-                e.evaluate(MARKE)
-                r = e.evaluate('e => e.getBoundingClientRect().bottom + scrollY')
-                unten = max(unten, r)
-            k = seite.locator(bereich).first.evaluate('e => { const r = e.getBoundingClientRect(); return {x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height}; }')
-            rand = 0 if bereich in ('.layout', 'main', '.solo') else 12
+                r = kasten(seite, stelle(seite, m.removeprefix('~')))
+                if not m.startswith('~'):
+                    seite.evaluate(MARKE, r)
+                unten = max(unten, r['y'] + r['h'])
+            k = kasten(seite, stelle(seite, bereich))
+            rand = 0 if bereich in ('.layout', 'main', '.solo', '.tf-rs .tf-auf-pop') else 12
             oben = max(0, k['y'] - rand)
             roh = pathlib.Path(ordner, name + '.png')
-            seite.screenshot(path=str(roh), full_page=True, clip={'x': max(0, k['x'] - rand), 'y': oben, 'width': k['w'] + 2 * rand, 'height': min(unten + 36, k['y'] + k['h'] + rand) - oben})
+            seite.screenshot(path=str(roh), full_page=True, clip={'x': max(0, k['x'] - rand), 'y': oben, 'width': k['w'] + 2 * rand,
+                                                                        'height': min(unten + 36 if marken else 9999, k['y'] + k['h'] + rand) - oben})
             subprocess.run(['pngquant', '--force', '--strip', '--output', str(ZIEL / (name + '.png')), '64', str(roh)], check=True)
             print(name, (ZIEL / (name + '.png')).stat().st_size // 1024, 'KB')
         browser.close()

@@ -7,7 +7,7 @@ suche: öffnungszeiten sprechzeiten telefonzeiten urlaub praxisurlaub geschlosse
 programm: /verwaltung/zeiten
 symbol: uhr
 stand: 25.12.2026
-seiten: /verwaltung/zeiten?ansicht=woche#sprechzeiten /verwaltung/zeiten?ansicht=vertretung#vertretung /verwaltung/zeiten?ansicht=aushang#aushang /verwaltung/zeiten?ansicht=feiertage#feiertage /verwaltung/zeiten?ansicht=dienst#feiertage /verwaltung/zeiten?ansicht=praxen#vertretung
+seiten: /verwaltung/zeiten?neu=1#urlaub /verwaltung/zeiten?ansicht=woche#sprechzeiten /verwaltung/zeiten?ansicht=vertretung#vertretung /verwaltung/zeiten?ansicht=aushang#aushang /verwaltung/zeiten?ansicht=feiertage#feiertage /verwaltung/zeiten?ansicht=dienst#feiertage /verwaltung/zeiten?ansicht=praxen#vertretung
 ---
 Die Zeiten tragen Sie nur einmal ein. Homepage, Telefonansage, Kalender und Aushang übernehmen sie von selbst.
 
