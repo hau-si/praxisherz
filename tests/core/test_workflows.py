@@ -276,6 +276,8 @@ class Testlauf(unittest.TestCase):
         gut, je, aus = self.laufen(self.sh('a', 'echo "[$TMPDIR]"; touch "$TMPDIR/x"; sleep 300 & echo "kind=$!"'), self.sh('b', 'ls "$TMPDIR"; echo "[$TMPDIR]"'))
         self.assertTrue(gut)
         ordner = re.findall(r'^\[(.+)\]$', aus, re.M)
+        _, _, rechte = self.laufen(self.sh('c', 'd=$TMPDIR; while [ "$d" != / ] && [ "$d" != /tmp ]; do stat -c "recht %A" "$d"; d=$(dirname "$d"); done'))
+        self.assertNotRegex(rechte, r'recht .{9}-', 'ein Dienst mit eigenem Benutzer (nginx) muss den Ordner betreten können')
         self.assertEqual(len(set(ordner)), 2)
         self.assertFalse(any(os.path.exists(o) for o in ordner))
         self.assertNotIn('x\n', je['b'].ausgabe)

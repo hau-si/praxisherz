@@ -6,7 +6,7 @@
     bash tests/run-all.sh --nur kalender        nur Aufgaben, deren Name „kalender“ enthält (mehrfach möglich)
     bash tests/run-all.sh --liste [gruppe …]    nur zeigen, was laufen würde
     bash tests/run-all.sh --dauer [gruppe …]    danach die gemessenen Zeiten nach tests/dauer.txt schreiben
-    PLAETZE=2 bash tests/run-all.sh             höchstens zwei Aufgaben zugleich (sonst so viele wie Prozessorkerne, höchstens sechs)
+    PLAETZE=2 bash tests/run-all.sh             höchstens zwei Aufgaben zugleich (sonst anderthalbmal so viele wie Prozessorkerne, höchstens acht)
 
 Regeln:
 - Die Ausgabe jeder Aufgabe wird gesammelt und am Stück gedruckt, nie vermischt; rote Aufgaben stehen am Ende noch einmal vollständig.
@@ -117,7 +117,7 @@ def ausfuehren(a: Aufgabe, tmp: Path, grundlage: dict[str, str]) -> Lauf:
         lauf.ausgabe = 'Port 5038 (Steuerung von Asterisk) ist auf diesem Rechner belegt, die Tests würden sich still überspringen.\n'
         lauf.gruende = ['Port 5038 belegt']
         return lauf
-    tmp.mkdir()
+    tmp.mkdir(0o711)             # wie /tmp für andere betretbar: nginx arbeitet als eigener Benutzer in den Ordnern der Tests
     ergebnis = tmp / 'ergebnis.json'
     befehl = [sys.executable, '-B', str(ROOT / 'tests/einheit.py'), '--ergebnis', str(ergebnis), a.modul, *([a.klasse] if a.klasse else [])] if a.modul else a.befehl
     (tmp / 't').mkdir()
@@ -251,7 +251,7 @@ def main(args: list[str]) -> int:
     if not gewaehlt:
         print('Keine Aufgabe passt.')
         return 1
-    plaetze = max(1, int(os.environ.get('PLAETZE') or min(6, os.cpu_count() or 1)))
+    plaetze = max(1, int(os.environ.get('PLAETZE') or min(8, (os.cpu_count() or 1) * 3 // 2)))      # viele Tests warten mehr, als sie rechnen
     gut, laeufe = laufen(gewaehlt, plaetze, os.environ.get('PRUEFWERKZEUGE') == 'pflicht')
     if dauer:
         dauer_schreiben(laeufe)
@@ -284,6 +284,7 @@ def laufen(liste: list[Aufgabe], plaetze: int, pflicht: bool) -> tuple[bool, lis
 
     print(f'{anzahl(len(gewaehlt), "Aufgabe", "Aufgaben")}, {plaetze} zugleich.', flush=True)
     with tempfile.TemporaryDirectory(prefix='ph-', ignore_cleanup_errors=True) as t:
+        os.chmod(t, 0o711)
         env = dict(os.environ)
         if any(a.gruppe.startswith('browser') for a in gewaehlt) and (node := node_playwright(Path(t))):
             env['NODE_PATH'] = ':'.join(filter(None, (node, env.get('NODE_PATH'))))
