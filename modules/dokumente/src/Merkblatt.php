@@ -6,12 +6,12 @@ namespace PraxisherzDokumente;
  * Merkblätter der Praxis (24.12.2026): eigene PDF-Dateien mit Name, Stichwörtern und freiwillig einem öffentlichen Link. Mitgeliefert wird keines.
  *
  * Ausgegeben wird mit einem Klick aus der Patientenkarte (überall, wo sie steht: Übersicht des Patienten, Anliegen im Telefon, Dokumente …) oder auf der Seite
- * „Merkblätter“: drucken, per E-Mail als Anhang (ohne Passwort – ein Merkblatt nennt keinen Patienten), per SMS nur mit Link. In E-Mail und SMS steht nie, um
+ * „Merkblätter“: drucken, per E-Mail als Anhang (ohne Passwort – ein Merkblatt nennt keinen Patienten), per SMS und als QR-Code (Bildschirm, Bon) nur mit Link. In E-Mail und SMS steht nie, um
  * welches Merkblatt es geht; auch die Datei heißt nur „Merkblatt.pdf“. Wer E-Mail oder SMS abgelehnt hat, bekommt sie nicht; ohne Antwort fragt die Karte nach.
  */
 final class Merkblatt {
     public const MAX = 200;
-    public const WEGE = ['druck' => 'gedruckt', 'mail' => 'E-Mail', 'sms' => 'SMS'];
+    public const WEGE = ['druck' => 'gedruckt', 'mail' => 'E-Mail', 'sms' => 'SMS', 'bon' => 'QR-Bon'];
     private const DOPPELT = 60;
     private const DOPPELT_DRUCK = 5;
     /** So lange bleibt gemerkt, was hinausging (nur für „Rückgängig“, doppelte Klicks und Fehlschläge). */
@@ -102,6 +102,22 @@ final class Merkblatt {
         return '„' . $m['name'] . '“ wird gedruckt.';
     }
 
+    public static function bondrucker(\PraxisherzModul $k): string { return $k->druckerRollen()['bon']; }
+
+    /** QR-Code mit dem Link auf den Bondrucker; ein doppelter Klick druckt nur einmal. */
+    public static function bon(\PraxisherzModul $k, int $id, array $wer): string {
+        $m = self::eins($id) ?? throw new \InvalidArgumentException('Merkblatt nicht gefunden.');
+        if ($m['link'] === '') throw new \InvalidArgumentException('Dieses Merkblatt hat keinen Link. Einen QR-Code gibt es nur mit Link.');
+        $drucker = self::bondrucker($k);
+        if ($drucker === '') throw new \InvalidArgumentException('Es ist kein Bondrucker zugeordnet (Einrichtung → Drucker).');
+        if (!self::schon($id, 'bon', '', $wer, self::DOPPELT_DRUCK)) {
+            $nr = self::merken($m, 'bon', '', '', $wer, 'gesendet');
+            try { $k->drucken($drucker, Bon::daten((string)$m['name'], (string)$m['link'], (string)($k->praxis()['name'] ?? ''), $k->bonBreite()), 'Merkblatt QR', ['raw']); }
+            catch (\Throwable $e) { Speicher::pdo()->prepare('DELETE FROM merkblatt_versand WHERE id = ?')->execute([$nr]); throw $e; }
+        }
+        return 'QR-Code zu „' . $m['name'] . '“ wird gedruckt.';
+    }
+
     /** Eintrag im Verzeichnis zu den Angaben der Patientenkarte; null = nicht sicher. */
     private static function eintrag(array $patient): ?array {
         try {
@@ -136,8 +152,8 @@ final class Merkblatt {
         $mail = $w['mail'];
         $sms = $w['sms'];
         if ($sms['an'] !== '') $sms['an'] = Mitteilen::nummer($sms['an']);
-        return ['merkblaetter' => ['druck' => self::drucker($k) !== '', 'mail' => $mail, 'sms' => $sms, 'alle' => dk_basis() . '/merkblaetter',
-            'liste' => array_map(static fn(array $m): array => ['id' => (int)$m['id'], 'name' => (string)$m['name'], 'suche' => (string)$m['stichwoerter'], 'stern' => (bool)$m['stern'], 'link' => $m['link'] !== '', 'pdf' => dk_basis() . '/merkblaetter/datei/' . (int)$m['id']], $liste)]];
+        return ['merkblaetter' => ['druck' => self::drucker($k) !== '', 'mail' => $mail, 'sms' => $sms, 'bon' => self::bondrucker($k) !== '', 'alle' => dk_basis() . '/merkblaetter',
+            'liste' => array_map(static fn(array $m): array => ['id' => (int)$m['id'], 'name' => (string)$m['name'], 'suche' => (string)$m['stichwoerter'], 'stern' => (bool)$m['stern'], 'link' => $m['link'] !== '', 'qr' => $m['link'] !== '' ? dk_basis() . '/merkblaetter/qr/' . (int)$m['id'] : '', 'pdf' => dk_basis() . '/merkblaetter/datei/' . (int)$m['id']], $liste)]];
     }
 
     /** Aus der Patientenkarte ausgeben. $ein: merkblatt, weg, gefragt. Liefert die Meldung, solange „Rückgängig“ geht mit dem Feld dafür. */
@@ -145,6 +161,7 @@ final class Merkblatt {
         $id = is_scalar($ein['merkblatt'] ?? null) ? (int)$ein['merkblatt'] : 0;
         $weg = is_string($ein['weg'] ?? null) ? $ein['weg'] : '';
         if ($weg === 'druck') return self::drucken($k, $id, $wer);
+        if ($weg === 'bon') return self::bon($k, $id, $wer);
         $m = self::eins($id) ?? throw new \InvalidArgumentException('Merkblatt nicht gefunden.');
         if (!in_array($weg, ['mail', 'sms'], true)) throw new \InvalidArgumentException('Bitte Drucken, E-Mail oder SMS wählen.');
         if ($weg === 'sms' && $m['link'] === '') throw new \InvalidArgumentException('Dieses Merkblatt hat keinen Link. Per SMS geht es nur mit Link.');
@@ -169,7 +186,7 @@ final class Merkblatt {
     }
 
     public static function zurueck(\PraxisherzModul $k, array $ein, array $wer): string {
-        $s = Speicher::pdo()->prepare("SELECT * FROM merkblatt_versand WHERE id = ? AND wer = ? AND weg != 'druck'");
+        $s = Speicher::pdo()->prepare("SELECT * FROM merkblatt_versand WHERE id = ? AND wer = ? AND weg NOT IN ('druck', 'bon')");
         $s->execute([is_scalar($ein['kennung'] ?? null) ? (int)$ein['kennung'] : 0, $wer['login']]);
         $v = $s->fetch() ?: throw new \InvalidArgumentException('Das lässt sich nicht rückgängig machen.');
         if ($v['stand'] === 'zurueck') return 'Zurückgenommen: Es wurde nichts verschickt.';

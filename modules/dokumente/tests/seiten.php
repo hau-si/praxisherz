@@ -1023,6 +1023,9 @@ aktion($dir, 'erika', ['aktion' => 'merkblatt-speichern', 'id' => (string)$mb, '
 aktion($dir, 'erika', ['aktion' => 'merkblatt-stern', 'id' => (string)$mb, 'art' => '1']);
 check($db->query('SELECT name FROM merkblaetter')->fetchColumn() === 'Rückenübungen' && $db->query('SELECT login FROM merkblatt_favoriten')->fetchColumn() === 'erika', 'ändern und löschen nur mit Recht, Favorit für alle');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'merkblatt-speichern', 'id' => (string)$mb, 'name' => 'Rücken', 'stichwoerter' => 'Kreuz', 'link' => 'http://example.org'])), 'fehler='), 'Link nur mit https');
+check(str_contains($s, 'Dafür braucht das Merkblatt einen Link') && !str_contains($s, "merkblaetter/qr/$mb") && code(aufruf($dir, "/dokumente/merkblaetter/qr/$mb", 'erika')) === 404, 'ohne Link: QR-Code ausgegraut');
+aktion($dir, 'anna', ['aktion' => 'merkblatt-speichern', 'id' => (string)$mb, 'name' => 'Rücken', 'stichwoerter' => 'Kreuz', 'link' => 'https://www.example.org/ruecken']);
+check(str_contains(aufruf($dir, "/dokumente/merkblaetter?qr=$mb", 'erika'), "merkblaetter/qr/$mb") && str_contains(aufruf($dir, "/dokumente/merkblaetter/qr/$mb", 'fred'), '<svg xmlns=') && code(aufruf($dir, "/dokumente/merkblaetter/qr/$mb", 'gast')) === 403, 'QR-Code am Bildschirm');
 aktion($dir, 'anna', ['aktion' => 'merkblatt-loeschen', 'id' => (string)$mb]);
 check((int)$db->query('SELECT COUNT(*) FROM merkblaetter')->fetchColumn() === 0 && glob("$dir/daten/merkblaetter/*") === [], 'gelöscht samt Datei');
 // ---- „Auf die Liste“ für den nächsten Kontakt: Vorschlag an der Karte, Marke aus der Datei der Basis, Knopf nur beim Vidieren ----

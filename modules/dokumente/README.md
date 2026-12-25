@@ -68,7 +68,8 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   vor („bis zum …“, „innerhalb von 14 Tagen“). Ein Klick bestätigt sie; ohne Fund 1, 2 oder 4 Wochen antippen. „Frist 12.01.“ steht in der Liste (Reiter „Fristen“) und beim Arzt,
   gelb ab drei Praxistagen vorher, rot am Tag. Ist das Antwortfax angekommen, fragt Praxisherz, ob die Anfrage damit beantwortet ist.
 - **Merkblätter:** Eigene PDF-Dateien der Praxis (Ausgang → Merkblätter) mit Stichwörtern und Stern je Person. In jeder Patientenkarte – auch in der Übersicht des Patienten und am
-  Anliegen im Telefon – gibt „Merkblatt geben“ sie mit einem Klick aus: drucken, per E-Mail, mit eingetragenem Link auch per SMS. Mitgeliefert wird keines.
+  Anliegen im Telefon – gibt „Merkblatt geben“ sie mit einem Klick aus: drucken, per E-Mail, mit eingetragenem Link auch per SMS
+  oder als QR-Code am Bildschirm und auf dem Bondrucker. Mitgeliefert wird keines.
 - **Patient erinnern:** Steht unter „Zu tun“ eine Kontrolle („in 6 Monaten“, „jährlich“), ist daneben „Patient erinnern“ mit Anlass und Datum vorbelegt, dazu die Stelle
   wörtlich aus dem Brief. Vorgemerkt wird erst mit „Vormerken“, nie von selbst; „Rückgängig“ steht am Dokument. Auch ohne Vorschlag unter „Mehr“, ebenso beim Vidieren und in „Neu für Sie“. Braucht einen sicher
   zugeordneten Patienten; verschickt wird erst im Recall (Praxis → Recall) und nur mit Einwilligung.

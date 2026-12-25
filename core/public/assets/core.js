@@ -4145,7 +4145,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   }
   /**
    * „Merkblatt geben“ (Modul Dokumente, Feld merkblaetter): eigene Merkblätter der Praxis, die Favoriten der Person zuerst; je Blatt ein Klick für Drucken,
-   * E-Mail oder SMS (nur mit öffentlichem Link). Fehlt ein Weg, sagt eine Zeile, warum.
+   * E-Mail, SMS oder QR-Code (beides nur mit öffentlichem Link). Fehlt ein Weg, sagt eine Zeile, warum.
    */
   function merkblattTeil(karte, k, modul, mb, box) {
     var b = kachel(karte, 'merkblatt', 'dokument', 'Merk\u00adblatt', 'Merkblatt geben'), feld = el('div', 'pk-feld pk-merk'); feld.hidden = true;
@@ -4163,7 +4163,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     }
     var geben = function (m, weg, knopf0, gefragt) {
       if (knopf0.disabled) return;
-      knopf0.disabled = true; stand.className = 'pk-stand'; stand.textContent = weg === 'druck' ? 'Wird gedruckt …' : 'Wird verschickt …';
+      knopf0.disabled = true; stand.className = 'pk-stand'; stand.textContent = weg === 'druck' || weg === 'bon' ? 'Wird gedruckt …' : 'Wird verschickt …';
       var alt = feld.querySelector('.rueck'); if (alt) alt.remove();
       schicken(modul.pfad + '/patient-karte', { aktion: 'merkblatt', patient: k.wer, merkblatt: m.id, weg: weg, gefragt: gefragt }, modul.csrf, false).then(function (j) {
         knopf0.disabled = false; stand.className = 'pk-stand gut'; stand.textContent = j.meldung || 'Erledigt.';
@@ -4180,7 +4180,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
         });
         zurueck.focus({ preventScroll: true });
       }, function (f) {
-        var t = f.unklar && weg !== 'druck' ? 'Unklar, ob es verschickt wurde. Bitte gleich noch einmal drücken – es geht nur einmal hinaus.' : f.message;
+        var t = f.unklar && weg !== 'druck' && weg !== 'bon' ? 'Unklar, ob es verschickt wurde. Bitte gleich noch einmal drücken – es geht nur einmal hinaus.' : f.message;
         knopf0.disabled = false; stand.className = 'pk-stand schlecht'; stand.textContent = t;
         if (!feld.isConnected) P.meldung('Merkblatt: ' + t, false);
       });
@@ -4199,10 +4199,23 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       if (mb.druck) weg('druck', 'drucken', 'Drucken');
       if (mb.mail && mb.mail.an) weg('mail', 'mail', 'E-Mail', mb.mail);
       if (m.link && mb.sms && mb.sms.an) weg('sms', 'sms', 'SMS', mb.sms);
+      if (typeof m.qr === 'string') {                                                          // Code zum Scannen am Bildschirm; ohne Adresse im Internet ausgegraut
+        var qr = knopf('secondary small mit-icon', 'qr', 'QR-Code'), da = m.qr.indexOf(modul.pfad + '/') === 0;
+        qr.disabled = !da; qr.title = da ? 'QR-Code zeigen' : 'Dafür braucht das Merkblatt einen Link'; qr.setAttribute('aria-label', qr.title + ': ' + m.name);
+        if (da) qr.addEventListener('click', function () {
+          var alt = li.querySelector('.pk-merkqr'); qr.setAttribute('aria-expanded', alt ? 'false' : 'true');
+          if (alt) { alt.remove(); return; }
+          var f = el('div', 'pk-merkqr'), bild = el('img'), t = el('div'); bild.src = m.qr; bild.alt = 'QR-Code zu ' + m.name; bild.width = 220; bild.height = 220;
+          t.appendChild(el('p', 'muted', 'Mit der Kamera des Handys scannen.')); f.appendChild(bild); f.appendChild(t);
+          if (mb.bon) { var d = knopf('secondary small mit-icon', 'drucken', 'Auf Bon drucken'); d.addEventListener('click', function () { geben(m, 'bon', d, false); }); t.appendChild(d); }
+          li.appendChild(f);
+        });
+        li.appendChild(qr);
+      }
       liste.appendChild(li);
     });
     feld.appendChild(liste);
-    var ohne = [mb.druck ? '' : 'Drucken: Es ist kein Bürodrucker zugeordnet.', mb.mail && mb.mail.grund ? 'E-Mail: ' + mb.mail.grund : '', mb.sms && mb.sms.grund && mb.liste.some(function (m) { return m.link; }) ? 'SMS: ' + mb.sms.grund : ''].filter(Boolean).join(' ');
+    var ohne = [mb.druck ? '' : 'Drucken: Es ist kein Bürodrucker zugeordnet.', mb.mail && mb.mail.grund ? 'E-Mail: ' + mb.mail.grund : '', mb.sms && mb.sms.grund && mb.liste.some(function (m) { return m.link; }) ? 'SMS: ' + mb.sms.grund : '', mb.liste.some(function (m) { return m.qr === ''; }) ? 'QR-Code: nur bei Merkblättern mit Link.' : ''].filter(Boolean).join(' ');
     if (ohne) feld.appendChild(el('p', 'muted pk-merkohne', ohne));
     feld.appendChild(stand);
     klappen(karte, b, feld, box, suche); feldRein(box, feld);

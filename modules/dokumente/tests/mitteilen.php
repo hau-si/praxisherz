@@ -16,13 +16,13 @@ register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escap
 file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
 $verb = static fn(array $mehr = []) => file_put_contents("$dir/verbindungen/dokumente.json", json_encode($mehr + ['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => true, 'mail' => true]]));
 $verb();
-file_put_contents("$dir/drucker.json", json_encode(['warteschlangen' => [['name' => 'Buero', 'description' => 'Drucker', 'state' => 'idle']]]));
+file_put_contents("$dir/drucker.json", json_encode(['warteschlangen' => [['name' => 'Buero', 'description' => 'Drucker', 'state' => 'idle'], ['name' => 'Bon', 'description' => 'Bondrucker', 'state' => 'idle']]]));
 Speicher::$data = "$dir/daten";
 PraxisherzDokumente\Faxen::$austausch = "$dir/fax";
 $gedruckt = [];
 $lp = static function (array $args, string $daten) use (&$gedruckt): array { $gedruckt[] = [$args, $daten]; return ['code' => 0, 'output' => 'request id is Buero-1 (1 file(s))']; };
-$modul = static fn(string $drucker = 'Buero'): PraxisherzModul => new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'erika', 'PRAXISHERZ_NAME' => 'Dr.%20Erika%20Beispiel', 'PRAXISHERZ_ROLLE' => 'admin',
-    'PRAXISHERZ_PRAXIS' => rawurlencode((string)json_encode(['name' => 'Praxis Dr. Beispiel', 'contact' => 'Tel. 01234 56789'])), 'PRAXISHERZ_DRUCKER' => rawurlencode((string)json_encode(['buero' => $drucker])),
+$modul = static fn(string $drucker = 'Buero', string $bon = ''): PraxisherzModul => new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'erika', 'PRAXISHERZ_NAME' => 'Dr.%20Erika%20Beispiel', 'PRAXISHERZ_ROLLE' => 'admin',
+    'PRAXISHERZ_PRAXIS' => rawurlencode((string)json_encode(['name' => 'Praxis Dr. Beispiel', 'contact' => 'Tel. 01234 56789'])), 'PRAXISHERZ_DRUCKER' => rawurlencode((string)json_encode(['buero' => $drucker, 'bon' => $bon])),
     'PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => ['/fragebogen/' => 'Fragebogen', '/telefon/' => 'Telefon']]))],
     "$dir/verbindungen", "$dir/schluessel", "$dir/drucker.json", $lp);
 $k = $GLOBALS['dk_test_modul'] = $modul();
@@ -185,6 +185,17 @@ Merkblatt::ausgeben($k, $eintrag, ['merkblatt' => $r1, 'weg' => 'druck'], $anna)
 Merkblatt::drucken($k, $r1, $anna);
 check(count($gedruckt) === 1 && $gedruckt[0][1] === $pdf && !str_contains(implode(' ', $gedruckt[0][0]), 'Ruecken'), 'gedruckt, doppelter Klick nur einmal');
 check(Merkblatt::drucker($modul('')) === '' && str_contains(wirft(static fn() => Merkblatt::drucken($modul(''), $r2, $anna), 'ohne Drucker'), 'Bürodrucker'), 'ohne Bürodrucker klare Meldung');
+// QR-Code: am Bildschirm und auf dem Bondrucker, nur mit Link
+$karte = Merkblatt::karte($k, 'anna', $eintrag)['merkblaetter'];
+check(!$karte['bon'] && str_ends_with($karte['liste'][0]['qr'], "/merkblaetter/qr/$r1") && $karte['liste'][1]['qr'] === '', 'Karte: QR-Code nur mit Link');
+wirft(static fn() => Merkblatt::ausgeben($k, $eintrag, ['merkblatt' => $r1, 'weg' => 'bon'], $anna), 'ohne Bondrucker');
+$kb = $modul('Buero', 'Bon');
+wirft(static fn() => Merkblatt::ausgeben($kb, $eintrag, ['merkblatt' => $r2, 'weg' => 'bon'], $anna), 'Bon nur mit Link');
+$gedruckt = [];
+Merkblatt::ausgeben($kb, $eintrag, ['merkblatt' => $r1, 'weg' => 'bon'], $anna);
+Merkblatt::bon($kb, $r1, $anna);
+check(count($gedruckt) === 1 && in_array('raw', $gedruckt[0][0], true) && str_contains($gedruckt[0][1], mb_convert_encoding("R\u{fc}cken", 'CP850', 'UTF-8')) && str_contains($gedruckt[0][1], "\x1d\x76\x30\x00")
+    && str_contains($gedruckt[0][1], 'www.example.org') && !str_contains($gedruckt[0][1], 'Mustermann'), 'QR-Bon einmal, ohne Namen des Patienten: ' . json_encode($gedruckt[0][0] ?? null));
 $alt = Merkblatt::pfad(Merkblatt::eins($r1));
 Merkblatt::hochladen(dk_text_pdf([['Ruecken neu']]), 'x.pdf', $r1, $anna);
 check(!is_file($alt) && Merkblatt::eins($r1)['name'] === 'Rückenübungen' && is_file($neuPfad = Merkblatt::pfad(Merkblatt::eins($r1))), 'neue Fassung ersetzt die Datei');

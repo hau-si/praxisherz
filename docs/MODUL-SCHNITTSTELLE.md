@@ -543,7 +543,8 @@ Nummer, Texte mit gefüllten Platzhaltern) und `ohne` (warum ein Knopf fehlt: {a
 Signatur und Fragebogen `datenschutz` ({stufe, marke, kurz, text, seit, quelle, ansehen, anfragen, widerrufen, zeit, ende}; `zeit` = Unterschrift, `ende` = letzter Widerruf, Unix-Zeit, 0 = keiner). Die Karte
 zeigt die neuere gültige Unterschrift; ein Widerruf gilt für alle davor, auch die des anderen Moduls (Austausch unten). Ein Modul liefert das Feld nur, wenn `PraxisherzKarte::DATENSCHUTZ_MEHRERE` da ist
 `merkblaetter` (nur Dokumente, „Merkblatt geben“: `druck` ja/nein, `mail` und `sms` je `{an, frage, grund}` – ohne `an` gibt es den Weg nicht, `frage` = Rückfrage davor –, `alle` = Seite im Modul,
-`liste` = `[{id, name, suche, stern, link, pdf}]`; Schritte `merkblatt` {merkblatt, weg druck/mail/sms, gefragt} und `merkblatt-zurueck` {kennung}).
+`bon` = Bondrucker da, `liste` = `[{id, name, suche, stern, link, qr, pdf}]`, `qr` = Adresse des QR-Codes als Bild im eigenen Modul, '' = kein Link, Knopf ausgegraut;
+Schritte `merkblatt` {merkblatt, weg druck/bon/mail/sms, gefragt} und `merkblatt-zurueck` {kennung}).
 (ältere Karten kennen nur eine Quelle). Schritte (Telefon `sms`, Signatur und Fragebogen `widerrufen`) über den vierten Parameter; sie kommen mit `aktion` an dieselbe Route.
 Die Handynummer schickt der Browser nie, nur die Kennung; gesendet wird an die Nummer im Verzeichnis. Nummern gibt es nur mit den Rechten `patienten` **und** `waehlen` bzw. `vorgaenge`.
 Jede SMS trägt `sendung` (32 Hex-Zeichen): Kommt dieselbe Sendung noch einmal, weil die Antwort verloren ging, meldet das Modul Erfolg und verschickt nichts. Scheitern die weiteren Felder nach
