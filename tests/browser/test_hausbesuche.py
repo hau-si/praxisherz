@@ -173,6 +173,7 @@ class Hausbesuche(unittest.TestCase):
             pg.locator('#vz-haupt button.primary', has_text='Speichern').click()
             pg.wait_for_load_state('networkidle')
             self.assertEqual(self.wert(f"SELECT wohnform, stock, tuer, hzv, palliativ FROM angaben WHERE rid = {self.rid['max']}"), ('haushalt', '4. OG', 'links', 'aok', ''))
+            pg.locator('.pk-vers', has_text='H').wait_for()                      # die Karte oben zeigt, was gespeichert ist
 
             pg = self.seite(f'{verzeichnis}?art=fest&id={self.rid["heim"]}', breite)
             ab = pg.locator('input[name=koop_ab]')

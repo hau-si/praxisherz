@@ -8,7 +8,7 @@ programm: /verwaltung/assistent
 symbol: herunter
 seiten: /verwaltung/einrichtung#fertig /verwaltung/praxis#assistent /verwaltung/server#teil-3 /verwaltung/sicherheit?bereich=firewall#firewall /verwaltung/t2med#teil-5 /verwaltung/lizenz#lizenzschluessel-eintragen /verwaltung/module#module
 aufgaben: nein
-stand: 24.12.2026
+stand: 25.12.2026
 ---
 Diese Anleitung führt Sie vom Herunterladen bis zum ersten Arbeitstag. Sie brauchen kein Technikwissen. Gehen Sie die Teile der Reihe nach durch und haken Sie auf dem Ausdruck ab, was fertig ist. Läuft Praxisherz bei Ihnen schon, steigen Sie bei [Teil 2](#teil-2) ein.
 
@@ -324,7 +324,7 @@ Drücken Sie die Eingabetaste, um das Fenster zu schließen. Löschen Sie die Da
 
 #### Mac, Handy und Tablet
 - **Mac:** Auf derselben Seite das Mac-Paket laden und den Schritten in der Datei `LIESMICH.txt` folgen.
-- **Handy und Tablet:** Auf derselben Seite steht weiter unten „Zertifikat herunterladen und installieren“ mit einer Anleitung je Gerät. Das Zertifikat ist der Ausweis Ihres Servers.
+- **Handy und Tablet:** Auf derselben Seite steht weiter unten „Zertifikat herunterladen und installieren“. Das Zertifikat ist der Ausweis Ihres Servers. Schritt für Schritt steht es unter [iPhone und iPad verbinden](/hilfe/handy#iphone) und [Android-Handy oder Tablet verbinden](/hilfe/handy#android).
 
 #### Fingerabdruck aufschreiben
 Auf derselben Seite steht bei „Zertifikat herunterladen und installieren“ hinter „Zum Vergleich“ der Fingerabdruck. Schreiben Sie die ersten und letzten vier Paare auf Ihren Zettel, am besten an einem PC, der schon eingerichtet ist.

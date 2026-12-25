@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -254,6 +255,22 @@ echo json_encode($aus);'''.replace('\\\\', '\\')
         self.assertIn(['Dokumente im Posteingang', '/dokumente/?q=%s'], mfa['vorgaenge'])
         a = {e[1] for e in admin['einstellungen']}
         self.assertTrue(z < a and '/dokumente/einstellungen#ki' in a)
+
+    def test_rechte_der_suchziele_gibt_es(self):
+        """Ein falsch geschriebenes Recht in View::SUCHE_RECHTE blendet das Ziel für alle außer Admins aus (Kalender: „Termin vergeben“ und „Woche“ fehlten der MFA)."""
+        php = '''require "core/php/bootstrap.php";
+$k = new ReflectionClass("Praxisherz\\\\Core\\\\View"); $m = $k->getMethod("suchzielErlaubt"); $aus = []; $rechte = ["kalender", "absagen_alle", "einstellen"];
+foreach ($k->getConstant("SUCHE_MODULE")["kalender"]["seiten"] as $e) foreach ($rechte as $r) if ($m->invoke(null, "kalender", $e[1], [$r])) $aus[$e[1]][] = $r;
+echo json_encode([$k->getConstant("SUCHE_RECHTE"), $aus]);'''
+        rechte, kalender = json.loads(subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout)
+        for modul, ziele in rechte.items():
+            gibt_es = {r['id'] for r in tomllib.loads((WURZEL / 'modules' / modul / 'module.toml').read_text(encoding='utf-8')).get('rights', [])}
+            for ziel, r in ziele.items():
+                self.assertLessEqual(set(r.split()), gibt_es, f'{modul}: „{ziel}“ verlangt ein Recht, das es nicht gibt')
+        for ziel, r in kalender.items():
+            seite = ziel.split('?')[0].split('#')[0]
+            self.assertEqual(set(r), {{'ausfall': 'absagen_alle', 'einstellungen': 'einstellen'}.get(seite, 'kalender')}, ziel)
+        self.assertTrue({'', 'vergeben', 'woche', 'telefonliste', 'links', 'ausfall'} <= set(kalender))
 
 
 if __name__ == '__main__':

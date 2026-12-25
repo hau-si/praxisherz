@@ -3,7 +3,7 @@ titel: Abrechnung auswerten
 kurz: Die Statistiken aus T2med je Quartal einlesen und sehen, was sich geändert hat.
 gruppe: Module
 reihe: 200
-suche: auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 näpa laborbonus voraussetzungen regelstand 97009 verah grundpauschale schätzung
+suche: auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand 97009 grundpauschale schätzung
 programm: /auswertung/
 symbol: statistik
 stand: 25.12.2026

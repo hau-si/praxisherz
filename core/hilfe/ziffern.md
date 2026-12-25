@@ -3,7 +3,7 @@ titel: Ziffern zum Hausbesuch
 kurz: Vorgeschlagene Ziffern am Hausbesuch prüfen, kopieren und in T2med eintragen.
 gruppe: Im Praxisalltag
 reihe: 48
-suche: ziffern ziffer hausbesuch abrechnung ebm hzv goä vorschlag kopieren tour näpa verah qualifikation wegegeld entfernung datum fehlt
+suche: ziffern ziffer hausbesuch abrechnung ebm hzv goä vorschlag kopieren tour qualifikation wegegeld entfernung datum fehlt
 programm: /verwaltung/hausbesuche?ansicht=ziffern
 symbol: hausbesuch
 stand: 25.12.2026

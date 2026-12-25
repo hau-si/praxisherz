@@ -321,7 +321,7 @@ final class View {
             'team?ansicht=bewerbungen' => 'bewerbungen', 'team?reiter=zeugnis' => 'akte', 'urlaub?ansicht=antraege' => 'urlaub', 'terminal' => 'terminal', 'einstellungen' => 'akte gehalt fortbildungen zeiten urlaub dienstplan verbandbuch',
             'einstellungen#arten' => 'fortbildungen', 'einstellungen#checklisten' => 'akte', 'einstellungen#erinnerungen' => 'akte', 'einstellungen#urlaub' => 'urlaub', 'einstellungen#tarif' => 'gehalt', 'einstellungen#zeit' => 'zeiten',
             'einstellungen#dienstplan' => 'dienstplan', 'einstellungen#verbandbuch' => 'verbandbuch'],
-        'kalender' => ['' => 'kalender', 'vergeben' => 'plus', 'woche' => 'tabelle', 'einstellungen' => 'einstellen'],
+        'kalender' => ['' => 'kalender', 'ausfall' => 'absagen_alle', 'einstellungen' => 'einstellen'],
         'tasks' => ['listen' => 'listen', 'raster' => 'listen', 'aufgabe' => 'listen'],
     ];
 

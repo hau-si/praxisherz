@@ -154,13 +154,16 @@ class TerminAmAnliegen(unittest.TestCase):
         """Nach der Übergabe geht der Browser zu: nichts vergeben, nichts verschickt, Anliegen offen. Die Übergabe allein kann nichts auslösen."""
         a = self.anliegen()
         s = self.seite()
-        s.route('**/kalender/anliegen', lambda r: None)         # die Anfrage verlässt den Browser nicht
+        weg = []
+        # Die Anfrage verlässt den Browser nicht. Nur anhalten genügt nicht: Beim Schließen lässt Chromium angehaltene Anfragen manchmal doch noch hinaus –
+        # dann kommt der Klick an und der Termin steht zu Recht (test_6).
+        s.route('**/kalender/anliegen', lambda r: (weg.append(json.loads(r.request.post_data)['aktion']), r.abort()))
         self.oeffnen(s, a)
         z = self.zeiten(s)
-        with s.expect_response('**/telefon/termin-uebergabe'):
+        with s.expect_event('requestfailed', lambda r: r.url.endswith('/kalender/anliegen')):
             z.first.click()
         s.context.close()
-        self.assertEqual((self.ort(a), self.termine(a), self.sms()), ('offen', [], []))
+        self.assertEqual((weg[0], self.ort(a), self.termine(a), self.sms()), ('vergeben', 'offen', [], []))
 
     def test_3_anfrage_kommt_nicht_an(self):
         """Der Kalender hat den Klick nie gesehen: Es wird nachgefragt, dann steht klar da, dass nichts vergeben wurde; der nächste Klick geht."""
