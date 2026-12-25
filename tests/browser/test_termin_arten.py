@@ -328,7 +328,7 @@ class Arten(pt.Link):
         self.ueberschrift(s, 'Bitte wählen Sie Ihren Termin')
 
         def bis(name, hoechstens):
-            for n in range(1, hoechstens + 1):
+            for _ in range(1, hoechstens + 1):
                 s.keyboard.press('Tab')
                 if s.evaluate('document.activeElement.textContent').strip() == name:
                     self.assertNotEqual(s.evaluate('getComputedStyle(document.activeElement).outlineStyle'), 'none', f'{name}: Fokus ist zu sehen')
