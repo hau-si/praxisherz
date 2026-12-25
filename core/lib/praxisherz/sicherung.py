@@ -1928,8 +1928,9 @@ def import_settings(path: Path, password: str, apply: bool, target: Path | None 
 
 
 # ---- Anfragen des Webinterfaces ----------------------------------------------------------------------------------
-STOP = {'core': ['systemctl stop praxisherz-patienten.path praxisherz-recall.timer praxisherz-core-php.service praxisherz-patienten.service praxisherz-recall.service']}
-START = {'core': ['systemctl start praxisherz-core-php.service praxisherz-patienten.path praxisherz-recall.timer']}
+STOP = {'core': ['systemctl stop praxisherz-patienten.path praxisherz-recall.timer praxisherz-entfernung.path praxisherz-entfernung.timer praxisherz-core-php.service '
+                 'praxisherz-patienten.service praxisherz-recall.service praxisherz-entfernung.service']}
+START = {'core': ['systemctl start praxisherz-core-php.service praxisherz-patienten.path praxisherz-recall.timer praxisherz-entfernung.path praxisherz-entfernung.timer']}
 
 
 def handle() -> None:

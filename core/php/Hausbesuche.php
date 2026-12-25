@@ -32,7 +32,7 @@ final class Hausbesuche {
 
     private \PDO $pdo;
 
-    public function __construct(private Database $db, private Zeiten $zeiten, string $ordner) {
+    public function __construct(private Database $db, private Zeiten $zeiten, private string $ordner) {
         $datei = $ordner . '/hausbesuche.sqlite';
         $neu = !is_file($datei);
         $this->pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
@@ -46,6 +46,9 @@ final class Hausbesuche {
         $this->sperre(function (): void {
             $da = (int)$this->eins('PRAGMA user_version');
             if ($da < 1) $this->fassung1();
+            // Lage der Anschriften für Luftlinie und Wegegeldzone (Entfernung): Prüfwert statt Anschrift; „adresse“ nur, solange der Dienst sie noch fragen muss
+            if ($da < 2) $this->pdo->exec("CREATE TABLE orte (schluessel TEXT PRIMARY KEY, stand TEXT NOT NULL, adresse TEXT NOT NULL DEFAULT '', breite REAL, laenge REAL, gefunden TEXT NOT NULL DEFAULT '',
+                seit INTEGER NOT NULL DEFAULT 0, gefragt INTEGER NOT NULL DEFAULT 0, versuche INTEGER NOT NULL DEFAULT 0, hand TEXT NOT NULL DEFAULT '', hand_wer TEXT NOT NULL DEFAULT '')");
             // Stammdaten für Hausbesuche (Besuchsdaten); am Besuch, wann bestellt, wann besucht und von wem (0 bzw. '' = gilt der Zeitpunkt des Hakens, noch niemand gewählt)
             if ($da < 3) {
                 Besuchsdaten::anlegen($this->pdo);
@@ -66,6 +69,7 @@ final class Hausbesuche {
         $this->pdo->exec('CREATE TABLE reihenfolge (ort TEXT PRIMARY KEY, pos INTEGER NOT NULL, zeit INTEGER NOT NULL)');
     }
 
+    public function entfernung(): Entfernung { return new Entfernung($this->db, $this->pdo, $this->ordner); }
     public function daten(): Besuchsdaten { return new Besuchsdaten($this->pdo); }
 
     private function alle(string $sql, array $werte = []): array { $st = $this->pdo->prepare($sql); $st->execute($werte); return $st->fetchAll(); }
@@ -455,7 +459,7 @@ final class Hausbesuche {
 
     /** Alle Patienten sind aus dem Verzeichnis gelöscht (Praxis → Verzeichnis → Einstellungen): Besuche gibt es dann auch keine mehr. */
     public function leeren(): void {
-        $this->sperre(function (): void { foreach (['besuche', 'quellen', 'reihenfolge'] as $t) $this->tun("DELETE FROM $t"); $this->daten()->leeren(); });
+        $this->sperre(function (): void { foreach (['besuche', 'quellen', 'reihenfolge'] as $t) $this->tun("DELETE FROM $t"); $this->tun("DELETE FROM orte WHERE schluessel <> 'praxis'"); $this->daten()->leeren(); });
         $this->merken();
     }
 
@@ -618,7 +622,7 @@ final class Hausbesuche {
     // ---- Aufräumen ------------------------------------------------------------------------------------------------------------
 
     /** Erledigtes nach der eingestellten Frist, Entfallenes am nächsten Tag, Besuche gelöschter Patienten sofort. Eine offene Aufgabe für die Anmeldung hält ihren Besuch. @return int Anzahl */
-    public function aufraeumen(?int $jetzt = null): int {
+    public function aufraeumen(?int $jetzt = null, bool $orte = true): int {
         $jetzt ??= time();
         $weg = array_column($this->alle("SELECT id FROM besuche WHERE (stand = 'erledigt' AND danach_stand <> 'offen' AND erledigt < CAST(? AS INTEGER)) OR (stand = 'weg' AND erledigt < CAST(? AS INTEGER))",
             [$jetzt - $this->einstellungen()['behalten'] * 86400, $jetzt - 86400]), 'id');
@@ -626,6 +630,7 @@ final class Hausbesuche {
         if ((Verzeichnis::stand()['patienten'] ?? 0) > 0) foreach ($this->alle('SELECT id, rid FROM besuche') as $b) if ((Verzeichnis::eintrag((int)$b['rid'])['art'] ?? '') !== 'patient') $weg[] = $b['id'];
         foreach ($weg = array_unique(array_map('intval', $weg)) as $id) $this->loeschenGanz($id);
         $this->daten()->aufraeumen();
+        if ($orte) $this->entfernung()->aufraeumen();          // sieht alle Anschriften durch, deshalb nicht bei jedem Öffnen der Seite
         $this->merken();
         return count($weg);
     }

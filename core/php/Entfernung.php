@@ -1,0 +1,236 @@
+<?php
+declare(strict_types=1);
+
+namespace Praxisherz\Core;
+
+/**
+ * Luftlinie von der Praxis zur Anschrift des Patienten (Heimpatient: des Heims) und die Stufe des Wegegelds. Gerechnet wird hier auf dem Server; nur die Lage
+ * einer Anschrift erfragt der Dienst praxisherz-entfernung (core/lib/praxisherz/entfernung.py) einmal bei der Adresssuche – mit Straße, Hausnummer, PLZ und Ort,
+ * nie mit Namen. Gemerkt wird sie in hausbesuche.sqlite, Tabelle „orte“: Schlüssel ist ein Prüfwert der Anschrift, die Anschrift selbst steht dort nur, bis die
+ * Antwort da ist (die der Praxis bleibt stehen). Kein Name, keine Kennung des Patienten. Ab Werk ausgeschaltet.
+ */
+final class Entfernung {
+    // Grenzen des Wegegelds nach Luftlinie: [Obergrenze in Metern (eingeschlossen; null = darüber), Stufe]. Nur hier ändern.
+    public const STAND = '01.10.2026';
+    /** KVB, Merkblatt „Wegegebühren“ V1.6 (27.07.2026) und Merkblatt „Bereitschaftsdienst“ V1.9 (12.08.2026): Radius um den Praxissitz. */
+    public const KVB = [[2000, 'Z1'], [5000, 'Z2'], [null, 'Z3']];
+    /** GOÄ § 8 (Wegegeld, Radius um die Praxisstelle), darüber § 9 (Reiseentschädigung). */
+    public const GOAE = [[2000, 'bis 2 km'], [5000, 'über 2 bis 5 km'], [10000, 'über 5 bis 10 km'], [25000, 'über 10 bis 25 km'], [null, 'über 25 km (Reiseentschädigung nach § 9)']];
+    /** HZV Bayern, Honoraranlagen: Zonen A bis D; die AOK endet bei C, einzelne Kassen zahlen den Weg mit der Pauschale. */
+    public const HZV = [[5000, 'A'], [10000, 'B'], [15000, 'C'], [null, 'D (AOK: C)']];
+
+    /** Näher an einer Grenze soll ein Mensch nachsehen: So genau ist die Lage eines Hauses nicht. */
+    public const KNAPP = 50;
+    public const NENNUNG = 'Adresssuche: Photon (komoot), Daten © OpenStreetMap-Mitwirkende, ODbL';
+    private const EINST = 'hausbesuche.entfernung';
+    private const KEY = 'hausbesuche.entfernung.key';
+
+    public function __construct(private Database $db, private \PDO $pdo, private string $ordner) {}
+
+    // ---- Rechnen --------------------------------------------------------------------------------------------------------------
+
+    /** Luftlinie in Metern auf dem Ellipsoid WGS84 (Krümmung in der Mitte beider Orte; unter 50 km auf weniger als einen Meter genau). */
+    public static function luftlinie(float $b1, float $l1, float $b2, float $l2): float {
+        [$a, $e2] = [6378137.0, 0.00669437999014];
+        $m = deg2rad(($b1 + $b2) / 2);
+        $w = 1 - $e2 * sin($m) ** 2;
+        return hypot(deg2rad($b2 - $b1) * $a * (1 - $e2) / $w ** 1.5, deg2rad($l2 - $l1) * $a / sqrt($w) * cos($m));
+    }
+
+    /** Stufe zu einer ungerundeten Entfernung in Metern. */
+    public static function stufe(array $stufen, float $m): string {
+        foreach ($stufen as [$bis, $name]) if ($bis === null || $m <= $bis) return $name;
+        return '';
+    }
+
+    /** @return list<int> alle Grenzen in Metern */
+    private static function grenzen(): array { return array_values(array_unique(array_filter(array_column([...self::KVB, ...self::GOAE, ...self::HZV], 0)))); }
+
+    /** „3,4 km“; dicht an einer Grenze mit so vielen Stellen, dass die Zahl auf derselben Seite der Grenze steht wie die Stufe. */
+    public static function km(float $m): string {
+        for ($n = 1; $n <= 3; $n++) {
+            $r = round($m / 1000, $n) * 1000;
+            if (!array_filter(self::grenzen(), static fn(int $g): bool => ($m <= $g) !== (round($r) <= $g))) return number_format($m / 1000, $n, ',', '.') . ' km';
+        }
+        return 'knapp über ' . number_format($m / 1000, 0, ',', '.') . ' km';
+    }
+
+    /** Text der Stufe nach der Versicherung im Verzeichnis ('' | gesetzlich | privat | hzv). */
+    public static function text(float $m, string $vers): string {
+        return match ($vers) { 'privat' => 'GOÄ ' . self::stufe(self::GOAE, $m), 'hzv' => 'HZV Zone ' . self::stufe(self::HZV, $m), default => 'KVB Zone ' . self::stufe(self::KVB, $m) };
+    }
+
+    /** Dasselbe, wenn nur die KVB-Zone von Hand eingetragen ist. */
+    private static function textZone(string $zone, string $vers): string {
+        return match ($vers) {
+            'privat' => 'GOÄ ' . ['Z1' => 'bis 2 km', 'Z2' => 'über 2 bis 5 km', 'Z3' => 'über 5 km (für die Stufe bitte Kilometer eintragen)'][$zone],
+            'hzv' => $zone === 'Z3' ? 'HZV Zone B oder höher (dafür bitte Kilometer eintragen)' : 'HZV Zone A',
+            default => 'KVB Zone ' . $zone,
+        };
+    }
+
+    // ---- Anschrift ------------------------------------------------------------------------------------------------------------
+
+    /** Straße, Hausnummer, PLZ und Ort aus der Anschrift; null = zu ungenau. Zusätze (Name, c/o, Zimmer, Stockwerk) bleiben weg. @return ?array{0:string,1:string,2:string,3:string} */
+    public static function teile(string $anschrift): ?array {
+        $z = array_values(array_filter(array_map(static fn(string $t): string => trim((string)preg_replace('/\s+/u', ' ', $t)), preg_split('/\R|,/u', $anschrift) ?: []), 'strlen'));
+        foreach (array_reverse($z, true) as $i => $t) {
+            if (!preg_match('/^(?:D-)?(\d{5}) (\pL[\pL .()\/\'-]*)$/u', $t, $ort)) continue;
+            for ($j = $i - 1; $j >= 0; $j--) {
+                if (preg_match('/^(c\/o|z\. ?h|bei (herrn?|frau|fam)|herrn?\b|frau\b|fam(ilie|\.)|zimmer|zi\.|postfach|haus \d|wohnung|whg|app(artement|\.)|station|(wohn)?bereich|stock|etage)/iu', $z[$j])) continue;
+                if (preg_match('/^(.*\pL.*?) ?(?<![\d.])(\d{1,4} ?[a-z]?(?: ?[-\/] ?\d{1,4} ?[a-z]?)?)$/iu', $z[$j], $m)) return [trim($m[1]), (string)preg_replace('/\s+/', '', mb_strtolower($m[2])), $ort[1], trim($ort[2])];
+            }
+            return null;
+        }
+        return null;
+    }
+
+    /** Prüfwert der Anschrift mit einem Schlüssel dieses Servers: Aus der Tabelle allein lässt sich keine Anschrift erraten. */
+    private function schluessel(string $anschrift): string {
+        $key = (string)$this->db->setting(self::KEY);
+        if (strlen($key) !== 64) $this->db->store(self::KEY, $key = bin2hex(random_bytes(32)));
+        $t = self::teile($anschrift);
+        $w = str_replace(['ß', 'ä', 'ö', 'ü'], ['ss', 'ae', 'oe', 'ue'], mb_strtolower($t ? implode('|', $t) : '?' . $anschrift));
+        return hash_hmac('sha256', (string)preg_replace(['/str(asse|\.)?(?=\||\s|$)/u', '/[^\p{L}\p{N}|?]+/u'], ['str', ''], $w), hex2bin($key));
+    }
+
+    private function zeile(string $s): ?array {
+        $st = $this->pdo->prepare('SELECT * FROM orte WHERE schluessel = ?');
+        $st->execute([$s]);
+        return $st->fetch() ?: null;
+    }
+
+    private function tun(string $sql, array $werte = []): int { $st = $this->pdo->prepare($sql); $st->execute($werte); return $st->rowCount(); }
+
+    /** Den Dienst wecken (praxisherz-entfernung.path). */
+    private function anstoss(): void { @touch($this->ordner . '/entfernung.anstoss'); }
+
+    private function vormerken(string $s, array $teile): void {
+        $this->tun("INSERT INTO orte (schluessel, stand, adresse, seit) VALUES (?, 'wartet', ?, CAST(? AS INTEGER))
+            ON CONFLICT (schluessel) DO UPDATE SET stand = 'wartet', adresse = excluded.adresse, seit = excluded.seit, breite = NULL, laenge = NULL, gefunden = '', gefragt = 0, versuche = 0", [$s, implode("\t", $teile), time()]);
+        $this->anstoss();
+    }
+
+    // ---- Einstellung und Lage der Praxis --------------------------------------------------------------------------------------
+
+    /** @return array{an:bool, breite:?float, laenge:?float, fuer:string} breite/laenge = von Hand, nur für die Anschrift, bei der sie eingetragen wurden */
+    private static function einst(Database $db): array {
+        $d = json_decode((string)$db->setting(self::EINST), true);
+        $d = is_array($d) ? $d : [];
+        $da = is_numeric($d['breite'] ?? null) && is_numeric($d['laenge'] ?? null);
+        return ['an' => ($d['an'] ?? null) === true, 'breite' => $da ? (float)$d['breite'] : null, 'laenge' => $da ? (float)$d['laenge'] : null, 'fuer' => (string)($d['fuer'] ?? '')];
+    }
+
+    public static function an(Database $db): bool { return self::einst($db)['an']; }
+
+    private function praxisAnschrift(): string {
+        $d = json_decode((string)$this->db->setting('praxis.anschrift'), true);
+        return is_array($d) ? trim((string)($d['street'] ?? '') . "\n" . (string)($d['city'] ?? '')) : '';
+    }
+
+    private static function grad(string $v, float $von, float $bis, string $was): float {
+        $v = str_replace(',', '.', trim($v));
+        if (!preg_match('/^\d{1,2}\.\d{3,12}$/D', $v) || (float)$v < $von || (float)$v > $bis) throw new \InvalidArgumentException("$was: bitte als Zahl mit mindestens drei Nachkommastellen, z. B. " . ($was === 'Breite' ? '48,13712' : '11,57541') . '.');
+        return (float)$v;
+    }
+
+    /** Schalter und Lage der Praxis von Hand (beide Felder leer = über die Adresssuche). */
+    public function einstellen(bool $an, string $breite, string $laenge): void {
+        $hand = trim($breite . $laenge) !== '';
+        $neu = ['an' => $an] + ($hand ? ['breite' => self::grad($breite, 47, 55.2, 'Breite'), 'laenge' => self::grad($laenge, 5.5, 15.5, 'Länge'), 'fuer' => $this->schluessel($this->praxisAnschrift())] : []);
+        $this->db->store(self::EINST, (string)json_encode($neu, JSON_THROW_ON_ERROR));
+        if (!$an) $this->tun("DELETE FROM orte WHERE stand = 'wartet' AND hand = ''");          // ausgeschaltet: nichts mehr hinausgeben
+        if (!$an) $this->tun("UPDATE orte SET stand = 'offen', adresse = '' WHERE stand = 'wartet'");
+        $this->praxis();
+    }
+
+    /**
+     * Lage der Praxis: von Hand, sonst aus der Adresssuche (eine neue Anschrift wird neu gefragt).
+     * @return array{stand:string, breite:?float, laenge:?float, anschrift:string, gefunden:string, seit:int, versuche:int} stand: hand|ok|ungefaehr|wartet|nicht|ungenau|fehlt|aus
+     */
+    public function praxis(): array {
+        $e = self::einst($this->db);
+        $a = $this->praxisAnschrift();
+        $o = ['stand' => 'fehlt', 'breite' => null, 'laenge' => null, 'anschrift' => str_replace("\n", ', ', $a), 'gefunden' => '', 'seit' => 0, 'versuche' => 0];
+        if ($e['breite'] !== null && $e['fuer'] === $this->schluessel($a)) return ['stand' => 'hand', 'breite' => $e['breite'], 'laenge' => $e['laenge']] + $o;
+        if ($a === '') return $o;
+        if (!$t = self::teile($a)) return ['stand' => 'ungenau'] + $o;
+        $z = $this->zeile('praxis');
+        if (!$z || $z['adresse'] !== implode("\t", $t)) {
+            if (!$e['an']) return ['stand' => 'aus'] + $o;
+            $this->vormerken('praxis', $t);
+            $z = $this->zeile('praxis');
+        }
+        $da = $z['breite'] !== null && $z['laenge'] !== null;
+        return ['stand' => $z['stand'], 'breite' => $da ? (float)$z['breite'] : null, 'laenge' => $da ? (float)$z['laenge'] : null, 'gefunden' => $z['gefunden'], 'seit' => (int)$z['seit'], 'versuche' => (int)$z['versuche']] + $o;
+    }
+
+    public function praxisNeu(): void {
+        if (self::an($this->db) && $t = self::teile($this->praxisAnschrift())) $this->vormerken('praxis', $t);
+    }
+
+    // ---- Eine Anschrift -------------------------------------------------------------------------------------------------------
+
+    /**
+     * Entfernung zu einer Anschrift. Fehlt sie und ist die Berechnung eingeschaltet, wird sie hier vorgemerkt – also nur für Anschriften, die gerade jemand ansieht.
+     * @return array{stand:string, m:?float, zone:string, wer:string, pruefen:string, ungefaehr:bool}
+     *     stand: leer (keine Anschrift) | aus | ungenau | wartet | spaeter | praxis (Lage der Praxis fehlt) | nicht | ok | hand
+     */
+    public function fuer(string $anschrift): array {
+        $o = ['stand' => 'leer', 'm' => null, 'zone' => '', 'wer' => '', 'pruefen' => '', 'ungefaehr' => false];
+        if (trim($anschrift) === '') return $o;
+        $s = $this->schluessel($anschrift);
+        $z = $this->zeile($s);
+        if ($z && $z['hand'] !== '') return ['stand' => 'hand', 'm' => is_numeric($z['hand']) ? (float)$z['hand'] : null, 'zone' => is_numeric($z['hand']) ? '' : $z['hand'], 'wer' => $z['hand_wer']] + $o;
+        $da = $z && $z['breite'] !== null && $z['laenge'] !== null;
+        $an = self::an($this->db);
+        if (!$da && !$an) return ['stand' => 'aus'] + $o;
+        if (!$t = self::teile($anschrift)) return ['stand' => 'ungenau'] + $o;
+        // Die Anschrift der Praxis geht für sich hinaus, eine Anschrift aus dem Verzeichnis erst, wenn die Lage der Praxis feststeht
+        $p = $this->praxis();
+        if ($p['breite'] === null) return ['stand' => !$an ? 'aus' : ($p['stand'] === 'wartet' ? ($p['versuche'] > 0 ? 'spaeter' : 'wartet') : 'praxis')] + $o;
+        if (!$z || $z['stand'] === 'offen') { $this->vormerken($s, $t); return ['stand' => 'wartet'] + $o; }
+        if (!$da) return ['stand' => $z['stand'] === 'wartet' ? ((int)$z['versuche'] > 0 ? 'spaeter' : 'wartet') : 'nicht'] + $o;
+        $m = self::luftlinie($p['breite'], $p['laenge'], (float)$z['breite'], (float)$z['laenge']);
+        $nah = array_values(array_filter(self::grenzen(), static fn(int $g): bool => abs($m - $g) < self::KNAPP));
+        $ungefaehr = $z['stand'] === 'ungefaehr' || $p['stand'] === 'ungefaehr';
+        return ['stand' => 'ok', 'm' => $m, 'pruefen' => $ungefaehr ? 'Lage nur ungefähr' : ($nah ? 'dicht an der Grenze ' . $nah[0] / 1000 . ' km' : ''), 'ungefaehr' => $ungefaehr] + $o;
+    }
+
+    /** Von Hand: Kilometer (Luftlinie) oder nur die KVB-Zone; beides leer = Handeintrag entfernen. Gilt für die Anschrift, also auch für andere Patienten dort. */
+    public function handSetzen(string $anschrift, string $km, string $zone, string $wer): void {
+        if (trim($anschrift) === '') throw new \InvalidArgumentException('Es ist keine Anschrift eingetragen.');
+        $km = str_replace(',', '.', trim($km));
+        if ($km !== '' && (!preg_match('/^\d{1,3}(\.\d{1,3})?$/D', $km) || (float)$km > 500)) throw new \InvalidArgumentException('Entfernung: bitte Kilometer eintragen, z. B. 3,4.');
+        if ($zone !== '' && !in_array($zone, array_column(self::KVB, 1), true)) throw new \InvalidArgumentException('Diese Zone gibt es nicht.');
+        $hand = $km !== '' ? (string)(int)round((float)$km * 1000) : $zone;
+        $s = $this->schluessel($anschrift);
+        $this->tun("INSERT INTO orte (schluessel, stand, hand, hand_wer, seit) VALUES (?, 'offen', ?, ?, CAST(? AS INTEGER)) ON CONFLICT (schluessel) DO UPDATE SET hand = excluded.hand, hand_wer = excluded.hand_wer",
+            [$s, $hand, $hand !== '' ? mb_substr($wer, 0, 80) : '', time()]);
+        // Von Hand entschieden: Die Anschrift muss nicht mehr hinausgehen
+        if ($hand !== '') $this->tun("UPDATE orte SET stand = 'offen', adresse = '' WHERE schluessel = ? AND stand = 'wartet'", [$s]);
+        else $this->tun("DELETE FROM orte WHERE schluessel = ? AND stand = 'offen'", [$s]);
+    }
+
+    /** Dieselbe Anschrift auf Knopfdruck noch einmal fragen. */
+    public function neu(string $anschrift): void {
+        if (self::an($this->db) && ($t = self::teile($anschrift)) && $this->praxis()['breite'] !== null) $this->vormerken($this->schluessel($anschrift), $t);
+    }
+
+    /** Zeile bei der Anschrift: „3,4 km Luftlinie · KVB Zone Z2“. */
+    public static function anzeige(array $f, string $vers): string {
+        if ($f['m'] !== null) return self::km($f['m']) . ' Luftlinie · ' . self::text($f['m'], $vers);
+        return $f['zone'] !== '' ? self::textZone($f['zone'], $vers) : '';
+    }
+
+    // ---- Aufräumen ------------------------------------------------------------------------------------------------------------
+
+    /** Lagen und Handeinträge zu Anschriften löschen, die niemand im Verzeichnis mehr hat (Patient gelöscht, umgezogen). */
+    public function aufraeumen(): void {
+        $da = $this->pdo->query("SELECT schluessel FROM orte WHERE schluessel <> 'praxis'")->fetchAll(\PDO::FETCH_COLUMN);
+        if (!$da || ($alle = Verzeichnis::anschriften()) === null) return;
+        $weg = array_fill_keys($da, true);
+        foreach ($alle as $a) { unset($weg[$this->schluessel((string)$a['anschrift'])]); if (!$weg) return; }
+        foreach (array_keys($weg) as $s) $this->tun('DELETE FROM orte WHERE schluessel = ?', [(string)$s]);
+    }
+}

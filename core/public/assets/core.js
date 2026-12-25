@@ -5814,3 +5814,23 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     }, 1500);
   })();
 })();
+
+/* Entfernung und Wegegeldzone bei der Anschrift: Seite im Hintergrund nachladen, bis die Zeile fertig ist (selten, höchstens etwa zwei Minuten); nur die Zeile wird getauscht */
+(function () {
+  var pausen = [2, 2, 3, 5, 8, 15, 30, 60];
+  (function warten(n) {
+    var alt = document.querySelector('#ent[data-ent-warten]');
+    if (!alt) return;
+    if (n >= pausen.length) { alt.querySelector('[role=status]').textContent = 'Entfernung wird später ergänzt.'; return; }
+    setTimeout(function () {
+      if (document.hidden) { warten(n); return; }
+      fetch(location.pathname + location.search, { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+        var seite = new DOMParser().parseFromString(t, 'text/html'), neu = seite.getElementById('ent');
+        // Einstellungen: ist die Praxis gefunden, die ganze Karte tauschen; wer gerade von Hand einträgt, behält sein Feld
+        if (!neu) { alt = document.getElementById('entfernung'); neu = seite.getElementById('entfernung'); }
+        if (alt && neu && !neu.hasAttribute('data-ent-warten') && !alt.contains(document.activeElement)) alt.replaceWith(neu);
+        warten(n + 1);
+      }).catch(function () { warten(n + 1); });
+    }, pausen[n] * 1000);
+  })(0);
+})();
