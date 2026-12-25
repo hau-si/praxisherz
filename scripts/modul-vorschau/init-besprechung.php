@@ -15,6 +15,7 @@ if (Besprechung::offene() === [] && Besprechung::letzte() === null) {
     Besprechung::$zeiten = ['woche' => [], 'ereignisse' => []];
     // Vor vier Wochen: zwei Themen, drei Aufgaben, abgeschlossen; Ben und Carla haben gelesen
     Besprechung::$jetzt = (int)strtotime('today 13:00 -28 days');
+    if (date('N', Besprechung::$jetzt) > 5) Besprechung::$jetzt = (int)strtotime('last friday 13:00', Besprechung::$jetzt);      // am Wochenende gibt es keine Besprechung, sie rückte auf Montag
     $bsAlt = Besprechung::anlegen(['tag' => date('Y-m-d', Besprechung::$jetzt), 'uhr' => '13:00', 'art' => 'einmal', 'leitung' => 'anna', 'protokoll' => 'carla'], $bsLeute)['id'];
     $bsThema = static function (string $text, string $ergebnis, array $aufgaben, int $wer) use ($bsAlt, $bsLeute, $bsWer): void {
         Besprechung::vorschlagen($text, $bsWer($wer), $bsAlt);
