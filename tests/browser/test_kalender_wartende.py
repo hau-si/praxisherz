@@ -1,5 +1,6 @@
 """Kalender: Wartende über der Tagesliste, Zahlen je Woche, Aushang zum Anmelden.
 Vorschau (scripts/modul-vorschau). BILDER=<Ordner> legt Bilder ab. Nur erfundene Daten; Dienstag, 12.01.2027, 10:02 Uhr."""
+# ruff: noqa: E501  (PHP-Zeilen für die Vorschau)
 import os
 import pathlib
 import subprocess
@@ -31,7 +32,8 @@ class KalenderWartende(Basis):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.art = subprocess.run(['php', '-d', 'date.timezone=Europe/Berlin', '-r', DATEN, cls.tmp], cwd=ROOT, env=dict(os.environ, PRAXISHERZ_KALENDER_JETZT=JETZT), check=True, stdout=subprocess.PIPE, text=True).stdout
+        cls.art = subprocess.run(['php', '-d', 'date.timezone=Europe/Berlin', '-r', DATEN, cls.tmp], cwd=ROOT, env=dict(os.environ, PRAXISHERZ_KALENDER_JETZT=JETZT),
+            check=True, stdout=subprocess.PIPE, text=True).stdout
 
     def bild(self, s, name):
         if os.environ.get('BILDER'):

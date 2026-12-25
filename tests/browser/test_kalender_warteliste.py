@@ -1,5 +1,6 @@
 """Kalender: Patient auf die Warteliste setzen, freie Zeit anbieten, zurücknehmen und zusagen.
 Vorschau (scripts/modul-vorschau). BILDER=<Ordner> legt Bilder ab. Nur erfundene Daten; Dienstag, 12.01.2027, 10:02 Uhr."""
+# ruff: noqa: E501  (PHP-Zeilen für die Vorschau)
 import os
 import pathlib
 import subprocess

@@ -1,5 +1,6 @@
 """Kalender: „Worum geht es?“ wählt Terminart, Dauer und Fragebogen; Antworten und Warnzeichen am Termin; KI-Suche mit Wartezeit und „Überspringen“ (nachgestellt).
 Vorschau (scripts/modul-vorschau). BILDER=<Ordner> legt Bilder ab. Nur erfundene Daten; Dienstag, 12.01.2027, 10:02 Uhr."""
+# ruff: noqa: E501  (PHP-Zeilen für die Vorschau)
 import json
 import os
 import pathlib
