@@ -742,7 +742,7 @@ try {
                 $aktion === 'warteschlange' => $darfSchlange && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'akte-einst', $aktion === 'rueckfragen-speichern' => $darfVorgaenge && $rel === '/rueckfragen',
                 in_array($aktion, ['sprachmenue-texte', 'einfach-speichern', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
-                $aktion === 'ki-speichern', $aktion === 'live-speichern', $aktion === 'ws-abmelden', $aktion === 'rueckrufliste', $aktion === 'rueckruf-anbieten', $aktion === 'kurzverlauf', $aktion === 'pc-favoriten', $aktion === 'anrufakte-speichern' => $admin && $rel === '/einstellungen',
+                $aktion === 'ki-speichern', $aktion === 'live-speichern', $aktion === 'ws-abmelden', $aktion === 'rueckrufliste', $aktion === 'rueckruf-anbieten', $aktion === 'kurzverlauf', $aktion === 'pc-favoriten', $aktion === 'anrufakte-speichern', $aktion === 'ausfall-speichern', $aktion === 'ausfall-probe' => $admin && $rel === '/einstellungen',
                 default => $darfNebenstellen,
             };
             if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.');
@@ -778,7 +778,7 @@ try {
                 'nebenstelle-loeschen' => Anlage::nebenstelleLoeschen($cfg, (string)($_POST['nummer'] ?? '')),
                 'pc-selbst-weg' => PcTelefon::ohneSelbst($k, (string)($_POST['pc'] ?? '')),
                 'passwort-neu' => Anlage::nebenstellePasswortNeu($cfg, (string)($_POST['nummer'] ?? ''), $k),
-                'zugang-zeigen', 'verzeichnis-speichern', 'anrufakte-speichern', 'kanaele-beenden', 'telefon-neu', 'firmware-link', 'firmware-pruefen' => null,
+                'zugang-zeigen', 'verzeichnis-speichern', 'anrufakte-speichern', 'ausfall-speichern', 'ausfall-probe', 'kanaele-beenden', 'telefon-neu', 'firmware-link', 'firmware-pruefen' => null,
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
             };
             if ($aktion === 'akte-einst') {
@@ -1115,6 +1115,12 @@ try {
             } elseif ($aktion === 'anrufakte-speichern') {
                 Verzeichnis::einstellungenSpeichern(['anrufakte' => $_POST['anrufakte'] ?? '']);
                 $meldung = 'Gespeichert.';
+            } elseif ($aktion === 'ausfall-speichern') {
+                Stoerung::einstellungSpeichern($_POST);
+                $meldung = 'Gespeichert.';
+            } elseif ($aktion === 'ausfall-probe') {
+                Stoerung::probe($k);
+                $meldung = 'Die Probe ist unterwegs. Sie kommt in etwa einer Minute an.';
             } elseif ($aktion === 'firmware-loeschen') {
                 Anlage::firmwareLoeschen((string)($_POST['modell'] ?? ''), $k);
                 $meldung = 'Firmware gelöscht. Die Telefone dieses Modells bekommen keine Firmware-Adresse mehr.';

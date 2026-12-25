@@ -777,7 +777,7 @@ final class EinstAnsicht extends Ansicht {
         // Telefone (Variante 1, Wahl des Nutzers 20.12.2026): eine Karte mit vier Reitern – Geräte (Liste, Klick öffnet das Telefon), Für alle,
         // Firmware, Einrichtung. Ohne Admin nur die Liste mit Name und Warteschlange.
         // Die Angaben der Telefone kosten eine Abfrage an der Anlage: nicht für Bereiche, die gar kein Telefon zeigen.
-        $ohneTelefon = ['leitungen', 'rufnummern', 'ausgehend', 'fax', 'kanaele', 'rueckruf', 'ws-rueckruf', 'verlauf', 'pc', 'aufnahme', 'sprachmenue', 'live', 'ki', 'netz', 'verzeichnis', 'anrufakte', 'uebersicht'];
+        $ohneTelefon = ['leitungen', 'rufnummern', 'ausgehend', 'fax', 'kanaele', 'rueckruf', 'ws-rueckruf', 'verlauf', 'pc', 'aufnahme', 'sprachmenue', 'live', 'ki', 'netz', 'verzeichnis', 'anrufakte', 'ausfall', 'uebersicht'];
         $provStand = $admin && !in_array(self::$bereich, $ohneTelefon, true) ? Anlage::provStand() : [];
         $akt = (string)($_POST['aktion'] ?? '');
         $tab = self::$bereich;
@@ -1072,6 +1072,7 @@ final class EinstAnsicht extends Ansicht {
                 . '<p class="muted">In der <a href="/verwaltung/sicherheit?bereich=firewall">Firewall</a> die Einträge „Telefon: …“ freischalten (Telefone 5060/UDP aus dem Praxisnetz, Anbieter 5070/UDP und Sprache 12000–12999/UDP von überall).</p>');
             $teile['verzeichnis'] = self::verzeichnisFold($csrf, self::$t2med);
             $teile['anrufakte'] = self::anrufakteFold($csrf);
+            $teile['ausfall'] = self::ausfallKarte($csrf);
             $teile['ki'] = self::kiKarte($csrf);
             $teile['live'] = self::liveKarte($csrf);
         }
@@ -1080,6 +1081,26 @@ final class EinstAnsicht extends Ansicht {
         if ($zugang !== null) $b = 'telefone';
         if (!isset($teile[$b])) $b = 'telefone';
         return $o . self::einstAuf('/einstellungen', $b) . $teile[$b] . self::einstZu() . '</div>';
+    }
+
+    /** „Ausfall melden“: Fällt das Telefon aus, auf Wunsch zusätzlich zur roten Zeile der Startseite eine E-Mail oder SMS (Stoerung::melden). */
+    private static function ausfallKarte(string $csrf): string {
+        $k = tf_modul();
+        $e = Stoerung::einstellung();
+        $da = $k->nachrichtenBereit();
+        $fehlt = static fn(bool $gut, string $was, string $v): string => $gut ? '' : '<p class="muted">' . $was . ' ist noch nicht eingerichtet. <a href="/verwaltung/verbindungen?v=' . $v . '">Einrichten</a></p>';
+        $form = self::haken('an', 'Bei Ausfall zusätzlich benachrichtigen', $e['an'], 'Auf der Startseite steht ein Ausfall immer. Hier kommt auf Wunsch eine Nachricht dazu: nach zwei Minuten Dauer, je Ausfall einmal.')
+            . self::feld('mail', 'E-Mail an', $e['mail'], '', 'email') . $fehlt($da['mail'], 'E-Mail', 'mail')
+            . self::feld('handy', 'SMS an', $e['handy'], '', 'tel') . $fehlt($da['sms'], 'SMS', 'sms')
+            . self::auswahl('immer', 'Wann', ['0' => 'Zu den Sprechzeiten und eine Stunde davor', '1' => 'Immer, auch nachts und am Wochenende'], $e['immer'] ? '1' : '0');
+        $o = self::formular($csrf, 'ausfall-speichern', $form, 'Speichern', 'tf-form tf-schmal');
+        if ($e['mail'] !== '' || $e['handy'] !== '') $o .= '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . tf_h($csrf) . '"><input type="hidden" name="aktion" value="ausfall-probe"><button class="secondary" type="submit">Probe schicken</button></form>';
+        foreach (Stoerung::letzte($k) as $art => $n) {
+            $o .= '<p>' . ($art === 'mail' ? 'Letzte E-Mail' : 'Letzte SMS') . ' ' . tf_h(date('d.m. H:i', $n['zeit'])) . ' ' . match ($n['stand']) { 'gesendet' => self::tag('ok', 'verschickt'), 'fehler' => self::tag('err', 'nicht verschickt'), 'wartet' => self::tag('warn', 'unterwegs'), default => '' }
+                . ($n['stand'] === 'fehler' && $n['meldung'] !== '' ? ' ' . tf_h($n['meldung']) : '') . '</p>';
+        }
+        return self::karte('ausfall', 'Ausfall melden', $e['an'] ? self::tag('ok', 'an') : self::tag('opt', 'aus'), $o
+            . '<p class="muted">Ist das Internet der Praxis ausgefallen, kann Praxisherz auch keine E-Mail und keine SMS schicken. Die Nachricht nennt nie Patienten.</p>');
     }
 
     /** Übersicht: was nicht stimmt oder fehlt, je mit direktem Weg; sonst ein Satz. Am Handy steht darüber die Liste aller Bereiche. */

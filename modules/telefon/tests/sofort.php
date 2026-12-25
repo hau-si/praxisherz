@@ -221,6 +221,37 @@ $x = $zeigt($ab, $t + 6130, true);
 check(count($x) === 1 && str_contains($x[0]['titel'], 'Praxis') && str_contains($x[0]['link'], 'leitung=l1') && mb_strlen($x[0]['titel']) <= 80 && mb_strlen($x[0]['text']) <= 160, 'Leitung abgemeldet: ' . json_encode($x, JSON_UNESCAPED_UNICODE));
 check(Stoerung::hinweise(['leitungen' => []], $aus, true, '/telefon', $t + 9000) === [] && Stoerung::hinweise(['leitungen' => []], $aus, true, '/telefon', $t + 9200) === [], 'ohne Leitung nie');
 
+// Auf Wunsch E-Mail oder SMS (Vorgabe aus)
+mkdir("$dir/post");
+mkdir("$dir/post-v");
+$versand = static function (bool $mail) use ($dir): void { file_put_contents("$dir/post-v/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/post", 'sms' => true, 'mail' => $mail]])); };
+$versand(true);
+$melder = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'x'], "$dir/post-v", "$dir/post-v");
+$raus = static function () use ($dir): array { $a = array_map(static fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/post/*.json") ?: []); array_map('unlink', glob("$dir/post/*.json") ?: []); return $a; };
+$di = (int)strtotime('2027-01-05 10:00:00');
+$dauer = static function (array $stand, int $ab) use ($melder, $cfg): bool { Stoerung::pruefen($cfg, $stand, $ab); Stoerung::pruefen($cfg, $stand, $ab + 100); return Stoerung::melden($melder, $cfg, $stand, $ab + 130); };
+check(!$dauer($aus, $di) && $raus() === [], 'ausgeschaltet geht nichts hinaus');
+try { Stoerung::einstellungSpeichern(['an' => '1']); check(false, 'ohne Ziel'); } catch (InvalidArgumentException) { check(true, 'ohne Ziel nicht einschaltbar'); }
+try { Stoerung::einstellungSpeichern(['an' => '1', 'handy' => '08651 123']); check(false, 'Festnetz'); } catch (InvalidArgumentException) { check(true, 'Festnetz abgelehnt'); }
+Stoerung::einstellungSpeichern(['an' => '1', 'mail' => 'praxis@example.org', 'handy' => '0170 1234567', 'immer' => '0']);
+$versand(false);
+check($dauer($aus, $di + 1000), 'E-Mail klappt nicht, SMS schon'); $r = $raus();
+check(count($r) === 1 && $r[0]['art'] === 'sms' && $r[0]['an'] === '+491701234567' && mb_strlen($r[0]['text']) <= 160, 'SMS in einem Teil: ' . json_encode($r, JSON_UNESCAPED_UNICODE));
+check(Stoerung::letzte($melder)['mail']['stand'] === 'fehler', 'gescheiterte E-Mail bleibt sichtbar');
+$versand(true);
+check(!Stoerung::melden($melder, $cfg, $aus, $di + 1200) && !$dauer($aus, $di + 5000), 'derselbe Ausfall nur einmal');
+check($dauer($ab, $di + 6000) && count($r = $raus()) === 2 && str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'Leitung'), 'andere Störung: eigene Nachricht an beide');
+$nurFax = ['laeuft' => true, 'leitungen' => ['l1' => 'Registered', 'fax' => 'Rejected']];
+check(!$dauer($nurFax, $di + 7000), 'nur die Fax-Leitung: kein Alarm');
+$sa = (int)strtotime('2027-01-09 03:00:00');
+check(!$dauer($aus, $sa), 'Samstag nachts still');
+Stoerung::einstellungSpeichern(['an' => '1', 'mail' => 'praxis@example.org', 'immer' => '1']);
+check($dauer($aus, $sa + 1000) && count($raus()) === 1, 'mit „Immer“ auch dann');
+Stoerung::einstellungSpeichern(['an' => '1', 'mail' => 'praxis@example.org', 'immer' => '0']);
+check($dauer($aus, (int)strtotime('2027-01-11 07:10:00')) && count($raus()) === 1, 'Montag vor der Sprechzeit');
+Stoerung::probe($melder); check(count($raus()) === 1, 'Probe');
+foreach (['stoerung.json', 'stoerung-melden.json', 'stoerung-gemeldet.json'] as $weg) @unlink("$dir/daten/$weg");
+
 // ---- Live-Abfrage der Liste über die Adresse ----
 Wiedervorlage::$heute = null; Wiedervorlage::$uhr = null;
 $web = static function (string $adresse, string $login = 'carla', string $rechte = 'vorgaenge', ?array $post = null, array $mehr = []) use ($dir, $liste): array {

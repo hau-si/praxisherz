@@ -778,7 +778,7 @@ $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
 check(str_contains($o, '3 Patienten'), 'Stand des Verzeichnisses in den Einstellungen');
 // Frühere Adressen der Einstellungen führen weiter zum Ziel; die Leiste zeigt die neue Gliederung
 foreach (['b=telefone&t=alle' => 'Tasten für alle Telefone', 'b=tasten' => 'Tasten für alle Telefone', 'b=telefone&t=firmware' => 'Firmware', 'b=telefone&t=einrichtung' => 'utomatisch', 'b=leitungen' => '<h2>Leitungen', 'b=kanaele' => 'name="rufversuch"',
-    'b=ki' => 'KI-Hilfe', 'b=anrufakte' => 'id="anrufakte"', 'b=verlauf' => 'id="verlauf"', 'b=fax' => 'id="fax"', 'b=netz' => 'id="netz"', 'b=rueckruf' => 'id="rueckruf"', 'b=pc' => 'id="pc"', 'b=ausgehend' => 'id="ausgehend"', 'b=rufnummern' => 'id="rufnummern"', 'b=live' => 'id="live"', 'b=uebersicht' => 'id="uebersicht"', '' => 'id="uebersicht"'] as $q => $text) {
+    'b=ki' => 'KI-Hilfe', 'b=anrufakte' => 'id="anrufakte"', 'b=ausfall' => 'value="ausfall-speichern"', 'b=verlauf' => 'id="verlauf"', 'b=fax' => 'id="fax"', 'b=netz' => 'id="netz"', 'b=rueckruf' => 'id="rueckruf"', 'b=pc' => 'id="pc"', 'b=ausgehend' => 'id="ausgehend"', 'b=rufnummern' => 'id="rufnummern"', 'b=live' => 'id="live"', 'b=uebersicht' => 'id="uebersicht"', '' => 'id="uebersicht"'] as $q => $text) {
     $o = aufruf($dir, '/telefon/einstellungen' . ($q !== '' ? '?' . $q : ''), '', 'admin');
     check(str_contains($o, '#CODE=200') && str_contains($o, $text), "Einstellungen ?$q");
 }

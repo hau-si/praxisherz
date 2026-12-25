@@ -49,7 +49,7 @@ class Ansicht {
      * Je Thema: Kennung, Titel, Symbol, Reiter. Je Reiter: Seite, Bereich (?b=…, leer = Seite ohne Angabe), Titel, nur für Admins.
      */
     public const BEREICHE = [
-        ['uebersicht', 'Übersicht', 'checkliste', [['/einstellungen', 'uebersicht', 'Was fehlt', true], ['/anlage', '', 'Zustand der Anlage', false]]],
+        ['uebersicht', 'Übersicht', 'checkliste', [['/einstellungen', 'uebersicht', 'Was fehlt', true], ['/anlage', '', 'Zustand der Anlage', false], ['/einstellungen', 'ausfall', 'Ausfall melden', true]]],
         ['telefone', 'Telefone', 'telefon', [['/einstellungen', 'telefone', 'Geräte', false], ['/einstellungen', 'alle', 'Tasten und Töne', true], ['/einstellungen', 'pc', 'Am PC', true],
             ['/einstellungen', 'einrichtung', 'Automatisch einrichten', true], ['/einstellungen', 'firmware', 'Firmware', true]]],
         ['warteschlange', 'Warteschlange', 'team', [['/rufgruppen', '', 'Wer klingelt', false], ['/rufgruppen', 'reihenfolge', 'Reihenfolge', true], ['/sprachmenue', 'ws-musik', 'Musik', false], ['/einstellungen', 'kanaele', 'Grenzen', true]]],
@@ -78,7 +78,7 @@ class Ansicht {
         'sprachmenue-speichern' => 'sprachmenue', 'piper-einrichten' => 'sprachmenue', 'piper-entfernen' => 'sprachmenue', 'kokoro-einrichten' => 'sprachmenue', 'kokoro-entfernen' => 'sprachmenue',
         'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'ohne-whisper' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
         'nebenstelle-mac' => 'telefone', 'pc-selbst-weg' => 'telefone', 'annehmen-probe' => 'telefone', 'annehmen-aus' => 'telefone', 'nebenstelle-geraet' => 'telefone', 'telefone-alle' => 'alle', 'firmware-quelle' => 'firmware', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'telefon-neu' => 'telefone', 'firmware-link' => 'firmware', 'firmware-pruefen' => 'firmware', 'prov-speichern' => 'einrichtung', 'firmware-loeschen' => 'firmware', 'tasten-speichern' => 'alle', 'nebenstelle-tasten' => 'telefone',
-        'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'anrufakte-speichern' => 'anrufakte', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki', 'live-speichern' => 'live',
+        'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'anrufakte-speichern' => 'anrufakte', 'ausfall-speichern' => 'ausfall', 'ausfall-probe' => 'ausfall', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki', 'live-speichern' => 'live',
         'einfach-speichern' => 'e-ablauf', 'klingeln-speichern' => 'reihenfolge', 'rufgruppen-speichern' => 'reihenfolge'];
     /** Gewählter Bereich (?b=…), Einstellungen der Anlage und Zustand für die Punkte der Leiste, Admin. */
     public static string $bereich = '';

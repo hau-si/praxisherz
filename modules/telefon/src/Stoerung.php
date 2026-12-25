@@ -66,4 +66,76 @@ final class Stoerung {
         if (($steht = Vorgaenge::umwandlungSteht()) > 0) $o[] = ['titel' => 'Umwandlung der Aufnahmen steht ' . Vorgaenge::seitText($steht), 'text' => 'Anrufe kommen weiter an. Bitte Aufnahmen anhören.' . ($admin ? '' : ' Bitte den Admin rufen.'), 'marke' => 'gestört', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . ($admin ? '/einstellungen?b=aufnahme' : '/')];
         return $o;
     }
+
+    // ---- Auf Wunsch zusätzlich E-Mail oder SMS (Einstellungen → Telefon → „Ausfall melden“; Vorgabe aus) ------------------------
+    /** So lange wird dieselbe Störung nicht noch einmal gemeldet (eine Leitung, die immer wieder kurz weg ist, schickt sonst dauernd). */
+    private const RUHE = 4 * 3600;
+    /** Vor der Sprechzeit zählt schon: So bleibt Zeit, sich zu kümmern, bevor jemand anruft. */
+    private const VORHER = 3600;
+
+    private static function meldeDatei(): string { return Anlage::$data . '/stoerung-melden.json'; }
+    private static function gemeldetDatei(): string { return Anlage::$data . '/stoerung-gemeldet.json'; }
+    /** Letzte Nachricht für die Anzeige (PraxisherzModul::nachrichtGemerkt), je Weg eine. */
+    private static function letzteDatei(string $art): string { return Anlage::$data . '/stoerung-nachricht-' . $art . '.json'; }
+
+    /** @return array{an:bool, mail:string, handy:string, immer:bool} */
+    public static function einstellung(): array {
+        $d = json_decode((string)@file_get_contents(self::meldeDatei()), true);
+        return ['an' => ($d['an'] ?? false) === true, 'mail' => (string)($d['mail'] ?? ''), 'handy' => (string)($d['handy'] ?? ''), 'immer' => ($d['immer'] ?? false) === true];
+    }
+
+    public static function einstellungSpeichern(array $p): void {
+        $t = static fn(string $f): string => is_string($p[$f] ?? null) ? trim($p[$f]) : '';
+        $e = ['an' => !empty($p['an']), 'mail' => $t('mail'), 'handy' => $t('handy'), 'immer' => $t('immer') === '1'];
+        if ($e['mail'] !== '' && filter_var($e['mail'], FILTER_VALIDATE_EMAIL) === false) throw new \InvalidArgumentException('Bitte die E-Mail-Adresse prüfen.');
+        if ($e['handy'] !== '' && ($e['handy'] = \PraxisherzModul::handy($e['handy'])) === '') throw new \InvalidArgumentException('Bitte die Handynummer prüfen (z. B. 0170 1234567).');
+        if ($e['an'] && $e['mail'] === '' && $e['handy'] === '') throw new \InvalidArgumentException('Bitte eine E-Mail-Adresse oder eine Handynummer eintragen.');
+        Anlage::atomar(self::meldeDatei(), (string)json_encode($e), 0600);
+    }
+
+    /** Eine Nachricht auf allen eingetragenen Wegen; true = mindestens eine liegt im Ausgang. */
+    private static function schicken(\PraxisherzModul $k, string $betreff, string $text): bool {
+        $e = self::einstellung();
+        $ging = false;
+        foreach (['mail' => $e['mail'], 'sms' => $e['handy']] as $art => $an) {
+            if ($an === '') continue;
+            try {
+                $job = $art === 'mail' ? $k->mailSenden($an, $betreff, $text) : $k->smsSenden($an, mb_substr($betreff . '. ' . strtok($text, "\n"), 0, 300));
+                $k->nachrichtMerken(self::letzteDatei($art), $job);
+                $ging = true;
+            } catch (\Throwable $x) { $k->nachrichtMerken(self::letzteDatei($art), '', $x->getMessage()); }
+        }
+        return $ging;
+    }
+
+    public static function probe(\PraxisherzModul $k): void {
+        if (!self::schicken($k, 'Praxisherz: Probe', "So meldet sich Praxisherz, wenn das Telefon ausfällt.\nDas Telefon geht gerade; bitte nichts tun.")) throw new \RuntimeException('Die Probe ging nicht hinaus. Der Grund steht unten auf der Seite.');
+    }
+
+    /** Dienst jede Minute: Anrufe kommen nicht an ⇒ einmal melden, außerhalb der Sprechzeiten nur, wenn so eingestellt. true = etwas verschickt. */
+    public static function melden(\PraxisherzModul $k, array $cfg, array $status, ?int $jetzt = null): bool {
+        $jetzt ??= time();
+        $alle = self::pruefen($cfg, $status, $jetzt);
+        $e = self::einstellung();
+        if (!$alle || !$e['an']) return false;
+        $ein = array_filter([(string)($cfg['telefon']['leitung_ein'] ?? ''), (string)($cfg['telefon']['leitung_aus'] ?? '')]);
+        $alle = array_filter($alle, static fn(string $art): bool => $art === 'anlage' || $ein === [] || in_array(substr($art, 8), $ein, true), ARRAY_FILTER_USE_KEY);
+        $d = json_decode((string)@file_get_contents(self::gemeldetDatei()), true);
+        $schon = array_filter(is_array($d) ? $d : [], static fn($z): bool => is_int($z) && $jetzt - $z < self::RUHE);
+        $neu = array_diff_key($alle, $schon);
+        $p = Wiedervorlage::paket($k);
+        if (!$neu || !($e['immer'] || Wiedervorlage::praxiszeit($p, $jetzt) || Wiedervorlage::praxiszeit($p, $jetzt + self::VORHER))) return false;
+        $anlage = isset($neu['anlage']);
+        $betreff = $anlage ? 'Telefon ausgefallen: Die Praxis ist nicht erreichbar' : 'Telefonleitung ausgefallen: Anrufe kommen nicht an';
+        $text = ($anlage ? 'Die Telefonanlage läuft nicht seit ' : 'Die Leitung ist beim Anbieter nicht angemeldet seit ') . date('H:i', min($neu)) . " Uhr.\n"
+            . 'Praxisherz öffnen: Auf der Startseite steht unter „Jetzt wichtig“ der Knopf zum Beheben.';
+        if (!self::schicken($k, $betreff, $text)) return false;       // nächste Minute noch einmal
+        Anlage::atomar(self::gemeldetDatei(), (string)json_encode(array_fill_keys(array_keys($neu), $jetzt) + $schon), 0600);
+        return true;
+    }
+
+    /** Letzte Nachricht je Weg für die Einstellungsseite. @return array<string, array{stand:string, meldung:string, zeit:int}> */
+    public static function letzte(\PraxisherzModul $k): array {
+        return array_filter(['mail' => $k->nachrichtGemerkt(self::letzteDatei('mail')), 'sms' => $k->nachrichtGemerkt(self::letzteDatei('sms'))]);
+    }
 }
