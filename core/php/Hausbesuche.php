@@ -14,7 +14,7 @@ namespace Praxisherz\Core;
  * Protokolle, Hinweise der Startseite und die Datei für das Modul Aufgaben enthalten nur Zahlen.
  */
 final class Hausbesuche {
-    private const FASSUNG = 3;
+    private const FASSUNG = 4;
     public const GRUND_MAX = 300;
     public const DANACH_MAX = 300;
     public const MITNEHMEN_MAX = 40;        // Zeichen je Eintrag
@@ -54,6 +54,8 @@ final class Hausbesuche {
                 Besuchsdaten::anlegen($this->pdo);
                 foreach (['bestellt INTEGER NOT NULL DEFAULT 0', 'besucht INTEGER NOT NULL DEFAULT 0', "von TEXT NOT NULL DEFAULT ''"] as $spalte) $this->pdo->exec("ALTER TABLE besuche ADD COLUMN $spalte");
             }
+            // Ziffern: Angaben am Besuch und was im Quartal schon eingetragen ist (Ziffernmerker)
+            if ($da < 4) Ziffernmerker::anlegen($this->pdo);
             if ($da < self::FASSUNG) $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
         });
     }
@@ -71,6 +73,7 @@ final class Hausbesuche {
 
     public function entfernung(): Entfernung { return new Entfernung($this->db, $this->pdo, $this->ordner); }
     public function daten(): Besuchsdaten { return new Besuchsdaten($this->pdo); }
+    public function merker(): Ziffernmerker { return new Ziffernmerker($this->pdo); }
 
     private function alle(string $sql, array $werte = []): array { $st = $this->pdo->prepare($sql); $st->execute($werte); return $st->fetchAll(); }
     private function eins(string $sql, array $werte = []): mixed { $st = $this->pdo->prepare($sql); $st->execute($werte); return $st->fetchColumn(); }
@@ -437,6 +440,7 @@ final class Hausbesuche {
     private function wiederOffen(array $b): void {
         if ((int)$b['folge'] > 0) $this->tun("DELETE FROM besuche WHERE id = CAST(? AS INTEGER) AND stand = 'offen' AND fassung = 1 AND tag = ''", [(int)$b['folge']]);
         if ($this->offenFuer((int)$b['rid'])) throw new \InvalidArgumentException('Für diesen Patienten ist schon ein neuer Besuch vorgemerkt.');
+        $this->merker()->weg((int)$b['id']);
     }
 
     /** Aus der Liste „Erledigt“ wieder öffnen: heute. */
@@ -459,13 +463,14 @@ final class Hausbesuche {
 
     /** Alle Patienten sind aus dem Verzeichnis gelöscht (Praxis → Verzeichnis → Einstellungen): Besuche gibt es dann auch keine mehr. */
     public function leeren(): void {
-        $this->sperre(function (): void { foreach (['besuche', 'quellen', 'reihenfolge'] as $t) $this->tun("DELETE FROM $t"); $this->tun("DELETE FROM orte WHERE schluessel <> 'praxis'"); $this->daten()->leeren(); });
+        $this->sperre(function (): void { foreach (['besuche', 'quellen', 'reihenfolge'] as $t) $this->tun("DELETE FROM $t"); $this->tun("DELETE FROM orte WHERE schluessel <> 'praxis'"); $this->daten()->leeren(); $this->merker()->leeren(); });
         $this->merken();
     }
 
     private function loeschenGanz(int $id): void {
         $this->tun('DELETE FROM besuche WHERE id = CAST(? AS INTEGER)', [$id]);
         $this->tun('DELETE FROM quellen WHERE besuch = CAST(? AS INTEGER)', [$id]);
+        $this->merker()->angabenWeg($id);
     }
 
     /** Nach dem Besuch berichtigt: von wem, wann, und bei einem dringenden, wann er bestellt war. Kein eigener Schritt für „Rückgängig“ („Besuch erledigt“ bleibt zurücknehmbar). */
@@ -480,6 +485,7 @@ final class Hausbesuche {
             // Dieselbe Minute wie zuvor ist keine Änderung: Der genaue Zeitpunkt bleibt
             $this->tun('UPDATE besuche SET von = ?, besucht = CAST(? AS INTEGER), bestellt = CAST(? AS INTEGER) WHERE id = CAST(? AS INTEGER)', [$von, self::eingabeZeit($besucht) === self::eingabeZeit((int)$b['erledigt']) ? 0 : $besucht,
                 (int)$b['dringend'] === 0 ? 0 : (self::eingabeZeit($bestellt) === self::eingabeZeit((int)$b['dringend']) ? 0 : $bestellt), $id]);
+            $this->merker()->tagSetzen($id, date('Y-m-d', $besucht ?: (int)$b['erledigt']));
         });
     }
 
@@ -619,6 +625,92 @@ final class Hausbesuche {
             'text' => 'Hausbesuch ' . ($tag !== '' ? ($tag < $heute ? 'heute' : self::tagText($tag, $heute)) . ' vorgemerkt' : ($b['faellig'] !== '' ? 'fällig ab ' . Zeiten::kurz((string)$b['faellig']) : 'vorgemerkt, noch ohne Tag'))];
     }
 
+    // ---- Ziffern --------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Besuche derselben Person im selben Haus auf derselben Fahrt: gleicher Tag und dazwischen kein anderes Haus. Voran steht der führende: der erste, den man dort besucht hat,
+     * oder einer, der schon vor der Ankunft dringend bestellt war. Offene Besuche zählen nicht. @param array $b Zeile aus besuch()
+     * @return array{vorher:list<array>, haus:int, zweiter:bool} vorher = leer, wenn dieser selbst führt; haus = alle dort; zweiter = derselbe Patient heute schon einmal
+     */
+    public function fahrt(array $b, int $jetzt): array {
+        $o = ['vorher' => [], 'haus' => 1, 'zweiter' => false];
+        $zeit = static fn(array $x): int => self::besuchtAm($x) ?: $jetzt;
+        $tag = date('Y-m-d', $zeit($b));
+        if ($b['von'] === '') return $o;
+        $andere = array_filter($this->alle("SELECT * FROM besuche WHERE stand = 'erledigt' AND von = ? AND id <> CAST(? AS INTEGER)", [$b['von'], (int)$b['id']]), static fn(array $x): bool => date('Y-m-d', $zeit($x)) === $tag);
+        $alle = array_filter(array_map($this->mitPatient(...), $andere));
+        foreach ($alle as $x) if ((int)$x['rid'] === (int)$b['rid']) $o['zweiter'] = true;
+        $alle[] = $b;
+        usort($alle, static fn(array $x, array $y): int => $zeit($x) <=> $zeit($y) ?: (int)$x['id'] <=> (int)$y['id']);
+        $haus = static fn(array $x): string => $x['wohnt'] ? 'h:' . $x['wohnt']['rid'] : 'a:' . mb_strtolower((string)preg_replace('/[\s,]+/u', ' ', trim((string)$x['anschrift'])));
+        $ich = (int)array_search((int)$b['id'], array_map('intval', array_column($alle, 'id')), true);
+        if ($haus($b) === 'a:') return $o;
+        for ($von = $ich; $von > 0 && $haus($alle[$von - 1]) === $haus($b); $von--);
+        for ($bis = $ich; $bis < count($alle) - 1 && $haus($alle[$bis + 1]) === $haus($b); $bis++);
+        $gruppe = array_values(array_filter(array_slice($alle, $von, $bis - $von + 1), static fn(array $x): bool => (int)$x['id'] === (int)$b['id'] || (int)$x['rid'] !== (int)$b['rid']));
+        $o['haus'] = count($gruppe);
+        $an = $zeit($gruppe[0]);
+        usort($gruppe, static fn(array $x, array $y): int => (self::bestelltAm($y) > 0 && self::bestelltAm($y) <= $an) <=> (self::bestelltAm($x) > 0 && self::bestelltAm($x) <= $an) ?: $zeit($x) <=> $zeit($y) ?: (int)$x['id'] <=> (int)$y['id']);
+        foreach ($gruppe as $x) {
+            if ((int)$x['id'] === (int)$b['id']) break;
+            $a = $this->daten()->patient((int)$x['rid']);
+            $o['vorher'][] = ['system' => Ziffernlage::system((string)$x['e']['versicherung'], $a['hzv']), 'ort' => Besuchsdaten::wohnform($a, $x['e']), 'tuer' => $x['platz']['tuer'], 'stock' => $x['platz']['stock'], 'bereich' => (int)($x['wohnt']['bid'] ?? 0),
+                'zeit' => new \DateTimeImmutable('@' . $an)];
+        }
+        return $o;
+    }
+
+    /** Merkmale eines Besuchs für Ziffern::vorschlag(); vor „Besuch erledigt“ mit der Uhrzeit von jetzt und mit $von als der angemeldeten Person. @return array{lage:array, merker:list<array>, wahl:array}|array{} */
+    public function ziffernLage(int $id, string $von = '', ?int $jetzt = null): array {
+        $b = $this->besuch($id);
+        if (!$b) return [];
+        $jetzt ??= time();
+        if ($b['von'] === '') $b['von'] = $this->von($von);
+        $zone = new \DateTimeZone('Europe/Berlin');
+        $zeit = static fn(int $z): \DateTimeImmutable => (new \DateTimeImmutable('@' . $z))->setTimezone($zone);
+        $t = $zeit(self::besuchtAm($b) ?: $jetzt); $tag = $t->format('Y-m-d');
+        $a = $this->daten()->patient((int)$b['rid']);
+        $m = $this->merker()->besuch($id); $merker = $this->merker()->fuer((int)$b['rid']);
+        $ort = $this->entfernung()->fuer((string)$b['anschrift']);
+        [$rolle, $konto] = explode(':', $b['von'], 2) + ['', ''];
+        $frei = [];          // gesetzliche Feiertage; ohne gewähltes Land die in Bayern (KVB und HZV Bayern)
+        foreach ([(int)substr($tag, 0, 4) - 1, (int)substr($tag, 0, 4), (int)substr($tag, 0, 4) + 1] as $jahr) foreach ($this->zeiten->feiertagsliste($jahr) ?: Feiertage::liste('BY', $jahr) as $f) if ($f['art'] === 'gesetzlich' || ($f['art'] === 'regional' && ($f['aktiv'] ?? false))) $frei[$f['datum']] = true;
+        $uhr = $t->format('H:i');
+        $sprech = array_filter($this->zeiten->offenAm($tag), static fn(string $f): bool => $uhr >= substr($f, 0, 5) && $uhr < substr($f, 6));
+        $lage = Ziffernlage::rechnen(['system' => Ziffernlage::system((string)$b['e']['versicherung'], $a['hzv']), 'id' => $id, 'von' => $rolle, 'zeit' => $t, 'bestellt' => self::bestelltAm($b) > 0 ? $zeit(self::bestelltAm($b)) : null, 'dringend' => (int)$b['dringend'] > 0,
+            'alter' => Ziffernlage::alter((string)$b['e']['geburt'], $tag), 'ort' => $b['wohnt'] ? 'heim' : Besuchsdaten::wohnform($a, $b['e']), 'tuer' => $b['platz']['tuer'], 'stock' => $b['platz']['stock'], 'bereich' => (int)($b['wohnt']['bid'] ?? 0),
+            'meter' => $ort['umzug'] ? null : $ort['m'], 'zone' => $ort['umzug'] ? '' : $ort['zone'], 'patient' => $a, 'heim' => $b['wohnt'] ? $this->daten()->heim((int)$b['wohnt']['rid']) : null, 'person' => ctype_digit($konto) ? Besuchsdaten::person($this->db, (int)$konto) : [],
+            'sprechzeit' => (bool)$sprech, 'assess' => Ziffernmerker::assessment($merker, $a['assess'], $tag, $id), 'angaben' => $m['angaben']] + $this->fahrt($b, $jetzt), static fn(string $d): bool => isset($frei[$d]));
+        return ['lage' => $lage, 'merker' => $merker, 'wahl' => $m['wahl']];
+    }
+
+    /** Vorschlag der Ziffern zu einem Besuch. @return array Ziffern::vorschlag(), leer ohne Besuch */
+    public function ziffern(int $id, string $von = '', ?int $jetzt = null): array {
+        $l = $this->ziffernLage($id, $von, $jetzt);
+        return $l ? Ziffern::vorschlag($l['lage'], $l['merker'], Ziffern::satz($l['lage']['tag']), $l['wahl']) : [];
+    }
+
+    /** Angaben und Haken zu einem Besuch speichern. Ist er schon erledigt, gelten die angehakten Ziffern gleich als eingetragen, sonst erst mit ziffernMerken() nach „Besuch erledigt“. */
+    public function ziffernSpeichern(int $id, array $angaben, array $wahl, string $wer): void {
+        $this->sperre(function () use ($id, $angaben, $wahl, $wer): void {
+            $b = $this->zeileVon($id);
+            if ($b['stand'] === 'weg') self::mussOffenSein($b);
+            $this->merker()->speichern($id, $angaben, $wahl, Ziffern::satz(date('Y-m-d', self::besuchtAm($b) ?: time()))['gueltig_ab'], $wer);
+            if ($b['stand'] === 'erledigt') $this->merkerNeu($id);
+        });
+    }
+
+    /** Die angehakten Ziffern eines erledigten Besuchs als eingetragen merken; ohne „Besucht von“ nichts. */
+    public function ziffernMerken(int $id): void { $this->sperre(fn() => $this->merkerNeu($id)); }
+
+    private function merkerNeu(int $id): void {
+        $b = $this->zeileVon($id);
+        if ($b['stand'] !== 'erledigt') return;
+        $l = $b['von'] !== '' ? $this->ziffernLage($id) : [];
+        if (!$l) { $this->merker()->weg($id); return; }
+        $this->merker()->setzen($id, (int)$b['rid'], $l['lage']['tag'], Ziffern::vorschlag($l['lage'], $l['merker'], Ziffern::satz($l['lage']['tag']), $l['wahl']));
+    }
+
     // ---- Aufräumen ------------------------------------------------------------------------------------------------------------
 
     /** Erledigtes nach der eingestellten Frist, Entfallenes am nächsten Tag, Besuche gelöschter Patienten sofort. Eine offene Aufgabe für die Anmeldung hält ihren Besuch. @return int Anzahl */
@@ -630,6 +722,7 @@ final class Hausbesuche {
         if ((Verzeichnis::stand()['patienten'] ?? 0) > 0) foreach ($this->alle('SELECT id, rid FROM besuche') as $b) if ((Verzeichnis::eintrag((int)$b['rid'])['art'] ?? '') !== 'patient') $weg[] = $b['id'];
         foreach ($weg = array_unique(array_map('intval', $weg)) as $id) $this->loeschenGanz($id);
         $this->daten()->aufraeumen();
+        $this->merker()->aufraeumen($jetzt);
         if ($orte) $this->entfernung()->aufraeumen();          // sieht alle Anschriften durch, deshalb nicht bei jedem Öffnen der Seite
         $this->merken();
         return count($weg);

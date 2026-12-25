@@ -38,7 +38,7 @@ $h = new Hausbesuche($env->db, new Zeiten($env->db), $dir);
 $alt = $h->vormerken($ada, ['tag' => 'heute', 'grund' => 'Verband'], 'Carla')['id'];
 $h = null;
 $roh = new PDO("sqlite:$dir/hausbesuche.sqlite");
-foreach (['DROP TABLE orte', 'DROP TABLE angaben', 'DROP TABLE heime', 'DROP TABLE stockwerke', 'ALTER TABLE besuche DROP COLUMN bestellt', 'ALTER TABLE besuche DROP COLUMN besucht', 'ALTER TABLE besuche DROP COLUMN von', 'PRAGMA user_version = 1'] as $sql) $roh->exec($sql);
+foreach (['DROP TABLE orte', 'DROP TABLE angaben', 'DROP TABLE heime', 'DROP TABLE stockwerke', 'DROP TABLE ziffern', 'DROP TABLE merker', 'ALTER TABLE besuche DROP COLUMN bestellt', 'ALTER TABLE besuche DROP COLUMN besucht', 'ALTER TABLE besuche DROP COLUMN von', 'PRAGMA user_version = 1'] as $sql) $roh->exec($sql);
 $h = new Hausbesuche($env->db, new Zeiten($env->db), $dir);
 check($h->besuch($alt)['grund'] === 'Verband' && $h->besuch($alt)['von'] === '' && $h->daten()->patient($ada) === D::leer(), 'umgestellt');
 $d = $h->daten();
