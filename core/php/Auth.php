@@ -268,8 +268,8 @@ final class Auth {
         $remember = (int)$row['remember'] === 1;
         if ($remember && !hash_equals((string)$row['net'], self::net($this->client))) return null;   // gestohlenes Cookie nützt von außen nichts
         // Sitzung an einer Mitarbeiterkarte: gilt nur, solange genau diese Karte geprüft auf dem Leser liegt und der Agent sich meldet.
-        $k = $this->db->one('SELECT ks.karte, l.karte AS liegt, l.gesehen FROM karten_sitzungen ks LEFT JOIN karten_lage l ON l.platz=ks.platz WHERE ks.token_hash=?', [$row['token_hash']]);
-        if ($k && ($k['liegt'] !== $k['karte'] || (int)$k['gesehen'] < $now - Karten::FRISCH)) {
+        $k = $this->db->one('SELECT ks.karte, ks.platz, l.karte AS liegt, l.gesehen FROM karten_sitzungen ks LEFT JOIN karten_lage l ON l.platz=ks.platz WHERE ks.token_hash=?', [$row['token_hash']]);
+        if ($k && ($k['liegt'] !== $k['karte'] || Karten::liegtSeit($this->db, (string)$k['platz'], (int)$k['gesehen']) < $now - Karten::FRISCH)) {
             $this->db->query('DELETE FROM sessions WHERE token_hash=?', [$row['token_hash']]);
             return null;
         }

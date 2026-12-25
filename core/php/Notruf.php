@@ -279,7 +279,8 @@ final class Notruf {
 
     /** PCs mit Agent, die in den letzten Wochen da waren. */
     private function pcs(int $bis): array {
-        return $this->db->query('SELECT id, name, version, zuletzt FROM arbeitsplaetze WHERE zuletzt>? ORDER BY name COLLATE NOCASE', [$bis - self::GESEHEN])->fetchAll();
+        $alle = array_map(fn(array $p): array => Arbeitsplaetze::frisch($this->db, $p), $this->db->query('SELECT id, name, version, zuletzt FROM arbeitsplaetze ORDER BY name COLLATE NOCASE')->fetchAll());
+        return array_values(array_filter($alle, static fn(array $p): bool => (int)$p['zuletzt'] > $bis - self::GESEHEN));
     }
 
     /** Lage für den Agent eines PCs; null, solange der Notfallruf aus ist. */

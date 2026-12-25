@@ -198,7 +198,7 @@ function test_basis_admin_darf_in_modulen_alles(): void {
     // Seitenleiste in Modulen wie in der Basis: Admins bekommen Zähler und offene Punkte, zwischengespeichert; Mitarbeiter nichts davon
     $menu = json_decode(rawurldecode((string)$r->header('X-Praxisherz-Menue')), true);
     check(is_array($menu) && $menu['admin'] === true && isset($menu['zaehler']['updates'], $menu['zaehler']['einrichtung']) && is_array($menu['offen']) && is_array($menu['todo']), 'Menü der Module ohne Zähler für Admins');
-    $env->db->store('menue.hinweise', json_encode(['t' => time(), 'zaehler' => ['updates' => 2, 'module' => 1, 'sicherung' => 0, 'einrichtung' => 3], 'offen' => ['/kasse/']]));
+    $env->db->fluechtig->schreiben('menue.hinweise', json_encode(['t' => time(), 'zaehler' => ['updates' => 2, 'module' => 1, 'sicherung' => 0, 'einrichtung' => 3], 'offen' => ['/kasse/']]));
     $menu = json_decode(rawurldecode((string)$b->get('/_auth/kasse')->header('X-Praxisherz-Menue')), true);
     check($menu['zaehler'] === ['updates' => 2, 'module' => 1, 'sicherung' => 0, 'einrichtung' => 3], 'Zähler nicht aus dem Zwischenspeicher');
     $k = new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => $b->last->header('X-Praxisherz-Menue'), 'PRAXISHERZ_BENUTZER' => 'admin', 'REQUEST_URI' => '/kasse/']);
@@ -679,7 +679,7 @@ function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
     $env->modules = \Praxisherz\Core\Modules::fromArray(array_values($mods));
     $env->users = new \Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
     [$emil] = $env->user('emil');
-    $env->db->store('personen.kasse', '');
+    $env->db->fluechtig->verwerfen('personen.');
     $p = (new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Praxisherz-Personen')]))->personen();
     $e = array_values(array_filter($p, fn($x) => $x['login'] === 'emil'));
     check(count($e) === 1 && $e[0]['rechte'] === [] && $e[0]['admin'] === false && in_array('bert', array_column($p, 'login'), true), 'personen = "alle" liefert auch Konten ohne Zugang: ' . json_encode(array_column($p, 'login')));
@@ -690,7 +690,7 @@ function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
     $env->users = new \Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
     $env->db->store('mail.adresse.' . $emil, 'emil@example.org');
     $env->users->handySetzen($emil, '0151 23456789');
-    $env->db->store('personen.kasse', '');
+    $env->db->fluechtig->verwerfen('personen.');
     $p = (new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Praxisherz-Personen')]))->personen();
     $e = array_values(array_filter($p, fn($x) => $x['login'] === 'emil'));
     $bp = array_values(array_filter($p, fn($x) => $x['login'] === 'bert'));

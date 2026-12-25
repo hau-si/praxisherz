@@ -237,7 +237,7 @@ final class Karten {
         $name = trim($name);
         if (!preg_match(self::NAME, $name)) throw new Problem('Bezeichnung der Karte: höchstens 40 Zeichen (Buchstaben, Ziffern, Leerzeichen, . _ ( ) -).', 422);
         if (!$this->db->one('SELECT id FROM users WHERE id=? AND active=1', [$uid])) throw new Problem('Person nicht gefunden oder nicht aktiv.', 404);
-        $p = $this->db->one('SELECT id, zuletzt FROM arbeitsplaetze WHERE id=?', [$platz]) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
+        $p = Arbeitsplaetze::frisch($this->db, $this->db->one('SELECT id, zuletzt FROM arbeitsplaetze WHERE id=?', [$platz])) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
         if (time() - (int)$p['zuletzt'] > Arbeitsplaetze::ONLINE) throw new Problem('Der Agent dieses Arbeitsplatzes ist gerade nicht verbunden.', 409);
         if ((int)$this->db->one('SELECT COUNT(*) n FROM karten')['n'] >= 500) throw new Problem('Zu viele Karten (höchstens 500).', 409);
         $this->db->store('karte.anlernen', (string)json_encode(['platz' => $platz, 'user_id' => $uid, 'name' => $name, 'bis' => self::jetzt() + self::ANLERN_FRIST]));
@@ -445,16 +445,33 @@ final class Karten {
     // ---- Aufliegende Karte --------------------------------------------------------------------------------------------
     /** Karte, die gerade auf dem Leser dieses Arbeitsplatzes liegt (geprüft, Agent meldet sich), mit Person. */
     public function lage(string $platz): ?array {
-        return $this->db->one('SELECT l.platz, l.karte, l.seit, l.abgemeldet, u.id AS user_id, u.login, u.display, u.admin FROM karten_lage l JOIN karten k ON k.id=l.karte JOIN users u ON u.id=k.user_id
-            WHERE l.platz=? AND l.gesehen>=? AND u.active=1', [$platz, self::jetzt() - self::FRISCH]);
+        $l = $this->db->one('SELECT l.platz, l.karte, l.seit, l.gesehen, l.abgemeldet, u.id AS user_id, u.login, u.display, u.admin FROM karten_lage l JOIN karten k ON k.id=l.karte JOIN users u ON u.id=k.user_id
+            WHERE l.platz=? AND u.active=1', [$platz]);
+        if (!$l || self::liegtSeit($this->db, $platz, (int)$l['gesehen']) < self::jetzt() - self::FRISCH) return null;
+        unset($l['gesehen']);
+        return $l;
     }
 
-    /** Lebenszeichen des Agents (bei jeder Abfrage): liegt die geprüfte Karte noch? Schreibt höchstens alle 15 Sekunden. */
+    /**
+     * Letztes Lebenszeichen der aufliegenden Karte: aus dem Arbeitsspeicher, $stand ist der Wert der Datenbank. Fehlt es (Neustart des Servers), gilt
+     * der ältere Stand der Datenbank – im Zweifel also „liegt nicht auf“, bis sich der Agent wenige Sekunden später meldet.
+     */
+    public static function liegtSeit(Database $db, string $platz, int $stand): int { return $db->fluechtig->gesehen('karte-' . $platz, $stand); }
+
+    /** Nur für den Ablauf oben: Lebenszeichen merken, in der Datenbank höchstens stündlich. */
+    private function liegtMerken(string $platz, int $stand): void {
+        $jetzt = self::jetzt();
+        if ($jetzt - self::liegtSeit($this->db, $platz, $stand) < 15 && $jetzt >= $stand) return;
+        if ($jetzt - $stand < Arbeitsplaetze::MERKEN && $jetzt >= $stand && $this->db->fluechtig->sehen('karte-' . $platz, $stand, $jetzt)) return;
+        $this->db->query('UPDATE karten_lage SET gesehen=? WHERE platz=?', [$jetzt, $platz]);
+    }
+
+    /** Lebenszeichen des Agents (bei jeder Abfrage): liegt die geprüfte Karte noch? Merkt es höchstens alle 15 Sekunden. */
     public function gesehen(string $platz, bool $liegt): ?string {
         $l = $this->db->one('SELECT gesehen FROM karten_lage WHERE platz=?', [$platz]);
         if (!$l) return null;
         if (!$liegt) return $this->entfernt($platz);
-        if (self::jetzt() - (int)$l['gesehen'] >= 15) $this->db->query('UPDATE karten_lage SET gesehen=? WHERE platz=?', [self::jetzt(), $platz]);
+        $this->liegtMerken($platz, (int)$l['gesehen']);
         return null;
     }
 

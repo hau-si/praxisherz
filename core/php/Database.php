@@ -11,6 +11,8 @@ final class Database {
 
     /** Offene Verbindung (Fehler als Ausnahme, Zeilen als assoziative Arrays). */
     public readonly \PDO $pdo;
+    /** Kurzlebige Stände im Arbeitsspeicher statt in der Datenbank. */
+    public readonly Fluechtig $fluechtig;
     /** Tiefe laufender transaction()-Aufrufe; nur die äußerste beginnt und beendet die SQLite-Transaktion. */
     private int $ebene = 0;
 
@@ -30,6 +32,7 @@ final class Database {
         if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
             throw new \RuntimeException('Datenverzeichnis nicht verfügbar.');
         }
+        $this->fluechtig = new Fluechtig($directory);
         $pfad = $directory . '/' . self::DATEI;
         foreach (['', '-wal', '-shm'] as $endung) {
             $datei = $pfad . $endung;

@@ -1958,11 +1958,8 @@ final class Web {
      */
     private function modulePersons(string $module): string {
         $key = 'personen.' . $module;
-        try {
-            $c = json_decode((string)$this->db->setting($key), true);
-            if (is_array($c) && is_int($c['t'] ?? null) && time() - $c['t'] < 30 && is_string($c['v'] ?? null)) return $c['v'];
-        } catch (\Throwable) {
-        }
+        $c = json_decode((string)$this->db->fluechtig->lesen($key), true);
+        if (is_array($c) && is_int($c['t'] ?? null) && abs(time() - $c['t']) < 30 && is_string($c['v'] ?? null)) return $c['v'];
         $out = [];
         $alle = $this->modules->wantsAllPersons($module);
         $fehlt = StartSeite::ganztagsWeg();   // nur, dass jemand heute fehlt – nie warum
@@ -1982,10 +1979,7 @@ final class Web {
             if (count($out) >= 200) break;
         }
         $v = rawurlencode(json_encode($out, JSON_UNESCAPED_UNICODE));
-        try {
-            $this->db->store($key, json_encode(['t' => time(), 'v' => $v]));
-        } catch (\Throwable) {
-        }
+        $this->db->fluechtig->schreiben($key, (string)json_encode(['t' => time(), 'v' => $v]));
         return $v;
     }
 
@@ -2076,18 +2070,12 @@ final class Web {
 
     /** Zähler und offene Einstellungen für die Seitenleiste der Module (kurz zwischengespeichert). */
     private function menuHints(): array {
-        try {
-            $c = json_decode((string)$this->db->setting('menue.hinweise'), true);
-            if (is_array($c) && is_int($c['t'] ?? null) && time() - $c['t'] < 30 && is_array($c['zaehler'] ?? null) && is_array($c['offen'] ?? null)) return $c;
-        } catch (\Throwable) {
-        }
+        $c = json_decode((string)$this->db->fluechtig->lesen('menue.hinweise'), true);
+        if (is_array($c) && is_int($c['t'] ?? null) && abs(time() - $c['t']) < 30 && is_array($c['zaehler'] ?? null) && is_array($c['offen'] ?? null)) return $c;
         $c = ['t' => time(), 'zaehler' => [
             'updates' => $this->updates ? $this->updates->count() : 0, 'module' => $this->store ? $this->store->count() : 0,
             'sicherung' => $this->backup ? $this->backup->count() : 0, 'einrichtung' => $this->openSteps()], 'offen' => $this->openPaths()];
-        try {
-            $this->db->store('menue.hinweise', json_encode($c));
-        } catch (\Throwable) {
-        }
+        $this->db->fluechtig->schreiben('menue.hinweise', (string)json_encode($c));
         return $c;
     }
 
@@ -3032,7 +3020,8 @@ final class Web {
 
     /** Zwischengespeicherte Personenlisten der Module verwerfen (nach einer Änderung an E-Mail-Adresse oder Handynummer). */
     private function personenNeu(): void {
-        $this->db->query("DELETE FROM settings WHERE key LIKE 'personen.%' AND key != 'personen.key'");
+        $this->db->fluechtig->verwerfen('personen.');
+        $this->db->query("DELETE FROM settings WHERE key LIKE 'personen.%' AND key != 'personen.key'");   // bis Update 493 standen sie dort
     }
 
     private function confirmEmail(Request $r): Response {

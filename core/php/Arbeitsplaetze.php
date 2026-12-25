@@ -16,11 +16,19 @@ final class Arbeitsplaetze {
     public const COOKIE = 'ph_platz';
     public const ONLINE = 120;          // Sekunden: so lange gilt ein Agent nach der letzten Abfrage als verbunden
     public const GDT_FRIST = 60;        // ein Aufruf „Akte öffnen“ verfällt, wenn der Agent ihn nicht in dieser Zeit abholt
+    /** Lebenszeichen stehen im Arbeitsspeicher (frisch()); in die Datenbank kommen sie nur noch so oft (Sekunden) – für „zuletzt gesehen“ nach einem Neustart. */
+    public const MERKEN = 3600;
     private const NAME = '/^[\p{L}\p{N} ._()-]{1,40}$/u';
 
     public function __construct(private Database $db) {}
 
     private static function hash(string $token): string { return hash('sha256', $token); }
+
+    /** Zeile mit „zuletzt“ auf das letzte Lebenszeichen bringen. Jeder, der „zuletzt“ liest, geht hierüber. */
+    public static function frisch(Database $db, ?array $p): ?array {
+        if ($p !== null) $p['zuletzt'] = $db->fluechtig->gesehen('platz-' . $p['id'], (int)$p['zuletzt']);
+        return $p;
+    }
 
     /** Gewählter Arbeitsplatz aus dem Cookie des Browsers (auch unter dem früheren Namen). */
     public static function cookieWert(?Request $r): string { return (string)($r?->cookie(self::COOKIE) ?? ''); }
@@ -31,7 +39,7 @@ final class Arbeitsplaetze {
         $system = in_array($system, ['windows', 'macos', 'linux'], true) ? $system : 'windows';
         $token = bin2hex(random_bytes(32));
         return $this->db->transaction(function () use ($rechner, $system, $ip, $token): array {
-            $alt = $this->db->one('SELECT id, name, zuletzt FROM arbeitsplaetze WHERE rechner=? AND ip=?', [$rechner, $ip]);
+            $alt = self::frisch($this->db, $this->db->one('SELECT id, name, zuletzt FROM arbeitsplaetze WHERE rechner=? AND ip=?', [$rechner, $ip]));
             if ($alt) {
                 // Ein Rechner mit eigenem Zertifikat, dessen Agent gerade arbeitet, lässt sich nicht übernehmen (sonst bekäme ein anderer z. B. seine Anrufe).
                 // Neu einrichten: Das Paket hält den Agent vorher an und versucht es eine Minute lang weiter.
@@ -52,7 +60,7 @@ final class Arbeitsplaetze {
     /** Agent zu „Authorization: Bearer <Zugang>“; null, wenn unbekannt. */
     public function pruefen(string $header): ?array {
         if (!preg_match('/^Bearer ([0-9a-f]{64})$/D', $header, $m)) return null;
-        return $this->db->one('SELECT * FROM arbeitsplaetze WHERE token_hash=?', [self::hash($m[1])]);
+        return self::frisch($this->db, $this->db->one('SELECT * FROM arbeitsplaetze WHERE token_hash=?', [self::hash($m[1])]));
     }
 
     /**
@@ -81,17 +89,22 @@ final class Arbeitsplaetze {
     }
 
     /**
-     * Abfrage eines Agents: Lebenszeichen merken (höchstens alle 20 Sekunden schreiben, sofort bei neuer Adresse, Version oder
-     * Rückmeldung), offene Aufträge liefern und als abgeholt markieren. Verfallene Aufrufe werden verworfen.
+     * Abfrage eines Agents: Lebenszeichen merken (alle 20 Sekunden im Arbeitsspeicher; in der Datenbank sofort bei neuer Adresse, Version
+     * oder Rückmeldung, sonst höchstens stündlich), offene Aufträge liefern und als abgeholt markieren. Verfallene Aufrufe werden verworfen.
      */
     public function abholen(array $platz, string $ip, string $version, string $zustand): array {
         $version = mb_substr((string)preg_replace('/[^0-9A-Za-z.+-]/', '', $version), 0, 30);
         $zustand = mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]/u', ' ', $zustand)), 0, 300);
         $jetzt = time();
-        if ($jetzt - (int)$platz['zuletzt'] >= 20 || $platz['ip'] !== $ip || $platz['version'] !== $version || ($zustand !== '' && $platz['zustand'] !== $zustand)) {
+        $stand = (int)($this->db->one('SELECT zuletzt FROM arbeitsplaetze WHERE id=?', [$platz['id']])['zuletzt'] ?? 0);
+        $neu = $platz['ip'] !== $ip || $platz['version'] !== $version || ($zustand !== '' && $platz['zustand'] !== $zustand) || $jetzt - $stand >= self::MERKEN || $jetzt < $stand;
+        if (!$neu && $jetzt - (int)$platz['zuletzt'] >= 20) $neu = !$this->db->fluechtig->sehen('platz-' . $platz['id'], $stand, $jetzt);
+        if ($neu) {
             $this->db->query('UPDATE arbeitsplaetze SET zuletzt=?, ip=?, version=?, zustand=CASE WHEN ?=\'\' THEN zustand ELSE ? END WHERE id=?',
                 [$jetzt, $ip, $version, $zustand, $zustand, $platz['id']]);
         }
+        // Fast immer liegt nichts an: Dann keine Schreibsperre (alle zwei Sekunden je PC).
+        if (!$this->db->one('SELECT 1 AS da FROM arbeitsplatz_auftraege WHERE (platz=? AND abgeholt=0) OR erstellt<?', [$platz['id'], $jetzt - 86400])) return [];
         return $this->db->transaction(function () use ($platz, $jetzt): array {
             $this->db->query("UPDATE arbeitsplatz_auftraege SET abgeholt=?, erledigt=?, ergebnis='verfallen' WHERE platz=? AND abgeholt=0 AND typ='gdt' AND erstellt<?",
                 [$jetzt, $jetzt, $platz['id'], $jetzt - self::GDT_FRIST]);
@@ -147,6 +160,7 @@ final class Arbeitsplaetze {
         $out = $this->db->query('SELECT a.id, a.name, a.rechner, a.system, a.version, a.ip, a.zuletzt, a.zustand, a.erstellt, z.seit AS zert_seit FROM arbeitsplaetze a '
             . 'LEFT JOIN arbeitsplatz_zertifikate z ON z.platz=a.id ORDER BY a.name COLLATE NOCASE')->fetchAll();
         foreach ($out as &$p) {
+            $p = self::frisch($this->db, $p);
             $p['online'] = time() - (int)$p['zuletzt'] <= self::ONLINE;
             $p['zertifikat'] = $p['zert_seit'] !== null;
             unset($p['zert_seit']);
@@ -156,7 +170,7 @@ final class Arbeitsplaetze {
 
     public function holen(string $id): ?array {
         if (!preg_match('/^[0-9a-f]{16}$/D', $id)) return null;
-        return $this->db->one('SELECT id, name, rechner, system, version, ip, zuletzt, zustand FROM arbeitsplaetze WHERE id=?', [$id]);
+        return self::frisch($this->db, $this->db->one('SELECT id, name, rechner, system, version, ip, zuletzt, zustand FROM arbeitsplaetze WHERE id=?', [$id]));
     }
 
     // ---- Arbeitsplatz des Browsers vom Agent (Starterprogramm) -----------------------------------------------------------
@@ -240,7 +254,8 @@ final class Arbeitsplaetze {
     public function fuerBrowser(string $ip, string $cookie): ?array {
         if ($cookie !== '' && ($p = $this->holen($cookie))) return $p;
         if ($ip === '') return null;
-        $treffer = $this->db->query('SELECT id FROM arbeitsplaetze WHERE ip=? AND zuletzt>=?', [$ip, time() - self::ONLINE])->fetchAll();
+        $treffer = array_values(array_filter($this->db->query('SELECT id, zuletzt FROM arbeitsplaetze WHERE ip=?', [$ip])->fetchAll(),
+            fn(array $p): bool => self::frisch($this->db, $p)['zuletzt'] >= time() - self::ONLINE));
         return count($treffer) === 1 ? $this->holen($treffer[0]['id']) : null;
     }
 
