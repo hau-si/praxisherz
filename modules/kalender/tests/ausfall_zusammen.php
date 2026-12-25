@@ -22,12 +22,12 @@ for ($i = 0; $i < 230; $i++) {
 $v = new PDO("sqlite:$pat/patienten/patienten.sqlite"); $v->beginTransaction(); foreach ($sql as $s) $v->exec($s); $v->commit(); $v = null; Verzeichnis::zuruecksetzen();
 
 /** Frische Praxis am 05.01.2027: Dr. Beispiel (1) und Dr. Muster ($m), Akuttermin und Besprechung am Telefon für alle, Blutabnahme nur mit Terminlink */
-$praxis = static function (): PraxisherzModul {
+$praxis = static function (array $ereignisse = []): PraxisherzModul {
     global $wp, $dir, $m, $blut, $ruf, $versand, $basisStunde;
     $dir = einrichten();
     foreach (['homepage', 'meldungen', 'austausch', 'personal'] as $o) mkdir("$dir/$o", 0770);
     PraxisherzPatienten::$meldungen = "$dir/meldungen"; Anliegen::$austausch = "$dir/austausch"; Besetzung::$ordner = "$dir/personal";
-    verbinden($dir, [], [], ['texte' => ['rueck' => 10, 'praxis' => ['name' => 'Praxis Dr. Beispiel', 'telefon' => '030 23125100']], 'nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => true, 'mail' => true]]);
+    verbinden($dir, $ereignisse, [], ['texte' => ['rueck' => 10, 'praxis' => ['name' => 'Praxis Dr. Beispiel', 'telefon' => '030 23125100']], 'nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => true, 'mail' => true]]);
     Zeit::$jetzt = uhr('2027-01-05', '09:00'); Speicher::zuruecksetzen(); Speicher::$data = "$dir/daten"; Online::$austausch = "$dir/homepage";
     $wp = ['folge' => 0, 'angebot' => [], 'buchungen' => [], 'plugin' => '0.19.0']; $versand = $basisStunde = [];
     $GLOBALS['kal_test_modul'] = $k = modul($dir);
@@ -240,6 +240,34 @@ $tun(['aktion' => 'absagen', 'id' => (string)$t, 'von' => 'praxis']); $weiter(20
 $z = array_values(array_filter($wp['angebot'], static fn(array $a): bool => (Speicher::zeile('SELECT terminart FROM online WHERE platz = ?', [$a['platz']])['terminart'] ?? '') === $blut))[0];
 $b = bin2hex(random_bytes(16)); unset($wp['angebot'][$z['platz']]); $wp['buchungen'][$b] = $z['platz']; eingang($b, $z['platz'], ['art' => 'verschieben', 'buchung' => $b, 'platz' => $z['platz'], 'code' => $c[1], 'von' => 0]); melden(); for ($i = 0; $i < 12; $i++) $weiter(30);
 check($links() === ['gebucht', 'erledigt'] && count($sms()) === 3 && str_contains($sms()[2], 'Ihr Termin ist am'), json_encode([$links(), $sms()], JSON_UNESCAPED_UNICODE)); $niemandVergessen('schneller als die SMS');
+
+// ==== Alles zusammen an: Telefontermin „für alle“ mit Höchstzahl, Luft, Unterbesetzung, Zeiten nach dem Urlaub, Erinnerung, Verschieben – und dann fällt der Arzt aus ================
+$k = $praxis([['id' => 'u1', 'art' => 'urlaub', 'von' => '2027-01-18', 'bis' => '2027-01-22', 'titel' => 'Praxisurlaub']]); $paket = Oeffnung::paket($k); $nr = (int)Terminarten::eine($ruf)['nr'];
+Terminarten::zeitenSpeichern($k, $ruf, array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], '10-12')); Speicher::tun('UPDATE terminarten SET luft = 4, max_tag = 6 WHERE kennung = ?', [$ruf]); Besetzung::speichern($ruf, '50');
+PraxisherzKalender\Zeitplaene::speichern($k, $ruf, 'nach_urlaub', ['wochen' => 1, 'zeit' => array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], '9-12')], 'Carla');
+$o = PraxisherzKalender\T2medSperre::offen($paket); PraxisherzKalender\T2medSperre::bestaetigenPosten(array_map(static fn(array $p): string => $p['kennung'] . ':' . $p['pruef'], $o), 'Dr. Beispiel', $paket);
+Verschieben::regeln($ruf, ['wahl' => '1', 'verschieben' => '1', 'aendern_bis' => '60', 'warn' => '0', 'warn_text' => '']); Besetzung::setzen('2027-01-15', 'knapp', 'Carla');
+Zeit::$jetzt = uhr('2027-01-11', '07:30'); $runden = static function (int $n) use (&$k, $basis): void { for ($i = 0; $i < $n; $i++) { Zeit::$jetzt += 601; bote(); Online::schritt($k); Absage::lauf($k); Erinnerung::lauf($k); $basis(); } bote(); }; $runden(4);
+$regeln = static function (string $wann) use (&$k, $nr, $paket): array {
+    global $ruf; $o = [];
+    foreach (zeitenVon($nr) as $x) $o[substr($x, 0, 10)][] = substr($x, 11);
+    foreach ($o as $tag => $uhren) {
+        $frei = array_column(Frei::tag($ruf, $tag, $paket)['plaetze'], null, 'uhr'); $vergeben = Speicher::zahl("SELECT COUNT(*) FROM termine WHERE terminart = ? AND tag = ? AND stand = 'gebucht'", [$ruf, $tag]);
+        check(count($uhren) + $vergeben <= 6, "$wann, $tag: mehr als sechs"); check($tag < '2027-01-18' || $tag > '2027-01-22', "$wann, $tag: im Urlaub"); check(count($uhren) === count(array_unique($uhren)), "$wann, $tag: zweimal dieselbe Zeit");
+        foreach ($uhren as $u) check(isset($frei[$u]) && !$frei[$u]['luft'] && !$frei[$u]['knapp'] && !$frei[$u]['sperre'], "$wann, $tag $u: " . json_encode($frei[$u] ?? null));
+    }
+    return $o;
+};
+$o = $regeln('am Anfang'); check(count($o['2027-01-14'] ?? []) > 0 && count($o['2027-01-15'] ?? []) > 0 && min($o['2027-01-25'] ?? ['99']) < '10:00', 'auch der knappe Tag und die Woche nach dem Urlaub mit ihren Zeiten: ' . json_encode($o));
+$b = bucht($o['2027-01-14'][0], ['vorname' => 'Patient', 'nachname' => 'MusterAb', 'geburtsdatum' => '1931-03-02', 'handy' => '+491715000001', 'anlaesse' => [], 'au' => null, 'beratung' => false, 'text' => ''], '2027-01-14'); $runden(2);
+$t = (int)Speicher::zeile('SELECT termin FROM online_eingang WHERE buchung = ?', [$b])['termin']; check(Termine::eins($k, $t)['anruf'] && count($sms()) === 1 && str_contains($sms()[0], ' ab ') && str_contains($sms()[0], 'Ändern oder absagen: '), 'Bestätigung: ' . json_encode($sms(), JSON_UNESCAPED_UNICODE));
+$regeln('nach der Buchung'); preg_match('/\?pt#([A-Za-z0-9_-]{22})/', $sms()[0], $c);
+$z = array_values(array_filter(array_column(soll()['arten'], 'angebot', 'nr')[$nr], static fn(array $a): bool => $a['beginn'] === uhr('2027-01-15', $o['2027-01-15'][0])))[0]; $b = bin2hex(random_bytes(16)); unset($wp['angebot'][$z['platz']]); $wp['buchungen'][$b] = $z['platz'];
+eingang($b, $z['platz'], ['art' => 'verschieben', 'buchung' => $b, 'platz' => $z['platz'], 'code' => $c[1], 'von' => uhr('2027-01-14', $o['2027-01-14'][0])]); melden(); $runden(4);
+$t = (int)Speicher::zeile('SELECT termin FROM online_eingang WHERE buchung = ?', [$b])['termin']; check(Termine::eins($k, $t)['tag'] === '2027-01-15' && Termine::eins($k, $t)['stand'] === 'gebucht' && count($sms()) === 2, 'selbst verschoben auf den knappen Tag'); $regeln('nach dem Verschieben');
+Zeit::$jetzt = uhr('2027-01-14', '08:00'); $runden(2); check(count($sms()) === 3 && str_starts_with($sms()[2], 'Wir rufen Sie am Freitag, 15. Januar ab '), 'Erinnerung: ' . json_encode($sms(), JSON_UNESCAPED_UNICODE));
+$aus(['wann' => 'tag', 'von' => '2027-01-15', 'wer' => '1']); $runden(2); $o = $regeln('nach dem Ausfall');
+check(!isset($o['2027-01-15']) && count($sms()) === 4 && preg_match('~nser Anruf am 15\. Januar ab .* entfällt leider\. Neue Zeit wählen: https://www\.example\.org/\?pt#[A-Za-z0-9_-]{22,26}n ~u', $sms()[3]) === 1, json_encode([$o, $sms()], JSON_UNESCAPED_UNICODE)); $niemandVergessen('alles zusammen');
 
 // ==== Rückgängig an jeder Stelle: danach steht alles wie vorher ======================================================================================
 $bild = static fn(): array => ['termine' => Speicher::zeilen('SELECT id, stand, beginn, verbund, verbund_nr FROM termine ORDER BY id'), 'zellen' => Speicher::zeilen("SELECT ressource, spur, zelle, termin FROM zellen WHERE termin IS NOT NULL ORDER BY ressource, spur, zelle"),
