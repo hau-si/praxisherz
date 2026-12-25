@@ -291,6 +291,7 @@ if ($rahmen) { ?>
 echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
     ['storno-pdf', 'secondary wide', 'Stornorechnung als PDF'],
     ['storno-druck', 'secondary wide', 'Stornorechnung drucken'],
+    ['document-steht', 'secondary wide', 'Ja'],
     ['document', 'primary wide', 'Dokumentation in der Akte'],
     ['naechste', 'primary wide', 'Nächste offene Rechnung →'],
     ['confirm-transfer', 'primary wide', 'Zahlungseingang bestätigt'],

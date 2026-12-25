@@ -368,7 +368,13 @@ try {
                 Ablage::vonHand((int)($_POST['id'] ?? 0));
                 $meldung = 'Als von Hand in T2med abgelegt vermerkt.';
             } elseif ($aktion === 'kontakt-uebernehmen' && $darfVorgang) {
-                $meldung = Seite::kontaktUebernehmen((int)($_POST['id'] ?? 0), sg_fhir());
+                $wahl = (string)($_POST['wahl'] ?? '');
+                if ($wahl !== '' && !hash_equals(substr(hash('sha256', (string)(Seite::vorgang((int)($_POST['id'] ?? 0))['kontakt_frage'] ?? '')), 0, 16), (string)($_POST['stand'] ?? ''))) throw new InvalidArgumentException(PraxisherzKontaktFrage::GEAENDERT);
+                $meldung = Seite::kontaktUebernehmen((int)($_POST['id'] ?? 0), sg_fhir(), wahl: $wahl);
+            } elseif ($aktion === 'ablage-nachgesehen' && $darfVorgang) {
+                $ja = match ($_POST['wahl'] ?? '') { 'ja' => true, 'nein' => false, default => throw new InvalidArgumentException('Bitte „Ja“ oder „Nein“ wählen.') };
+                Ablage::nachgesehen((int)($_POST['id'] ?? 0), $ja, (string)($_POST['stand'] ?? ''), (string)($k->arbeitsplatz()['id'] ?? ''));
+                $meldung = $ja ? 'Vermerkt. Fehlt noch etwas, folgt es in wenigen Sekunden.' : 'Es wird in wenigen Sekunden noch einmal in T2med abgelegt.';
             } elseif ($aktion === 'abbrechen' && $darfVorgang) {
                 Seite::abbrechen((int)($_POST['id'] ?? 0));
                 $meldung = 'Vorgang abgebrochen.';

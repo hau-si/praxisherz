@@ -180,7 +180,7 @@ ks_json_antworten(static function (): array {
             $recht('storno', 'Zum Vermerk „nicht bezahlt“ fehlt das Recht „Rechnungen stornieren“. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).');
             return $app->nichtBezahlt($besuch, $text('payment_id'), Suite::modul()->benutzer());
         })(),
-        'document' => $app->document($besuch, $text('payment_id'), ($eingabe['bestaetigt'] ?? false) === true),
+        'document' => $app->document($besuch, $text('payment_id'), ($eingabe['bestaetigt'] ?? false) === true, steht: ($eingabe['steht'] ?? false) === true),
         default => throw new Problem('Unbekannte Aktion.', 404),   // auch Tippfehler im Skript
     };
 }, JSON_UNESCAPED_UNICODE, 'praxisherz-kasse',

@@ -95,6 +95,13 @@ final class Ansicht {
             . '<p class="muted"><strong>' . $h($v['patient']) . '</strong> · ' . $h($hinweis) . '</p><div class="card us-dokument">' . $h($v['text']) . '</div></div>';
     }
 
+    /** Knöpfe zu einer Rückfrage an diesem Vorgang (Wert → Text); $stand = Kennung dessen, was die Person gerade sieht. */
+    private static function antworten(string $csrfFeld, string $aktion, array $v, array $wahl, string $stand): string {
+        $o = '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . (int)$v['id'] . '"><input type="hidden" name="stand" value="' . sg_h($stand) . '">';
+        foreach ($wahl as $w => $text) $o .= '<button class="secondary small" type="submit" name="wahl" value="' . sg_h($w) . '">' . sg_h($text) . '</button> ';
+        return $o . '</form>';
+    }
+
     /** Knöpfe zu einem Vorgang je nach Status. */
     private static function aktionen(array $v, string $csrfFeld, bool $darfVorgang): string {
         if (!$darfVorgang) return '';
@@ -106,6 +113,12 @@ final class Ansicht {
         if (in_array($v['status'], ['wartet', 'fehler'], true)) $o .= self::padKnopf($v, $csrfFeld);
         if ($v['status'] === 'am_pad' && $v['art'] !== Daten::ART) $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::sym('rueckgaengig'), 'Vom Pad nehmen (bleibt offen)', '');
         if (in_array($v['kontakt_status'] ?? '', ['offen', 'fehler'], true) && in_array($v['status'], ['unterschrieben', 'uebertragen'], true)) $o .= self::knopf($csrfFeld, 'kontakt-uebernehmen', (int)$v['id'], 'Kontaktdaten in T2med übernehmen', 'secondary small', 'Telefon und E-Mail dieses Patienten in T2med ändern? Alle anderen Angaben bleiben unverändert.');
+        if (($v['kontakt_status'] ?? '') === 'frage' && in_array($v['status'], ['unterschrieben', 'uebertragen'], true))
+            $o .= '<span class="us-frage" role="group" aria-label="Kontaktdaten in T2med">' . '<small>' . sg_h((string)$v['kontakt_meldung']) . '</small>'
+                . self::antworten($csrfFeld, 'kontakt-uebernehmen', $v, \PraxisherzKontaktFrage::ANTWORTEN, substr(hash('sha256', (string)$v['kontakt_frage']), 0, 16)) . '</span>';
+        if (($v['ablage'] ?? '') === 'unklar' && $v['status'] === 'unterschrieben')
+            $o .= '<span class="us-frage" role="group" aria-label="' . \PraxisherzMarke::FRAGE . '"><small><strong>' . \PraxisherzMarke::FRAGE . '</strong></small>'
+                . self::antworten($csrfFeld, 'ablage-nachgesehen', $v, ['ja' => \PraxisherzMarke::JA, 'nein' => \PraxisherzMarke::NEIN], Ablage::marke($v)->kennung()) . '</span>';
         if ($v['status'] === 'unterschrieben' && (Ablage::haengt($v) || ($v['ablage'] ?? '') === 'fehler' || (($v['ablage'] ?? '') === 'manuell' && ($v['quelle'] === 'kasse' || $v['kontext'] !== '' || (string)($v['nummer'] ?? '') !== ''))))
             $o .= self::knopf($csrfFeld, 'ablage-erneut', (int)$v['id'], $v['quelle'] === 'personal' ? 'Erneut an Personal geben' : ($v['ablage'] === 'manuell' ? 'In T2med ablegen' : 'Erneut ablegen'), 'secondary small');
         if ($v['status'] === 'unterschrieben' && $v['quelle'] !== 'personal' && (Ablage::haengt($v) || in_array($v['ablage'] ?? '', ['fehler', 'manuell'], true)))
@@ -187,7 +200,7 @@ final class Ansicht {
                 // Marke nur, wo etwas zu tun oder im Gang ist; „wartet“ sagt schon der Reiter „Offen“.
                 . (in_array($v['status'], ['am_pad', 'fehler'], true) ? '<span class="' . self::statusKlasse($v['status']) . '">' . $h(self::STATUS_KURZ[$v['status']]) . '</span>' : '') . '</div>'
                 . ($v['meldung'] !== '' ? '<small>' . $h($v['meldung']) . '</small>' : '')
-                . ($v['status'] === 'unterschrieben' && ((($v['ablage'] ?? '') === 'manuell' && $v['quelle'] !== 'kasse') || in_array($v['ablage'] ?? '', ['fehler', 'hand'], true) || Ablage::haengt($v)) ? '<small>' . self::ablageText($v) . '</small>' : '')
+                . ($v['status'] === 'unterschrieben' && ((($v['ablage'] ?? '') === 'manuell' && $v['quelle'] !== 'kasse') || in_array($v['ablage'] ?? '', ['fehler', 'hand', 'unklar'], true) || Ablage::haengt($v)) ? '<small>' . self::ablageText($v) . '</small>' : '')
                 . (($grund = self::ohnePad($v, $darfVorgang)) !== '' ? '<small>' . $grund . '</small>' : '')
                 // Live-Vorschau des Pads (Vorschlag A): app.js lädt Bild und Stand alle 2 s.
                 . ($v['status'] === 'am_pad' ? '<div class="us-padvorschau" data-vorschau="' . $h(sg_basis() . '/pad-vorschau/' . (int)$v['id']) . '"><img alt="Was der Patient gerade am Pad sieht" hidden><div class="us-pv-stand muted klein-text"><span class="us-pv-punkt"></span><span class="us-pv-text">Pad wird verbunden …</span></div>'

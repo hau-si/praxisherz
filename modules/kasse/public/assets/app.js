@@ -1178,7 +1178,7 @@
 
   // ---- Zahlungskarte -----------------------------------------------------------------------------------------------------------
 
-  const KARTEN_KNOEPFE = ['document', 'receipt', 'receipt-mail', 'receipt-print', 'receipt-share', 'retry', 'discard', 'cancel', 'nicht-bezahlt', 'mock-controls',
+  const KARTEN_KNOEPFE = ['document', 'document-steht', 'receipt', 'receipt-mail', 'receipt-print', 'receipt-share', 'retry', 'discard', 'cancel', 'nicht-bezahlt', 'mock-controls',
     'mock-fhir-label', 'transfer-box', 'confirm-transfer', 'switch-card', 'switch-cash', 'switch-transfer', 'switch-later', 'naechste', 'stornieren', 'storno-pdf', 'storno-druck'];
 
   /** Überschrift nach der Zahlung (Entwurf A): „Bezahlt · 75,88 € mit Karte“. */
@@ -1296,9 +1296,11 @@
     if (z.payment_status === 'successful') {
       const unklar = z.doc_status === 'unknown' || z.doc_status === 'writing';
       zeigen('document');
-      feld('document').textContent = unklar ? 'Akte geprüft – erneut schreiben' : st.akte_ohne_aufruf ? 'Abschließen und in T2med eintragen' : st.manual || st.ohne_akte ? 'Vorgang abschließen' : 'Dokumentation in der Akte';
+      if (unklar) zeigen('document-steht');
+      feld('document').textContent = unklar ? 'Nein, erneut schreiben' : st.akte_ohne_aufruf ? 'Abschließen und in T2med eintragen' : st.manual || st.ohne_akte ? 'Vorgang abschließen' : 'Dokumentation in der Akte';
       feld('mock-fhir-label').hidden = !st.mock;
       feld('mock-fhir-fail').checked = st.mock_document_fail;
+      if (unklar) return ['Steht der Eintrag in T2med?', bezahltTitel(z) + '. Es ist nicht sicher, ob die Zahlung in der Akte angekommen ist. Bitte dort nachsehen.', '?'];
       return [bezahltTitel(z), st.manual ? 'Mit „Vorgang abschließen“ ist die manuelle Zahlung erledigt. In T2med wird nichts dokumentiert.'
         : st.akte_ohne_aufruf ? 'Mit „Abschließen und in T2med eintragen“ kommt die Zahlung ohne Aufruf aus der Akte in T2med (nur wenn Name und Geburtsdatum – bei Patienten aus dem Verzeichnis auch die Patientennummer – dort eindeutig passen).'
         : st.ohne_akte ? 'Mit „Vorgang abschließen“ ist die Zahlung erledigt. In T2med wird nichts dokumentiert.'
@@ -1873,22 +1875,19 @@
 
   // ---- Akte, Testmodus, manuelle Zahlung -----------------------------------------------------------------------------------------
 
-  beiKlick('document', async () => {
+  // Ungeklärter Versuch („Steht der Eintrag in T2med?“): „Ja“ schließt nur ab, „Nein, erneut schreiben“ schreibt noch einmal
+  const inDieAkte = async steht => {
     const z = Z.stand.payment, unklar = z.doc_status === 'unknown' || z.doc_status === 'writing';
-    if (unklar) {
-      const ja = await rueckfrage(feld('document'), {titel: 'Erneut in die T2med-Akte schreiben?', ja: 'Ja, erneut schreiben', zeilen: [
-        ['Achtung', 'Der letzte Schreibversuch ist ungeklärt. Bitte zuerst in der T2med-Akte nachsehen.'],
-        ['Folge', 'Nur bestätigen, wenn der Zahlungseintrag dort fehlt – sonst steht er doppelt in der Akte.']]});
-      if (!ja) return;
-    }
-    Z.stand.payment = await api('document', {payment_id: z.id, bestaetigt: unklar});
+    Z.stand.payment = await api('document', {payment_id: z.id, bestaetigt: unklar && !steht, steht});
     zahlungZeigen();
     if (Z.stand.payment.doc_status === 'written') {
       Z.stand.completed = true;
       if (EINGEBETTET) parent.postMessage({typ: 'ks-fertig'}, location.origin);   // Startseite: neue Rechnungen öffnen sich wieder von selbst
       else if (!Z.stand.payment.error_message) setTimeout(() => window.close(), 900);
     }
-  });
+  };
+  beiKlick('document', () => inDieAkte(false));
+  beiKlick('document-steht', () => inDieAkte(true));
   const testAktion = daten => async () => { await api('mock', daten()); await laden(); };
   beiKlick('mock-success', testAktion(() => ({payment_id: Z.stand.payment.id, status: 'successful'})));
   beiKlick('mock-fail', testAktion(() => ({payment_id: Z.stand.payment.id, status: 'failed'})));

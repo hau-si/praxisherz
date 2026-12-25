@@ -8,9 +8,14 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 
 final class AblageHttp extends HttpClient {
     public array $posts = []; public array $eintraege = []; public string $eintragStatus = '201 Created';
-    public int $status = 201;
+    public int $status = 201; public ?array $abbruch = null;     // [vor|nach, Ende der Adresse]: Dienst bricht vor bzw. nach dem Schreiben ab
     public ?array $antwort = ['resourceType' => 'OperationOutcome', 'issue' => [['severity' => 'information']]];
     public function request(string $method, string $url, array $headers, ?array $body = null, string $caFile = '', bool $pinCertificate = false): array {
+        if ($this->abbruch !== null && $method === 'POST' && str_ends_with($url, $this->abbruch[1])) {
+            $a = $this->abbruch; $this->abbruch = null;
+            if ($a[0] === 'nach') $this->request($method, $url, $headers, $body, $caFile, $pinCertificate);
+            throw new \Error('Abbruch');
+        }
         if (str_contains($url, '/Patient?')) return ['status' => 200, 'body' => ['resourceType' => 'Patient', 'id' => 'patient-1', 'name' => [['given' => ['Max'], 'family' => 'Mustermann']]]];
         if ($method === 'POST' && str_ends_with($url, '/DocumentReference')) { $this->posts[] = [$headers, $body]; return ['status' => $this->status, 'body' => $this->antwort]; }
         if ($method === 'POST' && str_ends_with($url, '/r4')) { $this->eintraege[] = $body; return ['status' => 200, 'body' => ['resourceType' => 'Bundle', 'type' => 'transaction-response', 'entry' => [['response' => ['status' => $this->eintragStatus]]]]]; }
@@ -94,7 +99,33 @@ check($antwort(14) === ['vorgang' => 14, 'ok' => true, 'meldung' => ''] && $obs[
 $http->eintragStatus = '422';
 $auftrag(15, $b2['id'], "%PDF-1.4 erfunden", ['kuerzel' => 'mit Leer', 'akte' => 'x']);
 $app->signaturAblage($aus);
-check($antwort(15)['ok'] === true && str_contains($antwort(15)['meldung'], 'Akteneintrag nicht') && end($http->eintraege)['entry'][0]['resource']['extension'][0]['valueString'] === 'SIGN', 'Ablehnung des Eintrags als Hinweis, ungültiges Kürzel → SIGN');
+$m15 = new PraxisherzMarke($antwort(15)['marke'] ?? '');
+check($antwort(15)['ok'] === false && str_contains($antwort(15)['meldung'], 'HTTP 422') && $m15->steht('Dokument') && $m15->fehlt() === ['Akteneintrag'] && $m15->unklar() === [] && end($http->eintraege)['entry'][0]['resource']['extension'][0]['valueString'] === 'SIGN', 'Ablehnung des Eintrags als Hinweis, ungültiges Kürzel → SIGN');
+
+// „Erneut ablegen“ nach der Ablehnung: Der neue Auftrag nennt, was schon steht – nur der Eintrag geht hinaus
+$http->eintragStatus = '201 Created'; $http->posts = $http->eintraege = [];
+$auftrag(15, $b2['id'], "%PDF-1.4 erfunden", ['akte' => 'x', 'marke' => $antwort(15)['marke']]);
+$app->signaturAblage($aus);
+check($antwort(15) === ['vorgang' => 15, 'ok' => true, 'meldung' => ''] && $http->posts === [] && count($http->eintraege) === 1, 'nur der fehlende Eintrag');
+// Abbruch an jeder Stelle: Der Auftrag bleibt liegen; der nächste Lauf schreibt nie blind noch einmal, sondern meldet „offen“
+foreach (['vor dem PDF' => ['vor', 'DocumentReference', 'Dokument', 0], 'nach dem PDF' => ['nach', 'DocumentReference', 'Dokument', 1], 'vor dem Eintrag' => ['vor', '/r4', 'Akteneintrag', 1], 'nach dem Eintrag' => ['nach', '/r4', 'Akteneintrag', 2]] as $wo => [$wann, $ziel, $teil, $da]) {
+    $http->posts = $http->eintraege = []; $http->abbruch = [$wann, $ziel];
+    $auftrag(16, $b2['id'], "%PDF-1.4 erfunden", ['akte' => 'x']);
+    $kopie = [file_get_contents("$aus/an-kasse/16.json"), file_get_contents("$aus/an-kasse/16.pdf")];
+    $app->signaturAblage($aus);
+    $marke = $antwort(16)['marke'];
+    check(!is_file("$aus/an-kasse/16.marke") && (new PraxisherzMarke($marke))->unklar() === [$teil], "$wo: offen ist $teil: $marke");
+    // Dienst beendet, bevor er antworten konnte: Auftrag und Marke liegen noch da
+    unlink("$aus/von-kasse/16.json"); $http->abbruch = null;
+    file_put_contents("$aus/an-kasse/16.json", $kopie[0]); file_put_contents("$aus/an-kasse/16.pdf", $kopie[1]); file_put_contents("$aus/an-kasse/16.marke", $marke);
+    $app->signaturAblage($aus);
+    check(count($http->posts) + count($http->eintraege) === $da && $antwort(16)['ok'] === false && str_contains($antwort(16)['meldung'], 'nachsehen') && (new PraxisherzMarke($antwort(16)['marke']))->unklar() === [$teil], "$wo: nichts wiederholt");
+    // Jemand sieht nach und antwortet richtig: danach steht alles genau einmal da
+    $m = new PraxisherzMarke($antwort(16)['marke']); $m->beantworten($wann === 'nach', $m->kennung(), time() + 400);
+    $auftrag(16, $b2['id'], "%PDF-1.4 erfunden", ['akte' => 'x', 'marke' => $m->text()]);
+    $app->signaturAblage($aus);
+    check(count($http->posts) === 1 && count($http->eintraege) === 1 && $antwort(16) === ['vorgang' => 16, 'ok' => true, 'meldung' => ''], "$wo: am Ende genau einmal");
+}
 
 // Patientenübergabe aus Signatur: einmalig, höchstens 2 Minuten alt, Zugang endet mit dem ursprünglichen Aufruf
 mkdir("$aus/uebergabe-kasse", 0770);

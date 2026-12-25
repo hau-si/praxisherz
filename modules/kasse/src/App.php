@@ -2071,6 +2071,9 @@ final class App {
             @mkdir($rueck, 0770);
             @chmod($rueck, 0770);
         }
+        // Immer nur ein Lauf: Steht in der Marke eines Auftrags noch „wird geschrieben“, stammt das damit sicher von einem abgebrochenen.
+        $sperre = @fopen($this->config->get('app', 'state_dir') . '/signatur-ablage.lock', 'c');
+        if ($sperre === false || !flock($sperre, LOCK_EX | LOCK_NB)) return [];
         $auftraege = glob($ordner . '/an-kasse/*.json') ?: [];
         foreach (array_slice($auftraege, 0, 20) as $json) {
             if (preg_match('#/([1-9][0-9]{0,9})\.json$#D', $json, $treffer) !== 1) {
@@ -2079,23 +2082,31 @@ final class App {
             }
             $nr = (int)$treffer[1];
             $pdfPfad = $ordner . '/an-kasse/' . $nr . '.pdf';
+            $markePfad = $ordner . '/an-kasse/' . $nr . '.marke';
+            $weg = [$json, $pdfPfad, $markePfad];
             try {
-                $hinweis = $this->signaturEinzeln($json, $pdfPfad, $nr, $jetzt);
-                $this->signaturMelden($rueck, $nr, true, $hinweis, [$json, $pdfPfad]);
+                $hinweis = $this->signaturEinzeln($json, $pdfPfad, $markePfad, $nr, $jetzt);
+                $this->signaturMelden($rueck, $nr, true, $hinweis, $weg);
                 $protokoll[] = 'Vorgang ' . $nr . ': in T2med abgelegt';
             } catch (Problem | TransportError $fehler) {
-                $this->signaturMelden($rueck, $nr, false, $fehler->getMessage(), [$json, $pdfPfad]);
+                $this->signaturMelden($rueck, $nr, false, $fehler->getMessage(), $weg, self::markeLesen($markePfad));
                 $protokoll[] = 'Vorgang ' . $nr . ': nicht abgelegt';
             } catch (\Throwable $fehler) {
-                $this->signaturMelden($rueck, $nr, false, 'Interner Fehler der Kasse (' . get_class($fehler) . ').', [$json, $pdfPfad]);
+                $this->signaturMelden($rueck, $nr, false, 'Interner Fehler der Kasse (' . get_class($fehler) . ').', $weg, self::markeLesen($markePfad));
                 $protokoll[] = 'Vorgang ' . $nr . ': interner Fehler';
             }
         }
+        flock($sperre, LOCK_UN); fclose($sperre);
         return $protokoll;
     }
 
+    /** Was von diesem Auftrag schon in der Akte steht oder offen ist (\PraxisherzMarke); '' = noch nichts versucht. */
+    private static function markeLesen(string $pfad): string {
+        return !is_link($pfad) && is_file($pfad) && filesize($pfad) <= 4096 ? (string)file_get_contents($pfad) : '';
+    }
+
     /** Ein Auftrag der Signatur; gibt einen Hinweis zurück (leer = alles abgelegt). */
-    private function signaturEinzeln(string $json, string $pdfPfad, int $nr, int $jetzt): string {
+    private function signaturEinzeln(string $json, string $pdfPfad, string $markePfad, int $nr, int $jetzt): string {
         $auftrag = null;
         if (!is_link($json) && filesize($json) <= 65536) $auftrag = json_decode((string)file_get_contents($json), true);
         $gueltig = is_array($auftrag) && (int)($auftrag['vorgang'] ?? 0) === $nr && is_string($auftrag['ref'] ?? null)
@@ -2126,8 +2137,16 @@ final class App {
         if (is_string($auftrag['kuerzel'] ?? null) && preg_match('/^[A-Za-z0-9ÄÖÜäöüß_-]{1,12}$/uD', $auftrag['kuerzel']) === 1) $kuerzel = $auftrag['kuerzel'];
         $hinweis = '';
         if ($this->config->get('fhir', 'mode') !== 'mock' || self::istGdt($zugang)) {
-            $steht = false;
-            $teile = [['name' => 'PDF', 'haupt' => true, 'gdt' => ['pdf' => $pdf], 'gesichert' => static function () use (&$steht): void { $steht = true; },
+            // Vor jedem Schreiben vermerkt: Bricht der Dienst ab, bleibt der Auftrag liegen – der nächste Lauf fragt dann in Signatur nach, statt noch einmal zu schreiben.
+            $roh = self::markeLesen($markePfad) ?: (is_string($auftrag['marke'] ?? null) && strlen($auftrag['marke']) <= 4096 ? $auftrag['marke'] : '');
+            $marke = new \PraxisherzMarke($roh, static function (string $neu) use ($markePfad): bool {
+                $zwischen = dirname($markePfad) . '/.' . basename($markePfad) . '.' . bin2hex(random_bytes(4));
+                if (@file_put_contents($zwischen, $neu) !== strlen($neu)) return false;
+                @chmod($zwischen, 0660);
+                return rename($zwischen, $markePfad);
+            });
+            if ($marke->unklar()) throw new Problem('Das Ablegen wurde unterbrochen. ' . \PraxisherzMarke::HINWEIS);
+            $teile = [['name' => 'PDF', 'key' => 'Dokument', 'haupt' => true, 'gdt' => ['pdf' => $pdf],
                 'fhir' => self::teil(fn($f, string $kontext, string $token) => $this->fhir->dokument($kontext, $token, $pdf, $titel, $zeit))]];
             if ($text !== '') $teile[] = ['name' => 'Akteneintrag', 'gdt' => ['text' => $text],
                 'fhir' => self::teil(fn($f, string $kontext, string $token) => $this->fhir->eintrag($kontext, $token, $kuerzel, $text, $zeit))];
@@ -2135,11 +2154,10 @@ final class App {
             $pc = (string)($besuch['platz'] ?? '');
             $platz = static fn(): string => $pc !== '' ? $pc : throw new \RuntimeException('Per GDT geht es nicht: Der PC dieses Vorgangs ist nicht bekannt.');
             try {
-                $hinweis = $this->inDieAkte($zugang, $teile, $titel, $platz)['text'];
+                $hinweis = $this->inDieAkte($zugang, $teile, $titel, $platz, $marke)['text'];
             } catch (\RuntimeException | \InvalidArgumentException $fehler) {
-                // Der Akteneintrag (Texte der Bausteine) folgt nach dem PDF; scheitert er, bleibt das PDF abgelegt und geht nicht noch einmal hinaus.
-                if (!$steht) throw new Problem($fehler->getMessage() . ($fehler instanceof \PraxisherzUnklar ? '' : ' Bitte den Patienten frisch aus T2med in der Kasse öffnen und in Signatur „Erneut ablegen“ wählen.'));
-                $hinweis = 'PDF abgelegt, Akteneintrag nicht: ' . $fehler->getMessage();
+                // Was schon steht, nennt die Marke in der Antwort: „Erneut ablegen“ schreibt nur, was fehlt.
+                throw new Problem($fehler->getMessage() . ($fehler instanceof \PraxisherzUnklar ? '' : ' Bitte den Patienten frisch aus T2med in der Kasse öffnen und in Signatur „Erneut ablegen“ wählen.'));
             }
         }
         $this->db->query("UPDATE visits SET signatur_offen = 0, oauth_cipher = CASE WHEN completed_at IS NULL THEN oauth_cipher ELSE '' END WHERE id = ?", [$besuch['id']]);
@@ -2147,9 +2165,9 @@ final class App {
     }
 
     /** Antwort für Signatur schreiben (erst unter Hilfsnamen, dann umbenennen) und den Auftrag entfernen. */
-    private function signaturMelden(string $rueck, int $nr, bool $ok, string $meldung, array $wegraeumen): void {
+    private function signaturMelden(string $rueck, int $nr, bool $ok, string $meldung, array $wegraeumen, string $marke = ''): void {
         $zwischen = $rueck . '/.' . $nr . '.' . bin2hex(random_bytes(4));
-        $inhalt = ['vorgang' => $nr, 'ok' => $ok, 'meldung' => mb_substr($meldung, 0, 250)];
+        $inhalt = ['vorgang' => $nr, 'ok' => $ok, 'meldung' => mb_substr($meldung, 0, 250)] + ($marke !== '' ? ['marke' => $marke] : []);
         file_put_contents($zwischen, json_encode($inhalt, JSON_UNESCAPED_UNICODE));
         @chmod($zwischen, 0660);
         rename($zwischen, $rueck . '/' . $nr . '.json');
@@ -2587,11 +2605,11 @@ final class App {
     }
     /**
      * Schreibt die Zahlung in die Akte. War ein früherer Versuch ungeklärt (writing/unknown), wird erst nach Bestätigung
-     * ($bestaetigt) erneut geschrieben: T2med lässt keine Suche nach vorhandenen Einträgen zu, die Mitarbeiterin sieht selbst nach.
+     * ($bestaetigt, „Nein, erneut schreiben“) erneut geschrieben, mit $steht („Ja“) nur abgeschlossen: T2med lässt keine Suche nach vorhandenen Einträgen zu, die Mitarbeiterin sieht selbst nach.
      * $ohneFenster (geldeingang): Der Besuch ist meist längst abgelaufen, niemand könnte den Eintrag wiederholen – scheitert er, gleich mit Hinweis abschließen. Die Sperre der Zahlung hält dann schon der Aufrufer.
      */
-    public function document(array $visit, string $id, bool $bestaetigt = false, bool $ohneFenster = false): array {
-        $schreiben = function () use ($visit, $id, $bestaetigt, $ohneFenster): array {
+    public function document(array $visit, string $id, bool $bestaetigt = false, bool $ohneFenster = false, bool $steht = false): array {
+        $schreiben = function () use ($visit, $id, $bestaetigt, $ohneFenster, $steht): array {
             $zeile = $this->payment($visit, $id);
             if ($zeile['doc_status'] === 'written') return $this->publicPayment($zeile);
             if ($zeile['storno_at'] !== null) throw new Problem('Diese Rechnung ist storniert; die Zahlung wird nicht mehr in die Akte geschrieben.', 409);
@@ -2609,8 +2627,13 @@ final class App {
                 if ($rechnung['mock']) throw new Problem('Ein Testbeleg darf nicht in eine echte Patientenakte geschrieben werden.', 409);
             }
             $ungeklaert = $zeile['doc_status'] === 'writing' || $zeile['doc_status'] === 'unknown';
+            if ($steht) {
+                if (!$ungeklaert) throw new Problem('Hier ist nichts mehr zu entscheiden.', 409);
+                $this->db->query('UPDATE payments SET akte_weg = ? WHERE id = ?', ['In T2med nachgesehen.', $id]);
+                return $this->finish($zeile, 'nachgesehen');
+            }
             if ($echt && $ungeklaert && !$bestaetigt) {
-                $bitte = 'Der letzte Schreibversuch ist ungeklärt. Bitte in der T2med-Akte nachsehen, ob der Eintrag schon da ist. Nur wenn nicht: erneut schreiben.';
+                $bitte = \PraxisherzMarke::HINWEIS;
                 $this->db->query("UPDATE payments SET doc_status = 'unknown', error_message = ? WHERE id = ?", [$bitte, $id]);
                 return $this->publicPayment($this->payment($visit, $id));
             }
@@ -2648,8 +2671,9 @@ final class App {
     /**
      * In die Akte dieses Besuchs über die Kette der Basis (\PraxisherzRueckweg): Aufruf aus T2med, sonst Device Flow, sonst GDT. $visit darf
      * abgelaufen sein. $platz liefert den PC für die GDT-Datei oder wirft (nie an einen beliebigen Agent, Wunsch des Nutzers 16.12.2026).
+     * $marke hält fest, was schon steht (Dokumente aus Signatur; die Zahlung selbst merkt es in doc_status).
      */
-    private function inDieAkte(array $visit, array $teile, string $titel, \Closure $platz): array {
+    private function inDieAkte(array $visit, array $teile, string $titel, \Closure $platz, ?\PraxisherzMarke $marke = null): array {
         $ohne = self::ohneAkte($visit);
         $gdt = self::istGdt($visit);
         [$vor, $nach] = self::namensTeile((string)$visit['patient_name'])[0] ?? ['', (string)$visit['patient_name']];
@@ -2671,7 +2695,7 @@ final class App {
             },
             'teile' => $teile, 'daten' => $this->config->get('app', 'state_dir'), 'aktion' => 'kasse', 'titel' => $titel, 'platz' => $platz,
             'abgelaufen' => 'Der Zugang aus T2med ist abgelaufen (höchstens 4 Stunden).',
-        ] + ($this->zugangOhneAkte !== null ? ['zugang' => fn() => $this->ohneAkteZugang()] : []));
+        ] + ($marke !== null ? ['marke' => $marke] : []) + ($this->zugangOhneAkte !== null ? ['zugang' => fn() => $this->ohneAkteZugang()] : []));
     }
 
     /** Schreibvorgang des FHIR-Clients der Kasse für die Kette: „ungeklärt“ und „sicher nicht geschrieben“ in den Ausnahmen der Basis. */

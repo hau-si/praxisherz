@@ -678,12 +678,13 @@ wirft(fn() => $an(['geschlecht' => 'x']), 'ungültiges Geschlecht');
 
 // In T2med übernehmen (nur Telefon/E-Mail, nur auf Knopfdruck, nach der Unterschrift)
 $fake = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4']) extends Fhir {
-    public array $aufrufe = []; public int $putStatus = 200;
+    public array $aufrufe = []; public int $putStatus = 200; public ?array $patient = null;      // geschriebener Stand des Patienten
     public int $postStatus = 201; public ?array $postAntwort = null;
     protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $body = null, array $mehr = [], string $profil = 'https://fhir.t2med.de/StructureDefinition/FhirApiPatient|1.0.0'): array {
         $this->aufrufe[] = [$methode, $url, $token, $mehr, $body, $profil];
         if ($methode === 'POST') return ['status' => $this->postStatus, 'body' => $this->postAntwort];
-        if ($methode === 'GET') return ['status' => 200, 'body' => ['resourceType' => 'Patient', 'id' => 'p1', 'meta' => ['versionId' => 'abc/_history/4'], 'address' => [['city' => 'Stuttgart']],
+        if ($methode === 'PUT' && $this->putStatus === 200) $this->patient = $body;
+        if ($methode === 'GET') return ['status' => 200, 'body' => $this->patient ?? ['resourceType' => 'Patient', 'id' => 'p1', 'meta' => ['versionId' => 'abc/_history/4'], 'address' => [['city' => 'Stuttgart']],
             'telecom' => [['system' => 'phone', 'value' => '0711 1', 'use' => 'home'], ['system' => 'email', 'value' => 'alt@example.invalid', 'use' => 'work']]]];
         return ['status' => $this->putStatus, 'body' => null];
     }
@@ -703,9 +704,32 @@ $ohneHaken = Seite::vorgang(Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id'
 check($ohneHaken['kontakt_status'] === '', 'Ohne Häkchen nichts vorgemerkt');
 $kid3 = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann', 'patient_id' => 'p1', 'email' => 'neu@example.invalid', 'email_alt' => 'x@example.invalid', 'kontakt_uebernehmen' => '1'], 'x', $praxis, 'kontext-1');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben' WHERE id=?")->execute([$kid3]);
-$fake->putStatus = 409;
-wirft(fn() => Seite::kontaktUebernehmen($kid3, $fake), 'Versionskonflikt');
-check(Seite::vorgang($kid3)['kontakt_status'] === 'fehler' && str_contains(Seite::vorgang($kid3)['kontakt_meldung'], 'geändert'), 'Fehler gemerkt');
+$fake->putStatus = 409; $fake->patient = null; $fake->aufrufe = [];
+$t = Seite::kontaktUebernehmen($kid3, $fake);
+$v3 = Seite::vorgang($kid3);
+check($v3['kontakt_status'] === 'frage' && $t === 'In T2med hat sich die Angabe inzwischen geändert. In T2med steht: alt@example.invalid. Ersetzen durch neu@example.invalid?' && count($fake->aufrufe) === 3, "Versionskonflikt: Rückfrage mit frischem Stand: $t");
+$liste = Ansicht::seite('/vorgaenge', 'tok', [$v3], [], true, true, null, null);
+check(str_contains($liste, 'In T2med steht: alt@example.invalid') && preg_match_all('/name="wahl" value="(\w+)"[^>]*>([^<]+)</', $liste, $m) === 3 && array_combine($m[1], $m[2]) === \PraxisherzKontaktFrage::ANTWORTEN, 'Rückfrage mit drei Antworten in der Liste');
+wirft(fn() => Seite::kontaktUebernehmen($kid3, $fake, wahl: 'quatsch'), 'nur die drei Antworten');
+wirft(fn() => Seite::kontaktUebernehmen($kid2, $fake, wahl: 'ersetzen'), 'ohne offene Frage keine Antwort');
+// In T2med steht inzwischen wieder etwas anderes als angezeigt: noch einmal fragen, nichts schreiben
+$fake->putStatus = 200; $fake->aufrufe = [];
+$fake->patient = ['resourceType' => 'Patient', 'id' => 'p1', 'telecom' => [['system' => 'email', 'value' => 'anders@example.invalid']]];
+check(str_contains(Seite::kontaktUebernehmen($kid3, $fake, wahl: 'ersetzen'), 'steht: anders@example.invalid') && array_column($fake->aufrufe, 0) === ['GET'] && Seite::vorgang($kid3)['kontakt_status'] === 'frage', 'anderer Stand als angezeigt');
+check(Seite::kontaktUebernehmen($kid3, $fake, wahl: 'ersetzen') === 'E-Mail in T2med übernommen.' && $fake->patient['telecom'][0]['value'] === 'neu@example.invalid' && Seite::vorgang($kid3)['kontakt_status'] === 'geschrieben', '„Ersetzen“');
+// Ohne Versionsnummer fragt auch der erste Klick; „Zusätzlich eintragen“ und „Nicht ändern“
+$frage = static function () use ($at, $padT, $praxis, $fake): int {
+    $id = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann', 'patient_id' => 'p1', 'email' => 'zwei@example.invalid', 'email_alt' => 'x@example.invalid', 'kontakt_uebernehmen' => '1'], 'x', $praxis, 'kontext-1');
+    Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben' WHERE id=?")->execute([$id]);
+    $fake->patient = ['resourceType' => 'Patient', 'id' => 'p1', 'telecom' => [['system' => 'email', 'value' => 'eins@example.invalid']]]; $fake->aufrufe = [];
+    check(Seite::kontaktUebernehmen($id, $fake) === 'In T2med steht: eins@example.invalid. Ersetzen durch zwei@example.invalid?' && array_column($fake->aufrufe, 0) === ['GET'], 'ohne Versionsnummer: fragen, nichts schreiben');
+    return $id;
+};
+Seite::kontaktUebernehmen($frage(), $fake, wahl: 'zusatz');
+check(array_column($fake->patient['telecom'], 'value') === ['eins@example.invalid', 'zwei@example.invalid'], '„Zusätzlich eintragen“');
+$kn = $frage(); $fake->aufrufe = [];
+check(Seite::kontaktUebernehmen($kn, $fake, wahl: 'nicht') === 'In T2med bleibt es, wie es ist.' && $fake->aufrufe === [] && Seite::vorgang($kn)['kontakt_status'] === '', '„Nicht ändern“');
+$fake->patient = null;
 wirft(fn() => $fake->kontaktSchreiben('../x', 'tok', '0711 1', ''), 'ungültige Patienten-ID');
 $fake->aufrufe = [];
 check($fake->kontaktSchreiben('p1', 'tok', '0711 1', 'alt@example.invalid') === ['telefon' => false, 'email' => false] && count($fake->aufrufe) === 1, 'Unveränderte Werte: kein PUT');
@@ -815,7 +839,22 @@ $posts = array_values(array_filter($fake->aufrufe, fn($a) => $a[0] === 'POST'));
 $obs = $posts[1][4]['entry'][0]['resource'] ?? [];
 check(count($posts) === 2 && str_ends_with($posts[0][1], '/DocumentReference') && str_ends_with($posts[1][1], '/r4') && $posts[1][4]['type'] === 'transaction'
     && $obs['extension'][0]['valueString'] === 'EINW' && $obs['valueString'] === "Anrede-Test:\nEinwilligung: ja" && $obs['identifier'][0]['value'] === 'kontext-1', 'Akteneintrag nach dem PDF');
-check(Seite::vorgang($mitAkte)['ablage'] === 'erledigt' && str_contains(Seite::vorgang($mitAkte)['meldung'], 'Akteneintrag nicht'), 'Eintrag ohne Bestätigung: PDF bleibt abgelegt, Hinweis');
+// T2med bestätigt den Eintrag nicht: eine Person sieht nach, von selbst geht nichts mehr hinaus
+$vu = Seite::vorgang($mitAkte);
+check($vu['ablage'] === 'unklar' && str_contains($vu['meldung'], 'In T2med steht schon: Dokument.') && in_array($mitAkte, \PraxisherzSignatur\Ablage::fehlt(), true), 'Eintrag ohne Bestätigung: Frage: ' . $vu['meldung']);
+$liste = Ansicht::seite('/vorgaenge', 'tok', [$vu], [], true, true, null, null);
+check(str_contains($liste, 'Steht der Eintrag in T2med?') && str_contains($liste, 'value="ja">Ja<') && str_contains($liste, 'value="nein">Nein, erneut schreiben<') && !str_contains($liste, 'ablage-erneut'), 'Frage in der Liste, kein „Erneut ablegen“');
+$fake->aufrufe = [];
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
+wirft(fn() => \PraxisherzSignatur\Ablage::erneut($mitAkte), 'erst nachsehen');
+wirft(fn() => \PraxisherzSignatur\Ablage::nachgesehen($mitAkte, true, 'falsch'), 'Antwort nur zum gezeigten Stand');
+check($fake->aufrufe === [], 'nichts wiederholt');
+$fake->postAntwort = ['resourceType' => 'Bundle', 'entry' => [['response' => ['status' => '201 Created']]]];
+\PraxisherzSignatur\Ablage::nachgesehen($mitAkte, false, \PraxisherzSignatur\Ablage::marke($vu)->kennung());
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
+$posts = array_values(array_filter($fake->aufrufe, fn($a) => $a[0] === 'POST'));
+check(count($posts) === 1 && str_ends_with($posts[0][1], '/r4') && Seite::vorgang($mitAkte)['ablage'] === 'erledigt', '„Nein, erneut schreiben“: nur der Eintrag, nicht das PDF');
+$fake->postAntwort = null;
 $kasseAkte = $neuerSignierter('', 'kasse', 'visit_abc-2');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET akte='Befund per Post' WHERE id=?")->execute([$kasseAkte]);
 \PraxisherzSignatur\Ablage::lauf(fn() => $fake);
@@ -990,7 +1029,7 @@ $wf = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api
     public array $r = []; public ?\Throwable $f = null;
     public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { if ($this->f) throw $this->f; $this->r[] = 'pdf'; }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->r[] = 'eintrag'; }
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { $this->r[] = "kontakt $patientId"; return ['telefon' => true, 'email' => false]; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { $this->r[] = "kontakt $patientId"; return ['telefon' => true, 'email' => false]; }
 };
 $w1 = $wegVorgang('k-weg1');
 check(Seite::vorgang($w1)['nummer'] === '815', 'Patientennummer aus dem FHIR-Aufruf, nie aus dem Formular: ' . Seite::vorgang($w1)['nummer']);
@@ -1005,7 +1044,64 @@ check($wd['patient']['nummer'] === '815' && $wd['platz'] === str_repeat('ab', 8)
 // Ausgang ungeklärt: nicht von selbst per GDT, bleibt als Fehler zum Klären stehen
 $w3 = $wegVorgang('k-weg3'); $wf->f = new \PraxisherzUnklar(\PraxisherzUnklar::MELDUNG);
 \PraxisherzSignatur\Ablage::lauf(fn() => $wf, null, null, $wegModul([]));
-check(Seite::vorgang($w3)['ablage'] === 'fehler' && str_contains(Seite::vorgang($w3)['meldung'], 'in der Akte nachsehen') && !glob("$dir/weg_erg/gdt-*.json"), 'ungeklärt: kein zweiter Weg');
+check(Seite::vorgang($w3)['ablage'] === 'unklar' && str_contains(Seite::vorgang($w3)['meldung'], 'in der Akte nachsehen') && !glob("$dir/weg_erg/gdt-*.json"), 'ungeklärt: kein zweiter Weg');
+// Abbruch an jeder Stelle: Danach steht jeder Teil genau einmal in T2med, gefragt wird nur, wenn der Ausgang wirklich offen ist
+$akteT2 = [];
+$ab = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api_key' => 'beispiel']) extends Fhir {
+    public array $akte = []; public int $n = 0; public int $bei = 0;
+    private function tun(string $was): void { if (++$this->n === $this->bei) throw new Error('Abbruch'); $this->akte[] = $was; if (++$this->n === $this->bei) throw new Error('Abbruch'); }
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->tun('pdf'); }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->tun('eintrag'); }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { if (in_array('kontakt', $this->akte, true)) return ['telefon' => false, 'email' => false]; $this->tun('kontakt'); return ['telefon' => true, 'email' => false]; }
+};
+foreach (range(1, 6) as $bei) foreach ([false, true] as $hart) {
+    $x = $wegVorgang("k-ab$bei" . ($hart ? 'h' : 'w')); $ab->akte = []; $ab->n = 0; $ab->bei = $bei;
+    \PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([]));
+    // hart = Dienst weg: Niemand konnte den Stand mehr vermerken, nur die Marke ist da
+    if ($hart) Speicher::pdo()->prepare("UPDATE vorgaenge SET status = 'unterschrieben', ablage = '', meldung = '' WHERE id = ?")->execute([$x]);
+    for ($i = 0; $i < 4; $i++) {
+        \PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([]));
+        $v = Seite::vorgang($x);
+        if ($v['ablage'] === 'fehler') { \PraxisherzSignatur\Ablage::erneut($x); continue; }        // beim Kontakt abgebrochen: PDF und Eintrag stehen sicher
+        if ($v['ablage'] !== 'unklar') break;
+        $m = \PraxisherzSignatur\Ablage::marke($v);
+        check(count($m->unklar()) === 1, "Abbruch $bei: eine Frage");
+        \PraxisherzSignatur\Ablage::nachgesehen($x, in_array(['Dokument' => 'pdf', 'Akteneintrag' => 'eintrag'][$m->unklar()[0]], $ab->akte, true), $m->kennung());
+    }
+    $zahl = array_count_values($ab->akte);
+    check(($zahl['pdf'] ?? 0) === 1 && ($zahl['eintrag'] ?? 0) === 1 && ($zahl['kontakt'] ?? 0) <= 1 && $v['ablage'] === 'erledigt', "Abbruch $bei" . ($hart ? ' (hart)' : '') . ': ' . json_encode($ab->akte) . ' ' . $v['ablage'] . ' ' . $v['meldung']);
+}
+// Wirklich beendeter Dienst (SIGKILL zwischen PDF und Eintrag und mitten im PDF) in einem eigenen Prozess
+foreach (['pdf' => ['Dokument', 'eintrag'], 'eintrag' => ['Akteneintrag', '']] as $wo => [$offenTeil, $rest]) {
+    $x = $wegVorgang("k-kill-$wo"); $wegModul([]);
+    $skript = 'require $argv[1]; PraxisherzSignatur\\Speicher::$data = $argv[2]; PraxisherzSignatur\\Ablage::$austausch = "/nicht-da"; sg_modul();
+        final class Weg extends PraxisherzSignatur\\Fhir { private function tun(string $was): void { file_put_contents($GLOBALS["argv"][2] . "/kill.txt", $was . "\n", FILE_APPEND); if ($was === $GLOBALS["argv"][3]) { exec("kill -9 " . getmypid()); sleep(5); } }
+        public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->tun("pdf"); } public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->tun("eintrag"); } }
+        PraxisherzSignatur\\Ablage::lauf(static fn() => new Weg(["base_url" => "https://t2med.example.org/fhir", "api_key" => "x"]), null, null, new PraxisherzModul("signatur", [], $argv[4])); echo "durchgelaufen";';
+    @unlink("$dir/kill.txt");
+    $aus = shell_exec('PRAXISHERZ_SUITE_HILFE=' . escapeshellarg((string)getenv('PRAXISHERZ_SUITE_HILFE')) . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($skript) . ' -- ' . escapeshellarg(dirname(__DIR__) . '/src/bootstrap.php') . ' ' . escapeshellarg(Speicher::$data) . " $wo " . escapeshellarg($wv) . ' 2>&1');
+    $v = Seite::vorgang($x);
+    check($v['ablage'] === '' && \PraxisherzSignatur\Ablage::marke($v)->unklar() === [$offenTeil], "Dienst beendet in $wo: " . $v['marke'] . ' ' . $aus);
+    $ab->akte = []; $ab->n = $ab->bei = 0; $ab->bei = -1;
+    \PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([]));
+    check($ab->akte === [] && Seite::vorgang($x)['ablage'] === 'unklar', 'nächster Lauf wiederholt nichts');
+    \PraxisherzSignatur\Ablage::nachgesehen($x, true, \PraxisherzSignatur\Ablage::marke(Seite::vorgang($x))->kennung());
+    \PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([]));
+    check(array_diff($ab->akte, ['kontakt']) === array_filter([$rest]) && Seite::vorgang($x)['ablage'] === 'erledigt', '„Ja“: nur, was noch fehlt: ' . json_encode($ab->akte));
+}
+// Antwort der Kasse mit offenem Ausgang: dieselbe Frage; der neue Auftrag nennt, was schon steht
+$xk = $neuerSignierter('', 'kasse', 'visit_abc-9');
+\PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([]));
+$mk = new \PraxisherzMarke(); $mk->setzen(['Dokument'], 'ok', 1); $mk->setzen(['Akteneintrag'], 'unklar', 1);
+@mkdir("$dir/austausch/von-kasse", 0770);
+file_put_contents("$dir/austausch/von-kasse/$xk.json", json_encode(['vorgang' => $xk, 'ok' => false, 'meldung' => 'Zeitablauf', 'marke' => $mk->text()]));
+\PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([]));
+check(Seite::vorgang($xk)['ablage'] === 'unklar', 'Kasse: ungeklärt');
+\PraxisherzSignatur\Ablage::nachgesehen($xk, false, \PraxisherzSignatur\Ablage::marke(Seite::vorgang($xk))->kennung());
+\PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([]));
+$ma = new \PraxisherzMarke((string)(json_decode((string)file_get_contents("$dir/austausch/an-kasse/$xk.json"), true)['marke'] ?? ''));
+check($ma->steht('Dokument') && $ma->fehlt() === ['Akteneintrag'], 'neuer Auftrag an die Kasse mit Marke');
+@unlink("$dir/austausch/an-kasse/$xk.json"); @unlink("$dir/austausch/an-kasse/$xk.pdf"); Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage='hand' WHERE id=?")->execute([$xk]);
 // PC des Vorgangs unbekannt: nie an irgendeinen Agent; „Erneut ablegen“ merkt den PC dieses Browsers
 $wf->f = null; $wf->r = [];
 $w4 = $wegVorgang('k-weg4');
@@ -1022,7 +1118,7 @@ $w5 = $wegVorgang('k-weg5');
 $wn = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api_key' => 'beispiel']) extends Fhir {
     public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {}
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { throw new \RuntimeException('Kürzel unbekannt', 422); }
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { return ['telefon' => true, 'email' => false]; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { return ['telefon' => true, 'email' => false]; }
 };
 \PraxisherzSignatur\Ablage::lauf(fn() => $wn, null, null, $wegModul([]));
 $wd = json_decode((string)file_get_contents(glob("$dir/weg_erg/gdt-*.json")[0] ?? '/dev/null'), true);

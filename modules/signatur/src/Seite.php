@@ -582,13 +582,22 @@ final class Seite {
      * Geänderte Kontaktdaten eines unterschriebenen Vorgangs in T2med übernehmen (nur Telefon und E-Mail): von selbst nach der Ablage (Ablage::lauf),
      * sonst bzw. nach einem Fehler über den Knopf in der Vorgangsliste.
      * $token = Zugang der laufenden Ablage (Aufruf aus T2med oder Device Flow); ohne Angabe der des Aufrufs.
+     * Steht in T2med etwas anderes und muss erst jemand entscheiden (PraxisherzKontaktFrage), bekommt der Vorgang den Stand „frage“; $wahl = Antwort (ersetzen | zusatz | nicht)
+     * zu genau den Werten, die dort als bisherige angezeigt sind.
      * @return string Meldung für die Anzeige
      */
-    public static function kontaktUebernehmen(int $id, Fhir $fhir, ?int $jetzt = null, ?string $token = null, bool $vonSelbst = false): string {
+    public static function kontaktUebernehmen(int $id, Fhir $fhir, ?int $jetzt = null, ?string $token = null, bool $vonSelbst = false, string $wahl = ''): string {
         $jetzt ??= time();
         $v = self::vorgang($id);
-        if (!$v || !in_array($v['kontakt_status'], ['offen', 'fehler'], true)) throw new \InvalidArgumentException('Zu diesem Vorgang ist keine Übernahme in T2med vorgesehen.');
+        if (!$v || !in_array($v['kontakt_status'], ['offen', 'fehler', 'frage'], true)) throw new \InvalidArgumentException('Zu diesem Vorgang ist keine Übernahme in T2med vorgesehen.');
         if (!in_array($v['status'], ['unterschrieben', 'uebertragen'], true)) throw new \InvalidArgumentException('Die Übernahme ist erst nach der Unterschrift möglich.');
+        if ($wahl !== '' && ($v['kontakt_status'] !== 'frage' || !isset(\PraxisherzKontaktFrage::ANTWORTEN[$wahl]))) throw new \InvalidArgumentException('Hier ist nichts mehr zu entscheiden.');
+        if ($wahl === 'nicht') {
+            $werte = json_decode((string)$v['kontakt_neu'], true) ?: [];
+            \PraxisherzT2medKontakt::melden(Ablage::patientFuerT2med($v), ['nein' => ['handy' => (string)($werte['telefon'] ?? ''), 'email' => (string)($werte['email'] ?? '')]], 'Modul Signatur');
+            self::pdo()->prepare("UPDATE vorgaenge SET kontakt_status='', kontakt_meldung='', kontakt_frage='' WHERE id=?")->execute([$id]);
+            return 'In T2med bleibt es, wie es ist.';
+        }
         if ($token === null && self::kontextGueltig($v, $jetzt)) $token = Speicher::tokenHolen((string)$v['kontext'], $jetzt);
         if ($token === null) throw new \InvalidArgumentException('Die T2med-Verbindung ist abgelaufen. Bitte den Patienten neu aus T2med aufrufen und einen neuen Vorgang anlegen.');
         $neu = json_decode((string)$v['kontakt_neu'], true) ?: [];
@@ -602,13 +611,20 @@ final class Seite {
             return $nicht;
         }
         try {
-            $r = $fhir->kontaktSchreiben((string)$v['patient_id'], $token, (string)($neu['telefon'] ?? ''), (string)($neu['email'] ?? ''));
+            $r = $fhir->kontaktSchreiben((string)$v['patient_id'], $token, (string)($neu['telefon'] ?? ''), (string)($neu['email'] ?? ''), $wahl === 'zusatz' ? ['telefon', 'email'] : [],
+                $wahl !== '' ? json_decode((string)$v['kontakt_frage'], true) ?: [] : []);
             $teile = array_filter([$r['telefon'] ? 'Telefon' : '', $r['email'] ? 'E-Mail' : '']);
             $meldung = $teile ? implode(' und ', $teile) . ' in T2med übernommen.' : 'T2med hatte die Angaben schon.';
             if ($nicht !== '') $meldung .= ' ' . $nicht;
-            self::pdo()->prepare("UPDATE vorgaenge SET kontakt_status='geschrieben', kontakt_meldung=? WHERE id=?")->execute([$meldung, $id]);
+            self::pdo()->prepare("UPDATE vorgaenge SET kontakt_status='geschrieben', kontakt_frage='', kontakt_meldung=? WHERE id=?")->execute([$meldung, $id]);
             if (class_exists('PraxisherzT2medKontakt')) \PraxisherzT2medKontakt::melden(Ablage::patientFuerT2med($v), ['steht' => ['handy' => array_filter([(string)($neu['telefon'] ?? '')]), 'email' => array_filter([(string)($neu['email'] ?? '')])]], 'Modul Signatur');
             return $meldung;
+        } catch (\PraxisherzKontaktFrage $e) {
+            // Nach der Ablage fragt die Patientenkarte, was sie fragen kann; sonst und nach einem Klick hier am Vorgang
+            if ($vonSelbst) self::kontaktOffen($id, $e->getMessage());
+            if (self::vorgang($id)['kontakt_status'] !== 'karte') self::pdo()->prepare("UPDATE vorgaenge SET kontakt_status='frage', kontakt_frage=?, kontakt_meldung=? WHERE id=?")
+                ->execute([json_encode($e->alt(), JSON_UNESCAPED_UNICODE), mb_substr($e->getMessage(), 0, 600), $id]);
+            return $e->getMessage();
         } catch (\RuntimeException $e) {
             self::kontaktOffen($id, $e->getMessage());
             throw new \InvalidArgumentException($e->getMessage());
