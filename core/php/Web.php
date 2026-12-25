@@ -4637,6 +4637,9 @@ final class Web {
                     $c->saveT2medAkte(AkteLesen::ausFormular($r->post));
                     AkteLesen::vergessen();
                     $what = 't2med-akte'; break;
+                case 't2med-kontakt':
+                    $c->saveT2medKontakt($an = $f('rueckfrage') === '1', $admin);
+                    $what = 't2med-kontakt ' . ($an ? 'Rueckfrage an' : 'Rueckfrage aus'); break;
                 case 'mail-adresse':
                     $c->saveMailAdresse(['konto' => $f('konto', 8), 'fach' => $f('fach', 8), 'adresse' => $f('adresse'), 'benutzer' => $f('benutzer'), 'passwort' => $f('passwort'),
                         'senden' => $f('senden') === '1', 'host' => $f('host'), 'port' => $f('port', 10), 'sicherheit' => $f('sicherheit', 20), 'empfangen' => $f('empfangen') === '1',
@@ -4814,6 +4817,18 @@ final class Web {
         return $links;
     }
 
+    /** Neue Kontaktdaten in T2med: eine Einstellung für alle Module (PraxisherzFhir::kontaktSchreiben), Vorgabe Rückfrage an. */
+    private function t2medKontaktTeil(array $e, array $zurueck): string {
+        $an = ($e['rueckfrage'] ?? true) !== false;
+        V::$status['Neue Kontaktdaten in T2med'] = [$an, 'mit Rückfrage', 'ohne Rückfrage'];
+        return '<h2>Neue Kontaktdaten in T2med</h2><p class="muted">Gilt für alle Module, die Telefonnummer oder E-Mail-Adresse in T2med eintragen.</p>'
+            . '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-kontakt', $zurueck)
+            . V::checkbox('rueckfrage', '1', 'Vorher fragen, wenn T2med keine Versionsnummer nennt', $an)
+            . '<p class="muted small hilfe-zeile">Gefragt wird: „In T2med steht: …. Ersetzen durch …?“' . V::hilfe('Nennt T2med eine Versionsnummer, bemerkt es selbst, wenn dort inzwischen jemand etwas geändert hat; dann braucht es keine Rückfrage. Fehlt sie, fällt eine gleichzeitige Änderung nicht auf. Deshalb entscheidet vorher jemand aus der Praxis. Regeln, die ausdrücklich „Rückfrage“ oder „Nie“ sagen (Fragebogen → Neue Kontaktdaten), gelten unabhängig davon.') . '</p>'
+            . '<p class="' . ($an ? 'muted small' : 'error') . '">' . ($an ? 'Ohne Rückfrage: ' : 'Rückfrage ist aus: ') . 'Hat jemand die Patientendaten in T2med im selben Augenblick geändert, kann diese Änderung unbemerkt verloren gehen. Praxisherz liest unmittelbar vorher und prüft danach, bei einer Abweichung fragt es trotzdem.</p>'
+            . '<button>Speichern</button>' . ((int)($e['wann'] ?? 0) > 0 ? ' <span class="muted small">Zuletzt geändert am ' . V::h(View::date((int)$e['wann'])) . ' von ' . V::h((string)($e['wer'] ?? '')) . '</span>' : '') . '</form>';
+    }
+
     private function t2medPage(?string $error, string $reiter): Response {
         if (!isset(self::T2MED_REITER[$reiter])) $reiter = 'fhir';
         $st = $this->con()->status();
@@ -4846,7 +4861,7 @@ final class Web {
                     . $this->testLine($st['tests'], 't2med') . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 't2med'] + $zurueck) . '<button>Verbindung prüfen</button></form> '
                     . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 't2med'] + $zurueck) . '<button class="danger" data-loeschen="T2med-Verbindung entfernen?">Entfernen</button></form>';
             }
-            $body .= $this->t2medGeraetTeil($st, $zurueck)
+            $body .= $this->t2medKontaktTeil($st['t2med_kontakt'] ?? [], $zurueck) . $this->t2medGeraetTeil($st, $zurueck)
                 . AkteLesen::einstellung($st['t2med_akte'] ?? [], $this->hidden('t2med-akte', $zurueck), (bool)($st['t2med_geraet']['verbunden'] ?? false), static fn(string $n): string => ($e = Verzeichnis::nachPatientennummer($n)) ? Verzeichnis::name($e) : '')
                 . AkteProbe::karte($this->hidden('akte-probelesen'), (bool)($st['t2med_geraet']['verbunden'] ?? false));
             V::$status['Verbindung zu T2med (FHIR)'] = [trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false), 'eingerichtet', 'nicht eingerichtet'];

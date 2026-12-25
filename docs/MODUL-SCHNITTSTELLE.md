@@ -571,6 +571,16 @@ Patient und Feld der offene Wert und ob jemand „Nein“ oder „Erledigt“ ge
 - **Klasse `PraxisherzT2medKontakt`:** `bereit()`; `anKarte($patient, $werte, $wer)` → Felder, die die Karte fragt (den Rest behandelt das Modul wie bisher); `erledigt($patient, $feld, $wert)` = schon beantwortet
   (vor jedem automatischen Eintragen fragen); `nein($patient, $feld, $wert)` = nur ein ausdrückliches „Nein“ (Signatur: der Haken am Vorgang gilt sonst weiter); `melden($patient, ['steht' => ['handy' => […], 'email' => […]], 'offen' => […], 'nein' => […]], $wer)`. Nicht mit echtem T2med geprüft.
 
+**Rückfrage vor dem Ändern (core_api 20, Entscheidung des Nutzers 25.12.2026).** `PraxisherzFhir::kontaktSchreiben` ist die einzige Stelle, die Telefon oder E-Mail in T2med ändert:
+
+- Sie liest den Patienten unmittelbar vorher, schickt `PUT` mit `If-Match` und liest danach zur Kontrolle noch einmal.
+- Nennt T2med keine Versionsnummer, meldet es einen Versionskonflikt (409/412) oder steht nach dem Schreiben etwas anderes da, wirft sie `PraxisherzKontaktFrage` und hat nichts (weiter) geändert.
+  `$e->offen` = je Feld (`telefon`, `email`) {alt, neu}, `PraxisherzKontaktFrage::satz($alt, $neu)` = „In T2med steht: …. Ersetzen durch …?“, `PraxisherzKontaktFrage::ANTWORTEN` = Ersetzen | Zusätzlich eintragen | Nicht ändern.
+  **Diese Ausnahme vor `RuntimeException` abfangen** und die Frage am Vorgang zeigen.
+- Nach der Antwort ruft das Modul noch einmal mit `$bestaetigt` = je Feld der **angezeigte alte Wert** (bei „Zusätzlich eintragen“ dazu `$zusatz`). Steht in T2med inzwischen etwas anderes, kommt dieselbe Ausnahme mit dem neuen Stand.
+- Einrichtung → T2med → „Neue Kontaktdaten in T2med“ (nur Admin, Vorgabe Rückfrage an) gilt für alle Module: `t2med.kontakt_rueckfrage` in der Verbindung. Fehlt der Wert, wird gefragt. Ist die Rückfrage aus, schreibt
+  `kontaktSchreiben` auch ohne Versionsnummer; bei 409/412 oder abweichender Kontrolle fragt es trotzdem. Regeln eines Moduls wie „Rückfrage“ oder „Nie“ gehen vor.
+
 ### Übersicht des Patienten (Praxis → Verzeichnis)
 
 `/verwaltung/patienten?id=<Kennung>&ansicht=uebersicht` zeigt die Patientenkarte, „Noch offen“, „Zuletzt“ und „Notiz oder Aufgabe“. Sie fragt dieselbe Route wie die Karte, je Modul einmal, mit
@@ -1703,6 +1713,8 @@ weitergeben, damit dieses ebenfalls in die Akte schreiben kann (z. B. Signatur �
   `#uebergabe=<base64url-JSON>`). Positionen in `leistungen` tragen freiwillig `id` (32 Hex, nur bei Leistungen mit „Unterschrift erforderlich“) und
   `fertig: 1` (schon unterschrieben; zählt für die Wahl der Vorlage nicht mehr). Rückweg `kasse_signatur/an-kasse/<Vorgang>.json` mit freiwilligem
   `deckt` = Liste aus {`id`?, `code`, `label`}: für diese Leistungen gilt das Dokument. Fehlt `deckt`, gilt es für alle; eine leere Liste heißt für keine.
+  Zum Nachsehen nach einem Abbruch (Kasse und Signatur je ab core_api 20): Die Kasse hält „wird geschrieben“ in `an-kasse/<Vorgang>.marke` fest und antwortet in `von-kasse/<Vorgang>.json` mit `marke` (Text der
+  `PraxisherzMarke`); die Frage „Steht der Eintrag in T2med?“ stellt die Signatur und gibt die Antwort als `marke` im nächsten Auftrag mit. Ohne das Feld bleibt es beim bisherigen Ablauf.
 
 Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Signatur `src/Uebergabe.php`, Kasse `App::uebergabeEinloesen`).
 
@@ -1779,7 +1791,7 @@ dann an einer Stelle. Erzeugt wird sie mit der Verbindung „t2med“ der Basis 
 
 - `erlaubt($url)` – Adresse aus dem Aufruf von T2med nur, wenn sie in der Basis hinterlegt ist (nur https); `basisUrl()`, `ohneSchluessel()`, `kontextPruefen($kontext)`.
 - `patient($kontext, $token)` – Patient zum Kontext (id, nummer, name, vorname, nachname, geschlecht, geburtsdatum, telefon, email, adresse); `patientLesen($ressource)` für eine schon geladene Ressource.
-- `kontaktSchreiben($id, $token, $telefon, $email, $zusatz = [])` – nur Telefon/E-Mail ersetzen bzw. mit `$zusatz` ergänzen, PUT mit If-Match. Ersetzt wird nur Gleiches: eine Handynummer nie anstelle einer Festnetznummer
+- `kontaktSchreiben($id, $token, $telefon, $email, $zusatz = [], $bestaetigt = [])` – nur Telefon/E-Mail ersetzen bzw. mit `$zusatz` ergänzen, PUT mit If-Match; Rückfrage ohne Versionsnummer siehe „Kontaktdaten in T2med“. Ersetzt wird nur Gleiches: eine Handynummer nie anstelle einer Festnetznummer
   (dann kommt sie dazu) und umgekehrt. `patient()` und `patientLesen()` liefern zusätzlich `telefone` und `emails` (alle Einträge).
 - `dokumentAblegen($kontext, $token, $pdf, $titel, $zeit)` – DocumentReference „Anhang“; die Beschreibung setzt das Modul, indem es `dokumentRessource` überschreibt (Hilfen `anhangRessource`, `titel`, `dateiname`).
 - `transaktionSenden($token, $bundle)` – Transaktion an die FHIR-Adresse; jeder Teil muss angenommen sein.
@@ -1849,8 +1861,7 @@ eingeschaltet und Patientennummer bekannt). **Neue Ablagen nie an dieser Kette v
 - Ein abgelaufener Kontext (oder einer, der in weniger als `PUFFER` = 180 Sekunden abläuft, wenn es einen Ersatz gibt) wird nicht erst versucht.
 - Weiter geht es nur, wenn **sicher nichts geschrieben** wurde (abgelaufen, abgelehnt mit 4xx, keine Verbindung). Bei ungeklärtem Ausgang (Zeitablauf
   nach dem Senden, 408, 5xx, unverständliche Antwort) wirft der FHIR-Zugriff `PraxisherzUnklar`; die Kette bricht ab, ein Mensch sieht in der Akte nach.
-  Module vermerken den ungeklärten Teil und lassen ein erneutes Ablegen erst nach der Rückfrage „In T2med nachgesehen?“ zu (Beispiel: Dokumente,
-  `Akte::unklar|steht`).
+  Module vermerken den ungeklärten Teil und fragen „Steht der Eintrag in T2med?“ (`PraxisherzMarke`, siehe unten; Dokumente: `Akte::unklar|steht`).
   Hintergrunddienste wiederholen danach nicht von selbst – auch nicht, wenn der Versuch von Hand kam (am Vorgang merken). Der Code der Ausnahme ist der HTTP-Status bzw. `PraxisherzFhir::KEINE_VERBINDUNG`.
 - Zugang abgelehnt (401/403) oder keine Verbindung beendet einen FHIR-Weg für alle offenen Teile. Lehnt T2med nur **einen** Teil inhaltlich ab (z. B. 413,
   422), sucht nur dieser Teil einen anderen Weg, die übrigen gehen weiter über FHIR. Meldungen nennen, was nicht in der Akte ist.
@@ -1875,6 +1886,23 @@ Ergebnis: `weg` (fhir, geraet, gdt), `satz` („per GDT, weil der Zugang aus T2m
 einfach über den Aufruf ging, sonst der Satz für die Anzeige am Vorgang. Geht kein Weg, wirft die Kette eine `RuntimeException` mit allen Gründen.
 `PraxisherzRueckweg::moeglich($k, $a)` sagt ohne Anfrage an T2med, welche Wege gerade gehen (für Knöpfe). `PraxisherzRueckweg::teile($text, $pdf, …)`
 baut die üblichen zwei Teile.
+
+### Nie doppelt nach einem Abbruch: `PraxisherzMarke` (core_api 20, Entscheidung des Nutzers 25.12.2026)
+
+Gibt das Modul in `$a` zusätzlich `marke` mit, hält die Kette **vor** jedem FHIR-Aufruf fest: „dieser Teil wird jetzt geschrieben“, und danach, ob er steht. Bricht der Vorgang irgendwo
+ab (Absturz, Neustart, keine Antwort), bleibt das stehen, und nichts geht mehr von selbst hinaus, bis jemand in T2med nachgesehen hat. **Jedes Modul, das in die Akte schreibt, gibt eine Marke mit.**
+
+- `new \PraxisherzMarke($text, $sichern)`: `$text` = Spalte `marke` am Vorgang (keine Inhalte, nur Teilnamen, Stand und Zeit), `$sichern(string $neu, string $alt): bool` speichert **nur**, wenn noch
+  `$alt` dasteht (`UPDATE … WHERE marke = alt`). Sonst wirft die Marke „läuft noch“ (`LAEUFT`) – so schreiben zwei Vorgänge nie gleichzeitig.
+- Stände je Teil: `laeuft` (höchstens `FRIST` 5 Minuten, danach wie `unklar`), `unklar`, `ok`, `aus` (sicher nicht gespeichert). Was `ok` ist, überspringt die Kette und ruft dafür `gesichert('steht', …)`:
+  `gesichert` muss sich deshalb wiederholen lassen. `ohne_marke` am Teil = der Teil schreibt nichts, was doppelt sein könnte.
+- Fängt das Modul einen Fehler: `abgebrochen($jetzt)` macht aus „wird geschrieben“ eine offene Frage und nennt alles Ungeklärte.
+- **Frage überall mit demselben Wortlaut:** `FRAGE` „Steht der Eintrag in T2med?“ mit den Knöpfen `JA` „Ja“ und `NEIN` „Nein, erneut schreiben“, dazu `HINWEIS` und `unklar($jetzt)` (welche Teile). Die Seite
+  schickt `kennung()` mit, `beantworten($steht, $kennung)` lehnt eine Antwort zu einem anderen Stand ab. „Nein“ gibt nur diese Teile wieder frei.
+- **Von selbst wiederholt** wird nur, was sicher nicht gespeichert wurde: `faellig($jetzt)` (10 Minuten, dann jedes Mal doppelt so lange, höchstens 6 Stunden) und `versuch($jetzt)`, höchstens `VERSUCHE` 10,
+  danach `AUFGEHOERT` an der Zeile. Der Knopf am Vorgang ruft `vonVorn()`.
+- Umgesetzt: Signatur (`Ablage`), Fragebogen (`Uebertragung`), Sono (`Uebertragung::marke|nachgesehen`), Telefon (`Vorgaenge::akteMarke`, `Akte::nachgesehen`), Kasse (unterschriebene Dokumente; Zahlungen und
+  Dokumente haben ihre eigene, gleich lautende Rückfrage).
 
 ## GDT-Weg zu T2med (core_api 9, Basis ab 0.22.0-beta.321)
 

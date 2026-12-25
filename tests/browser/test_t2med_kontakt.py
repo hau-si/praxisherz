@@ -139,9 +139,18 @@ class T2medKontakt(unittest.TestCase):
         handy.get_by_role('button', name='Übernehmen').click()
         handy.get_by_text('T2med ist nicht erreichbar.').wait_for()
         self.assertTrue(handy.get_by_role('button', name='Übernehmen').is_enabled())
-        antwort.update(status=200, body=json.dumps({'ok': True, 'meldung': 'Handynummer in T2med eingetragen.'}))
+        # T2med nennt keine Versionsnummer: erst entscheiden, mit dem Wert, der dort steht
+        frage = {'satz': 'In T2med steht: 0170 5559999. Ersetzen durch 0170 5550001?', 'alt': '0170 5559999'}
+        antwort.update(status=200, body=json.dumps({'ok': True, 'frage': frage}))
         handy.get_by_role('button', name='Übernehmen').click()
-        handy.wait_for(state='detached')
+        steht = pg.locator('.pk-t2med', has_text=frage['satz'])
+        steht.wait_for()
+        self.assertEqual(steht.get_by_role('button').all_inner_texts(), ['Ersetzen', 'Zusätzlich eintragen', 'Nicht ändern'])
+        self.fertig(pg)
+        antwort.update(status=200, body=json.dumps({'ok': True, 'meldung': 'Handynummer in T2med eingetragen.'}))
+        steht.get_by_role('button', name='Ersetzen').click()
+        steht.wait_for(state='detached')
+        self.assertEqual((self.gesendet[-1]['wahl'], self.gesendet[-1]['alt']), ('ersetzen', '0170 5559999'))
         letzte = self.gesendet[-1]
         self.assertEqual((letzte['aktion'], letzte['feld'], letzte['kontext']), ('t2med-uebernehmen', 'handy', 'ctx-vorschau'))
         self.assertNotIn('wert', letzte)   # der Server nimmt den Wert aus dem Verzeichnis

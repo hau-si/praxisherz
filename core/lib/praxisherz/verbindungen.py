@@ -114,7 +114,8 @@ def load() -> dict:
             't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki')), 'grenzen': grenzen_mod.normal(data.get('grenzen')),
             'postfach_offen': data['postfach_offen'] if isinstance(data.get('postfach_offen'), list) else [],
             't2med_zugang': data.get('t2med_zugang') if isinstance(data.get('t2med_zugang'), dict) else {},
-            't2med_akte': data.get('t2med_akte') if isinstance(data.get('t2med_akte'), dict) else {}}
+            't2med_akte': data.get('t2med_akte') if isinstance(data.get('t2med_akte'), dict) else {},
+            't2med_kontakt': data.get('t2med_kontakt') if isinstance(data.get('t2med_kontakt'), dict) else {}}
 
 
 def save(config: dict) -> None:
@@ -955,6 +956,22 @@ def set_zugang(config: dict, d: dict) -> None:
     config['t2med_zugang'] = neu
 
 
+def kontakt_einstellung(config: dict) -> dict:
+    """Rückfrage vor dem Ändern von Kontaktdaten, wenn T2med keine Versionsnummer liefert: an, solange niemand sie ausdrücklich ausgeschaltet hat."""
+    e = config.get('t2med_kontakt') or {}
+    wer, wann = e.get('wer'), e.get('wann')
+    return {'rueckfrage': e.get('rueckfrage') is not False, 'wer': wer if isinstance(wer, str) else '', 'wann': wann if isinstance(wann, int) else 0}
+
+
+def set_kontakt(config: dict, d: dict) -> None:
+    if not isinstance(d, dict) or set(d) != {'rueckfrage', 'wer'} or not isinstance(d['rueckfrage'], bool) or not isinstance(d['wer'], str) \
+            or not 0 < len(d['wer']) <= 80 or CONTROL.search(d['wer']):
+        raise Fehler('Neue Kontaktdaten in T2med: Aufbau ungültig.')
+    if d['rueckfrage'] == kontakt_einstellung(config)['rueckfrage'] and config.get('t2med_kontakt'):
+        return                                          # nichts geändert: der Vermerk nennt weiter, wer es so eingestellt hat
+    config['t2med_kontakt'] = {'rueckfrage': d['rueckfrage'], 'wer': d['wer'], 'wann': int(time.time())}
+
+
 def _bisheriger_schluessel(config: dict, mid: str) -> str:
     """Lässt sich der API-Schlüssel gerade nicht entschlüsseln, arbeitet das Modul mit seiner bisherigen Kopie weiter."""
     if 't2med.api_key' not in (config.get('verschlossen') or {}):
@@ -999,7 +1016,8 @@ def distribute(config: dict) -> list[str]:
                 except (Fehler, OSError) as e:
                     notes.append(f'{mid}: Ordner für GDT-Ergebnisse nicht anlegbar ({getattr(e, "strerror", None) or e})')
         if 't2med' in ids and config['t2med'] and (zugang['weg'] == 'fhir' or zugang['ohne']):
-            out['t2med'] = {**config['t2med'], 'api_key': config['t2med'].get('api_key') or _bisheriger_schluessel(config, mid)}   # nur GDT: keine FHIR-Zugangsdaten
+            out['t2med'] = {**config['t2med'], 'api_key': config['t2med'].get('api_key') or _bisheriger_schluessel(config, mid),
+                            'kontakt_rueckfrage': kontakt_einstellung(config)['rueckfrage']}   # nur GDT: keine FHIR-Zugangsdaten
         if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet') and zugang['ohne']:
             g = config['t2med_geraet']
             out['t2med_geraet'] = {'datei': str(ZUGANG / f'{mid}.json'), 'client_id': g.get('client_id', ''),
@@ -1636,6 +1654,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            't2med_speicher': t2med_geheim.stand(ETC, config),
            't2med_zugang': config.get('t2med_zugang') or {},
            't2med_akte': akte_lesen.einstellung(config),
+           't2med_kontakt': kontakt_einstellung(config),
            'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else '',
            # Letzter gescheiterter Versuch, die Öffnungszeiten zu verteilen (Seite Öffnungszeiten zeigt ihn); ein Erfolg löscht ihn.
            'zeiten_fehler': old.get('zeiten_fehler') if isinstance(old.get('zeiten_fehler'), dict) else None}
@@ -1887,6 +1906,11 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Zugang je Modul gespeichert und an die Module verteilt.'
+    if action == 't2med-kontakt':
+        set_kontakt(config, d)
+        save(config)
+        view(config, {'hinweise': distribute(config)})
+        return 'Gespeichert und an die Module verteilt.'
     if action == 't2med-akte':
         akte_lesen.setzen(config, d)
         save(config)

@@ -77,6 +77,54 @@ class Pruefen(unittest.TestCase):
         self.assertEqual((z['gdt'], z['aufruf'], z['ohne']), (False, False, False))
 
 
+class Kontakt(unittest.TestCase):
+    """Rückfrage vor neuen Kontaktdaten ohne Versionsnummer: eine Einstellung für alle Module, Vorgabe an."""
+
+    def test_vorgabe_und_vermerk(self):
+        self.assertEqual(v.kontakt_einstellung({}), {'rueckfrage': True, 'wer': '', 'wann': 0})
+        for e in ({'rueckfrage': None}, {'rueckfrage': 0}, {'rueckfrage': 'nein'}, {}):
+            self.assertTrue(v.kontakt_einstellung({'t2med_kontakt': e})['rueckfrage'], e)
+        c = {}
+        with mock.patch.object(v.time, 'time', return_value=1000):
+            v.set_kontakt(c, {'rueckfrage': False, 'wer': 'anna'})
+        self.assertEqual(v.kontakt_einstellung(c), {'rueckfrage': False, 'wer': 'anna', 'wann': 1000})
+        v.set_kontakt(c, {'rueckfrage': False, 'wer': 'berta'})         # nichts geändert: der Vermerk bleibt
+        self.assertEqual(c['t2med_kontakt']['wer'], 'anna')
+        v.set_kontakt(c, {'rueckfrage': True, 'wer': 'berta'})
+        self.assertEqual((c['t2med_kontakt']['rueckfrage'], c['t2med_kontakt']['wer']), (True, 'berta'))
+
+    def test_ablehnungen(self):
+        for d in ({}, {'rueckfrage': False}, {'rueckfrage': 0, 'wer': 'anna'}, {'rueckfrage': False, 'wer': ''}, {'rueckfrage': False, 'wer': 'a\nb'},
+                  {'rueckfrage': False, 'wer': 'x' * 81}, {'rueckfrage': False, 'wer': 'anna', 'wann': 1}, 'x'):
+            c = {}
+            with self.subTest(d=d), self.assertRaises(v.Fehler):
+                v.set_kontakt(c, d)
+            self.assertEqual(c, {})
+
+    def test_speichern_verteilen_und_ueberleben(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            mods = [{'module': {'id': m, 'name': m}, 'connections': [{'id': 't2med', 'purpose': 'x', 'required': False}]} for m in ('signatur', 'fragebogen')]
+            with mock.patch.object(v, 'ETC', t / 'etc'), mock.patch.object(v, 'STATE', t / 'state'), mock.patch.object(v, 'KEYS', t / 'keys'), \
+                    mock.patch.object(v, 'CHOWN', False), mock.patch.object(v, 'registry', return_value=mods), mock.patch.object(v, '_group_exists', return_value=True):
+                lies = {}
+
+                def pruefen(erwartet):
+                    for m in ('signatur', 'fragebogen'):
+                        lies[m] = v.json.loads((t / 'etc' / 'module' / f'{m}.json').read_text(encoding='utf-8'))['t2med']['kontakt_rueckfrage']
+                        self.assertIs(lies[m], erwartet)
+                v.dispatch(v.load(), {'action': 't2med', 'daten': {'base_url': T2['base_url'], 'api_key': 'erfunden'}})
+                pruefen(True)
+                v.dispatch(v.load(), {'action': 't2med-kontakt', 'daten': {'rueckfrage': False, 'wer': 'anna'}})
+                pruefen(False)
+                v.dispatch(v.load(), {'action': 't2med', 'daten': {'base_url': T2['base_url'] + '/', 'api_key': ''}})     # FHIR-Verbindung neu gespeichert
+                pruefen(False)
+                self.assertEqual(v.json.loads((t / 'state' / 'status.json').read_text(encoding='utf-8'))['t2med_kontakt']['wer'], 'anna')
+                with self.assertRaises(v.Fehler):
+                    v.dispatch(v.load(), {'action': 't2med-kontakt', 'daten': {'rueckfrage': 'aus', 'wer': 'anna'}})
+                pruefen(False)
+
+
 class Verteilen(unittest.TestCase):
     def verteilen(self, zugang: dict) -> dict:
         config = {'t2med': T2, 'mail': None, 'ablage': [], 't2med_geraet': {'client_id': 't2demo'}, 't2med_zugang': zugang}

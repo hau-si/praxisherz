@@ -191,6 +191,14 @@ function test_zugang_je_modul(): void {
     $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang']);
     $a = req_v($env)['daten']['kasse'];
     check($a['weg'] === 'fhir' && $a['aufruf'] === false && $a['ohne'] === false, 'alles aus: ' . json_encode($a));
+    // Neue Kontaktdaten: Rückfrage als Einstellung für alle Module, Vorgabe an, mit Hinweis auf das Risiko
+    $p = $b->get('/verwaltung/t2med')->body;
+    check(preg_match('/name="rueckfrage" value="1"[^>]*checked/', $p) === 1 && str_contains($p, 'value="t2med-kontakt"') && str_contains($p, 'unbemerkt verloren gehen'), 'Einstellung Rückfrage fehlt oder ist nicht an');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-kontakt', 'zurueck' => 't2med']);
+    $a = req_v($env);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med' && $a['action'] === 't2med-kontakt' && $a['daten']['rueckfrage'] === false && $a['daten']['wer'] !== '', 'Rückfrage aus: ' . json_encode($a));
+    $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-kontakt', 'zurueck' => 't2med', 'rueckfrage' => '1']);
+    check(req_v($env)['daten']['rueckfrage'] === true, 'Rückfrage an');
     // Alle acht Kombinationen: jeder Haken bedeutet, was er sagt; Satz und gelbe Marke
     $Z = \Praxisherz\Core\T2medZugang::class;
     foreach ([false, true] as $g) foreach ([false, true] as $f) foreach ([false, true] as $o) {

@@ -44,16 +44,67 @@ pruefe(wirft(fn() => $f->patient('k1', 't'), 'HTTP 403'), 'Ablehnung mit Statusc
 
 // Kontakt ändern: nur Telefon ersetzen, E-Mail zusätzlich, If-Match mit Version
 $f->anfragen = [];
-$f->antworten[] = ['status' => 200, 'body' => $patient + ['meta' => ['versionId' => '7']]];
-$f->antworten[] = ['status' => 200, 'body' => null];
+$mit = static fn(array $tel, string $v = '', array $x = []): array => ['status' => 200, 'body' => $x + ['telecom' => array_map(static fn(string $w): array => ['system' => str_contains($w, '@') ? 'email' : 'phone', 'value' => $w], $tel)] + $patient + ($v !== '' ? ['meta' => ['versionId' => $v]] : [])];
+$f->antworten = [['status' => 200, 'body' => $patient + ['meta' => ['versionId' => 'p1/_history/7']]], ['status' => 200, 'body' => null], $mit(['0711 9999', 'max@example.org', 'neu@example.org'], '8')];
 $g = $f->kontaktSchreiben('p1', 't', '0711 9999', 'neu@example.org', ['email']);
 $put = $f->anfragen[1];
 pruefe($g === ['telefon' => true, 'email' => true] && $put['methode'] === 'PUT' && in_array('If-Match: W/"7"', $put['mehr'], true), 'Kontakt mit If-Match geschrieben');
 $tel = array_column(array_filter($put['body']['telecom'], fn($c) => ($c['use'] ?? '') !== 'old'), 'value');
 pruefe(in_array('0711 9999', $tel, true) && !in_array('0711 1234', $tel, true) && in_array('max@example.org', $tel, true) && in_array('neu@example.org', $tel, true), 'Telefon ersetzt, E-Mail ergänzt');
-$f->antworten[] = ['status' => 200, 'body' => $patient];
-$f->antworten[] = ['status' => 409, 'body' => null];
-pruefe(wirft(fn() => $f->kontaktSchreiben('p1', 't', '0711 5555', '', []), 'inzwischen geändert'), 'Konflikt gemeldet');
+pruefe(array_column($f->anfragen, 'methode') === ['GET', 'PUT', 'GET'], 'frisch gelesen, geschrieben, kontrolliert');
+
+/** Ergebnis von kontaktSchreiben: true = geändert, false = stand schon so, sonst die Ausnahme. */
+$k = static function (array $antworten, array $bestaetigt = [], array $zusatz = [], ?NachFhir $wer = null) use ($f): mixed {
+    $wer ??= $f; $wer->anfragen = []; $wer->antworten = $antworten;
+    try { return $wer->kontaktSchreiben('p1', 't', '0711 5555', '', $zusatz, $bestaetigt)['telefon']; } catch (Throwable $e) { return $e; }
+};
+$puts = static fn(?NachFhir $wer = null): int => count(array_keys(array_column(($wer ?? $f)->anfragen, 'methode'), 'PUT'));
+$ok = ['status' => 200, 'body' => null];
+// Keine Versionsnummer: nie von selbst schreiben, sondern fragen
+$x = $k([$mit(['0711 1234'])]);
+pruefe($x instanceof PraxisherzKontaktFrage && $puts() === 0 && $x->offen === ['telefon' => ['neu' => '0711 5555', 'alt' => '0711 1234']] && !$x->geaendert
+    && $x->getMessage() === 'In T2med steht: 0711 1234. Ersetzen durch 0711 5555?', 'ohne Version: Rückfrage, nichts geschrieben');
+$x = $k([$mit(['max@example.org'])], [], ['telefon']);
+pruefe($x instanceof PraxisherzKontaktFrage && $puts() === 0 && str_contains($x->getMessage(), 'noch nichts'), 'auch zum Eintragen neben Vorhandenes und in ein leeres Feld');
+foreach (['', 'abc', 'p1/_history/', '7/8'] as $v) pruefe($k([$mit(['0711 1234'], '', $v === '' ? [] : ['meta' => ['versionId' => $v]])]) instanceof PraxisherzKontaktFrage, 'unbrauchbare Version zählt nicht: ' . $v);
+pruefe($k([$mit(['+49 711 5555'])]) === false && $puts() === 0, 'steht schon dort: keine Frage');
+// „Ersetzen“: unmittelbar vorher lesen, danach kontrollieren
+pruefe($k([$mit(['0711 1234']), $ok, $mit(['0711 5555'])], ['telefon' => '0711/1234']) === true && $puts() === 1 && !preg_grep('/^If-Match/', $f->anfragen[1]['mehr']) && count($f->anfragen) === 3, 'bestätigt: geschrieben und kontrolliert');
+$x = $k([$mit(['0711 7777'])], ['telefon' => '0711 1234']);
+pruefe($x instanceof PraxisherzKontaktFrage && $x->geaendert && $puts() === 0 && $x->alt() === ['telefon' => '0711 7777'], 'inzwischen anderer Stand: noch einmal fragen');
+$x = $k([$mit(['0711 7777'], '9')], ['telefon' => '0711 1234']);
+pruefe($x instanceof PraxisherzKontaktFrage && $puts() === 0, 'auch mit Version gilt die Antwort nur für den gezeigten Wert');
+pruefe($k([$mit([]), $ok, $mit(['0711 5555'])], ['telefon' => '']) === true, 'gezeigt war „noch nichts“');
+pruefe($k([$mit(['0711 7777']), $ok, $mit(['0711 7777', '0711 5555'])], ['telefon' => '0711 1234'], ['telefon']) === true && array_column($f->anfragen[1]['body']['telecom'], 'value') === ['0711 7777', '0711 5555'], '„Zusätzlich eintragen“ überschreibt nichts');
+$x = $k([$mit(['0711 1234']), $ok, $mit(['0711 8888'])], ['telefon' => '0711 1234']);
+pruefe($x instanceof PraxisherzKontaktFrage && $x->geaendert && $x->alt() === ['telefon' => '0711 8888'], 'Kontrolle zeigt einen anderen Stand: fragen');
+// Versionskonflikt: nie überschreiben, Rückfrage mit frischem Stand
+foreach ([409, 412] as $s) {
+    $x = $k([$mit(['0711 1234'], '7'), ['status' => $s, 'body' => null], $mit(['0711 4321'], '8')]);
+    pruefe($x instanceof PraxisherzKontaktFrage && $x->geaendert && $puts() === 1 && $x->alt() === ['telefon' => '0711 4321'], $s . ': Rückfrage mit frischem Stand');
+}
+pruefe($k([$mit(['0711 1234'], '7'), ['status' => 409, 'body' => null], $mit(['0711 5555'], '8')]) === true, 'Konflikt, aber der Wert steht inzwischen dort');
+$x = $k([$mit(['0711 1234'], '7'), ['status' => 412, 'body' => null], ['status' => 500, 'body' => null]]);
+pruefe($x instanceof RuntimeException && !$x instanceof PraxisherzKontaktFrage && str_contains($x->getMessage(), 'inzwischen geändert'), 'Konflikt ohne lesbaren Stand');
+// Antwort bleibt aus: Die Kontrolle entscheidet, geschrieben wird nicht noch einmal
+pruefe($k([$mit(['0711 1234'], '7'), ['status' => 504, 'body' => null], $mit(['0711 5555'], '8')]) === true && $puts() === 1, 'unklare Antwort, aber gespeichert');
+$x = $k([$mit(['0711 1234'], '7'), ['status' => 504, 'body' => null], $mit(['0711 1234'], '7')]);
+pruefe($x instanceof RuntimeException && !$x instanceof PraxisherzKontaktFrage && $puts() === 1 && $x->getCode() === 504, 'unklare Antwort, nicht gespeichert');
+$x = $k([$mit(['0711 1234'], '7'), $ok, ['status' => 503, 'body' => null]]);
+pruefe($x instanceof RuntimeException && str_contains($x->getMessage(), 'ließ sich nicht prüfen'), 'Kontrolle nicht möglich: kein stilles „geschrieben“');
+pruefe(($x = $k([$mit(['0711 1234'], '7'), ['status' => 403, 'body' => null]])) instanceof RuntimeException && $x->getCode() === 403 && count($f->anfragen) === 2, 'Ablehnung mit Status');
+// Rückfrage ausgeschaltet (Einrichtung → T2med): schreibt ohne Versionsnummer, fragt aber bei Konflikt und abweichender Kontrolle
+$aus = new NachFhir(['base_url' => $basis, 'api_key' => 'beispiel', 'kontakt_rueckfrage' => false]);
+pruefe($k([$mit(['0711 1234']), $ok, $mit(['0711 5555'])], [], [], $aus) === true && array_column($aus->anfragen, 'methode') === ['GET', 'PUT', 'GET'], 'aus: frisch lesen, schreiben, kontrollieren');
+pruefe($k([$mit(['0711 1234']), $ok, $mit(['0711 9999'])], [], [], $aus) instanceof PraxisherzKontaktFrage, 'aus: abweichende Kontrolle fragt trotzdem');
+pruefe($k([$mit(['0711 1234']), ['status' => 409, 'body' => null], $mit(['0711 9999'])], [], [], $aus) instanceof PraxisherzKontaktFrage, 'aus: Konflikt fragt trotzdem');
+foreach ([null, 0, '', 'nein'] as $w) pruefe($k([$mit(['0711 1234'])], [], [], new NachFhir(['base_url' => $basis, 'kontakt_rueckfrage' => $w])) instanceof PraxisherzKontaktFrage, 'nur ein echtes „aus“ schaltet die Rückfrage ab');
+// Gezeigt und ersetzt wird dieselbe Angabe
+$viele = ['telecom' => [['system' => 'phone', 'value' => '0170 1111111', 'rank' => 2], ['system' => 'phone', 'value' => '0711 1', 'rank' => 1], ['system' => 'sms', 'value' => '0170 2222222', 'rank' => 1]]] + $patient;
+pruefe(PraxisherzFhir::kontaktAlt('telefon', '0170 3333333', PraxisherzFhir::patientLesen($viele)) === '0170 2222222' && PraxisherzFhir::kontaktAlt('email', 'a@example.org', PraxisherzFhir::patientLesen($viele)) === '', 'bisheriger Wert derselben Art');
+$f->antworten = [['status' => 200, 'body' => $viele]];
+try { $f->kontaktSchreiben('p1', 't', '0170 3333333', ''); pruefe(false, 'müsste fragen'); } catch (PraxisherzKontaktFrage $x) { pruefe($x->alt() === ['telefon' => '0170 2222222'], 'dieselbe Handynummer in der Frage'); }
+$f->antworten = [];
 
 // Dokument und Transaktion
 $f->anfragen = [];

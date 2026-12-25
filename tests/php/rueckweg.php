@@ -269,4 +269,107 @@ function test_echte_anfrage(): void {
     }
 }
 
+// ---- Marke „wird geschrieben“ ---------------------------------------------------------------------------------------------------
+/** Abbruch mitten im Vorgang (Dienst beendet, Strom weg): nichts danach läuft noch, auch keine Fehlerbehandlung des Moduls. */
+final class Abbruch extends Error {}
+
+/** Speicher einer Marke, der bei Ereignis Nummer $bei abbricht (jedes Schreiben zählt davor und danach). */
+final class MarkenSpeicher {
+    public string $marke = '';
+    public int $n = 0;
+    public int $bei = 0;
+    public function ereignis(): void { if (++$this->n === $this->bei) throw new Abbruch(); }
+    public function marke(): PraxisherzMarke {
+        return new PraxisherzMarke($this->marke, function (string $neu, string $alt): bool {
+            $this->ereignis();
+            if ($this->marke !== $alt) return false;
+            $this->marke = $neu;
+            $this->ereignis();
+            return true;
+        });
+    }
+}
+
+function marke_teile(MarkenSpeicher $m, array &$akte): array {
+    $teil = static function (string $n) use ($m, &$akte): array { return ['name' => $n, 'gdt' => ['text' => $n], 'fhir' => static function () use ($m, $n, &$akte): void { $m->ereignis(); $akte[] = $n; $m->ereignis(); }]; };
+    return [['haupt' => true] + $teil('Dokument'), $teil('Akteneintrag'), ['zusatz' => true] + $teil('Eintrag „fa“')];
+}
+
+/** Abbruch an jeder Stelle: Danach steht jeder Teil genau einmal in der Akte, und gefragt wird nur, wenn es wirklich offen ist. */
+function test_abbruch_an_jeder_stelle(): void {
+    foreach (['fhir', 'gdt'] as $weg) {
+        $dir = tmpdir(); $gefragt = $stellen = 0;
+        for ($bei = 1; $bei < 60; $bei++) {
+            $k = weg_modul($dir, $weg === 'gdt', $weg === 'fhir', false);
+            $m = new MarkenSpeicher(); $m->bei = $bei; $akte = [];
+            $gdt = static function () use ($dir): array { return array_map(static fn($d) => (string)json_encode($d, JSON_UNESCAPED_UNICODE), weg_dateien($dir)); };
+            $los = static function () use ($k, $m, &$akte, $weg): void {
+                PraxisherzRueckweg::ablegen($k, ['marke' => $m->marke(), 'fhir' => new WegFhir(), 'kontext' => $weg === 'fhir' ? 'k' : '', 'token' => 't', 'bis' => time() + 3600, 'aktion' => 'sono', 'titel' => 'Test',
+                    'platz' => str_repeat('ab', 8), 'patient' => ['nummer' => '4711', 'nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '1985-05-12'], 'teile' => marke_teile($m, $akte)]);
+            };
+            $abgebrochen = false;
+            try { $los(); } catch (Abbruch) { $abgebrochen = true; }
+            if (!$abgebrochen) break;
+            $stellen++;
+            for ($runde = 0; $runde < 8; $runde++) {
+                $x = $m->marke();
+                if ($offen = $x->unklar()) {
+                    $gefragt++;
+                    try { $los(); check(false, 'schreibt trotz offener Frage'); } catch (RuntimeException) { /* wartet auf die Antwort */ }
+                    // Die Person sieht nach: per GDT steht alles in einer Datei
+                    $da = $weg === 'gdt' ? $gdt() !== [] : in_array($offen[0], $akte, true);
+                    $x->beantworten($da, $x->kennung(), time() + PraxisherzMarke::FRIST);
+                    continue;
+                }
+                $los();
+                if (!$m->marke()->fehlt() && !$m->marke()->unklar()) break;
+            }
+            if ($weg === 'fhir') check($akte === ['Dokument', 'Akteneintrag', 'Eintrag „fa“'], "Abbruch bei $bei: " . json_encode($akte, JSON_UNESCAPED_UNICODE));
+            else check(count($gdt()) === 1 && $akte === [], "GDT, Abbruch bei $bei: " . count($gdt()));
+        }
+        check($stellen >= ($weg === 'fhir' ? 20 : 6) && $gefragt > 0 && $gefragt < $stellen, "$weg: $stellen Stellen, $gefragt Fragen");
+    }
+}
+
+function test_marke_ablehnung_und_unklar(): void {
+    $dir = tmpdir(); $k = weg_modul($dir, false, true, false);
+    $m = new MarkenSpeicher(); $akte = []; $wirft = [];
+    $los = static function () use ($k, $m, &$akte, &$wirft): ?Throwable {
+        $t = marke_teile($m, $akte);
+        foreach ($t as $i => $x) $t[$i]['fhir'] = static function () use ($x, &$wirft): void { if (isset($wirft[$x['name']])) throw $wirft[$x['name']]; $x['fhir'](); };
+        try { PraxisherzRueckweg::ablegen($k, ['marke' => $m->marke(), 'fhir' => new WegFhir(), 'kontext' => 'k', 'token' => 't', 'bis' => time() + 3600, 'teile' => $t]); return null; } catch (Throwable $e) { return $e; }
+    };
+    // sicher abgelehnt: wiederholbar, das Dokument geht nicht noch einmal hinaus; ein abgelehnter Zusatz bleibt weg
+    $wirft = ['Akteneintrag' => new RuntimeException('HTTP 422', 422), 'Eintrag „fa“' => new RuntimeException('HTTP 422', 422)];
+    check($los() instanceof RuntimeException && $akte === ['Dokument'] && $m->marke()->fehlt() === ['Akteneintrag'] && !$m->marke()->unklar(), 'nur der Eintrag fehlt: ' . $m->marke);
+    $wirft = [];
+    check($los() === null && $akte === ['Dokument', 'Akteneintrag', 'Eintrag „fa“'], 'Rest nachgeholt: ' . json_encode($akte));
+    check($los() === null && count(array_keys($akte, 'Dokument')) === 1, 'alles da: nichts mehr zu tun');
+    // unklar: gesperrt bis zur Antwort, Antwort gilt nur für den gezeigten Stand
+    $m = new MarkenSpeicher(); $akte = []; $wirft = ['Akteneintrag' => new PraxisherzUnklar('Zeitablauf')];
+    check((static function () use ($k, $m, &$akte): ?Throwable {
+        $t = marke_teile($m, $akte); $t[1]['fhir'] = static function (): void { throw new PraxisherzUnklar('Zeitablauf'); };
+        try { PraxisherzRueckweg::ablegen($k, ['marke' => $m->marke(), 'fhir' => new WegFhir(), 'kontext' => 'k', 'token' => 't', 'bis' => time() + 3600, 'teile' => $t]); return null; } catch (Throwable $e) { return $e; }
+    })() instanceof PraxisherzUnklar && $m->marke()->unklar() === ['Akteneintrag'], 'unklar gemerkt');
+    $x = $m->marke(); $alt = $x->kennung();
+    try { $x->beantworten(true, 'falsch'); check(false, 'fremde Kennung'); } catch (InvalidArgumentException) { /* richtig */ }
+    check($x->beantworten(false, $alt) === ['Akteneintrag'] && $m->marke()->fehlt() === ['Akteneintrag', 'Eintrag „fa“'], '„Nein“: darf neu geschrieben werden: ' . $m->marke);
+    try { $m->marke()->beantworten(true, $alt); check(false, 'zweite Antwort'); } catch (InvalidArgumentException) { /* richtig */ }
+}
+
+function test_marke_zwei_laeufe_und_versuche(): void {
+    $m = new MarkenSpeicher(); $a = $m->marke(); $b = $m->marke();
+    $a->setzen(['Dokument'], 'laeuft', 1000);
+    try { $b->setzen(['Dokument'], 'laeuft', 1000); check(false, 'zweiter Lauf schreibt mit'); } catch (RuntimeException $e) { check($e->getMessage() === PraxisherzMarke::LAEUFT, 'zweiter Lauf wartet'); }
+    check($m->marke()->laeuft(1010) && $m->marke()->unklar(1010) === [] && $m->marke()->unklar(1000 + PraxisherzMarke::FRIST) === ['Dokument'] && !$m->marke()->laeuft(1000 + PraxisherzMarke::FRIST), 'nach der Frist lebt der andere Lauf nicht mehr');
+    // Höchstzahl mit wachsendem Abstand
+    $m = new MarkenSpeicher(); $jetzt = 100000; $n = 0; $abstand = [];
+    for ($t = $jetzt; $t < $jetzt + 10 * 86400; $t += 60) if ($m->marke()->faellig($t)) { $m->marke()->versuch($t); $abstand[] = $t; $n++; }
+    check($n === PraxisherzMarke::VERSUCHE && $m->marke()->aufgehoert(), "höchstens 10 Versuche: $n");
+    check($abstand[1] - $abstand[0] === 600 && $abstand[2] - $abstand[1] === 1200 && $abstand[9] - $abstand[8] === PraxisherzMarke::PAUSE_MAX, 'Abstand wächst: ' . json_encode($abstand));
+    $m->marke()->vonVorn();
+    check(!$m->marke()->aufgehoert() && $m->marke()->faellig($jetzt + 600), 'von Hand: zählt neu');
+    check((new PraxisherzMarke('kaputt'))->fehlt() === [] && (new PraxisherzMarke('{"t":{"x":["böse",1],"y":"z"}}'))->unklar() === [], 'unlesbare Marke');
+}
+
 run_tests();

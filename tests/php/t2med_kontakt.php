@@ -83,7 +83,7 @@ check(!PraxisherzT2medKontakt::erledigt(MAX, 'handy', '0170 1234570') && Praxish
 final class KontaktFhir extends PraxisherzFhir {
     public array $puts = []; public array $lesen = []; public array $patient;
     protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $body = null, array $mehr = [], string $profil = self::PATIENT): array {
-        if ($methode === 'PUT') { $this->puts[] = $body; return ['status' => 200, 'body' => $body]; }
+        if ($methode === 'PUT') { $this->puts[] = $body; $this->patient = $body; return ['status' => 200, 'body' => $body]; }
         $this->lesen[] = $token;
         return ['status' => 200, 'body' => str_contains($url, '?') ? ['resourceType' => 'Bundle', 'entry' => [['resource' => $this->patient]]] : $this->patient];
     }
@@ -101,7 +101,7 @@ check($anna->darfPatienten() && !$k([])->darfPatienten(), 'Recht aus dem Menü-K
 $zugang = ['ctx-1' => 'tok-1', 'ctx-weg' => ''];
 $wege = ['fhir' => static fn(): PraxisherzFhir => $fhir, 'zugang' => static fn(string $x): ?string => $zugang[$x] ?? null];
 $in = ['feld' => 'handy', 'kennung' => $kenn('handy', '+491701234570'), 'kontext' => 'ctx-1'];
-$tun = static fn(array $mehr = [], ?PraxisherzModul $m = null, array $p = MAX): string => PraxisherzT2medKontakt::uebernehmen($m ?? $anna, $wege, $p, $mehr + $in);
+$tun = static fn(array $mehr = [], ?PraxisherzModul $m = null, array $p = MAX): string|array => PraxisherzT2medKontakt::uebernehmen($m ?? $anna, $wege, $p, $mehr + $in);
 wirft(static fn() => $tun([], $k([])), 'fehlt das Recht', 'ohne Recht auf das Verzeichnis');
 wirft(static fn() => $tun(['kennung' => 'falsch']), 'schon erledigt', 'falsche Kennung');
 wirft(static fn() => $tun(['kennung' => ['x']]), 'schon erledigt', 'Kennung als Liste');
@@ -148,6 +148,21 @@ check($da === ['a@example.org', 'b@example.org', 'c@example.org'], 'zwei Adresse
 [$t, $da] = $uebernehmen('handy', '0170 7770003', $tel('+49 (0)170 777 0003'));
 check($t === 'Handynummer stand in T2med schon so.' && $da === [], 'anders geschrieben ist dieselbe Nummer');
 check($offen() === [], 'danach nichts offen: ' . json_encode($offen()));
+
+// ---- Ohne Versionsnummer: Rückfrage an der Karte „In T2med steht: …. Ersetzen durch …?“ --------------------------------------
+$melden(['handy' => '0170 7770005']);
+$fhir->patient = ['meta' => [], 'telecom' => $tel('030 1234580', '0170 5550009')] + $t2; $fhir->puts = [];
+$n = ['feld' => 'handy', 'kennung' => $kenn('handy', '+491707770005')];
+$f1 = $tun($n);
+check($f1 === ['frage' => ['satz' => 'In T2med steht: 0170 5550009. Ersetzen durch 0170 7770005?', 'alt' => '0170 5550009']] && $fhir->puts === [] && isset($offen()['handy']), 'gefragt, nichts geschrieben, Frage bleibt offen: ' . json_encode($f1));
+check(isset($tun($n + ['wahl' => 'ersetzen'])['frage']) && isset($tun($n + ['wahl' => ['x'], 'alt' => '0170 5550009'])['frage']) && $fhir->puts === [], 'ohne den angezeigten Wert gilt keine Antwort');
+$f2 = $tun($n + ['wahl' => 'ersetzen', 'alt' => '0170 1110001']);
+check(str_starts_with($f2['frage']['satz'] ?? '', 'In T2med hat sich die Angabe inzwischen geändert.') && $f2['frage']['alt'] === '0170 5550009' && $fhir->puts === [], 'anderer Stand als angezeigt: noch einmal fragen');
+check($tun($n + ['wahl' => 'ersetzen', 'alt' => '0170 5550009']) === 'Handynummer in T2med eingetragen, bisher 0170 5550009.' && array_column($fhir->patient['telecom'], 'value') === ['030 1234580', '0170 7770005'], '„Ersetzen“');
+$post(); check($offen() === [], 'erledigt');
+$melden(['handy' => '0170 7770006']);
+check(str_contains((string)$tun(['kennung' => $kenn('handy', '+491707770006'), 'wahl' => 'zusatz', 'alt' => '0170 7770005'] + $n), 'Die bisherigen stehen dort weiter') && array_column($fhir->patient['telecom'], 'value') === ['030 1234580', '0170 7770005', '0170 7770006'], '„Zusätzlich eintragen“');
+$post();
 
 // ---- Die Nummer einer Auskunftsperson ist nie die neue Handynummer des Patienten (steht sie schon als solche da, fragt trotzdem niemand) ----
 $melden(['handy' => '0170 7770004']);
