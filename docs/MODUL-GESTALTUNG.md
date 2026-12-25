@@ -166,9 +166,9 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Drucker und Drucken | `drucken` | `drucke`, `etikett` |
 | Vidieren, Aufbewahrung, Löschfristen | `archiv` | `aufbewahr`, `löschfrist`, `archiv` |
 | Einwilligung und Unterschrift | `unterschrift` | `einwilligung`, `^unterschrift ` |
-| Zahlung, Gehalt, Tarif | `euro` | `zahlung`, `sumup`, `tarif`, `gehalt` |
+| Zahlung, Gehalt, Tarif | `euro` | `zahlung`, `sumup`, `tarif`, `gehalt`, `zuschläge` |
 | Eigene Rechnungen | `beleg` | `eigene rechnung` |
-| Rechnungen | `rechnung` | `rechnungen aus` |
+| Rechnungen | `rechnung` | `rechnungen aus`, `hzv pauschale` |
 | Knöpfe (Gesehen mit einem Tipp) | `haken` | `^knöpfe ` |
 | Arzt, Vidieren | `arzt` | `vidier`, `arzt und` |
 | T2med und Patientenakte | `herz` | `t2med`, `^akte `, `4 stunden` |
@@ -187,7 +187,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Dienstplan, Wochenplan, Termine | `kalender` | `plan `, `termin` |
 | Anlässe für Termine | `liste` | `anlässe` |
 | TIRADS-Rechner | `sono-schilddruese` | `tirads` |
-| Buchhaltung, Messwerte, Rechner | `tabelle` | `buchhaltung`, `messwert`, `rechner` |
+| Buchhaltung, Messwerte, Rechner | `tabelle` | `buchhaltung`, `messwert`, `rechner`, `beträge` |
 | Benutzer, Funktionen, Bewerbungen | `team` | `benutzer`, `personen`, `funktionen`, `bewerbung`, `rufgruppen` |
 | Protokoll, Zustand, eingelesene Dateien | `verlauf` | `protokoll`, `zustand`, `eingelesene` |
 | Auswertung und Scores | `statistik` | `auswertung`, `scores`, `statistik` |
@@ -202,7 +202,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Notfallwörter | `warnung` | `notfall` |
 | Kühlschränke | `thermometer` | `kühlschr` |
 | Geräte | `geraet` | `gerät` |
-| Google-Unternehmensprofil | `arztpraxis` | `google`, `praxis und` |
+| Google-Unternehmensprofil, Fachrichtung | `arztpraxis` | `google`, `praxis und`, `fachrichtung` |
 | Versand | `senden` | `versand` |
 | Verbindung ins Internet, Homepage | `link` | `feste links`, `direktlinks`, `verbindung`, `briefkasten` |
 | Fortbildungen | `dokument` | `fortbildung`, `nachweis` |

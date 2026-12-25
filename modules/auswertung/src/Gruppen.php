@@ -1,0 +1,144 @@
+<?php
+declare(strict_types=1);
+namespace PraxisherzAuswertung;
+
+/**
+ * Ziffern verstehen: Gruppe, Kurzname, Vertragsname, Bezugsziffern. Alles aus den gewählten Paketen, Gruppen auch von der Praxis geändert. Was kein Muster trifft, heißt „Sonstige“.
+ * Muster: „03230“ (auch mit Buchstaben dahinter), „03220H“ (genau diese), „03001-03005“, „89*“. Bei der HZV zählen führende Nullen nicht (1410 = 01410), je Vertrag eigene Muster gehen vor.
+ */
+final class Gruppen {
+    public const SONSTIGE = 'sonstige';
+    /** @var array<string, array{name:string, still:bool, muster:list<array{0:string,1:string,2:string}>}> Gruppe → Muster [Bereich, Vertrag oder *, Muster] */
+    public array $gruppen = [];
+    private ?array $fach; private ?array $hzv;
+    /** @var array<string,string> */
+    private array $gemerkt = [];
+
+    public function __construct(?string $fach = null, ?string $hzv = null, ?array $eigene = null) {
+        $this->fach = Pakete::lesen('fach', $fach ?? Einst::fach());
+        $this->hzv = Pakete::lesen('hzv', $hzv ?? Einst::hzv());
+        $this->gruppen = $this->vorgabe();
+        foreach ($eigene ?? (array)Einst::lesen('gruppen', []) as $id => $g) {
+            if (!is_array($g)) continue;
+            if (($g['weg'] ?? false) === true) { unset($this->gruppen[$id]); continue; }
+            $this->gruppen[(string)$id] = ['name' => (string)$g['name'], 'still' => ($g['still'] ?? false) === true, 'muster' => $g['muster']];
+        }
+    }
+
+    /** Gruppen, wie die Pakete sie mitbringen. */
+    public function vorgabe(): array {
+        $aus = [];
+        foreach ([$this->fach, $this->hzv] as $p) foreach ($p['gruppen'] ?? [] as $g) {
+            $aus[$g['id']] ??= ['name' => $g['name'], 'still' => ($g['still'] ?? false) === true, 'muster' => []];
+            foreach ($g['ebm'] ?? [] as $m) $aus[$g['id']]['muster'][] = ['ebm', '*', $m];
+            foreach ($g['goae'] ?? [] as $m) $aus[$g['id']]['muster'][] = ['goae', '*', $m];
+            foreach ($g['hzv'] ?? [] as $v => $liste) foreach ($liste as $m) $aus[$g['id']]['muster'][] = ['hzv', $v, $m];
+        }
+        return $aus;
+    }
+
+    /** Vertrag ohne Fassung: AOK_BY_HZV_S15 → AOK_BY_HZV */
+    public static function stamm(string $vertrag): string { return (string)preg_replace('/_S\d{1,3}$/D', '', $vertrag); }
+    public function vertrag(string $vertrag): string { return (string)($this->hzv['vertraege'][self::stamm($vertrag)] ?? $vertrag); }
+    public static function schluessel(string $bereich, string $ziffer): string {
+        if ($bereich !== 'hzv') return $ziffer;
+        $o = ltrim($ziffer, '0');
+        return $o === '' ? '0' : $o;
+    }
+    /** Trifft ein Muster? 0 = nein, sonst je genauer desto höher. */
+    private static function treffer(string $bereich, string $ziffer, string $muster): int {
+        $z = self::schluessel($bereich, $ziffer);
+        if (str_ends_with($muster, '*')) return str_starts_with($z, self::schluessel($bereich, substr($muster, 0, -1))) ? 1 : 0;
+        $ohne = preg_match('/^(\d+)[A-Za-z]{1,2}$/D', $z, $m) ? $m[1] : $z;
+        if (preg_match('/^(\d+)-(\d+)$/D', $muster, $m)) {
+            if (!ctype_digit($ohne)) return 0;
+            if ($bereich !== 'hzv' && strlen($ohne) !== strlen($m[1])) return 0;
+            return (int)$ohne >= (int)$m[1] && (int)$ohne <= (int)$m[2] ? 2 : 0;
+        }
+        $m = self::schluessel($bereich, $muster);
+        return $z === $m ? 4 : ($ohne === $m ? 3 : 0);
+    }
+
+    public function gruppe(string $bereich, string $vertrag, string $ziffer): string {
+        $s = "$bereich\t$vertrag\t$ziffer";
+        if (isset($this->gemerkt[$s])) return $this->gemerkt[$s];
+        $beste = 0; $aus = self::SONSTIGE; $stamm = self::stamm($vertrag);
+        foreach ($this->gruppen as $id => $g) foreach ($g['muster'] as [$b, $v, $m]) {
+            if ($b !== $bereich || ($v !== '*' && $v !== $vertrag && $v !== $stamm)) continue;
+            $t = self::treffer($bereich, $ziffer, $m);
+            if ($t > 0 && $v !== '*') $t += 10;
+            if ($t > $beste) { $beste = $t; $aus = (string)$id; }
+        }
+        return $this->gemerkt[$s] = $aus;
+    }
+    public function gruppenname(string $id): string { return $this->gruppen[$id]['name'] ?? 'Sonstige'; }
+    /** Kennnummern ohne Betrag: keine Hinweise. */
+    public function still(string $id): bool { return $this->gruppen[$id]['still'] ?? false; }
+
+    /** Kurzname, sonst der Text der Datei (gekürzt). */
+    public function name(string $bereich, string $ziffer, string $text, int $laenge = 60): string {
+        $namen = $bereich === 'goae' ? [] : (($bereich === 'hzv' ? $this->hzv : $this->fach)['namen'] ?? []);
+        $z = $ziffer === '0000' ? $ziffer : self::schluessel($bereich, $ziffer);
+        $n = $namen[$z] ?? null;
+        if ($n !== null) return $n;
+        if ($text === '') return 'Ziffer ' . $ziffer;
+        return mb_strlen($text) > $laenge ? rtrim(mb_substr($text, 0, $laenge - 1)) . '…' : $text;
+    }
+
+    /** Bezug der Änderungen: bei EBM die Versichertenpauschalen, bei HZV die Arztkontakte (0000) desselben Vertrags, bei Privat keiner. */
+    public function istBezug(string $bereich, string $ziffer): bool {
+        foreach ($bereich === 'ebm' ? ($this->fach['faelle'] ?? []) : ($bereich === 'hzv' ? ($this->hzv['kontakte'] ?? ['0000']) : []) as $m) if (self::treffer($bereich, $ziffer, $m) > 0) return true;
+        return false;
+    }
+    /** Paare, deren Verhältnis eine Frage wert ist. @return list<array{0:string,1:string}> */
+    public function verwandt(string $bereich): array { return ($bereich === 'ebm' ? $this->fach : ($bereich === 'hzv' ? $this->hzv : null))['verwandt'] ?? []; }
+    public function belege(): array { return array_filter([$this->fach['name'] ?? '' => $this->fach['beleg'] ?? '', 'HZV ' . ($this->hzv['name'] ?? '') => $this->hzv['beleg'] ?? '']); }
+
+    // ---- Bearbeiten als Text: je Zeile „EBM: 03001-03005, 03230“, „HZV: …“, „HZV AOK_BY_HZV: …“, „Privat: …“
+    public static function alsText(array $muster): string {
+        $z = [];
+        foreach ($muster as [$b, $v, $m]) $z[Statistik::BEREICHE[$b] . ($v === '*' ? '' : ' ' . $v)][] = $m;
+        return implode("\n", array_map(static fn(string $k, array $l): string => $k . ': ' . implode(', ', $l), array_keys($z), $z));
+    }
+    /** @return list<array{0:string,1:string,2:string}> */
+    public static function ausText(string $text): array {
+        $aus = [];
+        foreach (preg_split('/\R/u', $text) ?: [] as $i => $zeile) {
+            if (trim($zeile) === '') continue;
+            if (!preg_match('/^\s*(EBM|HZV|Privat|GOÄ)(?:\s+([A-Za-z0-9_-]{2,60}))?\s*:\s*(.*)$/iuD', $zeile, $m) || ($m[2] !== '' && strcasecmp($m[1], 'HZV') !== 0)) {
+                throw new \InvalidArgumentException('Zeile ' . ($i + 1) . ' muss mit „EBM:“, „HZV:“, „HZV <Vertrag>:“ oder „Privat:“ beginnen.');
+            }
+            $b = match (mb_strtolower($m[1])) { 'ebm' => 'ebm', 'hzv' => 'hzv', default => 'goae' };
+            foreach (preg_split('/[,;]+/', $m[3]) ?: [] as $x) {
+                if (($x = trim($x)) === '') continue;
+                $x = (string)preg_replace('/\s*[–-]\s*(?=\d+$)/u', '-', $x);
+                if (!preg_match('/^(\d{1,6}-\d{1,6}|[\p{L}\d][\p{L}\d _.-]{0,38}\*?)$/uD', $x)) throw new \InvalidArgumentException('Zeile ' . ($i + 1) . ': „' . mb_substr($x, 0, 30) . '“ ist keine Ziffer. Möglich: 03230, 03001-03005, 89*.');
+                $aus[] = [$b, $m[2] !== '' ? $m[2] : '*', $x];
+            }
+        }
+        if (count($aus) > 400) throw new \InvalidArgumentException('Das sind zu viele Ziffern für eine Gruppe.');
+        return $aus;
+    }
+
+    public static function speichern(string $id, string $name, string $text): void {
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > 40) throw new \InvalidArgumentException('Bitte einen Namen mit höchstens 40 Zeichen eintragen.');
+        $muster = self::ausText($text);
+        Speicher::schreiben(static function () use ($id, $name, $muster): void {
+            $g = new self(); $eigene = (array)Einst::lesen('gruppen', []);
+            if ($id !== '' && !isset($g->gruppen[$id])) throw new \InvalidArgumentException('Diese Gruppe gibt es nicht mehr.');
+            foreach ($g->gruppen as $i => $x) if ((string)$i !== $id && mb_strtolower($x['name']) === mb_strtolower($name)) throw new \InvalidArgumentException('Eine Gruppe mit diesem Namen gibt es schon.');
+            if ($id === '') { if (count($g->gruppen) >= 40) throw new \InvalidArgumentException('Mehr als 40 Gruppen gehen nicht.'); $id = 'e' . bin2hex(random_bytes(4)); }
+            $eigene[$id] = ['name' => $name, 'still' => $g->gruppen[$id]['still'] ?? false, 'muster' => $muster];
+            Einst::setzen('gruppen', $eigene);
+        });
+    }
+    public static function entfernen(string $id): void {
+        Speicher::schreiben(static function () use ($id): void {
+            $g = new self(); $eigene = (array)Einst::lesen('gruppen', []);
+            if (!isset($g->gruppen[$id])) throw new \InvalidArgumentException('Diese Gruppe gibt es nicht mehr.');
+            if (isset($g->vorgabe()[$id])) $eigene[$id] = ['weg' => true]; else unset($eigene[$id]);
+            Einst::setzen('gruppen', $eigene);
+        });
+    }
+}

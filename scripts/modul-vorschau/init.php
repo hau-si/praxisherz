@@ -159,5 +159,8 @@ require __DIR__ . '/init-sono.php';
 // Kalender: Terminzeiten und vergebene Termine
 require __DIR__ . '/init-kalender.php';
 
+// Auswertung: erfundene Statistiken aus fünf Quartalen
+require __DIR__ . '/init-auswertung.php';
+
 // Dokumente: erfundene Briefe im Posteingang (dringend, beim Arzt, Werbung)
 require __DIR__ . '/init-dokumente.php';

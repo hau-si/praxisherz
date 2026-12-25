@@ -1,0 +1,117 @@
+{
+ "format": 1,
+ "art": "regeln",
+ "teil": "hzv",
+ "land": "BY",
+ "fach": "hausarzt",
+ "name": "HZV Bayern",
+ "von": "2026-4",
+ "geprueft_bis": "2027-1",
+ "geprueft_am": "2026-12-25",
+ "quellen": {
+  "aok": {"name": "AOK Bayern, Anlage 3 ab 01.01.2026 mit Anhängen 3, 8, 9 und 10", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/aok/260126_Anlage_3_Honorarpositionen_ab_01.01.2026.pdf"},
+  "bkk": {"name": "BKK, Honoraranlage ab 01.10.2026", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bkk/Honoraranlage_ab_01.10.26_BKK_GWQLV_BY_in_BY_Final-10.pdf"},
+  "ek": {"name": "Ersatzkassen, Honoraranlage ab 01.01.2026", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/ek/Honoraranlage_ab_01.01.26___EK_in_BY_offen.pdf"},
+  "tk": {"name": "TK, Honoraranlage ab 01.07.2026", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/tk/Honoraranlage_ab_01.07.26___TK_in_BY_Gültig.pdf"},
+  "ikk": {"name": "IKK classic, Honoraranlage ab 01.07.2025 (Fortgeltung)", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/ikk-classic/Honoraranlage_ab_01.07.25___IKK_classic_in_BY_Final.pdf"},
+  "bahn": {"name": "BAHN-BKK, Honoraranlage ab 01.07.2026", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bahn-bkk/Honoraranlage_ab_01.07.26___BAHN-BKK_in_BY_Gültig.pdf"}
+ },
+ "betraege": {
+  "abzug.mitglied": {"name": "Verwaltungskostenpauschale für Mitglieder im Hausärzteverband", "wert": 3.0, "einheit": "%", "quelle": "aok", "sicher": "belegt"},
+  "abzug.andere": {"name": "Verwaltungskostenpauschale für Nichtmitglieder", "wert": 5.0, "einheit": "%", "quelle": "aok", "sicher": "belegt"}
+ },
+ "vertraege": {
+  "AOK_BY_HZV": {
+   "name": "AOK Bayern",
+   "stand": "01.01.2026",
+   "quelle": "aok",
+   "posten": [
+    {"id": "p1a", "name": "Strukturpauschale (P1a)", "art": "e", "betrag": 4.0},
+    {"id": "p1b", "name": "VERAH (P1b)", "art": "e", "betrag": 2.5, "schalter": "verah", "deckel": {"36": 700, "28": 525, "19": 350}},
+    {"id": "p1c", "name": "PCM (P1c)", "art": "e", "betrag": 6.0, "schalter": "pcm", "deckel": {"36": 1000, "28": 500, "19": 250}},
+    {"id": "p1d", "name": "Telemedizin (P1d)", "art": "e", "betrag": 2.0, "schalter": "telemedizin", "je": ["p1b", "p1c"]},
+    {"id": "p2", "name": "Grundpauschale (P2)", "art": "k", "betrag": 53.5, "ziffer": "0000"},
+    {"id": "p3", "name": "Chronikerpauschale (P3)", "art": "c", "betrag": 46.5, "ziffer": "0003"},
+    {"id": "1417", "name": "Zuschlag zum Besuch durch die VERAH (1417)", "art": "je", "betrag": 15.0, "zaehler": ["1417"], "je_patient": 3},
+    {"id": "1417t", "name": "Zuschlag zu 1417 mit Telemedizin", "art": "je", "betrag": 10.0, "zaehler": ["1417"], "je_patient": 3, "schalter": "telemedizin"},
+    {"id": "psycho", "name": "Psychosomatik (35100, 35110)", "art": "je", "betrag": 18.0, "zaehler": ["35100", "35110"], "ohne_betrag": true, "anteil": 25}
+   ]
+  },
+  "BKK_BY_HZV": {
+   "name": "BKK",
+   "stand": "01.10.2026",
+   "quelle": "bkk",
+   "posten": [
+    {"id": "pcm", "name": "PCM", "art": "e", "betrag": {"36": 3.5, "28": 2.63, "19": 1.75}, "schalter": "pcm"},
+    {"id": "psycho", "name": "Psychosomatik", "art": "e", "betrag": 4.0, "schalter": "psycho"},
+    {"id": "p2", "name": "Grundpauschale (P2)", "art": "k", "betrag": {"0 bis 5 Jahre": 40.0, "6 bis 59 Jahre": 38.0, "ab 60 Jahre": 50.0}, "ziffer": "0000", "hinweis": "Genau 60 Jahre ist im Vertrag nicht geregelt; angenommen ist die höchste Stufe."},
+    {"id": "verah", "name": "VERAH-Zuschlag zur Chronikerpauschale", "art": "c", "betrag": 10.0, "schalter": "verah"},
+    {"id": "palliativ", "name": "Palliativbesuche", "art": "angabe", "betrag": 20.0, "feld": "pal"}
+   ],
+   "warnung": {"ziffern": ["35100", "35110"], "text": "35100 und 35110 sind seit dem 01.10.2026 durch die Pauschale von 4,00 € ersetzt. Der Betrag in der Datei ist deshalb wohl zu hoch."}
+  },
+  "EK_BY_HZV": {
+   "name": "Ersatzkassen (ohne TK)",
+   "stand": "01.01.2026",
+   "quelle": "ek",
+   "posten": [
+    {"id": "p2", "name": "Grundpauschale (P2)", "art": "k", "betrag": 40.0, "ziffer": "0000"},
+    {"id": "verah", "name": "VERAH-Zuschlag zur Chronikerpauschale", "art": "c", "betrag": 8.0, "schalter": "verah"},
+    {"id": "palliativ", "name": "Palliativbesuche (1490)", "art": "angabe", "betrag": 20.0, "feld": "pal", "ziffer": "1490"}
+   ]
+  },
+  "TK_HZV": {
+   "name": "Techniker (TK)",
+   "stand": "01.07.2026",
+   "quelle": "tk",
+   "posten": [
+    {"id": "p1", "name": "Struktur- und Qualitätspauschale (P1)", "art": "e", "betrag": 6.0},
+    {"id": "arriba", "name": "arriba", "art": "e", "betrag": 1.0, "schalter": "arriba"},
+    {"id": "psycho", "name": "Psychosomatik", "art": "e", "betrag": 4.0, "schalter": "psycho"},
+    {"id": "p2", "name": "Grundpauschale (P2)", "art": "k", "betrag": 46.0, "ziffer": "0000"},
+    {"id": "siegel", "name": "Siegel „Nachhaltige Praxis“", "art": "k", "betrag": 3.0, "schalter": "tk_siegel"},
+    {"id": "termine", "name": "Online-Termine", "art": "k", "betrag": 2.0, "schalter": "tk_termine"},
+    {"id": "vorsorge", "name": "VorsorgePlaner und KIM", "art": "k", "betrag": 2.0, "schalter": "tk_vorsorge"},
+    {"id": "amts", "name": "AMTS-Modul", "art": "k", "betrag": 2.0, "schalter": "tk_amts"},
+    {"id": "impf", "name": "Impfmodul", "art": "k", "betrag": 2.0, "schalter": "tk_impf"},
+    {"id": "verah", "name": "VERAH-Zuschlag zur Chronikerpauschale", "art": "c", "betrag": 8.0, "schalter": "verah", "stunden": 19, "alle_vertraege": 750},
+    {"id": "palliativ", "name": "Palliativbesuche", "art": "angabe", "betrag": 20.0, "feld": "pal"},
+    {"id": "geriatrie", "name": "Besuche geriatrischer Patienten", "art": "angabe", "betrag": 15.0, "feld": "ger"}
+   ]
+  },
+  "SI_IKK_HZV": {
+   "name": "IKK classic",
+   "stand": "01.07.2025, gilt nach § 11 Abs. 6 fort",
+   "quelle": "ikk",
+   "posten": [
+    {"id": "p1", "name": "Strukturpauschale (P1), 28,00 € im Jahr", "art": "e", "betrag": 7.0},
+    {"id": "grippe", "name": "Grippequote erreicht", "art": "e", "betrag": 0.5, "schalter": "ikk_grippe"},
+    {"id": "psycho", "name": "Psychosomatik, 7,00 € im Jahr", "art": "e", "betrag": 1.75, "schalter": "psycho"},
+    {"id": "p2", "name": "Grundpauschale (P2)", "art": "k", "betrag": 44.0, "ziffer": "0000"},
+    {"id": "pharma", "name": "Pharmakotherapie laut Abrechnungsnachweis", "art": "k", "betrag": null, "schalter": "ikk_pharma"},
+    {"id": "verah", "name": "VERAH-Zuschlag zur Chronikerpauschale", "art": "c", "betrag": 7.0, "schalter": "verah"},
+    {"id": "palliativ", "name": "Palliativpatienten", "art": "angabe", "betrag": 145.0, "feld": "pal"},
+    {"id": "geriatrie", "name": "Besuche geriatrischer Patienten", "art": "angabe", "betrag": 15.0, "feld": "ger"}
+   ]
+  },
+  "BKK_BAHN_HZV": {
+   "name": "BAHN-BKK",
+   "stand": "01.07.2026",
+   "quelle": "bahn",
+   "posten": [
+    {"id": "psycho", "name": "Psychosomatik", "art": "e", "betrag": 4.0, "schalter": "psycho"},
+    {"id": "p2", "name": "Grundpauschale (P2)", "art": "k", "betrag": 43.0, "ziffer": "0000"},
+    {"id": "innovation", "name": "Innovationszuschlag (3 von 5 Merkmalen)", "art": "k", "betrag": 8.0, "schalter": "bahn"},
+    {"id": "verah", "name": "VERAH-Zuschlag zur Chronikerpauschale", "art": "c", "betrag": 8.0, "schalter": "verah"},
+    {"id": "palliativ", "name": "Palliativbesuche", "art": "angabe", "betrag": 20.0, "feld": "pal"}
+   ]
+  }
+ },
+ "nicht": [
+  ["Chronikerpauschale (P3) bei BKK, Ersatzkassen, TK, IKK und BAHN-BKK", "steht schon mit Betrag in der Datei"],
+  ["Pharmakotherapie bei TK und BAHN-BKK", "ist derzeit ausgesetzt"],
+  ["Vergütungsobergrenzen", "gelten im Durchschnitt aller Ärzte eines Vertrags"],
+  ["Ziffern mit 0 € im Ziffernkranz", "sind in der Pauschale enthalten"],
+  ["Geriatrie, Palliativ und Pharmakotherapie ohne Eintrag", "Diagnosen und Quoten stehen nicht in der Datei"]
+ ]
+}

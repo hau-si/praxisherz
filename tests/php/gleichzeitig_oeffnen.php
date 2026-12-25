@@ -94,6 +94,7 @@ $arten = [
     'kontaktliste' => ['kontaktliste.sqlite', 0, 'DROP TABLE punkte'],
     'dokumente' => ['dokumente.db', 24, 'DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
         . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet'],
+    'auswertung' => ['auswertung.db', 0, 'DROP TABLE anteile; DROP TABLE zeilen; DROP TABLE einlesungen; DROP TABLE vorschau; DROP TABLE geprueft; DROP TABLE einstellungen'],
     'kalender' => ['kalender.db', 9, 'DROP TABLE menue; DROP TABLE menue_auftraege; ALTER TABLE termine DROP COLUMN menue'],
     'fragebogen' => ['fragebogen.db', 19, 'ALTER TABLE einladungen DROP COLUMN pvs_offen'],
     'homepage' => ['homepage.db', 4, ''],

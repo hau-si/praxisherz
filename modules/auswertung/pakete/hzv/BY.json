@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "art": "hzv",
+  "kennung": "BY",
+  "name": "Bayern",
+  "beleg": "Zuordnung nach der Gegenüberstellung der Leistungsziffern des Hausärzteverbands, gültig ab 01.10.2026 (dort „Angaben ohne Gewähr“). Welche Kasse hinter SI_IKK_HZV steht, ist aus dem Kürzel erschlossen. Keine Beträge und keine Abrechnungsregeln.",
+  "kontakte": ["0000"],
+  "vertraege": {
+    "AOK_BY_HZV": "AOK Bayern",
+    "BKK_BY_HZV": "BKK",
+    "EK_BY_HZV": "Ersatzkassen (ohne TK)",
+    "TK_HZV": "Techniker (TK)",
+    "SI_IKK_HZV": "IKK classic",
+    "BKK_BAHN_HZV": "BAHN-BKK"
+  },
+  "verwandt": [["35100", "35110"], ["01732", "01745"]],
+  "gruppen": [
+    {"id": "kontakte", "name": "Arztkontakte (0000)", "hzv": {"*": ["0000"]}},
+    {"id": "pauschalen", "name": "Pauschalen", "hzv": {"*": ["0004", "0005", "0005D"]}},
+    {"id": "chroniker", "name": "Chroniker", "hzv": {"*": ["0003"]}},
+    {"id": "geriatrie", "name": "Geriatrie", "hzv": {"*": ["03240", "03360", "03362"], "TK_HZV": ["3250"], "SI_IKK_HZV": ["3250", "3251"]}},
+    {"id": "besuche", "name": "Besuche", "hzv": {"*": ["1410", "1410Z", "1413", "1416", "1417"], "BKK_BY_HZV": ["1400"], "AOK_BY_HZV": ["4401-4403"], "EK_BY_HZV": ["4401-4404"]}},
+    {"id": "unzeiten", "name": "Unzeiten", "hzv": {"*": ["01100", "01100.2", "01101"]}},
+    {"id": "palliativ", "name": "Palliativ", "hzv": {"*": ["0001", "3730"]}},
+    {"id": "psychosomatik", "name": "Psychosomatik", "hzv": {"*": ["35100", "35110"]}},
+    {"id": "vorsorge", "name": "Vorsorge", "hzv": {"*": ["01707", "01711-01721", "1724", "1725", "1726", "01731", "01732", "01737", "01745", "01746", "01747", "01748", "1790", "1791"]}},
+    {"id": "sonographie", "name": "Sonographie", "hzv": {"*": ["33012", "33042", "33060", "33061", "2000"]}},
+    {"id": "technik", "name": "Technik", "hzv": {"*": ["03321", "03322", "03324", "03330"]}},
+    {"id": "wunden", "name": "Wunden und kleine Eingriffe", "hzv": {"*": ["2301", "02300-02302", "2310", "02311", "02311_L", "02311_R", "02312", "02312_L", "02312_R"]}},
+    {"id": "impfungen", "name": "Impfungen", "hzv": {"*": ["89*"]}},
+    {"id": "labor", "name": "Labor", "hzv": {"*": ["32460"]}}
+  ],
+  "namen": {
+    "0000": "Arztkontakte", "0003": "Chronikerzuschlag", "0004": "Vertreterpauschale", "0005": "Zielauftragspauschale", "1410": "Hausbesuch", "1413": "Mitbesuch", "3240": "Geriatrisches Basisassessment", "3360": "Geriatrisches Basisassessment",
+    "1732": "Gesundheitsuntersuchung", "1745": "Hautkrebs-Früherkennung", "1746": "Hautkrebs-Früherkennung mit Gesundheitsuntersuchung", "1731": "Krebsfrüherkennung Mann",
+    "33012": "Ultraschall Schilddrüse", "33042": "Ultraschall Abdomen", "35100": "Psychosomatik, Diagnostik", "35110": "Psychosomatik, Gespräch"
+  }
+}

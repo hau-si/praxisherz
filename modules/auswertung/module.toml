@@ -1,0 +1,52 @@
+# Auswertung: liest die Statistiken aus T2med (EBM, HZV, Privat) je Quartal ein und vergleicht sie. Gespeichert werden nur Summen, nie Patientendaten, nie die Datei selbst.
+# Fachrichtung und HZV-Bundesland sind Pakete (pakete/fach, pakete/hzv); ein weiteres Paket ist nur eine Datei mehr. Diese enthalten nie Beträge.
+# Abrechnungsregeln mit Beträgen, Schwellen und Quellen liegen je KV bzw. HZV-Land und Gültigkeit in pakete/regeln (Pflege: README.md, „Regelstand pflegen“).
+
+[module]
+id = "auswertung"
+name = "Auswertung"
+version = "0.1.0-beta.1"
+core_api = "19"
+description = "Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert, was ist neu, was ist verschwunden? Nur Summen, ohne Patientendaten."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring"]
+user = "ph-auswertung"
+data = "/var/lib/praxisherz/auswertung"
+
+[web]
+path = "/auswertung"
+upstream = "unix:/run/praxisherz/auswertung/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+hinweise = true
+# Für die freiwillige Zuordnung der Kürzel aus T2med zu Personen (Einstellungen)
+personen = "alle"
+
+# Beide bewusst ohne Vorgabe für MFA: Die Statistik enthält die Umsätze der Praxis.
+[[rights]]
+id = "ansehen"
+label = "Auswertung: Statistik der Abrechnung ansehen"
+
+[[rights]]
+id = "einlesen"
+label = "Auswertung: Statistikdateien aus T2med einlesen und entfernen"
+
+[[connections]]
+id = "zeiten"
+purpose = "Bundesland für die HZV vorschlagen (an den Feiertagen erkannt) und Sprechstunden zu Randzeiten für die Vorhaltepauschale"
+required = false
+
+[backup]
+paths = ["/var/lib/praxisherz/auswertung"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"

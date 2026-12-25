@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "art": "fach",
+  "kennung": "hausarzt",
+  "name": "Hausarzt",
+  "beleg": "Gruppen nach den Überschriften und Leistungstexten des EBM, Ausgabe 1. Quartal 2027. Eigene Kurznamen. Keine Beträge und keine Abrechnungsregeln.",
+  "faelle": ["03000-03005"],
+  "verwandt": [["03220", "03221"], ["03360", "03362"], ["35100", "35110"], ["01732", "01745"]],
+  "gruppen": [
+    {"id": "pauschalen", "name": "Pauschalen", "ebm": ["03000-03005", "03010", "03030", "03040-03043", "03060", "03061", "03100", "03110", "03120"]},
+    {"id": "chroniker", "name": "Chroniker", "ebm": ["03220-03222"]},
+    {"id": "gespraech", "name": "Gespräch", "ebm": ["03230"]},
+    {"id": "geriatrie", "name": "Geriatrie", "ebm": ["03242", "03360", "03362"]},
+    {"id": "besuche", "name": "Besuche", "ebm": ["01410-01418", "03062-03065", "38100", "38105", "38200", "38202", "38205", "38207"]},
+    {"id": "unzeiten", "name": "Unzeiten", "ebm": ["01100-01102"]},
+    {"id": "palliativ", "name": "Palliativ", "ebm": ["03370-03373", "37300", "37302", "37305", "37306", "37314", "37317", "37318", "37320"]},
+    {"id": "psychosomatik", "name": "Psychosomatik", "ebm": ["35100", "35110"]},
+    {"id": "vorsorge", "name": "Vorsorge", "ebm": ["01707", "01711-01723", "01731", "01732", "01734", "01737", "01740", "01745-01748"]},
+    {"id": "sonographie", "name": "Sonographie", "ebm": ["33*"]},
+    {"id": "technik", "name": "Technik", "ebm": ["03241", "03321", "03322", "03324", "03330", "03335"]},
+    {"id": "wunden", "name": "Wunden und kleine Eingriffe", "ebm": ["02300-02302", "02310-02314"]},
+    {"id": "impfungen", "name": "Impfungen", "ebm": ["89*"]},
+    {"id": "labor", "name": "Labor", "ebm": ["32001", "32025-32999"]},
+    {"id": "kennnummern", "name": "Kennnummern ohne Betrag", "ebm": ["32004-32023", "88*", "99873*"], "still": true}
+  ],
+  "namen": {
+    "03000": "Versichertenpauschale", "03220": "Chronikerzuschlag", "03221": "Zuschlag zur Chronikerpauschale", "03230": "Hausärztliches Gespräch",
+    "03360": "Geriatrisches Basisassessment", "03362": "Geriatrischer Betreuungskomplex", "03321": "Belastungs-EKG", "03322": "Langzeit-EKG", "03324": "Langzeit-Blutdruck", "03330": "Spirographie",
+    "01410": "Hausbesuch", "01413": "Mitbesuch", "01731": "Krebsfrüherkennung Mann", "01732": "Gesundheitsuntersuchung", "01745": "Hautkrebs-Früherkennung", "01746": "Hautkrebs-Früherkennung mit Gesundheitsuntersuchung",
+    "01747": "Beratung Bauchaorta", "01748": "Ultraschall Bauchaorta", "02310": "Behandlung sekundär heilender Wunden", "33012": "Ultraschall Schilddrüse", "33042": "Ultraschall Abdomen",
+    "35100": "Psychosomatik, Diagnostik", "35110": "Psychosomatik, Gespräch"
+  }
+}
