@@ -28,6 +28,7 @@ final class AkteLesen {
     public const NUR_PRAXIS = 'Nachgetragene Impfungen stehen nur in ImpfDocNE.';
     private const ZWECK = 'akte-heute';
     private const INSTALLER = 'Der Dienst zum Lesen der Akte antwortet nicht. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).';
+    private const PLAN_WEG = 'Der vorhin gelesene Medikationsplan steht nicht mehr in der Akte. „Neu laden“ liest auch die älteren Einträge.';
     private const UNGELESEN = 'Bitte in T2med nachsehen.';
 
     /** @param array $stand Einstellung aus dem root-Dienst (Connections::status()['t2med_akte']) */
@@ -109,6 +110,9 @@ final class AkteLesen {
         $ergebnis = self::datei('ergebnis', $k);
         if (is_file($auftrag)) {
             if ((int)@filemtime($auftrag) >= time() - AkteProbe::WARTEN || AkteProbe::beschaeftigt()) return $aus('laeuft', $alt);
+            sleep(1);                                    // vielleicht beginnt der Dienst ihn gerade (zwischen zwei Aufträgen liest er kurz nichts)
+            clearstatcache();
+            if (!is_file($auftrag)) return $aus('laeuft', $alt);
             @unlink($auftrag);
             return $aus('fehler', $alt, self::INSTALLER);
         }
@@ -130,7 +134,8 @@ final class AkteLesen {
                 $alt = $neu;
             } elseif ($was === 'stand') return $aus('fehler', $alt, is_string($d['meldung'] ?? null) ? $d['meldung'] : 'Das Ergebnis ist nicht lesbar. Bitte erneut versuchen.');
         }
-        if ($was === 'stand') return $alt ? $aus('fertig', $alt) : $aus('fehler', null, 'Das Lesen wurde unterbrochen. Bitte erneut versuchen.');
+        // Ein anderes Gerät hat das Ergebnis schon abgeholt (dann ist es frisch) oder das Lesen ist gescheitert (dann steht das dabei)
+        if ($was === 'stand') return $alt && $alt['gelesen'] >= time() - AkteProbe::LAEUFT ? $aus('fertig', $alt) : $aus('fehler', $alt, 'Das Lesen wurde unterbrochen. Bitte erneut versuchen.');
         if ($gilt($alt)) return $aus('fertig', $alt);
         $los = self::schreiben($auftrag, (string)json_encode(['art' => 'patient', 'nummer' => self::nummer((string)$e['nummer']), 'nachname' => trim((string)$e['nachname']), 'vorname' => trim((string)$e['vorname']),
             'geburtsdatum' => (string)$e['geburt'], 'nur_neues' => $alt !== null && ($alt['rest'] ?? '') === ''], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
@@ -147,6 +152,8 @@ final class AkteLesen {
             'rest' => is_string($neu['rest'] ?? null) ? $neu['rest'] : '', 'weitere' => ($neu['weitere'] ?? false) === true];
         if ($alt === null || $alt['ab'] >= $neu['ab']) return $neu;
         $frueher = static fn(array $l, array $da): array => array_values(array_filter($l, static fn(array $x): bool => substr($x['zeit'], 0, 10) < $neu['ab'] && !in_array($x, $da, true)));
+        // Der heute schon gelesene Plan ist aus der Akte verschwunden: Ob davor ein älterer steht, weiß nur ein ganzes Lesen (rest ≠ '' löst es beim nächsten Mal aus)
+        if (!$neu['plan'] && count($frueher($alt['plan'], [])) < count($alt['plan'])) return ['rest' => self::PLAN_WEG] + $neu;
         if (!$neu['plan']) $neu['plan'] = $frueher($alt['plan'], []);
         $neu['impfungen'] = [...$neu['impfungen'], ...$frueher($alt['impfungen'], $neu['impfungen'])];
         return ['ab' => $alt['ab'], 'rest' => $alt['rest'], 'weitere' => $neu['weitere'] || $alt['weitere']] + $neu;
@@ -188,7 +195,9 @@ final class AkteLesen {
     // ---- Karte --------------------------------------------------------------------------------------------------------------
 
     private static function tag(string $zeit): string {
-        $t = $zeit === '' ? false : strtotime(strlen($zeit) === 4 ? $zeit . '-01-01' : $zeit);
+        if (strlen($zeit) === 4) return $zeit;           // nur so genau, wie T2med es angibt
+        if (strlen($zeit) === 7) return substr($zeit, 5) . '.' . substr($zeit, 0, 4);
+        $t = $zeit === '' ? false : strtotime($zeit);
         return $t === false ? 'ohne Datum' : date('d.m.Y', $t);
     }
 
@@ -210,12 +219,14 @@ final class AkteLesen {
         $laeuft = $r['stand'] === 'laeuft';
         $o = $r['stand'] === 'fehler' ? '<p class="error" role="alert">' . V::h($r['meldung']) . ($d ? ' Unten steht der Stand von ' . date('H:i', $d['gelesen']) . ' Uhr.' : '') . '</p>' : '';
         if (!$d) return $o . ($laeuft ? '<p class="muted">Wird aus T2med gelesen …</p>' : '');
-        $um = date('H:i', $d['gelesen']) . ($laeuft && $r['meldung'] === '' ? ' – wird neu gelesen …' : '');
+        $um = date('H:i', $d['gelesen']) . ($laeuft && $r['meldung'] === '' ? '<span class="al-laeuft"> – wird neu gelesen …</span>' : '');
         $zeitraum = 'Einträge vom ' . self::tag($d['ab']) . ' bis ' . self::tag($d['bis']);
         $nichts = static fn(string $satz): string => '<p class="al-nichts">' . $satz . ' <span class="muted">(' . $zeitraum . ', gelesen ' . $um . ')</span></p>';
         if ($d['weitere']) $o .= '<p class="error" role="alert">T2med hat nicht alle Einträge geliefert. Es kann etwas fehlen. ' . self::UNGELESEN . '</p>';
         $o .= '<div class="al-teile"><div class="al-teil"><h3>Medikationsplan</h3>';
-        foreach ($d['plan'] as $p) $o .= '<p class="al-stand">laut T2med vom ' . self::tag($p['zeit']) . ', gelesen ' . $um . '</p>' . self::plan($p);
+        if (count($d['plan']) > 1) $o .= '<p class="error">T2med liefert mehrere Pläne, der jüngste ist nicht eindeutig. Bitte in T2med nachsehen, welcher gilt.</p>';
+        foreach ($d['plan'] as $p) $o .= '<p class="al-stand al-vom">laut T2med' . ($p['zeit'] === '' ? ' ohne Datum' : ' vom ' . self::tag($p['zeit'])) . ', gelesen ' . $um . '</p>'
+            . (self::alt($p['zeit']) ? '<p class="al-alt"><span class="tag warn">Dieser Plan ist über ein Jahr alt</span></p>' : '') . self::plan($p);
         if (!$d['plan']) $o .= $nichts('Keinen Medikationsplan in der Akte gefunden.');
         $o .= '</div><div class="al-teil"><h3>Impfungen in unserer Praxis</h3>'
             . ($d['impfungen'] ? '<p class="al-stand">laut T2med, ' . $zeitraum . ', gelesen ' . $um . '</p><p class="al-praxis">' . self::NUR_PRAXIS . '</p>' . self::impfungen($d['impfungen'])
@@ -224,9 +235,14 @@ final class AkteLesen {
         return $o . ($d['rest'] !== '' ? '<p class="al-rest">Einträge vor dem ' . self::tag($d['ab']) . ' sind nicht gelesen. ' . V::h($d['rest']) . '</p>' : '');
     }
 
+    private static function alt(string $zeit): bool { return $zeit !== '' && substr($zeit, 0, 10) < date('Y-m-d', (int)strtotime('-1 year')); }
+
     private static function plan(array $p): string {
-        $zeilen = array_map(self::mittel(...), array_values(array_filter(array_map('trim', explode("\n", $p['text'])), 'strlen')));
-        if (!$zeilen) return '<p class="al-nichts">Der Eintrag enthält keinen Text. ' . self::UNGELESEN . '</p>';
+        $roh = array_values(array_filter(array_map('trim', explode("\n", $p['text'])), 'strlen'));
+        if (!$roh) return '<p class="al-nichts">Der Eintrag enthält keinen Text. ' . self::UNGELESEN . '</p>';
+        // Eine Klammer geht über zwei Zeilen: Dann ist eine Zeile nicht ein Mittel, Spalten wären geraten
+        foreach ($roh as $z) if (substr_count($z, '(') !== substr_count($z, ')')) return '<p class="al-wort">' . nl2br(V::h(implode("\n", $roh))) . '</p>' . self::gekuerzt($p);
+        $zeilen = array_map(self::mittel(...), $roh);
         $mit = (bool)array_filter(array_column($zeilen, 'zeiten'));
         $o = '<table class="al-plan"><thead><tr><th>Mittel</th>' . ($mit ? '<th class="z">morgens</th><th class="z">mittags</th><th class="z">abends</th><th class="z">nachts</th>' : '<th>Einnahme</th>') . '</tr></thead><tbody>';
         $quer = $mit ? ' colspan="4"' : '';

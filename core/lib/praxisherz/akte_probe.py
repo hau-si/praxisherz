@@ -567,6 +567,7 @@ def lauf() -> int:
         if roh is None:
             (ORDNER / f'ergebnis-{kennung}.json').unlink(missing_ok=True)
             continue
+        (ORDNER / f'teil-{kennung}.json').unlink(missing_ok=True)     # Zwischenstand eines früheren Lesens, den niemand abgeholt hat
         a: dict = {}
         try:
             try:

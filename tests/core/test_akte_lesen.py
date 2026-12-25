@@ -155,6 +155,11 @@ class Akte(tp.Nachbau):
                 self.assertIn('findet keinen Patienten', e['meldung'])
                 self.assertNotIn('Müller', e['meldung'])
                 self.assertEqual(self.zeitraeume(), [], 'keine Akte gelesen')
+        # Im Verzeichnis steht die Nummer des Zwillings (T2med sucht „Max“ und findet auch „Maximilian“): nichts lesen
+        tp.T2med.anfragen = []
+        tp.T2med.antworten['suche'] = (200, tp.bundle(person('pat-8', '4712'), person('pat-9', '4711', vor=('Maximilian',)), total=2))
+        self.assertIn('findet keinen Patienten', self.lesen()['meldung'])
+        self.assertEqual(self.zeitraeume(), [])
         # Zwei mit gleichem Namen und Geburtsdatum: die Nummer entscheidet
         tp.T2med.antworten['suche'] = (200, tp.bundle(person('pat-9', '99'), person(), total=2))
         self.assertEqual(self.lesen()['stand'], 'fertig')
@@ -186,6 +191,52 @@ class Akte(tp.Nachbau):
     def test_zwei_plaene_zur_selben_zeit_stehen_beide_da(self):
         self.eintraege = [tp.eintrag('Medikationsplan', vor(0, 1), 'A (1-0-0-0)', id='p1'), tp.eintrag('Medikationsplan', vor(0, 1), 'B (1-0-0-0)', id='p2')]
         self.assertEqual(sorted(p['text'][0] for p in self.lesen()['plan']), ['A', 'B'])
+
+    def test_eintrag_eines_anderen_patienten(self):
+        for ref in ('Patient/pat-2', 'https://t2med.example.org/fhir/Patient/pat-2/_history/1'):
+            self.eintraege = [tp.eintrag('Medikationsplan', vor(0, 1), PLAN, id='p1'), tp.eintrag('Befund', vor(0, 1), 'x', id='b', subject={'reference': ref})]
+            e = self.lesen()
+            self.assertEqual((e['stand'], 'plan' in e), ('fehler', False))
+            self.assertIn('eines anderen Patienten', e['meldung'])
+        for ref in ({'reference': 'https://t2med.example.org/fhir/Patient/PAT-1/_history/1'}, None, {'display': 'x'}):
+            self.eintraege = [tp.eintrag('Medikationsplan', vor(0, 1), PLAN, id='p1', subject=ref)]
+            self.assertEqual(len(self.lesen()['plan']), 1)
+
+    def test_welcher_plan_gilt_ist_unklar(self):
+        def plan(zeit, text, n):
+            return tp.eintrag('Medikationsplan', vor(0, 1), text, id=f'p{n}', date=zeit)
+        self.antwort = lambda q: (200, tp.bundle(*self.eintraege))
+        gestern = vor(0, 1)
+        for name, eintraege, soll in (
+                ('gleicher Tag, andere Uhrzeit: beide, jüngster zuerst',
+                 [plan(f'{gestern}T08:00:00+01:00', 'A', 1), plan(f'{gestern}T17:00:00+01:00', 'B', 2), plan(f'{vor(0, 9)}T08:00:00+01:00', 'C', 3)], ['B', 'A']),
+                ('ohne Datum kann der jüngste sein', [plan(None, 'A', 1), plan(f'{gestern}T08:00:00+01:00', 'B', 2)], ['B', 'A']),
+                ('gleicher Text nur einmal', [plan(gestern, 'A', 1), plan(f'{gestern}T17:00:00+01:00', 'A', 2)], ['A']),
+                ('Antwort ungeordnet', [plan(f'{vor(0, 9)}T08:00:00+01:00', 'A', 1), plan(f'{gestern}T08:00:00+01:00', 'B', 2), plan(vor(2), 'C', 3)], ['B'])):
+            with self.subTest(name):
+                self.eintraege = eintraege
+                self.assertEqual([p['text'] for p in self.lesen(nur_neues=True)['plan']], soll)
+
+    def test_gekuerzt_ohne_halbe_zeile_und_zu_viele_impfungen(self):
+        self.eintraege = [tp.eintrag('Medikationsplan', vor(0, 1), '<br/>'.join(f'Mittel {n} 50 mg (1-0-0-0)' for n in range(2000)), id='p1')]
+        p = self.lesen(nur_neues=True)['plan'][0]
+        self.assertTrue(p['gekuerzt'] and p['text'].endswith(' 50 mg (1-0-0-0)'))
+        with mock.patch.object(self.al, 'MAX_IMPFUNGEN', 1):
+            self.eintraege = [impfung(vor(0, 5)), impfung(vor(0, 6), gegen='FSME')]
+            e = self.lesen(nur_neues=True)
+        self.assertEqual((e['weitere'], len(e['impfungen'])), (True, 1), 'die Seite sagt, dass etwas fehlt')
+
+    def test_alter_zwischenstand_verschwindet(self):
+        (self.d / f'teil-{K}.json').write_text('{"stand": "teil"}')
+        self.antwort = lambda q: (503, {})
+        self.assertEqual(self.lesen()['stand'], 'fehler')
+        self.assertFalse((self.d / f'teil-{K}.json').exists())
+
+    def test_zu_alt_und_nicht_erreichbar(self):
+        self.antwort = lambda q: (404, {})
+        self.assertIn('26.11', self.lesen()['meldung'])
+        with mock.patch.object(self.ap, '_holen', side_effect=self.ap.Fehler(self.ap.NICHT_ERREICHBAR)):
+            self.assertIn('nicht erreichbar', self.lesen()['meldung'])
 
     def test_zwischenspeicher_nur_heute(self):
         heute, gestern = self.d / f'heute-{K}.json', self.d / f'heute-{K[::-1]}.json'

@@ -75,7 +75,8 @@ def _nummern(p: dict) -> set[str]:
 def _patient(t2: dict, token: str, a: dict) -> str:
     """Kennung in T2med: gesucht wird mit Name und Geburtsdatum, entschieden mit der Patientennummer. Passt nicht genau einer, wird nichts gelesen."""
     treffer, _ = ap.suchen(t2, token, a)
-    ids = {p['id'] for p in treffer if _nummern(p) == {a['nummer']} and p.get('birthDate') == a['geburtsdatum'] and isinstance(p.get('id'), str) and ap.ID.match(p['id'])}
+    # _passt vergleicht Name und Geburtsdatum genau: Bei Zwillingen führte eine vertauschte Nummer im Verzeichnis sonst zur falschen Akte
+    ids = {p['id'] for p in treffer if _nummern(p) == {a['nummer']} and ap._passt(p, a) and isinstance(p.get('id'), str) and ap.ID.match(p['id'])}
     if len(ids) != 1:
         raise ap.Fehler('T2med findet keinen Patienten, bei dem Patientennummer, Name und Geburtsdatum zum Verzeichnis passen. Nichts gelesen. '
                         'Bitte den Eintrag im Verzeichnis mit T2med vergleichen.')
@@ -89,10 +90,19 @@ def _zurueck(tag: datetime.date, jahre: int) -> str:
         return tag.replace(year=tag.year - jahre, day=28).isoformat()
 
 
-def _sammeln(bundle: object, funde: dict[str, dict[str, dict]]) -> bool:
+def _fremd(r: dict, pid: str) -> bool:
+    """Nennt der Eintrag ausdrücklich einen anderen Patienten (subject, laut Leitfaden Patient/{id})?"""
+    s = r.get('subject')
+    ziel = re.search(r'(?:^|/)Patient/([^/?#]+)', s['reference']) if isinstance(s, dict) and isinstance(s.get('reference'), str) else None
+    return bool(ziel) and ziel.group(1).casefold() != pid.casefold()
+
+
+def _sammeln(bundle: object, funde: dict[str, dict[str, dict]], pid: str) -> bool:
     """Einträge „Medikationsplan“ und „Impfung“ dazulegen (je Kennung einmal: Die Grenztage der Abschnitte überlappen). Liefert, ob T2med weitere Seiten nennt."""
     ressourcen, weitere = ap.ressourcen_von(bundle)
     for r in ressourcen:
+        if _fremd(r, pid):
+            raise ap.Fehler('T2med hat Einträge eines anderen Patienten geliefert. Nichts gezeigt. Bitte in T2med nachsehen.')
         if r.get('resourceType') != 'Composition' or r.get('status') == 'entered-in-error' or not isinstance(r.get('title'), str):
             continue
         art = TITEL.get(r['title'].strip().casefold())
@@ -105,11 +115,19 @@ def _sammeln(bundle: object, funde: dict[str, dict[str, dict]]) -> bool:
 
 def _auswahl(funde: dict[str, dict[str, dict]]) -> dict:
     def kurz(e: dict) -> dict:
-        return {'zeit': e['zeit'], 'text': e['text'][:MAX_TEXT], 'gekuerzt': len(e['text']) > MAX_TEXT}
-    plaene = list(funde['plan'].values())
-    juengster = max((e['wann'] for e in plaene), default=0)
+        text = e['text'][:MAX_TEXT]
+        if len(e['text']) > MAX_TEXT and '\n' in text:    # keine halbe Zeile: „50 mg“ darf nicht als „5“ enden
+            text = text[:text.rindex('\n')]
+        return {'zeit': e['zeit'], 'text': text, 'gekuerzt': len(e['text']) > MAX_TEXT}
+
+    def tag(e: dict) -> str:
+        return datetime.date.fromtimestamp(e['wann']).isoformat() if e['zeit'] else ''
+    # T2med legt höchstens einen Plan je Tag an. Stehen doch zwei am jüngsten Tag oder fehlt ein Datum, ist unklar, welcher gilt: alle zeigen, die Seite sagt es dazu.
+    plaene = sorted(funde['plan'].values(), key=lambda e: -e['wann'])
+    juengster = max(map(tag, plaene), default='')
+    gilt = sorted({e['text']: e for e in reversed(plaene) if tag(e) in ('', juengster)}.values(), key=lambda e: -e['wann'])     # gleicher Text nur einmal
     impfungen = sorted(funde['impfungen'].values(), key=lambda e: -e['wann'])
-    return {'plan': [kurz(e) for e in plaene if e['wann'] == juengster], 'impfungen': [kurz(e) for e in impfungen[:MAX_IMPFUNGEN]]}
+    return {'plan': [kurz(e) for e in gilt], 'impfungen': [kurz(e) for e in impfungen[:MAX_IMPFUNGEN]]}
 
 
 def auftrag(v, d: dict, melden) -> dict:
@@ -132,7 +150,7 @@ def auftrag(v, d: dict, melden) -> dict:
             aus['rest'] = 'T2med hat zu lange gebraucht.'
             break
         try:
-            aus['weitere'] |= _sammeln(ap.akte(t2, token, pid, von, bis), funde)
+            aus['weitere'] |= _sammeln(ap.akte(t2, token, pid, von, bis), funde, pid) or len(funde['impfungen']) > MAX_IMPFUNGEN
         except ap.Fehler as f:
             grund = re.sub(r' Bitte einen kürzeren Zeitraum.*', '', str(f))[:300]      # den Zeitraum wählt hier niemand
             if not n:                                    # ohne die jüngsten Einträge wäre jede Anzeige irreführend

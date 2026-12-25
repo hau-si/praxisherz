@@ -99,6 +99,24 @@ class Akte(unittest.TestCase):
                 karte.get_by_text('Ramipril').wait_for()
                 self.assertEqual(self.zahl, 2)
                 self.assertEqual(s.evaluate('JSON.stringify([Object.values(sessionStorage), Object.values(localStorage), location.href]).includes("Ramipril")'), False)
+                # Seite blieb lange offen: beim Wiederkommen wird neu gefragt, der Stand vom Vortag ist vorher weg
+                s.evaluate('''() => { const echt = Date.now; Date.now = () => echt() + 130000; document.dispatchEvent(new Event("visibilitychange")); }''')
+                s.wait_for_selector('.al-neu[disabled]', state='detached')
+                karte.get_by_text('Ramipril').wait_for()
+                s.route('**/patienten/akte', lambda r: r.abort())  # Funkloch: das Gelesene bleibt mit Uhrzeit stehen
+                karte.locator('.al-neu').click()
+                karte.get_by_text('nicht erreichbar').wait_for()
+                self.assertIn('Ramipril', karte.inner_text())
+                s.unroute('**/patienten/akte')
+                s.route('**/patienten/akte', lambda r: r.fulfill(status=403, content_type='application/json', body='{"error": "Sitzung abgelaufen."}'))
+                karte.locator('.al-neu').click()         # abgemeldet oder Recht entzogen: nichts aus der Akte bleibt stehen
+                karte.get_by_text('Sitzung abgelaufen').wait_for()
+                self.assertNotIn('Ramipril', karte.inner_text())
+                s.unroute('**/patienten/akte')
+                karte.locator('.al-neu').click()
+                karte.get_by_text('Ramipril').wait_for()
+                s.evaluate('window.dispatchEvent(new Event("pagehide"))')      # Seite verlassen: „Zurück“ zeigt sie leer
+                self.assertNotIn('Ramipril', karte.inner_text())
                 self.assertEqual(fehler, [])
                 k.close()
 

@@ -6,6 +6,9 @@
 .al-teile { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 18px 32px; align-items: start; }
 .al-teil { min-width: 0; }
 .al-stand { margin: 0 0 6px; font-size: 13px; color: var(--grau-9); }
+.al-vom { font-size: 15px; font-weight: 650; color: inherit; }
+.al-alt { margin: 0 0 6px; }
+.al-wort { margin: 4px 0 0; font-size: 15px; overflow-wrap: anywhere; }
 .al-praxis { margin: 0 0 6px; font-size: 14px; }
 .al-nichts { margin: 4px 0 0; }
 .al-karte table { width: 100%; margin: 0; border-collapse: collapse; }

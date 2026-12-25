@@ -135,7 +135,7 @@ function test_lesen_zeigen_merken(): void {
     check(preg_match('/ carla akte-gelesen$/m', $audit) === 1 && !preg_match('/ller-Test|4711|1970/', $audit), 'Protokoll: ' . $audit);
     // Neu laden: nur das letzte Jahr; Älteres bleibt, im neuen Zeitraum zählt nur das Neue
     [, $d] = fragen($b, $rid, $m, 'neu');
-    check($d['stand'] === 'laeuft' && str_contains($d['html'], 'TST101A') && preg_match('/laut T2med vom 20\.12\.2026, gelesen \d\d:\d\d – wird neu gelesen …/u', $d['html']) === 1, 'bis dahin steht das Bisherige mit Uhrzeit da');
+    check($d['stand'] === 'laeuft' && str_contains($d['html'], 'TST101A') && preg_match('/laut T2med vom 20\.12\.2026, gelesen \d\d:\d\d<span class="al-laeuft"> – wird neu gelesen …/u', $d['html']) === 1, 'bis dahin steht das Bisherige mit Uhrzeit da');
     [$a, $f] = abholen();
     check($a['nur_neues'] === true, 'sparsam');
     file_put_contents($f, fertig(['ab' => '2026-01-01', 'plan' => [e('2026-12-24', 'Neu 10 mg (0-0-1-0)')], 'impfungen' => [e('2026-11-01', 'Impfung mit Priorix gegen MMR (Ch.B. TST411) Injektionsort: Unbekannt')]]));
@@ -182,6 +182,62 @@ function test_nichts_gefunden_und_fehler(): void {
     touch(dateien('auftrag-')[0], time() - 90);
     [, $d] = fragen($b, $rid, $m, 'stand');
     check($d['stand'] === 'fehler' && str_contains($d['html'], 'Installer') && dateien('auftrag-') === [], 'Dienst fehlt');
+}
+
+/** Inhalt der Karte ohne Dienst: $plan = Einträge, sonst wie ein ganzes Lesen */
+function zeigen(array $plan, array $mehr = []): string {
+    return AkteLesen::inhalt(['stand' => 'fertig', 'meldung' => '', 'daten' => $mehr + ['gelesen' => time(), 'ab' => '2016-01-01', 'bis' => date('Y-m-d'), 'plan' => $plan, 'impfungen' => [], 'rest' => '', 'weitere' => false]]);
+}
+
+function test_ungewoehnliche_plaene(): void {
+    $heute = date('Y-m-d');
+    foreach ([['Mittel (alt) 5 mg (1-0-0-0) (bei Bedarf)', 'Mittel (alt) 5 mg (1-0-0-0)', 'bei Bedarf', []], ['Mittel ()', 'Mittel ()', '', []], ['(1-0-0-0)', '(1-0-0-0)', '', []], ['Mittel (1 - 0 - 0 - 0)', 'Mittel', '1 - 0 - 0 - 0', []],
+        ['Mittel (1-0-0-0) nüchtern', 'Mittel (1-0-0-0) nüchtern', '', []], ['Mittel (½-0-0)', 'Mittel', '½-0-0', []], ['Mittel (1½-0-0-¼)', 'Mittel', '1½-0-0-¼', ['1½', '0', '0', '¼']], ["Mittel\t(1-0-0-0)", 'Mittel', '1-0-0-0', ['1', '0', '0', '0']]] as [$z, $m, $einn, $zeiten])
+        check(AkteLesen::mittel($z) === ['mittel' => $m, 'einnahme' => $einn, 'zeiten' => $zeiten], "Zeile: $z");
+    $t = microtime(true);
+    foreach ([str_repeat('(', 20000), str_repeat('()', 10000) . 'x', str_repeat('a (b) ', 3300)] as $lang) { $r = AkteLesen::mittel($lang); check(str_contains($r['mittel'] . $r['einnahme'], substr($lang, 0, 1)), 'lang'); }
+    check(microtime(true) - $t < 2, 'lange Zeilen bremsen nicht');
+    // Klammer über zwei Zeilen: keine Spalten, der ganze Plan wörtlich
+    $h = zeigen([e($heute, "Alpha 5 mg (1-0-0-0)\nBeta 600 mg (bei Bedarf,\nhöchstens 3x)")]);
+    check(!str_contains($h, '<table') && str_contains($h, 'Beta 600 mg (bei Bedarf,<br />') && str_contains($h, 'Alpha 5 mg (1-0-0-0)'), 'nicht zeilenweise: wörtlich');
+    // Stand sichtbar: alt, ohne Datum, nur so genau wie geliefert, mehrere
+    check(!str_contains(zeigen([e($heute, PLAN)]), 'über ein Jahr alt') && str_contains(zeigen([e('2021-03-12', PLAN)]), 'über ein Jahr alt') && str_contains(zeigen([e('2021-03-12', PLAN)]), 'vom 12.03.2021'), 'alter Plan ist gekennzeichnet');
+    check(str_contains(zeigen([['zeit' => ''] + e($heute, PLAN)]), 'laut T2med ohne Datum, gelesen'), 'ohne Datum');
+    check(str_contains(zeigen([['zeit' => '2021-03'] + e($heute, PLAN)]), 'vom 03.2021,') && str_contains(zeigen([['zeit' => '2021'] + e($heute, PLAN)]), 'vom 2021,'), 'kein erfundener Tag');
+    $h = zeigen([e($heute, 'A (1-0-0-0)'), e($heute, 'B (1-0-0-0)')]);
+    check(str_contains($h, 'welcher gilt') && substr_count($h, 'laut T2med vom') === 2 && !str_contains(zeigen([e($heute, PLAN)]), 'welcher gilt'), 'zwei Pläne am selben Tag');
+}
+
+function test_plan_verschwunden_und_zweites_geraet(): void {
+    [$env, $b, $rid] = akte_env();
+    $m = marke($b->get(besuch($env, $rid))->body);
+    fragen($b, $rid, $m);
+    file_put_contents(abholen()[1], fertig(['plan' => [e(date('Y-m-d'), PLAN)]]));
+    fragen($b, $rid, $m, 'stand');
+    // In T2med gelöscht: der alte Plan verschwindet, und ein älterer wird nicht verleugnet, sondern beim nächsten Mal gesucht
+    fragen($b, $rid, $m, 'neu');
+    file_put_contents(abholen()[1], fertig(['ab' => date('Y-m-d', strtotime('-1 year')), 'plan' => [], 'impfungen' => []]));
+    [, $d] = fragen($b, $rid, $m, 'stand');
+    check(!str_contains($d['html'], 'Paracetamol') && str_contains($d['html'], 'steht nicht mehr in der Akte') && !str_contains($d['html'], '(Einträge vom ' . date('d.m.Y', strtotime('-10 years'))), 'verschwunden, mit dem wirklich gelesenen Zeitraum');
+    fragen($b, $rid, $m, 'neu');
+    [$a, $f] = abholen();
+    check($a['nur_neues'] === false, 'danach wird alles gelesen');
+    file_put_contents($f, fertig());
+    fragen($b, $rid, $m, 'stand');
+    // Ein anderes Gerät hat die Fehlermeldung schon abgeholt: ein Stand von vor Stunden gilt nicht als „fertig“
+    [$h] = dateien('heute-');
+    $k = substr(basename($h, '.json'), 6);
+    $s = $env->users->secrets();
+    $alt = json_decode($s->decrypt((string)file_get_contents($h), 'akte-heute:' . $k), true);
+    file_put_contents($h, $s->encrypt((string)json_encode(['gelesen' => $alt['gelesen'] - 300] + $alt), 'akte-heute:' . $k));
+    if (date('H:i') > '00:05') {
+        [, $d] = fragen($b, $rid, $m, 'stand');
+        check($d['stand'] === 'fehler' && str_contains($d['html'], 'unterbrochen') && str_contains($d['html'], 'Unten steht der Stand von'), 'Fehler auch am zweiten Gerät');
+    }
+    // Andere Nummer im Verzeichnis (falsch zugeordnet, berichtigt): nichts vom bisherigen Patienten
+    Verzeichnis::speichern($rid, ['nummer' => '4712', 'vorname' => 'Max', 'nachname' => 'Müller-Test', 'geburt' => '01.04.1970'], 'patient', 'Test');
+    [$st, $d] = fragen($b, $rid, $m);
+    check($st === 404 && !isset($d['html']), 'neue Nummer: kein Testpatient, kein alter Inhalt');
 }
 
 function test_einstellung(): void {
