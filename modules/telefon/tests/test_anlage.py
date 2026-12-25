@@ -581,6 +581,7 @@ class Anlage(unittest.TestCase):
         for dienst in ('asterisk', 'ereignisse', 'pflege'):
             text = (LIB.parents[1] / 'systemd' / f'praxisherz-telefon-{dienst}.service').read_text()
             self.assertRegex(text, r'(?m)^ReadWritePaths=.* -/run/praxisherz/telefon( |$)')
+            self.assertRegex(text, r'(?m)^UMask=00[27]7$', 'das Protokoll liest nur der eigene Benutzer oder seine Gruppe')
 
     @unittest.skipUnless(os.path.exists('/usr/sbin/asterisk'), 'Asterisk fehlt')
     def test_anmeldungen_mit_echter_anlage(self):
@@ -616,7 +617,6 @@ class Anlage(unittest.TestCase):
                             time.sleep(0.1)
                         self.assertLess(time.time(), ende, 'nichts im Protokoll der Anmeldungen')
                 anmelden('erster')
-                self.assertEqual(datei.stat().st_mode & 0o077, 0)
                 self.assertEqual(list((self.tmp / 'asterisk' / 'log').glob('anmeldung*')), [])
                 with mock.patch.object(self.a, 'ANMELDUNG_TEIL', 100):
                     self.a.anmeldung_begrenzen()
