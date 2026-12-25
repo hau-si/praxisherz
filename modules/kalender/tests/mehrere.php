@@ -25,7 +25,7 @@ $auftraege = static fn(): array => array_map(static fn(string $f): array => json
 $leeren = static function () use ($dir): void { foreach (glob("$dir/ausgang/*") ?: [] as $f) unlink($f); };
 $zahl = static fn(string $stand = 'gebucht'): int => Speicher::zahl('SELECT COUNT(*) FROM termine WHERE stand = ?', [$stand]);
 $kurz = static fn(array $zeilen): array => array_map(static fn(array $z): string => trim($z['wann'] . ' ' . $z['uhr'] . ' ' . $z['grund']), $zeilen);
-$alles = static function (): void { foreach (['klaeren', 'nachrichten', 'rueck', 'zellen', 'kontingent', 'termin_anliegen', 'verlauf', 'vorgaenge', 'erinnerungen', 'verbund_schritte'] as $t) Speicher::tun("DELETE FROM $t"); Speicher::tun('DELETE FROM termine'); Speicher::tun('DELETE FROM verbund'); };
+$alles = static function (): void { foreach (['ausfall_termine', 'telefonliste', 'ausfaelle', 'klaeren', 'nachrichten', 'rueck', 'zellen', 'kontingent', 'termin_anliegen', 'verlauf', 'vorgaenge', 'erinnerungen', 'verbund_schritte'] as $t) Speicher::tun("DELETE FROM $t"); Speicher::tun('DELETE FROM termine'); Speicher::tun('DELETE FROM verbund'); };
 $pia = ['nummer' => '4712', 'vorname' => 'Pia', 'nachname' => 'Probe', 'geburtsdatum' => '1960-04-03'];
 
 Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
@@ -171,7 +171,7 @@ $tun($in($z)); $ids = array_map('intval', array_column(Speicher::zeilen('SELECT 
 Speicher::tun("UPDATE nachrichten SET stand = 'gesendet'");
 $tun(['aktion' => 'absagen', 'id' => (string)$ids[0], 'ab_hier' => '0']);
 check($zahl() === 3 && $zahl('abgesagt') === 1 && str_contains(TagAnsicht::seite($k, Termine::eins($k, $ids[1])['tag']), '1 von 3'), 'nur dieser');
-$e = $tun(['aktion' => 'absagen', 'id' => (string)$ids[1], 'ab_hier' => '1', 'sms' => '1', 'fassung' => (string)Termine::eins($k, $ids[1])['fassung']]);
+$e = $tun(['aktion' => 'absagen', 'id' => (string)$ids[1], 'ab_hier' => '1', 'von' => 'praxis', 'fassung' => (string)Termine::eins($k, $ids[1])['fassung']]);
 check(str_starts_with($e[0], 'Termine abgesagt. 3 Termine ab Mi 27.01. entfallen, eine SMS geht hinaus.') && $zahl() === 0, $e[0]);
 check(count($auftraege()) === 1 && $auftraege()[0]['text'] === 'Guten Tag, Ihre 3 Termine ab Mittwoch, 27. Januar entfallen leider. Bitte rufen Sie uns an. Ihre Praxis Dr. Beispiel', json_encode($auftraege(), JSON_UNESCAPED_UNICODE));
 $h = TagAnsicht::seite($k, Termine::eins($k, $ids[2])['tag'], $ids[2]);
@@ -180,9 +180,13 @@ $r = Rueckgaengig::offen($k, 'carla');
 check($r !== null && $r['text'] === 'Termine abgesagt.', json_encode($r, JSON_UNESCAPED_UNICODE));
 check($tun(['aktion' => 'rueckgaengig', 'id' => (string)$r['id']])[0] === '3 Termine wieder eingetragen.' && $zahl() === 3 && !$auftraege(), 'Absage zurückgenommen');
 // Zu spät: alles bleibt abgesagt
-$tun(['aktion' => 'absagen', 'id' => (string)$ids[1], 'ab_hier' => '1', 'sms' => '1']); $leeren(); $r = Rueckgaengig::offen($k, 'carla');
+$tun(['aktion' => 'absagen', 'id' => (string)$ids[1], 'ab_hier' => '1', 'von' => 'praxis']); $leeren(); $r = Rueckgaengig::offen($k, 'carla');
 scheitert(static fn() => $tun(['aktion' => 'rueckgaengig', 'id' => (string)$r['id']]), InvalidArgumentException::class, 'SMS schon hinaus');
 check($zahl() === 0, 'kein Termin halb zurückgeholt');
+// Sagt der Patient ab: nur bestätigen
+$alles(); $leeren(); $tun($in($z)); $ids = array_map('intval', array_column(Speicher::zeilen('SELECT id FROM termine ORDER BY beginn'), 'id')); $leeren(); Speicher::tun("UPDATE nachrichten SET stand = 'gesendet'");
+$tun(['aktion' => 'absagen', 'id' => (string)$ids[1], 'ab_hier' => '1', 'von' => 'patient', 'sms' => '1']);
+check(count($auftraege()) === 1 && $auftraege()[0]['text'] === 'Guten Tag, Ihre 3 Termine ab Mittwoch, 27. Januar sind abgesagt. Ihre Praxis Dr. Beispiel' && !Speicher::zahl('SELECT COUNT(*) FROM telefonliste'), json_encode($auftraege(), JSON_UNESCAPED_UNICODE));
 // „ab hier“, obwohl es keine weiteren mehr gibt: gewöhnliche Absage; veraltete Anzeige: nichts
 $alles(); $e = Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => $z[0]['beginn'], 'patient' => MAX], 'Carla Muster');
 check(str_starts_with($tun(['aktion' => 'absagen', 'id' => (string)$e['id'], 'ab_hier' => '1'])[0], 'Termin abgesagt.'), 'nur noch einer');

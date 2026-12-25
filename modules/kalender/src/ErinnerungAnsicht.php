@@ -131,7 +131,7 @@ final class ErinnerungAnsicht extends Ansicht {
     /** Haken im Formular „Absagen“ über dem Knopf; ausgewertet in ErinnerungAktionen::nachAbsagen */
     public static function absagen(array $t): string {
         $z = Zaehler::an() && Zaehler::kurzfristig($t, Zeit::jetzt()) ? Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$t['id']]) : null;
-        return $z && Zaehler::sicher($z) ? '<label class="check"><input type="checkbox" name="selbst" value="1"> Patient hat selbst kurzfristig abgesagt</label>' : '';
+        return $z && Zaehler::sicher($z) ? '<label class="check"><input type="checkbox" name="selbst" value="1"> Als kurzfristig abgesagt zählen</label>' : '';
     }
 
     /** Zähler am offenen Termin; antippen zeigt die Tage. @param list<array{id:int, tag:string, was:string}> $e Zaehler::fuer() */

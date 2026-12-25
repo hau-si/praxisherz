@@ -148,7 +148,7 @@ foreach (['einzeln', 'Ausfall'] as $weg) {
     $b0 = bucht('10:25'); melden(NEU); Online::schritt($k); $id = $termin($b0); $code = $codeVon($id); $takt(); $leeren(); bote(NEU);
     Speicher::tun('UPDATE termine SET sicher = 1 WHERE id = ?', [$id]);
     Termine::angabenAendern($k, $id, ['anliegen' => [1, 3], 'handy' => '0170 1234567'], 'x');         // vom Team geprüft: Jetzt darf eine SMS dorthin
-    if ($weg === 'einzeln') Aktionen::tun($k, ['aktion' => 'absagen', 'id' => $id, 'sms' => 1], 'carla', 'Carla Muster');
+    if ($weg === 'einzeln') Aktionen::tun($k, ['aktion' => 'absagen', 'id' => $id, 'von' => 'praxis'], 'carla', 'Carla Muster');
     else {
         Aktionen::tun($k, ['aktion' => 'ausfall-eintragen', 'marke' => str_repeat('a', 32), 'von' => (string)Zeit::jetzt(), 'bis' => (string)uhr('2027-01-13', '00:00'), 'wer' => '0', 'weiter' => 'link', 'gezeigt' => (string)$id, 'ids' => [(string)$id]], 'carla', 'Carla Muster');
         Zeit::$jetzt += 181; Absage::lauf($k);

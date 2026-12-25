@@ -278,18 +278,35 @@ $k = $praxis(); Terminarten::zeitenSpeichern($k, $B, ['mo' => '8-18', 'di' => '8
 for ($i = 0; $i < 60; $i++) $neu('2027-01-14', sprintf('%02d:%d0', 8 + intdiv($i, 6), $i % 6), ['nummer' => '', 'vorname' => 'P' . $i, 'nachname' => 'Muster', 'geburtsdatum' => '1960-01-01'], ['handy' => '0171 ' . (6000000 + $i)]);
 $aus(['wann' => 'tag', 'von' => '2027-01-14']); $auf('2027-01-12', '09:03'); check(Absage::lauf($k) === 40, 'noch zwei Tage Zeit: 40 in der ersten Stunde'); $ergebnis(true); $auf('2027-01-12', '10:04'); check(Absage::lauf($k) === 20, 'der Rest danach');
 
-// ==== Einzelne Absage mit Anliegen im Telefon: Das Anliegen bleibt zu, der Patient steht in der Liste =================================
+// ==== Einzelne Absage: Wer sagt ab? =====================================================================================================
 $k = $praxis(); $a = $neu('2027-01-14', '08:00', OTTO); $b = $neu('2027-01-14', '08:10', OTTO); Speicher::schreiben(static fn() => Anliegen::verbinden('v1', $a, ''));
-[$text] = $tun(['aktion' => 'absagen', 'id' => (string)$a]); check(str_ends_with($text, 'Der Patient steht in der Telefonliste.') && Ausfall::still($a) && $grund($a) === 'ohne SMS abgesagt' && Ausfall::laufende() === [] && Ausfall::trifft(uhr('2027-01-14', '08:00'), uhr('2027-01-14', '08:10')) === [], $text);
-[$text] = $tun(['aktion' => 'absagen', 'id' => (string)$b]); check(!str_contains($text, 'Telefonliste') && !Ausfall::still($b), 'ohne Anliegen wie bisher');
-Termine::zurueckholen($k, $a, 'x'); check(!Ausfall::still($a) && Telefonliste::zahlen()['offen'] === 0, 'zurückgeholt');
+[$text] = $tun(['aktion' => 'absagen', 'id' => (string)$a, 'von' => 'praxis']); check($text === 'Termin abgesagt. Bitte anrufen: keine Handynummer. Der Patient steht in der Telefonliste.' && Ausfall::still($a) && $grund($a) === 'keine Handynummer' && Ausfall::laufende() === [] && Ausfall::trifft(uhr('2027-01-14', '08:00'), uhr('2027-01-14', '08:10')) === [], $text);
+[$text] = $tun(['aktion' => 'absagen', 'id' => (string)$b, 'von' => 'praxis']); check(str_contains($text, 'Telefonliste') && Telefonliste::zahlen()['offen'] === 2, 'auch ohne Anliegen im Telefon');
+Termine::zurueckholen($k, $a, 'x'); check(!Ausfall::still($a) && Telefonliste::zahlen()['offen'] === 1, 'zurückgeholt');
+$r = PraxisherzKalender\Rueckgaengig::offen($k, 'carla'); check($r['text'] === 'Termin abgesagt.', json_encode($r)); $tun(['aktion' => 'rueckgaengig', 'id' => (string)$r['id']]); check($stand($b) === 'gebucht' && Telefonliste::zahlen()['offen'] === 0, 'Rückgängig nimmt auch die Zeile zurück');
 // Ging eine SMS hinaus, ist nichts zu klären („abgesagt von …“ im Telefon); erst wenn sie scheitert, steht der Patient in der Liste
 $c = $neu('2027-01-14', '08:20', MAX, ['handy' => '0170 1234567']); Speicher::schreiben(static fn() => Anliegen::verbinden('v2', $c, ''));
-[$text] = $tun(['aktion' => 'absagen', 'id' => (string)$c, 'sms' => '1']); check(!str_contains($text, 'Telefonliste') && !Ausfall::still($c) && Telefonliste::zahlen()['offen'] === 0, 'mit SMS: ' . $text);
-$ergebnis(false); Absage::lauf($k); check(Ausfall::still($c) && Telefonliste::zahlen()['offen'] === 1, 'SMS gescheitert: jetzt in der Liste');
-// Hat der Patient selbst abgesagt, muss ihn niemand anrufen
-$d = $neu('2027-01-14', '08:30', OTTO); Speicher::schreiben(static fn() => Anliegen::verbinden('v3', $d, ''));
-[$text] = $tun(['aktion' => 'absagen', 'id' => (string)$d, 'selbst' => '1']); check(!str_contains($text, 'Telefonliste') && !Ausfall::still($d) && Telefonliste::zahlen()['offen'] === 1, 'selbst abgesagt: ' . $text);
+[$text] = $tun(['aktion' => 'absagen', 'id' => (string)$c, 'von' => 'praxis']); check($text === 'Termin abgesagt.' && !Ausfall::still($c) && Telefonliste::zahlen()['offen'] === 0 && count($ausgang()) === 1 && str_ends_with($ausgang()[0]['text'], 'entfällt leider. Bitte rufen Sie uns an. Ihre Praxis Dr. Beispiel') && is_file(Absage::marke()), 'mit SMS: ' . $text);
+$ergebnis(false); Absage::lauf($k); check(Ausfall::still($c) && Telefonliste::zahlen()['offen'] === 1 && $grund($c) === 'SMS ging nicht hinaus', 'SMS gescheitert: jetzt in der Liste');
+// Ohne Nummer am Termin zählt die hinterlegte, dann die E-Mail; „Rückgängig“ hält beides an
+$leeren(); $m = $neu('2027-01-14', '09:00', MAX); $e = $neu('2027-01-14', '09:10', EVA);
+[$text] = $tun(['aktion' => 'absagen', 'id' => (string)$m, 'von' => 'praxis']); check($text === 'Termin abgesagt.' && Absage::wartet() && $ausgang() === [], $text); $auf('2027-01-12', '09:01'); check(Absage::lauf($k) === 1 && $ausgang()[0]['an'] === '+491701234567', 'hinterlegte Nummer');
+$leeren(); [$text] = $tun(['aktion' => 'absagen', 'id' => (string)$e, 'von' => 'praxis']); check($text === 'Termin abgesagt. Der Patient bekommt eine E-Mail.' && PraxisherzKalender\Rueckgaengig::offen($k, 'carla')['text'] === 'Termin abgesagt. Die E-Mail wird gleich verschickt.', $text . json_encode(PraxisherzKalender\Rueckgaengig::offen($k, 'carla'), JSON_UNESCAPED_UNICODE));
+$tun(['aktion' => 'rueckgaengig', 'id' => (string)PraxisherzKalender\Rueckgaengig::offen($k, 'carla')['id']]); $auf('2027-01-12', '09:05'); check(Absage::lauf($k) === 0 && $ausgang() === [] && $stand($e) === 'gebucht', 'E-Mail zurückgenommen');
+$tun(['aktion' => 'absagen', 'id' => (string)$e, 'von' => 'praxis']); $auf('2027-01-12', '09:06'); check(Absage::lauf($k) === 1 && $ausgang()[0]['an'] === ['eva@example.org'] && Telefonliste::zahlen()['offen'] === 0, 'E-Mail; Max hat inzwischen einen neuen Termin, seine Zeile ist erledigt');
+// Sagt der Patient ab: nie in die Telefonliste, nie eine Bitte um eine neue Zeit, auch nicht über den Link in einer früheren SMS
+$ergebnis(true); Absage::lauf($k); $leeren(); $d = $neu('2027-01-14', '08:30', OTTO); Speicher::schreiben(static fn() => Anliegen::verbinden('v3', $d, ''));
+foreach ([['selbst' => '1'], ['von' => 'patient'], []] as $mehr) { [$text] = $tun(['aktion' => 'absagen', 'id' => (string)$d] + $mehr); check($text === 'Termin abgesagt.' && !Ausfall::still($d) && Telefonliste::zahlen()['offen'] === 0 && $ausgang() === [] && Termine::aufWunsch($d), 'selbst abgesagt: ' . $text); Termine::zurueckholen($k, $d, 'x'); check(!Termine::aufWunsch($d) || $stand($d) === 'gebucht', 'zurückgeholt'); }
+$f = $neu('2027-01-14', '08:40', MAX, ['handy' => '0170 1234567']); [$text] = $tun(['aktion' => 'absagen', 'id' => (string)$f, 'von' => 'patient', 'sms' => '1']);
+check(count($ausgang()) === 1 && $ausgang()[0]['text'] === 'Guten Tag, Ihr Termin am Donnerstag, 14. Januar um 08:40 Uhr ist abgesagt. Ihre Praxis Dr. Beispiel', json_encode($ausgang(), JSON_UNESCAPED_UNICODE));
+$ergebnis(false); Nachricht::abgleichen($k); Absage::lauf($k); check(Telefonliste::zahlen()['offen'] === 0, 'auch gescheitert: niemand ruft an');
+Anliegen::abgleichen($k); $s = json_decode((string)file_get_contents("$dir/telefon/termine/v1.json"), true); check($s['stand'] === 'gebucht', 'Stand für das Telefon'); $tun(['aktion' => 'absagen', 'id' => (string)$a, 'von' => 'patient']); Anliegen::abgleichen($k); $s = json_decode((string)file_get_contents("$dir/telefon/termine/v1.json"), true); check($s['stand'] === 'abgesagt' && $s['wer'] === 'Carla Muster' && !isset($s['still']), 'im Telefon „abgesagt von Carla Muster“: ' . json_encode($s));
+$k = $praxis(); Speicher::tun("UPDATE terminarten SET online = 1, verschieben = 1 WHERE kennung = 'akut'"); Speicher::setzen('verschieben', '1'); Speicher::setzen('absagelink', '1'); Online::schritt($k); bote(['plugin' => '0.18.0']); Online::schritt($k);
+foreach (['patient', 'praxis'] as $von) {
+    $leeren(); $a = $neu('2027-01-12', $von === 'patient' ? '10:00' : '10:10', MAX, ['terminart' => 'akut', 'handy' => '0170 1234567']); Speicher::schreiben(static fn() => Termine::linkGeben($k, $a)); $c = Termine::absageCode($k, (string)Termine::eins($k, $a)['link']);
+    $tun(['aktion' => 'absagen', 'id' => (string)$a, 'von' => $von, 'sms' => '1']); $s = $ausgang()[0]['text'];
+    check($von === 'patient' ? Termine::zumLink($c) === null && !str_contains($s, 'http') && !str_contains($s, 'Neue Zeit') : (int)(Termine::zumLink($c)['id'] ?? 0) === $a && str_contains($s, 'Neue Zeit wählen: https://www.example.org/?pt#' . $c), "$von: $s");
+}
 
 // ==== „Wir liegen zurück“ endet, Löschfristen ==========================================================================================
 $k = $praxis(); Verzug::einschalten(true); Verzug::setzen($k, 30, 'x'); $a = $neu('2027-01-12', '10:00', OTTO); $b = $neu('2027-01-12', '10:10'); [$id] = $aus(); check(Verzug::heute() === null, 'Verzug zu Ende');

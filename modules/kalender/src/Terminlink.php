@@ -91,8 +91,8 @@ final class Terminlink {
     /** „In diesem Zeitraum sind nur 2 Zeiten frei. …“, '' = es sind genug */
     public static function zuWenig(int $n): string { return $n >= self::MINDEST ? '' : 'In diesem Zeitraum ' . ($n < 1 ? 'ist keine Zeit' : ($n === 1 ? 'ist nur 1 Zeit' : 'sind nur ' . $n . ' Zeiten')) . ' frei. Bitte vergeben Sie den Termin selbst.'; }
 
-    /** Reichen die Zeiten für noch einen Link in einer Absage? So viele freie wie offene Links dieser Terminart, mindestens MINDEST; wer mehrere auf einmal anlegt, zählt sie mit. */
-    public static function genug(\PraxisherzModul $k, array $a, string $ab = '', int $dazu = 1): bool { return self::frei($k, $a, $ab, $n = max(self::MINDEST, self::offene((string)$a['kennung']) + $dazu)) >= $n; }
+    /** So viele Links mehr dürfen für diese Terminart in Absagen stehen (gefragt sind höchstens $wunsch): so viele, wie nach den schon offenen noch freie Zeiten da sind, aber nur, wenn es überhaupt eine Wahl ist. */
+    public static function platz(\PraxisherzModul $k, array $a, string $ab = '', int $wunsch = 1): int { $o = self::offene((string)$a['kennung']); $n = self::frei($k, $a, $ab, max(self::MINDEST, $o + $wunsch)); return $n < self::MINDEST ? 0 : max(0, min($wunsch, $n - $o)); }
 
     /** Offene Links dieser Terminart */
     public static function offene(string $art): int { return Speicher::zahl('SELECT COUNT(*) FROM terminlinks WHERE terminart = ? AND stand IN ' . self::OFFEN, [$art]); }
@@ -298,6 +298,7 @@ final class Terminlink {
         self::aendern((int)$l['id'], ['stand' => 'gebucht']);
         $id = Termine::online($k, $d, $buchung, $z, $beginn, $l);
         self::aendern((int)$l['id'], ['termin' => $id]);
+        if ($l['quelle'] === 'absage') Ausfall::anliegenFolgt($id);
         if ($l['vorgang'] !== '') Anliegen::verbindenWennFrei((string)$l['vorgang'], $id, (string)$l['fuer']);
         return $id;
     }
@@ -330,6 +331,21 @@ final class Terminlink {
             self::aendern($id, ['stand' => 'zurueck', 'wer' => mb_substr($wer, 0, 120), 'zeit' => Zeit::jetzt()]);
             return $still ? 'Terminlink zurückgezogen. Es ging keine SMS hinaus.' : 'Terminlink zurückgezogen. Der Patient hat die SMS schon. Der Link darin gilt nicht mehr.';
         });
+    }
+
+    // ---- In der Absage (Absage) -------------------------------------------------------------------------------------
+
+    /** Link für eine Absage, die jetzt hinausgeht; null = die Homepage hat ihn noch nicht bestätigt, oder er gilt nicht mehr: Dann geht sie ohne ihn hinaus. @return array{adresse:string, bis:string}|null */
+    public static function inAbsage(\PraxisherzModul $k, int $id): ?array {
+        $l = $id ? Speicher::zeile("SELECT kennung, bis FROM terminlinks WHERE id = ? AND stand = 'offen' AND bis >= ?", [$id, Zeit::heute()]) : null;
+        return $l && ($a = self::adresse(self::code($k, (string)$l['kennung']))) !== '' ? ['adresse' => $a, 'bis' => (string)$l['bis']] : null;
+    }
+
+    /** Diese Nachricht (nachrichten.id) kommt nicht oder ohne ihren Link an, oder der Termin gilt wieder: Ein Link, den es nur für sie gab, endet. Steht er noch in einer anderen, oder hat ihn das Team geschickt, bleibt er. */
+    public static function absageEndet(int $nachricht): void {
+        $l = Speicher::zeile("SELECT l.id FROM nachrichten n JOIN terminlinks l ON l.id = n.link WHERE n.id = ? AND l.quelle = 'absage' AND l.stand IN " . self::OFFEN
+            . " AND NOT EXISTS(SELECT 1 FROM nachrichten x WHERE x.link = l.id AND x.id <> n.id AND x.stand IN ('wartet', 'gesendet'))", [$nachricht]);
+        if ($l) self::aendern((int)$l['id'], ['stand' => 'zurueck']);
     }
 
     /** „Rückgängig“ nach „Link schicken“ (rueck.link). @return string Meldung */

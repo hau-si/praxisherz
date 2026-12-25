@@ -35,6 +35,9 @@ final class Aktionen {
         return implode(' ', array_filter($o));
     }
 
+    /** Wer sagt den Termin ab? Feld „von“ im Formular „Absagen“; ohne Angabe der Patient. */
+    public static function vonPraxis(array $in): bool { return ($in['von'] ?? '') === 'praxis'; }
+
     /** @param array<string,mixed> $in @return array{0:string, 1:string} */
     public static function tun(\PraxisherzModul $k, array $in, string $login, string $wer): array {
         $aktion = is_string($in['aktion'] ?? null) ? $in['aktion'] : '';
@@ -64,7 +67,7 @@ final class Aktionen {
                 return [implode(' ', array_filter(['Termin verlegt.', $dazu, self::zettel($k, $in, $e['id'], $wer), ...$e['hinweise']])), $tag($e['id'])];
             case 'absagen':
                 if ($text('ab_hier') === '1') return Mehrere::absagen($k, $id, $in, $login, $wer);
-                Termine::absagen($k, $id, $wer, is_scalar($in['fassung'] ?? null) && $in['fassung'] !== '' ? (int)$in['fassung'] : null);
+                Termine::absagen($k, $id, $wer, is_scalar($in['fassung'] ?? null) && $in['fassung'] !== '' ? (int)$in['fassung'] : null, self::vonPraxis($in) ? 'abgesagt' : Termine::WUNSCH);
                 [$n, $dazu] = Absage::einzeln($k, $in, $id, $wer) ?? self::sms($k, $in, $id, 'absage', $wer);
                 Rueckgaengig::merken($login, 'absagen', [$id], $n);
                 return [implode(' ', array_filter(['Termin abgesagt.', $dazu, self::danach('nachAbsagen', $k, $in, $id, $wer)])), $tag($id)];

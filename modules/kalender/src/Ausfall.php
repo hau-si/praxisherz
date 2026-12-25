@@ -113,6 +113,11 @@ final class Ausfall {
         self::zeileFertig((int)$z['zeile'], 'termin');
     }
 
+    /** Über den Terminlink aus der Absage gebucht (in der Schreibsperre, nach neuerTermin): Das Anliegen im Telefon zieht auf den neuen Termin um, wie beim eigenen Link. */
+    public static function anliegenFolgt(int $neu): void {
+        if ($alt = (int)(Speicher::zeile('SELECT termin FROM ausfall_termine WHERE neu = ?', [$neu])['termin'] ?? 0)) Speicher::tun('UPDATE vorgaenge SET termin = ? WHERE termin = ?', [$neu, $alt]);
+    }
+
     /**
      * Ein eben vergebener neuer Termin wurde zurückgenommen (in der Schreibsperre): Der Patient ist wieder ohne. Seine Zeile steht wieder in der Telefonliste; wartete seine Absage nur noch auf
      * den Versand, geht sie jetzt doch hinaus.
@@ -132,7 +137,8 @@ final class Ausfall {
 
     /** Abgesagter Termin zurückgeholt (in der Schreibsperre): Er bleibt trotz des Ausfalls stehen. */
     public static function behalten(int $id): void {
-        $z = Speicher::zeile('SELECT zeile FROM ausfall_termine WHERE termin = ?', [$id]);
+        $z = Speicher::zeile('SELECT zeile, nachricht FROM ausfall_termine WHERE termin = ?', [$id]);
+        if ($z && (int)$z['nachricht']) Terminlink::absageEndet((int)$z['nachricht']);               // sonst hätte er bald zwei
         if ($z) { Speicher::tun('UPDATE ausfall_termine SET behalten = 1, neu = NULL WHERE termin = ?', [$id]); self::zeileFertig((int)$z['zeile'], 'abgeschlossen'); return; }
         $t = Speicher::zeile('SELECT beginn, ende FROM termine WHERE id = ?', [$id]);
         if ($t) foreach (self::laufende() as $a) if ((int)$t['beginn'] < $a['bis'] && (int)$t['ende'] > $a['von']) { self::merken($id, $a['id'], 1); return; }
@@ -278,7 +284,7 @@ final class Ausfall {
         $paket = Oeffnung::paket($k);
         $alt = is_string($in['laenger'] ?? null) && ctype_digit($in['laenger']) ? self::einer((int)$in['laenger']) : null;
         $z = self::zeitraum($k, $in, $alt['bis'] ?? 0);
-        $o = $z + ['laenger' => $alt['id'] ?? 0, 'alt' => $alt, 'wahl' => [], 'laut' => 0, 'wer' => $alt['ressource'] ?? null, 'termine' => [], 'da' => 0, 'schon' => null, 'online' => '', 'praxen' => Absage::praxen($paket)];
+        $o = $z + ['laenger' => $alt['id'] ?? 0, 'alt' => $alt, 'wahl' => [], 'laut' => 0, 'wer' => $alt['ressource'] ?? null, 'termine' => [], 'da' => 0, 'schon' => null, 'online' => '', 'knapp' => 0, 'praxen' => Absage::praxen($paket)];
         $leute = Ressourcen::personen();
         if (!$alt && $z['fehler'] === '') {
             $mit = self::personen($z['von'], $z['bis']);
@@ -305,9 +311,15 @@ final class Ausfall {
         if (count($ids) > self::TERMINE_MAX) { $o['fehler'] = 'Das sind mehr als ' . self::TERMINE_MAX . ' Termine. Bitte in zwei Schritten eintragen.'; return $o; }
         foreach ($ids as $id) if ($x = Termine::eins($k, $id)) $o['termine'][] = ['unklar' => in_array($id, $t['unklar'], true), 'weg' => Absage::weg($k, $x), 'link' => Absage::mitLink($k, $x)] + $x;
         usort($o['termine'], static fn(array $a, array $b): int => [$a['beginn'], $a['id']] <=> [$b['beginn'], $b['id']]);
+        $l = Absage::terminlinks($k, array_values(array_map(static fn(array $t): array => ['termin' => $t, 'weg' => $t['weg']], array_filter($o['termine'], static fn(array $t): bool => !$t['unklar']))), self::linkAb($z['bis']));
+        foreach ($o['termine'] as $i => $t) if (isset($l['links'][$t['id']])) $o['termine'][$i] = ['link' => true, 'terminlink' => true] + $t;
+        $o['knapp'] = $l['knapp'];
         $o['online'] = $o['termine'] ? self::gehtOnline($paket, $o['wer'], $z['von'], $z['bis']) : '';
         return $o;
     }
+
+    /** Ab diesem Tag zählen freie Zeiten für die Terminlinks: der erste ganze Tag nach dem Ausfall */
+    private static function linkAb(int $bis): string { return Zeit::minuteVon($bis) === 0 ? Zeit::tagVon($bis) : Zeit::plus(Zeit::tagVon($bis), 1); }
 
     // ---- Eintragen, zurücknehmen ----------------------------------------------------------------------------------------
 
@@ -324,9 +336,10 @@ final class Ausfall {
         if (count($gezeigt) > self::TERMINE_MAX || $bis - $von > self::TAGE_MAX * 86400 + 7200) throw new \InvalidArgumentException('Bitte in zwei Schritten eintragen.');
         if ($ressource && !isset(Ressourcen::personen()[$ressource])) throw new \InvalidArgumentException('Diese Person gibt es nicht mehr. Bitte neu wählen.');
         // Wer welche Nachricht bekommt, vor der Schreibsperre: Das Verzeichnis gehört der Basis
-        $wege = [];
-        foreach (array_intersect($gezeigt, $ids) as $id) if ($t = Termine::eins($k, $id)) $wege[$id] = Absage::weg($k, $t);
-        $e = self::schreiben(static function () use ($k, $marke, $ressource, $von, $bis, $sperren, $weiter, $vertretung, $gezeigt, $wege, $wer, $laenger): array {
+        $wege = $frage = [];
+        foreach (array_intersect($gezeigt, $ids) as $id) if ($t = Termine::eins($k, $id)) { $wege[$id] = Absage::weg($k, $t); if (Absage::weiterFuer($t, $weiter) === 'link') $frage[] = ['termin' => $t, 'weg' => $wege[$id]]; }
+        $links = Absage::terminlinks($k, $frage, self::linkAb($bis))['links'];
+        $e = self::schreiben(static function () use ($links, $k, $marke, $ressource, $von, $bis, $sperren, $weiter, $vertretung, $gezeigt, $wege, $wer, $laenger): array {
             $jetzt = Zeit::jetzt();
             $da = Speicher::zeile("SELECT id FROM ausfaelle WHERE marke = ? OR id = (SELECT CAST(substr(name, 15) AS INTEGER) FROM einstellungen WHERE name LIKE 'ausfall_rueck.%' AND json_extract(wert, '$.marke') = ?)", [$marke, $marke]);
             if ($da) return ['id' => (int)$da['id'], 'neu' => false, 'abgesagt' => 0, 'geaendert' => 0, 'anrufen' => 0];
@@ -352,7 +365,7 @@ final class Ausfall {
                 self::merken($id, $ausfall, 0);
                 $liste[] = ['termin' => (array)Termine::eins($k, $id), 'person' => (int)$t['person'], 'weg' => $wege[$id]];
             }
-            Absage::vormerken($k, $ausfall, $liste, $weiter, $wer);
+            Absage::vormerken($k, $ausfall, $liste, $weiter, $wer, $links);
             Speicher::setzen('ausfall_rueck.' . $ausfall, (string)json_encode(['marke' => $marke, 'zeit' => $jetzt, 'bis' => $altBis, 'termine' => array_map(static fn(array $x): int => $x['termin']['id'], $liste), 'behalten' => $behalten]));
             if (!$ressource && Zeit::tagVon($von) === Zeit::heute() && Verzug::heute()) Speicher::tun("UPDATE tage SET verzug = 0, verzug_seit = 0, verzug_wer = '' WHERE tag = ?", [Zeit::heute()]);
             // Die Zeiten des ersten Termintags danach sollen auf der Homepage stehen, bevor die Nachrichten hinausgehen
@@ -487,14 +500,15 @@ final class Ausfall {
     public static function auch(\PraxisherzModul $k, int $id, string $wer): void {
         $t = Termine::eins($k, $id);
         $weg = $t ? Absage::weg($k, $t) : null;
-        self::schreiben(static function () use ($k, $id, $weg, $wer): void {
+        $links = $weg ? Absage::terminlinks($k, [['termin' => $t, 'weg' => $weg]])['links'] : [];
+        self::schreiben(static function () use ($k, $id, $weg, $links, $wer): void {
             self::$alle = null;
             $z = array_values(array_filter(self::stehtNoch(), static fn(array $x): bool => $x['id'] === $id))[0] ?? null;
             if (!$z || !$weg) throw new \InvalidArgumentException('Dieser Termin hat sich inzwischen geändert.');
             $a = self::einer($z['ausfall']);
             Termine::absagen($k, $id, $wer);
             self::merken($id, $a['id'], 0);
-            Absage::vormerken($k, $a['id'], [['termin' => (array)Termine::eins($k, $id), 'person' => (int)Speicher::zeile('SELECT person FROM termine WHERE id = ?', [$id])['person'], 'weg' => $weg]], $a['weiter'], $wer);
+            Absage::vormerken($k, $a['id'], [['termin' => (array)Termine::eins($k, $id), 'person' => (int)Speicher::zeile('SELECT person FROM termine WHERE id = ?', [$id])['person'], 'weg' => $weg]], $a['weiter'], $wer, $links);
             $da = json_decode(Speicher::wert('ausfall_rueck.' . $a['id']), true);
             $neu = !is_array($da) || (int)$da['zeit'] + self::RUECK <= Zeit::jetzt() || self::unterwegs($da) ? ['marke' => '', 'zeit' => Zeit::jetzt(), 'bis' => $a['bis'], 'termine' => [$id], 'behalten' => []] : ['termine' => [...$da['termine'], $id]] + $da;
             Speicher::setzen('ausfall_rueck.' . $a['id'], (string)json_encode($neu));
@@ -502,20 +516,26 @@ final class Ausfall {
     }
 
     /**
-     * Einzelner Termin, den die Praxis absagt, mit Anliegen im Telefon: Das Anliegen bleibt zu, dafür steht der Patient in der Telefonliste, wenn er keine Nachricht bekommt (oder sie scheitert).
-     * @return bool steht er dort?
+     * Einzeln abgesagt von der Praxis, ein Patient, ein oder mehrere zusammengehörige Termine (Absage::praxis): derselbe Weg wie bei „Arzt fällt aus“, nur ohne Sperre. Wer keine Nachricht
+     * bekommt, steht in der Telefonliste; scheitert sie, kommt der nächste Weg. $n = SMS, die schon im Ausgang liegt, 0 = noch keine. @param non-empty-list<array<string,mixed>> $termine
+     * Termine::eins(), frühester zuerst @param array{weg:string, an:string, grund:string} $weg @param array<int,true> $links @return int Nummer der Nachricht, 0 = keine
      */
-    public static function einzeln(\PraxisherzModul $k, int $termin, string $wer): bool {
-        return self::schreiben(static function () use ($termin, $wer): bool {
-            $t = Speicher::zeile("SELECT id, beginn, person FROM termine WHERE id = ? AND stand = 'abgesagt' AND person IS NOT NULL", [$termin]);
-            if (!$t || Speicher::zahl('SELECT COUNT(*) FROM ausfall_termine WHERE termin = ? AND behalten = 0', [$termin])) return false;
-            Speicher::tun("INSERT INTO ausfaelle(marke, ressource, von, bis, sperrt, weiter, wer, zeit, geaendert) VALUES(?, 0, CAST(? AS INTEGER), CAST(? AS INTEGER), 0, 'link', ?, ?, ?)", [bin2hex(random_bytes(16)), $t['beginn'], $t['beginn'], mb_substr($wer, 0, 120), Zeit::jetzt(), Zeit::jetzt()]);
+    public static function einzeln(\PraxisherzModul $k, array $termine, array $weg, array $links, int $n, string $wer): int {
+        return self::schreiben(static function () use ($k, $termine, $weg, $links, $n, $wer): int {
+            $ids = array_map(static fn(array $t): int => $t['id'], $termine);
+            $z = Speicher::zeilen("SELECT id, person FROM termine WHERE id IN (SELECT value FROM json_each(?)) AND stand = 'abgesagt' AND person IS NOT NULL AND id NOT IN (SELECT termin FROM ausfall_termine WHERE behalten = 0)", [json_encode($ids)]);
+            if (count($z) !== count($ids)) return $n;                                                 // inzwischen zurückgeholt oder schon über einen Ausfall abgesagt
+            Speicher::tun("INSERT INTO ausfaelle(marke, ressource, von, bis, sperrt, weiter, wer, zeit, geaendert) VALUES(?, 0, CAST(? AS INTEGER), CAST(? AS INTEGER), 0, 'link', ?, ?, ?)", [bin2hex(random_bytes(16)), $termine[0]['beginn'], $termine[0]['beginn'], mb_substr($wer, 0, 120), Zeit::jetzt(), Zeit::jetzt()]);
             $ausfall = (int)Speicher::pdo()->lastInsertId();
-            self::merken($termin, $ausfall, 0);
-            $n = Speicher::zeile("SELECT id FROM nachrichten WHERE termin = ? AND art = 'absage' AND stand IN ('wartet', 'gesendet') ORDER BY id DESC LIMIT 1", [$termin]);
-            if ($n) { Speicher::tun("UPDATE nachrichten SET takt = 'absage' WHERE id = ?", [$n['id']]); Speicher::tun('UPDATE ausfall_termine SET nachricht = ? WHERE termin = ?', [$n['id'], $termin]); return false; }
-            Telefonliste::setzen($ausfall, (int)$t['person'], [$termin], 'ohne SMS abgesagt');
-            return true;
+            foreach ($ids as $id) self::merken($id, $ausfall, 0);
+            if ($n) {
+                Speicher::tun("UPDATE nachrichten SET takt = 'absage' WHERE id = ?", [$n]);
+                Speicher::tun('UPDATE ausfall_termine SET nachricht = ? WHERE ausfall = ?', [$n, $ausfall]);
+                Absage::markeSetzen();                                                                 // der Dienst sieht nach, ob sie hinausging
+                return $n;
+            }
+            Absage::vormerken($k, $ausfall, array_map(static fn(array $t): array => ['termin' => $t, 'person' => (int)$z[0]['person'], 'weg' => $weg], $termine), 'link', $wer, $links, $k->rueckWarten());
+            return (int)Speicher::zeile('SELECT MAX(nachricht) AS n FROM ausfall_termine WHERE ausfall = ?', [$ausfall])['n'];
         });
     }
 }

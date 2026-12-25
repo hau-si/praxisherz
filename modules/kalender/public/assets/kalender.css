@@ -69,6 +69,9 @@ main.modul [hidden] { display: none; }
 :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag:hover { background: #eef4f1; filter: none; } :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag.rot { color: #b42318; } :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag small { display: block; font-weight: 400; color: #5c6e69; }
 :is(.kal-z, .kal-sperrliste) .plus-menue-liste button.kal-eintrag[hidden] { display: none; }
 :is(.kal-z, .kal-sperrliste) .plus-menue-liste .loeschen-frage { padding: 6px 10px; } .kal-absagen { border-top: 1px solid #dce5e2; }
+/* Absagen: Wer sagt ab? Zu sehen ist nur, was dazu gehört */
+.kal-absagen .vg-chips { padding: 10px 10px 2px; } .kal-ab-praxis { display: none; margin: 0; padding: 6px 10px 2px; color: #5c6e69; font-size: 13px; line-height: 1.4; }
+.kal-absagen:has(input[name=von][value=praxis]:checked) .kal-ab-praxis { display: block; } .kal-absagen:has(input[name=von][value=praxis]:checked) .kal-ab-patient { display: none; }
 .kal-weg { margin-top: 14px; } .kal-weg > summary { cursor: pointer; color: #315f53; font-weight: 650; font-size: 14px; }
 /* Woche */
 .kal-wo { display: grid; gap: 10px; align-items: start; margin-top: 12px; } .kal-wo.sp-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } .kal-wo.sp-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } .kal-wo.sp-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }

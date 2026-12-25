@@ -263,6 +263,14 @@ final class Termine {
         return $id;
     }
 
+    /** Steht im Verlauf, wenn der Patient in der Praxis abgesagt hat, zum Beispiel am Telefon */
+    public const WUNSCH = 'auf Wunsch abgesagt';
+
+    /** Hat der Patient diesen Termin selbst abgesagt, am Telefon oder über den Link? Dann ruft ihn niemand an, und keine Nachricht bittet ihn um eine neue Zeit. */
+    public static function aufWunsch(int $id): bool {
+        return in_array(Speicher::zeile("SELECT was FROM verlauf WHERE termin = ? AND was IN ('abgesagt', 'allen abgesagt', 'per Link abgesagt', '" . self::WUNSCH . "', 'zurückgenommen') ORDER BY id DESC LIMIT 1", [$id])['was'] ?? '', [self::WUNSCH, 'per Link abgesagt'], true);
+    }
+
     /**
      * Termin, für den dieser Code gerade gilt: vergeben oder von der PRAXIS abgesagt. null = Code unbekannt, der Patient hat selbst abgesagt, die Vergabe wurde gleich zurückgenommen
      * oder er war schon da. @return array<string,mixed>|null Zeile aus termine
@@ -270,7 +278,7 @@ final class Termine {
     public static function zumLink(string $code): ?array {
         $t = preg_match('/^[A-Za-z0-9_-]{22}$/D', $code) ? Speicher::zeile("SELECT * FROM termine WHERE link_hash = ? AND stand IN ('vorgemerkt', 'gebucht', 'abgesagt')", [hash('sha256', $code)]) : null;
         if (!$t || $t['stand'] !== 'abgesagt') return $t;
-        $was = Speicher::zeile("SELECT was FROM verlauf WHERE termin = ? AND was IN ('abgesagt', 'allen abgesagt', 'per Link abgesagt', 'zurückgenommen') ORDER BY id DESC LIMIT 1", [$t['id']])['was'] ?? '';
+        $was = Speicher::zeile("SELECT was FROM verlauf WHERE termin = ? AND was IN ('abgesagt', 'allen abgesagt', 'per Link abgesagt', '" . self::WUNSCH . "', 'zurückgenommen') ORDER BY id DESC LIMIT 1", [$t['id']])['was'] ?? '';
         return in_array($was, ['abgesagt', 'allen abgesagt'], true) ? $t : null;
     }
 

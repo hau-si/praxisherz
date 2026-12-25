@@ -70,11 +70,44 @@ final class Absage {
     /** Führt die Nachricht zu freien Zeiten? Der eigene Link des Termins (Aenderlink, „n“) geht für jede Terminart, deren Zeiten für alle auf der Homepage stehen. */
     public static function mitLink(\PraxisherzModul $k, array $t): bool { return Absagelink::neueZeit($k, $t); }
 
+    /** Terminart „nur mit Terminlink“: Der eigene Link führt dort zu nichts, ein Terminlink schon. Nie, wenn der Patient die Nummer nur selbst eingetippt hat: Wer das ist, steht nicht fest. */
+    private static function mitTerminlink(\PraxisherzModul $k, array $t): bool {
+        $a = Terminarten::eine((string)$t['terminart']);
+        return $a && OnlineArten::istWeitere($a) && OnlineArten::weg($a) === 'link' && !self::selbst($t) && Terminlink::grund($k, $a) === '';
+    }
+
     /**
-     * EINHÄNGESTELLE für Plan 3 (Terminlink): Terminarten „nur mit Terminlink“ und Terminarten ohne eigenen Link. Sobald es dort einen Link gibt, liefert diese Methode seinen Code
-     * (wie Aenderlink::code, für „/?pt#<Code>“) und mitLink() dafür true. '' = kein Link, dann steht in der Nachricht „Bitte rufen Sie uns an.“ @param array<string,mixed> $t Termine::eins()
+     * Welche dieser Termine bekommen in ihrer Absage einen Terminlink? Nur, wo es genug freie Zeiten für alle offenen Links gibt; reicht es nicht, die frühesten. Rechnet lange, deshalb immer
+     * vor der Schreibsperre. Wer mehrere Termine verliert, bekommt eine Nachricht ohne Link. @param list<array{termin:array<string,mixed>, weg:array{weg:string, an:string, grund:string}}> $liste
+     * @param string $ab gezählt wird ab diesem Tag, '' = heute @return array{links:array<int,true>, knapp:int} Nummern der Termine; knapp = so viele gehen wegen zu weniger Zeiten leer aus
      */
-    private static function terminlink(\PraxisherzModul $k, array $t): string { return ''; }
+    public static function terminlinks(\PraxisherzModul $k, array $liste, string $ab = ''): array {
+        usort($liste, static fn(array $a, array $b): int => [$a['termin']['beginn'], $a['termin']['id']] <=> [$b['termin']['beginn'], $b['termin']['id']]);
+        $wer = static fn(array $x): string => json_encode($x['termin']['patient']) . '|' . $x['weg']['weg'] . '|' . $x['weg']['an'];
+        $zahl = array_count_values(array_map($wer, $liste));
+        $o = ['links' => [], 'knapp' => 0]; $geht = $platz = [];
+        foreach ($liste as $x) {
+            $t = $x['termin']; $art = (string)$t['terminart'];
+            if ($x['weg']['weg'] === 'liste' || $zahl[$wer($x)] > 1 || !(self::selbst($t) ? false : $geht[$art] ??= self::mitTerminlink($k, $t))) continue;
+            if (!Terminlink::unterwegs($k, $t['patient'], $art)) {
+                $platz[$art] ??= Terminlink::platz($k, (array)Terminarten::eine($art), $ab, count($liste));
+                if ($platz[$art]-- < 1) { $o['knapp']++; continue; }
+            }
+            $o['links'][$t['id']] = true;
+        }
+        return $o;
+    }
+
+    /** Terminlink für diese Absage anlegen (in der Schreibsperre); ist schon einer unterwegs, gilt der. 0 = es geht gerade keiner: Eine Absage scheitert nie am Link. @return int Nummer des Links */
+    private static function terminlink(\PraxisherzModul $k, array $t, array $weg, string $wer): int {
+        try {
+            return Terminlink::anlegen($k, ['terminart' => $t['terminart'], 'patient' => $t['patient'], 'handy' => $weg['weg'] === 'sms' ? $weg['an'] : $t['handy'], 'handy_von' => $t['handy'] !== '' ? $t['handy_von'] : 'verzeichnis',
+                'anlass' => $t['anlass'], 'quelle' => 'absage', 'ohne_sms' => true, 'geprueft' => true], $wer);
+        } catch (\InvalidArgumentException) { return 0; }
+    }
+
+    /** Adresse hinter „Neue Zeit wählen:“. $code = Code des eigenen Links samt Zusatz (Aenderlink::code) oder schon die ganze Adresse eines Terminlinks; '' = kein Link */
+    public static function adresse(string $code): string { return str_contains($code, '#') ? $code : Aenderlink::mitCode($code); }
 
     /** Vertretungspraxen der Basis mit Telefon. @return array<string, array{name:string, anschrift:string, telefon:string}> */
     public static function praxen(array $paket): array {
@@ -115,11 +148,11 @@ final class Absage {
     /**
      * Wortlaut der SMS, einzige Stelle, auch für die Vorschau: immer eine SMS, ganze Sätze. Passt sie nicht, fällt zuerst der Wochentag weg, dann „Guten Tag, “, dann wird aus Link
      * oder Vertretung „Bitte rufen Sie uns an.“, zuletzt wird der Name der Praxis an einer Wortgrenze gekürzt. Ganz weg fällt er nie: Ohne Absender sieht sie nach Betrug aus.
-     * @param non-empty-list<array<string,mixed>> $termine Termine::eins(), frühester zuerst @param string $weiter Schlüssel aus WEITER @param string $code Code des Links samt Zusatz, '' = ohne
+     * @param non-empty-list<array<string,mixed>> $termine Termine::eins(), frühester zuerst @param string $weiter Schlüssel aus WEITER @param string $code siehe adresse()
      */
     public static function text(\PraxisherzModul $k, array $termine, string $weiter, string $code = '', ?array $praxis = null): string {
         if ($code !== '' && count($termine) === 1 && empty($termine[0]['anruf']) && ($text = Nachricht::text($k, $termine[0], 'absage', false, '', $code)) !== '' && str_contains($text, $code)) return $text;
-        $link = $code !== '' && count($termine) === 1 ? Aenderlink::mitCode($code) : '';
+        $link = $code !== '' && count($termine) === 1 ? self::adresse($code) : '';
         $anruf = [' Bitte rufen Sie uns an.', '', ''];
         $dann = match (true) {
             $weiter === 'wir' => [' Wir rufen Sie an.', '', ''],
@@ -149,15 +182,15 @@ final class Absage {
         return $bauen($x, false, $kurz);
     }
 
-    /** E-Mail: mehr Platz, sonst dieselben Angaben. @return array{betreff:string, text:string} */
-    public static function mail(\PraxisherzModul $k, array $termine, string $weiter, string $code = '', ?array $praxis = null): array {
+    /** E-Mail: mehr Platz, sonst dieselben Angaben. $bis = so lange gilt ein Terminlink, '' = eigener Link des Termins. @return array{betreff:string, text:string} */
+    public static function mail(\PraxisherzModul $k, array $termine, string $weiter, string $code = '', ?array $praxis = null, string $bis = ''): array {
         $telefon = Woerter::praxis($k)[1];
-        $t = $termine[0]; $link = $code !== '' && count($termine) === 1 ? Aenderlink::mitCode($code) : '';
+        $t = $termine[0]; $link = $code !== '' && count($termine) === 1 ? self::adresse($code) : '';
         $o = ['Guten Tag,'];
         if (count($termine) === 1) $o[] = self::satz($termine, true);
         else $o[] = "diese Termine entfallen leider:\n" . implode("\n", array_map(static fn(array $x): string => '- ' . Zeit::satz($x['tag'], $x['uhr'], !empty($x['anruf'])), $termine));
         if ($weiter === 'wir') $o[] = 'Wir rufen Sie an.';
-        elseif ($link !== '') $o[] = 'Hier können Sie eine neue Zeit wählen. Der Link gilt bis zum ' . Zeit::tagMonat(Zeit::plus($t['tag'], Aenderlink::neuTage())) . ":\n" . $link;
+        elseif ($link !== '') $o[] = 'Hier können Sie eine neue Zeit wählen. Der Link gilt bis zum ' . Zeit::tagMonat($bis !== '' ? $bis : Zeit::plus($t['tag'], Aenderlink::neuTage())) . ":\n" . $link;
         else $o[] = $telefon !== '' ? 'Bitte rufen Sie uns für einen neuen Termin an: ' . $telefon : 'Bitte rufen Sie uns für einen neuen Termin an.';
         if ($praxis !== null && $weiter === 'vertretung') $o[] = 'In dringenden Fällen hilft Ihnen ' . self::hilft($praxis) . ', ' . ($praxis['anschrift'] !== '' ? $praxis['anschrift'] . ', ' : '') . 'Tel. ' . $praxis['telefon'] . '.';
         $o[] = $k->signatur();
@@ -179,28 +212,49 @@ final class Absage {
     /** Warten noch Absagen auf den Versand? Dann pausieren die Erinnerungen. */
     public static function wartet(): bool { return Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE takt = 'absage' AND stand = 'wartet' AND job = '' AND ab > 0") > 0; }
 
-    /** Nachricht nach „Absagen“ am einzelnen Termin. null = wie bisher über Nachricht::senden. @param array<string,mixed> $in @return array{0:list<int>, 1:string}|null Nummern in nachrichten, Zusatz zur Meldung */
-    public static function einzeln(\PraxisherzModul $k, array $in, int $termin, string $wer): ?array { return null; }
+    /**
+     * Nach „Absagen“ am einzelnen Termin. Sagt der Patient ab, null: Er weiß es, mehr als eine Bestätigung braucht er nicht (Aktionen::sms).
+     * @param array<string,mixed> $in @return array{0:list<int>, 1:string}|null Nummern in nachrichten, Zusatz zur Meldung
+     */
+    public static function einzeln(\PraxisherzModul $k, array $in, int $termin, string $wer): ?array { return Aktionen::vonPraxis($in) ? self::praxis($k, [$termin], $wer) : null; }
+
+    /**
+     * Die Praxis hat gerade diese Termine eines Patienten abgesagt: Er erfährt es auf dem ersten Weg, der geht, sonst steht er in der Telefonliste. Gilt die Nummer am Termin, ist es dieselbe SMS
+     * wie immer (Nachricht::senden, mit den Freigaben der Praxis). @param non-empty-list<int> $ids frühester zuerst @return array{0:list<int>, 1:string} wie einzeln()
+     */
+    public static function praxis(\PraxisherzModul $k, array $ids, string $wer): array {
+        $termine = array_values(array_filter(array_map(static fn(int $i): ?array => Termine::eins($k, $i), $ids), static fn(?array $t): bool => $t !== null && $t['beginn'] > Zeit::jetzt()));
+        if (!$termine) return [[], ''];                                                               // schon vorbei: Es gibt nichts mehr zu sagen
+        $ids = array_column($termine, 'id'); $t = $termine[0];
+        $weg = self::weg($k, $t);
+        $links = self::terminlinks($k, array_map(static fn(array $x): array => ['termin' => $x, 'weg' => $weg], $termine))['links'];
+        $n = 0;
+        if ($weg['weg'] === 'sms' && !$links && Kontakt::vonSelbst(Kontakt::sms($t))) try { $n = Nachricht::senden($k, $t['id'], 'absage', $wer, '', false, true, '', count($termine) > 1 ? Mehrere::absageText($k, $termine) : null); } catch (\InvalidArgumentException) { }
+        $n = Ausfall::einzeln($k, $termine, $weg, $links, $n, $wer);
+        return [$n ? [$n] : [], match ($weg['weg']) { 'liste' => 'Bitte anrufen: ' . $weg['grund'] . '. Der Patient steht in der Telefonliste.', 'mail' => 'Der Patient bekommt eine E-Mail.', default => '' }];
+    }
 
     /**
      * Nachrichten und Zeilen für frisch abgesagte Termine (in der Schreibsperre; ausfall_termine steht schon). Mehrere Termine eines Patienten mit demselben Weg ergeben eine Nachricht.
-     * @param list<array{termin:array<string,mixed>, person:int, weg:array{weg:string, an:string, grund:string}}> $liste
+     * @param list<array{termin:array<string,mixed>, person:int, weg:array{weg:string, an:string, grund:string}}> $liste @param array<int,true> $links aus terminlinks()
+     * @param int $warten so lange (Sekunden) wartet eine Nachricht ohne Terminlink; mit ihm immer WARTEN, bis dahin soll ihn die Homepage bestätigt haben
      */
-    public static function vormerken(\PraxisherzModul $k, int $ausfall, array $liste, string $weiter, string $wer): void {
+    public static function vormerken(\PraxisherzModul $k, int $ausfall, array $liste, string $weiter, string $wer, array $links = [], int $warten = self::WARTEN): void {
         usort($liste, static fn(array $a, array $b): int => [$a['termin']['beginn'], $a['termin']['id']] <=> [$b['termin']['beginn'], $b['termin']['id']]);
         $gruppen = [];
         foreach ($liste as $x) $gruppen[$x['person'] . '|' . $x['weg']['weg'] . '|' . $x['weg']['an']][] = $x;
         foreach ($gruppen as $g) {
             $ids = array_map(static fn(array $x): int => $x['termin']['id'], $g);
-            if ($g[0]['weg']['weg'] !== 'liste') self::eintragen($k, $ids, $g[0]['weg']['weg'], $g[0]['weg']['an'], $wer, Zeit::jetzt() + self::WARTEN);
+            $link = count($ids) === 1 && isset($links[$ids[0]]) && self::weiterFuer($g[0]['termin'], $weiter) === 'link' ? self::terminlink($k, $g[0]['termin'], $g[0]['weg'], $wer) : 0;
+            if ($g[0]['weg']['weg'] !== 'liste') self::eintragen($k, $ids, $g[0]['weg']['weg'], $g[0]['weg']['an'], $wer, Zeit::jetzt() + ($link ? self::WARTEN : $warten), $link);
             if ($g[0]['weg']['weg'] === 'liste' || $weiter === 'wir') Telefonliste::setzen($ausfall, $g[0]['person'], $ids, $weiter === 'wir' ? 'Wir rufen an' : $g[0]['weg']['grund']);
         }
     }
 
     /** @param non-empty-list<int> $ids Termine, die sich diese Nachricht teilen, frühester zuerst */
-    private static function eintragen(\PraxisherzModul $k, array $ids, string $weg, string $an, string $wer, int $ab): void {
-        Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer, ab, nummer, weg, takt) SELECT id, 'absage', fassung, 'wartet', CAST(? AS INTEGER), ?, CAST(? AS INTEGER), ?, ?, 'absage' FROM termine WHERE id = ?",
-            [Zeit::jetzt(), mb_substr($wer, 0, 120), $ab, $weg === 'sms' ? Nachricht::nummer($k, $an) : '', $weg, $ids[0]]);
+    private static function eintragen(\PraxisherzModul $k, array $ids, string $weg, string $an, string $wer, int $ab, int $link = 0): void {
+        Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer, ab, nummer, weg, takt, link) SELECT id, 'absage', fassung, 'wartet', CAST(? AS INTEGER), ?, CAST(? AS INTEGER), ?, ?, 'absage', CAST(? AS INTEGER) FROM termine WHERE id = ?",
+            [Zeit::jetzt(), mb_substr($wer, 0, 120), $ab, $weg === 'sms' ? Nachricht::nummer($k, $an) : '', $weg, $link, $ids[0]]);
         $n = (int)Speicher::pdo()->lastInsertId();
         foreach ($ids as $id) Speicher::tun('UPDATE ausfall_termine SET nachricht = ? WHERE termin = ?', [$n, $id]);
         self::markeSetzen();
@@ -221,35 +275,38 @@ final class Absage {
     /** Fällige Nachrichten in den Ausgang legen, frühester Termin zuerst, jede höchstens einmal: erst beansprucht, dann abgelegt. @return int so viele */
     public static function versenden(\PraxisherzModul $k): int {
         $o = 0; $voll = [];
-        foreach (Speicher::zeilen("SELECT n.id, n.weg, MIN(t.beginn) AS beginn FROM nachrichten n JOIN ausfall_termine x ON x.nachricht = n.id JOIN termine t ON t.id = x.termin WHERE n.takt = 'absage' AND n.stand = 'wartet' AND n.job = '' AND n.ab > 0 AND n.ab <= CAST(? AS INTEGER)
+        foreach (Speicher::zeilen("SELECT n.id, n.weg, n.link, MIN(t.beginn) AS beginn FROM nachrichten n JOIN ausfall_termine x ON x.nachricht = n.id JOIN termine t ON t.id = x.termin WHERE n.takt = 'absage' AND n.stand = 'wartet' AND n.job = '' AND n.ab > 0 AND n.ab <= CAST(? AS INTEGER)
             GROUP BY n.id ORDER BY beginn, n.id", [Zeit::jetzt()]) as $n) {
             if (isset($voll[$n['weg']])) continue;
             $id = (int)$n['id'];
             $ids = Speicher::schreiben(static function () use ($k, $id, $n): ?array {
                 if (($n['weg'] === 'mail' ? self::mailPlatz() : ((int)$n['beginn'] > Zeit::jetzt() + 86400 ? Nachricht::platz(self::SPAETER) : Nachricht::platz())) < 1) return null;
                 $ids = self::gilt($id);
-                if (!$ids) { Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ? AND job = '' AND stand = 'wartet'", [$id]); return []; }
+                if (!$ids) { Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ? AND job = '' AND stand = 'wartet'", [$id]); Terminlink::absageEndet($id); return []; }
                 if (!Speicher::tun("UPDATE nachrichten SET job = ?, zeit = ? WHERE id = ? AND job = '' AND stand = 'wartet'", [self::ABGELEGT, Zeit::jetzt(), $id])) return [];
                 if (count($ids) === 1) Termine::linkGeben($k, $ids[0], true);
+                if ((int)$n['link'] && !Terminlink::inAbsage($k, (int)$n['link'])) Terminlink::absageEndet($id);      // die Homepage hat ihn nicht bestätigt: ohne ihn, und auch später gilt er nicht
                 return $ids;
             });
             if ($ids === null) { $voll[$n['weg']] = true; continue; }
-            if ($ids && self::ablegen($k, $id, (string)$n['weg'], $ids)) $o++;
+            if ($ids && self::ablegen($k, $id, (string)$n['weg'], $ids, (int)$n['link'])) $o++;
         }
         return $o;
     }
 
     /** @param non-empty-list<int> $ids */
-    private static function ablegen(\PraxisherzModul $k, int $id, string $weg, array $ids): bool {
+    private static function ablegen(\PraxisherzModul $k, int $id, string $weg, array $ids, int $link): bool {
         try {
             $termine = array_map(static fn(int $t): array => (array)Termine::eins($k, $t), $ids);
             $w = $weg === 'mail' ? ['weg' => 'mail', 'an' => Kontakt::mail($termine[0], true)['mail'], 'grund' => ''] : self::weg($k, $termine[0]);
             if ($w['weg'] !== $weg || $w['an'] === '') throw new \RuntimeException('Der Weg gilt nicht mehr.');      // inzwischen geändert: abgleichen() nimmt den nächsten
             $a = Speicher::zeile('SELECT a.weiter, a.vertretung FROM ausfall_termine x JOIN ausfaelle a ON a.id = x.ausfall WHERE x.termin = ?', [$ids[0]]) ?? ['weiter' => 'anruf', 'vertretung' => ''];
             $weiter = self::weiterFuer($termine[0], (string)$a['weiter']);
-            $code = $weiter !== 'link' || count($ids) > 1 ? '' : (self::mitLink($k, $termine[0]) ? Aenderlink::code($k, $termine[0], true) : self::terminlink($k, $termine[0]));
+            $eigen = $weiter === 'link' && count($ids) === 1 && self::mitLink($k, $termine[0]);
+            $l = $weiter === 'link' && count($ids) === 1 && !$eigen ? Terminlink::inAbsage($k, $link) : null;
+            $code = $eigen ? Aenderlink::code($k, $termine[0], true) : $l['adresse'] ?? '';
             $praxis = self::praxen(Oeffnung::paket($k))[$a['vertretung']] ?? null;
-            if ($weg === 'mail') { $m = self::mail($k, $termine, $weiter, $code, $praxis); $job = $k->mailSenden($w['an'], $m['betreff'], $m['text']); }
+            if ($weg === 'mail') { $m = self::mail($k, $termine, $weiter, $code, $praxis, $l['bis'] ?? ''); $job = $k->mailSenden($w['an'], $m['betreff'], $m['text']); }
             else $job = $k->smsSenden($w['an'], self::text($k, $termine, $weiter, $code, $praxis), 0, max(300, min(14400, $termine[0]['beginn'] - Zeit::jetzt())));
             Speicher::tun('UPDATE nachrichten SET job = ?, nummer = ? WHERE id = ?', [$job, $weg === 'sms' ? Nachricht::nummer($k, $w['an']) : '', $id]);
             return true;
@@ -269,7 +326,7 @@ final class Absage {
         Speicher::schreiben(static function () use ($k, $jetzt): void {
             Speicher::tun("UPDATE nachrichten SET stand = 'fehler', meldung = ? WHERE takt = 'absage' AND stand = 'wartet' AND job = ? AND zeit < CAST(? AS INTEGER)", [self::UNKLAR, self::ABGELEGT, $jetzt - self::UNKLAR_NACH]);
             $gruppen = [];
-            foreach (Speicher::zeilen("SELECT x.termin, x.ausfall, x.nachricht, t.person, t.beginn, n.stand, n.weg, n.meldung, n.ab, n.wer, COALESCE(n.job, '') AS job FROM ausfall_termine x JOIN termine t ON t.id = x.termin LEFT JOIN nachrichten n ON n.id = x.nachricht
+            foreach (Speicher::zeilen("SELECT x.termin, x.ausfall, x.nachricht, t.person, t.beginn, n.stand, n.weg, n.meldung, n.ab, n.wer, n.link, COALESCE(n.job, '') AS job FROM ausfall_termine x JOIN termine t ON t.id = x.termin LEFT JOIN nachrichten n ON n.id = x.nachricht
                 WHERE x.behalten = 0 AND x.neu IS NULL AND x.zeile IS NULL AND t.stand = 'abgesagt' AND COALESCE(n.stand, '') <> 'gesendet' ORDER BY t.beginn, t.id") as $z) $gruppen[$z['ausfall'] . '.' . $z['person'] . '.' . $z['nachricht']][] = $z;
             foreach ($gruppen as $g) {
                 $z = $g[0]; $ids = array_map('intval', array_column($g, 'termin')); $weg = (string)($z['weg'] ?? 'sms');
@@ -277,10 +334,11 @@ final class Absage {
                     if ((int)$z['beginn'] - $jetzt > self::KNAPP || $jetzt < (int)$z['ab'] - self::WARTEN + self::FRUEHESTENS) continue;
                     $grund = self::NOCH[$weg];
                 } elseif ($z['stand'] === 'fehler' && $z['meldung'] !== self::UNKLAR && $weg === 'sms' && $k->nachrichtenBereit()['mail'] && ($t = Termine::eins($k, $ids[0])) && !self::selbst($t) && ($m = Kontakt::mail($t, true)['mail']) !== '') {
-                    self::eintragen($k, $ids, 'mail', $m, (string)$z['wer'], $jetzt);
+                    self::eintragen($k, $ids, 'mail', $m, (string)$z['wer'], $jetzt, (int)$z['link']);
                     continue;
                 } else $grund = $z['stand'] === 'fehler' || $z['job'] !== '' ? ($z['meldung'] === self::UNKLAR || $z['stand'] === 'zurueck' ? 'Nicht sicher, ob die ' . ($weg === 'mail' ? 'E-Mail' : 'SMS') . ' ankam' : self::GESCHEITERT[$weg]) : self::NOCH[$weg];
                 Telefonliste::setzen((int)$z['ausfall'], (int)$z['person'], $ids, $grund);
+                if ($z['stand'] === 'fehler' && $z['meldung'] !== self::UNKLAR) Terminlink::absageEndet((int)$z['nachricht']);      // er hat den Link nie bekommen: Die Zeiten dafür sind wieder frei
             }
             foreach (Speicher::zeilen("SELECT l.id FROM telefonliste l WHERE l.stand = 'offen' AND l.grund IN (?, ?) AND l.versuche = 0 AND l.notiz = '' AND (l.ruft_login = '' OR l.ruft_seit < CAST(? AS INTEGER))
                 AND NOT EXISTS(SELECT 1 FROM ausfall_termine x LEFT JOIN nachrichten n ON n.id = x.nachricht WHERE x.zeile = l.id AND COALESCE(n.stand, '') <> 'gesendet')", [...array_values(self::NOCH), $jetzt - Telefonliste::RUFT]) as $l) {
@@ -315,8 +373,9 @@ final class Absage {
     /** Wartende Nachrichten, die für niemanden mehr gelten (Termin steht wieder, neuer Termin, Patient weiß Bescheid), anhalten; in der Schreibsperre. Was schon hinausgeht, bleibt. */
     public static function anhalten(\PraxisherzModul $k): void {
         foreach (Speicher::zeilen("SELECT id, job FROM nachrichten WHERE takt = 'absage' AND stand = 'wartet' AND job <> ?", [self::ABGELEGT]) as $n) if (!self::gilt((int)$n['id'])) {
-            if ($n['job'] === '') Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ? AND job = '' AND stand = 'wartet'", [$n['id']]);
-            elseif ($k->nachrichtZurueck((string)$n['job'], true)) Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ?", [$n['id']]);
+            if ($n['job'] === '') $weg = Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ? AND job = '' AND stand = 'wartet'", [$n['id']]);
+            elseif ($weg = $k->nachrichtZurueck((string)$n['job'], true)) Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ?", [$n['id']]);
+            if ($weg) Terminlink::absageEndet((int)$n['id']);
         }
     }
 }

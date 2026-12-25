@@ -35,9 +35,10 @@ Termine::stand($k, $t, 'gebucht', 'x'); Termine::stand($k, $t, 'nicht_erschienen
 
 // ---- Kurzfristig abgesagt: am Telefon nur mit dem Haken, nur innerhalb der Frist ----
 $a = $neu('2027-01-13', '09:00'); $b = $neu('2027-01-14', '09:00');
-check(str_contains(ErinnerungAnsicht::absagen((array)Termine::eins($k, $a)), 'Patient hat selbst kurzfristig abgesagt') && !str_contains(ErinnerungAnsicht::absagen((array)Termine::eins($k, $a)), 'checked') && ErinnerungAnsicht::absagen((array)Termine::eins($k, $b)) === '', 'Haken nur innerhalb von 24 Stunden, nie vorgewählt');
+check(str_contains(ErinnerungAnsicht::absagen((array)Termine::eins($k, $a)), 'Als kurzfristig abgesagt zählen') && !str_contains(ErinnerungAnsicht::absagen((array)Termine::eins($k, $a)), 'checked') && ErinnerungAnsicht::absagen((array)Termine::eins($k, $b)) === '', 'Haken nur innerhalb von 24 Stunden, nie vorgewählt');
 $tun(['aktion' => 'absagen', 'id' => $a]); check($zahl('abgesagt_kurz') === 0, 'ohne Haken zählt es nicht');
 Termine::zurueckholen($k, $a, 'x'); $tun(['aktion' => 'absagen', 'id' => $a, 'selbst' => '1']); check($zahl('abgesagt_kurz') === 1, 'mit Haken');
+Termine::zurueckholen($k, $a, 'x'); $tun(['aktion' => 'absagen', 'id' => $a, 'von' => 'praxis', 'selbst' => '1']); check($zahl('abgesagt_kurz') === 0, 'was die Praxis absagt, zählt nie'); Termine::zurueckholen($k, $a, 'x'); $tun(['aktion' => 'absagen', 'id' => $a, 'von' => 'patient', 'selbst' => '1']); check($zahl('abgesagt_kurz') === 1, 'wieder mit Haken');
 $tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']]); check($zahl('abgesagt_kurz') === 0 && Termine::eins($k, $a)['stand'] === 'gebucht', 'rückgängig: Eintrag weg');
 $tun(['aktion' => 'absagen', 'id' => $a, 'selbst' => '1']); $tun(['aktion' => 'absagen', 'id' => $b, 'selbst' => '1']); check($zahl('abgesagt_kurz') === 1, 'außerhalb der Frist zählt auch der Haken nicht');
 

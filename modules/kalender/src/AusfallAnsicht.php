@@ -154,10 +154,10 @@ final class AusfallAnsicht extends Ansicht {
         foreach (Absage::WEITER as $w => $name) {
             if ($w === 'vertretung' && !$v['praxen']) continue;
             $gewaehlt = isset($v['praxen'][$v['vertretung']]) ? $v['vertretung'] : (string)array_key_first($v['praxen']);
-            $code = $w === 'link' && $t['link'] ? Aenderlink::platz($t, true) : '';
+            $code = $w === 'link' && $t['link'] ? (empty($t['terminlink']) ? Aenderlink::platz($t, true) : Terminlink::adresse(str_repeat('…', 22))) : '';
             $an = $v['weiter'] === $w;
             $dazu = match ($w) {
-                'link' => $mit ? ($ohne ? 'Für ' . self::n($ohne, 'Termin', 'Termine') . ' gibt es online keine Zeiten: Dort steht „Bitte rufen Sie uns an.“' : '') : 'Für diese Termine gibt es online keine Zeiten: Dort steht „Bitte rufen Sie uns an.“',
+                'link' => $v['knapp'] ? '' : ($mit ? ($ohne ? 'Für ' . self::n($ohne, 'Termin', 'Termine') . ' gibt es online keine Zeiten: Dort steht „Bitte rufen Sie uns an.“' : '') : 'Für diese Termine gibt es online keine Zeiten: Dort steht „Bitte rufen Sie uns an.“'),
                 'vertretung' => 'Nur bei dringenden Terminarten. Alle anderen bekommen den Link oder „Bitte rufen Sie uns an.“', 'wir' => 'Alle stehen zusätzlich in der Telefonliste.', default => '',
             };
             $wahl .= '<label class="check"><input type="radio" name="weiter" value="' . $w . '"' . ($an ? ' checked' : '') . '> <span>' . $name . ($dazu !== '' && ($w !== 'link' || $ohne) ? '<small class="muted">' . $dazu . '</small>' : '') . '</span></label>';
@@ -169,10 +169,14 @@ final class AusfallAnsicht extends Ansicht {
             // Die Vertretung bekommen nur dringende Termine zu lesen: Als Beispiel steht dann ein solcher da, je Praxis einer
             $b = $w === 'vertretung' ? array_values(array_filter($v['termine'], static fn(array $x): bool => !$x['unklar'] && $x['weg']['weg'] !== 'liste' && Absage::weiterFuer($x, $w) === $w))[0] ?? $t : $t;
             foreach ($w === 'vertretung' ? $v['praxen'] : ['' => null] as $id => $praxis) {
-                $text = $b['weg']['weg'] === 'mail' && !$gruppe['sms'] ? Absage::mail($k, [$b], $w, $code, $praxis)['text'] : Absage::text($k, [$b], $w, $code, $praxis);
+                $text = $b['weg']['weg'] === 'mail' && !$gruppe['sms'] ? Absage::mail($k, [$b], $w, $code, $praxis, $w === 'link' && !empty($t['terminlink']) ? Terminlink::bis() : '')['text'] : Absage::text($k, [$b], $w, $code, $praxis);
                 $texte .= '<blockquote class="kal-wortlaut" data-weiter="' . $w . '"' . ($w === 'vertretung' ? ' data-praxis="' . self::h((string)$id) . '"' . ((string)$id === $gewaehlt ? '' : ' hidden') : '') . '>' . nl2br(self::h($text)) . '</blockquote>';
             }
         }
+        // Zu wenige Zeiten für alle: Das steht gleich da, nicht erst unter „Text ändern“
+        $hin = array_filter($v['termine'], static fn(array $x): bool => !$x['unklar'] && $x['weg']['weg'] !== 'liste'); $leute = static fn(array $z): int => count(array_unique(array_map(static fn(array $x): string => (string)json_encode($x['patient']), $z)));
+        $mitLink = $leute(array_filter($hin, static fn(array $x): bool => $x['link'])); $rufen = $leute($hin) - $mitLink;
+        if ($v['knapp']) $texte .= '<p class="kal-af-knapp" data-weiter="link">' . ($mitLink ? ($mitLink === 1 ? '1 Patient bekommt' : $mitLink . ' Patienten bekommen') . ' den Link, ' . ($rufen === 1 ? '1 liest' : $rufen . ' lesen') . ' „Bitte rufen Sie uns an.“ Für mehr sind gerade nicht genug Zeiten frei.' : 'Für den Link sind gerade nicht genug Zeiten frei. Alle lesen „Bitte rufen Sie uns an.“') . '</p>';
         if ($bsp === null) return '<input type="hidden" name="weiter" value="' . $v['weiter'] . '"><input type="hidden" name="vertretung" value="' . self::h($v['vertretung']) . '">';
         return '<div class="kal-af-text"><h3>Das steht in der Nachricht</h3>' . $texte . '<details class="kal-af-wahl"><summary>Text ändern</summary><div role="radiogroup" aria-label="Was steht in der Nachricht?">' . $wahl . '</div></details></div>';
     }

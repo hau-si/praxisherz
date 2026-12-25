@@ -40,7 +40,7 @@ check($tun(['aktion' => 'rueckgaengig', 'id' => $r['id']])[0] === 'Zurückgenomm
 scheitert(fn() => $tun(['aktion' => 'rueckgaengig', 'id' => $r['id']]), InvalidArgumentException::class, 'nur einmal');
 // Ist die SMS schon hinaus, bleibt der Termin
 [, $ziel] = $tun($in); $id = (int)substr((string)strrchr($ziel, '='), 1);
-$tun(['aktion' => 'absagen', 'id' => $id, 'sms' => 1]);
+$tun(['aktion' => 'absagen', 'id' => $id, 'von' => 'praxis']);
 check(str_contains($auftraege()[1]['text'] ?? '', 'entfällt leider') || str_contains($auftraege()[0]['text'], 'entfällt leider'), 'Absage-SMS');
 $leeren();                                                                                             // der Dienst der Basis hat verschickt
 $m = scheitert(fn() => $tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']]), InvalidArgumentException::class, 'zu spät');
@@ -56,7 +56,7 @@ check($auftraege() === [] && Termine::eins($k, $id)['stand'] === 'gebucht' && Te
 // ---- Eine wartende SMS, die nicht mehr stimmt, geht nicht hinaus
 [, $ziel] = $tun(['uhr' => '10:25'] + $in); $id = (int)substr((string)strrchr($ziel, '='), 1);
 check(count($auftraege()) === 1, 'wartet');
-$tun(['aktion' => 'absagen', 'id' => $id]);                                                            // ohne „Absage per SMS“
+$tun(['aktion' => 'absagen', 'id' => $id]);                                                            // der Patient, ohne „Bestätigung per SMS“
 check($auftraege() === [], 'abgesagt, bevor die Bestätigung hinaus war');
 check($tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']])[0] === 'Zurückgenommen. Die SMS zum Termin ging noch nicht hinaus. Bitte neu schicken.', 'Termin gilt wieder, SMS fehlt');
 $tun(['aktion' => 'sms', 'id' => $id]);
