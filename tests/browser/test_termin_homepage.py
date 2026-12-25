@@ -135,11 +135,13 @@ class Akuttermin(unittest.TestCase):
             r = route.fetch()
             j = r.json()
             d = ANZEIGE - j['jetzt']
-            for z in j['zeiten']:   # auf ganze Minuten, der Abruf dauert
+            for z in j['zeiten'] + [z for a in j.get('arten', []) for z in a['zeiten']]:   # auf ganze Minuten, der Abruf dauert
                 z['beginn'], z['ende'] = round((z['beginn'] + d) / 60) * 60, round((z['ende'] + d) / 60) * 60
+            if j.get('bis'):
+                j['bis'] = round((j['bis'] + d) / 60) * 60
             j['jetzt'] = ANZEIGE
             route.fulfill(response=r, json=j)
-        s.route(lambda u: u.endswith('/termin/frei'), verschieben)
+        s.route(lambda u: u.endswith(('/termin/frei', '/termin/link')), verschieben)
         s.goto(self.url + pfad)
         return s
 

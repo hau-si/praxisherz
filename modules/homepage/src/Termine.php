@@ -3,8 +3,8 @@ declare(strict_types=1);
 namespace PraxisherzHomepage;
 
 /**
- * Akuttermine online: Bote zwischen dem Modul Kalender und dem Plugin (docs/MODUL-SCHNITTSTELLE.md, „Akuttermin online“). Dieses Modul entscheidet nichts und hebt nichts
- * auf: Es bringt soll.json zur Homepage und legt Buchungen und Absagen, nur im Speicher geöffnet und gleich wieder für den Kalender versiegelt, in den Austauschordner.
+ * Termine online (Akuttermin, weitere Terminarten, Terminlinks): Bote zwischen dem Modul Kalender und dem Plugin (docs/MODUL-SCHNITTSTELLE.md, „Akuttermin online“). Dieses Modul
+ * entscheidet nichts und hebt nichts auf: Es bringt soll.json zur Homepage und legt Buchungen und Absagen, nur im Speicher geöffnet und gleich wieder für den Kalender versiegelt, in den Austauschordner.
  * Reihenfolge je Lauf: Eingänge ablegen, dann ist.json, dann erst quittiert der Kalender. So geht bei keinem Abbruch etwas verloren; Doppeltes erkennt der Kalender.
  */
 final class Termine {
@@ -17,6 +17,8 @@ final class Termine {
     /** Ohne Lebenszeichen des Kalenders (Sekunden) steht dort nichts mehr. */
     private const STILL = 600;
     private const ALLE = 20;
+    /** So viele Bytes darf eine Übertragung haben; das Plugin nimmt 256 KB an. */
+    private const GROSS = 250000;
     /** Pausen nach Fehlern (Sekunden); eine neue Fassung geht trotzdem sofort hinaus. */
     private const PAUSEN = [5, 10, 20, 60];
 
@@ -75,11 +77,21 @@ final class Termine {
         $gemerkt['lauf'] = $lauf = max($uhr, min((int)($gemerkt['lauf'] ?? 0) + 1, $uhr + 86000 * 1000));
         $folge = max($s['folge'], (int)($gemerkt['folge'] ?? 0));                       // nie zurück: Der Kalender zieht über folge_dort nach
         Speicher::setzen('termin_stand', (string)json_encode($gemerkt));
-        $angebot = [];
+        $buchen = !$still && ($s['buchen'] ?? null) === true;
         // Geht die Uhr des Webspaces nach, endete die Frist dort zu spät: früher enden lassen
-        if (!$still && ($s['buchen'] ?? null) === true) foreach ((array)($s['angebot'] ?? []) as $a) if ((int)$a['bis'] > time()) $angebot[] = ['bis' => (int)$a['bis'] + min(0, $versatz)] + $a;
-        [$code, $j, $meldung] = Homepage::roh($k, self::ROUTE, ['format' => 1, 'lauf' => $lauf, 'folge' => $folge, 'gilt' => self::GILT, 'buchen' => !$still && ($s['buchen'] ?? null) === true, 'zeigen' => ($s['zeigen'] ?? null) === true, 'schluessel' => $paar['oeffentlich'],
-            'angebot' => $angebot, 'texte' => $s['texte'] ?? [], 'quittung' => $s['quittung'] ?? [], 'frei' => $s['frei'] ?? []], 4, 10);
+        $rechtzeitig = static function (array $l) use ($versatz): array {
+            $o = [];
+            foreach ($l as $a) if ((int)$a['bis'] > time()) $o[] = ['bis' => (int)$a['bis'] + min(0, $versatz)] + $a;
+            return $o;
+        };
+        $angebot = $buchen ? $rechtzeitig((array)($s['angebot'] ?? [])) : [];
+        // Weitere Terminarten und Terminlinks nur, wenn der Kalender welche schickt; ohne sie bleibt die Übertragung wie bei älteren Fassungen
+        $weitere = [];
+        if (is_array($s['links'] ?? null)) $weitere['links'] = $rechtzeitig($s['links']);
+        if (is_array($s['arten'] ?? null)) $weitere = ['arten' => self::kuerzen(array_map(static fn(array $a): array => ['angebot' => $buchen ? $rechtzeitig((array)($a['angebot'] ?? [])) : []] + $a, $s['arten']),
+            self::GROSS - strlen((string)json_encode([$angebot, $weitere, $s['texte'] ?? [], $s['quittung'] ?? [], $s['frei'] ?? [], $paar['oeffentlich']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)))] + $weitere;
+        [$code, $j, $meldung] = Homepage::roh($k, self::ROUTE, ['format' => 1, 'lauf' => $lauf, 'folge' => $folge, 'gilt' => self::GILT, 'buchen' => $buchen, 'zeigen' => ($s['zeigen'] ?? null) === true, 'schluessel' => $paar['oeffentlich'],
+            'angebot' => $angebot, 'texte' => $s['texte'] ?? [], 'quittung' => $s['quittung'] ?? [], 'frei' => $s['frei'] ?? []] + $weitere, 4, 10);
         $grund = is_string($j['grund'] ?? null) ? $j['grund'] : '';
         $ok = $code === 200 && ($j['ok'] ?? null) === true && ($j['lauf'] ?? null) === $lauf && is_array($j['buchungen'] ?? null) && is_array($j['pakete'] ?? null);
         $ist = self::ist();
@@ -114,6 +126,22 @@ final class Termine {
         return ['ok' => $ok, 'meldung' => $meldung, 'neu' => $neu, 'mehr' => $ok && ($j['mehr'] ?? false) === true && $neu > 0];
     }
 
+    /** Zu viel für eine Übertragung: die spätesten Zeiten weiterer Terminarten weglassen, nie die des Akuttermins. Sonst nähme die Homepage gar nichts mehr an. */
+    private static function kuerzen(array $arten, int $platz): array {
+        $gross = static fn(mixed $x): int => strlen((string)json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) + 1;
+        $zuviel = $gross($arten) - $platz;
+        while ($zuviel > 0) {
+            $letzte = null;
+            foreach ($arten as $i => $a) if ($a['angebot'] && ($letzte === null || max(array_column($a['angebot'], 'beginn')) > max(array_column($arten[$letzte]['angebot'], 'beginn')))) $letzte = $i;
+            if ($letzte === null) break;
+            $beginn = array_column($arten[$letzte]['angebot'], 'beginn');
+            $weg = array_search(max($beginn), $beginn, true);
+            $zuviel -= $gross($arten[$letzte]['angebot'][$weg]);
+            array_splice($arten[$letzte]['angebot'], $weg, 1);
+        }
+        return $arten;
+    }
+
     /** Ein Paket öffnen und für den Kalender versiegeln; unlesbare gehen ohne Inhalt weiter, damit die Zeit nicht verloren geht. @return bool neu abgelegt */
     private static function eingang(mixed $p, string $geheim, array $s): bool {
         if (!is_array($p) || !is_string($p['buchung'] ?? null) || !preg_match('/^[0-9a-f]{32}$/D', $p['buchung']) || in_array($p['buchung'], (array)($s['quittung'] ?? []), true)) return false;
@@ -144,22 +172,32 @@ final class Termine {
 
     /** Ab dieser Fassung kennt das Plugin den Akuttermin und die Direktlinks. */
     public const PLUGIN_AB = '0.16.0';
+    /** Ab dieser Fassung kennt es weitere Terminarten, Terminlinks und ?anfrage=termin. */
+    public const PLUGIN_ARTEN = '0.19.0';
 
     /** Kachel „Ich bin akut krank“ auf der Homepage? Auch angehalten; der erste Lauf muss angekommen sein. */
     public static function sichtbar(): bool { return (self::soll()['zeigen'] ?? null) === true && (int)(self::ist()['zeit'] ?? 0) > 0; }
+
+    /** Terminarten „für alle“, wie sie auf der Homepage heißen; [] = keine Kachel „Termin buchen“. @return list<string> */
+    public static function arten(): array {
+        $s = self::soll();
+        if (!$s || (int)(self::ist()['zeit'] ?? 0) <= 0 || version_compare((string)(self::ist()['plugin'] ?? ''), self::PLUGIN_ARTEN, '<')) return [];
+        return array_values(array_filter(array_map(static fn(mixed $a): string => is_array($a) && ($a['alle'] ?? null) === true && is_string($a['name'] ?? null) ? $a['name'] : '', (array)($s['arten'] ?? []))));
+    }
 
     /** Zeile unter Einstellungen → Online-Anfrage. @return array{art:string, text:string} art = aus | ok | warn */
     public static function zustand(): array {
         $s = self::soll();
         if (!$s) return ['art' => 'aus', 'text' => 'Nicht eingeschaltet.'];
         $i = self::ist();
-        // Der Akuttermin ist aus, der Kalender braucht den Weg nur für Absagen über den Link in seinen Termin-SMS
-        if (($s['zeigen'] ?? null) !== true) return ['art' => 'aus', 'text' => 'Nicht eingeschaltet.' . (($i['ok'] ?? null) === true && time() - max((int)$i['zeit'], 0) <= 180 ? ' Absagen über den Link in den Termin-SMS kommen an.' : '')];
+        $arten = is_array($s['arten'] ?? null) ? $s['arten'] : [];
+        // Nichts ist buchbar, der Kalender braucht den Weg nur für Absagen über den Link in seinen Termin-SMS
+        if (($s['zeigen'] ?? null) !== true && !$arten) return ['art' => 'aus', 'text' => 'Nicht eingeschaltet.' . (($i['ok'] ?? null) === true && time() - max((int)$i['zeit'], 0) <= 180 ? ' Absagen über den Link in den Termin-SMS kommen an.' : '')];
         $kontakt = (int)($i['zeit'] ?? 0) > 0 ? ' Letzter Kontakt ' . date(date('Y-m-d', (int)$i['zeit']) === date('Y-m-d') ? 'H:i' : 'd.m. H:i', (int)$i['zeit']) . ' Uhr.' : '';
         if (time() - $s['zeit'] > self::STILL) return ['art' => 'warn', 'text' => 'Der Kalender meldet sich nicht. Auf der Homepage ist nichts buchbar.'];
         if (!$i) return ['art' => 'warn', 'text' => 'Wird eingerichtet. Das dauert etwa eine Minute.'];
         if (($i['ok'] ?? null) !== true || time() - (int)$i['zeit'] > 180) return ['art' => 'warn', 'text' => ((string)($i['meldung'] ?? '') ?: 'Die Homepage antwortet nicht.') . $kontakt];
-        $n = count((array)($s['angebot'] ?? []));
+        $n = count((array)($s['angebot'] ?? [])) + array_sum(array_map(static fn(mixed $a): int => count((array)($a['angebot'] ?? [])), $arten));
         return ['art' => 'ok', 'text' => (($s['buchen'] ?? null) === true ? ($n === 1 ? 'Eine Zeit angeboten.' : $n . ' Zeiten angeboten.') : 'Im Kalender angehalten.') . $kontakt];
     }
 }

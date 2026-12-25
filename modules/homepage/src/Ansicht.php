@@ -383,7 +383,7 @@ final class Ansicht {
                     . ($lang ? '<textarea' . $attr . ' rows="' . ($max > 300 ? 3 : 2) . '">' . self::h(Texte::text($k)) . '</textarea>'
                         : '<input' . $attr . ' value="' . self::h(Texte::text($k)) . '" placeholder="' . self::h($k === 'af_knopf' ? 'von selbst: Termin · Rezept …' : ($art === 1 ? 'leer = ohne' : $standard)) . '">')
                     . '<button type="button" class="secondary hp-standard" hidden data-hp-standard="' . $id . '">' . self::symbol('rueckgaengig') . 'Auf Standard zurücksetzen</button>'
-                    . (isset(Texte::NEBEN_AKUT[$k]) && Termine::sichtbar() ? '<p class="muted hp-klein">Neben dem Akuttermin steht dort „' . self::h(Texte::NEBEN_AKUT[$k]) . '“, solange Sie hier nichts ändern.</p>' : '')
+                    . (isset(Texte::NEBEN_AKUT[$k]) && Texte::neben() ? '<p class="muted hp-klein">Neben ' . (Termine::sichtbar() ? 'dem Akuttermin' : '„Termin buchen“') . ' steht dort „' . self::h(Texte::NEBEN_AKUT[$k]) . '“, solange Sie hier nichts ändern.</p>' : '')
                     . ($art === 2 ? '<p class="hp-achtung" hidden data-hp-recht="' . $id . '">Bitte den geänderten Text rechtlich prüfen lassen. Der Haken bleibt Pflicht.</p>' : '') . '</div>';
             }
             $o .= '</div></fieldset>';
@@ -482,10 +482,10 @@ final class Ansicht {
     /** Akuttermin online: nur Anzeige, eingestellt wird im Modul Kalender. */
     private static function akutKarte(): string {
         $z = Termine::zustand();
-        return '<section class="card" id="akuttermin" data-symbol="kalender"><h2>Akuttermin online</h2><p>' . ($z['art'] === 'aus' ? '' : '<span class="tag ' . $z['art'] . '">' . ($z['art'] === 'ok' ? 'läuft' : 'prüfen') . '</span> ') . self::h($z['text']) . '</p>'
+        return '<section class="card" id="akuttermin" data-symbol="kalender"><h2>Termine online</h2><p>' . ($z['art'] === 'aus' ? '' : '<span class="tag ' . $z['art'] . '">' . ($z['art'] === 'ok' ? 'läuft' : 'prüfen') . '</span> ') . self::h($z['text']) . '</p>'
             . (self::installiert('kalender') ? '<p>Zeiten, Anlässe und Notfallwörter stehen im <a href="/kalender/einstellungen#online">Kalender → Einstellungen → Online buchen</a>.</p>'
                 : '<p class="hp-voraus">Dafür braucht es das Modul Kalender. ' . hp_modul()->ziel('modul', 'kalender', 'Kalender installieren') . '</p>')
-            . '<p class="muted hp-klein">Die Kachel „Ich bin akut krank“ erscheint von selbst im Fenster der Online-Anfrage. Der Link zur Terminbuchung bleibt daneben stehen und heißt dann von selbst „Andere Termine“ '
+            . '<p class="muted hp-klein">Die Kacheln „Ich bin akut krank“ und „Termin buchen“ erscheinen von selbst im Fenster der Online-Anfrage, sobald im Kalender etwas online steht. Der Link zu Ihrer bisherigen Terminbuchung bleibt daneben stehen und heißt dann von selbst „Andere Termine“ '
             . '(anderer Wortlaut: <a href="#texte-anfrage">Texte der Online-Anfrage</a>). Auf eine eigene Seite kommt der Akuttermin mit dem Kurzcode <code>[praxisherz_termin]</code>.</p></section>';
     }
 
@@ -495,6 +495,7 @@ final class Ansicht {
         $url = Homepage::adresse();
         $alt = version_compare((string)(Homepage::pluginStand()['version'] ?? '0'), Termine::PLUGIN_AB, '<');
         $akut = Termine::sichtbar();
+        $arten = Termine::arten();
         $auswahl = $e['aktiv'] && ($e['arten'] || $e['termin'] !== '');
         $zeile = static function (string $titel, string $ziel, string $fehlt, string $dazu = '') use ($url): string {
             $a = self::h($url . '/?anfrage=' . $ziel);
@@ -507,9 +508,10 @@ final class Ansicht {
         if ($alt) return $o . '<p class="muted">Dafür braucht es das Plugin ab Version ' . Termine::PLUGIN_AB . '. <a href="#wordpress">Zum Plugin</a></p></section>';
         $o .= '<p>Zum Beispiel fürs Google-Unternehmensprofil: Wer eine dieser Adressen antippt, landet auf der Homepage gleich an der richtigen Stelle.</p>'
             . $zeile('Akuttermin', 'akut', $akut ? '' : 'Der Akuttermin ist nicht eingeschaltet (Kalender → Einstellungen → Online buchen).')
+            . ($arten ? $zeile('Termin buchen', 'termin', '', self::h(implode(', ', $arten))) : '')
             . $zeile('Kontakt', 'kontakt', $auswahl ? '' : 'Die <a href="#anfrage">Online-Anfrage</a> ist nicht eingeschaltet.',
                 in_array('sonstiges', $e['arten'], true) ? '' : '„Sonstiges Anliegen“ ist oben nicht angehakt: Der Link öffnet die Auswahl.');
-        if (!$akut && !$auswahl) return $o . '</section>';
+        if (!$akut && !$arten && !$auswahl) return $o . '</section>';
         return $o . ($auswahl && !$e['knopf'] ? '<p class="hp-voraus">Der schwebende Knopf ist ausgeschaltet. Die Adressen öffnen dann nur etwas, wenn auf der Startseite der Homepage <code>[praxisherz_anfrage]</code> oder <code>[praxisherz_termin]</code> steht. Bitte mit „Ansehen“ prüfen.</p>' : '')
             . '<p>Im Google-Unternehmensprofil auf „Buchung“ → „Link hinzufügen“ und die Adresse einfügen. Das geht nur dort von Hand: Google erlaubt nicht, dass Praxisherz den Link setzt.</p></section>';
     }
