@@ -250,7 +250,8 @@ class DatenPruefen(unittest.TestCase):
         tb.get_by_text('Max Mustermann').wait_for(state='detached', timeout=9000)
         tb.get_by_text('Hier erscheint').wait_for(timeout=15000)
         self.assertEqual(fehler, [])
-        self.assertFalse([a for a in (re.sub(r'^https?://[^/]+', '', x) for x in adressen) if 'ustermann' in a or '4711' in a or '1970' in a or '7654321' in a], 'Angaben zum Patienten in einer Adresse')
+        pfade = [re.sub(r'^https?://[^/]+', '', a) for a in adressen]            # ohne Port: der enthält zufällig einmal die Nummer
+        self.assertFalse([a for a in pfade if re.search('ustermann|4711|1970|7654321', a)], 'Angaben zum Patienten in einer Adresse')
 
 
     def test_verrechnungsstelle(self):
