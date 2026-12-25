@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul telefon: „Termin geben“ am Anliegen. Das Modul Kalender ist nachgestellt (Übergabe öffnen, Standdateien schreiben); den ganzen Weg mit beiden Modulen und
 // Abbruch nach jedem Schritt prüft tests/browser/test_termin_anliegen.py. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
@@ -270,7 +271,7 @@ $seite = static function (string $uri, array $post = [], ?array $json = null, st
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post, true) . '; require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true)
         . '; $GLOBALS["tf_test_modul"] = new PraxisherzModul("telefon", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . '); register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
     $env = ['PRAXISHERZ_TELEFON_KALENDER' => "$dir/kalender", 'PRAXISHERZ_TELEFON_PERSONAL' => "$dir/personal", 'PRAXISHERZ_TELEFON_TASKS' => "$dir/tasks", 'PRAXISHERZ_AUSTAUSCH' => "$dir/dokumente", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_PATIENTEN_MELDUNGEN' => "$dir/meldungen", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_ASTERISK' => '/bin/false', 'PRAXISHERZ_PROGRAMM' => dirname(__DIR__), 'PATH' => '/usr/bin:/bin'];
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     fwrite($pipes[0], $json !== null ? (string)json_encode($json) : ''); fclose($pipes[0]);
     $out = (string)stream_get_contents($pipes[1]); $err = (string)stream_get_contents($pipes[2]); proc_close($p);
     check($err === '', "$uri: PHP-Meldung: $err");

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Überweisung und Zahlartwechsel: Kontodaten, EPC-QR-Code, offener Vorgang, Bestätigung, Wechsel nach fehlgeschlagener Zahlung.
 require dirname(__DIR__) . '/src/bootstrap.php';
 use PraxisherzKasse\{App, Bank, Config, HttpClient, InvoiceReceipt, Problem, Qr};

@@ -90,7 +90,7 @@ $seite = static function (string $uri, string $rechte, ?array $post = null) use 
     $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; $_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = '
         . var_export($post === null ? [] : $post + ['praxisherz-csrf' => CSRF], true) . '; $GLOBALS["fb_test_modul"] = new PraxisherzModul("fragebogen", $_SERVER, ' . var_export("$dir/verb", true) . ', ' . var_export("$dir/schl", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["fb_ort"] ?? ""); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-r', $code], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $r, null, ['PRAXISHERZ_FRAGEBOGEN_SCORES' => "$dir/keine", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/keine"]);
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-r', $code], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $r, null, ['PRAXISHERZ_FRAGEBOGEN_SCORES' => "$dir/keine", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/keine"]);
     fclose($r[0]);
     $o = (string)stream_get_contents($r[1]);
     $err = (string)stream_get_contents($r[2]);

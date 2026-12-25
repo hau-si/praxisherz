@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul homepage: Einstieg public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt). Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 $dir = sys_get_temp_dir() . '/hp-seiten-' . bin2hex(random_bytes(4));
@@ -22,7 +23,7 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitar
         . ' $GLOBALS["hp_test_modul"] = new PraxisherzModul("homepage", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["hp_weiter"] ?? ""); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
     $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_HOMEPAGE_KALENDER' => is_dir("$dir/austausch") ? "$dir/austausch" : '', 'PATH' => '/usr/bin:/bin'];
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'error_log=' . $dir . '/fehler.log', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'error_log=' . $dir . '/fehler.log', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     fclose($pipes[0]);
     $out = (string)stream_get_contents($pipes[1]);
     $err = (string)stream_get_contents($pipes[2]);

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul telefon: Antworttexte (SMS mit Platzhaltern je Art) und Akteneintrag in T2med (Aufruf aus der Akte, Patient prüfen, Eintrag schreiben).
 // T2med ist nachgestellt. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';

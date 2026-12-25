@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require dirname(__DIR__) . '/src/bootstrap.php';
 use PraxisherzKasse\{App, Config, HttpClient, InvoiceExport, Problem, T2medInvoice};
 

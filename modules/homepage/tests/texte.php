@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul homepage: Texte und Anzeige auf der Homepage (je Thema der Einstellungen). Gleicher Katalog in Modul und Plugin, Speichern und Zurücksetzen,
 // Prüfung im Plugin (nachgebautes WordPress), Vorrang der Kurzcodes, Übernahme des Kastenplatzes, echte Übertragung. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
@@ -144,7 +145,7 @@ for ($versuch = 0; $versuch < 5 && !$port; $versuch++) {
 $schluessel = bin2hex(random_bytes(32));
 $optionen = "$dir/wp-optionen.json";
 file_put_contents($optionen, json_encode(['praxisherz_hinweise_schluessel' => $schluessel, 'praxisherz_hinweise_auto' => '0', 'praxisherz_hinweise_kasten_ziel' => '#aktuelles .liste', 'praxisherz_hinweise_kasten_lage' => 'nach']));
-$server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.php'], [0 => ['pipe', 'r'], 1 => ['file', "$dir/server.log", 'w'], 2 => ['file', "$dir/server.log", 'a']], $rohr, __DIR__, ['WP_OPTIONEN' => $optionen, 'PATH' => '/usr/bin:/bin']);
+$server = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.php'], [0 => ['pipe', 'r'], 1 => ['file', "$dir/server.log", 'w'], 2 => ['file', "$dir/server.log", 'a']], $rohr, __DIR__, ['WP_OPTIONEN' => $optionen, 'PATH' => '/usr/bin:/bin']);
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 Homepage::einrichten($k, "http://127.0.0.1:$port", $schluessel);
 check(Texte::pluginZuAlt() === '?' && Texte::kasten() === null, 'vor der ersten Übertragung unbekannt');

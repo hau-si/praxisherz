@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Uhr des Servers geht falsch: Erkennung über den Code der App und Angebot, die Uhr zu stellen.
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';

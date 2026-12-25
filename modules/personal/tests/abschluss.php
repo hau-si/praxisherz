@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul personal: Pausenregel, Entscheidung über Zeit außerhalb des Zeitmodells, Monatsabschluss mit Sperre, Auffälligkeiten (Minijob, Sonntag,
 // Schutzzeit), Tabelle fürs Lohnbüro, Löschfrist, Stundenlohn, Vermerk zur Krankheit, Arten im Stundenkonto. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';

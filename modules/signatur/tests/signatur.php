@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul signatur: Datenbank, Vorlagen, Platzhalter, Vorgänge, Aufbewahrung, Ansicht. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -1119,8 +1120,8 @@ check(str_contains(Ansicht::seite('/editor', 'tok', [], Seite::vorlagen(), true,
 Ansicht::$editorVorlage = '';
 Seite::vorlageLoeschen($kiId);
 // „Daten prüfen“ am Pad: eigener Prozess, weil der Test ein eigenes Patientenverzeichnis anlegt
-passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/daten.php'), $rcDaten);
+passthru(escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(__DIR__ . '/daten.php'), $rcDaten);
 check($rcDaten === 0, 'Daten prüfen am Pad');
-passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/auskunft.php'), $rcAuskunft);
+passthru(escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(__DIR__ . '/auskunft.php'), $rcAuskunft);
 check($rcAuskunft === 0, 'Auskunft an Angehörige am Pad');
 echo "Signatur-Tests grün.\n";

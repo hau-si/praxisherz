@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Kritische Abläufe der Kasse: Betrag nur vom Server, Startcode einmalig, Zugriff nur für den eigenen Browser, Doppelstart,
 // verlorene Antworten von SumUp, Mailserver, Drucker und T2med (nie blind wiederholen), Diagnosen ohne Geheimnisse,
 // Belege und Beleglinks ohne Schreibvorgänge, Übernahme älterer Datenbanken. Alle Daten erfunden, kein echtes Netz.
@@ -294,7 +295,7 @@ $bisher = ini_get('error_log');
 ini_set('error_log', $protokoll);
 try {
     foreach (['STDOUT', 'STDERR'] as $kanal) {
-        $samba->ergebnis = Command::run([PHP_BINARY, '-r', 'fwrite(' . $kanal . ', "NT_STATUS_ACCESS_DENIED opening remote file VERTRAULICHER-INHALT"); exit(1);'], '');
+        $samba->ergebnis = Command::run([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-r', 'fwrite(' . $kanal . ', "NT_STATUS_ACCESS_DENIED opening remote file VERTRAULICHER-INHALT"); exit(1);'], '');
         $meldung = abgelehnt(fn() => $samba->send('bon'), 'Fehlgeschlagene Übergabe an Samba angenommen')->getMessage();
         pruefe(str_contains($meldung, 'NT_STATUS_ACCESS_DENIED') && !str_contains($meldung, 'VERTRAULICHER-INHALT'), "Samba-Meldung ($kanal) ohne Statuscode oder mit Rohdaten");
     }

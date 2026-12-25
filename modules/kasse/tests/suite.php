@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Kasse in Praxisherz: Adressen unter /kasse/, Rechte und CSRF-Marke von Praxisherz, Starter ohne Anmeldung (/api.php),
 // Ablage über den Netzwerkspeicher der Basis, Einrichtungs-Überblick, Haken und virtueller Drucker. Nur Beispieldaten.
 require __DIR__ . '/lib.php';

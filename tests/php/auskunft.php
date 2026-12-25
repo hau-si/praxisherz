@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Auskunftspersonen am Patienten (Praxis → Verzeichnis, „Wer darf Auskunft bekommen?“): Umstellung auf Fassung 12, Eintragen, Widerruf, unterschriebenes PDF,
 // Auftrag ans Pad und Rückweg, Anrufernummern, Einlesen und Löschen, Seite, Patientenkarte, Rechte, CSRF. Nur erfundene Daten.
 require __DIR__ . '/lib.php';

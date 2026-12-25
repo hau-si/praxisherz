@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Patientenkarte: Antwort der Basis (POST /patienten/karte) und die Antworten aller Module (POST <pfad>/patient-karte) gegen die Vorschaudaten.
 // Rechte je Person und Modul, CSRF, nie raten, eigener Vorgang, SMS nur an die Nummer des Verzeichnisses, nichts im Protokoll. Nur erfundene Daten.
 require __DIR__ . '/lib.php';
@@ -183,13 +184,13 @@ $lauf = static function (array $befehl, array $u) use ($root): void {
     fclose($rohre[0]); $aus = stream_get_contents($rohre[1]);
     check(proc_close($p) === 0, implode(' ', $befehl) . ": $aus");
 };
-$lauf([PHP_BINARY, 'scripts/kasse-vorschau/init.php'], ['VORSCHAU_DATEN' => "$dir/kasse"]);
-$lauf([PHP_BINARY, 'scripts/modul-vorschau/init.php'], ['VORSCHAU_DATEN' => "$dir/module", 'OMP_THREAD_LIMIT' => '1']);
-$lauf([PHP_BINARY, 'scripts/modul-vorschau/init-karte.php', "$dir/module", "$dir/kasse"], []);
+$lauf([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', 'scripts/kasse-vorschau/init.php'], ['VORSCHAU_DATEN' => "$dir/kasse"]);
+$lauf([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', 'scripts/modul-vorschau/init.php'], ['VORSCHAU_DATEN' => "$dir/module", 'OMP_THREAD_LIMIT' => '1']);
+$lauf([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', 'scripts/modul-vorschau/init-karte.php', "$dir/module", "$dir/kasse"], []);
 $ruf = static function (string $modul, array $ein, string $rolle = 'admin', string $rechte = '', string $marke = 'x', string $methode = 'POST') use ($root, $dir): array {
     $s = ['REQUEST_URI' => "/$modul/patient-karte", 'REQUEST_METHOD' => $methode, 'HTTP_X_PRAXISHERZ_CSRF' => $marke, 'PRAXISHERZ_BENUTZER' => 'bert', 'PRAXISHERZ_NAME' => 'Bert', 'PRAXISHERZ_ROLLE' => $rolle, 'PRAXISHERZ_RECHTE' => $rechte, 'HTTP_HOST' => 'localhost', 'REMOTE_ADDR' => '192.0.2.10'];
     $code = '$_SERVER = ' . var_export($s, true) . ' + $_SERVER; register_shutdown_function(function () { echo "\n#" . (http_response_code() ?: 200); }); require ' . var_export("$root/scripts/modul-vorschau/router.php", true) . ';';
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-r', $code], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $r, $root, ['VORSCHAU_DATEN' => "$dir/module", 'VORSCHAU_KASSE' => "$dir/kasse"] + getenv());
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-r', $code], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $r, $root, ['VORSCHAU_DATEN' => "$dir/module", 'VORSCHAU_KASSE' => "$dir/kasse"] + getenv());
     fwrite($r[0], json_encode($ein + ['patient' => MAX])); fclose($r[0]);
     $aus = stream_get_contents($r[1]); $fehler = stream_get_contents($r[2]); proc_close($p);
     check(trim($fehler) === '' , "$modul: PHP-Meldung: $fehler");

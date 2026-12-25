@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul Aufgaben: Ist die Praxis zu, gibt es keine Aufgaben; was länger als einen Tag Zeit hat, ist am nächsten Praxistag fällig (Praxistage.php).
 // Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';

@@ -134,7 +134,7 @@ $melden($neu('ohne2', ['ausgefuellt' => $tag(900), 'name' => 'Eva Beispiel', 'nu
 foreach ([$p, $eva] as $x) check(($d = $karte($x))['marke'] === 'Datenschutz prüfen' && $d['stufe'] === 'warn' && !$d['widerrufen'] && str_contains($d['text'], 'noch nicht gemeldet'), 'Gültigkeit noch nicht bekannt: ' . json_encode($d, JSON_UNESCAPED_UNICODE));
 try { Datenschutz::widerrufen(true, $p); check(false, 'Widerruf ohne bekannten Stand'); } catch (InvalidArgumentException) {}
 // Der Pad-Dienst meldet auch ohne geöffnete Karte (haken.php datenschutz)
-exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/signatur") . ' PRAXISHERZ_SIGNATUR_AUSTAUSCH_FRAGEBOGEN=' . escapeshellarg("$dir/austausch") . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__, 2) . '/signatur/lib/haken.php') . ' datenschutz 2>&1', $aus, $code);
+exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/signatur") . ' PRAXISHERZ_SIGNATUR_AUSTAUSCH_FRAGEBOGEN=' . escapeshellarg("$dir/austausch") . ' ' . escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(dirname(__DIR__, 2) . '/signatur/lib/haken.php') . ' datenschutz 2>&1', $aus, $code);
 clearstatcache();
 check($code === 0 && $karte()['marke'] === 'Datenschutz widerrufen' && $karte($eva)['marke'] === 'Datenschutz abgelaufen', "nach der Meldung der Signatur: $code " . implode(' ', $aus));
 // Ohne Recht in der Signatur und mit ausgeschalteter Vorlage meldet auch die Karte

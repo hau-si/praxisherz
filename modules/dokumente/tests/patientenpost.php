@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul Dokumente, E-Mail an Patienten: Weg je Entwurf (Drucker, Ordner, Umschalter), Patient, ZIP und PDF mit Passwort, E-Mail über den
 // Nachrichten-Ausgang (nachgestellt), SMS mit dem Passwort erst nach verschickter E-Mail, Fehler, noch einmal senden. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';

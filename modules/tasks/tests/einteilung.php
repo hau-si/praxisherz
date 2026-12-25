@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul tasks: Zeitfenster, Wochenraster (Einteilung), Pflicht/optional, Arbeitsplatz je Zeitfenster. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 use PraxisherzTasks\{Aufgaben, Dienstplan, Einteilung, Speicher};

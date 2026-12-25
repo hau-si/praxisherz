@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul homepage: Praxen, Mitteilungen, Texte für die Homepage, Adresse, Plugin (mit nachgebautem WordPress) und echte Übertragung. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -174,7 +175,7 @@ for ($versuch = 0; $versuch < 5 && !$port; $versuch++) {
 check($port > 0, 'freier Port');
 $optionen = "$dir/wp-optionen.json";
 file_put_contents($optionen, json_encode(['praxisherz_hinweise_schluessel' => $schluessel]));
-$server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.php'], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+$server = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.php'], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
     $rohr, __DIR__, ['WP_OPTIONEN' => $optionen, 'PATH' => '/usr/bin:/bin']);
 for ($t = 0; $t < 50 && !@fsockopen('127.0.0.1', $port); $t++) usleep(100000);
 Homepage::einrichten($k, "http://127.0.0.1:$port", strtoupper($schluessel));

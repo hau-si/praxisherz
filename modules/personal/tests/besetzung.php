@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul personal: besetzung.json für das Modul Kalender (unterbesetzte Tage, wer fehlt – nie ein Grund oder Name). Nur erfundene Daten.
 require __DIR__ . '/seiten-hilfe.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -140,7 +141,7 @@ check($lesen()['weg']['mustermann'] === ['2027-03-01' => 'ganz'], 'danach wieder
 // ---- Nachtlauf und Seiten (eigener Prozess, open_basedir) --------------------------------------------------------------------------
 $sek = static fn(string $wann): string => (string)strtotime($wann);
 $nacht = static function (string $wann) use ($dir, $ordner, $sek): int {
-    $p = proc_open([PHP_BINARY, dirname(__DIR__) . '/lib/haken.php', 'erinnern'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r, null,
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', dirname(__DIR__) . '/lib/haken.php', 'erinnern'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r, null,
         ['PATH' => '/usr/bin:/bin', 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_PERSONAL_JETZT' => $sek($wann), 'PRAXISHERZ_PERSONAL_AUSTAUSCH_KALENDER' => $ordner,
             'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PRAXISHERZ_PERSONAL_SCHLUESSEL' => "$dir/schluessel"]);
     $aus = stream_get_contents($r[1]) . stream_get_contents($r[2]);
@@ -190,7 +191,7 @@ rmdir($datei);
 Zeiten::$jetzt = $start + 2060;
 Besetzungsplan::nachziehen();
 check(isset($lesen()['weg']['mustermann']['2027-01-08']), 'nach einer Minute wieder gemeldet');
-$entfernen = static fn(string $o): int => proc_close(proc_open([PHP_BINARY, dirname(__DIR__) . '/lib/haken.php', 'remove'], [], $r, null, ['PATH' => '/usr/bin:/bin', 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_PERSONAL_AUSTAUSCH_KALENDER' => $o]));
+$entfernen = static fn(string $o): int => proc_close(proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', dirname(__DIR__) . '/lib/haken.php', 'remove'], [], $r, null, ['PATH' => '/usr/bin:/bin', 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_PERSONAL_AUSTAUSCH_KALENDER' => $o]));
 check($entfernen($ordner) === 0 && !file_exists($datei) && is_file("$dir/daten/personal.db"), 'Modul entfernt: Der Kalender rechnet nicht mit altem Stand weiter, die eigenen Daten bleiben');
 check($entfernen("$dir/gibt-es-nicht") === 0, 'Entfernen ohne Kalender');
 Besetzungsplan::melden();
@@ -200,7 +201,7 @@ $jetzt = $start;
 // ---- Gleichzeitig: Am Ende steht immer der neueste Stand -----------------------------------------------------------------------------
 $kinder = [];
 $code = 'require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . '; PraxisherzPersonal\Urlaub::beantragen(PraxisherzPersonal\Personal::mitarbeiter((int)$argv[1]), ["art" => "krank", "von" => $argv[2], "bis" => $argv[2]], ["login" => "erika", "name" => "x"], true);';
-for ($i = 1; $i <= 8; $i++) $kinder[] = proc_open([PHP_BINARY, '-r', $code, '--', (string)$ohne['id'], "2027-02-1$i"], [1 => ['file', '/dev/null', 'w']], $r, null,
+for ($i = 1; $i <= 8; $i++) $kinder[] = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-r', $code, '--', (string)$ohne['id'], "2027-02-1$i"], [1 => ['file', '/dev/null', 'w']], $r, null,
     ['PATH' => '/usr/bin:/bin', 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_PERSONAL_JETZT' => (string)$jetzt, 'PRAXISHERZ_PERSONAL_AUSTAUSCH_KALENDER' => $ordner]);
 foreach ($kinder as $i => $p) check(proc_close($p) === 0, 'Eintrag ' . ($i + 1) . ' gespeichert');
 Zeiten::$jetzt = $jetzt;

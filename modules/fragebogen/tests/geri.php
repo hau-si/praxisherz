@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul Fragebogen – Geri-Assessment: Vorbelegung vom letzten Mal, „Heute geprüft, alles unverändert“, ehrlicher Akteneintrag (bestätigt oder gemessen), Stürze,
 // Rückgängig, Ablage nach der Frist, zweimal am selben Tag, falscher Patient, GDT ohne T2med-Kennung, Ziffer 03360, Start mit einem Klick. Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }

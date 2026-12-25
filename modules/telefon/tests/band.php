@@ -279,7 +279,7 @@ $neu();
 $worker($y, ['anliegen' => 'Ich brauche ein Rezept']);
 $voll = 'date_default_timezone_set("' . date_default_timezone_get() . '"); require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
     . ' PraxisherzTelefon\Anlage::$data = ' . var_export("$dir/daten", true) . '; PraxisherzTelefon\Vorgaenge::$austauschHomepage = PraxisherzTelefon\Vorgaenge::$austauschDokumente = "/keine"; PraxisherzTelefon\Vorgaenge::einsammeln(); echo "fertig";';
-$aus = (string)shell_exec('trap "" XFSZ; ulimit -f 0; ' . escapeshellarg(PHP_BINARY) . ' -d display_errors=0 -d log_errors=0 -r ' . escapeshellarg($voll) . ' 2>&1 | cat');
+$aus = (string)shell_exec('trap "" XFSZ; ulimit -f 0; ' . escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin -d display_errors=0 -d log_errors=0 -r ' . escapeshellarg($voll) . ' 2>&1 | cat');
 clearstatcache();
 check(str_ends_with($aus, 'fertig') && is_file("$vg/text/$y.json.enc") && json_decode((string)file_get_contents("$vg/$y.stand.json"), true)['umwandlung'] === 'folgt', "Stand nicht geschrieben: Text liegt noch da ($aus)");
 check($neu()[$y]['daten']['anliegen'] === 'Ich brauche ein Rezept' && $neu()[$y]['stand']['umwandlung'] === null, 'beim nächsten Mal übernommen');

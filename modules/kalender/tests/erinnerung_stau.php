@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Terminerinnerung, wenn etwas dazwischenkommt: Versand gestört oder ausgelastet, Absage und Widerruf, während sie noch im Ausgang liegt, zwei Dienste zugleich, geschlossene Praxis,
 // geänderte Nummer, Antwort auf einen Klick ohne Nummer am Termin. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
@@ -112,7 +113,7 @@ $job = (string)Speicher::zeile('SELECT job FROM erinnerungen')['job']; check(!$k
 // ---- Zwei Dienste im selben Augenblick ----
 $k = $praxis(); foreach (['08:00', '08:10', '08:20'] as $i => $u) $neu($u, $i % 2); $auf('2027-01-14', '10:00');
 $los = (string)(microtime(true) + 1.5); $kinder = [];
-for ($i = 0; $i < 4; $i++) $kinder[] = [proc_open([PHP_BINARY, '-d', 'display_errors=stderr', __FILE__, 'kind', $dir, (string)Zeit::$jetzt, $los], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r), $r];
+for ($i = 0; $i < 4; $i++) $kinder[] = [proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', __FILE__, 'kind', $dir, (string)Zeit::$jetzt, $los], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r), $r];
 $summe = 0; foreach ($kinder as [$p, $r]) { $x = stream_get_contents($r[1]); $f = stream_get_contents($r[2]); check($f === '' && ctype_digit($x), "Dienst: $x $f"); $summe += (int)$x; proc_close($p); }
 check($summe === $zahl() && $summe === count($ausgang()) && Speicher::zahl('SELECT COUNT(DISTINCT termin) FROM erinnerungen') === $summe && $summe <= 3, "jede genau einmal: $summe");
 

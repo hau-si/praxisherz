@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Kasse: Teil an der Übersicht des Patienten (src/PatientUebersicht.php) – offene Rechnungen, Zahlungen, Stornos; nie raten, keine Leistungen, schnell. Nur erfundene Daten.
 require __DIR__ . '/kassen-hilfe.php';
 use PraxisherzKasse\{App, Config, PatientUebersicht};

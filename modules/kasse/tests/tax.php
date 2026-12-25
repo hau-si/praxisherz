@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Mehrwertsteuer je Leistung, Kleinunternehmerregelung, Rechnungsausweis und Excel-Export.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/lib.php';

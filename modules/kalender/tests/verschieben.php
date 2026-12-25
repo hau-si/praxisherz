@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Verschieben über den Link der SMS und „neue Zeit wählen“ nach einer Absage der Praxis: Aufbau des Links, Regeln für die Homepage, Tausch, jede Ablehnung, Rückgabe der Zeiten,
 // Wortlaut und Länge der SMS, nach außen immer gleich. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';

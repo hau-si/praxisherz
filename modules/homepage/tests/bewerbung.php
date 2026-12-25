@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul homepage: Stellen und Bewerbungen. Stellen aus dem Austauschordner (wie vom Modul Personal), Anzeige im Plugin (nachgebautes WordPress,
 // Kurzcode mit JobPosting), Verschlüsselung im Browser (anfrage.js unter Node), Hochladen in Teilen an WordPress (php -S), Abholen und Ablage
 // für das Modul Personal. Nur erfundene Daten.
@@ -176,7 +177,7 @@ check($port > 0, 'freier Port');
 $schluessel = bin2hex(random_bytes(32));
 $optionen = "$dir/wp-optionen.json";
 file_put_contents($optionen, json_encode(['praxisherz_hinweise_schluessel' => $schluessel]));
-$server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.php'], [0 => ['pipe', 'r'], 1 => ['file', "$dir/server.log", 'w'], 2 => ['file', "$dir/server.log", 'a']],
+$server = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.php'], [0 => ['pipe', 'r'], 1 => ['file', "$dir/server.log", 'w'], 2 => ['file', "$dir/server.log", 'a']],
     $rohr, __DIR__, ['WP_OPTIONEN' => $optionen, 'PATH' => '/usr/bin:/bin']);
 for ($t = 0; $t < 50 && !@fsockopen('127.0.0.1', $port); $t++) usleep(100000);
 Homepage::einrichten($k, "http://127.0.0.1:$port", $schluessel);

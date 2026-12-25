@@ -155,7 +155,7 @@ $lueckenlos($app, 'T2med daneben');
 
 // ---- Zwei PCs gleichzeitig: keine Nummer doppelt, keine fehlt --------------------------------------------------------------------------------------
 $ordner = (string)$app->config->get('app', 'state_dir'); $vorher = zeilen($app, 'doc_numbers'); $pcs = [];
-foreach ([1, 2] as $_) $pcs[] = proc_open([PHP_BINARY, __FILE__, 'pc', $ordner], [1 => ['file', '/dev/null', 'w'], 2 => STDERR], $rohre);
+foreach ([1, 2] as $_) $pcs[] = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', __FILE__, 'pc', $ordner], [1 => ['file', '/dev/null', 'w'], 2 => STDERR], $rohre);
 foreach ($pcs as $pc) pruefe(proc_close($pc) === 0, 'zweiter PC gescheitert');
 pruefe(zeilen($app, 'doc_numbers') === $vorher + 16, 'zwei PCs: ' . (zeilen($app, 'doc_numbers') - $vorher) . ' Nummern');
 $lueckenlos($app, 'zwei PCs');

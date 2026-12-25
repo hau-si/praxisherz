@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // GOÄ-Rechner (Einfachsatz + Endbetrag → Faktor) und Liste bezahlter T2med-Rechnungen zum Abhaken.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/lib.php';

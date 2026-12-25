@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul Dokumente, „Patient erinnern“: Vorschlag aus „Zu tun“ und Brieftext, Vormerken für den Recall NUR nach Klick einer Person (Wunsch des Nutzers), nur bei sicher
 // zugeordnetem Patienten, Meldung ohne Brieftext, Zurücknehmen; KI, Regeln, Stapel und „Gesehen“ merken nie etwas vor. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
@@ -159,7 +160,7 @@ $aufruf = static function (string $uri, string $rechte, ?array $post = null, arr
     $wurzel = dirname(__DIR__, 3);
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . '; register_shutdown_function(function () { echo "\n#ORT=" . ($GLOBALS["dk_ort"] ?? ""); });'
         . "require '$wurzel/core/php/modul/Praxisherz.php'; \$GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', \$_SERVER, '$dir/verbindungen', '$dir/schluessel'); require '$wurzel/modules/dokumente/public/index.php';";
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $um + ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PATH' => '/usr/bin:/bin']);
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $um + ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PATH' => '/usr/bin:/bin']);
     fclose($pipes[0]); $aus = (string)stream_get_contents($pipes[1]); $err = (string)stream_get_contents($pipes[2]); proc_close($p);
     check(!preg_match('/(Warning|Notice|Deprecated|Fatal|Uncaught)/', $err), "PHP-Meldung bei $uri: $err");
     return $aus;

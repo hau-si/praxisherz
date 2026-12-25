@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Seiten des Moduls: Router, Rechte, Sitzungsschutz, Weiterleitung, Hinweise, feste Dateien. Jede Anfrage in einem eigenen Prozess mit open_basedir wie im Betrieb.
 if (($argv[1] ?? '') === 'anfrage') {
     [, , $dir, $k] = $argv;
@@ -374,7 +375,7 @@ check(substr_count($e, 'name="freigabe" value="') === 3 && str_contains($e, 'nam
 foreach (['/', '/woche', '/vergeben', "/angaben?id=$id", "/verlegen?id=$t2", '/?tag=2027-01-14', '/?tag=2027-01-28&sperren=1', '/einstellungen', '/einstellungen?art=neu'] as $s) check(!preg_match('/<main[^>]*>.*(?: style="| on[a-z]+="|<script(?! src| type="application\/json))/s', anfrage($s)['html']), "CSP: $s");
 // ---- Haken und Einrichtungs-Überblick
 $lauf = static function (string $datei, string ...$arg) use ($dir, $wurzel): array {
-    $p = proc_open([PHP_BINARY, dirname(__DIR__) . "/lib/$datei", ...$arg], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $r, null, ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PATH' => (string)getenv('PATH')]);
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', dirname(__DIR__) . "/lib/$datei", ...$arg], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $r, null, ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PATH' => (string)getenv('PATH')]);
     $aus = (string)stream_get_contents($r[1]);
     return [proc_close($p), $aus];
 };

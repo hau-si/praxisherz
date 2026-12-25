@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul telefon: Aufruf „Patientenübersicht“ aus T2med (FHIR und GDT) – richtige Seite, Widerspruch, neuer Patient, Rechte. T2med ist nachgestellt, nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -129,7 +130,7 @@ $aufruf = static function (string $uri, array $rechte, bool $verzeichnis, array 
         . ' public function stream_read(int $n): string { $r = substr($this->t, 0, $n); $this->t = substr($this->t, $n); return $r; } public function stream_eof(): bool { return $this->t === ""; } public function stream_stat(): array { return []; } }'
         . ' stream_wrapper_unregister("php"); stream_wrapper_register("php", "Koerper");') . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';      // php://input auf der Kommandozeile
     $env = ['PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_PATIENTEN_MELDUNGEN' => "$dir/meldungen", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_PROGRAMM' => dirname(__DIR__), 'PRAXISHERZ_AUSTAUSCH' => "$dir/fehlt", 'PATH' => getenv('PATH')];
-    $proc = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . dirname(__DIR__, 3) . PATH_SEPARATOR . sys_get_temp_dir(), '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r, null, $env);
+    $proc = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . dirname(__DIR__, 3) . PATH_SEPARATOR . sys_get_temp_dir(), '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r, null, $env);
     $o = (string)stream_get_contents($r[1]); $err = (string)stream_get_contents($r[2]); proc_close($proc);
     check($err === '', "$uri: PHP-Meldung $err");
     preg_match('/#CODE=(\d+)$/', $o, $m);

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Praxis → Texte und Signatur (core/php/Texte.php, TexteSeite.php): Speichern, Reihenfolge, feste Begleittexte, einmalige Übernahme aus den Modulen,
 // Verteilen, Recht „texte“ samt Übernahme der bisherigen Rechte, Modulhilfe. Nur erfundene Daten.
 require __DIR__ . '/lib.php';

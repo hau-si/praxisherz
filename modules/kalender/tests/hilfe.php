@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Gemeinsames der Tests: Datenordner, erfundenes Paket „zeiten“ der Basis, nachgestellter Nachrichten-Ausgang. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';

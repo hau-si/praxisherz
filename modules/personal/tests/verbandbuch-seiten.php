@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul personal: Verbandbuch über public/index.php – Leiste, Rechte, Adressen ohne Inhalt, Rückgängig, Druck, Einstellungen. Nur erfundene Daten.
 require __DIR__ . '/seiten-hilfe.php';
 // Akten für Anna und eine Person ohne Konto
@@ -77,7 +78,7 @@ check(!preg_match('/geheim/', (string)file_get_contents("$dir/daten/personal.db"
 // Der tägliche Haken löscht nach fünf Jahren und schreibt nichts davon ins Protokoll
 $vorher = $z();
 db($dir)->exec('INSERT INTO verbandbuch (marke, erstellt, inhalt) VALUES (\'alt\', ' . strtotime('-5 years -1 day') . ", 'x')");
-exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/haken.php') . ' erinnern 2>&1', $aus, $rc);
+exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(dirname(__DIR__) . '/lib/haken.php') . ' erinnern 2>&1', $aus, $rc);
 check($vorher > 0 && $z() === $vorher && (int)db($dir)->query("SELECT COUNT(*) FROM verbandbuch WHERE marke = 'alt'")->fetchColumn() === 0, 'Haken löscht Altes: ' . implode(' ', $aus));
 check(!str_contains(strtolower(implode("\n", $aus)), 'verband'), 'Protokoll nennt das Verbandbuch nicht');
 

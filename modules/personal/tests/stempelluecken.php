@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul personal: „Gehen“ vergessen oder ein ganzer Tag ohne Zeit – Vorschlag aus dem veröffentlichten Dienstplan, ein Tipp trägt ihn ein (src/Stempelluecken.php).
 // Freigabe, Protokoll, Kette und Monatsabschluss gelten wie von Hand. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';

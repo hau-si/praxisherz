@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Praxis → Verzeichnis: zentrales Verzeichnis der Basis (Telefonbuch, Kontakt, Wünsche, Einwilligung), Liste aus T2med (CSV), Meldungen der Module,
 // Seite mit Recht „core:patienten“ (MFA). Nur erfundene Daten.
 require __DIR__ . '/lib.php';
@@ -800,7 +801,7 @@ $alt = new PDO("sqlite:$gleich/patienten.sqlite");
 $alt->exec('ALTER TABLE patienten DROP COLUMN geschlecht; ALTER TABLE imp DROP COLUMN geschlecht; PRAGMA user_version = 8');
 $alt->exec('BEGIN IMMEDIATE');
 $code = 'require $argv[1]; Praxisherz\\Core\\Verzeichnis::$ordner = $argv[2]; echo Praxisherz\\Core\\Verzeichnis::finden("8106", "", "", "")["vorname"];';
-$p = proc_open([PHP_BINARY, '-r', $code, '--', dirname(__DIR__, 2) . '/core/php/bootstrap.php', $gleich], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $rohre);
+$p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-r', $code, '--', dirname(__DIR__, 2) . '/core/php/bootstrap.php', $gleich], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $rohre);
 usleep(1500000);
 check(proc_get_status($p)['running'], 'der zweite wartet');
 $alt->exec("ALTER TABLE patienten ADD COLUMN geschlecht TEXT NOT NULL DEFAULT ''; ALTER TABLE imp ADD COLUMN geschlecht TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 9");

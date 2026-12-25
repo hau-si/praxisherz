@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul Sono: Herde (Maße, Volumen, Wachstum, Vorbefund), EU-TIRADS-Rechner mit allen Zweigen und Grenzwerten, „Übernehmen“ und dessen Verfall,
 // Vorgehen nie vorbelegt. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';

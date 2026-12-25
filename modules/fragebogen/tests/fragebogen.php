@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul Fragebogen: Fragebögen, Einladungen und der ganze Weg über einen echten Briefkasten (php -S briefkasten/public/index.php) mit
 // Verschlüsselung im Browser (briefkasten/public/formular.js unter Node). Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -14,7 +15,7 @@ function webdienst(string $skript, string $log, ?string $ordner = null, ?array $
         $s = stream_socket_server('tcp://127.0.0.1:0');
         $port = (int)substr(strrchr(stream_socket_get_name($s, false), ':'), 1);
         fclose($s);
-        $p = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", $skript], [1 => ['file', '/dev/null', 'w'], 2 => ['file', $log, 'w']], $rohr, $ordner, $umgebung);
+        $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-S', "127.0.0.1:$port", $skript], [1 => ['file', '/dev/null', 'w'], 2 => ['file', $log, 'w']], $rohr, $ordner, $umgebung);
         for ($i = 0; $i < 200 && proc_get_status($p)['running']; $i++) {
             if (str_contains((string)file_get_contents($log), "127.0.0.1:$port) started")) return [$p, $port];
             usleep(50000);

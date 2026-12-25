@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Akuttermin online, der ganze Weg: Skript des Browsers → Plugin (echte MariaDB) → Modul Homepage → Austauschordner → Modul Kalender → SMS-Auftrag → Absage über den Link.
 // Dazu verlorene Antworten, ein zurückgesetzter Webspace, falsche Schlüssel, ein stiller Kalender und beide Dauerdienste. Ohne MariaDB oder Node übersprungen. Nur erfundene Daten.
 // „buehne <Ordner>“ baut alles auf und lässt beide Dienste laufen, bis die Eingabe endet (tests/browser/test_termin_ablauf.py).
@@ -61,12 +62,12 @@ file_put_contents("$o/verb/kalender.json", json_encode(['zeiten' => ['format' =>
 [$h, $k] = module($o);
 for ($port = 0; !$port;) { $x = random_int(20000, 60000); if ($s = @stream_socket_server("tcp://127.0.0.1:$x")) { fclose($s); $port = $x; } }
 $url = "http://127.0.0.1:$port";
-$laeuft['wp'] = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.php'], [1 => ['file', "$ordner/server.log", 'w'], 2 => ['file', "$ordner/server.log", 'a']], $r, __DIR__, ['WP_HOME' => $url, 'WP_ANTWORT_WEG' => "$ordner/antwort-weg", 'PATH' => '/usr/bin:/bin'] + getenv());
+$laeuft['wp'] = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.php'], [1 => ['file', "$ordner/server.log", 'w'], 2 => ['file', "$ordner/server.log", 'a']], $r, __DIR__, ['WP_HOME' => $url, 'WP_ANTWORT_WEG' => "$ordner/antwort-weg", 'PATH' => '/usr/bin:/bin'] + getenv());
 for ($t = 0; $t < 50 && !@fsockopen('127.0.0.1', $port); $t++) usleep(100000);
 update_option('praxisherz_anfrage', ['schluessel' => base64_encode('PHQ1' . str_repeat("\x07", 1216)), 'arten' => ['rezept'], 'knopf' => true, 'termin' => '']);
 
 /** Dauerdienst starten; $los = false: Ausgabe zurückgeben, wenn er endet. */
-$dienst = static function (string $was) use (&$laeuft, $o, $ordner): void { $laeuft[$was] = proc_open([PHP_BINARY, __FILE__, 'dienst', $was, $o], [1 => ['file', "$ordner/$was.log", 'a'], 2 => ['file', "$ordner/$was.log", 'a']], $r); };
+$dienst = static function (string $was) use (&$laeuft, $o, $ordner): void { $laeuft[$was] = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', __FILE__, 'dienst', $was, $o], [1 => ['file', "$ordner/$was.log", 'a'], 2 => ['file', "$ordner/$was.log", 'a']], $r); };
 Homepage::einrichten($h, $url, praxisherz_hinweise_schluessel());
 Terminarten::zeitenSpeichern($k, 'akut', TAEGLICH);
 $ein = ['online' => '1', 'vorlauf_tage' => '2', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'];
