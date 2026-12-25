@@ -123,6 +123,14 @@ $zeile = static function (int $id, string $h): string { preg_match('~<li class="
 $z = $zeile($id, $liste());
 check(str_contains($z, '<small class="kal-ab">ab</small> 10:20') && str_contains($z, 'kal-tel') && !str_contains($z, 'Ist da') && !str_contains($z, '>Fertig<') && str_contains($z, '>Erreicht</button>') && str_contains($z, '>Nicht erreicht</button>'), 'eigene Knöpfe: ' . $z);
 check(preg_match('~<button type="button" class="secondary small mit-icon" data-kal-anrufen="0307654321">~', $z) === 1 && str_contains($z, 'Zuerst fragen, wer am Apparat ist.') && !preg_match('~href="[^"]*7654321~', $z) && !str_contains($z, 'tel:'), 'um 09:00 noch nicht dran, Nummer in keiner Adresse: ' . $z);
+// Online gebucht: Eine Nummer, die nicht beim Patienten steht, fällt auf, bevor jemand anruft
+$vorher = Speicher::zeile('SELECT daten, quelle FROM termine WHERE id = ?', [$id]);
+$von = static function (string $handyVon) use ($k, $id, $vorher): void { Speicher::tun("UPDATE termine SET quelle = 'homepage', daten = ? WHERE id = ?", [$k->verschluesseln((string)json_encode(['handy' => '+4915100000009', 'handy_von' => $handyVon, 'rueckruf' => ''] + (array)json_decode($k->entschluesseln((string)$vorher['daten'], 'termin'), true)), 'termin'), $id]); };
+$von('patient'); $z = $zeile($id, $liste());
+check(str_contains($z, '<span class="tag warn">Handynummer nicht hinterlegt</span>') && str_contains($z, 'Diese Nummer steht nicht beim Patienten.') && !str_contains($z, 'Zuerst fragen, wer am Apparat ist.'), 'fremde Nummer: ' . $z);
+$von('verzeichnis'); $z = $zeile($id, $liste());
+check(!str_contains($z, 'nicht hinterlegt') && str_contains($z, 'Zuerst fragen, wer am Apparat ist.'), 'hinterlegte Nummer: ' . $z);
+Speicher::tun('UPDATE termine SET quelle = ?, daten = ? WHERE id = ?', [$vorher['quelle'], $vorher['daten'], $id]);
 Zeit::$jetzt = uhr('2027-01-12', '10:21');
 check(Anruf::dran() === $id && str_contains($zeile($id, $liste()), 'class="primary small mit-icon" data-kal-anrufen="0307654321"') && str_contains($zeile($pia, $liste()), 'class="secondary small mit-icon" data-kal-anrufen'), 'jetzt dran: nur dieser Knopf ist grün');
 Zeit::$jetzt = uhr('2027-01-12', '10:24');

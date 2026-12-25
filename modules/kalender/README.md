@@ -31,7 +31,8 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
   zum gemeinsamen Ansehen am Tresen, ohne Angaben zu Patienten.
 - **Telefontermin:** Bei der Terminart steht unter „Name, Dauer und Hinweise“ der Haken „Die Praxis ruft den Patienten an“. Beim Vergeben kommt dann das Feld „Nummer für den Anruf“ dazu, vorbelegt aus dem
   Verzeichnis. SMS, Zettel und Tagesliste sagen „ab 10:20 Uhr“ statt „um“. Am Termin stehen „Anrufen“ (mit dem Modul Telefon klingelt zuerst Ihr Apparat, sonst steht die Nummer da), „Erreicht“ und „Nicht erreicht“;
-  der Kalender zählt mit und bietet „Noch einmal anrufen“ an. Fragen Sie am Telefon zuerst, wer am Apparat ist, und sagen Sie erst danach, worum es geht.
+  der Kalender zählt mit und bietet „Noch einmal anrufen“ an. Fragen Sie am Telefon zuerst, wer am Apparat ist, und sagen Sie erst danach, worum es geht. Hat jemand online
+  unter einer Nummer gebucht, die nicht beim Patienten steht, ist das gelb markiert.
 - **Mehrere Termine auf einmal:** „Mehrere Termine“ unter den freien Zeiten schlägt eine Reihe vor (zum Beispiel jede Woche, insgesamt 6) oder einen zweiten Termin danach. Ist eine Zeit vergeben oder die Praxis zu, steht
   gleich die nächstgelegene freie da, mit dem Grund. Jede Zeile lässt sich ändern oder weglassen; vergeben wird erst mit „6 Termine vergeben“, alle oder keiner. Es geht eine SMS für alle hinaus, ohne Link zum Absagen.
   In der Tagesliste steht „2 von 6“; beim Absagen wählen Sie „nur dieser“ oder „ab hier alle 4“.
@@ -75,7 +76,8 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
   Die Antwort bleibt im Browser des Patienten. Beim Terminlink wird nicht gefragt.
 - **Patient wählt selbst** (Terminlink): Unter „Termin vergeben“ schickt ein Knopf dem Patienten per SMS einen Link, über den er selbst eine Zeit wählt, ohne Namen oder Geburtsdatum einzutippen. Sie wählen nur, ab wann. Der Link gilt
   14 Tage und für einen Termin; Zeiten werden erst reserviert, wenn ein Link unterwegs ist. Die SMS geht erst hinaus, wenn die Zeiten auf der Homepage stehen. Hat jemand den Link nicht benutzt oder kam die SMS nicht an,
-  steht es unter „Bitte klären“ mit „Termin vergeben“, „Noch einmal schicken“ und „Erledigt“. Alle Links der letzten 30 Tage: „Terminlinks unterwegs“ auf der Tagesseite. Am Anliegen im Telefon geht dasselbe.
+  steht es unter „Bitte klären“ mit „Termin vergeben“, „Noch einmal schicken“ und „Erledigt“. Alle Links der letzten 30 Tage: „Terminlinks unterwegs“ auf der Tagesseite. „Noch einmal schicken“ behält „Frühestens“.
+  Bucht jemand mit einem Link, der für diese Zeit nicht galt (schon benutzt, andere Terminart, zu früh), steht der Termin trotzdem da und zusätzlich unter „Bitte klären“. Am Anliegen im Telefon geht dasselbe.
 - **Absagen per Link:** Ist das Modul Homepage mit Ihrer Internetseite verbunden, enthält auch die SMS zu Terminen, die Sie selbst vergeben oder verlegen, den Link „Absagen“. Sagt der Patient dort ab, ist die Zeit
   sofort frei; unter der Tagesliste steht „1 abgesagt, vom Patienten“, und das Anliegen im Telefon erfährt es. Ausschalten unter Einstellungen → Erinnerung und SMS; geht auch, wenn die Online-Buchung aus ist (dann mit Plugin ab 0.17.0).
 - **Verschieben per Link** (je Terminart, Vorgabe aus; nötig: Plugin ab 0.18.0 und eine Terminart, die online für alle buchbar ist): Hinter dem Link der SMS wählt der Patient selbst eine neue Zeit. Der alte Termin

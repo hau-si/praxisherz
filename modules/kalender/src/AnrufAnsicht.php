@@ -6,6 +6,8 @@ namespace PraxisherzKalender;
 final class AnrufAnsicht extends Ansicht {
     /** Mitarbeitende verlassen sich auf diese Zeile: Am Telefon erfährt sonst jemand anderes, dass der Patient hier behandelt wird. */
     public const FRAGEN = 'Zuerst fragen, wer am Apparat ist.';
+    /** Online gebucht unter einer Nummer, die nicht beim Patienten steht: Abheben kann, wer nur Name und Geburtsdatum kennt */
+    public const FREMD = 'Diese Nummer steht nicht beim Patienten. Nichts Vertrauliches sagen, bis klar ist, wer am Apparat ist.';
 
     /** Haken mit dem Wortlaut der SMS und, wenn schon Termine vergeben sind, was das Umstellen für sie heißt */
     public static function haken(array $a): string {
@@ -44,8 +46,11 @@ final class AnrufAnsicht extends Ansicht {
         else $o = '<a class="button secondary small" href="' . self::a('/angaben?id=' . $t['id']) . '">Nummer eintragen</a>';
         return $o . self::form('stand', ['id' => $t['id'], 'stand' => 'fertig', 'von_tag' => $t['tag']], '<button class="secondary small">Erreicht</button>', 'inline')
             . self::form('nicht-erreicht', ['id' => $t['id'], 'fassung' => $t['fassung'], 'von_tag' => $t['tag']], '<button class="secondary small">Nicht erreicht</button>', 'inline') . $menue($t)
-            . ($nr !== '' && self::telefon() ? '<small class="kal-apparat" hidden><span data-kal-p>' . self::h(self::lesbar($nr)) . ' · </span>' . self::FRAGEN . '</small>' : '');
+            . ($nr !== '' && self::telefon() ? '<small class="kal-apparat" hidden><span data-kal-p>' . self::h(self::lesbar($nr)) . ' · </span>' . (self::fremd($t) ? self::FREMD : self::FRAGEN) . '</small>' : '');
     }
+
+    /** Ruft die Praxis eine Nummer an, die nur aus der Online-Buchung stammt? */
+    public static function fremd(array $t): bool { return Anruf::istAnruf($t) && $t['quelle'] === 'homepage' && $t['rueckruf'] === '' && $t['handy_von'] === 'patient'; }
 
     /** „1 × nicht erreicht, zuletzt 10:24“ */
     public static function marke(array $t): string {

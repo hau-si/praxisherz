@@ -269,7 +269,7 @@ final class TagAnsicht extends Ansicht {
 
     private static function marken(array $t): string {
         $o = '';
-        foreach (array_filter(['blau  ' => $t['quelle'] === 'homepage' ? 'online' : '', 'opt  ' => match ($t['fuer']) { 'kind' => 'für das Kind', 'andere' => 'für jemand anderen', default => '' }, 'opt   ' => $t['quelle'] === 'homepage' && $t['handy_von'] === 'patient' ? 'Handynummer nicht hinterlegt' : '', 'blau' => $t['au'] ? Angaben::auText($t['au']) : '', 'warn' => $t['au_fragen'] ? 'AU-Wunsch erfragen' : '', 'ok' => $t['rezept'] ? 'Rezept' : '', 'opt' => $t['beratung'] ? 'Beratung' : '', 'warn ' => $t['eingeschoben'] ? 'eingeschoben' : '']) as $f => $x) $o .= ' <span class="tag ' . trim($f) . '">' . self::h($x) . '</span>';
+        foreach (array_filter(['blau  ' => $t['quelle'] === 'homepage' ? 'online' : '', 'opt  ' => match ($t['fuer']) { 'kind' => 'für das Kind', 'andere' => 'für jemand anderen', default => '' }, (AnrufAnsicht::fremd($t) ? 'warn  ' : 'opt   ') => $t['quelle'] === 'homepage' && $t['handy_von'] === 'patient' ? 'Handynummer nicht hinterlegt' : '', 'blau' => $t['au'] ? Angaben::auText($t['au']) : '', 'warn' => $t['au_fragen'] ? 'AU-Wunsch erfragen' : '', 'ok' => $t['rezept'] ? 'Rezept' : '', 'opt' => $t['beratung'] ? 'Beratung' : '', 'warn ' => $t['eingeschoben'] ? 'eingeschoben' : '']) as $f => $x) $o .= ' <span class="tag ' . trim($f) . '">' . self::h($x) . '</span>';
         return $o;
     }
 
