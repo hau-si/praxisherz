@@ -2,7 +2,7 @@ import asyncio, pathlib, re, sys, urllib.parse
 from playwright.async_api import async_playwright
 # Bildschirmfotos aller Seiten mit erfundenen Daten (Aufruf durch scripts/bildschirmfotos.sh): python3 scripts/bildschirmfotos-seiten.py <Zielordner> <Datenordner> [Name …]
 # Benötigt Playwright für Python und Chrome/Chromium. Die Vorschau-Server startet bildschirmfotos.sh.
-import datetime, json, os, time
+import datetime, json, os, shutil, socket, subprocess, tempfile, time
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'docs/screenshots')
 D = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else '/tmp/bilder-daten')   # Datenordner aus scripts/bildschirmfotos.sh
 B = 'file://' + str((D / 'seiten').resolve()) + '/'
@@ -29,7 +29,7 @@ shots = [
   ('kasse-ablage', K+'/kasse/einstellungen#s-invoice_export', 1100, 900),
   ('kasse-versand-mail', K+'/kasse/', 1440, 900), ('kasse-versand-post', K+'/kasse/', 1440, 900), ('kasse-sammelversand', K+'/kasse/', 1440, 900),
   ('kasse-igel', K+'/kasse/', 1440, 900), ('kasse-goae', K+'/kasse/', 1440, 1000), ('weg-der-rechnung', None, 1400, 690), ('architektur', None, 1600, 900),
-  ('kalender-tag', M+'/kalender/', 1440, 1160), ('kalender-woche', M+'/kalender/woche', 1440, 900), ('kalender-vergeben', M+'/kalender/vergeben', 1440, 1100),
+  ('kalender-tag', None, 1440, 1330), ('kalender-woche', None, 1440, 920), ('kalender-vergeben', None, 1440, 1206), ('kalender-ausfall', None, 1440, 1110), ('kalender-telefonliste', None, 1440, 1240),
   ('terminzettel', M+'/terminzettel/', 1280, 1990),
   ('signatur-vorgaenge', M+'/signatur/', 1440, 1080), ('signatur-pads', M+'/signatur/einstellungen', 1440, 1000), ('signatur-software', M+'/signatur/einstellungen', 1440, 900),
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),
@@ -59,6 +59,45 @@ shots = [
   ('homepage-stellen', H+'/stellen/', 1000, 850), ('homepage-bewerbung', H+'/stellen/', 1000, 1400),
   ('homepage-mitteilungen', M+'/homepage/', 1440, 900), ('homepage-anfrage', None, 1440, 1100), ('homepage-oeffnungszeiten', M+'/homepage/oeffnungszeiten', 1440, 1100),
 ]
+
+# Kalender: eigene Vorschauen mit fester Uhrzeit, denn die Terminzeiten liegen um 10 Uhr. Bild → (Beispieldaten, Seite); Beispieldaten → (Uhrzeit, Schalter von init-kalender.php, weitere Daten)
+KALENDER = {'kalender-tag': ('online', '/'), 'kalender-woche': ('arten', '/woche'), 'kalender-vergeben': ('arten', '/vergeben'), 'kalender-ausfall': ('ausfall', '/ausfall'), 'kalender-telefonliste': ('liste', '/telefonliste')}
+KALENDER_DATEN = {'online': ('10:17', 'ONLINE', ''), 'arten': ('09:32', 'BUCHUNG', 'patientin'), 'ausfall': ('09:40', 'ONLINE', 'init-kalender-ausfall.php'), 'liste': ('09:40', 'ONLINE', 'init-kalender-ausfall.php')}
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+# Patientin mit Handynummer und Einwilligung; Blutabnahme nur bis 9 Uhr, damit die Auswahl ins Bild passt
+PATIENTIN = r'''require "core/php/Verzeichnis.php"; $v = "Praxisherz\\Core\\Verzeichnis"; $v::$ordner = $argv[1];
+$rid = $v::speichern(0, ["nummer" => "4805", "vorname" => "Lena", "nachname" => "Musterfrau", "geburt" => "06.03.1991", "geschlecht" => "female", "tel" => ["0151 23456785"], "tel_art" => [""], "email" => "lena@example.org"], "patient");
+$v::versicherungSetzen($rid, "hzv", "Anna Beispiel"); $v::einwilligungSetzen($rid, "ja", "fragebogen", "Fragebogen", null, "sms");
+require "core/php/modul/Praxisherz.php"; require "modules/kalender/src/bootstrap.php"; PraxisherzKalender\Speicher::$data = $argv[2] . "/kalender";
+$art = PraxisherzKalender\Speicher::zeile("SELECT kennung FROM terminarten WHERE name = 'Blutabnahme'")["kennung"];
+PraxisherzKalender\Terminarten::zeitenSpeichern(new PraxisherzModul("kalender", [], $argv[2] . "/verbindungen", $argv[2] . "/schluessel"), $art, array_fill_keys(["mo", "di", "mi", "do", "fr"], "8-9"));
+PraxisherzKalender\T2medSperre::bestaetigen("", "Carla Muster");'''
+def kalender_starten(namen, server):
+    """Vorschau-Server je Satz Beispieldaten starten; gibt Bild → Adresse zurück. server sammelt (Prozess, Ordner) zum Beenden."""
+    urls, ziel = {}, {}
+    for name in namen:
+        daten, seite = KALENDER[name]
+        if daten not in ziel:
+            uhr, schalter, mehr = KALENDER_DATEN[daten]
+            d = tempfile.mkdtemp(prefix='kalender-')
+            jetzt = subprocess.run(['date', '-d', time.strftime('%Y-%m-%d ', time.localtime(JETZT)) + uhr, '+%s'], env={**os.environ, 'TZ': 'Europe/Berlin'}, capture_output=True, text=True, check=True).stdout.strip()
+            env = {**os.environ, 'VORSCHAU_DATEN': d, 'PRAXISHERZ_KALENDER_JETZT': jetzt, 'VORSCHAU_KALENDER_' + schalter: '1', 'VORSCHAU_KALENDER_AUSFALL': 'eingetragen' if daten == 'liste' else '', 'PHP_CLI_SERVER_WORKERS': '3',
+                   'PRAXISHERZ_PATIENTEN_ORDNER': d + '/patienten', 'PRAXISHERZ_PATIENTEN_MELDUNGEN': d + '/meldungen'}
+            php = lambda *a: subprocess.run(['php', '-d', 'date.timezone=Europe/Berlin', *a], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)  # noqa: E731,B023
+            php('scripts/modul-vorschau/init.php')
+            if mehr == 'patientin': php('-r', PATIENTIN, d + '/patienten', d)
+            elif mehr: php('scripts/modul-vorschau/' + mehr)
+            pathlib.Path(d + '/telefon/plaetze.json').write_text('{"anna": "203"}')   # eigenes Telefon gewählt, sonst verlangt „Anrufen“ zuerst eines
+            with socket.socket() as s:
+                s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]
+            server.append((subprocess.Popen(['php', '-d', 'date.timezone=Europe/Berlin', '-S', f'127.0.0.1:{port}', 'scripts/modul-vorschau/router.php'], cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
+                                            stderr=subprocess.DEVNULL, start_new_session=True), d))
+            ziel[daten] = f'http://127.0.0.1:{port}/kalender'
+        urls[name] = ziel[daten] + seite
+    return urls
+def kalender_beenden(server):
+    for p, d in server:
+        os.killpg(p.pid, 15); p.wait(10); shutil.rmtree(d, ignore_errors=True)
 
 # Online-Anfrage auf einer erfundenen Praxis-Homepage: Fenster des WordPress-Plugins (gerendert mit dem nachgebauten WordPress der Tests,
 # Schlüssel erfunden – abgeschickt wird nichts). Die Angaben passen zum Anliegen „Jonas Beispiel“ in init-fax-telefon.php (Bild telefon-anfrage).
@@ -237,10 +276,18 @@ async def vertrag_waehlen(pg):
     await pg.locator('.us-korb select').first.select_option(index=1)
     await pg.mouse.move(2, 2); await pg.evaluate('scrollTo(0, 0)'); await pg.wait_for_timeout(1500)
 async def termin_waehlen(pg):
-    """Kalender: Patient aus dem Verzeichnis, Anlass und AU gewählt (vergeben wird nichts)."""
-    await pg.locator('.pk-platz input[type=search]').fill('Mustermann'); await pg.locator('.ph-treffer li[data-i]').first.click(); await pg.wait_for_timeout(1200)
-    for t in ('Fieber', 'AU'): await pg.get_by_text(t, exact=True).first.click()
+    """Kalender: Patientin aus dem Verzeichnis, Blutabnahme in sechs Wochen am Vormittag (vergeben wird nichts)."""
+    await pg.locator('.pk-platz input[type=search]').fill('Musterfrau Lena'); await pg.locator('.ph-treffer li[data-i]').first.click(); await pg.wait_for_timeout(1200)
+    for t in ('Blutabnahme', '6 Wochen', 'vormittags'): await pg.get_by_text(t, exact=True).first.click(); await pg.wait_for_timeout(900)
     await pg.mouse.move(2, 2); await pg.evaluate('scrollTo(0, 0)'); await pg.wait_for_timeout(300)
+async def tag_geklaert(pg):
+    """Kalender: Die beiden Buchungen von der Homepage sind schon geklärt, sonst füllt der Hinweis die halbe Seite."""
+    while await pg.locator('.kal-klaeren button:has-text("Erledigt")').count(): await pg.locator('.kal-klaeren button:has-text("Erledigt")').first.click(); await pg.wait_for_timeout(1000)
+    await pg.locator('.start-tools a', has_text='Tag').first.click(); await pg.wait_for_timeout(1000); await pg.mouse.move(2, 2); await pg.evaluate('scrollTo(0, 0)'); await pg.wait_for_timeout(300)
+async def liste_anrufen(pg):
+    """Telefonliste: ein Patient wird gerade angerufen, seine Zeile zeigt die nächsten freien Zeiten."""
+    await pg.locator('.kal-tl-z', has_text='Muster, Otto').first.get_by_role('button', name='Anrufen').click()
+    await pg.mouse.move(2, 2); await pg.evaluate('scrollTo(0, 0)'); await pg.wait_for_timeout(1500)
 async def bogen_handy(pg):
     """Aufnahmebogen am Handy des Patienten: Geburtsdatum, dann bis zu den Erkrankungen, zwei angekreuzt (abgeschickt wird nichts)."""
     await pg.locator('input[type=date]').fill('1970-04-01'); await pg.get_by_role('button', name='Beginnen').click(); await pg.wait_for_timeout(600)
@@ -266,7 +313,8 @@ async def bewerben(pg):
 AKTIONEN = {
   'fragebogen-handy': bogen_handy, 'fragebogen-tablet': daten_tablet, 'homepage-bewerbung': bewerben,
   'telefon-email': lambda pg: auf(pg, 'button:has-text("Antworten"), summary:has-text("Antworten"), a:has-text("Antworten")'),
-  'signatur-vorgaenge': vertrag_waehlen, 'kalender-vergeben': termin_waehlen,
+  'signatur-vorgaenge': vertrag_waehlen, 'kalender-vergeben': termin_waehlen, 'kalender-tag': tag_geklaert, 'kalender-telefonliste': liste_anrufen,
+  'kalender-ausfall': lambda pg: auf(pg, '.kal-af-termine > summary', 300),
   'kasse-einstellungen': lambda pg: auf(pg, '.einst-nav >> text=Versand'),
   'fragebogen-start': bogen_waehlen,
   'dokumente-antwort': lambda pg: auf(pg, 'button:has-text("Medikation wie bisher")', 1500),
@@ -275,6 +323,9 @@ AKTIONEN = {
 async def main():
     only = sys.argv[3:]
     OUT.mkdir(parents=True, exist_ok=True)
+    server = []
+    try: kalender = kalender_starten([s[0] for s in shots if s[0] in KALENDER and (not only or s[0] in only)], server)
+    except BaseException: kalender_beenden(server); raise
     async with async_playwright() as p:
         chrome = next(c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c))
         # Deutsche Oberfläche des Browsers: Datumsfelder TT.MM.JJJJ, „Datei auswählen“
@@ -283,6 +334,7 @@ async def main():
 
         async def bild(name, url, w, h):
             async with platz:
+                url = kalender.get(name, url)
                 handy = {'is_mobile': True, 'has_touch': True, 'device_scale_factor': 2} if w < 760 else {}
                 pg = await b.new_page(viewport={'width': w, 'height': h}, locale='de-DE', timezone_id='Europe/Berlin', **handy)
                 if os.environ.get('BILDER_VERSATZ'): await pg.clock.install(time=datetime.datetime.fromtimestamp(JETZT, datetime.timezone.utc))
@@ -320,6 +372,7 @@ async def main():
                 else:
                     await pg.screenshot(path=str(OUT / (name + '.png')), full_page=False)
                 await pg.close(); print(name)
-        await asyncio.gather(*(bild(*s) for s in shots if not only or s[0] in only))
+        try: await asyncio.gather(*(bild(*s) for s in shots if not only or s[0] in only))
+        finally: kalender_beenden(server)
         await b.close()
 asyncio.run(main())

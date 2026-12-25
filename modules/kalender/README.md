@@ -123,11 +123,25 @@ nie am Datum oder an der Person.
 
 Unter „Termin vergeben“ und „Verlegen“ steht vorher genau der Text, der hinausgeht. Nur der Code im Link erscheint als Punkte, er entsteht erst beim Abschicken.
 
-![kalender-tag](../../docs/screenshots/kalender-tag.png)
+Der Tag: wer kommt, wer schon da ist und was noch frei ist.
 
-![kalender-vergeben](../../docs/screenshots/kalender-vergeben.png)
+![Tagesliste im Kalender mit vergebenen und freien Akutterminen](../../docs/screenshots/kalender-tag.png)
 
-![kalender-woche](../../docs/screenshots/kalender-woche.png)
+Termin vergeben: Wunschzeit antippen, Zeit wählen, der Text der SMS steht daneben.
+
+![Termin vergeben: Wunschzeit, freie Zeiten und der Text der SMS](../../docs/screenshots/kalender-vergeben.png)
+
+![Wochenansicht im Kalender mit freien und vergebenen Terminen](../../docs/screenshots/kalender-woche.png)
+
+Arzt fällt aus: Vor dem Klick steht da, wer eine Nachricht bekommt und wen die Praxis anruft. Danach führt die Telefonliste durch die Anrufe.
+
+![Arzt fällt aus: Zeitraum, betroffene Termine und Text der Nachricht](../../docs/screenshots/kalender-ausfall.png)
+
+![Telefonliste mit Patienten, die angerufen werden müssen, und freien Zeiten zum Antippen](../../docs/screenshots/kalender-telefonliste.png)
+
+Am Handy des Patienten: links Akuttermin auf der Homepage buchen, rechts der Terminlink „Patient wählt selbst“.
+
+<img src="../../docs/screenshots/kalender-online-handy.png" width="300" alt="Akuttermin am Handy buchen: nächster freier Termin und weitere Uhrzeiten"> <img src="../../docs/screenshots/kalender-terminlink-handy.png" width="300" alt="Terminlink am Handy: Patient wählt seinen Termin selbst">
 
 Noch nicht dabei: Buchen am Telefonmenü, Warteliste und Sperren einzelner Patienten.
 
