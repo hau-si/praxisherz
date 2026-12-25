@@ -13,6 +13,8 @@
 - **Vorbereitung** je Terminart, zum Beispiel „Bitte nüchtern kommen.“: beim Vergeben und auf dem Zettel, nie in der SMS.
 - **Verpasste und kurzfristig abgesagte Termine zählen** (Vorgabe aus, nur fürs Team). Bitte vorher rechtlich prüfen lassen.
 - „In T2med gesperrt“ bestätigt genau die gezeigten Zeiten und fragt nach jedem Urlaub neu.
+- Verschiebt ein Patient per Link, bleibt er bei demselben Arzt, wenn dieser dann frei ist. Solange ein Termin noch zu klären ist, wird nicht an ihn erinnert.
+- Über der Tagesliste stehen höchstens zwei Meldungen offen, das Wichtigste zuerst; weitere sind eine Zeile zum Aufklappen.
 - Einstellungen neu geordnet: neun Bereiche, rechts steht der Zustand.
 - Datenbank Fassung 7. **Nach dem Update einmal `sudo bash installer/install.sh`** (neuer Dienst für die Erinnerung). Nicht mit echter SMS, echter Homepage, T2med oder auf der VM geprüft.
 
