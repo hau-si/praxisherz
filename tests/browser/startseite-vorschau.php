@@ -28,6 +28,7 @@ file_put_contents(Kalenderebenen::$ordner . '/kalender.json', json_encode(['form
 Printers::$state = $env->dir . '/drucker';
 mkdir(Printers::$state);
 file_put_contents(Printers::$state . '/status.json', json_encode(['warteschlangen' => [['name' => 'Bondrucker', 'modul' => '', 'state' => 'gestoppt']]]));
+Praxisherz\Core\SystemStatus::$platte = ['frei' => 9e11, 'gesamt' => 1e12];      // unabhängig von der Festplatte des Prüfrechners
 $env->db->store('drucker.rollen', json_encode(['bon' => 'Bondrucker']));
 $b = new Browser($env);
 $b->web = function () use ($b, $env) { $w = $b->defaultWeb(printers: new Printers($env->db)); $w->system = new SystemStatus('/gibt/es/nicht', '/gibt/es/nicht', '/gibt/es/nicht'); return $w; };
