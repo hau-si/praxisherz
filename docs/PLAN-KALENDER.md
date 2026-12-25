@@ -76,7 +76,12 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
 - **Absage-Link für Termine des Teams – gebaut:** gleiche Absage-Seite, gleiche Regeln, auch bei ausgeschalteter Online-Buchung (Plugin ab 0.17.0). Vorgabe an, sobald Homepage und SMS verbunden sind.
 - **Namen ausblenden – gebaut:** Auge in Tag und Woche, gilt je Tab, auch nach dem Neuladen.
 - **Bedienung durchgesehen:** Meldungen nennen Tag und Uhrzeit der Sperre, eine vergessene Bestätigung bei „Luft“ wird gezeigt statt übersehen, „Wir liegen zurück“ klappt über der Liste auf, die Woche passt in jeder Breite.
-- **Noch nicht:** Verschieben durch Patienten, weitere Terminarten online, Buchen am Telefonmenü, Serien, Räume, Warteliste, Übergabe aus Recall und Sono, Erinnerungen, mehrere Termine auf einem Zettel.
+- **Terminerinnerung – gebaut (Fassung 6):** von selbst per SMS oder E-Mail, 1 Tag, 2 Tage oder 1 Woche und 1 Tag vorher, nur mit Zustimmung und nur an hinterlegte Nummern und Adressen. Vorgabe aus.
+- **Verschieben und neue Zeit nach Absage – gebaut:** über den Link der SMS (Plugin ab 0.18.0), Frist und Warnung je Terminart, Vorgabe aus. Vorbereitung je Terminart („Bitte nüchtern kommen.“), nie in der SMS.
+- **Verpasste Termine zählen – gebaut:** Vorgabe aus, nur Anzeige fürs Team; vor dem Einschalten rechtlich prüfen lassen.
+- **Andere Terminzeiten – gebaut (Fassung 7):** an einem Tag, vor oder nach dem Praxisurlaub, am Quartalsanfang oder -ende, ab einem Datum. Es gilt die oberste passende Zeile. Dazu Pausen vor und nach dem Termin, Höchstzahl je Tag und Woche,
+  „Unterbesetzt“ (von Hand oder nach der Mindestbesetzung im Modul Personal), freie Zeiten abgeben, Personen und Geräte.
+- **Noch nicht:** weitere Terminarten online, Telefontermin, Terminlink „Patient wählt selbst“, mehrere Termine in einem Zug, „Arzt fällt aus“, Buchen am Telefonmenü, Warteliste, Übergabe aus Recall und Sono.
 - **Offen:** Das Modul Terminzettel nimmt keine Aufträge anderer Module an. Zettel des Kalenders haben deshalb kein Logo, keinen QR-Code und keine eigene Gestaltung.
 
 ## Offen

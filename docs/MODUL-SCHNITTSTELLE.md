@@ -1132,6 +1132,19 @@ erneut prüfen** und vergleicht beide mit den offenen Feldern; passen sie nicht,
   Der Server wertet ihn nie aus (Seiten-Zwischenspeicher). Praxisherz zeigt die Adressen nur, wenn sie etwas öffnen (`Ansicht::direktKarte`); nie weitere Angaben in diese Adresse aufnehmen.
 - Tests: `modules/homepage/tests/termin-plugin.php` (echte MariaDB über `mariadb.sh`), `termin.test.js`, `tests/browser/test_termin_homepage.py`.
 
+### Seite hinter dem Link der Termin-SMS (Plugin ab 0.18.0)
+
+Feste Beispiele für beide Seiten: `modules/homepage/tests/termin-link-beispiel.json`.
+
+- **Link:** `<Adresse>/?pt#<Code 22><Zeit 3><Nummer 1>[n]`, Alphabet `A–Z a–z 0–9 - _`. Zeit = `((beginn − 1735689600) / 300) mod 262144`, höchste Stelle zuerst; Nummer = öffentliche Nummer der Terminart (1–63, 0 = unbekannt);
+  `n` = Die Praxis hat abgesagt, bitte neue Zeit wählen. Er steht nur in `Aenderlink` (Kalender). Den langen Link bekommt nur ein Plugin, das mindestens 0.18.0 meldet; ältere zeigen damit eine gelungene Absage, die nie ankommt.
+  Hinter dem Link steht nie ein Satzzeichen. Mit 22 Zeichen kommt weiter die bisherige Absageseite; vom abgeschnittenen Link zählt der Code.
+- **`texte` (Kalender → Plugin)** zusätzlich: `nr` (Nummer des Akuttermins), `neu` (so viele Tage nach einem abgesagten Termin darf eine neue Zeit gewählt werden, 0–14), `vermerk` (Satz zu kurzfristigen Änderungen) und
+  `regeln` je Nummer: `v` = darf verschieben, `bis` = Minuten vorher, `warn` = darunter erst nachfragen, `text` = eigener Warntext, `vor` = Vorbereitung, `a` = die Praxis ruft an. Der Name einer Terminart steht nie darin.
+- **Paket „verschieben“:** `{"art": "verschieben", "buchung", "platz", "code", "von"}`, für den Webspace eine gewöhnliche Buchung. `von` = Beginn aus dem Link. Dasselbe Paket gilt für die neue Zeit nach einer Absage der Praxis.
+- **Entschieden wird im Kalender** (`Verschieben::annehmen`): Code unbekannt ⇒ Zeit still wieder frei. Beginn, Regel und Frist stimmen ⇒ neuer Termin, erst dann wird der alte frei, neue SMS. Sonst bleibt der alte, und es kommt die SMS
+  mit dem gültigen Termin. Nach außen kommt immer dieselbe Antwort; die Seite fragt nie, ob es einen Termin gibt.
+
 ### Austauschordner `homepage_kalender` (Module Homepage und Kalender)
 
 Dateien 0660, erst mit Endung `.neu` schreiben, dann umbenennen.
@@ -1551,6 +1564,13 @@ Keine Gehalts-, Urlaubs- oder Krankheitsangaben im Ordner.
 Austauschordner `personal_qm` (beide Module melden ihn mit `[[exchange]]` an): Personal schreibt dieselbe Datei `abwesend.json` auch dorthin, hier zusätzlich
 für die 14 Tage davor (`von`), weil ein Protokoll oft erst später fertig wird. **Nur Anmeldenamen je Tag, nie Art oder Grund der Abwesenheit.** Das QM wählt
 diese Personen in der Teambesprechung nicht als anwesend vor und zeigt „abwesend“. Ohne das Modul Personal sind alle vorgewählt.
+
+## Besetzung und fehlende Personen (Personal → Kalender)
+
+Austauschordner `kalender_personal` (beide Module melden ihn mit `[[exchange]]` an). Personal schreibt `besetzung.json` (0660, erst `.neu`, dann umbenennen, nur bei Änderung), der Kalender liest sie nur:
+`{"format": 1, "von": "JJJJ-MM-TT", "bis": "JJJJ-MM-TT", "mindest": true, "knapp": ["JJJJ-MM-TT", …], "weg": {"<anmeldename>": {"JJJJ-MM-TT": "ganz"|"vm"|"nm"}}}`.
+`von` = heute, `bis` = 92 Tage später. `mindest`: Ist eine Mindestbesetzung eingestellt? `knapp`: Tage unter der Mindestbesetzung (Personal → Einstellungen → Dienstplan → Mindestbesetzung), ohne Feiertage, Schließtage und Tage, an denen niemand arbeitet; wer nur halb fehlt, zählt als anwesend. `weg`: wer wann fehlt (`vm` = vormittags nicht da, `nm` = nachmittags nicht da). **Nur Anmeldename und Tag, nie Name, Art oder Grund der Abwesenheit.** Es zählen nur genehmigte Abwesenheiten. Praxisurlaub steht nicht darin, er kommt aus Praxis → Öffnungszeiten.
+Fehlt die Datei oder ist sie unlesbar, gilt niemand als abwesend und kein Tag als unterbesetzt; Tage außerhalb von `von` bis `bis` gelten als nicht gemeldet, eine Datei mit einem `von` älter als sieben Tage wird nicht beachtet. Wird Personal entfernt, löscht es die Datei. Beispiel: `modules/personal/tests/besetzung-beispiel.json`.
 
 ## Aus anderen Modulen in „Mein Tag“ (Telefon, Dokumente, QM → Aufgaben)
 
