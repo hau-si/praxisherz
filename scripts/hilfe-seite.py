@@ -21,6 +21,11 @@ def lesen():
     return json.loads(p.stdout)
 
 
+def kastentitel(titel):
+    """Doppelpunkt nach dem Titel, nicht nach einer Frage („Klappt es nicht?“)."""
+    return titel if titel.endswith('?') else titel + ':'
+
+
 class Wordpress:
     """Blockbaum → HTML mit den Kommentaren des Blockeditors."""
 
@@ -71,9 +76,7 @@ class Wordpress:
         if art in ('punkte', 'nummern', 'haken'):
             return self.liste(b['punkte'], art == 'nummern', '☐ ' if art == 'haken' else '')
         if art == 'kasten':
-            titel = self.kasten[b['kasten']]
-            titel += '' if titel.endswith('?') else ':'
-            return ('<!-- wp:quote -->\n<blockquote class="wp-block-quote">' + self.absatz(f'<strong>{html.escape(titel)}</strong> {self.inline(b["text"])}')
+            return ('<!-- wp:quote -->\n<blockquote class="wp-block-quote">' + self.absatz(f'<strong>{html.escape(kastentitel(self.kasten[b["kasten"]]))}</strong> {self.inline(b["text"])}')
                     + '</blockquote>\n<!-- /wp:quote -->\n')
         if art == 'bild':
             u = f'<figcaption class="wp-element-caption">{html.escape(b["unterschrift"])}</figcaption>' if b['unterschrift'] else ''
@@ -128,7 +131,7 @@ class Text:
         if art in ('punkte', 'haken', 'nummern'):
             return ''.join((f'{n}. ' if art == 'nummern' else '- ') + self.inline(p) + '\n' for n, p in enumerate(b['punkte'], 1))
         if art == 'kasten':
-            return f'{self.kasten[b["kasten"]]}: {self.inline(b["text"])}\n'
+            return f'{kastentitel(self.kasten[b["kasten"]])} {self.inline(b["text"])}\n'
         if art == 'befehl':
             return '```\n' + ''.join(t[1] for t in b['text']) + '\n```\n'
         if art == 'bild':

@@ -74,7 +74,7 @@ final class AntwortAnsicht extends Ansicht {
             $n = 0;
             foreach (Faxen::kontakte() as $c) {
                 if (!(int)$c['favorit'] || $n++ >= 6) break;
-                $chips .= '<button type="button" class="vg-chip" data-dk-empf-wahl data-name="' . dk_h((string)$c['name']) . '" data-nr="' . dk_h(Faxen::anzeige((string)$c['nummer'])) . '">' . dk_h((string)$c['name']) . '</button>';
+                $chips .= '<button type="button" class="vg-chip" data-dk-empf-wahl data-name="' . dk_h((string)$c['name']) . '" data-nr="' . dk_h(Faxen::anzeige((string)$c['nummer'])) . '">' . FaxAnsicht::kontaktSymbol($c) . dk_h((string)$c['name']) . '</button>';
             }
             $innen = self::form('dok-senden', $id, '<input type="hidden" name="schluessel" value="' . Faxen::neuerSchluessel() . '"><p class="dk-klein">Das Dokument wird sofort gefaxt' . ((int)$d['seiten'] > 0 ? ' (' . (int)$d['seiten'] . ((int)$d['seiten'] === 1 ? ' Seite' : ' Seiten') . ')' : '') . ':</p>'
                 . self::empfaenger($e, $d['quelle'] === 'fax' ? 'Der Absender hat keine Nummer übermittelt. Bitte den Empfänger wählen.' : 'Bitte den Empfänger wählen oder die Faxnummer eintragen.', $heim)

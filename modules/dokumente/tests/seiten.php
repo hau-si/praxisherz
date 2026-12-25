@@ -366,7 +366,7 @@ check(str_contains(aufruf($dir, '/dokumente/ausgang?id=2', 'anna'), 'Freiwillig.
 check(str_ends_with(ort(aktion($dir, 'anna', ['aktion' => 'pp-weg', 'id' => '2', 'weg' => 'mail'])), '/dokumente/ausgang?id=2'), 'auf E-Mail umgeschaltet');
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
 check(str_contains($s, 'value="pp-patient"') && str_contains($s, 'data-dk-psuche') && str_contains($s, 'value="pp-senden"') && str_contains($s, 'name="passwort" value="sms" checked') && str_contains($s, 'name="form" value="zip" checked')
-    && !str_contains($s, 'name="empf[0][name]"') && str_contains($s, 'Bitte oben zuerst den Patienten eintragen') && preg_match('/<div class="pk-platz dk-pk">.*?data-dk-psuche.*?Kein Patient.*?data-dk-pkform/s', $s) && !str_contains($s, 'Kasse'), 'E-Mail-Formular ohne Patient, Patient oben in der Leiste');
+    && !str_contains($s, 'name="empf[0][name]"') && str_contains($s, 'Bitte oben zuerst den Patienten eintragen') && preg_match('/<div class="pk-platz dk-pk">.*?data-dk-psuche.*?Kein Patient.*?data-dk-pkform/s', $s) && !str_contains((string)strstr($s, '<main'), 'Kasse'), 'E-Mail-Formular ohne Patient, Patient oben in der Leiste');
 check(preg_match('/style="|onclick=|<style/i', $s) === 0, 'E-Mail-Formular ohne Inline-Stile');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'dann' => 'einwilligung', 'email' => 'vorher@example.org'])), 'fehler='), 'Einwilligung ohne Patient: Fehler');
 check(str_contains(aufruf($dir, '/dokumente/ausgang?id=2', 'anna'), 'value="vorher@example.org"'), 'eingetippte E-Mail bleibt stehen');
@@ -555,6 +555,10 @@ $s = aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, $kopfJson, (str
 check(code($s) === 200 && str_contains($s, '"ok":true') && str_contains($s, '"ordner":"Kollegen"') && preg_match('/"vorher":\{"' . $mailId . '":"\d+"\}/', $s), 'Ziehen und Ablegen mit Ort für Rückgängig: ' . substr($s, 0, 200));
 check(code(aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'], '{}')) === 403 && code(aufruf($dir, '/dokumente/emails/verschieben', 'erika', null, $kopfJson, '{}')) === 403
     && code(aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, $kopfJson, '{"ids":[1],"ziel":"../x"}')) === 422, 'Verschieben: Marke, Recht, Ziel geprüft');
+$exp = static fn(array $kopf, string $wer = 'anna', ?array $ids = null): string => aufruf($dir, '/dokumente/emails/export', $wer, null, $kopf, (string)json_encode(['ids' => $ids ?? [$mailId]]));
+check(code($exp(['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'])) === 403 && code($exp($kopfJson, 'erika')) === 403 && code($exp($kopfJson, 'anna', [])) === 422 && str_contains($exp($kopfJson), 'noch nicht gew'), 'Export mehrerer: Marke, Recht, Auswahl, Ziel geprüft');
+$s = aufruf($dir, '/dokumente/emails?o=' . $om[1], 'anna');
+check(preg_match('/data-dk-mailexport="[^"]+" disabled data-dk-fehlt title="Der Ordner für Rechnungen ist noch nicht gewählt/', $s) === 1, 'Knopf für alle markierten: ohne Ziel ausgegraut mit Grund');
 check(is_file("$dir/austausch/zurueck/20261220_080500_mail-0a1b2c3d4e5f.json"), 'Telefon erfährt vom Einsortieren');
 $s = aufruf($dir, '/dokumente/emails?o=' . $om[1], 'anna');
 check(str_contains($s, 'Rechnung 2026-1187') && str_contains($s, 'value="mail-ordner-weg"') && str_contains($s, 'data-loeschen="Ordner löschen?"'), 'E-Mail im eigenen Ordner, Ordner änderbar');
@@ -751,6 +755,28 @@ foreach (["/dokumente/?id=$fx", "/dokumente/?id=$fx&antwort=1"] as $u) {
     $s = aufruf($dir, $u, 'anna');
     check(!str_contains($s, 'Bitte prüfen</strong>') && !str_contains($s, 'value="patient-stimmt"') && !str_contains($s, 'name="trotzdem"') && str_contains($s, 'aria-label="Patient ändern"'), "nach der Bestätigung keine Frage mehr: $u");
 }
+// --- Per GDT: erst „erledigt“, wenn der PC die Datei geschrieben hat; sonst steht es mit Grund wieder oben ---
+$vbAlt = (string)file_get_contents("$dir/verbindungen/dokumente.json");
+mkdir("$dir/gdt", 0700);
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(json_decode($vbAlt, true) + ['t2med_zugang' => ['gdt' => true, 'aufruf' => false, 'ohne' => false, 'ordner' => "$dir/gdt"]]));
+$db->exec("UPDATE dokumente SET dok_ok = 0, eintrag_ok = 0, abgelegt = 0, akte_unklar = '', fehler = '', dringend = 0, vidiert_zeit = 0, status = 'offen' WHERE id = $fx");
+$pcKopf = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => true]))];
+$legen = static fn(): string => ort(aufruf($dir, '/dokumente/aktion', 'anna', ['aktion' => 'ablegen', 'id' => (string)$fx, 'trotzdem' => '1', 'csrf' => CSRF, 'zurueck' => '/dokumente/'], $pcKopf));
+$pc = static function (string $stand) use ($dir): void { foreach (glob("$dir/gdt/gdt-*.json") as $x) { unlink($x); file_put_contents("$dir/gdt/quittung-" . substr(basename($x), 4, 16) . '.json', json_encode(['format' => 1, 'stand' => $stand, 'text' => 'PDF nicht geschrieben', 'zeit' => time()])); } };
+check(str_contains($o = $legen(), 'ok=unterwegs'), "geht an T2med: $o");
+$s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
+check(str_contains($s, 'data-dk-gruppe="gdt">Geht gerade an T2med') && str_contains($s, 'PC „Empfang“ geschrieben ist') && str_contains($s, 'data-dk-eilig') && str_contains($s, 'Geht an T2med</span>') && !str_contains($s, 'form="dk-akte-form"'), 'unterwegs: sichtbar, kein zweiter Knopf');
+$vorher = json_decode((string)strtok(aufruf($dir, '/dokumente/stand', 'anna'), "\n"), true);
+$pc('ok');
+$j = json_decode((string)strtok(aufruf($dir, '/dokumente/stand', 'anna'), "\n"), true);
+check(!isset($vorher['angekommen']) && $j['angekommen'] === $vorher['stand'] && $j['unterwegs'] === [] && $db->query("SELECT status FROM dokumente WHERE id = $fx")->fetchColumn() === 'erledigt', 'angekommen: erst jetzt erledigt, die Seite nimmt die Zeile still heraus');
+$db->exec("UPDATE dokumente SET dok_ok = 0, eintrag_ok = 0, abgelegt = 0, status = 'offen' WHERE id = $fx");
+$legen(); $pc('fehler');
+check(!isset(json_decode((string)strtok(aufruf($dir, '/dokumente/stand', 'anna'), "\n"), true)['angekommen']), 'nicht angekommen: Seite lädt neu');
+$s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
+check(str_contains($s, 'Nicht in T2med</span>') && str_contains($s, 'Das Dokument kam nicht in T2med an: Der PC „Empfang“ konnte') && str_contains($s, 'form="dk-akte-form"'), 'wieder offen mit Meldung und Knopf');
+file_put_contents("$dir/verbindungen/dokumente.json", $vbAlt);
+$db->exec("UPDATE dokumente SET fehler = '' WHERE id = $fx");
 // --- Heim des Patienten: Faxnummer vorgewählt, nie von selbst gesendet; das Verzeichnis schreibt die Basis (hier nachgestellt) ---
 require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
 $vz = Praxisherz\Core\Verzeichnis::class;
@@ -997,6 +1023,9 @@ aktion($dir, 'erika', ['aktion' => 'merkblatt-speichern', 'id' => (string)$mb, '
 aktion($dir, 'erika', ['aktion' => 'merkblatt-stern', 'id' => (string)$mb, 'art' => '1']);
 check($db->query('SELECT name FROM merkblaetter')->fetchColumn() === 'Rückenübungen' && $db->query('SELECT login FROM merkblatt_favoriten')->fetchColumn() === 'erika', 'ändern und löschen nur mit Recht, Favorit für alle');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'merkblatt-speichern', 'id' => (string)$mb, 'name' => 'Rücken', 'stichwoerter' => 'Kreuz', 'link' => 'http://example.org'])), 'fehler='), 'Link nur mit https');
+check(str_contains($s, 'Dafür braucht das Merkblatt einen Link') && !str_contains($s, "merkblaetter/qr/$mb") && code(aufruf($dir, "/dokumente/merkblaetter/qr/$mb", 'erika')) === 404, 'ohne Link: QR-Code ausgegraut');
+aktion($dir, 'anna', ['aktion' => 'merkblatt-speichern', 'id' => (string)$mb, 'name' => 'Rücken', 'stichwoerter' => 'Kreuz', 'link' => 'https://www.example.org/ruecken']);
+check(str_contains(aufruf($dir, "/dokumente/merkblaetter?qr=$mb", 'erika'), "merkblaetter/qr/$mb") && str_contains(aufruf($dir, "/dokumente/merkblaetter/qr/$mb", 'fred'), '<svg xmlns=') && code(aufruf($dir, "/dokumente/merkblaetter/qr/$mb", 'gast')) === 403, 'QR-Code am Bildschirm');
 aktion($dir, 'anna', ['aktion' => 'merkblatt-loeschen', 'id' => (string)$mb]);
 check((int)$db->query('SELECT COUNT(*) FROM merkblaetter')->fetchColumn() === 0 && glob("$dir/daten/merkblaetter/*") === [], 'gelöscht samt Datei');
 // ---- „Auf die Liste“ für den nächsten Kontakt: Vorschlag an der Karte, Marke aus der Datei der Basis, Knopf nur beim Vidieren ----

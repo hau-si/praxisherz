@@ -69,7 +69,12 @@
       liste.textContent = '';
       (buch || []).filter(function (c) { var t = klein(c.name) + ' ' + c.nummer; return w.every(function (x) { return t.indexOf(x) >= 0; }); }).slice(0, 8).forEach(function (c) {
         var li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('small');
-        b.type = 'button'; b.textContent = c.name; s.textContent = c.nummer; b.appendChild(s);
+        b.type = 'button';
+        // Symbol der Einrichtung und Stockwerk wie im Verzeichnis
+        var stock = /^(UG|EG|[1-9])$/.test(c.zeichen || ''), sym = !stock && c.zeichen || c.symbol, n = document.createElement('span');
+        if (sym && window.Praxisherz) { var i = document.createElement('span'); i.className = 'dk-ksym'; i.appendChild(window.Praxisherz.symbol(sym)); n.appendChild(i); }
+        if (stock) { var m = document.createElement('span'); m.className = 'vz-ziffer'; m.textContent = c.zeichen; n.appendChild(m); }
+        n.appendChild(document.createTextNode(c.name)); b.appendChild(n); s.textContent = c.nummer; b.appendChild(s);
         b.addEventListener('click', function () { nehmen(c.name, c.nummer); });
         li.appendChild(b); liste.appendChild(li);
       });

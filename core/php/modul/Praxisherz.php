@@ -2040,8 +2040,11 @@ final class PraxisherzGdt {
         return $p['id'];
     }
 
-    /** Ergebnis als GDT-Datei in den Ordner der Basis legen (letztes Glied der Kette PraxisherzRueckweg). Liefert die Kennung der Datei. */
-    public static function schreiben(PraxisherzModul $k, string $aktion, array $patient, string $text, string $pdf = '', string $titel = '', string $platz = '', ?int $jetzt = null): string {
+    /**
+     * Ergebnis als GDT-Datei in den Ordner der Basis legen (letztes Glied der Kette PraxisherzRueckweg). Liefert die Kennung der Datei.
+     * $quittung: Die Basis meldet zurück, was am PC daraus wurde (quittung()); erst dann steht fest, dass die Datei für T2med geschrieben ist.
+     */
+    public static function schreiben(PraxisherzModul $k, string $aktion, array $patient, string $text, string $pdf = '', string $titel = '', string $platz = '', ?int $jetzt = null, bool $quittung = false): string {
         if (!self::an($k)) throw new RuntimeException('GDT ist für dieses Modul ausgeschaltet (Einrichtung → T2med → Zugang je Modul).');
         $ordner = (string)($k->verbindung('t2med_zugang')['ordner'] ?? '');
         if ($ordner === '' || !is_dir($ordner)) throw new RuntimeException('Der Ordner für GDT-Ergebnisse fehlt. Bitte Praxisherz aktualisieren (Einrichtung → Updates).');
@@ -2059,7 +2062,7 @@ final class PraxisherzGdt {
         $g = (string)($patient['geschlecht'] ?? '');
         if (!in_array($g, ['male', 'female', 'other'], true)) $g = PraxisherzPatienten::geschlecht(['nummer' => $nr] + $patient);     // Patient aus dem Verzeichnis statt aus T2med
         $id = bin2hex(random_bytes(8));
-        $inhalt = json_encode(['format' => 1, 'art' => 'gdt', 'aktion' => $aktion, 'platz' => $platz, 'zeit' => $jetzt ?? time(),
+        $inhalt = json_encode(['format' => 1, 'art' => 'gdt', 'aktion' => $aktion, 'platz' => $platz, 'zeit' => $jetzt ?? time()] + ($quittung ? ['quittung' => true] : []) + [
             'patient' => ['nummer' => $nr, 'nachname' => $s($patient['nachname'] ?? '', 80), 'vorname' => $s($patient['vorname'] ?? '', 80),
                 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)($patient['geburtsdatum'] ?? '')) ? $patient['geburtsdatum'] : '',
                 'geschlecht' => $g !== '' ? $g : 'unknown'],
@@ -2069,6 +2072,36 @@ final class PraxisherzGdt {
         @chmod($tmp, 0660);
         if (!@rename($tmp, $ordner . '/gdt-' . $id . '.json')) { @unlink($tmp); throw new RuntimeException('GDT-Ergebnis nicht abgelegt.'); }
         return $id;
+    }
+
+    /**
+     * Was wurde aus einer GDT-Datei, die mit $quittung geschrieben wurde? stand: liegt (der PC hat sie noch nicht abgeholt) | unterwegs (abgeholt, noch keine
+     * Rückmeldung) | wartet (T2med hat am PC das vorige Ergebnis noch nicht übernommen) | ok (am PC geschrieben) | fehler (nicht geschrieben, text = Grund) |
+     * weg (keine Spur). @return array{stand:string,text:string,zeit:int}
+     */
+    public static function quittung(PraxisherzModul $k, string $kennung): array {
+        $ordner = (string)($k->verbindung('t2med_zugang')['ordner'] ?? '');
+        $o = ['stand' => 'weg', 'text' => '', 'zeit' => 0];
+        if ($ordner === '' || !preg_match('/^[0-9a-f]{16}$/D', $kennung)) return $o;
+        // Zuerst die Ergebnisdatei, dann die Quittung: Wird sie dazwischen übernommen, fehlt höchstens beides und der nächste Blick sieht die Quittung
+        clearstatcache();
+        if (is_file($ordner . '/gdt-' . $kennung . '.json')) return ['stand' => 'liegt'] + $o;
+        $f = $ordner . '/quittung-' . $kennung . '.json';
+        $j = !is_link($f) && is_file($f) ? json_decode((string)@file_get_contents($f, false, null, 0, 4096), true) : null;
+        if (!is_array($j) || !in_array($j['stand'] ?? '', ['unterwegs', 'wartet', 'ok', 'fehler'], true)) return $o;
+        return ['stand' => $j['stand'], 'text' => is_string($j['text'] ?? null) ? mb_substr($j['text'], 0, 200) : '', 'zeit' => is_int($j['zeit'] ?? null) ? $j['zeit'] : 0];
+    }
+
+    /** Quittung gelesen und vermerkt: Datei löschen. */
+    public static function quittungWeg(PraxisherzModul $k, string $kennung): void {
+        $ordner = (string)($k->verbindung('t2med_zugang')['ordner'] ?? '');
+        if ($ordner !== '' && preg_match('/^[0-9a-f]{16}$/D', $kennung)) @unlink($ordner . '/quittung-' . $kennung . '.json');
+    }
+
+    /** Eine GDT-Datei zurückziehen, die noch kein PC abgeholt hat. true = zurückgezogen, sie kommt sicher nicht mehr an. */
+    public static function zurueckziehen(PraxisherzModul $k, string $kennung): bool {
+        $ordner = (string)($k->verbindung('t2med_zugang')['ordner'] ?? '');
+        return $ordner !== '' && preg_match('/^[0-9a-f]{16}$/D', $kennung) === 1 && @unlink($ordner . '/gdt-' . $kennung . '.json');
     }
 }
 
@@ -2267,6 +2300,7 @@ final class PraxisherzRueckweg {
      *                        Browsers (PraxisherzGdt::platzHier). Ein unbekannter PC ist ein Fehler, nie irgendein Agent; ein GDT-Auftrag behält seinen PC
      *  marke                 PraxisherzMarke des Vorgangs: Jeder Teil steht vor dem Schreiben als „wird geschrieben“ da; was laut Marke schon in der Akte ist, geht nicht
      *                        noch einmal hinaus, und bei ungeklärtem Ausgang geht nichts, bis eine Person geantwortet hat (PraxisherzUnklar)
+     *  quittung              true = die Basis meldet zurück, was aus der GDT-Datei wurde (PraxisherzGdt::quittung mit der gelieferten Kennung)
      *  zugang                Closure statt $k->t2medZugang() (Tests), abgelaufen = eigene Meldung bei abgelaufenem Aufruf, jetzt
      * Liefert ['weg' => fhir|geraet|gdt (letzter benutzter Weg), 'kontext' => zuletzt benutzter Kontext, 'patient' => Patient beim Device Flow, 'kennung' => GDT-Datei, 'grund' => warum nicht
      * der vorige Weg, 'satz' => für die Anzeige („per GDT, weil …“), 'nicht' => Liste (was fehlt), 'hinweise' => Liste, 'text' => alles in einem Satz].
@@ -2471,7 +2505,7 @@ final class PraxisherzRueckweg {
         $name = trim((string)($patient['name'] ?? '')); $nach = (string)$patient['nachname'];
         if ((string)$patient['vorname'] === '' && $nach !== '' && str_ends_with($name, ' ' . $nach)) $patient['vorname'] = trim(mb_substr($name, 0, -mb_strlen($nach)));
         self::merken($mit, 'laeuft');
-        try { $e['kennung'] = PraxisherzGdt::schreiben($k, $aktion, $patient, implode("\n", $texte), $pdf, (string)($a['titel'] ?? ''), $platz, $jetzt); }
+        try { $e['kennung'] = PraxisherzGdt::schreiben($k, $aktion, $patient, implode("\n", $texte), $pdf, (string)($a['titel'] ?? ''), $platz, $jetzt, !empty($a['quittung'])); }
         catch (\RuntimeException | \InvalidArgumentException $x) { self::merken($mit, ''); throw $x; }       // keine Datei geschrieben: sicher nichts angekommen
         self::merken($mit, 'ok');
         self::merken(array_values(array_filter($offen, static fn($t) => !is_array($t['gdt'] ?? null))), 'aus');      // geht per GDT nicht, steht als Hinweis am Vorgang

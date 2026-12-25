@@ -98,6 +98,10 @@ final class Arbeitsplaetze {
             $offen = $this->db->query("SELECT id, typ, daten FROM arbeitsplatz_auftraege WHERE platz=? AND abgeholt=0 AND (typ<>'gdt2' OR ergebnis<>'wartet' OR erledigt<?) ORDER BY erstellt LIMIT 10",
                 [$platz['id'], $jetzt - 30])->fetchAll();
             foreach ($offen as $a) $this->db->query('UPDATE arbeitsplatz_auftraege SET abgeholt=? WHERE id=?', [$jetzt, $a['id']]);
+            // Einen Tag lang nicht losgeworden: Wer eine Quittung wollte, erfährt es
+            foreach ($this->db->query("SELECT id FROM arbeitsplatz_auftraege WHERE typ='gdt2' AND ergebnis='wartet' AND erstellt<?", [$jetzt - 86400])->fetchAll() as $a) {
+                $this->quittieren((string)$a['id'], 'fehler', 'T2med hat das vorige Ergebnis einen Tag lang nicht übernommen.');
+            }
             $this->db->query('DELETE FROM arbeitsplatz_auftraege WHERE erstellt<?', [$jetzt - 86400]);
             return array_map(fn($a) => ['id' => $a['id'], 'typ' => $a['typ'], 'daten' => json_decode($a['daten'], true)], $offen);
         });
@@ -111,9 +115,13 @@ final class Arbeitsplaetze {
         if (!$ok && str_starts_with($text, 'belegt')) {
             $n = $this->db->query("UPDATE arbeitsplatz_auftraege SET abgeholt=0, erledigt=?, ergebnis='wartet' WHERE id=? AND platz=? AND typ='gdt2' AND erstellt>=?",
                 [time(), $auftrag, $platz['id'], time() - 86400])->rowCount();
-            if ($n > 0) return false;
+            if ($n > 0) {
+                $this->quittieren($auftrag, 'wartet', '');
+                return false;
+            }
         }
         $n = $this->db->query('UPDATE arbeitsplatz_auftraege SET erledigt=?, ergebnis=? WHERE id=? AND platz=?', [time(), ($ok ? 'ok' : 'fehler') . ($text !== '' ? ': ' . $text : ''), $auftrag, $platz['id']])->rowCount();
+        if ($n > 0) $this->quittieren($auftrag, $ok ? 'ok' : 'fehler', $ok ? '' : $text);
         return !$ok && $n > 0 && $this->db->one("SELECT 1 FROM arbeitsplatz_auftraege WHERE id=? AND typ='gdt2'", [$auftrag]) !== null;
     }
 
@@ -294,15 +302,45 @@ final class Arbeitsplaetze {
                 $daten = null;
                 $grund = $e->getMessage();
             }
+            $kennung = substr($name, 4, 16);
+            $quittung = ($j['quittung'] ?? false) === true;
+            // Quittung vor dem Löschen: Sonst sähe das Modul dazwischen keine Spur mehr und hielte eine lange wartende Datei für verloren
+            if ($quittung) self::quittungSchreiben($modul, $kennung, 'unterwegs', '');
             // Übernehmen = Datei löschen; geht das nicht, bleibt sie liegen (sonst bekäme der Agent sie bei jedem Abruf erneut).
             if (!@unlink($datei)) { $melden($modul, $name, 'Datei lässt sich nicht übernehmen (keine Schreibrechte am Ordner – install.sh ausführen)'); continue; }
-            if ($daten === null) { $melden($modul, $name, 'verworfen: ' . $grund); continue; }
-            $id = bin2hex(random_bytes(8));
+            if ($daten === null) {
+                if ($quittung) self::quittungSchreiben($modul, $kennung, 'fehler', $grund);
+                $melden($modul, $name, 'verworfen: ' . $grund);
+                continue;
+            }
+            // Der Auftrag trägt die Kennung der Datei: daran findet die Rückmeldung des Agents die Quittung
+            $id = $this->db->one('SELECT 1 FROM arbeitsplatz_auftraege WHERE id=?', [$kennung]) ? bin2hex(random_bytes(8)) : $kennung;
             $this->db->query('INSERT INTO arbeitsplatz_auftraege(id,platz,typ,daten,erstellt,abgeholt) VALUES(?,?,?,?,?,?)',
                 [$id, $platz['id'], 'gdt2', json_encode($daten, JSON_UNESCAPED_SLASHES), $jetzt, $jetzt]);
             $out[] = ['id' => $id, 'typ' => 'gdt2', 'daten' => $daten, 'modul' => $modul];
         }
         return $out;
+    }
+
+    /**
+     * Quittung für das Modul: quittung-<Kennung>.json {format 1, stand unterwegs|wartet|ok|fehler, text, zeit} neben den Ergebnissen, nur wenn die
+     * GDT-Datei `quittung: true` trug. „ok“ gibt es erst, wenn der Agent die Datei am PC geschrieben hat. Nie Patientendaten; gelesen und gelöscht
+     * wird sie vom Modul (PraxisherzGdt::quittung). 0644: Der Ordner selbst lässt nur das Modul und die Basis hinein.
+     */
+    private static function quittungSchreiben(string $modul, string $kennung, string $stand, string $text): void {
+        $ordner = self::anrufOrdner() . '/' . $modul;
+        if (is_link($ordner) || !is_dir($ordner) || !preg_match('/^[0-9a-f]{16}$/D', $kennung)) return;
+        Bereiche::hinlegen($ordner . '/quittung-' . $kennung . '.json',
+            (string)json_encode(['format' => 1, 'stand' => $stand, 'text' => $text, 'zeit' => time()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    }
+
+    /** Stand eines Auftrags weitergeben, wenn ein Modul auf die Quittung wartet (die Datei liegt seit der Übernahme dort). */
+    private function quittieren(string $auftrag, string $stand, string $text): void {
+        if (!preg_match('/^[0-9a-f]{16}$/D', $auftrag)) return;
+        foreach (@glob(self::anrufOrdner() . '/*/quittung-' . $auftrag . '.json') ?: [] as $datei) {
+            $modul = basename(dirname($datei));
+            if (preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul)) self::quittungSchreiben($modul, $auftrag, $stand, $text);
+        }
     }
 
     // ---- Anruf am Telefon des Arbeitsplatzes (Verbindung „arbeitsplatz“) ------------------------------------------------------

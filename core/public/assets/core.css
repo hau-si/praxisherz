@@ -652,6 +652,11 @@ html.ohne-anker { overflow-anchor: none; }
 .pk-merkliste button { min-height: 0; margin: 0; padding: 6px 10px; font-size: 14px; }
 .pk-merkname { flex: 1 1 200px; min-width: 0; font-size: 14px; font-weight: 600; color: var(--gruen-10); overflow-wrap: anywhere; }
 .pk-merkname svg { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; color: var(--gelb-4); }
+/* QR-Code offen: Liste nicht mehr in sich scrollen, sonst wäre der Code angeschnitten */
+.pk-merkliste:has(.pk-merkqr) { max-height: none; }
+.pk-merkqr { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.pk-merkqr img { width: 220px; height: 220px; }
+.pk-merkqr p { margin: 0 0 8px; font-size: 13px; }
 .pk-merkohne { margin: 0; font-size: 13px; }
 .pk-stand { margin: 0; font-size: 14px; font-weight: 600; color: var(--grau-9); }
 .pk-stand:empty { display: none; }

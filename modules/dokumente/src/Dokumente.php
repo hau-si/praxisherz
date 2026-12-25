@@ -150,11 +150,11 @@ final class Dokumente {
         if ((int)($filter['tage'] ?? 0) > 0) { $wo .= ' AND eingang > ?'; $werte[] = time() - (int)$filter['tage'] * 86400; }
         $oben = $bereich === 'vidieren' ? 'dringend = 1' : "dringend = 1 AND status != 'erledigt'";
         // Unter „Offen“ danach, was mit einem Auftrag von der Ärztin, dem Arzt zurück ist
-        $ordnung = in_array($bereich, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : (['spaeter' => 'wieder, eingang DESC', 'frist' => Frist::ORDNUNG][$bereich] ?? null) ?? "CASE WHEN ($oben) OR (wieder != '' AND wieder <= '" . date('Y-m-d') . "' AND status IN ('offen','vidiert')) OR " . Frist::nahSql() . ' THEN 0'
+        $ordnung = in_array($bereich, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : (['spaeter' => 'wieder, eingang DESC', 'frist' => Frist::ORDNUNG][$bereich] ?? null) ?? "CASE WHEN " . Uebergabe::sql() . " THEN 3 WHEN ($oben) OR (fehler != '' AND status IN ('offen','vidiert')) OR (wieder != '' AND wieder <= '" . date('Y-m-d') . "' AND status IN ('offen','vidiert')) OR " . Frist::nahSql() . ' THEN 0'
             . ($bereich === 'offen' ? ' WHEN ' . self::vomArztSql() . ' THEN 1' : '') . ' ELSE 2 END, eingang DESC';
         // „Älteste zuerst“ (Wunsch des Nutzers 21.12.2026): Dringendes und fällige Wiedervorlagen bleiben oben, sonst umgekehrte Zeit
         if ($alt && $bereich !== 'frist') $ordnung = str_replace(['eingang DESC', 'geaendert DESC'], ['eingang ASC', 'geaendert ASC'], $ordnung);
-        $s = Speicher::pdo()->prepare('SELECT ' . self::spalten() . ', ' . self::vomArztSql() . " AS vom_arzt FROM dokumente WHERE $wo ORDER BY $ordnung, id " . ($alt ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(1000, $max)));
+        $s = Speicher::pdo()->prepare('SELECT ' . self::spalten() . ', ' . self::vomArztSql() . ' AS vom_arzt, ' . Uebergabe::sql() . " AS unterwegs FROM dokumente WHERE $wo ORDER BY $ordnung, id " . ($alt ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(1000, $max)));
         $s->execute($werte);
         return $s->fetchAll();
     }
@@ -190,8 +190,8 @@ final class Dokumente {
     private static function bedingung(string $bereich, string $login): array {
         return match ($bereich) {
             // E-Mails des Archivs (mail_ordner > 0) stehen unter „E-Mails“, nicht im Posteingang – außer in der Suche, „Beim Arzt“ und „Zu vidieren“
-            'offen' => ["mail_ordner = 0 AND status IN ('neu','lesen','offen','vidiert') AND (wieder = '' OR wieder <= ?)", [date('Y-m-d')]],
-            'spaeter' => ["mail_ordner = 0 AND status IN ('offen','vidiert') AND wieder > ?", [date('Y-m-d')]],
+            'offen' => ["mail_ordner = 0 AND status IN ('neu','lesen','offen','vidiert') AND (wieder = '' OR wieder <= ? OR fehler != '')", [date('Y-m-d')]],     // kam es nicht in T2med an, auch vor der Wiedervorlage
+            'spaeter' => ["mail_ordner = 0 AND status IN ('offen','vidiert') AND wieder > ? AND fehler = ''", [date('Y-m-d')]],
             'arzt' => ["status = 'arzt'", []],
             'frist' => [Frist::sql(), []],
             'erledigt' => ["mail_ordner = 0 AND status = 'erledigt'", []],
@@ -212,7 +212,7 @@ final class Dokumente {
     public static function zahlen(string $login): array {
         $pdo = Speicher::pdo();
         $z = ['offen' => 0, 'spaeter' => 0, 'arzt' => 0, 'erledigt' => 0, 'papierkorb' => 0, 'dringend' => 0];
-        $s = $pdo->prepare("SELECT status, (status IN ('offen','vidiert') AND wieder > ?) AS s, COUNT(*) n, SUM(dringend) d FROM dokumente WHERE mail_ordner = 0 OR status = 'arzt' GROUP BY status, s");
+        $s = $pdo->prepare("SELECT status, (status IN ('offen','vidiert') AND wieder > ? AND fehler = '') AS s, COUNT(*) n, SUM(dringend) d FROM dokumente WHERE mail_ordner = 0 OR status = 'arzt' GROUP BY status, s");
         $s->execute([date('Y-m-d')]);
         foreach ($s->fetchAll() as $r) {
             $b = (int)$r['s'] ? 'spaeter' : (in_array($r['status'], self::OFFEN, true) ? 'offen' : $r['status']);
@@ -838,6 +838,9 @@ final class Dokumente {
         $zurueck = $r['eingang'] ? (int)$s->fetchColumn() : 0;
         if ($r['eingang'] && $z['offen'] > 0) $h[] = ['titel' => $z['offen'] === 1 ? '1 Dokument im Posteingang' : $z['offen'] . ' Dokumente im Posteingang', 'text' => $zurueck > 0 ? ($zurueck === 1 ? 'Eines davon ist' : $zurueck . ' davon sind') . ' mit Auftrag vom Arzt zurück' : 'Faxe und gescannte Post zum Bearbeiten',
             'marke' => $z['dringend'] > 0 ? $z['dringend'] . ' dringend' : '', 'stufe' => $z['dringend'] > 0 ? 'err' : 'warn', 'zahl' => $z['offen'], 'link' => $base . '/', 'ton' => true];
+        $nicht = $r['eingang'] ? Speicher::pdo()->query("SELECT id, mail_ordner FROM dokumente WHERE fehler != '' AND status IN ('offen','vidiert') ORDER BY id")->fetchAll() : [];
+        if ($nicht) $h[] = ['titel' => count($nicht) === 1 ? '1 Dokument nicht in T2med angekommen' : count($nicht) . ' Dokumente nicht in T2med angekommen', 'text' => 'Wieder offen, der Grund steht am Dokument',
+            'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . ((int)$nicht[0]['mail_ordner'] > 0 ? '/emails?id=' : '/?id=') . $nicht[0]['id']];
         if ($r['eingang']) {
             $m = Mailarchiv::zaehler(dk_modul());   // ohne die Anliegen, die das Telefon schon zählt
             if ($m['eingang'] > 0) $h[] = ['titel' => $m['eingang'] === 1 ? '1 E-Mail im Eingang' : $m['eingang'] . ' E-Mails im Eingang', 'text' => 'Unter Dokumente → E-Mails einsortieren oder bearbeiten',

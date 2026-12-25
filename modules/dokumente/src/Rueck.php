@@ -45,6 +45,21 @@ final class Rueck {
         return (int)$pdo->lastInsertId();
     }
 
+    /** Hat Praxisherz das Dokument danach selbst weiterbewegt (GDT-Datei am PC geschrieben: erledigt), bleibt der Klick davor rücknehmbar. $vor = Stand davor. */
+    public static function nachziehen(array $vor): void {
+        $id = (int)$vor['id'];
+        $nach = Dokumente::eins($id);
+        $s = Speicher::pdo()->prepare('SELECT id, posten FROM rueck WHERE zeit > ? AND weg = 0');
+        $s->execute([time() - self::GILT]);
+        foreach ($s->fetchAll() as $r) {
+            $p = json_decode((string)$r['posten'], true);
+            $n = $p['dok'][$id]['n'] ?? null;
+            if (!$nach || !is_array($n) || array_diff_key($n, ['telefon' => 1]) != self::spalten($vor)) continue;
+            $p['dok'][$id]['n'] = self::spalten($nach) + $n;
+            Speicher::pdo()->prepare('UPDATE rueck SET posten = ? WHERE id = ?')->execute([(string)json_encode($p, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $r['id']]);
+        }
+    }
+
     private static function eins(int $id, string $login): ?array {
         $s = Speicher::pdo()->prepare('SELECT * FROM rueck WHERE id = ? AND wer = ?');
         $s->execute([$id, $login]);

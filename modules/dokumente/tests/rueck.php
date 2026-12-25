@@ -245,4 +245,26 @@ Dokumente::vidierenMitAufgaben($ve, '', [], false, $hans, $personen, 'anrufen');
 check(array_column($auf($hans)['offen'], 'text') === ['Patient anrufen'] && !in_array('Patient anrufen', array_column($auf($erika)['offen'], 'text'), true), 'vergeben hat es, wer vidiert hat');
 AufgabenModul::melden();
 check(!str_contains((string)file_get_contents("$dir/tasks/fuer-aufgaben.json"), 'anrufen'), 'an das Modul Aufgaben weiter nur Zahlen');
+// Nach „Gesehen“ von selbst per GDT in die Akte: Kommt die Rückmeldung vom PC, bleibt „Rückgängig“ möglich; zurückgenommen und danach angekommen liegt es weiter bei der Ärztin
+mkdir("$dir/gdt", 0700);
+$verb(['t2med_zugang' => ['gdt' => true, 'ordner' => "$dir/gdt"]]);
+Speicher::setzen('auto_ablage', '1');
+file_put_contents(dirname(Dokumente::pfad(['datei' => 'x.pdf'])) . '/x.pdf', '%PDF-1.4 erfunden');
+$gk = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'erika', 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => str_repeat('ab', 8), 'name' => 'Sprechzimmer', 'online' => true]))], "$dir/verbindungen", "$dir/schluessel");
+$ok = static function () use ($dir): void { foreach (glob("$dir/gdt/gdt-*.json") as $f) { unlink($f); file_put_contents("$dir/gdt/quittung-" . substr(basename($f), 4, 16) . '.json', json_encode(['format' => 1, 'stand' => 'ok', 'text' => '', 'zeit' => time()])); } };
+foreach ([true, false] as $zuerstDa) {
+    $g = $brief('Heimlich', ['p_nummer' => '9101', 'p_pid' => 'gdt', 'p_stand' => 'gefunden']);
+    Dokumente::anArzt($g, 'erika', '', $anna, $personen);
+    $vor = Rueck::stand([$g]);
+    Dokumente::vidieren($g, '', $erika);
+    PraxisherzDokumente\Akte::nachVidieren($gk, $g);
+    $rg = Rueck::merken('gesehen', $vor, $erika, '/dokumente/vidieren');
+    check(Dokumente::eins($g)['status'] === 'vidiert' && PraxisherzDokumente\Uebergabe::laufend($g) !== null, 'nach „Gesehen“ unterwegs: ' . Dokumente::eins($g)['fehler']);
+    $ok();
+    if ($zuerstDa) { PraxisherzDokumente\Uebergabe::abgleichen($gk); check(Dokumente::eins($g)['status'] === 'erledigt', 'angekommen: erledigt'); }
+    Rueck::zurueck($rg, $erika);
+    PraxisherzDokumente\Uebergabe::abgleichen($gk);
+    check(Dokumente::eins($g)['status'] === 'arzt' && (int)Dokumente::eins($g)['dok_ok'] === 1, 'zurückgenommen: liegt wieder bei der Ärztin, das Dokument bleibt in der Akte');
+}
+$verb([]);
 echo "dokumente: Knöpfe beim Vidieren, Rückgängig, Wartezeit, Von mir vergeben ok\n";

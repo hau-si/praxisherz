@@ -130,9 +130,33 @@ final class Mailarchiv {
         return $nr >= 1 && $nr <= 10 && is_file($f) && !is_link($f) ? $f : null;
     }
 
+    /**
+     * Anhang zum Ansehen: Was vor der Bereinigung ankam, wird vor dem ersten Öffnen neu geschrieben (Verarbeitung::sauber). Lässt es sich nicht
+     * bereinigen, bleibt das Original; die Liste zeigt „Nicht bereinigt“.
+     */
+    public static function anhangZeigen(int $id, int $nr): ?string {
+        $f = self::anhangPfad($id, $nr);
+        if ($f === null) return null;
+        $m = self::mail(self::eins($id));
+        foreach ($m['anhaenge'] as $i => $a) {
+            if ((int)($a['nr'] ?? 0) !== $nr || array_key_exists('sauber', $a)) continue;
+            $alt = (string)file_get_contents($f);
+            $neu = Verarbeitung::sauber($alt);
+            if ($neu !== null) {
+                if ($neu['rechnung']) { file_put_contents(substr($f, 0, -4) . '.original', $alt); chmod(substr($f, 0, -4) . '.original', 0600); }
+                file_put_contents($f . '.neu', $neu['pdf']); chmod($f . '.neu', 0600); rename($f . '.neu', $f);
+            }
+            // Das dauert: den Stand frisch lesen, sonst ginge verloren, was inzwischen geschah (Antwort, Telefon, Export)
+            $m = self::mail(self::eins($id));
+            $m['anhaenge'][$i] = (array)($m['anhaenge'][$i] ?? $a) + ['sauber' => $neu !== null, 'rechnung' => (bool)($neu['rechnung'] ?? false)];
+            self::mailSetzen($id, $m);
+        }
+        return $f;
+    }
+
     public static function anhaengeLoeschen(int $id): void {
         $o = Speicher::$data . '/mailanhang/' . $id;
-        foreach (glob($o . '/*.pdf') ?: [] as $f) @unlink($f);
+        foreach ([...glob($o . '/*.pdf') ?: [], ...glob($o . '/*.original') ?: []] as $f) @unlink($f);
         @rmdir($o);
     }
 
@@ -159,7 +183,10 @@ final class Mailarchiv {
             $nr = count($anhaenge) + 1;
             if (!@copy($quelle, "$o/$nr.pdf")) continue;
             chmod("$o/$nr.pdf", 0600);
-            $anhaenge[] = ['nr' => $nr, 'name' => mb_substr((string)($a['name'] ?? "Anhang $nr"), 0, 120), 'groesse' => (int)($a['groesse'] ?? 0), 'seiten' => (int)($a['seiten'] ?? 0)];
+            $original = substr($quelle, 0, -4) . '.original';
+            if (is_file($original) && !is_link($original) && @copy($original, "$o/$nr.original")) chmod("$o/$nr.original", 0600);
+            $anhaenge[] = ['nr' => $nr, 'name' => mb_substr((string)($a['name'] ?? "Anhang $nr"), 0, 120), 'groesse' => (int)($a['groesse'] ?? 0), 'seiten' => (int)($a['seiten'] ?? 0),
+                'sauber' => ($a['sauber'] ?? false) === true, 'rechnung' => ($a['rechnung'] ?? false) === true];
         }
         $m = ['von' => $von, 'name' => $name, 'an' => array_values((array)($info['an'] ?? [])), 'kennung' => (string)($info['kennung'] ?? ''), 'antwort_id' => (string)($info['antwort_id'] ?? ''),
             'anhaenge' => $anhaenge, 'telefon' => 'offen', 'inhalt' => mb_substr($text, 0, Anliegen::TEXT_MAX),
@@ -391,21 +418,25 @@ final class Mailarchiv {
 
     /**
      * Stand aus dem Telefon übernehmen: mail-stand/*.json {kennung, stand: antwort | erledigt | offen | papierkorb, zeit, name, text (nur bei antwort)}.
-     * bleibt = das Telefon behält das Anliegen trotz zurueck/ (dort arbeitet schon jemand daran). Antworten stehen danach im Verlauf der E-Mail und in
+     * abgegeben = jemand hat das ganze Anliegen aus dem Telefon hierher gegeben (mit patient und notizen). bleibt = das Telefon behält das Anliegen trotz zurueck/ (dort arbeitet schon jemand daran). Antworten stehen danach im Verlauf der E-Mail und in
      * der Suche; erledigt und Papierkorb gelten auch hier. Mit ab (Zeit, höchstens 120 Sekunden voraus) bleibt die Datei bis dahin liegen: So lange kann
      * das Telefon sie mit „Rückgängig“ noch löschen. Liefert die Zahl.
      */
     public static function telefonStand(): int {
         $n = 0;
         foreach (@glob(Faxen::$austausch . '/mail-stand/*.json') ?: [] as $f) {
-            $w = is_link($f) || (int)@filesize($f) > 16384 ? null : json_decode((string)@file_get_contents($f), true);
+            $w = is_link($f) || (int)@filesize($f) > 65536 ? null : json_decode((string)@file_get_contents($f), true);
             if (is_array($w) && is_int($w['ab'] ?? null) && $w['ab'] > time() && $w['ab'] <= time() + 120) continue;
             if (!@unlink($f)) continue;                 // eben zurückgenommen oder von einer anderen Anfrage übernommen
             if (!is_array($w) || !preg_match(self::KENNUNG, (string)($w['kennung'] ?? ''))) continue;
             $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner > 0 AND mail LIKE ? ESCAPE '\\' ORDER BY id LIMIT 1");
             $s->execute(['%"kennung":"' . $w['kennung'] . '"%']);
             $d = $s->fetch();
-            if (!$d) continue;
+            if (!$d) {
+                // Hier gibt es die E-Mail nicht (mehr): zurück ans Telefon, sonst ginge das Anliegen dort mit dem Papierkorb verloren
+                if (($w['stand'] ?? '') === 'abgegeben') Anliegen::zurueckGeben((string)$w['kennung']);
+                continue;
+            }
             $id = (int)$d['id'];
             $m = self::mail($d);
             $wer = mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', is_string($w['name'] ?? null) ? $w['name'] : '')), 0, 80);
@@ -429,6 +460,21 @@ final class Mailarchiv {
                         $m['telefon'] = 'offen';
                         self::mailSetzen($id, $m);
                         if ($d['status'] === 'erledigt') Dokumente::oeffnen($id, $wer !== '' ? $wer : 'Telefon');
+                        break;
+                    case 'abgegeben':   // das ganze Anliegen kommt hierher: ab jetzt nur noch hier zu bearbeiten, mit Patient und Notizen aus dem Telefon
+                        $m['telefon'] = 'zurueck';
+                        // Aus Spam zurück in den Eingang, aus dem Papierkorb heraus: Sie muss zu sehen sein und darf nicht mit ihm gelöscht werden
+                        self::mailSetzen($id, $m, (int)$d['mail_ordner'] === self::fest('spam') ? ['mail_ordner' => self::fest('eingang')] : []);
+                        if ($d['status'] === 'papierkorb') Dokumente::wiederherstellen($id, $wer !== '' ? $wer : 'Telefon');
+                        if ((Dokumente::eins($id)['status'] ?? '') === 'erledigt') Dokumente::oeffnen($id, $wer !== '' ? $wer : 'Telefon');
+                        $pt = is_array($w['patient'] ?? null) ? array_map(static fn($x): string => is_scalar($x) ? mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)$x)), 0, 80) : '', $w['patient']) : [];
+                        if (($pt['nachname'] ?? '') !== '' && !in_array($d['p_stand'], ['gefunden', 'telefonbuch'], true)) {
+                            $nummer = preg_match('/^\d{1,12}$/D', $pt['nummer'] ?? '') ? $pt['nummer'] : '';
+                            Dokumente::setzen($id, ['p_nachname' => $pt['nachname'], 'p_vorname' => $pt['vorname'] ?? '', 'p_geb' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $pt['geburtsdatum'] ?? '') ? $pt['geburtsdatum'] : '',
+                                'p_nummer' => $nummer, 'p_pid' => '', 'p_stand' => $nummer !== '' ? 'telefonbuch' : 'hand']);
+                        }
+                        Dokumente::vermerken($id, $wer, 'Aus dem Telefon hierher gegeben');
+                        foreach (array_slice(array_filter((array)($w['notizen'] ?? []), 'is_string'), 0, 20) as $z) Dokumente::vermerken($id, '', 'Notiz aus dem Telefon: ' . mb_substr(trim($z), 0, 300));
                         break;
                     case 'bleibt':      // weiter ein Anliegen im Telefon; Ordner und Stand hier bleiben
                         if ($m['telefon'] !== 'zurueck') break;
@@ -609,6 +655,7 @@ final class Mailarchiv {
 
     /**
      * Rechnung in den Rechnungsausgang (Netzwerkordner) legen: die PDF-Anhänge, ohne Anhang die E-Mail selbst als PDF.
+     * E-Rechnungen (ZUGFeRD, XRechnung in der PDF) gehen als Original hinaus: Die Buchhaltung braucht die eingebettete Datei.
      * Name „JJJJ-MM-TT_Absender_Betreff[_n].pdf“. Liefert die Zahl der Dateien.
      */
     public static function exportieren(\PraxisherzModul $k, int $id, string $wer): int {
@@ -624,7 +671,8 @@ final class Mailarchiv {
         if (!$dateien) $dateien[] = Dokumente::pfad($d);
         $datum = (new \DateTimeImmutable())->setTimestamp((int)$d['eingang']);
         foreach ($dateien as $i => $p) {
-            $inhalt = (string)file_get_contents($p);
+            $original = substr($p, 0, -4) . '.original';
+            $inhalt = (string)file_get_contents(is_file($original) && !is_link($original) ? $original : $p);
             if (!str_starts_with($inhalt, '%PDF-')) throw new \RuntimeException('Eine Datei der E-Mail ist nicht lesbar.');
             $k->ablegen($ziel, $inhalt, $basis . (count($dateien) > 1 ? '_' . ($i + 1) : '') . '.pdf', $ordner, $datum);
         }
@@ -634,10 +682,37 @@ final class Mailarchiv {
         return count($dateien);
     }
 
+    /**
+     * Mehrere markierte E-Mails auf einmal. Schon Exportiertes geht nicht noch einmal hinaus, Spam, Papierkorb und Patientenanliegen nie. Eine unlesbare hält die übrigen nicht auf.
+     * @param list<int> $ids @return array{n: int, schon: int, fehler: list<string>}
+     */
+    public static function exportierenMehrere(\PraxisherzModul $k, array $ids, string $wer): array {
+        $h = self::exportHindernis($k);
+        if ($h !== '') throw new \InvalidArgumentException($h);
+        $o = ['n' => 0, 'schon' => 0, 'fehler' => []];
+        foreach (array_slice(array_values(array_unique($ids)), 0, 100) as $id) {
+            $titel = 'Eine E-Mail';
+            try {
+                $d = self::eins($id);
+                $titel = '„' . mb_substr((string)$d['betreff'] ?: 'ohne Betreff', 0, 60) . '“';
+                if ($d['status'] === 'papierkorb' || (int)$d['mail_ordner'] === self::fest('spam')) { $o['fehler'][] = $titel . ' liegt in Spam oder Papierkorb.'; continue; }
+                $m = self::mail($d);
+                // Versehentlich mitmarkiert: Anliegen von Patienten gehören nicht in den Ordner der Buchhaltung
+                if (in_array($m['art'], self::PATIENT, true) && (int)$d['mail_ordner'] !== self::fest('rechnungen')) { $o['fehler'][] = $titel . ' ist ein Patientenanliegen.'; continue; }
+                if ((int)$m['export'] > 0) { $o['schon']++; continue; }
+                self::exportieren($k, $id, $wer);
+                $o['n']++;
+            } catch (\InvalidArgumentException | \RuntimeException $e) {
+                $o['fehler'][] = $titel . ': ' . $e->getMessage();
+            }
+        }
+        return $o;
+    }
+
     /** Einen Anhang als eigenes Dokument in den Posteingang geben (wird dort aufbereitet und gelesen). Liefert dessen Nummer. */
     public static function anhangInEingang(int $id, int $nr, string $wer): int {
         $d = self::eins($id);
-        $p = self::anhangPfad($id, $nr) ?? throw new \InvalidArgumentException('Diesen Anhang gibt es nicht.');
+        $p = self::anhangZeigen($id, $nr) ?? throw new \InvalidArgumentException('Diesen Anhang gibt es nicht.');
         $neu = Dokumente::anlegen('email', (string)file_get_contents($p), self::mail($d)['von'] ?: 'unbekanntem Absender', (int)$d['eingang']);
         if ($neu === 0) throw new \InvalidArgumentException('Dieser Anhang liegt schon im Posteingang.');
         Dokumente::vermerken($neu, $wer, 'Anhang einer E-Mail' . ($d['betreff'] !== '' ? ' (Betreff „' . mb_substr((string)$d['betreff'], 0, 80) . '“)' : ''));
@@ -652,6 +727,34 @@ final class Mailarchiv {
      */
     public static function imTelefon(\PraxisherzModul $k, array $m): string {
         return self::istAnliegen($m) ? self::telefonZugang($k) : '';
+    }
+
+    /** Darf diese E-Mail (wieder) ein Anliegen im Telefon werden? Nur, was dort gerade keins ist, nie Spam, Papierkorb oder beim Arzt Vorgelegtes. */
+    public static function ansTelefonMoeglich(array $d, array $m): bool {
+        return in_array($d['status'], ['offen', 'vidiert', 'erledigt'], true) && (int)$d['mail_ordner'] !== self::fest('spam') && !self::istAnliegen($m) && Anliegen::wiederMoeglich();
+    }
+
+    /** Die ganze E-Mail als Anliegen ins Telefon geben: Dort wird sie beantwortet, hier liegt sie wieder offen im Eingang. Der Patient geht mit, wenn er feststeht. */
+    public static function ansTelefon(int $id, string $wer): void {
+        $d = self::eins($id);
+        $m = self::mail($d);
+        if (!self::ansTelefonMoeglich($d, $m)) throw new \InvalidArgumentException('Diese E-Mail liegt schon im Telefon oder lässt sich gerade nicht dorthin geben.');
+        $sicher = in_array($d['p_stand'], ['gefunden', 'telefonbuch'], true);
+        [$nach, $vor] = $sicher ? [(string)$d['p_nachname'], (string)$d['p_vorname']] : ['', ''];
+        if ($nach === '' && preg_match('/^[\p{L} .,\'-]{3,80}$/u', $m['name'])) {
+            if (str_contains($m['name'], ',')) [$nach, $vor] = array_map('trim', explode(',', $m['name'], 2));
+            else { $teile = preg_split('/\s+/u', $m['name']) ?: []; $nach = (string)array_pop($teile); $vor = implode(' ', $teile); }
+        }
+        $dateien = [];
+        foreach ($m['anhaenge'] as $a) if ($p = self::anhangPfad($id, (int)($a['nr'] ?? 0))) $dateien[(int)$a['nr']] = $p;
+        $kennung = Anliegen::wieder($m['kennung'], ['quelle' => 'email', 'email' => filter_var($m['von'], FILTER_VALIDATE_EMAIL) ? $m['von'] : '', 'vorname' => $vor, 'nachname' => $nach]
+            + ($sicher && $d['p_geb'] !== '' ? ['geburtsdatum' => (string)$d['p_geb']] : [])
+            + ['betreff' => (string)$d['betreff'], 'anliegen' => $m['inhalt'] !== '' ? $m['inhalt'] : '(Nachricht ohne Text)', 'anhaenge' => array_values($m['anhaenge']), 'gesperrt' => [], 'viren' => [], 'echt' => '',
+                'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []], 'an' => $m['an'], 'bezug' => '', 'antwort_id' => $m['antwort_id']], $dateien, (int)$d['eingang']);
+        if ($d['status'] === 'erledigt') Dokumente::oeffnen($id, $wer);
+        $m = self::mail(self::eins($id));
+        self::mailSetzen($id, ['kennung' => $kennung, 'telefon' => 'offen', 'vorschlag' => 0] + $m, ['mail_ordner' => self::fest('eingang')]);
+        Dokumente::vermerken($id, $wer, 'Als Anliegen ins Telefon gegeben');
     }
 
     /** Ein Wunsch, den das Telefon einen Tag lang nicht gelesen hat, zählt nicht mehr (Modul entfernt): Dann wird hier geantwortet. */

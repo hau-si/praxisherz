@@ -170,10 +170,57 @@ $job = json_decode((string)file_get_contents($jobs[0] ?? ''), true);
 check(count($jobs) === 1 && $job['ziel'] === 'nas1' && $job['ordner'] === 'Buchhaltung/Rechnungen' && preg_match('/^\d{4}-\d{2}-\d{2}_Labor-Beispiel-GmbH_Rechnung-2026-1187\.pdf$/', $job['name'])
     && str_starts_with((string)file_get_contents(substr($jobs[0], 0, -5) . '.daten'), '%PDF-'), 'Auftrag an die Ablage: ' . json_encode($job, JSON_UNESCAPED_UNICODE));
 check(Mailarchiv::mail(Dokumente::eins($m2))['export'] > 0, 'als exportiert vermerkt');
+// Alle markierten auf einmal: nur, was noch nicht dort ist; Papierkorb und Unbekanntes nie, der Rest geht trotzdem
+$m = Mailarchiv::exportierenMehrere($k, [$m2, $m4, $m5, $m4, 99999], 'Anna Muster');
+check($m['n'] === 1 && $m['schon'] === 1 && count($m['fehler']) === 2 && str_contains($m['fehler'][0], 'Papierkorb') && count(glob("$dir/ablage/*.json")) === 2 && Mailarchiv::mail(Dokumente::eins($m4))['export'] > 0, 'mehrere: ' . json_encode($m, JSON_UNESCAPED_UNICODE));
+check(Mailarchiv::exportierenMehrere($k, [$m2, $m4], 'Anna Muster') === ['n' => 0, 'schon' => 2, 'fehler' => []] && count(glob("$dir/ablage/*.json")) === 2, 'nichts doppelt');
+Dokumente::setzen($m4, ['mail' => (string)json_encode(['art' => 'termin', 'export' => 0] + Mailarchiv::mail(Dokumente::eins($m4)))]);
+check(Mailarchiv::exportierenMehrere($k, [$m4], 'Anna Muster')['fehler'][0] !== '' && count(glob("$dir/ablage/*.json")) === 2, 'Patientenanliegen nie zur Buchhaltung');
 // Anhang als eigenes Dokument in den Posteingang
 $dok = Mailarchiv::anhangInEingang($m2, 1, 'Anna Muster');
 check($dok > 0 && Dokumente::eins($dok)['quelle'] === 'email' && (int)Dokumente::eins($dok)['mail_ordner'] === 0 && count(Dokumente::liste('offen')) === 1, 'Anhang liegt im Posteingang');
 wirft(fn() => Mailarchiv::anhangInEingang($m2, 1, 'Anna Muster'), 'nicht doppelt');
+
+// ---- PDF-Anhänge neu geschrieben: nur die Seiten bleiben (Skripte, eingebettete Dateien, Startbefehle, Links weg) ----
+require_once __DIR__ . '/hilfe.php';
+$V = PraxisherzDokumente\Verarbeitung::class;
+$lesbar = static function (string $pdf) use ($dir): array {
+    file_put_contents("$dir/p.pdf", $pdf);
+    exec('/usr/bin/qpdf --json=2 --json-key=qpdf ' . escapeshellarg("$dir/p.pdf"), $j); exec('/usr/bin/pdftotext ' . escapeshellarg("$dir/p.pdf") . ' -', $t);
+    return [preg_match('/JavaScript|app\.alert|EmbeddedFile|Launch|cmd\.exe|daten\.exe|OpenAction/', implode("\n", $j)) === 1, implode(' ', $t)];
+};
+$boese = dk_boese_pdf();
+check($lesbar($boese)[0], 'Testdatei hat Skript und eingebettete Datei');
+$s = $V::sauber($boese);
+check($s !== null && !$s['rechnung'] && $lesbar($s['pdf']) === [false, $lesbar($s['pdf'])[1]] && str_contains($lesbar($s['pdf'])[1], 'Rechnung 2026-1187') && str_contains($lesbar($s['pdf'])[1], 'Feldinhalt'), 'nur Aussehen und Text bleiben, auch ausgefüllte Felder');
+sleep(1);
+check($V::sauber($boese)['pdf'] === $s['pdf'], 'gleiche Datei, gleiches Ergebnis (Doppelte fallen weiter auf)');
+check($V::sauber(dk_boese_pdf('factur-x.xml', false))['rechnung'] === true && $V::sauber(dk_boese_pdf('factur-x.xml', true))['rechnung'] === false && $V::sauber(dk_boese_pdf('factur-x.exe', false))['rechnung'] === false, 'E-Rechnung nur ohne Skript und nur mit XML');
+check($V::sauber("%PDF-1.4\nkaputt") === null, 'nicht lesbar');
+file_put_contents("$dir/offen.pdf", $boese);
+exec('/usr/bin/qpdf --allow-weak-crypto --encrypt geheim geheim 256 -- ' . escapeshellarg("$dir/offen.pdf") . ' ' . escapeshellarg("$dir/zu.pdf"));
+check($V::sauber((string)file_get_contents("$dir/zu.pdf")) === null, 'mit Kennwort geschützt: bleibt ungeprüft');
+foreach (['aaaaaaaaaaaaaaaa' => dk_boese_pdf('factur-x.xml', false), 'bbbbbbbbbbbbbbbb' => (string)file_get_contents("$dir/zu.pdf"), 'cccccccccccccccc' => $boese] as $n => $x) file_put_contents("$dir/quelle/$n.pdf", $x);
+$m6 = $neu(['von' => 'rechnung@labor.example.org', 'name' => 'Labor Beispiel GmbH', 'betreff' => 'E-Rechnung', 'text' => 'Anbei.', 'dateien' => array_map(static fn(string $n): array => ['datei' => $n . '.pdf', 'name' => $n[0] . '.pdf'], ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb', 'cccccccccccccccc']),
+    'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt);
+$a = Mailarchiv::mail(Dokumente::eins($m6))['anhaenge'];
+check(array_column($a, 'sauber') === [true, false, true] && array_column($a, 'rechnung') === [true, false, false] && !$lesbar((string)file_get_contents(Mailarchiv::anhangPfad($m6, 1)))[0] && !$lesbar((string)file_get_contents(Mailarchiv::anhangPfad($m6, 3)))[0], 'Anhänge im Archiv: ' . json_encode($a));
+Ansicht::$r = ['eingang' => true, 'vidieren' => false, 'fax' => false, 'admin' => false];
+$h = MailAnsicht::seite('', ['id' => (string)$m6], [], $k);
+check(substr_count($h, '>E-Rechnung</span>') === 1 && substr_count($h, '>Nicht bereinigt</span>') === 1, 'Hinweise am Anhang');
+array_map('unlink', glob("$dir/ablage/*") ?: []);
+$pdfs = Mailarchiv::anhangPfad($m6, 2);
+Dokumente::setzen($m6, ['mail' => (string)json_encode(['anhaenge' => [$a[0]]] + Mailarchiv::mail(Dokumente::eins($m6)))]);
+Mailarchiv::exportieren($k, $m6, 'Anna Muster');
+check(file_get_contents((glob("$dir/ablage/*.daten") ?: [''])[0]) === dk_boese_pdf('factur-x.xml', false), 'E-Rechnung: das Original geht in den Rechnungsausgang');
+// Was vor der Bereinigung ankam, wird vor dem ersten Öffnen neu geschrieben
+copy("$dir/offen.pdf", $pdfs);
+Dokumente::setzen($m6, ['mail' => (string)json_encode(['anhaenge' => [['nr' => 2, 'name' => 'alt.pdf', 'groesse' => 1, 'seiten' => 1]]] + Mailarchiv::mail(Dokumente::eins($m6)))]);
+check(Mailarchiv::anhangZeigen($m6, 2) === $pdfs && !$lesbar((string)file_get_contents($pdfs))[0] && Mailarchiv::mail(Dokumente::eins($m6))['anhaenge'][0]['sauber'] === true && Mailarchiv::anhangZeigen($m6, 9) === null, 'früherer Anhang vor dem Öffnen bereinigt');
+Mailarchiv::anhaengeLoeschen($m6);
+check(!is_dir(dirname($pdfs)), 'gelöscht samt Original');
+Dokumente::setzen($m6, ['status' => 'papierkorb']);
+array_map('unlink', glob("$dir/ablage/*") ?: []);
 
 // ---- Stand aus dem Telefon ----
 @mkdir("$dir/ax/mail-stand", 0770);
@@ -187,6 +234,43 @@ check($d1['status'] === 'erledigt' && count($mm['verlauf']) === 1 && $mm['verlau
 file_put_contents("$dir/ax/mail-stand/$kenn-cc.json", json_encode(['kennung' => $kenn, 'stand' => 'offen', 'zeit' => $jetzt + 2]));
 Mailarchiv::telefonStand();
 check(Dokumente::eins($m1)['status'] === 'offen', 'im Telefon wieder geöffnet');
+
+// ---- Ganzes Anliegen zwischen Telefon und Dokumente (Zusage vom 20.12.2026) ----
+$karte = static function (int $id) use ($k): string { Ansicht::$r = ['eingang' => true, 'vidieren' => false, 'fax' => false, 'admin' => false]; return MailAnsicht::seite('', ['id' => (string)$id], [], $k); };
+Anliegen::wiederAnbieten();
+check(is_dir("$dir/ax/wieder") && !Anliegen::wiederMoeglich(), 'nimmt Anliegen an; ob das Telefon es kann, ist noch offen');
+file_put_contents("$dir/ax/mail-stand/$kenn-dd.json", json_encode(['kennung' => $kenn, 'stand' => 'abgegeben', 'zeit' => $jetzt + 3, 'name' => 'Carla Beispiel', 'patient' => ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711'], 'notizen' => ['Carla: ruft morgen an']]));
+Mailarchiv::telefonStand();
+$d1 = Dokumente::eins($m1);
+check([$d1['p_nachname'], $d1['p_nummer'], $d1['p_stand'], $d1['status']] === ['Mustermann', '4711', 'telefonbuch', 'offen'] && Mailarchiv::imTelefon($k, Mailarchiv::mail($d1)) === ''
+    && str_contains(implode('|', array_column(Dokumente::verlauf($m1), 'text')), 'Notiz aus dem Telefon: Carla: ruft morgen an'), 'aus dem Telefon übernommen: hier zu beantworten, mit Patient und Notiz');
+check(!str_contains($karte($m1), 'mail-telefon') && str_contains(wirft(fn() => Mailarchiv::ansTelefon($m1, 'Anna Muster'), 'Telefon kann es nicht'), 'gerade nicht'), 'ältere Fassung des Telefons: kein Knopf');
+touch("$dir/ax/wieder/bereit");
+check(str_contains($karte($m1), 'Als Anliegen ins Telefon geben'), 'Knopf „Als Anliegen ins Telefon geben“');
+array_map('unlink', glob("$dir/ax/anfragen/*") ?: []);
+Mailarchiv::verschieben($m1, 'erledigt', 'Anna Muster');
+Mailarchiv::ansTelefon($m1, 'Anna Muster');
+$roh = json_decode((string)file_get_contents("$dir/ax/anfragen/$kenn.json.enc"), true);
+openssl_private_decrypt(base64_decode($roh['ek']), $sk, $tk, OPENSSL_PKCS1_OAEP_PADDING);
+$p = json_decode((string)openssl_decrypt(base64_decode($roh['ct']), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, base64_decode($roh['iv']), base64_decode($roh['tag']), 'praxisherz-vorgang-v2'), true)['payload'];
+check($p['mail_kennung'] === $kenn && $p['email'] === 'max@example.org' && $p['nachname'] === 'Mustermann' && $p['geburtsdatum'] === '1970-04-01' && str_contains($p['anliegen'], 'schlecht Luft') && $p['antwort_id'] === '<a1@example.org>' && $p['spam']['spam'] === false, 'dieselbe Nachricht, verschlüsselt: ' . json_encode($p, JSON_UNESCAPED_UNICODE));
+check(json_decode((string)file_get_contents("$dir/ax/wieder/$kenn.json"), true) === ['kennung' => $kenn] && Dokumente::eins($m1)['status'] === 'offen' && (int)Dokumente::eins($m1)['mail_ordner'] === $eingang && Mailarchiv::imTelefon($k, Mailarchiv::mail(Dokumente::eins($m1))) !== '', 'wieder ein Anliegen des Telefons');
+wirft(fn() => Mailarchiv::ansTelefon($m1, 'Anna Muster'), 'nicht zweimal');
+wirft(fn() => Mailarchiv::ansTelefon($m6, 'Anna Muster'), 'nicht aus dem Papierkorb');
+array_map('unlink', [...glob("$dir/ax/anfragen/*") ?: [], ...glob("$dir/ax/wieder/*") ?: []]);
+
+// Abgegeben, aber hier nicht (mehr) vorhanden: zurück ans Telefon statt still verloren; aus dem Papierkorb kommt sie heraus
+$fremd = '20261220_081000_mail-ffffffffffff';
+file_put_contents("$dir/ax/mail-stand/$fremd-aa.json", json_encode(['kennung' => $fremd, 'stand' => 'abgegeben', 'zeit' => $jetzt, 'name' => 'Carla Beispiel']));
+Mailarchiv::telefonStand();
+check(json_decode((string)file_get_contents("$dir/ax/wieder/$fremd.json"), true) === ['kennung' => $fremd, 'grund' => 'fehlt'], 'unbekannte E-Mail geht ans Telefon zurück');
+unlink("$dir/ax/wieder/$fremd.json");
+$weg6 = Dokumente::eins($m6); $k6 = Mailarchiv::mail($weg6)['kennung'];
+check($weg6['status'] === 'papierkorb' && $k6 !== '', 'Voraussetzung: im Papierkorb');
+file_put_contents("$dir/ax/mail-stand/$k6-aa.json", json_encode(['kennung' => $k6, 'stand' => 'abgegeben', 'zeit' => $jetzt, 'name' => 'Carla Beispiel']));
+Mailarchiv::telefonStand();
+check(Dokumente::eins($m6)['status'] === 'offen' && !glob("$dir/ax/mail-stand/$k6-*"), 'aus dem Papierkorb geholt und offen: ' . Dokumente::eins($m6)['status']);
+Dokumente::setzen($m6, ['status' => 'papierkorb', 'vor_papierkorb' => $weg6['vor_papierkorb'], 'mail_ordner' => $weg6['mail_ordner'], 'mail' => $weg6['mail']]);
 
 // ---- Antworten aus Dokumente ----
 wirft(fn() => Mailarchiv::antworten($k, $m3, '', $anna, 'Praxis Dr. Beispiel', false), 'leerer Text');

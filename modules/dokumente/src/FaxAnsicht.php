@@ -30,7 +30,7 @@ final class FaxAnsicht {
         $wann = (int)($f['fertig'] ?: ($f['auftrag_zeit'] ?: $f['erstellt']));
         $info = [['mail' => 'E-Mail', 'kim' => 'KIM'][$f['weg']] ?? 'Fax', match ($f['status']) { 'entwurf' => Patientenpost::wartet($f) !== null ? 'Wartet auf Einwilligung' : 'Entwurf', 'wartet' => self::STAND[$f['stand']] ?? 'Unterwegs', default => '' }, Ansicht::kurz($wann),
             $n > 1 || ($n === 1 && $f['status'] === 'wartet' && $f['stand'] === 'retry') ? $n . ($n === 1 ? ' Versuch' : ' Versuche') : '', (int)$f['seiten'] . ((int)$f['seiten'] === 1 ? ' Seite' : ' Seiten')];
-        $marke = ['fehler' => '<span class="tag err">Nicht gesendet</span>', 'abgebrochen' => '<span class="tag">Abgebrochen</span>'][$f['status']] ?? (Patientenpost::warteFehler($f) !== '' ? '<span class="tag err">Bitte ansehen</span>' : '');
+        $marke = ['fehler' => '<span class="tag err">' . ($f['grund'] === 'KIMZURUECK' ? 'Nicht zugestellt' : 'Nicht gesendet') . '</span>', 'abgebrochen' => '<span class="tag">Abgebrochen</span>'][$f['status']] ?? (Patientenpost::warteFehler($f) !== '' ? '<span class="tag err">Bitte ansehen</span>' : '');
         return '<a class="vg-zeile dk-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><strong>'
             . dk_h($f['name'] !== '' ? $f['name'] : ($f['weg'] === 'mail' ? 'Noch kein Patient' : 'Noch kein Empfänger')) . '</strong><span class="dk-ztext">' . dk_h($f['titel']) . '</span><small>' . dk_h(Ansicht::infozeile($info)) . '</small>'
             . ($marke !== '' ? '<span class="vg-marken">' . $marke . '</span>' : '') . '</a>';
@@ -125,10 +125,12 @@ final class FaxAnsicht {
         return $o . '</div>';
     }
 
-    /** Symbol eines Empfängers ('' = keins). */
+    /** Symbol eines Empfängers, mit Stockwerk (UG, EG, 1–9) als kleine runde Marke; hat der Bereich ein eigenes Symbol, gilt dieses ('' = keins). */
     public static function kontaktSymbol(array $c): string {
-        $s = (string)($c['symbol'] ?? '');
-        return $s !== '' && isset(Faxen::SYMBOLE[$s]) ? '<span class="dk-ksym" title="' . dk_h(Faxen::SYMBOLE[$s]) . '">' . Ansicht::ico($s) . '</span>' : '';
+        $z = (string)($c['zeichen'] ?? $c['bereich_symbol'] ?? '');
+        $stock = in_array($z, ['UG', 'EG', '1', '2', '3', '4', '5', '6', '7', '8', '9'], true);
+        $s = $z !== '' && !$stock ? $z : (string)($c['symbol'] ?? '');
+        return ($s !== '' && isset(Faxen::SYMBOLE[$s]) ? '<span class="dk-ksym" title="' . dk_h(Faxen::SYMBOLE[$s]) . '">' . Ansicht::ico($s) . '</span>' : '') . ($stock ? '<span class="vz-ziffer" title="Stockwerk ' . $z . '">' . $z . '</span>' : '');
     }
 
     private static function rechts(array $f, \PraxisherzModul $k): string {
@@ -140,7 +142,7 @@ final class FaxAnsicht {
         if ($status === 'entwurf') {
             $buch = '';
             $kontakte = Faxen::kontakte();
-            $symbolZu = array_column($kontakte, 'symbol', 'nummer');
+            $symbolZu = array_column($kontakte, null, 'nummer');
             foreach ($kontakte as $c) $buch .= '<option value="' . dk_h($c['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($c['nummer'])) . '">' . dk_h(Faxen::anzeige($c['nummer'])) . '</option>';
             // Heim des Patienten: vorgewählt, solange am Entwurf noch kein anderer Empfänger steht; erst beim Anzeigen bestimmt, wechselt also mit dem Patienten
             $heim = Faxen::heim(Patientenpost::patient($f));
@@ -156,7 +158,7 @@ final class FaxAnsicht {
                 if (isset($schon[$c['nummer']]) || count($schon) >= 10) continue;
                 $schon[$c['nummer']] = true;
                 $chips .= '<button type="button" class="vg-chip" data-fx-wahl data-name="' . dk_h($c['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($c['nummer'])) . '" title="' . dk_h(Faxen::anzeige($c['nummer'])) . '">'
-                    . self::kontaktSymbol(['symbol' => $symbolZu[$c['nummer']] ?? '']) . dk_h($c['name']) . '</button>';
+                    . self::kontaktSymbol($symbolZu[$c['nummer']] ?? []) . dk_h($c['name']) . '</button>';
             }
             $weitere = '';
             for ($i = 1; $i < Faxen::MAX_EMPFAENGER; $i++) $weitere .= self::empfZeile($i);
@@ -229,10 +231,10 @@ final class FaxAnsicht {
         }
         $o = '<section class="card dk-karte"><h3>Empfänger</h3><dl class="dk-dl"><dt>Name</dt><dd>' . dk_h($d['name'] !== '' ? $d['name'] : '–') . '</dd><dt>KIM-Adresse</dt><dd>' . dk_h($d['an']) . '</dd></dl></section>';
         if ($f['status'] === 'gesendet') return $o . '<div class="dk-vidiert"><strong>' . Ansicht::ico('haken') . 'An das KIM-Clientmodul übergeben</strong><p class="dk-klein">' . dk_h(Ansicht::zeit((int)$f['fertig']))
-            . '. Kann der Empfänger nicht erreicht werden, kommt eine Fehlermeldung in das KIM-Postfach.</p></div>'
+            . '. Kommt sie als unzustellbar zurück, steht dieser Eintrag wieder rot unter „Offen“.</p></div>'
             . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Eintrag löschen" aria-label="Eintrag löschen" data-loeschen="Eintrag löschen?">' . Ansicht::ico('loeschen') . '</button>') . '</div>';
-        return $o . '<div class="dk-dringend" role="alert"><strong>' . Ansicht::ico('warnung') . 'Nicht gesendet</strong>' . ($f['fehlertext'] !== '' ? '<p>' . dk_h((string)$f['fehlertext']) . '</p>' : '')
-            . '<p class="dk-klein">' . dk_h(Ansicht::zeit((int)$f['fertig'])) . '</p></div><div class="dk-reihe">'
+        return $o . '<div class="dk-dringend" role="alert"><strong>' . Ansicht::ico('warnung') . ($f['grund'] === 'KIMZURUECK' ? 'Nicht zugestellt' : 'Nicht gesendet') . '</strong>' . ($f['fehlertext'] !== '' ? '<p>' . dk_h((string)$f['fehlertext']) . '</p>' : '')
+            . '<p class="dk-klein">' . ($f['grund'] === 'KIMZURUECK' ? 'Gesendet ' . dk_h(Ansicht::zeit((int)$f['auftrag_zeit'])) . ', zurückgekommen ' : '') . dk_h(Ansicht::zeit((int)$f['fertig'])) . '</p></div><div class="dk-reihe">'
             . (is_file(Faxen::pfad($f)) ? Ansicht::form('kim-nochmal', $id, '<button class="button primary mit-icon">' . Ansicht::ico('bearbeiten') . 'Ändern und erneut senden</button>') : '')
             . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Eintrag löschen" aria-label="Eintrag löschen" data-loeschen="Eintrag löschen?">' . Ansicht::ico('loeschen') . '</button>') . '</div>';
     }

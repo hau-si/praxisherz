@@ -92,13 +92,13 @@ $arten = [
     'hausbesuche' => ['hausbesuche.sqlite', 1, 'DROP TABLE berichte; DROP TABLE orte; DROP TABLE angaben; DROP TABLE heime; DROP TABLE stockwerke; DROP TABLE ziffern; DROP TABLE merker; ALTER TABLE besuche DROP COLUMN bestellt; ALTER TABLE besuche DROP COLUMN besucht; ALTER TABLE besuche DROP COLUMN von'],
     'unterwegs' => ['unterwegs.sqlite', 0, 'DROP TABLE geraete; DROP TABLE kopplung; DROP TABLE touren'],
     'kontaktliste' => ['kontaktliste.sqlite', 0, 'DROP TABLE punkte'],
-    'dokumente' => ['dokumente.db', 24, 'DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
+    'dokumente' => ['dokumente.db', 24, 'DROP TABLE uebergaben; DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
         . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet'],
     'auswertung' => ['auswertung.db', 0, 'DROP TABLE anteile; DROP TABLE zeilen; DROP TABLE einlesungen; DROP TABLE vorschau; DROP TABLE geprueft; DROP TABLE einstellungen'],
     'kalender' => ['kalender.db', 9, 'DROP TABLE menue; DROP TABLE menue_auftraege; ALTER TABLE termine DROP COLUMN menue'],
     'fragebogen' => ['fragebogen.db', 19, 'ALTER TABLE einladungen DROP COLUMN pvs_offen'],
     'homepage' => ['homepage.db', 4, ''],
-    'kasse' => ['payments.sqlite', 38, 'ALTER TABLE vertraege DROP COLUMN bis'],
+    'kasse' => ['payments.sqlite', 38, 'ALTER TABLE vertraege DROP COLUMN bis; ALTER TABLE payments DROP COLUMN druck_platz'],
     'personal' => ['personal.db', 22, 'ALTER TABLE lehr_personen DROP COLUMN adresse; DROP TABLE verdacht; DROP TABLE textvorlagen; DROP TABLE verbandbuch; DROP TABLE verbandbuch_zusatz; DROP TABLE qualifikationen'],
     'qm' => ['qm.db', 4, 'DROP TABLE besprechungen; DROP TABLE besprechung_serien; DROP TABLE besprechung_themen; DROP TABLE besprechung_aufgaben; DROP TABLE besprechung_anwesend; DROP TABLE besprechung_lesen; DROP TABLE besprechung_nachtrag'],
     'signatur' => ['signatur.db', 28, "DELETE FROM vorlagen WHERE art = 'auskunft'"],

@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Frist, Ki, Kim, MailAnsicht, Mailarchiv, Merkblatt, MerkblattAnsicht, Mitteilen, Patientenpost, Post, Rueck, Speicher, Uebernahme, Verarbeitung, Vertretung, Vidierknoepfe, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Frist, Ki, Kim, MailAnsicht, Mailarchiv, Merkblatt, MerkblattAnsicht, Mitteilen, Patientenpost, Post, Qr, Rueck, Speicher, Uebergabe, Uebernahme, Verarbeitung, Vertretung, Vidierknoepfe, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -46,6 +46,10 @@ try {
     try { AufgabenModul::melden(); } catch (Throwable) { /* nur Zahlen für „Mein Tag“ in Aufgaben; nie die Seite stören */ }
     $personen = $k->personen();
     Vertretung::personen($personen);
+    // Per GDT Übergebenes: Hat der PC es geschrieben? Erst dann ist ein Dokument in der Akte und erledigt.
+    $stand = $rel === '/stand' ? Dokumente::stand() : '';
+    $gdt = [0, 0];
+    try { $gdt = Uebergabe::abgleichen($k); } catch (Throwable) { /* der Dienst holt es nach */ }
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
     $json = static function (array $d, int $code = 200): never {
@@ -75,14 +79,15 @@ try {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         // Ein Fax zu einem Dokument ist unterwegs: Ergebnis gleich von der Telefonanlage holen (sonst erst mit dem Dienst)
         $faxStand();
-        $json(['stand' => Dokumente::stand()]);
+        // Nur etwas in T2med angekommen, sonst nichts Neues: Die Seite nimmt die Zeilen still heraus, statt neu zu laden
+        $json(['stand' => Dokumente::stand()] + ($gdt[0] > 0 && $gdt[1] === 0 ? ['angekommen' => $stand, 'unterwegs' => Uebergabe::nummern()] : []));
     }
     // ---- Faxen direkt am Dokument ----
     if ($rel === '/kontakte') {
         // Empfänger für „Senden“ und „Antworten“ aus dem Verzeichnis der Praxis: nur Einträge mit Faxnummer
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         if (!$r['fax']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        $json(['kontakte' => array_map(static fn(array $c): array => ['name' => (string)$c['name'], 'nummer' => Faxen::anzeige((string)$c['nummer'])], Faxen::kontakte())]);
+        $json(['kontakte' => array_map(static fn(array $c): array => ['name' => (string)$c['name'], 'nummer' => Faxen::anzeige((string)$c['nummer']), 'symbol' => (string)$c['symbol'], 'zeichen' => (string)$c['zeichen']], Faxen::kontakte())]);
     }
     if ($rel === '/absender') {
         // Vorschläge beim Tippen für den Absender: feste Einrichtungen des Verzeichnisses (nie Patienten), Name und Benennung
@@ -188,6 +193,18 @@ try {
         header('Content-Disposition: inline; filename="Merkblatt.pdf"');
         header('Content-Length: ' . filesize(Merkblatt::pfad($mb)));
         readfile(Merkblatt::pfad($mb));
+        exit;
+    }
+
+    if (preg_match('#^/merkblaetter/qr/([0-9]{1,9})$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); exit; }
+        $link = (string)(Merkblatt::eins((int)$m[1])['link'] ?? '');
+        if ($link === '') { http_response_code(404); echo 'Dieses Merkblatt hat keinen Link.'; exit; }
+        header('Content-Type: image/svg+xml');
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('X-Content-Type-Options: nosniff');
+        echo Qr::svg($link);
         exit;
     }
 
@@ -334,11 +351,23 @@ try {
         }
         $json(['ok' => true, 'n' => $n, 'ordner' => $name, 'vorher' => (object)$vorher]);
     }
+    if ($rel === '/emails/export') {
+        // Mehrere markierte E-Mails in den Rechnungsausgang (Netzwerkordner)
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['eingang']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $ein = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
+        $mids = array_values(array_filter(array_map('intval', array_filter((array)($ein['ids'] ?? []), 'is_scalar')), static fn(int $i): bool => $i > 0));
+        if (!$mids) $json(['error' => 'Bitte zuerst E-Mails markieren.'], 422);
+        try { $a = Mailarchiv::exportierenMehrere($k, $mids, $wer['name']); } catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+        if ($a['fehler']) $json(['error' => $a['n'] . ' von ' . count($mids) . ' abgelegt. Nicht abgelegt: ' . implode(' ', array_slice($a['fehler'], 0, 3))], 422);
+        $json(['ok' => $a['schon'] > 0 ? 'mail-exporte-schon' : 'mail-exporte', 'n' => $a['n']]);
+    }
     if (preg_match('#^/emails/anhang/([0-9]{1,9})/([0-9]{1,2})\.pdf$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); exit; }
         if (!$r['eingang'] && !$r['vidieren']) $k->verweigern();
         $d = Dokumente::eins((int)$m[1]);
-        $pfad = $d && (int)$d['mail_ordner'] > 0 ? Mailarchiv::anhangPfad((int)$m[1], (int)$m[2]) : null;
+        $pfad = $d && (int)$d['mail_ordner'] > 0 ? Mailarchiv::anhangZeigen((int)$m[1], (int)$m[2]) : null;
         if ($pfad === null) { http_response_code(404); exit; }
         header('Content-Type: application/pdf');
         header('Content-Disposition: inline; filename="anhang-' . (int)$m[2] . '.pdf"');
@@ -363,7 +392,7 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck', 'rueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person; zurücknehmen darf nur, wer geklickt hat (Rueck)
-            'merkblatt-stern', 'merkblatt-drucken', 'merkblatt-geklaert', 'merkblatt-speichern', 'merkblatt-loeschen' => '',          // ausgeben alle; ändern und löschen prüft MerkblattAnsicht::pflegen
+            'merkblatt-stern', 'merkblatt-drucken', 'merkblatt-bon', 'merkblatt-geklaert', 'merkblatt-speichern', 'merkblatt-loeschen' => '',          // ausgeben alle; ändern und löschen prüft MerkblattAnsicht::pflegen
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vidierknoepfe', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'aufbewahrung', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne', 'patient-stimmt', 'erinnern', 'erinnern-weg', 'frist', 'frist-ohne', 'frist-beantwortet', 'mitteilen', 'mitteilen-zurueck', 'mitteilen-bogen', 'mitteilen-geklaert' => $r['eingang'] ? 'eingang' : 'vidieren',
             'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
@@ -420,6 +449,9 @@ try {
                 case 'mail-export':
                     Mailarchiv::exportieren($k, $id, $wer['name']);
                     dk_weiter($zurueck, 'mail-export');
+                case 'mail-telefon':
+                    Mailarchiv::ansTelefon($id, $wer['name']);
+                    dk_weiter($zurueck, 'mail-telefon');
                 case 'mail-anhang':
                     Mailarchiv::anhangInEingang($id, (int)($_POST['nr'] ?? 0), $wer['name']);
                     dk_weiter($zurueck, 'mail-anhang');
@@ -477,8 +509,7 @@ try {
                     // Text des Akteneintrags steht rechts am Dokument und lässt sich dort ändern; „Text speichern“ legt noch nicht ab.
                     if (isset($_POST['akte_text'])) Dokumente::akteTextSpeichern($id, $text('akte_text'), $wer['name']);
                     if ($text('nur') === 'speichern') dk_weiter($zurueck . '#dk-akte', 'akte-text');
-                    Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name'], null, !empty($_POST['trotzdem']), (int)$text('nachgesehen'));
-                    dk_weiter($bleib($base . '/'), 'abgelegt');
+                    dk_weiter($bleib($base . '/'), Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name'], null, !empty($_POST['trotzdem']), (int)$text('nachgesehen')));
                 case 'akte-nochmal':
                     Akte::nochmal($k, $id, $wer['name']);
                     dk_weiter($zurueck, 'akte-nochmal');
@@ -524,7 +555,7 @@ try {
                     $notiz = (string)(Dokumente::eins($id)['vidiert_notiz'] ?? '');
                     $abgelegt = Akte::nachVidieren($k, $id, $notiz !== '' && in_array($notiz, array_column(Dokumente::aufgaben($id), 'text'), true));
                     $zusatz = ($neue ? (count($neue) === 1 ? 'Aufgabe' : count($neue) . ' Aufgaben') . ' an die Anmeldung' : ($notiz !== '' ? 'Vermerk' : ''))
-                        . ($notiz !== '' ? ' „' . mb_strimwidth($notiz, 0, 60, '…') . '“' : '') . ($abgelegt ? ($neue || $notiz !== '' ? ', ' : '') . 'in die T2med-Akte gelegt' : '');
+                        . ($notiz !== '' ? ' „' . mb_strimwidth($notiz, 0, 60, '…') . '“' : '') . ($abgelegt ? ($neue || $notiz !== '' ? ', ' : '') . (Uebergabe::laufend($id) !== null ? 'geht jetzt an T2med' : 'in die T2med-Akte gelegt') : '');
                     if ($mt > 0 && ($m = Mitteilen::eigene($mt, $wer['login']))) $zusatz = Mitteilen::WEGE[$m['weg']] . ' an den Patienten „' . Mitteilen::TEXTE[$m['text']] . '“' . ($zusatz !== '' ? ', ' . $zusatz : '');
                     // „Gesehen und weiter“ und die Tagesübersicht führen zum nächsten Dokument bzw. zurück in die Übersicht.
                     $weiterMitRueck($ziel, Rueck::merken('gesehen', $vorher, $wer, (string)$dieser, $neue, $zusatz, $mt));
@@ -533,6 +564,9 @@ try {
                     dk_weiter($zurueck . '#m' . $id);
                 case 'merkblatt-drucken':
                     Merkblatt::drucken($k, $id, $wer);
+                    dk_weiter($zurueck, 'mb-druck');
+                case 'merkblatt-bon':
+                    Merkblatt::bon($k, $id, $wer);
                     dk_weiter($zurueck, 'mb-druck');
                 case 'merkblatt-speichern':
                     if (!MerkblattAnsicht::pflegen()) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');

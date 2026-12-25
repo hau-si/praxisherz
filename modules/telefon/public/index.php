@@ -709,7 +709,7 @@ try {
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen',
-                'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'vorgang-akte-da', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
+                'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'vorgang-akte-da', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-dokumente', 'vorgang-zustell-gesehen', 'vorgang-spam',
                 'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck', 'vorgang-link', 'vorgang-link-zurueck'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
             // Beim Erledigen (auch nach einer SMS) gleich in die Akte schreiben (Wunsch des Nutzers 19.12.2026): nur mit passendem Patienten aus T2med
@@ -761,7 +761,7 @@ try {
             $neu = match ($aktion) {
                 'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rueckrufliste', 'kurzverlauf', 'pc-favoriten', 'rufgruppe-schalten', 'rufgruppe-zulassen', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
-                'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
+                'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-dokumente', 'vorgang-zustell-gesehen', 'vorgang-spam',
                 'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck', 'vorgang-link', 'vorgang-link-zurueck' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
                 'akut-speichern' => Akut::speichern($cfg, $_POST),
@@ -1047,6 +1047,13 @@ try {
                         if (is_string($_POST['an'] ?? null) && strcasecmp(trim($_POST['an']), (string)(Vorgaenge::eins($k, $id)['daten']['email'] ?? '')) !== 0) Sofort::hinweisPruefen($k, $id, trim($_POST['an']), $_POST['fremd'] ?? '');
                         Sofort::freiPruefen($k, $id, trim(is_string($_POST['an'] ?? null) && trim($_POST['an']) !== '' ? $_POST['an'] : (string)(Vorgaenge::eins($k, $id)['daten']['email'] ?? '')), (string)($_POST['text'] ?? ''), $_POST);
                         $auftrag = Vorgaenge::mailSenden($k, $id, (string)($_POST['text'] ?? ''), trim((string)($k->praxis()['name'] ?? '')), is_string($_POST['von'] ?? null) ? $_POST['von'] : null, is_string($_POST['an'] ?? null) ? $_POST['an'] : null, $warten); return $warten > 0 ? 'E-Mail wird gleich verschickt.' : 'E-Mail wird verschickt (innerhalb einer Minute).'; })(),
+                    'vorgang-dokumente' => (function () use ($k, $id) {
+                        $v = Vorgaenge::eins($k, $id) ?? throw new InvalidArgumentException('Anliegen nicht gefunden.');
+                        $p = Vorgaenge::gewaehlt($k, $v);
+                        if ($p === null) { $zp = Verzeichnis::zuordnen(Verzeichnis::zumAnliegen($v['daten'], 8))['p']; $p = $zp !== null && ($zp['sicher'] ?? false) ? $zp : null; }
+                        Vorgaenge::nachDokumente($k, $id, $p);
+                        return 'Die E-Mail liegt jetzt in Dokumente unter „E-Mails“ und wird dort weiter bearbeitet.';
+                    })(),
                     'vorgang-anhaenge' => (function () use ($k, $id) {
                         $v = Vorgaenge::eins($k, $id) ?? throw new InvalidArgumentException('Anliegen nicht gefunden.');
                         // Patient wie am Anliegen zugeordnet: von Hand gewählt, sonst der sichere Treffer im Patientenverzeichnis – auf dem Server neu ermittelt
@@ -1241,7 +1248,7 @@ try {
         $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : ($nurRs ? 'ruecksprache' : 'neu');
         // Hat die Aktion das Anliegen abgeschlossen oder weitergegeben? Dann folgt das nächste der Liste.
         $getan = $fehler === null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? (string)($_POST['aktion'] ?? '') : '';
-        $abgeschlossen = in_array($getan, ['vorgang-sofort', 'vorgang-kurz', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-erledigt', 'vorgang-loeschen', 'vorgang-zurueck', 'vorgang-ruecksprache', 'vorgang-wv', 'vorgang-liste-bleibt', 'vorgang-spam', 'vorgang-offen'], true)
+        $abgeschlossen = in_array($getan, ['vorgang-sofort', 'vorgang-kurz', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-erledigt', 'vorgang-loeschen', 'vorgang-zurueck', 'vorgang-ruecksprache', 'vorgang-wv', 'vorgang-liste-bleibt', 'vorgang-spam', 'vorgang-dokumente', 'vorgang-offen'], true)
             || (in_array($getan, ['vorgang-sms', 'vorgang-mail', 'vorgang-akte'], true) && !empty($_POST['erledigt']))
             || ($getan === 'vorgang-termin-vergeben' && Vorgaenge::ort((string)($_POST['id'] ?? '')) === 'erledigt')
             || ($getan === 'vorgang-link' && Vorgaenge::ort((string)($_POST['id'] ?? '')) === 'offen' && Wiedervorlage::spaeter(Vorgaenge::stand((string)$_POST['id'])));

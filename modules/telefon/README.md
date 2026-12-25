@@ -44,7 +44,8 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
   Anliegen (Blasen „Anrufe“, „E-Mails“, „Online-Anfragen“ blenden je Herkunft ein und aus). Verdächtiges liegt im Reiter „Spam“. Der Patient wird über die
   E-Mail-Adresse vorgeschlagen; geantwortet wird per E-Mail (nie per SMS) mit der Signatur aus Praxis → Texte und Signatur – von der Adresse, an die
   geschrieben wurde, wenn sie in der Basis als Absender eingerichtet ist. Anhänge (PDF, Bilder) gehen mit
-  einem Klick in den Posteingang von Dokumente, gleich mit dem zugeordneten Patienten.
+  einem Klick in den Posteingang von Dokumente, gleich mit dem zugeordneten Patienten. Unter „Mehr“ geht auch das ganze Anliegen „Nach Dokumente“
+  (mit Patient und Notizen); dort steht unter „Mehr“ der Rückweg „Als Anliegen ins Telefon geben“.
 - **Telefonbuch:** steht in der Basis unter **Praxis → Verzeichnis** (feste Nummern wie Apotheken und Labor, Patienten aus einer CSV-Liste der
   Patientensuche von T2med, Ortsvorwahl). Das Telefon liest es: Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche oben; klingelt das
   Telefon am Arbeitsplatz, bietet der PC die Akte an.

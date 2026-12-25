@@ -114,6 +114,50 @@ final class Kim {
             'kim' => (string)json_encode($d, JSON_UNESCAPED_UNICODE), 'verlauf' => self::vermerk($f, $name, 'Per KIM an das Clientmodul übergeben')]);
     }
 
+    public const RUECK_TAGE = 30;                  // so lange wird zu einer gesendeten Nachricht auf eine Unzustellbar-Meldung geachtet
+
+    /** Message-IDs der zuletzt gesendeten Nachrichten: Damit erkennt das Abrufprogramm Unzustellbar-Meldungen dazu. */
+    public static function kennungen(): array {
+        $s = Speicher::pdo()->prepare("SELECT kim FROM faxe WHERE weg = 'kim' AND status = 'gesendet' AND auftrag_zeit > ? ORDER BY auftrag_zeit DESC LIMIT 200");
+        $s->execute([time() - self::RUECK_TAGE * 86400]);
+        return array_values(array_filter(array_map(static fn(array $f): string => self::daten($f)['kennung'], $s->fetchAll()), static fn(string $x): bool => strlen($x) > 5));
+    }
+
+    private static function rueckGrund(string $code): string {
+        return match (true) {
+            in_array($code, ['5.1.0', '5.1.1', '5.1.2', '5.1.3', '5.1.10', '5.4.4'], true) => 'Diese KIM-Adresse gibt es nicht (mehr).',
+            in_array($code, ['5.2.2', '5.2.3', '5.3.4'], true) => 'Das Postfach des Empfängers ist voll, oder die Nachricht ist ihm zu groß.',
+            in_array($code, ['5.2.0', '5.2.1'], true) => 'Das Postfach des Empfängers nimmt nichts an.',
+            default => 'Der Empfänger war nicht erreichbar.',
+        };
+    }
+
+    /**
+     * Unzustellbar-Meldung {kennung, an, code} aus dem KIM-Postfach: der gesendete Eintrag steht wieder unter „Offen“, rot und mit Grund; war sein Dokument
+     * schon erledigt, geht es wieder auf. Zugeordnet wird über die Message-ID. Nennt die Meldung sie nicht, gilt der Empfänger: Gingen in den Tagen davor
+     * mehrere Nachrichten an ihn, werden alle rot, mit der Bitte nachzusehen – eine verlorene Nachricht soll nie als gesendet stehen bleiben.
+     */
+    public static function unzustellbar(array $m, int $zeit): int {
+        $zeile = static fn(string $k): string => is_string($m[$k] ?? null) ? $m[$k] : '';
+        if ($zeit <= 0 || $zeit > time() + 300) $zeit = time();
+        $s = Speicher::pdo()->prepare("SELECT * FROM faxe WHERE weg = 'kim' AND status = 'gesendet' AND auftrag_zeit > ? ORDER BY auftrag_zeit DESC");
+        $s->execute([time() - self::RUECK_TAGE * 86400]);
+        $alle = $s->fetchAll();
+        $treffer = $zeile('kennung') !== '' ? array_filter($alle, static fn(array $f): bool => self::daten($f)['kennung'] === $zeile('kennung')) : [];
+        // Ohne Message-ID: an diesen Empfänger, höchstens eine Woche vor der Meldung (Uhren dürfen fünf Minuten auseinandergehen)
+        if ($zeile('kennung') === '' && ($an = self::adresse($zeile('an'))) !== '') $treffer = array_filter($alle, static fn(array $f): bool => self::daten($f)['an'] === $an
+            && (int)$f['auftrag_zeit'] <= $zeit + 300 && (int)$f['auftrag_zeit'] > $zeit - 7 * 86400);
+        $grund = self::rueckGrund($zeile('code'));
+        foreach ($treffer as $f) {
+            self::schreiben((int)$f['id'], ['status' => 'fehler', 'grund' => 'KIMZURUECK', 'fertig' => $zeit, 'verlauf' => self::vermerk($f, '', 'KIM: nicht zugestellt. ' . $grund),
+                'fehlertext' => $grund . (count($treffer) > 1 ? ' An diesen Empfänger gingen mehrere Nachrichten, und die Meldung nennt nicht, welche es war. Bitte im KIM-Postfach nachsehen.' : '')]);
+            if (!($d = (int)$f['dokument'] > 0 ? Dokumente::eins((int)$f['dokument']) : null)) continue;
+            Dokumente::vermerken((int)$d['id'], '', 'KIM-Nachricht an ' . $f['name'] . ' nicht zugestellt. ' . $grund);
+            if ($d['status'] === 'erledigt') Dokumente::oeffnen((int)$d['id'], '');
+        }
+        return count($treffer);
+    }
+
     /** Gescheiterten Versand zurück zu den Entwürfen. */
     public static function nochmal(int $id, string $wer): void {
         $f = Faxen::eins($id) ?? throw new \InvalidArgumentException('Eintrag nicht gefunden.');

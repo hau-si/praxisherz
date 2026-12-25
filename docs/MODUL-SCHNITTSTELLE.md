@@ -543,7 +543,8 @@ Nummer, Texte mit gefüllten Platzhaltern) und `ohne` (warum ein Knopf fehlt: {a
 Signatur und Fragebogen `datenschutz` ({stufe, marke, kurz, text, seit, quelle, ansehen, anfragen, widerrufen, zeit, ende}; `zeit` = Unterschrift, `ende` = letzter Widerruf, Unix-Zeit, 0 = keiner). Die Karte
 zeigt die neuere gültige Unterschrift; ein Widerruf gilt für alle davor, auch die des anderen Moduls (Austausch unten). Ein Modul liefert das Feld nur, wenn `PraxisherzKarte::DATENSCHUTZ_MEHRERE` da ist
 `merkblaetter` (nur Dokumente, „Merkblatt geben“: `druck` ja/nein, `mail` und `sms` je `{an, frage, grund}` – ohne `an` gibt es den Weg nicht, `frage` = Rückfrage davor –, `alle` = Seite im Modul,
-`liste` = `[{id, name, suche, stern, link, pdf}]`; Schritte `merkblatt` {merkblatt, weg druck/mail/sms, gefragt} und `merkblatt-zurueck` {kennung}).
+`bon` = Bondrucker da, `liste` = `[{id, name, suche, stern, link, qr, pdf}]`, `qr` = Adresse des QR-Codes als Bild im eigenen Modul, '' = kein Link, Knopf ausgegraut;
+Schritte `merkblatt` {merkblatt, weg druck/bon/mail/sms, gefragt} und `merkblatt-zurueck` {kennung}).
 (ältere Karten kennen nur eine Quelle). Schritte (Telefon `sms`, Signatur und Fragebogen `widerrufen`) über den vierten Parameter; sie kommen mit `aktion` an dieselbe Route.
 Die Handynummer schickt der Browser nie, nur die Kennung; gesendet wird an die Nummer im Verzeichnis. Nummern gibt es nur mit den Rechten `patienten` **und** `waehlen` bzw. `vorgaenge`.
 Jede SMS trägt `sendung` (32 Hex-Zeichen): Kommt dieselbe Sendung noch einmal, weil die Antwort verloren ging, meldet das Modul Erfolg und verschickt nichts. Scheitern die weiteren Felder nach
@@ -1373,8 +1374,14 @@ Im selben Austauschordner `dokumente_telefon`:
 - `mail-stand/<Kennung>-<8 Hex>.json` (Telefon → Dokumente, seit Dokumente beta.54/Telefon beta.158): `{kennung, stand, zeit, name, text}` mit
   `stand` = `antwort` (mit `text` der Antwort, höchstens 4000 Zeichen) | `erledigt` | `offen` | `papierkorb` | `bleibt`
   (Anliegen trotz `zurueck/` behalten, weil schon jemand daran arbeitet; Dokumente öffnet dafür nichts wieder). Dokumente übernimmt das an
-  der archivierten E-Mail und löscht die Datei sofort. Höchstens 16 KB. Freiwillig `ab` (Unixzeit): vorher lässt Dokumente die Datei liegen,
+  der archivierten E-Mail und löscht die Datei sofort. `abgegeben` = jemand hat das ganze Anliegen mit einem Klick nach Dokumente gegeben (freiwillig
+  `patient` wie bei `uebernehmen` und `notizen`, höchstens 20 zu 300 Zeichen); im Telefon liegt es danach im Papierkorb. Gibt es die E-Mail in
+  Dokumente nicht mehr, kommt sie über `wieder/` zurück; liegt sie dort im Papierkorb oder unter Spam, holt Dokumente sie heraus. Höchstens 64 KB. Freiwillig `ab` (Unixzeit): vorher lässt Dokumente die Datei liegen,
   das Telefon löscht sie bei „Rückgängig“ wieder. Die 8 Hex sind fortlaufend (Reihenfolge der Meldungen zur selben E-Mail).
+- `wieder/<Kennung>.json` (Dokumente → Telefon): `{kennung}` – eine E-Mail aus dem Archiv soll (wieder) ein Anliegen sein. Dokumente legt zuerst
+  dieselbe Nachricht noch einmal nach `anfragen/`; hat das Telefon sie noch (erledigt oder im Papierkorb), öffnet es sie stattdessen wieder. Den Ordner
+  `wieder` legt Dokumente an, die leere Datei `wieder/bereit` das Telefon: Jede Seite zeigt ihren Knopf erst, wenn die andere das kann.
+  Mit `grund: "fehlt"` ist ein abgegebenes Anliegen in Dokumente nicht (mehr) vorhanden: Das Telefon öffnet es wieder und schreibt den Grund dazu.
 - `anliegen-personen.json` (Telefon → Dokumente): `{personen: [Anmeldenamen]}` – wer im Telefon Anliegen lesen darf. Nur diese Personen
   bekommen in Dokumente „Im Telefon beantworten“, die übrigen einen Hinweis. Fehlt die Datei, zählt der Zugang zum Modul Telefon.
 - `zustellfehler/<Marke>.json` (Dokumente → Telefon, seit Dokumente beta.50/Telefon beta.153): `{marke, code, zeit}` – eine Antwort aus dem
@@ -1974,6 +1981,8 @@ arbeitsplatz}` liefert `{kurztaste: true|false, favoriten: [{name, nummer}]}` (h
 | `zurueck(…)` | `ablegen` bei GDT-Kontext, sonst `senden` |
 | `schreiben(…)` | nur die GDT-Datei schreiben (benutzt die Kette) |
 | `aktiv($k)` | GDT an und Ergebnisordner vorhanden |
+| `quittung($k, $kennung)` | was am PC aus der Datei wurde: `stand` liegt, unterwegs, wartet, ok, fehler (`text`) oder weg |
+| `quittungWeg($k, $kennung)` / `zurueckziehen($k, $kennung)` | gelesene Quittung löschen / eine noch nicht abgeholte Datei zurückziehen |
 
 Ein GDT-Kontext ist nie ein FHIR-Kontext: kein Token, keine Übergabe an andere Module (`PraxisherzUebergabe::schreiben` lehnt ab).
 
@@ -1982,6 +1991,12 @@ nachname, vorname, geburtsdatum, geschlecht}, titel, text, pdf (Base64)}` (Text 
 nächsten Abruf eines passenden Agents (ab 2.10.0) ab und schickt Satz 6310 (CP-1252) mit dem PDF als Anhang (Felder 6302–6305); der Agent schreibt
 `T2MD<Kürzel>.gdt` und das PDF nach `C:\Praxisherz\GDT`. Liegt die vorige Datei noch dort, wartet der Auftrag (bis zu einem Tag).
 **Nicht mit T2med geprüft:** Anhang über 6302–6305, Überschrift 6227.
+
+**Quittung (freiwillig):** Eine übergebene Datei ist noch nicht am PC. Wer darauf angewiesen ist (Dokumente: „erledigt“ erst, wenn die Datei
+geschrieben ist), übergibt `quittung => true` an `PraxisherzRueckweg::ablegen` bzw. als letztes Argument an `schreiben`. Dann legt die Basis
+`quittung-<16 Hex>.json` neben die Ergebnisse: `{format 1, stand unterwegs|wartet|ok|fehler, text, zeit}`, nie Patientendaten. `wartet` heißt: T2med
+hat am PC das vorige Ergebnis noch nicht übernommen (die Basis versucht es alle 30 Sekunden, höchstens einen Tag). Das Modul liest und löscht die Datei.
+Eine ältere Basis kennt das nicht: mit `method_exists('PraxisherzGdt', 'quittung')` prüfen.
 
 ## Praxiskalender: Ebenen aus Modulen (Basis ab 0.22.0-beta.389)
 

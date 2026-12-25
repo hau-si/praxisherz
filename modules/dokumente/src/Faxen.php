@@ -106,7 +106,7 @@ final class Faxen {
 
     /**
      * Empfänger zum Faxen: Einträge des Verzeichnisses mit Faxnummer (Wunsch des Nutzers 21.12.2026: nur diese), jede Faxnummer einmal, Favoriten zuerst.
-     * Schlüssel: id (Kennung des Wegs), rid, bid, pos, name, nummer, notiz, favorit, symbol, telefon, kim, email, benennung, einrichtung.
+     * Schlüssel: id (Kennung des Wegs), rid, bid, pos, name, nummer, notiz, favorit, symbol, zeichen (des Bereichs: Stockwerk oder Symbol), telefon, kim, email, benennung, einrichtung.
      */
     public static function kontakte(string $suche = ''): array {
         $fav = self::favoriten();
@@ -117,7 +117,7 @@ final class Faxen {
             $sym = (string)($z['symbol'] ?? '');
             $o[$n] = ['id' => (int)$z['bid'], 'rid' => (int)$z['rid'], 'bid' => (int)$z['bid'], 'pos' => (int)($z['pos'] ?? 0),
                 'name' => trim((string)$z['name'] . ((string)($z['bereich'] ?? '') !== '' ? ' · ' . $z['bereich'] : '')), 'nummer' => $n, 'notiz' => (string)($z['notiz'] ?? ''),
-                'favorit' => isset($fav[$n]) ? 1 : 0, 'symbol' => isset(self::SYMBOLE[$sym]) ? $sym : '', 'telefon' => self::nummer((string)($z['telefon'] ?? '')),
+                'favorit' => isset($fav[$n]) ? 1 : 0, 'symbol' => isset(self::SYMBOLE[$sym]) ? $sym : '', 'zeichen' => (string)($z['bereich_symbol'] ?? ''), 'telefon' => self::nummer((string)($z['telefon'] ?? '')),
                 'kim' => (string)($z['kim'] ?? ''), 'email' => (string)($z['email'] ?? ''), 'benennung' => (string)($z['benennung'] ?? ''), 'einrichtung' => (string)$z['name']];
         }
         $o = array_values($o);
@@ -136,6 +136,20 @@ final class Faxen {
         if ($n === '') return null;
         foreach (self::kontakte() as $c) if ($c['nummer'] === $n) return $c;
         return null;
+    }
+
+    /** Eintrag des Verzeichnisses, von dem ein Dokument kommt (für das Symbol): Faxnummer, KIM-Adresse, E-Mail, sonst genau dieser Name; null = keiner. */
+    public static function vonWem(array $d): ?array {
+        static $wege = null;
+        if ($wege === null || self::$wege) {
+            $wege = [];
+            foreach (self::zentralWege() ?? [] as $z) {
+                $name = trim((string)$z['name'] . ((string)($z['bereich'] ?? '') !== '' ? ' · ' . $z['bereich'] : ''));
+                foreach (['f' . self::nummer((string)($z['fax'] ?? '')), 'a' . mb_strtolower((string)($z['kim'] ?? '')), 'a' . mb_strtolower((string)($z['email'] ?? '')), 'n' . mb_strtolower($name)] as $s) if (strlen($s) > 1) $wege[$s] ??= $z;
+            }
+        }
+        $h = (string)$d['herkunft'];
+        return ($d['quelle'] === 'fax' ? $wege['f' . self::nummer($h)] ?? null : ($h !== '' ? $wege['a' . self::adresse($h)] ?? null : null)) ?? $wege['n' . mb_strtolower((string)$d['absender'])] ?? null;
     }
 
     /** Weg aus dem Verzeichnis als Absender: rid, bid, name (wie in kontakte()), benennung, telefon. */
@@ -949,6 +963,8 @@ final class Faxen {
         $alt = $z['vergessen'];
         $h = $alt > 0 ? [['titel' => $alt === 1 ? '1 Entwurf wartet im Ausgang' : $alt . ' Entwürfe warten im Ausgang', 'text' => 'Seit mehr als zwei Stunden nicht gesendet', 'marke' => '', 'stufe' => 'warn', 'zahl' => $alt, 'link' => $base . '/ausgang']] : [];
         if (($l = $z['liegen']) > 0) array_unshift($h, ['titel' => $l === 1 ? '1 Dokument ging nicht von selbst an den Patienten' : $l . ' Dokumente gingen nicht von selbst an die Patienten', 'text' => 'Die Antwort des Patienten ist da, bitte im Ausgang ansehen', 'marke' => '', 'stufe' => 'err', 'zahl' => $l, 'link' => $base . '/ausgang']);
-        return $n > 0 ? [['titel' => $n === 1 ? '1 Fax nicht gesendet' : $n . ' Faxe nicht gesendet', 'text' => 'Im Fax-Ausgang erneut senden oder löschen', 'marke' => '', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/ausgang'], ...$h] : $h;
+        // Kam auch etwas anderes als ein Fax nicht an (KIM, E-Mail), heißt es allgemein
+        $fax = $n === 0 || !Speicher::pdo()->query("SELECT 1 FROM faxe WHERE status = 'fehler' AND weg != 'fax' LIMIT 1")->fetchColumn();
+        return $n > 0 ? [['titel' => !$fax ? ($n === 1 ? '1 Sendung kam nicht an' : $n . ' Sendungen kamen nicht an') : ($n === 1 ? '1 Fax nicht gesendet' : $n . ' Faxe nicht gesendet'), 'text' => 'Im Ausgang erneut senden oder löschen', 'marke' => '', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/ausgang'], ...$h] : $h;
     }
 }

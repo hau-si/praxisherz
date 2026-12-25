@@ -391,6 +391,39 @@ Vorgaenge::spamSetzen($sId, true);
 check($lern($sId)['spam'] === true, 'geänderte Entscheidung überschreibt die Rückmeldung');
 Vorgaenge::spamSetzen($sId, false);
 array_map('unlink', glob("$dir/austausch-dok/spam-lernen/*.json"));
+// Ganzes Anliegen nach Dokumente geben und zurück (Zusage vom 20.12.2026): der Knopf erst, wenn Dokumente es annimmt (Ordner „wieder“)
+$gId = '20261220_081000_mail-0a1b2c3d4e70';
+$mailRein($gId, ['email' => 'erika@example.org', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'betreff' => 'Befund', 'anliegen' => 'Anbei mein Befund.', 'anhaenge' => [], 'gesperrt' => [], 'echt' => '', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []], 'mail_kennung' => $gId]);
+$gSeite = static function () use ($ks, $gId): string { Vorgaenge::liste($ks); $x = Vorgaenge::eins($ks, $gId); return Ansicht::start([$x], 'neu', Vorgaenge::anzahl(), $x, ['csrf' => $ks->csrf(), 'sms' => [], 'ich' => 'admin', 'waehlen' => false], null, null); };
+$gSeite();
+check(!str_contains($gSeite(), 'vorgang-dokumente'), 'ältere Fassung von Dokumente: kein Knopf');
+wirft(fn() => Vorgaenge::nachDokumente($ks, $gId, null), 'ältere Fassung von Dokumente');
+mkdir("$dir/austausch-dok/wieder", 0770);
+check(str_contains($gSeite(), 'value="vorgang-dokumente"') && is_file("$dir/austausch-dok/wieder/bereit"), 'Knopf „Nach Dokumente geben“; Dokumente weiß, dass es auch andersherum geht');
+Vorgaenge::kommentieren($ks, $gId, 'Bitte in die Akte legen.');
+Vorgaenge::nachDokumente($ks, $gId, ['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburt' => '1960-05-04', 'nummer' => '812']);
+$gm = glob("$dir/austausch-dok/mail-stand/$gId-*.json");
+$g = json_decode((string)file_get_contents($gm[0] ?? ''), true);
+check(count($gm) === 1 && $g['stand'] === 'abgegeben' && $g['patient'] === ['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '1960-05-04', 'nummer' => '812'] && count($g['notizen']) === 1 && str_ends_with($g['notizen'][0], ': Bitte in die Akte legen.')
+    && Vorgaenge::ort($gId) === 'papierkorb', 'Meldung mit Patient und Notiz, hier im Papierkorb: ' . json_encode($g, JSON_UNESCAPED_UNICODE));
+wirft(fn() => Vorgaenge::nachDokumente($ks, $gId, null), 'nicht zweimal');
+wirft(fn() => Vorgaenge::nachDokumente($ks, '20261126_091400_000001', null), 'Anruf');
+// zurück: dasselbe Anliegen geht wieder auf, ohne Dokumente noch einmal etwas zu melden; Fremdes und Unbekanntes bewirkt nichts
+foreach ([[$gId, $gId], ['x', '../x'], ['y', '20261220_081000_mail-ffffffffffff']] as [$n, $kn]) file_put_contents("$dir/austausch-dok/wieder/$n.json", json_encode(['kennung' => $kn]));
+Vorgaenge::liste($ks);
+check(Vorgaenge::ort($gId) === 'offen' && glob("$dir/austausch-dok/mail-stand/$gId-*.json") === $gm && !glob("$dir/austausch-dok/wieder/*.json") && count(Vorgaenge::kommentare($ks, $gId)) >= 1, 'aus Dokumente zurück: wieder offen');
+// Dokumente hat die E-Mail nicht (mehr): Das Anliegen geht wieder auf und sagt, warum
+unlink($gm[0]);
+Vorgaenge::nachDokumente($ks, $gId, null);
+file_put_contents("$dir/austausch-dok/wieder/$gId.json", json_encode(['kennung' => $gId, 'grund' => 'fehlt']));
+$vorModul = $GLOBALS['tf_test_modul'] ?? null; $GLOBALS['tf_test_modul'] = $ks;
+Vorgaenge::liste($ks);
+$GLOBALS['tf_test_modul'] = $vorModul;
+check(Vorgaenge::ort($gId) === 'offen' && str_contains(implode('|', array_column(Vorgaenge::kommentare($ks, $gId), 'text')), 'Dort gibt es diese E-Mail nicht mehr'), 'mit Grund zurück');
+array_map('unlink', glob("$dir/austausch-dok/mail-stand/$gId-*.json") ?: []);
+Vorgaenge::loeschen($gId); Vorgaenge::loeschen($gId);
+array_map('unlink', glob("$dir/austausch-dok/mail-stand/$gId-*.json") ?: []);
+@unlink("$dir/austausch-dok/spam-lernen/$gId.json");
 // Antwort per E-Mail: geht an die Absenderadresse, mit Signatur; steht danach im Verlauf
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => true,
     'konten' => [['id' => '', 'absender' => 'praxis@example.org'], ['id' => '0a1b2c3d', 'absender' => 'Rezept@example.org'], ['id' => '0a1b2c3e', 'absender' => 'bogen@example.org']], 'standard' => '0a1b2c3e'], 'texte' => ['liste' => [], 'signatur' => "Ihr Praxisteam\nTel. 030 000000", 'uebernommen' => ['telefon']]]));

@@ -101,3 +101,22 @@ function dk_verzeichnis(string $ordner, array $eintraege): void {
     $v::zuruecksetzen();
     putenv("PRAXISHERZ_PATIENTEN_ORDNER=$ordner");
 }
+
+/** PDF, wie sie nicht ungeprüft geöffnet werden soll: Skript beim Öffnen, eingebettete Datei $datei, Startbefehl, Formularfeld; $skript = false: nur die eingebettete Datei. */
+function dk_boese_pdf(string $datei = 'daten.exe', bool $skript = true, string $text = 'Rechnung 2026-1187'): string {
+    $strom = static fn(string $kopf, string $s): string => '<< ' . $kopf . ' /Length ' . strlen($s) . " >>\nstream\n$s\nendstream";
+    $o = ['<< /Type /Catalog /Pages 2 0 R ' . ($skript ? '/OpenAction << /S /Java#53cript /JS (app.alert\(1\)) >> ' : '') . "/Names << /EmbeddedFiles << /Names [($datei) 6 0 R] >> >> /AcroForm << /Fields [8 0 R] >> >>",
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [8 0 R' . ($skript ? ' 9 0 R' : '') . '] >>',
+        $strom('', "BT /F1 18 Tf 60 760 Td ($text) Tj ET"), '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        "<< /Type /Filespec /F ($datei) /EF << /F 7 0 R >> >>", $strom('/Type /EmbeddedFile', '<x>eingebettet</x>'),
+        '<< /Type /Annot /Subtype /Widget /FT /Tx /T (n) /V (Feldinhalt) /Rect [60 600 300 620] /DA (/F1 12 Tf 0 g) /P 3 0 R /AP << /N 10 0 R >> >>',
+        $skript ? '<< /Type /Annot /Subtype /Link /Rect [60 750 300 780] /A << /S /Launch /F (cmd.exe) >> >>' : '<< >>',
+        $strom('/Type /XObject /Subtype /Form /BBox [0 0 240 20] /Resources << /Font << /F1 5 0 R >> >>', 'BT /F1 12 Tf 2 5 Td (Feldinhalt) Tj ET')];
+    $pdf = "%PDF-1.7\n"; $wo = [];
+    foreach ($o as $i => $x) { $wo[] = strlen($pdf); $pdf .= ($i + 1) . " 0 obj\n$x\nendobj\n"; }
+    $start = strlen($pdf);
+    $pdf .= 'xref' . "\n0 " . (count($o) + 1) . "\n0000000000 65535 f \n";
+    foreach ($wo as $w) $pdf .= sprintf("%010d 00000 n \n", $w);
+    return $pdf . 'trailer << /Size ' . (count($o) + 1) . " /Root 1 0 R >>\nstartxref\n$start\n%%EOF\n";
+}

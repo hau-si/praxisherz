@@ -303,7 +303,8 @@ final class Post {
             $anliegen = $p['art'] === 'email' && !empty($p['anliegen']) && Anliegen::moeglich();
             // Messgeräte der Kühlschränke (nur E-Mail, nur vom Modul QM genannte Absender): CSV und PDF gehen dorthin
             $messdaten = $p['art'] === 'email' ? Messdaten::absender() : [];
-            $a = self::rufen(self::auftrag($p, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => $anliegen, 'messdaten' => $messdaten], self::ZEIT);
+            $a = self::rufen(self::auftrag($p, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => $anliegen, 'messdaten' => $messdaten]
+                + ($p['art'] === 'kim' ? ['gesendet' => Kim::kennungen()] : []), self::ZEIT);
             if (empty($a['ok'])) { self::stand($p['id'], false, self::zeile($a['fehler'] ?? 'Fehler', 200)); return 0; }
             $neu = 0;
             foreach ((array)($a['nachrichten'] ?? []) as $n) {
@@ -312,6 +313,12 @@ final class Post {
                 if ($messdaten && is_array($n['messdaten'] ?? null)) {
                     $stand = Messdaten::uebergeben($n, $ziel);   // null: QM nimmt gerade nichts an, die Nachricht kommt wieder
                     if ($stand !== null) self::merken($p['id'], $n['kennung'], $stand);
+                    continue;
+                }
+                // Unzustellbar-Meldung zu einer per KIM gesendeten Nachricht: den Eintrag im Ausgang rot zeigen. Die Meldung selbst bleibt im Postfach.
+                if ($p['art'] === 'kim' && is_array($n['unzustellbar'] ?? null)) {
+                    Kim::unzustellbar($n['unzustellbar'], (int)($n['zeit'] ?? 0));
+                    self::merken($p['id'], $n['kennung'], 'leer');
                     continue;
                 }
                 // Unzustellbar-Meldung zu einer Antwort aus dem Telefon: dem Anliegen melden statt ein neues anzulegen
@@ -326,6 +333,7 @@ final class Post {
                 }
                 if ($stand === 'ok' || $stand === 'teil') {
                     $fehlt = 0;
+                    $original = false;
                     $zeit = (int)($n['zeit'] ?? 0);
                     if ($zeit <= 0 || $zeit > time() + 300) $zeit = time();
                     $von = self::zeile($n['von'] ?? '', 120);
@@ -337,11 +345,17 @@ final class Post {
                         // Virenprüfung (nur mit ClamAV auf dem Server): Befallenes kommt nie in den Posteingang; die Nachricht bleibt im Postfach
                         if (Virenscan::bereit() && Virenscan::pruefen($datei) === 'virus') { @unlink($datei); $fehlt++; continue; }
                         try {
-                            $dok = Dokumente::anlegen($p['art'], Verarbeitung::alsPdf((string)file_get_contents($datei, false, null, 0, Dokumente::MAX_PDF + 1)), $von !== '' ? $von : 'unbekanntem Absender', $zeit);
+                            $pdf = Verarbeitung::alsPdf((string)file_get_contents($datei, false, null, 0, Dokumente::MAX_PDF + 1));
+                            // E-Mail: ohne Skripte und eingebettete Dateien neu schreiben (KIM kommt geprüft und unterschrieben, bleibt also unverändert)
+                            $sauber = $p['art'] === 'email' && str_ends_with($datei, '.pdf') ? Verarbeitung::sauber($pdf) : ['pdf' => $pdf, 'rechnung' => false];
+                            if ($sauber['rechnung'] ?? false) $original = true;           // E-Rechnung: das Original mit den Rechnungsdaten bleibt im Postfach
+                            $dok = Dokumente::anlegen($p['art'], $sauber['pdf'] ?? $pdf, $von !== '' ? $von : 'unbekanntem Absender', $zeit);
                             if ($dok > 0) {
                                 $neu++;
                                 // KIM-Arztbrief: Absender, Datum, Titel und Patient stehen in der beiliegenden Datei und gelten vor der KI.
                                 if ($p['art'] === 'kim' && is_array($n['brief'] ?? null)) Dokumente::setzen($dok, ['vorgabe' => (string)json_encode(self::brief($n['brief']), JSON_UNESCAPED_UNICODE)]);
+                                if ($sauber === null) Dokumente::vermerken($dok, '', 'Die PDF ließ sich nicht bereinigen (zum Beispiel mit Kennwort geschützt)');
+                                elseif ($sauber['rechnung']) Dokumente::vermerken($dok, '', 'E-Rechnung: Das Original mit den Rechnungsdaten bleibt im Postfach');
                                 $anhang = self::zeile($d['name'] ?? '', 120);
                                 Dokumente::vermerken($dok, '', ($betreff !== '' ? 'Betreff der Nachricht: „' . $betreff . '“' : 'Nachricht ohne Betreff') . ($anhang !== '' ? ', Anhang „' . $anhang . '“' : ''));
                             }
@@ -353,6 +367,7 @@ final class Post {
                         @unlink($datei);
                     }
                     if ($fehlt > 0) $stand = 'teil';
+                    elseif ($original) $stand = 'gesehen';
                     elseif ($da === 0 && $stand === 'ok') $stand = 'leer';
                 }
                 self::merken($p['id'], $n['kennung'], $stand);

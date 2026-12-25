@@ -235,6 +235,11 @@ Faxen::favoritSetzen('030 7770001', true);
 check((int)array_column(Faxen::kontakte(), 'favorit', 'nummer')['49307770001'] === 1 && Faxen::kontakt(41)['benennung'] === 'Seniorenheim Beispielpark WB 1', 'Favorit für einen Eintrag aus dem Verzeichnis');
 Faxen::favoritSetzen('030 7770001', false);
 check((int)array_column(Faxen::kontakte(), 'favorit', 'nummer')['49307770001'] === 0, 'Favorit zurückgenommen');
+// Symbol der Einrichtung mit Stockwerk, auch am Absender (Faxnummer, KIM-Adresse, sonst genau der Name)
+$sym = static fn(array $d): string => PraxisherzDokumente\FaxAnsicht::kontaktSymbol(Faxen::vonWem($d + ['quelle' => 'scan', 'herkunft' => '', 'absender' => '']) ?? []);
+check(str_contains($s = PraxisherzDokumente\FaxAnsicht::kontaktSymbol($nachNr['49307770001']), 'title="Sanitätshaus"') && str_contains($s, 'title="Stockwerk 1">1</span>'), "Symbol und Stockwerk: $s");
+check($sym(['quelle' => 'fax', 'herkunft' => '0307770001']) === $s && $sym(['absender' => 'seniorenheim beispielpark · Wohnbereich 1']) === $s, 'am Absender');
+check(str_contains($sym(['quelle' => 'kim', 'herkunft' => 'labor@kim.example.org']), 'title="Labor"') && $sym(['absender' => 'Unbekannt']) === '' && $sym([]) === '', 'KIM-Absender; Unbekannte ohne Symbol');
 check(Faxen::empfaenger([['name' => 'Seniorenheim Beispielpark · Wohnbereich 1', 'nummer' => '']])[0]['nummer'] === '49307770001', 'Empfänger nur mit Namen: Nummer aus dem Verzeichnis');
 Faxen::$wege = null;
 
@@ -281,6 +286,27 @@ check(str_contains($seite, 'value="kim-senden"') && str_contains($seite, 'list="
     && str_contains($seite, 'data-frage="Per KIM senden?"') && str_contains($seite, 'Per KIM</span>') && str_contains($seite, 'name="weg" value="fax"'), 'Ansicht Entwurf per KIM');
 $seite = PraxisherzDokumente\FaxAnsicht::ausgang('', ['bereich' => 'gesendet', 'id' => (string)$kf], $k);
 check(str_contains($seite, 'An das KIM-Clientmodul übergeben') && str_contains($seite, 'wb-zwiesel@heim.kim.telematik') && str_contains($seite, '<small>KIM · '), 'Ansicht gesendet per KIM');
+// Unzustellbar-Meldung im KIM-Postfach: Der Eintrag wird rot und offen, sein erledigtes Dokument geht wieder auf; eine fremde Meldung ändert nichts
+$kdok = PraxisherzDokumente\Dokumente::anlegen('scan', (string)file_get_contents(Faxen::pfad(Faxen::eins($kf))) . "\n%kim", 'Scan', time());
+PraxisherzDokumente\Dokumente::setzen($kdok, ['status' => 'erledigt', 'erledigt' => time()]);
+Speicher::pdo()->prepare('UPDATE faxe SET dokument = ? WHERE id = ?')->execute([$kdok, $kf]);
+check(Kim::kennungen() === ['<abc@beispiel.kim.telematik>'], 'Message-IDs für das Abrufprogramm');
+check(Kim::unzustellbar(['kennung' => '<fremd@x>', 'an' => 'wb-zwiesel@heim.kim.telematik', 'code' => '5.1.1'], time()) === 0 && Kim::unzustellbar(['kennung' => '', 'an' => 'andere@heim.kim.telematik'], time()) === 0
+    && Kim::unzustellbar(['kennung' => '', 'an' => 'wb-zwiesel@heim.kim.telematik'], time() - 86400) === 0, 'fremde oder ältere Meldung');
+file_put_contents($stub, "import json, sys\na = json.load(sys.stdin)\nopen(sys.argv[1], 'w').write(json.dumps(a))\nn = [{'kennung': 'u1', 'stand': 'leer', 'zeit': 0, 'unzustellbar': {'kennung': '<abc@beispiel.kim.telematik>', 'an': '', 'code': '5.1.1'}}]\nprint(json.dumps({'ok': True, 'alle': ['u1'], 'nachrichten': n, 'geloescht': []}))\n");
+$fach = Post::eins($pf);
+Speicher::setzen('post_stand', (string)json_encode([$pf => ['erst' => false]]));
+Post::abruf(['erst' => false] + $fach, $k);
+$f = Faxen::eins($kf);
+check(json_decode((string)file_get_contents("$dir/kim-auftrag.json"), true)['gesendet'] === ['<abc@beispiel.kim.telematik>'] && $f['status'] === 'fehler' && $f['fehlertext'] === 'Diese KIM-Adresse gibt es nicht (mehr).'
+    && PraxisherzDokumente\Dokumente::eins($kdok)['status'] === 'offen' && str_contains(implode('|', array_column(PraxisherzDokumente\Dokumente::verlauf($kdok), 'text')), 'nicht zugestellt'), 'Unzustellbar-Meldung zugeordnet: ' . json_encode([$f['status'], $f['fehlertext']], JSON_UNESCAPED_UNICODE));
+$seite = PraxisherzDokumente\FaxAnsicht::ausgang('', ['id' => (string)$kf], $k);
+check(substr_count($seite, 'Nicht zugestellt') === 2 && str_contains($seite, 'value="kim-nochmal"') && in_array('1 Sendung kam nicht an', array_column(Faxen::hinweise('/dokumente'), 'titel'), true), 'rot im Ausgang, mit „Ändern und erneut senden“: ' . json_encode(array_column(Faxen::hinweise('/dokumente'), 'titel')));
+// Ohne Message-ID und mehrere Nachrichten an denselben Empfänger: alle rot, mit Bitte nachzusehen
+Speicher::pdo()->exec("UPDATE faxe SET status = 'gesendet', grund = '', auftrag_zeit = " . (time() - 60) . " WHERE id = $kf");
+Speicher::pdo()->prepare("UPDATE faxe SET status = 'gesendet', auftrag_zeit = ?, kim = ? WHERE id = ?")->execute([time() - 50, json_encode(['an' => 'wb-zwiesel@heim.kim.telematik', 'kennung' => '<zwei@beispiel.kim.telematik>']), $kf2]);
+check(Kim::unzustellbar(['kennung' => '', 'an' => 'WB-Zwiesel@heim.kim.telematik', 'code' => '5.2.2'], time()) === 2 && str_contains((string)Faxen::eins($kf2)['fehlertext'], 'nicht, welche es war') && Kim::kennungen() === [], 'mehrere möglich: alle rot');
+Kim::nochmal($kf2, 'Anna Muster');
 PraxisherzDokumente\Patientenpost::wegSetzen($kf2, 'fax', 'Anna Muster');
 check(Faxen::eins($kf2)['weg'] === 'fax', 'Weg zurück auf Fax');
 Post::$programm = null;

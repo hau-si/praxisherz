@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 25;
+    public const VERSION = 26;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -298,6 +298,12 @@ final class Speicher {
                 geaendert INTEGER NOT NULL, wer TEXT NOT NULL DEFAULT '')");
             $pdo->exec('CREATE TABLE merkblatt_favoriten (login TEXT NOT NULL, merkblatt INTEGER NOT NULL REFERENCES merkblaetter(id) ON DELETE CASCADE, PRIMARY KEY (login, merkblatt))');
             $pdo->exec("CREATE TABLE merkblatt_versand (id INTEGER PRIMARY KEY AUTOINCREMENT, merkblatt INTEGER NOT NULL, name TEXT NOT NULL, weg TEXT NOT NULL, job TEXT NOT NULL, patient TEXT NOT NULL, wer TEXT NOT NULL, wer_name TEXT NOT NULL, zeit INTEGER NOT NULL, stand TEXT NOT NULL DEFAULT 'wartet', meldung TEXT NOT NULL DEFAULT '')");
+        }
+        if ($v < 26) {
+            // Per GDT unterwegs an einen PC (Uebergabe.php): Kennung der Datei, was danach geschieht, welche Teile bei einem Fehler wieder offen sind; nie Inhalte
+            $pdo->exec("CREATE TABLE uebergaben (kennung TEXT PRIMARY KEY, dokument INTEGER NOT NULL REFERENCES dokumente(id) ON DELETE CASCADE, fax INTEGER NOT NULL DEFAULT 0, art TEXT NOT NULL,
+                teile TEXT NOT NULL, pc TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL, stand TEXT NOT NULL DEFAULT '')");
+            $pdo->exec('CREATE INDEX uebergaben_dokument ON uebergaben (dokument)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

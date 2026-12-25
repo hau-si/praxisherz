@@ -68,8 +68,9 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   vor („bis zum …“, „innerhalb von 14 Tagen“). Ein Klick bestätigt sie; ohne Fund 1, 2 oder 4 Wochen antippen. „Frist 12.01.“ steht in der Liste (Reiter „Fristen“) und beim Arzt,
   gelb ab drei Praxistagen vorher, rot am Tag. Ist das Antwortfax angekommen, fragt Praxisherz, ob die Anfrage damit beantwortet ist.
 - **Merkblätter:** Eigene PDF-Dateien der Praxis (Ausgang → Merkblätter) mit Stichwörtern und Stern je Person. In jeder Patientenkarte – auch in der Übersicht des Patienten und am
-  Anliegen im Telefon – gibt „Merkblatt geben“ sie mit einem Klick aus: drucken, per E-Mail, mit eingetragenem Link auch per SMS. Mitgeliefert wird keines.
-  Gedruckt wird am Praxisdrucker, der dem PC zugeordnet ist (Einrichtung → Arbeitsplätze → „Drucker je PC“), sonst am Praxisdrucker für alle.
+  Anliegen im Telefon – gibt „Merkblatt geben“ sie mit einem Klick aus: drucken, per E-Mail, mit eingetragenem Link auch per SMS
+  oder als QR-Code am Bildschirm und auf dem Bondrucker. Mitgeliefert wird keines. Gedruckt wird am Drucker, der dem PC zugeordnet ist (Einrichtung → Arbeitsplätze →
+  „Drucker je PC“), sonst am Drucker für alle.
 - **Patient erinnern:** Steht unter „Zu tun“ eine Kontrolle („in 6 Monaten“, „jährlich“), ist daneben „Patient erinnern“ mit Anlass und Datum vorbelegt, dazu die Stelle
   wörtlich aus dem Brief. Vorgemerkt wird erst mit „Vormerken“, nie von selbst; „Rückgängig“ steht am Dokument. Auch ohne Vorschlag unter „Mehr“, ebenso beim Vidieren und in „Neu für Sie“. Braucht einen sicher
   zugeordneten Patienten; verschickt wird erst im Recall (Praxis → Recall) und nur mit Einwilligung.
@@ -125,13 +126,14 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   das Ausland nur nach Freigabe durch den Admin. Auf Wunsch E-Mail bei jedem empfangenen Fax.
 - **E-Mails von Patienten als Anliegen:** Ein E-Mail-Postfach mit dem Haken „Nachrichten als Anliegen ins Telefon geben“ landet nicht im Posteingang:
   Text und Absender gehen verschlüsselt an das Modul Telefon (dort zuordnen, beantworten, erledigen). Gefährliche Anhänge werden nie angenommen,
-  Verdächtiges wird als Spam gekennzeichnet; ein Filter lernt aus Ihren Entscheidungen im Telefon mit. Ist ClamAV auf dem Server installiert, wird jeder Anhang auf Viren geprüft. PDF- und Bildanhänge warten, bis im Telefon „In den Posteingang“ geklickt wird (höchstens 30 Tage).
+  Verdächtiges wird als Spam gekennzeichnet; ein Filter lernt aus Ihren Entscheidungen im Telefon mit. Ist ClamAV auf dem Server installiert, wird jeder Anhang auf Viren geprüft. PDF-Anhänge schreibt Praxisherz vor dem Öffnen neu: Skripte, eingebettete Dateien und Links fallen weg. Ging das nicht (zum Beispiel mit Kennwort geschützt), steht „Nicht bereinigt“ daneben; von einer E-Rechnung geht das Original in den Rechnungsausgang. PDF- und Bildanhänge warten, bis im Telefon „In den Posteingang“ geklickt wird (höchstens 30 Tage).
 - **E-Mails mit Ordnern (Seite „E-Mails“):** Alle E-Mails aus Postfächern „als Anliegen“ liegen zusätzlich hier im Archiv – links die Ordner
   (Eingang, Rechnungen, Werbung, eigene), in der Mitte die Liste, rechts die Nachricht. E-Mails ziehen Sie auf einen Ordner. Die KI vergibt
   Art und Tags, kennzeichnet Dringendes, fasst zusammen und schlägt Ordner und Antworten vor (bestätigen oder selbst einsortieren lassen).
-  Rechnungen gehen mit einem Klick in den Rechnungsausgang (Netzwerkordner). Aufgabe, Wiedervorlage, „An Arzt“ und „In die Akte“ gelten wie
+  Rechnungen gehen mit einem Klick in den Rechnungsausgang (Netzwerkordner), auch mehrere markierte auf einmal. Aufgabe, Wiedervorlage, „An Arzt“ und „In die Akte“ gelten wie
   bei jedem Dokument; die Suche geht über alle Ordner. Anliegen von Patienten stehen zugleich im Telefon und
-  werden nur dort beantwortet („Im Telefon beantworten“ öffnet genau dieses Anliegen).
+  werden nur dort beantwortet („Im Telefon beantworten“ öffnet genau dieses Anliegen). Unter „Mehr“ macht „Als Anliegen ins Telefon geben“ aus
+  jeder E-Mail eines; im Telefon steht dort der umgekehrte Weg „Nach Dokumente geben“.
   Mehrere E-Mails wählen Sie mit Strg + Klick oder über den Knopf im Listenkopf (auch am Handy); Regeln sortieren bestimmte Absender gleich ein, Rechnungen gehen auf Wunsch von selbst
   in den Rechnungsausgang, Spam liegt in einem eigenen Ordner.
 - **E-Mail an Patienten (ebenfalls im Ausgang):** auf den Drucker „vPatient“ drucken, in den Netzwerkordner „Patienten-Ausgang“ legen, am Dokument
@@ -146,6 +148,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - Für die KI: einen eigenen Rechner mit Grafikkarte im Praxisnetz (OpenAI-kompatible Schnittstelle) **oder** einen externen Dienst, eingerichtet unter Einrichtung → Verbindungen → KI. Bei einem
   externen Dienst verlässt der vollständige Text jedes Dokuments die Praxis; das geht nur nach bestätigtem Datenschutz-Hinweis durch den Admin.
 - Für Suche und Ablage in T2med: Einrichtung → T2med → Zugang je Modul, Zeile „Dokumente“: Device Flow (nur mit Freigabe durch T2med), GDT (ohne Freigabe) oder beides – dann ist GDT der Ersatz. Einen eigenen Schalter im Modul gibt es nicht.
+- **Über GDT erst erledigt, wenn es angekommen ist:** Nach „In die Akte“ steht das Dokument unter „Geht gerade an T2med“, bis der PC die Datei geschrieben hat. Klappt es nicht, liegt es mit rotem „Nicht in T2med“ und dem Grund wieder oben im Posteingang.
 
 ## Einrichten
 
@@ -162,6 +165,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
    Senden per KIM (freiwillig): unter Einrichtung → Verbindungen → KIM den SMTP-Port des Clientmoduls und den Mailserver des Anbieters für den Versand eintragen.
    Danach gibt es im Ausgang den Weg „Per KIM“; Empfänger sind Einträge mit KIM-Adresse unter Praxis → Verzeichnis → Feste Nummern. Noch nicht
    an einem echten Clientmodul geprüft – zuerst an die eigene KIM-Adresse senden.
+   Kommt eine Nachricht als unzustellbar zurück, steht sie im Ausgang wieder unter „Offen“, rot und mit Grund.
 5. Für Fax: Dokumente → Einstellungen → Faxdrucker und Ordner (Faxdrucker anlegen), danach Einrichtung → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.
 6. Einrichtung → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.
 

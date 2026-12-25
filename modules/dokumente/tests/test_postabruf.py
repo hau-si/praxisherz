@@ -654,6 +654,30 @@ class Abruf(unittest.TestCase):
         self.assertNotIn('fehler', n['f1'])
 
 
+    def test_kim_unzustellbar(self) -> None:
+        """Unzustellbar-Meldung zu einer eigenen KIM-Nachricht: über die Message-ID, sonst über den Empfänger; vor der Prüfung auf Dienstkennungen."""
+        eigen = '<176.0a1b@beispiel.kim.telematik>'
+
+        def bericht(status: str, aktion: str, kennung: str = '', dienst: str = '', kodiert: bool = False, von: str = 'MAILER-DAEMON@kim.example.org') -> bytes:
+            kopf = f'Message-ID: {kennung}\r\nSubject: Dokument\r\n'
+            teil = ('Content-Transfer-Encoding: base64\r\n\r\n' + base64.b64encode(kopf.encode()).decode()) if kodiert else '\r\n' + kopf
+            return (f'From: {von}\r\nTo: praxis@beispiel.kim.telematik\r\nSubject: Unzustellbar\r\nDate: Mon, 14 Dec 2026 08:12:00 +0100\r\n' + (f'X-KIM-Dienstkennung: {dienst}\r\n' if dienst else '')
+                    + 'MIME-Version: 1.0\r\nContent-Type: multipart/report; report-type=delivery-status; boundary="g"\r\n\r\n--g\r\nContent-Type: text/plain\r\n\r\nNicht zugestellt.\r\n'
+                    f'--g\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; kim.example.org\r\n\r\nFinal-Recipient: rfc822; Weg@Heim.kim.telematik\r\nAction: {aktion}\r\nStatus: {status}\r\n'
+                    f'--g\r\nContent-Type: text/rfc822-headers\r\n{teil}\r\n--g--\r\n').encode()
+        box = Postfach({'k1': bericht('5.1.1', 'failed', eigen), 'k2': bericht('4.4.7', 'failed', eigen, 'eAU;Fehler;V1.0', True), 'k3': bericht('5.2.2', 'failed', '<neu@kim.example.org>'),
+                        'k4': bericht('4.4.1', 'delayed', eigen), 'k5': nachricht('Befund', [('befund.pdf', PDF, 'application/pdf')])})
+        port = self.starten(Pop3, box)
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(port, kim=True, ohne_dienste=['eAU'], gesendet=[eigen]))['nachrichten']}
+        self.assertEqual((n['k1']['unzustellbar'], n['k1']['stand']), ({'kennung': eigen, 'an': 'weg@heim.kim.telematik', 'code': '5.1.1'}, 'leer'))
+        self.assertEqual(n['k2']['unzustellbar'], {'kennung': eigen, 'an': 'weg@heim.kim.telematik', 'code': ''})
+        self.assertEqual(n['k3']['unzustellbar'], {'kennung': '', 'an': 'weg@heim.kim.telematik', 'code': '5.2.2'})
+        self.assertNotIn('unzustellbar', n['k4'])
+        self.assertNotIn('unzustellbar', n['k5'])
+        # nichts gesendet: alles wie bisher
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(self.starten(Pop3, Postfach({'k1': bericht('5.1.1', 'failed', eigen)})), kim=True))['nachrichten']}
+        self.assertNotIn('unzustellbar', n['k1'])
+
     def test_spamordner_lesen(self) -> None:
         box = OrdnerBox('Junk-E-Mail')
         box.ordner['Junk-E-Mail']['5'] = nachricht('Gewinn!', [], {'Message-ID': '<spam1@example.org>'})
