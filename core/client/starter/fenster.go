@@ -258,10 +258,34 @@ type Fenster struct {
 	Zeigt    string   // Titel des Knopfs unter der Maus
 	Schaltet bool     // Warteschlange wird gerade umgeschaltet
 	Ton      TonStand // Telefon im Agent (ton.go)
+	Geraet   string   // aufgeklappte Auswahl: mik | hoer | kling
+}
+
+// tonArten: Auswahl von Mikrofon, Lautsprecher und Klingeln unter „Details“. Gleiche Worte in symbol-linux.py und symbol-macos.js.
+var tonArten = [][2]string{{"mik", "Mikrofon"}, {"hoer", "Lautsprecher"}, {"kling", "Klingeln"}}
+
+const tonSystem = "wie im System"
+
+// TonAuswahl: Geräte zu einer Zeile (erstes = Standardgerät des Systems) und das gewählte; fehlt es gerade, steht es trotzdem da.
+func (g *TonGeraete) TonAuswahl(was string) (liste []string, wahl string) {
+	w := g.Wahl
+	wahl = *w.feld(was)
+	liste = append(liste, "")
+	if was == "mik" {
+		liste = append(liste, g.Mik...)
+	} else {
+		liste = append(liste, g.Hoer...)
+	}
+	for _, n := range liste {
+		if n == wahl {
+			return liste, wahl
+		}
+	}
+	return append(liste, wahl), wahl
 }
 
 func (f *Fenster) Leeren() {
-	f.Stand, f.Treffer, f.Such, f.Gesucht, f.Wahl, f.Ab, f.Namen, f.Meldung, f.Zeigt, f.Details, f.Alle, f.Schaltet = nil, nil, "", false, 0, 0, "", "", "", false, false, false
+	f.Stand, f.Treffer, f.Such, f.Gesucht, f.Wahl, f.Ab, f.Namen, f.Meldung, f.Zeigt, f.Geraet, f.Details, f.Alle, f.Schaltet = nil, nil, "", false, 0, 0, "", "", "", "", false, false, false
 }
 
 // Feld: Gibt es das Wählfeld? Nur mit Telefon-Modul und einem Telefon an diesem PC (bis zur ersten Antwort schon sichtbar).
@@ -568,6 +592,37 @@ func (f *Fenster) bauen() ([]Teil, float64) {
 	if !f.Details && !f.Feld() { // ohne Telefon bleiben die Knöpfe sichtbar – sonst wäre das Fenster fast leer
 		y = f.knoepfe(&t, y, text, aktion)
 	}
+	if g := f.Ton.Geraete; f.Details && g != nil {
+		for _, a := range tonArten {
+			linie(y)
+			liste, wahl := g.TonAuswahl(a[0])
+			zeigt := func(n string) string {
+				if n == "" {
+					return tonSystem
+				}
+				return n
+			}
+			pfeil := " ▾"
+			if f.Geraet == a[0] {
+				pfeil = " ▴"
+			}
+			text(rand, y, 88, 28, a[1], 12, false, fDunkel, "links")
+			t[len(t)-1].Aktion, t[len(t)-1].ID = "tonwahl", a[0]
+			text(rand+88, y, b-2*rand-88, 28, kuerzen(zeigt(wahl), 24)+pfeil, 12, false, fGruen, "rechts")
+			t[len(t)-1].Aktion, t[len(t)-1].ID, t[len(t)-1].Titel = "tonwahl", a[0], a[1]+" wählen"
+			y += 28
+			for n := 0; f.Geraet == a[0] && n < len(liste); n++ {
+				haken := "    "
+				if liste[n] == wahl {
+					haken = "✓ "
+				}
+				text(rand+8, y, b-2*rand-8, 26, haken+kuerzen(zeigt(liste[n]), 32), 12, liste[n] == wahl, fDunkel, "links")
+				t[len(t)-1].Aktion, t[len(t)-1].ID, t[len(t)-1].Pruef = "tongeraet", a[0], liste[n]
+				t[len(t)-1].Titel = zeigt(liste[n]) // ungekürzt
+				y += 26
+			}
+		}
+	}
 	if f.Details {
 		linie(y)
 		for _, z := range f.Ansicht.Zeilen {
@@ -609,6 +664,9 @@ func (f *Fenster) geraete() []Teil {
 	titel := "An diesem Rechner telefonieren"
 	if rechner {
 		titel = "Dieser Rechner ist das Telefon"
+		if s.Geraete != nil {
+			titel = "Headset wählen"
+		}
 	}
 	aus := []Teil{{Text: "kopfhoerer", ID: "rechner", Titel: titel, Fett: rechner}}
 	if s.Tisch != "" {

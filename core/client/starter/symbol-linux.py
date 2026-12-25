@@ -403,6 +403,10 @@ class Telefon:
             self.geraete.pack_end(self.geraet[was], False, False, 0)
         fuss.pack_end(self.geraete, False, False, 0)
         aussen.pack_start(fuss, False, False, 0)
+        self.tonwahl, self.tonwahl_stand = Gtk.Grid(row_spacing=4, column_spacing=8), None      # Mikrofon, Lautsprecher, Klingeln (nur mit Telefon im Agent)
+        self.tonwahl.set_border_width(12)
+        self.tonwahl.set_no_show_all(True)
+        aussen.pack_start(self.tonwahl, False, False, 0)
         self.details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.details.set_border_width(12)
         self.details.set_no_show_all(True)
@@ -515,7 +519,37 @@ class Telefon:
     def klappen(self):
         auf = not self.details.get_visible()
         self.details.set_visible(auf)
+        self.tonwahl.set_visible(auf and self.tonwahl_stand is not None)
         self.klappe.set_label('Details ▴' if auf else 'Details ▾')
+
+    def tonwahl_zeichnen(self, g):
+        """Geräte für das Telefon im Agent; leer = Standardgerät des Systems. Nur bei Änderung neu, sonst klappte eine offene Auswahl zu."""
+        if g == self.tonwahl_stand:
+            return
+        self.tonwahl_stand = g
+        for kind in self.tonwahl.get_children():
+            kind.destroy()
+        for nr, (was, titel) in enumerate(TON_ARTEN if g else ()):
+            wahl = g['wahl'].get(was) or ''
+            liste = [''] + list(g['mik' if was == 'mik' else 'hoer'])
+            if wahl not in liste:       # gewählt, aber gerade nicht angesteckt
+                liste.append(wahl)
+            self.tonwahl.attach(self.marke(titel, 'ph-gut'), 0, nr, 1, 1)
+            feld = Gtk.ComboBoxText()
+            for n in liste:
+                feld.append_text(n or 'wie im System')
+            for z in feld.get_cells():
+                z.set_property('ellipsize', 3)
+                z.set_property('max-width-chars', 20)
+            feld.set_active(liste.index(wahl))
+            feld.set_hexpand(True)
+            feld.set_tooltip_text(wahl or 'wie im System')
+            feld.get_accessible().set_name(titel)
+            feld.connect('changed', lambda f, w=was, li=liste: self.ton_auftrag(['ton', 'tun'], json.dumps({'was': 'geraete', 'wie': w, 'name': li[f.get_active()]})))
+            self.tonwahl.attach(feld, 1, nr, 1, 1)
+        for kind in self.tonwahl.get_children():
+            kind.show_all()
+        self.tonwahl.set_visible(bool(g) and self.details.get_visible())
 
     # Abfragen über das Starterprogramm (--telefon), Antwort als JSON
     def fragen(self, args, fertig, eingabe=None):
@@ -541,9 +575,11 @@ class Telefon:
         self.fuss.set_text(self.meldung or ('Wird umgeschaltet …' if self.schaltet else '') or ton.get('grund') or s.get('fuss') or self.symbol.ansicht.get('Unter') or '')
         self.schalter.set_visible(s.get('schalter') is True)
         self.geraete.set_visible(ton.get('moeglich') is True)
+        self.tonwahl_zeichnen(ton.get('geraete'))
         rechner = ton.get('aktiv') == 'rechner'
         name = f' ({ton["name"]})' if ton.get('name') else ''
-        for was, da, titel in (('rechner', True, 'Dieser Rechner ist das Telefon' + name if rechner else 'An diesem Rechner telefonieren'),
+        hier = ('Headset wählen' if ton.get('geraete') else 'Dieser Rechner ist das Telefon') + name if rechner else 'An diesem Rechner telefonieren'
+        for was, da, titel in (('rechner', True, hier),
                                ('tisch', bool(ton.get('tisch')) or rechner, 'Tischtelefon ' + ton['tisch'] if ton.get('tisch') else 'An diesem Rechner nicht mehr telefonieren')):
             k = self.geraet[was]
             k.set_tooltip_text(titel)
@@ -562,7 +598,13 @@ class Telefon:
         self.schalter.set_sensitive(not self.schaltet)
 
     def geraet_waehlen(self, was):
-        """Klick auf eines der beiden Symbole; gilt ab dem nächsten Anruf."""
+        """Klick auf eines der beiden Symbole; gilt ab dem nächsten Anruf. Der Kopfhörer ist schon aktiv: Headset wählen."""
+        if was == 'rechner' and self.tonwahl_stand is not None:
+            self.klappen()
+            return
+        self.ton_auftrag(['ton', 'geraet', was])
+
+    def ton_auftrag(self, args, eingabe=None):
         runde = self.runde
 
         def fertig(r):
@@ -573,7 +615,7 @@ class Telefon:
             self.meldung = '' if r.get('ok') else r.get('text') or 'Das hat nicht geklappt.'
             self.meldung_bis = time.monotonic() + 40
             self.fusszeile()
-        self.fragen(['ton', 'geraet', was], fertig)
+        self.fragen(args, fertig, eingabe)
 
     def schlange(self, _s, an):
         """Dieses Telefon an der Warteschlange an- oder abmelden; der Schalter zeigt danach, was die Anlage meldet."""
@@ -1329,8 +1371,14 @@ def ton_dauer(g):
     return '%d:%02d:%02d' % (s // 3600, s // 60 % 60, s % 60) if s >= 3600 else '%d:%02d' % (s // 60, s % 60)
 
 
+# Auswahl der Geräte im Fenster am Symbol. Gleich tonArten in fenster.go.
+TON_ARTEN = (('mik', 'Mikrofon'), ('hoer', 'Lautsprecher'), ('kling', 'Klingeln'))
+
+
 def ton_satz(g, lage):
     """Zeile unter dem Namen."""
+    if g.get('getrennt'):
+        return 'Headset getrennt – der Ton ist aus'
     if g.get('rueckfrage'):
         return ('Rückfrage mit ' if g['rueckfrage'] == 'gespraech' else 'Rückfrage: ruft ') + g.get('rueckfrage_name', '')
     if lage == 'gespraech':
@@ -1514,6 +1562,10 @@ class Anruf:
             return
         self.satz = self.text(ton_satz(g, lage), klein=True)
         kasten.pack_start(self.satz, False, False, 0)
+        if g.get('getrennt'):      # nie von selbst laut
+            k = self.knopf('Über Lautsprecher weiter', lambda: self.tun('weiter'))
+            k.set_margin_top(8)
+            kasten.pack_start(k, False, False, 0)
         ruhig = lage == 'gespraech' and not g.get('rueckfrage')
         an = lambda ja: 'an' if ja else ''   # noqa: E731
         zeile = Gtk.Box(spacing=8)

@@ -90,7 +90,7 @@ func (i *AnrufInhalt) Bild() string {
 		b += fmt.Sprint(i.Telefon.Lage, i.Telefon.Annehmen)
 	}
 	if g := i.Ton; g != nil {
-		b += fmt.Sprint(g.Name, g.Stumm, g.Gehalten, g.Annehmend, g.Rueck, g.RueckName)
+		b += fmt.Sprint(g.Name, g.Stumm, g.Gehalten, g.Annehmend, g.Getrennt, g.Rueck, g.RueckName)
 	}
 	return b
 }
@@ -101,6 +101,8 @@ func (i *AnrufInhalt) Satz(jetzt time.Time) string {
 	switch {
 	case g == nil:
 		return i.Ende
+	case g.Getrennt:
+		return "Headset getrennt – der Ton ist aus"
 	case g.Rueck == "gespraech":
 		return "Rückfrage mit " + g.RueckName
 	case g.Rueck != "":
@@ -195,6 +197,10 @@ func AnrufInhaltTeile(i AnrufInhalt, alle bool, k TonKlapp, jetzt time.Time) ([]
 			return "an"
 		}
 		return ""
+	}
+	if g.Getrennt { // nie von selbst laut
+		breiter("Über Lautsprecher weiter", TonBefehl{Was: "weiter"})
+		y += 4
 	}
 	frei := i.Lage == "gespraech" && g.Rueck == ""
 	switch {

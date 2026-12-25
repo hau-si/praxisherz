@@ -180,6 +180,23 @@ func TestTonEinschaltenUndBedienen(t *testing.T) {
 	if p.Tun(TonBefehl{Was: "waehlen", Nummer: "abc"}) == nil || p.Tun(TonBefehl{Was: "ende"}) == nil {
 		t.Fatal("Unsinn angenommen")
 	}
+	// Geräte: nur angesteckte, gemerkt nach Namen; ein fehlendes gewähltes nennt die unterste Zeile
+	if p.Stand().Geraete != nil || p.Tun(TonBefehl{Was: "geraete", Wie: "hoer", Name: "Headset"}) == nil {
+		t.Fatal("ohne gemeldete Geräte keine Auswahl")
+	}
+	p.ruf(t, "POST", "stand", `{"angemeldet":true,"lage":"bereit","mik":["Headset"],"hoer":["Headset","Boxen","a\nb"],"fehlt":["Altes Headset"]}`, nil)
+	if s := p.Stand(); len(s.Geraete.Hoer) != 2 || !strings.HasPrefix(s.Grund, "Nicht angesteckt: Altes Headset.") || s.Lage != "bereit" {
+		t.Fatalf("%+v", s)
+	}
+	if p.Tun(TonBefehl{Was: "geraete", Wie: "mik", Name: "Boxen"}) == nil || p.Tun(TonBefehl{Was: "geraete", Wie: "x"}) == nil {
+		t.Fatal("falsches Gerät angenommen")
+	}
+	if err := p.Tun(TonBefehl{Was: "geraete", Wie: "hoer", Name: "Boxen"}); err != nil || naechster(t, horch).Was != "geraete" {
+		t.Fatal(err)
+	}
+	if neuesTon(p.ordner, p.eigen).geraete.Hoer != "Boxen" || p.Stand().Geraete.Wahl.Hoer != "Boxen" {
+		t.Fatal("Wahl nicht gemerkt")
+	}
 	// Gespräch: nur die gemeldete Kennung zählt
 	p.ruf(t, "POST", "stand", `{"angemeldet":true,"lage":"klingelt","gespraech":{"id":"00112233aabbccdd","nummer":"0301234567","name":"Max Mustermann"}}`, nil)
 	if s := p.Stand(); s.Lage != "klingelt" || s.Gespraech.Name != "Max Mustermann" {

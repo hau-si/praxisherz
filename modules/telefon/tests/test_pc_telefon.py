@@ -525,7 +525,12 @@ http {{ access_log off; client_body_temp_path {t}/tmp; proxy_temp_path {t}/tmp; 
         s = self.stand(f, lambda s: s['moeglich'])
         self.assertEqual((s['aktiv'], s['lage']), ('', 'aus'))             # niemand hat es eingeschaltet: nichts läuft von selbst
         self.assertTrue(f('geraet', 'rechner')['ok'])
-        s = self.stand(f, lambda s: s['lage'] == 'bereit')
+        s = self.stand(f, lambda s: s['lage'] == 'bereit' and len((s.get('geraete') or {}).get('hoer') or []) and len(s['geraete']['mik']))
+        # Headset fest wählen: der Browser nennt die Geräte, die Wahl gilt gleich
+        for was in ('mik', 'hoer'):
+            self.assertTrue(f('tun', {'was': 'geraete', 'wie': was, 'name': s['geraete'][was][-1]})['ok'], s)
+        self.assertEqual(self.stand(f, lambda s: s['geraete']['wahl']['hoer'])['grund'], '')
+        self.assertFalse(f('tun', {'was': 'geraete', 'wie': 'hoer', 'name': 'gibt es nicht'})['ok'])
         nr = {n['pc']: n['nummer'] for n in json.loads((self.t / 'daten/anlage.json').read_text())['nebenstellen'] if n.get('pc')}
         # Ankommender Anruf: klingelt nur, bis jemand annimmt; eine fremde Gesprächskennung bewirkt nichts
         self.ruf(b, nr['pc-a'])

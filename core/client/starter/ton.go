@@ -59,6 +59,7 @@ type TonGespraech struct {
 	Stumm     bool   `json:"stumm"`
 	Gehalten  bool   `json:"gehalten"`
 	Annehmend bool   `json:"annehmend"`
+	Getrennt  bool   `json:"getrennt"` // Headset abgezogen: Ton ist aus, bis jemand „Über Lautsprecher weiter“ klickt oder es wieder steckt
 	Rueck     string `json:"rueckfrage"`
 	RueckName string `json:"rueckfrage_name"`
 }
@@ -76,6 +77,25 @@ type TonStand struct {
 	Text       string        `json:"text"`  // kurze Meldung („Besetzt“)
 	Gespraech  *TonGespraech `json:"gespraech"`
 	Uebernimmt bool          `json:"uebernehmen"` // anderswo aktiv: Klick übernimmt
+	Geraete    *TonGeraete   `json:"geraete,omitempty"`
+}
+
+// TonWahl: gewählte Geräte nach Namen (leer = Standardgerät des Systems). Kennungen des Browsers wechseln mit jeder Adresse.
+type TonWahl struct {
+	Mik   string `json:"mik"`
+	Hoer  string `json:"hoer"`
+	Kling string `json:"kling"`
+}
+
+// TonGeraete: angesteckte Geräte und die Wahl, für die Fenster.
+type TonGeraete struct {
+	Mik  []string `json:"mik"`
+	Hoer []string `json:"hoer"`
+	Wahl TonWahl  `json:"wahl"`
+}
+
+func (w *TonWahl) feld(was string) *string {
+	return map[string]*string{"mik": &w.Mik, "hoer": &w.Hoer, "kling": &w.Kling}[was]
 }
 
 type tonSeite struct { // Meldung der Seite (POST stand)
@@ -84,12 +104,16 @@ type tonSeite struct { // Meldung der Seite (POST stand)
 	Fehler     string        `json:"fehler"`
 	Text       string        `json:"text"`
 	Gespraech  *TonGespraech `json:"gespraech"`
+	Mik        []string      `json:"mik"`
+	Hoer       []string      `json:"hoer"`
+	Fehlt      []string      `json:"fehlt"` // gewählte Geräte, die nicht angesteckt sind
 }
 
 type tonZugang struct {
-	Nummer   string `json:"nummer"`
-	Name     string `json:"name"`
-	Passwort string `json:"passwort"`
+	Nummer   string  `json:"nummer"`
+	Name     string  `json:"name"`
+	Passwort string  `json:"passwort"`
+	Geraete  TonWahl `json:"geraete"`
 }
 
 // tonLauf: ein Start des Browsers mit eigener Adresse.
@@ -118,6 +142,7 @@ type Ton struct {
 	browserZu               func()
 	wecken                  chan struct{}
 	wahl                    string // rechner | aus | '' (noch nie gewählt)
+	geraete                 TonWahl
 	moeglich, eingeschaltet bool
 	name, nummer, tisch     string
 	belegt                  bool // in einem Telefonfenster oder an anderer Stelle aktiv
@@ -155,6 +180,9 @@ func neuesTon(ordner, eigen string) *Ton {
 		if w := strings.TrimSpace(string(roh)); w == "rechner" || w == "aus" {
 			t.wahl = w
 		}
+	}
+	if roh, err := os.ReadFile(filepath.Join(eigen, "geraete.json")); err == nil {
+		_ = json.Unmarshal(roh, &t.geraete)
 	}
 	return t
 }
@@ -545,18 +573,20 @@ func (t *Ton) seite(l *tonLauf, w http.ResponseWriter, r *http.Request) {
 		t.mu.Lock()
 		z := l.zugang
 		l.zugang = nil
+		wahl := t.geraete
 		t.mu.Unlock()
 		if z == nil {
 			w.WriteHeader(http.StatusGone)
 			return
 		}
+		z.Geraete = wahl
 		k.Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(z)
 	case "GET befehle":
 		t.befehle(l, w, r)
 	case "POST stand":
 		var s tonSeite
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&s) != nil {
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&s) != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -617,6 +647,7 @@ func (t *Ton) gemeldet(l *tonLauf, s tonSeite) {
 		g.Name, g.Nummer, g.RueckName = telText(g.Name, 80), telText(g.Nummer, 30), telText(g.RueckName, 80)
 	}
 	s.Text = telText(s.Text, 120)
+	s.Mik, s.Hoer, s.Fehlt = tonNamen(s.Mik), tonNamen(s.Hoer), tonNamen(s.Fehlt)
 	t.mu.Lock()
 	l.stand, l.gemeldet = s, t.jetzt()
 	if s.Angemeldet {
@@ -624,6 +655,17 @@ func (t *Ton) gemeldet(l *tonLauf, s tonSeite) {
 	}
 	t.mu.Unlock()
 	t.lageMelden()
+}
+
+// tonNamen: Namen der Geräte vom Browser; unlesbare und zu lange fallen weg.
+func tonNamen(liste []string) []string {
+	aus := []string{}
+	for _, n := range liste {
+		if anzeigeText(n, 120) && len(aus) < 20 {
+			aus = append(aus, n)
+		}
+	}
+	return aus
 }
 
 // ---- Auskunft und Befehle ----
@@ -655,6 +697,12 @@ func (t *Ton) Stand() TonStand {
 		s.Grund = tonMikrofonHilfe
 	case "verbindung", "anmeldung":
 		s.Grund = "Keine Verbindung zur Telefonanlage. Es klingelt hier gerade nicht."
+	}
+	if s.Grund == "" && len(l.stand.Fehlt) > 0 {
+		s.Grund = "Nicht angesteckt: " + strings.Join(l.stand.Fehlt, ", ") + ". Solange läuft der Ton über das System."
+	}
+	if len(l.stand.Mik)+len(l.stand.Hoer) > 0 {
+		s.Geraete = &TonGeraete{Mik: l.stand.Mik, Hoer: l.stand.Hoer, Wahl: t.geraete}
 	}
 	if l.stand.Angemeldet || l.stand.Gespraech != nil {
 		s.Lage = "bereit"
@@ -745,7 +793,9 @@ func (t *Ton) Tun(b TonBefehl) error {
 			return errors.New("Das Telefon an diesem Rechner ist noch nicht verbunden.")
 		}
 		b = TonBefehl{Was: "waehlen", Nummer: nr, Name: telText(b.Name, 80)}
-	case "annehmen", "ablehnen", "auflegen", "stumm", "halten", "taste", "verbinden":
+	case "geraete": // Wie = mik | hoer | kling, Name = Gerät ('' = Standardgerät des Systems)
+		return t.geraetWaehlen(b.Wie, b.Name)
+	case "annehmen", "ablehnen", "auflegen", "weiter", "stumm", "halten", "taste", "verbinden":
 		if s.Gespraech == nil || b.Gespraech != s.Gespraech.ID {
 			return errors.New("Dieser Anruf ist schon beendet.")
 		}
@@ -772,6 +822,40 @@ func (t *Ton) Tun(b TonBefehl) error {
 	default:
 		return errors.New("Unbekannter Auftrag.")
 	}
+	return t.schicken(b)
+}
+
+func (t *Ton) geraetWaehlen(was, name string) error {
+	t.mu.Lock()
+	w := t.geraete
+	feld := w.feld(was)
+	da := false
+	if l := t.lauf; feld != nil && l != nil {
+		liste := l.stand.Hoer
+		if was == "mik" {
+			liste = l.stand.Mik
+		}
+		for _, n := range liste {
+			da = da || n == name
+		}
+	}
+	if feld == nil || (name != "" && !da) {
+		t.mu.Unlock()
+		return errors.New("Dieses Gerät ist nicht mehr angesteckt.")
+	}
+	*feld = name
+	t.geraete = w
+	t.mu.Unlock()
+	roh, _ := json.Marshal(w)
+	if os.WriteFile(filepath.Join(t.eigen, "geraete.json"), roh, 0o600) != nil {
+		return errors.New("Die Wahl konnte nicht gespeichert werden.")
+	}
+	defer t.lageMelden()
+	return t.schicken(map[string]any{"was": "geraete", "wahl": w})
+}
+
+// schicken: Auftrag an die Seite im Browser.
+func (t *Ton) schicken(b any) error {
 	roh, _ := json.Marshal(b)
 	t.mu.Lock()
 	l := t.lauf

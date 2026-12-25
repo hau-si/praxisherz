@@ -104,7 +104,8 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
 - **PC oder Mac als Telefon:** Unter Einrichtung → Arbeitsplätze → PCs „Dieser Rechner ist das Telefon“ wählen, dann telefoniert der Rechner mit Headset im
   Telefonfenster: annehmen, stumm, halten, weiterverbinden, Patient und Notiz daneben. Braucht den verbundenen Agent; von zu Hause das VPN der Praxis.
 - **Dieser Rechner als Telefon (Windows, Mac, Linux):** Klick auf das Herz neben der Uhr, dann auf den Kopfhörer. Der Agent telefoniert dann selbst, ohne offenes Fenster: annehmen, stumm, halten, verbinden,
-  Tasten im Fenster „Anruf“. Braucht Chrome, Edge oder Chromium und ein Mikrofon. Steht daneben ein
+  Tasten im Fenster „Anruf“. Braucht Chrome, Edge oder Chromium und ein Mikrofon. Noch ein Klick auf den Kopfhörer: Mikrofon, Lautsprecher und Klingeln fest wählen, auch abweichend vom System.
+  Wird das Headset im Gespräch abgezogen, ist der Ton aus, bis jemand „Über Lautsprecher weiter“ klickt oder es wieder steckt. Steht daneben ein
   Tischtelefon, schalten Kopfhörer und Hörer um: Es klingelt nur das gewählte Gerät, auch in der Warteschlange.
 - **Tischtelefon vom PC bedienen:** Anruf am PC annehmen und auflegen, soweit das Telefon es kann (Probe je Telefon in den Einstellungen).
 - **Fenster „Anruf“ schon ab Warteschlange (Vorgabe aus, je PC):** Einrichtung → Arbeitsplätze → PCs, Haken „ab Warteschlange“. Dann steht rechts unten, wer wartet, mit Akte und Praxisherz,

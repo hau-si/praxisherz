@@ -92,6 +92,22 @@ func TestTonAnruf(t *testing.T) {
 	}
 }
 
+// Headset abgezogen: Frage statt Lautsprecher; die übrigen Knöpfe bleiben.
+func TestHeadsetGetrennt(t *testing.T) {
+	g := &TonGespraech{ID: strings.Repeat("b", 16), Nummer: "0301234568", Seit: 1700000000}
+	m := &AnrufMischer{}
+	vorher := m.Mischen(nil, TonStand{Lage: "gespraech", Gespraech: g}).Bild()
+	g.Getrennt = true
+	i := m.Mischen(nil, TonStand{Lage: "gespraech", Gespraech: g})
+	teile, _, _ := AnrufInhaltTeile(*i, false, TonKlapp{}, time.Unix(1700000075, 0))
+	if s := anrufTexte(teile); i.Bild() == vorher || !strings.HasPrefix(s, "|0301234568|Headset getrennt – der Ton ist aus|Über Lautsprecher weiter|Auflegen") {
+		t.Fatal(s)
+	}
+	if b := teile[2].Befehl; b.Was != "weiter" || b.Gespraech != g.ID {
+		t.Fatalf("%+v", b)
+	}
+}
+
 // Anrufer in der Warteschlange: eigenes Fenster ohne Knöpfe; neben einem anderen Gespräch nur eine Zeile.
 func TestAnrufWartet(t *testing.T) {
 	k := strings.Repeat("a", 16)
@@ -154,6 +170,28 @@ func TestFensterGeraete(t *testing.T) {
 	if zeigt() != "|rechner:Dieser Rechner ist das Telefon*|tisch:Hier nicht mehr telefonieren" {
 		t.Fatal(zeigt())
 	}
+	// Headset wählen: unter „Details“, je Zeile aufklappbar; ein gewähltes, das nicht steckt, bleibt sichtbar
+	f.Ton.Geraete = &TonGeraete{Mik: []string{"Headset A"}, Hoer: []string{"Headset A", "Lautsprecher"}, Wahl: TonWahl{Hoer: "Headset B"}}
+	if !strings.HasPrefix(zeigt(), "|rechner:Headset wählen*") {
+		t.Fatal(zeigt())
+	}
+	auswahl := func() (s string) {
+		teile, _ := f.Teile()
+		for _, k := range teile {
+			if k.Aktion == "tongeraet" || (k.Aktion == "tonwahl" && k.Titel != "") {
+				s += "|" + k.ID + ":" + k.Text + ":" + k.Pruef
+			}
+		}
+		return s
+	}
+	if auswahl() != "" {
+		t.Fatal(auswahl())
+	}
+	f.Details, f.Geraet = true, "hoer"
+	if s := auswahl(); s != "|mik:wie im System ▾:|hoer:Headset B ▴:|hoer:    wie im System:|hoer:    Headset A:Headset A|hoer:    Lautsprecher:Lautsprecher|hoer:✓ Headset B:Headset B|kling:wie im System ▾:" {
+		t.Fatal(s)
+	}
+	f.Leeren()
 	f.Ton = TonStand{Moeglich: true}
 	if zeigt() != "|rechner:An diesem Rechner telefonieren" {
 		t.Fatal(zeigt())

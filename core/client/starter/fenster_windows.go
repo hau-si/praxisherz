@@ -314,7 +314,27 @@ func (t *trayZustand) fensterAktion(k Teil) {
 				telTun(hwnd, ordner, "Ihr Telefon wählt.", func(cfg *Config) (string, error) { return telAuftrag(cfg, "waehlen", k.ID, 0, "", nil) })
 			}
 		}()
+	case "tonwahl":
+		if t.fenster.Geraet == k.ID {
+			k.ID = ""
+		}
+		t.fenster.Geraet = k.ID
+		t.neu()
+	case "tongeraet":
+		ton := t.ton
+		t.fenster.Geraet = ""
+		go func() {
+			if err := ton.Tun(TonBefehl{Was: "geraete", Wie: k.ID, Name: k.Pruef}); err != nil {
+				telMelden(hwnd, err.Error(), true)
+			}
+		}()
+		t.neu()
 	case "geraet": // gilt ab dem nächsten Anruf
+		if k.ID == "rechner" && t.fenster.Ton.Aktiv == "rechner" && t.fenster.Ton.Geraete != nil { // schon aktiv: Headset wählen
+			t.fenster.Details = !t.fenster.Details
+			t.neu()
+			return
+		}
 		ton := t.ton
 		go func() {
 			if err := ton.Geraet(k.ID); err != nil {
