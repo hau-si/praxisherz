@@ -417,8 +417,8 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
             f = self.ordner / f'{pc}.json'
             return json.loads(f.read_text()) if f.exists() else None
 
-        def kommt(lid, nummer='01701234567'):
-            self.h.ereignis({'event': 'QueueCallerJoin', 'queue': 'praxis', 'linkedid': lid, 'uniqueid': lid, 'calleridnum': nummer}, 1_700_000_000)
+        def kommt(lid, nummer='01701234567', zeit=1_700_000_000):
+            self.h.ereignis({'event': 'QueueCallerJoin', 'queue': 'praxis', 'linkedid': lid, 'uniqueid': lid, 'calleridnum': nummer}, zeit)
 
         def ruft(lid, nummer='01701234567', kanal='k.1'):
             self.h.ereignis({'event': 'DialBegin', 'destchannel': 'PJSIP/201-0000001a', 'destuniqueid': kanal, 'channel': 'Local/x', 'calleridnum': nummer, 'linkedid': lid},
@@ -446,10 +446,11 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
             self.assertEqual((liegt('pc-a')['telefon']['lage'], liegt('pc-b')), ('gespraech', None))
             # im Gespräch kommt der nächste: Zeile im Fenster, neue Kennung (ein geschlossenes Fenster kommt wieder), die alte gilt weiter
             vorher = liegt('pc-a')['kennung']
-            kommt('1.3', '0301112233')
+            kommt('1.3', '0301112233', 1_700_002_000)
             d = liegt('pc-a')
             self.assertEqual((d['zeile'], d['vorher'], d['telefon']['lage'], d['nummer']), ('Wartet: 0301112233', vorher, 'gespraech', '01701234567'))
             self.assertNotEqual(d['kennung'], vorher)
+            self.assertEqual((d['zeit'], d['bis']), (1_700_002_000, 1_700_002_900), 'auch nach langem Gespräch noch gültig')
             self.assertEqual((liegt('pc-b')['patienten'], liegt('pc-b')['nummer']), ([], '0301112233'), 'auch ohne Treffer')
             kommt('1.4', 'anonymous')
             self.assertEqual((liegt('pc-a')['zeile'], liegt('pc-b')['nummer']), ('Wartet: Nummer unterdrückt', ''))
@@ -468,6 +469,16 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
             ruft('2.1')
             kommt('2.2')
             self.h.ereignis({'event': 'Hangup', 'uniqueid': 'k.1', 'linkedid': '2.1'})
+            self.assertEqual(liegt('pc-a')['zeile'], 'Wartet in der Warteschlange')
+            # hier abgelehnt, wartet weiter: kein eigenes Fenster mehr, neben dem nächsten Anruf aber als Zeile
+            self.h.ereignis({'event': 'Hangup', 'uniqueid': '2.1', 'linkedid': '2.1'})
+            ruft('2.2')
+            self.h.ereignis({'event': 'DialEnd', 'destuniqueid': 'k.1', 'dialstatus': 'BUSY', 'linkedid': '2.2'})
+            self.assertIsNone(liegt('pc-a'))
+            ruft('2.3', '0301112233', 'k.3')
+            self.assertEqual(liegt('pc-a')['zeile'], 'Wartet: Mustermann, Max')
+            self.h.ereignis({'event': 'Hangup', 'uniqueid': 'k.3', 'linkedid': '2.3'})
+            kommt('2.4')
             self.assertEqual(liegt('pc-a')['zeile'], 'Wartet in der Warteschlange')
             an()
             self.h.warten_zeigen()

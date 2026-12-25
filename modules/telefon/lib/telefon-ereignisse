@@ -492,7 +492,7 @@ class Anrufhinweise:
 
     def __init__(self, ordner: Path | None):
         self.ordner = ordner
-        self.offen: dict[str, tuple[str, list[str]]] = {}    # Kennung des angerufenen Kanals → (Kennung der Meldung, Arbeitsplätze)
+        self.offen: dict[str, tuple[str, list[str], str]] = {}    # Kennung des angerufenen Kanals → (Kennung der Meldung, Arbeitsplätze, Verbindung)
         self.wartend: dict[str, dict] = {}                   # Verbindung (linkedid) → wartender Anrufer
         self.war: dict[str, dict] = {}                       # hat die Warteschlange verlassen, Verbindung besteht noch (Rückkehr zeigt kein neues Fenster)
         self.gezeigt: dict[str, str] = {}                    # Arbeitsplatz → Kennung des dort als wartend gezeigten Anrufs
@@ -522,7 +522,7 @@ class Anrufhinweise:
         elif art == 'dialend' and e.get('dialstatus', '').upper() != 'ANSWER':
             self.weg(e.get('destuniqueid', ''))
         elif art == 'dialend' and e.get('destuniqueid', '') in self.offen:
-            kennung, plaetze = self.offen[e['destuniqueid']]
+            kennung, plaetze, _ = self.offen[e['destuniqueid']]
             for platz in plaetze:                      # abgehoben: aus Annehmen und Ablehnen wird Auflegen
                 d = self.lesen(platz)
                 if d.get('ruf') == kennung and d.get('telefon'):
@@ -560,8 +560,8 @@ class Anrufhinweise:
         for platz in plaetze:
             self.gezeigt.pop(platz, None)
             self.schreiben(platz, kennung, daten)
-        self.offen[ziel] = (kennung, plaetze)
-        self.warten_zeigen()
+        self.offen[ziel] = (kennung, plaetze, e.get('linkedid', ''))
+        self.warten_zeigen(jetzt)
 
     @staticmethod
     def meldung(kennung: str, jetzt: int, nummer: str, patienten: list[dict], auskunft: str | None, **mehr) -> str:
@@ -581,22 +581,26 @@ class Anrufhinweise:
         while len(self.wartend) >= 100:            # verlorene Ereignisse: nie wachsen lassen
             self.wartend.pop(next(iter(self.wartend)))
         self.wartend[e['linkedid']] = w
-        self.warten_zeigen()
+        self.warten_zeigen(jetzt)
 
-    def warten_zeigen(self) -> None:
-        """Anzeige aller eingeschalteten PCs nachführen: der zuletzt gekommene Wartende, an dessen Anruf hier noch kein Telefon geklingelt hat."""
+    def warten_zeigen(self, jetzt: int | None = None) -> None:
+        """Anzeige aller eingeschalteten PCs nachführen: der zuletzt gekommene Wartende. Hat sein Anruf hier schon geklingelt, kommt für ihn kein eigenes
+        Fenster mehr; neben einem anderen Anruf steht er trotzdem als Zeile."""
         if not self.ordner:
             return
         an = schlange_plaetze()
         for platz in an | self.gezeigt.keys():
             w = next((x for x in reversed(self.wartend.values()) if platz in an and platz not in x['hier']), None)
-            eigene = {k for k, plaetze in self.offen.values() if platz in plaetze}
+            eigene = {k: lid for k, plaetze, lid in self.offen.values() if platz in plaetze}
             if eigene:
+                w = next((x for lid, x in reversed(self.wartend.items()) if platz in an and lid not in eigene.values()), None)
                 d = self.lesen(platz)
                 zeile = self.wer(w) if w else ''
-                if d.get('ruf') in eigene and d.get('zeile', '') != zeile:
+                if d.get('ruf') in eigene and d.get('telefon') and d.get('zeile', '') != zeile:
                     # Neue Kennung nur für die Anzeige: Ein schon geschlossenes Fenster kommt für den neuen Anrufer wieder. Klicks mit der bisherigen gelten weiter.
-                    d |= {'zeile': zeile} | ({'kennung': secrets.token_hex(8), 'vorher': d['kennung']} if zeile else {})
+                    # Auch die Frist beginnt neu: In einem langen Gespräch wäre die Meldung sonst abgelaufen und der Wartende nicht zu sehen.
+                    ab = jetzt or int(time.time())
+                    d |= {'zeile': zeile} | ({'kennung': secrets.token_hex(8), 'vorher': d['kennung'], 'zeit': ab, 'bis': ab + ANRUF_FRIST} if zeile else {})
                     self.schreiben(platz, d['ruf'], json.dumps(d))
             elif w and self.gezeigt.get(platz) != w['kennung']:
                 self.gezeigt[platz] = w['kennung']
@@ -634,7 +638,7 @@ class Anrufhinweise:
     def weg(self, kanal: str) -> None:
         if not self.ordner or kanal not in self.offen:
             return
-        kennung, plaetze = self.offen.pop(kanal)
+        kennung, plaetze, _ = self.offen.pop(kanal)
         for platz in plaetze:
             self.entfernen(platz, kennung)
         self.warten_zeigen()
