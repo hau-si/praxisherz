@@ -145,6 +145,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - Für die KI: einen eigenen Rechner mit Grafikkarte im Praxisnetz (OpenAI-kompatible Schnittstelle) **oder** einen externen Dienst, eingerichtet unter Einrichtung → Verbindungen → KI. Bei einem
   externen Dienst verlässt der vollständige Text jedes Dokuments die Praxis; das geht nur nach bestätigtem Datenschutz-Hinweis durch den Admin.
 - Für Suche und Ablage in T2med: Einrichtung → T2med → Zugang je Modul, Zeile „Dokumente“: Device Flow (nur mit Freigabe durch T2med), GDT (ohne Freigabe) oder beides – dann ist GDT der Ersatz. Einen eigenen Schalter im Modul gibt es nicht.
+- **Über GDT erst erledigt, wenn es angekommen ist:** Nach „In die Akte“ steht das Dokument unter „Geht gerade an T2med“, bis der PC die Datei geschrieben hat. Klappt es nicht, liegt es mit rotem „Nicht in T2med“ und dem Grund wieder oben im Posteingang.
 
 ## Einrichten
 

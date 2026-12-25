@@ -1911,6 +1911,8 @@ arbeitsplatz}` liefert `{kurztaste: true|false, favoriten: [{name, nummer}]}` (h
 | `zurueck(…)` | `ablegen` bei GDT-Kontext, sonst `senden` |
 | `schreiben(…)` | nur die GDT-Datei schreiben (benutzt die Kette) |
 | `aktiv($k)` | GDT an und Ergebnisordner vorhanden |
+| `quittung($k, $kennung)` | was am PC aus der Datei wurde: `stand` liegt, unterwegs, wartet, ok, fehler (`text`) oder weg |
+| `quittungWeg($k, $kennung)` / `zurueckziehen($k, $kennung)` | gelesene Quittung löschen / eine noch nicht abgeholte Datei zurückziehen |
 
 Ein GDT-Kontext ist nie ein FHIR-Kontext: kein Token, keine Übergabe an andere Module (`PraxisherzUebergabe::schreiben` lehnt ab).
 
@@ -1919,6 +1921,12 @@ nachname, vorname, geburtsdatum, geschlecht}, titel, text, pdf (Base64)}` (Text 
 nächsten Abruf eines passenden Agents (ab 2.10.0) ab und schickt Satz 6310 (CP-1252) mit dem PDF als Anhang (Felder 6302–6305); der Agent schreibt
 `T2MD<Kürzel>.gdt` und das PDF nach `C:\Praxisherz\GDT`. Liegt die vorige Datei noch dort, wartet der Auftrag (bis zu einem Tag).
 **Nicht mit T2med geprüft:** Anhang über 6302–6305, Überschrift 6227.
+
+**Quittung (freiwillig):** Eine übergebene Datei ist noch nicht am PC. Wer darauf angewiesen ist (Dokumente: „erledigt“ erst, wenn die Datei
+geschrieben ist), übergibt `quittung => true` an `PraxisherzRueckweg::ablegen` bzw. als letztes Argument an `schreiben`. Dann legt die Basis
+`quittung-<16 Hex>.json` neben die Ergebnisse: `{format 1, stand unterwegs|wartet|ok|fehler, text, zeit}`, nie Patientendaten. `wartet` heißt: T2med
+hat am PC das vorige Ergebnis noch nicht übernommen (die Basis versucht es alle 30 Sekunden, höchstens einen Tag). Das Modul liest und löscht die Datei.
+Eine ältere Basis kennt das nicht: mit `method_exists('PraxisherzGdt', 'quittung')` prüfen.
 
 ## Praxiskalender: Ebenen aus Modulen (Basis ab 0.22.0-beta.389)
 

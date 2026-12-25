@@ -6,7 +6,7 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use PraxisherzDokumente\{Akte, AufgabenModul, Benennung, Dokumente, Fhir, Foto, Ki, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, AufgabenModul, Benennung, Dokumente, Fhir, Foto, Ki, Speicher, Uebergabe, Verarbeitung, Wissen};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -416,16 +416,53 @@ check(Akte::gdt($gdtModul(null)), 'GDT-Weg gewählt');
 check(str_contains(wirft(fn() => Akte::ablegen($gdtModul(null), $idFax, false, 'Anna Muster', null, true), 'ohne Arbeitsplatz'), 'Mein Arbeitsplatz'), 'ohne bekannten PC keine Ablage');
 check(str_contains(wirft(fn() => Akte::ablegen($gdtModul(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => false]), $idFax, false, 'Anna Muster', null, true), 'Agent aus'), 'meldet sich nicht'), 'Agent nicht verbunden: keine Ablage');
 check(Dokumente::eins($idFax)['status'] === 'offen' && glob("$dir/gdt-erg/gdt-*.json") === [], 'Dokument bleibt offen, nichts unterwegs');
-Akte::ablegen($gdtModul(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => true]), $idFax, false, 'Anna Muster', null, true);
+// Agent und Basis nachgestellt: Datei abholen und melden, was am PC daraus wurde
+$agent = static function (string $stand, string $text = '') use ($dir): void {
+    foreach (glob("$dir/gdt-erg/gdt-*.json") as $f) { unlink($f); file_put_contents("$dir/gdt-erg/quittung-" . substr(basename($f), 4, 16) . '.json', json_encode(['format' => 1, 'stand' => $stand, 'text' => $text, 'zeit' => time()])); }
+    foreach (glob("$dir/gdt-erg/quittung-*.json") as $f) file_put_contents($f, json_encode(['format' => 1, 'stand' => $stand, 'text' => $text, 'zeit' => time()]));
+};
+$empfang = $gdtModul(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => true]);
+check(Akte::ablegen($empfang, $idFax, false, 'Anna Muster', null, true) === 'unterwegs', 'per GDT erst unterwegs');
 $erg = glob("$dir/gdt-erg/gdt-*.json");
 $j = json_decode((string)file_get_contents($erg[0] ?? ''), true);
 $fd = Dokumente::eins($idFax);
 check(count($erg) === 1 && $j['platz'] === str_repeat('ab', 8) && $j['patient']['nummer'] === '4711' && $j['pdf'] !== '', 'Auftrag an genau diesen PC');
 check($j['titel'] === mb_substr(Dokumente::titel($fd), 0, \PraxisherzGdt::TITEL_MAX) && $j['text'] === Dokumente::titel($fd), 'Titel auch als Befundzeile (ohne Eintrag)');
-check($fd['status'] === 'erledigt' && str_contains(implode('|', array_column(Dokumente::verlauf($idFax), 'text')), 'an den PC „Empfang“'), 'Verlauf nennt den PC');
-unlink($erg[0]);
+check($fd['status'] === 'offen' && !(int)$fd['abgelegt'] && $j['quittung'] === true && str_contains(implode('|', array_column(Dokumente::verlauf($idFax), 'text')), 'an den PC „Empfang“'), 'noch nicht erledigt; Verlauf nennt den PC');
+// Nie „erledigt“, bevor es am PC geschrieben ist (Wunsch des Nutzers 16.12.2026)
+$fdStand = static fn(): string => Dokumente::eins($idFax)['status'] . '|' . ((int)Dokumente::eins($idFax)['abgelegt'] > 0 ? 'Akte' : '') . '|' . (int)Dokumente::eins($idFax)['dok_ok'];
+$nochmals = static function () use ($idFax, $empfang): void { Dokumente::setzen($idFax, ['status' => 'offen', 'dok_ok' => 0, 'abgelegt' => 0, 'fehler' => '', 'akte_unklar' => '']); Akte::ablegen($empfang, $idFax, false, 'Anna Muster', null, true); };
+check(str_contains(wirft(fn() => Akte::ablegen($empfang, $idFax, false, 'Anna Muster', null, true), 'zweiter Klick'), 'geht gerade an T2med') && count(glob("$dir/gdt-erg/gdt-*.json")) === 1, 'nie doppelt, solange es unterwegs ist');
+$zeile = array_values(array_filter(Dokumente::liste('offen'), static fn($x) => (int)$x['id'] === $idFax))[0];
+check((int)$zeile['unterwegs'] === 1 && (int)(array_slice(Dokumente::liste('offen'), -1)[0]['id']) === $idFax, 'steht ganz unten: geht gerade an T2med');
+check(Uebergabe::abgleichen($empfang) === [0, 0] && $fdStand() === 'offen||1', 'liegt noch: bleibt offen');
+$agent('unterwegs'); check(Uebergabe::abgleichen($empfang) === [0, 0] && $fdStand() === 'offen||1', 'abgeholt, noch keine Rückmeldung: bleibt offen');
+$agent('wartet'); Uebergabe::abgleichen($empfang, time() + 5000);
+check($fdStand() === 'offen||1' && str_contains(Uebergabe::hinweis(Dokumente::eins($idFax)), 'das vorige Dokument noch nicht übernommen'), 'T2med ist noch mit dem vorigen beschäftigt: bleibt offen und sagt es');
+$agent('ok'); check(Uebergabe::abgleichen($empfang) === [1, 0] && $fdStand() === 'erledigt|Akte|1' && !glob("$dir/gdt-erg/*"), 'am PC geschrieben: jetzt erledigt');
+check(Uebergabe::abgleichen($empfang) === [0, 0] && Dokumente::eins($idFax)['abgelegt_von'] === 'Anna Muster', 'genau einmal');
+$nochmals(); $agent('fehler', 'PDF nicht geschrieben');
+check(Uebergabe::abgleichen($empfang) === [0, 1] && $fdStand() === 'offen||0' && str_contains(Dokumente::eins($idFax)['fehler'], 'PDF nicht geschrieben') && Akte::unklar(Dokumente::eins($idFax)) === null, 'Fehler am PC: wieder offen mit Grund');
+check((int)Dokumente::liste('offen')[0]['dringend'] === 1 || (int)Dokumente::liste('offen')[0]['id'] === $idFax, 'steht oben');
+Dokumente::setzen($idFax, ['wieder' => date('Y-m-d', time() + 20 * 86400)]);
+check(in_array($idFax, array_map('intval', array_column(Dokumente::liste('offen'), 'id')), true) && !in_array($idFax, array_map('intval', array_column(Dokumente::liste('spaeter'), 'id')), true)
+    && in_array('1 Dokument nicht in T2med angekommen', array_column(Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'fax' => false, 'admin' => false], 'anna', '/dokumente'), 'titel'), true), 'auch vor der Wiedervorlage sichtbar und gemeldet');
+Dokumente::setzen($idFax, ['wieder' => '']);
+$nochmals(); Dokumente::erledigen($idFax, 'Anna Muster'); $agent('fehler', 'x'); Uebergabe::abgleichen($empfang);
+check($fdStand() === 'vidiert||0', 'von Hand erledigt und gescheitert: wieder offen');
+$nochmals(); Uebergabe::abgleichen($empfang, time() + 500); check($fdStand() === 'offen||1', 'PC startet gerade neu: abwarten');
+check(Uebergabe::abgleichen($empfang, time() + 700) === [0, 1] && $fdStand() === 'offen||0' && !glob("$dir/gdt-erg/*") && str_contains(Dokumente::eins($idFax)['fehler'], '„Empfang“ hat sich nicht gemeldet'), 'PC meldet sich nicht: zurückgezogen, wieder offen');
+$nochmals(); $agent('unterwegs'); Uebergabe::abgleichen($empfang, time() + 700);
+check($fdStand() === 'offen||0' && Akte::unklar(Dokumente::eins($idFax))['teil'] === 'dok_ok' && str_contains(wirft(fn() => Akte::ablegen($empfang, $idFax, false, 'Anna Muster', null, true), 'unklar'), 'zuerst in T2med nachsehen'), 'keine Rückmeldung: erst nachsehen lassen');
+check(Akte::steht($idFax, 'Anna Muster') && $fdStand() === 'erledigt|Akte|1', '„Steht schon in der Akte“');
+// Dokument und Eintrag gehen in einer Datei: beides ungeklärt, eine Antwort genügt
+Dokumente::setzen($idFax, ['status' => 'offen', 'dok_ok' => 0, 'eintrag_ok' => 0, 'abgelegt' => 0]); Akte::ablegen($empfang, $idFax, true, 'Anna Muster', null, true);
+foreach (glob("$dir/gdt-erg/*") as $f) unlink($f);
+Uebergabe::abgleichen($empfang, time() + 700);
+check(Akte::unklar(Dokumente::eins($idFax))['teil'] === 'alles' && Akte::steht($idFax, 'Anna Muster') && (int)Dokumente::eins($idFax)['eintrag_ok'] === 1, 'beides in einer Datei');
+Dokumente::setzen($idFax, ['eintrag_ok' => 0]); $nochmals(); $agent('ok'); Uebergabe::abgleichen($empfang);
+$fd = Dokumente::eins($idFax);
 // Kam der Auftrag in T2med nicht an: fertiges Dokument noch einmal schicken (nur erledigt + in der Akte + GDT, an den PC dieses Browsers)
-$empfang = $gdtModul(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => true]);
 check(Akte::nochmalMoeglich($empfang, $fd) && !Akte::nochmalMoeglich($empfang, ['status' => 'offen'] + $fd) && !Akte::nochmalMoeglich($empfang, ['p_nummer' => ''] + $fd), 'erneut schicken: nur fertige Dokumente mit Patientennummer');
 check(str_contains(wirft(fn() => Akte::nochmal($gdtModul(null), $idFax, 'Anna Muster'), 'erneut ohne PC'), 'Mein Arbeitsplatz') && glob("$dir/gdt-erg/gdt-*.json") === [], 'erneut schicken: ohne bekannten PC nichts');
 Akte::nochmal($empfang, $idFax, 'Carla Muster');
@@ -433,12 +470,14 @@ $erg = glob("$dir/gdt-erg/gdt-*.json");
 $j = json_decode((string)file_get_contents($erg[0] ?? ''), true);
 check(count($erg) === 1 && $j['platz'] === str_repeat('ab', 8) && $j['patient']['nummer'] === '4711' && $j['pdf'] !== '' && $j['text'] === Dokumente::titel($fd), 'erneut schicken: derselbe Auftrag noch einmal');
 check(Dokumente::eins($idFax)['status'] === 'erledigt' && str_contains(implode('|', array_column(Dokumente::verlauf($idFax), 'text')), 'Erneut per GDT an T2med geschickt, an den PC „Empfang“'), 'erneut schicken: bleibt erledigt, Verlauf nennt es');
+$agent('ok'); Uebergabe::abgleichen($empfang);
 $knoepfe = new ReflectionMethod(\PraxisherzDokumente\Ansicht::class, 'aktionen');
 \PraxisherzDokumente\Ansicht::$r = ["eingang" => true, "vidieren" => false, "fax" => false, "admin" => false];
 $zeile = $knoepfe->invoke(null, Dokumente::eins($idFax), [], $empfang);
 check(str_contains($zeile, 'name="aktion" value="akte-nochmal"') && str_contains($zeile, 'data-frage="Wirklich neu schicken?"'), 'erneut schicken: Zeile im Menü „Mehr“ mit Rückfrage');
 check(!str_contains($knoepfe->invoke(null, ['p_nummer' => ''] + Dokumente::eins($idFax), [], $empfang), 'akte-nochmal'), 'erneut schicken: ohne Patientennummer keine Zeile');
-unlink($erg[0]);
+Akte::nochmal($empfang, $idFax, 'Carla Muster'); $agent('fehler', 'x'); Uebergabe::abgleichen($empfang);
+check($fdStand() === 'vidiert||0', 'erneut geschickt und gescheitert: wieder offen');
 // Device Flow und GDT zusammen: Lehnt T2med den Device Flow ab, geht es per GDT weiter (mit Grund im Verlauf); bei ungeklärtem Ausgang nicht
 @mkdir("$dir/zugang-beide");
 $beide = json_decode((string)file_get_contents("$dir/verbindungen/dokumente.json"), true);
@@ -456,7 +495,9 @@ foreach ([[new RuntimeException('T2med lehnt den Zugriff ab.', 403), 'erledigt',
     };
     $m = $gdtModul(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => true]);
     try { Akte::ablegen($m, $idFax, true, 'Anna Muster', null, true); } catch (RuntimeException) {}
-    check(Dokumente::eins($idFax)['status'] === $sollStatus && count(glob("$dir/gdt-erg/gdt-*.json")) === $sollDateien, 'Kette bei ' . get_class($fehlerArt) . ': ' . Dokumente::eins($idFax)['status'] . ' ' . Dokumente::eins($idFax)['fehler']);
+    $dateien = count(glob("$dir/gdt-erg/gdt-*.json"));
+    $agent('ok'); Uebergabe::abgleichen($m);
+    check(Dokumente::eins($idFax)['status'] === $sollStatus && $dateien === $sollDateien, 'Kette bei ' . get_class($fehlerArt) . ': ' . Dokumente::eins($idFax)['status'] . ' ' . Dokumente::eins($idFax)['fehler']);
 }
 check(str_contains(implode('|', array_column(Dokumente::verlauf($idFax), 'text')), 'weil T2med den Zugang über den Device Flow abgelehnt hat'), 'Verlauf nennt den Grund');
 // Ungeklärt: ohne „In T2med nachgesehen?“ geht nichts mehr hinaus, auch nicht per GDT; die Bestätigung gilt nur für genau diesen Versuch

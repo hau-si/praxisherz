@@ -48,6 +48,10 @@ try {
         if ($gelernt) echo "Spamfilter: aus $gelernt Entscheidungen gelernt.\n";
         // Postfächer der Basis: neue aufnehmen, entfernte vergessen; setzt die Marke für den Abruf
         Post::abgleichen();
+        // Per GDT Übergebenes: Rückmeldung vom PC übernehmen; nicht Angekommenes steht danach wieder offen
+        [$da, $nicht] = \PraxisherzDokumente\Uebergabe::abgleichen(dk_modul());
+        \PraxisherzDokumente\Uebergabe::aufraeumen(dk_modul());
+        if ($da || $nicht) echo "GDT: $da am PC geschrieben" . ($nicht ? ", $nicht nicht angekommen und wieder offen" : '') . ".\n";
         Akte::markeSetzen();            // Antworten, die noch in die Akte gehören (Dienst akte)
         // Gemerkte Empfänger ans Verzeichnis der Praxis melden, bis sie dort stehen
         $buch = Faxen::buchMelden();

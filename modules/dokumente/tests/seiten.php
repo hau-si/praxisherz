@@ -751,6 +751,28 @@ foreach (["/dokumente/?id=$fx", "/dokumente/?id=$fx&antwort=1"] as $u) {
     $s = aufruf($dir, $u, 'anna');
     check(!str_contains($s, 'Bitte prüfen</strong>') && !str_contains($s, 'value="patient-stimmt"') && !str_contains($s, 'name="trotzdem"') && str_contains($s, 'aria-label="Patient ändern"'), "nach der Bestätigung keine Frage mehr: $u");
 }
+// --- Per GDT: erst „erledigt“, wenn der PC die Datei geschrieben hat; sonst steht es mit Grund wieder oben ---
+$vbAlt = (string)file_get_contents("$dir/verbindungen/dokumente.json");
+mkdir("$dir/gdt", 0700);
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(json_decode($vbAlt, true) + ['t2med_zugang' => ['gdt' => true, 'aufruf' => false, 'ohne' => false, 'ordner' => "$dir/gdt"]]));
+$db->exec("UPDATE dokumente SET dok_ok = 0, eintrag_ok = 0, abgelegt = 0, akte_unklar = '', fehler = '', dringend = 0, vidiert_zeit = 0, status = 'offen' WHERE id = $fx");
+$pcKopf = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => true]))];
+$legen = static fn(): string => ort(aufruf($dir, '/dokumente/aktion', 'anna', ['aktion' => 'ablegen', 'id' => (string)$fx, 'trotzdem' => '1', 'csrf' => CSRF, 'zurueck' => '/dokumente/'], $pcKopf));
+$pc = static function (string $stand) use ($dir): void { foreach (glob("$dir/gdt/gdt-*.json") as $x) { unlink($x); file_put_contents("$dir/gdt/quittung-" . substr(basename($x), 4, 16) . '.json', json_encode(['format' => 1, 'stand' => $stand, 'text' => 'PDF nicht geschrieben', 'zeit' => time()])); } };
+check(str_contains($o = $legen(), 'ok=unterwegs'), "geht an T2med: $o");
+$s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
+check(str_contains($s, 'data-dk-gruppe="gdt">Geht gerade an T2med') && str_contains($s, 'PC „Empfang“ geschrieben ist') && str_contains($s, 'data-dk-eilig') && str_contains($s, 'Geht an T2med</span>') && !str_contains($s, 'form="dk-akte-form"'), 'unterwegs: sichtbar, kein zweiter Knopf');
+$vorher = json_decode((string)strtok(aufruf($dir, '/dokumente/stand', 'anna'), "\n"), true);
+$pc('ok');
+$j = json_decode((string)strtok(aufruf($dir, '/dokumente/stand', 'anna'), "\n"), true);
+check(!isset($vorher['angekommen']) && $j['angekommen'] === $vorher['stand'] && $j['unterwegs'] === [] && $db->query("SELECT status FROM dokumente WHERE id = $fx")->fetchColumn() === 'erledigt', 'angekommen: erst jetzt erledigt, die Seite nimmt die Zeile still heraus');
+$db->exec("UPDATE dokumente SET dok_ok = 0, eintrag_ok = 0, abgelegt = 0, status = 'offen' WHERE id = $fx");
+$legen(); $pc('fehler');
+check(!isset(json_decode((string)strtok(aufruf($dir, '/dokumente/stand', 'anna'), "\n"), true)['angekommen']), 'nicht angekommen: Seite lädt neu');
+$s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
+check(str_contains($s, 'Nicht in T2med</span>') && str_contains($s, 'Das Dokument kam nicht in T2med an: Der PC „Empfang“ konnte') && str_contains($s, 'form="dk-akte-form"'), 'wieder offen mit Meldung und Knopf');
+file_put_contents("$dir/verbindungen/dokumente.json", $vbAlt);
+$db->exec("UPDATE dokumente SET fehler = '' WHERE id = $fx");
 // --- Heim des Patienten: Faxnummer vorgewählt, nie von selbst gesendet; das Verzeichnis schreibt die Basis (hier nachgestellt) ---
 require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
 $vz = Praxisherz\Core\Verzeichnis::class;

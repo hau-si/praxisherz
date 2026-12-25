@@ -85,8 +85,7 @@ $arten = [
     'recall' => ['recall.sqlite', 2, 'ALTER TABLE sono_offen DROP COLUMN woher'],
     'hausbesuche' => ['hausbesuche.sqlite', 0, 'DROP TABLE besuche; DROP TABLE quellen; DROP TABLE reihenfolge'],
     'kontaktliste' => ['kontaktliste.sqlite', 0, 'DROP TABLE punkte'],
-    'dokumente' => ['dokumente.db', 24, 'DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
-        . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet'],
+    'dokumente' => ['dokumente.db', 25, 'DROP TABLE uebergaben'],
     'kalender' => ['kalender.db', 8, 'DROP TABLE ausfall_termine; DROP TABLE telefonliste; DROP TABLE ausfaelle'],
     'fragebogen' => ['fragebogen.db', 19, 'ALTER TABLE einladungen DROP COLUMN pvs_offen'],
     'homepage' => ['homepage.db', 4, ''],

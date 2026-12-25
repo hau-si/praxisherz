@@ -451,7 +451,7 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk .dk-hin small { font-size: 13px; color: inherit; margin-left: 4px; }
 .dk .dk-hin svg { width: 18px; height: 18px; flex: none; }
 .dk .dk-hin form { margin: 0; flex: none; }
-.dk-hin.dk-doppelt { background: #f1f5f4; }
+.dk-hin.dk-doppelt, .dk-hin.dk-unterwegs { background: #f1f5f4; }
 .dk-hin.dk-unklar { background: #fbeeea; color: #7f1d1d; }
 .dk-hin.dk-vertretung { background: #f1f5f4; color: #5c6e69; }
 .dk .dk-hin button.dk-link { min-height: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }

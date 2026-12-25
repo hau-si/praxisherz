@@ -480,11 +480,20 @@
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (j) {
           if (!j || j.stand === raster.dataset.dkStand) return;
+          // Nur in T2med angekommen: Zeile still herausnehmen, damit niemand beim Lesen gestört wird
+          var fort = j.angekommen === raster.dataset.dkStand && !document.querySelector('.dk-unterwegs') ? Array.prototype.filter.call(document.querySelectorAll('[data-dk-gdt]'), function (z) { return j.unterwegs.indexOf(Number(z.dataset.id)) < 0; }) : [];
+          if (fort.length) {
+            raster.dataset.dkStand = j.stand;
+            fort.forEach(function (z) { z.remove(); });
+            Array.prototype.forEach.call(document.querySelectorAll('.vg-tab.on .n, .start-tools [aria-current] .zaehler'), function (n) { n.textContent = Math.max(0, Number(n.textContent) - fort.length); });
+            if (!document.querySelector('[data-dk-gdt]')) Array.prototype.forEach.call(document.querySelectorAll('[data-dk-gruppe="gdt"]'), function (g) { g.remove(); });
+            return;
+          }
           var offen = document.querySelector('.dk-titelfeld, [data-dk-zusfeld]:not([hidden]), .dk-antwort, .dk-frage, .dk-wahlmodus, details.dk-akt[open], .dk-arbeit textarea:focus, .dk-arbeit input:focus, .dk-arbeit select:focus, .loeschen-frage');
           if (unruhig || offen) return;
           location.replace(location.pathname + location.search.replace(/([?&])(ok|fehler|s)=[^&]*&?/g, '$1').replace(/[?&]$/, ''));
         }).catch(function () { /* nächster Versuch */ });
-    }, 8000);
+    }, raster.hasAttribute('data-dk-eilig') ? 2500 : 8000);
   }
   // ---- E-Mails: Zeilen auf einen Ordner ziehen (mehrere mit Strg/Umschalt + Klick), „Rückgängig“, Antwortvorschläge ----
   var ordner = document.querySelector('[data-dk-ordner]');

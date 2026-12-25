@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Frist, Ki, Kim, MailAnsicht, Mailarchiv, Merkblatt, MerkblattAnsicht, Mitteilen, Patientenpost, Post, Rueck, Speicher, Uebernahme, Verarbeitung, Vertretung, Vidierknoepfe, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Frist, Ki, Kim, MailAnsicht, Mailarchiv, Merkblatt, MerkblattAnsicht, Mitteilen, Patientenpost, Post, Rueck, Speicher, Uebergabe, Uebernahme, Verarbeitung, Vertretung, Vidierknoepfe, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -46,6 +46,10 @@ try {
     try { AufgabenModul::melden(); } catch (Throwable) { /* nur Zahlen für „Mein Tag“ in Aufgaben; nie die Seite stören */ }
     $personen = $k->personen();
     Vertretung::personen($personen);
+    // Per GDT Übergebenes: Hat der PC es geschrieben? Erst dann ist ein Dokument in der Akte und erledigt.
+    $stand = $rel === '/stand' ? Dokumente::stand() : '';
+    $gdt = [0, 0];
+    try { $gdt = Uebergabe::abgleichen($k); } catch (Throwable) { /* der Dienst holt es nach */ }
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
     $json = static function (array $d, int $code = 200): never {
@@ -75,7 +79,8 @@ try {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         // Ein Fax zu einem Dokument ist unterwegs: Ergebnis gleich von der Telefonanlage holen (sonst erst mit dem Dienst)
         $faxStand();
-        $json(['stand' => Dokumente::stand()]);
+        // Nur etwas in T2med angekommen, sonst nichts Neues: Die Seite nimmt die Zeilen still heraus, statt neu zu laden
+        $json(['stand' => Dokumente::stand()] + ($gdt[0] > 0 && $gdt[1] === 0 ? ['angekommen' => $stand, 'unterwegs' => Uebergabe::nummern()] : []));
     }
     // ---- Faxen direkt am Dokument ----
     if ($rel === '/kontakte') {
@@ -477,8 +482,7 @@ try {
                     // Text des Akteneintrags steht rechts am Dokument und lässt sich dort ändern; „Text speichern“ legt noch nicht ab.
                     if (isset($_POST['akte_text'])) Dokumente::akteTextSpeichern($id, $text('akte_text'), $wer['name']);
                     if ($text('nur') === 'speichern') dk_weiter($zurueck . '#dk-akte', 'akte-text');
-                    Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name'], null, !empty($_POST['trotzdem']), (int)$text('nachgesehen'));
-                    dk_weiter($bleib($base . '/'), 'abgelegt');
+                    dk_weiter($bleib($base . '/'), Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name'], null, !empty($_POST['trotzdem']), (int)$text('nachgesehen')));
                 case 'akte-nochmal':
                     Akte::nochmal($k, $id, $wer['name']);
                     dk_weiter($zurueck, 'akte-nochmal');
@@ -524,7 +528,7 @@ try {
                     $notiz = (string)(Dokumente::eins($id)['vidiert_notiz'] ?? '');
                     $abgelegt = Akte::nachVidieren($k, $id, $notiz !== '' && in_array($notiz, array_column(Dokumente::aufgaben($id), 'text'), true));
                     $zusatz = ($neue ? (count($neue) === 1 ? 'Aufgabe' : count($neue) . ' Aufgaben') . ' an die Anmeldung' : ($notiz !== '' ? 'Vermerk' : ''))
-                        . ($notiz !== '' ? ' „' . mb_strimwidth($notiz, 0, 60, '…') . '“' : '') . ($abgelegt ? ($neue || $notiz !== '' ? ', ' : '') . 'in die T2med-Akte gelegt' : '');
+                        . ($notiz !== '' ? ' „' . mb_strimwidth($notiz, 0, 60, '…') . '“' : '') . ($abgelegt ? ($neue || $notiz !== '' ? ', ' : '') . (Uebergabe::laufend($id) !== null ? 'geht jetzt an T2med' : 'in die T2med-Akte gelegt') : '');
                     if ($mt > 0 && ($m = Mitteilen::eigene($mt, $wer['login']))) $zusatz = Mitteilen::WEGE[$m['weg']] . ' an den Patienten „' . Mitteilen::TEXTE[$m['text']] . '“' . ($zusatz !== '' ? ', ' . $zusatz : '');
                     // „Gesehen und weiter“ und die Tagesübersicht führen zum nächsten Dokument bzw. zurück in die Übersicht.
                     $weiterMitRueck($ziel, Rueck::merken('gesehen', $vorher, $wer, (string)$dieser, $neue, $zusatz, $mt));

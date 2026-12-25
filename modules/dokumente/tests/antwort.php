@@ -376,7 +376,17 @@ dienst("$dir/austausch", $f5, true);
 check(Akte::antwortenLauf($modul()) === [1, 0], 'GDT im Hintergrund');
 $erg = glob("$dir/gdt/gdt-*.json");
 $j = json_decode((string)file_get_contents($erg[0] ?? ''), true);
-check(count($erg) === 1 && $j['platz'] === $platz['id'] && $j['pdf'] !== '' && $j['patient']['nummer'] === '812' && Dokumente::eins($c4)['status'] === 'erledigt', 'an den gemerkten PC, danach erledigt');
+check(count($erg) === 1 && $j['platz'] === $platz['id'] && $j['pdf'] !== '' && $j['patient']['nummer'] === '812' && Dokumente::eins($c4)['status'] === 'offen' && Faxen::eins($f5)['akte_stand'] === 'laeuft', 'an den gemerkten PC, noch nicht erledigt');
+// Erst die Rückmeldung vom PC zählt; bis dahin versucht es niemand noch einmal, auch nicht nach Stunden (der PC ist abends aus)
+$melden = static function (string $stand) use ($dir): void { foreach (glob("$dir/gdt/gdt-*.json") as $x) { unlink($x); file_put_contents("$dir/gdt/quittung-" . substr(basename($x), 4, 16) . '.json', json_encode(['format' => 1, 'stand' => $stand, 'text' => 'PDF nicht geschrieben', 'zeit' => time()])); } };
+check(Akte::antwortenLauf($modul(), time() + 40000) === [0, 0] && Faxen::eins($f5)['akte_stand'] === 'laeuft' && count(glob("$dir/gdt/gdt-*.json")) === 1, 'PC abends aus: wartet bis morgens');
+$melden('fehler');
+Akte::antwortenLauf($modul());
+check(Faxen::eins($f5)['akte_stand'] === 'hand' && !(int)Faxen::eins($f5)['akte_dok'] && str_contains(Faxen::eins($f5)['akte_fehler'], 'PDF nicht geschrieben') && Dokumente::eins($c4)['status'] === 'offen', 'am PC gescheitert: Knopf am Dokument');
+Akte::antwortAblegen($kg, $f5, 'Anna Muster', null);
+$melden('ok');
+Akte::antwortenLauf($modul());
+check(Faxen::eins($f5)['akte_stand'] === 'fertig' && (int)Faxen::eins($f5)['akte_dok'] === 1 && Dokumente::eins($c4)['status'] === 'erledigt' && !glob("$dir/gdt/*"), 'am PC geschrieben: danach erledigt');
 // Device Flow und GDT zugleich: zuerst Device Flow; GDT als Ersatz nur, wenn sicher nichts geschrieben ist, nur an den gemerkten PC und nie bei anderem Patienten
 $verbinden(['t2med_zugang' => ['weg' => 'gdt', 'gdt' => true, 'aufruf' => false, 'ohne' => true, 'ordner' => "$dir/gdt"]] + $verb);
 $beide = static function (string $wort, array $mehr = []) use ($fax, $heim, $patient, $kg, $ein, $anna, $dir): array {
