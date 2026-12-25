@@ -1110,6 +1110,28 @@ Am Anliegen zeigt das Telefon freie Zeiten; vergeben wird nur nach einem Klick. 
    Der Kalender schreibt `links/<Kennung des Anliegens>.json`: `{"format": 1, "fassung", "vorgang", "stand": "wartet|offen|gebucht|abgelaufen|fehler|zurueck|erledigt", "bis", "sms", "wer", "zeit", "fuer"}`, ohne Patient, Terminart und Code.
    Solange der Link gilt, steht das Anliegen auf Wiedervorlage; läuft er ab oder kommt er nicht an, steht es wieder unter „Neu“.
 
+## Erinnerungsanruf (Kalender ↔ Telefon)
+
+Das Telefon ruft Patienten vor dem Termin automatisch an (Vorgabe aus). **Der Kalender entscheidet, wen, wann und wie oft; das Telefon wählt und spricht nur.** Austausch in `kalender_telefon/ansage`; Dateien 0660, geschrieben wird in einem Zug (`.tmp`, dann umbenannt).
+
+| Datei | von | Inhalt |
+|---|---|---|
+| `schluessel.json` | Kalender | `{"format": 1, "pk"}`: X25519, dasselbe Schlüsselpaar wie im Telefonmenü |
+| `bereit.json` | Kalender | `{"format": 1, "an", "ansagen": ["morgen-0630", "1-0480"], "arten": {"<Kennung>": "<Name>"}}`. `ansagen`: morgen bzw. Wochentag 1–5 und Minute des Tages; `arten` nur, wenn Nachrichten die Terminart nennen dürfen. Geschrieben nur bei Änderungen |
+| `telefon.json` | Telefon | `{"format": 1, "stand": "ok|ablauf|stimme|leitung|ansagen", "bereit", "fehlt": [], "telefone": [{"nummer", "name"}]}`. `bereit` = SHA-256 der `bereit.json`, auf die sich das bezieht: Passt es nicht, wird nicht angerufen. `fehlt` = Uhrzeiten ohne Ansage. Älter als 30 Minuten gilt sie nicht |
+| `ruf.json` | Kalender | `{"format": 1, "ruf": "<32 Hex>", "bis"}`: Ein Anruf ist fällig. Das Telefon sieht jede Minute nach und beginnt jede Kennung höchstens einmal |
+| `auftraege/<32 Hex>.json` | Telefon | versiegelt wie im Telefonmenü, AAD `praxisherz-menue-v1|ansage|<Name>`; Klartext `{"format": 1, "art", "ruf", "zeit", "k", …}`, `k` = Schlüssel für die Antwort (32 Byte, base64url), nur einmal benutzt |
+| `antworten/<32 Hex>.json` | Kalender | `{"format": 1, "auftrag", "nonce", "ct"}`: ChaCha20-Poly1305 mit `k`, AAD `praxisherz-menue-v1|antwort|<Name>` |
+
+Fragen in dieser Reihenfolge; jede gilt 10 Sekunden (`ende` 300) und wird höchstens einmal beantwortet, die Datei ist vorher gelöscht:
+
+1. `wen` → `{"stand": "anrufen", "nummer", "intern"}` oder `weg`. Der Kalender prüft dabei alles noch einmal. Ab hier zählt der Versuch.
+2. `geburt` mit `geburt` (TTMMJJJJ) → `ok` mit `ansage` und `art`, `falsch` oder nach dem dritten Mal `schluss`. Vorher erfährt das Telefon nichts zum Termin.
+3. `wahl` mit `wahl` 1 (kommt), 2 (anderer Termin), 3 (absagen), 9 (keine Anrufe mehr) → `ok` oder `weg`. Nur nach `ok` sagt das Telefon, dass es geklappt hat.
+4. `ende` mit `ausgang` `nicht_da|still|falsch|belegt|fehler`, ohne Antwort. `belegt` zählt nicht als Versuch.
+
+Bei `intern: true` (Probeanruf) ist `nummer` ein eigenes Telefon, der Termin erfunden. Offen steht im Ordner nie, wer angerufen wird oder wann sein Termin ist.
+
 ## Akuttermin online (Kalender ↔ Homepage ↔ WordPress-Plugin, Plugin ab 0.16.0)
 
 Patienten nehmen auf der Homepage selbst einen Akuttermin und sagen ihn ab. **Grundsatz: Wem die Zeit gehört, der vergibt sie.** Der Kalender sperrt eine Zeit bei sich,

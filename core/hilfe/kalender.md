@@ -3,7 +3,7 @@ titel: Kalender: Termine vergeben
 kurz: Akutzeiten eintragen, Termine vergeben, online und am Telefon buchen lassen, absagen, wenn der Arzt ausfällt, und an Termine erinnern.
 gruppe: Im Praxisalltag
 reihe: 50
-suche: kalender termin termine vergeben akuttermin akutzeiten akutsprechstunde terminzeiten eintragen einschieben online buchen online-buchung telefonmenü am telefon buchen selbst buchen taste anrufer bucht homepage terminlink patient wählt selbst arzt fällt aus krank absagen telefonliste terminerinnerung erinnern sms t2med sperren
+suche: kalender termin termine vergeben akuttermin akutzeiten akutsprechstunde terminzeiten eintragen einschieben online buchen online-buchung telefonmenü am telefon buchen selbst buchen taste anrufer bucht homepage terminlink patient wählt selbst arzt fällt aus krank absagen telefonliste terminerinnerung erinnern sms automatischer anruf automatisch anrufen t2med sperren
 programm: /kalender/
 symbol: kalender
 seiten: /kalender/vergeben#termin-vergeben /kalender/links#terminlink /kalender/ausfall#arzt-faellt-aus /kalender/telefonliste#arzt-faellt-aus /kalender/einstellungen#akutzeiten
@@ -15,7 +15,7 @@ Den Kalender öffnen Sie links mit [[Kalender]]. Steht er dort nicht, installier
 
 > Achtung: Praxisherz und T2med kennen die Termine des anderen nicht. Sperren Sie die Zeiten, die Sie hier eintragen, auch in T2med. Sonst gibt es Termine doppelt.
 
-**Ausgeschaltet, bis Sie es einschalten:** Online-Buchung, Buchen am Telefon, Terminlink und Terminerinnerung.
+**Ausgeschaltet, bis Sie es einschalten:** Online-Buchung, Buchen am Telefon, Terminlink, Terminerinnerung und automatischer Anruf.
 
 ## Akutzeiten eintragen {#akutzeiten}
 Das machen Sie einmal. Danach zeigt der Kalender von selbst die freien Zeiten.
@@ -276,3 +276,25 @@ Setzen Sie Haken bei den Terminarten, an die erinnert werden soll. Beim Akutterm
 Fragen Sie beim Vergeben, ob Sie erinnern dürfen. Sagt der Patient ja, setzen Sie den Haken [[Darf an Termine erinnert werden (bitte fragen)]]. Fällt es Ihnen erst später ein, klicken Sie am Termin auf die drei Punkte und auf [[Hat Erinnerungen zugestimmt]].
 
 > Danach: In der Tagesliste steht am Termin, wann der Patient erinnert wird oder warum nicht. In der Nachricht steht nie, worum es geht.
+
+## Patienten vor dem Termin automatisch anrufen {#automatischer-anruf}
+Manche Patienten können weder SMS noch E-Mail bekommen. Diese kann Praxisherz vor dem Termin anrufen. Eine Computerstimme sagt Tag und Uhrzeit. Angerufen wird nur, wer zugestimmt hat. Sie brauchen dafür das Modul Telefon und die Terminerinnerung.
+
+#### Einschalten
+Klicken Sie auf [[Einstellungen]], dann auf [[Erinnerung und SMS]]. Setzen Sie bei „Automatischer Anruf“ den Haken [[Anrufen, wenn SMS und E-Mail nicht gehen]].
+
+#### Uhrzeit und Versuche wählen
+Wählen Sie, in welchen Stunden angerufen wird und wie oft, wenn niemand abhebt. Klicken Sie auf [[Speichern]].
+
+#### Den Anruf selbst anhören
+Wählen Sie darunter Ihr Telefon und klicken Sie auf [[Probe anrufen]]. Tippen Sie das Geburtsdatum ein, das dort steht. Der Termin ist erfunden.
+
+#### Patienten fragen
+Fragen Sie beim Vergeben, ob Sie automatisch anrufen dürfen. Sagt der Patient ja, setzen Sie den Haken [[Darf automatisch angerufen werden (bitte fragen)]]. Später geht es am Termin über die drei Punkte.
+
+#### Was der Patient hört
+Er tippt zuerst sein Geburtsdatum ein. Dann hört er Tag und Uhrzeit und drückt eine Taste: 1 für „ich komme“, 2 für einen anderen Termin, 3 zum Absagen, 9 für „keine Anrufe mehr“.
+
+> Danach: In der Tagesliste steht am Termin, was der Patient gewählt hat. Möchte er einen anderen Termin oder war er nicht zu erreichen, steht er unter „Bitte klären“. Nach einer Absage ist die Zeit wieder frei.
+
+> Achtung: Angerufen wird am letzten offenen Praxistag vor dem Termin. Geht ein Anrufbeantworter an, legt der Computer auf und sagt nichts vom Termin.

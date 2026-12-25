@@ -17,7 +17,7 @@ final class Aktionen {
      * Eine Aktion steht nur an einer Stelle (tests/aufbau.php).
      * @var list<class-string>
      */
-    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class, AusfallAktionen::class, MenueAktionen::class, RegelnAktionen::class, WartelisteAktionen::class, WartendeAktionen::class];
+    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class, AusfallAktionen::class, MenueAktionen::class, RegelnAktionen::class, WartelisteAktionen::class, WartendeAktionen::class, ErinnerungsanrufAktionen::class];
 
     /** Nötiges Recht, '' = diese Aktion gibt es nicht */
     public static function recht(string $aktion): string { return self::RECHTE[$aktion] ?? (($c = self::eigene($aktion)) !== null ? $c::RECHTE[$aktion] : ''); }

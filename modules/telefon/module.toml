@@ -195,10 +195,10 @@ purpose = "Wiedervorlagen auch an einen Arbeitsplatz geben und in „Mein Tag“
 module = "personal"
 purpose = "Rückfragen an die Vertretung geben und Anliegen fehlender Personen übernehmen (nur Anmeldenamen je Tag, nie der Grund)"
 
-# Kalender: freie Zeit am Anliegen vergeben. Hin geht nach einem Klick eine verschlüsselte Übergabe, zurück nur Uhrzeit und Stand (nie Angaben zum Patienten).
+# Kalender: freie Zeit am Anliegen vergeben. Hin geht nach einem Klick eine verschlüsselte Übergabe, zurück nur Uhrzeit und Stand (nie Angaben zum Patienten). Dazu der automatische Anruf vor dem Termin: Nummer, Geburtsdatum und Uhrzeit nur verschlüsselt.
 [[exchange]]
 module = "kalender"
-purpose = "Termin am Anliegen vergeben (Angaben zum Patienten verschlüsselt, 120 Sekunden) und seinen Stand anzeigen"
+purpose = "Termin am Anliegen vergeben und anzeigen, Patienten vor dem Termin anrufen (Angaben zum Patienten verschlüsselt)"
 
 [backup]
 # Seit beta.159 der ganze Datenordner (vorher nur die Einstellungen): Anliegen mit Schlüssel, Antworttexte, Ansagetexte, Wartemusik, Statistik.
@@ -213,7 +213,7 @@ exclude = ["/var/lib/praxisherz/telefon/.cache", "/var/lib/praxisherz/telefon/fi
 [[backup.optional]]
 id = "ansagen"
 label = "Erzeugte Sprachdateien der Ansagen (lassen sich neu erzeugen; mit Google kostet das Anfragen)"
-paths = ["/var/lib/praxisherz/telefon/kienzlefon/ansagen-master", "/var/lib/praxisherz/telefon/kienzlefon/einfach", "/var/lib/praxisherz/telefon/kienzlefon/live", "/var/lib/praxisherz/telefon/kienzlefon/akut"]
+paths = ["/var/lib/praxisherz/telefon/kienzlefon/ansagen-master", "/var/lib/praxisherz/telefon/kienzlefon/einfach", "/var/lib/praxisherz/telefon/kienzlefon/live", "/var/lib/praxisherz/telefon/kienzlefon/akut", "/var/lib/praxisherz/telefon/kienzlefon/terminanruf"]
 default = false
 
 [setup]

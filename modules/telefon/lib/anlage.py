@@ -2165,6 +2165,8 @@ def anwenden(cfg: dict) -> dict:
         sonder, rot_dial = kc.special_queue.name, (f'Dial(PJSIP/{kc.ivr.red_extension},{kc.ivr.red_ring_seconds}' if kc.ivr.red_enabled else '')
     files = _rueckruf().anwenden(klingelton_anwenden(files, c, sonder, rot_dial), c, KZF_DATA, PROGRAM / 'lib' / 'rueckruf.agi', DATA,
                                  national(c['telefon'].get('kennung_aus') or c['telefon'].get('nummer_ein') or ''))
+    import kzf_terminanruf
+    files = kzf_terminanruf.anwenden(files, c, PROGRAM / 'lib' / 'terminanruf.agi', DATA)
     files = geraete_anwenden(rechner_anwenden(plus_doppelt_entfernen(zielname_anwenden(pfade_ersetzen(files))), c), c)
     if c['kienzlefon']['aktiv']:
         rufstufen_nullen(c)
@@ -2848,6 +2850,15 @@ def sprachmenue_schreiben(job: dict) -> dict:
     return {'ok': True, 'geaendert': True}
 
 
+def termin_anruf(job: dict) -> dict:
+    """Automatischen Anruf vor einem Termin beginnen (lib/kzf_terminanruf.py); wen er erreicht, erfährt die Anlage erst danach vom Kalender."""
+    ruf = str(job.get('ruf') or '')
+    if not re.fullmatch(r'[0-9a-f]{32}', ruf):
+        raise Fehler('Kennung ungültig.')
+    code, _ = rx(f'channel originate Local/s@ph-terminanruf-halt/n extension {ruf}@ph-terminanruf')
+    return {'ok': code == 0}
+
+
 def main(argv: list[str]) -> int:
     action = argv[1] if len(argv) > 1 else ''
     try:
@@ -2891,6 +2902,10 @@ def main(argv: list[str]) -> int:
             return 0
         if action in ('kanaele', 'kanaele-beenden'):
             print(json.dumps({'kanaele': kanaele()} if action == 'kanaele' else kanaele_beenden(), ensure_ascii=False))
+            return 0
+        if action == 'termin-anruf':
+            raw = sys.stdin.read(10_000)
+            print(json.dumps(termin_anruf(json.loads(raw) if raw.strip() else {}), ensure_ascii=False))
             return 0
         if action == 'status':
             print(json.dumps(status(), ensure_ascii=False))

@@ -40,6 +40,14 @@
     });
   });
 
+  // ---- Termin vergeben: „Darf automatisch angerufen werden“, nur bei Patienten ohne SMS und E-Mail ----
+  var anruf = eins('[data-kal-anruf]');
+  if (anruf) document.addEventListener('kal:patient', function (e) {
+    var a = e.detail && e.detail.anruf || '', haken = eins('input', anruf);
+    eins('label', anruf).hidden = haken.disabled = a !== 'frage'; if (a !== 'frage') haken.checked = false;
+    eins('p', anruf).hidden = a !== 'ja'; anruf.hidden = !a;
+  });
+
   // ---- Termin vergeben: „Darf an Termine erinnert werden“ oder „Wird am Mo 04.01. erinnert.“, dazu der Zähler ----
   var darf = eins('[data-kal-darf]'), zaehler = eins('[data-kal-zaehler]'), stand = '', beginn = 0;
   if (!darf && !zaehler) return;

@@ -32,7 +32,7 @@ final class TagAnsicht extends Ansicht {
     /** Prüfwert über alle Termine, gesperrten Tage und Zeiten: Ändert ihn jemand an einem anderen PC, lädt die Liste neu. Ohne Angaben zum Patienten. */
     public static function stand(\PraxisherzModul $k): string {
         $z = Speicher::zeile('SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS m, COALESCE(SUM(fassung), 0) AS f FROM termine');
-        return substr(hash('sha256', implode('.', array_map('strval', (array)$z)) . '|' . Zeit::heute() . '|' . Tagessperre::stand() . '|' . Zeitsperre::stand() . '|' . Online::pruefwert($k) . '|' . Menue::pruefwert() . '|' . Verzug::pruefwert() . Erinnerung::pruefwert() . TagZeiten::pruefwert() . Terminlink::pruefwert() . Terminbogen::pruefwert() . Warteliste::pruefwert() . Ausfall::stand()), 0, 16);
+        return substr(hash('sha256', implode('.', array_map('strval', (array)$z)) . '|' . Zeit::heute() . '|' . Tagessperre::stand() . '|' . Zeitsperre::stand() . '|' . Online::pruefwert($k) . '|' . Menue::pruefwert() . '|' . Erinnerungsanruf::pruefwert() . '|' . Verzug::pruefwert() . Erinnerung::pruefwert() . TagZeiten::pruefwert() . Terminlink::pruefwert() . Terminbogen::pruefwert() . Warteliste::pruefwert() . Ausfall::stand()), 0, 16);
     }
 
     // ---- Oben -------------------------------------------------------------------------------------------------------
@@ -65,15 +65,16 @@ final class TagAnsicht extends Ansicht {
                 $text .= ': ' . implode(', ', array_map(static fn(array $x): string => '<a href="' . self::a('/?tag=' . $x['tag'] . '&id=' . $x['id']) . '#t' . $x['id'] . '">' . Zeit::kurz($x['tag']) . ', ' . $x['uhr'] . '</a>', $andere)) . '. Absagen geht am Termin.';
             }
             $wann = Zeit::kurz($z['tag']) . ', ' . $z['uhr'];
-            $woher[$t && $t['menue'] ? 'Telefon' : 'der Homepage'] = true;
-            $nr = $t ? $t['handy'] ?: ($t['menue'] ? $t['rueckruf'] : '') : '';
+            $anruf = Klaeren::vomAnruf($z);
+            if (!$anruf) $woher[$t && $t['menue'] ? 'Telefon' : 'der Homepage'] = true;
+            $nr = $t ? ($anruf ? Erinnerungsanruf::ziel($k, $t + ['sicher' => 1])['nummer'] ?? '' : '') ?: ($t['handy'] ?: ($t['menue'] ? $t['rueckruf'] : '')) : '';
             $hoeren = $z['grund'] === 'telefon' && $t ? self::aufnahme($k, $t, 'button small') : '';
-            $o .= '<li id="k' . $z['id'] . '"><div>' . ($t ? '<a href="' . self::a('/?tag=' . $z['tag'] . '&id=' . $t['id']) . '#t' . $t['id'] . '"><strong>' . $wann . '</strong></a> ' . self::name($t['name'], 'span') . ' ' : '<strong>Online gebucht um ' . $wann . ' Uhr.</strong> ') . $text . ($nr !== '' ? ' <span class="kal-nr" data-kal-p>' . ($t['handy'] !== '' ? 'Handynummer' : 'Nummer') . ': ' . self::h(self::nr($nr)) . '</span>' : '') . '</div><div class="kal-knoepfe">' . $hoeren
-                . ($t ? ($z['grund'] === 'abstand' || str_starts_with($z['grund'], 'verschieben') ? '<a class="button small" href="' . self::a('/verlegen?id=' . $t['id']) . '">Verlegen</a>' : '') : '<a class="button small" href="' . self::a('/vergeben?beginn=' . Zeit::punkt($z['tag'], (int)substr($z['uhr'], 0, 2) * 60 + (int)substr($z['uhr'], 3)) . '&trotz=einschieben') . '">Termin von Hand eintragen</a>' . self::form('klaeren-frei', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small" data-frage="Hat sich niemand gemeldet?">Zeit freigeben</button>', 'inline'))
+            $o .= '<li id="k' . $z['id'] . '"><div>' . ($t ? '<a href="' . self::a('/?tag=' . $z['tag'] . '&id=' . $t['id']) . '#t' . $t['id'] . '"><strong>' . $wann . '</strong></a> ' . self::name($t['name'], 'span') . ' ' : '<strong>Online gebucht um ' . $wann . ' Uhr.</strong> ') . $text . ($nr !== '' ? ' <span class="kal-nr" data-kal-p>' . ($t['handy'] !== '' && !$anruf ? 'Handynummer' : 'Nummer') . ': ' . self::h(self::nr($nr)) . '</span>' : '') . '</div><div class="kal-knoepfe">' . $hoeren
+                . ($t ? (in_array($z['grund'], ['abstand', 'anruf_verlegen'], true) || str_starts_with($z['grund'], 'verschieben') ? '<a class="button small" href="' . self::a('/verlegen?id=' . $t['id']) . '">Verlegen</a>' : '') : '<a class="button small" href="' . self::a('/vergeben?beginn=' . Zeit::punkt($z['tag'], (int)substr($z['uhr'], 0, 2) * 60 + (int)substr($z['uhr'], 3)) . '&trotz=einschieben') . '">Termin von Hand eintragen</a>' . self::form('klaeren-frei', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small" data-frage="Hat sich niemand gemeldet?">Zeit freigeben</button>', 'inline'))
                 . self::form('klaeren-erledigt', ['id' => $z['id'], 'von_tag' => $z['tag']], '<button class="secondary small">' . ($z['grund'] === 'doppelt' ? 'Beide so lassen' : (in_array($z['grund'], ['abstand', 'regel'], true) ? 'So lassen' : 'Erledigt')) . '</button>', 'inline') . '</div></li>';
         }
         $links = BuchungAnsicht::linkZeilen($k);
-        return ($o . $links === '' ? '' : '<section class="kal-klaeren" id="klaeren"><h2>' . self::ico('warnung') . 'Bitte klären</h2>' . ($o === '' ? '' : '<p>' . (!isset($woher['Telefon']) ? 'Von der Homepage.' : (count($woher) > 1 ? 'Von Homepage und Telefon.' : 'Vom Telefonmenü.')) . ' Am Telefon nie bestätigen, ob jemand Patient ist.</p>') . '<ul>' . $o . $links . '</ul></section>') . BuchungAnsicht::unterwegs();
+        return ($o . $links === '' ? '' : '<section class="kal-klaeren" id="klaeren"><h2>' . self::ico('warnung') . 'Bitte klären</h2>' . ($woher === [] ? '' : '<p>' . (!isset($woher['Telefon']) ? 'Von der Homepage.' : (count($woher) > 1 ? 'Von Homepage und Telefon.' : 'Vom Telefonmenü.')) . ' Am Telefon nie bestätigen, ob jemand Patient ist.</p>') . '<ul>' . $o . $links . '</ul></section>') . BuchungAnsicht::unterwegs();
     }
 
     /** Zeile „Online buchbar“ mit dem Notschalter: ein Klick, ohne Rückfrage. */

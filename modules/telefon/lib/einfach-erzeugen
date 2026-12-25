@@ -19,6 +19,7 @@ import kzf_akut  # noqa: E402
 import kzf_einfach  # noqa: E402
 import kzf_live  # noqa: E402
 import kzf_rueckruf  # noqa: E402
+import kzf_terminanruf  # noqa: E402
 
 VERBINDUNG = Path(os.environ.get('PRAXISHERZ_VERBINDUNG', '/etc/praxisherz/verbindungen/module/telefon.json'))
 QUELLE = 'praxisherz-zeiten'
@@ -57,6 +58,10 @@ def main() -> int:
         print(kzf_akut.erzeugen(config, anlage.KZF_DATA))        # Akuttermin im Telefonmenü (lib/kzf_akut.py)
     except Exception as e:  # noqa: BLE001 – freiwillig: Fehlt davon etwas, bucht nur das Menü nicht. Ansagen zu Urlaub und Schließung dürfen daran nie scheitern
         print(f'Akuttermin am Telefon: Ansagen nicht erzeugt ({type(e).__name__})', file=sys.stderr)
+    try:
+        print(kzf_terminanruf.erzeugen(config, anlage.KZF_DATA))      # automatischer Anruf vor dem Termin (lib/kzf_terminanruf.py)
+    except Exception as e:  # noqa: BLE001 – freiwillig wie der Akuttermin
+        print(f'Anruf vor dem Termin: Ansagen nicht erzeugt ({type(e).__name__})', file=sys.stderr)
     print(rueckruf)
     return 0
 

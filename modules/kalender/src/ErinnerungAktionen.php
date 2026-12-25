@@ -17,6 +17,8 @@ final class ErinnerungAktionen {
         switch ($aktion) {
             case 'erinnerung-speichern':
                 $neu = Erinnerung::speichern($k, $in);
+                Erinnerungsanruf::markeSetzen();
+                ErinnerungsanrufDienst::bereitstellen($k);
                 return [$neu ? 'Die Erinnerung ist an. Sie gilt auch für Termine, die schon vergeben sind.' : (Erinnerung::an() ? 'Gespeichert.' : 'Die Erinnerung ist aus.'), '/einstellungen#erinnerung'];
             case 'aendern-speichern':
                 $art = is_string($in['art'] ?? null) ? $in['art'] : '';

@@ -108,6 +108,7 @@ final class ErinnerungAnsicht extends Ansicht {
         self::$termin = ['id' => $t['id'], 'tag' => $t['tag']];
         $l = self::lage($t);
         unset(self::$lage[$t['id']]);                                                                 // das Menü steht vor der Zeile; danach gilt wieder, was in der Datenbank steht
+        if (!in_array($l['art'], ['fehler', 'verschickt', 'geplant'], true) && ($o = ErinnerungsanrufAnsicht::zeile(self::$modul ?? \kal_modul(), $t)) !== '') return $o;
         $am = static fn(): string => Zeit::tagVon($l['am']) === Zeit::heute() ? 'heute' : 'am ' . Zeit::kurz(Zeit::tagVon($l['am']));
         if ($l['art'] === 'fehler') return '<small class="kal-fehler" title="' . self::h($l['grund'] ?: 'Nicht verschickt.') . '">Erinnerung nicht verschickt</small>';
         if ($l['art'] === 'verschickt') return '<small class="muted" title="um ' . Zeit::uhrVon($l['am']) . ' Uhr">' . $am() . ' erinnert</small>';
@@ -124,7 +125,7 @@ final class ErinnerungAnsicht extends Ansicht {
     public static function menue(array $t): string {
         $offen = in_array($t['stand'], ['gebucht', 'vorgemerkt'], true);
         $v = $offen ? (string)(Terminarten::eine($t['terminart'])['vorbereitung'] ?? '') : '';
-        return ($offen && self::lage($t)['frage'] ? self::form('erinnerung-ja', ['id' => $t['id'], 'von_tag' => $t['tag']], '<button class="kal-eintrag" title="Dürfen wir Sie per SMS oder E-Mail an Termine erinnern?">Hat Erinnerungen zugestimmt</button>') : '')
+        return ($offen && self::lage($t)['frage'] ? self::form('erinnerung-ja', ['id' => $t['id'], 'von_tag' => $t['tag']], '<button class="kal-eintrag" title="Dürfen wir Sie per SMS oder E-Mail an Termine erinnern?">Hat Erinnerungen zugestimmt</button>') : '') . ($offen ? ErinnerungsanrufAnsicht::menue(self::$modul ?? \kal_modul(), $t) : '')
             . ($v !== '' ? '<p class="kal-vorbereitung">Vorbereitung: ' . self::h($v) . '</p>' : '');
     }
 
@@ -146,7 +147,7 @@ final class ErinnerungAnsicht extends Ansicht {
     /** Unter der SMS: Haken „Darf an Termine erinnert werden“; erst mit dem Patienten zu sehen (erinnerung.js), ausgewertet in ErinnerungAktionen::nachVergeben. Darunter der Zähler. */
     public static function haken(\PraxisherzModul $k, array $art): string {
         $stufen = Erinnerung::an() && Erinnerung::bereit($k) ? Erinnerung::stufen($art) : [];
-        return RegelnAnsicht::platz($art) . ($stufen ? '<div class="kal-darf" data-kal-darf="' . self::h((string)json_encode($stufen)) . '" data-uhr="' . Erinnerung::uhr() . '" data-kal-p hidden><label class="check" hidden><input type="checkbox" name="erinnern_ja" value="1" form="kal-form" disabled> Darf an Termine erinnert werden (bitte fragen)</label><p class="muted"></p></div>' : '')
+        return RegelnAnsicht::platz($art) . ($stufen ? '<div class="kal-darf" data-kal-darf="' . self::h((string)json_encode($stufen)) . '" data-uhr="' . Erinnerung::uhr() . '" data-kal-p hidden><label class="check" hidden><input type="checkbox" name="erinnern_ja" value="1" form="kal-form" disabled> Darf an Termine erinnert werden (bitte fragen)</label><p class="muted"></p></div>' : '') . ErinnerungsanrufAnsicht::haken($art)
             . (Zaehler::an() ? '<p class="muted" data-kal-zaehler data-kal-p hidden></p>' : '');
     }
 
@@ -155,6 +156,6 @@ final class ErinnerungAnsicht extends Ansicht {
 
     /** Zusätzliche Felder der Antwort auf die Wahl des Patienten (POST /patient, im Browser Ereignis kal:patient). $termin = 0 beim Vergeben. @return array<string,mixed> */
     public static function auskunft(\PraxisherzModul $k, array $patient, string $art, int $termin): array {
-        return ['erinnern' => !$termin && Erinnerung::an() && Erinnerung::stufen(Terminarten::eine($art)) ? Erinnerung::patient($k, $patient) : '', 'zaehler' => $termin ? '' : Zaehler::satz(Zaehler::fuer($k, $patient)), 'regeln' => $termin ? [] : Regeln::hinweise($k, $patient, $art)];
+        return ['erinnern' => !$termin && Erinnerung::an() && Erinnerung::stufen(Terminarten::eine($art)) ? Erinnerung::patient($k, $patient) : '', 'anruf' => !$termin && Erinnerungsanruf::passt(Terminarten::eine($art)) ? Erinnerungsanruf::patient($k, $patient) : '', 'zaehler' => $termin ? '' : Zaehler::satz(Zaehler::fuer($k, $patient)), 'regeln' => $termin ? [] : Regeln::hinweise($k, $patient, $art)];
     }
 }

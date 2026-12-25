@@ -18,8 +18,8 @@ function menue_an(string $dir, PraxisherzModul $k): void {
 function telefon(string $stand): void { file_put_contents(Menue::ordner('telefon.json'), json_encode(['format' => 1, 'zeit' => time(), 'stand' => $stand])); }
 
 /** Hülle wie vom Telefon. */
-function versiegeln(string $art, string $name, array|string $klar): string {
-    $pk = (string)base64_decode(strtr(json_decode((string)file_get_contents(Menue::ordner('schluessel.json')), true)['pk'], '-_', '+/'));
+function versiegeln(string $art, string $name, array|string $klar, string $pk = ''): string {
+    $pk = (string)base64_decode(strtr(json_decode((string)file_get_contents($pk ?: Menue::ordner('schluessel.json')), true)['pk'], '-_', '+/'));
     $esk = random_bytes(32); $epk = sodium_crypto_scalarmult_base($esk); $nonce = random_bytes(12);
     $s = hash_hkdf('sha256', sodium_crypto_scalarmult($esk, $pk), 32, 'praxisherz-menue-v1', $epk . $pk);
     return (string)json_encode(['format' => 1, 'epk' => Menue::b64($epk), 'nonce' => Menue::b64($nonce),

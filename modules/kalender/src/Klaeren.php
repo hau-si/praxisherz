@@ -29,6 +29,11 @@ final class Klaeren {
         'abstand' => 'hat online eine andere Zeit gewählt. Der Abstand zu einem anderen Termin passt nicht mehr.',
         // Am Telefonmenü gebucht (Termine::menue): Der Name steht nur auf Band; erledigt sich mit der Zuordnung
         'telefon' => 'hat am Telefon gebucht. Bitte Aufnahme anhören und Patient zuordnen.',
+        // Automatischer Anruf vor dem Termin (Erinnerungsanruf)
+        'anruf_verlegen' => 'möchte einen anderen Termin. Das hat der Patient beim automatischen Anruf gewählt. Bitte zurückrufen.',
+        'anruf_offen' => 'hat den automatischen Anruf gehört, aber nichts gewählt. Bitte zurückrufen.',
+        'anruf_nicht' => 'war beim automatischen Anruf nicht zu erreichen. Bitte selbst an den Termin erinnern.',
+        'anruf_aus' => 'sollte heute automatisch angerufen werden, das ging nicht. Bitte selbst an den Termin erinnern.',
         'verschieben_nachher' => 'Der Wunsch kam erst nach der Uhrzeit des Termins hier an. Bitte anrufen.',
     ];
     private const OFFEN = "('halten', 'vorgemerkt', 'gebucht')";
@@ -62,13 +67,16 @@ final class Klaeren {
         return $liste ? array_values(array_filter($o, static fn(array $z): bool => !in_array($z['termin'], $liste, true))) : $o;
     }
 
+    /** Kommt dieser Fall vom automatischen Anruf vor dem Termin? */
+    public static function vomAnruf(array $z): bool { return str_starts_with($z['grund'], 'anruf_'); }
+
     /** Vermerk „wer“ an einem Wunsch zu verschieben, den das Verlegen erledigt hat. */
     private const VERLEGT = 'verlegt';
 
     /** Nach dem Verlegen gilt der Fall für den neuen Termin; ein Wunsch zu verschieben ist damit erledigt. Wird das Verlegen zurückgenommen ($zurueck), steht er wieder da, und was inzwischen dazukam, bleibt offen. */
     public static function umziehen(int $von, int $nach, bool $zurueck = false): void {
-        Speicher::tun("UPDATE klaeren SET erledigt = 0, wer = '' WHERE termin = ? AND wer = ? AND grund LIKE 'verschieben%'", [$nach, self::VERLEGT]);
-        if (!$zurueck) Speicher::tun("UPDATE klaeren SET erledigt = ?, wer = ? WHERE termin = ? AND erledigt = 0 AND grund LIKE 'verschieben%'", [Zeit::jetzt(), self::VERLEGT, $von]);
+        Speicher::tun("UPDATE klaeren SET erledigt = 0, wer = '' WHERE termin = ? AND wer = ? AND (grund LIKE 'verschieben%' OR grund LIKE 'anruf%')", [$nach, self::VERLEGT]);
+        if (!$zurueck) Speicher::tun("UPDATE klaeren SET erledigt = ?, wer = ? WHERE termin = ? AND erledigt = 0 AND (grund LIKE 'verschieben%' OR grund LIKE 'anruf%')", [Zeit::jetzt(), self::VERLEGT, $von]);
         Speicher::tun('UPDATE klaeren SET termin = ? WHERE termin = ? AND erledigt = 0', [$nach, $von]);
     }
 

@@ -106,5 +106,25 @@ switch ($was) {
     case 'erledigt': Vorgaenge::abschliessen($t, $argv[3], 'erledigt', 0); break;
     case 'termin': $x = Termine::eins($k, (int)$argv[3]); $zeige($x ? ['patient' => $x['patient'], 'handy' => $x['handy'], 'handy_von' => $x['handy_von'], 'stand' => $x['stand'], 'uhr' => $x['uhr'], 'tag' => $x['tag']] : null); break;
     case 'ausgang': $zeige(array_map(static fn(string $f): array => (array)json_decode((string)file_get_contents($f), true), glob("$dir/ausgang/*.json") ?: [])); break;
+    // Automatischer Anruf vor dem Termin (test_terminanruf.py). Die Uhr des Kalenders steht auf Donnerstag, 14.01.2027, 10 Uhr; Fragen und Anrufe laufen nach der wirklichen Uhr
+    case 'anruf-einrichten': case 'anruf-lauf': case 'anruf-melden': case 'anruf-stand': case 'anruf-probe': case 'anruf-bereit': case 'anruf-vergessen':
+        Zeit::$jetzt = uhr('2027-01-12', '09:00');
+        if ($was === 'anruf-einrichten') {
+            zentral("$dir/patienten", static fn(string $v) => $v::speichern(0, ['vorname' => 'Udo', 'nachname' => 'Beispielmann', 'geburt' => '1958-03-09', 'nummer' => '4792', 'tel' => ['030 23125200'], 'tel_art' => ['Privat']], 'patient'));
+            (new PDO("sqlite:$dir/patienten/patienten.sqlite"))->exec("UPDATE patienten SET einw_erinnerung = 'ja'");
+            PraxisherzKalender\Erinnerung::speichern($k, ['an' => '1', 'tage' => '1', 'uhr' => '10', 'weg' => 'sms', 'arten' => ['akut']]);
+            PraxisherzKalender\Erinnerungsanruf::speichern($k, ['an' => '1', 'von' => '10', 'bis' => '17', 'versuche' => '1', 'je_tag' => '20']);
+            $udo = ['nummer' => '4792', 'vorname' => 'Udo', 'nachname' => 'Beispielmann', 'geburtsdatum' => '1958-03-09'];
+            PraxisherzKalender\Erinnerungsanruf::merken($k, $udo, true, 'Carla Muster');
+            $zeige(Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-15', '08:00'), 'patient' => $udo, 'handy' => '', 'schon' => 1], 'Carla Muster')['id']); break;
+        }
+        if ($was === 'anruf-melden') { PraxisherzTelefon\Terminanruf::lauf(); $zeige(json_decode((string)@file_get_contents("$dir/austausch/ansage/telefon.json"), true)); break; }
+        Zeit::$jetzt = uhr('2027-01-14', '10:00');
+        if ($was === 'anruf-probe') { $zeige(PraxisherzKalender\Erinnerungsanruf::probieren($k, $argv[3])); break; }
+        if ($was === 'anruf-vergessen') { Speicher::tun('DELETE FROM anrufe'); break; }
+        if ($was === 'anruf-bereit') { PraxisherzKalender\ErinnerungsanrufDienst::bereitstellen($k); $zeige(null); break; }
+        if ($was === 'anruf-lauf') { PraxisherzKalender\ErinnerungsanrufDienst::lauf($k); $zeige(null); break; }
+        $zeige(['anrufe' => Speicher::zeilen('SELECT termin, stand, ausgang, falsch, gehoert FROM anrufe ORDER BY id'), 'termine' => array_column(Speicher::zeilen('SELECT id, stand FROM termine ORDER BY id'), 'stand'), 'klaeren' => array_column(PraxisherzKalender\Klaeren::offen(), 'grund')]);
+        break;
     default: fwrite(STDERR, "unbekannt: $was\n"); exit(2);
 }

@@ -10,7 +10,7 @@ final class EinstAnsicht extends Ansicht {
     /** $wahl = Kennung der gezeigten Terminart, „neu“ = neue anlegen; $mehr = offene Zeile unter „Mehr zu dieser Terminart“; $zeile = Zeile unter „Wann?“, die gerade bearbeitet wird; $neu = „wahl“ oder die Art der neuen Zeile */
     public static function seite(\PraxisherzModul $k, string $wahl, string $mehr = '', int $zeile = 0, string $neu = ''): string {
         $arten = Terminarten::liste(false);
-        $erinnern = ErinnerungAnsicht::fold($k);
+        $erinnern = ErinnerungAnsicht::fold($k) . ErinnerungsanrufAnsicht::fold($k);
         return '<div data-einst>'
             . self::bereich('<details class="fold" id="zeiten" data-symbol="kalender" open><summary><h2>Terminzeiten</h2>', ZeitenAnsicht::bereich($k, $arten, $wahl, $mehr, $zeile, $neu))
             . self::bereich('<details class="fold" id="online" data-symbol="bildschirm"><summary><h2>Online buchen</h2>', self::mitAnmeldung(EinstOnline::bereich($k, $mehr)))

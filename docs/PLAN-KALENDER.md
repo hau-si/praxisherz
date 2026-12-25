@@ -93,7 +93,9 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
 - **Wartende, Anmelden am Eingang, Zahlen, Sprachen – gebaut (Fassung 11, Plugin ab 0.20.0):** `Anmeldung` (Aushang mit QR-Code → `/?pa#<Code>`, Nachname und Geburtsdatum versiegelt, Paket `art: da`; nur genau ein Patient mit Termin zwei Stunden vorher bis eine Stunde danach,
   nach außen immer dieselbe Antwort), Karte der Wartenden, `Auswertung` (Summen je Woche, wandern vor dem Löschen in `wochen`, 24 Monate), Sprachwahl (feste Übersetzungen im Plugin, Schalter `sprachen`). Alles nach außen ab Werk aus.
   Der Code auf dem Aushang ist fest, bis jemand „Neuer QR-Code“ wählt. **Dokumente vor dem Termin hochladen ist nicht gebaut.**
-- **Noch nicht:** automatischer Anruf, Übergabe aus Recall und Sono.
+- **Automatischer Anruf vor dem Termin – gebaut (Fassung 11):** dritter Weg der Terminerinnerung, nur für Patienten ohne SMS und E-Mail, mit eigener Zustimmung (`anruf_ja`). Am letzten offenen Praxistag davor, 1 bis 3 Versuche, Höchstzahl am Tag, immer nur einer.
+  Der Kalender entscheidet (`Erinnerungsanruf`, `ErinnerungsanrufDienst`), das Telefon wählt und spricht (`lib/kzf_terminanruf.py`). Tag und Uhrzeit erst nach dem Geburtsdatum; der Name wird nie gesagt. Vorgabe aus. Mit echtem Asterisk über Local-Kanäle geprüft, nicht mit echter Leitung.
+- **Noch nicht:** Übergabe aus Recall und Sono.
 - **Zettel – gebaut:** Mit dem Modul Terminzettel druckt es die Zettel des Kalenders mit Logo, QR-Codes und seinem Layout (Austausch `kalender_terminzettel`); ohne das Modul oder ohne Antwort in 4 Sekunden kommt der schlichte Zettel.
 
 ## Offen

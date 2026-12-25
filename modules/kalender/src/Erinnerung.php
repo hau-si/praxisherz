@@ -106,8 +106,9 @@ final class Erinnerung {
     /**
      * Darf dieser Patient erinnert werden, und wohin? null = zurzeit nicht zu beantworten (Verzeichnis oder Verbindung fehlt): Dann wird nichts beansprucht.
      * @param array<string,mixed> $t Termine::eins(), dazu sicher @return array{weg:string, an:string, grund:string, frage:bool}|null frage = ein Klick des Teams vermerkt die Zustimmung
+     * $egal = Gäbe es einen Weg, wenn er zustimmte? (Erinnerungsanruf: angerufen wird nur, wer keinen hat)
      */
-    private static function wohin(\PraxisherzModul $k, array $t): ?array {
+    public static function wohin(\PraxisherzModul $k, array $t, bool $egal = false): ?array {
         $nein = static fn(string $grund, bool $frage = false): array => ['weg' => '', 'an' => '', 'grund' => $grund, 'frage' => $frage];
         $bereit = $k->nachrichtenBereit();
         if ((!$bereit['sms'] && !$bereit['mail']) || \PraxisherzPatienten::verzeichnis() === null) return null;
@@ -119,7 +120,7 @@ final class Erinnerung {
         if (!$e) return $nein(self::OHNE);
         $ja = (string)($e['einw_erinnerung'] ?? '');
         if ($ja === 'nein') return $nein(self::NEIN);
-        if ($ja !== 'ja') return $nein(self::FRAGE, self::fragen($e));
+        if ($ja !== 'ja' && !$egal) return $nein(self::FRAGE, self::fragen($e));
         $grund = self::OHNE;
         foreach (self::weg() === 'mail' ? ['mail', 'sms'] : ['sms', 'mail'] as $weg) {
             if (!$bereit[$weg]) continue;
