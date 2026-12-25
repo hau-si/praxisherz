@@ -108,6 +108,11 @@ purpose = "Versandwahl für Rechnungen und unterschriebene Verträge an die Kass
 module = "personal"
 purpose = "Lehrpraxis: freie Wochen und Anmeldungen; „Können Sie einspringen?“ verschicken und die Antwort zurückgeben"
 
+# Fragebogen zum Termin: Der Kalender legt Aufträge ab, zurück kommen Stand und Antworten (alles verschlüsselt).
+[[exchange]]
+module = "kalender"
+purpose = "Fragebogen zum Termin verschicken, Antworten am Termin zeigen (alles verschlüsselt)"
+
 [[connections]]
 id = "t2med"
 purpose = "Patient aus T2med übernehmen und den ausgefüllten Fragebogen als PDF in die Akte legen (FHIR)"

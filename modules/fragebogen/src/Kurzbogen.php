@@ -8,10 +8,14 @@ namespace PraxisherzFragebogen;
  *   kurzboegen.json        Liste der eingeschalteten Kurzbögen und öffentlicher Schlüssel für Aufträge (keine Patientendaten)
  *   auftraege/<32hex>.json Telefon → hier: Patient und Bogen, verschlüsselt (sodium sealed box)
  *   antworten/<32hex>.json.enc hier → Telefon: Stand und Antworten, verschlüsselt mit dem öffentlichen Schlüssel des Telefons
+ * Der Kalender benutzt denselben Weg für den Fragebogen zum Termin (Ordner fragebogen_kalender, alle eingeschalteten Bögen, Antworten als sealed box): fuerKalender().
  * Angaben zum Patienten und Antworten stehen im Ordner nie im Klartext. Jeder Auftrag geht höchstens einmal und nie verspätet hinaus.
  */
 final class Kurzbogen {
     public static string $austausch = '/var/spool/praxisherz/austausch/fragebogen_telefon';
+    public static string $kalender = '/var/spool/praxisherz/austausch/fragebogen_kalender';
+    /** Arbeitet gerade für den Kalender (nur innerhalb von fuerKalender) */
+    private static bool $termin = false;
     /** Vorsilbe der Muster im Titel; am Anliegen steht nur der Rest. */
     public const VORSILBE = 'Kurzfragebogen: ';
     /** Die Liste gilt im Telefon eine Stunde (Kurzbogen::FRISCH dort); unverändert wird sie nur alle zehn Minuten neu geschrieben. */
@@ -24,17 +28,24 @@ final class Kurzbogen {
     private const KENNUNG = '/^[0-9a-f]{32}$/D';
     private const AAD = 'praxisherz-vorgang-v2';
 
+    /** Dieselben Schritte für den Ordner des Kalenders. */
+    public static function fuerKalender(callable $tun): mixed {
+        $alt = self::$austausch;
+        self::$austausch = self::$kalender; self::$termin = true;
+        try { return $tun(); } finally { self::$austausch = $alt; self::$termin = false; }
+    }
+
     public static function ist(array $bogen): bool { return ($bogen['kurzbogen'] ?? false) === true; }
 
     public static function titel(string $t): string { return str_starts_with($t, self::VORSILBE) ? mb_substr($t, mb_strlen(self::VORSILBE)) : $t; }
 
     // ---- Angebot an das Telefon --------------------------------------------------------------------------------------------------
 
-    /** @return list<array{id:int, titel:string, symbol:string, ab:int}> eingeschaltete Kurzbögen; ab = Mindestalter */
+    /** @return list<array{id:int, titel:string, symbol:string, ab:int}> eingeschaltete Kurzbögen (für den Kalender: alle eingeschalteten Bögen); ab = Mindestalter */
     public static function liste(): array {
         $o = [];
         foreach (Boegen::alle(true) as $b) {
-            if (!self::ist($b['daten']) || Fachbaustein::sperre($b['daten']) !== '') continue;      // Briefkasten zu alt für den sofortigen Hinweis bei Warnzeichen
+            if ((!self::$termin && !self::ist($b['daten'])) || Fachbaustein::sperre($b['daten']) !== '') continue;      // Briefkasten zu alt für den sofortigen Hinweis bei Warnzeichen
             $ab = array_map(static fn($x) => (int)($x['nur']['alter_min'] ?? 0), $b['daten']['bausteine'] ?? []);
             $o[] = ['id' => (int)$b['id'], 'titel' => self::titel((string)$b['titel']), 'symbol' => Boegen::aussehen($b)['symbol'], 'ab' => $ab ? min($ab) : 0];
         }
@@ -75,11 +86,11 @@ final class Kurzbogen {
 
     /** Einladung → {a: Auftrag, v: Anliegen, s: Stand, z: Zeit}; nur Kennungen, nie Patientendaten. */
     private static function merkliste(): array {
-        $m = json_decode(Speicher::wert('kurz_anliegen', '{}'), true);
+        $m = json_decode(Speicher::wert(self::$termin ? 'termin_anliegen' : 'kurz_anliegen', '{}'), true);
         return is_array($m) ? array_filter($m, static fn($x) => is_array($x) && isset($x['a'], $x['v'], $x['s'], $x['z'])) : [];
     }
 
-    private static function merken(array $m): void { Speicher::setzen('kurz_anliegen', (string)json_encode($m ?: new \stdClass())); }
+    private static function merken(array $m): void { Speicher::setzen(self::$termin ? 'termin_anliegen' : 'kurz_anliegen', (string)json_encode($m ?: new \stdClass())); }
 
     /** Fällige Aufträge des Telefons verschicken (Abgleich, jede Minute). @return int Zahl der verschickten Kurzfragebögen */
     public static function auftraege(\PraxisherzModul $k, string $praxis, ?int $jetzt = null): int {
@@ -137,10 +148,10 @@ final class Kurzbogen {
 
     private static function schicken(\PraxisherzModul $k, string $a, string $v, array $p, string $praxis, int $jetzt): void {
         $b = Boegen::eins((int)($p['bogen'] ?? 0));
-        if (!$b || !$b['aktiv'] || !self::ist($b['daten'])) throw new \InvalidArgumentException('Dieser Kurzfragebogen ist nicht mehr eingeschaltet.');
+        if (!$b || !$b['aktiv'] || (!self::$termin && !self::ist($b['daten']))) throw new \InvalidArgumentException('Dieser ' . (self::$termin ? 'Fragebogen' : 'Kurzfragebogen') . ' ist nicht mehr eingeschaltet.');
         $wer = mb_substr(trim((string)($p['wer'] ?? '')), 0, 60);
         $neu = Einladungen::anlegen($k, (int)$b['id'], ['name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'nummer' => (string)($p['nummer'] ?? ''),
-            'geschlecht' => (string)($p['geschlecht'] ?? '')], false, $wer !== '' ? $wer : 'Telefon', $jetzt);
+            'geschlecht' => (string)($p['geschlecht'] ?? '')], false, $wer !== '' ? $wer : (self::$termin ? 'Kalender' : 'Telefon'), $jetzt);
         // Zuerst merken, dann verschicken: So kommt die Antwort auch nach einem Abbruch ans Anliegen
         $m = self::merkliste();
         $m[$neu['id']] = ['a' => $a, 'v' => $v, 's' => 'unterwegs', 'z' => $jetzt];
@@ -210,14 +221,19 @@ final class Kurzbogen {
 
     /** Meldung verschlüsselt ablegen (Format 2 der Anliegen); false = geht gerade nicht. */
     private static function antworten(string $auftrag, string $anliegen, array $d, int $jetzt): bool {
+        $klar = (string)json_encode(['format' => 1, 'auftrag' => $auftrag, 'anliegen' => $anliegen] + $d + ['zeit' => $jetzt], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $ziel = self::$austausch . '/antworten/' . $auftrag . '-' . bin2hex(random_bytes(3)) . '.json.enc';
+        if (self::$termin) {
+            $pub = base64_decode((string)@file_get_contents(self::$austausch . '/antwort-schluessel'), true);
+            return is_string($pub) && strlen($pub) === SODIUM_CRYPTO_BOX_PUBLICKEYBYTES && self::schreiben($ziel, base64_encode(sodium_crypto_box_seal($klar, $pub)));
+        }
         $pub = @openssl_pkey_get_public((string)@file_get_contents(self::$austausch . '/telefon-schluessel.pem'));
         if ($pub === false) return false;
         $schluessel = random_bytes(32);
         $iv = random_bytes(12);
-        $klar = (string)json_encode(['format' => 1, 'auftrag' => $auftrag, 'anliegen' => $anliegen] + $d + ['zeit' => $jetzt], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $ct = openssl_encrypt($klar, 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, $tag, self::AAD);
         if ($ct === false || !openssl_public_encrypt($schluessel, $ek, $pub, OPENSSL_PKCS1_OAEP_PADDING)) return false;
-        return self::schreiben(self::$austausch . '/antworten/' . $auftrag . '-' . bin2hex(random_bytes(3)) . '.json.enc', (string)json_encode(['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek),
+        return self::schreiben($ziel, (string)json_encode(['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek),
             'iv' => base64_encode($iv), 'ct' => base64_encode($ct), 'tag' => base64_encode((string)$tag)]));
     }
 }

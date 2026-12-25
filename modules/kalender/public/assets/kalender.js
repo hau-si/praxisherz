@@ -74,10 +74,10 @@
   // ---- „Andere Zeit“ am Anliegen: Der Code steht nur hinter dem # und wird einmal gegen die Angaben eingelöst, die beim Kalender bleiben
   var vomTelefon = /^#anliegen=([0-9a-f]{32})$/.exec(location.hash);
   if (vomTelefon && eins('[data-kal-patient]')) (function () {
-    var platz = eins('[data-kal-patient]');
+    var platz = eins('[data-kal-patient]'), art = new URLSearchParams(location.search).get('art');
     history.replaceState(null, '', location.pathname);
     fetch(platz.getAttribute('data-ziel').replace(/patient$/, 'anliegen'), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': platz.getAttribute('data-csrf') }, body: JSON.stringify({ aktion: 'andere', code: vomTelefon[1] }) })
-      .then(function (r) { return r.json(); }).then(function (d) { if (d.seite) location.replace(d.seite); else if (PH.meldung) PH.meldung(d.error, false, platz); })
+      .then(function (r) { return r.json(); }).then(function (d) { if (d.seite) location.replace(d.seite + (art ? '&art=' + encodeURIComponent(art) : '')); else if (PH.meldung) PH.meldung(d.error, false, platz); })
       .catch(function () { if (PH.meldung) PH.meldung('Die Angaben aus dem Telefon ließen sich nicht laden. Bitte dort noch einmal auf „Andere Zeit“ klicken.', false, platz); });
   })();
 
@@ -137,7 +137,7 @@
     var laden = function () {
       if (!andere.open || !tagFeld.value) return;
       var nr = ++folge;
-      fetch(andere.getAttribute('data-frei') + '?art=' + encodeURIComponent(andere.getAttribute('data-art')) + '&tag=' + encodeURIComponent(tagFeld.value) + '&ohne=' + encodeURIComponent(andere.getAttribute('data-ohne')) + '&bei=' + encodeURIComponent(andere.getAttribute('data-bei') || ''), { credentials: 'same-origin' })
+      fetch(andere.getAttribute('data-frei') + '?art=' + encodeURIComponent(andere.getAttribute('data-art')) + '&tag=' + encodeURIComponent(tagFeld.value) + '&ohne=' + encodeURIComponent(andere.getAttribute('data-ohne')) + '&dauer=' + (andere.getAttribute('data-dauer') || '') + '&bei=' + encodeURIComponent(andere.getAttribute('data-bei') || ''), { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (nr !== folge) return;
@@ -172,7 +172,7 @@
       var nr = ++folge;
       sucht = true;
       aus.setAttribute('aria-busy', 'true');
-      fetch(zeile.getAttribute('data-ziel') + '?' + new URLSearchParams({ art: zeile.getAttribute('data-art'), ohne: zeile.getAttribute('data-ohne'), bei: zeile.getAttribute('data-bei') || '', text: t, tage: tage, haelfte: eins('[data-kal-haelfte]:checked').value }), { credentials: 'same-origin' })
+      fetch(zeile.getAttribute('data-ziel') + '?' + new URLSearchParams({ art: zeile.getAttribute('data-art'), ohne: zeile.getAttribute('data-ohne'), dauer: zeile.getAttribute('data-dauer') || '', bei: zeile.getAttribute('data-bei') || '', text: t, tage: tage, haelfte: eins('[data-kal-haelfte]:checked').value }), { credentials: 'same-origin' })
         .then(function (r) { return r.json(); }).then(function (d) {
           if (nr !== folge) return;
           sucht = false;

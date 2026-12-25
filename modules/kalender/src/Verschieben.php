@@ -47,7 +47,7 @@ final class Verschieben {
             (int)$t['beginn'] === $platz => '',                                                       // liegt schon dort, zum Beispiel aus zwei Fenstern gewählt
             (int)$t['geaendert'] >= (int)$a['aendern_hoechstens'] => 'verschieben_oft',
             ($d['von'] ?? null) !== (int)$t['beginn'] => 'verschieben_alt',
-            !self::erlaubt($a) || $eingang > (int)$t['beginn'] - (int)$a['aendern_bis'] * 60 + self::SPIELRAUM => 'verschieben_spaet',
+            !self::erlaubt($a) || Terminarten::dauer($a, Termine::anliegenVon((int)$t['id'])) > (int)$a['dauer'] || $eingang > (int)$t['beginn'] - (int)$a['aendern_bis'] * 60 + self::SPIELRAUM => 'verschieben_spaet',
             !$z || $z['terminart'] !== $t['terminart'] || $platz <= Zeit::jetzt() || !self::gilt($k, $a, $z, (int)$t['id']) => 'verschieben_weg',
             default => null,
         };

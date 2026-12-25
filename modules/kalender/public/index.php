@@ -72,6 +72,7 @@ try {
         if ($methode !== ($rel === '/patient' ? 'POST' : 'GET')) $json(['error' => 'Falsche Anfrage.'], 405);
         if ($rel === '/stand') $json(['stand' => TagAnsicht::stand($k)]);
         $f = static fn(array $von, string $n): string => is_string($von[$n] ?? null) ? $von[$n] : '';
+        if (in_array($rel, ['/frei', '/wunsch'], true) && ($m = $f($_GET, 'dauer')) !== '' && ctype_digit($m) && (int)$m >= Terminarten::DAUER_MIN && (int)$m <= Terminarten::DAUER_MAX && (int)$m % 5 === 0) Frei::$laenger = [$f($_GET, 'art') => (int)$m];
         // Was liegt in der Zeit, die gesperrt werden soll?
         if ($rel === '/zeit-lage') try { $json(['text' => Zeitsperre::vorschau($_GET, Oeffnung::paket($k))]); } catch (InvalidArgumentException $e) { $json(['text' => $e->getMessage(), 'fehler' => true]); }
         if ($rel === '/frei') {
@@ -82,6 +83,19 @@ try {
         if (!$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try { $json(VergebenAnsicht::auskunft($k, is_array($_POST['patient'] ?? null) ? $_POST['patient'] : [], $f($_POST, 'handy'), $f($_POST, 'art'), ctype_digit($f($_POST, 'termin')) ? (int)$f($_POST, 'termin') : 0)); }
         catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+    }
+    // KI-Suche „Worum geht es?“: nur das getippte Stichwort, nie der Patient
+    if ($rel === '/anlass-ki') {
+        if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $f = static fn(string $n): string => is_string($_POST[$n] ?? null) ? $_POST[$n] : '';
+        try {
+            if ($f('schritt') === 'stand') $json(AnlassKi::stand($k, $f('job')));
+            if ($f('schritt') === 'weg') { AnlassKi::weg($k, $f('job')); $json(['stand' => 'weg']); }
+            $json(['job' => AnlassKi::fragen($k, $f('text'))]);
+        } catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+        catch (RuntimeException) { $json(['error' => 'Die KI antwortet gerade nicht. Bitte den Anlass aus der Liste wählen.'], 503); }
     }
     // Was bedeuten diese Zeiten oder Pausen? Schreibt nie; am einzelnen Tag darf es, wer dort andere Zeiten einträgt
     if ($rel === '/zeiten-probe') {
@@ -178,7 +192,7 @@ try {
     $inhalt = match ($rel) {
         '/' => TagAnsicht::seite($k, $tag, $zahl('id'), $zahl('nochmal'), $g('sperren'), $g('seite')),
         '/woche' => WocheAnsicht::seite($k, $tag),
-        '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang'), $zahl('bei')),
+        '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang'), $zahl('bei'), $zahl('anlass')),
         '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn'), $g('bei')),
         '/angaben' => VergebenAnsicht::aendern($t),
         '/links' => BuchungAnsicht::links($k),

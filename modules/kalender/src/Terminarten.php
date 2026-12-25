@@ -13,6 +13,9 @@ final class Terminarten {
     public const LUFT_MAX = 12;
     private const PRAXIS = 1;
 
+    /** Anlässe, die ein Patient selbst wählen darf: ohne die mit längerer eigener Dauer, denn online zählt die Dauer der Terminart. @return list<array<string,mixed>> */
+    public static function anliegenOnline(array $art): array { return array_values(array_filter(self::anliegen((string)$art['kennung']), static fn(array $a): bool => (int)$a['dauer'] <= (int)$art['dauer'])); }
+
     /** @return list<array<string,mixed>> in der eingestellten Reihenfolge */
     public static function liste(bool $nurAktive = true): array {
         return Speicher::zeilen('SELECT * FROM terminarten' . ($nurAktive ? ' WHERE aktiv = 1' : '') . ' ORDER BY pos, name, kennung');
@@ -137,23 +140,37 @@ final class Terminarten {
 
     /** @return list<array<string,mixed>> Anlässe dieser Terminart (terminart leer = für alle) */
     public static function anliegen(string $kennung = '', bool $nurAktive = true): array {
-        return Speicher::zeilen('SELECT id, name, symbol, terminart, pos, aktiv FROM anliegen WHERE (? = \'\' OR terminart = ? OR terminart IS NULL)' . ($nurAktive ? ' AND aktiv = 1' : '') . ' ORDER BY pos, id', [$kennung, $kennung]);
+        return Speicher::zeilen('SELECT id, name, symbol, terminart, pos, aktiv, dauer, bogen, bogen_titel FROM anliegen WHERE (? = \'\' OR terminart = ? OR terminart IS NULL)' . ($nurAktive ? ' AND aktiv = 1' : '') . ' ORDER BY pos, id', [$kennung, $kennung]);
     }
 
-    /** Anlass anlegen ($id = 0) oder ändern: name, symbol, terminart ('' = alle), pos, aktiv. */
+    /** Dauer eines Termins mit diesen Anlässen: die längste, die einer von ihnen verlangt, sonst die der Terminart. @param list<int> $anliegen */
+    public static function dauer(array $art, array $anliegen): int {
+        $n = $anliegen ? Speicher::zahl('SELECT COALESCE(MAX(dauer), 0) FROM anliegen WHERE (terminart = ? OR terminart IS NULL) AND id IN (SELECT value FROM json_each(?))', [$art['kennung'] ?? '', json_encode(array_values($anliegen))]) : 0;
+        return $n ?: (int)($art['dauer'] ?? 0);
+    }
+
+    /** Anlass anlegen ($id = 0) oder ändern: name, symbol, terminart ('' = alle), pos, aktiv, dauer ('' = wie die Terminart), bogen ('' = keiner). */
     public static function anliegenSpeichern(int $id, array $in): int {
         $name = self::text($in['name'] ?? null, 60);
         if ($name === '') throw new \InvalidArgumentException('Bitte den Anlass eintragen.');
         $art = is_string($in['terminart'] ?? null) && $in['terminart'] !== '' ? $in['terminart'] : null;
         if ($art !== null && !self::eine($art)) throw new \InvalidArgumentException('Diese Terminart gibt es nicht mehr.');
         $symbol = is_string($in['symbol'] ?? null) && preg_match('/^[a-z0-9-]{1,30}$/D', $in['symbol']) ? $in['symbol'] : 'notiz';
-        $w = [$name, $symbol, $art, max(0, min(999, (int)($in['pos'] ?? 0))), ($in['aktiv'] ?? true) ? 1 : 0];
+        $da = $id > 0 ? Speicher::zeile('SELECT dauer, bogen, bogen_titel FROM anliegen WHERE id = ?', [$id]) : null;
+        $dauer = !array_key_exists('dauer', $in) ? $da['dauer'] ?? null : (trim((string)$in['dauer']) === '' ? null : self::minuten($in['dauer'], 'Dauer dieses Anlasses', self::DAUER_MIN, self::DAUER_MAX));
+        [$bogen, $titel] = [$da['bogen'] ?? null, (string)($da['bogen_titel'] ?? '')];
+        if (array_key_exists('bogen', $in) && (string)$in['bogen'] !== (string)$bogen) {
+            $b = Terminbogen::liste()[(int)$in['bogen']] ?? null;
+            if ((string)$in['bogen'] !== '' && !$b) throw new \InvalidArgumentException('Diesen Fragebogen gibt es nicht mehr oder er ist ausgeschaltet.');
+            [$bogen, $titel] = $b ? [$b['id'], $b['titel']] : [null, ''];
+        }
+        $w = [$name, $symbol, $art, max(0, min(999, (int)($in['pos'] ?? 0))), ($in['aktiv'] ?? true) ? 1 : 0, $dauer, $bogen, $titel];
         if ($id > 0) {
-            if (!Speicher::tun('UPDATE anliegen SET name = ?, symbol = ?, terminart = ?, pos = ?, aktiv = ? WHERE id = ?', [...$w, $id])) throw new \InvalidArgumentException('Diesen Anlass gibt es nicht mehr.');
+            if (!Speicher::tun('UPDATE anliegen SET name = ?, symbol = ?, terminart = ?, pos = ?, aktiv = ?, dauer = ?, bogen = ?, bogen_titel = ? WHERE id = ?', [...$w, $id])) throw new \InvalidArgumentException('Diesen Anlass gibt es nicht mehr.');
             return $id;
         }
         if (Speicher::zahl('SELECT COUNT(*) FROM anliegen') >= 150) throw new \InvalidArgumentException('Höchstens 150 Anlässe.');
-        Speicher::tun('INSERT INTO anliegen(name, symbol, terminart, pos, aktiv) VALUES(?, ?, ?, ?, ?)', $w);
+        Speicher::tun('INSERT INTO anliegen(name, symbol, terminart, pos, aktiv, dauer, bogen, bogen_titel) VALUES(?, ?, ?, ?, ?, ?, ?, ?)', $w);
         return (int)Speicher::pdo()->lastInsertId();
     }
 

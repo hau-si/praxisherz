@@ -65,6 +65,11 @@ id = "texte"
 purpose = "Was Nachrichten nennen dürfen und die Dauer von „Rückgängig“ (Praxis → Texte und Signatur)"
 required = false
 
+[[connections]]
+id = "ki"
+purpose = "Anlass zu einem Stichwort des Teams finden, wenn die Liste nichts hat (ab Werk aus, nie Angaben zum Patienten)"
+required = false
+
 # Termin am Anliegen: Das Telefon gibt Patient, Anlass und Nummer verschlüsselt herüber, zurück geht nur der Stand (Uhrzeit, vergeben/verlegt/abgesagt, SMS).
 [[exchange]]
 module = "telefon"
@@ -79,6 +84,11 @@ purpose = "Freie Akuttermine auf der Homepage anbieten, Buchungen und Absagen vo
 [[exchange]]
 module = "personal"
 purpose = "An Tagen, an denen das Team unterbesetzt ist, weniger Zeiten anbieten; bei Personen, die fehlen, keine"
+
+# Fragebogen zum Termin: Aufträge hinaus, Stand und Antworten herein (alles verschlüsselt).
+[[exchange]]
+module = "fragebogen"
+purpose = "Fragebogen zum Termin verschicken, Antworten am Termin zeigen (alles verschlüsselt)"
 
 [backup]
 paths = ["/var/lib/praxisherz/kalender"]

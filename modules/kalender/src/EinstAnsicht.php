@@ -16,7 +16,7 @@ final class EinstAnsicht extends Ansicht {
             . self::bereich('<details class="fold" id="online" data-symbol="bildschirm"><summary><h2>Online buchen</h2>', EinstOnline::bereich($k, $mehr))
             . self::bereich('<details class="fold" id="telefonmenue" data-symbol="telefon"><summary><h2>Am Telefon buchen</h2>', EinstMenue::bereich($k))
             . self::bereich($erinnern === '' ? '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>SMS an Patienten</h2>' : '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>Erinnerung und SMS</h2>', self::nachrichten($k, $erinnern))
-            . self::bereich('<details class="fold" id="anlaesse" data-symbol="liste"><summary><h2>Anlässe</h2>', EinstWoerter::anlaesse($arten))
+            . self::bereich('<details class="fold" id="anlaesse" data-symbol="liste"><summary><h2>Anlässe</h2>', EinstWoerter::anlaesse($arten, $k))
             . self::bereich('<details class="fold" id="woerter" data-symbol="warnung"><summary><h2>Notfall- und Krisenwörter</h2>', EinstWoerter::woerter())
             . self::bereich('<details class="fold" id="gesperrt" data-symbol="schloss"><summary><h2>Gesperrte Zeiten</h2>', SperrAnsicht::bereich())
             . self::bereich('<details class="fold" id="personen" data-symbol="team"' . (PersonenAnsicht::$offen === '' ? '' : ' open') . '><summary><h2>Personen und Geräte</h2>', PersonenAnsicht::bereich($k))

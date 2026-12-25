@@ -61,6 +61,22 @@ Klicken Sie auf das runde Plus oben rechts („Termin vergeben“). Dort sehen S
 
 > Klappt nicht: Steht dort „Bitte zuerst den Patienten wählen.“, ist oben noch niemand ausgewählt. Nach jedem Termin ist das Feld mit Absicht wieder leer, damit niemand den Termin des vorigen Anrufers bekommt.
 
+## Stichwort eintippen statt suchen {#anliegen}
+Der Anrufer sagt „Vorsorge“ oder „Knie“, und der Kalender weiß, welcher Termin passt, wie lange er dauert und ob ein Fragebogen dazugehört.
+
+#### Anlässe einmal vorbereiten
+Klicken Sie auf [[Einstellungen]] und links auf [[Anlässe]]. Öffnen Sie einen Anlass und tragen Sie Schlagwörter ein. Dort wählen Sie auch die Terminart, eine eigene Dauer und den Fragebogen. Bleibt die Dauer leer, gilt die der Terminart. Klicken Sie auf [[Speichern]].
+
+#### Stichwort eintippen
+Klicken Sie auf das runde Plus („Termin vergeben“). Tippen Sie oben bei „Worum geht es?“ ein Stichwort und klicken Sie auf den passenden Vorschlag. Terminart, Dauer und Anlass sind dann schon gewählt.
+
+#### Termin vergeben
+Wählen Sie Patient und Zeit wie sonst. Gehört ein Fragebogen dazu, ist der Haken „Fragebogen … per SMS schicken“ schon gesetzt. Er geht nur an eine Handynummer, die beim Patienten hinterlegt ist.
+
+> Danach: Hat der Patient den Fragebogen ausgefüllt, stehen die Antworten in der Tagesliste an seinem Termin. Ein Warnzeichen steht rot dabei. Klicken Sie nach dem Ansehen auf [[Gesehen]].
+
+> Tipp: Findet die Liste nichts, kann eine KI helfen. Das ist ausgeschaltet. Der Admin schaltet es unter „Anlässe“ ein. Die KI bekommt nur Ihr Stichwort und die Namen der Anlässe. Tippen Sie dort keinen Namen ein. Dauert es zu lange, klicken Sie auf [[Überspringen]].
+
 ## Mehrere Termine auf einmal {#reihe}
 
 #### Ersten Termin wählen

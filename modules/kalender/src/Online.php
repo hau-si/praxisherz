@@ -163,6 +163,7 @@ final class Online {
             OnlineSoll::schreiben($k);                  // erst nach dem COMMIT: Nach außen geht nie eine Zeit, die hier nicht belegt ist
         } finally { flock($sperre, LOCK_UN); fclose($sperre); }
         Terminlink::versenden($k);
+        Terminbogen::nachholen($k);
         Nachricht::online($k);
         if ($n) Anliegen::abgleichen($k);                                                             // hat der Patient abgesagt, erfährt es auch das Anliegen im Telefon
         return $n;

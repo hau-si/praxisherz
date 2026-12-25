@@ -31,6 +31,10 @@ try {
         try {
             PraxisherzFragebogen\Kurzbogen::bereitstellen(fb_modul());
             $n = PraxisherzFragebogen\Kurzbogen::auftraege(fb_modul(), Speicher::wert('praxis'));
+            $n += PraxisherzFragebogen\Kurzbogen::fuerKalender(static function (): int {
+                PraxisherzFragebogen\Kurzbogen::bereitstellen(fb_modul());
+                return PraxisherzFragebogen\Kurzbogen::auftraege(fb_modul(), Speicher::wert('praxis'));
+            });
             if ($n > 0) echo 'Kurzfragebögen: ' . $n . " geschickt\n";
         } catch (Throwable $x) { echo 'Kurzfragebögen: Fehler ' . get_class($x) . "\n"; }
         try {
@@ -48,7 +52,10 @@ try {
             $abgleichFehler = $x;
             echo 'Abgleich: Fehler ' . get_class($x) . "\n";
         }
-        try { PraxisherzFragebogen\Kurzbogen::melden(fb_modul()); } catch (Throwable $x) { echo 'Kurzfragebögen: Fehler ' . get_class($x) . "\n"; }
+        try {
+            PraxisherzFragebogen\Kurzbogen::melden(fb_modul());
+            PraxisherzFragebogen\Kurzbogen::fuerKalender(static fn(): int => PraxisherzFragebogen\Kurzbogen::melden(fb_modul()));
+        } catch (Throwable $x) { echo 'Kurzfragebögen: Fehler ' . get_class($x) . "\n"; }
         // Echtheitsprüfung des Briefkastens (zufällig alle 20–90 Minuten); Fehler dürfen den Abgleich nie stören.
         try { PraxisherzFragebogen\Pruefung::lauf(); } catch (Throwable) { echo "Briefkastenprüfung: Fehler\n"; }
         // Automatisch nach T2med (nur mit gültigem Zugang aus einem Start in T2med); nur Zahlen ins Protokoll.

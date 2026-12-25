@@ -17,7 +17,7 @@ final class Aktionen {
      * Eine Aktion steht nur an einer Stelle (tests/aufbau.php).
      * @var list<class-string>
      */
-    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class, AusfallAktionen::class, MenueAktionen::class];
+    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class, AusfallAktionen::class, MenueAktionen::class, RegelnAktionen::class];
 
     /** Nötiges Recht, '' = diese Aktion gibt es nicht */
     public static function recht(string $aktion): string { return self::RECHTE[$aktion] ?? (($c = self::eigene($aktion)) !== null ? $c::RECHTE[$aktion] : ''); }
@@ -125,8 +125,8 @@ final class Aktionen {
                 return ['', '/'];
             case 'schalter':
                 $an = !empty($in['an']);
-                match ($text('was')) { 'absagelink' => Absagelink::setzen($an), 'verzug' => Verzug::einschalten($an), default => throw new \InvalidArgumentException('Unbekannter Schalter.') };
-                return [$an ? 'Eingeschaltet.' : 'Ausgeschaltet.', '/einstellungen#' . $text('was')];
+                match ($text('was')) { 'absagelink' => Absagelink::setzen($an), 'verzug' => Verzug::einschalten($an), 'bogen_online' => Speicher::setzen('bogen_online', $an ? '1' : '0'), default => throw new \InvalidArgumentException('Unbekannter Schalter.') };
+                return [$an ? 'Eingeschaltet.' : 'Ausgeschaltet.', '/einstellungen#' . ($text('was') === 'bogen_online' ? 'anlaesse' : $text('was'))];
             case 'klaeren-erledigt': Klaeren::erledigt($id, $wer); return ['', $heim];
             case 'klaeren-frei': Klaeren::freigeben($k, $id, $wer); return ['Die Zeit ist wieder frei.', $heim];
             case 'woerter-ergaenzen': case 'woerter-entfernen':
@@ -165,7 +165,7 @@ final class Aktionen {
         $mehr = $liste . ($beginn ? '&beginn=' . $beginn : '') . ($belegt && ($belegt->mehr || $belegt->einschieben) ? '&trotz=' . ($belegt->mehr ? 'mehr' : 'einschieben') : '');
         if (ctype_digit($f('bei')) && strlen($f('bei')) < 9) $mehr .= '&bei=' . $f('bei');
         return match ($f('von_seite')) {
-            'vergeben' => '/vergeben?art=' . rawurlencode(mb_substr($f('terminart'), 0, 30)) . $mehr . (preg_match('/^[0-9a-f]{32}$/D', $f('vorgang')) ? '&vorgang=' . $f('vorgang') : ''),
+            'vergeben' => '/vergeben?art=' . rawurlencode(mb_substr($f('terminart'), 0, 30)) . $mehr . (ctype_digit($f('anlass_wahl')) ? '&anlass=' . (int)$f('anlass_wahl') : '') . (preg_match('/^[0-9a-f]{32}$/D', $f('vorgang')) ? '&vorgang=' . $f('vorgang') : ''),
             'verlegen' => $id ? '/verlegen?id=' . $id . $mehr : '',
             'angaben' => $id ? '/angaben?id=' . $id : '',
             // Schnellleiste: Fehlt die Nummer für den Anruf, steht das Feld auf der ganzen Seite

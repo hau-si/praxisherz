@@ -1,7 +1,7 @@
 -- Datenbank des Moduls Kalender, Fassung 1 (kalender.db). Grundsatz: Jeder Termin belegt je Person, Raum oder Gerät die 5-Minuten-Kästchen seiner Zeit
 -- (Tabelle zellen, Nummer = Weltzeit durch 300). Der Schlüssel (ressource, spur, zelle) ist einmalig: Zwei Termine auf derselben Zeit lehnt die Datenbank ab.
 -- Was danach dazukam, steht in Speicher::umstellen und den Klassen Umstellung…. Von den hier vorbereiteten Tabellen sind inzwischen in Gebrauch: zaehler (ab Fassung 6), folgearten, verbund und
--- verbund_schritte (ab Fassung 8, „Mehrere Termine“), terminarten.telefon (ab Fassung 10, Telefonmenü). serien, warteliste, grenzen, rueckfragen und sperren sind für spätere Stufen vorgesehen und bleiben leer.
+-- verbund_schritte (ab Fassung 8, „Mehrere Termine“), terminarten.telefon (ab Fassung 10, Telefonmenü), anliegen.dauer und .bogen, warteliste, terminarten.fuer_wen, grenzen, rueckfragen und sperren (ab Fassung 11). serien bleibt leer.
 CREATE TABLE terminarten(
   kennung TEXT PRIMARY KEY, name TEXT NOT NULL, farbe INT, symbol TEXT, pos INT, aktiv INT NOT NULL DEFAULT 0,
   dauer INT NOT NULL CHECK(dauer % 5 = 0 AND dauer BETWEEN 5 AND 240), puffer_vor INT DEFAULT 0 CHECK(puffer_vor % 5 = 0), puffer_nach INT DEFAULT 0 CHECK(puffer_nach % 5 = 0),

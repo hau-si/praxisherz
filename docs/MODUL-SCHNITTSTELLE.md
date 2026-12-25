@@ -1067,6 +1067,13 @@ Anliegen „Kurzfragebogen schicken“ an, Fragebogen verschickt und meldet zur�
   `still: true` ist nur ein Hinweis (weder `warn` noch Meldung an den Patienten). Beides zugleich gilt als `praxis`. Ohne `stopp` am Baustein warnt die ganze Frage nur die Praxis, auch bei Ja/Nein.
   Die Stufen stehen in der Export-Datei des Bogens, der Briefkasten bekommt sie nie.
 
+## Fragebogen zum Termin (Fragebogen ↔ Kalender)
+
+Austauschordner `fragebogen_kalender`, dasselbe Verfahren wie bei den Kurzfragebögen am Anliegen (`Kurzbogen::fuerKalender`), mit drei Unterschieden:
+`kurzboegen.json` enthält **alle** eingeschalteten Bögen; `anliegen` ist die Kennung des Termins (32 Hex); Antworten sind eine sealed box (Base64) mit dem öffentlichen
+X25519-Schlüssel aus `antwort-schluessel` (Base64, schreibt der Kalender) statt des RSA-Schlüssels des Telefons. Aufträge gehen nur an eine beim Patienten hinterlegte Nummer und
+nach „Rückgängig“ (`ab`); wird der Termin vorher abgesagt, nimmt der Kalender den Auftrag weg.
+
 ## Termin am Anliegen (Telefon ↔ Kalender)
 
 Austauschordner `kalender_telefon` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen). Die Zeit gehört dem Kalender, nur er vergibt.
@@ -1076,7 +1083,8 @@ Am Anliegen zeigt das Telefon freie Zeiten; vergeben wird nur nach einem Klick. 
 öffnen, sonst `{pfad, schicken(weg, daten, {leise, frist})}`. Ein Fehler trägt `message`, `status`, `daten` und `unklar` (= der Schritt kann trotzdem geschehen sein; dann nachfragen, nie einfach wiederholen).
 
 1. **Freie Zeiten:** `POST /kalender/patient-karte` mit `nur: "angebot"` → `angebot` `{art, name, dauer, zeiten: [{beginn, uhr, nah, wann}], termine: [{wann, name, link}], sms, platz, seite}`. `sms` = Text, der hinausginge, mit `platz` an der
-   Stelle der Zeit. `null` = keine Terminzeiten.
+   Stelle der Zeit. `null` = keine Terminzeiten. Hat die Praxis mehrere Terminarten mit Zeiten, steht zusätzlich `arten` (höchstens acht) mit
+   `{art, name, dauer, zeiten, sms}` je Terminart; oben gilt die erste.
 2. **Übergabe:** Das Telefon legt nach dem Klick (`POST /telefon/termin-uebergabe`) `uebergabe/<Name>.json` ab: `{"v": 1, "daten": "<Base64: Nonce + secretbox>"}`. Der Browser bekommt `code` (32 Hex) und `kennung`.
    Name = `generichash('praxisherz-termin-v1|datei', code, 16)`, Schlüssel = `generichash('praxisherz-termin-v1|schluessel', code)`, `code` jeweils als Bytes. Inhalt: `{zeit, login, vorgang, kennung, fuer, patient
    {nummer, vorname, nachname, geburtsdatum}, handy, weg: sms|mail|keine, stimmt, anlass, rezept, au}`. Gilt 120 Sekunden, einmal, nur für dieselbe Person. `fuer` ist vom Telefon verschlüsselt; der Kalender reicht es nur zurück.

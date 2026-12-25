@@ -32,7 +32,7 @@ final class Pflege {
             Ausfall::loeschen($alt, $grenze);
             Anliegen::loeschen($alt, $grenze);
             Menue::loeschen($alt, $grenze);
-            foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'erinnerungen' => 'termin', 'warteliste' => 'angebot'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
+            foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'erinnerungen' => 'termin', 'warteliste' => 'angebot', 'terminboegen' => 'termin'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
             $n = Speicher::tun("DELETE FROM termine WHERE id IN ($alt)", $grenze);
             Online::loeschen();
             foreach (['verbund_schritte' => 'verbund', 'verbund' => 'id'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld NOT IN (SELECT verbund FROM termine WHERE verbund IS NOT NULL)");
@@ -53,6 +53,7 @@ final class Pflege {
         try { MenuePatient::runde($k); }                                                              // falls der Dienst nicht läuft; scheitert eine Zuordnung, darf das Löschen nicht ausfallen
         catch (\Throwable $e) { error_log('kalender telefonmenü: ' . get_class($e) . ' ' . basename($e->getFile()) . ':' . $e->getLine()); }
         MenueAuftrag::reste();
+        Terminbogen::einsammeln($k);
         $n = self::loeschen();
         Anliegen::abgleichen($k);
         Online::anstossen($k);

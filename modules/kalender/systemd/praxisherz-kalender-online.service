@@ -33,7 +33,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/kalender -/var/spool/praxisherz/austausch/homepage_kalender -/var/spool/praxisherz/austausch/kalender_telefon -/var/spool/praxisherz/arbeitsplatz/kalender -/var/spool/praxisherz/nachrichten/kalender -/var/spool/praxisherz/patienten
+ReadWritePaths=/var/lib/praxisherz/kalender -/var/spool/praxisherz/austausch/homepage_kalender -/var/spool/praxisherz/austausch/kalender_telefon -/var/spool/praxisherz/austausch/fragebogen_kalender -/var/spool/praxisherz/arbeitsplatz/kalender -/var/spool/praxisherz/nachrichten/kalender -/var/spool/praxisherz/patienten
 
 [Install]
 WantedBy=multi-user.target

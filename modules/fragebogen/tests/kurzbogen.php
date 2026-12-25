@@ -327,4 +327,20 @@ check(Kurzbogen::melden($k) === 0 && str_contains(Speicher::wert('kurz_anliegen'
 rename("$dir/weg.pem", "$dir/austausch/telefon-schluessel.pem");
 check(Kurzbogen::melden($k) === 1 && $post()[0]['stand'] === 'zurueck', 'zurückgezogen');
 foreach (glob("$dir/austausch/{,*/}*", GLOB_BRACE) ?: [] as $f) if (is_file($f)) check(!str_contains((string)file_get_contents($f), 'Muster'), 'kein Klartext im Austauschordner: ' . basename($f));
+
+// ---- Derselbe Weg für den Kalender: eigener Ordner, alle eingeschalteten Bögen, Antworten als sealed box ------------------------------------
+mkdir("$dir/kalender/auftraege", 0770, true); Kurzbogen::$kalender = "$dir/kalender";
+$paar = sodium_crypto_box_keypair(); file_put_contents("$dir/kalender/antwort-schluessel", base64_encode(sodium_crypto_box_publickey($paar)));
+Boegen::einschalten((int)$da["checkup"]["id"], true, "Test");
+Kurzbogen::fuerKalender(static fn() => Kurzbogen::bereitstellen($k));
+$l = json_decode((string)file_get_contents("$dir/kalender/kurzboegen.json"), true);
+check(in_array((int)$da['checkup']['id'], array_column($l['boegen'], 'id'), true) && !in_array((int)$da['checkup']['id'], array_column(Kurzbogen::liste(), 'id'), true), 'für den Kalender alle eingeschalteten Bögen, für das Telefon nur die kurzen');
+$a5 = bin2hex(random_bytes(16)); $termin = bin2hex(random_bytes(16));
+file_put_contents("$dir/kalender/auftraege/$a5.json", json_encode(['format' => 1, 'anliegen' => $termin, 'ab' => time(), 'box' => base64_encode(sodium_crypto_box_seal((string)json_encode(['auftrag' => $a5, 'anliegen' => $termin, 'bogen' => (int)$da['checkup']['id'], 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '', 'geschlecht' => '', 'telefon' => '+491712345678', 'wer' => 'Carla']), base64_decode($l['schluessel'])))]));
+$vorher = Speicher::wert('kurz_anliegen');
+check(Kurzbogen::fuerKalender(static fn(): int => Kurzbogen::auftraege($k, 'Praxis Beispiel')) === 1 && Speicher::wert('kurz_anliegen') === $vorher && str_contains(Speicher::wert('termin_anliegen'), $a5), 'verschickt, eigene Merkliste');
+Einladungen::zurueckziehen((string)Speicher::pdo()->query("SELECT id FROM einladungen WHERE status = 'neu'")->fetchColumn());
+check(Kurzbogen::melden($k) === 0 && Kurzbogen::fuerKalender(static fn(): int => Kurzbogen::melden($k)) === 1, 'gemeldet nur dem Kalender');
+$f = glob("$dir/kalender/antworten/$a5-*.json.enc"); $x = json_decode((string)sodium_crypto_box_seal_open((string)base64_decode((string)file_get_contents($f[0])), $paar), true);
+check(count($f) === 1 && $x['stand'] === 'zurueck' && $x['anliegen'] === $termin && Kurzbogen::$austausch === "$dir/austausch", 'Antwort lesbar nur für den Kalender');
 echo "Kurzfragebögen ok\n";

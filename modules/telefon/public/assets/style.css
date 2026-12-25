@@ -925,7 +925,8 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-tg-mehr { display: inline-flex; flex-wrap: wrap; gap: 0 16px; }
 .tf-tg .tf-sofort-text { padding: 0 0 0 10px; border-radius: 0; background: none; }
 /* „Patient wählt selbst“: Die Rückfrage steht an der Stelle der Zeiten, es bleibt bei einem grünen Knopf */
-.tf-tg.waehlt > .tf-tg-zeiten, .tf-tg.waehlt > [data-tg-sms], .tf-tg.waehlt > .tf-kontakt, .tf-tg.waehlt > [data-tg-danach], .tf-tg.waehlt > .tf-tg-stimmt { display: none; }
+.tf-tg-arten { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.tf-tg.waehlt > .tf-tg-arten, .tf-tg.waehlt > .tf-tg-zeiten, .tf-tg.waehlt > [data-tg-sms], .tf-tg.waehlt > .tf-kontakt, .tf-tg.waehlt > [data-tg-danach], .tf-tg.waehlt > .tf-tg-stimmt { display: none; }
 .tf-tg-link { flex: 1 1 100%; }
 .tf-tg-link:focus { outline: none; }
 .tf-tg-link .vg-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }

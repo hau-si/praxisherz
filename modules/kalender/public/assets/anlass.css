@@ -1,0 +1,10 @@
+/* Suche „Worum geht es?“ und Fragebogen am Termin */
+.kal-suche { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid #dfe8e4; } .kal-suche input { width: 100%; max-width: 560px; }
+.kal-suche-aus { margin-top: 10px; } .kal-suche-aus > p { margin: 0 0 8px; } .kal-suche-aus button { margin: 0; }
+.kal-suche-treffer { display: flex; flex-wrap: wrap; gap: 8px; }
+.kal-suche-treffer a { display: grid; gap: 2px; padding: 10px 14px; border-radius: 10px; background: #eef4f1; color: #315f53; text-decoration: none; min-width: 170px; } .kal-suche-treffer a:hover, .kal-suche-treffer a:focus-visible { background: #12695d; color: #fff; }
+.kal-suche-treffer small { font-size: 13px; } .kal-suche-wartet { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.kal-bogen small { display: block; } .kal-bogen-da { margin-top: 6px; } .kal-bogen-da summary { cursor: pointer; font-size: 14px; font-weight: 650; } .kal-bogen-da summary svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
+.kal-bogen-da dl { margin: 8px 0 0; display: grid; grid-template-columns: minmax(120px, 1fr) 2fr; gap: 4px 14px; font-size: 14px; } .kal-bogen-da dt { color: #5c6e69; } .kal-bogen-da dd { margin: 0; overflow-wrap: anywhere; } .kal-bogen-da dd.hinweis { font-weight: 700; }
+.kal-bogen-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; padding: 8px 12px; border-radius: 10px; background: #fdecea; color: #8f2318; } .kal-bogen-warn > div { flex: 1; min-width: 160px; } .kal-bogen-warn svg { width: 20px; height: 20px; } .kal-bogen-warn button { margin: 0; }
+@media (max-width: 760px) { .kal-suche-treffer a { flex: 1 1 100%; } .kal-bogen-da dl { grid-template-columns: 1fr; gap: 0; } .kal-bogen-da dd { margin-bottom: 8px; } }
