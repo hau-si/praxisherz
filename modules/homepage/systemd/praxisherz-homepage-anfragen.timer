@@ -1,4 +1,5 @@
-# Praxisherz, Modul homepage: jede Minute Online-Anfragen abholen (ohne eingeschaltete Online-Anfrage endet der Lauf sofort).
+# Takt: Online-Anfragen sollen bald unter den Anliegen stehen; die Internetseite kann den Server nicht erreichen.
+# Ohne Bedingung: ohne eingeschaltete Online-Anfrage endet der Lauf sofort.
 [Unit]
 Description=Praxisherz Modul homepage (Online-Anfragen jede Minute abholen)
 

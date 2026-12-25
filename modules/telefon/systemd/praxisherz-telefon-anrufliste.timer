@@ -1,4 +1,4 @@
-# Praxisherz, Modul telefon: Anruferliste und Rückrufliste jede Minute.
+# Takt: Wer aufgelegt hat, soll in der Rückrufliste stehen, auch wenn niemand die Seite offen hat. Nur mit der Marke am Dienst (Condition…).
 [Unit]
 Description=Praxisherz Modul telefon (Anruferliste, jede Minute)
 

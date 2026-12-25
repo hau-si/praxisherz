@@ -1,4 +1,5 @@
-# Praxisherz, Modul fragebogen: jede Minute mit dem Briefkasten abgleichen (ohne verbundenen Briefkasten endet der Lauf sofort).
+# Takt: Antworten der Patienten sollen da sein, solange sie noch in der Praxis sitzen; der Briefkasten kann nicht selbst anrufen.
+# Ohne Bedingung: ohne verbundenen Briefkasten endet der Lauf sofort.
 [Unit]
 Description=Praxisherz Modul fragebogen (Briefkasten jede Minute abgleichen)
 

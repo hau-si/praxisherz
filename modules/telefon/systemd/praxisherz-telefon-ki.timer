@@ -1,4 +1,4 @@
-# Praxisherz, Modul telefon: jede Minute neue Anliegen an die KI geben (ohne Einstellung „automatisch“ startet der Dienst nicht).
+# Takt: Neue Anliegen sollen zusammengefasst sein, bevor sie jemand öffnet. Nur mit der Marke am Dienst (Condition…).
 [Unit]
 Description=Praxisherz Modul telefon (Anliegen automatisch an die KI, jede Minute)
 

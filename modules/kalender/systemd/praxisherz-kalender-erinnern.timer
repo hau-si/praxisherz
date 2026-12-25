@@ -1,4 +1,4 @@
-# Praxisherz, Modul kalender: alle fünf Minuten nach fälligen Terminerinnerungen sehen.
+# Takt: Terminerinnerungen gehen zur eingestellten Uhrzeit hinaus, auf fünf Minuten genau. Nur mit der Marke am Dienst (Condition…).
 [Unit]
 Description=Praxisherz Modul kalender (Terminerinnerung, alle fünf Minuten)
 

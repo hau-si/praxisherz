@@ -10,7 +10,7 @@ namespace PraxisherzTelefon;
  *   geöffnete nächste Anliegen zählt nie. Bleibt die Meldung aus (Tab zu, PC aus), ist sie nach OFFEN_FRIST Sekunden weg.
  * - ruft an: ab dem Klick auf „Zurückrufen“, bis die Anlage das Ende meldet (lib/telefon-ereignisse, Klasse Rueckrufe); ohne Meldung höchstens RUFT_FRIST.
  *
- * Dateien im Datenordner, ohne Patientendaten und ohne Nummern: gerade.json (Kennung → Person, Name, Zeit) und anrufversuche/<ruf>.json (Anliegen, Person;
+ * Ohne Patientendaten und ohne Nummern: gerade.json (Kennung → Person, Name, Zeit; im Arbeitsspeicher) und im Datenordner anrufversuche/<ruf>.json (Anliegen, Person;
  * legt PHP an) mit <ruf>.stand.json (Stand des Anrufs; legt der Dienst an).
  */
 final class Gerade {
@@ -21,7 +21,7 @@ final class Gerade {
     public const GESPRAECH_MAX = 5400;
     private const RUF = '/^[0-9a-f]{16}$/D';
 
-    private static function datei(): string { return Anlage::$data . '/gerade.json'; }
+    private static function datei(): string { return Anlage::fluechtig() . '/gerade.json'; }
     private static function ordner(): string { return Anlage::$data . '/anrufversuche'; }
 
     /** @return array<string, array<string, array{n:string, t:int}>> Anliegen → Person → Name und Zeit */

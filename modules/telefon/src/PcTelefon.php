@@ -145,6 +145,8 @@ final class PcTelefon {
     }
 
     // ---- Telefonfenster: offen oder zu ------------------------------------------------------------------------------------
+    /** Lebenszeichen je Nebenstelle „Kennung Zeit“, im Arbeitsspeicher: Welches Fenster gilt, steht dauerhaft in fensterDatei(). */
+    private static function zeichen(string $nr): string { return Anlage::fluechtig() . '/pc-fenster-' . (int)$nr . '.da'; }
     private static function fensterDatei(): string { return Anlage::$data . '/pc-fenster.json'; }
 
     /** So lange gilt ein Fenster nach seinem letzten Lebenszeichen (alle 15 Sekunden, fenster.js) als offen; danach übernimmt ein neues ohne Rückfrage. */
@@ -159,7 +161,11 @@ final class PcTelefon {
 
     private static function fenster(): array {
         $d = is_file(self::fensterDatei()) ? json_decode((string)@file_get_contents(self::fensterDatei()), true) : null;
-        return is_array($d) ? $d : [];
+        foreach ($d = is_array($d) ? $d : [] as $nr => $x) {
+            [$id, $zeit] = explode(' ', (string)@file_get_contents(self::zeichen((string)$nr))) + ['', '0'];
+            if ($id !== '' && $id === ($x['id'] ?? '')) $d[$nr]['zeit'] = max((int)$x['zeit'], (int)$zeit);
+        }
+        return $d;
     }
 
     /** Nebenstelle eines Rechners, dessen Telefonfenster gerade zu ist? */
@@ -207,7 +213,7 @@ final class PcTelefon {
         $n = self::hier($k, $cfg, $agent);
         $d = $n === null ? null : (self::fenster()[(string)$n['nummer']] ?? null);
         if ($d === null || ($d['id'] ?? '') !== $fenster) return false;
-        if (time() - (int)$d['zeit'] >= 10) self::merken((string)$n['nummer'], $fenster);
+        if (time() - (int)$d['zeit'] >= 10) Anlage::atomar(self::zeichen((string)$n['nummer']), $fenster . ' ' . time(), 0600);
         return true;
     }
 

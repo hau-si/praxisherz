@@ -23,6 +23,16 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 - Module schreiben nur in ihren eigenen Datenordner; root-Aktionen nur über die Dienste der Basis.
 - Geheimnisse nie ausgeben, nie protokollieren.
 
+## Sparsam schreiben
+
+Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl: `docs/SPARSAM-SCHREIBEN.md`.
+
+- Nur schreiben, wenn sich etwas geändert hat, mehrere Änderungen in einer Transaktion. Abfragen (GET, `/hinweise`, Hintergrund) schreiben nichts.
+- Lebenszeichen und Zwischenspeicher nach `/run` (`Fluechtig`, `PraxisherzModul::fluechtig`), nie in die Datenbank.
+- Zeitgeber so selten wie möglich, mit Begründung (`# Takt: …`), Bedingung und ohne Startzeilen im Journal. Protokoll nur Warnungen und Fehler.
+- Alles, was wächst, bekommt Grenze und Löschfrist. Nichts doppelt ablegen, Zwischendateien aufräumen und beim „Aufräumen“ anmelden.
+- **Ausnahme:** Patientendaten, Zahlungen und Unterschriften immer sofort und sicher speichern; nie etwas still verwerfen.
+
 ## Tests
 
 - Jede Änderung mit Tests; alle Tests müssen vor einem Commit grün sein.

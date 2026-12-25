@@ -17,6 +17,8 @@ try {
         }
         // Das Telefonbuch steht seit beta.128 in der Basis (Praxis → Patienten), die die Datei beim Update übernommen hat.
         if (PraxisherzTelefon\Verzeichnis::altesEntfernen()) echo "Altes Telefonbuch entfernt (steht jetzt unter Praxis → Patienten).\n";
+        // Zwischenstände stehen jetzt im Arbeitsspeicher
+        if (Anlage::fluechtig() !== Anlage::$data) foreach (['status-zwischen.json', 'anrufe-zwischen', 'gerade.json'] as $f) foreach (['', '.sperre'] as $e) @unlink(Anlage::$data . "/$f$e");
         echo "Telefon bereit.\n";
         exit(0);
     }

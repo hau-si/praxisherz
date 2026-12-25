@@ -1,3 +1,5 @@
+# Takt: Störungen in Modulen sollen am selben Vormittag auf der Startseite stehen.
+# Ohne Bedingung: fragt jedes Modul; geschrieben wird nur, was sich geändert hat.
 [Unit]
 Description=Praxisherz Einrichtungs-Überblick alle 15 Minuten
 

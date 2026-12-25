@@ -1,4 +1,4 @@
-# Praxisherz, Modul dokumente: jede Minute (läuft nur, wenn etwas zu tun ist).
+# Takt: Vorgelegte Dokumente sollen gleich in der Akte stehen. Nur mit der Marke am Dienst (Condition…).
 [Unit]
 Description=Praxisherz Modul dokumente (akte, jede Minute)
 

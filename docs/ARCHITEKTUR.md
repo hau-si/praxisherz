@@ -330,7 +330,8 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 
 ### Schreiben und Speicherplatz
 
-Der Server läuft oft als VM, deren Datenträger jeden einmal beschriebenen Block behält. Deshalb gilt für alle Teile:
+Der Server läuft oft als VM, deren Datenträger jeden einmal beschriebenen Block behält. Regeln für
+Änderungen und neue Module: [SPARSAM-SCHREIBEN.md](SPARSAM-SCHREIBEN.md). So setzt die Basis sie um:
 
 - **Nur bei einer Änderung schreiben.** Statusdateien vergleicht `dateien.unveraendert()` bzw. `verbindungen._steht_schon()`; Einstellungen in SQLite mit
   `… DO UPDATE SET wert = excluded.wert WHERE wert IS NOT excluded.wert`. Unverändertes bekommt höchstens alle paar Minuten eine neue Uhrzeit.

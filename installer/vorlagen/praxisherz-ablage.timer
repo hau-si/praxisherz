@@ -1,3 +1,5 @@
+# Takt: Gescheiterte Übertragungen sollen bald nachgeholt werden; Neues überträgt schon der Lauf alle 15 Sekunden.
+# Ohne Bedingung: ohne wartende Datei endet der Lauf sofort und schreibt nichts.
 [Unit]
 Description=Praxisherz Netzwerkspeicher alle 5 Minuten (Wiederholung fehlgeschlagener Übertragungen)
 

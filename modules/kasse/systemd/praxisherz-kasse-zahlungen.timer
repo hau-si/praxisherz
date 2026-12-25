@@ -1,4 +1,5 @@
-# Praxisherz, Modul kasse: jede Minute laufende Kartenzahlungen mit SumUp abgleichen (ohne laufende Zahlung endet der Lauf sofort).
+# Takt: Schließt jemand die Kasse während einer Kartenzahlung, muss ihr Ergebnis trotzdem gleich feststehen.
+# Ohne Bedingung: ohne laufende Zahlung endet der Lauf sofort.
 [Unit]
 Description=Praxisherz Modul kasse (Abgleich der Kartenzahlungen jede Minute)
 

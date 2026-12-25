@@ -1,4 +1,5 @@
-# Praxisherz, Modul dokumente: jede Minute (läuft nur, wenn etwas zu tun ist).
+# Takt: Scans, Faxe und Meldungen aus dem Telefon sollen gleich im Posteingang stehen.
+# Ohne Bedingung: sie liegen in mehreren Ordnern anderer Module; ohne Neues endet der Lauf sofort.
 [Unit]
 Description=Praxisherz Modul dokumente (verarbeiten, jede Minute)
 

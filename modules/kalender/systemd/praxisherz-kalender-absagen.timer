@@ -1,4 +1,4 @@
-# Praxisherz, Modul kalender: jede Minute nach wartenden Absagen sehen.
+# Takt: Fällt der Arzt aus, sollen die Betroffenen gleich Bescheid bekommen, und die Liste zeigt, wer noch anzurufen ist. Nur mit der Marke am Dienst (Condition…).
 [Unit]
 Description=Praxisherz Modul kalender (Absagen verschicken, jede Minute)
 

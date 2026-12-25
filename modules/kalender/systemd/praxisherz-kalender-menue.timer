@@ -1,4 +1,4 @@
-# Startet den Dienst für das Telefonmenü, sobald er gebraucht wird (Marke menue.an), und wieder, falls er steht. Läuft er schon, geschieht nichts.
+# Takt: Startet den Dienst für das Telefonmenü, sobald er gebraucht wird (Marke menue.an), und wieder, falls er steht; Anrufer warten nicht. Läuft er schon, geschieht nichts.
 # Nach der Uhr (OnCalendar) und nicht nach dem letzten Start: So hängt es nicht davon ab, ob der Dauerdienst je lief.
 [Unit]
 Description=Praxisherz Modul kalender: Dienst für das Telefonmenü anstoßen

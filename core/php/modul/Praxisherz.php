@@ -67,6 +67,15 @@ final class PraxisherzModul {
         return $uhr ? $t . ' ' . date('H:i', $zeit) : $t;
     }
 
+    /**
+     * Ordner im Arbeitsspeicher für Lebenszeichen und Zwischenspeicher dieses Moduls (docs/SPARSAM-SCHREIBEN.md; $daten = Datenordner des Moduls).
+     * Nach einem Neustart ist er leer. Gibt es ihn nicht oder darf der Dienst dort nicht schreiben, der Datenordner. PRAXISHERZ_FLUECHTIG nur für Tests.
+     */
+    public static function fluechtig(string $daten): string {
+        $o = (getenv('PRAXISHERZ_FLUECHTIG') ?: (str_starts_with($daten, '/var/lib/praxisherz/') ? '/run/praxisherz' : '/nicht')) . '/' . basename($daten);
+        return @is_writable($o) ? $o : $daten;
+    }
+
     /** Hilfe an Ort und Stelle: runder „?“-Knopf, der Text erscheint beim Klick direkt darunter (core_api 3). */
     public static function hilfe(string $text): string {
         require_once dirname(__DIR__) . '/Symbole.php';

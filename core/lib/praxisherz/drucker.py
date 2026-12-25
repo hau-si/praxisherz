@@ -21,7 +21,7 @@ import stat
 import subprocess
 import time
 
-from . import manifest
+from . import dateien, manifest
 from pathlib import Path
 
 E = os.environ.get
@@ -889,7 +889,8 @@ def set_status(**changes) -> dict:
     s = _read(STATE / 'status.json', {})
     s.update(changes)
     s['zeit'] = int(time.time())
-    _write(STATE / 'status.json', s, 0o644)
+    if not dateien.unveraendert(STATE / 'status.json', s):
+        _write(STATE / 'status.json', s, 0o644)
     return s
 
 

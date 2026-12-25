@@ -53,7 +53,7 @@ mit dem Archiv `modules/<id>/…` (`scripts/release-bauen <id>`). Das Programm l
 | `data` | ja | genau `/var/lib/praxisherz/<id>`; eigener Datenordner (0700) |
 | `packages` | nein | Ubuntu-Pakete, höchstens 50, Muster `[a-z0-9][a-z0-9+.-]+`. Die Basis installiert sie. |
 | `disables` | nein | nur `core_api = "2"`: Dienste aus Ubuntu-Paketen, die das Modul selbst betreibt; die Basis stoppt und maskiert sie bei der Installation und hebt die Maskierung beim Entfernen auf. Erlaubt: `asterisk.service` (Modul Telefon betreibt eine eigene Asterisk-Instanz) |
-| `services` | nein | systemd-Einheiten des Moduls, höchstens 20, nur `praxisherz-<id>[-…].service/.timer/.path/.socket`. Die Dateien liegen im Modul unter `systemd/<name>`; jeder Dienst muss genau `User=ph-<id>` enthalten (keine Gruppen, keine Befehle mit Vorrechten) |
+| `services` | nein | systemd-Einheiten des Moduls, höchstens 20, nur `praxisherz-<id>[-…].service/.timer/.path/.socket`. Die Dateien liegen im Modul unter `systemd/<name>`; jeder Dienst muss genau `User=ph-<id>` enthalten (keine Gruppen, keine Befehle mit Vorrechten). Takt, Bedingung und Journalstufe: [SPARSAM-SCHREIBEN.md](SPARSAM-SCHREIBEN.md) |
 
 ### `[web]` – optional
 

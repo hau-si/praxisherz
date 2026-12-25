@@ -1,4 +1,4 @@
-# Praxisherz, Modul dokumente: jede Minute (läuft nur, wenn etwas zu tun ist).
+# Takt: Wer den Posteingang öffnet, wartet auf Betreff und Zusammenfassung. Nur mit der Marke am Dienst (Condition…).
 [Unit]
 Description=Praxisherz Modul dokumente (ki, jede Minute)
 

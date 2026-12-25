@@ -453,6 +453,9 @@ class Dateifreigaben(Umgebung):
         self.d.refresh()
         st = json.loads((self.d.STATE / 'status.json').read_text())
         self.assertEqual(st['dateifreigaben'], [{'key': 'fax/ablage', 'name': 'Fax-Ausgang', 'label': 'Faxe zum Senden ablegen', 'modul': 'fax', 'an': False}])
+        vorher = (self.d.STATE / 'status.json').stat().st_mtime_ns
+        self.d.refresh()
+        self.assertEqual((self.d.STATE / 'status.json').stat().st_mtime_ns, vorher, 'nichts Neues: nicht noch einmal schreiben')
 
 
 if __name__ == '__main__':

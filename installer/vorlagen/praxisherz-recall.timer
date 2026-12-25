@@ -1,3 +1,5 @@
+# Takt: Nachrichten der Warteliste gehen einzeln nacheinander hinaus, höchstens so schnell wie eingestellt.
+# Ohne Bedingung: übernimmt auch Meldungen anderer Module; ohne Wartendes endet der Lauf sofort und schreibt nichts.
 [Unit]
 Description=Praxisherz Recall jede Minute
 

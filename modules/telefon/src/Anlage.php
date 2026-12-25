@@ -159,7 +159,10 @@ final class Anlage {
     /** Fragt gerade schon ein anderer Aufruf, reicht eine Auskunft bis zu diesem Alter (hängt die Anlage, stauen sich die Aufrufe nicht). */
     public const STATUS_ALT = 45;
 
-    private static function statusDatei(): string { return self::$data . '/status-zwischen.json'; }
+    /** Lebenszeichen und Zwischenstände im Arbeitsspeicher; mit einer älteren Basis wie bisher im Datenordner. */
+    public static function fluechtig(): string { return method_exists(\PraxisherzModul::class, 'fluechtig') ? \PraxisherzModul::fluechtig(self::$data) : self::$data; }
+
+    private static function statusDatei(): string { return self::fluechtig() . '/status-zwischen.json'; }
 
     private static function statusGemerkt(int $hoechstens): ?array {
         $d = json_decode((string)@file_get_contents(self::statusDatei()), true);
@@ -173,7 +176,7 @@ final class Anlage {
 
     /**
      * Zustand der Anlage (läuft, Leitungen, Telefone, Gespräche, Wartende). Höchstens $frist Sekunden alt; 0 = frisch fragen.
-     * Der Zwischenstand liegt im Datenordner (0600) und enthält nur Kennungen der Leitungen, Nummern der Nebenstellen und Zahlen.
+     * Der Zwischenstand liegt im Arbeitsspeicher (fluechtig(), 0600) und enthält nur Kennungen der Leitungen, Nummern der Nebenstellen und Zahlen.
      */
     public static function status(int $frist = self::STATUS_FRIST): array {
         if ($frist > 0 && ($s = self::statusGemerkt($frist)) !== null) return $s;

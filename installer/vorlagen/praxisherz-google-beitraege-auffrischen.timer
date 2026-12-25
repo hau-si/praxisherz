@@ -1,3 +1,5 @@
+# Takt: Google prüft Beiträge eine Zeit lang; ob sie sichtbar sind, sagt nur eine Nachfrage.
+# Ohne Bedingung: ohne Beiträge endet der Lauf sofort (kein Netzverkehr).
 [Unit]
 Description=Praxisherz Google-Beiträge alle 30 Minuten auffrischen
 

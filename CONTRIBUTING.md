@@ -20,3 +20,7 @@ mit ihrem Urheber im Anhang der Lizenz bzw. in der Release-Notiz des betroffenen
 - Lizenz- und Urheberhinweise der Quelle mitliefern (siehe Abschnitt 6 und Anhang der Lizenz).
 
 Stand der übernommenen Teile: [docs/PLAN-EIGENER-CODE.md](docs/PLAN-EIGENER-CODE.md).
+
+## Regeln für Änderungen
+
+Arbeitsregeln: [AGENTS.md](AGENTS.md). Was auf die Platte geschrieben wird: [docs/SPARSAM-SCHREIBEN.md](docs/SPARSAM-SCHREIBEN.md).

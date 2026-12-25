@@ -1,3 +1,5 @@
+# Takt: Antwortet die Adresssuche nicht, soll die Entfernung noch vor dem Hausbesuch da sein.
+# Ohne Bedingung: ohne offene Anschrift endet der Lauf sofort (kein Netzverkehr).
 [Unit]
 Description=Praxisherz Entfernung: nachholen, was die Adresssuche nicht beantwortet hat
 

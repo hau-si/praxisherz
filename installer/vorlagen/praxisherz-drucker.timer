@@ -1,3 +1,5 @@
+# Takt: Fällt ein Drucker aus, soll es in wenigen Minuten zu sehen sein.
+# Ohne Bedingung: der Stand kommt nur von CUPS; geschrieben wird er nur, wenn er sich ändert.
 [Unit]
 Description=Praxisherz Druckerliste alle 5 Minuten auffrischen
 

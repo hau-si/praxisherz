@@ -1,3 +1,5 @@
+# Takt: Während der Anmeldung wartet jemand vor dem Bildschirm; „Akte probelesen“ wird nach spätestens 10 Minuten gelöscht.
+# Ohne Bedingung: ohne Einrichtung unter Einrichtung → T2med tut der Lauf nichts.
 [Unit]
 Description=Praxisherz T2med-Anmeldung (Device Flow) jede Minute
 

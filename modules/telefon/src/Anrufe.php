@@ -35,7 +35,7 @@ final class Anrufe {
 
     /** Höchstalter des gemeinsamen Zwischenstands für die Abfrage alle 3 s (Sekunden). */
     public const STAND_FRIST = 2;
-    private static function standDatei(): string { return Anlage::$data . '/anrufe-zwischen'; }
+    private static function standDatei(): string { return Anlage::fluechtig() . '/anrufe-zwischen'; }
 
     /** Zwischenstand verwerfen (nach Wählen, An- und Abmelden). */
     public static function standVergessen(): void { @unlink(self::standDatei()); }
@@ -43,7 +43,7 @@ final class Anrufe {
     /**
      * Stand für die Abfrage alle paar Sekunden: alle Browser teilen sich eine Auskunft (höchstens STAND_FRIST alt), sonst fragte jeder die Anlage
      * einzeln. Auch „antwortet nicht“ wird so lange gemerkt, damit sich die Aufrufe bei hängender Anlage nicht stauen. Die Datei enthält Rufnummern
-     * laufender Gespräche und liegt deshalb verschlüsselt im Datenordner. Was danach schaltet, fragt weiter frisch (stand()).
+     * laufender Gespräche und liegt deshalb verschlüsselt im Arbeitsspeicher. Was danach schaltet, fragt weiter frisch (stand()).
      */
     public static function standGemerkt(\PraxisherzModul $k, array $cfg): array {
         $lesen = static function () use ($k): ?array {

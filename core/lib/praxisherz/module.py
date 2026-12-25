@@ -479,7 +479,7 @@ def phpfpm_binary() -> str:
 def fpm_conf(m: dict) -> str:
     mid = m['module']['id']
     readable = [*(x['path'] + '/' for x in m.get('exchange', [])),
-                f'/opt/praxisherz/{mid}/', f'/var/lib/praxisherz/{mid}/', '/opt/praxisherz/core/', f'/etc/praxisherz/verbindungen/module/{mid}.json',
+                f'/opt/praxisherz/{mid}/', f'/var/lib/praxisherz/{mid}/', f'/run/praxisherz/{mid}/', '/opt/praxisherz/core/', f'/etc/praxisherz/verbindungen/module/{mid}.json',
                 f'/etc/praxisherz/verbindungen/zugang/{mid}.json',
                 f'/etc/praxisherz/schluessel/{mid}.key', '/var/lib/praxisherz/drucker/status.json', f'/var/spool/praxisherz/ablage/{mid}/',
                 f'/var/spool/praxisherz/nachrichten/{mid}/', f'/var/spool/praxisherz/ki/{mid}/',

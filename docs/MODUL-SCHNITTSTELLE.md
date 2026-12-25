@@ -49,6 +49,7 @@ selbst und nginx kommen hinein; ein anderes Modul kann den Socket nicht an nginx
 4. **Keine Patientendaten in Protokollen**, keine Geheimnisse in Antworten (siehe `docs/ARCHITEKTUR.md`).
 5. **Abmelden** ist Sache der Basis: Link bzw. Formular auf `/abmelden` (POST mit der CSRF-Marke der Basis) oder einfach zur
    Startseite `/` verlinken.
+6. **Sparsam schreiben:** Seitenaufrufe und Abfragen ohne Änderung schreiben nichts ([SPARSAM-SCHREIBEN.md](SPARSAM-SCHREIBEN.md)).
 
 ## Arbeitsplatz-Starter
 

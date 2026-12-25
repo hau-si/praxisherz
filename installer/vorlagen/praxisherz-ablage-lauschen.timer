@@ -1,3 +1,5 @@
+# Takt: Einscannen in den Lauschordner soll nach Sekunden ankommen; Netzwerkspeicher melden neue Dateien nicht.
+# Ohne Bedingung: ohne eingerichteten Lauschordner endet der Lauf sofort und schreibt nichts.
 [Unit]
 Description=Praxisherz Lauschordner auf dem Netzwerkspeicher (alle 15 Sekunden)
 

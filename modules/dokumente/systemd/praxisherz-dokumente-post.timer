@@ -1,4 +1,4 @@
-# Praxisherz, Modul dokumente: jede Minute (läuft nur, wenn etwas zu tun ist).
+# Takt: Anliegen aus E-Mails und KIM sollen bald in der Liste stehen; Postfächer melden sich nicht von selbst. Nur mit der Marke am Dienst (Condition…).
 [Unit]
 Description=Praxisherz Modul dokumente (post, jede Minute)
 

@@ -1,3 +1,5 @@
+# Takt: Eine SMS mit Code oder ein Terminlink soll ankommen, solange die Person wartet.
+# Ohne Bedingung: die Aufträge liegen in Unterordnern je Modul, die sieht keine Bedingung; ohne Auftrag endet der Lauf sofort.
 [Unit]
 Description=Praxisherz Nachrichten-Ausgang alle 20 Sekunden
 
