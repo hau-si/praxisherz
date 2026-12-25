@@ -33,6 +33,7 @@ namespace PraxisherzKalender {
         final class BuchungAnsicht extends Ansicht {
             public static function __callStatic(string $n, array $a): mixed { return ''; }
             public static function unterZeiten(\PraxisherzModul $k, string $art, int $ohne): string { return "<i>unter-$art-$ohne</i>"; }
+            public static function auskunft(\PraxisherzModul $k, array $patient, string $art, int $termin): array { return []; }
         }
         final class TagZeiten extends Ansicht {
             public static int $streifen = 1; public static string $wert = '';

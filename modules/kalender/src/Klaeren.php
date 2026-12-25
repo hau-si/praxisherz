@@ -45,11 +45,13 @@ final class Klaeren {
      * @return list<array{id:int, grund:string, termin:int, tag:string, uhr:string, platz:string}>
      */
     public static function offen(): array {
-        return array_map(static function (array $z): array {
+        $liste = Ausfall::inListe();
+        $o = array_map(static function (array $z): array {
             $beginn = $z['termin'] !== null ? (int)$z['beginn'] : (int)$z['platz'];
             return ['id' => (int)$z['id'], 'grund' => (string)$z['grund'], 'termin' => (int)$z['termin'], 'tag' => Zeit::tagVon($beginn), 'uhr' => Zeit::uhrVon($beginn), 'platz' => (string)$z['platz']];
         }, Speicher::zeilen('SELECT k.*, t.beginn FROM klaeren k LEFT JOIN termine t ON t.id = k.termin WHERE k.erledigt = 0 AND (k.termin IS NULL OR t.stand IN ' . self::OFFEN . ') AND COALESCE(t.tag, ?) >= ? AND (k.termin IS NOT NULL OR CAST(k.platz AS INTEGER) > CAST(? AS INTEGER))
             ORDER BY COALESCE(t.beginn, CAST(k.platz AS INTEGER)), k.id', [Zeit::heute(), Zeit::heute(), (int)Zeit::punkt(Zeit::heute(), 0)]));
+        return $liste ? array_values(array_filter($o, static fn(array $z): bool => !in_array($z['termin'], $liste, true))) : $o;
     }
 
     /** Vermerk „wer“ an einem Wunsch zu verschieben, den das Verlegen erledigt hat. */

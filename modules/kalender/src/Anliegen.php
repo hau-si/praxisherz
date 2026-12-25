@@ -39,7 +39,7 @@ final class Anliegen {
         $zeiten = array_map(static fn(array $p): array => ['beginn' => $p['beginn'], 'nah' => Zeit::nah($p['tag']), 'uhr' => $p['uhr'], 'wann' => self::wann($p['beginn']), 'satz' => Zeit::satz($p['tag'], $p['uhr'])], Frei::naechste((string)$art['kennung'], Oeffnung::paket($k), 3));
         return ['art' => (string)$art['kennung'], 'name' => (string)$art['name'], 'dauer' => (int)$art['dauer'], 'zeiten' => $zeiten, 'seite' => $base . '/vergeben',
             'termine' => array_map(static fn(array $t): array => ['wann' => self::wann($t['beginn']), 'name' => $t['art_name'], 'link' => $base . '/?tag=' . $t['tag'] . '&id=' . $t['id'] . '#t' . $t['id']], Termine::fuerPatient($k, $patient, true)),
-            'sms' => $k->nachrichtenBereit()['sms'] ? Nachricht::text($k, ['hinweis' => (string)$art['hinweis'], 'art_name' => (string)$art['name'], 'patient' => $patient], 'neu', true, Nachricht::WANN) : '', 'platz' => Nachricht::WANN];
+            'sms' => $k->nachrichtenBereit()['sms'] ? Nachricht::text($k, ['hinweis' => (string)$art['hinweis'], 'art_name' => (string)$art['name'], 'patient' => $patient], 'neu', true, Nachricht::WANN) : '', 'platz' => Nachricht::WANN] + (($link = Terminlink::angebot($k, $patient)) ? ['link' => $link] : []);
     }
 
     /** „Di 12.01., 10:30 Uhr“ */
@@ -55,7 +55,7 @@ final class Anliegen {
      * Übergabe einmal lesen; die Datei ist danach weg, auch wenn sie nicht passt. Sie gilt nur für die Person, die im Telefon geklickt hat.
      * @return array{vorgang:string, kennung:string, fuer:string, patient:array<string,string>, handy:string, weg:string, stimmt:bool, anlass:string, rezept:bool, au:bool}
      */
-    private static function lesen(mixed $code, string $login): array {
+    public static function lesen(mixed $code, string $login): array {
         $weg = new \InvalidArgumentException(self::ABGELAUFEN);
         if (!is_string($code) || !preg_match('/^[0-9a-f]{32}$/D', $code) || !self::ordnerDa()) throw $weg;
         $ordner = self::$austausch . '/uebergabe';
@@ -119,7 +119,7 @@ final class Anliegen {
             if ($da && (!$selbst || (int)$selbst['id'] !== (int)$da['id'])) throw new Schon(self::schonText((int)$da['id'], (int)$da['beginn']));
             if ($keiner && !$da && ($termine = Termine::fuerPatient($k, $d['patient'], true))) throw new \InvalidArgumentException('Der Patient hat inzwischen einen Termin: ' . self::wann($termine[0]['beginn']) . '. Bitte noch einmal ansehen.');
             $e = Termine::vergeben($k, $in, $wer);
-            Speicher::tun('INSERT INTO vorgaenge(vorgang, termin, fuer) VALUES(?, ?, ?) ON CONFLICT(vorgang) DO UPDATE SET termin = excluded.termin, fuer = excluded.fuer', [$d['vorgang'], $e['id'], $d['fuer']]);
+            self::verbinden($d['vorgang'], $e['id'], $d['fuer']);
             return $e;
         });
     }
@@ -213,13 +213,19 @@ final class Anliegen {
             FROM vorgaenge v JOIN termine t ON t.id = v.termin ' . $wo, $w) as $z) {
             $stand = $z['stand'] === 'abgesagt' ? ($z['was'] === 'zurückgenommen' ? 'zurueck' : 'abgesagt') : ($z['ersetzt'] !== null ? 'verlegt' : 'gebucht');
             $o[] = ['vorgang' => (string)$z['vorgang'], 'termin' => (int)$z['termin'], 'beginn' => (int)$z['beginn'], 'stand' => $stand, 'sms' => in_array($z['sms'], ['wartet', 'gesendet', 'fehler'], true) ? $z['sms'] : 'keine',
-                'wer' => (string)$z['wer'], 'zeit' => (int)$z['zeit'], 'fuer' => (string)$z['fuer'], 'fassung' => (int)$z['fassung'], 'gemeldet' => (string)$z['gemeldet']];
+                'wer' => (string)$z['wer'], 'zeit' => (int)$z['zeit'], 'fuer' => (string)$z['fuer'], 'fassung' => (int)$z['fassung'], 'gemeldet' => (string)$z['gemeldet']]
+                + (in_array($stand, ['abgesagt', 'zurueck'], true) && Ausfall::still((int)$z['termin']) ? ['still' => true] : []);      // Arzt fällt aus: Darum kümmert sich die Telefonliste, das Anliegen bleibt zu
         }
         return $o;
     }
 
     private static function wert(array $z): string { return substr(hash('sha256', (string)json_encode(array_diff_key($z, ['fassung' => 1, 'gemeldet' => 1]))), 0, 32); }
     private static function datei(string $vorgang): string { return self::$austausch . '/termine/' . $vorgang . '.json'; }
+
+    /** Dieser Termin gehört ab jetzt zu diesem Anliegen (in der Schreibsperre). $fuer = Angabe des Telefons, die es in der Standdatei wiederfindet */
+    public static function verbinden(string $vorgang, int $termin, string $fuer): void {
+        Speicher::tun('INSERT INTO vorgaenge(vorgang, termin, fuer) VALUES(?, ?, ?) ON CONFLICT(vorgang) DO UPDATE SET termin = excluded.termin, fuer = excluded.fuer', [$vorgang, $termin, $fuer]);
+    }
 
     /** Standdateien schreiben, die fehlen oder nicht mehr stimmen. Wirft nie: Der Termin steht dann trotzdem, und der nächste Aufruf holt es nach. @return int geschrieben */
     public static function abgleichen(\PraxisherzModul $k): int {

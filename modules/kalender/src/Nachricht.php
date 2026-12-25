@@ -179,6 +179,8 @@ final class Nachricht {
 
     /** Alle zwei Minuten gehen die Bestätigungen gesammelt hinaus, dazu bis zu einer Minute Streuung. */
     private const TAKT = 120;
+    /** So viele SMS legt der Kalender in 60 Minuten höchstens ab. Die Basis verschickt 60 je Modul und Stunde, der Rest scheitert dort nach einer halben Stunde. */
+    private const JE_STUNDE = 50;
     private const ABGELEGT = 'abgelegt';
 
     /**
@@ -192,7 +194,7 @@ final class Nachricht {
 
     /** Fällige Bestätigungen in den Ausgang legen, jede höchstens einmal: Erst beansprucht, dann abgelegt. Bricht es dazwischen ab, fragt das Team nach (abgleichen). */
     public static function online(\PraxisherzModul $k): void {
-        foreach (Speicher::zeilen("SELECT id, termin, art FROM nachrichten WHERE stand = 'wartet' AND job = '' AND ab > 0 AND ab <= CAST(? AS INTEGER) ORDER BY ab, id LIMIT 30", [Zeit::jetzt()]) as $n) {
+        foreach (Speicher::zeilen("SELECT id, termin, art FROM nachrichten WHERE stand = 'wartet' AND job = '' AND takt = 'online' AND ab > 0 AND ab <= CAST(? AS INTEGER) ORDER BY ab, id LIMIT 30", [Zeit::jetzt()]) as $n) {
             if (!Speicher::tun("UPDATE nachrichten SET job = ? WHERE id = ? AND job = '' AND stand = 'wartet'", [self::ABGELEGT, $n['id']])) continue;
             $t = Termine::eins($k, (int)$n['termin']);
             try {
@@ -245,9 +247,17 @@ final class Nachricht {
         }
     }
 
-    /** Offene Termine, deren letzte SMS nicht hinausging. @return list<int> */
+    /** So viele SMS dürfen jetzt noch in den Ausgang, alle Arten zusammen. Wer viele auf einmal verschickt, fragt vorher. Abgelegtes zählt auch, wenn es dort scheiterte. */
+    public static function platz(): int {
+        $ab = [Zeit::jetzt() - 3600];
+        return max(0, self::JE_STUNDE - Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE weg = 'sms' AND job <> '' AND stand <> 'zurueck' AND zeit > CAST(? AS INTEGER)", $ab)
+            - Speicher::zahl("SELECT COUNT(*) FROM erinnerungen WHERE weg = 'sms' AND job <> '' AND stand <> 'zurueck' AND zeit > CAST(? AS INTEGER)", $ab)
+            - Speicher::zahl("SELECT COUNT(*) FROM terminlinks WHERE job <> '' AND geaendert > CAST(? AS INTEGER)", $ab));
+    }
+
+    /** Offene Termine, deren letzte SMS nicht hinausging. Um Absagen im Takt „absage“ kümmert sich die Telefonliste. @return list<int> */
     public static function gescheitert(): array {
         return array_map('intval', array_column(Speicher::zeilen("SELECT t.id FROM termine t JOIN nachrichten n ON n.id = (SELECT MAX(id) FROM nachrichten WHERE termin = t.id AND art <> 'verzug')
-            WHERE n.stand = 'fehler' AND t.stand IN ('vorgemerkt', 'gebucht', 'abgesagt') AND t.ende > ? ORDER BY t.beginn", [Zeit::jetzt()]), 'id'));
+            WHERE n.stand = 'fehler' AND n.takt <> 'absage' AND t.stand IN ('vorgemerkt', 'gebucht', 'abgesagt') AND t.ende > ? ORDER BY t.beginn", [Zeit::jetzt()]), 'id'));
     }
 }

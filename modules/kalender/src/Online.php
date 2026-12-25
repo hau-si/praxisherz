@@ -21,6 +21,8 @@ final class Online {
     public const GELB = 180;
     public const ROT = 900;
     public const PLUGIN = '0.16.0';
+    /** Ab dieser Fassung kennt das Plugin weitere Terminarten, Terminlinks und die Frage vor der Buchung. */
+    public const PLUGIN_ARTEN = '0.19.0';
 
     // ---- Einstellungen ----------------------------------------------------------------------------------------------
 
@@ -129,7 +131,7 @@ final class Online {
     /** Läuft Online oder der Absagelink, oder ist davon noch etwas offen (Zeiten draußen, Termine mit Link, wartende SMS)? */
     public static function laeuft(): bool {
         return (bool)self::arten() || (self::ordnerDa() && Absagelink::braucht()) || Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND ende > ?", [Zeit::jetzt()])
-            || Speicher::zahl("SELECT COUNT(*) FROM termine WHERE (quelle = 'homepage' OR link_hash IS NOT NULL) AND stand IN ('gebucht', 'vorgemerkt') AND beginn > ?", [Zeit::jetzt()]) || Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE stand = 'wartet' AND job = '' AND ab > 0");
+            || Speicher::zahl("SELECT COUNT(*) FROM termine WHERE (quelle = 'homepage' OR link_hash IS NOT NULL) AND stand IN ('gebucht', 'vorgemerkt') AND beginn > ?", [Zeit::jetzt()]) || Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE stand = 'wartet' AND job = '' AND ab > 0 AND takt = 'online'");
     }
 
     /** Marke, mit der systemd den Dienst startet (praxisherz-kalender-online.path). */
@@ -155,10 +157,12 @@ final class Online {
             $ist = self::ist();
             Speicher::schreiben(static function () use ($k, $ist): void {
                 self::auswerten($k, $ist);
+                Terminlink::schritt($k, $ist);
                 OnlineAngebot::rechnen($k, $ist);
             });
             OnlineSoll::schreiben($k);                  // erst nach dem COMMIT: Nach außen geht nie eine Zeit, die hier nicht belegt ist
         } finally { flock($sperre, LOCK_UN); fclose($sperre); }
+        Terminlink::versenden($k);
         Nachricht::online($k);
         if ($n) Anliegen::abgleichen($k);                                                             // hat der Patient abgesagt, erfährt es auch das Anliegen im Telefon
         return $n;

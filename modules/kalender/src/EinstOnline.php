@@ -12,12 +12,13 @@ final class EinstOnline extends Ansicht {
         if (!$a) return null;
         $art = (string)$a['kennung']; $an = (int)$a['online'] === 1;
         $o = TagAnsicht::online($k)
-            . '<p>Patienten buchen ' . self::h((string)$a['name']) . 'e selbst auf Ihrer Homepage. Bestätigt wird per SMS, mit Link zum Absagen. Andere Terminarten kommen später.</p>';
+            . '<p>Patienten buchen ' . self::h((string)$a['name']) . 'e selbst auf Ihrer Homepage. Bestätigt wird per SMS, mit Link zum Absagen.' . (($weitere = BuchungAnsicht::weitere()) === '' ? ' Andere Terminarten kommen später.' : '') . '</p>';
         $h = Online::halt();
         $angebot = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten' AND beginn > CAST(? AS INTEGER)", [Zeit::jetzt()]);
         $wert = !$an ? 'Aus' : ($h ? 'Angehalten' : 'An · ' . self::n($angebot, 'Zeit', 'Zeiten') . ' angeboten');
         $aendern = ErinnerungAnsicht::aendern($a);
-        $unten = ZeitenAnsicht::mehr([['id' => 'aendern', 'name' => 'Wenn Patienten absagen oder verschieben', 'wert' => $aendern !== '' ? ErinnerungAnsicht::aendernWert($a) : '', 'inhalt' => $aendern]], $mehr, '');
+        $unten = ZeitenAnsicht::mehr([['id' => 'frage', 'name' => 'Frage vor der Buchung', 'wert' => BuchungAnsicht::frageWert($a), 'inhalt' => BuchungAnsicht::frage($a)],
+            ['id' => 'aendern', 'name' => 'Wenn Patienten absagen oder verschieben', 'wert' => $aendern !== '' ? ErinnerungAnsicht::aendernWert($a) : '', 'inhalt' => $aendern]], $mehr, '') . $weitere;
         $weg = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND ende > ?", [Zeit::jetzt()]);
         if ($weg && ($h || in_array(Online::zustand($k)['art'], ['gelb', 'rot'], true))) $o .= '<div class="kal-hinweis" role="note">' . self::ico('uhr') . '<div>' . self::n($weg, 'Zeit gehört', 'Zeiten gehören') . ' noch der Homepage. Sobald sie antwortet, kommen sie von selbst zurück. Antwortet sie lange nicht, können Sie sie zurücknehmen. Kommt danach doch noch eine Buchung an, steht sie unter „Bitte klären“.</div>'
             . self::form('online-zuruecknehmen', [], '<button class="secondary small" data-frage="Zeiten zurücknehmen?">Zeiten zurücknehmen</button>', 'inline') . '</div>';

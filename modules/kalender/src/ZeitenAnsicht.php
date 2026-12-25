@@ -196,14 +196,16 @@ final class ZeitenAnsicht extends Ansicht {
         $aendern = ErinnerungAnsicht::aendern($a);
         // Der Akuttermin hat seine Einstellungen unter „Online buchen“
         if ($aendern !== '' && $art === Online::art()) $aendern = '<p><a href="#online">Einstellungen des Akuttermins</a></p>';
+        $online = $art === Online::art() ? '' : BuchungAnsicht::online($a);
         return [
-            ['id' => 'name', 'name' => 'Name, Dauer und Hinweise', 'wert' => (int)$a['dauer'] . ' Minuten' . ((int)$a['aktiv'] ? '' : ', ausgeschaltet'), 'inhalt' => $feld('name', self::felder($a, ErinnerungAnsicht::vorbereitung($a) . BuchungAnsicht::anruf($a))
+            ['id' => 'name', 'name' => 'Name, Dauer und Hinweise', 'wert' => (int)$a['dauer'] . ' Minuten' . (Anruf::istAnruf($a) ? ', Praxis ruft an' : '') . ((int)$a['aktiv'] ? '' : ', ausgeschaltet'), 'inhalt' => $feld('name', self::felder($a, ErinnerungAnsicht::vorbereitung($a) . BuchungAnsicht::anruf($a))
                 . '<label>Vergeben<select name="aktiv"><option value="1"' . ((int)$a['aktiv'] ? ' selected' : '') . '>ja, wird vergeben</option><option value=""' . ((int)$a['aktiv'] ? '' : ' selected') . '>nein, ausgeschaltet</option></select></label>')],
             ['id' => 'luft', 'name' => 'Pausen und Luft', 'wert' => implode(', ', array_filter([(int)$a['puffer_vor'] ? self::n((int)$a['puffer_vor'], 'Minute', 'Minuten') . ' davor' : '', (int)$a['puffer_nach'] ? self::n((int)$a['puffer_nach'], 'Minute', 'Minuten') . ' danach' : '', Terminarten::taktVonSelbst($a) ? '' : 'alle ' . (int)$a['takt'] . ' Minuten', $l ? 'Luft nach je ' . $l . ' Terminen' : ''])) ?: 'keine',
                 'inhalt' => self::form('art-puffer', ['art' => $art, 'mehr' => 'luft'], self::pausen($a) . self::luft($a) . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal', self::probeAttr())],
             ['id' => 'hoechstzahl', 'name' => 'Höchstzahl', 'wert' => Obergrenze::wert($a), 'inhalt' => self::form('art-hoechstzahl', ['art' => $art, 'mehr' => 'hoechstzahl'], self::hoechstzahl($a) . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal', self::probeAttr())],
             ['id' => 'knapp', 'name' => 'Wenn wir unterbesetzt sind', 'wert' => Besetzung::wert($a) ? Besetzung::WAHL[Besetzung::wert($a)] : 'keine Zeit bleibt', 'inhalt' => self::form('art-knapp', ['art' => $art, 'mehr' => 'knapp'], self::knapp($a) . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal')],
-            ['id' => 'absagen', 'name' => 'Online buchen und absagen', 'wert' => $aendern !== '' ? ErinnerungAnsicht::aendernWert($a) : '', 'inhalt' => $aendern],
+            ['id' => 'absagen', 'name' => 'Online buchen und absagen', 'wert' => ($online !== '' ? BuchungAnsicht::onlineWert($a) : '') ?: ($aendern !== '' ? ErinnerungAnsicht::aendernWert($a) : ''), 'inhalt' => $online . $aendern],
+            ['id' => 'zweiter', 'name' => 'Zweiter Termin danach', 'wert' => BuchungAnsicht::zweiterWert($a), 'inhalt' => BuchungAnsicht::zweiter($a)],
             ['id' => 'abgeben', 'name' => 'Freie Zeiten abgeben', 'wert' => Abgeben::wert($a), 'inhalt' => PersonenAnsicht::abgeben($a, $paket)],
             ['id' => 'braucht', 'name' => 'Wer oder was gebraucht wird', 'wert' => PersonenAnsicht::brauchtWert($a), 'inhalt' => PersonenAnsicht::braucht($a)],
         ];

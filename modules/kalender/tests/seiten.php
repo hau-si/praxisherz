@@ -177,6 +177,10 @@ check($text($tun(['aktion' => ['x']])) === 'Unbekannte Aktion.' && $text($tun(['
 foreach ([['beginn' => ['x']], ['beginn' => '-1'], ['terminart' => 'gibtesnicht'], ['patient' => 'x'], ['anliegen' => 'x'], ['handy' => ['x']], ['au' => 1, 'au_ab' => ['x'], 'au_tage' => ['x']]] as $falsch) check($tun($falsch + ['kennung' => ''] + $in)['code'] === 303, 'verbogene Eingabe: ' . json_encode($falsch));
 check(anfrage('/gibtesnicht')['code'] === 404 && anfrage('/assets/../index.php')['code'] === 404 && anfrage('/assets/kalender.php')['code'] === 404, 'unbekannte Seite');
 check(str_contains(anfrage('/assets/kalender.css', null, '')['html'], '.kal-liste'), 'feste Datei');
+$s = anfrage('/links'); check($s['code'] === 200 && str_contains($s['html'], '<h1>Terminlinks</h1>') && str_contains($s['html'], 'wurde kein Terminlink verschickt') && anfrage('/links', null, 'einstellen')['code'] === 403, 'Seite „Terminlinks“, nur mit Recht');
+$mehrere = static fn(?array $p, string $rechte = 'kalender', array $server = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]): array => anfrage('/mehrere', $p, $rechte, $server);
+check($mehrere([])['code'] === 200 && json_decode($mehrere([])['html'], true) === ['zeilen' => []] && $mehrere([], 'einstellen')['code'] === 403 && $mehrere([], 'kalender', [])['code'] === 403 && $mehrere(null)['code'] === 405, 'Vorschlag für mehrere Termine: Recht, Sitzung, nur POST');
+check(str_contains($text($tun(['mehr' => ['1', '2'], 'kennung' => ''] + $in)), 'Es wurde nichts vergeben'), 'mehrere Zeiten auf einmal, solange es das nicht gibt: nichts');
 
 // ---- Hinweise: ohne Patientendaten
 $a = anfrage('/hinweise');

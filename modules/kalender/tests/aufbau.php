@@ -48,7 +48,7 @@ scheitert(fn() => Aktionen::tun($k, ['aktion' => 'gibt-es-nicht'], 'carla', 'Car
 check(array_unique(Rueckgaengig::texte()) === Rueckgaengig::texte(), '„Rückgängig“ mit zwei gleichen Texten');
 // Eigene Stile und Skripte nur, wenn die Datei da ist; Skripte vor kalender.js, damit sie dessen Ereignisse hören
 $kopf = Ansicht::kopf();
-foreach (['erinnerung', 'zeiten', 'buchung'] as $t) foreach (['css', 'js'] as $e) check(str_contains($kopf, "$t.$e") === is_file(dirname(__DIR__) . "/public/assets/$t.$e") && (!str_contains($kopf, "$t.js") || strpos($kopf, "$t.js") < strpos($kopf, 'kalender.js')), "$t.$e");
+foreach (['erinnerung', 'zeiten', 'buchung', 'ausfall'] as $t) foreach (['css', 'js'] as $e) check(str_contains($kopf, "$t.$e") === is_file(dirname(__DIR__) . "/public/assets/$t.$e") && (!str_contains($kopf, "$t.js") || strpos($kopf, "$t.js") < strpos($kopf, 'kalender.js')), "$t.$e");
 
 // ---- Texte: „um“ und „ab“, erste Fassung, die in eine SMS passt; Adressen bleiben, wie sie sind ----
 check(Zeit::satz('2027-01-14', '10:05') === 'Donnerstag, 14. Januar um 10:05 Uhr' && Zeit::satz('2027-01-14', '10:05', true) === 'Donnerstag, 14. Januar ab 10:05 Uhr', 'Zeit::satz');

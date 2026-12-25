@@ -34,7 +34,7 @@ final class Termine {
         $patient = Angaben::patient(is_array($in['patient'] ?? null) ? $in['patient'] : []);
         $quelle = in_array($in['quelle'] ?? '', ['homepage', 'telefon'], true) ? $in['quelle'] : 'team';
         $a = Angaben::pruefen($in, (string)$art['kennung'], $tag);
-        $daten = $a['daten'] + Kontakt::angabe($patient, $in['handy'] ?? '', $quelle);
+        $daten = $a['daten'] + Kontakt::angabe($patient, $in['handy'] ?? '', $quelle) + Anruf::angabe($art, $in);
         if (!empty($in['au_fragen']) && $daten['au'] === null) $daten['au_fragen'] = true;             // AU gewünscht, aber ohne Tage: nie erfinden, das Team fragt nach
         $paket = Oeffnung::paket($k);
         $hinweise = [];
@@ -111,6 +111,8 @@ final class Termine {
         $id = (int)Speicher::pdo()->lastInsertId();
         self::belegen($id, $art, $platz);
         foreach ($anliegen as $a) Speicher::tun('INSERT INTO termin_anliegen(termin, anliegen) VALUES(?, ?)', [$id, $a]);
+        if ($ersetzt === null) Terminlink::ueberholt($person, (string)$art['kennung']);
+        Ausfall::neuerTermin($person, (string)$art['kennung'], $id);
         return $id;
     }
 
@@ -161,21 +163,21 @@ final class Termine {
     /**
      * Online gebuchter Termin (in der Schreibsperre von OnlineEingang::annehmen). Er wird nie abgewiesen: Ungültige Einzelangaben fallen weg, Auffälliges steht unter „Bitte klären“,
      * nach außen ist alles gleich. $z = Zeile aus online mit den Kästchen der Zeit, null = die Zeit gehört der Homepage nicht mehr (dann eingeschoben).
-     * Ins Verzeichnis geht nichts. @param array<string,mixed> $d Klartext der Buchung @return int Nummer des Termins
+     * $link = Zeile aus terminlinks, wenn über einen Terminlink gebucht wurde: Dann steht der Patient fest, und seine Angaben kommen von dort statt aus $d. Ins Verzeichnis geht nichts. @param array<string,mixed> $d Klartext der Buchung @return int Nummer des Termins
      */
-    public static function online(\PraxisherzModul $k, array $d, string $buchung, ?array $z, int $beginn): int {
-        $art = Terminarten::eine((string)($z['terminart'] ?? Online::art())) ?? throw new \RuntimeException('Terminart fehlt.');
+    public static function online(\PraxisherzModul $k, array $d, string $buchung, ?array $z, int $beginn, ?array $link = null): int {
+        $art = Terminarten::eine((string)($z['terminart'] ?? $link['terminart'] ?? Online::art())) ?? throw new \RuntimeException('Terminart fehlt.');
         $beginn = $z ? (int)$z['beginn'] : $beginn; $ende = $z ? (int)$z['ende'] : $beginn + (int)$art['dauer'] * 60;
         $tag = Zeit::tagVon($beginn);
-        [$patient, $daten, $anliegen] = Angaben::online($d, (string)$art['kennung'], $tag);
+        [$patient, $daten, $anliegen] = $link ? Terminlink::angaben($k, $link) : Angaben::online($d, (string)$art['kennung'], $tag);
         $e = Kontakt::eintrag($patient);
         $n = ltrim((string)($e['nummer'] ?? ''), '0');
         // Nur wer Name, Geburtsdatum und die hinterlegte Nummer kennt, gilt als dieser Patient
         $sicher = $e !== null && $daten['handy'] !== '' && \PraxisherzPatienten::seine($e, $daten['handy']);
         if ($sicher && preg_match('/^[1-9][0-9]{0,11}$/D', $n)) $patient['nummer'] = $n;
-        $daten['handy_von'] = $daten['handy'] === '' ? '' : ($sicher ? 'verzeichnis' : 'patient');
-        $gruende = array_keys(array_filter(['angaben' => $patient['nachname'] === Angaben::OHNE_NAMEN, 'unbekannt' => $e === null && $patient['nachname'] !== Angaben::OHNE_NAMEN && \PraxisherzPatienten::verzeichnis() !== null,
-            'doppelt' => $doppelt = (bool)self::fuerPatient($k, $patient, true), 'viele' => !$doppelt && self::mitNummer($k, $daten['handy']) >= self::NUMMER_MAX, 'ohne_sms' => $daten['handy'] === '', 'spaet' => $beginn <= Zeit::jetzt()]));
+        $daten['handy_von'] = $daten['handy'] === '' ? '' : ($sicher ? 'verzeichnis' : ($link ? 'team' : 'patient'));
+        $gruende = array_keys(array_filter(['angaben' => $patient['nachname'] === Angaben::OHNE_NAMEN, 'unbekannt' => !$link && $e === null && $patient['nachname'] !== Angaben::OHNE_NAMEN && \PraxisherzPatienten::verzeichnis() !== null,
+            'doppelt' => $doppelt = (bool)self::fuerPatient($k, $patient, true), 'viele' => !$link && !$doppelt && self::mitNummer($k, $daten['handy']) >= self::NUMMER_MAX, 'ohne_sms' => $daten['handy'] === '', 'spaet' => $beginn <= Zeit::jetzt()]));
         $person = self::person($k, $patient);
         $id = self::anlegen($k, $buchung, $art, $tag, ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => 0, 'ressourcen' => [], 'reserve' => (int)($z['fenster'] ?? 0) < 0], $person, 'homepage', $daten, $anliegen);
         Speicher::tun('UPDATE termine SET sicher = ?, link_hash = ?, link_kennung = ? WHERE id = ?', [(int)$sicher, hash('sha256', self::absageCode($k, $buchung)), $buchung, $id]);
@@ -278,17 +280,18 @@ final class Termine {
     /** SMS nach einem Wunsch von der Homepage vormerken, wenn es eine Nummer dafür gibt. Wartet für denselben Stand schon eine, genügt sie: Zwei Fenster ergeben eine SMS. */
     public static function bestaetigen(\PraxisherzModul $k, int $id, string $art): void {
         $t = self::eins($k, $id);
-        if ($t && Kontakt::antwort($t) !== '' && !Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND fassung = CAST(? AS INTEGER) AND stand = 'wartet' AND job = '' AND ab > 0", [$id, $t['fassung']])) Nachricht::vormerken($id, $art);
+        if ($t && Kontakt::antwort($t) !== '' && !Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND fassung = CAST(? AS INTEGER) AND stand = 'wartet' AND job = '' AND ab > 0 AND takt = 'online'", [$id, $t['fassung']])) Nachricht::vormerken($id, $art);
     }
 
     /** @return list<int> Anlässe eines Termins */
     private static function anliegenVon(int $id): array { return array_map('intval', array_column(Speicher::zeilen('SELECT anliegen FROM termin_anliegen WHERE termin = ?', [$id]), 'anliegen')); }
 
-    /** Was am Termin hängt, folgt ihm: Anliegen im Telefon, Link, offene Klärfälle; am selben Tag weiß der Patient vom Verzug schon. */
+    /** Was am Termin hängt, folgt ihm: Anliegen im Telefon, Link, offene Klärfälle, zugehörige Termine; am selben Tag weiß der Patient vom Verzug schon. */
     private static function nachziehen(array $alt, int $neu, string $tag): void {
         Speicher::tun('UPDATE vorgaenge SET termin = ? WHERE termin = ?', [$neu, $alt['id']]);
         self::linkUmziehen((int)$alt['id'], $neu);
         Klaeren::umziehen((int)$alt['id'], $neu);
+        Mehrere::umziehen((int)$alt['id'], $neu);
         if ($tag === $alt['tag']) Speicher::tun('UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?', [$neu, $alt['id']]);
     }
 
@@ -331,6 +334,7 @@ final class Termine {
             Speicher::tun("UPDATE termine SET stand = 'verlegt' WHERE id = ?", [$id]);
             $neu = self::anlegen($k, bin2hex(random_bytes(16)), $art, $tag, $platz, (int)$t['person'], (string)$t['quelle'], $daten, self::anliegenVon($id), $id, (int)$t['fassung'] + 1);
             self::nachziehen($t, $neu, $tag);
+            array_push($hinweise, ...Mehrere::hinweise($neu));
             Speicher::verlauf($k, $neu, (int)$t['person'], 'verlegt', $wer, Zeit::kurz((string)$t['tag']) . ' ' . Zeit::uhrVon((int)$t['beginn']));
             if (Nachricht::anhalten($k, $id)) $hinweise[] = 'Die SMS mit der alten Zeit wurde noch angehalten.';
             return ['id' => $neu, 'hinweise' => $hinweise];
@@ -354,6 +358,7 @@ final class Termine {
             self::freigeben($neu);
             self::linkUmziehen($neu, (int)$alt['id']);
             Klaeren::umziehen($neu, (int)$alt['id']);
+            Mehrere::umziehen($neu, (int)$alt['id']);
             foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?', 'UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
             foreach (['termin_anliegen', 'erinnerungen'] as $tabelle) Speicher::tun("DELETE FROM $tabelle WHERE termin = ?", [$neu]);
             Speicher::tun('DELETE FROM termine WHERE id = ?', [$neu]);
@@ -385,6 +390,7 @@ final class Termine {
             Speicher::tun("UPDATE termine SET stand = 'gebucht', eingeschoben = MAX(eingeschoben, CAST(? AS INTEGER)), fassung = fassung + 1, vereinbart = CASE WHEN CAST(? AS INTEGER) THEN CAST(? AS INTEGER) ELSE vereinbart END WHERE id = ?", [(int)$einschieben, (int)$neu, Zeit::jetzt(), $id]);
             Speicher::verlauf($k, $id, (int)$t['person'], 'zurückgeholt', $wer);
             Zaehler::weg((string)$t['kennung'], 'abgesagt_kurz');
+            Ausfall::behalten($id);
         });
     }
 
@@ -464,7 +470,7 @@ final class Termine {
             if (is_numeric($in['fassung'] ?? null) && (int)$in['fassung'] !== (int)$t['fassung']) throw new \InvalidArgumentException('Diesen Termin hat gerade jemand geändert. Bitte die Angaben prüfen und noch einmal speichern.');
             $a = Angaben::pruefen($in, (string)$t['terminart'], (string)$t['tag']);
             $alt = self::auf($k, (string)$t['daten']);
-            $daten = $a['daten'] + (array_key_exists('handy', $in) ? Kontakt::angabe(self::patientVon($k, (int)$t['person']), $in['handy'], 'team') : []) + $alt;
+            $daten = $a['daten'] + (array_key_exists('handy', $in) ? Kontakt::angabe(self::patientVon($k, (int)$t['person']), $in['handy'], 'team') : []) + Anruf::angabe((array)Terminarten::eine((string)$t['terminart']), $in) + $alt;
             unset($daten['au_fragen']);
             Speicher::tun('UPDATE termine SET daten = ?, fassung = fassung + 1 WHERE id = ?', [self::zu($k, $daten), $id]);
             Speicher::tun('DELETE FROM termin_anliegen WHERE termin = ?', [$id]);
@@ -489,20 +495,21 @@ final class Termine {
         return ($z ? self::auf($k, (string)$z['daten']) : []) + ['nummer' => '', 'vorname' => '', 'nachname' => '(nicht lesbar)', 'geburtsdatum' => ''];
     }
 
-    private const ABFRAGE = 'SELECT t.*, p.daten AS person_daten, a.name AS art_name, a.farbe, a.symbol, a.hinweis FROM termine t JOIN terminarten a ON a.kennung = t.terminart LEFT JOIN personen p ON p.id = t.person';
+    private const ABFRAGE = 'SELECT t.*, p.daten AS person_daten, a.name AS art_name, a.farbe, a.symbol, a.hinweis, a.anruf FROM termine t JOIN terminarten a ON a.kennung = t.terminart LEFT JOIN personen p ON p.id = t.person';
 
     /** Zeile für Anzeige und Druck: alle Angaben lesbar. */
     private static function lesen(\PraxisherzModul $k, array $z): array {
         $d = self::auf($k, (string)$z['daten']);
         $p = self::auf($k, (string)$z['person_daten']) + ['nummer' => '', 'vorname' => '', 'nachname' => '(nicht lesbar)', 'geburtsdatum' => ''];
-        $sms = Speicher::zeile('SELECT id, art, stand, meldung, zeit, ab FROM nachrichten WHERE termin = ? AND art <> \'verzug\' ORDER BY id DESC LIMIT 1', [$z['id']]);
+        $sms = Speicher::zeile('SELECT id, art, stand, meldung, zeit, ab, weg FROM nachrichten WHERE termin = ? AND art <> \'verzug\' ORDER BY id DESC LIMIT 1', [$z['id']]);
         return ['id' => (int)$z['id'], 'terminart' => (string)$z['terminart'], 'art_name' => (string)$z['art_name'], 'farbe' => (int)$z['farbe'], 'symbol' => (string)$z['symbol'], 'hinweis' => (string)$z['hinweis'],
             'tag' => (string)$z['tag'], 'beginn' => (int)$z['beginn'], 'ende' => (int)$z['ende'], 'uhr' => Zeit::uhrVon((int)$z['beginn']), 'dauer' => intdiv((int)$z['ende'] - (int)$z['beginn'], 60),
             'stand' => (string)$z['stand'], 'eingeschoben' => (int)$z['eingeschoben'] === 1, 'quelle' => (string)$z['quelle'], 'fassung' => (int)$z['fassung'], 'ersetzt' => $z['ersetzt'] !== null ? (int)$z['ersetzt'] : null,
             'patient' => $p, 'name' => trim($p['nachname'] . ', ' . $p['vorname'], ', '), 'handy' => (string)($d['handy'] ?? ''), 'handy_von' => (string)($d['handy_von'] ?? ''),
             'anliegen' => Speicher::zeilen('SELECT a.id, a.name, a.symbol FROM termin_anliegen x JOIN anliegen a ON a.id = x.anliegen WHERE x.termin = ? ORDER BY a.pos, a.id', [$z['id']]),
             'anlass' => (string)($d['anlass'] ?? ''), 'beratung' => !empty($d['beratung']), 'rezept' => !empty($d['rezept']), 'au' => is_array($d['au'] ?? null) ? $d['au'] : null, 'au_fragen' => !empty($d['au_fragen']),
-            'notiz' => (string)($d['notiz'] ?? ''), 'trotz' => (string)($d['trotz'] ?? ''), 'da' => (int)($d['da'] ?? 0), 'fertig' => (int)($d['fertig'] ?? 0), 'sms' => $sms, 'link' => (string)$z['link_kennung'], 'fuer' => (string)($d['fuer'] ?? '')];
+            'notiz' => (string)($d['notiz'] ?? ''), 'trotz' => (string)($d['trotz'] ?? ''), 'da' => (int)($d['da'] ?? 0), 'fertig' => (int)($d['fertig'] ?? 0), 'sms' => $sms, 'link' => (string)$z['link_kennung'], 'fuer' => (string)($d['fuer'] ?? ''),
+            'anruf' => (int)$z['anruf'] === 1, 'rueckruf' => (string)($d['rueckruf'] ?? ''), 'versuche' => (int)$z['versuche'], 'versuch_zeit' => (int)$z['versuch_zeit'], 'verbund' => (int)$z['verbund'], 'verbund_nr' => (int)$z['verbund_nr']];
     }
 
     public static function eins(\PraxisherzModul $k, int $id): ?array { $z = Speicher::zeile(self::ABFRAGE . ' WHERE t.id = ?', [$id]); return $z ? self::lesen($k, $z) : null; }
@@ -527,8 +534,10 @@ final class Termine {
     public static function klaeren(\PraxisherzModul $k): array {
         $paket = Oeffnung::paket($k);
         $o = $lagen = $bei = $weg = [];
+        $geklaert = Ausfall::geklaert();
         $genau = count(Ressourcen::personen()) > 1 || array_filter(array_column(Ressourcen::liste(true), 'login'));
         foreach (Speicher::zeilen("SELECT id, terminart, tag, beginn, ende, eingeschoben, reserve, daten FROM termine WHERE stand IN ('vorgemerkt', 'gebucht') AND ende > ? ORDER BY beginn", [Zeit::jetzt()]) as $t) {
+            if (in_array((int)$t['id'], $geklaert, true)) continue;
             $tag = (string)$t['tag'];
             $von = Zeit::minuteVon((int)$t['beginn']); $bis = $von + intdiv((int)$t['ende'] - (int)$t['beginn'], 60);
             $grund = Oeffnung::grund($lagen[$tag] ??= Oeffnung::tag($paket, $tag), $von, $bis);

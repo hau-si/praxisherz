@@ -16,7 +16,7 @@ final class Hinweise {
             if (in_array(($z = Online::zustand($k))['art'], ['halt', 'gelb', 'rot'], true)) $o[] = ['titel' => $z['art'] === 'halt' ? 'Online-Buchung angehalten' : 'Homepage antwortet nicht', 'text' => mb_substr($z['text'], 0, 200), 'marke' => 'online', 'stufe' => $z['art'] === 'rot' ? 'err' : 'warn', 'zahl' => $z['art'] === 'rot' ? 1 : 0, 'link' => $base . '/'];
             if ($z = Nachricht::gescheitert()) $o[] = ['titel' => 'SMS nicht verschickt', 'text' => $n(count($z)) . ' ohne SMS. Bitte anrufen oder noch einmal senden.', 'marke' => 'SMS', 'stufe' => 'err', 'zahl' => count($z),
                 'link' => $base . '/?tag=' . Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$z[0]])['tag']];
-            array_push($o, ...Erinnerung::hinweise($k, $base));
+            array_push($o, ...Erinnerung::hinweise($k, $base), ...Terminlink::hinweise($k, $base), ...Ausfall::hinweise($k, $base));
             $heute = Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = ? AND stand IN ('vorgemerkt', 'gebucht', 'da')", [Zeit::heute()]);
             $da = Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = ? AND stand = 'da'", [Zeit::heute()]);
             if ($heute) $o[] = ['titel' => 'Termine heute', 'text' => 'Noch ' . $n($heute) . ($da ? ', davon ' . $da . ' schon da' : ''), 'marke' => 'heute', 'stufe' => '', 'zahl' => $heute, 'link' => $base . '/'];

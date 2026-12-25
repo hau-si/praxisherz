@@ -7,12 +7,12 @@ namespace PraxisherzKalender;
  * Zurückgenommen wird beides oder nichts: Ist die SMS schon hinaus, bleibt der Termin, wie er ist – sonst stimmte die SMS nicht mehr.
  */
 final class Rueckgaengig {
-    public const TEXT = ['vergeben' => 'Termin vergeben', 'verlegen' => 'Termin verlegt', 'absagen' => 'Termin abgesagt', 'alle' => 'Allen abgesagt', 'zeit-sperren' => 'Zeit gesperrt', 'zeit-freigeben' => 'Zeit freigegeben', 'verzug-sms' => 'Patienten informiert'];
+    public const TEXT = ['vergeben' => 'Termin vergeben', 'verlegen' => 'Termin verlegt', 'absagen' => 'Termin abgesagt', 'alle' => 'Allen abgesagt', 'zeit-sperren' => 'Zeit gesperrt', 'zeit-freigeben' => 'Zeit freigegeben', 'verzug-sms' => 'Patienten informiert', 'mehrere' => 'Termine vergeben', 'link' => 'Terminlink wird gleich verschickt'];
 
-    /** $gesperrt = Tag, den derselbe Klick für neue Termine gesperrt hat (bei $sperre: der Tag, an dem sie freigegeben wurde). $sperre = Nummer der Zeitsperre. @param list<int> $termine @param list<int> $nachrichten */
-    public static function merken(string $login, string $aktion, array $termine, array $nachrichten, string $gesperrt = '', int $sperre = 0): void {
+    /** $gesperrt = Tag, den derselbe Klick für neue Termine gesperrt hat (bei $sperre: der Tag, an dem sie freigegeben wurde). $sperre = Nummer der Zeitsperre, $link = des Terminlinks. @param list<int> $termine @param list<int> $nachrichten */
+    public static function merken(string $login, string $aktion, array $termine, array $nachrichten, string $gesperrt = '', int $sperre = 0, int $link = 0): void {
         Speicher::tun('DELETE FROM rueck WHERE login = ?', [$login]);
-        if ($termine || $sperre) Speicher::tun('INSERT INTO rueck(login, aktion, termine, nachrichten, zeit, gesperrt, sperre) VALUES(?, ?, ?, ?, ?, ?, ?)', [$login, $aktion, json_encode($termine), json_encode($nachrichten), Zeit::jetzt(), $gesperrt, $sperre]);
+        if ($termine || $sperre || $link) Speicher::tun('INSERT INTO rueck(login, aktion, termine, nachrichten, zeit, gesperrt, sperre, link) VALUES(?, ?, ?, ?, ?, ?, ?, ?)', [$login, $aktion, json_encode($termine), json_encode($nachrichten), Zeit::jetzt(), $gesperrt, $sperre, $link]);
     }
 
     /** „Rückgängig“ für eine Aktion aus einer eigenen Klasse (Aktionen::EIGENE, dort unter RUECK). $daten = was sie zum Zurücknehmen braucht: Nummern und Tage, nie etwas zum Patienten. */
@@ -50,6 +50,8 @@ final class Rueckgaengig {
         if (($c = self::eigene((string)$z['aktion'])) !== null) return $c::rueckgaengig($k, (string)$z['aktion'], (string)$z['gesperrt'], $wer);
         $termine = array_map('intval', (array)json_decode((string)$z['termine'], true));
         $sms = array_map('intval', (array)json_decode((string)$z['nachrichten'], true));
+        if ($z['aktion'] === 'link') return Terminlink::rueckgaengig($k, (int)$z['link'], $wer);
+        if ($z['aktion'] === 'mehrere') return Mehrere::rueckgaengig($k, $termine, $sms, $wer);
         if ($z['aktion'] === 'verzug-sms') {                                                          // die Termine bleiben, zurück kommen nur die SMS
             $weg = count(array_filter($sms, static fn(int $n): bool => Nachricht::zurueck($k, $n)));
             if (!$weg) throw new \InvalidArgumentException('Die SMS ' . (count($sms) === 1 ? 'ist' : 'sind') . ' schon verschickt.');

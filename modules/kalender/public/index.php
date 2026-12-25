@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, Belegt, Druck, EinstAnsicht, Hinweise, Karte, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Termine, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
+use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Hinweise, Karte, Mehrere, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Termine, Terminlink, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -89,6 +89,13 @@ try {
         if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $json(ZeitenAnsicht::probe($k, $_POST));
     }
+    // Mehrere Termine auf einmal: Vorschlag für die Zeiten, schreibt nie und enthält nichts über den Patienten
+    if ($rel === '/mehrere') {
+        if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try { $json(['zeilen' => Mehrere::vorschlag($k, $_POST)]); } catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+    }
     // Termin am Anliegen (Modul Telefon): Der Browser schickt nur den Code der Übergabe, nie Angaben zum Patienten
     if ($rel === '/anliegen') {
         if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
@@ -103,6 +110,8 @@ try {
                 'stand' => Anliegen::stand($k, $in['kennung'] ?? null, $login, $in['code'] ?? null),
                 'zurueck' => Anliegen::zurueck($k, $in['termin'] ?? null, $login, $wer),
                 'da' => ['da' => Anliegen::da()],
+                'link' => Terminlink::ausAnliegen($k, $in, $login, $wer),
+                'link-zurueck' => Terminlink::anliegenZurueck($k, $in, $login, $wer),
                 'andere' => ['seite' => $base . '/vergeben?vorgang=' . Anliegen::merken($k, $in['code'] ?? null, $login)],
                 default => throw new InvalidArgumentException('Unbekannter Schritt.'),
             });
@@ -151,6 +160,7 @@ try {
         '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang'), $zahl('bei')),
         '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn'), $g('bei')),
         '/angaben' => VergebenAnsicht::aendern($t),
+        '/links' => BuchungAnsicht::links($k),
         default => EinstAnsicht::seite($k, $g('art'), $g('mehr'), $zahl('zeile'), $g('neu')),
     };
     $inhalt = $rueck . $meldung . VergebenAnsicht::patientKopf($rel, $t ?? []) . ($rel === '/' ? Ansicht::zumAnliegen($k, $zahl('id')) : '') . $inhalt;

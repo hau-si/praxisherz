@@ -5,11 +5,11 @@ namespace PraxisherzKalender;
 /** Zeilen für Tagesliste, Woche und Druck: vergebene Termine und freie Zeiten aller Terminarten in einer Reihenfolge. */
 final class Tagesplan {
     /**
-     * zu = Grund, wenn an dem Tag geschlossen ist; gesperrt = geschlossene Stunden; sperre = für neue Termine gesperrt (Tagessperre); zeiten = Terminzeiten je Terminart, plaene = welche Zeile gilt (Zeitplan::fuer), bleibt = was die Unterbesetzung lässt (Besetzung::bleibt).
+     * zu = Grund, wenn an dem Tag geschlossen ist; gesperrt = geschlossene Stunden; sperre = für neue Termine gesperrt (Tagessperre); ausfall = wer dann ausfällt (Ausfall::amTag); zeiten = Terminzeiten je Terminart, plaene = welche Zeile gilt (Zeitplan::fuer), bleibt = was die Unterbesetzung lässt (Besetzung::bleibt).
      * zeilen: typ „termin“ (alle Felder aus Termine::eins, bei = Name der Person, '' bei nur einer), „frei“ (bei = Namen der Personen, die dort noch frei sind; von = Terminart, die diese Zeit abgibt; draussen = dieselbe Uhrzeit steht auch online; beginn, uhr, arten = Kennungen, die dort beginnen können; mehr = nur mit Rückfrage, luft = weil sie frei bleiben soll, knapp = weil wir unterbesetzt sind, voll = weil die Höchstzahl erreicht ist),
      * „online“ (gerade auf der Homepage angeboten: erst holen; geht = wird schon geholt) oder „sperre“ (eine gesperrte Zeit, zusammengefasst; draussen = Uhrzeiten, die bis
      * draussen_bis noch online gebucht werden können).
-     * @return array{tag:string, titel:string, zu:string, gesperrt:list<string>, sperre:bool, zeiten:array<string,string>, plaene:array<string,array<string,mixed>>, bleibt:array<string,int>, zeilen:list<array<string,mixed>>, haengt:list<string>, haengt_bis:int, zahlen:array{frei:int,luft:int,online:int,offen:int,da:int,fertig:int,weg:int}}
+     * @return array{tag:string, titel:string, zu:string, gesperrt:list<string>, sperre:bool, ausfall:list<array{von:int,bis:int,person:int}>, zeiten:array<string,string>, plaene:array<string,array<string,mixed>>, bleibt:array<string,int>, zeilen:list<array<string,mixed>>, haengt:list<string>, haengt_bis:int, zahlen:array{frei:int,luft:int,online:int,offen:int,da:int,fertig:int,weg:int}}
      */
     public static function tag(\PraxisherzModul $k, string $tag, ?array $paket = null): array {
         $paket ??= Oeffnung::paket($k);
@@ -58,7 +58,7 @@ final class Tagesplan {
         usort($zeilen, static fn(array $a, array $b): int => $rang($a) <=> $rang($b));
         $zahl = static fn(string ...$s): int => count(array_filter($termine, static fn(array $t): bool => in_array($t['stand'], $s, true)));
         asort($zeiten);                                                                             // früh vor spät, gleich in welcher Reihenfolge die Terminarten stehen
-        return ['tag' => $tag, 'titel' => Zeit::lang($tag), 'zu' => $lage['zu'], 'gesperrt' => array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren']), 'sperre' => Tagessperre::gilt($tag),
+        return ['tag' => $tag, 'titel' => Zeit::lang($tag), 'zu' => $lage['zu'], 'gesperrt' => array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren']), 'sperre' => Tagessperre::gilt($tag), 'ausfall' => Ausfall::amTag($tag),
             'zeiten' => $zeiten, 'plaene' => $plaene, 'bleibt' => $bleibt, 'haengt' => $uhren($rest), 'haengt_bis' => $rest ? max(array_column($rest, 'bis')) : 0, 'zeilen' => $zeilen, 'zahlen' => ['frei' => count(array_filter($frei, static fn(array $f): bool => !$f['mehr'])), 'luft' => count(array_filter($frei, static fn(array $f): bool => $f['mehr'] && $f['luft'])), 'online' => count($online) + count(array_filter($frei, static fn(array $f): bool => $f['draussen'])), 'offen' => $zahl('gebucht', 'vorgemerkt', 'halten'), 'da' => $zahl('da'), 'fertig' => $zahl('fertig'), 'weg' => $zahl('nicht_erschienen')]];
     }
 

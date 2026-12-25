@@ -28,14 +28,14 @@ final class OnlineAngebot {
 
     /** Ab wann geht dieser Tag online? 0 = sofort. „Abend vorher“ ist der Kalendertag davor, auch wenn das ein Sonntag oder Feiertag ist. */
     public static function freigabe(array $art, string $tag): int {
-        if ($art['freigabe'] === 'sofort') return 0;
+        if ($art['freigabe'] === 'sofort' || Ausfall::freigegeben($tag)) return 0;
         [$am, $m] = [$art['freigabe'] === 'abend' ? Zeit::plus($tag, -1) : $tag, (int)$art['freigabe_uhr']];
         return Zeit::punkt($am, $m) ?? (int)Zeit::punkt($am, $m + 60);          // Uhrzeit, die es bei der Zeitumstellung nicht oder zweimal gibt: eine Stunde später
     }
 
     /**
      * Was hält diese Zeit davon ab, online zu gehen? '' = nichts; nur was an der Zeit und den Einstellungen liegt, nicht am Stand der Homepage. Eine Stelle für das Angebot
-     * (rechnen) und für die Auskunft ans Team (warum). $l = lage() dieses Tages
+     * (rechnen) und für die Auskunft ans Team (warum). Was gesperrt ist oder wo jemand ausfällt, kommt hier nicht an: Das sagt schon Frei::tag. $l = lage() dieses Tages
      */
     private static function hindernis(array $a, string $tag, array $p, array $l): string {
         $m = Zeit::minuteVon($p['beginn']);
@@ -237,8 +237,8 @@ final class OnlineAngebot {
 
     /** Früheste online angebotene Zeit vor $vor (Unix; 0 = egal), die sich noch zu holen lohnt. @return array{beginn:int, tag:string, uhr:string}|null */
     public static function fruehere(string $kennung, int $vor): ?array {
-        foreach (Speicher::zeilen("SELECT beginn, tag FROM online WHERE terminart = ? AND stand IN ('angeboten', 'wird_geholt') AND beginn > CAST(? AS INTEGER)" . ($vor ? ' AND beginn < CAST(? AS INTEGER)' : '') . ' ORDER BY beginn', [$kennung, Zeit::jetzt(), ...($vor ? [$vor] : [])]) as $z) {
-            if (Tagessperre::gilt((string)$z['tag'])) continue;
+        foreach (Speicher::zeilen("SELECT beginn, ende, tag, zellen FROM online WHERE terminart = ? AND stand IN ('angeboten', 'wird_geholt') AND beginn > CAST(? AS INTEGER)" . ($vor ? ' AND beginn < CAST(? AS INTEGER)' : '') . ' ORDER BY beginn', [$kennung, Zeit::jetzt(), ...($vor ? [$vor] : [])]) as $z) {
+            if (Tagessperre::gilt((string)$z['tag']) || Ausfall::sperrt((int)$z['beginn'], (int)$z['ende'], array_values(array_intersect(array_column((array)json_decode((string)$z['zellen'], true), 0), array_keys(Ressourcen::personen()))))) continue;
             $m = Zeit::minuteVon((int)$z['beginn']);
             if (!Zeitsperre::trifft(Zeitsperre::amTag((string)$z['tag']), $m, $m + (int)(Terminarten::eine($kennung)['dauer'] ?? 5))) return ['beginn' => (int)$z['beginn'], 'tag' => (string)$z['tag'], 'uhr' => Zeit::uhrVon((int)$z['beginn'])];
         }

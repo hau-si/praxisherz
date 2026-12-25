@@ -28,7 +28,7 @@ final class WocheAnsicht extends Ansicht {
         }
         $so = Zeit::plus($mo, count($spalten) > 5 ? 6 : 4);
         $gleicherMonat = substr($mo, 0, 7) === substr($so, 0, 7);
-        return '<section class="card kal-woche"><div class="zeitkopf"><h2>' . ($gleicherMonat ? (int)substr($mo, 8, 2) . '.' : Zeit::tagMonat($mo)) . ' bis ' . Zeit::tagMonat($so, true) . '</h2>'
+        return AusfallAnsicht::kasten($k) . '<section class="card kal-woche"><div class="zeitkopf"><h2>' . ($gleicherMonat ? (int)substr($mo, 8, 2) . '.' : Zeit::tagMonat($mo)) . ' bis ' . Zeit::tagMonat($so, true) . '</h2>'
             . '<a class="ib" href="' . self::a('/woche?tag=' . Zeit::plus($mo, -7)) . '" title="Woche davor" aria-label="Woche davor">' . self::ico('zurueck') . '</a><a class="ib" href="' . self::a('/woche?tag=' . Zeit::plus($mo, 7)) . '" title="Woche danach" aria-label="Woche danach">' . self::ico('weiter') . '</a>'
             . ($mo !== Zeit::montag(Zeit::heute()) ? '<a class="button secondary small" href="' . self::a('/woche') . '">Diese Woche</a>' : '')
             . '<form method="get" action="' . self::a('/woche') . '" class="kal-datum"><input type="date" name="tag" value="' . $tag . '" aria-label="Woche wählen" title="Woche wählen" data-kal-datum></form>' . self::auge() . '</div>'
@@ -64,7 +64,7 @@ final class WocheAnsicht extends Ansicht {
         usort($bloecke, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
         $zu = array_filter([$lage['zu'], ...array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren'])]);
         $noch = $am >= $heute && $lage['zu'] === '' && $bloecke && !Tagessperre::gilt($am) && (int)Zeit::punkt($am, 1440) > Zeit::jetzt();
-        $html = '<div class="kal-wspalte' . ($am === $heute ? ' heute' : ($am < $heute ? ' vorbei' : '')) . '">' . ($noch ? '<details class="plus-menue kal-wmenue"><summary class="ib" title="Mehr" aria-label="Mehr zu ' . Zeit::kurz($am) . '">' . self::ico('mehr') . '</summary><div class="plus-menue-liste"><a href="' . SperrAnsicht::adresse($am, '', 'woche') . '">Zeit sperren</a></div></details>' : '') . '<a class="kal-wkopf" href="' . self::a('/?tag=' . $am) . '"><strong>' . Zeit::kurz($am) . '</strong>' . ($am === $heute ? ' <span class="tag ok">heute</span>' : '')
+        $html = '<div class="kal-wspalte' . ($am === $heute ? ' heute' : ($am < $heute ? ' vorbei' : '')) . '">' . ($noch ? '<details class="plus-menue kal-wmenue"><summary class="ib" title="Mehr" aria-label="Mehr zu ' . Zeit::kurz($am) . '">' . self::ico('mehr') . '</summary><div class="plus-menue-liste"><a href="' . SperrAnsicht::adresse($am, '', 'woche') . '">Zeit sperren</a>' . AusfallAnsicht::woche($am) . '</div></details>' : '') . '<a class="kal-wkopf" href="' . self::a('/?tag=' . $am) . '"><strong>' . Zeit::kurz($am) . '</strong>' . ($am === $heute ? ' <span class="tag ok">heute</span>' : '')
             . '<small>' . ($am < $heute ? 'vorbei' : ($bloecke && $lage['zu'] === '' ? '<b>' . ($frei ?: 'nichts') . ' frei</b>' : '&nbsp;')) . '</small>' . TagZeiten::woche($am, $plaene, $bleibt) . '</a>';
         foreach ($zu as $g) $html .= '<p class="kal-wzu">Geschlossen: ' . self::h($g) . '</p>';
         if ($am >= $heute && Tagessperre::gilt($am)) $html .= '<p class="kal-wzu">' . Tagessperre::GRUND . '</p>';

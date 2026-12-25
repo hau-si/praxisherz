@@ -24,16 +24,19 @@ final class Pflege {
             Zeitsperre::loeschen();
             Erinnerung::loeschen();
             Zaehler::loeschen();
+            Terminlink::loeschen();
             Speicher::tun('DELETE FROM rueck WHERE zeit < ?', [Zeit::jetzt() - 3600]);
             $alt = 'SELECT id FROM termine WHERE tag < ?';
             $grenze = [Zeit::plus(Zeit::heute(), -self::tage())];
+            Ausfall::loeschen($alt, $grenze);
             Anliegen::loeschen($alt, $grenze);
             foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'erinnerungen' => 'termin', 'warteliste' => 'angebot'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
             $n = Speicher::tun('DELETE FROM termine WHERE tag < ?', $grenze);
             Online::loeschen();
-            // Personen ohne einen einzigen Termin; wer später in Zähler, Warteliste oder Sperren steht, bleibt
+            foreach (['verbund_schritte' => 'verbund', 'verbund' => 'id'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld NOT IN (SELECT verbund FROM termine WHERE verbund IS NOT NULL)");
+            // Personen ohne einen einzigen Termin; wer in Zähler, Terminlinks, Warteliste oder Sperren steht, bleibt
             Speicher::tun('DELETE FROM personen WHERE id NOT IN (SELECT person FROM termine WHERE person IS NOT NULL UNION SELECT person FROM warteliste WHERE person IS NOT NULL
-                UNION SELECT person FROM zaehler UNION SELECT person FROM rueckfragen UNION SELECT person FROM sperren UNION SELECT person FROM serien WHERE person IS NOT NULL)');
+                UNION SELECT person FROM zaehler UNION SELECT person FROM terminlinks UNION SELECT person FROM rueckfragen UNION SELECT person FROM sperren UNION SELECT person FROM serien WHERE person IS NOT NULL)');
             return $n;
         });
     }
@@ -41,6 +44,7 @@ final class Pflege {
     public static function lauf(\PraxisherzModul $k): int {
         Nachricht::abgleichen($k);
         Erinnerung::abgleichen($k);
+        Absage::abgleichen($k);
         Kalendertage::merken(Oeffnung::paket($k));
         Zeitplaene::aufraeumen($k);
         Terminzeiten::schreiben($k);

@@ -17,7 +17,7 @@ final class Aktionen {
      * Eine Aktion steht nur an einer Stelle (tests/aufbau.php).
      * @var list<class-string>
      */
-    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class];
+    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class, AusfallAktionen::class];
 
     /** Nötiges Recht, '' = diese Aktion gibt es nicht */
     public static function recht(string $aktion): string { return self::RECHTE[$aktion] ?? (($c = self::eigene($aktion)) !== null ? $c::RECHTE[$aktion] : ''); }
@@ -49,6 +49,7 @@ final class Aktionen {
         $seite = static fn(string $am): string => match ($text('seite')) { 'woche' => '/woche?tag=' . $am, 'einstellungen' => '/einstellungen#gesperrt', default => '/?tag=' . $am };
         switch ($aktion) {
             case 'vergeben':
+                if (is_array($in['mehr'] ?? null)) return Mehrere::vergeben($k, $in, $login, $wer);      // Feld mehr[] = mehrere Zeiten; ein einzelnes „mehr“ heißt trotz Rückfrage
                 // Aus dem Telefon über „Andere Zeit“: Der Patient steht fest, der Termin gehört zum Anliegen
                 $e = $text('vorgang') !== '' ? Anliegen::ausFormular($k, $in, $login, $wer) : Termine::vergeben($k, $in, $wer);
                 if (!$e['neu']) return ['Dieser Termin steht schon in der Liste.', $tag($e['id'])];
@@ -62,8 +63,9 @@ final class Aktionen {
                 Rueckgaengig::merken($login, 'verlegen', [$e['id']], $n);
                 return [implode(' ', array_filter(['Termin verlegt.', $dazu, self::zettel($k, $in, $e['id'], $wer), ...$e['hinweise']])), $tag($e['id'])];
             case 'absagen':
+                if ($text('ab_hier') === '1') return Mehrere::absagen($k, $id, $in, $login, $wer);
                 Termine::absagen($k, $id, $wer, is_scalar($in['fassung'] ?? null) && $in['fassung'] !== '' ? (int)$in['fassung'] : null);
-                [$n, $dazu] = self::sms($k, $in, $id, 'absage', $wer);
+                [$n, $dazu] = Absage::einzeln($k, $in, $id, $wer) ?? self::sms($k, $in, $id, 'absage', $wer);
                 Rueckgaengig::merken($login, 'absagen', [$id], $n);
                 return [implode(' ', array_filter(['Termin abgesagt.', $dazu, self::danach('nachAbsagen', $k, $in, $id, $wer)])), $tag($id)];
             case 'alle-absagen':

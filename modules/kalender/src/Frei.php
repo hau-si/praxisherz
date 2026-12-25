@@ -4,7 +4,7 @@ namespace PraxisherzKalender;
 
 /**
  * Freie Zeiten berechnen – eine einzige Stelle für alle Wege. Reihenfolge: Terminzeiten dieses Tages (Zeitplan) samt denen, die andere abgeben (Abgeben) → Schließung, Feiertag, geschlossene Stunden → Person nicht da (Ressourcen) →
- * vergebene Kästchen samt Zeit davor und danach → Tag gesperrt (Tagessperre) → Zeit gesperrt (Zeitsperre) → online angeboten (Klasse Online) → unterbesetzt (Besetzung) → Höchstzahl je Zeitraum, am Tag und in der Woche (Obergrenze) → Luft.
+ * vergebene Kästchen samt Zeit davor und danach → Tag gesperrt (Tagessperre) oder jemand fällt aus (Ausfall) → Zeit gesperrt (Zeitsperre) → online angeboten (Klasse Online) → unterbesetzt (Besetzung) → Höchstzahl je Zeitraum, am Tag und in der Woche (Obergrenze) → Luft.
  * Jede Zeit nennt den Grund, wenn sie nicht frei ist; mehr = nur das Team vergibt sie, mit Rückfrage (unterbesetzt, Höchstzahl oder Luft). online = die Zeit steht gerade auf der Homepage: Das Team muss sie erst holen.
  * Hier wird nur gerechnet. Dass niemand doppelt bucht, entscheidet beim Vergeben der einmalige Schlüssel der Kästchen (Termine).
  */
@@ -76,6 +76,9 @@ final class Frei {
                     $moeglich = array_values(array_filter($anwesend, static fn(int $id): bool => !Zeitsperre::trifft($sperren, $m, $m + $dauer, $id)));
                     if ($anwesend && !$moeglich) { $zeitsperre = Zeitsperre::trifft($sperren, $m, $m + $dauer, $anwesend[0]); $moeglich = $anwesend; }
                 }
+                // Fällt die ganze Praxis aus oder jeder, der könnte, gibt es hier nichts Neues; sonst bleiben die anderen
+                $aus = Ausfall::sperrt($beginn, $ende, $moeglich);
+                if (!$aus) $moeglich = Ausfall::da($beginn, $ende, $moeglich);
                 $dafuer = self::nur($bedarf, $moeglich);
                 $wo = self::ressourcen($dafuer, $belegt, $beginn, $ende, $art);
                 $online = $wo === null && self::ressourcen($dafuer, $fest, $beginn, $ende, $art) !== null;
@@ -83,7 +86,7 @@ final class Frei {
                 $knapp = Besetzung::gestrichen($art, $bleibt, (int)$f['von'], $m);
                 // Was die abgebende Terminart frei halten will, bleibt auch für andere frei
                 foreach ($f['frei_halten'] ?? [] as [$von, $bis, $was]) if ($m < $bis && $m + $dauer > $von) { if ($was === self::LUFT) $luft = true; else $knapp = true; }
-                $grund = Oeffnung::grund($lage, $m, $m + $dauer) ?: ($leute && !$anwesend ? Ressourcen::nichtDa($wer) : ($wo === null && !$online ? 'belegt' : ($ende <= $jetzt ? 'vorbei' : ($sperre ?: ''))));
+                $grund = Oeffnung::grund($lage, $m, $m + $dauer) ?: ($leute && !$anwesend ? Ressourcen::nichtDa($wer) : ($wo === null && !$online ? 'belegt' : ($ende <= $jetzt ? 'vorbei' : ($aus ? Tagessperre::GRUND : $sperre))));
                 $gesperrt = $grund === '' && $zeitsperre ? $zeitsperre['id'] : 0;
                 $grund = $grund ?: ($gesperrt ? Zeitsperre::text($zeitsperre) : '');
                 $offen = $grund === '';

@@ -240,6 +240,7 @@ final class Erinnerung {
         Nachricht::abgleichen($k);
         self::abgleichen($k);
         self::pruefen($k);
+        if (Absage::wartet()) return 0;                                                               // Absagen gehen vor
         $jetzt = Zeit::jetzt();
         $stunde = intdiv(Zeit::minuteVon($jetzt), 60);
         if ($stunde < self::NACHTRUHE[0] || $stunde >= self::NACHTRUHE[1]) return 0;

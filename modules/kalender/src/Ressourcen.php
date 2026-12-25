@@ -58,7 +58,7 @@ final class Ressourcen {
     public static function und(array $namen): string { return implode(' und ', array_filter([implode(', ', array_slice($namen, 0, -1)), (string)end($namen)], static fn(string $x): bool => $x !== '')); }
 
     /**
-     * Bedarf zum Einschieben: nur wer da und nicht gesperrt ist; ist das niemand, trotzdem alle. $person = nur sie (0 = egal).
+     * Bedarf zum Einschieben: nur wer da, nicht gesperrt und nicht ausgefallen ist; ist das niemand, trotzdem alle. $person = nur sie (0 = egal).
      * @param array<int, list<array{0:int,1:int}>> $bedarf Frei::bedarf() @return array<int, list<array{0:int,1:int}>>
      */
     public static function einschieben(array $bedarf, string $tag, int $von, int $bis, int $person = 0): array {
@@ -66,6 +66,7 @@ final class Ressourcen {
         if (count($alle) < 2) return $bedarf;
         $weg = self::weg($alle, $tag); $sperren = Zeitsperre::amTag($tag);
         $da = array_values(array_filter($alle, static fn(int $id): bool => !self::fehlt($weg[$id] ?? '', $von, $bis) && !Zeitsperre::trifft($sperren, $von, $bis, $id)));
+        $da = Ausfall::da((int)Zeit::punkt($tag, $von), (int)Zeit::punkt($tag, $bis), $da);
         return Frei::nur($bedarf, in_array($person, $alle, true) ? [$person] : ($da ?: $alle));
     }
 
