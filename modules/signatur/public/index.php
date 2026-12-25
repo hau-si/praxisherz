@@ -227,10 +227,10 @@ try {
             if ($art === 'vorher') {
                 $f = array_filter(is_array($in['felder'] ?? null) ? $in['felder'] : [], 'is_string');
                 \PraxisherzSignatur\Druck::vorher($k, $f, (string)($f['kontext'] ?? ''));
-                echo json_encode(['ok' => true, 'zeit' => date('H:i')]);
+                echo json_encode(['ok' => true, 'zeit' => date('H:i'), 'am' => $k->amDrucker('buero')], JSON_UNESCAPED_UNICODE);
             } elseif ($art === 'vorgang') {
                 $wo = \PraxisherzSignatur\Druck::vorgang($k, (int)($in['id'] ?? 0), ($in['nochmal'] ?? false) === true);
-                echo json_encode(['ok' => true, 'zeit' => date('H:i'), 'wo' => $wo]);
+                echo json_encode(['ok' => true, 'zeit' => date('H:i'), 'wo' => $wo, 'am' => $k->amDrucker('buero')], JSON_UNESCAPED_UNICODE);
             } elseif ($art === 'danach') {
                 \PraxisherzSignatur\Druck::danachSetzen((int)($in['id'] ?? 0), ($in['an'] ?? false) === true);
                 echo '{"ok":true}';

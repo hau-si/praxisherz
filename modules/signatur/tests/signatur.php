@@ -549,6 +549,34 @@ file_put_contents("$dir/unterschriften/$dv.pdf", '%PDF-1.4 unterschrieben');
 \PraxisherzSignatur\Druck::merken($kd);
 check(count(\PraxisherzSignatur\Druck::lauf($ohne)) === 1 && count($auftraege) === 4 && $auftraege[3]['daten'] === '%PDF-1.4 unterschrieben', 'Danach: unterschriebenes PDF von selbst, im Hintergrund mit gemerktem Drucker');
 check(\PraxisherzSignatur\Druck::lauf($kd) === [] && count($auftraege) === 4, 'Danach nur einmal');
+// Zwei Anmeldeplätze: Der Druck nach der Unterschrift geht an den Drucker des PCs, an dem der Vorgang angelegt wurde – auch vom Pad-Dienst oder von einem anderen PC aus
+$pcA = 'a1a1a1a1a1a1a1a1'; $pcB = 'b2b2b2b2b2b2b2b2';
+mkdir("$dir/platz"); mkdir("$dir/verb2");
+file_put_contents("$dir/verb2/signatur.json", json_encode(['arbeitsplatz' => ['ordner' => "$dir/platz"]]));
+$standD = static fn(array $pcs) => file_put_contents("$dir/platz/drucker.json", json_encode(['format' => 1, 'alle' => ['buero' => 'A4-1', 'bon' => '', 'etikett' => ''], 'mehrere' => ['buero'], 'drucker' => new stdClass(), 'pcs' => $pcs]));
+$standD([$pcB => ['name' => 'Anmeldung 2', 'buero' => 'A4-2']]);
+file_put_contents("$dir/drucker.json", json_encode(['warteschlangen' => [['name' => 'A4-1', 'description' => 'Test', 'state' => 'idle'], ['name' => 'A4-2', 'description' => 'Test', 'state' => 'idle']]]));
+$anfrage = static fn(string $pc, array $kopf) => new PraxisherzModul('signatur', ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['id' => $pc, 'name' => $pc])), 'PRAXISHERZ_DRUCKER' => rawurlencode(json_encode($kopf + ['mehrere' => ['buero']]))], "$dir/verb2", "$dir/schl", "$dir/drucker.json", $lp);
+$anA = $anfrage($pcA, ['buero' => 'A4-1']);
+$anB = $anfrage($pcB, ['buero' => 'A4-2', 'alle' => ['buero' => 'A4-1']]);
+$dienst = new PraxisherzModul('signatur', ['X' => '1'], "$dir/verb2", "$dir/schl", "$dir/drucker.json", $lp);
+\PraxisherzSignatur\Druck::merken($anB);
+check(Seite::einstellung('drucker_buero') === 'A4-1', 'gemerkt wird der Drucker für alle, nicht der von Anmeldung 2');
+$faellig = static function (string $pc) use ($pdoT, $dv): void { $pdoT->prepare("UPDATE vorgaenge SET platz=?, gedruckt_nach=0, druck_nachher=1, meldung='' WHERE id=?")->execute([$pc, $dv]); };
+$ziel = static function () use (&$auftraege): string { return end($auftraege)['args'][2]; };
+foreach ([[$pcB, $dienst, 'A4-2', 'Pad-Dienst'], [$pcB, $anA, 'A4-2', 'Seite an Anmeldung 1'], [$pcA, $anB, 'A4-1', 'Vorgang von Anmeldung 1, Seite an Anmeldung 2'], ['', $anB, 'A4-1', 'Tablet ohne PC'], ['c3c3c3c3c3c3c3c3', $dienst, 'A4-1', 'entfernter PC']] as [$pc, $wer, $soll, $was]) {
+    $faellig($pc);
+    \PraxisherzSignatur\Druck::lauf($wer);
+    check($ziel() === $soll, $was . ': ' . $ziel());
+}
+\PraxisherzSignatur\Druck::vorgang($anB, $dv, true);
+check($ziel() === 'A4-2', 'Knopf am Vorgang druckt an dem PC, an dem geklickt wird');
+$standD([$pcB => ['name' => 'Anmeldung 2', 'buero' => 'Weg']]);
+$faellig($pcB); $vorher = count($auftraege);
+\PraxisherzSignatur\Druck::lauf($dienst);
+check(count($auftraege) === $vorher && str_contains((string)Seite::vorgang($dv)['meldung'], 'Drucker „Weg“ ist in Praxisherz nicht eingerichtet'), 'entfernter Drucker: Meldung am Vorgang, kein Druck woanders');
+$pdoT->prepare("UPDATE vorgaenge SET platz='', gedruckt_nach=?, meldung='' WHERE id=?")->execute([time(), $dv]);
+@unlink("$dir/platz/drucker.json"); @unlink("$dir/verb2/signatur.json"); @rmdir("$dir/platz"); @rmdir("$dir/verb2");
 $seiteD = Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null);
 check(str_contains($seiteD, 'data-dw-vor') && str_contains($seiteD, 'data-dw-nach') && !str_contains($seiteD, 'name="druck_vorher"'), 'Drucker-Knopf in der rechten Spalte');
 check(str_contains($seiteD, 'data-druck="' . $dv . '"') && str_contains($seiteD, 'Noch einmal drucken?'), 'Drucker am Vorgang fragt vor dem zweiten Druck');

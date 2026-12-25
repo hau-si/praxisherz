@@ -5,7 +5,7 @@
 id = "signatur"
 name = "Signatur"
 version = "0.1.0-beta.116"
-core_api = "19"
+core_api = "20"
 description = "Verträge, Aufklärungen und Datenschutzerklärungen am Unterschriftenpad unterschreiben lassen, auch zeitversetzt, und als PDF in T2med ablegen."
 
 [system]
@@ -76,7 +76,7 @@ required = false
 
 [[connections]]
 id = "arbeitsplatz"
-purpose = "Unterschriftenpads melden: Wahl je PC für „Daten prüfen“ unter Einrichtung → Arbeitsplätze"
+purpose = "Unterschriftenpads melden: Wahl je PC für „Daten prüfen“ unter Einrichtung → Arbeitsplätze; Praxisdrucker des PCs für den Druck nach der Unterschrift"
 required = false
 
 [[connections]]

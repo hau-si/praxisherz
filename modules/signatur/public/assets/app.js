@@ -706,7 +706,7 @@
       var schon = gedruckt !== '' && gedruckt.split('@')[0] === schluessel();
       if (schon && !nachfragen(vor, 'Schon gedruckt um ' + gedruckt.split('@')[1] + ' Uhr. Noch einmal drucken?')) return;
       vor.classList.remove('fragt'); vor.setAttribute('aria-busy', 'true');
-      druckAnfrage({ art: 'vorher', felder: felder }).then(function (j) { gedruckt = schluessel() + '@' + j.zeit; haken.checked = false; zeigen(); druckMeldung('Dokument gedruckt.', true); })
+      druckAnfrage({ art: 'vorher', felder: felder }).then(function (j) { gedruckt = schluessel() + '@' + j.zeit; haken.checked = false; zeigen(); druckMeldung('Dokument' + (j.am || '') + ' gedruckt.', true); })
         .catch(function (e) { druckMeldung(e.message, false); }).then(function () { vor.removeAttribute('aria-busy'); });
     });
     zeigen();
@@ -721,8 +721,8 @@
     druckAnfrage({ art: 'vorgang', id: parseInt(k.getAttribute('data-druck'), 10), nochmal: frage !== '' }).then(function (j) {
       k.classList.remove('rot'); k.classList.add('an');
       k.setAttribute('data-druck-frage', 'Schon gedruckt um ' + j.zeit + ' Uhr. Noch einmal drucken?');
-      k.title = 'Gedruckt um ' + j.zeit + ' – noch einmal drucken';
-      druckMeldung('Gedruckt.', true);
+      k.title = 'Gedruckt um ' + j.zeit + ' – noch einmal drucken' + (j.am || '');
+      druckMeldung(j.am ? 'Gedruckt' + j.am + '.' : 'Gedruckt.', true);
     }).catch(function (e) { druckMeldung(e.message, false); }).then(function () { k.removeAttribute('aria-busy'); });
   });
 })();
