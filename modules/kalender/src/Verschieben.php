@@ -48,7 +48,7 @@ final class Verschieben {
             (int)$t['geaendert'] >= (int)$a['aendern_hoechstens'] => 'verschieben_oft',
             ($d['von'] ?? null) !== (int)$t['beginn'] => 'verschieben_alt',
             !self::erlaubt($a) || $eingang > (int)$t['beginn'] - (int)$a['aendern_bis'] * 60 + self::SPIELRAUM => 'verschieben_spaet',
-            !$z || $z['terminart'] !== $t['terminart'] || $platz <= Zeit::jetzt() => 'verschieben_weg',
+            !$z || $z['terminart'] !== $t['terminart'] || $platz <= Zeit::jetzt() || !self::gilt($k, $a, $z, (int)$t['id']) => 'verschieben_weg',
             default => null,
         };
         if ($grund === null) {
@@ -59,6 +59,11 @@ final class Verschieben {
         if ($grund !== '') Klaeren::melden($grund, (int)$t['id'], (string)$platz, $buchung);
         Termine::bestaetigen($k, (int)$t['id'], 'neu');
         return self::nein($buchung, $z, (int)$t['id']);
+    }
+
+    /** Vergibt die Praxis diese Zeit noch? Ist der Tag oder die Zeit eben erst gesperrt, geschlossen oder gestrichen worden oder niemand mehr da, behält der Patient lieber seinen Termin. */
+    private static function gilt(\PraxisherzModul $k, array $a, array $z, int $ohne): bool {
+        return (bool)array_filter(Frei::tag((string)$a['kennung'], (string)$z['tag'], Oeffnung::paket($k), $ohne)['plaetze'], static fn(array $p): bool => $p['beginn'] === (int)$z['beginn'] && $p['offen']);
     }
 
     private static function ja(int $termin, ?array $z): array {

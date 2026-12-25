@@ -142,6 +142,71 @@ class KalenderZeiten(unittest.TestCase):
 
 
 @unittest.skipUnless(online.sync_playwright and online.shutil.which('php'), 'Playwright oder php fehlt')
+class KalenderZusammen(unittest.TestCase):
+    """Verzug, Tagessperre, Unterbesetzt und „Online buchbar“ am selben Tag: höchstens zwei Streifen offen, nichts verdeckt den anderen."""
+    seite = online.KalenderOnline.seite
+    bild = online.KalenderOnline.bild
+    setUp = KalenderZeiten.setUp
+
+    def test_hoechstens_zwei_streifen(self):
+        expect = online.expect
+        s = self.seite(1440)
+        s.locator('summary', has_text='Wir liegen zurück').click()
+        s.locator('.kal-verzug-wahl button[value="15"]').click()
+        expect(s.locator('.kal-verzug')).to_be_visible()
+        s.locator('.kal-unten button', has_text='Unterbesetzt').click()
+        expect(s.locator('.kal-tag')).to_contain_text('Unterbesetzt: ')
+        s.locator('.kal-sperren button').click()
+        expect(s.locator('.kal-tag')).to_contain_text('Für neue Termine gesperrt')
+        s.close()
+        for breite in (1440, 1280, 390):
+            s = self.seite(breite)
+            offen = s.locator('.kal-tag :is(.kal-verzug, .kal-sperre, .kal-online):visible')
+            expect(offen).to_have_count(2)
+            expect(offen.nth(0)).to_contain_text('Minuten Verzug')
+            expect(offen.nth(1)).to_contain_text('Für neue Termine gesperrt')
+            zu = s.locator('.kal-tag .kal-streifen-zu')
+            expect(zu).to_have_count(2)
+            expect(zu.nth(0).locator('summary')).to_contain_text('Unterbesetzt')
+            expect(zu.nth(1).locator('summary')).to_contain_text('Online buchbar')
+            self.bild(s, f'streifen-{breite}')
+            zu.nth(1).locator('summary').click()
+            expect(zu.nth(1).get_by_role('button', name='Anhalten')).to_be_visible()
+            self.assertEqual(self.fehler, [])
+            s.close()
+
+    def test_eine_zeile_fuehrt_zu_online_buchen(self):
+        """Beim Akuttermin gibt es „Online buchen“ nur einmal: Die Zeile unter der Terminart öffnet den Bereich mit einem Klick."""
+        for breite in (1440, 390):
+            s = self.seite(breite, '/einstellungen?art=akut#zeiten')
+            zeile = s.locator('#zeiten a.kal-mehr#absagen')
+            online.expect(zeile).to_contain_text('Online buchen und absagen')
+            zeile.click()
+            online.expect(s.locator('#online').get_by_text('Wenn Patienten absagen oder verschieben')).to_be_visible()
+            self.assertEqual(self.fehler, [])
+            s.close()
+
+    def test_bitte_sagen_steht_ueber_dem_knopf(self):
+        """Die Vorbereitung bleibt beim Vergeben im Bild, auch wenn die Karte länger ist als das Fenster."""
+        s = self.seite(1440, '/einstellungen')
+        s.locator('#zeiten').get_by_role('link', name='Check-up').click()
+        art = s.url.split('art=')[1].split('#')[0].split('&')[0]
+        s.locator('#name > summary').click()
+        s.locator('#name [name=vorbereitung]').fill('Bitte Vorbefunde mitbringen.')
+        s.locator('#name').get_by_role('button', name='Speichern').click()
+        online.expect(s.locator('p.notice').first).to_be_visible()
+        s.close()
+        for breite in (1440, 1280, 390):
+            s = self.seite(breite, '/vergeben?art=' + art)
+            satz = s.locator('.kal-fuss .kal-sagen')
+            online.expect(satz).to_contain_text('Bitte sagen: Bitte Vorbefunde mitbringen.')
+            lage = satz.bounding_box()
+            self.assertLess(lage['y'] + lage['height'], 1000 if breite > 600 else 844 - 62, 'im Bild')
+            self.bild(s, f'sagen-{breite}')
+            s.close()
+
+
+@unittest.skipUnless(online.sync_playwright and online.shutil.which('php'), 'Playwright oder php fehlt')
 class KalenderPersonen(unittest.TestCase):
     """Personen und Geräte, freie Zeiten abgeben. Vorschau mit VORSCHAU_KALENDER_PERSONEN=1: Dr. Beispiel, Dr. Muster, MFA (zwei gleichzeitig), Ultraschall."""
     seite = online.KalenderOnline.seite

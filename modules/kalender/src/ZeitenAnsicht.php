@@ -189,13 +189,14 @@ final class ZeitenAnsicht extends Ansicht {
 
     // ---- Mehr zu dieser Terminart ---------------------------------------------------------------------------------------
 
-    /** „Mehr zu dieser Terminart“ in fester Reihenfolge (docs: acht Zeilen, keine weitere). Zeilen ohne Inhalt stehen nicht da. @return list<array{id:string, name:string, wert:string, inhalt:string}> */
+    /** „Mehr zu dieser Terminart“ in fester Reihenfolge (docs: acht Zeilen, keine weitere). Zeilen ohne Inhalt stehen nicht da. @return list<array{id:string, name:string, wert:string, inhalt:string, ziel?:string}> */
     private static function zeilen(array $a, array $paket): array {
         $art = (string)$a['kennung']; $l = (int)$a['luft'];
         $feld = static fn(string $id, string $inhalt): string => self::form('art-speichern', ['art' => $art, 'mehr' => $id], $inhalt . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal');
         $aendern = ErinnerungAnsicht::aendern($a);
-        // Der Akuttermin hat seine Einstellungen unter „Online buchen“
-        if ($aendern !== '' && $art === Online::art()) $aendern = '<p><a href="#online">Einstellungen des Akuttermins</a></p>';
+        // Alles dazu steht beim Akuttermin schon unter „Online buchen“: Dessen Zeile führt mit einem Klick dorthin und nennt denselben Zustand
+        $online = $art === Online::art() ? ['id' => 'absagen', 'name' => 'Online buchen und absagen', 'wert' => EinstOnline::wert(), 'ziel' => 'online', 'inhalt' => '']
+            : ['id' => 'absagen', 'name' => 'Online buchen und absagen', 'wert' => $aendern !== '' ? ErinnerungAnsicht::aendernWert($a) : '', 'inhalt' => $aendern === '' ? '' : '<h4>Wenn Patienten absagen oder verschieben</h4>' . $aendern];
         return [
             ['id' => 'name', 'name' => 'Name, Dauer und Hinweise', 'wert' => (int)$a['dauer'] . ' Minuten' . ((int)$a['aktiv'] ? '' : ', ausgeschaltet'), 'inhalt' => $feld('name', self::felder($a, ErinnerungAnsicht::vorbereitung($a) . BuchungAnsicht::anruf($a))
                 . '<label>Vergeben<select name="aktiv"><option value="1"' . ((int)$a['aktiv'] ? ' selected' : '') . '>ja, wird vergeben</option><option value=""' . ((int)$a['aktiv'] ? '' : ' selected') . '>nein, ausgeschaltet</option></select></label>')],
@@ -203,16 +204,17 @@ final class ZeitenAnsicht extends Ansicht {
                 'inhalt' => self::form('art-puffer', ['art' => $art, 'mehr' => 'luft'], self::pausen($a) . self::luft($a) . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal', self::probeAttr())],
             ['id' => 'hoechstzahl', 'name' => 'Höchstzahl', 'wert' => Obergrenze::wert($a), 'inhalt' => self::form('art-hoechstzahl', ['art' => $art, 'mehr' => 'hoechstzahl'], self::hoechstzahl($a) . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal', self::probeAttr())],
             ['id' => 'knapp', 'name' => 'Wenn wir unterbesetzt sind', 'wert' => Besetzung::wert($a) ? Besetzung::WAHL[Besetzung::wert($a)] : 'keine Zeit bleibt', 'inhalt' => self::form('art-knapp', ['art' => $art, 'mehr' => 'knapp'], self::knapp($a) . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal')],
-            ['id' => 'absagen', 'name' => 'Online buchen und absagen', 'wert' => $aendern !== '' ? ErinnerungAnsicht::aendernWert($a) : '', 'inhalt' => $aendern],
+            $online,
             ['id' => 'abgeben', 'name' => 'Freie Zeiten abgeben', 'wert' => Abgeben::wert($a), 'inhalt' => PersonenAnsicht::abgeben($a, $paket)],
             ['id' => 'braucht', 'name' => 'Wer oder was gebraucht wird', 'wert' => PersonenAnsicht::brauchtWert($a), 'inhalt' => PersonenAnsicht::braucht($a)],
         ];
     }
 
-    /** Zeilen zum Aufklappen: links der Name, rechts grau der Wert, darin ein Formular mit einem „Speichern“. $offen = Kennung der offenen Zeile. @param list<array{id:string, name:string, wert:string, inhalt:string}> $zeilen */
+    /** Zeilen zum Aufklappen: links der Name, rechts grau der Wert, darin ein Formular mit einem „Speichern“. $offen = Kennung der offenen Zeile; mit „ziel“ ist sie ein Link zu diesem Bereich. @param list<array{id:string, name:string, wert:string, inhalt:string, ziel?:string}> $zeilen */
     public static function mehr(array $zeilen, string $offen = '', string $titel = 'Mehr zu dieser Terminart'): string {
         $o = '';
-        foreach ($zeilen as $z) if ($z['inhalt'] !== '') $o .= '<details class="kal-mehr" id="' . $z['id'] . '"' . ($z['id'] === $offen ? ' open' : '') . '><summary><strong>' . self::h($z['name']) . '</strong><span class="muted">' . self::h($z['wert']) . '</span></summary><div>' . $z['inhalt'] . '</div></details>';
+        foreach ($zeilen as $z) if (isset($z['ziel'])) $o .= '<a class="kal-mehr" id="' . $z['id'] . '" href="#' . $z['ziel'] . '"><strong>' . self::h($z['name']) . '</strong><span class="muted">' . self::h($z['wert']) . '</span></a>';
+        elseif ($z['inhalt'] !== '') $o .= '<details class="kal-mehr" id="' . $z['id'] . '"' . ($z['id'] === $offen ? ' open' : '') . '><summary><strong>' . self::h($z['name']) . '</strong><span class="muted">' . self::h($z['wert']) . '</span></summary><div>' . $z['inhalt'] . '</div></details>';
         return $o === '' ? '' : '<div class="kal-mehrliste">' . ($titel !== '' ? '<h3>' . self::h($titel) . '</h3>' : '') . $o . '</div>';
     }
 

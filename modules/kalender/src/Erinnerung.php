@@ -42,6 +42,7 @@ final class Erinnerung {
     public const KURZFRISTIG = 'Termin war kurzfristig';
     public const SPAET = 'war dafür zu spät';
     public const ZU = 'Praxis hat dann geschlossen';
+    public const KLAEREN = 'Termin ist noch zu klären';
 
     /** Schalter „Patienten automatisch an Termine erinnern“; Vorgabe aus */
     public static function an(): bool { return Speicher::wert('erinnern_an') === '1'; }
@@ -110,8 +111,8 @@ final class Erinnerung {
         $nein = static fn(string $grund, bool $frage = false): array => ['weg' => '', 'an' => '', 'grund' => $grund, 'frage' => $frage];
         $bereit = $k->nachrichtenBereit();
         if ((!$bereit['sms'] && !$bereit['mail']) || \PraxisherzPatienten::verzeichnis() === null) return null;
-        // Inzwischen ist die Praxis dann geschlossen, und noch niemand hat es geklärt: Eine Erinnerung schickte den Patienten vor verschlossene Türen
-        if (isset($t['tag']) && ($zu = Oeffnung::grund(Oeffnung::tag(Oeffnung::paket($k), $t['tag']), $von = Zeit::minuteVon($t['beginn']), $von + $t['dauer'])) !== '' && !($t['eingeschoben'] && $zu === $t['trotz'])) return $nein(self::ZU);
+        // Steht er unter „Termine klären“ (geschlossen, andere Zeiten an dem Tag, Arzt nicht da)? Eine Erinnerung schickte den Patienten vielleicht vor verschlossene Türen
+        if (isset($t['id']) && ($frage = Termine::offeneFrage($k, (int)$t['id'])) !== '') return $nein($frage === 'zu' ? self::ZU : self::KLAEREN);
         // Online gebucht und nicht bestätigt: Wer das ist, steht nicht fest
         if ($t['quelle'] === 'homepage' && empty($t['sicher']) && $t['handy_von'] === 'patient') return $nein(self::UNSICHER);
         $e = Kontakt::eintrag($t['patient']);
@@ -225,7 +226,7 @@ final class Erinnerung {
             $t = Termine::eins($k, (int)$z['id']);
             if ($t && isset($o[$t['terminart']])) foreach (self::TAGE as $wahl => [$stufen]) {
                 $l = self::lage($k, $t, $stufen);
-                if ($l['grund'] === self::ZU) continue;                                               // steht unter „Bitte klären“
+                if (in_array($l['grund'], [self::ZU, self::KLAEREN], true)) continue;                                               // steht unter „Termine klären“
                 $o[$t['terminart']][$wahl][match (true) { in_array($l['art'], ['geplant', 'verschickt'], true) => 'ja', in_array($l['grund'], [self::FRAGE, self::NEIN], true) || $l['art'] === 'gemeldet' => 'einw', in_array($l['grund'], [self::KURZFRISTIG, self::SPAET], true) => 'zeit', default => 'ohne' }]++;
             }
         }
@@ -280,7 +281,7 @@ final class Erinnerung {
         return (int)$letzte['zeit'] > $jetzt - 3600 ? 0 : 1;
     }
 
-    /** Was noch im Ausgang liegt, muss auch jetzt noch stimmen: Termin abgesagt, Zustimmung widerrufen oder Praxis geschlossen ⇒ zurückholen. */
+    /** Was noch im Ausgang liegt, muss auch jetzt noch stimmen: Termin abgesagt, Zustimmung widerrufen, Praxis geschlossen oder Arzt nicht da ⇒ zurückholen. */
     private static function pruefen(\PraxisherzModul $k): void {
         foreach (Speicher::zeilen("SELECT e.termin, e.weg, t.sicher FROM erinnerungen e JOIN termine t ON t.id = e.termin WHERE e.stand = 'wartet' AND e.job <> '' AND e.meldung = ''") as $z) {
             $t = Termine::eins($k, (int)$z['termin']);

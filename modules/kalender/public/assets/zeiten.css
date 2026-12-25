@@ -15,7 +15,7 @@ label.kal-planfeld { display: flex; flex-wrap: wrap; align-items: center; gap: 4
 .kal-pausen { display: grid; gap: 8px; } .kal-pausen label.kal-luft-zahl > span { min-width: 172px; } .kal-pausen + .kal-probe { margin: 10px 0 16px; }
 .kal-ausnahme { color: #6b4d00; } .kal-wkopf .kal-ausnahme { display: block; font-size: 12px; }
 .kal-streifentext { flex: 1 1 260px; min-width: 0; } .kal-streifentext small { color: #5c6e69; }
-.kal-andere { margin: 0; } .kal-unten .kal-andere > summary, .kal-unten form.inline > button.mit-icon { display: inline-flex; align-items: center; gap: 10px; min-height: 42px; margin: 0; padding: 0 16px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #16503f; font-size: 14px; font-weight: 650; list-style: none; cursor: pointer; } .kal-unten .kal-andere > summary svg, .kal-unten form.inline > button.mit-icon svg { width: 18px; height: 18px; } .kal-unten:has(.kal-andere) { gap: 8px 12px; } .kal-andere > summary::-webkit-details-marker { display: none; } .kal-andere[open] { flex-basis: 100%; order: 9; } .kal-andere > div { max-width: 520px; margin: 12px 0 0; padding: 14px 16px; border-radius: 12px; background: #f1f5f4; }
+.kal-tagzeiten { margin: 0; } .kal-unten .kal-tagzeiten > summary, .kal-unten form.inline > button.mit-icon { display: inline-flex; align-items: center; gap: 10px; min-height: 42px; margin: 0; padding: 0 16px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #16503f; font-size: 14px; font-weight: 650; list-style: none; cursor: pointer; } .kal-unten .kal-tagzeiten > summary svg, .kal-unten form.inline > button.mit-icon svg { width: 18px; height: 18px; } .kal-unten:has(.kal-tagzeiten) { gap: 8px 12px; } .kal-tagzeiten > summary::-webkit-details-marker { display: none; } .kal-tagzeiten[open] { flex-basis: 100%; order: 9; } .kal-tagzeiten > div { max-width: 520px; margin: 12px 0 0; padding: 14px 16px; border-radius: 12px; background: #f1f5f4; }
 .kal-andereform { margin: 0; } .kal-andereform label { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: 10px; margin: 10px 0 0; } .kal-andereform label input { margin: 0; } .kal-andereform .kal-probe { margin: 6px 0 0; } .kal-andereform > button { margin-top: 14px; }
 /* Personen und Geräte, „Wer?“ und „Bei:“; Name der Person klein am Termin */
 .kal-personen > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 134px; } .kal-planknoepfe button.schalter { flex: none; width: 44px; height: 24px; margin: 0 4px 0 0; }
@@ -34,11 +34,12 @@ main .vg-chips:has(> .kal-chip) { position: relative; }   /* sonst verlängern d
   .kal-neuezeit { padding: 12px 10px; } label.kal-planfeld > :is(input, select) { width: 100%; min-width: 0; }
 }
 @media (max-width: 760px) {
+  .kal-breit { display: none; }
   main .kal-neuezeit .vg-chips:not(form *) { flex-wrap: wrap; overflow: visible; }
   .kal-planknoepfe .ib { width: 44px; height: 44px; } .kal-plankopf .button, .kal-neuezeit .vg-chip, .kal-t2med button { min-height: 44px; }
   .kal-andereform label { grid-template-columns: minmax(0, 1fr); gap: 4px; } .kal-pausen label.kal-luft-zahl > span { min-width: 0; flex-basis: 100%; }
 }
 /* In den Terminzeiten öffnet jeder Klick genau das Angeklickte: kein Rahmen um die ganze Karte */
-main :is(#zeiten, #zeile, #personen, #person, .kal-mehr):target { box-shadow: none; outline: 0; } main .kal-mehr:target { border-radius: 0; }
+main :is([data-einst] details.fold, #zeile, #person, .kal-mehr):target { box-shadow: none; outline: 0; } main .kal-mehr:target { border-radius: 0; }
 /* Freie Zeiten abgeben: Bei „nein“ ist nichts weiter zu wählen */
 #abgeben form:has([name=reserve_tage] option[value=""]:checked) :is(.kal-wer-wahl, .kal-wer-wahl ~ p.muted) { display: none; } #abgeben select { margin-bottom: 8px; }

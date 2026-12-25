@@ -55,10 +55,10 @@ final class Klaeren {
     /** Vermerk „wer“ an einem Wunsch zu verschieben, den das Verlegen erledigt hat. */
     private const VERLEGT = 'verlegt';
 
-    /** Nach dem Verlegen gilt der Fall für den neuen Termin; ein Wunsch zu verschieben ist damit erledigt. Wird das Verlegen zurückgenommen, steht er wieder da. */
-    public static function umziehen(int $von, int $nach): void {
+    /** Nach dem Verlegen gilt der Fall für den neuen Termin; ein Wunsch zu verschieben ist damit erledigt. Wird das Verlegen zurückgenommen ($zurueck), steht er wieder da, und was inzwischen dazukam, bleibt offen. */
+    public static function umziehen(int $von, int $nach, bool $zurueck = false): void {
         Speicher::tun("UPDATE klaeren SET erledigt = 0, wer = '' WHERE termin = ? AND wer = ? AND grund LIKE 'verschieben%'", [$nach, self::VERLEGT]);
-        Speicher::tun("UPDATE klaeren SET erledigt = ?, wer = ? WHERE termin = ? AND erledigt = 0 AND grund LIKE 'verschieben%'", [Zeit::jetzt(), self::VERLEGT, $von]);
+        if (!$zurueck) Speicher::tun("UPDATE klaeren SET erledigt = ?, wer = ? WHERE termin = ? AND erledigt = 0 AND grund LIKE 'verschieben%'", [Zeit::jetzt(), self::VERLEGT, $von]);
         Speicher::tun('UPDATE klaeren SET termin = ? WHERE termin = ? AND erledigt = 0', [$nach, $von]);
     }
 

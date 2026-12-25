@@ -131,10 +131,11 @@ final class OnlineAngebot {
             elseif (!$z && $p['frei'] && $h === '') $kandidaten[] = $p + ['bis' => $bis];
         }
         // Mehr vergeben als erlaubt (bewusst über die Höchstzahl)? Dann gehen die spätesten Zeiten zurück
-        // Auch von der Höchstzahl geht nur der eingestellte Anteil hinaus
+        // Auch von der Höchstzahl geht nur der eingestellte Anteil hinaus; wer über seinen Link getauscht hat, zählt nur einmal
         $platz = [];
         foreach ($raeume as $x => $r) $platz[$x] = $r['rest'] === null ? self::HOECHSTENS : max(0, min(count($bleibt[$x] ?? []) + $r['rest'], intdiv($r['hoechstens'] * (int)$a['homepage_anteil'], 100)
-            - Speicher::zahl("SELECT COUNT(*) FROM online WHERE terminart = ? AND stand = 'gebucht' AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER)", [$art, (int)Zeit::punkt($tag, $r['von']), (int)Zeit::punkt($tag, $r['bis'])])));
+            - Speicher::zahl("SELECT COUNT(*) FROM online o WHERE terminart = ? AND stand = 'gebucht' AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER)
+                AND NOT EXISTS (SELECT 1 FROM online_eingang e JOIN termine t ON t.ersetzt = e.termin JOIN online_eingang n ON n.buchung = t.kennung WHERE e.platz = o.platz)", [$art, (int)Zeit::punkt($tag, $r['von']), (int)Zeit::punkt($tag, $r['bis'])])));
         foreach ($bleibt as $x => $liste) $platz[$x] -= count($bleibt[$x] = array_slice($liste, 0, $platz[$x], true));
         $bleibt = array_replace(...($bleibt ? array_values($bleibt) : [[]]));
         // Dasselbe am Tag und in der Woche, über alle Zeiträume; die frühesten Zeiten bleiben

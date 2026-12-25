@@ -286,6 +286,7 @@ php modules/kalender/tests/online_gleich.php
 php modules/kalender/tests/alltag.php
 php modules/kalender/tests/absagelink.php
 php modules/kalender/tests/verschieben.php
+php modules/kalender/tests/zusammenspiel.php
 php modules/kalender/tests/erinnerung.php
 php modules/kalender/tests/erinnerung_stau.php
 php modules/kalender/tests/zaehler.php
@@ -416,6 +417,7 @@ python3 -B -m unittest tests/browser/test_sono.py
 python3 -B -m unittest tests/browser/test_signatur_vorgaenge.py
 python3 -B -m unittest tests/browser/test_daten_pruefen.py
 python3 -B -m unittest tests/browser/test_kalender.py
+python3 -B -m unittest tests/browser/test_patientenkopf_lage.py
 python3 -B -m unittest tests/browser/test_kalender_online.py
 python3 -B -m unittest tests/browser/test_kalender_alltag.py
 python3 -B -m unittest tests/browser/test_kalender_zeiten.py
