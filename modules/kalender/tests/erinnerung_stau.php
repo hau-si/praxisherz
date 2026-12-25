@@ -155,4 +155,9 @@ $k = $praxis(); $online(); $t = $neu('10:00', 0, ['handy' => '0170 1234567']); T
 Termine::absagen($k, $t, 'x'); $neu('08:00', 0, ['handy' => '0170 1234567'], '2027-01-19');
 $n = Verschieben::annehmen($k, ['code' => $c, 'von' => uhr('2027-01-15', '10:00')], str_repeat('a', 32), ['terminart' => $B] + $platz, uhr('2027-01-18', '11:00'), Zeit::jetzt());
 check(in_array(['doppelt', $n['termin']], array_map(static fn(array $o): array => [$o['grund'], $o['termin']], Klaeren::offen()), true), '„hat schon einen Termin“: ' . json_encode(Klaeren::offen()));
+// ---- Einstellungen: nur eine dringende Terminart, ihr Name bleibt, wie er ist; Zeiten eines Tages von früh nach spät ----
+$k = $praxis(); Terminarten::zeitenSpeichern($k, $B, ['mo' => '8-9', 'di' => '8-9', 'mi' => '', 'do' => '', 'fr' => '']);
+check(\PraxisherzKalender\Tagesplan::tag($k, '2027-01-18')['zeiten'] === [$B => '08:00–09:00', 'akut' => '10:00–11:00'], 'früh vor spät');
+Speicher::tun("DELETE FROM terminarten WHERE kennung <> 'akut'");
+check(str_contains(strip_tags(ErinnerungAnsicht::fold($k)), 'Bisher gibt es nur die Terminart „Akuttermin“. Für sie lohnt sich eine Erinnerung meist nicht.'), strip_tags(ErinnerungAnsicht::fold($k)));
 echo "Terminerinnerung bei Störung, Absage und Widerruf: ok\n";

@@ -31,7 +31,7 @@ final class ErinnerungAnsicht extends Ansicht {
         foreach ($arten as $a) $liste .= '<label class="check"><input type="checkbox" name="arten[]" value="' . self::h((string)$a['kennung']) . '"' . (isset($mit[array_search($a, $arten, true)]) ? ' checked' : '') . '><span>' . self::h((string)$a['name']) . ((int)$a['dringend'] ? ' <small class="muted">meist zu kurzfristig</small>' : '') . '</span></label>';
         $dringend = $arten && !array_filter($arten, static fn(array $a): bool => (int)$a['dringend'] === 0);
         $zahlen = $dringend ? [] : Erinnerung::zahlen($k);
-        $folge = $dringend ? (count($arten) === 1 ? 'Bisher gibt es nur ' . self::h((string)$arten[array_key_first($arten)]['name']) . 'e. Für sie' : 'Bisher gibt es nur dringende Termine. Für sie') . ' lohnt sich eine Erinnerung meist nicht.' : self::folge($zahlen, array_column($mit, 'kennung'), Erinnerung::wahl());
+        $folge = $dringend ? (count($arten) === 1 ? 'Bisher gibt es nur die Terminart „' . self::h((string)$arten[array_key_first($arten)]['name']) . '“. Für sie' : 'Bisher gibt es nur dringende Termine. Für sie') . ' lohnt sich eine Erinnerung meist nicht.' : self::folge($zahlen, array_column($mit, 'kennung'), Erinnerung::wahl());
         $a = reset($mit) ?: (reset($arten) ?: ['name' => 'Termin', 'kennung' => '']);
         $weg = $k->nachrichtenBereit()['sms'] ? 'sms' : 'mail';
         $text = Erinnerung::text($k, ['tag' => Zeit::plus(Zeit::heute(), 1), 'uhr' => '10:30', 'terminart' => (string)$a['kennung'], 'art_name' => (string)$a['name'], 'patient' => ['nachname' => 'Mustermann', 'vorname' => 'Max']], $weg);
@@ -40,7 +40,7 @@ final class ErinnerungAnsicht extends Ansicht {
             . '<fieldset><legend>Wie?</legend><div class="vg-chips">' . $wege . '</div></fieldset><fieldset><legend>Bei diesen Terminarten</legend>' . $liste . '</fieldset>'
             . '<p class="kal-folge" data-kal-folge' . ($dringend ? '' : '="' . self::h((string)json_encode($zahlen)) . '"') . ' aria-live="polite">' . $folge . '</p>'
             . '<blockquote class="kal-wortlaut">' . nl2br(self::h($text)) . '<small class="muted">' . ($weg === 'mail' ? 'So lautet die E-Mail.' : $n . ' Zeichen, ' . ($n > Nachricht::EINE ? 'zwei' : 'eine') . ' SMS.') . ' Der Grund des Termins steht nie darin.</small></blockquote></div>'
-            . '<button class="secondary">Speichern</button>', 'kal-einst kal-erinnern');
+            . '<button class="primary">Speichern</button>', 'kal-einst kal-erinnern');
     }
 
     /** „In den nächsten 7 Tagen 14 Termine: …“; genauso in erinnerung.js. @param array<string, array<string, array<string,int>>> $zahlen Erinnerung::zahlen() */

@@ -46,6 +46,7 @@ final class Tagesplan {
         $rang = static fn(array $z): array => [$z['beginn'], ['sperre' => 0, 'termin' => 1][$z['typ']] ?? 2, $z['id'] ?? 0];
         usort($zeilen, static fn(array $a, array $b): int => $rang($a) <=> $rang($b));
         $zahl = static fn(string ...$s): int => count(array_filter($termine, static fn(array $t): bool => in_array($t['stand'], $s, true)));
+        asort($zeiten);                                                                             // früh vor spät, gleich in welcher Reihenfolge die Terminarten stehen
         return ['tag' => $tag, 'titel' => Zeit::lang($tag), 'zu' => $lage['zu'], 'gesperrt' => array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren']), 'sperre' => Tagessperre::gilt($tag),
             'zeiten' => $zeiten, 'haengt' => $uhren($rest), 'haengt_bis' => $rest ? max(array_column($rest, 'bis')) : 0, 'zeilen' => $zeilen, 'zahlen' => ['frei' => count(array_filter($frei, static fn(array $f): bool => !$f['mehr'])), 'luft' => count(array_filter($frei, static fn(array $f): bool => $f['mehr'] && $f['luft'])), 'online' => count($online), 'offen' => $zahl('gebucht', 'vorgemerkt', 'halten'), 'da' => $zahl('da'), 'fertig' => $zahl('fertig'), 'weg' => $zahl('nicht_erschienen')]];
     }
