@@ -20,7 +20,7 @@ final class AnrufAnsicht extends Ansicht {
             $warnen = '<p class="kal-warn">' . ($an ? ($n === 1 ? 'Ein vergebener Termin wird damit zum Termin in der Praxis. ' : $n . ' vergebene Termine werden damit zu Terminen in der Praxis. ') : ($n === 1 ? 'Ein vergebener Termin wird damit zum Telefontermin. ' : $n . ' vergebene Termine werden damit zu Telefonterminen. ')) . $wer . 'Bitte selbst Bescheid geben.</p>';
         }
         return '<div class="kal-anrufwahl"' . ($n ? ' data-kal-umstellen="Trotzdem umstellen?"' : '') . '><input type="hidden" name="anruf" value=""><label class="check"><input type="checkbox" name="anruf" value="1"' . ($an ? ' checked' : '') . ' data-kal-anruf> Die Praxis ruft den Patienten an</label>'
-            . ($an ? '<div class="kal-nur-aus">' . $warnen . '</div>' : '') . '<div class="kal-nur-an">' . ($an ? '' : $warnen) . '<p>So lautet die SMS (' . mb_strlen($text) . ' Zeichen):</p><blockquote class="kal-wortlaut">' . self::h($text) . '</blockquote><small class="muted">Die Uhrzeit heißt überall „ab“, damit Sie nicht auf die Minute anrufen müssen.</small></div></div>';
+            . ($an ? '<div class="kal-nur-aus">' . $warnen . '</div>' : '') . '<div class="kal-nur-an">' . ($an ? '' : $warnen) . '<p>So lautet die SMS (' . mb_strlen($text) . ' Zeichen):</p><blockquote class="kal-wortlaut">' . self::vorschau($text) . '</blockquote><small class="muted">Die Uhrzeit heißt überall „ab“, damit Sie nicht auf die Minute anrufen müssen.</small></div></div>';
     }
 
     /** Pflichtfeld über der Handynummer; ohne Angabe füllt es buchung.js aus der Antwort zum Patienten */

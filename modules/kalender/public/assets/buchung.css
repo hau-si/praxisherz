@@ -11,7 +11,7 @@
 .kal-selbst { margin-top: 10px; } .kal-selbst > summary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 42px; margin: 0; padding: 4px 14px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #16503f; font-size: 14px; font-weight: 650; list-style: none; cursor: pointer; } .kal-selbst > summary:hover { background: #eef4f1; } .kal-selbst > summary svg { width: 18px; height: 18px; } .kal-selbst > summary::-webkit-details-marker { display: none; }
 .kal-selbst > div { padding-top: 12px; } .kal-selbst label { margin: 0; } .kal-selbst > div > p { margin: 10px 0 0; font-size: 14px; text-align: left; } .kal-selbst .kal-sms { margin: 12px 0 0; } .kal-selbst .kal-sms p { margin: 0 0 6px; text-align: left; } .kal-selbst > div > p.kal-linkgrund { font-weight: 650; } .kal-selbst > div > button { width: 100%; margin-top: 12px; }
 .kal-fuss p.kal-selbst-aus { margin-top: 10px; font-size: 13px; text-align: left; }
-.kal-fuss:has(.kal-selbst[open]) { position: static; }
+.kal-fuss:has(.kal-selbst[open]) { position: static; } .kal-fuss:has(.kal-selbst[open]) > button.kal-los { border: 1px solid #cad8d2; background: #ffffff; color: #16503f; }      /* grün ist dann nur „Link schicken“ */
 /* Tagesliste */
 .kal-unterwegs { margin: -4px 0 14px; font-size: 14px; } .kal-unterwegs a { display: inline-flex; align-items: center; gap: 6px; } .kal-unterwegs svg { width: 16px; height: 16px; }
 /* Seite „Terminlinks“ */
@@ -19,7 +19,7 @@
 .kal-links-liste .kal-knoepfe { justify-content: flex-end; } .kal-links-liste button { margin: 0; white-space: nowrap; }
 @media (max-width: 760px) {
   .kal-links-liste li { grid-template-columns: minmax(0, 1fr); } .kal-links-liste .kal-knoepfe { justify-content: flex-start; } .kal-links-liste .kal-knoepfe:empty { display: none; }
-  .kal-fuss:has(.kal-selbst, .kal-selbst-aus) { flex-wrap: wrap; gap: 8px; } .kal-fuss:has(.kal-selbst, .kal-selbst-aus) > button.kal-los { flex: 1 1 100%; } .kal-selbst, .kal-fuss p.kal-selbst-aus { flex: 1 1 100%; order: 1; margin: 0; } .kal-selbst > summary { min-height: 44px; }
+  .kal-fuss:has(.kal-selbst, .kal-selbst-aus) { flex-wrap: wrap; gap: 8px; } .kal-fuss:has(.kal-selbst, .kal-selbst-aus) > button.kal-los { flex: 1 1 100%; } .kal-selbst, .kal-fuss p.kal-selbst-aus { flex: 1 1 100%; order: 1; margin: 0; } .kal-selbst > summary { min-height: 44px; } .kal-fuss :is(button, select, summary) { scroll-margin-bottom: calc(84px + env(safe-area-inset-bottom)); } .kal-formular :is(input, textarea, button, summary), .kal-rechts > :not(.kal-fuss) :is(input, a) { scroll-margin-bottom: calc(190px + env(safe-area-inset-bottom)); }      /* mit der Tastatur bleibt nichts unter dem Knopf und der Leiste stehen */
   .kal-klaeren li[id^="l"] .kal-knoepfe { justify-content: flex-start; }
   main .kal-vorschlaege.vg-chips { overflow: visible; } main .kal-vorschlaege .vg-chip { white-space: normal; }
 }

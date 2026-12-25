@@ -170,7 +170,7 @@ final class AusfallAnsicht extends Ansicht {
             $b = $w === 'vertretung' ? array_values(array_filter($v['termine'], static fn(array $x): bool => !$x['unklar'] && $x['weg']['weg'] !== 'liste' && Absage::weiterFuer($x, $w) === $w))[0] ?? $t : $t;
             foreach ($w === 'vertretung' ? $v['praxen'] : ['' => null] as $id => $praxis) {
                 $text = $b['weg']['weg'] === 'mail' && !$gruppe['sms'] ? Absage::mail($k, [$b], $w, $code, $praxis, $w === 'link' && !empty($t['terminlink']) ? Terminlink::bis() : '')['text'] : Absage::text($k, [$b], $w, $code, $praxis);
-                $texte .= '<blockquote class="kal-wortlaut" data-weiter="' . $w . '"' . ($w === 'vertretung' ? ' data-praxis="' . self::h((string)$id) . '"' . ((string)$id === $gewaehlt ? '' : ' hidden') : '') . '>' . nl2br(self::h($text)) . '</blockquote>';
+                $texte .= '<blockquote class="kal-wortlaut" data-weiter="' . $w . '"' . ($w === 'vertretung' ? ' data-praxis="' . self::h((string)$id) . '"' . ((string)$id === $gewaehlt ? '' : ' hidden') : '') . '>' . nl2br(self::vorschau($text)) . '</blockquote>';
             }
         }
         // Zu wenige Zeiten für alle: Das steht gleich da, nicht erst unter „Text ändern“

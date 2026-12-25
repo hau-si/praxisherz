@@ -173,6 +173,7 @@ class Kalender(unittest.TestCase):
     def test_2_zweiter_termin_belegt_und_einschieben(self):
         s = self.seite()
         s.goto(self.url + '/vergeben')
+        self.assertEqual(s.locator('.kal-mehrere').count(), 0, 'nur Akuttermine: davon sieht die Praxis nichts')
         self.waehlen(s, '.pk-platz')
         s.locator('.kal-schon', has_text='Hat schon einen Termin: Di 12.01., 10:00 Uhr').wait_for()
         s.get_by_text('Fieber', exact=True).click()
@@ -431,6 +432,10 @@ class Kalender(unittest.TestCase):
             s.wait_for_timeout(50)
         self.assertEqual([d is not None and 'termine' in d for w, d in s.evaluate('window.kal') if w == 'patient'][-2:], [False, True])
         vorher = len([1 for w, _ in s.evaluate('window.kal') if w == 'zeit'])
+        # Beim Akuttermin stehen zuerst die nächsten freien Zeiten da, die Wunschzeit ist zugeklappt (auch mit der Tastatur zu öffnen)
+        self.assertTrue(s.locator('.kal-zeit').first.is_visible())
+        self.assertFalse(s.locator('[data-kal-wtext]').is_visible())
+        s.locator('[data-kal-wuensche] > summary').press('Enter')
         # „in 6 Wochen“ getippt oder angetippt: dasselbe Ziel, die nächstliegende Zeit ist schon gewählt
         s.locator('[data-kal-wtext]').fill('in 6 Wochen')
         s.locator('.kal-fazit strong', has_text='Di 23.02., 10:00 Uhr').wait_for()

@@ -28,14 +28,14 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 - **Schnell vergeben:** Name tippen, ein Klick auf den nächsten freien Termin. Mit „+“ auch andere Zeiten, Anlass, Rezept und AU.
 - **Wunschzeit** unter „Termin vergeben“: „in 6 Wochen“ antippen oder schreiben („in 3 Monaten“, „nach dem 15.03.“), dazu Vormittag oder Nachmittag, Wochentage oder ein Datum. Alle passenden freien
   Zeiten stehen auf einen Blick da, die nächstliegende ist gewählt. Passt nichts, steht das dabei, und das Nächstliegende erscheint ohne Vorauswahl. „Groß zeigen“ zeigt nur die freien Zeiten,
-  zum gemeinsamen Ansehen am Tresen, ohne Angaben zu Patienten.
+  zum gemeinsamen Ansehen am Tresen, ohne Angaben zu Patienten. Beim Akuttermin ist die Wunschzeit zugeklappt: Dort zählt der nächste freie Termin. Beim Verlegen und nach „Andere Zeit“ im Telefon ist sie offen.
 - **Telefontermin:** Bei der Terminart steht unter „Name, Dauer und Hinweise“ der Haken „Die Praxis ruft den Patienten an“. Beim Vergeben kommt dann das Feld „Nummer für den Anruf“ dazu, vorbelegt aus dem
   Verzeichnis. SMS, Zettel und Tagesliste sagen „ab 10:20 Uhr“ statt „um“. Am Termin stehen „Anrufen“ (mit dem Modul Telefon klingelt zuerst Ihr Apparat, sonst steht die Nummer da), „Erreicht“ und „Nicht erreicht“;
   der Kalender zählt mit und bietet „Noch einmal anrufen“ an. Fragen Sie am Telefon zuerst, wer am Apparat ist, und sagen Sie erst danach, worum es geht. Hat jemand online
   unter einer Nummer gebucht, die nicht beim Patienten steht, ist das gelb markiert.
 - **Mehrere Termine auf einmal:** „Mehrere Termine“ unter den freien Zeiten schlägt eine Reihe vor (zum Beispiel jede Woche, insgesamt 6) oder einen zweiten Termin danach. Ist eine Zeit vergeben oder die Praxis zu, steht
   gleich die nächstgelegene freie da, mit dem Grund. Jede Zeile lässt sich ändern oder weglassen; vergeben wird erst mit „6 Termine vergeben“, alle oder keiner. Es geht eine SMS für alle hinaus, ohne Link zum Absagen.
-  In der Tagesliste steht „2 von 6“; beim Absagen wählen Sie „nur dieser“ oder „ab hier alle 4“.
+  In der Tagesliste steht „2 von 6“; beim Absagen wählen Sie „nur dieser“ oder „ab hier alle 4“. Hat die Praxis nur Akuttermine, fehlt die Zeile „Mehrere Termine“.
 - **Zweiter Termin danach** (Einstellung der Terminart, ab zwei Terminarten): zum Beispiel nach der Blutabnahme die Besprechung, frühestens 3 Werktage später. Dann genügt beim Vergeben ein Klick auf „Vorschlagen“.
   Wird ein Termin verlegt und der Abstand zu klein, sagt der Kalender es; hat der Patient selbst verschoben, steht es unter „Bitte klären“. Werktage sind die Tage, an denen die Praxis laut Öffnungszeiten offen ist.
 - **Termin aus dem Telefon:** Am Anliegen stehen die nächsten freien Zeiten; ein Klick vergibt, schickt die SMS und erledigt das Anliegen (`modules/telefon/README.md`, „Termin geben“). „Andere Zeit“

@@ -76,8 +76,10 @@ class Ansicht {
         return '<div class="kal-schalter" id="' . $was . '"><div><h3>' . $titel . '</h3><p>' . $text . '</p></div>' . self::form('schalter', ['was' => $was, 'an' => $an ? 0 : 1], '<button class="schalter' . ($an ? ' an' : '') . '" title="' . ($an ? 'Ausschalten' : 'Einschalten') . '" aria-label="' . $titel . ($an ? ' ausschalten' : ' einschalten') . '"></button>', 'kal-schaltform') . $dazu . '</div>';
     }
 
+    /** Vorschau einer Nachricht: Für den Code im Link steht ein einziges „…“ statt einer langen Punktreihe */
+    protected static function vorschau(string $text): string { return self::h((string)preg_replace('/…{2,}/u', '…', $text)); }
     /** So lautet die SMS, mit Zahl der Zeichen */
-    protected static function wortlaut(string $text, int $zeichen): string { return '<blockquote class="kal-wortlaut">' . self::h($text) . '<small class="muted">' . self::laenge($zeichen) . '</small></blockquote>'; }
+    protected static function wortlaut(string $text, int $zeichen): string { return '<blockquote class="kal-wortlaut">' . self::vorschau($text) . '<small class="muted">' . self::laenge($zeichen) . '</small></blockquote>'; }
     protected static function laenge(int $zeichen): string { return ($zeichen > Nachricht::EINE ? 'Das sind zwei SMS' : 'Passt in eine SMS') . ' (' . $zeichen . ' Zeichen).'; }
 
     protected static function geb(string $datum): string { return $datum !== '' ? 'geb. ' . Zeit::datum($datum) . substr($datum, 0, 4) : ''; }

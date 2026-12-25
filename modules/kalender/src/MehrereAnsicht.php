@@ -56,6 +56,7 @@ final class MehrereAnsicht extends Ansicht {
         $f = Mehrere::folge($art);
         if ($f && !Zeitplan::hatZeiten($f['folge'])) $f = null;
         $arten = self::andere($art);
+        if (!$arten && $art === Online::art()) return '';      // eine Praxis nur mit Akutterminen sieht davon nichts
         $zahl = static fn(string $was, int $wert, int $min, int $max, string $name): string => '<input type="number" form="" min="' . $min . '" max="' . $max . '" value="' . $wert . '" data-kal-reihe="' . $was . '" aria-label="' . $name . '">';
         $knopf = static fn(string $weg): string => '<button type="button" class="secondary small" data-kal-vorschlagen="' . $weg . '">Vorschlagen</button>';
         $o = $f ? '<p class="kal-danach" data-kal-wege>' . self::ico('kalender') . '<span>Danach: <strong>' . self::h($f['name']) . '</strong>, frühestens ' . Mehrere::abstandText($f['mindestens'], $f['einheit']) . ' später</span>' . $knopf('fest') . '</p>' : '';

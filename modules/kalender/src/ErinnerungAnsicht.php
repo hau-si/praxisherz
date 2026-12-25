@@ -39,7 +39,7 @@ final class ErinnerungAnsicht extends Ansicht {
         return self::form('erinnerung-speichern', [], $titel . $haken . $fehlt . '<div class="kal-erinnern-mehr"><fieldset><legend>Wann?</legend><div class="kal-erinnern-wann"><div class="vg-chips">' . $tage . '</div><label>ab <select name="uhr" aria-label="Uhrzeit">' . $uhren . '</select> Uhr</label></div></fieldset>'
             . '<fieldset><legend>Wie?</legend><div class="vg-chips">' . $wege . '</div></fieldset><fieldset><legend>Bei diesen Terminarten</legend>' . $liste . '</fieldset>'
             . '<p class="kal-folge" data-kal-folge' . ($dringend ? '' : '="' . self::h((string)json_encode($zahlen)) . '"') . ' aria-live="polite">' . $folge . '</p>'
-            . '<blockquote class="kal-wortlaut">' . nl2br(self::h($text)) . '<small class="muted">' . ($weg === 'mail' ? 'So lautet die E-Mail.' : self::laenge($n)) . ' Der Grund des Termins steht nie darin.</small></blockquote></div>'
+            . '<blockquote class="kal-wortlaut">' . nl2br(self::vorschau($text)) . '<small class="muted">' . ($weg === 'mail' ? 'So lautet die E-Mail.' : self::laenge($n)) . ' Der Grund des Termins steht nie darin.</small></blockquote></div>'
             . '<button class="primary">Speichern</button>', 'kal-einst kal-erinnern');
     }
 
