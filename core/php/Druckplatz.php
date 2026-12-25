@@ -29,8 +29,8 @@ final class Druckplatz {
     private const DRUCKER = '/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/D';
     /** Nur für Tests: „heute“ (JJJJ-MM-TT). */
     public static ?string $heute = null;
-    /** @var ?list<array<string,mixed>> */
-    private ?array $echte = null;
+    /** Warteschlangen, je Objekt (also je Anfrage) einmal gelesen. @var ?list<array<string,mixed>> */
+    private ?array $schlangen = null;
 
     public function __construct(private Database $db, private ?Printers $printers = null) {}
 
@@ -44,10 +44,11 @@ final class Druckplatz {
         return is_array($d) ? $d : [];
     }
 
+    /** @return list<array<string,mixed>> */
+    private function schlangen(): array { return $this->schlangen ??= array_values($this->printers?->status()['queues'] ?? []); }
+
     /** Echte Drucker (ohne die virtuellen der Module). */
-    private function echte(): array {
-        return $this->echte ??= array_values(array_filter($this->printers?->status()['queues'] ?? [], static fn($q) => $q['modul'] === ''));
-    }
+    private function echte(): array { return array_values(array_filter($this->schlangen(), static fn($q) => $q['modul'] === '')); }
 
     /** @return list<string> */
     public function vorhandene(): array { return array_map('strval', array_column($this->echte(), 'name')); }
@@ -55,7 +56,7 @@ final class Druckplatz {
     /** Zuordnung für alle PCs (Einrichtung → Drucker → Zuordnung); nur Drucker, die es noch gibt. @return array{buero:string,bon:string,etikett:string} */
     public function fuerAlle(): array {
         $d = $this->einstellung('drucker.rollen');
-        $namen = $this->printers ? array_column($this->printers->status()['queues'], 'name') : [];
+        $namen = array_column($this->schlangen(), 'name');
         $out = [];
         foreach (self::ROLLEN as $r) $out[$r] = is_string($d[$r] ?? null) && in_array($d[$r], $namen, true) ? $d[$r] : '';
         return $out;
@@ -181,13 +182,14 @@ final class Druckplatz {
     }
 
     /**
-     * Wer druckt auf diesem Drucker? Je Rolle ein Satzteil: „Bondrucker für alle PCs“ bzw. „Bondrucker an Anmeldung 2“.
+     * Wer druckt auf diesem Drucker? Je Rolle ein Satzteil: „Bondrucker für alle PCs“ bzw. „Bondrucker an Anmeldung 2“; „heute auch …“ bei einer Ausnahme.
      * @param array<string,string> $namen PC → Name @return list<string>
      */
     public function nutzung(string $drucker, array $namen): array {
         $out = [];
         $alle = $this->fuerAlle();
         $je = $this->jePc();
+        $heute = $this->nurHeute();
         foreach (self::ROLLEN as $r) {
             $pcs = [];
             $andere = false;
@@ -198,6 +200,9 @@ final class Druckplatz {
             }
             if ($alle[$r] === $drucker) $out[] = self::NAMEN[$r] . ($andere ? ' für alle übrigen PCs' : ' für alle PCs');
             elseif ($pcs) $out[] = self::NAMEN[$r] . ' an ' . implode(', ', $pcs);
+            $gaeste = [];
+            foreach ($heute as $id => $w) if (($w[$r] ?? '') === $drucker && isset($namen[$id])) $gaeste[] = $namen[$id];
+            if ($gaeste) $out[] = 'heute auch ' . self::NAMEN[$r] . ' für ' . implode(', ', $gaeste);
         }
         return $out;
     }

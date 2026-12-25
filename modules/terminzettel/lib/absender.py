@@ -130,6 +130,16 @@ def absender(drucker: str, benutzer: str) -> str:
     return str(laufend[0].get("job-originating-host-name", "")) if len(laufend) == 1 else ""
 
 
+def adresse_des_auftrags() -> str:
+    """CUPS nennt den Absender nur, wenn man unter dem Namen fragt, der den Auftrag geschickt hat. Der Druckdienst übergibt ihn mit „\\“ vor
+    Sonderzeichen (aus „PRAXIS\\erika“ wird „PRAXIS\\\\erika“)."""
+    name = os.environ.get("IPP_JOB_ORIGINATING_USER_NAME", "")
+    for benutzer in dict.fromkeys((re.sub(r"\\(.)", r"\1", name), name)):
+        if adresse := absender(os.environ.get("PRAXISHERZ_DRUCKER", ""), benutzer):
+            return adresse
+    return ""
+
+
 def drucker(verbindung: Path) -> tuple[str, int, str] | None:
     """(Bondrucker, Papierbreite, Name des PCs) für den laufenden Auftrag; None = es bleibt beim Drucker für alle aus basis.json."""
     daten = stand(verbindung)
@@ -139,7 +149,7 @@ def drucker(verbindung: Path) -> tuple[str, int, str] | None:
     ziel, name = alle.get("bon") if isinstance(alle.get("bon"), str) else "", ""
     pcs = daten.get("pcs")
     if isinstance(pcs, dict) and any(bondrucker(p) for p in pcs.values()):
-        pc = pc_mit(daten, absender(os.environ.get("PRAXISHERZ_DRUCKER", ""), os.environ.get("IPP_JOB_ORIGINATING_USER_NAME", "")))
+        pc = pc_mit(daten, adresse_des_auftrags())
         if pc is not None:
             ziel, name = bondrucker(pc), re.sub(r"[^\w .,()/+-]", "", str(pc.get("name", "")))[:60]
     if not ziel:

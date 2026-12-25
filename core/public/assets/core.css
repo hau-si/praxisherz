@@ -1765,6 +1765,7 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
   .pc-tabelle tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .bereich-tabelle.pc-tabelle td { display: block; border: 0; padding: 6px 0; white-space: normal; } .pc-tabelle td:first-child { grid-column: 1 / -1; }
   .pc-tabelle td[data-t]::before { content: attr(data-t); display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .pc-tabelle.pc-drucker tr { grid-template-columns: minmax(0, 1fr); }   /* Drucker je PC: „Bon-2 – nicht mehr da“ muss ganz zu lesen sein */
   .bereich-tabelle.pc-tabelle select { min-width: 0; width: 100%; } .pc-tabelle label.checkbox { min-height: 40px; margin: 0; display: flex; align-items: center; }
 }
 .bereich-knoepfe { text-align: right; white-space: nowrap; }

@@ -116,6 +116,16 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
 6. [ ] Beispielmodul installieren: „Beispiel-Drucker“ erscheint (Modul), lässt sich nicht entfernen; Modul entfernen: Drucker weg.
 7. [ ] `id ph-core` zeigt keine Gruppe `lpadmin`; ein von Hand angelegter Drucker lässt sich in Praxisherz nicht entfernen.
 
+Drucker je PC (zwei Anmeldeplätze mit je einem Bondrucker):
+
+1. [ ] Zweiten Bondrucker hinzufügen. Einrichtung → Arbeitsplätze: Die Karte „… je PC“ hat jetzt die Spalte „Bondrucker“. Am zweiten PC den zweiten wählen.
+2. [ ] Einrichtung → Drucker: Unter jedem Drucker steht, welche PCs ihn nutzen. Unter „Zuordnung“ hat jeder Bondrucker seine Papierbreite.
+3. [ ] An beiden PCs aus T2med eine Terminliste an „vTermine“ drucken: Jeder Bon kommt am eigenen Platz. In Terminzettel → Einrichtung → Protokoll steht
+       „gedruckt von: <PC>“. Fehlt das, kennt CUPS die Adresse des PCs nicht (z. B. Terminalserver); dann druckt der Drucker für alle.
+4. [ ] Kartenzahlung am zweiten PC: Die Quittung kommt dort heraus.
+5. [ ] Unterschrift am Pad, Vorgang am zweiten PC begonnen, „danach drucken“ an: Das PDF kommt am Praxisdrucker dieses PCs.
+6. [ ] Mein Konto → „Drucker an diesem PC“: für heute den anderen wählen. Am nächsten Tag druckt der PC wieder wie eingerichtet.
+
 ## Meilenstein 9 – Anmeldung für Dienste (Basis 0.11.0)
 
 1. [ ] Einrichtung → Dienste: Testdienst anlegen (z. B. Synology DSM „SSO-Client“ oder ein OIDC-Testprogramm), Weiterleitung eintragen.

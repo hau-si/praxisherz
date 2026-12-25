@@ -139,6 +139,14 @@ class ZweiAnmeldungen(unittest.TestCase):
         self.antwort = antwort((7, 5, "192.0.2.22"))
         self.assertEqual(self.drucken()[0], "Bon-1")
 
+    def test_name_mit_sonderzeichen(self):
+        self.stand()
+        self.antwort = antwort((7, 5, "192.0.2.22"))
+        with patch.dict(os.environ, {"IPP_JOB_ORIGINATING_USER_NAME": r"PRAXIS\\erika"}):     # so schreibt ihn der Druckdienst (ippAttributeString)
+            self.assertEqual(self.drucken()[0], "Bon-2")
+        self.assertIn(rb"PRAXIS\erika", self.anfragen[0])                 # CUPS vergleicht genau; sonst bliebe die Adresse verborgen
+        self.assertNotIn(rb"PRAXIS\\erika", self.anfragen[0])
+
     def test_heute_woanders(self):
         heute = f"{datetime.now(ZoneInfo('Europe/Berlin')):%Y-%m-%d}"
         self.antwort = antwort((7, 5, "::ffff:192.0.2.22"))

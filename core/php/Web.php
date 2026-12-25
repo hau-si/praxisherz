@@ -5756,7 +5756,7 @@ final class Web {
             $zeilen .= '</tr>';
         }
         $kopf = implode('', array_map(static fn($r) => '<th>' . Druckplatz::NAMEN[$r] . '</th>', $rollen));
-        return ['<div class="tabelle-rollen"><table class="bereich-tabelle pc-tabelle"><thead><tr><th>PC</th>' . $kopf . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>', $this->druckerFehlt($d, $pcs)];
+        return ['<div class="tabelle-rollen"><table class="bereich-tabelle pc-tabelle pc-drucker"><thead><tr><th>PC</th>' . $kopf . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>', $this->druckerFehlt($d, $pcs)];
     }
 
     /** Meldung für PCs, deren Drucker entfernt wurde: Dort scheitert der Druck, bis jemand neu wählt (nie still woanders). */

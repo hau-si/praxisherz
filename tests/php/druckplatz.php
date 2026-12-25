@@ -95,6 +95,7 @@ function test_nur_heute(): void {
     Druckplatz::$heute = '2027-01-14';
     $d->heuteSetzen($b, ['bon' => 'Bon-1']);
     check($d->fuerPc($b)['bon'] === 'Bon-1' && $d->fuerPc($a)['bon'] === 'Bon-1' && $d->jePc()[$b]['bon'] === 'Bon-2', 'heute am Drucker der anderen Anmeldung');
+    check($d->nutzung('Bon-1', [$a => 'Anmeldung 1', $b => 'Anmeldung 2']) === ['Bondrucker für alle übrigen PCs', 'heute auch Bondrucker für Anmeldung 2'], 'Seite Drucker nennt die Ausnahme von heute');
     $d->heuteSetzen($b, ['bon' => 'Bon-2']);
     check($d->nurHeute() === [], 'wie eingerichtet gewählt: keine Ausnahme');
     $d->heuteSetzen($b, ['bon' => 'Bon-1', 'buero' => 'A4-2']);
