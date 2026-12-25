@@ -24,6 +24,8 @@ telefon_tests() {
 export XDEBUG_MODE=off
 # Zwischendateien von Python nicht im Repository ablegen.
 PYTHONPYCACHEPREFIX=$(mktemp -d); export PYTHONPYCACHEPREFIX; trap 'rm -rf -- "$PYTHONPYCACHEPREFIX"' EXIT
+# Wie auf dem Server (core/lib/praxisherz/module.py): PHP rechnet in deutscher Zeit. Sonst haben Test und Seite zwischen 0 und 1 Uhr verschiedene Tage.
+export PHP_INI_SCAN_DIR=":$PYTHONPYCACHEPREFIX"; echo 'date.timezone = Europe/Berlin' > "$PYTHONPYCACHEPREFIX/zeitzone.ini"
 
 step() { printf '\n== %s\n' "$*"; }
 # Prüfwerkzeuge (ruff, shellcheck): am eigenen Rechner dürfen sie fehlen. In den Läufen auf GitHub setzt der Workflow
