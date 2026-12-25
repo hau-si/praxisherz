@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.22.0-beta.492",
+    "punkte": [
+      {
+        "titel": "Arzt fällt aus: alles in einem Schritt",
+        "text": "Zeitraum antippen, ansehen, absagen. Praxisherz schreibt den Patienten. Drei Minuten lang nehmen Sie alles mit einem Klick zurück.",
+        "link": "/kalender/ausfall",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Absagen: Patient oder Praxis?",
+        "text": "Sagt der Patient ab, bekommt er auf Wunsch eine kurze Bestätigung. Sagt die Praxis ab, schreibt Praxisherz ihm von selbst.",
+        "link": "/kalender/",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Telefonliste mit freien Zeiten",
+        "text": "Wer keine SMS oder E-Mail bekommen kann, steht auf einer Liste. Die nächsten freien Zeiten tippen Sie beim Anruf einfach an.",
+        "link": "/kalender/telefonliste",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Patient wählt selbst",
+        "text": "Schicken Sie einen Link per SMS, und der Patient wählt seinen Termin selbst, zum Beispiel für die Blutabnahme.",
+        "link": "/kalender/einstellungen#zeiten",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Weitere Termine auf der Homepage",
+        "text": "Neben dem Akuttermin können Patienten auch andere Termine online buchen. Was online steht, legen Sie je Terminart fest.",
+        "link": "/kalender/einstellungen#zeiten",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Sechs Termine mit einem Klick",
+        "text": "Unter „Mehrere Termine“ schlägt der Kalender eine ganze Reihe vor. Feiertage und vergebene Zeiten sind schon berücksichtigt.",
+        "link": "/kalender/vergeben",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Termine am Telefon",
+        "text": "Für Besprechungen am Telefon: Der Kalender merkt sich die Nummer, am Termin genügt ein Klick auf „Anrufen“.",
+        "link": "/kalender/einstellungen#zeiten",
+        "modul": "kalender"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.491",
     "punkte": [
       {

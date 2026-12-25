@@ -1,5 +1,20 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.7
+
+- **Arzt fällt aus:** Zeitraum antippen, ansehen, absagen. Vorher steht da, wer eine SMS oder E-Mail bekommt und wen Sie anrufen müssen. Die Nachrichten gehen erst nach 3 Minuten hinaus, so lange nimmt „Rückgängig“ alles zurück. Ein Grund steht nie in der Nachricht. „Früher zurück“ und „Länger weg“ ändern den Zeitraum später.
+- **Neuer Termin gleich dabei:** Die Absage enthält einen Link zu einer neuen Zeit, wenn die Terminart online steht. Sonst steht dort „Bitte rufen Sie uns an.“
+- **Telefonliste:** Wer keine SMS oder E-Mail bekommen kann, steht dort, der früheste Termin zuerst. Die nächsten freien Zeiten stehen als Knöpfe in der Zeile. Mehrere können gleichzeitig telefonieren.
+- **Absagen fragt, wer absagt:** „Patient sagt ab“ ist vorgewählt; auf Wunsch geht eine kurze Bestätigung hinaus, auf der Telefonliste steht er nie. „Praxis sagt ab“: SMS, sonst E-Mail, sonst Telefonliste, alles von selbst. Gilt auch beim Absagen aus einem Anliegen im Telefon.
+- Fallen mehrere Termine eines Patienten aus, bekommt er eine Nachricht für alle. Ein Link zu einer neuen Zeit geht nur hinaus, wenn auf der Homepage gerade eine passende Zeit frei ist.
+- „Allen absagen“ ist darin aufgegangen. Höchstens 50 Absagen und Erinnerungen je Stunde per SMS, die frühesten Termine zuerst.
+- **Weitere Terminarten online:** je Terminart „Aus“, „Nur mit Terminlink“ oder „Für alle auf der Homepage“, auf Wunsch mit einer Ja/Nein-Frage davor. Vorgabe aus. Nötig ist das Plugin ab 0.19.0.
+- **Patient wählt selbst:** Sie schicken einen Link per SMS, der Patient wählt seine Zeit. Der Link gilt 14 Tage und für einen Termin. Nicht benutzte Links stehen unter „Bitte klären“, alle auf der Seite „Terminlinks“.
+- **Telefontermin:** „Die Praxis ruft an“ je Terminart. Am Termin stehen „Anrufen“, „Erreicht“ und „Nicht erreicht“. Eine online angegebene Nummer, die nicht beim Patienten steht, ist gelb markiert.
+- **Mehrere Termine auf einmal:** eine Reihe oder ein zweiter Termin danach, zum Beispiel Besprechung frühestens 3 Werktage nach der Blutabnahme. Alle oder keiner, eine SMS, ein Zettel. Absagen: „nur dieser“ oder „ab hier alle“.
+- **„Termin vergeben“ ist ruhiger:** Beim Akuttermin stehen die nächsten freien Zeiten zuerst, die „Wunschzeit“ klappen Sie bei Bedarf auf. Am Handy liegt kein Knopf mehr unter der Leiste.
+- Datenbank Fassung 9, neuer Dienst für die Absagen; beides richtet das Update selbst ein. Nicht mit echter SMS, E-Mail, Homepage, Telefonanlage oder auf der VM geprüft.
+
 ## 0.1.0-beta.6
 
 - **Terminerinnerung** per SMS oder E-Mail: 1 Tag, 2 Tage oder 1 Woche und 1 Tag vorher. Vorgabe aus. Nur für Patienten, die zugestimmt haben, und nur an hinterlegte Nummern und Adressen. Am Termin steht, wann erinnert
@@ -16,7 +31,7 @@
 - Verschiebt ein Patient per Link, bleibt er bei demselben Arzt, wenn dieser dann frei ist. Solange ein Termin noch zu klären ist, wird nicht an ihn erinnert.
 - Über der Tagesliste stehen höchstens zwei Meldungen offen, das Wichtigste zuerst; weitere sind eine Zeile zum Aufklappen.
 - Einstellungen neu geordnet: neun Bereiche, rechts steht der Zustand.
-- Datenbank Fassung 7. **Nach dem Update einmal `sudo bash installer/install.sh`** (neuer Dienst für die Erinnerung). Nicht mit echter SMS, echter Homepage, T2med oder auf der VM geprüft.
+- Datenbank Fassung 7. Den neuen Dienst für die Erinnerung richtet das Update selbst ein. Nicht mit echter SMS, echter Homepage, T2med oder auf der VM geprüft.
 
 ## 0.1.0-beta.5
 

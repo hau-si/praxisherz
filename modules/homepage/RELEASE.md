@@ -1,5 +1,14 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.64
+
+- **Plugin 0.19.0:** Neben „Ich bin akut krank“ steht die Kachel „Termin buchen“, sobald im Kalender weitere Terminarten für alle online sind. Patienten wählen Terminart und Zeit selbst, auch nach Vormittag, Nachmittag, Wochentag oder Datum.
+- Die Praxis kann vor der Buchung eine Frage stellen. Passt die Antwort nicht, steht dort Ihr Hinweis mit „Anrufen“ und „Anfrage schicken“.
+- **Terminlinks** öffnen eine eigene Seite: Zeit wählen, bestätigen, fertig. Die Seite nennt weder Namen noch Terminart, jeder Link gilt für eine Buchung.
+- Direktlink `?anfrage=termin` öffnet gleich „Termin buchen“. Ihr bisheriger Link zur Terminbuchung bleibt und heißt dann „Andere Termine“.
+- Ohne neue Einstellung im Kalender ändert sich auf der Homepage nichts.
+- Mit nachgebautem WordPress geprüft, nicht mit echtem, nicht auf echten Handys.
+
 ## 0.1.0-beta.63
 
 - **Plugin 0.18.0:** Der Link in der Termin-SMS öffnet eine Seite mit Tag und Uhrzeit. Patienten sagen dort ab, wählen eine andere Zeit (wenn die Praxis es erlaubt) und übernehmen den Termin in den Handykalender.

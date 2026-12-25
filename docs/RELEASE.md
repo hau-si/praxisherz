@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.492
+
+- Kalender: „Arzt fällt aus“ mit Telefonliste, neuer Termin gleich in der Absage, Terminlink „Patient wählt selbst“, weitere Terminarten online, Telefontermin, mehrere Termine auf einmal (`modules/kalender/RELEASE.md`).
+  Alles mit Außenwirkung ist ausgeschaltet, bis die Praxis es einschaltet. Zusammen aktualisieren: Kalender 0.1.0-beta.7, Homepage 0.1.0-beta.64 mit Plugin 0.19.0, Telefon 0.1.0-beta.217.
+- Öffnungszeiten: Eine Schließung lässt sich über die Adresse mit Zeitraum, Art und Stunden vorbelegen (Knopf „Praxis geschlossen eintragen“ im Kalender).
+- Suche: Arzt fällt aus, Telefonliste, Terminlinks, mehrere Termine, Telefontermin, Frage vor der Buchung.
+- Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.491
 
 - Kalender: Terminerinnerung, Verschieben durch Patienten, neue Zeit nach einer Absage, andere Terminzeiten, Unterbesetzt, Höchstzahl, Personen und Geräte (`modules/kalender/RELEASE.md`). Alles mit Außenwirkung ist aus, bis die Praxis es einschaltet.

@@ -216,8 +216,8 @@ check(Termine::eins($k, $eins['id'])['verbund'] === $zwei['verbund'] && Termine:
 $zeile = static fn(int $id): array => (array)Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$id]);
 $am = Speicher::schreiben(static fn() => Termine::verschiebenPerLink($k, $zeile($eins['id']), null, uhr('2027-01-20', '09:00'), bin2hex(random_bytes(16))));
 $faelle = array_values(array_filter(Klaeren::offen(), static fn(array $x): bool => $x['grund'] === 'abstand'));
-check(count($faelle) === 1 && $faelle[0]['termin'] === $am && Klaeren::text($faelle[0]) === 'hat online verschoben. Bis „Besprechung“ ist es nur noch 1 Werktag (gewünscht 3).', json_encode($faelle, JSON_UNESCAPED_UNICODE));
-check(preg_match('~hat online verschoben\. Bis „Besprechung“.*?/verlegen\?id=' . $am . '~s', TagAnsicht::seite($k, '2027-01-12')) === 1, 'mit dem Knopf „Verlegen“');
+check(count($faelle) === 1 && $faelle[0]['termin'] === $am && Klaeren::text($faelle[0]) === 'hat online eine andere Zeit gewählt. Bis „Besprechung“ ist es nur noch 1 Werktag (gewünscht 3).', json_encode($faelle, JSON_UNESCAPED_UNICODE));
+check(preg_match('~hat online eine andere Zeit gewählt\. Bis „Besprechung“.*?/verlegen\?id=' . $am . '~s', TagAnsicht::seite($k, '2027-01-12')) === 1, 'mit dem Knopf „Verlegen“');
 // Der andere Termin wird verlegt, der Abstand passt wieder: erledigt; zurückgenommen: wieder da
 $tun(['aktion' => 'verlegen', 'id' => (string)$zwei['id'], 'beginn' => (string)uhr('2027-01-29', '11:00')]);
 $offen = static fn(): int => count(array_filter(Klaeren::offen(), static fn(array $x): bool => $x['grund'] === 'abstand'));

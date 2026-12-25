@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.491 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.84, Sono (`sono`) 0.1.0-beta.60, Personal (`personal`) 0.1.0-beta.77, Fragebogen (`fragebogen`) 0.1.0-beta.113, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.165, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.116, Telefon 0.1.0-beta.216, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.63, Kalender (`kalender`) 0.1.0-beta.6, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.492 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.84, Sono (`sono`) 0.1.0-beta.60, Personal (`personal`) 0.1.0-beta.77, Fragebogen (`fragebogen`) 0.1.0-beta.113, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.165, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.116, Telefon 0.1.0-beta.217, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.64, Kalender (`kalender`) 0.1.0-beta.7, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -81,7 +81,14 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
   `Abgeben` (negative Zeitraum-Kennungen, `termine.reserve`), `Ressourcen` (wer den Termin hat, steht nur in `zellen`), `Besetzung` (liest `kalender_personal/besetzung.json` von `Besetzungsplan` in Personal; wer dort Abwesenheiten ändert, ruft
   `Besetzungsplan::melden()`). Streifen am Tag nur über `TagAnsicht::liste` einreihen (höchstens zwei offen). **Neue Aktion ⇒ in eine der Klassen aus `Aktionen::EIGENE`; neue Regel für freie Zeiten ⇒ in `tests/zufall.php` einfach nachrechnen; neue DB-Fassung ⇒ Bestand der alten in `tests/bestand`.**
 - **Tests an jedem Tag (Basis beta.491):** `tests/run-all.sh` setzt PHP auf deutsche Zeit; Unterprozesse in Tests immer mit `-d date.timezone=Europe/Berlin`, nie vom heutigen Datum, Wochentag oder Jahr abhängig (Weihnachten 2026: Prüfung bei GitHub nach Mitternacht rot).
-- Nächste Stufen: weitere Terminarten online, Terminlink, „Arzt fällt aus“, Telefonmenü. **Nach außen immer dieselbe Antwort, gleich ob der Patient bekannt ist.** Keine Videosprechstunde (in T2med).
+- **Buchung und Ausfall (Kalender beta.7 mit DB 9, Homepage beta.64 mit Plugin 0.19.0, Telefon beta.217, Basis beta.492; Nacht 25.12.2026, Entscheidungen an die Sitzung übertragen):** `OnlineArten` (`wirksam($a)` statt der Spalte `online` lesen; 240 öffentliche
+  und 60 Link-Zeiten getrennt, damit ein Link nie das öffentliche Angebot ändert), `Frage` (nie nach Beschwerden, nie beim Terminlink, die Antwort bleibt im Browser), `Terminlink` (Code steht nirgends, nur der Prüfwert; die SMS geht erst hinaus, wenn die Homepage
+  den Link bestätigt hat; der Kalender prüft den Code im Paket selbst mit `galt()`), `Anruf|AnrufAnsicht` (Telefontermin, `fremd` = Nummer steht nicht beim Patienten), `Mehrere|MehrereAnsicht` (Tabellen `verbund`, `verbund_schritte`, `folgearten`; alle oder
+  keiner, eine SMS am ersten Termin). `Ausfall` (`vorschau` ändert nie etwas, `eintragen` mit Marke gegen den zweiten Klick, `rueckgaengig` 3 Minuten), `Absage` (einzige Stelle für Weg und Wortlaut: SMS → E-Mail nur mit Einwilligung → Telefonliste; Dienst
+  `praxisherz-kalender-absagen`, Marke `absagen.an`), `Telefonliste` (jeder Knopf schickt die Fassung der Zeile mit). **Nirgends ein Feld oder Wort für den Grund des Ausfalls. Wer viele SMS ablegt, fragt vorher `Nachricht::platz()`.** `Absage::einWeg` = mehrere Termine eines Patienten, eine Nachricht. Neuer Weg zu buchen,
+  abzusagen oder zu verschieben ⇒ im Zufallslauf von `tests/ausfall_zusammen.php` ergänzen. Vorschauen von Nachrichten immer über `Ansicht::vorschau()`. Dauerprüfungen
+  `tests/ausfall_last.php`, `tests/zusammenspiel.php`, `tests/zufall.php`; der ganze Weg mit Homepage in `tests/browser/test_termin_ablauf.py`. Format: „Weitere Terminarten, Frage vor der Buchung und Terminlink“ in `docs/MODUL-SCHNITTSTELLE.md`.
+- Nächste Stufen: Telefonmenü, automatischer Anruf (nur ausgeschaltet), Warteliste, Regeln je Patient. **Nach außen immer dieselbe Antwort, gleich ob der Patient bekannt ist.** Keine Videosprechstunde (in T2med).
 
 ### Was Nachrichten verraten dürfen (Basis beta.486, Telefon beta.212, Fragebogen beta.111, Briefkasten beta.30, Homepage beta.58 mit Plugin 0.15.0; vom Nutzer bestätigt 24.12.2026)
 

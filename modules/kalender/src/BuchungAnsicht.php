@@ -86,7 +86,7 @@ final class BuchungAnsicht extends Ansicht {
     /** Unter dem Knopf „Termin vergeben“: „Patient wählt selbst“. $vorgang = Kennung aus „Andere Zeit“ des Telefons, sonst '' */
     public static function waehltSelbst(\PraxisherzModul $k, array $art, string $vorgang = ''): string {
         if (!OnlineArten::istWeitere($art) || OnlineArten::geht($k, $art) !== '') return '';                          // ohne Homepage oder SMS: kein Wort davon
-        if (OnlineArten::weg($art) === 'aus') return empty(self::$r['einstellen']) ? '' : '<p class="muted kal-selbst-aus kal-selbst-anbieten">Link zum Selbstwählen: an dieser Terminart ausgeschaltet. <a href="' . self::a('/einstellungen?art=' . $art['kennung'] . '&mehr=absagen#absagen') . '">Einschalten</a></p>';      // nur wer es ändern kann, und nicht am Handy
+        if (OnlineArten::weg($art) === 'aus') return empty(self::$r['einstellen']) ? '' : '<p class="muted kal-selbst-aus kal-selbst-anbieten">Terminlink: für diese Terminart ausgeschaltet. <a href="' . self::a('/einstellungen?art=' . $art['kennung'] . '&mehr=absagen#absagen') . '">Einschalten</a></p>';      // nur wer es ändern kann, und nicht am Handy
         if (($g = Terminlink::grund($k, $art)) !== '') return '<p class="muted kal-selbst-aus">„Patient wählt selbst“ geht gerade nicht. ' . self::h($g) . '</p>';
         $frei = Terminlink::freiJe($k, $art);
         if (max($frei) < Terminlink::MINDEST) return '<p class="muted kal-selbst-aus">„Patient wählt selbst“ geht gerade nicht: Dafür sind zu wenige Zeiten frei.</p>';

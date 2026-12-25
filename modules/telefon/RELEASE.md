@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.217
+
+- „Patient wählt selbst“ am Anliegen: Das Team schickt dem Patienten einen Link, er wählt seine Zeit. Solange der Link gilt, steht das Anliegen unter „Später“; danach erledigt es sich oder steht wieder unter „Neu“.
+- Nach einer Absage durch den Patienten steht am Anliegen „abgesagt vom Patienten“.
+- Nicht mit echtem SMS-Versand und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.216
 
 - Vorbereitet für Terminlinks: Am Anliegen kann das Team den Patienten bald selbst eine Zeit wählen lassen. Zu sehen ist das erst mit einem Kalender, der es anbietet.
