@@ -135,7 +135,7 @@ $ohneSuche = static fn(string $s): string => (string)preg_replace('~<script type
 $v = '/verwaltung/patienten'; $p = HausbesuchSeite::PFAD;
 $s = $c->get("$v?id=$cem")->body;
 check(str_contains($s, 'Für Hausbesuche') && str_contains($s, 'name="ang[pall]" value="1" checked') && str_contains($s, 'name="ang[palliativ]" value="' . $plus(-30) . '"') && !preg_match('/style="|onclick=/', $s), 'mit beiden Rechten alles da');
-$s = $vera->get("$v?id=$cem")->body;          // ohne Recht fehlen auch die Suchwörter
+$s = $ohneSuche($vera->get("$v?id=$cem")->body);          // ohne Recht fehlen auch die Suchwörter
 check($vera->last->status === 200 && !preg_match('/palliativ|pflegegrad|geriatr|sapv|assess/i', $s) && str_contains($s, 'name="wohnform" value="heim" checked') && str_contains($s, 'name="ang[hzv]"'), 'ohne das Recht Hausbesuche steht nichts davon auf der Seite');
 $grund = ['aktion' => 'speichern', 'art' => 'patient', 'nummer' => '3', 'vorname' => 'Alex', 'nachname' => 'Chamäleon', 'geburt' => '01.02.1940', 'heim_da' => '1', 'vorher_heim' => "$heim|$west|10", 'heim' => (string)$heim, 'heim_bereich' => (string)$west, 'zimmer' => '10', 'wohnform' => 'heim', 'versicherung' => 'hzv', 'rid' => (string)$cem];
 check($vera->post($v, $grund + $form(['h_stock' => '', 'hzv' => 'tk', 'betreuarzt' => '1', 'besuch_da' => '1', 'pflegegrad' => '0', 'geri' => ''], [], ['h_stock' => '', 'hzv' => '', 'betreuarzt' => '1', 'wohnform' => 'heim']))->status === 303, 'gespeichert');

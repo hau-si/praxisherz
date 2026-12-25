@@ -141,6 +141,7 @@ check($zeile($a) === [] && (int)db($dir)->query('SELECT COUNT(*) FROM massnahmen
 // Unfälle im Team: Verweis ins Verbandbuch, nur für Personen mit Zugang zum Modul Personal
 $mitMenue = static fn(array $ids): string => aufruf($dir, '/qm/fehler', 'ben', 'lesen', 'mitarbeiter', null, null, ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => array_fill_keys(array_keys($ids), 'x'), 'ids' => $ids]))]);
 check(str_contains($mitMenue(['/qm/' => 'qm', '/personal/' => 'personal']), '<a href="/personal/verbandbuch">Verbandbuch im Modul Personal</a>'), 'Verweis auf das Verbandbuch');
-check(!str_contains($mitMenue(['/qm/' => 'qm']), 'verbandbuch') && !str_contains($seite('/qm/fehler', 'ben', 'lesen'), 'verbandbuch'), 'ohne das Modul Personal kein Verweis');
+$ohneSuche = static fn(string $s): string => (string)preg_replace('~<script type="application/json" id="menu-suchindex">.*?</script>~s', '', $s);     // Suchwörter der Hilfe stehen auf jeder Seite
+check(!str_contains($ohneSuche($mitMenue(['/qm/' => 'qm'])), 'verbandbuch') && !str_contains($ohneSuche($seite('/qm/fehler', 'ben', 'lesen')), 'verbandbuch'), 'ohne das Modul Personal kein Verweis');
 
 echo "qm fehlerbuch seiten: alle Tests grün\n";
