@@ -412,7 +412,15 @@ wirft(fn() => Vorgaenge::nachDokumente($ks, '20261126_091400_000001', null), 'An
 foreach ([[$gId, $gId], ['x', '../x'], ['y', '20261220_081000_mail-ffffffffffff']] as [$n, $kn]) file_put_contents("$dir/austausch-dok/wieder/$n.json", json_encode(['kennung' => $kn]));
 Vorgaenge::liste($ks);
 check(Vorgaenge::ort($gId) === 'offen' && glob("$dir/austausch-dok/mail-stand/$gId-*.json") === $gm && !glob("$dir/austausch-dok/wieder/*.json") && count(Vorgaenge::kommentare($ks, $gId)) >= 1, 'aus Dokumente zurück: wieder offen');
+// Dokumente hat die E-Mail nicht (mehr): Das Anliegen geht wieder auf und sagt, warum
 unlink($gm[0]);
+Vorgaenge::nachDokumente($ks, $gId, null);
+file_put_contents("$dir/austausch-dok/wieder/$gId.json", json_encode(['kennung' => $gId, 'grund' => 'fehlt']));
+$vorModul = $GLOBALS['tf_test_modul'] ?? null; $GLOBALS['tf_test_modul'] = $ks;
+Vorgaenge::liste($ks);
+$GLOBALS['tf_test_modul'] = $vorModul;
+check(Vorgaenge::ort($gId) === 'offen' && str_contains(implode('|', array_column(Vorgaenge::kommentare($ks, $gId), 'text')), 'Dort gibt es diese E-Mail nicht mehr'), 'mit Grund zurück');
+array_map('unlink', glob("$dir/austausch-dok/mail-stand/$gId-*.json") ?: []);
 Vorgaenge::loeschen($gId); Vorgaenge::loeschen($gId);
 array_map('unlink', glob("$dir/austausch-dok/mail-stand/$gId-*.json") ?: []);
 @unlink("$dir/austausch-dok/spam-lernen/$gId.json");

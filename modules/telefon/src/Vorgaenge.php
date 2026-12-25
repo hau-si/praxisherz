@@ -115,7 +115,7 @@ final class Vorgaenge {
 
     /**
      * Dokumente gibt eine E-Mail (wieder) als Anliegen hierher: wieder/<kennung>.json {kennung}. Hat das Telefon es noch (erledigt oder im Papierkorb), geht es
-     * wieder auf; sonst kam es eben als neue Anfrage. Die Datei „bereit“ sagt Dokumente, dass diese Fassung das kann.
+     * wieder auf; sonst kam es eben als neue Anfrage. Mit grund „fehlt“ hat Dokumente die E-Mail nicht (mehr): ein Satz dazu ans Anliegen. Die Datei „bereit“ sagt Dokumente, dass diese Fassung das kann.
      */
     private static function wiederDa(string $ax): int {
         $o = $ax . '/wieder';
@@ -130,6 +130,7 @@ final class Vorgaenge {
             try {
                 if (self::ort($id) !== 'offen') { self::verschieben($id, 'offen'); $n++; }
                 self::gesperrt(static function () use ($id): void { self::standSchreiben($id, 'offen', ['spam' => false] + self::stand($id, 'offen')); });
+                if (($w['grund'] ?? '') === 'fehlt') self::kommentieren(tf_modul(), $id, 'Zurück aus Dokumente: Dort gibt es diese E-Mail nicht mehr. Bitte hier weiter bearbeiten.', '', 'Dokumente');
             } catch (\Throwable) { /* bleibt, wo es ist */ } finally { self::$mailStill = false; }
         }
         return $n;

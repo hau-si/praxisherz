@@ -146,7 +146,9 @@ final class Mailarchiv {
                 if ($neu['rechnung']) { file_put_contents(substr($f, 0, -4) . '.original', $alt); chmod(substr($f, 0, -4) . '.original', 0600); }
                 file_put_contents($f . '.neu', $neu['pdf']); chmod($f . '.neu', 0600); rename($f . '.neu', $f);
             }
-            $m['anhaenge'][$i] += ['sauber' => $neu !== null, 'rechnung' => (bool)($neu['rechnung'] ?? false)];
+            // Das dauert: den Stand frisch lesen, sonst ginge verloren, was inzwischen geschah (Antwort, Telefon, Export)
+            $m = self::mail(self::eins($id));
+            $m['anhaenge'][$i] = (array)($m['anhaenge'][$i] ?? $a) + ['sauber' => $neu !== null, 'rechnung' => (bool)($neu['rechnung'] ?? false)];
             self::mailSetzen($id, $m);
         }
         return $f;
@@ -423,14 +425,18 @@ final class Mailarchiv {
     public static function telefonStand(): int {
         $n = 0;
         foreach (@glob(Faxen::$austausch . '/mail-stand/*.json') ?: [] as $f) {
-            $w = is_link($f) || (int)@filesize($f) > 16384 ? null : json_decode((string)@file_get_contents($f), true);
+            $w = is_link($f) || (int)@filesize($f) > 65536 ? null : json_decode((string)@file_get_contents($f), true);
             if (is_array($w) && is_int($w['ab'] ?? null) && $w['ab'] > time() && $w['ab'] <= time() + 120) continue;
             if (!@unlink($f)) continue;                 // eben zurückgenommen oder von einer anderen Anfrage übernommen
             if (!is_array($w) || !preg_match(self::KENNUNG, (string)($w['kennung'] ?? ''))) continue;
             $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner > 0 AND mail LIKE ? ESCAPE '\\' ORDER BY id LIMIT 1");
             $s->execute(['%"kennung":"' . $w['kennung'] . '"%']);
             $d = $s->fetch();
-            if (!$d) continue;
+            if (!$d) {
+                // Hier gibt es die E-Mail nicht (mehr): zurück ans Telefon, sonst ginge das Anliegen dort mit dem Papierkorb verloren
+                if (($w['stand'] ?? '') === 'abgegeben') Anliegen::zurueckGeben((string)$w['kennung']);
+                continue;
+            }
             $id = (int)$d['id'];
             $m = self::mail($d);
             $wer = mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', is_string($w['name'] ?? null) ? $w['name'] : '')), 0, 80);
@@ -457,8 +463,10 @@ final class Mailarchiv {
                         break;
                     case 'abgegeben':   // das ganze Anliegen kommt hierher: ab jetzt nur noch hier zu bearbeiten, mit Patient und Notizen aus dem Telefon
                         $m['telefon'] = 'zurueck';
-                        self::mailSetzen($id, $m);
-                        if ($d['status'] === 'erledigt') Dokumente::oeffnen($id, $wer !== '' ? $wer : 'Telefon');
+                        // Aus Spam zurück in den Eingang, aus dem Papierkorb heraus: Sie muss zu sehen sein und darf nicht mit ihm gelöscht werden
+                        self::mailSetzen($id, $m, (int)$d['mail_ordner'] === self::fest('spam') ? ['mail_ordner' => self::fest('eingang')] : []);
+                        if ($d['status'] === 'papierkorb') Dokumente::wiederherstellen($id, $wer !== '' ? $wer : 'Telefon');
+                        if ((Dokumente::eins($id)['status'] ?? '') === 'erledigt') Dokumente::oeffnen($id, $wer !== '' ? $wer : 'Telefon');
                         $pt = is_array($w['patient'] ?? null) ? array_map(static fn($x): string => is_scalar($x) ? mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)$x)), 0, 80) : '', $w['patient']) : [];
                         if (($pt['nachname'] ?? '') !== '' && !in_array($d['p_stand'], ['gefunden', 'telefonbuch'], true)) {
                             $nummer = preg_match('/^\d{1,12}$/D', $pt['nummer'] ?? '') ? $pt['nummer'] : '';
@@ -704,7 +712,7 @@ final class Mailarchiv {
     /** Einen Anhang als eigenes Dokument in den Posteingang geben (wird dort aufbereitet und gelesen). Liefert dessen Nummer. */
     public static function anhangInEingang(int $id, int $nr, string $wer): int {
         $d = self::eins($id);
-        $p = self::anhangPfad($id, $nr) ?? throw new \InvalidArgumentException('Diesen Anhang gibt es nicht.');
+        $p = self::anhangZeigen($id, $nr) ?? throw new \InvalidArgumentException('Diesen Anhang gibt es nicht.');
         $neu = Dokumente::anlegen('email', (string)file_get_contents($p), self::mail($d)['von'] ?: 'unbekanntem Absender', (int)$d['eingang']);
         if ($neu === 0) throw new \InvalidArgumentException('Dieser Anhang liegt schon im Posteingang.');
         Dokumente::vermerken($neu, $wer, 'Anhang einer E-Mail' . ($d['betreff'] !== '' ? ' (Betreff „' . mb_substr((string)$d['betreff'], 0, 80) . '“)' : ''));

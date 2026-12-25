@@ -259,6 +259,19 @@ wirft(fn() => Mailarchiv::ansTelefon($m1, 'Anna Muster'), 'nicht zweimal');
 wirft(fn() => Mailarchiv::ansTelefon($m6, 'Anna Muster'), 'nicht aus dem Papierkorb');
 array_map('unlink', [...glob("$dir/ax/anfragen/*") ?: [], ...glob("$dir/ax/wieder/*") ?: []]);
 
+// Abgegeben, aber hier nicht (mehr) vorhanden: zurück ans Telefon statt still verloren; aus dem Papierkorb kommt sie heraus
+$fremd = '20261220_081000_mail-ffffffffffff';
+file_put_contents("$dir/ax/mail-stand/$fremd-aa.json", json_encode(['kennung' => $fremd, 'stand' => 'abgegeben', 'zeit' => $jetzt, 'name' => 'Carla Beispiel']));
+Mailarchiv::telefonStand();
+check(json_decode((string)file_get_contents("$dir/ax/wieder/$fremd.json"), true) === ['kennung' => $fremd, 'grund' => 'fehlt'], 'unbekannte E-Mail geht ans Telefon zurück');
+unlink("$dir/ax/wieder/$fremd.json");
+$weg6 = Dokumente::eins($m6); $k6 = Mailarchiv::mail($weg6)['kennung'];
+check($weg6['status'] === 'papierkorb' && $k6 !== '', 'Voraussetzung: im Papierkorb');
+file_put_contents("$dir/ax/mail-stand/$k6-aa.json", json_encode(['kennung' => $k6, 'stand' => 'abgegeben', 'zeit' => $jetzt, 'name' => 'Carla Beispiel']));
+Mailarchiv::telefonStand();
+check(Dokumente::eins($m6)['status'] === 'offen' && !glob("$dir/ax/mail-stand/$k6-*"), 'aus dem Papierkorb geholt und offen: ' . Dokumente::eins($m6)['status']);
+Dokumente::setzen($m6, ['status' => 'papierkorb', 'vor_papierkorb' => $weg6['vor_papierkorb'], 'mail_ordner' => $weg6['mail_ordner'], 'mail' => $weg6['mail']]);
+
 // ---- Antworten aus Dokumente ----
 wirft(fn() => Mailarchiv::antworten($k, $m3, '', $anna, 'Praxis Dr. Beispiel', false), 'leerer Text');
 $m4 = $neu(['von' => 'kollege@example.org', 'name' => 'Dr. Erika Beispiel', 'betreff' => 'Rückfrage', 'text' => 'Können Sie den Befund schicken?', 'antwort_id' => '<b2@example.org>', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 10);

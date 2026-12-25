@@ -160,6 +160,11 @@ final class Anliegen {
     }
     public static function wiederMoeglich(): bool { return @is_file(self::ax() . '/wieder/bereit') && self::moeglich(); }
 
+    /** Das Telefon gab ein Anliegen ab, das es hier nicht gibt: Es soll dort wieder aufgehen, mit einem Satz dazu. */
+    public static function zurueckGeben(string $kennung): bool {
+        return self::hinlegen('wieder', $kennung . '.json', (string)json_encode(['kennung' => $kennung, 'grund' => 'fehlt']));
+    }
+
     /**
      * Eine E-Mail aus dem Archiv (noch einmal) als Anliegen ins Telefon geben: die Anfrage für den Fall, dass das Telefon sie nicht mehr hat, und
      * wieder/<Kennung>.json, damit es ein erledigtes oder gelöschtes Anliegen wieder öffnet. $dateien: [Nummer => PDF]. Liefert die Kennung.
@@ -203,7 +208,9 @@ final class Anliegen {
                 $datei = self::ordner($kennung) . "/$nr.pdf";
                 if ($nr < 1 || ($nur && !in_array($nr, $nur, true)) || !is_file($datei)) continue;
                 try {
-                    $dok = Dokumente::anlegen('email', (string)file_get_contents($datei), (string)($index['von'] ?? '') ?: 'unbekanntem Absender', (int)($index['zeit'] ?? time()));
+                    $pdf = (string)file_get_contents($datei);
+                    if (!array_key_exists('sauber', $a)) $pdf = Verarbeitung::sauber($pdf)['pdf'] ?? $pdf;      // vor der Bereinigung angekommen
+                    $dok = Dokumente::anlegen('email', $pdf, (string)($index['von'] ?? '') ?: 'unbekanntem Absender', (int)($index['zeit'] ?? time()));
                 } catch (\InvalidArgumentException) {
                     continue;
                 }
