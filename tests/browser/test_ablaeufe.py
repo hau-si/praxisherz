@@ -21,9 +21,13 @@ BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr
 
 
 def freier_port():
-    with socket.socket() as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
+    """Nie eine Nummer, in der die Patientennummer oder ein Geburtsjahr der Beispiele steckt: Die Tests suchen danach in Adressen (Port 47113 am 25.12.2026)."""
+    while True:
+        with socket.socket() as s:
+            s.bind(('127.0.0.1', 0))
+            port = s.getsockname()[1]
+        if not any(x in str(port) for x in ('4711', '1970', '1971')):
+            return port
 
 
 def warten_auf(port):
