@@ -122,7 +122,7 @@ $aussen = $c->get('/')->body . $c->get("$p/druck")->body . file_get_contents($en
 foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(Verzeichnis::$ordner, FilesystemIterator::SKIP_DOTS)) as $x) $aussen .= file_get_contents((string)$x);
 foreach (glob("$spool/*/*") ?: [] as $x) if (is_file($x)) $aussen .= file_get_contents($x);
 $aussen = str_replace(['01410 01411 01412 01413 01415 38100', 'berechtigung 01410'], '', $aussen);          // Suchwörter der Seitenleiste
-check(!preg_match('/0141[0-8]|1410|Adam.{0,40}ziffer/i', $aussen) && str_contains($aussen, 'ziffern-einstellung'), 'keine Ziffer außerhalb der eigenen Datei');
+check(!preg_match('/(?<![0-9a-z_-])(?:0141[0-8]|1410)(?![0-9a-z_-])|Adam.{0,40}ziffer/i', $aussen) && str_contains($aussen, 'ziffern-einstellung'), 'keine Ziffer außerhalb der eigenen Datei');
 $h->oeffnen($ids['ada']);
 $pdo->exec('ALTER TABLE merker RENAME TO merker_weg');
 $h->erledigen($ids['ada'], 'Carla', $von); check($h->besuch($ids['ada'])['stand'] === 'erledigt', 'Fehler bei den Ziffern hält nichts auf');

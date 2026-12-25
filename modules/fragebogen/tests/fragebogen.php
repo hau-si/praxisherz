@@ -645,7 +645,7 @@ check($fuell['kurz'] === 16384 && $fuell['lang'] === 65536 && $fuell['riesig'] >
 check($fuell['fest'] === 1000 + 86400 && $fuell['sonst'] === 1000 + 14 * 86400 && $fuell['kurzEinl'] === 5000 && $fuell['falsch'] === [false, false, false, false, true], 'fester Link merkt einen Tag, nach fünf falschen Geburtsdaten ist Schluss');
 check(array_keys(Einladungen::entschluesseln($bKurz['paket'], $k->entschluesseln($e['geheim'], 'einladung'), $neu['id'])) === ['v', 'id', 'geburtsdatum', 'antworten'], 'Praxisserver wirft die Füllung weg');
 check(($b['paket']['v'] ?? 0) === (Mlkem::verfuegbar() ? 2 : 1) && (!Mlkem::verfuegbar() || strlen((string)base64_decode($b['paket']['kem'], true)) === 1088), 'Browser verschlüsselt hybrid (Fassung 2)');
-[$code, $j] = bk($url, '/f/' . $neu['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']]);
+[$code, $j] = bk($url, '/f/' . $neu['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], (int)$auf['ticket'] + 1);   // eine Sekunde nach dem Öffnen, auch auf einem langsamen Rechner
 check($code === 400 && str_contains($j['fehler'], 'langsamer'), 'zu schnell abgeschickt');
 [$code, $j] = bk($url, '/f/' . $neu['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => '1', 'webseite' => '', 'paket' => $b['paket']], time() + 20);
 check($code === 400, 'falsche Rechenaufgabe');
