@@ -31,6 +31,7 @@ final class Ziele {
         'recall' => ['Praxis → Recall', '/verwaltung/recall', 'recall', 'Recall öffnen'],
         'recall-einst' => ['Praxis → Recall → Einstellungen', '/verwaltung/recall?ansicht=einstellungen', 'recall', 'Recall einstellen'],
         'hausbesuche' => ['Praxis → Hausbesuche', '/verwaltung/hausbesuche', 'hausbesuche', 'Hausbesuche öffnen'],
+        'hausbesuche-handy' => ['Praxis → Hausbesuche → Handy', '/verwaltung/hausbesuche?ansicht=handy', 'hausbesuche', 'Handy koppeln oder sperren'],
         'hausbesuche-einst' => ['Praxis → Hausbesuche → Einstellungen', '/verwaltung/hausbesuche?ansicht=einstellungen', 'hausbesuche', 'Hausbesuche einstellen'],
         'texte' => ['Praxis → Texte und Signatur', '/verwaltung/texte', 'texte', 'Texte und Signatur öffnen'],
         'signatur-mail' => ['Praxis → Texte und Signatur → E-Mail-Signatur', '/verwaltung/texte#signatur', 'texte', 'Signatur ändern'],

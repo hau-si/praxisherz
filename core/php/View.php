@@ -52,6 +52,7 @@ final class View {
         ['Hausbesuch vormerken', '/verwaltung/hausbesuche?neu=1', 'Praxis → Hausbesuche', 'hausbesuch vormerken eintragen neu patient besuch heim dringend'],
         ['Besuchsliste drucken', '/verwaltung/hausbesuche/druck', 'Praxis → Hausbesuche', 'hausbesuch liste drucken ausdrucken tasche papier'],
         ['Hausbesuche einstellen (Mitnehmen, Aufgaben danach, Löschfrist)', '/verwaltung/hausbesuche?ansicht=einstellungen', 'Praxis → Hausbesuche', 'hausbesuch mitnehmen tasche arzttasche aufgabe danach löschen frist tage aufbewahren'],
+        ['Hausbesuche am eigenen Handy (Unterwegs)', '/hilfe/unterwegs', 'Hilfe', 'unterwegs handy iphone android offline ohne netz funkloch flugmodus hausbesuch mitnehmen app koppeln abgleich abgleichen code verloren sperren'],
     ];
 
     /** Suchziele der Texte (für Admins in SUCHE_BASIS, sonst mit dem Recht „texte“). */

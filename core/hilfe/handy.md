@@ -67,6 +67,8 @@ Tippen Sie in Chrome auf die drei Punkte und dann auf „Zum Startbildschirm hin
 ## Von unterwegs {#unterwegs}
 Außerhalb der Praxis erreicht das Handy Praxisherz nur über ein VPN. Das ist eine geschützte Verbindung in Ihr Praxisnetz.
 
+> Tipp: Ohne Empfang helfen Ihnen die [Hausbesuche ohne Netz](/hilfe/unterwegs).
+
 #### VPN einrichten lassen
 Bitten Sie Ihre IT, einen VPN-Zugang für dieses Handy im Router der Praxis anzulegen.
 
@@ -94,6 +96,9 @@ Schalten Sie unterwegs zuerst das VPN ein und öffnen Sie dann Praxisherz.
 
 #### Passkey entfernen
 Haben Sie am Handy einen Passkey angelegt? Klicken Sie unter „Passkeys“ bei diesem Gerät auf [[Entfernen]].
+
+#### Hausbesuche sperren
+Haben Sie Hausbesuche auf dem Handy? Klicken Sie unter **Praxis → Hausbesuche → Handy** auf [[Sperren]].
 
 #### VPN sperren lassen
 Bitten Sie die IT, den VPN-Zugang dieses Handys zu löschen.

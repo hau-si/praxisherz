@@ -98,7 +98,7 @@ function test_knoepfe_gibt_es(): void {
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($ordner, FilesystemIterator::SKIP_DOTS)) as $f) if (in_array($f->getExtension(), ['php', 'js'], true)) $t .= file_get_contents((string)$f) . "\n";
         return $t;
     };
-    $basis = $lesen($wurzel . '/core/php') . $lesen($wurzel . '/core/public/assets');
+    $basis = $lesen($wurzel . '/core/php') . $lesen($wurzel . '/core/public/assets') . $lesen($wurzel . '/core/public/unterwegs');
     foreach (Hilfe::liste() as $name => $k) {
         if (in_array($name, ['installation', 'ki-server'], true)) continue;      // nennen auch Knöpfe fremder Programme
         $quelle = $basis;

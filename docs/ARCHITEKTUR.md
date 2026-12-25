@@ -176,6 +176,14 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   in `/var/spool/praxisherz/patienten`; die Basis übernimmt sie (Dienst `praxisherz-patienten`) und erkennt das Modul am Besitzer der
   Datei. Ohne Rückfrage per E-Mail verschickt ein Modul nur mit schriftlicher Einwilligung aus Fragebogen oder Signatur; eine mündliche
   Zustimmung hält die Praxis mit Person und Zeit fest, vor jedem Versand kommt dann eine Warnung. Recht der Basis „Patienten“ (MFA).
+- **„Unterwegs“: Hausbesuche ohne Netz am Handy** (Praxis → Hausbesuche → Handy; ab Werk aus; Recht „Hausbesuche aufs eigene Handy mitnehmen“, Vorgabe nur
+  Admin und Arzt): eigene Seite `/unterwegs/` ohne Anmeldung und ohne Daten (`core/public/unterwegs`, feste Dateiliste, strenge CSP, Service Worker hält nur diese Dateien).
+  Ein Handy wird mit einem Einmalcode gekoppelt (10 Minuten, fünf Versuche) und bekommt zwei Zugänge: einen zum Lesen (liegt am Handy verschlüsselt) und einen nur zum Abgeben.
+  Der Server kennt davon nur Prüfwerte (`unterwegs.sqlite`, bewusst nicht in der Sicherung: Ein gesperrtes Handy wäre nach dem Zurückspielen sonst wieder frei). Am Handy liegen die
+  Besuche mit AES-256-GCM in IndexedDB; der Schlüssel entsteht aus dem eigenen Code (PBKDF2) und einem nicht auslesbaren Schlüssel des Browsers. Fünf falsche Codes, 24 Stunden,
+  eine zurückgestellte Uhr oder die Sperre löschen ihn. Eintragungen werden sofort als Umschlag nur für die Praxis verschlüsselt (P-256 + HKDF + AES-256-GCM) und bleiben, bis die Praxis
+  sie quittiert. In der Praxis steht der Bericht neben dem Besuch und überschreibt nichts; ein gesperrtes Handy darf abgeben, bewirkt aber nichts. Protokolliert werden nur Person und Zahl.
+  Grenzen: Der Code allein hält Angreifer mit Zugriff auf den Speicher des Handys nicht auf; eine Sperre wirkt erst beim nächsten Kontakt.
 - **Hausbesuche der Basis** (Praxis → Hausbesuche, Recht „Hausbesuche“, MFA): eigene Datei `/var/lib/praxisherz/core/hausbesuche.sqlite` (0600, nur ph-core, in der
   Sicherung), weil Grund und Aufgabe etwas über die Gesundheit sagen. Der Patient steht dort nur als Nummer seines Eintrags; Name, Anschrift und Telefon kommen aus dem
   Verzeichnis. Kein Modul liest die Datei: Der Knopf an der Patientenkarte schickt Grund und Vorgang an die Basis, an das Modul Aufgaben geht nur eine Zahl. In Adressen,
