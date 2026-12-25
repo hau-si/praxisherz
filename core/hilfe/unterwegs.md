@@ -30,7 +30,7 @@ Am iPhone tippen Sie in Safari auf „Teilen“ und auf „Zum Home-Bildschirm�
 Tippen Sie den Code vom PC ein und dann auf [[Weiter]].
 
 #### Eigenen Code festlegen
-Denken Sie sich einen Code nur für „Unterwegs“ aus. Acht Ziffern sind besser als sechs. Nehmen Sie nicht den Code Ihres Handys.
+Denken Sie sich einen Code nur für „Unterwegs“ aus. Acht Ziffern sind besser als sechs. Nehmen Sie nicht den Code Ihres Handys. Fragt das Handy, ob es den Code als Passwort speichern soll, lehnen Sie ab.
 
 > Danach: Das Handy steht am PC unter „Ihre Handys“.
 
@@ -96,6 +96,7 @@ Nach 24 Stunden lassen sich die geholten Besuche nicht mehr öffnen. Ihre Eintr�
 | „Praxis nicht erreichbar“ | Schalten Sie das WLAN der Praxis oder das VPN ein. Ihre Einträge sind auf dem Handy gesichert. |
 | „Fünfmal ein falscher Code“ | Die Besuche sind vom Handy gelöscht. Ihre Einträge gibt das Handy beim nächsten Kontakt noch ab. Koppeln Sie es danach neu. |
 | Der Code vom PC gilt nicht. | Er ist älter als 10 Minuten oder schon benutzt. Holen Sie am PC einen neuen. |
+| „Schon in einem anderen Fenster offen“ | Machen Sie dort weiter oder schließen Sie „Unterwegs“ ganz und öffnen Sie es neu. |
 | „Dieses Handy wurde gesperrt“ | Jemand hat es am PC gesperrt oder Ihr Passwort wurde geändert. Koppeln Sie es neu. |
 | „Vom Handy, ohne Besuch“ am PC | Den Besuch gibt es in der Praxis nicht mehr. Ordnen Sie den Eintrag dort dem richtigen Besuch zu oder klicken Sie auf [[Übernommen]]. |
 

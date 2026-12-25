@@ -38,7 +38,8 @@ SPEICHER = """async () => {
   d.close();
   const pfade = [];
   for (const n of await caches.keys()) for (const r of await (await caches.open(n)).keys()) pfade.push(new URL(r.url).pathname);
-  return { keys, alles: werte.map(t).join('|'), pfade: pfade.sort(), namen: await caches.keys(),
+  const felder = Object.fromEntries(keys.map((k, i) => [k, Object.keys(werte[i]).sort().join(' ')]));
+  return { keys, felder, alles: werte.map(t).join('|'), pfade: pfade.sort(), namen: await caches.keys(),
     sonst: JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie + document.title + location.href };
 }"""
 
@@ -198,6 +199,11 @@ class Unterwegs(unittest.TestCase):
         self.assertIn('CryptoKey false', x['alles'])
         self.assertEqual(x['pfade'], ['/unterwegs/' + d for d in ('', 'app.css', 'app.js', 'manifest.webmanifest', 'symbol-180.png', 'symbol-512.png')])
         self.assertEqual(sorted({k.split(':')[0] for k in x['keys']}), ['b', 'dek', 'e', 'gk', 'kopf', 'tresor', 'u'])
+        # Offen lesbar sind nur Kennungen, Zeiten und der Zugang zum Abgeben. Kommt ein Feld dazu, hier bewusst eintragen
+        self.assertLessEqual(set(x['felder'].pop('kopf').split()), {'abgabe', 'alt', 'dauerhaft', 'fehl', 'geraet', 'kontakt',
+                                                                        'runden', 'salz', 'schluessel', 'tour', 'versatz', 'zuletzt'})
+        self.assertEqual({(k.split(':')[0], v) for k, v in x['felder'].items()},
+                         {('b', 'ct id iv'), ('dek', 'ct iv'), ('e', 'ct iv'), ('gk', ''), ('tresor', 'ct iv'), ('u', 'bericht ct epk geraet iv n')})
         self.assertEqual(len([k for k in x['keys'] if k.startswith('u:')]), 1, 'je Besuch nur der neueste Umschlag')
         # Während eines Updates antwortet der Server mit 503: Die App öffnet und behält alles
         pathlib.Path(f'{self.daten}/wartung').touch()
@@ -316,6 +322,71 @@ class Unterwegs(unittest.TestCase):
         self.oeffnen()
         s.click('.auf:has-text("Musterfrau, Erika")')
         self.assertEqual(s.input_value('[name=notiz]'), 'Weiter getippt')
+
+    def test_nur_ein_fenster(self):
+        # Zwei Fenster brächten je eigene Versuche für den Code und überschrieben sich gegenseitig die Notizen
+        self.koppeln()
+        self.notiz('Aus dem ersten Fenster')
+        zwei = self.ctx.new_page()
+        zwei.goto(f'http://localhost:{self.port}/unterwegs/')
+        zwei.wait_for_selector('text=schon in einem anderen Fenster offen')
+        self.assertEqual(zwei.locator('input:visible').count(), 0)
+        self.s.close()
+        zwei.wait_for_selector('[name=code]')
+        self.s = zwei
+        self.oeffnen('90817263')
+        zwei.wait_for_selector('text=Noch 4 Versuche')
+        self.oeffnen()
+        zwei.click('.auf:has-text("Musterfrau, Erika")')
+        self.assertEqual(zwei.input_value('[name=notiz]'), 'Aus dem ersten Fenster')
+
+    def test_stoerung_loescht_nichts(self):
+        self.koppeln()
+        s = self.s
+        pathlib.Path(f'{self.daten}/stoerung').touch()
+        self.notiz('Trotz Störung da')
+        s.click('text=Besuche >> nth=0')
+        s.click('nav button:has-text("Abgleich")')
+        s.click('main button:has-text("Abgleichen")')
+        s.wait_for_selector('text=Praxis nicht erreichbar.')
+        self.assertEqual({k.split(':')[0] for k in s.evaluate(SPEICHER)['keys']}, {'b', 'dek', 'e', 'gk', 'kopf', 'tresor', 'u'})
+        os.unlink(f'{self.daten}/stoerung')
+        s.click('main button:has-text("Abgleichen")')
+        s.wait_for_selector('.gross:has-text("Alles in der Praxis")')
+        self.assertEqual(self.frage('SELECT COUNT(*) FROM berichte'), [(1,)])
+
+    def test_verlorener_speicher_verliert_keine_notiz(self):
+        # So meldet sich Safari nach langer Pause: Die offene Verbindung zum Speicher ist tot, eine neue geht
+        self.koppeln()
+        self.s.evaluate('''() => { const alt = IDBDatabase.prototype.transaction, tot = new WeakSet(); let erste = true;
+          IDBDatabase.prototype.transaction = function (...a) {
+            if (erste) { erste = false; tot.add(this); }
+            if (tot.has(this)) throw new DOMException('verloren', 'InvalidStateError');
+            return alt.apply(this, a); }; }''')
+        self.netz(False)
+        self.s.click('.auf:has-text("Musterfrau, Erika")')
+        self.s.fill('[name=notiz]', 'Nach der Pause getippt')
+        self.s.wait_for_timeout(3500)
+        s = self.auf()
+        self.oeffnen()
+        s.click('.auf:has-text("Musterfrau, Erika")')
+        self.assertEqual(s.input_value('[name=notiz]'), 'Nach der Pause getippt')
+
+    def test_sperre_waehrend_des_oeffnens(self):
+        self.koppeln()
+        self.netz(False)
+        s = self.auf()
+        s.wait_for_selector('[name=code]')
+        s.wait_for_timeout(500)
+        s.evaluate('''() => { const text = () => JSON.stringify({ format: 1, zeit: Date.now() / 1000, stand: 'gesperrt' });
+          window.fetch = () => new Promise((ja) => setTimeout(() => ja(new Response(text())), 150)); }''')
+        self.oeffnen()
+        s.evaluate("window.dispatchEvent(new Event('online'))")
+        s.wait_for_selector('text=Dieses Handy wurde gesperrt.')
+        s.wait_for_timeout(5000)
+        self.assertTrue(s.is_visible('text=Dieses Handy wurde gesperrt.'))
+        self.assertNotIn('Musterfrau', s.content())
+        self.assertEqual(s.evaluate(SPEICHER)['keys'], ['kopf'])
 
     def test_iphone_in_safari_koppelt_nicht(self):
         self.auf()

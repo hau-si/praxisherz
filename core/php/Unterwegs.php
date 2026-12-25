@@ -303,13 +303,19 @@ final class Unterwegs {
             $m = Handyberichte::pruefen(json_decode($this->oeffnen($u, $von), true, 16));
             if ($m === null || ++$neu > self::TOUR_MAX || $berichte->anzahl($von, $u['bericht'], time() - 86400, $von !== $g['id']) >= self::JE_TAG) { $nein[] = $kurz; continue; }
             $fremd = $von !== $g['id'];
-            if ($berichte->annehmen($u['bericht'], $u['n'], $m, ['id' => $von, 'wer' => self::anzeige($g['person']), 'gesperrt' => $gesperrt || $fremd], $this->geladen($g['id'], $m['tour'], $m['besuch']['id']))) $ja[] = $kurz; else $nein[] = $kurz;
+            if ($berichte->annehmen($u['bericht'], $u['n'], $m, ['id' => $von, 'wer' => $fremd ? $this->frueher($von, $g['person']) : self::anzeige($g['person']), 'gesperrt' => $gesperrt || $fremd], $this->geladen($g['id'], $m['tour'], $m['besuch']['id']))) $ja[] = $kurz; else $nein[] = $kurz;
         }
         if (isset($in['umschlaege']) && $in['umschlaege'] !== []) $this->tun('UPDATE geraete SET unlesbar = ? WHERE id = ?', [count($nein), $g['id']]);
         if (($in['tour'] ?? null) === '') $this->tun("UPDATE touren SET stand = 'zurueck' WHERE geraet = ? AND stand = 'offen'", [$g['id']]);
         if (($in['leer'] ?? null) === true && !$nein) $this->tun("UPDATE geraete SET stand = 'leer', gesperrt = CASE WHEN gesperrt = 0 THEN ? ELSE gesperrt END, unlesbar = 0 WHERE id = ?", [time(), $g['id']]);
         if ($ja) $this->audit->write((string)($g['person']['login'] ?? ''), 'handy-abgegeben', (string)count($ja));
         return self::antwort(['stand' => $gesperrt ? 'gesperrt' : 'aktiv', 'quittung' => $ja, 'fehler' => $nein]);
+    }
+
+    /** Wer hat geschrieben, wenn ein anderes Handy abgibt? Nie die Person, die inzwischen gekoppelt ist: Eine Notiz bekäme sonst den falschen Namen. */
+    private function frueher(string $geraet, ?array $abgeber): string {
+        $uid = (int)$this->eins('SELECT benutzer FROM geraete WHERE id = ?', [$geraet]);
+        return $uid > 0 ? self::anzeige($this->users->find($uid)) : mb_substr('unbekannt, abgegeben von ' . self::anzeige($abgeber), 0, 80);
     }
 
     /** Wann hat dieses Handy diesen Besuch geladen? 0 = nie. */

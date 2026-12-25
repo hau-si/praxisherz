@@ -76,6 +76,7 @@ $csp = (string)$r->header('Content-Security-Policy');
 foreach (["default-src 'none'", "script-src 'self'", "form-action 'none'", "base-uri 'none'", "require-trusted-types-for 'script'", 'trusted-types unterwegs'] as $x) check(str_contains($csp, $x), "CSP: $x");
 check($r->header('Cache-Control') === 'no-cache' && $hole('/anmelden')->header('Cache-Control') === 'no-store', 'nur die Hülle darf der Browser aufheben');
 check(!str_contains($csp, 'unsafe') && !str_contains($csp, 'data:') && $r->header('Service-Worker-Allowed') === null, 'CSP ohne Ausnahmen');
+check(str_contains($r->body, 'translate="no"') && str_contains($r->body, 'content="notranslate"'), 'der Browser schickt die Seite nicht an einen Übersetzer');
 foreach (['app.js' => 'text/javascript', 'app.css' => 'text/css', 'sw.js' => 'text/javascript', 'manifest.webmanifest' => 'application/manifest+json', 'symbol-180.png' => 'image/png', 'symbol-512.png' => 'image/png'] as $x => $typ) {
     $r = $hole("/unterwegs/$x");
     check($r->status === 200 && str_starts_with((string)$r->header('Content-Type'), $typ) && $r->body !== '', "Hülle: $x");
@@ -282,6 +283,13 @@ check(!in_array($H['geraet'], array_column($uw->handys(), 'id'), true) && $uw->d
 // ---- Umschlag einer früheren Kopplung über den neuen Zugang: angenommen, ohne Wirkung ----
 $x = $ab($H2, $umschlag($H, $neu(), 1, $mappe($t, 0, ['erledigt' => time(), 'notiz' => 'frühere Kopplung'])));
 check(count($x['quittung']) === 1 && $h->besuch($rb)['stand'] === 'offen' && end($l->zumBesuch($rb)[0]['m']) !== null && $l->zumBesuch($rb)[1]['gesperrt'], 'frühere Kopplung');
+
+// Den Namen bekommt, wer geschrieben hat – nie, wer inzwischen mit demselben Handy gekoppelt ist
+$db = new PDO("sqlite:$dir/unterwegs.sqlite"); $db->prepare('UPDATE geraete SET benutzer = ? WHERE id = ?')->execute([$bid, $H['geraet']]);
+$ab($H2, $umschlag($H, $x10 = $neu(), 1, $mappe($t, 0, ['notiz' => 'von Bert'])), $umschlag(['geraet' => $neu()] + $H, $x11 = $neu(), 1, $mappe($t, 0, ['notiz' => 'von wem?'])));
+check(!str_contains($zeile($x10)['wer'], 'Beispiel') && strtolower($zeile($x10)['wer']) === 'bert' && $zeile($x11)['wer'] === 'unbekannt, abgegeben von Dr. Beispiel', 'anderer Benutzer am selben Handy: ' . $zeile($x10)['wer'] . ' / ' . $zeile($x11)['wer']);
+$db->prepare('UPDATE geraete SET benutzer = ? WHERE id = ?')->execute([$cid, $H['geraet']]);
+(new PDO("sqlite:$dir/hausbesuche.sqlite"))->prepare('DELETE FROM berichte WHERE bericht IN (?, ?)')->execute([$x10, $x11]);
 
 // ---- Recht weg, Konto gesperrt, Passwort geändert, 30 Tage still, Funktion aus, alle Patienten gelöscht: gesperrt ----
 $lage = static fn(array $H): int => $ruf('auswahl', [], $H['l'])['status'];

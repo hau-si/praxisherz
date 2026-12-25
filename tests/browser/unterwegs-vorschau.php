@@ -7,6 +7,8 @@ use Praxisherz\Core\{Auth, Bereiche, Request, Unterwegs, Verzeichnis};
 $dir = (string)getenv('HB_DATEN');
 $pfad = (string)parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
 if (PHP_SAPI !== 'cli' && is_file("$dir/wartung")) { http_response_code(503); echo '<!doctype html><title>Wartung</title>'; return true; }
+// Datei „stoerung“: Die Praxis antwortet im eigenen Format, aber mit einem Fehler
+if (PHP_SAPI !== 'cli' && is_file("$dir/stoerung") && str_starts_with($pfad, '/unterwegs/api/')) { http_response_code(500); header('Content-Type: application/json'); echo json_encode(['format' => 1, 'zeit' => time(), 'error' => 'Störung']); return true; }
 if (PHP_SAPI !== 'cli' && !str_starts_with($pfad, '/unterwegs/')) return require __DIR__ . '/hausbesuche-vorschau.php';
 
 require dirname(__DIR__) . '/php/lib.php';

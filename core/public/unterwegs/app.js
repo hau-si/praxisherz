@@ -64,22 +64,18 @@
   const db = () => datenbank ??= new Promise((ja, nein) => {
     const r = indexedDB.open('unterwegs', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('g');
-    r.onsuccess = () => ja(r.result);
+    r.onsuccess = () => { r.result.onclose = () => { datenbank = null; }; ja(r.result); };
     r.onerror = () => { datenbank = null; nein(r.error); };
   });
+  /** Nach langer Pause verliert ein Handy die Verbindung zum Speicher (vor allem Safari). Dann einmal neu öffnen, sonst ginge eine Notiz verloren. */
+  async function mitDb(f) { try { return await f(await db()); } catch { datenbank = null; return f(await db()); } }
   /** Ein Zug: f legt alles auf einmal ab (alles oder nichts). */
-  async function schreiben(f) {
-    const d = await db();
-    return new Promise((ja, nein) => {
-      const t = d.transaction('g', 'readwrite', { durability: 'strict' });
-      t.oncomplete = () => ja(); t.onerror = t.onabort = () => nein(t.error);
-      f(t.objectStore('g'));
-    });
-  }
-  async function lesen(f) {
-    const d = await db();
-    return new Promise((ja, nein) => { const r = f(d.transaction('g').objectStore('g')); r.onsuccess = () => ja(r.result); r.onerror = () => nein(r.error); });
-  }
+  const schreiben = (f) => mitDb((d) => new Promise((ja, nein) => {
+    const t = d.transaction('g', 'readwrite', { durability: 'strict' });
+    t.oncomplete = () => ja(); t.onerror = t.onabort = () => nein(t.error);
+    f(t.objectStore('g'));
+  }));
+  const lesen = (f) => mitDb((d) => new Promise((ja, nein) => { const r = f(d.transaction('g').objectStore('g')); r.onsuccess = () => ja(r.result); r.onerror = () => nein(r.error); }));
   const holen = (k) => lesen((g) => g.get(k));
   const bereich = (art) => IDBKeyRange.bound(art + ':', art + ';', false, true);
   const alle = (art) => lesen((g) => g.getAll(bereich(art)));
@@ -171,6 +167,8 @@
     if (kopf.geraet) {
       const r = await stapel((await alle('u')).filter((u) => u.geraet === kopf.geraet), kopf, { tour: kopf.tour?.id || '' });
       verbunden = r !== null;
+      // Löschen nur, wenn die Praxis das ausdrücklich sagt. Ein Fehler dort ist kein Grund: Besuche und Umschläge bleiben, der nächste Abgleich versucht es wieder
+      if (r && !['aktiv', 'gesperrt', 'unbekannt'].includes(r.stand)) { verbunden = false; return; }
       if (r) unlesbar = r.fehler?.length || 0;
       if (r && r.stand !== 'aktiv') { await raeumen(r.stand === 'gesperrt' ? 'gesperrt' : 'unbekannt'); return abgleichen(); }
       if (r) await kopfSichern();
@@ -205,7 +203,7 @@
   }
   /** Alles außer den Umschlägen und dem Zugang, der sie abgibt: nach fünf falschen Codes, einer Sperre oder wenn die Praxis das Handy nicht mehr kennt. */
   async function raeumen(grund) {
-    await jetztSichern();
+    await allesSichern();
     kopf = { alt: [...(kopf.alt || []), ...(kopf.geraet ? [{ geraet: kopf.geraet, abgabe: kopf.abgabe }] : [])], versatz: kopf.versatz || 0, kontakt: kopf.kontakt || 0, grund };
     const k = structuredClone(kopf);
     await schreiben((g) => { g.delete(bereich('b')); g.delete(bereich('e')); for (const x of ['dek', 'tresor', 'gk']) g.delete(x); g.put(k, 'kopf'); });
@@ -214,7 +212,7 @@
   }
   /** Alles erledigt und in der Praxis: Tour löschen, aber nicht, während noch jemand nachträgt. */
   async function fertigPruefen() {
-    if (!kopf?.tour?.fertig || ausgang.size || unlesbar || (offen && (ansicht === 'besuch' || Date.now() - letzteAenderung < FERTIG_NACH * 1000))) return;
+    if (!kopf?.tour?.fertig || ausgang.size || geaendert.size || unlesbar || (offen && (ansicht === 'besuch' || Date.now() - letzteAenderung < FERTIG_NACH * 1000))) return;
     kopf.grund = 'fertig';
     await tourWeg();
     await stapel([], kopf, { tour: '' });
@@ -224,7 +222,7 @@
   async function ablaufPruefen() {
     if (!kopf?.tour) return false;
     if (jetzt() <= kopf.tour.ablauf && jetzt() >= (kopf.zuletzt || 0) - UHR_ZURUECK) return false;
-    await jetztSichern();
+    await allesSichern();
     await tourWeg();
     kopf.grund = 'ablauf';
     kopf.zuletzt = jetzt();
@@ -233,7 +231,7 @@
   }
   async function sperren() {
     if (!offen) return;
-    await jetztSichern();
+    await allesSichern();
     offen = null; besuche.clear(); eintraege.clear(); gewaehlt = 0;
     leiste.replaceChildren();
     zeigen('code');
@@ -273,10 +271,12 @@
         ausgang.add(bild.bericht);
         standZeigen();
         clearTimeout(abgleichUhr); abgleichUhr = setTimeout(abgleich, 5000);
-      }).catch(() => { geaendert.add(id); meldung('Auf dem Handy nicht gespeichert. Bitte noch einmal tippen.'); });
+      }).catch(() => { geaendert.add(id); meldung('Auf dem Handy nicht gespeichert. Es wird gleich noch einmal versucht.'); clearTimeout(sicherUhr); sicherUhr = setTimeout(jetztSichern, 3000); });
     }
     return kette;
   }
+  /** Vor dem Sperren oder Löschen: auch das, was während des Sicherns noch getippt wurde. */
+  async function allesSichern() { for (let i = 0; i < 3 && (i === 0 || geaendert.size); i++) await jetztSichern(); }
   function erledigt(id, ja) {
     eintrag(id).erledigt = ja ? jetzt() : 0;
     geaendert.add(id); letzteAenderung = Date.now(); jetztSichern();
@@ -288,22 +288,29 @@
 
   async function oeffnen(code) {
     // Der Zähler steht, bevor gerechnet wird: Wer die App mittendrin schließt, gewinnt keinen Versuch
-    kopf.fehl = (kopf.fehl || 0) + 1;
-    await kopfSichern();
+    const seiner = kopf;
+    await schreiben((g) => {
+      const a = g.get('kopf');
+      a.onsuccess = () => { if (a.result?.geraet !== seiner.geraet) return; seiner.fehl = (a.result.fehl || 0) + 1; g.put(structuredClone(seiner), 'kopf'); };
+    });
     let kek, t;
     try { kek = await schluesselAus(code, await holen('gk'), kopf.salz, kopf.runden); t = await auf(kek, await holen('tresor'), ort0('tresor')); } catch { t = null; }
+    if (kopf !== seiner) return '';          // inzwischen gesperrt: nichts mehr öffnen
     if (!t) {
       if (kopf.fehl >= FALSCH_MAX) { await raeumen('falsch'); abgleich(); return ''; }
       return `Der Code stimmt nicht. Noch ${mal(FALSCH_MAX - kopf.fehl, 'Versuch', 'Versuche')}, dann werden die Besuche hier gelöscht.`;
     }
     kopf.fehl = 0; delete kopf.grund;
-    offen = { kek, dek: null, lesen: t.lesen };
+    const meins = offen = { kek, dek: null, lesen: t.lesen };
     if (kopf.tour) {
       const d = await auf(kek, await holen('dek'), ort0('dek'));
       offen.dek = await S.importKey('raw', unb64(d.dek), 'AES-GCM', false, ['encrypt', 'decrypt']);
       for (const x of await alle('b')) { const b = await auf(offen.dek, x, ort('b', x.id)); besuche.set(b.id, b); }
       for (const [id] of besuche) { const x = await holen('e:' + id); if (x) eintraege.set(id, { ...leer(), ...(await auf(offen.dek, x, ort('e', id))) }); }
     }
+    // Während des Öffnens gesperrt, gelöscht oder abgelaufen: Entschlüsseltes gleich wieder vergessen
+    if (offen !== meins || kopf !== seiner) { offen = null; besuche.clear(); eintraege.clear(); return ''; }
+    if (!kopf.tour) { besuche.clear(); eintraege.clear(); }
     await kopfSichern();
     letzteEingabe = Date.now();
     zeigen(kopf.tour ? 'liste' : 'start');
@@ -334,12 +341,14 @@
     if (!r) return 'Praxis nicht erreichbar. WLAN oder VPN prüfen.';
     if (!r.ok) return r.error;
     if (!offen) return '';
-    const roh = zufall(32), dek = await S.importKey('raw', roh, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    const seiner = kopf, roh = zufall(32), dek = await S.importKey('raw', roh, 'AES-GCM', false, ['encrypt', 'decrypt']);
     kopf.tour = { ...r.tour, einheit: r.einheit, fertig: false };
     delete kopf.grund;
     const d = await zu(offen.kek, { dek: b64(roh) }, ort0('dek')), k = structuredClone(kopf);
     const fertig = await Promise.all(r.besuche.map(async (b, i) => [b.id, { ...(await zu(dek, { ...b, folge: i }, ort('b', b.id))), id: b.id }]));
+    if (kopf !== seiner) return '';
     await schreiben((g) => { g.delete(bereich('b')); g.delete(bereich('e')); g.put(d, 'dek'); for (const [id, x] of fertig) g.put(x, 'b:' + id); g.put(k, 'kopf'); });
+    if (!offen || kopf !== seiner) return '';
     besuche.clear(); eintraege.clear();
     r.besuche.forEach((b, i) => besuche.set(b.id, { ...b, folge: i }));
     offen.dek = dek;
@@ -391,7 +400,7 @@
     });
     return form;
   }
-  const codeFeld = (name, text, neu) => el('label', {}, text, el('input', { name, type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 20, autocomplete: neu ? 'new-password' : 'off', required: true }));
+  const codeFeld = (name, text) => el('label', {}, text, el('input', { name, type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 20, autocomplete: 'off', required: true }));
 
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const alsApp = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -422,7 +431,7 @@
         if (t && !t.startsWith('Praxis nicht')) { kopplungscode = ''; koppelnSeite(); meldung(t); return ''; }
         if (!t) kopplungscode = '';
         return t;
-      }, el('h2', {}, 'Eigener Code'), el('p', {}, 'Mit diesem Code öffnen Sie „Unterwegs“. ' + CODE_TEXT), codeFeld('code', 'Eigener Code', true), codeFeld('code2', 'Noch einmal', true),
+      }, el('h2', {}, 'Eigener Code'), el('p', {}, 'Mit diesem Code öffnen Sie „Unterwegs“. ' + CODE_TEXT), codeFeld('code', 'Eigener Code'), codeFeld('code2', 'Noch einmal'),
       el('p', { klasse: 'leise' }, 'Er schützt, wenn jemand Ihr entsperrtes Handy nimmt. Gegen Profis schützt er allein nicht. Ein verlorenes Handy sofort in Praxisherz sperren.'), el('button', { type: 'submit', klasse: 'haupt' }, 'Koppeln'));
     app.replaceChildren(el('main', { klasse: 'schmal' }, el('h1', {}, 'Unterwegs'), grundKarte(), el('p', { klasse: 'hinweis', 'data-wartet': true, hidden: true }), el('section', { klasse: 'karte' }, kasten), el('p', { klasse: 'leise mitte' }, el('a', { href: '/hilfe/unterwegs' }, 'Anleitung'))));
     standZeigen();
@@ -559,12 +568,13 @@
   // Trusted Types: Als Skriptadresse ist nur der eigene Service Worker erlaubt
   const regel = window.trustedTypes?.createPolicy('unterwegs', { createScriptURL: (u) => { if (u !== '/unterwegs/sw.js') throw new TypeError('nicht erlaubt'); return u; } });
   let anmeldung = null, hatte = false;
-  /** Neue Fassung nur auf dem Codebild und nur, solange nichts getippt ist. */
-  function neueFassung() { if (!offen && ansicht === 'code' && anmeldung?.waiting) anmeldung.waiting.postMessage('uebernehmen'); }
+  const nichtsGetippt = () => !offen && ['code', 'koppeln'].includes(ansicht) && kopplungscode === '' && ![...app.querySelectorAll('input')].some((x) => x.value) && !app.querySelector('button:disabled');
+  /** Neue Fassung nur beim Code oder vor dem Koppeln und nur, solange nichts getippt ist. */
+  function neueFassung() { if (nichtsGetippt() && anmeldung?.waiting) anmeldung.waiting.postMessage('uebernehmen'); }
   async function dienst() {
     if (!('serviceWorker' in navigator)) return;
     hatte = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hatte && !offen && ansicht === 'code' && !app.querySelector('input')?.value) location.reload(); hatte = true; });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hatte && nichtsGetippt()) location.reload(); hatte = true; });
     try {
       anmeldung = await navigator.serviceWorker.register(regel ? regel.createScriptURL('/unterwegs/sw.js') : '/unterwegs/sw.js', { scope: '/unterwegs/', updateViaCache: 'none' });
       anmeldung.addEventListener('updatefound', () => anmeldung.installing?.addEventListener('statechange', neueFassung));
@@ -597,10 +607,21 @@
   }, 5000);
   setInterval(() => { if (!document.hidden) abgleich(); }, 60000);
 
+  /** Nur ein Fenster arbeitet: Zwei hätten je einen eigenen Stand, das ältere überschriebe Notizen, und jedes brächte eigene Versuche für den Code mit. */
+  const allein = () => (navigator.locks ? new Promise((ja) => {
+    const halten = () => { ja(); return new Promise(() => {}); };
+    navigator.locks.request('unterwegs', { ifAvailable: true }, (frei) => {
+      if (frei) return halten();
+      app.replaceChildren(el('main', { klasse: 'schmal' }, el('h1', {}, 'Unterwegs'), el('p', { klasse: 'hinweis' }, '„Unterwegs“ ist schon in einem anderen Fenster offen. Bitte dort weitermachen oder es schließen.')));
+      return null;
+    }).then(() => navigator.locks.request('unterwegs', halten)).catch(ja);
+  }) : Promise.resolve());
+
   // ---- Start ------------------------------------------------------------------------------------------------------------------
 
   (async () => {
     if (IOS && !alsApp()) { ansicht = 'installieren'; installieren(); return; }
+    await allein();
     try { kopf = await holen('kopf') || null; await ausgangLesen(); } catch { app.replaceChildren(el('main', { klasse: 'schmal' }, el('h1', {}, 'Unterwegs'), el('p', { klasse: 'fehler' }, 'Der Speicher dieses Handys ist nicht lesbar. Privates Surfen ausschalten und noch einmal öffnen.'))); return; }
     if (kopf?.geraet && (kopf.fehl || 0) >= FALSCH_MAX) await raeumen('falsch');
     await ablaufPruefen();
