@@ -73,6 +73,11 @@ check(!str_contains($alles, $c) && !str_contains($alles, 'Geheimes'), 'der Code 
 Online::schritt($k);                                                                                    // sofort, nicht erst zur vollen zehnten Minute
 check($reserviert() > 0, 'Zeiten sind reserviert');
 $s = soll(); $nr = (int)Terminarten::eine($blut)['nr'];
+// Dasselbe Format wie im Plugin (gemeinsame Datei)
+$form = json_decode((string)file_get_contents(dirname(__DIR__, 2) . '/homepage/tests/terminart-beispiel.json'), true); $felder = static function (array $x): array { $f = array_keys($x); sort($f); return $f; };
+check(Terminlink::hash($form['link']['code']) === $form['links'][0]['h'], 'Prüfwert des Links');
+check($felder($s['links'][0]) === $felder($form['links'][0]) && $felder($s['arten'][0]) === $felder($form['arten'][1]) && $felder($s['arten'][0]['angebot'][0]) === $felder($form['arten'][1]['angebot'][0]), 'Felder: ' . json_encode([$s['links'][0], array_diff_key($s['arten'][0], ['angebot' => 1]), $s['arten'][0]['angebot'][0]]));
+check(array_diff_key($s['arten'][0], ['nr' => 1, 'angebot' => 1]) === ['alle' => false, 'name' => '', 'anruf' => false, 'hinweis' => '', 'frage' => null], 'nur mit Terminlink: ohne Name, Hinweis und Frage');
 check($s['links'] === [['h' => Terminlink::hash($c), 'nr' => $nr, 'ab' => uhr('2027-01-12', '00:00'), 'bis' => uhr('2027-01-27', '00:00')]], json_encode($s['links']));
 check($s['arten'][0]['alle'] === false && $s['arten'][0]['name'] === '' && $s['arten'][0]['hinweis'] === '' && $s['arten'][0]['frage'] === null, 'öffentlich steht nichts davon');
 check(json_encode($s['angebot']) === $oeffentlich, 'der Terminlink ändert das öffentliche Angebot nicht');

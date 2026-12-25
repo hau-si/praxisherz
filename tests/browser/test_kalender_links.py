@@ -91,7 +91,7 @@ class KalenderLinks(online.KalenderOnline):
             expect(knopf).to_be_disabled()
             expect(grund).to_have_text('Bitte zuerst den Patienten wählen.')
             # „Bis wann“ rechnet mit: spätere Tage, weniger Zeiten; eine Wahl hinter dem buchbaren Zeitraum gibt es nicht
-            ab = s.get_by_label('Frühestens')
+            ab = s.get_by_role('combobox', name='Frühestens')      # „Mehrere Termine“ hat ein Zahlenfeld „frühestens später“
             self.assertEqual(ab.locator('option').last.inner_text(), 'in 4 Wochen')
             ab.select_option('0')
             alle = s.locator('[data-kal-frei]').inner_text()
