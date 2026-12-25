@@ -45,7 +45,7 @@ FAELLE = {
 }
 PHP = r'''require "core/php/bootstrap.php";
 $m = new ReflectionMethod(Praxisherz\Core\View::class, "suchIndex"); $m->setAccessible(true);
-echo $m->invoke(null, ["admin" => true, "apps" => [], "appmeta" => []]);'''
+echo $m->invoke(null, ["admin" => true, "druckwahl" => true, "apps" => [], "appmeta" => []]);'''
 
 
 @unittest.skipUnless(shutil.which('node') and shutil.which('php'), 'node oder php fehlt')
@@ -63,6 +63,14 @@ class Suche(unittest.TestCase):
         for q, ziel in FAELLE.items():
             self.assertIn(ziel, treffer[q][:3], f'„{q}“ findet {ziel} nicht vorn: {treffer[q]}')
         self.assertEqual(treffer['Ton'][0], '/konto#hinweise', 'Treffer im Titel stehen vor Treffern in den Stichwörtern')
+
+    def test_drucker_je_pc_nur_mit_mehreren_druckern(self):
+        """Mit einem Drucker je Aufgabe führt kein Treffer zu Feldern, die es dort nicht gibt."""
+        ohne = json.loads(subprocess.run(['php', '-r', PHP.replace('"druckwahl" => true, ', '')], capture_output=True, text=True, check=True, cwd=WURZEL).stdout)
+        ziele = {e[0]: e[1] for e in ohne['einstellungen']}
+        self.assertNotIn('/konto#drucken', ziele.values())
+        self.assertNotIn('/hilfe/arbeitsplatz#pc-drucker', ziele.values())
+        self.assertEqual(ziele['Eigener Drucker für einen PC (Anmeldung, Sprechzimmer)'], '/verwaltung/drucker')
 
     def test_anliegen_im_telefon(self):
         """Wörter der Anwender für die Schritte am Anliegen und den Stand der Telefonansage."""

@@ -1871,6 +1871,7 @@ final class Web {
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
         if ($notruf !== null) $out['notruf'] = $notruf;
+        if ($this->dp()->gibtWahl()) $out['druckwahl'] = true;
         if (in_array('recall', $out['basis'], true)) $out['recall'] = (int)$this->db->setting('recall.zahl');
         if (in_array('hausbesuche', $out['basis'], true)) $out['hausbesuche'] = Hausbesuche::stand($this->db)['heute'];
         if ($admin) {
@@ -6078,7 +6079,7 @@ final class Web {
         $dp = $this->dp();
         $pcs = $this->ap()->liste();
         $namen = array_column($pcs, 'name', 'id');
-        $unterscheidet = $dp->mehrere() || $dp->jePc();   // sonst bleibt die Seite wie für kleine Praxen
+        $unterscheidet = $dp->gibtWahl();   // sonst bleibt die Seite wie für kleine Praxen
         if ($bereich === 'drucker') {
             $body .= $this->druckerFehlt($dp, $pcs);
             $zeilen = '';
@@ -6094,7 +6095,7 @@ final class Web {
                     . '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($q['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">' . $menu . '</div></details></div>';
             }
             $neu = $error !== null || ($this->req?->query['neu'] ?? '') === '1';
-            $kopf = '<div class="kartenkopf"><h2>Drucker der Praxis</h2>' . V::hilfe('Echte Drucker und Bondrucker, die in der Praxis stehen. Einmal hier eingerichtet, können alle Module sie nutzen; sie brauchen keine Freigabe.')
+            $kopf = '<div class="kartenkopf"><h2>Drucker der Praxis</h2>' . V::hilfe('Echte Drucker und Bondrucker, die in der Praxis stehen. Einmal hier eingerichtet, können alle Module sie nutzen; sie brauchen keine Freigabe. Zweiter Anmeldeplatz mit eigenem Drucker? Auch ihn hier hinzufügen, danach unter Einrichtung → Arbeitsplätze beim PC wählen.')
                 . self::plus('/verwaltung/drucker?neu=1#neu', 'Drucker hinzufügen') . '</div>';
             $body .= '<section class="card mod-liste dr-liste">' . $kopf . ($zeilen !== '' ? $zeilen : '<p class="muted leerstand">Noch keine Drucker. Mit dem „+“ einen Drucker suchen oder von Hand eintragen.</p>') . '</section>';
             $found = '';
@@ -6879,7 +6880,7 @@ final class Web {
             'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']) || ($this->req !== null && $this->kartenBrowser($this->req)), 'ton' => $this->tonAn((int)$this->session['user_id']),
             'basis' => $this->users->basisRechte((int)$this->session['user_id']), 'recall' => $this->darfRecall() ? (int)$this->db->setting('recall.zahl') : 0, 'hausbesuche' => $this->darfHausbesuche() ? Hausbesuche::stand($this->db)['heute'] : 0,
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
-            'notruf' => $this->notrufRahmen($this->req, (string)$this->session['csrf']), 'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
+            'druckwahl' => $this->dp()->gibtWahl(), 'notruf' => $this->notrufRahmen($this->req, (string)$this->session['csrf']), 'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
     }
 
     private function issuer(): string { return $this->config->practice !== '' ? 'Praxisherz ' . $this->config->practice : 'Praxisherz'; }

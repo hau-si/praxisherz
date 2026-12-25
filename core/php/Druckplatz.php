@@ -83,6 +83,9 @@ final class Druckplatz {
         return array_values(array_filter(self::ROLLEN, fn($r) => count($this->kandidaten($r)) > 1));
     }
 
+    /** Gibt es je PC etwas zu wählen oder zu ändern? Dann erscheinen die Felder, und die Suche der Seitenleiste führt dorthin. */
+    public function gibtWahl(): bool { return $this->mehrere() || $this->jePc(); }
+
     /** Abweichungen je PC (ohne „wie für alle“). @return array<string,array<string,string>> */
     public function jePc(): array {
         $out = [];

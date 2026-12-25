@@ -64,6 +64,7 @@ function test_kleine_praxis_bleibt_wie_sie_ist(): void {
     check(str_contains($b->get('/hilfe/arbeitsplatz')->body, 'ANMELDUNG1') && !str_contains($b->last->body, 'drucker_bon['), 'Arbeitsplätze: keine Drucker-Spalten');
     check(!str_contains($b->get('/verwaltung/drucker')->body, 'dr-nutzung') && !str_contains($b->get('/verwaltung/drucker?bereich=zuordnung')->body, 'Drucker je PC'), 'Drucker: nichts Neues');
     check(!str_contains($b->get('/konto')->body, 'Drucker an diesem PC'), 'Mein Konto: nichts Neues');
+    check(!str_contains($b->last->body, 'konto#drucken') && !str_contains(rawurldecode((string)$b->get('/_auth/kasse')->header('X-Praxisherz-Menue')), 'druckwahl'), 'Suche der Seitenleiste führt nirgends ins Leere');
 }
 
 function test_je_pc(): void {
@@ -155,6 +156,7 @@ function test_seiten(): void {
     check($d->jePc() === [$b => ['buero' => 'A4-2', 'bon' => 'Bon-2']], 'gespeichert: ' . json_encode($d->jePc()));
     $w->weitere['ph_platz'] = $b;
     $kopf = json_decode(rawurldecode((string)$w->get('/_auth/kasse')->header('X-Praxisherz-Drucker')), true);
+    check((new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => (string)$w->last->header('X-Praxisherz-Menue')]))->menue()['druckwahl'] === true, 'Suche auch auf Modulseiten');
     check(($kopf['bon'] ?? '') === 'Bon-2' && ($kopf['buero'] ?? '') === 'A4-2' && ($kopf['alle']['bon'] ?? '') === 'Bon-1' && is_file(Bereiche::ordner('kasse') . '/drucker.json'), 'Kopf für das Modul am PC: ' . json_encode($kopf));
     unset($w->weitere['ph_platz']);
     check((json_decode(rawurldecode((string)$w->get('/_auth/kasse')->header('X-Praxisherz-Drucker')), true)['bon'] ?? '') === 'Bon-1', 'Handy, Tablet: Drucker für alle');

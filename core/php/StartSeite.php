@@ -93,7 +93,7 @@ final class StartSeite {
                 if ($q['state'] !== 'gestoppt' || $q['modul'] !== '') continue;
                 $rolle = array_search($q['name'], $this->rollen, true);
                 $d = $this->druckplatz;
-                if ($d !== null && ($d->mehrere() || $d->jePc())) {
+                if ($d !== null && $d->gibtWahl()) {
                     // Mehrere Drucker: Name und wer dort druckt; am eigenen Drucker führt die Zeile zu „Heute woanders drucken“.
                     $wer = $d->nutzung((string)$q['name'], $this->pcNamen);
                     if ($rolle === false && !$wer && !$this->admin) continue;

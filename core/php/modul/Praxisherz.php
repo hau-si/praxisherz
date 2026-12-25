@@ -106,7 +106,7 @@ final class PraxisherzModul {
         $nr = is_array($d) && is_array($d['notruf'] ?? null) ? $d['notruf'] : [];
         $notruf = preg_match('/^[0-9a-f]{32}$/D', (string)(is_string($nr['datei'] ?? null) ? $nr['datei'] : '')) && preg_match('/^[0-9a-f]{64}$/D', (string)(is_string($nr['csrf'] ?? null) ? $nr['csrf'] : ''))
             ? ['an' => ($nr['an'] ?? false) === true, 'datei' => $nr['datei'], 'csrf' => $nr['csrf'], 'raum' => is_string($nr['raum'] ?? null) ? mb_substr($nr['raum'], 0, 40) : ''] : null;
-        return ['notruf' => $notruf, 'recall' => $zahl('recall'), 'hausbesuche' => $zahl('hausbesuche'), 'basis' => $basis, 'apps' => $apps, 'ids' => $ids, 'rechte' => $rechte, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'karte' => is_array($d) && ($d['karte'] ?? false) === true, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'name' => is_array($d) && is_string($d['name'] ?? null) ? mb_substr($d['name'], 0, 100) : '', 'farbe' => is_array($d) && is_int($d['farbe'] ?? null) && $d['farbe'] >= 1 && $d['farbe'] <= 20 ? $d['farbe'] : 0,
+        return ['notruf' => $notruf, 'druckwahl' => is_array($d) && ($d['druckwahl'] ?? false) === true, 'recall' => $zahl('recall'), 'hausbesuche' => $zahl('hausbesuche'), 'basis' => $basis, 'apps' => $apps, 'ids' => $ids, 'rechte' => $rechte, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'karte' => is_array($d) && ($d['karte'] ?? false) === true, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'name' => is_array($d) && is_string($d['name'] ?? null) ? mb_substr($d['name'], 0, 100) : '', 'farbe' => is_array($d) && is_int($d['farbe'] ?? null) && $d['farbe'] >= 1 && $d['farbe'] <= 20 ? $d['farbe'] : 0,
             'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
     }
 
@@ -152,7 +152,7 @@ final class PraxisherzModul {
         $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'name' => $m['name'] !== '' ? $m['name'] : $this->name(), 'farbe' => $m['farbe'], 'admin' => $m['admin'],
             'csrf' => '', 'sitzung' => $m['sitzung'], 'karte' => $m['karte'], 'ton' => $m['ton'], 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
             'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'], 'basis' => $m['basis'], 'recall' => $m['recall'], 'hausbesuche' => $m['hausbesuche'],
-            'notruf' => $m['notruf'], 'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
+            'notruf' => $m['notruf'], 'druckwahl' => $m['druckwahl'], 'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
         foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href] = ['todo' => count(array_keys($m['todo'], $href, true)), 'hinweise' => in_array($href, $m['hinweise'], true), 'rechte' => $m['rechte'][$href] ?? null] + $meta;
         return \Praxisherz\Core\View::page($titel, $inhalt, $nav, $this->praxis()['name'], null, $extra);
     }
