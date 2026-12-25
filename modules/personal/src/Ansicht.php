@@ -528,7 +528,7 @@ final class Ansicht {
         }
         $o = '<p class="pe-hin">Für Hausbesuche und Ziffernvorschläge.' . ($m['art'] !== 'arzt' && self::$r['fortbildungen'] ? ' Auffrischung und Zertifikate stehen unter <a href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'fortbildungen'])) . '">Fortbildungen</a>.' : '') . '</p>'
             . ((string)$m['login'] === '' ? '<p class="pe-hin">' . self::tag('Ohne Konto', 'warn') . ' Die Angaben wirken erst, wenn oben ein „Konto in Praxisherz“ gewählt ist.</p>' : (!$m['aktiv'] ? '<p class="pe-hin">Nach dem Austritt wirken die Angaben nicht mehr.</p>' : ''))
-            . self::form('qualifikation-speichern', ['ma' => $m['id']], 'pe-form', self::u('/team', ['id' => $m['id'], 'reiter' => 'stamm'])) . $haken . '<div class="pe-felder">' . $daten . '</div><p class="actions"><button class="secondary">Qualifikationen speichern</button></p></form>';
+            . self::form('qualifikation-speichern', ['ma' => $m['id'], 'art' => $m['art']], 'pe-form', self::u('/team', ['id' => $m['id'], 'reiter' => 'stamm'])) . $haken . '<div class="pe-felder">' . $daten . '</div><p class="actions"><button class="secondary">Qualifikationen speichern</button></p></form>';
         if ($m['art'] !== 'sonst') return '<div id="qualifikationen"><h3>Qualifikationen</h3>' . $o . '</div>';
         return '<details class="fold" id="qualifikationen"' . (array_filter($w) ? ' open' : '') . '><summary>Qualifikationen (NäPa, VERAH)</summary>' . $o . '</details>';
     }

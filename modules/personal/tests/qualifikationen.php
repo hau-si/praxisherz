@@ -114,6 +114,12 @@ check(str_contains($o, 'Qualifikationen gespeichert.') && str_contains($o, 'name
 $o = aufruf($dir, "/personal/team?id=$arzt&reiter=stamm", 'erika', '', 'admin', $post(['palli_kvb' => $tag('+1 day')] + $d));
 check(str_contains(aufruf($dir, ort($o), 'erika', '', 'admin'), 'liegt in der Zukunft'), 'Fehler als Meldung');
 check(!str_contains((string)file_get_contents($datei), 'arzt'), 'weiter ohne Konto nicht in der Datei');
+// Zweites Fenster: Formular aus der Zeit als MFA, inzwischen Ärztin – nichts wird geleert
+$o = aufruf($dir, "/personal/team?id=$arzt&reiter=stamm", 'erika', '', 'admin', $post(['aktion' => 'qualifikation-speichern', 'ma' => (string)$arzt, 'art' => 'mfa', 'naepa' => '2024-02-01']));
+check(str_contains(aufruf($dir, ort($o), 'erika', '', 'admin'), 'Die Beschäftigung wurde inzwischen geändert.') && count(Qualifikationen::texte($arzt, 'arzt')) === 2, 'veraltetes Formular leert nichts');
+// Über die Seite (mit open_basedir) gespeichert, steht es sofort in der Datei
+aufruf($dir, "/personal/team?id=$anna&reiter=stamm", 'erika', '', 'admin', $post(['aktion' => 'qualifikation-speichern', 'ma' => (string)$anna, 'art' => 'mfa', 'verah' => '2023-03-01']));
+check($lies() == [['naepa' => ''] + $leerAnna], 'Seite schreibt die Datei: ' . json_encode($lies()));
 // Mein Bereich: nur lesen, nur die eigenen
 $o = aufruf($dir, '/personal/', 'anna', 'eigenes');
 check(str_contains($o, 'Meine Qualifikationen') && str_contains($o, 'VERAH seit 01.03.2023') && !str_contains($o, 'qualifikation-speichern') && !str_contains($o, 'Geriatrie'), 'Mein Bereich nur lesend');

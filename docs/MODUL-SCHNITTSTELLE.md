@@ -1954,7 +1954,8 @@ und prüft jede Angabe. Nie Name, Personalnummer, Fortbildungen oder anderes aus
 ```
 
 - Nur aktive Akten (bis einschließlich Austrittstag) mit Konto und mindestens einer Angabe. `personen` leer heißt: Das Modul ist da, niemand hat etwas eingetragen. Fehlt die Datei, gibt
-  es das Modul nicht (beim Entfernen löscht es sie).
+  es das Modul nicht (beim Entfernen löscht es sie). Zusätzlich nur lesen, solange das Modul installiert ist:
+  Eine Seite, die während des Entfernens offen ist, kann die Datei noch einmal schreiben.
 - `art`: `mfa`, `azubi`, `arzt` oder `sonst` (Beschäftigung in der Akte). Angaben, die nicht dazu passen, sind leer: `naepa`, `verah`, `tele` nur bei `mfa` und `sonst`, die übrigen nur bei
   `arzt`; `azubi` steht deshalb nie darin.
 - `naepa` = Genehmigung der KVB, `verah` = VERAH seit, `tele` = Telemedizin gemeldet, `palli_kvb` = Genehmigung der KVB nach Anlage 30: Datum `JJJJ-MM-TT` oder leer, nie in der Zukunft.

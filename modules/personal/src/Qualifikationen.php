@@ -51,6 +51,8 @@ final class Qualifikationen {
         if (!$m) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
         $passt = self::felder((string)$m['art']);
         if (!$passt) throw new InvalidArgumentException('Für diese Beschäftigung gibt es keine Qualifikationen einzutragen.');
+        // Formular noch von vor einer geänderten Beschäftigung: Es kennt die jetzigen Angaben nicht und würde sie leeren
+        if (isset($d['art']) && $d['art'] !== $m['art']) throw new InvalidArgumentException('Die Beschäftigung wurde inzwischen geändert. Bitte die Angaben prüfen und noch einmal speichern.');
         $neu = [];
         foreach ($passt as $f) {
             [$name, $datum] = self::FELDER[$f];
