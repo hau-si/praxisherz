@@ -13,7 +13,7 @@ final class Klaeren {
         'doppelt' => 'hat schon einen Termin',
         'viele' => 'ist einer von mehreren Terminen mit derselben Handynummer. Bitte prüfen, ob das stimmt.',
         'angaben' => 'hat keinen Namen angegeben. Bitte anrufen.',
-        'link' => 'kam über einen Terminlink, der für diese Zeit nicht galt. Bitte beim Patienten nachfragen.',
+        'link' => 'hat über einen Terminlink gebucht, der für diese Zeit nicht galt. Bitte beim Patienten nachfragen.',
         'ohne_sms' => 'hat keine gültige Handynummer angegeben und deshalb keine Bestätigung.',
         'platz' => 'hat online gebucht, die Zeit war aber schon vergeben. Der Termin ist eingeschoben.',
         'spaet' => 'hat online gebucht, die Buchung kam erst nach der Uhrzeit an.',

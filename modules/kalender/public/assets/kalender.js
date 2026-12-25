@@ -241,7 +241,7 @@
     if (!p) return;
     (t ? t.text : p.getAttribute('data-kal-text')).split(WANN).forEach(function (teil, i) {
       if (!i) p.replaceChildren(); else { var s = neu('span', '…'); s.setAttribute('data-kal-satzzeit', ''); p.appendChild(s); }
-      p.append(teil);
+      p.append(teil.replace(/…{2,}/g, '…'));      // der Code im Link: ein Zeichen genügt
     });
     eins('[data-kal-satz]').textContent = t ? t.satz : '';
     wannZeigen();

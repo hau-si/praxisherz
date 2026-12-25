@@ -69,6 +69,14 @@ class KalenderBuchung(unittest.TestCase):
             expect(reihe).to_have_count(5)
             expect(los).to_contain_text('5 Termine vergeben')
             self.bild(s, f'mehrere-liste-{breite}')
+            # Andere erste Zeit: Die Reihe entsteht neu, und das steht da
+            erste = s.locator('.kal-zeiten:visible label.kal-zeit')
+            expect(s.get_by_text('Ihre Änderungen in der Liste gelten nicht mehr.')).to_have_count(0)
+            erste.nth(1).click()
+            expect(reihe).to_have_count(6)
+            expect(s.get_by_text('Ihre Änderungen in der Liste gelten nicht mehr.')).to_be_visible()
+            erste.nth(0).click()
+            expect(s.get_by_text('Ihre Änderungen in der Liste gelten nicht mehr.')).to_have_count(0)
             # Verwerfen: wieder ein Termin
             s.get_by_role('button', name='Verwerfen').click()
             expect(los).to_contain_text('Termin vergeben')

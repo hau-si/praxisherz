@@ -130,7 +130,7 @@ final class BuchungAnsicht extends Ansicht {
         return $o;
     }
 
-    private static function wer(\PraxisherzModul $k, array $l): string { $p = Termine::patientVon($k, (int)$l['person']); return self::name(trim($p['vorname'] . ' ' . $p['nachname'])); }
+    private static function wer(\PraxisherzModul $k, array $l): string { $p = Termine::patientVon($k, (int)$l['person']); return self::name(trim($p['nachname'] . ', ' . $p['vorname'], ', ')); }
 
     /** Knöpfe zu einem Link, den niemand benutzt hat; $seite = links auf der Seite „Terminlinks“ */
     private static function linkKnoepfe(array $l, string $seite): string {

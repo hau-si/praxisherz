@@ -111,7 +111,7 @@
   // ---- „Mehrere Termine“: Der Server schlägt die Zeiten vor, hier steht nur die Liste; vergeben wird erst mit dem großen Knopf, alle oder keiner
   var platz = eins('[data-kal-mehrere]');
   if (platz) (function () {
-    var form = platz.closest('form'), zeilen = [], sms = null, weg = '', beginn = 0, folge = 0, laden = true, alterText = null, los = eins('button.kal-los[form="kal-form"]');
+    var form = platz.closest('form'), zeilen = [], sms = null, weg = '', beginn = 0, folge = 0, laden = true, selbst = false, hinweis = '', alterText = null, los = eins('button.kal-los[form="kal-form"]');
     var knopfText = los ? los.querySelector('span').firstChild : null, einer = knopfText ? knopfText.nodeValue : '';
     document.addEventListener('DOMContentLoaded', function () { laden = false; if (platz.hasAttribute('data-da')) wieder(); });
     function neu(tag, text, klasse) { var e = document.createElement(tag); if (text) e.textContent = text; if (klasse) e.className = klasse; return e; }
@@ -135,7 +135,7 @@
         if (nr !== folge) return;
         platz.removeAttribute('aria-busy');
         if (d.error) { leeren(); satz(d.error, 'error'); return; }
-        weg = w; zeigen(d);
+        weg = w; hinweis = selbst ? 'Neu ab der ersten Zeit vorgeschlagen. Ihre Änderungen in der Liste gelten nicht mehr.' : ''; selbst = false; zeigen(d);
       }).catch(function () { if (nr === folge) { platz.removeAttribute('aria-busy'); leeren(); kaputt(); } });
     }
     /** Nach „andere Zeit“ und „weglassen“ prüft der Server die ganze Liste noch einmal; was wir schon wussten, bleibt dabei stehen */
@@ -171,7 +171,7 @@
         if (i) {
           var k = neu('div', '', 'kal-reihenknoepfe'), andere = knopf('andere Zeit', 'link', function () { umliegend(i, li, andere); });
           andere.setAttribute('aria-expanded', 'false'); andere.setAttribute('aria-label', 'Andere Zeit statt ' + wann.textContent);
-          var ohne = knopf('weglassen', 'link', function () { pruefen(zeilen.filter(function (x, n) { return n !== i; })); });
+          var ohne = knopf('weglassen', 'link', function () { selbst = true; hinweis = ''; pruefen(zeilen.filter(function (x, n) { return n !== i; })); });
           ohne.setAttribute('aria-label', wann.textContent + ' weglassen');
           k.append(andere, ohne); li.appendChild(k);
         }
@@ -180,6 +180,7 @@
       var fuss = neu('p', '', 'kal-reihenfuss');
       fuss.appendChild(knopf('Verwerfen', 'secondary small', verwerfen));
       platz.replaceChildren(neu('h3', zeilen.length + ' Termine'), ol, fuss);
+      if (hinweis) { var h = neu('p', hinweis, 'muted'); h.setAttribute('role', 'status'); ol.before(h); }
       platz.hidden = false;
       alle('[data-kal-wege]').forEach(function (x) { x.hidden = true; });
       eintragen();
@@ -201,7 +202,7 @@
     }
     function feld(name, w) { var i = neu('input'); i.type = 'hidden'; i.name = name; i.value = w; i.setAttribute('data-kal-mehrfeld', ''); platz.appendChild(i); }
     function leeren() { ++folge; zeilen = []; sms = null; platz.replaceChildren(); platz.hidden = true; alle('[data-kal-wege]').forEach(function (x) { x.hidden = false; }); eintragen(); }
-    function verwerfen() { leeren(); weg = ''; }
+    function verwerfen() { leeren(); weg = hinweis = ''; selbst = false; }
 
     function minuten(uhr) { return +uhr.slice(0, 2) * 60 + +uhr.slice(3); }
     /** Freie Zeiten dieses Tages und der drei Tage davor und danach */
@@ -221,7 +222,7 @@
           var nah = tag.zeiten.slice().sort(function (x, y) { return Math.abs(minuten(x.uhr) - um) - Math.abs(minuten(y.uhr) - um); }).slice(0, 6);
           z.appendChild(neu('strong', tag.wann));
           tag.zeiten.forEach(function (x) {
-            var b = knopf(x.uhr, 'vg-chip', function () { var n = zeilen.slice(); n[i] = Object.assign({}, zeilen[i], { beginn: x.beginn, grund: '', fehlt: false }); pruefen(n); });
+            var b = knopf(x.uhr, 'vg-chip', function () { var n = zeilen.slice(); n[i] = Object.assign({}, zeilen[i], { beginn: x.beginn, grund: '', fehlt: false }); selbst = true; hinweis = ''; pruefen(n); });
             b.hidden = nah.indexOf(x) < 0; z.appendChild(b);
           });
           if (tag.zeiten.length > nah.length) { var mehr = knopf('alle ' + tag.zeiten.length, 'link', function () { alle('button', z).forEach(function (x) { x.hidden = false; }); mehr.remove(); }); mehr.setAttribute('aria-label', tag.wann + ': alle ' + tag.zeiten.length + ' freien Zeiten zeigen'); z.appendChild(mehr); }

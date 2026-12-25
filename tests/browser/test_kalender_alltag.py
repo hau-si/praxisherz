@@ -124,13 +124,15 @@ class KalenderAlltag(unittest.TestCase):
                 s.get_by_label(feld).first.fill(wert)
             s.locator('.pk-platz').get_by_role('button', name=re.compile('Übernehmen')).first.click()
             s.locator('[data-kal-handy]:visible').press_sequentially('0151 23456789')
-            expect(s.locator('.kal-sms p')).to_contain_text('?pt#……')
+            expect(s.locator('.kal-sms p')).to_contain_text('?pt#… Ihre')
             text = s.locator('.kal-sms p').inner_text()
-            self.assertLessEqual(len(text), 160)
+            self.assertNotIn('……', text)
             self.bild(s, f'absagelink-vergeben-{breite}')
             s.get_by_role('button', name='Termin vergeben').click()
             expect(s.locator('form.rueck')).to_be_visible()
-            self.assertEqual([re.sub(r'#[A-Za-z0-9_-]{22} ', '#' + '…' * 22 + ' ', json.loads(f.read_text())['text']) for f in ausgang.glob('*.json')], [text])
+            gesendet = [json.loads(f.read_text())['text'] for f in ausgang.glob('*.json')]
+            self.assertEqual([re.sub(r'#[A-Za-z0-9_-]{22} ', '#… ', t) for t in gesendet], [text], 'verschickt wird genau die Vorschau')
+            self.assertLessEqual(len(gesendet[0]), 160)
             s.close()
         self.assertEqual(self.fehler, [])
 

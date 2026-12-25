@@ -115,9 +115,9 @@ final class VergebenAnsicht extends Ansicht {
     /** Satz unter der Vorschau; dieselben Worte in der Antwort auf die Wahl der Nummer. */
     private static function smsSatz(bool $eigen): string { return $eigen ? 'Der Anlass steht nie in der SMS.' : 'Die Nummer ist nicht beim Patienten hinterlegt. Die SMS nennt nur Praxis, Tag und Uhrzeit.'; }
 
-    /** Häkchen und Vorschau: genau der Text, der hinausgeht. $satz '' = noch keine Nummer. */
+    /** Häkchen und Vorschau: genau der Text, der hinausgeht; statt des Codes im Link steht „…“ (im Merkmal data-kal-text in voller Länge). $satz '' = noch keine Nummer. */
     private static function smsKasten(string $text, string $satz, string $knopf): string {
-        return '<div class="kal-sms">' . $knopf . '<p data-kal-text="' . self::h($text) . '">' . str_replace(self::h(Nachricht::WANN), '<span data-kal-satzzeit>…</span>', self::h($text)) . '</p><small class="muted" data-kal-satz>' . self::h($satz) . '</small></div>';
+        return '<div class="kal-sms">' . $knopf . '<p data-kal-text="' . self::h($text) . '">' . str_replace(self::h(Nachricht::WANN), '<span data-kal-satzzeit>…</span>', self::h((string)preg_replace('/…{2,}/u', '…', $text))) . '</p><small class="muted" data-kal-satz>' . self::h($satz) . '</small></div>';
     }
 
     private static function wann(array $art): string {

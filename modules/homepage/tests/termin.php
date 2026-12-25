@@ -290,8 +290,31 @@ if (version_compare(PRAXISHERZ_HINWEISE_VERSION, '0.19.0', '>=')) {
     $jsLink = 'const a = require(process.argv[1]), r = process.argv[2], c = process.argv[3]; (async () => { const w = await a.linkWert(c), l = await (await fetch(r + "/termin/link", {method: "POST", body: JSON.stringify({link: w})})).json(), v = a.ticketVorrat(r);'
         . 'if (!l.zeiten.length) return console.log("nichts"); const d = {art: "buchung", buchung: process.argv[4], platz: l.zeiten[0].platz, link: c}; console.log(await a.terminSenden(r, v, l.schluessel, d, d.platz, "", w)); })().catch(e => { console.error(e); process.exit(1); });';
     $mitLink = static fn(string $id): string => trim((string)shell_exec('node -e ' . escapeshellarg($jsLink) . ' ' . escapeshellarg((string)realpath(PLUGIN . '/anfrage.js')) . ' ' . escapeshellarg("$url/?rest_route=/praxisherz/v1") . ' ' . escapeshellarg($link) . " $id 2>&1"));
+    // Von außen probiert: Geratene, kaputte und fremde Links bekommen dieselbe Antwort, und mit einem Link geht nur, wofür er gilt
+    $post = static fn(string $weg, string $koerper): array => array_diff_key((array)json_decode((string)file_get_contents("$url/?rest_route=/praxisherz/v1/termin/$weg", false, stream_context_create(['http' => ['method' => 'POST', 'header' => 'Content-Type: application/json', 'content' => $koerper, 'ignore_errors' => true]])), true), ['jetzt' => 1]);
+    $wert = static fn(string $code): string => hash('sha256', 'praxisherz-terminlink-v1|' . $code);
+    $nichts = $post('link', (string)json_encode(['link' => $wert(str_repeat('A', 22))]));
+    check($nichts['ok'] === true && $nichts['bis'] === 0 && $nichts['zeiten'] === [] && $nichts['anruf'] === false, 'geraten: ' . json_encode($nichts));
+    foreach (['', '[]', '{"link":["x"]}', '{"link":"' . $link . '"}', (string)json_encode(['link' => hash('sha256', $wert($link))]), str_repeat('x', 5000)] as $x) check($post('link', $x) === $nichts, 'dieselbe Antwort: ' . substr($x, 0, 40));
+    $gilt = $post('link', (string)json_encode(['link' => $wert($link)]));
+    check(array_keys($gilt) === array_keys($nichts) && $gilt['bis'] > time() && count($gilt['zeiten']) > 3 && !preg_match('/Blut|Eva|Beispiel/', (string)json_encode($gilt)), 'der echte Link nennt nur Zeiten');
+    $sendet = static function (array $was) use ($url): array { $p = proc_open(['node', '-e', 'const a = require(process.argv[1]), r = process.argv[2], [d, w, s] = JSON.parse(process.argv[3]); (async () => console.log(await a.terminSenden(r, a.ticketVorrat(r), s, d, d.platz, "", w)))().catch(e => { console.error(e); process.exit(1); });',
+        (string)realpath(PLUGIN . '/anfrage.js'), "$url/?rest_route=/praxisherz/v1", (string)json_encode($was)], [1 => ['pipe', 'w']], $r); return [$p, $r[1]]; };
+    $antwort = static function (array $x): string { $t = trim((string)stream_get_contents($x[1])); fclose($x[1]); proc_close($x[0]); return $t; };
+    $versuch = static fn(string $id, string $platz, string $code, string $offen): string => $antwort($sendet([['art' => 'buchung', 'buchung' => $id, 'platz' => $platz] + ($code !== '' ? ['link' => $code] : []), $offen, $gilt['schluessel']]));
+    $akut = end($frei()['zeiten'])['platz']; $blutzeit = $gilt['zeiten'][0]['platz'];
+    check($versuch($kennung(), $akut, $link, $wert($link)) === 'zu', 'Akutzeit mit einem Terminlink geht nicht');
+    check($versuch($kennung(), $blutzeit, $link, $wert('geraten')) === 'zu' && $versuch($kennung(), $blutzeit, $link, '') === 'weg', 'ohne gültigen Link gibt es diese Zeit nicht');
     $b = $kennung();
-    check(($e = $mitLink($b)) === 'ok', 'über den Link gebucht: ' . $e);
+    check($versuch($b, $akut, $link, '') === 'ok', 'der Code nur im Paket: Das Plugin kann es nicht sehen');
+    $warten(static fn(): bool => $termin($b) !== null, 'im Kalender');
+    check(array_column(Speicher::zeilen('SELECT grund FROM klaeren WHERE termin = ?', [$termin($b)['id']]), 'grund') === ['link'] && Terminlink::eins($id)['stand'] === 'offen', 'das Team schaut nach, der Link gilt weiter');
+    // Zwei Browser zugleich, verschiedene Zeiten: genau einer bekommt seine
+    $zwei = [$kennung(), $kennung()]; $rohre = [];
+    foreach ($zwei as $i => $x) $rohre[] = $sendet([['art' => 'buchung', 'buchung' => $x, 'platz' => $gilt['zeiten'][$i + 1]['platz'], 'link' => $link], $wert($link), $gilt['schluessel']]);
+    $antworten = array_map($antwort, $rohre); $sortiert = $antworten; sort($sortiert);
+    check($sortiert[0] === 'ok' && in_array($sortiert[1], ['weg', 'zu'], true), 'zwei zugleich: ' . json_encode($antworten));
+    $b = $zwei[(int)array_search('ok', $antworten, true)];
     $warten(static fn(): bool => ($termin($b)['patient']['nachname'] ?? '') === 'Beispiel' && $termin($b)['terminart'] === $blut && Terminlink::eins($id)['stand'] === 'gebucht', 'im Kalender beim richtigen Patienten, der Link ist verbraucht');
     $warten(static fn(): bool => $mitLink($kennung()) === 'nichts', 'der Link gilt nur einmal');
     $art('aus');

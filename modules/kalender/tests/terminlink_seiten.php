@@ -76,11 +76,11 @@ Speicher::zuruecksetzen(); check(Speicher::zahl("SELECT COUNT(*) FROM terminlink
 
 // ---- Seite „Terminlinks“ und „Bitte klären“ ----
 $tun(['kennung' => bin2hex(random_bytes(16))] + $p); Speicher::zuruecksetzen(); $id = Speicher::zahl('SELECT MAX(id) FROM terminlinks');
-$h = $seite('/links'); $hat($h, 'Unterwegs', 'Max Mustermann', 'Blutabnahme', 'geschickt am Di 12.01., 10:02 Uhr von Carla Muster', 'gilt bis Di 26.01.', 'Zurückziehen', 'Beendet', 'zurückgezogen');
+$h = $seite('/links'); $hat($h, 'Unterwegs', 'Mustermann, Max', 'Blutabnahme', 'geschickt am Di 12.01., 10:02 Uhr von Carla Muster', 'gilt bis Di 26.01.', 'Zurückziehen', 'Beendet', 'zurückgezogen');
 check(str_contains($h, 'data-kal-p') && !str_contains($h, '+49151'), 'der Name lässt sich ausblenden, keine Nummer');
 $a = $tun(['aktion' => 'link-zurueckziehen', 'id' => $id, 'seite' => 'links']); check(str_starts_with($text($a), 'Terminlink zurückgezogen.') && str_starts_with($a['ort'], '/kalender/links'), $a['ort']);
 Speicher::zuruecksetzen(); Speicher::tun("UPDATE terminlinks SET stand = 'abgelaufen' WHERE id = ?", [$id]);
-$h = $seite('/'); $hat($h, 'Bitte klären', 'Max Mustermann', 'hat den Terminlink nicht benutzt (Blutabnahme, geschickt am Di 12.01. von Carla Muster).', 'Termin vergeben', 'Noch einmal schicken', 'Erledigt'); $ohne($h, 'Am Telefon nie bestätigen');
+$h = $seite('/'); $hat($h, 'Bitte klären', 'Mustermann, Max', 'hat den Terminlink nicht benutzt (Blutabnahme, geschickt am Di 12.01. von Carla Muster).', 'Termin vergeben', 'Noch einmal schicken', 'Erledigt'); $ohne($h, 'Am Telefon nie bestätigen');
 $hat(anfrage('/hinweise')['html'], '1 Terminlink nicht benutzt');
 $a = $tun(['aktion' => 'link-termin', 'id' => $id]); check(preg_match('#^/kalender/vergeben\?art=' . $blut . '&vorgang=[0-9a-f]{32}$#D', $a['ort']) === 1, 'ohne Angaben in der Adresse: ' . $a['ort']);
 $h = $seite(substr($a['ort'], 9)); $hat($h, 'Mustermann'); check(str_contains($h, 'data-fest='), 'Patient steht fest');
