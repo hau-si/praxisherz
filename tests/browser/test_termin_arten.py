@@ -442,7 +442,8 @@ class Arten(pt.Link):
         s = self.oeffnen(f'/?pb#{CODE}', 320)
         self.ueberschrift(s, 'Bitte wählen Sie Ihren Termin')
         for schrift in ('DejaVu Sans', 'Liberation Sans', ''):      # Handys haben verschieden breite Schriften: Nichts läuft über den Rand
-            s.evaluate('''f => { const b = new CSSStyleSheet(); if (f) b.replaceSync(`* { font-family: "${f}", sans-serif !important; }`); document.adoptedStyleSheets = [b]; }''', schrift)
+            s.evaluate('''f => { const b = new CSSStyleSheet(); if (f) b.replaceSync(`* { font-family: "${f}", sans-serif !important; }`);
+                document.adoptedStyleSheets = [b]; }''', schrift)
             self.handlich(s)
         s.get_by_role('button', name='Datum wählen').focus()
         s.keyboard.press('Enter')
