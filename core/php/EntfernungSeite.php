@@ -15,38 +15,40 @@ final class EntfernungSeite {
      * Ausgeschaltet: für Admins nur der Weg zur Einstellung, für alle anderen nichts.
      */
     public static function zeile(array $f, string $vers, bool $admin): string {
-        $lupe = '<button type="submit" form="ent-form" name="aktion" value="neu" class="link">Noch einmal suchen</button>';
+        $lupe = '<button type="submit" form="ent-neu" class="link">Noch einmal suchen</button>';
         $hand = $f['stand'] === 'hand';
+        $hinweis = Entfernung::hinweis($f, $vers);
         [$text, $klasse] = match ($f['stand']) {
             'leer' => ['', ''],
             'aus' => [$admin ? '<a class="ziel" href="' . self::EINSTELLUNG . '">Entfernung und Wegegeldzone anzeigen lassen</a>' : '', ''],
             'wartet' => ['Entfernung wird berechnet …', ' data-ent-warten'],
             'spaeter' => ['Entfernung wird später ergänzt.', ''],
             'praxis' => ['Entfernung: Die Lage der Praxis fehlt noch.' . ($admin ? ' <a class="ziel" href="' . self::EINSTELLUNG . '">Eintragen</a>' : ''), ''],
-            'ungenau' => ['Entfernung: Dafür braucht es Straße mit Hausnummer, PLZ und Ort.', ''],
+            'ungenau' => ['Entfernung: Dafür braucht es Straße mit Hausnummer, PLZ und Ort in Deutschland.', ''],
             'nicht' => ['Entfernung: Anschrift nicht eindeutig gefunden. ' . $lupe, ''],
             default => ['<strong>' . V::h(Entfernung::anzeige($f, $vers)) . '</strong>' . ($hand ? ' <span class="tag" title="' . V::h($f['wer'] !== '' ? 'eingetragen von ' . $f['wer'] : '') . '">von Hand</span>' : '')
-                . ($f['pruefen'] !== '' ? ' <span class="tag warn">' . V::h($f['pruefen']) . ' – bitte prüfen</span>' : '') . ' ' . V::hilfe(self::hilfe($vers, $hand)), ''],
+                . ($hinweis !== '' ? ' <span class="tag warn">' . V::h($hinweis) . ' – bitte prüfen</span>' : '') . ' ' . V::hilfe(self::hilfe($vers, $hand)), ''],
         };
         if ($text === '' || $f['stand'] === 'aus') return $text === '' ? '' : '<p class="ent small">' . $text . '</p>';
         $zonen = '<option value="">–</option>';
         foreach (Entfernung::KVB as $i => [$bis, $name]) $zonen .= '<option' . ($hand && $f['zone'] === $name ? ' selected' : '') . ' value="' . $name . '">' . $name . ' (' . ($bis === null ? 'über ' . Entfernung::KVB[$i - 1][0] / 1000 : ($i > 0 ? 'über ' . Entfernung::KVB[$i - 1][0] / 1000 . ' ' : '') . 'bis ' . $bis / 1000) . ' km)</option>';
-        return '<div class="ent" id="ent"' . $klasse . '><span role="status">' . $text . '</span><details><summary>Von Hand</summary><div class="ent-hand"><label>Luftlinie in km<input form="ent-form" type="text" name="km" inputmode="decimal" maxlength="7" autocomplete="off" pattern="\d{1,3}([.,]\d{1,3})?" title="Kilometer, z. B. 3,4" value="'
+        return '<div class="ent" id="ent"' . $klasse . '><span role="status">' . $text . '</span><details><summary>' . (in_array($f['stand'], ['ok', 'hand'], true) ? 'Ändern' : 'Von Hand eintragen') . '</summary><div class="ent-hand"><label>Luftlinie in km<input form="ent-form" type="text" name="km" inputmode="decimal" maxlength="10" autocomplete="off" pattern="\s*\d{1,3}([.,]\d{1,3})?\s*(km)?\s*" title="Kilometer, z. B. 3,4" value="'
             . ($hand && $f['m'] !== null ? V::h(str_replace('.', ',', (string)round($f['m'] / 1000, 3))) : '') . '"></label><label>oder nur KVB-Zone<select form="ent-form" name="zone">' . $zonen . '</select></label>'
             . '<button type="submit" form="ent-form" name="aktion" value="hand" class="secondary">Übernehmen</button>' . ($hand ? '<button type="submit" form="ent-form" name="aktion" value="weg" class="secondary">Handeintrag entfernen</button>' : '') . '</div></details></div>';
     }
 
-    /** Formular zur Zeile, außerhalb anderer Formulare. $von = r<Eintrag im Verzeichnis> | b<Hausbesuch>. */
+    /** Formulare zur Zeile, außerhalb anderer Formulare; „Noch einmal suchen“ für sich, damit die Eingabetaste im Feld „Luftlinie“ übernimmt. $von = r<Eintrag im Verzeichnis> | b<Hausbesuch>. */
     public static function formular(string $csrf, string $von): string {
-        return '<form method="post" action="' . self::PFAD . '" id="ent-form" hidden>' . V::csrf($csrf) . '<input type="hidden" name="von" value="' . V::h($von) . '"></form>';
+        return '<form method="post" action="' . self::PFAD . '" id="ent-form" hidden>' . V::csrf($csrf) . '<input type="hidden" name="von" value="' . V::h($von) . '"></form>'
+            . '<form method="post" action="' . self::PFAD . '" id="ent-neu" hidden>' . V::csrf($csrf) . '<input type="hidden" name="von" value="' . V::h($von) . '"><input type="hidden" name="aktion" value="neu"></form>';
     }
 
     private static function hilfe(string $vers, bool $hand): string {
         return ($hand ? 'Von Hand eingetragen, geht der Berechnung vor.' : 'Luftlinie von der Praxis zur Anschrift, bei Heimpatienten zum Heim.') . match ($vers) {
             'privat' => ' Stufe des Wegegelds nach § 8 GOÄ.',
-            'hzv' => ' Zone nach den HZV-Verträgen in Bayern. Welcher Vertrag gilt, weiß Praxisherz nicht: Einige Kassen (z. B. TK) zahlen den Weg mit der Pauschale.',
+            'hzv' => ' Zone nach den HZV-Verträgen in Bayern. Welcher Vertrag gilt, weiß Praxisherz nicht: Einige Kassen (z. B. TK und BKK) zahlen den Weg mit der Pauschale.',
             'gesetzlich' => ' Zone der KVB.',
-            default => ' Zone der KVB; bei „Privat“ oder „HZV“ im Verzeichnis steht hier deren Stufe.',
+            default => ' Zone der KVB; ist im Verzeichnis „Privat“ oder „HZV“ gewählt, steht hier deren Stufe.',
         } . ($hand ? '' : ' ' . Entfernung::NENNUNG . '.');
     }
 

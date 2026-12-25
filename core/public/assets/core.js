@@ -5812,22 +5812,44 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   })();
 })();
 
-/* Entfernung und Wegegeldzone bei der Anschrift: Seite im Hintergrund nachladen, bis die Zeile fertig ist (selten, höchstens etwa zwei Minuten); nur die Zeile wird getauscht */
+/* Entfernung und Wegegeldzone bei der Anschrift: Seite im Hintergrund nachladen, bis die Zeile fertig ist (selten, höchstens etwa zwei Minuten); nur die Zeile wird getauscht.
+   Eintragen von Hand ohne Neuladen: Ungespeichertes im Eintrag daneben bleibt stehen. */
 (function () {
-  var pausen = [2, 2, 3, 5, 8, 15, 30, 60];
-  (function warten(n) {
+  var pausen = [2, 2, 3, 5, 8, 15, 30, 60], lauf = 0;
+  function lesen(t) { return new DOMParser().parseFromString(t, 'text/html'); }
+  function warten(n, meiner) {
     var alt = document.querySelector('#ent[data-ent-warten]');
-    if (!alt) return;
+    if (!alt || meiner !== lauf) return;
     if (n >= pausen.length) { alt.querySelector('[role=status]').textContent = 'Entfernung wird später ergänzt.'; return; }
     setTimeout(function () {
-      if (document.hidden) { warten(n); return; }
+      if (meiner !== lauf) return;
+      if (document.hidden) { warten(n, meiner); return; }
       fetch(location.pathname + location.search, { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
-        var seite = new DOMParser().parseFromString(t, 'text/html'), neu = seite.getElementById('ent');
+        if (meiner !== lauf) return;
+        var seite = lesen(t), neu = seite.getElementById('ent');
         // Einstellungen: ist die Praxis gefunden, die ganze Karte tauschen; wer gerade von Hand einträgt, behält sein Feld
         if (!neu) { alt = document.getElementById('entfernung'); neu = seite.getElementById('entfernung'); }
         if (alt && neu && !neu.hasAttribute('data-ent-warten') && !alt.contains(document.activeElement)) alt.replaceWith(neu);
-        warten(n + 1);
-      }).catch(function () { warten(n + 1); });
+        warten(n + 1, meiner);
+      }).catch(function () { warten(n + 1, meiner); });
     }, pausen[n] * 1000);
-  })(0);
+  }
+  warten(0, lauf);
+  document.addEventListener('submit', function (e) {
+    var form = e.target, alt = document.getElementById('ent');
+    if (e.defaultPrevented || !alt || !/^ent-(form|neu)$/.test(form.id)) return;
+    e.preventDefault();
+    var daten = new URLSearchParams(new FormData(form)), knopf = e.submitter;
+    if (form.id === 'ent-form') daten.set('aktion', knopf && knopf.value ? knopf.value : 'hand');
+    if (knopf) knopf.disabled = true;
+    fetch(form.getAttribute('action'), { method: 'POST', body: daten, credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) {
+      var seite = lesen(t), neu = seite.getElementById('ent'), m = seite.querySelector('main p.notice, main p.error'), gut = neu && m && m.className === 'notice';          // die Meldung steht ganz oben
+      if (gut) { alt.replaceWith(neu); alt = neu; warten(0, ++lauf); }
+      melden(m ? m.textContent : 'Nicht gespeichert. Bitte die Seite neu laden.', gut);
+    }).catch(function () { melden('Keine Verbindung zum Server.', false); });
+    function melden(text, gut) {
+      if (knopf) knopf.disabled = false;
+      alt.insertAdjacentElement('afterend', window.Praxisherz.meldung(text, gut, alt));
+    }
+  });
 })();

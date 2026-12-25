@@ -26,9 +26,25 @@ foreach ([[2000, 'Z1', 'bis 2 km', 'A'], [2000.4, 'Z2', 'über 2 bis 5 km', 'A']
 foreach ([[3412, '3,4 km'], [1960, '2,0 km'], [2000, '2,0 km'], [2000.4, 'knapp über 2 km'], [2001, '2,001 km'], [2030, '2,03 km'], [4999.6, '5,0 km'], [5001, '5,001 km'], [5060, '5,1 km'], [25000.1, 'knapp über 25 km']] as [$m, $soll])
     check(E::km($m) === $soll, "$m m: " . E::km($m));
 
+// Dicht an der Grenze: nur an einer, die für diese Versicherung gilt
+$f = static fn(float $m, array $mehr = []): array => $mehr + ['stand' => 'ok', 'm' => $m, 'zone' => '', 'wer' => '', 'ungefaehr' => false, 'umzug' => false];
+foreach ([[2049, '', true], [2051, '', false], [1951, 'gesetzlich', true], [10010, 'gesetzlich', false], [10010, 'privat', true], [10010, 'hzv', true], [2010, 'hzv', false], [15010, 'privat', false], [15010, 'hzv', true], [24960, 'privat', true]] as [$m, $v, $soll])
+    check((E::hinweis($f($m), $v) !== '') === $soll, "Hinweis bei $m m, „{$v}“");
+check(E::hinweis($f(3000, ['ungefaehr' => true]), '') === 'Lage nur ungefähr' && E::hinweis($f(2001, ['stand' => 'hand']), '') === '', 'ungefähr; von Hand ohne Hinweis');
+
 // ---- Anschrift: nur Straße, Hausnummer, PLZ und Ort; Namen und Zusätze bleiben weg ----
 foreach (["Musterstraße 12 a\n12345 Musterstadt" => ['Musterstraße', '12a', '12345', 'Musterstadt'], "Max Muster\nc/o Frau Beispiel 3\nHauptstr. 3-5\n2. Stock\nD-12345 Bad Muster" => ['Hauptstr.', '3-5', '12345', 'Bad Muster'],
     'Straße des 17. Juni 5, 12345 Musterstadt' => ['Straße des 17. Juni', '5', '12345', 'Musterstadt'], "Weg 7\nZimmer 214\n12345 Musterstadt" => ['Weg', '7', '12345', 'Musterstadt'],
+    // Schreibweisen aus dem Alltag
+    "Hauptstr.5\n12345 Musterstadt" => ['Hauptstr.', '5', '12345', 'Musterstadt'], 'Weg 12 12345 Musterstadt' => ['Weg', '12', '12345', 'Musterstadt'], 'Weg 12 D 12345 Musterstadt' => ['Weg', '12', '12345', 'Musterstadt'],
+    "Zimmermannstr. 5\n12345 Musterstadt" => ['Zimmermannstr.', '5', '12345', 'Musterstadt'], "Stockacher Str. 5\n12345 Musterstadt" => ['Stockacher Str.', '5', '12345', 'Musterstadt'], "Frau-Holle-Weg 3\n12345 Musterstadt" => ['Frau-Holle-Weg', '3', '12345', 'Musterstadt'],
+    "Weg 5 1/2\n12345 Musterstadt" => ['Weg', '5 1/2', '12345', 'Musterstadt'], "Weg 5½\n12345 Musterstadt" => ['Weg', '5 1/2', '12345', 'Musterstadt'], "Weg 3 – 5\n12345 Musterstadt" => ['Weg', '3-5', '12345', 'Musterstadt'], "Beispiel Nr. 7\n12345 Musterstadt" => ['Beispiel', '7', '12345', 'Musterstadt'],
+    // Stockwerk, Heim und Namen gehen nie hinaus
+    "Weg 4\nOG 2\n12345 Musterstadt" => ['Weg', '4', '12345', 'Musterstadt'], "Weg 4 OG 2\n12345 Musterstadt" => ['Weg', '4', '12345', 'Musterstadt'], "Weg 4 / 2. OG\n12345 Musterstadt" => ['Weg', '4', '12345', 'Musterstadt'], "Weg 4 (Hinterhaus)\n12345 Musterstadt" => ['Weg', '4', '12345', 'Musterstadt'],
+    "Weg 4 c/o Muster\n12345 Musterstadt" => ['Weg', '4', '12345', 'Musterstadt'], "Weg 4 bei Muster 2\n12345 Musterstadt" => ['Weg', '4', '12345', 'Musterstadt'], "Weg 4\nbei Muster\n12345 Musterstadt" => ['Weg', '4', '12345', 'Musterstadt'], "Weg 4\nSeniorenheim Beispiel, Zi. 12\n12345 Musterstadt" => ['Weg', '4', '12345', 'Musterstadt'],
+    "Weg 4 Max Muster\n12345 Musterstadt" => ['Weg', '4', '12345', 'Musterstadt'], "Max Muster 3\nAm Bach\n12345 Musterstadt" => null, "Max Muster 1940\n12345 Musterstadt" => null, "Weg 12 5\n12345 Musterstadt" => null,
+    // Ausland
+    "Weg 12\nA-5020 Anderswo" => null, "Weg 12\n12345 Anderswo\nItalien" => null, "Weg 12\n5020 Anderswo\nÖsterreich" => null,
     "Am Bach\n12345 Musterstadt" => null, '12345 Musterstadt' => null, "Postfach 12\n12345 Musterstadt" => null, "Musterweg 3\n1234 Anderswo" => null] as $a => $soll)
     check(E::teile($a) === $soll, "Anschrift: $a → " . json_encode(E::teile($a), JSON_UNESCAPED_UNICODE));
 
@@ -86,6 +102,10 @@ check(str_contains($anna->get($einst)->body, 'Praxisweg 2, 12345 Musterstadt') &
 check(str_contains($seite($carla, $eva), 'data-ent-warten') && str_contains($seite($carla, $udo), 'data-ent-warten') && count($orte("stand = 'wartet'")) === 1, 'gleiche Anschrift in anderer Schreibweise: eine Zeile');
 $seite($carla, $kai);
 check(str_contains($seite($carla, $ohne), 'Dafür braucht es Straße mit Hausnummer') && count($orte()) === 3, 'ungenau: nichts vorgemerkt');
+// „1-3“ und „13“ sind verschiedene Häuser
+$pw = new ReflectionMethod(E::class, 'schluessel'); $ent = new E($env->db, $pdo, $dir);
+$key = static fn(string $a): string => $pw->invoke($ent, "$a\n12345 Musterstadt");
+check($key('Weg 1-3') !== $key('Weg 13') && $key('Weg 12/1') !== $key('Weg 121') && $key('Weg 5 1/2') !== $key('Weg 51/2') && $key('Weg 3 - 5') === $key('Weg 3–5') && $key('Müllerstraße 12 A') === $key('Muellerstr.12a'), 'Prüfwert der Hausnummer');
 check(array_column($orte("stand = 'wartet'"), 'adresse') === ["Hauptstr.\t5a\t12345\tMusterstadt", "Parkweg\t1\t12345\tMusterstadt"], 'Heimpatient: Anschrift des Heims, nicht die eigene');
 // Dienst nicht erreichbar: später noch einmal, keine Fehlermeldung
 $dienst(['status' => 503]);
@@ -108,6 +128,11 @@ check(str_contains($seite($carla, $kai), '5,2 km Luftlinie · KVB Zone Z3') && s
 check(str_contains($seite($carla, $heim, 'art=fest&'), '5,2 km Luftlinie · KVB Zone Z3'), 'am Heim');
 $dienst([]);
 check(!is_file($log), 'jede Anschrift nur einmal');
+// Viele Seiten zugleich: Eine hat die Zeile noch ohne Antwort gelesen und merkt erst danach vor
+$vor = new ReflectionMethod(E::class, 'vormerken');
+foreach (["Hauptstr. 5a\n12345 Musterstadt" => "orte.stand = 'offen'"] as $a => $wenn) $vor->invoke($ent, $pw->invoke($ent, $a), E::teile($a), $wenn);
+$vor->invoke($ent, 'praxis', E::teile("Praxisweg 2\n12345 Musterstadt"), 'orte.adresse <> excluded.adresse');
+check($orte("stand = 'wartet'") === [] && !is_file("$dir/entfernung.anstoss"), 'Antwort bleibt, keine zweite Anfrage');
 
 // ---- Treffer streng prüfen ----
 $faelle = [[[], 'nicht'], [[$haus('Teststraße', '8', 48.1, 11.5)], 'nicht'], [[$haus('Testweg', '7', 48.1, 11.5)], 'nicht'], [[$haus('Teststr.', '7', 48.1, 11.5, ['postcode' => '54321'])], 'nicht'],
@@ -133,9 +158,20 @@ check($carla->last->status === 303 && $carla->last->header('Location') === "/ver
 check(str_contains($seite($carla, $tim), '2,001 km Luftlinie · KVB Zone Z2') && str_contains($carla->last->body, 'von Hand</span>') && str_contains($carla->last->body, 'eingetragen von '), 'als Handeintrag erkennbar');
 $carla->post('/verwaltung/entfernung', ['aktion' => 'hand', 'von' => "r$eva", 'zone' => 'Z1']);
 check(str_contains($seite($carla, $eva), '<strong>GOÄ bis 2 km</strong>') && str_contains($seite($carla, $udo), '<strong>KVB Zone Z1</strong>'), 'nur Zone; gilt für beide an dieser Anschrift');
-foreach ([['km' => 'weit'], ['zone' => 'Z9'], []] as $x) { $carla->post('/verwaltung/entfernung', ['aktion' => 'hand', 'von' => "r$eva"] + $x); check(str_contains($carla->follow()->body, 'class="error"') && str_contains($carla->last->body, 'GOÄ bis 2 km'), 'falsche Eingabe ändert nichts: ' . json_encode($x)); }
+foreach ([['km' => 'weit'], ['zone' => 'Z9'], [], ['km' => '-3'], ['km' => '501'], ['km' => '1,9', 'zone' => 'Z3'], ['km' => '3<b>']] as $x) { $carla->post('/verwaltung/entfernung', ['aktion' => 'hand', 'von' => "r$eva"] + $x); check(str_contains($carla->follow()->body, 'class="error"') && str_contains($carla->last->body, 'GOÄ bis 2 km'), 'falsche Eingabe ändert nichts: ' . json_encode($x)); }
 $carla->post('/verwaltung/entfernung', ['aktion' => 'weg', 'von' => "r$eva"]);
 check(str_contains($seite($carla, $eva), '3,3 km Luftlinie · GOÄ über 2 bis 5 km'), 'Handeintrag entfernt: wieder berechnet, ohne neue Anfrage');
+$carla->post('/verwaltung/entfernung', ['aktion' => 'hand', 'von' => "r$eva", 'km' => '2 km', 'zone' => 'Z1']);
+check(str_contains($seite($carla, $eva), '2,0 km Luftlinie · GOÄ bis 2 km') && str_contains($carla->last->body, 'value="2"'), 'mit „km“ dahinter, passende Zone dazu');
+$carla->post('/verwaltung/entfernung', ['aktion' => 'weg', 'von' => "r$eva"]);
+check($carla->post('/verwaltung/entfernung', ['aktion' => 'hand', 'von' => "r$eva", 'km' => '1', 'csrf' => 'falsch'])->status === 403 && str_contains($seite($carla, $eva), '3,3 km'), 'ohne gültige Marke nichts');
+[$did] = $env->user('dora');
+$dora = new Browser($env); $dora->post('/anmelden', ['login' => 'dora', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+check($dora->post('/verwaltung/entfernung', ['aktion' => 'hand', 'von' => "r$eva", 'km' => '1'])->status === 403 && $dora->post('/verwaltung/entfernung', ['aktion' => 'hand', 'von' => 'b1', 'km' => '1'])->status === 403 && str_contains($seite($carla, $eva), '3,3 km'), 'ohne Recht nichts');
+// Seite im Hintergrund nachladen nimmt der sichtbaren die Meldung nicht weg
+$carla->post('/verwaltung/entfernung', ['aktion' => 'weg', 'von' => "r$eva"]);
+$carla->get("/verwaltung/patienten?id=$eva", ['x-praxisherz-hintergrund' => '1']);
+check(!str_contains($carla->last->body, 'Handeintrag entfernt') && str_contains($seite($carla, $eva), 'Handeintrag entfernt'), 'Meldung bleibt für die sichtbare Seite');
 check($carla->post('/verwaltung/entfernung', ['aktion' => 'hand', 'von' => 'x1', 'km' => '1'])->status === 400 && $carla->post('/verwaltung/entfernung', ['aktion' => 'hand', 'von' => 'r999999', 'km' => '1'])->status === 404, 'nur zu einem Eintrag');
 check((new Browser($env))->post('/verwaltung/entfernung', ['aktion' => 'hand', 'von' => "r$eva", 'km' => '1'])->status !== 200 && str_contains($seite($carla, $eva), '3,3 km'), 'ohne Anmeldung nichts');
 
@@ -149,6 +185,9 @@ check($carla->last->header('Location') === HausbesuchSeite::PFAD . '?id=' . $m[1
 // ---- Lage der Praxis: neue Anschrift wird neu gefragt, von Hand geht vor ----
 $env->db->store('praxis.anschrift', json_encode(['street' => 'Neuer Weg 8', 'city' => '12345 Musterstadt', 'contact' => '']));
 check(str_contains($seite($carla, $kai), 'wird berechnet') && $orte("schluessel = 'praxis'")[0]['stand'] === 'wartet', 'Praxis umgezogen');
+check(str_contains($seite($carla, $tim), '2,001 km') && str_contains($carla->last->body, 'andere Praxisanschrift als beim Eintragen – bitte prüfen'), 'Handeintrag von vor dem Umzug: bitte prüfen');
+$carla->post('/verwaltung/entfernung', ['aktion' => 'hand', 'von' => "r$tim", 'km' => '2,001']);
+check(!str_contains($seite($carla, $tim), 'bitte prüfen'), 'neu bestätigt');
 $anna->post(HausbesuchSeite::PFAD, ['aktion' => 'entfernung', 'an' => '1', 'breite' => '48', 'laenge' => '11,5']);
 check($anna->last->status === 422 && str_contains($anna->last->body, 'Breite: bitte als Zahl') && str_contains($anna->last->body, 'value="11,5"'), 'zu grobe Angabe: Meldung, Eingabe bleibt');
 $anna->post(HausbesuchSeite::PFAD, ['aktion' => 'entfernung', 'an' => '1', 'breite' => '48,000', 'laenge' => '11.570']);
@@ -173,7 +212,17 @@ check(count($orte()) === $vorher - 1 && str_contains($seite($carla, $kai), '5,2 
 (new Praxisherz\Core\Hausbesuche($env->db, new Zeiten($env->db), $dir))->leeren();
 check(array_column($orte(), 'schluessel') === ['praxis'], 'alle Patienten gelöscht');
 
+// ---- Datei von Basis 0.22.0-beta.492 (Fassung 1): wird beim Öffnen ergänzt, Besuche bleiben; der Dienst rührt die alte Fassung nicht an ----
+$alt = tmpdir();
+$q = new PDO("sqlite:$alt/hausbesuche.sqlite", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+foreach ($pdo->query("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND tbl_name <> 'orte'")->fetchAll(PDO::FETCH_COLUMN) as $sql) $q->exec($sql);
+$q->exec("INSERT INTO besuche (rid, grund, erstellt, geaendert) VALUES ($eva, 'Verband', 1, 1)"); $q->exec('PRAGMA user_version = 1');
+exec('python3 -IBc ' . escapeshellarg('import sys; from pathlib import Path; sys.path.insert(0, "' . dirname(__DIR__, 2) . '/core/lib"); from praxisherz import entfernung; print(entfernung.lauf(Path(sys.argv[1])))') . ' ' . escapeshellarg($alt), $aus2);
+check($aus2 === ['(0, True)'], 'alte Fassung: ' . implode($aus2));
+$h2 = new Praxisherz\Core\Hausbesuche($env->db, new Zeiten($env->db), $alt);
+check((int)$q->query('PRAGMA user_version')->fetchColumn() === 2 && $q->query('SELECT grund FROM besuche')->fetchColumn() === 'Verband' && $q->query('SELECT COUNT(*) FROM orte')->fetchColumn() == 0 && $h2->entfernung()->fuer("Weg 1\n12345 Musterstadt")['stand'] === 'aus', 'umgestellt, weiter ausgeschaltet');
+
 // ---- Nichts davon im Protokoll ----
 $audit = (string)file_get_contents($env->audit->path());
-check(!preg_match('/Hauptstr|Parkweg|Teststra|Praxisweg|48\.0/', $audit) && str_contains($audit, 'entfernung-einstellung'), 'Protokoll ohne Anschrift und Lage');
+check(!preg_match('/Hauptstr|Weg |Parkweg|Teststra|Praxisweg|48\.0/', $audit) && str_contains($audit, 'entfernung-einstellung'), 'Protokoll ohne Anschrift und Lage');
 echo "Entfernung: ok\n";

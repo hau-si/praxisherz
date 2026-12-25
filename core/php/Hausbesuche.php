@@ -48,7 +48,7 @@ final class Hausbesuche {
             if ($da < 1) $this->fassung1();
             // Lage der Anschriften für Luftlinie und Wegegeldzone (Entfernung): Prüfwert statt Anschrift; „adresse“ nur, solange der Dienst sie noch fragen muss
             if ($da < 2) $this->pdo->exec("CREATE TABLE orte (schluessel TEXT PRIMARY KEY, stand TEXT NOT NULL, adresse TEXT NOT NULL DEFAULT '', breite REAL, laenge REAL, gefunden TEXT NOT NULL DEFAULT '',
-                seit INTEGER NOT NULL DEFAULT 0, gefragt INTEGER NOT NULL DEFAULT 0, versuche INTEGER NOT NULL DEFAULT 0, hand TEXT NOT NULL DEFAULT '', hand_wer TEXT NOT NULL DEFAULT '')");
+                seit INTEGER NOT NULL DEFAULT 0, gefragt INTEGER NOT NULL DEFAULT 0, versuche INTEGER NOT NULL DEFAULT 0, hand TEXT NOT NULL DEFAULT '', hand_wer TEXT NOT NULL DEFAULT '', hand_praxis TEXT NOT NULL DEFAULT '')");
             if ($da < self::FASSUNG) $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
         });
     }
