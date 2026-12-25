@@ -91,8 +91,9 @@ for ($n = $anfang; $n < $anfang + $runden; $n++) {
     $leute = [1, Ressourcen::speichern(0, ['name' => 'MFA', 'art' => 'person', 'spuren' => '1', 'login' => 'carla'], ['beispiel', 'carla'])];
     $arten = [];
     foreach (['akut', Terminarten::speichern($k, '', ['name' => 'Blutabnahme', 'dauer' => 10])] as $i => $art) {
-        $a = ['dauer' => 5 * $z(1, 4), 'puffer_vor' => 5 * $z(0, 1) * $z(0, 1), 'puffer_nach' => 5 * $z(0, 1) * $z(0, 1), 'luft' => $eins([0, 0, 3, 4, 5]), 'wer' => $eins([[1], $leute, $leute]), 'bleibt' => $eins([100, 50, 0]), 'tag' => $eins([null, 2, 4]), 'woche' => $eins([null, 4, 9]), 'je' => $eins([null, null, 2, 5])];
+        $a = ['dauer' => 5 * $z(1, 4), 'puffer_vor' => 5 * $z(0, 1) * $z(0, 1), 'puffer_nach' => 5 * $z(0, 1) * $z(0, 1), 'luft' => $eins([0, 0, 3, 4, 5]), 'wer' => $eins([[1], $leute, $leute]), 'bleibt' => $eins([100, 50, 0]), 'tag' => $eins([null, 2, 4]), 'woche' => $eins([null, 4, 9]), 'je' => $eins([null, null, 2, 5]), 'gibt' => null];
         Terminarten::speichern($k, $art, ['dauer' => (string)$a['dauer'], 'puffer_vor' => (string)$a['puffer_vor'], 'puffer_nach' => (string)$a['puffer_nach']]);
+        if (!$z(0, 2)) Terminarten::speichern($k, $art, ['takt' => (string)$eins([5, 10, 30])]);          // auch öfter, als ein Termin dauert
         $a['takt'] = (int)Terminarten::eine($art)['takt']; $a['schritt'] = (int)ceil(($a['puffer_vor'] + $a['dauer'] + $a['puffer_nach']) / $a['takt']) * $a['takt'];
         Speicher::tun('UPDATE terminarten SET luft = CAST(? AS INTEGER) WHERE kennung = ?', [$a['luft'], $art]);
         Ressourcen::bedarfSpeichern($k, $art, $a['wer'], []); Besetzung::speichern($art, (string)$a['bleibt']); Obergrenze::speichern($art, ['max_tag' => (string)$a['tag'], 'max_woche' => (string)$a['woche']]);
@@ -104,12 +105,35 @@ for ($n = $anfang; $n < $anfang + $runden; $n++) {
         }
         $arten[$art] = $a;
     }
+    // Freie Zeiten abgeben, wenn beide dieselbe Person brauchen
+    if (array_intersect(...array_column($arten, 'wer'))) foreach ([array_keys($arten), array_reverse(array_keys($arten))] as [$von, $an]) if ($z(0, 1)) Abgeben::speichern($von, ['reserve_tage' => (string)($arten[$von]['gibt'] = $eins([0, 1, 3, 10])), 'an' => [$an]]);
     $standSchon = []; $sperren = []; $zuTage = []; $knapp = []; $personal = []; $anteil = $eins([33, 50, 67]); $vorlauf = $eins([15, 60]);
+    /** Luft ist jede (luft + 1)-te überschneidungsfreie Zeit des Zeitraums und alles, was in sie hineinreicht */
+    $luftBei = static function (array $a, int $von, int $bis, int $m): bool {
+        if ($a['luft']) for ($x = $von + $a['luft'] * $a['schritt']; $x + $a['dauer'] <= $bis; $x += ($a['luft'] + 1) * $a['schritt']) if ($m < $x + $a['dauer'] && $m + $a['dauer'] > $x) return true;
+        return false;
+    };
     /** Nachrechnung: [Beginn (Minuten) => [Grund, geht verteilt online]] */
-    $rechne = static function (string $art, string $tag) use (&$arten, &$sperren, &$zuTage, &$knapp, &$personal, &$anteil, $leute, $urlaub, $feiertag, $halb, $feiertage, $soll, $wt, $plus): array {
+    $rechne = static function (string $art, string $tag) use (&$arten, &$sperren, &$zuTage, &$knapp, &$personal, &$anteil, $leute, $urlaub, $feiertag, $halb, $feiertage, $soll, $wt, $plus, $luftBei): array {
         $a = $arten[$art];
-        $regel = $soll($tag, array_fill_keys(array_diff(array_keys($a['zeiten']), ['normal', 'tag']), 1), [$urlaub], [$feiertag], array_keys($a['zeiten']['tag'] ?? []), [''])[0];
-        $zeiten = $regel === 'tag' ? $a['zeiten']['tag'][$tag] : $a['zeiten'][$regel][TAGE[$wt($tag) - 1]];
+        $gueltig = static function (array $a) use ($tag, $soll, $urlaub, $feiertag, $wt): array {
+            $regel = $soll($tag, array_fill_keys(array_diff(array_keys($a['zeiten']), ['normal', 'tag']), 1), [$urlaub], [$feiertag], array_keys($a['zeiten']['tag'] ?? []), [''])[0];
+            return $regel === 'tag' ? [$regel, $r = $a['zeiten']['tag'][$tag], (bool)$r] : [$regel, $a['zeiten'][$regel][TAGE[$wt($tag) - 1]], (bool)array_filter($a['zeiten'][$regel])];
+        };
+        [$regel, $zeiten, $ueberhaupt] = $gueltig($a);
+        $stuecke = array_map(static fn(array $x): array => [$x[0], $x[1], $a['wer'], '', []], $zeiten);
+        // Abgegebene Zeiten der anderen Terminart ab dem x-ten Praxistag vorher, ohne die eigenen; nicht, wenn hier ausdrücklich „keine Termine“ steht
+        foreach ($arten as $von => $g) if ($von !== $art && $g['gibt'] !== null && ($wer = array_values(array_intersect($a['wer'], $g['wer']))) && ($ueberhaupt || $regel === 'normal')) {
+            for ($ab = $tag, $x = $g['gibt']; $x > 0; ) { $ab = $plus($ab, -1); if ($wt($ab) < 6 && $ab !== $feiertag && ($ab < $urlaub[0] || $ab > $urlaub[1])) $x--; }
+            if ($ab > Zeit::heute()) continue;
+            [$rg, $zg] = $gueltig($g); $bg = isset($knapp[$tag]) && $rg !== 'tag' ? $g['bleibt'] : 100;
+            foreach ($zg as [$x, $y]) {
+                $halten = [];
+                for ($m = $x; $m + $g['dauer'] <= $y; $m += $g['takt']) { $j = intdiv($m - $x, $g['schritt']); if ($bg === 0 || ($bg === 50 && $j % 2)) $halten[] = [$m, $m + $g['dauer'], 'knapp']; elseif ($luftBei($g, $x, $y, $m)) $halten[] = [$m, $m + $g['dauer'], 'luft']; }
+                // Übrig bleibt, was keine eigene Zeit ist: minutenweise nachgesehen
+                for ($m = $x, $beginn = null; $m <= $y; $m++) { $frei = $m < $y && !array_filter($zeiten, static fn(array $e): bool => $m >= $e[0] && $m < $e[1]); if ($frei && $beginn === null) $beginn = $m; if (!$frei && $beginn !== null) { $stuecke[] = [$beginn, $m, $wer, $von, $halten]; $beginn = null; } }
+            }
+        }
         $zaehlt = static fn(array $x): bool => $x['terminart'] === $art && !in_array($x['stand'], ['abgesagt', 'verlegt'], true);
         $mo = $plus($tag, 1 - $wt($tag)); $so = $plus($mo, 6);
         $alle = array_filter(Speicher::zeilen('SELECT * FROM termine'), $zaehlt); $draussen = Speicher::zeilen("SELECT * FROM online WHERE stand IN ('angeboten', 'wird_geholt')");
@@ -119,19 +143,18 @@ for ($n = $anfang; $n < $anfang + $runden; $n++) {
         $belegt = [];
         foreach (Speicher::zeilen('SELECT ressource, zelle, termin FROM zellen') as $c) $belegt[$c['ressource']][(int)$c['zelle']] = $c['termin'] !== null;
         $o = [];
-        foreach ($zeiten as [$von, $bis]) {
+        foreach ($stuecke as [$von, $bis, $wer, $quelle, $halten]) {
             $drin = static fn(array $x): bool => (int)$x['beginn'] >= Zeit::punkt($tag, $von) && (int)$x['beginn'] < Zeit::punkt($tag, $bis) && !($x['eingeschoben'] ?? 0);
-            $raumVoll = $a['je'] !== null && $je($drin) >= $a['je'];
+            $raumVoll = $quelle === '' && $a['je'] !== null && $je($drin) >= $a['je'];
             $nr = 0;
             for ($m = $von; $m + $a['dauer'] <= $bis; $m += $a['takt']) {
                 $ende = $m + $a['dauer']; $punkt = (int)Zeit::punkt($tag, $m);
-                // Luft: jede (luft + 1)-te überschneidungsfreie Zeit; gestrichen bei „jede zweite“: 2., 4., 6. …
-                $luft = false; $gestrichen = false; $bleibt = isset($knapp[$tag]) && $regel !== 'tag' ? $a['bleibt'] : 100;
+                // Gestrichen bei „jede zweite“: 2., 4., 6. …
+                $luft = $luftBei($a, $von, $bis, $m); $gestrichen = false; $bleibt = isset($knapp[$tag]) && $regel !== 'tag' ? $a['bleibt'] : 100;
                 for ($j = 0, $x = $von; $x < $bis; $j++, $x += $a['schritt']) {
-                    if ($a['luft'] && $j % ($a['luft'] + 1) === $a['luft'] && $x + $a['dauer'] <= $bis && $m < $x + $a['dauer'] && $ende > $x) $luft = true;
                     if ($bleibt === 0 || ($bleibt === 50 && $j % 2 && $m >= $x && $m < $x + $a['schritt'])) $gestrichen = true;
                 }
-                $da = array_filter($a['wer'], static fn(int $p): bool => match ($personal[$p][$tag] ?? '') { 'ganz' => false, 'vm' => $m >= 720, 'nm' => $ende <= 720, default => true });
+                $da = array_filter($wer, static fn(int $p): bool => match ($personal[$p][$tag] ?? '') { 'ganz' => false, 'vm' => $m >= 720, 'nm' => $ende <= 720, default => true });
                 $trifft = static fn(int $p): bool => (bool)array_filter($sperren, static fn(array $s): bool => $s['tag'] === $tag && in_array($s['person'], [0, $p], true) && $m < $s['bis'] && $ende > $s['von']);
                 $offen = array_filter($da, static fn(int $p): bool => !$trifft($p)); $gesperrt = !$offen; $wahl = $offen ?: $da;
                 $frei = static function (int $p, bool $mitOnline) use ($belegt, $punkt, $a): bool { for ($c = $punkt - 60 * $a['puffer_vor']; $c < $punkt + 60 * ($a['dauer'] + $a['puffer_nach']); $c += 300) if (isset($belegt[$p][$c / 300]) && ($mitOnline || $belegt[$p][$c / 300])) return false; return true; };
@@ -139,12 +162,15 @@ for ($n = $anfang; $n < $anfang + $runden; $n++) {
                 $grund = match (true) {
                     $tag >= $urlaub[0] && $tag <= $urlaub[1] => 'zu', $tag === $feiertag => 'zu', $tag === $halb && $m < 600 && $ende > 540 => 'zu', !$da => 'weg', !$geht && !$online => 'belegt', $punkt + 60 * $a['dauer'] <= Zeit::jetzt() => 'vorbei',
                     isset($zuTage[$tag]) => 'tag', $gesperrt => 'gesperrt', (bool)$online => 'online', $gestrichen => 'knapp', $raumVoll || $voll => 'voll', $luft => 'luft', default => 'frei' };
+                // Was die andere Terminart selbst frei hält, bleibt es auch hier
+                foreach ($halten as [$x, $y, $was]) if ($m < $y && $ende > $x && ($grund === 'frei' || $grund === 'luft' || $grund === 'voll')) $grund = $was === 'knapp' ? 'knapp' : ($grund === 'frei' ? 'luft' : $grund);
                 // Verteilung: nur überschneidungsfreie Zeiten, die weder Luft noch gestrichen sind, werden gezählt; die erste bleibt beim Team
                 $verteilt = false;
                 if (($m - $von) % $a['schritt'] === 0 && !$luft && !$gestrichen) { $verteilt = match ($anteil) { 33 => $nr % 3 === 2, 50 => $nr % 2 === 1, 67 => $nr % 3 > 0 }; $nr++; }
-                $o[$m] = ['grund' => $grund, 'verteilt' => $verteilt, 'raum' => $von, 'ende' => $ende];
+                $o[$m] = ['grund' => $grund, 'verteilt' => $verteilt, 'raum' => $von, 'ende' => $ende, 'quelle' => $quelle ?: $art];
             }
         }
+        ksort($o);
         return $o;
     };
     $kurz = static fn(string $g): string => match (true) { in_array($g, ['Urlaub', 'Feiertag', 'Fortbildung'], true) => 'zu', str_ends_with($g, 'nicht da') => 'weg', $g === 'Tag gesperrt' || $g === \PraxisherzKalender\Tagessperre::GRUND => 'tag', str_starts_with($g, 'gesperrt') => 'gesperrt', $g === '' => 'frei',
@@ -161,19 +187,19 @@ for ($n = $anfang; $n < $anfang + $runden; $n++) {
     $aussen = static function (string $wo) use (&$arten, $rechne, &$anteil, &$vorlauf, &$paket, $plus, $wt, $n, &$standSchon): void {
         $a = $arten['akut']; $je = [];
         // Neu geht nur Bestätigtes hinaus; was schon draußen steht, bleibt auch, wenn die Bestätigung mit der gewöhnlichen Woche wegfiel
-        $gilt = static fn(string $tag, int $x): bool => isset($standSchon[$tag][$x]) || T2medSperre::gilt('akut', $tag, $x, $x + $a['dauer'], $paket);
+        $gilt = static fn(string $tag, int $x, string $quelle): bool => isset($standSchon[$tag][$x]) || T2medSperre::gilt($quelle, $tag, $x, $x + $a['dauer'], $paket);
         foreach (soll()['angebot'] ?? [] as $x) $je[Zeit::tagVon($x['beginn'])][] = Zeit::minuteVon($x['beginn']);
         $gebucht = static fn(string $von, string $bis): int => Speicher::zahl("SELECT COUNT(*) FROM termine WHERE terminart = 'akut' AND quelle = 'homepage' AND stand NOT IN ('abgesagt', 'verlegt') AND tag BETWEEN ? AND ?", [$von, $bis]);
         $woche = [];
         for ($i = 0, $h = Zeit::heute(); $i <= 14; $i++) {
             $tag = $plus($h, $i); $da = $je[$tag] ?? []; $r = $rechne('akut', $tag); $m = "Anfang $n, $wo, online am $tag: " . json_encode([$da, $r, $a]);
-            foreach ($da as $x) check(isset($r[$x]) && $r[$x]['verteilt'] && in_array($r[$x]['grund'], ['online', 'frei', 'voll'], true) && $gilt($tag, $x) && Zeit::punkt($tag, $x) - 60 * $vorlauf > Zeit::jetzt(), Zeit::uhr($x) . " $m");
+            foreach ($da as $x) check(isset($r[$x]) && $r[$x]['verteilt'] && in_array($r[$x]['grund'], ['online', 'frei', 'voll'], true) && $gilt($tag, $x, $r[$x]['quelle']) && Zeit::punkt($tag, $x) - 60 * $vorlauf > Zeit::jetzt(), Zeit::uhr($x) . " $m");
             for ($x = 1; $x < count($da); $x++) check($da[$x] - $da[$x - 1] >= $a['schritt'], "überschneidet sich: $m");
             $woche[$plus($tag, 1 - $wt($tag))][] = [$tag, count($da)];
             if ($a['tag'] !== null) check(count($da) + $gebucht($tag, $tag) <= max(intdiv($a['tag'] * $anteil, 100), $gebucht($tag, $tag)), "mehr als der Anteil der Höchstzahl: $m");
-            if ($a['je'] !== null) foreach (array_unique(array_column($r, 'raum')) as $raum) check(count(array_filter($da, static fn(int $x): bool => $r[$x]['raum'] === $raum)) <= intdiv($a['je'] * $anteil, 100), "mehr als der Anteil je Zeitraum: $m");
+            if ($a['je'] !== null) foreach (array_unique(array_column(array_filter($r, static fn(array $x): bool => $x['quelle'] === 'akut'), 'raum')) as $raum) check(count(array_filter($da, static fn(int $x): bool => $r[$x]['raum'] === $raum)) <= intdiv($a['je'] * $anteil, 100), "mehr als der Anteil je Zeitraum: $m");
             if ($a['tag'] === null && $a['woche'] === null && $a['je'] === null && $i > 0) {
-                $sollen = array_keys(array_filter($r, static fn(array $x, int $x0): bool => $x['verteilt'] && in_array($x['grund'], ['online', 'frei'], true) && $gilt($tag, $x0) && Zeit::punkt($tag, $x0) - 60 * $vorlauf > Zeit::jetzt(), ARRAY_FILTER_USE_BOTH));
+                $sollen = array_keys(array_filter($r, static fn(array $x, int $x0): bool => $x['verteilt'] && in_array($x['grund'], ['online', 'frei'], true) && $gilt($tag, $x0, $x['quelle']) && Zeit::punkt($tag, $x0) - 60 * $vorlauf > Zeit::jetzt(), ARRAY_FILTER_USE_BOTH));
                 check($da === $sollen, 'es fehlt ' . json_encode(array_values(array_diff($sollen, $da))) . " $m");
             }
         }
