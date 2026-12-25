@@ -45,13 +45,21 @@ $z = explode("\r\n", trim(aw_beispiel('ebm'))); $kopf = array_shift($z);
 check($lesen($kopf . "\r\n" . implode("\r\n", array_reverse($z)))->pruefwert() === $s->pruefwert() && $lesen(aw_beispiel('ebm', true))->pruefwert() !== $s->pruefwert(), 'Prüfwert');
 
 // ---- Alles oder nichts; Meldungen ohne Inhalt der Datei
-foreach (['Name', 'Nachname', 'Patient', 'Pat.-Nr.', 'Geburtsdatum', 'geb. am', 'Versichertennummer', 'Versicherten-Nr.', 'KVNR', 'Straße', 'PLZ', 'Telefon', 'Diagnosen', 'VersichertenStatusX', 'E-Mail'] as $sp) {
+foreach (['Name', 'Nachname', 'Patient', 'Pat.-Nr.', 'Geburtsdatum', 'geb. am', 'Versichertennummer', 'Versicherten-Nr.', 'KVNR', 'Straße', 'PLZ', 'Telefon', 'Diagnosen', 'VersichertenStatusX', 'E-Mail', 'PatNr', 'Versicherter', 'VNR', 'Fallnummer', 'Fall-ID', 'Geschlecht', 'Alter', 'Behandlungsdatum'] as $sp) {
     $m = scheitert(fn() => $lesen("Ziffer;Leistungstext;Anzahl;Summe (€);$sp\n1;x;2;3;Mustermann\n"), "Spalte $sp");
     check(str_contains($m, 'Angaben zu Patienten') && !str_contains($m, 'Mustermann'), "$sp: $m");
 }
-foreach (["Ziffer;Leistungstext;Anzahl;Summe (€)\n1;x;2;3\n2;geheim;zwei;3\n" => 'In Zeile 3 ist die Anzahl keine Zahl.', "Ziffer;Leistungstext;Anzahl;Summe (€)\n1;geheim;2;1.234,50\n" => 'In Zeile 2 ist die Summe kein Betrag wie „123,45“.',
-    "Ziffer;Leistungstext;Anzahl;Summe (€)\n1;geheim\n" => 'Zeile 2 ist unvollständig. Bitte die Datei in T2med neu ausgeben.', "Ziffer;Leistungstext;Anzahl;Summe (€)\n;geheim;1;1\n" => 'In Zeile 2 fehlt eine gültige Ziffer.', "Vertrag;Ziffer;Leistungstext;Anzahl;Summe\n;1;geheim;1;1\n" => 'In Zeile 2 fehlt der Vertrag.', '' => 'Die Datei ist leer.'] as $csv => $soll) check(scheitert(fn() => $lesen((string)$csv), $soll) === $soll, $soll);
+foreach (["Ziffer;Leistungstext;Anzahl;Summe (€)\n1;x;2;3\n2;geheim;zwei;3\n" => 'In Zeile 3 ist die Anzahl keine Zahl.', "Ziffer;Leistungstext;Anzahl;Summe (€)\n1;geheim;2;1.234,50\n" => 'In Zeile 2 ist die Summe kein Betrag wie „1234,56“ (ohne Tausenderpunkt).',
+    "Ziffer;Leistungstext;Anzahl;Summe (€)\n1;geheim\n" => 'Zeile 2 ist nicht lesbar: Die Felder passen nicht zur Kopfzeile. Bitte die Datei in T2med neu ausgeben.', "Ziffer;Leistungstext;Anzahl;Summe (€)\n;geheim;1;1\n" => 'In Zeile 2 fehlt eine gültige Ziffer.', "Vertrag;Ziffer;Leistungstext;Anzahl;Summe\n;1;geheim;1;1\n" => 'In Zeile 2 fehlt der Vertrag.', '' => 'Die Datei ist leer.'] as $csv => $soll) check(scheitert(fn() => $lesen((string)$csv), $soll) === $soll, $soll);
 foreach (["a,b,c\n1,2,3\n", "%PDF-1.7\n", "PK\x03\x04\0\0", "Ziffer;Anzahl\n1;2\n"] as $csv) check(str_contains(scheitert(fn() => $lesen($csv), 'fremd'), 'keine Statistik aus T2med'), 'unbekannte Datei');
 check(str_contains(scheitert(fn() => $lesen("Ziffer;Leistungstext;Anzahl;Summe (€)\n"), 'nur Kopf'), 'keine Ziffern') && str_contains(scheitert(fn() => $lesen(str_repeat('x', 2000001)), 'groß'), 'zu groß'), 'leer, zu groß');
 check(str_contains(scheitert(fn() => $lesen("Ziffer;Ziffer;Leistungstext;Anzahl;Summe (€)\n1;2;x;1;1\n"), 'doppelt'), 'zweimal'), 'doppelte Spalte');
+// Nie Zahlen aus der falschen Spalte: Semikolon im Text ohne Anführungszeichen, ein offenes Anführungszeichen verschluckt die nächste Zeile
+$h = "Ziffer;Leistungstext;Anzahl;Summe (€)\n";
+foreach (["1;Text;5;7;12\n", "1;\"a;1;1,00\n2;\"b;2;2,00\n", "1;\"a;1;1,00\n2;b;2;2,00\n"] as $csv) check(str_contains(scheitert(fn() => $lesen($h . $csv), 'verrutscht'), 'passen nicht zur Kopfzeile'), $csv);
+check($lesen($h . "1;x;5;7;;\n")->summe() === 7 * Zahl::EURO && $lesen($h . "1;\"zwei\nZeilen\";5;7\n")->zeilen["\t1\t"]['text'] === 'zwei Zeilen', 'leere Felder am Ende und ein Umbruch im Text gehen');
+check($lesen($h . "1;x;2;3\nSumme;;2;3\nInsgesamt;;2;3\n")->summe() === 3 * Zahl::EURO, 'Summenzeile in der Spalte Ziffer');
+// Zu große Zahlen und Riesenzeilen: klare Meldung statt Abbruch
+check(str_contains(scheitert(fn() => $lesen($h . str_repeat("1;x;1;99999999,99\n", 300)), 'zu viel Geld'), 'zu hoch'), 'Beträge zu hoch');
+check(str_contains(scheitert(fn() => $lesen(str_repeat(';', 1990000)), 'Riesenzeile'), 'keine Statistik'), 'Riesenzeile');
 echo "Auswertung, Lesen: ok\n";

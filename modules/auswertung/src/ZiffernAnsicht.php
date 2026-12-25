@@ -36,7 +36,7 @@ final class ZiffernAnsicht extends Ansicht {
         $orte = []; $gr = [];
         foreach ($w->zeilen as $z) { $orte[$z['b'] === 'hzv' ? 'v:' . $z['v'] : ($z['b'] === 'goae' ? 'a:' . $z['a'] : '')] = self::ort($z, $g); $gr[$z['gruppe']] = $g->gruppenname($z['gruppe']); }
         unset($orte['']); asort($orte);
-        $o = '<div class="aw-filter" data-aw-filter hidden><input type="search" placeholder="Ziffer oder Leistung suchen" aria-label="Ziffer oder Leistung suchen" data-aw-suche><div class="vg-chips" role="group" aria-label="Bereich">';
+        $o = '<div class="aw-filter" data-aw-filter hidden><input type="search" placeholder="Ziffer suchen" aria-label="Ziffer oder Leistung suchen" data-aw-suche><div class="vg-chips" role="group" aria-label="Bereich">';
         foreach ($w->bereiche as $b => $_) $o .= '<button type="button" class="vg-chip" data-aw-bereich="' . $b . '" aria-pressed="false">' . Statistik::BEREICHE[$b] . '</button>';
         if ($mit) $o .= '<button type="button" class="vg-chip" data-aw-stark aria-pressed="false">nur starke Änderungen</button>';
         $o .= '</div>';
@@ -64,12 +64,13 @@ final class ZiffernAnsicht extends Ansicht {
 
     /** Dieselbe Leistung über EBM und alle HZV-Verträge zusammen */
     private static function gruppen(Vergleich $w, array $person): string {
-        $g = $w->gruppen; $je = [];
+        $g = $w->gruppen; $je = []; $eines = count($w->vorquartale()) === 1;
         foreach ($w->zeilen as $z) {
-            $x = $je[$z['gruppe']] ?? ['jetzt' => 0, 'vor' => null, 'voll' => true, 'teile' => []];
+            $x = $je[$z['gruppe']] ?? ['jetzt' => 0, 'vor' => $eines ? 0 : null, 'voll' => true, 'teile' => []];
             $x['jetzt'] += $z['jetzt'];
-            if ($z['vor'] === null || $z['laufend']) $x['voll'] = false;
-            if ($z['vor'] !== null) $x['vor'] = (int)$x['vor'] + $z['vor'];
+            if ($z['laufend']) $x['voll'] = false;
+            // Fehlt ein Teil im früheren Quartal (z. B. HZV nicht eingelesen), stünde Ganzes neben Halbem: dann keine Vergleichszahl
+            $x['vor'] = $z['vor'] === null || $x['vor'] === null ? null : $x['vor'] + $z['vor'];
             $o = $z['b'] === 'goae' ? 'Privat' : self::ort($z, $g); $x['teile'][$o] = ($x['teile'][$o] ?? 0) + $z['jetzt'];
             $je[$z['gruppe']] = $x;
         }

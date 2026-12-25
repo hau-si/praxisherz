@@ -109,7 +109,17 @@ lies(aw_beispiel('hzv'), '2026-4', false, 'E', tag('2026-12-20')); check((int)Ei
 check((new Vergleich('2027-1', $g))->bereiche === [], 'nicht eingelesen');
 
 // ---- Benutzer: erst nach dem Einschalten, Ausschalten löscht
-Einst::setzen('je_benutzer', true); lies(aw_beispiel('ebm', true), '2024-4'); check(Vergleich::kuerzel('2024-4', 'benutzer') === ['eb', 'cm'], 'je Benutzer');
+// Dieselbe Datei noch einmal: erst seit dem Einschalten bringt sie die Benutzer mit, danach ist sie doppelt
+$v = Einlesen::pruefen(new CsvQuelle(aw_beispiel('ebm', true)), 'erika')['lagen']['2025-3']; check($v['sperre'] !== '', 'gleiche Datei: gesperrt');
+Einst::setzen('je_benutzer', true); $v = Einlesen::pruefen(new CsvQuelle(aw_beispiel('ebm', true)), 'erika')['lagen']['2025-3']; check($v['sperre'] === '' && $v['ersetzt'], 'mit Benutzern: ersetzbar');
+lies(aw_beispiel('ebm', true), '2025-3', true); check(Einlesen::pruefen(new CsvQuelle(aw_beispiel('ebm', true)), 'erika')['lagen']['2025-3']['sperre'] !== '' && Vergleich::kuerzel('2025-3', 'benutzer') === ['eb', 'cm'], 'danach wieder gesperrt');
+lies(aw_beispiel('ebm', true), '2024-4'); check(Vergleich::kuerzel('2024-4', 'benutzer') === ['eb', 'cm'], 'je Benutzer');
+
+// ---- Lücken sind keine Null: Datei ohne Spalten der Ärzte
+$ohne = static fn(int $n): string => "Ziffer;Leistungstext;Anzahl;Summe (€)\n03001;P;500;1\n03230;G;$n;1\n";
+$mitA = static fn(int $n): string => "Ziffer;Leistungstext;Anzahl;Summe (€);Arztrolle: EB(999999901)\n03001;P;500;1;500\n03230;G;$n;1;$n\n";
+lies($ohne(200), '2023-1'); lies($mitA(100), '2024-1'); $w = new Vergleich('2024-1', $g); check($w->jeArzt([$w->finde('ebm', '', '03230', '')]) === [], 'früher ohne Ärzte: nur die Summe');
+lies($mitA(300), '2025-1'); $w = new Vergleich('2025-1', $g); check($w->jeArzt([$w->finde('ebm', '', '03230', '')]) === [['name' => Einst::name('EB'), 'jetzt' => 300, 'vor' => 100]], 'beide mit Ärzten');
 
 // ---- Hinweis der Module: ab zwei Wochen nach Quartalsende, leise, nur mit Recht
 $r = ['einlesen' => true]; heute('2027-01-14'); check(Hinweise::liste($r, '/auswertung') === [], 'noch keine zwei Wochen');

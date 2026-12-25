@@ -120,6 +120,13 @@ $v = $pruefen(aw_beispiel('ebm', false, 30)); $nehmen(['dateien' => [['id' => $v
 $h = anfrage('/?q=2026-4')['html']; check(str_contains($h, '4. Quartal 2026 läuft noch, Stand 05.10.') && !str_contains($h, 'Weniger:'), 'läuft noch');
 check(str_contains(anfrage('/')['html'], 'aria-current="true">3. Quartal 2026'), 'vorgewählt ist das letzte ganze Quartal');
 
+// ---- Texte aus der Datei bleiben Text; Ganzes nie neben Halbem; Vorquartal nur mit Hinweis
+lies("Ziffer;Leistungstext;Anzahl;Summe (€);Arztrolle: <b>X\n<img src=x>;\"<script>alert(1)</script>\";50;5;50\n=1+1;\"' onclick=x\";60;6;60\n01410;Besuch;40;4;40\n", '2024-1');
+foreach (['/?q=2024-1', '/ziffern?q=2024-1', '/ziffern?q=2024-1&b=ebm&v=&z=%3Cimg%20src%3Dx%3E&a=', '/einstellungen'] as $s) { $h = anfrage($s)['html']; check(!str_contains($h, '<img src=x') && !str_contains($h, '<script>') && !str_contains($h, "' onclick") && !str_contains($h, '<b>X'), "$s: Text bleibt Text"); }
+lies("Ziffer;Leistungstext;Anzahl;Summe (€)\n01410;Besuch;55;5\n", '2024-2'); lies("Vertrag;Ziffer;Leistungstext;Anzahl;Summe\nTK_HZV;1410;Besuch;30;3\nTK_HZV;0000;K;90;0\n", '2024-2');
+check(str_contains(anfrage('/?q=2024-2')['html'], 'verglichen mit 1. Quartal 2024, weil das Vorjahr fehlt.'), 'Vorquartal wird gesagt');
+$h = anfrage('/ziffern?q=2024-2&ansicht=gruppen')['html']; check(preg_match('~>Besuche</a>.*?<strong>85</strong></td><td class="z muted">–</td>~s', $h) === 1, 'HZV fehlt im früheren Quartal: keine Vergleichszahl für EBM und HZV zusammen');
+
 // ---- Hinweise der Module, feste Dateien, Haken
 check(json_decode(anfrage('/hinweise', null, 'ansehen')['html'], true) === ['hinweise' => []] && anfrage('/hinweise', [])['code'] === 405, 'Hinweise');
 check(str_contains(anfrage('/assets/auswertung.css', null, '')['html'], '.aw-zwei') && anfrage('/assets/..%2findex.php')['code'] === 404, 'feste Dateien ohne Recht');

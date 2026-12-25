@@ -9,11 +9,12 @@ namespace PraxisherzAuswertung;
 final class CsvQuelle implements Quelle {
     public const MAX = 2_000_000;
     public const ZEILEN = 5000;
+    private const ZEILE = 100_000;
     private const FREMD = 'Das ist keine Statistik aus T2med, die Praxisherz kennt. Es gehen die Exporte von „EBM-Ziffern“, „GOÄ-Ziffern“ und „HZV“.';
     /** Spalten, die es nur in dieser Art gibt; alle müssen da sein. */
     private const MERKMALE = ['hzv' => ['Vertrag', 'Ziffer', 'Leistungstext', 'Anzahl', 'Summe'], 'goae' => ['Ziffer', 'Leistungstext', 'Anzahl', 'Abr.-Art', 'Summe (€)'], 'ebm' => ['Ziffer', 'Leistungstext', 'Anzahl', 'Summe (€)']];
     private const BEKANNT = ['Vertrag', 'Ziffer', 'Leistungstext', 'Anzahl', 'Abr.-Art', 'Wert', 'Betrag', 'Faktor', 'Summe', 'Cent/Punkt', 'Wert (€)', 'Sachkosten (€)', 'Summe (€)', 'VersichertenStatusM', 'VersichertenStatusF', 'VersichertenStatusR'];
-    private const PATIENT = '/name|geburt|\bgeb\b|versicherten(?!status[mfr]$)|versicherung|patient|\bpat\b|kvnr|\begk\b|adresse|anschrift|stra(ß|ss)e|\bplz\b|wohnort|telefon|handy|mail|diagnose|\bicd\b/iu';
+    private const PATIENT = '/name|geburt|\bgeb\b|versicherte(?!nstatus[mfr]$)|versicherung|\bversnr|\bpat(?!h)|kvnr|\bvnr\b|fall-?(nr|nummer|id)|geschlecht|\balter\b|datum|\begk\b|adresse|anschrift|stra(ß|ss)e|\bplz\b|wohnort|telefon|handy|mail|diagnose|\bicd\b/iu';
 
     public function __construct(private string $roh) {}
 
@@ -24,6 +25,8 @@ final class CsvQuelle implements Quelle {
         if (str_starts_with($t, "\xEF\xBB\xBF")) $t = substr($t, 3);
         if (str_contains($t, "\0")) throw new \InvalidArgumentException(self::FREMD);
         if (!mb_check_encoding($t, 'UTF-8')) $t = mb_convert_encoding($t, 'UTF-8', 'Windows-1252');
+        // Eine Zeile ist wenige hundert Zeichen lang; Riesenzeilen kosten sonst nur Speicher
+        for ($p = 0; $p < strlen($t); $p += $l + 1) if (($l = strcspn($t, "\n", $p)) > self::ZEILE) throw new \InvalidArgumentException(self::FREMD);
         $f = fopen('php://temp/maxmemory:4000000', 'r+b');
         if ($f === false) throw new \RuntimeException('Zwischenspeicher nicht verfügbar.');
         fwrite($f, $t); rewind($f);
@@ -58,16 +61,17 @@ final class CsvQuelle implements Quelle {
         for ($nr = 2; ($z = fgetcsv($f, null, ';', '"', '')) !== false; $nr++) {
             if ($z === [null] || implode('', array_map(static fn(?string $x): string => trim((string)$x), $z)) === '') continue;
             if ($s->gelesen >= self::ZEILEN) throw new \InvalidArgumentException('Die Datei hat zu viele Zeilen für eine Statistik.');
-            if (count($z) < count($kopf)) throw new \InvalidArgumentException('Zeile ' . $nr . ' ist unvollständig. Bitte die Datei in T2med neu ausgeben.');
+            // Zu wenige Felder, Werte hinter der letzten Spalte (Semikolon im Text) oder ein Anführungszeichen, das die nächste Zeile verschluckt hat: Dann stünden Zahlen in der falschen Spalte
+            if (count($z) < count($kopf) || trim(implode('', array_slice($z, count($kopf)))) !== '' || preg_grep('/\n[^;]*;|;[^;]*\n/', array_map('strval', $z))) throw new \InvalidArgumentException('Zeile ' . $nr . ' ist nicht lesbar: Die Felder passen nicht zur Kopfzeile. Bitte die Datei in T2med neu ausgeben.');
             $feld = static fn(string $n): string => isset($spalten[$n]) ? trim((string)preg_replace('/\s+/u', ' ', (string)$z[$spalten[$n]])) : '';
             $ziffer = $feld('Ziffer'); $text = $feld('Leistungstext');
-            // Summenzeile ohne Ziffer: nichts doppelt zählen, aber auch nichts verschlucken
-            if ($ziffer === '' && preg_match('/^(summe|gesamt)/iu', $text)) continue;
+            // Summenzeile: nichts doppelt zählen, aber auch nichts verschlucken
+            if (($ziffer === '' && preg_match('/^(summe|gesamt)/iu', $text)) || preg_match('/^(gesamt)?summe:?$|^(ins)?gesamt:?$/iuD', $ziffer)) continue;
             if ($ziffer === '' || mb_strlen($ziffer) > 40 || ($bereich === 'hzv' && $feld('Vertrag') === '')) throw new \InvalidArgumentException('In Zeile ' . $nr . ' fehlt ' . ($bereich === 'hzv' && $feld('Vertrag') === '' ? 'der Vertrag' : 'eine gültige Ziffer') . '.');
             $n = Zahl::anzahl($feld('Anzahl'));
             if ($n === null) throw new \InvalidArgumentException('In Zeile ' . $nr . ' ist die Anzahl keine Zahl.');
             $summe = Zahl::lesen((string)$z[$betrag]);
-            if ($summe === null) throw new \InvalidArgumentException('In Zeile ' . $nr . ' ist die Summe kein Betrag wie „123,45“.');
+            if ($summe === null) throw new \InvalidArgumentException('In Zeile ' . $nr . ' ist die Summe kein Betrag wie „1234,56“ (ohne Tausenderpunkt).');
             $s->dazu($bereich === 'hzv' ? mb_substr($feld('Vertrag'), 0, 60) : '', $ziffer, $bereich === 'goae' ? mb_substr($feld('Abr.-Art'), 0, 40) : '', mb_substr($text, 0, 300), $n, $summe, self::zaehlen($arzt, $z, $nr), self::zaehlen($benutzer, $z, $nr));
         }
         if ($s->zeilen === []) throw new \InvalidArgumentException('In der Datei stehen keine Ziffern. Bitte in T2med den Zeitraum prüfen und vor dem Export „Aktualisieren“ wählen.');

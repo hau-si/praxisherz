@@ -53,6 +53,6 @@ final class EinstAnsicht extends Ansicht {
             : '<p class="muted">Sobald eine Statistik eingelesen ist, stehen hier die Kürzel der Ärzte und lassen sich Personen zuordnen.</p>';
         $an = Einst::jeBenutzer();
         return $o . '<h3>Zahlen je Benutzer</h3><p>Die Datei enthält auch, wie oft jede Person eine Ziffer eingetragen hat, also auch MFA. Das ist eine Leistungskontrolle von Beschäftigten. Deshalb liest Praxisherz diese Zahlen ab Werk nicht ein. Klären Sie das vor dem Einschalten im Team und mit Ihrem Datenschutz.</p>'
-            . self::form('je-benutzer', ['an' => $an ? '0' : '1'], '<button class="secondary" ' . ($an ? 'data-frage="Ausschalten und Zahlen löschen?">Ausschalten und Zahlen je Benutzer löschen' : 'data-frage="Zahlen je Benutzer einlesen?">Zahlen je Benutzer einschalten') . '</button>') . '<p class="muted">Gilt für Dateien, die Sie danach einlesen. Beträge je Person gibt es nie.</p>';
+            . self::form('je-benutzer', ['an' => $an ? '0' : '1'], '<button class="secondary" ' . ($an ? 'data-frage="Ausschalten und Zahlen löschen?">Ausschalten und Zahlen je Benutzer löschen' : 'data-frage="Zahlen je Benutzer einlesen?">Zahlen je Benutzer einschalten') . '</button>') . '<p class="muted">Gilt für Dateien, die Sie danach einlesen; frühere dafür noch einmal einlesen. Beträge je Person gibt es nie.</p>';
     }
 }

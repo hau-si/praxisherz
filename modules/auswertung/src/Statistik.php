@@ -10,6 +10,7 @@ final class Statistik {
     /** @var array{arzt: array<string, array<string,int>>, benutzer: array<string, array<string,int>>} Kürzel → Schlüssel der Zeile → Anzahl */
     public array $anteile = ['arzt' => [], 'benutzer' => []];
     public int $gelesen = 0;
+    private int $umfang = 0;
 
     /** @param list<string> $uebergangen Überschriften, die niemand kennt und die deshalb nicht gelesen wurden */
     public function __construct(public readonly string $bereich, public array $uebergangen = []) {}
@@ -20,6 +21,9 @@ final class Statistik {
         $z = $this->zeilen[$s] ?? ['vertrag' => $vertrag, 'ziffer' => $ziffer, 'abr' => $abr, 'text' => $text, 'anzahl' => 0, 'summe' => 0];
         $z['anzahl'] += $anzahl; $z['summe'] += $summe;
         if ($z['text'] === '') $z['text'] = $text;
+        // Bis hierher rechnet PHP exakt mit ganzen Zahlen; so viel setzt keine Praxis um
+        $this->umfang += abs($summe);
+        if ($this->umfang > 1_000_000_000 * Zahl::EURO) throw new \InvalidArgumentException('Die Beträge in der Datei sind zu hoch für eine Praxis. Bitte die Datei in T2med neu ausgeben.');
         $this->zeilen[$s] = $z;
         foreach (['arzt' => $arzt, 'benutzer' => $benutzer] as $art => $liste) foreach ($liste as $wer => $n) if ($n > 0) $this->anteile[$art][(string)$wer][$s] = ($this->anteile[$art][(string)$wer][$s] ?? 0) + $n;
         $this->gelesen++;

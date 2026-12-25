@@ -31,7 +31,7 @@ main.modul .card { margin: 0 0 16px; }
 .aw-aufgabe { margin-top: 14px; padding: 14px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; } .aw-aufgabe p { margin: 10px 0 0; } .aw-stand-aufgabe:empty { display: none; }
 /* Ziffern */
 .aw-wer { margin-bottom: 10px; } .aw-ziffern > .aw-aelter { margin: 0 0 10px; }
-.aw-filter { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 12px; } .aw-filter input[type=search] { flex: 1 1 220px; max-width: 320px; margin: 0; } .aw-filter select { width: auto; max-width: 280px; margin: 0; }
+.aw-filter { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 12px; } .aw-filter input[type=search] { flex: 1 1 200px; width: 200px; max-width: 320px; margin: 0; } .aw-filter select { width: auto; max-width: 210px; margin: 0; } .aw-filter .aw-reihenfolge { display: none; }
 .aw-filter .vg-chip[aria-pressed=true] { background: #12695d; color: #ffffff; } .aw-filter .vg-chip { margin: 0; }
 .aw-rolle { overflow-x: auto; position: relative; } .aw-tab { width: 100%; margin: 6px 0 0; border-collapse: collapse; }
 .aw-tab :is(th, td) { padding: 8px 10px; border-bottom: 1px solid #dce5e2; vertical-align: middle; } .aw-tab th { font-size: 13px; color: #5c6e69; font-weight: 600; white-space: nowrap; } .aw-tab th.z { text-align: right; }
@@ -59,7 +59,7 @@ main.modul .card { margin: 0 0 16px; }
   .aw-zeit .aw-stand { margin-left: 0; flex: 1 0 100%; }
   .aw-pc { display: none; } .aw-handy { display: block; }
   .aw-aerzte :is(th, td) { padding: 7px 4px; } .aw-aerzte .aw-b { display: none; } .aw-reihe .aw-b { display: table-cell; width: 30%; } .aw-reihe { font-size: 14px; } .aw-summen .aw-unter td:first-child { padding-left: 14px; } .aw-summen .aw-aerzte { font-size: 14px; }
-  .aw-filter input[type=search], .aw-filter select { flex: 1 1 100%; max-width: none; width: 100%; }
+  .aw-filter input[type=search], .aw-filter select { flex: 1 1 100%; max-width: none; width: 100%; } .aw-filter .aw-reihenfolge { display: block; }
   /* Tabelle als Zeilen: Ziffer und Leistung links, Zahlen rechts */
   .aw-tab thead { display: none; } .aw-tab, .aw-tab tbody { display: block; } .aw-tab tr:not(.weg) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 10px; padding: 10px 0; border-bottom: 1px solid #dce5e2; } .aw-tab td { padding: 0; border: 0; }
   .aw-tab .aw-zi { grid-column: 1; } .aw-tab .aw-le { grid-column: 1; grid-row: 2; min-width: 0; font-size: 14px; } .aw-tab .aw-b { display: none; } .aw-tab .aw-eu { grid-column: 2 / -1; grid-row: 2; }

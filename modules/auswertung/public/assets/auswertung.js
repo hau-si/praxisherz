@@ -36,7 +36,10 @@
       knoepfe.forEach((x) => x.setAttribute('aria-pressed', x.dataset.awBereich === bereich));
       zeigen();
     }));
+    // Am Handy fehlt die Kopfzeile der Tabelle: dort eine Auswahl mit denselben Spalten
+    const reihe = el('select', 'aw-reihenfolge'); reihe.setAttribute('aria-label', 'Sortieren'); reihe.append(new Option('Sortieren', ''));
     tab.querySelectorAll('[data-aw-sort]').forEach((th) => {
+      reihe.append(new Option('nach ' + th.textContent, th.dataset.awSort));
       const k = el('button', '', th.textContent), nach = th.dataset.awSort, text = nach === 'z' || nach === 't';
       k.type = 'button'; th.textContent = ''; th.append(k);
       k.addEventListener('click', () => {
@@ -51,6 +54,11 @@
         tab.tBodies[0].append(...zeilen);
       });
     });
+    reihe.addEventListener('change', () => {
+      const th = reihe.value && eins('[data-aw-sort=' + reihe.value + ']', tab);
+      if (th) { th.removeAttribute('aria-sort'); eins('button', th).click(); }
+    });
+    filter.append(reihe);
     zeigen();
   }
 
@@ -63,7 +71,7 @@
     const fehler = (t) => { fehlerFeld.textContent = t; fehlerFeld.hidden = !t; };
     const zeichnen = () => {
       liste.textContent = '';
-      let ersetzt = 0, sperre = false; const schon = {};
+      let ersetzt = 0, sperre = false; const schon = {}, gleich = {};
       dateien.forEach((d) => {
         const li = el('li'), lage = d.lagen[d.quartal], weg = el('button', 'ib'), wahl = quartal.cloneNode(true), text = el('div');
         text.append(el('strong', '', d.art), el('span', '', ' · ' + d.zeilen + ' Zeilen · ' + d.summe + ' laut Statistik'), el('small', '', d.name));
@@ -75,6 +83,8 @@
         const zu = lage.sperre || (doppelt ? 'Für dieses Quartal ist ' + d.art + ' schon in der Liste. Bitte das Quartal ändern oder eine Datei entfernen.' : '');
         if (zu) { text.append(el('p', 'err', zu)); li.className = 'sperre'; sperre = true; }
         lage.texte.forEach((t) => text.append(el('p', 'warn', t)));
+        if (!zu && gleich[d.gleich]) text.append(el('p', 'warn', 'Dieselben Zahlen wie in „' + gleich[d.gleich] + '“, aber ein anderes Quartal. War in T2med der richtige Zeitraum gewählt?'));
+        gleich[d.gleich] = gleich[d.gleich] || d.name;
         if (d.uebergangen.length) text.append(el('p', 'muted', 'Nicht gelesene Spalten: ' + d.uebergangen.join(', ')));
         if (lage.ersetzt) ersetzt++;
         weg.type = 'button'; weg.title = 'Aus der Liste nehmen'; weg.setAttribute('aria-label', d.name + ' aus der Liste nehmen'); weg.append(window.Praxisherz.symbol('schliessen'));

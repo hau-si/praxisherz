@@ -26,18 +26,27 @@ final class Einlesen {
             Speicher::tun('INSERT INTO vorschau(id, login, zeit, bereich, stand, pruef, daten) VALUES(?,?,?,?,?,?,?)', [$id, $login, $jetzt, $s->bereich, $stand, $pruef, json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
         });
         $lagen = [];
-        foreach (Quartal::wahl() as $quartal) $lagen[$quartal] = self::lage($s->bereich, $pruef, $stand, $quartal);
-        return ['id' => $id, 'bereich' => $s->bereich, 'art' => Statistik::BEREICHE[$s->bereich] . ($s->bereich === 'goae' ? ' (GOÄ)' : ''), 'zeilen' => $s->gelesen, 'summe' => Zahl::euro($s->summe()), 'uebergangen' => $s->uebergangen, 'lagen' => $lagen];
+        foreach (Quartal::wahl() as $quartal) $lagen[$quartal] = self::lage($s->bereich, $pruef, $stand, $quartal, $daten['anteile']);
+        return ['id' => $id, 'bereich' => $s->bereich, 'art' => Statistik::BEREICHE[$s->bereich] . ($s->bereich === 'goae' ? ' (GOÄ)' : ''), 'zeilen' => $s->gelesen, 'summe' => Zahl::euro($s->summe()), 'uebergangen' => $s->uebergangen, 'gleich' => substr($pruef, 0, 16), 'lagen' => $lagen];
     }
 
-    /** Was beim Übernehmen in dieses Quartal zu sagen ist. @return array{sperre:string, ersetzt:bool, texte:list<string>} */
-    public static function lage(string $bereich, string $pruef, string $stand, string $q): array {
+    /** Anzahl je Kürzel: Dieselbe Datei bringt mehr mit, wenn z. B. die Zahlen je Benutzer erst später eingeschaltet wurden. */
+    private static function personenGleich(int $id, array $anteile): bool {
+        $da = []; $neu = [];
+        foreach (Speicher::zeilen('SELECT art, kuerzel, SUM(anzahl) AS n FROM anteile WHERE einlesung = ? GROUP BY art, kuerzel', [$id]) as $z) $da[$z['art'] . "\t" . $z['kuerzel']] = (int)$z['n'];
+        foreach ($anteile as $art => $leute) foreach ($leute as $wer => $liste) $neu[$art . "\t" . $wer] = array_sum($liste);
+        ksort($da); ksort($neu);
+        return $da === $neu;
+    }
+
+    /** Was beim Übernehmen in dieses Quartal zu sagen ist. @param array<string,array<array-key,array<string,int>>> $anteile @return array{sperre:string, ersetzt:bool, texte:list<string>} */
+    public static function lage(string $bereich, string $pruef, string $stand, string $q, array $anteile): array {
         $name = Statistik::BEREICHE[$bereich]; $texte = []; $ersetzt = false; $sperre = '';
         if ($stand < Quartal::beginn($q)) $sperre = 'Die Datei ist vom ' . Quartal::tag($stand) . ', also von vor dem ' . Quartal::name($q) . '. Bitte das Quartal prüfen.';
         elseif ($stand <= Quartal::ende($q)) $texte[] = Quartal::name($q) . ' lief am ' . Quartal::tag($stand) . ' noch. Die Zahlen gelten als Zwischenstand.';
         $da = self::aktiv($q, $bereich);
         // Gleiche Zahlen, aber jetzt nach dem Ende des Quartals ausgegeben: dann wird aus dem Zwischenstand das ganze Quartal
-        if ($da !== null && $da['pruef'] === $pruef && $sperre === '' && ((int)$da['voll'] === 1 || $stand <= Quartal::ende($q))) $sperre = 'Genau diese Zahlen sind für ' . Quartal::name($q) . ' schon eingelesen.';
+        if ($da !== null && $da['pruef'] === $pruef && $sperre === '' && ((int)$da['voll'] === 1 || $stand <= Quartal::ende($q)) && self::personenGleich((int)$da['id'], $anteile)) $sperre = 'Genau diese Zahlen sind für ' . Quartal::name($q) . ' schon eingelesen.';
         elseif ($da !== null) { $ersetzt = true; $texte[] = $name . ' für ' . Quartal::name($q) . ' gibt es schon (' . Quartal::tag(Quartal::tagVon((int)$da['zeit'])) . ', ' . $da['wer'] . ', ' . Zahl::euro((int)$da['summe']) . ') und wird ersetzt. Das lässt sich rückgängig machen.'; }
         foreach (Speicher::zeilen('SELECT quartal FROM einlesungen WHERE aktiv = 1 AND pruef = ? AND quartal <> ? ORDER BY quartal DESC LIMIT 1', [$pruef, $q]) as $z) $texte[] = 'Dieselben Zahlen stehen schon unter ' . Quartal::name($z['quartal']) . '. War in T2med der richtige Zeitraum gewählt?';
         return ['sperre' => $sperre, 'ersetzt' => $ersetzt, 'texte' => $texte];
@@ -61,10 +70,11 @@ final class Einlesen {
                 $b = (string)$v['bereich'];
                 if (isset($schon["$q $b"])) throw new \InvalidArgumentException('Für ' . Quartal::name($q) . ' sind zwei Dateien mit ' . Statistik::BEREICHE[$b] . ' dabei. Bitte eine entfernen oder das Quartal ändern.');
                 $schon["$q $b"] = true;
-                $lage = self::lage($b, (string)$v['pruef'], (string)$v['stand'], $q);
+                $daten = (array)json_decode((string)$v['daten'], true, 512, JSON_THROW_ON_ERROR);
+                if (!Einst::jeBenutzer()) $daten['anteile']['benutzer'] = [];      // inzwischen ausgeschaltet
+                $lage = self::lage($b, (string)$v['pruef'], (string)$v['stand'], $q, $daten['anteile']);
                 if ($lage['sperre'] !== '') throw new \InvalidArgumentException(Statistik::BEREICHE[$b] . ': ' . $lage['sperre']);
                 if ($lage['ersetzt'] && ($d['ersetzen'] ?? false) !== true) throw new Konflikt(Statistik::BEREICHE[$b] . ' für ' . Quartal::name($q) . ' wurde inzwischen schon eingelesen. Bitte die Datei noch einmal wählen und ansehen.');
-                $daten = (array)json_decode((string)$v['daten'], true, 512, JSON_THROW_ON_ERROR);
                 // Nur eine Fassung davor bleibt
                 Speicher::tun('DELETE FROM einlesungen WHERE quartal = ? AND bereich = ? AND aktiv = 0', [$q, $b]);
                 Speicher::tun('UPDATE einlesungen SET aktiv = 0 WHERE quartal = ? AND bereich = ?', [$q, $b]);
@@ -72,7 +82,6 @@ final class Einlesen {
                 $id = (int)Speicher::pdo()->lastInsertId();
                 foreach ($daten['zeilen'] as $z) $zeilen->execute([$id, $z['vertrag'], $z['ziffer'], $z['abr'], $z['text'], $z['anzahl'], $z['summe']]);
                 foreach ($daten['anteile'] as $art => $leute) {
-                    if ($art === 'benutzer' && !Einst::jeBenutzer()) continue;      // inzwischen ausgeschaltet
                     foreach ($leute as $kuerzel => $liste) foreach ($liste as $s => $n) $anteile->execute([$id, $art, (string)$kuerzel, ...explode("\t", (string)$s), $n]);
                 }
                 Speicher::tun('DELETE FROM vorschau WHERE id = ?', [$v['id']]);

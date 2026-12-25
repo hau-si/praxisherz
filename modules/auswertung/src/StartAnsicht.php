@@ -63,8 +63,10 @@ final class StartAnsicht extends Ansicht {
             $bloecke = $paar ? array_map(static fn(array $z): array => [$z['z'], [$z]], $x['zeilen']) : [['', $x['zeilen']]];
             foreach ($bloecke as [$titel, $zeilen]) {
                 $je = $w->jeArzt($zeilen);
-                $alle = ['name' => count($je) > 1 ? 'Alle zusammen' : ($je[0]['name'] ?? 'Praxis'), 'jetzt' => array_sum(array_column($zeilen, 'jetzt')), 'vor' => array_sum(array_column($zeilen, 'vor'))];
-                $o .= self::tabelle(count($je) > 1 ? [...$je, $alle] : [$alle], $titel, $w->quartal, $vq, $b['laufend']);
+                $alle = ['name' => $je ? 'Alle zusammen' : 'Praxis', 'jetzt' => array_sum(array_column($zeilen, 'jetzt')), 'vor' => array_sum(array_column($zeilen, 'vor'))];
+                // Ein Arzt mit genau diesen Zahlen: eine Zeile genügt
+                if (count($je) === 1 && $je[0]['jetzt'] === $alle['jetzt'] && $je[0]['vor'] === $alle['vor']) [$alle, $je] = [$je[0], []];
+                $o .= self::tabelle($je ? [...$je, $alle] : [$alle], $titel, $w->quartal, $vq, $b['laufend']);
             }
             $o .= self::legende($w->quartal, $vq);
         }

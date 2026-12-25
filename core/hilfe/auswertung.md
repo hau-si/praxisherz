@@ -44,6 +44,7 @@ Stimmt alles, [[Übernehmen]] anklicken. Mit [[Rückgängig]] nehmen Sie es zur�
 ## Was die Hinweise bedeuten {#hinweise}
 Ein Hinweis heißt nur: Diese Zahl hat sich deutlich geändert. Den Grund zeigt sie nicht. In T2med sehen Sie in der Statistik per Doppelklick auf die Anzahl, bei welchen Patienten die Ziffer steht.
 
+- **Vergleich:** Verglichen wird mit demselben Quartal im Vorjahr. Fehlt es, nimmt Praxisherz das Quartal davor. Dann schwankt manches schon wegen der Jahreszeit.
 - **EBM:** Verglichen wird auch die Anzahl je Versichertenpauschale. Waren insgesamt weniger Patienten da, ist das allein kein Hinweis.
 - **HZV:** Verglichen wird die Anzahl je Arztkontakt (0000) im selben Vertrag.
 - **Privat:** Eine Zahl der Patienten steht nicht in der Datei. Deshalb zählt nur die Anzahl selbst.

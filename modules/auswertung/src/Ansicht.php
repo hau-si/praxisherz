@@ -54,7 +54,7 @@ class Ansicht {
         if ($rest) $o .= '<details class="aw-aelter"><summary class="vg-chip">Ältere</summary><div class="vg-chips">' . implode('', array_map($chip, $rest)) . '</div></details>';
         $o .= '</nav><p class="muted">';
         $vq = $w->vorquartale();
-        if (count($vq) === 1) $o .= 'verglichen mit ' . Quartal::name($vq[0]);
+        if (count($vq) === 1) $o .= 'verglichen mit ' . Quartal::name($vq[0]) . ($vq[0] === Quartal::minus($q, 1) ? ', weil das Vorjahr fehlt. Manches schwankt mit der Jahreszeit.' : '');
         elseif ($vq) $o .= 'verglichen: ' . implode(', ', array_filter(array_map(static fn(string $b, array $x): string => $x['vor'] === null ? '' : Statistik::BEREICHE[$b] . ' mit ' . Quartal::kurz($x['vor']['quartal']), array_keys($w->bereiche), $w->bereiche)));
         $zeit = max(array_map(static fn(array $x): int => (int)$x['jetzt']['zeit'], $w->bereiche));
         return $o . '</p><p class="muted aw-stand">Eingelesen am ' . Quartal::tag(Quartal::tagVon($zeit)) . '</p></div>' . self::laufend($w);

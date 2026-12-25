@@ -89,6 +89,12 @@ class Auswertung(unittest.TestCase):
         self.waehlen(s, 'ebm')
         s.wait_for_selector('text=Dieselben Zahlen stehen schon unter 3. Quartal 2026')
         s.click('[data-aw-verwerfen]')
+        # Dieselbe Datei zweimal in einem Zug unter zwei Quartalen
+        self.waehlen(s, 'ebm-alt', 'ebm-alt')
+        s.wait_for_selector('.aw-vorschau li.sperre')
+        s.select_option('.aw-vorschau li:nth-child(2) select', '2025-2')
+        s.wait_for_selector('text=Dieselben Zahlen wie in')
+        s.click('[data-aw-verwerfen]')
         self.waehlen(s, 'ebm-alt', 'hzv-alt', 'goae-alt')
         s.wait_for_selector('.aw-vorschau li:nth-child(3)')
         s.click('[data-aw-uebernehmen]')
@@ -127,6 +133,11 @@ class Auswertung(unittest.TestCase):
         s.click('th button:has-text("Anzahl")')
         self.assertEqual(s.locator('.aw-tab tbody tr:visible .aw-zi').first.inner_text(), '03040')
         s.click('.aw-tab a:text-is("03230")')
+        # Am Handy gibt es keine Kopfzeile: Sortieren über die Auswahl
+        h = self.seite('/ziffern', 390)
+        h.select_option('.aw-reihenfolge', 'n')
+        self.assertEqual(h.locator('.aw-tab tbody tr:visible .aw-zi').first.inner_text(), '03040')
+        self.assertFalse(s.is_visible('.aw-reihenfolge'))
         s.wait_for_selector('#verlauf')
         # Ersetzen und Rückgängig
         s.goto(self.url + '/einlesen')

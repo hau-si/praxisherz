@@ -96,7 +96,10 @@ final class Vergleich {
     }
     /** Anzahl je Arzt für eine oder mehrere Zeilen. @param list<array<string,mixed>> $zeilen @return list<array{name:string, jetzt:int, vor:?int}> */
     public function jeArzt(array $zeilen): array {
-        $aus = [];
+        $aus = []; $b = $zeilen[0]['b'] ?? '';
+        // Fehlen die Spalten der Ärzte in einer der beiden Dateien, ist 0 keine Zahl, sondern eine Lücke: lieber nur die Summe
+        $hat = fn(string $was): bool => ($e = $this->bereiche[$b][$was] ?? null) === null || Speicher::zahl("SELECT COUNT(*) FROM anteile WHERE einlesung = ? AND art = 'arzt'", [$e['id']]) > 0;
+        if (!$hat('jetzt') || !$hat('vor')) return [];
         foreach ($zeilen as $z) foreach (['jetzt', 'vor'] as $was) {
             $e = $this->bereiche[$z['b']][$was] ?? null;
             if ($e === null) continue;
