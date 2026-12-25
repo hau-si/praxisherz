@@ -142,7 +142,8 @@ final class Telefonliste {
             if (($n = trim($n)) === '' || isset($o[$s = self::ziffern($n)])) continue;
             $o[$s] = ['nummer' => $n, 'wem' => implode(', ', array_map(static fn(array $f): string => (string)($f['wem'] ?? ''), \PraxisherzPatienten::fremd($e, $n)))];
         }
-        return ['liste' => array_slice(array_values($o), 0, 6), 'ungeprueft' => false];
+        // Am Telefonmenü vom Festnetz gebucht: Auch diese Nummer kennt erst, wer sie im Verzeichnis findet
+        return ['liste' => array_slice(array_values($o), 0, 6), 'ungeprueft' => $t['menue'] && $t['handy'] === '' && $t['rueckruf'] !== '' && !\PraxisherzPatienten::seine($e, $t['rueckruf'])];
     }
 
     /** Freie Zeiten zum Antippen, je Terminart einmal gerechnet. Bei einer einzeln abgesagten Zeit nicht wieder dieselbe. $ab = erst ab diesem Tag. @return list<array<string,mixed>> Zeilen aus Frei::naechste() */

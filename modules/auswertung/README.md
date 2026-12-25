@@ -33,7 +33,7 @@ T2med mit Zugang zu den Statistiken. Für den Vergleich ein früheres Quartal, a
 ## Einrichten
 
 1. Module → Auswertung installieren.
-2. Rechte unter Praxis → Benutzer und Gruppen vergeben.
+2. Rechte unter Einrichtung → Benutzer und Gruppen vergeben.
 3. Auswertung → Einlesen: Dateien hineinziehen und beim ersten Mal Fachrichtung und Bundesland bestätigen.
 
 4. Einstellungen → Zuschläge der KV und HZV-Pauschalen ausfüllen, danach je Quartal Zuschläge → Zahlen zum Quartal.

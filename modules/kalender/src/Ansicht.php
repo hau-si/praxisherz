@@ -96,6 +96,15 @@ class Ansicht {
             : '<button type="button" class="ib kal-auge" data-kal-namen aria-pressed="false" title="Namen ausblenden, zum Beispiel am Tresen" aria-label="Namen ausblenden">' . self::ico('ansehen') . '</button>';
     }
 
+    /** Am Telefon gebucht und noch niemandem zugeordnet: Name und Beschwerden stehen nur auf der Aufnahme. */
+    protected static function nurAufBand(array $t): bool { return $t['menue'] && $t['patient']['nachname'] === Angaben::OHNE_NAMEN; }
+
+    /** Am Telefon gebucht: zum Anliegen mit der Aufnahme; wer das Telefon nicht öffnen darf, liest, wo der Name steht. */
+    protected static function aufnahme(\PraxisherzModul $k, array $t, string $klasse): string {
+        $ziel = Anliegen::telefon($k, Anliegen::zumTermin($t['id']));
+        return $ziel !== '' ? '<a class="' . $klasse . '" href="' . self::h($ziel) . '">Aufnahme anhören</a>' : '<small class="muted">Name steht im Telefon unter Anliegen</small>';
+    }
+
     /** Deutsche Handynummer lesbar: +491701234567 → 0170 1234567 */
     protected static function nr(string $n): string { return preg_match('/^\+49(1\d\d)(\d+)$/D', $n, $m) ? '0' . $m[1] . ' ' . $m[2] : (string)preg_replace('/^\+49(?=\d)/', '0', $n); }
 

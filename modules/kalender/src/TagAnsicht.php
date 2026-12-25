@@ -86,12 +86,6 @@ final class TagAnsicht extends Ansicht {
         return '<div class="kal-online ' . $z['art'] . '" role="note">' . self::ico($h ? 'anhalten' : 'bildschirm') . '<span>' . self::h($z['text']) . '</span>' . $knopf . '</div>';
     }
 
-    /** Am Telefon gebucht: zum Anliegen mit der Aufnahme; wer das Telefon nicht öffnen darf, liest, wo der Name steht. */
-    private static function aufnahme(\PraxisherzModul $k, array $t, string $klasse): string {
-        $ziel = Anliegen::telefon($k, Anliegen::zumTermin($t['id']));
-        return $ziel !== '' ? '<a class="' . $klasse . '" href="' . self::h($ziel) . '">Aufnahme anhören</a>' : '<small class="muted">Name steht im Telefon unter Anliegen</small>';
-    }
-
     /** Zeile „am Telefon buchbar“ mit dem Notschalter, wie online() */
     public static function menueZustand(\PraxisherzModul $k, string $tag = '', ?array $z = null): string {
         $z ??= Menue::zustand($k);
@@ -293,9 +287,6 @@ final class TagAnsicht extends Ansicht {
 
     /** Zeit, die gerade jemand am Telefonmenü wählt; höchstens fünf Minuten, deshalb ohne Knopf */
     private static function amTelefon(array $z): string { return '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">' . Frei::TELEFON . '</div></li>'; }
-
-    /** Am Telefon gebucht und noch niemandem zugeordnet: Name und Beschwerden stehen nur auf der Aufnahme. */
-    private static function nurAufBand(array $t): bool { return $t['menue'] && $t['patient']['nachname'] === Angaben::OHNE_NAMEN; }
 
     private static function marken(array $t): string {
         $o = '';
