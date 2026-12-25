@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 import time
 from pathlib import Path
 from unittest import mock
@@ -128,6 +129,63 @@ class Ablage(tg.ta.Umgebung):
         # Entfernen geht auch, wenn es nicht lesbar ist
         self.request({'action': 't2med-geraet', 'daten': {'client_id': 'praxisherz-test', 'client_secret_entfernen': True}})
         self.assertNotIn('t2med_geraet.client_secret', (self.etc / self.gh.DATEI).read_text())
+
+    def test_speichern_bricht_ab(self):
+        """Der Schlüsselspeicher fällt aus und die Platte läuft voll, bevor die neue Konfiguration steht: Das alte Chiffrat ist noch da."""
+        self.alt()
+        self.vb.geraet_lauf()
+        c = self.vb.load()
+        c['t2med_geraet']['refresh_token'] = 'refresh-erfunden-2'
+        schreiben = self.gh._schreiben
+
+        def voll(datei, *a, **kw):
+            if datei.name == 'konfiguration.json':
+                raise OSError(28, 'Platte voll')
+            schreiben(datei, *a, **kw)
+        with ohne_speicher(), mock.patch.object(self.gh, '_schreiben', voll), mock.patch.object(self.vb, '_write', voll), self.assertRaises(OSError):
+            self.vb.save(c)
+        self.assertEqual(self.werte(), WERTE)
+        with ohne_speicher():
+            self.vb.save(c)
+        self.assertEqual(self.werte()['t2med_geraet.refresh_token'], 'refresh-erfunden-2', 'der neue Wert gilt, nicht das alte Chiffrat')
+        self.vb.geraet_lauf()
+        self.assertNotIn('erfunden', self.platte())
+        self.assertEqual(self.werte()['t2med_geraet.refresh_token'], 'refresh-erfunden-2')
+
+    def test_lesefehler_ueberschreibt_nichts(self):
+        self.alt()
+        self.vb.geraet_lauf()
+        vorher = (self.etc / self.gh.DATEI).read_text()
+        lesen = Path.read_text
+
+        def stoerung(p, *a, **kw):
+            if p.name == self.gh.DATEI:
+                raise OSError(5, 'E/A-Fehler')
+            return lesen(p, *a, **kw)
+        with mock.patch.object(Path, 'read_text', stoerung):
+            with self.assertRaises(OSError):
+                self.vb.save(self.vb.load())
+            self.assertFalse(self.gh.uebergeben(self.etc, 'gibtsnicht', {self.t / 'kopie': 'x'}), 'die Sicherung läuft weiter und sagt es')
+        self.assertEqual((self.etc / self.gh.DATEI).read_text(), vorher)
+        self.assertEqual(self.werte(), WERTE)
+
+    def test_nur_das_secret_fehlt(self):
+        """Ohne lesbares Client-Secret T2med gar nicht fragen: Es lehnte ab, und der gute Refresh-Token wäre weg."""
+        self.alt()
+        self.vb.geraet_lauf()
+        gut = self.gh._entschluesseln
+
+        def teils(name, chiffrat):
+            if name == 't2med_geraet.client_secret':
+                raise self.gh.Fehler
+            return gut(name, chiffrat)
+        (self.etc / 't2med-zugang.json').unlink()        # Zugangstoken wäre zu erneuern
+        self.gh._bekannt.clear()
+        with mock.patch.object(self.gh, '_entschluesseln', teils), mock.patch.object(self.vb.t2med_geraet, '_post', side_effect=AssertionError('T2med gefragt')):
+            self.vb.geraet_lauf()
+            self.assertEqual(self.status()['t2med_speicher']['verschlossen'], ['t2med_geraet.client_secret'])
+        self.gh._bekannt.clear()
+        self.assertEqual(self.werte(), WERTE)
 
     def test_vertauscht_oder_veraendert(self):
         self.alt()
@@ -254,6 +312,18 @@ class Sicherung(ts.Umgebung):
             self.zurueck(pw)
             self.assertEqual(set(self.werte().values()), {''})
             self.assertIn('neu anmelden', ' '.join(self.s.nacharbeit()['offen']))
+        self.assertEqual(self.werte(), WERTE)
+
+    def test_einlesen_wartet_auf_den_laufenden_dienst(self):
+        self.s.export_settings(self.EXPORT, with_users=False)
+        datei = self.t / 'data/sicherung/export' / self.status()['export']['datei']
+        lauf = threading.Thread(target=self.s.import_settings, args=(datei, self.EXPORT, True))
+        with self.gh.sperre(self.etc):
+            lauf.start()
+            lauf.join(1.5)
+            self.assertTrue(lauf.is_alive(), 'wartet')
+        lauf.join(30)
+        self.assertFalse(lauf.is_alive())
         self.assertEqual(self.werte(), WERTE)
 
     def test_sicherung_einer_frueheren_fassung(self):

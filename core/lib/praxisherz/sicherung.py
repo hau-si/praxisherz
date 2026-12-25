@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import errno
 import fcntl
 import grp
@@ -1657,7 +1658,8 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
             if (DATA / part).is_dir():
                 _fix_owner(part)
         _patienten_rechte()
-        t2med_geheim.uebernehmen(TARGETS.parent, TRESOR, stand / SYSTEM / T2MED_KOPIE[pwfile.name], password.strip())
+        with t2med_geheim.sperre(TARGETS.parent):
+            t2med_geheim.uebernehmen(TARGETS.parent, TRESOR, stand / SYSTEM / T2MED_KOPIE[pwfile.name], password.strip())
         _system_zurueck(stand / SYSTEM, settings_now)
     except BaseException:
         pwfile.unlink(missing_ok=True)
@@ -1920,32 +1922,34 @@ def import_settings(path: Path, password: str, apply: bool, target: Path | None 
             dest_root = Path('/') if apply else target
             if dest_root is None:
                 raise Fehler('Zielordner fehlt.')
-            for m in members:
-                if m.name == 'praxisherz-einstellungen.json' and apply:
-                    continue
-                if m.name == USERS_ARC and apply:
-                    _restore_users(tar.extractfile(m))
-                    done.append(str(DATA / 'core' / 'core.sqlite'))
-                    continue
-                dest = (dest_root / m.name)
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                src = tar.extractfile(m)
-                tmpfile = dest.with_name('.' + dest.name + '.neu')
-                with open(tmpfile, 'wb') as f:
-                    shutil.copyfileobj(src, f)
-                os.chmod(tmpfile, m.mode & 0o777)
-                if apply and E('PRAXISHERZ_SICHERUNG_CHOWN', '1') == '1':
-                    # Nach Namen, nicht nach Nummer: Auf einer neuen VM haben die Benutzer andere Nummern.
-                    import grp
-                    import pwd
-                    user = m.uname if m.uname and _exists(pwd.getpwnam, m.uname) else 'root'
-                    group = m.gname if m.gname and _exists(grp.getgrnam, m.gname) else 'root'
-                    shutil.chown(tmpfile, user, group)
-                os.replace(tmpfile, dest)
-                done.append('/' + m.name)
-        if apply and str(TARGETS) in done:
-            (TARGETS.parent / t2med_geheim.DATEI).unlink(missing_ok=True)      # es gilt nur, was im Export steht
-            t2med_geheim.umstellen(TARGETS.parent)
+            # Mit Sperre: Der minütliche Lauf der Verbindungen darf nicht zwischen neuer Konfiguration und altem Chiffrat dazwischenkommen.
+            with t2med_geheim.sperre(TARGETS.parent) if apply else contextlib.nullcontext():
+                for m in members:
+                    if m.name == 'praxisherz-einstellungen.json' and apply:
+                        continue
+                    if m.name == USERS_ARC and apply:
+                        _restore_users(tar.extractfile(m))
+                        done.append(str(DATA / 'core' / 'core.sqlite'))
+                        continue
+                    dest = (dest_root / m.name)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    src = tar.extractfile(m)
+                    tmpfile = dest.with_name('.' + dest.name + '.neu')
+                    with open(os.open(tmpfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'wb') as f:
+                        shutil.copyfileobj(src, f)
+                    os.chmod(tmpfile, m.mode & 0o777)
+                    if apply and E('PRAXISHERZ_SICHERUNG_CHOWN', '1') == '1':
+                        # Nach Namen, nicht nach Nummer: Auf einer neuen VM haben die Benutzer andere Nummern.
+                        import grp
+                        import pwd
+                        user = m.uname if m.uname and _exists(pwd.getpwnam, m.uname) else 'root'
+                        group = m.gname if m.gname and _exists(grp.getgrnam, m.gname) else 'root'
+                        shutil.chown(tmpfile, user, group)
+                    os.replace(tmpfile, dest)
+                    done.append('/' + m.name)
+                if apply and str(TARGETS) in done:
+                    (TARGETS.parent / t2med_geheim.DATEI).unlink(missing_ok=True)      # es gilt nur, was im Export steht
+                    t2med_geheim.umstellen(TARGETS.parent)
         return done
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

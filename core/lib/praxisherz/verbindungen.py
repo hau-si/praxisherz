@@ -17,7 +17,6 @@ import base64
 import binascii
 import contextlib
 import copy
-import fcntl
 import grp
 import pwd
 import hashlib
@@ -125,13 +124,8 @@ def save(config: dict) -> None:
 @contextlib.contextmanager
 def sperre():
     """Nur ein Lauf auf einmal ändert die Konfiguration (Anfragen des Webinterfaces und der minütliche Lauf des Device Flow)."""
-    ETC.mkdir(mode=0o755, parents=True, exist_ok=True)
-    fd = os.open(ETC / '.sperre', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+    with t2med_geheim.sperre(ETC):
         yield
-    finally:
-        os.close(fd)
 
 
 def _text(value, name: str, limit: int, required: bool = True) -> str:

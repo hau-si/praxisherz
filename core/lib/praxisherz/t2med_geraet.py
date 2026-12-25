@@ -210,7 +210,7 @@ def abfragen(t2: dict, g: dict, jetzt: int | None = None) -> str | None:
     """Schritt 2: Token abholen (Polling). Liefert das Zugangstoken, sonst None (Vorgang läuft noch oder ist beendet; Stand in g).
     Nie öfter, als T2med vorgibt – auch nicht über den Knopf „Prüfen“ und nicht nach einem Netzfehler."""
     v = g.get('vorgang')
-    if not v:
+    if not v or not g.get('client_secret'):          # gerade nicht zu entschlüsseln: ohne Secret lehnt T2med ab und die Anmeldung wäre verloren
         return None
     jetzt = int(time.time()) if jetzt is None else jetzt
     if jetzt >= int(v['bis']):
@@ -244,7 +244,7 @@ def abfragen(t2: dict, g: dict, jetzt: int | None = None) -> str | None:
 def erneuern(t2: dict, g: dict, jetzt: int | None = None, immer: bool = False) -> str | None:
     """Neues Zugangstoken über den Refresh-Token, wenn das bisherige bald abläuft. None = nichts zu tun oder gescheitert (Stand in g)."""
     jetzt = int(time.time()) if jetzt is None else jetzt
-    if not g.get('refresh_token') or (not immer and int(g.get('zugang_bis') or 0) - jetzt > VORLAUF):
+    if not g.get('refresh_token') or not g.get('client_secret') or (not immer and int(g.get('zugang_bis') or 0) - jetzt > VORLAUF):
         return None
     _, url = adressen(t2['base_url'], g.get('auth_url', ''))
     try:

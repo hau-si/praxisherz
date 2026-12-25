@@ -15,7 +15,9 @@ brauchen ihn im Klartext und bekommen ihre Kopie weiter lesbar nur für ihr Kont
 """
 from __future__ import annotations
 
+import contextlib
 import copy
+import fcntl
 import json
 import os
 import subprocess
@@ -60,6 +62,31 @@ def _verschluesseln(name: str, wert: str) -> str:
     return _bekannt[(name, wert)]
 
 
+@contextlib.contextmanager
+def sperre(ordner: Path):
+    """Nur einer ändert die Verbindungen (verbindungen.py bei Anfragen und im minütlichen Lauf, sicherung.py beim Einlesen und Zurückspielen)."""
+    ordner.mkdir(mode=0o755, parents=True, exist_ok=True)
+    fd = os.open(ordner / '.sperre', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _chiffrate(ordner: Path) -> dict:
+    """Wie _json, aber ein Lesefehler ist keiner, den das nächste Speichern überdecken darf (es würde die Datei sonst ohne die Geheimnisse neu schreiben)."""
+    try:
+        d = json.loads((ordner / DATEI).read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        with contextlib.suppress(OSError):
+            os.replace(ordner / DATEI, ordner / (DATEI + '.defekt'))
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
 def _json(datei: Path) -> dict:
     try:
         d = json.loads(datei.read_text(encoding='utf-8'))
@@ -91,7 +118,7 @@ def _teil(config: dict, name: str) -> tuple[dict | None, str]:
 def oeffnen(ordner: Path, config: dict) -> dict:
     """Geheimnisse in config einsetzen. Liefert, was sich nicht entschlüsseln ließ (Name → Chiffrat); dort bleibt ''."""
     zu = {}
-    for name, chiffrat in _json(ordner / DATEI).items():
+    for name, chiffrat in _chiffrate(ordner).items():
         d, feld = _teil(config, name) if name in STELLEN and isinstance(chiffrat, str) else (None, '')
         if d is None or d[feld]:                         # steht noch (oder wieder) im Klartext da: das gilt
             continue
@@ -109,7 +136,7 @@ def sichern(ordner: Path, config: dict) -> dict:
     """Geheimnisse verschlüsselt ablegen. Liefert die Fassung für konfiguration.json ohne sie und bringt config['verschlossen'] auf den Stand."""
     aus = copy.deepcopy(config)
     aus.pop('verschlossen', None)
-    alt, neu, zu = config.get('verschlossen') or {}, {}, {}
+    alt, da, neu, zu = config.get('verschlossen') or {}, _chiffrate(ordner), {}, {}
     for name in STELLEN:
         d, feld = _teil(aus, name)
         if d is None:
@@ -121,11 +148,12 @@ def sichern(ordner: Path, config: dict) -> dict:
         try:
             neu[name] = _verschluesseln(name, d[feld])
             d[feld] = ''
-        except Fehler:
-            pass
+        except Fehler:                                   # der neue Wert bleibt im Klartext und gilt; das alte Chiffrat erst weg, wenn er sicher auf der Platte steht
+            if name in da:
+                neu[name] = da[name]
     config['verschlossen'] = zu
     # Zuerst das Chiffrat: Bricht es danach ab, steht der alte Wert noch in konfiguration.json.
-    if neu and neu != _json(ordner / DATEI):
+    if neu and neu != da:
         _schreiben(ordner / DATEI, neu)
     elif not neu:
         (ordner / DATEI).unlink(missing_ok=True)
@@ -163,7 +191,10 @@ def umstellen(ordner: Path) -> None:
 def uebergeben(ordner: Path, tresor: str, passwoerter: dict[Path, str]) -> bool:
     """Je Ziel eine Kopie der Geheimnisse, verschlüsselt mit dem Passwort dieser Sicherung. False = das ging nicht oder nicht vollständig."""
     config = _json(ordner / 'konfiguration.json')
-    voll = not oeffnen(ordner, config)
+    try:
+        voll = not oeffnen(ordner, config)
+    except OSError:                                      # die übrige Sicherung läuft trotzdem
+        return False
     werte = {n: t[0][t[1]] for n in STELLEN if n != FLUECHTIG and (t := _teil(config, n))[0] and t[0][t[1]]}
     for ziel, passwort in passwoerter.items() if werte else []:
         try:
