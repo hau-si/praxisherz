@@ -8,7 +8,7 @@ final class Speicher {
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     private static int $tiefe = 0;
-    public const VERSION = 7;
+    public const VERSION = 8;
 
     /** Anlässe beim ersten Start (frei änderbar): Name, Symbol der Basis. */
     private const ANLAESSE = [['Erkältung oder Husten', 'virus'], ['Halsschmerzen', 'schmerz'], ['Fieber', 'thermometer'], ['Durchfall oder Erbrechen', 'magen'], ['Bauchschmerzen', 'schmerz'],
@@ -107,6 +107,7 @@ final class Speicher {
                 UNION ALL SELECT b.id, b.ersetzt, b.kennung FROM termine b JOIN v ON b.id = v.ersetzt) SELECT kennung FROM v WHERE ersetzt IS NULL), '') WHERE link_hash IS NOT NULL");
         if ($v < 6) UmstellungErinnerung::tun($pdo);
         if ($v < 7) UmstellungZeiten::tun($pdo);
+        if ($v < 8) UmstellungBuchung::tun($pdo);
         // Schlagwörter zu den mitgelieferten Anlässen, die noch so heißen
         $st = $v < 4 ? $pdo->prepare('INSERT OR IGNORE INTO anliegen_woerter(anliegen, wort, norm) SELECT id, ?, ? FROM anliegen WHERE name = ?') : null;
         foreach ($st ? Woerter::ANLAESSE : [] as $name => $woerter) foreach ($woerter as $w) $st->execute([$w, Woerter::norm($w), $name]);
