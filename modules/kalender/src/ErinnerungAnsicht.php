@@ -39,7 +39,7 @@ final class ErinnerungAnsicht extends Ansicht {
         return self::form('erinnerung-speichern', [], $titel . $haken . $fehlt . '<div class="kal-erinnern-mehr"><fieldset><legend>Wann?</legend><div class="kal-erinnern-wann"><div class="vg-chips">' . $tage . '</div><label>ab <select name="uhr" aria-label="Uhrzeit">' . $uhren . '</select> Uhr</label></div></fieldset>'
             . '<fieldset><legend>Wie?</legend><div class="vg-chips">' . $wege . '</div></fieldset><fieldset><legend>Bei diesen Terminarten</legend>' . $liste . '</fieldset>'
             . '<p class="kal-folge" data-kal-folge' . ($dringend ? '' : '="' . self::h((string)json_encode($zahlen)) . '"') . ' aria-live="polite">' . $folge . '</p>'
-            . '<blockquote class="kal-wortlaut">' . nl2br(self::h($text)) . '<small class="muted">' . ($weg === 'mail' ? 'So lautet die E-Mail.' : $n . ' Zeichen, ' . ($n > Nachricht::EINE ? 'zwei' : 'eine') . ' SMS.') . ' Der Grund des Termins steht nie darin.</small></blockquote></div>'
+            . '<blockquote class="kal-wortlaut">' . nl2br(self::h($text)) . '<small class="muted">' . ($weg === 'mail' ? 'So lautet die E-Mail.' : self::laenge($n)) . ' Der Grund des Termins steht nie darin.</small></blockquote></div>'
             . '<button class="primary">Speichern</button>', 'kal-einst kal-erinnern');
     }
 
@@ -70,7 +70,7 @@ final class ErinnerungAnsicht extends Ansicht {
         $geht = Verschieben::buchbar($a);
         return self::form('aendern-speichern', ['art' => (string)$a['kennung']] + ($geht ? ['wahl' => 1] : []), ($geht
             ? '<label class="check"><input type="checkbox" name="verschieben" value="1"' . ((int)$a['verschieben'] ? ' checked' : '') . '> Patienten dürfen selbst verschieben</label><label class="kal-satzfeld kal-nur-verschieben">bis <input type="number" name="aendern_bis" min="0" max="' . Verschieben::BIS_MAX . '" value="' . (int)$a['aendern_bis'] . '" required data-kal-bis> Minuten vorher</label>'
-            : '<p class="muted">Verschieben geht erst, wenn diese Terminart online für alle buchbar ist. Absagen geht immer.</p>')
+            : '<p class="muted">Selbst verschieben geht nur bei Terminarten, die online buchbar sind. Absagen geht immer.</p>')
             . '<label class="kal-satzfeld">Warnen, wenn es weniger als <input type="number" name="warn" min="0" max="' . intdiv(Verschieben::WARN_MAX, 60) . '" value="' . intdiv((int)$a['warn_minuten'], 60) . '" required data-kal-warnen> Stunden vorher ist <small class="muted">0 = nie</small></label>'
             . '<p class="kal-folge" data-kal-frist aria-live="polite">' . self::frist($geht && (int)$a['verschieben'] ? (int)$a['aendern_bis'] : -1, intdiv((int)$a['warn_minuten'], 60) * 60) . '</p>'
             . '<label>Text der Warnung <small class="muted">leer = unser Vorschlag</small><textarea name="warn_text" rows="4" maxlength="' . Verschieben::TEXT_MAX . '" placeholder="' . self::WARNUNG . '">' . self::h((string)$a['warn_text']) . '</textarea></label><button class="secondary">Speichern</button>', 'kal-einst kal-schmal kal-aendern');

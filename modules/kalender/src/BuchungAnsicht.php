@@ -36,8 +36,7 @@ final class BuchungAnsicht extends Ansicht {
             . ($weg !== 'aus' && $neu !== '' ? '<p class="error">Noch nicht online, bitte bestätigen: ' . self::h($neu) . '</p>' : '')
             . (Online::woerterHaken() ? '' : '<p class="error" data-wenn="alle">Vorher müssen die <a href="#woerter">Notfall- und Krisenwörter</a> ärztlich geprüft sein.</p>')
             . '</div><button class="secondary">Speichern</button>', 'kal-einst kal-schmal kal-onlineart')
-            . ($weg !== 'aus' ? '<h3 class="kal-unterteil">Frage vor der Buchung</h3>' . ($weg === 'link' ? '<p class="muted">Mit Terminlink wird nicht gefragt. Die Frage gilt, sobald die Terminart für alle online ist.</p>' : '') . self::frage($a) : '')
-            . '<h3 class="kal-unterteil">Wenn Patienten absagen oder verschieben</h3>';
+            . ($weg !== 'aus' ? '<h3 class="kal-unterteil">Frage vor der Buchung</h3>' . ($weg === 'link' ? '<p class="muted">Mit Terminlink wird nicht gefragt. Die Frage gilt, sobald die Terminart für alle online ist.</p>' : '') . self::frage($a) : '');
     }
 
     /** „In den nächsten 4 Wochen sind 46 Zeiten frei: 23 gehen online, 23 bleiben bei Ihnen.“; genauso in buchung.js. @param array{frei:int, online:array<int,int>} $z */

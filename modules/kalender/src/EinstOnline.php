@@ -6,6 +6,12 @@ namespace PraxisherzKalender;
 final class EinstOnline extends Ansicht {
     private static function gesetzt(?array $h): string { return $h ? '<small class="muted">Bestätigt am ' . Zeit::datum(Zeit::tagVon($h['zeit'])) . substr(Zeit::tagVon($h['zeit']), 0, 4) . ', ' . Zeit::uhrVon($h['zeit']) . ' von ' . self::h($h['name']) . '</small>' : ''; }
 
+    /** Zustand rechts am Bereich und an der Zeile „Online buchen und absagen“ des Akuttermins */
+    public static function wert(): string {
+        if (!(int)(Terminarten::eine(Online::art())['online'] ?? 0)) return 'Aus';
+        return Online::halt() ? 'Angehalten' : 'An · ' . self::n(Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten' AND beginn > CAST(? AS INTEGER)", [Zeit::jetzt()]), 'Zeit', 'Zeiten') . ' angeboten';
+    }
+
     /** @return array{0:string, 1:string}|null Inhalt, Zustand; null = Bereich gibt es nicht */
     public static function bereich(\PraxisherzModul $k, string $mehr = ''): ?array {
         $a = Terminarten::eine(Online::art());
@@ -14,8 +20,7 @@ final class EinstOnline extends Ansicht {
         $o = TagAnsicht::online($k)
             . '<p>Patienten buchen ' . self::h((string)$a['name']) . 'e selbst auf Ihrer Homepage. Bestätigt wird per SMS, mit Link zum Absagen.' . (($weitere = BuchungAnsicht::weitere()) === '' ? ' Andere Terminarten kommen später.' : '') . '</p>';
         $h = Online::halt();
-        $angebot = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten' AND beginn > CAST(? AS INTEGER)", [Zeit::jetzt()]);
-        $wert = !$an ? 'Aus' : ($h ? 'Angehalten' : 'An · ' . self::n($angebot, 'Zeit', 'Zeiten') . ' angeboten');
+        $wert = self::wert();
         $aendern = ErinnerungAnsicht::aendern($a);
         $unten = ZeitenAnsicht::mehr([['id' => 'frage', 'name' => 'Frage vor der Buchung', 'wert' => BuchungAnsicht::frageWert($a), 'inhalt' => BuchungAnsicht::frage($a)],
             ['id' => 'aendern', 'name' => 'Wenn Patienten absagen oder verschieben', 'wert' => $aendern !== '' ? ErinnerungAnsicht::aendernWert($a) : '', 'inhalt' => $aendern]], $mehr, '') . $weitere;

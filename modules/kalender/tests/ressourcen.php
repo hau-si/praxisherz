@@ -24,7 +24,11 @@ $klar = static fn(string $h): string => trim((string)preg_replace('/\s+/u', ' ',
 
 // ==== Eine reine Akutpraxis sieht davon nichts =============================================================================
 $e = anfrage('/einstellungen?art=akut')['html']; $e = substr($e, (int)strpos($e, '<main'));
-check(!str_contains($e, 'kal-artkopf') && substr_count($e, '<details class="kal-mehr"') === 4, 'nur eine Terminart: ihr Name steht einmal da, vier Zeilen darunter');
+$zeiten = substr($e, (int)strpos($e, 'id="zeiten"'), (int)strpos($e, 'id="online"') - (int)strpos($e, 'id="zeiten"'));
+preg_match_all('/class="kal-mehr"[^>]*>(?:<summary>)?<strong>([^<]*)/', $zeiten, $mm);
+check(!str_contains($e, 'kal-artkopf') && $mm[1] === ['Name, Dauer und Hinweise', 'Pausen und Luft', 'Höchstzahl', 'Wenn wir unterbesetzt sind', 'Online buchen und absagen'], 'nur eine Terminart: ihr Name steht einmal da, fünf Zeilen darunter: ' . implode(', ', $mm[1]));
+check(str_contains($zeiten, '<a class="kal-mehr" id="absagen" href="#online"><strong>Online buchen und absagen</strong><span class="muted">Aus</span></a>') && !str_contains($zeiten, 'aendern-speichern')
+    && substr_count($e, 'Wenn Patienten absagen oder verschieben') === 1 && substr_count($e, 'nur absagen') === 1, 'Absagen und Verschieben stehen beim Akuttermin nur einmal da, unter „Online buchen“');
 check(!preg_match("/id=\"(personen|abgeben|braucht)\"/", $e, $mm) && !preg_match("/.{60}(Gerät|abgeben).{40}/su", $e, $mm), "Einstellungen ohne Personen und Abgeben: " . ($mm[0] ?? ""));
 foreach (['/?tag=2027-01-14', '/vergeben?art=akut', '/?tag=2027-01-14&sperren=1', '/woche?tag=2027-01-14', '/druck?tag=2027-01-14'] as $s) { $h = $klar(anfrage($s)['html']); check(!preg_match('/\bBei:|Für: alle|frei bei|frei Praxis/', $h), "$s: $h"); }
 
