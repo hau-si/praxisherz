@@ -1,5 +1,5 @@
-"""Patientenkopf („Entwurf B“): in jedem Modul an derselben Stelle und gleich breit, mit und ohne Patient; Kacheln gleich groß; am Handy schiebt nichts waagrecht,
-der geschlossene Kopf bleibt niedrig, das Offene steht in einer Zeile zum Wischen und nichts rutscht nach, wenn die Antwort spät kommt.
+"""Patientenleiste: in jedem Modul an derselben Stelle und gleich breit, mit und ohne Patient; höchstens 64 px hoch, solange nichts offen ist; am Handy schiebt nichts
+waagrecht und die Leiste bleibt bei zwei knappen Zeilen, das Offene steht in einer Zeile und nichts rutscht nach, wenn die Antwort spät kommt.
 Chromium über Playwright gegen die Vorschau mit erfundenen Daten. Aufruf: python3 -B -m unittest -v tests/browser/test_patientenkopf_lage.py"""
 import contextlib
 import datetime
@@ -29,14 +29,14 @@ MESSEN = """() => { const r = (e) => { const b = e.getBoundingClientRect(); retu
     k = [...document.querySelectorAll('.pk-platz .patient-karte')].filter((e) => e.offsetWidth), kopf = document.querySelector('.seitenkopf');
     if (k.length !== 1) return {karten: k.length};
     const innen = k[0].getBoundingClientRect(), raus = [];
-    for (const e of k[0].querySelectorAll('button, a, strong, .pk-info, .pk-notiz, .pk-tabs, .pk-k-wort')) {
+    for (const e of k[0].querySelectorAll('button, a, strong, .pk-info, .pk-notiz, .pk-tabs, .pk-reihe li')) {
         const b = e.getBoundingClientRect();
-        if (e.closest('.handy .pk-reihe')) continue;         // am Handy eine Zeile zum Wischen (test_handy_offenes_in_einer_zeile)
+        if (e.closest('.schmal .pk-raster')) continue;       // am Handy lassen sich die Icons wischen (test_handy_icons_wischen_und_offenes)
         if (b.width > 1 && (b.right > innen.right + 1 || b.left < innen.left - 1)) raus.push((e.title || e.textContent).trim());
     }
     const kacheln = [...k[0].querySelectorAll('.pk-raster .pk-k')].filter((e) => e.offsetWidth);
     return {karten: 1, karte: r(k[0]), kopf: r(kopf), raus, kacheln: kacheln.map((e) => r(e).slice(2)),
-        voll: kacheln.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent),
+        offen: (k[0].querySelector('.pk-mehr > .pk-reihe') || {}).offsetHeight || 0,
         zuviel: document.documentElement.scrollWidth - document.documentElement.clientWidth}; }"""
 
 
@@ -126,43 +126,48 @@ class PatientenkopfLage(unittest.TestCase):
             yield pg, name, wo, pg.evaluate(MESSEN)
             self.assertEqual(fehler, [], wo)
 
-    def kacheln(self, m, wo):
-        breiten, hoehen = {b for b, _ in m['kacheln']}, {h for _, h in m['kacheln']}
-        self.assertLessEqual(max(breiten) - min(breiten), 1, f'{wo}: Kacheln gleich breit {sorted(breiten)}')
-        self.assertEqual(len(hoehen), 1, f'{wo}: Kacheln gleich hoch {sorted(hoehen)}')
-        self.assertEqual(m['voll'], [], f'{wo}: Wort läuft aus der Kachel')
+    def icons(self, m, wo):
+        self.assertEqual(len({tuple(x) for x in m['kacheln']}), 1, f'{wo}: Icons gleich groß')
 
     def test_gleiche_stelle_am_pc(self):
         """1440, 1280 und 1024 Punkt: gleiches x und y, gleiche Breite; der Kopf ist so breit wie der Seitenkopf und steht 14 px darunter.
         In Dokumente zählen nur x und y (die Seiten dort dürfen breiter sein)."""
         for breite in (1440, 1280, 1024):
-            lagen = {}
+            lagen, hoch = {}, {}
             for patient in (False, True):
-                for _, name, wo, m in self.messungen(breite, patient):
+                for pg, name, wo, m in self.messungen(breite, patient):
+                    if name == 'Kasse' and patient and breite != 1280:
+                        self.assertGreater(pg.locator('.pk-tab span').first.bounding_box()['width'], 40, f'{wo}: Umschalter mit Wort')
                     self.assertEqual(m['karten'], 1, f'{wo}: genau eine Karte im Kopf')
                     lagen.setdefault(tuple(m['karte'][:2]) if name in ('Posteingang', 'Ausgang', 'Zu vidieren') else tuple(m['karte'][:3]), []).append(wo)
                     self.assertAlmostEqual(m['karte'][2], m['kopf'][2], delta=1, msg=wo)
                     self.assertAlmostEqual(m['karte'][1] - m['kopf'][1] - m['kopf'][3], 14, delta=1, msg=wo)
                     self.assertEqual((m['raus'], m['zuviel'] > 0), ([], False), wo)
+                    self.assertLessEqual(m['karte'][3] - m['offen'], 64 if breite >= 1280 or not patient else 110, f'{wo}: eine schmale Zeile')
+                    self.assertLess(m['offen'], 48, f'{wo}: Offenes in einer Zeile')
+                    # In jedem Modul auf den Punkt gleich hoch; die Kasse zeigt ohne Tab-Patient ihre erste Rechnung
+                    hoch.setdefault((patient, m['offen'] > 0), set()).add(m['karte'][3])
                     if patient:
-                        self.kacheln(m, wo)
+                        self.icons(m, wo)
+            self.assertEqual({k: len(v) for k, v in hoch.items() if len(v) > 1}, {}, f'{breite}: {hoch}')
+            self.assertEqual(hoch[(False, False)], {58}, f'{breite}: leere Leiste eine Zeile')
             self.assertEqual(len({x[:2] for x in lagen}), 1, lagen)
             self.assertEqual(len({x[2] for x in lagen if len(x) > 2}), 1, lagen)
 
     def test_handy_ohne_schieben(self):
-        """390 Punkt: nichts lässt sich waagrecht schieben, auch nicht mit offenem Frageband und sehr langem Namen; je Reihe fünf gleich große Kacheln."""
+        """390 Punkt: nichts lässt sich waagrecht schieben, auch nicht mit offener Frage und sehr langem Namen."""
         x = set()
         for pg, _, wo, m in self.messungen(390, True):
             self.assertEqual(m['karten'], 1, wo)
             x.add(tuple(m['karte'][:3]))
-            self.kacheln(m, wo)
+            self.icons(m, wo)
             frage = pg.locator('.pk-platz .patient-karte:visible [data-pk-kachel="frage-sms"]')
             if frage.count():
                 frage.click()
                 pg.locator('.pk-platz .patient-karte:visible [data-pk-frage="sms"]').wait_for()
             pg.evaluate("(n) => { [...document.querySelectorAll('.pk-platz .patient-karte')].find((k) => k.offsetWidth).querySelector('.pk-text strong').textContent = n; }", LANG)
             m = pg.evaluate(MESSEN)
-            self.assertEqual((m['raus'], m['zuviel'] > 0), ([], False), f'{wo}, Frageband offen, langer Name')
+            self.assertEqual((m['raus'], m['zuviel'] > 0), ([], False), f'{wo}, Frage offen, langer Name')
         self.assertEqual(len(x), 1, x)
 
     KOPF = '.pk-platz .patient-karte:visible'
@@ -177,25 +182,67 @@ class PatientenkopfLage(unittest.TestCase):
         return pg
 
     def test_handy_kopf_niedrig(self):
-        """390 und 360 Punkt, Patient mit Notiz und viel Offenem: geschlossen höchstens 335 Punkt hoch, Kacheln ab 44 Punkt mit lesbarem Wort (ab 12),
+        """390 und 360 Punkt, Patient mit Notiz und viel Offenem: zwei knappe Zeilen, dazu eine mit dem Offenen; Icons mit ihrem Rand 44 Punkt zum Tippen, Schrift ab 12,
         „Entfernen“ oben rechts."""
         for breite in (390, 360):
-            for pg, name, wo, _ in self.messungen(breite, True):
+            for pg, _, wo, _ in self.messungen(breite, True):
                 k = pg.locator(self.KOPF)
                 m = k.evaluate("""(k) => { const kopf = k.getBoundingClientRect(),
                     weg = [...k.querySelectorAll('.pk-weg')].find((e) => e.offsetWidth), w = weg && weg.getBoundingClientRect(),
-                    n = k.querySelector('.pk-notiz'), r = k.querySelector('.pk-mehr > .pk-reihe');
-                    return {hoehe: kopf.height, kachel: Math.min(...[...k.querySelectorAll('.pk-k')].map((e) => e.offsetHeight)),
-                        schrift: Math.min(...[...k.querySelectorAll('.pk-k-wort, .pk-text *, .pk-notiz span')].map((e) => parseFloat(getComputedStyle(e).fontSize))),
-                        weg: w && [Math.round(kopf.right - w.right), Math.round(w.top - kopf.top), w.height], notiz: n && n.offsetHeight, reihe: r && r.offsetHeight}; }""")
-                self.assertLessEqual(m['hoehe'], 335, wo)
-                self.assertGreaterEqual(m['kachel'], 44, wo)
+                    r = k.querySelector('.pk-mehr > .pk-reihe'), x = k.querySelector('.pk-raster .pk-k'), y = k.querySelector('.pk-knoepfe .pk-wort');
+                    return {hoehe: kopf.height, icon: x.offsetHeight - 2 * parseFloat(getComputedStyle(x, '::after').top), wort: y ? y.closest('.pk-knoepfe').offsetHeight : 0,
+                        schrift: Math.min(...[...k.querySelectorAll('.pk-text *, .pk-reihe *')].map((e) => parseFloat(getComputedStyle(e).fontSize))),
+                        weg: w && [Math.round(kopf.right - w.right), Math.round(w.top - kopf.top), w.height], reihe: r ? r.offsetHeight : 0}; }""")
+                self.assertLessEqual(m['hoehe'] - m['reihe'] - m['wort'], 142 if breite == 360 else 106, wo)       # bei 360 dürfen Name und Angaben neben zwei Knöpfen umbrechen
+                self.assertLess(m['reihe'], 50, wo)
+                self.assertGreaterEqual(m['icon'], 44, wo)
                 self.assertGreaterEqual(m['schrift'], 12, wo)
                 if m['weg']:
                     self.assertLessEqual(m['weg'][0], 6, wo)
                     self.assertLess(m['weg'][1], 40, wo)
                     self.assertGreaterEqual(m['weg'][2], 44, wo)
-                self.assertEqual((m['notiz'], m['reihe']), (None, 0) if name in ('Verzeichnis', 'Übersicht') else (26, 51), wo)
+
+    def test_platz_vor_den_skripten(self):
+        """Bevor core.js und die Skripte der Module laufen, ist der Platz der Leiste schon so hoch wie am Ende, mit und ohne Offenes, mit und ohne Patient."""
+        unten = """() => { const e = [...document.querySelectorAll('.pk-platz')].find((x) => x.offsetHeight);
+            return e ? Math.round(e.getBoundingClientRect().bottom + scrollY) : 0; }"""
+        for breite in (1440, 1024, 390):
+            c = self.browser.new_context(viewport={'width': breite, 'height': 900}, is_mobile=breite < 700, has_touch=breite < 700)
+            self.addCleanup(c.close)
+            pg = c.new_page()
+            for patient in (True, False):
+                for name, pfad in self.seiten(patient).items():
+                    if name == 'Kasse' and breite < 700 or not patient and name in ('Kasse', 'Tag', 'Anliegen', 'Posteingang', 'Ausgang', 'Verzeichnis'):
+                        continue        # am Handy zuerst nur die Liste; ohne Patient steht dort keine Leiste oder eine mit eigenem Inhalt
+                    pg.goto(self.url + '/fragebogen/', wait_until='domcontentloaded')
+                    pg.evaluate(f'Praxisherz.patient.waehlen({MAX})' if patient else 'sessionStorage.clear()')
+                    pg.goto(self.url + pfad, wait_until='networkidle')       # einmal gesehen: Der Browser weiß, ob es Offenes gibt
+                    pg.wait_for_timeout(300)
+                    halt = []
+                    pg.route('**/assets/core.js*', lambda r, _, halt=halt: halt.append(r))
+                    pg.goto(self.url + pfad, wait_until='commit')
+                    pg.locator('.pk-platz').first.wait_for(state='attached')
+                    pg.wait_for_timeout(250)
+                    self.assertEqual(len(halt), 1, name)
+                    vorher = pg.evaluate(unten)
+                    halt[0].continue_()
+                    pg.unroute('**/assets/core.js*')
+                    pg.wait_for_load_state('networkidle')
+                    pg.wait_for_timeout(400)
+                    nachher = pg.evaluate(unten)
+                    if nachher:             # am Handy steht in manchen Modulen zuerst nur die Liste da
+                        self.assertAlmostEqual(nachher, vorher, delta=2, msg=f'{name} {breite} {"mit" if patient else "ohne"} Patient')
+
+    def test_kasse_gibt_den_platz_frei(self):
+        """War die Leiste der Kasse zuletzt höher, bleibt die Lücke nur, bis die Leiste steht, und nicht zwei Sekunden."""
+        c = self.browser.new_context(viewport={'width': 1440, 'height': 900})
+        self.addCleanup(c.close)
+        pg = c.new_page()
+        pg.goto(self.url + '/fragebogen/', wait_until='domcontentloaded')
+        pg.evaluate(f"Praxisherz.patient.waehlen({MAX}); sessionStorage.setItem('ks-kopf-hoehe', '200')")
+        pg.goto(self.url + self.seiten(True)['Kasse'], wait_until='commit')
+        pg.locator('#pk-platz ul.pk-reihe').first.wait_for(state='attached')
+        self.assertEqual(pg.evaluate("document.getElementById('pk-platz').style.minHeight"), '')
 
     def test_handy_rutscht_nicht(self):
         """Kommt die Antwort spät, bleibt die Unterkante des Kopfs auf den Punkt, wo sie war – auch beim allerersten Mal und mit Notiz."""
@@ -231,36 +278,26 @@ class PatientenkopfLage(unittest.TestCase):
                 self.assertAlmostEqual(pg.evaluate(unten), vorher, delta=1, msg=f'{name} {breite}')
                 pg.context.close()
 
-    def test_handy_offenes_in_einer_zeile(self):
-        """Rotes zuerst und ganz zu sehen; ein Pfeil über der angeschnittenen Marke schiebt weiter; Tastatur und Vorleseprogramm erreichen jede Marke; die Notiz klappt ganz auf."""
+    def test_handy_icons_wischen_und_offenes(self):
+        """Offenes: Rotes zuerst und ganz zu sehen, der Rest hinter „+N“ in der Farbe des Dringendsten, ein Tippen zeigt alles. Icons: wischen oder Pfeil; Tastatur und
+        Vorleseprogramm erreichen jedes ohne ihn. Die Notiz klappt ganz auf."""
         pg = self.handy()
         pg.goto(self.url + '/telefon/sms', wait_until='networkidle')
         k = pg.locator(self.KOPF)
-        k.locator('.pk-offen li').first.wait_for()
-        self.assertEqual(len({round(x.bounding_box()['y']) for x in k.locator('.pk-offen li').all()}), 1)
-        zeile, rot, pfeil = k.locator('.pk-reihe').bounding_box(), k.locator('.pk-offen .err').first.bounding_box(), k.locator('.pk-weiter')
-        self.assertGreaterEqual(rot['x'], zeile['x'])
-        self.assertEqual(rot['x'], min(x.bounding_box()['x'] for x in k.locator('.pk-offen li').all()))
-        self.assertLess(rot['x'] + rot['width'], zeile['x'] + zeile['width'] - 44)
-        self.assertTrue(pfeil.is_visible())
-        self.assertEqual((pfeil.get_attribute('aria-hidden'), pfeil.get_attribute('tabindex')), ('true', '-1'))
-        for _ in range(6):
-            if pfeil.is_visible():
-                b = pfeil.bounding_box()
-                pg.touchscreen.tap(b['x'] + b['width'] - 12, b['y'] + b['height'] / 2)
-                pg.wait_for_timeout(150)
-        self.assertFalse(pfeil.is_visible(), 'am Ende kein Pfeil mehr')
-        letzte = max((x.bounding_box() for x in k.locator('.pk-offen li').all()), key=lambda b: b['x'])
-        self.assertLessEqual(letzte['x'] + letzte['width'], zeile['x'] + zeile['width'])
-        # Tastatur: jede Marke bekommt den Fokus und liegt dann ganz im Bild, vor dem Pfeil
-        soll, da = k.locator('.pk-offen :is(a, button)').count(), []
-        k.locator('.pk-raster .pk-k').last.focus()
-        for _ in range(soll):
-            pg.keyboard.press('Tab')
-            pg.wait_for_timeout(80)
-            da.append(pg.evaluate("""() => { const e = document.activeElement, r = e.closest('.pk-reihe'), b = e.getBoundingClientRect(), z = r && r.getBoundingClientRect();
-                return r && b.left >= z.left && b.right <= z.right - (r.classList.contains('mehr-rechts') ? 30 : 0) && e.textContent; }"""))
-        self.assertEqual((len(set(da)), all(da)), (soll, True), da)
+        zeile, plus, marken = k.locator('.pk-reihe'), k.locator('.pk-plus button'), k.locator('.pk-reihe > li:not(.pk-plus)')
+        k.locator('.pk-offen').first.wait_for()
+        sichtbar = k.locator('.pk-reihe > li:visible')
+        self.assertEqual(len({round(x.bounding_box()['y']) for x in sichtbar.all()}), 1)
+        self.assertEqual(marken.first.locator('.err').count(), 1)
+        rand = zeile.bounding_box()
+        for x in sichtbar.all():
+            b = x.bounding_box()
+            self.assertLessEqual(b['x'] + b['width'], rand['x'] + rand['width'] + 1, x.inner_text())
+        versteckt = marken.count() - k.locator('.pk-reihe > li:not(.pk-plus):visible').count()
+        self.assertGreater(versteckt, 0)
+        self.assertEqual((plus.inner_text(), plus.get_attribute('aria-expanded'), plus.get_attribute('aria-label')), (f'+{versteckt}', 'false', f'{versteckt} weitere zeigen'))
+        plus.tap()
+        self.assertEqual((k.locator('.pk-reihe > li:not(.pk-plus):visible').count(), plus.inner_text()), (marken.count(), 'Weniger'))
         # Notiz: gekürzt in einer Zeile, der ganze Text mit Name und Datum beim Antippen; noch einmal schließt
         notiz = k.locator('button.pk-notiz')
         self.assertEqual(notiz.get_attribute('aria-expanded'), 'false')
@@ -273,13 +310,32 @@ class PatientenkopfLage(unittest.TestCase):
         # Eine Marke mit mehreren Vorgängen klappt auf wie am PC
         k.locator('.pk-offen button').first.tap()
         k.locator('.pk-liste:visible a').first.wait_for()
+        # Icons: ein Pfeil rechts, solange dort noch welche stehen
+        raster, pfeil = k.locator('.pk-raster').bounding_box(), k.locator('.pk-weiter')
+        self.assertTrue(pfeil.is_visible())
+        self.assertEqual((pfeil.get_attribute('aria-hidden'), pfeil.get_attribute('tabindex')), ('true', '-1'))
+        b = pfeil.bounding_box()             # nicht pfeil.tap(): Playwright rollt vorher selbst
+        pg.touchscreen.tap(b['x'] + b['width'] - 12, b['y'] + b['height'] / 2)
+        pg.wait_for_timeout(400)
+        self.assertGreater(k.locator('.pk-raster').evaluate('(e) => e.scrollLeft'), 0)
+        for _ in range(4):
+            pfeil.evaluate('(e) => e.click()')
+            pg.wait_for_timeout(200)
+        self.assertFalse(pfeil.is_visible(), 'am Ende kein Pfeil mehr')
+        k.locator('.pk-raster').evaluate('(e) => { e.scrollLeft = 0; }')
+        icons = k.locator('.pk-raster .pk-k')
+        for x in icons.all():
+            x.focus()
+            pg.wait_for_timeout(60)
+            b = x.bounding_box()
+            self.assertTrue(b['x'] >= raster['x'] - 1 and b['x'] + b['width'] <= raster['x'] + raster['width'] + 1, x.get_attribute('title'))
 
-    def test_am_pc_wie_bisher(self):
-        """Über 760 Punkt keine Handyform: Notiz als Link in der obersten Zeile, das Offene bricht um, kein Pfeil."""
+    def test_am_pc(self):
+        """1024 Punkt: keine Handyform, alle Icons zu sehen, kein Pfeil; die Notiz führt zur Übersicht."""
         for pg, name, wo, _ in self.messungen(1024, True):
             k = pg.locator(self.KOPF)
             self.assertNotIn('handy', k.get_attribute('class'), wo)
-            self.assertEqual((k.locator('button.pk-notiz').count(), k.locator('.pk-weiter').count()), (0, 0), wo)
+            self.assertEqual((k.locator('button.pk-notiz').count(), k.locator('.pk-weiter:visible').count()), (0, 0), wo)
             if name not in ('Verzeichnis', 'Übersicht'):
                 self.assertIn('ansicht=uebersicht', k.locator('a.pk-notiz').get_attribute('href'), wo)
 

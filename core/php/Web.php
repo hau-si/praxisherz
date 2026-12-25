@@ -5724,7 +5724,9 @@ final class Web {
             // Gerät dieses PCs für „Daten prüfen“ (Einrichtung → Arbeitsplätze → PCs)
             $pc = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
             $geraet = $pc ? ($this->bereiche()->pruefgeraetJePc()[$pc['id']] ?? '') : '';
-            return Response::json(['module' => $module, 'pruefgeraet' => $geraet, 'verzeichnis' => $rid > 0 ? $karte->standVon($rid, is_array($json['patient'] ?? null) ? $json['patient'] : []) : $karte->stand(is_array($json['patient'] ?? null) ? $json['patient'] : [])]);
+            $patient = is_array($json['patient'] ?? null) ? $json['patient'] : [];
+            $stand = $rid > 0 ? $karte->standVon($rid, $patient) : $karte->stand($patient);
+            return Response::json(['module' => $module, 'pruefgeraet' => $geraet, 'verzeichnis' => $stand] + (!$stand && $rid === 0 && $karte->aufnehmbar($patient) ? ['aufnehmen' => true] : []));
         } catch (\InvalidArgumentException $e) {
             return Response::json(['error' => $e->getMessage()], 422);
         }

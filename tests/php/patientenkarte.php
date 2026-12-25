@@ -36,6 +36,13 @@ check($frage($a, [], 'falsch')->status === 403, 'falsche CSRF-Marke');
 $r = $frage($b, []);
 check($r->status === 200 && json_decode($r->body, true)['verzeichnis'] === null, 'ohne Recht auf das Verzeichnis keine Einwilligungen: ' . $r->body);
 check($frage($b, [], null, 'kasse')->status === 403, 'ohne Zugang zum Modul keine Antwort');
+// Stift „Patientendaten ändern“: Weg zum Eintrag bzw. „noch nicht im Verzeichnis“, nur mit dem Recht darauf und nie geraten
+$stift = static fn(Browser $b, array $p): array => json_decode($frage($b, ['patient' => $p + MAX])->body, true);
+$fremd = ['nummer' => '7003', 'vorname' => 'Nora', 'nachname' => 'Neuhand', 'geburtsdatum' => '1982-05-06'];
+check($stift($a, [])['verzeichnis']['link'] === "/verwaltung/patienten?id=$rid" && !isset($stift($a, [])['aufnehmen']), 'Weg zum Eintrag: ' . json_encode($stift($a, [])));
+check($stift($a, $fremd)['verzeichnis'] === null && ($stift($a, $fremd)['aufnehmen'] ?? false) === true && $stift($a, ['vorname' => '', 'nachname' => 'Neuhand, Nora'] + $fremd)['aufnehmen'] === true, 'fehlt im Verzeichnis: aufnehmen');
+check(!isset($stift($b, $fremd)['aufnehmen']) && !isset($stift($b, [])['verzeichnis']), 'ohne Recht auf das Verzeichnis kein Stift');
+foreach ([['nummer' => ''], ['geburtsdatum' => ''], ['vorname' => '']] as $x) check(!isset($stift($a, $x + $fremd)['aufnehmen']), 'zu wenig Angaben: ' . json_encode($x));
 // Von Hand mit Patientennummer eingegeben (core.js patientWahl): gleich ins Verzeichnis
 $handP = static fn(string $nr, string $geb = '1982-05-06'): array => ['aktion' => 'anlegen', 'patient' => ['nummer' => $nr, 'vorname' => 'Nora', 'nachname' => 'Neuhand', 'geburtsdatum' => $geb]];
 check($frage($b, $handP('7001'))->status === 422 && Verzeichnis::nachPatientennummer('7001') === null, 'ohne Recht auf das Verzeichnis nicht');

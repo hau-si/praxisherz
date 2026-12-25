@@ -210,7 +210,7 @@
         alles();
       }).catch(function (e) {
         if (t2med() && /T2med/.test(e.message)) { try { sessionStorage.removeItem('fb-patient'); } catch (x) { /* egal */ } return laden(); }
-        meldung(e.message, false);
+        document.getElementById('sc-patient').classList.remove('sc-wartet'); meldung(e.message, false);
       });
     }
     function uebernehmen(j) { stand = j; alles(); }
@@ -218,9 +218,8 @@
     // -- Patient
     // Ohne Patienten aus T2med: dieselbe Auswahl wie in allen Modulen (Basis: Telefonbuch oder von Hand, Patient gilt für den ganzen Tab).
     var wahlBox = null, anhang = false;        // anhang: Zeile „Für Formeln rechnen als“ unten am Patientenkopf nötig
-    /** Im Vollbild des Geri-Assessments ist der Patientenkopf knapp (Klasse der Basis) und ohne Anhang. */
+    /** Im Vollbild des Geri-Assessments ist die Patientenleiste ohne Anhang. */
     function kopfForm() {
-      document.querySelectorAll('#sc-pkarte .patient-karte').forEach(function (k) { k.classList.toggle('knapp', geriAn); });
       document.getElementById('sc-patient').hidden = geriAn || !anhang;
     }
     function wahlAnlegen(oben) {
@@ -250,7 +249,7 @@
       if (!(ph && ph.quelle) && (hand().name || hand().geburtsdatum)) { handSetzen({}); schliessen(); laden(); }
     }
     function patientZeichnen() {
-      var karte = leeren(document.getElementById('sc-patient'));
+      var karte = leeren(document.getElementById('sc-patient')); karte.classList.remove('sc-wartet');
       var oben = document.getElementById('sc-pkarte');
       var p = stand.patient, t = t2med();
       anhang = true;

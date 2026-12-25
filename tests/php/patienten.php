@@ -330,10 +330,10 @@ $r = $b->post('/verwaltung/patienten', ['aktion' => 'import-anwenden', 'wahl' =>
 check($r->status === 303 && Verzeichnis::eintrag($mia)['quelle'] === 't2med' && Verzeichnis::suchen('tom')[0]['nummer'] === '6002', 'eingelesen über die Seite');
 $p = $b->get('/verwaltung/patienten?id=' . $mia);
 check(str_contains($p->body, 'data-ph-oeffnet="') && str_contains($p->body, '6001'), 'geöffneter Patient wird im Tab gewählt');
-// Übersicht des Patienten: Karte, drei Spalten, nur die Kennung in der Adresse; die Liste führt dorthin, „Bearbeiten“ zu den Stammdaten
+// Übersicht des Patienten: Karte, drei Spalten, nur die Kennung in der Adresse; die Liste führt dorthin, der Stift der Leiste (core.js) zu den Stammdaten
 check(str_contains($p->body, 'href="/verwaltung/patienten?id=' . $mia . '&amp;ansicht=uebersicht"'), 'Liste führt zur Übersicht');
 $u = $b->get('/verwaltung/patienten?id=' . $mia . '&ansicht=uebersicht');
-check($u->status === 200 && str_contains($u->body, 'data-ph-uebersicht="' . $mia . '"') && str_contains($u->body, 'Noch offen') && str_contains($u->body, 'Notiz oder Aufgabe') && str_contains($u->body, 'Zuletzt') && str_contains($u->body, 'href="/verwaltung/patienten?id=' . $mia . '"')
+check($u->status === 200 && str_contains($u->body, 'data-ph-uebersicht="' . $mia . '"') && str_contains($u->body, 'Noch offen') && str_contains($u->body, 'Notiz oder Aufgabe') && str_contains($u->body, 'Zuletzt')
     && str_contains($u->body, 'data-pk-ohne="offen notiz uebersicht liste"') && !str_contains($u->body, 'class="vz-zeile') && !str_contains($u->body, 'data-unsicher'), 'Übersicht: ' . $u->status);
 check(!preg_match('#(?:href|action)="[^"]*(?:Mia|Muster|6001|2003)#', $u->body), 'keine Patientendaten in Adressen');
 check($b->get('/verwaltung/patienten?id=99999999&ansicht=uebersicht')->status === 404, 'unbekannter Eintrag');
@@ -646,7 +646,7 @@ Verzeichnis::abgleich(true, 't2med');
 check(str_contains((string)json_encode(Verzeichnis::eintrag($pa)), '9998887') && $ew()['email']['schriftlich'] && (int)Verzeichnis::eintrag($pa)['geprueft'] === $t, 'erneutes Einlesen: Nummer neu, Einwilligungen und Prüfung bleiben');
 check(Verzeichnis::eintrag($pa)['versicherung'] === 'privat' && array_column(Verzeichnis::liste('patient', '', '', 50, 'privat'), 'rid') === [$pa] && Verzeichnis::zahlen()['privat'] === 1, 'Filter „Privat“');
 $s = $b->get('/verwaltung/patienten?id=' . $pa)->body;
-check(str_contains($s, 'data-pk-ohne="offen notiz uebersicht einwilligung anrufen sms auskunft"') && str_contains($s, 'name="einw_sms"') && str_contains($s, 'name="einw_erinnerung"') && !str_contains($s, 'pk-privat') && str_contains($s, 'Daten geprüft') && str_contains($s, 'filter=privat'), 'Seite des Patienten');
+check(str_contains($s, 'data-pk-ohne="offen notiz aendern einwilligung anrufen sms auskunft"') && str_contains($s, 'name="einw_sms"') && str_contains($s, 'name="einw_erinnerung"') && !str_contains($s, 'pk-privat') && str_contains($s, 'Daten geprüft') && str_contains($s, 'filter=privat'), 'Seite des Patienten');
 Verzeichnis::versicherungSetzen($pa, '', 'Test');
 check($ole(['versicherung' => 'gesetzlich']) === 'ok' && Verzeichnis::eintrag($pa)['versicherung'] === 'gesetzlich' && $ole(['versicherung' => 'privat']) === 'ok' && Verzeichnis::eintrag($pa)['versicherung'] === 'privat', 'leer → gesetzlich → privat');
 // Als Einstellung im Formular des Patienten (Wunsch des Nutzers 22.12.2026)
@@ -818,7 +818,7 @@ $wahlG = json_decode($b->get('/patienten/wahl?q=8201')->body, true)['treffer'][0
 check($wahlG === ['rid' => (int)Verzeichnis::nachPatientennummer('8201')['rid'], 'nummer' => '8201', 'vorname' => 'Tea', 'nachname' => 'Meldung8201', 'geburt' => '1991-01-01', 'geschlecht' => 'female'], 'Suche der Module: ' . json_encode($wahlG));
 $tea = (int)Verzeichnis::nachPatientennummer('8201')['rid'];
 $s = $b->get('/verwaltung/patienten?id=' . $tea)->body;
-check(preg_match('/name="geschlecht" value="female" checked/', $s) === 1 && str_contains($s, 'weiblich') && str_contains($s, '&quot;geschlecht&quot;:&quot;female&quot;'), 'Seite: gezeigt und wählbar');
+check(preg_match('/name="geschlecht" value="female" checked/', $s) === 1 && str_contains($s, '&quot;geschlecht&quot;:&quot;female&quot;'), 'Seite: gezeigt und wählbar');
 $r = $b->post('/verwaltung/patienten', ['aktion' => 'speichern', 'art' => 'patient', 'rid' => (string)$tea, 'nummer' => '8201', 'vorname' => 'Tea', 'nachname' => 'Meldung8201', 'geburt' => '01.01.1991', 'geschlecht' => 'other']);
 check($r->status === 303 && $ges('8201') === 'other', 'über die Seite geändert');
 check(str_contains($ab->get('/verwaltung/patienten?ansicht=einlesen')->body, 'Geburtsdatum, Geschlecht, „E-Mail“'), 'Text zum Einlesen nennt es');

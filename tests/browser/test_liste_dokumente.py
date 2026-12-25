@@ -117,7 +117,7 @@ class ListeDokumente(test_kontaktliste.Kontaktliste):
         pg.locator('#dk-gesehen [data-dk-nkauf]').click()
         pg.locator('#dk-gesehen .dk-nkfeld .button.primary').click()
         self.ja(pg)
-        pg.locator('.pk-kl-auf').get_by_text('Auf der Liste').wait_for()
+        pg.locator('.pk-kl-auf[title^="Auf der Liste"]').wait_for()
         rid = self.wert("SELECT rid FROM punkte WHERE stand = 'offen'")[0]
         hinweis = pg.get_by_text('Steht auf der Liste eines anderen Patienten')
         pg.reload(wait_until='networkidle')

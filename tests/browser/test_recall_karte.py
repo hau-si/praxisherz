@@ -103,7 +103,11 @@ class RecallKarte(unittest.TestCase):
             rid = db.execute("SELECT rid FROM patienten WHERE nummer = '4711'").fetchone()[0]
         for breite in (1440, 390):
             pg = self.seite(f'/verwaltung/patienten?id={rid}&ansicht=uebersicht', breite)
-            pg.locator('.pk-recall').get_by_text('Gesundheitsuntersuchung ab').wait_for()
+            spaeter = pg.locator('.pk-recall').get_by_text('Gesundheitsuntersuchung ab')
+            spaeter.wait_for(state='attached')
+            if not spaeter.is_visible():             # am Handy hinter „+N“
+                pg.locator('.pk-plus button').click()
+            self.assertTrue(spaeter.is_visible())
             self.assertEqual(pg.locator('.pk-recall').get_by_role('button', name='Erledigt').count(), 2)
             self.passt(pg)
 

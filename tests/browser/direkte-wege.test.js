@@ -62,8 +62,8 @@ const kopf = (inhalt, wege, extra) => `<!doctype html><html lang="de"><head><met
       await auf(karte(), '/sono/', { antwort: a, wege }); await page.waitForTimeout(500);
       const l = page.locator('.pk-fehlt');
       if (!soll) { assert.strictEqual(await l.count(), 0, JSON.stringify(ohne)); continue; }
-      // Die Kachel bleibt grau an ihrer Stelle und führt dorthin, wo es einzutragen ist; fehlt beides, sind es zwei
-      assert.strictEqual(await l.count(), ohne.anrufen ? 2 : 1); assert.strictEqual(await l.first().getAttribute('aria-label'), soll); assert.strictEqual(await l.last().innerText(), 'SMS schreiben');
+      // Das Icon bleibt gestrichelt an seiner Stelle und führt dorthin, wo es einzutragen ist; fehlt beides, sind es zwei
+      assert.strictEqual(await l.count(), ohne.anrufen ? 2 : 1); assert.strictEqual(await l.first().getAttribute('aria-label'), soll); assert.strictEqual(await l.last().getAttribute('data-pk-kachel'), 'sms');
       assert.strictEqual(await l.first().getAttribute('href'), ziel); await bild('karte-' + soll.split(' ')[0]);
     }
 

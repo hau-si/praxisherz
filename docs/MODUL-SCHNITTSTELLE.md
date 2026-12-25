@@ -510,7 +510,7 @@ Das Modul gibt der Karte nur mit:
 |---|---|
 | `nummer`, `geburtsdatum` | Patientennummer bzw. Name **und** Geburtsdatum; ohne beides bleibt die Karte, wie sie ist |
 | `vorgang` | Kennung des gerade geöffneten Vorgangs; das eigene Modul nennt ihn nicht noch einmal |
-| `ohne` | Teile, die die Seite schon hat: `anrufen`, `sms`, `offen`, `einwilligung`, `merkblatt` |
+| `ohne` | Teile, die die Seite schon hat: `anrufen`, `sms`, `offen`, `einwilligung`, `merkblatt`, `aendern` (Stift; nur auf dem Eintrag im Verzeichnis selbst) |
 | `sicher` = `false` | Patient nur vermutet (z. B. Vorschlag der KI): nichts ergänzen |
 | `wohnt` | Der Vorgang kommt aus einem Pflegeheim des Verzeichnisses: `{heim (rid), bereich (bid oder 0), text}`. Steht beim Patienten noch kein Heim, fragt die Karte „Wohnt in …?“ mit „Übernehmen“ (Schritt `heim` der Basis); nie von selbst, nie über ein eingetragenes Heim |
 
@@ -518,6 +518,9 @@ Das Modul gibt der Karte nur mit:
 Verzeichnis, nur mit dem Recht darauf), dann jedes Modul einmal: `POST <pfad>/patient-karte` mit Kopf `X-Praxisherz-Csrf` und
 `{"patient": {"nummer", "vorname", "nachname", "geburtsdatum"}, "vorgang": "…"}`. **Der Patient steht nie in einer Adresse**; Antworten bleiben nur im Speicher der Seite.
 Fehlt ein Modul oder antwortet es nicht, fehlt nur seine Zeile.
+
+**Stift „Patientendaten ändern“:** Die Basis nennt in `verzeichnis.link` den Eintrag (nur mit dem Recht „Patienten“); die Karte zeigt daraus den Stift in jedem Modul. Steht der Patient noch nicht dort und
+reichen die Angaben, antwortet sie mit `aufnehmen: true`; der Stift schickt dann `aktion` `anlegen` und öffnet den neuen Eintrag. Module tun dafür nichts und bauen keinen eigenen Stift.
 
 **Antwort im Modul** (Route `/patient-karte` im Router, `module.toml`: `core_api = "18"` und `[web] patient = true`):
 

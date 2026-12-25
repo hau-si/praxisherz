@@ -364,7 +364,7 @@
   (function () {
     var ziel = document.getElementById('n-phwahl'), karte = document.getElementById('n-gewaehlt'), anzeige = document.getElementById('n-gewaehlt-anzeige');
     var name = document.getElementById('n-patient'), form = document.getElementById('n-form');
-    if (!ziel || !karte || !anzeige || !name || !form || !window.Praxisherz || !window.Praxisherz.patientWahl) return;
+    if (!ziel || !karte || !anzeige || !name || !form || !window.Praxisherz || !window.Praxisherz.patientWahl) { if (karte) karte.classList.remove('us-wartet'); return; }
     var csrfMeta = document.querySelector('meta[name="praxisherz-csrf"]'), wahl = null;
     var setzen = function (id, w) { var f = document.getElementById(id); if (f) f.value = w; };
     var fuellen = function (p, beimLaden) {
@@ -384,7 +384,7 @@
     var leeren = function () { ['n-patient', 'n-vorname', 'n-nachname', 'n-geburtsdatum', 'n-nummer', 'n-geschlecht'].forEach(function (id) { setzen(id, ''); }); wer = ''; vonHand = false; einwilligungenLaden(); };
     var umschalten = function () {
       var eigener = !anzeige.hidden;   // Patient aus T2med oder der Kasse
-      ziel.hidden = eigener; karte.hidden = !eigener; name.required = eigener;
+      karte.classList.remove('us-wartet'); ziel.hidden = eigener; karte.hidden = !eigener; name.required = eigener;
       if (eigener) { setzen('n-nummer', ''); wer = ''; vonHand = false; return; }
       if (!wahl) wahl = window.Praxisherz.patientWahl(ziel, { modul: 'signatur', csrf: csrfMeta ? csrfMeta.content : '', ablage: ziel.getAttribute('data-ablage') || '', waehlen: fuellen, geschlecht: anrede, entfernen: leeren });
       else wahl.neu();

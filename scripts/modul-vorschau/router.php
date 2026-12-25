@@ -46,7 +46,8 @@ if ($path === '/patienten/karte') {
         if (($ein['aktion'] ?? '') !== '') { echo json_encode(['ok' => true] + $karte->aktion($ein, 'Anna Beispiel', $rid), JSON_UNESCAPED_UNICODE); return true; }
         $da = array_values(array_filter(['kasse', 'telefon', 'kalender', 'dokumente', 'fragebogen', 'signatur', 'sono'],
             static fn(string $m): bool => ($m !== 'kasse' || (string)getenv('VORSCHAU_KASSE') !== '') && ($m !== 'kalender' || (in_array($ein['modul'] ?? '', ['telefon', 'kalender'], true) && ($_COOKIE['vorschau_ohne'] ?? '') !== 'kalender'))));
-        echo json_encode(['module' => array_map(static fn(string $m): array => ['id' => $m, 'name' => ucfirst($m), 'pfad' => '/' . $m, 'csrf' => 'x'], $da), 'verzeichnis' => $rid ? $karte->standVon($rid, (array)($ein['patient'] ?? [])) : $karte->stand((array)($ein['patient'] ?? []))], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['module' => array_map(static fn(string $m): array => ['id' => $m, 'name' => ucfirst($m), 'pfad' => '/' . $m, 'csrf' => 'x'], $da), 'verzeichnis' => $stand = $rid ? $karte->standVon($rid, (array)($ein['patient'] ?? [])) : $karte->stand((array)($ein['patient'] ?? []))]
+            + (!$stand && !$rid && $karte->aufnehmbar((array)($ein['patient'] ?? [])) ? ['aufnehmen' => true] : []), JSON_UNESCAPED_UNICODE);
     } catch (InvalidArgumentException $e) { http_response_code(422); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); }
     return true;
 }

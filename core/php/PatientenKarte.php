@@ -25,6 +25,18 @@ final class PatientenKarte {
         return $e ? $this->beschreiben($e) : null;
     }
 
+    /** Der Stift der Karte darf diesen Patienten mit seinen Angaben ins Verzeichnis aufnehmen („anlegen“): Recht darauf, Patientennummer und Geburtsdatum bekannt. Nur gefragt, wenn stand() nichts fand. */
+    public function aufnehmbar(array $patient): bool {
+        $a = $this->darf ? Verzeichnis::angaben(self::geteilt($patient)) : [];
+        return $a && $a['nummer'] !== '' && $a['geburtsdatum'] !== '' && $a['vorname'] !== '' && $a['nachname'] !== '';
+    }
+
+    /** Manche Module kennen nur den ganzen Namen „Nachname, Vorname“: zum Aufnehmen teilen. */
+    private static function geteilt(array $patient): array {
+        if (trim((string)(is_scalar($patient['vorname'] ?? null) ? $patient['vorname'] : '')) !== '' || !is_string($patient['nachname'] ?? null) || !preg_match('/^([^,]+),\s*([^,]+)$/u', trim($patient['nachname']), $m)) return $patient;
+        return ['nachname' => trim($m[1]), 'vorname' => trim($m[2])] + $patient;
+    }
+
     /** Übersicht des Patienten (Seite der Basis, PatientenSeite::uebersicht): Dort steht der Eintrag über seine Kennung fest. */
     public function standVon(int $rid, array $patient = []): ?array {
         $e = $this->darf ? Verzeichnis::eintrag($rid) : null;
@@ -56,7 +68,7 @@ final class PatientenKarte {
     public function aktion(array $in, string $wer, int $rid = 0): array {
         if (!$this->darf) throw new \InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Einrichtung → Benutzer und Gruppen).');
         $patient = is_array($in['patient'] ?? null) ? $in['patient'] : [];
-        if ($in['aktion'] === 'anlegen') return $this->vonHand($patient, $wer);
+        if ($in['aktion'] === 'anlegen') return $this->vonHand(self::geteilt($patient), $wer);
         // Ein Modul nimmt seinen abgeschlossenen Vorgang nebenbei von der Liste (Praxisherz.listeWeg): ohne Patient, der Vorgang genügt
         if ($in['aktion'] === 'liste-weg' && $rid === 0 && $patient === []) return $this->vorgangWeg($in);
         $e = $rid > 0 ? Verzeichnis::eintrag($rid) : Verzeichnis::sicher($patient);
@@ -112,7 +124,7 @@ final class PatientenKarte {
                 Verzeichnis::einwilligungSetzen($rid, '', 'hand', $wer, null, $fuer);
                 $text = 'Zurückgesetzt: Abrechnung über PVS ist wieder offen.';
                 break;
-            case 'versicherung':                // Buchstabe G | H | P | ? vor dem Namen, in der Karte nur nach einer Rückfrage
+            case 'versicherung':                // Wort hinter dem Namen bzw. „?“ davor, in der Karte nur nach einer Rückfrage
                 $wert = is_string($in['wert'] ?? null) ? $in['wert'] : '';
                 if ($wert === '') throw new \InvalidArgumentException('Ungültige Auswahl.');
                 Verzeichnis::versicherungSetzen($rid, $wert, $wer);

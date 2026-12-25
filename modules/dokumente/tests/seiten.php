@@ -372,7 +372,7 @@ check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2
 check(str_contains(aufruf($dir, '/dokumente/ausgang?id=2', 'anna'), 'value="vorher@example.org"'), 'eingetippte E-Mail bleibt stehen');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-patient', 'id' => '2', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '12345', 'quelle' => 'telefonbuch'])), 'ausgang?id=2'), 'Patient gewählt');
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
-check(str_contains($s, 'Max Mustermann') && str_contains($s, 'Patient ändern'), 'Patientenkarte');
+check(str_contains($s, 'Max Mustermann') && str_contains($s, 'Anderer Patient'), 'Patientenkarte');
 check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max@example.org'])), 'fehler='), 'Senden nur mit Recht');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max.mustermann@example.org', 'handy' => '0170 1234567', 'passwort' => 'sms', 'form' => 'zip'])), 'nicht+schriftlich'),
     'ohne schriftliche Einwilligung (kein Patientenverzeichnis) nur mit Haken „mündlich zugestimmt“');
@@ -747,13 +747,13 @@ check(str_contains(urldecode(ort(aktion($dir, 'anna', ['aktion' => 'uebernehmen-
 // Patient passt nicht zum Text: große Knöpfe in der Karte; einmal bestätigt fragt nichts mehr, auch nicht beim Antworten
 $db->exec("UPDATE dokumente SET text = 'Bericht über eine ganz andere Person ohne passende Angaben, lang genug zum Prüfen.', p_nachname = 'Mustermann', p_vorname = 'Max', p_geb = '1970-04-01', p_nummer = '4711', p_pid = 'gdt', p_stand = 'gefunden', p_bestaetigt = '', dok_ok = 0, abgelegt = 0, status = 'offen', quelle = 'fax' WHERE id = $fx");
 $s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
-check(preg_match('/name="gesehen" value="([^"]+)"/', $s, $mg) === 1 && str_contains($s, 'class="pk-anhang dk-pruefen"') && str_contains($s, 'value="patient-stimmt"') && preg_match('/<button type="button" class="button secondary mit-icon" data-dk-pkauf[^>]*>.*?Patient ändern/s', $s) === 1
-    && !str_contains($s, 'name="trotzdem"'), 'Karte mit „Patient stimmt“ und „Patient ändern“');
+check(preg_match('/name="gesehen" value="([^"]+)"/', $s, $mg) === 1 && str_contains($s, 'class="pk-anhang dk-pruefen"') && str_contains($s, 'value="patient-stimmt"') && preg_match('/<button type="button" class="pk-knopf secondary"[^>]* data-dk-pkauf[^>]*>.*?Anderer Patient/s', $s) === 1
+    && !str_contains($s, 'name="trotzdem"'), 'Karte mit „Patient stimmt“ und „Anderer Patient“');
 check(str_contains(urldecode(ort(aktion($dir, 'anna', ['aktion' => 'patient-stimmt', 'id' => (string)$fx, 'gesehen' => 'x']))), 'inzwischen geändert'), 'veraltete Anzeige gilt nicht');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient-stimmt', 'id' => (string)$fx, 'gesehen' => html_entity_decode($mg[1])])), 'ok=patient-stimmt'), 'bestätigt');
 foreach (["/dokumente/?id=$fx", "/dokumente/?id=$fx&antwort=1"] as $u) {
     $s = aufruf($dir, $u, 'anna');
-    check(!str_contains($s, 'Bitte prüfen</strong>') && !str_contains($s, 'value="patient-stimmt"') && !str_contains($s, 'name="trotzdem"') && str_contains($s, 'aria-label="Patient ändern"'), "nach der Bestätigung keine Frage mehr: $u");
+    check(!str_contains($s, 'Bitte prüfen</strong>') && !str_contains($s, 'value="patient-stimmt"') && !str_contains($s, 'name="trotzdem"') && str_contains($s, 'aria-label="Anderer Patient"'), "nach der Bestätigung keine Frage mehr: $u");
 }
 // --- Per GDT: erst „erledigt“, wenn der PC die Datei geschrieben hat; sonst steht es mit Grund wieder oben ---
 $vbAlt = (string)file_get_contents("$dir/verbindungen/dokumente.json");

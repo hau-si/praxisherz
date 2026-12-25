@@ -53,7 +53,7 @@ final class ScoreAnsicht {
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
             // Raster wie in allen Modulen mit Patient: oben der Patientenkopf über die ganze Breite, darunter links die Liste (Scores), rechts die Arbeitsfläche.
             // Listenspalte wie in allen Modulen (Bauteil vg-spalte): Kopf, Suche, Blasen, Liste.
-            . '<div class="pk-platz"><div id="sc-pkarte" class="pk-gleich"></div><div class="sc-patient pk-anhang" id="sc-patient" aria-live="polite" hidden></div></div>'
+            . '<div class="pk-platz"><div id="sc-pkarte" class="pk-gleich"></div><div class="sc-patient pk-anhang sc-wartet" id="sc-patient" aria-live="polite" hidden></div></div>'
             . '<div class="sc-zw' . ($geri ? ' geri-auf' : '') . '"><aside class="vg-spalte sc-spalte" id="sc-liste-karte"><div class="vg-kopf"><h2>Scores</h2></div>'
             . '<div class="vg-liste sc-fest" id="sc-geri-zeile"></div><div class="sc-fest" id="sc-liegen" hidden></div>'
             . ($scores ? '<input type="search" id="sc-suche" placeholder="Score suchen" title="Name, Stichwort oder Fachgebiet" aria-label="Score suchen" autocomplete="off">'

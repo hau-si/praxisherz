@@ -162,8 +162,8 @@ final class FensterAnsicht extends Ansicht {
         if ($p !== null) {
             $nr = ltrim((string)$p['nummer'], '0');
             $geb = preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$p['geburt']) ? 'geb. ' . date('d.m.Y', (int)strtotime((string)$p['geburt'])) : '';
-            $o .= \PraxisherzModul::patientKarte(['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'quelle' => 'telefonbuch', 'nummer' => $nr, 'modul' => 'telefon', 'csrf' => $k->csrf(), 'klasse' => 'knapp', 'ohne' => ['anrufen'],
-                'info' => implode(' · ', array_filter([$geb, $nr !== '' ? 'Nr. ' . $nr : '']))], '<button type="button" class="ib" data-ff="anderer" title="Anderer Patient" aria-label="Anderer Patient">' . self::sym('bearbeiten') . '</button>');
+            $o .= \PraxisherzModul::patientKarte(['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'quelle' => 'telefonbuch', 'nummer' => $nr, 'modul' => 'telefon', 'csrf' => $k->csrf(), 'ohne' => ['anrufen'],
+                'info' => implode(' · ', array_filter([$geb, $nr !== '' ? 'Nr. ' . $nr : '']))], '<button type="button" class="secondary pk-knopf" data-ff="anderer" title="Anderer Patient" aria-label="Anderer Patient">' . self::sym('suche') . '<span>Anderer Patient</span></button>');
         } elseif ($nurAusk) {
             $name = Verzeichnis::auskunftName($ausk);
             $o .= '<section class="card ff-wahl"><h2>' . $h($name !== '' ? $name . ' ruft an für' : 'Ruft an für') . '</h2><ul class="ff-patienten">'

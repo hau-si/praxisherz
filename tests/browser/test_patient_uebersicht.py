@@ -594,7 +594,9 @@ class PatientUebersicht(unittest.TestCase):
             pg = self.browser.new_page(viewport={'width': breite, 'height': 900})
             self.addCleanup(pg.close)
             pg.goto(f'{self.url}/sono/?id=3')
-            pg.locator('.pk-notiz').wait_for()
+            pg.locator('.pk-notiz').wait_for(state='attached')
+            if not pg.locator('.pk-notiz').is_visible():         # am Handy hinter „+N“
+                pg.locator('.pk-plus button').click()
             self.assertIn('Hört schlecht', pg.locator('.pk-notiz').inner_text())
             self.bild(pg, f'karte-{breite}')
             pg.locator('[data-pk-kachel="uebersicht"]').click()

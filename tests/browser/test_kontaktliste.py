@@ -110,7 +110,7 @@ class Kontaktliste(unittest.TestCase):
                 # Ein Klick mit Vorgang; danach steht dort, dass er auf der Liste ist
                 self.vorschlag(pg, text='Blutbild kontrollieren', woher='Brief der Kardiologie')
                 neu.click()
-                auf.get_by_text('Auf der Liste').wait_for()
+                pg.locator('.pk-kl-auf[title^="Auf der Liste"]').wait_for()
                 self.assertEqual(self.wert("SELECT text, modul, kennung, woher FROM punkte WHERE stand = 'offen'"),
                                  ('Blutbild kontrollieren', 'dokumente', '1', 'Brief der Kardiologie'))
                 self.assertEqual(pg.locator('.pk-raster :is(.pk-kl-neu, .pk-kl-auf):visible').count(), 1)
@@ -129,7 +129,7 @@ class Kontaktliste(unittest.TestCase):
                 pg.locator('.kl-wahl input[type=checkbox]').nth(2).uncheck()
                 pg.locator('.kl-wahl input[name=text]').nth(0).fill('EKG in Ruhe schreiben')
                 pg.locator('.kl-vor button[type=submit]').click()
-                auf.get_by_text('Auf der Liste').wait_for()
+                pg.locator('.pk-kl-auf[title^="Auf der Liste"]').wait_for()
                 self.assertEqual(self.wert("SELECT COUNT(*) FROM punkte WHERE stand = 'offen'")[0], 2)
                 self.assertEqual(pg.locator('.pk-kl-zahl').inner_text(), '2')
                 # Aufklappen: abhaken, Rückgängig, Eigenes mit Enter
@@ -175,7 +175,7 @@ class Kontaktliste(unittest.TestCase):
         pg.locator('.kl-vor button[type=submit]').click()
         pg.get_by_text('Dringend. Trotzdem erst beim nächsten Kontakt?').wait_for()
         pg.get_by_role('button', name='Ja', exact=True).click()
-        pg.locator('.pk-kl-auf').get_by_text('Auf der Liste').wait_for()
+        pg.locator('.pk-kl-auf[title^="Auf der Liste"]').wait_for()
         self.assertEqual(self.wert('SELECT text FROM punkte')[0], 'Bericht der Klinik besprechen')
 
     def test_getipptes_bleibt(self):
@@ -195,7 +195,7 @@ class Kontaktliste(unittest.TestCase):
         feld.locator('li.zu', has_text='Impfpass').wait_for()
         self.assertEqual((vor.nth(0).input_value(), feld.locator('.kl-vor input[type=checkbox]').nth(1).is_checked()), ('EKG in Ruhe schreiben', False))
         feld.locator('.kl-vor button[type=submit]').click()
-        pg.locator('.pk-kl-auf').get_by_text('Auf der Liste').wait_for()
+        pg.locator('.pk-kl-auf[title^="Auf der Liste"]').wait_for()
         pg.locator('.pk-kl-auf').click()
         self.assertEqual(self.wert("SELECT group_concat(text) FROM punkte WHERE stand = 'offen'")[0], 'EKG in Ruhe schreiben')
         # Punkt gerade beim Ändern, daneben ein neuer: Text und Datum des ersten bleiben im Feld

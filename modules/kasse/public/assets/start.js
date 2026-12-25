@@ -52,7 +52,7 @@ function patientKarte() {
   const v = a && a.versand, marke = $('pk-versand');
   marke.hidden = !v;
   if (v) {
-    marke.textContent = 'Versand: ' + (v.weg === 'mail' ? 'E-Mail' + ({sms: ' mit SMS'}[v.passwort] || '') : v.weg === 'post' ? 'Post' + (v.duplikat ? ' mit Duplikat' : '') : 'nicht festgelegt');
+    marke.textContent = 'Versand: ' + (v.weg === 'mail' ? 'E-Mail' : v.weg === 'post' ? 'Post' : 'offen');      // kurz; Passwort, Duplikat im Titel
     marke.title = v.weg === 'mail' ? 'Rechnungsversand: verschlüsselt per E-Mail' + ({sms: ', Passwort per SMS', birthdate: ', Passwort ist das Geburtsdatum'}[v.passwort] || '')
       : v.weg === 'post' ? 'Rechnungsversand: per Post' + (v.duplikat ? ' mit Duplikat' : '') : 'Für diesen Patienten ist kein Versandweg hinterlegt.';
   }
@@ -520,14 +520,15 @@ window.addEventListener('message', event => {
   }
 });
 // Liste und Kassenansicht enden am Bildrand: Der Patientenkopf darüber ist je nach Patient verschieden hoch.
-// Beim Laden so viel Platz freihalten wie zuletzt (nur eine Zahl): Der Patient steht erst mit der Rechnungsliste fest, Liste und Kassenansicht sollen dabei nicht rutschen.
+// Beim Laden so viel Platz freihalten wie zuletzt (nur eine Zahl, sonst wie vorab.js der Basis): Der Patient steht erst mit der Rechnungsliste fest, Liste und Kassenansicht sollen dabei nicht rutschen.
 (() => {
   const platz = $('pk-platz'), schluessel = 'ks-kopf-hoehe';
-  if (platz.clientWidth < 600) return;       // am Handy steht zuerst nur die Liste da
-  let hoch = platz.clientWidth > 900 ? 209 : 375;
+  if (matchMedia('(max-width: 760px)').matches) return;       // am Handy steht zuerst nur die Liste da
+  let hoch = Math.round(parseFloat(getComputedStyle(platz).minHeight)) || 58;
   try { hoch = parseInt(sessionStorage.getItem(schluessel) || String(hoch), 10); } catch { /* ohne sessionStorage */ }
-  if (hoch >= 78 && hoch <= 500) { platz.style.minHeight = hoch + 'px'; setTimeout(() => { platz.style.minHeight = ''; }, 2000); }
-  addEventListener('pagehide', () => { try { if (!platz.style.minHeight && platz.offsetHeight && !platz.querySelector('.pk-feld:not([hidden])')) sessionStorage.setItem(schluessel, platz.offsetHeight); } catch { /* ohne sessionStorage */ } });
+  if (hoch >= 58 && hoch <= 300) { platz.style.minHeight = hoch + 'px'; const frei = () => { platz.style.minHeight = ''; steht.disconnect(); }, steht = new MutationObserver(() => { if (platz.querySelector('ul.pk-reihe')) frei(); });
+    steht.observe(platz, { subtree: true, childList: true }); setTimeout(frei, 2000); }      // steht die Leiste, hält sie ihren Platz selbst frei
+  addEventListener('pagehide', () => { try { const da = [...platz.children].reduce((summe, e) => summe + e.offsetHeight, 0); if (da && !platz.querySelector('.pk-feld:not([hidden])')) sessionStorage.setItem(schluessel, da); } catch { /* ohne sessionStorage */ } });
 })();
 new ResizeObserver(() => document.documentElement.style.setProperty('--ks-kopf', $('pk-platz').offsetHeight + 14 + 'px')).observe($('pk-platz'));
 $('pk-zum').onclick = zumPatienten;

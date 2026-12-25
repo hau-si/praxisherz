@@ -307,7 +307,7 @@
     });
   }
 
-  // Aktionen über dem Seitenbild: immer nur ein Feld offen; Klick daneben oder Esc schließt. Patient ändern klappt unter der Karte auf.
+  // Aktionen über dem Seitenbild: immer nur ein Feld offen; Klick daneben oder Esc schließt. „Anderer Patient“ klappt unter der Karte auf.
   var akte = Array.prototype.slice.call(document.querySelectorAll('details.dk-akt'));
   akte.forEach(function (a) { a.addEventListener('toggle', function () { if (a.open) { akte.forEach(function (x) { if (x !== a) x.open = false; }); var f = a.querySelector('input:not([type=hidden]):not([type=checkbox]), select'); if (f && f.getClientRects().length) f.focus(); } }); });
   document.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('details.dk-akt, .loeschen-frage')) akte.forEach(function (x) { x.open = false; }); });
