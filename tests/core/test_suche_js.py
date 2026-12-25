@@ -90,6 +90,10 @@ class Suche(unittest.TestCase):
                   'Namen ausblenden': '/kalender/',
                   'Luft': '/kalender/einstellungen#luft', 'Puffer': '/kalender/einstellungen#luft', 'Uhrzeit Freigabe': '/kalender/einstellungen#freigabe',
                   'Krise': woerter, 'Akuttermin online': karte, 'andere Termine': karte,
+                  'Arzt fällt aus': '/kalender/ausfall', 'allen absagen': '/kalender/ausfall', 'Telefonliste': '/kalender/telefonliste',
+                  'Terminlink': '/kalender/links', 'Patient wählt selbst': '/kalender/links', 'Serientermin': '/kalender/vergeben',
+                  'Telefontermin': '/kalender/einstellungen#zeiten', 'Folgetermin': '/kalender/einstellungen#zeiten',
+                  'Frage vor der Buchung': '/kalender/einstellungen?mehr=frage#frage',
                   'Unternehmensprofil': direkt, 'Google Link': direkt, 'Direktlink': direkt, 'Google Unternehmensprofil Link': direkt}
         node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(list(faelle)) + \
             '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \

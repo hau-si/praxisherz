@@ -1032,6 +1032,10 @@ Am Anliegen zeigt das Telefon freie Zeiten; vergeben wird nur nach einem Klick. 
    "sms": "wartet|gesendet|fehler|keine", "wer", "zeit", "fuer"}`, ohne Patient, Terminart und Anlass. Fehlt die Datei oder ist sie veraltet, holt es der nächste Aufruf oder der Pflege-Dienst nach.
    Das Telefon liest sie bei jedem Blick auf die Liste und **glaubt nur ihr, nie dem Browser**. Es zählt nur eine höhere `fassung`. Weiß der Patient Bescheid (`sms` wartet oder gesendet), erledigt es das Anliegen,
    aber nur einmal je Termin; `zurueck` öffnet es wieder, außer jemand hat es inzwischen bewegt. Das Telefon löscht die Dateien nicht; mit dem Termin löscht sie der Kalender.
+   Freiwillig `still: true` (nur bei abgesagt oder zurueck): Der Kalender benachrichtigt den Patienten selbst oder führt ihn auf seiner Telefonliste. Das Telefon vermerkt es im Verlauf und öffnet das Anliegen nicht wieder.
+5. **„Patient wählt selbst“ am Anliegen:** `POST /kalender/anliegen` mit `aktion: "link"` (`code`, `art`, `stimmt`) → `{stand: "link", bis, wann_bis, sms, rueck, grund}`, mit `aktion: "link-zurueck"` (`vorgang`) zieht den offenen Link zurück.
+   Der Kalender schreibt `links/<Kennung des Anliegens>.json`: `{"format": 1, "fassung", "vorgang", "stand": "wartet|offen|gebucht|abgelaufen|fehler|zurueck|erledigt", "bis", "sms", "wer", "zeit", "fuer"}`, ohne Patient, Terminart und Code.
+   Solange der Link gilt, steht das Anliegen auf Wiedervorlage; läuft er ab oder kommt er nicht an, steht es wieder unter „Neu“.
 
 ## Akuttermin online (Kalender ↔ Homepage ↔ WordPress-Plugin, Plugin ab 0.16.0)
 
@@ -1144,6 +1148,20 @@ Feste Beispiele für beide Seiten: `modules/homepage/tests/termin-link-beispiel.
 - **Paket „verschieben“:** `{"art": "verschieben", "buchung", "platz", "code", "von"}`, für den Webspace eine gewöhnliche Buchung. `von` = Beginn aus dem Link. Dasselbe Paket gilt für die neue Zeit nach einer Absage der Praxis.
 - **Entschieden wird im Kalender** (`Verschieben::annehmen`): Code unbekannt ⇒ Zeit still wieder frei. Beginn, Regel und Frist stimmen ⇒ neuer Termin, erst dann wird der alte frei, neue SMS. Sonst bleibt der alte, und es kommt die SMS
   mit dem gültigen Termin. Nach außen kommt immer dieselbe Antwort; die Seite fragt nie, ob es einen Termin gibt.
+
+### Weitere Terminarten, Frage vor der Buchung und Terminlink (Plugin ab 0.19.0)
+
+Beispielwerte, gegen die Kalender und Plugin prüfen: `modules/homepage/tests/terminart-beispiel.json`.
+
+- **`soll.json` freiwillig dazu**, nur wenn die Homepage ein Plugin ab 0.19.0 meldet; ohne weitere Terminart fehlen die Felder ganz: `arten` `[{nr, alle, name, anruf, hinweis, frage, angebot}]` (höchstens 20; `alle: false` = nur mit Terminlink, dann ohne Name,
+  Hinweis und Frage), `links` `[{h, nr, ab, bis}]` (höchstens 300) und `texte.frage` (Akuttermin). `frage` = `null` oder `{text, richtig: "ja"|"nein", hinweis}`. `angebot` enthält weiter nur den Akuttermin. Zusammen höchstens 300 weitere Zeiten (240 für
+  alle, 60 nur mit Link), jede Zeit nur einmal. `zeigen` betrifft nur die Kachel des Akuttermins, `buchen: false` hält alles an.
+- **Terminlink:** `<Adresse>/?pb#<Code 22>`. Der Browser schickt `wert = sha256hex("praxisherz-terminlink-v1|" + Code)`, im Angebot steht `h = sha256hex(wert)`; weder Webspace noch Datenbank kennen den Code. Ein Link bucht genau einmal (Kästchen `l.<30 Zeichen von h>`).
+  Einen benutzten Link nimmt der Kalender gleich aus `links`.
+- **Wege:** `GET termin/frei` zusätzlich mit `frage` und `arten` (nur `alle: true`). `POST termin/link` `{link: wert}` antwortet immer mit HTTP 200 und denselben Feldern `{ok, zeiten, anruf, bis, schluessel, telefon, jetzt}`; unbekannt, abgelaufen und benutzt sehen gleich aus.
+- **Paket über einen Link:** `{"art": "buchung", "buchung", "platz", "link": "<Code>"}`, ohne Angaben zur Person. Das Plugin prüft nur das offene Feld `link`; den Code im verschlüsselten Paket prüft der Kalender. Passt er nicht, wird die Buchung nicht abgewiesen,
+  sondern steht unter „Bitte klären“. Welche Terminart gebucht wurde, ergibt sich immer aus `platz`.
+- Die Antwort auf die Frage bleibt im Browser des Patienten; der Kalender erfährt sie nicht.
 
 ### Austauschordner `homepage_kalender` (Module Homepage und Kalender)
 

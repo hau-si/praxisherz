@@ -81,7 +81,12 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
 - **Verpasste Termine zählen – gebaut:** Vorgabe aus, nur Anzeige fürs Team; vor dem Einschalten rechtlich prüfen lassen.
 - **Andere Terminzeiten – gebaut (Fassung 7):** an einem Tag, vor oder nach dem Praxisurlaub, am Quartalsanfang oder -ende, ab einem Datum. Es gilt die oberste passende Zeile. Dazu Pausen vor und nach dem Termin, Höchstzahl je Tag und Woche,
   „Unterbesetzt“ (von Hand oder nach der Mindestbesetzung im Modul Personal), freie Zeiten abgeben, Personen und Geräte.
-- **Noch nicht:** weitere Terminarten online, Telefontermin, Terminlink „Patient wählt selbst“, mehrere Termine in einem Zug, „Arzt fällt aus“, Buchen am Telefonmenü, Warteliste, Übergabe aus Recall und Sono.
+- **Weitere Terminarten online – gebaut (Fassung 8, Plugin ab 0.19.0):** je Terminart „Aus“, „Nur mit Terminlink“ oder „Für alle auf der Homepage“, auf Wunsch mit einer Ja/Nein-Frage davor. Vorgabe aus.
+- **Terminlink „Patient wählt selbst“ – gebaut:** SMS mit Link, gilt 14 Tage und für einen Termin, vom Kalender oder vom Anliegen im Telefon aus. Seite „Terminlinks“.
+- **Telefontermin – gebaut:** „Die Praxis ruft an“ je Terminart, am Termin „Anrufen“, „Erreicht“, „Nicht erreicht“.
+- **Mehrere Termine in einem Zug – gebaut:** Reihe oder zweiter Termin danach, alle oder keiner, eine SMS, ein Zettel.
+- **„Arzt fällt aus“ – gebaut (Fassung 9):** Zeitraum wählen, ansehen, absagen. SMS, mit Einwilligung E-Mail, sonst Telefonliste mit freien Zeiten als Knöpfen; 3 Minuten „Rückgängig“; gleich ein Link zu einer neuen Zeit.
+- **Noch nicht:** Buchen am Telefonmenü, automatischer Anruf, Warteliste, Regeln je Patient, Übergabe aus Recall und Sono.
 - **Offen:** Das Modul Terminzettel nimmt keine Aufträge anderer Module an. Zettel des Kalenders haben deshalb kein Logo, keinen QR-Code und keine eigene Gestaltung.
 
 ## Offen
