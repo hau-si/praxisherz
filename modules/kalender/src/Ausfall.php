@@ -109,7 +109,10 @@ final class Ausfall {
             : Speicher::zeile("SELECT x.termin, x.ausfall, x.zeile FROM ausfall_termine x JOIN termine t ON t.id = x.termin LEFT JOIN termine n ON n.id = x.neu WHERE t.person = ? AND t.terminart = ? AND x.behalten = 0 AND t.stand = 'abgesagt' AND (x.neu IS NULL OR n.stand = 'abgesagt') ORDER BY t.beginn, t.id LIMIT 1", [$person, $art]);
         if (!$z) return;
         Speicher::tun('UPDATE ausfall_termine SET neu = ? WHERE termin = ?', [$id, $z['termin']]);
-        if (!$ersetzt) Speicher::tun("UPDATE termine SET link_hash = NULL, link_kennung = '' WHERE id = ?", [$z['termin']]);      // über den Link der Absage gäbe es sonst noch einen
+        if (!$ersetzt) {
+            Speicher::tun("UPDATE termine SET link_hash = NULL, link_kennung = '' WHERE id = ?", [$z['termin']]);      // über den Link der Absage gäbe es sonst noch einen
+            Mehrere::umziehen((int)$z['termin'], $id);                                               // in einer Reihe nimmt er dessen Platz ein, wie beim Verlegen
+        }
         self::zeileFertig((int)$z['zeile'], 'termin');
     }
 
@@ -125,6 +128,7 @@ final class Ausfall {
     public static function neuZurueck(int $id): void {
         foreach (Speicher::zeilen('SELECT termin, zeile, nachricht FROM ausfall_termine WHERE neu = ?', [$id]) as $z) {
             Speicher::tun('UPDATE ausfall_termine SET neu = NULL WHERE termin = ?', [$z['termin']]);
+            if (Speicher::zahl('SELECT COUNT(*) FROM termine WHERE id = ? AND verbund IS NULL', [$z['termin']])) Mehrere::umziehen($id, (int)$z['termin']);
             if (Speicher::zahl("SELECT COUNT(*) FROM telefonliste WHERE id = ? AND stand = 'termin'", [(int)$z['zeile']])) Telefonliste::wiederOffen((int)$z['zeile']);
             Absage::doch((int)$z['nachricht']);
         }

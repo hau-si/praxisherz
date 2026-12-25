@@ -253,6 +253,7 @@ final class Telefonliste {
             $e = Termine::vergeben($k, ['terminart' => $t['terminart'], 'beginn' => $beginn, 'bei' => $bei ? (string)$bei : '', 'kennung' => $kennung, 'patient' => $t['patient'], 'handy' => Absage::selbst($t) ? '' : $t['handy'], 'rueckruf' => $t['rueckruf'], 'anliegen' => array_map(static fn(array $a): string => (string)$a['id'], $t['anliegen']),
                 'anlass' => $t['anlass'], 'beratung' => $t['beratung'] ? '1' : '', 'rezept' => $t['rezept'] ? '1' : '', 'au_fragen' => $t['au_fragen'] || $t['au'], 'notiz' => $t['notiz'], 'schon' => '1'], $wer);
             // Immer dieser Termin, auch wenn derselbe Patient noch einen anderen aus einem früheren Ausfall offen hat
+            foreach (Speicher::zeilen('SELECT termin FROM ausfall_termine WHERE neu = ? AND termin <> ?', [$e['id'], $t['id']]) as $x) { Mehrere::umziehen($e['id'], (int)$x['termin']); Mehrere::umziehen($t['id'], $e['id']); }
             Speicher::tun('UPDATE ausfall_termine SET neu = NULL WHERE neu = ? AND termin <> ?', [$e['id'], $t['id']]);
             Speicher::tun('UPDATE ausfall_termine SET neu = ? WHERE termin = ?', [$e['id'], $t['id']]);
             Speicher::tun("UPDATE termine SET link_hash = NULL, link_kennung = '' WHERE id = ?", [$t['id']]);

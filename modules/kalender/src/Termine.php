@@ -177,7 +177,7 @@ final class Termine {
         if ($sicher && preg_match('/^[1-9][0-9]{0,11}$/D', $n)) $patient['nummer'] = $n;
         $daten['handy_von'] = $daten['handy'] === '' ? '' : ($sicher ? 'verzeichnis' : ($link ? 'team' : 'patient'));
         $gruende = array_keys(array_filter(['angaben' => $patient['nachname'] === Angaben::OHNE_NAMEN, 'unbekannt' => !$link && $e === null && $patient['nachname'] !== Angaben::OHNE_NAMEN && \PraxisherzPatienten::verzeichnis() !== null,
-            'doppelt' => $doppelt = (bool)array_filter(self::fuerPatient($k, $patient, true), static fn(array $t): bool => !$link || $t['terminart'] === $art['kennung']), 'viele' => !$link && !$doppelt && self::mitNummer($k, $daten['handy']) >= self::NUMMER_MAX, 'link' => !$doppelt && ($link['galt'] ?? true) === false, 'ohne_sms' => $daten['handy'] === '', 'spaet' => $beginn <= Zeit::jetzt()]));
+            'doppelt' => $doppelt = (bool)self::seitAbsage(array_filter(self::fuerPatient($k, $patient, true), static fn(array $t): bool => !$link || $t['terminart'] === $art['kennung']), $link ? self::absageZum((int)$link['id']) : 0), 'viele' => !$link && !$doppelt && self::mitNummer($k, $daten['handy']) >= self::NUMMER_MAX, 'link' => !$doppelt && ($link['galt'] ?? true) === false, 'ohne_sms' => $daten['handy'] === '', 'spaet' => $beginn <= Zeit::jetzt()]));
         $person = self::person($k, $patient);
         $id = self::anlegen($k, $buchung, $art, $tag, ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => 0, 'ressourcen' => [], 'reserve' => (int)($z['fenster'] ?? 0) < 0], $person, 'homepage', $daten, $anliegen);
         Speicher::tun('UPDATE termine SET sicher = ?, link_hash = ?, link_kennung = ? WHERE id = ?', [(int)$sicher, hash('sha256', self::absageCode($k, $buchung)), $buchung, $id]);
@@ -301,7 +301,7 @@ final class Termine {
         }
         // Hat er nach der Absage schon einen anderen bekommen, zum Beispiel am Telefon, sieht das Team nach
         if ($z && $wer) $z = self::beiDerselben($k, $art, $z, $wer);
-        $doppelt = $neu && self::fuerPatient($k, self::patientVon($k, (int)$alt['person']), true);
+        $doppelt = $neu && self::seitAbsage(self::fuerPatient($k, self::patientVon($k, (int)$alt['person']), true), $id);
         Speicher::tun("UPDATE termine SET stand = 'verlegt' WHERE id = ?", [$id]);
         $nach = self::anlegen($k, $buchung, $art, $tag, ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => 0, 'ressourcen' => [], 'reserve' => (int)($z['fenster'] ?? 0) < 0], (int)$alt['person'], (string)$alt['quelle'], $daten, self::anliegenVon($id), $id, (int)$alt['fassung'] + 1);
         Speicher::tun('UPDATE termine SET sicher = ?, geaendert = ? WHERE id = ?', [(int)$alt['sicher'], (int)$alt['geaendert'] + ($neu ? 0 : 1), $nach]);
@@ -321,6 +321,20 @@ final class Termine {
     public static function bestaetigen(\PraxisherzModul $k, int $id, string $art): void {
         $t = self::eins($k, $id);
         if ($t && Kontakt::antwort($t) !== '' && !Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND fassung = CAST(? AS INTEGER) AND stand = 'wartet' AND job = '' AND ab > 0 AND takt = 'online'", [$id, $t['fassung']])) Nachricht::vormerken($id, $art);
+    }
+
+    /** Termin, in dessen Absage dieser Terminlink stand; 0 = keiner */
+    private static function absageZum(int $link): int { return (int)(Speicher::zeile('SELECT x.termin FROM ausfall_termine x JOIN nachrichten n ON n.id = x.nachricht WHERE n.link = ? AND x.behalten = 0 ORDER BY n.id DESC LIMIT 1', [$link])['termin'] ?? 0); }
+
+    /**
+     * Nur die Termine, die der Patient erst nach dieser Absage bekam: Was er vorher schon hatte (die übrigen einer Reihe, ein Telefontermin nächste Woche), ist kein doppelter. Verlegt zählt nicht als neu,
+     * der Ersatz für einen anderen abgesagten auch nicht. $abgesagt = 0: alle. @param array<array<string,mixed>> $termine Termine::eins() @return list<array<string,mixed>>
+     */
+    private static function seitAbsage(array $termine, int $abgesagt): array {
+        if (!$abgesagt) return array_values($termine);
+        $ab = Speicher::zahl("SELECT COALESCE(MAX(id), 0) FROM verlauf WHERE termin = ? AND was IN ('abgesagt', 'allen abgesagt')", [$abgesagt]);
+        return array_values(array_filter($termine, static fn(array $t): bool => Speicher::zahl('SELECT COUNT(*) FROM ausfall_termine WHERE neu = ? AND termin <> ?', [$t['id'], $abgesagt]) === 0
+            && Speicher::zahl('WITH RECURSIVE vor(id) AS (SELECT CAST(? AS INTEGER) UNION SELECT t.ersetzt FROM vor JOIN termine t ON t.id = vor.id WHERE t.ersetzt IS NOT NULL) SELECT MIN(v.id) FROM verlauf v JOIN vor ON vor.id = v.termin', [$t['id']]) > $ab));
     }
 
     /** @return list<int> Anlässe eines Termins */

@@ -21,6 +21,7 @@ final class Terminlink {
     private const STILL = 600;
     /** Steht nach so vielen Sekunden noch keine passende Zeit draußen, geht keine SMS hinaus. */
     private const OHNE_ZEIT = 1500;
+    private const KEINE_ZEIT = 'Auf der Homepage ist gerade keine passende Zeit frei. Es ging keine SMS hinaus.';
     /** So lange kann die Homepage einen beendeten Link noch annehmen: Ein Angebot gilt dort 15 Minuten ohne neue Übertragung. */
     private const NOCH = 1800;
     private const OFFEN = "('wartet', 'offen')";
@@ -240,15 +241,19 @@ final class Terminlink {
             if ($l['bis'] < Zeit::heute()) self::aendern($id, ['stand' => 'abgelaufen']);
             elseif ($l['stand'] === 'wartet' && $ist && $ist['ok'] && (int)$l['folge'] > 0 && $ist['folge'] >= (int)$l['folge']) self::aendern($id, ['stand' => 'offen']);
             elseif ($l['stand'] === 'wartet' && $alt >= self::STILL && ((int)$l['folge'] > 0 || !Online::bereit($ist))) self::aendern($id, ['stand' => 'fehler', 'meldung' => 'Die Homepage antwortet nicht. Es ging keine SMS hinaus.']);
-            elseif ($l['stand'] === 'wartet' && $alt >= self::OHNE_ZEIT) self::aendern($id, ['stand' => 'fehler', 'meldung' => 'Auf der Homepage ist gerade keine passende Zeit frei. Es ging keine SMS hinaus.']);
+            elseif ($l['stand'] === 'wartet' && $alt >= self::OHNE_ZEIT) self::aendern($id, ['stand' => 'fehler', 'meldung' => self::KEINE_ZEIT]);
+            elseif ($ohneSms && $alt >= self::OHNE_ZEIT && !Online::halt() && !self::wahl($l)) self::aendern($id, ['stand' => 'fehler', 'meldung' => self::KEINE_ZEIT]);
             elseif ($ohneSms && $alt >= self::OHNE_ZEIT && Online::halt()) self::aendern($id, ['stand' => 'fehler', 'meldung' => 'Die Online-Buchung ist angehalten. Es ging keine SMS hinaus.']);
         }
     }
 
+    /** Steht draußen gerade mindestens eine Zeit, die mit diesem Link wählbar ist? Zwischen Bestätigung und SMS kann viel liegen, zum Beispiel ein Ausfall: Dann führte der Link auf eine leere Seite. */
+    private static function wahl(array $l): bool { return Speicher::zahl("SELECT COUNT(*) FROM online WHERE terminart = ? AND stand = 'angeboten' AND tag >= ? AND bis > CAST(? AS INTEGER)", [$l['terminart'], $l['ab'], Zeit::jetzt()]) > 0; }
+
     /** Am Ende von OnlineAngebot::rechnen: Ab welcher Fassung stehen ein neuer Link und mindestens eine passende Zeit zusammen auf der Homepage? Erst wenn sie die bestätigt, geht die SMS hinaus. */
     public static function draussen(int $folge): void {
         if (OnlineArten::kann()) foreach (Speicher::zeilen("SELECT * FROM terminlinks WHERE stand = 'wartet' AND folge = 0") as $l)
-            if (Speicher::zahl("SELECT COUNT(*) FROM online WHERE terminart = ? AND stand = 'angeboten' AND tag >= ? AND bis > CAST(? AS INTEGER)", [$l['terminart'], $l['ab'], Zeit::jetzt()])) Speicher::tun('UPDATE terminlinks SET folge = CAST(? AS INTEGER) WHERE id = ?', [$folge, $l['id']]);
+            if (self::wahl($l)) Speicher::tun('UPDATE terminlinks SET folge = CAST(? AS INTEGER) WHERE id = ?', [$folge, $l['id']]);
     }
 
     /**
@@ -259,6 +264,7 @@ final class Terminlink {
         $jetzt = Zeit::jetzt();
         if (!Online::halt()) foreach (Speicher::zeilen("SELECT * FROM terminlinks WHERE stand = 'offen' AND sms = 'wartet' AND job = '' AND quelle <> 'absage' AND zeit <= CAST(? AS INTEGER) ORDER BY id LIMIT 30", [$jetzt - $k->rueckWarten()]) as $l) {
             if (Nachricht::platz() < 1) break;                                                         // in der nächsten Stunde weiter
+            if (!self::wahl($l)) continue;                                                             // inzwischen ist nichts mehr frei: warten, sonst sagt es schritt() dem Team
             if (!Speicher::tun("UPDATE terminlinks SET job = ?, geaendert = ? WHERE id = ? AND job = '' AND stand = 'offen'", [self::ABGELEGT, $jetzt, $l['id']])) continue;
             try { Speicher::tun('UPDATE terminlinks SET job = ? WHERE id = ?', [$k->smsSenden(self::auf($k, $l)['handy'], self::text($k, (string)$l['bis'], self::code($k, (string)$l['kennung']))), $l['id']]); }
             catch (\Throwable $e) { self::gescheitert((int)$l['id'], $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Nicht verschickt.'); }
@@ -299,6 +305,7 @@ final class Terminlink {
         $id = Termine::online($k, $d, $buchung, $z, $beginn, $l);
         self::aendern((int)$l['id'], ['termin' => $id]);
         if ($l['quelle'] === 'absage') Ausfall::anliegenFolgt($id);
+        if (Mehrere::hinweise($id)) Klaeren::melden('abstand', $id);
         if ($l['vorgang'] !== '') Anliegen::verbindenWennFrei((string)$l['vorgang'], $id, (string)$l['fuer']);
         return $id;
     }
@@ -335,10 +342,10 @@ final class Terminlink {
 
     // ---- In der Absage (Absage) -------------------------------------------------------------------------------------
 
-    /** Link für eine Absage, die jetzt hinausgeht; null = die Homepage hat ihn noch nicht bestätigt, oder er gilt nicht mehr: Dann geht sie ohne ihn hinaus. @return array{adresse:string, bis:string}|null */
+    /** Link für eine Absage, die jetzt hinausgeht; null = die Homepage hat ihn noch nicht bestätigt, er gilt nicht mehr, oder inzwischen ist keine Zeit mehr frei: Dann geht sie ohne ihn hinaus. @return array{adresse:string, bis:string}|null */
     public static function inAbsage(\PraxisherzModul $k, int $id): ?array {
-        $l = $id ? Speicher::zeile("SELECT kennung, bis FROM terminlinks WHERE id = ? AND stand = 'offen' AND bis >= ?", [$id, Zeit::heute()]) : null;
-        return $l && ($a = self::adresse(self::code($k, (string)$l['kennung']))) !== '' ? ['adresse' => $a, 'bis' => (string)$l['bis']] : null;
+        $l = $id ? Speicher::zeile("SELECT kennung, terminart, ab, bis FROM terminlinks WHERE id = ? AND stand = 'offen' AND bis >= ?", [$id, Zeit::heute()]) : null;
+        return $l && self::wahl($l) && ($a = self::adresse(self::code($k, (string)$l['kennung']))) !== '' ? ['adresse' => $a, 'bis' => (string)$l['bis']] : null;
     }
 
     /** Diese Nachricht (nachrichten.id) kommt nicht oder ohne ihren Link an, oder der Termin gilt wieder: Ein Link, den es nur für sie gab, endet. Steht er noch in einer anderen, oder hat ihn das Team geschickt, bleibt er. */

@@ -292,6 +292,7 @@ php modules/kalender/tests/verschieben.php
 php modules/kalender/tests/zusammenspiel.php
 php modules/kalender/tests/ausfall.php
 php modules/kalender/tests/ausfall_last.php
+php modules/kalender/tests/ausfall_zusammen.php
 php modules/kalender/tests/absage_terminlink.php
 php modules/kalender/tests/telefonliste.php
 php modules/kalender/tests/erinnerung.php

@@ -297,6 +297,8 @@ final class Mehrere {
             $folge = $weg[0] === 'folge' && count($liste) === 2 && $liste[1]['art'] === $weg[1];
             Speicher::tun('INSERT INTO verbund(wer, art) VALUES(?, ?)', [mb_substr($wer, 0, 120), $folge ? 'folge' : 'reihe']);
             $v = (int)Speicher::pdo()->lastInsertId();
+            // Ersetzt einer davon einen ausgefallenen aus einer anderen Reihe: Dort bleibt dessen Platz, dieser gehört zu den neuen
+            foreach (Speicher::zeilen('SELECT neu, termin FROM ausfall_termine WHERE neu IN (SELECT value FROM json_each(?))', [json_encode($ids)]) as $x) self::umziehen((int)$x['neu'], (int)$x['termin']);
             foreach ($ids as $i => $id) Speicher::tun('UPDATE termine SET verbund = ?, verbund_nr = ? WHERE id = ?', [$v, $i + 1, $id]);
             if ($folge) Speicher::tun('INSERT INTO verbund_schritte(verbund, nr, mindestens, einheit) VALUES(?, 2, ?, ?)', [$v, (int)$weg[3], $weg[2]]);
             return [$ids, true, array_values(array_unique($hinweise))];
