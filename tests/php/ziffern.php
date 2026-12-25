@@ -126,10 +126,12 @@ check(array_column($o['zeilen'], 'punkte', 'ziffer')['03100'] === 403, 'EBM 36: 
 $o = $rechne($lage('ebm', '2027-04-14 14:00', $sechzig), [$merker('03100', '2027-01-13')]);
 $fall('EBM 37', $o, '01410 Z2', '88230- 03110!', '03000 03030 03100');
 $fall('EBM 38', $rechne($lage('ebm', '2027-01-13 14:00', ['patient' => ['palliativ' => '2026-11-01', 'anlage30' => 1], 'angaben' => ['minuten' => 35]])), '01410 Z2 2x37305', '', '03372');
-$mfa = ['von' => 'mfa', 'angaben' => ['genehm_38' => true]] + $imHeim;
+$mfa = ['von' => 'naepa', 'angaben' => ['genehm_38' => true]] + $imHeim;          // qualifiziert, aber nicht für 03062 genehmigt
 $fall('EBM 39a', $rechne($lage('ebm', '2027-01-13 10:00', $mfa)), '38100 38200', '', 'Z2 03062');
 $fall('EBM 39b', $rechne($lage('ebm', '2027-01-13 10:15', ['vorher' => [$vor('ebm', 'heim')]] + $mfa)), '38105 38205', '', 'Z2 03063 38100');
 $fall('EBM 39, Genehmigung unbekannt', $rechne($lage('ebm', '2027-01-13 10:00', ['angaben' => []] + $mfa)), '38100', '38200!');
+$o = $rechne($lage('ebm', '2027-01-13 10:00', ['von' => 'mfa'] + $mfa));
+$fall('EBM 39, MFA ohne Zusatz', $o, '38100', '', '38200 38205'); check(str_contains($warum($o, '38200'), 'qualifizierte'), 'EBM 39: Begründung');
 $fall('EBM 40', $rechne($lage('ebm', '2027-01-13 10:00', ['angaben' => ['einweisung' => true]])), '01410 Z2 99011');
 $fall('EBM 41', $rechne($lage('ebm', '2027-01-13 10:00')), '01410 Z2', '', '01420');
 check(str_contains(Z::nie('01420', $satz), 'Versichertenpauschale'), 'EBM 41: Begründung');
@@ -300,6 +302,71 @@ $o = $rechne($mitGespraech, [], ['an' => ['03370' => 1]]); check($kurz($o, true)
 $koopDring = $lage('ebm', '2027-01-13 15:00', ['heim' => $heim($koop), 'alter' => 60, 'angaben' => ['versorgung' => true]] + $imHeim);
 $o = $rechne($koopDring, [], ['an' => ['03100' => 1]]); check(!in_array('37102', array_filter(explode(' ', $kurz($o, true))), true) || !in_array('03100', array_column($o['zeilen'], 'ziffer'), true), '03100 und 37102 nie zusammen');
 $o = $rechne($lage('ebm', '2027-01-13 14:00'), [], ['an' => ['Z2' => 0]]); check($kurz($o, true) === '01410' && $o['summe']['punkte'] === 212, 'Haken weg');
+
+// ---- Vierzig weitere Fälle, am Verordnungs- bzw. Vertragstext von Hand nachgerechnet (Gegenprüfung vom 25.12.2026) ----
+$sum = static fn(array $o): array => [$o['summe']['punkte'], $o['summe']['cent']];
+$pr = static function (string $name, array $o, array $soll) use ($sum): void { check($sum($o) === $soll, "$name: Summe " . json_encode($sum($o)) . ' statt ' . json_encode($soll)); };
+$nr = 0; $f40 = static function (string $was, array $o, string $soll, array $summe, string $dazu = '', string $nie = '') use ($fall, $pr, &$nr): void { $n = 'Fall ' . (++$nr) . ", $was"; $fall($n, $o, $soll, $dazu, $nie); $pr($n, $o, $summe); };
+// Heim, drei Kassenpatienten mit Vertrag: 212 + 125, dann je 106 + 125 + 106; im selben Quartal ein zweites Mal ohne 37102
+$hv = ['heim' => $heim($koop)] + $imHeim; $danach = ['vorher' => [$vor('ebm', 'heim')]];
+$f40('Heim, erster', $rechne($lage('ebm', '2027-02-03 14:00', $hv)), '01410 Z2 37102', [337, 0]);
+$f40('Heim, zweiter', $rechne($lage('ebm', '2027-02-03 14:15', $danach + $hv)), '01413 37102 37113', [337, 0], '', 'Z2 99039 01410');
+$f40('Heim, dritter, 37102 im Januar', $rechne($lage('ebm', '2027-02-03 14:30', $danach + $hv), [$merker('37102', '2027-01-20')]), '01413 37113', [212, 0], '', '37102 37100');
+// Quartalswechsel: 31.03. und 01.04.
+$f40('Quartalsende', $rechne($lage('ebm', '2027-03-31 14:00', $hv), [$merker('37102', '2027-01-04')]), '01410 Z2', [212, 0], '', '37102');
+$f40('Quartalsanfang', $rechne($lage('ebm', '2027-04-01 14:00', $hv), [$merker('37102', '2027-03-31')]), '01410 Z2 37102', [337, 0]);
+// Ehepaar, dringend, Samstag 11 Uhr: 469, der Partner 106 (kein eigener Weg, 01102 nur im Heim)
+$f40('Ehepaar, erster', $rechne($lage('ebm', '2027-02-06 11:00', ['ort' => 'haushalt', 'dringend' => true])), '01411 Z2', [469, 0]);
+$f40('Ehepaar, Partner', $rechne($lage('ebm', '2027-02-06 11:20', ['ort' => 'haushalt', 'dringend' => true, 'vorher' => [$vor('ebm', 'haushalt')]])), '01413', [106, 0], '', '01102 01411 Z2 99039');
+// Grenzen der Zeiten: 21:59 ist noch 01411, 22:00 und 06:59 sind 01412, 07:00 werktags ist keine Unzeit; Sonntag 19:00 ist 01412
+$f40('21:59 Uhr', $rechne($lage('ebm', '2027-02-04 21:59', ['dringend' => true])), '01411N Z2', [469, 0]);
+$f40('06:59 Uhr', $rechne($lage('ebm', '2027-02-04 06:59', ['dringend' => true])), '01412N Z2', [626, 0]);
+$f40('07:00 Uhr', $rechne($lage('ebm', '2027-02-04 07:00', ['dringend' => true])), '01410 Z2', [212, 0], '', '01411 01412');
+$f40('Sonntag 19:00 Uhr', $rechne($lage('ebm', '2027-02-07 19:00', ['dringend' => true])), '01412N Z2', [626, 0]);
+// Palliativ: 01413 + 5 × 124 bei 90 Minuten (Höchstwert), nach Anlage 30 6 × 124; dringend einmal 124 ohne Rücksicht auf die Dauer
+$f40('Palliativ, 90 Minuten', $rechne($lage('ebm', '2027-02-04 10:00', ['angaben' => ['minuten' => 90]] + $palli)), '01410 Z2 5x03372', [832, 0]);
+$f40('Palliativ nach Anlage 30, 100 Minuten', $rechne($lage('ebm', '2027-02-04 10:00', ['patient' => ['palliativ' => '2026-11-01', 'anlage30' => 1], 'angaben' => ['minuten' => 100]])), '01410 Z2 6x37305', [956, 0], '', '03372 37302');
+$f40('Palliativ, dringend in der Nacht', $rechne($lage('ebm', '2027-02-04 23:00', ['dringend' => true, 'angaben' => ['minuten' => 60]] + $palli)), '01412N Z2 03373', [750, 0], '', '03372');
+$o = $rechne($lage('ebm', '2027-02-04 10:00', ['patient' => ['palliativ' => '2026-11-01', 'sapv' => 1], 'angaben' => ['minuten' => 60]]));
+$f40('SAPV', $o, '01410 Z2', [212, 0], '03370-', '03372 37305'); check(str_contains($warum($o, '03372'), 'Vollversorgung') && str_contains($warum($o, '03372'), 'Teilversorgung'), 'SAPV: Begründung');
+$f40('nach 37305 im Quartal kein 37102', $rechne($lage('ebm', '2027-03-02 10:00', $hv), [$merker('37305', '2027-01-08')]), '01410 Z2', [212, 0], '', '37102 37100');
+// NäPa und MFA: Am Behandlungstag geht 38100 nicht neben 03062/03063 und 38105 (EBM S. 192, 1026), auch nicht beim zweiten Besuch am selben Tag
+$f40('NäPa im Haushalt', $rechne($lage('ebm', '2027-02-04 10:00', $naepa + ['ort' => 'haushalt'])), '03062', [166, 0]);
+$f40('NäPa, Partner', $rechne($lage('ebm', '2027-02-04 10:10', $naepa + ['ort' => 'haushalt', 'vorher' => [$vor('ebm', 'haushalt')]])), '03063', [122, 0]);
+$f40('MFA am selben Tag nach NäPa', $rechne($lage('ebm', '2027-02-04 16:00', ['von' => 'mfa', 'zweiter' => true]), [$merker('03062', '2027-02-04')]), '', [0, 0], '38100x');
+$f40('MFA am Tag darauf', $rechne($lage('ebm', '2027-02-05 16:00', ['von' => 'mfa']), [$merker('03062', '2027-02-04')]), '38100', [76, 0]);
+// Versorgungspauschale: einziger, unvorhergesehener Kontakt am Wochenende ist 03030 statt 03100 (EBM S. 179, 181)
+$einzig = ['alter' => 60, 'dringend' => true, 'angaben' => ['versorgung' => true, 'kontakt' => 'einziger']];
+$f40('Versorgungspauschale, einziger Kontakt', $rechne($lage('ebm', '2027-02-07 11:00', $einzig)), '01411 Z2', [469, 0], '03030-', '03100 03000');
+$f40('Versorgungspauschale, erster Kontakt', $rechne($lage('ebm', '2027-02-07 11:00', ['angaben' => ['versorgung' => true, 'kontakt' => 'erster']] + $einzig)), '01411 Z2', [469, 0], '03100!', '03030 03000');
+// AOK: 32 € + 15 €, Samstag 14 Uhr dazu 18 €; Mitbesuch 11,50 € und nie am selben Tag wie der Besuch
+$f40('AOK Samstag 14 Uhr', $rechne($lage('hzv-aok', '2027-02-06 14:00', ['meter' => 5001.0])), '1410 4402 1410Z', [0, 6500]);
+$f40('AOK Ehepartner', $rechne($lage('hzv-aok', '2027-02-04 10:10', ['ort' => 'haushalt', 'vorher' => [$vor('hzv-aok', 'haushalt')]])), '1413', [0, 1150], '', '1410 4401');
+$f40('AOK Mitbesuch am Tag des eigenen Besuchs', $rechne($lage('hzv-aok', '2027-02-04 17:00', ['ort' => 'haushalt', 'vorher' => [$vor('hzv-aok', 'haushalt')]]), [$merker('1410', '2027-02-04', 'hzv-aok')]), '', [0, 0], '1413x');
+$f40('AOK VERAH, zweimal am Tag', $rechne($lage('hzv-aok', '2027-03-01 16:00', $verah), [$merker('1417', '2027-03-01', 'hzv-aok')]), '', [0, 0], '1417x');
+// BKK: 32 € je Besuch, auch der Partner; nachts dringend 40 € dazu
+$f40('BKK nachts', $rechne($lage('hzv-bkk', '2027-02-04 23:00', ['dringend' => true])), '1400 01101', [0, 7200]);
+$f40('BKK, Mitbesuch durch die MFA', $rechne($lage('hzv-bkk', '2027-02-04 10:00', ['von' => 'mfa', 'ort' => 'haushalt', 'vorher' => [$vor('hzv-bkk', 'haushalt')], 'angaben' => ['arztkontakt' => true]])), '1400', [0, 3200]);
+// Ersatzkassen: 30 + 20 + 25 €; Mitbesuch 11 €, nicht am Tag des Besuchs; Karfreitag gesperrt für 1410Z, dafür 01100
+$f40('EK akut, 12 km', $rechne($lage('hzv-ek', '2027-02-04 10:00', ['dringend' => true, 'meter' => 12000.0])), '1410 4403 1410Z', [0, 7500]);
+$f40('EK Karfreitag', $rechne($lage('hzv-ek', '2027-03-26 10:00', ['dringend' => true])), '1410 4401 01100', [0, 6497], '', '1410Z');
+$f40('EK Mitbesuch am Tag des eigenen Besuchs', $rechne($lage('hzv-ek', '2027-02-04 17:00', ['ort' => 'haushalt', 'vorher' => [$vor('hzv-ek', 'haushalt')]]), [$merker('1410', '2027-02-04', 'hzv-ek')]), '', [0, 0], '1413x');
+// TK, IKK: Mitbesuch nicht am Tag des Besuchs; BAHN: 30 + 25 €
+$f40('TK Mitbesuch am Tag des eigenen Besuchs', $rechne($lage('hzv-tk', '2027-02-04 17:00', ['vorher' => [$vor('hzv-tk', 'heim')]] + $imHeim), [$merker('01410', '2027-02-04', 'hzv-tk')]), '', [0, 0], '1413x');
+$f40('IKK Mitbesuch am Tag des eigenen Besuchs', $rechne($lage('hzv-ikk', '2027-02-04 17:00', ['ort' => 'haushalt', 'vorher' => [$vor('hzv-ikk', 'haushalt')]]), [$merker('01410', '2027-02-04', 'hzv-ikk')]), '', [0, 0], '01413x');
+$f40('BAHN Sonntag', $rechne($lage('hzv-bahn', '2027-02-07 11:00', ['dringend' => true])), '01410 01100', [0, 5500], '', '4401');
+// SVLFG: Heimbesuch 20 € + 25 €; nicht am selben Tag wie 1410; dringend 72 € + 15 €, aber Mittwoch ab 13 Uhr nur 1410
+$f40('SVLFG Heimbesuch', $rechne($lage('hzv-svlfg', '2027-02-04 10:00', $imHeim)), '1418 0008', [0, 4500], '', '4401 1410');
+$f40('SVLFG Heimbesuch am Tag von 1410', $rechne($lage('hzv-svlfg', '2027-02-04 16:00', $imHeim), [$merker('1410', '2027-02-04', 'hzv-svlfg'), $merker('0008', '2027-02-04', 'hzv-svlfg')]), '', [0, 0], '1418x');
+$f40('SVLFG Mittwoch 13 Uhr', $rechne($lage('hzv-svlfg', '2027-02-03 13:00', ['dringend' => true, 'meter' => 6000.0])), '1410 4402', [0, 4700], '', '1419');
+// Privat: Heim mit zwei Privatpatienten am Sonntag 7 Uhr: je 42,90 € + 15,15 € + 19,82 € und halbes Wegegeld nachts (10,23 € / 2)
+$f40('GOÄ Heim, Sonntag 7 Uhr, zwei Patienten', $rechne($lage('goae', '2027-02-07 07:00', ['haus' => 2] + $imHeim)), '50 Wegegeld F H', [0, 4290 + 512 + 1515 + 1982], '48!', '51 E G');
+// Nr. 4 einmal in einem Monat ab dem ersten Mal, nicht je Kalendermonat; neben Nr. 34 nie
+$bezug = ['angaben' => ['bezugsperson' => true]];
+$f40('GOÄ Nr. 4 am 01.02. nach dem 20.01.', $rechne($lage('goae', '2027-02-01 10:00', $bezug), [$merker('4', '2027-01-20', 'goae')]), '50 Wegegeld', [0, 4290 + 665], '4x');
+$f40('GOÄ Nr. 4 nach einem Monat', $rechne($lage('goae', '2027-02-22 10:00', $bezug), [$merker('4', '2027-01-20', 'goae')]), '50 Wegegeld 4', [0, 4290 + 665 + 2949]);
+check($nr === 40, "$nr Fälle statt 40");
+$o = $rechne($lage('goae', '2027-02-20 10:00', ['angaben' => ['bezugsperson' => true, 'anlass' => 'gespraech', 'minuten' => 25]])); check(count(array_intersect(['4', '34'], explode(' ', $kurz($o, true)))) === 1, 'GOÄ 4 und 34 nie zusammen');
 
 // ---- Zu jeder Zeile eine Quelle und ein Grund; Strittiges und Unklares sagt, warum; nie Verbotenes ----
 $n = 0;

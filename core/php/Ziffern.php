@@ -21,7 +21,7 @@ final class Ziffern {
     private const GOAE_PUNKT = 582873;
     /** Was gefragt wird, wenn eine Angabe fehlt. */
     public const FRAGEN = ['alter' => 'Geburtsdatum', 'kreis' => 'Wohnform (gleicher Haushalt?)', 'unzeit' => 'Uhrzeit des Besuchs', 'unverz' => 'Unverzüglich gefahren?', 'unterbrochen' => 'Sprechstunde unterbrochen?', 'minuten' => 'Minuten',
-        'von' => 'Besucht von', 'arztkontakt' => 'Arztkontakt im Quartal?', 'telemedizin' => 'Telemedizin genutzt?', 'personal' => 'Haus mit Pflegepersonal?', 'dringend' => 'Dringend bestellt?'];
+        'von' => 'Besucht von', 'arztkontakt' => 'Arztkontakt im Quartal?', 'telemedizin' => 'Telemedizin genutzt?', 'personal' => 'Haus mit Pflegepersonal?', 'dringend' => 'Dringend bestellt?', 'akut' => 'Wann bestellt?'];
 
     // ---- Regeldatei -----------------------------------------------------------------------------------------------------------
 
@@ -156,10 +156,11 @@ final class Ziffern {
     /** Fortlaufende Nummer des Quartals. */
     public static function quartal(string $tag): int { return (int)substr($tag, 0, 4) * 4 + intdiv((int)substr($tag, 5, 2) - 1, 3); }
 
-    /** Liegt der Tag eines Merkers im Zeitraum um den Besuchstag? jahr4 = Krankheitsfall: dieses und die drei vorigen Quartale; halbjahr = die letzten sechs Monate. */
+    /** Liegt der Tag eines Merkers im Zeitraum um den Besuchstag? jahr4 = Krankheitsfall: dieses und die drei vorigen Quartale; halbjahr = die letzten sechs Monate; monat = der letzte Monat
+     * (Behandlungsfall der GOÄ: ein Monat ab der ersten Inanspruchnahme, nicht der Kalendermonat). */
     private static function imZeitraum(string $art, string $tag, string $merker): bool {
         return match ($art) {
-            'tag' => $merker === $tag, 'monat' => substr($merker, 0, 7) === substr($tag, 0, 7), 'kalenderjahr' => substr($merker, 0, 4) === substr($tag, 0, 4),
+            'tag' => $merker === $tag, 'monat' => $merker <= $tag && $merker > (new \DateTimeImmutable($tag))->modify('-1 month')->format('Y-m-d'), 'kalenderjahr' => substr($merker, 0, 4) === substr($tag, 0, 4),
             'quartal' => self::quartal($merker) === self::quartal($tag), 'vorquartal' => self::quartal($merker) === self::quartal($tag) - 1,
             'jahr4' => ($n = self::quartal($tag) - self::quartal($merker)) >= 0 && $n <= 3,
             'halbjahr' => $merker <= $tag && $merker > (new \DateTimeImmutable($tag))->modify('-6 months')->format('Y-m-d'),
@@ -346,7 +347,7 @@ final class Ziffern {
             $da = array_filter($merker, static fn(array $m): bool => in_array(self::kern($m['ziffer'], $z['kvb']), [$k, ...$z['zaehlt']], true) && self::imZeitraum($zeit, $lage['tag'], $m['tag']));
             if (array_sum(array_column($da, 'anzahl')) < $max) continue;
             $tage = array_column($da, 'tag'); sort($tage);
-            $im = ['tag' => 'am Tag', 'monat' => 'im Monat', 'quartal' => 'im Quartal', 'halbjahr' => 'in sechs Monaten', 'kalenderjahr' => 'im Jahr', 'jahr4' => 'in vier Quartalen'][$zeit];
+            $im = ['tag' => 'am Tag', 'monat' => 'in einem Monat', 'quartal' => 'im Quartal', 'halbjahr' => 'in sechs Monaten', 'kalenderjahr' => 'im Jahr', 'jahr4' => 'in vier Quartalen'][$zeit];
             $text = !array_filter($da, static fn(array $m): bool => $m['besuch'] > 0) ? 'Schon abgerechnet, von Hand vermerkt.' : ($max > 1 ? "Höchstzahl erreicht: $max-mal $im" : 'Schon eingetragen') . ', zuletzt am ' . Zeiten::lang(end($tage)) . '.';
             break;
         }
