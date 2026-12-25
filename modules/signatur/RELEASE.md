@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.118
+
+- Einzelne Tasten am Pad stehen nur noch im ausführlichen Protokoll. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.117
 
 - **Schmale Patientenleiste** mit Stift zu den Patientendaten im Verzeichnis; das Namensfeld blitzt beim Laden nicht mehr kurz auf.

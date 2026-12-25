@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.65
+
+- Einstellungen und Stände werden nur noch bei einer Änderung geschrieben, sonst höchstens alle paar Minuten. An der Bedienung ändert sich nichts. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.64
 
 - **Plugin 0.19.0:** Neben „Ich bin akut krank“ steht die Kachel „Termin buchen“, sobald im Kalender weitere Terminarten für alle online sind. Patienten wählen Terminart und Zeit selbst, auch nach Vormittag, Nachmittag, Wochentag oder Datum.

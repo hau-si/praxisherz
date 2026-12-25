@@ -53,9 +53,17 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 
 ## Hinweise für neue Sitzungen (Stand 25.12.2026)
 
-**Stand:** Basis 0.22.0-beta.493 (Agent 2.30.0), Dokumente (`dokumente`) 0.1.0-beta.85, Sono (`sono`) 0.1.0-beta.61, Personal (`personal`) 0.1.0-beta.78, Fragebogen (`fragebogen`) 0.1.0-beta.114, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.166, Terminzettel 1.3.0-beta.56, Signatur 0.1.0-beta.117, Telefon 0.1.0-beta.218, QM (`qm`) 0.1.0-beta.36, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.64, Kalender (`kalender`) 0.1.0-beta.8, Auswertung (`auswertung`) 0.1.0-beta.1, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.494 (Agent 2.30.0), Dokumente (`dokumente`) 0.1.0-beta.86, Sono (`sono`) 0.1.0-beta.62, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.115, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.167, Terminzettel 1.3.0-beta.56, Signatur 0.1.0-beta.118, Telefon 0.1.0-beta.219, QM (`qm`) 0.1.0-beta.36, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.65, Kalender (`kalender`) 0.1.0-beta.9, Auswertung (`auswertung`) 0.1.0-beta.1, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Wenig schreiben, Protokoll und Aufräumen (Basis beta.494; Wunsch des Nutzers 25.12.2026: „es werden sehr viele journaldaten geschrieben und die vm wächst unaufhörlich“; keine Entwürfe gezeigt)
+
+- **Regeln in `docs/SPARSAM-SCHREIBEN.md`, Test `tests/core/test_sparsam.py`** (neues Modul mit Webseite braucht Beispieldaten in `scripts/modul-vorschau`; neue Hintergrundabfrage ⇒ dort in `ABFRAGEN`). Python `dateien.unveraendert`, SQLite `… WHERE wert IS NOT excluded.wert`; Lebenszeichen der Basis nur über `Fluechtig` (/run, nach Neustart leer), in Modulen `PraxisherzModul::fluechtig($datenordner)`.
+- `praxisherz-datenbanken.service` (`datenbanken.py`) hält je Datenordner in einem eigenen Prozess (ohne root) eine Verbindung offen; wird eine Datei ausgetauscht, startet nur dieser Prozess neu. **Nie `con.close()` auf eine gehaltene Verbindung** (Sperren gingen verloren).
+- `protokoll.py`: Zusatz für alle Dienste `praxisherz-*` (LogLevelMax=notice), Journal 200 MB/14 Tage. Zeilen mit `<6>` erscheinen nur im ausführlichen Protokoll, Wichtiges mit `<5>` oder dringender. Nie Patientendaten, auch dann nicht.
+- `aufraeumen.py` (`PUNKTE`, gleiche Kennungen in `core/php/Wartung.php`, Test), Auftrag `anfragen/wartung.json`, Stand `/var/lib/praxisherz/wartung/stand.json`. **Neuer Punkt nur für Dinge, die sich neu erzeugen lassen; der Auftrag nennt nie Pfade; Unbekanntes nur nennen.** `KEEP_RELEASES` 2; die Datenkopie der aufbewahrten Version bleibt immer.
+- Nur nachgestellte Last, Testcontainer (systemd 255) und Tests, nicht auf der VM. Offen: Asterisk schreibt unverändert; die Kasse legt für die Sicherung eine zweite Kopie an.
 
 ### Schmale Patientenleiste (Basis beta.493, Kasse, Telefon, Dokumente, Signatur, Fragebogen, Kalender; Wünsche des Nutzers 25.12.2026: „viel zu wuchtig“, „kleine Icons“, Farbe nach Versicherung, Stift ins Verzeichnis)
 

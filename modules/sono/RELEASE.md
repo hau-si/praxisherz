@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.62
+
+- Einstellungen und der Stand des Bilderdienstes werden nur noch bei einer Änderung geschrieben, der Stand spätestens alle 30 Sekunden. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.61
 
 - **Nichts doppelt in T2med:** Solange unklar ist, ob ein Befund angekommen ist, steht dort „Steht der Eintrag in T2med?“ statt „In die Akte“. Diagnosen und Procedere werden dabei nicht doppelt gemerkt.

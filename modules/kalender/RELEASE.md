@@ -1,5 +1,9 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.9
+
+- Einstellungen und Stände werden nur noch bei einer Änderung geschrieben, sonst höchstens alle paar Minuten. An der Bedienung ändert sich nichts. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.8
 
 - **Akuttermin am Telefon buchen (ab Werk aus):** Wer anruft, drückt nach „Termin“ die 1 und wählt mit einer Taste eine von höchstens drei freien Zeiten. Bestätigt wird per SMS. Alle anderen Terminwünsche werden aufgenommen wie bisher.

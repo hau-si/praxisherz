@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.494",
+    "punkte": [
+      {
+        "titel": "Speicherplatz ansehen und aufräumen",
+        "text": "Unter Einrichtung → Server → Zustand sehen Sie, was Platz braucht und was wegkann. Einmal in der Woche räumt der Server von selbst auf. Patientendaten und Sicherungen werden dabei nie gelöscht.",
+        "link": "/verwaltung/server?bereich=zustand#platz",
+        "modul": "admin"
+      },
+      {
+        "titel": "Server schreibt weniger",
+        "text": "Das Systemprotokoll enthält nur noch Wichtiges. Für eine Fehlersuche schalten Sie das ausführliche Protokoll für eine Stunde oder einen Tag ein.",
+        "link": "/verwaltung/sicherheit?bereich=diagnose#ausfuehrlich",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.493",
     "punkte": [
       {

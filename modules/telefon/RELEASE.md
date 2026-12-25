@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.219
+
+- Der Stand der Anlage, laufende Anrufe, „Anna hat es offen“ und das Lebenszeichen des Telefonfensters liegen im Arbeitsspeicher statt auf der Platte. Bisher wurden sie bei offener Seite alle paar Sekunden neu geschrieben.
+- Geladene Pakete der Sprachausgabe und Texterkennung liegen nicht mehr doppelt auf der Platte und nicht mehr in der Datensicherung.
+- Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.218
 
 - **Akuttermin im Telefonmenü buchen (ab Werk aus, eingeschaltet wird im Kalender):** Wer „Termin“ wählt und akut krank ist, hört den Hinweis auf die 112 und dann bis zu drei freie Zeiten. Er wählt mit einer Taste und sagt seinen Namen. „Gebucht“ hört er erst,

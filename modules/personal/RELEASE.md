@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.79
+
+- Einstellungen werden nur noch bei einer Änderung geschrieben. An der Bedienung ändert sich nichts. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.78
 
 - **Wichtig, Lehrpraxis löscht jetzt von selbst:** Angaben und Dokumente verschwinden zehn Jahre nach dem Ende des Praktikums endgültig (eine spätere Rechnung verlängert). Anmeldungen ohne Zusage: sechs Monate nach Absage oder Wunschzeitraum, ohne Zeitraum ein

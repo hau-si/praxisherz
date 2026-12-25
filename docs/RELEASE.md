@@ -1,5 +1,33 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.494
+
+- **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh` (neue und geänderte Dienste).
+- **Vorher wissen:** Es bleiben nur noch die laufende und die vorige Programmversion. Ältere löscht der Installer; der Weg zurück geht danach nur noch eine Version weit. Die dafür nötige Kopie der Daten bleibt immer erhalten.
+- Zusammen aktualisieren: Kasse 2.3.4-beta.167, Signatur 0.1.0-beta.118, Sono 0.1.0-beta.62, Fragebogen 0.1.0-beta.115, Dokumente 0.1.0-beta.86, Telefon 0.1.0-beta.219, Kalender 0.1.0-beta.9, Personal 0.1.0-beta.79, Homepage 0.1.0-beta.65.
+  Schnittstelle für Module und Agent unverändert.
+
+**Weniger schreiben**
+
+- Praxisherz schreibt nur noch, wenn sich etwas ändert. Lebenszeichen der Arbeitsplätze und Karten und kurzlebige Zwischenstände liegen im Arbeitsspeicher. Ein neuer Dienst hält die Datenbanken offen, damit nicht nach jeder Anfrage alles umgeschrieben wird; er arbeitet mit den Rechten des jeweiligen Moduls, nie als root.
+  Gemessen in einer Nachstellung mit vier PCs und zwei Modulen: 144 statt rund 1500 KB in der Minute.
+- Systemprotokoll: keine Zeile mehr je Start und Ende eines Dienstes, höchstens 200 MB und 14 Tage. Fehler bleiben. Eigene Werte des Servers gelten weiter. Das doppelte Protokoll in /var/log (rsyslog) wird abgeschaltet, wenn dort nichts Eigenes eingestellt ist.
+- Vor einem Update wird nicht noch einmal gesichert, wenn die letzte gelungene Sicherung höchstens sechs Stunden alt ist. Die Kopie der Daten für den Weg zurück entsteht immer.
+
+**Neu**
+
+- **Speicherplatz** (Einrichtung → Server → Zustand): zeigt, was Platz braucht und was wegkann. „Ausgewähltes aufräumen“ löscht nach einer Rückfrage; einmal in der Woche geschieht das von selbst. Patientendaten, Dokumente, Aufnahmen, Rechnungen, Sicherungen, Papierkörbe und Einstellungen bleiben immer, Unbekanntes wird nur genannt.
+- **Ausführliches Protokoll** (Einrichtung → Sicherheit → Diagnose): für eine Stunde oder einen Tag, sonst aus. Am Server: `sudo praxisherz-admin protokoll an 1h`, `sudo praxisherz-admin speicherplatz`.
+- Hilfe „Speicherplatz und Protokoll des Servers“; `docs/INSTALLATION.md`, „Die VM wächst“.
+
+**Behoben**
+
+- Zurück zur vorigen Version: Fehlt die passende Kopie der Daten, wird der Rücksprung abgelehnt, statt die alte Version mit neuen Daten zu starten. Nach einem gescheiterten Update bleibt die vorher laufende Version eines Moduls liegen.
+
+**Für Entwickler:** Die Regeln stehen in `docs/SPARSAM-SCHREIBEN.md` und gelten für jede Änderung und jedes neue Modul; `tests/core/test_sparsam.py` prüft Dienste, Zeitgeber und jedes Modul im Leerlauf.
+
+**Nicht geprüft:** auf der VM, unter Ubuntu 26.04, Freigeben von Speicher an den Datenträger (TRIM), Synology.
+
 ## 0.22.0-beta.493
 
 - **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh` (neuer Dienst für die Entfernung, Schlüsselspeicher für die T2med-Zugangsdaten, neue Verbindung für Kasse und Terminzettel).

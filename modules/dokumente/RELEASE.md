@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.86
+
+- Einstellungen und Stände werden nur noch bei einer Änderung geschrieben, sonst höchstens alle paar Minuten. An der Bedienung ändert sich nichts. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.85
 
 - **Erledigt heißt: am PC angekommen.** Geht ein Dokument über GDT an T2med, gilt es erst als erledigt, wenn der PC die Datei geschrieben hat. Bis dahin steht es unter „Geht gerade an T2med“. Klappt es nicht, liegt es wieder offen im Posteingang, rot mit

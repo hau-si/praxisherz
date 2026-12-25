@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.167
+
+- Der Hintergrunddienst für offene Zahlungen legt Zwischendateien im Arbeitsspeicher an. Nicht auf der VM geprüft.
+
 ## 2.3.4-beta.166
 
 - **Schmale Patientenleiste:** „T2m-Rechnung“ und „IGeL“ stehen als kleine Umschalter neben den Symbolen. Der Stift öffnet die Patientendaten im Verzeichnis. Rechnungsliste und Kassenansicht rutschen beim Laden nicht mehr nach.
