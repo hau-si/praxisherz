@@ -46,14 +46,16 @@ Klicken Sie auf [[Gesehen]]. Die Aufgaben gehen jetzt mit.
 
 ## Antworten oder jemanden fragen {#antworten}
 
-#### Per Fax zurückantworten
-Klicken Sie auf [[Antworten]]. Ihr Text kommt direkt auf das Dokument, und das geht zurück an den Absender.
+#### Auf ein Fax antworten
+Klicken Sie auf [[Antworten]]. Ihr Text kommt direkt auf das Fax, und es geht zurück an den Absender.
+
+#### Dem Patienten Bescheid geben
+Klicken Sie auf [[Mitteilen]]. Ein Klick auf einen fertigen Satz schickt dem Patienten eine SMS oder E-Mail. Geht das nicht, steht dort der Grund. Werte, Diagnosen und der Name stehen nie darin.
 
 #### Kollegin oder Kollegen fragen
-Klicken Sie auf [[An Arzt]], wählen Sie die Person und schreiben Sie Ihre Frage dazu. Dann klicken Sie auf [[Vorlegen]].
+Klicken Sie auf [[Aufgabe]] und schreiben Sie Ihre Frage auf. Wählen Sie bei „Für“ die Person und klicken Sie auf [[Anlegen]].
 
-#### Später noch einmal ansehen
-Klicken Sie auf [[Mehr]] und wählen Sie den Tag. An diesem Tag steht das Dokument wieder oben.
+> Tipp: Keine Zeit gerade? Lassen Sie das Dokument einfach stehen. Es bleibt in Ihrer Liste, bis Sie auf [[Gesehen]] klicken.
 
 ## Vertretung: Jemand ist nicht da {#vertretung}
 

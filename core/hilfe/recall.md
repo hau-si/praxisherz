@@ -56,7 +56,7 @@ Klicken Sie auf den grünen Knopf mit der Zahl, zum Beispiel „2 schicken“, u
 Praxisherz verschickt langsam und nur zu den eingestellten Zeiten. So klingelt das Telefon nicht bei allen gleichzeitig. Mit [[Anhalten]] stoppen Sie den Rest.
 
 #### Anrufen, wo keine Nachricht ankommt
-Unter „Bitte anrufen“ stehen Patienten, die Praxisherz nicht erreichen konnte. Nach dem Anruf klicken Sie auf [[Angerufen]].
+Unter „Bitte anrufen“ stehen Patienten, die Praxisherz nicht erreichen konnte. Nach dem Anruf klicken Sie auf den Haken („Angerufen“).
 
 > Danach: Unter [[Verlauf]] sehen Sie, was wann hinausging.
 
@@ -69,4 +69,4 @@ Sie brauchen eine Verbindung für E-Mail oder SMS unter **Einrichtung → Verbin
 Öffnen Sie **Praxis → Recall → Einstellungen**. Legen Sie fest, zu welchen Uhrzeiten und wie viele Nachrichten in der Stunde hinausgehen.
 
 #### Texte und Anlässe
-Lesen Sie die Texte einmal durch und passen Sie sie an. Mit [[Neuer Anlass]] ergänzen Sie, was Ihrer Praxis fehlt.
+Lesen Sie die Texte einmal durch und passen Sie sie an. Mit dem Plus („Neuer Anlass“) ergänzen Sie, was Ihrer Praxis fehlt.

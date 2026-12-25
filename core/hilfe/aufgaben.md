@@ -66,13 +66,13 @@ Klicken Sie auf [[Als bestellt abhaken]]. So bestellt niemand doppelt.
 Klicken Sie auf [[Material]], dann auf [[Vorrat]] und auf den Lagerort, zum Beispiel „Notfallkoffer“.
 
 #### Packung aufnehmen
-Scannen Sie den Code auf der Packung in das Feld oben. Oder klicken Sie auf [[Artikel hinzufügen]] und tragen das Ablaufdatum ein.
+Scannen Sie den Code auf der Packung in das Feld oben. Oder klicken Sie auf das Plus („Artikel hinzufügen“) und tragen das Ablaufdatum ein.
 
 #### Rechtzeitig nachbestellen
 Gelb heißt: läuft bald ab. Rot heißt: abgelaufen. Klicken Sie auf „Nachbestellen“, dann steht der Artikel auf der Bestellliste.
 
 #### Neue Packung einräumen
-Klicken Sie auf [[Ersetzt – neues Ablaufdatum eintragen]] und tragen Sie das neue Datum ein.
+Klicken Sie beim Artikel auf den Haken („Ersetzt – neues Ablaufdatum eintragen“) und tragen Sie das neue Datum ein.
 
 > Tipp: Mit [[Prüfliste drucken]] nehmen Sie die Liste mit zum Notfallkoffer.
 

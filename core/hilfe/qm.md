@@ -56,7 +56,7 @@ Am Dokument steht zum Beispiel „3 von 5 gelesen“, dazu die Namen.
 ## Teambesprechung führen {#teambesprechung}
 
 #### Termin anlegen
-Klicken Sie auf [[Teambesprechung]] und auf [[Neuer Termin]]. Wählen Sie Tag, Uhrzeit und wie oft. Legen Sie fest, wer leitet und wer Protokoll schreibt. Klicken Sie auf [[Anlegen]]. Ist die Praxis an einem Termin geschlossen, rückt er von selbst auf den nächsten Praxistag.
+Klicken Sie auf [[Teambesprechung]] und dann auf das Plus („Neuer Termin“). Wählen Sie Tag, Uhrzeit und wie oft. Legen Sie fest, wer leitet und wer Protokoll schreibt. Klicken Sie auf [[Anlegen]]. Ist die Praxis an einem Termin geschlossen, rückt er von selbst auf den nächsten Praxistag.
 
 #### Themen sammeln
 Das kann jeder im Team, jederzeit: Schreiben Sie unter „Thema vorschlagen“ einen Satz und klicken Sie auf [[Auf die Liste]].

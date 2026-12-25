@@ -17,7 +17,7 @@ Alle geplanten Hausbesuche stehen auf einer Liste, geordnet nach Tag, Heim und O
 Klicken Sie auf das Plus („Hausbesuch vormerken“) und suchen Sie den Patienten. Schneller geht es an der Patientenkarte in Telefon oder Dokumente: Der Knopf „Hausbesuch“ merkt ihn gleich für heute vor.
 
 #### Tag wählen
-Wählen Sie [[Heute]], [[Morgen]] oder einen anderen Tag. Steht der Tag noch nicht fest, wählen Sie „Noch ohne Tag“. Eilt es, setzen Sie den Haken bei „Dringend“.
+Wählen Sie [[Heute]], den nächsten Praxistag daneben oder einen anderen Tag. Steht der Tag noch nicht fest, wählen Sie „Noch ohne Tag“. Eilt es, setzen Sie den Haken bei „Dringend“.
 
 #### Grund eintragen
 Schreiben Sie kurz, worum es geht. Klicken Sie auf [[Vormerken]].
@@ -38,7 +38,7 @@ Tippen Sie auf den Patienten. Sie sehen Adresse, Zimmer, Telefon und Grund. [[Ka
 Soll danach etwas geschehen? Tippen Sie unter „Danach“ zum Beispiel auf „Rezept“ oder schreiben Sie es dazu.
 
 #### Erledigt
-Tippen Sie auf [[Besuch erledigt]]. Muss der Besuch doch nicht sein, nehmen Sie [[Besuch entfällt]].
+Tippen Sie auf [[Besuch erledigt]]. Muss der Besuch doch nicht sein, nehmen Sie unten den Mülleimer („Besuch entfällt“).
 
 > Danach: Die Aufgabe steht bei der Anmeldung unter „Für die Anmeldung“, bis sie jemand abhakt.
 
