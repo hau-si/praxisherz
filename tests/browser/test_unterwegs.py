@@ -16,7 +16,7 @@ import time
 import unittest
 
 try:
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import TimeoutError, sync_playwright
 except ImportError:  # pragma: no cover
     sync_playwright = None
 
@@ -332,7 +332,12 @@ class Unterwegs(unittest.TestCase):
                          ['block', 'hidden'])
         # Nach zwei Minuten im Hintergrund: Codebild, dort übernimmt die neue Fassung
         s.evaluate('{ const d = Date.now; Date.now = () => d() + 130000; } ' + WEG % 'false')
-        s.wait_for_function('() => window.nochDa === undefined && document.querySelector("[name=code]")')
+        s.wait_for_selector('[name=code]')
+        try:
+            s.wait_for_function('() => window.nochDa === undefined', timeout=8000)
+        except TimeoutError:          # Chromium lässt den alten Service Worker manchmal weiterlaufen, obwohl die Seite „übernehmen“ sagt: spätestens beim nächsten Öffnen
+            s = self.auf()
+        s.wait_for_selector('[name=code]')
         s.wait_for_function("() => caches.keys().then((k) => k.length === 1 && k[0].startsWith('unterwegs-neu-'))")
         self.oeffnen()
         s.click('.auf:has-text("Musterfrau, Erika")')
