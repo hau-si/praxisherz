@@ -35,7 +35,7 @@ check(anfrage('/aktion', ['aktion' => 'menue-anhalten'])['code'] !== 303 || !Men
 check(!str_contains($inhalt(anfrage('/')['html']), 'am Telefon'), 'ausgeschaltet: In der Tagesliste steht nichts');
 $a = $tun(['aktion' => 'menue-speichern', 'telefon' => '1', 'gesperrt' => '1']);
 check(str_starts_with($text($a), 'Eingeschaltet. In etwa einer Minute') && Menue::nimmtAn() && is_file(Menue::marke()) && T2medSperre::bestaetigt('akut')['name'] === 'Carla Muster', $text($a));
-check(str_contains($satz($bereich()), 'Wird eingerichtet. Das dauert etwa eine Minute.') && str_contains($bereich(), 'checked') && str_contains($bereich(), 'von Carla Muster'), 'gleich danach');
+check(str_contains($satz($bereich()), 'Wird eingerichtet. Das dauert etwa eine Minute.') && str_contains($bereich(), 'In T2med gesperrt: <strong>') && !str_contains($bereich(), '>Speichern<') && str_contains($bereich(), 'von Carla Muster'), 'gleich danach');
 telefon('ok'); Menue::lebenszeichen(Menue::bereit($k));
 $h = $bereich();
 check(hat('/Läuft\. Zurzeit sind \d+ Zeiten am Telefon frei\./', $satz($h)) && str_contains($h, '<span class="muted">An</span>') && str_contains($h, '>Ausschalten</button>'), 'läuft: ' . $satz($h));
@@ -54,7 +54,7 @@ check(str_contains($text($tun(['aktion' => 'vergeben', 'terminart' => 'akut', 'b
 $b = frage('buchen', $a, ['nr' => 1, 'vorgang' => '20270112_100200_abc']); check($b['stand'] === 'gebucht', 'gebucht');
 $h = $tag('kalender', $menue);
 check(preg_match('~<section class="kal-klaeren".*?</section>~s', $h, $m) === 1 && str_contains($m[0], 'Vom Telefonmenü. Am Telefon nie bestätigen') && str_contains($satz($m[0]), 'ohne Namen') && str_contains($satz($m[0]), 'hat am Telefon gebucht. Bitte Aufnahme anhören und Patient zuordnen.') && str_contains($m[0], '<a class="button small" href="/telefon/?id=20270112_100200_abc">Aufnahme anhören</a>'), 'Bitte klären: ' . $satz($m[0] ?? $h));
-check(str_contains($h, '<span class="tag blau">am Telefon gebucht</span>') && str_contains($h, 'Handynummer nicht hinterlegt') && str_contains($h, '<a class="kal-hoeren" href="/telefon/?id=20270112_100200_abc">'), 'Zeile in der Tagesliste');
+check(str_contains($h, '<span class="tag blau">am Telefon gebucht</span>') && !str_contains($h, 'Handynummer nicht hinterlegt') && !str_contains($h, 'Kein Anlass angegeben') && str_contains($h, '<a class="kal-hoeren" href="/telefon/?id=20270112_100200_abc">'), 'Zeile in der Tagesliste');
 $h = $tag();
 check(str_contains($h, 'Name steht im Telefon unter Anliegen') && !str_contains($h, 'Aufnahme anhören</a>'), 'ohne Zugang zum Telefon');
 check(!str_contains($h, '+4917') && !str_contains(anfrage('/hinweise')['html'], '4917'), 'Hinweise ohne Nummer');

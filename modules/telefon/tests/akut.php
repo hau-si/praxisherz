@@ -164,7 +164,7 @@ $d = $anruf($akut('gebucht', false, false), '0301239999');
 $melden($d, ['sms' => 'keine']);
 $v = $eins($d);
 $h = $seite($d);
-check($v['stand']['dringend'] && !Kalendertermin::weiss($v['stand']['termin']) && str_contains($h, 'tf-akut schlecht') && str_contains($text($h), 'Bitte anrufen, die Zeit wurde nicht mehr angesagt.'), 'ohne SMS: anrufen: ' . $text($h));
+check($v['stand']['dringend'] && !Kalendertermin::weiss($v['stand']['termin']) && str_contains($h, 'tf-akut schlecht') && str_contains($text($h), 'Hat aufgelegt, bevor die Zeit angesagt war. Bitte anrufen.'), 'ohne SMS: anrufen: ' . $text($h));
 check(preg_match('/<button class="primary mit-icon" type="submit" title="[^"]*anrufen">/', $h) === 1 && substr_count($h, 'class="primary mit-icon" type="submit"') === 1 && str_contains($h, 'data-frage="Im Kalender steht noch kein Name. Trotzdem?"'), 'Anrufen ist der eine Hauptknopf');
 $e = $anruf($akut('gebucht', false, true));
 $melden($e);

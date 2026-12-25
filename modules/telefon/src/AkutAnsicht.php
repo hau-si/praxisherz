@@ -50,12 +50,12 @@ final class AkutAnsicht extends Ansicht {
             $neben = 'am Telefon selbst gewählt' . ($sms !== '' ? ' · ' . $sms : '');
             $gehoert = $a === null || $a['gesagt'];
             if ($beginn > time()) {
-                if (self::anrufen($v)) { $schlecht = $offen; $saetze[] = $gehoert ? 'Bitte anrufen, der Patient weiß es noch nicht.' : 'Hat aufgelegt, bevor die Zeit angesagt war. Bitte anrufen, die Zeit wurde nicht mehr angesagt.'; }
+                if (self::anrufen($v)) { $schlecht = $offen; $saetze[] = $gehoert ? 'Bitte anrufen, der Patient weiß es noch nicht.' : 'Hat aufgelegt, bevor die Zeit angesagt war. Bitte anrufen.'; }
                 elseif (!$gehoert) $saetze[] = 'Hat aufgelegt, bevor die Zeit angesagt war.';
                 elseif (in_array($t['sms'] ?? '', ['keine', 'fehler'], true)) $saetze[] = 'Die Zeit wurde am Telefon angesagt.';
                 if ($offen && $t === null) $saetze[] = 'Der Kalender hat den Termin noch nicht gemeldet. Bitte dort nachsehen.';
             }
-            if ($offen && Akut::ohneNamen($v)) $saetze[] = 'Bitte Aufnahme anhören und den Patienten zuordnen, dann steht der Name im Kalender.';
+            if ($offen && Akut::ohneNamen($v)) $saetze[] = 'Bitte Aufnahme anhören und ' . ($formular !== null && $passt === null ? 'oben den Patienten wählen' : 'den Patienten zuordnen') . ', dann steht der Name im Kalender.';
             elseif (Akut::zugeordnet($v['stand']) && Akut::wartet((string)$v['id'])) $saetze[] = 'Der Name wird noch an den Kalender übertragen.';
         } else {
             [$kopf, $neben] = ['Kein Termin gebucht', ''];
@@ -108,7 +108,7 @@ final class AkutAnsicht extends Ansicht {
         [$satz, $ziel] = Akut::ZUSTAND[$z];
         $marke = !$an ? self::tag('opt', 'aus') : ($gut ? self::tag('ok', 'an') : ($z === 'ansagen' ? self::tag('warn', 'Ansagen fehlen noch') : self::tag('err', 'geht nicht')));
         $weg = $ziel === '' ? '' : (str_starts_with($ziel, '/sprachmenue') ? ' <a href="' . $h(tf_basis() . $ziel) . '">Ändern</a>' : ' ' . self::einstLink($ziel, 'Beheben'));
-        $o = '<p class="muted">Wer nach „Termin“ die 1 drückt, hört bis zu drei freie Zeiten aus dem Kalender und wählt eine. Der Termin steht sofort im Kalender, Name und Beschwerden sind auf der Aufnahme unter „Anliegen“. '
+        $o = '<p class="muted">Wer nach „Termin“ die 1 drückt, wählt eine von bis zu drei freien Zeiten aus dem Kalender. Name und Beschwerden stehen als Aufnahme unter „Anliegen“. '
             . 'Alle anderen Terminwünsche nimmt das Telefon wie bisher auf.</p>'
             . '<p class="tf-akut-stand">' . $h($an ? $satz : 'Zurzeit ausgeschaltet oder angehalten.' . ($gut || $z === 'ansagen' ? '' : ' Vor dem Einschalten: ' . $satz)) . ($gut ? '' : $weg) . '</p>'
             . ($pfad !== '' ? '<p><a class="button secondary mit-icon" href="' . $h(rtrim($pfad, '/') . '/einstellungen#telefonmenue') . '">' . self::sym('kalender') . ($an ? 'Zeiten und Ausschalten im Kalender' : 'Einschalten und Zeiten im Kalender') . '</a></p>' : '');
