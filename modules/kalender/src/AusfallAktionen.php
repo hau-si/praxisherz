@@ -22,7 +22,7 @@ final class AusfallAktionen {
                 if ($e['neu']) Rueckgaengig::merken($login, '', [], []);                               // die Leiste gehört zu etwas Früherem; hier gilt der eigene Knopf
                 $anrufen = Telefonliste::zahlen()['offen'];
                 $gesperrt = !empty($in['sperren']) && !$zahl('laenger');
-                $dazu = $e['geaendert'] ? ($e['geaendert'] === 1 ? ' 1 Termin hatte sich inzwischen geändert.' : ' ' . $e['geaendert'] . ' Termine hatten sich inzwischen geändert.') : '';
+                $dazu = $e['geaendert'] ? ($e['geaendert'] === 1 ? ' 1 Termin blieb, wie er ist: Er hat schon begonnen oder wurde gerade geändert.' : ' ' . $e['geaendert'] . ' Termine blieben, wie sie sind: Sie haben schon begonnen oder wurden gerade geändert.') : '';
                 // Was als Nächstes zu tun ist, sagt der Kasten auf der Seite danach
                 return [$e['neu'] && !$e['abgesagt'] ? ($gesperrt ? 'Die Zeit ist für neue Termine gesperrt.' : 'Eingetragen.') . $dazu : trim($dazu), $anrufen ? '/telefonliste' : '/?tag=' . max(Zeit::heute(), Zeit::tagVon($zahl('von')))];
             case 'ausfall-rueck': return [Ausfall::rueckgaengig($k, $id, $wer), Telefonliste::zahlen()['offen'] ? '/telefonliste' : '/'];

@@ -100,7 +100,7 @@ $a = $neu('2027-01-12', '10:00'); $b = $neu('2027-01-12', '10:10', EVA); $c = $n
 $v = Ausfall::vorschau($k, []);
 $in = ['aktion' => 'ausfall-eintragen', 'marke' => str_repeat('a', 32), 'von' => (string)$v['von'], 'bis' => (string)$v['bis'], 'wer' => '0', 'sperren' => '1', 'weiter' => 'anruf', 'gezeigt' => "$a,$b,$c", 'ids' => ["$a", "$c"]];
 $spaet = $neu('2027-01-12', '10:30', FRIDA); Termine::absagen($k, $c, 'Ben');
-check($tun($in)[0] === '1 Termin hatte sich inzwischen geändert.' && $stand($a) === 'abgesagt' && $stand($b) === 'gebucht' && $stand($spaet) === 'gebucht', 'nur Gezeigtes und Angehaktes');
+check($tun($in)[0] === '1 Termin blieb, wie er ist: Er hat schon begonnen oder wurde gerade geändert.' && $stand($a) === 'abgesagt' && $stand($b) === 'gebucht' && $stand($spaet) === 'gebucht', 'nur Gezeigtes und Angehaktes');
 check($tun($in)[0] === '' && Speicher::zahl('SELECT COUNT(*) FROM ausfaelle') === 1 && Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE takt = 'absage'") === 1, 'der zweite Klick bewirkt nichts');
 check(array_column(Ausfall::stehtNoch(), 'id') === [$spaet] && in_array($b, Ausfall::geklaert(), true), 'dazugekommen steht da, Behaltenes nicht');
 check(!in_array($b, array_column(Termine::klaeren($k), 'id'), true), '„Behalten“ steht nicht unter „Termine klären“');
@@ -164,6 +164,11 @@ check(Nachricht::gescheitert() === [], 'steht nicht zusätzlich unter „SMS nic
 // 60 Minuten vor dem Termin noch nicht bestätigt: Liste; dann doch hinaus: wieder weg
 $k = $praxis(); $a = $neu('2027-01-12', '10:00'); $auf('2027-01-12', '09:10'); $aus(); $auf('2027-01-12', '09:14'); Absage::lauf($k); check($grund($a) === '', 'noch keine fünf Minuten');
 $auf('2027-01-12', '09:15'); Absage::lauf($k); check($grund($a) === 'SMS ist noch nicht hinaus', $grund($a)); $ergebnis(true); Absage::lauf($k); check($grund($a) === '' && Telefonliste::zahlen()['alle'] === 0, 'doch hinaus: Zeile weg');
+// Hat inzwischen jemand angerufen, bleibt die Zeile und sagt, wie es jetzt steht
+foreach ([[true, 'SMS ist inzwischen hinaus'], [false, 'SMS ging nicht hinaus']] as [$ok, $text]) {
+    $k = $praxis(); $a = $neu('2027-01-12', '10:00'); $auf('2027-01-12', '09:10'); $aus(); $auf('2027-01-12', '09:15'); Absage::lauf($k); $z = Speicher::zeile('SELECT id, fassung FROM telefonliste');
+    $tun(['aktion' => 'tl-schritt', 'id' => (string)$z['id'], 'fassung' => (string)$z['fassung'], 'was' => 'nicht', 'notiz' => '']); $ergebnis($ok); Absage::lauf($k); check($grund($a) === $text && Telefonliste::zahlen()['offen'] === 1, $grund($a));
+}
 // Unklar nach einem Absturz zwischen Beanspruchen und Ablegen: nie eine zweite Nachricht
 $k = $praxis(); $db("UPDATE patienten SET email = 'max@example.org', einw = 'ja' WHERE vorname = 'Max'"); $a = $neu('2027-01-12', '11:00'); $aus();
 Speicher::tun("UPDATE nachrichten SET job = 'abgelegt', zeit = ?", [uhr('2027-01-12', '09:03')]); $auf('2027-01-12', '09:12'); Absage::lauf($k); check($grund($a) === '', 'noch nicht unklar');
@@ -239,6 +244,39 @@ foreach (['Praxis Dr. Beispiel', 'Gemeinschaftspraxis Dr. Beispiel-Musterfrau, D
         check(!preg_match(VERBOTEN, $x['betreff'] . $x['text']) && !str_contains($x['text'], 'Blutabnahme') && !str_contains($x['text'], '.,') && str_starts_with($x['text'], "Guten Tag,\n\n"), json_encode($x, JSON_UNESCAPED_UNICODE));
     }
 }
+
+// ==== Neuer Termin vergeben und gleich zurückgenommen: Der Patient bleibt nicht ohne Nachricht ==========================================
+$k = $praxis(); $a = $neu('2027-01-12', '11:00'); $b = $neu('2027-01-12', '11:10', OTTO); $aus();
+$nehmen = static fn(array $p, string $uhr): array => $tun(['aktion' => 'vergeben', 'terminart' => $B, 'beginn' => (string)uhr('2027-01-13', $uhr), 'patient' => $p, 'schon' => '1']);
+$zurueck = static fn(): array => $tun(['aktion' => 'rueckgaengig', 'id' => (string)PraxisherzKalender\Rueckgaengig::offen($k, 'carla')['id']]);
+$nehmen(MAX, '08:00'); check(Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE takt = 'absage' AND stand = 'zurueck'") === 1, 'mit neuem Termin braucht er die Absage nicht mehr');
+$zurueck(); check(Speicher::zahl('SELECT COUNT(*) FROM ausfall_termine WHERE neu IS NOT NULL') === 0, 'der neue zählt nicht mehr'); $auf('2027-01-12', '09:03');
+check(Absage::lauf($k) === 1 && $ausgang()[0]['an'] === '+491701234567' && str_contains($ausgang()[0]['text'], '11:00 Uhr entfällt'), 'die Absage geht doch hinaus');
+$nehmen(OTTO, '08:10'); check(Telefonliste::zahlen()['offen'] === 0, 'Otto hat einen'); $zurueck(); check(Telefonliste::zahlen()['offen'] === 1 && $grund($b) === 'keine Handynummer', 'Otto steht wieder in der Liste');
+// Ging sie schon hinaus, kommt sie kein zweites Mal
+$ergebnis(true); Absage::lauf($k); $nehmen(MAX, '08:20'); $zurueck(); $auf('2027-01-12', '09:20'); check(Absage::lauf($k) === 0 && $grund($a) === '' && Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE takt = 'absage'") === 1, 'nie zwei');
+// Der neue Termin wird verlegt, das Verlegen zurückgenommen: Er bleibt der neue
+$nehmen(MAX, '08:30'); $n = (int)Speicher::zeile('SELECT neu FROM ausfall_termine WHERE termin = ?', [$a])['neu'];
+$tun(['aktion' => 'verlegen', 'id' => (string)$n, 'beginn' => (string)uhr('2027-01-13', '09:00')]); $v = (int)Speicher::zeile('SELECT neu FROM ausfall_termine WHERE termin = ?', [$a])['neu']; check($v !== $n && Termine::eins($k, $v)['uhr'] === '09:00', 'verlegt');
+$zurueck(); check((int)Speicher::zeile('SELECT neu FROM ausfall_termine WHERE termin = ?', [$a])['neu'] === $n && $stand($n) === 'gebucht', 'Verlegen zurückgenommen'); $niemandVergessen('zurückgenommen');
+
+// ==== Eben online gebucht, dann fällt der Arzt aus, dann doch nicht: Die Bestätigung kommt noch ===========================================
+$k = $praxis(); $a = $neu('2027-01-12', '10:00'); Speicher::tun("UPDATE termine SET quelle = 'homepage', daten = ? WHERE id = ?", [$k->verschluesseln(json_encode(['handy' => '+491715550010', 'handy_von' => 'patient']), 'termin'), $a]);
+Nachricht::vormerken($a, 'neu'); [$id] = $aus(); check(Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE takt = 'online' AND stand = 'zurueck'") === 1, 'angehalten');
+$auf('2027-01-12', '09:01'); $tun(['aktion' => 'ausfall-rueck', 'id' => (string)$id]); $auf('2027-01-12', '09:05'); Absage::lauf($k); Nachricht::online($k); $s = $ausgang();
+check(count($s) === 1 && $s[0]['an'] === '+491715550010' && str_contains($s[0]['text'], '10:00 Uhr') && !str_contains($s[0]['text'], 'entfällt'), json_encode($s, JSON_UNESCAPED_UNICODE)); Nachricht::online($k); check(count($ausgang()) === 1, 'genau eine');
+
+// ==== Viele wählen nach der Absage online neu: Auch ihre Bestätigungen achten auf die Höchstzahl der Basis ================================
+$k = $praxis(); Terminarten::zeitenSpeichern($k, $B, ['mo' => '8-18', 'di' => '8-18', 'mi' => '8-18', 'do' => '8-18', 'fr' => '8-18']);
+for ($i = 0; $i < 70; $i++) { $t = $neu('2027-01-14', sprintf('%02d:%d0', 8 + intdiv($i, 6) % 10, $i % 6), ['nummer' => '', 'vorname' => 'P' . $i, 'nachname' => 'Muster', 'geburtsdatum' => '1960-01-01'], ['handy' => '0171 ' . (6000000 + $i), 'einschieben' => 1]); Nachricht::vormerken($t, 'neu'); }
+$h = $neu('2027-01-12', '10:00', MAX); Nachricht::vormerken($h, 'neu');
+$auf('2027-01-12', '09:10'); for ($i = 0; $i < 4; $i++) Nachricht::online($k); $s = $ausgang();
+check(count($s) === 55 && count(array_filter($s, static fn(array $x): bool => str_contains($x['text'], '12. Januar'))) === 1, 'höchstens 55 in 60 Minuten, zuerst, wer heute kommt: ' . count($s));
+$ergebnis(true); Nachricht::abgleichen($k); $auf('2027-01-12', '10:09'); Nachricht::online($k); check($ausgang() === [] && Nachricht::gescheitert() === [], 'die anderen warten'); $auf('2027-01-12', '10:11'); Nachricht::online($k); check(count($ausgang()) === 16, 'und gehen danach hinaus: ' . count($ausgang()));
+// Absagen für spätere Tage lassen ihnen Platz
+$k = $praxis(); Terminarten::zeitenSpeichern($k, $B, ['mo' => '8-18', 'di' => '8-18', 'mi' => '8-18', 'do' => '8-18', 'fr' => '8-18']);
+for ($i = 0; $i < 60; $i++) $neu('2027-01-14', sprintf('%02d:%d0', 8 + intdiv($i, 6), $i % 6), ['nummer' => '', 'vorname' => 'P' . $i, 'nachname' => 'Muster', 'geburtsdatum' => '1960-01-01'], ['handy' => '0171 ' . (6000000 + $i)]);
+$aus(['wann' => 'tag', 'von' => '2027-01-14']); $auf('2027-01-12', '09:03'); check(Absage::lauf($k) === 40, 'noch zwei Tage Zeit: 40 in der ersten Stunde'); $ergebnis(true); $auf('2027-01-12', '10:04'); check(Absage::lauf($k) === 20, 'der Rest danach');
 
 // ==== Einzelne Absage mit Anliegen im Telefon: Das Anliegen bleibt zu, der Patient steht in der Liste =================================
 $k = $praxis(); $a = $neu('2027-01-14', '08:00', OTTO); $b = $neu('2027-01-14', '08:10', OTTO); Speicher::schreiben(static fn() => Anliegen::verbinden('v1', $a, ''));

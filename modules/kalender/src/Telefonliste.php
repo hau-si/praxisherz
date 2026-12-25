@@ -68,21 +68,22 @@ final class Telefonliste {
      */
     private static function gruppen(): array {
         $o = [];
-        foreach (Speicher::zeilen("SELECT x.termin, x.ausfall, x.neu, x.behalten, x.zeile, t.person, t.beginn, t.stand AS termin_stand, n.stand AS neu_stand FROM ausfall_termine x JOIN termine t ON t.id = x.termin LEFT JOIN termine n ON n.id = x.neu LEFT JOIN telefonliste l ON l.id = x.zeile
+        foreach (Speicher::zeilen("SELECT x.termin, x.ausfall, x.neu, x.behalten, x.zeile, t.person, t.beginn, t.stand AS termin_stand, n.stand AS neu_stand, COALESCE(l.stand, '') = 'offen' AS offen FROM ausfall_termine x JOIN termine t ON t.id = x.termin LEFT JOIN termine n ON n.id = x.neu LEFT JOIN telefonliste l ON l.id = x.zeile
             WHERE t.person IS NOT NULL AND (x.behalten = 0 OR l.id IS NOT NULL) AND (t.beginn > CAST(? AS INTEGER) OR l.stand = 'offen') ORDER BY t.beginn, t.id", [(int)Zeit::punkt(Zeit::plus(Zeit::heute(), -self::ZURUECK), 0)]) as $x) {
             $s = $x['ausfall'] . '.' . $x['person'];
-            $g = $o[$s] ?? ['id' => 0, 'ausfall' => (int)$x['ausfall'], 'person' => (int)$x['person'], 'stand' => 'nachricht', 'spaeter' => 0, 'neu' => true, 'beginn' => (int)$x['beginn'], 'termine' => [], 'offene' => [], 'z' => null];
+            $g = $o[$s] ?? ['id' => 0, 'ausfall' => (int)$x['ausfall'], 'person' => (int)$x['person'], 'stand' => 'nachricht', 'spaeter' => 0, 'neu' => true, 'beginn' => (int)$x['beginn'], 'termine' => [], 'offene' => [], 'offen' => 0, 'z' => null];
             $g['termine'][] = (int)$x['termin'];
-            if (!(int)$x['behalten'] && ($x['neu'] === null || $x['neu_stand'] === 'abgesagt')) { $g['neu'] = false; $g['offene'][(int)$x['termin']] = (int)$x['beginn']; }
-            $g['id'] = max($g['id'], (int)$x['zeile']);
+            if (!(int)$x['behalten'] && ($x['neu'] === null || $x['neu_stand'] === 'abgesagt')) { $g['neu'] = false; $g['offene'][(int)$x['zeile']][(int)$x['termin']] = (int)$x['beginn']; }
+            // Nach „Länger weg“ kann derselbe Patient zwei Zeilen haben: Die offene gilt, sonst die letzte
+            if ([(int)$x['offen'], (int)$x['zeile']] > [$g['offen'], $g['id']]) [$g['offen'], $g['id']] = [(int)$x['offen'], (int)$x['zeile']];
             $o[$s] = $g;
         }
         $zeilen = array_column(Speicher::zeilen('SELECT * FROM telefonliste'), null, 'id');
         foreach ($o as &$g) if ($g['id'] && ($z = $zeilen[$g['id']] ?? null)) { $g['z'] = $z; $g['stand'] = (string)$z['stand']; $g['spaeter'] = $g['stand'] === 'offen' && !self::ruft($z) ? self::wieder($z) : 0; }
         elseif ($g['neu']) $g['stand'] = 'termin';
         unset($g);
-        // Am Telefon geht es nur um die Termine, für die es noch keinen neuen gibt
-        $o = array_map(static function (array $g): array { if ($g['stand'] === 'offen' && $g['offene']) { $g['termine'] = array_keys($g['offene']); $g['beginn'] = min($g['offene']); } unset($g['offene']); return $g; }, array_values($o));
+        // Am Telefon geht es nur um die Termine, für die es noch keinen neuen gibt und die nicht schon in einer anderen Zeile abgehakt sind
+        $o = array_map(static function (array $g): array { if ($g['stand'] === 'offen' && ($t = ($g['offene'][$g['id']] ?? []) + ($g['offene'][0] ?? []))) { asort($t); $g['termine'] = array_keys($t); $g['beginn'] = min($t); } unset($g['offene'], $g['offen']); return $g; }, array_values($o));
         usort($o, static fn(array $a, array $b): int => $a['beginn'] <=> $b['beginn'] ?: $a['termine'][0] <=> $b['termine'][0]);
         return $o;
     }

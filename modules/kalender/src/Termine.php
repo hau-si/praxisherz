@@ -361,6 +361,7 @@ final class Termine {
             Mehrere::umziehen($neu, (int)$alt['id']);
             foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?', 'UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
             foreach (['termin_anliegen', 'erinnerungen'] as $tabelle) Speicher::tun("DELETE FROM $tabelle WHERE termin = ?", [$neu]);
+            Speicher::tun('UPDATE ausfall_termine SET neu = ? WHERE neu = ? AND termin <> ?', [$alt['id'], $neu, $alt['id']]);
             Speicher::tun('DELETE FROM termine WHERE id = ?', [$neu]);
             self::wiederBelegen($k, $alt);
             Speicher::tun("UPDATE termine SET stand = 'gebucht', fassung = ? WHERE id = ?", [(int)$t['fassung'] + 1, $alt['id']]);
@@ -376,6 +377,7 @@ final class Termine {
             self::freigeben($id);
             Speicher::tun("UPDATE termine SET stand = 'abgesagt', fassung = fassung + 1 WHERE id = ?", [$id]);
             Speicher::verlauf($k, $id, (int)$t['person'], $was, $wer);
+            if ($was === 'zurückgenommen') Ausfall::neuZurueck($id);
             Nachricht::anhalten($k, $id);                                                             // sonst käme noch „Ihr Termin …“ für einen abgesagten Termin
         });
     }
@@ -391,6 +393,7 @@ final class Termine {
             Speicher::verlauf($k, $id, (int)$t['person'], 'zurückgeholt', $wer);
             Zaehler::weg((string)$t['kennung'], 'abgesagt_kurz');
             Ausfall::behalten($id);
+            Nachricht::doch($id);
         });
     }
 

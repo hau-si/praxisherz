@@ -287,6 +287,7 @@ php modules/kalender/tests/alltag.php
 php modules/kalender/tests/absagelink.php
 php modules/kalender/tests/verschieben.php
 php modules/kalender/tests/ausfall.php
+php modules/kalender/tests/ausfall_last.php
 php modules/kalender/tests/telefonliste.php
 php modules/kalender/tests/erinnerung.php
 php modules/kalender/tests/erinnerung_stau.php

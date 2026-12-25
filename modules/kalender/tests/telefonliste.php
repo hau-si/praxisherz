@@ -130,6 +130,14 @@ check(scheitert(fn() => $tu(['aktion' => 'tl-dazu', 'ausfall' => (string)$a, 'pe
 $fall = $neu('2027-01-15', '09:00', $TOM); $b = $ausfall(['wann' => 'tag', 'von' => '2027-01-15']);
 check(in_array('Tom', $namen(), true), 'zweiter Ausfall'); $neu('2027-01-18', '09:00', $TOM); check($zeile($fall)['stand'] === 'termin' && !in_array('Tom', $namen(), true), 'über „Termin vergeben“: Zeile fertig');
 
+// Nach „Länger weg“ zwei Zeilen für denselben Patienten: Die offene steht in der Liste, auch wenn die andere jünger und fertig ist
+$x = $neu('2027-02-01', '10:00', $TOM); $ausfall(['wann' => 'tag', 'von' => '2027-02-01']); $schritt($x, 'erreicht', [], 'dora');
+$c = (int)Speicher::zeile('SELECT ausfall FROM ausfall_termine WHERE termin = ?', [$x])['ausfall']; $y = $neu('2027-02-02', '10:00', $TOM); $v = Ausfall::vorschau($k, ['laenger' => (string)$c, 'wann' => 'eigen', 'von_tag' => '2027-02-01', 'bis_tag' => '2027-02-02']); check(array_column($v['termine'], 'id') === [$y], 'nur der neue Tag');
+$tu(['aktion' => 'ausfall-eintragen', 'marke' => bin2hex(random_bytes(16)), 'von' => (string)$v['von'], 'bis' => (string)$v['bis'], 'wer' => '0', 'laenger' => (string)$c, 'sperren' => '1', 'weiter' => 'link', 'gezeigt' => (string)$y, 'ids' => [(string)$y]]); $schritt($y, 'erreicht');
+check($zeile($x)['id'] < $zeile($y)['id'] && !in_array('Tom', $namen(), true), 'beide fertig');
+$tu(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'dora')['id']], 'dora'); $z = Telefonliste::zeilen($k, 'anrufen');
+check(in_array('Tom', $namen(), true) && array_column(array_values(array_filter($z, static fn(array $r): bool => $r['t']['patient']['vorname'] === 'Tom'))[0]['termine'], 'id') === [$x], 'die ältere ist wieder offen und nennt nur ihren Termin'); $schritt($x, 'erreicht');
+
 // ==== Seiten ==============================================================================================================
 $frisch = $neu('2027-01-12', '11:30', $p('15', 'Tom', 'Beispiel', '1990-02-02'), ['einschieben' => '1']); $eins = $neu('2027-01-12', '11:15', $OTTO, ['einschieben' => '1', 'anlass' => '<b>x</b>']);
 $h = anfrage('/telefonliste')['html'];

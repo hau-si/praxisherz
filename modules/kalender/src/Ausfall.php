@@ -113,6 +113,18 @@ final class Ausfall {
         self::zeileFertig((int)$z['zeile'], 'termin');
     }
 
+    /**
+     * Ein eben vergebener neuer Termin wurde zurückgenommen (in der Schreibsperre): Der Patient ist wieder ohne. Seine Zeile steht wieder in der Telefonliste; wartete seine Absage nur noch auf
+     * den Versand, geht sie jetzt doch hinaus.
+     */
+    public static function neuZurueck(int $id): void {
+        foreach (Speicher::zeilen('SELECT termin, zeile, nachricht FROM ausfall_termine WHERE neu = ?', [$id]) as $z) {
+            Speicher::tun('UPDATE ausfall_termine SET neu = NULL WHERE termin = ?', [$z['termin']]);
+            if (Speicher::zahl("SELECT COUNT(*) FROM telefonliste WHERE id = ? AND stand = 'termin'", [(int)$z['zeile']])) Telefonliste::wiederOffen((int)$z['zeile']);
+            Absage::doch((int)$z['nachricht']);
+        }
+    }
+
     /** Hat jeder Termin dieser Zeile einen neuen oder steht wieder, muss niemand mehr anrufen. */
     private static function zeileFertig(int $zeile, string $stand): void {
         if ($zeile && !Speicher::zahl('SELECT COUNT(*) FROM ausfall_termine WHERE zeile = ? AND behalten = 0 AND neu IS NULL', [$zeile])) Speicher::tun("UPDATE telefonliste SET stand = ?, ruft_login = '', ruft_name = '', ruft_seit = 0, fassung = fassung + 1 WHERE id = ? AND stand = 'offen'", [$stand, $zeile]);

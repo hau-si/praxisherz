@@ -17,12 +17,15 @@ final class Absage {
     private const UNKLAR_NACH = 600;
     /** Die Basis verschickt 120 E-Mails je Modul und Stunde. */
     private const MAILS = 100;
+    /** So viele SMS in 60 Minuten zu Terminen, die noch mehr als einen Tag hin sind (sonst Nachricht::JE_STUNDE): Wer online neu wählt oder bucht, wartet sonst eine Stunde auf seine Bestätigung. */
+    private const SPAETER = 40;
     private const ABGELEGT = 'abgelegt';
     private const UNKLAR = 'Nicht bekannt, ob die SMS verschickt wurde.';
     /** Was die Nachricht anbietet (ausfaelle.weiter) */
     public const WEITER = ['link' => 'Neuer Termin per Link', 'anruf' => 'Bitte anrufen', 'vertretung' => 'Vertretung nennen', 'wir' => 'Wir rufen an'];
     /** Stehen als Grund in der Telefonliste, bis die Nachricht doch noch hinausgeht. */
     private const NOCH = ['sms' => 'SMS ist noch nicht hinaus', 'mail' => 'E-Mail ist noch nicht hinaus'];
+    private const HINAUS = ['sms' => 'SMS ist inzwischen hinaus', 'mail' => 'E-Mail ist inzwischen hinaus'];
     private const GESCHEITERT = ['sms' => 'SMS ging nicht hinaus', 'mail' => 'E-Mail ging nicht hinaus'];
     /** Längster Tag, damit der Wortlaut nicht je nach Datum wechselt (wie Nachricht::TAG_LAENGE) */
     private const LANG = 'Donnerstag, 24. September um 10:20 Uhr';
@@ -223,7 +226,7 @@ final class Absage {
             if (isset($voll[$n['weg']])) continue;
             $id = (int)$n['id'];
             $ids = Speicher::schreiben(static function () use ($k, $id, $n): ?array {
-                if (($n['weg'] === 'mail' ? self::mailPlatz() : Nachricht::platz()) < 1) return null;
+                if (($n['weg'] === 'mail' ? self::mailPlatz() : ((int)$n['beginn'] > Zeit::jetzt() + 86400 ? Nachricht::platz(self::SPAETER) : Nachricht::platz())) < 1) return null;
                 $ids = self::gilt($id);
                 if (!$ids) { Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ? AND job = '' AND stand = 'wartet'", [$id]); return []; }
                 if (!Speicher::tun("UPDATE nachrichten SET job = ?, zeit = ? WHERE id = ? AND job = '' AND stand = 'wartet'", [self::ABGELEGT, Zeit::jetzt(), $id])) return [];
@@ -266,7 +269,7 @@ final class Absage {
         Speicher::schreiben(static function () use ($k, $jetzt): void {
             Speicher::tun("UPDATE nachrichten SET stand = 'fehler', meldung = ? WHERE takt = 'absage' AND stand = 'wartet' AND job = ? AND zeit < CAST(? AS INTEGER)", [self::UNKLAR, self::ABGELEGT, $jetzt - self::UNKLAR_NACH]);
             $gruppen = [];
-            foreach (Speicher::zeilen("SELECT x.termin, x.ausfall, x.nachricht, t.person, t.beginn, n.stand, n.weg, n.meldung, n.ab, n.wer FROM ausfall_termine x JOIN termine t ON t.id = x.termin LEFT JOIN nachrichten n ON n.id = x.nachricht
+            foreach (Speicher::zeilen("SELECT x.termin, x.ausfall, x.nachricht, t.person, t.beginn, n.stand, n.weg, n.meldung, n.ab, n.wer, COALESCE(n.job, '') AS job FROM ausfall_termine x JOIN termine t ON t.id = x.termin LEFT JOIN nachrichten n ON n.id = x.nachricht
                 WHERE x.behalten = 0 AND x.neu IS NULL AND x.zeile IS NULL AND t.stand = 'abgesagt' AND COALESCE(n.stand, '') <> 'gesendet' ORDER BY t.beginn, t.id") as $z) $gruppen[$z['ausfall'] . '.' . $z['person'] . '.' . $z['nachricht']][] = $z;
             foreach ($gruppen as $g) {
                 $z = $g[0]; $ids = array_map('intval', array_column($g, 'termin')); $weg = (string)($z['weg'] ?? 'sms');
@@ -276,7 +279,7 @@ final class Absage {
                 } elseif ($z['stand'] === 'fehler' && $z['meldung'] !== self::UNKLAR && $weg === 'sms' && $k->nachrichtenBereit()['mail'] && ($t = Termine::eins($k, $ids[0])) && !self::selbst($t) && ($m = Kontakt::mail($t, true)['mail']) !== '') {
                     self::eintragen($k, $ids, 'mail', $m, (string)$z['wer'], $jetzt);
                     continue;
-                } else $grund = $z['stand'] === 'fehler' ? ($z['meldung'] === self::UNKLAR ? 'Nicht sicher, ob die ' . ($weg === 'mail' ? 'E-Mail' : 'SMS') . ' ankam' : self::GESCHEITERT[$weg]) : self::NOCH[$weg];
+                } else $grund = $z['stand'] === 'fehler' || $z['job'] !== '' ? ($z['meldung'] === self::UNKLAR || $z['stand'] === 'zurueck' ? 'Nicht sicher, ob die ' . ($weg === 'mail' ? 'E-Mail' : 'SMS') . ' ankam' : self::GESCHEITERT[$weg]) : self::NOCH[$weg];
                 Telefonliste::setzen((int)$z['ausfall'], (int)$z['person'], $ids, $grund);
             }
             foreach (Speicher::zeilen("SELECT l.id FROM telefonliste l WHERE l.stand = 'offen' AND l.grund IN (?, ?) AND l.versuche = 0 AND l.notiz = '' AND (l.ruft_login = '' OR l.ruft_seit < CAST(? AS INTEGER))
@@ -284,6 +287,9 @@ final class Absage {
                 Speicher::tun('UPDATE ausfall_termine SET zeile = NULL WHERE zeile = ?', [$l['id']]);
                 Speicher::tun('DELETE FROM telefonliste WHERE id = ?', [$l['id']]);
             }
+            // Hat schon jemand angerufen oder etwas notiert, bleibt die Zeile, mit dem Stand von jetzt
+            foreach (Speicher::zeilen("SELECT l.id, MIN(n.stand) AS erster, MAX(n.stand) AS letzter, MIN(n.weg) AS weg FROM telefonliste l JOIN ausfall_termine x ON x.zeile = l.id JOIN nachrichten n ON n.id = x.nachricht WHERE l.stand = 'offen' AND l.grund IN (?, ?) GROUP BY l.id", array_values(self::NOCH)) as $l)
+                if ($l['erster'] === $l['letzter'] && in_array($l['erster'], ['gesendet', 'fehler'], true)) Speicher::tun('UPDATE telefonliste SET grund = ? WHERE id = ?', [$l['erster'] === 'gesendet' ? self::HINAUS[$l['weg']] : self::GESCHEITERT[$l['weg']], $l['id']]);
             if (self::wartet()) self::markeSetzen();                                                    // fehlt die Marke nach einem Absturz, setzt die stündliche Pflege sie nach
         });
     }
@@ -299,6 +305,11 @@ final class Absage {
             if (!Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE takt = 'absage' AND stand = 'wartet'")) @unlink(self::marke());
         });
         return $n;
+    }
+
+    /** Eine angehaltene Nachricht, die nie im Ausgang lag, gilt doch wieder (in der Schreibsperre). Für wen, prüft gilt() beim Versand. Lag sie schon dort, nie noch einmal: Dann steht der Patient in der Telefonliste. */
+    public static function doch(int $nachricht): void {
+        if (Speicher::tun("UPDATE nachrichten SET stand = 'wartet', ab = MAX(ab, CAST(? AS INTEGER)), zeit = ? WHERE id = ? AND takt = 'absage' AND stand = 'zurueck' AND job = ''", [Zeit::jetzt(), Zeit::jetzt(), $nachricht])) self::markeSetzen();
     }
 
     /** Wartende Nachrichten, die für niemanden mehr gelten (Termin steht wieder, neuer Termin, Patient weiß Bescheid), anhalten; in der Schreibsperre. Was schon hinausgeht, bleibt. */
