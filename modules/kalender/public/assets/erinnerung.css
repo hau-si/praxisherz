@@ -9,7 +9,16 @@
 label.kal-satzfeld { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 12px 0 0; font-weight: 400; } label.kal-satzfeld input[type="number"][name] { width: 84px; margin: 0; }
 .kal-aendern:not(:has(input[name="verschieben"]:checked)) .kal-nur-verschieben { display: none; } .kal-aendern .kal-nur-verschieben { padding-left: 28px; }
 .kal-klein { display: block; margin-top: 2px; font-size: 13px; }
+/* Automatischer Anruf */
+.kal-anrufen { margin-top: 24px; padding-top: 16px; border-top: 1px solid #dce5e2; } .kal-anrufen form.kal-einst > label.check { margin: 8px 0 0; } .kal-anrufen form.kal-einst > button { margin-top: 16px; }
+/* Kasten nicht am Feld darüber kleben lassen */
+.kal-anrufen label.kal-satzfeld { margin-bottom: 12px; }
+.kal-anruf-stand { margin: 8px 0 0; } .kal-anruf-stand .tag { white-space: normal; }
+.kal-tasten { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0; padding: 0; list-style: none; } .kal-tasten kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px solid #dce5e2; border-radius: 6px; background: #ffffff; font: inherit; font-weight: 650; text-align: center; }
+.kal-probeanruf { max-width: 640px; margin-top: 20px; } .kal-probeanruf h4 { margin: 0 0 4px; font-size: 14px; } .kal-probeanruf p { margin: 0 0 8px; }
+.kal-probezeile { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 0 0 8px; } .kal-probezeile label { margin: 0; } .kal-probezeile select { width: auto; min-width: 180px; margin: 0; }
 /* Tagesliste */
+.kal-bestaetigt { color: #12695d; } .kal-bestaetigt svg { margin-right: 4px; width: 14px; height: 14px; vertical-align: -2px; }
 .kal-z .plus-menue-liste p.kal-vorbereitung { margin: 0; padding: 8px 10px; max-width: 260px; color: #5c6e69; font-size: 13px; }
 .kal-zaehler { margin: 0; font-size: 13px; color: #5c6e69; } .kal-zaehler > summary { display: inline-block; list-style: none; cursor: pointer; } .kal-zaehler > summary::-webkit-details-marker { display: none; } .kal-zaehler > summary:hover { text-decoration: underline; }
 .kal-zaehler ul { margin: 6px 0 4px; padding: 0; list-style: none; } .kal-zaehler li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 0; } .kal-zaehler li form { margin: 0; }

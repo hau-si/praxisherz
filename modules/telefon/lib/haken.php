@@ -52,6 +52,7 @@ try {
             'Rückrufe' => static fn() => PraxisherzTelefon\Gerade::abgleichen(),                 // beendete Rückrufe am Anliegen vermerken, auch wenn die Seite schon zu ist
             'Ansagen' => static fn() => PraxisherzTelefon\Ansagenstand::melden(PraxisherzTelefon\Wiedervorlage::paket($k), PraxisherzTelefon\Anrufe::basisOrdner()),     // zu Urlaub und Schließungen: Stand für die Basis
             'Telefonmenü' => static fn() => PraxisherzTelefon\Akut::melden($k, PraxisherzTelefon\Stoerung::ausgefallen(Anlage::laden(), Anlage::status())),     // Akuttermin: Zustand für den Kalender, fehlende Ansagen anstoßen
+            'Anruf vor dem Termin' => static fn() => PraxisherzTelefon\Terminanruf::lauf(),       // Zustand für den Kalender, fehlende Ansagen, fälligen Anruf beginnen
             'Antworttexte' => static fn() => PraxisherzTelefon\Antworttexte::aufraeumen(),
             'Verlauf' => static fn() => PraxisherzTelefon\Kurzverlauf::lauf($k),       // kurzer Verlauf je Patient: vor dem Löschen festhalten, Abgelaufenes entfernen
         ] as $was => $schritt) try { $schritt(); } catch (Throwable $e) { $scheitert = true; echo $was . ': ' . $e->getMessage() . "\n"; }

@@ -29,7 +29,7 @@ final class WocheAnsicht extends Ansicht {
         $so = Zeit::plus($mo, count($spalten) > 5 ? 6 : 4);
         $gleicherMonat = substr($mo, 0, 7) === substr($so, 0, 7);
         return AusfallAnsicht::kasten($k) . '<section class="card kal-woche"><div class="zeitkopf"><h2>' . ($gleicherMonat ? (int)substr($mo, 8, 2) . '.' : Zeit::tagMonat($mo)) . ' bis ' . Zeit::tagMonat($so, true) . '</h2>'
-            . '<a class="ib" href="' . self::a('/woche?tag=' . Zeit::plus($mo, -7)) . '" title="Woche davor" aria-label="Woche davor">' . self::ico('zurueck') . '</a><a class="ib" href="' . self::a('/woche?tag=' . Zeit::plus($mo, 7)) . '" title="Woche danach" aria-label="Woche danach">' . self::ico('weiter') . '</a>'
+            . '<a class="ib" href="' . self::a('/woche?tag=' . Zeit::plus($mo, -7)) . '" title="Woche davor" aria-label="Woche davor">' . self::ico('zurueck') . '</a><a class="ib" href="' . self::a('/woche?tag=' . Zeit::plus($mo, 7)) . '" title="Woche danach" aria-label="Woche danach">' . self::ico('weiter') . '</a><a class="ib" href="' . self::a('/zahlen') . '" title="Zahlen je Woche" aria-label="Zahlen je Woche">' . self::ico('tabelle') . '</a>'
             . ($mo !== Zeit::montag(Zeit::heute()) ? '<a class="button secondary small" href="' . self::a('/woche') . '">Diese Woche</a>' : '')
             . '<form method="get" action="' . self::a('/woche') . '" class="kal-datum"><input type="date" name="tag" value="' . $tag . '" aria-label="Woche wählen" title="Woche wählen" data-kal-datum></form>' . self::auge() . '</div>'
             . '<div class="kal-wo sp-' . count($spalten) . '">' . implode('', $spalten) . '</div>'

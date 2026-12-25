@@ -34,6 +34,7 @@ final class Termine {
         $patient = Angaben::patient(is_array($in['patient'] ?? null) ? $in['patient'] : []);
         $quelle = in_array($in['quelle'] ?? '', ['homepage', 'telefon'], true) ? $in['quelle'] : 'team';
         $a = Angaben::pruefen($in, (string)$art['kennung'], $tag);
+        $art['dauer'] = Terminarten::dauer($art, $a['anliegen']);
         $daten = $a['daten'] + Kontakt::angabe($patient, $in['handy'] ?? '', $quelle) + Anruf::angabe($art, $in);
         if (!empty($in['au_fragen']) && $daten['au'] === null) $daten['au_fragen'] = true;             // AU gewünscht, aber ohne Tage: nie erfinden, das Team fragt nach
         $paket = Oeffnung::paket($k);
@@ -55,7 +56,7 @@ final class Termine {
     }
 
     /** Tag und Minute aus beginn (Unix) oder tag + uhr. @return array{0:string,1:int} */
-    private static function zeitpunkt(array $in): array {
+    public static function zeitpunkt(array $in): array {
         $b = $in['beginn'] ?? '';
         if (is_int($b) || (is_string($b) && ctype_digit($b) && strlen($b) < 12)) return [Zeit::tagVon((int)$b), Zeit::minuteVon((int)$b)];
         $tag = Zeit::tag($in['tag'] ?? null);
@@ -76,7 +77,7 @@ final class Termine {
         [$beginn, $ende] = $spanne;
         Menue::abgelaufen();
         $grund = 'Diese Zeit gehört nicht zu den Terminzeiten';
-        foreach (Frei::tag((string)$art['kennung'], $tag, $paket, $ohne, $person)['plaetze'] as $p) {
+        foreach (Frei::tag((string)$art['kennung'], $tag, $paket, $ohne, $person, false, (int)$art['dauer'])['plaetze'] as $p) {
             if ($p['beginn'] !== $beginn) continue;
             if ($p['frei'] || ($p['mehr'] && $mehr)) return ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => $p['fenster'], 'ressourcen' => $p['ressourcen'], 'trotz' => '', 'reserve' => $p['geliehen'] !== ''];
             if (!$einschieben) throw new Belegt($p['mehr'] ? Frei::mehrText($p) : 'Diese Zeit ist nicht mehr frei (' . $p['grund'] . ').', !$p['mehr'], $p['mehr']);
@@ -217,9 +218,10 @@ final class Termine {
         Speicher::tun('UPDATE termine SET person = ?, daten = ?, sicher = ?, fassung = fassung + 1 WHERE id = ?', [$person, self::zu($k, $daten), (int)$sicher, $id]);
         Speicher::tun('UPDATE verlauf SET person = ? WHERE termin = ?', [$person, $id]);
         Speicher::verlauf($k, $id, $person, $patient ? 'Patient zugeordnet' : 'Zuordnung aufgehoben', $wer);
-        Klaeren::erledigtZu($id, ['telefon', 'doppelt'], $wer);
+        Klaeren::erledigtZu($id, ['telefon', 'doppelt', 'regel'], $wer);
         if (!$patient && $offen) Klaeren::melden('telefon', $id);
         if ($doppelt) Klaeren::melden('doppelt', $id);
+        if ($patient && $offen) Regeln::gebucht($k, $id);
         if ($patient && $offen) { Terminlink::ueberholt($person, (string)$t['terminart']); Ausfall::neuerTermin($person, (string)$t['terminart'], $id); }
     }
 
@@ -250,7 +252,9 @@ final class Termine {
         self::beiMerken($k, $id);
         Speicher::verlauf($k, $id, $person, 'online gebucht', 'Patient');
         foreach ($gruende as $g) Klaeren::melden($g, $id);
+        Regeln::gebucht($k, $id);
         if ($daten['handy'] !== '') Nachricht::vormerken($id, 'neu');
+        if ($sicher && Terminbogen::online()) Speicher::setzen('bogen_faellig', implode(',', array_filter([Speicher::wert('bogen_faellig'), (string)$id])));      // geht erst nach dieser Schreibsperre hinaus
         return $id;
     }
 
@@ -404,7 +408,7 @@ final class Termine {
     }
 
     /** @return list<int> Anlässe eines Termins */
-    private static function anliegenVon(int $id): array { return array_map('intval', array_column(Speicher::zeilen('SELECT anliegen FROM termin_anliegen WHERE termin = ?', [$id]), 'anliegen')); }
+    public static function anliegenVon(int $id): array { return array_map('intval', array_column(Speicher::zeilen('SELECT anliegen FROM termin_anliegen WHERE termin = ?', [$id]), 'anliegen')); }
 
     /** Was am Termin hängt, folgt ihm: Anliegen im Telefon, Link, offene Klärfälle, zugehörige Termine; am selben Tag weiß der Patient vom Verzug schon. */
     private static function nachziehen(array $alt, int $neu, string $tag): void {
@@ -413,6 +417,7 @@ final class Termine {
         self::linkUmziehen((int)$alt['id'], $neu);
         Klaeren::umziehen((int)$alt['id'], $neu);
         Mehrere::umziehen((int)$alt['id'], $neu);
+        Terminbogen::umziehen((int)$alt['id'], $neu);
         if ($tag === $alt['tag']) Speicher::tun('UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?', [$neu, $alt['id']]);
     }
 
@@ -434,8 +439,8 @@ final class Termine {
 
     /**
      * Auf eine andere Zeit verlegen, auch überlappend mit der alten: alte Kästchen frei und neue belegt in einem Schritt; klappt es nicht, bleibt alles beim Alten.
-     * $in: beginn oder tag + uhr, einschieben, mehr, fassung (Stand der Anzeige; hat inzwischen jemand geändert, geschieht nichts).
-     * Es gilt die heutige Dauer der Terminart. Ein AU-Wunsch, der zum neuen Tag nicht mehr passt, fällt weg und wird als Hinweis genannt.
+     * $in: beginn oder tag + uhr, einschieben, mehr, fassung (Stand der Anzeige; hat inzwischen jemand geändert, geschieht nichts), reihe (einer von mehreren, Mehrere::verlegen).
+     * Es gilt die heutige Dauer der Terminart oder des Anlasses. Ein AU-Wunsch, der zum neuen Tag nicht mehr passt, fällt weg und wird als Hinweis genannt.
      * @return array{id:int, hinweise:list<string>} id = neuer Termin
      */
     public static function verlegen(\PraxisherzModul $k, int $id, array $in, string $wer): array {
@@ -444,6 +449,7 @@ final class Termine {
         return Speicher::schreiben(static function () use ($k, $id, $in, $tag, $minute, $paket, $wer): array {
             $t = self::zumAendern($id, $in['fassung'] ?? null);
             $art = Terminarten::eine((string)$t['terminart']) ?? [];
+            $art['dauer'] = Terminarten::dauer($art, self::anliegenVon($id));
             if ($tag === $t['tag'] && $minute === Zeit::minuteVon((int)$t['beginn'])) throw new \InvalidArgumentException('Der Termin liegt schon auf dieser Zeit.');
             $platz = self::platz($art, $tag, $minute, $paket, !empty($in['einschieben']), !empty($in['mehr']), $id, self::beiWem($in));
             $alt = self::auf($k, (string)$t['daten']);
@@ -456,7 +462,7 @@ final class Termine {
             $neu = self::anlegen($k, bin2hex(random_bytes(16)), $art, $tag, $platz, (int)$t['person'], (string)$t['quelle'], $daten, self::anliegenVon($id), $id, (int)$t['fassung'] + 1);
             if ((int)$t['menue']) Speicher::tun('UPDATE termine SET menue = 1 WHERE id = ?', [$neu]);
             self::nachziehen($t, $neu, $tag);
-            array_push($hinweise, ...Mehrere::hinweise($neu));
+            if (empty($in['reihe'])) array_push($hinweise, ...Mehrere::hinweise($neu));                  // ganze Reihe: Mehrere::verlegen prüft erst am Ende
             Speicher::verlauf($k, $neu, (int)$t['person'], 'verlegt', $wer, Zeit::kurz((string)$t['tag']) . ' ' . Zeit::uhrVon((int)$t['beginn']));
             if (Nachricht::anhalten($k, $id)) $hinweise[] = 'Die SMS mit der alten Zeit wurde noch angehalten.';
             return ['id' => $neu, 'hinweise' => $hinweise];
@@ -481,6 +487,7 @@ final class Termine {
             self::linkUmziehen($neu, (int)$alt['id']);
             Klaeren::umziehen($neu, (int)$alt['id'], true);
             Mehrere::umziehen($neu, (int)$alt['id']);
+            Terminbogen::umziehen($neu, (int)$alt['id']);
             foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?', 'UPDATE menue SET termin = ? WHERE termin = ?', 'UPDATE online_eingang SET termin = ? WHERE termin = ?', 'UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
             foreach (['termin_anliegen', 'erinnerungen'] as $tabelle) Speicher::tun("DELETE FROM $tabelle WHERE termin = ?", [$neu]);
             Speicher::tun('UPDATE ausfall_termine SET neu = ? WHERE neu = ? AND termin <> ?', [$alt['id'], $neu, $alt['id']]);
@@ -500,6 +507,7 @@ final class Termine {
             Speicher::tun("UPDATE termine SET stand = 'abgesagt', fassung = fassung + 1 WHERE id = ?", [$id]);
             Speicher::verlauf($k, $id, (int)$t['person'], $was, $wer);
             if ($was === 'zurückgenommen') Ausfall::neuZurueck($id);
+            Terminbogen::anhalten($id);
             Nachricht::anhalten($k, $id);                                                             // sonst käme noch „Ihr Termin …“ für einen abgesagten Termin
         });
     }

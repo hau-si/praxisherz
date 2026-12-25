@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Hinweise, Karte, Mehrere, Menue, Oeffnung, Online, PersonenAnsicht, RecallTermin, TagAnsicht, TagZeiten, Telefonliste, Termine, Terminlink, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
+use PraxisherzKalender\{Aktionen, AnlassKi, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Druck, EinstAnsicht, Frei, Hinweise, Karte, Mehrere, Menue, Oeffnung, Online, PersonenAnsicht, RecallTermin, TagAnsicht, TagZeiten, Telefonliste, Terminarten, Termine, Terminlink, VergebenAnsicht, WartelisteAnsicht, WartendeAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -39,7 +39,7 @@ try {
     $k = kal_modul();
     // Feste Dateien zuerst, vor jeder anderen Arbeit; sie enthalten keine Daten der Praxis.
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
-    $r = ['kalender' => $k->recht('kalender'), 'absagen_alle' => $k->recht('absagen_alle'), 'einstellen' => $k->recht('einstellen')];
+    $r = ['kalender' => $k->recht('kalender'), 'absagen_alle' => $k->recht('absagen_alle'), 'sperren' => $k->recht('sperren'), 'einstellen' => $k->recht('einstellen')];
     if (!$r['kalender'] && !$r['einstellen']) $k->verweigern();
     $wer = $k->name() !== '' ? $k->name() : $k->benutzer();
     Ansicht::$r = $r;
@@ -72,6 +72,7 @@ try {
         if ($methode !== ($rel === '/patient' ? 'POST' : 'GET')) $json(['error' => 'Falsche Anfrage.'], 405);
         if ($rel === '/stand') $json(['stand' => TagAnsicht::stand($k)]);
         $f = static fn(array $von, string $n): string => is_string($von[$n] ?? null) ? $von[$n] : '';
+        if (in_array($rel, ['/frei', '/wunsch'], true)) Frei::laengerAus($_GET);
         // Was liegt in der Zeit, die gesperrt werden soll?
         if ($rel === '/zeit-lage') try { $json(['text' => Zeitsperre::vorschau($_GET, Oeffnung::paket($k))]); } catch (InvalidArgumentException $e) { $json(['text' => $e->getMessage(), 'fehler' => true]); }
         if ($rel === '/frei') {
@@ -82,6 +83,19 @@ try {
         if (!$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try { $json(VergebenAnsicht::auskunft($k, is_array($_POST['patient'] ?? null) ? $_POST['patient'] : [], $f($_POST, 'handy'), $f($_POST, 'art'), ctype_digit($f($_POST, 'termin')) ? (int)$f($_POST, 'termin') : 0)); }
         catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+    }
+    // KI-Suche „Worum geht es?“: nur das getippte Stichwort, nie der Patient
+    if ($rel === '/anlass-ki') {
+        if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $f = static fn(string $n): string => is_string($_POST[$n] ?? null) ? $_POST[$n] : '';
+        try {
+            if ($f('schritt') === 'stand') $json(AnlassKi::stand($k, $f('job')));
+            if ($f('schritt') === 'weg') { AnlassKi::weg($k, $f('job')); $json(['stand' => 'weg']); }
+            $json(['job' => AnlassKi::fragen($k, $f('text'))]);
+        } catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+        catch (RuntimeException) { $json(['error' => 'Die KI antwortet gerade nicht. Bitte den Anlass aus der Liste wählen.'], 503); }
     }
     // Was bedeuten diese Zeiten oder Pausen? Schreibt nie; am einzelnen Tag darf es, wer dort andere Zeiten einträgt
     if ($rel === '/zeiten-probe') {
@@ -95,6 +109,7 @@ try {
         if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        Frei::laengerAus($_POST);
         try { $zeilen = Mehrere::vorschlag($k, $_POST); $json(['zeilen' => $zeilen] + Mehrere::dazu($k, $zeilen)); } catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
     }
     // Termin am Anliegen (Modul Telefon): Der Browser schickt nur den Code der Übergabe, nie Angaben zum Patienten
@@ -154,7 +169,7 @@ try {
     $zahl = static fn(string $n): int => ctype_digit($g($n)) && strlen($g($n)) < 12 ? (int)$g($n) : 0;
     $meldung = '';
     $tag = Zeit::tag($g('tag')) ?? Zeit::heute();
-    $rueck = in_array($rel, ['/', '/woche', '/einstellungen', '/telefonliste'], true) && $r['kalender'] ? Ansicht::rueck($k, $tag, trim($rel, '/')) : '';
+    $rueck = in_array($rel, ['/', '/woche', '/einstellungen', '/telefonliste', '/warteliste'], true) && $r['kalender'] ? Ansicht::rueck($k, $tag, trim($rel, '/')) : '';
     foreach (['ok' => ['notice', 'status'], 'fehler' => ['error', 'alert']] as $f => [$klasse, $rolle]) if ($g($f) !== '' && hash_equals($zeichen($g($f)), $g('s'))) {
         $m = $f === 'ok' && $rueck !== '' ? Ansicht::rest($g($f)) : $g($f);
         if ($m !== '') $meldung = '<p class="' . $klasse . '" role="' . $rolle . '">' . kal_h($m) . '</p>';
@@ -164,6 +179,11 @@ try {
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
         exit(Druck::seite($k, $tag));
+    }
+    if ($rel === '/aushang') {
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store');
+        exit(WartendeAnsicht::aushang($k));
     }
     if ($rel === '/telefonliste/druck') {
         header('Content-Type: text/html; charset=utf-8');
@@ -179,10 +199,12 @@ try {
     $inhalt = match ($rel) {
         '/' => TagAnsicht::seite($k, $tag, $zahl('id'), $zahl('nochmal'), $g('sperren'), $g('seite')),
         '/woche' => WocheAnsicht::seite($k, $tag),
-        '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang'), $zahl('bei'), ['recall' => $g('recall'), 'recall_fuer' => $g('fuer'), 'wunsch' => $g('wunsch')]),
+        '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang'), $zahl('bei'), $zahl('anlass'), ['recall' => $g('recall'), 'recall_fuer' => $g('fuer'), 'wunsch' => $g('wunsch')]),
         '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn'), $g('bei')),
         '/angaben' => VergebenAnsicht::aendern($t),
         '/links' => BuchungAnsicht::links($k),
+        '/warteliste' => WartelisteAnsicht::seite($k),
+        '/zahlen' => WartendeAnsicht::auswertung($g('art')),
         '/ausfall' => AusfallAnsicht::formular($k, $_GET),
         '/telefonliste' => AusfallAnsicht::telefonliste($k, $_GET),
         default => EinstAnsicht::seite($k, $g('art'), $g('mehr'), $zahl('zeile'), $g('neu')),

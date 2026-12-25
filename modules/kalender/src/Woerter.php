@@ -88,7 +88,7 @@ final class Woerter {
     public static function fuerHomepage(\PraxisherzModul $k, ?array $art): array {
         $w = self::anlaesse();
         $a = [];
-        foreach ($art ? array_slice(Terminarten::anliegen((string)$art['kennung']), 0, 40) : [] as $x) $a[] = ['id' => (int)$x['id'], 'name' => (string)$x['name'], 'symbol' => (string)$x['symbol'], 'woerter' => array_slice($w[(int)$x['id']] ?? [], 0, self::JE_ANLASS)];
+        foreach ($art ? array_slice(Terminarten::anliegenOnline($art), 0, 40) : [] as $x) $a[] = ['id' => (int)$x['id'], 'name' => (string)$x['name'], 'symbol' => (string)$x['symbol'], 'woerter' => array_slice($w[(int)$x['id']] ?? [], 0, self::JE_ANLASS)];
         return ['anlaesse' => $a, 'notfall' => array_values(self::liste('notfall')['woerter']), 'krise' => array_values(self::liste('krise')['woerter'])] + self::OHNE_TERMIN + ['hinweis' => (string)($art['hinweis'] ?? ''), 'telefon' => self::praxis($k)[1]];
     }
 

@@ -56,6 +56,9 @@ Links aus früheren SMS (ohne Tag und Uhrzeit) gelten weiter, damit lässt sich 
 
 == Weitere Terminarten und Terminlink ==
 
+Seit 0.20.0 zeigen die Terminformulare auf Wunsch eine Sprachwahl (Deutsch, Englisch, Türkisch, Ukrainisch, Russisch), und Patienten melden sich über einen
+Aushang mit QR-Code am Eingang an (/?pa). Beides schaltet die Praxis in Praxisherz im Modul Kalender ein.
+
 Seit 0.19.0 kann die Praxis neben dem Akuttermin weitere Terminarten anbieten, eingestellt in Praxisherz im Modul Kalender. Im Fenster der Online-Anfrage
 steht dann die Kachel „Termin buchen“. Patienten wählen die Terminart, beantworten auf Wunsch der Praxis eine Frage und suchen sich eine Zeit aus: nach
 Tageszeit, Wochentag oder Datum. Die Antwort auf die Frage und die Filter bleiben im Browser.

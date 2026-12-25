@@ -1008,7 +1008,7 @@ def _nach_tagen(termine: list[Appointment]) -> list[list[Appointment]]:
     return list(tage.values())
 
 
-def render_escpos(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
+def render_escpos(liste: ParsedTicket, cfg: dict[str, Any], hinweise: list[str] | None = None) -> bytes:
     bon = Bon(cfg)
     gestaltung = cfg.get("layout", {})
     kopf, fuss = cfg.get("header", {}), cfg.get("footer", {})
@@ -1047,6 +1047,9 @@ def render_escpos(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
                 bon.zeile((vorn if i == 0 else " " * len(vorn)) + stueck, ausrichtung="left", fett=False, groesse=termin_groesse)
         if nr + 1 < len(tage):
             bon.zeile("", groesse=termin_groesse)
+    for hinweis in hinweise or []:   # Vorbereitung, nur bei Zetteln aus dem Kalender
+        bon.zeile("")
+        bon.absatz(hinweis, ausrichtung="left", fett=True, groesse=bon.groessen["footer"])
 
     fusstext = str(fuss.get("text", "")).strip()
     if cfg_bool(fuss, "enabled", True) and fusstext:
@@ -1062,7 +1065,7 @@ def render_escpos(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
     return bon.abschluss()
 
 
-def render_text(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
+def render_text(liste: ParsedTicket, cfg: dict[str, Any], hinweise: list[str] | None = None) -> bytes:
     """Schlichter Textbon ohne Druckerbefehle (für Drucker, die nur Text verstehen)."""
     gestaltung = cfg.get("layout", {})
     breite = int(gestaltung.get("columns", 35))
@@ -1091,6 +1094,8 @@ def render_text(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
             aus += [" " * len(vorn) + s for s in stuecke[1:]]
         if nr + 1 < len(tage):
             aus.append("")
+    for hinweis in hinweise or []:
+        aus += ["", *textwrap.wrap(hinweis, breite)]
 
     fusstext = str(fuss.get("text", "")).strip("\n")
     if cfg_bool(fuss, "enabled", True) and fusstext:
@@ -1107,12 +1112,12 @@ def render_text(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
     return pruefe_zeichen("\n".join(aus)).encode(kodierung, "replace")
 
 
-def render(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
+def render(liste: ParsedTicket, cfg: dict[str, Any], hinweise: list[str] | None = None) -> bytes:
     art = str(cfg.get("output", {}).get("format", "escpos")).lower()
     if art == "escpos":
-        return render_escpos(liste, cfg)
+        return render_escpos(liste, cfg, hinweise)
     if art in {"text", "plain", "plaintext"}:
-        return render_text(liste, cfg)
+        return render_text(liste, cfg, hinweise)
     raise ValueError(f"output.format „{art}“ wird nicht unterstützt")
 
 

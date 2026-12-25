@@ -23,7 +23,7 @@ KERN_MODULE = ('kasse', 'terminzettel', 'signatur', 'fragebogen')
 ANLAGE = ('test_akut_kalender', 'test_rueckruf', 'test_zeiten')
 # Diese Tests starten ein echtes Asterisk; seine Steuerung hört immer auf Port 5038 (fest im Produkt). Zwei zugleich gehen nicht: Die zweite Datei würde sich
 # wegen des belegten Ports überspringen. Deshalb nacheinander (Sperre), neben anderen Aufgaben.
-ASTERISK = ('test_akut', 'test_akut_kalender', 'test_fax_schleife', 'test_pc_telefon', 'test_rueckruf', 'test_sprachmenue')
+ASTERISK = ('test_akut', 'test_akut_kalender', 'test_fax_schleife', 'test_pc_telefon', 'test_rueckruf', 'test_sprachmenue', 'test_terminanruf')
 # Große Dateien laufen je Klasse, damit nicht am Ende alles auf eine wartet.
 JE_KLASSE = ('tests/core/test_sicherung.py',)
 # Allein, ohne andere Aufgaben daneben – nur, wenn die Aussage des Tests eine Zeit ist und die Reserve klein:

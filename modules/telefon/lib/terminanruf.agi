@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Automatischer Anruf vor einem Termin (AGI, Kontext ph-terminanruf, siehe lib/kzf_terminanruf.py).
+
+Aufruf: AGI(<programm>/lib/terminanruf.agi,<datenordner>,wen|gespraech|ende,<Kennung>[,<DIALSTATUS>]). „wen“ fragt den Kalender nach der Nummer und setzt
+TA_ZIEL, „gespraech“ läuft auf dem abgehobenen Anruf, „ende“ meldet, wie er ausging. Protokolliert keine Nummern und keine Uhrzeiten.
+"""
+from __future__ import annotations
+
+import os
+import re
+import signal
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / 'kienzlefon')]
+
+
+def main(argv: list[str]) -> int:
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)     # legt er mitten in einer Antwort auf, gilt seine Taste trotzdem
+    if len(argv) < 4:
+        return 2
+    os.environ['PRAXISHERZ_DATEN'] = argv[1]
+    was, ruf = argv[2], argv[3]
+    import anlage
+    import kzf_terminanruf as ta
+    from kienzlefon.agi import AgiChannel, AgiHangup
+    if not ta.RUF.fullmatch(ruf):
+        return 2
+    k = AgiChannel()
+    kal = ta.Kalender(ruf)
+    if was == 'ende':
+        kal.ende(ta.ENDE.get(argv[4] if len(argv) > 4 else '', 'fehler'))
+        return 0
+    if was == 'gespraech':
+        kal.ende(ta.Gespraech(k, kal, anlage.KZF_DATA).fuehren())      # hat der Kalender die Wahl schon, zählt das nicht mehr
+        return 0
+    from kienzlefon.config import load_config
+    config = load_config(anlage.KZF_CONFIG)
+    a = kal.fragen('wen')
+    if a['stand'] != 'anrufen':
+        return 0
+    z = ta.ziel(config, config.asterisk.main_outbound_endpoint, re.sub(r'[^0-9+]', '', str(a.get('nummer') or '')), a.get('intern') is True)
+    if not z:
+        kal.ende('fehler')
+        return 0
+    try:
+        k.set_variable('TA_INTERN', '1' if a.get('intern') is True else '0')
+        k.set_variable('TA_ZIEL', z)
+    except AgiHangup:
+        kal.ende('fehler')
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main(sys.argv))
+    except Exception as e:  # noqa: BLE001 – nie der Text: Er könnte Angaben enthalten
+        print(f'terminanruf: {type(e).__name__}', file=sys.stderr)
+        sys.exit(1)

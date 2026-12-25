@@ -1,0 +1,6 @@
+/* Warteliste */
+.kal-warte-zeile { margin: 0 0 14px; } .kal-warte .ib { flex: none; } .kal-warte li .kal-knoepfe { flex-wrap: wrap; }
+.kal-warte-neu .vg-chips { margin: 0 0 10px; } .kal-warte-neu > div > button { width: 100%; margin-top: 12px; } .kal-warte-neu > div > label { margin-top: 10px; }
+@media (min-width: 1100px) { .kal-warte li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content; } }
+@media (min-width: 761px) { .kal-warte li .kal-knoepfe { flex-wrap: nowrap; align-items: center; } }
+#warteliste.kal-einst { margin-top: 22px; padding-top: 18px; border-top: 1px solid #dce5e2; } #warteliste.kal-einst h3 { margin: 0 0 10px; } #warteliste.kal-einst label:has(select) { max-width: 260px; margin-top: 12px; } #warteliste.kal-einst > button { margin-top: 12px; }

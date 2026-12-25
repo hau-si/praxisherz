@@ -1,0 +1,10 @@
+# Praxisherz, Modul terminzettel: Zettel für den Kalender drucken, sobald ein Auftrag im Austauschordner liegt.
+[Unit]
+Description=Praxisherz Modul terminzettel (Zettel aus dem Kalender)
+
+[Path]
+PathExistsGlob=/var/spool/praxisherz/austausch/kalender_terminzettel/*.json
+Unit=praxisherz-terminzettel-auftraege.service
+
+[Install]
+WantedBy=multi-user.target

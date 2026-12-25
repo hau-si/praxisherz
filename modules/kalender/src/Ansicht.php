@@ -7,7 +7,7 @@ class Ansicht {
     /** Pfad → [Titel, Symbol, Recht]; Knöpfe oben auf jeder Seite, dazu „+“ */
     public const SEITEN = ['/' => ['Tag', 'kalender', 'kalender'], '/woche' => ['Woche', 'tabelle', 'kalender'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'einstellen']];
     /** Seiten ohne eigenen Knopf: Pfad → [Titel, Recht] */
-    public const WEITERE = ['/vergeben' => ['Termin vergeben', 'kalender'], '/verlegen' => ['Termin verlegen', 'kalender'], '/angaben' => ['Angaben zum Termin', 'kalender'], '/druck' => ['Tagesliste', 'kalender'], '/links' => ['Terminlinks', 'kalender'], '/ausfall' => ['Arzt fällt aus', 'kalender'], '/telefonliste' => ['Telefonliste', 'kalender'], '/telefonliste/druck' => ['Telefonliste', 'kalender']];
+    public const WEITERE = ['/vergeben' => ['Termin vergeben', 'kalender'], '/verlegen' => ['Termin verlegen', 'kalender'], '/angaben' => ['Angaben zum Termin', 'kalender'], '/druck' => ['Tagesliste', 'kalender'], '/links' => ['Terminlinks', 'kalender'], '/warteliste' => ['Warteliste', 'kalender'], '/zahlen' => ['Zahlen je Woche', 'kalender'], '/aushang' => ['Aushang', 'einstellen'], '/ausfall' => ['Arzt fällt aus', 'kalender'], '/telefonliste' => ['Telefonliste', 'kalender'], '/telefonliste/druck' => ['Telefonliste', 'kalender']];
     /** @var array<string,bool> */
     public static array $r = [];
     public static string $csrf = '';
@@ -21,7 +21,7 @@ class Ansicht {
 
     public static function datei(string $f): string { return self::a('/assets/' . $f) . '?v=' . \PraxisherzDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f); }
     /** Eigene Dateien der Teile, die es noch nicht überall gibt; eingebunden nur, wenn die Datei da ist. Stile nach, Skripte vor kalender.js, damit sie dessen Ereignisse kal:zeit und kal:patient von Anfang an hören. */
-    private const TEILE = ['erinnerung', 'zeiten', 'buchung', 'ausfall', 'recall'];
+    private const TEILE = ['erinnerung', 'zeiten', 'buchung', 'ausfall', 'anlass', 'warteliste', 'regeln', 'wartende', 'recall'];
     public static function kopf(): string {
         $teile = static fn(string $endung, string $vor, string $nach): string => implode('', array_map(static fn(string $t): string => is_file(dirname(__DIR__) . "/public/assets/$t.$endung") ? $vor . self::datei("$t.$endung") . $nach : '', self::TEILE));
         return '<link rel="stylesheet" href="' . self::datei('kalender.css') . '">' . $teile('css', '<link rel="stylesheet" href="', '">') . '<script src="' . self::datei('vorab.js') . '"></script>' . $teile('js', '<script src="', '" defer></script>') . '<script src="' . self::datei('kalender.js') . '" defer></script>';

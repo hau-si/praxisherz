@@ -22,11 +22,14 @@ final class Anliegen {
 
     // ---- Was am Anliegen steht --------------------------------------------------------------------------------------
 
-    /** Erste Terminart mit eingetragenen Zeiten. */
-    private static function art(): ?array { return array_values(array_filter(Terminarten::liste(), static fn(array $a): bool => Zeitplan::hatZeiten((string)$a['kennung'])))[0] ?? null; }
+    /** So viele Terminarten stehen am Anliegen höchstens zur Wahl; die übrigen gibt es unter „Andere Zeit“. */
+    private const ARTEN = 8;
+
+    /** Terminarten mit eingetragenen Zeiten. @return list<array<string,mixed>> */
+    private static function arten(): array { return array_values(array_filter(Terminarten::liste(), static fn(array $a): bool => Zeitplan::hatZeiten((string)$a['kennung']))); }
 
     /** Sind Terminzeiten eingetragen? Sonst sagt das Telefon auch nicht „Erst den Patienten wählen“. */
-    public static function da(): bool { return self::art() !== null; }
+    public static function da(): bool { return self::arten() !== []; }
 
     /**
      * Angebot für das Anliegen (POST /kalender/patient-karte, nur = „angebot“): die drei nächsten freien Zeiten, seine offenen Termine und der Wortlaut der SMS
@@ -34,12 +37,16 @@ final class Anliegen {
      * @return array<string,mixed>|null
      */
     public static function angebot(\PraxisherzModul $k, string $base, array $patient): ?array {
-        $art = self::art();
-        if (!$art) return null;
-        $zeiten = array_map(static fn(array $p): array => ['beginn' => $p['beginn'], 'nah' => Zeit::nah($p['tag']), 'uhr' => $p['uhr'], 'wann' => self::wann($p['beginn']), 'satz' => Zeit::satz($p['tag'], $p['uhr'], Anruf::istAnruf($art))], Frei::naechste((string)$art['kennung'], Oeffnung::paket($k), 3));
-        return ['art' => (string)$art['kennung'], 'name' => (string)$art['name'], 'dauer' => (int)$art['dauer'], 'zeiten' => $zeiten, 'seite' => $base . '/vergeben',
+        $arten = array_slice(self::arten(), 0, self::ARTEN);
+        if (!$arten) return null;
+        $paket = Oeffnung::paket($k); $sms = $k->nachrichtenBereit()['sms'];
+        $je = array_map(static fn(array $art): array => ['art' => (string)$art['kennung'], 'name' => (string)$art['name'], 'dauer' => (int)$art['dauer'],
+            'zeiten' => array_map(static fn(array $p): array => ['beginn' => $p['beginn'], 'nah' => Zeit::nah($p['tag']), 'uhr' => $p['uhr'], 'wann' => self::wann($p['beginn']), 'satz' => Zeit::satz($p['tag'], $p['uhr'], Anruf::istAnruf($art))], Frei::naechste((string)$art['kennung'], $paket, 3)),
+            'sms' => $sms ? Nachricht::text($k, ['hinweis' => (string)$art['hinweis'], 'art_name' => (string)$art['name'], 'anruf' => Anruf::istAnruf($art), 'patient' => $patient], 'neu', true, Nachricht::WANN) : ''], $arten);
+        // Gewählt ist zuerst die erste Terminart; hat die Praxis mehrere, stehen alle zur Wahl
+        return $je[0] + (count($je) > 1 ? ['arten' => $je] : []) + ['seite' => $base . '/vergeben',
             'termine' => array_map(static fn(array $t): array => ['wann' => self::wann($t['beginn']), 'name' => $t['art_name'], 'link' => $base . '/?tag=' . $t['tag'] . '&id=' . $t['id'] . '#t' . $t['id']], Termine::fuerPatient($k, $patient, true)),
-            'sms' => $k->nachrichtenBereit()['sms'] ? Nachricht::text($k, ['hinweis' => (string)$art['hinweis'], 'art_name' => (string)$art['name'], 'anruf' => Anruf::istAnruf($art), 'patient' => $patient], 'neu', true, Nachricht::WANN) : '', 'platz' => Nachricht::WANN] + (($link = Terminlink::angebot($k, $patient)) ? ['link' => $link] : []);
+            'platz' => Nachricht::WANN] + (($link = Terminlink::angebot($k, $patient)) ? ['link' => $link] : []);
     }
 
     /** „Di 12.01., 10:30 Uhr“ */

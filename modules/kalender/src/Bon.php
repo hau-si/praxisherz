@@ -4,10 +4,13 @@ namespace PraxisherzKalender;
 
 /**
  * Schlichter Terminzettel auf dem Bondrucker der Basis (Einrichtung → Drucker → „Wofür welcher Drucker?“): Praxis, Tag, Uhrzeit, Telefonnummer und die Vorbereitung der Terminart.
- * Bewusst ohne Name, Terminart und Anlass, denn Zettel bleiben liegen. Logo und Gestaltung gehören dem Modul Terminzettel; es nimmt heute nur Terminblätter aus T2med an.
+ * Bewusst ohne Name, Terminart und Anlass, denn Zettel bleiben liegen. Gibt es das Modul Terminzettel, druckt es den Zettel mit Logo, QR-Code und seinem Layout (gestaltet()); sonst
+ * oder wenn es nicht antwortet, kommt dieser schlichte Zettel.
  */
 final class Bon {
     private const GEDRUCKT = 'Zettel gedruckt';
+    public static string $austausch = '/var/spool/praxisherz/austausch/kalender_terminzettel';
+    public static float $warten = 4.0;
 
     /** Zugeordneter Bondrucker, '' = keiner; dann gibt es keinen Haken „Zettel“. */
     public static function drucker(\PraxisherzModul $k): string { return $k->druckerRollen()['bon']; }
@@ -51,13 +54,37 @@ final class Bon {
         return $o . "\x1b\x64\x04\x1d\x56\x42\x00";
     }
 
+    /**
+     * Zettel vom Modul Terminzettel drucken lassen. false = nicht gedruckt, dann druckt der Kalender selbst. Hat das Modul den Auftrag schon genommen, gilt er als gedruckt: lieber keiner als zwei.
+     * @param list<array<string,mixed>> $termine Termine::eins() @param list<string> $hinweise
+     */
+    private static function gestaltet(\PraxisherzModul $k, string $drucker, array $termine, array $hinweise): bool {
+        $o = self::$austausch;
+        if (!@is_dir($o) || is_link($o)) return false;
+        $id = bin2hex(random_bytes(16));
+        $d = ['format' => 1, 'zeit' => time(), 'drucker' => $drucker, 'breite' => $k->bonBreite() === 80 ? 80 : 58, 'hinweise' => $hinweise,
+            'termine' => array_map(static fn(array $t): array => ['tag' => $t['tag'], 'uhr' => $t['uhr'], 'art' => Anruf::istAnruf($t) ? 'anruf' : ''], $termine)];
+        if (@file_put_contents("$o/.$id.tmp", json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) === false) return false;
+        @chmod("$o/.$id.tmp", 0660);
+        if (!@rename("$o/.$id.tmp", "$o/$id.json")) { @unlink("$o/.$id.tmp"); return false; }
+        for ($ende = microtime(true) + self::$warten; microtime(true) < $ende; usleep(50000)) {
+            if (!is_string($r = @file_get_contents("$o/$id.ergebnis"))) continue;
+            @unlink("$o/$id.ergebnis");
+            return (json_decode($r, true)['stand'] ?? '') === 'gedruckt';
+        }
+        return !@unlink("$o/$id.json");
+    }
+
     /** @param list<int> $ids @return array{0:bool, 1:string} gedruckt?, Meldung für das Team; wirft nie */
     public static function druckenMehrere(\PraxisherzModul $k, array $ids, string $wer): array {
         if (($drucker = self::drucker($k)) === '') return [false, 'Zettel wurde nicht gedruckt: Es ist kein Bondrucker zugeordnet.'];
         $termine = array_map(static fn(int $id): array => (array)Termine::eins($k, $id), $ids);
         $vor = [];
         foreach ($termine as $t) $vor[$t['terminart']] = trim((string)(Terminarten::eine($t['terminart'])['vorbereitung'] ?? ''));
-        try { $k->drucken($drucker, self::datenMehrere($termine, ...self::kopf($k), breite: $k->bonBreite(), vorbereitung: $vor), 'Terminzettel', ['raw']); }
+        $gleich = count($vor) === 1;
+        $hinweise = [];
+        foreach ($termine as $t) if ($vor[$t['terminart']] !== '') $hinweise[$t['terminart']] ??= 'Bitte beachten' . ($gleich ? '' : ' am ' . Zeit::kurz($t['tag'])) . ': ' . $vor[$t['terminart']];
+        try { if (!self::gestaltet($k, $drucker, $termine, array_values($hinweise))) $k->drucken($drucker, self::datenMehrere($termine, ...self::kopf($k), breite: $k->bonBreite(), vorbereitung: $vor), 'Terminzettel', ['raw']); }
         catch (\Throwable $e) { return [false, 'Zettel wurde nicht gedruckt. ' . ($e instanceof \RuntimeException ? $e->getMessage() : '')]; }
         foreach ($ids as $id) Speicher::verlauf($k, $id, null, self::GEDRUCKT, $wer);
         return [true, 'Zettel wird' . $k->amDrucker('bon') . ' gedruckt.'];
@@ -75,7 +102,8 @@ final class Bon {
         $drucker = self::drucker($k);
         if (!$t || !in_array($t['stand'], ['gebucht', 'vorgemerkt'], true)) return 'Zettel wurde nicht gedruckt: Der Termin gilt nicht mehr.';
         if ($drucker === '') return 'Zettel wurde nicht gedruckt: Es ist kein Bondrucker zugeordnet.';
-        try { $k->drucken($drucker, self::daten($t, ...self::kopf($k), breite: $k->bonBreite(), vorbereitung: (string)(Terminarten::eine($t['terminart'])['vorbereitung'] ?? '')), 'Terminzettel', ['raw']); }
+        $vor = trim((string)(Terminarten::eine($t['terminart'])['vorbereitung'] ?? ''));
+        try { if (!self::gestaltet($k, $drucker, [$t], $vor !== '' ? ['Bitte beachten: ' . $vor] : [])) $k->drucken($drucker, self::daten($t, ...self::kopf($k), breite: $k->bonBreite(), vorbereitung: $vor), 'Terminzettel', ['raw']); }
         catch (\Throwable $e) { return 'Zettel wurde nicht gedruckt. ' . ($e instanceof \RuntimeException ? $e->getMessage() : ''); }
         Speicher::verlauf($k, $termin, null, self::GEDRUCKT, $wer);
         return 'Zettel wird' . $k->amDrucker('bon') . ' gedruckt.';

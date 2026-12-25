@@ -166,6 +166,7 @@ putenv('PRAXISHERZ_TELEFON_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_telefo
 putenv('PRAXISHERZ_AUSTAUSCH_TELEFON=' . $daten . '/austausch/fragebogen_telefon');
 putenv('PRAXISHERZ_SONO_KASSE=' . $daten . '/austausch/kasse_sono');   // Leistungsliste für „An die Kasse“ (tests/browser/test_recall_termin.py)
 putenv('PRAXISHERZ_KALENDER_PERSONAL=' . $daten . '/austausch/kalender_personal');
+putenv('PRAXISHERZ_KALENDER_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_kalender');                  // Fragebogen zum Termin (nur, wenn es den Ordner gibt)
 putenv('PRAXISHERZ_TELEFON_KALENDER=' . $daten . '/austausch/kalender_telefon');   // „Termin geben“ am Anliegen (Telefon und Kalender)
 putenv('PRAXISHERZ_KALENDER_TELEFON=' . $daten . '/austausch/kalender_telefon');
 putenv('PRAXISHERZ_KALENDER_HOMEPAGE=' . $daten . '/austausch/homepage_kalender');   // „Online buchen“ (nur mit VORSCHAU_KALENDER_ONLINE=1 beim Anlegen)

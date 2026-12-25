@@ -17,7 +17,7 @@ final class Aktionen {
      * Eine Aktion steht nur an einer Stelle (tests/aufbau.php).
      * @var list<class-string>
      */
-    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class, AusfallAktionen::class, MenueAktionen::class, RecallAktionen::class];
+    public const EIGENE = [ErinnerungAktionen::class, ZeitenAktionen::class, BuchungAktionen::class, AusfallAktionen::class, MenueAktionen::class, RegelnAktionen::class, WartelisteAktionen::class, WartendeAktionen::class, ErinnerungsanrufAktionen::class, RecallAktionen::class];
 
     /** Nötiges Recht, '' = diese Aktion gibt es nicht */
     public static function recht(string $aktion): string { return self::RECHTE[$aktion] ?? (($c = self::eigene($aktion)) !== null ? $c::RECHTE[$aktion] : ''); }
@@ -49,7 +49,7 @@ final class Aktionen {
         $tag = static fn(int $t): string => '/?tag=' . (string)(Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$t])['tag'] ?? Zeit::heute()) . '&id=' . $t;
         $heim = $text('zurueck') === 'einstellungen' ? '/einstellungen#online' : '/?tag=' . (Zeit::tag($in['von_tag'] ?? null) ?? Zeit::heute());
         // Seite, von der ein Knopf kam, den es in Tag, Woche und Einstellungen gibt
-        $seite = static fn(string $am): string => match ($text('seite')) { 'woche' => '/woche?tag=' . $am, 'einstellungen' => '/einstellungen#gesperrt', 'telefonliste' => '/telefonliste', default => '/?tag=' . $am };
+        $seite = static fn(string $am): string => match ($text('seite')) { 'woche' => '/woche?tag=' . $am, 'einstellungen' => '/einstellungen#gesperrt', 'telefonliste' => '/telefonliste', 'warteliste' => '/warteliste', default => '/?tag=' . $am };
         switch ($aktion) {
             case 'vergeben':
                 if (is_array($in['mehr'] ?? null)) return Mehrere::vergeben($k, $in, $login, $wer);      // Feld mehr[] = mehrere Zeiten; ein einzelnes „mehr“ heißt trotz Rückfrage
@@ -61,6 +61,7 @@ final class Aktionen {
                 Rueckgaengig::merken($login, 'vergeben', [$e['id']], $n);
                 return [implode(' ', array_filter(['Termin vergeben.', $nummer, $dazu, self::zettel($k, $in, $e['id'], $wer), self::danach('nachVergeben', $k, $in, $e['id'], $wer), ...$e['hinweise']])), $tag($e['id'])];
             case 'verlegen':
+                if ($text('ab_hier') === '1') return Mehrere::verlegen($k, $id, $in, $login, $wer);
                 $e = Termine::verlegen($k, $id, $in, $wer);
                 [$n, $dazu] = self::sms($k, $in, $e['id'], 'verlegt', $wer);
                 Rueckgaengig::merken($login, 'verlegen', [$e['id']], $n);
@@ -124,8 +125,8 @@ final class Aktionen {
                 return ['', '/'];
             case 'schalter':
                 $an = !empty($in['an']);
-                match ($text('was')) { 'absagelink' => Absagelink::setzen($an), 'verzug' => Verzug::einschalten($an), default => throw new \InvalidArgumentException('Unbekannter Schalter.') };
-                return [$an ? 'Eingeschaltet.' : 'Ausgeschaltet.', '/einstellungen#' . $text('was')];
+                match ($text('was')) { 'absagelink' => Absagelink::setzen($an), 'verzug' => Verzug::einschalten($an), 'bogen_online' => Speicher::setzen('bogen_online', $an ? '1' : '0'), default => throw new \InvalidArgumentException('Unbekannter Schalter.') };
+                return [$an ? 'Eingeschaltet.' : 'Ausgeschaltet.', '/einstellungen#' . ($text('was') === 'bogen_online' ? 'anlaesse' : $text('was'))];
             case 'klaeren-erledigt': Klaeren::erledigt($id, $wer); return ['', $heim];
             case 'klaeren-frei': Klaeren::freigeben($k, $id, $wer); return ['Die Zeit ist wieder frei.', $heim];
             case 'woerter-ergaenzen': case 'woerter-entfernen':
@@ -164,7 +165,7 @@ final class Aktionen {
         $mehr = $liste . ($beginn ? '&beginn=' . $beginn : '') . ($belegt && ($belegt->mehr || $belegt->einschieben) ? '&trotz=' . ($belegt->mehr ? 'mehr' : 'einschieben') : '');
         if (ctype_digit($f('bei')) && strlen($f('bei')) < 9) $mehr .= '&bei=' . $f('bei');
         return match ($f('von_seite')) {
-            'vergeben' => '/vergeben?art=' . rawurlencode(mb_substr($f('terminart'), 0, 30)) . $mehr . (preg_match('/^[0-9a-f]{32}$/D', $f('vorgang')) ? '&vorgang=' . $f('vorgang') : '') . (preg_match(RecallTermin::VERWEIS, $f('recall')) ? '&recall=' . $f('recall') : '') . (preg_match(RecallTermin::FUER, $f('recall_fuer')) ? '&fuer=' . $f('recall_fuer') : ''),
+            'vergeben' => '/vergeben?art=' . rawurlencode(mb_substr($f('terminart'), 0, 30)) . $mehr . (ctype_digit($f('anlass_wahl')) ? '&anlass=' . (int)$f('anlass_wahl') : '') . (preg_match('/^[0-9a-f]{32}$/D', $f('vorgang')) ? '&vorgang=' . $f('vorgang') : '') . (preg_match(RecallTermin::VERWEIS, $f('recall')) ? '&recall=' . $f('recall') : '') . (preg_match(RecallTermin::FUER, $f('recall_fuer')) ? '&fuer=' . $f('recall_fuer') : ''),
             'verlegen' => $id ? '/verlegen?id=' . $id . $mehr : '',
             'angaben' => $id ? '/angaben?id=' . $id : '',
             // Schnellleiste: Fehlt die Nummer für den Anruf, steht das Feld auf der ganzen Seite

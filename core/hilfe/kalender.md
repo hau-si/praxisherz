@@ -3,7 +3,7 @@ titel: Kalender: Termine vergeben
 kurz: Akutzeiten eintragen, Termine vergeben, online und am Telefon buchen lassen, absagen, wenn der Arzt ausfällt, und an Termine erinnern.
 gruppe: Im Praxisalltag
 reihe: 50
-suche: kalender termin termine vergeben akuttermin akutzeiten akutsprechstunde terminzeiten eintragen einschieben online buchen online-buchung telefonmenü am telefon buchen selbst buchen taste anrufer bucht homepage terminlink patient wählt selbst arzt fällt aus krank absagen telefonliste terminerinnerung erinnern sms t2med sperren
+suche: kalender termin termine vergeben akuttermin akutzeiten akutsprechstunde terminzeiten eintragen einschieben online buchen online-buchung telefonmenü am telefon buchen selbst buchen taste anrufer bucht homepage terminlink patient wählt selbst arzt fällt aus krank absagen telefonliste terminerinnerung erinnern sms automatischer anruf automatisch anrufen t2med sperren
 programm: /kalender/
 symbol: kalender
 seiten: /kalender/vergeben#termin-vergeben /kalender/links#terminlink /kalender/ausfall#arzt-faellt-aus /kalender/telefonliste#arzt-faellt-aus /kalender/einstellungen#akutzeiten
@@ -15,7 +15,7 @@ Den Kalender öffnen Sie links mit [[Kalender]]. Steht er dort nicht, installier
 
 > Achtung: Praxisherz und T2med kennen die Termine des anderen nicht. Sperren Sie die Zeiten, die Sie hier eintragen, auch in T2med. Sonst gibt es Termine doppelt.
 
-**Ausgeschaltet, bis Sie es einschalten:** Online-Buchung, Buchen am Telefon, Terminlink und Terminerinnerung.
+**Ausgeschaltet, bis Sie es einschalten:** Online-Buchung, Buchen am Telefon, Terminlink, Terminerinnerung und automatischer Anruf.
 
 ## Akutzeiten eintragen {#akutzeiten}
 Das machen Sie einmal. Danach zeigt der Kalender von selbst die freien Zeiten.
@@ -60,6 +60,103 @@ Klicken Sie auf das runde Plus oben rechts („Termin vergeben“). Dort sehen S
 > Danach: Oben steht „Termin vergeben.“ Mit [[Rückgängig]] nehmen Sie ihn einige Sekunden lang zurück; erst danach geht die SMS hinaus. Der Anlass steht nie in der SMS.
 
 > Klappt nicht: Steht dort „Bitte zuerst den Patienten wählen.“, ist oben noch niemand ausgewählt. Nach jedem Termin ist das Feld mit Absicht wieder leer, damit niemand den Termin des vorigen Anrufers bekommt.
+
+## Stichwort eintippen statt suchen {#anliegen}
+Der Anrufer sagt „Vorsorge“ oder „Knie“, und der Kalender weiß, welcher Termin passt, wie lange er dauert und ob ein Fragebogen dazugehört.
+
+#### Anlässe einmal vorbereiten
+Klicken Sie auf [[Einstellungen]] und links auf [[Anlässe]]. Öffnen Sie einen Anlass und tragen Sie Schlagwörter ein. Dort wählen Sie auch die Terminart, eine eigene Dauer und den Fragebogen. Bleibt die Dauer leer, gilt die der Terminart. Klicken Sie auf [[Speichern]].
+
+#### Stichwort eintippen
+Klicken Sie auf das runde Plus („Termin vergeben“). Tippen Sie oben bei „Was braucht der Patient?“ ein Stichwort und klicken Sie auf den passenden Vorschlag. Terminart, Dauer und Anlass sind dann schon gewählt.
+
+#### Termin vergeben
+Wählen Sie Patient und Zeit wie sonst. Gehört ein Fragebogen dazu, ist der Haken „Fragebogen … per SMS schicken“ schon gesetzt. Er geht nur an eine Handynummer, die beim Patienten hinterlegt ist.
+
+> Danach: Hat der Patient den Fragebogen ausgefüllt, stehen die Antworten in der Tagesliste an seinem Termin. Ein Warnzeichen steht rot dabei. Klicken Sie nach dem Ansehen auf [[Gesehen]].
+
+> Tipp: Findet die Liste nichts, kann eine KI helfen. Das ist ausgeschaltet. Der Admin schaltet es unter „Anlässe“ ein. Die KI bekommt nur Ihr Stichwort und die Namen der Anlässe. Tippen Sie dort keinen Namen ein. Dauert es zu lange, klicken Sie auf [[Überspringen]].
+
+## Warteliste: jemand möchte früher kommen {#warteliste}
+Keine Zeit passt, der Patient käme aber gern, sobald etwas frei wird. Er bekommt die Zeit per SMS angeboten, einer nach dem anderen.
+
+#### Einmal einschalten
+Klicken Sie auf [[Einstellungen]] und links auf [[Erinnerung und SMS]]. Wählen Sie bei „Warteliste“, ob das Team anbietet oder Praxisherz von selbst. Dort steht auch, wie lange ein Angebot gilt. Klicken Sie auf [[Speichern]].
+
+#### Patient vormerken
+Klicken Sie auf das runde Plus („Termin vergeben“) und wählen Sie den Patienten. Öffnen Sie [[Auf die Warteliste]], tippen Sie Tageszeit und Wochentage an und klicken Sie auf [[Vormerken]].
+
+#### Freie Zeit anbieten
+Über der Tagesliste steht der Knopf [[Warteliste]]. Klicken Sie dort beim Patienten auf eine Uhrzeit. Die Zeit wird für ihn freigehalten, und die SMS geht hinaus.
+
+#### Der Patient ruft an
+Klicken Sie auf [[Nimmt an]] oder [[Passt nicht]]. Hat er schon einen späteren Termin, steht der daneben. Diesen sagen Sie bitte selbst ab.
+
+> Danach: Meldet er sich nicht bis zum Ende der Frist, ist die Zeit von selbst wieder frei.
+
+> Gut zu wissen: Von selbst geht eine SMS nur hinaus, solange die Praxis bis zum Ende der Frist offen ist, und höchstens dreimal je Patient.
+
+> Klappt nicht: Steht dort „Bitte anrufen“, hat der Patient keine Handynummer oder möchte keine SMS.
+
+## Wartende und Anmelden am Eingang {#wartende}
+Wer da ist, steht über der Tagesliste mit seiner Wartezeit. Dazu klicken Sie am Termin auf [[Ist da]], oder der Patient meldet sich selbst an.
+
+#### Selbst anmelden lassen
+Klicken Sie auf [[Einstellungen]], wählen Sie [[Online buchen]] und klicken Sie unter „Selbst anmelden am Eingang“ auf [[Einschalten]]. Drucken Sie dann den Aushang mit [[Aushang drucken]] und hängen Sie ihn am Eingang auf.
+
+> Danach: Der Patient scannt den Code und gibt Nachname und Geburtsdatum ein. Gibt es genau einen passenden Termin, steht er bei Ihnen als „ist da“.
+
+> Klappt nicht: Dafür braucht es das Modul Homepage und die neueste Fassung des Plugins. Aus dem WLAN der Praxis gehen nur fünf Anmeldungen in der Stunde, über das Handynetz mehr.
+
+#### Neuer QR-Code
+Hat jemand den Code weitergegeben, klicken Sie auf [[Neuer QR-Code]] und hängen den Aushang neu auf.
+
+## Andere Sprachen {#sprachen}
+Auf Wunsch wählt der Patient über den Terminformularen der Homepage Englisch, Türkisch, Ukrainisch oder Russisch.
+
+#### Einschalten
+Klicken Sie auf [[Einstellungen]], wählen Sie [[Online buchen]] und klicken Sie unter „Andere Sprachen“ auf [[Einschalten]].
+
+> Gut zu wissen: Ihre eigenen Texte, die SMS und die Seite zum Absagen bleiben deutsch. Notfallwörter erkennt das Formular nur auf Deutsch, deshalb steht der Hinweis auf die 112 in jeder anderen Sprache dauerhaft da.
+
+## Zahlen je Woche {#zahlen}
+Wie viele Termine es gab, wer sie eingetragen hat und wie viele nicht kamen, zeigt eine Tabelle je Woche.
+
+#### Tabelle öffnen
+Klicken Sie auf [[Woche]] und oben auf das Tabellensymbol [[Zahlen je Woche]].
+
+> Gut zu wissen: Es sind nur Summen, ohne Patienten und ohne Namen aus dem Team.
+
+## Regeln je Patient {#regeln}
+Manche Termine sind nur für bestimmte Patienten gedacht, zum Beispiel ab einem Alter. Ihr Team sieht einen Hinweis, wenn etwas nicht passt. Abgewiesen wird niemand, und der Patient erfährt nichts davon. Akuttermine sind immer ausgenommen.
+
+#### Für wen ist die Terminart?
+Klicken Sie auf [[Einstellungen]] und wählen Sie unter „Terminzeiten“ die Terminart. Öffnen Sie weiter unten [[Für welche Patienten]]. Stellen Sie bekannte Patienten, Versicherung, Alter oder eine Höchstzahl je Quartal ein und klicken Sie auf [[Speichern]].
+
+#### Verpasste Termine besprechen
+Klicken Sie in den Einstellungen auf [[Verpasste Termine]] und schalten Sie das Zählen ein. Tragen Sie ein, ab wie vielen verpassten Terminen „Bitte ansprechen“ über der Tagesliste steht. Haben Sie mit dem Patienten gesprochen, klicken Sie dort auf [[Besprochen]].
+
+#### Online sperren
+Das geht nur nach einem Gespräch und mit dem Recht „Online-Sperre“. Öffnen Sie bei „Bitte ansprechen“ [[Online sperren]], tragen Sie die Begründung ein und wählen Sie die Dauer. Bucht der Patient danach online, steht der Termin unter „Bitte klären“, und Sie entscheiden.
+
+> Gut zu wissen: Eine Sperre endet von selbst. Aufheben geht jederzeit unter Einstellungen → Verpasste Termine.
+
+> Bitte vorher rechtlich prüfen lassen: Höchstzahlen nach Versicherung, das Zählen und das Sperren.
+
+## Mehrere Termine auf einmal {#reihe}
+
+#### Ersten Termin wählen
+Klicken Sie auf das runde Plus („Termin vergeben“), wählen Sie Patient und Zeit und klappen Sie darunter [[Mehrere Termine]] auf.
+
+#### Wiederholen
+Tragen Sie ein, wie oft der Patient kommen soll, zum Beispiel alle 3 Monate, insgesamt 4 Termine. Ein Klick auf [[Vorschlagen]] zeigt die Liste. Ist ein Tag geschlossen oder die Uhrzeit vergeben, steht dort die nächste freie Zeit und der Grund.
+
+#### Ganze Reihe verlegen
+Öffnen Sie am ersten Termin, der sich ändert, das Menü mit den drei Punkten und klicken Sie auf [[Verlegen]]. Wählen Sie rechts [[ab hier alle]] und dann die neue Zeit. Alle späteren Termine rücken um gleich viele Tage mit.
+
+> Danach: Oben steht, wie viele Termine verlegt sind und welcher nicht genau passte. Mit [[Rückgängig]] stehen alle wieder wie vorher.
+
+> Klappt nicht: Ist für einen der Termine eine Woche lang nichts frei, wird keiner verlegt. Wählen Sie dann einen anderen Tag.
 
 ## Online-Buchung auf der Homepage einschalten {#online-buchung}
 Patienten buchen dann Akuttermine selbst. Ein Teil der freien Zeiten geht online, der Rest bleibt für Ihr Team. Alle anderen Termine laufen auf der Homepage weiter wie bisher.
@@ -179,3 +276,25 @@ Setzen Sie Haken bei den Terminarten, an die erinnert werden soll. Beim Akutterm
 Fragen Sie beim Vergeben, ob Sie erinnern dürfen. Sagt der Patient ja, setzen Sie den Haken [[Darf an Termine erinnert werden (bitte fragen)]]. Fällt es Ihnen erst später ein, klicken Sie am Termin auf die drei Punkte und auf [[Hat Erinnerungen zugestimmt]].
 
 > Danach: In der Tagesliste steht am Termin, wann der Patient erinnert wird oder warum nicht. In der Nachricht steht nie, worum es geht.
+
+## Patienten vor dem Termin automatisch anrufen {#automatischer-anruf}
+Manche Patienten können weder SMS noch E-Mail bekommen. Diese kann Praxisherz vor dem Termin anrufen. Eine Computerstimme sagt Tag und Uhrzeit. Angerufen wird nur, wer zugestimmt hat. Sie brauchen dafür das Modul Telefon und die Terminerinnerung.
+
+#### Einschalten
+Klicken Sie auf [[Einstellungen]], dann auf [[Erinnerung und SMS]]. Setzen Sie bei „Automatischer Anruf“ den Haken [[Anrufen, wenn SMS und E-Mail nicht gehen]].
+
+#### Uhrzeit und Versuche wählen
+Wählen Sie, in welchen Stunden angerufen wird und wie oft, wenn niemand abhebt. Klicken Sie auf [[Speichern]].
+
+#### Den Anruf selbst anhören
+Wählen Sie darunter Ihr Telefon und klicken Sie auf [[Probe anrufen]]. Tippen Sie das Geburtsdatum ein, das dort steht. Der Termin ist erfunden.
+
+#### Patienten fragen
+Fragen Sie beim Vergeben, ob Sie automatisch anrufen dürfen. Sagt der Patient ja, setzen Sie den Haken [[Darf automatisch angerufen werden (bitte fragen)]]. Später geht es am Termin über die drei Punkte.
+
+#### Was der Patient hört
+Er tippt zuerst sein Geburtsdatum ein. Dann hört er Tag und Uhrzeit und drückt eine Taste: 1 für „ich komme“, 2 für einen anderen Termin, 3 zum Absagen, 9 für „keine Anrufe mehr“.
+
+> Danach: In der Tagesliste steht am Termin, was der Patient gewählt hat. Möchte er einen anderen Termin oder war er nicht zu erreichen, steht er unter „Bitte klären“. Nach einer Absage ist die Zeit wieder frei.
+
+> Achtung: Angerufen wird am letzten offenen Praxistag vor dem Termin. Geht ein Anrufbeantworter an, legt der Computer auf und sagt nichts vom Termin.

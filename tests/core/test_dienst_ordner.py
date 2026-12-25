@@ -86,6 +86,16 @@ class Dienstordner(unittest.TestCase):
         self.assertFalse((ordner / 'praxisherz-kalender-menue.path').exists())
         self.assertRegex((ordner / 'praxisherz-kalender-menue.timer').read_text(encoding='utf-8'), r'(?m)^OnCalendar=\*-\*-\* \*:\*:00$')
 
+    def test_anruf_vor_dem_termin(self):
+        """Der Dienst antwortet dem Telefon, meldet Zustimmungen und bestätigt Absagen; er läuft nur, wenn Anrufe an sind oder jemand eine Probe wünscht."""
+        ordner = WURZEL / 'modules/kalender/systemd'
+        pfade = dict(strenge_dienste('kalender'))
+        self.assertEqual(pfade[ordner / 'praxisherz-kalender-anrufe.service'].split(), pfade[ordner / 'praxisherz-kalender-menue.service'].split())
+        text = (ordner / 'praxisherz-kalender-anrufe.service').read_text(encoding='utf-8')
+        for marke in ('anrufe.an', 'anrufe.jetzt'):
+            self.assertIn(f'\nConditionPathExists=|/var/lib/praxisherz/kalender/{marke}\n', text)
+        self.assertIn('PathExists=/var/lib/praxisherz/kalender/anrufe.jetzt', (ordner / 'praxisherz-kalender-anrufe.path').read_text(encoding='utf-8'))
+
     def test_vorrang_bei_speicher_und_rechenzeit(self):
         """Telefon und Anmeldung gehen vor; was viel rechnet oder viel Speicher hält, weicht zuerst."""
         def wert(pfad, name):

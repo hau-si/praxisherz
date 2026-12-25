@@ -10,13 +10,13 @@ final class EinstAnsicht extends Ansicht {
     /** $wahl = Kennung der gezeigten Terminart, „neu“ = neue anlegen; $mehr = offene Zeile unter „Mehr zu dieser Terminart“; $zeile = Zeile unter „Wann?“, die gerade bearbeitet wird; $neu = „wahl“ oder die Art der neuen Zeile */
     public static function seite(\PraxisherzModul $k, string $wahl, string $mehr = '', int $zeile = 0, string $neu = ''): string {
         $arten = Terminarten::liste(false);
-        $erinnern = ErinnerungAnsicht::fold($k);
+        $erinnern = ErinnerungAnsicht::fold($k) . ErinnerungsanrufAnsicht::fold($k);
         return '<div data-einst>'
             . self::bereich('<details class="fold" id="zeiten" data-symbol="kalender" open><summary><h2>Terminzeiten</h2>', ZeitenAnsicht::bereich($k, $arten, $wahl, $mehr, $zeile, $neu))
-            . self::bereich('<details class="fold" id="online" data-symbol="bildschirm"><summary><h2>Online buchen</h2>', EinstOnline::bereich($k, $mehr))
+            . self::bereich('<details class="fold" id="online" data-symbol="bildschirm"><summary><h2>Online buchen</h2>', self::mitAnmeldung(EinstOnline::bereich($k, $mehr)))
             . self::bereich('<details class="fold" id="telefonmenue" data-symbol="telefon"><summary><h2>Am Telefon buchen</h2>', EinstMenue::bereich($k))
             . self::bereich($erinnern === '' ? '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>SMS an Patienten</h2>' : '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>Erinnerung und SMS</h2>', self::nachrichten($k, $erinnern))
-            . self::bereich('<details class="fold" id="anlaesse" data-symbol="liste"><summary><h2>Anlässe</h2>', EinstWoerter::anlaesse($arten))
+            . self::bereich('<details class="fold" id="anlaesse" data-symbol="liste"><summary><h2>Anlässe</h2>', EinstWoerter::anlaesse($arten, $k))
             . self::bereich('<details class="fold" id="woerter" data-symbol="warnung"><summary><h2>Notfall- und Krisenwörter</h2>', EinstWoerter::woerter())
             . self::bereich('<details class="fold" id="gesperrt" data-symbol="schloss"><summary><h2>Gesperrte Zeiten</h2>', SperrAnsicht::bereich())
             . self::bereich('<details class="fold" id="personen" data-symbol="team"' . (PersonenAnsicht::$offen === '' ? '' : ' open') . '><summary><h2>Personen und Geräte</h2>', PersonenAnsicht::bereich($k))
@@ -24,13 +24,15 @@ final class EinstAnsicht extends Ansicht {
             . self::bereich('<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2>', self::aufbewahrung()) . '</div>';
     }
 
+    private static function mitAnmeldung(?array $b): ?array { return $b === null ? null : [$b[0] . WartendeAnsicht::einstellung(), $b[1]]; }
+
     /** @param array{0:string, 1:string}|null $b Inhalt, Zustand */
     private static function bereich(string $anfang, ?array $b): string { return $b === null ? '' : $anfang . '<span class="muted">' . self::h($b[1]) . '</span></summary>' . $b[0] . '</details>'; }
 
     /** Erinnerung und SMS: Terminerinnerung ($erinnern; '' = gibt es noch nicht, dann heißt der Bereich „SMS an Patienten“), Link zum Absagen, „Wir liegen zurück“. @return array{0:string, 1:string} */
     private static function nachrichten(\PraxisherzModul $k, string $erinnern): array {
         $text = Nachricht::verzugText($k, 30);
-        return [$erinnern . self::absagelink($k)
+        return [$erinnern . WartelisteAnsicht::einstellung($k) . self::absagelink($k)
             . self::schalter('verzug', Verzug::an(), 'Knopf „Wir liegen zurück“', 'Steht an der Tagesliste von heute. Der Verzug ist für alle zu sehen. Wer noch kommt, bekommt auf Knopfdruck eine SMS, nie von selbst; wer keine bekommen kann, steht zum Anrufen da.', self::wortlaut($text, mb_strlen($text)))
             . '<p class="muted">Ob Name und Terminart in der SMS stehen dürfen: <a href="/verwaltung/texte#nennen">Was Nachrichten nennen dürfen</a> (Praxis → Texte und Signatur).</p>',
             ErinnerungAnsicht::wert() ?: (Absagelink::an() ? 'mit Link zum Absagen' : 'ohne Link zum Absagen')];

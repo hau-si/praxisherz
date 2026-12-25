@@ -86,10 +86,18 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
 - **Telefontermin – gebaut:** „Die Praxis ruft an“ je Terminart, am Termin „Anrufen“, „Erreicht“, „Nicht erreicht“.
 - **Mehrere Termine in einem Zug – gebaut:** Reihe oder zweiter Termin danach, alle oder keiner, eine SMS, ein Zettel.
 - **„Arzt fällt aus“ – gebaut (Fassung 9):** Zeitraum wählen, ansehen, absagen. SMS, mit Einwilligung E-Mail, sonst Telefonliste mit freien Zeiten als Knöpfen; 3 Minuten „Rückgängig“; gleich ein Link zu einer neuen Zeit.
-- **Noch nicht:** Buchen am Telefonmenü, automatischer Anruf, Warteliste, Regeln je Patient.
-- **Recall und Sono:** Kontrolltermin aus dem Befund, offene Vorgaben als Knöpfe beim Vergeben, persönlicher Terminlink in der Erinnerung; ein vergebener Termin erledigt die
+- **Stichwort, Dauer und Fragebogen je Anlass, KI als letzter Schritt, Reihen in Monaten, ganze Reihe verlegen – gebaut (Fassung 11):** Fragebogen über den Austausch mit dem Modul Fragebogen; KI ab Werk aus, nur mit Stichwort und Namen der Anlässe.
+- **Warteliste – gebaut (Fassung 11):** vormerken mit Wunschzeiten, Angebot = gehaltener Termin mit Frist, einer nach dem anderen. Aus, „Das Team bietet an“ oder „Von selbst“ (nur in der Sprechzeit). Vorgabe aus. Zusagen geht nur am Telefon, nicht per Link.
+- **Regeln je Patient – gebaut (Fassung 11):** je Terminart bekannt, Versicherung, Alter, Höchstzahl je Quartal; „Bitte ansprechen“ ab einer Schwelle; Online-Sperre nur nach einem Gespräch (Recht `sperren`), höchstens 12 Monate. Alles nur Hinweise für das Team:
+  Eine Online-Buchung wird immer angenommen und sieht nach außen gleich aus, der Termin steht dann unter „Bitte klären“. Dringende Terminarten sind ausgenommen. Vorgabe aus, rechtlich nicht geprüft.
+- **Wartende, Anmelden am Eingang, Zahlen, Sprachen – gebaut (Fassung 11, Plugin ab 0.20.0):** `Anmeldung` (Aushang mit QR-Code → `/?pa#<Code>`, Nachname und Geburtsdatum versiegelt, Paket `art: da`; nur genau ein Patient mit Termin zwei Stunden vorher bis eine Stunde danach,
+  nach außen immer dieselbe Antwort), Karte der Wartenden, `Auswertung` (Summen je Woche, wandern vor dem Löschen in `wochen`, 24 Monate), Sprachwahl (feste Übersetzungen im Plugin, Schalter `sprachen`). Alles nach außen ab Werk aus.
+  Der Code auf dem Aushang ist fest, bis jemand „Neuer QR-Code“ wählt. **Dokumente vor dem Termin hochladen ist nicht gebaut.**
+- **Automatischer Anruf vor dem Termin – gebaut (Fassung 11):** dritter Weg der Terminerinnerung, nur für Patienten ohne SMS und E-Mail, mit eigener Zustimmung (`anruf_ja`). Am letzten offenen Praxistag davor, 1 bis 3 Versuche, Höchstzahl am Tag, immer nur einer.
+  Der Kalender entscheidet (`Erinnerungsanruf`, `ErinnerungsanrufDienst`), das Telefon wählt und spricht (`lib/kzf_terminanruf.py`). Tag und Uhrzeit erst nach dem Geburtsdatum; der Name wird nie gesagt. Vorgabe aus. Mit echtem Asterisk über Local-Kanäle geprüft, nicht mit echter Leitung.
+- **Recall und Sono – gebaut:** Kontrolltermin aus dem Befund, offene Vorgaben als Knöpfe beim Vergeben, persönlicher Terminlink in der Erinnerung; ein vergebener Termin erledigt die
   Erinnerung, eine Absage holt sie zurück (`src/RecallTermin.php`, Format in `docs/MODUL-SCHNITTSTELLE.md`).
-- **Offen:** Das Modul Terminzettel nimmt keine Aufträge anderer Module an. Zettel des Kalenders haben deshalb kein Logo, keinen QR-Code und keine eigene Gestaltung.
+- **Zettel – gebaut:** Mit dem Modul Terminzettel druckt es die Zettel des Kalenders mit Logo, QR-Codes und seinem Layout (Austausch `kalender_terminzettel`); ohne das Modul oder ohne Antwort in 4 Sekunden kommt der schlichte Zettel.
 
 ## Offen
 

@@ -208,6 +208,7 @@ final class ZeitenAnsicht extends Ansicht {
             $online,
             ['id' => 'zweiter', 'name' => 'Zweiter Termin danach', 'wert' => BuchungAnsicht::zweiterWert($a), 'inhalt' => BuchungAnsicht::zweiter($a)],
             ['id' => 'abgeben', 'name' => 'Freie Zeiten abgeben', 'wert' => Abgeben::wert($a), 'inhalt' => PersonenAnsicht::abgeben($a, $paket)],
+            ...((int)$a['dringend'] ? [] : [['id' => 'patienten', 'name' => 'Für welche Patienten', 'wert' => Regeln::wert($a), 'inhalt' => RegelnAnsicht::art($a)]]),
             ['id' => 'braucht', 'name' => 'Wer oder was gebraucht wird', 'wert' => PersonenAnsicht::brauchtWert($a), 'inhalt' => PersonenAnsicht::braucht($a)],
         ];
     }

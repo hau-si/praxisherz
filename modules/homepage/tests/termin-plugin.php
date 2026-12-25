@@ -128,6 +128,10 @@ foreach ([[['sonstiges'], true, 'https://www.example.org/?anfrage=kontakt'], [['
     check(str_contains($s = praxisherz_termin_absageseite(), 'data-telefon="030 23125100" data-kontakt="' . $soll . '"') && str_contains($s, 'href="tel:03023125100"'), 'Weg zur Praxis: ' . json_encode([$arten, $knopf]));
 }
 update_option('praxisherz_termin', ['an' => true, 'telefon' => '030 23125100']);
+// Seite hinter dem Aushang am Eingang (ab 0.20.0) und Sprachwahl
+$da = praxisherz_termin_huelle(praxisherz_termin_daseite());
+check(str_contains($da, 'Ich bin da') && str_contains($da, 'name="nachname"') && str_contains($da, '<fieldset class="ph-af-sperre" disabled>') && str_contains($da, 'Bitte kommen Sie zum Empfang.') && !preg_match('~(src|href)="(?!https://www\.example\.org/|tel:)~', $da), 'Anmelden: ohne Skript gesperrt, nur eigene Dateien');
+check((praxisherz_termin_texte(['sprachen' => true])['sprachen'] ?? null) === true && !isset(praxisherz_termin_texte(['sprachen' => 1])['sprachen']) && !isset(praxisherz_termin_texte([])['sprachen']), 'Sprachwahl nur, wenn die Praxis sie einschaltet');
 // Symbole der Anlässe gleich der Basis
 require_once dirname(__DIR__, 3) . '/core/php/Symbole.php';
 $sym = Praxisherz\Core\Symbole::ALLE;

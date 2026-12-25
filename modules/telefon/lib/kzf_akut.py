@@ -706,27 +706,28 @@ def erzeugen(config, kzf_daten: Path) -> str:
             fcntl.flock(sperre, fcntl.LOCK_EX | (0 if alle else fcntl.LOCK_NB))
         except BlockingIOError:
             return 'Ansagen für den Akuttermin entstehen schon'
-        return _erzeugen(gen, stimme, kzf_daten, ordner, zeiten, alle)
+        neu = sprechen(gen, stimme, ordner, {**ansagen(lesen(kzf_daten)), **BEISPIELE, **(zeiten or {})}, alle)
+    return (f'{neu} Ansagen für den Akuttermin neu' if neu else 'Ansagen für den Akuttermin aktuell') + ('' if zeiten is not None else ', zu viele Uhrzeiten')
 
 
-def _erzeugen(gen, stimme: str, kzf_daten: Path, ordner: Path, zeiten: dict | None, alle: bool) -> str:
+def sprechen(gen, stimme: str, ordner: Path, soll: dict[str, str], alle: bool, vorsatz: str = 'akut', wechselnd: tuple[str, ...] = ('z-',)) -> int:
+    """Fehlende und geänderte Ansagen erzeugen (Name → Satz); wechselnd = Anfänge der Namen, die wieder verschwinden dürfen. Auch für lib/kzf_terminanruf.py."""
     try:
         stand = json.loads((ordner / 'stand.json').read_text(encoding='utf-8'))
         stand = {'da': dict(stand['da']), 'weg': dict(stand['weg'])}
     except (OSError, ValueError, KeyError, TypeError):
         stand = {'da': {}, 'weg': {}}
-    soll = {**ansagen(lesen(kzf_daten)), **BEISPIELE, **(zeiten or {})}
     neu, jetzt = 0, int(time.time())
     for name, satz in soll.items():
         pw = kzf_einfach._pruef(satz, stimme)
         if not alle and stand['da'].get(name) == pw and (ordner / f'{name}.ulaw').is_file():
             continue
-        kzf_einfach._ton(gen, satz, ordner / name, f'akut-{name}')
+        kzf_einfach._ton(gen, satz, ordner / name, f'{vorsatz}-{name}')
         stand['da'][name] = pw
         neu += 1
         kzf_einfach._json(ordner / 'stand.json', stand)
     # Nicht mehr gebrauchte Uhrzeiten: erst nach einer Woche weg, ein laufender Anruf kann sie noch brauchen
-    da = {f.name.split('.')[0] for f in ordner.glob('z-*.*')}
+    da = {f.name.split('.')[0] for f in ordner.iterdir() if f.name.startswith(wechselnd)}
     stand['weg'] = {n: stand['weg'].get(n, jetzt) for n in da - soll.keys()}
     for n in [n for n, seit in stand['weg'].items() if jetzt - int(seit) > Z_BEHALTEN]:
         for f in ordner.glob(f'{n}.*'):
@@ -734,4 +735,4 @@ def _erzeugen(gen, stimme: str, kzf_daten: Path, ordner: Path, zeiten: dict | No
         stand['da'].pop(n, None)
         del stand['weg'][n]
     kzf_einfach._json(ordner / 'stand.json', stand)
-    return (f'{neu} Ansagen für den Akuttermin neu' if neu else 'Ansagen für den Akuttermin aktuell') + ('' if zeiten is not None else ', zu viele Uhrzeiten')
+    return neu

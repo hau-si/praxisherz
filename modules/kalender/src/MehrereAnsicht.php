@@ -61,11 +61,11 @@ final class MehrereAnsicht extends Ansicht {
         $knopf = static fn(string $weg): string => '<button type="button" class="secondary small" data-kal-vorschlagen="' . $weg . '">Vorschlagen</button>';
         $o = $f ? '<p class="kal-danach" data-kal-wege>' . self::ico('kalender') . '<span>Danach: <strong>' . self::h($f['name']) . '</strong>, frühestens ' . Mehrere::abstandText($f['mindestens'], $f['einheit']) . ' später</span>' . $knopf('fest') . '</p>' : '';
         $o .= '<details class="kal-andere kal-mehrere" data-kal-wege><summary>' . self::ico('plus') . 'Mehrere Termine</summary><div class="kal-andere-innen">'
-            . '<div class="kal-weg"><h3>Wiederholen</h3><label class="kal-luft-zahl">alle ' . $zahl('abstand', 1, 1, Mehrere::ABSTAND, 'Abstand') . self::wahl(['wochen' => 'Wochen', 'tage' => 'Tage'], 'wochen', ' form="" data-kal-reihe="einheit" aria-label="Wochen oder Tage"') . '</label><label class="kal-luft-zahl">insgesamt ' . $zahl('anzahl', 6, 2, Mehrere::MAX, 'Zahl der Termine') . ' Termine</label>' . $knopf('reihe') . '</div>'
+            . '<div class="kal-weg"><h3>Wiederholen</h3><label class="kal-luft-zahl">alle ' . $zahl('abstand', 1, 1, Mehrere::ABSTAND, 'Abstand') . self::wahl(['wochen' => 'Wochen', 'monate' => 'Monate', 'tage' => 'Tage'], 'wochen', ' form="" data-kal-reihe="einheit" aria-label="Wochen, Monate oder Tage"') . '</label><label class="kal-luft-zahl">insgesamt ' . $zahl('anzahl', 6, 2, Mehrere::MAX, 'Zahl der Termine') . ' Termine</label>' . $knopf('reihe') . '</div>'
             . ($arten ? '<div class="kal-weg"><h3>Zweiter Termin danach</h3><label class="kal-luft-zahl">' . self::wahl($arten, $f['folge'] ?? '', ' form="" data-kal-folge="folge" aria-label="Terminart"') . '</label><label class="kal-luft-zahl">frühestens ' . str_replace('data-kal-reihe', 'data-kal-folge', $zahl('mindestens', $f['mindestens'] ?? 3, 1, Mehrere::DANACH, 'frühestens später')) . self::wahl(self::einheiten(), $f['einheit'] ?? 'werktage', ' form="" data-kal-folge="einheit" aria-label="Tage oder Werktage"') . ' später</label>' . $knopf('folge') . '</div>' : '') . '</div></details>';
         // Nach einem Fehler steht die Liste wieder da, mit einem neuen Vorschlag für das, was inzwischen weg ist
         $da = is_string($_GET['mehr'] ?? null) && preg_match('/^\d{1,11}(,\d{1,11}){1,' . (Mehrere::MAX - 1) . '}$/D', $_GET['mehr']) && is_string($_GET['mehr_art'] ?? null) && preg_match('/^[a-z0-9]{1,30}(,[a-z0-9]{1,30})*$/D', $_GET['mehr_art']) ? ' data-da="' . $_GET['mehr'] . '" data-da-art="' . $_GET['mehr_art'] . '" data-da-weg="' . Mehrere::weg($_GET['mehr_weg'] ?? null) . '"' : '';
-        return $o . '<div class="kal-reihe" data-kal-mehrere data-ziel="' . self::a('/mehrere') . '" data-csrf="' . self::h(self::$csrf) . '" data-art="' . self::h($art) . '"' . ($f ? ' data-fest="' . self::h('folge:' . $f['folge'] . ':' . $f['einheit'] . ':' . $f['mindestens']) . '"' : '') . $da . ' aria-live="polite" hidden></div>';
+        return $o . '<div class="kal-reihe" data-kal-mehrere data-ziel="' . self::a('/mehrere') . '" data-csrf="' . self::h(self::$csrf) . '" data-art="' . self::h($art) . '"' . (($m = Frei::$laenger[$art] ?? 0) ? ' data-dauer="' . $m . '"' : '') . ($f ? ' data-fest="' . self::h('folge:' . $f['folge'] . ':' . $f['einheit'] . ':' . $f['mindestens']) . '"' : '') . $da . ' aria-live="polite" hidden></div>';
     }
 
     // ---- Tagesliste -------------------------------------------------------------------------------------------------
@@ -90,6 +90,14 @@ final class MehrereAnsicht extends Ansicht {
         $n = count(Mehrere::abHier($t['id']));
         if ($n < 2) return '';
         return '<div class="vg-chips kal-abhier" role="group" aria-label="Welche Termine absagen?">' . self::chip('radio', 'ab_hier', '0', 'nur dieser', true) . self::chip('radio', 'ab_hier', '1', $n === 2 && count(Mehrere::alle($t['verbund'])) === 2 ? 'beide' : 'ab hier alle ' . $n, false, ' data-kal-abhier="' . ($n === 2 ? 'Beide' : 'Alle ' . $n) . ' absagen?"') . '</div>';
+    }
+
+    /** Auf der Seite „Verlegen“: nur dieser ist vorgewählt */
+    public static function verlegen(array $t): string {
+        $n = count(Mehrere::abHier($t['id']));
+        if ($n < 2) return '';
+        return '<div class="vg-chips kal-abhier" role="group" aria-label="Welche Termine verlegen?">' . self::chip('radio', 'ab_hier', '0', 'nur dieser', true, ' form="kal-form"') . self::chip('radio', 'ab_hier', '1', $n === 2 && count(Mehrere::alle($t['verbund'])) === 2 ? 'beide' : 'ab hier alle ' . $n, false, ' form="kal-form"') . '</div>'
+            . '<p class="muted kal-abhier-text">Alle rücken um gleich viele Tage. Ist dort nichts frei, nimmt der Kalender die nächste freie Zeit und sagt es Ihnen. ' . ($n === 2 ? 'Die SMS nennt dann beide.' : 'Die SMS nennt dann den ersten.') . '</p>';
     }
 
     /** „in der SMS zu Mo 11.01.“ */

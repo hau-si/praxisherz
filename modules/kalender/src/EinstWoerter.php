@@ -21,7 +21,7 @@ final class EinstWoerter extends Ansicht {
     }
 
     /** @param list<array<string,mixed>> $arten @return array{0:string, 1:string} Inhalt, Zustand */
-    public static function anlaesse(array $arten): array {
+    public static function anlaesse(array $arten, ?\PraxisherzModul $k = null): array {
         $wahl = static function (?string $da) use ($arten): string {
             if (count($arten) < 2 && $da === null) return '';
             $o = '<select name="terminart" aria-label="Gilt für"><option value="">alle Terminarten</option>';
@@ -33,18 +33,28 @@ final class EinstWoerter extends Ansicht {
             foreach (array_unique([$da, ...self::ANLASS_SYMBOLE]) as $s) $o .= '<label title="' . self::h($s) . '"><input type="radio" name="symbol" value="' . self::h($s) . '"' . ($s === $da ? ' checked' : '') . ' aria-label="' . self::h($s) . '">' . self::ico($s) . '</label>';
             return $o . '</span>';
         };
+        $boegen = Terminbogen::liste();
+        // Dauer und Fragebogen: leer = wie die Terminart, kein Fragebogen. Ohne das Modul Fragebogen bleibt stehen, was gewählt war
+        $mehr = static function (array $a) use ($boegen): string {
+            $o = '<label>Dauer in Minuten <small class="muted">leer = wie die Terminart</small><input type="number" name="dauer" min="' . Terminarten::DAUER_MIN . '" max="' . Terminarten::DAUER_MAX . '" step="5" value="' . self::h((string)$a['dauer']) . '"></label>';
+            if (!$boegen && !$a['bogen']) return $o;
+            $liste = array_column($boegen, 'titel', 'id') + ($a['bogen'] ? [(int)$a['bogen'] => (string)$a['bogen_titel'] . ' (gerade nicht verfügbar)'] : []);
+            $o .= '<label>Fragebogen <small class="muted">geht nach dem Vergeben per SMS hinaus</small><select name="bogen"><option value="">keiner</option>';
+            foreach ($liste as $id => $t) $o .= '<option value="' . $id . '"' . ((int)$a['bogen'] === $id ? ' selected' : '') . '>' . self::h((string)$t) . '</option>';
+            return $o . '</select></label>';
+        };
         $woerter = Woerter::anlaesse();
-        $o = '<p>Gründe zum Antippen beim Vergeben. Sie stehen nie in der SMS. Online sucht der Patient sie über den Namen oder die Schlagwörter.</p><ul class="kal-anlaesse">';
+        $o = '<p>Gründe zum Antippen beim Vergeben. Sie stehen nie in der SMS. Team und Patienten suchen sie über den Namen oder die Schlagwörter. Eine eigene Dauer gilt nur, wenn das Team vergibt.</p><ul class="kal-anlaesse">';
         $zahl = 0;
         foreach (Terminarten::anliegen('', false) as $a) {
             $zahl += (int)$a['aktiv'];
             $id = (int)$a['id'];
             $werte = ['id' => $id, 'name' => (string)$a['name'], 'symbol' => (string)$a['symbol'], 'terminart' => (string)$a['terminart'], 'pos' => (int)$a['pos']];
-            $o .= '<li>' . self::ico((string)$a['symbol']) . '<details class="kal-anlass"><summary>' . self::h((string)$a['name']) . '</summary>' . self::form('anlass-speichern', ['id' => $id, 'aktiv' => (int)$a['aktiv']], '<input name="name" value="' . self::h((string)$a['name']) . '" maxlength="60" required aria-label="Anlass">' . $wahl($a['terminart'] === null ? null : (string)$a['terminart'])
-                . '<label>Reihenfolge<input type="number" name="pos" min="0" max="999" value="' . (int)$a['pos'] . '"></label><label class="kal-schlagwoerter">Schlagwörter <small class="muted">wie Patienten es nennen, mit Komma</small><textarea name="woerter" rows="2" maxlength="2000">' . self::h(implode(', ', $woerter[$id] ?? [])) . '</textarea></label>' . $symbol((string)$a['symbol']) . '<button>Speichern</button>') . '</details>'
+            $o .= '<li>' . self::ico((string)$a['symbol']) . '<details class="kal-anlass"><summary>' . self::h((string)$a['name']) . (($z = implode(', ', array_filter([$a['dauer'] ? $a['dauer'] . ' Min.' : '', $a['bogen'] ? 'Fragebogen' : '']))) !== '' ? ' <small class="muted">' . $z . '</small>' : '') . '</summary>' . self::form('anlass-speichern', ['id' => $id, 'aktiv' => (int)$a['aktiv']], '<input name="name" value="' . self::h((string)$a['name']) . '" maxlength="60" required aria-label="Anlass">' . $wahl($a['terminart'] === null ? null : (string)$a['terminart'])
+                . '<label>Reihenfolge<input type="number" name="pos" min="0" max="999" value="' . (int)$a['pos'] . '"></label>' . $mehr($a) . '<label class="kal-schlagwoerter">Schlagwörter <small class="muted">wie Patienten es nennen, mit Komma</small><textarea name="woerter" rows="2" maxlength="2000">' . self::h(implode(', ', $woerter[$id] ?? [])) . '</textarea></label>' . $symbol((string)$a['symbol']) . '<button>Speichern</button>') . '</details>'
                 . self::form('anlass-speichern', $werte + ['aktiv' => (int)$a['aktiv'] ? 0 : 1], '<button class="schalter' . ((int)$a['aktiv'] ? ' an' : '') . '" title="' . ((int)$a['aktiv'] ? 'Ausschalten' : 'Einschalten') . '" aria-label="' . self::h((string)$a['name']) . ((int)$a['aktiv'] ? ' ausschalten' : ' einschalten') . '"></button>')
                 . self::form('anlass-loeschen', ['id' => $id], '<button class="ib rot" title="Anlass löschen" aria-label="Anlass löschen" data-loeschen="Anlass löschen?">' . self::ico('loeschen') . '</button>', 'inline') . '</li>';
         }
-        return [$o . '</ul>' . self::form('anlass-speichern', ['id' => 0, 'pos' => 99], '<h3>Neuer Anlass</h3><input name="name" maxlength="60" required aria-label="Neuer Anlass">' . (count($arten) > 1 ? $wahl('') : '') . $symbol('notiz') . '<button>Hinzufügen</button>', 'kal-anlass-neu'), self::n($zahl, 'Anlass', 'Anlässe')];
+        return [$o . '</ul>' . ($k ? AnlassAnsicht::einstellungen($k) : '') . self::form('anlass-speichern', ['id' => 0, 'pos' => 99], '<h3>Neuer Anlass</h3><input name="name" maxlength="60" required aria-label="Neuer Anlass">' . (count($arten) > 1 ? $wahl('') : '') . $symbol('notiz') . '<button>Hinzufügen</button>', 'kal-anlass-neu'), self::n($zahl, 'Anlass', 'Anlässe')];
     }
 }

@@ -18,16 +18,23 @@ final class Frei {
     public const KNAPP = 'Unterbesetzt';
     /** Zeit, die gerade jemand am Telefonmenü wählt (Menue); höchstens fünf Minuten. */
     public const TELEFON = 'wird gerade am Telefon vergeben';
+    /** Ein Anlass verlangt länger als die Terminart: Terminart → Minuten. Nur für die Seite, die gerade Zeiten zeigt; beim Vergeben steht die Dauer ausdrücklich da. @var array<string,int> */
+    public static array $laenger = [];
+    /** Dauer aus einer Abfrage der Seite (/frei, /wunsch, /mehrere); Unbrauchbares gilt nicht. */
+    public static function laengerAus(array $in): void {
+        $m = $in['dauer'] ?? null;
+        if (is_string($m) && ctype_digit($m) && (int)$m >= Terminarten::DAUER_MIN && (int)$m <= Terminarten::DAUER_MAX && (int)$m % 5 === 0 && is_string($in['art'] ?? null)) self::$laenger = [$in['art'] => (int)$m];
+    }
     /** So viele Tage voraus sucht das Team höchstens nach einer freien Zeit. */
     public const VORAUS = 92;
 
     /**
-     * Alle Zeiten einer Terminart an einem Tag, jeder Beginn einmal. $ohne = Termin, dessen Kästchen als frei gelten (beim Verlegen der eigene); $person = nur bei ihr (0 = egal). $ohneMenue = als hielte das Telefonmenü gerade nichts (nur für das Angebot der Homepage).
+     * Alle Zeiten einer Terminart an einem Tag, jeder Beginn einmal. $ohne = Termin, dessen Kästchen als frei gelten (beim Verlegen der eigene); $person = nur bei ihr (0 = egal). $ohneMenue = als hielte das Telefonmenü gerade nichts (nur für das Angebot der Homepage). $dauer = Minuten, wenn der Anlass es anders verlangt als die Terminart.
      * da = Personen, die dort Termine haben könnten, bei = wo davon noch frei ist (nur, wenn es mehrere sind); offen = nur Vergebenes oder Angebotenes steht im Weg; geliehen, quelle = Name und Kennung der Terminart, die diese Zeit abgibt.
      * @param array<string,mixed> $paket Oeffnung::paket()
      * @return array{art:string, tag:string, dauer:int, zu:string, plan:array{plan:int,regel:string,text:string}, bleibt:int, fenster:list<array{id:int,von:int,bis:int,hoechstens:int,rest:?int,geliehen:string}>, plaetze:list<array{beginn:int,ende:int,uhr:string,frei:bool,grund:string,mehr:bool,online:bool,offen:bool,luft:bool,knapp:bool,sperre:int,voll:string,fenster:int,ressourcen:list<array{0:int,1:int}>,da:list<int>,bei:list<int>,geliehen:string,quelle:string}>}
      */
-    public static function tag(string $kennung, string $tag, array $paket, int $ohne = 0, int $person = 0, bool $ohneMenue = false): array {
+    public static function tag(string $kennung, string $tag, array $paket, int $ohne = 0, int $person = 0, bool $ohneMenue = false, int $dauer = 0): array {
         $art = Terminarten::eine($kennung);
         $o = ['art' => $kennung, 'tag' => $tag, 'dauer' => (int)($art['dauer'] ?? 0), 'zu' => '', 'plan' => ['plan' => 0, 'regel' => 'normal', 'text' => ''], 'bleibt' => 100, 'fenster' => [], 'plaetze' => []];
         if (!$art || !(int)$art['aktiv']) return ['zu' => 'Terminart ausgeschaltet'] + $o;
@@ -50,7 +57,7 @@ final class Frei {
         $leute = array_column($bedarf[1] ?? [], 0);
         $weg = Ressourcen::weg($leute, $tag);
         $jetzt = Zeit::jetzt();
-        $dauer = $o['dauer'];
+        $dauer = $o['dauer'] = $dauer ?: (self::$laenger[$kennung] ?? $o['dauer']);
         $sperre = Tagessperre::gilt($tag) ? Tagessperre::GRUND : '';
         $sperren = $sperre === '' ? Zeitsperre::amTag($tag) : [];
         $grenze = Obergrenze::rest($kennung, $tag, $ohne, $ohneMenue)['text'];
@@ -89,7 +96,8 @@ final class Frei {
                 $dafuer = self::nur($bedarf, $moeglich);
                 $wo = self::ressourcen($dafuer, $belegt, $beginn, $ende, $art);
                 $online = $wo === null && self::ressourcen($dafuer, $fest, $beginn, $ende, $art) !== null;
-                $luft = self::istLuft($art, (int)$f['von'], (int)$f['bis'], $m);
+                $luft = false;
+                for ($x = $m; $x === $m || $x < $m + $dauer; $x += (int)$art['dauer']) $luft = $luft || self::istLuft($art, (int)$f['von'], (int)$f['bis'], $x);
                 $knapp = Besetzung::gestrichen($art, $bleibt, (int)$f['von'], $m);
                 // Was die abgebende Terminart frei halten will, bleibt auch für andere frei
                 foreach ($f['frei_halten'] ?? [] as [$von, $bis, $was]) if ($m < $bis && $m + $dauer > $von) { if ($was === self::LUFT) $luft = true; else $knapp = true; }

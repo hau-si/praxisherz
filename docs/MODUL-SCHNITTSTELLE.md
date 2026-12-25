@@ -1067,6 +1067,13 @@ Anliegen „Kurzfragebogen schicken“ an, Fragebogen verschickt und meldet zur�
   `still: true` ist nur ein Hinweis (weder `warn` noch Meldung an den Patienten). Beides zugleich gilt als `praxis`. Ohne `stopp` am Baustein warnt die ganze Frage nur die Praxis, auch bei Ja/Nein.
   Die Stufen stehen in der Export-Datei des Bogens, der Briefkasten bekommt sie nie.
 
+## Fragebogen zum Termin (Fragebogen ↔ Kalender)
+
+Austauschordner `fragebogen_kalender`, dasselbe Verfahren wie bei den Kurzfragebögen am Anliegen (`Kurzbogen::fuerKalender`), mit drei Unterschieden:
+`kurzboegen.json` enthält **alle** eingeschalteten Bögen; `anliegen` ist die Kennung des Termins (32 Hex); Antworten sind eine sealed box (Base64) mit dem öffentlichen
+X25519-Schlüssel aus `antwort-schluessel` (Base64, schreibt der Kalender) statt des RSA-Schlüssels des Telefons. Aufträge gehen nur an eine beim Patienten hinterlegte Nummer und
+nach „Rückgängig“ (`ab`); wird der Termin vorher abgesagt, nimmt der Kalender den Auftrag weg.
+
 ## Termin am Anliegen (Telefon ↔ Kalender)
 
 Austauschordner `kalender_telefon` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen). Die Zeit gehört dem Kalender, nur er vergibt.
@@ -1076,7 +1083,8 @@ Am Anliegen zeigt das Telefon freie Zeiten; vergeben wird nur nach einem Klick. 
 öffnen, sonst `{pfad, schicken(weg, daten, {leise, frist})}`. Ein Fehler trägt `message`, `status`, `daten` und `unklar` (= der Schritt kann trotzdem geschehen sein; dann nachfragen, nie einfach wiederholen).
 
 1. **Freie Zeiten:** `POST /kalender/patient-karte` mit `nur: "angebot"` → `angebot` `{art, name, dauer, zeiten: [{beginn, uhr, nah, wann}], termine: [{wann, name, link}], sms, platz, seite}`. `sms` = Text, der hinausginge, mit `platz` an der
-   Stelle der Zeit. `null` = keine Terminzeiten.
+   Stelle der Zeit. `null` = keine Terminzeiten. Hat die Praxis mehrere Terminarten mit Zeiten, steht zusätzlich `arten` (höchstens acht) mit
+   `{art, name, dauer, zeiten, sms}` je Terminart; oben gilt die erste.
 2. **Übergabe:** Das Telefon legt nach dem Klick (`POST /telefon/termin-uebergabe`) `uebergabe/<Name>.json` ab: `{"v": 1, "daten": "<Base64: Nonce + secretbox>"}`. Der Browser bekommt `code` (32 Hex) und `kennung`.
    Name = `generichash('praxisherz-termin-v1|datei', code, 16)`, Schlüssel = `generichash('praxisherz-termin-v1|schluessel', code)`, `code` jeweils als Bytes. Inhalt: `{zeit, login, vorgang, kennung, fuer, patient
    {nummer, vorname, nachname, geburtsdatum}, handy, weg: sms|mail|keine, stimmt, anlass, rezept, au}`. Gilt 120 Sekunden, einmal, nur für dieselbe Person. `fuer` ist vom Telefon verschlüsselt; der Kalender reicht es nur zurück.
@@ -1101,6 +1109,28 @@ Am Anliegen zeigt das Telefon freie Zeiten; vergeben wird nur nach einem Klick. 
 5. **„Patient wählt selbst“ am Anliegen:** `POST /kalender/anliegen` mit `aktion: "link"` (`code`, `art`, `stimmt`) → `{stand: "link", bis, wann_bis, sms, rueck, grund}`, mit `aktion: "link-zurueck"` (`vorgang`) zieht den offenen Link zurück.
    Der Kalender schreibt `links/<Kennung des Anliegens>.json`: `{"format": 1, "fassung", "vorgang", "stand": "wartet|offen|gebucht|abgelaufen|fehler|zurueck|erledigt", "bis", "sms", "wer", "zeit", "fuer"}`, ohne Patient, Terminart und Code.
    Solange der Link gilt, steht das Anliegen auf Wiedervorlage; läuft er ab oder kommt er nicht an, steht es wieder unter „Neu“.
+
+## Erinnerungsanruf (Kalender ↔ Telefon)
+
+Das Telefon ruft Patienten vor dem Termin automatisch an (Vorgabe aus). **Der Kalender entscheidet, wen, wann und wie oft; das Telefon wählt und spricht nur.** Austausch in `kalender_telefon/ansage`; Dateien 0660, geschrieben wird in einem Zug (`.tmp`, dann umbenannt).
+
+| Datei | von | Inhalt |
+|---|---|---|
+| `schluessel.json` | Kalender | `{"format": 1, "pk"}`: X25519, dasselbe Schlüsselpaar wie im Telefonmenü |
+| `bereit.json` | Kalender | `{"format": 1, "an", "ansagen": ["morgen-0630", "1-0480"], "arten": {"<Kennung>": "<Name>"}}`. `ansagen`: morgen bzw. Wochentag 1–5 und Minute des Tages; `arten` nur, wenn Nachrichten die Terminart nennen dürfen. Geschrieben nur bei Änderungen |
+| `telefon.json` | Telefon | `{"format": 1, "stand": "ok|ablauf|stimme|leitung|ansagen", "bereit", "fehlt": [], "telefone": [{"nummer", "name"}]}`. `bereit` = SHA-256 der `bereit.json`, auf die sich das bezieht: Passt es nicht, wird nicht angerufen. `fehlt` = Uhrzeiten ohne Ansage. Älter als 30 Minuten gilt sie nicht |
+| `ruf.json` | Kalender | `{"format": 1, "ruf": "<32 Hex>", "bis"}`: Ein Anruf ist fällig. Das Telefon sieht jede Minute nach und beginnt jede Kennung höchstens einmal |
+| `auftraege/<32 Hex>.json` | Telefon | versiegelt wie im Telefonmenü, AAD `praxisherz-menue-v1|ansage|<Name>`; Klartext `{"format": 1, "art", "ruf", "zeit", "k", …}`, `k` = Schlüssel für die Antwort (32 Byte, base64url), nur einmal benutzt |
+| `antworten/<32 Hex>.json` | Kalender | `{"format": 1, "auftrag", "nonce", "ct"}`: ChaCha20-Poly1305 mit `k`, AAD `praxisherz-menue-v1|antwort|<Name>` |
+
+Fragen in dieser Reihenfolge; jede gilt 10 Sekunden (`ende` 300) und wird höchstens einmal beantwortet, die Datei ist vorher gelöscht:
+
+1. `wen` → `{"stand": "anrufen", "nummer", "intern"}` oder `weg`. Der Kalender prüft dabei alles noch einmal. Ab hier zählt der Versuch.
+2. `geburt` mit `geburt` (TTMMJJJJ) → `ok` mit `ansage` und `art`, `falsch` oder nach dem dritten Mal `schluss`. Vorher erfährt das Telefon nichts zum Termin.
+3. `wahl` mit `wahl` 1 (kommt), 2 (anderer Termin), 3 (absagen), 9 (keine Anrufe mehr) → `ok` oder `weg`. Nur nach `ok` sagt das Telefon, dass es geklappt hat.
+4. `ende` mit `ausgang` `nicht_da|still|falsch|belegt|fehler`, ohne Antwort. `belegt` zählt nicht als Versuch.
+
+Bei `intern: true` (Probeanruf) ist `nummer` ein eigenes Telefon, der Termin erfunden. Offen steht im Ordner nie, wer angerufen wird oder wann sein Termin ist.
 
 ## Akuttermin online (Kalender ↔ Homepage ↔ WordPress-Plugin, Plugin ab 0.16.0)
 
@@ -1181,6 +1211,9 @@ Der Klartext ist immer genau 8192 Byte lang (Feld `fuell`), damit niemand Buchun
  "anlaesse": [3], "text": "Husten seit gestern", "beratung": true, "rezept": false, "au": {"ab": "2027-01-12", "tage": 3}, "einwilligung": true, "fuell": "   …"}
 {"art": "absage", "buchung": "…", "code": "<22 Zeichen base64url>", "fuell": "   …"}
 ```
+
+Ab Plugin 0.20.0, Anmelden am Eingang (Seite `/?pa#<Code des Aushangs>`), gleicher Weg wie die Absage (`platz` leer): `{"art": "da", "buchung": "…", "code": "<22 Zeichen base64url>", "nachname": "…", "geburtsdatum": "JJJJ-MM-TT", "fuell": "   …"}`.
+Die Antwort sagt nie, ob es einen Termin gibt. `texte.sprachen: true` (Kalender → Plugin → `termin/frei`) schaltet die Sprachwahl über den Terminformularen ein; übersetzt wird nur im Browser, das Paket bleibt deutsch.
 
 `fuer` ist `selbst`, `kind` oder `andere`; `au` ist `null` oder `ab` (höchstens drei Tage vor dem Termintag) und `tage` 1 bis 14. `buchung` und `platz` stehen auch im Klartext: **Der Praxisserver muss alles
 erneut prüfen** und vergleicht beide mit den offenen Feldern; passen sie nicht, gilt das Paket als unlesbar. Vorgesehen, aber noch nirgends angeboten: `art` `verschieben` (bis dahin ablehnen).
@@ -1659,6 +1692,15 @@ Keine Gehalts-, Urlaubs- oder Krankheitsangaben im Ordner.
 Austauschordner `personal_qm` (beide Module melden ihn mit `[[exchange]]` an): Personal schreibt dieselbe Datei `abwesend.json` auch dorthin, hier zusätzlich
 für die 14 Tage davor (`von`), weil ein Protokoll oft erst später fertig wird. **Nur Anmeldenamen je Tag, nie Art oder Grund der Abwesenheit.** Das QM wählt
 diese Personen in der Teambesprechung nicht als anwesend vor und zeigt „abwesend“. Ohne das Modul Personal sind alle vorgewählt.
+
+### Zettel zum Termin: Kalender → Terminzettel
+
+Austauschordner `kalender_terminzettel` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).
+
+- `<32 Hex>.json` (Kalender): `{"format": 1, "zeit": <Unix>, "drucker": "<Warteschlange>", "breite": 58|80, "termine": [{"tag": "2027-01-14", "uhr": "10:05", "art": ""|"anruf"}], "hinweise": ["Bitte beachten: …"]}`.
+  Nie Name, Terminart, Anlass oder Rufnummer. Höchstens 60 Termine, nach 60 Sekunden ungültig.
+- `<32 Hex>.ergebnis` (Terminzettel): `{"stand": "gedruckt"|"fehler"}`; der Kalender löscht es nach dem Lesen, Übriges verschwindet nach einer Stunde.
+- Terminzettel nimmt einen Auftrag durch Umbenennen und löscht ihn vor dem Druck. Liegt er nach 4 Sekunden noch da, zieht ihn der Kalender zurück und druckt den schlichten Zettel selbst.
 
 ## Besetzung und fehlende Personen (Personal → Kalender)
 

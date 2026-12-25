@@ -279,10 +279,25 @@
       if (e.link) link(kal.pfad + '/', 'Im Kalender nachsehen'); else if (e.alt || (neu && e.status !== 409)) neuLaden();
     }
   };
+  // Welche Terminart? Nur wenn die Praxis mehrere hat; ein Klick zeigt deren nächste freie Zeiten
+  let artGewaehlt = '';
+  const artNehmen = () => { const a = (lage.arten || []).find((x) => x.art === artGewaehlt); if (a) Object.assign(lage, {art: a.art, name: a.name, dauer: a.dauer, zeiten: a.zeiten, sms: a.sms}); };
+  const artWahl = () => {
+    let reihe = kasten.querySelector('.tf-tg-arten'); if (reihe) reihe.remove();
+    if (!lage.arten) return;
+    reihe = document.createElement('div'); reihe.className = 'vg-chips tf-tg-arten'; reihe.setAttribute('role', 'group'); reihe.setAttribute('aria-label', 'Terminart');
+    lage.arten.forEach((a) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'vg-chip' + (a.art === lage.art ? ' on' : ''); b.textContent = a.name; b.dataset.tgTerminart = a.art; b.setAttribute('aria-pressed', String(a.art === lage.art));
+      b.addEventListener('click', () => { if (laeuft) return; artGewaehlt = a.art; artNehmen(); zeigen('fehler', ''); zeichnen(); ruhig(); [...kasten.querySelectorAll('[data-tg-terminart]')].find((x) => x.dataset.tgTerminart === a.art).focus(); });
+      reihe.append(b);
+    });
+    teil('zeiten').before(reihe);
+  };
   const zeichnen = () => {
     const reihe = teil('zeiten'); reihe.textContent = '';
     const haben = teil('termine'); haben.textContent = ''; haben.hidden = !lage.termine.length;
     lage.termine.forEach((t, i) => { if (!i) haben.append('Hat schon einen Termin: '); else haben.append(', '); const a = document.createElement('a'); a.href = t.link; a.textContent = t.wann + ' (' + t.name + ')'; haben.append(a); });
+    artWahl();
     lage.zeiten.forEach((z, i) => {
       const b = document.createElement('button'); const kurz = z.nah + (z.nah.endsWith('.') ? ', ' : ' ') + z.uhr;
       b.type = 'button'; b.className = (i === 0 && 'haupt' in kasten.dataset ? 'primary' : 'secondary') + ' mit-icon'; b.dataset.tgZeit = z.beginn;
@@ -310,7 +325,7 @@
   // Der Kasten kommt nach der Seite und schiebt, was darunter steht, nach unten: Ein Klick, der dorthin unterwegs war, vergibt keinen Termin
   const ruhig = () => { kasten.classList.add('neu'); setTimeout(() => kasten.classList.remove('neu'), 700); };
   const erscheint = () => { if (!kasten.hidden) return; ruhig(); kasten.hidden = false; };
-  const laden = () => kal.schicken('/patient-karte', {patient: patient, nur: 'angebot'}, {leise: true}).then((d) => { lage = d.angebot || null; if (lage) { zeichnen(); erscheint(); } });
+  const laden = () => kal.schicken('/patient-karte', {patient: patient, nur: 'angebot'}, {leise: true}).then((d) => { lage = d.angebot || null; if (lage) { artNehmen(); zeichnen(); erscheint(); } });
   const uebergabe = (zweck) => fetch(kasten.dataset.basis + '/termin-uebergabe', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({id: form.elements.id.value, marke: kasten.dataset.marke, ...(zweck ? {zweck: zweck} : {})})})
     .then((r) => r.json().then((j) => { if (!r.ok || j.error) throw Object.assign(new Error(j.error || 'Es wurde nichts vergeben. Bitte noch einmal klicken.'), {alt: true}); return j; }), () => { throw new Error('Keine Verbindung zum Server. Es wurde nichts ' + (zweck ? 'verschickt.' : 'vergeben.')); });
   const neuLaden = () => link(location.pathname + location.search, 'Anliegen neu laden');      // am Anliegen hat sich etwas geändert: hier steht noch der alte Stand
@@ -346,7 +361,7 @@
   const andereZeit = async () => {
     if (laeuft) return;
     sperren(true); zeigen('fehler', '');
-    try { const u = await uebergabe(); location.href = lage.seite + '#anliegen=' + u.code; } catch (e) { fehler(e.message); if (e.alt) neuLaden(); }
+    try { const u = await uebergabe(); location.href = lage.seite + '?art=' + encodeURIComponent(lage.art) + '#anliegen=' + u.code; } catch (e) { fehler(e.message); if (e.alt) neuLaden(); }
   };
   window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });     // „Zurück“ im Browser: den Stand neu holen
   P.modul('kalender', 'telefon', csrf).then((m) => {

@@ -19,6 +19,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Was man braucht
 
 - Bondrucker (z. B. Epson TM-m30III), eingerichtet unter Einrichtung → Drucker.
+- Zettel aus dem Modul Kalender: Sie bekommen dasselbe Layout mit Logo und QR-Codes, aber nie Namen oder Terminart.
 - Mehrere Anmeldeplätze: Hat ein PC einen eigenen Drucker (Einrichtung → Arbeitsplätze → „Drucker je PC“), kommt der Zettel dort heraus, wo die Terminliste abgeschickt wurde. Erkannt wird der PC an seiner Adresse im Praxisnetz (Praxisherz-Agent auf dem PC); ist sie nicht eindeutig, etwa über VPN, gilt der Bondrucker für alle.
 - Praxisherz-Agent auf den Arbeitsplätzen (virtueller Drucker „vTermine“).
 

@@ -225,7 +225,7 @@ check(count(array_unique($bilder)) === 1, 'von außen nicht zu unterscheiden: ' 
 
 // ---- Weitere Terminart, „für alle“: bekannt, unbekannt, schon ein Termin – und ob jemand einen Terminlink hat, sieht man dem öffentlichen Angebot nicht an ----
 $soll = null;
-foreach (['bekannt', 'unbekannt', 'schon ein Termin', 'mit Terminlink', 'Terminlink einer anderen Terminart'] as $name) {
+foreach (['bekannt', 'unbekannt', 'schon ein Termin', 'mit Terminlink', 'Terminlink einer anderen Terminart', 'passt nicht zu den Regeln', 'online gesperrt'] as $name) {
     [$dir, $k] = neuePraxis();
     $schreiben($dir);
     if ($name === 'unbekannt') Verzeichnis::speichern(0, ['nummer' => '1', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburt' => '1980-01-01'], 'patient'); else Verzeichnis::speichern(0, $max + ['handy' => '0170 1234567'], 'patient');
@@ -236,6 +236,8 @@ foreach (['bekannt', 'unbekannt', 'schon ein Termin', 'mit Terminlink', 'Terminl
     foreach ([[$alle, 'alle'], [$link, 'link']] as [$a, $weg]) PraxisherzKalender\OnlineArten::speichern($k, $a, ['online' => $weg, 'vorlauf_tage' => '28', 'vorlauf_min' => '1440', 'homepage_anteil' => '50', 'gesperrt' => '1'], 'x');
     Online::schritt($k); bote(); Online::schritt($k); bote();
     if ($name === 'schon ein Termin') Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-14', '10:00'), 'patient' => MAX], 'x');
+    if ($name === 'passt nicht zu den Regeln') PraxisherzKalender\Regeln::speichern($alle, ['alter_von' => '90', 'versicherung' => ['privat']]);
+    if ($name === 'online gesperrt') PraxisherzKalender\Regeln::gesprochen($k, Speicher::schreiben(fn() => Termine::person($k, MAX)), ['gesprochen' => 1, 'begruendung' => 'erfundene Begründung', 'monate' => 3], 'x', true);
     if (str_contains($name, 'Terminlink')) PraxisherzKalender\Terminlink::anlegen($k, ['terminart' => $name === 'mit Terminlink' ? $alle : $link, 'patient' => MAX, 'handy' => '+491701234567', 'handy_von' => 'verzeichnis', 'vonSelbst' => true], 'x');
     $nr = (int)Terminarten::eine($alle)['nr'];
     $aussen = static fn(): array => [angebot(), zeitenVon($nr), array_values(array_map(static fn(array $a): array => array_diff_key($a, ['angebot' => 1]), array_filter(soll()['arten'], static fn(array $a): bool => $a['alle']))), soll()['texte'], soll()['buchen'], soll()['zeigen'], soll()['frei']];
@@ -246,6 +248,7 @@ foreach (['bekannt', 'unbekannt', 'schon ein Termin', 'mit Terminlink', 'Terminl
     Zeit::$jetzt = uhr('2027-01-12', '09:10'); bote(); Online::schritt($k); bote(); Online::schritt($k);
     $bild['später'] = $aussen();
     $bild['sms'] = array_values(array_filter(array_map(static fn(array $s): array => [$s['an'], preg_replace('/\?pt#[A-Za-z0-9_-]+/', '?pt#…', $s['text'])], sms($dir)), static fn(array $s): bool => !str_contains($s[1], '?pb#')));
+    if (in_array($name, ['passt nicht zu den Regeln', 'online gesperrt'], true)) check(in_array('regel', array_column(Klaeren::offen(), 'grund'), true), "$name: Das Team erfährt es");
     check(count($bild['sms']) === 1 && $bild['vorher'][1] !== [] && $bild['später'][1] !== $bild['vorher'][1], "$name: eine Bestätigung");
     Zeit::$jetzt = uhr('2027-01-12', '09:00');
     $soll ??= $bild;

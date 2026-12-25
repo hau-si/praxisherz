@@ -24,15 +24,20 @@ final class Pflege {
             Zeitsperre::loeschen();
             Erinnerung::loeschen();
             Zaehler::loeschen();
+            Erinnerungsanruf::loeschen();
             Terminlink::loeschen();
+            Warteliste::loeschen();
             Speicher::tun('DELETE FROM rueck WHERE zeit < ?', [Zeit::jetzt() - 3600]);
             // Steht ein Termin noch offen auf der Telefonliste, bleibt er auch bei kürzerer Frist so lange
             $alt = "SELECT id FROM termine WHERE tag < ? AND NOT (tag >= ? AND id IN (SELECT x.termin FROM ausfall_termine x JOIN telefonliste l ON l.id = x.zeile WHERE l.stand = 'offen'))";
             $grenze = [Zeit::plus(Zeit::heute(), -self::tage()), Zeit::plus(Zeit::heute(), -self::TAGE)];
+            Regeln::merken($alt, $grenze);
+            Auswertung::merken($alt, $grenze);
+            Regeln::loeschen();
             Ausfall::loeschen($alt, $grenze);
             Anliegen::loeschen($alt, $grenze);
             Menue::loeschen($alt, $grenze);
-            foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'erinnerungen' => 'termin', 'warteliste' => 'angebot'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
+            foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'erinnerungen' => 'termin', 'anrufe' => 'termin', 'warteliste' => 'angebot', 'terminboegen' => 'termin'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
             $n = Speicher::tun("DELETE FROM termine WHERE id IN ($alt)", $grenze);
             Online::loeschen();
             foreach (['verbund_schritte' => 'verbund', 'verbund' => 'id'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld NOT IN (SELECT verbund FROM termine WHERE verbund IS NOT NULL)");
@@ -47,12 +52,16 @@ final class Pflege {
         Nachricht::abgleichen($k);
         Erinnerung::abgleichen($k);
         Absage::abgleichen($k);
+        Warteliste::abgleichen($k);
         Kalendertage::merken(Oeffnung::paket($k));
         Zeitplaene::aufraeumen($k);
         Terminzeiten::schreiben($k);
         try { MenuePatient::runde($k); }                                                              // falls der Dienst nicht läuft; scheitert eine Zuordnung, darf das Löschen nicht ausfallen
         catch (\Throwable $e) { error_log('kalender telefonmenü: ' . get_class($e) . ' ' . basename($e->getFile()) . ':' . $e->getLine()); }
         MenueAuftrag::reste();
+        ErinnerungsanrufDienst::reste();
+        ErinnerungsanrufDienst::bereitstellen($k);                                                    // neue Uhrzeiten für die Ansagen, auch außerhalb der Anrufzeiten
+        Terminbogen::einsammeln($k);
         $n = self::loeschen();
         Anliegen::abgleichen($k);
         Online::anstossen($k);

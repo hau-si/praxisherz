@@ -227,7 +227,7 @@ class Kalender(unittest.TestCase):
         s = self.seite()
         s.goto(self.url + '/einstellungen?art=neu')
         s.get_by_label('Name', exact=True).fill('Gespräch')
-        s.get_by_label('Dauer in Minuten').fill('30')
+        s.get_by_label('Dauer in Minuten', exact=True).fill('30')
         s.get_by_role('button', name='Anlegen').click()
         s.get_by_text('Terminart gespeichert.').wait_for()
         s.get_by_label('Donnerstag', exact=True).fill('14-16')

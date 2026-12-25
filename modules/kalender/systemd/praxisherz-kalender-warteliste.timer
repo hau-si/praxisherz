@@ -1,0 +1,11 @@
+# Takt: Ein Angebot gilt mindestens 30 Minuten; fünf Minuten später ist die Zeit wieder frei oder der nächste gefragt. Nur mit der Marke am Dienst (Condition…).
+[Unit]
+Description=Praxisherz Modul kalender (Warteliste, alle fünf Minuten)
+
+[Timer]
+OnCalendar=*:2/5
+OnBootSec=2min
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target

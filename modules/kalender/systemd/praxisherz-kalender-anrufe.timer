@@ -1,0 +1,10 @@
+# Takt: Sieht in den Stunden, in denen angerufen werden darf, alle fünf Minuten nach dem nächsten fälligen Anruf. Nur mit der Marke am Dienst (Condition…).
+[Unit]
+Description=Praxisherz Modul kalender (automatische Anrufe vor dem Termin, alle fünf Minuten)
+
+[Timer]
+OnCalendar=*-*-* 08..19:0/5
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target
