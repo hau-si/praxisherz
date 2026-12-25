@@ -109,6 +109,9 @@ $a = $tun(['aktion' => 'vergeben', 'von_seite' => 'vergeben', 'terminart' => 'ak
 check(str_contains($a['ort'], '&bei=' . $id('Dr. Muster')), 'nach „belegt“ bleibt die Wahl: ' . $a['ort']);
 $h = anfrage('/woche?tag=2027-01-14')['html']; check(preg_match_all('/title="10:00 Beispiel\d+, Dr\. (Beispiel|Muster)"/', $h) === 2 && str_contains($klar(anfrage('/druck?tag=2027-01-14')['html']), 'Beispiel (Dr. Muster)'), 'Woche und Druck nennen beide: ' . implode(' ', preg_match_all('/title="[^"]*10:0[^"]*"/', $h, $mm) ? $mm[0] : []));
 
+// Nur die MFA hat dort Zeiten: Die freie Zeile nennt die Terminart
+Terminarten::zeitenSpeichern($k, $blut, ['do' => '10-11, 14-15']); check(str_contains($klar(anfrage('/?tag=2027-01-14')['html']), '14:00 frei für Blutabnahme Eintragen'), 'Terminart in der freien Zeile'); Terminarten::zeitenSpeichern($k, $blut, ['do' => '10-11']);
+
 // ==== Nicht da (Modul Personal) ============================================================================================
 $melden = static function (array $weg) use ($dir): void { file_put_contents("$dir/personal/besetzung.json", json_encode(['format' => 1, 'von' => '2027-01-12', 'bis' => '2027-04-14', 'mindest' => true, 'knapp' => [], 'weg' => $weg])); };
 Terminarten::zeitenSpeichern($k, 'akut', ['do' => '10-13'] + WOCHE);

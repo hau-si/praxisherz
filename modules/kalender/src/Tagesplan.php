@@ -25,9 +25,9 @@ final class Tagesplan {
             foreach ($f['plaetze'] as $p) if ($p['online'] && $p['ende'] > Zeit::jetzt()) $online[$p['beginn']] ??= ['typ' => 'online', 'beginn' => $p['beginn'], 'ende' => $p['ende'], 'uhr' => $p['uhr'], 'arten' => [(string)$a['kennung']], 'geht' => in_array($p['beginn'], $geht, true)];
             elseif ($p['frei'] || $p['mehr']) {
                 $frei[$p['beginn']] ??= ['typ' => 'frei', 'beginn' => $p['beginn'], 'ende' => $p['ende'], 'uhr' => $p['uhr'], 'arten' => [], 'mehr' => true, 'luft' => false, 'knapp' => false, 'voll' => false, 'bei' => [], 'von' => $p['geliehen'], 'draussen' => in_array($p['beginn'], array_column($draussen, 'beginn'), true)];
-                $frei[$p['beginn']]['arten'][] = (string)$a['kennung'];
-                $frei[$p['beginn']]['bei'] = array_values(array_unique([...$frei[$p['beginn']]['bei'], ...$p['bei']]));
-                if ($p['geliehen'] === '') $frei[$p['beginn']]['von'] = '';
+                // Vorn steht, was „Eintragen“ öffnet: die erste Terminart, die dort wirklich frei ist. Von ihr sind auch die Personen
+                if (!$frei[$p['beginn']]['arten'] || ($p['frei'] && $frei[$p['beginn']]['mehr'])) { array_unshift($frei[$p['beginn']]['arten'], (string)$a['kennung']); $frei[$p['beginn']]['bei'] = $p['bei']; $frei[$p['beginn']]['von'] = $p['geliehen']; }
+                else $frei[$p['beginn']]['arten'][] = (string)$a['kennung'];
                 if ($p['frei']) $frei[$p['beginn']]['mehr'] = false;
                 if ($p['grund'] === Frei::LUFT) $frei[$p['beginn']]['luft'] = true;
                 if ($p['grund'] === Frei::KNAPP) $frei[$p['beginn']]['knapp'] = true;
@@ -35,7 +35,8 @@ final class Tagesplan {
             }
         }
         $namen = Ressourcen::mehrere() ? array_column(Ressourcen::liste(), 'name', 'id') : [];
-        foreach ($frei as &$x) $x['bei'] = array_values(array_intersect_key($namen, array_flip($x['bei'])));
+        $arten = array_column(Terminarten::liste(), 'name', 'kennung');
+        foreach ($frei as &$x) { $x['bei'] = array_values(array_intersect_key($namen, array_flip($x['bei']))); $x['nur'] = in_array(array_key_first($arten), $x['arten'], true) ? '' : (string)$arten[$x['arten'][0]]; }
         unset($x);
         $wer = $namen ? Ressourcen::jeTermin($tag) : [];
         $termine = array_map(static fn(array $t): array => ['typ' => 'termin', 'bei' => $wer[$t['id']]['name'] ?? ''] + $t, Termine::amTag($k, $tag));

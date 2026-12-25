@@ -116,9 +116,12 @@ final class TagAnsicht extends Ansicht {
 
     // ---- Tagesliste -------------------------------------------------------------------------------------------------
 
+    /** Terminzeiten aller Terminarten zusammen, der Reihe nach. @param array<string,string> $zeiten */
+    private static function zeiten(array $zeiten): string { return count($zeiten) < 2 ? implode('', $zeiten) : Zeit::zeitraeumeText(Zeitplan::verschmolzen(array_merge(...array_values(array_map(Zeit::zeitraeume(...), $zeiten))))); }
+
     private static function zahlen(array $p): string {
         $z = $p['zahlen'];
-        return implode(' · ', array_filter([implode(', ', array_unique($p['zeiten'])) . ($p['zeiten'] ? ' Uhr' : ''), TagZeiten::ausnahme($p['tag'], $p), $p['zeiten'] ? '<strong>' . $z['frei'] . ' frei</strong>' : '', $z['luft'] ? $z['luft'] . ' Luft' : '', $z['online'] ? $z['online'] . ' online angeboten' : '', $z['fertig'] ? $z['fertig'] . ' fertig' : '', $z['da'] ? $z['da'] . ($z['da'] === 1 ? ' wartet' : ' warten') : '', $z['offen'] ? $z['offen'] . ' vergeben' : '', $z['weg'] ? $z['weg'] . ' nicht erschienen' : '']));
+        return implode(' · ', array_filter([self::zeiten($p['zeiten']) . ($p['zeiten'] ? ' Uhr' : ''), TagZeiten::ausnahme($p['tag'], $p), $p['zeiten'] ? '<strong>' . $z['frei'] . ' frei</strong>' : '', $z['luft'] ? $z['luft'] . ' Luft' : '', $z['online'] ? $z['online'] . ' online angeboten' : '', $z['fertig'] ? $z['fertig'] . ' fertig' : '', $z['da'] ? $z['da'] . ($z['da'] === 1 ? ' wartet' : ' warten') : '', $z['offen'] ? $z['offen'] . ' vergeben' : '', $z['weg'] ? $z['weg'] . ' nicht erschienen' : '']));
     }
 
     private static function zu(array $p): string {
@@ -247,9 +250,9 @@ final class TagAnsicht extends Ansicht {
             . '<details class="plus-menue"><summary class="ib" title="Mehr" aria-label="Mehr zu ' . $z['uhr'] . '">' . self::ico('mehr') . '</summary><div class="plus-menue-liste"><a href="' . SperrAnsicht::adresse($tag, $z['uhr'] . '-' . Zeit::uhrVon($z['ende'])) . '">Zeit sperren</a></div></details></div></li>';
     }
 
-    /** Hinter „frei“: bei wem, von welcher Terminart, auch online */
+    /** Hinter „frei“: wofür (nur, wenn es nicht die erste Terminart ist), bei wem, von welcher Terminart, auch online */
     public static function dazu(array $z): string {
-        return ($z['bei'] ? ' bei ' . self::h(implode(', ', $z['bei'])) : '') . ($z['von'] !== '' ? ' <small>von ' . self::h($z['von']) . '</small>' : '') . ($z['draussen'] ? ' <small>auch online angeboten</small>' : '');
+        return ($z['nur'] !== '' ? ' für ' . self::h($z['nur']) : '') . ($z['bei'] ? ' bei ' . self::h(implode(', ', $z['bei'])) : '') . ($z['von'] !== '' ? ' <small>von ' . self::h($z['von']) . '</small>' : '') . ($z['draussen'] ? ' <small>auch online angeboten</small>' : '');
     }
 
     /** Zeit, die gerade auf der Homepage steht */

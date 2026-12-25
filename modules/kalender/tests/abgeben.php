@@ -117,6 +117,7 @@ check($text($tun(['aktion' => 'art-abgeben', 'art' => $check, 'reserve_tage' => 
 Abgeben::speichern($check, ['reserve_tage' => '3', 'an' => ['akut']]);
 $h = $klar(anfrage('/?tag=2027-01-14')['html']); check(str_contains($h, '15:05 frei von Check-up') && str_contains($h, '15:00 frei'), substr($h, 0, 3000));
 $h = $klar(anfrage('/woche?tag=2027-01-14')['html']); check(str_contains($h, 'Akuttermin von Check-up'), $h);
+check(!str_contains($klar(anfrage('/woche?tag=2027-01-21')['html']), 'von Check-up'), 'vor dem Stichtag kein leerer Block');
 check(str_contains($klar(anfrage('/druck?tag=2027-01-14')['html']), '15:05'), 'Druck');
 
 // ==== Online ==============================================================================================================

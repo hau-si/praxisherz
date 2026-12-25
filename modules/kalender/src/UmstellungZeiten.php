@@ -12,7 +12,7 @@ final class UmstellungZeiten {
         // praxisurlaube = Praxisurlaub aus Öffnungszeiten, gemerkt, weil das Paket der Basis Beendetes weglässt; nach = erster Praxistag danach, fest, sobald er erreicht ist.
         // t2med_gesperrt = welche Zeiten jemand als „in T2med gesperrt“ bestätigt hat, je Zeile und je Eintreten (ab = erster Tag; '' = jede Woche).
         // tage.besetzung_wer = wer „Unterbesetzt“ von Hand eingestellt hat (tage.wer gehört zur Tagessperre).
-        // reserve_fuer, reserve_tage, max_tag, max_woche, termine.reserve, zeitsperren.ressource: vorgesehen für Höchstzahl, Abgeben, Personen und Geräte.
+        // reserve_fuer, reserve_tage, max_tag, max_woche, termine.reserve, zeitsperren.ressource: für Höchstzahl (Obergrenze), freie Zeiten abgeben (Abgeben), Personen und Geräte (Ressourcen).
         $pdo->exec("CREATE TABLE zeitplaene(id INTEGER PRIMARY KEY AUTOINCREMENT, terminart TEXT NOT NULL REFERENCES terminarten(kennung),
                 regel TEXT NOT NULL CHECK(regel IN ('normal','tag','nach_urlaub','vor_urlaub','quartal_anfang','quartal_ende')),
                 ab TEXT NOT NULL DEFAULT '', wochen INT NOT NULL DEFAULT 0 CHECK(wochen BETWEEN 0 AND 4), je_person INT NOT NULL DEFAULT 0, wer TEXT NOT NULL DEFAULT '', zeit INT NOT NULL DEFAULT 0,

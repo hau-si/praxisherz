@@ -53,6 +53,8 @@ final class WocheAnsicht extends Ansicht {
                 $plaetze = array_values(array_filter($f['plaetze'], static fn(array $p): bool => $p['fenster'] === $x['id']));
                 if (!$plaetze) continue;                                             // zwei Personen mit denselben eigenen Zeiten: ein Block genügt
                 $n = count(array_filter($plaetze, static fn(array $p): bool => $p['frei']));
+                // Geliehene Zeiten ohne freien Platz und ohne eigenen Termin sagen nichts: Sie stehen schon bei der anderen Terminart
+                if ($x['geliehen'] !== '' && !$n && !array_filter($plaetze, static fn(array $p): bool => $p['online'] || $p['mehr']) && !array_filter($termine, static fn(array $t): bool => $t['terminart'] === $a['kennung'] && in_array($t['beginn'], array_column($plaetze, 'beginn'), true))) continue;
                 $frei += $n;
                 $bloecke[] = [$x['von'], self::block($a, $x, $plaetze, $n, $termine, $am < $heute, $am)];
             }
