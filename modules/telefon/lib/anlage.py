@@ -430,6 +430,12 @@ def check(cfg: dict) -> dict:
         out['kienzlefon']['einfach'] = kzf_einfach.pruefen(kz.get('einfach'))
     except kzf_einfach.Fehler as e:
         raise Fehler(f'Einfacher Ablauf: {e}') from None
+    # Texte zum Akuttermin im Telefonmenü (lib/kzf_akut.py); ein- und ausgeschaltet wird es im Modul Kalender
+    import kzf_akut
+    try:
+        out['kienzlefon']['akut'] = kzf_akut.pruefen(kz.get('akut'))
+    except kzf_akut.Fehler as e:
+        raise Fehler(f'Akuttermin: {e}') from None
     if out['kienzlefon']['rufgruppen'] and not out['kienzlefon']['aktiv']:
         raise Fehler('Rufgruppen brauchen das eingeschaltete Sprachmenü.')
     out['kienzlefon']['klingeln'] = klingeln_pruefen(kz.get('klingeln'), [str(x['nummer']) for x in out['nebenstellen'] if x['warteschlange']])
@@ -2162,6 +2168,7 @@ def anwenden(cfg: dict) -> dict:
         rufstufen_nullen(c)
         KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
         write(KZF_DATA / 'einfach.json', json.dumps(c['kienzlefon']['einfach'], ensure_ascii=False, indent=1) + '\n', 0o640)
+        write(KZF_DATA / 'akut.json', json.dumps(c['kienzlefon']['akut'], ensure_ascii=False, indent=1) + '\n', 0o640)
         write(KZF_DATA / 'rueckruf.json', json.dumps(c['warteschlange']['rueckruf'], ensure_ascii=False, indent=1) + '\n', 0o640)
     old = ''
     for name in ('pjsip.conf', 'pjsip-kfx-telefonie.conf'):

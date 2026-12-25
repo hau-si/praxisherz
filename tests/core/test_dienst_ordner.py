@@ -59,6 +59,23 @@ class Dienstordner(unittest.TestCase):
             for datei in (WURZEL / 'modules' / mid / 'systemd').iterdir():
                 self.assertIn(f'"{datei.name}"', manifest, 'Dienst wird sonst nie eingerichtet')
 
+    def test_akuttermin_im_telefonmenue(self):
+        """Der Dienst schreibt Antworten für das Telefon und SMS; ein Zeitgeber startet ihn, nie eine .path-Einheit (sie liefe in einer Schleife, solange die Marke liegt)."""
+        ordner = WURZEL / 'modules/kalender/systemd'
+        pfade = dict(strenge_dienste('kalender'))
+        menue = pfade[ordner / 'praxisherz-kalender-menue.service'].split()
+        self.assertEqual(menue, pfade[ordner / 'praxisherz-kalender-online.service'].split())
+        for o in ('austausch/kalender_telefon', 'nachrichten/kalender', 'patienten'):
+            self.assertIn('-/var/spool/praxisherz/' + o, menue)
+        text = {n: (ordner / f'praxisherz-kalender-{n}.service').read_text(encoding='utf-8') for n in ('menue', 'online')}
+        art = re.compile(r'(Restrict|Protect|Private|No|Lock|SystemCall|Capability|UMask|User|LogLevel|Syslog)')
+        schutz = {n: sorted(z for z in t.splitlines() if art.match(z)) for n, t in text.items()}
+        self.assertEqual(schutz['menue'], schutz['online'])
+        self.assertIn('\nExecStart=/usr/bin/php /opt/praxisherz/kalender/current/lib/haken.php menue\n', text['menue'])
+        self.assertIn('\nConditionPathExists=/var/lib/praxisherz/kalender/menue.an\n', text['menue'])
+        self.assertFalse((ordner / 'praxisherz-kalender-menue.path').exists())
+        self.assertRegex((ordner / 'praxisherz-kalender-menue.timer').read_text(encoding='utf-8'), r'(?m)^OnCalendar=\*-\*-\* \*:\*:00$')
+
     def test_vorrang_bei_speicher_und_rechenzeit(self):
         """Telefon und Anmeldung gehen vor; was viel rechnet oder viel Speicher hält, weicht zuerst."""
         def wert(pfad, name):
@@ -76,8 +93,9 @@ class Dienstordner(unittest.TestCase):
     def test_minutendienste_fuellen_das_protokoll_nicht(self):
         """LogLevelMax=notice nur zusammen mit SyslogLevel=notice (sonst fehlten auch die eigenen Zeilen) und nur bei Takt bis 60 s."""
         for t in [*(WURZEL / 'installer/vorlagen').glob('*.timer'), *(WURZEL / 'modules').glob('*/systemd/*.timer')]:
-            m = re.search(r'^OnUnit(?:Active|Inactive)Sec=(\d+)(s|min)$', t.read_text(encoding='utf-8'), re.M)
-            oft = bool(m) and int(m.group(1)) * (60 if m.group(2) == 'min' else 1) <= 60
+            takt = t.read_text(encoding='utf-8')
+            m = re.search(r'^OnUnit(?:Active|Inactive)Sec=(\d+)(s|min)$', takt, re.M)
+            oft = (bool(m) and int(m.group(1)) * (60 if m.group(2) == 'min' else 1) <= 60) or '\nOnCalendar=*-*-* *:*:00\n' in takt      # beides heißt: jede Minute
             text = t.with_suffix('.service').read_text(encoding='utf-8') if t.with_suffix('.service').exists() else ''
             self.assertEqual((oft, oft), ('\nLogLevelMax=notice\n' in text, '\nSyslogLevel=notice\n' in text), t.name)
 

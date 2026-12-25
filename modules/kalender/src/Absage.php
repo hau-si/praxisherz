@@ -66,8 +66,8 @@ final class Absage {
         return $wege;
     }
 
-    /** Online gebucht, und die getippte Nummer steht nicht beim Patienten: Wer das ist, steht nicht fest. */
-    public static function selbst(array $t): bool { return $t['quelle'] === 'homepage' && $t['handy_von'] === 'patient' && $t['handy'] !== ''; }
+    /** Selbst gebucht (Homepage, Telefonmenü), und die Nummer steht nicht beim Patienten: Wer das ist, steht nicht fest. */
+    public static function selbst(array $t): bool { return Termine::selbstGebucht($t) && $t['handy_von'] === 'patient' && $t['handy'] !== ''; }
 
     /** Steht am Termin keine Nummer oder eine, die im Verzeichnis nicht mehr gilt, zählt die dort hinterlegte. */
     private static function mitNummer(array $t): array {

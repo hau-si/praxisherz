@@ -181,12 +181,12 @@ final class Nachricht {
     private const ABGELEGT = 'abgelegt';
 
     /**
-     * Bestätigung einer Online-Buchung oder -Absage vormerken (in der Schreibsperre). Sie geht immer an die Nummer, die der Patient eingetippt hat, und bei allen zur gleichen
-     * Zeit: Ob jemand bekannt ist, schon einen Termin hat oder keine SMS möchte, darf man ihr nicht ansehen. Das Team sieht es am Termin.
+     * Bestätigung einer Buchung oder Absage vormerken, die der Patient selbst gemacht hat (in der Schreibsperre). Sie geht immer an die Nummer, die er eingetippt oder mit der er angerufen hat, und bei allen zur gleichen
+     * Zeit: Ob jemand bekannt ist, schon einen Termin hat oder keine SMS möchte, darf man ihr nicht ansehen. Das Team sieht es am Termin. $wer = woher der Wunsch kam („Homepage“ oder „Telefon“).
      */
-    public static function vormerken(int $termin, string $art): void {
+    public static function vormerken(int $termin, string $art, string $wer = 'Homepage'): void {
         $jetzt = Zeit::jetzt();
-        Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer, ab) SELECT id, ?, fassung, 'wartet', ?, 'Homepage', ? FROM termine WHERE id = ?", [$art, $jetzt, (intdiv($jetzt, self::TAKT) + 1) * self::TAKT + random_int(0, 60), $termin]);
+        Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer, ab) SELECT id, ?, fassung, 'wartet', ?, ?, ? FROM termine WHERE id = ?", [$art, $jetzt, $wer, (intdiv($jetzt, self::TAKT) + 1) * self::TAKT + random_int(0, 60), $termin]);
     }
 
     /** Der Termin gilt doch: Wartete seine Bestätigung beim Absagen noch und ging deshalb nicht hinaus, kommt sie jetzt (in der Schreibsperre). */

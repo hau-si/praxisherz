@@ -511,6 +511,7 @@ final class EinstAnsicht extends Ansicht {
                 $extra .= '<p class="muted">Vertretungen und Bereitschaftsdienst stehen in den Öffnungszeiten der Praxis.' . (self::darfZeiten() ? ' ' . tf_modul()->ziel('zeiten') : '') . '</p>';
             }
             $out[$id] = [$titel, $knapp[$id], self::karte($id, $titel, '', '<p class="muted">' . $h($text) . '</p>' . $extra . self::einfachForm($csrf, self::einfachTexte($e, $namen)))];
+            if ($id === 'e-termin' && $e['tasten']['termin'] !== '' && ($akut = AkutAnsicht::baustein($csrf)) !== null) $out['e-akut'] = $akut;
         }
         return $out;
     }
@@ -539,6 +540,7 @@ final class EinstAnsicht extends Ansicht {
         $anliegen = static fn(string $farbe) => [
             $t['rezept'] !== '' ? $knoten('e-rezept', 'notiz', $taste('rezept', 'Rezept oder Überweisung'), '', $farbe) : '',
             $t['termin'] !== '' ? $knoten('e-termin', 'kalender', $taste('termin', 'Terminwunsch'), '', $farbe) : '',
+            $knoten('e-akut', 'kalender', 'Akuttermin buchen', '', $farbe),
             $knoten('e-person', 'person', 'Name, je nach Nummer Geburtsdatum', ''),
             $knoten('', 'notiz', 'Anliegen aufnehmen', 'steht danach unter „Anliegen“ mit Aufnahme und Text', '', tf_basis() . '/'),
         ];

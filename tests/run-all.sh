@@ -11,7 +11,7 @@ GEWAEHLT=" ${*:-$GRUPPEN} "
 for g in $GEWAEHLT; do case " $GRUPPEN " in *" $g "*) ;; *) echo "Unbekannte Gruppe: $g (möglich: $GRUPPEN)"; exit 2 ;; esac; done
 gruppe() { local g; for g in "$@"; do case "$GEWAEHLT" in *" $g "*) return 0 ;; esac; done; return 1; }
 # Tests der Telefonanlage: die lange laufenden Dateien bilden die Gruppe „anlage“, alles Übrige gehört zu „telefon“.
-TELEFON_ANLAGE='test_rueckruf test_zeiten'
+TELEFON_ANLAGE='test_akut_kalender test_rueckruf test_zeiten'
 telefon_tests() {
   local f n
   for f in modules/telefon/tests/test_*.py; do
@@ -149,8 +149,8 @@ if gruppe telefon; then
 step 'Modul Telefon (modules/telefon/tests)'
 python3 -B -m py_compile modules/telefon/lib/anlage.py modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/lib/kfx/fax-dienst modules/telefon/lib/kfx/fax-empfangen \
   modules/telefon/lib/kfx/faxdienst.py modules/telefon/lib/zeiten-abgleich modules/telefon/tests/test_pc_telefon.py \
-  modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_live.py modules/telefon/lib/kzf_rueckruf.py modules/telefon/lib/rueckruf.agi modules/telefon/lib/einfach-erzeugen modules/telefon/lib/kzf-bin/kienzlefon-agi
-if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/telefon/lib/anlage.py modules/telefon/lib/zeiten-abgleich modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_live.py modules/telefon/lib/kzf_rueckruf.py modules/telefon/lib/rueckruf.agi modules/telefon/lib/einfach-erzeugen modules/telefon/lib/ansagen-auftrag modules/telefon/lib/kzf-bin/kienzlefon-agi modules/telefon/lib/kzf_anpassung.py modules/telefon/lib/kzf-bin/kienzlefon-worker modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/tests; fi
+  modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_akut.py modules/telefon/lib/kzf_live.py modules/telefon/lib/kzf_rueckruf.py modules/telefon/lib/rueckruf.agi modules/telefon/lib/einfach-erzeugen modules/telefon/lib/kzf-bin/kienzlefon-agi
+if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/telefon/lib/anlage.py modules/telefon/lib/zeiten-abgleich modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_akut.py modules/telefon/lib/kzf_live.py modules/telefon/lib/kzf_rueckruf.py modules/telefon/lib/rueckruf.agi modules/telefon/lib/einfach-erzeugen modules/telefon/lib/ansagen-auftrag modules/telefon/lib/kzf-bin/kienzlefon-agi modules/telefon/lib/kzf_anpassung.py modules/telefon/lib/kzf-bin/kienzlefon-worker modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/tests; fi
 php modules/telefon/tests/telefon.php
 php modules/telefon/tests/agent-telefon.php
 php modules/telefon/tests/seiten.php
@@ -173,6 +173,7 @@ php modules/telefon/tests/auskunft.php
 php modules/telefon/tests/patientenaufruf.php
 php modules/telefon/tests/band.php
 php modules/telefon/tests/pc-telefon.php
+php modules/telefon/tests/akut.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/telefon/module.toml | head -1)" modules/telefon/VERSION || { echo 'modules/telefon/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/telefon/bin/*; do sh -n "$h"; done
 # Kienzlefon 2.7 (unverändert übernommen): eigene Tests, ohne die nicht übernommenen Bash-Installer (HERKUNFT.md).
@@ -309,6 +310,9 @@ php modules/kalender/tests/anruf.php
 php modules/kalender/tests/mehrere.php
 php modules/kalender/tests/buchung_seiten.php
 php modules/kalender/tests/woerter.php
+php modules/kalender/tests/menue.php
+php modules/kalender/tests/menue_gleich.php
+php modules/kalender/tests/menue_seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kalender/module.toml | head -1)" modules/kalender/VERSION || { echo 'modules/kalender/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/kalender/bin/*; do sh -n "$h"; done
 fi

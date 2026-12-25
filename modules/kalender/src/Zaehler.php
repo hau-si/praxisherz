@@ -41,9 +41,9 @@ final class Zaehler {
         return $warn > 0 && $zeit > (int)$t['beginn'] - $warn * 60 && $zeit <= (int)$t['beginn'];
     }
 
-    /** Steht sicher fest, wer das ist? Online nur, wenn Name, Geburtsdatum und hinterlegte Nummer stimmten; sonst braucht es eine Patientennummer. */
+    /** Steht sicher fest, wer das ist? Hat er selbst gebucht, nur, wenn Name, Geburtsdatum und hinterlegte Nummer stimmten; sonst braucht es eine Patientennummer. */
     public static function sicher(array $t): bool {
-        return $t['person'] !== null && ($t['quelle'] !== 'homepage' || (int)$t['sicher'] === 1) && Speicher::zahl('SELECT COUNT(*) FROM personen WHERE id = ? AND nummer_hash IS NOT NULL', [$t['person']]) > 0;
+        return $t['person'] !== null && (!Termine::selbstGebucht($t) || (int)$t['sicher'] === 1) && Speicher::zahl('SELECT COUNT(*) FROM personen WHERE id = ? AND nummer_hash IS NOT NULL', [$t['person']]) > 0;
     }
 
     /** Einmal je Termin und Anlass zählen. $t = Zeile aus termine; $zeit = wann der Patient absagte oder verschob (0 = zählt immer, „nicht erschienen“) */

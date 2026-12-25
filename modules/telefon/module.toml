@@ -213,7 +213,7 @@ exclude = ["/var/lib/praxisherz/telefon/firmware", "/var/lib/praxisherz/telefon/
 [[backup.optional]]
 id = "ansagen"
 label = "Erzeugte Sprachdateien der Ansagen (lassen sich neu erzeugen; mit Google kostet das Anfragen)"
-paths = ["/var/lib/praxisherz/telefon/kienzlefon/ansagen-master", "/var/lib/praxisherz/telefon/kienzlefon/einfach", "/var/lib/praxisherz/telefon/kienzlefon/live"]
+paths = ["/var/lib/praxisherz/telefon/kienzlefon/ansagen-master", "/var/lib/praxisherz/telefon/kienzlefon/einfach", "/var/lib/praxisherz/telefon/kienzlefon/live", "/var/lib/praxisherz/telefon/kienzlefon/akut"]
 default = false
 
 [setup]

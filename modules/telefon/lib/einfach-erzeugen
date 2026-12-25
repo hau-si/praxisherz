@@ -15,6 +15,7 @@ if _venv.is_file() and not os.environ.get('PRAXISHERZ_PIPER_UMGEBUNG'):
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import anlage  # noqa: E402
+import kzf_akut  # noqa: E402
 import kzf_einfach  # noqa: E402
 import kzf_live  # noqa: E402
 import kzf_rueckruf  # noqa: E402
@@ -51,7 +52,12 @@ def main() -> int:
                 continue
     print(kzf_einfach.erzeugen(config, anlage.KZF_DATA, paket(), eigene=eigene))
     print(kzf_live.erzeugen(config, anlage.KZF_DATA, DATA))      # feste Ansagen des Gesprächs mit der KI (lib/kzf_live.py)
-    print(kzf_rueckruf.erzeugen(config, anlage.KZF_DATA))        # Rückruf aus der Warteschlange (lib/kzf_rueckruf.py)
+    rueckruf = kzf_rueckruf.erzeugen(config, anlage.KZF_DATA)    # Rückruf aus der Warteschlange (lib/kzf_rueckruf.py)
+    try:
+        print(kzf_akut.erzeugen(config, anlage.KZF_DATA))        # Akuttermin im Telefonmenü (lib/kzf_akut.py)
+    except Exception as e:  # noqa: BLE001 – freiwillig: Fehlt davon etwas, bucht nur das Menü nicht. Ansagen zu Urlaub und Schließung dürfen daran nie scheitern
+        print(f'Akuttermin am Telefon: Ansagen nicht erzeugt ({type(e).__name__})', file=sys.stderr)
+    print(rueckruf)
     return 0
 
 

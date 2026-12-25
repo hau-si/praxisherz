@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzKalender;
 
 /**
- * Einstellungen: Rahmen und Reihenfolge der neun Bereiche, rechts grau der Zustand. Jeder Bereich kommt als [Inhalt, Zustand] aus seiner Klasse, null = gibt es nicht.
+ * Einstellungen: Rahmen und Reihenfolge der zehn Bereiche, rechts grau der Zustand. Jeder Bereich kommt als [Inhalt, Zustand] aus seiner Klasse, null = gibt es nicht.
  * Kein Teil des Moduls legt weitere Bereiche an.
  */
 final class EinstAnsicht extends Ansicht {
@@ -14,6 +14,7 @@ final class EinstAnsicht extends Ansicht {
         return '<div data-einst>'
             . self::bereich('<details class="fold" id="zeiten" data-symbol="kalender" open><summary><h2>Terminzeiten</h2>', ZeitenAnsicht::bereich($k, $arten, $wahl, $mehr, $zeile, $neu))
             . self::bereich('<details class="fold" id="online" data-symbol="bildschirm"><summary><h2>Online buchen</h2>', EinstOnline::bereich($k, $mehr))
+            . self::bereich('<details class="fold" id="telefonmenue" data-symbol="telefon"><summary><h2>Am Telefon buchen</h2>', EinstMenue::bereich($k))
             . self::bereich($erinnern === '' ? '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>SMS an Patienten</h2>' : '<details class="fold" id="erinnerung" data-symbol="sms"><summary><h2>Erinnerung und SMS</h2>', self::nachrichten($k, $erinnern))
             . self::bereich('<details class="fold" id="anlaesse" data-symbol="liste"><summary><h2>Anlässe</h2>', EinstWoerter::anlaesse($arten))
             . self::bereich('<details class="fold" id="woerter" data-symbol="warnung"><summary><h2>Notfall- und Krisenwörter</h2>', EinstWoerter::woerter())

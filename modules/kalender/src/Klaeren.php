@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzKalender;
 
 /**
- * „Bitte klären“ nach einer Online-Buchung: Dem Patienten sagt die Homepage nie, dass etwas auffiel (sonst ließe sich ausprobieren, wer hier Patient ist). Dafür steht
+ * „Bitte klären“ nach einer Buchung auf der Homepage oder am Telefonmenü: Dem Patienten sagt niemand, dass etwas auffiel (sonst ließe sich ausprobieren, wer hier Patient ist). Dafür steht
  * es hier, je Fall eine Zeile mit einem Knopf. „Erledigt“ merkt sich, wer und wann. In der Tabelle stehen nur Nummern, nie Angaben zum Patienten.
  */
 final class Klaeren {
@@ -25,6 +25,8 @@ final class Klaeren {
         'verschieben_spaet' => 'Zu kurz vorher.',
         'verschieben_weg' => 'Die Zeit war schon weg.',
         'abstand' => 'hat online eine andere Zeit gewählt. Der Abstand zu einem anderen Termin passt nicht mehr.',
+        // Am Telefonmenü gebucht (Termine::menue): Der Name steht nur auf Band; erledigt sich mit der Zuordnung
+        'telefon' => 'hat am Telefon gebucht. Bitte Aufnahme anhören und Patient zuordnen.',
         'verschieben_nachher' => 'Der Wunsch kam erst nach der Uhrzeit des Termins hier an. Bitte anrufen.',
     ];
     private const OFFEN = "('halten', 'vorgemerkt', 'gebucht')";
@@ -68,6 +70,9 @@ final class Klaeren {
     }
 
     public static function erledigt(int $id, string $wer): void { Speicher::tun('UPDATE klaeren SET erledigt = ?, wer = ? WHERE id = ? AND erledigt = 0', [Zeit::jetzt(), mb_substr($wer, 0, 120), $id]); }
+
+    /** Diese Fälle eines Termins haben sich erledigt. @param list<string> $gruende */
+    public static function erledigtZu(int $termin, array $gruende, string $wer): void { foreach ($gruende as $g) Speicher::tun('UPDATE klaeren SET erledigt = ?, wer = ? WHERE termin = ? AND grund = ? AND erledigt = 0', [Zeit::jetzt(), mb_substr($wer, 0, 120), $termin, $g]); }
 
     /** „Zeit freigeben“ nach einer unlesbaren oder fehlenden Buchung. */
     public static function freigeben(\PraxisherzModul $k, int $id, string $wer): void {

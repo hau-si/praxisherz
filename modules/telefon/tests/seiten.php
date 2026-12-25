@@ -236,6 +236,22 @@ $o = aufruf($dir, '/telefon/sprachmenue?b=e-person', 'sprachmenue', 'benutzer', 
 check(str_contains($o, 'Gespeichert.') && str_contains($o, 'Danke und auf Wiederhören.') && is_file("$dir/daten/kienzlefon/einfach.json")
     && str_contains((string)file_get_contents("$dir/daten/kienzlefon/einfach.json"), 'Danke und auf'), 'Einfach: Text gespeichert und an die Anlage gegeben');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'einfach-speichern', 'praxisherz-csrf' => $csrf]), 'fehlt das Recht'), 'Einfach nur mit Recht');
+// Akuttermin im Telefonmenü: Baustein nur mit Kalender, Texte, Hörprobe nur mit Recht und festen Namen
+$mitKalender = ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => ['/telefon/' => 'Telefon', '/kalender/' => 'Kalender'], 'ids' => ['/telefon/' => 'telefon', '/kalender/' => 'kalender']]))];
+check(!str_contains(aufruf($dir, '/telefon/sprachmenue?b=e-akut', 'sprachmenue'), 'Akuttermin buchen'), 'ohne Kalender kein Baustein');
+$o = aufruf($dir, '/telefon/sprachmenue?b=e-akut', 'sprachmenue', 'benutzer', [], 0, $mitKalender);
+check(str_contains($o, 'href="/telefon/sprachmenue?b=e-akut#tf-bereich" aria-current="true"') && str_contains($o, 'href="/kalender/einstellungen#telefonmenue"') && str_contains($o, '<small>ausgeschaltet</small>')
+    && strpos($o, 'b=e-termin#') < strpos($o, 'b=e-akut#') && str_contains($o, 'name="aktion" value="akut-speichern"'), 'Baustein Akuttermin unter dem Terminwunsch');
+$o = aufruf($dir, '/telefon/sprachmenue?b=e-akut', 'sprachmenue', 'benutzer', ['aktion' => 'akut-speichern', 'praxisherz-csrf' => $csrf, 'text' => ['akut_frei' => 'Diese Zeiten sind frei:']], 0, $mitKalender);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, '>Diese Zeiten sind frei:</textarea>') && str_contains((string)file_get_contents("$dir/daten/kienzlefon/akut.json"), 'Diese Zeiten sind frei:'), 'Text gespeichert und an die Anlage gegeben');
+$o = aufruf($dir, '/telefon/sprachmenue?b=e-akut', 'sprachmenue', 'benutzer', ['aktion' => 'akut-speichern', 'praxisherz-csrf' => $csrf, 'text' => ['akut_notfall' => 'Legen Sie auf.']], 0, $mitKalender);
+check(!str_contains($o, 'Gespeichert.') && str_contains($o, '1 1 2'), 'ohne Notruf abgelehnt');
+check(str_contains(aufruf($dir, '/telefon/sprachmenue', 'vorgaenge', 'benutzer', ['aktion' => 'akut-speichern', 'praxisherz-csrf' => $csrf]), '#CODE=403'), 'Texte nur mit Recht');
+if (!is_dir("$dir/daten/kienzlefon/akut")) mkdir("$dir/daten/kienzlefon/akut", 0700, true);
+foreach (['akut_frage', 'z-heute-0620'] as $x) file_put_contents("$dir/daten/kienzlefon/akut/$x.wav", 'RIFFtest');
+check(str_starts_with(aufruf($dir, '/telefon/akut-ansage/akut_frage', 'sprachmenue'), 'RIFFtest'), 'Hörprobe');
+check(str_contains(aufruf($dir, '/telefon/akut-ansage/akut_frage', 'vorgaenge'), '#CODE=403') && str_contains(aufruf($dir, '/telefon/akut-ansage/akut_danke', 'sprachmenue'), '#CODE=404'), 'Hörprobe nur mit Recht und vorhanden');
+foreach (['z-heute-0620', '..%2Fstand', 'beispiel9'] as $x) check(str_contains(aufruf($dir, "/telefon/akut-ansage/$x", 'sprachmenue'), '#CODE=404'), "Hörprobe nur feste Namen: $x");
 $o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue', 'benutzer', ['aktion' => 'einfach-speichern', 'praxisherz-csrf' => $csrf, 'ablauf' => 'ausfuehrlich']);
 check(str_contains($o, 'Gespeichert.') && str_contains($o, 'href="/telefon/sprachmenue?b=e-ablauf#tf-bereich"'), 'Zurück auf ausführlich, Umschalter bleibt');
 $o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue');
@@ -853,4 +869,15 @@ $oeffnen($rid);
 $o = aufruf($dir, '/telefon/anrufer/oeffnen/' . $code, 'vorgaenge', 'benutzer', [], 0, $menue([]));
 check(str_contains($o, '#CODE=200') && str_contains($o, 'fehlt Ihnen das Recht „Verzeichnis“') && !str_contains($o, 'Oeffner'), 'ohne Recht auf das Verzeichnis: Meldung');
 check(str_contains(aufruf($dir, '/telefon/anrufer/oeffnen/' . $code, 'anrufe', 'benutzer', [], 0, $menue(['patienten'])), '#CODE=303'), 'mit Recht: weiter zur Seite des Patienten');
+// „Zuordnen und erledigt“: erst der Patient, dann erledigt; ohne Recht oder mit unbekannter Nummer bleibt das Anliegen offen
+$o = $neu(['art' => 'termin', 'text' => 'Akut', 'name' => 'Olga']);
+check(preg_match('#name="id" value="([0-9]+_[0-9]+_hand-[0-9a-f]+)"#', $o, $m) === 1, 'Anliegen zum Zuordnen');
+$fertig = static fn(string $rechte, string $nr): string => aufruf($dir, '/telefon/?bereich=neu&id=' . $m[1], $rechte, 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => $m[1], 'zuordnen' => $nr], 0, $personen);
+$akte = "$dir/daten/kienzlefon/vorgaenge/{$m[1]}.json.enc";
+check(str_contains($fertig('vorgaenge', '9471'), 'fehlt Ihnen das Recht „Verzeichnis“') && is_file($akte), 'Zuordnen nur mit Recht');
+check(str_contains($fertig('vorgaenge,patienten', '99999999'), 'steht nicht (eindeutig) im Verzeichnis') && is_file($akte), 'unbekannte Nummer: bleibt offen');
+$fertig('vorgaenge,patienten', '9471');
+clearstatcache();
+$akte = "$dir/daten/kienzlefon/vorgaenge/erledigt/{$m[1]}.stand.json";
+check(!is_file("$dir/daten/kienzlefon/vorgaenge/{$m[1]}.json.enc") && isset(json_decode((string)@file_get_contents($akte), true)['patient']['n']), 'zugeordnet und erledigt');
 echo "seiten.php (telefon): alles in Ordnung\n";

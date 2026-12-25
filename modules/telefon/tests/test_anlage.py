@@ -673,7 +673,7 @@ class KienzlefonBruecke(unittest.TestCase):
         self.assertEqual(self.a.check(beispiel())['kienzlefon'], {'aktiv': False, 'tts': 'piper', 'wartemusik': 'klingelzeichen', 'whisper_genau': False, 'rufgruppen': False,
                          'klingeln': {'art': '', 'reihe': [{'nummer': '201', 'sekunden': 20}, {'nummer': '202', 'sekunden': 20}], 'weiter': False},
                          'google': {'schluessel': '', 'stimme': 'de-DE-Chirp3-HD-Enceladus', 'tempo': 0.93},
-                         'einfach': {'an': True, 'tasten': {'rezept': '1', 'termin': '2', 'praxis': '3', 'fach': '9'}, 'texte': {}}})
+                         'einfach': {'an': True, 'tasten': {'rezept': '1', 'termin': '2', 'praxis': '3', 'fach': '9'}, 'texte': {}}, 'akut': {'texte': {}}})
         b = self.cfg()
         b['kienzlefon']['wartemusik'] = 'radio'
         with self.assertRaises(self.a.Fehler):

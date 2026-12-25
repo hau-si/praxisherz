@@ -97,7 +97,7 @@ class Ansicht {
     }
 
     /** Deutsche Handynummer lesbar: +491701234567 → 0170 1234567 */
-    protected static function nr(string $n): string { return preg_match('/^\+49(1\d\d)(\d+)$/D', $n, $m) ? '0' . $m[1] . ' ' . $m[2] : $n; }
+    protected static function nr(string $n): string { return preg_match('/^\+49(1\d\d)(\d+)$/D', $n, $m) ? '0' . $m[1] . ' ' . $m[2] : (string)preg_replace('/^\+49(?=\d)/', '0', $n); }
 
     /** Kästen über einem Senden-Knopf: Nummer gehört auch jemand anderem, oder beim Patienten steht eine andere. Mit den Marken, die Nachricht::senden verlangt. $feld: form="…" */
     protected static function nummerHinweis(array $sms, string $feld = ''): string {

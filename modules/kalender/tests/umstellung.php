@@ -2,10 +2,10 @@
 declare(strict_types=1);
 // Update aus jeder früheren Fassung mit echtem Bestand: tests/bestand/fassung-<n>.sql hat der damalige Stand des Moduls selbst geschrieben (vergeben, zweimal verlegt, abgesagt,
 // SMS verschickt und wartend, Tag gesperrt, „Rückgängig“ offen; ab Fassung 4 auch online gebucht und verlegt, ab Fassung 5 eine zweite Terminart mit Luft und eine gesperrte Zeit, in Fassung 6 der Haken „In T2med gesperrt“ nur beim Akuttermin,
-// in Fassung 7 Verschieben, Höchstzahl, andere Zeiten und Erinnerung eingeschaltet; soll-7.json = was damals auf die Homepage ging und frei war; in Fassung 8 eine Terminart „nur mit Terminlink“). Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
+// in Fassung 7 Verschieben, Höchstzahl, andere Zeiten und Erinnerung eingeschaltet; soll-7.json = was damals auf die Homepage ging und frei war; in Fassung 8 eine Terminart „nur mit Terminlink“; in Fassung 9 ein Termin am Anliegen des Telefons). Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
-use PraxisherzKalender\{Absage, Ansicht, Ausfall, Belegt, Frei, Oeffnung, Online, Pflege, Rueckgaengig, Speicher, T2medSperre, TagAnsicht, Tagessperre, Terminarten, Termine, Verzug, Zeit, Zeitplan, Zeitsperre};
+use PraxisherzKalender\{Absage, Anliegen, Ansicht, Ausfall, Belegt, Frei, Menue, Oeffnung, Online, Pflege, Rueckgaengig, Speicher, T2medSperre, TagAnsicht, Tagessperre, Terminarten, Termine, Verzug, Zeit, Zeitplan, Zeitsperre};
 
 Ansicht::$r = ['kalender' => true]; Ansicht::$csrf = 'x';
 /** Datenordner mit dem alten Bestand; $vorher ändert ihn noch. @return array{0:string, 1:PraxisherzModul, 2:array<string,list<array<string,mixed>>>} dazu der Inhalt vor dem Update */
@@ -86,6 +86,14 @@ check(count($damals['soll']['angebot']) > 5 && count($damals['frei']) === 2, 'Fa
 $gleich($damals['soll'], soll(), 'soll');
 foreach ($damals['frei'] as $a => $tage) for ($tag = '2027-01-12'; $tag <= '2027-02-05'; $tag = Zeit::plus($tag, 1))
     check(implode(', ', array_map(static fn(array $x): string => $x['uhr'] . ' ' . ($x['frei'] ? 'frei' : $x['grund']), Frei::tag((string)$a, $tag, Oeffnung::paket($k))['plaetze'])) === ($tage[$tag] ?? ''), "Fassung 7: freie Zeiten $a am $tag");
+
+// Fassung 9: Das Menü am Telefon ist aus, und die Stände an den Anliegen bleiben Byte für Byte gleich – sonst bekäme das Telefon nach dem Update jeden noch einmal
+[$dir, $k] = $alt(9); mkdir("$dir/austausch", 0770); Anliegen::$austausch = "$dir/austausch"; mkdir("$dir/austausch/termine", 0770);
+$stand = '{"format":1,"fassung":1799740200,"vorgang":"20270112_085000_abc","termin":10,"beginn":1800429000,"stand":"gebucht","sms":"keine","wer":"Carla Muster","zeit":1799740200,"fuer":""}';
+file_put_contents($f = "$dir/austausch/termine/20270112_085000_abc.json", $stand);
+check(Anliegen::abgleichen($k) === 0 && file_get_contents($f) === $stand && !Menue::eingeschaltet() && !Menue::laeuft() && !is_dir("$dir/austausch/menue") && Speicher::zahl('SELECT COUNT(*) FROM termine WHERE menue <> 0') === 0, 'Fassung 9: nichts neu gemeldet, Menü aus');
+unlink($f); Anliegen::abgleichen($k);
+check(file_get_contents($f) === str_replace('"fassung":1799740200', '"fassung":' . Zeit::jetzt(), $stand), 'Fassung 9: Standdatei wie vor dem Update: ' . file_get_contents($f));
 
 [$dir, $k] = $alt(5);
 check(count(Terminarten::liste()) === 2 && (int)Terminarten::liste()[1]['luft'] === 3 && Zeitsperre::amTag('2027-01-21') !== [], 'Fassung 5: zweite Terminart und gesperrte Zeit');
