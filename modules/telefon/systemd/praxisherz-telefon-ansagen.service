@@ -7,6 +7,8 @@ Type=oneshot
 TimeoutStartSec=3600
 User=ph-telefon
 Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/telefon
+# Die geladenen Pakete werden einmal installiert; pip behielte sonst eine zweite Kopie im Datenordner.
+Environment=PIP_NO_CACHE_DIR=1
 ExecStart=/opt/praxisherz/telefon/current/lib/ansagen-auftrag
 UMask=0077
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

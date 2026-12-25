@@ -147,7 +147,7 @@ final class Postfach {
 
     public static function festhalten(bool $ok, string $meldung, int $neu = 0): array {
         $s = ['zeit' => time(), 'ok' => $ok, 'meldung' => $meldung, 'neu' => $neu];
-        Speicher::setzen('bk_stand', (string)json_encode($s, JSON_UNESCAPED_UNICODE));
+        Speicher::stand('bk_stand', $s, self::stand());
         return $s;
     }
 

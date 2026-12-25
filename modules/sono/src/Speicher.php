@@ -37,7 +37,7 @@ final class Speicher {
     }
 
     public static function setzen(string $name, string $wert): void {
-        self::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute([$name, $wert]);
+        self::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert WHERE einstellungen.wert IS NOT excluded.wert')->execute([$name, $wert]);
     }
 
     private static function migrieren(\PDO $pdo): void {

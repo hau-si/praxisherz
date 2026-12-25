@@ -10,7 +10,7 @@ namespace PraxisherzKalender;
 final class Menue {
     /** So lange hält eine Zeit ab dem Auftrag „halten“ (Sekunden); nie verlängert. */
     public const HALTEN = 300;
-    /** Älter darf bereit.json für das Telefon nicht sein (Sekunden); erneuert wird sie alle zehn. */
+    /** Älter darf bereit.json für das Telefon nicht sein (Sekunden); erneuert wird sie alle zwanzig. */
     public const ALT = 45;
     /** telefon.json kommt jede Minute; ist sie älter, meldet sich das Telefon nicht. */
     private const TELEFON_ALT = 300;
@@ -250,7 +250,7 @@ final class Menue {
                 self::abgelaufen();
                 if ($uhr() - $patient >= 2) { $patient = $uhr(); if (MenuePatient::runde($k)) { Anliegen::abgleichen($k); $fassung = -1; } }
                 $jetzt = Speicher::zahl('PRAGMA data_version');
-                if ($uhr() - $lebt >= 10 || ($jetzt !== $fassung && $uhr() > $lebt)) {
+                if ($uhr() - $lebt >= 20 || ($jetzt !== $fassung && $uhr() > $lebt)) {
                     if (!self::laeuft()) { self::anstossen($k); if (!self::laeuft()) break; }
                     if ($bereit === null || $jetzt !== $fassung || $uhr() - $rechnen >= 60) { [$bereit, $fassung, $rechnen] = [self::bereit($k), $jetzt, $uhr()]; self::zustandMerken($k); }
                     self::lebenszeichen($bereit);

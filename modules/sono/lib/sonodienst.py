@@ -451,12 +451,20 @@ def befehle(daten: str = DATEN) -> dict[str, list[str]]:
             'bilder': ['/usr/bin/storescp', '+xa', '-od', os.path.join(daten, 'eingang'), '+uf', '-fe', '.dcm', '-dhl', '--fork', str(PORT_BILD)]}
 
 
+GESCHRIEBEN: dict[str, tuple[dict, float]] = {}
+
+
 def stand_schreiben(daten: str, laeuft: dict[str, bool], jetzt=time.time) -> None:
+    """Zustand für die Seite: bei jeder Änderung, sonst nur alle 30 Sekunden (Geraete::dienst glaubt ihm 60 Sekunden lang)."""
+    d = {'warteliste': laeuft.get('warteliste', False), 'bilder': laeuft.get('bilder', False), 'ports': {'warteliste': PORT_WL, 'bilder': PORT_BILD},
+         'stau': any(v > 1 for v, _ in STAU.values())}
+    alt = GESCHRIEBEN.get(daten)
+    if alt and alt[0] == d and 0 <= jetzt() - alt[1] < 30 and os.path.exists(os.path.join(daten, 'dienst.json')):
+        return
+    GESCHRIEBEN[daten] = (d, jetzt())
     neu = os.path.join(daten, '.dienst.json.neu')
     with open(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'w', encoding='utf-8') as f:
-        ports = {'warteliste': PORT_WL, 'bilder': PORT_BILD}
-        json.dump({'zeit': int(jetzt()), 'warteliste': laeuft.get('warteliste', False), 'bilder': laeuft.get('bilder', False), 'ports': ports,
-                   'stau': any(v > 1 for v, _ in STAU.values())}, f)
+        json.dump({'zeit': int(jetzt()), **d}, f)
     os.replace(neu, os.path.join(daten, 'dienst.json'))
 
 

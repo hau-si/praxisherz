@@ -205,7 +205,7 @@ purpose = "Termin am Anliegen vergeben (Angaben zum Patienten verschlüsselt, 12
 paths = ["/var/lib/praxisherz/telefon"]
 settings = ["/var/lib/praxisherz/telefon/anlage.json"]
 # Lässt sich neu laden oder erzeugen: Firmware, Sprachmodelle, erzeugte Asterisk-Dateien und Protokolle, Einrichtungsdateien, Kopie des Telefonbuchs.
-exclude = ["/var/lib/praxisherz/telefon/firmware", "/var/lib/praxisherz/telefon/piper", "/var/lib/praxisherz/telefon/kokoro", "/var/lib/praxisherz/telefon/whisper",
+exclude = ["/var/lib/praxisherz/telefon/.cache", "/var/lib/praxisherz/telefon/firmware", "/var/lib/praxisherz/telefon/piper", "/var/lib/praxisherz/telefon/kokoro", "/var/lib/praxisherz/telefon/whisper",
     "/var/lib/praxisherz/telefon/asterisk", "/var/lib/praxisherz/telefon/prov", "/var/lib/praxisherz/telefon/prov-stand", "/var/lib/praxisherz/telefon/t2med",
     "/var/lib/praxisherz/telefon/stimmproben", "/var/lib/praxisherz/telefon/kienzlefon/kokoro", "/var/lib/praxisherz/telefon/kienzlefon/run",
     "/var/lib/praxisherz/telefon/kienzlefon/spool", "/var/lib/praxisherz/telefon/kienzlefon/wartemusik-upload", "/var/lib/praxisherz/telefon/telefon-details.json"]

@@ -263,6 +263,9 @@ final class Post {
         $p = self::eins($id);
         if (!$p) return;
         $alt = is_array($p['stand']) ? $p['stand'] : [];
+        // Alles wie zuletzt: nur alle fünf Minuten die neue Uhrzeit speichern (der Abruf läuft jede Minute). Fehler immer, danach richtet sich die Pause.
+        $her = time() - (int)($alt['zeit'] ?? 0);
+        if ($ok && !empty($alt['ok']) && $neu === 0 && !$mehr && ($zahl ?? (int)($alt['zahl'] ?? 0)) === (int)($alt['zahl'] ?? 0) && $alt['meldung'] === mb_substr($meldung, 0, 200) && $her >= 0 && $her < 300) return;
         $p['stand'] = ['zeit' => time(), 'ok' => $ok, 'meldung' => mb_substr($meldung, 0, 200), 'gut' => $ok ? time() : (int)($alt['gut'] ?? 0), 'seit' => $ok ? 0 : ((int)($alt['seit'] ?? 0) ?: time()),
             'zuletzt' => $neu > 0 ? time() : (int)($alt['zuletzt'] ?? 0), 'zahl' => $zahl ?? (int)($alt['zahl'] ?? 0)];
         self::ersetzen($mehr + $p);

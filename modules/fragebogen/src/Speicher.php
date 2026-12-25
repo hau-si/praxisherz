@@ -36,7 +36,14 @@ final class Speicher {
     }
 
     public static function setzen(string $name, string $wert): void {
-        self::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute([$name, $wert]);
+        self::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert WHERE einstellungen.wert IS NOT excluded.wert')->execute([$name, $wert]);
+    }
+
+    /** Stand eines Dienstes: Änderungen sofort, sonst nur alle fünf Minuten die neue Uhrzeit. Er läuft jede Minute, das soll die Platte nicht spüren. */
+    public static function stand(string $name, array $neu, ?array $alt): void {
+        $ohne = static fn(array $x): array => array_diff_key($x, ['zeit' => 1]);
+        $her = (int)$neu['zeit'] - (int)($alt['zeit'] ?? 0);
+        if ($alt === null || $her < 0 || $her >= 300 || $ohne($alt) !== $ohne($neu)) self::setzen($name, (string)json_encode($neu, JSON_UNESCAPED_UNICODE));
     }
 
     /** Mehrere Angaben zusammen speichern: scheitert eine, bleibt alles, wie es war. */

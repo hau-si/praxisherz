@@ -84,7 +84,7 @@ check($s['texte']['telefon'] === '030 23125100' && in_array('atemnot', $s['texte
 check(!str_contains(json_encode($s, JSON_UNESCAPED_UNICODE), 'Beispiel'), 'keine Namen im Angebot');
 // Folge steigt nur bei Änderungen, das Lebenszeichen auch sonst
 $folge = $s['folge'];
-Zeit::$jetzt += 25;
+Zeit::$jetzt += 50;
 Online::schritt($k);
 check(soll()['folge'] === $folge && soll()['zeit'] === Zeit::$jetzt, 'Lebenszeichen ohne neue Fassung');
 Zeit::$jetzt = $jetzt;

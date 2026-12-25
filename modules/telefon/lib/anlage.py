@@ -1453,6 +1453,8 @@ def kienzlefon_toml(c: dict) -> str:
         # Whisper: large-v3-turbo für alles; „genauer“ nimmt für Vor- und Nachnamen large-v3 (zusätzlich etwa 3 GB).
         ('whisper', 'modell_standard', 'large-v3-turbo'), ('whisper', 'modell_medikamente', 'large-v3-turbo'),
         ('whisper', 'modell_namen', 'large-v3' if c['kienzlefon'].get('whisper_genau') else 'large-v3-turbo'),
+        # Lebenszeichen der Umwandlung: Kienzlefon schreibt es mit zwei fsync; alle 5 Sekunden kostete das mehr als alles andere an der Anlage.
+        ('whisper', 'heartbeat_sekunden', 30), ('whisper', 'heartbeat_veraltet_sekunden', 90),
         ('whisper', 'geraet', 'cpu'), ('whisper', 'compute_type', 'int8'),
         ('tts', 'engine', sprachausgabe_wirksam(c['kienzlefon']['tts'], bool(c['kienzlefon']['google']['schluessel']))),
         ('tts', 'kokoro_generator', str(d / 'kokoro' / 'kienzlefon-kokoro-tts-generate')),

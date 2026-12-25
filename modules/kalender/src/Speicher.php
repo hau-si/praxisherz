@@ -146,7 +146,7 @@ final class Speicher {
         return $z ? (string)$z['wert'] : $sonst;
     }
     public static function setzen(string $name, string $wert): void {
-        self::tun('INSERT INTO einstellungen(name, wert) VALUES(?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert', [$name, $wert]);
+        self::tun('INSERT INTO einstellungen(name, wert) VALUES(?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert WHERE einstellungen.wert IS NOT excluded.wert', [$name, $wert]);
     }
 
     /** Verlauf eines Termins (nur Vorgang und wer); $inhalt nur verschlüsselt. */

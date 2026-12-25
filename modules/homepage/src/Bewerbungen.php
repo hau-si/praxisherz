@@ -144,7 +144,7 @@ final class Bewerbungen {
 
     private static function festhalten(bool $ok, string $meldung, int $neu = 0, int $verworfen = 0): array {
         $s = ['zeit' => time(), 'ok' => $ok, 'meldung' => $meldung, 'neu' => $neu, 'verworfen' => $verworfen];
-        Speicher::setzen('bewerbung_stand', (string)json_encode($s, JSON_UNESCAPED_UNICODE));
+        Speicher::stand('bewerbung_stand', $s, self::stand());
         return $s;
     }
 

@@ -5,7 +5,7 @@ namespace PraxisherzKalender;
 /** soll.json: was auf der Homepage stehen soll (docs/MODUL-SCHNITTSTELLE.md, „Akuttermin online“). Ohne Patienten, ohne Gründe; geschrieben erst, wenn hier alles belegt und gespeichert ist. */
 final class OnlineSoll {
     /** Lebenszeichen für das Modul Homepage (Sekunden). */
-    private const LEBT = 20;
+    private const LEBT = 45;
     /** Zeiten, die ein Patient über seinen Link getauscht hat, gibt die Homepage gesammelt zur nächsten Viertelstunde frei: Sonst sähe man ihr an, ob es geklappt hat. */
     private const GETAUSCHT = 900;
     private const SEIT = 'online_frei_seit';

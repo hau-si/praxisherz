@@ -694,6 +694,7 @@ check($gbAuf('1970-04-10') === null && $gbAuf('1970-04-01') !== null, 'danach ö
 Einladungen::gebAendern($gbNeu, '1970-04-05', 'anna');
 Speicher::pdo()->exec("CREATE TEMP TRIGGER gb AFTER UPDATE ON einstellungen WHEN NEW.name = 'quittung' BEGIN UPDATE einladungen SET geburtsdatum = '1970-04-01' WHERE id = '$gbNeu'; END");
 Speicher::pdo()->exec("CREATE TEMP TRIGGER gb2 AFTER INSERT ON einstellungen WHEN NEW.name = 'quittung' BEGIN UPDATE einladungen SET geburtsdatum = '1970-04-01' WHERE id = '$gbNeu'; END");
+Speicher::pdo()->exec("DELETE FROM einstellungen WHERE name = 'quittung'");      // sonst schriebe der Abgleich dieselbe Quittung nicht noch einmal
 Einladungen::abgleichen($k, $gbPraxis);
 Speicher::pdo()->exec('DROP TRIGGER gb; DROP TRIGGER gb2');
 [, $gbAuf] = $gbHolen($gbNeu);

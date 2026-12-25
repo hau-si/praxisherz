@@ -32,6 +32,17 @@ def log(text: str) -> None:
     print(time.strftime('%H:%M:%S ') + text, flush=True)
 
 
+def einzelheit(text: str) -> None:
+    """Jeder Tastendruck am Pad nur, solange das ausführliche Protokoll an ist (Einrichtung → Sicherheit → Diagnose)."""
+    try:
+        with open('/run/praxisherz/protokoll/stand.json', encoding='utf-8') as f:
+            an = json.load(f)['bis'] > time.time()
+    except (OSError, ValueError, KeyError, TypeError):
+        an = False
+    if an:
+        log(text)
+
+
 def db_oeffnen(daten: str) -> sqlite3.Connection:
     c = sqlite3.connect(os.path.join(daten, 'signatur.db'), timeout=5)
     c.row_factory = sqlite3.Row
@@ -194,17 +205,17 @@ def _ablauf(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, j
         zuletzt = jetzt()
         if fern is not None:
             taste = fern
-            log(f'Vorgang {vid}: {taste} vom PC aus')
+            einzelheit(f'Vorgang {vid}: {taste} vom PC aus')
         else:
             art, wert = ev
             if art == EV_DISCONNECT:
                 status_setzen(c, vid, 'fehler', 'Verbindung zum Pad getrennt.')
                 return 'fehler'
             if art != EV_HOTSPOT or wert not in namen:
-                log(f'Vorgang {vid}: Ereignis {art}/{wert} ignoriert (bekannte Tasten: {sorted(namen)})')
+                einzelheit(f'Vorgang {vid}: Ereignis {art}/{wert} ignoriert (bekannte Tasten: {sorted(namen)})')
                 continue
             taste = namen[wert]
-        log(f'Vorgang {vid}: Taste {taste} (Seite {idx + 1} von {len(seiten)})')
+        einzelheit(f'Vorgang {vid}: Taste {taste} (Seite {idx + 1} von {len(seiten)})')
         if taste == 'Abbrechen':
             geraet.raeumen()
             status_setzen(c, vid, 'wartet', 'Am Pad abgebrochen.')
@@ -354,7 +365,7 @@ def _formular(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str,
                 tastatur['hinweis'] = ''
             namen = zeigen()
             continue
-        log(f'Vorgang {vid}: Taste {taste} (Seite {idx + 1} von {letzte + 1})')
+        einzelheit(f'Vorgang {vid}: Taste {taste} (Seite {idx + 1} von {letzte + 1})')
         if taste == 'Abbrechen':
             geraet.raeumen()
             status_setzen(c, vid, 'wartet', 'Am Pad abgebrochen.')
@@ -620,7 +631,7 @@ class PadGeraet:
         rc = self.pruefen('Aufnahme', self.lib.STSignatureStart())
         self.zaehler.pop(EV_SIGNATUR, None)
         self.stift = {}
-        log(f'Aufnahme gestartet (Feld {tuple(feld)}, Rückgabe {rc})')
+        einzelheit(f'Aufnahme gestartet (Feld {tuple(feld)}, Rückgabe {rc})')
 
     def unterschrift_neu(self) -> None:
         self.pruefen('Löschen', self.lib.STSignatureRetry())

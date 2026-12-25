@@ -314,7 +314,7 @@ final class Anfragen {
     private static function festhalten(bool $ok, string $meldung, int $neu = 0, int $verworfen = 0): array {
         $alt = self::stand();
         $s = ['zeit' => time(), 'ok' => $ok, 'meldung' => $meldung, 'neu' => $neu, 'verworfen' => $verworfen, 'zuletzt_neu' => $neu > 0 ? time() : (int)($alt['zuletzt_neu'] ?? 0)];
-        Speicher::setzen('anfrage_stand', (string)json_encode($s, JSON_UNESCAPED_UNICODE));
+        Speicher::stand('anfrage_stand', $s, $alt);
         return $s;
     }
 

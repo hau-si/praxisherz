@@ -4,7 +4,7 @@ Description=Praxisherz Modul kalender (Terminerinnerung, alle fünf Minuten)
 
 [Timer]
 OnCalendar=*:0/5
-Persistent=true
+OnBootSec=2min
 RandomizedDelaySec=30
 
 [Install]
