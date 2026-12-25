@@ -2168,9 +2168,13 @@ final class App {
     private function signaturMelden(string $rueck, int $nr, bool $ok, string $meldung, array $wegraeumen, string $marke = ''): void {
         $zwischen = $rueck . '/.' . $nr . '.' . bin2hex(random_bytes(4));
         $inhalt = ['vorgang' => $nr, 'ok' => $ok, 'meldung' => mb_substr($meldung, 0, 250)] + ($marke !== '' ? ['marke' => $marke] : []);
-        file_put_contents($zwischen, json_encode($inhalt, JSON_UNESCAPED_UNICODE));
-        @chmod($zwischen, 0660);
-        rename($zwischen, $rueck . '/' . $nr . '.json');
+        $text = (string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        // Antwort nicht geschrieben (Platte voll): Auftrag und Marke bleiben liegen, sonst wüsste niemand mehr, was schon in der Akte steht
+        if (@file_put_contents($zwischen, $text) !== strlen($text) || !@chmod($zwischen, 0660) || !@rename($zwischen, $rueck . '/' . $nr . '.json')) {
+            @unlink($zwischen);
+            error_log('kasse signatur-ablage: Antwort zu Vorgang ' . $nr . ' nicht geschrieben');
+            return;
+        }
         foreach ($wegraeumen as $datei) @unlink($datei);
     }
 

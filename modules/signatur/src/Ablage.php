@@ -39,14 +39,18 @@ class Ablage {
 
     private static function durchgehen(callable $fhir, int $jetzt, ?callable $zugang, ?\PraxisherzModul $k): array {
         $log = [];
-        foreach (self::antworten() as [$vid, $ok, $meldung, $marke]) {
+        foreach (self::antworten() as [$vid, $ok, $meldung, $marke, $datei]) {
             $v = Seite::vorgang($vid);
+            if (!$v || $v['quelle'] !== 'kasse' || $v['status'] !== 'unterschrieben') { @unlink($datei); continue; }
             // Hat die Kasse schon abgelegt, gilt das auch, wenn inzwischen jemand „Erneut ablegen“ oder „von Hand“ gewählt hat (sonst stünde das PDF doppelt in der Akte).
-            if (!$v || $v['quelle'] !== 'kasse' || $v['status'] !== 'unterschrieben' || ($v['ablage'] !== 'an_kasse' && !$ok)) continue;
-            Speicher::pdo()->prepare('UPDATE vorgaenge SET marke = ? WHERE id = ?')->execute([$ok ? '' : $marke, $vid]);
+            // Aus demselben Grund gilt von einem überholten Fehler noch, was in der Akte steht oder offen ist.
+            $alt = $v['ablage'] !== 'an_kasse' && !$ok;
+            if (!$alt || $marke !== '') Speicher::pdo()->prepare('UPDATE vorgaenge SET marke = ? WHERE id = ?')->execute([$ok ? '' : $marke, $vid]);
+            if ($alt) { @unlink($datei); continue; }
             if ($ok) self::setzen($vid, 'uebertragen', 'erledigt', $meldung !== '' ? 'Kasse: ' . $meldung : '');
             elseif ((new \PraxisherzMarke($marke))->unklar()) self::setzen($vid, 'unterschrieben', 'unklar', 'Kasse: ' . $meldung);
             else self::setzen($vid, $v['status'], 'fehler', 'Kasse: ' . $meldung);
+            @unlink($datei);      // erst jetzt: Bricht der Lauf vorher ab, liest der nächste die Antwort noch einmal
             $log[] = "Vorgang $vid: Antwort der Kasse " . ($ok ? 'abgelegt' : 'Fehler');
         }
         array_push($log, ...Daten::einsammeln($k ?? sg_modul(), $jetzt));
@@ -176,6 +180,7 @@ class Ablage {
     public static function erneut(int $id, string $platz = ''): void {
         $v = Seite::vorgang($id);
         if (!$v || $v['status'] !== 'unterschrieben' || !(in_array($v['ablage'], ['fehler', 'manuell', 'hand'], true) || self::haengt($v))) throw new \InvalidArgumentException('Dieser Vorgang kann nicht erneut abgelegt werden.');
+        self::markeDerKasse($v);
         if (preg_match('/^[0-9a-f]{16}$/D', $platz)) Speicher::pdo()->prepare('UPDATE vorgaenge SET platz = ? WHERE id = ?')->execute([$platz, $id]);
         self::setzen($id, 'unterschrieben', '', '');
         Speicher::pdo()->prepare('UPDATE vorgaenge SET ablage_seit = ? WHERE id = ?')->execute([time(), $id]);   // die Frist (FRIST) beginnt neu, solange läuft die Ablage normal
@@ -191,6 +196,7 @@ class Ablage {
         $v = Seite::vorgang($id);
         if (!$v || $v['status'] !== 'unterschrieben' || $v['quelle'] === 'personal' || !(in_array($v['ablage'], ['fehler', 'manuell'], true) || self::haengt($v))) throw new \InvalidArgumentException('Dieser Vorgang lässt sich nicht als „von Hand abgelegt“ vermerken.');
         // Liegt der Auftrag noch bei der Kasse, zurücknehmen: Sonst legt sie das PDF später ein zweites Mal ab.
+        self::markeDerKasse($v);
         if ($v['ablage'] === 'an_kasse') foreach (['json', 'pdf', 'marke'] as $e) @unlink(self::$austausch . "/an-kasse/$id.$e");
         self::setzen($id, 'unterschrieben', 'hand', '');
     }
@@ -210,6 +216,13 @@ class Ablage {
     /** Gibt es etwas zu tun? (Pad-Dienst ruft den Lauf nur dann auf.) */
     public static function offen(): bool {
         return (int)Speicher::pdo()->query("SELECT COUNT(*) FROM vorgaenge WHERE status='unterschrieben' AND ablage IN ('','an_kasse')")->fetchColumn() > 0;
+    }
+
+    /** Die Kasse kam nicht mehr zu ihrer Antwort: Was sie schon geschrieben oder angefangen hat, nennt ihre Marke – sonst ginge es ein zweites Mal hinaus. */
+    private static function markeDerKasse(array $v): void {
+        $marke = self::$austausch . '/an-kasse/' . (int)$v['id'] . '.marke';
+        if ($v['ablage'] === 'an_kasse' && !is_link($marke) && is_file($marke) && filesize($marke) <= 4096)
+            Speicher::pdo()->prepare('UPDATE vorgaenge SET marke = ? WHERE id = ?')->execute([(string)file_get_contents($marke), (int)$v['id']]);
     }
 
     private static function setzen(int $id, string $status, string $ablage, string $meldung): void {
@@ -242,17 +255,16 @@ class Ablage {
         if (!rename($tmp, $ziel)) { @unlink($tmp); throw new \RuntimeException('Austauschordner nicht beschreibbar.'); }
     }
 
-    /** @return list<array{int,bool,string,string}> Antworten der Kasse (werden gelesen und gelöscht). */
+    /** @return list<array{int,bool,string,string,string}> Antworten der Kasse, zuletzt die Datei (löscht, wer sie verarbeitet hat). */
     private static function antworten(): array {
         $out = [];
         foreach (glob(self::$austausch . '/von-kasse/*.json') ?: [] as $datei) {
             if (is_link($datei) || !preg_match('#/([1-9][0-9]{0,9})\.json$#D', $datei, $m) || filesize($datei) > 8192) { @unlink($datei); continue; }
             $d = json_decode((string)file_get_contents($datei), true);
-            @unlink($datei);
-            if (!is_array($d) || (int)($d['vorgang'] ?? 0) !== (int)$m[1]) continue;
+            if (!is_array($d) || (int)($d['vorgang'] ?? 0) !== (int)$m[1]) { @unlink($datei); continue; }
             $meldung = mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)($d['meldung'] ?? '')) ?? ''), 0, 250);
             $ok = ($d['ok'] ?? false) === true;
-            $out[] = [(int)$m[1], $ok, $meldung !== '' || $ok ? $meldung : 'unbekannter Fehler', is_string($d['marke'] ?? null) ? $d['marke'] : ''];
+            $out[] = [(int)$m[1], $ok, $meldung !== '' || $ok ? $meldung : 'unbekannter Fehler', is_string($d['marke'] ?? null) ? $d['marke'] : '', $datei];
         }
         return $out;
     }

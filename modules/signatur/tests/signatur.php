@@ -1029,7 +1029,7 @@ $wf = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api
     public array $r = []; public ?\Throwable $f = null;
     public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { if ($this->f) throw $this->f; $this->r[] = 'pdf'; }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->r[] = 'eintrag'; }
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { $this->r[] = "kontakt $patientId"; return ['telefon' => true, 'email' => false]; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = [], array $nurLeer = []): array { $this->r[] = "kontakt $patientId"; return ['telefon' => true, 'email' => false]; }
 };
 $w1 = $wegVorgang('k-weg1');
 check(Seite::vorgang($w1)['nummer'] === '815', 'Patientennummer aus dem FHIR-Aufruf, nie aus dem Formular: ' . Seite::vorgang($w1)['nummer']);
@@ -1052,7 +1052,7 @@ $ab = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api
     private function tun(string $was): void { if (++$this->n === $this->bei) throw new Error('Abbruch'); $this->akte[] = $was; if (++$this->n === $this->bei) throw new Error('Abbruch'); }
     public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->tun('pdf'); }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->tun('eintrag'); }
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { if (in_array('kontakt', $this->akte, true)) return ['telefon' => false, 'email' => false]; $this->tun('kontakt'); return ['telefon' => true, 'email' => false]; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = [], array $nurLeer = []): array { if (in_array('kontakt', $this->akte, true)) return ['telefon' => false, 'email' => false]; $this->tun('kontakt'); return ['telefon' => true, 'email' => false]; }
 };
 foreach (range(1, 6) as $bei) foreach ([false, true] as $hart) {
     $x = $wegVorgang("k-ab$bei" . ($hart ? 'h' : 'w')); $ab->akte = []; $ab->n = 0; $ab->bei = $bei;
@@ -1102,6 +1102,37 @@ check(Seite::vorgang($xk)['ablage'] === 'unklar', 'Kasse: ungeklärt');
 $ma = new \PraxisherzMarke((string)(json_decode((string)file_get_contents("$dir/austausch/an-kasse/$xk.json"), true)['marke'] ?? ''));
 check($ma->steht('Dokument') && $ma->fehlt() === ['Akteneintrag'], 'neuer Auftrag an die Kasse mit Marke');
 @unlink("$dir/austausch/an-kasse/$xk.json"); @unlink("$dir/austausch/an-kasse/$xk.pdf"); Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage='hand' WHERE id=?")->execute([$xk]);
+// Die Kasse bricht mitten im Schreiben ab und antwortet nie: „Erneut ablegen“ übernimmt ihre Marke, gefragt wird statt doppelt geschrieben
+$xm = $neuerSignierter('', 'kasse', 'visit_abc-10');
+\PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([]));
+$mk = new \PraxisherzMarke(); $mk->setzen(['Dokument'], 'ok', 1); $mk->setzen(['Akteneintrag'], 'laeuft', time() - 7200);
+file_put_contents("$dir/austausch/an-kasse/$xm.marke", $mk->text());
+Speicher::pdo()->prepare('UPDATE vorgaenge SET unterschrieben = ?, ablage_seit = ? WHERE id = ?')->execute([time() - 7200, time() - 7200, $xm]);
+\PraxisherzSignatur\Ablage::erneut($xm);
+\PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([]));
+check(\PraxisherzSignatur\Ablage::marke(Seite::vorgang($xm))->unklar() === ['Akteneintrag'] && Seite::vorgang($xm)['ablage'] === 'unklar', 'Marke der Kasse übernommen: ' . json_encode([Seite::vorgang($xm)['ablage'], Seite::vorgang($xm)['marke']]));
+foreach (['json', 'pdf', 'marke'] as $endung) @unlink("$dir/austausch/an-kasse/$xm.$endung");
+// Ebenso nach „von Hand abgelegt“ und zurückgenommen, und wenn die Antwort mit offenem Ausgang erst nach „Erneut ablegen“ gelesen wird
+$haengt = static function () use ($xm, $dir, $mk): void {
+    Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage='an_kasse', marke='', unterschrieben=?, ablage_seit=? WHERE id=?")->execute([time() - 7200, time() - 7200, $xm]);
+    file_put_contents("$dir/austausch/an-kasse/$xm.marke", $mk->text());
+};
+$haengt(); \PraxisherzSignatur\Ablage::vonHand($xm); \PraxisherzSignatur\Ablage::erneut($xm);
+check(\PraxisherzSignatur\Ablage::marke(Seite::vorgang($xm))->unklar() === ['Akteneintrag'], '„von Hand“ zurückgenommen: Marke noch da');
+$haengt(); unlink("$dir/austausch/an-kasse/$xm.marke"); \PraxisherzSignatur\Ablage::erneut($xm);
+file_put_contents("$dir/austausch/von-kasse/$xm.json", json_encode(['vorgang' => $xm, 'ok' => false, 'meldung' => 'unterbrochen', 'marke' => $mk->text()]));
+\PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([]));
+check(Seite::vorgang($xm)['ablage'] === 'unklar' && !is_file("$dir/austausch/von-kasse/$xm.json"), 'späte Antwort mit offenem Ausgang: gefragt, nicht neu geschrieben');
+// Dienst beendet, bevor er die Antwort gespeichert hat: Sie liegt noch da und gilt beim nächsten Lauf
+$haengt(); unlink("$dir/austausch/an-kasse/$xm.marke");
+file_put_contents("$dir/austausch/von-kasse/$xm.json", json_encode(['vorgang' => $xm, 'ok' => true, 'meldung' => '']));
+Speicher::pdo()->exec("CREATE TEMP TRIGGER halt BEFORE UPDATE OF marke ON vorgaenge BEGIN SELECT RAISE(ABORT, 'Abbruch'); END");
+try { \PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([])); check(false, 'Abbruch'); } catch (PDOException) {}
+Speicher::pdo()->exec('DROP TRIGGER halt');
+check(is_file("$dir/austausch/von-kasse/$xm.json"), 'Antwort nicht verloren');
+\PraxisherzSignatur\Ablage::lauf(fn() => $ab, null, null, $wegModul([]));
+check(Seite::vorgang($xm)['status'] === 'uebertragen' && !is_file("$dir/austausch/von-kasse/$xm.json"), 'beim nächsten Lauf übernommen');
+foreach (['json', 'pdf', 'marke'] as $endung) @unlink("$dir/austausch/an-kasse/$xm.$endung");
 // PC des Vorgangs unbekannt: nie an irgendeinen Agent; „Erneut ablegen“ merkt den PC dieses Browsers
 $wf->f = null; $wf->r = [];
 $w4 = $wegVorgang('k-weg4');
@@ -1118,7 +1149,7 @@ $w5 = $wegVorgang('k-weg5');
 $wn = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api_key' => 'beispiel']) extends Fhir {
     public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {}
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { throw new \RuntimeException('Kürzel unbekannt', 422); }
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { return ['telefon' => true, 'email' => false]; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = [], array $nurLeer = []): array { return ['telefon' => true, 'email' => false]; }
 };
 \PraxisherzSignatur\Ablage::lauf(fn() => $wn, null, null, $wegModul([]));
 $wd = json_decode((string)file_get_contents(glob("$dir/weg_erg/gdt-*.json")[0] ?? '/dev/null'), true);

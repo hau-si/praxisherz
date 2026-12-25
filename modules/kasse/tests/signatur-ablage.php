@@ -126,6 +126,14 @@ foreach (['vor dem PDF' => ['vor', 'DocumentReference', 'Dokument', 0], 'nach de
     $app->signaturAblage($aus);
     check(count($http->posts) === 1 && count($http->eintraege) === 1 && $antwort(16) === ['vorgang' => 16, 'ok' => true, 'meldung' => ''], "$wo: am Ende genau einmal");
 }
+// Antwort lässt sich nicht schreiben (z. B. Platte voll): Auftrag und Marke bleiben liegen, der nächste Lauf antwortet ohne ein zweites Mal zu schreiben
+$http->posts = $http->eintraege = []; mkdir("$aus/von-kasse/17.json");
+$auftrag(17, $b2['id'], "%PDF-1.4 erfunden", ['akte' => 'x']);
+$app->signaturAblage($aus);
+check(is_file("$aus/an-kasse/17.json") && is_file("$aus/an-kasse/17.marke") && glob("$aus/von-kasse/.17*") === [], 'ohne Antwort wird nichts weggeräumt');
+rmdir("$aus/von-kasse/17.json");
+$app->signaturAblage($aus);
+check($antwort(17)['ok'] === true && count($http->posts) === 1 && count($http->eintraege) === 1 && glob("$aus/an-kasse/17.*") === [], 'nachgeholt, nichts doppelt: ' . json_encode([$antwort(17), count($http->posts), count($http->eintraege)]));
 
 // Patientenübergabe aus Signatur: einmalig, höchstens 2 Minuten alt, Zugang endet mit dem ursprünglichen Aufruf
 mkdir("$aus/uebergabe-kasse", 0770);

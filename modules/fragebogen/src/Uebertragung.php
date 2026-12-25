@@ -103,6 +103,13 @@ final class Uebertragung {
             ->execute([$d ? $k->verschluesseln((string)json_encode($d, JSON_UNESCAPED_UNICODE), 'antworten') : '', $id]);
     }
 
+    /** Wie kontaktSetzen(), aber nur auf dem Stand, den $e zeigt: Knopf und Dienst (oder zwei Klicks) schreiben so nie beide denselben Akteneintrag. */
+    private static function kontaktBelegen(\PraxisherzModul $k, array $e, array $d): void {
+        $s = Speicher::pdo()->prepare('UPDATE einladungen SET kontakt_offen = ? WHERE id = ? AND kontakt_offen = ? AND marke = ?');
+        $s->execute([$k->verschluesseln((string)json_encode($d, JSON_UNESCAPED_UNICODE), 'antworten'), (string)$e['id'], (string)($e['kontakt_offen'] ?? ''), (string)($e['marke'] ?? '')]);
+        if ($s->rowCount() !== 1) throw new \RuntimeException(\PraxisherzMarke::LAEUFT);
+    }
+
     /**
      * Angaben für die Kette der Basis (\PraxisherzRueckweg): Aufruf aus T2med ($p, wenn da und passend), sonst nur der Patient des Bogens.
      * Kam der Bogen aus einem Aufruf (T2med-ID bekannt) und gibt es keinen gültigen mehr, gilt er als abgelaufen (Anzeige „weil …“).
@@ -205,7 +212,7 @@ final class Uebertragung {
             $t2 = $p !== null && $benutzt[0] === (string)$p['kontext'] ? $p : ($anders ? Start::ohneAkte($benutzt[0], $anders, $jetzt) : null);
             $abw = $t2 !== null ? self::abweichend($e, $inhalt, $t2) : [];
             if ($t2 !== null) self::merker($e, $inhalt, 'steht', array_diff_key(Einladungen::kontakt($e, $inhalt), $abw));
-            if ($abw) $abw = self::kontaktRegeln($k, $fhir, $e, $inhalt, $t2, $benutzt[1], $abw, $extra, $nicht);
+            if ($abw) $abw = self::kontaktRegeln($k, $fhir, ['marke' => $marke->text()] + $e, $inhalt, $t2, $benutzt[1], $abw, $extra, $nicht);
         } elseif ($abw = self::abweichend($e, $inhalt, $p !== null && !\PraxisherzGdt::istKontext((string)$p['kontext']) ? $p : null)) {
             $abw = self::ohneVergleich($k, $e, $inhalt, $abw, $extra);
             if ($abw === null) {
@@ -298,18 +305,18 @@ final class Uebertragung {
     private static function kontaktRegeln(\PraxisherzModul $k, Fhir $fhir, array $e, array $inhalt, array $patient, string $token, array $abw, array &$extra, array &$nicht): array {
         $regeln = Einladungen::einstellungen();
         $namen = ['telefon' => 'Telefonnummer', 'email' => 'E-Mail-Adresse'];
-        $schreiben = $zusatz = $nur = [];
+        $schreiben = $zusatz = $nur = $leer = [];
         $eintrag = false;
         foreach ($namen as $art => $_) {
             if (($abw[$art] ?? '') === '') continue;
             $regel = $regeln['kontakt_' . $art];
-            if ($regel === 'leer') $regel = (string)($patient[$art] ?? '') === '' ? 'ersetzen' : 'frage';
+            if ($regel === 'leer') { $regel = (string)($patient[$art] ?? '') === '' ? 'ersetzen' : 'frage'; $leer[] = $art; }
             if ($regel === 'ersetzen' || $regel === 'zusatz') { $schreiben[$art] = $abw[$art]; if ($regel === 'zusatz') $zusatz[] = $art; }
             elseif ($regel === 'nie') $nur[$art] = $abw[$art];
         }
         try {
             if ($schreiben) {
-                $fhir->kontaktSchreiben((string)$patient['pid'], $token, $schreiben['telefon'] ?? '', $schreiben['email'] ?? '', $zusatz);
+                $fhir->kontaktSchreiben((string)$patient['pid'], $token, $schreiben['telefon'] ?? '', $schreiben['email'] ?? '', $zusatz, [], $leer);
                 self::merker($e, $inhalt, 'steht', $schreiben);
                 foreach ($schreiben as $art => $wert) {
                     $extra[] = $namen[$art] . ' in T2med ' . ((string)($patient[$art] ?? '') === '' ? 'eingetragen.' : (in_array($art, $zusatz, true) || ($abw['t2_' . $art] ?? '') === '' ? 'zusätzlich eingetragen.' : 'ersetzt.'));
@@ -319,7 +326,7 @@ final class Uebertragung {
             if ($nur) {
                 $eintrag = true;
                 // Vor dem Schreiben festhalten: Bricht der Dienst hier ab, steht die Frage „Steht der Eintrag in T2med?“ am Bogen
-                self::kontaktSetzen($k, (string)$e['id'], ['wahl' => '', 'unklar' => true] + $nur + array_diff_key($abw, ['telefon' => 1, 'email' => 1]));
+                self::kontaktBelegen($k, $e, ['wahl' => '', 'unklar' => true] + $nur + array_diff_key($abw, ['telefon' => 1, 'email' => 1]));
                 $fhir->eintragAblegen((string)$patient['kontext'], $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), self::kontaktText($e, $nur['telefon'] ?? '', $nur['email'] ?? ''), time());
                 self::merker($e, $inhalt, 'nein', $nur);
                 foreach ($nur as $art => $_) unset($abw[$art]);
@@ -330,6 +337,7 @@ final class Uebertragung {
             foreach (array_keys($schreiben) as $art) if (!isset($x->offen[$art])) unset($abw[$art]);
             foreach ($x->alt() as $art => $alt) $abw['t2_' . $art] = $alt;
         } catch (\InvalidArgumentException | \RuntimeException $x) {
+            if ($x->getMessage() === \PraxisherzMarke::LAEUFT) throw $x;      // ein anderer Lauf schreibt gerade: Dessen Stand nicht anfassen
             $nicht[] = 'Kontaktdaten: ' . $x->getMessage();
             if ($eintrag && $x instanceof \PraxisherzUnklar) $abw['unklar'] = true;
         }
@@ -410,7 +418,7 @@ final class Uebertragung {
             }
         } else {
             // Vor dem Schreiben festhalten: Bricht der Vorgang hier ab, steht die Frage „Steht der Eintrag in T2med?“ da
-            self::kontaktSetzen($k, (string)$e['id'], ['wahl' => '', 'unklar' => true] + $d);
+            self::kontaktBelegen($k, $e, ['wahl' => '', 'unklar' => true] + $d);
             try { $fhir->eintragAblegen((string)$patient['kontext'], $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), self::kontaktText($e, $tel, $mail), time()); }
             catch (\InvalidArgumentException | \RuntimeException $x) {
                 if (!$x instanceof \PraxisherzUnklar) self::kontaktSetzen($k, (string)$e['id'], $d);      // sicher nicht geschrieben: die Entscheidung bleibt
@@ -472,7 +480,8 @@ final class Uebertragung {
                     if ($gewaehlt) { self::kontaktSetzen($k, (string)$id, ['wahl' => ''] + $kontakt); self::fehler((string)$id, \PraxisherzMarke::AUFGEHOERT, $jetzt); }
                     continue;
                 }
-                self::kontaktSetzen($k, (string)$id, ['versuche' => $n] + ($vergleichen ? ['versucht' => true] : []) + $kontakt);
+                try { self::kontaktBelegen($k, $e, ['versuche' => $n] + ($vergleichen ? ['versucht' => true] : []) + $kontakt); }
+                catch (\RuntimeException) { continue; }      // gerade führt sie jemand am Knopf aus
                 $e = Einladungen::eins((string)$id) ?? $e;
             } else $marke->versuch($jetzt);
             $meldung = '';

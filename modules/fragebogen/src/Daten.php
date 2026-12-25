@@ -315,7 +315,7 @@ final class Daten {
             $a = \PraxisherzDaten::auftrag($z['auftrag']['patient']) ?? $z['auftrag'];
             if (!\PraxisherzDaten::vergleich($a, $z['antwort'])) unset($z['antwort']);
         }
-        self::merken($k, $id, $z);
+        self::merken($k, $id, $z, (string)$e['daten']);
     }
 
     // ---- Vergleich am PC ---------------------------------------------------------------------------------------------------------
@@ -346,7 +346,7 @@ final class Daten {
         $t2 = array_filter(['telefon' => \PraxisherzDaten::handyAnzeige((string)($m['handy'] ?? '')), 'email' => (string)($m['email'] ?? '')], static fn($x) => $x !== '');
         if (!$t2) { self::merken($k, $kennung, $z); return 'Übernommen.'; }
         $z['t2'] = $t2 + ['zeit' => $jetzt ?? time()];
-        self::merken($k, $kennung, $z);
+        if (!self::merken($k, $kennung, $z, (string)$e['daten'])) throw new \InvalidArgumentException('Hier ist nichts mehr zu übernehmen.');      // zweiter Klick
         return 'Übernommen. ' . self::nachT2med($k, $fhir, $kennung, $jetzt);
     }
 
@@ -370,6 +370,7 @@ final class Daten {
         $e = Einladungen::eins($id);
         $z = $e ? self::lesen($k, $e) : [];
         if (!isset($z['t2'])) return '';
+        if (isset($z['t2']['schreibt'])) return \PraxisherzMarke::LAEUFT;
         $wer = $z['auftrag']['patient'] ?? Zentral::patient($e);
         $merker = class_exists('PraxisherzT2medKontakt') && $wer;
         $regeln = Einladungen::einstellungen();
@@ -403,9 +404,18 @@ final class Daten {
             if ($schreiben) $fhir->kontaktSchreiben((string)$p['pid'], $token, $schreiben['telefon'] ?? '', $schreiben['email'] ?? '', $zusatz);
             if ($schreiben && $merker) \PraxisherzT2medKontakt::melden($wer, ['steht' => array_filter(['handy' => array_filter([$schreiben['telefon'] ?? '']), 'email' => array_filter([$schreiben['email'] ?? ''])])], 'Modul Fragebogen');
             if ($nur) {
+                // Vorher festhalten, und nur einer schreibt: Der Akteneintrag geht nie ein zweites Mal hinaus, auch wenn unklar bleibt, ob er ankam
+                if (!self::merken($k, $id, ['t2' => ['schreibt' => $jetzt ?? time()] + $z['t2']] + $z, (string)$e['daten'])) return \PraxisherzMarke::LAEUFT;
+                $unklar = false;
+                try { $fhir->eintragAblegen((string)$p['kontext'], $token, 'FB', Uebertragung::kontaktText('Kontaktdaten vom Patienten am ' . date('d.m.Y', (int)$e['ausgefuellt']) . ' geprüft (nicht in die Patientendaten übernommen):', $nur['telefon'] ?? '', $nur['email'] ?? ''), $jetzt ?? time()); }
+                catch (\PraxisherzUnklar) { $unklar = true; }
+                catch (\InvalidArgumentException | \RuntimeException $x) {      // sicher nicht geschrieben: der Dienst versucht nur das noch einmal
+                    foreach (array_keys($schreiben) as $art) unset($z['t2'][$art]);
+                    self::merken($k, $id, $z);
+                    throw $x;
+                }
                 if ($merker) \PraxisherzT2medKontakt::melden($wer, ['nein' => array_filter(['handy' => $nur['telefon'] ?? '', 'email' => $nur['email'] ?? ''])], 'Modul Fragebogen');
-                $fertig('');           // Der Akteneintrag geht nie ein zweites Mal hinaus, auch wenn unklar bleibt, ob er ankam
-                $fhir->eintragAblegen((string)$p['kontext'], $token, 'FB', Uebertragung::kontaktText('Kontaktdaten vom Patienten am ' . date('d.m.Y', (int)$e['ausgefuellt']) . ' geprüft (nicht in die Patientendaten übernommen):', $nur['telefon'] ?? '', $nur['email'] ?? ''), $jetzt ?? time());
+                if ($unklar) return $fertig(\PraxisherzMarke::FRAGE . ' ' . \PraxisherzMarke::HINWEIS);
             }
             return $fertig($schreiben ? 'Auch in T2med eingetragen.' : ($nur ? 'In T2med als Akteneintrag vermerkt.' : 'In T2med stand es schon so.'));
         } catch (\PraxisherzKontaktFrage $x) {
@@ -416,8 +426,6 @@ final class Daten {
             if (!isset($z['t2']['telefon']) && !isset($z['t2']['email'])) return $fertig($satz);
             self::merken($k, $id, $z);       // der andere Wert geht beim nächsten Lauf nach seiner Regel hinaus
             return $satz;
-        } catch (\PraxisherzUnklar $x) {
-            return isset($e) && !isset(self::lesen($k, Einladungen::eins($id) ?? $e)['t2']) ? \PraxisherzMarke::FRAGE . ' ' . \PraxisherzMarke::HINWEIS : 'In T2med noch nicht: ' . $x->getMessage();
         } catch (\InvalidArgumentException | \RuntimeException $x) {
             return 'In T2med noch nicht: ' . $x->getMessage();
         }
@@ -431,16 +439,22 @@ final class Daten {
         $s->execute([self::MARKE]);
         foreach ($s->fetchAll() as $e) {
             $z = self::lesen($k, $e);
-            if (isset($z['meldung'])) self::erledigen($k, (string)$e['id']);
+            if (isset($z['meldung'])) {
+                self::erledigen($k, (string)$e['id']);
+                if (($e = Einladungen::eins((string)$e['id'])) === null) continue;
+                $z = self::lesen($k, $e);
+            }
             if (!isset($z['t2'])) continue;
-            if ($jetzt - (int)$z['t2']['zeit'] > self::T2_TAGE * 86400) { unset($z['t2']); self::merken($k, (string)$e['id'], $z); continue; }
+            // Mitten im Akteneintrag abgebrochen: Er kann schon in der Akte stehen, also nicht noch einmal
+            if (isset($z['t2']['schreibt']) && $jetzt - (int)$z['t2']['schreibt'] < \PraxisherzMarke::FRIST) continue;
+            if (isset($z['t2']['schreibt']) || $jetzt - (int)$z['t2']['zeit'] > self::T2_TAGE * 86400) { unset($z['t2']); self::merken($k, (string)$e['id'], $z); continue; }
             // Mit einem Aufruf aus der Akte gleich, sonst höchstens alle 30 Minuten (T2med nicht mit Fehlversuchen bedrängen)
             if (Uebertragung::kontextFuer($e, $jetzt) === null && $jetzt - (int)($z['t2']['versuch'] ?? 0) < 1800) continue;
             // Höchstens so oft wie jede andere Ablage; danach steht die Angabe weiter im Verzeichnis, in T2med trägt sie das Praxisteam ein
             $z['t2']['versuche'] = (int)($z['t2']['versuche'] ?? 0) + (Uebertragung::kontextFuer($e, $jetzt) !== null || Uebertragung::ohneAkte($k, $e) !== null ? 1 : 0);
             if ($z['t2']['versuche'] > \PraxisherzMarke::VERSUCHE) { unset($z['t2']); self::merken($k, (string)$e['id'], $z); continue; }
             $z['t2']['versuch'] = $jetzt;
-            self::merken($k, (string)$e['id'], $z);
+            if (!self::merken($k, (string)$e['id'], $z, (string)$e['daten'])) continue;      // gerade am Knopf
             self::nachT2med($k, $fhir, (string)$e['id'], $jetzt, true);
             $da = Einladungen::eins((string)$e['id']);
             if (!$da || !isset(self::lesen($k, $da)['t2'])) $n++;
@@ -458,10 +472,12 @@ final class Daten {
         return is_array($d) ? $d : [];
     }
 
-    /** Zustand einer beantworteten Zeile speichern; ohne antwort, meldung und t2 ist sie erledigt und verschwindet. */
-    private static function merken(\PraxisherzModul $k, string $id, array $z): void {
-        if (!isset($z['antwort']) && !isset($z['meldung']) && !isset($z['t2'])) Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ? AND vertretung = ?')->execute([$id, self::MARKE]);
-        else Speicher::pdo()->prepare('UPDATE einladungen SET daten = ? WHERE id = ?')->execute([self::zu($k, $z), $id]);
+    /** Zustand einer beantworteten Zeile speichern; ohne antwort, meldung und t2 ist sie erledigt und verschwindet. $alt = nur, wenn noch dieser Stand dort steht. */
+    private static function merken(\PraxisherzModul $k, string $id, array $z, ?string $alt = null): bool {
+        $weg = !isset($z['antwort']) && !isset($z['meldung']) && !isset($z['t2']);
+        $s = Speicher::pdo()->prepare(($weg ? 'DELETE FROM einladungen WHERE id = ? AND vertretung = ?' : 'UPDATE einladungen SET daten = ? WHERE id = ?') . ($alt !== null ? ' AND daten = ?' : ''));
+        $s->execute([...($weg ? [$id, self::MARKE] : [self::zu($k, $z), $id]), ...($alt !== null ? [$alt] : [])]);
+        return $s->rowCount() === 1;
     }
 
     /** Nicht beantwortete Aufträge zwei Tage nach dem Ablauf löschen (Einladungen::aufraeumen). */

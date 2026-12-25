@@ -1389,10 +1389,11 @@ class PraxisherzFhir {
      * mit dem Stand in T2med – außer die Praxis hat diese Rückfrage ausgeschaltet (Einrichtung → T2med, Verbindung „t2med“, kontakt_rueckfrage) oder jemand hat sie
      * beantwortet: $bestaetigt = je Angabe der Wert, der dabei als „In T2med steht“ angezeigt war ('' = nichts). Steht dort inzwischen etwas anderes, meldet T2med einen
      * Versionskonflikt (409, 412) oder zeigt die Kontrolle danach einen anderen Stand, wird immer noch einmal gefragt, auch bei ausgeschalteter Rückfrage.
+     * $nurLeer: Angaben, die ohne Rückfrage nur eingetragen werden dürfen, solange in T2med dazu nichts steht (Einstellung „nur wenn leer“); sonst Frage.
      * @param array{telefon?:string,email?:string} $bestaetigt
      * @return array{telefon:bool,email:bool} was tatsächlich geändert wurde
      */
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array {
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = [], array $nurLeer = []): array {
         if (!preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $patientId)) throw new InvalidArgumentException('Ungültige Patienten-ID.');
         $url = $this->basisUrl() . '/Patient/' . rawurlencode($patientId);
         $p = $this->kontaktLesen($url, $token, $patientId) ?? throw new RuntimeException('Der Patient konnte vor dem Ändern nicht aus T2med gelesen werden (HTTP ' . $this->kontaktStatus . '). Bitte frisch aus der Patientenakte öffnen.');
@@ -1402,7 +1403,7 @@ class PraxisherzFhir {
         $mitVersion = preg_match('/^\d{1,12}$/D', $version) === 1;
         foreach ($offen as $art => $o) {
             if (!array_key_exists($art, $bestaetigt)) {
-                if (!$mitVersion && ($this->v['kontakt_rueckfrage'] ?? true) !== false) throw new PraxisherzKontaktFrage($offen);
+                if ((!$mitVersion && ($this->v['kontakt_rueckfrage'] ?? true) !== false) || ($o['alt'] !== '' && in_array($art, $nurLeer, true))) throw new PraxisherzKontaktFrage($offen);
             } elseif (!in_array($art, $zusatz, true) && self::kontaktForm($art, (string)$bestaetigt[$art]) !== self::kontaktForm($art, $o['alt'])) throw new PraxisherzKontaktFrage($offen, true);
         }
         $p['telecom'] = $telecom;

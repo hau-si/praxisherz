@@ -171,6 +171,8 @@ final class Sms {
         if (!$eigene) return $meldung . ' Kein Akteneintrag: Die Nummer steht nicht in der Akte des aufgerufenen Patienten.';
         try {
             $t2med->eintragSchreiben((string)$s['basis'], (string)$s['kontext'], (string)$s['token'], $kuerzel, 'SMS an Patient (' . $nummer . '): ' . preg_replace('/\s*\n\s*/', ' ', $text), $jetzt);
+        } catch (\PraxisherzUnklar) {
+            return $meldung . ' ' . \PraxisherzMarke::FRAGE . ' ' . \PraxisherzMarke::HINWEIS;
         } catch (\RuntimeException $e) {
             return $meldung . ' Der Akteneintrag ist nicht gelungen: ' . $e->getMessage();
         }

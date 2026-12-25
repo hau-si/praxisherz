@@ -1791,7 +1791,7 @@ dann an einer Stelle. Erzeugt wird sie mit der Verbindung „t2med“ der Basis 
 
 - `erlaubt($url)` – Adresse aus dem Aufruf von T2med nur, wenn sie in der Basis hinterlegt ist (nur https); `basisUrl()`, `ohneSchluessel()`, `kontextPruefen($kontext)`.
 - `patient($kontext, $token)` – Patient zum Kontext (id, nummer, name, vorname, nachname, geschlecht, geburtsdatum, telefon, email, adresse); `patientLesen($ressource)` für eine schon geladene Ressource.
-- `kontaktSchreiben($id, $token, $telefon, $email, $zusatz = [], $bestaetigt = [])` – nur Telefon/E-Mail ersetzen bzw. mit `$zusatz` ergänzen, PUT mit If-Match; Rückfrage ohne Versionsnummer siehe „Kontaktdaten in T2med“. Ersetzt wird nur Gleiches: eine Handynummer nie anstelle einer Festnetznummer
+- `kontaktSchreiben($id, $token, $telefon, $email, $zusatz = [], $bestaetigt = [], $nurLeer = [])` – nur Telefon/E-Mail ersetzen bzw. mit `$zusatz` ergänzen, PUT mit If-Match; Rückfrage ohne Versionsnummer siehe „Kontaktdaten in T2med“; `$nurLeer` = Felder, die nur ohne Rückfrage geschrieben werden, solange in T2med dazu nichts steht. Ersetzt wird nur Gleiches: eine Handynummer nie anstelle einer Festnetznummer
   (dann kommt sie dazu) und umgekehrt. `patient()` und `patientLesen()` liefern zusätzlich `telefone` und `emails` (alle Einträge).
 - `dokumentAblegen($kontext, $token, $pdf, $titel, $zeit)` – DocumentReference „Anhang“; die Beschreibung setzt das Modul, indem es `dokumentRessource` überschreibt (Hilfen `anhangRessource`, `titel`, `dateiname`).
 - `transaktionSenden($token, $bundle)` – Transaktion an die FHIR-Adresse; jeder Teil muss angenommen sein.

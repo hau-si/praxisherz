@@ -1185,7 +1185,7 @@ $t2 = new class([]) extends PraxisherzFragebogen\Fhir {
             'geschlecht' => 'female', 'geburtsdatum' => $patient['geburtsdatum'], 'telefon' => '', 'email' => '', 'adresse' => '']];
     }
     public array $zusatz = [];
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { $this->zusatz = $zusatz; $this->aufrufe[] = ['kontakt', $patientId, $telefon, $email]; return ['telefon' => $telefon !== '', 'email' => $email !== '']; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = [], array $nurLeer = []): array { $this->zusatz = $zusatz; $this->aufrufe[] = ['kontakt', $patientId, $telefon, $email]; return ['telefon' => $telefon !== '', 'email' => $email !== '']; }
 };
 $einst(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
 $auto = static function (string $pid, string $name, string $handy) use ($k, $aufnahme): string {
@@ -1342,7 +1342,7 @@ check($gx['status'] === 'abgelegt' && (int)$gx['unklar'] === 0 && $gx['auto_fehl
 Uebertragung::waehlen($k, $gx, 'ja');
 $tp = new class([]) extends PraxisherzFragebogen\Fhir {
     public int $n = 0;
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { $this->n++; throw new PraxisherzUnklar(PraxisherzUnklar::MELDUNG); }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = [], array $nurLeer = []): array { $this->n++; throw new PraxisherzUnklar(PraxisherzUnklar::MELDUNG); }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void { $this->n++; throw new PraxisherzUnklar(PraxisherzUnklar::MELDUNG); }
 };
 check(Uebertragung::automatisch($k, $tp, 'Praxis')['fehler'] === 1 && $tp->n === 1, 'Zeitablauf beim Ändern der Kontaktdaten');
@@ -1395,6 +1395,38 @@ $einst($basisE + ['kontakt_telefon' => 'nie']);
 $r5 = $kt('p-915', 'Sven Muster', '0174 8888888', '0171 0000004');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 check(end($t2->aufrufe)[0] === 'eintrag' && str_contains(end($t2->aufrufe)[3], 'Telefonnummer: 0174 8888888') && Einladungen::eins($r5)['kontakt_offen'] === '', '„nie“: nur Akteneintrag, keine Rückfrage');
+// Knopf „Nicht ändern“ und Dienst zugleich: Wer später schreiben will, sieht noch den alten Stand – und schreibt nicht
+$einst($basisE);
+$r6 = $kt('p-916', 'Tina Muster', '0174 9999991', '0171 0000004');
+Uebertragung::automatisch($k, $t2, 'Praxis');
+Uebertragung::waehlen($k, Einladungen::eins($r6), 'nein');
+$alt6 = Einladungen::eins($r6); $t2->aufrufe = [];
+$zahl6 = static fn(): int => count(array_filter($t2->aufrufe, static fn(array $a): bool => $a[0] === 'eintrag'));
+Uebertragung::automatisch($k, $t2, 'Praxis');
+try { Uebertragung::kontaktAusfuehren($k, $t2, $alt6, ['pid' => 'p-916', 'kontext' => 'x'], 'tok'); check(false, 'zweiter Schreiber muss aufgeben'); }
+catch (RuntimeException $x) { check($x->getMessage() === PraxisherzMarke::LAEUFT && $zahl6() === 1 && Einladungen::eins($r6)['kontakt_offen'] === '', 'Kontaktdaten: ein Akteneintrag trotz zweier Läufe'); }
+// „nur wenn leer“: Beim Aufruf stand nichts da, inzwischen schon – dann fragen statt ersetzen
+$einst($basisE + ['kontakt_telefon' => 'leer']);
+$tl = new class([]) extends PraxisherzFragebogen\Fhir {
+    public array $telecom = []; public int $put = 0;
+    public function __construct(array $v) { parent::__construct(['base_url' => 'https://t2med.example.org/fhir', 'launch_urls' => []] + $v); }
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {}
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void {}
+    protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $daten = null, array $kopf = [], string $pfad = ''): array {
+        if ($methode === 'PUT') { $this->put++; $this->telecom = $daten['telecom']; }
+        return ['status' => 200, 'body' => ['resourceType' => 'Patient', 'id' => basename((string)parse_url($url, PHP_URL_PATH)), 'meta' => ['versionId' => '4'], 'telecom' => $this->telecom]];
+    }
+};
+$tl->telecom = [['system' => 'phone', 'value' => '0171 0000007']];
+$r7 = $kt('p-917', 'Udo Muster', '0174 9999992', '');
+Uebertragung::automatisch($k, $tl, 'Praxis');
+$d7 = Uebertragung::kontaktOffen($k, Einladungen::eins($r7));
+check($tl->put === 0 && $d7['telefon'] === '0174 9999992' && $d7['t2_telefon'] === '0171 0000007', '„wenn leer“ gilt für den frischen Stand: ' . json_encode($d7));
+$tl->telecom = [];
+$r8 = $kt('p-918', 'Vera Muster', '0174 9999993', '');
+Uebertragung::automatisch($k, $tl, 'Praxis');
+check($tl->put === 1 && Einladungen::eins($r8)['kontakt_offen'] === '', '„wenn leer“: eingetragen');
+Uebertragung::waehlen($k, Einladungen::eins($r7), 'nein'); Uebertragung::kontaktAusfuehren($k, $tl, Einladungen::eins($r7), ['pid' => 'p-917', 'kontext' => 'x'], 'tok');
 $einst($basisE);
 // zusätzlich eintragen: die vorhandene Angabe bleibt, nichts doppelt
 $tz = new class([]) extends PraxisherzFragebogen\Fhir {
@@ -1430,7 +1462,7 @@ $t3 = new class([]) extends PraxisherzFragebogen\Fhir {
         $this->abgelegt[] = $kontext;
     }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void {}
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array { return ['telefon' => false, 'email' => false]; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = [], array $nurLeer = []): array { return ['telefon' => false, 'email' => false]; }
 };
 $lauf = Uebertragung::automatisch($k, $t3, 'Praxis');
 check($lauf['fehler'] === 1 && $lauf['abgelegt'] === 1 && $t3->abgelegt === ['k932'] && Einladungen::eins($b2)['status'] === 'abgelegt', 'unerwarteter Fehler an einem Bogen: der nächste wird trotzdem abgelegt: ' . json_encode($lauf));
@@ -2546,7 +2578,7 @@ $kdp = static fn(int $bis) => Speicher::pdo()->prepare('INSERT OR REPLACE INTO k
     'telefon' => '0170 1234567', 'email' => 'eva@example.org', 'kontext' => 'kdp']), $k->verschluesseln('tok-dp', 't2med'), $bis]);
 $tf = new class([]) extends PraxisherzFragebogen\Fhir {
     public int $n = 0; public bool $fragt = false;
-    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = []): array {
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = [], array $bestaetigt = [], array $nurLeer = []): array {
         $this->n++;
         throw $this->fragt ? new PraxisherzKontaktFrage(['telefon' => ['alt' => '0170 1234567', 'neu' => $telefon]]) : new RuntimeException('T2med lehnt die Änderung ab.');
     }
@@ -2563,6 +2595,46 @@ $alsBasis(fn() => $V::meldungen(['fragebogen']));
 check($tf->n === 1 && Einladungen::eins($did) === null && in_array(['handy', '+491711112226'], $karte(), true), 'Rückfrage geht an die Patientenkarte: ' . json_encode($karte()));
 Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'kdp'");
 $alsBasis(fn() => $V::t2medSetzen($rid, 'handy', $V::t2Kennung('handy', '+491711112226'), 'nein', 'Test'));
+// „nie“ = Akteneintrag: Während ihn der eine Lauf schreibt, schreibt kein zweiter; sicher abgelehnt wird er wiederholt, abgebrochen oder offen nicht
+$tn = new class([]) extends PraxisherzFragebogen\Fhir {
+    public int $n = 0; public ?Throwable $wirft = null; public ?Closure $dabei = null;
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void {
+        $this->n++;
+        if ($this->dabei) { $f = $this->dabei; $this->dabei = null; $f(); }
+        if ($this->wirft) throw $this->wirft;
+    }
+};
+$nieLauf = static function (string $handy) use ($einst, $basisE, $neueNummer, $kdp, $tn): string {
+    $einst($basisE + ['kontakt_telefon' => 'ersetzen']);      // ohne Zugang wartet es
+    [$id] = $neueNummer($handy);
+    $einst($basisE + ['kontakt_telefon' => 'nie']);
+    $kdp(time() + 86400); $tn->n = 0; $tn->wirft = null; $tn->dabei = null;
+    return $id;
+};
+$did = $nieLauf('0171 1112231');
+$tn->dabei = static function () use ($D, $k, $tn): void { $D::nachholen($k, $tn); };
+$D::nachholen($k, $tn);
+check($tn->n === 1 && Einladungen::eins($did) === null, "zwei Läufe zugleich: ein Eintrag ({$tn->n})");
+Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'kdp'");
+$did = $nieLauf('0171 1112232');
+$tn->wirft = new RuntimeException('abgelehnt', 422);
+$D::nachholen($k, $tn); check($tn->n === 1 && Einladungen::eins($did) !== null, 'abgelehnt: bleibt gemerkt');
+$tn->wirft = null; $D::nachholen($k, $tn); check($tn->n === 2 && Einladungen::eins($did) === null, 'und wird nachgeholt');
+Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'kdp'");
+$did = $nieLauf('0171 1112233');
+$tn->wirft = new Error('Abbruch');
+try { $D::nachholen($k, $tn); } catch (Error) {}
+$tn->wirft = null; $D::nachholen($k, $tn);
+check($tn->n === 1 && Einladungen::eins($did) !== null, 'könnte noch laufen: nichts');
+$D::nachholen($k, $tn, time() + PraxisherzMarke::FRIST + 5);
+check($tn->n === 1 && Einladungen::eins($did) === null, 'abgebrochen: nie von selbst noch einmal');
+Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'kdp'");
+$did = $nieLauf('0171 1112234');
+$tn->wirft = new PraxisherzUnklar(PraxisherzUnklar::MELDUNG); $D::nachholen($k, $tn); $D::nachholen($k, $tn);
+check($tn->n === 1 && Einladungen::eins($did) === null, 'Ausgang offen: einmal');
+Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'kdp'");
+$alsBasis(fn() => $V::meldungen(['fragebogen']));
+$einst($basisE);
 $einst($basisE);
 // Ausgefüllter Bogen eines Patienten, den das Verzeichnis sicher kennt
 $ridO = $alsBasis(static fn() => $V::speichern(0, ['nummer' => '920', 'vorname' => 'Olga', 'nachname' => 'Muster', 'geburt' => '03.02.1980', 'tel' => ['0174 9200001']], 'patient', 'Test'));
