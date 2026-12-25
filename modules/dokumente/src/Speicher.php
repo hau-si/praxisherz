@@ -61,7 +61,7 @@ final class Speicher {
     /** Dieselbe Datei an einem zweiten Ort: harter Verweis (belegt nur einmal Platz), wenn der Datenträger das kann, sonst eine Kopie. Wer eine solche Datei ändert, muss sie ersetzen (rename), nie hineinschreiben. */
     public static function verweisen(string $von, string $nach): bool {
         if (file_exists($nach)) @unlink($nach);
-        if (!@link($von, $nach) && !@copy($von, $nach)) return false;
+        if (!@link($von, $nach) && !@copy($von, $nach)) { @unlink($nach); return false; }      // nie eine halbe Kopie liegen lassen
         chmod($nach, 0600);
         return true;
     }
