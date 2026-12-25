@@ -226,3 +226,6 @@ button.ib[aria-busy="true"] { opacity: .6; }
 .ph-tips .tip-box { display: none !important; }
 .ph-tips .hilfe::after { content: none !important; }
 #demo{margin-top:12px}
+/* Pflichtfelder wie in der Basis (core.css), hier von Hand: Die Kassenansicht läuft eingebettet ohne core.js. */
+.pflicht:not(.aus)::after { content: "\00a0*"; color: #b42318; font-weight: 700; }
+.pflicht-zeile { margin: 8px 0 0; font-size: 12px; font-weight: 400; color: #5c6e69; }

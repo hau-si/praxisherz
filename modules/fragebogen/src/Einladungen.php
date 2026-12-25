@@ -267,13 +267,18 @@ final class Einladungen {
     public static function anlegenVertretung(\PraxisherzModul $k, array $a, ?int $jetzt = null): array {
         $jetzt ??= time();
         $bogen = Vertretung::bogen($a);
-        [$schluessel, $geheimText] = self::schluesselPaar();
-        $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
         $name = $a['praxis'] !== '' ? mb_substr($a['praxis'], 0, 80) : mb_substr($a['email'], 0, 80);
         $v = (string)json_encode(['kennung' => $a['kennung'], 'urlaube' => array_map(static fn($u) => ['id' => $u['id'], 'tage' => $u['tage']], $a['urlaube'])]);
+        return self::anlegenOhnePatient($k, 'Vertretungsanfrage', $bogen, $name, (string)$a['email'], $v, $jetzt + 30 * 86400, $jetzt);
+    }
+
+    /** Einladung ohne Patient (Spalte „vertretung“ = $v, daher in keiner Liste): Vertretungsanfrage, „Können Sie einspringen?“. */
+    public static function anlegenOhnePatient(\PraxisherzModul $k, string $titel, array $bogen, string $name, string $email, string $v, int $ablauf, int $jetzt): array {
+        [$schluessel, $geheimText] = self::schluesselPaar();
+        $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
         Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer, vertretung, anhang)
-            VALUES (?, 0, ?, ?, \'\', ?, \'\', \'\', ?, ?, ?, \'\', \'neu\', ?, ?, ?, ?, \'\', \'\', \'\', ?, ?)')->execute([$id, 'Vertretungsanfrage', (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            $name, $a['email'], $schluessel, $k->verschluesseln($geheimText, 'einladung'), $jetzt + 30 * 86400, $jetzt, 'Vertretungsanfrage', $jetzt, $v, self::neuerAnhang($k)]);
+            VALUES (?, 0, ?, ?, \'\', ?, \'\', \'\', ?, ?, ?, \'\', \'neu\', ?, ?, ?, ?, \'\', \'\', \'\', ?, ?)')->execute([$id, $titel, (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            $name, $email, $schluessel, $k->verschluesseln($geheimText, 'einladung'), $ablauf, $jetzt, $titel, $jetzt, $v, self::neuerAnhang($k)]);
         return self::eins($id) ?? throw new \RuntimeException('Einladung nicht angelegt.');
     }
 
@@ -627,7 +632,8 @@ final class Einladungen {
         if ($unklar) $inhalt['unklar'] = $unklar;     // nicht übernommene Eingaben mit ihrem Text: die Praxis prüft sie
         if ((string)($e['vertretung'] ?? '') !== '') {
             // Vertretungsanfrage der Basis: Antwort an die Basis melden; die Einladung ist damit erledigt (keine Ablage, nicht in den Listen).
-            Vertretung::antwort($k, $e, $antworten);
+            // „Können Sie einspringen?“ des Moduls Personal genauso.
+            if (!Einspringen::antwort($e, $antworten)) Vertretung::antwort($k, $e, $antworten);
             Speicher::pdo()->prepare('UPDATE einladungen SET status = \'abgelegt\', ausgefuellt = ?, abgelegt = ?, geheim = \'\', anhang = \'\', geaendert = ? WHERE id = ?')->execute([$zeit, time(), time(), $e['id']]);
             return;
         }
@@ -716,6 +722,7 @@ final class Einladungen {
         try { Warnzeichen::nachtragen($k); } catch (\Throwable) { /* ebenso */ }
         self::aufraeumen();
         try { Vertretung::auftraege($k, $praxis); } catch (\Throwable) { /* Vertretungsanfragen nie den Abgleich der Patientenbögen stören lassen */ }
+        try { Einspringen::auftraege($k); } catch (\Throwable) { /* ebenso */ }
         if (!Postfach::eingerichtet()) return ['ok' => true, 'meldung' => 'aus', 'neu' => 0, 'verworfen' => 0];
         $pdo = Speicher::pdo();
         $quittung = json_decode(Speicher::wert('quittung'), true);

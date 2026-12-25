@@ -199,6 +199,7 @@ final class DienstAnsicht {
                     . ' (' . $t['von_name'] . ' → ' . $t['an_name'] . ') wurde ' . Dienst::TAUSCH[$t['status']] . ($t['e_name'] !== '' ? ' von ' . $t['e_name'] : '') . '.') . '</p>';
             }
         }
+        if ($ich) $o .= self::einspringenKarten((int)$ich['id'], self::u([]));
         $o .= self::praxisurlaubMeldung(self::u(['ansicht' => $ansicht === 'plan' ? '' : $ansicht, 'woche' => $montag]));
         $offen = count(Dienst::tauschListe($leitung ? ['offen', 'angenommen'] : ['offen']));
         $wartet = $leitung ? count(Dienst::tauschListe(['angenommen'])) : 0;   // rot nur, was die Leitung bestätigen muss
@@ -356,9 +357,10 @@ final class DienstAnsicht {
     /** Vorschläge zu einer Lücke als Knöpfe: ein Tipp teilt ein. $max = so viele sofort sichtbar. */
     private static function vorschlaege(array $l, int $schicht, string $ziel, int $max): string {
         $v = Luecken::vorschlaege($l);
-        $knopf = static function (array $x) use ($l, $schicht, $ziel): string {
-            return Ansicht::form('dienst-einspringen', ['luecke' => $l['key'], 'schicht' => $schicht, 'weg' => $x['weg'], 'ma' => $x['ma'], 'dienst' => $x['dienst']], 'pe-dp-vor', $ziel)
-                . '<button type="submit"><i class="' . ($x['weg'] !== 'neu' || !$x['gut'] ? 'na' : 'ja') . '" aria-hidden="true"></i><strong>' . self::h($x['name']) . '</strong><span>' . self::h($x['grund']) . '</span></button></form>';
+        $gefragt = Einspringen::zurLuecke($l['key']);
+        $knopf = static function (array $x) use ($l, $schicht, $ziel, $gefragt): string {
+            return self::fragenKnopf($x, $l, $schicht, $ziel, $gefragt[$x['ma']] ?? null, Ansicht::form('dienst-einspringen', ['luecke' => $l['key'], 'schicht' => $schicht, 'weg' => $x['weg'], 'ma' => $x['ma'], 'dienst' => $x['dienst']], 'pe-dp-vor', $ziel)
+                . '<button type="submit"><i class="' . ($x['weg'] !== 'neu' || !$x['gut'] ? 'na' : 'ja') . '" aria-hidden="true"></i><strong>' . self::h($x['name']) . '</strong><span>' . self::h($x['grund']) . '</span></button></form>');
         };
         $o = '';
         if ($v['frei']) {
@@ -383,6 +385,34 @@ final class DienstAnsicht {
         return $o;
     }
 
+    /** Neben dem Vorschlag „Fragen“ (nur eingeschaltet), nach dem Fragen darunter der Stand mit „Zurückziehen“. */
+    private static function fragenKnopf(array $x, array $l, int $schicht, string $ziel, ?array $a, string $vorschlag): string {
+        $zeile = $a ? '<p class="pe-dp-gefragt ' . self::h($a['stand']) . '">' . Ansicht::ico($a['stand'] === 'ja' ? 'ok' : ($a['per'] === 'sms' ? 'sms' : 'mail')) . '<span>' . self::h(Einspringen::standText($a)) . '</span></p>' : '';
+        if ($a && $a['stand'] !== 'fehler') {   // nicht verschickt: gleich noch einmal fragbar
+            return $vorschlag . $zeile . (in_array($a['stand'], Einspringen::OFFEN, true) && $a['stand'] !== 'nein' ? Ansicht::form('einspringen-zurueck', ['frage' => $a['id']], 'inline', $ziel) . '<button class="link" type="submit" title="' . self::h($a['name']) . ' bekommt die Nachricht, dass es sich erledigt hat">Anfrage zurückziehen</button></form>' : '');
+        }
+        if (Einspringen::art() === '' || $x['weg'] === 'platz') return $vorschlag . $zeile;   // umsetzen: Die Person ist ohnehin da
+        $m = Personal::mitarbeiter((int)$x['ma'], Zeiten::heute());
+        $weg = $m ? Einspringen::weg($m, pe_modul()->nachrichtenBereit()) : null;
+        $titel = $weg ? $x['name'] . ' per ' . ($weg[0] === 'sms' ? 'SMS' : 'E-Mail') . ' fragen' : 'Handynummer oder E-Mail-Adresse fehlt (Mein Konto)';
+        return '<div class="pe-dp-mitfrage">' . $vorschlag . Ansicht::form('einspringen-fragen', ['luecke' => $l['key'], 'schicht' => $schicht, 'weg' => $x['weg'], 'ma' => $x['ma'], 'dienst' => $x['dienst']], 'inline', $ziel)
+            . '<button class="secondary" type="submit" title="' . self::h($titel) . '" aria-label="' . self::h($titel) . '"' . ($weg ? ' data-frage="Per ' . ($weg[0] === 'sms' ? 'SMS' : 'E-Mail') . ' fragen?"' : ' disabled') . '>Fragen</button></form></div>' . $zeile;
+    }
+
+    /** Für die gefragte Person: „Können Sie einspringen?“ mit Ja und Nein (Meine Zeit und Dienstplan). */
+    public static function einspringenKarten(int $ma, string $hier): string {
+        $o = '';
+        foreach (Einspringen::fuer($ma) as $a) {
+            $form = static fn(int $ja, string $klasse, string $text): string => Ansicht::form('einspringen-antwort', ['frage' => $a['id'], 'ja' => $ja], 'inline', $hier) . '<button class="' . $klasse . '" type="submit">' . $text . '</button></form>';
+            $o .= '<section class="card pe-einspringen"><h2>Können Sie einspringen?</h2><p><strong>' . self::h(Einspringen::wann($a)) . '</strong></p>' . match ($a['stand']) {
+                'ja' => '<p>Sie haben zugesagt. Fest ist es, sobald Sie im Dienstplan stehen.</p>' . $form(0, 'link', 'Doch nicht'),
+                'nein' => '<p>Sie haben abgesagt.</p>' . $form(1, 'link', 'Ich kann doch'),
+                default => '<p class="muted">Das ist freiwillig.</p><div class="pe-zeile">' . $form(1, 'primary', 'Ja, ich kann') . $form(0, 'secondary', 'Leider nicht') . '</div>',
+            } . '</section>';
+        }
+        return $o;
+    }
+
     /** Eine Lücke: Zeit, Vorschläge, „So lassen“. */
     private static function lueckeKarte(array $l, int $schicht, string $hier, array $q): string {
         $m = Luecken::mitZeit($l, $schicht);
@@ -399,7 +429,7 @@ final class DienstAnsicht {
             }
             $o .= '</p>';
         }
-        $o .= '<h4>Wer könnte?</h4>' . self::vorschlaege($l, $schicht, $selbst, 6) . '<p class="muted pe-dp-geprueft">Antippen teilt ein. Abwesenheit, Stunden und Ruhezeit sind geprüft.</p><div class="pe-zeile">'
+        $o .= '<h4>Wer könnte?</h4>' . self::vorschlaege($l, $schicht, $selbst, 6) . '<p class="muted pe-dp-geprueft">Antippen teilt ein' . (Einspringen::art() !== '' ? ', „Fragen“ schickt erst eine Nachricht' : '') . '. Abwesenheit, Stunden und Ruhezeit sind geprüft.</p><div class="pe-zeile">'
             . Ansicht::form('dienst-lassen', ['luecke' => $l['key']], 'inline', $hier) . '<button class="secondary" type="submit" title="An diesem Tag nicht nötig: nicht mehr melden">So lassen</button></form>';
         if ($l['art'] === 'ausfall') $o .= '<a class="button secondary" href="' . self::h(self::u($q + ['ausfall' => $l['eintrag']])) . '#dp-tag">Ganzer Ausfall</a>';
         elseif ($l['art'] === 'platz') $o .= '<a class="pe-dp-nie" href="' . self::h(Ansicht::u('/einstellungen')) . '#dienst-luecken">Nie melden …</a>';
@@ -833,6 +863,10 @@ final class DienstAnsicht {
             $luecken .= '</div><button class="secondary" type="submit">Speichern</button></form>';
         }
         $luecken .= '</details>';
+        $luecken .= '<details class="fold" id="einspringen"><summary><strong>Zum Einspringen fragen</strong></summary>' . Ansicht::form('einspringen-einst', [], 'pe-form', Ansicht::u('/einstellungen') . '#einspringen')
+            . '<p class="muted">Eingeschaltet steht im Dienstplan neben jedem Vorschlag „Fragen“. Die Nachricht nennt nur Tag, Uhrzeit und Arbeitsplatz, nie wer fehlt. Sie geht an die Handynummer oder E-Mail-Adresse der Person, verschickt wird erst auf Knopfdruck. '
+            . 'Eine Zusage trägt nichts von selbst ein: Das tun Sie mit einem Tipp auf den Namen. Mit dem Modul Fragebogen und eingerichtetem Briefkasten antwortet die Person über einen Link, sonst in Praxisherz.</p>'
+            . Ansicht::wahl('Kolleginnen und Kollegen fragen', 'art', Einspringen::ARTEN, Einspringen::art()) . '<button class="secondary" type="submit">Speichern</button></form></details>';
         $ziel = Ansicht::u('/einstellungen') . '#dienstplan';
         $o = '<details class="fold" id="dienstplan" data-symbol="kalender"><summary><strong>Schichten im Dienstplan</strong></summary>'
             . '<p class="muted">Das Soll kommt aus dem Vertragsstand jeder Person (Wochenstunden und Stunden je Wochentag), nicht aus dem Plan.</p>';
@@ -896,10 +930,17 @@ final class DienstAnsicht {
             $n = array_sum($l);
             $out[] = ['titel' => $n === 1 ? '1 Dienst nach einem Ausfall offen' : $n . ' Dienste nach einem Ausfall offen', 'text' => 'Wer springt ein? ' . Dienst::wocheText((string)array_key_first($l)), 'marke' => 'Lücke', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u(['woche' => array_key_first($l)])];
         }
+        if (self::darf()) foreach (Einspringen::liste() as $a) {
+            if (!in_array($a['stand'], ['ja', 'fehler'], true) || !Luecken::eine($a['luecke'])) continue;
+            $ja = $a['stand'] === 'ja';
+            $out[] = ['titel' => $ja ? $a['name'] . ' springt ein' : 'Anfrage zum Einspringen nicht verschickt', 'text' => Einspringen::wann($a) . ($ja ? ' – bitte eintragen.' : ''), 'marke' => $ja ? 'zugesagt' : 'Fehler', 'stufe' => $ja ? 'warn' : 'err', 'zahl' => 1,
+                'link' => self::u(['woche' => Zeiten::montag($a['tag']), 'luecke' => $a['luecke']])];
+        }
         if (self::darf() && ($h = Dienst::praxisurlaubHinweis())) {
             $out[] = ['titel' => 'Dienstplan durch Praxisurlaub geändert', 'text' => self::praxisurlaubText($h), 'marke' => 'geändert', 'stufe' => 'warn', 'zahl' => 1, 'link' => self::u(['woche' => Zeiten::montag($h['tag'])])];
         }
         if (!$ich) return $out;
+        foreach (Einspringen::fuer((int)$ich['id']) as $a) if (!in_array($a['stand'], ['ja', 'nein'], true)) $out[] = ['titel' => 'Können Sie einspringen?', 'text' => Einspringen::wann($a), 'marke' => 'Frage', 'stufe' => 'warn', 'zahl' => 1, 'link' => self::u([])];
         foreach (Dienst::ungesehen((int)$ich['id']) as $w) {
             $out[] = ['titel' => $w['art'] === 'neu' ? 'Neuer Dienstplan' : 'Dienstplan geändert', 'text' => Dienst::wocheText((string)$w['montag']), 'marke' => $w['art'] === 'neu' ? 'neu' : 'geändert', 'stufe' => 'warn', 'zahl' => 1, 'link' => self::u(['woche' => $w['montag']])];
         }

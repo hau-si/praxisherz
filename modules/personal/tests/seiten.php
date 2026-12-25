@@ -600,6 +600,16 @@ check(str_contains($o, '<h1>Mein Bereich</h1>') && !str_contains($o, 'pe-uhr') &
 check(!isset($json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'))['stempel']) && hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes')) !== null, 'ausgeschaltet: kein Stempelstand');
 aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-speichern', 'zeit_an' => '1', 'zeit_selbst' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']));
 
+// ---- Zum Einspringen fragen: ausgeschaltet geliefert, nur mit dem Recht „dienstplan“ ----
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
+check(str_contains($o, 'id="einspringen"') && str_contains($o, '<option value="" selected>Aus</option>'), 'Einspringen: Einstellung, Vorgabe aus');
+foreach (['einspringen-einst' => ['art' => 'sms'], 'einspringen-fragen' => ['luecke' => 'a1-1', 'ma' => '1'], 'einspringen-zurueck' => ['frage' => 'x'], 'einspringen-antwort' => ['frage' => 'x', 'ja' => '1']] as $akt => $d) {
+    check(str_contains(ort(aufruf($dir, '/personal/dienstplan', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => $akt] + $d))), 'fehler='), "$akt nur mit Recht bzw. nur für die eigene Anfrage");
+}
+check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'einspringen-einst', 'art' => 'mail']))) === '/personal/einstellungen?ok=art#einspringen'
+    && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'einspringen'")->fetchColumn() === 'mail', 'Einspringen eingeschaltet');
+db($dir)->exec("UPDATE einstellungen SET wert = '' WHERE name = 'einspringen'");
+
 // ---- Urlaub, Abwesenheiten und Stundenkonto (heute: Freitag, 04.12.2026; Anna arbeitet Mo–Do, 24 Urlaubstage) ----------------
 file_put_contents("$dir/verbindungen/personal.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => false, 'mail' => true, 'praxis' => 'Praxis Dr. med. Erika Beispiel'],
     'zeiten' => ['format' => 1, 'ereignisse' => [['id' => 'f-1', 'art' => 'feiertag', 'titel' => 'Heilige Drei Könige', 'von' => '2027-01-06', 'bis' => '2027-01-06'],

@@ -382,6 +382,35 @@ function test_seite_und_recht(): void {
     $aw = $m->get('/verwaltung/zeiten?zeit=woche&von=' . $t1 . '&bis=' . $t2)->body;
     check(str_contains($aw, 'data-d="' . $t1 . '"') && str_contains($aw, 'href="/verwaltung/zeiten?zeit=woche&amp;woche=' . $t1 . '">Abbrechen'), 'Auswahl in der Woche: „Abbrechen“ führt in dieselbe Woche zurück');
     check(str_contains($m->get('/verwaltung/zeiten?zeit=unsinn')->body, 'class="zt-jahr"'), 'unbekannte Ansicht zeigt das Jahr');
+    // Beantragtes, zu wenig Personal und Bereitschaftsdienst in Jahr, Monat und Woche
+    $eb4 = $eb2;
+    $eb4['offen'] = [['name' => 'Dora Muster', 'login' => 'dora', 'art' => 'krank', 'halb' => '', 'von' => $t1, 'bis' => $t1], ['name' => '', 'von' => $t1, 'bis' => $t1]];
+    $eb4['knapp'] = [['tag' => $t1, 'text' => 'MFA 1 von 2 <i>'], ['tag' => 'morgen', 'text' => 'x'], 'x'];
+    file_put_contents($eo . '/kalender.json', json_encode($eb4));
+    $gel = \Praxisherz\Core\Kalenderebenen::lesen();
+    check(count($gel['offen']) === 1 && $gel['offen'][0]['art'] === 'abwesend' && $gel['knapp'] === [$t1 => 'MFA 1 von 2 <i>'] && count($gel['team']) === 2, 'Beantragtes getrennt vom Team, knappe Tage geprüft');
+    $ja = $m->get('/verwaltung/zeiten?ab=' . substr($t1, 0, 7))->body;
+    $zelle = static function (string $html, string $d): string { return preg_match('#<a class="[^"]*" data-d="' . $d . '".*?</a>#s', $html, $x) ? $x[0] : ''; };
+    check(str_contains($zelle($ja, $t1), 'beantragt: Dora Muster – zu wenig Personal: MFA 1 von 2 &lt;i&gt;') && str_contains($zelle($ja, $t1), '<i class="fr"></i>') && str_contains($zelle($ja, $t1), 'zt-e-knapp')
+        && !str_contains($zelle($ja, $t2), 'zt-e-knapp'), 'Jahr: Beantragtes gestrichelt, rote Marke bei zu wenig Personal');
+    $mo = $m->get('/verwaltung/zeiten?zeit=monat&ab=' . substr($t1, 0, 7))->body;
+    check(str_contains($mo, '>Zu wenig Personal</span>') && str_contains($mo, '<i class="kn" title="MFA 1 von 2 &lt;i&gt;"></i>') && str_contains($mo, '<i class="fr" title="beantragt"></i>'), 'Monat: eigene Zeile und umrandeter Balken');
+    check(str_contains($m->get('/verwaltung/zeiten?zeit=woche&woche=' . $t1)->body, ' · beantragt: Dora Muster</small>')
+        && str_contains($m->get('/verwaltung/zeiten?von=' . $t1 . '&bis=' . $t2)->body, 'beantragt: Dora Muster'), 'Woche und Auswahl nennen Beantragtes');
+    $zd = new \Praxisherz\Core\Zeiten($env->db);
+    check(($zd->dienste() !== []) === str_contains($ja, 'data-ebene="bereit"'), 'Chip „Bereitschaftsdienst“ nur mit eingetragenem Dienst');
+    $sa = \Praxisherz\Core\Zeiten::plus($t1, 5);
+    $vorDienst = $env->db->setting('zeiten.dienste'); $vorPraxen = $env->db->setting('zeiten.praxen');
+    $env->db->store('zeiten.praxen', json_encode([['id' => str_repeat('d', 16), 'name' => 'Praxis Dienst', 'strasse' => '', 'ort' => '', 'telefon' => '', 'homepage' => '', 'hinweis' => '']]));
+    $env->db->store('zeiten.dienste', json_encode([['id' => 'dsa', 'wann' => 'sa', 'datum' => '', 'von' => '09:00', 'bis' => '21:30', 'praxis' => str_repeat('d', 16)],
+        ['id' => 'dmo', 'wann' => 'mo', 'datum' => '', 'von' => '18:00', 'bis' => '08:00', 'praxis' => str_repeat('d', 16)]]));
+    $ja = $m->get('/verwaltung/zeiten?ab=' . substr($sa, 0, 7))->body;
+    check(str_contains($zelle($ja, $sa), 'Bereitschaftsdienst: Praxis Dienst 9–21:30 Uhr') && str_contains($zelle($ja, $sa), 'zt-e-bereit'), 'Jahr: Bereitschaftsdienst am freien Tag');
+    check(!str_contains($m->get('/verwaltung/zeiten?ab=' . substr($t1, 0, 7))->body, 'Praxis Dienst 18–8 Uhr"><span') && !str_contains($zelle($m->get('/verwaltung/zeiten?ab=' . substr($t1, 0, 7))->body, $t1), 'Bereitschaftsdienst:'), 'Jahr: an Praxistagen keine Marke');
+    $mo = $m->get('/verwaltung/zeiten?zeit=monat&ab=' . substr($t1, 0, 7))->body;
+    check(str_contains($mo, '>Bereitschaftsdienst</span>') && str_contains($mo, 'data-ebene="bereit"') && str_contains($mo, 'title="Praxis Dienst 18–8 Uhr"'), 'Monat: Zeile „Bereitschaftsdienst“ an jedem Tag mit Dienst');
+    $env->db->store('zeiten.dienste', (string)$vorDienst); $env->db->store('zeiten.praxen', (string)$vorPraxen);
+    file_put_contents($eo . '/kalender.json', json_encode($eb2));
     // Dienste aus dem Dienstplan in der Woche: Balken je Person, Warnung bei zu wenig Personal während der Sprechzeit
     $K = '\\Praxisherz\\Core\\Kalenderebenen';
     $dz = fn(string $n, string $art, int $von, int $bis) => ['name' => $n, 'login' => '', 'art' => $art, 'tag' => '2027-01-04', 'von' => $von, 'bis' => $bis, 'platz' => ''];

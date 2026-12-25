@@ -6,7 +6,7 @@ namespace PraxisherzPersonal;
 /**
  * Ebenen „Team“ und „Lehrpraxis“ für den Praxiskalender der Basis (Praxis → Öffnungszeiten).
  * Das Modul legt eine Datei in seinen Ordner der Verbindung „arbeitsplatz“; die Basis liest sie nur. In die Datei kommt nur, was im Urlaubsplan
- * ohnehin jede Person sieht: Name, Zeitraum und „urlaub“ oder „abwesend“ – nie krank, Mutterschutz oder ein Grund. Praxisurlaub fehlt (steht im
+ * ohnehin jede Person sieht: Name, Zeitraum und „urlaub“ oder „abwesend“, auch beantragt – nie krank, Mutterschutz oder ein Grund. Praxisurlaub fehlt (steht im
  * Kalender schon als Schließung). Format in docs/MODUL-SCHNITTSTELLE.md.
  */
 final class Kalender {
@@ -17,15 +17,17 @@ final class Kalender {
     /** Dienste: so viele Tage zurück und voraus (der Dienstplan wird wochenweise veröffentlicht). */
     public const DIENST_VOR = 14;
     public const DIENST_NACH = 70;
+    /** „Zu wenig Personal“: so viele Tage voraus (der Jahreskalender zeigt zwölf Monate ab dem laufenden). */
+    public const KNAPP_NACH = 366;
 
-    /** @return array{format:int,von:string,bis:string,personen:list<array>,team:list<array>,lehr:list<array>} */
-    public static function daten(): array {
-        $heute = Urlaub::heute();
-        $von = Zeiten::plus($heute, -self::VOR);
-        $bis = Zeiten::plus($heute, self::NACH);
+    /**
+     * Abwesenheiten mit diesem Stand als Zeiträume je Person, nur „urlaub“ oder „abwesend“.
+     * @return list<array{name:string,login:string,art:string,halb:string,von:string,bis:string}>
+     */
+    private static function zeitraeume(string $status, string $heute, string $von, string $bis): array {
         $st = Speicher::pdo()->prepare("SELECT a.art, a.von, a.bis, a.halb, m.id, m.vorname, m.nachname, m.login FROM abwesenheiten a JOIN mitarbeiter m ON m.id = a.mitarbeiter
-            WHERE a.status = 'genehmigt' AND a.praxis = '' AND (m.austritt = '' OR m.austritt >= ?) AND a.von <= ? AND a.bis >= ? ORDER BY m.nachname, m.vorname, m.id, a.von");
-        $st->execute([$heute, $bis, $von]);
+            WHERE a.status = ? AND a.praxis = '' AND (m.austritt = '' OR m.austritt >= ?) AND a.von <= ? AND a.bis >= ? ORDER BY m.nachname, m.vorname, m.id, a.von");
+        $st->execute([$status, $heute, $bis, $von]);
         // Je Person und Tag eine Angabe; Urlaub geht vor (krank im Urlaub bleibt für andere „Urlaub“), ganztags vor halbtags.
         $personen = [];
         foreach ($st->fetchAll() as $a) {
@@ -49,6 +51,17 @@ final class Kalender {
             }
             if ($lauf !== null) $team[] = $lauf;
         }
+        return $team;
+    }
+
+    /** @return array{format:int,von:string,bis:string,personen:list<array>,team:list<array>,offen:list<array>,lehr:list<array>,dienste:list<array>,mindest:list<array>,knapp:list<array{tag:string,text:string}>} */
+    public static function daten(): array {
+        $heute = Urlaub::heute();
+        $von = Zeiten::plus($heute, -self::VOR);
+        $bis = Zeiten::plus($heute, self::NACH);
+        $team = self::zeitraeume('genehmigt', $heute, $von, $bis);
+        // Offene Anträge getrennt: Wer „team“ liest (Startseite: wer fehlt heute), soll sie nicht für abwesend halten
+        $offen = self::zeitraeume('beantragt', $heute, $heute, $bis);
         $lehr = [];
         foreach (Lehrpraxis::imPlan($von, $bis) as $p) {
             foreach ($p['zeiten'] as [$a, $b]) $lehr[] = ['name' => $p['name'], 'art' => Lehrpraxis::ARTEN[$p['art']] ?? 'Lehrpraxis', 'von' => max($a, $von), 'bis' => min($b, $bis)];
@@ -59,11 +72,11 @@ final class Kalender {
             WHERE d.datum >= ? AND d.datum <= ? ORDER BY d.datum, m.nachname, m.vorname, m.id, d.von');
         $st->execute([$dvon, $dbis]);
         $plaetze = Dienst::plaetze();
-        $offen = []; $dienste = [];
+        $frei = []; $dienste = [];
         foreach ($st->fetchAll() as $z) {
             $mo = Zeiten::montag((string)$z['datum']);
-            $offen[$mo] ??= Dienst::veroeffentlicht($mo) !== null;
-            if (!$offen[$mo]) continue;
+            $frei[$mo] ??= Dienst::veroeffentlicht($mo) !== null;
+            if (!$frei[$mo]) continue;
             foreach (Dienst::bloecke($z) as $b) {
                 $dienste[] = ['name' => trim($z['vorname'] . ' ' . $z['nachname']), 'login' => (string)$z['login'], 'art' => (string)$z['mart'], 'tag' => (string)$z['datum'],
                     'von' => (int)$b['von'], 'bis' => (int)$b['bis'], 'platz' => (string)($plaetze[(int)$b['platz']] ?? '')];
@@ -74,7 +87,8 @@ final class Kalender {
         // Alle aktiven Personen (auch ohne Abwesenheit): der Monat des Kalenders zeigt je Person eine Zeile.
         $alle = [];
         foreach (Personal::liste(true, $heute) as $m) $alle[] = ['name' => trim($m['vorname'] . ' ' . $m['nachname']), 'login' => (string)$m['login']];
-        return ['format' => 1, 'von' => $von, 'bis' => $bis, 'personen' => $alle, 'team' => $team, 'lehr' => $lehr, 'dienste' => $dienste, 'mindest' => $mindest];
+        return ['format' => 1, 'von' => $von, 'bis' => $bis, 'personen' => $alle, 'team' => $team, 'offen' => $offen, 'lehr' => $lehr, 'dienste' => $dienste, 'mindest' => $mindest,
+            'knapp' => Besetzungsplan::knappeTage($heute, Zeiten::plus($heute, self::KNAPP_NACH))];
     }
 
     /** Datei schreiben, wenn sich etwas geändert hat. Ohne den Ordner (ältere Basis, Verbindung noch nicht verteilt) geschieht nichts. Wirft nie. */

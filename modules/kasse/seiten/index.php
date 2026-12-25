@@ -105,11 +105,12 @@ if ($rahmen) { ?>
   <form id="manual-form" class="manual-form" autocomplete="off">
     <h2>Manuelle Kartenzahlung</h2>
     <p class="muted small">Ohne Patientenakte: Die Zahlung startet sofort am Kartenterminal. An SumUp gehen nur der Betrag und eine neutrale Nummer; der Betreff steht nur in der Kasse.</p>
-    <label for="manual-label">Betreff</label>
+    <label class="pflicht" for="manual-label">Betreff</label>
     <input id="manual-label" required maxlength="80" placeholder="z. B. Selbstzahler-Leistung">
-    <label for="manual-amount">Betrag in Euro</label>
+    <label class="pflicht" for="manual-amount">Betrag in Euro</label>
     <input id="manual-amount" required maxlength="12" inputmode="decimal" placeholder="z. B. 25,00">
     <button type="submit" class="primary wide">Kartenzahlung starten</button>
+    <p class="pflicht-zeile">* Pflichtfeld</p>
   </form>
   <a class="button secondary wide settings-link" href="<?= $base ?>settings.php"><?= $sym('einstellungen') ?> Einstellungen der Kasse</a>
   <button id="demo" class="secondary"<?= $testbetrieb ? '' : ' hidden' ?>>Testpatient öffnen (Testmodus)</button>
@@ -197,12 +198,12 @@ if ($rahmen) { ?>
   <div id="manage-list"></div>
   <form id="service-form">
     <input id="service-id" type="hidden">
-    <label for="service-label">Bezeichnung</label>
+    <label class="pflicht" for="service-label">Bezeichnung</label>
     <input id="service-label" required maxlength="160" placeholder="z. B. Attest">
     <label for="service-category">Gruppe <span class="muted">optional</span></label>
     <input id="service-category" list="category-list" maxlength="40" autocomplete="off" placeholder="z. B. Blutwerte, Sonographie, Bescheinigungen">
     <datalist id="category-list"></datalist>
-    <label for="service-price">Preis in Euro</label>
+    <label class="pflicht" for="service-price">Preis in Euro</label>
     <input id="service-price" required maxlength="12" inputmode="decimal" placeholder="10,00">
     <label id="service-vat-row" class="check-label"><input id="service-vat" type="checkbox"> <span id="service-vat-label">mit MwSt. (im Preis enthalten)</span></label>
     <p id="service-vat-note" class="muted small" hidden></p>
@@ -244,13 +245,14 @@ if ($rahmen) { ?>
       <button id="service-save" type="submit" class="primary">Leistung hinzufügen</button>
       <button id="edit-reset" type="button" class="secondary" hidden>Abbrechen</button>
     </div>
+    <p class="pflicht-zeile">* Pflichtfeld</p>
   </form>
   <details id="group-editor" class="catalog-details">
     <summary>Kombinationen verwalten</summary>
     <div id="group-list"></div>
     <form id="group-form">
       <input id="group-id" type="hidden">
-      <label for="group-label">Name der Kombination</label>
+      <label class="pflicht" for="group-label">Name der Kombination</label>
       <input id="group-label" required maxlength="160" placeholder="z. B. Laborprofil mit Blutentnahme">
       <p class="muted">Vorhandene Einzelleistungen auswählen. Dieselbe Blutentnahme in allen passenden Kombinationen verwenden.</p>
       <div id="group-members"></div>
@@ -258,6 +260,7 @@ if ($rahmen) { ?>
         <button id="group-save" type="submit" class="primary">Kombination hinzufügen</button>
         <button id="group-reset" type="button" class="secondary" hidden>Abbrechen</button>
       </div>
+      <p class="pflicht-zeile">* Pflichtfeld</p>
     </form>
   </details>
 </section>

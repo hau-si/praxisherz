@@ -9,6 +9,7 @@ require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 use Praxisherz\Core\{Backup, Connections, Kalenderebenen, Printers, StartSeite, SystemStatus, Zeiten};
 
 /** Nachgebildetes /proc und /sys in einem Verzeichnis. */
+SystemStatus::$platte = ['frei' => 200.0 * 1073741824, 'gesamt' => 250.0 * 1073741824];   // sonst rot, sobald auf dem Testrechner weniger als ein Zehntel frei ist
 function sys_fixture(string $dir, array $o = []): SystemStatus {
     foreach (['proc', 'sys/class/thermal/thermal_zone0', 'sys/class/hwmon/hwmon1'] as $d) mkdir("$dir/$d", 0777, true);
     file_put_contents("$dir/proc/meminfo", "MemTotal:        8000000 kB\nMemFree: 100 kB\nMemAvailable:    " . ($o['ram'] ?? 6000000) . " kB\n");
@@ -16,7 +17,6 @@ function sys_fixture(string $dir, array $o = []): SystemStatus {
     file_put_contents("$dir/proc/cpuinfo", "processor\t: 0\nmodel name\t: Test\n\nprocessor\t: 1\nmodel name\t: Test\n");
     file_put_contents("$dir/proc/uptime", "190000.55 3000.00\n");
     if (isset($o['temp'])) file_put_contents("$dir/sys/class/thermal/thermal_zone0/temp", (string)$o['temp']);
-    SystemStatus::$platte = ['frei' => 9e11, 'gesamt' => 1e12];      // unabhängig von der Festplatte des Prüfrechners
     return new SystemStatus("$dir/proc", "$dir/sys", $dir);
 }
 

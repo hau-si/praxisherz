@@ -1030,6 +1030,18 @@ Austauschordner `fragebogen_personal` (beide Module melden ihn mit `[[exchange]]
   nur die E-Mail-Adresse an, ein Geburtsdatum gibt es nicht (der Briefkasten bekommt im Bogen `ohne_geb: true` und fragt nicht danach).
   Fragebogen meldet gleich nach dem Eingang. Personal prüft jeden Wert, legt Person und Zeiträume im Stand „Anfrage“ an und löscht die Datei.
 
+## „Können Sie einspringen?“ (Personal ↔ Fragebogen)
+
+Im selben Ordner `fragebogen_personal`; nur, wenn die Praxis das Fragen einschaltet (Personal → Einstellungen → Dienstplan). Nie steht darin, wer gefragt ist (nur Nummer oder Adresse) oder wer fehlt.
+
+- Fragebogen schreibt bei jedem Abgleich `einspringen-bereit.json`: `{"format": 1, "zeit": …, "sms": true, "mail": true}`, solange ein Briefkasten eingerichtet ist. Älter als zehn Minuten oder ohne den
+  Weg: Personal verschickt selbst, ohne Link; die Person antwortet dann in Praxisherz.
+- Personal legt `einspringen/<16 Hex>.json` ab: `{"format": 1, "kennung", "per": "sms|mail", "an", "wann": "Mi 23.12., 8:00–12:00 Uhr, Empfang", "praxis", "bis": <Ende des Dienstes>, "betreff", "text"}`,
+  `text` mit `{{link}}`. Fragebogen löscht die Datei, bevor es verschickt (jeder Auftrag nur einmal); Personal nimmt eine noch liegende beim Zurückziehen
+  weg, ebenso nach zehn Minuten ohne Stand (dann „nicht verschickt“). Unbrauchbare Aufträge meldet Fragebogen mit `"ok": false`. Weiter als 95 Tage voraus geht die Frage ohne Link hinaus.
+- Fragebogen legt eine Einladung ohne Geburtsdatum an (Spalte `vertretung` = `{"einspringen": "<kennung>"}`, in keiner Liste) und schreibt `einspringen-antwort/<kennung>.stand.json` `{"format": 1, "kennung",
+  "zeit", "ok", "meldung"}`, nach der Antwort `einspringen-antwort/<kennung>.antwort.json` `{"format": 1, "kennung", "zeit", "ja": true}`. Personal liest und löscht beide. Eine Zusage trägt nie von selbst ein.
+
 ## Kurzfragebögen vor Rückruf oder Termin (Telefon ↔ Fragebogen)
 
 Austauschordner `fragebogen_telefon` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen). Das Telefon bietet am
@@ -2021,6 +2033,10 @@ prüft jede Angabe und speichert nichts.
 - `dienste` (ab Personal 0.1.0-beta.62, darf fehlen): Dienste veröffentlichter Wochen, je Block zwischen den Pausen
   `{"name", "login", "art": "mfa", "tag": "2027-02-08", "von": 450, "bis": 780, "platz": "Empfang"}` (Minuten seit Mitternacht).
 - `mindest` (darf fehlen): Mindestbesetzung `[{"art": "mfa", "name": "MFA", "zahl": 2}]`, `art` leer = alle zusammen.
+- `offen` (darf fehlen): beantragte, noch nicht entschiedene Abwesenheiten ab heute, Form wie `team`. Sie stehen getrennt, damit niemand sie für
+  abwesend hält; der Kalender zeichnet sie gestrichelt bzw. nur umrandet und nennt sie „beantragt“.
+- `knapp` (darf fehlen): Tage bis ein Jahr voraus, an denen genehmigte Abwesenheiten die Mindestbesetzung unterschreiten, `[{"tag": "2027-02-15", "text":
+  "MFA 1 von 2"}]` – nie Namen oder Gründe. Für Tage mit veröffentlichtem Dienstplan rechnet die Basis selbst aus `dienste` und `mindest`.
 - Höchstens 512 KB und 3000 Zeilen je Ebene; ungültige Zeilen fallen weg, ein anderes `format` wird nicht gelesen.
 
 ## Qualifikationen für Hausbesuche (Personal → Basis)
