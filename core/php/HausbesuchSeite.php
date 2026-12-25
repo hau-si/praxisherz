@@ -15,7 +15,7 @@ final class HausbesuchSeite {
     private ?string $vorwahl = null;
 
     /** $telefon = darf am Telefon des Arbeitsplatzes wählen, $verzeichnis = Recht auf das Verzeichnis (Anschrift ergänzen), $recall = Recall mit Recht darauf, $module = Module, die diese Person öffnen darf (null = alle), $listen = PatientenKarte::listeStand (Liste „Für den nächsten Kontakt“, null ohne Recht). */
-    public function __construct(private Hausbesuche $h, private string $csrf, private bool $telefon = false, private bool $verzeichnis = false, private ?Recall $recall = null, private ?array $module = null, private ?\Closure $listen = null) {}
+    public function __construct(private Hausbesuche $h, private string $csrf, private bool $telefon = false, private bool $verzeichnis = false, private ?Recall $recall = null, private ?array $module = null, private ?\Closure $listen = null, private bool $admin = false, private bool $entfernung = false) {}
 
     public static function werkzeuge(string $ansicht): string {
         return V::reiter(self::PFAD, 'Besuche', 'hausbesuch', in_array($ansicht, ['', 'erledigt'], true)) . '<a class="button secondary mit-icon" href="' . self::PFAD . '/druck" target="_blank" rel="noopener">' . V::icon('drucken') . 'Drucken</a>'
@@ -253,7 +253,9 @@ final class HausbesuchSeite {
         elseif ($this->verzeichnis) $o .= $this->form('anschrift', ['id' => $b['id']], '<label for="hb-anschrift">Anschrift fehlt</label><span class="hb-eingabe"><input id="hb-anschrift" name="anschrift" maxlength="' . Verzeichnis::ANSCHRIFT_MAX . '" required placeholder="Beispielweg 4, 12345 Beispielstadt"><button class="secondary">Eintragen</button></span>', ' class="hb-anschrift"');
         else $o .= '<strong>Anschrift fehlt</strong><small class="muted">Sie lässt sich im Verzeichnis eintragen.</small>';
         if ($w && $b['anschrift'] === '' && $this->verzeichnis) $o .= '<a class="ziel" href="' . V::h(PatientenSeite::PFAD . '?art=fest&id=' . $w['rid']) . '">Anschrift des Heims eintragen</a>';
-        return $o . '</div></div>';
+        // Luftlinie und Wegegeldzone; ausgeschaltet nur gemerkte Werte bzw. für Admins der Weg zur Einstellung
+        $ent = EntfernungSeite::zeile($this->h->entfernung()->fuer($b['anschrift']), (string)$b['e']['versicherung'], $this->admin);
+        return $o . $ent . '</div></div>' . (str_contains($ent, 'ent-form') ? EntfernungSeite::formular($this->csrf, 'b' . $b['id']) : '');
     }
 
     private function quellen(array $b): string {
@@ -306,7 +308,7 @@ final class HausbesuchSeite {
         return '<section class="card hb-neu"><h2>Hausbesuche einstellen</h2>' . $this->form('einstellungen', [], '<div class="form-zwei"><label id="mitnehmen">Zum Mitnehmen, je Zeile eins<textarea name="mitnehmen" rows="8">' . V::h($w('mitnehmen', implode("\n", $e['mitnehmen']))) . '</textarea></label>'
             . '<label id="danach">Häufige Aufgaben danach, je Zeile eine<textarea name="danach" rows="8">' . V::h($w('danach', implode("\n", $e['danach']))) . '</textarea></label></div>'
             . '<label id="loeschen">Erledigte Besuche löschen nach (Tage)<input type="number" name="behalten" min="7" max="3650" required value="' . V::h($w('behalten', (string)$e['behalten'])) . '"></label>'
-            . '<p class="muted">Eine Aufgabe, die die Anmeldung noch nicht abgehakt hat, hält ihren Besuch.</p><button class="primary" type="submit">Speichern</button>') . '</section>';
+            . '<p class="muted">Eine Aufgabe, die die Anmeldung noch nicht abgehakt hat, hält ihren Besuch.</p><button class="primary" type="submit">Speichern</button>') . '</section>' . EntfernungSeite::karte($this->h->entfernung(), $this->entfernung, $this->admin, $this->csrf, ($eingabe['aktion'] ?? '') === 'entfernung' ? $eingabe : []);
     }
 
     /** Seite für die Tasche: heutige Besuche ($ansicht woche = auch die dieser Woche) nach Ort, mit Platz für Notizen. */

@@ -162,6 +162,8 @@ const ROUTEN = [
         ['POST', '/verwaltung/hausbesuche', K_ZEITEN, ['post' => ['aktion' => 'erledigt', 'id' => '999999'], 'ok' => 422]],
         ['GET', '/verwaltung/hausbesuche/gibt-es-nicht', K_ZEITEN, ['ok' => 404]],
     ],
+    // -- Entfernung und Wegegeldzone: Recht auf das Verzeichnis (r…) bzw. die Hausbesuche (b…); die Einstellung ändern nur Admins (tests/php/entfernung.php) --
+    '/verwaltung/entfernung' => [['POST', '/verwaltung/entfernung', K_ZEITEN, ['post' => ['aktion' => 'weg', 'von' => 'r999999'], 'ok' => 404]], ['POST', '/verwaltung/entfernung', K_ZEITEN, ['post' => ['aktion' => 'weg', 'von' => 'b999999'], 'ok' => 404]]],
     '/patienten/wahl' => [['GET', '/patienten/wahl?q=muster', K_ZEITEN]],
     // -- Verwaltung: nur Basis-Admin (admin()) --
     '/verwaltung/*' => [['GET', '/verwaltung/gibt-es-nicht', K_ADMIN, ['ok' => 404]], ['POST', '/verwaltung/gibt-es-nicht', K_ADMIN, ['ausgelassen' => 'nur Ablehnung']]],

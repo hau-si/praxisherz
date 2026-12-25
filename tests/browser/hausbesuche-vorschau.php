@@ -71,13 +71,22 @@ if ($neu) {
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     file_put_contents("$dir/cookie", (string)$b->cookie);
-    echo json_encode(['max' => $max, 'erika' => $erika, 'kai' => $kai, 'ohne' => $ohne, 'udo' => $udo]);
+    if (getenv('HB_ENTFERNUNG')) {          // test_entfernung.py: dazu ein Admin (Cookie als=admin), Anschrift der Praxis, Versicherungen
+        [$a, $aid] = admin_browser($env);
+        foreach (['einarbeitung.aus.', 'tour.gesehen.'] as $k) $env->db->store($k . $aid, '1');
+        $env->db->store('neu.gelesen.' . $aid, '99.0.0');
+        file_put_contents("$dir/cookie-admin", (string)$a->cookie);
+        $env->db->store('praxis.anschrift', json_encode(['street' => 'Praxisweg 2', 'city' => '12345 Musterstadt', 'contact' => '']));
+        Verzeichnis::speichern($max, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1940', 'versicherung' => 'gesetzlich', 'anschrift' => "Hauptstr. 5a\n12345 Musterstadt", 'tel' => ['030 1234580']], 'patient', 'Anna');
+        Verzeichnis::speichern($ina, ['nummer' => '818', 'vorname' => 'Ina', 'nachname' => 'Beispiel', 'geburt' => '05.05.1944', 'versicherung' => 'privat', 'anschrift' => "Dorfplatz 2\n12399 Beispielhausen", 'tel' => ['030 1234590']], 'patient', 'Anna');
+    }
+    echo json_encode(['max' => $max, 'erika' => $erika, 'kai' => $kai, 'ohne' => $ohne, 'udo' => $udo, 'ina' => $ina, 'heim' => $heim]);
     return true;
 }
 if (!str_starts_with($pfad, '/verwaltung/') && !in_array($pfad, ['/', '/patienten/karte', '/patienten/suche', '/patienten/wahl'], true)) { http_response_code(404); header('Content-Type: application/json'); echo '{}'; return true; }
 $b = new Browser($env);
 $json = str_starts_with((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json');
-$r = $b->defaultWeb()->handle(new Request($_SERVER['REQUEST_METHOD'], $pfad, Request::strings($_GET), Request::strings($_POST), [Auth::COOKIE => (string)file_get_contents("$dir/cookie")],
+$r = $b->defaultWeb()->handle(new Request($_SERVER['REQUEST_METHOD'], $pfad, Request::strings($_GET), Request::strings($_POST), [Auth::COOKIE => (string)file_get_contents("$dir/cookie" . (($_COOKIE['als'] ?? '') === 'admin' ? '-admin' : ''))],
     ['host' => $b->host, 'origin' => 'https://' . $b->host, 'user-agent' => 'Test'] + ($json ? ['content-type' => 'application/json'] : []), $b->ip, $json ? (string)file_get_contents('php://input') : ''));
 http_response_code($r->status);
 foreach ($r->headers as [$k, $v]) if (strcasecmp($k, 'Set-Cookie') !== 0) header("$k: $v");

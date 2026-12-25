@@ -181,6 +181,11 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   Verzeichnis. Kein Modul liest die Datei: Der Knopf an der Patientenkarte schickt Grund und Vorgang an die Basis, an das Modul Aufgaben geht nur eine Zahl. In Adressen,
   Protokoll und auf der Startseite steht nie ein Name. „Karte öffnen“ gibt erst nach dem Tipp und nur die Adresse an den Kartendienst. Erledigtes löscht der Dienst
   `praxisherz-recall` einmal am Tag nach der eingestellten Frist (Vorgabe 90 Tage).
+- **Entfernung und Wegegeldzone der Basis** (Zeile bei der Anschrift im Verzeichnis, am Heim und am Hausbesuch; ab Werk aus, schaltet ein Admin unter Praxis → Hausbesuche → Einstellungen ein): Luftlinie und Stufe
+  rechnet der Server (`core/php/Entfernung.php`, dort stehen auch die Grenzen mit Stand und Quelle). Die Lage einer Anschrift erfragt der Dienst `praxisherz-entfernung` (ph-core, als einziger Teil davon mit Netz)
+  einmal bei der Adresssuche Photon: nur Straße, Hausnummer, PLZ und Ort, höchstens eine Anfrage je Sekunde, nie für das ganze Verzeichnis, sondern nur für Anschriften, die gerade jemand ansieht. Gemerkt wird sie
+  in `hausbesuche.sqlite` (Tabelle `orte`) unter einem Prüfwert der Anschrift mit einem Schlüssel des Servers; die Anschrift steht dort nur, bis die Antwort da ist. Kein Modul liest das. Lagen, deren Anschrift
+  niemand mehr hat, löscht die Basis. Bei einem Einfamilienhaus kann eine Anschrift auch ohne Namen auf eine Person schließen lassen.
 - **Liste „Für den nächsten Kontakt“ der Basis** (Patientenkarte, Übersicht, Hausbesuch; Recht „Patienten“, MFA): eigene Datei `/var/lib/praxisherz/core/kontaktliste.sqlite` (0600, nur ph-core, in der
   Sicherung), der Patient nur als Nummer seines Eintrags. Kein Modul liest die Datei: Der Knopf an der Patientenkarte schickt Text und Vorgang an die Basis, Telefon und Dokumente bekommen nur Kennung und Stand
   ihrer eigenen Vorgänge. In Adressen, Protokoll und auf der Startseite steht nie ein Name oder Text. Wird der Patient gelöscht, gehen seine Punkte mit; Abgehaktes löscht der Dienst `praxisherz-recall` nach der
@@ -326,6 +331,7 @@ Ohne eigene Einstellung der Praxis verlässt nichts mit Patientenbezug den Serve
 | T2med-Server der Praxis (Praxisnetz) | Akte probelesen: Suche und Akte eines Testpatienten, nur lesend | Basis (root-Dienst), nur auf Knopfdruck eines Admins |
 | Briefkasten (Subdomain der Praxis) | Fragebogen verschlüsselt (Schlüssel nur im Link hinter „#“, dazu das Geburtsdatum, wenn die Praxis es kennt), feste Links lesbar; zurück nur Geheimtext | Modul Fragebogen; der Server holt selbst ab |
 | WordPress der Praxis | Mitteilungen und Öffnungszeiten (HMAC-signiert); zurück nur Geheimtext der Online-Anfragen | Modul Homepage |
+| Adresssuche Photon (komoot, photon.komoot.io) | Straße, Hausnummer, PLZ und Ort einer Anschrift, kein Name und kein Hinweis auf die Praxis; dazu einmal die Anschrift der Praxis | Entfernung und Wegegeldzone, wenn ein Admin sie einschaltet; je Anschrift einmal, sobald jemand sie ansieht |
 | SumUp | Betrag, Rechnungsnummer bzw. Referenz | Kasse, Kartenzahlung |
 | E-Mail-Server, SMS-Anbieter | Belege, Rechnungen (verschlüsselt), Einladungen, SMS-Texte | wenn eingetragen |
 | Eigenes SMS-Gerät mit SIM-Karte (Handy im Praxisnetz über http, nur private Adressen, oder USB-Stick am Server; der Huawei-Stick nur über seine eigene Netzwerkkarte, ohne Route ins Internet) | SMS-Texte und Nummern; Antworten von Patienten nur auf Wunsch | wenn eingetragen; weiter über den Mobilfunkanbieter |

@@ -14,7 +14,7 @@ namespace Praxisherz\Core;
  * Protokolle, Hinweise der Startseite und die Datei für das Modul Aufgaben enthalten nur Zahlen.
  */
 final class Hausbesuche {
-    private const FASSUNG = 1;
+    private const FASSUNG = 2;
     public const GRUND_MAX = 300;
     public const DANACH_MAX = 300;
     public const MITNEHMEN_MAX = 40;        // Zeichen je Eintrag
@@ -32,7 +32,7 @@ final class Hausbesuche {
 
     private \PDO $pdo;
 
-    public function __construct(private Database $db, private Zeiten $zeiten, string $ordner) {
+    public function __construct(private Database $db, private Zeiten $zeiten, private string $ordner) {
         $datei = $ordner . '/hausbesuche.sqlite';
         $neu = !is_file($datei);
         $this->pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
@@ -44,18 +44,27 @@ final class Hausbesuche {
 
     private function anlegenDb(): void {
         $this->sperre(function (): void {
-            if ((int)$this->eins('PRAGMA user_version') >= 1) return;
-            $this->pdo->exec("CREATE TABLE besuche (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, tag TEXT NOT NULL DEFAULT '', faellig TEXT NOT NULL DEFAULT '', dringend INTEGER NOT NULL DEFAULT 0,
-                grund TEXT NOT NULL DEFAULT '', mitnehmen TEXT NOT NULL DEFAULT '[]', danach TEXT NOT NULL DEFAULT '', danach_stand TEXT NOT NULL DEFAULT '', danach_wer TEXT NOT NULL DEFAULT '', danach_zeit INTEGER NOT NULL DEFAULT 0,
-                routine INTEGER NOT NULL DEFAULT 0, heim INTEGER NOT NULL DEFAULT 0, bereich INTEGER NOT NULL DEFAULT 0, stand TEXT NOT NULL DEFAULT 'offen', erledigt INTEGER NOT NULL DEFAULT 0, erledigt_wer TEXT NOT NULL DEFAULT '',
-                folge INTEGER NOT NULL DEFAULT 0, davor TEXT NOT NULL DEFAULT '', fassung INTEGER NOT NULL DEFAULT 1, wer TEXT NOT NULL DEFAULT '', erstellt INTEGER NOT NULL, geaendert INTEGER NOT NULL)");
-            $this->pdo->exec("CREATE UNIQUE INDEX besuche_offen ON besuche (rid) WHERE stand = 'offen'");
-            $this->pdo->exec('CREATE INDEX besuche_stand ON besuche (stand, erledigt)');
-            $this->pdo->exec('CREATE TABLE quellen (besuch INTEGER NOT NULL, modul TEXT NOT NULL, kennung TEXT NOT NULL, zeit INTEGER NOT NULL, PRIMARY KEY (besuch, modul, kennung))');
-            $this->pdo->exec('CREATE TABLE reihenfolge (ort TEXT PRIMARY KEY, pos INTEGER NOT NULL, zeit INTEGER NOT NULL)');
-            $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
+            $da = (int)$this->eins('PRAGMA user_version');
+            if ($da < 1) $this->fassung1();
+            // Lage der Anschriften für Luftlinie und Wegegeldzone (Entfernung): Prüfwert statt Anschrift; „adresse“ nur, solange der Dienst sie noch fragen muss
+            if ($da < 2) $this->pdo->exec("CREATE TABLE orte (schluessel TEXT PRIMARY KEY, stand TEXT NOT NULL, adresse TEXT NOT NULL DEFAULT '', breite REAL, laenge REAL, gefunden TEXT NOT NULL DEFAULT '',
+                seit INTEGER NOT NULL DEFAULT 0, gefragt INTEGER NOT NULL DEFAULT 0, versuche INTEGER NOT NULL DEFAULT 0, hand TEXT NOT NULL DEFAULT '', hand_wer TEXT NOT NULL DEFAULT '')");
+            if ($da < self::FASSUNG) $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
         });
     }
+
+    private function fassung1(): void {
+        $this->pdo->exec("CREATE TABLE besuche (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, tag TEXT NOT NULL DEFAULT '', faellig TEXT NOT NULL DEFAULT '', dringend INTEGER NOT NULL DEFAULT 0,
+            grund TEXT NOT NULL DEFAULT '', mitnehmen TEXT NOT NULL DEFAULT '[]', danach TEXT NOT NULL DEFAULT '', danach_stand TEXT NOT NULL DEFAULT '', danach_wer TEXT NOT NULL DEFAULT '', danach_zeit INTEGER NOT NULL DEFAULT 0,
+            routine INTEGER NOT NULL DEFAULT 0, heim INTEGER NOT NULL DEFAULT 0, bereich INTEGER NOT NULL DEFAULT 0, stand TEXT NOT NULL DEFAULT 'offen', erledigt INTEGER NOT NULL DEFAULT 0, erledigt_wer TEXT NOT NULL DEFAULT '',
+            folge INTEGER NOT NULL DEFAULT 0, davor TEXT NOT NULL DEFAULT '', fassung INTEGER NOT NULL DEFAULT 1, wer TEXT NOT NULL DEFAULT '', erstellt INTEGER NOT NULL, geaendert INTEGER NOT NULL)");
+        $this->pdo->exec("CREATE UNIQUE INDEX besuche_offen ON besuche (rid) WHERE stand = 'offen'");
+        $this->pdo->exec('CREATE INDEX besuche_stand ON besuche (stand, erledigt)');
+        $this->pdo->exec('CREATE TABLE quellen (besuch INTEGER NOT NULL, modul TEXT NOT NULL, kennung TEXT NOT NULL, zeit INTEGER NOT NULL, PRIMARY KEY (besuch, modul, kennung))');
+        $this->pdo->exec('CREATE TABLE reihenfolge (ort TEXT PRIMARY KEY, pos INTEGER NOT NULL, zeit INTEGER NOT NULL)');
+    }
+
+    public function entfernung(): Entfernung { return new Entfernung($this->db, $this->pdo, $this->ordner); }
 
     private function alle(string $sql, array $werte = []): array { $st = $this->pdo->prepare($sql); $st->execute($werte); return $st->fetchAll(); }
     private function eins(string $sql, array $werte = []): mixed { $st = $this->pdo->prepare($sql); $st->execute($werte); return $st->fetchColumn(); }
@@ -407,7 +416,7 @@ final class Hausbesuche {
 
     /** Alle Patienten sind aus dem Verzeichnis gelöscht (Praxis → Verzeichnis → Einstellungen): Besuche gibt es dann auch keine mehr. */
     public function leeren(): void {
-        $this->sperre(function (): void { foreach (['besuche', 'quellen', 'reihenfolge'] as $t) $this->tun("DELETE FROM $t"); });
+        $this->sperre(function (): void { foreach (['besuche', 'quellen', 'reihenfolge'] as $t) $this->tun("DELETE FROM $t"); $this->tun("DELETE FROM orte WHERE schluessel <> 'praxis'"); });
         $this->merken();
     }
 
@@ -550,13 +559,14 @@ final class Hausbesuche {
     // ---- Aufräumen ------------------------------------------------------------------------------------------------------------
 
     /** Erledigtes nach der eingestellten Frist, Entfallenes am nächsten Tag, Besuche gelöschter Patienten sofort. Eine offene Aufgabe für die Anmeldung hält ihren Besuch. @return int Anzahl */
-    public function aufraeumen(?int $jetzt = null): int {
+    public function aufraeumen(?int $jetzt = null, bool $orte = true): int {
         $jetzt ??= time();
         $weg = array_column($this->alle("SELECT id FROM besuche WHERE (stand = 'erledigt' AND danach_stand <> 'offen' AND erledigt < CAST(? AS INTEGER)) OR (stand = 'weg' AND erledigt < CAST(? AS INTEGER))",
             [$jetzt - $this->einstellungen()['behalten'] * 86400, $jetzt - 86400]), 'id');
         // Leeres oder nicht lesbares Verzeichnis (Wiederherstellung, Einlesen): dann nichts löschen
         if ((Verzeichnis::stand()['patienten'] ?? 0) > 0) foreach ($this->alle('SELECT id, rid FROM besuche') as $b) if ((Verzeichnis::eintrag((int)$b['rid'])['art'] ?? '') !== 'patient') $weg[] = $b['id'];
         foreach ($weg = array_unique(array_map('intval', $weg)) as $id) $this->loeschenGanz($id);
+        if ($orte) $this->entfernung()->aufraeumen();          // sieht alle Anschriften durch, deshalb nicht bei jedem Öffnen der Seite
         $this->merken();
         return count($weg);
     }

@@ -33,6 +33,7 @@ final class View {
         ['Für den nächsten Kontakt: Liste je Patient', '/verwaltung/patienten', 'Praxis → Verzeichnis', 'auf die liste kontaktliste nächster kontakt nächster termin sammeln gesammelt todo todoliste merkliste patientenliste anliegen später erledigen abarbeiten mitbringen'],
         ['Überfälliges für den nächsten Kontakt', '/verwaltung/patienten?ansicht=ueberfaellig', 'Praxis → Verzeichnis', 'überfällig liegen geblieben kontaktliste liste weiter warten nächster kontakt erinnern datum erreicht'],
         ['Für den nächsten Kontakt einstellen (überfällig nach Wochen, Löschfrist)', '/verwaltung/patienten?ansicht=einstellungen#kontaktliste', 'Praxis → Verzeichnis', 'kontaktliste liste überfällig wochen frist löschen tage aufbewahren nächster kontakt'],
+        ['Entfernung und Wegegeldzone eines Patienten (bei der Anschrift)', '/verwaltung/patienten', 'Praxis → Verzeichnis', 'wegegeld wegegeldzone zone z1 z2 z3 entfernung luftlinie km kilometer weit weg kvb goä hausbesuch anschrift adresse'],
         ['Ortsvorwahl des Verzeichnisses', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'Praxis → Verzeichnis', 'vorwahl anruferkennung telefonbuch'],
     ];
 
@@ -52,6 +53,7 @@ final class View {
         ['Hausbesuch vormerken', '/verwaltung/hausbesuche?neu=1', 'Praxis → Hausbesuche', 'hausbesuch vormerken eintragen neu patient besuch heim dringend'],
         ['Besuchsliste drucken', '/verwaltung/hausbesuche/druck', 'Praxis → Hausbesuche', 'hausbesuch liste drucken ausdrucken tasche papier'],
         ['Hausbesuche einstellen (Mitnehmen, Aufgaben danach, Löschfrist)', '/verwaltung/hausbesuche?ansicht=einstellungen', 'Praxis → Hausbesuche', 'hausbesuch mitnehmen tasche arzttasche aufgabe danach löschen frist tage aufbewahren'],
+        ['Entfernung (Luftlinie) und Wegegeldzone berechnen', '/verwaltung/hausbesuche?ansicht=einstellungen#entfernung', 'Praxis → Hausbesuche', 'wegegeld wegegeldzone wegepauschale zone zonen z1 z2 z3 entfernung luftlinie km kilometer kvb goä hzv adresssuche photon openstreetmap lage der praxis koordinaten online-dienst'],
     ];
 
     /** Suchziele der Texte (für Admins in SUCHE_BASIS, sonst mit dem Recht „texte“). */

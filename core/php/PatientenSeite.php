@@ -18,7 +18,7 @@ final class PatientenSeite {
     /** Diesen Text muss ein Admin eintippen, bevor alle Patienten gelöscht werden. */
     public const LOESCHEN_TEXT = 'Alle Patienten löschen';
 
-    public function __construct(private string $csrf, private bool $admin, private bool $fragebogen = false, private bool $geri = false) {}
+    public function __construct(private string $csrf, private bool $admin, private bool $fragebogen = false, private bool $geri = false, private ?\Closure $entfernung = null) {}
 
     /** $ueber = überfällige Punkte der Listen „Für den nächsten Kontakt“; ohne solche fehlt der Reiter. */
     public static function werkzeuge(string $ansicht, string $art, int $ueber = 0): string {
@@ -277,11 +277,14 @@ final class PatientenSeite {
             . '<input type="text" name="kurz" maxlength="40" value="' . V::h((string)($e['kurz'] ?? '')) . '" placeholder="z. B. APH Kirchberg"></label>'
             . '<label>Gruppe<input type="text" name="gruppe" maxlength="40" list="vz-gruppen" value="' . V::h((string)($e['gruppe'] ?? '')) . '" placeholder="z. B. Pflegeheim"></label></div><datalist id="vz-gruppen">' . $gruppen . '</datalist>'
             . self::symbolWahl((string)($e['symbol'] ?? ($d['vor']['symbol'] ?? '')), false)
-            . self::wegeFelder($e['wege'] ?? ['fax' => preg_match('/^\+?[0-9 ]{5,25}$/D', (string)($d['vor']['fax'] ?? '')) ? (string)$d['vor']['fax'] : ''], false) . self::anschriftFeld((string)($e['anschrift'] ?? '')) . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
-            . '<button class="primary">Speichern</button>', '', 'vz-form');
+            . self::wegeFelder($e['wege'] ?? ['fax' => preg_match('/^\+?[0-9 ]{5,25}$/D', (string)($d['vor']['fax'] ?? '')) ? (string)$d['vor']['fax'] : ''], false) . self::anschriftFeld((string)($e['anschrift'] ?? '')) . ($ent = $e && ($e['symbol'] === 'pflegeheim' || Verzeichnis::bewohner((int)$e['rid'])) ? $this->entfernung($e, (string)$e['anschrift']) : '') . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
+            . '<button class="primary">Speichern</button>', '', 'vz-form') . (str_contains($ent, 'ent-form') ? EntfernungSeite::formular($this->csrf, 'r' . (int)$e['rid']) : '');
         if ($e && !$e['bereiche']) $o .= '<p class="muted small">Mehrere Wohnbereiche, Stationen oder Stockwerke mit eigenen Nummern? Mit dem „+“ oben einen Bereich hinzufügen.</p>';
         return $o . ($e ? '<div class="vz-reihe">' . $this->loeschen($e, 'fest') . '</div>' : '') . '</section>' . ($e ? $this->bewohner($e) : '');
     }
+
+    /** Luftlinie und Wegegeldzone unter der Anschrift (gespeicherter Stand; Heimpatient: Anschrift des Heims). */
+    private function entfernung(?array $e, string $anschrift): string { return $e && $this->entfernung ? ($this->entfernung)($anschrift, (string)$e['versicherung']) : ''; }
 
     private static function anschriftFeld(string $wert, string $klasse = ''): string {
         return '<label' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . '>Anschrift<textarea name="anschrift" rows="2" maxlength="' . Verzeichnis::ANSCHRIFT_MAX . '" placeholder="Musterstraße 1&#10;12345 Musterstadt">' . V::h($wert) . '</textarea></label>';
@@ -406,9 +409,9 @@ final class PatientenSeite {
             . self::seg('versicherung', Verzeichnis::VERSICHERUNG, (string)($e['versicherung'] ?? '')) . ($e ? self::her($e, 'versicherung') : '') . '</div></div>'
             . '<h4>Kontakt</h4><div class="vz-zwei"><div><label>Handy (für SMS)<input type="tel" name="handy" id="vz-handy" maxlength="40" value="' . V::h((string)($e['handy'] ?? '')) . '" placeholder="' . V::h($handyVorschlag !== '' ? $handyVorschlag . ' (aus den Telefonnummern)' : '0170 1234567') . '"></label>' . ($e ? self::her($e, 'handy') : '') . '</div>'
             . '<div><label>E-Mail<input type="email" name="email" maxlength="' . Verzeichnis::EMAIL_MAX . '" value="' . V::h((string)($e['email'] ?? '')) . '" placeholder="name@example.org" autocomplete="off"></label>' . ($e ? self::her($e, 'email') : '') . '</div></div>'
-            . self::nummernFelder($e['nummern'] ?? [], 'patient') . self::heimTeil($e)
+            . self::nummernFelder($e['nummern'] ?? [], 'patient') . self::heimTeil($e) . ($ent = $this->entfernung($e, $e ? Verzeichnis::anschriftVon($e) : ''))
             . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
-            . '<button class="primary">Speichern</button>', ' id="vz-haupt"', 'vz-form') . '</section>' . $this->wuensche($e);
+            . '<button class="primary">Speichern</button>', ' id="vz-haupt"', 'vz-form') . (str_contains($ent, 'ent-form') ? EntfernungSeite::formular($this->csrf, 'r' . (int)$e['rid']) : '') . '</section>' . $this->wuensche($e);
         if (!$e) return $o;
         $o .= Auskunft::karte($e, $this->csrf, (bool)($d['pad'] ?? false), (int)($d['auskunft'] ?? 0), $d['auskunft_eingabe'] ?? null);
         $verlauf = '';

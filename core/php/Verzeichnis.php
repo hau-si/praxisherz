@@ -2318,6 +2318,11 @@ final class Verzeichnis {
         return $db ? $db->query("SELECT nummer, vorname, nachname, geburt FROM patienten WHERE art = 'patient'") : null;
     }
 
+    /** Alle eingetragenen Anschriften (Patienten und feste Einträge), damit gemerkte Lagen ohne Anschrift gelöscht werden (Entfernung); null = Verzeichnis nicht bereit oder leer. */
+    public static function anschriften(): ?iterable {
+        return (self::stand()['patienten'] ?? 0) > 0 ? self::db()?->query("SELECT DISTINCT anschrift FROM patienten WHERE anschrift <> ''") : null;
+    }
+
     // ---- Liste aus T2med einlesen (CSV aus der Patientensuche) ------------------------------------------------------------
     // Ablauf für große Listen (bis 80 000 Patienten und mehr): Der Browser schickt die Datei in Teilen (importTeil), danach liest der
     // Server sie in kurzen Schritten in die Zwischentabelle „imp“ (importLesen, je Aufruf etwa 1,5 s – so kann die Seite den Fortschritt

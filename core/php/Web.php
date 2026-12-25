@@ -322,6 +322,7 @@ final class Web {
         if (str_starts_with($r->path, '/verwaltung/patienten')) return $this->patienten($r, $get);
         if (str_starts_with($r->path, '/verwaltung/recall')) return $this->recall($r, $get);
         if (str_starts_with($r->path, '/verwaltung/hausbesuche')) return $this->hausbesuche($r, $get);
+        if (!$get && $r->path === '/verwaltung/entfernung') return $this->entfernung($r);
         if ($r->path === '/verwaltung/texte') return $this->texte($r, $get);
         if ($r->path === '/patienten/wahl' && $get) return $this->patientenWahl($r);
         if ($r->path === '/verwaltung/zeiten/aushang.pdf' && $get) return $this->aushangPdf($r);
@@ -667,7 +668,7 @@ final class Web {
         $fb = isset($this->patientenNutzer()['fragebogen']);
         // Knopf „Geri-Assessment“ der Übersicht: nur mit Modul Fragebogen und dem Recht auf die Scores
         $geri = $fb && $ansicht === 'uebersicht' && !$this->liz()->gesperrt('fragebogen') && in_array('scores', $this->users->access((int)$this->session['user_id'])['fragebogen']['rights'] ?? [], true);
-        $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1), $fb, $geri);
+        $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1), $fb, $geri, $this->entfernungZeile(...));
         $st = Verzeichnis::stand();
         if ($ansicht === 'pruefen' && Verzeichnis::importOffen()) {
             try { $body = Verzeichnis::importArt() === 'recall' ? $seite->einlesen($st) : (isset(Verzeichnis::VERSLISTE[Verzeichnis::importArt()]) ? $seite->pruefenVers(Verzeichnis::versListe()) : $seite->pruefen(Verzeichnis::abgleich())); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
@@ -843,6 +844,43 @@ final class Web {
 
     private function hausbesuchBuch(): Hausbesuche { return new Hausbesuche($this->db, new Zeiten($this->db), $this->config->dataDir); }
 
+    /** Zeile bei der Anschrift im Verzeichnis. Nur für den einen geöffneten Eintrag – nie für eine Liste, sonst gingen viele Anschriften auf einmal an die Adresssuche. */
+    private function entfernungZeile(string $anschrift, string $vers): string {
+        $da = Entfernung::an($this->db) || is_file($this->config->dataDir . '/hausbesuche.sqlite');
+        return EntfernungSeite::zeile($da ? $this->hausbesuchBuch()->entfernung()->fuer($anschrift) : ['stand' => trim($anschrift) === '' ? 'leer' : 'aus'], $vers, (int)$this->session['user_admin'] === 1);
+    }
+
+    /** Knöpfe an der Zeile „Entfernung“: von Hand eintragen, Handeintrag entfernen, noch einmal suchen. Die Anschrift kommt immer vom Eintrag (r…) bzw. Hausbesuch (b…), nie aus dem Formular. */
+    private function entfernung(Request $r): Response {
+        if (!preg_match('/^([rb])(\d{1,12})$/D', $r->field('von', 14), $m)) throw new Problem('Ungültige Anfrage.', 400);
+        if (!($m[1] === 'r' ? $this->darfPatienten() : $this->darfHausbesuche())) throw new Problem('Dafür fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
+        $h = $this->hausbesuchBuch();
+        $e = $m[1] === 'r' ? Verzeichnis::eintrag((int)$m[2]) : $h->besuch((int)$m[2]);
+        if (!$e) throw new Problem('Diesen Eintrag gibt es nicht mehr.', 404);
+        $anschrift = $m[1] === 'r' ? Verzeichnis::anschriftVon($e) : (string)$e['anschrift'];
+        try {
+            switch ($r->field('aktion', 10)) {
+                case 'hand':
+                    if (trim($r->field('km', 10)) === '' && $r->field('zone', 4) === '') throw new \InvalidArgumentException('Bitte Kilometer oder Zone eintragen.');
+                    $h->entfernung()->handSetzen($anschrift, $r->field('km', 10), $r->field('zone', 4), (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login']);
+                    $this->flash('Entfernung von Hand eingetragen.');
+                    break;
+                case 'weg':
+                    $h->entfernung()->handSetzen($anschrift, '', '', '');
+                    $this->flash('Handeintrag entfernt.');
+                    break;
+                case 'neu':
+                    $h->entfernung()->neu($anschrift);
+                    $this->flash('Die Anschrift wird noch einmal gesucht.');
+                    break;
+                default: throw new Problem('Unbekannte Aktion.', 400);
+            }
+        } catch (\InvalidArgumentException $x) {
+            $this->flash($x->getMessage(), true);
+        }
+        return Response::redirect($m[1] === 'b' ? HausbesuchSeite::PFAD . '?id=' . $m[2] . ($e['stand'] === 'erledigt' ? '&ansicht=erledigt' : '') : PatientenSeite::PFAD . '?' . ($e['art'] === 'fest' ? 'art=fest&' : '') . 'id=' . $m[2]);
+    }
+
     private function hausbesuche(Request $r, bool $get): Response {
         if (!$this->darfHausbesuche()) throw new Problem('Für die Hausbesuche fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
         $p = HausbesuchSeite::PFAD;
@@ -850,7 +888,8 @@ final class Web {
         $zugang = $this->users->access((int)$this->session['user_id']);
         $tel = $zugang[self::TEL_MODUL] ?? null;
         $recall = $this->darfRecall() && is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null;
-        $seite = new HausbesuchSeite($h, (string)$this->session['csrf'], $tel !== null && ($tel['admin'] || in_array('waehlen', $tel['rights'], true)), $this->darfPatienten(), $recall, array_keys($zugang), $this->kartenBasis()->listeStand(...));
+        $seite = new HausbesuchSeite($h, (string)$this->session['csrf'], $tel !== null && ($tel['admin'] || in_array('waehlen', $tel['rights'], true)), $this->darfPatienten(), $recall, array_keys($zugang), $this->kartenBasis()->listeStand(...),
+            (int)$this->session['user_admin'] === 1, Entfernung::an($this->db));
         if ($get && $r->path === $p . '/druck') return Response::html($seite->druck($r->get('ansicht', 10), $this->config->practice));
         if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
@@ -926,16 +965,25 @@ final class Web {
                         $h->einstellungenSpeichern($r->post);
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?ansicht=einstellungen');
+                    case 'entfernung': case 'entfernung-praxis':
+                        if ((int)$this->session['user_admin'] !== 1) throw new Problem('Das kann nur ein Admin ändern.', 403);
+                        $war = Entfernung::an($this->db);
+                        if ($aktion === 'entfernung-praxis') $h->entfernung()->praxisNeu();
+                        else $h->entfernung()->einstellen($r->field('an', 1) === '1', $r->field('breite', 20), $r->field('laenge', 20));
+                        $an = Entfernung::an($this->db);
+                        $this->audit->write((string)$this->session['login'], 'entfernung-einstellung', $an ? 'ein' : 'aus');
+                        $this->flash($aktion === 'entfernung-praxis' ? 'Die Lage der Praxis wird neu gesucht.' : ($an !== $war ? ($an ? 'Eingeschaltet. Bitte unten die Lage der Praxis prüfen.' : 'Ausgeschaltet. Es geht keine Anschrift mehr hinaus.') : 'Gespeichert.'));
+                        return Response::redirect(EntfernungSeite::EINSTELLUNG);
                     default: throw new Problem('Unbekannte Aktion.', 400);
                 }
             } catch (\InvalidArgumentException $e) {
                 if ($still) return Response::json(['error' => $e->getMessage()], 422);
                 $fehler = $e->getMessage();
                 $eingabe = array_filter($r->post, 'is_string');
-                if ($aktion === 'einstellungen') $ansicht = 'einstellungen';
+                if (in_array($aktion, ['einstellungen', 'entfernung'], true)) $ansicht = 'einstellungen';
                 $neu = $aktion === 'neu';
             }
-        } else $h->aufraeumen();
+        } else $h->aufraeumen(orte: false);
         if ($ansicht === 'einstellungen') $body = $seite->einstellungen($eingabe);
         elseif ($neu) {
             if ($get && $rid > 0 && ($da = $h->offenFuer($rid))) { $this->flash('Für diesen Patienten ist schon ein Besuch vorgemerkt.'); return Response::redirect($p . '?id=' . $da['id']); }
