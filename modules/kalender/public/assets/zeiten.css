@@ -40,6 +40,6 @@ main .vg-chips:has(> .kal-chip) { position: relative; }   /* sonst verlängern d
   .kal-andereform label { grid-template-columns: minmax(0, 1fr); gap: 4px; } .kal-pausen label.kal-luft-zahl > span { min-width: 0; flex-basis: 100%; }
 }
 /* In den Terminzeiten öffnet jeder Klick genau das Angeklickte: kein Rahmen um die ganze Karte */
-main :is(#zeiten, #zeile, #personen, #person, .kal-mehr):target { box-shadow: none; outline: 0; } main .kal-mehr:target { border-radius: 0; }
+main :is([data-einst] details.fold, #zeile, #person, .kal-mehr):target { box-shadow: none; outline: 0; } main .kal-mehr:target { border-radius: 0; }
 /* Freie Zeiten abgeben: Bei „nein“ ist nichts weiter zu wählen */
 #abgeben form:has([name=reserve_tage] option[value=""]:checked) :is(.kal-wer-wahl, .kal-wer-wahl ~ p.muted) { display: none; } #abgeben select { margin-bottom: 8px; }
