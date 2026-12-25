@@ -100,6 +100,7 @@
   function sender(g) { var pc = g && g.s.connection; return pc && pc.getSenders()[0]; }
   /** Bis jemand auf „Headset getrennt“ antwortet, hört auch der Anrufer nichts aus dem Raum. */
   function sprechen() { [akt, rueck].forEach(function (g) { var x = sender(g); if (x && x.track) x.track.enabled = !(getrennt || g.stumm || g.haelt); }); }
+  function still() { if (getrennt) sprechen(); }       // JsSIP schaltet das Mikrofon bei jedem Aushandeln selbst wieder ein
   /** Mikrofon im laufenden Gespräch tauschen, ohne es zu unterbrechen. */
   function mikrofonTauschen() {
     return mikrofonHolen().then(function (s) {
@@ -113,7 +114,7 @@
   function hoerbar() { audio.muted = false; sprechen(); hoeren(); }
   /** Headset an- oder abgesteckt. */
   function geaendert() {
-    var laeuft = function () { return akt && akt.angenommen; };
+    var laeuft = function () { return akt && (akt.angenommen || akt.richtung === 'aus'); };       // auch schon beim Wählen: sonst käme die Antwort laut aus dem Raum
     if (laeuft() && !ueberSystem) audio.muted = true;       // sofort still: der Browser springt beim Abziehen sonst selbst auf den Lautsprecher
     return laden().then(function () {
       if (!laeuft()) { ruhe(); return ausgaenge(); }
@@ -171,7 +172,7 @@
     ua.on('newRTCSession', function (d) { if (d.originator === 'remote') ankommend(d.session, d.request); });
     ua.start();
   }
-  function auffrischen(mal) { var g = akt; if (!g || !g.angenommen || g.s.isEnded()) return; if (!g.s.renegotiate({ useUpdate: false }) && mal > 0) setTimeout(function () { auffrischen(mal - 1); }, 2000); }
+  function auffrischen(mal) { var g = akt; if (!g || !g.angenommen || g.s.isEnded()) return; if (!g.s.renegotiate({ useUpdate: false }) && mal > 0) setTimeout(function () { auffrischen(mal - 1); }, 2000); still(); }
   function hoeren() {
     var g = rueck || akt, s = g ? g.strom || (g.frei && g.frei.strom) || null : null;
     if (audio.srcObject !== s) audio.srcObject = s;
@@ -184,7 +185,8 @@
     g.s.on('peerconnection', function (d) { spur(d.peerconnection); });
     g.s.on('icecandidate', function (d) { clearTimeout(eis); eis = setTimeout(d.ready, 500); });
     g.s.on('progress', function () { if (g.richtung === 'aus' && !g.strom && !g.frei) { g.frei = tonfolge(FREI, 0.08); hoeren(); } });
-    g.s.on('confirmed', function () { if (g.angenommen) return; g.angenommen = true; g.start = Math.floor(Date.now() / 1000); freiAus(g); laufMerken(); melden(); });
+    g.s.on('confirmed', function () { if (g.angenommen) return; g.angenommen = true; g.start = Math.floor(Date.now() / 1000); freiAus(g); laufMerken(); still(); melden(); });
+    g.s.on('unhold', still); g.s.on('unmuted', still);
     g.s.on('ended', function (d) { ende(g, d); }); g.s.on('failed', function (d) { ende(g, d); });
   }
   function grund(g, d) {
@@ -227,7 +229,7 @@
     mikrofonDa().then(function () {
       waehlt = false;
       if (akt || aus) return;
-      akt = neu(ua.call(sip(nr), Object.assign({ mediaStream: strom() }, OPT)), 'aus', nr, name); binden(akt); hoeren(); melden();
+      akt = neu(ua.call(sip(nr), Object.assign({ mediaStream: strom() }, OPT)), 'aus', nr, name); binden(akt); laufMerken(); hoeren(); melden();
     }).catch(function () { waehlt = false; melden(); });
   }
   function uebergeben(nr, ersetzt) {
@@ -259,7 +261,7 @@
       else if (b.wie === 'fertig' && rueck && rueck.angenommen) uebergeben(rueck.nummer, rueck);
       else if (b.wie === 'zurueck' && rueck) rueck.s.terminate();
     }
-    if (getrennt) sprechen();
+    still();
     melden();
   }
 

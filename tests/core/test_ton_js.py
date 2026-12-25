@@ -33,7 +33,7 @@ Object.defineProperty(global, 'navigator', { configurable: true, value: { mediaD
   enumerateDevices: () => Promise.resolve(da.slice()),
   getUserMedia: (o) => { geholt.push(o.audio.deviceId ? o.audio.deviceId.exact : 'system'); return Promise.resolve(strom()); } } } });
 global.JsSIP = { URI: function () { this.toString = () => ''; }, WebSocketInterface: function () {}, UA: function () {
-  this.on = (n, f) => { rufe[n] = f; }; this.start = this.stop = this.register = () => {}; this.isRegistered = this.isConnected = () => true; } };
+  this.on = (n, f) => { rufe[n] = f; }; this.start = this.stop = this.register = () => {}; this.call = () => s; this.isRegistered = this.isConnected = () => true; } };
 global.setInterval = () => 0;
 CODE
 var warte = () => new Promise((r) => setTimeout(r, 60)), sagt = (b) =>
@@ -60,6 +60,12 @@ var s = { remote_identity: { uri: { user: '0301234567' }, display_name: 'Muster'
   da = [standard(B), B, BM]; wechsel(); await warte(); protokoll.nochmal = bild();
   sagt({ was: 'geraete', wahl: { mik: '', hoer: 'Boxen', kling: '' } }); await warte(); protokoll.boxen = bild();
   hoerer.ended({}); await warte(); protokoll.ende = [els.audio.muted, stand.lage, els.klingel.sinkId, stand.fehlt];
+  // Beim Wählen abgezogen: Auch wenn der andere danach abhebt, bleibt es still
+  da = [standard(B), B, H, HM, BM]; wechsel(); sagt({ was: 'geraete', wahl: { mik: 'Headset', hoer: 'Headset', kling: '' } }); await warte();
+  sagt({ was: 'waehlen', nummer: '0301234567' }); await warte();
+  da = [standard(B), B, BM]; wechsel(); await warte(); protokoll.wahl = bild();
+  sender.track.enabled = true; hoerer.confirmed({}); await warte(); protokoll.abgehoben = bild();
+  sender.track.enabled = true; hoerer.unhold({}); protokoll.ausgehandelt = bild();
   console.log(JSON.stringify(protokoll)); process.exit(0);
 })();
 """
@@ -82,6 +88,7 @@ class TonGeraete(unittest.TestCase):
         self.assertEqual(p['wieder'], {**laut, 'ueber': 'h1'}, 'wieder angesteckt: von selbst zurück')
         self.assertEqual(p['nochmal'], aus)
         self.assertEqual(p['boxen'], {**laut, 'ueber': 'b1'}, 'Boxen gewählt ist auch eine Antwort')
+        self.assertEqual((p['wahl'], p['abgehoben'], p['ausgehandelt']), (aus, aus, aus), 'beim Wählen abgezogen')
         self.assertEqual(p['ende'], [False, 'bereit', '', []])
 
 
