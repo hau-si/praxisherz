@@ -538,7 +538,7 @@ try {
         if (($_GET['team'] ?? '') === '1' && $darfVorgaenge && ($u = Vorgaenge::uebernehmenMelden($k->benutzer(), tf_basis() . '/?bereich=bearbeitung'))) $zusatz['uebernehmen'] = $u;
         // Telefon ausgefallen: für alle mit Zugang zum Telefon, der Admin mit dem direkten Weg
         $gestoert = [];
-        try { $gestoert = Stoerung::hinweise(Anlage::laden(), Anlage::status(30), $admin, tf_basis()); } catch (Throwable $e) { error_log('telefon stoerung: ' . get_class($e)); }
+        try { $gestoert = Stoerung::hinweise(Anlage::laden(), Anlage::status(30), $admin, tf_basis(), null, $k); } catch (Throwable $e) { error_log('telefon stoerung: ' . get_class($e)); }
         echo json_encode($zusatz + ['hinweise' => [...$gestoert, ...($darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache, $admin) : [])]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }

@@ -1089,7 +1089,7 @@ final class EinstAnsicht extends Ansicht {
         $e = Stoerung::einstellung();
         $da = $k->nachrichtenBereit();
         $fehlt = static fn(bool $gut, string $was, string $v): string => $gut ? '' : '<p class="muted">' . $was . ' ist noch nicht eingerichtet. <a href="/verwaltung/verbindungen?v=' . $v . '">Einrichten</a></p>';
-        $form = self::haken('an', 'Bei Ausfall zusätzlich benachrichtigen', $e['an'], 'Auf der Startseite steht ein Ausfall immer. Hier kommt auf Wunsch eine Nachricht dazu: nach zwei Minuten Dauer, je Ausfall einmal.')
+        $form = self::haken('an', 'Bei Ausfall zusätzlich benachrichtigen', $e['an'], 'Auf der Startseite steht ein Ausfall immer. Hier kommt auf Wunsch eine Nachricht dazu: nach zwei Minuten Dauer, bei einem langen Ausfall alle vier Stunden noch einmal.')
             . self::feld('mail', 'E-Mail an', $e['mail'], '', 'email') . $fehlt($da['mail'], 'E-Mail', 'mail')
             . self::feld('handy', 'SMS an', $e['handy'], '', 'tel') . $fehlt($da['sms'], 'SMS', 'sms')
             . self::auswahl('immer', 'Wann', ['0' => 'Zu den Sprechzeiten und eine Stunde davor', '1' => 'Immer, auch nachts und am Wochenende'], $e['immer'] ? '1' : '0');

@@ -46,7 +46,7 @@ final class Stoerung {
     }
 
     /** Zeilen für die Startseite. $admin: mit Link zum Beheben, sonst „Bitte den Admin rufen.“ */
-    public static function hinweise(array $cfg, array $status, bool $admin, string $base, ?int $jetzt = null): array {
+    public static function hinweise(array $cfg, array $status, bool $admin, string $base, ?int $jetzt = null, ?\PraxisherzModul $k = null): array {
         $o = [];
         $alle = self::pruefen($cfg, $status, $jetzt);
         $titel = array_column((array)($cfg['leitungen'] ?? []), 'name', 'id');
@@ -64,6 +64,9 @@ final class Stoerung {
         }
         // Programmteil steht: Aufnahmen werden nicht mehr in Text umgewandelt (Anrufe kommen weiter an)
         if (($steht = Vorgaenge::umwandlungSteht()) > 0) $o[] = ['titel' => 'Umwandlung der Aufnahmen steht ' . Vorgaenge::seitText($steht), 'text' => 'Anrufe kommen weiter an. Bitte Aufnahmen anhören.' . ($admin ? '' : ' Bitte den Admin rufen.'), 'marke' => 'gestört', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . ($admin ? '/einstellungen?b=aufnahme' : '/')];
+        // Die gewünschte Nachricht zum Ausfall ging nicht hinaus: sonst verlässt sich der Admin auf sie
+        if ($admin && $k !== null && self::einstellung()['an'] && ($f = array_filter(self::letzte($k), static fn(array $n): bool => $n['stand'] === 'fehler')))
+            $o[] = ['titel' => 'Ausfall melden: ' . (count($f) > 1 ? 'E-Mail und SMS gehen' : (isset($f['mail']) ? 'E-Mail geht' : 'SMS geht')) . ' nicht hinaus', 'text' => 'Bitte unter „Ausfall melden“ nachsehen und danach eine Probe schicken.', 'marke' => 'prüfen', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen?b=ausfall'];
         return $o;
     }
 
@@ -91,6 +94,7 @@ final class Stoerung {
         if ($e['handy'] !== '' && ($e['handy'] = \PraxisherzModul::handy($e['handy'])) === '') throw new \InvalidArgumentException('Bitte die Handynummer prüfen (z. B. 0170 1234567).');
         if ($e['an'] && $e['mail'] === '' && $e['handy'] === '') throw new \InvalidArgumentException('Bitte eine E-Mail-Adresse oder eine Handynummer eintragen.');
         Anlage::atomar(self::meldeDatei(), (string)json_encode($e), 0600);
+        foreach (['mail', 'sms'] as $art) @unlink(self::letzteDatei($art));       // alter Stand gehört zu den alten Angaben
     }
 
     /** Eine Nachricht auf allen eingetragenen Wegen; true = mindestens eine liegt im Ausgang. */
