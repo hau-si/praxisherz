@@ -963,6 +963,8 @@ final class Faxen {
         $alt = $z['vergessen'];
         $h = $alt > 0 ? [['titel' => $alt === 1 ? '1 Entwurf wartet im Ausgang' : $alt . ' Entwürfe warten im Ausgang', 'text' => 'Seit mehr als zwei Stunden nicht gesendet', 'marke' => '', 'stufe' => 'warn', 'zahl' => $alt, 'link' => $base . '/ausgang']] : [];
         if (($l = $z['liegen']) > 0) array_unshift($h, ['titel' => $l === 1 ? '1 Dokument ging nicht von selbst an den Patienten' : $l . ' Dokumente gingen nicht von selbst an die Patienten', 'text' => 'Die Antwort des Patienten ist da, bitte im Ausgang ansehen', 'marke' => '', 'stufe' => 'err', 'zahl' => $l, 'link' => $base . '/ausgang']);
-        return $n > 0 ? [['titel' => $n === 1 ? '1 Fax nicht gesendet' : $n . ' Faxe nicht gesendet', 'text' => 'Im Fax-Ausgang erneut senden oder löschen', 'marke' => '', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/ausgang'], ...$h] : $h;
+        // Kam auch etwas anderes als ein Fax nicht an (KIM, E-Mail), heißt es allgemein
+        $fax = $n === 0 || !Speicher::pdo()->query("SELECT 1 FROM faxe WHERE status = 'fehler' AND weg != 'fax' LIMIT 1")->fetchColumn();
+        return $n > 0 ? [['titel' => !$fax ? ($n === 1 ? '1 Sendung kam nicht an' : $n . ' Sendungen kamen nicht an') : ($n === 1 ? '1 Fax nicht gesendet' : $n . ' Faxe nicht gesendet'), 'text' => 'Im Ausgang erneut senden oder löschen', 'marke' => '', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/ausgang'], ...$h] : $h;
     }
 }

@@ -8,7 +8,8 @@ macht das Modul. Auf dem Server gelöscht wird nur, was der Auftrag in „weg“
 Auftrag: {modus: test|liste|abruf, protokoll: imap|pop3, host, port, sicher: tls|starttls|ohne, abdruck, nutzer, passwort,
           ordner, kennt: [kennung …], weg: [kennung …], ziel, max, ohne_dienste: [Anfang der KIM-Dienstkennung …],
           nur_dienste: [Anfang der KIM-Dienstkennung …] (leer = alle; Nachrichten ohne Dienstkennung gelten immer),
-          messdaten: [Adresse …] (Messgeräte der Kühlschränke: nur von diesen Absendern werden CSV-Anhänge geöffnet, siehe messdaten_lesen)}
+          messdaten: [Adresse …] (Messgeräte der Kühlschränke: nur von diesen Absendern werden CSV-Anhänge geöffnet, siehe messdaten_lesen),
+          gesendet: [Message-ID …] (nur KIM: eigene Nachrichten; Unzustellbar-Meldungen dazu kommen als „unzustellbar“, siehe kim_zustellfehler)}
 Spamordner (nur IMAP): Auftrag mit spam_suchen = true und leerem „ordner“ nimmt den Ordner mit der Markierung \\Junk (sonst einen
           üblichen Namen wie „Spam“ oder „Junk“); das Ergebnis nennt ihn in „ordner“.
 Verschieben (nur IMAP, damit der Spamfilter des Anbieters mitlernt): {modus: verschieben, …Zugang, auftraege: [{id, msgid, kennung, von, nach, nach_spam}]}
@@ -385,6 +386,37 @@ def zustellfehler(m, roh: bytes) -> dict | None:
     return {'marke': (t.group(1) or t.group(2)).decode().lower(), 'code': code}
 
 
+DSN_AN = re.compile(rb'^(?:Final|Original)-Recipient:[ \t]*(?:[A-Za-z0-9-]+;)?[ \t]*<?([^\s<>;]+@[^\s<>;]+)>?', re.I | re.M)
+
+
+def kim_zustellfehler(m, roh: bytes, gesendet: list) -> dict | None:
+    """Unzustellbar-Meldung zu einer per KIM gesendeten Nachricht? Dann {kennung, an, code}: Message-ID (sonst '') und Empfänger aus der Meldung.
+
+    „gesendet“ = Message-IDs der eigenen Nachrichten. Es zählen nur Berichte (multipart/report, delivery-status) oder Meldungen von
+    mailer-daemon/postmaster, die eine eigene Message-ID oder einen endgültigen Fehler mit Empfänger nennen – nie eine bloße Verzögerung."""
+    absender = email.utils.parseaddr(str(m.get('From', '')))[1].lower().partition('@')[0]
+    bericht = m.get_content_type() == 'multipart/report' and str(m.get_param('report-type', '')).lower() == 'delivery-status'
+    if not bericht and absender not in ('mailer-daemon', 'postmaster'):
+        return None
+    ganz = roh[:2 * 1024 * 1024]
+    for teil in m.walk():                              # Bericht oder Kopfzeilen können Base64-kodiert sein
+        if not teil.is_multipart() and str(teil.get('Content-Transfer-Encoding', '')).strip().lower() in ('base64', 'quoted-printable') and len(ganz) < 4 * 1024 * 1024:
+            try:
+                ganz += b'\n' + (teil.get_payload(decode=True) or b'')[:256 * 1024]
+            except (ValueError, TypeError):
+                continue
+    st = DSN_STATUS.findall(ganz)
+    endgueltig = re.search(rb'^Action:[ \t]*failed', ganz, re.I | re.M) is not None or any(e[0] == b'5' for e in st)
+    if st and not endgueltig:
+        return None                                    # nur verzögert oder zugestellt
+    kennung = next((str(k) for k in gesendet if len(str(k)) > 5 and str(k).strip('<>').encode('utf-8', 'replace') in ganz), '')
+    an = DSN_AN.search(ganz)
+    if not kennung and not (endgueltig and an):
+        return None
+    return {'kennung': kennung, 'an': an.group(1).decode('ascii', 'replace').lower()[:160] if an else '',
+            'code': next(('.'.join(x.decode() for x in e) for e in st if e[0] == b'5'), '')}
+
+
 CSV_ARTEN = ('text/csv', 'text/comma-separated-values', 'application/csv')
 
 
@@ -421,7 +453,7 @@ def messdaten_lesen(m, ziel: str) -> dict:
 
 
 def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None, mit_text: bool = False,
-              messdaten: list | None = None) -> dict:
+              messdaten: list | None = None, gesendet: list | None = None) -> dict:
     """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“).
 
     Stand „dienst“ = gehört der Praxissoftware (Rückmeldungen, Labordaten, DMP …): nicht übernehmen, nie löschen."""
@@ -433,6 +465,10 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
         zeit = 0
     dienst = text(m.get('X-KIM-Dienstkennung', ''), 80)
     aus = {'von': von, 'betreff': text(m.get('Subject', ''), 150), 'zeit': zeit, 'dienst': dienst, 'dateien': [], 'stand': 'leer'}
+    zurueck = kim_zustellfehler(m, roh, gesendet) if gesendet else None
+    if zurueck:
+        aus['unzustellbar'] = zurueck                  # Rückmeldung zu einer eigenen KIM-Nachricht; Stand „leer“ = bleibt im Postfach
+        return aus
     if dienst and any(dienst.lower().startswith(str(d).lower()) for d in ohne_dienste if d):
         aus['stand'] = 'dienst'
         return aus
@@ -536,7 +572,7 @@ def pop3(v, a: dict, modus: str) -> dict:
             continue
         roh = b'\r\n'.join(v.retr(nr)[1])
         aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [],
-                                                            bool(a.get('mit_text')), a.get('messdaten') or [])})
+                                                            bool(a.get('mit_text')), a.get('messdaten') or [], a.get('gesendet') or [])})
     return aus
 
 
@@ -676,7 +712,7 @@ def imap(v, a: dict, modus: str) -> dict:
         if roh is None:
             continue
         aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [],
-                                                            bool(a.get('mit_text')), a.get('messdaten') or [])})
+                                                            bool(a.get('mit_text')), a.get('messdaten') or [], a.get('gesendet') or [])})
     return aus
 
 

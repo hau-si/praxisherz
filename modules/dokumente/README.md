@@ -163,6 +163,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
    Senden per KIM (freiwillig): unter Einrichtung → Verbindungen → KIM den SMTP-Port des Clientmoduls und den Mailserver des Anbieters für den Versand eintragen.
    Danach gibt es im Ausgang den Weg „Per KIM“; Empfänger sind Einträge mit KIM-Adresse unter Praxis → Verzeichnis → Feste Nummern. Noch nicht
    an einem echten Clientmodul geprüft – zuerst an die eigene KIM-Adresse senden.
+   Kommt eine Nachricht als unzustellbar zurück, steht sie im Ausgang wieder unter „Offen“, rot und mit Grund.
 5. Für Fax: Dokumente → Einstellungen → Faxdrucker und Ordner (Faxdrucker anlegen), danach Einrichtung → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.
 6. Einrichtung → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.
 

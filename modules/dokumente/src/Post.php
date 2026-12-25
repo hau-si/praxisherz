@@ -303,7 +303,8 @@ final class Post {
             $anliegen = $p['art'] === 'email' && !empty($p['anliegen']) && Anliegen::moeglich();
             // Messgeräte der Kühlschränke (nur E-Mail, nur vom Modul QM genannte Absender): CSV und PDF gehen dorthin
             $messdaten = $p['art'] === 'email' ? Messdaten::absender() : [];
-            $a = self::rufen(self::auftrag($p, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => $anliegen, 'messdaten' => $messdaten], self::ZEIT);
+            $a = self::rufen(self::auftrag($p, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => $anliegen, 'messdaten' => $messdaten]
+                + ($p['art'] === 'kim' ? ['gesendet' => Kim::kennungen()] : []), self::ZEIT);
             if (empty($a['ok'])) { self::stand($p['id'], false, self::zeile($a['fehler'] ?? 'Fehler', 200)); return 0; }
             $neu = 0;
             foreach ((array)($a['nachrichten'] ?? []) as $n) {
@@ -312,6 +313,12 @@ final class Post {
                 if ($messdaten && is_array($n['messdaten'] ?? null)) {
                     $stand = Messdaten::uebergeben($n, $ziel);   // null: QM nimmt gerade nichts an, die Nachricht kommt wieder
                     if ($stand !== null) self::merken($p['id'], $n['kennung'], $stand);
+                    continue;
+                }
+                // Unzustellbar-Meldung zu einer per KIM gesendeten Nachricht: den Eintrag im Ausgang rot zeigen. Die Meldung selbst bleibt im Postfach.
+                if ($p['art'] === 'kim' && is_array($n['unzustellbar'] ?? null)) {
+                    Kim::unzustellbar($n['unzustellbar'], (int)($n['zeit'] ?? 0));
+                    self::merken($p['id'], $n['kennung'], 'leer');
                     continue;
                 }
                 // Unzustellbar-Meldung zu einer Antwort aus dem Telefon: dem Anliegen melden statt ein neues anzulegen
