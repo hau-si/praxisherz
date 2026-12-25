@@ -9,7 +9,7 @@ namespace PraxisherzDokumente;
 final class MailAnsicht extends Ansicht {
     public const MELDUNGEN = ['mail-ordner' => 'Ordner gespeichert.', 'mail-ordner-weg' => 'Ordner gelöscht. Seine E-Mails liegen wieder im Eingang.', 'mail-verschoben' => 'Verschoben.',
         'mail-sortiert' => 'Die Vorschläge der KI sind übernommen.', 'mail-vorschlag-weg' => 'Der Vorschlag ist verworfen. Die E-Mail bleibt im Eingang.', 'mail-beantwortet' => 'Die Antwort ist auf dem Weg.',
-        'mail-ki' => 'Die KI hat die E-Mail eingeordnet.', 'mail-ki-spaeter' => 'Die KI ist noch nicht so weit. Das Ergebnis kommt von selbst nach.', 'mail-export' => 'In den Rechnungsausgang gelegt.', 'mail-exporte' => 'Die markierten E-Mails liegen im Rechnungsausgang.', 'mail-exporte-schon' => 'Die markierten E-Mails liegen im Rechnungsausgang. Was schon früher dort war, wurde nicht noch einmal abgelegt.', 'mail-anhang' => 'Der Anhang liegt im Posteingang und wird dort aufbereitet.',
+        'mail-ki' => 'Die KI hat die E-Mail eingeordnet.', 'mail-ki-spaeter' => 'Die KI ist noch nicht so weit. Das Ergebnis kommt von selbst nach.', 'mail-export' => 'In den Rechnungsausgang gelegt.', 'mail-exporte' => 'Die markierten E-Mails liegen im Rechnungsausgang.', 'mail-exporte-schon' => 'Die markierten E-Mails liegen im Rechnungsausgang. Was schon früher dort war, wurde nicht noch einmal abgelegt.', 'mail-telefon' => 'Die E-Mail ist jetzt ein Anliegen im Telefon.', 'mail-anhang' => 'Der Anhang liegt im Posteingang und wird dort aufbereitet.',
         'mail-regel' => 'Regel gespeichert. Sie gilt für E-Mails, die ab jetzt eingehen.', 'mail-regel-weg' => 'Regel gelöscht.', 'mail-zurueck' => 'Das Verschieben ist zurückgenommen.',
         'mail-antwort-zurueck' => 'Zurückgenommen: Es wurde nichts verschickt. Ihr Text steht wieder im Antwortfeld.'];
     private const FEST = ['eingang' => 'eingang', 'rechnungen' => 'rechnung', 'werbung' => 'ansage', 'spam' => 'schutz'];
@@ -108,6 +108,8 @@ final class MailAnsicht extends Ansicht {
             : ($kann ? '<a class="button ' . $gruen . ' mit-icon" href="#dk-antwort" data-dk-antworten>' . self::ico('mail') . 'Antworten</a>' : '');
         // Seltenes für „Mehr“: Ordner ohne Ziehen (Tastatur, Handy), Regel aus dieser E-Mail
         $extra = [];
+        if ($mfa && Mailarchiv::ansTelefonMoeglich($d, $m)) $extra[] = self::form('mail-telefon', $id, '<button title="Macht daraus ein Anliegen im Telefon: Dort wird es bearbeitet und beantwortet. Die E-Mail bleibt auch hier.">'
+            . self::ico('telefon') . 'Als Anliegen ins Telefon geben</button>', 'inline');
         if ($mfa && $d['status'] !== 'arzt') {
             $ziele = '<option value="">– Ordner wählen –</option>';
             foreach (Mailarchiv::ordner() as $x) if ((int)$x['id'] !== (int)$d['mail_ordner'] || !$aktiv) $ziele .= '<option value="' . (int)$x['id'] . '">' . ((int)$x['tiefe'] ? '– ' : '') . dk_h((string)$x['name']) . '</option>';

@@ -68,9 +68,9 @@ final class Vorgaenge {
      * noch liegenden Meldung: So kommen sie in ihrer Reihenfolge an, und keine ersetzt eine andere.
      * Liefert den Dateinamen ('' = nichts gemeldet).
      */
-    public static function mailMelden(string $id, string $stand, string $name = '', string $text = '', int $ab = 0): string {
+    public static function mailMelden(string $id, string $stand, string $name = '', string $text = '', int $ab = 0, array $mehr = []): string {
         if (self::$mailStill || !preg_match('/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D', $id) || !@is_dir(self::$austauschDokumente)) return '';
-        return self::gesperrt(static function () use ($id, $stand, $name, $text, $ab): string {
+        return self::gesperrt(static function () use ($id, $stand, $name, $text, $ab, $mehr): string {
             $o = self::$austauschDokumente . '/mail-stand';
             if (!@is_dir($o)) { @mkdir($o, 0770); @chmod($o, 0770); }
             $nr = time();
@@ -81,7 +81,7 @@ final class Vorgaenge {
             }
             if ($nr > 0xffffffff) for ($nr = 0xffffffff; is_file("$o/$id-" . sprintf('%08x', $nr) . '.json');) $nr--;
             $datei = $id . '-' . sprintf('%08x', $nr);
-            $inhalt = (string)json_encode(['kennung' => $id, 'stand' => $stand, 'zeit' => time(), 'name' => mb_substr($name, 0, 80)] + ($text !== '' ? ['text' => mb_substr($text, 0, 4000)] : []) + ($ab > time() ? ['ab' => $ab] : []), JSON_UNESCAPED_UNICODE);
+            $inhalt = (string)json_encode(['kennung' => $id, 'stand' => $stand, 'zeit' => time(), 'name' => mb_substr($name, 0, 80)] + ($text !== '' ? ['text' => mb_substr($text, 0, 4000)] : []) + ($ab > time() ? ['ab' => $ab] : []) + $mehr, JSON_UNESCAPED_UNICODE);
             if (@file_put_contents("$o/.$datei", $inhalt) === false) return '';
             @chmod("$o/.$datei", 0660);
             return @rename("$o/.$datei", "$o/$datei.json") ? "$datei.json" : '';
@@ -111,6 +111,50 @@ final class Vorgaenge {
             @unlink($f);
         }
         return $n;
+    }
+
+    /**
+     * Dokumente gibt eine E-Mail (wieder) als Anliegen hierher: wieder/<kennung>.json {kennung}. Hat das Telefon es noch (erledigt oder im Papierkorb), geht es
+     * wieder auf; sonst kam es eben als neue Anfrage. Die Datei „bereit“ sagt Dokumente, dass diese Fassung das kann.
+     */
+    private static function wiederDa(string $ax): int {
+        $o = $ax . '/wieder';
+        if (!@is_dir($o) || @is_link($o)) return 0;
+        if (!@is_file("$o/bereit")) { @touch("$o/bereit"); @chmod("$o/bereit", 0660); }
+        $n = 0;
+        foreach (@glob("$o/*.json") ?: [] as $f) {
+            $w = is_link($f) || (int)@filesize($f) > 1024 ? null : json_decode((string)@file_get_contents($f), true);
+            $id = is_array($w) && preg_match('/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D', (string)($w['kennung'] ?? '')) ? (string)$w['kennung'] : '';
+            if (!@unlink($f) || $id === '' || self::ort($id) === null) continue;
+            self::$mailStill = true;
+            try {
+                if (self::ort($id) !== 'offen') { self::verschieben($id, 'offen'); $n++; }
+                self::gesperrt(static function () use ($id): void { self::standSchreiben($id, 'offen', ['spam' => false] + self::stand($id, 'offen')); });
+            } catch (\Throwable) { /* bleibt, wo es ist */ } finally { self::$mailStill = false; }
+        }
+        return $n;
+    }
+
+    /** Geht das ganze Anliegen an Dokumente? Nur E-Mails (sie liegen dort schon im Archiv), nie Spam, und nur wenn Dokumente es annimmt. */
+    public static function nachDokumenteMoeglich(string $id): bool {
+        return self::herkunft($id) === 'email' && @is_dir(self::$austauschDokumente . '/wieder') && self::ort($id) === 'offen' && !self::istSpam($id, self::stand($id, 'offen'));
+    }
+
+    /**
+     * Das ganze E-Mail-Anliegen nach Dokumente geben: Dort wird es weiter bearbeitet, mit dem Patienten von hier und den Notizen. Hier liegt es 7 Tage im
+     * Papierkorb (Meldung vor dem Verschieben: Ohne sie bliebe es dort ein Anliegen des Telefons, das es hier nicht mehr gibt).
+     */
+    public static function nachDokumente(\PraxisherzModul $k, string $id, ?array $patient): void {
+        if (!self::nachDokumenteMoeglich($id)) throw new \InvalidArgumentException('Dieses Anliegen lässt sich nicht an Dokumente geben.');
+        $geb = (string)($patient['geburt'] ?? '');
+        $notizen = [];
+        foreach (self::kommentare($k, $id) as $c) if (in_array($c['art'] ?? '', ['', 'frage', 'antwort'], true) && trim((string)($c['text'] ?? '')) !== '') $notizen[] = mb_substr(trim((string)($c['name'] ?? '') . ': ' . trim((string)$c['text'])), 0, 300);
+        $mehr = ($patient ? ['patient' => ['nachname' => (string)($patient['nachname'] ?? ''), 'vorname' => (string)($patient['vorname'] ?? ''), 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : '',
+            'nummer' => preg_match('/^\d{1,12}$/D', (string)($patient['nummer'] ?? '')) ? (string)$patient['nummer'] : '']] : []) + ($notizen ? ['notizen' => array_slice($notizen, -20)] : []);
+        if (self::mailMelden($id, 'abgegeben', $k->name() ?: $k->benutzer(), '', 0, $mehr) === '') throw new \RuntimeException('Der Austauschordner mit Dokumente ist nicht beschreibbar. Das Anliegen bleibt hier.');
+        self::$mailStill = true;
+        try { self::verschieben($id, 'papierkorb'); } finally { self::$mailStill = false; }
+        self::tat($k, $id, 'hat das Anliegen nach Dokumente gegeben');
     }
 
     /**
@@ -168,7 +212,7 @@ final class Vorgaenge {
         Kurzbogen::einsammeln();
         Kalenderlink::einsammeln();
         Kalendertermin::einsammeln();
-        if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); }
+        if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); $n += self::wiederDa(self::$austauschDokumente); }
         return $n;
     }
 

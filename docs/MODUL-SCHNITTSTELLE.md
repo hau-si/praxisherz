@@ -1328,8 +1328,12 @@ Im selben Austauschordner `dokumente_telefon`:
 - `mail-stand/<Kennung>-<8 Hex>.json` (Telefon → Dokumente, seit Dokumente beta.54/Telefon beta.158): `{kennung, stand, zeit, name, text}` mit
   `stand` = `antwort` (mit `text` der Antwort, höchstens 4000 Zeichen) | `erledigt` | `offen` | `papierkorb` | `bleibt`
   (Anliegen trotz `zurueck/` behalten, weil schon jemand daran arbeitet; Dokumente öffnet dafür nichts wieder). Dokumente übernimmt das an
-  der archivierten E-Mail und löscht die Datei sofort. Höchstens 16 KB. Freiwillig `ab` (Unixzeit): vorher lässt Dokumente die Datei liegen,
+  der archivierten E-Mail und löscht die Datei sofort. `abgegeben` = jemand hat das ganze Anliegen mit einem Klick nach Dokumente gegeben (freiwillig
+  `patient` wie bei `uebernehmen` und `notizen`, höchstens 20 zu 300 Zeichen); im Telefon liegt es danach im Papierkorb. Höchstens 16 KB. Freiwillig `ab` (Unixzeit): vorher lässt Dokumente die Datei liegen,
   das Telefon löscht sie bei „Rückgängig“ wieder. Die 8 Hex sind fortlaufend (Reihenfolge der Meldungen zur selben E-Mail).
+- `wieder/<Kennung>.json` (Dokumente → Telefon): `{kennung}` – eine E-Mail aus dem Archiv soll (wieder) ein Anliegen sein. Dokumente legt zuerst
+  dieselbe Nachricht noch einmal nach `anfragen/`; hat das Telefon sie noch (erledigt oder im Papierkorb), öffnet es sie stattdessen wieder. Den Ordner
+  `wieder` legt Dokumente an, die leere Datei `wieder/bereit` das Telefon: Jede Seite zeigt ihren Knopf erst, wenn die andere das kann.
 - `anliegen-personen.json` (Telefon → Dokumente): `{personen: [Anmeldenamen]}` – wer im Telefon Anliegen lesen darf. Nur diese Personen
   bekommen in Dokumente „Im Telefon beantworten“, die übrigen einen Hinweis. Fehlt die Datei, zählt der Zugang zum Modul Telefon.
 - `zustellfehler/<Marke>.json` (Dokumente → Telefon, seit Dokumente beta.50/Telefon beta.153): `{marke, code, zeit}` – eine Antwort aus dem

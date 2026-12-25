@@ -416,7 +416,7 @@ final class Mailarchiv {
 
     /**
      * Stand aus dem Telefon übernehmen: mail-stand/*.json {kennung, stand: antwort | erledigt | offen | papierkorb, zeit, name, text (nur bei antwort)}.
-     * bleibt = das Telefon behält das Anliegen trotz zurueck/ (dort arbeitet schon jemand daran). Antworten stehen danach im Verlauf der E-Mail und in
+     * abgegeben = jemand hat das ganze Anliegen aus dem Telefon hierher gegeben (mit patient und notizen). bleibt = das Telefon behält das Anliegen trotz zurueck/ (dort arbeitet schon jemand daran). Antworten stehen danach im Verlauf der E-Mail und in
      * der Suche; erledigt und Papierkorb gelten auch hier. Mit ab (Zeit, höchstens 120 Sekunden voraus) bleibt die Datei bis dahin liegen: So lange kann
      * das Telefon sie mit „Rückgängig“ noch löschen. Liefert die Zahl.
      */
@@ -454,6 +454,19 @@ final class Mailarchiv {
                         $m['telefon'] = 'offen';
                         self::mailSetzen($id, $m);
                         if ($d['status'] === 'erledigt') Dokumente::oeffnen($id, $wer !== '' ? $wer : 'Telefon');
+                        break;
+                    case 'abgegeben':   // das ganze Anliegen kommt hierher: ab jetzt nur noch hier zu bearbeiten, mit Patient und Notizen aus dem Telefon
+                        $m['telefon'] = 'zurueck';
+                        self::mailSetzen($id, $m);
+                        if ($d['status'] === 'erledigt') Dokumente::oeffnen($id, $wer !== '' ? $wer : 'Telefon');
+                        $pt = is_array($w['patient'] ?? null) ? array_map(static fn($x): string => is_scalar($x) ? mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)$x)), 0, 80) : '', $w['patient']) : [];
+                        if (($pt['nachname'] ?? '') !== '' && !in_array($d['p_stand'], ['gefunden', 'telefonbuch'], true)) {
+                            $nummer = preg_match('/^\d{1,12}$/D', $pt['nummer'] ?? '') ? $pt['nummer'] : '';
+                            Dokumente::setzen($id, ['p_nachname' => $pt['nachname'], 'p_vorname' => $pt['vorname'] ?? '', 'p_geb' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $pt['geburtsdatum'] ?? '') ? $pt['geburtsdatum'] : '',
+                                'p_nummer' => $nummer, 'p_pid' => '', 'p_stand' => $nummer !== '' ? 'telefonbuch' : 'hand']);
+                        }
+                        Dokumente::vermerken($id, $wer, 'Aus dem Telefon hierher gegeben');
+                        foreach (array_slice(array_filter((array)($w['notizen'] ?? []), 'is_string'), 0, 20) as $z) Dokumente::vermerken($id, '', 'Notiz aus dem Telefon: ' . mb_substr(trim($z), 0, 300));
                         break;
                     case 'bleibt':      // weiter ein Anliegen im Telefon; Ordner und Stand hier bleiben
                         if ($m['telefon'] !== 'zurueck') break;
@@ -706,6 +719,34 @@ final class Mailarchiv {
      */
     public static function imTelefon(\PraxisherzModul $k, array $m): string {
         return self::istAnliegen($m) ? self::telefonZugang($k) : '';
+    }
+
+    /** Darf diese E-Mail (wieder) ein Anliegen im Telefon werden? Nur, was dort gerade keins ist, nie Spam, Papierkorb oder beim Arzt Vorgelegtes. */
+    public static function ansTelefonMoeglich(array $d, array $m): bool {
+        return in_array($d['status'], ['offen', 'vidiert', 'erledigt'], true) && (int)$d['mail_ordner'] !== self::fest('spam') && !self::istAnliegen($m) && Anliegen::wiederMoeglich();
+    }
+
+    /** Die ganze E-Mail als Anliegen ins Telefon geben: Dort wird sie beantwortet, hier liegt sie wieder offen im Eingang. Der Patient geht mit, wenn er feststeht. */
+    public static function ansTelefon(int $id, string $wer): void {
+        $d = self::eins($id);
+        $m = self::mail($d);
+        if (!self::ansTelefonMoeglich($d, $m)) throw new \InvalidArgumentException('Diese E-Mail liegt schon im Telefon oder lässt sich gerade nicht dorthin geben.');
+        $sicher = in_array($d['p_stand'], ['gefunden', 'telefonbuch'], true);
+        [$nach, $vor] = $sicher ? [(string)$d['p_nachname'], (string)$d['p_vorname']] : ['', ''];
+        if ($nach === '' && preg_match('/^[\p{L} .,\'-]{3,80}$/u', $m['name'])) {
+            if (str_contains($m['name'], ',')) [$nach, $vor] = array_map('trim', explode(',', $m['name'], 2));
+            else { $teile = preg_split('/\s+/u', $m['name']) ?: []; $nach = (string)array_pop($teile); $vor = implode(' ', $teile); }
+        }
+        $dateien = [];
+        foreach ($m['anhaenge'] as $a) if ($p = self::anhangPfad($id, (int)($a['nr'] ?? 0))) $dateien[(int)$a['nr']] = $p;
+        $kennung = Anliegen::wieder($m['kennung'], ['quelle' => 'email', 'email' => filter_var($m['von'], FILTER_VALIDATE_EMAIL) ? $m['von'] : '', 'vorname' => $vor, 'nachname' => $nach]
+            + ($sicher && $d['p_geb'] !== '' ? ['geburtsdatum' => (string)$d['p_geb']] : [])
+            + ['betreff' => (string)$d['betreff'], 'anliegen' => $m['inhalt'] !== '' ? $m['inhalt'] : '(Nachricht ohne Text)', 'anhaenge' => array_values($m['anhaenge']), 'gesperrt' => [], 'viren' => [], 'echt' => '',
+                'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []], 'an' => $m['an'], 'bezug' => '', 'antwort_id' => $m['antwort_id']], $dateien, (int)$d['eingang']);
+        if ($d['status'] === 'erledigt') Dokumente::oeffnen($id, $wer);
+        $m = self::mail(self::eins($id));
+        self::mailSetzen($id, ['kennung' => $kennung, 'telefon' => 'offen', 'vorschlag' => 0] + $m, ['mail_ordner' => self::fest('eingang')]);
+        Dokumente::vermerken($id, $wer, 'Als Anliegen ins Telefon gegeben');
     }
 
     /** Ein Wunsch, den das Telefon einen Tag lang nicht gelesen hat, zählt nicht mehr (Modul entfernt): Dann wird hier geantwortet. */

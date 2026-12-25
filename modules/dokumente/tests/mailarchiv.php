@@ -235,6 +235,30 @@ file_put_contents("$dir/ax/mail-stand/$kenn-cc.json", json_encode(['kennung' => 
 Mailarchiv::telefonStand();
 check(Dokumente::eins($m1)['status'] === 'offen', 'im Telefon wieder geöffnet');
 
+// ---- Ganzes Anliegen zwischen Telefon und Dokumente (Zusage vom 20.12.2026) ----
+$karte = static function (int $id) use ($k): string { Ansicht::$r = ['eingang' => true, 'vidieren' => false, 'fax' => false, 'admin' => false]; return MailAnsicht::seite('', ['id' => (string)$id], [], $k); };
+Anliegen::wiederAnbieten();
+check(is_dir("$dir/ax/wieder") && !Anliegen::wiederMoeglich(), 'nimmt Anliegen an; ob das Telefon es kann, ist noch offen');
+file_put_contents("$dir/ax/mail-stand/$kenn-dd.json", json_encode(['kennung' => $kenn, 'stand' => 'abgegeben', 'zeit' => $jetzt + 3, 'name' => 'Carla Beispiel', 'patient' => ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711'], 'notizen' => ['Carla: ruft morgen an']]));
+Mailarchiv::telefonStand();
+$d1 = Dokumente::eins($m1);
+check([$d1['p_nachname'], $d1['p_nummer'], $d1['p_stand'], $d1['status']] === ['Mustermann', '4711', 'telefonbuch', 'offen'] && Mailarchiv::imTelefon($k, Mailarchiv::mail($d1)) === ''
+    && str_contains(implode('|', array_column(Dokumente::verlauf($m1), 'text')), 'Notiz aus dem Telefon: Carla: ruft morgen an'), 'aus dem Telefon übernommen: hier zu beantworten, mit Patient und Notiz');
+check(!str_contains($karte($m1), 'mail-telefon') && str_contains(wirft(fn() => Mailarchiv::ansTelefon($m1, 'Anna Muster'), 'Telefon kann es nicht'), 'gerade nicht'), 'ältere Fassung des Telefons: kein Knopf');
+touch("$dir/ax/wieder/bereit");
+check(str_contains($karte($m1), 'Als Anliegen ins Telefon geben'), 'Knopf „Als Anliegen ins Telefon geben“');
+array_map('unlink', glob("$dir/ax/anfragen/*") ?: []);
+Mailarchiv::verschieben($m1, 'erledigt', 'Anna Muster');
+Mailarchiv::ansTelefon($m1, 'Anna Muster');
+$roh = json_decode((string)file_get_contents("$dir/ax/anfragen/$kenn.json.enc"), true);
+openssl_private_decrypt(base64_decode($roh['ek']), $sk, $tk, OPENSSL_PKCS1_OAEP_PADDING);
+$p = json_decode((string)openssl_decrypt(base64_decode($roh['ct']), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, base64_decode($roh['iv']), base64_decode($roh['tag']), 'praxisherz-vorgang-v2'), true)['payload'];
+check($p['mail_kennung'] === $kenn && $p['email'] === 'max@example.org' && $p['nachname'] === 'Mustermann' && $p['geburtsdatum'] === '1970-04-01' && str_contains($p['anliegen'], 'schlecht Luft') && $p['antwort_id'] === '<a1@example.org>' && $p['spam']['spam'] === false, 'dieselbe Nachricht, verschlüsselt: ' . json_encode($p, JSON_UNESCAPED_UNICODE));
+check(json_decode((string)file_get_contents("$dir/ax/wieder/$kenn.json"), true) === ['kennung' => $kenn] && Dokumente::eins($m1)['status'] === 'offen' && (int)Dokumente::eins($m1)['mail_ordner'] === $eingang && Mailarchiv::imTelefon($k, Mailarchiv::mail(Dokumente::eins($m1))) !== '', 'wieder ein Anliegen des Telefons');
+wirft(fn() => Mailarchiv::ansTelefon($m1, 'Anna Muster'), 'nicht zweimal');
+wirft(fn() => Mailarchiv::ansTelefon($m6, 'Anna Muster'), 'nicht aus dem Papierkorb');
+array_map('unlink', [...glob("$dir/ax/anfragen/*") ?: [], ...glob("$dir/ax/wieder/*") ?: []]);
+
 // ---- Antworten aus Dokumente ----
 wirft(fn() => Mailarchiv::antworten($k, $m3, '', $anna, 'Praxis Dr. Beispiel', false), 'leerer Text');
 $m4 = $neu(['von' => 'kollege@example.org', 'name' => 'Dr. Erika Beispiel', 'betreff' => 'Rückfrage', 'text' => 'Können Sie den Befund schicken?', 'antwort_id' => '<b2@example.org>', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 10);

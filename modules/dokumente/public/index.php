@@ -437,6 +437,9 @@ try {
                 case 'mail-export':
                     Mailarchiv::exportieren($k, $id, $wer['name']);
                     dk_weiter($zurueck, 'mail-export');
+                case 'mail-telefon':
+                    Mailarchiv::ansTelefon($id, $wer['name']);
+                    dk_weiter($zurueck, 'mail-telefon');
                 case 'mail-anhang':
                     Mailarchiv::anhangInEingang($id, (int)($_POST['nr'] ?? 0), $wer['name']);
                     dk_weiter($zurueck, 'mail-anhang');

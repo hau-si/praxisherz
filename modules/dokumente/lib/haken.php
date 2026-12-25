@@ -48,6 +48,7 @@ try {
         if ($gelernt) echo "Spamfilter: aus $gelernt Entscheidungen gelernt.\n";
         // Postfächer der Basis: neue aufnehmen, entfernte vergessen; setzt die Marke für den Abruf
         Post::abgleichen();
+        \PraxisherzDokumente\Anliegen::wiederAnbieten();       // ganze Anliegen aus dem Telefon annehmen
         // Per GDT Übergebenes: Rückmeldung vom PC übernehmen; nicht Angekommenes steht danach wieder offen
         [$da, $nicht] = \PraxisherzDokumente\Uebergabe::abgleichen(dk_modul());
         \PraxisherzDokumente\Uebergabe::aufraeumen(dk_modul());

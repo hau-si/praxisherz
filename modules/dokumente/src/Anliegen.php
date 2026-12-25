@@ -107,17 +107,7 @@ final class Anliegen {
             'bezug' => preg_match('/^[0-9a-f]{16}$/D', (string)($n['bezug'] ?? '')) ? (string)$n['bezug'] : '',
             'antwort_id' => self::zeile($n['antwort_id'] ?? '', 200), 'mail_kennung' => $kennung, '_kienzlefon' => ['erstellt_am' => date('c', $zeit)]];
         if ($anhaenge) file_put_contents("$ziel/index.json", (string)json_encode(['zeit' => $zeit, 'von' => $p['email'], 'betreff' => $p['betreff'], 'anhaenge' => $anhaenge], JSON_UNESCAPED_UNICODE));
-        // Verschlüsseln wie die Online-Anfragen (RSA-OAEP + AES-256-GCM, AAD „praxisherz-vorgang-v2“)
-        $sk = random_bytes(32); $iv = random_bytes(12); $tag = '';
-        $ct = openssl_encrypt((string)json_encode(['typ' => 'email', 'received_at' => date('c', $zeit), 'payload' => $p], JSON_UNESCAPED_UNICODE), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
-        if ($ct === false || !openssl_public_encrypt($sk, $ek, $pub, OPENSSL_PKCS1_OAEP_PADDING)) return self::verwerfen($kennung);
-        $inhalt = (string)json_encode(['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct), 'tag' => base64_encode($tag)]);
-        $ordner = self::ax() . '/anfragen';
-        if (!@is_dir($ordner)) { if (!@mkdir($ordner, 0770) && !@is_dir($ordner)) return self::verwerfen($kennung); @chmod($ordner, 0770); }
-        $tmp = $ordner . '/.' . $kennung . '.' . bin2hex(random_bytes(4));
-        if (@file_put_contents($tmp, $inhalt) !== strlen($inhalt)) { @unlink($tmp); return self::verwerfen($kennung); }
-        @chmod($tmp, 0660);
-        if (!@rename($tmp, "$ordner/$kennung.json.enc")) return self::verwerfen($kennung);
+        if (!self::ablegen($pub, $kennung, $p, $zeit)) return self::verwerfen($kennung);
         // Für das E-Mail-Archiv (Mailarchiv::aufnehmen): Kennung des Anliegens, Bewertung, umgewandelte Anhänge samt Ordner
         $info = ['kennung' => $kennung, 'spam' => ($spam['spam'] ?? false) === true, 'anhaenge' => $anhaenge, 'ordner' => $ziel, 'von' => $p['email'], 'name' => $anzeige, 'betreff' => $p['betreff'], 'text' => $text, 'an' => $p['an'], 'antwort_id' => $p['antwort_id']];
         Spamfilter::merken($kennung, $merkmale);     // nur Prüfwerte – damit aus der Entscheidung im Telefon gelernt werden kann
@@ -139,6 +129,53 @@ final class Anliegen {
         if (@file_put_contents($tmp, (string)json_encode(['marke' => $marke, 'code' => $code, 'zeit' => $zeit > 0 && $zeit <= time() + 300 ? $zeit : time()])) === false) return false;
         @chmod($tmp, 0660);
         return @rename($tmp, "$ordner/$marke.json");
+    }
+
+    /** Anliegen verschlüsselt für das Telefon hinlegen: wie die Online-Anfragen (RSA-OAEP + AES-256-GCM, AAD „praxisherz-vorgang-v2“). */
+    private static function ablegen(\OpenSSLAsymmetricKey $pub, string $kennung, array $p, int $zeit): bool {
+        $sk = random_bytes(32); $iv = random_bytes(12); $tag = '';
+        $ct = openssl_encrypt((string)json_encode(['typ' => 'email', 'received_at' => date('c', $zeit), 'payload' => $p], JSON_UNESCAPED_UNICODE), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
+        if ($ct === false || !openssl_public_encrypt($sk, $ek, $pub, OPENSSL_PKCS1_OAEP_PADDING)) return false;
+        $inhalt = (string)json_encode(['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct), 'tag' => base64_encode($tag)]);
+        return self::hinlegen('anfragen', $kennung . '.json.enc', $inhalt);
+    }
+
+    /** Datei in einen Unterordner des Austauschs mit dem Telefon legen (erst fertig geschrieben sichtbar). */
+    private static function hinlegen(string $unter, string $name, string $inhalt): bool {
+        $ordner = self::ax() . '/' . $unter;
+        if (!@is_dir($ordner)) { if (!@mkdir($ordner, 0770) && !@is_dir($ordner)) return false; @chmod($ordner, 0770); }
+        $tmp = $ordner . '/.' . $name . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, $inhalt) !== strlen($inhalt)) { @unlink($tmp); return false; }
+        @chmod($tmp, 0660);
+        return @rename($tmp, "$ordner/$name");
+    }
+
+    /**
+     * Ordner „wieder“ im Austausch: Es gibt ihn, wenn diese Fassung ganze Anliegen aus dem Telefon annimmt (mail-stand „abgegeben“). Das Telefon legt die Datei
+     * „bereit“ hinein, wenn es seinerseits welche zurücknimmt. So bietet keine Seite einen Knopf an, den die andere noch nicht versteht.
+     */
+    public static function wiederAnbieten(): void {
+        $o = self::ax() . '/wieder';
+        if (@is_dir(self::ax()) && !@is_dir($o) && @mkdir($o, 0770)) @chmod($o, 0770);
+    }
+    public static function wiederMoeglich(): bool { return @is_file(self::ax() . '/wieder/bereit') && self::moeglich(); }
+
+    /**
+     * Eine E-Mail aus dem Archiv (noch einmal) als Anliegen ins Telefon geben: die Anfrage für den Fall, dass das Telefon sie nicht mehr hat, und
+     * wieder/<Kennung>.json, damit es ein erledigtes oder gelöschtes Anliegen wieder öffnet. $dateien: [Nummer => PDF]. Liefert die Kennung.
+     */
+    public static function wieder(string $kennung, array $p, array $dateien, int $zeit): string {
+        $pub = self::schluessel();
+        if (!$pub || !self::wiederMoeglich()) throw new \InvalidArgumentException('Das Telefon nimmt gerade keine Anliegen an.');
+        if (!preg_match(self::KENNUNG, $kennung)) $kennung = date('Ymd_His', $zeit) . '_mail-' . bin2hex(random_bytes(6));
+        if ($dateien && !is_file(self::ordner($kennung) . '/index.json')) {
+            if (!is_dir(self::ordner($kennung))) mkdir(self::ordner($kennung), 0700, true);
+            foreach ($dateien as $nr => $pfad) if (@copy($pfad, self::ordner($kennung) . "/$nr.pdf")) chmod(self::ordner($kennung) . "/$nr.pdf", 0600);
+            file_put_contents(self::ordner($kennung) . '/index.json', (string)json_encode(['zeit' => $zeit, 'von' => $p['email'], 'betreff' => $p['betreff'], 'anhaenge' => $p['anhaenge']], JSON_UNESCAPED_UNICODE));
+        }
+        if (!self::ablegen($pub, $kennung, ['mail_kennung' => $kennung, '_kienzlefon' => ['erstellt_am' => date('c', $zeit)]] + $p, $zeit) || !self::hinlegen('wieder', $kennung . '.json', (string)json_encode(['kennung' => $kennung])))
+            throw new \RuntimeException('Der Austauschordner mit dem Telefon ist nicht beschreibbar.');
+        return $kennung;
     }
 
     private static function verwerfen(string $kennung): bool {

@@ -1348,6 +1348,7 @@ class Ansicht {
             if ($st['status'] === 'bearbeitung') $o .= $knopf('vorgang-freigeben', self::symbol('/'), 'Zurück zu „Neu“');
             if (is_array($c['wv'] ?? null)) $o .= self::wvKnopf((array)$c['wv'], $formular);
             $o .= $knopf('vorgang-dringend', self::symbol('flagge'), $st['dringend'] ? 'Nicht mehr dringend' : 'Als dringend markieren', 'secondary', ['an' => $st['dringend'] ? '0' : '1']);
+            if ($istMail && Vorgaenge::nachDokumenteMoeglich($id)) $o .= $knopf('vorgang-dokumente', self::sym('eingang'), 'Nach Dokumente geben', 'secondary', [], ' title="Die ganze E-Mail wird in Dokumente weiter bearbeitet, mit Patient und Notizen von hier"');
             if ($istMail) $o .= Vorgaenge::istSpam($id, $st) ? $knopf('vorgang-spam', self::symbol('haken'), 'Kein Spam', 'secondary', ['an' => '0']) : $knopf('vorgang-spam', self::symbol('spam'), 'Als Spam einordnen', 'secondary', ['an' => '1']);
         }
         // KI von Hand: Zusammenfassen geht immer, auch wo es von selbst nicht geschieht
