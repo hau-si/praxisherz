@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.18.0
+ * Version: 0.19.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -43,6 +43,7 @@
  * Online-Anfrage beide ausgeschaltet sind: Den Link bekommen auch Termine, die das Team vergibt.
  * Ab 0.18.0 zeigt die Seite /?pt Tag und Uhrzeit aus dem Link; Patienten können dort auch verschieben (wenn die Praxis es erlaubt), nach einer Absage der Praxis
  * eine neue Zeit wählen und den Termin in den Handykalender übernehmen. Für dieses Plugin ist beides eine gewöhnliche Buchung.
+ * Ab 0.19.0 auch weitere Terminarten: Kachel „Termin buchen“ und Seite /?pb für den Terminlink, den die Praxis verschickt. Näheres im Abschnitt „Weitere Terminarten“.
  *
  * Unterschrift jeder Übertragung (ab 0.15.0): Sobald der Signaturschlüssel gemerkt ist, muss jede Anfrage des Praxisservers zusätzlich damit
  * unterschrieben sein (Kopfzeile X-Praxisherz-Unterschrift, Ed25519 über „praxisherz-uebertragung-v1\nRoute\nZeit\nKörper“). Beim Abholen steht in
@@ -51,7 +52,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.18.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.19.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -259,6 +260,7 @@ add_action('rest_api_init', function () {
     // Akuttermin (ab 0.16.0): freie Zeiten und Buchen/Absagen öffentlich; Angebot ersetzen und Buchungen abholen nur mit Unterschrift.
     register_rest_route('praxisherz/v1', '/termin/frei', ['methods' => 'GET', 'callback' => 'praxisherz_termin_frei_route', 'permission_callback' => '__return_true']);
     register_rest_route('praxisherz/v1', '/termin', ['methods' => 'POST', 'callback' => 'praxisherz_termin_route', 'permission_callback' => '__return_true']);
+    register_rest_route('praxisherz/v1', '/termin/link', ['methods' => 'POST', 'callback' => 'praxisherz_terminlink_route', 'permission_callback' => '__return_true']);   // ab 0.19.0
     register_rest_route('praxisherz/v1', '/termine', ['methods' => 'POST', 'callback' => 'praxisherz_termine_route', 'permission_callback' => '__return_true']);
     register_rest_route('praxisherz/v1', '/plugin', ['methods' => 'POST', 'callback' => 'praxisherz_hinweise_plugin_route', 'permission_callback' => '__return_true']);
 });
@@ -1070,13 +1072,13 @@ function praxisherz_anfrage_js_texte(array $namen): string {
 }
 
 /**
- * Kachel „Termin buchen“: Link zur Terminbuchung der Praxis, groß in einer neuen Seite. Neben dem Akuttermin (ab 0.16.0) heißt sie „Andere Termine“;
- * ein von der Praxis geänderter Text gilt unverändert.
+ * Kachel „Termin buchen“: Link zur Terminbuchung der Praxis, groß in einer neuen Seite. Neben dem Akuttermin (ab 0.16.0) und neben den weiteren Terminarten
+ * (ab 0.19.0) heißt sie „Andere Termine“; ein von der Praxis geänderter Text gilt unverändert.
  */
 function praxisherz_anfrage_termin_link(string $url, string $klasse): string {
     $text = static function (string $k, string $neben): string {
         $t = praxisherz_text($k);
-        return $t === PRAXISHERZ_TEXTE[$k][0] && praxisherz_termin_einstellungen() ? $neben : $t;
+        return $t === PRAXISHERZ_TEXTE[$k][0] && (praxisherz_termin_einstellungen() || praxisherz_terminarten()) ? $neben : $t;
     };
     $klein = $text('af_termin_klein', 'z. B. Vorsorge oder Impfung, öffnet neue Seite');
     return '<a class="' . esc_attr($klasse) . '" href="' . esc_url($url) . '" target="_blank" rel="noopener">' . praxisherz_anfrage_symbol('termin')
@@ -1150,17 +1152,20 @@ function praxisherz_anfrage_urlaub(): string {
 }
 
 /**
- * Formular mit dem Akuttermin (ab 0.16.0) und der Online-Anfrage; von beidem nur, was eingerichtet ist. $zuerst: mit dem Akuttermin beginnen (Kurzcode
- * [praxisherz_termin]), sonst mit den Kacheln. Ohne Akuttermin genau das Formular der Online-Anfrage.
+ * Fenster aus bis zu drei Teilen: Kacheln der Online-Anfrage, Akuttermin (ab 0.16.0), weitere Terminarten (ab 0.19.0); nur, was eingerichtet ist. $zuerst: mit
+ * dem Akuttermin beginnen (Kurzcode [praxisherz_termin]), sonst mit den Kacheln. Ohne Termine genau das Formular der Online-Anfrage.
  */
 function praxisherz_anfrage_formular(string $p, bool $zuerst = false): string {
-    if (!praxisherz_termin_einstellungen()) return praxisherz_anfrage_kacheln($p);
+    $akut = praxisherz_termin_einstellungen() !== null;
+    $weitere = (bool)praxisherz_terminarten();
     $a = praxisherz_anfrage_einstellungen();
-    if (!$a) return praxisherz_termin_formular($p, []);
-    $verborgen = static function (string $html): string { return '<div hidden>' . $html . '</div>'; };
-    $kacheln = praxisherz_anfrage_kacheln($p);
-    $termin = praxisherz_termin_formular($p, $a['arten'], $zuerst ? (string)($a['termin'] ?? '') : '');
-    return '<div class="ph-af-huelle' . ($zuerst ? ' ph-t-zuerst' : '') . '">' . ($zuerst ? $verborgen($kacheln) : '<div>' . $kacheln . '</div>') . ($zuerst ? '<div>' . $termin . '</div>' : $verborgen($termin)) . '</div>';
+    if (!$akut && !$weitere) return praxisherz_anfrage_kacheln($p);
+    if (!$a && !($akut && $weitere)) return $akut ? praxisherz_termin_formular($p, []) : praxisherz_terminart_formular($p, []);     // nur eins von beiden: gleich dort
+    $wege = $a ? $a['arten'] : [];
+    $link = $a ? (string)($a['termin'] ?? '') : '';
+    $teil = static function (string $html, bool $da): string { return $da ? '<div>' . $html . '</div>' : '<div hidden>' . $html . '</div>'; };
+    return '<div class="ph-af-huelle' . ($zuerst ? ' ph-t-zuerst' : '') . '">' . $teil(praxisherz_anfrage_kacheln($p), !$zuerst) . ($akut ? $teil(praxisherz_termin_formular($p, $wege, $zuerst ? $link : '', $zuerst), $zuerst) : '')
+        . ($weitere ? $teil(praxisherz_terminart_formular($p, $wege, $link), false) : '') . '</div>';
 }
 
 /**
@@ -1169,7 +1174,9 @@ function praxisherz_anfrage_formular(string $p, bool $zuerst = false): string {
  */
 function praxisherz_anfrage_kacheln(string $p): string {
     $a = praxisherz_anfrage_einstellungen();
-    if (!$a) return '';
+    $akut = praxisherz_termin_kachel();
+    $buchen = praxisherz_terminart_kachel();
+    if (!$a) { if ($akut === '' && $buchen === '') return ''; $a = ['arten' => [], 'schluessel' => '']; }     // nur die Kacheln für Termine
     $arten = $a['arten'];
     $termin = (string)($a['termin'] ?? '');
     $route = home_url('/?rest_route=/praxisherz/v1');
@@ -1177,13 +1184,12 @@ function praxisherz_anfrage_kacheln(string $p): string {
     $f = function (string $name, string $label, string $attr = '') use ($p) {
         return '<label class="ph-af-feld" for="' . esc_attr($p . '-' . $name) . '">' . esc_html($label) . '</label><input id="' . esc_attr($p . '-' . $name) . '" name="' . esc_attr($name) . '" ' . $attr . '>';
     };
-    $akut = praxisherz_termin_kachel();
-    $einzeln = count($arten) === 1 && $termin === '' && $akut === '';
+    $einzeln = count($arten) === 1 && $termin === '' && $akut === '' && $buchen === '';
     $o = '<div class="ph-anfrage" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($a['schluessel']) . '"'
         . praxisherz_anfrage_js_texte(['senden' => 'af_senden', 'mehrere' => 'af_senden_mehrere', 'wahl' => 'af_wahl', 'fehler' => 'af_fehler']) . '>'
         . praxisherz_anfrage_urlaub() . ($arten ? '<noscript><p class="ph-af-ohne">' . esc_html(praxisherz_text('af_ohne_skript')) . '</p></noscript>' : '')
-        . '<div class="ph-af-kacheln' . ($einzeln ? ' ph-af-einzeln' : '') . (count($arten) + ($termin !== '' ? 1 : 0) + ($akut !== '' ? 1 : 0) === 1 ? ' ph-af-eine' : '') . '">'
-        . ($arten && !$einzeln ? '<p class="ph-af-frage">' . esc_html(praxisherz_text('af_frage')) . ' <span>' . esc_html(praxisherz_text('af_frage_klein')) . '</span></p>' : '') . $akut;
+        . '<div class="ph-af-kacheln' . ($einzeln ? ' ph-af-einzeln' : '') . (count($arten) + ($termin !== '' ? 1 : 0) + ($akut !== '' ? 1 : 0) + ($buchen !== '' ? 1 : 0) === 1 ? ' ph-af-eine' : '') . '">'
+        . ($arten && !$einzeln ? '<p class="ph-af-frage">' . esc_html(praxisherz_text('af_frage')) . ' <span>' . esc_html(praxisherz_text('af_frage_klein')) . '</span></p>' : '') . $akut . $buchen;
     if ($termin !== '') $o .= praxisherz_anfrage_termin_link($termin, 'ph-af-kachel ph-af-termin');
     // Feedback (ab 0.8.1): Kachel zur anonymen Praxisbewertung, wenn in Praxisherz „Praxis bewerten“ eingerichtet ist (neue Seite, WordPress speichert nichts).
     $bewertung = praxisherz_bewertung_einstellungen();
@@ -1245,12 +1251,13 @@ add_shortcode('praxisherz_anfrage', function () {
 function praxisherz_anfrage_knopf(): string {
     $a = praxisherz_anfrage_einstellungen();
     $akut = praxisherz_termin_einstellungen() !== null;
-    if ($a ? empty($a['knopf']) : !$akut) return '';
+    $weitere = (bool)praxisherz_terminarten();
+    if ($a ? empty($a['knopf']) : !$akut && !$weitere) return '';
     if (!$a) $a = ['arten' => []];
     $kurz = ['rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'sonstiges' => 'Anfrage'];
     $teile = array_map(function ($x) use ($kurz) { return $kurz[$x]; }, $a['arten']);
-    if (!empty($a['termin'])) array_unshift($teile, 'Termin'); elseif ($akut) array_unshift($teile, 'Akuttermin');   // mit Link gibt es beide Arten im Fenster
-    return '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">' . praxisherz_anfrage_symbol($akut || !empty($a['termin']) ? 'termin' : 'sonstiges') . '<span>' . esc_html(praxisherz_text('af_knopf') !== '' ? praxisherz_text('af_knopf') : implode(' · ', $teile)) . '</span></button>'
+    if (!empty($a['termin']) || $weitere) array_unshift($teile, 'Termin'); elseif ($akut) array_unshift($teile, 'Akuttermin');   // mit Link gibt es beide Arten im Fenster
+    return '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">' . praxisherz_anfrage_symbol($akut || $weitere || !empty($a['termin']) ? 'termin' : 'sonstiges') . '<span>' . esc_html(praxisherz_text('af_knopf') !== '' ? praxisherz_text('af_knopf') : implode(' · ', $teile)) . '</span></button>'
         . '<dialog class="ph-af-fenster" aria-labelledby="ph-af-fenster-titel"><div class="ph-af-kopf"><h2 id="ph-af-fenster-titel">' . esc_html(praxisherz_text('af_fenster')) . '</h2>'
         . '<button type="button" class="ph-af-zu" aria-label="Schließen">&times;</button></div>' . praxisherz_anfrage_formular('ph-af-f') . '</dialog>';
 }
@@ -1331,12 +1338,32 @@ function praxisherz_termin_einstellungen(): ?array {
     return is_array($o) && ($o['an'] ?? false) === true ? $o : null;
 }
 
-/** '' = Zeit ist nach dem Stand buchbar, sonst 'zu' oder 'weg'. */
-function praxisherz_termin_moeglich(array $stand, string $platz, int $jetzt): string {
-    if (($stand['buchen'] ?? false) !== true || (int)($stand['gilt_bis'] ?? 0) <= $jetzt || !praxisherz_termin_signatur()) return 'zu';
+/** '' = Zeit ist nach dem Stand buchbar, sonst 'zu' oder 'weg'. $link: was der Browser zu einem Terminlink geschickt hat (ab 0.19.0), sonst ''. */
+function praxisherz_termin_moeglich(array $stand, string $platz, int $jetzt, string $link = ''): string {
+    if (!praxisherz_termin_offen_fuer($stand, $jetzt)) return 'zu';
+    $l = $link !== '' ? praxisherz_terminlink($stand, $link, $jetzt) : null;
+    if ($link !== '' && $l === null) return 'zu';
     $a = $stand['angebot'][$platz] ?? null;
-    return is_array($a) && $a['bis'] > $jetzt ? '' : 'weg';
+    if (!is_array($a) || $a['bis'] <= $jetzt) return 'weg';
+    if ($l !== null) return ($a['nr'] ?? 0) === $l['nr'] && $a['beginn'] >= $l['ab'] ? '' : 'zu';
+    return isset($a['nr']) && !($stand['arten'][$a['nr']]['alle'] ?? false) ? 'weg' : '';     // Zeiten nur für Terminlinks nennt ohne Link niemand
 }
+
+/** Nimmt die Praxis gerade Buchungen an? */
+function praxisherz_termin_offen_fuer(array $stand, int $jetzt): bool { return ($stand['buchen'] ?? false) === true && (int)($stand['gilt_bis'] ?? 0) > $jetzt && praxisherz_termin_signatur(); }
+
+/** Alle freien Zeiten nach Beginn sortiert, mit nr bei weiteren Terminarten; belegte und zu knappe fehlen. $belegt = vergebene Kästchen als Schlüssel. */
+function praxisherz_termin_zeiten(array $stand, array $belegt, int $jetzt): array {
+    $zeiten = [];
+    if (praxisherz_termin_offen_fuer($stand, $jetzt)) foreach ($stand['angebot'] as $platz => $a) {
+        if ($a['bis'] > $jetzt && !array_intersect_key($belegt, array_flip($a['zellen']))) $zeiten[] = ['platz' => (string)$platz, 'beginn' => $a['beginn'], 'ende' => $a['ende'], 'nr' => $a['nr'] ?? 0];
+    }
+    usort($zeiten, static function ($a, $b) { return $a['beginn'] - $b['beginn']; });
+    return $zeiten;
+}
+
+/** Vergebene Kästchen als Schlüssel. */
+function praxisherz_termin_belegt(): array { global $wpdb; return array_flip($wpdb->get_col('SELECT zelle FROM ' . praxisherz_termin_tabellen()[1])); }
 
 /** Freie Zeiten, Anlässe und Wörter für das Formular. Nie im HTML: Die Seite kann aus einem Zwischenspeicher kommen. */
 function praxisherz_termin_frei_route($anfrage) {
@@ -1346,20 +1373,19 @@ function praxisherz_termin_frei_route($anfrage) {
     $s = praxisherz_termin_stand() ?? [];
     // Meldet sich der Praxisserver seit einem Tag nicht mehr, räumt sonst niemand auf.
     if ($s && (int)($s['gilt_bis'] ?? 0) < $jetzt - DAY_IN_SECONDS) praxisherz_termin_aufraeumen($jetzt);
-    $zeiten = [];
-    if (($s['buchen'] ?? false) === true && (int)($s['gilt_bis'] ?? 0) > $jetzt && praxisherz_termin_signatur()) {
-        $belegt = array_flip($wpdb->get_col('SELECT zelle FROM ' . praxisherz_termin_tabellen()[1]));
-        foreach ($s['angebot'] as $platz => $a) {
-            if ($a['bis'] > $jetzt && !array_intersect_key($belegt, array_flip($a['zellen']))) $zeiten[] = ['platz' => (string)$platz, 'beginn' => $a['beginn'], 'ende' => $a['ende']];
-        }
-        usort($zeiten, static function ($a, $b) { return $a['beginn'] - $b['beginn']; });
-    }
+    // Zeiten weiterer Terminarten stehen nie in „zeiten“: Ein altes Skript aus einem Zwischenspeicher böte sie sonst als Akuttermin an
+    $je = [];
+    foreach (praxisherz_termin_offen_fuer($s, $jetzt) ? praxisherz_termin_zeiten($s, praxisherz_termin_belegt(), $jetzt) : [] as $z) $je[$z['nr']][] = array_diff_key($z, ['nr' => 1]);
+    $zeiten = $je[0] ?? [];
     $wpdb->suppress_errors($still);
     $t = $s['texte'] ?? [];
     $o = ['ok' => true, 'buchen' => (bool)$zeiten, 'zeiten' => $zeiten, 'schluessel' => (string)($s['schluessel'] ?? '')];
     foreach (['anlaesse', 'notfall', 'krise', 'rezept', 'ueberweisung'] as $k) $o[$k] = $t[$k] ?? [];
     foreach (['hinweis', 'telefon'] as $k) $o[$k] = $t[$k] ?? '';
     $o += ['regeln' => (object)($t['regeln'] ?? []), 'nr' => $t['nr'] ?? 0, 'neu' => $t['neu'] ?? 0, 'vermerk' => $t['vermerk'] ?? false];   // ab 0.18.0, auch angehalten: Absagen geht immer
+    // Ab 0.19.0: Terminarten „für alle“ mit ihren Zeiten (auch ohne freie) und die Frage vor dem Akuttermin. Was es nur mit Terminlink gibt, steht hier nie.
+    $o += ['frage' => $t['frage'] ?? null, 'arten' => []];
+    foreach ($s['arten'] ?? [] as $nr => $a) if ($a['alle']) $o['arten'][] = ['nr' => (int)$nr, 'name' => $a['name'], 'anruf' => $a['anruf'], 'hinweis' => $a['hinweis'], 'frage' => $a['frage'], 'zeiten' => $je[$nr] ?? []];
     return praxisherz_anfrage_antwort($o + ['jetzt' => $jetzt]);
 }
 
@@ -1380,7 +1406,8 @@ function praxisherz_termin_annehmen($d, int $jetzt, string $ip): string {
     $id = $d['buchung'] ?? null;
     $platz = $d['platz'] ?? null;
     if (!is_string($id) || !preg_match('/^[0-9a-f]{32}$/D', $id) || $id === PRAXISHERZ_TERMIN_STAND || !is_string($platz) || ($platz !== '' && !praxisherz_termin_platz_gueltig($platz))) return 'zu';
-    foreach (['epk', 'kem', 'iv', 'ct', 'ticket', 'zahl'] as $f) if (!is_string($d[$f] ?? '')) return 'zu';
+    foreach (['epk', 'kem', 'iv', 'ct', 'ticket', 'zahl', 'link'] as $f) if (!is_string($d[$f] ?? '')) return 'zu';
+    $link = $platz !== '' ? (string)($d['link'] ?? '') : '';
     $paket = praxisherz_anfrage_paket($d);
     if ($paket === null || strlen((string)base64_decode($paket['ct'], true)) !== PRAXISHERZ_TERMIN_CT) return 'zu';
     // Wiederholung nach verlorener Antwort: dieselbe Kennung bekommt dieselbe Antwort, ohne neues Ticket.
@@ -1388,7 +1415,7 @@ function praxisherz_termin_annehmen($d, int $jetzt, string $ip): string {
     if ($da !== null) return $da === $platz ? '' : 'zu';
     $stand = praxisherz_termin_stand();
     if ($stand === null || empty($stand['schluessel'])) return 'zu';
-    if ($platz !== '' && ($g = praxisherz_termin_moeglich($stand, $platz, $jetzt)) !== '') return $g;
+    if ($platz !== '' && ($g = praxisherz_termin_moeglich($stand, $platz, $jetzt, $link)) !== '') return $g;
     if (!preg_match('/^([0-9]{9,11})\.([0-9a-f]{16})\.([0-9a-f]{64})$/D', $d['ticket'] ?? '', $m) || !hash_equals(hash_hmac('sha256', $m[1] . '.' . $m[2], praxisherz_anfrage_geheim()), $m[3])) return 'zu';
     $alter = $jetzt - (int)$m[1];
     if ($alter < PRAXISHERZ_ANFRAGE_MIN_SEKUNDEN || $alter > 7200 || !praxisherz_anfrage_pow_ok($d['ticket'], $d['zahl'] ?? '', PRAXISHERZ_ANFRAGE_BITS)) return 'zu';
@@ -1407,7 +1434,7 @@ function praxisherz_termin_annehmen($d, int $jetzt, string $ip): string {
         if ($zeile === '') { $g = 'zu'; break; }
         $belegt[] = $zeile;
     }
-    if ($g === '') $g = praxisherz_termin_speichern($id, $platz, $paket, $jetzt);
+    if ($g === '') $g = praxisherz_termin_speichern($id, $platz, $paket, $jetzt, $link);
     // Wer nichts bekommen hat, verbraucht auch nichts: Sonst sperrte eine beliebte Zeit den Nächsten im selben Haushalt aus.
     if ($g !== '') foreach ($belegt as $zeile) praxisherz_ablage_weg($zeile);
     return $g;
@@ -1431,11 +1458,11 @@ function praxisherz_termin_offen(): int {
 }
 
 /** Buchung oder Absage speichern; bei gegenseitigem Warten der Datenbank bis zu dreimal wiederholen, zusammen höchstens so lange, wie der Browser wartet. */
-function praxisherz_termin_speichern(string $id, string $platz, array $paket, int $jetzt): string {
+function praxisherz_termin_speichern(string $id, string $platz, array $paket, int $jetzt, string $link = ''): string {
     global $wpdb;
     $wpdb->query('SET SESSION innodb_lock_wait_timeout = 4');   // üblich sind 50 Sekunden, so lange wartet kein Patient
     for ($versuch = 0, $ende = microtime(true) + 6; $versuch < 4 && microtime(true) < $ende; $versuch++) {
-        $g = praxisherz_termin_versuch($id, $platz, $paket, $jetzt);
+        $g = praxisherz_termin_versuch($id, $platz, $paket, $jetzt, $link);
         if ($g === 'doppelt') return praxisherz_termin_gespeichert($id) === $platz ? '' : 'zu';
         if ($g !== 'nochmal') return $g;
         usleep(random_int(20000, 120000));
@@ -1444,7 +1471,7 @@ function praxisherz_termin_speichern(string $id, string $platz, array $paket, in
 }
 
 /** Ein Versuch: '' | 'weg' | 'zu' | 'doppelt' (dieselbe Buchung kam zugleich an) | 'nochmal'. */
-function praxisherz_termin_versuch(string $id, string $platz, array $paket, int $jetzt): string {
+function praxisherz_termin_versuch(string $id, string $platz, array $paket, int $jetzt, string $link = ''): string {
     global $wpdb;
     [$t, $z] = praxisherz_termin_tabellen();
     $verbindung = praxisherz_termin_verbindung();
@@ -1457,9 +1484,14 @@ function praxisherz_termin_versuch(string $id, string $platz, array $paket, int 
     if ($platz !== '') {
         $stand = praxisherz_termin_stand(' LOCK IN SHARE MODE');
         if ($stand === null) return $zurueck($grund('zu'));
-        if (($g = praxisherz_termin_moeglich($stand, $platz, $jetzt)) !== '') return $zurueck($g);
+        if (($g = praxisherz_termin_moeglich($stand, $platz, $jetzt, $link)) !== '') return $zurueck($g);
         $bis = $stand['angebot'][$platz]['ende'] + DAY_IN_SECONDS;
         $zellen = $stand['angebot'][$platz]['zellen'];
+        if ($link !== '') {     // ein Kästchen für den Link: So bucht er genau einmal, auch bei zwei Klicks zugleich. Es bleibt, solange der Link gälte.
+            $l = praxisherz_terminlink($stand, $link, $jetzt);
+            $zellen[] = $l['zelle'];
+            $bis = max($bis, $l['bis'] + DAY_IN_SECONDS);
+        }
         sort($zellen, SORT_STRING);   // immer dieselbe Reihenfolge, damit zwei Buchungen nicht gegenseitig aufeinander warten
     }
     if ($wpdb->query($wpdb->prepare("INSERT INTO {$t} (buchung, platz, paket, eingang, bis) VALUES (%s, %s, %s, %d, %d)", $id, $platz, (string)wp_json_encode($paket), $jetzt, $bis)) !== 1) return $zurueck($grund('doppelt'));
@@ -1505,6 +1537,7 @@ function praxisherz_termin_texte($d): array {
     foreach (['notfall', 'krise', 'rezept', 'ueberweisung'] as $k) $o[$k] = $worte($d[$k] ?? null, 200);
     $o['hinweis'] = (string)praxisherz_text_pruefen($d['hinweis'] ?? null, 160, 1);
     $o['telefon'] = is_string($d['telefon'] ?? null) && preg_match('~^[0-9+][0-9 ()/-]{2,29}$~D', $d['telefon']) ? $d['telefon'] : '';
+    if (is_array($d['frage'] ?? null)) $o['frage'] = $d['frage'];     // geprüft in praxisherz_termine_bereinigen
     return $o + praxisherz_termin_regeln($d);
 }
 
@@ -1532,6 +1565,19 @@ function praxisherz_termin_regeln(array $d): array {
     return $o;
 }
 
+/** Eine Zeit prüfen und unter ihrem platz in $angebot legen; false = ungültig oder schon da. $spaetestens = letzter erlaubter Beginn, $nr = weitere Terminart (0 = Akuttermin). */
+function praxisherz_termin_zeit($a, array &$angebot, int $spaetestens, int $nr = 0): bool {
+    if (!is_array($a) || !is_string($a['platz'] ?? null) || !praxisherz_termin_platz_gueltig($a['platz']) || isset($angebot[$a['platz']])) return false;
+    foreach (['beginn', 'ende', 'bis'] as $f) if (!is_int($a[$f] ?? null)) return false;
+    if ($a['beginn'] >= $a['ende'] || $a['ende'] > $a['beginn'] + DAY_IN_SECONDS || $a['bis'] > $a['beginn'] || $a['beginn'] > $spaetestens) return false;
+    $zellen = is_array($a['zellen'] ?? null) ? array_values($a['zellen']) : [];
+    if (!$zellen || count($zellen) > 100) return false;
+    foreach ($zellen as $z) if (!is_string($z) || !preg_match('/^[A-Za-z0-9._:-]{1,32}$/D', $z)) return false;
+    if (count(array_unique($zellen)) !== count($zellen)) return false;
+    $angebot[$a['platz']] = ['beginn' => $a['beginn'], 'ende' => $a['ende'], 'bis' => $a['bis'], 'zellen' => $zellen] + ($nr ? ['nr' => $nr] : []);
+    return true;
+}
+
 /** Übertragung prüfen; null = falscher Aufbau (dann ändert sich nichts). Eine einzige ungültige Zeit lässt alles scheitern: Die Praxis soll es merken. */
 function praxisherz_termine_bereinigen($d, int $jetzt): ?array {
     $zahl = static function ($w) use ($jetzt): bool { return is_int($w) && $w > 0 && $w < ($jetzt + DAY_IN_SECONDS) * 1000; };   // Millisekunden; aus der Zukunft bliebe die Homepage sonst für immer taub
@@ -1539,22 +1585,18 @@ function praxisherz_termine_bereinigen($d, int $jetzt): ?array {
     $schluessel = is_string($d['schluessel'] ?? null) ? praxisherz_anfrage_schluessel($d['schluessel']) : null;
     if ($schluessel === null) return null;
     $angebot = [];
-    foreach ($d['angebot'] as $a) {
-        if (!is_array($a) || !is_string($a['platz'] ?? null) || !praxisherz_termin_platz_gueltig($a['platz']) || isset($angebot[$a['platz']])) return null;
-        foreach (['beginn', 'ende', 'bis'] as $f) if (!is_int($a[$f] ?? null)) return null;
-        if ($a['beginn'] >= $a['ende'] || $a['ende'] > $a['beginn'] + DAY_IN_SECONDS || $a['bis'] > $a['beginn'] || $a['beginn'] > $jetzt + 15 * DAY_IN_SECONDS) return null;
-        $zellen = is_array($a['zellen'] ?? null) ? array_values($a['zellen']) : [];
-        if (!$zellen || count($zellen) > 100) return null;
-        foreach ($zellen as $z) if (!is_string($z) || !preg_match('/^[A-Za-z0-9._:-]{1,32}$/D', $z)) return null;
-        if (count(array_unique($zellen)) !== count($zellen)) return null;
-        $angebot[$a['platz']] = ['beginn' => $a['beginn'], 'ende' => $a['ende'], 'bis' => $a['bis'], 'zellen' => $zellen];
-    }
+    foreach ($d['angebot'] as $a) if (!praxisherz_termin_zeit($a, $angebot, $jetzt + 15 * DAY_IN_SECONDS)) return null;
+    $t = is_array($d['texte'] ?? null) ? $d['texte'] : [];
+    $weitere = praxisherz_terminarten_bereinigen($d, $angebot, $jetzt);
+    $frage = praxisherz_terminart_frage($t['frage'] ?? null);
+    if ($weitere === null || $frage === false) return null;
+    $t['frage'] = $frage;
     $kennungen = static function ($l): array {
         return array_values(array_filter(array_slice(is_array($l) ? $l : [], 0, 500), static function ($x) { return is_string($x) && preg_match('/^[0-9a-f]{32}$/D', $x) === 1 && $x !== PRAXISHERZ_TERMIN_STAND; }));
     };
     $gilt = is_int($d['gilt'] ?? null) ? max(60, min(PRAXISHERZ_TERMIN_GILT, $d['gilt'])) : PRAXISHERZ_TERMIN_GILT;
     return ['zeigen' => ($d['zeigen'] ?? true) !== false, 'quittung' => $kennungen($d['quittung'] ?? null), 'frei' => $kennungen($d['frei'] ?? null),
-        'stand' => ['lauf' => $d['lauf'], 'folge' => $d['folge'], 'gilt_bis' => $jetzt + $gilt, 'buchen' => $d['buchen'], 'angebot' => $angebot, 'schluessel' => $schluessel, 'texte' => praxisherz_termin_texte($d['texte'] ?? null)]];
+        'stand' => ['lauf' => $d['lauf'], 'folge' => $d['folge'], 'gilt_bis' => $jetzt + $gilt, 'buchen' => $d['buchen'], 'angebot' => $angebot, 'schluessel' => $schluessel, 'texte' => praxisherz_termin_texte($t)] + $weitere];
 }
 
 /** Abgleich mit dem Praxisserver: Angebot ersetzen, Abgeholtes quittieren, Kästchen freigeben, Buchungen und Pakete zurückgeben. */
@@ -1613,6 +1655,9 @@ function praxisherz_termine_abgleichen($d, int $jetzt): array {
     foreach (array_slice($zeilen, 0, PRAXISHERZ_TERMIN_PAKETE) as $x) $pakete[] = ['buchung' => $x['buchung'], 'platz' => $x['platz'], 'eingang' => (int)$x['eingang']] + (array)json_decode((string)$x['paket'], true);
     // Für die Anzeige (Kachel, Kurzcode, Telefonnummer ohne Skript) genügt eine Option.
     $zeige = ['an' => $d['zeigen'], 'telefon' => $d['stand']['texte']['telefon']];
+    $namen = [];
+    foreach ($d['stand']['arten'] ?? [] as $a) if ($a['alle']) $namen[] = $a['name'];
+    if ($namen) $zeige['arten'] = $namen;
     if (get_option('praxisherz_termin', null) !== $zeige) { update_option('praxisherz_termin', $zeige, true); praxisherz_hinweise_cache_leeren(); }
     return [['ok' => true, 'lauf' => $d['stand']['lauf'], 'folge' => $d['stand']['folge'], 'vorher' => $folge, 'tabellen' => true, 'schluessel' => hash('sha256', $d['stand']['schluessel']),
         'buchungen' => $buchungen, 'pakete' => $pakete, 'mehr' => count($zeilen) > PRAXISHERZ_TERMIN_PAKETE], 200];
@@ -1639,15 +1684,11 @@ function praxisherz_termin_notfall(): string {
 /**
  * Akuttermin buchen in drei Schritten. Ohne Skript (oder mit einem alten Skript aus dem Zwischenspeicher) steht nur da, wie man anruft; alles andere schaltet
  * anfrage.js frei. $wege: Arten der Online-Anfrage, zu denen es von hier aus weitergeht. $termin: Adresse für alle anderen Termine (nur beim Kurzcode: Dort
- * sieht man die Kacheln nicht, und der schwebende Knopf ist auf dieser Seite weg).
+ * sieht man die Kacheln nicht, und der schwebende Knopf ist auf dieser Seite weg); $allein: aus demselben Grund steht dort auch der Weg zu den weiteren Terminarten.
  */
-function praxisherz_termin_formular(string $p, array $wege, string $termin = ''): string {
+function praxisherz_termin_formular(string $p, array $wege, string $termin = '', bool $allein = false): string {
     $e = praxisherz_termin_einstellungen();
     if (!$e) return '';
-    $datenschutz = function_exists('get_privacy_policy_url') ? (string)get_privacy_policy_url() : '';
-    $feld = static function (string $name, string $label, string $attr) use ($p): string {
-        return '<label class="ph-af-feld" for="' . esc_attr($p . '-t-' . $name) . '">' . esc_html($label) . '</label><input id="' . esc_attr($p . '-t-' . $name) . '" name="' . esc_attr($name) . '" ' . $attr . '><p class="ph-t-fehler" data-zu="' . esc_attr($name) . '" hidden></p>';
-    };
     $weg = static function (string $art, string $titel, string $klein): string {
         return '<button type="button" class="ph-t-weg" data-weg="' . esc_attr($art) . '" hidden><span><b>' . esc_html($titel) . '</b><small>' . esc_html($klein) . '</small></span>' . praxisherz_anfrage_symbol('weiter') . '</button>';
     };
@@ -1655,18 +1696,11 @@ function praxisherz_termin_formular(string $p, array $wege, string $termin = '')
     $ohne = implode(' ', array_intersect(['rezept', 'ueberweisung'], $wege));
     $namen = ['rezept' => 'Nur ein Rezept?', 'ueberweisung' => 'Nur eine Überweisung?', 'rezept ueberweisung' => 'Nur Rezept oder Überweisung?'];
     $rezept = $ohne !== '' ? $weg($ohne, $namen[$ohne], 'Dafür brauchen Sie keinen Termin.') : '';
-    $andere = $termin !== '' ? praxisherz_anfrage_termin_link($termin, 'ph-t-weg ph-t-andere') : '';
+    $andere = ($allein && praxisherz_terminarten() ? '<button type="button" class="ph-t-weg ph-a-hin" hidden><span><b>Termin buchen</b><small>' . esc_html(praxisherz_terminarten_kurz()) . '</small></span>' . praxisherz_anfrage_symbol('weiter') . '</button>' : '')
+        . ($termin !== '' ? praxisherz_anfrage_termin_link($termin, 'ph-t-weg ph-t-andere') : '');
     $bedarf = '';
     foreach ([['beratung', 'sonstiges', 'Beratung', 'mit Untersuchung'], ['rezept', 'tablette', 'Rezept', 'nur für die akuten Beschwerden'], ['au', 'au', 'Krankschreibung', 'AU für die Arbeit']] as [$wert, $symbol, $titel, $klein]) {
         $bedarf .= '<label class="ph-t-wahl ph-t-breit"><input type="checkbox" name="bedarf" value="' . $wert . '">' . praxisherz_anfrage_symbol($symbol) . '<span><b>' . $titel . '</b><small>' . $klein . '</small></span><i aria-hidden="true"></i></label>';
-    }
-    $wer = '';
-    foreach (['selbst' => 'Für mich', 'kind' => 'Für mein Kind', 'andere' => 'Für jemand anderen'] as $wert => $text) {
-        $wer .= '<label class="ph-t-wahl"><input type="radio" name="fuer" value="' . $wert . '"' . ($wert === 'selbst' ? ' checked' : '') . '><span>' . $text . '</span></label>';
-    }
-    $tmj = '';
-    foreach ([['tag', 'Tag', 'TT', 2, 'bday-day'], ['monat', 'Monat', 'MM', 2, 'bday-month'], ['jahr', 'Jahr', 'JJJJ', 4, 'bday-year']] as [$name, $titel, $platz, $n, $auto]) {
-        $tmj .= '<input name="' . $name . '" inputmode="numeric" maxlength="' . $n . '" placeholder="' . $platz . '" aria-label="' . $titel . '" autocomplete="' . $auto . '">';
     }
     return '<div class="ph-anfrage ph-termin" data-route="' . esc_attr(home_url('/?rest_route=/praxisherz/v1')) . '" data-telefon="' . esc_attr($e['telefon']) . '">'
         . '<div class="ph-t-kopf"><button type="button" class="ph-t-zurueck" aria-label="Zurück" hidden>' . praxisherz_anfrage_symbol('zurueck') . '</button><div><h3 class="ph-t-titel" tabindex="-1">Akuttermin</h3><p class="ph-t-schritt" hidden></p></div></div>'
@@ -1689,16 +1723,33 @@ function praxisherz_termin_formular(string $p, array $wege, string $termin = '')
         . '<div class="ph-t-seite" data-seite="au" hidden><p class="ph-t-meldung">Ihr Termin ist an einem anderen Tag. Ab wann soll die Krankschreibung gelten?</p><div class="ph-t-auplatz"></div><div class="ph-t-fuss"><p class="ph-t-fehlt" role="status"></p><button type="button" class="ph-t-haupt ph-t-auweiter"><span>Weiter</span>' . praxisherz_anfrage_symbol('weiter') . '</button></div></div>'
         // Schritt 3: Für wen?
         . '<div class="ph-t-seite" data-seite="3" hidden><p class="ph-t-gewaehlt">' . praxisherz_anfrage_symbol('termin') . '<b></b><button type="button" class="ph-t-aendern">ändern</button></p>'
-        . '<p class="ph-t-frage">Für wen?</p><div class="ph-t-wer" role="radiogroup" aria-label="Für wen?">' . $wer . '</div>'
+        . praxisherz_termin_person($p . '-t') . '</div>'
+        . '</fieldset></form>'
+        . '<div class="ph-t-seite ph-t-fertig" data-seite="fertig" tabindex="-1" hidden></div></div>';
+}
+
+/** „Für wen?“ mit Einwilligung und Taste „Termin buchen“, gleich für Akuttermin und weitere Terminarten. $k = Anfang der Kennungen, $dazu = weiteres Feld nach der Handynummer. */
+function praxisherz_termin_person(string $k, string $dazu = ''): string {
+    $datenschutz = function_exists('get_privacy_policy_url') ? (string)get_privacy_policy_url() : '';
+    $feld = static function (string $name, string $label, string $attr) use ($k): string {
+        return '<label class="ph-af-feld" for="' . esc_attr($k . '-' . $name) . '">' . esc_html($label) . '</label><input id="' . esc_attr($k . '-' . $name) . '" name="' . esc_attr($name) . '" ' . $attr . '><p class="ph-t-fehler" data-zu="' . esc_attr($name) . '" hidden></p>';
+    };
+    $wer = '';
+    foreach (['selbst' => 'Für mich', 'kind' => 'Für mein Kind', 'andere' => 'Für jemand anderen'] as $wert => $text) {
+        $wer .= '<label class="ph-t-wahl"><input type="radio" name="fuer" value="' . $wert . '"' . ($wert === 'selbst' ? ' checked' : '') . '><span>' . $text . '</span></label>';
+    }
+    $tmj = '';
+    foreach ([['tag', 'Tag', 'TT', 2, 'bday-day'], ['monat', 'Monat', 'MM', 2, 'bday-month'], ['jahr', 'Jahr', 'JJJJ', 4, 'bday-year']] as [$name, $titel, $platz, $n, $auto]) {
+        $tmj .= '<input name="' . $name . '" inputmode="numeric" maxlength="' . $n . '" placeholder="' . $platz . '" aria-label="' . $titel . '" autocomplete="' . $auto . '">';
+    }
+    return '<p class="ph-t-frage">Für wen?</p><div class="ph-t-wer" role="radiogroup" aria-label="Für wen?">' . $wer . '</div>'
         . '<div class="ph-af-reihe"><div>' . $feld('vorname', 'Vorname', 'maxlength="60" autocomplete="given-name"') . '</div><div>' . $feld('nachname', 'Nachname', 'maxlength="60" autocomplete="family-name"') . '</div></div>'
         . '<div class="ph-af-reihe"><div role="group" aria-label="Geburtsdatum"><span class="ph-af-feld ph-t-gebtext">Geburtsdatum</span><div class="ph-t-geb">' . $tmj . '</div><p class="ph-t-fehler" data-zu="geburtsdatum" hidden></p></div>'
-        . '<div>' . $feld('handy', 'Handynummer für die SMS', 'type="tel" maxlength="30" autocomplete="tel" placeholder="0170 …"') . '</div></div>'
+        . '<div>' . $feld('handy', 'Handynummer für die SMS', 'type="tel" maxlength="30" autocomplete="tel" placeholder="0170 …"') . '</div></div>' . $dazu
         . '<div class="ph-af-fang" aria-hidden="true"><label>Webseite <input name="webseite" tabindex="-1" autocomplete="off"></label></div>'
         . '<label class="ph-af-check"><input type="checkbox" name="einwilligung"> <span>' . esc_html(praxisherz_text('af_einwilligung_termin'))
         . ($datenschutz !== '' ? ' <a href="' . esc_url($datenschutz) . '" target="_blank" rel="noopener">Datenschutzerklärung</a>' : '') . '</span></label><p class="ph-t-fehler" data-zu="einwilligung" hidden></p>'
-        . '<div class="ph-t-fuss"><p class="ph-t-fehlt" role="status"></p><button type="submit" class="ph-t-haupt ph-t-buchen">Termin buchen</button></div></div>'
-        . '</fieldset></form>'
-        . '<div class="ph-t-seite ph-t-fertig" data-seite="fertig" tabindex="-1" hidden></div></div>';
+        . '<div class="ph-t-fuss"><p class="ph-t-fehlt" role="status"></p><button type="submit" class="ph-t-haupt ph-t-buchen">Termin buchen</button></div>';
 }
 
 /** Kurzcode [praxisherz_termin]: Akuttermin zuerst, die Online-Anfrage (falls eingeschaltet) wartet dahinter. */
@@ -1752,6 +1803,138 @@ add_action('template_redirect', function () {
     if (($_GET['pt'] ?? null) !== '' || get_option('praxisherz_termin', null) === null) return;   // auch bei ausgeschaltetem Akuttermin: Frühere SMS gelten weiter
     praxisherz_termin_nackt(praxisherz_termin_absageseite());
 }, 0);
+
+// ---- Weitere Terminarten und Terminlinks (ab 0.19.0) ------------------------------------------------------------------------
+// Neben dem Akuttermin kann die Praxis weitere Terminarten anbieten: „für alle“ (Kachel „Termin buchen“, Seite /?anfrage=termin) oder „nur mit Terminlink“ (Seite
+// /?pb#<Code>, den Link verschickt die Praxis je Patient). Zeiten, Buchen und Abholen laufen über denselben Weg wie oben; eine Zeit einer weiteren Terminart
+// trägt im Stand zusätzlich ihre Nummer. Hier liegt vom Link nur ein Prüfwert, nie Patient, Terminart im Klartext oder der Code selbst: Der steht hinter „#“ und
+// bleibt im Browser, an die Praxis geht er im verschlüsselten Paket. Ein unbekannter, abgelaufener oder benutzter Link bekommt immer genau dieselbe Antwort.
+
+define('PRAXISHERZ_TERMINARTEN', 20);              // höchstens so viele weitere Terminarten
+define('PRAXISHERZ_TERMINARTEN_ZEITEN', 300);      // zusammen höchstens so viele Zeiten
+define('PRAXISHERZ_TERMINARTEN_TAGE', 100);        // so weit im Voraus
+define('PRAXISHERZ_TERMINLINKS', 300);             // höchstens so viele offene Terminlinks
+
+/** Namen der Terminarten „für alle“, für Kachel und Knopf; [] = keine. */
+function praxisherz_terminarten(): array {
+    $o = get_option('praxisherz_termin', null);
+    return is_array($o) && is_array($o['arten'] ?? null) ? array_values(array_filter($o['arten'], 'is_string')) : [];
+}
+
+/** „Blutabnahme, Impfung, Vorsorge und mehr“. */
+function praxisherz_terminarten_kurz(): string { $n = praxisherz_terminarten(); return implode(', ', array_slice($n, 0, 3)) . (count($n) > 3 ? ' und mehr' : ''); }
+
+/** Frage vor dem Buchen: null = keine, false = ungültig. */
+function praxisherz_terminart_frage($d) {
+    if ($d === null) return null;
+    $text = is_array($d) ? praxisherz_text_pruefen($d['text'] ?? null, 160, 0) : null;
+    $hinweis = is_array($d) ? praxisherz_text_pruefen($d['hinweis'] ?? '', 200, 1) : null;
+    return $text === null || $hinweis === null || !in_array($d['richtig'] ?? null, ['ja', 'nein'], true) ? false : ['text' => $text, 'richtig' => $d['richtig'], 'hinweis' => $hinweis];
+}
+
+/**
+ * Weitere Terminarten und Terminlinks der Übertragung prüfen; ihre Zeiten kommen mit nr zu $angebot. null = falscher Aufbau, dann ändert sich nichts.
+ * @return array|null [] ohne beides, sonst ['arten' => [nr => {alle, name, anruf, hinweis, frage}], 'links' => [Prüfwert => {nr, ab, bis}]]
+ */
+function praxisherz_terminarten_bereinigen(array $d, array &$angebot, int $jetzt): ?array {
+    $arten = $links = [];
+    $vorher = count($angebot);
+    foreach (['arten' => PRAXISHERZ_TERMINARTEN, 'links' => PRAXISHERZ_TERMINLINKS] as $k => $max) if (!is_array($d[$k] ?? []) || count($d[$k] ?? []) > $max) return null;
+    foreach ($d['arten'] ?? [] as $a) {
+        $nr = is_array($a) ? $a['nr'] ?? null : null;
+        if (!is_int($nr) || $nr < 1 || $nr > 63 || isset($arten[$nr]) || $nr === ($d['texte']['nr'] ?? null) || !is_bool($a['alle'] ?? null) || !is_bool($a['anruf'] ?? null) || !is_array($a['angebot'] ?? null)) return null;
+        $art = ['alle' => $a['alle'], 'name' => '', 'anruf' => $a['anruf'], 'hinweis' => '', 'frage' => null];
+        if ($a['alle']) {
+            $art = ['name' => praxisherz_text_pruefen($a['name'] ?? null, 60, 0), 'hinweis' => praxisherz_text_pruefen($a['hinweis'] ?? '', 160, 1), 'frage' => praxisherz_terminart_frage($a['frage'] ?? null)] + $art;
+            if ($art['name'] === null || $art['hinweis'] === null || $art['frage'] === false) return null;
+        }
+        $arten[$nr] = $art;     // nur mit Terminlink: Name, Hinweis und Frage bleiben weg, selbst wenn sie mitkämen
+        foreach ($a['angebot'] as $z) if (!praxisherz_termin_zeit($z, $angebot, $jetzt + PRAXISHERZ_TERMINARTEN_TAGE * DAY_IN_SECONDS, $nr)) return null;
+        if (count($angebot) - $vorher > PRAXISHERZ_TERMINARTEN_ZEITEN) return null;
+    }
+    foreach ($d['links'] ?? [] as $l) {
+        if (!is_array($l) || !is_string($l['h'] ?? null) || !preg_match('/^[0-9a-f]{64}$/D', $l['h']) || isset($links[$l['h']]) || !is_int($l['nr'] ?? null) || $l['nr'] < 1 || $l['nr'] > 63 || !is_int($l['ab'] ?? null) || !is_int($l['bis'] ?? null)
+            || $l['ab'] < 0 || $l['bis'] < 1 || $l['bis'] > $jetzt + 400 * DAY_IN_SECONDS) return null;
+        $links[$l['h']] = ['nr' => $l['nr'], 'ab' => $l['ab'], 'bis' => $l['bis']];
+    }
+    return $arten || $links ? ['arten' => $arten, 'links' => $links] : [];
+}
+
+/** Terminlink zu dem Wert, den der Browser schickt (64 Zeichen, nicht der Code): {nr, ab, bis, zelle}; null = unbekannt, abgelaufen oder schon benutzt. */
+function praxisherz_terminlink(array $stand, string $wert, int $jetzt): ?array {
+    global $wpdb;
+    $h = hash('sha256', $wert);
+    $l = $stand['links'][$h] ?? null;
+    $zelle = 'l.' . substr($h, 0, 30);
+    $benutzt = $wpdb->get_var($wpdb->prepare('SELECT 1 FROM ' . praxisherz_termin_tabellen()[1] . ' WHERE zelle = %s', $zelle)) !== null;
+    return is_array($l) && $l['bis'] > $jetzt && !$benutzt ? $l + ['zelle' => $zelle] : null;
+}
+
+/** Zeiten zu einem Terminlink. Immer Status 200 und dieselben Felder; bis = so lange gilt der Link (0 = über ihn geht nichts mehr, gleich aus welchem Grund). */
+function praxisherz_terminlink_route($anfrage) {
+    global $wpdb;
+    $still = $wpdb->suppress_errors(true);
+    $koerper = (string)$anfrage->get_body();
+    $d = strlen($koerper) <= 1024 ? json_decode($koerper, true) : null;
+    $wert = is_array($d) && is_string($d['link'] ?? null) && preg_match('/^[0-9a-f]{64}$/D', $d['link']) ? $d['link'] : '';
+    $jetzt = time();
+    $s = praxisherz_termin_stand() ?? [];
+    $l = praxisherz_terminlink($s, $wert, $jetzt);
+    $zeiten = [];
+    foreach (praxisherz_termin_zeiten($s, praxisherz_termin_belegt(), $jetzt) as $z) if ($l !== null && $z['nr'] === $l['nr'] && $z['beginn'] >= $l['ab']) $zeiten[] = array_diff_key($z, ['nr' => 1]);
+    $wpdb->suppress_errors($still);
+    return praxisherz_anfrage_antwort(['ok' => true, 'zeiten' => $zeiten, 'anruf' => $l !== null && ($s['arten'][$l['nr']]['anruf'] ?? false), 'bis' => $l['bis'] ?? 0,
+        'schluessel' => (string)($s['schluessel'] ?? ''), 'telefon' => $s['texte']['telefon'] ?? '', 'jetzt' => $jetzt]);
+}
+
+/** Kachel „Termin buchen“; '' = keine Terminart „für alle“. Ohne Skript bleibt sie gesperrt und nennt die Telefonnummer. */
+function praxisherz_terminart_kachel(): string {
+    if (!praxisherz_terminarten()) return '';
+    $telefon = (string)(get_option('praxisherz_termin')['telefon'] ?? '');
+    return '<button type="button" class="ph-af-kachel ph-a-kachel" disabled>' . praxisherz_anfrage_symbol('termin') . '<span><b>Termin buchen</b><small data-namen="' . esc_attr(praxisherz_terminarten_kurz()) . '">Bitte rufen Sie uns an' . ($telefon !== '' ? ': ' . esc_html($telefon) : '') . '</small></span></button>';
+}
+
+/**
+ * Termin einer weiteren Terminart buchen, in drei Schritten: Was für ein Termin? – Zeit wählen – Für wen? Ohne Skript steht nur da, wie man anruft. $wege und
+ * $termin wie beim Akuttermin.
+ */
+function praxisherz_terminart_formular(string $p, array $wege, string $termin = ''): string {
+    if (!praxisherz_terminarten()) return '';
+    $telefon = (string)(get_option('praxisherz_termin')['telefon'] ?? '');
+    $k = esc_attr($p . '-a');
+    $melden = in_array('sonstiges', $wege, true) ? '<button type="button" class="ph-t-weg ph-a-melden" hidden><span><b>Praxis soll sich melden</b><small>per Anruf oder SMS</small></span>' . praxisherz_anfrage_symbol('weiter') . '</button>' : '';
+    $text = '<label class="ph-af-feld" for="' . $k . '-text">Möchten Sie uns etwas dazu sagen? <small>freiwillig</small></label><input id="' . $k . '-text" name="text" maxlength="120" autocomplete="off"><p class="ph-t-klein">Bitte ohne Namen.</p><div class="ph-t-vorschlag" aria-live="polite"></div>';
+    return '<div class="ph-anfrage ph-termin ph-arten" data-route="' . esc_attr(home_url('/?rest_route=/praxisherz/v1')) . '" data-telefon="' . esc_attr($telefon) . '">'
+        . '<div class="ph-t-kopf"><button type="button" class="ph-t-zurueck" aria-label="Zurück" hidden>' . praxisherz_anfrage_symbol('zurueck') . '</button><div><h3 class="ph-t-titel" tabindex="-1">Termin buchen</h3><p class="ph-t-schritt" hidden></p></div></div>'
+        . praxisherz_termin_notfall() . praxisherz_anfrage_urlaub()
+        . '<div class="ph-t-seite" data-seite="anruf"><p class="ph-t-gross">Bitte rufen Sie uns an</p><p class="ph-t-satz">Online gerade nicht möglich, bitte rufen Sie uns an.</p>'
+        . praxisherz_termin_anruf($telefon, 'ph-t-haupt') . '<button type="button" class="ph-t-zweit ph-t-nochmal" hidden>Noch einmal versuchen</button>' . $melden . ($termin !== '' ? praxisherz_anfrage_termin_link($termin, 'ph-t-weg ph-t-andere') : '') . '</div>'
+        . '<div class="ph-t-seite ph-t-laden" data-seite="laden" role="status" hidden>Freie Zeiten werden geladen …</div>'
+        . '<form class="ph-a-form" method="post" autocomplete="off" novalidate hidden><fieldset class="ph-af-sperre" disabled>'
+        . '<div class="ph-t-seite" data-seite="1" hidden><p class="ph-t-frage">Was für ein Termin?</p><div class="ph-a-liste"></div></div>'
+        . '<div class="ph-t-seite" data-seite="frage" hidden></div>'
+        . '<div class="ph-t-seite" data-seite="2" hidden><p class="ph-t-meldung" role="status"></p><div class="ph-a-wahl"></div></div>'
+        . '<div class="ph-t-seite" data-seite="3" hidden><p class="ph-t-gewaehlt">' . praxisherz_anfrage_symbol('termin') . '<b></b><button type="button" class="ph-t-aendern">ändern</button></p>' . praxisherz_termin_person($p . '-a', $text) . '</div>'
+        . '</fieldset></form>'
+        . '<div class="ph-t-seite ph-t-fertig" data-seite="fertig" tabindex="-1" hidden></div></div>';
+}
+
+/** Seite hinter dem Terminlink: www.example.org/?pb#<Code>. Hier steht für jeden Link dasselbe, ohne Skript bleibt es dabei; Zeiten setzt anfrage.js ein. */
+function praxisherz_terminlink_seite(): string {
+    $e = get_option('praxisherz_termin', null);
+    $telefon = is_array($e) && is_string($e['telefon'] ?? null) ? $e['telefon'] : '';
+    $a = praxisherz_anfrage_einstellungen();
+    $kontakt = $a && !empty($a['knopf']) && in_array('sonstiges', $a['arten'], true) ? home_url('/?anfrage=kontakt') : '';
+    return '<main class="ph-anfrage ph-absage ph-buchlink" data-route="' . esc_attr(home_url('/?rest_route=/praxisherz/v1')) . '" data-telefon="' . esc_attr($telefon) . '" data-kontakt="' . esc_attr($kontakt) . '">'
+        . '<p class="ph-t-praxis">' . esc_html(get_bloginfo('name')) . '</p>' . praxisherz_termin_notfall()
+        . '<div class="ph-l-ansicht"><h1>Ihr Termin</h1><p class="ph-l-satz">Über diesen Link geht gerade nichts mehr. Haben Sie schon gebucht, steht alles in Ihrer SMS. Sonst rufen Sie uns bitte an.</p>' . praxisherz_termin_anruf($telefon, 'ph-t-haupt') . '</div></main>';
+}
+
+add_action('template_redirect', function () {
+    if (($_GET['pb'] ?? null) !== '' || get_option('praxisherz_termin', null) === null) return;
+    praxisherz_termin_nackt(praxisherz_terminlink_seite());
+}, 0);
+
 
 // ---- Stellen und Bewerbungen (ab 0.11.0) ----------------------------------------------------------------------------------
 // Offene Stellen schickt der Praxisserver mit (Schlüssel „stellen“); Kurzcode [praxisherz_stellen] zeigt die Liste, je Stelle eine

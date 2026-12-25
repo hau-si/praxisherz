@@ -236,3 +236,31 @@ button.ph-af-kachel.ph-t-kachel { grid-column: 1 / -1; width: 100%; text-align: 
 .ph-l-zeiten { padding: 14px; border-radius: 14px; background: #fff; } .ph-absage .ph-t-frage { margin: 18px 0 8px; font-size: 19px; font-weight: 700; } .ph-absage .ph-t-tag { margin: 12px 0 6px; font-weight: 600; }
 .ph-absage .ph-t-zeit { min-height: 48px; padding: 4px; border: 1.5px solid var(--ph-t-rand); border-radius: 10px; background: #fff; color: #17473c; font-size: 17px; font-weight: 700; }
 .ph-l-fuss { display: grid; gap: 10px; } .ph-l-fuss:empty { display: none; }
+/* Weitere Terminarten und Terminlink (ab 0.19.0): Kachel „Termin buchen“, Frage davor, Zeitwahl mit Filtern, Seite /?pb */
+button.ph-af-kachel.ph-a-kachel { width: 100%; padding-right: 14px; border-color: var(--ph-af-farbe); background: var(--ph-af-farbe); color: #fff; font: inherit; text-align: left; } .ph-a-kachel small { color: #dcebe6; } .ph-a-kachel:disabled { cursor: default; opacity: 1; } .ph-a-kachel:not(:disabled):hover { filter: brightness(1.08); }
+.ph-t-kachel ~ button.ph-af-kachel.ph-a-kachel { background: #fff; color: var(--ph-af-farbe); } .ph-t-kachel ~ .ph-a-kachel small { color: #55605c; } .ph-t-kachel ~ .ph-a-kachel:not(:disabled):hover { background: #e8f1ee; filter: none; }
+.ph-a-kachel ~ a.ph-af-termin { background: #fff; color: var(--ph-af-farbe); } .ph-a-kachel ~ .ph-af-termin small { color: #55605c; } .ph-a-kachel ~ .ph-af-termin:is(:hover, :focus) { color: var(--ph-af-farbe); filter: none; background: #e8f1ee; }
+.ph-a-liste { display: grid; gap: 10px; }
+.ph-termin .ph-a-art { display: block; width: 100%; min-height: 64px; padding: 10px 16px; border: 1.5px solid var(--ph-af-farbe); border-radius: 12px; background: #fff; color: #17473c; text-align: left; overflow-wrap: anywhere; } .ph-a-art b { display: block; font-size: 18px; } .ph-a-art small { display: block; font-size: 15px; color: #1d3540; }
+.ph-a-art:not(:disabled):hover { background: var(--ph-t-hell); } .ph-termin .ph-a-art:disabled { border-color: #cfdcd8; background: #f4f7f6; color: #55605c; cursor: default; } .ph-a-art:disabled small { color: #55605c; }
+.ph-termin .ph-af-feld small { font-weight: 400; color: #5c6b67; font-size: 15px; }
+.ph-q-offen > :not(.ph-q) { display: none !important; }
+.ph-termin .ph-q-frage { margin: 8px 0 16px; font-size: 22px; line-height: 1.3; font-weight: 700; overflow-wrap: break-word; } .ph-q-tasten { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ph-termin .ph-q-taste { min-height: 64px; border: 2px solid var(--ph-af-farbe); border-radius: 12px; background: #fff; color: #17473c; font-size: 20px; font-weight: 700; } .ph-q-taste:hover { background: var(--ph-t-hell); }
+.ph-q-nein p { font-size: 17px; overflow-wrap: break-word; } .ph-q-nein p:focus { outline: none; } .ph-termin .ph-q-nein a.ph-t-haupt { box-sizing: border-box; }
+/* Zeitwahl mit Filtern */
+.ph-z-reihe { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; } .ph-z-reihe:empty { display: none; }
+.ph-termin .ph-z-blase, .ph-absage .ph-z-blase { min-height: 44px; min-width: 48px; padding: 6px 14px; border: 1.5px solid var(--ph-t-rand); border-radius: 999px; background: #fff; color: #17473c; font-size: 16px; font-weight: 600; } .ph-z-blase:hover { background: var(--ph-t-hell); }
+.ph-termin .ph-z-blase.ph-t-an, .ph-absage .ph-z-blase.ph-t-an { border-color: var(--ph-af-farbe); background: var(--ph-af-farbe); color: #fff; }
+.ph-termin .ph-z-weg, .ph-absage .ph-z-weg { border-color: transparent; background: none; color: var(--ph-af-farbe); text-decoration: underline; }
+.ph-z-kalender { max-width: 380px; margin: 4px 0 12px; padding: 10px; border: 1.5px solid var(--ph-t-rand); border-radius: 14px; background: #fff; }
+.ph-z-monat { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 17px; } .ph-termin .ph-z-pfeil, .ph-absage .ph-z-pfeil { width: 44px; height: 44px; padding: 0 0 4px; border: 0; border-radius: 10px; background: none; color: var(--ph-af-farbe); font-size: 28px; line-height: 1; } .ph-z-pfeil:not(:disabled):hover { background: var(--ph-t-hell); } .ph-termin .ph-z-pfeil:disabled, .ph-absage .ph-z-pfeil:disabled { color: #b9c6c2; cursor: default; }
+.ph-z-gitter { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; } .ph-z-wt { padding: 4px 0; font-size: 14px; font-weight: 600; color: #5c6b67; } .ph-z-zu { display: flex; align-items: center; justify-content: center; min-height: 44px; color: #8b9995; font-size: 16px; }
+.ph-termin .ph-z-frei, .ph-absage .ph-z-frei { min-height: 44px; padding: 0; border: 1.5px solid var(--ph-af-farbe); border-radius: 10px; background: var(--ph-t-hell); color: #17473c; font-size: 17px; font-weight: 700; } .ph-termin .ph-z-frei.ph-t-an, .ph-absage .ph-z-frei.ph-t-an { background: var(--ph-af-farbe); color: #fff; }
+.ph-termin .ph-z-stand, .ph-absage .ph-z-stand { margin: 12px 0 0; font-size: 15px; font-weight: 600; color: #5c6b67; }
+.ph-z-nah { display: grid; gap: 8px; margin-top: 8px; } .ph-termin .ph-z-mehr, .ph-absage .ph-z-mehr { display: block; width: 100%; margin-top: 14px; }
+/* Seite /?pb: Notfallzeile wie im Formular */
+.ph-buchlink .ph-t-notfall { margin: 0; } .ph-buchlink .ph-t-notfall a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; box-sizing: border-box; border-radius: 10px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.ph-buchlink a.ph-t-112 { padding: 6px 14px; background: #b3261e; color: #fff; font-size: 18px; } .ph-buchlink a.ph-t-116 { padding: 6px 10px; border: 1.5px solid #b3261e; background: #fff; color: #8a2a1d; font-size: 16px; }
+.ph-buchlink .ph-l-zeiten { padding: 0; background: none; } .ph-buchlink .ph-t-naechster { background: #fff; } .ph-buchlink .ph-t-fertig { padding: 8px 0; } .ph-absage .ph-l-ansicht a.ph-t-haupt { width: 100%; }
+@media (min-width: 900px) { .ph-buchlink { max-width: 560px; } }

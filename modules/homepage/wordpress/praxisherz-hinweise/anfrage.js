@@ -26,6 +26,8 @@
  * Ab 0.16.0 auch der Akuttermin (Kachel, Kurzcode, Absage-Seite /?pt) mit demselben Verfahren und eigenem Schlüssel, dazu die Direktlinks
  * ?anfrage=akut und ?anfrage=kontakt (zum Beispiel fürs Google-Unternehmensprofil).
  * Ab 0.18.0 zeigt die Seite /?pt Tag und Uhrzeit (stehen im Link hinter „#“), dazu Verschieben, neue Zeit nach einer Absage der Praxis und Handykalender.
+ * Ab 0.19.0 weitere Terminarten (Kachel „Termin buchen“, ?anfrage=termin) mit einer Frage davor und Zeitwahl nach Tageszeit, Wochentag und Datum, dazu die
+ * Seite /?pb für den Terminlink der Praxis.
  * Spamschutz: Ticket vom Plugin (Mindestzeit, einmal gültig) und eine kleine Rechenaufgabe (SHA-256 mit führenden Null-Bits).
  * Kein Cookie, keine fremden Dienste.
  */
@@ -724,9 +726,9 @@
   }
   /**
    * Buchung oder Absage senden: 'ok', 'weg' (Zeit vergeben), 'zu' (geht gerade nicht) oder 'unklar' (keine Antwort bekommen, vielleicht doch gespeichert).
-   * Wiederholt wird immer mit derselben Kennung: Hat das Plugin sie schon, sagt es nur noch einmal ja.
+   * Wiederholt wird immer mit derselben Kennung: Hat das Plugin sie schon, sagt es nur noch einmal ja. link = linkWert() bei einem Terminlink (ab 0.19.0).
    */
-  async function terminSenden(route, vorrat, schluessel, daten, platz, fang) {
+  async function terminSenden(route, vorrat, schluessel, daten, platz, fang, link) {
     var paket = await verschluesseln(daten, schluessel, TERMIN_INFO, TERMIN_INFO2, TERMIN_STUFE);
     var unklar = false, neu = false, netz = 0;
     for (;;) {
@@ -741,7 +743,7 @@
       }
       var j;
       try {
-        j = await holen(route + '/termin', JSON.stringify(Object.assign({ticket: t.ticket, zahl: t.zahl, webseite: fang, buchung: daten.buchung, platz: platz}, paket)));
+        j = await holen(route + '/termin', JSON.stringify(Object.assign({ticket: t.ticket, zahl: t.zahl, webseite: fang, buchung: daten.buchung, platz: platz}, link ? {link: link} : {}, paket)));
         if (typeof j.ok !== 'boolean') throw new Error('Antwort');
       } catch (e) {
         unklar = true;
@@ -802,21 +804,29 @@
    */
   function zeitWahl(ziel, zeiten, nehmen, jetzt) {
     var platz = function (klasse) { return ziel.querySelector('.' + klasse) || ziel.appendChild(el('div', klasse)); };
-    var gross = platz('ph-t-naechster'), liste = platz('ph-t-zeiten'), h = teileZeit(jetzt).tag, tag = '', raster = null;
-    gross.textContent = liste.textContent = '';
-    zeiten.forEach(function (z, i) {
+    var liste = platz('ph-t-zeiten'), h = teileZeit(jetzt).tag;
+    zeitGross(ziel.querySelector('.ph-t-naechster') || ziel.insertBefore(el('div', 'ph-t-naechster'), liste), zeiten[0], nehmen, h);
+    liste.textContent = '';
+    if (zeiten.length > 1) liste.appendChild(el('p', 'ph-t-frage', 'Andere Zeit'));
+    zeitTage(liste, zeiten.slice(1), nehmen, h);
+  }
+  /** Der große Vorschlag; ohne Zeit leer. */
+  function zeitGross(gross, z, nehmen, h) {
+    gross.textContent = '';
+    if (!z) return;
+    var tag = teileZeit(z.beginn).tag, nimm = el('button', 'ph-t-haupt', 'Diesen nehmen');
+    gross.appendChild(el('p', '', 'Ihr nächster freier Termin'));
+    gross.appendChild(el('strong', '', wannText(z.beginn, h)));
+    if (/^(heute|morgen)$/.test(tagWort(tag, h))) gross.appendChild(el('p', '', tagLang(tag)));
+    nimm.addEventListener('click', function () { nehmen(z); });
+    gross.appendChild(nimm);
+  }
+  /** Zeiten als Tasten, je Tag eine Überschrift. */
+  function zeitTage(liste, zeiten, nehmen, h) {
+    var tag = '', raster = null;
+    zeiten.forEach(function (z) {
       var t = teileZeit(z.beginn);
-      if (i === 0) {
-        gross.appendChild(el('p', '', 'Ihr nächster freier Termin'));
-        gross.appendChild(el('strong', '', wannText(z.beginn, h)));
-        if (/^(heute|morgen)$/.test(tagWort(t.tag, h))) gross.appendChild(el('p', '', tagLang(t.tag)));
-        var nimm = el('button', 'ph-t-haupt', 'Diesen nehmen');
-        nimm.addEventListener('click', function () { nehmen(z); });
-        gross.appendChild(nimm);
-        return;
-      }
       if (t.tag !== tag) {
-        if (!tag) liste.appendChild(el('p', 'ph-t-frage', 'Andere Zeit'));
         tag = t.tag;
         var wort = tagWort(tag, h);
         liste.appendChild(el('p', 'ph-t-tag', (/^(heute|morgen)$/.test(wort) ? wort.charAt(0).toUpperCase() + wort.slice(1) + ', ' : '') + tagLang(tag)));
@@ -831,8 +841,15 @@
   }
   /** Öffentliche Regeln einer Terminart (Nummer aus dem Link); {} = nichts bekannt, zum Beispiel ein älterer Praxisserver. */
   function regelZu(frei, nr) { var r = frei && nr > 0 && frei.regeln ? frei.regeln[nr] : null; return r && typeof r === 'object' ? r : {}; }
-  /** Freie Zeiten dieser Terminart; null = öffentlich gibt es keine, dann geht es nur am Telefon. Bisher steht nur der Akuttermin online. */
-  function zeitenZu(frei, nr) { return frei && nr > 0 && frei.nr === nr && Array.isArray(frei.zeiten) ? frei.zeiten : null; }
+  /** Weitere Terminart „für alle“ (ab 0.19.0) oder null. */
+  function artZu(frei, nr) { return frei && Array.isArray(frei.arten) ? frei.arten.filter(function (a) { return a.nr === nr && Array.isArray(a.zeiten); })[0] || null : null; }
+  /** Freie Zeiten dieser Terminart; null = öffentlich gibt es keine, dann geht es nur am Telefon. */
+  function zeitenZu(frei, nr) {
+    if (!frei || !(nr > 0)) return null;
+    if (frei.nr === nr) return Array.isArray(frei.zeiten) ? frei.zeiten : null;
+    var a = artZu(frei, nr);
+    return a && a.zeiten;
+  }
   /** „Montag, 4. Januar um 11:00 Uhr“, wenn die Praxis anruft „… ab 11:00 Uhr“ (so steht es auch in der SMS). */
   function satzZeit(sek, anruf) { var t = teileZeit(sek); return tagLang(t.tag) + (anruf ? ' ab ' : ' um ') + t.uhr + UHR; }
   /** Eintrag für den Handykalender. Er heißt nur „Termin“: ohne Praxis, Ort, Link und Vorbereitung, denn den Kalender sehen oft auch andere. */
@@ -859,6 +876,164 @@
     return h;
   }
 
+  // Gemeinsam für Akuttermin, weitere Terminarten und die Seiten hinter einem Link
+  function taste(klasse, text, tun) { var b = el('button', klasse, text); b.addEventListener('click', tun); return b; }
+  function tasten(l) { var d = el('div', 'ph-t-tasten'); l.forEach(function (t) { if (t) d.appendChild(t); }); return d; }
+  function meldung(text) { var p = el('p', 'ph-t-meldung', text); p.setAttribute('role', 'status'); return p; }
+  function kasten(klasse, kopf, text, knoepfe) {
+    var k = el('div', 'ph-t-kasten ' + klasse);
+    k.appendChild(el('b', '', kopf));
+    k.appendChild(el('p', '', text));
+    k.appendChild(tasten(knoepfe));
+    return k;
+  }
+  /** Notfall- oder Krisenkasten zu dem, was jemand getippt hat; null = nichts gefunden oder schon verneint. nochmal() nach „Nein“. */
+  function wortKasten(suche, verneint, telefon, nochmal) {
+    var offen = function (l) { return l.filter(function (w) { return !verneint[w]; }); };
+    var not = offen(suche.notfall), krise = offen(suche.krise);
+    if (!not.length && !krise.length) return null;
+    var nein = taste('ph-t-zweit', not.length ? 'Nein, kein Notfall' : 'Weiter zum Termin', function () { not.concat(krise).forEach(function (w) { verneint[w] = true; }); nochmal(); });
+    return not.length ? kasten('ph-t-rot', 'Ist das jetzt ein Notfall?', 'Dann rufen Sie bitte sofort 112 an. Warten Sie nicht auf einen Termin.', [anrufTaste('112', '112 anrufen', 'ph-t-112'), nein])
+      : kasten('ph-t-ruhig', 'Sie sind nicht allein.', 'Bei Gefahr rufen Sie bitte 112 an. Reden können Sie jederzeit, kostenlos: Telefonseelsorge 0800 111 0 111.',
+        [anrufTaste('112', '112 anrufen', 'ph-t-112'), anrufTaste('08001110111', '0800 111 0 111 anrufen', 'ph-t-haupt'), telefon ? anrufTaste(telefon, 'Praxis anrufen', 'ph-t-zweit') : null, nein]);
+  }
+  /** Zur Online-Anfrage wechseln, die passende Kachel ist dann schon angekreuzt. von und zu = Teile der Hülle. */
+  function anfrageZeigen(huelle, von, zu, art) {
+    var fenster = huelle.closest('dialog');
+    von.hidden = true;
+    zu.hidden = false;
+    var i = art && art.indexOf(' ') < 0 ? zu.querySelector('input[name="art"][value="' + art + '"]') : null;
+    if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change', {bubbles: true})); }
+    if (fenster) fenster.scrollTop = 0; else huelle.scrollIntoView();
+    i = i || zu.querySelector('input[name="art"]');
+    if (i) i.focus({preventScroll: true});
+  }
+  /**
+   * Zurück-Taste (Handy, Browser): einen Schritt zurück statt weg von der Seite mit allen Eingaben. Dafür liegt ein zweiter Eintrag derselben Adresse im Verlauf,
+   * ohne jede Angabe; er verschwindet, sobald er nicht mehr gebraucht wird. darf() = jetzt nicht, solange gesendet wird.
+   */
+  function verlaufWache(darf, zurueck) {
+    var an = false, still = null, rollen = 'auto';
+    var wieder = function () { setTimeout(function () { if (!an) history.scrollRestoration = rollen; }, 100); };
+    var w = {
+      ist: function () { return an; },
+      an: function () {
+        if (an || !window.history || !history.pushState) return;
+        try { rollen = history.scrollRestoration || 'auto'; history.scrollRestoration = 'manual'; history.pushState({phTermin: 1}, ''); an = true; } catch (e) { an = false; }
+      },
+      aus: function (danach) {
+        if (!an) { if (danach) danach(); return; }
+        an = false;
+        if (history.state && history.state.phTermin) { still = danach || function () {}; history.back(); } else if (danach) danach();
+        wieder();
+      },
+      vergessen: function () { an = false; }
+    };
+    window.addEventListener('popstate', function () {
+      if (still) { var f = still; still = null; f(); return; }
+      if (!an) return;
+      an = false;
+      if (darf()) zurueck(); else w.an();
+      wieder();
+    });
+    return w;
+  }
+  /** Felder unter „Für wen?“: Beschriftung je Person, lesen und prüfen. heute() = Datum, handy() = Text am Feld für die Handynummer. */
+  function personFelder(box, form, heute, handy) {
+    var eins = function (s) { return box.querySelector(s); };
+    var fuer = function () { var i = form.querySelector('input[name="fuer"]:checked'); return i ? i.value : 'selbst'; };
+    /** Bei Kindern und anderen Personen steht an jedem Feld, wessen Angabe gemeint ist; der Browser schlägt dann nicht den eigenen Namen vor. */
+    var wessen = function () {
+      var w = fuer() === 'kind' ? ' des Kindes' : fuer() === 'andere' ? ' der Person' : '';
+      [['vorname', 'Vorname', 'given-name'], ['nachname', 'Nachname', 'family-name']].forEach(function (x) {
+        var i = form.elements[x[0]];
+        eins('label[for="' + i.id + '"]').textContent = x[1] + w;
+        i.autocomplete = w ? 'off' : x[2];
+      });
+      eins('.ph-t-gebtext').textContent = 'Geburtsdatum' + w;
+      eins('.ph-t-geb').parentNode.setAttribute('aria-label', 'Geburtsdatum' + w);
+      eins('label[for="' + form.elements.handy.id + '"]').textContent = (w ? 'Ihre Handynummer' : 'Handynummer') + handy();
+      [['tag', 'bday-day'], ['monat', 'bday-month'], ['jahr', 'bday-year']].forEach(function (x) { form.elements[x[0]].autocomplete = w ? 'off' : x[1]; });
+    };
+    var fehler = function (name, text) {
+      var p = eins('.ph-t-fehler[data-zu="' + name + '"]');
+      if (!p.id) p.id = form.elements.text.id + '-' + name;
+      p.textContent = text;
+      p.hidden = text === '';
+      (name === 'geburtsdatum' ? ['tag', 'monat', 'jahr'] : [name]).forEach(function (n) { form.elements[n].setAttribute('aria-invalid', text !== '' ? 'true' : 'false'); form.elements[n].setAttribute('aria-describedby', p.id); });
+      return text === '' ? 0 : 1;
+    };
+    // Tag und Monat voll: gleich ins nächste Feld
+    [['tag', 'monat'], ['monat', 'jahr']].forEach(function (x) { form.elements[x[0]].addEventListener('input', function () { if (/^[0-9]{2}$/.test(this.value)) form.elements[x[1]].focus(); }); });
+    form.addEventListener('change', function (e) { if (e.target.name === 'fuer') wessen(); if (e.target.name === 'einwilligung' && e.target.checked) fehler('einwilligung', ''); });
+    return {
+      wessen: wessen,
+      lesen: function () {
+        var w = function (n) { return form.elements[n].value.trim(); };
+        return {vorname: w('vorname'), nachname: w('nachname'), geburtsdatum: geburtstag(w('tag'), w('monat'), w('jahr'), heute()), handy: handyNummer(w('handy')), fuer: fuer(), einwilligung: form.elements.einwilligung.checked};
+      },
+      pruefen: function (d) {
+        var n = fehler('vorname', d.vorname ? '' : 'Bitte den Vornamen eintragen.') + fehler('nachname', d.nachname ? '' : 'Bitte den Nachnamen eintragen.')
+          + fehler('geburtsdatum', d.geburtsdatum ? '' : 'Bitte Tag, Monat und Jahr eintragen, zum Beispiel 01 04 1970.')
+          + fehler('handy', d.handy ? '' : 'Bitte eine Handynummer eintragen (beginnt mit 015, 016 oder 017).')
+          + fehler('einwilligung', d.einwilligung ? '' : 'Bitte ankreuzen, sonst dürfen wir Ihre Angaben nicht annehmen.');
+        if (n) eins('[aria-invalid="true"]').focus();
+        return n === 0;
+      },
+      leeren: function () {
+        wessen();
+        box.querySelectorAll('.ph-t-fehler').forEach(function (f) { f.hidden = true; });
+        box.querySelectorAll('[aria-invalid]').forEach(function (i) { i.removeAttribute('aria-invalid'); });
+      }
+    };
+  }
+  /** Gebucht: Tag, Uhrzeit, Hinweise und SMS. hinweise = [[Klasse, Text], …], Leeres bleibt weg. */
+  function gebucht(k, wann, anruf, hinweise) {
+    var t = teileZeit(wann);
+    k.textContent = '';
+    k.appendChild(el('p', '', anruf ? 'Wir rufen Sie an:' : 'Ihr Termin:'));
+    k.appendChild(el('strong', '', anruf ? satzZeit(wann, true) : tagLang(t.tag) + ', ' + t.uhr + UHR));
+    hinweise.forEach(function (x) { if (x[1]) k.appendChild(el('p', x[0], x[1])); });
+    k.appendChild(el('p', '', 'Sie bekommen eine SMS. Damit können Sie auch absagen.'));
+    k.appendChild(kalenderTaste(wann));
+  }
+  /** Keine Antwort bekommen. Noch einmal gefragt wird mit derselben Kennung: Ist die Buchung schon da, sagt die Homepage nur noch einmal ja. */
+  function ungewiss(k, telefon, nochmal) {
+    var n = taste('ph-t-haupt', 'Noch einmal versuchen', function () { if (nochmal() === false) return; n.disabled = true; n.textContent = 'Bitte warten …'; });
+    k.textContent = '';
+    k.appendChild(el('strong', '', 'Wir wissen nicht, ob es geklappt hat.'));
+    k.appendChild(el('p', '', 'Bitte versuchen Sie es noch einmal. Doppelt gebucht wird dabei nichts.'));
+    k.appendChild(n);
+    k.appendChild(el('p', '', 'Kommt keine SMS, rufen Sie uns bitte an.'));
+    if (telefon) k.appendChild(anrufTaste(telefon, telefon, 'ph-t-zweit'));
+  }
+  /**
+   * Frage vor der Buchung (ab 0.19.0): zwei gleich große Tasten. Die richtige Antwort führt gleich weiter, die andere zeigt, was stattdessen hilft. Die Antwort
+   * bleibt im Browser. was = {weiter, telefon, anfrage}; anfrage null = es gibt keine Online-Anfrage für Sonstiges.
+   */
+  function frageStellen(ziel, frage, was) {
+    var antwort = function (a) {
+      if (a === frage.richtig) { was.weiter(); return; }
+      var k = el('div', 'ph-t-kasten ph-t-ruhig ph-q-nein'), p = el('p', '', frage.hinweis || 'Bitte rufen Sie uns an, dann finden wir den richtigen Termin.');
+      p.tabIndex = -1;
+      k.appendChild(p);
+      k.appendChild(tasten([was.telefon ? anrufTaste(was.telefon, 'Anrufen', 'ph-t-haupt') : null, was.anfrage ? taste('ph-t-zweit', 'Anfrage schicken', was.anfrage) : null]));
+      k.appendChild(taste('ph-t-aendern', 'Antwort ändern', function () { frageStellen(ziel, frage, was); ziel.querySelector('button').focus(); }));
+      ziel.textContent = '';
+      ziel.appendChild(el('p', 'ph-q-frage', frage.text));
+      ziel.appendChild(k);
+      p.focus();
+    };
+    var wahl = el('div', 'ph-q-tasten');
+    wahl.setAttribute('role', 'group');
+    wahl.setAttribute('aria-label', frage.text);
+    wahl.appendChild(taste('ph-q-taste', 'Ja', function () { antwort('ja'); }));
+    wahl.appendChild(taste('ph-q-taste', 'Nein', function () { antwort('nein'); }));
+    ziel.textContent = '';
+    ziel.appendChild(el('p', 'ph-q-frage', frage.text));
+    ziel.appendChild(wahl);
+  }
+
   function terminEinrichten(box) {
     var form = box.querySelector('.ph-t-form'), huelle = box.closest('.ph-af-huelle'), fenster = box.closest('dialog');
     var eigen = huelle ? box.parentNode : null;                                                                    // Hälfte mit dem Akuttermin
@@ -872,7 +1047,7 @@
     var vorrat = ticketVorrat(route);
     var frei = null, geladen = 0, stand = '', seite = 'anruf', platz = null, lauf = 0, sendet = false, uhr = null;
     var verneint = {}, auTag = '', auPlatz = eins('.ph-t-au'), zStand = '';
-    var wache = false, still = false, rollen = 'auto';   // Eintrag für die Zurück-Taste, siehe unten
+    var beantwortet = '';                                // Frage der Praxis, die schon richtig beantwortet ist
     var abgelehnt = false;                               // „Bitte rufen Sie uns an“ kam erst beim Buchen: Die Eingaben stehen noch da
     var jetzt = function () { return frei ? frei.jetzt + (Date.now() - geladen) / 1000 : Date.now() / 1000; };
     var heute = function () { return teileZeit(jetzt()).tag; };
@@ -884,7 +1059,8 @@
     var zeigen = function (neu, ruhig) {
       seite = neu;
       if (neu !== 'anruf') abgelehnt = false;
-      if (neu === 2 || neu === 3 || neu === 'au') wacheAn(); else if (!abgelehnt) wacheAus();
+      if (neu === 2 || neu === 3 || neu === 'au') wache.an(); else if (!abgelehnt) wache.aus();
+      if (neu === 1) vorfrage();
       alle('[data-seite]').forEach(function (s) { s.hidden = s.getAttribute('data-seite') !== String(neu); });
       form.hidden = ['1', '2', '3', 'au'].indexOf(String(neu)) < 0;
       var nr = neu === 'au' ? 2 : neu, schritt = eins('.ph-t-schritt');
@@ -909,26 +1085,18 @@
       zeitenZeichnen();
       zeigen(2);
     };
-    // Zurück-Taste (Handy, Browser) ab Schritt 2: einen Schritt zurück statt weg von der Seite mit allen Eingaben. Dafür liegt ein zweiter Eintrag derselben
-    // Adresse im Verlauf, ohne jede Angabe; er verschwindet, sobald er nicht mehr gebraucht wird.
-    var wacheAn = function () {
-      if (wache || !window.history || !history.pushState) return;
-      try { rollen = history.scrollRestoration || 'auto'; history.scrollRestoration = 'manual'; history.pushState({phTermin: 1}, ''); wache = true; } catch (e) { wache = false; }
+    var wache = verlaufWache(function () { return !sendet; }, zurueck);      // Zurück-Taste ab Schritt 2
+
+    /** Frage der Praxis, bevor es losgeht (ab 0.19.0); der Rest von Schritt 1 kommt erst danach. */
+    var vorfrage = function () {
+      var s = eins('[data-seite="1"]'), da = s.querySelector('.ph-q'), frage = frei && frei.frage, stand = frage ? JSON.stringify(frage) : '';
+      if (stand === beantwortet || !stand) { if (da) { s.removeChild(da); s.classList.remove('ph-q-offen'); } return; }
+      if (da && da.getAttribute('data-frage') === stand) return;
+      if (!da) { da = s.insertBefore(el('div', 'ph-q'), s.firstChild); s.classList.add('ph-q-offen'); }
+      da.setAttribute('data-frage', stand);
+      frageStellen(da, frage, {telefon: telefon, anfrage: andere && andere.querySelector('input[name="art"][value="sonstiges"]') ? function () { zurAnfrage('sonstiges'); } : null,
+        weiter: function () { beantwortet = stand; vorfrage(); eins('.ph-t-titel').focus({preventScroll: true}); }});
     };
-    var rollenWieder = function () { setTimeout(function () { if (!wache) history.scrollRestoration = rollen; }, 100); };
-    var wacheAus = function () {
-      if (!wache) return;
-      wache = false;
-      if (history.state && history.state.phTermin) { still = true; history.back(); }
-      rollenWieder();
-    };
-    window.addEventListener('popstate', function () {
-      if (still) { still = false; return; }
-      if (!wache) return;
-      wache = false;
-      if (sendet) wacheAn(); else zurueck();
-      rollenWieder();
-    });
 
     // ---- Worum geht es? ----
     var anlaesseZeichnen = function () {
@@ -944,29 +1112,14 @@
       });
       malen();
     };
-    var kasten = function (klasse, kopf, text, tasten) {
-      var k = el('div', 'ph-t-kasten ' + klasse);
-      k.appendChild(el('b', '', kopf));
-      k.appendChild(el('p', '', text));
-      var r = el('div', 'ph-t-tasten');
-      tasten.forEach(function (t) { r.appendChild(t); });
-      k.appendChild(r);
-      return k;
-    };
     /** Offener Notfall- oder Krisenkasten: erst beantworten, dann weiter. */
     var gefragt = function () { return eins('.ph-t-vorschlag .ph-t-kasten') !== null; };
     var tippen = function () {
       var ziel = eins('.ph-t-vorschlag'), s = wortsuche(form.elements.text.value, frei);
-      var offen = function (l) { return l.filter(function (w) { return !verneint[w]; }); };
-      var vorher = gefragt();
+      var vorher = gefragt(), k = wortKasten(s, verneint, telefon, function () { tippen(); form.elements.text.focus(); });
       ziel.textContent = '';
-      var not = offen(s.notfall), krise = offen(s.krise);
-      if (not.length || krise.length) {
-        var nein = el('button', 'ph-t-zweit', not.length ? 'Nein, kein Notfall' : 'Weiter zum Termin');
-        nein.addEventListener('click', function () { not.concat(krise).forEach(function (w) { verneint[w] = true; }); tippen(); form.elements.text.focus(); });
-        if (not.length) ziel.appendChild(kasten('ph-t-rot', 'Ist das jetzt ein Notfall?', 'Dann rufen Sie bitte sofort 112 an. Warten Sie nicht auf einen Termin.', [anrufTaste('112', '112 anrufen', 'ph-t-112'), nein]));
-        else ziel.appendChild(kasten('ph-t-ruhig', 'Sie sind nicht allein.', 'Bei Gefahr rufen Sie bitte 112 an. Reden können Sie jederzeit, kostenlos: Telefonseelsorge 0800 111 0 111.',
-          [anrufTaste('112', '112 anrufen', 'ph-t-112'), anrufTaste('08001110111', '0800 111 0 111 anrufen', 'ph-t-haupt')].concat(telefon ? [anrufTaste(telefon, 'Praxis anrufen', 'ph-t-zweit')] : [], [nein])));
+      if (k) {
+        ziel.appendChild(k);
         if (!vorher) ziel.scrollIntoView({block: 'center'});     // über der Bildschirmtastatur sichtbar
         return;
       }
@@ -989,16 +1142,7 @@
         ziel.appendChild(b);
       });
     };
-    /** Zur Online-Anfrage wechseln, die passende Kachel ist dann schon angekreuzt. */
-    var zurAnfrage = function (art) {
-      eigen.hidden = true;
-      andere.hidden = false;
-      var i = art && art.indexOf(' ') < 0 ? andere.querySelector('input[name="art"][value="' + art + '"]') : null;
-      if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change', {bubbles: true})); }
-      if (fenster) fenster.scrollTop = 0; else huelle.scrollIntoView();
-      i = i || andere.querySelector('input[name="art"]');
-      if (i) i.focus({preventScroll: true});
-    };
+    var zurAnfrage = function (art) { anfrageZeigen(huelle, eigen, andere, art); };
 
     // ---- Krankschreibung ----
     var auWerte = function () { return {ab: angehakt('au_ab')[0] || '', tage: Number(angehakt('au_tage')[0] || 0)}; };
@@ -1071,40 +1215,11 @@
     };
 
     // ---- Für wen? ----
-    /** Bei Kindern und anderen Personen steht an jedem Feld, wessen Angabe gemeint ist; der Browser schlägt dann nicht den eigenen Namen vor. */
-    var wessen = function () {
-      var fuer = angehakt('fuer')[0], w = fuer === 'kind' ? ' des Kindes' : fuer === 'andere' ? ' der Person' : '';
-      [['vorname', 'Vorname', 'given-name'], ['nachname', 'Nachname', 'family-name']].forEach(function (x) {
-        var i = form.elements[x[0]];
-        eins('label[for="' + i.id + '"]').textContent = x[1] + w;
-        i.autocomplete = w ? 'off' : x[2];
-      });
-      eins('.ph-t-gebtext').textContent = 'Geburtsdatum' + w;
-      eins('.ph-t-geb').parentNode.setAttribute('aria-label', 'Geburtsdatum' + w);
-      eins('label[for="' + form.elements.handy.id + '"]').textContent = (w ? 'Ihre Handynummer' : 'Handynummer') + ' für die SMS';
-      [['tag', 'bday-day'], ['monat', 'bday-month'], ['jahr', 'bday-year']].forEach(function (x) { form.elements[x[0]].autocomplete = w ? 'off' : x[1]; });
-    };
-    var fehler = function (name, text) {
-      var p = eins('.ph-t-fehler[data-zu="' + name + '"]');
-      if (!p.id) p.id = form.elements.text.id + '-' + name;
-      p.textContent = text;
-      p.hidden = text === '';
-      (name === 'geburtsdatum' ? ['tag', 'monat', 'jahr'] : [name]).forEach(function (n) { form.elements[n].setAttribute('aria-invalid', text !== '' ? 'true' : 'false'); form.elements[n].setAttribute('aria-describedby', p.id); });
-      return text === '' ? 0 : 1;
-    };
+    var person = personFelder(box, form, heute, function () { return ' für die SMS'; });
     var angaben = function () {
-      var w = function (n) { return form.elements[n].value.trim(); }, au = auWerte(), bedarf = angehakt('bedarf');
-      return {art: 'buchung', buchung: kennung(), platz: platz.platz, vorname: w('vorname'), nachname: w('nachname'), geburtsdatum: geburtstag(w('tag'), w('monat'), w('jahr'), heute()), handy: handyNummer(w('handy')),
-        fuer: angehakt('fuer')[0] || 'selbst', anlaesse: angehakt('anlass').map(Number), text: w('text').slice(0, 120), beratung: bedarf.indexOf('beratung') >= 0, rezept: bedarf.indexOf('rezept') >= 0,
-        au: auGewuenscht() ? {ab: au.ab, tage: au.tage} : null, einwilligung: form.elements.einwilligung.checked};
-    };
-    var pruefen = function (d) {
-      var n = fehler('vorname', d.vorname ? '' : 'Bitte den Vornamen eintragen.') + fehler('nachname', d.nachname ? '' : 'Bitte den Nachnamen eintragen.')
-        + fehler('geburtsdatum', d.geburtsdatum ? '' : 'Bitte Tag, Monat und Jahr eintragen, zum Beispiel 01 04 1970.')
-        + fehler('handy', d.handy ? '' : 'Bitte eine Handynummer eintragen (beginnt mit 015, 016 oder 017).')
-        + fehler('einwilligung', d.einwilligung ? '' : 'Bitte ankreuzen, sonst dürfen wir Ihre Angaben nicht annehmen.');
-      if (n) { var i = eins('[aria-invalid="true"]'); i.focus(); }
-      return n === 0;
+      var au = auWerte(), bedarf = angehakt('bedarf');
+      return Object.assign({art: 'buchung', buchung: kennung(), platz: platz.platz}, person.lesen(), {anlaesse: angehakt('anlass').map(Number), text: form.elements.text.value.trim().slice(0, 120),
+        beratung: bedarf.indexOf('beratung') >= 0, rezept: bedarf.indexOf('rezept') >= 0, au: auGewuenscht() ? {ab: au.ab, tage: au.tage} : null});
     };
     var absenden = async function (d, wann, unsicher) {
       var dieser = lauf, e = 'zu';
@@ -1121,7 +1236,7 @@
     var buchen = async function () {
       if (sendet) return;
       var d = angaben(), knopf = eins('.ph-t-buchen');
-      if (!pruefen(d)) return;
+      if (!person.pruefen(d)) return;
       if (!gibtEs(platz) && frei.zeiten.length) { zeitWeg(); return; }
       knopf.disabled = true;
       knopf.textContent = 'Wird gebucht …';
@@ -1132,27 +1247,14 @@
     /** Hinweis der Praxis zu dieser Terminart. */
     var nur = function () { return (frei && frei.hinweis) || 'Nur für akute Beschwerden, keine anderen Anliegen.'; };
     var fertig = function (wann) {
-      var k = eins('.ph-t-fertig'), t = teileZeit(wann), r = regelZu(frei, frei ? frei.nr : 0);
+      var k = eins('.ph-t-fertig'), r = regelZu(frei, frei ? frei.nr : 0);
       vergessen();
-      k.textContent = '';
-      k.appendChild(el('p', '', r.a ? 'Wir rufen Sie an:' : 'Ihr Termin:'));
-      k.appendChild(el('strong', '', r.a ? satzZeit(wann, true) : tagLang(t.tag) + ', ' + t.uhr + UHR));
-      if (r.vor) k.appendChild(el('p', 'ph-t-vorb', r.vor));
-      k.appendChild(el('p', 'ph-t-nur', nur()));
-      k.appendChild(el('p', '', 'Sie bekommen eine SMS. Damit können Sie auch absagen.'));
-      k.appendChild(kalenderTaste(wann));
+      gebucht(k, wann, r.a, [['ph-t-vorb', r.vor], ['ph-t-nur', nur()]]);
       abschluss(k);
     };
-    /** Keine Antwort bekommen. Noch einmal gefragt wird mit derselben Kennung: Ist die Buchung schon da, sagt die Homepage nur noch einmal ja. */
     var unklar = function (d, wann) {
-      var k = eins('.ph-t-fertig'), n = el('button', 'ph-t-haupt', 'Noch einmal versuchen');
-      k.textContent = '';
-      k.appendChild(el('strong', '', 'Wir wissen nicht, ob es geklappt hat.'));
-      k.appendChild(el('p', '', 'Bitte versuchen Sie es noch einmal. Doppelt gebucht wird dabei nichts.'));
-      n.addEventListener('click', function () { if (sendet) return; clearTimeout(uhr); n.disabled = true; n.textContent = 'Bitte warten …'; absenden(d, wann, true); });
-      k.appendChild(n);
-      k.appendChild(el('p', '', 'Kommt keine SMS, rufen Sie uns bitte an.'));
-      if (telefon) k.appendChild(anrufTaste(telefon, telefon, 'ph-t-zweit'));
+      var k = eins('.ph-t-fertig');
+      ungewiss(k, telefon, function () { if (sendet) return false; clearTimeout(uhr); absenden(d, wann, true); });
       abschluss(k);
     };
     var abschluss = function (k) {
@@ -1171,14 +1273,13 @@
       lauf++;
       form.reset();
       malen();
-      wessen();
+      person.leeren();
       verneint = {};
+      beantwortet = '';
       platz = null;
       auTag = '';
       auPlatz.textContent = eins('.ph-t-vorschlag').textContent = eins('.ph-t-meldung').textContent = '';
       auPlatz.hidden = true;
-      alle('.ph-t-fehler').forEach(function (f) { f.hidden = true; });
-      alle('[aria-invalid]').forEach(function (i) { i.removeAttribute('aria-invalid'); });
     };
     /** Kachel und erste Seite nach dem, was gerade frei ist. */
     var anzeigen = function () {
@@ -1192,7 +1293,7 @@
       alle('.ph-t-nur').forEach(function (p) { p.textContent = nur(); });
       var neu = JSON.stringify(frei.anlaesse);
       if (neu !== stand) { stand = neu; anlaesseZeichnen(); }
-      if (seite === 'laden' || (seite === 'anruf' && !abgelehnt)) zeigen(1, true);
+      if (seite === 'laden' || (seite === 'anruf' && !abgelehnt)) zeigen(1, true); else if (seite === 1) vorfrage();
       if (seite === 1 && !angehakt('au_tage').length) auZeichnen(teileZeit(frei.zeiten[0].beginn).tag);
       if (seite === 2 && JSON.stringify(frei.zeiten) !== zStand) zeitenZeichnen();
     };
@@ -1238,13 +1339,9 @@
       if (e.target.value === 'au' && e.target.name === 'bedarf') { auPlatz.hidden = !e.target.checked; if (e.target.checked) { auZeichnen(platz ? teileZeit(platz.beginn).tag : auTag || teileZeit(frei.zeiten[0].beginn).tag); auPlatz.scrollIntoView({block: 'nearest'}); } }
       if (e.target.name === 'au_ab' || e.target.name === 'au_tage') { auBis(); alle('.ph-t-fehlt').forEach(function (f) { f.textContent = ''; }); }
       if (e.target.name === 'bedarf') fehlt(1, '');
-      if (e.target.name === 'fuer') wessen();
-      if (e.target.name === 'einwilligung' && e.target.checked) fehler('einwilligung', '');
     });
-    // Tag und Monat voll: gleich ins nächste Feld
-    [['tag', 'monat'], ['monat', 'jahr']].forEach(function (x) { form.elements[x[0]].addEventListener('input', function () { if (/^[0-9]{2}$/.test(this.value)) form.elements[x[1]].focus(); }); });
     form.addEventListener('submit', function (e) { e.preventDefault(); if (seite === 1) schritt1(); else if (seite === 3) buchen(); });
-    window.addEventListener('pagehide', function () { wache = false; vergessen(); if (seite !== 'anruf') zeigen(frei ? 1 : 'anruf', true); });
+    window.addEventListener('pagehide', function () { wache.vergessen(); vergessen(); if (seite !== 'anruf') zeigen(frei ? 1 : 'anruf', true); });
     setInterval(function () { if (sichtbar() && !document.hidden && !sendet && [1, 2, 3, 'au', 'anruf'].indexOf(seite) >= 0) laden(); }, TERMIN_NEU);
     var hierher = function () {
       if (kachel && eigen.hidden) { andere.hidden = true; eigen.hidden = false; beginnen(); }
@@ -1255,8 +1352,8 @@
     box.phAkut = hierher;             // für die Direktlinks, siehe direktlink()
     if (andere) box.phAnfrage = zurAnfrage;
     if (fenster) {
-      fenster.addEventListener('cancel', function (e) { if (!wache || !sichtbar()) return; e.preventDefault(); zurueck(); });    // Esc und Zurück-Taste neuerer Handys
-      fenster.addEventListener('close', function () { wacheAus(); vergessen(); if (huelle) { eigen.hidden = !zuerst; andere.hidden = zuerst; } });
+      fenster.addEventListener('cancel', function (e) { if (!wache.ist() || !sichtbar()) return; e.preventDefault(); zurueck(); });    // Esc und Zurück-Taste neuerer Handys
+      fenster.addEventListener('close', function () { wache.aus(); vergessen(); if (huelle) { eigen.hidden = !zuerst; andere.hidden = zuerst; } });
       box.phOeffnen = function () { if (kachel && !zuerst) { freiMerk = null; laden(); } else beginnen(); };
     } else if (zuerst) beginnen(); else laden();
   }
@@ -1332,7 +1429,7 @@
     }
     if (!l.beginn || !ziel || !krypto || !krypto.subtle || typeof Intl === 'undefined') { absageEinrichten(seite); return; }
     var route = seite.getAttribute('data-route') || '', telefon = seite.getAttribute('data-telefon') || '', kontakt = seite.getAttribute('data-kontakt') || '';
-    var vorrat = ticketVorrat(route), frei = null, geladen = 0, ansicht = '', auffrischen = null, sendet = false, vergeben = {};
+    var vorrat = ticketVorrat(route), frei = null, geladen = 0, ansicht = '', auffrischen = null, sendet = false, vergeben = {}, filter = filterNeu();
     var absage = {art: 'absage', buchung: kennung(), code: l.code};
     var wache = false, still = null, zurueckZu = null, leise = false;
     var jetzt = function () { return frei ? frei.jetzt + (Date.now() - geladen) / 1000 : Date.now() / 1000; };
@@ -1365,11 +1462,8 @@
       window.scrollTo(0, bleibt ? hoehe : 0);          // von selbst nachgeladen: Wer gerade eine Zeit sucht, bleibt an seiner Stelle
       if (!bleibt || dabei) h.focus({preventScroll: true});
     };
-    var taste = function (klasse, text, tun) { var b = el('button', klasse, text); b.addEventListener('click', tun); return b; };
-    var tasten = function (l) { var d = el('div', 'ph-t-tasten'); l.forEach(function (t) { if (t) d.appendChild(t); }); return d; };
     var anrufen = function (text) { return telefon ? anrufTaste(telefon, text, 'ph-t-zweit') : null; };
     var gross = function (vor, sek) { var p = el('p', 'ph-l-wann'); if (vor) p.appendChild(el('span', '', vor)); p.appendChild(el('b', '', wann(sek))); return p; };
-    var meldung = function (text) { var p = el('p', 'ph-t-meldung', text); p.setAttribute('role', 'status'); return p; };
 
     var laden = async function () {
       try { var j = await holen(route + '/termin/frei'); if (!j || j.ok !== true || !Array.isArray(j.zeiten)) throw new Error('Antwort'); frei = j; geladen = Date.now(); } catch (e) { if (Date.now() - geladen > BEHALTEN) frei = null; }
@@ -1429,7 +1523,7 @@
       var stand = function () { return JSON.stringify([!!frei, !l.neu || darfNeuWaehlen(frei, l.beginn, jetzt()), zeiten()]); }, vorher = stand();
       if (liste.length && noch) {
         if (l.neu) teile.push(el('p', 'ph-l-satz', 'Bitte wählen Sie eine neue Zeit.'));
-        zeitWahl(wahl, liste, function (z) { bestaetigen(z, function () { zeit('', zurueck); }); }, jetzt());
+        (frei.nr === l.nr ? zeitWahl : zeitWahlFilter)(wahl, liste, function (z) { bestaetigen(z, function () { zeit('', zurueck); }); }, jetzt(), filter);      // Filter nie beim Akuttermin
         teile.push(meldung(text), wahl);
         if (l.neu) teile.push(el('p', 'ph-t-klein', 'Haben Sie schon eine neue Zeit gewählt? Dann gilt unsere letzte SMS.'));
         else teile.push(tasten([taste('ph-t-zweit', 'Termin behalten', termin)]));
@@ -1519,14 +1613,523 @@
     setInterval(function () { if (auffrischen && !document.hidden && !sendet) laden(); }, TERMIN_NEU);
   }
 
+  // ---- Weitere Terminarten und Terminlink (ab 0.19.0) --------------------------------------------------------------------------
+  // Zeitwahl mit Filtern für „Termin buchen“, Terminlink und Verschieben: Gerechnet wird nur mit der geladenen Liste, der Webserver erfährt davon nichts.
+  var FILTER_AB = 7;             // bis sechs Zeiten sieht man alle auf einen Blick
+  var MITTAG = '12:00';
+
+  /** halb '' | 'vor' | 'nach'; tage = Wochentage (0 = Sonntag); datum hebt die Wochentage auf; zeigen = so viele Tage in der Liste; monat = Blatt im Kalender. */
+  function filterNeu() { return {halb: '', tage: [], datum: '', zeigen: 3, offen: false, monat: ''}; }
+  function halbTag(z) { return teileZeit(z.beginn).uhr < MITTAG ? 'vor' : 'nach'; }
+  function amTag(z, f) { var tag = teileZeit(z.beginn).tag; return f.datum ? tag === f.datum : !f.tage.length || f.tage.indexOf(wochentag(tag)) >= 0; }
+  function zeitenGefiltert(zeiten, f) { return zeiten.filter(function (z) { return (!f.halb || halbTag(z) === f.halb) && amTag(z, f); }); }
+  /** Passt nichts: die drei Zeiten, die dem Wunsch am nächsten liegen (am gewünschten Tag bzw. Wochentag, sonst die Tage daneben), nach Uhrzeit sortiert. */
+  function amNaechsten(zeiten, f) {
+    var abstand = function (z) {
+      if (!f.datum) return amTag(z, f) ? 0 : 1;
+      var t = f.datum.split('-');
+      return Math.abs(z.beginn - Date.UTC(Number(t[0]), Number(t[1]) - 1, Number(t[2]), 11) / 1000);
+    };
+    return zeiten.slice().sort(function (a, b) { return abstand(a) - abstand(b) || a.beginn - b.beginn; }).slice(0, 3).sort(function (a, b) { return a.beginn - b.beginn; });
+  }
+  /** Tage mit freien Zeiten in der gewünschten Tageshälfte: {Datum: Anzahl}. */
+  function filterTage(zeiten, f) {
+    var o = {};
+    zeiten.forEach(function (z) { if (!f.halb || halbTag(z) === f.halb) { var t = teileZeit(z.beginn).tag; o[t] = (o[t] || 0) + 1; } });
+    return o;
+  }
+  function monatPlus(monat, n) { var t = monat.split('-'), m = Number(t[0]) * 12 + Number(t[1]) - 1 + n; return Math.floor(m / 12) + '-' + ('0' + (m % 12 + 1)).slice(-2); }
+
+  /** Wie zeitWahl, dazu Tageszeit, Wochentage und Datum. f = filterNeu(), bleibt beim Nachladen erhalten. */
+  function zeitWahlFilter(ziel, zeiten, nehmen, jetzt, f) {
+    var h = teileZeit(jetzt).tag, war = ziel.contains(document.activeElement) ? document.activeElement.getAttribute('data-f') : null;
+    ziel.textContent = '';
+    if (zeiten.length < FILTER_AB) { zeitWahl(ziel, zeiten, nehmen, jetzt); return; }
+    var gross = el('div', 'ph-t-naechster'), filter = el('div', 'ph-z-filter'), stand = el('p', 'ph-z-stand'), liste = el('div', 'ph-t-zeiten');
+    [gross, filter, stand, liste].forEach(function (x) { ziel.appendChild(x); });
+    stand.setAttribute('role', 'status');
+    var knoepfe = [], malen = function () { knoepfe.forEach(function (k) { var an = k.an(); k.b.setAttribute('aria-pressed', an ? 'true' : 'false'); k.b.classList.toggle('ph-t-an', an); }); };
+    var neu = function () { f.zeigen = 3; malen(); kalender(); ergebnis(); };
+    var blase = function (reihe, name, text, lang, an, tun) {
+      var b = taste('ph-z-blase', text, function () { tun(); neu(); });
+      b.setAttribute('data-f', name);
+      if (lang) b.setAttribute('aria-label', lang);
+      knoepfe.push({b: b, an: an});
+      reihe.appendChild(b);
+      return b;
+    };
+    var reihe = function (text) { var r = el('div', 'ph-z-reihe'); r.setAttribute('role', 'group'); r.setAttribute('aria-label', text); filter.appendChild(r); return r; };
+    filter.appendChild(el('p', 'ph-t-frage', 'Wann passt es Ihnen?'));
+
+    // Tageszeit nur, wenn es beide Hälften gibt
+    if (zeiten.some(function (z) { return halbTag(z) === 'vor'; }) && zeiten.some(function (z) { return halbTag(z) === 'nach'; })) {
+      var r1 = reihe('Tageszeit');
+      [['', 'Egal'], ['vor', 'Vormittags'], ['nach', 'Nachmittags']].forEach(function (x) { blase(r1, 'halb' + x[0], x[1], '', function () { return f.halb === x[0]; }, function () { f.halb = x[0]; }); });
+    } else {
+      f.halb = '';
+    }
+    var tage = [1, 2, 3, 4, 5, 6, 0].filter(function (n) { return zeiten.some(function (z) { return wochentag(teileZeit(z.beginn).tag) === n; }); }), r2 = reihe('Tag');
+    f.tage = f.tage.filter(function (n) { return tage.indexOf(n) >= 0; });
+    if (tage.length > 1) tage.forEach(function (n) {
+      blase(r2, 'tag' + n, WOCHENTAGE[n].slice(0, 2), WOCHENTAGE[n], function () { return !f.datum && f.tage.indexOf(n) >= 0; }, function () {
+        f.datum = '';
+        f.tage = f.tage.indexOf(n) >= 0 ? f.tage.filter(function (x) { return x !== n; }) : f.tage.concat(n);
+      });
+    });
+    var datum = taste('ph-z-blase ph-z-datum', '', function () { f.offen = !f.offen; f.monat = ''; kalender(); });
+    datum.setAttribute('data-f', 'datum');
+    r2.appendChild(datum);
+    var weg = taste('ph-z-blase ph-z-weg', '', function () { f.datum = ''; f.offen = false; neu(); datum.focus(); });
+    r2.appendChild(weg);
+    var blatt = el('div', 'ph-z-kalender');
+    blatt.id = 'ph-z-' + kennung().slice(0, 8);
+    datum.setAttribute('aria-controls', blatt.id);
+    filter.appendChild(blatt);
+
+    // Kleiner Monatskalender: Nur Tage mit freien Zeiten sind Tasten, blättern geht nur, soweit es Zeiten gibt
+    var kalender = function (richtung) {
+      var frei = filterTage(zeiten, f), da = Object.keys(frei).sort(), erster = da[0].slice(0, 7), letzter = da[da.length - 1].slice(0, 7);
+      datum.textContent = f.datum ? tagKurz(f.datum) : 'Datum wählen';
+      datum.classList.toggle('ph-t-an', !!f.datum);
+      datum.setAttribute('aria-expanded', f.offen ? 'true' : 'false');
+      weg.hidden = !f.datum;
+      weg.textContent = 'Datum aufheben';
+      blatt.hidden = !f.offen;
+      blatt.textContent = '';
+      if (!f.offen) return;
+      f.monat = f.monat || (f.datum ? f.datum.slice(0, 7) : erster);
+      if (f.monat < erster) f.monat = erster;
+      if (f.monat > letzter) f.monat = letzter;
+      var kopf = el('div', 'ph-z-monat'), jahr = f.monat.split('-');
+      var pfeil = function (n, text) {
+        var b = taste('ph-z-pfeil', n < 0 ? '\u2039' : '\u203a', function () { f.monat = monatPlus(f.monat, n); kalender(n); });
+        b.setAttribute('aria-label', text);
+        b.disabled = n < 0 ? f.monat <= erster : f.monat >= letzter;
+        return b;
+      };
+      var titel = el('b', '', MONATE[Number(jahr[1]) - 1] + ' ' + jahr[0]), gitter = el('div', 'ph-z-gitter'), n1 = f.monat + '-01';
+      titel.setAttribute('aria-live', 'polite');
+      [pfeil(-1, 'Monat davor'), titel, pfeil(1, 'Monat danach')].forEach(function (x) { kopf.appendChild(x); });
+      [1, 2, 3, 4, 5, 6, 0].forEach(function (n) { var s = el('span', 'ph-z-wt', WOCHENTAGE[n].slice(0, 2)); s.setAttribute('aria-hidden', 'true'); gitter.appendChild(s); });
+      for (var i = (wochentag(n1) + 6) % 7; i > 0; i--) gitter.appendChild(el('span'));
+      for (var d = n1; d.slice(0, 7) === f.monat; d = tagPlus(d, 1)) (function (tag) {
+        var nr = String(Number(tag.slice(8)));
+        if (!frei[tag]) { var s = el('span', 'ph-z-zu', nr); s.setAttribute('aria-hidden', 'true'); gitter.appendChild(s); return; }
+        var b = taste('ph-z-frei' + (tag === f.datum ? ' ph-t-an' : ''), nr, function () { f.datum = f.datum === tag ? '' : tag; f.tage = []; f.offen = false; neu(); datum.focus(); });
+        b.setAttribute('aria-label', tagLang(tag) + ', ' + frei[tag] + (frei[tag] === 1 ? ' Zeit frei' : ' Zeiten frei'));
+        b.setAttribute('aria-pressed', tag === f.datum ? 'true' : 'false');
+        gitter.appendChild(b);
+      })(d);
+      blatt.appendChild(kopf);
+      blatt.appendChild(gitter);
+      if (richtung) { var p = kopf.querySelectorAll('button')[richtung < 0 ? 0 : 1]; if (p.disabled) p = kopf.querySelectorAll('button')[richtung < 0 ? 1 : 0]; p.focus(); }
+    };
+
+    var ergebnis = function () {
+      var passend = zeitenGefiltert(zeiten, f), an = f.halb || f.tage.length || f.datum;
+      zeitGross(gross, passend[0], nehmen, h);
+      liste.textContent = '';
+      if (!passend.length) {
+        stand.textContent = 'Dazu ist gerade nichts frei. Am nächsten dran:';
+        var naechste = el('div', 'ph-z-nah');
+        amNaechsten(zeiten, f).forEach(function (z) { naechste.appendChild(taste('ph-t-zeit', wannText(z.beginn, h), function () { nehmen(z); })); });
+        liste.appendChild(naechste);
+        return;
+      }
+      stand.textContent = passend.length === 1 ? (an ? '1 Zeit passt' : '1 Zeit ist frei') : passend.length + (an ? ' Zeiten passen' : ' Zeiten sind frei');
+      var rest = passend.slice(1), reihenfolge = [];
+      rest.forEach(function (z) { var t = teileZeit(z.beginn).tag; if (reihenfolge.indexOf(t) < 0) reihenfolge.push(t); });
+      var bis = reihenfolge[f.zeigen - 1];
+      zeitTage(liste, rest.filter(function (z) { return !bis || teileZeit(z.beginn).tag <= bis; }), nehmen, h);
+      if (reihenfolge.length > f.zeigen) liste.appendChild(taste('ph-t-zweit ph-z-mehr', 'Mehr Tage zeigen', function () {
+        var vorher = liste.querySelectorAll('.ph-t-raster').length;
+        f.zeigen += 3;
+        ergebnis();
+        liste.querySelectorAll('.ph-t-raster')[vorher].querySelector('button').focus();      // weiter beim ersten neuen Tag
+      }));
+    };
+    var datumDa = f.datum && zeiten.some(function (z) { return teileZeit(z.beginn).tag === f.datum; });
+    if (f.datum && !datumDa) f.datum = '';
+    malen();
+    kalender();
+    ergebnis();
+    if (war) { var wieder = ziel.querySelector('[data-f="' + war + '"]'); if (wieder) wieder.focus(); }
+  }
+
+  /** „Termin buchen“: Was für ein Termin? – Zeit wählen – Für wen? Bei nur einer Terminart entfällt die Liste. */
+  function artEinrichten(box) {
+    var form = box.querySelector('.ph-a-form'), huelle = box.closest('.ph-af-huelle'), fenster = box.closest('dialog');
+    if (!krypto || !krypto.subtle || typeof Intl === 'undefined' || !form) return;   // dann bleibt „Bitte rufen Sie uns an“ stehen
+    var eigen = huelle ? box.parentNode : null, kacheln = huelle ? huelle.firstElementChild : null, von = kacheln;       // von = Teil, aus dem man kam
+    var kachel = kacheln ? kacheln.querySelector('.ph-a-kachel') : null, sonstiges = kacheln ? kacheln.querySelector('input[name="art"][value="sonstiges"]') : null;
+    var route = box.getAttribute('data-route') || '', telefon = box.getAttribute('data-telefon') || '';
+    var eins = function (s) { return box.querySelector(s); };
+    var alle = function (s) { return Array.prototype.slice.call(box.querySelectorAll(s)); };
+    var vorrat = ticketVorrat(route), frei = null, geladen = 0, seite = 'anruf', nr = 0, platz = null, filter = filterNeu(), lauf = 0, sendet = false, uhr = null;
+    var verneint = {}, abgelehnt = false, zStand = '', lStand = '';
+    var jetzt = function () { return frei ? frei.jetzt + (Date.now() - geladen) / 1000 : Date.now() / 1000; };
+    var heute = function () { return teileZeit(jetzt()).tag; };
+    var arten = function () { return frei && Array.isArray(frei.arten) ? frei.arten.filter(function (a) { return Array.isArray(a.zeiten); }) : []; };
+    var art = function () { return artZu(frei, nr) || {name: '', zeiten: [], anruf: false, hinweis: '', frage: null}; };
+    var malen = function () { alle('.ph-t-wahl').forEach(function (l) { l.classList.toggle('ph-t-an', l.querySelector('input').checked); }); };
+    /** Gibt es vor der Zeitwahl etwas zu tun? Sonst zählt sie als erster von zwei Schritten. */
+    var mitEins = function () { return arten().length > 1 || !!art().frage; };
+    /** Seite davor; null = zurück zu den Kacheln oder nirgendwohin. */
+    var davor = function () { return abgelehnt ? 3 : seite === 3 ? 2 : (seite === 2 || seite === 'frage') && arten().length > 1 ? 1 : null; };
+    var person = personFelder(box, form, heute, function () { return art().anruf ? ', unter der wir Sie anrufen' : ' für die SMS'; });
+
+    var zeigen = function (neu, ruhig) {
+      seite = neu;
+      if (neu !== 'anruf') abgelehnt = false;
+      if (davor() !== null) wache.an(); else wache.aus();
+      alle('[data-seite]').forEach(function (s) { s.hidden = s.getAttribute('data-seite') !== String(neu); });
+      form.hidden = [1, 'frage', 2, 3].indexOf(neu) < 0;
+      var stufe = {1: 1, frage: 1, 2: 2, 3: 3}[neu], schritt = eins('.ph-t-schritt'), wort = {1: 'Was für ein Termin?', 2: 'Zeit wählen', 3: 'Für wen?'}[stufe];
+      schritt.hidden = !stufe;
+      schritt.textContent = !stufe ? '' : 'Schritt ' + (mitEins() ? stufe + ' von 3' : stufe - 1 + ' von 2') + ' · ' + wort;
+      var titel = eins('.ph-t-titel');
+      titel.textContent = [2, 3, 'frage'].indexOf(neu) >= 0 && art().name ? art().name : 'Termin buchen';
+      titel.setAttribute('aria-label', titel.textContent + (stufe ? ', ' + schritt.textContent : neu === 'anruf' ? ', bitte rufen Sie uns an' : ''));
+      eins('.ph-t-notfall').hidden = neu === 'fertig';
+      eins('.ph-t-zurueck').hidden = neu === 'laden' || neu === 'fertig' || (davor() === null && !kacheln);
+      eins('.ph-t-fehlt').textContent = '';
+      if (ruhig) return;
+      if (fenster) fenster.scrollTop = 0; else if (box.getBoundingClientRect().top < 0) box.scrollIntoView();
+      eins(neu === 'fertig' ? '.ph-t-fertig' : '.ph-t-titel').focus({preventScroll: true});
+    };
+    var zurueck = function () {
+      if (sendet) return;
+      var z = davor();
+      if (z === null) { if (kacheln) { eigen.hidden = true; von.hidden = false; (von === kacheln ? kachel : von.querySelector('.ph-t-titel')).focus(); } return; }
+      if (z === 3) { zeigen(3); return; }
+      platz = null;
+      if (z === 2) zeitenZeichnen(); else listeZeichnen();
+      zeigen(z);
+    };
+    var wache = verlaufWache(function () { return !sendet; }, zurueck);
+
+    // ---- Was für ein Termin? ----
+    var listeZeichnen = function () {
+      var l = eins('.ph-a-liste');
+      lStand = JSON.stringify(arten().map(function (a) { return [a.nr, a.name, a.zeiten[0]]; }));
+      l.textContent = '';
+      arten().forEach(function (a) {
+        var z = a.zeiten[0], t = z ? teileZeit(z.beginn) : null, b = taste('ph-a-art', '', function () { waehlen(a.nr); });
+        b.appendChild(el('b', '', a.name));
+        var wort = t ? tagWort(t.tag, heute()) : '';
+        b.appendChild(el('small', '', t ? 'nächster freier: ' + (/^(heute|morgen)$/.test(wort) ? wort + ', ' + t.uhr + UHR : tagKurz(t.tag)) : 'zurzeit nichts frei'));
+        b.disabled = !z;
+        l.appendChild(b);
+      });
+    };
+    var waehlen = function (n, ruhig) {
+      if (n !== nr) filter = filterNeu();
+      nr = n;
+      person.wessen();
+      if (art().frage) {
+        frageStellen(eins('[data-seite="frage"]'), art().frage, {telefon: telefon, weiter: function () { zurZeit(''); }, anfrage: sonstiges ? function () { anfrageZeigen(huelle, eigen, kacheln, 'sonstiges'); } : null});
+        zeigen('frage', ruhig);
+      } else zurZeit('', ruhig);
+    };
+    var erste = function (ruhig) {
+      if (arten().length === 1) { waehlen(arten()[0].nr, ruhig); return; }
+      listeZeichnen();
+      zeigen(1, ruhig);
+    };
+
+    // ---- Zeit wählen ----
+    var gibtEs = function (z) { return art().zeiten.some(function (x) { return x.platz === z.platz; }); };
+    var zeitenZeichnen = function () {
+      zStand = JSON.stringify(art().zeiten);
+      zeitWahlFilter(eins('.ph-a-wahl'), art().zeiten, nehmen, jetzt(), filter);
+    };
+    var zurZeit = function (text, ruhig) {
+      platz = null;
+      if (!art().zeiten.length) { if (arten().some(function (a) { return a.zeiten.length; })) { nr = 0; listeZeichnen(); zeigen(1, ruhig); } else anrufen(ruhig); return; }
+      zeitenZeichnen();
+      zeigen(2, ruhig);
+      eins('.ph-t-meldung').textContent = text;
+    };
+    var nehmen = function (z) {
+      var t = teileZeit(z.beginn);
+      platz = z;
+      eins('.ph-t-meldung').textContent = '';
+      eins('.ph-t-gewaehlt b').textContent = tagLang(t.tag) + ', ' + (art().anruf ? 'ab ' : '') + t.uhr + UHR;
+      zeigen(3);
+    };
+    /** Bitte anrufen: nichts frei, oder die Homepage erreicht uns nicht. */
+    var anrufen = function (ruhig) {
+      var leer = !abgelehnt && frei && arten().length;
+      eins('.ph-t-gross').textContent = leer ? 'Online ist gerade nichts frei' : 'Bitte rufen Sie uns an';
+      eins('.ph-t-satz').textContent = leer ? 'Bitte rufen Sie uns an.' : 'Online gerade nicht möglich, bitte rufen Sie uns an.';
+      zeigen('anruf', ruhig);
+    };
+
+    // ---- Für wen? ----
+    var gefragt = function () { return eins('.ph-t-vorschlag .ph-t-kasten') !== null; };
+    var tippen = function () {
+      var ziel = eins('.ph-t-vorschlag'), vorher = gefragt();
+      var k = wortKasten(wortsuche(form.elements.text.value, {notfall: frei ? frei.notfall : [], krise: frei ? frei.krise : []}), verneint, telefon, function () { tippen(); form.elements.text.focus(); });
+      ziel.textContent = '';
+      if (k) { ziel.appendChild(k); if (!vorher) ziel.scrollIntoView({block: 'center'}); }
+    };
+    var zeitWeg = function () { zurZeit('Diese Zeit ist gerade weg. Bitte wählen Sie eine andere.'); };
+    var absenden = async function (d, wann, unsicher) {
+      var dieser = lauf, e = 'zu';
+      sendet = true;
+      try { e = await terminSenden(route, vorrat, frei.schluessel, d, d.platz, form.elements.webseite.value); } catch (x) { e = 'zu'; }
+      sendet = false;
+      if (dieser !== lauf) return;      // Fenster inzwischen geschlossen
+      if (e === 'ok') { fertig(wann); return; }
+      vorrat.holen().catch(function () {});
+      if (e === 'weg') {
+        freiMerk = null;
+        await laden();
+        if (dieser !== lauf) return;
+        art().zeiten = art().zeiten.filter(function (z) { return z.platz !== d.platz; });
+        zeitWeg();
+        return;
+      }
+      if (e === 'unklar' || unsicher) {
+        ungewiss(eins('.ph-t-fertig'), telefon, function () { if (sendet) return false; clearTimeout(uhr); absenden(d, wann, true); });
+        abschluss();
+        return;
+      }
+      abgelehnt = true;
+      anrufen();
+    };
+    var buchen = async function () {
+      if (sendet) return;
+      var knopf = eins('.ph-t-buchen'), p = person.lesen();
+      if (!person.pruefen(p)) return;
+      if (gefragt()) { eins('.ph-t-vorschlag').scrollIntoView({block: 'center'}); eins('.ph-t-fehlt').textContent = 'Bitte beantworten Sie erst die Frage im Kasten.'; return; }
+      if (!gibtEs(platz) && art().zeiten.length) { zeitWeg(); return; }
+      knopf.disabled = true;
+      knopf.textContent = 'Wird gebucht …';
+      await absenden(Object.assign({art: 'buchung', buchung: kennung(), platz: platz.platz}, p, {anlaesse: [], text: form.elements.text.value.trim().slice(0, 120), beratung: false, rezept: false, au: null}), platz.beginn, false);
+      knopf.disabled = false;
+      knopf.textContent = 'Termin buchen';
+    };
+    var fertig = function (wann) {
+      var a = art(), vor = regelZu(frei, nr).vor;
+      gebucht(eins('.ph-t-fertig'), wann, a.anruf, [['ph-t-vorb', vor], ['ph-t-vorb', a.hinweis === vor ? '' : a.hinweis]]);
+      abschluss();
+      vergessen();
+      uhr = setTimeout(schliessen, VERGESSEN_NACH);
+    };
+    var abschluss = function () {
+      eins('.ph-t-fertig').appendChild(taste('ph-t-zweit', 'Fertig', function () { schliessen(); }));
+      zeigen('fertig');
+      clearTimeout(uhr);
+      uhr = setTimeout(schliessen, VERGESSEN_NACH);
+    };
+    var schliessen = function () { if (fenster && fenster.open) fenster.close(); else beginnen(); };
+
+    // ---- Rahmen ----
+    var vergessen = function () {
+      clearTimeout(uhr);
+      lauf++;
+      form.reset();
+      malen();
+      nr = 0;
+      platz = null;
+      filter = filterNeu();
+      verneint = {};
+      abgelehnt = false;
+      eins('.ph-t-vorschlag').textContent = eins('.ph-t-meldung').textContent = '';
+      person.leeren();
+    };
+    var anzeigen = function () {
+      var da = !!(frei && frei.schluessel && arten().some(function (a) { return a.zeiten.length; }));
+      if (kachel) {
+        var klein = kachel.querySelector('small'), namen = arten().map(function (a) { return a.name; });
+        kachel.disabled = false;
+        klein.textContent = da ? namen.slice(0, 3).join(', ') + (namen.length > 3 ? ' und mehr' : '') : arten().length ? 'Zurzeit nichts frei' : 'Bitte rufen Sie uns an';
+      }
+      if (sendet || seite === 'fertig' || seite === 3 || abgelehnt) return;      // wer seine Angaben eintippt, wird nicht unterbrochen
+      if (!da) { anrufen(true); return; }
+      if (seite === 'laden' || seite === 'anruf') { erste(true); return; }
+      if (seite === 1 && JSON.stringify(arten().map(function (a) { return [a.nr, a.name, a.zeiten[0]]; })) !== lStand) erste(true);
+      else if (seite === 2 && JSON.stringify(art().zeiten) !== zStand) zurZeit('', true);
+      else if (seite === 'frage' && !artZu(frei, nr)) erste(true);
+    };
+    var laden = async function () {
+      try { var j = await freiLaden(route); if (!j || j.ok !== true || !Array.isArray(j.zeiten)) throw new Error('Antwort'); frei = j; geladen = Date.now(); } catch (e) { if (Date.now() - geladen > BEHALTEN) frei = null; }
+      anzeigen();
+    };
+    var beginnen = function () {
+      vergessen();
+      zeigen('laden', true);
+      laden();
+      vorrat.holen().catch(function () {});
+    };
+    var sichtbar = function () { return box.getClientRects().length > 0; };
+
+    form.querySelector('.ph-af-sperre').disabled = false;
+    if (sonstiges) alle('.ph-a-melden').forEach(function (b) { b.hidden = false; b.addEventListener('click', function () { anfrageZeigen(huelle, eigen, kacheln, 'sonstiges'); }); });
+    eins('.ph-t-aendern').addEventListener('click', function () { zurZeit(''); });
+    eins('.ph-t-zurueck').addEventListener('click', zurueck);
+    eins('.ph-t-nochmal').hidden = false;
+    eins('.ph-t-nochmal').addEventListener('click', async function () {
+      var b = this, vorher = abgelehnt;
+      b.disabled = true;
+      b.textContent = 'Bitte warten …';
+      freiMerk = null;
+      vorrat.holen().catch(function () {});
+      await laden();
+      b.disabled = false;
+      b.textContent = 'Noch einmal versuchen';
+      if (seite !== 'anruf') eins('.ph-t-titel').focus({preventScroll: true});
+      else if (vorher && platz && gibtEs(platz)) zeigen(3);
+      else if (vorher && art().zeiten.length) { abgelehnt = false; zeitWeg(); }
+      else b.focus();
+    });
+    form.elements.text.addEventListener('input', function () { eins('.ph-t-fehlt').textContent = ''; tippen(); });
+    form.addEventListener('change', malen);
+    form.addEventListener('submit', function (e) { e.preventDefault(); if (seite === 3) buchen(); });
+    window.addEventListener('pagehide', function () { wache.vergessen(); vergessen(); if (seite !== 'anruf' && seite !== 'laden') zeigen('laden', true); });
+    window.addEventListener('pageshow', function (e) { if (e.persisted && sichtbar()) beginnen(); });      // aus dem Zwischenspeicher des Browsers zurück
+    setInterval(function () { if (sichtbar() && !document.hidden && !sendet && ['laden', 'fertig'].indexOf(seite) < 0) laden(); }, TERMIN_NEU);
+    var hierher = function (teil) {
+      if (huelle && eigen.hidden) { von = teil; Array.prototype.forEach.call(huelle.children, function (c) { c.hidden = c !== eigen; }); beginnen(); }
+      eins('.ph-t-titel').focus({preventScroll: true});
+      if (fenster) fenster.scrollTop = 0; else if (teil !== kacheln) box.scrollIntoView();
+    };
+    if (kachel) kachel.addEventListener('click', function () { hierher(kacheln); });
+    if (huelle) huelle.querySelectorAll('.ph-a-hin').forEach(function (b) { b.hidden = false; b.addEventListener('click', function () { hierher(b.closest('.ph-termin').parentNode); }); });
+    box.phTermin = function () { hierher(kacheln); };
+    if (fenster) {
+      fenster.addEventListener('cancel', function (e) { if (!wache.ist() || !sichtbar()) return; e.preventDefault(); zurueck(); });
+      fenster.addEventListener('close', function () { wache.aus(); vergessen(); if (huelle) { eigen.hidden = true; kacheln.hidden = false; } });
+      box.phOeffnen = function () { if (huelle) laden(); else beginnen(); };
+    } else if (!huelle) beginnen(); else laden();
+  }
+
+  /** Was der Browser zu einem Terminlink schickt: ein Prüfwert, nie der Code selbst. */
+  async function linkWert(code) {
+    var h = new Uint8Array(await krypto.subtle.digest('SHA-256', kodierer.encode('praxisherz-terminlink-v1|' + code)));
+    return Array.prototype.map.call(h, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+
   /**
-   * Direktlink zur Homepage: ?anfrage=akut öffnet den Akuttermin, ?anfrage=kontakt das Anliegen „Sonstiges“; was es gerade nicht gibt, zeigt stattdessen die
+   * Seite /?pb#<Code>: Terminlink der Praxis. Ohne brauchbaren Link, mit einem abgelaufenen oder benutzten bleibt immer der neutrale Satz stehen, den die Seite
+   * mitbringt. Name und Terminart stehen hier nie, die Seite kann jeder öffnen, der den Link sieht.
+   */
+  function terminlinkEinrichten(seite) {
+    var ziel = seite.querySelector('.ph-l-ansicht'), code = (String(location.hash).match(/^#([A-Za-z0-9_-]{22})/) || ['', ''])[1];
+    window.addEventListener('hashchange', function () { location.reload(); });      // zweiter Link im selben Tab
+    if (!ziel || !code || !krypto || !krypto.subtle || typeof Intl === 'undefined') return;
+    var route = seite.getAttribute('data-route') || '', telefon = seite.getAttribute('data-telefon') || '', kontakt = seite.getAttribute('data-kontakt') || '';
+    var neutral = Array.prototype.slice.call(ziel.childNodes), vorrat = ticketVorrat(route), l = null, wert = '', geladen = 0, ansicht = 'laden', gezeigt = '', filter = filterNeu(), sendet = false, vergeben = {};
+    var jetzt = function () { return l ? l.jetzt + (Date.now() - geladen) / 1000 : Date.now() / 1000; };
+    var wache = verlaufWache(function () { return !sendet; }, function () { waehlen(''); });
+    var anrufen = function (klasse, text) { return telefon ? anrufTaste(telefon, text, klasse) : null; };
+    var satz = function (text) { return el('p', 'ph-l-satz', text); };
+    var zeigen = function (name, titel, teile, ruhig) {
+      ansicht = name;
+      ziel.textContent = '';
+      if (titel) { var h = el('h1', '', titel); h.tabIndex = -1; ziel.appendChild(h); }
+      teile.forEach(function (t) { if (t) ziel.appendChild(t); });
+      if (name === 'bestaetigen') wache.an(); else if (name !== 'unklar') wache.aus(name === 'fertig' ? ohneCode : null);
+      if (ruhig) return;
+      window.scrollTo(0, 0);
+      var erste = ziel.querySelector('h1');
+      if (erste) { erste.tabIndex = -1; erste.focus({preventScroll: true}); }
+    };
+    var ohneCode = function () { if (window.history && history.replaceState) history.replaceState(null, '', location.origin + location.pathname + location.search); };
+    var zeiten = function () { return l ? l.zeiten.filter(function (z) { return !vergeben[z.platz]; }) : []; };
+    var laden = async function () {
+      try {
+        wert = wert || await linkWert(code);
+        var j = await holen(route + '/termin/link', JSON.stringify({link: wert}));
+        if (!j || j.ok !== true || !Array.isArray(j.zeiten) || typeof j.bis !== 'number') throw new Error('Antwort');
+        l = j;
+        geladen = Date.now();
+      } catch (e) { if (Date.now() - geladen > BEHALTEN) l = null; }
+    };
+
+    // ---- Zeit wählen, oder warum es gerade nicht geht ----
+    var waehlen = function (text, ruhig) {
+      gezeigt = JSON.stringify([!!l, l && l.bis, zeiten()]);
+      if (!l) {
+        var b = taste('ph-t-zweit', 'Noch einmal versuchen', async function () { b.disabled = true; b.textContent = 'Bitte warten …'; await laden(); waehlen(''); });
+        zeigen('zu', 'Ihr Termin', [satz('Online gerade nicht möglich, bitte rufen Sie uns an.'), tasten([anrufen('ph-t-haupt', telefon), b])], ruhig);
+      } else if (!l.bis) {
+        zeigen('neutral', '', neutral, ruhig);
+      } else if (!zeiten().length) {
+        var ende = tagLang(teileZeit(l.bis - 1).tag).replace(/^[^,]*, /, ''), k = el('a', 'ph-t-zweit', 'Um Rückruf bitten');
+        k.href = kontakt || '#';
+        zeigen('nichts', 'Ihr Termin', [text ? meldung(text) : null, satz('Gerade ist keine passende Zeit frei. Der Link gilt bis zum ' + ende + ', Sie können später noch einmal nachsehen.'), tasten([kontakt ? k : null, anrufen('ph-t-zweit', 'Praxis anrufen')])], ruhig);
+      } else {
+        var wahl = ruhig && ansicht === 'wahl' ? ziel.querySelector('.ph-l-zeiten') : null;      // beim Nachladen bleiben Stelle und Fokus
+        if (wahl) { zeitWahlFilter(wahl, zeiten(), bestaetigen, jetzt(), filter); return; }
+        wahl = el('div', 'ph-l-zeiten');
+        zeitWahlFilter(wahl, zeiten(), bestaetigen, jetzt(), filter);
+        zeigen('wahl', 'Bitte wählen Sie Ihren Termin', [l.anruf ? satz('Wir rufen Sie an. Sie brauchen nicht in die Praxis zu kommen.') : null, text ? meldung(text) : null, wahl, anrufen('ph-t-zweit', 'Nichts dabei? Praxis anrufen')], ruhig);
+      }
+    };
+
+    // ---- Bestätigen und buchen ----
+    var bestaetigen = function (z) {
+      var d = {art: 'buchung', buchung: kennung(), platz: z.platz, link: code}, unsicher = false, status = meldung(''), t = teileZeit(z.beginn), wann = el('p', 'ph-l-wann');
+      if (l.anruf) wann.appendChild(el('span', '', 'Wir rufen Sie an:'));
+      wann.appendChild(el('b', '', tagLang(t.tag) + ', ' + (l.anruf ? 'ab ' : '') + t.uhr + UHR));
+      var senden = async function (knopf) {
+        if (sendet) return;
+        var e = 'zu', vorher = knopf.textContent;
+        sendet = true;
+        knopf.disabled = true;
+        knopf.textContent = 'Wird gebucht …';
+        status.textContent = '';
+        try { e = await terminSenden(route, vorrat, l.schluessel, d, d.platz, '', wert); } catch (x) { e = 'zu'; }
+        if (e === 'ok') {
+          sendet = false;
+          var k = el('div', 'ph-t-fertig');
+          gebucht(k, z.beginn, l.anruf, []);
+          zeigen('fertig', '', [k, tasten([taste('ph-t-zweit', 'Fertig', function () { location.assign(location.origin + location.pathname); })])]);
+          k.tabIndex = -1;
+          k.focus({preventScroll: true});
+          return;
+        }
+        vorrat.holen().catch(function () {});
+        if (e === 'unklar' || (unsicher && e !== 'weg')) {
+          sendet = false;
+          unsicher = true;
+          var u = el('div', 'ph-t-fertig');
+          ungewiss(u, telefon, function () { if (sendet) return false; senden(u.querySelector('.ph-t-haupt')); });
+          zeigen('unklar', '', [u]);
+          return;
+        }
+        if (e === 'weg') vergeben[d.platz] = 1;
+        await laden();
+        sendet = false;
+        if (e === 'weg' || !l || !l.bis) { waehlen(e === 'weg' ? 'Diese Zeit ist gerade weg.' + (zeiten().length ? ' Bitte wählen Sie eine andere.' : '') : ''); return; }
+        knopf.disabled = false;
+        knopf.textContent = vorher;
+        status.textContent = 'Das hat gerade nicht geklappt. Bitte versuchen Sie es noch einmal oder rufen Sie uns an.';
+      };
+      var ja = taste('ph-t-haupt', 'Termin buchen', function () { senden(ja); });
+      zeigen('bestaetigen', 'Passt diese Zeit?', [wann, status, tasten([ja, taste('ph-t-zweit', 'Andere Zeit', function () { waehlen(''); })])]);
+    };
+
+    zeigen('laden', 'Ihr Termin', [satz('Freie Zeiten werden geladen …')], true);
+    vorrat.holen().catch(function () {});
+    laden().then(function () { waehlen('', true); });
+    setInterval(async function () {
+      if (document.hidden || sendet || ['wahl', 'nichts', 'zu'].indexOf(ansicht) < 0) return;
+      await laden();
+      if (!sendet && ['wahl', 'nichts', 'zu'].indexOf(ansicht) >= 0 && JSON.stringify([!!l, l && l.bis, zeiten()]) !== gezeigt) waehlen('', true);
+    }, TERMIN_NEU);
+  }
+
+  /**
+   * Direktlink zur Homepage: ?anfrage=akut öffnet den Akuttermin, ?anfrage=termin „Termin buchen“ (ab 0.19.0), ?anfrage=kontakt das Anliegen „Sonstiges“; was es gerade nicht gibt, zeigt stattdessen die
    * Auswahl. Entschieden wird nur hier im Browser, die Seite kann aus einem Zwischenspeicher kommen. oeffnen = Fenster öffnen; null = es gibt keines.
    */
   function direktlink(fenster, oeffnen) {
-    var ziel = (location.search.match(/[?&]anfrage=(akut|kontakt)(?=&|$)/) || [])[1];
+    var ziel = (location.search.match(/[?&]anfrage=(akut|termin|kontakt)(?=&|$)/) || [])[1];
     if (!ziel) return;
-    var kacheln = '.ph-anfrage:not(.ph-termin)', passt = ziel === 'akut' ? '.ph-termin' : kacheln, wo = oeffnen ? fenster : null;
+    var kacheln = '.ph-anfrage:not(.ph-termin)', akut = '.ph-termin:not(.ph-arten)', passt = ziel === 'akut' ? akut : ziel === 'termin' ? '.ph-arten' : kacheln, wo = oeffnen ? fenster : null;
     if (!wo) {                         // Kurzcode auf der Seite: dorthin springen
       var da = Array.prototype.filter.call(document.querySelectorAll('.ph-anfrage'), function (x) { return !x.closest('dialog'); });
       wo = da.filter(function (x) { return x.matches(passt); })[0] || da[0];
@@ -1537,8 +2140,9 @@
     // Aus der Adresse nehmen: „Zurück“, Neuladen und Lesezeichen führen auf die normale Seite. Mit origin, weil „//praxis/“ allein als fremder Rechner gälte
     if (window.history && history.replaceState) history.replaceState(history.state, '', location.origin + location.pathname + location.search.replace(/([?&])anfrage=[^&]*(&|$)/, function (x, vor, nach) { return nach ? vor : ''; }) + location.hash);
     if (oeffnen) oeffnen(); else wo.scrollIntoView();
-    var t = eins('.ph-termin');
+    var t = eins(akut), w = eins('.ph-arten');
     if (ziel === 'akut') { if (t && t.phAkut) t.phAkut(); return; }
+    if (ziel === 'termin') { if (w && w.phTermin) w.phTermin(); return; }
     if (t && t.phAnfrage) t.phAnfrage('sonstiges');
     var i = wo.querySelector('input[name="art"][value="sonstiges"]'), teil = wo.querySelector('.ph-af-teil[data-art="sonstiges"]');
     if (!i || i.disabled || !teil) return;
@@ -1550,15 +2154,17 @@
   function start() {
     document.querySelectorAll('.ph-anfrage').forEach(einrichten);
     document.querySelectorAll('.ph-bewerbung').forEach(bewerbungEinrichten);
-    document.querySelectorAll('.ph-termin').forEach(terminEinrichten);
-    document.querySelectorAll('.ph-absage').forEach(linkEinrichten);
+    document.querySelectorAll('.ph-termin:not(.ph-arten)').forEach(terminEinrichten);
+    document.querySelectorAll('.ph-arten').forEach(artEinrichten);
+    document.querySelectorAll('.ph-absage:not(.ph-buchlink)').forEach(linkEinrichten);
+    document.querySelectorAll('.ph-buchlink').forEach(terminlinkEinrichten);
     var knopf = document.querySelector('.ph-af-knopf');
     var fenster = document.querySelector('.ph-af-fenster'), oeffnen = null;
     // Steht das Formular schon auf der Seite (Kurzcode), braucht es den schwebenden Knopf nicht: Er läge auf der Taste „Weiter“.
     if (knopf && Array.prototype.some.call(document.querySelectorAll('.ph-termin'), function (t) { return !t.closest('dialog'); })) {
       knopf.hidden = true;
     } else if (knopf && fenster && typeof fenster.showModal === 'function') {
-      oeffnen = function () { fenster.showModal(); var i = fenster.querySelector('.ph-af-kacheln a, .ph-af-kacheln input, .ph-t-kachel'), t = fenster.querySelector('.ph-termin'); if (i) i.focus(); if (t && t.phOeffnen) t.phOeffnen(); };
+      oeffnen = function () { fenster.showModal(); var i = fenster.querySelector('.ph-af-kacheln a, .ph-af-kacheln input, .ph-t-kachel, .ph-a-kachel'); if (i) i.focus(); fenster.querySelectorAll('.ph-termin').forEach(function (t) { if (t.phOeffnen) t.phOeffnen(); }); };
       knopf.addEventListener('click', oeffnen);
       fenster.querySelector('.ph-af-zu').addEventListener('click', function () { fenster.close(); });
       // Klick daneben schließt nur ein Fenster, in dem noch nichts eingetragen ist
@@ -1574,7 +2180,7 @@
     direktlink(fenster, oeffnen);
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {linkLesen: linkLesen, darfVerschieben: darfVerschieben, mussWarnen: mussWarnen, darfNeuWaehlen: darfNeuWaehlen, regelZu: regelZu, zeitenZu: zeitenZu, satzZeit: satzZeit, kalenderDatei: kalenderDatei, wortsuche: wortsuche, handyNummer: handyNummer, geburtstag: geburtstag, wannText: wannText, terminSenden: terminSenden, ticketVorrat: ticketVorrat, ANLASS_SYMBOLE: ANLASS_SYMBOLE, TERMIN_INFO: TERMIN_INFO, TERMIN_INFO2: TERMIN_INFO2, TERMIN_STUFE: TERMIN_STUFE, urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, auffuellen: auffuellen, STUFEN: STUFEN, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
+  if (typeof module === 'object' && module.exports) module.exports = {linkWert: linkWert, artZu: artZu, filterNeu: filterNeu, zeitenGefiltert: zeitenGefiltert, amNaechsten: amNaechsten, filterTage: filterTage, monatPlus: monatPlus, linkLesen: linkLesen, darfVerschieben: darfVerschieben, mussWarnen: mussWarnen, darfNeuWaehlen: darfNeuWaehlen, regelZu: regelZu, zeitenZu: zeitenZu, satzZeit: satzZeit, kalenderDatei: kalenderDatei, wortsuche: wortsuche, handyNummer: handyNummer, geburtstag: geburtstag, wannText: wannText, terminSenden: terminSenden, ticketVorrat: ticketVorrat, ANLASS_SYMBOLE: ANLASS_SYMBOLE, TERMIN_INFO: TERMIN_INFO, TERMIN_INFO2: TERMIN_INFO2, TERMIN_STUFE: TERMIN_STUFE, urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, auffuellen: auffuellen, STUFEN: STUFEN, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }
