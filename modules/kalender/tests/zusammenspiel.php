@@ -4,9 +4,15 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Zusammenspiel: Erinnerung, Verschieben und Absage über den Link gegen Personen, Höchstzahl, Luft, Sperren, Unterbesetzung, abgegebene Zeiten, andere Zeiten, Pflege und Umstellung.
 // Aufruf mit einem Teil des Namens: nur diese Abschnitte. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
+if (($argv[1] ?? '') === 'oeffnen') {            // Unterprozess: im selben Augenblick wie die anderen den alten Bestand öffnen und gleich etwas tun
+    \PraxisherzKalender\Speicher::$data = "$argv[2]/daten"; $k = modul($argv[2]); class_exists('PraxisherzKalender\\UmstellungZeiten'); class_exists('PraxisherzKalender\\UmstellungErinnerung');
+    while (microtime(true) < (float)$argv[3]) usleep(100);
+    echo \PraxisherzKalender\Termine::vergeben($k, ['terminart' => 'akut', 'tag' => '2027-01-22', 'uhr' => sprintf('10:%02d', 5 * (int)$argv[4]), 'patient' => ['nachname' => 'Beispiel'], 'schon' => 1], 'x')['id'];
+    exit(0);
+}
 require __DIR__ . '/bote.php';
 use Praxisherz\Core\Verzeichnis;
-use PraxisherzKalender\{Belegt, Besetzung, Erinnerung, Frei, Klaeren, Obergrenze, Oeffnung, Online, Pflege, Ressourcen, Speicher, Tagessperre, Terminarten, Termine, Verschieben, Zeit, Zeitplaene, Zeitsperre};
+use PraxisherzKalender\{Abgeben, Belegt, Besetzung, Erinnerung, Frei, Klaeren, Obergrenze, Oeffnung, Online, Pflege, Ressourcen, Speicher, T2medSperre, Tagessperre, Terminarten, Termine, Verschieben, Zaehler, Zeit, Zeitplaene, Zeitsperre};
 
 const NEU = ['plugin' => '0.18.0'];
 const ONLINE = ['online' => '1', 'vorlauf_tage' => '3', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'];
@@ -196,6 +202,133 @@ $teile['Erinnerung: nicht, solange der Termin zu klären ist'] = static function
     $start(); $personal(['muster' => ['2027-01-15' => 'ganz']]); $id = $vergibt('2027-01-15', '10:00', ['bei' => '2', 'einschieben' => 1]);
     check($lage($id)['art'] === 'geplant', 'bewusst eingeschoben: ' . json_encode($lage($id), JSON_UNESCAPED_UNICODE));
     PraxisherzPatienten::$ordner = '/nirgends'; PraxisherzPatienten::verzeichnis();
+};
+
+$teile['Zurückholen: Die Zeit steht inzwischen auf der Homepage'] = static function () use ($praxis, $termin, $spaeter, $vergibt): void {
+    global $k;
+    $k = $praxis(); $b = bucht('10:15', [], DO_TAG); melden(NEU); Online::schritt($k); $id = $termin($b);
+    Termine::absagen($k, $id, 'Carla'); Online::schritt($k); $spaeter(); $spaeter();
+    check(in_array('10:15', angebot(DO_TAG), true), 'wieder im Angebot');
+    check(($m = scheitert(fn() => Termine::zurueckholen($k, $id, 'Carla'), Belegt::class, 'online')) === 'Die Zeit Do 14.01., 10:15 Uhr ist inzwischen online angeboten.', $m);
+    Online::holen($k, 'akut', uhr(DO_TAG, '10:15'), 'Carla'); bote(NEU); Online::schritt($k);
+    Termine::zurueckholen($k, $id, 'Carla'); check(Termine::eins($k, $id)['stand'] === 'gebucht' && !Termine::eins($k, $id)['eingeschoben'], 'erst holen, dann zurückholen');
+    // Umgekehrt: Der Patient tauscht, inzwischen vergibt das Team die alte Zeit; der Weg zurück geht nicht über einen anderen Patienten
+    $id = $vergibt('2027-01-13', '08:00'); $n = Termine::verlegen($k, $id, ['tag' => DO_TAG, 'uhr' => '10:00'], 'Carla')['id']; $vergibt('2027-01-13', '08:00', ['patient' => ['nachname' => 'Beispiel']]);
+    check(($m = scheitert(fn() => Termine::verlegenZurueck($k, $n, 'Carla'), Belegt::class, 'vergeben')) === 'Die Zeit Mi 13.01., 08:00 Uhr ist inzwischen vergeben.' && Termine::eins($k, $n)['stand'] === 'gebucht', $m);
+};
+$teile['Verlegen zurück: ein abgelehnter Wunsch hängt danach am alten Termin'] = static function () use ($praxis, $termin, $vergibt, $code, $tauscht): void {
+    global $k;
+    $k = $praxis(); $id = $vergibt('2027-01-13', '08:00'); $c = $code($id);
+    $n = Termine::verlegen($k, $id, ['tag' => DO_TAG, 'uhr' => '10:00'], 'Carla')['id'];
+    $b = $tauscht($c, uhr('2027-01-13', '08:00'), '10:15', DO_TAG); check($termin($b) === $n && array_column(Klaeren::offen(), 'grund') === ['verschieben_alt'], 'abgelehnt');
+    Termine::verlegenZurueck($k, $n, 'Carla'); check($termin($b) === $id && Klaeren::offen()[0]['termin'] === $id, 'gehört zum Termin, der wieder gilt');
+};
+// ==== Aufräumen, Umstellung =================================================================================================
+$teile['Pflege: von verschobenen, erinnerten und abgesagten Terminen bleibt nichts übrig'] = static function () use ($praxis, $vergibt, $code, $tauscht, $termin, $spaeter): void {
+    global $k;
+    $k = $praxis(static function (PraxisherzModul $k): void { Zaehler::einschalten(); }, true);
+    $id = $vergibt('2027-01-13', '08:00', ['bei' => '2']); $n = $termin($tauscht($code($id), uhr('2027-01-13', '08:00'), '10:15', DO_TAG));
+    $b = bucht('10:25', [], DO_TAG); melden(NEU); Online::schritt($k); Termine::absagen($k, $weg = $termin($b), 'Carla'); $spaeter();
+    $neu = $termin($tauscht($code($weg), uhr(DO_TAG, '10:25'), '10:35', '2027-01-15')); check($neu !== 0 && Termine::eins($k, $neu)['tag'] === '2027-01-15', 'neue Zeit nach der Absage');
+    foreach ([$n, $neu] as $t) Speicher::tun("INSERT INTO erinnerungen(termin, stufe, weg, stand, zeit) VALUES(?, 1, 'sms', 'gesendet', ?)", [$t, Zeit::jetzt()]);
+    Zeitplaene::speichern($k, 'akut', 'tag', ['ab' => DO_TAG, 'zeiten' => '10-12'], 'Carla'); Besetzung::setzen(DO_TAG, 'knapp', 'Carla');
+    // Der frühere Termin ist schon gelöscht, der spätere noch nicht
+    Speicher::tun("INSERT OR REPLACE INTO einstellungen(name, wert) VALUES('loeschen_tage', '14')");
+    Zeit::$jetzt = uhr('2027-01-28', '09:00'); Pflege::lauf($k);
+    check(Termine::eins($k, $id) === null && Termine::eins($k, $n) !== null && Speicher::zeilen('PRAGMA foreign_key_check') === [], 'der Nachfolger bleibt');
+    Zeit::$jetzt = uhr('2027-01-29', '09:00'); Pflege::lauf($k); check(Termine::eins($k, $n) === null && Termine::eins($k, $neu) !== null, 'einen Tag später auch er');
+    Zeit::$jetzt = uhr('2027-03-02', '09:00'); Pflege::lauf($k);
+    $bleibt = ['terminarten', 'anliegen', 'anliegen_woerter', 'ressourcen', 'bedarf', 'fenster', 'fenster_arten', 'einstellungen', 'zeitplaene', 't2med_gesperrt', 'sqlite_sequence', 'online_eingang', 'praxisurlaube', 'zaehler', 'personen', 'muster'];
+    foreach (array_diff(array_column(Speicher::zeilen("SELECT name FROM sqlite_master WHERE type = 'table'"), 'name'), $bleibt) as $t) check(Speicher::zahl("SELECT COUNT(*) FROM $t") === 0, "$t ist leer: " . json_encode(Speicher::zeilen("SELECT * FROM $t LIMIT 2")));
+    check(Speicher::zahl('SELECT COUNT(*) FROM online_eingang WHERE termin IS NOT NULL') === 0 && !Speicher::zahl('SELECT COUNT(*) FROM personen WHERE id NOT IN (SELECT person FROM zaehler)') && Speicher::zahl("SELECT COUNT(*) FROM zeitplaene WHERE regel = 'tag'") === 0, 'auch keine Verweise und keine vergangenen Tage');
+};
+
+$teile['Umstellung: gleichzeitig geöffnet, danach geht das Verschieben mit dem Link von früher'] = static function () use ($jetzt, $tauscht, $spaeter): void {
+    global $k, $dir, $wp;
+    for ($v = 1; $v < Speicher::VERSION; $v++) {
+        $dir = einrichten(); mkdir("$dir/homepage", 0770); mkdir("$dir/personal"); Zeit::$jetzt = $jetzt;
+        verbinden($dir, [], [], ['texte' => ['rueck' => 10, 'praxis' => ['name' => 'Praxis Dr. Beispiel']]]);
+        $db = new PDO("sqlite:$dir/daten/kalender.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); $db->exec((string)file_get_contents(__DIR__ . "/bestand/fassung-$v.sql")); $vorher = (int)$db->query('SELECT COUNT(*) FROM termine')->fetchColumn(); $db = null;
+        $start = sprintf('%.3f', microtime(true) + 0.5); $p = [];
+        for ($i = 0; $i < 8; $i++) $p[] = [proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', __FILE__, 'oeffnen', $dir, $start, (string)$i], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r), $r];
+        foreach ($p as [$h, $r]) { $aus = (string)stream_get_contents($r[1]); $f = (string)stream_get_contents($r[2]); proc_close($h); check($f === '' && ctype_digit($aus), "Fassung $v: $aus $f"); }
+        Speicher::zuruecksetzen(); Speicher::$data = "$dir/daten"; Online::$austausch = "$dir/homepage"; Besetzung::$ordner = "$dir/personal"; $k = modul($dir);
+        check(Speicher::zahl('PRAGMA user_version') === Speicher::VERSION && Speicher::zahl('SELECT COUNT(*) FROM termine') === $vorher + 8 && Speicher::zahl("SELECT COUNT(*) FROM zeitplaene WHERE terminart = 'akut'") === 1 && Speicher::zeilen('PRAGMA foreign_key_check') === [], "Fassung $v: einmal umgestellt, acht Termine dazu");
+        if ($v < 4) continue;                                                                        // Links gibt es seit Fassung 4
+        $wp = ['folge' => (int)Speicher::wert('online_folge', '0'), 'angebot' => [], 'buchungen' => [], 'zeit' => Zeit::jetzt()];
+        melden(NEU); Online::schritt($k);
+        Online::speichern($k, 'akut', ONLINE, 'Dr. Beispiel'); Verschieben::regeln('akut', ['wahl' => '1', 'verschieben' => '1', 'aendern_bis' => '15', 'warn' => '0', 'warn_text' => '']); $spaeter(); $spaeter();
+        $t = (array)Speicher::zeile("SELECT * FROM termine WHERE link_hash IS NOT NULL AND stand = 'gebucht' AND tag >= ? ORDER BY beginn DESC", [DO_TAG]);
+        $tauscht(Termine::absageCode($k, (string)$t['link_kennung']), (int)$t['beginn'], angebot('2027-01-13')[0], '2027-01-13');
+        $n = (array)Speicher::zeile('SELECT * FROM termine WHERE ersetzt = ?', [$t['id']]);
+        check(($n['tag'] ?? '') === '2027-01-13' && $n['stand'] === 'gebucht' && (int)$n['geaendert'] === 1 && Termine::eins($k, (int)$n['id'])['name'] === Termine::eins($k, (int)$t['id'])['name'], "Fassung $v: mit dem Link von früher verschoben");
+    }
+};
+
+// ==== Alles durcheinander ===================================================================================================
+/** Nach jedem Schritt muss der Bestand in sich stimmen. */
+$stimmt = static function (string $nach): void {
+    global $k;
+    $je = [];
+    foreach (Speicher::zeilen('SELECT z.termin, z.ressource, z.zelle, z.art, r.art AS was FROM zellen z JOIN ressourcen r ON r.id = z.ressource WHERE z.termin IS NOT NULL') as $z) { if ($z['was'] !== 'geraet') $je[(int)$z['termin']]['wer'][(int)$z['ressource']] = 1; $je[(int)$z['termin']]['n'][$z['ressource']][] = (int)$z['zelle']; }
+    $leute = count(Ressourcen::bedarf('akut')['personen']);
+    foreach (Speicher::zeilen('SELECT * FROM termine') as $t) {
+        $id = (int)$t['id'];
+        if (in_array($t['stand'], ['abgesagt', 'verlegt'], true)) { check(!isset($je[$id]) && !Speicher::zahl('SELECT COUNT(*) FROM kontingent WHERE termin = ?', [$id]), "$nach: $id ist {$t['stand']} und belegt noch etwas"); continue; }
+        if (!(int)$t['eingeschoben']) check(count($je[$id]['wer'] ?? []) === 1 && count(array_unique(array_map('count', $je[$id]['n']))) === 1 && count(reset($je[$id]['n'])) >= ((int)$t['ende'] - (int)$t['beginn']) / 300, "$nach: Termin $id belegt genau eine Person ganz: " . json_encode($je[$id] ?? null));
+        $bei = json_decode($k->entschluesseln((string)$t['daten'], 'termin'), true)['bei'] ?? 0;
+        if ($leute > 1 && isset($je[$id]['wer'])) check(isset($je[$id]['wer'][$bei]), "$nach: Termin $id merkt sich $bei, ist aber bei " . json_encode(array_keys($je[$id]['wer'])));
+        check(!$t['ersetzt'] || !Speicher::zahl("SELECT COUNT(*) FROM termine WHERE id = ? AND stand NOT IN ('verlegt')", [$t['ersetzt']]), "$nach: der Vorgänger von $id gilt noch");
+    }
+    // Kästchen ohne Termin gehören zu einer Zeit, die noch auf der Homepage steht
+    $dort = []; foreach (Speicher::zeilen("SELECT zellen FROM online WHERE stand IN ('angeboten', 'wird_geholt', 'gesperrt')") as $z) foreach ((array)json_decode((string)$z['zellen'], true) as [$r, $sp, $nr]) $dort["$r.$sp.$nr"] = 1;
+    foreach (Speicher::zeilen('SELECT ressource, spur, zelle FROM zellen WHERE termin IS NULL') as $z) { check(isset($dort["{$z['ressource']}.{$z['spur']}.{$z['zelle']}"]), "$nach: Kästchen gehört niemandem"); unset($dort["{$z['ressource']}.{$z['spur']}.{$z['zelle']}"]); }
+    check($dort === [], "$nach: eine angebotene Zeit hat ihre Kästchen verloren");
+    check(!Speicher::zahl("SELECT COUNT(*) FROM online_eingang e WHERE art = 'buchung' AND ergebnis = 'ok' AND termin NOT IN (SELECT id FROM termine)") && Speicher::zeilen('PRAGMA foreign_key_check') === [], "$nach: Verweise");
+    foreach (Speicher::zeilen('SELECT link_hash, COUNT(*) AS n FROM termine WHERE link_hash IS NOT NULL GROUP BY link_hash') as $z) check((int)$z['n'] === 1, "$nach: Link doppelt");
+};
+$teile['Durcheinander: Bestand stimmt nach jedem Schritt'] = static function () use ($praxis, $stimmt, $personal, $code, $tauscht, $vergibt, $spaeter, &$argv): void {
+    global $k, $wp;
+    foreach (range((int)($argv[2] ?? 1), (int)($argv[2] ?? 1) + (int)($argv[3] ?? 2) - 1) as $lauf) {
+        mt_srand($lauf);
+        $k = $praxis(static function (PraxisherzModul $k) use ($lauf): void {
+            if ($lauf % 2) Obergrenze::speichern('akut', ['max_tag' => '9']);
+            if ($lauf % 3 === 0) Speicher::tun('UPDATE fenster_arten SET hoechstens = 7');
+            if ($lauf % 4 === 1) Ressourcen::bedarfSpeichern($k, 'akut', [1, 2], [Ressourcen::speichern(0, ['name' => 'EKG', 'art' => 'geraet', 'spuren' => '1'])]);
+            if ($lauf % 3 === 1) { $c = Terminarten::speichern($k, '', ['name' => 'Check-up', 'dauer' => 30]); Terminarten::zeitenSpeichern($k, $c, ['di' => '11-12', 'do' => '11-12']); Ressourcen::bedarfSpeichern($k, $c, [2], []); Abgeben::speichern($c, ['reserve_tage' => '2', 'an' => ['akut']]); T2medSperre::bestaetigen('', 'Dr. Beispiel', Oeffnung::paket($k)); }
+            Speicher::tun("UPDATE terminarten SET luft = CAST(? AS INTEGER), puffer_nach = CAST(? AS INTEGER), knapp_art = 'anteil', knapp_wert = 50", [$lauf % 5 === 0 ? 3 : 0, $lauf % 2 ? 5 : 0]);
+        }, true);
+        $z = static fn(int $a, int $b): int => mt_rand($a, $b);
+        $eins = static fn(array $l): mixed => $l[mt_rand(0, count($l) - 1)];
+        $tage = ['2027-01-12', '2027-01-13', DO_TAG, '2027-01-15'];
+        $rueck = [];
+        for ($i = 0; $i < 120; $i++) {
+            Zeit::$jetzt += 45; $paket = Oeffnung::paket($k); $was = $z(0, 14); $tag = $eins($tage);
+            $offen = array_map('intval', array_column(Speicher::zeilen("SELECT id FROM termine WHERE stand = 'gebucht' AND beginn > CAST(? AS INTEGER)", [Zeit::jetzt()]), 'id'));
+            $weg = array_map('intval', array_column(Speicher::zeilen("SELECT id FROM termine WHERE stand = 'abgesagt'"), 'id'));
+            $frei = array_values(array_filter(Frei::tag('akut', $tag, $paket)['plaetze'], static fn(array $p): bool => $p['frei']));
+            $wo = array_values($wp['angebot']); $nach = "Lauf $lauf, Schritt $i, Fall $was";
+            try {
+                if ($was < 3 && $frei) $vergibt($tag, $eins($frei)['uhr'], ['patient' => ['nachname' => "Beispiel$i"], 'bei' => (string)$z(0, 2)]);
+                elseif ($was === 3 && $wo) { $p = $eins($wo); bucht(Zeit::uhrVon($p['beginn']), ['nachname' => "Muster$i", 'handy' => '+4917' . $z(10000000, 99999999)], Zeit::tagVon($p['beginn'])); melden(NEU); Online::schritt($k); }
+                elseif ($was < 7 && $wo && ($offen || $weg)) { $id = $eins([...$offen, ...$offen, ...$weg, ...($offen ? [] : $weg)]); $p = $eins($wo); $c = Termine::absageCode($k, (string)Speicher::zeile('SELECT CASE WHEN link_kennung = \'\' THEN kennung ELSE link_kennung END AS x FROM termine WHERE id = ?', [$id])['x']); if (in_array($id, $offen, true)) $code($id); $tauscht($c, (int)Termine::eins($k, $id)['beginn'], Zeit::uhrVon($p['beginn']), Zeit::tagVon($p['beginn'])); }
+                elseif ($was === 7 && $offen && $frei) { $n = Termine::verlegen($k, $eins($offen), ['tag' => $tag, 'uhr' => $eins($frei)['uhr'], 'bei' => (string)$z(0, 2), 'mehr' => 1], 'x')['id']; $rueck[] = $n; }
+                elseif ($was === 8 && $rueck) Termine::verlegenZurueck($k, array_pop($rueck), 'x');
+                elseif ($was === 9 && $offen) Termine::absagen($k, $eins($offen), 'x');
+                elseif ($was === 10 && $weg) Termine::zurueckholen($k, $eins($weg), 'x', (bool)$z(0, 1));
+                elseif ($was === 11 && $offen) { sagtAb($code($eins($offen))); Online::schritt($k); }
+                elseif ($was === 12) $personal($z(0, 1) ? ['muster' => [$tag => $eins(['ganz', 'vm'])]] : [], $z(0, 1) ? [$tag] : []);
+                elseif ($was === 13 && $z(0, 2) === 0) Zeitsperre::setzen(['tag' => $tag, 'von' => '10:' . $z(0, 4) . '0', 'bis' => '10:55', 'wie' => 'einmal', 'fuer' => (string)$z(0, 2)], 'x', $paket);
+                elseif ($was === 13 && $z(0, 1) === 0) { if ($z(0, 1)) Zeitplaene::speichern($k, 'akut', 'tag', ['ab' => $tag, 'zeiten' => $eins(['9-11', '10:30-11:30', '10-10:30'])], 'x'); else Zeitplaene::tagWieImmer($k, $tag); T2medSperre::bestaetigen('', 'Dr. Beispiel', Oeffnung::paket($k)); }
+                elseif ($was === 13) Tagessperre::setzen($tag, (bool)$z(0, 1) && !Tagessperre::gilt($tag), 'x');
+                elseif ($was === 14 && $offen && $z(0, 3) === 0) { $ids = Termine::offeneAm($tag); Termine::allenAbsagen($k, $tag, $ids, 'x'); $stimmt("$nach, allen abgesagt"); foreach ($ids as $id) Termine::zurueckholen($k, $id, 'x', false, false); }
+            } catch (Belegt | InvalidArgumentException) { }
+            $stimmt($nach);
+            if ($i % 4 === 0) { $spaeter($z(0, 1) ? 660 : 60); $stimmt("$nach, danach"); }
+        }
+        $n = Speicher::zeilen("SELECT id FROM verlauf WHERE was = 'verlegt' AND wer = 'Patient'");
+        check(count($n) > 0, "Lauf $lauf: es ist auch etwas geschehen: " . count($n));
+    }
 };
 
 $nur = $argv[1] ?? '';

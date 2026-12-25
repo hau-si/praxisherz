@@ -384,8 +384,8 @@ final class Termine {
             if (!$alt) throw new \InvalidArgumentException('Diese Verlegung lässt sich nicht mehr zurücknehmen.');
             self::freigeben($neu);
             self::linkUmziehen($neu, (int)$alt['id']);
-            Klaeren::umziehen($neu, (int)$alt['id']);
-            foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?', 'UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
+            Klaeren::umziehen($neu, (int)$alt['id'], true);
+            foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?', 'UPDATE online_eingang SET termin = ? WHERE termin = ?', 'UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
             foreach (['termin_anliegen', 'erinnerungen'] as $tabelle) Speicher::tun("DELETE FROM $tabelle WHERE termin = ?", [$neu]);
             Speicher::tun('DELETE FROM termine WHERE id = ?', [$neu]);
             self::wiederBelegen($k, $alt);
@@ -428,8 +428,10 @@ final class Termine {
         $alle = Frei::bedarf((string)$t['terminart']);
         $bei = (int)(self::auf($k, (string)$t['daten'])['bei'] ?? 0);
         $bedarf = Ressourcen::einschieben($alle, (string)$t['tag'], $m, $m + intdiv((int)$t['ende'] - (int)$t['beginn'], 60), $bei);
-        $wo = Frei::ressourcen($bedarf, Frei::belegt((string)$t['tag']), (int)$t['beginn'], (int)$t['ende'], $art) ?? ($einschieben ? array_map(static fn(array $w): array => [$w[0][0], 0], array_values($bedarf)) : null);
-        if (!$wo) throw new Belegt('Die Zeit ' . Zeit::kurz((string)$t['tag']) . ', ' . Zeit::uhrVon((int)$t['beginn']) . ' Uhr ist inzwischen vergeben.');
+        $belegt = Frei::belegt((string)$t['tag']);
+        $wo = Frei::ressourcen($bedarf, $belegt, (int)$t['beginn'], (int)$t['ende'], $art) ?? ($einschieben ? array_map(static fn(array $w): array => [$w[0][0], 0], array_values($bedarf)) : null);
+        if (!$wo) throw new Belegt('Die Zeit ' . Zeit::kurz((string)$t['tag']) . ', ' . Zeit::uhrVon((int)$t['beginn']) . ' Uhr ist inzwischen '
+            . (Frei::ressourcen($bedarf, array_diff($belegt, ['homepage', 'wird_geholt']), (int)$t['beginn'], (int)$t['ende'], $art) ? 'online angeboten.' : 'vergeben.'));
         $fenster = $einschieben ? 0 : Zeitplan::fensterAn((string)$t['terminart'], (string)$t['tag'], Zeit::minuteVon((int)$t['beginn']), Oeffnung::paket($k));
         self::belegen((int)$t['id'], $art, ['beginn' => (int)$t['beginn'], 'ende' => (int)$t['ende'], 'eingeschoben' => $einschieben, 'fenster' => $fenster, 'ressourcen' => $wo]);
     }
