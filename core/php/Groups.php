@@ -20,7 +20,11 @@ final class Groups {
         'patienten' => 'Verzeichnis: Patienten und feste Nummern suchen und pflegen, Liste aus T2med einlesen (Praxis → Verzeichnis)',
         'recall' => 'Recall: Patienten an Termine erinnern, Listen dafür einlesen und Erinnerungen verschicken (Praxis → Recall)',
         'hausbesuche' => 'Hausbesuche: vormerken, planen, abhaken und drucken (Praxis → Hausbesuche)',
+        'akte' => 'Akte: Medikationsplan und Impfungen aus T2med ansehen (am Hausbesuch und in der Patientenübersicht)',
         'texte' => 'Texte für SMS, E-Mail und Fax und die E-Mail-Signatur ändern (Praxis → Texte und Signatur)'];
+
+    /** Rechte der Basis, die die MFA nicht von selbst bekommt (Inhalte der Akte). */
+    public const NICHT_MFA = ['akte'];
 
     public function __construct(private Database $db, private Modules $modules) {}
 
@@ -28,7 +32,7 @@ final class Groups {
     public function defaults(): array {
         $all = [];
         $mfa = [];
-        foreach (array_keys(self::BASIS_RECHTE) as $r) { $all[] = 'core:' . $r; $mfa[] = 'core:' . $r; }
+        foreach (array_keys(self::BASIS_RECHTE) as $r) { $all[] = 'core:' . $r; if (!in_array($r, self::NICHT_MFA, true)) $mfa[] = 'core:' . $r; }
         foreach (array_keys($this->modules->all()) as $m) {
             foreach ($this->modules->rights($m) as $r) {
                 $all[] = $m . ':' . $r['id'];

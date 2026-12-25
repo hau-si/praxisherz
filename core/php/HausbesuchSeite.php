@@ -13,6 +13,8 @@ final class HausbesuchSeite {
     public const PFAD = '/verwaltung/hausbesuche';
 
     private ?string $vorwahl = null;
+    /** Karte „Medikamente und Impfungen“: fn(array $eintrag, string $marke): string (Web::akteKarte) */
+    public ?\Closure $akte = null;
 
     /** $telefon = darf am Telefon des Arbeitsplatzes wählen, $verzeichnis = Recht auf das Verzeichnis (Anschrift ergänzen), $recall = Recall mit Recht darauf, $module = Module, die diese Person öffnen darf (null = alle), $listen = PatientenKarte::listeStand (Liste „Für den nächsten Kontakt“, null ohne Recht). */
     public function __construct(private Hausbesuche $h, private string $csrf, private bool $telefon = false, private bool $verzeichnis = false, private ?Recall $recall = null, private ?array $module = null, private ?\Closure $listen = null) {}
@@ -201,6 +203,7 @@ final class HausbesuchSeite {
         $zurueck = '<a class="hb-zurueck" href="' . self::PFAD . ($b['stand'] === 'offen' ? '' : '?ansicht=erledigt') . '">' . V::icon('zurueck') . 'Zur Liste</a>';
         $stand = $this->listen ? ($this->listen)((int)$b['rid']) : null;
         $liste = $stand === null ? '' : '<section class="card hb-naechster"><h2>Für den nächsten Kontakt</h2>' . PatientenSeite::listeFeld((int)$b['rid'], $marke, $stand, true) . '</section>';
+        $akte = $this->akte ? ($this->akte)($b['e'], $marke) : '';          // „Medikamente und Impfungen“ aus T2med (AkteLesen), nur am offenen Besuch
         if ($b['stand'] !== 'offen') return $zurueck . $this->fertig($b) . (($stand['offen'] ?? 0) > 0 ? $liste : '');
         $dringend = (int)$b['dringend'] > 0;
         $da = $stand !== null;          // immer an derselben Stelle, auch leer: Beim Patienten fällt noch etwas ein, ohne danach zu suchen
@@ -219,7 +222,7 @@ final class HausbesuchSeite {
             $tun .= '</div></details>';
         }
         $tun .= '</div>';
-        $anfang = $zurueck . '<section class="card hb-besuch">' . $enter . $this->wohin($b) . ($da ? $tun . '</section>' . $liste . '<section class="card hb-besuch">' : '');
+        $anfang = $zurueck . '<section class="card hb-besuch">' . $enter . $this->wohin($b) . ($da ? $tun . '</section>' . $liste . $akte . '<section class="card hb-besuch">' : '');
         $o .= ($da ? '' : $tun) . '<div class="hb-feld" id="hb-wann"><span class="hb-titel">Wann</span><div class="vg-chips hb-wann">' . $this->tagChips($b, false)
             . ($b['tag'] !== '' ? '<button type="submit" name="aktion" value="tag:ohne" class="vg-chip">Ohne Tag</button>' : '')
             . '<label class="hb-datum"><span class="nur-ansage">Anderer Tag</span><input type="date" name="datum" min="' . Zeiten::heute() . '" value="' . V::h($wert('datum', $b['tag'] >= Zeiten::heute() ? $b['tag'] : '')) . '"><button type="submit" name="aktion" value="tag:datum" class="vg-chip">Tag übernehmen</button></label>'
@@ -240,7 +243,7 @@ final class HausbesuchSeite {
             . ($w > 0 ? '<small class="muted">Nach „Besuch erledigt“ steht der nächste von selbst an.</small>' : '') . '</fieldset>';
         return $anfang . $o . '<p class="hb-fuss"><button type="submit" name="aktion" value="speichern" class="secondary">Speichern</button><span class="hb-stand muted" role="status" data-hb-stand></span>'
             . '<button type="submit" form="hb-weg" class="ib rot" data-loeschen="Besuch entfällt?" title="Besuch entfällt" aria-label="Besuch entfällt">' . V::icon('loeschen') . '</button></p></form>'
-            . $this->form('weg', ['id' => $b['id']], '', ' id="hb-weg" hidden') . '</section>';
+            . $this->form('weg', ['id' => $b['id']], '', ' id="hb-weg" hidden') . '</section>' . ($da ? '' : $akte);
     }
 
     /** Wohin: Heim mit Wohnbereich und Zimmer bzw. eigene Anschrift; fehlt sie, gleich hier eintragen. */

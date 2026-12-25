@@ -22,11 +22,13 @@ Quelle: fhir.t2med.de, Funktionsumfang vom 28.10.2026 und Leitfaden 1.2 vom 29.1
 - `GET /Patient/{id}/$eakte?start=&end=` ab T2med 26.11. Liefert je Eintrag Titel, Zeitpunkt, Text, Arzt, Ort, dazu Verweise auf
   Dokumente. Umfang wie die Ansicht der eAkte in T2med, Sichtbarkeiten des angemeldeten Benutzers gelten.
 - Nur Text, keine eigenen Felder für Mittel, Dosis oder Impfstoff, kein Filter nach Eintragsart (geplant, ohne Termin).
-- **Offen:** Ob der aktuelle Medikationsplan und die Impfungen darin stehen und wie, sagt die Anleitung nicht.
-- Deshalb zuerst „Akte probelesen“ (Einrichtung → T2med, nur Admin): für einen Testpatienten Titel und Zahl der Einträge ansehen,
-  nichts speichern. Danach entscheiden:
-  a) Einträge eindeutig erkennbar: Text wörtlich mit Datum zeigen, nie umrechnen oder deuten.
-  b) Plan fehlt: Medikationsplan aus T2med auf den Praxisherz-Drucker drucken, Data-Matrix-Code auslesen.
+- Probelesen am Testpatienten am 25.12.2026: Beides steht darin, erkennbar nur am Titel („Medikationsplan“, „Impfung“).
+  - Plan: ein Eintrag, je Mittel eine Zeile `<Mittel> (<Einnahme>)`. T2med legt höchstens einen je Tag an und ändert ihn am selben
+    Tag unter demselben Datum. Der jüngste gilt, deshalb bei jedem Öffnen frisch lesen.
+  - Impfung: `Impfung mit <Impfstoff> gegen <Krankheit> (Ch.B. <Charge>) Injektionsort: <Ort>`. Nur Impfungen aus der eigenen
+    Praxis; nachgetragene stehen nur in ImpfDocNE. Nie als Impfstatus zeigen, nie für den Recall verwenden.
+- **Gebaut (ausgeschaltet):** Karte „Medikamente und Impfungen“ am Hausbesuch und in der Patientenübersicht (`AkteLesen.php`,
+  `akte_lesen.py`), Schalter unter Einrichtung → T2med, bis zur Freigabe nur Testpatienten, eigenes Recht „Akte“. Text wörtlich mit Datum.
 - Verwendung mit Praxisdaten erst, wenn T2med das Lesen in Anlage 2 für Praxisherz freigegeben hat. Vorgabe aus.
 - Immer mit Stand („vom …“). Kein Fund heißt „nichts gefunden“, nie „keine Medikamente“ oder „nicht geimpft“.
 

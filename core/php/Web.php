@@ -277,6 +277,7 @@ final class Web {
         // „Akte öffnen“ aus Modulseiten: JSON mit der CSRF-Marke des Moduls (die Seite kennt nur diese).
         if ($r->path === '/arbeitsplatz/akte' && !$get) return $this->akteOeffnen($r);
         if ($r->path === '/patienten/karte' && !$get) return $this->patientenKarte($r);
+        if ($r->path === '/patienten/akte' && !$get) return $this->patientenAkte($r);
         if ($r->path === '/patienten/suche' && !$get) return $this->patientenSuche($r);
         if ($r->path === '/arbeitsplatz/stand' && $get) return $this->akteStand($r);
         if (!$get) $this->checkCsrf($r);
@@ -683,7 +684,7 @@ final class Web {
         elseif ($ansicht === 'uebersicht') {
             $eintrag = Verzeichnis::eintrag((int)$r->get('id', 12));
             if (!$eintrag || $eintrag['art'] !== 'patient') throw new Problem('Diesen Patienten gibt es im Verzeichnis nicht mehr.', 404);
-            $body = $seite->uebersicht($eintrag, $this->kartenBasis()->listeStand((int)$eintrag['rid']));
+            $body = $seite->uebersicht($eintrag, $this->kartenBasis()->listeStand((int)$eintrag['rid']), $this->akteKarte($eintrag, self::moduleCsrf((string)$this->session['csrf'], 'core')));
         } else {
             $id = (int)$r->get('id', 12);
             $eintrag = $id > 0 ? Verzeichnis::eintrag($id) : null;
@@ -851,6 +852,7 @@ final class Web {
         $tel = $zugang[self::TEL_MODUL] ?? null;
         $recall = $this->darfRecall() && is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null;
         $seite = new HausbesuchSeite($h, (string)$this->session['csrf'], $tel !== null && ($tel['admin'] || in_array('waehlen', $tel['rights'], true)), $this->darfPatienten(), $recall, array_keys($zugang), $this->kartenBasis()->listeStand(...));
+        $seite->akte = $this->akteKarte(...);
         if ($get && $r->path === $p . '/druck') return Response::html($seite->druck($r->get('ansicht', 10), $this->config->practice));
         if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
@@ -4631,6 +4633,10 @@ final class Web {
                 case 't2med-zugang':
                     $c->saveT2medZugang(T2medZugang::ausFormular($r->post, T2medZugang::module($this->modules)));
                     $what = 't2med-zugang'; break;
+                case 't2med-akte':
+                    $c->saveT2medAkte(AkteLesen::ausFormular($r->post));
+                    AkteLesen::vergessen();
+                    $what = 't2med-akte'; break;
                 case 'mail-adresse':
                     $c->saveMailAdresse(['konto' => $f('konto', 8), 'fach' => $f('fach', 8), 'adresse' => $f('adresse'), 'benutzer' => $f('benutzer'), 'passwort' => $f('passwort'),
                         'senden' => $f('senden') === '1', 'host' => $f('host'), 'port' => $f('port', 10), 'sicherheit' => $f('sicherheit', 20), 'empfangen' => $f('empfangen') === '1',
@@ -4840,6 +4846,7 @@ final class Web {
                     . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 't2med'] + $zurueck) . '<button class="danger" data-loeschen="T2med-Verbindung entfernen?">Entfernen</button></form>';
             }
             $body .= $this->t2medGeraetTeil($st, $zurueck)
+                . AkteLesen::einstellung($st['t2med_akte'] ?? [], $this->hidden('t2med-akte', $zurueck), (bool)($st['t2med_geraet']['verbunden'] ?? false), static fn(string $n): string => ($e = Verzeichnis::nachPatientennummer($n)) ? Verzeichnis::name($e) : '')
                 . AkteProbe::karte($this->hidden('akte-probelesen'), (bool)($st['t2med_geraet']['verbunden'] ?? false));
             V::$status['Verbindung zu T2med (FHIR)'] = [trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false), 'eingerichtet', 'nicht eingerichtet'];
         } elseif ($reiter === 'zugang') {
@@ -5523,6 +5530,29 @@ final class Web {
             $gdt = $gdt || $z['gdt'];
         }
         return $gdt;
+    }
+
+    // ---- Medikationsplan und Impfungen aus T2med (AkteLesen) ----------------------------------------------------------
+    private function akteLesen(): AkteLesen { return new AkteLesen($this->users->secrets(), $this->connections?->status()['t2med_akte'] ?? []); }
+
+    private function darfAkte(): bool { return in_array(AkteLesen::RECHT, $this->users->basisRechte((int)$this->session['user_id']), true); }
+
+    /** Karte „Medikamente und Impfungen“ am Hausbesuch und in der Übersicht; '' ohne Recht, ohne Freigabe oder wenn der Patient kein Testpatient ist. */
+    private function akteKarte(array $e, string $marke): string { return $this->darfAkte() ? $this->akteLesen()->karte($e, $marke) : ''; }
+
+    /** Inhalt der Karte (akte.js): POST /patienten/akte mit {rid, marke, was}. Der Patient steht nur im Körper; im Protokoll nur, dass gelesen wurde. */
+    private function patientenAkte(Request $r): Response {
+        $j = json_decode($r->body, true);
+        $j = is_array($j) ? $j : [];
+        if (!hash_equals(self::moduleCsrf((string)$this->session['csrf'], 'core'), is_string($j['marke'] ?? null) ? $j['marke'] : '')) return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$this->darfAkte() || (!$this->darfPatienten() && !$this->darfHausbesuche())) return Response::json(['error' => 'Für die Akte fehlt das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
+        $e = is_int($j['rid'] ?? null) ? Verzeichnis::eintrag($j['rid']) : null;
+        $l = $this->akteLesen();
+        if (!$e || $l->fuer($e) === '') return Response::json(['error' => 'Für diesen Patienten ist das Lesen der Akte nicht eingeschaltet (Einrichtung → T2med).'], 404);
+        $was = in_array($j['was'] ?? '', ['oeffnen', 'neu'], true) ? $j['was'] : 'stand';
+        if ($was !== 'stand') $this->audit->write((string)$this->session['login'], 'akte-gelesen');
+        $d = $l->holen($e, $was);
+        return Response::json(['stand' => $d['stand'], 'html' => AkteLesen::inhalt($d)])->with('Cache-Control', 'no-store');
     }
 
     private function akteStand(Request $r): Response {

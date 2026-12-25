@@ -85,6 +85,7 @@ const ROUTEN = [
     '/arbeitsplatz/akte' => [['POST', '/arbeitsplatz/akte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
     '/patienten/suche' => [['POST', '/patienten/suche', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
     '/patienten/karte' => [['POST', '/patienten/karte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
+    '/patienten/akte' => [['POST', '/patienten/akte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],          // eigenes Recht core:akte, geprüft in akte_lesen.php
     '/arbeitsplatz/stand' => [['GET', '/arbeitsplatz/stand', K_ANGEMELDET]],
     // -- Tabelle $routes: jede angemeldete Person --
     'GET /' => [['GET', '/', K_ANGEMELDET]],

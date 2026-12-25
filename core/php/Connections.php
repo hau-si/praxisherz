@@ -42,6 +42,7 @@ final class Connections {
             'grenzen' => (is_array($s['grenzen'] ?? null) ? $s['grenzen'] : []) + ['sms' => 0, 'briefe' => 0, 'ki' => 0, 'warnung' => 80, 'mail' => '', 'guthaben_sms' => 0, 'guthaben_briefe' => 0],
             't2med_geraet' => is_array($s['t2med_geraet'] ?? null) ? $s['t2med_geraet'] : null,
             't2med_zugang' => is_array($s['t2med_zugang'] ?? null) ? $s['t2med_zugang'] : [],
+            't2med_akte' => is_array($s['t2med_akte'] ?? null) ? $s['t2med_akte'] : [],
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
             'postfach_offen' => array_values(array_filter((array)($s['postfach_offen'] ?? []), fn($o) => is_array($o) && is_string($o['id'] ?? null) && is_string($o['text'] ?? null))),
@@ -354,6 +355,9 @@ final class Connections {
 
     /** Zugang je Modul zu T2med (FHIR mit/ohne Aufruf oder GDT); geprüft und verteilt im root-Dienst. */
     public function saveT2medZugang(array $zugang): void { $this->write(['action' => 't2med-zugang', 'daten' => $zugang]); }
+
+    /** Medikationsplan und Impfungen aus der Akte (AkteLesen): Schalter, Datum der Freigabe, Testpatienten; geprüft im root-Dienst. */
+    public function saveT2medAkte(array $d): void { $this->write(['action' => 't2med-akte', 'daten' => $d]); }
 
     /** Öffnungszeiten (fertig ausgerechnetes Paket aus Zeiten::paket) an die Module verteilen lassen. */
     public function saveZeiten(array $paket): void { $this->write(['action' => 'zeiten', 'daten' => $paket]); }

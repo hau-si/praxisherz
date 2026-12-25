@@ -108,6 +108,7 @@ final class View {
         ['T2med: Zugang je Modul (FHIR, ohne Aufruf, GDT)', '/verwaltung/t2med?reiter=zugang', 'T2med', 'zugang gdt fhir ohne aufruf freigabe geraet geraetedatei import json'],
         ['T2med: Drittanbieter, Aufrufadressen', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'aufruf adresse drittanbieter fhir url'],
         ['T2med: Patientenübersicht mit einem Klick aus der Akte', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'patientenübersicht aus t2med öffnen knopf akte telefon-patient deep link aufruf übersicht patient'],
+        ['T2med: Medikamente und Impfungen aus der Akte', '/verwaltung/t2med#akte-lesen', 'T2med', 'medikationsplan medikamentenplan medikamente tabletten impfungen impfung akte lesen eakte testpatient freigabe anlage 2 hausbesuch patientenübersicht'],
         ['T2med: Akte probelesen (Testpatient)', '/verwaltung/t2med#probelesen', 'T2med', 'akte lesen eakte probe testpatient medikationsplan impfungen aufbau fhir'],
         ['T2med: Funktionsleiste', '/verwaltung/t2med?reiter=funktionsleiste', 'T2med', 'knopf aktion leiste'],
         ['E-Mail-Adressen: senden und empfangen', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail email e-mail smtp imap pop3 gmail absender postfach versand empfang abrufen efax app-passwort'],

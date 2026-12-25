@@ -68,16 +68,26 @@ if ($neu) {
         $l->merken();
         (new Recall($env->db, new Zeiten($env->db), $dir, []))->vormerken($erika, 2, Zeiten::lang(Zeiten::heute()), 'Carla Muster');
     }
+    if (getenv('HB_AKTE')) {          // test_akte_karte.py: Karte „Medikamente und Impfungen“, zwei Testpatienten
+        foreach (['/verb', '/probelesen'] as $o) mkdir($dir . $o, 0700, true);
+        file_put_contents("$dir/verb/status.json", json_encode(['t2med_akte' => ['an' => false, 'freigabe' => '', 'test' => ['815', '4711']]]));
+        $env->db->query("INSERT INTO user_overrides(user_id,perm,allow) VALUES(?,'core:akte',1)", [$id]);
+    }
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     file_put_contents("$dir/cookie", (string)$b->cookie);
     echo json_encode(['max' => $max, 'erika' => $erika, 'kai' => $kai, 'ohne' => $ohne, 'udo' => $udo]);
     return true;
 }
-if (!str_starts_with($pfad, '/verwaltung/') && !in_array($pfad, ['/', '/patienten/karte', '/patienten/suche', '/patienten/wahl'], true)) { http_response_code(404); header('Content-Type: application/json'); echo '{}'; return true; }
+if (!str_starts_with($pfad, '/verwaltung/') && !in_array($pfad, ['/', '/patienten/karte', '/patienten/akte', '/patienten/suche', '/patienten/wahl'], true)) { http_response_code(404); header('Content-Type: application/json'); echo '{}'; return true; }
 $b = new Browser($env);
+$verbindungen = null;
+if (is_dir("$dir/probelesen")) {
+    Praxisherz\Core\AkteProbe::$ordner = "$dir/probelesen"; Praxisherz\Core\Connections::$state = "$dir/verb";
+    $verbindungen = new Praxisherz\Core\Connections($env->db);
+}
 $json = str_starts_with((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json');
-$r = $b->defaultWeb()->handle(new Request($_SERVER['REQUEST_METHOD'], $pfad, Request::strings($_GET), Request::strings($_POST), [Auth::COOKIE => (string)file_get_contents("$dir/cookie")],
+$r = $b->defaultWeb(connections: $verbindungen)->handle(new Request($_SERVER['REQUEST_METHOD'], $pfad, Request::strings($_GET), Request::strings($_POST), [Auth::COOKIE => (string)file_get_contents("$dir/cookie")],
     ['host' => $b->host, 'origin' => 'https://' . $b->host, 'user-agent' => 'Test'] + ($json ? ['content-type' => 'application/json'] : []), $b->ip, $json ? (string)file_get_contents('php://input') : ''));
 http_response_code($r->status);
 foreach ($r->headers as [$k, $v]) if (strcasecmp($k, 'Set-Cookie') !== 0) header("$k: $v");

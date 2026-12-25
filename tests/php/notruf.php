@@ -267,7 +267,7 @@ function test_modulrahmen(): void {
 function test_json_pfade(): void {
     // Jeder Pfad, dessen Körper Web.php als JSON liest, muss in Request::fromGlobals stehen (sonst käme er im Betrieb leer an).
     $req = (string)file_get_contents(dirname(__DIR__, 2) . '/core/php/Request.php');
-    foreach (['/arbeitsplatz/akte', '/patienten/karte', '/patienten/suche', '/notruf', '/starter-notruf', '/starter-arbeitsplatz'] as $p) check(str_contains($req, "'$p'"), "Request liest den Körper von $p");
+    foreach (['/arbeitsplatz/akte', '/patienten/akte', '/patienten/karte', '/patienten/suche', '/notruf', '/starter-notruf', '/starter-arbeitsplatz'] as $p) check(str_contains($req, "'$p'"), "Request liest den Körper von $p");
 }
 
 foreach (['einschalten_erst_nach_probe', 'laut', 'leise', 'zeit_und_bremse', 'datei_stand', 'probe_ergebnis', 'schnittstellen', 'modulrahmen', 'json_pfade'] as $t) ('test_' . $t)();

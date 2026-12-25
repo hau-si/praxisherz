@@ -36,6 +36,7 @@ from pathlib import Path
 
 from . import manifest
 from . import ablage
+from . import akte_lesen
 from . import akte_probe
 from . import t2med_geraet
 from . import uebersetzung_lokal
@@ -109,7 +110,8 @@ def load() -> dict:
             'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'), 'texte': data.get('texte'),
             't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki')), 'grenzen': grenzen_mod.normal(data.get('grenzen')),
             'postfach_offen': data['postfach_offen'] if isinstance(data.get('postfach_offen'), list) else [],
-            't2med_zugang': data.get('t2med_zugang') if isinstance(data.get('t2med_zugang'), dict) else {}}
+            't2med_zugang': data.get('t2med_zugang') if isinstance(data.get('t2med_zugang'), dict) else {},
+            't2med_akte': data.get('t2med_akte') if isinstance(data.get('t2med_akte'), dict) else {}}
 
 
 def save(config: dict) -> None:
@@ -1593,6 +1595,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'google': _google_status(config.get('google')),
            't2med_geraet': t2med_geraet.ansicht(config.get('t2med_geraet')),
            't2med_zugang': config.get('t2med_zugang') or {},
+           't2med_akte': akte_lesen.einstellung(config),
            'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else '',
            # Letzter gescheiterter Versuch, die Öffnungszeiten zu verteilen (Seite Öffnungszeiten zeigt ihn); ein Erfolg löscht ihn.
            'zeiten_fehler': old.get('zeiten_fehler') if isinstance(old.get('zeiten_fehler'), dict) else None}
@@ -1837,6 +1840,11 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Zugang je Modul gespeichert und an die Module verteilt.'
+    if action == 't2med-akte':
+        akte_lesen.setzen(config, d)
+        save(config)
+        view(config)
+        return 'Medikamente und Impfungen aus der Akte: gespeichert.'
     if action in ('mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl', 'kim', 'postfach-entfernen', 'postfach-offen-erledigt',
                   'postfach-pruefen', 'postfach-zertifikat'):
         return _post_dispatch(config, action, d, req)

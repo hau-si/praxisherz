@@ -1,0 +1,36 @@
+/* Karte „Medikamente und Impfungen“ (AkteLesen): Hausbesuch und Patientenübersicht. Farben und Größen wie core.css. */
+.card.al-karte, .hb-rechts > .card.al-karte, .al-karte ~ .card.hb-besuch { margin: 14px 0 0; }
+.al-karte > .kartenkopf { margin-bottom: 6px; }
+.al-karte h3 { margin: 0; font-size: 16px; }
+.al-karte .tag { flex: none; }
+.al-teile { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 18px 32px; align-items: start; }
+.al-teil { min-width: 0; }
+.al-stand { margin: 0 0 6px; font-size: 13px; color: var(--grau-9); }
+.al-praxis { margin: 0 0 6px; font-size: 14px; }
+.al-nichts { margin: 4px 0 0; }
+.al-karte table { width: 100%; margin: 0; border-collapse: collapse; }
+.al-karte th { font-size: 13px; font-weight: 600; color: var(--grau-9); padding: 6px 10px 6px 0; text-align: left; white-space: nowrap; background: none; }
+.al-karte td { padding: 8px 10px 8px 0; border-top: 1px solid var(--grau-4); vertical-align: top; overflow-wrap: anywhere; font-size: 15px; }
+.al-karte tr > :last-child { padding-right: 0; }
+.al-plan .z { width: 64px; text-align: center; padding-left: 4px; padding-right: 4px; font-variant-numeric: tabular-nums; }
+.al-plan td.z { font-weight: 700; } .al-plan td.z.null { font-weight: 400; color: var(--grau-9); }
+.al-plan .frei { text-align: center; }
+.al-plan th:nth-child(2):last-child, .al-plan th:nth-child(2):last-child ~ *, .al-plan .frei:not([colspan]) { text-align: left; }
+.al-impf .g { font-weight: 650; } .al-impf .d { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.al-impf .c small { display: block; font-size: 13px; color: var(--grau-9); }
+.al-alle { margin: 0; border-top: 1px solid var(--grau-4); } .al-alle > summary { cursor: pointer; padding: 10px 0; font-weight: 650; color: var(--gruen-9); }
+.al-rest, .al-lauf { margin: 12px 0 0; font-size: 14px; }
+.al-neu.laedt svg { animation: al-dreh 1s linear infinite; } @keyframes al-dreh { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .al-neu.laedt svg { animation: none; } }
+@media (max-width: 760px) {
+  /* Schmal: Mittel über die ganze Breite, darunter die vier Zeiten beschriftet; Impfung als Block. Kein Wischen nötig. */
+  .al-karte thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .al-karte table, .al-karte tbody { display: block; }
+  .al-karte tr { display: grid; border-top: 1px solid var(--grau-4); padding: 10px 0; gap: 4px 10px; } .al-karte td { border: 0; padding: 0; font-size: 16px; }
+  .al-karte > .kartenkopf { flex-wrap: wrap; } .al-karte > .kartenkopf h2 { flex: 1 1 60%; } .al-karte > .kartenkopf .tag { order: 1; } .al-karte > .kartenkopf > .hilfe-knopf { margin: 0; }
+  .al-plan tr { grid-template-columns: repeat(4, minmax(0, 1fr)); } .al-plan td:first-child { grid-column: 1 / -1; font-weight: 650; }
+  .al-plan td.z { width: auto; padding: 4px 0; border-radius: 8px; background: var(--grau-2); font-size: 18px; } .al-plan td.z::before { content: attr(data-t); display: block; font-size: 12px; font-weight: 400; color: var(--grau-9); }
+  .al-plan td.frei { grid-column: 1 / -1; text-align: left; }
+  .al-impf tr { grid-template-columns: minmax(0, 1fr) auto; } .al-impf td:nth-child(3) { grid-column: 1; } .al-impf .d { text-align: right; } .al-impf .c { grid-column: 2; text-align: right; } .al-impf .c::before { content: "Ch.B. "; font-size: 13px; color: var(--grau-9); }
+  .al-impf tr.wort td:last-child { grid-column: 1 / -1; } .al-alle > summary { padding: 13px 0; }
+}
