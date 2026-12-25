@@ -121,6 +121,11 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
 /* „Für Formeln rechnen als“: Streifen unten am Patientenkopf (pk-anhang der Basis) */
 .sc-patient { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .sc-patient[hidden] { display: none; }
+/* Platz frei, bis scores.js den Streifen füllt */
+.pk-platz > .sc-patient.sc-wartet[hidden] { display: block; box-sizing: border-box; min-height: 48px; visibility: hidden; }
+@media (max-width: 1236px) { .pk-platz > .sc-patient.sc-wartet[hidden] { min-height: 53px; } }
+@media (max-width: 906px) { .pk-platz > .sc-patient.sc-wartet[hidden] { min-height: 71px; } }
+@media (max-width: 760px) { .pk-platz > .sc-patient.sc-wartet[hidden] { min-height: 91px; } }
 .sc-patient label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; }
 .sc-patient label select { width: auto; min-height: 0; height: 34px; padding: 2px 8px; margin: 0; font-size: 14px; }
 .sc-patient p { margin: 0; flex: 1 1 240px; }

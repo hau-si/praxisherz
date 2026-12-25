@@ -496,14 +496,17 @@ main.modul { max-width: 1400px; }
    bei Bedarf etwas dazu: ein Aufklappfeld und eine Zeile mit dem Offenen (core.js, data-pk-wer). .eng, .schmal und .handy setzt core.js nach der Breite der Karte. */
 .pk-platz { grid-column: 1 / -1; min-width: 0; margin: 0 0 14px; }
 .pk-platz:empty { display: none; }
-/* Beim Laden ist der Platz schon frei, damit Liste und Arbeitsfläche nicht rutschen: mit „pk-gleich“ für die leere Karte, die das Skript des Moduls dort einsetzt, sonst für die zweite Zeile
-   mit den Icons, bis core.js läuft (ph-da). ph-hat = dieser Tab hat schon einen Patienten. */
-.pk-gleich:empty, .pk-platz.pk-gleich:empty { display: block; min-height: 58px; }
-@media (max-width: 1236px) {
-  html:not(.ph-da) .pk-platz > .patient-karte[data-pk-wer] { padding-bottom: 44px; }
-  html.ph-hat :is(.pk-gleich, .pk-platz.pk-gleich):empty { min-height: 102px; }
-}
-@media (max-width: 760px) { html:not(.ph-hat) :is(.pk-gleich, .pk-platz.pk-gleich):empty { min-height: 82px; } }
+/* Beim Laden ist der Platz schon frei, damit Liste und Arbeitsfläche nicht rutschen, bis core.js läuft (ph-da): --pk-hoch = Leiste mit Icons (PC eine Zeile, schmal zwei), --pk-offen = Zeile mit
+   dem Offenen, --pk-platz = beides, wenn dieser Tab schon einen Patienten hat, sonst die leere Leiste. ph-hat und ph-zeile setzt vorab.js. „pk-gleich“ trägt der Platz, in den erst das Skript
+   des Moduls eine Leiste einsetzt. */
+html { --pk-hoch: 58px; --pk-offen: 0px; --pk-platz: 58px; }
+html.ph-zeile { --pk-offen: 35px; }
+@media (max-width: 1236px) { html { --pk-hoch: 98px; } html.ph-zeile { --pk-offen: 37px; } }
+@media (max-width: 906px) { html.ph-zeile { --pk-offen: 44px; } }
+html.ph-hat { --pk-platz: calc(var(--pk-hoch) + var(--pk-offen)); }
+.pk-gleich:empty, .pk-platz.pk-gleich:empty { display: block; min-height: var(--pk-platz); }
+html:not(.ph-da) .pk-platz > .patient-karte[data-pk-wer] { min-height: calc(var(--pk-hoch) + var(--pk-offen)); padding-bottom: calc(var(--pk-hoch) + var(--pk-offen) - 58px); }
+html:not(.ph-da) .pk-platz > .patient-karte[data-pk-ohne~="offen"] { min-height: var(--pk-hoch); padding-bottom: calc(var(--pk-hoch) - 58px); }
 .pk-platz .patient-karte { margin: 0; }
 .pk-platz :is(.ph-treffer, .ph-hand, .ph-ablage) { margin: 8px 0 0; }
 /* Eigene Angaben des Moduls zum Patienten (Fragebogen: Handynummer, E-Mail …): Streifen unten an der Karte */
@@ -528,7 +531,7 @@ main.modul { max-width: 1400px; }
 .pk-marke .pk-herz, .pk-marke.neutral .pk-person { display: block; }
 .pk-marke .pk-person, .pk-marke.neutral .pk-herz { display: none; }
 .pk-marke svg.ico { width: 24px; height: 24px; }
-.pk-text { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 10px; flex: 1 1 180px; min-width: 0; padding: 6px 10px 6px 6px; }
+.pk-text { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 10px; flex: 1 1 180px; min-width: 0; min-height: 54px; padding: 4px 10px 4px 6px; }
 .pk-text > * { max-width: 100%; min-width: 0; }
 .pk-text > :is(.pk-namezeile, .pk-name, strong) { flex: 1 0 100%; }
 .pk-text strong { font-size: 18px; line-height: 22px; letter-spacing: -.3px; color: var(--grau-11); overflow-wrap: anywhere; }
@@ -559,7 +562,7 @@ button.pk-vers::after { content: ""; position: absolute; inset: -8px; }
 .pk-k.laeuft, .pk-k:disabled { opacity: 1; background: var(--grau-3); color: var(--grau-9); cursor: default; }
 .pk-k.drauf, .pk-k.da { border-color: var(--gruen-6); background: var(--gruen-1); }
 .pk-k.ok { border-color: var(--gruen-6); color: var(--gruen-10); }
-.pk-k.warn { border-color: var(--gelb-4); color: var(--gelb-5); } .pk-k:is(.warn, .faellig) > i, .pk-k > b { background: var(--gelb-5); }
+.pk-k.warn { border-color: var(--gelb-5); color: var(--gelb-5); } .pk-k:is(.warn, .faellig) > i, .pk-k > b { background: var(--gelb-5); }
 .pk-k.err { border-color: var(--rot-9); color: var(--rot-9); } .pk-k.err > i { background: var(--rot-9); }
 .pk-k[aria-expanded="true"], button.pk-pfeil[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--gruen-8); }
 .pk-k.warn[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--gelb-5); } .pk-k.err[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--rot-9); }
@@ -577,8 +580,8 @@ button.pk-vers::after { content: ""; position: absolute; inset: -8px; }
 .pk-knoepfe form { margin: 0; display: inline-flex; }
 .pk-knopf, a.button.pk-knopf { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-height: 34px; margin: 0; padding: 4px 11px; border-radius: 10px; font-size: 13px; line-height: 1.3; white-space: nowrap; }
 .patient-karte .pk-knopf svg.ico { width: 18px; height: 18px; flex: none; }
-.patient-karte .pk-weg.pk-symbol, .patient-karte.eng .pk-knopf:has(> svg + span) { width: 34px; height: 34px; padding: 0; }
-.patient-karte.eng .pk-knopf > svg + span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.patient-karte .pk-weg.pk-symbol, :is(.patient-karte.eng, html:not(.ph-da) .patient-karte) .pk-knopf:has(> svg + span) { width: 34px; height: 34px; padding: 0; }
+:is(.patient-karte.eng, html:not(.ph-da) .patient-karte) .pk-knopf > svg + span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .patient-karte .pk-knoepfe .pk-weg.pk-symbol { border: 1px solid var(--grau-6); background: var(--weiss); color: var(--rot-9); }
 .patient-karte .pk-knoepfe .pk-weg.pk-symbol:is(:hover, :focus-visible) { border-color: var(--rot-9); background: var(--rot-1); }
 .patient-karte > p[data-ph-meldung] { flex: 1 0 100%; order: 8; margin: 0; border-radius: 0; }
@@ -691,10 +694,10 @@ html.ohne-anker { overflow-anchor: none; }
 /* .eng (bis 1200 px): Abstände enger */
 .patient-karte.eng .pk-gruppe { gap: 5px; padding: 0 8px; }
 /* .schmal (unter 880 px): Name und „Entfernen“ oben, die Icons in einer zweiten Zeile. Gleich hoch wie beim Laden (oben): 58 + 44 px */
-.patient-karte.schmal .pk-text { flex: 1 1 0; }
+:is(.patient-karte.schmal, html:not(.ph-da) .patient-karte) .pk-text { flex: 1 1 0; } .patient-karte.schmal .pk-text { min-height: 52px; }
 .patient-karte.schmal > .pk-raster { order: 5; flex: 1 0 100%; width: 0; height: 44px; padding: 0 4px 6px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; scroll-padding: 0 48px 0 8px; }
 .patient-karte.schmal > .pk-knoepfe { border-left: 0; }
-.patient-karte.schmal .pk-raster.mehr-rechts > .pk-weiter { position: sticky; right: -4px; z-index: 2; display: grid; place-items: center; flex: none; width: 46px; height: 38px; min-height: 0; margin: 0 -4px 0 -46px; padding: 0 0 0 14px; border: 0; border-radius: 0; background: linear-gradient(90deg, transparent, var(--pk-grund) 45%); color: var(--gruen-9); }
+.patient-karte.schmal .pk-raster.mehr-rechts > .pk-weiter { position: sticky; right: -4px; z-index: 2; display: grid; place-items: center; flex: none; align-self: flex-start; width: 46px; height: 44px; min-height: 0; margin: 0 -4px -6px -46px; padding: 0 0 6px 14px; border: 0; border-radius: 0; background: linear-gradient(90deg, transparent, var(--pk-grund) 45%); color: var(--gruen-9); }
 .pk-raster > .pk-weiter:hover { filter: none; }
 .pk-weiter svg.ico { width: 20px; height: 20px; }
 .pk-raster.offen-rechts > .pk-weiter::after { content: ""; position: absolute; right: 3px; top: 4px; width: 9px; height: 9px; border: 1px solid var(--weiss); border-radius: 999px; background: var(--gelb-5); }
@@ -714,7 +717,7 @@ html.ohne-anker { overflow-anchor: none; }
 .patient-karte.schmal .pk-vergleich td::before { content: attr(data-was); flex: 0 0 48px; font-size: 12px; font-weight: 600; line-height: 1.7; color: var(--grau-9); }
 /* .handy (unter 600 px): Icons und Marken zum Tippen, mit ihrem Abstand 44 px */
 .patient-karte.handy .pk-marke { width: 42px; }
-.patient-karte.handy .pk-text { padding: 5px 0 5px 3px; }
+.patient-karte.handy .pk-text { padding: 4px 0 4px 3px; }
 .patient-karte.handy:has(> .pk-knoepfe > :nth-child(2):not([hidden])) .pk-text > span { font-size: 12px; } .patient-karte.handy:has(> .pk-knoepfe > :nth-child(2):not([hidden])) .pk-text strong { font-size: 16px; }      /* zwei Knöpfe: Name und Angaben trotzdem je in einer Zeile */
 .patient-karte.handy .pk-gruppe { gap: 6px; padding: 0 6px; }
 .patient-karte.handy :is(.pk-k, button.pk-pfeil) { width: 38px; height: 38px; }
@@ -804,8 +807,8 @@ html.ohne-anker { overflow-anchor: none; }
 .ph-wahl .ph-suche { gap: 2px 12px; padding: 6px 4px; }
 .patient-karte.ph-wahl .ph-suche input[type=search] { flex: 1 1 260px; min-width: 0; min-height: 40px; margin: 0; padding: 6px 12px; font-size: 16px; line-height: 24px; }
 .ph-wahl .ph-wahl-hinweis { flex: 0 1 auto; }
-.patient-karte.ph-wahl.handy .ph-suche input[type=search] { flex-basis: 100%; min-height: 44px; }
-.ph-wahl.handy .ph-wahl-hinweis { font-size: 12px; }
+.patient-karte.ph-wahl.handy .ph-suche input[type=search] { min-height: 44px; }
+.ph-wahl.handy input + .ph-wahl-hinweis { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }      /* am Handy gibt es kein T2med; so bleibt auch die leere Leiste eine Zeile */
 .ph-treffer { list-style: none; margin: -4px 0 10px; padding: 6px; background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 12px; box-shadow: 0 8px 22px #24463d18; max-width: 760px; }
 .ph-treffer[hidden], .ph-hand[hidden] { display: none; }
 .ph-treffer li { display: flex; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; }

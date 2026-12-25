@@ -133,9 +133,11 @@ class PatientenkopfLage(unittest.TestCase):
         """1440, 1280 und 1024 Punkt: gleiches x und y, gleiche Breite; der Kopf ist so breit wie der Seitenkopf und steht 14 px darunter.
         In Dokumente zählen nur x und y (die Seiten dort dürfen breiter sein)."""
         for breite in (1440, 1280, 1024):
-            lagen = {}
+            lagen, hoch = {}, {}
             for patient in (False, True):
-                for _, name, wo, m in self.messungen(breite, patient):
+                for pg, name, wo, m in self.messungen(breite, patient):
+                    if name == 'Kasse' and patient and breite != 1280:
+                        self.assertGreater(pg.locator('.pk-tab span').first.bounding_box()['width'], 40, f'{wo}: Umschalter mit Wort')
                     self.assertEqual(m['karten'], 1, f'{wo}: genau eine Karte im Kopf')
                     lagen.setdefault(tuple(m['karte'][:2]) if name in ('Posteingang', 'Ausgang', 'Zu vidieren') else tuple(m['karte'][:3]), []).append(wo)
                     self.assertAlmostEqual(m['karte'][2], m['kopf'][2], delta=1, msg=wo)
@@ -143,8 +145,12 @@ class PatientenkopfLage(unittest.TestCase):
                     self.assertEqual((m['raus'], m['zuviel'] > 0), ([], False), wo)
                     self.assertLessEqual(m['karte'][3] - m['offen'], 64 if breite >= 1280 or not patient else 110, f'{wo}: eine schmale Zeile')
                     self.assertLess(m['offen'], 48, f'{wo}: Offenes in einer Zeile')
+                    # In jedem Modul auf den Punkt gleich hoch; die Kasse zeigt ohne Tab-Patient ihre erste Rechnung
+                    hoch.setdefault((patient, m['offen'] > 0), set()).add(m['karte'][3])
                     if patient:
                         self.icons(m, wo)
+            self.assertEqual({k: len(v) for k, v in hoch.items() if len(v) > 1}, {}, f'{breite}: {hoch}')
+            self.assertEqual(hoch[(False, False)], {58}, f'{breite}: leere Leiste eine Zeile')
             self.assertEqual(len({x[:2] for x in lagen}), 1, lagen)
             self.assertEqual(len({x[2] for x in lagen if len(x) > 2}), 1, lagen)
 
@@ -195,6 +201,48 @@ class PatientenkopfLage(unittest.TestCase):
                     self.assertLessEqual(m['weg'][0], 6, wo)
                     self.assertLess(m['weg'][1], 40, wo)
                     self.assertGreaterEqual(m['weg'][2], 44, wo)
+
+    def test_platz_vor_den_skripten(self):
+        """Bevor core.js und die Skripte der Module laufen, ist der Platz der Leiste schon so hoch wie am Ende, mit und ohne Offenes, mit und ohne Patient."""
+        unten = """() => { const e = [...document.querySelectorAll('.pk-platz')].find((x) => x.offsetHeight);
+            return e ? Math.round(e.getBoundingClientRect().bottom + scrollY) : 0; }"""
+        for breite in (1440, 1024, 390):
+            c = self.browser.new_context(viewport={'width': breite, 'height': 900}, is_mobile=breite < 700, has_touch=breite < 700)
+            self.addCleanup(c.close)
+            pg = c.new_page()
+            for patient in (True, False):
+                for name, pfad in self.seiten(patient).items():
+                    if name == 'Kasse' and breite < 700 or not patient and name in ('Kasse', 'Tag', 'Anliegen', 'Posteingang', 'Ausgang', 'Verzeichnis'):
+                        continue        # am Handy zuerst nur die Liste; ohne Patient steht dort keine Leiste oder eine mit eigenem Inhalt
+                    pg.goto(self.url + '/fragebogen/', wait_until='domcontentloaded')
+                    pg.evaluate(f'Praxisherz.patient.waehlen({MAX})' if patient else 'sessionStorage.clear()')
+                    pg.goto(self.url + pfad, wait_until='networkidle')       # einmal gesehen: Der Browser weiß, ob es Offenes gibt
+                    pg.wait_for_timeout(300)
+                    halt = []
+                    pg.route('**/assets/core.js*', lambda r, _, halt=halt: halt.append(r))
+                    pg.goto(self.url + pfad, wait_until='commit')
+                    pg.locator('.pk-platz').first.wait_for(state='attached')
+                    pg.wait_for_timeout(250)
+                    self.assertEqual(len(halt), 1, name)
+                    vorher = pg.evaluate(unten)
+                    halt[0].continue_()
+                    pg.unroute('**/assets/core.js*')
+                    pg.wait_for_load_state('networkidle')
+                    pg.wait_for_timeout(400)
+                    nachher = pg.evaluate(unten)
+                    if nachher:             # am Handy steht in manchen Modulen zuerst nur die Liste da
+                        self.assertAlmostEqual(nachher, vorher, delta=2, msg=f'{name} {breite} {"mit" if patient else "ohne"} Patient')
+
+    def test_kasse_gibt_den_platz_frei(self):
+        """War die Leiste der Kasse zuletzt höher, bleibt die Lücke nur, bis die Leiste steht, und nicht zwei Sekunden."""
+        c = self.browser.new_context(viewport={'width': 1440, 'height': 900})
+        self.addCleanup(c.close)
+        pg = c.new_page()
+        pg.goto(self.url + '/fragebogen/', wait_until='domcontentloaded')
+        pg.evaluate(f"Praxisherz.patient.waehlen({MAX}); sessionStorage.setItem('ks-kopf-hoehe', '200')")
+        pg.goto(self.url + self.seiten(True)['Kasse'], wait_until='commit')
+        pg.locator('#pk-platz ul.pk-reihe').first.wait_for(state='attached')
+        self.assertEqual(pg.evaluate("document.getElementById('pk-platz').style.minHeight"), '')
 
     def test_handy_rutscht_nicht(self):
         """Kommt die Antwort spät, bleibt die Unterkante des Kopfs auf den Punkt, wo sie war – auch beim allerersten Mal und mit Notiz."""

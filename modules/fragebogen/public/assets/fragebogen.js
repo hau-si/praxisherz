@@ -90,6 +90,7 @@
     document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = ''; });
     // Der Patient steht nur oben in der Karte (Wahl des Nutzers 19.12.2026). Darunter hängen Handynummer und E-Mail, dazu Geburtsdatum
     // und Geschlecht nur, solange sie fehlen (oder eben von Hand gewählt wurden). Ohne Patienten bleibt der Streifen zu (außer bei der Anmeldung zur Lehrpraxis: E-Mail).
+    var fragtNach = '';      // Patient, zu dem das Verzeichnis gerade gefragt wird: „Geschlecht“ erscheint erst, wenn es dort auch fehlt (sonst springt die Seite)
     var kurz = function () {
       var felder = document.querySelector('[data-fb-felder]');
       var n = document.querySelector('[data-fb-feld="name"]');
@@ -102,7 +103,7 @@
       felder.classList.toggle('kurz', fest);
       felder.hidden = !fest && !felder.classList.contains('lehr');
       felder.classList.toggle('kurz-geb', fest && !!g && g.value !== '' && g.readOnly);
-      felder.classList.toggle('kurz-geschlecht', fest && !!s && s.value !== '' && !gHand);
+      felder.classList.toggle('kurz-geschlecht', fest && !!s && (s.value !== '' || fragtNach === n.value) && !gHand);
       gebHinweis();
       if (satz) satz.hidden = !(fest && !p && nr && nr.value !== '' && g && g.value !== '');
     };
@@ -163,12 +164,16 @@
       if (wegPatient && wegPatient !== jetzt) vorwaehlen('');
       wegPatient = jetzt;
       var n = document.querySelector('[data-fb-feld="name"]');
+      fragtNach = '';
       if (!wer || !wer.name || !n || !window.fetch) return;
+      fragtNach = wer.name; kurz();
       fetch(basis + '/kontakt', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf, 'X-Praxisherz-Hintergrund': '1'},
         body: JSON.stringify({nummer: wer.nummer || '', name: wer.name, geburtsdatum: wer.geburtsdatum || ''})})
         .then(function (a) { return a.ok ? a.json() : null; })
         .then(function (j) {
-          if (!j || !j.ok || n.value !== wer.name) return;
+          if (n.value !== wer.name) return;
+          fragtNach = '';
+          if (!j || !j.ok) { kurz(); return; }
           passende(j.versicherung === 'privat' ? 'privat' : 'gesetzlich');
           if (j.versicherung) vorwaehlen(j.versicherung);
           ['telefon', 'email'].forEach(function (f) {
@@ -180,7 +185,7 @@
           // Steht in den Feldern dasselbe wie im Verzeichnis, reicht diese Antwort; sonst (von Hand getippt) noch einmal fragen
           var gleich = ['telefon', 'email'].every(function (f) { var i = document.querySelector('[data-fb-feld="' + f + '"]'); return !i || i.value.trim() === (j[f] || ''); });
           if (gleich) { fremdLauf++; fremdZeigen(j); } else fremdHolen();
-        }).catch(function () { /* ohne Vorbelegung weiter */ });
+        }).catch(function () { fragtNach = ''; kurz(); /* ohne Vorbelegung weiter */ });
     };
     // Bögen aus einem festen Link, die auf diesen Namen und dieses Geburtsdatum warten (Entwurf C): Die Karte fragt, zugeordnet wird nur mit „Ja“.
     var wartet = document.getElementById('fb-wartet');

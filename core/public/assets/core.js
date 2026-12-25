@@ -2204,7 +2204,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (bisher !== null && bisher !== login) P.alleVergessen();
       sessionStorage.setItem('ph-login', login);
     } catch (e) { /* ohne sessionStorage */ }
-    if (P.lesen()) document.documentElement.classList.add('ph-hat');      // Platz für die Karte mit Icons freihalten (core.css, pk-gleich)
+    document.documentElement.classList.toggle('ph-hat', !!P.lesen());      // vorab.js hat es nur vermutet (der Patient kann abgelaufen sein)
     var offen = document.querySelector('[data-ph-oeffnet]');
     // data-ph-klick: gilt nur für den Klick selbst – „Neu laden“ und „Zurück“ verdrängen keinen inzwischen gewählten Patienten (Anliegen im Telefon)
     var weg = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0] || {}).type;
@@ -3974,8 +3974,11 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     karte.phBreite = breit;
     karte.classList.toggle('eng', breit < 1200); karte.classList.toggle('handy', breit < 600);
     if (raster) Array.prototype.forEach.call(raster.querySelectorAll('.pk-gruppe'), function (g) { g.hidden = !g.querySelector(':scope > :not([hidden])'); });
-    var noetig = 282 + Array.prototype.reduce.call(raster && breit < 1200 ? karte.querySelectorAll(':scope > .pk-raster > .pk-gruppe, :scope > :is(.pk-knoepfe, .pk-tabs)') : [], function (a, e) { return a + e.offsetWidth; }, 0);
-    karte.classList.toggle('schmal', breit < 880 || noetig > breit);
+    var braucht = function () { return 282 + Array.prototype.reduce.call(raster ? karte.querySelectorAll(':scope > .pk-raster > .pk-gruppe, :scope > :is(.pk-knoepfe, .pk-tabs)') : [], function (a, e) { return a + e.offsetWidth; }, 0); };
+    // Umschalter der Kasse („T2m-Rechnung“ | „IGeL“): mit Wort, solange es dadurch nicht zu eng wird; in der schmalen Form ist neben dem Namen Platz
+    var worte = breit >= 600 && breit < 1200 && !!karte.querySelector(':scope > .pk-tabs:not([hidden])');
+    karte.classList.toggle('worte', worte); if (worte && breit >= 880 && braucht() > breit) karte.classList.remove('worte');
+    karte.classList.toggle('schmal', breit < 880 || breit < 1200 && braucht() > breit);
     karte.classList.toggle('langer-name', !!name && name.textContent.length > 30);
     if (raster) {
       raster.hidden = !raster.querySelector('.pk-gruppe:not([hidden])');
@@ -4980,7 +4983,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (hat('einwilligung')) einwilligungTeil(karte, k, stand, box);
     smsFrage(karte, stand); versicherungTeil(karte, k, stand, box); heimTeil(karte, k, stand, box); if (hat('auskunft')) auskunftTeil(karte, k, stand, box); t2medTeil(karte, k, stand, box); pruefTeil(karte, k, stand, box);
     if (karte.phListe) karte.phListe.stellen();
-    platzieren(karte); kachelZahl(k, raster.querySelectorAll('.pk-k:not([hidden])').length); zeileGemerkt(k, !reihe.hidden);
+    platzieren(karte); kachelZahl(k, raster.querySelectorAll('.pk-k:not([hidden])').length); if (hat('offen')) zeileGemerkt(k, !reihe.hidden);      // ohne = die Seite zeigt das Offene selbst: sagt nichts über die nächste
   }
   /** „geb. 01.04.1970“ bekommt das Alter dahinter („ · 56 Jahre“, im ersten Jahr Monate); Karten, die es schon nennen, bleiben. */
   function alter(karte) {
@@ -5006,11 +5009,12 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     freihalten(karte, k);
     s.lauf.then(function (stand) { if (gilt()) ruhig(function () { if (gilt()) einfuegen(karte, function () { zeichnen(karte, k, stand); }); }); });
   }
-  var geplant = false;
+  // Erst wenn auch die Skripte des Moduls gelaufen sind (DOMContentLoaded): Bis dahin hält core.css den Platz frei (html:not(.ph-da)).
+  var geplant = true;
   function alle() { geplant = false; document.documentElement.classList.add('ph-da'); Array.prototype.forEach.call(document.querySelectorAll('.patient-karte'), function (karte) { alter(karte); if (!karte.phBreite) { platzieren(karte); if (breite) breite.observe(karte); } if (karte.phKarte || karte.hasAttribute('data-pk-wer')) karteLaden(karte); }); }
   function planen() { if (!geplant) { geplant = true; requestAnimationFrame(alle); } }
   if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pk-wer', 'data-pk-ohne', 'data-pk-vorgang', 'data-pk-besuch', 'data-pk-liste'] });
-  planen();
+  if (document.readyState === 'complete') alle(); else document.addEventListener('DOMContentLoaded', alle);
   // Mit der endgültigen Schrift sind die Marken etwas breiter oder schmaler: noch einmal messen
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { Array.prototype.forEach.call(document.querySelectorAll('.patient-karte'), platzieren); });
 

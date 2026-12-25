@@ -108,5 +108,29 @@ class Schriftstufen(unittest.TestCase):
                 self.assertEqual(fremd, [], 'Farbe ist keine feste Stufe (Liste oben in core.css)')
 
 
+    def test_patientenleiste_lesbar(self):
+        """Pastelltöne nach der Versicherung: Schrift und Zeichen mindestens 4,5:1, der Rand der Icons, der den Stand zeigt, mindestens 3:1."""
+        css = (WURZEL / 'core/public/assets/core.css').read_text()
+        stufen = dict(re.findall(r'--([a-z]+-\d+|weiss): (#[0-9a-f]{6})', css))
+        grund = [re.search(r'\.patient-karte\.v-' + art + r' \{ --pk-grund: var\(--([a-z]+-\d+)\)', css).group(1) for art in ('privat', 'hzv', 'gesetzlich')]
+        self.assertEqual(grund, ['blau-1', 'orange-1', 'gruen-2'])
+
+        def hell(name):
+            c = [int(stufen[name][i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+        def kontrast(a, b):
+            x, y = sorted((hell(a), hell(b)), reverse=True)
+            return (x + 0.05) / (y + 0.05)
+        for g in [*grund, 'weiss']:
+            for f in ('grau-9', 'grau-10', 'grau-11', 'gruen-8', 'gelb-5', 'rot-8', 'rot-9', 'blau-5'):
+                self.assertGreaterEqual(kontrast(f, g), 4.5, f'{f} auf {g}')
+            self.assertGreaterEqual(kontrast('gruen-6', g), 3, g)
+        self.assertRegex(css, r'\.pk-k\.ok \{ border-color: var\(--gruen-6\)')
+        self.assertRegex(css, r'\.pk-k\.warn \{ border-color: var\(--gelb-5\)')
+        self.assertRegex(css, r'\.pk-k\.err \{ border-color: var\(--rot-9\)')
+
+
 if __name__ == '__main__':
     unittest.main()

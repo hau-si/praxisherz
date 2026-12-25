@@ -12,7 +12,7 @@ main.modul { max-width: 1400px; }
 .start-grid { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .start-left { height: calc(100vh - 176px - var(--ks-kopf, 0px) - var(--ks-rueck, 0px)); min-height: 440px; display: flex; flex-direction: column; box-sizing: border-box; }
 .start-right { min-width: 0; }
-html:not(.ph-da) #pk-platz { min-height: 58px; }        /* bis die Skripte laufen, danach start.js */
+html:not(.ph-da) #pk-platz { min-height: var(--pk-platz, 58px); }        /* bis die Skripte laufen, danach start.js */
 .work-frame { width: calc(100% + 4px); height: calc(100vh - 172px - var(--ks-kopf, 0px) - var(--ks-rueck, 0px)); min-height: 440px; margin: -4px -2px 0; border: 0; background: transparent; display: block; }
 .inbox-list { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
 .inbox-list:empty { display: none; }
@@ -88,8 +88,8 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 .pk-tab[aria-pressed="true"] { border-color: #12695d; background: #12695d; color: #ffffff; }
 .pk-tab[aria-pressed="true"]:hover { filter: none; }
 /* Wird es eng, tragen die beiden nur ihr Symbol (Wort im Titel); in der schmalen Karte und am Handy ebenso, in der Zeile des Namens */
-#patient-karte.eng .pk-tab { width: 34px; padding: 0; }
-#patient-karte.eng .pk-tab > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#patient-karte.eng:not(.worte) .pk-tab { width: 34px; padding: 0; }
+#patient-karte.eng:not(.worte) .pk-tab > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #patient-karte.handy .pk-tab { width: 44px; min-height: 44px; }
 /* Handy: Die beiden stehen rechts neben den Icons (die sich wischen lassen), Name und „Versand“ haben die ganze Breite */
 #patient-karte.handy > .pk-text { flex: 1 0 calc(100% - 92px); }

@@ -390,7 +390,7 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   - Ein Klick auf Name oder T2med-Etikett öffnet die Akte in T2med (`POST /arbeitsplatz/akte` mit der Patientennummer, GDT über den
     Praxisherz-Agent), wenn die Patientennummer bekannt ist.
   - Hat ein Modul zwei Arbeitsflächen für den Patienten (Kasse: offene T2med-Rechnung und IGeL-Liste), stehen kompakte Umschalter in der
-    obersten Zeile der Karte vor „Entfernen“ (`.pk-tabs`, nur Symbol mit Hinweis: „T2m-Rechnung“, „IGeL“). Die Mitte wechselt, das Bezahl- bzw. Abschlussfeld bleibt rechts an derselben Stelle.
+    obersten Zeile der Karte vor „Entfernen“ (`.pk-tabs`: „T2m-Rechnung“, „IGeL“; ist es zu eng, nur das Symbol mit Hinweis). Die Mitte wechselt, das Bezahl- bzw. Abschlussfeld bleibt rechts an derselben Stelle.
   - Der Name hat Vorrang: Er wird nicht gekürzt; ist zu wenig Platz, rücken die Icons in eine zweite Zeile.
   - Ohne Patient darf die Karte das Eingabefeld für den Namen tragen.
   - **Der Patient steht nur in dieser Karte, nie ein zweites Mal als Formular** (Durchsicht vom 19.12.2026). Braucht ein Modul weitere
@@ -489,13 +489,14 @@ Aufbau (core.js, überall gleich):
 core.js setzt nach der Breite der Leiste, nicht des Fensters, `.eng` (unter 1200 px, engere Abstände), `.schmal` (unter 880 px oder wenn kein Platz für den Namen bliebe: Icons in einer zweiten Zeile) und
 `.handy` (unter 600 px).
 
-**Am Handy** ist die Leiste zwei knappe Zeilen hoch (etwa 102 px), damit die Arbeit ohne Rollen beginnt. Versteckt wird nichts:
+**Am Handy** ist die Leiste zwei knappe Zeilen hoch (98 px), damit die Arbeit ohne Rollen beginnt. Versteckt wird nichts:
 
 - Erste Zeile: Name in 18 px (über 30 Zeichen 16 px, nie gekürzt), darunter die Angaben; rechts die Knöpfe des Moduls und „Entfernen“. Ein Knopf mit wichtigem Wort (`pk-wort`, „Patient stimmt“) bekommt eine eigene Zeile.
 - Zweite Zeile: die Icons, 38 px groß mit unsichtbarem Rand (44 px zum Tippen). Passen nicht alle, lassen sie sich wischen; rechts liegt dann ein Pfeil, mit Punkt, wenn dahinter noch etwas zu fragen ist.
   Tastatur und Vorleseprogramm erreichen jedes Icon ohne ihn.
 - Die Notiz in der Zeile mit dem Offenen klappt beim Antippen ganz auf, mit Name, Datum und dem Weg zur Übersicht.
 - **Nichts rutscht nach:** Icons und die Zeile mit dem Offenen haben ihren Platz schon, bevor die Module geantwortet haben (`freihalten`; der Browser merkt sich je Modul die Zahl der Icons und ob es zuletzt etwas Offenes gab).
+  Noch bevor ein Skript läuft, hält core.css ihn frei (`--pk-platz`; `vorab.js` im Kopf der Seite setzt dafür `ph-hat` und `ph-zeile`). Ein Platz, den erst das Skript des Moduls füllt, trägt `pk-gleich`.
   Wer etwas in die Leiste einbaut, das später kommt, hält ihm den Platz genauso frei. Die Höhen prüft `tests/browser/test_patientenkopf_lage.py`.
 
 Nur die Kasse (Umschalter, Rechnung aus dem Eingang)

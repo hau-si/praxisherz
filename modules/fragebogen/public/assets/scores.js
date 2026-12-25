@@ -209,7 +209,7 @@
         alles();
       }).catch(function (e) {
         if (t2med() && /T2med/.test(e.message)) { try { sessionStorage.removeItem('fb-patient'); } catch (x) { /* egal */ } return laden(); }
-        meldung(e.message, false);
+        document.getElementById('sc-patient').classList.remove('sc-wartet'); meldung(e.message, false);
       });
     }
     function uebernehmen(j) { stand = j; alles(); }
@@ -248,7 +248,7 @@
       if (!(ph && ph.quelle) && (hand().name || hand().geburtsdatum)) { handSetzen({}); schliessen(); laden(); }
     }
     function patientZeichnen() {
-      var karte = leeren(document.getElementById('sc-patient'));
+      var karte = leeren(document.getElementById('sc-patient')); karte.classList.remove('sc-wartet');
       var oben = document.getElementById('sc-pkarte');
       var p = stand.patient, t = t2med();
       anhang = true;
