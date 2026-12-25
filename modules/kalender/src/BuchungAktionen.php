@@ -5,12 +5,20 @@ namespace PraxisherzKalender;
 /** Knöpfe für Terminlink, mehrere Termine, Anruftermin. Form und Regeln: Aktionen::EIGENE. */
 final class BuchungAktionen {
     /** Aktion → nötiges Recht */
-    public const RECHTE = [];
+    public const RECHTE = ['nicht-erreicht' => 'kalender'];
     /** Aktion → Text für „Rückgängig“ ohne Punkt, mit ihm beginnt die Meldung (Rueckgaengig::merkenEigen) */
     public const RUECK = [];
 
     /** @param array<string,mixed> $in @return array{0:string, 1:string} Meldung, Ziel innerhalb des Moduls */
-    public static function tun(\PraxisherzModul $k, array $in, string $login, string $wer): array { throw new \InvalidArgumentException('Unbekannte Aktion.'); }
+    public static function tun(\PraxisherzModul $k, array $in, string $login, string $wer): array {
+        $id = is_scalar($in['id'] ?? null) ? (int)$in['id'] : 0;
+        switch ($in['aktion'] ?? '') {
+            case 'nicht-erreicht':
+                Anruf::nichtErreicht($k, $id, is_scalar($in['fassung'] ?? null) && $in['fassung'] !== '' ? (int)$in['fassung'] : null, $wer);
+                return ['', '/?tag=' . (Zeit::tag($in['von_tag'] ?? null) ?? Zeit::heute()) . '&id=' . $id];
+        }
+        throw new \InvalidArgumentException('Unbekannte Aktion.');
+    }
 
     /** Wohin nach einem Fehler, '' = Tagesliste oder Einstellungen */
     public static function zurueck(array $in, \Throwable $e): string { return ''; }

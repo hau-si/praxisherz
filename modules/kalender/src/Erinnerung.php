@@ -187,8 +187,11 @@ final class Erinnerung {
 
     // ---- Wortlaut ---------------------------------------------------------------------------------------------------
 
-    /** Der Satz in der Nachricht: [„wir erinnern an Ihren Termin am …“, „Ihr Termin ist am …“] */
-    private static function satz(string $was, string $wann): array { return ['wir erinnern an Ihren Termin' . $was . ' am ' . $wann . '.', 'Ihr Termin' . $was . ' ist am ' . $wann . '.']; }
+    /** Der Satz in der Nachricht: [„wir erinnern an Ihren Termin am …“, „Ihr Termin ist am …“]; am Telefontermin derselbe wie beim Vergeben, mit Datum und nie mit „morgen“ */
+    private static function satz(string $was, string $wann, bool $anruf): array {
+        if ($anruf) return [$s = str_replace(Anruf::WAS, $was, Anruf::satz('neu', $wann)), ucfirst($s)];
+        return ['wir erinnern an Ihren Termin' . $was . ' am ' . $wann . '.', 'Ihr Termin' . $was . ' ist am ' . $wann . '.'];
+    }
 
     /**
      * Wortlaut, einzige Stelle, auch für jede Vorschau. In eine SMS passt die erste Fassung bis 160 Zeichen; Name und Terminart nur, wenn die Praxis das erlaubt hat, in der SMS
@@ -196,24 +199,25 @@ final class Erinnerung {
      * @param array<string,mixed> $t Termine::eins() oder tag, uhr, art_name, patient
      */
     public static function text(\PraxisherzModul $k, array $t, string $weg = 'sms', ?string $code = null): string {
-        $wann = Zeit::satz($t['tag'], $t['uhr']);
+        $anruf = Anruf::istAnruf($t);
+        $wann = Zeit::satz($t['tag'], $t['uhr'], $anruf);
         $link = Aenderlink::mitCode($code ?? (Absagelink::gilt($k) ? Aenderlink::platz($t) : ''));
         $beides = Aenderlink::verschieben($t) && ($code === null || mb_strlen($code) !== mb_strlen(Aenderlink::PLATZ));      // der Code allein führt nur zum Absagen
         $name = $k->darfNennen('name') ? $k->textEinsetzen('{{anrede}}', ['anrede' => \PraxisherzModul::anrede($t['patient'])], $weg) : '';
         $was = $k->darfNennen('termin') ? ' (' . $t['art_name'] . ')' : '';
         if ($weg === 'mail') {
             $telefon = Woerter::praxis($k)[1];
-            return ($name !== '' ? $name : 'Guten Tag') . ",\n\n" . self::satz($was, $wann)[0] . "\n\n" . ($link !== '' ? ($beides ? 'Ändern oder absagen: ' : 'Absagen: ') . $link . "\n\n" : '')
+            return ($name !== '' ? $name : 'Guten Tag') . ",\n\n" . self::satz($was, $wann, $anruf)[0] . "\n\n" . ($link !== '' ? ($beides ? 'Ändern oder absagen: ' : 'Absagen: ') . $link . "\n\n" : '')
                 . ($telefon !== '' ? 'Haben Sie Fragen? Rufen Sie uns an: ' . $telefon . "\n\n" : '') . $k->signatur();
         }
         $gruss = ' ' . Nachricht::gruss($k);
         $f = [];
-        if ($name . $was !== '') foreach ($beides ? [' Ändern oder absagen: ', ' Absagen: '] : [' Absagen: '] as $was2) $f[] = [($name !== '' ? $name : 'Guten Tag') . ', ' . self::satz($was, $wann)[0], $was2];
-        [$lang, $kurz] = self::satz('', $wann);
+        if ($name . $was !== '') foreach ($beides ? [' Ändern oder absagen: ', ' Absagen: '] : [' Absagen: '] as $was2) $f[] = [($name !== '' ? $name : 'Guten Tag') . ', ' . self::satz($was, $wann, $anruf)[0], $was2];
+        [$lang, $kurz] = self::satz('', $wann, $anruf);
         if ($beides) array_push($f, ['Guten Tag, ' . $lang, ' Ändern oder absagen: '], [ucfirst($lang), ' Ändern oder absagen: ']);
         array_push($f, [ucfirst($lang), ' Absagen: '], [$kurz, ' Absagen: ']);
         $f = array_map(static fn(array $x): array => [$x[0] . $x[1], $link, $gruss], $link !== '' ? $f : []);
-        if ($link === '' && $name . $was !== '') $f[] = ($name !== '' ? $name : 'Guten Tag') . ', ' . self::satz($was, $wann)[0] . $gruss;
+        if ($link === '' && $name . $was !== '') $f[] = ($name !== '' ? $name : 'Guten Tag') . ', ' . self::satz($was, $wann, $anruf)[0] . $gruss;
         return Nachricht::kuerzen([...$f, 'Guten Tag, ' . $lang . $gruss], $wann);
     }
 

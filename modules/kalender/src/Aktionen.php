@@ -175,7 +175,8 @@ final class Aktionen {
             'vergeben' => '/vergeben?art=' . rawurlencode(mb_substr($f('terminart'), 0, 30)) . $mehr . (preg_match('/^[0-9a-f]{32}$/D', $f('vorgang')) ? '&vorgang=' . $f('vorgang') : ''),
             'verlegen' => $id ? '/verlegen?id=' . $id . $mehr : '',
             'angaben' => $id ? '/angaben?id=' . $id : '',
-            default => '',
+            // Schnellleiste: Fehlt die Nummer für den Anruf, steht das Feld auf der ganzen Seite
+            default => $f('aktion') === 'vergeben' && Anruf::istAnruf((array)Terminarten::eine($f('terminart'))) ? '/vergeben?art=' . $f('terminart') . $mehr : '',
         };
     }
 

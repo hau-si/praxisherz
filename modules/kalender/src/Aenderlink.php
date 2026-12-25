@@ -65,7 +65,7 @@ final class Aenderlink {
     public static function fuerHomepage(): array {
         $regeln = [];
         foreach (Speicher::zeilen('SELECT * FROM terminarten ORDER BY nr') as $a) if (($nr = self::nummer($a)) > 0) $regeln[$nr] = ['v' => Verschieben::erlaubt($a), 'bis' => (int)$a['aendern_bis'], 'warn' => (int)$a['warn_minuten'], 'text' => (string)$a['warn_text'],
-            'vor' => (int)$a['vorbereitung_link'] === 1 ? (string)$a['vorbereitung'] : '', 'a' => false];
+            'vor' => (int)$a['vorbereitung_link'] === 1 ? (string)$a['vorbereitung'] : '', 'a' => Anruf::istAnruf($a)];
         return ['nr' => self::nummer(Terminarten::eine(Online::art())), 'neu' => self::neuTage(), 'vermerk' => Zaehler::an(), 'regeln' => $regeln];
     }
 }

@@ -17,7 +17,7 @@ final class Karte {
         $offen = $verlauf = [];
         foreach (Termine::fuerPatient($k, $patient) as $t) {
             $kommt = in_array($t['stand'], Termine::OFFEN, true) && $t['tag'] >= Zeit::heute();
-            $z = \PraxisherzKarte::eintrag($t['beginn'], $t['art_name'], ['text' => Zeit::kurz($t['tag']) . ', ' . $t['uhr'] . ' Uhr', 'stand' => Termine::STAENDE[$t['stand']], 'stufe' => ['fertig' => 'ok', 'da' => 'info', 'nicht_erschienen' => 'warn'][$t['stand']] ?? '',
+            $z = \PraxisherzKarte::eintrag($t['beginn'], $t['art_name'], ['text' => Zeit::kurz($t['tag']) . (Anruf::istAnruf($t) ? ', Anruf ab ' : ', ') . $t['uhr'] . ' Uhr', 'stand' => Anruf::istAnruf($t) ? Anruf::stand($t['stand']) : Termine::STAENDE[$t['stand']], 'stufe' => ['fertig' => 'ok', 'da' => 'info', 'nicht_erschienen' => 'warn'][$t['stand']] ?? '',
                 'symbol' => 'kalender', 'link' => $base . '/?tag=' . $t['tag'] . '&id=' . $t['id'], 'bereich' => 'Termine']);
             if ($kommt) $offen[] = $z; else array_unshift($verlauf, $z);
         }

@@ -1,0 +1,11 @@
+/* Kalender: Telefontermin und mehrere Termine. Farben und Größen aus den festen Stufen der Basis. */
+/* Telefontermin */
+.kal-ab { display: block; font-size: 12px; font-weight: 400; line-height: 1; color: #4f635e; } .kal-wblock .kal-ab, .kal-wt .kal-ab, .kal-liste.kurz .kal-ab { display: inline; font-size: 13px; }
+.kal-tel svg { width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; color: #315f53; }
+.kal-rufnr { font-size: 18px; white-space: nowrap; margin-right: 6px; }
+.kal-knoepfe:has(> .kal-apparat:not([hidden])) { flex-wrap: wrap; } .kal-apparat { flex-basis: 100%; text-align: right; font-size: 14px; color: #203c43; } .kal-apparat[hidden] { display: none; } .kal-apparat > span { font-weight: 650; }
+.kal-anrufwahl { margin: 16px 0 0; } .kal-anrufwahl > label.check { margin: 0; } .kal-anrufwahl .kal-nur-an, .kal-anrufwahl .kal-nur-aus { padding-left: 28px; } .kal-anrufwahl p { margin: 8px 0; font-size: 14px; } .kal-anrufwahl p.kal-warn { padding: 9px 12px; border-radius: 10px; background: #fff0ca; color: #6b4d00; }
+.kal-anrufwahl small.muted { display: block; margin-top: 6px; font-size: 13px; }
+.kal-anrufwahl:not(:has([data-kal-anruf]:checked)) .kal-nur-an, .kal-anrufwahl:has([data-kal-anruf]:checked) .kal-nur-aus { display: none; }
+@media screen { html.kal-ohne-namen label:has(> [data-kal-rueckruf]) { display: none !important; } }
+@media (max-width: 900px) { .kal-apparat { text-align: left; } .kal-z:has(.kal-rufnr) .kal-knoepfe, .kal-z:has([data-kal-anrufen]) .kal-knoepfe { flex-wrap: wrap; justify-content: flex-start; } }

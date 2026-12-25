@@ -60,7 +60,7 @@ final class WocheAnsicht extends Ansicht {
             }
         }
         // Was in keinem Block steht: eingeschoben, oder die Terminzeiten wurden geändert
-        foreach ($termine as $t) $bloecke[] = [Zeit::minuteVon($t['beginn']), '<a class="kal-wt pf-' . $t['farbe'] . ' ' . $t['stand'] . '" href="' . self::ziel($t) . '"><b>' . $t['uhr'] . '</b> ' . self::name($t['name'], 'span') . '<small>' . self::h($t['art_name']) . ($t['eingeschoben'] ? ', eingeschoben' : '') . '</small></a>'];
+        foreach ($termine as $t) $bloecke[] = [Zeit::minuteVon($t['beginn']), '<a class="kal-wt pf-' . $t['farbe'] . ' ' . $t['stand'] . '" href="' . self::ziel($t) . '">' . BuchungAnsicht::vorUhr($t) . '<b>' . $t['uhr'] . '</b> ' . self::name($t['name'], 'span') . '<small>' . self::h($t['art_name']) . ($t['eingeschoben'] ? ', eingeschoben' : '') . '</small></a>'];
         usort($bloecke, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
         $zu = array_filter([$lage['zu'], ...array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren'])]);
         $noch = $am >= $heute && $lage['zu'] === '' && $bloecke && !Tagessperre::gilt($am) && (int)Zeit::punkt($am, 1440) > Zeit::jetzt();
@@ -103,7 +103,8 @@ final class WocheAnsicht extends Ansicht {
             $klein = $w ? '<small>' . self::h($kurz ? $w['kurz'] : $w['wort']) . '</small>' : '';
             foreach ($dort as $t) {
                 unset($termine[$t['id']]);
-                $o .= $kurz ? '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '" title="' . $t['uhr'] . ' ' . self::h($t['name'] . self::bei($t['id'])) . '" aria-label="' . $t['uhr'] . ' ' . self::h($t['name']) . '" data-kal-kurz="' . $t['uhr'] . ' vergeben">' . $uhr . '</a>' : '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '"><b>' . $uhr . '</b> ' . self::name($t['name'], 'span') . (($b = self::bei($t['id'])) !== '' ? '<small>' . self::h(substr($b, 2)) . '</small>' : '') . '</a>';
+                $um = Anruf::istAnruf($t) ? 'Anruf ab ' . $t['uhr'] : $t['uhr'];
+                $o .= $kurz ? '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '" title="' . $um . ' ' . self::h($t['name'] . self::bei($t['id'])) . '" aria-label="' . $um . ' ' . self::h($t['name']) . '" data-kal-kurz="' . $um . ' vergeben">' . $uhr . '</a>' : '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '">' . BuchungAnsicht::vorUhr($t) . '<b>' . $uhr . '</b> ' . self::name($t['name'], 'span') . (($b = self::bei($t['id'])) !== '' ? '<small>' . self::h(substr($b, 2)) . '</small>' : '') . '</a>';
             }
             // Neben einem vergebenen Termin steht nur, was bei einer anderen Person noch frei ist
             if ($dort && !$p['frei']) continue;
