@@ -106,6 +106,7 @@ const ROUTEN = [
     'POST /konto/email' => [['POST', '/konto/email', K_ANGEMELDET, ['ausgelassen' => 'braucht den Mailversand']]],
     'POST /konto/handy' => [['POST', '/konto/handy', K_ANGEMELDET, ['ok' => [200, 303, 422], 'post' => ['handy' => '']]]],
     'POST /konto/t2med' => [['POST', '/konto/t2med', K_ANGEMELDET, ['ok' => [200, 303, 422], 'post' => ['aktion' => 'loeschen']]]],
+    'POST /konto/drucken' => [['POST', '/konto/drucken', K_ANGEMELDET, ['ok' => [303, 422], 'post' => ['bon' => '']]]],
     'POST /konto/arbeitsplatz' => [['POST', '/konto/arbeitsplatz', K_ANGEMELDET, ['ok' => 303, 'post' => ['platz' => '']]]],
     'POST /konto/name' => [['POST', '/konto/name', K_ANGEMELDET, ['ok' => [200, 303, 422], 'post' => ['display' => 'Carla Beispiel']]]],
     'POST /konto/email-code' => [['POST', '/konto/email-code', K_ANGEMELDET, ['ok' => [303, 422], 'post' => ['code' => '0000000000000000']]]],

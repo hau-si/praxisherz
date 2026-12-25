@@ -33,6 +33,12 @@ final class StartSeite {
     /** Überfällige Punkte „Für den nächsten Kontakt“ (Kontaktliste::stand), nur mit dem Recht auf das Verzeichnis; von Web gesetzt. */
     public int $kontaktliste = 0;
 
+    /** Drucker je PC: mit mehreren Druckern je Rolle nennt die Störung den Drucker und wer dort druckt; von Web gesetzt. */
+    public ?Druckplatz $druckplatz = null;
+    public ?string $pc = null;
+    /** @var array<string,string> PC → Name */
+    public array $pcNamen = [];
+
     private static function zeit(): \DateTimeImmutable {
         $z = new \DateTimeZone('Europe/Berlin');
         if (self::$jetzt !== null) return new \DateTimeImmutable(self::$jetzt, $z);
@@ -86,6 +92,17 @@ final class StartSeite {
             foreach ($this->printers?->status()['queues'] ?? [] as $q) {
                 if ($q['state'] !== 'gestoppt' || $q['modul'] !== '') continue;
                 $rolle = array_search($q['name'], $this->rollen, true);
+                $d = $this->druckplatz;
+                if ($d !== null && ($d->mehrere() || $d->jePc())) {
+                    // Mehrere Drucker: Name und wer dort druckt; am eigenen Drucker führt die Zeile zu „Heute woanders drucken“.
+                    $wer = $d->nutzung((string)$q['name'], $this->pcNamen);
+                    if ($rolle === false && !$wer && !$this->admin) continue;
+                    $weiter = $rolle !== false && $this->pc !== null && in_array($rolle, $d->mehrere(), true);
+                    $out[] = ['titel' => ($rolle !== false ? (self::DRUCKER[$rolle] ?? 'Drucker') . ' „' . $q['name'] . '“' : 'Drucker „' . $q['name'] . '“'),
+                        'text' => 'druckt nicht – Strom, Papier und Kabel prüfen' . ($weiter ? ' oder heute woanders drucken' : ($rolle === false && $wer ? ' (' . implode('; ', $wer) . ')' : '')),
+                        'icon' => '/verwaltung/drucker', 'link' => $weiter ? '/konto#drucken' : ($this->admin ? '/verwaltung/drucker' : '')];
+                    continue;
+                }
                 if ($rolle === false && !$this->admin) continue;
                 $out[] = ['titel' => $rolle !== false ? (self::DRUCKER[$rolle] ?? 'Drucker') : 'Drucker ' . $q['name'], 'text' => 'druckt nicht – Strom, Papier und Kabel prüfen',
                     'icon' => '/verwaltung/drucker', 'link' => $this->admin ? '/verwaltung/drucker' : ''];

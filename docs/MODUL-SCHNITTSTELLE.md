@@ -27,7 +27,7 @@ und für dieses Modul Admin ist oder mindestens ein Recht hat. Ein Basis-Admin h
 | `X-Praxisherz-Csrf` | `PRAXISHERZ_CSRF` | CSRF-Marke dieser Sitzung für dieses Modul (64 Hexzeichen) |
 | `X-Praxisherz-Bestaetigt` | `PRAXISHERZ_BESTAETIGT` | Unix-Zeit der letzten Bestätigung mit Passwort+OTP oder Passkey |
 | `X-Praxisherz-Menue` | `PRAXISHERZ_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, rechte je Anwendung – fehlt bei Admins des Moduls; für die Suche –, admin, login, name, farbe = Farbe der Person 1–20 für den Kopf der Seitenleiste, notruf = Knöpfe des Notfallrufs, setzt nur der Rahmen der Basis ein), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
-| `X-Praxisherz-Drucker` | `PRAXISHERZ_DRUCKER` | Zuordnung der Drucker aus Einrichtung → Drucker (URL-kodiertes JSON: buero, bon, etikett, bonbreite, etikettformat); im PHP-Helfer `druckerRollen()`, `bonBreite()`, `etikett()` |
+| `X-Praxisherz-Drucker` | `PRAXISHERZ_DRUCKER` | Drucker für diese Anfrage (URL-kodiertes JSON: buero, bon, etikett, bonbreite, etikettformat): der des PCs, an dem der Browser sitzt, sonst der für alle; im PHP-Helfer `druckerRollen()`, `bonBreite()`, `etikett()`, siehe „Drucker je PC“ |
 | `X-Praxisherz-Praxis` | `PRAXISHERZ_PRAXIS` | Praxisname und Anschrift (URL-kodiertes JSON: name, street, city, contact); im PHP-Helfer `praxis()` |
 | `X-Praxisherz-Pfad` | `PRAXISHERZ_PFAD` | Webpfad des Moduls, z. B. `/kasse` |
 | `X-Praxisherz-Personen` | `PRAXISHERZ_PERSONEN` | nur mit `[web] personen = true` (core_api 2): aktive Konten mit Zugang zu diesem Modul (URL-kodiertes JSON: `l` Anmeldename, `n` Name, `g` Gruppen, `a` Modul-Admin, `r` Rechte im Modul, `f` Farbe der Person 1–20 – im PHP-Helfer `farbe`, 0 = unbekannt; als Klasse `pf-<n>` setzt `core.css` die Variable `--pf`; nur mit `personen = "kontakt"` dazu `e` bestätigte E-Mail-Adresse und `m` Handynummer; nur für Dokumente und Telefon `v` = Anmeldename der ärztlichen Vertretung (Einrichtung → Benutzer und Gruppen → Vertretung), im PHP-Helfer `vertretung`, '' = keine; hat sie im Modul nicht das nötige Recht, behandelt das Modul sie wie keine); im PHP-Helfer `personen()`, 30 Sekunden zwischengespeichert |
@@ -321,7 +321,7 @@ $k->etikett();   // ['breite' => 50, 'hoehe' => 25, 'dpi' => 203, 'name' => '50x
 $k->etikettenDrucken([['titel' => 'Handschuhe M', 'zeilen' => ['Lieferant'], 'qr' => 'https://…']], 'Etiketten');
 ```
 
-Ohne zugeordneten Etikettendrucker wirft `etikettenDrucken()` eine `RuntimeException` mit Hinweis auf Einrichtung → Drucker.
+Ohne zugeordneten Etikettendrucker wirft `etikettenDrucken()` eine `RuntimeException` mit Hinweis auf Einrichtung → Drucker. Größe und Auflösung gehören zum Drucker; `etikett()` liefert die des Druckers dieser Anfrage.
 
 `drucken()` ruft `lp` als Modul-Benutzer auf und liefert die Auftragsnummer; der Titel darf keine Patientendaten enthalten.
 Virtuelle Drucker des Moduls (`[[printers]]` in `module.toml`) legt die Basis beim Installieren bzw. Aktualisieren an
@@ -824,6 +824,40 @@ Unterschrift zu „Wer darf Auskunft bekommen?“ (Praxis → Verzeichnis). Kein
 - Nach der Unterschrift meldet Signatur das PDF über `\PraxisherzPatienten::melden(['auskunft' => ['kennung' => …]], $pdfPfad)`: zuerst `<name>.pdf`, dann `<name>.json` mit demselben Namen im
   Meldungsordner des Verzeichnisses. Zu wem die Kennung gehört, weiß nur die Basis; angenommen wird sie einmal, nur von der Signatur, höchstens 14 Tage und nicht nach einem Widerruf. Danach geht das PDF
   wie jedes andere Dokument nach T2med.
+
+## Drucker je PC (core_api 20)
+
+Unter Einrichtung → Drucker → Zuordnung steht je Aufgabe ein Drucker für alle PCs (`buero` = Praxisdrucker A4, `bon`, `etikett`). Hat eine Praxis
+mehrere, bekommt ein PC unter Einrichtung → Arbeitsplätze seinen eigenen (`core/php/Druckplatz.php`). Die Basis löst das je Anfrage auf, das Modul
+muss für einen Druck beim Klick nichts tun: `$k->druckerRollen()`, `$k->bonBreite()` und `$k->etikett()` liefern Drucker und Format des PCs.
+
+**Druckt ein Modul erst später oder im Hintergrund**, merkt es sich mit dem Vorgang den PC, an dem er begonnen hat (`$k->arbeitsplatz()['id'] ?? ''`),
+nie einen Drucker „von der letzten Anfrage“:
+
+```php
+$k->druckerFuer('bon', $pc);   // Drucker für diesen PC; '' oder unbekannter PC (entfernt, Handy, Tablet) = Drucker für alle
+$k->bonBreite($drucker);       // Papierbreite dieses Druckers, ebenso etikett($drucker)
+$k->druckerFuerAlle();         // Zuordnung für alle, z. B. für einen gemerkten Rückfall
+$k->amDrucker('bon');          // ' auf „Bon-2“' für title und Meldungen; '' solange es nur einen Drucker gibt
+$k->druckerStand();            // Inhalt von drucker.json oder null
+```
+
+Ohne Anfrage brauchen diese Aufrufe die Verbindung `arbeitsplatz`: Die Basis legt in den Ordner des Moduls `drucker.json` (0644, nur lesen, ersetzt
+über eine Zwischendatei, geschrieben bei Anfragen an das Modul und nur bei Änderung). **Fehlt die Datei, gibt es nichts zu unterscheiden** (kleine
+Praxis) – dann gilt der vom Modul gemerkte Drucker für alle:
+
+```json
+{"format": 1, "alle": {"buero": "A4-1", "bon": "Bon-1", "etikett": "", "bonbreite": 80, "etikettformat": {"groesse": "50x25", "dpi": 203}},
+ "mehrere": ["buero", "bon"], "drucker": {"Bon-2": {"bonbreite": 58, "etikettformat": {"groesse": "50x25", "dpi": 203}}},
+ "pcs": {"<PC>": {"name": "Anmeldung 2", "ip": "192.0.2.22", "bon": "Bon-2", "heute": {"tag": "2027-01-14", "bon": "Bon-1"}}}}
+```
+
+- `pcs` enthält nur PCs mit eigenem Drucker. `heute` gilt nur am genannten Tag und geht vor (Mein Konto → „Drucker an diesem PC“). `ip` fehlt, wenn sich
+  mehrere PCs eine Adresse teilen.
+- Im Kopf stehen `alle` (wie oben) und `mehrere` nur, wenn es etwas zu unterscheiden gibt.
+- **Nie still woanders drucken:** Ein entfernter Drucker kommt weiter mit seinem Namen zurück; `drucken()` meldet dann „ist in Praxisherz nicht
+  eingerichtet“. Diese Meldung anzeigen, nicht auf einen anderen Drucker ausweichen.
+- Knöpfe zum Drucken nennen den Drucker im `title` (`amDrucker`); keine Druckerauswahl an jedem Knopf. Für den seltenen Fall gibt es „heute woanders drucken“.
 
 ## Hinweise an Arbeitsplätze (Verbindung `arbeitsplatz`, Basis ab 0.22.0-beta.312, Agent ab 2.8.4)
 
