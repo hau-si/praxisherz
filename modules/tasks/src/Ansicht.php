@@ -9,6 +9,8 @@ namespace PraxisherzTasks;
 final class Ansicht {
     /** Etikettendrucker zugeordnet (Einrichtung → Drucker) und dessen Etikettengröße. */
     public static bool $etikettDrucker = false;
+    /** Name des Etikettendruckers an diesem PC (' „Etikett-2“'), sobald es mehrere gibt. */
+    public static string $etikettName = '';
     /** Die Basis führt die Bereiche (Einrichtung → Arbeitsplätze); dann gibt es hier keine eigene Liste mehr. */
     public static bool $bereicheBasis = false;
     public static array $etikett = ['breite' => 62, 'hoehe' => 29, 'dpi' => 203, 'name' => '62x29'];
@@ -506,7 +508,7 @@ final class Ansicht {
         if (!isset($alle[$reiter])) $reiter = $darf ? 'stamm' : 'dokumente';
         $hier = self::u('/geraete', ['geraet' => $id, 'reiter' => $reiter]);
         $o = '<p><a href="' . tk_h(self::u('/geraete')) . '">← Alle Geräte</a></p><div class="tk-aktekopf"><h2>' . tk_h($g['name']) . '</h2>' . self::tag($g['stufe_text'], $g['stufe'])
-            . '<span class="tk-fuell"></span>' . (self::$etikettDrucker ? self::form('geraet-etikett', ['id' => $id], 'inline') . '<button class="secondary small mit-icon" title="Auf dem Etikettendrucker (' . tk_h(self::etikettText()) . ')">'
+            . '<span class="tk-fuell"></span>' . (self::$etikettDrucker ? self::form('geraet-etikett', ['id' => $id], 'inline') . '<button class="secondary small mit-icon" title="Auf dem Etikettendrucker' . tk_h(self::$etikettName) . ' (' . tk_h(self::etikettText()) . ')">'
                 . self::ico('qr') . 'Etikett drucken</button></form>' : '')
             . '<a class="button secondary small mit-icon" href="' . tk_h(tk_basis() . '/geraete/etikett/' . $id) . '" target="_blank" rel="noopener">' . self::ico('qr') . (self::$etikettDrucker ? 'Im Browser' : 'Etikett drucken') . '</a></div>'
             . '<section class="card"><nav class="tk-aktereiter" aria-label="Bereiche der Geräteakte">';
@@ -838,7 +840,7 @@ final class Ansicht {
             . ($a || !self::$etikettDrucker ? '<p class="actions"><button class="primary">' . ($a ? 'Speichern' : 'Artikel hinzufügen') . '</button></p></form>'
                 // Neuer Artikel mit Etikettendrucker: zweiter Knopf druckt gleich das QR-Etikett, „2×“ merkt sich die letzte Wahl je Person.
                 : '<label class="check"><input type="checkbox" name="doppelt" value="1"' . (Bestellung::etikettDoppelt(self::$login) ? ' checked' : '') . '> Etikett 2× drucken</label>'
-                . '<p class="actions"><button class="primary">Anlegen</button><button class="secondary mit-icon" name="drucken" value="1" title="Auf dem Etikettendrucker (' . tk_h(self::etikettText()) . ')">'
+                . '<p class="actions"><button class="primary">Anlegen</button><button class="secondary mit-icon" name="drucken" value="1" title="Auf dem Etikettendrucker' . tk_h(self::$etikettName) . ' (' . tk_h(self::etikettText()) . ')">'
                 . self::ico('qr') . 'Anlegen und Etikett drucken</button></p></form>');
     }
 
@@ -909,7 +911,7 @@ final class Ansicht {
     private static function etikettKnoepfe(array $q, string $text = 'QR-Etiketten'): string {
         $u = static fn(string $f) => tk_basis() . '/bestellung/etiketten?' . http_build_query($q + ['format' => $f]);
         // Mit zugeordnetem Etikettendrucker druckt der Server direkt (Größe aus Einrichtung → Drucker); sonst Browserdruck in derselben Größe.
-        $direkt = self::$etikettDrucker ? self::form('etiketten-drucken', $q, 'inline', isset($q['artikel']) ? self::u('/bestellung', ['ansicht' => 'artikel', 'a' => (int)$q['artikel']]) : '') . '<button class="secondary small mit-icon" title="Direkt auf dem Etikettendrucker (' . tk_h(self::etikettText()) . ')">'
+        $direkt = self::$etikettDrucker ? self::form('etiketten-drucken', $q, 'inline', isset($q['artikel']) ? self::u('/bestellung', ['ansicht' => 'artikel', 'a' => (int)$q['artikel']]) : '') . '<button class="secondary small mit-icon" title="Direkt auf dem Etikettendrucker' . tk_h(self::$etikettName) . ' (' . tk_h(self::etikettText()) . ')">'
             . self::ico('qr') . 'Etikettendrucker</button></form>'
             : '<a class="button secondary small mit-icon" href="' . tk_h($u('rolle')) . '" target="_blank" rel="noopener" title="Ein Etikett je Seite, Druckfenster des Browsers (' . tk_h(self::etikettText()) . ')">' . self::ico('qr') . 'Einzeln drucken (Browser)</a>';
         return '<span class="tk-reihe"><a class="button secondary small mit-icon" href="' . tk_h($u('bogen')) . '" target="_blank" rel="noopener">' . self::ico('qr') . tk_h($text) . ' (A4-Bogen)</a>'

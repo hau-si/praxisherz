@@ -60,7 +60,7 @@ final class Bon {
         try { $k->drucken($drucker, self::datenMehrere($termine, ...self::kopf($k), breite: $k->bonBreite(), vorbereitung: $vor), 'Terminzettel', ['raw']); }
         catch (\Throwable $e) { return [false, 'Zettel wurde nicht gedruckt. ' . ($e instanceof \RuntimeException ? $e->getMessage() : '')]; }
         foreach ($ids as $id) Speicher::verlauf($k, $id, null, self::GEDRUCKT, $wer);
-        return [true, 'Zettel wird gedruckt.'];
+        return [true, 'Zettel wird' . $k->amDrucker('bon') . ' gedruckt.'];
     }
 
     /** @return array{praxis:string, telefon:string} */
@@ -78,6 +78,6 @@ final class Bon {
         try { $k->drucken($drucker, self::daten($t, ...self::kopf($k), breite: $k->bonBreite(), vorbereitung: (string)(Terminarten::eine($t['terminart'])['vorbereitung'] ?? '')), 'Terminzettel', ['raw']); }
         catch (\Throwable $e) { return 'Zettel wurde nicht gedruckt. ' . ($e instanceof \RuntimeException ? $e->getMessage() : ''); }
         Speicher::verlauf($k, $termin, null, self::GEDRUCKT, $wer);
-        return 'Zettel wird gedruckt.';
+        return 'Zettel wird' . $k->amDrucker('bon') . ' gedruckt.';
     }
 }

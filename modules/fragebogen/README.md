@@ -94,6 +94,7 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
 - Für SMS und E-Mail die Verbindungen der Basis (Einrichtung → Verbindungen); für die Ablage die T2med-Verbindung (Einrichtung → T2med).
 - Für den QR-Bon einen Bondrucker unter Einrichtung → Drucker („Wofür welcher Drucker?“ → Bondrucker); für die Anzeige am Pad das Modul Signatur mit eingerichtetem Pad.
 - Freiwillig: einen Praxisdrucker unter Einrichtung → Drucker („Wofür welcher Drucker?“), dann geht die Vorlage für den Uhrentest mit einem Klick auf Papier.
+- Hat ein PC einen eigenen Drucker (Einrichtung → Arbeitsplätze → „Drucker je PC“), drucken QR-Bon und Uhrentest dort.
 - Freiwillig: „Übersetzung (DeepL)“ für Sprachfassungen und „Übersetzung auf diesem Server“ für Antworten (beides unter Einrichtung → Verbindungen).
 
 ## Einrichten

@@ -74,6 +74,7 @@ try {
     Ansicht::$lokal = fb_lokal()->bereit();
     Ansicht::$deepl = fb_deepl()->bereit();
     Ansicht::$bon = $k->druckerRollen()['bon'] !== '';
+    Ansicht::$bonAm = $k->amDrucker('bon');
     Ansicht::$pad = Pad::bereit();
     Ansicht::$tablets = Postfach::eingerichtet() ? Tablets::liste() : [];
     $praxis = (string)($k->praxis()['name'] ?? '');

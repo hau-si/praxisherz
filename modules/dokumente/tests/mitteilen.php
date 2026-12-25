@@ -185,6 +185,13 @@ Merkblatt::ausgeben($k, $eintrag, ['merkblatt' => $r1, 'weg' => 'druck'], $anna)
 Merkblatt::drucken($k, $r1, $anna);
 check(count($gedruckt) === 1 && $gedruckt[0][1] === $pdf && !str_contains(implode(' ', $gedruckt[0][0]), 'Ruecken'), 'gedruckt, doppelter Klick nur einmal');
 check(Merkblatt::drucker($modul('')) === '' && str_contains(wirft(static fn() => Merkblatt::drucken($modul(''), $r2, $anna), 'ohne Drucker'), 'Bürodrucker'), 'ohne Bürodrucker klare Meldung');
+// Zwei Praxisdrucker: Meldung und Karte nennen den Drucker dieses PCs; gibt es ihn nicht mehr, kommt eine Meldung und nichts druckt woanders
+$zwei = static fn(string $d): PraxisherzModul => new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'erika', 'PRAXISHERZ_DRUCKER' => rawurlencode((string)json_encode(['buero' => $d, 'mehrere' => ['buero'], 'alle' => ['buero' => 'Buero']]))],
+    "$dir/verbindungen", "$dir/schluessel", "$dir/drucker.json", $lp);
+$vorher = count($gedruckt);
+check(Merkblatt::karte($zwei('Buero'), 'erika', [])['merkblaetter']['druck_am'] === 'auf „Buero“' && Merkblatt::karte($modul(), 'erika', [])['merkblaetter']['druck_am'] === '', 'Name des Druckers in der Karte');
+check(str_contains(wirft(static fn() => Merkblatt::drucken($zwei('Weg-2'), $r2, ['login' => 'carla', 'name' => 'Carla Muster']), 'entfernter Drucker'), '„Weg-2“') && count($gedruckt) === $vorher, 'entfernter Drucker: Meldung statt Druck woanders');
+
 $alt = Merkblatt::pfad(Merkblatt::eins($r1));
 Merkblatt::hochladen(dk_text_pdf([['Ruecken neu']]), 'x.pdf', $r1, $anna);
 check(!is_file($alt) && Merkblatt::eins($r1)['name'] === 'Rückenübungen' && is_file($neuPfad = Merkblatt::pfad(Merkblatt::eins($r1))), 'neue Fassung ersetzt die Datei');

@@ -147,7 +147,7 @@ function test_seiten(): void {
     [$env, , $a, $b] = dr_env();
     $w = dr_browser($env);
     $h = $w->get('/hilfe/arbeitsplatz')->body;
-    check(str_contains($h, 'id="zuordnung"') && str_contains($h, 'name="drucker_bon[' . $b . ']"') && str_contains($h, 'name="drucker_buero[' . $a . ']"') && !str_contains($h, 'drucker_etikett[') && str_contains($h, 'wie für alle (Bon-1)'), 'Drucker je PC neben Bereich und Telefon');
+    check(str_contains($h, 'id="zuordnung"') && str_contains($h, 'name="drucker_bon[' . $b . ']"') && str_contains($h, 'name="drucker_buero[' . $a . ']"') && !str_contains($h, 'drucker_etikett[') && str_contains($h, 'Bon-1 (wie für alle)'), 'Drucker je PC neben Bereich und Telefon');
     $form = ['aktion' => 'pc-zuordnen', 'pc' => [$a, $b], 'drucker_bon' => [$a => '', $b => 'Bon-2'], 'drucker_buero' => [$a => '', $b => 'A4-2']];
     check($w->post('/verwaltung/arbeitsplaetze', $form)->status === 303, 'Speichern');
     $d = new Druckplatz($env->db, new Printers($env->db));

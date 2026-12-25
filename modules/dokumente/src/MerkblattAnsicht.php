@@ -7,14 +7,14 @@ final class MerkblattAnsicht {
     /** Ändern und Hochladen: Posteingang (Anmeldung) oder Admin; ausgeben dürfen alle, die Dokumente nutzen. */
     public static function pflegen(): bool { return Ansicht::$r['eingang'] || Ansicht::$r['admin']; }
 
-    private static function zeile(array $m, bool $druck, bool $offen): string {
+    private static function zeile(array $m, bool $druck, bool $offen, string $am = ''): string {
         $id = (int)$m['id'];
         $h = dk_h((string)$m['name']);
         $pdf = dk_h(Ansicht::u('/merkblaetter/datei/' . $id));
         $o = '<li class="dk-mb' . ($offen ? ' offen' : '') . '" id="m' . $id . '" data-suche="' . dk_h($m['name'] . ' ' . $m['stichwoerter']) . '">'
             . Ansicht::form('merkblatt-stern', $id, '<input type="hidden" name="art" value="' . ($m['stern'] ? '0' : '1') . '"><button class="ib dk-mbstern' . ($m['stern'] ? ' an' : '') . '" aria-pressed="' . ($m['stern'] ? 'true' : 'false') . '" title="' . ($m['stern'] ? 'Aus meinen Favoriten nehmen' : 'Zu meinen Favoriten') . '" aria-label="' . ($m['stern'] ? 'Aus meinen Favoriten nehmen: ' : 'Zu meinen Favoriten: ') . $h . '">' . Ansicht::ico($m['stern'] ? 'stern-voll' : 'stern') . '</button>', 'inline')
             . '<span class="dk-mbname"><a href="' . $pdf . '" target="_blank" rel="noopener" title="Ansehen">' . $h . '</a><small>' . ($m['stichwoerter'] !== '' ? dk_h((string)$m['stichwoerter']) . ' · ' : '') . (int)$m['seiten'] . ((int)$m['seiten'] === 1 ? ' Seite' : ' Seiten') . ($m['link'] !== '' ? ' · auch per SMS' : '') . '</small></span><span class="dk-mbknoepfe">'
-            . ($druck ? Ansicht::form('merkblatt-drucken', $id, '<button class="button secondary small mit-icon" aria-label="Drucken: ' . $h . '">' . Ansicht::ico('drucken') . 'Drucken</button>', 'inline') : '');
+            . ($druck ? Ansicht::form('merkblatt-drucken', $id, '<button class="button secondary small mit-icon"' . ($am !== '' ? ' title="Druckt' . dk_h($am) . '"' : '') . ' aria-label="Drucken: ' . $h . '">' . Ansicht::ico('drucken') . 'Drucken</button>', 'inline') : '');
         if (self::pflegen()) $o .= '<a class="ib" href="' . dk_h(Ansicht::u('/merkblaetter', ['m' => $offen ? '' : $id])) . '#m' . $id . '" title="' . ($offen ? 'Schließen' : 'Ändern') . '" aria-label="' . ($offen ? 'Schließen: ' : 'Ändern: ') . $h . '"' . ($offen ? ' aria-expanded="true"' : '') . '>' . Ansicht::ico($offen ? 'schliessen' : 'bearbeiten') . '</a>'
             . Ansicht::form('merkblatt-loeschen', $id, '<button class="ib rot" data-loeschen="Merkblatt löschen?" title="Löschen" aria-label="Löschen: ' . $h . '">' . Ansicht::ico('loeschen') . '</button>', 'inline');
         $o .= '</span>';
@@ -44,7 +44,7 @@ final class MerkblattAnsicht {
         if (!$liste) return $o . '<p class="leerstand">' . (self::pflegen() ? 'Noch keine Merkblätter. Mit dem Plus laden Sie Ihre eigenen PDF-Dateien hoch, zum Beispiel eine Übungsanleitung.' : 'Noch keine Merkblätter. Die Anmeldung kann welche hochladen.') . '</p></section>';
         if (count($liste) > 6) $o .= '<input type="search" class="dk-mbsuche" data-filtert="#dk-mbs" placeholder="Merkblatt suchen" aria-label="Merkblatt suchen">';
         $o .= '<ul id="dk-mbs" class="dk-mbs">';
-        foreach ($liste as $m) $o .= self::zeile($m, $druck, (int)$m['id'] === $offen);
+        foreach ($liste as $m) $o .= self::zeile($m, $druck, (int)$m['id'] === $offen, $k->amDrucker('buero'));
         return $o . '</ul></section>';
     }
 }

@@ -41,6 +41,8 @@ final class Ansicht {
     public static array $tablets = [];
     /** Bondrucker zugeordnet (Einrichtung → Drucker)? */
     public static bool $bon = false;
+    /** Name des Bondruckers an diesem PC (' auf „Bon-2“'), sobald es mehrere gibt. */
+    public static string $bonAm = '';
     /** Mindestens ein Unterschriftenpad im Modul Signatur eingerichtet? */
     public static bool $pad = false;
     /** Lokale Übersetzung (LibreTranslate) eingerichtet? */
@@ -503,7 +505,7 @@ final class Ansicht {
                     . '<p class="fb-link"><code>' . fb_h($link) . '</code></p>';
                 if (self::$r['einladen']) {
                     $n = $k->nachrichtenBereit();
-                    $o .= '<div class="fb-aktionen">' . self::form('senden', $hier + ['weg' => 'druck'], 'inline') . '<button class="' . (self::$bon ? 'primary' : 'secondary') . ' mit-icon"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“)"') . '>'
+                    $o .= '<div class="fb-aktionen">' . self::form('senden', $hier + ['weg' => 'druck'], 'inline') . '<button class="' . (self::$bon ? 'primary' : 'secondary') . ' mit-icon"' . (self::$bon ? (self::$bonAm !== '' ? ' title="Druckt' . fb_h(self::$bonAm) . '"' : '') : ' disabled title="Kein Bondrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“)"') . '>'
                         . self::ico('druck') . 'Erneut drucken</button></form>'
                         . self::form('senden', $hier + ['weg' => 'pad'], 'inline') . '<button class="secondary mit-icon"' . (self::$pad ? '' : ' disabled title="' . self::OHNE_PAD . '"') . '>'
                         . self::ico('pad') . 'Am Pad zeigen</button></form>' . self::tabletKnoepfe($hier)
@@ -656,7 +658,7 @@ final class Ansicht {
     private static function versandwege(array $n): string {
         $haupt = self::$bon ? 'druck' : (self::$pad ? 'pad' : 'qr');
         $qr = [
-            'druck' => ['druck', 'QR-Code drucken', 'Drucken', self::$bon, 'Druckt den QR-Code auf dem Bondrucker', 'Kein Bondrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“)'],
+            'druck' => ['druck', 'QR-Code drucken', 'Drucken', self::$bon, 'Druckt den QR-Code' . (self::$bonAm ?: ' auf dem Bondrucker'), 'Kein Bondrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“)'],
             'pad' => ['pad', 'QR-Code aufs Pad', 'Pad', self::$pad, 'Der QR-Code erscheint auf dem Unterschriftenpad', self::OHNE_PAD],
             'qr' => ['bild', 'QR-Code anzeigen', 'Bildschirm', true, 'Der QR-Code steht dann groß hier am Bildschirm', ''],
         ];

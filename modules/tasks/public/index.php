@@ -62,6 +62,7 @@ try {
     if (str_starts_with($rel, '/bestellung')) Bestellung::festeNachziehen();   // Lieferanten aus Praxis → Verzeichnis der Basis
     Ansicht::$name = $wer['name'];
     Ansicht::$etikettDrucker = method_exists($k, 'etikett') && ($k->druckerRollen()['etikett'] ?? '') !== '';
+    Ansicht::$etikettName = method_exists($k, 'amDrucker') ? str_replace(' auf', '', $k->amDrucker('etikett')) : '';
     Ansicht::$etikett = method_exists($k, 'etikett') ? $k->etikett() : ['breite' => 62, 'hoehe' => 29, 'dpi' => 203, 'name' => '62x29'];
     // Eigene Adresse für QR-Codes auf Etiketten: nur der geprüfte Servername.
     $eigeneAdresse = static function () use (&$base): string {

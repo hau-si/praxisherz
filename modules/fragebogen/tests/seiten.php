@@ -336,6 +336,7 @@ $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 
 check(str_contains(urldecode(ort($o)), 'Kein Bondrucker zugeordnet'), 'Drucken ohne Bondrucker');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden', 'id' => $e3['id'], 'weg' => 'druck']), ['PRAXISHERZ_DRUCKER' => rawurlencode(json_encode(['bon' => 'Bon1']))]);
 check(str_contains(urldecode(ort($o)), 'Bon1') && str_contains(urldecode(ort($o)), 'nicht eingerichtet'), 'Bondrucker zugeordnet, aber unbekannt: klare Meldung');
+check(str_contains(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', null, ['PRAXISHERZ_DRUCKER' => rawurlencode((string)json_encode(['bon' => 'Bon-2', 'mehrere' => ['bon'], 'alle' => ['bon' => 'Bon1']]))]), 'title="Druckt den QR-Code auf „Bon-2“"'), 'mehrere Bondrucker: Der Knopf nennt den dieses PCs');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden', 'id' => $e3['id'], 'weg' => 'pad']));
 check(str_contains(urldecode(ort($o)), 'Kein Unterschriftenpad'), 'Pad ohne Signatur');
 mkdir("$dir/austausch", 0770);

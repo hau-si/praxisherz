@@ -48,7 +48,7 @@ final class ScoreAnsicht {
                 'verfasser' => $s['daten']['verfasser'], 'felder' => $s['daten']['felder'], 'braucht' => self::braucht($s['daten'])];
         }
         $e = Scores::einstellungen();
-        $daten = ['geri' => Geri::beschreibung(Geri::drucker($k) !== ''), 'geri_offen' => $geri, 'rueck' => $k->rueckSekunden(), 'scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
+        $daten = ['geri' => Geri::beschreibung(Geri::drucker($k) !== '', $k->amDrucker('buero')), 'geri_offen' => $geri, 'rueck' => $k->rueckSekunden(), 'scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
             'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer(), 'ohneAkte' => $ohne = $k->ohneAufrufBereit() || \PraxisherzGdt::an($k), 'nachlauf' => $ohne ? Start::NACHLAUF : 0];
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
             // Raster wie in allen Modulen mit Patient: oben der Patientenkopf über die ganze Breite, darunter links die Liste (Scores), rechts die Arbeitsfläche.

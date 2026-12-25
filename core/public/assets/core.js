@@ -4191,12 +4191,12 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       if (m.stern) name.insertBefore(P.symbol('stern-voll'), name.firstChild);
       li.appendChild(name);
       var weg = function (art, symbol, wort, w) {
-        var x = knopf('secondary small mit-icon', symbol, wort); x.title = w && w.an ? wort + ' an ' + w.an : wort; x.setAttribute('aria-label', x.title + ': ' + m.name);
+        var x = knopf('secondary small mit-icon', symbol, wort); x.title = w && w.an ? wort + ' an ' + w.an : (w && w.am ? wort + ' ' + w.am : wort); x.setAttribute('aria-label', x.title + ': ' + m.name);
         if (w && w.frage) x.setAttribute('data-frage', w.frage);
         x.addEventListener('click', function () { geben(m, art, x, !!(w && w.frage)); });
         li.appendChild(x);
       };
-      if (mb.druck) weg('druck', 'drucken', 'Drucken');
+      if (mb.druck) weg('druck', 'drucken', 'Drucken', { am: mb.druck_am });
       if (mb.mail && mb.mail.an) weg('mail', 'mail', 'E-Mail', mb.mail);
       if (m.link && mb.sms && mb.sms.an) weg('sms', 'sms', 'SMS', mb.sms);
       liste.appendChild(li);

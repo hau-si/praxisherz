@@ -5748,7 +5748,7 @@ final class Web {
                 $an = $je[$p['id']][$r] ?? '';
                 $da = $d->kandidaten($r);
                 $zeilen .= '<td data-t="' . Druckplatz::NAMEN[$r] . '"><select name="drucker_' . $r . '[' . V::h($p['id']) . ']" aria-label="' . Druckplatz::NAMEN[$r] . ' an ' . V::h($p['name']) . '">'
-                    . '<option value="">wie für alle (' . V::h($alle[$r] !== '' ? $alle[$r] : 'keiner') . ')</option>';
+                    . '<option value="">' . V::h($alle[$r] !== '' ? $alle[$r] : 'keiner') . ' (wie für alle)</option>';
                 foreach ($da as $q) $zeilen .= '<option value="' . V::h($q) . '"' . ($q === $an ? ' selected' : '') . '>' . V::h($q) . '</option>';
                 if ($an !== '' && !in_array($an, $da, true)) $zeilen .= '<option value="' . V::h($an) . '" selected>' . V::h($an) . ' – nicht mehr da</option>';
                 $zeilen .= '</select></td>';
