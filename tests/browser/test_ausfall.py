@@ -112,6 +112,9 @@ class Ausfall(unittest.TestCase):
         expect(otto(carla).locator('[data-kal-stand]')).to_have_text('Hat einen neuen Termin')
         anna.goto(self.url + '/telefonliste?bereich=alle')
         expect(anna.locator('.kal-tl-z.fertig', has_text='Muster, Otto')).to_contain_text(f'Neuer Termin: {wann[0]} {wann[1]}, {wann[2]}')
+        # Zwei Termine desselben Patienten: nur die Uhrzeit, nicht noch einmal sein Name
+        self.assertIn('Auch: heute 11:00', anna.locator('.kal-tl-z', has_text='Heute 10:20').first.inner_text())
+        self.assertEqual(anna.get_by_text('Unter dieser Nummer auch: Mustermann').count(), 0)
         self.bild(anna, '7-alle-absagen-1440')
         anna.locator('form.rueck button').click()
         expect(anna.get_by_text('Zurückgenommen. Der Patient steht wieder in der Telefonliste.')).to_be_visible()

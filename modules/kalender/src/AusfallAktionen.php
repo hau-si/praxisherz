@@ -105,7 +105,7 @@ final class AusfallAktionen {
 
     /** Nach „Absagen“ am einzelnen Termin. Gehört er zu einem Anliegen im Telefon und bekommt der Patient keine Nachricht, steht er in der Telefonliste. @return string Zusatz zur Meldung, '' = nichts */
     public static function nachAbsagen(\PraxisherzModul $k, array $in, int $termin, string $wer): string {
-        if (Anliegen::zumTermin($termin) === '') return '';
+        if (Anliegen::zumTermin($termin) === '' || !empty($in['selbst'])) return '';      // hat der Patient selbst abgesagt, muss ihn niemand anrufen
         return Ausfall::einzeln($k, $termin, $wer) ? 'Der Patient steht in der Telefonliste.' : '';
     }
 }

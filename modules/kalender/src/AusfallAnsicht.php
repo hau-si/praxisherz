@@ -258,6 +258,13 @@ final class AusfallAnsicht extends Ansicht {
         return '';
     }
 
+    /** Ein Anruf für beide: weitere Termine desselben Patienten und wer sonst unter dieser Nummer zu erreichen ist */
+    private static function auchZeile(array $auch): string {
+        $eigene = array_filter($auch, static fn(array $x): bool => $x['selbst']); $andere = array_filter($auch, static fn(array $x): bool => !$x['selbst']);
+        return ($eigene ? '<small>Auch: ' . implode(', ', array_map(static fn(array $x): string => self::wann($x, 'heute'), $eigene)) . '</small>' : '')
+            . ($andere ? '<small>Unter dieser Nummer auch: ' . implode(', ', array_map(static fn(array $x): string => self::name($x['name'], 'span') . ', ' . self::wann($x, 'heute'), $andere)) . '</small>' : '');
+    }
+
     private static function wann(array $t, string $heute = 'Heute'): string { return ($t['tag'] === Zeit::heute() ? $heute : Zeit::kurz($t['tag'])) . ' ' . $t['uhr']; }
 
     /** @param array<string,mixed> $z Zeile aus Telefonliste::zeilen() */
@@ -266,8 +273,8 @@ final class AusfallAnsicht extends Ansicht {
         $nr = $z['nummern']['liste']; $erste = $nr[0]['nummer'] ?? '';
         $anlass = self::anlass($t);
         $vorbei = $t['beginn'] <= Zeit::jetzt();
-        $o = '<li class="kal-tl-z' . ($offen ? '' : ' fertig') . ($vorbei ? ' vorbei' : '') . '"' . ($z['id'] ? ' id="z' . $z['id'] . '" data-zeile="' . $z['id'] . '" data-fassung="' . $z['fassung'] . '"' : '') . '><div class="kal-tl-kopf"><span class="kal-uhr">' . self::wann($t) . '</span><div class="kal-wer">' . self::name($t['name']) . ' <span data-kal-p>' . self::geb($t['patient']['geburtsdatum']) . '</span><small>' . self::h($t['art_name']) . ($anlass !== '' ? ', ' . self::h($anlass) : '') . (count($z['termine']) > 1 ? ' · auch ' . implode(', ', array_map(static fn(array $x): string => self::wann($x, 'heute'), array_slice($z['termine'], 1))) : '') . '</small>'
-            . '<small class="kal-tl-stand" data-kal-stand>' . self::h(self::satz($z, $k->benutzer())) . '</small>' . ($z['auch'] ? '<small>Unter dieser Nummer auch: ' . implode(', ', array_map(static fn(array $x): string => self::name($x['name'], 'span') . ', ' . self::wann($x, 'heute'), $z['auch'])) . '</small>' : '') . '</div><div class="kal-tl-ruf">';
+        $o = '<li class="kal-tl-z' . ($offen ? '' : ' fertig') . ($vorbei ? ' vorbei' : '') . ($ich ? ' ich' : ($offen && $z['ruft'] !== '' ? ' fremd' : '')) . '"' . ($z['id'] ? ' id="z' . $z['id'] . '" data-zeile="' . $z['id'] . '" data-fassung="' . $z['fassung'] . '"' : '') . '><div class="kal-tl-kopf"><span class="kal-uhr">' . self::wann($t) . '</span><div class="kal-wer">' . self::name($t['name']) . ' <span data-kal-p>' . self::geb($t['patient']['geburtsdatum']) . '</span><small>' . self::h($t['art_name']) . ($anlass !== '' ? ', ' . self::h($anlass) : '') . (count($z['termine']) > 1 ? ' · auch ' . implode(', ', array_map(static fn(array $x): string => self::wann($x, 'heute'), array_slice($z['termine'], 1))) : '') . '</small>'
+            . '<small class="kal-tl-stand" data-kal-stand>' . self::h(self::satz($z, $k->benutzer())) . '</small>' . self::auchZeile($z['auch']) . '</div><div class="kal-tl-ruf">';
         if ($erste !== '') $o .= '<a class="kal-nr" data-kal-p href="tel:' . self::h((string)preg_replace('/[^0-9+]/', '', $erste)) . '">' . self::h(self::nr($erste)) . '</a>';
         if ($offen) {
             $telefon = in_array('telefon', $k->menue()['ids'] ?? [], true) && $erste !== '';

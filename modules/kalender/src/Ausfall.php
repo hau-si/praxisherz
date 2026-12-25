@@ -137,7 +137,10 @@ final class Ausfall {
     public static function inListe(): array { return array_map('intval', array_column(Speicher::zeilen("SELECT x.termin FROM ausfall_termine x JOIN telefonliste l ON l.id = x.zeile WHERE l.stand = 'offen'"), 'termin')); }
 
     /** Hat die Praxis diesen Termin abgesagt, und die Telefonliste kümmert sich darum? Dann öffnet sich sein Anliegen im Telefon nicht wieder (Feld still der Standdatei). */
-    public static function still(int $termin): bool { return Speicher::zahl('SELECT COUNT(*) FROM ausfall_termine WHERE termin = ? AND behalten = 0', [$termin]) > 0; }
+    public static function still(int $termin): bool {
+        // Einzeln abgesagt (von = bis) und der Patient hat seine Nachricht: Es ist nichts zu klären, im Telefon steht wie immer „abgesagt von …“
+        return Speicher::zahl('SELECT COUNT(*) FROM ausfall_termine x JOIN ausfaelle a ON a.id = x.ausfall WHERE x.termin = ? AND x.behalten = 0 AND (a.bis > a.von OR x.zeile IS NOT NULL)', [$termin]) > 0;
+    }
 
     /** Zeilen für Seitenleiste und Startseite, nie mit Patient. @return list<array<string,mixed>> */
     public static function hinweise(\PraxisherzModul $k, string $base): array {
@@ -493,7 +496,7 @@ final class Ausfall {
     public static function einzeln(\PraxisherzModul $k, int $termin, string $wer): bool {
         return self::schreiben(static function () use ($termin, $wer): bool {
             $t = Speicher::zeile("SELECT id, beginn, person FROM termine WHERE id = ? AND stand = 'abgesagt' AND person IS NOT NULL", [$termin]);
-            if (!$t || self::still($termin)) return false;
+            if (!$t || Speicher::zahl('SELECT COUNT(*) FROM ausfall_termine WHERE termin = ? AND behalten = 0', [$termin])) return false;
             Speicher::tun("INSERT INTO ausfaelle(marke, ressource, von, bis, sperrt, weiter, wer, zeit, geaendert) VALUES(?, 0, CAST(? AS INTEGER), CAST(? AS INTEGER), 0, 'link', ?, ?, ?)", [bin2hex(random_bytes(16)), $t['beginn'], $t['beginn'], mb_substr($wer, 0, 120), Zeit::jetzt(), Zeit::jetzt()]);
             $ausfall = (int)Speicher::pdo()->lastInsertId();
             self::merken($termin, $ausfall, 0);

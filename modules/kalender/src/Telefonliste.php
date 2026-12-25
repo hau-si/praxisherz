@@ -121,7 +121,7 @@ final class Telefonliste {
         foreach ($o as $i => $z) {
             if (isset($fertig[$i])) continue;
             $gleich = $z['nummern']['liste'] ? $je[self::ziffern($z['nummern']['liste'][0]['nummer'])] : [$i];
-            foreach ($gleich as $j) { $fertig[$j] = true; $o[$j]['auch'] = array_values(array_map(static fn(int $x): array => ['name' => $o[$x]['t']['name'], 'uhr' => $o[$x]['t']['uhr'], 'tag' => $o[$x]['t']['tag']], array_diff($gleich, [$j]))); $aus[] = $o[$j]; }
+            foreach ($gleich as $j) { $fertig[$j] = true; $o[$j]['auch'] = array_values(array_map(static fn(int $x): array => ['name' => $o[$x]['t']['name'], 'selbst' => $o[$x]['t']['name'] === $o[$j]['t']['name'] && $o[$x]['t']['patient']['geburtsdatum'] === $o[$j]['t']['patient']['geburtsdatum'], 'uhr' => $o[$x]['t']['uhr'], 'tag' => $o[$x]['t']['tag']], array_diff($gleich, [$j]))); $aus[] = $o[$j]; }
         }
         return $aus;
     }

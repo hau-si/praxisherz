@@ -245,6 +245,13 @@ $k = $praxis(); $a = $neu('2027-01-14', '08:00', OTTO); $b = $neu('2027-01-14', 
 [$text] = $tun(['aktion' => 'absagen', 'id' => (string)$a]); check(str_ends_with($text, 'Der Patient steht in der Telefonliste.') && Ausfall::still($a) && $grund($a) === 'ohne SMS abgesagt' && Ausfall::laufende() === [] && Ausfall::trifft(uhr('2027-01-14', '08:00'), uhr('2027-01-14', '08:10')) === [], $text);
 [$text] = $tun(['aktion' => 'absagen', 'id' => (string)$b]); check(!str_contains($text, 'Telefonliste') && !Ausfall::still($b), 'ohne Anliegen wie bisher');
 Termine::zurueckholen($k, $a, 'x'); check(!Ausfall::still($a) && Telefonliste::zahlen()['offen'] === 0, 'zurückgeholt');
+// Ging eine SMS hinaus, ist nichts zu klären („abgesagt von …“ im Telefon); erst wenn sie scheitert, steht der Patient in der Liste
+$c = $neu('2027-01-14', '08:20', MAX, ['handy' => '0170 1234567']); Speicher::schreiben(static fn() => Anliegen::verbinden('v2', $c, ''));
+[$text] = $tun(['aktion' => 'absagen', 'id' => (string)$c, 'sms' => '1']); check(!str_contains($text, 'Telefonliste') && !Ausfall::still($c) && Telefonliste::zahlen()['offen'] === 0, 'mit SMS: ' . $text);
+$ergebnis(false); Absage::lauf($k); check(Ausfall::still($c) && Telefonliste::zahlen()['offen'] === 1, 'SMS gescheitert: jetzt in der Liste');
+// Hat der Patient selbst abgesagt, muss ihn niemand anrufen
+$d = $neu('2027-01-14', '08:30', OTTO); Speicher::schreiben(static fn() => Anliegen::verbinden('v3', $d, ''));
+[$text] = $tun(['aktion' => 'absagen', 'id' => (string)$d, 'selbst' => '1']); check(!str_contains($text, 'Telefonliste') && !Ausfall::still($d) && Telefonliste::zahlen()['offen'] === 1, 'selbst abgesagt: ' . $text);
 
 // ==== „Wir liegen zurück“ endet, Löschfristen ==========================================================================================
 $k = $praxis(); Verzug::einschalten(true); Verzug::setzen($k, 30, 'x'); $a = $neu('2027-01-12', '10:00', OTTO); $b = $neu('2027-01-12', '10:10'); [$id] = $aus(); check(Verzug::heute() === null, 'Verzug zu Ende');
