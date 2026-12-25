@@ -55,7 +55,7 @@ verbinden($dir, $ereignisse, $feiertage);
 check($kurz($reihe('2027-03-22', '10:20', ['anzahl' => '2'])) === ['Mo 22.03. 10:20', 'Mo 29.03. 10:20'] && uhr('2027-03-29', '10:20') - uhr('2027-03-22', '10:20') === 7 * 86400 - 3600, 'Sommerzeit am 28.03.2027');
 check($kurz($reihe('2027-12-17', '10:20', ['anzahl' => '4'])) === ['Fr 17.12. 10:20', 'Fr 24.12. 10:20', 'Mo 03.01. 10:20 Fr 31.12. ist geschlossen', 'Fr 07.01. 10:20'], 'Jahreswechsel: ' . json_encode($kurz($reihe('2027-12-17', '10:20', ['anzahl' => '4'])), JSON_UNESCAPED_UNICODE));
 // Grenzen
-foreach ([[['anzahl' => '1'], '2 bis 20'], [['anzahl' => '21'], '2 bis 20'], [['abstand' => '0'], '1 bis 12'], [['abstand' => '13'], '1 bis 12'], [['einheit' => 'jahre'], 'Tage oder Wochen'], [['abstand' => '12', 'anzahl' => '6'], 'ein Jahr'], [['beginn' => (string)uhr('2027-02-01', '10:20')], 'freie Zeit'], [['beginn' => '0'], 'freie Zeit'], [['weg' => 'x'], 'Wiederholen'], [['art' => 'gibtesnicht'], 'Terminart']] as [$in, $soll])
+foreach ([[['anzahl' => '1'], '2 bis 20'], [['anzahl' => '21'], '2 bis 20'], [['abstand' => '0'], '1 bis 12'], [['abstand' => '13'], '1 bis 12'], [['einheit' => 'jahre'], 'Tage, Wochen oder Monate'], [['abstand' => '12', 'anzahl' => '6'], 'ein Jahr'], [['beginn' => (string)uhr('2027-02-01', '10:20')], 'freie Zeit'], [['beginn' => '0'], 'freie Zeit'], [['weg' => 'x'], 'Wiederholen'], [['art' => 'gibtesnicht'], 'Terminart']] as [$in, $soll])
     check(str_contains($m = scheitert(static fn() => $reihe('2027-01-18', '10:20', $in), InvalidArgumentException::class, $soll), $soll), "$soll: $m");
 check(Mehrere::vorschlag($k, []) === [], 'leere Anfrage');
 
@@ -251,6 +251,45 @@ check($stand() === 'gebucht' && count($auftraege()) === 1, 'das Telefon erfährt
 $r = Rueckgaengig::offen($k, 'carla'); $tun(['aktion' => 'rueckgaengig', 'id' => (string)$r['id']]);
 check($stand() === 'zurueck' && $zahl() === 0 && !$auftraege(), 'zurückgenommen, auch im Telefon');
 check(str_contains(scheitert(static fn() => $tun(['vorgang' => str_repeat('a', 32)] + $f), InvalidArgumentException::class, 'Angaben fehlen'), 'Angaben aus dem Telefon') && $zahl() === 0, 'ohne Angaben aus dem Telefon: nichts');
+
+// ---- Abstand in Monaten: derselbe Tag, am Monatsende der letzte
+$alles();
+check(array_column($reihe('2027-01-18', '10:20', ['einheit' => 'monate', 'abstand' => '3', 'anzahl' => '4']), 'tag') === ['2027-01-18', '2027-04-19', '2027-07-19', '2027-10-18'], 'alle drei Monate: ' . json_encode(array_column($reihe('2027-01-18', '10:20', ['einheit' => 'monate', 'abstand' => '3', 'anzahl' => '4']), 'tag')));
+check(array_column($reihe('2027-01-29', '10:20', ['einheit' => 'monate', 'abstand' => '1', 'anzahl' => '3']), 'tag') === ['2027-01-29', '2027-03-01', '2027-03-29'], 'Monatsende und Wochenende: ' . json_encode(array_column($reihe('2027-01-29', '10:20', ['einheit' => 'monate', 'anzahl' => '3']), 'tag')));
+check(!$reihe('2027-01-18', '10:20', ['einheit' => 'monate', 'abstand' => '12', 'anzahl' => '2'])[1]['fehlt'] && Mehrere::weg('reihe:monate:3:4') !== '', 'in einem Jahr');
+check(str_contains(scheitert(static fn() => $reihe('2027-01-18', '10:20', ['einheit' => 'monate', 'abstand' => '6', 'anzahl' => '4']), InvalidArgumentException::class, 'zu weit'), 'ein Jahr'), 'höchstens ein Jahr voraus');
+
+// ---- Ganze Reihe verlegen: alle rücken gleich weit, der erste genau auf die gewählte Zeit, alle oder keiner
+$wann = static fn(): array => array_map(static fn(array $z): string => Zeit::kurz((string)$z['tag']) . ' ' . Zeit::uhrVon((int)$z['beginn']), Speicher::zeilen("SELECT tag, beginn FROM termine WHERE stand = 'gebucht' AND verbund IS NOT NULL ORDER BY beginn"));
+$vier = static function () use ($tun, $reihe, $blut): array {
+    $z = $reihe('2027-02-23', '10:20', ['anzahl' => '4']);
+    $tun(['aktion' => 'vergeben', 'terminart' => 'akut', 'patient' => ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01'], 'handy' => '0171 2345678', 'mehr' => array_map('strval', array_column($z, 'beginn')), 'mehr_weg' => 'reihe:wochen:1:4', 'kennung' => bin2hex(random_bytes(16))]);
+    return array_map('intval', array_column(Speicher::zeilen("SELECT id FROM termine WHERE stand = 'gebucht' AND verbund IS NOT NULL ORDER BY beginn"), 'id'));
+};
+$ids = $vier(); $vorher = $wann();
+check($vorher === ['Di 23.02. 10:20', 'Di 02.03. 10:20', 'Di 09.03. 10:20', 'Di 16.03. 10:20'], json_encode($vorher));
+Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-03-18', '10:20'), 'patient' => $pia], 'Carla Muster');
+$leeren();
+$e = $tun(['aktion' => 'verlegen', 'id' => (string)$ids[1], 'beginn' => (string)uhr('2027-03-11', '10:20'), 'ab_hier' => '1', 'sms' => '1']);
+check(str_starts_with($e[0], 'Termine verlegt. 3 Termine ab Do 11.03.') && str_contains($e[0], 'Do 18.03., 10:10 (10:20 ist vergeben)'), $e[0]);
+check($wann() === ['Di 23.02. 10:20', 'Do 11.03. 10:20', 'Do 18.03. 10:10', 'Do 25.03. 10:20'] && $zahl('verlegt') === 3, 'ab hier alle um neun Tage: ' . json_encode($wann()));
+check(count($auftraege()) === 1 && str_contains((string)json_encode($auftraege(), JSON_UNESCAPED_UNICODE), 'Ihre 3 Termine sind verlegt. Der erste ist jetzt am Donnerstag, 11. März um 10:20 Uhr.'), 'eine SMS für alle: ' . json_encode($auftraege(), JSON_UNESCAPED_UNICODE));
+$r = Rueckgaengig::offen($k, 'carla');
+check($r !== null && str_starts_with($r['text'], 'Termine verlegt'), 'Rückgängig steht da');
+check(str_starts_with($tun(['aktion' => 'rueckgaengig', 'id' => (string)$r['id']])[0], 'Zurückgenommen.') && $wann() === $vorher && $zahl('verlegt') === 0 && !$auftraege() && Speicher::zahl('SELECT COUNT(DISTINCT verbund) FROM termine WHERE verbund IS NOT NULL') === 1, 'zurück: ' . json_encode($wann()));
+// Um genau eine Woche: jeder auf den Platz des nächsten; nach vorn ebenso
+$tun(['aktion' => 'verlegen', 'id' => (string)$ids[0], 'beginn' => (string)uhr('2027-03-02', '10:20'), 'ab_hier' => '1']);
+check($wann() === ['Di 02.03. 10:20', 'Di 09.03. 10:20', 'Di 16.03. 10:20', 'Di 23.03. 10:20'], 'eine Woche später: ' . json_encode($wann()));
+$ids = array_map('intval', array_column(Speicher::zeilen("SELECT id FROM termine WHERE stand = 'gebucht' AND verbund IS NOT NULL ORDER BY beginn"), 'id'));
+check(substr_count(MehrereAnsicht::verlegen((array)Termine::eins($k, $ids[1])), 'ab hier alle 3') === 1 && MehrereAnsicht::verlegen((array)Termine::eins($k, $ids[3])) === '', 'Wahl auf der Seite „Verlegen“');
+$tun(['aktion' => 'verlegen', 'id' => (string)$ids[0], 'beginn' => (string)uhr('2027-02-23', '10:20'), 'ab_hier' => '1']);
+check($wann() === $vorher, 'eine Woche früher: ' . json_encode($wann()));
+// Ist für einen nichts frei, bleibt alles
+$ids = array_map('intval', array_column(Speicher::zeilen("SELECT id FROM termine WHERE stand = 'gebucht' AND verbund IS NOT NULL ORDER BY beginn"), 'id'));
+verbinden($dir, [['art' => 'urlaub', 'titel' => 'Osterurlaub', 'von' => '2027-03-17', 'bis' => '2027-04-02']], $feiertage);
+check(str_contains(scheitert(static fn() => $tun(['aktion' => 'verlegen', 'id' => (string)$ids[0], 'beginn' => (string)uhr('2027-02-24', '08:30'), 'ab_hier' => '1']), InvalidArgumentException::class, 'nichts frei'), 'Es wurde nichts verlegt') && $wann() === $vorher, 'alle oder keiner');
+verbinden($dir, $ereignisse, $feiertage);
+$alles(); $leeren();
 
 // ---- Zettel: einer für alle, ohne Name, Terminart und Anlass
 $lesbar = static fn(string $d): string => (string)mb_convert_encoding((string)preg_replace('/\x1b[\x40\x74\x61\x45\x64].?|\x1d\x21.|\x1d\x56..|[\x00-\x09\x0b-\x1f]/s', '', $d), 'UTF-8', 'CP850');

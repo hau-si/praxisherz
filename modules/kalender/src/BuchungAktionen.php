@@ -6,9 +6,9 @@ namespace PraxisherzKalender;
 final class BuchungAktionen {
     /** Aktion → nötiges Recht */
     public const RECHTE = ['onlineart-speichern' => 'einstellen', 'frage-speichern' => 'einstellen', 'link-schicken' => 'kalender', 'link-nochmal' => 'kalender', 'link-zurueckziehen' => 'kalender', 'link-erledigt' => 'kalender', 'link-termin' => 'kalender',
-        'nicht-erreicht' => 'kalender', 'folge-speichern' => 'einstellen', 'mehrere-absagen' => 'kalender'];
+        'nicht-erreicht' => 'kalender', 'folge-speichern' => 'einstellen', 'mehrere-absagen' => 'kalender', 'mehrere-verlegen' => 'kalender'];
     /** Aktion → Text für „Rückgängig“ ohne Punkt, mit ihm beginnt die Meldung (Rueckgaengig::merkenEigen) */
-    public const RUECK = ['mehrere-absagen' => 'Termine abgesagt'];
+    public const RUECK = ['mehrere-absagen' => 'Termine abgesagt', 'mehrere-verlegen' => 'Termine verlegt'];
 
     /** @param array<string,mixed> $in @return array{0:string, 1:string} Meldung, Ziel innerhalb des Moduls */
     public static function tun(\PraxisherzModul $k, array $in, string $login, string $wer): array {
@@ -27,6 +27,7 @@ final class BuchungAktionen {
                 Anruf::nichtErreicht($k, $id, is_scalar($in['fassung'] ?? null) && $in['fassung'] !== '' ? (int)$in['fassung'] : null, $wer);
                 return ['', '/?tag=' . (Zeit::tag($in['von_tag'] ?? null) ?? Zeit::heute()) . '&id=' . $id];
             case 'mehrere-absagen': return Mehrere::absagen($k, $id, $in, $login, $wer);
+            case 'mehrere-verlegen': return Mehrere::verlegen($k, $id, $in, $login, $wer);
             case 'folge-speichern': Mehrere::folgeSpeichern($art, $in); return ['Zweiter Termin danach gespeichert.', Aktionen::artSeite($art, ['mehr' => 'zweiter'])];
         }
         throw new \InvalidArgumentException('Unbekannte Aktion.');
@@ -51,7 +52,7 @@ final class BuchungAktionen {
 
     /** „Rückgängig“ für eine Aktion aus RUECK. @return string Meldung */
     public static function rueckgaengig(\PraxisherzModul $k, string $aktion, string $daten, string $wer): string {
-        return $aktion === 'mehrere-absagen' ? Mehrere::absagenZurueck($k, $daten, $wer) : throw new \InvalidArgumentException('Das lässt sich nicht mehr zurücknehmen.');
+        return match ($aktion) { 'mehrere-absagen' => Mehrere::absagenZurueck($k, $daten, $wer), 'mehrere-verlegen' => Mehrere::verlegenZurueck($k, $daten, $wer), default => throw new \InvalidArgumentException('Das lässt sich nicht mehr zurücknehmen.') };
     }
 
     /** Nach „Termin vergeben“ (nur, wenn wirklich ein neuer entstand): Felder des Formulars auswerten. @return string Zusatz zur Meldung, '' = nichts */

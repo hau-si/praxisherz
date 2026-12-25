@@ -81,6 +81,8 @@ final class BuchungAnsicht extends Ansicht {
 
     /** Unter den Zeiten von „Termin vergeben“ und „Verlegen“ ($ohne = Termin, der verlegt wird, sonst 0): „Mehrere Termine“ */
     public static function unterZeiten(\PraxisherzModul $k, string $art, int $ohne): string { return $ohne ? '' : MehrereAnsicht::unterZeiten($art); }
+    /** Beim Verlegen eines von mehreren: „nur dieser“, „ab hier alle 4“ (Feld ab_hier) */
+    public static function verlegen(array $t): string { return $t['verbund'] ? MehrereAnsicht::verlegen($t) : ''; }
     /** Über der Handynummer: „Nummer für den Anruf“. $nr = steht schon am Termin oder am Anliegen */
     public static function nummer(array $art, string $nr = ''): string { return Anruf::istAnruf($art) ? AnrufAnsicht::nummer($nr) : ''; }
     /** Unter dem Knopf „Termin vergeben“: „Patient wählt selbst“. $vorgang = Kennung aus „Andere Zeit“ des Telefons, sonst '' */

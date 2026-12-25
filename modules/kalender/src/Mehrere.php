@@ -9,7 +9,7 @@ namespace PraxisherzKalender;
  */
 final class Mehrere {
     public const MAX = 20;
-    /** So viele Tage oder Wochen liegen höchstens zwischen zwei Terminen beim Wiederholen */
+    /** So viele Tage, Wochen oder Monate liegen höchstens zwischen zwei Terminen beim Wiederholen */
     public const ABSTAND = 12;
     /** Höchstens so viele Tage „frühestens später“ */
     public const DANACH = 90;
@@ -92,7 +92,7 @@ final class Mehrere {
 
     /**
      * Vorschlag (POST /kalender/mehrere), schreibt nie und weiß nichts über den Patienten. $in: art, beginn (oben gewählte Zeit), bei und weg:
-     * reihe (abstand, einheit tage|wochen, anzahl) | folge (folge, mindestens, einheit tage|werktage) | liste (mehr[], mehr_art[], mehr_tag[]: noch einmal prüfen) |
+     * reihe (abstand, einheit tage|wochen|monate, anzahl) | folge (folge, mindestens, einheit tage|werktage) | liste (mehr[], mehr_art[], mehr_tag[]: noch einmal prüfen) |
      * um (dasselbe und zeile: freie Zeiten rund um diesen Tag, liefert Tage statt Zeilen).
      * @param array<string,mixed> $in @return list<array<string,mixed>> Zeilen mit beginn (0 = nichts frei), tag, wann, uhr, art, name, anruf, grund, fehlt
      */
@@ -121,13 +121,14 @@ final class Mehrere {
             return [$o[0], self::zeile($f, $p, $p ? $wo : $ab, $p ? '' : 'nichts frei bis ' . Zeit::kurz($wo))];
         }
         if ($weg !== 'reihe') throw new \InvalidArgumentException('Bitte „Wiederholen“ oder „Zweiter Termin danach“ wählen.');
-        if (!in_array($einheit = self::text($in, 'einheit'), ['tage', 'wochen'], true)) throw new \InvalidArgumentException('Bitte Tage oder Wochen wählen.');
-        $schritt = self::zahl($in, 'abstand', 1, self::ABSTAND, 'Abstand') * ($einheit === 'wochen' ? 7 : 1);
+        if (!in_array($einheit = self::text($in, 'einheit'), ['tage', 'wochen', 'monate'], true)) throw new \InvalidArgumentException('Bitte Tage, Wochen oder Monate wählen.');
+        $abstand = self::zahl($in, 'abstand', 1, self::ABSTAND, 'Abstand');
+        $am = static fn(int $i): string => $einheit === 'monate' ? Wunsch::monate($tag, $i * $abstand) : Zeit::plus($tag, $i * $abstand * ($einheit === 'wochen' ? 7 : 1));
         $anzahl = self::zahl($in, 'anzahl', 2, self::MAX, 'Zahl der Termine');
-        if (Zeit::plus($tag, $schritt * ($anzahl - 1)) > Zeit::plus(Zeit::heute(), self::VORAUS)) throw new \InvalidArgumentException('Das reicht mehr als ein Jahr voraus. Bitte weniger Termine oder einen kürzeren Abstand.');
+        if ($am($anzahl - 1) > Zeit::plus($einheit === 'monate' ? $tag : Zeit::heute(), self::VORAUS)) throw new \InvalidArgumentException('Das reicht mehr als ein Jahr voraus. Bitte weniger Termine oder einen kürzeren Abstand.');
         $letzter = $tag;
         for ($i = 1; $i < $anzahl; $i++) {                                                          // immer vom ersten Termin aus gezählt, nicht vom verschobenen vorigen
-            $soll = Zeit::plus($tag, $i * $schritt);
+            $soll = $am($i);
             [$p, $wo, $grund] = self::suchen($kennung, $soll, $minute, Zeit::plus($letzter, 1), 'reihe', $eigene, $paket, $bei);
             $o[] = self::zeile($a, $p, $p ? $wo : $soll, $p ? $grund : 'nichts frei bis ' . Zeit::kurz($wo));
             if ($p) { $eigene[] = self::eigen($a, $p, $wo); $letzter = $wo; }
@@ -146,8 +147,8 @@ final class Mehrere {
     }
 
     /** Alle Zeiten eines Tages, „frei“ auch mit Rücksicht auf die eigenen Zeilen. @param list<array<string,mixed>> $eigene */
-    private static function tag(string $kennung, string $tag, array $eigene, array $paket, int $person): array {
-        $f = Frei::tag($kennung, $tag, $paket, 0, $person);
+    private static function tag(string $kennung, string $tag, array $eigene, array $paket, int $person, int $ohne = 0): array {
+        $f = Frei::tag($kennung, $tag, $paket, $ohne, $person);
         if (!$eigene || !$f['plaetze']) return $f;
         $a = (array)Terminarten::eine($kennung);
         $gleich = array_filter($eigene, static fn(array $e): bool => $e['art'] === $kennung);
@@ -176,12 +177,12 @@ final class Mehrere {
      * Dieselbe Uhrzeit am Wunschtag, sonst die nächstgelegene an diesem Tag, sonst der nächste Tag mit einer freien Zeit. $unter = nicht vor diesem Tag.
      * @return array{0:?array<string,mixed>, 1:string, 2:string} Zeit, ihr Tag (ohne Zeit: der letzte gesuchte), warum es nicht der Wunsch wurde
      */
-    private static function suchen(string $kennung, string $soll, int $minute, string $unter, string $was, array $eigene, array $paket, int $person): array {
+    private static function suchen(string $kennung, string $soll, int $minute, string $unter, string $was, array $eigene, array $paket, int $person, int $ohne = 0): array {
         $ab = max($soll, $unter);
-        $ende = min(Zeit::plus($ab, self::SUCHE[$was]), Zeit::plus(Zeit::heute(), self::VORAUS + self::SUCHE['reihe']));
+        $ende = min(Zeit::plus($ab, self::SUCHE[$was]), Zeit::plus(Zeit::heute(), 2 * self::VORAUS));
         $grund = $soll < $unter ? Zeit::kurz($soll) . ' steht schon in der Liste' : '';
         for ($tag = $ab; $tag <= $ende; $tag = Zeit::plus($tag, 1)) {
-            $f = self::tag($kennung, $tag, $eigene, $paket, $person);
+            $f = self::tag($kennung, $tag, $eigene, $paket, $person, $ohne);
             $beste = $genau = null;
             foreach ($f['plaetze'] as $p) {
                 $weit = abs(Zeit::minuteVon($p['beginn']) - $minute);
@@ -260,7 +261,7 @@ final class Mehrere {
     // ---- Vergeben ---------------------------------------------------------------------------------------------------
 
     /** „reihe:wochen:1:6“ oder „folge:<Terminart>:werktage:3“: womit die Liste entstand; steht im Formular und nach einem Fehler in der Adresse. */
-    public static function weg(mixed $t): string { return is_string($t) && preg_match('/^(reihe:(tage|wochen):\d{1,2}:\d{1,2}|folge:[a-z0-9]{1,30}:(tage|werktage):\d{1,2})$/D', $t) ? $t : ''; }
+    public static function weg(mixed $t): string { return is_string($t) && preg_match('/^(reihe:(tage|wochen|monate):\d{1,2}:\d{1,2}|folge:[a-z0-9]{1,30}:(tage|werktage):\d{1,2})$/D', $t) ? $t : ''; }
 
     /** Nach einem Fehler: Die Liste steht wieder da. Nur Zeiten und Terminarten, nie etwas zum Patienten. */
     public static function adresse(array $in): string {
@@ -316,7 +317,7 @@ final class Mehrere {
     private static function sms(\PraxisherzModul $k, array $in, array $ids, string $art, string $wer, bool $zettel = false): array {
         if (empty($in['sms'])) return [[], ''];
         $termine = array_map(static fn(int $id): array => (array)Termine::eins($k, $id), $ids);
-        try { $n = Nachricht::senden($k, $ids[0], $art, $wer, $in['fremd'] ?? '', false, false, $in['anders'] ?? '', $art === 'absage' ? self::absageText($k, $termine, true) : self::smsText($k, $termine, $zettel)); }
+        try { $n = Nachricht::senden($k, $ids[0], $art, $wer, $in['fremd'] ?? '', false, false, $in['anders'] ?? '', $art === 'absage' ? self::absageText($k, $termine, true) : self::smsText($k, $termine, $zettel, $art === 'verlegt')); }
         catch (\InvalidArgumentException $e) { return [[], 'Keine SMS: ' . $e->getMessage()]; }
         Speicher::tun('UPDATE verbund SET ' . ($art === 'absage' ? 'absage' : 'sms') . ' = ? WHERE id = (SELECT verbund FROM termine WHERE id = ?)', [$n, $ids[0]]);
         return [[$n], ''];
@@ -328,11 +329,11 @@ final class Mehrere {
     private static function wann(array $t): string { $tag = Zeit::tagVon($t['beginn']); return Zeit::tagMonat($tag, Zeit::abstand(Zeit::heute(), $tag) > 330) . (Anruf::istAnruf($t) ? ' ab ' : ' um ') . Zeit::uhrVon($t['beginn']) . ' Uhr'; }
 
     /** Ohne Name, Terminart und Link: Zum Absagen ruft der Patient an. @param list<array<string,mixed>> $z mit beginn und anruf, frühester zuerst */
-    public static function smsText(\PraxisherzModul $k, array $z, bool $zettel): string {
+    public static function smsText(\PraxisherzModul $k, array $z, bool $zettel, bool $verlegt = false): string {
         $gruss = ' ' . Nachricht::gruss($k);
         if (count($z) > 2) {
             $tag = Zeit::tagVon($z[0]['beginn']);
-            $s = 'Ihre ' . count($z) . ' Termine stehen fest. Der erste ist am ' . Zeit::satz($tag, Zeit::uhrVon($z[0]['beginn']), Anruf::istAnruf($z[0])) . '.';
+            $s = 'Ihre ' . count($z) . ($verlegt ? ' Termine sind verlegt. Der erste ist jetzt am ' : ' Termine stehen fest. Der erste ist am ') . Zeit::satz($tag, Zeit::uhrVon($z[0]['beginn']), Anruf::istAnruf($z[0])) . '.';
             return Nachricht::kuerzen(array_merge($zettel ? ['Guten Tag, ' . $s . ' Alle Termine stehen auf Ihrem Zettel.' . $gruss, $s . ' Alle Termine stehen auf Ihrem Zettel.' . $gruss] : [], ['Guten Tag, ' . $s . $gruss, $s . $gruss]));
         }
         [$a, $b] = [self::wann($z[0]), self::wann($z[1])];
@@ -342,6 +343,7 @@ final class Mehrere {
             [false, true] => 'Ihr Termin ist am ' . $a . '. Wir rufen Sie am ' . $b . ' an.',
             default => 'Wir rufen Sie am ' . $a . ' an. Ihr Termin ist am ' . $b . '.',
         };
+        if ($verlegt) $s = (string)preg_replace('/^(Ihre Termine sind|Ihr Termin ist|Wir rufen Sie) /', '$1 jetzt ', $s);
         return Nachricht::kuerzen([self::anrede($s) . $gruss, $s . $gruss]);
     }
 
@@ -394,6 +396,48 @@ final class Mehrere {
         return [implode(' ', array_filter(['Termine abgesagt.', count($ids) . ' Termine ab ' . Zeit::kurz((string)$z['tag']) . ' entfallen' . ($n && $dazu === '' ? ', eine SMS geht hinaus.' : '.'), $dazu, Aktionen::danach('nachAbsagen', $k, $in, $id, $wer)])), '/?tag=' . $z['tag'] . '&id=' . $id];
     }
 
+    /**
+     * Aktion „verlegen“ mit dem Feld ab_hier: Der gewählte Termin kommt genau auf die neue Zeit, alle späteren rücken um dieselben Tage und Minuten mit; ist dort nichts frei, auf die nächstgelegene Zeit.
+     * Alle oder keiner. @param array<string,mixed> $in @return array{0:string, 1:string} wie Aktionen::tun()
+     */
+    public static function verlegen(\PraxisherzModul $k, int $id, array $in, string $login, string $wer): array {
+        $e = Speicher::schreiben(static function () use ($k, $id, $in, $wer): ?array {
+            $ids = self::abHier($id);
+            if (count($ids) < 2) return null;
+            $zeilen = array_column(Speicher::zeilen('SELECT id, terminart, tag, beginn FROM termine WHERE id IN (SELECT value FROM json_each(?))', [json_encode($ids)]), null, 'id');
+            [$hin, $um] = Termine::zeitpunkt($in);
+            $alt = $zeilen[$id]; $paket = Oeffnung::paket($k);
+            $tage = Zeit::abstand((string)$alt['tag'], $hin); $minuten = $um - Zeit::minuteVon((int)$alt['beginn']);
+            $folge = $hinweise = $anders = $wo = [];
+            // Nach hinten der letzte zuerst, sonst stünde jedem der nächste im Weg
+            foreach ($tage > 0 ? array_reverse($ids) : $ids as $t) {
+                if ($t === $id) { $x = Termine::verlegen($k, $id, ['reihe' => 1] + $in, $wer); $folge[] = $wo[$id] = $x['id']; array_push($hinweise, ...$x['hinweise']); continue; }
+                $z = $zeilen[$t]; $art = (string)$z['terminart'];
+                $soll = Zeit::plus((string)$z['tag'], $tage);
+                $minute = max(0, min(1435, Zeit::minuteVon((int)$z['beginn']) + ($art === $alt['terminart'] ? $minuten : 0)));
+                $leute = Ressourcen::bedarf($art)['personen'];
+                $bei = count($leute) > 1 && in_array($b = Ressourcen::jeTermin((string)$z['tag'])[$t]['id'] ?? 0, $leute, true) ? $b : 0;      // zuerst bei derselben Person
+                [$p, $am, $grund] = self::suchen($art, $soll, $minute, max($hin, Zeit::heute()), 'reihe', [], $paket, $bei, $t);
+                if (!$p && $bei) [$p, $am, $grund] = self::suchen($art, $soll, $minute, max($hin, Zeit::heute()), 'reihe', [], $paket, 0, $t);
+                if (!$p) throw new \InvalidArgumentException('Für den Termin vom ' . Zeit::kurz((string)$z['tag']) . ' ist ab ' . Zeit::kurz($soll) . ' eine Woche lang nichts frei. Es wurde nichts verlegt.');
+                if ($p['beginn'] === (int)$z['beginn']) { $wo[$t] = $t; continue; }
+                $x = Termine::verlegen($k, $t, ['reihe' => 1, 'beginn' => $p['beginn'], 'bei' => $bei && in_array($bei, array_column($p['ressourcen'], 0), true) ? (string)$bei : ''], $wer);
+                $folge[] = $wo[$t] = $x['id'];
+                array_push($hinweise, ...$x['hinweise']);
+                if ($grund !== '') $anders[$p['beginn']] = Zeit::kurz($am) . ', ' . $p['uhr'] . ' (' . $grund . ')';
+            }
+            foreach ($wo as $n) array_push($hinweise, ...self::hinweise($n));
+            ksort($anders);
+            return ['ids' => array_values(array_map(static fn(int $t): int => $wo[$t], $ids)), 'folge' => array_reverse($folge), 'hinweise' => array_values(array_unique($hinweise)), 'anders' => $anders];
+        });
+        if (!$e) return Aktionen::tun($k, ['ab_hier' => '0'] + $in, $login, $wer);                   // die anderen gibt es nicht mehr
+        [$gedruckt, $zettel] = empty($in['zettel']) ? [false, ''] : Bon::druckenMehrere($k, $e['ids'], $wer);
+        [$n, $dazu] = self::sms($k, $in, $e['ids'], 'verlegt', $wer, $gedruckt);
+        Rueckgaengig::merkenEigen($login, 'mehrere-verlegen', implode(',', $e['folge']) . '|' . implode(',', $n));
+        $z = (array)Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$e['ids'][0]]);
+        return [implode(' ', array_filter(['Termine verlegt.', count($e['ids']) . ' Termine ab ' . Zeit::kurz((string)$z['tag']) . '.', $e['anders'] ? 'Nicht genau wie gewünscht: ' . implode(', ', $e['anders']) . '.' : '', $dazu, $zettel, ...$e['hinweise']])), '/?tag=' . $z['tag'] . '&id=' . $e['ids'][0]];
+    }
+
     /** Verlegt oder verschoben: Die Zugehörigkeit zieht auf den neuen Termin um (in der Schreibsperre), beim Zurücknehmen auf den alten. Passt der Abstand wieder, ist der Fall unter „Bitte klären“ erledigt. */
     public static function umziehen(int $von, int $nach): void {
         $t = Speicher::zeile('SELECT verbund, verbund_nr FROM termine WHERE id = ? AND verbund IS NOT NULL', [$von]);
@@ -435,6 +479,13 @@ final class Mehrere {
         [$ids, $n] = array_map(static fn(string $l): array => array_map('intval', array_filter(explode(',', $l), 'ctype_digit')), explode('|', $daten . '|'));
         self::zurueck($k, $ids, $n, static fn(int $t) => Termine::zurueckholen($k, $t, $wer, false, false));
         return count($ids) . ' Termine wieder eingetragen.';
+    }
+
+    /** „Rückgängig“ nach „ab hier alle verlegen“. $daten = Nummern der neuen Termine, der zuletzt verlegte zuerst, und der SMS */
+    public static function verlegenZurueck(\PraxisherzModul $k, string $daten, string $wer): string {
+        [$ids, $n] = array_map(static fn(string $l): array => array_map('intval', array_filter(explode(',', $l), 'ctype_digit')), explode('|', $daten . '|'));
+        self::zurueck($k, $ids, $n, static fn(int $t) => Termine::verlegenZurueck($k, $t, $wer));
+        return 'Zurückgenommen. Alle Termine stehen wieder wie vorher.';
     }
 
     /** In einer Schreibsperre: zuerst die Termine, zuletzt die eine SMS. Scheitert etwas, bleibt alles. */

@@ -61,6 +61,7 @@ final class Aktionen {
                 Rueckgaengig::merken($login, 'vergeben', [$e['id']], $n);
                 return [implode(' ', array_filter(['Termin vergeben.', $nummer, $dazu, self::zettel($k, $in, $e['id'], $wer), self::danach('nachVergeben', $k, $in, $e['id'], $wer), ...$e['hinweise']])), $tag($e['id'])];
             case 'verlegen':
+                if ($text('ab_hier') === '1') return Mehrere::verlegen($k, $id, $in, $login, $wer);
                 $e = Termine::verlegen($k, $id, $in, $wer);
                 [$n, $dazu] = self::sms($k, $in, $e['id'], 'verlegt', $wer);
                 Rueckgaengig::merken($login, 'verlegen', [$e['id']], $n);

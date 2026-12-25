@@ -61,6 +61,21 @@ Klicken Sie auf das runde Plus oben rechts („Termin vergeben“). Dort sehen S
 
 > Klappt nicht: Steht dort „Bitte zuerst den Patienten wählen.“, ist oben noch niemand ausgewählt. Nach jedem Termin ist das Feld mit Absicht wieder leer, damit niemand den Termin des vorigen Anrufers bekommt.
 
+## Mehrere Termine auf einmal {#reihe}
+
+#### Ersten Termin wählen
+Klicken Sie auf das runde Plus („Termin vergeben“), wählen Sie Patient und Zeit und klappen Sie darunter [[Mehrere Termine]] auf.
+
+#### Wiederholen
+Tragen Sie ein, wie oft der Patient kommen soll, zum Beispiel alle 3 Monate, insgesamt 4 Termine. Ein Klick auf [[Vorschlagen]] zeigt die Liste. Ist ein Tag geschlossen oder die Uhrzeit vergeben, steht dort die nächste freie Zeit und der Grund.
+
+#### Ganze Reihe verlegen
+Öffnen Sie am ersten Termin, der sich ändert, das Menü mit den drei Punkten und klicken Sie auf [[Verlegen]]. Wählen Sie rechts [[ab hier alle]] und dann die neue Zeit. Alle späteren Termine rücken um gleich viele Tage mit.
+
+> Danach: Oben steht, wie viele Termine verlegt sind und welcher nicht genau passte. Mit [[Rückgängig]] stehen alle wieder wie vorher.
+
+> Klappt nicht: Ist für einen der Termine eine Woche lang nichts frei, wird keiner verlegt. Wählen Sie dann einen anderen Tag.
+
 ## Online-Buchung auf der Homepage einschalten {#online-buchung}
 Patienten buchen dann Akuttermine selbst. Ein Teil der freien Zeiten geht online, der Rest bleibt für Ihr Team. Alle anderen Termine laufen auf der Homepage weiter wie bisher.
 

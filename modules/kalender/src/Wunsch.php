@@ -83,7 +83,7 @@ final class Wunsch {
     }
 
     /** Derselbe Tag einige Monate später; den 31. gibt es nicht überall, dann der letzte des Monats. */
-    private static function monate(string $tag, int $n): string {
+    public static function monate(string $tag, int $n): string {
         $m = (int)substr($tag, 0, 4) * 12 + (int)substr($tag, 5, 2) - 1 + $n;
         for ($t = (int)substr($tag, 8, 2); $t > 27; $t--) if (($d = Zeit::tag(sprintf('%04d-%02d-%02d', intdiv($m, 12), $m % 12 + 1, $t))) !== null) return $d;
         return sprintf('%04d-%02d-%02d', intdiv($m, 12), $m % 12 + 1, $t);

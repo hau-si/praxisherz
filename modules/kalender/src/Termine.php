@@ -55,7 +55,7 @@ final class Termine {
     }
 
     /** Tag und Minute aus beginn (Unix) oder tag + uhr. @return array{0:string,1:int} */
-    private static function zeitpunkt(array $in): array {
+    public static function zeitpunkt(array $in): array {
         $b = $in['beginn'] ?? '';
         if (is_int($b) || (is_string($b) && ctype_digit($b) && strlen($b) < 12)) return [Zeit::tagVon((int)$b), Zeit::minuteVon((int)$b)];
         $tag = Zeit::tag($in['tag'] ?? null);
@@ -434,7 +434,7 @@ final class Termine {
 
     /**
      * Auf eine andere Zeit verlegen, auch überlappend mit der alten: alte Kästchen frei und neue belegt in einem Schritt; klappt es nicht, bleibt alles beim Alten.
-     * $in: beginn oder tag + uhr, einschieben, mehr, fassung (Stand der Anzeige; hat inzwischen jemand geändert, geschieht nichts).
+     * $in: beginn oder tag + uhr, einschieben, mehr, fassung (Stand der Anzeige; hat inzwischen jemand geändert, geschieht nichts), reihe (einer von mehreren, Mehrere::verlegen).
      * Es gilt die heutige Dauer der Terminart. Ein AU-Wunsch, der zum neuen Tag nicht mehr passt, fällt weg und wird als Hinweis genannt.
      * @return array{id:int, hinweise:list<string>} id = neuer Termin
      */
@@ -456,7 +456,7 @@ final class Termine {
             $neu = self::anlegen($k, bin2hex(random_bytes(16)), $art, $tag, $platz, (int)$t['person'], (string)$t['quelle'], $daten, self::anliegenVon($id), $id, (int)$t['fassung'] + 1);
             if ((int)$t['menue']) Speicher::tun('UPDATE termine SET menue = 1 WHERE id = ?', [$neu]);
             self::nachziehen($t, $neu, $tag);
-            array_push($hinweise, ...Mehrere::hinweise($neu));
+            if (empty($in['reihe'])) array_push($hinweise, ...Mehrere::hinweise($neu));                  // ganze Reihe: Mehrere::verlegen prüft erst am Ende
             Speicher::verlauf($k, $neu, (int)$t['person'], 'verlegt', $wer, Zeit::kurz((string)$t['tag']) . ' ' . Zeit::uhrVon((int)$t['beginn']));
             if (Nachricht::anhalten($k, $id)) $hinweise[] = 'Die SMS mit der alten Zeit wurde noch angehalten.';
             return ['id' => $neu, 'hinweise' => $hinweise];
