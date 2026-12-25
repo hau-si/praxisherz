@@ -302,10 +302,12 @@ final class Arbeitsplaetze {
                 $daten = null;
                 $grund = $e->getMessage();
             }
-            // Übernehmen = Datei löschen; geht das nicht, bleibt sie liegen (sonst bekäme der Agent sie bei jedem Abruf erneut).
-            if (!@unlink($datei)) { $melden($modul, $name, 'Datei lässt sich nicht übernehmen (keine Schreibrechte am Ordner – install.sh ausführen)'); continue; }
             $kennung = substr($name, 4, 16);
             $quittung = ($j['quittung'] ?? false) === true;
+            // Quittung vor dem Löschen: Sonst sähe das Modul dazwischen keine Spur mehr und hielte eine lange wartende Datei für verloren
+            if ($quittung) self::quittungSchreiben($modul, $kennung, 'unterwegs', '');
+            // Übernehmen = Datei löschen; geht das nicht, bleibt sie liegen (sonst bekäme der Agent sie bei jedem Abruf erneut).
+            if (!@unlink($datei)) { $melden($modul, $name, 'Datei lässt sich nicht übernehmen (keine Schreibrechte am Ordner – install.sh ausführen)'); continue; }
             if ($daten === null) {
                 if ($quittung) self::quittungSchreiben($modul, $kennung, 'fehler', $grund);
                 $melden($modul, $name, 'verworfen: ' . $grund);
@@ -313,7 +315,6 @@ final class Arbeitsplaetze {
             }
             // Der Auftrag trägt die Kennung der Datei: daran findet die Rückmeldung des Agents die Quittung
             $id = $this->db->one('SELECT 1 FROM arbeitsplatz_auftraege WHERE id=?', [$kennung]) ? bin2hex(random_bytes(8)) : $kennung;
-            if ($quittung) self::quittungSchreiben($modul, $id, 'unterwegs', '');
             $this->db->query('INSERT INTO arbeitsplatz_auftraege(id,platz,typ,daten,erstellt,abgeholt) VALUES(?,?,?,?,?,?)',
                 [$id, $platz['id'], 'gdt2', json_encode($daten, JSON_UNESCAPED_SLASHES), $jetzt, $jetzt]);
             $out[] = ['id' => $id, 'typ' => 'gdt2', 'daten' => $daten, 'modul' => $modul];
