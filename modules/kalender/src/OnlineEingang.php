@@ -66,7 +66,7 @@ final class OnlineEingang {
                 $merken('buchung', $e['termin'], $e['ergebnis'], $e['frei'] ?? 0);
                 return;
             }
-            $id = $link ? Terminlink::buchen($k, $link, $d, $buchung, $z, (int)$platz) : Termine::online($k, $d, $buchung, $z, (int)$platz);
+            $id = $link ? Terminlink::buchen($k, $link, $d, $buchung, $z, (int)$platz, $eingang) : Termine::online($k, $d, $buchung, $z, (int)$platz);
             if ($z) Speicher::tun("UPDATE online SET stand = 'gebucht', seit = ? WHERE nr = ?", [Zeit::jetzt(), $z['nr']]);
             $merken('buchung', $id, 'ok');
         });

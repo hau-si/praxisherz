@@ -113,10 +113,34 @@ $platz = soll()['arten'][0]['angebot'][0]['platz']; $b = bin2hex(random_bytes(16
 eingang($b, $platz, ['art' => 'buchung', 'buchung' => $b, 'platz' => $platz, 'link' => str_repeat('A', 22)] + PATIENT); melden(); Online::schritt($k);
 check(Speicher::zahl('SELECT COUNT(*) FROM termine') === 0 && array_column(Klaeren::offen(), 'grund') === ['unlesbar'] && $zeile($id)['stand'] === 'offen', 'unbekannter Code: „Bitte klären“, kein Termin');
 
+// ---- Ein Code im Paket, der für diese Zeit nicht galt: Das Plugin sieht ihn nicht. Der Termin steht trotzdem da, das Team schaut nach, und am Link ändert sich nichts ----
+$paket = static function (string $code, string $platz) use (&$k): int {
+    global $wp;
+    $b = bin2hex(random_bytes(16)); unset($wp['angebot'][$platz]); $wp['buchungen'][$b] = $platz;
+    eingang($b, $platz, ['art' => 'buchung', 'buchung' => $b, 'platz' => $platz, 'link' => $code]); melden(); Online::schritt($k);
+    return Speicher::zahl('SELECT MAX(id) FROM termine');
+};
+$gruende = static fn(int $t): array => array_column(Speicher::zeilen('SELECT grund FROM klaeren WHERE termin = ? AND erledigt = 0 ORDER BY id', [$t]), 'grund');
+$k = $praxis(); $id = $schicke(); $weiter(0); $weiter(); $raus();
+$t = $paket($code($id), soll()['angebot'][0]['platz']);
+check($gruende($t) === ['link'] && Termine::eins($k, $t)['terminart'] === 'akut' && $zeile($id)['stand'] === 'offen' && (int)$zeile($id)['termin'] === 0, 'Akutzeit mit einem Terminlink: ' . json_encode([$gruende($t), $zeile($id)['stand']]));
+check(str_contains(Klaeren::GRUENDE['link'], 'Terminlink'), 'mit eigenem Satz');
+$waehlt($code($id)); Online::schritt($k); $erster = (int)$zeile($id)['termin'];
+check($zeile($id)['stand'] === 'gebucht' && $erster > 0 && $gruende($erster) === [], 'danach bucht der Link ganz gewöhnlich');
+$zwei = $paket($code($id), soll()['angebot'][0]['platz']);
+check($zwei !== $erster && (int)$zeile($id)['termin'] === $erster && in_array($gruende($zwei), [['doppelt'], ['link']], true), 'schon benutzt: Der Link bleibt beim ersten Termin');
+$k = $praxis(); $id = $schicke(['ab_tage' => '14']); $schicke(['patient' => EVA, 'handy' => '0152 1112223']); $weiter(0); $weiter(); $raus();
+$t = $paket($code($id), soll()['arten'][0]['angebot'][0]['platz']);
+check($gruende($t) === ['link'] && Termine::eins($k, $t)['tag'] === '2027-01-14', 'vor „Frühestens“ gewählt: bitte nachfragen');
+$k = $praxis('alle'); $id = $schicke(); $weiter(0); $weiter(); $raus(); Terminlink::zurueckziehen($k, $id, 'x'); $weiter(1700);
+$z = Speicher::zeile("SELECT platz FROM online WHERE terminart = ? AND stand = 'angeboten' ORDER BY nr", [$blut])['platz']; $weiter(200);
+$t = $paket($code($id), $z); check($gruende($t) === ['link'] && $zeile($id)['stand'] === 'zurueck', 'längst zurückgezogen: ' . json_encode($gruende($t)));
+
 // ---- „Frühestens“ ----
 $k = $praxis(); $id = $schicke(['ab_tage' => '14']); $weiter(0); $weiter();
 check($zeile($id)['ab'] === '2027-01-26' && soll()['links'][0]['ab'] === uhr('2027-01-26', '00:00') && min(zeitenVon((int)Terminarten::eine($blut)['nr'])) >= '2027-01-26' && $zeile($id)['stand'] === 'offen', 'erst in zwei Wochen');
 $zwei = $schicke(['patient' => EVA, 'handy' => '0152 1112223']); $weiter(0); $weiter();
+$neu = Terminlink::nochmal($k, $id, 'carla', 'x'); check($zeile($neu)['ab'] === '2027-01-26' && $zeile($id)['stand'] === 'ersetzt', '„Noch einmal schicken“ behält „Frühestens“'); $weiter(0); $weiter();
 check(min(zeitenVon((int)Terminarten::eine($blut)['nr'])) === '2027-01-14 08:00' && $zeile($zwei)['stand'] === 'offen' && count(array_filter(zeitenVon((int)Terminarten::eine($blut)['nr']), static fn(string $z): bool => $z >= '2027-01-26')) >= 3, 'jeder findet Zeiten ab seinem Tag');
 
 // ---- Rückgängig: vor und nach dem Ablegen, und wenn die SMS hinaus ist ----

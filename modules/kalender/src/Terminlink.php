@@ -21,6 +21,8 @@ final class Terminlink {
     private const STILL = 600;
     /** Steht nach so vielen Sekunden noch keine passende Zeit draußen, geht keine SMS hinaus. */
     private const OHNE_ZEIT = 1500;
+    /** So lange kann die Homepage einen beendeten Link noch annehmen: Ein Angebot gilt dort 15 Minuten ohne neue Übertragung. */
+    private const NOCH = 1800;
     private const OFFEN = "('wartet', 'offen')";
     /** Steht in job, solange die SMS beansprucht, aber noch nicht abgelegt ist */
     private const ABGELEGT = 'abgelegt';
@@ -169,13 +171,13 @@ final class Terminlink {
         return $id;
     }
 
-    /** „Noch einmal schicken“: ein neuer Link für denselben Patienten, dieselbe Terminart und Nummer, ab sofort; der alte gilt nicht mehr. */
+    /** „Noch einmal schicken“: ein neuer Link für denselben Patienten, dieselbe Terminart und Nummer; „Frühestens“ gilt weiter, der alte Link gilt nicht mehr. */
     public static function nochmal(\PraxisherzModul $k, int $id, string $login, string $wer): int {
         $l = self::eins($id);
         if ($l['stand'] === 'gebucht') throw new \InvalidArgumentException('Der Patient hat schon einen Termin gewählt.');
         $offen = in_array($l['stand'], ['wartet', 'offen'], true);
         $d = self::auf($k, $l);
-        $neu = self::anlegen($k, ['terminart' => $l['terminart'], 'patient' => Termine::patientVon($k, (int)$l['person']), 'quelle' => $l['quelle'] === 'absage' ? 'team' : $l['quelle'], 'vorgang' => $l['vorgang'], 'fuer' => $l['fuer'], 'vonSelbst' => true, 'neu' => true, 'statt' => $offen ? 0 : $id] + $d, $wer);
+        $neu = self::anlegen($k, ['terminart' => $l['terminart'], 'patient' => Termine::patientVon($k, (int)$l['person']), 'quelle' => $l['quelle'] === 'absage' ? 'team' : $l['quelle'], 'vorgang' => $l['vorgang'], 'fuer' => $l['fuer'], 'ab' => $l['ab'], 'vonSelbst' => true, 'neu' => true, 'statt' => $offen ? 0 : $id] + $d, $wer);
         Rueckgaengig::merken($login, 'link', [], [], '', 0, $neu);
         self::meldeStand();
         return $neu;
@@ -280,8 +282,18 @@ final class Terminlink {
     /** Link zu dem Code aus einem Paket, null = diesen Code gab es nie. Ist er inzwischen zurückgezogen oder abgelaufen, zählt die Buchung trotzdem: Der Patient hat sie schon auf dem Bildschirm. @return array<string,mixed>|null */
     public static function zumCode(mixed $code): ?array { return is_string($code) && preg_match('/^[A-Za-z0-9_-]{22}$/D', $code) ? Speicher::zeile('SELECT * FROM terminlinks WHERE code_hash = ?', [self::hash($code)]) : null; }
 
-    /** Buchung über einen Terminlink (in der Schreibsperre von OnlineEingang::annehmen): Termin anlegen, Link verbrauchen, Anliegen im Telefon erledigen. @return int Nummer des Termins */
-    public static function buchen(\PraxisherzModul $k, array $l, array $d, string $buchung, ?array $z, int $beginn): int {
+    /**
+     * Galt der Link für diese Buchung? Das Plugin prüft nur, was offen neben dem Paket steht; im Paket selbst kann ein anderer Code stecken: schon benutzt, längst beendet, für eine andere
+     * Terminart oder erst später. Wer gerade wählte, als der Link beendet wurde, hat recht. $eingang = wann das Paket auf dem Webspace ankam.
+     */
+    private static function galt(array $l, ?array $z, int $beginn, int $eingang): bool {
+        return $l['stand'] !== 'gebucht' && ($z === null || $z['terminart'] === $l['terminart']) && Zeit::tagVon($beginn) >= $l['ab'] && $eingang < (int)Zeit::punkt((string)$l['bis'], 1440) + self::NOCH
+            && (in_array($l['stand'], ['wartet', 'offen', 'abgelaufen', 'fehler'], true) || $eingang < (int)$l['geaendert'] + self::NOCH);
+    }
+
+    /** Buchung über einen Terminlink (in der Schreibsperre von OnlineEingang::annehmen): Termin anlegen, Link verbrauchen, Anliegen im Telefon erledigen. Galt er dafür nicht, bleibt er, wie er ist, und das Team schaut nach. @return int Nummer des Termins */
+    public static function buchen(\PraxisherzModul $k, array $l, array $d, string $buchung, ?array $z, int $beginn, int $eingang): int {
+        if (!self::galt($l, $z, $beginn, $eingang)) return Termine::online($k, $d, $buchung, $z, $beginn, ['galt' => false] + $l);
         // Zuerst „gebucht“: Der neue Termin beendet sonst jeden offenen Link dieses Patienten als erledigt (ueberholt)
         self::aendern((int)$l['id'], ['stand' => 'gebucht']);
         $id = Termine::online($k, $d, $buchung, $z, $beginn, $l);

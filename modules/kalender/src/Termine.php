@@ -177,7 +177,7 @@ final class Termine {
         if ($sicher && preg_match('/^[1-9][0-9]{0,11}$/D', $n)) $patient['nummer'] = $n;
         $daten['handy_von'] = $daten['handy'] === '' ? '' : ($sicher ? 'verzeichnis' : ($link ? 'team' : 'patient'));
         $gruende = array_keys(array_filter(['angaben' => $patient['nachname'] === Angaben::OHNE_NAMEN, 'unbekannt' => !$link && $e === null && $patient['nachname'] !== Angaben::OHNE_NAMEN && \PraxisherzPatienten::verzeichnis() !== null,
-            'doppelt' => $doppelt = (bool)array_filter(self::fuerPatient($k, $patient, true), static fn(array $t): bool => !$link || $t['terminart'] === $art['kennung']), 'viele' => !$link && !$doppelt && self::mitNummer($k, $daten['handy']) >= self::NUMMER_MAX, 'ohne_sms' => $daten['handy'] === '', 'spaet' => $beginn <= Zeit::jetzt()]));
+            'doppelt' => $doppelt = (bool)array_filter(self::fuerPatient($k, $patient, true), static fn(array $t): bool => !$link || $t['terminart'] === $art['kennung']), 'viele' => !$link && !$doppelt && self::mitNummer($k, $daten['handy']) >= self::NUMMER_MAX, 'link' => !$doppelt && ($link['galt'] ?? true) === false, 'ohne_sms' => $daten['handy'] === '', 'spaet' => $beginn <= Zeit::jetzt()]));
         $person = self::person($k, $patient);
         $id = self::anlegen($k, $buchung, $art, $tag, ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => 0, 'ressourcen' => [], 'reserve' => (int)($z['fenster'] ?? 0) < 0], $person, 'homepage', $daten, $anliegen);
         Speicher::tun('UPDATE termine SET sicher = ?, link_hash = ?, link_kennung = ? WHERE id = ?', [(int)$sicher, hash('sha256', self::absageCode($k, $buchung)), $buchung, $id]);
