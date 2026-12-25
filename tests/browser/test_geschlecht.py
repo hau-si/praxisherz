@@ -118,6 +118,7 @@ class Geschlecht(unittest.TestCase):
         self.assertEqual(feld.input_value(), 'w')
         self.assertFalse(feld.is_visible(), 'bekannt: steht nicht noch einmal da')
         self.waehlen(pg, '#fb-patient', 'Probe')
+        feld.wait_for(state='visible')      # erscheint erst mit der Antwort des Servers, dass auch er es nicht kennt
         self.assertEqual((feld.input_value(), feld.is_visible()), ('', True), 'nicht das des vorigen Patienten')
         feld.select_option('d')
         pg.evaluate("document.dispatchEvent(new CustomEvent('ph-gewaehlt', {detail: window.Praxisherz.patient.lesen()}))")
