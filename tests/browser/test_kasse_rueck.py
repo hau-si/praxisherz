@@ -521,8 +521,13 @@ class KasseRueckgaengig(unittest.TestCase):
         pg.set_viewport_size({'width': 1440, 'height': 1000})
         pg.evaluate("scrollTo(0, 0)")
         for teil in ('#work', '.start-left'):
-            unten = pg.evaluate("t => document.querySelector(t).getBoundingClientRect().bottom", teil)
-            self.assertLessEqual(unten, pg.evaluate("document.querySelector('.ks-rueck-liste').getBoundingClientRect().top + 1"), teil)
+            for _ in range(30):         # nach dem Vergrößern ordnet sich die Seite erst mit dem nächsten Bild neu an (Höhe des Patientenkopfs)
+                unten = pg.evaluate("t => document.querySelector(t).getBoundingClientRect().bottom", teil)
+                oben = pg.evaluate("document.querySelector('.ks-rueck-liste').getBoundingClientRect().top + 1")
+                if unten <= oben:
+                    break
+                pg.wait_for_timeout(100)
+            self.assertLessEqual(unten, oben, teil)
         self.zurueck(pg)
         self.assertEqual(self.aktionen(), [])
         self.assertEqual(self.fehler, [])

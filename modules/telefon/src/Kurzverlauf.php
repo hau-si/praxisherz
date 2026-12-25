@@ -97,9 +97,10 @@ final class Kurzverlauf {
         if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 1) {
             // patient '' = gesehen, aber keinem Patienten sicher zuzuordnen (wird erst nach einer Stunde wieder gelesen); person = person(); von = wem das
             // Anliegen beim Schreiben gehörte (PatientIndex) – ändert sich das, wird die Zeile neu geschrieben
-            $db->exec('CREATE TABLE IF NOT EXISTS kurz (quelle TEXT PRIMARY KEY, patient TEXT NOT NULL, zeit INTEGER NOT NULL, daten TEXT NOT NULL, person TEXT NOT NULL, von TEXT NOT NULL) WITHOUT ROWID;
+            // Schreibsperre zuerst: Legen zwei Anfragen die Datei zugleich an, wartet die zweite (ohne die Sperre bricht SQLite sofort ab)
+            $db->exec('BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS kurz (quelle TEXT PRIMARY KEY, patient TEXT NOT NULL, zeit INTEGER NOT NULL, daten TEXT NOT NULL, person TEXT NOT NULL, von TEXT NOT NULL) WITHOUT ROWID;
                 CREATE INDEX IF NOT EXISTS kurz_patient ON kurz(patient, zeit); CREATE INDEX IF NOT EXISTS kurz_zeit ON kurz(zeit);
-                CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL); PRAGMA user_version = 1');
+                CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL); PRAGMA user_version = 1; COMMIT');
         }
         self::$dbDatei = self::datei();
         return self::$db = $db;

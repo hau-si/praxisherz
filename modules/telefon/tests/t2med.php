@@ -129,11 +129,11 @@ foreach ([[0, 9, 'prescription', 'angenommen', 40], [0, 10, 'prescription', 'ang
 }
 $a = Statistik::auswerten('woche', $jetzt);
 check($a['heute'] === 3 && $a['zeitraum'] === 4 && $a['angenommen'] === 75 && $a['warten'] === 50 && $a['aufgelegt'] === 1 && $a['rueckruf'] === 0, 'Kennzahlen: ' . json_encode($a));
-(static function () use ($dir): void {
+(static function () use ($dir, $jetzt): void {
     $f = glob("$dir/{,*/}statistik/statistik.sqlite", GLOB_BRACE)[0];
     $con = new PDO('sqlite:' . $f);
-    $con->exec("INSERT INTO warten (id, zeit, tag, ergebnis, sekunden) VALUES ('q:rr', " . time() . ", '" . date('Y-m-d') . "', 'rueckruf', 130)");
-    $a = PraxisherzTelefon\Statistik::auswerten('monat');
+    $con->exec("INSERT INTO warten (id, zeit, tag, ergebnis, sekunden) VALUES ('q:rr', $jetzt, '" . date('Y-m-d', $jetzt) . "', 'rueckruf', 130)");
+    $a = PraxisherzTelefon\Statistik::auswerten('monat', $jetzt);
     check($a['rueckruf'] === 1 && $a['aufgelegt'] === 1 && $a['angenommen'] === 60 && $a['warten'] === 50, 'Rückruf gewünscht: eigener Wert ' . json_encode($a));
     check(str_contains(PraxisherzTelefon\StatistikAnsicht::statistik($a, 'monat'), '1-mal Rückruf gewünscht'), 'Statistik zeigt ihn');
     $con->exec("DELETE FROM warten WHERE id = 'q:rr'");
