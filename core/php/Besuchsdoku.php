@@ -2,10 +2,10 @@
 declare(strict_types=1);
 namespace Praxisherz\Core;
 
-/** Zwei haben denselben Teil der Dokumentation geändert: andere = Feld => was inzwischen dasteht. Alles andere ist gespeichert. */
+/** Zwei haben denselben Teil der Dokumentation geändert: andere = Feld => was inzwischen dasteht. Alles andere ist gespeichert; fremd wie bei speichern(). */
 final class DokuKonflikt extends \InvalidArgumentException {
     /** @param array<string,string> $andere */
-    public function __construct(public readonly array $andere, public readonly array $stand, string $wer, int $zeit) {
+    public function __construct(public readonly array $andere, public readonly array $stand, public readonly array $fremd, string $wer, int $zeit) {
         parent::__construct('Inzwischen hat ' . ($wer !== '' ? $wer : 'jemand') . ' hier um ' . date('H:i', $zeit) . ' etwas geändert. Bitte ansehen.');
     }
 }
@@ -136,20 +136,22 @@ final class Besuchsdoku {
     /**
      * Eingaben speichern. $vorher = was die Seite je Feld zuletzt gezeigt hat: Nur Geändertes zählt; hat jemand anders dasselbe Feld inzwischen anders ausgefüllt, bleibt dessen
      * Text stehen und es kommt DokuKonflikt (die übrigen Felder sind dann gespeichert). $kennung = Dokumentation, die die Seite zeigt ('' = noch keine).
-     * @return array die offene Dokumentation danach oder [] (nichts eingegeben)
+     * @return array die offene Dokumentation danach oder [] (nichts eingegeben); fremd = Feld => Text, den inzwischen jemand anders geschrieben hat und die Seite noch nicht zeigt
      */
     public function speichern(int $besuch, array $in, array $vorher, string $kennung, string $wer, string $einheit = 'mg/dl', ?int $jetzt = null): array {
         $jetzt ??= time();
         $b = $this->besuch($besuch);
-        $konflikt = $this->sperre(function () use ($b, $in, $vorher, $kennung, $wer, $einheit, $jetzt): ?DokuKonflikt {
+        $fremd = [];
+        $konflikt = $this->sperre(function () use ($b, $in, $vorher, $kennung, $wer, $einheit, $jetzt, &$fremd): ?DokuKonflikt {
             [$z, $d] = $this->ziel($b);
-            if ($kennung !== '' && $kennung !== ($z['kennung'] ?? '')) throw new \InvalidArgumentException('Die Dokumentation steht inzwischen in der Akte. Bitte den neuen Text als Nachtrag speichern.');
+            if ($kennung !== '' && $kennung !== ($z['kennung'] ?? '')) throw new \InvalidArgumentException('Diese Dokumentation steht inzwischen in der Akte oder wurde verworfen. Bitte Ihren neuen Text kopieren, die Seite neu laden und ihn dort einfügen.');
             $da = self::flach($d); $andere = []; $neu = false;
             foreach ($da as $k => $war) {
                 if (!array_key_exists($k, $in)) continue;
                 $w = self::eingabe($k, $in[$k]);
                 $gezeigt = self::eingabe($k, $vorher[$k] ?? '');
-                if ($w === $war || $w === $gezeigt) continue;
+                if ($w === $war) continue;
+                if ($w === $gezeigt) { $fremd[$k] = $war; continue; }
                 if ($gezeigt !== $war) { $andere[$k] = $war; continue; }
                 $neu = true;
                 if (isset(self::FELDER[$k])) $d[$k] = $w;
@@ -160,11 +162,11 @@ final class Besuchsdoku {
                 }
             }
             if ($neu) $this->sichern($z, $b, $d, $wer, $jetzt);
-            return $andere ? new DokuKonflikt($andere, self::flach($d), (string)($z['wer'] ?? ''), (int)($z['zeit'] ?? $jetzt)) : null;
+            return $andere ? new DokuKonflikt($andere, self::flach($d), $fremd, (string)($z['wer'] ?? ''), (int)($z['zeit'] ?? $jetzt)) : null;
         });
         $this->h->merken();
         if ($konflikt) throw $konflikt;
-        return $this->offen($besuch) ?? [];
+        return ($o = $this->offen($besuch)) ? $o + ['fremd' => $fremd] : [];
     }
 
     /**
@@ -185,10 +187,11 @@ final class Besuchsdoku {
             foreach (self::FELDER as $k => $name) {
                 $neu = (string)($m[$k] ?? ''); $war = (string)($alt[$k] ?? '');
                 if ($neu === '' || $neu === $war) continue;
-                if ($war !== '' && ($p = mb_strpos($d[$k], $war)) !== false) $t = mb_substr($d[$k], 0, $p) . $neu . mb_substr($d[$k], $p + mb_strlen($war));
+                // Nur ganze Zeilen vergleichen: „Ödeme“ steht nicht schon da, weil dort „Keine Ödeme“ steht
+                if ($war !== '' && ($p = strpos("\n{$d[$k]}\n", "\n$war\n")) !== false) $t = substr($d[$k], 0, $p) . $neu . substr($d[$k], $p + strlen($war));
                 else {
                     if ($war !== '' && str_starts_with($neu, $war)) $neu = trim(mb_substr($neu, mb_strlen($war)));          // das Frühere steht schon in der Akte
-                    $t = $d[$k] === '' ? $neu : (str_contains($d[$k], $neu) ? $d[$k] : $d[$k] . "\n" . $neu);
+                    $t = $d[$k] === '' ? $neu : (str_contains("\n{$d[$k]}\n", "\n$neu\n") ? $d[$k] : $d[$k] . "\n" . $neu);
                 }
                 if (mb_strlen($t) > self::TEXT_MAX) throw new \InvalidArgumentException($name . ' wird damit zu lang (höchstens ' . self::TEXT_MAX . ' Zeichen). Bitte den Text vom Handy von Hand übernehmen.');
                 $d[$k] = $t;
@@ -202,7 +205,8 @@ final class Besuchsdoku {
                 if ($k === 'bz') $d['einheit'] = $m['einheit'];
                 $d['wertezeit'] = $m['wertezeit'] ?: ($d['wertezeit'] ?: $r['zeit']);
             }
-            if ($anders) $d['befund'] = mb_substr(($d['befund'] === '' ? '' : $d['befund'] . "\n") . 'Um ' . date('H:i', $m['wertezeit'] ?: $r['zeit']) . ' Uhr: ' . str_replace(' · ', ', ', Handyberichte::werteText(['werte' => $anders] + $m)), 0, self::TEXT_MAX);
+            if ($anders) $d['befund'] = ($d['befund'] === '' ? '' : $d['befund'] . "\n") . 'Um ' . date('H:i', $m['wertezeit'] ?: $r['zeit']) . ' Uhr: ' . str_replace(' · ', ', ', Handyberichte::werteText(['werte' => $anders] + $m));
+            if (mb_strlen($d['befund']) > self::TEXT_MAX) throw new \InvalidArgumentException('Befund wird damit zu lang (höchstens ' . self::TEXT_MAX . ' Zeichen). Bitte den Text vom Handy von Hand übernehmen.');
             $this->sichern($z, $b, $d, $wer, $jetzt, [$id => $r['n']] + (array)json_decode((string)($z['quellen'] ?? '{}'), true));
         });
         $this->h->merken();
@@ -220,7 +224,7 @@ final class Besuchsdoku {
     // ---- In die Akte ----------------------------------------------------------------------------------------------------------
 
     /**
-     * Sperren und zum Schreiben herausgeben. $n = Stand, den die Person durchgesehen hat. Liefert, was das Modul Telefon braucht: Kennung (daran erkennt es Doppeltes), Patient aus
+     * Sperren und zum Schreiben herausgeben. $n = Stand, den die Person durchgesehen hat. Liefert, was das Modul Telefon braucht: Kennung (daran erkennt es Doppeltes), Stand, Patient aus
      * dem Verzeichnis, Zeitpunkt des Besuchs und die Texte.
      */
     public function bereit(string $kennung, int $n, ?int $jetzt = null): array {
@@ -235,7 +239,7 @@ final class Besuchsdoku {
         if (trim((string)$b['e']['nummer']) === '') throw new \InvalidArgumentException('Im Verzeichnis fehlt die Patientennummer. Ohne sie lässt sich nichts in die Akte schreiben.');
         if (!$this->tun("UPDATE dokus SET stand = 'schreibt', seit = CAST(? AS INTEGER), meldung = '' WHERE kennung = ? AND stand = 'offen' AND n = CAST(? AS INTEGER)", [$jetzt, $kennung, $n])) throw new \InvalidArgumentException(self::ANDERS);
         $zeit = $b['stand'] === 'erledigt' ? Hausbesuche::besuchtAm($b) : $jetzt;
-        return ['kennung' => $kennung, 'rid' => (int)$z['rid'], 'geb' => (string)$b['e']['geburt'], 'zeit' => $zeit, 'kopf' => 'Hausbesuch ' . date('d.m.Y H:i', $zeit), 'texte' => self::texte($d)];
+        return ['kennung' => $kennung, 'n' => $n, 'rid' => (int)$z['rid'], 'geb' => (string)$b['e']['geburt'], 'zeit' => $zeit, 'kopf' => 'Hausbesuch ' . date('d.m.Y H:i', $zeit), 'texte' => self::texte($d)];
     }
 
     /** Was das Modul (über den Browser) meldet: fertig, unterwegs, unklar oder offen (sicher nicht geschrieben). Gilt nur, solange die Dokumentation gesperrt ist. */

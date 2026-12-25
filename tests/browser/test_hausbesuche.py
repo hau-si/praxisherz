@@ -187,6 +187,37 @@ class Hausbesuche(unittest.TestCase):
         druck = self.seite(f'{SEITE}/druck?doku={nr}')
         self.assertIn('Rezept liegt bereit', druck.inner_text('body'))
 
+    def test_dokumentation_zwei_plaetze_und_abgelehnt(self):
+        self.basis()
+        nr = self.wert(f"SELECT id FROM besuche WHERE rid = {self.rid['max']}")[0]
+        eins, zwei = self.seite(f'{SEITE}?id={nr}'), self.seite(f'{SEITE}?id={nr}')
+
+        def tippen(pg, feld, text):
+            with pg.expect_response(lambda r: r.request.method == 'POST'):
+                pg.locator(f'#doku [name={feld}]').fill(text)
+            pg.locator('#doku [data-hb-stand]').get_by_text('Gespeichert', exact=True).wait_for()
+        tippen(eins, 'anamnese', 'Schmerzen')
+        tippen(zwei, 'befund', 'Bauch weich')                                     # anderes Feld: beide Texte stehen danach auf beiden Seiten
+        self.assertEqual(zwei.locator('#doku [name=anamnese]').input_value(), 'Schmerzen')
+        tippen(eins, 'anamnese', 'Schmerzen seit gestern')
+        tippen(zwei, 'therapie', 'Trinken')
+        tippen(zwei, 'notiz', 'ruft an')                                          # früher überschrieb das zweite Speichern den fremden Text
+        zwei.reload(wait_until='networkidle')
+        steht = {k: zwei.locator(f'#doku [name={k}]').input_value() for k in ('anamnese', 'befund', 'therapie', 'notiz')}
+        self.assertEqual(steht, {'anamnese': 'Schmerzen seit gestern', 'befund': 'Bauch weich', 'therapie': 'Trinken', 'notiz': 'ruft an'})
+        # Abgemeldet: Es kommt die Anmeldeseite, nie „Gespeichert“
+        zwei.route('**/verwaltung/hausbesuche', lambda r: r.fulfill(content_type='text/html', body='<h1>Anmelden</h1>') if r.request.method == 'POST' else r.continue_())
+        zwei.locator('#doku [name=notiz]').fill('ruft morgen an')
+        zwei.locator('#doku [data-hb-stand]').get_by_text('Nicht gespeichert').wait_for()
+        zwei.unroute('**/verwaltung/hausbesuche')
+        zwei.locator('#doku').get_by_role('button', name='Speichern', exact=True).click()
+        zwei.locator('#doku [data-hb-stand]').get_by_text('Gespeichert', exact=True).wait_for()
+        # Modul lehnt ab: sicher nichts geschrieben, gleich wieder offen mit Grund
+        zwei.route('**/telefon/besuch-akte', lambda r: r.fulfill(status=403, content_type='application/json', body=json.dumps({'error': 'Recht fehlt.'})))
+        zwei.locator('#doku').get_by_role('button', name='In die Akte schreiben').click()
+        zwei.locator('#doku').get_by_text('Noch nicht in der Akte. Recht fehlt.').wait_for()
+        self.assertEqual(self.wert('SELECT stand FROM dokus')[0], 'offen')
+
     def test_dokumentation_geht_beim_weggehen_mit(self):
         self.basis()
         nr = self.wert(f"SELECT id FROM besuche WHERE rid = {self.rid['max']}")[0]

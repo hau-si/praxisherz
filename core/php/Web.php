@@ -1110,7 +1110,7 @@ final class Web {
                     // -- Dokumentation; ins Protokoll kommt nur, dass etwas in die Akte ging --
                     case 'doku-speichern': {
                         $z = $dokus->speichern($id, $r->post, is_array($r->post['vorher'] ?? null) ? $r->post['vorher'] : [], $r->field('doku', 16), $wer, Unterwegs::einheit($this->db));
-                        if ($still) return Response::json(['ok' => true, 'doku' => $z['kennung'] ?? '', 'n' => $z['n'] ?? 0, 'vorher' => Besuchsdoku::flach($z['d'] ?? Besuchsdoku::leer())]);
+                        if ($still) return Response::json(['ok' => true, 'doku' => $z['kennung'] ?? '', 'n' => $z['n'] ?? 0, 'vorher' => Besuchsdoku::flach($z['d'] ?? Besuchsdoku::leer()), 'fremd' => (object)($z['fremd'] ?? [])]);
                         $this->flash('Gespeichert.');
                         return Response::redirect($doku($id));
                     }
@@ -1154,7 +1154,7 @@ final class Web {
             } catch (\InvalidArgumentException $e) {
                 if ($e instanceof DokuKonflikt) $ds->andere = $e->andere;
                 if ($aktion === 'doku-speichern' && !$still) $ds->eingabe = $r->post;
-                if ($still) return Response::json(['error' => $e->getMessage()] + ($e instanceof DokuKonflikt ? ['andere' => $e->andere, 'vorher' => $e->stand, 'doku' => $dokus->offen($id)['kennung'] ?? ''] : []) + ($aktion === 'ziffern' && $zf['an'] && $h->besuch($id) ? ['html' => $r->field('wo', 5) === 'tour' ? $ziffern()->tour() : $ziffern()->karte($id), 'offen' => $h->ziffernOffen()] : []), 422);          // Ziffern: gleich mit dem Stand von jetzt
+                if ($still) return Response::json(['error' => $e->getMessage()] + ($e instanceof DokuKonflikt ? ['andere' => $e->andere, 'vorher' => $e->stand, 'fremd' => (object)$e->fremd, 'doku' => $dokus->offen($id)['kennung'] ?? ''] : []) + ($aktion === 'ziffern' && $zf['an'] && $h->besuch($id) ? ['html' => $r->field('wo', 5) === 'tour' ? $ziffern()->tour() : $ziffern()->karte($id), 'offen' => $h->ziffernOffen()] : []), 422);          // Ziffern: gleich mit dem Stand von jetzt
                 $fehler = $e->getMessage();
                 $eingabe = array_filter($r->post, 'is_string');
                 if (in_array($aktion, ['einstellungen', 'entfernung', 'doku-einst'], true)) $ansicht = 'einstellungen';

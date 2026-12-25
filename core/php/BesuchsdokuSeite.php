@@ -63,7 +63,7 @@ final class BesuchsdokuSeite {
     /** Unterwegs in die Akte: nur ansehen. core.js fragt das Modul nach dem Stand (data-hb-akte-stand). */
     private function gesperrt(array $z): string {
         $unklar = $z['stand'] === 'unklar' || ($this->akte === '' && $z['stand'] === 'schreibt' && time() - $z['seit'] > Besuchsdoku::FRIST);
-        $o = '<div data-hb-akte-stand="' . V::h($z['stand']) . '" data-doku="' . V::h($z['kennung']) . '" data-n="' . $z['n'] . '" data-id="' . $z['besuch'] . '" data-csrf="' . V::h($this->csrf) . '" data-modul="' . V::h($this->akte) . '">';
+        $o = '<div data-hb-akte-stand="' . V::h($z['stand']) . '" data-doku="' . V::h($z['kennung']) . '" data-n="' . $z['n'] . '" data-alter="' . max(0, time() - $z['seit']) . '" data-id="' . $z['besuch'] . '" data-csrf="' . V::h($this->csrf) . '" data-modul="' . V::h($this->akte) . '">';
         if ($unklar) {
             $o .= '<div class="hb-frage" role="group" aria-label="Steht der Eintrag in T2med?"><p><strong>Steht der Eintrag in T2med?</strong></p><p>' . V::h($z['meldung'] !== '' ? $z['meldung'] : 'Ob T2med gespeichert hat, ist nicht sicher. Bitte in der Akte nachsehen, sonst steht es dort doppelt.') . '</p><div class="uw-knoepfe">'
                 . ($this->akte !== '' ? '<button type="button" class="primary" data-hb-akte-antwort="ja">Ja</button><button type="button" class="secondary" data-hb-akte-antwort="nein">Nein, erneut schreiben</button>'

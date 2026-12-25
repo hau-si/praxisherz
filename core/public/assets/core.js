@@ -5499,8 +5499,14 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   });
   /** Aktion der Seite Hausbesuche im Hintergrund; wirft mit verständlichem Text. */
   var basis = function (felder) {
-    return fetch('/verwaltung/hausbesuche', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(Object.assign({ still: '1' }, felder)) }).catch(function () { throw new Error('Keine Verbindung zu Praxisherz. Ihr Text steht noch hier.'); }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (j) { if (r.ok && !j.error) return j; var f = new Error(j.error || 'Nicht gespeichert (HTTP ' + r.status + ').'); f.antwort = j; throw f; });
+    var d = new URLSearchParams(Object.assign({ still: '1' }, felder));
+    // keepalive: läuft zu Ende, auch wenn jemand inzwischen die Seite verlässt (der Browser erlaubt das bis 64 KB)
+    return fetch('/verwaltung/hausbesuche', { method: 'POST', credentials: 'same-origin', body: d, keepalive: d.toString().length < 60000 }).catch(function () { throw new Error('Keine Verbindung zu Praxisherz. Ihr Text steht noch hier.'); }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.ok && (j.ok || j.kennung)) return j;
+        // Nach dem Abmelden kommt statt der Antwort die Anmeldeseite: Das ist nicht gespeichert
+        var f = new Error(j.error || (r.redirected ? 'Nicht gespeichert: Sie sind abgemeldet. Bitte in einem zweiten Tab anmelden, dann hier noch einmal speichern.' : 'Nicht gespeichert (HTTP ' + r.status + ').')); f.antwort = j; throw f;
+      });
     });
   };
   var telefon = function (marke, koerper) {
@@ -5510,10 +5516,17 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   };
   /** Ergebnis des Moduls in der Dokumentation festhalten und die Seite neu zeigen. */
   var vermerken = function (csrf, id, kennung, j) {
-    return basis({ csrf: csrf, id: id, aktion: 'doku-stand', doku: kennung, stand: j.stand, text: j.text || '' }).then(function (f) { if (f.abgelehnt) return vermerken(csrf, id, paket.kennung, { stand: 'offen', text: f.message }); location.hash = 'doku'; location.reload(); return null; });
+    return basis({ csrf: csrf, id: id, aktion: 'doku-stand', doku: kennung, stand: j.stand, text: j.text || '' }).then(function () { location.hash = 'doku'; location.reload(); return null; });
+  };
+  /** Paket ans Modul. Lehnt es ab (Recht, Sitzung), ist sicher nichts geschrieben. Bleibt die Antwort aus, bleibt die Dokumentation gesperrt; nach dem Neuladen fragt die Seite nach. */
+  var schreiben = function (csrf, id, marke, paket) {
+    return telefon(marke, Object.assign({ befehl: 'schreiben' }, paket)).then(function (j) { return vermerken(csrf, id, paket.kennung, j); }, function (f) {
+      if (f.abgelehnt) return vermerken(csrf, id, paket.kennung, { stand: 'offen', text: f.message });
+      location.hash = 'doku'; location.reload(); return null;
+    });
   };
   document.querySelectorAll('form[data-hb-doku]').forEach(function (form) {
-    var stand = form.querySelector('[data-hb-stand]'), uhr = 0, lauf = null, konflikte = {}, schlecht = false;
+    var stand = form.querySelector('[data-hb-stand]'), uhr = 0, lauf = null, laufBild = '', konflikte = {}, schlecht = false;
     var wert = function (n) { return form.elements[n] ? form.elements[n].value : ''; }, felder = Array.prototype.filter.call(form.elements, function (f) { return /^(anamnese|befund|therapie|notiz|rr|puls|spo2|temp|bz)$/.test(f.name); });
     var bild = function () { return JSON.stringify(felder.map(function (f) { return f.name in konflikte ? null : f.value; })); }, zuletzt = bild(), vorher = {};
     // Nach einem Fehler der Seite stehen Eingaben da, die noch nicht gespeichert sind
@@ -5524,8 +5537,15 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       felder.forEach(function (f) { if (!(f.name in konflikte)) { d[f.name] = f.value; d['vorher[' + f.name + ']'] = vorher[f.name]; } });
       return d;
     };
-    var uebernehmen = function (j) {
-      Object.keys(j.vorher || {}).forEach(function (k) { if (!(k in konflikte)) vorher[k] = j.vorher[k]; });
+    /** Antwort übernehmen. j.fremd = Felder, die inzwischen jemand anders geändert hat und diese Seite nicht: Der neue Text muss auch hier stehen, sonst überschriebe ihn das nächste Speichern. */
+    var uebernehmen = function (j, gesendet) {
+      var rein = bild() === laufBild;
+      Object.keys(j.vorher || {}).forEach(function (k) {
+        if (k in konflikte) return;
+        if (j.fremd && k in j.fremd) { if (form.elements[k].value !== gesendet[k]) return; form.elements[k].value = j.fremd[k]; }          // gerade hier weitergetippt: fragt beim nächsten Speichern nach
+        vorher[k] = j.vorher[k];
+      });
+      zuletzt = rein ? bild() : '';          // währenddessen Getipptes ist noch nicht gespeichert
       if ('doku' in j) form.elements.doku.value = j.doku;
       if ('n' in j) form.elements.n.value = j.n;
     };
@@ -5551,10 +5571,10 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       clearTimeout(uhr);
       if (lauf) return lauf.then(sichern);
       if (bild() === zuletzt) return Promise.resolve(!schlecht);
-      var jetzt = bild(); sagen('Wird gespeichert …');
-      lauf = basis(daten()).then(function (j) { uebernehmen(j); zuletzt = jetzt; sagen(j.doku ? 'Gespeichert' : ''); return true; }, function (f) {
+      var gesendet = daten(); laufBild = bild(); sagen('Wird gespeichert …');
+      lauf = basis(gesendet).then(function (j) { uebernehmen(j, gesendet); sagen(j.doku ? 'Gespeichert' : ''); return true; }, function (f) {
         var j = f.antwort || {};
-        if (j.andere) { Object.keys(j.andere).forEach(function (k) { fragen(k, j.andere[k]); }); uebernehmen(j); zuletzt = bild(); }
+        if (j.andere) { var rein = bild() === laufBild; Object.keys(j.andere).forEach(function (k) { fragen(k, j.andere[k]); }); if (rein) laufBild = bild(); uebernehmen(j, gesendet); }
         sagen(f.message, true); return false;
       }).then(function (gut) { lauf = null; return gut; });
       return lauf;
@@ -5562,36 +5582,46 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     form.addEventListener('input', function () { clearTimeout(uhr); uhr = setTimeout(sichern, 1200); });
     form.addEventListener('change', function () { clearTimeout(uhr); uhr = setTimeout(sichern, 150); });
     form.addEventListener('submit', function (e) { e.preventDefault(); zuletzt = Object.keys(konflikte).length ? zuletzt : ''; sichern(); });
+    /** Rest beim Weggehen mitgeben; false = etwas ginge verloren. */
+    var mitgeben = function () {
+      if (Object.keys(konflikte).length) return false;
+      if (lauf) return bild() === laufBild;          // läuft auch ohne die Seite zu Ende (keepalive)
+      if (bild() === zuletzt) return true;
+      if (schlecht || !navigator.sendBeacon || !navigator.sendBeacon('/verwaltung/hausbesuche', new URLSearchParams(Object.assign({ still: '1' }, daten())))) return false;
+      zuletzt = bild(); return true;
+    };
     // Weg von der Seite („Besuch erledigt“, anderer Patient): Rest noch mitgeben. Läuft gerade etwas, scheiterte es oder steht eine Frage da, fragt der Browser nach.
     window.addEventListener('beforeunload', function (e) {
-      if (bild() === zuletzt && !lauf && !Object.keys(konflikte).length) return;
-      if (!lauf && !schlecht && !Object.keys(konflikte).length && navigator.sendBeacon && navigator.sendBeacon('/verwaltung/hausbesuche', new URLSearchParams(Object.assign({ still: '1' }, daten())))) { zuletzt = bild(); return; }
+      if (mitgeben()) return;
       e.preventDefault(); e.returnValue = '';
     });
+    // Am Handy gibt es „beforeunload“ oft nicht: beim Wechsel in eine andere App gleich speichern, beim Schließen den Rest mitgeben
+    window.addEventListener('pagehide', mitgeben);
+    document.addEventListener('visibilitychange', function () { if (document.hidden && !Object.keys(konflikte).length) sichern(); });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
     var knopf = form.querySelector('button[data-hb-akte]');
     if (knopf) knopf.addEventListener('click', function () {
       if (knopf.disabled) return;
-      knopf.disabled = true;
+      var sperren = function (an) { knopf.disabled = an; felder.forEach(function (f) { f.readOnly = an; }); form.querySelectorAll('button[data-hb-baustein]').forEach(function (b) { b.disabled = an; }); };
+      sperren(true);          // was ab jetzt getippt würde, ginge nicht mit
       var csrf = wert('csrf'), id = wert('id'), marke = knopf.getAttribute('data-hb-akte');
-      sichern().then(function (gut) {
-        if (!gut || Object.keys(konflikte).length) { knopf.disabled = false; return null; }
+      sichern().then(function (gut) { return gut && bild() !== zuletzt ? sichern() : gut; }).then(function (gut) {
+        if (!gut || Object.keys(konflikte).length) { sperren(false); return null; }
         sagen('Wird in die Akte geschrieben …');
-        return basis({ csrf: csrf, id: id, aktion: 'doku-bereit', doku: wert('doku'), n: wert('n') }).then(function (paket) {
-          felder.forEach(function (f) { f.readOnly = true; });
-          // Bleibt die Antwort aus, ist die Dokumentation gesperrt: Beim Neuladen fragt die Seite das Modul, was daraus wurde
-          return telefon(marke, Object.assign({ befehl: 'schreiben' }, paket)).then(function (j) { return vermerken(csrf, id, paket.kennung, j); }, function () { location.hash = 'doku'; location.reload(); });
-        });
-      }).catch(function (f) { knopf.disabled = false; sagen(f.message, true); });
+        return basis({ csrf: csrf, id: id, aktion: 'doku-bereit', doku: wert('doku'), n: wert('n') }).then(function (paket) { return schreiben(csrf, id, marke, paket); });
+      }).catch(function (f) { sperren(false); sagen(f.message, true); });
     });
   });
   document.querySelectorAll('[data-hb-akte-stand]').forEach(function (box) {
-    var a = function (n) { return box.getAttribute(n); }, marke = a('data-modul'), war = a('data-hb-akte-stand'), stand = box.querySelector('[data-hb-stand]'), mal = 0;
+    var a = function (n) { return box.getAttribute(n); }, marke = a('data-modul'), war = a('data-hb-akte-stand'), stand = box.querySelector('[data-hb-stand]'), mal = 0, seit = Date.now() - 1000 * Number(a('data-alter'));
     if (!marke) return;
     var sagen = function (f) { stand.textContent = f.message === 'Failed to fetch' ? 'Keine Verbindung. Bitte die Seite neu laden.' : f.message; stand.classList.add('schlecht'); };
     var fragen = function () {
       telefon(marke, { befehl: 'stand', kennung: a('data-doku') }).then(function (j) {
         // „offen“ heißt hier: Das Modul hat nie etwas bekommen oder es ist sicher gescheitert
-        if (j.stand !== 'schreibt' && j.stand !== war) return vermerken(a('data-csrf'), a('data-id'), a('data-doku'), j);
+        // Gerade erst geklickt (anderer PC): Das Paket kann noch auf dem Weg zum Modul sein
+        var frisch = war === 'schreibt' && j.stand === 'offen' && Date.now() - seit < 30000;
+        if (j.stand !== 'schreibt' && j.stand !== war && !frisch) return vermerken(a('data-csrf'), a('data-id'), a('data-doku'), j);
         if (++mal < 60) setTimeout(fragen, mal < 10 ? 3000 : 15000);
         return null;
       }).catch(sagen);
@@ -5604,7 +5634,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
         telefon(marke, { befehl: ja ? 'ja' : 'nein', kennung: kennung }).then(function (j) {
           if (ja || j.stand !== 'offen') return vermerken(csrf, id, kennung, j);
           return basis({ csrf: csrf, id: id, aktion: 'doku-stand', doku: kennung, stand: 'offen', text: '' }).then(function () { return basis({ csrf: csrf, id: id, aktion: 'doku-bereit', doku: kennung, n: a('data-n') }); })
-            .then(function (paket) { return telefon(marke, Object.assign({ befehl: 'schreiben' }, paket)); }).then(function (k) { return vermerken(csrf, id, kennung, k); });
+            .then(function (paket) { return schreiben(csrf, id, marke, paket); });
         }).catch(function (f) { box.querySelectorAll('button').forEach(function (x) { x.disabled = false; }); sagen(f); });
       });
     });

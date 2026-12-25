@@ -26,10 +26,12 @@ final class Besuchsakte {
         return "$o/$kennung.json";
     }
 
-    /** @return array{marke:string, gdt:string, fertig:int, text:string} */
+    private const FRUEHER = 'In der Akte steht eine frühere Fassung dieses Texts. Bitte dort vergleichen und Fehlendes als Nachtrag schreiben.';
+
+    /** n = Stand der Dokumentation, der zuletzt hinausging. @return array{marke:string, gdt:string, fertig:int, text:string, n:int} */
     private static function lesen(string $kennung): array {
         $d = json_decode((string)@file_get_contents(self::datei($kennung)), true);
-        return (is_array($d) ? array_intersect_key($d, ['marke' => 1, 'gdt' => 1, 'fertig' => 1, 'text' => 1]) : []) + ['marke' => '', 'gdt' => '', 'fertig' => 0, 'text' => ''];
+        return (is_array($d) ? array_intersect_key($d, ['marke' => 1, 'gdt' => 1, 'fertig' => 1, 'text' => 1, 'n' => 1]) : []) + ['marke' => '', 'gdt' => '', 'fertig' => 0, 'text' => '', 'n' => 0];
     }
 
     private static function setzen(string $kennung, array $neu, ?string $nurWennMarke = null): bool {
@@ -88,7 +90,12 @@ final class Besuchsakte {
 
     private static function schreiben(\PraxisherzModul $k, \Closure $t2med, string $kennung, array $in, int $jetzt): array {
         $s = self::stand($k, $kennung, $jetzt);
-        if ($s['stand'] !== 'offen') return $s;          // zweiter Klick oder zweiter PC: nie noch einmal
+        $n = is_int($in['n'] ?? null) ? $in['n'] : 0;
+        if ($s['stand'] !== 'offen') {          // zweiter Klick oder zweiter PC: nie noch einmal
+            if (self::lesen($kennung)['n'] === $n) return $s;
+            self::setzen($kennung, ['text' => self::FRUEHER]);          // inzwischen in Praxisherz geändert: nie so tun, als stünde das Neue dort
+            return self::stand($k, $kennung, $jetzt);
+        }
         $texte = self::texte($in['texte'] ?? null);
         $kopf = self::text($in['kopf'] ?? '', 60);
         $zeit = is_int($in['zeit'] ?? null) && $in['zeit'] > 0 && $in['zeit'] <= $jetzt + 60 ? $in['zeit'] : $jetzt;
@@ -106,6 +113,7 @@ final class Besuchsakte {
             return ['stand' => 'offen', 'text' => ($akte !== null ? 'In T2med ist ein anderer Patient geöffnet. ' : '') . 'Bitte die Akte dieses Patienten in T2med öffnen, dort „SMS an Patienten“ klicken und danach hier noch einmal „In die Akte schreiben“.'];
         }
         $gdt = self::gdtText($texte, $kopf);
+        self::setzen($kennung, ['n' => $n, 'text' => '']);
         $marke = self::marke($kennung);
         try {
             $r = \PraxisherzRueckweg::ablegen($k, $a + ['marke' => $marke, 'fhir' => $t2med, 'daten' => Anlage::$data, 'aktion' => Sms::AKTION, 'titel' => 'Hausbesuch', 'jetzt' => $jetzt, 'quittung' => true,

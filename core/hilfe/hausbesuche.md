@@ -69,6 +69,7 @@ Lesen Sie alles noch einmal durch. Klicken Sie auf [[In die Akte schreiben]].
 | „Steht der Eintrag in T2med?“ | Sehen Sie in der Akte nach und antworten Sie mit [[Ja]] oder [[Nein, erneut schreiben]]. So steht nichts doppelt dort. |
 | „unterwegs in die Akte“ | Die Datei wartet auf den PC. Schließen Sie in T2med das vorige Ergebnis ab. |
 | „Jemand hat hier inzwischen etwas anderes gespeichert“ | Zwei haben denselben Text geändert. Wählen Sie, was gelten soll. |
+| „In der Akte steht eine frühere Fassung“ | Der Text wurde danach noch geändert. Vergleichen Sie beides und schreiben Sie Fehlendes als Nachtrag. |
 | Der Knopf [[In die Akte schreiben]] fehlt. | Sie brauchen das Modul Telefon und dort das Recht für Anliegen. Sonst klicken Sie auf [[Text kopieren]] und fügen ihn in T2med ein. |
 
 > Tipp: Eigene Textbausteine legen Sie unter **Praxis → Hausbesuche → Einstellungen** an. Mit dem Drucker-Symbol drucken Sie die Dokumentation aus.

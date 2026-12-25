@@ -63,6 +63,8 @@ check($art === ['Observation FhirApiObservationAnamnese', 'Observation FhirApiOb
 [$a, $b, $c, $n] = array_column($t->post[0][1]['entry'], 'resource');
 check($a['valueString'] === "Hausbesuch 24.12.2026 10:30\nSchmerzen" && $b['valueString'] === "RR 135/80 mmHg\nHerz: rhythmisch." && $c['code']['text'] === 'Medikation unverändert.' && $n['extension'][0]['valueString'] === 'n' && $a['identifier'][0]['value'] === 'ctx-1', 'Inhalt');
 check($ruf($paket($id(1), $max))['stand'] === 'fertig' && $ruf(['befehl' => 'stand', 'kennung' => $id(1)])['stand'] === 'fertig' && count($t->post) === 1, 'zweiter Klick schreibt nicht noch einmal');
+$r = $ruf(['n' => 2] + $paket($id(1), $max, ['befund' => 'inzwischen geändert']));
+check($r['stand'] === 'fertig' && str_contains($r['text'], 'frühere Fassung') && count($t->post) === 1, 'geändert, aber die frühere Fassung steht schon dort: sagt es');
 check(!preg_match('/Muster|Schmerz|4711/', (string)file_get_contents("$dir/daten/besuchsakte/{$id(1)}.json")), 'Merker ohne Text und Patient');
 
 // ---- Nicht erreichbar: sicher nichts geschrieben, später noch einmal ----

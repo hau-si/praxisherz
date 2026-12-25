@@ -39,6 +39,9 @@ $e = $wirft(static fn() => $d->speichern($a, ['befund' => 'Von Bert', 'therapie'
 check($e instanceof DokuKonflikt && $e->andere === ['befund' => 'Von Carla'] && $feld($d->offen($a))['befund'] === 'Von Carla' && $feld($d->offen($a))['therapie'] === 'Trinken', 'dasselbe Feld bleibt, das andere ist gespeichert');
 $d->speichern($a, ['befund' => "Von Carla\nVon Bert"], ['befund' => 'Von Carla'], $z['kennung'], 'Bert');
 check($feld($d->offen($a))['befund'] === "Von Carla\nVon Bert", 'nach der Entscheidung gespeichert');
+$o = $d->speichern($a, ['befund' => 'Von Carla', 'notiz' => 'ruft an'], ['befund' => 'Von Carla'], $z['kennung'], 'Carla');
+check($o['fremd'] === ['befund' => "Von Carla\nVon Bert"] && $feld($o)['notiz'] === 'ruft an', 'fremde Änderung kommt mit zurück, damit die Seite sie zeigt');
+$d->speichern($a, ['notiz' => ''], ['notiz' => 'ruft an'], $z['kennung'], 'Carla');
 
 // ---- In die Akte: gesperrt, bis feststeht, was daraus wurde ----
 $z = $d->offen($a);
@@ -79,6 +82,10 @@ check($f['anamnese'] === 'Schmerzen' && $f['befund'] === "Wunde trocken\nKeine �
 $r2 = $bericht(2, ['anamnese' => 'Schmerzen links', 'befund' => 'Keine Ödeme', 'werte' => ['rr' => ['130', '80'], 'puls' => '84']], [['m' => $r1['m']]]);
 $d->ausBericht($r2, 'Carla'); $f = $feld($d->offen($u));
 check($f['anamnese'] === 'Schmerzen links' && $f['befund'] === "Wunde trocken\nKeine Ödeme\nUm 10:30 Uhr: Puls 84/min", 'Nachtrag ersetzt nur seinen eigenen Text');
+$d->ausBericht(['id' => 10] + $bericht(1, ['befund' => 'Ödeme']), 'Carla');
+check(str_ends_with($feld($d->offen($u))['befund'], "\nÖdeme"), '„Ödeme“ fällt nicht weg, weil „Keine Ödeme“ dasteht');
+$d->ausBericht(['id' => 10] + $bericht(2, ['befund' => 'Ödeme links'], [['m' => $mappe(['befund' => 'Ödeme'])]]), 'Carla');
+check($feld($d->offen($u))['befund'] === "Wunde trocken\nKeine Ödeme\nUm 10:30 Uhr: Puls 84/min\nÖdeme links", 'Nachtrag ändert nur seine eigene Zeile');
 $z = $d->offen($u); $d->vonHand($z['kennung'], $z['n'], 'x');
 $d->ausBericht($bericht(3, ['anamnese' => "Schmerzen links\nseit gestern", 'befund' => 'Keine Ödeme', 'werte' => ['rr' => ['130', '80'], 'puls' => '84']], [['m' => $r1['m']], ['m' => $r2['m']]]), 'Carla');
 check(Besuchsdoku::texte($d->offen($u)['d']) === ['anamnese' => 'seit gestern'], 'schon in der Akte: nur das Neue: ' . json_encode(Besuchsdoku::texte($d->offen($u)['d'])));
