@@ -273,7 +273,9 @@ class Testlauf(unittest.TestCase):
         self.assertEqual(len(je), 8)
 
     def test_eigener_ordner_und_nichts_bleibt_laufen(self):
-        gut, je, aus = self.laufen(self.sh('a', 'echo "[$TMPDIR]"; touch "$TMPDIR/x"; sleep 300 & echo "kind=$!"'), self.sh('b', 'ls "$TMPDIR"; echo "[$TMPDIR]"'))
+        # „setsid“: auch ein Server in eigener Prozessgruppe
+        gut, je, aus = self.laufen(self.sh('a', 'echo "[$TMPDIR]"; touch "$TMPDIR/x"; setsid sleep 300 & echo "kind=$!"; sleep 0.3'),
+                                   self.sh('b', 'ls "$TMPDIR"; echo "[$TMPDIR]"'))
         self.assertTrue(gut)
         ordner = re.findall(r'^\[(.+)\]$', aus, re.M)
         _, _, rechte = self.laufen(self.sh('c', 'd=$TMPDIR; while [ "$d" != / ] && [ "$d" != /tmp ]; do stat -c "recht %A" "$d"; d=$(dirname "$d"); done'))
@@ -281,7 +283,9 @@ class Testlauf(unittest.TestCase):
         self.assertEqual(len(set(ordner)), 2)
         self.assertFalse(any(os.path.exists(o) for o in ordner))
         self.assertNotIn('x\n', je['b'].ausgabe)
-        kind = int(re.search(r'kind=(\d+)', aus).group(1))
+        self.zu_ende(int(re.search(r'kind=(\d+)', aus).group(1)))
+
+    def zu_ende(self, kind: int) -> None:
         for _ in range(50):
             try:
                 if Path(f'/proc/{kind}/stat').read_text().rsplit(')', 1)[1].split()[0] == 'Z':
@@ -299,6 +303,27 @@ class Testlauf(unittest.TestCase):
         self.assertIn('abgebrochen', je['a'].gruende[0])
         self.assertIn('da', je['a'].ausgabe)
         self.assertEqual(je['b'].gruende, [])
+
+    def test_abbruch_und_signale(self):
+        """Im Hintergrund gestartet (SIGINT abgeschaltet) bekommen die Tests trotzdem ihre Signale; „kill“ beendet auch laufende Tests, das Ende ist nie grün."""
+        (self.d / 'a.sh').write_text('echo "kind=$$" > lebt; exec sleep 300')
+        code = ('import signal, sys; sys.path.insert(0, sys.argv[1]); import aufgaben, laeufer; from aufgaben import Aufgabe\n'
+                'aufgaben.alle_aufgaben = lambda: [Aufgabe("a", "kern", ["sh", "a.sh"], ordner=sys.argv[2])]\n'
+                'laeufer.signale(); laeufer.main([])\n')
+        p = subprocess.Popen(['sh', '-c', "trap '' INT; exec \"$@\"", 'sh', sys.executable, '-B', '-c', code, str(ROOT / 'tests'), str(self.d)],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        lebt = self.d / 'lebt'
+        for _ in range(100):
+            if lebt.is_file() and lebt.read_text():
+                break
+            time.sleep(0.1)
+        kind = int(lebt.read_text().split('=')[1])
+        ignoriert = int(re.search(r'^SigIgn:\s+(\w+)', Path(f'/proc/{kind}/status').read_text(), re.M).group(1), 16)
+        self.assertEqual(ignoriert & 2, 0, 'SIGINT ist für die Tests abgeschaltet')
+        p.terminate()
+        p.communicate(timeout=30)
+        self.assertNotEqual(p.returncode, 0)
+        self.zu_ende(kind)
 
     def test_je_klasse_sind_alle(self):
         a = self.py('test_k', GUT % 'pass')

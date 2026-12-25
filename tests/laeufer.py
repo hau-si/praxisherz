@@ -15,6 +15,7 @@ Regeln:
   Ein PHP-Test, der ohne jede Ausgabe endet, gilt als nicht gelaufen.
 - Übersprungenes steht am Ende mit Grund. Mit PRUEFWERKZEUGE=pflicht (GitHub) ist es rot, außer in den Fällen aus DARF_FEHLEN.
 - Jede Aufgabe hat ihren eigenen Ordner für Zwischendateien (TMPDIR), ihre eigene Prozessgruppe und eine Zeitgrenze."""
+import contextlib
 import json
 import os
 import re
@@ -129,11 +130,9 @@ def ausfuehren(a: Aufgabe, tmp: Path, grundlage: dict[str, str]) -> Lauf:
         except subprocess.TimeoutExpired:
             code = None
             lauf.gruende.append(f'nach {zeit(GRENZE)} abgebrochen')
-        except BaseException:           # Abbruch von Hand: nichts zurücklassen
-            code = None
-            raise
         finally:
             gruppe_beenden(p, sofort=code is not None)
+            reste_beenden(tmp)
         f.seek(0)
         lauf.ausgabe = f.read().decode('utf-8', 'replace')
     lauf.sekunden = time.monotonic() - start
@@ -165,6 +164,15 @@ def gruppe_beenden(p: subprocess.Popen, sofort: bool) -> None:
         if zeichen == signal.SIGTERM:
             time.sleep(3)
     p.wait()
+
+
+def reste_beenden(tmp: Path) -> None:
+    """Server, die ein Test in eigener Prozessgruppe gestartet und nicht beendet hat: Man erkennt sie am Ordner dieser Aufgabe (TMPDIR)."""
+    marke = f'\0TMPDIR={tmp}/'.encode()
+    for d in Path('/proc').glob('[0-9]*/environ'):
+        with contextlib.suppress(OSError):          # schon zu Ende oder nicht unserer
+            if marke in b'\0' + d.read_bytes():
+                os.kill(int(d.parent.name), signal.SIGKILL)
 
 
 def verteilen(liste: list[Aufgabe], plaetze: int, tmp: Path, env: dict[str, str], fertig) -> None:
@@ -204,10 +212,16 @@ def verteilen(liste: list[Aufgabe], plaetze: int, tmp: Path, env: dict[str, str]
         return liste.index(a)
 
     faeden = [threading.Thread(target=arbeiter, args=(i,)) for i in range(plaetze)]
-    for f in faeden:
-        f.start()
-    for f in faeden:
-        f.join()
+    try:
+        for f in faeden:
+            f.start()
+        for f in faeden:
+            f.join()
+    except KeyboardInterrupt as e:              # abgebrochen: nichts Neues beginnen, Laufendes beenden
+        fehler.append(e)
+        while any(f.is_alive() for f in faeden):
+            reste_beenden(tmp)
+            time.sleep(0.2)
     if fehler:
         raise fehler[0]
 
@@ -222,6 +236,15 @@ def dauer_schreiben(laeufe: list[Lauf]) -> None:
     werte = {n: w for n, w in werte.items() if n in bekannt or n.split(' ')[0] in JE_KLASSE}
     DAUER.write_text('# Gemessene Sekunden je Aufgabe (bash tests/run-all.sh --dauer); nur für Reihenfolge und Aufteilung, siehe tests/aufgaben.py\n'
                      + ''.join(f'{w:.1f} {n}\n' for n, w in sorted(werte.items(), key=lambda t: (-t[1], t[0]))), encoding='utf-8')
+
+
+def signale() -> None:
+    """Abbruch (Strg+C, kill) beendet auch die laufenden Tests. Im Hintergrund gestartet ist SIGINT sonst abgeschaltet, das erbten die Tests:
+    Der Test, der restic mit SIGINT freundlich beendet, war dann rot."""
+    def abbruch(*_: object) -> None:
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGINT, abbruch)
+    signal.signal(signal.SIGTERM, abbruch)
 
 
 def main(args: list[str]) -> int:
@@ -312,4 +335,9 @@ def laufen(liste: list[Aufgabe], plaetze: int, pflicht: bool) -> tuple[bool, lis
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:]))
+    signale()
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        print('\nAbgebrochen – kein Ergebnis.')
+        sys.exit(130)
