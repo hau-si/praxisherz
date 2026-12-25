@@ -85,6 +85,36 @@ final class Verarbeitung {
         return (int)preg_match_all('#/Type\s*/Page(?![a-zA-Z])#', (string)@file_get_contents($pdf, false, null, 0, Dokumente::MAX_PDF));
     }
 
+    /**
+     * PDF aus einer E-Mail neu schreiben, bevor sie jemand öffnet: nur die Seiten bleiben (Aussehen und Text), alles andere fällt weg – Skripte, eingebettete
+     * Dateien, Startbefehle, Links, Formularfelder (ihr Inhalt wird aufgedruckt). Liefert die neue PDF ('rechnung': E-Rechnung mit eingebetteter XML-Datei und
+     * sonst nichts Auffälligem, deren Original die Buchhaltung braucht); null = ging nicht (Kennwort, beschädigt), das Original ist dann nicht geprüft.
+     */
+    public static function sauber(string $inhalt): ?array {
+        $tmp = self::tmp();
+        try {
+            [$alt, $flach, $neu, $fertig] = [$tmp . '/alt.pdf', $tmp . '/flach.pdf', $tmp . '/neu.pdf', $tmp . '/fertig.pdf'];
+            file_put_contents($alt, $inhalt);
+            if (!self::qpdf(['--generate-appearances', '--flatten-annotations=all', '--object-streams=disable', $alt, $flach], $flach)) return null;
+            if (self::gs(['-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.7', '-dAutoRotatePages=/None', '-dPreserveAnnots=false', '-dPreserveEmbeddedFiles=false',
+                '-dOmitInfoDate=true', '-dOmitID=true', '-dOmitXMP=true', '-o', $neu, $flach]) !== 0 || !is_file($neu)) return null;
+            // Ghostscript übernimmt Skripte beim Öffnen: nur die Seiten in eine leere PDF. Gleiche Datei ⇒ gleiches Ergebnis (Doppelte fallen weiter auf).
+            if (!self::qpdf(['--deterministic-id', '--empty', '--pages', $neu, '1-z', '--', $fertig], $fertig)) return null;
+            $n = self::seitenZahl($fertig);
+            if ($n < 1 || $n !== self::seitenZahl($alt) || filesize($fertig) > Dokumente::MAX_PDF || self::auffaellig($fertig, true)) return null;
+            [$c, $liste] = self::programm(['/usr/bin/qpdf', '--list-attachments', $alt]);
+            $namen = $c === 0 || $c === 3 ? array_filter(array_map(static fn(string $z): string => strtolower(trim((string)preg_replace('/ -> \d+,\d+$/', '', trim($z)))), explode("\n", $liste)), static fn(string $z): bool => $z !== '' && !str_ends_with($z, 'has no embedded files')) : [];
+            $xml = array_filter($namen, static fn(string $z): bool => str_ends_with($z, '.xml'));
+            return ['pdf' => (string)file_get_contents($fertig), 'rechnung' => $namen && count($xml) === count($namen) && preg_grep('/factur-x|zugferd|xrechnung/', $xml) && !self::auffaellig($alt, false)];
+        } finally { self::tmpWeg($tmp); }
+    }
+
+    /** Skript, Startbefehl oder ($dateien) eingebettete Datei in der PDF? Auch dann ja, wenn sie sich nicht ganz lesen lässt. */
+    private static function auffaellig(string $pdf, bool $dateien): bool {
+        [$c, $json] = self::programm(['/usr/bin/qpdf', '--json=2', '--json-stream-data=none', '--json-key=qpdf', $pdf]);
+        return ($c !== 0 && $c !== 3) || preg_match('#"/(?:JS|AA|RichMedia|XFA' . ($dateien ? '|OpenAction|EF|EmbeddedFiles' : '') . ')":|"/(?:JavaScript|Launch|Movie|Rendition|SubmitForm|ImportData)"#', $json) !== 0;
+    }
+
     /** Text der PDF (Textebene), '' wenn sie keinen hat. */
     public static function text(string $pdf): string {
         [$c, $out] = self::programm(['/usr/bin/pdftotext', '-layout', '-l', (string)self::MAX_SEITEN, $pdf, '-']);

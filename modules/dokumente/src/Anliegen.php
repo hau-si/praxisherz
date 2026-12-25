@@ -76,9 +76,13 @@ final class Anliegen {
             }
             if (!is_dir($ziel)) mkdir($ziel, 0700, true);
             $nr = count($anhaenge) + 1;
+            $neu = str_ends_with($datei, '.pdf') ? Verarbeitung::sauber($pdf) : ['pdf' => $pdf, 'rechnung' => false];      // Bilder schreibt Praxisherz ohnehin selbst als PDF
+            if ($neu !== null && $neu['rechnung']) { file_put_contents("$ziel/$nr.original", $pdf); chmod("$ziel/$nr.original", 0600); }
+            $pdf = $neu['pdf'] ?? $pdf;
             file_put_contents("$ziel/$nr.pdf", $pdf);
             chmod("$ziel/$nr.pdf", 0600);
-            $anhaenge[] = ['nr' => $nr, 'name' => self::zeile($d['name'] ?? '', 120) ?: "Anhang $nr", 'groesse' => strlen($pdf), 'seiten' => Verarbeitung::seitenZahl("$ziel/$nr.pdf")];
+            $anhaenge[] = ['nr' => $nr, 'name' => self::zeile($d['name'] ?? '', 120) ?: "Anhang $nr", 'groesse' => strlen($pdf), 'seiten' => Verarbeitung::seitenZahl("$ziel/$nr.pdf"),
+                'sauber' => $neu !== null, 'rechnung' => (bool)($neu['rechnung'] ?? false)];
         }
         $von = strtolower(self::zeile($n['von'] ?? '', 120));
         $anzeige = self::zeile($n['name'] ?? '', 80);

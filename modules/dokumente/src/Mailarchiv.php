@@ -130,9 +130,31 @@ final class Mailarchiv {
         return $nr >= 1 && $nr <= 10 && is_file($f) && !is_link($f) ? $f : null;
     }
 
+    /**
+     * Anhang zum Ansehen: Was vor der Bereinigung ankam, wird vor dem ersten Öffnen neu geschrieben (Verarbeitung::sauber). Lässt es sich nicht
+     * bereinigen, bleibt das Original; die Liste zeigt „Nicht bereinigt“.
+     */
+    public static function anhangZeigen(int $id, int $nr): ?string {
+        $f = self::anhangPfad($id, $nr);
+        if ($f === null) return null;
+        $m = self::mail(self::eins($id));
+        foreach ($m['anhaenge'] as $i => $a) {
+            if ((int)($a['nr'] ?? 0) !== $nr || array_key_exists('sauber', $a)) continue;
+            $alt = (string)file_get_contents($f);
+            $neu = Verarbeitung::sauber($alt);
+            if ($neu !== null) {
+                if ($neu['rechnung']) { file_put_contents(substr($f, 0, -4) . '.original', $alt); chmod(substr($f, 0, -4) . '.original', 0600); }
+                file_put_contents($f . '.neu', $neu['pdf']); chmod($f . '.neu', 0600); rename($f . '.neu', $f);
+            }
+            $m['anhaenge'][$i] += ['sauber' => $neu !== null, 'rechnung' => (bool)($neu['rechnung'] ?? false)];
+            self::mailSetzen($id, $m);
+        }
+        return $f;
+    }
+
     public static function anhaengeLoeschen(int $id): void {
         $o = Speicher::$data . '/mailanhang/' . $id;
-        foreach (glob($o . '/*.pdf') ?: [] as $f) @unlink($f);
+        foreach ([...glob($o . '/*.pdf') ?: [], ...glob($o . '/*.original') ?: []] as $f) @unlink($f);
         @rmdir($o);
     }
 
@@ -159,7 +181,10 @@ final class Mailarchiv {
             $nr = count($anhaenge) + 1;
             if (!@copy($quelle, "$o/$nr.pdf")) continue;
             chmod("$o/$nr.pdf", 0600);
-            $anhaenge[] = ['nr' => $nr, 'name' => mb_substr((string)($a['name'] ?? "Anhang $nr"), 0, 120), 'groesse' => (int)($a['groesse'] ?? 0), 'seiten' => (int)($a['seiten'] ?? 0)];
+            $original = substr($quelle, 0, -4) . '.original';
+            if (is_file($original) && !is_link($original) && @copy($original, "$o/$nr.original")) chmod("$o/$nr.original", 0600);
+            $anhaenge[] = ['nr' => $nr, 'name' => mb_substr((string)($a['name'] ?? "Anhang $nr"), 0, 120), 'groesse' => (int)($a['groesse'] ?? 0), 'seiten' => (int)($a['seiten'] ?? 0),
+                'sauber' => ($a['sauber'] ?? false) === true, 'rechnung' => ($a['rechnung'] ?? false) === true];
         }
         $m = ['von' => $von, 'name' => $name, 'an' => array_values((array)($info['an'] ?? [])), 'kennung' => (string)($info['kennung'] ?? ''), 'antwort_id' => (string)($info['antwort_id'] ?? ''),
             'anhaenge' => $anhaenge, 'telefon' => 'offen', 'inhalt' => mb_substr($text, 0, Anliegen::TEXT_MAX),
@@ -609,6 +634,7 @@ final class Mailarchiv {
 
     /**
      * Rechnung in den Rechnungsausgang (Netzwerkordner) legen: die PDF-Anhänge, ohne Anhang die E-Mail selbst als PDF.
+     * E-Rechnungen (ZUGFeRD, XRechnung in der PDF) gehen als Original hinaus: Die Buchhaltung braucht die eingebettete Datei.
      * Name „JJJJ-MM-TT_Absender_Betreff[_n].pdf“. Liefert die Zahl der Dateien.
      */
     public static function exportieren(\PraxisherzModul $k, int $id, string $wer): int {
@@ -624,7 +650,8 @@ final class Mailarchiv {
         if (!$dateien) $dateien[] = Dokumente::pfad($d);
         $datum = (new \DateTimeImmutable())->setTimestamp((int)$d['eingang']);
         foreach ($dateien as $i => $p) {
-            $inhalt = (string)file_get_contents($p);
+            $original = substr($p, 0, -4) . '.original';
+            $inhalt = (string)file_get_contents(is_file($original) && !is_link($original) ? $original : $p);
             if (!str_starts_with($inhalt, '%PDF-')) throw new \RuntimeException('Eine Datei der E-Mail ist nicht lesbar.');
             $k->ablegen($ziel, $inhalt, $basis . (count($dateien) > 1 ? '_' . ($i + 1) : '') . '.pdf', $ordner, $datum);
         }

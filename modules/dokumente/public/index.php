@@ -355,7 +355,7 @@ try {
         if ($methode !== 'GET') { http_response_code(405); exit; }
         if (!$r['eingang'] && !$r['vidieren']) $k->verweigern();
         $d = Dokumente::eins((int)$m[1]);
-        $pfad = $d && (int)$d['mail_ordner'] > 0 ? Mailarchiv::anhangPfad((int)$m[1], (int)$m[2]) : null;
+        $pfad = $d && (int)$d['mail_ordner'] > 0 ? Mailarchiv::anhangZeigen((int)$m[1], (int)$m[2]) : null;
         if ($pfad === null) { http_response_code(404); exit; }
         header('Content-Type: application/pdf');
         header('Content-Disposition: inline; filename="anhang-' . (int)$m[2] . '.pdf"');

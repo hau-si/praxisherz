@@ -124,11 +124,11 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   das Ausland nur nach Freigabe durch den Admin. Auf Wunsch E-Mail bei jedem empfangenen Fax.
 - **E-Mails von Patienten als Anliegen:** Ein E-Mail-Postfach mit dem Haken „Nachrichten als Anliegen ins Telefon geben“ landet nicht im Posteingang:
   Text und Absender gehen verschlüsselt an das Modul Telefon (dort zuordnen, beantworten, erledigen). Gefährliche Anhänge werden nie angenommen,
-  Verdächtiges wird als Spam gekennzeichnet; ein Filter lernt aus Ihren Entscheidungen im Telefon mit. Ist ClamAV auf dem Server installiert, wird jeder Anhang auf Viren geprüft. PDF- und Bildanhänge warten, bis im Telefon „In den Posteingang“ geklickt wird (höchstens 30 Tage).
+  Verdächtiges wird als Spam gekennzeichnet; ein Filter lernt aus Ihren Entscheidungen im Telefon mit. Ist ClamAV auf dem Server installiert, wird jeder Anhang auf Viren geprüft. PDF-Anhänge schreibt Praxisherz vor dem Öffnen neu: Skripte, eingebettete Dateien und Links fallen weg. Ging das nicht (zum Beispiel mit Kennwort geschützt), steht „Nicht bereinigt“ daneben; von einer E-Rechnung geht das Original in den Rechnungsausgang. PDF- und Bildanhänge warten, bis im Telefon „In den Posteingang“ geklickt wird (höchstens 30 Tage).
 - **E-Mails mit Ordnern (Seite „E-Mails“):** Alle E-Mails aus Postfächern „als Anliegen“ liegen zusätzlich hier im Archiv – links die Ordner
   (Eingang, Rechnungen, Werbung, eigene), in der Mitte die Liste, rechts die Nachricht. E-Mails ziehen Sie auf einen Ordner. Die KI vergibt
   Art und Tags, kennzeichnet Dringendes, fasst zusammen und schlägt Ordner und Antworten vor (bestätigen oder selbst einsortieren lassen).
-  Rechnungen gehen mit einem Klick in den Rechnungsausgang (Netzwerkordner). Aufgabe, Wiedervorlage, „An Arzt“ und „In die Akte“ gelten wie
+  Rechnungen gehen mit einem Klick in den Rechnungsausgang (Netzwerkordner), auch mehrere markierte auf einmal. Aufgabe, Wiedervorlage, „An Arzt“ und „In die Akte“ gelten wie
   bei jedem Dokument; die Suche geht über alle Ordner. Anliegen von Patienten stehen zugleich im Telefon und
   werden nur dort beantwortet („Im Telefon beantworten“ öffnet genau dieses Anliegen).
   Mehrere E-Mails wählen Sie mit Strg + Klick oder über den Knopf im Listenkopf (auch am Handy); Regeln sortieren bestimmte Absender gleich ein, Rechnungen gehen auf Wunsch von selbst

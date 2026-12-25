@@ -181,6 +181,47 @@ $dok = Mailarchiv::anhangInEingang($m2, 1, 'Anna Muster');
 check($dok > 0 && Dokumente::eins($dok)['quelle'] === 'email' && (int)Dokumente::eins($dok)['mail_ordner'] === 0 && count(Dokumente::liste('offen')) === 1, 'Anhang liegt im Posteingang');
 wirft(fn() => Mailarchiv::anhangInEingang($m2, 1, 'Anna Muster'), 'nicht doppelt');
 
+// ---- PDF-Anhänge neu geschrieben: nur die Seiten bleiben (Skripte, eingebettete Dateien, Startbefehle, Links weg) ----
+require_once __DIR__ . '/hilfe.php';
+$V = PraxisherzDokumente\Verarbeitung::class;
+$lesbar = static function (string $pdf) use ($dir): array {
+    file_put_contents("$dir/p.pdf", $pdf);
+    exec('/usr/bin/qpdf --json=2 --json-key=qpdf ' . escapeshellarg("$dir/p.pdf"), $j); exec('/usr/bin/pdftotext ' . escapeshellarg("$dir/p.pdf") . ' -', $t);
+    return [preg_match('/JavaScript|app\.alert|EmbeddedFile|Launch|cmd\.exe|daten\.exe|OpenAction/', implode("\n", $j)) === 1, implode(' ', $t)];
+};
+$boese = dk_boese_pdf();
+check($lesbar($boese)[0], 'Testdatei hat Skript und eingebettete Datei');
+$s = $V::sauber($boese);
+check($s !== null && !$s['rechnung'] && $lesbar($s['pdf']) === [false, $lesbar($s['pdf'])[1]] && str_contains($lesbar($s['pdf'])[1], 'Rechnung 2026-1187') && str_contains($lesbar($s['pdf'])[1], 'Feldinhalt'), 'nur Aussehen und Text bleiben, auch ausgefüllte Felder');
+sleep(1);
+check($V::sauber($boese)['pdf'] === $s['pdf'], 'gleiche Datei, gleiches Ergebnis (Doppelte fallen weiter auf)');
+check($V::sauber(dk_boese_pdf('factur-x.xml', false))['rechnung'] === true && $V::sauber(dk_boese_pdf('factur-x.xml', true))['rechnung'] === false && $V::sauber(dk_boese_pdf('factur-x.exe', false))['rechnung'] === false, 'E-Rechnung nur ohne Skript und nur mit XML');
+check($V::sauber("%PDF-1.4\nkaputt") === null, 'nicht lesbar');
+file_put_contents("$dir/offen.pdf", $boese);
+exec('/usr/bin/qpdf --allow-weak-crypto --encrypt geheim geheim 256 -- ' . escapeshellarg("$dir/offen.pdf") . ' ' . escapeshellarg("$dir/zu.pdf"));
+check($V::sauber((string)file_get_contents("$dir/zu.pdf")) === null, 'mit Kennwort geschützt: bleibt ungeprüft');
+foreach (['aaaaaaaaaaaaaaaa' => dk_boese_pdf('factur-x.xml', false), 'bbbbbbbbbbbbbbbb' => (string)file_get_contents("$dir/zu.pdf"), 'cccccccccccccccc' => $boese] as $n => $x) file_put_contents("$dir/quelle/$n.pdf", $x);
+$m6 = $neu(['von' => 'rechnung@labor.example.org', 'name' => 'Labor Beispiel GmbH', 'betreff' => 'E-Rechnung', 'text' => 'Anbei.', 'dateien' => array_map(static fn(string $n): array => ['datei' => $n . '.pdf', 'name' => $n[0] . '.pdf'], ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb', 'cccccccccccccccc']),
+    'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt);
+$a = Mailarchiv::mail(Dokumente::eins($m6))['anhaenge'];
+check(array_column($a, 'sauber') === [true, false, true] && array_column($a, 'rechnung') === [true, false, false] && !$lesbar((string)file_get_contents(Mailarchiv::anhangPfad($m6, 1)))[0] && !$lesbar((string)file_get_contents(Mailarchiv::anhangPfad($m6, 3)))[0], 'Anhänge im Archiv: ' . json_encode($a));
+Ansicht::$r = ['eingang' => true, 'vidieren' => false, 'fax' => false, 'admin' => false];
+$h = MailAnsicht::seite('', ['id' => (string)$m6], [], $k);
+check(substr_count($h, '>E-Rechnung</span>') === 1 && substr_count($h, '>Nicht bereinigt</span>') === 1, 'Hinweise am Anhang');
+array_map('unlink', glob("$dir/ablage/*") ?: []);
+$pdfs = Mailarchiv::anhangPfad($m6, 2);
+Dokumente::setzen($m6, ['mail' => (string)json_encode(['anhaenge' => [$a[0]]] + Mailarchiv::mail(Dokumente::eins($m6)))]);
+Mailarchiv::exportieren($k, $m6, 'Anna Muster');
+check(file_get_contents((glob("$dir/ablage/*.daten") ?: [''])[0]) === dk_boese_pdf('factur-x.xml', false), 'E-Rechnung: das Original geht in den Rechnungsausgang');
+// Was vor der Bereinigung ankam, wird vor dem ersten Öffnen neu geschrieben
+copy("$dir/offen.pdf", $pdfs);
+Dokumente::setzen($m6, ['mail' => (string)json_encode(['anhaenge' => [['nr' => 2, 'name' => 'alt.pdf', 'groesse' => 1, 'seiten' => 1]]] + Mailarchiv::mail(Dokumente::eins($m6)))]);
+check(Mailarchiv::anhangZeigen($m6, 2) === $pdfs && !$lesbar((string)file_get_contents($pdfs))[0] && Mailarchiv::mail(Dokumente::eins($m6))['anhaenge'][0]['sauber'] === true && Mailarchiv::anhangZeigen($m6, 9) === null, 'früherer Anhang vor dem Öffnen bereinigt');
+Mailarchiv::anhaengeLoeschen($m6);
+check(!is_dir(dirname($pdfs)), 'gelöscht samt Original');
+Dokumente::setzen($m6, ['status' => 'papierkorb']);
+array_map('unlink', glob("$dir/ablage/*") ?: []);
+
 // ---- Stand aus dem Telefon ----
 @mkdir("$dir/ax/mail-stand", 0770);
 $kenn = Mailarchiv::mail(Dokumente::eins($m1))['kennung'];
