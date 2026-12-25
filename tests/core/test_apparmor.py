@@ -31,7 +31,7 @@ class AppArmor(unittest.TestCase):
             self.assertIn('/srv/eigen/** r,', text)
             self.assertIn('/var/lib/praxisherz/fax/** rwk,\n/var/lib/praxisherz/kasse/** rwk,', text)
             self.assertEqual(a.apply(reg), [], 'zweiter Lauf ändert etwas')
-            self.assertEqual(log.read_text().count('-r'), 1)
+            self.assertEqual(len(log.read_text().splitlines()), 1)     # je Aufruf eine Zeile; „-r“ kann auch im Ordnernamen stehen
             # Austauschordner: Die Telefonanlage wandelt Faxaufträge dort mit gs um (sonst „Permission denied“ unter Ubuntu 26.04).
             reg['modules'].append({'module': {'id': 'telefon'}, 'hooks': {'apparmor': ['gs']},
                                    'exchange': [{'module': 'dokumente', 'purpose': 'x', 'path': '/var/spool/praxisherz/austausch/dokumente_telefon'}]})

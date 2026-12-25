@@ -12,9 +12,9 @@ import time
 import unittest
 
 try:
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import Error, sync_playwright
 except ImportError:  # pragma: no cover
-    sync_playwright = None
+    Error = sync_playwright = None
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), None)
@@ -209,8 +209,11 @@ class Ablaeufe(unittest.TestCase):
         def weiter(route):
             if (route.request.post_data_json or {}).get('action') != 'state':
                 return route.fallback()
-            antwort = route.fetch()
-            stand = antwort.json()
+            try:
+                antwort = route.fetch()
+                stand = antwort.json()
+            except Error:       # Die Seite lädt gerade neu oder schließt: Diese Antwort braucht niemand mehr
+                return None
             for r in stand.get('invoices') or []:
                 r['printed_at'] = gedruckt['um'] or r['printed_at']
             route.fulfill(response=antwort, json=stand)
@@ -279,8 +282,12 @@ class Ablaeufe(unittest.TestCase):
         def weiter(route):
             if (route.request.post_data_json or {}).get('action') != 'state':
                 return route.fallback()
-            antwort = route.fetch()
-            route.fulfill(response=antwort, json=dict(antwort.json(), **werte))
+            try:
+                antwort = route.fetch()
+                stand = antwort.json()
+            except Error:       # wie oben: Seite lädt neu oder schließt
+                return None
+            route.fulfill(response=antwort, json=dict(stand, **werte))
         pg.route('**/kasse/api.php', weiter)
 
     def test_kasse_ohne_betrag_und_bar_vorgewaehlt(self):

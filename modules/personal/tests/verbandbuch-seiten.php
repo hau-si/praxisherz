@@ -35,8 +35,9 @@ check(preg_match('#^/personal/verbandbuch\?e=(\d+)&rueck=\1$#D', ort($o), $x) ==
 $vid = (int)$x[1];
 $o = aufruf($dir, ort($o), 'anna', 'eigenes');
 check(str_contains($o, 'class="rueck"') && str_contains($o, 'value="verband-zurueck"') && str_contains($o, 'Hergangsgeheim &lt;b&gt;') && str_contains($o, '1 von 6 erledigt') && str_contains($o, 'Bleibt fünf Jahre'), 'Eintrag mit „Rückgängig“');
-foreach (["/personal/verbandbuch?e=$vid", "/personal/verbandbuch?rueck=$vid", "/personal/verbandbuch-druck?e=$vid", '/personal/hinweise', '/personal/'] as $u) check(!preg_match('/geheim|verband-zurueck|offene Schritte/', aufruf($dir, $u, 'ben', 'eigenes')), "$u: andere sehen nichts");
-check(!str_contains(aufruf($dir, "/personal/verbandbuch?e=$vid", 'ben', ALLE), 'geheim') && str_contains(aufruf($dir, "/personal/verbandbuch-druck?e=$vid", 'ben', ALLE), '#CODE=404'), 'auch die übrigen Leitungsrechte zeigen nichts');
+$ohneSuche = static fn(string $s): string => (string)preg_replace('~<script type="application/json" id="menu-suchindex">.*?</script>~s', '', $s);     // Suchwörter der Hilfe stehen auf jeder Seite
+foreach (["/personal/verbandbuch?e=$vid", "/personal/verbandbuch?rueck=$vid", "/personal/verbandbuch-druck?e=$vid", '/personal/hinweise', '/personal/'] as $u) check(!preg_match('/geheim|verband-zurueck|offene Schritte/', $ohneSuche(aufruf($dir, $u, 'ben', 'eigenes'))), "$u: andere sehen nichts");
+check(!str_contains($ohneSuche(aufruf($dir, "/personal/verbandbuch?e=$vid", 'ben', ALLE)), 'geheim') && str_contains(aufruf($dir, "/personal/verbandbuch-druck?e=$vid", 'ben', ALLE), '#CODE=404'), 'auch die übrigen Leitungsrechte zeigen nichts');
 check(str_contains(aufruf($dir, "/personal/verbandbuch?e=$vid", 'ben', 'eigenes,verbandbuch'), 'Hergangsgeheim') && str_contains(aufruf($dir, "/personal/verbandbuch?e=$vid", 'erika', '', 'admin'), 'Hergangsgeheim'), 'mit dem Recht alle');
 $o = aufruf($dir, "/personal/verbandbuch-druck?e=$vid", 'anna', 'eigenes');
 check(str_contains($o, '#CODE=200') && str_contains($o, '<title>Verbandbuch-Eintrag</title>') && str_contains($o, '<i>✕</i>Nadelstich') && str_contains($o, '<i></i>Sturz') && str_contains($o, 'Hergangsgeheim &lt;b&gt;') && str_contains($o, 'data-nw-drucken') && !str_contains($o, ' style="'), 'Druck, Titel ohne Inhalt');
@@ -49,7 +50,7 @@ $o = aufruf($dir, '/personal/verbandbuch', 'anna', 'eigenes', 'mitarbeiter', $po
 check(str_contains($o, '#CODE=200') && $z() === 0 && str_contains($o, 'Hergangsgeheim &lt;b&gt;') && str_contains($o, 'value="nadel" required checked') && str_contains($o, 'value="Laborgeheim"'), '„Rückgängig“ füllt das Formular wieder');
 // Für eine andere Person: danach nicht mehr sichtbar, die Meldung sagt es
 $o = aufruf($dir, '/personal/verbandbuch', 'anna', 'eigenes', 'mitarbeiter', $vb(['wem' => 'k:erika']));
-check(preg_match('#^/personal/verbandbuch\?ok=verband-fremd&rueck=(\d+)$#D', ort($o), $x) === 1 && !str_contains(aufruf($dir, "/personal/verbandbuch?e=$x[1]", 'anna', 'eigenes'), 'geheim') && str_contains(aufruf($dir, ort($o), 'anna', 'eigenes'), 'Sehen können den Eintrag nur'), 'für andere eingetragen');
+check(preg_match('#^/personal/verbandbuch\?ok=verband-fremd&rueck=(\d+)$#D', ort($o), $x) === 1 && !str_contains($ohneSuche(aufruf($dir, "/personal/verbandbuch?e=$x[1]", 'anna', 'eigenes')), 'geheim') && str_contains(aufruf($dir, ort($o), 'anna', 'eigenes'), 'Sehen können den Eintrag nur'), 'für andere eingetragen');
 $eid = (int)$x[1];
 // Schritte, Tag, Nachtrag
 $tu = static fn(string $wer, string $rechte, array $d): string => ort(aufruf($dir, "/personal/verbandbuch?e=$eid", $wer, $rechte, 'mitarbeiter', $post($d + ['id' => (string)$eid])));
@@ -60,7 +61,7 @@ check($tu('ben', 'verbandbuch', ['aktion' => 'verband-haken', 's' => '0', 'an' =
 $o = aufruf($dir, "/personal/verbandbuch?e=$eid", 'ben', 'verbandbuch', 'mitarbeiter', $post(['aktion' => 'verband-nachtrag', 'id' => (string)$eid, 'text' => "Lang\x0bgeheim <b>"]));
 check(str_contains($o, '#CODE=422') && ort($o) === '' && str_contains($o, 'role="alert">Nachtrag: unzulässige Zeichen.') && str_contains($o, 'class="vb-ergaenzen offen"') && str_contains($o, 'geheim &lt;b&gt;</textarea>'), 'abgelehnter Nachtrag bleibt im Feld');
 $o = aufruf($dir, "/personal/verbandbuch?e=$eid", 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'verband-nachtrag', 'id' => (string)$eid, 'text' => 'x']));
-check(str_contains($o, 'Diesen Eintrag gibt es hier nicht.') && !preg_match('/geheim|vb-ergaenzen/', $o), 'Nachtrag am fremden Eintrag zeigt nichts davon');
+check(str_contains($o, 'Diesen Eintrag gibt es hier nicht.') && !preg_match('/geheim|vb-ergaenzen/', $ohneSuche($o)), 'Nachtrag am fremden Eintrag zeigt nichts davon');
 $o = aufruf($dir, "/personal/verbandbuch?e=$eid", 'ben', 'verbandbuch');
 check(!str_contains($o, 'vb-ergaenzen offen') && preg_match_all('/name="punkt" value="[0-9]+"/', $o) === 2, 'Tage zweier Nachkontrollen sind für „Eingaben behalten“ unterscheidbar');
 check(str_contains($o, 'Nachtragsgeheim') && str_contains($o, 'Nachtrag · Ben Beispiel') && str_contains($o, '2 von 6 erledigt') && str_contains($o, 'value="2030-01-01"') && !str_contains($o, 'data-loeschen'), 'Nachtrag mit Name, kein Löschknopf');

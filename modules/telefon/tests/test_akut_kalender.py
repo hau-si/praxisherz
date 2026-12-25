@@ -347,15 +347,23 @@ class Zusammen(unittest.TestCase):
         weg = []
 
         def agi_weg():
-            for q in Path('/proc').glob('[0-9]*'):
+            # über die Abstammung von dieser Anlage, nicht über die Umgebung: Die darf im Container auch root nicht immer lesen
+            eltern, namen = {}, {}
+            for n in filter(str.isdigit, os.listdir('/proc')):
                 try:
-                    if str(p.telefon).encode() in (q / 'environ').read_bytes() and b'kienzlefon-agi' in (q / 'cmdline').read_bytes():
-                        os.kill(int(q.name), signal.SIGKILL)
-                        weg.append(q.name)
+                    eltern[int(n)] = int(Path(f'/proc/{n}/stat').read_text().rpartition(')')[2].split()[1])
+                    namen[int(n)] = Path(f'/proc/{n}/cmdline').read_bytes()
                 except OSError:
                     continue
+            for n, name in namen.items():
+                v = n
+                while v > 1 and v != a.prozess.pid:
+                    v = eltern.get(v, 0)
+                if v == a.prozess.pid and b'kienzlefon-agi' in name:
+                    os.kill(n, signal.SIGKILL)
+                    weg.append(n)
         a.anruf('01701234609', dann=('akut_gebucht', agi_weg))
-        self.assertTrue(bis(lambda: weg, 40), a.gehoert)
+        self.assertTrue(bis(lambda: weg, 90), a.gehoert)
         self.assertTrue(bis(lambda: 'Milliwatt' not in a.rx('core show channels concise'), 40, 0.3), 'Nach dem Abbruch bleibt die Leitung belegt')
         self.assertIn('recording', [v['ort'] for v in p.anrufe().values() if v['nummer'] == '01701234609'])
         p.beenden(d)

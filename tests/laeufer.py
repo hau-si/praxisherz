@@ -37,6 +37,7 @@ GRENZE = 20 * 60        # Sekunden je Aufgabe
 # Was auf GitHub fehlen darf (Teil des Grundes). Alles andere, was sich dort überspringt, macht den Lauf rot.
 DARF_FEHLEN = {
     'nft oder root-Rechte fehlen': 'läuft dort in einem eigenen Schritt mit sudo', 'nft ohne Rechte': 'läuft dort in einem eigenen Schritt mit sudo',
+    'nur als root mit systemd-creds': 'läuft dort in einem eigenen Schritt mit sudo',
     'braucht root': 'läuft im Container mit Ubuntu 26.04 als root', 'GTK oder Xvfb fehlt': 'Symbol unter Linux, nur am eigenen Rechner',
     'zxing-cpp': 'nur für die Entwicklung', 'icalendar fehlt': 'nur für die Entwicklung',
     'cryptography ohne ML-KEM': 'je nach Fassung der Bibliothek; der Python-Weg läuft immer', 'nur mit nachgebautem restic': 'mit echtem restic läuft der Rest der Datei',
