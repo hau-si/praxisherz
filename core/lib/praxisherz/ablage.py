@@ -332,10 +332,27 @@ def load_targets() -> dict[str, dict]:
     return {t['id']: check_target(t) for t in data.get('ziele', [])}
 
 
+def _gemerkte() -> dict:
+    """Stände der Aufträge aus status.json."""
+    try:
+        d = json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('auftraege')
+    except (OSError, ValueError, AttributeError):
+        d = None
+    return d if isinstance(d, dict) else {}
+
+
+def _nichts_neues(alt, neu: dict) -> bool:
+    """Prüfung eines Lauschordners ohne neue Datei und mit demselben Ergebnis wie beim letzten Mal?"""
+    ohne = ('zeit', 'anzahl')
+    return isinstance(alt, dict) and not neu.get('anzahl') and {k: v for k, v in alt.items() if k not in ohne} == {k: v for k, v in neu.items() if k not in ohne}
+
+
 def _status(jobs: dict) -> None:
+    alt = _gemerkte()
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
     d = {'zeit': int(time.time()), 'auftraege': jobs, **liegengeblieben(jobs)}
-    if dateien.unveraendert(STATE / 'status.json', d):
+    # Lauschordner ohne neue Datei: Hat sich nur die Uhrzeit geändert, zählt das nicht als Änderung (sonst alle fünf Minuten die ganze Liste neu).
+    if dateien.unveraendert(STATE / 'status.json', {**d, 'auftraege': {k: alt[k] if k.endswith('/lauschen') and _nichts_neues(alt.get(k), j) else j for k, j in jobs.items()}}):
         return
     tmp = STATE / '.status.neu'
     tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1))
@@ -621,14 +638,10 @@ def lauschen_nur() -> dict:
             holen(p, targets)
         if not module_dirs:
             return {}
-        try:
-            old = json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('auftraege', {})
-        except (OSError, ValueError):
-            old = {}
+        old = _gemerkte()
         neu = {f'{p.name}/lauschen': listen(p, targets) for p in module_dirs}
-        # Nur schreiben, wenn sich etwas Sichtbares geändert hat (sonst alle 15 Sekunden ein neuer Zeitstempel auf der SD-Karte / Platte).
-        if any(old.get(k, {}).get('zustand') != v['zustand'] or v['anzahl'] or old.get(k, {}).get('meldung') != v.get('meldung')
-               or old.get(k, {}).get('zeit', 0) < time.time() - 300 for k, v in neu.items()):
+        # Nur schreiben, wenn sich etwas Sichtbares geändert hat, nie nur für eine neue Uhrzeit.
+        if any(not _nichts_neues(old.get(k), v) for k, v in neu.items()):
             _status({**old, **neu})
         return neu
     finally:
@@ -727,10 +740,7 @@ class _Ruht(Exception):
 
 def _abarbeiten() -> dict:
     targets = load_targets()
-    try:
-        old = json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('auftraege', {})
-    except (OSError, ValueError):
-        old = {}
+    old = _gemerkte()
     _aufgegebenes_zurueck()
     jetzt = _befehle()[1]
     jobs: dict = {}

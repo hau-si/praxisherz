@@ -247,6 +247,34 @@ class Ablage(Umgebung):
         self.assertEqual(status['fax/lauschen']['anzahl'], 1)
         self.assertNotIn('kasse/auftrag-0001', status, 'Aufträge bleiben dem normalen Durchlauf überlassen')
 
+    def test_lauschordner_schreibt_nicht_nur_die_uhrzeit(self):
+        self.targets(self.SMB)
+        nas = self.t / 'nas/praxis/Praxisherz/Ablage/Fax-Ausgang'
+        nas.mkdir(parents=True)
+        self.lauschen()
+        f = self.ab.STATE / 'status.json'
+        self.ab.process()
+        erst = f.stat().st_ino
+        spaeter = time.time() + 900
+        with mock.patch.object(self.ab.time, 'time', return_value=spaeter):
+            self.ab.process()
+            self.ab.lauschen_nur()
+            self.assertEqual(f.stat().st_ino, erst, 'nur die Uhrzeit wäre neu')
+            (nas / 'neu.pdf').write_bytes(b'%PDF-1.4 neu')
+            self.ab.lauschen_nur()
+            zweit = f.stat().st_ino
+            self.assertNotEqual(zweit, erst, 'eine neue Datei steht gleich im Stand')
+            self.lauschen(ziel='gibtsnicht')
+            self.ab.lauschen_nur()
+            self.assertEqual(json.loads(f.read_text())['auftraege']['fax/lauschen']['zustand'], 'fehler', 'ein Fehler ebenso')
+            dritt = f.stat().st_ino
+            self.ab.lauschen_nur()
+            self.ab.process()
+            self.assertEqual(f.stat().st_ino, dritt, 'derselbe Fehler nur einmal')
+            self.lauschen()
+            self.ab.lauschen_nur()
+            self.assertEqual(json.loads(f.read_text())['auftraege']['fax/lauschen']['zustand'], 'ok')
+
     def test_lauschordner_sftp_endungen_und_fehler(self):
         self.targets(self.SFTP)
         nas = self.t / 'nas/sftp/praxisherz/Fax-Ausgang'

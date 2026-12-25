@@ -2,7 +2,7 @@
 
 Normal: Die Dienste von Praxisherz schreiben nur, was sie selbst zu sagen haben – vor allem Fehler. Die Zeilen von systemd „gestartet“ und
 „beendet“ entfallen (LogLevelMax=notice für alle praxisherz-*.service); „fehlgeschlagen“ bleibt. SyslogLevel=notice sorgt dafür, dass keine
-Ausgabe eines Programms dabei verloren geht. Das Protokoll ist auf 200 MB und 14 Tage begrenzt, solange der Server dafür nichts Eigenes regelt.
+Ausgabe eines Programms dabei verloren geht. Das Protokoll ist auf 50 MB und 7 Tage begrenzt, solange der Server dafür nichts Eigenes regelt.
 
 Ausführlich (Einrichtung → Sicherheit → Diagnose oder „sudo praxisherz-admin protokoll an 1h“): zusätzlich jede Ausführung jedes Dienstes und die
 Fortschrittszeilen der Programme. Liegt nur unter /run: endet von selbst nach einer Stunde bzw. einem Tag und immer mit einem Neustart.
@@ -28,7 +28,9 @@ DAUER = {'1h': 3600, '1d': 86400}
 KOPF = '# Praxisherz: vom Installer geschrieben; Änderungen gehen beim nächsten Lauf verloren.\n'
 DIENSTE = KOPF + '# Keine Zeile je Start und Ende eines Dienstes. Fehler und die Ausgaben der Programme bleiben.\n[Service]\nLogLevelMax=notice\nSyslogLevel=notice\n'
 FREMDE = {'avahi-daemon.service': 'warning', 'sysstat-collect.service': 'notice'}      # melden sonst alle paar Minuten dasselbe
-JOURNAL = {'SystemMaxUse': '200M', 'SystemMaxFileSize': '16M', 'MaxRetentionSec': '14day', 'RuntimeMaxUse': '32M', 'ForwardToSyslog': 'no'}
+TAGE, MAX_MB = 7, 50                  # auch für aufraeumen.py; der Text dazu steht in core/php/Wartung.php (Test)
+# Jeden Tag eine neue Datei: Das Journal löscht nur ganze Dateien, und sonst reichte eine über bis zu einen Monat.
+JOURNAL = {'SystemMaxUse': f'{MAX_MB}M', 'SystemMaxFileSize': '8M', 'MaxRetentionSec': f'{TAGE}day', 'MaxFileSec': '1day', 'RuntimeMaxUse': '32M', 'ForwardToSyslog': 'no'}
 RSYSLOG_BEKANNT = {'20-ufw.conf', '21-cloudinit.conf', '50-default.conf', 'postfix.conf', 'README'}
 
 
@@ -102,7 +104,7 @@ def einrichten(lauf=_lauf) -> list[str]:
     if _schreiben(SYSTEMD / 'journald.conf.d' / '50-praxisherz.conf', journal_text(mitleser)):
         lauf('systemctl', 'restart', 'systemd-journald.service')
         kuerzen(lauf)
-        out.append('Systemprotokoll begrenzt (200 MB, 14 Tage; eigene Werte des Servers gelten weiter).')
+        out.append(f'Systemprotokoll begrenzt ({MAX_MB} MB, {TAGE} Tage; eigene Werte des Servers gelten weiter).')
     if entbehrlich and lauf('systemctl', 'is-enabled', '--quiet', 'rsyslog.service') == 0:
         lauf('systemctl', 'disable', '--now', 'syslog.socket', 'rsyslog.service')
         out.append('Doppeltes Protokoll in /var/log (rsyslog) abgeschaltet; alles steht im Systemprotokoll (journalctl).')
@@ -116,7 +118,7 @@ def kuerzen(lauf=_lauf) -> None:
     if not eigene & {'SystemMaxUse', 'SystemKeepFree'}:
         lauf('journalctl', f'--vacuum-size={JOURNAL["SystemMaxUse"]}')
     if 'MaxRetentionSec' not in eigene:
-        lauf('journalctl', '--vacuum-time=14d')
+        lauf('journalctl', f'--vacuum-time={TAGE}d')
 
 
 # ---- Ausführliches Protokoll ------------------------------------------------------------------------------------

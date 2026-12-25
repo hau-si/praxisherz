@@ -4,7 +4,7 @@
   außerdem auf dem Schlüsselblatt; nie auf dem NAS, nach der Einrichtung nie mehr im Webinterface.
 - Ziele: SFTP (empfohlen, eigener SSH-Schlüssel, fester Serverschlüssel), restic-REST-Server (Nur-Anfügen möglich),
   SMB nur über ein Kernel-Mount für die Dauer der Sicherung (SMB 3.1.1, verschlüsselt), lokaler Ordner (z. B. USB-Platte).
-- Gesichert werden ein stimmiger Stand der Datenbanken (SQLite per „VACUUM INTO“, Module über backup.snapshot), die
+- Gesichert werden ein stimmiger Stand der Datenbanken (SQLite per „VACUUM INTO“, möglichst im Arbeitsspeicher; Module über backup.snapshot), die
   Datenordner und /etc/praxisherz; keine Programme, nicht das Sicherungspasswort selbst. Dazu ein kleiner „Systemstand“
   (stand/system): Liste der Module mit Versionen, Update-Kanal, echte Drucker – daraus stellt die Komplett-Wiederherstellung
   wieder her, was sich sicher herstellen lässt, und meldet den Rest (nacharbeit()).
@@ -46,6 +46,7 @@ RUNUSER_BIN = next((c for c in ('/usr/sbin/runuser', '/usr/bin/runuser', '/sbin/
 
 E = os.environ.get
 RESTIC = E('PRAXISHERZ_RESTIC', '/usr/bin/restic')
+MEMINFO = Path(E('PRAXISHERZ_MEMINFO', '/proc/meminfo'))
 MOUNT = E('PRAXISHERZ_MOUNT', '/usr/bin/mount')
 UMOUNT = E('PRAXISHERZ_UMOUNT', '/usr/bin/umount')
 ETC = Path(E('PRAXISHERZ_SICHERUNG_ETC', '/etc/praxisherz/sicherung'))
@@ -1024,9 +1025,9 @@ def _unter(pfad: str, liste: list[str]) -> bool:
     return any(pfad == a or pfad.startswith(a.rstrip('/') + '/') for a in liste)
 
 
-def _modul_datenbanken(mid: str, pfade: list[str], ausschluss: list[str], stand: Path, notes: list[str]) -> list[str]:
+def _modul_datenbanken(mid: str, pfade: list[str], ausschluss: list[str], stand: Path, notes: list[str], im_speicher: bool = False) -> list[str]:
     """Stimmige Kopien aller Datenbanken eines Moduls nach stand/<modul>/…; liefert die Dateien, die dafür nicht mehr mitmüssen.
-    Gelingt eine Kopie nicht, geht wie früher die laufende Datei in die Sicherung (mit Hinweis)."""
+    Gelingt eine Kopie nicht, geht wie früher die laufende Datei in die Sicherung (mit Hinweis); im Arbeitsspeicher: _Platte."""
     ersetzt: list[str] = []
     basis = DATA / mid
     als_modul = E('PRAXISHERZ_SICHERUNG_CHOWN', '1') == '1'
@@ -1039,7 +1040,7 @@ def _modul_datenbanken(mid: str, pfade: list[str], ausschluss: list[str], stand:
         ziel.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
             st = os.lstat(db)
-            zu_wenig = dateien.platz_fehlt(stand, st.st_size)
+            zu_wenig = '' if im_speicher else dateien.platz_fehlt(stand, st.st_size)
             if zu_wenig:                             # die Kopie darf die Platte nie füllen
                 raise Fehler(zu_wenig)
             if als_modul:
@@ -1059,6 +1060,8 @@ def _modul_datenbanken(mid: str, pfade: list[str], ausschluss: list[str], stand:
                 os.close(fd)
         except (Fehler, OSError, LookupError, subprocess.SubprocessError) as e:
             ziel.unlink(missing_ok=True)
+            if im_speicher:
+                raise _Platte from e
             notes.append(f'{mid}: Von „{rel}“ gelang keine stimmige Kopie ({_clean(str(e))[:120]}); gesichert wird die laufende Datei.')
             continue
         ersetzt += [str(db)] + [str(db) + n for n in dateien.BEIWAGEN]
@@ -1071,11 +1074,90 @@ NUR_BASIS = ('recall.sqlite', 'hausbesuche.sqlite', 'kontaktliste.sqlite')
 NIE = 'unterwegs.sqlite'
 
 
-def prepare() -> tuple[list[str], list[str], list[str]]:
-    """Stimmige Kopien anlegen. Liefert (Pfade, Ausschlüsse, Hinweise)."""
-    stand = STATE / 'stand'
+# ---- Der Stand liegt im Arbeitsspeicher, wenn er dort sicher Platz hat -------------------------------------------------
+# Sonst schriebe jede Nacht alle Datenbanken einmal vollständig auf die Platte, nur um sie danach zu löschen. Eingehängt wird am selben Pfad:
+# In der Sicherung, beim Zurückspielen und in der Probe ist alles gleich, egal wo die Kopien lagen.
+STAND_ANTEIL = 4                              # höchstens ein Viertel des freien Arbeitsspeichers; dieselbe Grenze gilt für den Ordner selbst
+STAND_REST = 16 * 1024 * 1024                 # Systemstand und Verwaltung des Ordners
+
+
+class _Platte(Exception):
+    """Im Arbeitsspeicher gelang eine Kopie nicht: alles noch einmal auf der Platte."""
+
+
+def _speicher_frei() -> int:
+    """Freier Arbeitsspeicher in Bytes (was ohne Auslagern zu haben ist); 0, wenn unbekannt."""
+    try:
+        m = re.search(r'^MemAvailable:\s+(\d+) kB$', MEMINFO.read_text(encoding='ascii', errors='replace'), re.M)
+    except OSError:
+        return 0
+    return int(m[1]) * 1024 if m else 0
+
+
+def _modul_umfang(m: dict) -> tuple[list[str], list[str]]:
+    """(vorhandene Pfade, Ausschlüsse) eines Moduls mit Sicherung."""
+    b, mid = m['backup'], m['module']['id']
+    return [p for p in b.get('paths', []) if Path(p).exists()], b.get('exclude', []) + [p for o in b.get('optional', []) if not umfang_an(mid, o) for p in o['paths']]
+
+
+def _stand_bedarf(registry: list[dict]) -> int:
+    """So viel brauchen die Kopien höchstens: jede Datenbank mit ihrem Schreibprotokoll."""
+    dbs = [DATA / 'core' / n for n in ('core.sqlite', *NUR_BASIS)] + [DATA / 'patienten' / 'patienten.sqlite']
+    for m in registry:
+        if m.get('backup'):
+            dbs += _datenbanken(*_modul_umfang(m))
+    summe = STAND_REST
+    for db in dbs:
+        for n in (str(db), str(db) + '-wal'):
+            try:
+                summe += os.lstat(n).st_size
+            except OSError:
+                pass
+    return summe
+
+
+def _stand_weg(stand: Path) -> None:
+    """Stand aushängen (auch den eines abgebrochenen Laufs) und löschen."""
+    for art in ([], ['-l']):
+        if os.path.ismount(stand):
+            try:
+                subprocess.run([UMOUNT, *art, str(stand)], capture_output=True, timeout=60)
+            except (OSError, subprocess.SubprocessError):
+                pass
     shutil.rmtree(stand, ignore_errors=True)
-    stand.mkdir(mode=0o711, parents=True)
+
+
+def _stand_neu(stand: Path) -> None:
+    _stand_weg(stand)
+    stand.mkdir(mode=0o711, parents=True, exist_ok=True)
+
+
+def _im_speicher(stand: Path, registry: list[dict]) -> bool:
+    """Den leeren Stand im Arbeitsspeicher einhängen, wenn die Kopien höchstens ein Viertel des freien brauchen; sonst bleibt er auf der Platte."""
+    grenze = _speicher_frei() // STAND_ANTEIL
+    if _stand_bedarf(registry) > grenze:
+        return False
+    try:
+        subprocess.run([MOUNT, '-t', 'tmpfs', '-o', f'size={grenze},mode=0711,nosuid,nodev,noexec', 'praxisherz-stand', str(stand)], capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.path.ismount(stand)
+
+
+def prepare() -> tuple[list[str], list[str], list[str]]:
+    """Stimmige Kopien anlegen, im Arbeitsspeicher oder auf der Platte. Liefert (Pfade, Ausschlüsse, Hinweise). Danach gehört _stand_weg() dazu."""
+    stand = STATE / 'stand'
+    registry = _registry()
+    _stand_neu(stand)
+    if _im_speicher(stand, registry):
+        try:
+            return _stand_fuellen(stand, registry, True)
+        except (_Platte, OSError, sqlite3.Error):
+            _stand_neu(stand)
+    return _stand_fuellen(stand, registry, False)
+
+
+def _stand_fuellen(stand: Path, registry: list[dict], im_speicher: bool) -> tuple[list[str], list[str], list[str]]:
     os.chmod(stand, 0o711)                    # die Modulbenutzer erreichen nur ihren eigenen Unterordner (die übrigen sind 0700)
     (stand / 'core').mkdir(mode=0o700)
     notes = []
@@ -1109,7 +1191,6 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
                 *(str(DATA / 'core' / f'{n}{e}') for n in (*NUR_BASIS, NIE) for e in ('', '-journal'))]
     # Zugangstoken für T2med gelten nur Minuten; die Dateien der Module (mit dem API-Schlüssel) schreibt „verteilen“ nach jeder Installation neu.
     excludes += [str(TARGETS.parent / n) for n in ('zugang', 't2med-zugang.json', 'module')]
-    registry = _registry()
     _system_stand(stand / SYSTEM, registry, notes)
     # Die Kopie für die Online-Sicherung bleibt hier draußen: Deren Passwort steht in dieser Sicherung (_online_backup tauscht beides).
     excludes.append(str(stand / SYSTEM / T2MED_KOPIE['passwort-online']))
@@ -1127,10 +1208,9 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
             r = subprocess.run([RUNUSER_BIN, '-u', f'ph-{mid}', '--', str(path)], capture_output=True, text=True, timeout=1800) if path.is_file() else None
             if r is None or r.returncode != 0:
                 notes.append(f'{mid}: Schnappschuss-Haken fehlgeschlagen; gesichert wird der aktuelle Stand der Dateien.')
-        eigene = [p for p in b.get('paths', []) if Path(p).exists()]
-        aus = b.get('exclude', []) + [p for o in b.get('optional', []) if not umfang_an(mid, o) for p in o['paths']]
+        eigene, aus = _modul_umfang(m)
         paths += eigene
-        excludes += aus + _modul_datenbanken(mid, eigene, aus, stand, notes)
+        excludes += aus + _modul_datenbanken(mid, eigene, aus, stand, notes, im_speicher)
     return paths, excludes, notes
 
 
@@ -1138,6 +1218,13 @@ def backup() -> dict:
     s = settings()
     if not s.get('ziel'):
         raise Fehler('Die Sicherung ist noch nicht eingerichtet.')
+    try:
+        return _backup(s)
+    finally:
+        _stand_weg(STATE / 'stand')
+
+
+def _backup(s: dict) -> dict:
     started = time.time()
     paths, excludes, notes = prepare()
     exfile = Path(tempfile.mkstemp(prefix='praxisherz-ausschluss-')[1])
@@ -1168,7 +1255,6 @@ def backup() -> dict:
             raise fehler
     finally:
         exfile.unlink(missing_ok=True)
-        shutil.rmtree(STATE / 'stand', ignore_errors=True)
     summary = next((json.loads(line) for line in reversed(out.splitlines()) if '"summary"' in line), {})
     result = {'ok': True, 'zeit': int(time.time()), 'dauer': int(time.time() - started), 'snapshot': summary.get('snapshot_id', '')[:16],
               'bytes': summary.get('total_bytes_processed', 0), 'neu': summary.get('data_added', 0), 'hinweise': notes}

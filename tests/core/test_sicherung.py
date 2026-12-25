@@ -542,6 +542,93 @@ class ModulDaten(Umgebung):
         self.assertIn('2 Datenbank', self.s.probe())
         self.assertGreater(self.status()['platz']['teile']['beispiel'], 4000)
 
+    def speicher(self, frei_mb):
+        """Echtes Einhängen, erfundener freier Arbeitsspeicher."""
+        (self.t / 'meminfo').write_text(f'MemTotal:       99999999 kB\nMemAvailable:   {frei_mb * 1024} kB\n')
+        self.addCleanup(lambda: self.s._stand_weg(self.t / 'data/sicherung/stand'))
+        for name, wert in (('MEMINFO', self.t / 'meminfo'), ('MOUNT', '/usr/bin/mount'), ('UMOUNT', '/usr/bin/umount')):
+            p = mock.patch.object(self.s, name, wert)
+            p.start()
+            self.addCleanup(p.stop)
+        stand = self.t / 'data/sicherung/stand'
+        stand.mkdir(parents=True, exist_ok=True)
+        if subprocess.run(['/usr/bin/mount', '-t', 'tmpfs', 'x', str(stand)], capture_output=True).returncode != 0:
+            self.skipTest('darf nichts einhängen')
+        return stand                                        # bleibt eingehängt, wie nach einem abgebrochenen Lauf
+
+    def test_stand_im_arbeitsspeicher_gleiche_sicherung(self):
+        """Kopien im Arbeitsspeicher: Sicherung, Probe und Zurückspielen wie von der Platte, danach ist er wieder frei."""
+        stand = self.speicher(4000)
+        (stand / 'rest').write_text('abgebrochener Lauf')
+        self.ready()
+        _, _, notes = self.s.prepare()
+        self.assertTrue(os.path.ismount(stand))
+        self.assertEqual(notes, [])
+        st = os.statvfs(stand)
+        self.assertAlmostEqual(st.f_blocks * st.f_frsize / 2 ** 20, 1000, delta=1, msg='feste Obergrenze: ein Viertel')
+        self.assertEqual(stat.S_IMODE(stand.stat().st_mode), 0o711)
+        self.assertFalse((stand / 'rest').exists())
+        namen = sorted(str(p.relative_to(stand)) for p in stand.rglob('*'))
+        with mock.patch.object(self.s, '_speicher_frei', return_value=0):
+            pfade_platte = self.s.prepare()
+            self.assertFalse(os.path.ismount(stand))
+            self.assertEqual(sorted(str(p.relative_to(stand)) for p in stand.rglob('*')), namen, 'auf der Platte liegt dasselbe')
+        self.assertEqual(self.s.prepare(), pfade_platte)
+        eingehaengt = []
+        belegung = self.s.teile_groesse
+        with mock.patch.object(self.s, 'teile_groesse', side_effect=lambda a: eingehaengt.append(os.path.ismount(stand)) or belegung(a)):
+            self.s.backup()
+        self.assertEqual(eingehaengt, [True])
+        self.assertFalse(os.path.ismount(stand) or stand.exists())
+        self.assertIn('2 Datenbank', self.s.probe())
+        self.wert('später')
+        self.con.close()
+        self.s.restore_part('latest', 'beispiel', [], [])
+        c = sqlite3.connect(self.d / 'beispiel.db')
+        self.assertEqual(c.execute('SELECT v FROM t').fetchone()[0], 'gesichert')
+        c.close()
+        self.db('später')
+        self.s.restore_part('latest', 'core', [], [])
+        self.assertEqual(self.db_value(), 'erste Fassung')
+
+    def test_stand_zu_gross_fuer_den_arbeitsspeicher(self):
+        stand = self.speicher(4000)
+        self.ready()
+        bedarf = self.s._stand_bedarf(self.s._registry())
+        self.assertGreater(bedarf, sum((self.d / f'beispiel.db{n}').stat().st_size for n in ('', '-wal')) + (self.t / 'data/core/core.sqlite').stat().st_size)
+        with mock.patch.object(self.s, '_speicher_frei', return_value=4 * bedarf - 4):
+            self.s.prepare()
+            self.assertFalse(os.path.ismount(stand))
+        with mock.patch.object(self.s, '_speicher_frei', return_value=4 * bedarf):
+            self.s.prepare()
+            self.assertTrue(os.path.ismount(stand))
+        with mock.patch.object(self.s, 'MEMINFO', self.t / 'fehlt'):
+            self.s.prepare()
+            self.assertFalse(os.path.ismount(stand), 'unbekannt: Platte')
+
+    def test_arbeitsspeicher_reicht_doch_nicht(self):
+        """Wächst eine Datenbank währenddessen, läuft der Ordner nur bis zu seiner Grenze voll; dann alles noch einmal auf der Platte, ohne Hinweis."""
+        stand = self.speicher(4000)
+        self.con.execute('CREATE TABLE viel (v BLOB)')
+        self.con.execute('INSERT INTO viel VALUES (randomblob(3000000))')
+        self.con.commit()
+        self.ready()
+        with mock.patch.object(self.s, '_speicher_frei', return_value=4 * 2 ** 20), mock.patch.object(self.s, '_stand_bedarf', return_value=1):
+            _, aus, notes = self.s.prepare()
+        self.assertFalse(os.path.ismount(stand))
+        self.assertEqual(notes, [])
+        self.assertIn(str(self.d / 'beispiel.db'), aus)
+        self.assertGreater((stand / 'beispiel/beispiel.db').stat().st_size, 3000000)
+        self.s.backup()
+        self.assertIn('2 Datenbank', self.s.probe())
+
+    def test_abbruch_gibt_den_arbeitsspeicher_frei(self):
+        stand = self.speicher(4000)
+        self.ready()
+        with mock.patch.object(self.s, '_system_stand', side_effect=self.s.Fehler('Absicht')), self.assertRaises(self.s.Fehler):
+            self.s.backup()
+        self.assertFalse(os.path.ismount(stand) or stand.exists())
+
     def test_ohne_kopie_kommt_die_laufende_datei_mit(self):
         with mock.patch.object(self.s, 'KOPIE', 'raise SystemExit("geht nicht")'):
             _, aus, notes = self.s.prepare()

@@ -33,6 +33,8 @@ final class UebersichtSeite {
         $z[] = ['was' => 'Änderungsprotokoll (Anmeldungen, Rechte)', 'nach' => 'älteste ab 1 MB', 'link' => ''];
         $z[] = ['was' => 'Protokoll der Mitarbeiterkarten (wer wann an welchem PC)', 'nach' => AuditLog::KARTEN_TAGE . ' Tage', 'link' => ''];
         $z[] = ['was' => 'Aufträge an die PCs („Akte öffnen“, Ergebnisse für T2med)', 'nach' => 'Übernahme durch den PC, sonst 1 Tag', 'link' => ''];
+        $z[] = ['was' => 'Systemprotokoll des Servers', 'nach' => '7 Tage, höchstens 50 MB', 'link' => ''];
+        $z[] = ['was' => 'Kopie der Moduldaten vor einem Update', 'nach' => $this->sicherung !== null ? '3 Tage und eine gelungene Sicherung danach' : 'bis zum nächsten Update', 'link' => ''];
         return $z;
     }
 

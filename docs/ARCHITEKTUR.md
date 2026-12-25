@@ -277,6 +277,7 @@ Freigegeben am 22.11.2026. Ablauf je Teil (Basis oder Modul):
 3. **Versionsordner:** `/opt/praxisherz/<teil>/releases/<version>/`, aktiv über den Verweis `current`.
    Die laufende und die vorige Version bleiben erhalten.
 4. **Sicherung vorher:** restic-Sicherung, falls eingerichtet (entfällt, wenn die letzte gelungene höchstens sechs Stunden alt ist), und immer ein lokaler Daten-Schnappschuss des Teils.
+   Bei Modulen fällt er weg, wenn das Update drei Tage gelungen ist und seitdem eine Sicherung gelang; ohne eingerichtete Sicherung bleibt der jüngste.
    Kein Update, solange ein Modul über `hooks.busy` „beschäftigt“ meldet.
 5. **Umschalten:** Dienste stoppen, Migration, Verweis atomar umsetzen, starten.
 6. **Prüfung nach dem Start:** Dienste aktiv und Gesundheitsprüfung (`/_health` bzw. `hooks.health`) binnen 60 Sekunden.
@@ -340,7 +341,7 @@ Der Server läuft oft als VM, deren Datenträger jeden einmal beschriebenen Bloc
 - **`praxisherz-datenbanken.service`** hält je Datenbank eine Verbindung offen, je Datenordner in einem eigenen Prozess mit den Rechten des Besitzers (root öffnet nie eine Datenbank eines Moduls). Ohne sie schriebe SQLite nach jeder kurzen Anfrage das ganze Schreibprotokoll um
   (gemessen: 549 statt 160 KB in der Minute). `synchronous=FULL` bleibt. Fehlt der Dienst, läuft alles wie sonst.
 - **Systemprotokoll:** Ein Zusatz für alle `praxisherz-*.service` (`core/lib/praxisherz/protokoll.py`) lässt die Start- und Endzeilen von systemd weg. Fehler und die eigenen
-  Ausgaben der Programme bleiben. Das Journal ist auf 200 MB und 14 Tage begrenzt; eigene Werte unter `/etc/systemd/journald.conf*` gehen vor. rsyslog wird nur
+  Ausgaben der Programme bleiben. Das Journal ist auf 50 MB und 7 Tage begrenzt; eigene Werte unter `/etc/systemd/journald.conf*` gehen vor. rsyslog wird nur
   abgeschaltet, wenn dort nichts Eigenes eingestellt ist.
 - **Ausführliches Protokoll** (Einrichtung → Sicherheit → Diagnose, `sudo praxisherz-admin protokoll an 1h`): Vorgabe aus, endet von selbst nach einer Stunde oder einem Tag,
   liegt nur unter `/run`. Dauernd laufende Dienste sehen in `/run/praxisherz/protokoll/stand.json` nach. Nie Patientendaten, Rufnummern oder Geheimnisse, auch dann nicht.
@@ -436,7 +437,8 @@ für Steuerberatung oder Prüfung), nicht als Datensicherung.
 1. **Konsistenter Schnappschuss:** Jedes Modul liefert über seinen `backup.snapshot`-Haken eine stimmige Kopie
    seiner Daten (SQLite z. B. per `VACUUM INTO`). Gesichert werden Datenordner und Konfiguration, keine Programme.
    Zusätzlich kopiert die Basis alle SQLite-Datenbanken der Module selbst (als Benutzer des Moduls, nach `stand/<modul>/`); die
-   laufende Datei bleibt dann außen vor. Gelingt eine Kopie nicht, wird die laufende Datei gesichert (mit Hinweis). Vor Sicherung, Modul-Schnappschuss, Update und
+   laufende Datei bleibt dann außen vor. Brauchen alle Kopien zusammen höchstens ein Viertel des freien Arbeitsspeichers, ist `stand` für die Dauer
+   der Sicherung dort eingehängt (tmpfs mit dieser Obergrenze), sonst oder bei einem Fehler liegt er auf der Platte. Gelingt eine Kopie nicht, wird die laufende Datei gesichert (mit Hinweis). Vor Sicherung, Modul-Schnappschuss, Update und
    Wiederherstellen prüft die Basis den freien Platz und bricht **vor** dem Anhalten von Diensten ab. Unter 10 GB (oder unter
    10 % und 100 GB) frei warnen Startseite und E-Mail (`praxisherz-platz.timer`).
 2. **Verschlüsselung auf dem Server:** Repository-Passwort wird bei der Einrichtung zufällig erzeugt (mindestens
