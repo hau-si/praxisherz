@@ -3,7 +3,8 @@
 Regel (docs/ARCHITEKTUR.md, „Zugänge zu anderen Diensten“): Was mehrere Module brauchen, verwaltet die Basis; ein Modul
 bekommt nur die Verbindungen, die es in [[connections]] anmeldet, lesbar nur für seinen Benutzer.
 
-- Gespeichert wird root-eigen in /etc/praxisherz/verbindungen/konfiguration.json (0600), samt Geheimnissen.
+- Gespeichert wird root-eigen in /etc/praxisherz/verbindungen/konfiguration.json (0600), samt Geheimnissen; die des T2med-Zugangs
+  liegen verschlüsselt daneben (t2med_geheim.py).
 - Das Webinterface (ph-core, ohne Netz) sieht nur eine Fassung ohne Geheimnisse (status.json) und schickt Änderungen als
   Anfragedatei; ein leeres Passwort heißt „unverändert“.
 - Verteilt wird an /etc/praxisherz/verbindungen/module/<id>.json (root:ph-<id>, 0640) und an den Netzwerkspeicher-Dienst
@@ -38,6 +39,7 @@ from . import manifest
 from . import ablage
 from . import akte_lesen
 from . import akte_probe
+from . import t2med_geheim
 from . import t2med_geraet
 from . import uebersetzung_lokal
 from . import virenschutz
@@ -103,7 +105,8 @@ def load() -> dict:
         data = json.loads((ETC / 'konfiguration.json').read_text(encoding='utf-8'))
     except FileNotFoundError:
         data = {}
-    return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'mail_weitere': mail_weitere_normal(data.get('mail_weitere')),
+    verschlossen = t2med_geheim.oeffnen(ETC, data)
+    return {'verschlossen': verschlossen, 't2med': data.get('t2med'), 'mail': data.get('mail'), 'mail_weitere': mail_weitere_normal(data.get('mail_weitere')),
             'mail_wahl': mail_wahl_normal(data.get('mail_wahl')), 'postfaecher': postfach.normal(data.get('postfaecher')),
             'sms': data.get('sms'), 'sms_geraet': data.get('sms_geraet') if isinstance(data.get('sms_geraet'), dict) else None,
             'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
@@ -115,7 +118,7 @@ def load() -> dict:
 
 
 def save(config: dict) -> None:
-    _write(ETC / 'konfiguration.json', config, 0o600)
+    _write(ETC / 'konfiguration.json', t2med_geheim.sichern(ETC, config), 0o600)
 
 
 @contextlib.contextmanager
@@ -177,6 +180,8 @@ def set_t2med(config: dict, d: dict) -> None:
     key = key.strip() if isinstance(key, str) else key   # beim Kopieren mitgenommene Leerzeichen am Rand
     if not isinstance(key, str) or len(key) > 300 or CONTROL.search(key):
         raise Fehler('API-Schlüssel ungültig.')
+    if clear:
+        t2med_geheim.vergessen(config, 't2med.api_key')
     config['t2med'] = {'base_url': base, 'launch_urls': sorted({_url(u, 'Start-Adresse') for u in launch} | {base}),
                        'api_key': '' if clear else (key or old.get('api_key', '')), 'ca_pem': _cert(d.get('ca_pem', '')) if 'ca_pem' in d else old.get('ca_pem', ''),
                        'pin': d.get('pin') is True}
@@ -950,6 +955,17 @@ def set_zugang(config: dict, d: dict) -> None:
     config['t2med_zugang'] = neu
 
 
+def _bisheriger_schluessel(config: dict, mid: str) -> str:
+    """Lässt sich der API-Schlüssel gerade nicht entschlüsseln, arbeitet das Modul mit seiner bisherigen Kopie weiter."""
+    if 't2med.api_key' not in (config.get('verschlossen') or {}):
+        return ''
+    try:
+        key = json.loads((ETC / 'module' / f'{mid}.json').read_text(encoding='utf-8'))['t2med']['api_key']
+    except (OSError, ValueError, KeyError, TypeError):
+        return ''
+    return key if isinstance(key, str) else ''
+
+
 def distribute(config: dict) -> list[str]:
     """Dateien je Modul und für den Netzwerkspeicher schreiben. Liefert Hinweise (z. B. fehlende Benutzer)."""
     notes = []
@@ -983,7 +999,7 @@ def distribute(config: dict) -> list[str]:
                 except (Fehler, OSError) as e:
                     notes.append(f'{mid}: Ordner für GDT-Ergebnisse nicht anlegbar ({getattr(e, "strerror", None) or e})')
         if 't2med' in ids and config['t2med'] and (zugang['weg'] == 'fhir' or zugang['ohne']):
-            out['t2med'] = config['t2med']                  # nur GDT: keine FHIR-Zugangsdaten
+            out['t2med'] = {**config['t2med'], 'api_key': config['t2med'].get('api_key') or _bisheriger_schluessel(config, mid)}   # nur GDT: keine FHIR-Zugangsdaten
         if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet') and zugang['ohne']:
             g = config['t2med_geraet']
             out['t2med_geraet'] = {'datei': str(ZUGANG / f'{mid}.json'), 'client_id': g.get('client_id', ''),
@@ -1122,18 +1138,41 @@ def geraet_verteilen(config: dict, token: str | None = None) -> None:
                                   lambda pfad, daten, modus, gruppe: _write(pfad, daten, modus, gruppe if _group_exists(gruppe) else None))
 
 
+def _geheim_stand(config: dict) -> None:
+    """Hat sich geändert, was sich entschlüsseln lässt: Oberfläche und Module auf den Stand bringen."""
+    neu = t2med_geheim.stand(ETC, config)
+    try:
+        alt = json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('t2med_speicher')
+    except (OSError, ValueError, AttributeError):
+        alt = None
+    alt = alt if isinstance(alt, dict) else {'verschlossen': [], 'klartext': []}
+    if neu == alt:
+        return
+    extra = {}
+    if neu['verschlossen'] != alt.get('verschlossen'):
+        try:
+            extra['hinweise'] = distribute(config)
+        except (Fehler, OSError, ValueError, KeyError) as e:       # die Erneuerung des Zugangs darf daran nicht scheitern
+            extra['hinweise'] = [f'Verteilen an die Module fehlgeschlagen ({type(e).__name__}).']
+    view(config, extra)
+
+
 def geraet_lauf() -> None:
     """Minütlicher Lauf (praxisherz-t2med-geraet.timer): laufende Anmeldung abfragen, Zugangstoken rechtzeitig erneuern.
-    Zuerst löscht er liegen gebliebene Ergebnisse von „Akte probelesen“ (akte_probe, spätestens nach 10 Minuten)."""
+    Zuerst löscht er liegen gebliebene Ergebnisse von „Akte probelesen“ (akte_probe, spätestens nach 10 Minuten) und verschlüsselt, was vom
+    T2med-Zugang noch im Klartext liegt (frühere Fassung, eingelesener Export)."""
     akte_probe.aufraeumen()
     with sperre():
         config = load()
+        if t2med_geheim.stand(ETC, config)['klartext']:
+            save(config)
+        _geheim_stand(config)
         g, t2 = config.get('t2med_geraet'), config.get('t2med')
         if not g or not t2:
             return
         vorher = json.dumps(g, sort_keys=True)
         try:
-            token = t2med_geraet.abfragen(t2, g) if g.get('vorgang') else t2med_geraet.erneuern(t2, g)
+            token = t2med_geraet.abfragen(t2, g) if g.get('vorgang') else t2med_geraet.erneuern(t2, g, immer=not (ETC / 't2med-zugang.json').exists())
         except t2med_geraet.Fehler as e:
             g['fehler'] = str(e)[:300]
             token = None
@@ -1594,6 +1633,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'grenzen': grenzen_mod.normal(config.get('grenzen')),
            'google': _google_status(config.get('google')),
            't2med_geraet': t2med_geraet.ansicht(config.get('t2med_geraet')),
+           't2med_speicher': t2med_geheim.stand(ETC, config),
            't2med_zugang': config.get('t2med_zugang') or {},
            't2med_akte': akte_lesen.einstellung(config),
            'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else '',
@@ -1784,6 +1824,8 @@ def dispatch(config: dict, req: dict) -> str:
             config['t2med_geraet'] = None
         else:
             config['t2med_geraet'] = t2med_geraet.setzen(config.get('t2med_geraet'), d, _url)
+            if d.get('client_secret_entfernen') is True:
+                t2med_geheim.vergessen(config, 't2med_geraet.client_secret', 't2med_geraet.refresh_token')
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Anmeldung ohne Aufruf aus der Akte gespeichert.' if config['t2med_geraet'] else 'Anmeldung ohne Aufruf aus der Akte entfernt.'
@@ -1797,8 +1839,13 @@ def dispatch(config: dict, req: dict) -> str:
         g, t2 = config.get('t2med_geraet'), config.get('t2med')
         if not g or not g.get('vorgang') or not t2:
             raise Fehler('Es läuft keine Anmeldung.')
-        token = t2med_geraet.abfragen(t2, g, sofort=True)
-        save(config)
+        try:
+            rest = t2med_geraet.wartezeit(g)
+            token = t2med_geraet.abfragen(t2, g)
+        finally:
+            save(config)                               # auch nach einem Netzfehler: der Abstand bis zur nächsten Abfrage gilt weiter
+        if rest and g.get('vorgang'):
+            return f'T2med erlaubt die nächste Abfrage erst in {rest} Sekunden. Bitte dann noch einmal prüfen; Praxisherz fragt auch selbst nach.'
         if token:
             geraet_verteilen(config, token)
             return 'Bei T2med angemeldet.'

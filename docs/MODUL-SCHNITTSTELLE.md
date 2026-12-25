@@ -141,7 +141,7 @@ freigegeben hat.**
 
 - Die Praxis trägt unter Einrichtung → T2med (Bereich „Anmeldung ohne Aufruf aus der Akte“) Client-ID und Client-Secret ein und
   bestätigt die Anmeldung einmal in T2med
-  (auf der Seite des Anmeldeservers zuerst mit den Benutzerdaten aus T2med anmelden, dann den Gerätecode eingeben). Client-Secret und Refresh-Token bleiben root-eigen in der Basis
+  (auf der Seite des Anmeldeservers zuerst mit den Benutzerdaten aus T2med anmelden, dann den Gerätecode eingeben). Client-Secret und Refresh-Token bleiben verschlüsselt in der Basis
   (`core/lib/praxisherz/t2med_geraet.py`, Dienst `praxisherz-t2med-geraet.timer`, jede Minute: Anmeldung abfragen, Token rechtzeitig erneuern).
 - Die Praxis trägt dort außerdem die LANR des Arztes ein (und die BSNR, wenn er in mehreren Betriebsstätten arbeitet): Daraus
   entstehen Arztrolle und Behandlungsort des Kontexts.

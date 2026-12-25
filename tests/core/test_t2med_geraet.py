@@ -64,7 +64,13 @@ class Geraet(ta.Umgebung):
         self.request({'action': 't2med', 'daten': {**self.T2MED, 'ca_pem': self.pem, 'pin': True}})
 
     def config(self):
-        return json.loads((self.t / 'etc' / 'konfiguration.json').read_text())
+        return self.vb.load()
+
+    def faellig(self):
+        """Der von T2med vorgegebene Abstand bis zur nächsten Abfrage ist um."""
+        c = self.config()
+        c['t2med_geraet']['vorgang']['naechste'] = 0
+        self.vb.save(c)
 
     def einrichten(self):
         # „Ohne Aufruf“ gibt es je Modul erst mit der Freigabe durch T2med (Einrichtung → T2med → Zugang je Modul).
@@ -96,6 +102,7 @@ class Geraet(ta.Umgebung):
 
         # Schritt 2: noch nicht bestätigt, dann zu schnell gefragt, dann bestätigt
         Anmeldeserver.plan = [(400, {'error': 'authorization_pending'})]
+        self.faellig()
         s = self.request({'action': 't2med-geraet-pruefen'})
         self.assertIn('Noch nicht bestätigt', s['letzte']['meldung'])
         self.assertEqual(Anmeldeserver.anfragen[-1]['felder'],
@@ -103,9 +110,11 @@ class Geraet(ta.Umgebung):
         self.vb.geraet_lauf()                                            # Intervall noch nicht um: keine Anfrage
         self.assertEqual(len(Anmeldeserver.anfragen), 2)
         Anmeldeserver.plan = [(400, {'error': 'slow_down'})]
+        self.faellig()
         self.request({'action': 't2med-geraet-pruefen'})
         self.assertEqual(self.config()['t2med_geraet']['vorgang']['intervall'], 10, 'slow_down: mindestens 5 Sekunden länger')
         Anmeldeserver.plan = [(200, {'access_token': 'zugang-token-0001', 'token_type': 'Bearer', 'expires_in': 300, 'refresh_token': 'erneuer-token-0001'})]
+        self.faellig()
         s = self.request({'action': 't2med-geraet-pruefen'})
         self.assertEqual(s['letzte'], {**s['letzte'], 'ok': True, 'meldung': 'Bei T2med angemeldet.'})
         g = s['t2med_geraet']
@@ -170,6 +179,7 @@ class Geraet(ta.Umgebung):
             Anmeldeserver.plan = [(200, {'device_code': 'geraete-code-0002', 'user_code': 'WXYZ-1234', 'verification_uri': 'https://t2med.example.org:16596/geraet'}),
                                   (400, {'error': 'access_denied'})]
             self.request({'action': 't2med-geraet-starten'})
+            self.faellig()
             s = self.request({'action': 't2med-geraet-pruefen'})
             self.assertFalse(s['letzte']['ok'])
             self.assertIn('abgelehnt', s['letzte']['meldung'])

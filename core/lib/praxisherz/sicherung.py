@@ -38,6 +38,7 @@ from pathlib import Path
 from . import manifest
 from . import ablage
 from . import dateien
+from . import t2med_geheim
 
 # runuser liegt in /usr/sbin; der Dienst hat nicht immer sbin im PATH: absoluten Pfad bestimmen.
 RUNUSER_BIN = next((c for c in ('/usr/sbin/runuser', '/usr/bin/runuser', '/sbin/runuser') if os.path.exists(c)), 'runuser')
@@ -91,6 +92,7 @@ ANBIETER = {
 S3_HOST = re.compile(r'^(?=.{4,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\d{2,5})?$')
 S3_BUCKET = re.compile(r'^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$')
 ONLINE_STALE = 'Die letzte Sicherung in den Onlinespeicher ist fehlgeschlagen oder fehlt.'
+T2MED_KOPIE = {'passwort': 't2med.kse', 'passwort-online': 't2med-online.kse'}   # im Systemstand: Geheimnisse des T2med-Zugangs, je Sicherung mit ihrem Passwort
 SYSTEM = 'system'            # Unterordner des Stands: Systemstand (Module, Update-Kanal, Drucker), siehe _system_stand
 MODUL_ID = re.compile(r'^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$')
 
@@ -627,7 +629,9 @@ def _online_backup(s: dict, paths: list[str], excludes: list[str], notes: list[s
     started = time.time()
     # Das eigene Passwort bleibt draußen; das Passwort der ersten Sicherung kommt mit (und umgekehrt): So reicht nach einem
     # Totalausfall eines der beiden Passwörter vom Schlüsselblatt, um beide Sicherungen weiterzuführen.
-    eigene = [str(ETC / 'passwort-online') if e == str(ETC / 'passwort') else e for e in excludes]
+    system = STATE / 'stand' / SYSTEM
+    tausch = {str(ETC / 'passwort'): str(ETC / 'passwort-online'), str(system / T2MED_KOPIE['passwort-online']): str(system / T2MED_KOPIE['passwort'])}
+    eigene = [tausch.get(e, e) for e in excludes]
     exfile = Path(tempfile.mkstemp(prefix='praxisherz-ausschluss-')[1])
     exfile.write_text('\n'.join(eigene) + '\n')
     try:
@@ -1098,8 +1102,15 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
     # Nie in die Sicherung: das Passwort selbst, das Blatt mit dem Passwort, die laufende Datenbank (dafür der Stand oben).
     excludes = [str(ETC / 'passwort'), str(STATE / 'blatt.html'), str(DATA / 'core' / 'core.sqlite'), str(DATA / 'core' / 'core.sqlite-wal'),
                 str(DATA / 'core' / 'core.sqlite-shm'), str(DATA / 'core' / 'anfragen'), *(str(DATA / 'core' / f'{n}{e}') for n in NUR_BASIS for e in ('', '-journal'))]
+    # Zugangstoken für T2med gelten nur Minuten; die Dateien der Module (mit dem API-Schlüssel) schreibt „verteilen“ nach jeder Installation neu.
+    excludes += [str(TARGETS.parent / n) for n in ('zugang', 't2med-zugang.json', 'module')]
     registry = _registry()
     _system_stand(stand / SYSTEM, registry, notes)
+    # Die Kopie für die Online-Sicherung bleibt hier draußen: Deren Passwort steht in dieser Sicherung (_online_backup tauscht beides).
+    excludes.append(str(stand / SYSTEM / T2MED_KOPIE['passwort-online']))
+    if not t2med_geheim.uebergeben(TARGETS.parent, TRESOR, {stand / SYSTEM / datei: (ETC / pw).read_text(encoding='utf-8').strip()
+                                                            for pw, datei in T2MED_KOPIE.items() if (ETC / pw).is_file()}):
+        notes.append('Die Zugangsdaten für T2med fehlen in dieser Sicherung ganz oder teilweise; nach einem Umzug auf einen anderen Server sind sie neu einzutragen.')
     for m in registry:
         b = m.get('backup')
         if not b:
@@ -1646,6 +1657,7 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
             if (DATA / part).is_dir():
                 _fix_owner(part)
         _patienten_rechte()
+        t2med_geheim.uebernehmen(TARGETS.parent, TRESOR, stand / SYSTEM / T2MED_KOPIE[pwfile.name], password.strip())
         _system_zurueck(stand / SYSTEM, settings_now)
     except BaseException:
         pwfile.unlink(missing_ok=True)
@@ -1693,6 +1705,8 @@ def nacharbeit() -> dict:
         return {'erledigt': done, 'offen': offen}
     from . import drucker, release, update
     from . import module as mo
+    if t2med_geheim.oeffnen(TARGETS.parent, _json(TARGETS)):
+        offen.append('Die Zugangsdaten für T2med lassen sich auf diesem Server nicht entschlüsseln. Bitte unter Einrichtung → T2med neu eintragen und neu anmelden.')
     if settings().get('zeitplan'):
         _timer_schreiben(schedule())
     if isinstance(plan.get('drucker'), dict):
@@ -1795,13 +1809,20 @@ def export_settings(password: str, with_backup_password: bool = False, with_user
     if not isinstance(password, str) or len(password) < 12 or len(password) > 200 or re.search(r'[\x00-\x1f]', password):
         raise Fehler('Passwort: mindestens 12 Zeichen, keine Steuerzeichen.')
     skip = set() if with_backup_password else {str(ETC / 'passwort'), str(ETC / 'passwort-online')}
-    skip.add(str(ETC / 'blatt.html'))
+    skip |= {str(ETC / 'blatt.html'), str(TARGETS.parent / t2med_geheim.DATEI), str(TARGETS.parent / 't2med-zugang.json')}
     buf = io.BytesIO()
     listing = []
     with tarfile.open(fileobj=buf, mode='w:gz') as tar:
         for path, part in _settings_paths():
             for f in [path] if path.is_file() else sorted(x for x in path.rglob('*') if x.is_file() and not x.is_symlink()):
-                if str(f) in skip or f.name.endswith(('.neu', '.teil')):
+                if str(f) in skip or f.name.endswith(('.neu', '.teil')) or TARGETS.parent / 'zugang' in f.parents:
+                    continue
+                if f == TARGETS:                         # der Schlüssel dieses Servers gilt anderswo nicht; der Export ist selbst verschlüsselt
+                    offen = json.dumps(t2med_geheim.geoeffnet(f.parent), ensure_ascii=False, indent=1).encode()
+                    ti = tar.gettarinfo(f, arcname=str(f).lstrip('/'))
+                    ti.size = len(offen)
+                    tar.addfile(ti, io.BytesIO(offen))
+                    listing.append({'pfad': str(f), 'teil': part})
                     continue
                 tar.add(f, arcname=str(f).lstrip('/'), recursive=False)
                 listing.append({'pfad': str(f), 'teil': part})
@@ -1922,6 +1943,9 @@ def import_settings(path: Path, password: str, apply: bool, target: Path | None 
                     shutil.chown(tmpfile, user, group)
                 os.replace(tmpfile, dest)
                 done.append('/' + m.name)
+        if apply and str(TARGETS) in done:
+            (TARGETS.parent / t2med_geheim.DATEI).unlink(missing_ok=True)      # es gilt nur, was im Export steht
+            t2med_geheim.umstellen(TARGETS.parent)
         return done
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
