@@ -163,6 +163,7 @@ class Leerlauf(unittest.TestCase):
                     self.assertEqual(stellen, zahl, 'Hintergrundabfrage dazugekommen oder entfallen: ABFRAGEN in tests/core/test_sparsam.py nachziehen')
                 alle[f.parent.name] = [(web['path'].rstrip('/') + p, k) for p, k in
                                          (a if isinstance(a, tuple) else (a, None) for a in ('/', *(['/hinweise'] if web.get('hinweise') else []), *adressen))]
+        time.sleep(3)           # Verzeichnis::fassung() merkt sich nichts, solange die eben angelegte Datei jünger als zwei Sekunden ist
         for _ in range(2):      # Der erste Aufruf darf einrichten, der zweite dessen Folgen nachziehen
             for name, abfragen in alle.items():
                 for pfad, koerper in abfragen:
