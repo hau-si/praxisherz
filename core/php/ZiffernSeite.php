@@ -57,12 +57,17 @@ final class ZiffernSeite {
     /** Kurz für die Leiste nach „Besuch erledigt“. */
     public function leiste(int $id): string {
         if (!$this->einst['an'] || !($s = $this->stand($id))) return '';
-        return '<p class="zf-leiste"><strong>Ziffern</strong> ' . V::h(self::kurz($s['v'])) . ' <a class="ziel" href="' . HausbesuchSeite::PFAD . '?id=' . $id . '&amp;ansicht=erledigt#ziffern">Ansehen</a></p>';
+        return '<p class="zf-leiste"><strong>Ziffern</strong> ' . V::h(self::kurz($s)) . ' <a class="ziel" href="' . HausbesuchSeite::PFAD . '?id=' . $id . '&amp;ansicht=erledigt#ziffern">Ansehen</a></p>';
     }
 
-    private static function kurz(array $v): string {
-        $t = Ziffern::text($v);
-        $offen = $v['fehlt'] ? 'Angabe fehlt' : ($v['wege'] ? 'Weg wählen' : '');
+    /** Hängt der Weg an der Entfernung und fehlt sie? Dann fehlt auch die Ziffer für den Weg. */
+    private static function ohneEntfernung(array $s): bool {
+        return $s['lage']['km'] === null && $s['lage']['zone_kvb'] === null && array_filter($s['v']['zeilen'], static fn(array $z): bool => $z['ziffer'] === '' && str_starts_with($z['name'], 'Weg')) !== [];
+    }
+
+    private static function kurz(array $s): string {
+        $v = $s['v']; $t = Ziffern::text($v);
+        $offen = $v['fehlt'] ? 'Angabe fehlt' : ($v['wege'] ? 'Weg wählen' : (self::ohneEntfernung($s) ? 'Entfernung fehlt' : ''));
         return implode(' · ', array_filter([$t, $offen], 'strlen')) ?: 'keine vorgewählt';
     }
 
@@ -192,11 +197,11 @@ final class ZiffernSeite {
         return $o . '</div>';
     }
 
-    /** Knöpfe zum Kopieren: ein Schein = „Alle kopieren“, HZV und KVB getrennt. */
+    /** Knöpfe zum Kopieren: ein Schein = „Alle kopieren“ (bei einer Ziffer „Kopieren“), HZV und KVB getrennt. */
     private function kopieren(array $v, bool $klein = false): string {
         $o = ''; $u = Ziffern::uebertragen($v);
         foreach ($u['gruppen'] as $g) {
-            $was = $g['titel'] === '' ? 'Alle kopieren' : $g['titel'] . ' kopieren'; $t = implode(Hausbesuche::TRENNER[$this->einst['trenner']][0], $g['ziffern']);
+            $was = $g['titel'] !== '' ? $g['titel'] . ' kopieren' : (count($g['ziffern']) > 1 ? 'Alle kopieren' : 'Kopieren'); $t = implode(Hausbesuche::TRENNER[$this->einst['trenner']][0], $g['ziffern']);
             $o .= '<button type="button" class="secondary mit-icon' . ($klein ? ' small' : '') . '" data-copy="' . V::h($t) . '" title="' . V::h($t) . '">' . V::icon('kopieren') . '<span data-copy-text>' . $was . '</span></button>';
         }
         return $o;
@@ -242,10 +247,10 @@ final class ZiffernSeite {
         [$b, $v] = [$s['b'], $s['v']]; $id = (int)$b['id']; $t = Ziffern::text($v);
         $wer = $this->besucher[0][$b['von']] ?? Besuchsdaten::ROLLEN[explode(':', $b['von'])[0]] ?? '';
         $wann = ($tag ? Zeiten::kurz($s['lage']['tag']) . ' ' : '') . $s['lage']['uhr'];
-        $offen = $v['fehlt'] ? 'Angabe fehlt' : ($v['wege'] ? 'Weg wählen' : '');
+        $offen = array_filter([$v['fehlt'] ? 'Angabe fehlt' : ($v['wege'] ? 'Weg wählen' : ''), self::ohneEntfernung($s) ? 'Entfernung fehlt' : ''], 'strlen');
         return '<li class="zf-akte' . ($s['m']['ein_zeit'] > 0 ? ' fertig' : '') . '" data-pk-modul="core" data-pk-csrf="' . V::h(Web::moduleCsrf($this->csrf, 'core')) . '" data-pk-nummer="' . V::h((string)$b['e']['nummer']) . '">' . $this->form($id, 'tour')
             . '<div class="zf-name"><a href="' . HausbesuchSeite::PFAD . '?id=' . $id . '&amp;ansicht=erledigt#ziffern"><strong>' . V::h($b['name']) . '</strong></a><small>' . V::h(implode(' · ', array_filter([$b['e']['geburt'] !== '' ? 'geb. ' . Zeiten::lang((string)$b['e']['geburt']) : '', $wann, $wer, self::system($v['system'])], 'strlen'))) . '</small></div>'
-            . '<div class="zf-zif">' . ($t !== '' ? '<b>' . V::h($t) . '</b>' : '') . ($offen !== '' ? '<a class="tag warn" href="' . HausbesuchSeite::PFAD . '?id=' . $id . '&amp;ansicht=erledigt#ziffern">' . $offen . '</a>' : ($t === '' ? '<span class="muted">keine Ziffer gewählt</span>' : '')) . '</div>'
+            . '<div class="zf-zif">' . ($t !== '' ? '<b>' . V::h($t) . '</b>' : '') . ($offen ? implode(' ', array_map(static fn(string $x): string => '<a class="tag warn" href="' . HausbesuchSeite::PFAD . '?id=' . $id . '&amp;ansicht=erledigt#ziffern">' . $x . '</a>', $offen)) : ($t === '' ? '<span class="muted">keine Ziffer gewählt</span>' : '')) . '</div>'
             . '<div class="zf-knoepfe">' . ((string)$b['e']['nummer'] !== '' ? '<button type="button" class="secondary small mit-icon pk-akte" title="Akte in T2med öffnen">' . V::icon('oeffnen') . 'Akte</button>' : '') . $this->kopieren($v, true) . $this->haken($id, $s) . '</div><span class="pk-info muted small" role="status"></span></li>';
     }
 

@@ -19,7 +19,7 @@ final class Ziffernlage {
         'km' => null, 'zone_kvb' => null, 'zone_hzv' => null, 'zone_goae' => null,
         // Patient, Heim, Genehmigungen
         'palliativ' => false, 'sapv' => false, 'anlage30' => false, 'geri' => null, 'assess_quartale' => null, 'chronisch' => null, 'betreuarzt' => null, 'koop' => false, 'koop_vertrag' => false, 'koord' => false, 'koop_hzv' => null,
-        'genehm_naepa' => false, 'genehm_38' => null, 'genehm_anlage30' => false, 'quali_geri' => false, 'verah_ok' => false, 'verah_patient' => null, 'tele' => false,
+        'genehm_naepa' => false, 'naepa_datum' => false, 'genehm_38' => null, 'genehm_anlage30' => false, 'quali_geri' => false, 'verah_ok' => false, 'verah_patient' => null, 'tele' => false,
         // Was die Person am Besuch angibt
         'minuten' => null, 'anlass' => '', 'transport' => 0, 'verweilen' => 0, 'einweisung' => false, 'sapv_verordnung' => '', 'anforderung' => null, 'fallkonferenz' => false, 'visite' => null, 'bezugsperson' => false, 'untersuchung' => '',
         'konsil' => false, 'telemedizin' => null, 'arztkontakt' => null, 'kontakt' => null, 'versorgung' => null, 'faktor' => 2.3, 'faktor_technik' => 1.8];
@@ -163,7 +163,7 @@ final class Ziffernlage {
         }
         $l['koop_hzv'] = $a['koop_hzv'] ?? null;
         // Genehmigungen der besuchenden Person
-        $l['genehm_naepa'] = $ab($w['naepa']);
+        [$l['genehm_naepa'], $l['naepa_datum']] = [$ab($w['naepa']), $w['naepa'] !== ''];
         $l['genehm_38'] = $a['genehm_38'] ?? null;
         $l['genehm_anlage30'] = $ab($w['palli_kvb']);
         $l['quali_geri'] = $w['geri'];

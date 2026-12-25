@@ -1140,6 +1140,12 @@ try {
         }
     }
 
+    // Sprung aus der Basis (Benutzer und Gruppen → Bei Hausbesuchen): Sie kennt nur den Anmeldenamen, nicht die Nummer der Akte
+    if ($rel === '/team' && is_string($_GET['konto'] ?? null)) {
+        $m = $r['akte'] ? Personal::zumLogin($_GET['konto'], Zeiten::heute()) : null;
+        if ($m) pe_weiter($base . '/team?id=' . $m['id'] . '&reiter=stamm#qualifikationen');
+        pe_weiter($base . '/team', '', $r['akte'] ? 'Zu diesem Konto gibt es noch keine Akte. Bitte anlegen und dort „Konto in Praxisherz“ wählen.' : 'Akten dürfen Sie nicht öffnen.');
+    }
     header('Cache-Control: no-store');
     header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     header('Content-Type: text/html; charset=utf-8');

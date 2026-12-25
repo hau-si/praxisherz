@@ -106,6 +106,17 @@ $u = Ziffern::uebertragen(['system' => 'hzv-aok', 'zeilen' => [$z('37102', ['kvb
 check(Ziffern::uebertragen(['system' => 'goae', 'zeilen' => [$z('50'), $z('Wegegeld', ['cent' => 716])]])['dazu'] === 'Wegegeld 7,16 €', 'Wegegeld dazu');
 check(str_contains($c->get("$p?id={$ids['cem']}&ansicht=erledigt")->body, 'data-copy="'), 'Knopf zum Kopieren');
 
+$knoepfe = static function (string $html): array { preg_match_all('/data-copy="([^"]*)"[^>]*>.*?<span data-copy-text>([^<]*)</s', $html, $m); return array_combine($m[1], $m[2]); };
+foreach ($knoepfe($c->get("$p?ansicht=ziffern")->body) as $was => $text) check(str_contains($text, ' kopieren') ? $text !== 'Alle kopieren' || str_contains($was, '-') : $text === 'Kopieren' && !str_contains($was, '-'), "„{$text}“ bei „{$was}“");
+$klick($ids['ben'], 'an:01410:1'); $eine = $knoepfe($c->get("$p?id={$ids['ben']}&ansicht=erledigt")->body); check(array_values($eine) === ['Kopieren'], 'eine Ziffer: ' . json_encode($eine));
+
+// ---- Ohne Entfernung fehlt die Ziffer für den Weg: Das sagt auch die Liste ----
+$t = $c->get("$p?ansicht=ziffern")->body; $n0 = substr_count($t, 'Entfernung fehlt'); check($n0 > 0, 'Liste nennt die fehlende Entfernung');
+$h->entfernung()->einstellen(true, '48,13712', '11,57541'); $h->entfernung()->handSetzen($weg, '3,4', '', 'Anna');
+$t = $c->get("$p?ansicht=ziffern")->body; $eine = $knoepfe($c->get("$p?id={$ids['ben']}&ansicht=erledigt")->body);
+check(substr_count($t, 'Entfernung fehlt') < $n0 && in_array('Alle kopieren', $eine, true) && str_contains((string)array_search('Alle kopieren', $eine, true), 'Z2'), 'eingetragen: Hinweis weg, zwei Ziffern: ' . json_encode($eine));
+$h->entfernung()->einstellen(false, '', '');
+
 // ---- Nirgends sonst; ein Fehler hält den Besuch nicht auf ----
 $aussen = $c->get('/')->body . $c->get("$p/druck")->body . file_get_contents($env->audit->path()) . json_encode($env->db->query('SELECT key, value FROM settings')->fetchAll());
 foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(Verzeichnis::$ordner, FilesystemIterator::SKIP_DOTS)) as $x) $aussen .= file_get_contents((string)$x);

@@ -183,6 +183,9 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   Besuche mit AES-256-GCM in IndexedDB; der Schlüssel entsteht aus dem eigenen Code (PBKDF2) und einem nicht auslesbaren Schlüssel des Browsers. Fünf falsche Codes, 24 Stunden,
   eine zurückgestellte Uhr oder die Sperre löschen ihn. Eintragungen werden sofort als Umschlag nur für die Praxis verschlüsselt (P-256 + HKDF + AES-256-GCM) und bleiben, bis die Praxis
   sie quittiert. In der Praxis steht der Bericht neben dem Besuch und überschreibt nichts; ein gesperrtes Handy darf abgeben, bewirkt aber nichts. Protokolliert werden nur Person und Zahl.
+  Mit aufs Handy gehen auch Stockwerk, Tür, Klingel, Hinweis zum Weg und die schon bekannte Entfernung (gefragt wird dafür niemand), nie palliativ, Pflegegrad, Diagnosen oder Ziffern. „Erledigt“ am Handy zählt
+  wie der Klick in der Praxis: „Besucht von“ ist die Person des Handys (außer am Besuch steht schon jemand), die Uhrzeit kommt vom Handy, wenn sie zwischen dem Holen der Besuche und dem Abgleich liegt, und die Ziffern
+  der Tour rechnen sich neu. Die Berichte stehen in `hausbesuche.sqlite` (Fassung 5, Tabelle `berichte`).
   Grenzen: Der Code allein hält Angreifer mit Zugriff auf den Speicher des Handys nicht auf; eine Sperre wirkt erst beim nächsten Kontakt.
 - **Hausbesuche der Basis** (Praxis → Hausbesuche, Recht „Hausbesuche“, MFA): eigene Datei `/var/lib/praxisherz/core/hausbesuche.sqlite` (0600, nur ph-core, in der
   Sicherung), weil Grund und Aufgabe etwas über die Gesundheit sagen. Der Patient steht dort nur als Nummer seines Eintrags; Name, Anschrift und Telefon kommen aus dem
@@ -192,7 +195,8 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
 - **Stammdaten für Hausbesuche** (`core/php/Besuchsdaten.php`): Wohnform, Stockwerk, Tür, Klingel und Hinweis zum Weg, HZV-Vertrag, Vertrag und Stationen eines Heims, Stockwerk eines Wohnbereichs. Sie stehen in
   `hausbesuche.sqlite`, nicht im Verzeichnis, das alle Module lesen. Pflegegrad, geriatrische Diagnose, palliativ und Assessment sind Gesundheitsangaben: Sie sieht und ändert nur, wer die Rechte „Patienten“ und
   „Hausbesuche“ hat; am Besuch selbst steht nur „palliativ“. Sie stehen nie in Verlauf, Protokoll, Nachrichten, Austauschdateien, Adressen, auf der Startseite oder der gedruckten Fahrtliste. Wird der Patient
-  gelöscht, gehen sie mit. Rolle und Genehmigungen eines Benutzers (NäPa, VERAH, Palliativmedizin) trägt nur ein Admin ein; sie stehen in den Einstellungen der Basis und gehen mit dem Konto.
+  gelöscht, gehen sie mit. Genehmigungen und Qualifikationen (NäPa, VERAH, Palliativmedizin, Geriatrie) kommen aus der Personalakte: Das Modul Personal schreibt eine Datei, die Basis liest sie geprüft und speichert
+  nichts davon (`core/php/Qualifikationen.php`). Solange es sie gibt, gelten nur die Akten. Ohne das Modul trägt ein Admin sie am Benutzerkonto ein; sie stehen dann in den Einstellungen der Basis und gehen mit dem Konto.
 - **Ziffern zum Hausbesuch, Rechnung:** Vorschläge nach EBM, HZV Bayern (je Vertrag) und GOÄ. Die Regeln stehen in `core/ziffern/<gültig ab>.json`, jede mit Quelle; es gilt die jüngste Datei bis zum
   Besuchstag, ein neuer Stand ist eine neue Datei, alte werden nie geändert. Ein unbekannter Schlüssel oder ein unbekanntes Merkmal ist ein Fehler beim Laden. `core/php/Ziffernlage.php` macht aus Uhrzeit, Ort, Fahrt,
   Vertrag und Genehmigungen die Merkmale (`null` = nicht bekannt), `core/php/Ziffern.php` rechnet daraus ohne Datenbank und Uhr den Vorschlag: Fehlt eine Angabe, wird gefragt und nichts vorgewählt; Strittiges und

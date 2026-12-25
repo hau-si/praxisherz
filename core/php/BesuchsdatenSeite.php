@@ -119,12 +119,51 @@ final class BesuchsdatenSeite {
 
     // ---- Benutzer (nur Admin) -------------------------------------------------------------------------------------------------
 
-    /** Bereich „Bei Hausbesuchen“ im Formular des Benutzers. */
+    /** Angaben aus der Personalakte zum Lesen. */
+    private const QUALI = ['naepa' => 'NäPa: Genehmigung der KVB vom', 'verah' => 'VERAH seit', 'tele' => 'VERAH: Telemedizin gemeldet am', 'geri' => 'Qualifikation Geriatrie gemeldet (HZV)', 'palli_zusatz' => 'Zusatzbezeichnung Palliativmedizin',
+        'kurs40' => '40-Stunden-Kurs Palliativmedizin (HZV)', 'palli_kvb' => 'Genehmigung der KVB nach Anlage 30 vom'];
+
+    /** @return list<string> */
+    private static function texte(array $p): array {
+        $o = [];
+        foreach (self::QUALI as $k => $name) if ($p[$k] !== '' && $p[$k] !== false) $o[] = $name . (is_string($p[$k]) ? ' ' . Zeiten::lang($p[$k]) : '');
+        return $o;
+    }
+
+    private const DATUM_FEHLT = '<p class="muted small zf-ohne"><span class="tag warn">Datum fehlt</span> Ohne Datum gilt die NäPa-Genehmigung der KVB nicht. Vorgeschlagen werden dann 38100 und 38105.</p>';
+
+    /** Bereich „Bei Hausbesuchen“, solange das Modul Personal da ist: Qualifikationen nur lesen, mit Weg in die Akte. $gilt = Besuchsdaten::person(), $konto = Besuchsdaten::konto() */
+    private static function ausAkte(array $gilt, array $konto, string $login, bool $darf, bool $alt): string {
+        $o = '<h2 id="hausbesuch">Bei Hausbesuchen</h2><div class="zf-person">';
+        // Die Rolle bleibt hier, solange sie nicht aus der Akte folgt: Auch wer keine Akte hat, macht Besuche
+        $fest = $gilt['rolle'] !== '' && ($gilt['rolle'] !== $konto['rolle'] || $gilt['naepa'] . $gilt['verah'] !== '' || ($gilt['rolle'] === 'arzt' && self::texte($gilt)));
+        $zwei = $gilt['naepa'] !== '' && $gilt['verah'] !== '';
+        if ($zwei) $o .= '<input type="hidden" name="hb[da]" value="1">' . self::seg('Rolle', 'hb[rolle]', ['naepa' => Besuchsdaten::ROLLEN['naepa'], 'verah' => Besuchsdaten::ROLLEN['verah']], $gilt['rolle']);
+        elseif ($fest) $o .= '<p>Rolle: <strong>' . V::h(Besuchsdaten::ROLLEN[$gilt['rolle']] ?? 'Keine') . '</strong> <span class="muted small">aus der Personalakte</span></p>';
+        else $o .= '<input type="hidden" name="hb[da]" value="1">' . self::seg('Rolle', 'hb[rolle]', ['' => 'Keine'] + Besuchsdaten::ROLLEN, $gilt['rolle']);
+        $da = self::texte($gilt);
+        $o .= '<div class="zf-klapp zf-akte-quali"><strong>Qualifikationen aus der Personalakte</strong>';
+        if ($alt) $o .= '<p><span class="tag err">Stand zu alt</span> Das Modul Personal hat die Angaben seit ' . Qualifikationen::FRIST_TAGE . ' Tagen nicht geprüft. Bis dahin gilt keine davon. Bitte unter Einrichtung → Module nachsehen, ob es läuft.</p>';
+        elseif ($da) $o .= '<ul>' . implode('', array_map(static fn(string $t): string => '<li>' . V::h($t) . '</li>', $da)) . '</ul>';
+        else $o .= '<p class="muted">Keine eingetragen.</p>';
+        if (!$alt && $gilt['rolle'] === 'naepa' && $gilt['naepa'] === '') $o .= self::DATUM_FEHLT;
+        $rest = array_diff(self::texte($konto), $da);
+        if ($rest && !$alt) $o .= '<p><span class="tag warn">gilt nicht mehr</span> Hier am Konto stand früher: ' . V::h(implode(', ', $rest)) . '. Stimmt das noch, bitte in die Akte eintragen.</p>';
+        return $o . ($darf ? '<p><a class="ziel" href="/personal/team?konto=' . rawurlencode($login) . '">In der Personalakte ändern</a></p>' : '<p class="muted small">Ändern: Personal → Team → Akte → Stammdaten → Qualifikationen.</p>') . '</div></div>';
+    }
+
+    /** Für Web::userEdit. @param bool $darf darf diese Person Akten öffnen (Recht „akte“ im Modul Personal)? */
+    public static function benutzer(Database $db, int $uid, string $login, bool $darf): string {
+        $akten = Qualifikationen::lesen();
+        return $akten === null ? self::person(Besuchsdaten::konto($db, $uid)) : self::ausAkte(Besuchsdaten::person($db, $uid), Besuchsdaten::konto($db, $uid), $login, $darf, $akten['alt']);
+    }
+
+    /** Bereich „Bei Hausbesuchen“ im Formular des Benutzers, ohne das Modul Personal. */
     public static function person(array $p): string {
         $heute = 'max="' . Zeiten::heute() . '"';
         return '<h2 id="hausbesuch">Bei Hausbesuchen</h2><div class="zf-person"><input type="hidden" name="hb[da]" value="1">' . self::seg('Rolle', 'hb[rolle]', ['' => 'Keine'] + Besuchsdaten::ROLLEN, $p['rolle'])
             . '<div class="zf-klapp zf-arzt">' . self::haken('hb[palli_zusatz]', 'Zusatzbezeichnung Palliativmedizin', $p['palli_zusatz']) . self::haken('hb[kurs40]', '40-Stunden-Kurs Palliativmedizin (HZV)', $p['kurs40']) . self::haken('hb[geri]', 'Qualifikation Geriatrie gemeldet (HZV)', $p['geri'])
             . '<div class="zf-datum">' . self::datum('hb[palli_kvb]', 'Genehmigung der KVB nach Anlage 30 vom', $p['palli_kvb'], $heute) . '</div><p class="muted small">Für 37300 und 37302 braucht es diese Genehmigung. Die Zusatzbezeichnung allein genügt nicht.</p></div>'
-            . '<div class="zf-klapp zf-team"><div class="zf-ort">' . self::datum('hb[naepa]', 'NäPa: Genehmigung der KVB vom', $p['naepa'], $heute) . self::datum('hb[verah]', 'VERAH: Nachweis vom', $p['verah'], $heute) . self::datum('hb[tele]', 'VERAH: Telemedizin gemeldet am', $p['tele'], $heute) . '</div></div></div>';
+            . '<div class="zf-klapp zf-team"><div class="zf-ort">' . self::datum('hb[naepa]', 'NäPa: Genehmigung der KVB vom', $p['naepa'], $heute) . self::datum('hb[verah]', 'VERAH: Nachweis vom', $p['verah'], $heute) . self::datum('hb[tele]', 'VERAH: Telemedizin gemeldet am', $p['tele'], $heute) . '</div>' . ($p['rolle'] === 'naepa' && $p['naepa'] === '' ? self::DATUM_FEHLT : '') . '</div></div>';
     }
 }

@@ -125,7 +125,7 @@ class Unterwegs(unittest.TestCase):
         s.click('button:has-text("Koppeln")')
         s.click('text=Besuche von heute holen')
         s.click('main button:has-text("Mitnehmen")')
-        s.wait_for_selector('text=Musterfrau, Erika')
+        s.wait_for_selector('.auf:has-text("Musterfrau, Erika")')          # die Tour selbst; der Name steht auch schon in der Auswahl davor
         s.evaluate('navigator.serviceWorker.ready.then(() => 1)')
 
     def gesichert(self):
@@ -159,6 +159,17 @@ class Unterwegs(unittest.TestCase):
         s = self.auf()
         self.oeffnen()
         s.wait_for_selector('.stand.gelb:has-text("Ohne Netz · Stand")')
+        # Weg zur Tür und Entfernung sind dabei, Gesundheitsangaben und Ziffern nicht
+        max_ = s.locator('.auf:has-text("Mustermann, Max")').inner_text()
+        for wort in ('3. OG', 'Tür links', 'Musterfamilie'):
+            self.assertIn(wort, max_)
+        s.click('.auf:has-text("Mustermann, Max")')
+        text = s.locator('main').inner_text()
+        for wort in ('3. OG', 'Tür links', 'Musterfamilie', 'Eingang im Hof', '3,4 km Luftlinie'):
+            self.assertIn(wort, text)
+        self.assertLessEqual(s.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
+        s.click('.besuchskopf button:has-text("Besuche")')
+        self.assertNotRegex(s.evaluate('document.body.innerText'), r'(?i)palliativ|pflegegrad|014(1[0-8])')
         s.click('.auf:has-text("Musterfrau, Erika")')
         s.fill('[name=notiz]', 'Lunge frei, trinkt wenig')
         s.fill('[name=sys]', '135')

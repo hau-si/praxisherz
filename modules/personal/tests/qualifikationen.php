@@ -126,4 +126,9 @@ check(str_contains($o, 'Meine Qualifikationen') && str_contains($o, 'VERAH seit 
 $akte($frieda, ['login' => 'ben']);
 check(!str_contains(aufruf($dir, '/personal/', 'ben', 'eigenes'), 'Meine Qualifikationen'), 'ohne Angaben kein Bereich');
 
+// Sprung aus der Basis über den Anmeldenamen
+check(ort(aufruf($dir, '/personal/team?konto=ben', 'erika', '', 'admin')) === "/personal/team?id=$frieda&reiter=stamm#qualifikationen", 'zur Akte des Kontos');
+check(str_contains(aufruf($dir, ort(aufruf($dir, '/personal/team?konto=niemand', 'erika', '', 'admin')), 'erika', '', 'admin'), 'noch keine Akte'), 'ohne Akte: Meldung');
+check(!str_contains(ort(aufruf($dir, '/personal/team?konto=ben', 'anna', 'eigenes,zeiten')), 'id='), 'ohne Recht „akte“ keine Nummer der Akte');
+
 echo "personal: Qualifikationen in Ordnung\n";

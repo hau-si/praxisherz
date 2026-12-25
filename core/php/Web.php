@@ -32,6 +32,7 @@ final class Web {
         $this->req = $req;
         $this->ov = null;
         V::$starterMap = $this->modules->starterMap();
+        Qualifikationen::$modul = $this->modules->has('personal');
         try {
             $response = $this->route($req);
         } catch (Problem $e) {
@@ -3560,7 +3561,7 @@ final class Web {
             . $farbwahl . '</div><h2>Rollen</h2><input type="hidden" name="rollen_gesendet" value="1"><div class="rollen">' . $chips . '</div>'
             . '<p class="muted small">Die Rolle gilt dauerhaft: Ändert sich die <a href="/verwaltung/benutzer#gruppen">Gruppe</a>, ändern sich die Rechte aller Mitglieder mit. '
             . '<span class="legende"><span class="punkt blau"></span> von der Rolle &nbsp; <span class="punkt gelb"></span> einzeln geändert</span></p>'
-            . V::checkbox('admin', '1', 'Basis-Admin', (int)$user['admin'] === 1) . V::checkbox('active', '1', 'Konto aktiv', (int)$user['active'] === 1) . BesuchsdatenSeite::person(Besuchsdaten::person($this->db, $id))
+            . V::checkbox('admin', '1', 'Basis-Admin', (int)$user['admin'] === 1) . V::checkbox('active', '1', 'Konto aktiv', (int)$user['active'] === 1) . BesuchsdatenSeite::benutzer($this->db, $id, (string)$user['login'], $this->darfAkten())
             . '<p class="nach-liste"><button>Speichern</button></p>'
             . ($modules !== '' ? '<h2>Rechte</h2><p><button type="button" class="secondary" data-reset>Alle Einzeländerungen zurücknehmen (zurück auf Rolle)</button></p>' . $modules : '<p>Es sind noch keine Module installiert.</p>')
             . '<p class="nach-liste"><button class="secondary">Speichern</button></p></form>'
@@ -3569,6 +3570,12 @@ final class Web {
                 : (!$self ? '<p>Admin-Konten (Passwort oder Authenticator-App verloren) setzt man nur an der Server-Konsole zurück: <code>sudo praxisherz-admin zuruecksetzen ' . V::h($user['login']) . '</code></p>' : ''))
             . (!$self ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/loeschen" class="box">' . V::csrf($this->session['csrf']) . '<button class="danger" data-loeschen="Benutzer löschen?">Benutzer löschen</button></form>' : '');
         return Response::html(V::page('Benutzer ' . $user['login'], $body, $this->nav(), $this->config->practice, 'Benutzer und Gruppen', ['werkzeuge' => self::benutzerWerkzeuge()]), $error ? 422 : 200);
+    }
+
+    /** Darf die angemeldete Person Personalakten öffnen (Modul Personal, Recht „akte“)? */
+    private function darfAkten(): bool {
+        $z = $this->users->access((int)$this->session['user_id'])['personal'] ?? null;
+        return $this->modules->has('personal') && $z !== null && ($z['admin'] || in_array('akte', $z['rights'], true));
     }
 
     /** Der Modulname steht in der Überschrift, nicht noch einmal vor jedem Recht („Telefon: …“). */
@@ -3662,7 +3669,7 @@ final class Web {
             $rights[$m][] = $right;
         }
         try {
-            $besuch = is_array($r->post['hb'] ?? null) ? Besuchsdaten::personPruefen($r->post['hb']) : null;
+            $besuch = is_array($r->post['hb'] ?? null) ? Besuchsdaten::kontoPruefen($this->db, $id, $r->post['hb']) : null;
             $this->db->transaction(function () use ($id, $r, $moduleAdmin, $rights, $roles, $besuch): void {
                 if ($besuch !== null) Besuchsdaten::personSpeichern($this->db, $id, $besuch);
                 $self = $id === (int)$this->session['user_id'];

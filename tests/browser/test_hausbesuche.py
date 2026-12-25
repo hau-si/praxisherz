@@ -288,6 +288,8 @@ class Hausbesuche(unittest.TestCase):
         zf = pg.locator('#ziffern')
         klick(zf.get_by_role('button', name='Gesetzlich', exact=True))
         zf.locator('button.zf-z[aria-checked=true]').first.wait_for()
+        self.eine_zeile(pg, '#ziffern .zf-wer')
+        self.eine_zeile(self.seite(f"{SEITE}?id={nr['ohne']}&ansicht=erledigt", 360), '#ziffern .zf-wer')
         self.assertGreaterEqual(zf.locator('button.zf-z').first.bounding_box()['height'], 44)
         self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
         self.assertEqual(pg.locator('.zf-ein').evaluate('k => getComputedStyle(k).filter'), 'none')          # nach dem Tipp nicht grau, als wäre er gesperrt
@@ -339,6 +341,38 @@ class Hausbesuche(unittest.TestCase):
         for pfad in ('/', f'{SEITE}/druck', SEITE):
             pg = self.seite(pfad)
             self.assertNotRegex(pg.locator('main, body').first.inner_text(), r'014(1[0-8])|Punkte')
+
+    def eine_zeile(self, pg, wo):
+        """„Besucht von“ am Handy: alle Namen nebeneinander, keiner umgebrochen, die gewählte Person sichtbar."""
+        lage = pg.locator(wo).evaluate("""e => [...e.children].map(k => { const r = k.getBoundingClientRect();
+          return { y: Math.round(r.top), h: r.height, links: r.left, rechts: r.right, an: k.classList.contains('on') }; })""")
+        self.assertGreaterEqual(len(lage), 4)
+        self.assertEqual(len({k['y'] for k in lage}), 1, lage)
+        self.assertLess(max(k['h'] for k in lage), 52, lage)
+        for k in lage:
+            if k['an']:
+                self.assertTrue(k['links'] >= 0 and k['rechts'] <= pg.viewport_size['width'], lage)
+
+    def test_qualifikationen_aus_der_personalakte(self):
+        self.basis(HB_PERSONAL='1')
+        ordner = pathlib.Path(self.db).parent / 'spool/personal'
+        ordner.mkdir()
+        leer = {'naepa': '', 'verah': '', 'tele': '', 'geri': False, 'palli_zusatz': False, 'palli_kvb': '', 'kurs40': False}
+        datei = ordner / 'qualifikationen.json'
+        datei.write_text(json.dumps({'format': 1, 'stand': '2027-01-01T08:00:00', 'personen': [{**leer, 'login': 'beispiel', 'art': 'arzt', 'kurs40': True}]}), encoding='utf-8')
+        for breite, art in ((1440, 'pc'), (390, 'handy')):
+            pg = self.seite(f'/verwaltung/benutzer/{self.rid["doc"]}', breite)
+            karte = pg.locator('.zf-akte-quali')
+            for wort in ('40-Stunden-Kurs Palliativmedizin (HZV)', 'gilt nicht mehr', 'Zusatzbezeichnung Palliativmedizin'):
+                self.assertIn(wort, karte.inner_text())
+            self.assertEqual(karte.get_by_role('link', name='In der Personalakte ändern').get_attribute('href'), '/personal/team?konto=beispiel')
+            self.assertEqual(pg.locator('[name^="hb["]').count(), 0)
+            self.bild(pg, f'gebaut-benutzer-akte-{art}')
+        datei.unlink()                                                             # Modul entfernt: wieder von Hand
+        pg = self.seite(f'/verwaltung/benutzer/{self.rid["doc"]}')
+        self.assertTrue(pg.get_by_label('Zusatzbezeichnung Palliativmedizin').is_checked())
+        pg.locator('label:has(> input[name="hb[rolle]"][value=naepa])').click()
+        pg.locator('.zf-team').wait_for()
 
     def test_patientenkarte_in_den_modulen(self):
         env = dict(os.environ, VORSCHAU_DATEN=f'{self.tmp}/module', OMP_THREAD_LIMIT='1', PHP_CLI_SERVER_WORKERS='3')

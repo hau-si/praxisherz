@@ -228,8 +228,14 @@ final class Besuchsdaten {
 
     // ---- Benutzer -------------------------------------------------------------------------------------------------------------
 
-    /** Rolle bei Hausbesuchen und Genehmigungen eines Benutzers (Einrichtung → Benutzer und Gruppen, nur Admin). */
+    /** Rolle bei Hausbesuchen und Genehmigungen, wie sie gelten: aus der Personalakte, ohne das Modul Personal vom Benutzerkonto. */
     public static function person(Database $db, int $uid): array {
+        $p = self::konto($db, $uid);
+        return Qualifikationen::lesen() === null ? $p : Qualifikationen::anwenden($p, (string)($db->query('SELECT login FROM users WHERE id = ?', [$uid])->fetchColumn() ?: ''));
+    }
+
+    /** Was am Benutzerkonto eingetragen ist (Einrichtung → Benutzer und Gruppen, nur Admin). */
+    public static function konto(Database $db, int $uid): array {
         $d = json_decode((string)$db->setting('ziffern.person.' . $uid), true);
         $o = self::PERSON;
         foreach ($o as $k => $v) if (is_array($d) && gettype($d[$k] ?? null) === gettype($v)) $o[$k] = $d[$k];
@@ -243,6 +249,12 @@ final class Besuchsdaten {
         if ($rolle === 'arzt') $o = ['palli_zusatz' => !empty($in['palli_zusatz']), 'palli_kvb' => self::datum($in['palli_kvb'] ?? '', 'Genehmigung nach Anlage 30'), 'kurs40' => !empty($in['kurs40']), 'geri' => !empty($in['geri'])] + $o;
         if (in_array($rolle, ['naepa', 'verah'], true)) $o = ['naepa' => self::datum($in['naepa'] ?? '', 'NäPa-Genehmigung der KVB'), 'verah' => self::datum($in['verah'] ?? '', 'VERAH seit'), 'tele' => self::datum($in['tele'] ?? '', 'Telemedizin gemeldet')] + $o;
         return $o;
+    }
+
+    /** Formular des Benutzers. Solange die Personalakten gelten, ist hier nur die Rolle zu wählen; die übrigen Angaben am Konto bleiben für den Fall, dass das Modul Personal entfernt wird. */
+    public static function kontoPruefen(Database $db, int $uid, array $in): array {
+        if (Qualifikationen::lesen() === null) return self::personPruefen($in);
+        return ['rolle' => is_string($in['rolle'] ?? null) && isset(self::ROLLEN[$in['rolle']]) ? $in['rolle'] : ''] + self::konto($db, $uid);
     }
 
     public static function personSpeichern(Database $db, int $uid, array $p): void {

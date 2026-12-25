@@ -20,9 +20,9 @@ if ($neu) {
     foreach (['', '/patienten', '/spool', '/spool/tasks', '/recall'] as $o) if (!is_dir($dir . $o)) mkdir($dir . $o, 0700, true);
     file_put_contents("$dir/secret.key", Secrets::generateKey());
     $alle = json_decode((string)shell_exec(escapeshellarg("$wurzel/core/bin/praxisherz-modul-pruefen") . ' --alle --json ' . escapeshellarg("$wurzel/modules")), true);
-    file_put_contents("$dir/module.txt", serialize(array_values(array_filter($alle['modules'], fn($m) => in_array($m['module']['id'], ['tasks', 'telefon', 'dokumente'], true)))));
+    file_put_contents("$dir/module.txt", serialize(array_values(array_filter($alle['modules'], fn($m) => in_array($m['module']['id'], ['tasks', 'telefon', 'dokumente', ...(getenv('HB_PERSONAL') ? ['personal'] : [])], true)))));
 }
-Verzeichnis::$ordner = "$dir/patienten"; Bereiche::$wurzel = "$dir/spool"; Auth::$failDelay = 0;
+Verzeichnis::$ordner = "$dir/patienten"; Bereiche::$wurzel = "$dir/spool"; Praxisherz\Core\Qualifikationen::$ordner = "$dir/spool/personal"; Auth::$failDelay = 0;
 Praxisherz\Core\Kalenderebenen::$ordner = "$dir/recall"; Recall::$meldungen = Recall::$ausgang = Recall::$sono = Recall::$dokumente = "$dir/recall"; Recall::$tagesstand = "$dir/recall/tag.json";
 Praxisherz\Core\Overview::$platte = ['frei' => 9e11, 'gesamt' => 1e12];
 $env = (new ReflectionClass(Env::class))->newInstanceWithoutConstructor();

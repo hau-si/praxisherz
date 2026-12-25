@@ -57,7 +57,7 @@ Schreiben Sie eine Notiz. Schalten Sie den Flugmodus aus und tippen Sie auf [[Ab
 #### Besuche holen
 Öffnen Sie „Unterwegs“ im WLAN der Praxis. Tippen Sie auf [[Besuche von heute holen]] und dann auf [[Mitnehmen]].
 
-> Tipp: Es kommen höchstens 25 Besuche mit. Dabei sind Name, Geburtsdatum, Anschrift, Telefon, Grund und die Liste „Zu erledigen“. Die Akte aus T2med ist nicht dabei.
+> Tipp: Es kommen höchstens 25 Besuche mit. Dabei sind Name, Geburtsdatum, Anschrift, Telefon, Grund und die Liste „Zu erledigen“, dazu Stockwerk, Tür, Klingel, Hinweis zum Weg und Entfernung. Die Akte aus T2med ist nicht dabei, auch keine Diagnosen und keine Ziffern.
 
 ## Beim Patienten {#eintragen}
 
@@ -71,6 +71,8 @@ Schreiben Sie Notiz und Werte auf und haken Sie Erledigtes ab. Rezeptwünsche ko
 
 #### Besuch erledigt
 Tippen Sie auf [[Besuch erledigt]]. Mit [[Rückgängig]] nehmen Sie das zurück.
+
+> Danach: Nach dem Abgleich steht der Besuch in der Praxis mit dieser Uhrzeit und mit Ihnen unter „Besucht von“. Hat die Praxis dort schon jemanden gewählt, bleibt das.
 
 ## Zurück in der Praxis {#abgleichen}
 

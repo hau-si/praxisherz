@@ -1960,7 +1960,11 @@ und prüft jede Angabe. Nie Name, Personalnummer, Fortbildungen oder anderes aus
   `arzt`; `azubi` steht deshalb nie darin.
 - `naepa` = Genehmigung der KVB, `verah` = VERAH seit, `tele` = Telemedizin gemeldet, `palli_kvb` = Genehmigung der KVB nach Anlage 30: Datum `JJJJ-MM-TT` oder leer, nie in der Zukunft.
   `geri` = Qualifikation Geriatrie gemeldet (HZV), `palli_zusatz` = Zusatzbezeichnung, `kurs40` = 40-Stunden-Kurs (HZV): `true` oder `false`. Bedeutung wie `Besuchsdaten::PERSON` der Basis.
-- `stand` = letzte Änderung einer Angabe. Geschrieben wird sofort bei Änderung von Angaben, Beschäftigung, Konto oder Austritt und beim Löschen der Akte, dazu einmal am Tag geprüft.
+- `stand` = letzte Änderung einer Angabe. Geschrieben wird sofort bei Änderung von Angaben, Beschäftigung, Konto oder Austritt und beim Löschen der Akte, dazu einmal am Tag geprüft
+  (die Zeit der Datei zeigt es).
+- Basis (`core/php/Qualifikationen.php`): Solange es die Datei gibt, gelten nur die Akten. Die Angaben am Benutzerkonto sind dann nur Anzeige mit Link in die Akte
+  (`/personal/team?konto=<Anmeldename>`); von Hand bleibt dort die Rolle für „Besucht von“, soweit die Akte ihr nicht widerspricht. Wer ausgeschieden ist, steht nicht mehr in der Datei; ist sie
+  seit 14 Tagen nicht geprüft, gilt keine Angabe daraus. Ohne das Modul gelten wieder die Angaben am Benutzerkonto.
 
 ## Terminzeiten (Kalender → Basis)
 

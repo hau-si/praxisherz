@@ -290,6 +290,24 @@ $fall('eigener Besuch zählt nicht gegen sich selbst', $rechne($lage('ebm', '202
 $fall('Merker anderer Systeme zählen nicht', $rechne($lage('hzv-aok', '2027-03-01 11:00', $geri), [$merker('03360', '2027-01-13')]), '1410 4401', '03360-');
 $fall('KVB-Ziffer des HZV-Patienten zählt mit', $rechne($lage('hzv-aok', '2027-03-01 11:00', $mitVertrag), [$merker('37102', '2027-01-13')]), '1410 4401', '', '37102H');
 $fall('Kalenderjahr', $rechne($lage('hzv-aok', '2027-12-01 11:00', $geri), [$merker('03360', '2027-01-13', 'hzv-aok')]), '1410 4401', '03360x');
+// Ohne gemeldete Qualifikation Geriatrie: weder 3250 noch die Zuschläge dazu, mit Begründung; das Assessment (03360 im EBM, 03240 HZV) braucht sie nicht
+$t70 = ['alter' => 82, 'assess' => '2027-01-13'] + $geri;
+foreach (['tk' => 'Z5', 'ikk' => 'Z6'] as $v => $zu) {
+    $m = [$merker('03240', '2027-01-13', "hzv-$v"), $merker('3250', '2027-01-14', "hzv-$v")];
+    $o = $rechne($lage("hzv-$v", '2027-04-13 11:00', $t70), $m);
+    check(!in_array('3250', $alle($o), true) && !str_contains(implode(' ', $o['hinweise']), $zu) && str_contains($warum($o, '3250'), 'Qualifikation Geriatrie') && str_contains($warum($o, '3250'), "Zuschlag $zu") && in_array('03240', $alle($o), true), "$v ohne Qualifikation: " . json_encode([$alle($o), $o['hinweise'], $o['warum']]));
+    $o = $rechne($lage("hzv-$v", '2027-04-13 11:00', ['person' => ['geri' => true]] + $t70), $m);
+    check(in_array('3250', $alle($o), true) && str_contains(implode(' ', $o['hinweise']), $zu) && $warum($o, '3250') === '', "$v mit Qualifikation: " . json_encode([$alle($o), $o['hinweise']]));
+    check($warum($rechne($lage("hzv-$v", '2027-04-13 11:00', ['alter' => 82])), '3250') === '' && $warum($rechne($lage("hzv-$v", '2027-04-13 11:00', ['alter' => 82] + $geri + $naepa)), '3250') === '', "$v: ohne geriatrischen Patienten oder ohne Arzt keine Begründung");
+}
+foreach ([[], ['geri' => true]] as $q) { $o = $rechne($lage('ebm', '2027-01-13 14:00', ['person' => $q] + $t70)); check(in_array('03360', $alle($o), true) && in_array('03362', $alle($o), true) && $warum($o, '3250') === '', '03360 hängt nicht an der Qualifikation'); }
+// Jede Regel, die sie verlangt, kennt der Test: neue Regeln hier ergänzen
+check(array_values(array_unique(array_map(static fn(array $r): string => implode(',', $r['system']) . ' ' . $r['ziffer'], array_filter($satz['regeln'], static fn(array $r): bool => ($r['wenn']['quali_geri'] ?? false) === true)))) === ['hzv-tk ', 'hzv-ikk ', 'hzv-tk,hzv-ikk 3250'], 'Regeln mit Qualifikation Geriatrie');
+
+// NäPa ohne Datum der Genehmigung: 38100 und „Datum fehlt“
+$o = $rechne($lage('ebm', '2027-01-13 14:00', ['von' => 'naepa'])); $fall('NäPa ohne Datum', $o, '38100', '', '03062 03063'); check(str_contains($warum($o, '03062'), 'Datum fehlt'), 'Datum fehlt: ' . $warum($o, '03062'));
+$o = $rechne($lage('ebm', '2027-01-13 14:00', ['von' => 'naepa', 'person' => ['naepa' => '2027-01-14']])); $fall('NäPa, Genehmigung einen Tag später', $o, '38100', '', '03062'); check(!str_contains($warum($o, '03062'), 'Datum fehlt') && str_contains($warum($o, '03062'), 'nach diesem Besuch'), 'erst danach');
+check($warum($rechne($lage('ebm', '2027-01-13 14:00', $naepa)), '03062') === '' && $warum($rechne($lage('ebm', '2027-01-13 14:00', ['von' => 'mfa'])), '03062') === '', 'mit Genehmigung und bei der MFA nichts');
 $fall('Teilnahmejahr nur als Hinweis', $rechne($lage('hzv-tk', '2027-12-01 11:00', $geri), [$merker('03240', '2027-01-13', 'hzv-tk', 5)]), '01410', '03240-');
 $fall('Krankheitsfall 37300 und 03370', $rechne($lage('ebm', '2027-06-13 14:00', ['patient' => ['palliativ' => '2026-11-01', 'anlage30' => 1], 'person' => ['palli_kvb' => '2026-05-01'], 'angaben' => ['minuten' => 15]]), [$merker('03370', '2027-01-13')]), '01410 Z2 37305', '37300x 03370x');
 

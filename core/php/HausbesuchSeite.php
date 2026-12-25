@@ -294,7 +294,7 @@ final class HausbesuchSeite {
 
     /** „Besucht von“ als Chips; die eigene Rolle bzw. die letzte Wahl von heute ist vorgewählt. */
     private function von(string $an): string {
-        $o = '<fieldset class="hb-feld"><legend class="hb-titel">Besucht von</legend><div class="vg-chips">';
+        $o = '<fieldset class="hb-feld"><legend class="hb-titel">Besucht von</legend><div class="vg-chips zf-wer">';
         foreach ($this->besucher[0] as $k => $text) $o .= '<label class="vg-chip' . ($k === $an ? ' on' : '') . '"><input type="radio" name="von" value="' . $k . '"' . ($k === $an ? ' checked' : '') . '><span>' . V::h($text) . '</span></label>';
         return $o . '</div></fieldset>';
     }

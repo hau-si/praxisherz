@@ -14,7 +14,7 @@ if (PHP_SAPI !== 'cli' && !str_starts_with($pfad, '/unterwegs/')) return require
 require dirname(__DIR__) . '/php/lib.php';
 require dirname(__DIR__) . '/php/browser.php';
 date_default_timezone_set('Europe/Berlin');
-Verzeichnis::$ordner = "$dir/patienten"; Bereiche::$wurzel = "$dir/spool"; Auth::$failDelay = 0;
+Verzeichnis::$ordner = "$dir/patienten"; Bereiche::$wurzel = "$dir/spool"; Praxisherz\Core\Qualifikationen::$ordner = "$dir/spool/personal"; Auth::$failDelay = 0;
 $env = (new ReflectionClass(Env::class))->newInstanceWithoutConstructor();
 $env->dir = $dir;
 $env->config = Praxisherz\Core\Config::fromArray(['hostnames' => ['praxisherz.example.org'], 'data_dir' => $dir, 'secret_key' => "$dir/secret.key", 'modules' => "$dir/modules.json", 'practice' => 'Praxis Dr. Beispiel']);
@@ -28,6 +28,7 @@ if (PHP_SAPI === 'cli') {
     $u = new Unterwegs($env->db, $env->users, $env->audit);
     $id = (int)$env->users->byLogin('carla')['id'];
     if (($argv[1] ?? '') === 'init') { $u->schalten(true, 'mg/dl', 'test'); $env->users->setBasisRechte($id, ['patienten', 'hausbesuche', 'unterwegs']); }
+    if (($argv[1] ?? '') === 'init') (new Praxisherz\Core\Hausbesuche($env->db, new Praxisherz\Core\Zeiten($env->db), $dir))->entfernung()->handSetzen("Hauptstr. 5a\n12345 Musterstadt", '3,4', '', 'Anna');
     if (($argv[1] ?? '') === 'sperren') { $u->alleSperren('test'); return; }
     echo $u->codeFuer($id);
     return;

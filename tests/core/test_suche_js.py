@@ -18,6 +18,11 @@ FAELLE = {
     'kooperationsvertrag': '/verwaltung/patienten?art=fest',
     'verah': '/verwaltung/benutzer',
     'zusatzbezeichnung palliativmedizin': '/verwaltung/benutzer',
+    'näpa': '/verwaltung/benutzer',
+    'naepa genehmigung': '/verwaltung/benutzer',
+    'geriatrie': '/verwaltung/benutzer',
+    'qualifikationen': '/verwaltung/benutzer',
+    'ziffern hilfe': '/hilfe/ziffern',
     'wegegeld': '/verwaltung/patienten',
     'wegegeldzone': '/verwaltung/patienten',
     'Entfernung': '/verwaltung/patienten',
@@ -115,6 +120,22 @@ class Suche(unittest.TestCase):
         treffer = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
         for q, ziel in faelle.items():
             self.assertIn(ziel, treffer[q][:3], f'„{q}“ findet {ziel} nicht vorn: {treffer[q]}')
+
+    def test_qualifikationen_in_der_personalakte(self):
+        """Mit dem Modul Personal führen dieselben Wörter auch in die Akte, aber nur mit dem Recht darauf."""
+        js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
+        start = js.index('  function norm(t) {')
+        woerter = ['NäPa', 'naepa', 'VERAH', 'Geriatrie', 'Zusatzbezeichnung', 'Qualifikation', 'Anlage 30']
+        for rechte, da in (('"akte"', True), ('"eigenes"', False)):
+            php = PHP.replace('"admin" => true', '"admin" => false').replace('"apps" => [], "appmeta" => []', '"apps" => ["/personal/" => "Personal"], '
+                              '"appmeta" => ["/personal/" => ["id" => "personal", "rechte" => [' + rechte + ']]]')
+            index = subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
+            node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(woerter) + \
+                '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \
+                '.map(function (e) { return e[1]; }); });\nconsole.log(JSON.stringify(out));'
+            treffer = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
+            for q in woerter:
+                self.assertEqual('/personal/team?reiter=stamm' in treffer[q][:3], da, f'„{q}“: {treffer[q]}')
 
     def test_fehlerbuch_im_qm(self):
         """Unterseiten der Module (SUCHE_MODULE): Wörter, unter denen Anwender „Fehler und Beschwerden“ und die Teambesprechung suchen."""
