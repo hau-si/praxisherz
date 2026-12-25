@@ -280,12 +280,10 @@ aside.side .menu-ansicht a.menu-zurueck { padding-top: 7px; padding-bottom: 7px;
 }
 .brand:hover strong { color: var(--teal); }
 
-/* Update läuft: gut sichtbarer Hinweis mit drehendem Symbol */
+/* Update läuft: gut sichtbarer, ruhiger Hinweis (V::laeuft); es dreht sich nur der Pfeil im Seitenkopf */
 .working { position: sticky; top: 0; z-index: 5; display: flex; gap: 14px; align-items: flex-start; margin: 0 0 18px; padding: 14px 18px; background: var(--gelb-1); border: 1px solid var(--gelb-3); border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
 .working p { margin: 4px 0 0; font-size: 14px; }
-.spinner { flex: none; width: 24px; height: 24px; border: 3px solid var(--gelb-3); border-top-color: var(--teal); border-radius: 50%; animation: kdrehen 0.9s linear infinite; }
-@keyframes kdrehen { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+.working > .ico { flex: none; width: 24px; height: 24px; color: var(--teal); }
 
 /* Zahl mit Einheit nebeneinander (Zugang): schmales Zahlenfeld, Auswahl daneben */
 label .row { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
@@ -1441,7 +1439,11 @@ svg.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColo
 button[aria-busy="true"], .button[aria-busy="true"], input[type="submit"][aria-busy="true"] { position: relative; opacity: .75; cursor: progress; }
 button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: ph-dreh .7s linear infinite; }
 .ib[aria-busy="true"]::after { position: absolute; margin: 0; inset: auto; width: 20px; height: 20px; opacity: .6; }
+.ib[aria-busy="true"] > .ico { visibility: hidden; }   /* nie zwei Zeichen übereinander: entweder Symbol oder Kreis */
+button.dreh[aria-busy="true"]::after { content: none; }   /* Drehpfeil: Er dreht sich selbst */
+button.dreh[aria-busy="true"] > .ico { animation: ph-dreh 1.2s linear infinite; }
 @keyframes ph-dreh { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button.dreh[aria-busy="true"] > .ico { animation-duration: 4s; } }
 @media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::after, .button[aria-busy="true"]::after { animation-duration: 2s; } }
 /* Hilfe an Ort und Stelle (Entwurf A): „?“-Knopf neben Überschrift oder Beschriftung, Erklärung klappt darunter auf. */
 .hilfe-knopf { display: inline-grid; place-items: center; width: 24px; height: 24px; min-height: 0; margin: 0 0 0 6px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); color: var(--teal); vertical-align: middle; cursor: pointer; }

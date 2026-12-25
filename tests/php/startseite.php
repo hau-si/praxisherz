@@ -165,6 +165,9 @@ function test_morgenuebersicht_fragt_nur_module_mit_hinweisen(): void {
     check(str_contains($ohne, 'id="heute"') && !str_contains($ohne, 'aria-busy') && str_contains($ohne, 'Alles erledigt.'), 'ohne meldendes Modul gleich „Alles erledigt“');
     $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
     $teil = substr($js, (int)strpos($js, 'Was ansteht: Module mit [web] hinweise'));
+    $ende = strpos($teil, '„Läuft gerade“ (V::laeuft');   // eigener Block: tauscht Teile der eigenen Seite aus, keine Texte der Module
+    check($ende !== false, 'core.js: Block „Läuft gerade“ gefunden');
+    $teil = substr($teil, 0, (int)$ende);
     check(str_contains($teil, "fetch(pfad + '/hinweise'") && str_contains($teil, "link.indexOf(pfad + '/') !== 0") && !str_contains($teil, 'innerHTML') && str_contains($teil, 'document.title =') && str_contains($teil, "(team ? '?team=1' : '')") && str_contains($teil, 'function teamPruefen')
         && str_contains($teil, 'halt.abort()') && str_contains($teil, 'gerade nicht. Der Rest der Übersicht stimmt.'),
         'core.js: nur eigene Adressen des Moduls, Texte nie als HTML, Zahl im Titel');

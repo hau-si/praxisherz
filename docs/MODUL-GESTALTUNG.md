@@ -543,3 +543,7 @@ Nichts unter 12 px. Der Test `tests/core/test_schrift.py` prüft alle Stildateie
   `--blau-1` … `--blau-6` (kleine Zahl = hell). Die Namen `--teal`, `--line`, `--soft`, `--muted`, `--error`, `--ok` verweisen darauf.
 - Die Basis schreibt Farben nur als `var(--stufe)`. Module schreiben den Hex-Wert der Stufe aus (ein Modul muss auch mit einer älteren Basis und in Seiten ohne `core.css` richtig aussehen).
 - Eine neue Farbe gibt es nur, wenn keine Stufe passt; dann zuerst die Liste in `core.css` ergänzen. Der Test `tests/core/test_schrift.py` (`test_farbstufen`) lehnt alles andere ab. Druck- und Etikettenstile sind ausgenommen.
+
+## Warten auf den Server
+
+Läuft im Hintergrund etwas, lädt die Seite nicht im Takt neu. In der Basis: Kasten `V::laeuft(Sekunden, Titel, Text)`, veränderliche Teile mit `data-leise-teil="<name>"`; `core.js` tauscht nur Geändertes aus und lädt am Ende einmal. Nie Symbol und Wartekreis übereinander.

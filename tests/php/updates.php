@@ -71,7 +71,7 @@ function test_seite_und_menue(): void {
     $r = $b->post('/verwaltung/updates', ['aktion' => 'installieren', 'version' => '9.0.0']);
     check($r->status === 303 && req($env)['version'] === '9.0.0', 'Installieren über die Seite');
     $g = $b->get('/verwaltung/updates');
-    check($g->header('Refresh') === '5', 'Seite lädt beim Warten nicht neu');
+    check($g->header('Refresh') === null && str_contains($g->body, 'data-leise="5"') && str_contains($g->body, 'data-leise-teil="zustand"'), 'Seite fragt beim Warten im Hintergrund nach');
     check(preg_match('#<main[^>]*>(<header class="seitenkopf">.*?</header>)?<p class="notice" role="status">Update gestartet#s', $g->body) === 1, 'Rückmeldung nach „Jetzt installieren“ fehlt');
     check(!str_contains($b->get('/verwaltung/updates')->body, 'Update gestartet. Die Seite'), 'Rückmeldung nur einmal zeigen');
     check(str_contains(implode("\n", $env->audit->recent()), 'update-installieren 9.0.0'), 'nicht protokolliert');

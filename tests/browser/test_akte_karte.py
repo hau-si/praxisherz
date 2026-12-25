@@ -12,11 +12,12 @@ import tempfile
 import threading
 import time
 import unittest
+import zoneinfo
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import test_hausbesuche as th  # noqa: E402
 
-HEUTE = datetime.date.today()
+HEUTE = datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Berlin')).date()
 
 
 def ergebnis(mittel, stand='fertig', impfungen=True):

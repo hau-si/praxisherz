@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import zoneinfo
 
 try:
     from playwright.sync_api import sync_playwright
@@ -241,7 +242,7 @@ class T2medKontakt(unittest.TestCase):
         pg = self.seite()
         pg.goto(self.url + '/telefon/', wait_until='networkidle')
         self.assertEqual(self.tab(pg), '', 'vorgewähltes Anliegen wählt niemanden')
-        zeile = pg.locator(f".vg-zeile[href*='{datetime.date.today():%Y%m%d}_081200'], .vg-zeile a[href*='_081200']").first
+        zeile = pg.locator(f".vg-zeile[href*='{datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Berlin')).date():%Y%m%d}_081200'], .vg-zeile a[href*='_081200']").first
         zeile.click()
         pg.locator('[data-ph-oeffnet]').first.wait_for(state='attached')
         pg.wait_for_load_state('networkidle')

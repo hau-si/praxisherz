@@ -86,7 +86,7 @@ class Workflows(unittest.TestCase):
         def bei(name):
             w = laden(name)
             return w.get('on', w.get(True))
-        self.assertEqual(bei('pruefung.yml')['push']['branches'], ['main'])
+        self.assertEqual(bei('pruefung.yml')['push']['branches'], ['main', 'pruefung'])
         self.assertEqual(bei('beta.yml')['push']['branches'], ['beta'])
         w = laden('beta.yml')
         self.assertEqual(set(w['jobs']['pruefung']), {'uses', 'permissions'})      # kein „needs“, kein „if“

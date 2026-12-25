@@ -6261,3 +6261,48 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['required'] });
   planen();
 })();
+
+// „Läuft gerade“ (V::laeuft: Module, Updates, Lizenz): Die Seite blinkt nicht mehr alle paar Sekunden. Sie wird im Hintergrund abgefragt, und nur Teile, die sich
+// geändert haben (data-leise-teil), werden ausgetauscht. Ist der Kasten nicht mehr dabei, lädt sie genau einmal richtig.
+(function () {
+  'use strict';
+  var kasten = document.querySelector('.working[data-leise]');
+  if (!kasten || !window.fetch) return;
+  var takt = Math.max(2, parseInt(kasten.dataset.leise, 10) || 5) * 1000, zuletzt = {}, fehlt = 0;
+  var hier = location.pathname + location.search;
+  var teile = function (wo) { return Array.prototype.slice.call(wo.querySelectorAll('[data-leise-teil]')); };
+  function neu() { location.replace(hier); }
+  function tauschen(doc) {
+    var da = {};
+    teile(document).forEach(function (e) { da[e.dataset.leiseTeil] = e; });
+    teile(doc).forEach(function (e) {
+      var n = e.dataset.leiseTeil, alt = da[n], html = e.innerHTML;
+      if (!alt || zuletzt[n] === html) return;
+      // Beim ersten Mal zählt der Text: Skripte dürfen am sichtbaren Teil schon etwas ergänzt haben
+      if (zuletzt[n] !== undefined || alt.textContent !== e.textContent) {
+        if (!alt.contains(document.activeElement)) alt.innerHTML = html; else return;
+      }
+      zuletzt[n] = html;
+    });
+  }
+  function pause() {
+    fehlt++;
+    var p = kasten.querySelector('p');
+    if (fehlt === 2 && p) { p.textContent = 'Praxisherz startet gerade neu. Diese Seite meldet sich von selbst, sobald es weitergeht.'; zuletzt.stand = ''; }
+  }
+  function fragen() {
+    fetch(hier, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) {
+      if (r.redirected) { neu(); return null; }
+      if (!r.ok) { pause(); return null; }
+      return r.text();
+    }).then(function (text) {
+      if (text === null) return;
+      var doc = new DOMParser().parseFromString(text, 'text/html');
+      if (!doc.querySelector('main')) { pause(); return; }
+      if (!doc.querySelector('.working[data-leise]')) { neu(); return; }
+      fehlt = 0;
+      tauschen(doc);
+    }).catch(pause).then(function () { setTimeout(fragen, takt); });
+  }
+  setTimeout(fragen, takt);
+})();

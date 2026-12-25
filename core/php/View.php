@@ -497,7 +497,16 @@ final class View {
     /** Runder Drehpfeil im Seitenkopf (POST mit Aktion); $csrf ist das fertige Feld aus csrf(). */
     public static function drehpfeil(string $action, string $aktion, string $titel, string $csrf, bool $aus = false): string {
         return '<form method="post" action="' . self::h($action) . '" class="inline">' . $csrf . '<input type="hidden" name="aktion" value="' . self::h($aktion) . '">'
-            . '<button class="secondary dreh" title="' . self::h($titel) . '" aria-label="' . self::h($titel) . '"' . ($aus ? ' disabled' : '') . '>' . self::icon('st:aktualisieren') . '</button></form>';
+            . '<button class="secondary dreh" title="' . self::h($titel) . '" aria-label="' . self::h($titel) . '"' . ($aus ? ' disabled aria-busy="true"' : '') . '>' . self::icon('st:aktualisieren') . '</button></form>';
+    }
+
+    /**
+     * Kasten „es läuft gerade“ (Module, Updates, Lizenz). Die Seite lädt dabei nicht neu: core.js fragt sie alle $sekunden im Hintergrund ab, tauscht nur
+     * geänderte Teile (data-leise-teil) aus und lädt einmal richtig, wenn der Kasten nicht mehr dabei ist. Ohne Skript lädt die Seite wie früher neu.
+     */
+    public static function laeuft(int $sekunden, string $titel, string $text): string {
+        return '<div class="working" role="status" aria-live="polite" data-leise="' . $sekunden . '">' . self::icon('uhr') . '<div data-leise-teil="stand"><strong>' . $titel . '</strong><p>' . $text . '</p></div></div>'
+            . '<noscript><meta http-equiv="refresh" content="' . $sekunden . '"></noscript>';
     }
 
     /** Hilfe an Ort und Stelle: „?“-Knopf neben einer Überschrift oder Beschriftung. */

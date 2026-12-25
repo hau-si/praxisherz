@@ -238,7 +238,7 @@ Die Datei von der Download-Seite kann einige Wochen alt sein. Holen Sie deshalb 
 3. Steht dort eine neue Version, klicken Sie auf [[Jetzt installieren]]. Danach nichts anklicken, bis bei „Zustand“ wieder „fertig“ steht. Das dauert einige Minuten.
 
 ![Seite Updates mit einer neuen Version und dem Knopf Jetzt installieren](updates.png "Eine neue Version steht bereit.")
-> Danach: Die Seite lädt sich selbst neu. Kurz kann „nicht erreichbar“ erscheinen; warten Sie dann zwei Minuten.
+> Danach: Der Stand erscheint von selbst. Kurz kann „nicht erreichbar“ erscheinen; warten Sie dann zwei Minuten.
 > Tipp: Wird nichts gefunden, gibt es vielleicht nur Versionen zum Testen. Unter „Kanal und Signaturprüfung“ können Sie „Beta (Vorabversionen zum Testen)“ wählen und [[Kanal speichern]]. Fragen Sie vorher den Herausgeber, ob das für Ihre Praxis gedacht ist.
 
 #### Einrichtungsassistent starten {#assistent}
@@ -255,7 +255,7 @@ Tippen Sie für eine Person aus dem Team einen Anmeldenamen (klein, ohne Leerzei
 #### Module wählen {#module}
 Module sind die einzelnen Programme, zum Beispiel Kasse, Telefon oder Dokumente (Faxe und Befunde). Setzen Sie Haken bei dem, was Sie brauchen, und klicken Sie auf [[Gewählte installieren]]. Fangen Sie ruhig mit zwei oder drei an; weitere kommen später mit einem Klick dazu.
 ![Dritter Schritt des Assistenten mit der Auswahl der Module](assistent-module.png "Schritt 3: Haken setzen, installieren.")
-> Danach: „Es wird installiert“ steht oben. Die Seite lädt sich selbst neu, bis alles fertig ist.
+> Danach: „Es wird installiert“ steht oben. Der Stand erscheint von selbst, bis alles fertig ist.
 > Achtung: Warten Sie, bis die Module installiert sind, bevor Sie in Teil 4 die PCs einrichten.
 
 #### Assistent vorerst verlassen

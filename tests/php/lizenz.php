@@ -97,7 +97,7 @@ function test_seite_und_anfragen(): void {
     check((fileperms($env->dir . '/anfragen/lizenz.json') & 0777) === 0600, 'Anfragedatei mit Schlüssel ist für andere lesbar');
     check(!str_contains(implode("\n", $env->audit->recent()), 'WXYZ2') && str_contains(implode("\n", $env->audit->recent()), 'lizenz-schluessel'), 'Schlüssel im Protokoll oder Eintrag fehlt');
     $warten = $b->get('/verwaltung/lizenz');
-    check($warten->header('Refresh') === '3' && str_contains($warten->body, 'Die Lizenz wird geprüft'), 'Seite wartet nicht auf die Prüfung');
+    check(str_contains($warten->body, 'data-leise="3"') && str_contains($warten->body, 'Die Lizenz wird geprüft'), 'Seite wartet nicht auf die Prüfung');
     check(str_contains($b->post('/verwaltung/lizenz', ['aktion' => 'pruefen'])->body, 'wird noch bearbeitet'), 'zweite Anfrage während der ersten');
     unlink($env->dir . '/anfragen/lizenz.json');
     check(str_contains($b->post('/verwaltung/lizenz', ['aktion' => 'schluessel', 'schluessel' => 'PH-FALSCH'])->body, 'nicht die richtige Form') && !is_file($env->dir . '/anfragen/lizenz.json'), 'falscher Schlüssel angenommen');

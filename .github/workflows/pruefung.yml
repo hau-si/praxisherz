@@ -1,14 +1,15 @@
 name: Prüfung
 # Die eine Prüfung für alles. Sie läuft je Stand genau einmal vollständig: auf „main“ und bei Pull Requests von hier aus, auf „beta“ und bei einem Tag als
 # Teil der Veröffentlichung (beta.yml, release.yml rufen sie auf, workflow_call) – auf „beta“ auch dann, wenn es keine neue Version gibt. Deshalb steht
-# „beta“ nicht unter „push“; sonst liefe dort alles doppelt.
+# „beta“ nicht unter „push“; sonst liefe dort alles doppelt. Der Zweig „pruefung“ ist nur zum Testen da, bevor etwas auf „beta“ kommt: Von ihm wird nie
+# etwas veröffentlicht.
 # Die Tests laufen in Gruppen auf eigenen Rechnern (tests/aufgaben.py, dort steht, was wozu gehört), darin mehrere zugleich (tests/laeufer.py);
 # zusammen sind es alle Tests. fail-fast: false – scheitert eine Gruppe, laufen die übrigen zu Ende, damit alle Fehler auf einmal zu sehen sind.
 # GitHub lässt 20 Jobs gleichzeitig zu; hier sind es zwölf.
 # Nur Leserechte; das Zugriffstoken bleibt nach dem Auschecken nicht im Arbeitsordner (persist-credentials: false).
 on:
   push:
-    branches: [main]
+    branches: [main, pruefung]
   pull_request:
   workflow_call:
 permissions:

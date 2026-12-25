@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import zoneinfo
 
 try:
     from playwright.sync_api import sync_playwright
@@ -86,7 +87,7 @@ class PatientenkopfLage(unittest.TestCase):
 
     def seiten(self, patient):
         """Name → Adresse. Ohne Patient: eine Ansicht, in der nichts gewählt ist."""
-        heute = datetime.date.today().strftime('%Y%m%d')
+        heute = datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Berlin')).date().strftime('%Y%m%d')
         s = {'Kasse': '/kasse/', 'SMS': '/telefon/sms', 'Signatur': '/signatur/', 'Fragebogen': '/fragebogen/', 'Scores': '/fragebogen/scores'}
         if patient:
             s |= {'Anliegen': f'/telefon/?id={heute}_081200_000001', 'Posteingang': '/dokumente/?id=1', 'Ausgang': '/dokumente/ausgang?bereich=gesendet&id=6',

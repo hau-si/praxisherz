@@ -89,7 +89,8 @@ function test_seite_menue_und_rechte(): void {
     check(str_contains($b->get('/')->body, 'title="Neue Modulversion verfügbar">1</span>'), 'Hinweis im Menü fehlt');
     $r = $b->post('/verwaltung/module', ['aktion' => 'installieren', 'id' => 'telefon']);
     check($r->status === 303 && mreq($env)['id'] === 'telefon', 'Installieren über die Seite');
-    check($b->get('/verwaltung/module')->header('Refresh') === '4', 'Seite lädt beim Warten nicht neu');
+    $w = $b->get('/verwaltung/module');
+    check($w->header('Refresh') === null && str_contains($w->body, 'data-leise="4"') && str_contains($w->body, '<noscript><meta http-equiv="refresh" content="4">') && str_contains($w->body, 'disabled aria-busy="true"'), 'Seite fragt beim Warten im Hintergrund nach');
     check(str_contains(implode("\n", $env->audit->recent()), 'modul-installieren telefon'), 'nicht protokolliert');
     unlink($env->dir . '/anfragen/module.json');
     check(str_contains($page->body, 'class="t-ico mod-open" href="/kasse/"') && str_contains($page->body, 'name="bestaetigung"') && !str_contains($page->body, '>Öffnen</a>'), 'Logo öffnet nicht das Modul oder Namensbestätigung fehlt');
