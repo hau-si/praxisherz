@@ -842,9 +842,8 @@ http {{ access_log off; client_body_temp_path {t}/tmp; proxy_temp_path {t}/tmp; 
                 if gewaehlt:
                     break
             self.assertTrue(gewaehlt and gewaehlt[0].startswith(soll), f'{ein}: {gewaehlt} {self.text(a)[:300]}')
-            knopf = a.locator('[data-ff-knoepfe="waehlt"] [data-ff="auflegen"]')
-            if knopf.is_visible():
-                knopf.click()
+            # Ohne Leitung beendet die Anlage den Ruf oft selbst, gerade während hier geklickt wird: sofort klicken, wenn der Knopf noch da ist.
+            a.evaluate('() => { const k = document.querySelector(\'[data-ff-knoepfe="waehlt"] [data-ff="auflegen"]\'); if (k && k.offsetParent) k.click(); }')
             self.lage(a, '')
 
     def test_uebernehmen_im_gespraech(self):
