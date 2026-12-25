@@ -62,6 +62,11 @@ def _wal(ordner: int, name: str) -> os.stat_result | None:
         os.close(fd)
 
 
+def _kennung(pfad: str) -> tuple[int, int]:
+    st = os.lstat(pfad)
+    return st.st_dev, st.st_ino
+
+
 def ordner_der_module() -> list[tuple[Path, os.stat_result]]:
     out = []
     for p in sorted(DATA.iterdir()) if DATA.is_dir() else []:
@@ -77,17 +82,30 @@ def ordner_der_module() -> list[tuple[Path, os.stat_result]]:
 class Halter:
     def __init__(self) -> None:
         self.offen: dict[str, tuple[sqlite3.Connection, tuple[int, int]]] = {}
+        self.besitzer: dict[str, tuple[int, int]] = {}
+        self.shm: dict[str, tuple[int, int]] = {}          # erst da, wenn die Verbindung wirklich hält
         self.gemeldet: set[str] = set()
 
     def ausgetauscht(self) -> bool:
+        """Datei oder ihre Nebendatei -shm ausgetauscht? Mit den Rechten des Besitzers: Der Dienst darf als root fremde Ordner nicht lesen
+        (CapabilityBoundingSet) – sonst sähe jede Datenbank jede Minute ausgetauscht aus."""
         for pfad, (_con, kennung) in self.offen.items():
             try:
-                st = os.lstat(pfad)
+                with als(*self.besitzer[pfad]):
+                    if _kennung(pfad) != kennung or (pfad in self.shm and _kennung(pfad + '-shm') != self.shm[pfad]):
+                        return True
             except OSError:
                 return True
-            if (st.st_dev, st.st_ino) != kennung:
-                return True
         return False
+
+    def _festhalten(self, pfad: str) -> None:
+        self.offen[pfad][0].execute('SELECT count(*) FROM sqlite_master').fetchall()
+        self.shm[pfad] = _kennung(pfad + '-shm')
+
+    def _melden(self, was: str, e: Exception) -> None:
+        if was not in self.gemeldet:
+            self.gemeldet.add(was)
+            print(f'<4>{was}: Datenbank lässt sich nicht offen halten ({type(e).__name__}).', flush=True)
 
     def suchen(self) -> int:
         """Neue Datenbanken öffnen. Schon gehaltene Dateien nie noch einmal anfassen: Schlösse der Prozess sie, wären seine Sperren weg."""
@@ -99,21 +117,24 @@ class Halter:
                     try:
                         for name in sorted(os.listdir(dfd)):
                             pfad = str(ordner / name)
-                            if pfad in self.offen or name.startswith('.') or not dateien.SQLITE.search(name):
+                            if name.startswith('.') or not dateien.SQLITE.search(name) or pfad in self.shm:
                                 continue
-                            datei = _wal(dfd, name)
-                            if datei is None or datei.st_uid != st.st_uid:
-                                continue
-                            con = sqlite3.connect(pfad, timeout=5, isolation_level=None, check_same_thread=False)
-                            self.offen[pfad] = (con, (datei.st_dev, datei.st_ino))      # vor dem Lesen: auch nach einem Fehler nicht schließen
-                            con.execute('SELECT count(*) FROM sqlite_master').fetchall()
-                            neu += 1
+                            if pfad not in self.offen:
+                                datei = _wal(dfd, name)
+                                if datei is None or datei.st_uid != st.st_uid:
+                                    continue
+                                con = sqlite3.connect(pfad, timeout=5, isolation_level=None, check_same_thread=False)
+                                self.offen[pfad] = (con, (datei.st_dev, datei.st_ino))      # vor dem Lesen: auch nach einem Fehler nicht schließen
+                                self.besitzer[pfad] = (st.st_uid, st.st_gid)
+                            try:
+                                self._festhalten(pfad)       # gerade beschäftigt: beim nächsten Blick mit derselben Verbindung noch einmal
+                                neu += 1
+                            except (OSError, sqlite3.Error) as e:
+                                self._melden(pfad, e)
                     finally:
                         os.close(dfd)
             except (OSError, sqlite3.Error) as e:
-                if ordner.name not in self.gemeldet:
-                    self.gemeldet.add(ordner.name)
-                    print(f'<4>{ordner.name}: Datenbank lässt sich nicht offen halten ({type(e).__name__}).', flush=True)
+                self._melden(ordner.name, e)
         return neu
 
 

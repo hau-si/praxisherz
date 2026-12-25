@@ -499,6 +499,8 @@ def fpm_conf(m: dict) -> str:
         'php_admin_value[open_basedir] = ' + ':'.join(readable), 'php_admin_value[date.timezone] = Europe/Berlin',
         'php_admin_value[disable_functions] = exec,passthru,shell_exec,system,popen,pcntl_exec,dl',
         'php_admin_flag[display_errors] = off', 'php_admin_flag[display_startup_errors] = off', 'php_admin_flag[log_errors] = on',
+        # Fehler von PHP mit ihrer Dringlichkeit ins Systemprotokoll statt nur nach /var/log/nginx/error.log
+        'php_admin_value[error_log] = syslog', f'php_admin_value[syslog.ident] = praxisherz-{mid}-php',
         'php_admin_flag[expose_php] = off', 'php_admin_flag[file_uploads] = ' + ('on' if (m.get('web') or {}).get('uploads') else 'off'),
         'php_admin_value[upload_max_filesize] = 3M', 'php_admin_value[upload_tmp_dir] = /tmp', 'php_admin_value[post_max_size] = 8M',
         'php_admin_value[max_execution_time] = 120',

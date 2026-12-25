@@ -180,10 +180,11 @@ class Protokoll(Grund):
         t = self.t
         self.setze(pr, SYSTEMD=t / 'etc', SYSTEMD_RUN=t / 'run', RUN=t / 'stand', RSYSLOG=t / 'rsyslog.d')
         self.befehle = []
+        self.mitleser = False           # läuft ein eigenes Protokollprogramm?
 
     def lauf(self, *befehl):
         self.befehle.append(' '.join(befehl))
-        return 0
+        return 0 if 'syslog.service' not in befehl or self.mitleser else 3
 
     def test_einrichten_nur_einmal(self):
         self.assertTrue(pr.einrichten(self.lauf))
@@ -194,7 +195,14 @@ class Protokoll(Grund):
         self.assertIn('MaxRetentionSec=14day\n', j)
         self.assertIn('systemctl restart systemd-journald.service', self.befehle)
         self.befehle.clear()
-        self.assertEqual((pr.einrichten(self.lauf), self.befehle), ([], []), 'zweiter Lauf schreibt und startet nichts')
+        self.assertEqual(pr.einrichten(self.lauf), [])
+        self.assertEqual([b for b in self.befehle if ' is-' not in b], [], 'zweiter Lauf schreibt und startet nichts')
+
+    def test_eigenes_protokollprogramm_bekommt_alles_weiter(self):
+        """rsyslog mit eigener Weiterleitung oder fail2ban: Ohne ForwardToSyslog kämen dort keine Zeilen mehr an."""
+        self.mitleser = True
+        pr.einrichten(self.lauf)
+        self.assertNotIn('ForwardToSyslog', (self.t / 'etc/journald.conf.d/50-praxisherz.conf').read_text())
 
     def test_eigene_werte_gelten_weiter(self):
         (self.t / 'etc/journald.conf.d').mkdir(parents=True)

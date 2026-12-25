@@ -68,8 +68,9 @@ def eigene_werte() -> set[str]:
     return out
 
 
-def journal_text() -> str:
-    eigene = eigene_werte()
+def journal_text(mitleser: bool = False) -> str:
+    """mitleser: Ein eigenes Protokollprogramm bekommt die Zeilen weiter vom Journal (sonst verstummten etwa fail2ban oder eine Weiterleitung)."""
+    eigene = eigene_werte() | ({'ForwardToSyslog'} if mitleser else set())
     if 'SystemKeepFree' in eigene:
         eigene.add('SystemMaxUse')
     return KOPF + '[Journal]\n' + ''.join(f'{k}={v}\n' for k, v in JOURNAL.items() if k not in eigene)
@@ -96,11 +97,13 @@ def einrichten(lauf=_lauf) -> list[str]:
         neu |= _schreiben(SYSTEMD / 'system' / f'{dienst}.d' / '50-praxisherz.conf', KOPF + f'[Service]\nLogLevelMax={stufe}\n')
     if neu:
         out.append('Dienste melden nur noch, was wichtig ist.')
-    if _schreiben(SYSTEMD / 'journald.conf.d' / '50-praxisherz.conf', journal_text()):
+    entbehrlich = rsyslog_entbehrlich()
+    mitleser = not entbehrlich and lauf('systemctl', 'is-active', '--quiet', 'syslog.service') == 0
+    if _schreiben(SYSTEMD / 'journald.conf.d' / '50-praxisherz.conf', journal_text(mitleser)):
         lauf('systemctl', 'restart', 'systemd-journald.service')
         kuerzen(lauf)
         out.append('Systemprotokoll begrenzt (200 MB, 14 Tage; eigene Werte des Servers gelten weiter).')
-    if rsyslog_entbehrlich() and lauf('systemctl', 'is-enabled', '--quiet', 'rsyslog.service') == 0:
+    if entbehrlich and lauf('systemctl', 'is-enabled', '--quiet', 'rsyslog.service') == 0:
         lauf('systemctl', 'disable', '--now', 'syslog.socket', 'rsyslog.service')
         out.append('Doppeltes Protokoll in /var/log (rsyslog) abgeschaltet; alles steht im Systemprotokoll (journalctl).')
     return out

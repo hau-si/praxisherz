@@ -20,10 +20,12 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import tempfile
 import time
 import unicodedata
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import dateien
@@ -272,6 +274,22 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+@contextmanager
+def _platte():
+    """Arbeitsordner für den Inhalt geholter Dateien, auf der Platte: /tmp liegt beim Lauf alle 15 Sekunden im Arbeitsspeicher und ist zu klein für
+    zwei Kopien mit je MAX_FILE. Was ein abgebrochener Lauf liegen ließ, verschwindet nach einem Tag."""
+    ordner = STATE / 'arbeit'
+    ordner.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for alt in ordner.iterdir():
+        try:
+            if alt.name.startswith('praxisherz-ablage-') and alt.lstat().st_mtime < time.time() - 86400:
+                shutil.rmtree(alt, ignore_errors=True)
+        except OSError:
+            continue
+    with tempfile.TemporaryDirectory(prefix='praxisherz-ablage-', dir=ordner) as tmp:
+        yield Path(tmp)
+
+
 def test_target(target: dict) -> str:
     """Schreiben, Zurücklesen und Löschen einer Testdatei."""
     t = check_target(target)
@@ -460,19 +478,19 @@ def listen(module_dir: Path, targets: dict[str, dict]) -> dict:
                     continue
                 if info['anzahl'] >= LISTEN_MAX:
                     break
-                local = Path(tmp) / 'datei'
-                local.unlink(missing_ok=True)
-                remote.fetch(folder, name, local)
-                if local.stat().st_size > MAX_FILE:
-                    raise Fehler(f'Lauschordner: „{name}“ ist zu groß.')
-                lokal = unicodedata.normalize('NFC', name)      # manche NAS melden Umlaute getrennt (a + Trema)
-                dest = inbox / lokal
-                n = 1
-                while dest.exists():
-                    dest = inbox / f'{n}-{lokal}'
-                    n += 1
-                # Rechte: das Modul (Besitzer des Ordners, nicht in der Gruppe ph-ablage) muss lesen können; der Ordner (2770) schließt andere aus
-                dateien.schreiben(inbox, dest.name, local, 0o664)
+                with _platte() as platte:
+                    local = platte / 'datei'
+                    Remote(target, platte).fetch(folder, name, local)
+                    if local.stat().st_size > MAX_FILE:
+                        raise Fehler(f'Lauschordner: „{name}“ ist zu groß.')
+                    lokal = unicodedata.normalize('NFC', name)      # manche NAS melden Umlaute getrennt (a + Trema)
+                    dest = inbox / lokal
+                    n = 1
+                    while dest.exists():
+                        dest = inbox / f'{n}-{lokal}'
+                        n += 1
+                    # Rechte: das Modul (Besitzer des Ordners, nicht in der Gruppe ph-ablage) muss lesen können; der Ordner (2770) schließt andere aus
+                    dateien.schreiben(inbox, dest.name, local, 0o664)
                 try:
                     remote.remove(folder, name)
                 except Fehler:
@@ -540,9 +558,9 @@ def holen(module_dir: Path, targets: dict[str, dict]) -> int:
             name = str(req.get('name', ''))
             if not NAME.match(name):
                 raise Fehler('Dateiname ungültig.')
-            with tempfile.TemporaryDirectory(prefix='praxisherz-ablage-') as tmp:
-                local = Path(tmp) / 'datei'
-                Remote(target, Path(tmp)).fetch(folder, name, local)
+            with _platte() as platte:
+                local = platte / 'datei'
+                Remote(target, platte).fetch(folder, name, local)
                 if local.stat().st_size > MAX_FILE:
                     raise Fehler('Die Datei ist zu groß.')
                 groesse = local.stat().st_size
