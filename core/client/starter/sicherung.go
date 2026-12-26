@@ -190,6 +190,7 @@ type sAusgabe struct {
 	Pakete   []*sPaket       `json:"pakete,omitempty"`   // Lieferungen je Patient verlassen den Leseprozess nur verschlüsselt
 	Ergebnis string          `json:"ergebnis,omitempty"` // ihr Prüfwert
 	Grund    sGrund          `json:"grund,omitempty"`
+	Stellen  []string        `json:"stellen,omitempty"` // zu „werte“: was nicht passt, ohne Werte; bleibt auf diesem Rechner
 }
 
 // sLauf liest eine Sicherung in diesem Prozess.
@@ -202,6 +203,10 @@ func sLauf(ctx context.Context, ordner string, a sAuftrag) sAusgabe {
 	grund := func(err error) sAusgabe {
 		var g sGrund
 		if errors.As(err, &g) {
+			var n *sNichtPassend
+			if errors.As(err, &n) {
+				return sAusgabe{Grund: g, Stellen: n.stellen}
+			}
 			return sAusgabe{Grund: g}
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -569,6 +574,9 @@ func (w *sWache) schritt() {
 		return // inzwischen ausgeschaltet: nichts senden
 	}
 	if e.Grund != "" {
+		if len(e.Stellen) > 0 {
+			protokoll(w.ordner, "T2med-Sicherung (%s): passt nicht zur Zuordnung: %s", w.lieferung, strings.Join(e.Stellen, "; "))
+		}
 		w.melden(weg, neu, e.Grund)
 		return
 	}
@@ -799,6 +807,9 @@ func summenDatei(ctx context.Context, ordner, ziel string, jetzt time.Time, proz
 		}
 	}
 	if e.Grund != "" {
+		if len(e.Stellen) > 0 {
+			return &sNichtPassend{e.Stellen}
+		}
 		return e.Grund
 	}
 	if err := schreibeAtomar(ziel, e.Summen, 0o600); err != nil {

@@ -212,7 +212,7 @@ func TestSicherungFehler(t *testing.T) {
 		t.Errorf("Tabelle einer anderen Lieferung hält die Summen an: %v", err)
 	}
 	z.Werte["fall.klasse"] = map[string]string{"77": "ebm"}
-	if err := ruf("testdaten/demo.sicherung", z); err != sWerte {
+	if err := ruf("testdaten/demo.sicherung", z); !errors.Is(err, sWerte) || !strings.Contains(err.Error(), " × ") || strings.Contains(err.Error(), "Muster") {
 		t.Errorf("unbekannte Klassen: %v", err)
 	}
 	ganz, _ := os.ReadFile("testdaten/demo.sicherung")
@@ -757,5 +757,19 @@ func TestSicherungKeineSelbstaktualisierung(t *testing.T) {
 	_ = a.angleichen(s)
 	if a.updateFehlerSoll == "" {
 		t.Error("ohne Zuordnung keine Aktualisierung mehr")
+	}
+}
+
+func TestWertForm(t *testing.T) {
+	for ein, soll := range map[string]string{"-12.50": "„-99.99“", "Erika 1950-10-20": "„AAAAA 9999-99-99“", "Käse": "„AAAA“", strings.Repeat("7", 40): "„" + strings.Repeat("9", 24) + "…“"} {
+		if ist := wertForm([]byte(ein)); ist != soll {
+			t.Errorf("%s: %s", ein, ist)
+		}
+	}
+	r := &sRechner{wo: "fall", spalten: []string{"id", "faktor"}, zeile: &sZeile{roh: []byte("x1\t-3\t"), start: []int{0, 3, 6}, spalten: []int{0, 1}}}
+	r.dez(r.zeile.b(1))
+	r.dez(r.zeile.b(1))
+	if err := r.nichtPassend(7); !errors.Is(err, sWerte) || !strings.Contains(err.Error(), "2 × fall.faktor „-9“") {
+		t.Error(err)
 	}
 }

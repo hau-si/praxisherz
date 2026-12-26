@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -110,7 +111,7 @@ func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnu
 		p := vPatient{Nr: string(z.b(1)), Titel: text(2), Vorname: text(3), Vorsatz: text(4), Nachname: text(5), Nachsatz: text(6), Geburt: datum(r.tag(z.b(7))),
 			Geschlecht: r.z.Werte["patient.geschlecht"][z.text(8)], Telefon: telefon[nr], Email: email[nr], Versicherung: r.versicherung(teilnahme.vertrage[nr]), Chronisch: z.wahr(15), Pin: pins.gewaehlt(nr)}
 		if p.Nachname == "" {
-			r.fehl++
+			r.falsch("Patient ohne Nachnamen")
 			return
 		}
 		if len(p.Telefon) > 10 {
@@ -144,7 +145,7 @@ func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnu
 		return nil, err
 	}
 	if fehl := r.fehl + nummern.fehl; len(fertig) == 0 || fehl > sFehlMin && fehl*200 > nummern.zahl {
-		return nil, sWerte
+		return nil, r.nichtPassend(nummern.zahl, nummern.fehlText(), fmt.Sprintf("%d Patienten fertig", len(fertig)))
 	}
 	vertraege := []string{}
 	for _, h := range r.hzv {

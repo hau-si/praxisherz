@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"regexp"
 	"slices"
@@ -224,13 +225,13 @@ func hinweiseRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnung,
 			x.Dmp = &d
 		}
 		if !ok || len(faelle) > 60 || len(x.Dauer) > 100 {
-			r.fehl++ // so viel steht bei niemandem; lieber keine Frage als eine falsche
+			r.falsch("zu viele Fälle oder Diagnosen bei einem Patienten") // so viel steht bei niemandem; lieber keine Frage als eine falsche
 			continue
 		}
 		fertig[p], _ = json.Marshal(&x)
 	}
 	if fehl := r.fehl + r.nummern.fehl; len(fertig) == 0 || fehl > sFehlMin && fehl*200 > int64(len(r.leistung)) {
-		return nil, sWerte
+		return nil, r.nichtPassend(int64(len(r.leistung)), r.nummern.fehlText(), fmt.Sprintf("%d Patienten fertig", len(fertig)))
 	}
 	seit := r.seit()
 	ganz := quartalVon(seit*100 + 1) // erstes ganzes Quartal in der Sicherung
@@ -330,7 +331,7 @@ func (r *hRechner) eintraege() error {
 		}
 		tag, s, ok := sZeitpunkt(z.b(2))
 		if !ok {
-			r.fehl++
+			r.falschWert(z.b(2))
 			return
 		}
 		if tag > r.heute {
@@ -490,7 +491,7 @@ func (r *hRechner) kontakte() error {
 		}
 		tag, s, ok := sZeitpunkt(z.b(2))
 		if !ok {
-			r.fehl++
+			r.falschWert(z.b(2))
 			return
 		}
 		r.terminDazu(nr, tag, z.b(3))
@@ -794,7 +795,7 @@ func (r *hRechner) zuschlaege() error {
 		}
 		if n, da, ok := z.ganz(4); da {
 			if !ok || n < 0 || n > 150 {
-				r.fehl++
+				r.falschWert(z.b(4))
 				return
 			}
 			x.alter = n
