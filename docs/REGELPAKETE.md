@@ -72,6 +72,7 @@ Weitere Abschnitte, alle freiwillig. Beispiele stehen in den mitgelieferten Pake
 | Abschnitt | Wofür |
 |---|---|
 | `leistungsgruppen` | Gruppen für den Vergleich der Quartale, je mit `id`, `name` und Ziffern. Gleiche `id` in mehreren Paketen ergibt eine gemeinsame Zeile |
+| `chronikerregel` | Voraussetzung der Chronikerpauschale für die Übersicht bei der Chronikerliste, siehe unten |
 | `neu` | Leistungen, die die Praxis noch nie abgerechnet hat; aufgebaut wie Regeln |
 | `letzte` | Ziffern, deren letztes Datum auch nach fünf Quartalen noch gebraucht wird |
 | `kein_kontakt` | Ziffern, die allein keinen Arztkontakt belegen. Der Anfang genügt; `?` steht für genau ein Zeichen. Beispiel: `95???` meint alle fünfstelligen Ziffern mit 95, aber nicht die vierstellige 9550 |
@@ -79,8 +80,106 @@ Weitere Abschnitte, alle freiwillig. Beispiele stehen in den mitgelieferten Pake
 | `suche` | Ziffern dieses Vertrags für die Schnellsuche, zum Beispiel unter `vorsorge` |
 | `ergaenzt` | hängt eigene Ziffern an eine Zifferngruppe aus „Bund“ oder „KV“ an |
 | `dmp` | nur KV: Fristen für den Export von DMP-Dokumentationen und bis wann bezahlt wird, siehe unten |
+| `nachweis` | nur HZV: Bezeichnungen im Abrechnungsnachweis der HÄVG, siehe unten |
+| `qualifikationen` | Genehmigungen, Qualifikationen und Merkmale der Praxis, siehe unten |
+| `merkmale` | nur HZV: welche davon für diesen Vertrag zählen, siehe unten |
+| `bescheid` | nur KV: Überschriften und Bezeichnungen im Honorarbescheid, siehe unten |
 | `nicht` | was nicht gerechnet wird, je mit Grund |
 | `frueher` | Vergütung vor `von`, nur in der ältesten Datei einer Reihe |
+
+### Chronikerregeln
+
+Bei der Chronikerliste steht zum Aufklappen, was der EBM und jeder benutzte HZV-Vertrag verlangen. Alles kommt aus `chronikerregel`:
+
+```text
+"chronikerregel": {
+  "kontakte": "Ein Kontakt im Quartal, auch per Telefon oder Video.",
+  "diagnose": "Chronisch krank laut § 3 des Vertrags.",
+  "besonderheit": "Höchstens viermal im Teilnahmejahr.",
+  "quelle": "anlage", "stelle": "S. 2"
+}
+```
+
+- `quelle` ist eine Kennung aus `quellen`, `stelle` die Seite. Weitere Fundstellen stehen unter `dazu` als Liste aus `quelle` und `stelle`.
+- `ausnahmen` ist freiwillig. Im Paket „Bund“ bilden `kontakte` und `ausnahmen` den Satz zur Regel über vier Quartale. Er steht wortgleich im `warum` der Regeln und in der Hilfe; ein Test prüft das.
+- Eine KV ergänzt nur `besonderheit`, `quelle` und `stelle`, zum Beispiel wie lange das H an der Ziffer bleibt.
+
+### Bezeichnungen in Bescheiden
+
+Die Seite „Bescheide“ liest PDFs der HÄVG und der KV. Sie übernimmt nur, was hier steht; alles andere wird höchstens gezählt, nie gespeichert oder gezeigt. Auf den Papieren stehen Namen von Patienten: Nehmen Sie deshalb nur Bezeichnungen auf, die für jede Praxis gleich lauten.
+
+`nachweis` im Paket eines HZV-Vertrags:
+
+```text
+"nachweis": {
+  "geprueft": true,
+  "erkennung": ["Beispielkasse Musterland", "BK ML"],
+  "kassen": ["Beispielkasse", "Musterkasse"],
+  "zeilen": [
+    {"id": "p2", "texte": ["P2 Kontaktabhängige Grundpauschale"], "posten": "p2"},
+    {"id": "besuch", "texte": ["Besuch"], "ziffern": ["1410"]},
+    {"id": "p3", "texte": ["Besondere Betreuungspauschale für chronisch Erkrankte"], "ziffern": ["0003"], "zaehlt": "c"}
+  ],
+  "gruende": [ {"id": "doppelt", "name": "am selben Tag schon abgerechnet", "text": "maximal einmal pro Arzt / Versicherter / Tag abrechenbar"} ]
+}
+```
+
+- `geprueft`: Die Bezeichnungen sind mit einem echten Nachweis dieses Vertrags verglichen. Sonst sagt die Seite, dass Zeilen fehlen können.
+- `erkennung`: Woran der Vertrag erkannt wird, in der Zeile „Hausarztzentrierte Versorgung …“ oder in den Buchungen. Der längste Treffer gilt.
+- `kassen` (freiwillig): Namen der Kassen, wenn der Nachweis je Kasse eine eigene Obergrenze nennt.
+- `zeilen`: je Leistung eine `id`, alle Schreibweisen und höchstens eins von beiden: `posten` (Pauschale dieses Pakets) oder `ziffern` (Ziffern in der Statistik). Ohne Beleg beides weglassen; dann steht die Zeile ohne Vergleich da. Gleiche `id` in zwei Verträgen heißt gleiche Leistung.
+- `zaehlt` (freiwillig): welche Zahl die Versicherten dieser Zeile sind: `k` Patienten mit Kontakt, `k1`, `k2`, `k3` je Altersstufe in der Reihenfolge des Pakets, `c` Chroniker. Bei den Posten `p2` (`k`) und `p3` (`c`) ist das schon so.
+- `gruende`: Teil der Begründung unter einer beanstandeten Leistung und ein kurzer Name dafür. Diese Kennungen haben eine feste Bedeutung für die Aufgaben unter „Nachmelden“: `definition` (Diagnose nicht anerkannt), `zu_wenig` (zu wenige Kontakte), `doppelt`, `nicht_dabei` und `ausgeschrieben` (Einschreibung prüfen), `pruefung` (keine Aufgabe). Jede andere Kennung zeigt ihren `name`.
+- Eine Aufgabe entsteht für jede bekannte Leistung mit `posten`, mit einer Ziffer außer `0000` oder mit einem Betrag in der Zeile. Den reinen Kontakt deshalb ohne `posten` lassen.
+- Die Seite „Qualitätsmerkmale“ des Nachweises wird mit `merkmale` des Vertrags gelesen, siehe „Qualifikationen“.
+
+Die eigenen Bezeichnungen gehen vor. Dazu kommen die der anderen Verträge im selben Land, denn die HÄVG benutzt viele mehrfach: `gruende` und `zeilen`, diese aber nur mit `ziffern`, nie mit `posten`. So muss jede Begründung nur einmal irgendwo stehen.
+
+`bescheid` im Paket der KV nennt unter `honorar` den Titel des Blatts, die Überschriften der Listen für gesetzliche Kassen (`gkv`) und sonstige Kostenträger (`sonst`), der Auszahlungsquoten, die fünf Zeilen der Zusammenfassung (`summen`) und die Leistungsarten (`arten`). `ziffern` (freiwillig, fünfstellig oder mit Stern: `"32*"`) nennt Ziffern, die sonst in keinem Paket stehen. Eine andere Zahl am Zeilenanfang könnte eine Postleitzahl sein: Sie zählt nur mit, solange sie weder in einem Paket noch in den eigenen Statistiken vorkommt. `napa` nennt Titel und Posten der Bewertung des NäPa-Zuschlags.
+
+`richtig` (freiwillig) beschreibt die Richtigstellungsmitteilung. Kennungen der Regeln stehen hier nie: Sie sind je Kasse verschieden, erkannt wird am Text.
+
+- `titel`: Überschrift des Blatts.
+- `eingeschrieben`: Textteile einer Regel, die sagen, dass der Patient in der HZV ist und nicht über die KV abgerechnet werden darf. Einer genügt.
+- `alles`: Satz über der Liste der ganz gestrichenen Fälle.
+- `chroniker`: Ziffern der Chronikerpauschale. Zuschläge, die ihr folgen, gehören nicht hinein.
+- `worte`: woran eine Regel ohne Patientenzeilen zu erkennen ist, in der Reihenfolge `ersetzt`, `weg`, `dazu`. Sonst entscheidet das Vorzeichen.
+- `kassen`: Wörter, an denen der Name einer Kasse zu erkennen ist. Alles andere in dieser Spalte wird verworfen, es könnte ein Mensch sein.
+- `faelle`: Zeilen der Fallzahlaufstellung mit eigener Kennung.
+- `nachreichen` (freiwillig): `quartale` je HZV-Vertrag, bis wie viele Quartale nach dem Leistungsquartal nachgereicht werden kann, dazu `quelle` und `url`. Ohne Beleg weglassen; dann steht „Frist bitte im Vertrag nachsehen“ da.
+
+### Qualifikationen
+
+`qualifikationen` nennt jede Sache einmal, im Paket des Bundes, sonst im Paket der KV. Daraus entsteht die Karte „Ärzte und Qualifikationen“.
+
+```text
+"qualifikationen": {
+  "haut": {"name": "Hautkrebs-Screening", "ziffern": ["01745", "01746"], "quelle": "ebm", "stelle": "S. 100"},
+  "belastungs_ekg": {"name": "Belastungs-EKG", "ziffern": [], "geraet": true}
+}
+```
+
+- `ziffern`: Ziffern der KV, die eine Genehmigung brauchen. Nur mit Beleg: `quelle` (Name unter `quellen`) und `stelle`. Leer heißt: Es gibt keinen Haken für die KV.
+- `ebene`: `arzt` (Vorgabe) oder `praxis`.
+- `geraet`: `true`, wenn der Nachweis eine Gerätegemeinschaft kennt.
+- `hinweis`: ein kurzer Satz unter der Zeile.
+- `angabe`: Name der Angabe bei den Zuschlägen, die sich aus dem Haken ergibt, zum Beispiel `napa`.
+
+`merkmale` im Paket eines HZV-Vertrags sagt, was dort zählt:
+
+```text
+"merkmale": [
+  {"ist": "haut", "texte": ["Hautkrebs-Screening"]},
+  {"ist": "telemedizin", "texte": ["Telemedizinische Ausstattung"], "angabe": "telemedizin", "ab": "folge"}
+]
+```
+
+- `ist`: Kennung aus `qualifikationen`. `texte`: Bezeichnungen im Nachweis, ohne „(persönlich)“, „(Praxispartner)“ und „(Gerätegemeinschaft)“.
+- `angabe`: Angabe dieses Vertrags, die daraus folgt. Bei einer Angabe mit ja oder nein genügt ein Haken. Bei einer Zahl nennt `zaehlt`, wie viel der Haken beiträgt; alle zusammen ergeben die Zahl.
+- `ab`: `folge`, wenn der Vertrag erst ab dem Quartal nach der Meldung zahlt. Nur mit Beleg.
+- `je_arzt`: `true`, wenn es nur für die Eingeschriebenen des Arztes gilt, der es hat. Praxisherz zeigt das an und rechnet mit allen.
+- `partner`: `true`, wenn es genügt, dass ein Praxispartner es hat, der selbst nicht am Vertrag teilnimmt. Nur mit Beleg: im Vertrag oder als Zeile „(Praxispartner)“ im Nachweis. Sonst zählt ein Haken nur bei einem Arzt, der teilnimmt.
+- `fremd`: `true`, wenn die Zeile auf dem Nachweis eines anderen Vertrags steht.
 
 ### Fristen für DMP-Dokumentationen
 
@@ -289,9 +388,24 @@ Gelesen heißt das: *Der Patient ist eingeschrieben, war dieses Quartal persönl
 | `chroniker`, `hzv` | Potenzial | noch nicht da gewesen |
 | `privat` | Bitte prüfen | GOÄ |
 
+### Abstände (`abstaende`)
+
+Wie oft eine Vorsorgeuntersuchung zusteht, steht einmal im Paket (Bund = KV, dazu jeder HZV-Vertrag, der es anders regelt). Daraus rechnen die Regeln und der Recall.
+
+```
+"abstaende": {
+ "gu": {"fuer": "gu", "ziffern": ["@checkup"], "alter_ab": 35, "zeitraum": "2kalenderjahre", "quelle": "anlage", "stelle": "S. 9"}
+}
+```
+
+- `fuer`: `gu` (Gesundheitsuntersuchung) oder `haut` (Hautkrebs-Screening). `alter_bis` ist freiwillig. Mehrere Einträge für dieselbe Untersuchung, zum Beispiel 18 bis 34 Jahre, bekommen verschiedene Namen.
+- `zeitraum`: `kalenderjahr`, `2kalenderjahre`, `3kalenderjahre`, `24monate`, `36monate` oder `jemals` (einmal). `quelle` muss unter `quellen` stehen, `stelle` sagt, wo.
+- Eine Regel schreibt `"zeitraum": "abstand:gu"` und bekommt Zeitraum und Alter von dort. Ein eigenes `alter_ab` in der Regel geht vor.
+- **Kalenderjahre:** War die letzte im September 2025, steht die nächste ab 1. Januar zu: bei `kalenderjahr` 2026, bei `2kalenderjahre` 2027, bei `3kalenderjahre` 2028.
+
 ### Bedingungen in `wenn`
 
-**Zeitraum** (`zeitraum`): `tag`, `quartal`, `4quartale`, `5quartale`, `kalenderjahr`, `2kalenderjahre`, `24monate`, `36monate`, `saison`, `vorsaison`, `jemals`.
+**Zeitraum** (`zeitraum`): `tag`, `quartal`, `4quartale`, `5quartale`, `kalenderjahr`, `2kalenderjahre`, `3kalenderjahre`, `24monate`, `36monate`, `saison`, `vorsaison`, `jemals`. Oder `abstand:<Name>` (siehe „Abstände“).
 
 | Bedingung | Bedeutung | Beispiel |
 |---|---|---|
@@ -316,7 +430,7 @@ Gelesen heißt das: *Der Patient ist eingeschrieben, war dieses Quartal persönl
 | `diagnose_nicht_sicherheit` | zu `diagnose_nicht`: nur eine gesicherte Diagnose schließt aus | `"G"` |
 | `diagnose_fehlt` | keine passende Diagnose; `*` = gar keine | `"psyche"` |
 | `diagnose_sicherheit` | verlangte Sicherheit | `"G"` |
-| `diagnose_vorher` | die Diagnose war in mindestens zwei der drei Quartale davor gesichert | `"chronisch"` |
+| `diagnose_vorher` | die Diagnose war in mindestens zwei der drei Quartale davor gesichert; mit `diagnose_zeitraum: "vorquartal"` auch im vorigen | `"chronisch"` |
 | `diagnose_dauer` | nur Dauerdiagnosen zählen | `true` |
 | `diagnose_zeitraum` | Diagnose im vorigen Quartal statt in diesem | `"vorquartal"` |
 | `diagnose_quartale_min` | in so vielen der letzten vier Quartale | `3` |
@@ -324,6 +438,11 @@ Gelesen heißt das: *Der Patient ist eingeschrieben, war dieses Quartal persönl
 | `kontakte_persoenlich_min`, `kontakte_persoenlich_max` | nur persönliche Kontakte | `1` |
 | `kontakte_nur_telefon` | nur telefonischer Kontakt | `true` |
 | `quartale_mit_kontakt_min`, `quartale_mit_kontakt_max` | Quartale mit Kontakt in den letzten vier | `3` |
+| `neu_hier` | der Patient ist erst seit weniger als vier Quartalen hier und war höchstens in zwei davon da. Reichen Lieferung oder Sicherung nicht so weit zurück, bleibt die Regel still. Nach einer langen Pause trifft es auch zu; die Frage darf deshalb nicht „neu“ behaupten | `true` |
+| `quartale_hier_min`, `quartale_hier_max` | Quartale seit dem ersten eigenen Kontakt über die KV in der Lieferung, dieses mitgezählt. War der Patient dort auch über die HZV da, gilt `_min` erst mit drei Quartalen bei der KV | `4` |
+| `alter_offen` | zu `alter_ab`: Ist das Geburtsdatum unbekannt, gilt die Bedingung als erfüllt | `true` |
+| `zusatz` | Buchstabe hinter einer Ziffer. Alle anderen Bedingungen behandeln `9003H` wie `9003`. `wie`: `mit`, `ohne` (keine mit dem Buchstaben) oder `beides` (teils mit, teils ohne, auch bei zwei verschiedenen der genannten Ziffern); mit `vorher` zählen die drei Quartale davor | `{"ziffern": ["9003"], "buchstabe": "H", "wie": "ohne"}` |
+| `kontakt_ersatz` | zu `kontakte_min`: So viele Besuchstage der Praxisassistenz ersetzen einen Kontakt | `{"ziffern": ["9417"], "anzahl": 2}` |
 | `eingeschrieben` | im Vertrag eingeschrieben | `true` |
 | `kasse_mit_hzv` | die Kasse bietet einen HZV-Vertrag an | `true` |
 | `heim` | wohnt im Pflegeheim | `true` |
@@ -370,7 +489,7 @@ Damit ein Patient nicht vier Zeilen bekommt, fasst `teile` zusammen, was zusamme
 
 ### Module und Geräte: erst nach dem Ja
 
-Ein HZV-Paket kann unter `qualifikationen` nennen, was nur für seinen Vertrag zählt: `"abi": {"name": "Gerät für den Knöchel-Arm-Index", "ziffern": [], "erst_ja": true}`. Mit `erst_ja` fragt Praxisherz je Patient erst, wenn die Praxis es unter „Regeln“ → „Angaben der Praxis“ ankreuzt. Unter „noch nie abgerechnet“ steht das Angebot trotzdem. Steht dieselbe Kennung in zwei Verträgen, muss sie gleich heißen.
+Ein HZV-Paket kann unter `qualifikationen` nennen, was nur für seinen Vertrag zählt: `"abi": {"name": "Gerät für den Knöchel-Arm-Index", "ziffern": [], "erst_ja": true}`. Mit `erst_ja` fragt Praxisherz je Patient erst, wenn die Praxis es unter „Einstellungen“ → „Ärzte und Qualifikationen“ ankreuzt. Unter „noch nie abgerechnet“ steht das Angebot trotzdem. Steht dieselbe Kennung in zwei Verträgen, muss sie gleich heißen.
 
 ### Schreibweisen
 
@@ -437,7 +556,7 @@ Verwaltungskosten des Vertrags gehen danach als Prozentsatz ab und werden getren
 
 Statt eines Betrags darf bei einem Posten auch die Ziffer stehen (`"betrag": "9003"`). Dann gilt der Betrag aus `ziffern`.
 
-**Obergrenze und Höchstanteile** eines HZV-Vertrags: `obergrenze` = Betrag je Eingeschriebenem und Quartal, der für den Durchschnitt aller Ärzte gilt (`von`, `bis`, `folge`, `quelle`; freiwillig `ohne` mit `posten` und `ziffern`, die der Vertrag nicht mitzählt). Praxisherz stellt nur den eigenen Wert daneben. Abgezogen wird allein, was die Praxis aus dem Abrechnungsnachweis einträgt (Kürzung, Gesamtsumme, Obergrenze); der Betrag im Paket ist nur der Vergleichswert und wird von der Angabe überstimmt. `quoten` = Höchstanteil einer Ziffer an anderen, je Praxis (`name`, `ziffern`, `bezug`, `prozent`, `satz`, `quelle`).
+**Obergrenze und Höchstanteile** eines HZV-Vertrags: `obergrenze` = Betrag je Eingeschriebenem und Quartal, der für den Durchschnitt aller Ärzte gilt (`von`, `bis`, `folge`, `quelle`; freiwillig `ohne` mit `posten` und `ziffern`, die der Vertrag nicht mitzählt, und `voll` mit `posten` und `ziffern`, die trotz Obergrenze voll bezahlt werden, laut Vertrag oder Text im Nachweis). Praxisherz stellt nur den eigenen Wert daneben. Abgezogen wird nie nach einer eigenen Formel, sondern was die Praxis aus dem Abrechnungsnachweis übernimmt (Kürzung, Gesamtsumme, Obergrenze); Quartale ohne Nachweis werden daraus geschätzt (`src/Kuerzung.php`); der Betrag im Paket ist nur der Vergleichswert und wird von der Angabe überstimmt. `quoten` = Höchstanteil einer Ziffer an anderen, je Praxis (`name`, `ziffern`, `bezug`, `prozent`, `satz`, `quelle`).
 
 **Preise je Leistung** stehen im HZV- oder KV-Paket im Abschnitt `preise`. Zahlt ein HZV-Vertrag eine Gruppe wie die KV, nennt er sie unter `wie_kv` (`gruppe`, `quelle`, `stelle`): Dort gelten die Preise des KV-Pakets, und wo T2med keinen Betrag kennt, der Betrag der KV aus demselben Jahr. Bei Posten der Art `je_fall` lässt `ohne_video` die Videofälle weg; bei `je_euro` zählt mit `haeufigste` nur die häufigste Ziffer. T2med kennt manche Beträge nicht; mit einem geprüften Preis rechnet Praxisherz sie selbst (Anzahl mal Betrag), auch wenn T2med einen anderen Betrag nennt. Der Betrag aus T2med bleibt gespeichert und steht daneben.
 

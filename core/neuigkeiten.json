@@ -1,5 +1,42 @@
 [
   {
+    "version": "0.22.0-beta.501",
+    "punkte": [
+      {
+        "titel": "Bescheide einlesen",
+        "text": "Ziehen Sie die Abrechnungsnachweise der HZV und die Bescheide der KV hinein, gern viele auf einmal. Praxisherz vergleicht sie mit der eigenen Rechnung und schlägt fehlende Werte vor.",
+        "link": "/auswertung/bescheide",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "Nachmelden und prüfen",
+        "text": "Hat die KV oder die HZV etwas gestrichen, steht das als Aufgabe mit Grund und Frist da, auch beim Patienten.",
+        "link": "/auswertung/patienten/nachmelden",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "Ärzte und Qualifikationen",
+        "text": "Genehmigungen und Meldungen stehen jetzt an einer Stelle, je Arzt mit Datum, getrennt für KV und HZV.",
+        "link": "/auswertung/einstellungen#qualifikationen",
+        "modul": "auswertung"
+      },
+      {"titel": "DMP ohne Termin", "text": "Eine Liste zeigt, wer im DMP in diesem Quartal noch keine Dokumentation und keinen Termin hat. Mit einem Klick laden Sie ein oder setzen auf die Anrufliste.", "link": "/auswertung/patienten/listen?l=ohne-termin", "modul": "auswertung"},
+      {"titel": "Chronikerziffer nach Arztwechsel", "text": "Praxisherz fragt nach dem H, wenn ein chronisch Kranker neu zu Ihnen kommt, und ab dem vierten Quartal, ob es noch nötig ist. In der Chronikerliste stehen die Regeln der KV und Ihrer HZV-Verträge.", "link": "/auswertung/patienten/listen?l=chroniker", "modul": "auswertung"},
+      {
+        "titel": "Voraussichtlicher Umsatz",
+        "text": "Weichen Ihre Bescheide regelmäßig von der Berechnung ab, schlägt Praxisherz einen Zuschlag oder Abzug in Prozent für die Quartale ohne Bescheid vor.",
+        "link": "/auswertung/bescheide",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "Gesundheitsuntersuchung im Recall",
+        "text": "Praxisherz kennt den Abstand je HZV-Vertrag und merkt die nächste Untersuchung für alle Eingeschriebenen mit einem Klick vor. Es zählt das Kalenderjahr.",
+        "link": "/auswertung/patienten/listen?l=vorsorge",
+        "modul": "auswertung"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.500",
     "punkte": [
       {

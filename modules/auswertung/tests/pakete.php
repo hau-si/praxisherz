@@ -118,7 +118,7 @@ Pakete::$schluessel = [base64_encode(sodium_crypto_sign_publickey($paar))]; $neu
 
 // ---- Land ganz ohne Pakete: Bund läuft, nichts Bayerisches, HZV-Umsatz bleibt
 Pakete::$ordner = $echt; check(Einst::vertraege() === [] && !Regelwerk::mitHzv() && Warnung::schwellen('2027-1') === null && Regelwerk::stelle() === null && Regelwerk::grenze('2027-1') === null, 'Hessen: keine Verträge, Schwellen, Grenzen');
-$p = Patienten::paket('2027-1'); check(count($p['regeln']) > 80 && !preg_match('/_HZV"/', (string)json_encode($p)) && !array_filter($p['regeln'], static fn(array $x): bool => isset($x['vertrag'])) && Patientenhinweise::pruefen($p) === [], 'Bundesregeln laufen'); check(array_keys(Ziffernsuche::alleListen()) === ['chroniker', 'dmp'], 'Listen ohne HZV');
+$p = Patienten::paket('2027-1'); check(count($p['regeln']) > 80 && !preg_match('/_HZV"/', (string)json_encode($p)) && !array_filter($p['regeln'], static fn(array $x): bool => isset($x['vertrag'])) && Patientenhinweise::pruefen($p) === [], 'Bundesregeln laufen'); check(array_keys(Ziffernsuche::alleListen()) === ['chroniker', 'ohne-termin', 'dmp'], 'Listen ohne HZV');
 check((new Zuschlaege('2027-1'))->grund() !== '' && str_contains((new Zuschlaege('2027-1'))->grund(), 'Hessen'), 'ein Satz statt Zuschlägen'); check(Kennzahlen::reihe('2026-4')['2026-4']['w']['hzv'] === 350 * 1_000_000_000, 'HZV-Umsatz als Summe: ' . json_encode(Kennzahlen::reihe('2026-4')['2026-4']['w']));
 check(Regelwerk::vergleich('honorar')['bund'] === true && Kennzahlen::fachgruppe()['name'] === 'Hausärzte bundesweit, 3/2024', 'Vergleich bundesweit');
 praxis('HE', 'Hessen', ''); check(Patienten::paket('2027-1') === null && (new Gruppen())->gruppe('ebm', '', '03230') === 'sonstige', 'andere Fachrichtung: nichts springt ein');

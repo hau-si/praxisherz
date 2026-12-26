@@ -35,7 +35,7 @@ final class Zuschlaege {
         $kurz = static fn(array $l): array => array_map(static fn(array $x): array => ['vertrag' => $x['vertrag'], 'ziffer' => $x['ziffer'], 'anzahl' => (int)$x['anzahl'], 'summe' => (int)$x['summe'], 'punkte' => (int)$x['punkte']], $l);
         $alle = array_map(Preisliste::zeilen(...), $da); $this->zeilen = $alle; $vor = Einlesen::aktiv(Quartal::minus($quartal, 1), 'ebm');
         foreach ($da as $b => $e) $this->summen[$b] = Preisliste::einlesung($e, $alle[$b]);
-        $a = Angaben::quartal($quartal) + Sicherung::angaben($quartal) + Angaben::dauerhaft() + (Sicherung::mitProgrammen() ? ['programme' => true] : []);
+        $a = Angaben::quartal($quartal) + Sicherung::angaben($quartal) + Angaben::dauerhaft($quartal) + (Sicherung::mitProgrammen() ? ['programme' => true] : []);
         $ebm = isset($alle['ebm']) ? $kurz($alle['ebm']) : null; if ($vorquartal && !isset($a['krit_vor']) && $ebm !== null && $this->kv !== null && (new Zaehler($ebm))->n($this->kv->daten['faelle']['VF']) > 0 && ($n = (new self(Quartal::minus($quartal, 1), false))->voraussetzungen()) !== null) $a['krit_vor'] = $n;
         $kurzung = []; foreach ($this->hzv?->daten['vertraege'] ?? [] as $v => $x) if (($x['deckel'] ?? false) && ($y = Angaben::kuerzung((string)$v, $quartal)) !== null) $kurzung[$v] = $y;
         $this->eingang = ['quartal' => $quartal, 'kv' => $this->kv?->daten, 'hzv' => $this->hzv?->daten, 'ebm' => $ebm, 'ebm_vor' => $vor === null ? null : $kurz(Preisliste::zeilen($vor)), 'hzv_zeilen' => isset($alle['hzv']) ? $kurz($alle['hzv']) : null,
@@ -99,7 +99,7 @@ final class Zuschlaege {
      * @return array<string, array<string,mixed>>
      */
     public function umsatz(): array {
-        $aus = []; $dauer = Angaben::dauerhaft();
+        $aus = []; $dauer = Angaben::dauerhaft($this->quartal);
         foreach (['ebm' => 'kv', 'hzv' => 'hzv'] as $b => $t) {
             if (!isset($this->bereiche[$b])) continue;
             $e = $this->ergebnis[$t]; $s = $this->$t?->daten; $posten = $fehlt = $fragen = $weg = $werte = $luecken = $namen = $gedeckt = [];
@@ -140,6 +140,8 @@ final class Zuschlaege {
         }
         return $aus;
     }
+    /** Eine Angabe, wie sie hier wirklich gerechnet ist: von Hand, aus der Datensicherung oder dauerhaft; null = fehlt */
+    public function angabe(string $feld): mixed { return $this->eingang['a'][$feld] ?? null; }
     /**
      * Vergütung eines HZV-Vertrags je Eingeschriebenem, brutto, mit Zuschlägen. null = kein Umsatz aus diesem Vertrag.
      * @param array{posten?:list<string>, ziffern?:list<string>} $ohne was der Vertrag nicht mitzählt

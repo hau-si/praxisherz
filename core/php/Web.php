@@ -834,7 +834,7 @@ final class Web {
                             $this->flash($n > 0 ? 'Die SMS steht in der Warteliste.' : 'Es geht keine SMS an diesen Patienten.');
                             return Response::redirect($liste);
                         }
-                        $this->flash($recall->schritt($id, $r->field('was', 12), $wer, $r->field('datum', 12)));
+                        $this->flash($recall->schritt($id, $r->field('was', 12), $wer, $r->field('datum', 12), isset($r->post['abstand']) ? $r->field('abstand', 8) : null));
                         return Response::redirect($r->field('heim', 2) === '1' ? $p : $liste);
                     case 'heute-nicht':
                         $n = $recall->heuteNicht();
@@ -878,6 +878,10 @@ final class Web {
                         $recall->anlassSpeichern((int)$r->field('id', 12), $r->post, (int)$this->session['user_admin'] === 1);
                         $this->flash('Gespeichert.');
                         return Response::redirect($p);
+                    case 'anlass-vorschlag':
+                        $recall->anlassAnlegen($r->field('fuer', 8));
+                        $this->flash('Anlass angelegt. Vorgemerkt ist dadurch noch niemand.');
+                        return Response::redirect($p . '?ansicht=einstellungen#anlaesse');
                     case 'anlass-loeschen':
                         $recall->anlassLoeschen((int)$r->field('id', 12));
                         $this->flash('Anlass gelöscht.');
@@ -898,7 +902,7 @@ final class Web {
         }
         $tel = $this->users->access((int)$this->session['user_id'])[self::TEL_MODUL] ?? null;
         $seite = new RecallSeite($recall, (string)$this->session['csrf'], $tel !== null && ($tel['admin'] || in_array('waehlen', $tel['rights'], true)), $this->darfPatienten(),
-            (int)$this->session['user_admin'] === 1, isset($this->patientenNutzer()['fragebogen']), $this->bereiche()->pruefgeraete() !== []);
+            (int)$this->session['user_admin'] === 1, isset($this->patientenNutzer()['fragebogen']), $this->bereiche()->pruefgeraete() !== [], Recall::mitAuswertung() && isset($this->patientenNutzer()['auswertung']));
         if ($bearbeiten !== '') $body = $seite->anlass((int)$bearbeiten, $eingabe);
         elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($eingabe);
         elseif (isset($recall->anlaesse()[$vorschlag])) $body = $seite->vorschlag($vorschlag);

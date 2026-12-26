@@ -26,9 +26,9 @@ final class Pruefstatistik {
         if (!str_starts_with($pdf, '%PDF-')) throw new \InvalidArgumentException('Das ist keine PDF-Datei.');
         return self::lesen(self::text($pdf));
     }
-    /** Text mit den Spalten der Seite. Das PDF geht über die Eingabe des Programms, nie auf die Platte. */
-    private static function text(string $pdf): string {
-        $p = @proc_open([self::$programm, '-q', '-layout', '-enc', 'UTF-8', '-l', '60', '-', '-'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r);
+    /** Text mit den Spalten der Seite. Das PDF geht über die Eingabe des Programms, nie auf die Platte. Auch für Bescheid. */
+    public static function text(string $pdf, int $seiten = 60, string $rat = 'Bitte die Datei so nehmen, wie sie im Portal der Prüfungsstelle liegt, keinen Scan.'): string {
+        $p = @proc_open([self::$programm, '-q', '-layout', '-enc', 'UTF-8', '-l', (string)$seiten, '-', '-'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r);
         if (!is_resource($p)) throw new \RuntimeException('pdftotext fehlt.');
         foreach ($r as $x) stream_set_blocking($x, false);
         $aus = ''; $weg = 0; $bis = microtime(true) + 20; $offen = [1 => $r[1], 2 => $r[2]]; $ein = $r[0];
@@ -45,14 +45,14 @@ final class Pruefstatistik {
         if ($offen) proc_terminate($p, 9);
         foreach ($offen as $x) fclose($x);
         if (proc_close($p) === 127) throw new \RuntimeException('pdftotext fehlt.');
-        if ($offen || trim($aus) === '' || !mb_check_encoding($aus, 'UTF-8')) throw new \InvalidArgumentException('In der PDF-Datei steht kein lesbarer Text. Bitte die Datei so nehmen, wie sie im Portal der Prüfungsstelle liegt, keinen Scan.');
+        if ($offen || trim($aus) === '' || !mb_check_encoding($aus, 'UTF-8')) throw new \InvalidArgumentException('In der PDF-Datei steht kein lesbarer Text. ' . $rat);
         return $aus;
     }
 
     /** @return array{art:string, quartal:string, daten:array<string,mixed>} */
     public static function lesen(string $text): array {
         $seiten = array_values(array_filter(explode("\f", str_replace(["\r", "\u{A0}", '−'], ['', ' ', '-'], $text)), static fn(string $s): bool => trim($s) !== ''));
-        $art = match (true) { preg_match('/\bHW0021\b/', $text) === 1 => 'ziffern', preg_match('/\bHW0024\b/', $text) === 1 => 'gruppen', default => throw new \InvalidArgumentException('Das ist weder die Häufigkeitsstatistik (HW0021) noch die Gesamtübersicht (HW0024) der Prüfungsstelle.') };
+        $art = match (true) { preg_match('/\bHW0021\b/', $text) === 1 => 'ziffern', preg_match('/\bHW0024\b/', $text) === 1 => 'gruppen', default => throw new \InvalidArgumentException('Das ist weder die Häufigkeitsstatistik (HW0021) noch die Gesamtübersicht (HW0024) der Prüfungsstelle. Abrechnungsnachweis und Honorarbescheid gehören auf die Seite „Bescheide“.') };
         $q = self::kopf($seiten, $art === 'ziffern' ? 'HW0021' : 'HW0024');
         return ['art' => $art, 'quartal' => $q, 'daten' => $art === 'ziffern' ? self::ziffern($seiten) : self::gruppen($seiten)];
     }
@@ -242,6 +242,8 @@ final class Pruefstatistik {
         self::$gemerkt = [];
         return $da;
     }
+    /** Steht genau das schon da? */
+    public static function gleich(array $x): bool { return json_encode(self::daten($x['quartal'], $x['art'])) === json_encode(json_decode((string)json_encode($x['daten']), true)); }
     public static function entfernen(string $q, string $art): bool { self::$gemerkt = []; return Speicher::tun('DELETE FROM pruefstatistik WHERE quartal = ? AND art = ?', [$q, $art]) > 0; }
     /** @var array<string, array<string,mixed>|null> */
     private static array $gemerkt = [];

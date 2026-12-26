@@ -44,7 +44,7 @@ final class Kennzahlen {
             $l = $zu->zeilen[$b] ?? Preisliste::zeilen($x); $e[$b] = Preisliste::einlesung($x, $l);
             $z[$b] = array_map(static fn(array $l): array => ['ziffer' => (string)$l['ziffer'], 'vertrag' => (string)$l['vertrag'], 'anzahl' => (int)$l['anzahl'], 'summe' => (int)$l['summe'], 'punkte' => 0], $l);
         }
-        return self::rechnen($q, $e, $z, Sicherung::quartal($q), Angaben::quartal($q), Angaben::dauerhaft(), Regelwerk::mitHzv(), $zu?->umsatz() ?? [], $zu !== null && isset($e['goae']) ? Zuschlaege::ziffern(Preisliste::zeilen($e['goae'])) : []);
+        return self::rechnen($q, $e, $z, Sicherung::quartal($q), Angaben::quartal($q), Angaben::dauerhaft($q), Regelwerk::mitHzv(), $zu?->umsatz() ?? [], $zu !== null && isset($e['goae']) ? Zuschlaege::ziffern(Preisliste::zeilen($e['goae'])) : []);
     }
 
     /**

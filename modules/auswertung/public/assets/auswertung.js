@@ -172,6 +172,38 @@
     });
   }
 
+  // ---- Bescheide: viele PDFs nacheinander, je Datei eine Ergebniszeile. Der Dateiname bleibt im Browser.
+  const besch = eins('[data-aw-bescheide]');
+  if (besch) {
+    const flaeche = eins('.aw-hinein', besch), feld = eins('input[type=file]', flaeche), liste = eins('[data-aw-ergebnisse]', besch), stand = eins('[data-aw-fortschritt]', besch), weiter = eins('[data-aw-weiter]', besch);
+    let gut = 0;
+    const zeile = (name, titel, text, stufe) => {
+      const li = el('li', stufe);
+      li.append(el('strong', '', titel), el('span', '', text), el('small', '', name)); liste.append(li);
+    };
+    feld.addEventListener('change', async () => {
+      const neu = [...feld.files]; feld.value = '';
+      if (!neu.length || flaeche.classList.contains('laeuft')) return;
+      flaeche.classList.add('laeuft'); eins('[data-aw-lauf]', besch).hidden = false; weiter.hidden = true;
+      let schlecht = 0, nicht = 0;
+      for (const [i, d] of neu.entries()) {
+        stand.textContent = 'Lese ' + (i + 1) + ' von ' + neu.length + ' …';
+        try {
+          if (!/\.pdf$/i.test(d.name)) throw new Error('Das ist keine PDF-Datei.');
+          if (d.size > 8000000) throw new Error('Die Datei ist zu groß (höchstens 8 MB).');
+          const r = await fetch(besch.dataset.basis + '/bescheide/lesen', { method: 'POST', credentials: 'same-origin', body: d, headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': besch.dataset.csrf } });
+          const a = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
+          if (!r.ok) throw new Error(a.error || 'Fehler');
+          a.ergebnisse.forEach((x) => zeile(d.name, x.titel + ', ' + x.quartal, x.text, x.stufe)); if (a.ergebnisse.some((x) => x.nicht)) nicht++; gut++;
+        } catch (e) { schlecht++; zeile(d.name, 'Nicht gelesen', e instanceof TypeError ? 'Der Server ist nicht erreichbar.' : e.message, 'err'); }
+      }
+      flaeche.classList.remove('laeuft');
+      stand.textContent = neu.length === 1 ? (schlecht ? 'Die Datei wurde nicht gelesen.' : nicht ? 'Die Datei wurde nicht übernommen.' : 'Fertig.')
+        : 'Fertig: ' + (neu.length - schlecht - nicht) + ' von ' + neu.length + ' gelesen' + (nicht ? ', ' + nicht + ' nicht übernommen' : '') + '.';
+      weiter.hidden = !gut;
+    });
+  }
+
   // ---- Zahlen aus T2med: offene Seite neu laden, sobald der Agent geantwortet hat
   const wartet = eins('[data-aw-wartet]');
   if (wartet) setInterval(async () => {
@@ -226,6 +258,15 @@
     const l = () => Array.from(alle.closest('table').querySelectorAll('input[name="p[]"]'));
     alle.addEventListener('change', () => l().forEach((x) => { x.checked = alle.checked; }));
     alle.closest('table').addEventListener('change', (e) => { if (e.target !== alle) alle.checked = l().every((x) => x.checked); });
+    const zahl = eins('[data-aw-angehakt]');      // „DMP ohne Termin“: Zahl an den Knöpfen; ein Klick in einer Zeile lädt neu, die Haken bleiben
+    if (!zahl) return;
+    const KEY = 'aw-haken', zeigen = () => { const n = l().filter((x) => x.checked).length; zahl.textContent = n ? n + ' angehakt' : ''; alle.closest('.aw-chron').classList.toggle('aw-angehakt', n > 0); };
+    try {
+      const m = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY);
+      if (m && Date.now() - m.zeit < 60000) { l().forEach((x) => { x.checked = m.p.includes(x.value); }); alle.checked = l().length > 0 && l().every((x) => x.checked); }
+    } catch { /* ohne sessionStorage wie früher */ }
+    document.addEventListener('submit', () => { try { sessionStorage.setItem(KEY, JSON.stringify({ zeit: Date.now(), p: l().filter((x) => x.checked).map((x) => x.value) })); } catch { /* nichts zu tun */ } });
+    alle.closest('table').addEventListener('change', zeigen); zeigen();
   });
   document.querySelectorAll('[data-aw-aufgabe]').forEach((knopf) => {
     const form = document.getElementById(knopf.dataset.awAufgabe || 'aw-aufgabe');

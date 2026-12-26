@@ -12,12 +12,15 @@ final class Ziffernsuche extends PatientenAnsicht {
     public const LISTEN = ['chroniker' => ['Chroniker', 'chroniker-nicht-da', ''],
         'hzv' => ['HZV ohne Kontakt', 'hzv-nicht-da', 'Eingeschrieben, in diesem Quartal noch ohne Kontakt.'],
         'kandidat' => ['HZV möglich', 'hzv-kandidat', 'Regelmäßig hier, nicht eingeschrieben, und die Kasse hat einen Vertrag, an dem die Praxis teilnimmt.'],
+        'vorsorge' => ['Vorsorge', '', ''],
         'palliativ' => ['Palliativ offen', '', ''],
+        'ohne-termin' => ['DMP ohne Termin', '', ''],
         'dmp' => ['DMP-Dokumentation', '', 'Im DMP und seit mindestens zwei Quartalen keine Dokumentation abgerechnet. Der vereinbarte Abstand steht in der Akte.']];
     /** Die Listen dieser Praxis: ohne HZV-Vertrag nur die der KV; „Palliativ“ nur, wenn ein Vertrag dazu etwas regelt. @return array<string, array{0:string,1:string,2:string}> */
     public static function alleListen(): array {
         $l = self::LISTEN; $p = array_values(Regelwerk::texte('liste_palliativ')); if (!Regelwerk::mitHzv()) unset($l['hzv'], $l['kandidat']);
         if ($p) $l['palliativ'] = [$l['palliativ'][0], $p[0]['regel'], implode(' ', array_column($p, 'satz'))]; else unset($l['palliativ']);
+        if (!Abstand::da('gu')) unset($l['vorsorge']);
         return $l;
     }
     public const DMP = ['dm1' => 'Diabetes Typ 1', 'dm2' => 'Diabetes Typ 2', 'khk' => 'KHK', 'asthma' => 'Asthma', 'copd' => 'COPD', 'herz' => 'Herzinsuffizienz', 'osteo' => 'Osteoporose', 'brust' => 'Brustkrebs'];
@@ -228,13 +231,15 @@ final class Ziffernsuche extends PatientenAnsicht {
     }
     private static function reiter(string $q, string $w): string {
         $o = '<nav class="vg-reiter" aria-label="Liste">';
-        foreach (self::alleListen() as $id => [$t]) $o .= '<a class="vg-tab" href="' . self::a('/patienten/listen?' . http_build_query(['q' => $q, 'l' => $id])) . '"' . ($id === $w ? ' aria-current="page"' : '') . '>' . $t . '</a>';
+        foreach (self::alleListen() as $id => [$t]) $o .= '<a class="vg-tab" href="' . self::a('/patienten/listen?' . http_build_query(['q' => $q, 'l' => $id])) . '"' . ($id === $w ? ' aria-current="page"' : '') . '>' . $t . ($id === 'ohne-termin' && ($n = DmpListe::zahl()) > 0 ? '<span class="n">' . Zahl::tausend($n) . '</span>' : '') . '</a>';
         return $o . '</nav>';
     }
     public static function listen(\PraxisherzModul $k, array $in): string {
         $q = self::quartalWahl($k, $in['q'] ?? null); $w = isset(self::alleListen()[$in['l'] ?? '']) ? $in['l'] : 'chroniker'; [$titel, $regel, $satz] = self::alleListen()[$w];
         $grund = $regel !== '' ? (Patienten::lage($q)[$regel] ?? 'gibt es für diese Fachrichtung nicht') : '';
         if ($w === 'chroniker') return self::kopfzeile('/patienten') . self::unter('/patienten/listen') . self::lagezeile($q, '/patienten/listen') . '<section class="card aw-chron">' . self::reiter($q, $w) . ChronikerListe::zeigen($k, $q, $in) . '</section>';
+        if ($w === 'vorsorge') return self::kopfzeile('/patienten') . self::unter('/patienten/listen') . self::lagezeile($q, '/patienten/listen') . '<section class="card">' . self::reiter($q, $w) . VorsorgeListe::zeigen($k, $q, $in) . '</section>';
+        if ($w === 'ohne-termin') return self::kopfzeile('/patienten') . self::unter('/patienten/listen') . self::lagezeile(Quartal::laufend(), '/patienten/listen') . '<section class="card aw-chron">' . self::reiter($q, $w) . DmpListe::zeigen($k) . '</section>';
         $o = self::kopfzeile('/patienten') . self::unter('/patienten/listen') . self::lagezeile($q, '/patienten/listen') . '<section class="card">' . self::reiter($q, $w) . '<h2>' . $titel . '</h2><p class="muted">' . $satz . '</p>';
         if ($grund !== '') return $o . \PraxisherzModul::leer('info', 'Nicht prüfbar: ' . self::h($grund) . '.') . '</section>';
         $ot = self::ohneTermin($in); [$l, $weg] = self::eingrenzen($k, self::liste($k, $q, $w), $ot); $feld = array_filter(['q' => $q, 'l' => $w, 'ot' => $ot ? '1' : '', 'aus' => Auslassen::$auch ? '1' : '']);

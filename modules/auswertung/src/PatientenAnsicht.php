@@ -4,14 +4,14 @@ namespace PraxisherzAuswertung;
 
 /** Patienten: links die Liste, rechts der Patient mit seinen Fragen. Nur mit dem Recht „patienten“. Namen stehen nur in der Seite, nie in der Adresse; dort steht höchstens die Kennung aus Patienten. */
 class PatientenAnsicht extends Ansicht {
-    protected const UNTER = ['/patienten' => 'Prüfen', '/patienten/uebersicht' => 'Je Regel', '/patienten/suche' => 'Ziffern suchen', '/patienten/listen' => 'Listen', '/patienten/regeln' => 'Regeln'];
+    protected const UNTER = ['/patienten' => 'Prüfen', '/patienten/uebersicht' => 'Je Regel', '/patienten/suche' => 'Ziffern suchen', '/patienten/listen' => 'Listen', '/patienten/nachmelden' => 'Nachmelden', '/patienten/regeln' => 'Regeln'];
     private const BEREICHE = ['tag' => 'Letzter Tag', 'quartal' => 'Quartal', 'fertig' => 'Erledigt'];
     private const ZEIGEN = 150;
     protected const FEST = 'Nur eintragen, was gemacht und dokumentiert ist.';
 
     protected static function unter(string $route): string {
         $o = '<nav class="unter-reiter" aria-label="Patienten">';
-        foreach (self::UNTER as $p => $t) $o .= '<a href="' . self::a($p) . '"' . ($p === $route ? ' aria-current="page"' : '') . '>' . $t . '</a>';
+        foreach (self::UNTER as $p => $t) $o .= '<a href="' . self::a($p) . '"' . ($p === $route ? ' aria-current="page"' : '') . '>' . $t . (($n = ['/patienten/nachmelden' => Nachmelden::offen(...), '/patienten/listen' => DmpListe::zahl(...)][$p] ?? null) !== null && ($n = $n()) > 0 ? '<span class="n">' . Zahl::tausend($n) . '</span>' : '') . '</a>';
         return $o . '</nav>';
     }
     /** Gewünschtes Quartal, sonst das laufende – kurz nach dem Quartalsende das vorige, solange dort noch etwas offen ist und das laufende leer. */
@@ -50,7 +50,7 @@ class PatientenAnsicht extends Ansicht {
     /** Noch keine Lieferung, gescheitert oder gelöscht. Was gerade ist, sagt die Basis mit denselben Sätzen wie auf ihrer Karte; die Seite erneuert sich von selbst (auswertung.js). */
     public static function ohne(array $basis): string {
         $s = $basis['hinweise_stand']; $t = static fn(string $n): string => is_string($s[$n] ?? null) ? $s[$n] : ''; $admin = (aw_modul()->menue()['admin'] ?? false) === true; $weg = '/verwaltung/t2med?reiter=auswertung#hinweise';
-        $o = self::kopfzeile('/patienten') . '<section class="card" data-aw-wartet="' . self::kennung($basis) . '" data-abfrage="/patienten/stand" data-weiter="/patienten" data-basis="' . self::h(aw_basis()) . '">';
+        $o = self::kopfzeile('/patienten') . (Nachmelden::da() ? '<p><a class="button secondary" href="' . self::a('/patienten/nachmelden') . '">Nachmelden und prüfen' . (($n = Nachmelden::offen()) > 0 ? ' (' . Zahl::tausend($n) . ')' : '') . '</a></p>' : '') . '<section class="card" data-aw-wartet="' . self::kennung($basis) . '" data-abfrage="/patienten/stand" data-weiter="/patienten" data-basis="' . self::h(aw_basis()) . '">';
         if ($basis['hinweise'] === '') return $o . \PraxisherzModul::leer('team', 'Hinweise je Patient sind ausgeschaltet.' . ($admin ? '' : ' Einschalten kann sie ein Admin unter Einrichtung → T2med → Zahlen aus T2med.'), $admin ? ' <a class="button" href="' . $weg . '">Einschalten</a>' : '') . '</section>';
         $o .= '<h2>Noch keine Patienten</h2>' . \PraxisherzModul::quellen('sicherung');
         if ($t('text') === '') return $o . '<p>Nach der nächsten Sicherung von T2med stehen hier die Patienten, bei denen sich ein Blick in die Abrechnung lohnt.</p></section>';
@@ -153,7 +153,7 @@ class PatientenAnsicht extends Ansicht {
             $nav = '<span class="muted aw-von">' . ($i + 1) . ' von ' . Zahl::tausend(count($schluessel)) . '</span>' . $pfeil($i - 1, 'zurueck', 'Voriger Patient') . $pfeil($i + 1, 'weiter', 'Nächster Patient');
         }
         $o = \PraxisherzModul::patientKarte(['quelle' => $p !== null ? 'telefonbuch' : '', 'nachname' => $p['nachname'] ?? '', 'vorname' => $p['vorname'] ?? '', 'name' => Personen::name($p, $n), 'geburtsdatum' => $p['geburt'] ?? '', 'nummer' => $p !== null ? (string)$d['nr'] : '', 'info' => $info, 'modul' => 'auswertung', 'csrf' => self::$csrf, 'vorgang' => $n], $nav);
-        $o .= '<section class="card aw-fragen">'; $kasse = $t['offen'] ? '' : '<p class="aw-nichts">Zu diesem Patienten ist nichts offen.</p>';
+        $nach = NachmeldenAnsicht::punkte($k, (string)$d['nr'], $dazu + ['p' => $n]); $o .= '<section class="card aw-fragen">' . $nach; $kasse = $t['offen'] || $nach !== '' ? '' : '<p class="aw-nichts">Zu diesem Patienten ist nichts offen.</p>';
         foreach ($t['offen'] as $h) $o .= self::frage($k, $h, $n, $q, $dazu);
         $o .= $kasse . ($t['offen'] ? '<p class="aw-anzahl">' . (count($t['offen']) === 1 ? 'Ein Hinweis' : count($t['offen']) . ' Hinweise') . '</p><p class="muted aw-fest">Sind alle Hinweise erledigt, kommt von selbst der nächste Patient. ' . self::FEST . '</p>' : '');
         if ($t['fertig']) {
@@ -248,5 +248,5 @@ class PatientenAnsicht extends Ansicht {
         return '/patienten?' . http_build_query(self::dazu(Quartal::gueltig($in['q'] ?? null) ? $in['q'] : Quartal::laufend(), isset(self::BEREICHE[$in['b'] ?? '']) ? $in['b'] : 'tag', self::filter($in)) + self::vonListe($in) + (is_string($in['p'] ?? null) && preg_match('/^[0-9a-f]{20}$/D', $in['p']) ? ['p' => $in['p']] : [])) . '#aw-patient';
     }
     /** Zahl der offenen Fragen eines Patienten für die Patientenkarte in den anderen Modulen */
-    public static function fragen(\PraxisherzModul $k, string $n): int { return count(self::offene($k, $n)[1]); }
+    public static function fragen(\PraxisherzModul $k, string $n): int { return count(self::offene($k, $n)[1]) + (Nachmelden::da() ? count(array_filter(Nachmelden::zu($k, ltrim((string)(Patienten::eins($k, $n)['nr'] ?? ''), '0')), static fn(array $a): bool => $a['stand'] === 'offen')) : 0); }
 }

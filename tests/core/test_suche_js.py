@@ -89,12 +89,13 @@ class Suche(unittest.TestCase):
 
     def test_auswertung(self):
         php = PHP.replace('"apps" => [], "appmeta" => []', '"apps" => ["/auswertung/" => "Auswertung"], '
-                          '"appmeta" => ["/auswertung/" => ["id" => "auswertung", "rechte" => ["ansehen"]]]')
+                          '"appmeta" => ["/auswertung/" => ["id" => "auswertung", "rechte" => ["ansehen", "patienten"]]]')
         index = subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
         js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
         start = js.index('  function norm(t) {')
         faelle = {'NäPa': '/auswertung/zuschlaege', '03040': '/auswertung/zuschlaege?ansicht=voraussetzungen', 'Laborbonus': '/auswertung/zuschlaege',
-                  'Vorhaltepauschale': '/auswertung/zuschlaege?ansicht=voraussetzungen', 'Voraussetzungen': '/auswertung/zuschlaege?ansicht=voraussetzungen'}
+                  'Vorhaltepauschale': '/auswertung/zuschlaege?ansicht=voraussetzungen', 'Voraussetzungen': '/auswertung/zuschlaege?ansicht=voraussetzungen',
+                  'DMP ohne Termin': '/auswertung/patienten/listen?l=ohne-termin', 'DMP einladen': '/auswertung/patienten/listen?l=ohne-termin'}
         node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(list(faelle)) + \
             '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \
             '.map(function (e) { return e[1]; }); });\nconsole.log(JSON.stringify(out));'

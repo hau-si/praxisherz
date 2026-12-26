@@ -31,7 +31,7 @@ final class Angaben {
         'verah_seit' => ['Personal', 'quartal', 'VERAH gemeldet im', 'Zählt ab dem Quartal danach. Leer bedeutet: schon länger.', ['*'], null],
         'pcm_std' => ['Personal', 'wahl', 'PCM oder PA: Wochenstunden', 'Nicht dieselbe Person wie die VERAH.', ['pcm'], ['0' => 'niemand gemeldet', '1' => 'unter 19', '19' => '19 bis 27', '28' => '28 bis 35', '36' => 'ab 36']],
         'pcm_seit' => ['Personal', 'quartal', 'PCM oder PA gemeldet im', 'Zählt ab dem Quartal danach. Leer bedeutet: schon länger.', ['pcm'], null],
-        'psycho' => ['Gemeldet', 'ja', 'Psychosomatik gemeldet', 'Zählt ab dem Quartal nach der Meldung.', ['psycho'], false],
+        'psycho' => ['Gemeldet', 'ja', 'Psychosomatik gemeldet', 'Je Arzt und mit Datum unter „Ärzte und Qualifikationen“.', ['psycho'], false],
         'verband' => ['Gemeldet', 'ja', 'Mitglied im Hausärzteverband', 'Mitglieder zahlen weniger Verwaltungskosten.', ['*'], false],
     ];
     public const ORT = ['Praxis' => 'kv', 'Zuschläge' => 'kv', 'Personal' => 'hzv', 'Gemeldet' => 'hzv'];
@@ -114,15 +114,16 @@ final class Angaben {
     /** Abweichende Antwort für einen einzelnen Vertrag, nur bei Fragen, die mehrere stellen oder die schon eine haben. @param list<string> $vertraege @return array<string, array> */
     public static function jeVertrag(array $vertraege): array {
         $aus = []; $f = self::felder($vertraege); $a = self::dauerhaft();
-        foreach (self::wer($vertraege) as $n => $l) if (isset($f[$n])) foreach ($l as $v => $kurz) if (count($l) > 1 || isset($a["$n.$v"])) $aus["$n.$v"] = [$f[$n][0], $f[$n][1], $f[$n][2] . ', ' . $kurz, '', [], $f[$n][5]];
+        foreach (self::wer($vertraege) as $n => $l) if (isset($f[$n]) && !self::zentral($n)) foreach ($l as $v => $kurz) if (count($l) > 1 || isset($a["$n.$v"])) $aus["$n.$v"] = [$f[$n][0], $f[$n][1], $f[$n][2] . ', ' . $kurz, '', [], $f[$n][5]];
         return $aus;
     }
     /** Seite „Offene Fragen“: speichert nur, was beantwortet ist; alles andere bleibt, wie es ist. „wie oben“ hebt die Antwort für einen Vertrag auf. Gibt zurück, wie viele Antworten sich geändert haben. */
     public static function fragenSpeichern(array $in): int {
-        $v = self::vertraege(); $weg = array_filter(array_intersect_key(self::dauerhaft(), self::jeVertrag($v)), static fn(string $n): bool => ($in[$n] ?? null) === '', ARRAY_FILTER_USE_KEY); $f = array_intersect_key(self::fragen($v) + self::jeVertrag($v), array_filter($in, static fn(mixed $w): bool => is_string($w) && trim($w) !== ''));
+        $v = self::vertraege(); $weg = array_filter(array_intersect_key(self::selbst(), self::jeVertrag($v)), static fn(string $n): bool => ($in[$n] ?? null) === '', ARRAY_FILTER_USE_KEY); $f = array_intersect_key(self::fragen($v) + self::jeVertrag($v), array_filter($in, static fn(mixed $w): bool => is_string($w) && trim($w) !== ''));
         $neu = self::lesen(array_map(static fn(array $x): array => [$x[1], $x[2], $x[5]], $f), $in);
-        if ($neu || $weg) Speicher::schreiben(static function () use ($neu, $weg): void { Einst::setzen('angaben', $neu + array_diff_key(self::dauerhaft(), $weg)); });
-        return count($neu) + count($weg);
+        $q = array_filter(array_filter($neu, static fn(int|string $n): bool => self::zentral((string)$n), ARRAY_FILTER_USE_KEY), 'is_bool'); $hier = array_filter($neu, static fn(int|string $n): bool => !self::zentral((string)$n), ARRAY_FILTER_USE_KEY);
+        if ($neu || $weg) Speicher::schreiben(static function () use ($hier, $weg, $q): void { Qualifikationen::antworten($q); if ($hier || $weg) Einst::setzen('angaben', $hier + array_diff_key(self::selbst(), $weg)); });
+        return count($q) + count($hier) + count($weg);
     }
 
     /** Benutzte Verträge, die irgendwo in den eingelesenen Statistiken stehen. @return list<string> Stämme */
@@ -132,8 +133,12 @@ final class Angaben {
         return $aus;
     }
 
-    /** @return array<string,mixed> */
-    public static function dauerhaft(): array { return (array)Einst::lesen('angaben', []); }
+    /** Antworten der Praxis, dazu die Qualifikationen, wie sie im Quartal gelten (leer = das laufende). @return array<string,mixed> */
+    public static function dauerhaft(string $q = ''): array { return Qualifikationen::angaben($q === '' ? Quartal::laufend() : $q) + self::selbst(); }
+    /** Nur was hier gespeichert ist, ohne die Qualifikationen. @return array<string,mixed> */
+    private static function selbst(): array { return (array)Einst::lesen('angaben', []); }
+    /** Diese Angabe kommt aus „Ärzte und Qualifikationen“ */
+    public static function zentral(string $n): bool { return isset(Qualifikationen::zentral()[explode('.', $n)[0]]); }
     /** @return array<string,mixed> */
     public static function quartal(string $q): array { return (array)Einst::lesen('quartal:' . $q, []); }
     public static function eigene(): array { return (array)Einst::lesen('betraege', []); }
@@ -164,9 +169,9 @@ final class Angaben {
 
     /** @param 'kv'|'hzv' $ort */
     public static function speichern(string $ort, array $in): void {
-        $v = self::vertraege(); $f = self::felder($v, $ort) + ($ort === 'hzv' ? self::jeVertrag($v) : []);
+        $v = self::vertraege(); $f = array_filter(self::felder($v, $ort), static fn(string $n): bool => !self::zentral($n), ARRAY_FILTER_USE_KEY) + ($ort === 'hzv' ? self::jeVertrag($v) : []);
         $neu = self::lesen(array_map(static fn(array $x): array => [$x[1], $x[2], $x[5]], $f), $in);
-        Speicher::schreiben(static function () use ($f, $neu): void { Einst::setzen('angaben', $neu + array_diff_key(self::dauerhaft(), $f)); });
+        Speicher::schreiben(static function () use ($f, $neu): void { Einst::setzen('angaben', $neu + array_diff_key(self::selbst(), $f)); });
     }
     public static function quartalSpeichern(string $q, array $in, ?Regelstand $hzv): void {
         $f = [];
@@ -176,21 +181,30 @@ final class Angaben {
         foreach ($neu as $n => $w) if (str_starts_with((string)$n, 'kz.') && $w > 0 && isset($neu[$b = 'kb.' . substr((string)$n, 3)]) && $w >= $neu[$b]) throw new \InvalidArgumentException($f[$n][1] . ': Die Kürzung muss kleiner sein als die Gesamtsumme.');
         Speicher::schreiben(static function () use ($q, $f, $neu): void { Einst::setzen('quartal:' . $q, $neu + array_diff_key(self::quartal($q), $f)); });
     }
+    /** Einzelne Zahlen zum Quartal aus einem Bescheid; alle anderen bleiben, wie sie sind. @param array<string,string> $in Feld → Text wie im Formular @param list<string> $vertraege */
+    public static function quartalErgaenzen(string $q, array $in, ?Regelstand $hzv, array $vertraege): void {
+        $f = array_intersect_key(self::quartalsfelder($vertraege, $hzv), $in); if (count($f) !== count($in)) throw new \InvalidArgumentException('Eine dieser Zahlen gibt es nicht mehr. Bitte die Seite neu laden.');
+        $neu = self::lesen(array_map(static fn(array $x): array => [$x[0], $x[1], $x[3]], $f), $in);
+        Speicher::schreiben(static function () use ($q, $neu): void { Einst::setzen('quartal:' . $q, $neu + self::quartal($q)); });
+    }
+    /** Alle Felder eines Quartals ohne die Blöcke des Formulars. @return array<string, array{0:string,1:string,2:string,3:mixed}> */
+    public static function quartalsfelder(array $vertraege, ?Regelstand $hzv): array { $aus = []; foreach (self::jeQuartal($vertraege, $hzv) as $b) $aus += $b; return $aus; }
+    /** Eigene Beträge ab einem Quartal. @param array<string,string> $neu Schlüssel → „4,10“ @param array<string,string> $bis Schlüssel → Quartal, ab dem wieder gilt, was bisher galt */
+    public static function betraegeErgaenzen(string $q, array $neu, array $bis = []): void {
+        Speicher::schreiben(static function () use ($q, $neu, $bis): void {
+            $e = self::eigene();
+            foreach ($neu as $k => $w) {
+                $b = $bis[$k] ?? ''; $da = array_map(strval(...), array_keys($e[$k] ?? []));
+                if ($b !== '' && !array_filter($da, static fn(string $x): bool => $x > $q && $x <= $b)) { $ab = array_filter($da, static fn(string $x): bool => $x <= $q); $e[$k][$b] = $ab ? $e[$k][max($ab)] : null; }
+                $e[$k][$q] = $w;
+            }
+            Einst::setzen('betraege', $e);
+        });
+    }
     /** Euro-Angaben zum Quartal: nur mit dem Recht auf Beträge */
     public static function euro(string $n): bool { return $n === 'hzv_satz' || preg_match('/^k[zbg]\./', $n) === 1; }
-    /**
-     * Kürzung wegen der Obergrenze eines HZV-Vertrags: aus dem Nachweis dieses Quartals, sonst der Anteil aus dem letzten davor (höchstens zwei Jahre alt).
-     * @return array{quartal:string, betrag:?float, prozent:?float}|null betrag nur aus dem Nachweis dieses Quartals
-     */
-    public static function kuerzung(string $v, string $q): ?array {
-        for ($i = 0; $i <= 8; $i++) {
-            $a = self::quartal($x = Quartal::minus($q, $i)); if (!isset($a["kz.$v"])) continue;
-            $p = (float)$a["kz.$v"] === 0.0 ? 0.0 : (($b = (float)($a["kb.$v"] ?? 0)) > 0 ? $a["kz.$v"] / $b * 100 : null);
-            if ($i === 0) return ['quartal' => $x, 'betrag' => (float)$a["kz.$v"], 'prozent' => $p];
-            if ($p !== null) return ['quartal' => $x, 'betrag' => null, 'prozent' => $p];
-        }
-        return null;
-    }
+    /** Abzug eines HZV-Vertrags wegen Mengenbegrenzung: aus dem Nachweis dieses Quartals, sonst von Hand oder geschätzt; null = unbekannt. Aufbau und Rechenweg: Kuerzung::fuer() @return array<string,mixed>|null */
+    public static function kuerzung(string $v, string $q): ?array { return Kuerzung::fuer($v, $q); }
     /** Obergrenze laut Nachweis; aus einem früheren Quartal nur, wenn sie damals vom Vertrag abwich. @return array{wert:float, quartal:string}|null */
     public static function obergrenze(string $v, string $q): ?array {
         for ($i = 0; $i <= 8; $i++) {
@@ -209,8 +223,8 @@ final class Angaben {
         Einst::setzen('vergleich', ['wert' => $w, 'quartal' => $q]);
     }
     /** Eigene Beträge ab dem Stand $d; leer oder gleich der Vorgabe = Vorgabe. */
-    public static function betraegeSpeichern(array $d, array $in): void {
-        $neu = self::eigene(); $ab = $d['von'];
+    public static function betraegeSpeichern(array $d, array $in, string $q = ''): void {
+        $neu = self::eigene(); $ab = max($d['von'], $q);
         foreach (Regelstand::betraege($d) as $k => $b) {
             $k = (string)$k;
             if (!is_string($in[$k] ?? null)) continue;
@@ -219,19 +233,19 @@ final class Angaben {
             if ($w !== null && $b['wert'] !== null && abs((float)str_replace(',', '.', $w) - $b['wert']) < 1e-9) $w = null;
             $gilt = Regelstand::betrag($d, $k, $neu, $ab);
             if ($w !== null && $gilt['eigen'] && (float)str_replace(',', '.', $w) === $gilt['wert']) continue;       // unverändert, auch aus einem früheren Stand
-            self::betragSetzen($neu, $d, $k, $w);
+            self::betragSetzen($neu, $d, $k, $w, $ab);
         }
         Einst::setzen('betraege', $neu);
     }
-    /** null = Vorgabe; galt vorher ein eigener Betrag weiter, wird das ab hier vermerkt */
-    private static function betragSetzen(array &$neu, array $d, string $k, ?string $w): void {
-        unset($neu[$k][$d['von']]);
-        if ($w !== null || Regelstand::betrag($d, $k, $neu, $d['von'])['eigen']) $neu[$k][$d['von']] = $w;
+    /** null = Vorgabe; galt vorher ein eigener Betrag weiter, wird das ab hier vermerkt. $q: Quartal, dessen Beträge gezeigt wurden; ein Betrag aus einem Bescheid kann mitten im Stand beginnen, dann wird dieser geändert */
+    private static function betragSetzen(array &$neu, array $d, string $k, ?string $w, string $q = ''): void {
+        $von = max($d['von'], $q === '' ? '' : Regelstand::betrag($d, $k, $neu, $q)['ab']); unset($neu[$k][$von]);
+        if ($w !== null || Regelstand::betrag($d, $k, $neu, $von)['eigen']) $neu[$k][$von] = $w;
         if (($neu[$k] ?? null) === []) unset($neu[$k]);
     }
-    public static function betragZurueck(array $d, string $k): void {
+    public static function betragZurueck(array $d, string $k, string $q = ''): void {
         if (!isset(Regelstand::betraege($d)[$k])) throw new \InvalidArgumentException('Diesen Betrag gibt es nicht mehr.');
-        $neu = self::eigene(); self::betragSetzen($neu, $d, $k, null); Einst::setzen('betraege', $neu);
+        $neu = self::eigene(); self::betragSetzen($neu, $d, $k, null, $q); Einst::setzen('betraege', $neu);
     }
 
     /**

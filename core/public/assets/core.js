@@ -2658,7 +2658,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['beleg', ['eigene rechnung']],
     ['rechnung', ['rechnungen aus', 'hzv pauschale']],
     ['haken', ['^knöpfe ']],
-    ['arzt', ['vidier', 'arzt und']],
+    ['arzt', ['vidier', 'arzt und', 'ärzte und']],
     ['herz', ['t2med', '^akte ', '4 stunden']],
     ['ordner', ['ordner und', 'mail ordner', 'netzwerkspeicher']],
     ['mail', ['e mail', 'postf', '^kim ']],
@@ -6302,12 +6302,12 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   function alle() {
     geplant = false;
     var formulare = new Set();
-    document.querySelectorAll('input[required], select[required], textarea[required]').forEach(function (feld) { if (feld.form) formulare.add(feld.form); });
+    document.querySelectorAll('input[required], select[required], textarea[required]').forEach(function (feld) { if (feld.form && !feld.form.hidden) formulare.add(feld.form); });   // zugeklappte erst beim Aufklappen: In Listen gibt es je Zeile eines
     document.querySelectorAll('.pflicht-zeile').forEach(function (z) { var f = z.closest('form'); if (f) formulare.add(f); });
     formulare.forEach(formular);
   }
   function planen() { if (!geplant) { geplant = true; requestAnimationFrame(alle); } }
-  if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['required'] });
+  if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['required', 'hidden'] });
   planen();
 })();
 

@@ -279,10 +279,41 @@ class Patienten(Auswertung):
         s.wait_for_selector('#verlauf')
         self.assertEqual(self.fehler, [])
 
+    def test_viele_bescheide(self):
+        with tempfile.TemporaryDirectory() as ordner:
+            subprocess.run(['php', '-r', '''require $argv[1] . "/beispiel-bescheide.php"; $n = 0;
+                foreach (["2/2026", "1/2026"] as $q)
+                    foreach ([["AOK Bayern", "AOK BY S15"], ["TK", "TK"], ["EK Bayern", "EK BY S12"], ["BKK Bayern", "BKK BY"]] as [$v, $b])
+                        file_put_contents($argv[2] . "/nachweis-" . ++$n . ".pdf", aw_nachweis(["vertrag" => $v, "buchung" => $b, "quartal" => $q]));
+                file_put_contents($argv[2] . "/kv.pdf", aw_honorar()); file_put_contents($argv[2] . "/napa.pdf", aw_bewertung());
+                file_put_contents($argv[2] . "/nachweis-3a.pdf", "%PDF-1.4 kaputt");
+                file_put_contents($argv[2] . "/zweiter-arzt.pdf", aw_nachweis(["eingeschrieben" => 40, "haevg" => "0888882", "lanr" => "888888802"]));''',
+                            os.path.join(ROOT, 'modules/auswertung/tests'), ordner], check=True)
+            dateien = [os.path.join(ordner, d) for d in sorted(os.listdir(ordner))]
+            s = self.seite('/bescheide')
+            s.wait_for_load_state('load')
+            s.set_input_files('[data-aw-bescheide] input[type=file]', dateien)
+            s.locator('[data-aw-weiter]').wait_for(state='visible', timeout=60000)
+        self.assertEqual(s.inner_text('[data-aw-fortschritt]'), 'Fertig: 11 von 12 gelesen.')          # der Nachweis eines zweiten Arztes kommt dazu
+        self.assertIn('Nachweis eines weiteren Arztes', s.locator('.aw-ergebnisse li', has_text='zweiter-arzt').inner_text())
+        self.assertEqual((s.locator('.aw-ergebnisse li').count(), s.locator('.aw-ergebnisse li.err').count()), (12, 1))
+        s.click('[data-aw-weiter] a')
+        self.assertIn('Werte übernehmen', s.inner_text('#werte'))
+        self.assertNotIn('nachweis-1', s.content())           # Dateinamen nur im Browser
+        s.click('#werte form button.primary')
+        s.locator('p.notice[role=status]').wait_for()
+        for breite in (390, 820, 1440):
+            with self.subTest(breite=breite):
+                s = self.seite('/bescheide?q=2026-2', breite)
+                s.eval_on_selector_all('details', 'l => l.forEach((d) => { d.open = !d.closest(".aw-aelter, header, nav"); })')
+                self.breite(s)
+                if os.environ.get('AW_BILDER'):
+                    s.screenshot(path=os.path.join(os.environ['AW_BILDER'], f'bescheide-{breite}.png'), full_page=True)
+
     def test_breite(self):
         for pfad in ('/ziffern?ansicht=vergleich', '/ziffern?ansicht=vergleich&z=35100&arzt=MM', '/ziffern?ansicht=grenzen', '/ziffern?ansicht=grenzen&g=03230',
                      '/ziffern?ansicht=grenzen&g=35110', '/einlesen', '/uebersicht', '/uebersicht?k=hzv',
-                     '/patienten?b=quartal', '/patienten/suche?z=03220', '/patienten/listen?l=dmp', '/patienten/regeln', '/sicherung'):
+                     '/patienten?b=quartal', '/patienten/suche?z=03220', '/patienten/listen?l=dmp', '/patienten/regeln', '/sicherung', '/bescheide'):
             for breite in (390, 820, 1440):
                 with self.subTest(pfad=pfad, breite=breite):
                     s = self.seite(pfad, breite)

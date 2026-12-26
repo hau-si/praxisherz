@@ -58,7 +58,7 @@ final class NochNie {
         $paket = Patienten::paket(); $aus = ['liste' => [], 'weg' => [], 'quartale' => ['ebm' => 0, 'hzv' => 0, 'goae' => 0]]; if ($paket === null) return $aus;
         $da = self::$da = self::abgerechnet();
         foreach (Speicher::zeilen('SELECT bereich, COUNT(DISTINCT quartal) AS n FROM einlesungen WHERE aktiv = 1 GROUP BY bereich') as $z) $aus['quartale'][$z['bereich']] = (int)$z['n'];
-        $weg = self::aus(); $genehmigt = Patientenhinweise::genehmigt($paket, RegelEinst::alle());
+        $weg = self::aus(); $einst = RegelEinst::alle();
         foreach ($paket['neu'] ?? [] as $x) {
             if (!$x['an'] || ($x['ab'] !== '' && $q < $x['ab']) || ($x['bis'] !== '' && $q > $x['bis'])) continue;
             $b = ['ebm' => 'ebm', 'hzv' => 'hzv', 'privat' => 'goae'][$x['versorgung']]; $n = $aus['quartale'][$b];
@@ -66,7 +66,7 @@ final class NochNie {
             $hier = self::rest($x, $b, $da); if (!$hier) continue;
             $x = self::zusammen($x, array_map('strval', array_keys($hier)), $b === 'hzv'); $x['ziffern'] = array_values(array_unique(array_merge(...array_values($hier))));
             // Angaben der Praxis gehen vor: Wer seine Genehmigungen eingetragen hat, bekommt nichts gezeigt, wofür eine fehlt
-            if (isset($x['qualifikation'], $paket['qualifikationen'][$x['qualifikation']]) && empty($paket['qualifikationen'][$x['qualifikation']]['erst_ja']) && $genehmigt && !in_array($x['qualifikation'], $genehmigt, true)) continue;
+            if (isset($x['qualifikation'], $paket['qualifikationen'][$x['qualifikation']]) && Patientenhinweise::ohneGenehmigung($paket, $einst, $x['qualifikation'], $b === 'hzv' ? array_map('strval', array_keys($hier)) : [])) continue;
             if (($x['form'] ?? '') === 'einzel' && (Angaben::dauerhaft()['bag'] ?? false) === true) continue;
             $x['seit'] = $n; $x['orte'] = $b === 'hzv' ? array_map('strval', array_keys($hier)) : []; $x['preis'] = [];
             $e = $x['euro'] ?? []; $e = $e[$q] ?? ($e ? end($e) : []); if (Zahl::$geld) foreach ($e as $z => $w) $x['preis'][] = [(string)$z, (int)round($w * 100)];

@@ -1,5 +1,21 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.501
+
+- **Zuerst die Basis, dann die Module aktualisieren:** Auswertung 0.1.0-beta.7, Kalender 0.1.0-beta.13. Der T2med-Server braucht nichts Neues.
+- **Recall zählt Kalenderjahre:** Die Gesundheitsuntersuchung ist jetzt ab dem 1. Januar wieder fällig, in jedem, jedem zweiten oder jedem dritten Kalenderjahr. Der mitgelieferte Anlass steht auf „alle 3 Jahre“. Hatten Sie den Abstand geändert, bleibt er. Von Praxisherz berechnete spätere Termine rücken auf den 1. Januar, von Hand gesetzte bleiben.
+- **Eigener Abstand je Patient:** Mit dem Modul Auswertung kommt er aus dem HZV-Vertrag, sonst von der KV; am Eintrag steht „alle 2 Jahre (HZV)“. Ohne das Modul wählen Sie ihn am Eintrag unter „Datum und Abstand“. Er gilt auch nach dem Abhaken. Den Vertrag erfährt der Recall nicht.
+- **In die HZV oder heraus:** Beim nächsten Übernehmen gilt der neue Abstand, mit „x Abstände angepasst“. Fälliges und Einträge mit Termin werden nicht verschoben, von Hand Gewähltes bleibt.
+- **Der Termin zählt, nicht der Klick:** Vergibt der Kalender im Dezember einen Termin für Januar, gilt für die nächste Erinnerung der Tag des Termins (Kalender ab beta.13). Haken Sie im Januar etwas ab, das laut T2med im Dezember gemacht wurde, zählt der Dezember. Wird der Termin abgesagt, kommt die Erinnerung zurück, auch wenn der Abstand inzwischen angepasst wurde.
+- **Wer am längsten wartet, zuerst:** in der Liste und beim Verschicken.
+- **Hautkrebs-Screening** als Vorschlag für einen Anlass (Praxis → Recall → Einstellungen), ab Werk nicht angelegt.
+- **Hilfe:** neue Abschnitte zu Bescheiden, „Nachmelden und prüfen“ und „Ärzte und Qualifikationen“ unter „Abrechnung auswerten“.
+- **Suche im Menü** findet Bescheide, Richtigstellung, Nachmelden, Qualifikationen und „DMP ohne Termin“.
+- **Recall:** neuer Anlass „DMP-Kontrolle“ für die Liste „DMP ohne Termin“ der Auswertung. Er entsteht beim ersten Benutzen; in der Nachricht steht nur „Kontrolltermin“. Gibt es schon einen Anlass mit diesem Namen, übernimmt Praxisherz ihn und setzt den Text auf „Kontrolltermin“. Aus der Auswertung kommt jetzt auch „Einladen oder anrufen“: Wer zugestimmt hat und erreichbar ist, wird vorgemerkt, alle anderen stehen unter „Bitte anrufen“.
+- **Behoben:** Eine Auswahl aus der Auswertung mit dem Anlass „Kontrolltermin“ ging verloren, solange es ihn im Recall noch nicht gab.
+- **Schneller:** Lange Listen mit Aufgabe je Zeile brauchten am Handy mehrere Sekunden, weil der Browser die Sternchen für Pflichtfelder auch an zugeklappten Formularen setzte. Jetzt erst beim Aufklappen.
+- Praxisherz-Agent unverändert 2.34.0.
+
 ## 0.22.0-beta.500
 
 - **Zuerst die Basis, dann das Modul Auswertung aktualisieren:** Auswertung 0.1.0-beta.6.

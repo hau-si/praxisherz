@@ -3,11 +3,11 @@ titel: Abrechnung auswerten
 kurz: Die Statistiken aus T2med je Quartal einlesen und sehen, was sich geändert hat.
 gruppe: Team und Praxis
 reihe: 155
-suche: dmp dokumentation disease management mehraufwand folgedokumentation fachgruppe prüfungsstelle hw0021 hw0024 wirtschaftlichkeitsprüfung auffälligkeit warnung rot gelb psychosomatik 03230 35100 35110 video prüfzeit auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand regelpakete bundesland hzv-verträge 97009 grundpauschale schätzung datensicherung sicherung automatisch ohne csv zuordnungsdatei t2med-server agent einrichten jetzt lesen alles jetzt lesen doppelt geklickt liest gerade wartet knopf gesperrt noch nicht geprüft patienten hinweise vergessene ziffer gestrichen chroniker hzv ohne kontakt ausblenden ziffern suchen kennzahlen acht quartale diagramm tabelle fallwert euro je patient hzv-anteil chroniker prüfzeit gesprächsvolumen fachgruppe vorher nachher excel pdf beträge ausblenden zuordnung zuordnungsdatei
+suche: richtigstellung richtigstellungsmitteilung nachmelden nachmeldung nachreichen abgelehnt chronikerpauschale abgelehnt einschreibung prüfen chroniker gestrichen honorarbescheid bescheid abrechnungsnachweis hävg kvb honorarzusammenstellung auszahlungsquote werte übernehmen pauschale abzug abweichung mengenbegrenzung kürzung obergrenze nachgeholt erfahrung aus bescheiden voraussichtlich dmp ohne termin dmp einladen dmp dokumentation disease management mehraufwand folgedokumentation fachgruppe prüfungsstelle hw0021 hw0024 wirtschaftlichkeitsprüfung auffälligkeit warnung rot gelb psychosomatik 03230 35100 35110 video prüfzeit auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand regelpakete bundesland hzv-verträge 97009 grundpauschale schätzung datensicherung sicherung automatisch ohne csv zuordnungsdatei t2med-server agent einrichten jetzt lesen alles jetzt lesen doppelt geklickt liest gerade wartet knopf gesperrt noch nicht geprüft patienten hinweise vergessene ziffer gestrichen chroniker hzv ohne kontakt ausblenden ziffern suchen kennzahlen acht quartale diagramm tabelle fallwert euro je patient hzv-anteil chroniker prüfzeit gesprächsvolumen fachgruppe vorher nachher excel pdf beträge ausblenden zuordnung zuordnungsdatei
 programm: /auswertung/
 symbol: statistik
-seiten: /auswertung/uebersicht#uebersicht /auswertung/patienten#patienten /auswertung/patienten/uebersicht#jeregel /auswertung/patienten/suche#ziffernsuche /auswertung/patienten/listen#ziffernsuche /auswertung/patienten/regeln#regeln /auswertung/ziffern?ansicht=vergleich#fachgruppe /auswertung/ziffern?ansicht=grenzen#grenzen /auswertung/einlesen#einlesen /auswertung/sicherung#sicherung /verwaltung/t2med?reiter=auswertung#sicherung /auswertung/zuschlaege#zuschlaege /auswertung/zuschlaege?ansicht=voraussetzungen#voraussetzungen
-stand: 25.12.2026
+seiten: /auswertung/uebersicht#uebersicht /auswertung/patienten#patienten /auswertung/patienten/uebersicht#jeregel /auswertung/patienten/suche#ziffernsuche /auswertung/patienten/listen#ziffernsuche /auswertung/patienten/nachmelden#nachmelden /auswertung/patienten/regeln#regeln /auswertung/ziffern?ansicht=vergleich#fachgruppe /auswertung/ziffern?ansicht=grenzen#grenzen /auswertung/einlesen#einlesen /auswertung/bescheide#bescheide /auswertung/sicherung#sicherung /verwaltung/t2med?reiter=auswertung#sicherung /auswertung/zuschlaege#zuschlaege /auswertung/zuschlaege?ansicht=voraussetzungen#voraussetzungen
+stand: 26.12.2026
 ---
 Das Modul „Auswertung“ vergleicht die Abrechnungsstatistik eines Quartals mit dem Vorjahr. Es zeigt, welche Ziffern deutlich häufiger oder seltener vorkommen, neu sind oder fehlen. Die Zahlen kommen aus drei Dateien aus T2med oder [nachts von selbst aus der Datensicherung](#sicherung).
 
@@ -151,7 +151,7 @@ Unter [[Ziffern suchen]] sehen Sie, bei wem eine Leistung in diesem Quartal noch
 
 Bei [[Zuschläge]] → [[Vorhaltepauschale]] führt ein Klick unter einer Voraussetzung zu den Patienten mit genau diesen Ziffern.
 
-Unter [[Listen]] stehen Chroniker, HZV-Patienten ohne Kontakt, mögliche HZV-Patienten, alte DMP-Dokumentationen und „Palliativ offen“.
+Unter [[Listen]] stehen Chroniker, HZV-Patienten ohne Kontakt, mögliche HZV-Patienten, alte DMP-Dokumentationen, „Vorsorge“, „Palliativ offen“ und [DMP ohne Termin](#dmpohnetermin).
 
 - **Noch ein Kontakt nötig:** Die Vorquartale reichen, in diesem fehlt noch etwas.
 - **Nicht da:** Sonst regelmäßig da, in diesem Quartal noch nicht.
@@ -162,10 +162,121 @@ Unter [[Listen]] stehen Chroniker, HZV-Patienten ohne Kontakt, mögliche HZV-Pat
 
 Die Chroniker lassen sich drucken und als Tabelle speichern.
 
+**Vorsorge:** Unter [[Listen]] → [[Vorsorge]] sehen Sie, ab wann Eingeschriebenen die nächste Gesundheitsuntersuchung zusteht. Ein Klick merkt alle im [Recall](/hilfe/recall#abstand) vor, auch wer erst später dran ist. Verschickt wird dadurch nichts. Wer nicht mehr über die HZV kommt, geht mit seiner Nummer mit, damit ein vorhandener Eintrag den Abstand der KV bekommt; neu vorgemerkt wird er nicht.
+
 > Achtung: Bestellen Sie niemanden nur wegen einer Ziffer ein.
 
+## DMP ohne Termin: einladen oder anrufen {#dmpohnetermin}
+Unter [[Patienten]] → [[Listen]] → [[DMP ohne Termin]] steht, wer in den letzten vier Quartalen eine DMP-Dokumentation hatte, in diesem Quartal aber noch keine und auch keinen Termin bis zum Quartalsende. „Dringend“ heißt: Schon für ein früheres Quartal fehlt eine Dokumentation. Reicht die Sicherung nicht bis zum Ende dieses Quartals, steht es nicht da.
+
+#### Einladen oder anrufen
+Klicken Sie in der Zeile auf [[Einladen]] oder [[Anrufen]]. Oder haken Sie mehrere an und klicken Sie unten auf [[Einladen oder anrufen]]. Wer Erinnerungen zugestimmt hat und E-Mail oder Handynummer hat, wird unter [Recall](/hilfe/recall) vorgemerkt, alle anderen stehen dort unter „Bitte anrufen“. Laden Sie die Seite nach etwa einer Minute neu, dann stehen oben die Zahlen. Wer nicht dazukam, zum Beispiel weil er keine Erinnerungen möchte, steht weiter in der Liste. In der Nachricht steht „Kontrolltermin“, solange Sie den Text am Anlass nicht ändern. Verschickt wird sie erst im Recall.
+
+#### Wenn der Patient schon da war
+Dann steht dort „War am … da“. Sehen Sie in der Akte nach, ob die Dokumentation noch fehlt. Bei „Hatte am … einen Termin“ ist die Sicherung älter als dieser Termin; ob es weitere gibt, zeigt erst die nächste.
+
+#### Jedes 2. Quartal
+Praxisherz geht von jedem Quartal aus. Ist jedes 2. Quartal vereinbart, zum Beispiel bei gut eingestelltem Asthma, klicken Sie auf [[Jedes 2. Quartal]]. Bei den anderen Programmen steht das hinter den drei Punkten. Zurück geht es genauso. Das bleibt gemerkt, auch wenn Sie den Rechner wechseln oder eine Datensicherung zurückspielen, bis jemand vier Quartale lang nicht mehr im DMP war.
+
+#### Von Hand erledigen
+Hinter den drei Punkten stehen [[Erledigt für dieses Quartal]] und [[Nicht mehr im Programm]]. Bei mehreren Programmen beenden Sie jedes für sich, bis dort wieder eine Dokumentation kommt. Unter „Ausgeblendet“ holen Sie den Patienten zurück. Mit einem Termin oder einer Dokumentation verschwindet er nach der nächsten Sicherung von selbst.
+
+> Klappt nicht: Steht oben „Termine sind nicht bekannt“, schalten Sie sie unter [Einstellungen](/auswertung/einstellungen#termine) ein oder prüfen Sie, ob die Sicherung noch ankommt. Solange kann jemand auf der Liste stehen, der schon einen Termin hat.
+
 ## Regeln der Hinweise {#regeln}
-Unter [[Regeln]] steht jede Frage mit ihrer Quelle. Bei manchen steht „Nicht prüfbar“ mit dem Grund. Ein Admin kann Regeln ausschalten und die Genehmigungen der Praxis eintragen.
+Unter [[Regeln]] steht jede Frage mit ihrer Quelle. Bei manchen steht „Nicht prüfbar“ mit dem Grund. Ein Admin kann Regeln ausschalten. Genehmigungen stehen in den Einstellungen unter „Ärzte und Qualifikationen“.
+
+## Ärzte und Qualifikationen {#qualifikationen}
+In den Einstellungen unter [[Ärzte und Qualifikationen]] steht an einer Stelle, was Ihre Ärzte und Ihre Praxis dürfen. Danach richten sich Zuschläge und Hinweise. Das kann nur der Admin.
+
+#### Arzt eintragen
+Klicken Sie auf [[Arzt hinzufügen]] und geben Sie den Namen ein. Was nicht an einer Person hängt, zum Beispiel NäPa oder Telemedizin, steht unter [[Praxis]].
+
+#### Teilnahme an der HZV
+Bei jedem Arzt steht [[Nimmt an der HZV teil]]. Wählen Sie alle Verträge, einzelne oder „nein“ und, wenn Sie es wissen, seit wann. Scheidet ein Arzt aus, tragen Sie „bis“ ein: Danach zählen seine Haken für die HZV nicht mehr, und sein Abrechnungsnachweis wird nicht mehr vermisst. Frühere Quartale bleiben, wie sie sind. Ist nur ein Arzt eingetragen, gelten ohne Antwort alle Verträge der Praxis. Bei mehreren Ärzten zählen Haken für die HZV erst, wenn Sie das beantwortet haben. Nimmt ein Arzt nicht teil, zählen seine Haken nur bei Verträgen, die auch Praxispartner gelten lassen.
+
+#### Haken setzen
+Haken Sie an, was KV oder HÄVG bestätigt haben, und klicken Sie auf [[Speichern]]. KV und HZV haben je einen eigenen Haken: Eine Genehmigung der KV ist noch keine Meldung zur HZV und umgekehrt.
+- **Gültig ab und bis:** Ohne Datum gilt der Haken für alle Quartale. Abgelaufenes zählt nicht mehr.
+- **Mehr:** Dort stehen die Quelle, ein eigenes Datum für die HZV, die Gerätegemeinschaft und je Vertrag, ob es gemeldet, nicht gemeldet oder noch offen ist. Gilt bei einem Vertrag ein anderes Datum, wählen Sie dort „gemeldet, anderes Datum“.
+- **Mehrere Ärzte:** Hat es einer, zählt es für die Praxis, bei der HZV nur nach seiner Teilnahme. Wo ein Vertrag es je Arzt verlangt, steht das dabei.
+
+#### Aus Abrechnungsnachweisen übernehmen
+Haben Sie Nachweise der HÄVG eingelesen, stehen oben Vorschläge. Bei mehreren Ärzten wählen Sie zuerst, wessen Nachweis es ist. Hat jeder Arzt einen eigenen Nachweis, bekommt er nur seine Merkmale; wem ein Nachweis gehört, wählen Sie unter [Bescheide](#bescheide). „Bei … nicht gemeldet. Vielleicht nachmelden?“ heißt: Bei einem anderen Vertrag ist es gemeldet, dort nicht. Ein Nachweis ändert nur seinen eigenen Vertrag. Steht bei Ihnen schon etwas anderes, ist der Vorschlag nicht angehakt. Den Haken der KV setzen Sie immer selbst.
+
+#### Liste abschließen
+Ohne Haken gilt eine Frage als offen. Haben Sie alles eingetragen, klicken Sie auf [[Liste ist vollständig]]. Dann fehlt, was keinen Haken hat.
+
+## Bescheide der HZV und der KV {#bescheide}
+Unter Auswertung → Einlesen → [[Bescheide]] lesen Sie die PDFs der HÄVG und der KV ein und vergleichen sie mit der Rechnung von Praxisherz. Sie brauchen dafür das Recht auf Geldbeträge.
+
+#### Bescheide einlesen
+1. Speichern Sie die PDFs auf dem PC: je HZV-Vertrag und Quartal den Abrechnungsnachweis der HÄVG, von der KV die Honorarzusammenstellung, die Bewertung des Zuschlags 03060 und die Richtigstellungsmitteilung.
+2. Ziehen Sie alle zusammen in das Feld. Vertrag und Quartal erkennt Praxisherz selbst.
+3. Klicken Sie am Ende auf [[Fertig, Zahlen ansehen]].
+
+> Danach: Je Datei steht eine Zeile mit dem Ergebnis da. Kommt ein neuerer Bescheid zum selben Vertrag und Quartal, ersetzt er den alten. Der Bescheid eines anderen Arztes oder einer anderen Betriebsstätte kommt dazu.
+
+> Klappt nicht: Eine Datei, die sich nicht lesen lässt, hält die anderen nicht auf. Nehmen Sie das vollständige PDF, keinen Scan und kein Foto.
+
+#### Mehrere Ärzte mit eigenem Nachweis
+Lesen Sie die Nachweise aller Ärzte ein. Praxisherz zählt sie zusammen und zeigt darunter jeden einzeln zum Aufklappen. Dort wählen Sie als Admin, wessen Nachweis es ist, oder löschen nur diesen einen. Mit zwei Betriebsstätten geht es bei der KV genauso.
+- **Fehlt noch einer:** Nehmen laut [Ärzte und Qualifikationen](#qualifikationen) mehr Ärzte am Vertrag teil, als Nachweise da sind, sagt Praxisherz das und hakt nichts an. Ist jemand ausgeschieden, tragen Sie dort bei seiner Teilnahme „bis“ ein.
+- **Nicht übernommen:** Auf einem der beiden fehlt die Nummer des Arztes. Fehlt sie auf dem vorhandenen, lesen Sie erst ihn noch einmal ein, dann den anderen. Fehlt sie auf dem neuen, lässt er sich nicht dazuzählen.
+- **Nur die Summe zu sehen:** Einzelne Nachweise zeigt Praxisherz nur mit dem Recht „Zahlen je Arzt sehen“.
+
+#### Werte übernehmen
+Als Admin sehen Sie Vorschläge aus allen Bescheiden zusammen, zum Beispiel Eingeschriebene, Patienten mit Kontakt und die Kürzung. Angehakt ist, was bei Ihnen noch leer ist. Steht schon etwas anderes da, sehen Sie beides und entscheiden selbst. Klicken Sie dann auf [[Angehakte übernehmen]].
+
+#### Berechnung und Bescheid
+Die Karte zeigt je Vertrag und für die KV, wie weit die Berechnung von Praxisherz neben Ihren Bescheiden lag. Daraus schlägt Praxisherz einen pauschalen Zuschlag oder Abzug für Quartale vor, zu denen noch kein Bescheid da ist.
+
+1. Sehen Sie zuerst unter „Quartale und größte Unterschiede“ nach. Lässt sich etwas gezielt einstellen, ist das besser als eine Pauschale.
+2. Prüfen Sie die Zahl im Feld. Sie können sie ändern, von -30 bis +30 Prozent.
+3. Klicken Sie auf [[Übernehmen]]. Steht dort „Trotzdem übernehmen“, ist der Vorschlag noch unsicher; der Grund steht daneben.
+> Danach: Bei Umsatz, Fallwerten und Zuschlägen steht die Zeile „Erfahrung aus Bescheiden“ und darunter „voraussichtlich“. Die reine Berechnung bleibt stehen.
+
+Die Pauschale gilt, bis Sie auf [[Ausschalten]] klicken. Ist der Bescheid eines Quartals eingelesen, wirkt sie dort nicht mehr. Bei einem neuen Bescheid bleibt Ihre Zahl, der neue Vorschlag steht daneben. Übernehmen kann ein Admin.
+
+#### Abzug wegen Mengenbegrenzung {#mengenbegrenzung}
+Die Karte „Abzug der HZV wegen Mengenbegrenzung“ zeigt je Vertrag, wie viel die HZV in Quartalen ohne Nachweis voraussichtlich abzieht. Grundlage sind nur die Abzüge, die Sie aus Ihren Nachweisen übernommen haben: der mittlere Wert aus höchstens vier Quartalen, nicht älter als zwei Jahre.
+
+- **Schon abgezogen:** Umsatz und Zuschläge stehen nach diesem Abzug da. Prozent, Betrag und Quartale stehen darunter.
+- **Kann noch steigen:** Holt die HZV Abzüge später nach, zählen sie zu dem Quartal, für das sie gelten. Ist das bei mindestens zwei Quartalen belegt, rechnet Praxisherz die übliche Nachholung ein.
+- **Unbekannt:** Ohne Nachweis zieht Praxisherz nichts ab und sagt das. Lesen Sie einen Nachweis ein.
+- **Selbst eintragen:** [[Von Hand eintragen]] gilt für alle Quartale ohne Nachweis. [[Zurück auf automatisch]] nimmt die Zahl zurück. Das kann ein Admin.
+
+#### Vergleich lesen
+- **Größter Unterschied oben:** Links steht der Bescheid, daneben Praxisherz. „–“ heißt, dass es dazu keine Zahl gibt. Auch solche Zeilen stehen oben, wenn es um viel Geld geht.
+- **Kürzung für frühere Quartale:** Holt ein Nachweis eine Kürzung nach, steht sie dort als eigene Zeile. Unter „Werte übernehmen“ wird sie dem Quartal vorgeschlagen, für das sie gilt. Sie zählt nur einmal, auch wenn Sie den Nachweis noch einmal einlesen.
+- **Beanstandete Leistungen:** Praxisherz zählt, wie oft welcher Grund vorkommt. Für abgelehnte Leistungen mit Wert entsteht eine Aufgabe unter [Nachmelden](#nachmelden).
+- **Summen gehen nicht auf:** Dann ist nichts angehakt. Bitte erst mit dem Papier vergleichen.
+
+> Achtung: Gespeichert werden Zahlen, nie die Datei und nie ein Name. Nur die Aufgaben zum [Nachmelden und Prüfen](#nachmelden) merken sich verschlüsselt die Patientennummer. Die PDFs selbst enthalten Patientendaten. Bewahren Sie sie so sicher auf wie die Akten.
+
+## Nachmelden und prüfen {#nachmelden}
+In der Richtigstellungsmitteilung steht, was die KV gestrichen hat, im Nachweis der HÄVG, was die HZV abgelehnt hat. Praxisherz macht daraus eine Aufgabenliste unter Auswertung → Patienten → [[Nachmelden]]. Sie brauchen dafür das Recht auf Hinweise je Patient.
+
+#### Aufgaben anlegen
+Lesen Sie die Mitteilung und die Nachweise unter [Bescheide](#bescheide) ein. Praxisherz sucht die betroffenen Patienten mit Name und Geburtsdatum im Verzeichnis der Praxis.
+
+> Klappt nicht: Passt niemand oder passen zwei, entsteht keine Aufgabe. Dann stehen die Zahl und die Seite im PDF da. Sehen Sie dort selbst nach.
+
+#### Das steht in der Liste
+- **In der HZV nachmelden:** Die KV hat Leistungen gestrichen, weil der Patient in der HZV eingeschrieben ist. Sie sehen Vertrag, Ziffern, was in der HZV eine eigene Ziffer hat und die Frist. Dasselbe gilt, wenn die KV einen ganzen Fall gestrichen hat.
+- **Chronikerpauschale gestrichen:** Prüfen Sie Dauerdiagnose, Kontakte in den Vorquartalen und ob der Patient als chronisch krank eingetragen ist. Der Hinweis steht auch beim Patienten.
+- **Abgelehnt, bitte prüfen:** Die HZV hat eine Leistung nicht bezahlt, zum Beispiel die Chronikerpauschale. Der Grund steht dabei, als Frage. Tragen Sie nur ein, was wirklich zutrifft.
+- **Einschreibung prüfen:** Der Patient war laut Nachweis am Tag der Leistung nicht im Vertrag.
+- **Kleine Beträge:** Patienten mit weniger als einem Euro stehen ganz unten.
+
+#### Aufgabe erledigen
+1. Öffnen Sie den Patienten in der Liste.
+2. Prüfen Sie, was dort steht. Zum Nachmelden legen Sie in T2med einen HZV-Fall für das Quartal an und übertragen die Leistungen. Tragen Sie nur ein, was gemacht und dokumentiert ist.
+3. Klicken Sie auf [[Erledigt]]. Ist nichts zu tun, wählen Sie unter [[Nicht nötig]] den Grund.
+
+> Danach: Der nächste Patient erscheint. Unter „Erledigt“ öffnen Sie eine Aufgabe wieder.
+
+> Gut zu wissen: Kommt ein neuerer Bescheid, bleibt Erledigtes erledigt. Nur wenn Leistungen dazukommen, steht die Aufgabe wieder da. Zeigt T2med, dass vermutlich nichts mehr zu tun ist, steht das dabei. Abhaken müssen Sie selbst.
 
 ## Vergleich mit der Fachgruppe {#fachgruppe}
 Unter [[Ziffern]] → [[Vergleich]] sehen Sie, wie oft Sie eine Ziffer im Vergleich zu anderen Hausarztpraxen abrechnen. Das gilt nur für die KV.
@@ -280,12 +391,12 @@ Unter [[Offene Fragen]] steht alles untereinander, was sich mit ja oder nein bea
 - **Vorschlag:** Steht unter einer Frage „Wahrscheinlich“, schließt Praxisherz das aus Ihren Zahlen. Gerechnet wird erst nach Ihrer Antwort.
 - **Unsicher?** Lassen Sie die Frage frei. Sie bleibt offen, und der Posten zählt nicht mit.
 
-Ändern lässt sich alles in den Einstellungen unter „Zuschläge der KV“ und „HZV-Pauschalen“. Dort stehen auch die Zahl der Ärzte und der Laborbonus.
+Ändern lässt sich alles in den Einstellungen unter „Zuschläge der KV“, „HZV-Pauschalen“ und [Ärzte und Qualifikationen](#qualifikationen). Dort stehen auch die Zahl der Ärzte und der Laborbonus.
 
 #### Zahlen zum Quartal
 Unter [[Zahlen zum Quartal]] stehen Zahlen, die sich jedes Quartal ändern, zum Beispiel die Eingeschriebenen je HZV-Vertrag. Zahlen aus dem Vorquartal schlägt Praxisherz nur vor.
 
-**Kürzung in der HZV:** Manche Verträge haben eine Obergrenze je Eingeschriebenem, zum Beispiel die AOK Bayern. Sie gilt für den Durchschnitt aller Ärzte, deshalb kann Praxisherz die Kürzung nicht selbst ausrechnen. Tragen Sie aus dem Abrechnungsnachweis (erste Seite) die Kürzung und die Gesamtsumme ein. Der Betrag wird vom Umsatz abgezogen. Quartale ohne Nachweis schätzt Praxisherz mit dem Anteil aus dem letzten Nachweis.
+**Kürzung in der HZV:** Manche Verträge haben eine Obergrenze je Eingeschriebenem, zum Beispiel die AOK Bayern. Sie gilt für den Durchschnitt aller Ärzte, deshalb kann Praxisherz die Kürzung nicht selbst ausrechnen. Tragen Sie aus dem Abrechnungsnachweis (erste Seite) die Kürzung und die Gesamtsumme ein, oder [lesen Sie den Nachweis ein](#bescheide). Der Betrag wird vom Umsatz abgezogen. Quartale ohne Nachweis schätzt Praxisherz aus Ihren letzten Abzügen, siehe [Abzug wegen Mengenbegrenzung](#mengenbegrenzung).
 
 > Achtung: Das ist eine Schätzung, nicht der Honorarbescheid. „Näherung“ heißt: Die Datei oder die Veröffentlichung reicht nicht für eine genaue Rechnung.
 
@@ -332,7 +443,7 @@ Dieselbe Ziffer kann in jedem Vertrag etwas anderes heißen und kosten. Praxishe
 ## Was gespeichert wird {#daten}
 Gespeichert werden je Ziffer nur Anzahl und Summe und wie oft jeder Arzt sie eingetragen hat. Die Datei selbst bleibt nicht auf dem Server. Eine Datei mit Angaben zu Patienten lehnt Praxisherz ab. LANR und BSNR übernimmt es nicht.
 
-**Hinweise je Patient:** Sind sie eingeschaltet, speichert Praxisherz je Patient Ziffern, Tage und einige Diagnosen, verschlüsselt und nur den letzten Stand. Namen kommen erst beim Anzeigen dazu. Nach 30 Tagen ohne neue Sicherung und beim Ausschalten wird alles gelöscht. In der Datensicherung ist es nicht enthalten.
+**Hinweise je Patient:** Sind sie eingeschaltet, speichert Praxisherz je Patient Ziffern, Tage und einige Diagnosen, verschlüsselt und nur den letzten Stand. Namen kommen erst beim Anzeigen dazu. Nach 30 Tagen ohne neue Sicherung und beim Ausschalten wird alles gelöscht. In der Datensicherung ist es nicht enthalten. Länger bleiben nur Ihre Vermerke „jedes 2. Quartal“ und „nicht mehr im Programm“ aus der Liste „DMP ohne Termin“ und die Liste „Nachmelden“, ebenfalls verschlüsselt.
 
 Zahlen je Benutzer, also auch je MFA, sind ausgeschaltet. Das wäre eine Leistungskontrolle von Beschäftigten. Wer sie einschaltet, sollte das vorher im Team klären.
 

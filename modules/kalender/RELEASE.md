@@ -1,5 +1,10 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.13
+
+- **Recall:** Mit „Termin vergeben“ und nach dem Verlegen erfährt der Recall den Tag des Termins (ohne Uhrzeit). So zählt bei der Gesundheitsuntersuchung das Kalenderjahr des Termins und nicht das des Klicks.
+- Wirkt mit der Basis ab 0.22.0-beta.501. Nur Tests, nicht auf der VM.
+
 ## 0.1.0-beta.12
 
 - **Warteliste und Recall:** Ein über die Warteliste zugesagter Termin wird dem Recall gemeldet (Patientennummer, Geburtsdatum, Terminart und Tag; nie Name oder Uhrzeit). Passt die Terminart zum Anlass, ist die Erinnerung erledigt.

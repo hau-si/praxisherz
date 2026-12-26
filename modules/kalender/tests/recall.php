@@ -62,17 +62,20 @@ check(!preg_match('/Eva|Beispiel|Vorsorge|1980/', (string)json_encode($m)), 'ohn
 $t = Speicher::zahl('SELECT termin FROM terminlinks WHERE id = 1');
 $tun(['aktion' => 'absagen', 'id' => (string)$t]); $m = $da(); check(count($m) === 2 && array_unique(array_column($m, 'stand')) === ['abgesagt'], 'abgesagt');
 $tun(['aktion' => 'zurueckholen', 'id' => (string)$t]); check(array_unique(array_column($da(), 'stand')) === ['vergeben'], 'zurückgeholt');
-$e = Termine::verlegen($k, $t, ['terminart' => $vor, 'beginn' => (string)uhr('2027-01-21', '08:10'), 'einschieben' => '1', 'mehr' => '1'], 'Carla'); RecallTermin::melden($k); check($da() === [], 'verlegt: nichts zu melden');
-Termine::verlegenZurueck($k, $e['id'], 'Carla'); RecallTermin::melden($k); check($da() === [], 'Verlegen zurückgenommen');
+$e = Termine::verlegen($k, $t, ['terminart' => $vor, 'beginn' => (string)uhr('2027-01-21', '08:10'), 'einschieben' => '1', 'mehr' => '1'], 'Carla'); RecallTermin::melden($k); $m = $da(); check(count($m) === 2 && array_unique(array_column($m, 'stand')) === ['verlegt'] && array_unique(array_column($m, 'tag')) === ['2027-01-21'], 'verlegt: nur der neue Tag: ' . json_encode($m)); RecallTermin::melden($k); check($da() === [], 'einmal');
+Termine::verlegenZurueck($k, $e['id'], 'Carla'); RecallTermin::melden($k); $m = $da(); check(count($m) === 2 && $m[0]['stand'] === 'verlegt' && $m[0]['tag'] !== '2027-01-21', 'Verlegen zurückgenommen');
 $b3 = $bitte($vor); $schritt(); check($da()[0]['adresse'] === '', 'hat schon einen Termin dieser Art: kein Link');
 
 // ---- Am Tresen: Verweis im Formular ----
 $ein = ['aktion' => 'vergeben', 'terminart' => $vor, 'beginn' => (string)uhr('2027-01-18', '08:20'), 'patient' => MAX, 'handy' => '', 'anlass' => 'Geheimes', 'von_seite' => 'vergeben', 'einschieben' => '1'];
 [$text] = $tun($ein + ['recall' => 'posten:17']); $m = $da();
-check(str_contains($text, 'Die Erinnerung im Recall ist damit erledigt.') && count($m) === 1 && $m[0]['posten'] === 17 && $m[0]['nummer'] === '4711' && $m[0]['geburt'] === '1970-04-01' && $m[0]['stand'] === 'vergeben' && !str_contains((string)json_encode($m), 'Geheimes'), 'Tresen: ' . $text . json_encode($m));
+check(str_contains($text, 'Die Erinnerung im Recall ist damit erledigt.') && count($m) === 1 && $m[0]['posten'] === 17 && $m[0]['nummer'] === '4711' && $m[0]['geburt'] === '1970-04-01' && $m[0]['stand'] === 'vergeben' && $m[0]['tag'] === '2027-01-18' && !str_contains((string)json_encode($m), 'Geheimes'), 'Tresen: ' . $text . json_encode($m));
 $r = PraxisherzKalender\Rueckgaengig::offen($k, 'carla'); $tun(['aktion' => 'rueckgaengig', 'id' => (string)$r['id']]); $m = $da(); check(count($m) === 1 && $m[0]['stand'] === 'abgesagt', '„Rückgängig“ gilt auch im Recall');
 [$text] = $tun(['beginn' => (string)uhr('2027-01-18', '08:30'), 'recall' => 'sono:0123456789abcdef', 'recall_fuer' => 'sono-schilddruese'] + $ein); $m = $da();
 check($m[0]['sono'] === '0123456789abcdef' && RecallTermin::artFuer('sono-schilddruese') === $vor && RecallTermin::artFuer('sono-herz') === '', 'aus Sono, Terminart gemerkt');
+// Verlegt, bevor die Basis „vergeben“ gelesen hat: Es bleibt „vergeben“, mit dem neuen Tag
+$tun(['beginn' => (string)uhr('2027-01-18', '08:50'), 'recall' => 'posten:18'] + $ein); $t = Speicher::zahl('SELECT MAX(id) FROM termine'); $e = Termine::verlegen($k, $t, ['terminart' => $vor, 'beginn' => (string)uhr('2027-01-21', '08:50'), 'einschieben' => '1', 'mehr' => '1'], 'Carla'); RecallTermin::melden($k);
+$m = $da(); check(count($m) === 1 && $m[0]['stand'] === 'vergeben' && $m[0]['tag'] === '2027-01-21', 'noch nicht gelesen: ' . json_encode($m)); Termine::absagen($k, $e['id'], 'Carla'); RecallTermin::melden($k); check($da()[0]['stand'] === 'abgesagt', 'danach abgesagt');
 [$text] = $tun(['beginn' => (string)uhr('2027-01-18', '08:40'), 'recall' => 'x:1', 'recall_fuer' => '../x', 'schon' => 1] + $ein); check($da() === [] && !str_contains($text, 'Recall'), 'fremder Verweis');
 check(str_contains(Aktionen::zurueck(['aktion' => 'vergeben', 'von_seite' => 'vergeben', 'terminart' => $vor, 'recall' => 'posten:17', 'recall_fuer' => 'sono-herz'], new InvalidArgumentException('x')), '&recall=posten:17&fuer=sono-herz'), 'bleibt nach einem Fehler');
 

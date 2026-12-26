@@ -5,7 +5,7 @@
 [module]
 id = "auswertung"
 name = "Auswertung"
-version = "0.1.0-beta.6"
+version = "0.1.0-beta.7"
 core_api = "22"
 description = "Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert, was ist neu, was ist verschwunden? Auf Wunsch auch: Bei wem fehlt etwas in der Abrechnung?"
 
@@ -59,7 +59,7 @@ wie = "ansehen"
 # Name, Alter und Geschlecht zu den Hinweisen; nur lesend
 [[connections]]
 id = "patienten"
-purpose = "Namen, Alter und Geschlecht zu den Hinweisen je Patient anzeigen"
+purpose = "Namen und Alter zu Hinweisen anzeigen, Patienten zu gestrichenen oder abgelehnten Leistungen finden"
 required = false
 
 # Fenster „Offene Ziffern“ über FHIR statt GDT: nur Patientennummer, Geburtsdatum und Name zum Aufruf; ab Werk aus (Einrichtung → T2med → Zugang je Modul)
@@ -78,10 +78,10 @@ id = "zeiten"
 purpose = "Bundesland für die Regelpakete und Sprechstunden zu Randzeiten für die Vorhaltepauschale"
 required = false
 
-# Angehakte Patienten an Praxis → Recall geben (nur Patientennummer und Anlass)
+# Angehakte Patienten an Praxis → Recall geben (Patientennummer und Anlass, bei Vorsorge auch Abstand und Datum der letzten)
 [[connections]]
 id = "arbeitsplatz"
-purpose = "Angehakte Patienten in den Recall oder auf die Anrufliste geben (nur Patientennummer und Anlass)"
+purpose = "Patienten in den Recall oder auf die Anrufliste geben (Nummer, Anlass, bei Vorsorge Abstand und letzter Tag)"
 required = false
 
 [[exchange]]

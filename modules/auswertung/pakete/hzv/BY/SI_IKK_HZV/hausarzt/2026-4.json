@@ -7,12 +7,12 @@
  "name": "IKK classic",
  "kurz": "IKK",
  "stand": "01.07.2025, gilt nach § 11 Abs. 6 fort",
- "fassung": 2,
+ "fassung": 3,
  "von": "2026-4",
  "geprueft_bis": "2027-1",
  "geprueft_am": "2026-12-26",
- "modul_ab": "0.1.0-beta.6",
- "braucht": {"bund/hausarzt": 1, "kv/BY/hausarzt": 2, "kranz/BY/SI_IKK_HZV": 1},
+ "modul_ab": "0.1.0-beta.7",
+ "braucht": {"bund/hausarzt": 2, "kv/BY/hausarzt": 2, "kranz/BY/SI_IKK_HZV": 1},
  "quellen": {
   "info_2409": {"name": "Infobrief IKK classic Bayern, Vertragsanpassung ab 4. Quartal 2024", "url": "https://www.hausaerzte-bayern.de/images/hzv/infobriefe/ikk-classic/2024_08_08_Vertragsanpassung_IKKclassic_V04_Bayern.pdf"},
   "anlage": {"name": "IKK classic, Honoraranlage ab 01.07.2025 (Fortgeltung)", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/ikk-classic/Honoraranlage_ab_01.07.25___IKK_classic_in_BY_Final.pdf"},
@@ -39,6 +39,7 @@
  },
  "kontakte": ["0000"],
  "chroniker": ["0003"],
+ "chronikerregel": {"kontakte": "Ein Kontakt im Quartal.", "diagnose": "Chronisch krank: Pflegegrad 3 bis 5, Grad der Behinderung ab 60 oder dauernd nötige ärztliche Behandlung.", "besonderheit": "Höchstens einmal im Quartal und viermal im Teilnahmejahr.", "quelle": "anlage", "stelle": "S. 2 und 3"},
  "leistungsgruppen": [
   {"id": "kontakte", "name": "Arztkontakte (0000)", "hzv": ["0000"]},
   {"id": "pauschalen", "name": "Pauschalen", "hzv": ["0004", "0005", "0005D"]},
@@ -96,11 +97,15 @@
   "gespraech": ["35100", "35110"],
   "besuch": ["1410", "1413", "1417"]
  },
+ "abstaende": {
+  "gu": {"fuer": "gu", "ziffern": ["@checkup"], "alter_ab": 35, "zeitraum": "2kalenderjahre", "quelle": "anlage", "stelle": "Ziffer 01732"}
+ },
  "regeln": [
   {"kennung": "hzv-grundpauschale-fehlt", "art": "vergessen", "wichtigkeit": 2, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_persoenlich_min": 1, "zeitraum": "quartal", "hat_nicht": ["0000", "@hzv_palliativ", "0002", "0004", "0005", "1112"], "eingeschrieben": true}, "braucht": ["einschreibung", "kontaktart"], "um": ["0000"], "frage": "Eingeschrieben und persönlich da. Fehlt die Grundpauschale 0000?", "warum": "Die Grundpauschale gilt nur beim gewählten Hausarzt.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "War persönlich da. Pauschale vergessen?"},
   {"kennung": "hzv-chroniker-fehlt", "art": "vergessen", "wichtigkeit": 2, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_min": 1, "zeitraum": "quartal", "hat_nicht": ["0003", "@hzv_palliativ", "0002", "0004", "0005"], "vorher": {"hat": ["0003"], "zeitraum": "4quartale"}, "eingeschrieben": true}, "braucht": ["einschreibung"], "um": ["0003"], "frage": "Im letzten Jahr stand die 0003. Ging es jetzt auch um die chronische Krankheit?", "warum": "Die 0003 gilt nur, wenn die chronische Krankheit in diesem Quartal behandelt wurde.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Stand früher da. Diesmal vergessen?"},
+  {"kennung": "hzv-chroniker-neu", "art": "moeglich", "wichtigkeit": 3, "bereich": "HZV", "versorgung": "hzv", "wenn": {"eingeschrieben": true, "kontakte_min": 1, "diagnose": "dmp", "diagnose_sicherheit": "G", "diagnose_vorher": "dmp", "zeitraum": "quartal", "hat_nicht": ["0003", "@hzv_palliativ", "0002", "0004", "0005"], "vorher_ohne": {"hat_nicht": ["0003"], "zeitraum": "4quartale"}}, "braucht": ["einschreibung", "diagnosen"], "um": ["0003"], "frage": "Gesicherte Dauerkrankheit ohne 0003: Ging es in diesem Quartal darum?", "warum": "Dann kann die 0003 gelten. Sie braucht einen Kontakt im Quartal und eine chronische Krankheit mit dauerhaftem Betreuungsbedarf.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
   {"kennung": "hzv-nicht-da", "art": "hzv", "wichtigkeit": 3, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_max": 0, "zeitraum": "quartal", "eingeschrieben": true}, "braucht": ["einschreibung"], "um": [], "unter": ["chroniker-nicht-da"], "frage": "Eingeschrieben, in diesem Quartal noch kein Kontakt. Steht eine Kontrolle an?", "warum": "Nur zur Übersicht. Ohne medizinischen Anlass bitte nicht einbestellen.", "quelle": "Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr) (Pauschalen nur mit Kontakt)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
-  {"kennung": "hzv-gu", "art": "moeglich", "wichtigkeit": 3, "bereich": "HZV Vorsorge", "versorgung": "hzv", "wenn": {"alter_ab": 35, "zeitraum": "2kalenderjahre", "hat_nicht": ["@checkup"], "kontakte_min": 1, "eingeschrieben": true}, "braucht": ["einschreibung"], "um": ["01732"], "frage": "Seit letztem Jahr bei uns keine Gesundheitsuntersuchung. Ansprechen?", "warum": "Sie steht in diesem Vertrag ab 35 Jahren alle zwei Jahre zu.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Gesundheitsuntersuchung ansprechen?"},
+  {"kennung": "hzv-gu", "art": "moeglich", "wichtigkeit": 3, "bereich": "HZV Vorsorge", "versorgung": "hzv", "wenn": {"zeitraum": "abstand:gu", "hat_nicht": ["@checkup"], "kontakte_min": 1, "eingeschrieben": true}, "braucht": ["einschreibung"], "um": ["01732"], "frage": "Seit letztem Jahr bei uns keine Gesundheitsuntersuchung. Ansprechen?", "warum": "Sie steht in diesem Vertrag ab 35 Jahren alle zwei Jahre zu.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Gesundheitsuntersuchung ansprechen?"},
   {"kennung": "hzv-partner-vertretung", "art": "gestrichen", "wichtigkeit": 1, "bereich": "HZV", "versorgung": "hzv", "wenn": {"zusammen": [["0000"], ["0004", "0005", "0005D"]], "zeitraum": "quartal"}, "frage": "Vertretung oder Zielauftrag neben der 0000: War es ein Praxispartner?", "warum": "Innerhalb derselben Praxis gibt es keine Vertreter- und keine Zielauftragspauschale. Leistungen des Partners zählen zum gewählten Hausarzt.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
   {"kennung": "impf-hzv-beruf", "art": "gestrichen", "wichtigkeit": 1, "bereich": "Impfungen", "versorgung": "hzv", "wenn": {"eingeschrieben": true, "zeitraum": "quartal", "hat": ["@impf_beruf_reise"], "abgerechnet_ueber": "hzv"}, "braucht": ["einschreibung", "weg"], "frage": "Berufs- oder Reise-Impfung in der HZV-Abrechnung. Gehört sie zur KV?", "warum": "Impfungen mit Zusatz V, W, X oder Y gehören nicht zum Vertrag und laufen über die KVB.", "quelle": "Bayerischer Hausärzteverband, HZV-Leistungen, Abschnitt Impfungen (abgerufen 2026-12-25); Bayerischer Hausärzteverband, FAQ zur HZV (Impfungen, Corona) (abgerufen 2026-12-25); Ziffernkranz (Anhang 1 zur Anlage 3) ab 01.10.2026", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
   {"kennung": "impf-hzv-covid", "art": "gestrichen", "wichtigkeit": 1, "bereich": "Impfungen", "versorgung": "hzv", "wenn": {"eingeschrieben": true, "zeitraum": "quartal", "hat": ["@impf_covid"], "abgerechnet_ueber": "hzv"}, "braucht": ["einschreibung", "weg"], "frage": "Corona-Impfung in der HZV-Abrechnung. Gehört sie zur KV?", "warum": "Corona-Impfungen sind im Vertrag nicht enthalten. Sie laufen auch bei eingeschriebenen Patienten über die KVB.", "quelle": "Bayerischer Hausärzteverband, FAQ zur HZV (Impfungen, Corona) (abgerufen 2026-12-25); Ziffernkranz (Anhang 1 zur Anlage 3) ab 01.10.2026", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
@@ -134,12 +139,33 @@
   {"id": "palliativ", "name": "Palliativpatienten", "art": "angabe", "betrag": 145.0, "feld": "pal"},
   {"id": "geriatrie", "name": "Besuche geriatrischer Patienten", "art": "angabe", "betrag": 15.0, "feld": "ger"}
  ],
+ "merkmale": [
+  {"ist": "ultraschall", "texte": ["Abdominelle Sonographie"], "partner": true},
+  {"ist": "geriatrie_hzv", "texte": ["Geriatrische Versorgungsstrukturen in der HZV"]},
+  {"ist": "arriba", "texte": ["Shared-Decision-Making (arriba)"]},
+  {"ist": "sono_schilddruese", "texte": ["Sonographie Schilddrüse"], "partner": true},
+  {"ist": "psychosomatik", "texte": ["Psychosomatik"], "angabe": "psycho", "je_arzt": true, "ab": "folge"}
+ ],
  "nicht": [
   ["Chronikerpauschale (P3)", "steht schon mit Betrag in der Datei"],
   ["Vergütungsobergrenze", "ein Betrag je Patient steht in diesem Vertrag nicht"],
   ["Ziffern mit 0 € im Ziffernkranz", "sind in der Pauschale enthalten"],
   ["Geriatrie, Palliativ und Pharmakotherapie ohne Eintrag", "Diagnosen und Quoten stehen nicht in der Datei"]
  ],
+ "nachweis": {
+  "geprueft": true,
+  "erkennung": ["IKK classic", "IKK"],
+  "zeilen": [
+   {"id": "p1", "texte": ["P1 Infrastrukturpauschale"], "posten": "p1"},
+   {"id": "p2", "texte": ["Behandlungspauschale P2"], "posten": "p2"},
+   {"id": "p3", "texte": ["Besondere Betreuungspauschale für chronisch Erkrankte"], "ziffern": ["0003"], "zaehlt": "c"},
+   {"id": "z_palliativ", "texte": ["Zuschlag Palliativbehandlung"], "posten": "palliativ"},
+   {"id": "z_verah", "texte": ["VERAH-Zuschlag"], "posten": "verah"},
+   {"id": "z_psycho", "texte": ["Psychosomatik-Zuschlag"], "posten": "psycho"},
+   {"id": "pharma_gruen", "texte": ["Zuschlag Rat. Pharmakotherapie Grün"], "posten": "pharma"},
+   {"id": "pharma_rot", "texte": ["Zuschlag Rat. Pharmakotherapie Rot 1"], "posten": "pharma"}
+  ]
+ },
  "frueher": [
   {"ab": "2024-4", "bis": "2025-2", "stand": "Infobrief zum 4. Quartal 2024", "stelle": "S. 1 und 2", "quellen": {"anlage": "info_2409"}, "posten": {"p1": {"name": "Strukturpauschale (P1), 24,00 € im Jahr", "betrag": 6.0}, "p2": {"betrag": 42.0}}, "naeherung": {"grippe": "2025-3", "psycho": "2025-3", "verah": "2025-3", "palliativ": "2025-3"}},
   {"ab": "2025-3", "bis": "2026-3", "stand": "01.07.2025", "stelle": "S. 1 bis 4"}

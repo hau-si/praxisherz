@@ -28,11 +28,12 @@ final class FragenAnsicht extends Ansicht {
     /** @param array<string,string> $wer Verträge, die danach fragen @param array{betrag:int, hoechstens:bool}|null $um */
     private static function frage(string $f, array $x, array $wer, ?array $um, string $tipp, array $a): string {
         [, $art, $name, $hilfe, , $wahl] = $x; $id = 'f-' . ZuschlagAnsicht::id($f); $o = ''; $i = 0;
-        if ($art === 'komma') $o = '<input id="' . $id . '" name="a[' . self::h($f) . ']" inputmode="decimal" maxlength="10" autocomplete="off" aria-labelledby="' . $id . '-t">';
+        $hier = Angaben::zentral($f); if ($hier && $art !== 'ja') $o = '<p id="' . $id . '">Setzen Sie die Haken dazu unter ' . QualifikationAnsicht::link() . '.</p>';
+        elseif ($art === 'komma') $o = '<input id="' . $id . '" name="a[' . self::h($f) . ']" inputmode="decimal" maxlength="10" autocomplete="off" aria-labelledby="' . $id . '-t">';
         else foreach ($art === 'ja' ? ['1' => 'ja', '0' => 'nein'] : $wahl as $w => $t) $o .= '<label class="check"><input type="radio"' . ($i++ === 0 ? ' id="' . $id . '"' : '') . ' name="a[' . self::h($f) . ']" value="' . self::h((string)$w) . '"> ' . self::h((string)$t) . '</label>';
         $b = $um === null ? '' : DazuAnsicht::etwa($um);
-        return '<div class="aw-feld aw-frage"' . ($art === 'komma' ? '' : ' role="radiogroup" aria-labelledby="' . $id . '-t"') . '><p id="' . $id . '-t"><strong>' . self::h($name) . '</strong>' . ($hilfe !== '' ? ' ' . \PraxisherzModul::hilfe($hilfe) : '') . ($b !== '' ? ' <span class="aw-um">' . $b . '</span>' : '') . '</p>'
-            . ($tipp !== '' ? '<p class="aw-tipp">' . self::h($tipp) . '</p>' : '') . '<div class="aw-wahl">' . $o . '</div>' . self::jeVertrag($f, $x, $wer, $a) . '</div>';
+        return '<div class="aw-feld aw-frage"' . ($art === 'komma' || ($hier && $art !== 'ja') ? '' : ' role="radiogroup" aria-labelledby="' . $id . '-t"') . '><p id="' . $id . '-t"><strong>' . self::h($name) . '</strong>' . ($hilfe !== '' ? ' ' . \PraxisherzModul::hilfe($hilfe) : '') . ($b !== '' ? ' <span class="aw-um">' . $b . '</span>' : '') . '</p>'
+            . ($tipp !== '' ? '<p class="aw-tipp">' . self::h($tipp) . '</p>' : '') . '<div class="aw-wahl">' . $o . '</div>' . ($hier ? ($art === 'ja' ? (count($wer) > 1 && count($l = array_filter($wer, static fn(string $v): bool => !isset($a["$f.$v"]), ARRAY_FILTER_USE_KEY)) < count($wer) ? '<p class="muted">Noch offen bei ' . self::h(implode(', ', $l)) . '. Ihre Antwort gilt nur dafür.</p>' : '') . '<p class="muted">Die Antwort steht dann unter ' . QualifikationAnsicht::link() . '. Dort lassen sich Arzt und Datum ergänzen.</p>' : '') : self::jeVertrag($f, $x, $wer, $a)) . '</div>';
     }
 
     /** Abweichende Antwort für einzelne Verträge; '' = die Frage stellt nur einer. @param array<string,string> $wer @param array<string,mixed> $a dauerhafte Angaben */

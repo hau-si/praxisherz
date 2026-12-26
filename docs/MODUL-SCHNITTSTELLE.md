@@ -1800,9 +1800,10 @@ Kalender, die Uhrzeit nie an die Basis; Terminart und Tag nur bei einem Termin �
 - `recall-<16 Hex>.json` (Kalender → Basis), zwei Arten:
   - `{"was": "link", "link": "<32 Hex>", "adresse": "https://…"}` – leere Adresse = es geht nicht (keine freie Zeit, schon ein Termin dieser Art). Kommt 15 Minuten keine Antwort,
     geht die Nachricht ohne eigenen Link hinaus.
-  - `{"was": "termin", "stand": "vergeben"|"abgesagt", …}` mit genau einem Verweis: `link` (32 Hex), `posten` (Nummer der Erinnerung) oder `sono` (Kennung aus der Meldung von
+  - `{"was": "termin", "stand": "vergeben"|"verlegt"|"abgesagt", "tag": "JJJJ-MM-TT", …}` mit genau einem Verweis: `link` (32 Hex), `posten` (Nummer der Erinnerung) oder `sono` (Kennung aus der Meldung von
     Sono); bei `posten` und `sono` dazu `nummer` und `geburt`, die zum Eintrag passen müssen. „vergeben“ erledigt die Erinnerung, „abgesagt“ holt sie zurück
-    („abgesagt“ heißt auch: nicht erschienen, bis 7 Tage nach dem Termin). Verlegen meldet nichts.
+    („abgesagt“ heißt auch: nicht erschienen, bis 7 Tage nach dem Termin). `tag` (nicht bei „abgesagt“, ab Kalender beta.13) = Tag des Termins: Von ihm aus rechnet die Basis die nächste Erinnerung, ohne ihn von heute.
+    „verlegt“ = nur ein neuer Tag, hakt nie ab; hat die Basis „vergeben“ noch nicht gelesen, kommt „vergeben“ mit dem neuen Tag.
   - **Termin über die Warteliste:** `{"was": "termin", "warteliste": true, "stand": "vergeben", "nummer": "4711", "geburt": "1970-04-01", "art": "<Kennung der Terminart>", "tag": "JJJJ-MM-TT"}`, sobald ein Patient
     ein Angebot annimmt oder als Wartender einen Termin dieser Terminart bekommt. Der Kalender weiß nicht, ob jemand im Recall steht, und schickt es deshalb für jeden mit Patientennummer. Neuer Tag oder andere Terminart: dieselbe
     `kennung` noch einmal; weg: `{…, "warteliste": true, "stand": "abgesagt"}` ohne Patient. Die Basis (`Recall::wartelisteMeldung`) hakt nur ab, wenn genau eine offene Erinnerung des Patienten einen Anlass mit
@@ -2539,8 +2540,18 @@ einmal am Tag; älter als drei Tage zählt nicht. Die Auswertung nimmt den früh
 ### Auswahl für Recall und Anrufliste (Auswertung → Basis)
 
 Ordner der Verbindung `arbeitsplatz` der Auswertung. Die Anlässe kommen in `erinnerung-anlaesse.json` wie bei Dokumente; ohne diese Datei oder ohne das Recht für den Recall gibt es keine Knöpfe.
-`recall-auswahl-<Kennung>.json` (0660, höchstens 8 KB): `{"format": 1, "kennung": "<16 Hex>", "ziel": "recall", "anlass": 7, "wer": "Carla Muster", "zeit": 1790000000, "nummern": ["4711"]}`, `ziel` `recall` oder `anruf`, höchstens 200 Nummern.
+Nur hier gibt es dazu `"fuer": "dmp"` an dem Anlass für DMP-Patienten ohne Termin („DMP-Kontrolle“, nach außen „Kontrolltermin“). `id` -1 heißt: Die Basis legt ihn bei der ersten Auswahl an, wie 0 den „Kontrolltermin“.
+`recall-auswahl-<Kennung>.json` (0660, höchstens 1 MB): `{"format": 1, "kennung": "<16 Hex>", "ziel": "recall", "anlass": 7, "wer": "Carla Muster", "zeit": 1790000000, "nummern": ["4711"]}`, `ziel` `recall`, `anruf` oder `beide`, höchstens 200 angehakte Nummern, bei „für alle eingeschriebenen“ 5000 je Datei.
+
+Freiwillig, nur bei Anlässen mit `fuer` (`gu` | `haut`, steht mit `auto` in `erinnerung-anlaesse.json`) und Ziel `recall`: `"abstand": {"4711": ["2j", "2025-09-14", "hzv"]}` = je Nummer Abstand (`1j` bis `20j` = jedes n-te Kalenderjahr,
+`24m` = Monate, `einmal`), letzte Untersuchung (Tag, Monat `JJJJ-MM` oder leer) und `hzv` oder `kv`. **Nie der Vertrag.** Die Basis merkt daraus vor: fällig am 1. Januar des Jahres, in dem sie wieder zusteht; ohne letzte heute; `einmal` mit bekannter letzter wird nicht vorgemerkt. Wurde in der Praxis seither abgehakt, zählt der Tag des Abhakens, außer die gelieferte Untersuchung liegt höchstens 90 Tage davor und war beim Vormerken noch nicht bekannt (nachgetragen).
+Ist jemand schon vorgemerkt, gilt der neue Abstand. Verschoben wird nur ein Eintrag, der erst später fällig ist und noch keinen Termin hat („x Abstände angepasst“); von Hand gewählter Abstand und von Hand gesetztes Datum bleiben.
+`"nur": ["4712"]` = diese Nummern höchstens anpassen, nicht neu vormerken (nicht mehr eingeschrieben). Aus der Datei der Basis darf das Modul schließen, ob ein Anlass von selbst verschickt; Patienten stehen dort nie.
+
+`beide` = die Basis teilt auf: Wer Erinnerungen zugestimmt hat und E-Mail oder Handynummer hat, wird vorgemerkt, alle anderen kommen auf die Liste „Bitte anrufen“. Wer Erinnerungen abgelehnt hat, kommt wie bei den anderen Zielen auf keine von beiden.
 **Nie Name, Ziffer oder Grund.** Die Basis (`Recall::auswahlMeldungen`) trägt nur Patienten aus dem Verzeichnis ein, jeden Anlass einmal; Verstorbene und „nicht mehr bei uns“ bleiben weg. Die Recall-Seite nennt Zahl und Gründe. Verschickt wird dadurch nichts; steht der Anlass auf „von selbst“, kommen die Fälligen wie alle anderen auf die Tagesliste.
+Rückmeldung `recall-ergebnis.json` (Basis → Auswertung, 0644, nur Zahlen, die letzten 60): `{"format": 1, "ergebnisse": [{"kennung": "<16 Hex>", "zeit": 1790000060, "ziel": "beide", "zahlen": {"neu": 19, "anruf": 7, "schon": 2, "nein": 1}, "nicht": [4]}]}`.
+`neu` = eingetragen, bei `beide` davon `anruf` auf der Anrufliste; `schon`, `kuerzlich`, `nein`, `weg`, `fehlen` = nicht eingetragen. Null fehlt. `nicht` = Plätze (ab 0) in `nummern`, die nirgends dazukamen, ohne den Grund; `schon` gehört nicht dazu. Die Auswertung zeigt diese Patienten wieder als offen.
 
 ### Zuordnung für diese Lieferungen
 

@@ -12,7 +12,7 @@ class Ansicht {
     public static bool $tabelle = false;
     public static string $csrf = '';
     private const SEITEN = ['/patienten' => ['Patienten', 'team', 'patienten'], '/' => ['Übersicht', 'statistik', 'ansehen'], '/ziffern' => ['Ziffern', 'liste', 'ansehen'], '/zuschlaege' => ['Zuschläge', 'euro', 'ansehen'], '/einlesen' => ['Einlesen', 'import', 'einlesen'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'admin']];
-    private const TITEL = ['/zuschlaege' => 'Zuschläge und Pauschalen', '/einlesen' => 'Statistik einlesen', '/sicherung' => 'Zahlen aus T2med'];
+    private const TITEL = ['/zuschlaege' => 'Zuschläge und Pauschalen', '/einlesen' => 'Statistik einlesen', '/sicherung' => 'Zahlen aus T2med', '/bescheide' => 'Bescheide'];
     /** Fester Wortlaut; steht am Fuß jeder Seite, auf Ausdrucken und in Dateien, nie im Agent */
     public const HAFTUNG = 'Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.';
     public const GELD = 'Summen, wie sie in der Statistik von T2med stehen. Wo dort ein Betrag fehlt oder eine geprüfte Regel etwas anderes sagt, gilt der Betrag von Praxisherz. Ohne Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und ohne HZV-Grundpauschalen; nicht der Auszahlungsbetrag. Mit den Zuschlägen rechnet die Übersicht, einzeln stehen sie unter „Zuschläge“.';
@@ -33,14 +33,14 @@ class Ansicht {
     public static function titel(string $route): string { return self::TITEL[$route] ?? self::SEITEN[$route][0]; }
     public static function kopfzeile(string $route): string {
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Auswertung</p><h1>' . self::titel($route) . '</h1></div><nav class="start-tools" aria-label="Auswertung">';
-        $hier = in_array($route, ['/einlesen', '/sicherung'], true) ? (self::$r['ansehen'] ? '/' : '/einlesen') : $route;
+        $hier = in_array($route, ['/einlesen', '/sicherung', '/bescheide'], true) ? (self::$r['ansehen'] ? '/' : '/einlesen') : $route;
         foreach (self::leiste() as $p => [$t, $s, $recht]) if (self::$r[$recht]) $o .= '<a class="button ' . ($p === $hier ? 'primary' : 'secondary') . ' mit-icon" href="' . self::a($p === '/' && self::$patienten ? '/uebersicht' : ($p === '/patienten' && self::$patienten ? '/' : $p)) . '"' . ($p === $route ? ' aria-current="page"' : '') . '>' . self::ico($s) . $t . '</a>';
         return $o . '</nav></header>';
     }
     /** Zwei Wege zu den Zahlen: Reiter auf „Einlesen“ und „Zahlen aus T2med“ */
     protected static function wege(string $route): string {
         $o = '<nav class="unter-reiter" aria-label="Woher die Zahlen kommen">';
-        foreach (['/einlesen' => ['Dateien', 'einlesen'], '/sicherung' => ['Zahlen aus T2med', '']] as $p => [$t, $recht]) if ($recht === '' || self::$r[$recht]) $o .= '<a href="' . self::a($p) . '"' . ($p === $route ? ' aria-current="page"' : '') . '>' . $t . '</a>';
+        foreach (['/einlesen' => ['Dateien', 'einlesen'], '/sicherung' => ['Zahlen aus T2med', ''], '/bescheide' => ['Bescheide', 'betraege']] as $p => [$t, $recht]) if ($recht === '' || self::$r[$recht]) $o .= '<a href="' . self::a($p) . '"' . ($p === $route ? ' aria-current="page"' : '') . '>' . $t . '</a>';
         return $o . '</nav>';
     }
     /**

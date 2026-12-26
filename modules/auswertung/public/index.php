@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzAuswertung\{Ansicht, CsvQuelle, Einlesen, EinlesenAnsicht, Einst, EinstAnsicht, Gruppen, Hinweise, Konflikt, Quartal, Regeln, Speicher, StartAnsicht, Vergleich, ZiffernAnsicht, ZuschlagAnsicht, Angaben, Regelstand, Empfang, Huelle, Lieferung, Sicherung, SicherungAnsicht, Patienten, PatientenAnsicht, HinweisEmpfang, Lieferstand, Fenster, RegelEinst, RegelAnsicht, Ziffernsuche, Auslassen, Rechnungen, Termine, Uebergabe, Export, Kennzahlen, Marken, Pruefzeit, Zahl, ChronikerListe, NochNie, RegelListe, Pruefstatistik, VergleichAnsicht, Warnung, Preisliste};
+use PraxisherzAuswertung\{Ansicht, Bescheid, BescheidAnsicht, BescheidTeile, BescheidWerte, CsvQuelle, Einlesen, EinlesenAnsicht, Einst, EinstAnsicht, Gruppen, Hinweise, Konflikt, Quartal, Regeln, Speicher, StartAnsicht, Vergleich, ZiffernAnsicht, ZuschlagAnsicht, Angaben, Regelstand, Empfang, Huelle, Lieferung, Sicherung, SicherungAnsicht, Patienten, PatientenAnsicht, HinweisEmpfang, Lieferstand, Fenster, RegelEinst, RegelAnsicht, Ziffernsuche, Auslassen, Rechnungen, Termine, Uebergabe, Export, Kennzahlen, Marken, Pruefzeit, Zahl, ChronikerListe, Dmp, DmpListe, NochNie, RegelListe, Pruefstatistik, VergleichAnsicht, Warnung, Preisliste, Nachmelden, NachmeldenAnsicht, Qualifikationen, Erfahrung, Kuerzung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -126,16 +126,24 @@ try {
         } catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
         catch (Konflikt $e) { $json(['error' => $e->getMessage()], 409); }
     }
+    if ($rel === '/bescheide/lesen') {      // ein PDF je Anfrage, gespeichert werden nur Zahlen
+        if (!$r['einlesen'] || !$r['betraege'] || $fremd) $json(['error' => 'Dafür fehlt das Recht.'], 403);
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try { $x = Bescheid::einlesen($koerper(Bescheid::MAX), $wer); Einlesen::aufraeumen(); $json(['ergebnisse' => array_map(BescheidAnsicht::ergebnis(...), $x)]); }
+        catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+    }
     if ($rel === '/aktion') {
         if ($methode !== 'POST') { http_response_code(405); exit("Nur POST.\n"); }
         $f = static fn(string $n): string => is_string($_POST[$n] ?? null) ? $_POST[$n] : '';
         $aktion = $f('aktion');
-        $recht = ['geprueft' => 'ansehen', 'geprueft-weg' => 'ansehen', 'zurueck' => 'einlesen', 'entfernen' => 'einlesen', 'pruefstelle-weg' => 'einlesen', 'warn-gelb' => 'admin', 'sicherung-weg' => 'einlesen', 'paket' => 'admin', 'land' => 'admin', 'hinweise' => 'admin', 'personen' => 'admin', 'je-benutzer' => 'admin', 'gruppe' => 'admin', 'gruppe-weg' => 'admin', 'gruppen-vorgabe' => 'admin', 'aufbewahrung' => 'admin', 'angaben-kv' => 'admin', 'angaben-hzv' => 'admin', 'fragen' => 'admin', 'betraege' => 'admin', 'betrag-zurueck' => 'admin', 'quartal' => 'admin',
-            'hinweis-geprueft' => 'patienten', 'hinweis-aus' => 'patienten', 'hinweis-immer' => 'patienten', 'hinweis-jahr' => 'patienten', 'hinweis-wieder' => 'patienten', 'suche-merken' => 'patienten', 'suche-weg' => 'patienten', 'uebergeben' => 'patienten', 'termine' => 'admin', 'ziffer-weg' => 'patienten', 'ziffer-wieder' => 'patienten', 'regel' => 'admin', 'regel-angaben' => 'admin', 'hinweise-wenig' => 'admin', 'marke' => 'einlesen', 'marke-weg' => 'einlesen', 'vergleich' => 'admin', 'pruefzeit-arzt' => 'admin', 'preis' => 'admin', 'preis-weg' => 'admin'][$aktion] ?? null;
-        if ($fremd || $recht === null || !$r[$recht]) $k->verweigern();
+        $recht = ['geprueft' => 'ansehen', 'geprueft-weg' => 'ansehen', 'zurueck' => 'einlesen', 'entfernen' => 'einlesen', 'pruefstelle-weg' => 'einlesen', 'bescheid-weg' => 'einlesen', 'bescheid-arzt' => 'admin', 'bescheid-werte' => 'admin', 'bescheid-erfahrung' => 'admin', 'bescheid-erfahrung-aus' => 'admin', 'bescheid-abzug' => 'admin', 'bescheid-abzug-auto' => 'admin', 'warn-gelb' => 'admin', 'sicherung-weg' => 'einlesen', 'paket' => 'admin', 'land' => 'admin', 'hinweise' => 'admin', 'personen' => 'admin', 'je-benutzer' => 'admin', 'gruppe' => 'admin', 'gruppe-weg' => 'admin', 'gruppen-vorgabe' => 'admin', 'aufbewahrung' => 'admin', 'angaben-kv' => 'admin', 'angaben-hzv' => 'admin', 'fragen' => 'admin', 'betraege' => 'admin', 'betrag-zurueck' => 'admin', 'quartal' => 'admin',
+            'hinweis-geprueft' => 'patienten', 'hinweis-aus' => 'patienten', 'hinweis-immer' => 'patienten', 'hinweis-jahr' => 'patienten', 'hinweis-wieder' => 'patienten', 'nachmelden-fertig' => 'patienten', 'nachmelden-nicht' => 'patienten', 'nachmelden-wieder' => 'patienten', 'suche-merken' => 'patienten', 'suche-weg' => 'patienten', 'uebergeben' => 'patienten', 'vormerken-alle' => 'patienten', 'dmp-weiter' => 'patienten', 'dmp-merken' => 'patienten', 'termine' => 'admin', 'qualifikationen' => 'admin', 'qualifikation-weg' => 'admin', 'qualifikationen-fertig' => 'admin', 'qualifikationen-nachweis' => 'admin', 'ziffer-weg' => 'patienten', 'ziffer-wieder' => 'patienten', 'regel' => 'admin', 'regel-angaben' => 'admin', 'hinweise-wenig' => 'admin', 'marke' => 'einlesen', 'marke-weg' => 'einlesen', 'vergleich' => 'admin', 'pruefzeit-arzt' => 'admin', 'preis' => 'admin', 'preis-weg' => 'admin'][$aktion] ?? null;
+        if ($fremd || $recht === null || !$r[$recht] || str_starts_with($aktion, 'bescheid-') && !$r['betraege']) $k->verweigern();
         $q = Quartal::gueltig($f('q')) ? $f('q') : '';
+        $mehrere = is_array($_POST['p'] ?? null); $angehakt = array_values(array_filter((array)($_POST['p'] ?? []), 'is_string'));      // Listen: p[] der Angehakten, bei einem Knopf in der Zeile nur p
         if ($recht === 'patienten') $_POST = array_filter($_POST, 'is_string');
-        $heim = match (true) { $aktion === 'fragen' => '/zuschlaege?ansicht=fragen' . ($q !== '' ? '&q=' . $q : ''), $aktion === 'uebergeben' => Ziffernsuche::heim($_POST), $aktion === 'termine' => '/einstellungen#termine', str_starts_with($aktion, 'preis') => '/einstellungen#preise', str_starts_with($aktion, 'marke') => '/uebersicht?' . http_build_query(['q' => $q] + (isset(Kennzahlen::REIHEN[$f('k')]) ? ['k' => $f('k')] : [])), in_array($aktion, ['vergleich', 'pruefzeit-arzt', 'warn-gelb'], true) => '/einstellungen#uebersicht', str_starts_with($aktion, 'hinweis-') => PatientenAnsicht::zurueck($_POST), str_starts_with($aktion, 'suche-') => '/patienten/suche' . ($q !== '' ? '?q=' . $q : ''), str_starts_with($aktion, 'ziffer-') => '/patienten/uebersicht' . ($q !== '' ? '?q=' . $q : '') . '#nochnie', $aktion === 'hinweise-wenig' => '/patienten', $aktion === 'regel-angaben' => '/patienten/regeln#angaben', $aktion === 'regel' => '/patienten/regeln?auf=' . rawurlencode($f('auf')) . '#' . rawurlencode($f('auf')), in_array($aktion, ['geprueft', 'geprueft-weg', 'zurueck'], true) => '/' . ($q !== '' ? '?q=' . $q : ''), $aktion === 'entfernen' => '/einlesen#bestand', $aktion === 'pruefstelle-weg' => '/einlesen#pruefstelle', $aktion === 'sicherung-weg' => '/sicherung', $aktion === 'quartal' => '/zuschlaege?ansicht=zahlen' . ($q !== '' ? '&q=' . $q : ''), default => '/einstellungen' . ($q !== '' ? '?q=' . $q : '') . '#' . (['paket' => 'paket', 'land' => 'paket', 'hinweise' => 'hinweise', 'personen' => 'personen', 'je-benutzer' => 'personen', 'aufbewahrung' => 'aufbewahrung', 'angaben-kv' => 'zuschlaege', 'angaben-hzv' => 'hzvpauschalen', 'betraege' => 'betraege', 'betrag-zurueck' => 'betraege'][$aktion] ?? 'gruppen') };
+        $heim = match (true) { str_starts_with($aktion, 'bescheid-') => '/bescheide' . ($q !== '' ? '?q=' . $q : ''), $aktion === 'fragen' => '/zuschlaege?ansicht=fragen' . ($q !== '' ? '&q=' . $q : ''), in_array($aktion, ['uebergeben', 'vormerken-alle', 'dmp-weiter', 'dmp-merken'], true) => Ziffernsuche::heim($_POST), $aktion === 'termine' => '/einstellungen#termine', str_starts_with($aktion, 'qualifikation') => '/einstellungen' . (preg_match('/^(praxis|offen|a[0-9a-f]{8})$/D', $f('arzt')) && $aktion === 'qualifikationen' ? '?qo=' . $f('arzt') : '') . '#qualifikationen', str_starts_with($aktion, 'preis') => '/einstellungen#preise', str_starts_with($aktion, 'marke') => '/uebersicht?' . http_build_query(['q' => $q] + (isset(Kennzahlen::REIHEN[$f('k')]) ? ['k' => $f('k')] : [])), in_array($aktion, ['vergleich', 'pruefzeit-arzt', 'warn-gelb'], true) => '/einstellungen#uebersicht', str_starts_with($aktion, 'hinweis-') => PatientenAnsicht::zurueck($_POST), str_starts_with($aktion, 'nachmelden-') => NachmeldenAnsicht::ziel($k, $_POST), str_starts_with($aktion, 'suche-') => '/patienten/suche' . ($q !== '' ? '?q=' . $q : ''), str_starts_with($aktion, 'ziffer-') => '/patienten/uebersicht' . ($q !== '' ? '?q=' . $q : '') . '#nochnie', $aktion === 'hinweise-wenig' => '/patienten', $aktion === 'regel-angaben' => '/patienten/regeln#angaben', $aktion === 'regel' => '/patienten/regeln?auf=' . rawurlencode($f('auf')) . '#' . rawurlencode($f('auf')), in_array($aktion, ['geprueft', 'geprueft-weg', 'zurueck'], true) => '/' . ($q !== '' ? '?q=' . $q : ''), $aktion === 'entfernen' => '/einlesen#bestand', $aktion === 'pruefstelle-weg' => '/einlesen#pruefstelle', $aktion === 'sicherung-weg' => '/sicherung', $aktion === 'quartal' => '/zuschlaege?ansicht=zahlen' . ($q !== '' ? '&q=' . $q : ''), default => '/einstellungen' . ($q !== '' ? '?q=' . $q : '') . '#' . (['paket' => 'paket', 'land' => 'paket', 'hinweise' => 'hinweise', 'personen' => 'personen', 'je-benutzer' => 'personen', 'aufbewahrung' => 'aufbewahrung', 'angaben-kv' => 'zuschlaege', 'angaben-hzv' => 'hzvpauschalen', 'betraege' => 'betraege', 'betrag-zurueck' => 'betraege'][$aktion] ?? 'gruppen') };
         if (!$k->csrfGueltig($f('praxisherz-csrf'))) $weiter($heim, '', 'Sitzung abgelaufen. Bitte noch einmal versuchen.');
         $a = is_array($_POST['a'] ?? null) ? $_POST['a'] : [];
         $eins = static function (string $n, array $werte) use ($f): int { if (!ctype_digit($f($n)) || !in_array((int)$f($n), $werte, true)) throw new InvalidArgumentException('Bitte einen Wert aus der Liste wählen.'); return (int)$f($n); };
@@ -147,19 +155,34 @@ try {
                 Patienten::erledigen($k, $f('p'), $f('regel'), $q, ['hinweis-geprueft' => 'geprueft', 'hinweis-aus' => 'quartal', 'hinweis-immer' => 'immer', 'hinweis-jahr' => 'jahr'][$aktion], $wer);
                 $weiter(PatientenAnsicht::danach($k, ['naechster' => $danach] + $_POST), $aktion === 'hinweis-geprueft' ? 'Geprüft.' : 'Ausgeblendet.');
             }
+            if (str_starts_with($aktion, 'nachmelden-')) {
+                if (!Quartal::gueltig($f('nq')) || !preg_match('/^[0-9a-f]{20}$/D', $f('nk')) || !preg_match('/^[A-Za-z0-9_]{2,40}\.20\d\d-[1-4](\.[a-p]{16})?$/D', $f('nu'))) throw new InvalidArgumentException('Diese Aufgabe gibt es nicht mehr.');
+                $folgender = NachmeldenAnsicht::folgender($k, $_POST);
+                Nachmelden::setzen($f('nq'), $f('nk'), $f('art'), ['nachmelden-fertig' => 'erledigt', 'nachmelden-nicht' => 'unnoetig', 'nachmelden-wieder' => 'offen'][$aktion], $aktion === 'nachmelden-nicht' ? $f('grund') : '', $wer, $f('nu'));
+                $ziel = NachmeldenAnsicht::ziel($k, $_POST, $folgender);
+                $weiter($ziel, ['nachmelden-fertig' => 'Erledigt.', 'nachmelden-nicht' => 'Als nicht nötig vermerkt.', 'nachmelden-wieder' => 'Wieder offen.'][$aktion] . ($f('von') !== 'patient' && str_contains($ziel, 'p=') && !str_contains($ziel, 'p=' . $f('p')) ? NachmeldenAnsicht::NAECHSTER : ''));
+            }
             switch ($aktion) {
                 case 'suche-merken':
                     $s = ['g' => isset(Patienten::paket()['suche'][$f('g')]) ? $f('g') : '', 'z' => implode(', ', RegelEinst::ziffern($f('z'), 'Ziffern')), 'art' => in_array($f('art'), ['frueher', 'moeglich'], true) ? $f('art') : '', 'da' => $f('da') === '1'];
                     if ($s['g'] === '' && $s['z'] === '') throw new InvalidArgumentException('Bitte zuerst etwas suchen.');
                     RegelEinst::merken($f('name'), $s); $weiter('/patienten/suche?' . http_build_query(['q' => $q, 'da' => $s['da'] ? '1' : ''] + $s), 'Suche gemerkt.');
                 case 'uebergeben':
-                    if (!Ansicht::$patienten || !is_array($_POST['p'] ?? null)) throw new InvalidArgumentException('Bitte zuerst Patienten anhaken.');
-                    $weiter($heim, Uebergabe::schicken($k, array_values(array_filter($_POST['p'], 'is_string')), $f('ziel'), ctype_digit($f('anlass')) && strlen($f('anlass')) < 9 ? (int)$f('anlass') : -1, $wer));
+                    if (!Ansicht::$patienten || !$angehakt) throw new InvalidArgumentException('Bitte zuerst Patienten anhaken.');
+                    $weiter($heim, Uebergabe::schicken($k, $angehakt, $f('ziel'), preg_match('/^(-1|\d{1,8})$/D', $f('anlass')) ? (int)$f('anlass') : PHP_INT_MIN, $wer));
+                case 'dmp-weiter': case 'dmp-merken':
+                    if (!Ansicht::$patienten || !$angehakt) throw new InvalidArgumentException('Bitte zuerst Patienten anhaken.');
+                    $weiter($heim . ($mehrere && $aktion === 'dmp-weiter' ? '&oben=1' : ''), $aktion === 'dmp-weiter' ? Dmp::weiter($k, $angehakt, $f('ziel'), $wer) : Dmp::merken($k, $angehakt[0], explode(':', $f('tun'))[0], explode(':', $f('tun'))[1] ?? '', $wer));
+                case 'vormerken-alle': $weiter($heim, Uebergabe::alle($k, $f('g'), $wer));
                 case 'termine': Termine::speichern($k, $f('an') === '1', array_values(array_filter((array)($_POST['mit'] ?? []), 'is_string'))); $weiter($heim, $f('an') === '1' ? 'Gespeichert. Gilt ab dem nächsten Lesen der Sicherung.' : 'Ausgeschaltet.');
                 case 'suche-weg': RegelEinst::vergessen($f('id')); $weiter($heim, 'Suche gelöscht.');
                 case 'ziffer-weg': case 'ziffer-wieder': NochNie::schalten($f('ziffer'), $aktion === 'ziffer-wieder'); $weiter($heim, $aktion === 'ziffer-weg' ? 'Ausgeblendet.' : 'Steht wieder da.');
                 case 'regel': RegelEinst::schalten($f('regel'), $f('an') === '1'); Patienten::rechnen($k); $weiter($heim, $f('an') === '1' ? 'Eingeschaltet.' : 'Ausgeschaltet.');
-                case 'regel-angaben': RegelEinst::angaben(is_array($_POST['genehmigung'] ?? null) ? $_POST['genehmigung'] : [], is_array($_POST['eigene'] ?? null) ? $_POST['eigene'] : []); Patienten::rechnen($k); $weiter($heim, 'Gespeichert.');
+                case 'qualifikationen': $n = Qualifikationen::speichern($f('arzt'), $_POST); Patienten::rechnen($k); $weiter('/einstellungen?qo=' . $n . '#qualifikationen', 'Gespeichert.');
+                case 'qualifikation-weg': Qualifikationen::entfernen($f('arzt')); Patienten::rechnen($k); $weiter($heim, 'Entfernt.');
+                case 'qualifikationen-fertig': Qualifikationen::fertig($f('fertig') === '1'); Patienten::rechnen($k); $weiter($heim, 'Gespeichert.');
+                case 'qualifikationen-nachweis': $n = Qualifikationen::uebernehmen($f('arzt'), $f('partner'), array_values(array_filter((array)($_POST['w'] ?? []), 'is_string')), array_filter((array)($_POST['p'] ?? []), 'is_string')); Patienten::rechnen($k); $weiter($heim, $n === 1 ? 'Eine Qualifikation übernommen.' : $n . ' Qualifikationen übernommen.');
+                case 'regel-angaben': RegelEinst::angaben(is_array($_POST['eigene'] ?? null) ? $_POST['eigene'] : []); Patienten::rechnen($k); $weiter($heim, 'Gespeichert.');
                 case 'hinweise-wenig': Einst::setzen('hinweise.wenig', true); Einst::weg('hinweise.fehler'); $weiter($heim, 'Der neue Stand wird beim nächsten Mal übernommen.');
                 case 'geprueft': if ($q === '' || !isset(Einlesen::bestand()[$q])) throw new InvalidArgumentException('Dieses Quartal ist nicht mehr da.'); Regeln::abhaken(new Vergleich($q, new Gruppen()), $f('kennung'), $wer); $weiter($heim, 'Als geprüft vermerkt.');
                 case 'geprueft-weg': Regeln::aufheben($f('kennung')); $weiter($heim . ($q !== '' ? '&h=' . rawurlencode($f('kennung')) : ''), 'Vermerk aufgehoben.');
@@ -168,7 +191,7 @@ try {
                 case 'sicherung-weg': Sicherung::loeschen(); $weiter($heim, 'Zahlen aus der Sicherung gelöscht.');
                 case 'paket': Speicher::schreiben(static function () use ($f): void { $gleich = Einst::fach() === $f('fach'); Einst::fachSetzen($f('fach')); if ($gleich && $f('mit_vertraegen') === '1') Einst::vertraegeSetzen(is_array($_POST['vertrag'] ?? null) ? $_POST['vertrag'] : []); }); Patienten::rechnen($k); $weiter($heim, 'Gespeichert.');
                 case 'land': Einst::landSetzen($k); Patienten::rechnen($k); $weiter($heim, 'Umgestellt auf ' . Einst::landName() . '.');
-                case 'hinweise': $s = $eins('schwelle', Einst::SCHWELLEN); $m = $eins('mindest', Einst::MINDEST); Einst::setzen('schwelle', $s); Einst::setzen('mindest', $m); $weiter($heim, 'Gespeichert.');
+                case 'hinweise': $s = $eins('schwelle', Einst::SCHWELLEN); $m = $eins('mindest', Einst::MINDEST); Einst::setzen('schwelle', $s); Einst::setzen('mindest', $m); if ($f('mit_dmp') === '1') Einst::setzen('dmp.zaehler', $f('dmp') === '1'); $weiter($heim, 'Gespeichert.');
                 case 'personen': Einst::personenSetzen(is_array($_POST['name'] ?? null) ? $_POST['name'] : [], $k->personen()); $weiter($heim, 'Gespeichert.');
                 case 'je-benutzer':
                     $an = $f('an') === '1';
@@ -183,7 +206,7 @@ try {
                 case 'betraege': case 'betrag-zurueck':
                     $stand = in_array($f('teil'), ['kv', 'hzv'], true) && $q !== '' ? Regelstand::fuer($f('teil'), $q) : null;
                     if ($stand === null) throw new InvalidArgumentException('Für dieses Quartal gibt es keine Regeln.');
-                    if ($aktion === 'betraege') Angaben::betraegeSpeichern($stand->daten, $a); else Angaben::betragZurueck($stand->daten, $f('schluessel'));
+                    if ($aktion === 'betraege') Angaben::betraegeSpeichern($stand->daten, $a, $q); else Angaben::betragZurueck($stand->daten, $f('schluessel'), $q);
                     $weiter($heim, $aktion === 'betraege' ? 'Gespeichert.' : 'Die Vorgabe gilt wieder.');
                 case 'preis': Preisliste::speichern($f('ort'), $f('ziffer'), $f('betrag'), $f('ab')); $weiter($heim, 'Gespeichert.');
                 case 'preis-weg': Preisliste::loeschen($f('schluessel'), $f('ab')); $weiter($heim, 'Gelöscht.');
@@ -192,6 +215,13 @@ try {
                 case 'pruefzeit-arzt': Pruefzeit::schalten($f('an') === '1'); $weiter($heim, $f('an') === '1' ? 'Eingeschaltet.' : 'Ausgeschaltet, die Tage je Arzt sind gelöscht.');
                 case 'warn-gelb': Einst::setzen('warn_gelb', $eins('gelb', Warnung::GELB)); $weiter($heim, 'Gespeichert.');
                 case 'pruefstelle-weg': $weiter($heim, isset(Pruefstatistik::ARTEN[$f('art')]) && $q !== '' && Pruefstatistik::entfernen($q, $f('art')) ? 'Entfernt.' : 'Diese Statistik ist nicht mehr da.');
+                case 'bescheid-weg': $weiter($heim, isset(Bescheid::ARTEN[$f('art')]) && $q !== '' && Bescheid::entfernen($q, $f('art'), $f('vertrag'), $f('stelle')) ? 'Gelöscht.' : 'Dieser Bescheid ist nicht mehr da.');
+                case 'bescheid-arzt': BescheidTeile::waehlen($f('stelle'), $f('arzt')); $weiter($heim . '#vergleich', 'Gespeichert.');
+                case 'bescheid-werte': $n = BescheidWerte::uebernehmen(array_values(array_filter((array)($_POST['w'] ?? []), 'is_string'))); Patienten::rechnen($k); $weiter($heim, $n === 1 ? 'Ein Wert übernommen.' : $n . ' Werte übernommen.');
+                case 'bescheid-erfahrung': $n = Erfahrung::setzen($f('teil'), $f('p'), $wer); $weiter($heim . '#erfahrung', Erfahrung::name($f('teil')) . ': ' . Erfahrung::prozent($n) . ' gilt für Quartale ohne Bescheid.');
+                case 'bescheid-abzug': if (trim($f('p')) === '') throw new InvalidArgumentException('Bitte eine Zahl eintragen, 0 = kein Abzug.'); $n = Kuerzung::setzen($f('teil'), $f('p'), $wer); $weiter($heim . '#abzug', 'Gespeichert: ' . number_format($n / 10, 1, ',', '') . ' % Abzug für Quartale ohne Nachweis.');
+                case 'bescheid-abzug-auto': Kuerzung::setzen($f('teil'), '', $wer); $weiter($heim . '#abzug', 'Der Abzug wird wieder automatisch geschätzt.');
+                case 'bescheid-erfahrung-aus': $n = (Erfahrung::gespeichert()[$f('teil')]['p'] ?? null) !== null; Erfahrung::ausschalten($f('teil'), $wer); $weiter($heim . '#erfahrung', $n ? 'Ausgeschaltet.' : 'Wird nicht verwendet.');
                 case 'vergleich': Angaben::vergleichSpeichern($f('wert'), $f('vq')); $weiter($heim, 'Gespeichert.');
                 case 'aufbewahrung': Einst::setzen('aufheben', $eins('aufheben', Einst::AUFHEBEN)); Einlesen::aufraeumen(); $weiter($heim, 'Gespeichert.');
             }
@@ -211,21 +241,25 @@ try {
         [$inhalt, $art, $name] = VergleichAnsicht::ausgabe(substr($rel, 11), $w, (string)($k->praxis()['name'] ?? ''));
         header('Content-Type: ' . $art); header('Content-Disposition: ' . ($art === 'application/pdf' ? 'inline' : 'attachment') . '; filename="' . $name . '"'); header('Cache-Control: no-store'); header('Content-Length: ' . strlen($inhalt)); echo $inhalt; exit;
     }
-    if ($rel === '/patienten/chroniker.csv') {
+    if ($rel === '/patienten/chroniker.csv' || $rel === '/patienten/ohne-termin.csv') {
         if (!Ansicht::$patienten || $fremd) $k->verweigern();
-        [$inhalt, $name] = ChronikerListe::csv($k, $_GET);
+        [$inhalt, $name] = $rel === '/patienten/ohne-termin.csv' ? DmpListe::csv($k) : ChronikerListe::csv($k, $_GET);
         header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="' . $name . '"'); header('Cache-Control: no-store'); header('Content-Length: ' . strlen($inhalt)); echo $inhalt; exit;
     }
     if ($rel === '/' && (Ansicht::$patienten || !$r['ansehen'] && !$r['einlesen']) && !array_intersect_key($_GET, ['q' => 1, 'h' => 1, 'lauf' => 1])) $rel = '/patienten'; elseif ($rel === '/uebersicht') $rel = '/';
     if ($rel === '/' && !$r['ansehen']) { $GLOBALS['aw_ort'] = $base . '/einlesen'; header('Location: ' . $GLOBALS['aw_ort'], true, 303); exit; }
-    $recht = str_starts_with($rel, '/patienten') && in_array($rel, ['/patienten', '/patienten/uebersicht', '/patienten/suche', '/patienten/listen', '/patienten/regeln'], true) ? 'patienten' : ['/' => 'ansehen', '/ziffern' => 'ansehen', '/zuschlaege' => 'ansehen', '/einlesen' => 'einlesen', '/sicherung' => $r['ansehen'] ? 'ansehen' : 'einlesen', '/einstellungen' => 'admin'][$rel] ?? null;
+    $recht = str_starts_with($rel, '/patienten') && in_array($rel, ['/patienten', '/patienten/uebersicht', '/patienten/suche', '/patienten/listen', '/patienten/nachmelden', '/patienten/regeln'], true) ? 'patienten' : ['/' => 'ansehen', '/ziffern' => 'ansehen', '/zuschlaege' => 'ansehen', '/einlesen' => 'einlesen', '/bescheide' => 'betraege', '/sicherung' => $r['ansehen'] ? 'ansehen' : 'einlesen', '/einstellungen' => 'admin'][$rel] ?? null;
     if ($recht === null) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); exit("Diese Seite gibt es nicht.\n"); }
-    if (!$r[$recht]) $k->verweigern();
+    if (!$r[$recht] || $recht === 'betraege' && !$r['ansehen'] && !$r['einlesen']) $k->verweigern();
     if ($rel === '/') Einlesen::aufraeumen();
-    $html = match (true) { $recht !== 'patienten' => '', $rel === '/patienten/regeln' => RegelAnsicht::regeln($k, $_GET), !Ansicht::$patienten => PatientenAnsicht::ohne($basis), $rel === '/patienten/uebersicht' => RegelListe::seite($k, $_GET), $rel === '/patienten/suche' => Ziffernsuche::suche($k, $_GET), $rel === '/patienten/listen' => Ziffernsuche::listen($k, $_GET), default => PatientenAnsicht::seite($k, $_GET) };
-    if ($recht !== 'patienten') $html = match ($rel) { '/' => StartAnsicht::seite($k, $_GET), '/ziffern' => ZiffernAnsicht::seite($_GET), '/zuschlaege' => ZuschlagAnsicht::seite($k, $_GET), '/einlesen' => EinlesenAnsicht::seite($k, $_GET), '/sicherung' => SicherungAnsicht::seite($k, $_GET), default => EinstAnsicht::seite($k, $_GET) };
+    $html = match (true) { $recht !== 'patienten' => '', $rel === '/patienten/regeln' => RegelAnsicht::regeln($k, $_GET), $rel === '/patienten/nachmelden' => NachmeldenAnsicht::nachmelden($k, $_GET), !Ansicht::$patienten => PatientenAnsicht::ohne($basis), $rel === '/patienten/uebersicht' => RegelListe::seite($k, $_GET), $rel === '/patienten/suche' => Ziffernsuche::suche($k, $_GET), $rel === '/patienten/listen' => Ziffernsuche::listen($k, $_GET), default => PatientenAnsicht::seite($k, $_GET) };
+    if ($recht !== 'patienten') $html = match ($rel) { '/' => StartAnsicht::seite($k, $_GET), '/ziffern' => ZiffernAnsicht::seite($_GET), '/zuschlaege' => ZuschlagAnsicht::seite($k, $_GET), '/einlesen' => EinlesenAnsicht::seite($k, $_GET), '/sicherung' => SicherungAnsicht::seite($k, $_GET), '/bescheide' => BescheidAnsicht::seite($_GET), default => EinstAnsicht::seite($k, $_GET) };
     $meldung = '';
     foreach (['ok' => 'notice', 'fehler' => 'error'] as $n => $klasse) if (is_string($_GET[$n] ?? null) && is_string($_GET['s'] ?? null) && hash_equals($zeichen($_GET[$n]), $_GET['s'])) $meldung = '<p class="' . $klasse . '" role="' . ($n === 'ok' ? 'status' : 'alert') . '">' . aw_h($_GET[$n]) . '</p>';
+    // Lange Listen: Nach einem Klick in einer Zeile bleibt die Seite stehen, die Meldung schwebt kurz unten (core.js, stelleHalten)
+    if ($rel === '/patienten/listen' && str_contains($meldung, 'class="notice"')) $meldung = str_replace(['<p ', '</p>'], ['<div ', '</div>'], $meldung);
+    // Die Seite zeigt schon den nächsten Patienten: Die Meldung über den vorigen steht über seiner Karte und wandert nicht an deren Knöpfe
+    if ($rel === '/patienten/nachmelden' && str_contains($meldung, NachmeldenAnsicht::NAECHSTER)) { $html = str_replace('id="aw-patient">', 'id="aw-patient"><div class="notice" role="status" data-stelle-neu>' . strip_tags($meldung) . '</div>', $html); $meldung = ''; }
     if ($meldung !== '') $html = (string)preg_replace('~</header>~', '</header>' . str_replace(['\\', '$'], ['\\\\', '\\$'], $meldung), $html, 1);
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
@@ -233,7 +267,7 @@ try {
 } catch (Throwable $e) {
     error_log('Auswertung: ' . get_class($e) . ' in ' . basename($e->getFile()) . ':' . $e->getLine());      // nie der Text: Er könnte Angaben aus der Datei enthalten
     if (PHP_SAPI === 'cli') fwrite(STDERR, $e->getMessage() . ' ' . basename($e->getFile()) . ':' . $e->getLine() . "\n");
-    if (str_starts_with($rel, '/einlesen/') || $path === '/agent/auswertung' || in_array($rel, ['/hinweise', '/sicherung/stand', '/patienten/stand', '/patienten/finden', '/patient-karte'], true)) $json(['error' => 'Das hat nicht geklappt. Bitte noch einmal versuchen.'], 500);
+    if (str_starts_with($rel, '/einlesen/') || $rel === '/bescheide/lesen' || $path === '/agent/auswertung' || in_array($rel, ['/hinweise', '/sicherung/stand', '/patienten/stand', '/patienten/finden', '/patient-karte'], true)) $json(['error' => 'Das hat nicht geklappt. Bitte noch einmal versuchen.'], 500);
     http_response_code(500);
     header('Content-Type: text/plain; charset=utf-8');
     exit("Das hat nicht geklappt. Bitte die Seite neu laden.\n");

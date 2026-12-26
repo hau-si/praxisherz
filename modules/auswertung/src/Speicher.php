@@ -8,10 +8,14 @@ final class Speicher {
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     private static int $tiefe = 0;
-    public const VERSION = 5;
+    public const VERSION = 7;
 
     /** Fassung 3, gleich wie in lib/schema.sql */
     private const PRUEFSTATISTIK = "CREATE TABLE pruefstatistik(quartal TEXT NOT NULL, art TEXT NOT NULL CHECK(art IN ('ziffern', 'gruppen')), zeit INT NOT NULL, wer TEXT NOT NULL, daten TEXT NOT NULL, PRIMARY KEY(quartal, art)) WITHOUT ROWID;";
+
+    /** Fassung 6, gleich wie in lib/schema.sql */
+    private const BESCHEIDE = "CREATE TABLE IF NOT EXISTS bescheide(quartal TEXT NOT NULL, art TEXT NOT NULL CHECK(art IN ('hzv', 'honorar', 'napa', 'richtig')), vertrag TEXT NOT NULL, stelle TEXT NOT NULL, datum TEXT NOT NULL, zeit INT NOT NULL, wer TEXT NOT NULL, daten TEXT NOT NULL, PRIMARY KEY(quartal, art, vertrag, stelle)) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS nachmelden(quartal TEXT NOT NULL, kennung TEXT NOT NULL, art TEXT NOT NULL CHECK(art IN ('hzv', 'chroniker', 'abgelehnt', 'einschreibung')), quelle TEXT NOT NULL, stand TEXT NOT NULL CHECK(stand IN ('offen', 'erledigt', 'unnoetig')), grund TEXT NOT NULL, wer TEXT NOT NULL, zeit INT NOT NULL, inhalt TEXT NOT NULL, PRIMARY KEY(quartal, kennung, art, quelle)) WITHOUT ROWID;";
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/auswertung.db';
@@ -41,11 +45,15 @@ final class Speicher {
         $pdo->exec('PRAGMA busy_timeout=30000');
         $pdo->exec('BEGIN IMMEDIATE');
         try {
-            if ($fassung() < 1) $pdo->exec((string)file_get_contents(dirname(__DIR__) . '/lib/schema.sql'));
+            $neu = $fassung() < 1;
+            if ($neu) $pdo->exec((string)file_get_contents(dirname(__DIR__) . '/lib/schema.sql'));
             elseif ($fassung() < 2) $pdo->exec("ALTER TABLE einlesungen ADD COLUMN quelle TEXT NOT NULL DEFAULT 'datei'; ALTER TABLE einlesungen ADD COLUMN inhalt TEXT NOT NULL DEFAULT ''; ALTER TABLE einlesungen ADD COLUMN zuordnung TEXT NOT NULL DEFAULT ''; ALTER TABLE einlesungen ADD COLUMN offen INT NOT NULL DEFAULT 0;
                 ALTER TABLE zeilen ADD COLUMN offen INT NOT NULL DEFAULT 0; CREATE TABLE sicherung(quartal TEXT PRIMARY KEY, daten TEXT NOT NULL) WITHOUT ROWID; PRAGMA user_version=2;");
             if ($fassung() === 2) $pdo->exec(self::PRUEFSTATISTIK);
-            self::landUebernehmen($pdo); self::leereHaken($pdo);
+            if (!$neu) $pdo->exec(self::BESCHEIDE);
+            if ($fassung() < 4) self::landUebernehmen($pdo);
+            if (!$neu && $fassung() < 5) self::leereHaken($pdo);
+            if (!$neu) self::qualifikationen($pdo);
             $pdo->exec('PRAGMA user_version=' . self::VERSION);
             $pdo->exec('COMMIT');
         } catch (\Throwable $e) {
@@ -67,6 +75,15 @@ final class Speicher {
     private static function leereHaken(\PDO $pdo): void {
         $a = json_decode((string)$pdo->query("SELECT wert FROM einstellungen WHERE name = 'angaben'")->fetchColumn(), true); if (!is_array($a)) return;
         $pdo->prepare("UPDATE einstellungen SET wert = ? WHERE name = 'angaben'")->execute([(string)json_encode((object)array_filter($a, static fn(mixed $w, string $n): bool => $w !== false || $n === 'videoabschlag', ARRAY_FILTER_USE_BOTH), JSON_UNESCAPED_UNICODE)]);
+    }
+
+    /** Fassung 7: Genehmigungen und Meldungen stehen jetzt an einer Stelle, je Arzt mit Datum („Ärzte und Qualifikationen“). Einmal übernehmen, was die Praxis schon beantwortet hat. */
+    private static function qualifikationen(\PDO $pdo): void {
+        $w = array_map(static fn(string $x): mixed => json_decode($x, true), $pdo->query("SELECT name, wert FROM einstellungen WHERE name IN ('angaben', 'regeln.genehmigung', 'qualifikationen')")->fetchAll(\PDO::FETCH_KEY_PAIR)); if (isset($w['qualifikationen'])) return;
+        $a = (array)($w['angaben'] ?? []); [$s, $rest] = Qualifikationen::ausAlt($a, array_values(array_filter((array)($w['regeln.genehmigung'] ?? []), 'is_string'))); $neu = $pdo->prepare('INSERT INTO einstellungen(name, wert) VALUES(?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert');
+        if ($s !== Qualifikationen::LEER) $neu->execute(['qualifikationen', (string)json_encode($s, JSON_UNESCAPED_UNICODE)]);
+        if (count($rest) !== count($a)) $neu->execute(['angaben', (string)json_encode((object)$rest, JSON_UNESCAPED_UNICODE)]);
+        $pdo->exec("DELETE FROM einstellungen WHERE name = 'regeln.genehmigung'");
     }
 
     /** Alles oder nichts; verschachtelt erlaubt. */

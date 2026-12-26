@@ -113,7 +113,7 @@ trait RecallAblauf {
     private function linksAnfordern(int $jetzt): void {
         // Nur für die, die als Nächste dran sind: Bei einer langen Warteliste wären sonst alle Links lange vor ihrer Nachricht vergeben
         $l = $this->alle("SELECT x.rid, a.terminart FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.stand = 'warte' AND x.termin_zeit = 0 AND a.terminart <> ''
-            AND x.rid IN (SELECT rid FROM posten WHERE stand = 'warte' GROUP BY rid HAVING MAX(frei) <= CAST(? AS INTEGER) ORDER BY MIN(id) LIMIT " . self::LINK_VORAUS . ') GROUP BY x.rid, a.terminart ORDER BY MIN(x.id)', [$jetzt]);
+            AND x.rid IN (SELECT x.rid FROM posten x WHERE x.stand = 'warte' GROUP BY x.rid HAVING MAX(x.frei) <= CAST(? AS INTEGER) ORDER BY " . self::DRAN_ZUERST . ' LIMIT ' . self::LINK_VORAUS . ') GROUP BY x.rid, a.terminart ORDER BY ' . self::DRAN_ZUERST, [$jetzt]);
         if (!$l) return;
         $arten = @is_dir(self::$kalender) && !is_link(self::$kalender) ? self::terminarten(true) : [];
         foreach ($l as $x) {
@@ -127,7 +127,7 @@ trait RecallAblauf {
 
     /**
      * Meldungen des Kalenders (recall-<Kennung>.json, docs/MODUL-SCHNITTSTELLE.md „Termin aus dem Recall“): „link“ = der Terminlink steht bereit oder geht nicht,
-     * „termin“ = zu dieser Erinnerung ist ein Termin vergeben bzw. abgesagt. Zugeordnet wird über die Kennung des Links, die Nummer der Erinnerung oder die Kennung
+     * „termin“ = zu dieser Erinnerung ist ein Termin vergeben, verlegt oder abgesagt; sein Tag bestimmt die nächste Erinnerung. Zugeordnet wird über die Kennung des Links, die Nummer der Erinnerung oder die Kennung
      * der Untersuchung aus Sono; bei beiden müssen Patientennummer und Geburtsdatum passen. @return int erledigte Erinnerungen
      */
     private function kalenderMeldungen(int $jetzt): int {
@@ -167,12 +167,18 @@ trait RecallAblauf {
         if ($wo === null) return false;
         $l = $this->alle('SELECT id, stand, wer, kennung, termin_ab FROM posten WHERE ' . $wo[0], $wo[1]);
         if (!$l) return isset($d['sono']) && ($d['stand'] ?? '') === 'vergeben' ? null : false;        // Sono meldet die Kontrolle erst mit dem Abschluss der Untersuchung
+        $tag = self::istTag($d['tag'] ?? null) ? $d['tag'] : '';
+        if (($d['stand'] ?? '') === 'verlegt') {                                                      // nur der Tag ist neu; was jemand zurückgenommen hat, bleibt offen
+            if ($tag !== '') foreach ($l as $x) if ($x['stand'] === 'erledigt' && $x['wer'] === self::KALENDER && (int)$x['termin_ab'] === 0) $this->terminVerlegt((int)$x['id'], $tag);
+            return false;
+        }
         if (in_array('unterwegs', array_column($l, 'stand'), true)) { if (($d['stand'] ?? '') === 'vergeben') $this->zurueckholen($l, $jetzt); return null; }
         $n = 0;
         foreach ($l as $x) try {
             // Zwei Termine zu einer Erinnerung (einer über die Warteliste, termin_ab): Erst wenn beide weg sind, ist sie wieder offen
             if ($x['stand'] === 'erledigt' && $x['wer'] === self::KALENDER && (int)$x['termin_ab'] === (($d['stand'] ?? '') === 'vergeben' ? 1 : 2)) $this->tun('UPDATE posten SET termin_ab = 3 - termin_ab WHERE id = CAST(? AS INTEGER)', [$x['id']]);
-            elseif (($d['stand'] ?? '') === 'vergeben' && $x['stand'] !== 'erledigt') { $this->schritt((int)$x['id'], 'erledigt', self::KALENDER); $n++; }
+            elseif (($d['stand'] ?? '') === 'vergeben' && $x['stand'] !== 'erledigt') { $this->schritt((int)$x['id'], 'erledigt', self::KALENDER, $tag); $n++; }
+            elseif (($d['stand'] ?? '') === 'vergeben' && $tag !== '' && $x['wer'] === self::KALENDER && (int)$x['termin_ab'] === 0) $this->terminVerlegt((int)$x['id'], $tag);
             elseif (($d['stand'] ?? '') === 'abgesagt' && $x['stand'] === 'erledigt' && $x['wer'] === self::KALENDER) $this->schritt((int)$x['id'], 'offen', self::KALENDER);
         } catch (\InvalidArgumentException) { /* inzwischen steht dort etwas Neueres: Das gilt */ }
         return $n > 0;
@@ -190,6 +196,7 @@ trait RecallAblauf {
         $da = $this->alle('SELECT x.id, x.stand, x.termin_ab, a.terminart FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.termin_m = ?', [$k]);
         if ($gilt && $da && !array_diff(array_column($da, 'terminart'), ['', $art])) {               // nur der Tag ist neu; was jemand zurückgenommen hat, bleibt offen
             $this->tun('UPDATE posten SET termin_tag = ? WHERE termin_m = ?', [$tag, $k]);
+            foreach ($da as $x) if ((int)$x['termin_ab'] === 1) $this->terminVerlegt((int)$x['id'], $tag);
             return false;
         }
         foreach ($da as $x) {

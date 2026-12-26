@@ -4,13 +4,14 @@
  "land": "BY",
  "fach": ["hausarzt"],
  "name": "KV Bayern, Hausarzt",
- "fassung": 2,
+ "fassung": 3,
  "von": "2026-4",
  "geprueft_bis": "2026-4",
  "geprueft_am": "2026-12-25",
- "modul_ab": "0.1.0-beta.1",
+ "modul_ab": "0.1.0-beta.7",
  "braucht": {"bund/hausarzt": 1},
  "quellen": {
+  "infos_h": {"name": "KVB INFOS 10/2016, Zusatz H", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Service/Informationsservice/KVB-INFOS/2016-DS/KVB-INFOS-10-2016.pdf"},
   "hvm_2501": {"name": "Honorarverteilungsmaßstab der KVB, Fassung ab 01.01.2025", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Service/Rechtsquellen/HVM/KVB-RQ-HVM-ab-010125.pdf"},
   "hvm_2504": {"name": "Honorarverteilungsmaßstab der KVB, Fassung ab 01.04.2025", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Service/Rechtsquellen/HVM/KVB-RQ-HVM-ab-010425.pdf"},
   "bescheid_254": {"name": "Honorarbescheid der KVB für das 4. Quartal 2025, Nachweis je Ziffer (von einer Praxis)", "url": ""},
@@ -37,6 +38,7 @@
   "gruppe": {"abweichung": 60, "betrag": 10000, "gelb_abweichung": 40, "gelb_betrag": 7000},
   "statistik": {"stelle": "Prüfungsstelle Ärzte Bayern", "ziffern": "HW0021", "gruppen": "HW0024"}
  },
+ "chronikerregel": {"besonderheit": "In Bayern gilt das H, bis die Voraussetzungen in der eigenen Praxis erfüllt sind. Ab dem vierten Quartal in Ihrer Praxis zählen nur noch die eigenen Kontakte, dann ohne H. Es gilt auch, wenn der Patient vorher in der HZV war. Bei einer Vertretung nicht.", "quelle": "infos_h", "stelle": "dazu 1-2/2016"},
  "gruppen": {
   "impf_zoster_a": ["89128A", "89129A"],
   "impf_zoster_b": ["89128B", "89129B"],
@@ -66,6 +68,10 @@
   "acwy": {"name": "Meningokokken ACWY 12 bis 24", "alter_ab": 12, "alter_bis": 24, "ziffern": ["@impf_acwy"], "zeitraum": "immer", "satz": "Meningokokken ACWY: bei uns keine Ziffer.", "hinweis": "Neu seit April 2026: Standard mit 12 bis 14, nachholen bis zum 25. Geburtstag, unabhängig von früheren C-Impfungen.", "quelle": "KVB, Verordnung Aktuell „Impfung gegen Meningokokken ACWY“"}
  },
  "regeln": [
+  {"kennung": "ebm-chroniker-h-weiter", "art": "vergessen", "wichtigkeit": 2, "bereich": "Chroniker", "versorgung": "ebm", "wenn": {"kontakte_persoenlich_min": 1, "quartale_mit_kontakt_max": 2, "zeitraum": "quartal", "hat": ["@pauschale"], "hat_nicht": ["03220", "03221", "01630", "@versorgung", "@palliativ"], "zusatz": {"ziffern": ["03220"], "buchstabe": "H", "wie": "mit", "vorher": true}, "vorquartal_ohne": ["@versorgung"], "quartale_hier_max": 3}, "teile": [{"ziffern": ["03220H"], "name": "Chronikerpauschale", "wenn": {"zeitraum": "quartal", "hat_nicht": ["03220"]}}, {"ziffern": ["03221H"], "name": "zweiter persönlicher Kontakt", "wenn": {"kontakte_persoenlich_min": 2, "zeitraum": "quartal", "hat_nicht": ["03221"]}}], "braucht": ["kontaktart"], "um": ["03220H", "03221H"], "frage": "Zuletzt stand die 03220H. Ging es jetzt auch um die chronische Krankheit?", "warum": "In den ersten drei Quartalen bei Ihnen zählen die Kontakte beim Vorarzt mit, solange die eigenen nicht reichen. Die Ziffer behält dann das H. Nötig ist jetzt ein persönlicher Kontakt.", "quelle": "EBM 1/2027 (KBV, Stand 22.12.2026), S. 192–195; KVB INFOS 1-2/2016 und 10/2016", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Stand früher da. Diesmal vergessen?"},
+  {"kennung": "ebm-chroniker-h-laenger", "art": "gestrichen", "wichtigkeit": 1, "bereich": "Chroniker", "versorgung": "ebm", "wenn": {"hat": ["03220", "03221"], "zeitraum": "quartal", "zusatz": {"ziffern": ["03220", "03221"], "buchstabe": "H", "wie": "mit"}, "quartale_mit_kontakt_min": 3, "quartale_hier_min": 4, "schein": "eigen"}, "frage": "Mindestens im vierten Quartal hier: Ist das H noch nötig?", "warum": "Ab dem vierten Quartal bei Ihnen zählen die eigenen Kontakte. Hier waren es wenigstens drei von vier Quartalen. Ging es um dieselbe Krankheit und zweimal persönlich, gilt die Ziffer ohne H.", "quelle": "KVB INFOS 1-2/2016 und 10/2016; EBM 1/2027 (KBV, Stand 22.12.2026), S. 192–195", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Mindestens im vierten Quartal hier. Ist das H noch nötig?"},
+  {"kennung": "ebm-chroniker-h-wenig", "art": "gestrichen", "wichtigkeit": 1, "bereich": "Chroniker", "versorgung": "ebm", "wenn": {"hat": ["03220", "03221"], "zeitraum": "quartal", "zusatz": {"ziffern": ["03220", "03221"], "buchstabe": "H", "wie": "mit"}, "quartale_hier_min": 4, "schein": "eigen", "quartale_mit_kontakt_max": 2}, "frage": "Mindestens im vierten Quartal hier, mit H, aber wenige Kontakte. Gilt die Ziffer?", "warum": "Ab dem vierten Quartal bei Ihnen zählen die eigenen Kontakte. Hier waren es nur ein oder zwei von vier Quartalen, dann passt auch die Ziffer ohne H nicht. Anders nach einem neuen Hausarztwechsel oder bei einer anderen Ausnahme.", "quelle": "KVB INFOS 1-2/2016 und 10/2016; EBM 1/2027 (KBV, Stand 22.12.2026), S. 192–195", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Mit H, aber wenige eigene Kontakte. Gilt die Ziffer?"},
+  {"kennung": "ebm-chroniker-h-drei", "art": "chroniker", "wichtigkeit": 4, "bereich": "Chroniker", "versorgung": "ebm", "wenn": {"hat": ["03220", "03221"], "zeitraum": "quartal", "zusatz": {"ziffern": ["03220", "03221"], "buchstabe": "H", "wie": "mit"}, "quartale_mit_kontakt_min": 3, "quartale_hier_max": 3}, "um": [], "frage": "Drei Quartale in Folge hier. Braucht es das H noch?", "warum": "Das H gilt laut KVB, bis die Voraussetzungen in der eigenen Praxis erfüllt sind. Es zählen nur Kontakte wegen derselben Krankheit, zwei davon persönlich.", "quelle": "KVB INFOS 1-2/2016 und 10/2016; EBM 1/2027 (KBV, Stand 22.12.2026), S. 192–195", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
   {"kennung": "hzv-kandidat", "art": "hzv", "wichtigkeit": 3, "bereich": "HZV", "versorgung": "ebm", "wenn": {"kasse_mit_hzv": true, "eingeschrieben": false, "quartale_mit_kontakt_min": 3, "vorher": {"hat": ["03220"], "zeitraum": "4quartale"}, "alter_ab": 18, "zeitraum": "quartal"}, "braucht": ["einschreibung", "kasse"], "um": [], "frage": "Oft da, aber nicht in der HZV. Wurde die Teilnahme schon angeboten?", "warum": "Seine Kasse hat einen Vertrag in Bayern. Die Teilnahme ist freiwillig.", "quelle": "HZV-Gegenüberstellung Hausärzteverband (01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
   {"kennung": "ebm-versorgung-kennzeichen", "art": "vergessen", "wichtigkeit": 2, "bereich": "Pauschalen", "versorgung": "ebm", "wenn": {"kontakte_min": 1, "zeitraum": "quartal", "hat_nicht": ["88230", "@versorgungzuschlag"], "vorquartal_hat": ["@versorgung"]}, "um": ["88230"], "frage": "Im Vorquartal Versorgungspauschale, jetzt wieder da. Fehlt die 88230?", "warum": "Das Kennzeichen gehört in das Quartal nach der 03100. Mit dem Zuschlag 03110 entfällt es.", "quelle": "KVB, Kennzeichnungen (28.10.2026); KVB-Rundschreiben Versorgungspauschale (10.06.2026)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Kennzeichen vergessen?"},
   {"kennung": "ebm-besuch-zone", "art": "vergessen", "wichtigkeit": 2, "bereich": "Besuche", "versorgung": "ebm", "wenn": {"hat": ["01410", "01411", "01412", "01415"], "zeitraum": "tag", "hat_nicht": ["Z1", "Z2", "Z3", "99039"]}, "braucht": ["zone"], "frage": "Zum Besuch steht keine Zone. Ist sie im Schein eingetragen?", "warum": "Fehlt die Zone, setzt die KVB nur Z1. Die Zone steht nicht als Ziffer da, deshalb ist die Regel aus.", "quelle": "KVB-Merkblatt Wegegebühren V1.6 (27.07.2026); KVB, Kennzeichnungen (28.10.2026)", "sicher": "belegt", "an": false, "ab": "2026-4", "bis": "", "kurz": "Zone zum Besuch eingetragen?"},
@@ -229,6 +235,79 @@
  ],
  "vergleich": {
   "honorar": {"name": "Hausärzte KV Bayern", "quelle": "KBV-Honorarbericht, Allgemeinärzte und hausärztliche Internisten", "url": "https://www.kbv.de/infothek/zahlen-und-fakten/studien-und-berichte/honorarbericht", "quartale": {"2023-3": {"je_fall": 76.27, "faelle_je_arzt": 776}, "2023-4": {"je_fall": 76.9, "faelle_je_arzt": 826}, "2024-1": {"je_fall": 79.53, "faelle_je_arzt": 823}, "2024-2": {"je_fall": 79.67, "faelle_je_arzt": 797}, "2024-3": {"je_fall": 78.11, "faelle_je_arzt": 810}}}
+ },
+ "bescheid": {
+  "geprueft": true,
+  "honorar": {
+   "titel": "Honorarzusammenstellung",
+   "gkv": "GKV-Honorar je GOP",
+   "sonst": "SKT-Honorar je GOP",
+   "quoten": "Übersicht der Auszahlungsquoten",
+   "summen": {"ersatz": "Ersatzkassen", "regional": "Regionalkassen", "gkv": "Zwischenergebnis GKV", "sonst": "Sonstige Kostenträger", "gesamt": "Gesamtergebnis"},
+   "ziffern": ["01*", "02*", "03*", "30*", "31*", "32*", "33*", "35*", "37*", "38*", "40*", "86900", "86901", "88196", "92200", "95232", "97022", "97023", "97024", "97130", "97144", "97190", "97200", "99220", "99873"],
+   "arten": [
+    "Auftragslabor (Veranlassung Muster 10); Laborgem. (Muster 10A); GOP 32001 EBM",
+    "eigenerb. Labor (32.2 und 32.3 EBM)",
+    "Laborleistungen Kap. 32.2 EBM nur Akutlabor",
+    "Laborpauschalen GOP 12210/12222-12224 EBM",
+    "Organisierter ärztlicher Bereitschaftsdienst, einschl. Notfallb. Institute",
+    "Humangenetik - genetisches Labor",
+    "Humangenetik - übrige Leistungen",
+    "Pathologie",
+    "Pauschale für die Fachärztliche Grundvergütung (PFG)",
+    "Kostenpauschalen Kap. 40 EBM",
+    "Belegärztliche Leistungen innerhalb MGV",
+    "Ermächtigte Ärzte und Einrichtungen",
+    "Sonstige Leistungserbringer",
+    "Psychotherapeuten restliche Leistungen",
+    "Kinderarzt-MGV",
+    "Restliche Leistungen der Kinder-/Jugendpsychiatrie",
+    "Hausarzt-MGV",
+    "restl. Leistungen hausärztlicher Versorgungsbereich",
+    "Ermächtigte Ärzte und Einrichtungen - freie Leistungen",
+    "Freie Leistungen innerhalb MGV",
+    "Einzelleistungsvergütung",
+    "Belegärztliche Leistungen außerhalb MGV",
+    "Polysomnographie 1. Nacht",
+    "Polysomnographie 2. Nacht",
+    "Polysomnographie 3. Nacht",
+    "Honorar TSVG TSS-Vermittlung",
+    "Honorar TSVG Hausarzt-Vermittlung",
+    "Honorar TSVG offene Sprechstunden",
+    "Honorar TSVG Akutfall",
+    "DMP (Schulungen und Sonstige Leistungen) und Diabetesvereinbarungen",
+    "DMP Kontinuitätspauschalen",
+    "Kostenpauschalen GOP 40089 bis 40095 im Laborfall (auf Muster 10)",
+    "Leistungszuschläge (97010A bis 97010H)"
+   ]
+  },
+  "napa": {"titel": "Bewertung des Zuschlags nach GOP 03060", "posten": "03060"},
+  "richtig": {
+   "titel": "Richtigstellungsmitteilung",
+   "eingeschrieben": ["der Patient in der HZV eingeschrieben ist", "im Hausarztvertrag eingeschriebenen Patienten nicht über die KVB abgerechnet"],
+   "alles": "wurden alle Leistungen gestrichen",
+   "chroniker": ["03220", "03221"],
+   "worte": {
+    "ersetzt": ["ersetzt", "Ersetzung", "umgewandelt", "umgesetzt", "Umsetzung"],
+    "weg": ["gestrichen", "zu streichen", "nicht abrechenbar", "nicht berechnungsfähig", "abrechnungsfähig", "berechnungsfähig", "Abschlag"],
+    "dazu": ["hinzugefügt", "zugesetzt", "Zusetzung", "zugefügt"]
+   },
+   "kassen": ["AOK", "BKK", "Betriebskrankenkasse", "IKK", "LKK", "SVLFG", "Landwirtschaftliche Krankenkasse", "BARMER", "TK", "Techniker Krankenkasse", "DAK", "KKH", "HEK", "HKK", "Knappschaft", "BIG direkt"],
+   "faelle": {
+    "eingereicht": "Eingereichte Behandlungsscheine",
+    "zurueck": "Zurückgestellte Behandlungsscheine",
+    "leer": "Leerberegelte Behandlungsscheine",
+    "geklammert": "Geklammerte Behandlungsscheine",
+    "abgezogen": "Abgezogene Behandlungsscheine",
+    "dazu": "Hinzugefügte Behandlungsfälle",
+    "abgerechnet": "Anzahl der abgerechneten Behandlungsfälle"
+   },
+   "nachreichen": {
+    "quelle": "Hausärzteverband Bayern, Termine und Fristen, „Abrechnung von HZV-Leistungen nachreichen“; BAHN-BKK: Anlage 3 ab 01.07.2026, § 7 Abs. 4",
+    "url": "https://www.hausaerzte-bayern.de/hzv/hzv-in-der-praxis/termine-und-fristen",
+    "quartale": {"AOK_BY_HZV": 3, "TK_HZV": 4, "BKK_BAHN_HZV": 4, "BKK_BY_HZV": 5, "BKK_BOSCH_BY_HZV": 5, "EK_BY_HZV": 5, "SI_IKK_HZV": 5, "LKK_BY_HZV": 5}
+   }
+  }
  },
  "frueher": [
   {"ab": "2024-4", "bis": "2024-4", "stelle": "HVM S. 12 und 13", "quellen": {"hvm": "hvm_2501", "ti": "ti_werte", "gopliste": "ti_werte"}, "posten": {"03047": null, "dmp_osteo": null, "97010A": null, "97010B": null, "97010C": null, "97010D": null, "97010E": null, "97010F": null, "97010G": null}, "betraege": {"punktwert": {"wert": 0.119339, "hinweis": "Bundesweiter Orientierungswert."}, "ti": {"wert": 246.93}, "97009.4": {"wert": 4.0}, "97009.3": {"wert": 2.0}}, "sicherstellung": {"faelle": ["VP"], "bereiche": [{"name": "Kleine Chirurgie und Wunden", "ziffern": ["02300-02302", "02310-02313"], "mindestens": 1}, {"name": "Belastungs-EKG", "ziffern": ["03321"], "mindestens": 1}, {"name": "Lungenfunktion", "ziffern": ["03330"], "mindestens": 1}, {"name": "Ultraschall", "ziffern": ["33000-33002", "33010-33012", "33040-33044", "33050-33052", "33060-33062", "33076", "33080", "33081", "33090-33092"], "mindestens": 1}]}, "naeherung": {"97009.4": "2025-1", "97009.3": "2025-1", "40220": "2026-4", "40222": "2026-4", "40224": "2026-4", "40226": "2026-4", "40228": "2026-4", "40230": "2026-4", "40220zone": "2026-4", "vk.mit": "2026-4", "vk.ohne": "2026-4", "abzug.mitglied": "2026-4", "abzug.andere": "2026-4"}},

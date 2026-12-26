@@ -14,14 +14,14 @@ final class Pakete {
     public static array $schluessel = [];
     private const KOPF = ['format', 'art', 'land', 'fach', 'vertrag', 'name', 'kurz', 'fachname', 'stand', 'fassung', 'von', 'geprueft_bis', 'geprueft_am', 'modul_ab', 'braucht', 'quellen', 'zuordnung'];
     private const ABSCHNITTE = [
-        'bund' => ['leistungsgruppen', 'namen', 'fallziffern', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'gesperrt', 'qualifikationen', 'nie', 'letzte', 'kein_kontakt', 'kontaktart', 'woerter', 'suche', 'impfungen', 'regeln', 'neu', 'zuschlaege', 'betraege', 'posten', 'nicht', 'pruefzeiten', 'vergleich', 'frueher'],
-        'kv' => ['diagnosegruppen', 'gruppen', 'nie', 'letzte', 'impfungen', 'regeln', 'neu', 'dazu', 'pruefung', 'zuschlaege', 'sicherstellung', 'ti', 'dmp', 'betraege', 'hzv_kosten', 'preise', 'posten', 'nicht', 'vergleich', 'frueher'],
-        'hzv' => ['ziffern', 'preise', 'wie_kv', 'kontakte', 'chroniker', 'leistungsgruppen', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'ergaenzt', 'qualifikationen', 'letzte', 'kein_kontakt', 'kontaktart', 'grundkrankheit', 'suche', 'liste_palliativ', 'hinweis_chroniker', 'regeln', 'neu', 'angaben', 'betraege', 'posten', 'warnung', 'obergrenze', 'quoten', 'nicht', 'frueher'],
+        'bund' => ['chronikerregel', 'leistungsgruppen', 'namen', 'fallziffern', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'gesperrt', 'qualifikationen', 'nie', 'letzte', 'kein_kontakt', 'kontaktart', 'woerter', 'suche', 'impfungen', 'abstaende', 'regeln', 'neu', 'zuschlaege', 'betraege', 'posten', 'nicht', 'pruefzeiten', 'vergleich', 'frueher'],
+        'kv' => ['chronikerregel', 'diagnosegruppen', 'gruppen', 'qualifikationen', 'nie', 'letzte', 'impfungen', 'regeln', 'neu', 'dazu', 'pruefung', 'bescheid', 'zuschlaege', 'sicherstellung', 'ti', 'dmp', 'betraege', 'hzv_kosten', 'preise', 'posten', 'nicht', 'vergleich', 'frueher'],
+        'hzv' => ['ziffern', 'preise', 'wie_kv', 'kontakte', 'chroniker', 'chronikerregel', 'leistungsgruppen', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'ergaenzt', 'qualifikationen', 'letzte', 'kein_kontakt', 'kontaktart', 'grundkrankheit', 'suche', 'liste_palliativ', 'hinweis_chroniker', 'abstaende', 'regeln', 'neu', 'angaben', 'betraege', 'posten', 'warnung', 'obergrenze', 'quoten', 'nachweis', 'merkmale', 'nicht', 'frueher'],
         'kranz' => ['ziffern', 'eigene', 'kv'],
     ];
     /** Wie ein Abschnitt aufgebaut ist: Text, Liste von Texten, Name → Liste von Texten, Liste von Einträgen; alle anderen sind Name → Wert. */
     private const TEXT = ['beleg', 'hinweis_chroniker'], LISTE = ['fallziffern', 'gesperrt', 'nie', 'letzte', 'kein_kontakt', 'kontakte', 'chroniker', 'grundkrankheit', 'eigene', 'kv'], TAFEL = ['diagnosegruppen', 'gruppen', 'ergaenzt'],
-        EINTRAEGE = ['leistungsgruppen', 'regeln', 'neu', 'posten', 'verwandt', 'quoten', 'nicht', 'frueher'];
+        EINTRAEGE = ['leistungsgruppen', 'regeln', 'neu', 'posten', 'verwandt', 'quoten', 'merkmale', 'nicht', 'frueher'];
     /** Behandlungsprogramme wie in lib/summen.schema.json */
     public const PROGRAMME = ['dm1', 'dm2', 'khk', 'asthma', 'copd', 'herz', 'osteo', 'brust'];
     private const JE = ['leistung', 'kontakt', 'tag', 'quartal', 'jahr'];
@@ -101,6 +101,12 @@ final class Pakete {
         return $aus;
     }
 
+    /** Verträge, die diese Frage zu ihren Zuschlägen stellen (ja oder nein), gleich in welchem Land. @return list<string> */
+    public static function fragt(string $angabe): array {
+        $aus = []; foreach (self::alle() as $r => $l) if (str_starts_with($r, 'hzv/')) foreach (end($l)['merkmale'] ?? [] as $m) if (($m['angabe'] ?? '') === $angabe && !isset($m['zaehlt'])) $aus[explode('/', $r)[2]] = true;
+        return array_map('strval', array_keys($aus));
+    }
+
     /** Verträge, deren Kennung in T2med nicht belegt ist, mit den Wörtern, an denen man sie erkennt. @return array<string,list<string>> Kürzel → Wörter */
     public static function zuordnung(string $land, string $fach): array {
         static $gemerkt = []; $s = self::$ordner . '|' . Speicher::$data . '|' . implode(',', self::$schluessel) . "|$land|$fach";
@@ -146,12 +152,15 @@ final class Pakete {
             $soll($gut = self::fristen($d['dmp']['fristen'] ?? [], $d['quellen']), 'dmp: Jede Frist braucht id, name, quelle und entweder tage oder monat und tag.');
             $soll($gut && self::bezahlt($d['dmp']), 'dmp: bezahlt_bis und verfallen nennen Fristen, ziffern und keine sind Listen.');
         }
+        if (isset($d['chronikerregel'])) $soll(Chronikerregeln::gueltig($d['chronikerregel'], $d['quellen'], $art !== 'kv'), 'chronikerregel: braucht kontakte, diagnose, quelle und stelle, dazu freiwillig ausnahmen, besonderheit und dazu; bei der KV nur besonderheit, quelle und stelle.');
         if ($kranz) foreach ((array)($d['ziffern'] ?? []) as $z => $l) $soll(preg_match('/^\d{5}[A-Z]?$/D', (string)$z) === 1 && self::kranzZiffer($l), "Ziffernkranz: Ziffer $z ist unvollständig, oder zwei Zeiträume überschneiden sich.");
         if ($kranz) $soll(($d['ziffern'] ?? []) !== [] && isset($d['quellen']['kranz']) && !array_filter($d['kv'] ?? [], static fn(string $z): bool => self::offen($d['ziffern'][$z] ?? [], $d['von'])), 'Ziffernkranz: Es fehlen Ziffern oder die Quelle „kranz“, oder eine Ziffer steht zugleich unter „kv“.');
+        if (isset($d['bescheid'])) $soll(self::bescheid($d['bescheid']), 'bescheid: braucht geprueft, honorar (titel, gkv, sonst, quoten, summen, arten) und, wenn vorhanden, napa (titel, posten) und richtig (titel, eingeschrieben, alles, chroniker, worte, kassen, faelle, nachreichen).');
+        if (isset($d['nachweis'])) $soll(self::nachweis($d['nachweis'], array_column($d['posten'] ?? [], 'id')), 'nachweis: braucht geprueft und erkennung; zeilen und gruende haben je Eintrag feste Angaben, ihre Posten muss es geben.');
         if ($art === 'hzv') {
             $soll(isset($d['quellen']['anlage']), 'Quelle „anlage“ fehlt.');
-            if (($o = $d['obergrenze'] ?? null) !== null) { $zahl = static fn(mixed $x): bool => is_float($x) || is_int($x); $soll(is_array($o) && $zahl($o['von'] ?? null) && $zahl($o['bis'] ?? null) && $o['von'] > 0 && $o['bis'] >= $o['von'] && $text($o['folge'] ?? null) && isset($d['quellen'][$o['quelle'] ?? '']) && !array_diff_key($o, array_flip(['von', 'bis', 'ohne', 'folge', 'quelle'])), 'obergrenze braucht von, bis, folge und quelle.');
-                foreach ($o['ohne']['posten'] ?? [] as $x) $soll(in_array($x, array_column($d['posten'] ?? [], 'id'), true), 'obergrenze: Posten „' . $x . '“ gibt es nicht.'); }
+            if (($o = $d['obergrenze'] ?? null) !== null) { $zahl = static fn(mixed $x): bool => is_float($x) || is_int($x); $soll(is_array($o) && $zahl($o['von'] ?? null) && $zahl($o['bis'] ?? null) && $o['von'] > 0 && $o['bis'] >= $o['von'] && $text($o['folge'] ?? null) && isset($d['quellen'][$o['quelle'] ?? '']) && !array_diff_key($o, array_flip(['von', 'bis', 'ohne', 'voll', 'folge', 'quelle'])), 'obergrenze braucht von, bis, folge und quelle.');
+                foreach ([...$o['ohne']['posten'] ?? [], ...$o['voll']['posten'] ?? []] as $x) $soll(in_array($x, array_column($d['posten'] ?? [], 'id'), true), 'obergrenze: Posten „' . $x . '“ gibt es nicht.'); }
             foreach ($d['quoten'] ?? [] as $o) $soll(is_array($o) && $text($o['name'] ?? null) && $text($o['satz'] ?? null) && ($o['ziffern'] ?? []) !== [] && ($o['bezug'] ?? []) !== [] && is_int($o['prozent'] ?? null) && $o['prozent'] > 0 && $o['prozent'] <= 100 && isset($d['quellen'][$o['quelle'] ?? '']), 'quoten: je Eintrag name, ziffern, bezug, prozent, satz und quelle.');
             if (isset($d['wie_kv'])) $soll(is_array($d['wie_kv']) && array_keys($d['wie_kv']) === ['gruppe', 'quelle', 'stelle'] && isset($d['gruppen'][$d['wie_kv']['gruppe']], $d['quellen'][$d['wie_kv']['quelle']]) && $text($d['wie_kv']['stelle']), 'wie_kv braucht gruppe, quelle und stelle.');
             foreach ((array)($d['preise'] ?? []) as $z => $l) $soll(Preisliste::gueltig((string)$z, $l, $d['quellen']), "preise: Ziffer $z ist unvollständig, oder zwei Zeiträume überschneiden sich.");
@@ -159,6 +168,29 @@ final class Pakete {
                 && (!isset($x['betrag']) || ((is_int($x['betrag']) || is_float($x['betrag']) || (is_array($x['betrag']) && $x['betrag'] !== [])) && in_array($x['je'] ?? '', self::JE, true) && isset($d['quellen'][$x['quelle'] ?? '']))), "Ziffer $z ist unvollständig.");
         }
         return $m;
+    }
+    /** Wortlaut der Richtigstellungsmitteilung und Fristen fürs Nachreichen in der HZV */
+    private static function richtig(mixed $d, \Closure $t): bool {
+        $liste = static fn(mixed $l): bool => is_array($l) && array_is_list($l) && $l !== [] && !array_filter($l, static fn(mixed $x): bool => !$t($x)); $n = $d['nachreichen'] ?? null;
+        return is_array($d) && !array_diff(array_keys($d), ['titel', 'eingeschrieben', 'alles', 'chroniker', 'worte', 'kassen', 'faelle', 'nachreichen']) && $t($d['titel'] ?? null) && $t($d['alles'] ?? null) && $liste($d['eingeschrieben'] ?? null) && $liste($d['kassen'] ?? null)
+            && $liste($d['chroniker'] ?? null) && !preg_grep('/^\d{5}$/D', $d['chroniker'], PREG_GREP_INVERT) && array_keys($d['worte'] ?? []) === ['ersetzt', 'weg', 'dazu'] && !array_filter($d['worte'], static fn(mixed $l): bool => !$liste($l)) && is_array($d['faelle'] ?? null) && $liste(array_values($d['faelle']))
+            && ($n === null || (is_array($n) && array_keys($n) === ['quelle', 'url', 'quartale'] && $t($n['quelle']) && str_starts_with((string)$n['url'], 'https://') && is_array($n['quartale']) && $n['quartale'] !== [] && !array_filter($n['quartale'], static fn(mixed $x): bool => !is_int($x) || $x < 1 || $x > 8)));
+    }
+    /** Bezeichnungen im Honorarbescheid der KV */
+    private static function bescheid(mixed $d): bool {
+        $t = static fn(mixed $x): bool => is_string($x) && trim($x) !== ''; $h = $d['honorar'] ?? null; $n = $d['napa'] ?? null;
+        return is_bool($d['geprueft'] ?? null) && !array_diff(array_keys($d), ['geprueft', 'honorar', 'napa', 'richtig']) && (!isset($d['richtig']) || self::richtig($d['richtig'], $t)) && is_array($h) && !array_diff(array_keys($h), ['titel', 'gkv', 'sonst', 'quoten', 'summen', 'arten', 'ziffern']) && (!isset($h['ziffern']) || (is_array($h['ziffern']) && array_is_list($h['ziffern']) && !array_filter($h['ziffern'], static fn(mixed $x): bool => !is_string($x) || preg_match('/^(?:\d{5}|\d{2,4}\*)$/D', $x) !== 1))) && $t($h['titel'] ?? null) && $t($h['gkv'] ?? null) && $t($h['sonst'] ?? null) && $t($h['quoten'] ?? null)
+            && is_array($h['summen'] ?? null) && array_keys($h['summen']) === ['ersatz', 'regional', 'gkv', 'sonst', 'gesamt'] && !array_filter($h['summen'], static fn(mixed $x): bool => !$t($x)) && is_array($h['arten'] ?? null) && array_is_list($h['arten']) && !array_filter($h['arten'], static fn(mixed $x): bool => !$t($x))
+            && ($n === null || (is_array($n) && array_keys($n) === ['titel', 'posten'] && $t($n['titel']) && $t($n['posten'])));
+    }
+    /** Bezeichnungen im Abrechnungsnachweis eines HZV-Vertrags. @param list<string> $posten */
+    private static function nachweis(mixed $d, array $posten): bool {
+        $t = static fn(mixed $x): bool => is_string($x) && trim($x) !== ''; $texte = static fn(mixed $l): bool => is_array($l) && array_is_list($l) && $l !== [] && !array_filter($l, static fn(mixed $x): bool => !$t($x)); $da = [];
+        if (!is_array($d) || array_diff(array_keys($d), ['geprueft', 'erkennung', 'kassen', 'zeilen', 'gruende']) || !is_bool($d['geprueft'] ?? null) || !$texte($d['erkennung'] ?? null) || (isset($d['kassen']) && !$texte($d['kassen']))) return false;
+        foreach (['zeilen', 'gruende'] as $n) if (isset($d[$n]) && (!is_array($d[$n]) || !array_is_list($d[$n]) || array_filter($d[$n], static fn(mixed $x): bool => !is_array($x)))) return false;
+        foreach ($d['zeilen'] ?? [] as $x) { if (array_diff(array_keys($x), ['id', 'texte', 'posten', 'ziffern', 'zaehlt']) || (isset($x['zaehlt']) && (!is_string($x['zaehlt']) || preg_match('/^(c|k[1-9]?)$/D', $x['zaehlt']) !== 1)) || preg_match('/^[a-z][a-z0-9_]{1,29}$/D', is_string($x['id'] ?? null) ? $x['id'] : '') !== 1 || isset($da[$x['id']]) || !$texte($x['texte'] ?? null) || (isset($x['posten']) && !in_array($x['posten'], $posten, true)) || (isset($x['ziffern']) && (!$texte($x['ziffern']) || isset($x['posten'])))) return false; $da[$x['id']] = true; }
+        foreach ($d['gruende'] ?? [] as $x) if (array_keys($x) !== ['id', 'name', 'text'] || array_filter($x, static fn(mixed $y): bool => !$t($y))) return false;
+        return true;
     }
     /** Fristen für den Export einer DMP-Dokumentation; dieselben Grenzen wie in lib/vorgaben.schema.json */
     private static function fristen(mixed $l, array $quellen): bool {
@@ -203,7 +235,7 @@ final class Pakete {
         }
         if ($m) return $m;
         foreach ($d['leistungsgruppen'] ?? [] as $g) if (!is_string($g['id'] ?? null) || !is_string($g['name'] ?? null) || !$liste($g['ebm'] ?? []) || !$liste($g['goae'] ?? []) || !$liste($g['hzv'] ?? [])) $m[] = 'leistungsgruppen: Jede Gruppe braucht id und name, ihre Ziffern sind Listen.';
-        foreach (['namen', 'vergleich', 'kontaktart', 'suche', 'angaben', 'betraege', 'qualifikationen', 'hzv_kosten'] as $n) foreach ($d[$n] ?? [] as $k => $x) if ($n === 'namen' ? !is_string($x) : !is_array($x)) $m[] = "$n: $k ist falsch aufgebaut.";
+        foreach (['namen', 'vergleich', 'kontaktart', 'suche', 'angaben', 'betraege', 'qualifikationen', 'hzv_kosten', 'abstaende'] as $n) foreach ($d[$n] ?? [] as $k => $x) if ($n === 'namen' ? !is_string($x) : !is_array($x)) $m[] = "$n: $k ist falsch aufgebaut.";
         foreach ($d['posten'] ?? [] as $p) foreach (['id', 'name', 'gruppe', 'art', 'satz'] as $n) if (isset($p[$n]) && !is_string($p[$n])) $m[] = "posten: $n muss ein Text sein.";
         if (isset($d['vergleich']['honorar']) && (!is_string($d['vergleich']['honorar']['name'] ?? null) || !is_string($d['vergleich']['honorar']['quelle'] ?? null) || !is_array($d['vergleich']['honorar']['quartale'] ?? null))) $m[] = 'vergleich: honorar braucht name, quelle und quartale.';
         if (isset($d['liste_palliativ']) && (!is_string($d['liste_palliativ']['regel'] ?? null) || !is_string($d['liste_palliativ']['satz'] ?? null))) $m[] = 'liste_palliativ braucht regel und satz.';

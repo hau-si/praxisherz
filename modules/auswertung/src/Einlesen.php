@@ -138,8 +138,8 @@ final class Einlesen {
         Speicher::tun('DELETE FROM vorschau WHERE zeit < ?', [Quartal::jetzt() - self::FRIST]);
         if (($j = Einst::aufheben()) > 0) {
             $grenze = Quartal::minus(Quartal::laufend(), $j * 4);
-            foreach (['einlesungen', 'geprueft', 'sicherung', 'pruefstatistik'] as $t) Speicher::tun("DELETE FROM $t WHERE quartal < ?", [$grenze]);
-            Speicher::tun("DELETE FROM einstellungen WHERE name LIKE 'quartal:%' AND substr(name, 9) < ?", [$grenze]);
+            foreach (['einlesungen', 'geprueft', 'sicherung', 'pruefstatistik', 'bescheide', 'nachmelden'] as $t) Speicher::tun("DELETE FROM $t WHERE quartal < ?", [$grenze]);
+            Speicher::tun("DELETE FROM einstellungen WHERE name LIKE 'quartal:%' AND substr(name, 9) < ?", [$grenze]); BescheidTeile::aufraeumen();
         }
     }
     /** Quartale mit Zahlen, das neueste zuerst. @return array<string, array<string, array<string,mixed>>> Quartal → Bereich → was gilt */

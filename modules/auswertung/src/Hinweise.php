@@ -22,9 +22,12 @@ final class Hinweise {
         // Hinweise je Patient: nur eine Zahl, nie wer oder was
         if (($r['patienten'] ?? false) && ($s['hinweise'] ?? '') !== '' && ($p = Patienten::stand()) !== null) {
             if (($n = PatientenAnsicht::offen(aw_modul())) > 0) $aus[] = ['titel' => 'Patienten prüfen', 'text' => $n === 1 ? 'Bei einem Patienten vom letzten Tag gibt es eine Frage zur Abrechnung.' : 'Bei ' . $n . ' Patienten vom letzten Tag gibt es Fragen zur Abrechnung.', 'marke' => '', 'stufe' => '', 'zahl' => $n, 'link' => $base . '/'];
+            if (($n = DmpListe::zahl()) > 0) $aus[] = ['titel' => 'DMP: einladen oder anrufen', 'text' => ($n === 1 ? 'Ein Patient ist' : Zahl::tausend($n) . ' Patienten sind') . ' in diesem Quartal noch dran.', 'marke' => '', 'stufe' => '', 'zahl' => $n, 'link' => $base . '/patienten/listen?l=ohne-termin'];
             if ($r['admin'] && Patienten::tage($p) >= Patienten::ALT) $aus[] = ['titel' => 'Hinweise je Patient', 'text' => 'Seit ' . Patienten::tage($p) . ' Tagen kam nichts Neues aus der Sicherung. Nach ' . Patienten::TAGE . ' Tagen werden sie gelöscht.', 'marke' => '', 'stufe' => 'warn', 'zahl' => 0, 'link' => $base . '/'];
             if ($r['admin'] && (Einst::lesen('hinweise.fehler')['grund'] ?? '') === 'wenig') $aus[] = ['titel' => 'Hinweise je Patient', 'text' => 'In der neuen Sicherung stehen deutlich weniger Patienten. Bitte ansehen.', 'marke' => '', 'stufe' => 'warn', 'zahl' => 0, 'link' => $base . '/'];
         }
+        // Aus der Richtigstellungsmitteilung: nur wie viele Patienten, nie wer oder welche Ziffer
+        if (($r['patienten'] ?? false) && ($n = Nachmelden::offen()) > 0) $aus[] = ['titel' => 'Nachmelden und prüfen', 'text' => 'Bei ' . ($n === 1 ? 'einem Patienten' : Zahl::tausend($n) . ' Patienten') . ' hat die KV oder die HZV Leistungen nicht bezahlt, die Sie prüfen oder nachmelden können.', 'marke' => '', 'stufe' => '', 'zahl' => $n, 'link' => $base . '/patienten/nachmelden'];
         // Ohne geprüfte Regeln für das laufende Quartal wären Zuschläge veraltet: rechtzeitig sagen
         if (($r['admin'] ?? false) && Speicher::zahl('SELECT COUNT(*) FROM einlesungen WHERE aktiv = 1') > 0 && Regelstand::kv(Quartal::laufend())?->alt)
             $aus[] = ['titel' => 'Abrechnungsregeln', 'text' => 'Die Regeln für das ' . Quartal::name(Quartal::laufend()) . ' sind noch nicht geprüft. Bitte das Modul Auswertung aktualisieren, sobald es eine neue Version gibt.', 'marke' => '', 'stufe' => '', 'zahl' => 0, 'link' => $base . '/einstellungen#betraege'];

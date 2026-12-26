@@ -45,6 +45,8 @@ T2med gibt über die dokumentierte Schnittstelle keine Liste fälliger Untersuch
    - Dieselbe Liste später noch einmal einlesen: gleicher Anlass wird nicht doppelt vorgemerkt; wer kürzlich erinnert wurde, wird angezeigt.
    - Die Datei wird nach dem Lesen gelöscht; der Suchbegriff (z. B. eine Diagnosesuche in T2med) steht nirgends. In die Nachricht kommt nur, was am Anlass unter
      „So steht es in der Nachricht“ eingetragen ist.
+   **Abstand je Patient (26.12.2026, gebaut):** Das Modul Auswertung liefert zu Gesundheitsuntersuchung und Hautkrebs-Screening Abstand und letzte Untersuchung (`recall-auswahl-*.json`, Feld `abstand`). Es zählen immer Kalenderjahre
+   (Wunsch des Nutzers): fällig am 1. Januar, keine Verteilung nach Monaten; die Mengengrenze des Versands bremst, wer am längsten wartet, geht zuerst hinaus.
 4. **Alter und Geschlecht** aus dem Verzeichnis (z. B. Aortenscreening Männer ab 65): Vorschlagsliste zum Durchsehen, weil Praxisherz nicht weiß,
    ob die Untersuchung schon gemacht wurde.
 5. **Später Termine:** Erinnerung an den Termin selbst erst, wenn T2med Termine über die Schnittstelle anbietet.

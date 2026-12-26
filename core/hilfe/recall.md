@@ -80,6 +80,19 @@ Nimmt jemand über die Warteliste im Kalender einen Termin an, hakt Praxisherz d
 #### Patient wählt selbst
 Wählen Sie am Anlass eine Terminart. Dann steht in jeder Nachricht ein eigener Link zu den freien Zeiten. Das geht nur mit Terminarten, die Sie im Kalender für Terminlinks eingerichtet haben.
 
+## Gesundheitsuntersuchung: jeder in seinem Abstand {#abstand}
+
+#### Es zählt das Kalenderjahr
+War die letzte Untersuchung im September 2025, steht die nächste ab dem 1. Januar wieder zu: bei jedem Jahr 2026, bei alle 2 Jahre 2027, bei der KV 2028.
+
+#### Mit dem Modul Auswertung
+Den Abstand und die letzte Untersuchung liefert das Modul Auswertung. Am Eintrag steht dann zum Beispiel „alle 2 Jahre (HZV)“. Alle Eingeschriebenen merken Sie dort unter **Patienten → Listen → Vorsorge** mit einem Klick vor. Klicken Sie später noch einmal, zum Beispiel nach neuen Einschreibungen: Praxisherz passt dann auch die Abstände an.
+
+#### Von Hand
+Klicken Sie am Eintrag auf den Kalender („Datum und Abstand“) und wählen Sie den Abstand. Ist die letzte Untersuchung bekannt und der Eintrag erst später fällig, geht das Datum mit. Ihre Wahl bleibt, auch „wie der Anlass“.
+
+> Gut zu wissen: Was schon fällig ist oder einen Termin hat, wird nie verschoben. Der neue Abstand gilt dann ab dem nächsten Mal. Hat der Kalender den Termin vergeben, zählt der Tag des Termins: Bei einem Termin im Januar ist das schon das neue Jahr.
+
 ## Vorschläge nach Alter {#vorschlaege}
 
 #### Liste öffnen

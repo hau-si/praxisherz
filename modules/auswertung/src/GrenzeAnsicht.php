@@ -123,20 +123,10 @@ final class GrenzeAnsicht extends Ansicht {
             $o = $x['obergrenze']; if (($g = Angaben::obergrenze($v, $q)) !== null) $o = ['von' => $g['wert'], 'bis' => $g['wert'], 'quelle' => 'Ihr Abrechnungsnachweis zum ' . Quartal::name($g['quartal'])] + $o; $z ??= new Zuschlaege($q); $y = $z->jeEingeschriebenem($v, $o['ohne'] ?? []); if ($y === null) continue;
             $grenze = $o['von'] === $o['bis'] ? Zahl::euro((int)round($o['bis'] * Zahl::EURO)) : Zahl::euro((int)round($o['von'] * Zahl::EURO)) . ' bis ' . Zahl::euro((int)round($o['bis'] * Zahl::EURO)); $ueber = $y['je'] !== null && $y['je'] > $o['von'] * Zahl::EURO;
             $aus[] = ['link' => [], 'name' => self::h($x['kurz']) . ': je Eingeschriebenem', 'zahl' => $y['je'] === null ? 'Grenze ' . $grenze : ($y['unvollstaendig'] ? 'mindestens ' : '') . Zahl::euro($y['je']) . ' von ' . $grenze, 'marke' => $y['je'] === null ? '' : ($ueber ? 'über dem Grenzwert' : ($y['unvollstaendig'] || $k['laufend'] ? 'bisher darunter' : 'darunter')), 'farbe' => $ueber ? 'warn' : 'ok', 'fach' => false, 'schnitt' => true,
-                'satz' => $o['folge'] . ' Gerechnet: Umsatz aus diesem Vertrag mit Zuschlägen, geteilt durch alle Eingeschriebenen, auch die ohne Besuch. Quelle: ' . $o['quelle'] . '.', 'ende' => $y['je'] !== null ? $t($y['eingeschrieben']) . ' Eingeschriebene, vor einer Kürzung zusammen ' . Zahl::euro($y['summe'], false) . ' von ' . Zahl::euro((int)round($y['eingeschrieben'] * $o['bis'] * Zahl::EURO), false) . '.' . self::gekuerzt($v, $q) : self::gekuerzt($v, $q),
+                'satz' => $o['folge'] . ' Gerechnet: Umsatz aus diesem Vertrag mit Zuschlägen, geteilt durch alle Eingeschriebenen, auch die ohne Besuch. Quelle: ' . $o['quelle'] . '.', 'ende' => $y['je'] !== null ? $t($y['eingeschrieben']) . ' Eingeschriebene, vor einer Kürzung zusammen ' . Zahl::euro($y['summe'], false) . ' von ' . Zahl::euro((int)round($y['eingeschrieben'] * $o['bis'] * Zahl::EURO), false) . '.' . KuerzungAnsicht::satz($v, $q) : KuerzungAnsicht::satz($v, $q),
                 'balken' => $y['je'] !== null ? Balken::grenze($y['je'] / ($o['bis'] * Zahl::EURO), $ueber) : '<p class="muted">Zahl der Eingeschriebenen fehlt.' . (self::$r['admin'] ? ' <a href="' . self::a('/zuschlaege?ansicht=zahlen&q=' . $q) . '">Eintragen</a>' : '') . '</p>'];
         }
         usort($aus, static fn(array $a, array $b): int => isset($a['schnitt']) <=> isset($b['schnitt'])); return $aus;
-    }
-    /** Was der Abrechnungsnachweis zur Kürzung sagt, sonst woher die Schätzung kommt */
-    private static function gekuerzt(string $v, string $q): string {
-        $k = Angaben::kuerzung($v, $q); $p = $k === null || $k['prozent'] === null ? '' : str_replace('.', ',', (string)round($k['prozent'], 1)) . "\u{A0}%"; $ein = self::$r['admin'] ? ' <a href="' . self::a('/zuschlaege?ansicht=zahlen&q=' . $q) . '">Aus dem Nachweis eintragen</a>' : '';
-        return ' ' . match (true) {
-            $k === null => 'Ob und wie viel gekürzt wird, steht im Abrechnungsnachweis.' . $ein,
-            $k['betrag'] === null => ($k['prozent'] > 0 ? 'Im ' . Quartal::name($k['quartal']) . ' wurden ' . $p . ' gekürzt. Damit ist hier geschätzt.' : 'Im ' . Quartal::name($k['quartal']) . ' wurde nichts gekürzt.') . $ein,
-            $k['betrag'] <= 0 => 'Laut Nachweis nicht gekürzt.',
-            default => 'Laut Nachweis gekürzt um ' . Zahl::euro((int)round($k['betrag'] * Zahl::EURO)) . ($p !== '' ? ' (' . $p . ')' : '') . '.',
-        };
     }
     /** @param list<array> $liste aus alle() */
     public static function zeilen(array $liste, string $q): string {

@@ -18,7 +18,7 @@ final class ChronikerListe extends PatientenAnsicht {
         foreach (Patienten::treffer($k, $q) as $n => $x) {
             $da = [];
             foreach ($x['alle'] as $h) if (str_contains($h['kennung'], 'chroniker')) {
-                $g = $h['kennung'] === 'chroniker-nicht-da' ? ['weg'] : (str_starts_with($h['kennung'], 'chroniker-kontakt-') ? ($h['kennung'] === 'chroniker-kontakt-drei' ? ['kontakt', 'weg'] : ['kontakt']) : (in_array($h['gruppe'], ['nachtrag', 'potenzial'], true) ? ['fehlt'] : ['pruefen']));
+                $g = $h['kennung'] === 'chroniker-nicht-da' ? ['weg'] : (str_starts_with($h['kennung'], 'chroniker-kontakt-') ? (in_array($h['kennung'], ['chroniker-kontakt-drei', 'chroniker-kontakt-h'], true) ? ['kontakt', 'weg'] : ['kontakt']) : (in_array($h['gruppe'], ['nachtrag', 'potenzial'], true) ? ['fehlt'] : ['pruefen']));
                 foreach ($g as $y) if (!isset($da[$y])) { $da[$y] = true; $aus[$y][] = ['kennung' => (string)$n, 'nr' => $x['nr'], 'zuletzt' => $x['tag'], 'h' => $h, 'raus' => Auslassen::frage($x['nr'], $h)]; }
             }
         }
@@ -44,8 +44,9 @@ final class ChronikerListe extends PatientenAnsicht {
         $u = static fn(array $x, string $wo = '/patienten/listen'): string => self::a($wo . '?' . http_build_query(array_filter(array_map(static fn(mixed $y): string => $y === true ? '1' : (string)$y, $x + $feld))));
         $o = '<nav class="vg-chips aw-schalter" aria-label="Gruppe">';
         foreach (self::GRUPPEN as $id => [$t]) $o .= '<a class="vg-chip' . ($id === $g ? ' on' : '') . '" href="' . $u(['g' => $id]) . '"' . ($id === $g ? ' aria-current="true"' : '') . '>' . $t . ' (' . Zahl::tausend(count($l[$id])) . ')</a>';
-        $o .= '</nav><div class="kartenkopf"><h2>' . self::GRUPPEN[$g][0] . '</h2>' . \PraxisherzModul::hilfe("Die 03220 braucht wegen derselben Krankheit Kontakte in drei von vier Quartalen, zwei davon persönlich (einer davon auch per Video), und in diesem Quartal einen persönlichen. Anrufe zählen nur als Kontakt im Quartal." . self::hzv() . ($tm ? '' : "\n\nOb ein Termin eingetragen ist, weiß Praxisherz hier nicht.")) . '</div>'
+        $o .= '</nav><div class="kartenkopf"><h2>' . self::GRUPPEN[$g][0] . '</h2>' . \PraxisherzModul::hilfe(Chronikerregeln::satz() . " Anrufe zählen nur als Kontakt im Quartal." . self::hzv() . ($tm ? '' : "\n\nOb ein Termin eingetragen ist, weiß Praxisherz hier nicht.")) . '</div>'
             . '<nav class="vg-chips aw-kein-druck" aria-label="Auswahl"><a class="vg-chip' . ($alt ? ' on' : '') . '" href="' . $u(['sort' => $alt ? '' : 'alt']) . '">Am längsten nicht da zuerst</a>' . Ziffernsuche::ohneTerminChip($ot, $u, []) . '</nav>' . Auslassen::satz($weg[$g], $u(['aus' => !Auslassen::$auch]));
+        $o .= Chronikerregeln::karte();
         if ($n === 0) return $o . \PraxisherzModul::leer('haken', 'Niemand in dieser Gruppe.');
         $o .= '<p>' . ($n === 1 ? self::GRUPPEN[$g][1] : sprintf(self::GRUPPEN[$g][2], Zahl::tausend($n))) . '. ' . (in_array($g, ['kontakt', 'weg'], true) ? 'Bitte nur bei medizinischem Anlass einladen.' : self::FEST) . '</p>'
             . '<p class="aw-raus"><button type="button" class="secondary mit-icon" data-print>' . self::ico('drucken') . 'Drucken</button> <a class="button secondary mit-icon" href="' . $u([], '/patienten/chroniker.csv') . '" download>' . self::ico('export') . 'Als Tabelle (CSV)</a></p>';

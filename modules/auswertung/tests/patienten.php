@@ -142,8 +142,8 @@ RegelEinst::merken('Geriatrie offen', ['g' => 'geriatrie', 'z' => '', 'art' => '
 
 // ---- Regeln und Angaben der Praxis
 $r = $regeln('61410')[0]; RegelEinst::schalten($r, false); Patienten::rechnen($k); check(!in_array($r, $regeln('61410'), true) && Patienten::lage($q)[$r] === 'ausgeschaltet', 'Regel aus'); RegelEinst::schalten($r, true); Patienten::rechnen($k); check(in_array($r, $regeln('61410'), true), 'Regel an');
-scheitert(static fn() => RegelEinst::schalten('gibtsnicht', false), 'unbekannte Regel'); scheitert(static fn() => RegelEinst::angaben([], ['dmp' => 'Müller']), 'nur Ziffern');
-RegelEinst::angaben(['haut', 'quatsch'], ['dmp' => '99100, 99101']); check(RegelEinst::alle()['qualifikationen'] === ['haut'] && RegelEinst::alle()['gruppen'] === ['dmp' => ['99100', '99101']], 'Angaben'); RegelEinst::angaben([], []);
+scheitert(static fn() => RegelEinst::schalten('gibtsnicht', false), 'unbekannte Regel'); scheitert(static fn() => RegelEinst::angaben(['dmp' => 'Müller']), 'nur Ziffern');
+RegelEinst::angaben(['dmp' => '99100, 99101']); check( RegelEinst::alle()['gruppen'] === ['dmp' => ['99100', '99101']], 'Angaben'); RegelEinst::angaben([]);
 
 // ---- Verzeichnis: verstorben, doppelte Nummer, andere Person hinter der Nummer
 $db = new PDO("sqlite:$dir/patienten/patienten.sqlite", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); $verz = static function (string $sql) use ($db, $k): void { $db->exec($sql); Patienten::rechnen($k); };
@@ -159,7 +159,7 @@ $verz("UPDATE patienten SET geburt = '1955-04-17' WHERE nummer = '61703'"); chec
 
 // ---- Hinweis an die Basis: nur eine Zahl
 $GLOBALS['aw_test_modul'] = $k; $h = Hinweise::liste(['ansehen' => false, 'einlesen' => false, 'patienten' => true, 'admin' => false], '/auswertung', ['an' => false, 'hinweise' => PLATZ]);
-check(count($h) === 1 && $h[0]['zahl'] > 0 && preg_match('/Muster|61204|01630|F01/', json_encode($h)) === 0 && Hinweise::liste(['ansehen' => true, 'einlesen' => false, 'patienten' => false, 'admin' => false], '/auswertung', ['an' => false, 'hinweise' => PLATZ]) === [], 'Zahl ohne Namen und nur mit Recht');
+check(array_column($h, 'titel') === ['Patienten prüfen', 'DMP: einladen oder anrufen'] && $h[0]['zahl'] > 0 && $h[1]['zahl'] === 2 && preg_match('/Muster|61204|01630|F01/', json_encode($h)) === 0 && Hinweise::liste(['ansehen' => true, 'einlesen' => false, 'patienten' => false, 'admin' => false], '/auswertung', ['an' => false, 'hinweise' => PLATZ]) === [], 'Zahl ohne Namen und nur mit Recht');
 
 // ---- Lieferung zu alten Vorgaben: „noch nie bei uns“ lässt sich dann nicht sagen, solche Regeln warten auf die nächste Lieferung
 $db = new PDO("sqlite:$dir/daten/patient/patient.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); $st = json_decode($db->query("SELECT wert FROM stand WHERE name = 'lieferung'")->fetchColumn(), true); check($st['letzte'] === Patienten::paket()['letzte'], 'Vorgaben gemerkt');

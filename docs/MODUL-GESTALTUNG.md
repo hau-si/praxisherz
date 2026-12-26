@@ -170,7 +170,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Eigene Rechnungen | `beleg` | `eigene rechnung` |
 | Rechnungen | `rechnung` | `rechnungen aus`, `hzv pauschale` |
 | Knöpfe (Gesehen mit einem Tipp) | `haken` | `^knöpfe ` |
-| Arzt, Vidieren | `arzt` | `vidier`, `arzt und` |
+| Arzt, Vidieren | `arzt` | `vidier`, `arzt und`, `ärzte und` |
 | T2med und Patientenakte | `herz` | `t2med`, `^akte `, `4 stunden` |
 | Ordner, Ablage im Netzwerk | `ordner` | `ordner und`, `mail ordner`, `netzwerkspeicher` |
 | E-Mail, KIM und Postfächer | `mail` | `e mail`, `postf`, `^kim ` |

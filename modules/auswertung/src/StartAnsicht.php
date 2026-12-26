@@ -21,7 +21,7 @@ final class StartAnsicht extends Ansicht {
         $aktiv = $x['kennung'] ?? '';
         // Rot ganz oben, auch wenn ein anderes Quartal gewählt ist; Gelb steht als Satz bei den Grenzen
         $warn = ($n = Warnung::neuestes()) === null ? null : Warnung::stand($n);
-        $o = self::kopfzeile('/') . $rueck . (($warn['stufe'] ?? '') === 'rot' ? VergleichAnsicht::warnkasten($warn, true) : '') . self::zeile($bestand, $w, '/', [], self::werkzeug($q)) . VerlaufAnsicht::oben($k, $q, $in) . '<div class="aw-zwei"><div class="aw-links">';
+        $o = self::kopfzeile('/') . $rueck . (($warn['stufe'] ?? '') === 'rot' ? VergleichAnsicht::warnkasten($warn, true) : '') . self::zeile($bestand, $w, '/', [], self::werkzeug($q)) . BescheidAnsicht::hinweis($q) . ErfahrungAnsicht::hinweis($q) . VerlaufAnsicht::oben($k, $q, $in) . '<div class="aw-zwei"><div class="aw-links">';
         if (!$w->hatVergleich()) $o .= self::ohneVergleich($w);
         else {
             $o .= '<h2>Das sollten Sie ansehen</h2>' . self::liste($ansehen, $q, $aktiv, $w->laufend() ? 'Solange das Quartal läuft, steht hier nur, was neu ist.' : 'Nichts Auffälliges.')

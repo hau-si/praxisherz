@@ -66,7 +66,7 @@ final class VerlaufAnsicht extends Ansicht {
                 [$a, $b] = [$x['w']['chronik_kv'], $x['w']['chronik_hzv']]; $rund = static fn(int|float|null $y): string => $y === null ? '–' : (string)(int)round($y);
                 if ($a === null && $b === null) $w = 'fehlt'; elseif (!Regelwerk::mitHzv() && $b === null) { $name = 'Chroniker KV'; $w = $rund($a) . "\u{A0}%"; } else { $w = $rund($a) . ' | ' . $rund($b) . "\u{A0}%"; $dazu = ''; }
             }
-            $o .= '<a class="aw-kachel' . ($k === $aktiv ? ' an' : '') . ($w === 'fehlt' ? ' leer' : '') . '" href="' . self::a('/uebersicht?' . http_build_query(['q' => $q, 'k' => $k])) . '"' . ($k === $aktiv ? ' aria-current="true"' : '') . '><span>' . $name . '</span><strong>' . self::h($w) . '</strong>' . ($dazu !== '' ? '<em>' . self::h($dazu) . '</em>' : '') . (($t2 = DazuAnsicht::t2($k, $x)) !== '' ? '<small>' . self::h($t2) . '</small>' : '') . ($unter !== '' ? '<small>' . self::h($unter) . '</small>' : '') . '</a>';
+            $o .= '<a class="aw-kachel' . ($k === $aktiv ? ' an' : '') . ($w === 'fehlt' ? ' leer' : '') . '" href="' . self::a('/uebersicht?' . http_build_query(['q' => $q, 'k' => $k])) . '"' . ($k === $aktiv ? ' aria-current="true"' : '') . '><span>' . $name . '</span><strong>' . self::h($w) . '</strong>' . ($dazu !== '' ? '<em>' . self::h($dazu) . '</em>' : '') . (($t2 = DazuAnsicht::t2($k, $x)) !== '' ? '<small>' . self::h($t2) . '</small>' : '') . (($er = ErfahrungAnsicht::kurz($k, $x)) !== '' ? '<small>' . self::h($er) . '</small>' : '') . ($unter !== '' ? '<small>' . self::h($unter) . '</small>' : '') . '</a>';
         }
         return $o . '</nav>';
     }
@@ -93,7 +93,7 @@ final class VerlaufAnsicht extends Ansicht {
         $o .= '</ul></div></div>';
         if ($x['laufend']) $o .= '<p class="muted aw-satz">' . Quartal::name($q) . ' läuft noch. Die Zahlen wachsen bis zum Quartalsende.</p>';
         $o .= DazuAnsicht::hinweise($k, $reihe, $q, $lang[Quartal::minus($q, 4)] ?? null);
-        $o .= DazuAnsicht::karte($k, $x);
+        $o .= (in_array($k, ['umsatz', 'hzv', 'hzv_pat', 'je_kasse'], true) && ($x['art'][$k] ?? '') !== 'haevg' ? KuerzungAnsicht::zeilen($q, $x['dazu']) : '') . ErfahrungAnsicht::zeilen($k, $x) . DazuAnsicht::karte($k, $x);
         if ($f !== null) $o .= '<p class="muted aw-satz">Vergleichswert: ' . ($f['url'] !== '' ? '<a href="' . self::h($f['url']) . '" target="_blank" rel="noopener noreferrer">' . self::h($f['quelle']) . '</a>. Er enthält die Zuschläge der KV, wie Ihre Zahl auch. Die TI-Pauschale und die HZV sind in beiden nicht dabei. Der Wert ist älter als Ihre Zahlen und von vor den Änderungen der Vergütung ab Oktober 2025.' : self::h($f['quelle']) . '.') . '</p>';
         $mehr = ''; foreach (array_diff_key(self::WEITERE, array_flip($kacheln)) as $id => $t) if ((Zahl::$geld || !Kennzahlen::REIHEN[$id][3]) && array_filter($reihe, static fn(array $y): bool => $y['w'][$id] !== null)) $mehr .= '<a class="vg-chip' . ($id === $k ? ' on' : '') . '" href="' . self::a('/uebersicht?' . http_build_query(['q' => $q, 'k' => $id])) . '"' . ($id === $k ? ' aria-current="true"' : '') . '>' . $t . '</a>';
         return $o . self::fehlt($k, $x, $q) . ($mehr !== '' ? '<nav class="vg-chips aw-weitere" aria-label="Weitere Kennzahlen">' . $mehr . '</nav>' : '') . self::marken($reihe, $q, $k, $marken);
@@ -193,7 +193,7 @@ final class VerlaufAnsicht extends Ansicht {
         $marken = array_filter(Marken::alle(), static fn(array $m): bool => isset($reihe[$m['q']])); $ab = array_column($marken, 'q'); $qs = array_map('strval', array_keys($reihe));
         $k = static fn(string $x, string $dazu = ''): string => ' class="' . trim('z' . ($x === $q ? ' an' : '') . (in_array($x, $ab, true) ? ' aw-ab' : '') . $dazu) . '"';
         $o = '<section class="card aw-acht"><p class="muted">Ein Klick auf eine Zeile zeigt das Diagramm.' . (Zahl::$geld ? ' Beträge mit Zuschlägen, vor Abzug der Verwaltungskosten. ' . DazuAnsicht::SCHAETZUNG : '') . '</p>';
-        $o .= DazuAnsicht::hinweise('umsatz', $reihe, $q, $reihe[Quartal::minus($q, 4)] ?? null);
+        $o .= DazuAnsicht::hinweise('umsatz', $reihe, $q, $reihe[Quartal::minus($q, 4)] ?? null) . implode('', array_map(static fn(string $s): string => '<p class="muted aw-satz">' . self::h($s) . '</p>', ErfahrungAnsicht::saetze($reihe)));
         foreach ($marken as $m) $o .= '<p class="aw-abtext">Neu ab ' . Quartal::kurz($m['q']) . ': ' . self::h($m['text']) . '</p>';
         $o .= '<div class="aw-rolle"><table><thead><tr><th></th>'; foreach ($qs as $x) $o .= '<th' . $k($x) . '>' . Quartal::knapp($x) . ($reihe[$x]['laufend'] ? '<small>läuft</small>' : '') . '</th>';
         $o .= '<th class="aw-v8">Verlauf</th><th class="z">zum Vorjahr</th></tr></thead><tbody>'; $g = '';

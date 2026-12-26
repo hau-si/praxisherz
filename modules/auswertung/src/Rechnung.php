@@ -352,7 +352,7 @@ final class Rechnung {
                     case 'angabe': if (($n = (int)($a["{$p['feld']}.$v"] ?? 0)) > 0) $this->euro($p, $n, $key, 'laut Ihrer Angabe'); break;
                 }
             }
-            $this->kuerzung((string)$v, $x, array_sum(array_column($je[$v], 'summe')) + array_sum(array_column($this->posten, 'betrag')));
+            $this->kuerzung((string)$v, $x, $je[$v]);
             if (isset($x['warnung']) && $z->summe($x['warnung']['ziffern']) > 0) $this->hinweise[] = $x['warnung']['text'];
             $aus[$v] = ['name' => $x['name'], 'stand' => $x['stand'], 'quelle' => $x['quelle'], 'posten' => $this->posten, 'fehlt' => $this->fehlt, 'fragen' => $this->fragen, 'da' => $this->da, 'aus' => $this->aus, 'datei' => $this->datei, 'hinweise' => $this->hinweise, 'summe' => $su = array_sum(array_column($this->posten, 'betrag')), 'satz' => $this->satz((string)$v), 'abzug' => self::abzug($su, $this->satz((string)$v)), 'mit_datei' => -self::abzug($su + array_sum(array_column($je[$v], 'summe')), $this->satz((string)$v))];
         }
@@ -360,12 +360,21 @@ final class Rechnung {
         $summe = array_sum(array_column($aus, 'summe')); $satz = count($x = array_unique(array_column($aus, 'satz'))) === 1 ? $x[0] : (count($x) === 0 ? $this->satz('') : null); $abzug = $satz === null ? array_sum(array_column($aus, 'abzug')) : self::abzug($summe, $satz);
         return ['vertraege' => $aus, 'ohne' => array_map('strval', array_keys(array_diff_key($je, $this->s['vertraege']))), 'summe' => $summe, 'satz' => $satz, 'abzug' => $abzug, 'abzug_alles' => $satz === null ? -array_sum(array_column($aus, 'mit_datei')) : null, 'dazu' => $summe + $abzug];
     }
-    /** Kürzung wegen der Obergrenze: Betrag aus dem Nachweis, sonst geschätzt mit dem Anteil aus dem letzten. Ohne Nachweis wird nichts abgezogen; ob und wie viel gekürzt wird, hängt vom Durchschnitt aller Ärzte ab. */
-    private function kuerzung(string $v, array $x, int $brutto): void {
-        $k = $this->kuerzung[$v] ?? null; if ($k === null || $brutto <= 0) return;
-        $this->schon = 0; $p = ['id' => 'kuerzung', 'ziffer' => '', 'gruppe' => $x['name'], 'name' => 'Kürzung wegen der Obergrenze', 'quelle' => $x['quelle']];
-        if ($k['betrag'] !== null) { $this->dazu(['sicher' => 'belegt'] + $p, -(int)round($k['betrag'] * Zahl::EURO), ['laut Abrechnungsnachweis']); return; }
-        $this->dazu(['sicher' => 'naeherung', 'hinweis' => 'Geschätzt. Tragen Sie den Betrag ein, sobald der Nachweis da ist.'] + $p, -(int)round($brutto * $k['prozent'] / 100), [str_replace('.', ',', (string)round($k['prozent'], 1)) . "\u{A0}% von " . Zahl::euro($brutto) . ', Anteil wie im ' . Quartal::name($k['quartal'])]);
+    /** Abzug wegen Mengenbegrenzung: Betrag aus dem Nachweis, sonst der Anteil aus Angaben::kuerzung(). Ist er unbekannt, wird nichts abgezogen; ob und wie viel gekürzt wird, hängt vom Durchschnitt aller Ärzte ab. @param list<array<string,mixed>> $zeilen Statistik dieses Vertrags */
+    private function kuerzung(string $v, array $x, array $zeilen): void {
+        $brutto = array_sum(array_column($zeilen, 'summe')) + array_sum(array_column($this->posten, 'betrag')); $k = $this->kuerzung[$v] ?? null; if ($k === null || $brutto <= 0) return;
+        $this->schon = 0; $p = ['id' => 'kuerzung', 'ziffer' => '', 'gruppe' => $x['name'], 'quelle' => $x['quelle']];
+        if ($k['betrag'] !== null) { $this->dazu(['sicher' => 'belegt', 'name' => 'Kürzung wegen der Obergrenze'] + $p, -(int)round($k['betrag'] * Zahl::EURO), ['laut Abrechnungsnachweis']); return; }
+        $frei = []; $summe = 0;       // wird voll bezahlt und deshalb nicht gekürzt
+        if ($k['netto']) {
+            foreach ($this->posten as $y) if (in_array($y['id'], $x['voll']['posten'] ?? [], true)) { $summe += (int)$y['betrag']; $frei[] = $y['name']; }
+            $l = [...$x['voll']['ziffern'] ?? [], ...array_column(array_filter($x['posten'], static fn(array $y): bool => in_array($y['id'], $x['voll']['posten'] ?? [], true)), 'ziffer')]; $l = array_map(static fn(string $n): string => Gruppen::schluessel('hzv', $n), array_filter($l));
+            foreach ($zeilen as $y) if ((int)$y['summe'] !== 0 && in_array(Gruppen::schluessel('hzv', (string)$y['ziffer']), $l, true)) { $summe += (int)$y['summe']; $frei[] = (string)$y['ziffer']; }
+        }
+        $basis = max(0, $brutto - $summe); $eins = static fn(float $n): string => number_format($n, 1, ',', '.');
+        $weg = [$eins($k['prozent']) . "\u{A0}% von " . Zahl::euro($basis) . ($frei ? ', ohne ' . implode(', ', array_unique($frei)) : '')];
+        if ($k['art'] === 'hand') $weg[] = 'Anteil von Hand eingetragen.'; else $weg[] = 'Aus ' . Quartal::spanne($k['quartale']) . ($k['bis'] - $k['von'] >= 0.05 ? ', zuletzt ' . $eins($k['von']) . ' bis ' . $eins($k['bis']) . "\u{A0}%" : '') . '.';
+        $this->dazu(['sicher' => 'naeherung', 'name' => 'Abzug Mengenbegrenzung, geschätzt', 'hinweis' => ($k['offen'] ? 'Kann noch steigen: Diese HZV holt Abzüge oft erst Quartale später nach. ' : '') . 'Der Nachweis dieses Quartals ersetzt die Schätzung.'] + $p, -(int)round($basis * $k['prozent'] / 100), $weg);
     }
     /** Verwaltungskosten in Prozent: eigener Satz des Vertrags, sonst der des Landes */
     private function satz(string $v): float { $k = 'abzug.' . (($this->a['verband'] ?? false) === true ? 'mitglied' : 'andere'); $k = isset($this->s['betraege']["$v.$k"]) ? "$v.$k" : $k; return isset($this->s['betraege'][$k]) ? (float)$this->betrag($k)['wert'] : 0.0; }
@@ -403,7 +412,7 @@ final class Rechnung {
         if ($n <= 0) return;
         if ($this->betrag($schluessel)['wert'] === null) { $this->fehlt($p, 'betrag:' . $schluessel, 'Betrag je Leistung'); return; }
         $b = $this->nano($schluessel);
-        $this->dazu($p, $n * $b, [self::t($n) . ' ' . $was . ' × ' . Zahl::euro($b), $dazu], [$schluessel]);
+        $m = count($this->posten); $this->dazu($p, $n * $b, [self::t($n) . ' ' . $was . ' × ' . Zahl::euro($b), $dazu], [$schluessel]); if (isset($this->posten[$m])) $this->posten[$m]['n'] = $n;
     }
     /** @param list<string> $betraege Schlüssel der benutzten Beträge */
     private function dazu(array $p, int $betrag, array $weg, array $betraege = [], ?float $punkte = null): void {

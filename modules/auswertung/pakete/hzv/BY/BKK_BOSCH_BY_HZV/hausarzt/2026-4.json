@@ -7,12 +7,12 @@
  "name": "Bosch BKK",
  "kurz": "Bosch BKK",
  "stand": "01.07.2025",
- "fassung": 1,
+ "fassung": 2,
  "von": "2026-4",
  "geprueft_bis": "2026-4",
  "geprueft_am": "2026-12-26",
- "modul_ab": "0.1.0-beta.6",
- "braucht": {"bund/hausarzt": 1, "kv/BY/hausarzt": 1},
+ "modul_ab": "0.1.0-beta.7",
+ "braucht": {"bund/hausarzt": 2, "kv/BY/hausarzt": 1},
  "zuordnung": ["BOSCH"],
  "quellen": {
   "obergrenze": {"name": "Bosch BKK Bayern, HZV-Vertrag (Lesefassung ab 01.01.2027), § 10 Abs. 9, S. 19", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bosch-bkk/Hauptvertrag_Bosch_BKK_ab_01.01.2027.pdf"},
@@ -215,6 +215,7 @@
  },
  "kontakte": ["0000"],
  "chroniker": [],
+ "chronikerregel": {"kontakte": "Ein Kontakt im Quartal.", "diagnose": "Chronisch krank: Pflegegrad 3 bis 5, Grad der Behinderung ab 60 oder dauernd nötige ärztliche Behandlung.", "besonderheit": "Höchstens einmal im Quartal und viermal im Teilnahmejahr. Nur der Betreuarzt. Ohne Ziffer in T2med (BBP), deshalb keine Fragen je Patient.", "quelle": "anlage", "stelle": "S. 2 und 15"},
  "leistungsgruppen": [
   {"id": "kontakte", "name": "Arztkontakte (0000)", "hzv": ["0000"]},
   {"id": "pauschalen", "name": "Pauschalen", "hzv": ["0008K", "2008", "2008Z"]},
@@ -274,6 +275,9 @@
   {"id": "impfung", "name": "Patienten mit Impfung (Z4)", "art": "angabe", "betrag": 4.0, "feld": "imp"}
  ],
  "obergrenze": {"von": 76.0, "bis": 76.0, "folge": "Liegt der Durchschnitt aller Ärzte darüber, sinkt die Grundpauschale P2 im folgenden Quartal für alle.", "quelle": "obergrenze"},
+ "merkmale": [
+  {"ist": "videosprechstunde", "texte": ["Videosprechstunde BoschBKK"], "fremd": true}
+ ],
  "nicht": [
   ["Höchstanteil der Psychosomatik", "35100 und 35110 zusammen höchstens bei halb so vielen, wie Patienten mit Kontakt da waren; gilt erst ab 20 Eingeschriebenen dieser Kasse"],
   ["Grundpauschale P1 (65,00 € im Teilnahmejahr)", "sie ersetzt einmal im Jahr die P2, und Praxisherz rechnet immer die P2"],

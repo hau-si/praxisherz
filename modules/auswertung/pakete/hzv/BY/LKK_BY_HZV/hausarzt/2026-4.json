@@ -7,15 +7,16 @@
  "name": "SVLFG (LKK)",
  "kurz": "SVLFG",
  "stand": "01.07.2026",
- "fassung": 1,
+ "fassung": 2,
  "von": "2026-4",
  "geprueft_bis": "2027-1",
  "geprueft_am": "2026-12-26",
- "modul_ab": "0.1.0-beta.6",
- "braucht": {"bund/hausarzt": 1, "kv/BY/hausarzt": 1},
+ "modul_ab": "0.1.0-beta.7",
+ "braucht": {"bund/hausarzt": 2, "kv/BY/hausarzt": 1},
  "zuordnung": ["LKK", "SVLFG"],
  "quellen": {
   "anlage": {"name": "SVLFG (LKK), Honoraranlage ab 01.07.2026", "url": "https://www.haev.de/fileadmin/user_upload/Honoraranlage_ab_01.07.26___LKK_in_BY.pdf"},
+  "gba_chroniker": {"name": "Chroniker-Richtlinie des G-BA (Fassung vom 17.11.2017)", "url": "https://www.g-ba.de/downloads/62-492-1530/RL-Chroniker_2017-11-17.pdf"},
   "uebersicht": {"name": "Gegenüberstellung der HZV-Verträge des Bayerischen Hausärzteverbands, ab 01.10.2026 (ohne Gewähr)", "url": ""},
   "anlage_2401": {"name": "SVLFG (LKK), Honoraranlage ab 01.01.2024", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/svlfg-lkk/2023-02-23_14._%C3%84V_Anlage_3_Honoraranlage_ab_01.01.24_SVLFG.pdf"},
   "anlage_2507": {"name": "SVLFG (LKK), Honoraranlage ab 01.07.2025", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/svlfg-lkk/2025-07-01_Anlage_3_Honoraranlage_ab_01.07.25___LKK_in_BY_G%C3%BCltig.pdf"},
@@ -137,6 +138,7 @@
  },
  "kontakte": ["0000"],
  "chroniker": ["0003"],
+ "chronikerregel": {"kontakte": "Ein Kontakt im Quartal.", "diagnose": "Chronisch krank nach der Chroniker-Richtlinie des G-BA: ein Jahr lang mindestens einmal je Quartal behandelt und ein weiteres Merkmal, zum Beispiel dauernd nötige Behandlung.", "besonderheit": "Nur bei Mitgliedern, nicht bei Altenteilern. Höchstens einmal im Quartal. Nur der Betreuarzt. Nicht neben 0001 und 0006.", "quelle": "anlage", "stelle": "S. 2 und 3", "dazu": [{"quelle": "gba_chroniker", "stelle": "§ 2 Abs. 2"}]},
  "leistungsgruppen": [
   {"id": "kontakte", "name": "Arztkontakte (0000)", "hzv": ["0000"]},
   {"id": "pauschalen", "name": "Pauschalen", "hzv": ["0002", "0004", "0005", "0006", "0007", "0008", "2002-2005", "2010"]},
@@ -174,11 +176,14 @@
  "ergaenzt": {
   "chronikerziffer": ["0003"]
  },
+ "abstaende": {
+  "gu": {"fuer": "gu", "ziffern": ["@checkup"], "alter_ab": 35, "zeitraum": "kalenderjahr", "quelle": "anlage", "stelle": "Anlage 3 (01.07.2026), S. 9"}
+ },
  "regeln": [
   {"kennung": "hzv-grundpauschale-fehlt", "art": "vergessen", "wichtigkeit": 2, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_persoenlich_min": 1, "zeitraum": "quartal", "hat_nicht": ["0000", "@hzv_palliativ", "0002", "0004", "0005"], "eingeschrieben": true}, "braucht": ["einschreibung", "kontaktart"], "um": ["0000"], "frage": "Eingeschrieben und persönlich da. Fehlt die Grundpauschale 0000?", "warum": "Die Grundpauschale gilt nur beim gewählten Hausarzt. Neben 0001 und 0002 entfällt sie.", "quelle": "HZV SVLFG (LKK), Anlage 3 (01.07.2026); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "War persönlich da. Pauschale vergessen?"},
   {"kennung": "hzv-chroniker-fehlt", "art": "vergessen", "wichtigkeit": 2, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_min": 1, "zeitraum": "quartal", "hat_nicht": ["0003", "@hzv_palliativ", "0002", "0004", "0005", "0006"], "vorher": {"hat": ["0003"], "zeitraum": "4quartale"}, "eingeschrieben": true}, "braucht": ["einschreibung"], "um": ["0003"], "frage": "Im letzten Jahr stand die 0003. Ging es jetzt auch um die chronische Krankheit?", "warum": "Die 0003 gilt nur bei Mitgliedern, nicht bei Altenteilern, und nur mit Kontakt im Quartal.", "quelle": "HZV SVLFG (LKK), Anlage 3 (01.07.2026); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Stand früher da. Diesmal vergessen?"},
   {"kennung": "hzv-nicht-da", "art": "hzv", "wichtigkeit": 3, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_max": 0, "zeitraum": "quartal", "eingeschrieben": true}, "braucht": ["einschreibung"], "um": [], "unter": ["chroniker-nicht-da"], "frage": "Eingeschrieben, in diesem Quartal noch kein Kontakt. Steht eine Kontrolle an?", "warum": "Nur zur Übersicht. Ohne medizinischen Anlass bitte nicht einbestellen.", "quelle": "HZV SVLFG (LKK), Anlage 3 (01.07.2026) (Grundpauschale nur mit Kontakt)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
-  {"kennung": "hzv-gu-bkk", "art": "moeglich", "wichtigkeit": 3, "bereich": "HZV Vorsorge", "versorgung": "hzv", "wenn": {"alter_ab": 35, "zeitraum": "kalenderjahr", "hat_nicht": ["@checkup"], "kontakte_min": 1, "eingeschrieben": true}, "braucht": ["einschreibung"], "um": ["01732"], "frage": "In diesem Jahr bei uns keine Gesundheitsuntersuchung. Ansprechen?", "warum": "Sie steht ab 35 Jahren einmal im Jahr zu.", "quelle": "HZV SVLFG (LKK), Anlage 3 (01.07.2026), S. 9", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Gesundheitsuntersuchung ansprechen?"},
+  {"kennung": "hzv-gu-bkk", "art": "moeglich", "wichtigkeit": 3, "bereich": "HZV Vorsorge", "versorgung": "hzv", "wenn": {"zeitraum": "abstand:gu", "hat_nicht": ["@checkup"], "kontakte_min": 1, "eingeschrieben": true}, "braucht": ["einschreibung"], "um": ["01732"], "frage": "In diesem Jahr bei uns keine Gesundheitsuntersuchung. Ansprechen?", "warum": "Sie steht ab 35 Jahren einmal im Jahr zu.", "quelle": "HZV SVLFG (LKK), Anlage 3 (01.07.2026), S. 9", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Gesundheitsuntersuchung ansprechen?"},
   {"kennung": "hzv-weg", "art": "vergessen", "wichtigkeit": 2, "bereich": "HZV Besuche", "versorgung": "hzv", "wenn": {"zeitraum": "tag", "hat": ["1410"], "hat_nicht": ["4401", "4402", "4403", "4404"]}, "braucht": ["einschreibung"], "um": ["4401", "4402", "4403", "4404"], "frage": "Zum Hausbesuch 1410 steht am selben Tag kein Wegegeld. Fehlt es?", "warum": "4401 bis 4404, nur am Tag eines Besuchs 1410 oder 1419.", "quelle": "HZV SVLFG (LKK), Anlage 3 (01.07.2026), S. 17", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Wegegeld zum Besuch vergessen?"},
   {"kennung": "hzv-lkk-weg-dringend", "art": "vergessen", "wichtigkeit": 2, "bereich": "HZV Besuche", "versorgung": "hzv", "wenn": {"zeitraum": "tag", "hat": ["1419"], "hat_nicht": ["4401", "4402", "4403", "4404"]}, "unter": ["hzv-weg"], "braucht": ["einschreibung"], "um": ["4401", "4402", "4403", "4404"], "frage": "Zum dringenden Besuch 1419 steht am selben Tag kein Wegegeld. Fehlt es?", "warum": "4401 bis 4404, nur am Tag eines Besuchs 1410 oder 1419.", "quelle": "HZV SVLFG (LKK), Anlage 3 (01.07.2026), S. 17", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Wegegeld zum Besuch vergessen?"},
   {"kennung": "hzv-lkk-stuhltest", "art": "gestrichen", "wichtigkeit": 1, "bereich": "HZV Vorsorge", "versorgung": "hzv", "wenn": {"zusammen": [["01732"], ["01737"]], "zeitraum": "kalenderjahr"}, "braucht": ["einschreibung"], "frage": "01732 und 01737 stehen im selben Kalenderjahr. Welche von beiden gilt?", "warum": "SVLFG: Beide gehen im selben Kalenderjahr nicht zusammen.", "quelle": "HZV SVLFG (LKK), Anlage 3 (01.07.2026), S. 11", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
@@ -204,6 +209,21 @@
   {"id": "verah", "name": "VERAH-Zuschlag zur Chronikerpauschale", "art": "c", "betrag": 5.0, "schalter": "verah", "stufe": "Mitglieder", "sicher": "naeherung", "hinweis": "Es gibt ihn auch zur Grundpauschale der Altenteiler. Gerechnet ist nur der zur 0003, also eher zu wenig."},
   {"id": "palliativ", "name": "Palliativbesuche", "art": "angabe", "betrag": 20.0, "ziffer": "1490", "feld": "pal"}
  ],
+ "merkmale": [
+  {"ist": "ultraschall", "texte": ["Abdominelle Sonographie"], "angabe": "lkk_zuschlag", "zaehlt": 3.4, "ab": "folge", "partner": true},
+  {"ist": "allergologie", "texte": ["Allergologie"], "angabe": "lkk_zuschlag", "zaehlt": 0.8, "ab": "folge", "partner": true},
+  {"ist": "belastungs_ekg", "texte": ["Belastungs-EKG"], "angabe": "lkk_zuschlag", "zaehlt": 0.8, "ab": "folge", "partner": true},
+  {"ist": "chirotherapie", "texte": ["Chirotherapie"], "angabe": "lkk_zuschlag", "zaehlt": 0.8, "ab": "folge", "partner": true},
+  {"ist": "doppler", "texte": ["Doppler-Sonographie"], "angabe": "lkk_zuschlag", "zaehlt": 0.8, "ab": "folge", "partner": true},
+  {"ist": "geriatrie", "texte": ["Geriatrie"], "partner": true},
+  {"ist": "haut", "texte": ["Hautkrebs-Screening"], "partner": true},
+  {"ist": "kleine_chirurgie", "texte": ["Kleine Chirurgie"], "angabe": "lkk_zuschlag", "zaehlt": 2.3, "ab": "folge", "partner": true},
+  {"ist": "langzeit_ekg", "texte": ["Langzeit-EKG"], "angabe": "lkk_zuschlag", "zaehlt": 0.8, "ab": "folge", "partner": true},
+  {"ist": "langzeit_rr", "texte": ["Langzeit-RR"], "angabe": "lkk_zuschlag", "zaehlt": 0.8, "ab": "folge", "partner": true},
+  {"ist": "prokto", "texte": ["Prokto-Rekto"], "angabe": "lkk_zuschlag", "zaehlt": 0.8, "ab": "folge", "partner": true},
+  {"ist": "psychosomatik", "texte": ["Psychosomatik"], "angabe": "lkk_zuschlag", "zaehlt": 3.4, "ab": "folge", "partner": true},
+  {"ist": "sono_schilddruese", "texte": ["Sonographie Schilddrüse"], "angabe": "lkk_zuschlag", "zaehlt": 0.8, "ab": "folge", "partner": true}
+ ],
  "nicht": [
   ["Geriatriezuschlag für Altenteiler (20,00 €)", "gilt nur mit einer Selbstauskunft bis Ende 2014"],
   ["VERAHmobil (450,00 € im Quartal)", "bekommen nur Praxen, die die SVLFG ausgewählt hat"],
@@ -211,6 +231,23 @@
   ["Andere Beträge in der Übersicht des Hausärzteverbands", "sie nennt zu einzelnen Ziffern andere Beträge, ohne Gewähr; gerechnet ist nach der Honoraranlage"],
   ["Ziffern mit 0 € im Ziffernkranz", "sind in der Pauschale enthalten"]
  ],
+ "nachweis": {
+  "geprueft": true,
+  "erkennung": ["LKK Bayern", "LKK BY", "LKK"],
+  "zeilen": [
+   {"id": "p1", "texte": ["P1 Kontaktunabhängige Strukturpauschale (SP)"], "posten": "p1"},
+   {"id": "z03", "texte": ["Z03 Belastungs-EKG-Zuschlag"], "posten": "zuschlag"},
+   {"id": "z04", "texte": ["Z04 Chirotherapie-Zuschlag"], "posten": "zuschlag"},
+   {"id": "z05", "texte": ["Z05 Doppler-Sonographischer Untersuchungszuschlag"], "posten": "zuschlag"},
+   {"id": "z06", "texte": ["Z06 Kleine Chirurgie-Zuschlag"], "posten": "zuschlag"},
+   {"id": "z07", "texte": ["Z07 Langzeit-EKG-Zuschlag"], "posten": "zuschlag"},
+   {"id": "z08", "texte": ["Z08 Langzeit-RR-Zuschlag"], "posten": "zuschlag"},
+   {"id": "z10", "texte": ["Z10 Psychosomatik-Zuschlag"], "posten": "zuschlag"},
+   {"id": "z11", "texte": ["Z11 Prokto-Rekto-Zuschlag"], "posten": "zuschlag"},
+   {"id": "z12", "texte": ["Z12 Sonografie-Zuschlag Abdomen"], "posten": "zuschlag"},
+   {"id": "z13", "texte": ["Z13 Sonografie-Zuschlag Schilddrüse"], "posten": "zuschlag"}
+  ]
+ },
  "frueher": [
   {"ab": "2024-4", "bis": "2025-2", "stand": "01.01.2024", "stelle": "S. 1 bis 8 und 17", "quellen": {"anlage": "anlage_2401"}},
   {"ab": "2025-3", "bis": "2026-2", "stand": "01.07.2025", "stelle": "S. 1 bis 9 und 18", "quellen": {"anlage": "anlage_2507"}},

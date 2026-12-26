@@ -40,6 +40,7 @@ $impf = static fn(array $faelle, array $mehr = []): array => $mehr + ['letzte' =
 $ikk = 'SI_IKK_HZV'; $D = [['E11.90', 'G']]; $jung = static fn(string $v, string $ziffern, string $geburt, array $letzte = []): array => $ein($v, [$hzv($v, [$o => $ziffern])], ['geburt' => $geburt, 'letzte' => $letzte]);
 $mann = static fn(string $v, string $ziffern, string $geburt, array $letzte = []): array => ['geschlecht' => 'm'] + $jung($v, $ziffern, $geburt, $letzte);
 $fuenf = array_map(static fn(string $q): array => $vq('0001', $q, 'hzv', $aok), ['2025-4', '2026-1', '2026-2', '2026-3']);
+$neu = static fn(array $f, array $mehr = []): array => $mehr + ['letzte' => []] + $kv($f);      // erst seit Kurzem hier: auch keine frühere Vorsorge
 $faelle = [
     'ebm-pauschale-fehlt' => [$kv([$ebm([$o => '03230 @persoenlich'])]), [$kv([$ebm([$o => '03000 03230 @persoenlich'])]), $kv([$ebm([$o => '03230'])]), $kv([$ebm([$o => '03230 @telefon'])]), $kv([$ebm([$o => '03230 @persoenlich']), $vq('03100')]), $kv([$ebm([$o => '03230 @persoenlich'], [], ['schein' => 'notfall'])])]],
     'hzv-grundpauschale-fehlt' => [$ein($aok, [$hzv($aok, [$o => '35100 @persoenlich'])]), [$ein($aok, [$hzv($aok, [$o => '0000 @persoenlich'])]), $ein($aok, [$hzv($aok, [$o => '1 @persoenlich'])]), $ein($aok, [$hzv($aok, [$o => '0001C @persoenlich'])]), $ein($aok, [$hzv($aok, [$o => '0004 @persoenlich'])]), $ein($aok, [$hzv($aok, [$o => '35100'])])]],
@@ -51,6 +52,15 @@ $faelle = [
     'hzv-nicht-da' => [$ein($aok, [$vq('0000', '2026-2', 'hzv', $aok)]), [$ein($aok, [$hzv($aok, [$o => '32025'])]), $ein($aok, [$goae([$o => '1'])]), $kv([$vq('03000')])]],
     'hzv-kandidat' => [$kv([$ebm([$o => '03000']), $vq('03000 03220'), $vq('03000', '2026-2')], ['kasse_hzv' => true]), [$kv([$ebm([$o => '03000']), $vq('03000 03220'), $vq('03000', '2026-2')]), $kv([$ebm([$o => '03000']), $vq('03000 03220'), $vq('03000', '2026-2')], ['kasse_hzv' => true, 'geburt' => '2010-01-01']), $kv([$ebm([$o => '03000']), $vq('03000 03220'), $vq('03000', '2026-2')], ['kasse_hzv' => true, 'hzv' => null])]],
     'ebm-chroniker-kontakte' => [$kv([$ebm([$o => '03000 03220']), $vq('03000')]), [$kv([$ebm([$o => '03000 03220']), $vq('03000'), $vq('32025', '2026-1')]), $kv([$ebm([$o => '03000 03220']), $vq('03100', '2026-2')])]],
+    'ebm-chroniker-h-fehlt' => [$neu([$ebm([$o => '03000 03220']), $vq('03000')]), [$neu([$ebm([$o => '03000 03220H']), $vq('03000')]), $kv([$ebm([$o => '03000 03220']), $vq('03000')]), $neu([$ebm([$o => '03000 03220']), $vq('03000')], ['geburt' => '2026-03-01'])]],
+    'ebm-chroniker-h-doppelt' => [$kv([$ebm([$o => '03000 03220', $n => '03220H'])]), [$kv([$ebm([$o => '03000 03220H', $n => '03221H'])]), $kv([$ebm([$o => '03000 03220']), $vq('03220H')])]],
+    'ebm-chroniker-h-laenger' => [$kv([$ebm([$o => '03000 03220H']), $vq('03000'), $vq('03000', '2026-1')]), [$kv([$ebm([$o => '03000 03220H']), $vq('03000'), $vq('03000', '2026-2')]), $kv([$ebm([$o => '03000 03220H']), $vq('03000', '2026-1')])]],
+    'ebm-chroniker-h-wenig' => [$kv([$ebm([$o => '03000 03220H']), $vq('03000', '2026-1')]), [$kv([$ebm([$o => '03000 03220H']), $vq('03000')]), $kv([$ebm([$o => '03000 03220H']), $vq('03000'), $vq('03000', '2026-1')])]],
+    'ebm-chroniker-h-drei' => [$kv([$ebm([$o => '03000 03220H']), $vq('03000'), $vq('03000', '2026-2')]), [$kv([$ebm([$o => '03000 03220H']), $vq('03000')]), $kv([$ebm([$o => '03000 03220']), $vq('03000'), $vq('03000', '2026-2')])]],
+    'ebm-chroniker-wechsel' => [$neu([$ebm([$o => '03000 @persoenlich'], $D)]), [$neu([$ebm([$o => '03000 03220H @persoenlich'], $D)]), $kv([$ebm([$o => '03000 @persoenlich'], $D)]), $neu([$ebm([$o => '03000 @persoenlich'])]), $neu([$ebm([$o => '03000 @telefon'], $D)]), $neu([$ebm([$o => '03000 @persoenlich'], $D), $vq('03000 03220H')])]],
+    'ebm-chroniker-h-weiter' => [$neu([$ebm([$o => '03000 @persoenlich']), $vq('03000 03220H')]), [$neu([$ebm([$o => '03000 @persoenlich']), $vq('03000 03220')]), $neu([$ebm([$o => '03000 03220H @persoenlich']), $vq('03000 03220H')]), $kv([$ebm([$o => '03000 @persoenlich']), $vq('03000 03220H'), $vq('03000', '2026-2')])]],
+    'ebm-chroniker-zwei-h' => [$kv([$ebm([$o => '03000 03220H @persoenlich', $n => '32025 @persoenlich'])]), [$kv([$ebm([$o => '03000 03220 @persoenlich', $n => '32025 @persoenlich'])]), $kv([$ebm([$o => '03000 03220H @persoenlich', $n => '03221H @persoenlich'])])]],
+    'chroniker-kontakt-h' => [$kv([$vq('03000 03220H')]), [$kv([$vq('03000 03220')]), $kv([$vq('03000 03220H'), $ebm([$o => '32025'])]), $kv([$vq('03000 03220H'), $vq('03000', '2026-2'), $vq('03000', '2026-1')])]],
     'ebm-chroniker-diagnose' => [$kv([$ebm([$o => '03220'], [['I10.90', 'V']])]), [$kv([$ebm([$o => '03220'], $G)]), $kv([$ebm([$o => '03220'])], ['dauer' => $G]), $kv([$ebm([$o => '03220'], [], ['gesichert' => true])])]],
     'ebm-gestrichen-2027' => [$kv([$ebm(['2027-01-04' => '03000 01647'], [], [], '2027-1')]), [$kv([$ebm(['2027-01-04' => '03000'], [], [], '2027-1'), $ebm([$z => '01647'])])], [], '2027-1', '2027-01-10'],
     'ebm-versorgung-kennzeichen' => [$kv([$ebm([$o => '03230']), $vq('03100')]), [$kv([$ebm([$o => '03230 88230']), $vq('03100')]), $kv([$ebm([$o => '03230 03110']), $vq('03100')]), $kv([$ebm([$o => '32025']), $vq('03100')]), $kv([$ebm([$o => '03230']), $vq('03100', '2026-2')])]],
@@ -63,7 +73,7 @@ $faelle = [
     'qualifikation-fehlt' => [$kv([$ebm([$o => '03062'])]), [$kv([$ebm([$o => '33042'])])]],
     'ebm-gu-35' => [$ohne($kv([$ebm([$o => '03000'])]), '01732'), [$kv([$ebm([$o => '03000'])]), $ohne($kv([$ebm([$o => '32025'])]), '01732'), $ohne($kv([$ebm([$o => '03000'])], ['geburt' => '1991-12-21']), '01732'), $ohne($kv([$ebm([$o => '03000']), $vq('01732', '2026-1', 'hzv', $aok)]), '01732')]],
     'ebm-gu-18' => [$ohne($kv([$ebm([$o => '03000'])], ['geburt' => '1996-01-01']), '01732'), [$kv([$ebm([$o => '03000'])], ['geburt' => '1996-01-01']), $ohne($kv([$ebm([$o => '03000'])], ['geburt' => '1991-12-20']), '01732')]],
-    'ebm-gu-frueh' => [$kv([$ebm([$o => '01732'])]), [$kv([$ebm([$o => '01732'])], ['letzte' => ['01732' => ['2024-10', '2026-10']]]), $kv([$ebm([$o => '03000'])], ['letzte' => ['01732' => ['2025-11', '2024-12']]])]],
+    'ebm-gu-frueh' => [$kv([$ebm([$o => '01732'])]), [$kv([$ebm([$o => '01732'])], ['letzte' => ['01732' => ['2023-12', '2026-10']]]), $kv([$ebm([$o => '03000'])], ['letzte' => ['01732' => ['2025-11', '2024-12']]])]],
     'ebm-gu-haut' => [$kv([$ebm([$o => '01732', $n => '01745'])]), [$kv([$ebm([$o => '01732 01746'])])]],
     'ebm-haut' => [$ohne($kv([$ebm([$o => '03000'])]), '01745'), [$kv([$ebm([$o => '03000'])]), $kv([$ebm([$o => '03000 01746'])], ['letzte' => []])]],
     'ebm-hepatitis' => [$ohne($kv([$ebm([$o => '01732'])]), '01734'), [$kv([$ebm([$o => '01732'])]), $ohne($kv([$ebm([$o => '03000'])]), '01734'), $ohne($kv([$ebm([$o => '01732 01734'])]), '01734')]],
@@ -330,7 +340,7 @@ foreach ($regel as $k => $r) {
     check(!$r['an'] || $r['sicher'] === 'belegt', "$k: nur Belegtes ist eingeschaltet"); check(!$r['an'] || mb_strlen($r['frage']) <= 84, "$k: passt in eine Zeile");
     check(!array_intersect($r['um'] ?? [], $paket['nie']), "$k fragt nie nach dem, was die KVB selbst zusetzt");
 }
-check(count($regel) === 181 && count($an) === 165, 'Zahl der Regeln: ' . count($regel) . ', ' . count($an));
+check(count($regel) === 190 && count($an) === 174, 'Zahl der Regeln: ' . count($regel) . ', ' . count($an));
 
 // ---- Paket: weit zurück liegende Ziffern, Diagnosen für die Vorgaben, Prüfung
 $fehlt = array_filter(H::weitZurueck($paket), static fn(string $z): bool => !H::gedeckt($paket['letzte'], $z, 'ebm') || !H::gedeckt($paket['letzte'], $z, 'hzv'));
@@ -460,5 +470,5 @@ check($summe > 10000 && $sek < 15, "10 000 Patienten in $sek s");
 // So, wie die Sicherung heute liefert: ohne Kontaktart, Heim, eigene Ziffern und Genehmigungen
 $werk = array_filter((new H($paket, ['ab_quartal' => '2025-4', 'seit' => '2019-01', 'icd' => $icd], '2026-4', '2026-12-20'))->lage(), static fn(string $g): bool => $g === '');
 $still = array_filter(array_keys($werk), static fn(string $k): bool => (bool)array_intersect($regel[$k]['braucht'] ?? [], ['kontaktart', 'heim', 'dmp', 'kasse']));
-check(count($werk) - count($still) === 132, 'arbeitende Regeln ohne Zusatzangaben: ' . (count($werk) - count($still)));
+check(count($werk) - count($still) === 138, 'arbeitende Regeln ohne Zusatzangaben: ' . (count($werk) - count($still)));
 printf("Hinweise je Patient: in Ordnung (%d Regeln, 10 000 Patienten in %.1f s).\n", count($an), $sek);

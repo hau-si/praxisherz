@@ -18,12 +18,16 @@ namespace Praxisherz\Core;
  * „faellig“ ist der Termin; fällig wird der Eintrag um den Vorlauf seines Anlasses (Wochen) früher. „zusatz“ = Untersuchungsart aus Sono, damit Bauch
  * und Schilddrüse nebeneinander stehen; „quelle“ = Kennung der Untersuchung, „stichtag“ = ihr Tag (sonoMeldungen). Aus Dokumente kommen Kontrollen, die
  * jemand an einem Arztbrief selbst vorgemerkt hat (briefMeldungen): quelle und zusatz „brief:<Kennung>“, jede steht für sich.
+ *
+ * Eigener Abstand je Eintrag („abstand“): <n>j = jedes n-te Kalenderjahr, fällig am 1. Januar; <n>m = n Monate; einmal = kein nächster Termin; leer = wie der
+ * Anlass. „abstand_von“: hzv | kv (Modul Auswertung) | hand; „letzte“ = letzte Untersuchung (JJJJ-MM-TT oder JJJJ-MM),
+ * nach einem Termin aus dem Kalender dessen Tag. „untersucht“ am erledigten Eintrag: der Tag, ab dem der nächste zählt (Termin, sonst Tag des Abhakens). Welcher Vertrag gilt, weiß die Basis nicht.
  */
 final class Recall {
     use RecallAblauf;          // von selbst, zweite Erinnerung, unzustellbar, Termin, Vorschläge
 
-    private const FASSUNG = 5;
-    public const ARTEN = ['monat' => 'Jedes Jahr in einem Monat', 'abstand' => 'Wiederkehrend nach Monaten', 'einmalig' => 'Einmalig', 'eintrag' => 'Termin je Patient'];
+    private const FASSUNG = 6;
+    public const ARTEN = ['monat' => 'Jedes Jahr in einem Monat', 'jahre' => 'Wiederkehrend nach Kalenderjahren', 'abstand' => 'Wiederkehrend nach Monaten', 'einmalig' => 'Einmalig', 'eintrag' => 'Termin je Patient'];
     public const MONATE = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
     public const SYMBOLE = ['glocke', 'spritze', 'checkliste', 'sono-abdomen', 'sono-aorta', 'herz', 'lunge', 'tropfen', 'kalender', 'person'];
     public const MAX_ANLAESSE = 40;
@@ -44,9 +48,20 @@ final class Recall {
     public const PLATZHALTER = ['anlass', 'praxis', 'praxis_telefon', 'termin', 'signatur', 'abbestellen'];
     public const SMS_MAX = 320;
     private const LINK_PROBE = 'https://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';          // so lang wird der Link höchstens
-    private const MUSTER = [['Grippeimpfung', 'spritze', 'monat', 10, 0], ['Gesundheitsuntersuchung', 'checkliste', 'abstand', 0, 36], ['Sono-Kontrolle', 'sono-abdomen', 'eintrag', 0, 0],
+    private const MUSTER = [['Grippeimpfung', 'spritze', 'monat', 10, 0], ['Gesundheitsuntersuchung', 'checkliste', 'jahre', 0, 3], ['Sono-Kontrolle', 'sono-abdomen', 'eintrag', 0, 0],
         ['Aortenscreening', 'sono-aorta', 'einmalig', 0, 0], ['Impfung auffrischen', 'spritze', 'abstand', 0, 120]];
 
+    public const JAHRE_MAX = 20;
+    /** Reihenfolge der Warteliste je Patient (Tabelle posten x): Wer am längsten wartet, zuerst */
+    private const DRAN_ZUERST = "MIN(x.faellig), MIN(CASE x.letzte WHEN '' THEN '9' ELSE x.letzte END), MIN(x.id)";
+    public const ABSTAND = '/^(?:(?:[1-9]|1\d|20)j|(?:[1-9]\d?|1\d\d|2[0-3]\d|240)m|einmal)$/D';
+    /** Von Hand am Eintrag wählbar; '' = wie am Anlass eingetragen */
+    /** So viele Tage nach der Untersuchung gilt ein Abhaken noch als nachgetragen */
+    private const NACHGETRAGEN = 90;
+    public const ABSTAND_WAHL = ['1j', '2j', '3j', 'einmal'];
+    /** Wofür das Modul Auswertung den Abstand je Patient liefert, und der Anlass dazu, wenn es ihn noch nicht gibt */
+    public const FUER = ['gu' => ['name' => 'Gesundheitsuntersuchung', 'symbol' => 'checkliste', 'art' => 'jahre', 'abstand' => 3, 'ab_alter' => 35],
+        'haut' => ['name' => 'Hautkrebs-Screening', 'symbol' => 'person', 'art' => 'abstand', 'abstand' => 24, 'ab_alter' => 35]];
     public const VORLAUF_MAX = 26;          // Wochen
     public const NACHFASSEN = 4;            // Wochen bis zur zweiten Erinnerung (Vorgabe)
     public const GESCHLECHT = ['' => 'alle', 'male' => 'Männer', 'female' => 'Frauen'];
@@ -59,6 +74,8 @@ final class Recall {
     private const SONO_JE_LAUF = 2000;
     /** Kontrollen aus Arztbriefen (Modul Dokumente): der Anlass, wenn die Person keinen anderen wählt; angelegt beim ersten Mal. */
     public const BRIEF_ANLASS = ['name' => 'Kontrolltermin', 'symbol' => 'kalender', 'art' => 'eintrag', 'vorlauf' => 2, 'text' => 'Kontrolltermin'];
+    /** DMP-Patienten ohne Termin (Modul Auswertung): Der Name steht nur in Praxisherz, nach außen heißt es „Kontrolltermin“. Angelegt beim ersten Benutzen. */
+    public const DMP_ANLASS = ['name' => 'DMP-Kontrolle', 'symbol' => 'checkliste', 'art' => 'eintrag', 'vorlauf' => 0, 'text' => 'Kontrolltermin'];
     private const BRIEF_WER = 'Dokumente';
     private const BRIEF_ZURUECK = 'Dokumente (zurückgenommen)';
     /** „wer“ an Einträgen, die eine spätere Untersuchung erledigt hat bzw. die Sono selbst zurückgezogen hat; nur solche kommen bei einer neuen Meldung wieder. */
@@ -157,6 +174,20 @@ final class Recall {
                 foreach (['termin_m', 'termin_tag'] as $s) $this->pdo->exec("ALTER TABLE posten ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
                 $this->pdo->exec('ALTER TABLE posten ADD COLUMN termin_ab INTEGER NOT NULL DEFAULT 0');
                 $this->pdo->exec("CREATE INDEX posten_meldung ON posten (termin_m) WHERE termin_m <> ''");
+            }
+            if ($v < 6) {          // Kalenderjahre und eigener Abstand je Eintrag
+                $this->pdo->exec("ALTER TABLE anlaesse ADD COLUMN fuer TEXT NOT NULL DEFAULT ''");
+                foreach (['abstand', 'abstand_von', 'letzte', 'untersucht'] as $s) $this->pdo->exec("ALTER TABLE posten ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
+                $this->tun("UPDATE anlaesse SET fuer = 'gu' WHERE id = (SELECT id FROM anlaesse WHERE name = 'Gesundheitsuntersuchung' COLLATE NOCASE
+                    OR (id = 2 AND symbol = 'checkliste' AND (name LIKE '%gesundheit%' OR name LIKE '%check%')) ORDER BY name = 'Gesundheitsuntersuchung' COLLATE NOCASE DESC LIMIT 1)");
+                // Schon angelegte nächste Termine kommen vom Abhaken (gleicher Zeitpunkt): Daraus folgt der Tag der letzten Untersuchung
+                foreach ($this->alle("SELECT n.id, n.faellig, n.erstellt, a.fuer, a.art, a.abstand FROM posten n JOIN anlaesse a ON a.id = n.anlass WHERE n.stand = 'offen' AND n.quelle = ''
+                    AND EXISTS (SELECT 1 FROM posten e WHERE e.rid = n.rid AND e.anlass = n.anlass AND e.zusatz = n.zusatz AND e.stand = 'erledigt' AND e.erledigt = n.erstellt)") as $x) {
+                    $tag = date('Y-m-d', (int)$x['erstellt']);
+                    $jahre = $x['fuer'] === 'gu' && $x['art'] === 'abstand' && (int)$x['abstand'] === 36 && $x['faellig'] === self::termin($x, $tag, true) && $x['faellig'] > Zeiten::heute();
+                    $this->tun('UPDATE posten SET letzte = ?, faellig = ? WHERE id = CAST(? AS INTEGER)', [$tag, $jahre ? self::naechster('3j', $tag) : $x['faellig'], $x['id']]);
+                }
+                $this->tun("UPDATE anlaesse SET art = 'jahre', abstand = 3 WHERE fuer = 'gu' AND art = 'abstand' AND abstand = 36");          // selbst geänderte Abstände bleiben
             }
             $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
             $this->pdo->exec('COMMIT');
@@ -274,8 +305,22 @@ final class Recall {
         return match ($a['art']) {
             'monat' => 'jedes Jahr im ' . self::MONATE[(int)$a['monat']],
             'abstand' => (int)$a['abstand'] % 12 === 0 ? ((int)$a['abstand'] === 12 ? 'jedes Jahr' : 'alle ' . intdiv((int)$a['abstand'], 12) . ' Jahre') : ((int)$a['abstand'] === 1 ? 'jeden Monat' : 'alle ' . (int)$a['abstand'] . ' Monate'),
-            'einmalig' => 'einmalig', default => 'nach Eintrag',
+            'jahre' => self::abstandText((int)$a['abstand'] . 'j'), 'einmalig' => 'einmalig', default => 'nach Eintrag',
         };
+    }
+
+    /** Eigener Abstand in Worten: „alle 2 Jahre (HZV)“ */
+    public static function abstandText(string $abstand, string $von = ''): string {
+        if ($abstand === '') return '';
+        $n = (int)$abstand;
+        $t = match (substr($abstand, -1)) { 'j' => $n === 1 ? 'jedes Jahr' : "alle $n Jahre", 'm' => self::rhythmus(['art' => 'abstand', 'abstand' => $n]), default => 'einmal' };
+        return $t . ($von === 'hzv' ? ' (HZV)' : '');
+    }
+
+    /** Nächster Termin nach der letzten Untersuchung (JJJJ-MM-TT oder JJJJ-MM); '' = keiner. Bei Kalenderjahren zählt nur das Jahr: fällig am 1. Januar. */
+    public static function naechster(string $abstand, string $letzte): string {
+        if ($letzte === '' || !preg_match(self::ABSTAND, $abstand) || $abstand === 'einmal') return '';
+        return self::termin(['art' => str_ends_with($abstand, 'j') ? 'jahre' : 'abstand', 'abstand' => (int)$abstand], strlen($letzte) === 7 ? $letzte . '-01' : $letzte, true);
     }
 
     /** Rhythmus mit Vorlauf für die Anzeige: „nach Eintrag, 4 Wochen vorher“. */
@@ -298,10 +343,11 @@ final class Recall {
         if ($name === '' || mb_strlen($name) > 40 || preg_match('/[\x00-\x1f\x7f<>]/u', $name)) throw new \InvalidArgumentException('Bitte einen Namen eintragen (höchstens 40 Zeichen).');
         if (!isset(self::ARTEN[$art])) throw new \InvalidArgumentException('Bitte wählen, wie oft erinnert wird.');
         $monat = $art === 'monat' ? (int)($in['monat'] ?? 0) : 0;
-        $abstand = $art === 'abstand' ? (int)($in['abstand'] ?? 0) : 0;
+        $abstand = $art === 'abstand' ? (int)($in['abstand'] ?? 0) : ($art === 'jahre' ? (int)($in['jahre'] ?? $in['abstand'] ?? 0) : 0);
         if ($art === 'monat' && !isset(self::MONATE[$monat])) throw new \InvalidArgumentException('Bitte einen Monat wählen.');
         if ($art === 'abstand' && ($abstand < 1 || $abstand > 240)) throw new \InvalidArgumentException('Abstand: 1 bis 240 Monate.');
-        $alt = $this->anlaesse()[$id] ?? ['vorlauf' => 0, 'text' => '', 'auto' => 0, 'nachfassen' => self::NACHFASSEN, 'ab_alter' => 0, 'geschlecht' => '', 'terminart' => ''];
+        if ($art === 'jahre' && ($abstand < 1 || $abstand > self::JAHRE_MAX)) throw new \InvalidArgumentException('Abstand: 1 bis ' . self::JAHRE_MAX . ' Kalenderjahre.');
+        $alt = $this->anlaesse()[$id] ?? ['vorlauf' => 0, 'text' => '', 'auto' => 0, 'nachfassen' => self::NACHFASSEN, 'ab_alter' => 0, 'geschlecht' => '', 'terminart' => '', 'fuer' => ''];
         $vorlauf = trim((string)(is_scalar($in['vorlauf'] ?? null) ? $in['vorlauf'] : $alt['vorlauf']));
         if (!ctype_digit($vorlauf) || strlen($vorlauf) > 3 || (int)$vorlauf > self::VORLAUF_MAX) throw new \InvalidArgumentException('Vorlauf: bitte 0 bis ' . self::VORLAUF_MAX . ' Wochen.');
         $text = trim((string)preg_replace('/\s+/u', ' ', is_string($in['text'] ?? null) ? $in['text'] : (string)$alt['text']));
@@ -316,22 +362,37 @@ final class Recall {
         $alter = $zahl('ab_alter', 120, 'Vorschlagen ab (Jahre)');
         $g = is_string($in['geschlecht'] ?? null) ? $in['geschlecht'] : (string)$alt['geschlecht'];
         $termin = is_string($in['terminart'] ?? null) ? $in['terminart'] : (string)$alt['terminart'];
-        if (!isset(self::GESCHLECHT[$g]) || ($termin !== '' && !preg_match('/^[a-z0-9-]{1,40}$/D', $termin))) throw new \InvalidArgumentException('Bitte die Auswahl prüfen.');
+        $fuer = is_string($in['fuer'] ?? null) ? $in['fuer'] : (string)$alt['fuer'];
+        if (!isset(self::GESCHLECHT[$g]) || ($fuer !== '' && !isset(self::FUER[$fuer])) || ($termin !== '' && !preg_match('/^[a-z0-9-]{1,40}$/D', $termin))) throw new \InvalidArgumentException('Bitte die Auswahl prüfen.');
         $auto = $admin && isset($in['auto_da']) ? (int)!empty($in['auto']) : (int)$alt['auto'];
-        $mehr = [$auto, $nachfassen, $alter, $g, $termin];
+        $mehr = [$auto, $nachfassen, $alter, $g, $termin, $fuer];
         $neu = $this->sperre(function () use ($id, $name, $symbol, $art, $monat, $abstand, $vorlauf, $text, $mehr): int {
             if ($this->eins('SELECT 1 FROM anlaesse WHERE name = ? COLLATE NOCASE AND id <> CAST(? AS INTEGER)', [$name, $id])) throw new \InvalidArgumentException('Diesen Anlass gibt es schon.');
             if ($id > 0) {
                 if (!$this->eins('SELECT 1 FROM anlaesse WHERE id = CAST(? AS INTEGER)', [$id])) throw new \InvalidArgumentException('Diesen Anlass gibt es nicht mehr.');
-                $this->tun('UPDATE anlaesse SET name = ?, symbol = ?, art = ?, monat = ?, abstand = ?, vorlauf = CAST(? AS INTEGER), text = ?, auto = CAST(? AS INTEGER), nachfassen = CAST(? AS INTEGER), ab_alter = CAST(? AS INTEGER), geschlecht = ?, terminart = ? WHERE id = CAST(? AS INTEGER)', [$name, $symbol, $art, $monat, $abstand, $vorlauf, $text, ...$mehr, $id]);
+                $this->tun('UPDATE anlaesse SET name = ?, symbol = ?, art = ?, monat = ?, abstand = ?, vorlauf = CAST(? AS INTEGER), text = ?, auto = CAST(? AS INTEGER), nachfassen = CAST(? AS INTEGER), ab_alter = CAST(? AS INTEGER), geschlecht = ?, terminart = ?, fuer = ? WHERE id = CAST(? AS INTEGER)', [$name, $symbol, $art, $monat, $abstand, $vorlauf, $text, ...$mehr, $id]);
                 return $id;
             }
             if ((int)$this->eins('SELECT COUNT(*) FROM anlaesse') >= self::MAX_ANLAESSE) throw new \InvalidArgumentException('Höchstens ' . self::MAX_ANLAESSE . ' Anlässe.');
-            $this->tun('INSERT INTO anlaesse (name, symbol, art, monat, abstand, vorlauf, text, auto, nachfassen, ab_alter, geschlecht, terminart) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [$name, $symbol, $art, $monat, $abstand, $vorlauf, $text, ...$mehr]);
+            $this->tun('INSERT INTO anlaesse (name, symbol, art, monat, abstand, vorlauf, text, auto, nachfassen, ab_alter, geschlecht, terminart, fuer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [$name, $symbol, $art, $monat, $abstand, $vorlauf, $text, ...$mehr]);
             return (int)$this->pdo->lastInsertId();
         });
         $this->anlaesseMelden();
         return $neu;
+    }
+
+    /** Kommt der Abstand je Patient aus dem Modul Auswertung? */
+    public static function mitAuswertung(): bool { return @is_dir(self::$auswertung); }
+    /** Vorschläge für Anlässe, zu denen das Modul Auswertung den Abstand je Patient kennt und die es noch nicht gibt. @return array<string,string> */
+    public function anlassVorschlaege(): array {
+        if (!self::mitAuswertung()) return [];
+        $da = $this->anlaesse(); $namen = array_map(mb_strtolower(...), array_column($da, 'name'));
+        return array_map(static fn(array $x): string => $x['name'], array_filter(self::FUER, static fn(array $x, string $f): bool => !in_array($f, array_column($da, 'fuer'), true) && !in_array(mb_strtolower($x['name']), $namen, true), ARRAY_FILTER_USE_BOTH));
+    }
+    public function anlassAnlegen(string $fuer): int {
+        if (!isset($this->anlassVorschlaege()[$fuer])) throw new \InvalidArgumentException('Diesen Anlass gibt es schon.');
+        $x = self::FUER[$fuer];
+        return $this->anlassSpeichern(0, ['fuer' => $fuer, 'jahre' => $x['abstand']] + $x);
     }
 
     /** Anlass mit allen Einträgen löschen; was gerade verschickt wird, muss erst fertig sein. */
@@ -356,6 +417,7 @@ final class Recall {
             return max($tag, $heute);
         }
         if (!$nach) return $heute;
+        if ($a['art'] === 'jahre') return sprintf('%04d-01-01', (int)substr($heute, 0, 4) + (int)$a['abstand']);          // immer Kalenderjahre, nie „auf den Tag genau“
         if ($a['art'] !== 'abstand') return '';
         $ziel = (int)substr($heute, 0, 4) * 12 + (int)substr($heute, 5, 2) - 1 + (int)$a['abstand'];
         $erster = sprintf('%04d-%02d-01', intdiv($ziel, 12), $ziel % 12 + 1);
@@ -410,8 +472,8 @@ final class Recall {
             'spaeter' => "stand = 'offen' AND lage IN ('mail', 'sms', 'anrufen') AND NOT dran", 'ohne' => "stand = 'offen' AND lage = 'ohne'", 'nein' => "stand = 'offen' AND lage = 'nein'",
             'warte' => "stand IN ('warte', 'unterwegs')", 'geschickt' => "stand = 'gesendet'", 'erledigt' => "stand = 'erledigt'", default => '0',
         };
-        $ord = match ($gruppe) { 'geschickt' => 'gesendet DESC', 'erledigt' => 'erledigt DESC', 'warte' => "stand = 'warte', id", default => 'faellig, nachname COLLATE NOCASE, vorname COLLATE NOCASE' };
-        return $this->alle('SELECT * FROM (SELECT x.*, a.name AS anlassname, a.vorlauf, a.text AS atext, x.faellig <= ' . self::DRAN . ' AS dran, p.vorname, p.nachname, p.nummer, p.geburt, ' . $this->lage() . ' AS lage, ' . str_replace('x.fehler', "''", $this->lage()) . ' AS weg_sonst ' . $this->von()
+        $ord = match ($gruppe) { 'geschickt' => 'gesendet DESC', 'erledigt' => 'erledigt DESC', 'warte' => "stand = 'warte', faellig, letzte = '', letzte, id", default => "faellig, letzte = '', letzte, nachname COLLATE NOCASE, vorname COLLATE NOCASE" };          // gleicher 1. Januar: Wer am längsten wartet, steht zuerst
+        return $this->alle('SELECT * FROM (SELECT x.*, a.name AS anlassname, a.art AS anlassart, a.vorlauf, a.text AS atext, x.faellig <= ' . self::DRAN . ' AS dran, p.vorname, p.nachname, p.nummer, p.geburt, ' . $this->lage() . ' AS lage, ' . str_replace('x.fehler', "''", $this->lage()) . ' AS weg_sonst ' . $this->von()
             . " JOIN anlaesse a ON a.id = x.anlass WHERE p.rid IS NOT NULL) WHERE $wo" . ($anlass > 0 ? ' AND anlass = ' . $anlass : '') . " ORDER BY $ord, id LIMIT " . $max, [$heute]);
     }
 
@@ -693,21 +755,37 @@ final class Recall {
         $ordner = array_filter([self::$dokumente, self::$auswertung], static fn(string $o): bool => @is_dir($o) && !is_link($o));
         if (!$ordner) return;
         $o = [];
-        foreach ($this->anlaesse() as $id => $a) { $z = ['id' => $id, 'name' => (string)$a['name'], 'vorlauf' => (int)$a['vorlauf'], 'wann' => $a['art'] === 'eintrag' ? 'einmal' : self::rhythmus($a)]; if ($a['quelle'] === 'brief') array_unshift($o, $z); else $o[] = $z; }
+        foreach ($this->anlaesse() as $id => $a) { $z = ['id' => $id, 'name' => (string)$a['name'], 'vorlauf' => (int)$a['vorlauf'], 'wann' => $a['art'] === 'eintrag' ? 'einmal' : self::rhythmus($a)] + ($a['fuer'] !== '' ? ['fuer' => (string)$a['fuer'], 'auto' => (bool)(int)$a['auto']] : []); if ($a['quelle'] === 'brief') array_unshift($o, $z); else $o[] = $z; }
         if (!in_array('brief', array_column($this->anlaesse(), 'quelle'), true)) array_unshift($o, ['id' => 0, 'name' => self::BRIEF_ANLASS['name'], 'vorlauf' => self::BRIEF_ANLASS['vorlauf'], 'wann' => 'einmal']);
-        $neu = (string)json_encode(['format' => 1, 'anlaesse' => $o], JSON_UNESCAPED_UNICODE);
-        foreach ($ordner as $x) Bereiche::hinlegen($x . '/erinnerung-anlaesse.json', $neu);   // das Modul liest sie (Gruppe des Ordners ist ph-core); keine Patienten
+        $json = static fn(array $l): string => (string)json_encode(['format' => 1, 'anlaesse' => $l], JSON_UNESCAPED_UNICODE);
+        foreach ($ordner as $x) Bereiche::hinlegen($x . '/erinnerung-anlaesse.json', $json($x === self::$auswertung ? $this->mitDmp($o) : $o));   // das Modul liest sie (Gruppe des Ordners ist ph-core); keine Patienten
+    }
+
+    /** Für die Auswertung: Welcher Anlass ist der für DMP-Patienten ohne Termin („fuer“)? -1 = wird beim ersten Mal angelegt. */
+    private function mitDmp(array $l): array {
+        $id = (int)$this->eins("SELECT id FROM anlaesse WHERE quelle = 'dmp' LIMIT 1");
+        foreach ($l as $i => $x) if ($id > 0 && $x['id'] === $id) $l[$i]['fuer'] = 'dmp';
+        return $id > 0 ? $l : [...$l, ['id' => -1, 'name' => self::DMP_ANLASS['name'], 'vorlauf' => self::DMP_ANLASS['vorlauf'], 'wann' => 'einmal', 'fuer' => 'dmp']];
+    }
+    private function dmpAnlass(): int {
+        if ($id = (int)$this->eins("SELECT id FROM anlaesse WHERE quelle = 'dmp' LIMIT 1")) return $id;
+        $a = self::DMP_ANLASS;
+        if ($id = (int)$this->eins("SELECT id FROM anlaesse WHERE name = ? COLLATE NOCASE AND quelle = ''", [$a['name']])) { $this->tun("UPDATE anlaesse SET quelle = 'dmp', text = ? WHERE id = CAST(? AS INTEGER)", [$a['text'], $id]); return $id; }      // schon von Hand angelegt: Name und Einstellungen bleiben, der Text nach außen nicht (er könnte die Krankheit nennen)
+        $this->tun("INSERT INTO anlaesse (name, symbol, art, vorlauf, text, quelle) VALUES (?, ?, ?, ?, ?, 'dmp')", array_values($a));
+        return (int)$this->pdo->lastInsertId();
     }
 
     // ---- Auswahl aus dem Modul Auswertung („In den Recall“, „Anrufliste“) ---------------------------------------------------------
 
     /** Gründe, warum jemand aus einer Auswahl nicht vorgemerkt wurde; alles, was nicht hier steht, wurde vorgemerkt. */
-    public const AUSWAHL_GRUND = ['schon' => 'schon vorgemerkt', 'kuerzlich' => 'vor Kurzem schon gefragt', 'nein' => 'möchten keine Erinnerungen', 'weg' => 'verstorben oder nicht mehr bei uns', 'fehlen' => 'nicht im Verzeichnis'];
+    public const AUSWAHL_GRUND = ['schon' => 'schon vorgemerkt', 'verbraucht' => 'schon untersucht, steht nur einmal zu', 'kuerzlich' => 'vor Kurzem schon gefragt', 'nein' => 'möchten keine Erinnerungen', 'weg' => 'verstorben oder nicht mehr bei uns', 'fehlen' => 'nicht im Verzeichnis'];
     private const AUSWAHL_MERKEN = 5;
+    private const AUSWAHL_MAX = 5000;       // Patienten je Auswahl („für alle eingeschriebenen vormerken“)
+    private const AUSWAHL_ERGEBNISSE = 60;          // so viele stehen für die Auswertung bereit (recall-ergebnis.json): dort gibt es einen Klick je Zeile
 
     /**
      * Übernimmt jede Auswahl genau einmal. „recall“: wie von Hand vorgemerkt, die Nachricht geht nur mit Einwilligung, sonst steht der Eintrag unter „Ohne Ja“. „anruf“: Die Quelle anruf:<kennung>
-     * hält den Eintrag unter „Bitte anrufen“, es geht keine Nachricht hinaus. Von selbst verschickt wird nur bei Anlässen mit dem Schalter „von selbst“, wie bei allen Vorgemerkten. @return int neu vorgemerkt
+     * hält den Eintrag unter „Bitte anrufen“, es geht keine Nachricht hinaus. „beide“: Wer Erinnerungen zugestimmt hat und E-Mail oder Handy hat, wie „recall“, sonst wie „anruf“. Von selbst verschickt wird nur bei Anlässen mit dem Schalter „von selbst“, wie bei allen Vorgemerkten. @return int neu vorgemerkt
      */
     public function auswahlMeldungen(?int $jetzt = null): int {
         $jetzt ??= time(); $n = 0;
@@ -717,54 +795,108 @@ final class Recall {
         try {
             foreach ($alle as $f) {
                 $m = self::auswahlLesen($f, $jetzt);
-                if ($m !== null && isset($this->anlaesse()[$m['anlass']])) $n += $this->auswahlEintragen($m, $jetzt);
+                if ($m !== null && ($anlass = $this->auswahlAnlass($m['anlass'])) > 0) $n += $this->auswahlEintragen(['anlass' => $anlass] + $m, $jetzt);
                 @unlink($f);
             }
         } finally { fclose($sperre); }
         return $n;
     }
 
-    /** @return ?array{kennung:string, ziel:string, anlass:int, wer:string, nummern:list<string>} */
+    /** 0 = „Kontrolltermin“, -1 = „DMP-Kontrolle“, beide werden beim ersten Mal angelegt; Ergebnis 0 = diesen Anlass gibt es nicht. */
+    private function auswahlAnlass(int $id): int { return $id === 0 ? $this->sperre(fn(): int => $this->briefAnlass()) : ($id === -1 ? $this->sperre(fn(): int => $this->dmpAnlass()) : (isset($this->anlaesse()[$id]) ? $id : 0)); }
+
+    /** @return ?array{kennung:string, ziel:string, anlass:int, wer:string, nummern:list<string>, abstand:array<array-key, array{0:string,1:string,2:string}>, nur:array<array-key,true>} abstand: Nummer → [Abstand, letzte, hzv|kv]; nur: höchstens anpassen */
     private static function auswahlLesen(string $f, int $jetzt): ?array {
         if (is_link($f) || !preg_match('/^recall-auswahl-([0-9a-f]{16})\.json$/D', basename($f), $k)) return null;
         $h = @fopen($f, 'rn');
-        $d = $h && ((fstat($h)['mode'] ?? 0) & 0170000) === 0100000 ? json_decode((string)stream_get_contents($h, 8192), true) : null;
+        $d = $h && ((fstat($h)['mode'] ?? 0) & 0170000) === 0100000 ? json_decode((string)stream_get_contents($h, 1 << 20), true) : null;
         if ($h) fclose($h);
-        if (!is_array($d) || ($d['format'] ?? 0) !== 1 || ($d['kennung'] ?? '') !== $k[1] || !in_array($d['ziel'] ?? '', ['recall', 'anruf'], true) || !is_int($d['anlass'] ?? null) || !is_string($d['wer'] ?? null)
-            || !is_int($d['zeit'] ?? null) || $d['zeit'] < $jetzt - self::SONO_WARTEN || !is_array($d['nummern'] ?? null) || count($d['nummern']) > 200) return null;
+        if (!is_array($d) || ($d['format'] ?? 0) !== 1 || ($d['kennung'] ?? '') !== $k[1] || !in_array($d['ziel'] ?? '', ['recall', 'anruf', 'beide'], true) || !is_int($d['anlass'] ?? null) || !is_string($d['wer'] ?? null)
+            || !is_int($d['zeit'] ?? null) || $d['zeit'] < $jetzt - self::SONO_WARTEN || !is_array($d['nummern'] ?? null) || count($d['nummern']) > self::AUSWAHL_MAX || !is_array($d['abstand'] ?? []) || !is_array($d['nur'] ?? [])) return null;
         foreach ($d['nummern'] as $x) if (!is_string($x) || !preg_match('/^[0-9]{1,12}$/D', $x)) return null;
-        return ['kennung' => $k[1], 'ziel' => $d['ziel'], 'anlass' => $d['anlass'], 'wer' => mb_substr($d['wer'], 0, 80), 'nummern' => array_values(array_unique($d['nummern'], SORT_STRING))];
+        $da = array_fill_keys($d['nummern'], true);
+        foreach ($d['abstand'] ?? [] as $nr => $x) if (!isset($da[$nr]) || !is_array($x) || !array_is_list($x) || count($x) !== 3 || !is_string($x[0]) || !preg_match(self::ABSTAND, $x[0])
+            || !is_string($x[1]) || !preg_match('/^(?:(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/D', $x[1]) || substr($x[1], 0, 7) > date('Y-m', $jetzt) || !in_array($x[2], ['hzv', 'kv'], true)) return null;
+        foreach ($d['nur'] ?? [] as $x) if (!is_string($x) || !isset($da[$x])) return null;
+        return ['abstand' => $d['abstand'] ?? [], 'nur' => array_fill_keys($d['nur'] ?? [], true), 'kennung' => $k[1], 'ziel' => $d['ziel'], 'anlass' => $d['anlass'], 'wer' => mb_substr($d['wer'], 0, 80), 'nummern' => array_values(array_unique($d['nummern'], SORT_STRING))];
     }
 
     private function auswahlEintragen(array $m, int $jetzt): int {
-        $z = ['neu' => 0] + array_fill_keys(array_keys(self::AUSWAHL_GRUND), 0);
-        $rids = [];
-        foreach ($m['nummern'] as $nr) if (($e = Verzeichnis::nachPatientennummer($nr)) !== null) $rids[(int)$e['rid']] = $e; else $z['fehlen']++;
-        $this->sperre(function () use ($m, $jetzt, $rids, &$z): void {
+        $z = ['neu' => 0, 'anruf' => 0] + array_fill_keys(array_keys(self::AUSWAHL_GRUND), 0);          // „anruf“: so viele der neuen stehen auf der Anrufliste (nur bei „beide“)
+        $rids = $platz = $nicht = [];         // nicht = Plätze in der Auswahl, die nirgends dazukamen, ohne Grund
+        foreach ($m['nummern'] as $i => $nr) if (($e = Verzeichnis::nachPatientennummer($nr)) !== null) { $rids[(int)$e['rid']] = $e + ['auswahl' => $nr]; $platz[(int)$e['rid']] = $i; } elseif (!isset($m['nur'][$nr])) { $z['fehlen']++; $nicht[] = $i; }
+        $heute = date('Y-m-d', $jetzt);
+        $this->sperre(function () use ($m, $jetzt, $heute, $rids, $platz, &$z, &$nicht): void {
             foreach ($rids as $rid => $e) {
+                // Eigener Abstand: Der Termin folgt aus der letzten Untersuchung; hat die Praxis seither etwas abgehakt oder einen Termin vergeben, zählt das
+                [$abstand, $letzte, $von] = $m['ziel'] === 'recall' ? ($m['abstand'][$e['auswahl']] ?? ['', '', '']) : ['', '', ''];
+                $statt = '';
+                if ($abstand !== '' && ($x = $this->alle("SELECT erledigt, untersucht, letzte, wer, termin_ab FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = '' AND stand = 'erledigt' ORDER BY erledigt DESC, id DESC LIMIT 1", [$rid, $m['anlass']])[0] ?? null)) {
+                    $am = self::untersucht($x);
+                    // Untersucht im Dezember, abgehakt im Januar: Es zählt der Tag der Leistung, sonst ginge ein Kalenderjahr verloren. Nicht bei einem Termin (der Tag steht fest) und nicht, wenn die Leistung schon beim Vormerken bekannt war
+                    if ($letzte !== '' && $letzte < $am && $letzte > $x['letzte'] && substr($letzte, 0, 7) >= substr(Zeiten::plus($am, -self::NACHGETRAGEN), 0, 7) && $x['wer'] !== self::KALENDER && !(int)$x['termin_ab']) $statt = $am;
+                    else $letzte = max($letzte, $am);
+                }
+                $faellig = self::naechster($abstand, $letzte) ?: $heute;
                 $grund = match (true) {
                     Verzeichnis::gestorben($e) !== '' || Verzeichnis::nichtMehrDa($e) !== '' => 'weg',
                     (string)$this->eins('SELECT einw_erinnerung FROM v.patienten WHERE rid = CAST(? AS INTEGER)', [$rid]) === 'nein' => 'nein',
                     (bool)$this->eins("SELECT 1 FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND stand IN ('offen', 'warte', 'unterwegs')", [$rid, $m['anlass']]) => 'schon',
+                    $abstand === 'einmal' && $letzte !== '' => 'verbraucht',
                     (bool)$this->eins("SELECT 1 FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND stand = 'gesendet' AND gesendet > CAST(? AS INTEGER)", [$rid, $m['anlass'], $jetzt - self::KUERZLICH * 86400]) => 'kuerzlich',
                     default => 'neu',
                 };
-                $z[$grund]++;
-                if ($grund === 'neu') $this->tun('INSERT INTO posten (rid, anlass, quelle, faellig, wer, erstellt) VALUES (?, ?, ?, ?, ?, ?)', [$rid, $m['anlass'], $m['ziel'] === 'anruf' ? 'anruf:' . $m['kennung'] : '', date('Y-m-d', $jetzt), $m['wer'], $jetzt]);
+                if ($grund === 'schon' && $abstand !== '' && $this->anpassen($rid, $m['anlass'], $abstand, $letzte, $von, $heute, $m['wer'], $statt)) $z['angepasst'] = ($z['angepasst'] ?? 0) + 1;
+                if (isset($m['nur'][$e['auswahl']])) continue;
+                if ($grund === 'kuerzlich' && $faellig > $heute) $grund = 'neu';          // die Untersuchung war inzwischen, gemeint ist die nächste
+                $z[$grund]++; if (!in_array($grund, ['neu', 'schon'], true)) $nicht[] = $platz[$rid];
+                if ($grund === 'neu') $this->tun('INSERT INTO posten (rid, anlass, quelle, faellig, wer, erstellt, abstand, abstand_von, letzte) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [$rid, $m['anlass'], $m['ziel'] === 'anruf' ? 'anruf:' . $m['kennung'] : '', $faellig, $m['wer'], $jetzt, $abstand, $von, $letzte]);
+                if ($grund === 'neu' && $m['ziel'] === 'beide') $z['anruf'] += $this->sonstAnrufen((int)$this->pdo->lastInsertId(), $m['kennung']);
             }
         });
-        $l = [['zeit' => $jetzt, 'ziel' => $m['ziel'], 'anlass' => $m['anlass'], 'wer' => $m['wer'], 'zahlen' => array_filter($z)], ...$this->auswahlStand()];
-        $this->db->store('recall.auswahl', (string)json_encode(array_slice($l, 0, self::AUSWAHL_MERKEN), JSON_UNESCAPED_UNICODE));
+        $l = array_slice([['zeit' => $jetzt, 'ziel' => $m['ziel'], 'anlass' => $m['anlass'], 'wer' => $m['wer'], 'zahlen' => array_filter($z), 'kennung' => $m['kennung'], 'nicht' => count($m['nummern']) > 200 ? [] : $nicht], ...$this->auswahlAlle()], 0, self::AUSWAHL_ERGEBNISSE);
+        $this->db->store('recall.auswahl', (string)json_encode($l, JSON_UNESCAPED_UNICODE));
+        // Rückmeldung an die Auswertung: nur Zahlen, nie Nummern oder Namen
+        Bereiche::hinlegen(self::$auswertung . '/recall-ergebnis.json', (string)json_encode(['format' => 1, 'ergebnisse' => array_map(static fn(array $x): array => ['kennung' => $x['kennung'] ?? '', 'zeit' => $x['zeit'], 'ziel' => $x['ziel'], 'zahlen' => (object)$x['zahlen'], 'nicht' => $x['nicht'] ?? []], $l)]));
         return $z['neu'];
     }
+    /**
+     * Schon vorgemerkt, und der Abstand ist jetzt ein anderer (in die HZV oder heraus) oder die Untersuchung war inzwischen. Verschoben wird nur, was erst später fällig ist und noch keinen Termin hat;
+     * sonst gilt der neue Abstand für das nächste Mal. Von Hand gewählter Abstand und von Hand gesetztes Datum bleiben. $statt = Tag des Abhakens, für den $letzte die richtige Untersuchung nennt. @return bool etwas geändert
+     */
+    private function anpassen(int $rid, int $anlass, string $abstand, string $letzte, string $von, string $heute, string $wer, string $statt): bool {
+        $x = $this->alle("SELECT * FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = '' AND stand = 'offen' AND quelle = ''", [$rid, $anlass])[0] ?? null;
+        if (!$x || $x['abstand_von'] === 'hand') return false;
+        if ($statt === '' || $x['letzte'] !== $statt) $letzte = max($letzte, (string)$x['letzte']);
+        $neu = self::naechster($abstand, $letzte);
+        $faellig = $neu !== '' && $x['faellig'] > $heute && $x['termin_tag'] === '' && $x['faellig'] === $this->berechnet($x) ? $neu : (string)$x['faellig'];
+        if ($faellig === $x['faellig'] && $abstand === $x['abstand'] && $von === $x['abstand_von'] && $letzte === $x['letzte']) return false;
+        $this->tun('UPDATE posten SET abstand = ?, abstand_von = ?, letzte = ?, faellig = ?, wer = ? WHERE id = CAST(? AS INTEGER)', [$abstand, $von, $letzte, $faellig, $wer, $x['id']]);
+        return $faellig !== $x['faellig'] || ($x['abstand'] !== '' && $abstand !== $x['abstand']);
+    }
+    /** Termin, der sich aus der letzten Untersuchung ergibt; '' = keine bekannt. Steht etwas anderes im Eintrag, hat es jemand von Hand gesetzt. */
+    private function berechnet(array $x): string {
+        if ((string)$x['letzte'] === '') return '';
+        if ((string)$x['abstand'] !== '') return self::naechster((string)$x['abstand'], (string)$x['letzte']);
+        $a = $this->anlaesse()[$x['anlass']] ?? null;
+        return $a ? self::termin($a, str_pad((string)$x['letzte'], 10, '-01'), true) : '';
+    }
+    /** Ab welchem Tag zählt bei diesem erledigten Eintrag der nächste? */
+    private static function untersucht(array $x): string { return $x['untersucht'] !== '' ? (string)$x['untersucht'] : (new \DateTimeImmutable('@' . (int)$x['erledigt']))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('Y-m-d'); }
     /** Ergebnis der letzten Übernahmen, nur Zahlen. @return list<array{zeit:int, ziel:string, anlass:int, wer:string, zahlen:array<string,int>}> */
-    public function auswahlStand(): array { $w = json_decode((string)$this->db->setting('recall.auswahl'), true); return is_array($w) ? $w : []; }
+    public function auswahlStand(): array { return array_slice($this->auswahlAlle(), 0, self::AUSWAHL_MERKEN); }
+    private function auswahlAlle(): array { $w = json_decode((string)$this->db->setting('recall.auswahl'), true); return is_array($w) ? $w : []; }
+    /** Neuer Eintrag ohne Weg für eine Nachricht (keine Zustimmung, weder E-Mail noch Handy): auf die Anrufliste. @return int 1 = ja */
+    private function sonstAnrufen(int $id, string $kennung): int {
+        if (in_array($this->eins('SELECT ' . $this->lage() . ' ' . $this->von() . ' WHERE x.id = CAST(? AS INTEGER)', [$id]), ['mail', 'sms'], true)) return 0;
+        return $this->tun('UPDATE posten SET quelle = ? WHERE id = CAST(? AS INTEGER)', ['anruf:' . $kennung, $id]);
+    }
 
     // ---- Schritte an einem Eintrag -------------------------------------------------------------------------------------------
 
-    /** erledigt | termin (erledigt, weil er dafür einen Termin hat: wird der abgesagt, ist sie wieder offen) | angerufen | spaeter ($datum) | entfernen | nochmal (nach Fehler) | zurueck (aus der Warteliste) | offen (Erledigt zurücknehmen). Liefert die Meldung. */
-    public function schritt(int $id, string $was, string $wer, string $datum = ''): string {
-        return $this->sperre(function () use ($id, $was, $wer, $datum): string {
+    /** erledigt ($datum = Tag des Termins, sonst heute) | termin (erledigt, weil er dafür einen Termin hat: wird der abgesagt, ist sie wieder offen) | angerufen | spaeter ($datum, dazu $abstand: '' = wie der Anlass) | entfernen | nochmal (nach Fehler) | zurueck (aus der Warteliste) | offen (Erledigt zurücknehmen). Liefert die Meldung. */
+    public function schritt(int $id, string $was, string $wer, string $datum = '', ?string $abstand = null): string {
+        return $this->sperre(function () use ($id, $was, $wer, $datum, $abstand): string {
             $x = $this->alle('SELECT * FROM posten WHERE id = CAST(? AS INTEGER)', [$id])[0] ?? null;
             if (!$x) throw new \InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
             if ($x['stand'] === 'unterwegs') throw new \InvalidArgumentException('Diese Nachricht wird gerade verschickt.');
@@ -776,20 +908,22 @@ final class Recall {
                 case 'erledigt':
                     if (!in_array($x['stand'], ['offen', 'gesendet', 'warte'], true)) throw new \InvalidArgumentException('Der Eintrag ist schon erledigt.');
                     $jetzt = time();
-                    $setzen("stand = 'erledigt', vorher = CASE stand WHEN 'gesendet' THEN 'gesendet' ELSE 'offen' END, erledigt = CAST(? AS INTEGER), termin_ab = CAST(? AS INTEGER)", [$jetzt, $was === 'termin' ? 1 : 0]);          // „fehler“ bleibt: nach dem Zurücknehmen heißt es wieder „bitte anrufen“
-                    [$a, $naechster, $zusatz] = $this->folge($x, Zeiten::heute());
+                    $tag = $was === 'termin' ? (string)$x['termin_tag'] : (self::istTag($datum) ? $datum : Zeiten::heute());          // Termin erst im Januar: Dann zählt das neue Jahr
+                    $setzen("stand = 'erledigt', vorher = CASE stand WHEN 'gesendet' THEN 'gesendet' ELSE 'offen' END, erledigt = CAST(? AS INTEGER), termin_ab = CAST(? AS INTEGER), untersucht = ?", [$jetzt, $was === 'termin' ? 1 : 0, $tag]);          // „fehler“ bleibt: nach dem Zurücknehmen heißt es wieder „bitte anrufen“
+                    [$a, $naechster, $zusatz] = $this->folge($x, $tag);
                     if ($naechster === '') return 'Erledigt.';
-                    $this->tun('INSERT OR IGNORE INTO posten (rid, anlass, zusatz, faellig, wer, erstellt) VALUES (?, ?, ?, ?, ?, ?)', [$x['rid'], $x['anlass'], $zusatz, $naechster, $wer, $jetzt]);
+                    $this->tun('INSERT OR IGNORE INTO posten (rid, anlass, zusatz, faellig, wer, erstellt, abstand, abstand_von, letzte) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [$x['rid'], $x['anlass'], $zusatz, $naechster, $wer, $jetzt, $x['abstand'], $x['abstand_von'], $tag]);
                     return 'Erledigt. Nächste Erinnerung ab ' . Zeiten::lang(self::ab($naechster, (int)$a['vorlauf'])) . '.';
-                case 'offen':          // Erledigt zurücknehmen: wieder wie vorher, der dabei angelegte nächste Termin fällt weg, solange ihn niemand geändert hat
+                case 'offen':          // Erledigt zurücknehmen: wieder wie vorher, der dabei angelegte nächste Termin fällt weg, solange ihn niemand von Hand geändert hat; ein inzwischen angepasster Abstand bleibt
                     if ($x['stand'] !== 'erledigt') throw new \InvalidArgumentException('Der Eintrag ist nicht erledigt.');
-                    [, $naechster, $zusatz] = $this->folge($x, (new \DateTimeImmutable('@' . (int)$x['erledigt']))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('Y-m-d'));
-                    if ($naechster !== '') $this->tun("DELETE FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = ? AND quelle = '' AND faellig = ? AND erstellt = CAST(? AS INTEGER) AND stand = 'offen' AND kennung = '' AND id <> CAST(? AS INTEGER)",
-                        [$x['rid'], $x['anlass'], $zusatz, $naechster, $x['erledigt'], $id]);
+                    if ($f = $this->folgeEintrag($x)) {
+                        $this->tun('DELETE FROM posten WHERE id = CAST(? AS INTEGER)', [$f['id']]);
+                        $setzen('abstand = ?, abstand_von = ?', [$f['abstand'], $f['abstand_von']]);
+                    }
                     $neu = $x['vorher'] !== '' ? (string)$x['vorher'] : ((int)$x['gesendet'] > 0 ? 'gesendet' : 'offen');          // schon einmal erinnert und wieder fällig bleibt fällig
                     if ($neu === 'offen' && $this->eins("SELECT 1 FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = ? AND stand IN ('offen', 'warte', 'unterwegs')", [$x['rid'], $x['anlass'], $x['zusatz']]))
                         throw new \InvalidArgumentException('Für diesen Anlass ist schon wieder etwas vorgemerkt.');
-                    $setzen("stand = ?, vorher = '', erledigt = 0, termin_ab = 0", [$neu]);
+                    $setzen("stand = ?, vorher = '', erledigt = 0, termin_ab = 0, untersucht = ''", [$neu]);
                     return 'Zurückgenommen: nicht erledigt.';
                 case 'angerufen':
                     if (!$offen) throw new \InvalidArgumentException('Der Eintrag ist schon weiter.');
@@ -798,6 +932,13 @@ final class Recall {
                 case 'spaeter':
                     if (!$offen) throw new \InvalidArgumentException('Der Eintrag ist schon weiter.');
                     $d = self::datum($datum);
+                    if ($abstand !== null && $abstand !== $x['abstand']) {
+                        if ($abstand !== '' && !in_array($abstand, self::ABSTAND_WAHL, true)) throw new \InvalidArgumentException('Bitte die Auswahl prüfen.');
+                        // Datum nicht angefasst: Es folgt dem neuen Abstand, wenn es erst später ist und die letzte Untersuchung bekannt. Auch „wie der Anlass“ ist eine Wahl von Hand
+                        if ($d === $x['faellig'] && $d > Zeiten::heute()) $d = $this->berechnet(['abstand' => $abstand] + $x) ?: $d;
+                        $setzen('abstand = ?, abstand_von = ?', [$abstand, 'hand']);
+                        if ($d === $x['faellig']) return 'Gespeichert.';
+                    }
                     $setzen("faellig = ?, versuch = 0, fehler = CASE fehler WHEN '" . self::OHNE_ANTWORT . "' THEN '' ELSE fehler END", [$d]);
                     return 'Verschoben auf ' . Zeiten::lang($d) . '.';
                 case 'nochmal':
@@ -816,12 +957,32 @@ final class Recall {
         });
     }
 
+    /** Der beim Abhaken angelegte nächste Eintrag, solange ihn niemand von Hand geändert hat; die Auswertung darf ihn angepasst haben. */
+    private function folgeEintrag(array $x): ?array {
+        $brief = str_starts_with((string)$x['quelle'], 'brief:');
+        if ($x['quelle'] !== '' && !$brief) return null;
+        $f = $this->alle("SELECT * FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = ? AND quelle = '' AND erstellt = CAST(? AS INTEGER) AND stand = 'offen' AND kennung = '' AND id <> CAST(? AS INTEGER)",
+            [$x['rid'], $x['anlass'], $brief ? '' : $x['zusatz'], $x['erledigt'], $x['id']])[0] ?? null;
+        return $f && $f['faellig'] === $this->berechnet($f) && ($f['abstand_von'] !== 'hand' || [$f['abstand'], $f['abstand_von']] === [$x['abstand'], $x['abstand_von']]) ? $f : null;
+    }
+
+    /** Der Termin, wegen dem abgehakt ist, findet an einem anderen Tag statt: Der nächste Eintrag richtet sich danach. */
+    private function terminVerlegt(int $id, string $tag): void {
+        $this->sperre(function () use ($id, $tag): void {
+            $x = $this->alle("SELECT * FROM posten WHERE id = CAST(? AS INTEGER) AND stand = 'erledigt'", [$id])[0] ?? null;
+            if (!$x || ($alt = self::untersucht($x)) === $tag) return;
+            $f = $this->folgeEintrag($x);
+            if ($f && $f['letzte'] === $alt && ($neu = $this->berechnet(['letzte' => $tag] + $f)) !== '') $this->tun('UPDATE posten SET letzte = ?, faellig = ? WHERE id = CAST(? AS INTEGER)', [$tag, $neu, $f['id']]);
+            $this->tun('UPDATE posten SET untersucht = ? WHERE id = CAST(? AS INTEGER)', [$tag, $id]);
+        });
+    }
+
     /** Nächster Termin, wenn der Eintrag am Tag $tag erledigt wurde: [Anlass, Termin ('' = keiner), zusatz]. */
     private function folge(array $x, string $tag): array {
         $a = $this->anlaesse()[$x['anlass']] ?? null;
         $brief = str_starts_with((string)$x['quelle'], 'brief:');
         // Den nächsten Termin einer Sono-Kontrolle bestimmt die nächste Untersuchung, nicht der Rhythmus des Anlasses.
-        return [$a, $a && ($x['quelle'] === '' || $brief) ? self::termin($a, $tag, true) : '', $brief ? '' : (string)$x['zusatz']];
+        return [$a, $a && ($x['quelle'] === '' || $brief) ? ((string)$x['abstand'] !== '' ? self::naechster((string)$x['abstand'], $tag) : self::termin($a, $tag, true)) : '', $brief ? '' : (string)$x['zusatz']];
     }
 
     // ---- Ein Patient (Patientenkarte und Übersicht; nur mit dem Recht auf den Recall, nie an Module) ------------------------------
@@ -1027,7 +1188,7 @@ final class Recall {
         return $this->sperre(function () use ($url, $e, $jetzt): string {
             // Alle Einträge eines Patienten gehen zusammen: erst, wenn auch der letzte davon freigegeben ist und sein Terminlink da ist oder nicht mehr kommt
             $rid = $this->eins("SELECT x.rid FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.stand = 'warte' GROUP BY x.rid HAVING MAX(x.frei) <= CAST(? AS INTEGER)
-                AND MAX(a.terminart <> '' AND x.termin_url = '' AND (x.termin_zeit = 0 OR x.termin_zeit > CAST(? AS INTEGER))) = 0 ORDER BY MIN(x.id) LIMIT 1", [$jetzt, $jetzt - self::LINK_WARTEN]);
+                AND MAX(a.terminart <> '' AND x.termin_url = '' AND (x.termin_zeit = 0 OR x.termin_zeit > CAST(? AS INTEGER))) = 0 ORDER BY " . self::DRAN_ZUERST . " LIMIT 1", [$jetzt, $jetzt - self::LINK_WARTEN]);
             if ($rid === false) return '';
             $rid = (int)$rid;
             $weg = (string)$this->eins('SELECT ' . $this->lage() . ' ' . $this->von() . " WHERE x.rid = CAST(? AS INTEGER) AND x.stand = 'warte' ORDER BY x.id LIMIT 1", [$rid]);

@@ -148,6 +148,9 @@ final class RecallTermin {
                     $ref += ['nummer' => ltrim($t['patient']['nummer'], '0'), 'geburt' => $t['patient']['geburtsdatum'], 'art' => $t['terminart'], 'tag' => $x['tag']];
                     $marke = 'vergeben ' . $t['terminart'] . ' ' . $x['tag'];                         // verlegt: Die Basis zeigt den Tag, und eine andere Terminart passt vielleicht nicht mehr
                 }
+            } elseif ($lebt) {                                                                        // der Tag zählt für die nächste Erinnerung (Kalenderjahr); liegt „vergeben“ noch dort, gilt es mit dem neuen Tag
+                $ref['tag'] = $x['tag']; $marke = 'vergeben ' . $x['tag'];
+                if (str_starts_with($x['stand'], 'vergeben') && !is_file("$ordner/recall-{$x['k']}.json")) $stand = 'verlegt';
             }
             if ($x['stand'] !== $marke && self::ablegen($ordner, $x['k'], ['was' => 'termin', 'stand' => $stand] + $ref)) $x['stand'] = $marke;
             $s['termine'][$i] = $x;

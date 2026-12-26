@@ -21,7 +21,7 @@ final class ZuschlagAnsicht extends Ansicht {
         self::$q = $q; $z = new Zuschlaege($q); $dazu = $ansicht === '' ? [] : ['ansicht' => $ansicht];
         $o = self::kopfzeile('/zuschlaege') . '<nav class="unter-reiter" aria-label="Zuschläge">';
         foreach ((Zahl::$geld ? ['' => 'Dazu kommt'] : []) + ['voraussetzungen' => 'Vorhaltepauschale'] + (self::$r['admin'] ? ['zahlen' => 'Zahlen zum Quartal', 'fragen' => 'Offene Fragen'] : []) as $n => $t) $o .= '<a href="' . self::a('/zuschlaege?' . http_build_query(['q' => $q] + ($n === '' ? [] : ['ansicht' => $n]))) . '"' . ($n === $ansicht ? ' aria-current="page"' : '') . '>' . $t . ($n === 'fragen' && ($offen = count(Angaben::offen(Angaben::vertraege()))) > 0 ? ' (' . $offen . ')' : '') . '</a>';
-        $o .= '</nav><div class="aw-zeit">' . self::chips($bestand, $q, '/zuschlaege', $dazu) . '<p class="muted aw-stand">' . ($h = self::herkunft($z->bereiche))[0] . '</p></div>' . self::verborgen('/zuschlaege') . $h[1] . self::lage($z);
+        $o .= '</nav><div class="aw-zeit">' . self::chips($bestand, $q, '/zuschlaege', $dazu) . '<p class="muted aw-stand">' . ($h = self::herkunft($z->bereiche))[0] . '</p></div>' . self::verborgen('/zuschlaege') . $h[1] . self::lage($z) . BescheidAnsicht::hinweis($q) . ErfahrungAnsicht::hinweis($q);
         if ($z->kv === null && $z->hzv === null && !in_array($ansicht, ['zahlen', 'fragen'], true)) return $o;
         return $o . match ($ansicht) { 'voraussetzungen' => self::voraussetzungen($k, $z), 'zahlen' => self::zahlen($z), 'fragen' => FragenAnsicht::karte($k, $z), default => self::dazu($z) };
     }
@@ -96,6 +96,7 @@ final class ZuschlagAnsicht extends Ansicht {
         if ($f === 'dmp') return (aw_modul()->menue()['admin'] ?? false) === true ? SicherungAnsicht::VERWALTUNG . '#zuordnung' : aw_basis() . '/sicherung';
         if (str_starts_with($f, 'betrag:')) return aw_basis() . '/einstellungen?q=' . $q . '#f-' . self::id(substr($f, 7));
         if (isset(Angaben::offen(Angaben::vertraege())[$f])) return aw_basis() . '/zuschlaege?q=' . $q . '&ansicht=fragen#f-' . self::id($f);
+        if (Angaben::zentral($f)) return aw_basis() . QualifikationAnsicht::ORT;
         if (isset(Angaben::felder(Angaben::vertraege())[$f])) return aw_basis() . '/einstellungen?q=' . $q . '#f-' . self::id($f);
         return aw_basis() . '/zuschlaege?q=' . $q . '&ansicht=zahlen#f-' . self::id($f);
     }
@@ -131,7 +132,8 @@ final class ZuschlagAnsicht extends Ansicht {
         $o = '<section class="card aw-gesamt"><h2>Gesamtschätzung nach Abzügen</h2><p class="muted">' . self::SCHAETZUNG . ' Verwaltungskosten sind hier abgezogen, auf der Übersicht nicht.</p>' . ($n > 0 ? '<p class="aw-hin">Es ' . ($n === 1 ? 'fehlt noch eine Angabe' : 'fehlen noch ' . $n . ' Angaben') . '. Bis dahin ist die Schätzung zu niedrig.</p>' : '') . '<table class="aw-aerzte aw-rechnung"><tbody>';
         foreach ($g as $b => $x) $o .= '<tr class="aw-stark"><td>' . Statistik::BEREICHE[$b] . '</td><td class="z">' . Zahl::euro($x['summe'], false) . '</td></tr>' . implode('', array_map(static fn(string $t, int $n): string => '<tr class="aw-klein"><td>' . $t . '</td><td class="z">' . Zahl::euro($n, false) . '</td></tr>', ['laut Statistik' . ($x['ergaenzt'] !== 0 ? ', mit ergänzten Beträgen' : ''), 'dazu', 'Verwaltungskosten', ...($x['ti'] > 0 ? ['TI-Pauschale'] : [])], [$x['datei'], $x['dazu'], $x['abzug'], ...($x['ti'] > 0 ? [$x['ti']] : [])]));
         if (count($g) > 1) $o .= '<tr class="aw-stark aw-alles"><td>Zusammen</td><td class="z">' . Zahl::euro(array_sum(array_column($g, 'summe')), false) . '</td></tr>';
-        return $o . '</tbody></table><p class="muted">Privat und IGeL sind nicht dabei.</p></section>';
+        $rest = []; foreach ($g as $b => $x) if (($y = $x['datei'] + $x['dazu']) !== 0) $rest[$b === 'ebm' ? 'kv' : 'hzv'] = ($y + $x['abzug']) / $y;
+        return $o . '</tbody></table>' . KuerzungAnsicht::zeilen($z->quartal, $z->umsatz()) . ErfahrungAnsicht::schaetzung($z->quartal, $z->umsatz(), array_sum(array_column($g, 'summe')), $rest) . '<p class="muted">Privat und IGeL sind nicht dabei.</p></section>';
     }
 
     /** Früheres Quartal daneben; was in einem mangels Angabe fehlt, ist auf beiden Seiten nicht dabei */
@@ -250,7 +252,7 @@ final class ZuschlagAnsicht extends Ansicht {
             foreach ($g as $b => $x) $o .= $b === 'hzv' && $x['dazu'] === 0 && array_filter($hzv['vertraege'], static fn(array $v): bool => $v['fehlt'] !== []) ? '<tr><td>dazu HZV</td><td class="z muted">Angaben fehlen</td></tr>' : self::rund('dazu ' . Statistik::BEREICHE[$b], $x['dazu'] + $x['ti']);
             $o .= self::rund($namen . ' mit Zuschlägen', $summe('summe') - $summe('abzug'), true);
         }
-        $o .= '</tbody></table>' . ($n > 0 ? '<p class="aw-hin">' . ($n === 1 ? 'Eine Angabe fehlt' : $n . ' Angaben fehlen') . ' noch. Bis dahin ist die Schätzung zu niedrig.</p>' : '') . '<p><a class="button secondary" href="' . self::a($ziel) . '">Einzeln ansehen</a></p></section>';
+        $o .= '</tbody></table>' . ($g ? KuerzungAnsicht::zeilen($q, $z->umsatz()) . ErfahrungAnsicht::schaetzung($q, $z->umsatz(), $summe('summe') - $summe('abzug'), []) : '') . ($n > 0 ? '<p class="aw-hin">' . ($n === 1 ? 'Eine Angabe fehlt' : $n . ' Angaben fehlen') . ' noch. Bis dahin ist die Schätzung zu niedrig.</p>' : '') . '<p><a class="button secondary" href="' . self::a($ziel) . '">Einzeln ansehen</a></p></section>';
         return $o . ($kv === null ? '' : self::vorhalte($kv, $z, $ziel, $warn)) . '</div>';
     }
     private static function vorhalte(array $kv, Zuschlaege $z, string $ziel, string $warn): string {
