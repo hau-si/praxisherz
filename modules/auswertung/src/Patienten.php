@@ -115,7 +115,7 @@ final class Patienten {
 
     // ---- Übernehmen
     /**
-     * Ganze, schon geprüfte Lieferung, alles oder nichts. @param array<string,mixed> $d Kopf @param int $zahl Patienten darin @param iterable<array<string,mixed>> $patienten einer nach dem anderen, damit nie alle im Speicher stehen @param array{platz:string, lauf:string, kennung:string, marke:string} $dazu
+     * Ganze, schon geprüfte Lieferung, alles oder nichts. @param array<string,mixed> $d Kopf @param int $zahl Patienten darin @param iterable<array<string,mixed>> $patienten einer nach dem anderen, damit nie alle im Speicher stehen @param array{platz:string, lauf:string, kennung:string, marke:string, ausgelassen?:int} $dazu
      * @return int geänderte Patienten; -1 = deutlich weniger Patienten als bisher, nichts übernommen
      */
     public static function uebernehmen(\PraxisherzModul $k, array $d, int $zahl, iterable $patienten, array $dazu, bool $wenigOk = false): int {

@@ -39,7 +39,8 @@ $weg($nr, ''); check($fragen()[$nr]['aus'] === [], 'Pin entfernt: wieder dabei')
 check(!Termine::an() && Termine::frage(['termine']) === null && !Termine::t2med(), 'ab Werk aus');
 Termine::speichern($k, true, []); check(Termine::frage([]) === null && Termine::frage(['termine']) === ['aus' => []], 'erst eingeschaltet, älterer Agent wird nicht gefragt');
 $mit = $l; $mit[0]['naechster_termin'] = '2027-01-11'; $art = str_repeat('1', 16);
-$x = $mit; $x[1]['naechster_termin'] = '2026-12-19'; check($senden('b', $x, ['termine' => true, 'terminarten' => [['k' => $art, 'name' => 'Sprechstunde', 'n' => 12]]], ['termine']) === ['ok' => false], 'vergangener Tag: abgelehnt');
+$x = $mit; $x[1]['naechster_termin'] = '2026-12-19'; $a = $senden('b', $x, ['termine' => true, 'terminarten' => [['k' => $art, 'name' => 'Sprechstunde', 'n' => 12]]], ['termine']);
+check($a['ok'] && Patienten::stand()['ausgelassen'] === 1 && Patienten::stand()['patienten'] === count($l) - 1, 'vergangener Tag: dieser Patient bleibt weg'); Termine::weg(); @unlink("$dir/kal/gewuenscht");
 touch("$dir/kal/termine.json"); check(!is_file("$dir/kal/gewuenscht"), 'der Kalender schreibt noch nichts');
 $a = $senden('c', $mit, ['termine' => true, 'terminarten' => [['k' => $art, 'name' => 'Sprechstunde', 'n' => 12]]], ['termine']); check($a['ok'], 'mit Terminen'); $frisch();
 check(Termine::t2med() && Termine::arten()[0]['name'] === 'Sprechstunde', 'Terminarten für die Auswahl'); check(is_file("$dir/kal/gewuenscht"), 'ab jetzt schreibt der Kalender');

@@ -1,6 +1,6 @@
 # Auswertung – Release-Notizen
 
-## 0.1.0-beta.4
+## 0.1.0-beta.5
 
 **Braucht die Basis ab 0.22.0-beta.499.** Alle Beträge sind geschätzt, nicht der Honorarbescheid. Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.
 
@@ -13,6 +13,13 @@
 - **Patienten:** Die Seite zeigt, ob gerade gelesen wird oder woran es liegt, und erneuert sich von selbst. Bei Einlesen und Einstellungen steht die Quelle der Daten.
 - Wer die Zuordnungsdatei unter „Einlesen“ hineinzieht, erfährt, wohin sie gehört.
 - Nicht auf der VM geprüft.
+
+## 0.1.0-beta.4
+
+- **Behoben:** Sehr alte Einträge (vor 2000) ließen die ganze Lieferung „Hinweise je Patient“ scheitern („Die Lieferung war nicht lesbar“). Sie werden jetzt übergangen.
+- Passt bei einzelnen Patienten eine Angabe nicht, bleiben nur diese weg; die Seite „Patienten“ nennt die Zahl.
+- Wird eine Lieferung trotzdem abgelehnt, steht auf der Seite, an welcher Stelle, ohne Angaben zu Patienten.
+- Nur mit erfundenen Daten geprüft, nicht mit einer echten Sicherung.
 
 ## 0.1.0-beta.3
 

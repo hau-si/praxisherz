@@ -30,6 +30,7 @@ class PatientenAnsicht extends Ansicht {
         elseif (($w = self::grund()) !== null) $o .= self::warnung(self::h($w[0]) . '.', self::h($w[1]) . ' Angezeigt wird der bisherige Stand.');
         elseif ($t >= Patienten::ALT) $o .= self::warnung('Seit ' . $t . ' Tagen kam nichts Neues.', 'Nach ' . Patienten::TAGE . ' Tagen werden die Hinweise gelöscht.');
         elseif ($n > 0 && $g < $n * 0.9) $o .= self::warnung(Zahl::tausend($n - $g) . ' von ' . Zahl::tausend($n) . ' Patienten stehen nicht im Verzeichnis.', 'Bei ihnen fehlen Name, Alter und Geschlecht. Fragen, die das Alter brauchen, gibt es dann nicht.');
+        if (($s['ausgelassen'] ?? 0) > 0) $o .= '<p class="muted aw-stand">' . ($s['ausgelassen'] === 1 ? 'Ein Patient fehlt hier, weil Angaben in T2med nicht zusammenpassen.' : Zahl::tausend((int)$s['ausgelassen']) . ' Patienten fehlen hier, weil Angaben in T2med nicht zusammenpassen.') . '</p>';
         return $o;
     }
     private static function warnung(string $stark, string $text, string $knopf = ''): string { return '<div class="aw-laufend" role="note">' . self::ico('warnung') . '<span><strong>' . $stark . '</strong> ' . $text . '</span>' . $knopf . '</div>'; }
@@ -40,6 +41,7 @@ class PatientenAnsicht extends Ansicht {
         $s = Empfang::basis($_SERVER)['hinweise_stand'];      // Die Basis kennt auch den Bericht des Agents und sagt es genauer
         if (is_string($s['text'] ?? null) && ($s['klasse'] ?? '') === 'err') return [rtrim((string)strstr($s['text'], '. ', true) ?: $s['text'], '.'), is_string($s['schritt'] ?? null) && $s['schritt'] !== '' ? 'Nächster Schritt: ' . rtrim($s['schritt'], '.') . (self::$r['admin'] ? '.' : ' (Admin).') : ''];
         if ($f['grund'] === 'werkzeug') return ['Am T2med-Server fehlt noch etwas', 'Meist die Zustimmung zu „Hinweise je Patient“, sonst der Ordner der Sicherungen oder das Leseprogramm. Was genau, sieht ein Admin unter Einrichtung → T2med → Zahlen aus T2med.'];
+        if ($f['grund'] === 'format') return ['Die Lieferung passte nicht', 'Bitte zuerst Praxisherz und das Modul Auswertung aktualisieren, dann „Jetzt lesen“ wählen. Hilft das nicht, geben Sie diese Zeile weiter: ' . (string)($f['stelle'] ?? 'ohne Angabe')];
         return SicherungAnsicht::GRUND[$f['grund']] ?? SicherungAnsicht::GRUND['format'];
     }
     /** Ändert sich mit allem, was die Seite ohne Patienten zeigt (für die Abfrage der offenen Seite) */

@@ -120,9 +120,18 @@ $falsch = [
 ];
 $leer = static function (array $x): string { foreach ($x['patienten'] as &$p) $p['letzte'] = (object)$p['letzte']; return (string)json_encode($x, JSON_UNESCAPED_UNICODE); };
 check(HinweisLieferung::lesen($leer($d2), $sperre) === $d2, 'Gegenprobe: unverändert gültig');
+$nurEiner = ['Name als Ziffer', 'Uhrzeit', 'Tag nach dem Stand', 'Tag im falschen Quartal', 'Tag gibt es nicht', 'Freitext als Diagnose', 'gesichert passt nicht', 'unbekannte Kontaktart', 'HZV ohne Stand', 'beendete Teilnahme',
+    'bestätigt im laufenden Quartal ist aktiv', 'Vertrag beim EBM', 'Vertrag mit Fassung', 'letzte Monate verdreht'];
+$x = $d2; $x['seit'] = '1997-04'; $x['patienten'][0]['letzte'] = ['01732' => ['2024-03', '1998-11'], '01745' => ['1996-02']]; $weg = []; $alt = HinweisLieferung::lesen($leer($x), $sperre, $weg);
+check($weg === [] && $alt['patienten'][0]['letzte'] === ['01732' => ['2024-03']] && $alt['seit'] === '2000-01' && count($alt['patienten']) === count($d2['patienten']), 'Einträge vor 2000 stören nicht');
+check(!HinweisLieferung::zuViele(20, 100) && HinweisLieferung::zuViele(21, 100) && !HinweisLieferung::zuViele(100, 5000) && HinweisLieferung::zuViele(101, 5000), 'Grenze für ausgelassene Patienten');
 foreach ($falsch as $was => $tun) {
     $x = $d2; $tun($x);
-    $m = scheitert(static fn() => HinweisLieferung::lesen($leer($x), $sperre), $was);
+    $weg = []; $gelesen = null; $m = '';
+    try { $gelesen = HinweisLieferung::lesen($leer($x), $sperre, $weg); } catch (InvalidArgumentException $e) { $m = $e->getMessage(); }
+    $einer = in_array($was, $nurEiner, true);      // Passt nur bei einem Patienten etwas nicht, bleibt nur er weg
+    check($einer === ($gelesen !== null) && (!$einer || count($weg) === 1 && count($gelesen['patienten']) === count($d2['patienten']) - 1 && !isset(array_column($gelesen['patienten'], null, 'nr')[array_key_first($weg)])), "$was: " . ($einer ? 'nur dieser Patient bleibt weg' : 'ganze Lieferung abgelehnt'));
+    if ($einer) $m = (string)reset($weg);
     check(!preg_match('/muster|F1\d|1001|1960|2026/iu', $m), "$was: Meldung verrät nichts: $m");
 }
 $a = ['von' => 2] + $d2; $a['patienten'] = array_slice($d2['patienten'], 0, 3); $b = ['nr' => 2] + $a; unset($b['zuschlag']); $b['patienten'] = array_slice($d2['patienten'], 3);

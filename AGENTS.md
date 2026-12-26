@@ -53,7 +53,7 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 
 ## Hinweise für neue Sitzungen (Stand 26.12.2026)
 
-**Stand:** Basis 0.22.0-beta.499 (Agent 2.33.0), Dokumente (`dokumente`) 0.1.0-beta.89, Sono (`sono`) 0.1.0-beta.66, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.119, Briefkasten 0.1.0-beta.32, Lizenzserver 0.1.0-beta.25, Kasse (`kasse`) 2.3.4-beta.171, Terminzettel 1.3.0-beta.58, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.223, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.12, Auswertung (`auswertung`) 0.1.0-beta.4, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.499 (Agent 2.33.0), Dokumente (`dokumente`) 0.1.0-beta.89, Sono (`sono`) 0.1.0-beta.66, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.119, Briefkasten 0.1.0-beta.32, Lizenzserver 0.1.0-beta.25, Kasse (`kasse`) 2.3.4-beta.171, Terminzettel 1.3.0-beta.58, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.223, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.12, Auswertung (`auswertung`) 0.1.0-beta.5, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 

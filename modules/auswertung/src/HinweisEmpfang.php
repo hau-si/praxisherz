@@ -63,17 +63,20 @@ final class HinweisEmpfang {
         try {
             $gesperrt = Patienten::paket()['gesperrt'] ?? throw new \InvalidArgumentException('Paket');
             // Zweimal lesen statt alles merken: erst prüfen, dann einen Teil nach dem anderen speichern. Eine große Praxis passt sonst nicht in den Speicher.
-            $kopf = $arten = null; $da = [];
+            $kopf = $arten = null; $da = $weg = [];
             for ($i = 1; $i <= $von; $i++) {
-                $t = HinweisLieferung::lesen(self::klar($schluessel, $name($i), $platz, $lauf, $i, $von), $gesperrt); $x = array_diff_key($t, ['nr' => 1, 'zuschlag' => 1, 'terminarten' => 1, 'patienten' => 1]); if (isset($t['terminarten'])) $arten = $t['terminarten'];
+                $t = HinweisLieferung::lesen(self::klar($schluessel, $name($i), $platz, $lauf, $i, $von), $gesperrt, $weg); $x = array_diff_key($t, ['nr' => 1, 'zuschlag' => 1, 'terminarten' => 1, 'patienten' => 1]); if (isset($t['terminarten'])) $arten = $t['terminarten'];
                 if ($t['nr'] !== $i || $t['zuordnung'] !== $l['zuordnung'] || $t['vorgaben'] !== $l['vorgaben'] || $x !== ($kopf ??= $x) || $x['von'] !== $von) throw new \InvalidArgumentException('Lauf');
                 foreach ($t['patienten'] as $p) { if (isset($da[$p['nr']])) throw new \InvalidArgumentException('Patient doppelt'); $da[$p['nr']] = true; }
                 unset($t, $p);
             }
-            $einzeln = (static function () use ($schluessel, $name, $platz, $lauf, $von): \Generator { for ($i = 1; $i <= $von; $i++) yield from json_decode(self::klar($schluessel, $name($i), $platz, $lauf, $i, $von), true, 16, JSON_THROW_ON_ERROR)['patienten']; })();
-            $n = Patienten::uebernehmen($k, $kopf, count($da), $einzeln, ['platz' => $platz, 'lauf' => $lauf, 'kennung' => $l['kennung'], 'marke' => $l['marke']], Einst::lesen('hinweise.wenig') === true);
+            if (HinweisLieferung::zuViele(count($weg), count($da) + count($weg))) { $wo = array_count_values($weg); arsort($wo); throw new \InvalidArgumentException(count($weg) . ' Patienten: ' . array_key_first($wo)); }
+            $einzeln = (static function () use ($schluessel, $name, $platz, $lauf, $von, $da): \Generator {
+                for ($i = 1; $i <= $von; $i++) foreach (json_decode(self::klar($schluessel, $name($i), $platz, $lauf, $i, $von), true, 16, JSON_THROW_ON_ERROR)['patienten'] as $p) if (isset($da[$p['nr']])) yield HinweisLieferung::sauber($p);
+            })();
+            $n = Patienten::uebernehmen($k, $kopf, count($da), $einzeln, ['platz' => $platz, 'lauf' => $lauf, 'kennung' => $l['kennung'], 'marke' => $l['marke'], 'ausgelassen' => count($weg)], Einst::lesen('hinweise.wenig') === true);
             if ($n >= 0 && isset($kopf['termine']) && Termine::an()) { Termine::artenMerken($arten ?? []); Termine::wunsch(true); }
-        } catch (\InvalidArgumentException) { $n = -2; }
+        } catch (\InvalidArgumentException $e) { $n = -2; $frage['stelle'] = mb_substr($e->getMessage(), 0, 160); }
         self::verwerfen();
         if ($n < 0) { Empfang::fehler($n === -1 ? 'wenig' : 'format', $frage, 'hinweise'); return ['ok' => false]; }
         Speicher::schreiben(static function (): void { foreach (['lauf', 'fehler', 'wenig'] as $x) Einst::weg('hinweise.' . $x); });
