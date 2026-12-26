@@ -180,6 +180,7 @@ class Kette(unittest.TestCase):
         # 0. Fast alle Leitungen belegt: Es klingelt bei niemandem, eine Leitung bleibt für Patienten frei
         for _ in range(7):
             a.rx('channel originate Local/voll@ta-test/n application Wait 60')
+        self.assertTrue(tk.bis(lambda: a.rx('group show channels').count('kfx_primary_phone') >= 7, 15), 'sieben belegte Leitungen')
         self.assertEqual(self.anruf(a, 'mensch', {}), [])
         self.assertEqual(self.p.php('anruf-stand')['anrufe'][0]['ausgang'], 'belegt')
         a.rx('channel request hangup all')

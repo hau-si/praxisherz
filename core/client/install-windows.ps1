@@ -75,6 +75,7 @@ function FruehereFassungEntfernen {
 # der Einrichtung, und er meldet sich gleichzeitig mit ihr an. Register-ScheduledTask weiter unten schaltet sie wieder ein.
 $task = 'Praxisherz-Agent'
 if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
+    Write-Host 'Bitte dieses Fenster offen lassen, bis „eingerichtet“ dort steht.'
     Disable-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue | Out-Null
     Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
 }

@@ -7,7 +7,7 @@
  "name": "BKK",
  "kurz": "BKK",
  "stand": "01.10.2026",
- "fassung": 1,
+ "fassung": 2,
  "von": "2026-4",
  "geprueft_bis": "2027-1",
  "geprueft_am": "2026-12-25",
@@ -15,7 +15,11 @@
  "braucht": {"bund/hausarzt": 1, "kv/BY/hausarzt": 1},
  "quellen": {
   "anlage": {"name": "BKK, Honoraranlage ab 01.10.2026", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bkk/Honoraranlage_ab_01.10.26_BKK_GWQLV_BY_in_BY_Final-10.pdf"},
-  "uebersicht": {"name": "Gegenüberstellung der HZV-Verträge des Bayerischen Hausärzteverbands, ab 01.10.2026 (ohne Gewähr)", "url": ""}
+  "uebersicht": {"name": "Gegenüberstellung der HZV-Verträge des Bayerischen Hausärzteverbands, ab 01.10.2026 (ohne Gewähr)", "url": ""},
+  "anlage_2310": {"name": "BKK, Honoraranlage ab 01.10.2023", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bkk/2023_04_20_BKK_BY_Anlage_3_Abrechnung_und_Verg%C3%BCtung_ab_Q4_2023_final.pdf"},
+  "anlage_2507": {"name": "BKK, Honoraranlage ab 01.07.2025", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bkk/2025-07-01_Anlage_3_Honoraranlage_ab_01.07.25___BKK_GWQ_LVBY_in_BY_Final.pdf"},
+  "anlage_2607": {"name": "BKK, Honoraranlage ab 01.07.2026", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bkk/Honoraranlage_ab_01.07.2026.pdf"},
+  "kranz": {"name": "BKK, Ziffernkranz ab 01.10.2026", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bkk/Ziffernkranz_ab_01.10.26_BKK_GWQVAG_in_BY_offen-28.pdf"}
  },
  "ziffern": {
   "0000": {"name": "Arztkontakte", "betrag": {"0 bis 5 Jahre": 40.0, "6 bis 59 Jahre": 38.0, "ab 60 Jahre": 50.0}, "je": "quartal", "quelle": "anlage"},
@@ -34,6 +38,13 @@
   "33042": {"name": "Ultraschall Abdomen"},
   "35100": {"name": "Psychosomatik, Diagnostik"},
   "35110": {"name": "Psychosomatik, Gespräch"}
+ },
+ "preise": {
+  "01731": [{"ab": "2023-4", "bis": "2025-2", "betrag": 14.19, "je": "leistung", "quelle": "anlage_2310", "stelle": "S. 7"}, {"ab": "2025-3", "bis": "2026-2", "betrag": 14.19, "je": "leistung", "quelle": "anlage_2507", "stelle": "S. 7"}, {"ab": "2026-3", "bis": "2026-3", "betrag": 14.19, "je": "leistung", "quelle": "anlage_2607", "stelle": "S. 6"}, {"ab": "2026-4", "bis": "2027-1", "betrag": 20.0, "je": "leistung", "quelle": "anlage", "stelle": "S. 5"}],
+  "1450": [{"ab": "2023-4", "bis": "2025-2", "betrag": 5.0, "je": "leistung", "quelle": "anlage_2310", "stelle": "S. 12"}, {"ab": "2025-3", "bis": "2026-2", "betrag": 5.0, "je": "leistung", "quelle": "anlage_2507", "stelle": "S. 12"}, {"ab": "2026-3", "bis": "2026-3", "betrag": 5.0, "je": "leistung", "quelle": "anlage_2607", "stelle": "S. 11"}, {"ab": "2026-4", "bis": "2027-1", "betrag": 5.0, "je": "leistung", "quelle": "anlage", "stelle": "S. 10"}],
+  "1790": [{"ab": "2023-4", "bis": "2025-2", "betrag": 10.0, "je": "leistung", "quelle": "anlage_2310", "stelle": "S. 7"}, {"ab": "2025-3", "bis": "2026-2", "betrag": 10.0, "je": "leistung", "quelle": "anlage_2507", "stelle": "S. 7"}, {"ab": "2026-3", "bis": "2026-3", "betrag": 10.0, "je": "leistung", "quelle": "anlage_2607", "stelle": "S. 6"}, {"ab": "2026-4", "bis": "2027-1", "enthalten": "Seit dem 01.10.2026 in der Ziffer 01740 enthalten.", "quelle": "kranz", "stelle": "S. 2"}],
+  "35100": [{"ab": "2026-4", "bis": "2027-1", "enthalten": "Psychosomatik gibt es seit dem 01.10.2026 als Zuschlag je Quartal, nicht mehr je Leistung.", "quelle": "anlage", "stelle": "S. 10"}],
+  "35110": [{"ab": "2026-4", "bis": "2027-1", "enthalten": "Psychosomatik gibt es seit dem 01.10.2026 als Zuschlag je Quartal, nicht mehr je Leistung.", "quelle": "anlage", "stelle": "S. 10"}]
  },
  "kontakte": ["0000"],
  "chroniker": ["0003"],
@@ -121,5 +132,10 @@
   ["Vergütungsobergrenzen", "gelten im Durchschnitt aller Ärzte eines Vertrags"],
   ["Ziffern mit 0 € im Ziffernkranz", "sind in der Pauschale enthalten"],
   ["Geriatrie, Palliativ und Pharmakotherapie ohne Eintrag", "Diagnosen und Quoten stehen nicht in der Datei"]
+ ],
+ "frueher": [
+  {"ab": "2024-4", "bis": "2025-2", "stand": "01.10.2023", "stelle": "S. 1, 12, 18 und 19", "quellen": {"anlage": "anlage_2310"}, "posten": {"pcm": null, "psycho": null, "psycho_je": {"name": "Psychosomatik (35100, 35110)", "art": "je", "betrag": 20.0, "zaehler": ["35100", "35110"], "ohne_betrag": true, "anteil": 25}, "p2": {"betrag": {"0 bis 5 Jahre": 40.0, "6 bis 59 Jahre": 34.0, "ab 60 Jahre": 47.0}}, "verah": {"betrag": 5.0}}},
+  {"ab": "2025-3", "bis": "2026-2", "stand": "01.07.2025", "stelle": "S. 1, 12, 18 und 19", "quellen": {"anlage": "anlage_2507"}, "posten": {"pcm": null, "psycho": null, "psycho_je": {"name": "Psychosomatik (35100, 35110)", "art": "je", "betrag": 20.0, "zaehler": ["35100", "35110"], "ohne_betrag": true, "anteil": 25}, "p2": {"betrag": {"0 bis 5 Jahre": 40.0, "6 bis 59 Jahre": 34.0, "ab 60 Jahre": 47.0}}, "verah": {"betrag": 5.0}}},
+  {"ab": "2026-3", "bis": "2026-3", "stand": "01.07.2026", "stelle": "S. 1, 11, 17 und 18", "quellen": {"anlage": "anlage_2607"}, "posten": {"psycho": null, "psycho_je": {"name": "Psychosomatik (35100, 35110)", "art": "je", "betrag": 20.0, "zaehler": ["35100", "35110"], "ohne_betrag": true, "anteil": 25}, "p2": {"betrag": {"0 bis 5 Jahre": 40.0, "6 bis 59 Jahre": 38.0, "ab 60 Jahre": 50.0}}}}
  ]
 }

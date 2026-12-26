@@ -17,7 +17,7 @@ $s = ['faelle' => [['b' => 'ebm', 'v' => '', 'faelle' => 1000, 'patienten' => 98
 $ebm = [$z('03230', 340), $z('03230V', 10), $z('03003', 500), $z('03005', 300), $z('35100', 60), $z('35110', 40), $z('32025', 999)]; $hzv = [$z('35100', 30, 'AOK_BY_HZV_S15'), $z('35110', 44, 'AOK_BY_HZV_S15'), $z('35110', 12, 'EK_BY_HZV_S12'), $z('0003', 9, 'TK_HZV')];
 $x = Kennzahlen::rechnen('2026-4', ['ebm' => $ein(78400), 'hzv' => $ein(59150), 'goae' => $ein(14600)], ['ebm' => $ebm, 'hzv' => $hzv], $s, [], ['aerzte' => 2.0], true); $w = $x['w'];
 $gleich($w['umsatz'], (78400 + 59150 + 14600 + 1100) * $euro, 'zusammen');
-$gleich($w['faelle'], 980, '1000 Fälle, 20 nicht abzurechnen'); $gleich($w['kv_fall'], 80 * $euro, '78.400 € ÷ 980');
+$gleich($w['faelle'], 980, '1000 Fälle, 20 nicht abzurechnen'); $gleich($w['kv_fall'], intdiv(78400 * $euro, 850), '78.400 € ÷ (980 − 130 Fälle von HZV-Patienten)');
 $gleich($w['kasse'], 1500, '850 + 520 + 130, jeder einmal'); $gleich($w['je_kasse'], 91_700_000_000, '(78.400 + 59.150) ÷ 1.500 = 91,70 €');
 $gleich($w['hzv_pat'], 91 * $euro, '59.150 ÷ (520 + 130)'); $gleich($w['hzv_anteil'], 650 / 15, '650 von 1.500 = 43,3 %'); $gleich($w['hzv_ein'], 700, 'eingeschrieben'); check($x['neu'] === 21 && $x['weg'] === 8, 'Zu- und Abgänge');
 $gleich($w['chronik_kv'], 30.0, '294 von 980 KV-Patienten'); $gleich($w['chronik_hzv'], 47.0, '282 von 600');

@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzAuswertung\{Ansicht, CsvQuelle, Einlesen, EinlesenAnsicht, Einst, EinstAnsicht, Gruppen, Hinweise, Konflikt, Quartal, Regeln, Speicher, StartAnsicht, Vergleich, ZiffernAnsicht, ZuschlagAnsicht, Angaben, Regelstand, Empfang, Huelle, Lieferung, Sicherung, SicherungAnsicht, Patienten, PatientenAnsicht, HinweisEmpfang, Fenster, RegelEinst, RegelAnsicht, Ziffernsuche, Auslassen, Rechnungen, Termine, Uebergabe, Export, Kennzahlen, Marken, Pruefzeit, Zahl, ChronikerListe, NochNie, RegelListe, Pruefstatistik, VergleichAnsicht, Warnung};
+use PraxisherzAuswertung\{Ansicht, CsvQuelle, Einlesen, EinlesenAnsicht, Einst, EinstAnsicht, Gruppen, Hinweise, Konflikt, Quartal, Regeln, Speicher, StartAnsicht, Vergleich, ZiffernAnsicht, ZuschlagAnsicht, Angaben, Regelstand, Empfang, Huelle, Lieferung, Sicherung, SicherungAnsicht, Patienten, PatientenAnsicht, HinweisEmpfang, Lieferstand, Fenster, RegelEinst, RegelAnsicht, Ziffernsuche, Auslassen, Rechnungen, Termine, Uebergabe, Export, Kennzahlen, Marken, Pruefzeit, Zahl, ChronikerListe, NochNie, RegelListe, Pruefstatistik, VergleichAnsicht, Warnung, Preisliste};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -60,6 +60,7 @@ try {
     // Ausgeschaltet oder anderer Rechner: die Hinweise je Patient sind mit der nächsten Anfrage weg, gleich von wem
     $basis = Empfang::basis($_SERVER); if (($basis['hinweise'] === '' || !Patienten::gilt($basis['hinweise'])) && (Patienten::da() || Einst::lesen('hinweise.fehler') !== null && $basis['hinweise'] === '')) HinweisEmpfang::weg();
     Rechnungen::gilt($basis['rechnungen']);
+    if ($methode === 'GET' && !isset($_SERVER['HTTP_X_PRAXISHERZ_HINTERGRUND'])) Lieferstand::melden($k);      // vergleicht nur; schreibt nach Ausschalten, Löschen oder einem Update
     Auslassen::$auch = ($_GET['aus'] ?? $_POST['aus'] ?? '') === '1';
     if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static function (array $p) use ($k, $r): array {
         if (!$r['patienten'] || !Patienten::da() || ($n = Patienten::zurNummer($k, (string)$p['nummer'])) === null) return [];
@@ -86,6 +87,7 @@ try {
         $json(['hinweise' => Hinweise::liste($r, $base, $basis)]);
     }
     if ($rel === '/sicherung/stand') $json(['stand' => SicherungAnsicht::kennung(Empfang::basis($_SERVER))]);
+    if ($rel === '/patienten/stand') $json($r['patienten'] ? ['stand' => PatientenAnsicht::kennung($basis)] : ['error' => 'Dafür fehlt das Recht.'], $r['patienten'] ? 200 : 403);
     if ($rel === '/patienten/finden') {      // Suche: der Text steht im Körper, nie in der Adresse
         if (!Ansicht::$patienten || $fremd) $json(['error' => 'Dafür fehlt das Recht.'], 403);
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
@@ -129,11 +131,11 @@ try {
         $f = static fn(string $n): string => is_string($_POST[$n] ?? null) ? $_POST[$n] : '';
         $aktion = $f('aktion');
         $recht = ['geprueft' => 'ansehen', 'geprueft-weg' => 'ansehen', 'zurueck' => 'einlesen', 'entfernen' => 'einlesen', 'pruefstelle-weg' => 'einlesen', 'warn-gelb' => 'admin', 'sicherung-weg' => 'einlesen', 'paket' => 'admin', 'land' => 'admin', 'hinweise' => 'admin', 'personen' => 'admin', 'je-benutzer' => 'admin', 'gruppe' => 'admin', 'gruppe-weg' => 'admin', 'gruppen-vorgabe' => 'admin', 'aufbewahrung' => 'admin', 'angaben-kv' => 'admin', 'angaben-hzv' => 'admin', 'betraege' => 'admin', 'betrag-zurueck' => 'admin', 'quartal' => 'admin',
-            'hinweis-geprueft' => 'patienten', 'hinweis-aus' => 'patienten', 'hinweis-immer' => 'patienten', 'hinweis-jahr' => 'patienten', 'hinweis-wieder' => 'patienten', 'suche-merken' => 'patienten', 'suche-weg' => 'patienten', 'uebergeben' => 'patienten', 'termine' => 'admin', 'ziffer-weg' => 'patienten', 'ziffer-wieder' => 'patienten', 'regel' => 'admin', 'regel-angaben' => 'admin', 'hinweise-wenig' => 'admin', 'marke' => 'einlesen', 'marke-weg' => 'einlesen', 'vergleich' => 'admin', 'pruefzeit-arzt' => 'admin'][$aktion] ?? null;
+            'hinweis-geprueft' => 'patienten', 'hinweis-aus' => 'patienten', 'hinweis-immer' => 'patienten', 'hinweis-jahr' => 'patienten', 'hinweis-wieder' => 'patienten', 'suche-merken' => 'patienten', 'suche-weg' => 'patienten', 'uebergeben' => 'patienten', 'termine' => 'admin', 'ziffer-weg' => 'patienten', 'ziffer-wieder' => 'patienten', 'regel' => 'admin', 'regel-angaben' => 'admin', 'hinweise-wenig' => 'admin', 'marke' => 'einlesen', 'marke-weg' => 'einlesen', 'vergleich' => 'admin', 'pruefzeit-arzt' => 'admin', 'preis' => 'admin', 'preis-weg' => 'admin'][$aktion] ?? null;
         if ($fremd || $recht === null || !$r[$recht]) $k->verweigern();
         $q = Quartal::gueltig($f('q')) ? $f('q') : '';
         if ($recht === 'patienten') $_POST = array_filter($_POST, 'is_string');
-        $heim = match (true) { $aktion === 'uebergeben' => Ziffernsuche::heim($_POST), $aktion === 'termine' => '/einstellungen#termine', str_starts_with($aktion, 'marke') => '/uebersicht?' . http_build_query(['q' => $q] + (isset(Kennzahlen::REIHEN[$f('k')]) ? ['k' => $f('k')] : [])), in_array($aktion, ['vergleich', 'pruefzeit-arzt', 'warn-gelb'], true) => '/einstellungen#uebersicht', str_starts_with($aktion, 'hinweis-') => PatientenAnsicht::zurueck($_POST), str_starts_with($aktion, 'suche-') => '/patienten/suche' . ($q !== '' ? '?q=' . $q : ''), str_starts_with($aktion, 'ziffer-') => '/patienten/uebersicht' . ($q !== '' ? '?q=' . $q : '') . '#nochnie', $aktion === 'hinweise-wenig' => '/patienten', $aktion === 'regel-angaben' => '/patienten/regeln#angaben', $aktion === 'regel' => '/patienten/regeln?auf=' . rawurlencode($f('auf')) . '#' . rawurlencode($f('auf')), in_array($aktion, ['geprueft', 'geprueft-weg', 'zurueck'], true) => '/' . ($q !== '' ? '?q=' . $q : ''), $aktion === 'entfernen' => '/einlesen#bestand', $aktion === 'pruefstelle-weg' => '/einlesen#pruefstelle', $aktion === 'sicherung-weg' => '/sicherung', $aktion === 'quartal' => '/zuschlaege?ansicht=zahlen' . ($q !== '' ? '&q=' . $q : ''), default => '/einstellungen' . ($q !== '' ? '?q=' . $q : '') . '#' . (['paket' => 'paket', 'land' => 'paket', 'hinweise' => 'hinweise', 'personen' => 'personen', 'je-benutzer' => 'personen', 'aufbewahrung' => 'aufbewahrung', 'angaben-kv' => 'zuschlaege', 'angaben-hzv' => 'hzvpauschalen', 'betraege' => 'betraege', 'betrag-zurueck' => 'betraege'][$aktion] ?? 'gruppen') };
+        $heim = match (true) { $aktion === 'uebergeben' => Ziffernsuche::heim($_POST), $aktion === 'termine' => '/einstellungen#termine', str_starts_with($aktion, 'preis') => '/einstellungen#preise', str_starts_with($aktion, 'marke') => '/uebersicht?' . http_build_query(['q' => $q] + (isset(Kennzahlen::REIHEN[$f('k')]) ? ['k' => $f('k')] : [])), in_array($aktion, ['vergleich', 'pruefzeit-arzt', 'warn-gelb'], true) => '/einstellungen#uebersicht', str_starts_with($aktion, 'hinweis-') => PatientenAnsicht::zurueck($_POST), str_starts_with($aktion, 'suche-') => '/patienten/suche' . ($q !== '' ? '?q=' . $q : ''), str_starts_with($aktion, 'ziffer-') => '/patienten/uebersicht' . ($q !== '' ? '?q=' . $q : '') . '#nochnie', $aktion === 'hinweise-wenig' => '/patienten', $aktion === 'regel-angaben' => '/patienten/regeln#angaben', $aktion === 'regel' => '/patienten/regeln?auf=' . rawurlencode($f('auf')) . '#' . rawurlencode($f('auf')), in_array($aktion, ['geprueft', 'geprueft-weg', 'zurueck'], true) => '/' . ($q !== '' ? '?q=' . $q : ''), $aktion === 'entfernen' => '/einlesen#bestand', $aktion === 'pruefstelle-weg' => '/einlesen#pruefstelle', $aktion === 'sicherung-weg' => '/sicherung', $aktion === 'quartal' => '/zuschlaege?ansicht=zahlen' . ($q !== '' ? '&q=' . $q : ''), default => '/einstellungen' . ($q !== '' ? '?q=' . $q : '') . '#' . (['paket' => 'paket', 'land' => 'paket', 'hinweise' => 'hinweise', 'personen' => 'personen', 'je-benutzer' => 'personen', 'aufbewahrung' => 'aufbewahrung', 'angaben-kv' => 'zuschlaege', 'angaben-hzv' => 'hzvpauschalen', 'betraege' => 'betraege', 'betrag-zurueck' => 'betraege'][$aktion] ?? 'gruppen') };
         if (!$k->csrfGueltig($f('praxisherz-csrf'))) $weiter($heim, '', 'Sitzung abgelaufen. Bitte noch einmal versuchen.');
         $a = is_array($_POST['a'] ?? null) ? $_POST['a'] : [];
         $eins = static function (string $n, array $werte) use ($f): int { if (!ctype_digit($f($n)) || !in_array((int)$f($n), $werte, true)) throw new InvalidArgumentException('Bitte einen Wert aus der Liste wählen.'); return (int)$f($n); };
@@ -182,6 +184,8 @@ try {
                     if ($stand === null) throw new InvalidArgumentException('Für dieses Quartal gibt es keine Regeln.');
                     if ($aktion === 'betraege') Angaben::betraegeSpeichern($stand->daten, $a); else Angaben::betragZurueck($stand->daten, $f('schluessel'));
                     $weiter($heim, $aktion === 'betraege' ? 'Gespeichert.' : 'Die Vorgabe gilt wieder.');
+                case 'preis': Preisliste::speichern($f('ort'), $f('ziffer'), $f('betrag'), $f('ab')); $weiter($heim, 'Gespeichert.');
+                case 'preis-weg': Preisliste::loeschen($f('schluessel'), $f('ab')); $weiter($heim, 'Gelöscht.');
                 case 'marke': Marken::speichern($f('id'), $f('ab'), $f('text')); $weiter($heim, $f('id') === '' ? 'Marke gesetzt.' : 'Gespeichert.');
                 case 'marke-weg': Marken::loeschen($f('id')); $weiter($heim, 'Marke gelöscht.');
                 case 'pruefzeit-arzt': Pruefzeit::schalten($f('an') === '1'); $weiter($heim, $f('an') === '1' ? 'Eingeschaltet.' : 'Ausgeschaltet, die Tage je Arzt sind gelöscht.');
@@ -217,7 +221,7 @@ try {
     if ($recht === null) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); exit("Diese Seite gibt es nicht.\n"); }
     if (!$r[$recht]) $k->verweigern();
     if ($rel === '/') Einlesen::aufraeumen();
-    $html = match (true) { $recht !== 'patienten' => '', $rel === '/patienten/regeln' => RegelAnsicht::regeln($k, $_GET), !Ansicht::$patienten => PatientenAnsicht::ohne($basis['hinweise'] !== ''), $rel === '/patienten/uebersicht' => RegelListe::seite($k, $_GET), $rel === '/patienten/suche' => Ziffernsuche::suche($k, $_GET), $rel === '/patienten/listen' => Ziffernsuche::listen($k, $_GET), default => PatientenAnsicht::seite($k, $_GET) };
+    $html = match (true) { $recht !== 'patienten' => '', $rel === '/patienten/regeln' => RegelAnsicht::regeln($k, $_GET), !Ansicht::$patienten => PatientenAnsicht::ohne($basis), $rel === '/patienten/uebersicht' => RegelListe::seite($k, $_GET), $rel === '/patienten/suche' => Ziffernsuche::suche($k, $_GET), $rel === '/patienten/listen' => Ziffernsuche::listen($k, $_GET), default => PatientenAnsicht::seite($k, $_GET) };
     if ($recht !== 'patienten') $html = match ($rel) { '/' => StartAnsicht::seite($k, $_GET), '/ziffern' => ZiffernAnsicht::seite($_GET), '/zuschlaege' => ZuschlagAnsicht::seite($k, $_GET), '/einlesen' => EinlesenAnsicht::seite($k, $_GET), '/sicherung' => SicherungAnsicht::seite($k, $_GET), default => EinstAnsicht::seite($k, $_GET) };
     $meldung = '';
     foreach (['ok' => 'notice', 'fehler' => 'error'] as $n => $klasse) if (is_string($_GET[$n] ?? null) && is_string($_GET['s'] ?? null) && hash_equals($zeichen($_GET[$n]), $_GET['s'])) $meldung = '<p class="' . $klasse . '" role="' . ($n === 'ok' ? 'status' : 'alert') . '">' . aw_h($_GET[$n]) . '</p>';
@@ -228,7 +232,7 @@ try {
 } catch (Throwable $e) {
     error_log('Auswertung: ' . get_class($e) . ' in ' . basename($e->getFile()) . ':' . $e->getLine());      // nie der Text: Er könnte Angaben aus der Datei enthalten
     if (PHP_SAPI === 'cli') fwrite(STDERR, $e->getMessage() . ' ' . basename($e->getFile()) . ':' . $e->getLine() . "\n");
-    if (str_starts_with($rel, '/einlesen/') || $path === '/agent/auswertung' || in_array($rel, ['/hinweise', '/sicherung/stand', '/patienten/finden', '/patient-karte'], true)) $json(['error' => 'Das hat nicht geklappt. Bitte noch einmal versuchen.'], 500);
+    if (str_starts_with($rel, '/einlesen/') || $path === '/agent/auswertung' || in_array($rel, ['/hinweise', '/sicherung/stand', '/patienten/stand', '/patienten/finden', '/patient-karte'], true)) $json(['error' => 'Das hat nicht geklappt. Bitte noch einmal versuchen.'], 500);
     http_response_code(500);
     header('Content-Type: text/plain; charset=utf-8');
     exit("Das hat nicht geklappt. Bitte die Seite neu laden.\n");

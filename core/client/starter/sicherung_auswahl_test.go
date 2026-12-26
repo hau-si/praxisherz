@@ -6,6 +6,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"os"
 	"reflect"
 	"strings"
@@ -131,6 +133,19 @@ func TestPatientenAuswahlGrenzen(t *testing.T) {
 		t.Error("ohne jede Ziffer geliefert")
 	}
 	ohneListe("ohne jede Ziffer")
+	// Zu viele Fälle ohne mögliches Quartal: Beim Zählen der Kürzel hält auch das nichts auf, eine echte Auswahl schon
+	z = demoZuordnung(t)
+	y := *z.Tabellen["fall"]
+	y.Spalten = maps.Clone(y.Spalten)
+	y.Spalten["quartal"] = y.Spalten["beginn"]
+	z.Tabellen["fall"] = &y
+	min := sFehlMin
+	sFehlMin = 3
+	defer func() { sFehlMin = min }()
+	if _, err := auswahlRechnen(t, z, &sAuswahl{An: true}); !errors.Is(err, sWerte) {
+		t.Error("unlesbare Quartale:", err)
+	}
+	ohneListe("unlesbare Quartale")
 }
 
 // Die Wahl kommt mit dem Weg. Geändert liest der Agent dieselbe Sicherung mit der neuen Wahl noch einmal.

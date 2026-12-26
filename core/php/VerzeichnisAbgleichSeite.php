@@ -10,7 +10,7 @@ final class VerzeichnisAbgleichSeite {
     public const HIER = '/verwaltung/t2med?reiter=auswertung#verzeichnis';
 
     /** @param list<array> $pcs Arbeitsplaetze::liste() @param \Closure(string, array=):string $felder versteckte Felder (Marke, Aktion) */
-    public function __construct(private VerzeichnisAbgleich $a, private array $pcs, private \Closure $felder, private string $neu) {}
+    public function __construct(private VerzeichnisAbgleich $a, private array $pcs, private \Closure $felder, private string $neu, private string $stand = '') {}
 
     private static function zahl(int $n): string { return number_format($n, 0, ',', '.'); }
     private function knopf(string $aktion, string $text, string $attr = ''): string { return '<form method="post" action="' . self::PFAD . '" class="inline">' . ($this->felder)($aktion) . '<button class="secondary"' . $attr . '>' . $text . '</button></form>'; }
@@ -19,7 +19,7 @@ final class VerzeichnisAbgleichSeite {
         $c = $this->a->schalter()->conf(); $pc = null;
         foreach ($this->pcs as $p) if ($p['id'] === $c['pc']) $pc = $p;
         V::$status['Patientenverzeichnis'] = [$c['an'] && $pc !== null, 'eingeschaltet', $c['an'] ? 'Rechner fehlt' : 'aus'];
-        return '<h2>Patientenverzeichnis</h2><span id="verzeichnis"></span>' . ($c['an'] ? $this->an($c, $pc) : $this->aus($c['pc']));
+        return '<h2>Patientenverzeichnis</h2><span id="verzeichnis"></span>' . V::quellen('sicherung') . $this->stand . ($c['an'] ? $this->an($c, $pc) : $this->aus($c['pc']));
     }
 
     private function aus(string $zuletzt): string {
@@ -37,15 +37,14 @@ final class VerzeichnisAbgleichSeite {
         $s = $this->a->stand(); $v = $this->a->vorschau(); $l = $s['letzte'];
         if ($pc === null) $o = '<p class="error">Der gewählte Rechner ist nicht mehr eingerichtet. Bitte ausschalten und den T2med-Server neu wählen.</p>';
         else $o = '<p>Eingeschaltet für <strong>' . V::h($pc['name']) . '</strong> <span class="tag ' . ($pc['online'] ? 'ok">verbunden' : 'warn">nicht verbunden') . '</span></p>'
-            . (SicherungsWeg::alt((string)$pc['version'], $this->neu) ? '<p class="error">Der Agent auf dem T2med-Server ist älter (Version ' . V::h($pc['version']) . ', neu: ' . V::h($this->neu) . '). <a href="#agent-neu">So aktualisieren</a></p>' : '');
-        if ($s['fehler'] !== null) $o .= '<p class="error">' . V::h(VerzeichnisAbgleich::GRUENDE[$s['fehler']['grund']] ?? '') . ' <span class="muted small">(' . V::h(V::date($s['fehler']['zeit'])) . ')</span> Das Verzeichnis bleibt, wie es ist.</p>';
+            . (SicherungsWeg::alt((string)$pc['version'], $this->neu) ? '<p class="error">Der Agent auf dem T2med-Server ist älter (Version ' . V::h($pc['version']) . ', neu: ' . V::h($this->neu) . ').</p><details class="how"><summary>So aktualisieren Sie ihn</summary>' . SicherungsSeite::anleitung() . '</details>' : '');
+        if ($s['fehler'] !== null) $o .= '<p class="muted">Das Verzeichnis bleibt, wie es ist.</p>';
         if ($l !== null && empty($l['verworfen'])) {
             $z = $l['zahlen'];
             $o .= '<p>Zuletzt übernommen ' . V::h(V::date($l['zeit'])) . ($l['wer'] === VerzeichnisAbgleich::WER ? ' von selbst' : ' von ' . V::h($l['wer'])) . ': ' . self::zahl($z['zeilen']) . ' Patienten, ' . self::zahl($z['neu']) . ' neu, ' . self::zahl($z['geaendert']) . ' geändert, '
                 . self::zahl($z['mehr']) . ' mit anderer Versicherung, Anschrift oder Sterbedatum.' . (isset($z['alt']) ? ' ' . self::zahl($z['alt']) . ' Altpatienten ausgelassen.' : '') . '</p>'
                 . ($z['lebt'] > 0 ? '<p><span class="tag warn">Prüfen</span> ' . self::zahl($z['lebt']) . ($z['lebt'] === 1 ? ' Patient steht' : ' Patienten stehen') . ' hier als verstorben, in T2med steht kein Sterbedatum mehr. <a href="' . PatientenSeite::PFAD . '?filter=gestorben">Ansehen</a></p>' : '');
         } elseif ($l !== null) $o .= '<p>Die letzte Lieferung (' . V::h(V::date($l['zeit'])) . ') haben Sie nicht übernommen.</p>';
-        elseif ($v === null) $o .= '<p>Es ist noch nichts angekommen. Der Agent liest nach der nächsten Datensicherung, oder sofort mit „Jetzt lesen“.</p>';
         if ($v !== null) $o .= $this->pruefen($s, $v);
         $o .= '<p class="row-buttons">' . $this->knopf('lesen', 'Jetzt lesen')
             . ($s['bestaetigt'] ? $this->knopf($s['nachts'] ? 'nacht-aus' : 'nacht-an', $s['nachts'] ? 'Nicht mehr von selbst' : 'Jede Nacht von selbst') : '') . $this->knopf('aus', 'Ausschalten') . '</p>';

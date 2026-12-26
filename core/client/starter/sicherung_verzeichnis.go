@@ -84,10 +84,10 @@ func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnu
 	if err != nil {
 		return nil, err
 	}
-	fehl, stellen := r.fehl, maps.Clone(r.stellen)
+	fehl, stellen, quartale, faelle := r.fehl, maps.Clone(r.stellen), r.quartalFehl, r.fallZahl
 	gewaehlt, err := r.auswahlLesen(auswahl, teilnahme)
 	if errors.Is(err, sWerte) && !zaehlen {
-		gewaehlt, err, r.fehl, r.stellen = nil, nil, fehl, stellen
+		gewaehlt, err, r.fehl, r.stellen, r.quartalFehl, r.fallZahl = nil, nil, fehl, stellen, quartale, faelle
 	}
 	if err != nil {
 		return nil, err

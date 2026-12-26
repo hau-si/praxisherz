@@ -53,6 +53,7 @@ foreach ($falsch as $was => $tun) {
     $m = scheitert(static fn() => Lieferung::lesen((string)json_encode($x, JSON_UNESCAPED_UNICODE)), $was);
     check(!preg_match('/muster|999999|patient|1960/iu', $m), "$was: Meldung verrät nichts: $m");
 }
+check(str_contains(scheitert(static fn() => Lieferung::lesen('{"art":"praxisherz-sicherung-zuordnung"}'), 'Zuordnungsdatei'), 'Zahlen aus T2med'), 'Zuordnungsdatei: sagt, wohin sie gehört');
 foreach (['', '{', '[]', 'null', '{"art":"etwas anderes"}'] as $t) check(str_contains(scheitert(static fn() => Lieferung::lesen($t), 'keine Summen-Datei'), 'keine Summen-Datei'), 'verständliche Meldung');
 
 // ---- Verschlüsselung: fester Testfall

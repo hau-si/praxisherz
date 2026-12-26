@@ -76,6 +76,7 @@ final class Sicherung {
                 if ($dazu['lauf'] !== '') Einst::setzen('sicherung', $dazu + $l);
                 return ['neu' => 0, 'alt' => true];
             }
+            $gruppen = new Gruppen(); // Kennnummern (z. B. 88192, 32004) haben nie einen Betrag, dort fehlt nichts
             $namen = self::namen(); $tag = self::tag($d['stand']); $neu = 0; $quartale = array_column($d['quartale'], 'q');
             // Altersstufen gelten nur für die Vorgaben, die der Agent benutzt hat
             $stufen = $d['vorgaben'] === self::pruefwert(self::vorgaben()) ? self::stufen(Quartal::laufend()) : [];
@@ -92,7 +93,7 @@ final class Sicherung {
                     if ($z['b'] === 'bg') { foreach ($bg as $n => $_) $bg[$n] += $z[$n]; continue; }
                     $a = $namen['abr'][mb_strtoupper($z['a'])] ?? $z['a'];
                     $s[$z['b']][0]->dazu($z['v'], $z['z'], $a, $namen['text'][$z['b'] . "\t" . $z['z']] ?? '', $z['n'], $z['s'], array_diff_key($z['arzt'], ['-' => 1]), [], $z['p']);
-                    if ($z['o'] > 0) { $s[$z['b']][1][$z['v'] . "\t" . $z['z'] . "\t" . $a] = $z['o']; $s[$z['b']][2] += $z['o']; }
+                    if ($z['o'] > 0 && $gruppen->gruppe($z['b'], $z['v'], $z['z']) !== 'kennnummern') { $s[$z['b']][1][$z['v'] . "\t" . $z['z'] . "\t" . $a] = $z['o']; $s[$z['b']][2] += $z['o']; }
                 }
                 foreach ($s as $b => [$st, $offen, $summeOffen]) $neu += self::bereich($q, $st, $offen, $summeOffen, $tag, $d['zuordnung']) ? 1 : 0;
                 $daten = (string)json_encode(array_intersect_key($x, ['faelle' => 1, 'kasse' => 1, 'hzv' => 1, 'gruppen' => 1, 'offen' => 1] + (Pruefzeit::jeArzt() ? ['zeit' => 1] : [])) + ['bg' => $bg, 'stufen' => $stufen], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);

@@ -159,7 +159,7 @@ freigegeben hat.**
   **Ob ein Modul ohne Aufruf schreiben darf, entscheidet allein die Basis** (seit 21.12.2026, keine eigene Einstellung im Modul mehr):
   `$k->ohneAufruf()` ist wahr, wenn die Basis ihm den Zugang gibt; `$k->ohneAufrufBereit()` nur, wenn auch die Anmeldung bei T2med gilt (erst dann
   „Ablage möglich“ ankündigen); `$k->ohneAufrufMarke()` = Marke aus | an | an, Anmeldung fehlt; `$k->ohneAufrufZeile()` ist der fertige Hinweis mit Link auf
-  `/verwaltung/t2med?reiter=zugang#zugang-<modul>`. Von Hand geht es so: Damit sucht das Modul Patient, Arztrolle und Behandlungsort
+  `/verwaltung/t2med?reiter=zugang#zugang-<modul>`. Ab `core_api = "22"`: `$k->akteWege()` (Liste aus `fhir`, `gdt`, was für das Modul wirklich an ist), `$k->akteQuellen()` und `\PraxisherzModul::quelle|quellen()` (Marken „Quelle“, Regeln in `docs/MODUL-GESTALTUNG.md`). Von Hand geht es so: Damit sucht das Modul Patient, Arztrolle und Behandlungsort
   (`PraxisherzT2med::patientSuche|arztSuche|ortSuche`, nur dokumentierte Suchen), legt mit `PraxisherzT2med::kontextRessource()` per
   `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`PraxisherzT2med::kontextAusLocation`). Ab dann
   wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
@@ -2307,6 +2307,8 @@ und liegt dort nur für System und Administratoren lesbar. Woher sie kommt und w
 - Weitergabe an den Agent: Er schickt bei jeder Abfrage (`/agent/abholen`) `zuordnung {pruef, nummer, bereit, fehler?}` = eingespielt (SHA-256, Nummer; leer und 0 = keine), bereitliegende Nummer
   und `unterschrift` oder `aufbau`, wenn er ein Paket ablehnt. Fehlt das Feld, ist er zu alt. Der gewählte T2med-Server bekommt `zuordnung {pfad, nummer, pruef}` zurück und holt das
   Paket mit `POST /agent/zuordnung` (nur mit eingetragenem Zertifikat, nur solange einer der vier Schalter für ihn an ist).
+- Selbst hochgeladene Datei (`docs/LIZENZ.md`, „Von Hand hochgeladen“): Der Agent meldet zusätzlich `hand: true` (kennt den Weg) und `bereit_pruef` (SHA-256 der bereitliegenden); `fehler` auch `abgelehnt`, `pause`, `gesperrt`. Er bekommt dann
+  `zuordnung {pfad, nummer: 0, pruef, hand: true}` und als Paket `{format: "praxisherz-zuordnung-hand-1", inhalt}` ohne Unterschrift. Ohne `hand` in der Meldung wird nichts angeboten.
 
 - `erlaubt` ist die Obergrenze dieses Rechners: `summen`, `verzeichnis`, `hinweise`, einzeln wählbar. Mehr liest der Agent nie, auch wenn Praxisherz danach fragt. Fehlt einer erlaubten Lieferung eine
   Tabelle, wird die Zuordnung abgelehnt (`sPflicht` in `sicherung_zuordnung.go`).
@@ -2449,6 +2451,20 @@ Betrag, Uhrzeit, Diagnosetext, BG-Fälle, freie Kürzel der Praxis.
 
 Hinweise sind Fragen. Sie schlagen nie eine Diagnose vor und fordern nie zu etwas auf, das nicht erbracht wurde. Vorgaben entstehen in `Patientenhinweise::vorgaben` aus dem Regelpaket (`letzte`, `zuschlag`, `kontaktart`, `gesperrt`).
 
+### Stand der Lieferungen (vier Karten unter „Zahlen aus T2med“)
+
+`core/php/T2medLieferstand.php` rechnet je Lieferung (`auswertung`, `verzeichnis`, `hinweise`, `rechnungen`) einen Zustand mit einem Satz und höchstens einem nächsten Schritt: wartet, liest gerade, gelesen (Zeit und Zahl),
+nicht geklappt, nicht verbunden, Zustimmung fehlt, nicht erlaubt, T2med sichert gerade, nach zehn Minuten keine Antwort. Er kommt aus vier Quellen, jeder Wert wird geprüft:
+
+- **Schalter:** `SicherungsWeg` merkt mit jeder neuen Marke `gestellt` (Zeit der Bitte).
+- **Agent:** Feld `datensicherung` der Abfrage, ab Agent 2.33.0 dazu `erlaubt` (Liste der Lieferungen aus der gültigen Zuordnung), `liest` {Lieferung: Unixzeit} und `haelt: true` (wartet auf die Sicherung von T2med). `liest` gilt vom ersten Lesen bis nach dem Senden; meldet er `erlaubt`, zählt ein begonnener `lauf` des Moduls nicht mehr (abgebrochen, ausgeschaltet). Ohne diese Felder gilt, was sich sonst ergibt.
+- **Modul Auswertung:** `t2med-stand.json` im Austauschordner `arbeitsplatz/auswertung` (`src/Lieferstand.php`), geschrieben nur bei Änderung: `{"format": 1, "hinweise": {"zuletzt": {zeit, marke, stand, zahl}|null, "fehler": {zeit, marke, grund}|null, "lauf": {zeit, marke}|null}, …}` (Schlüssel `summen`, `hinweise`, `rechnungen`).
+  Nur Zeiten, Marken, Anzahlen und Kennwörter, nie etwas zu Patienten.
+- **Basis:** `VerzeichnisAbgleich` für das Patientenverzeichnis.
+
+Die Seite fragt `GET /verwaltung/t2med/stand` (nur Admin, mit `X-Praxisherz-Hintergrund: 1`, schreibt nichts): alle 5 s, solange etwas läuft, sonst jede Minute. Dem Modul gibt die Basis denselben Stand in `t2med_zahlen.hinweise_stand`
+{tag, klasse, text, schritt, link, laeuft, sofort} mit, dazu `hinweise_marke` und `rechnungen_marke`; „Patienten“ erneuert sich damit über `GET /auswertung/patienten/stand` von selbst.
+
 ### Hinweise je Patient: Empfang
 
 Derselbe Weg wie bei den Summen (`POST /agent/auswertung`, Zugang, Zertifikat und Rechner prüft die Basis), jede Anfrage mit `"lieferung": "hinweise"`; ohne das Feld geht es um die Summen.
@@ -2457,7 +2473,7 @@ Derselbe Weg wie bei den Summen (`POST /agent/auswertung`, Zugang, Zertifikat un
 |---|---|---|
 | `bereit` | `lieferung`, `zuordnung`, `sicherung`, `marke` wie bei den Summen | `{"weiter": false}` oder `{"weiter": true, "lauf", "platz", "schluessel", "vorgaben"}` |
 | `teil` | `lieferung`, `lauf`, `nr`, `von` (Zahlen, höchstens 200 Teile), `paket` | `{"ok": true, "fertig": false}`, beim letzten `"fertig": true`; `{"ok": false}` = nicht angenommen, diesen Lauf nicht weiter senden |
-| `abbruch` | `lieferung`, `grund` wie bei den Summen | `{"ok": true}` |
+| `abbruch` | `lieferung`, `grund` wie bei den Summen, dazu `verboten` (in der Zuordnungsdatei nicht erlaubt; ältere Agents senden dafür `werkzeug`, und der Agent weicht darauf aus, wenn ein älteres Modul `verboten` ablehnt) | `{"ok": true}` |
 
 - **Einschalten:** Einrichtung → T2med → Zahlen aus T2med, dritter Schalter (`HinweiseSeite`, `SicherungsWeg` mit `hinweise`), mit eigener Warnung und eigenem Rechner. Der Agent bekommt das Feld `hinweise` {pfad, marke} neben `auswertung`.
   Sind die Summen aus oder liefert sie ein anderer Rechner, steht in `t2med_zahlen.an` beim Eingang `false`; dann nimmt das Modul von diesem Rechner keine Summen an.

@@ -47,13 +47,20 @@ T2med sichert seine Daten jede Nacht. Der Praxisherz-Agent auf dem T2med-Server 
 
 > Achtung: Das ist kein Angebot von T2med. Klären Sie vorher mit Ihrem Betreuer für T2med und Ihrem Datenschutz, ob Sie es nutzen dürfen.
 
-Sie brauchen den Praxisherz-Agent auf dem T2med-Server und die Zuordnung. Sie sagt dem Agent, wo in der Datensicherung was steht. Praxisherz lädt sie vom Hersteller, dafür braucht es eine gültige Lizenz.
+Sie brauchen den Praxisherz-Agent auf dem T2med-Server und die Zuordnung. Sie sagt dem Agent, wo in der Datensicherung was steht. Praxisherz lädt sie vom Hersteller, dafür braucht es eine gültige Lizenz. Haben Sie die Datei schon, laden Sie sie selbst hoch.
 
 #### Einschalten
 Öffnen Sie als Admin [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung). Wählen Sie den T2med-Server, lesen Sie die Warnung und klicken Sie auf [[Einschalten]].
 
 #### Zuordnung laden
 Auf derselben Seite unter „Zuordnung“ klicken Sie auf [[Zuordnung laden]]. Der Agent holt sie dann von selbst ab. Das dauert meist unter einer Minute.
+
+#### Oder: Datei selbst hochladen
+Haben Sie die Zuordnungsdatei vom Hersteller bekommen (Endung .json), ziehen Sie sie in das Feld darunter oder klicken auf [[Datei auswählen]]. Das geht ohne Lizenzserver. Ist schon eine Zuordnung geladen, steht das Feld unten auf der Karte unter „Datei selbst hochladen“.
+
+> Achtung: Eine hochgeladene Datei ist nicht vom Hersteller unterschrieben. Das Fenster am T2med-Server sagt das deutlich. Vergleichen Sie dort die Prüfsumme mit der in Praxisherz und stimmen Sie nur zu, wenn Sie wissen, woher die Datei kommt.
+
+Es gilt immer nur eine: die zuletzt geladene oder hochgeladene. Welche das ist, steht auf der Karte. Mit [[Hochgeladene Datei entfernen]] nehmen Sie Ihre Datei wieder heraus. Was am T2med-Server schon eingespielt ist, läuft weiter.
 
 #### Ordner und Uhrzeiten prüfen
 Darunter steht „Datensicherung auf …“. Der Agent sucht nach dem Einschalten einmal selbst und schlägt vor, was er findet: den Ordner der Sicherungen, das Leseprogramm und die Uhrzeiten, zu denen T2med sichert. Prüfen Sie die Angaben und klicken Sie auf [[Speichern]]. Noch einmal suchen lassen Sie mit [[Am T2med-Server suchen]]. Steht dort schon „gilt“, brauchen Sie nichts zu tun.
@@ -65,21 +72,27 @@ Melden Sie sich am T2med-Server als Administrator an.
 Lesen Sie, was dort steht, und stimmen Sie zu. Zuordnung, Ordner und Leseprogramm bestätigen Sie zusammen. Vorher liest der Agent nichts.
 
 #### Zum ersten Mal lesen
-Öffnen Sie Auswertung → Einlesen → [[Zahlen aus T2med]] und klicken Sie auf [[Jetzt lesen]]. Das dauert meist wenige Minuten.
+Öffnen Sie Auswertung → Einlesen → [[Zahlen aus T2med]] und klicken Sie auf [[Jetzt lesen]]. Das dauert meist ein bis drei Minuten. Die Seite zeigt den Stand von selbst.
 
 > Danach: Der Agent liest jede Nacht von selbst. Rund um die Sicherungszeit von T2med wartet er.
+
+> Klappt nicht: Unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung) steht auf jeder der vier Karten der Stand: „wartet“, „liest gerade“, „gelesen“ mit Zahl oder „nicht geklappt“ mit Grund und nächstem Schritt.
 
 #### Einmal vergleichen
 Geben Sie die Statistik für das letzte ganze Quartal noch einmal als Datei aus und lesen Sie sie ein. Praxisherz vergleicht jede Ziffer. Bis dahin steht „noch nicht geprüft“.
 
 - **Weicht ab:** Sie sehen jede abweichende Ziffer mit beiden Zahlen. Oft wurde nach dem Export noch etwas nachgetragen. Geben Sie die Datei dann neu aus. Bleibt der Unterschied, benutzen Sie weiter die Dateien.
 - **Datei und Sicherung zugleich:** Für ein ganzes Quartal gilt die Datei. Doppelt gezählt wird nie. Entfernen Sie die Datei unter [[Einlesen]], gelten die Zahlen aus der Sicherung.
-- **Beträge unvollständig:** Bei einigen Leistungen ist der Betrag nicht bekannt. Dann stimmt die Anzahl, die Summe ist zu niedrig.
+- **Beträge unvollständig:** Bei einigen Leistungen fehlt der Betrag. Dann stimmt die Anzahl, die Summe ist zu niedrig. Was genau fehlt und was Sie tun können, steht unter „Fehlende Beträge“.
 - **T2med hat den Aufbau geändert:** Das kommt nach Updates von T2med vor. Der Agent liest dann nicht weiter, damit keine falschen Zahlen entstehen. Sie brauchen eine neue Zuordnung. Gibt es sie, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) „Neue Fassung verfügbar“. Laden Sie sie und stimmen Sie am T2med-Server noch einmal zu. Die alten Zahlen bleiben stehen.
-- **„Zuordnung bereit“ erscheint nicht:** Auf der Seite [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) steht, woran es liegt: Lizenz, Lizenzserver, Rechner nicht verbunden oder Agent zu alt.
+- **„Zuordnung bereit“ erscheint nicht:** Auf der Seite [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) steht, woran es liegt: Lizenz, Lizenzserver, Rechner nicht verbunden oder Agent zu alt. Für eine hochgeladene Datei muss der Agent auf dem T2med-Server neuer sein als für eine geladene.
+- **Hochgeladene Datei abgelehnt:** Wer am T2med-Server „Nein“ sagt, bekommt diese Datei dort nicht noch einmal angeboten. War es ein Versehen, wählen Sie die Datei direkt am T2med-Server aus. Wie das geht, steht unten auf der Karte unter „Datei von Hand einspielen“.
+- **Falsche Datei:** Es gibt zwei Dateien mit der Endung .json. Die Zuordnungsdatei kommt vom Hersteller und gehört unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung). Die Datei mit den Summen (praxisherz-summen-…) speichert der T2med-Server und gehört unter [[Einlesen]].
 - **Keine Datensicherung gefunden:** Unter [Datensicherung](/verwaltung/t2med?reiter=auswertung#datensicherung) steht, ob der Ordner fehlt, leer ist oder nur alte Sicherungen enthält. Nach einem Umzug von T2med lassen Sie dort neu suchen und speichern.
 - **„Wartet auf Zustimmung“:** Einen neuen Ordner oder ein neues Leseprogramm muss ein Administrator am T2med-Server bestätigen. So kann niemand aus der Ferne ändern, was der Agent dort liest und startet. Neue Uhrzeiten gelten sofort.
-- **Server ohne Internet:** Der Hersteller von Praxisherz kann Ihnen die Zuordnungsdatei auch schicken. Der Weg von Hand steht auf derselben Seite ganz unten unter „Zuordnung“.
+- **„keine Antwort“:** Der T2med-Server hat sich zehn Minuten nicht gemeldet. Klicken Sie noch einmal auf [[Jetzt lesen]] und sehen Sie nach, ob der Rechner läuft.
+- **„nicht erlaubt“:** Die Zuordnungsdatei am T2med-Server erlaubt diesen Teil noch nicht, zum Beispiel „Hinweise je Patient“. Laden Sie die neueste Fassung und stimmen Sie am Server zu.
+- **Server ohne Internet:** Der Hersteller von Praxisherz kann Ihnen die Zuordnungsdatei auch schicken. Laden Sie sie dann selbst hoch. Der Weg ganz ohne Praxisherz steht auf derselben Seite ganz unten unter „Zuordnung“.
 - **Agent auf dem T2med-Server ist älter:** Dort aktualisiert er sich absichtlich nicht selbst. Wie es geht, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#agent-neu).
 
 > Tipp: Soll der T2med-Server nichts übertragen, kann er die Summen als Datei speichern. In Windows drücken Sie die Windows-Taste und R zusammen und geben ein: `"C:\Program Files\Praxisherz\praxisherz-starter.exe" --sicherung-datei`. In Linux heißt der Befehl `sudo /opt/praxisherz-agent/praxisherz-starter --sicherung-datei`. Die Datei ziehen Sie unter [[Einlesen]] in das Feld.
@@ -183,11 +196,12 @@ Unter [[Ziffern]] → [[Grenzen]] wählen Sie oben, was Sie ansehen möchten: Ge
 ## Die Übersicht: acht Quartale auf einen Blick {#uebersicht}
 Oben stehen die vier wichtigsten Zahlen der Praxis, nie der Name eines Patienten. Ein Klick auf eine Kachel zeigt ihren Verlauf über acht Quartale; die gestrichelte Linie ist jeweils das Jahr davor. Weitere Zahlen wie Chroniker oder Gespräche wählen Sie unter dem Diagramm. Mit [[Tabelle]] sehen Sie alle Zahlen nebeneinander. Die Wahl merkt sich der Browser.
 
+- **Umsatz und Fallwerte:** mit allem, was KV und HÄVG zusetzen, nach den Regeln von Praxisherz. Klein darunter steht die Zahl aus T2med. Mehr dazu unter [Was die Summen bedeuten](#summen).
 - **Je Kassenpatient:** KV und HZV zusammen, geteilt durch alle Kassenpatienten. Wer in beidem vorkommt, zählt einmal. Daneben stehen KV je Fall und HZV je Patient.
-- **Fachgruppe:** ein veröffentlichter Durchschnitt aus Bayern, siehe [Vergleich](#fachgruppe). „Je Arzt“ heißt: Teilen Sie Ihre Fälle durch die Zahl Ihrer Ärzte.
+- **Fachgruppe:** ein veröffentlichter Durchschnitt aus Bayern, siehe [Vergleich](#fachgruppe). Er enthält die Zuschläge der KV wie Ihre Zahl, aber keine TI-Pauschale und keine HZV. „Je Arzt“ heißt: Teilen Sie Ihre Fälle durch die Zahl Ihrer Ärzte.
 - **HZV-Anteil:** Wie viele Ihrer Kassenpatienten im Quartal über die HZV abgerechnet wurden.
 - **Fehlt:** Diese Zahl steht nicht in den Dateien. Sie kommt mit der [T2med-Sicherung](#sicherung) von selbst. Ein Admin kann sie sonst unter „Zuschläge → Zahlen zum Quartal“ eintragen. Praxisherz schreibt nie eine 0, wenn etwas fehlt.
-- **Vergleich mit dem Vorjahr:** Steht keiner da, ist ein Quartal nicht ganz da, oder die Zahlen kommen aus verschiedenen Quellen.
+- **Vergleich mit dem Vorjahr:** Steht keiner da, ist ein Quartal nicht ganz da, oder es ist anders gerechnet, zum Beispiel weil dort eine Angabe fehlt. Unter dem Diagramm steht, welche Quartale das sind.
 
 Ist eine Schwelle der Prüfvereinbarung überschritten, steht ganz oben ein roter Kasten. Gelb steht als Satz bei den Grenzen.
 
@@ -230,13 +244,32 @@ Ein Hinweis heißt nur: Diese Zahl hat sich deutlich geändert. Den Grund zeigt 
 Ist alles in Ordnung, klicken Sie auf [[Geprüft, ist in Ordnung]]. Ändert sich die Zahl später, steht der Hinweis wieder da.
 
 ### Arztkontakte (0000) sind keine Patientenzahl
-Die Ziffer 0000 wird bei jedem Arztkontakt angesetzt. Abgerechnet wird sie in der Regel nur einmal im Quartal. Wie viele HZV-Patienten da waren, steht nicht in der Datei.
+Die Ziffer 0000 wird bei jedem Arztkontakt angesetzt. Bezahlt wird sie einmal je Patient und Quartal. So rechnet Praxisherz sie auch, selbst wenn T2med 0 € nennt. Wie viele HZV-Patienten da waren, steht nicht in der Datei. Die Zahl kommt aus der [T2med-Sicherung](#sicherung), oder ein Admin trägt sie unter „Zuschläge → Zahlen zum Quartal“ ein.
 
 ## Was die Summen bedeuten {#summen}
-Die Beträge sind die Summen, wie sie in der Statistik stehen. Sie sind **nicht der Auszahlungsbetrag**. Es fehlen Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und die HZV-Grundpauschalen. Was davon voraussichtlich dazukommt, steht unter [[Zuschläge]].
+Auf der Übersicht, in Excel und im PDF steht der Umsatz **mit Zuschlägen**. Praxisherz nimmt die Zahlen aus T2med und rechnet dazu, was KV und HÄVG selbst zusetzen, zum Beispiel Vorhaltepauschale und Grundpauschalen. Sagt T2med etwas anderes, gelten die Regeln von Praxisherz.
+
+- **Was Praxisherz dazurechnet:** Ein Klick darauf zeigt jeden Posten mit Betrag, Rechenweg und Quelle.
+- **Noch nicht drin:** Hier fehlt eine Angabe. Über [[hier eintragen]] kommen Sie zum richtigen Feld.
+- **Näherung:** Für manche früheren Quartale gibt es nicht zu jedem Posten einen Beleg. Dann steht dabei, mit den Beträgen welches Quartals gerechnet ist.
+- **Ohne Zuschläge:** Für Quartale vor dem 4. Quartal 2024 hat Praxisherz keine geprüften Beträge. Dort stehen nur die Zahlen aus T2med.
+- **Verwaltungskosten:** Sie sind nicht abgezogen. Die Abzüge stehen nur unter [[Zuschläge]].
+
+Unter [[Ziffern]] stehen die Summen ohne Zuschläge.
+
+> Achtung: Alle Beträge sind geschätzt, nicht der Honorarbescheid.
+
+#### Fehlende Beträge {#preise}
+T2med nennt nicht zu jeder Leistung einen Betrag. Praxisherz ergänzt ihn, wenn der Preis für Vertrag, Ziffer und Quartal veröffentlicht und geprüft ist.
+- **Ergänzt:** Diese Beträge fehlten und sind jetzt in den Summen. Klicken Sie auf die Zeile, dann sehen Sie jede Ziffer mit Quelle und Seite.
+- **Anders als T2med:** Hier nennt T2med einen anderen Betrag. Es zählt der von Praxisherz, beide stehen nebeneinander.
+- **Kein Preis bekannt:** Der Preis ist nicht öffentlich, zum Beispiel bei Impfungen in Bayern. Tragen Sie ihn unter [[Einstellungen]], „Eigene Beträge je Ziffer“ ein, mit dem Quartal, ab dem er gilt.
+- **Noch nicht berechnet:** GOÄ-Leistungen bekommen ihren Betrag in T2med erst mit der Rechnung. Bis dahin steht eine Schätzung mit den üblichen Sätzen daneben. Sie zählt in keiner Summe mit.
+
+Der Vergleich mit den Dateien und die Warnfarben rechnen weiter mit den Beträgen aus T2med.
 
 ## Was voraussichtlich dazukommt {#zuschlaege}
-Manche Ziffern setzen KV und HÄVG selbst zu. In der Statistik fehlen sie. Unter [[Zuschläge]] schätzt Praxisherz diese Beträge. Ein Klick auf eine Zeile zeigt Rechenweg und Quelle.
+Manche Ziffern setzen KV und HÄVG selbst zu. In der Statistik fehlen sie. Unter [[Zuschläge]] schätzt Praxisherz diese Beträge und zieht die Verwaltungskosten ab. Ein Klick auf eine Zeile zeigt Rechenweg und Quelle.
 
 #### Angaben eintragen
 Füllen Sie in den Einstellungen „Zuschläge der KV“ und „HZV-Pauschalen“ aus. Das kann nur der Admin.
@@ -252,7 +285,7 @@ Unter [[Zahlen zum Quartal]] stehen Zahlen, die sich jedes Quartal ändern, zum 
 - **Eigener Betrag:** Unter „Beträge und Regelstand“ lässt sich jeder Betrag ändern und auf die Vorgabe zurücksetzen.
 
 ## Die 10 Voraussetzungen der Vorhaltepauschale {#voraussetzungen}
-Ab zwei erfüllten Voraussetzungen gibt es einen Zuschlag, ab acht einen höheren. Unter [[Vorhaltepauschale]] steht je Punkt, welcher Anteil der Fälle erreicht ist und welcher nötig ist. Das Fragezeichen nennt die Ziffern.
+Ab zwei erfüllten Voraussetzungen gibt es einen Zuschlag, ab acht einen höheren. Das gilt seit dem 1. Quartal 2026. Unter [[Vorhaltepauschale]] steht je Punkt, welcher Anteil der Fälle erreicht ist und welcher nötig ist. Das Fragezeichen nennt die Ziffern.
 
 - **Knapp:** Der Anteil liegt höchstens einen halben Prozentpunkt neben der Schwelle.
 - **Offen:** Hier fehlt eine Angabe. Offene Punkte zählen nicht als erfüllt. Der Zuschlag kann dann höher sein.

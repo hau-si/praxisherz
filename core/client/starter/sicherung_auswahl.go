@@ -89,6 +89,7 @@ func (r *sRechner) auswahlLesen(wahl *sAuswahl, teilnahme *sTeilnahmen) (*sAusge
 		return nil, err
 	}
 	fehlVorher, stellenVorher, zeilen := r.fehl, maps.Clone(r.stellen), int64(0)
+	quartaleVorher, faelleVorher := r.quartalFehl, r.fallZahl
 	s := &sAusgewaehlt{wahl: wahl, termine: r.z.Tabellen["termin"] != nil, passt: map[int32]bool{}, je: map[int32]bool{}, immer: map[int32]bool{}, wer: map[sArztPatient]bool{}}
 
 	// Erst welche Tage eine Ziffer haben, dann wem sie gehören: So bleibt von Millionen Leistungen nur eine Kennung je Tag im Speicher.
@@ -206,7 +207,7 @@ func (r *sRechner) auswahlLesen(wahl *sAuswahl, teilnahme *sTeilnahmen) (*sAusge
 	if fehl := r.fehl - fehlVorher; len(s.je) == 0 || r.zuViele(fehl, zeilen) {
 		return nil, r.nichtPassend(zeilen, "Auswahl der Patienten")
 	}
-	r.fehl, r.stellen = fehlVorher, stellenVorher
+	r.fehl, r.stellen, r.quartalFehl, r.fallZahl = fehlVorher, stellenVorher, quartaleVorher, faelleVorher
 	return s, nil
 }
 

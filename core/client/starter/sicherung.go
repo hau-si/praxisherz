@@ -397,6 +397,8 @@ type sWache struct {
 	prozesse         func() []string
 	lauf             func(context.Context, sAuftrag) (sAusgabe, error)
 	takt             time.Duration
+	liest            time.Time // seit wann gerade gelesen wird (mu)
+	haelt            bool      // wartet, weil T2med selbst sichert (mu)
 }
 
 func neueWache(ordner, programm, lieferung string) *sWache {
@@ -408,6 +410,39 @@ func (w *sWache) setzen(weg *sWeg) {
 	w.mu.Lock()
 	w.weg = weg
 	w.mu.Unlock()
+}
+
+func (w *sWache) wartet(ja bool) {
+	w.mu.Lock()
+	w.haelt = ja
+	w.mu.Unlock()
+}
+
+func (w *sWache) liestSeit(t time.Time) {
+	w.mu.Lock()
+	if t.IsZero() || w.liest.IsZero() { // zweites Lesen im selben Schritt: der Beginn bleibt
+		w.liest = t
+	}
+	w.mu.Unlock()
+}
+
+// bericht: was gerade geschieht, für die Karten in Praxisherz (Feld „datensicherung“ der Abfrage). Nur Kennwörter und Uhrzeiten.
+func (w sWachen) bericht(m map[string]any) {
+	liest, haelt := map[string]int64{}, false
+	for n, x := range w {
+		x.mu.Lock()
+		if x.weg != nil && !x.liest.IsZero() {
+			liest[n] = x.liest.Unix()
+		}
+		haelt = haelt || x.weg != nil && x.haelt
+		x.mu.Unlock()
+	}
+	if len(liest) > 0 {
+		m["liest"] = liest
+	}
+	if haelt {
+		m["haelt"] = true
+	}
 }
 
 func (w *sWache) wegJetzt() *sWeg {
@@ -461,6 +496,7 @@ func (w *sWache) melden(weg *sWeg, neu sStand, g sGrund) {
 func (w *sWache) schritt() {
 	weg := w.wegJetzt()
 	jetzt := w.jetzt()
+	defer w.liestSeit(time.Time{})
 	if weg == nil || jetzt.Before(w.pause) {
 		return
 	}
@@ -470,13 +506,15 @@ func (w *sWache) schritt() {
 			_ = json.Unmarshal(b, &w.stand)
 		}
 		if w.stand.Grund != "" && w.stand.Agent != version { // ein neuer Agent liest vielleicht, woran der alte scheiterte
-			w.stand.Grund, w.stand.Zuordnung = "", ""
+			// auch das Ergebnis vergessen: Praxisherz zeigt noch den Fehler und muss selbst Gleiches noch einmal bekommen
+			w.stand.Grund, w.stand.Zuordnung, w.stand.Ergebnis, w.stand.Gesendet = "", "", "", 0
 		}
 	}
 	wahl := weg.auswahl.merker()
 	andereWahl := wahl != w.stand.Auswahl
 	neueMarke := weg.marke != w.stand.Marke || andereWahl && weg.auswahl != nil && weg.auswahl.An // auch nach der Aktualisierung eines Agents, der die Wahl nicht kannte
 	if !neueMarke && (!imFenster(jetzt) || jetzt.Sub(w.geschaut) < sSehen) {
+		w.wartet(false) // die Bitte ist beantwortet, auch ohne Lesen (etwa: nicht mehr erlaubt)
 		return
 	}
 	neu := sStand{Agent: version, Marke: weg.marke, Auswahl: wahl, Sicherung: w.stand.Sicherung, Zuordnung: w.stand.Zuordnung}
@@ -506,7 +544,9 @@ func (w *sWache) schritt() {
 			}
 		}
 	}
-	if gesperrt(z, jetzt, w.prozesse) {
+	ruht := gesperrt(z, jetzt, w.prozesse)
+	w.wartet(ruht && neueMarke) // nur, wenn in Praxisherz jemand darauf wartet
+	if ruht {
 		return // gleich wieder nachsehen
 	}
 	dateien, err := sicherungenFinden(z, jetzt)
@@ -662,6 +702,7 @@ func (w *sWache) fehler(jetzt time.Time, err error) {
 
 // lesen: neueste Sicherung, bei einer beschädigten die davor. ok = false: abgebrochen, ohne Ergebnis.
 func (w *sWache) lesen(z *sZuordnung, dateien []sDatei, a sAuftrag) (e sAusgabe, d sDatei, ok bool) {
+	w.liestSeit(w.jetzt()) // endet erst mit schritt(), also nach dem Senden
 	for _, d = range dateien {
 		ctx, stop := context.WithCancel(context.Background())
 		ende := make(chan struct{})
@@ -738,7 +779,10 @@ Gelesen wird jeder Teil erst, wenn er zusätzlich in Praxisherz einzeln eingesch
 func zuordnungOeffnen(datei string) ([]byte, *sZuordnung, error) {
 	roh, err := dateiKlein(datei, zuordnungMax)
 	if err != nil {
-		return nil, nil, errors.New("Die Datei ist nicht lesbar oder zu groß.")
+		if len(roh) > zuordnungMax && istSummen(roh[:4096]) {
+			return nil, nil, errSummen
+		}
+		return nil, nil, errors.New("Die Datei ist nicht lesbar oder zu groß für eine Zuordnungsdatei.")
 	}
 	z, err := zuordnungLesen(roh)
 	return roh, z, err
@@ -766,7 +810,7 @@ func einspielen(ordner string, roh []byte, z *sZuordnung, jetzt time.Time) (stri
 	return "Die Zuordnung ist eingespielt (Stand " + z.Fassung + ")." + sicherungText(z, jetzt), nil
 }
 
-// sicherungAus entfernt alles auf diesem Rechner; danach aktualisiert sich der Agent wieder von selbst.
+// sicherungAus entfernt alles auf diesem Rechner; danach aktualisiert sich der Agent wieder von selbst. Ein Nein zu einer hochgeladenen Datei (sicherung_hand.go) bleibt gemerkt.
 func sicherungAus(ordner string) error {
 	weg := []string{filepath.Join(ordner, sDateiZuordnung), filepath.Join(ordner, sDateiVorgaben), filepath.Join(ordner, sDateiNummer), filepath.Join(ordner, sDateiFreigabe), filepath.Join(ordner, sDateiWunsch)}
 	for _, l := range sLieferungen {

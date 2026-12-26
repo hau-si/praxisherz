@@ -97,8 +97,10 @@ const (
 	sAndere    = "andere"            // Abrechnungsart, die in keinem Verzeichnis steht (könnte ein Name sein)
 	sAnzahl    = 10_000              // größte glaubhafte Anzahl je Leistung
 	sBetragMax = 100_000 * milliarde // größter glaubhafter Betrag (Euro) und größte Punktzahl je Leistung
-	sFehlMin   = 20                  // so viele unpassende Angaben sind immer erlaubt, darüber 0,5 % der Leistungen
 )
+
+// sFehlMin: so viele unpassende Angaben sind immer erlaubt, darüber 0,5 % der Leistungen. Veränderlich nur für Tests.
+var sFehlMin int64 = 20
 
 func zifferForm(z string) string {
 	if len(z) <= 12 && sZifferFormRe.MatchString(z) && !sZifferNieRe.MatchString(z) {

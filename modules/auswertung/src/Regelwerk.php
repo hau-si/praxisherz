@@ -50,14 +50,40 @@ final class Regelwerk {
     /** Ab wann gelten die Stände? @return list<string> Quartale, das älteste zuerst */
     public static function ab(string $teil): array {
         $f = (string)Einst::fach(); $l = (string)Einst::land(); $r = [];
-        if ($teil === 'hzv') { foreach (Einst::vertraege() as $v) $r[] = Pakete::reihe('hzv', $f, $l, $v); $erst = $r ? min(array_map(static fn(array $x): string => $x[0]['von'], $r)) : ''; if ($r && ($kv = Pakete::reihe('kv', $f, $l))) { $r[] = $kv; $erst = max($erst, $kv[0]['von']); } }
-        else { $r = [Pakete::reihe('bund', $f), $l === '' ? [] : array_values(array_filter(Pakete::reihe('kv', $f, $l), static fn(array $d): bool => isset($d['posten'])))]; if (!$r[0] || !$r[1]) return []; $erst = max($r[0][0]['von'], $r[1][0]['von']); }
-        $aus = []; foreach ($r as $x) foreach ($x as $d) if ($d['von'] >= $erst) $aus[$d['von']] = true;
+        if ($teil === 'hzv') { foreach (Einst::vertraege() as $v) $r[] = Pakete::reihe('hzv', $f, $l, $v); $r = array_values(array_filter($r)); $erst = $r ? min(array_map(self::beginn(...), $r)) : ''; if ($r && ($kv = Pakete::reihe('kv', $f, $l))) { $r[] = $kv; $erst = max($erst, self::beginn($kv)); } }
+        else { $r = [Pakete::reihe('bund', $f), $l === '' ? [] : array_values(array_filter(Pakete::reihe('kv', $f, $l), static fn(array $d): bool => isset($d['posten'])))]; if (!$r[0] || !$r[1]) return []; $erst = max(self::beginn($r[0]), self::beginn($r[1])); }
+        $aus = []; foreach ($r as $x) foreach ([...array_column($x[0]['frueher'] ?? [], 'ab'), ...array_column($x, 'von')] as $von) if ($von >= $erst) $aus[$von] = true;
         ksort($aus); return array_map('strval', array_keys($aus));
     }
-    public static function kv(string $q): ?array { return (self::ab('kv')[0] ?? '9') > $q ? null : self::gemerkt('kv', $q, static fn(?array $b, ?array $kv): ?array => $b === null || !isset($kv['posten']) ? null : self::kvStand($b, $kv)); }
+    /** Erstes Quartal, das diese Reihe beschreibt */
+    private static function beginn(array $reihe): string { return min([$reihe[0]['von'], ...array_column($reihe[0]['frueher'] ?? [], 'ab')]); }
+    /** Das Paket, wie es im Quartal galt: ab „von“ unverändert, davor nach seinem Abschnitt „frueher“, sonst null. Nur für die Vergütung; Regeln je Patient bleiben, wie sie sind. */
+    public static function damals(?array $d, string $q): ?array {
+        if ($d === null || $d['von'] <= $q) return $d;
+        foreach ($d['frueher'] ?? [] as $e) if ($e['ab'] <= $q && $q <= $e['bis']) return self::frueher($d, $e);
+        return null;
+    }
+    /** Ein früherer Zeitraum: Der Eintrag nennt nur, was anders war (null = gab es nicht). Was unter „naeherung“ steht, ist für diese Zeit nicht belegt und sagt das überall. */
+    private static function frueher(array $d, array $e): array {
+        $alt = $d['quellen']; foreach ($e['quellen'] ?? [] as $k => $n) $d['quellen'][$k] = $alt[$n];
+        $ab = static function (array $x, string $id, ?array $neu) use ($e, $alt, &$d): array {
+            $x = array_replace($x, $neu ?? []);
+            if (($q = $e['naeherung'][$id] ?? null) === null) return $x;
+            if (isset($x['quelle'])) { if ($neu === null) { $d['quellen']['stand.' . $x['quelle']] = $alt[$x['quelle']]; $x['quelle'] = 'stand.' . $x['quelle']; } }
+            elseif ($d['art'] === 'hzv') { $d['quellen']['stand.anlage'] = $alt['anlage']; $x['quelle'] = 'stand.anlage'; }
+            return ['sicher' => ($x['sicher'] ?? '') === 'unsicher' ? 'unsicher' : 'naeherung', 'mit_stand' => $q, 'hinweis' => trim(($x['hinweis'] ?? '') . ' Näherung: gerechnet wie im ' . Quartal::name($q) . ', für dieses Quartal liegt kein Beleg vor.')] + $x;
+        };
+        foreach ($d['posten'] as $i => $p) if (array_key_exists($p['id'], $e['posten'] ?? []) && $e['posten'][$p['id']] === null) unset($d['posten'][$i]); else $d['posten'][$i] = $ab($p, $p['id'], $e['posten'][$p['id']] ?? null);
+        // Was es nur damals gab, steht dort vollständig mit seiner Art
+        foreach ($e['posten'] ?? [] as $id => $p) if (isset($p['art']) && !in_array((string)$id, array_column($d['posten'], 'id'), true)) $d['posten'][] = $ab(['id' => (string)$id], (string)$id, $p);
+        $d['posten'] = array_values($d['posten']);
+        foreach (['betraege', 'hzv_kosten'] as $n) foreach ($d[$n] ?? [] as $k => $x) $d[$n][$k] = $ab($x, (string)$k, $e['betraege'][$k] ?? null);
+        foreach (['zuschlaege', 'sicherstellung'] as $n) if (isset($e[$n])) $d[$n] = array_replace($d[$n] ?? [], $e[$n]);
+        return ['von' => $e['ab'], 'geprueft_bis' => $e['bis']] + (isset($e['stand']) ? ['stand' => $e['stand']] : []) + $d;
+    }
+    public static function kv(string $q): ?array { return (self::ab('kv')[0] ?? '9') > $q ? null : self::gemerkt('kv', $q, static function (?array $b, ?array $kv) use ($q): ?array { [$b, $kv] = [self::damals($b, $q), self::damals($kv, $q)]; return $b === null || !isset($kv['posten']) ? null : self::kvStand($b, $kv); }); }
     public static function hzv(string $q): ?array {
-        return (self::ab('hzv')[0] ?? '9') > $q ? null : self::gemerkt('hzv', $q, static fn(?array $b, ?array $kv, array $hzv): ?array => ($hzv = array_filter($hzv, static fn(array $d): bool => $d['von'] <= $q)) ? self::hzvStand($kv, $hzv) : null);
+        return (self::ab('hzv')[0] ?? '9') > $q ? null : self::gemerkt('hzv', $q, static fn(?array $b, ?array $kv, array $hzv): ?array => ($hzv = array_filter(array_map(static fn(array $d): ?array => self::damals($d, $q), $hzv))) ? self::hzvStand(self::damals($kv, $q), $hzv) : null);
     }
     /** Grobe Leistungen, Namen und Bezugsziffern für die Statistik: Bund und alle Verträge des Landes, auch die nicht benutzten. @return array{bund:?array, hzv:array<string,array>} */
     public static function statistik(?string $fach, ?string $land): array {
@@ -158,7 +184,7 @@ final class Regelwerk {
             foreach ($d['quellen'] as $k => $x) $quellen["$v.$k"] = $x;
             foreach ($d['betraege'] ?? [] as $k => $x) $betraege["$v.$k"] = ['quelle' => "$v." . ($x['quelle'] ?? '')] + $x;
             foreach ($d['nicht'] ?? [] as $x) $nicht[implode("\n", $x)][] = $d['kurz'];
-            $posten = array_map(static fn(array $p): array => is_string($p['betrag'] ?? null) ? ['betrag' => $d['ziffern'][$p['betrag']]['betrag'] ?? null] + $p : $p, $d['posten'] ?? []);
+            $posten = array_map(static fn(array $p): array => (is_string($p['betrag'] ?? null) ? ['betrag' => $d['ziffern'][$p['betrag']]['betrag'] ?? null] : []) + (isset($p['quelle']) ? ['quelle' => "$v.{$p['quelle']}"] : []) + $p, $d['posten'] ?? []);
             $vertraege[$v] = ['name' => $d['name'], 'kurz' => $d['kurz'], 'stand' => $d['stand'], 'quelle' => "$v.anlage", 'kontakte' => $d['kontakte'] ?? [], 'chroniker' => $d['chroniker'] ?? [], 'posten' => $posten, 'angaben' => $d['angaben'] ?? []] + (isset($d['warnung']) ? ['warnung' => $d['warnung']] : []);
         }
         $nicht = array_map(static fn(string $t, array $l): array => count($l) === count($hzv) ? explode("\n", $t) : [strstr($t, "\n", true) . ' bei ' . implode(', ', $l), substr((string)strstr($t, "\n"), 1)], array_keys($nicht), $nicht);
@@ -187,7 +213,30 @@ final class Regelwerk {
             $x = []; $h = self::hinweise($b, $kv, $art === 'hzv' ? [$d['vertrag'] => $d] : [], $x); $m = [...$x, ...Patientenhinweise::pruefen($h)];
             if ($art === 'kv') $m = [...$m, ...isset($d['posten']) ? Regelstand::pruefen(self::kvStand($b, $d)) : Regelstand::pruefung($d)];
             if ($art === 'hzv' && ($d['posten'] ?? []) !== []) $m = [...$m, ...Regelstand::pruefen(self::hzvStand($kv, [$d['vertrag'] => $d]))];
+            foreach ($d['frueher'] ?? [] as $e) foreach (self::frueherPruefen($d, $e) ?: ($art === 'bund' ? [] : self::zeitraeume($d, $e, $b, $kv)) as $x) $m[] = "frueher ab {$e['ab']}: $x";
         } catch (\Throwable $e) { $m[] = 'Der Aufbau stimmt nicht: ' . $e->getMessage(); }
+        return array_values(array_unique($m));
+    }
+    /** Ein Eintrag unter „frueher“ darf nur ändern, was es im Paket gibt; ein Posten, den es nur damals gab, nennt seine Art. @return list<string> */
+    private static function frueherPruefen(array $d, array $e): array {
+        $m = []; $posten = array_column($d['posten'] ?? [], 'id'); $betraege = array_map('strval', array_keys(($d['betraege'] ?? []) + ($d['hzv_kosten'] ?? [])));
+        if ($x = array_diff(array_keys($e), ['ab', 'bis', 'stelle', 'stand', 'quellen', 'posten', 'betraege', 'zuschlaege', 'sicherstellung', 'naeherung'])) $m[] = 'Unbekannte Angabe: ' . implode(', ', $x) . '.';
+        if (!Quartal::gueltig($e['ab'] ?? null) || !Quartal::gueltig($e['bis'] ?? null) || $e['ab'] > $e['bis'] || $e['bis'] >= $d['von']) return [...$m, 'ab und bis müssen Quartale vor „von“ sein.'];
+        foreach ($d['frueher'] as $x) if ($x !== $e && $x['ab'] <= $e['bis'] && $e['ab'] <= $x['bis']) $m[] = 'Zwei Zeiträume überschneiden sich.';
+        if (!is_string($e['stelle'] ?? null) || $e['stelle'] === '') $m[] = 'stelle fehlt.';
+        foreach ($e['quellen'] ?? [] as $k => $n) if (!isset($d['quellen'][$k], $d['quellen'][$n])) $m[] = "Quelle $k oder $n fehlt.";
+        foreach ($e['posten'] ?? [] as $k => $p) if (!in_array((string)$k, $posten, true) && !isset($p['art'])) $m[] = "Posten $k gibt es nicht.";
+        foreach (array_keys($e['betraege'] ?? []) as $k) if (!in_array((string)$k, $betraege, true)) $m[] = "Betrag $k gibt es nicht.";
+        foreach ($e['naeherung'] ?? [] as $k => $q) if (!in_array((string)$k, [...$posten, ...$betraege], true) || !Quartal::gueltig($q)) $m[] = "naeherung: $k stimmt nicht.";
+        return $m;
+    }
+    /** Der frühere Stand muss dieselbe Prüfung bestehen wie jeder andere, in jedem Quartal, für das auch die Pakete darunter etwas sagen. @return list<string> */
+    private static function zeitraeume(array $d, array $e, array $b, ?array $kv): array {
+        $m = [];
+        for ($q = $e['ab']; $q <= $e['bis']; $q = Quartal::minus($q, -1)) {
+            if ($d['art'] === 'kv') $m = [...$m, ...($x = self::damals($b, $q)) === null || !isset($d['posten']) ? [] : Regelstand::pruefen(self::kvStand($x, self::damals($d, $q)))];
+            elseif (($d['posten'] ?? []) !== []) $m = [...$m, ...Regelstand::pruefen(self::hzvStand(self::damals($kv, $q), [$d['vertrag'] => self::damals($d, $q)]))];
+        }
         return array_values(array_unique($m));
     }
 }

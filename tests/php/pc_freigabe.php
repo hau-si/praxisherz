@@ -148,7 +148,7 @@ function test_starter_schluessel(): void {
     check($ruf('192.0.2.50', ['x-praxisherz-platz' => str_repeat('0', 16)]) === 204, 'veraltete Kennung sperrt einen freigegebenen PC nicht aus');
     pf_req($b, '/agent/abholen', ['version' => '2.31.0'], $a['token']);
     check($ruf('2001:db8::5') === 204 && $ruf('2001:db8::5', ['x-praxisherz-platz' => str_repeat('0', 16)]) === 403, 'Übergang mit älterem Agent, aber nicht mit fremder Kennung');
-    check(!$ap->starterDarf('2001:db8::5', '', $a['id']) && $ap->starterDarf('192.0.2.50', '', $a['id']), 'ein Rechner ohne Selbstaktualisierung hält die Ausnahme nicht offen');
+    check(!$ap->starterDarf('2001:db8::5', '', static fn(string $id): bool => $id === $a['id']) && $ap->starterDarf('192.0.2.50', '', static fn(string $id): bool => $id === $a['id']), 'ein Rechner ohne Selbstaktualisierung hält die Ausnahme nicht offen');
     $env->db->query('UPDATE arbeitsplaetze SET zuletzt=?', [time() - 31 * 86400]);
     check($ruf('2001:db8::5') === 403, 'ein lange stiller PC auch nicht');
     $env->db->query('UPDATE arbeitsplaetze SET zuletzt=?', [time()]);

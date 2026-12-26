@@ -153,16 +153,16 @@ final class Arbeitsplaetze {
      * Kennung nennt (Kopf X-Praxisherz-Platz; nötig, wenn Agent und Aufruf verschiedene Adressen nehmen, z. B. IPv4 und IPv6). Wartende und fremde Rechner nicht.
      * Eine Kennung, die es nicht (mehr) gibt, zählt wie keine: Direkt nach dem Neueinrichten nennt der PC kurz noch seine frühere.
      * Ausnahme: Solange noch ein freigegebener PC mit einem älteren Agent da ist, der seine Kennung nicht nennt, bleiben unbekannte Adressen ohne Kennung erlaubt.
-     * Dafür zählen weder PCs, die sich UEBERGANG_TAGE nicht gemeldet haben, noch der Rechner, der sich absichtlich nicht selbst aktualisiert ($fest) –
+     * Dafür zählen weder PCs, die sich UEBERGANG_TAGE nicht gemeldet haben, noch die T2med-Server, die sich absichtlich nicht selbst aktualisieren ($fest: Kennung → ja) –
      * sonst endete die Ausnahme nie.
      */
-    public function starterDarf(string $ip, string $kennung, string $fest = ''): bool {
+    public function starterDarf(string $ip, string $kennung, ?\Closure $fest = null): bool {
         if ($kennung !== '' && $this->holen($kennung) !== null) return true;
         $aelter = false;
         foreach ($this->db->query('SELECT id, ip, version, zuletzt FROM arbeitsplaetze')->fetchAll() as $p) {
             if (self::gleicheAdresse((string)$p['ip'], $ip)) return true;
-            $aelter = $aelter || ($p['id'] !== $fest && (int)$p['zuletzt'] > time() - self::UEBERGANG_TAGE * 86400
-                && $p['version'] !== '' && version_compare((string)$p['version'], self::STARTER_AGENT, '<'));
+            $aelter = $aelter || ((int)$p['zuletzt'] > time() - self::UEBERGANG_TAGE * 86400 && $p['version'] !== ''
+                && version_compare((string)$p['version'], self::STARTER_AGENT, '<') && !($fest !== null && $fest((string)$p['id'])));
         }
         if ($kennung !== '') return false;
         foreach ($this->db->query('SELECT ip FROM arbeitsplaetze_wartend')->fetchAll() as $w) if (self::gleicheAdresse((string)$w['ip'], $ip)) return false;

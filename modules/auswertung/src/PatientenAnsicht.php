@@ -27,15 +27,35 @@ class PatientenAnsicht extends Ansicht {
         $o .= '</nav><p class="muted aw-stand">Aus der Sicherung vom ' . Quartal::tag(Sicherung::tag($s['stand'])) . '</p></div>';
         [$g, $n] = Patienten::gefunden(); $t = Patienten::tage($s); $f = Einst::lesen('hinweise.fehler');
         if (is_array($f) && $f['grund'] === 'wenig') $o .= self::warnung('In der neuen Sicherung stehen deutlich weniger Patienten.', 'Angezeigt wird deshalb der bisherige Stand.' . (self::$r['admin'] ? '' : ' Bitte einem Admin sagen.'), self::$r['admin'] ? self::form('hinweise-wenig', [], '<button class="secondary" data-frage="Neuen Stand übernehmen?">Beim nächsten Mal übernehmen</button>', 'inline') : '');
+        elseif (($w = self::grund()) !== null) $o .= self::warnung(self::h($w[0]) . '.', self::h($w[1]) . ' Angezeigt wird der bisherige Stand.');
         elseif ($t >= Patienten::ALT) $o .= self::warnung('Seit ' . $t . ' Tagen kam nichts Neues.', 'Nach ' . Patienten::TAGE . ' Tagen werden die Hinweise gelöscht.');
         elseif ($n > 0 && $g < $n * 0.9) $o .= self::warnung(Zahl::tausend($n - $g) . ' von ' . Zahl::tausend($n) . ' Patienten stehen nicht im Verzeichnis.', 'Bei ihnen fehlen Name, Alter und Geschlecht. Fragen, die das Alter brauchen, gibt es dann nicht.');
         return $o;
     }
     private static function warnung(string $stark, string $text, string $knopf = ''): string { return '<div class="aw-laufend" role="note">' . self::ico('warnung') . '<span><strong>' . $stark . '</strong> ' . $text . '</span>' . $knopf . '</div>'; }
 
-    /** Noch keine Lieferung oder gelöscht */
-    public static function ohne(bool $an): string {
-        return self::kopfzeile('/patienten') . '<section class="card">' . \PraxisherzModul::leer('team', $an ? 'Eingeschaltet. Nach der nächsten Sicherung von T2med stehen hier die Patienten, bei denen sich ein Blick in die Abrechnung lohnt.' : 'Hinweise je Patient sind ausgeschaltet. Ein Admin kann sie unter Einrichtung → T2med → Zahlen aus T2med einschalten.') . '</section>';
+    /** Warum die letzte Lieferung nicht ankam. @return ?array{0:string, 1:string} */
+    private static function grund(): ?array {
+        $f = Einst::lesen('hinweise.fehler'); if (!is_array($f) || $f['grund'] === 'wenig') return null;
+        $s = Empfang::basis($_SERVER)['hinweise_stand'];      // Die Basis kennt auch den Bericht des Agents und sagt es genauer
+        if (is_string($s['text'] ?? null) && ($s['klasse'] ?? '') === 'err') return [rtrim((string)strstr($s['text'], '. ', true) ?: $s['text'], '.'), is_string($s['schritt'] ?? null) && $s['schritt'] !== '' ? 'Nächster Schritt: ' . rtrim($s['schritt'], '.') . (self::$r['admin'] ? '.' : ' (Admin).') : ''];
+        if ($f['grund'] === 'werkzeug') return ['Am T2med-Server fehlt noch etwas', 'Meist die Zustimmung zu „Hinweise je Patient“, sonst der Ordner der Sicherungen oder das Leseprogramm. Was genau, sieht ein Admin unter Einrichtung → T2med → Zahlen aus T2med.'];
+        return SicherungAnsicht::GRUND[$f['grund']] ?? SicherungAnsicht::GRUND['format'];
+    }
+    /** Ändert sich mit allem, was die Seite ohne Patienten zeigt (für die Abfrage der offenen Seite) */
+    public static function kennung(array $basis): string { return substr(hash('sha256', (string)json_encode([$basis['hinweise'] !== '', Patienten::stand() !== null, $basis['hinweise_stand']])), 0, 16); }
+
+    /** Noch keine Lieferung, gescheitert oder gelöscht. Was gerade ist, sagt die Basis mit denselben Sätzen wie auf ihrer Karte; die Seite erneuert sich von selbst (auswertung.js). */
+    public static function ohne(array $basis): string {
+        $s = $basis['hinweise_stand']; $t = static fn(string $n): string => is_string($s[$n] ?? null) ? $s[$n] : ''; $admin = (aw_modul()->menue()['admin'] ?? false) === true; $weg = '/verwaltung/t2med?reiter=auswertung#hinweise';
+        $o = self::kopfzeile('/patienten') . '<section class="card" data-aw-wartet="' . self::kennung($basis) . '" data-abfrage="/patienten/stand" data-weiter="/patienten" data-basis="' . self::h(aw_basis()) . '">';
+        if ($basis['hinweise'] === '') return $o . \PraxisherzModul::leer('team', 'Hinweise je Patient sind ausgeschaltet.' . ($admin ? '' : ' Einschalten kann sie ein Admin unter Einrichtung → T2med → Zahlen aus T2med.'), $admin ? ' <a class="button" href="' . $weg . '">Einschalten</a>' : '') . '</section>';
+        $o .= '<h2>Noch keine Patienten</h2>' . \PraxisherzModul::quellen('sicherung');
+        if ($t('text') === '') return $o . '<p>Nach „Jetzt lesen“ oder der nächsten Sicherung von T2med stehen hier die Patienten, bei denen sich ein Blick in die Abrechnung lohnt.</p></section>';
+        $schritt = ($s['sofort'] ?? false) === true ? 'Auf der Karte „Hinweise je Patient“ „Jetzt lesen“ wählen' : rtrim($t('schritt'), '.'); $link = $t('link') !== '' ? $t('link') : $weg;
+        $o .= '<div role="status"><p' . ($t('klasse') === 'err' ? ' class="error"' : '') . '><span class="tag ' . self::h($t('klasse')) . '">' . self::h($t('tag')) . '</span> ' . self::h($t('text')) . '</p>'
+            . ($schritt === '' ? '' : '<p><strong>Nächster Schritt' . ($admin ? '' : ' (Admin)') . ':</strong> ' . ($admin ? '<a href="' . self::h($link) . '">' . self::h($schritt) . '</a>' : self::h($schritt)) . '.</p>') . '</div>';
+        return $o . (($s['laeuft'] ?? false) === true ? '<p class="muted">Diese Seite erneuert sich von selbst.</p>' : ($admin && $schritt === '' ? '<p><a class="button" href="' . $weg . '">Zur Karte „Hinweise je Patient“</a></p>' : '')) . '</section>';
     }
 
     // ---- Liste

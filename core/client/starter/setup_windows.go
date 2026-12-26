@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"syscall"
 	"unsafe"
 )
@@ -59,6 +60,10 @@ func setupStart() bool {
 	if err != nil {
 		setupMeldung("PowerShell ließ sich nicht starten: " + err.Error())
 	} else if text := setupEnde(code, dir); text != "" {
+		// Die Einrichtung schaltet die Aufgabe des Agents ab, solange sie läuft. Wurde ihr Fenster vorher geschlossen, bliebe er sonst aus.
+		if versteckt(exec.Command("schtasks.exe", "/Change", "/TN", "Praxisherz-Agent", "/ENABLE")).Run() == nil {
+			_ = versteckt(exec.Command("schtasks.exe", "/Run", "/TN", "Praxisherz-Agent")).Run()
+		}
 		setupMeldung(text)
 	}
 	return true

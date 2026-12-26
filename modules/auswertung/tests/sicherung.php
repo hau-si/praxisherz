@@ -62,6 +62,12 @@ check($agent(['action' => 'summen', 'lauf' => $a2['lauf'], 'paket' => $packen($l
 foreach ([['action' => 'x'], [], ['zuordnung' => 'x'] + $bereit(), ['sicherung' => 'Name'] + $bereit(), ['marke' => []] + $bereit(), ['action' => 'abbruch', 'grund' => 'Mustermann'], ['action' => 'summen', 'lauf' => 5]] as $in) scheitert(static fn() => $agent($in), 'ungültige Anfrage');
 scheitert(static fn() => $agent($bereit(), ''), 'ohne Rechner');
 
+// Kennnummern haben nie einen Betrag: kein „Beträge unvollständig“; bei anderen Ziffern schon
+$offenVon = static fn(): int => Speicher::zahl("SELECT offen FROM einlesungen WHERE quartal = '2026-3' AND bereich = 'ebm' AND quelle = 'sicherung'"); $da = false;
+$kenn = $bau(['2026-3' => $csv], '2026-10-04T20:00:00Z', static function (array &$d) use (&$da): void { foreach ($d['quartale'][0]['zeilen'] as &$x) if ($x['b'] === 'ebm' && $x['s'] === 0 && $x['z'] === '88192') { $x['o'] = $x['n']; $da = true; } });
+$a = $agent($bereit('d')); check($da && $agent(['action' => 'summen', 'lauf' => $a['lauf'], 'paket' => $packen($kenn, $a)]) === ['ok' => true] && $offenVon() === 0, 'Kennnummer ohne Betrag fehlt nicht');
+$a = $agent($bereit('a')); check($agent(['action' => 'summen', 'lauf' => $a['lauf'], 'paket' => $packen($liefer, $a)]) === ['ok' => true], 'zurück zum Ausgang');
+
 // Unlesbare Lieferung: nichts übernommen, Grund gemerkt, dieselbe Sicherung nicht noch einmal
 $a = $agent($bereit('c')); $vor = Speicher::zeilen('SELECT * FROM einlesungen');
 check($agent(['action' => 'summen', 'lauf' => $a['lauf'], 'paket' => $packen($bau(['2026-3' => $csv], '2026-10-04T20:00:00Z', static function (array &$d): void { $d['quartale'][0]['zeilen'][3]['n']++; }), $a)]) === ['ok' => false], 'passt nicht zusammen');

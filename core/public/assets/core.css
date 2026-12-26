@@ -255,6 +255,16 @@ aside.side .menu-ansicht a.menu-zurueck { padding-top: 7px; padding-bottom: 7px;
 .side-foot > :is(a, button):is(:hover, :focus-visible) { background: var(--soft); color: var(--teal); } .side-foot > [aria-current] { background: var(--gruen-2); color: var(--gruen-10); }
 .side-foot :is(.badge, .todo-dot) { position: absolute; top: -3px; left: calc(50% + 5px); margin: 0; }
 @media (max-width: 760px) { .side-foot .side-klappen { display: none; } }
+/* Entwurf B (26.12.2026): Solange die Einrichtung gezeigt wird, ist das ganze Menü hellblau. .in-einrichtung setzt View::page, beim Umschalten core.js. */
+.in-einrichtung > aside.side { --line: var(--blau-2); --soft: var(--weiss); background: var(--blau-1); }
+.in-einrichtung > aside.side .menu-ansicht .ico { color: var(--blau-4); }
+.in-einrichtung > aside.side :is(.menu-untertitel, .ansicht-wahl, .side-foot > :is(a, button)) { color: var(--blau-5); }
+.in-einrichtung > aside.side .menu-ansicht a.current { background: var(--blau-4); color: var(--weiss); } .in-einrichtung > aside.side .menu-ansicht a.current .ico { color: inherit; }
+.in-einrichtung > aside.side .menu-ansicht a.menu-zurueck { background: var(--weiss); border-color: var(--blau-4); color: var(--blau-5); }
+.in-einrichtung > aside.side .menu-ansicht a.menu-zurueck:hover { background: var(--blau-2); }
+.in-einrichtung > aside.side .side-foot > [aria-current] { background: var(--blau-4); color: var(--weiss); }
+.in-einrichtung > aside.side :is(.menu-ansicht a.current, .side-foot > [aria-current]):is(:hover, :focus-visible) { background: var(--blau-5); }
+.in-einrichtung > aside.side :is(.menu-ansicht, .side-foot) :is(a, button):focus-visible { outline-color: var(--blau-5); }
 /* Schmale Leiste: Der Pfeil im Fuß lässt nur die Symbole stehen (Cookie ph_leiste). Am Handy ohne Wirkung. */
 .menu-suche > .ico { display: none; }
 @media (min-width: 761px) {
@@ -1435,6 +1445,18 @@ a.th-mehr { display: inline-block; margin: 6px 0 10px; font-size: 13px; }
 svg.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* Marke „T2med“ mit rotem Herz: Patient wurde per FHIR aus T2med übergeben – in allen Modulen gleich. */
 .tag.t2med { display: inline-flex; align-items: center; gap: 5px; background: var(--rot-2); color: var(--rot-9); border: 1px solid var(--rot-4); font-weight: 700; white-space: nowrap; }
+/* Quelle: woher Angaben kommen (Symbole::QUELLEN), in allen Einstellungen gleich */
+.tag.quelle { display: inline-flex; align-items: center; gap: 5px; background: var(--grau-3); color: var(--grau-9); letter-spacing: 0; white-space: nowrap; }
+.tag.quelle svg { width: 13px; height: 13px; flex: none; }
+.tag.quelle.q-sicherung { background: var(--blau-1); color: var(--blau-5); } .tag.quelle.q-fhir { background: var(--gruen-2); color: var(--gruen-10); }
+.quelle-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 14px; } .quelle-zeile .hilfe-knopf { margin-left: 0; }
+/* Stand einer Lieferung aus der T2med-Sicherung (T2medLieferstand) */
+.t2-stand { border-left: 4px solid var(--grau-5); background: var(--grau-1); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; } .t2-stand p { margin: 0; } .t2-stand .t2-schritt { margin-top: 6px; }
+.t2-stand.t2-ok { border-color: var(--gruen-8); } .t2-stand.t2-warn { border-color: var(--gelb-4); } .t2-stand.t2-err { border-color: var(--rot-6); }
+.t2-dreht .ico { width: 15px; height: 15px; vertical-align: -3px; margin-right: 4px; animation: ph-dreh 2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .t2-dreht .ico { animation: none; } }
+.quelle-wort { color: var(--muted); }
+table.t2-woher td { vertical-align: top; } table.t2-woher td:first-child { font-weight: 600; } table.t2-woher .tag { margin: 0 4px 4px 0; }
 .tag.t2med svg { width: 13px; height: 13px; color: var(--rot-6); stroke: var(--rot-6); }
 /* Ladezustand: Knopf arbeitet (core.js setzt aria-busy nach dem Absenden; Module für eigene Abfragen genauso). */
 button[aria-busy="true"], .button[aria-busy="true"], input[type="submit"][aria-busy="true"] { position: relative; opacity: .75; cursor: progress; }
@@ -1819,10 +1841,16 @@ a.vg-chip { text-decoration: none; }
   .mnav .ico, .mnav svg { width: 24px; height: 24px; }
   .mnav small { font-size: 11px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mnav .an { color: var(--teal); }
+  /* Einrichtung hellblau: Die Leiste unten folgt der Seite, bei offenem „Mehr“ der gezeigten Ansicht. */
+  body:not(.menu-auf) .mnav.hier-einrichtung, body.menu-auf .in-einrichtung > .mnav { background: var(--blau-1); border-color: var(--blau-2); }
+  body:not(.menu-auf) .mnav.hier-einrichtung :is(a, button), body.menu-auf .in-einrichtung > .mnav :is(a, button) { color: var(--blau-5); }
+  body:not(.menu-auf) .mnav.hier-einrichtung .an, body.menu-auf .in-einrichtung > .mnav .an { background: var(--blau-4); color: var(--weiss); }
+  body:not(.menu-auf) .mnav.hier-einrichtung small, body.menu-auf .in-einrichtung > .mnav small { color: inherit; }
   .mnav .badge { position: absolute; top: 2px; left: 54%; margin: 0; min-width: 17px; height: 17px; line-height: 17px; font-size: 10.5px; padding: 0 4px; }
   /* „Mehr“: die Seitenleiste als ganze Seite über dem Inhalt */
   body.menu-auf { overflow: hidden; }
   body.menu-auf aside.side { display: flex; position: fixed; inset: 0 0 calc(62px + env(safe-area-inset-bottom)) 0; z-index: 55; width: auto; max-width: none; height: auto; overflow-y: auto; border: 0; padding: 16px 14px 20px; gap: 10px; background: var(--bg, var(--grau-2)); }
+  body.menu-auf .in-einrichtung > aside.side { background: var(--blau-1); }
   body.menu-auf aside.side nav.menu a, body.menu-auf aside.side .menu-ansicht a { min-height: 46px; font-size: 16px; }
   body.menu-auf aside.side .menu-suche kbd { display: none; }
   /* Seitenkopf: Titel oben, Knopfleiste darunter zum Wischen */
@@ -1873,6 +1901,7 @@ a.vg-chip { text-decoration: none; }
   main table.t2-karten, table.t2-karten tbody { display: block; overflow: visible; } table.t2-karten thead { display: none; }
   table.t2-karten tr { display: block; position: relative; padding: 10px 0; border-top: 1px solid var(--grau-4); } table.t2-karten tr:first-child { border-top: 0; }
   table.t2-karten td { display: block; border: 0; padding: 1px 0; } table.t2-karten td:first-child { display: none; } table.t2-karten td:nth-child(2) { font-weight: 600; padding-right: 50px; }
+  main table.t2-woher td:first-child { display: block; } main table.t2-woher td:nth-child(2) { font-weight: 400; padding-right: 0; }
   table.t2-karten td[data-t]::before { content: attr(data-t) ": "; color: var(--muted); font-size: 13px; } table.t2-karten td:has(.ib) { position: absolute; right: 0; top: 10px; }
   /* Reiter ohne Symbole (T2med, Übersichten) passen in ein oder zwei Zeilen: alle sichtbar, kein Wischen */
   main .start-tools.start-tools:has(> :is([href="/verwaltung/t2med"], [href="/verwaltung/uebersichten"])) { flex-wrap: wrap !important; } .start-tools:has(> :is([href="/verwaltung/t2med"], [href="/verwaltung/uebersichten"])) > a.button { padding: 0 11px; } .start-tools:has(> :is([href="/verwaltung/t2med"], [href="/verwaltung/uebersichten"])) > a.button svg { display: none; }

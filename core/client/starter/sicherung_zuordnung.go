@@ -98,14 +98,23 @@ func zuordnungLesen(roh []byte) (*sZuordnung, error) {
 	if err != nil {
 		return nil, errors.New("Das ist keine Zuordnungsdatei (kein lesbares JSON).")
 	}
-	if m, ok := d.(map[string]any); !ok || m["art"] != "praxisherz-sicherung-zuordnung" {
+	m, ok := d.(map[string]any)
+	if ok && m["art"] == sSummenArt {
+		return nil, errSummen
+	}
+	if !ok || m["art"] != "praxisherz-sicherung-zuordnung" {
 		return nil, errors.New("Das ist keine Zuordnungsdatei für die T2med-Sicherung.")
 	}
 	if err := schemaPruefen(zuordnungSchema, d); err != nil {
 		return nil, fmt.Errorf("Die Zuordnungsdatei ist unvollständig oder fehlerhaft: %w.", err)
 	}
+	// Weiter nur mit dem, was gerade geprüft wurde. Aus roh gelesen, mischte Go doppelte Namen: Das erste „tabellen“ käme ungeprüft mit, das Schema sieht nur das letzte.
+	geprueft, err := json.Marshal(d)
+	if err != nil {
+		return nil, errors.New("Die Zuordnungsdatei ist nicht lesbar.")
+	}
 	var z sZuordnung
-	if err := json.Unmarshal(roh, &z); err != nil {
+	if err := json.Unmarshal(geprueft, &z); err != nil {
 		return nil, errors.New("Die Zuordnungsdatei ist nicht lesbar.")
 	}
 	if f := z.pflicht(); f != "" {
