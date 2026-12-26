@@ -1,5 +1,12 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.25
+
+- Neuer Reiter „Zuordnungsdatei“: Datei für „Zahlen aus T2med“ hochladen, sehen, welche gilt, eine frühere wieder gelten lassen oder zurückziehen. Praxen mit gültiger Lizenz laden sie direkt in Praxisherz.
+- Angaben, die nur zu einer Praxis passen (Ordner der Sicherungen, Leseprogramm, Uhrzeiten), lässt ein vorgewählter Haken weg. Eine Datei ohne sie nehmen nur Agents ab 2.32.0 an.
+- Behoben: Fragten mehrere Praxisserver gleichzeitig an, konnte eine Abfrage mit einem Fehler enden.
+- Muss auf dem Webspace aktualisiert werden. Nicht auf dem echten Webspace geprüft.
+
 ## 0.1.0-beta.24
 
 - Anmeldung, Einrichtung und Downloads: Versuche werden zuverlässiger gezählt.

@@ -1,5 +1,11 @@
 # Auswertung – Release-Notizen
 
+## 0.1.0-beta.3
+
+- Anleitung „Einmal am T2med-Server einrichten“ mit dem neuen Weg: Zuordnung laden, am T2med-Server zustimmen, „Jetzt lesen“.
+- Meldungen nennen den Ordner der Sicherungen und wo ein Admin ihn ändert.
+- Den neuen Weg gibt es mit der Basis ab 0.22.0-beta.498.
+
 ## 0.1.0-beta.2
 
 Alles, was Daten aus T2med liest, ist ab Werk aus. **Braucht die Basis ab 0.22.0-beta.497:** zuerst die Basis aktualisieren.

@@ -487,11 +487,17 @@ func (f *Fenster) bauen() ([]Teil, float64) {
 			grund, schrift = 0xe6eefb, 0x1f4f82
 		}
 		satz := z.Titel + ": " + z.Wert
+		if z.Titel == sZeileTitel {
+			satz = z.Titel + " " + z.Wert
+		}
 		h := 10 + 16*float64(1+len([]rune(satz))/34)
 		t = append(t, Teil{Art: "kasten", X: 0, Y: y, W: b, H: h, Farbe: grund}, Teil{Art: "punkt", X: rand, Y: y + 9, W: 8, H: 8, Farbe: punktFarbe(z.Farbe)})
 		t = append(t, Teil{Art: "text", X: rand + 15, Y: y + 5, W: b - 2*rand - 15, H: h - 5, Text: satz, Gr: 12, Farbe: schrift, Lage: "links", Umbruch: true})
 		if z.Titel == "Alte Drucker" {
 			aktion("alte", "", 0)
+		}
+		if z.Titel == sZeileTitel {
+			aktion("zuordnung", "", 0)
 		}
 		y += h + 1
 	}

@@ -5,6 +5,7 @@ declare(strict_types=1);
  *   POST /v1/pruefen             Lizenz prüfen (signierte Antwort)
  *   GET  /v1/releases            Release-Liste für lizenzierte Server
  *   GET  /v1/datei/<tag>/<name>  Datei eines Releases
+ *   GET  /v1/zuordnung[/stand]   Zuordnungsdatei für „Zahlen aus T2med“ bzw. welche gilt (signierte Antwort, nur mit gültiger Lizenz)
  *   /verwaltung                  Schlüssel ausstellen und sperren (mit Passwort)
  *   POST /v1/abo/start|aendern|pause|portal   Abonnement (docs/ABO.md); /zahlung/test = nachgestellte Bezahlseite (nur mit zahlung = 'test')
  *   POST /zahlung/stripe         Meldungen von Stripe (Webhook, signiert); /zahlung/fertig = Seite nach der Bezahlung ohne Rücksprungadresse
@@ -33,6 +34,8 @@ require __DIR__ . '/../src/Stripe.php';
 require __DIR__ . '/../src/Totp.php';
 require __DIR__ . '/../src/Sms.php';
 require __DIR__ . '/../src/Qr.php';
+require __DIR__ . '/../src/Schema.php';
+require __DIR__ . '/../src/Zuordnung.php';
 
 $daten = getenv('LIZENZSERVER_DATEN') ?: dirname(__DIR__) . '/daten';
 header('X-Content-Type-Options: nosniff');
@@ -78,6 +81,7 @@ try {
     $quelle = new Quelle((string)$config['quelle'], (string)($config['github_token'] ?? ''), $daten . '/cache');
     $abos = new Abos($daten . '/lizenzen.sqlite', $lizenzen);
     $protokoll = new Protokoll($daten . '/lizenzen.sqlite');
+    $zuordnung = new Zuordnung($daten . '/lizenzen.sqlite', base64_decode((string)$config['signierschluessel']));
     // Stripe-Anbindung mit den jeweiligen Einstellungen (die Verwaltung ruft sie nach einer Änderung neu auf). Andere API-Adresse nur in Tests.
     $stripeApi = static fn(array $c): StripeApi => new StripeApi((string)($c['stripe_geheim'] ?? ''), getenv('LIZENZSERVER_TEST') && getenv('LIZENZSERVER_STRIPE_API') ? (string)getenv('LIZENZSERVER_STRIPE_API') : 'https://api.stripe.com');
     $stripe = static fn(array $c): ZahlungStripe => new ZahlungStripe($stripeApi($c), $abos, $protokoll, (int)($c['steuer'] ?? 19), $basis);
@@ -177,6 +181,18 @@ try {
             readfile($datei);
             exit;
         }
+        // Zuordnungsdatei: dieselbe Regel wie bei Updates (oben), Bremse je Lizenz. 200 mit Nummer 0 = keine Datei; 404 heißt nur: Lizenzserver kennt das noch nicht.
+        if ($methode === 'GET' && $pfad === '/v1/zuordnung/stand') {
+            if ($lizenzen->versuch('zs:' . $stand['nr'], 60, 3600) === 0) json(429, ['fehler' => 'Zu viele Anfragen. Bitte in einer Stunde erneut versuchen.']);
+            json(200, $zuordnung->stand($server));
+        }
+        if ($methode === 'GET' && $pfad === '/v1/zuordnung') {
+            if ($lizenzen->versuch('zp:' . $stand['nr'], 10, 3600) === 0) json(429, ['fehler' => 'Zu viele Anfragen. Bitte in einer Stunde erneut versuchen.']);
+            $paket = $zuordnung->paket();
+            if ($paket === null) json(410, ['fehler' => 'Es liegt keine Zuordnungsdatei bereit.']);
+            $protokoll->schreiben('praxis', 'Zuordnungsdatei Nr. ' . $paket['nummer'] . ' an Lizenz ' . $stand['nr'] . ' ausgeliefert.');
+            json(200, $paket['antwort']);
+        }
         json(404, ['fehler' => 'Unbekannte Adresse.']);
     }
     // Meldungen von Stripe: nur mit gültiger Signatur (Webhook-Geheimnis aus „Bei Stripe einrichten“). Antwort 200, damit Stripe nicht wiederholt;
@@ -228,7 +244,7 @@ try {
     }
     if ($pfad === '/' || str_starts_with($pfad, '/verwaltung')) {
         (new Verwaltung($lizenzen, $quelle, $config, $basisPfad, $ip, new Einrichtung($daten), $abos, $protokoll, $aboDienst, $stripe, $basis,
-            static fn(array $c): Sms => new Sms((string)($c['sms_schluessel'] ?? ''), (string)($c['sms_absender'] ?? ''), getenv('LIZENZSERVER_TEST') && getenv('LIZENZSERVER_SMS_API') ? (string)getenv('LIZENZSERVER_SMS_API') : 'https://gateway.seven.io/api/')))->ausgeben($pfad, $methode);
+            static fn(array $c): Sms => new Sms((string)($c['sms_schluessel'] ?? ''), (string)($c['sms_absender'] ?? ''), getenv('LIZENZSERVER_TEST') && getenv('LIZENZSERVER_SMS_API') ? (string)getenv('LIZENZSERVER_SMS_API') : 'https://gateway.seven.io/api/'), $zuordnung))->ausgeben($pfad, $methode);
         exit;
     }
     json(404, ['fehler' => 'Unbekannte Adresse.']);

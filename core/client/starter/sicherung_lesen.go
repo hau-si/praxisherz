@@ -41,7 +41,7 @@ var sTexte = map[sGrund]string{
 	sKeine:       "Im eingetragenen Ordner liegt keine Datensicherung von T2med.",
 	sAlt:         "Die neueste Datensicherung ist älter als 7 Tage. Bitte prüfen, ob T2med noch sichert.",
 	sBeschaedigt: "Die Datensicherung ist unvollständig oder beschädigt. Bitte die Sicherung in T2med prüfen.",
-	sWerkzeug:    "Das Leseprogramm von T2med fehlt, ist zu alt oder nicht geschützt. Bitte die Zuordnungsdatei am T2med-Server noch einmal einspielen.",
+	sWerkzeug:    "Das Leseprogramm von T2med fehlt, ist zu alt oder nicht geschützt. Was genau fehlt, steht in Praxisherz unter Einrichtung → T2med → Zahlen aus T2med.",
 	sAufbau:      "T2med hat den Aufbau seiner Datenbank geändert. Es wird nichts mehr gelesen, bis eine neue Zuordnungsdatei eingespielt ist.",
 	sWerte:       "Zu viele Angaben in der Sicherung passen nicht zur Zuordnungsdatei. Es wird nichts gelesen, bis eine neue eingespielt ist.",
 	sGrenze:      "Das Lesen brauchte zu viel Speicher oder Zeit und wurde abgebrochen.",

@@ -23,7 +23,7 @@ if [ -f /etc/pki/ca-trust/source/anchors/praxisherz-ca.crt ]; then rm -f /etc/pk
 sed -i '/# Praxisherz$/d' /etc/hosts 2>/dev/null
 for f in /var/lib/praxisherz-agent/GDT/*; do [ -e "$f" ] && rm -f -- "$f"; done
 rmdir /var/lib/praxisherz-agent/GDT /var/lib/praxisherz-agent/anstoss 2>/dev/null
-for f in agent.json client.json ca.crt server.crt status.json starter.log starter.log.1 dienst.lock anruf.json offen.json sichtschutz.json drucker.txt telefon.sock sicherung-zuordnung.json sicherung-vorgaben.json sicherung-stand.json; do rm -f -- "/var/lib/praxisherz-agent/$f"; done
+for f in agent.json client.json ca.crt server.crt status.json starter.log starter.log.1 dienst.lock anruf.json offen.json sichtschutz.json drucker.txt telefon.sock sicherung-zuordnung.json sicherung-vorgaben.json sicherung-stand.json sicherung-geladen.json sicherung-nummer.json sicherung-server.json sicherung-wunsch.json sicherung-stand-verzeichnis.json sicherung-stand-hinweise.json sicherung-stand-rechnungen.json; do rm -f -- "/var/lib/praxisherz-agent/$f"; done
 rmdir /var/lib/praxisherz-agent 2>/dev/null || echo 'Hinweis: In /var/lib/praxisherz-agent liegen noch Dateien; bitte von Hand prüfen und löschen.'
 rm -f /opt/praxisherz-agent/praxisherz-starter /opt/praxisherz-agent/deinstallieren-linux.sh
 rmdir /opt/praxisherz-agent 2>/dev/null

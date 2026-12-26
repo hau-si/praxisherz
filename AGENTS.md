@@ -53,7 +53,7 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 
 ## Hinweise für neue Sitzungen (Stand 26.12.2026)
 
-**Stand:** Basis 0.22.0-beta.498 (Agent 2.32.0), Dokumente (`dokumente`) 0.1.0-beta.88, Sono (`sono`) 0.1.0-beta.65, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.118, Briefkasten 0.1.0-beta.32, Lizenzserver 0.1.0-beta.24, Kasse (`kasse`) 2.3.4-beta.170, Terminzettel 1.3.0-beta.57, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.222, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.11, Auswertung (`auswertung`) 0.1.0-beta.2, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.498 (Agent 2.32.0), Dokumente (`dokumente`) 0.1.0-beta.88, Sono (`sono`) 0.1.0-beta.65, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.118, Briefkasten 0.1.0-beta.32, Lizenzserver 0.1.0-beta.25, Kasse (`kasse`) 2.3.4-beta.170, Terminzettel 1.3.0-beta.57, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.222, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.11, Auswertung (`auswertung`) 0.1.0-beta.3, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -67,6 +67,13 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Tischtelefone:** `lib/prov-dienst` `darf_holen`: Fenster (`prov-fenster.json`, `Anlage::provErlauben`) oder geänderte Fassung einmal an die bekannte Adresse, sonst 404. Neue Änderung, die ein Telefon ohne Zutun holen soll ⇒ nichts weiter; neues Passwort oder neue MAC ⇒ `provNachAenderung`.
 - **Briefe:** `invoice_inbox.brief_wartet` (Kasse DB 42), `src/Briefe.php`, Seite `/kasse/briefe`; gesetzt in derselben Transaktion wie die Rechnung. Einstellung `letterxpress.bestaetigen`, Vorgabe an.
 - Nur mit Tests und Vorschau geprüft, nicht auf der VM, nicht mit echten Geräten, Webspace oder Versand.
+
+### Zuordnung über den Lizenzserver, Datensicherung je Server (Basis beta.498, Agent 2.32.0, Lizenzserver beta.25, Auswertung beta.3; Wünsche des Nutzers 26.12.2026)
+
+- **Weg:** Lizenzserver `src/Zuordnung.php` (Reiter „Zuordnungsdatei“, `GET /v1/zuordnung[/stand]`, nur gültige Lizenz, unterschrieben) → root-Dienst `core/lib/praxisherz/zuordnung.py` (nur auf Klick) → `POST /agent/zuordnung` (nur gewählter Server mit Zertifikat) → Agent `sicherung_geladen.go` prüft die Unterschrift selbst. Eingespielt wird erst mit dem Ja eines Administrators am T2med-Server.
+- **Je Server:** `core/php/T2medDatensicherung.php`, Agent `sicherung_server.go|sicherung_suche*.go`. **Ordner und Leseprogramm aus Praxisherz sind nur ein Wunsch bis zur Zustimmung; Uhrzeiten gelten sofort.** `z.Pruef` = Datei, `z.Kennung` = Datei + Angaben des Servers. Beide Schemata (Agent, Lizenzserver) gleich halten.
+- `sStand.Agent`: Ein neuer Agent versucht noch einmal, woran der vorige scheiterte. Aufbau, Pfade und Namen von T2med nie ins Repository.
+- Offen: Netzfreigaben als Ordner; nichts unter Windows ausgeführt.
 
 ### Altpatienten auslassen, Agent nennt unpassende Stellen (Basis beta.498, Agent 2.32.0; Wünsche des Nutzers 26.12.2026)
 

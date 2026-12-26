@@ -230,7 +230,7 @@ func hinweiseRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnung,
 		}
 		fertig[p], _ = json.Marshal(&x)
 	}
-	if fehl := r.fehl + r.nummern.fehl; len(fertig) == 0 || fehl > sFehlMin && fehl*200 > int64(len(r.leistung)) {
+	if fehl := r.fehl + r.nummern.fehl; len(fertig) == 0 || r.zuViele(fehl, int64(len(r.leistung))) {
 		return nil, r.nichtPassend(int64(len(r.leistung)), r.nummern.fehlText(), fmt.Sprintf("%d Patienten fertig", len(fertig)))
 	}
 	seit := r.seit()
