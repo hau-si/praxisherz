@@ -57,6 +57,12 @@ class Link(basis.Akuttermin):
         s.on('console', lambda m: self.konsole.append(m.text) if m.type == 'error' else None)
         return s
 
+    def schliessen(self):
+        """Mitten im Test: Läuft noch ein Abruf, darf die Seite nicht unter ihm verschwinden."""
+        for s in self.kontext.pages:
+            s.unroute_all(behavior='wait')
+        self.kontext.close()
+
     def pakete(self, s):
         return [{k: v for k, v in json.loads(x).items() if k != 'fuell'} for x in s.evaluate('klar')]
 
@@ -195,13 +201,13 @@ class Link(basis.Akuttermin):
                     self.ueberschrift(s, 'Wir rufen Sie an')
                     basis.expect(s.locator('.ph-l-wann')).to_have_text(re.compile(r'Mittwoch, 20\. Januar ab 09:10\sUhr'))
                     self.bild(s, '8-telefontermin-390')
-                self.kontext.close()
+                self.schliessen()
         s = self.oeffnen(link('2027-01-12T08:10'))
         self.ueberschrift(s, 'Dieser Termin ist vorbei.')
         self.assertEqual(s.locator('button:visible').count(), 0)
         basis.expect(s.locator('.ph-l-fuss a')).to_be_visible()
         self.bild(s, '9-vorbei-390')
-        self.kontext.close()
+        self.schliessen()
         # älterer Praxisserver: Tag, Uhrzeit, Absagen und Handykalender gehen, Verschieben nicht
         self.angebot()
         s = self.oeffnen(link('2027-01-20T09:10'))
@@ -220,7 +226,7 @@ class Link(basis.Akuttermin):
         s.get_by_role('button', name='Ja, absagen').click()
         self.ueberschrift(s, 'Danke. Falls der Termin noch bestand, ist er abgesagt.')
         self.assertEqual(len(self.angebot([])['pakete']), 1)
-        self.kontext.close()
+        self.schliessen()
         s = self.oeffnen(link('2027-01-12T11:00', neu=True))
         basis.expect(s.get_by_text('Online ist gerade nichts frei. Bitte rufen Sie uns an.')).to_be_visible()
 
@@ -233,7 +239,7 @@ class Link(basis.Akuttermin):
                 basis.expect(s.get_by_text('Gerade ist keine andere Zeit frei. Ihr Termin bleibt bestehen.')).to_be_visible()
                 self.assertEqual([glatt(x) for x in s.locator('.ph-t-tasten > *').all_inner_texts()], ['Termin behalten', 'Absagen', 'Praxis anrufen'])
                 self.handlich(s)
-                self.kontext.close()
+                self.schliessen()
         s = self.oeffnen(link('2027-01-20T09:10'))
         s.route(lambda u: u.endswith('/termin/frei'), lambda r: r.abort())
         s.reload()
@@ -242,7 +248,7 @@ class Link(basis.Akuttermin):
         s.get_by_role('button', name='Ja, absagen').click()
         basis.expect(s.get_by_text('Gerade nicht möglich, bitte rufen Sie uns an.')).to_be_visible()
         basis.expect(s.get_by_role('button', name='Ja, absagen')).to_be_enabled()
-        self.kontext.close()
+        self.schliessen()
         self.kontext = None
 
     def test_zeit_weg_und_ausgang_unbekannt(self):
@@ -325,19 +331,19 @@ class Link(basis.Akuttermin):
         self.einrichten()
         s.get_by_role('button', name='Noch einmal versuchen').click()
         basis.expect(s.get_by_role('button', name='Diesen nehmen')).to_be_visible()
-        self.kontext.close()
+        self.schliessen()
         # zu lange her, Terminart ohne öffentliche Zeiten: gleicher Weg zur Praxis
         for pfad, satz in ((link('2027-01-04T08:00', neu=True), 'Über diesen Link geht es nicht mehr. Bitte rufen Sie uns an.'),
                            (link('2027-01-12T11:00', 9, True), 'Online ist gerade nichts frei. Bitte rufen Sie uns an.')):
             s = self.oeffnen(pfad)
             basis.expect(s.get_by_text(satz)).to_be_visible()
             basis.expect(s.locator('.ph-t-tasten a.ph-t-haupt')).to_have_attribute('href', 'tel:03023125100')
-            self.kontext.close()
+            self.schliessen()
         s = self.oeffnen(link('2027-01-12T11:00', neu=True))
         s.route(lambda u: u.endswith('/termin/frei'), lambda r: r.abort())
         s.reload()
         basis.expect(s.get_by_text('Online gerade nicht möglich, bitte rufen Sie uns an.')).to_be_visible()
-        self.kontext.close()
+        self.schliessen()
         self.kontext = None
 
     def test_immer_dasselbe(self):
@@ -357,7 +363,7 @@ class Link(basis.Akuttermin):
             self.ueberschrift(s, 'Wir haben Ihren Wunsch bekommen.')
             texte.append(glatt(s.locator('main').inner_text()))
             laeufe.append((texte, laengen))
-            self.kontext.close()
+            self.schliessen()
         self.assertEqual(laeufe[0], laeufe[1])
         self.assertEqual(laeufe[0][1], [10944])
         self.kontext = None
@@ -368,7 +374,7 @@ class Link(basis.Akuttermin):
         ganz = link('2027-01-20T09:10')
         s = self.oeffnen(ganz + '.')
         basis.expect(s.locator('.ph-l-wann')).to_contain_text('Mittwoch, 20. Januar um 09:10')
-        self.kontext.close()
+        self.schliessen()
         s = self.oeffnen(ganz[:-1])
         self.ueberschrift(s, 'Möchten Sie den Termin aus unserer SMS absagen?')
         s.get_by_role('button', name='Ja, absagen').click()
@@ -390,7 +396,7 @@ class Link(basis.Akuttermin):
         s = self.oeffnen(link('2027-01-13T10:40'), falsch=3 * 86400)
         self.ueberschrift(s, 'Ihr Termin')
         basis.expect(s.get_by_role('button', name='Andere Zeit wählen')).to_be_enabled()
-        self.kontext.close()
+        self.schliessen()
         s = self.oeffnen(link('2027-01-11T10:40'), falsch=-2 * 86400)
         self.ueberschrift(s, 'Dieser Termin ist vorbei.')
 
@@ -433,7 +439,7 @@ class Link(basis.Akuttermin):
         self.bild(s, '16-lange-texte-320')
         s.get_by_role('button', name='Trotzdem verschieben').click()
         self.handlich(s)
-        self.kontext.close()
+        self.schliessen()
         s = self.oeffnen('/termin/', 320)
         self.bis_angaben(s)
         self.ausfuellen(s)
