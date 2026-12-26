@@ -7,6 +7,7 @@ require __DIR__ . '/browser.php';
 use Praxisherz\Core\{Auth, Lizenz, Modules, Request, Response, SicherungsWeg, Starter, T2medZuordnung, Users, Web};
 
 [$env, $con] = con_env();
+(new \Praxisherz\Core\Arbeitsplaetze($env->db))->annahme(true);   // neue PCs ohne Rückfrage (die Freigabe prüft pc_freigabe.php)
 $mods = array_values($env->modules->all()); $vorlage = $env->modules->all()['kasse'];
 $vorlage['module'] = ['id' => 'auswertung', 'name' => 'Auswertung'] + $vorlage['module']; $vorlage['web'] = ['path' => '/auswertung', 'agent' => true] + $vorlage['web'];
 $mods[] = $vorlage; $env->modules = Modules::fromArray($mods); $env->users = new Users($env->db, $env->secrets, $env->modules);
