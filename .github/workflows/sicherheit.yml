@@ -1,0 +1,52 @@
+name: Sicherheit
+# Täglich: Gibt es zu den Fremdpaketen, die Praxisherz mitbringt oder nachlädt, bekannte Sicherheitslücken? Geprüft werden die Python-Listen, der
+# Agent (Go, samt vendor) und die eingecheckten JavaScript-Bibliotheken (scripts/sicherheit-pruefen.py). Es wird nur gelesen und nie Code geändert.
+# Bewusst angenommene Meldungen stehen mit Grund und Ablaufdatum in .github/sicherheit-ausnahmen.json.
+# Das Ergebnis steht im Lauf. Gibt es etwas zu tun, führt ein eigener Job genau ein offenes Issue, neutral und ohne Einzelheiten; er hat als
+# einziger ein Schreibrecht (nur Issues), checkt nichts aus und führt keinen Code aus dem Repository aus.
+# Hier sind die Aktionen auf eine feste Commit-ID gesetzt: Der Lauf startet von selbst und ohne dass jemand hinsieht.
+on:
+  schedule:
+    - cron: '20 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sicherheit
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      funde: ${{ steps.lauf.outputs.funde }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: beta
+          persist-credentials: false
+      - id: lauf
+        run: python3 scripts/sicherheit-pruefen.py --go --bericht "$GITHUB_STEP_SUMMARY" --ausgabe "$GITHUB_OUTPUT"
+  melden:
+    needs: pruefen
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      FUNDE: ${{ needs.pruefen.outputs.funde }}
+      LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITEL: Fremdpakete prüfen
+    steps:
+      - run: |
+          set -eu
+          nummer=$(gh issue list --state open --author 'app/github-actions' --search "in:title \"$TITEL\"" --json number,title --jq "[.[] | select(.title == \"$TITEL\")][0].number // empty")
+          text=$(printf 'Die tägliche Prüfung nennt %s offene Meldungen zu Fremdpaketen. Einzelheiten stehen im Lauf: %s\n\nVorgehen: docs/RELEASE-ABLAUF.md, Abschnitt „Sicherheitsupdate“.' "$FUNDE" "$LAUF")
+          if [ "$FUNDE" = 0 ]; then
+            if [ -n "$nummer" ]; then gh issue close "$nummer" --comment "Nichts mehr offen: $LAUF"; fi
+          elif [ -n "$nummer" ]; then
+            gh issue edit "$nummer" --body "$text"
+          else
+            gh issue create --title "$TITEL" --body "$text"
+          fi

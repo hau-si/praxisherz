@@ -3,6 +3,8 @@
 $root = dirname(__DIR__, 2);
 $daten = getenv('VORSCHAU_DATEN') ?: '/tmp/kasse-vorschau';
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+// Ankündigung und Sitzung (core.js): in der Vorschau gibt es keine
+if ($path === '/sitzung/stand') { header('Content-Type: application/json'); echo '{"rest":0,"ankuendigung":null}'; exit; }
 if (str_starts_with($path, '/assets/')) {
     $f = $root . '/core/public' . $path;
     if (is_file($f)) { header('Content-Type: ' . (str_ends_with($f, '.css') ? 'text/css' : (str_ends_with($f, '.svg') ? 'image/svg+xml' : 'text/javascript'))); readfile($f); return true; }

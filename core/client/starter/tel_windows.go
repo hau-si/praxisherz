@@ -156,6 +156,16 @@ func telMenue(t *trayZustand) bool {
 	if len(hilfe) > 0 {
 		trenner()
 	}
+	wartet := false // was hier ein Administrator bestätigen soll, wie im Fenster
+	for _, z := range t.ansicht.Zeilen {
+		if z.Titel == agentZeileTitel || z.Titel == sZeileTitel {
+			zeile(map[string]uintptr{agentZeileTitel: 7, sZeileTitel: 8}[z.Titel], z.Titel+" "+z.Wert, false)
+			wartet = true
+		}
+	}
+	if wartet {
+		trenner()
+	}
 	ablage := ""
 	if aktiv {
 		if hoerer {
@@ -200,6 +210,10 @@ func telMenue(t *trayZustand) bool {
 		notrufTun("laut")
 	case wahl == 6:
 		notrufTun("leise")
+	case wahl == 7:
+		selbstStarten(agentBefehlName)
+	case wahl == 8:
+		selbstStarten("--sicherung-einrichten")
 	case wahl == 2:
 		go telWaehlenAmPC(t.hwnd, t.ordner, ablage)
 	case wahl >= 100 && int(wahl-100) < len(favoriten):

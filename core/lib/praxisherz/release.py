@@ -58,6 +58,60 @@ def names(part: str, version: str) -> dict:
     return {'archive': base + '.tar.gz', 'manifest': base + '.manifest.json', 'signature': base + '.manifest.json.sig'}
 
 
+# ---- Sicherheitsupdates kennzeichnen ------------------------------------------------------------------------------
+# Gekennzeichnet wird in den Release-Notizen des Teils (docs/RELEASE.md bzw. modules/<id>/RELEASE.md), je Version höchstens eine Zeile:
+#   - **Sicherheitsupdate:** Ein neutraler Satz, was besser geschützt ist.      (nie, wie sich eine Lücke ausnutzen ließe)
+#   - **Von Hand:** Was die Praxis selbst tun muss.                             (dann spielt Praxisherz die Version nie von selbst ein)
+# release-bauen übernimmt die Zeilen aller Versionen ins Manifest; die Signatur gilt damit auch für die Kennzeichnung, und wer Versionen
+# überspringt, erfährt trotzdem jedes Sicherheitsupdate dazwischen.
+MAX_SICHERHEIT = 30
+_KOPF = re.compile(r'^##\s+(\S+)')
+_ZEILE = re.compile(r'^-\s+\*\*(Sicherheitsupdate|Von Hand):?\*\*:?\s*(.*)$')
+
+
+def _sauber(text: str) -> str:
+    return re.sub(r'\s+', ' ', re.sub(r'[\x00-\x1f\x7f*`<>]', ' ', text)).strip()[:300]
+
+
+def kennzeichen(notizen: str) -> dict:
+    """Kennzeichnung aus den Release-Notizen: {'sicherheit': [{'version', 'text'}], 'von_hand': [Versionen]}, neueste zuerst."""
+    out: dict = {'sicherheit': [], 'von_hand': []}
+    version, zeilen = '', notizen.splitlines()
+    for i, z in enumerate(zeilen):
+        k = _KOPF.match(z)
+        if k:
+            version = k.group(1) if VERSION.match(k.group(1)) else ''
+            continue
+        m = _ZEILE.match(z) if version else None
+        if not m:
+            continue
+        if m.group(1) == 'Von Hand':
+            out['von_hand'].append(version)
+            continue
+        text = m.group(2)
+        for weiter in zeilen[i + 1:]:                       # umbrochene Zeilen gehören dazu
+            if not weiter.startswith('  '):
+                break
+            text += ' ' + weiter.strip()
+        out['sicherheit'].append({'version': version, 'text': _sauber(text)})
+    return {k: v[:MAX_SICHERHEIT] for k, v in out.items()}
+
+
+def sicherheit(manifest: dict) -> dict:
+    """Kennzeichnung aus einem Manifest, streng geprüft (ältere Releases ohne diese Felder: leer)."""
+    liste, hand = manifest.get('sicherheit'), manifest.get('von_hand')
+    return {'sicherheit': [{'version': z['version'], 'text': _sauber(str(z.get('text', '')))} for z in (liste if isinstance(liste, list) else [])[:MAX_SICHERHEIT]
+                           if isinstance(z, dict) and isinstance(z.get('version'), str) and VERSION.match(z['version'])],
+            'von_hand': [v for v in (hand if isinstance(hand, list) else [])[:MAX_SICHERHEIT] if isinstance(v, str) and VERSION.match(v)]}
+
+
+def offen(angaben: dict, installiert: str, ziel: str) -> dict:
+    """Was zwischen der installierten Version und dem Ziel liegt: {'sicherheit': [...], 'von_hand': bool}."""
+    def dazwischen(v: str) -> bool:
+        return newer(v, installiert) and not newer(v, ziel)
+    return {'sicherheit': [z for z in angaben['sicherheit'] if dazwischen(z['version'])], 'von_hand': any(dazwischen(v) for v in angaben['von_hand'])}
+
+
 # ---- Bauen (Herausgeber) -----------------------------------------------------------------------------------------
 def _tar(files: dict[str, bytes], modes: dict[str, int]) -> bytes:
     """Reproduzierbares Archiv: sortiert, Zeit 0, Eigentümer root, nur Dateien (Ordner entstehen beim Auspacken)."""

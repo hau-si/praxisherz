@@ -1432,6 +1432,9 @@ a.card.pk.gew { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal) ins
 .sitzung-leiste button { margin: 0; flex: none; }
 .stempel-leiste { top: 64px; flex-wrap: wrap; }   /* Nachfrage der Zeiterfassung; unter der Sitzungswarnung, falls beide stehen */
 @media (max-width: 760px) { .stempel-leiste { top: auto; bottom: calc(132px + env(safe-area-inset-bottom)); } }
+/* Ankündigung für alle: Neustart des Servers oder Sicherheitsupdate (core.js, ServerNeustart::ankuendigung) */
+.ank-leiste { top: auto; bottom: 18px; background: var(--rot-2); border-color: var(--rot-4); color: var(--rot-10); }
+@media (max-width: 760px) { .sitzung-leiste.ank-leiste { top: 12px; bottom: auto; flex-wrap: wrap; } .ank-leiste .sl-text { flex: 1 0 100%; } }
 @media print { .sitzung-leiste { display: none; } }
 /* Startseite „Team heute“ (Entwurf C mit den Balken aus A, 28.11.2026): Kacheln der Module, Einzelheiten klappen darunter auf. */
 #team-heute { margin-bottom: 14px; }
@@ -2526,3 +2529,12 @@ button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(
 /* Speicherplatz (Einrichtung → Server → Zustand, core/php/Wartung.php) */
 .platz-liste { width: 100%; max-width: 760px; } .platz-liste td { vertical-align: top; } .platz-liste td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .platz-liste label { display: flex; gap: 8px; align-items: flex-start; margin: 0; } .platz-liste input { flex: none; margin: 4px 0 0; } .platz-text { display: block; font-weight: 400; } #platz form button.small { width: auto; margin: 0 0 0 8px; }
+
+/* Schutz prüfen (Einrichtung → Sicherheit, core/php/Schutz.php), Sicherheitsupdates auf Startseite und Update-Seite */
+.sp-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .sp-kopf p, .sp-kopf form { margin: 0; }
+.sp-liste { list-style: none; margin: 8px 0 14px; padding: 0; } .sp-liste li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 11px 0; border-top: 1px solid var(--grau-4); }
+.sp-liste .tag { justify-self: start; } .sp-liste small { display: block; font-size: 14px; color: var(--muted); }
+.sp-knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 360px; } .sp-knoepfe form, .sp-knoepfe button { margin: 0; } .sp-knoepfe button.secondary { display: inline-flex; align-items: center; gap: 6px; text-align: left; } .sp-knoepfe button .ico { width: 16px; height: 16px; flex: none; }
+@media (max-width: 760px) { .sp-liste li { grid-template-columns: minmax(0, 1fr); } .sp-knoepfe { justify-content: flex-start; max-width: none; } }
+.su-karte { border-color: var(--rot-4); background: var(--rot-1); margin-bottom: 14px; } .su-karte h2, .su-karte > p { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--rot-10); } .su-karte > p { font-weight: 650; } .su-karte .ico { color: var(--rot-9); width: 20px; height: 20px; flex: none; }
+.su-schalter { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 14px 0; border-top: 1px solid var(--grau-4); } .su-schalter .schalter { flex: none; margin: 0; } .su-schalter small { display: block; }

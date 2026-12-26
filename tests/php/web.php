@@ -313,7 +313,7 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
         && str_contains($page, 'href="/verwaltung/sicherheit?bereich=passwoerter"') && str_contains($page, 'href="/verwaltung/sicherheit?bereich=protokoll"') && str_contains($page, 'Firewall <span class="tag'), 'Sicherheit: Reiter oder Firewall fehlen');
     // Sieben Bereiche als Liste links (wie in den Einstellungen der Module): jeder mit Symbol und ein Klick entfernt
     preg_match('#<nav class="einst-nav" aria-label="Sicherheit">(.*?)</nav>#s', $page, $leiste);
-    check(substr_count($leiste[1] ?? '', '<a href="/verwaltung/sicherheit') === 7 && substr_count($leiste[1], '<svg') === 7, 'Sicherheit: Bereiche links mit Symbolen');
+    check(substr_count($leiste[1] ?? '', '<a href="/verwaltung/sicherheit') === 8 && substr_count($leiste[1], '<svg') === 8, 'Sicherheit: Bereiche links mit Symbolen');
     check(str_contains($b->get('/verwaltung/sicherheit?bereich=zugang')->body, 'name="idle_einheit"') && str_contains($b->get('/verwaltung/sicherheit?bereich=protokoll')->body, 'class="log"'), 'Sicherheit: Zugang oder Protokoll fehlen');
     $page = $b->get('/verwaltung/sicherheit?bereich=passwoerter')->body;
     check(str_contains($page, 'id="passwoerter"') && str_contains($page, 'name="staerke"') && str_contains($page, 'Mindestlänge'), 'Sicherheit: Abschnitt Passwörter fehlt');

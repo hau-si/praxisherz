@@ -170,7 +170,8 @@ fi
 [ -f deinstallieren-linux.sh ] && sudo install -o root -g root -m 755 deinstallieren-linux.sh "$prog_ordner/deinstallieren-linux.sh"
 echo
 if sudo test -f "$daten/sicherung-zuordnung.json"; then
-  echo 'Eingerichtet. Dieser Rechner liest die T2med-Sicherung: Der Agent aktualisiert sich hier nicht selbst, dafür dieses Paket erneut ausführen.'
+  echo 'Eingerichtet. Dieser Rechner liest die T2med-Sicherung. Neue Versionen des Agents bestätigen Sie hier selbst:'
+  echo "  sudo $prog_ordner/praxisherz-starter --agent-aktualisieren"
 else
   echo 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden; künftig aktualisiert sich alles selbst.'
 fi

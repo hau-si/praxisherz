@@ -71,7 +71,7 @@ final class Users {
         $user = $this->require($id);
         if ((int)$user['admin'] === 1 && (int)$user['active'] === 1 && $this->activeAdmins() <= 1) throw new Problem('Der letzte Basis-Admin kann nicht gelöscht werden.', 409);
         $this->db->query('DELETE FROM users WHERE id=?', [$id]);
-        $this->db->query('DELETE FROM settings WHERE key IN (?,?,?,?)', ['mail.adresse.' . $id, 'mail.offen.' . $id, 'handy.' . $id, 'farbe.' . $id]);
+        $this->db->query('DELETE FROM settings WHERE key IN (?,?,?,?,?)', ['mail.adresse.' . $id, 'mail.offen.' . $id, 'handy.' . $id, 'farbe.' . $id, 'zuletzt.' . $id]);
         ArztVertretung::kontoWeg($this->db, $id);
         Zustaendigkeiten::kontoWeg($this->db, $id);
         Besuchsdaten::kontoWeg($this->db, $id);

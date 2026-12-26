@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -43,6 +44,19 @@ func datenOrdner() string {
 	}
 	return filepath.Join(p, "Praxisherz")
 }
+
+// aufServer: Windows Server (auch als Domänencontroller) statt eines Arbeitsplatzes
+var aufServer = sync.OnceValue(func() bool {
+	v := struct {
+		size, major, minor, build, platform uint32
+		csd                                 [128]uint16
+		spMajor, spMinor, suite             uint16
+		art, reserviert                     byte
+	}{}
+	v.size = uint32(unsafe.Sizeof(v))
+	r, _, _ := syscall.NewLazyDLL("ntdll.dll").NewProc("RtlGetVersion").Call(uintptr(unsafe.Pointer(&v)))
+	return r == 0 && v.art > 1 // 1 = Arbeitsplatz
+})
 
 func versteckt(cmd *exec.Cmd) *exec.Cmd {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}

@@ -222,6 +222,7 @@ const ROUTEN = [
     '/verwaltung/t2med/probelesen' => [['GET', '/verwaltung/t2med/probelesen', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/t2med/probelesen', K_ADMIN, ['post' => ['nachname' => 'Test'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/gdt/alle.zip' => [['GET', '/verwaltung/t2med/gdt/alle.zip', K_ADMIN, ['ok' => [200, 404]]]],
     '#^/verwaltung/t2med/gdt/([a-z0-9-]{1,31})\.json$#D' => [['GET', '/verwaltung/t2med/gdt/kasse.json', K_ADMIN, ['ok' => [200, 404]]]],
+    '/verwaltung/schutz' => [['POST', '/verwaltung/schutz', K_ADMIN, ['post' => ['aktion' => 'bestaetigen', 'punkt' => 'router'], 'ok' => 303]]],
     '/verwaltung/wartung' => [['POST', '/verwaltung/wartung', K_ADMIN, ['post' => ['aktion' => 'aufraeumen', 'punkte' => ['pakete']], 'ausgelassen' => 'räumt den Server auf']]],
     '/verwaltung/neustart' => [['GET', '/verwaltung/neustart', K_ADMIN], ['POST', '/verwaltung/neustart', K_ADMIN, ['post' => ['aktion' => 'neustart'], 'ausgelassen' => 'startet den Server neu']]],
     '/verwaltung/praxis' => [['GET', '/verwaltung/praxis', K_ADMIN], ['POST', '/verwaltung/praxis', K_ADMIN, ['post' => ['name' => 'Praxis Eindringling'], 'ausgelassen' => 'ändert die Praxisdaten']]],

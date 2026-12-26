@@ -26,8 +26,9 @@ final class Diagnose {
     /**
      * @param array<string,array> $module geprüfte Modulbeschreibungen (Modules::all)
      * @param list<array> $punkte Einrichtungspunkte (title, state, optional)
+     * @param list<string> $ampeln „Schutz prüfen“: nur Ampel und Titel (Schutz::ampeln)
      */
-    public static function text(string $version, array $module, array $system, array $punkte, ?array $update, ?array $sicherung, string $firewall, ?int $zeit = null): string {
+    public static function text(string $version, array $module, array $system, array $punkte, ?array $update, ?array $sicherung, string $firewall, ?int $zeit = null, array $ampeln = []): string {
         $z = ['Praxisherz – Diagnose-Paket', 'Erstellt: ' . date('d.m.Y H:i', $zeit ?? time()),
             'Inhalt: Versionen, Auslastung, Einrichtungsstand, Update-Protokoll. Keine Patientendaten, keine Benutzernamen, keine Zugangsdaten, keine Netzadressen.', '',
             '== Versionen ==', 'Basis: ' . $version, 'PHP: ' . PHP_VERSION, 'System: ' . self::sauber(php_uname('s') . ' ' . php_uname('r') . ' ' . php_uname('m'))];
@@ -48,6 +49,8 @@ final class Diagnose {
         $z[] = count($punkte) - count($offen) . ' von ' . count($punkte) . ' Punkten erledigt.';
         foreach ($offen as $p) $z[] = '- ' . (($p['state'] ?? '') === 'error' ? 'FEHLER' : 'offen') . (!empty($p['optional']) ? ' (freiwillig)' : '') . ': ' . self::sauber((string)($p['title'] ?? ''));
         $z[] = '';
+        if ($ampeln) array_push($z, '== Schutz prüfen ==', ...array_map(static fn(string $a): string => '- ' . self::sauber($a), $ampeln));
+        if ($ampeln) $z[] = '';
         $z[] = '== Updates ==';
         if ($update) {
             $z[] = 'Kanal: ' . $update['channel'] . ', Zustand: ' . self::sauber((string)$update['state']) . ($update['step'] !== '' ? ', Schritt: ' . self::sauber((string)$update['step']) : '');

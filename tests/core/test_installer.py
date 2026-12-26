@@ -108,6 +108,10 @@ class Vorlagen(unittest.TestCase):
             self.assertIn(d, basedir)
         for unit in ('firewall', 'update', 'verbindungen', 'sicherung'):
             self.assertIn(f'/etc/systemd/system/praxisherz-{unit}.path', basedir)
+        # Jede Einheit, nach der eine Seite sieht: sonst hält sie den Dienst für nicht eingerichtet.
+        for f in (ROOT / 'core' / 'php').glob('*.php'):
+            for einheit in re.findall(r"static string \$\w+ = '(/etc/systemd/system/[^']+)'", f.read_text(encoding='utf-8')):
+                self.assertIn(einheit, basedir, f.name)
         self.assertFalse([e for e in basedir if not e.endswith('/') and not Path(e).name], 'Vorsilben gelten in PHP nicht')
 
     def test_notruf_stand(self):

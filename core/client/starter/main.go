@@ -82,6 +82,12 @@ func main() {
 				os.Exit(ende)
 			}
 			return
+		case agentBefehlName:
+			// Neue Fassung auf dem T2med-Server bestätigen (agent_neu.go): nur hier am Rechner, nur Administratoren
+			if ende := agentBefehl(datenOrdner(), os.Stdin, os.Stdout); ende != 0 {
+				os.Exit(ende)
+			}
+			return
 		case "--oeffnen":
 			if cfg, err := loadConfig(filepath.Join(datenOrdner(), "client.json")); err == nil {
 				_ = browserOeffnen(cfg, cfg.ServerAdresse+"/")

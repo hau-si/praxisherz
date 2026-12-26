@@ -28,12 +28,12 @@ final class T2medZuordnung {
         'antwort' => 'Die Antwort des Lizenzservers passt nicht. Bitte noch einmal versuchen und die Uhrzeit des Servers prüfen.',
     ];
     /** Was der Agent zurückmeldet, wenn er ein Paket nicht annimmt */
-    private const ABGELEHNT = ['unterschrift' => 'Die Unterschrift des Herstellers passt nicht.', 'aufbau' => 'Der Agent kann diese Zuordnung nicht lesen. Meist ist er zu alt.',
+    private const ABGELEHNT = ['unterschrift' => 'Die Unterschrift des Herstellers passt nicht.', 'aufbau' => 'Er kann sie nicht lesen. Eine neuere Fassung des Agents hat Ihr Praxisherz nicht. Bitte zuerst Praxisherz aktualisieren.',
         'abgelehnt' => 'Dort hat jemand diese Datei abgelehnt. Sie wird nicht noch einmal angeboten. War das ein Versehen? Dann wählen Sie die Datei direkt am T2med-Server aus, so wie unten unter „Datei von Hand einspielen“ beschrieben.',
         'pause' => 'Dort wurde gerade eine andere hochgeladene Datei abgelehnt. Er holt die nächste frühestens nach einer Stunde.',
         'gesperrt' => 'Dort wurden schon drei hochgeladene Dateien abgelehnt. Er nimmt erst wieder eine an, wenn jemand direkt am T2med-Server eine Datei auswählt, so wie unten unter „Datei von Hand einspielen“ beschrieben.'];
 
-    public function __construct(private Database $db, private Lizenz $lizenz) {}
+    public function __construct(private Database $db, private Lizenz $lizenz, private string $neu = '') {}
 
     /** @return array{geladen: ?array, da: ?array, hoechste: int, zuletzt: int, fehler: string, geprueft: int, zurueckgezogen: bool} */
     public function stand(): array {
@@ -52,14 +52,14 @@ final class T2medZuordnung {
     // ---- Selbst hochgeladen
     private function hand(): ZuordnungDatei { return new ZuordnungDatei($this->db); }
 
-    /** Die hochgeladene Datei prüfen und ablegen. Liefert, was der Person noch zu sagen ist. @throws Problem */
-    public function hochladen(string $roh, string $wer): string {
+    /** Die hochgeladene Datei prüfen und ablegen. Liefert, was der Person noch zu sagen ist. @param list<array> $pcs Arbeitsplaetze::liste() @throws Problem */
+    public function hochladen(string $roh, string $wer, array $pcs = []): string {
         $p = ZuordnungDatei::pruefen($roh); $s = $this->stand();
         if ($s['geladen'] !== null && hash('sha256', $p['roh']) === $s['geladen']['pruef'])
             throw new Problem('Diese Datei hat Praxisherz schon vom Hersteller geladen, mit Unterschrift. ' . ($this->hochgeladen()['gilt'] ?? false ? 'Entfernen Sie die andere hochgeladene Datei, dann gilt sie wieder.' : 'Sie brauchen nichts hochzuladen.'), 409);
         $this->hand()->speichern($p, $wer, $s['zuletzt']);
         return 'Hochgeladen.' . ($p['weg'] ? ' Weggelassen: ' . implode(', ', $p['weg']) . '. Das tragen Sie unter „Datensicherung“ ein.' : '')
-            . ($this->lizenz->stand()['wartet'] ?? false ? ' Praxisherz fragt gerade noch beim Hersteller nach. Wird dabei eine Fassung geladen, gilt die.' : '');
+            . ($this->lizenz->stand()['wartet'] ?? false ? ' Praxisherz fragt gerade noch beim Hersteller nach. Wird dabei eine Fassung geladen, gilt die.' : '') . $this->zuAlt($pcs);
     }
 
     public function entfernen(): void { $this->hand()->entfernen(); }
@@ -73,6 +73,31 @@ final class T2medZuordnung {
         if ($h !== null && $h['gilt']) return ['hand' => true, 'nummer' => 0, 'fassung' => $h['fassung'], 'pruef' => $h['pruef']];
         $g = $this->stand()['geladen'];
         return $g === null ? null : ['hand' => false] + $g;
+    }
+
+    // ---- Passt der Agent dort dazu?
+    /** Version, die der Agent für die geltende Datei mindestens braucht. */
+    private function braucht(): string {
+        $g = $this->gilt(); if ($g === null) return '';
+        $p = $this->paket();
+        $roh = $g['hand'] ? base64_decode((string)($p['inhalt'] ?? ''), true) : base64_decode((string)(json_decode((string)base64_decode((string)($p['daten'] ?? '')), true)['inhalt'] ?? ''), true);
+        $v = ZuordnungDatei::brauchtAgent((string)$roh);
+        return $g['hand'] && SicherungsWeg::alt($v ?: '0.0.0', '2.33.0') ? '2.33.0' : $v;      // Hochgeladenes nimmt der Agent erst ab 2.33.0
+    }
+
+    /** Gleich nach dem Hochladen: welcher Agent die geltende Datei nicht lesen kann. @param list<array> $pcs */
+    private function zuAlt(array $pcs): string {
+        $v = $this->braucht(); $o = '';
+        foreach ($pcs as $p) if ($this->darf((string)$p['id']) && SicherungsWeg::alt((string)$p['version'], $v)) $o .= ' Der Agent auf ' . $p['name'] . ' kann diese Datei noch nicht lesen: Dort läuft Version ' . $p['version'] . ', nötig ist mindestens ' . $v . '. '
+            . ($this->vonSelbst((string)$p['id']) ? 'Er aktualisiert sich gleich von selbst.' . ($p['online'] ? '' : ' Bitte den Rechner einschalten.') : 'Bitte zuerst dort aktualisieren, so wie unter „Zuordnung“ beschrieben.');
+        return $o;
+    }
+
+    /** Vor dem Laden vom Hersteller: Ist ein Agent älter als der in Praxisherz? Was die neue Datei braucht, weiß Praxisherz da noch nicht. Wer sich von selbst aktualisiert, zählt nicht. @param list<array> $pcs */
+    public function vorDemLaden(array $pcs): string {
+        $o = '';
+        foreach ($pcs as $p) if ($this->darf((string)$p['id']) && SicherungsWeg::alt((string)$p['version'], $this->neu) && !$this->vonSelbst((string)$p['id'])) $o .= ' Der Agent auf ' . $p['name'] . ' ist älter: Dort läuft Version ' . $p['version'] . ', neu ist ' . $this->neu . '. Oft kann nur der neue eine neue Zuordnung lesen.';
+        return $o === '' ? '' : 'Die Zuordnung wird geladen.' . $o . ' Bitte zuerst dort aktualisieren.';
     }
 
     // ---- Agent
@@ -105,6 +130,9 @@ final class T2medZuordnung {
         return is_array($m) ? $m : false;
     }
 
+    /** Ist dort noch keine Zuordnung eingespielt, aktualisiert sich der Agent wie auf jedem anderen PC von selbst. false auch, wenn Praxisherz es nicht weiß. */
+    public function vonSelbst(string $platz): bool { $m = $this->gemeldet($platz); return is_array($m) && $m['pruef'] === ''; }
+
     /** Das Paket, wie der Lizenzserver es unterschrieben hat, oder die hochgeladene Datei (ZuordnungDatei::paket). @return array<string, string>|null */
     public function paket(): ?array {
         if ($this->gilt()['hand'] ?? false) return $this->hand()->paket();
@@ -129,6 +157,11 @@ final class T2medZuordnung {
         $ds = new T2medDatensicherung($this->db); $offen = (bool)array_filter($gewaehlt, static fn(array $p): bool => $ds->offen((string)$p['id']));
         V::$status['Zuordnung'] = [$fertig && !$neu && !$offen, 'eingespielt', $gilt === null && !$fertig ? 'noch laden' : ($neu ? 'neue Fassung' : ($fertig ? 'Datensicherung prüfen' : 'noch einspielen'))];
         $o = '<h2>Zuordnung</h2><span id="zuordnung"></span>' . V::quellen('sicherung') . '<p>Die Zuordnungsdatei sagt dem Agent, wo in der Datensicherung was steht. Ohne sie liest er nichts. Praxisherz lädt sie vom Hersteller, mit gültiger Lizenz. Oder Sie laden sie selbst hoch.</p>';
+        $genannt = [];      // PCs, bei denen die Anleitung schon steht
+        foreach ($gewaehlt as $p) if (SicherungsWeg::alt((string)$p['version'], $this->neu)) {
+            $x = $this->veraltet($p, $gilt); $genannt[$p['id']] = $x[1];
+            $o .= $x[0]; if ($x[1]) V::$status['Zuordnung'] = [false, 'eingespielt', 'Agent zu alt'];
+        }
         if ($hoch !== null) $o .= self::hochHtml($hoch, $g);
         if ($g !== null && $h === null) $o .= '<p>' . ($hoch === null ? 'Geladen' : '<span class="tag ok">Es gilt</span> Vom Hersteller geladen') . ': <strong>Fassung ' . V::h(self::tag($g['fassung'])) . '</strong> (Nr. ' . $g['nummer'] . ') am ' . V::h(V::date($g['zeit'])) . '.' . ($da !== null && $da['nummer'] === $g['nummer'] && $s['fehler'] === '' && $s['geprueft'] > 0 ? ' Sie ist aktuell, nachgesehen am ' . V::h(V::date($s['geprueft'])) . '.' : '') . '</p>'
             . ($da !== null && $da['nummer'] === $g['nummer'] && $da['notiz'] !== '' ? '<p class="muted">Vom Hersteller: ' . V::h($da['notiz']) . '</p>' : '');
@@ -149,7 +182,7 @@ final class T2medZuordnung {
             . '<p><button type="button" class="secondary" data-zu-wahl>Datei auswählen</button><input type="file" accept=".json,application/json" data-zu-datei hidden></p><p class="muted">Endung .json, vom Hersteller von Praxisherz. Es ist keine Datei aus T2med.</p>'
             . '<p class="muted" data-zu-meldung role="status" hidden></p></form>';
         if ($gilt === null) $o .= '<h3>Oder die Datei selbst hochladen</h3>' . $ablage;
-        foreach ($gewaehlt as $p) $o .= ($x = $this->amServer($p, $gilt)) . $ds->html($p, $felder, $lesen, str_contains($x, self::schritte()));
+        foreach ($gewaehlt as $p) $o .= ($x = $this->amServer($p, $gilt, $genannt[$p['id']] ?? null)) . $ds->html($p + ['selbst' => $this->vonSelbst((string)$p['id'])], $felder, $lesen, str_contains($x, self::schritte()));
         if ($gilt !== null) $o .= '<details class="how"><summary>' . ($hoch === null ? 'Datei selbst hochladen, ohne Lizenzserver' : 'Andere Datei hochladen') . '</summary>' . $ablage . '</details>';
         return $o . '<details class="how"><summary>Ohne Internet: Datei von Hand einspielen</summary><p>Nur als Ersatz, wenn das Hochladen nicht geht. Lassen Sie sich die Zuordnungsdatei (Endung .json) vom Hersteller von Praxisherz geben und speichern Sie sie am T2med-Server.</p><ol class="steps">'
             . '<li><strong>Windows:</strong> Windows-Taste und R zusammen drücken, das hier einfügen und Enter drücken: <code>' . V::h(self::WINDOWS) . '</code>. Dann die Datei auswählen.</li>'
@@ -167,13 +200,27 @@ final class T2medZuordnung {
         return $o;
     }
 
-    /** Der nächste Schritt an diesem T2med-Server. $g = was gilt (gilt()) */
-    private function amServer(array $p, ?array $g): string {
+    /** Oben auf der Karte, vor den Knöpfen: Der Agent dort ist älter als der in Praxisherz. @return array{0: string, 1: bool} HTML; kann er die geltende Datei deshalb nicht lesen? */
+    private function veraltet(array $p, ?array $g): array {
+        $m = $this->gemeldet((string)$p['id']); $da = $g !== null && is_array($m) && $m['pruef'] === $g['pruef'];
+        $noetig = $g !== null && !$da && ($m === false || SicherungsWeg::alt((string)$p['version'], $this->braucht()) || (is_array($m) && $m['fehler'] === 'aufbau'));
+        $name = V::h((string)$p['name']);
+        if ($this->vonSelbst((string)$p['id'])) return ['<div class="notice warn" role="note"><p><strong>Agent auf ' . $name . ': dort ' . V::h((string)$p['version']) . ', neu ist ' . V::h($this->neu) . '.</strong> Er aktualisiert sich gleich von selbst.'
+            . ($p['online'] ? '' : ' Bitte den Rechner einschalten.') . ($noetig ? ' Danach holt er die ' . ($g['hand'] ? 'hochgeladene Datei' : 'geladene Zuordnung') . ' von selbst.' : '')
+            . '</p><p class="muted">Steht das nach einer Viertelstunde noch hier, <a href="#agent-neu">aktualisieren Sie ihn mit der Setup-Datei</a>.</p></div>', $noetig];
+        return ['<div class="' . ($noetig ? 'error' : 'notice warn') . '" role="note"><p><strong>Agent auf ' . $name . ': dort ' . V::h((string)$p['version']) . ', neu ist ' . V::h($this->neu) . '.</strong> '
+            . ($noetig ? ($m === false ? 'Er ist zu alt dafür' : ($g['hand'] && !($m['hand'] ?? false) ? 'Er ist zu alt für hochgeladene Dateien' : 'Er kann die ' . ($g['hand'] ? 'hochgeladene Datei' : 'geladene Zuordnung') . ' nicht lesen')) . '. Bitte zuerst dort aktualisieren. Danach holt er sie von selbst.' : 'Bitte zuerst dort aktualisieren, bevor Sie eine neue Zuordnung laden. Oft kann nur der neue Agent sie lesen.')
+            . '</p>' . ($noetig ? SicherungsSeite::anleitung((string)$p['version']) : '<p><a href="#agent-neu">So aktualisieren Sie ihn</a></p>') . '</div>', $noetig];
+    }
+
+    /** Der nächste Schritt an diesem T2med-Server. $g = was gilt (gilt()); $zuAlt = steht oben schon, dass er dafür zu alt ist? null = er ist nicht älter */
+    private function amServer(array $p, ?array $g, ?bool $zuAlt = null): string {
         $name = V::h((string)$p['name']); $m = $this->gemeldet((string)$p['id']);
         if ($g === null) return is_array($m) && $m['pruef'] !== '' ? '<p><span class="tag ok">eingespielt</span> auf ' . $name . (($m['nummer'] ?? 0) > 0 ? ' (Nr. ' . $m['nummer'] . ').' : ', von Hand. Wenn Sie hier laden, sehen Sie künftig auch neue Fassungen.') . '</p>' : '';
         if (is_array($m) && $m['pruef'] === $g['pruef']) return '<p><span class="tag ok">eingespielt</span> auf ' . $name . '.</p>';
-        if ($g['hand'] && is_array($m) && !($m['hand'] ?? false)) return '<div class="error" role="note"><p><strong>Der Agent auf ' . $name . ' ist zu alt für hochgeladene Dateien.</strong> Er nimmt nur an, was der Hersteller unterschrieben hat. Bitte zuerst dort aktualisieren:</p>' . SicherungsSeite::anleitung() . '</div>';
-        if ($m === false) return '<div class="error" role="note"><p><strong>Der Agent auf ' . $name . ' ist zu alt dafür.</strong> Bitte zuerst dort aktualisieren:</p>' . SicherungsSeite::anleitung() . '</div>';
+        if ($zuAlt === true) return '<p><span class="tag warn">wartet</span> auf den neuen Agent auf ' . $name . '.</p>';
+        if ($g['hand'] && is_array($m) && !($m['hand'] ?? false)) return '<div class="error" role="note"><p><strong>Der Agent auf ' . $name . ' ist zu alt für hochgeladene Dateien.</strong> Er nimmt nur an, was der Hersteller unterschrieben hat. Bitte zuerst dort aktualisieren:</p>' . SicherungsSeite::anleitung((string)$p['version']) . '</div>';
+        if ($m === false) return '<div class="error" role="note"><p><strong>Der Agent auf ' . $name . ' ist zu alt dafür.</strong> Bitte zuerst dort aktualisieren:</p>' . SicherungsSeite::anleitung((string)$p['version']) . '</div>';
         if (!$p['online']) return '<div class="notice warn" role="note">' . $name . ' ist nicht verbunden. Bitte den Rechner einschalten. Danach holt der Agent die Zuordnung von selbst.</div>';
         if ($m === null) return '<p>' . $name . ' hat sich noch nicht gemeldet. Bitte die Seite gleich noch einmal öffnen.</p>';
         if ($m['fehler'] !== '') return '<p class="error" role="alert">Der Agent auf ' . $name . ' nimmt die Zuordnung nicht an. ' . ($g['hand'] && $m['fehler'] === 'aufbau' ? 'Er kann diese Datei nicht lesen. Entweder fehlt etwas darin oder der Agent ist zu alt. Bitte lassen Sie sich die Datei noch einmal geben.' : self::ABGELEHNT[$m['fehler']]) . '</p>';

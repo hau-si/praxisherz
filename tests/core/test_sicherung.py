@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -182,6 +183,28 @@ class Sichern(Umgebung):
             self.assertTrue(stand.is_file(), f'{n} fehlt in der Sicherung')
             self.assertEqual(sqlite3.connect(stand).execute('SELECT v FROM t').fetchone()[0], n)
             self.assertFalse((out / str(self.t / 'data/core' / n).lstrip('/')).exists(), f'{n}: laufende Datei gehört nicht in die Sicherung')
+
+    def test_nie_zwei_zugleich(self):
+        """Die zweite wartet; sonst löschte sie den Stand der Datenbanken, den die erste gerade sichert."""
+        from praxisherz import update
+        gleichzeitig, drin, gesehen = [], [], []
+
+        def _backup(s):
+            drin.append(1)
+            gleichzeitig.append(len(drin))
+            gesehen.append(update.gehalten(self.s.STATE / '.lauf'))
+            time.sleep(0.2)
+            drin.pop()
+            return {'ok': True}
+        self.s.STATE.mkdir(parents=True, exist_ok=True)
+        with mock.patch.object(self.s, '_backup', _backup), mock.patch.object(self.s, 'settings', lambda: {'ziel': {'art': 'x'}}):
+            laeufe = [threading.Thread(target=self.s.backup) for _ in range(2)]
+            for t in laeufe:
+                t.start()
+            for t in laeufe:
+                t.join()
+        self.assertEqual((gleichzeitig, gesehen), ([1, 1], [True, True]))
+        self.assertFalse(update.gehalten(self.s.STATE / '.lauf'))
 
     def test_handys_nie_in_der_sicherung(self):
         # Gekoppelte Handys („Unterwegs“): Nach dem Zurückspielen wäre ein gesperrtes Handy sonst wieder frei

@@ -53,7 +53,7 @@ Sie brauchen den Praxisherz-Agent auf dem T2med-Server und die Zuordnung. Sie sa
 Öffnen Sie als Admin [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung). Wählen Sie den T2med-Server, lesen Sie die Warnung und klicken Sie auf [[Einschalten]].
 
 #### Zuordnung laden
-Auf derselben Seite unter „Zuordnung“ klicken Sie auf [[Zuordnung laden]]. Der Agent holt sie dann von selbst ab. Das dauert meist unter einer Minute.
+Auf derselben Seite unter „Zuordnung“ klicken Sie auf [[Zuordnung laden]]. Steht darüber, dass der Agent dort älter ist, aktualisieren Sie ihn zuerst. Der Agent holt sie dann von selbst ab. Das dauert meist unter einer Minute.
 
 #### Oder: Datei selbst hochladen
 Haben Sie die Zuordnungsdatei vom Hersteller bekommen (Endung .json), ziehen Sie sie in das Feld darunter oder klicken auf [[Datei auswählen]]. Das geht ohne Lizenzserver. Ist schon eine Zuordnung geladen, steht das Feld unten auf der Karte unter „Datei selbst hochladen“.
@@ -95,7 +95,8 @@ Geben Sie die Statistik für das letzte ganze Quartal noch einmal als Datei aus 
 - **„keine Antwort“:** Der T2med-Server hat sich zehn Minuten nicht gemeldet. Der Knopf ist wieder frei. Lesen Sie noch einmal und sehen Sie nach, ob der Rechner läuft.
 - **„nicht erlaubt“:** Die Zuordnungsdatei am T2med-Server erlaubt diesen Teil noch nicht, zum Beispiel „Hinweise je Patient“. Laden Sie die neueste Fassung und stimmen Sie am Server zu.
 - **Server ohne Internet:** Der Hersteller von Praxisherz kann Ihnen die Zuordnungsdatei auch schicken. Laden Sie sie dann selbst hoch. Der Weg ganz ohne Praxisherz steht auf derselben Seite ganz unten unter „Zuordnung“.
-- **Agent auf dem T2med-Server ist älter:** Dort aktualisiert er sich absichtlich nicht selbst. Wie es geht, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#agent-neu).
+- **Agent auf dem T2med-Server ist älter:** Dort aktualisiert er sich absichtlich nicht selbst. Ein Administrator bestätigt die neue Version direkt am T2med-Server. Unter Windows klickt er auf das Symbol von Praxisherz neben der Uhr und dann auf „Neue Agent-Version … bereit – hier klicken“ und im Fenster auf „Ja“. Unter Linux gibt er im Terminal ein: `sudo /opt/praxisherz-agent/praxisherz-starter --agent-aktualisieren`. Den Klick gibt es erst ab Agent 2.35.0. Ältere aktualisieren Sie noch einmal mit der Setup-Datei. Wie das geht, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#agent-neu).
+- **„Der Agent kann diese Datei noch nicht lesen“:** Aktualisieren Sie zuerst den Agent am T2med-Server. Danach holt er die Zuordnung von selbst, Sie brauchen sie nicht noch einmal zu laden.
 
 > Tipp: Soll der T2med-Server nichts übertragen, kann er die Summen als Datei speichern. In Windows drücken Sie die Windows-Taste und R zusammen und geben ein: `"C:\Program Files\Praxisherz\praxisherz-starter.exe" --sicherung-datei`. In Linux heißt der Befehl `sudo /opt/praxisherz-agent/praxisherz-starter --sicherung-datei`. Die Datei ziehen Sie unter [[Einlesen]] in das Feld.
 
@@ -423,7 +424,7 @@ Die Dokumentationen für Diabetes, KHK, Asthma, COPD und Osteoporose bezahlt die
 - **Keine Lücken lassen:** Fehlen zwei fällige Dokumentationen hintereinander, endet die Teilnahme. Dann braucht der Patient eine neue Einschreibung und eine neue Erstdokumentation. Als Lücke gilt auch, was dokumentiert, aber nicht rechtzeitig verschickt wurde. Praxisherz nennt, wie viele nach einer langen Pause kamen. Ob die Kasse jemanden ausgeschrieben hat, steht nicht in T2med.
 - **Näherung:** Die Beträge sind für das 4. Quartal 2025 belegt. Andere Quartale rechnet Praxisherz genauso. Eigene Beträge tragen Sie unter „Beträge und Regelstand“ ein.
 
-> Klappt nicht: Steht „DMP-Dokumentationen“ unter „Noch nicht drin“, fehlen die Zahlen vom T2med-Server. Aktualisieren Sie dort den Agent und spielen Sie eine neue Fassung der Zuordnung ein. Beides steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung).
+> Klappt nicht: Steht „DMP-Dokumentationen“ unter „Noch nicht drin“, fehlen die Zahlen vom T2med-Server. Aktualisieren Sie dort den Agent mit einem Klick am Symbol neben der Uhr und spielen Sie eine neue Fassung der Zuordnung ein. Beides steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung).
 
 ## Die 10 Voraussetzungen der Vorhaltepauschale {#voraussetzungen}
 Ab zwei erfüllten Voraussetzungen gibt es einen Zuschlag, ab acht einen höheren. Das gilt seit dem 1. Quartal 2026. Unter [[Vorhaltepauschale]] steht je Punkt, welcher Anteil der Fälle erreicht ist und welcher nötig ist. Das Fragezeichen nennt die Ziffern.

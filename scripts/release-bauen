@@ -6,6 +6,7 @@
 
 Nimmt nur Dateien, die in git erfasst sind (git ls-files). Basis: Version aus core/VERSION, Archiv mit core/, installer/ und den
 mitgelieferten Modulen (modules/, ohne Beispielmodul). Modul: Version aus modules/<id>/module.toml, Archiv mit modules/<id>/.
+Zeilen „- **Sicherheitsupdate:** …“ und „- **Von Hand:** …“ der Release-Notizen kommen als Kennzeichnung ins (unterschriebene) Manifest.
 Ergebnis: dist/<teil>-<version>.tar.gz und dist/<teil>-<version>.manifest.json
 """
 import argparse
@@ -59,6 +60,9 @@ def main() -> int:
             return 1
         version = m['module']['version']
         extra = {'core_api': [m['module']['core_api']]}
+    # Sicherheitsupdates aus den Release-Notizen: stehen im Manifest und sind damit mit unterschrieben.
+    notizen = ROOT / ('docs/RELEASE.md' if a.teil == 'core' else f'modules/{a.teil}/RELEASE.md')
+    extra.update(release.kennzeichen(notizen.read_text(encoding='utf-8')) if notizen.is_file() else {})
     archive, manifest = release.build(a.teil, version, a.kanal, sources, extra)
     n = release.names(a.teil, version)
     out = Path(a.ziel)

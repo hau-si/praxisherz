@@ -40,7 +40,7 @@ $eigen = ['ordner' => '/srv/demo/sicherung', 'werkzeug' => '/usr/local/bin/demo-
 check($seite() === '' && $holen($server) === null && $tun(['aktion' => 'suchen'])->status === 422, 'vor dem Einschalten nichts');
 $b->post('/verwaltung/t2med/auswertung', ['aktion' => 'an', 'gelesen' => '1', 'pc' => $id]);
 check(str_contains($seite(), 'noch nicht gemeldet'), 'noch keine Meldung');
-check($holen($server, null) === null && str_contains($h = $seite(), 'So aktualisieren Sie ihn</summary><ol') && !str_contains($h, '<form') && str_contains($ganz()->body, 'id="agent-neu"'), 'älterer Agent: Hinweis statt Formular');
+check($holen($server, null) === null && str_contains($h = $seite(), 'So aktualisieren Sie ihn</summary>') && str_contains($h, '<ol class="steps">') && !str_contains($h, '<form') && str_contains($ganz()->body, 'id="agent-neu"'), 'älterer Agent: Hinweis statt Formular');
 check($holen($server) === ['ordner' => '', 'werkzeug' => '', 'zeiten' => [], 'kennung' => '', 'suchen' => 'erst'] && $holen($empfang) === null, 'nur der T2med-Server; sucht einmal nach dem Einschalten');
 check(json_decode($agent('/agent/abholen', ['version' => '2.31.0', 'datensicherung' => (object)[]], $server['token'])->body, true)['datensicherung'] ?? null === null, 'nie ohne sein Zertifikat');
 [$uid] = $env->user('carla'); $c = new Browser($env, '192.0.2.11'); $c->web = static fn(): Web => $web($c->ip); $c->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);

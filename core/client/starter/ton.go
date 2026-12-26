@@ -153,6 +153,7 @@ type Ton struct {
 	melden                  func(text string) // fürs Protokoll: warum das Telefon hier gerade nicht geht (nie Namen oder Nummern)
 	standFehl               int
 	gemeldetWarum           string
+	serverGesagt            bool // tonServerText steht seit dem Start schon im Protokoll
 	lauf                    *tonLauf
 	lfd                     int
 	lageAlt                 string
@@ -238,9 +239,15 @@ type tonFern struct{ warum string }
 func (f *tonFern) Error() string { return errTonFern.Error() }
 func (f *tonFern) Unwrap() error { return errTonFern }
 
+// tonServerText: Auf einem Windows Server sitzt meist niemand an einem eigenen Platz; das Nein ist dort kein Fehler.
+const tonServerText = "nicht eingerichtet. Das ist auf einem Server normal (HTTP 403, zum Beispiel per Remotedesktop)"
+
 func tonAntwortWarum(code int) string {
 	switch code {
 	case http.StatusForbidden:
+		if aufServer() {
+			return tonServerText
+		}
 		return "abgelehnt (HTTP 403: Zertifikat dieses Rechners nicht eingetragen, Modul gesperrt oder kein Platz am Bildschirm, z. B. Remotedesktop)"
 	case http.StatusNotFound:
 		return "der Server kennt das noch nicht (HTTP 404: Modul Telefon ab 0.1.0-beta.198 nötig)"
@@ -262,7 +269,13 @@ func (t *Ton) warumMelden(warum string, fehler bool) {
 	}
 	still := warum == t.gemeldetWarum || (fehler && t.standFehl < 3)
 	if !still {
+		if warum == "" && t.gemeldetWarum == tonServerText { // war kein Fehler, also auch kein „geht wieder“
+			still = true
+		}
 		t.gemeldetWarum = warum
+		if warum == tonServerText {
+			still, t.serverGesagt = t.serverGesagt, true
+		}
 	}
 	t.mu.Unlock()
 	if still || t.melden == nil {

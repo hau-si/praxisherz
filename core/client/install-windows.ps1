@@ -238,7 +238,7 @@ Say 'läuft' 'Praxisherz-Agent (Drucker richtet er in den nächsten Minuten selb
 Start-Process -FilePath $exe -ArgumentList '--tray' | Out-Null  # läuft es schon, beendet sich der zweite Start sofort
 Say 'läuft' 'Symbol in der Taskleiste (bei ausgeblendeten Symbolen über den Pfeil neben der Uhr)'
 Write-Host ''
-if (Test-Path -LiteralPath (Join-Path $daten 'sicherung-zuordnung.json')) { Write-Host 'Eingerichtet. Dieser Rechner liest die T2med-Sicherung: Der Agent aktualisiert sich hier nicht selbst, dafür dieses Paket erneut ausführen.' }
+if (Test-Path -LiteralPath (Join-Path $daten 'sicherung-zuordnung.json')) { Write-Host 'Eingerichtet. Dieser Rechner liest die T2med-Sicherung. Neue Versionen des Agents bestätigen Sie hier selbst am Symbol neben der Uhr.' }
 else { Write-Host 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden; künftig aktualisiert sich alles selbst.' }
 Write-Host 'Für „Akte öffnen“: in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei C:\Praxisherz\GDT\AUFRUFi.gdt eintragen.'
 if ($wartet) { Write-Host ''; Write-Host "Noch ein Schritt: Dieser PC ($env:COMPUTERNAME) wartet auf die Freigabe. In Praxisherz unter Einrichtung → Arbeitsplätze auf „Freigeben“ klicken; danach geht es hier von selbst weiter." -ForegroundColor Yellow }

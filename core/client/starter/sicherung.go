@@ -821,7 +821,7 @@ func einspielen(ordner string, roh []byte, z *sZuordnung, jetzt time.Time) (stri
 
 // sicherungAus entfernt alles auf diesem Rechner; danach aktualisiert sich der Agent wieder von selbst. Ein Nein zu einer hochgeladenen Datei (sicherung_hand.go) bleibt gemerkt.
 func sicherungAus(ordner string) error {
-	weg := []string{filepath.Join(ordner, sDateiZuordnung), filepath.Join(ordner, sDateiVorgaben), filepath.Join(ordner, sDateiNummer), filepath.Join(ordner, sDateiFreigabe), filepath.Join(ordner, sDateiWunsch)}
+	weg := []string{filepath.Join(ordner, sDateiZuordnung), filepath.Join(ordner, sDateiVorgaben), filepath.Join(ordner, sDateiNummer), filepath.Join(ordner, sDateiFreigabe), filepath.Join(ordner, sDateiWunsch), filepath.Join(ordner, sDateiAgent)}
 	for _, l := range sLieferungen {
 		weg = append(weg, standDatei(ordner, l))
 	}

@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.22.0-beta.503",
+    "punkte": [
+      {
+        "titel": "Ankündigung vor einem Neustart",
+        "text": "Muss der Server wegen eines Sicherheitsupdates neu starten, steht das zehn Minuten vorher auf jeder offenen Seite. Bitte speichern Sie dann.",
+        "link": "/hilfe/schutz#neustart"
+      },
+      {
+        "titel": "Schutz prüfen",
+        "text": "Eine Liste mit Ampel zeigt, was am Schutz der Patientendaten noch fehlt. Ein Knopf führt gleich an die richtige Stelle.",
+        "link": "/verwaltung/sicherheit?bereich=schutz",
+        "modul": "admin"
+      },
+      {
+        "titel": "Sicherheitsupdates von selbst",
+        "text": "Signierte Sicherheitsupdates spielt der Server selbst ein. Wartet eines auf Sie, steht es rot auf der Startseite.",
+        "link": "/verwaltung/updates",
+        "modul": "admin"
+      },
+      {
+        "titel": "Agent am T2med-Server mit einem Klick aktualisieren",
+        "text": "Einmal noch mit der Setup-Datei, danach genügt am T2med-Server ein Klick auf das Symbol neben der Uhr.",
+        "link": "/verwaltung/t2med?reiter=auswertung",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.502",
     "punkte": [
       {

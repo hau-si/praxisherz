@@ -27,7 +27,8 @@ final class ModuleAdmin {
                 'requires' => array_values(array_filter((array)($m['requires'] ?? []), fn($r) => is_string($r) && preg_match(self::ID, $r))),
                 'dienste' => array_values(array_filter(array_map(static fn($d) => is_array($d) && is_string($d['name'] ?? null) && preg_match('/^[A-Za-z0-9@_.-]{1,80}$/D', $d['name'])
                     ? ['name' => $d['name'], 'aktiv' => is_bool($d['aktiv'] ?? null) ? $d['aktiv'] : null] : null, (array)($m['dienste'] ?? [])))),
-                'update' => $u ? ['version' => (string)$u['version'], 'source' => ($u['source'] ?? '') === 'github' ? 'github' : 'mitgeliefert', 'signed' => $u['signed'] ?? null] : null];
+                'update' => $u ? ['version' => (string)$u['version'], 'source' => ($u['source'] ?? '') === 'github' ? 'github' : 'mitgeliefert', 'signed' => $u['signed'] ?? null,
+                    'sicher' => self::sicher($u)] : null];
         };
         $installed = array_values(array_filter(array_map($clean, (array)($s['installed'] ?? []))));
         $available = array_values(array_filter(array_map($clean, (array)($s['available'] ?? []))));
@@ -38,10 +39,16 @@ final class ModuleAdmin {
         $last = $last !== null ? View::frisch($last) : null;
         $log = @file_get_contents(self::$state . '/module.log');
         $lines = is_string($log) ? array_slice(preg_split('/\R/', rtrim($log)), -20) : [];
-        return ['installed' => $installed, 'available' => $available, 'zu_neu' => array_values(array_filter(array_map($clean, (array)($s['zu_neu'] ?? [])))), 'running' => $running, 'pending' => is_file($this->request()), 'last' => $last,
+        return ['versuche' => array_map('intval', (array)($s['sicherheit_versuche'] ?? [])), 'seit' => array_map('intval', (array)($s['sicherheit_seit'] ?? [])), 'installed' => $installed, 'available' => $available, 'zu_neu' => array_values(array_filter(array_map($clean, (array)($s['zu_neu'] ?? [])))), 'running' => $running, 'pending' => is_file($this->request()), 'last' => $last,
             'checked_at' => (int)($s['checked_at'] ?? 0), 'error' => isset($s['error']) ? mb_substr((string)$s['error'], 0, 300) : null,
             'service' => is_file(self::$unit), 'auto' => ($s['auto'] ?? true) !== false,
             'log' => array_map(static fn($l) => mb_substr((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]/', '', $l), 0, 300), $lines)];
+    }
+
+    /** Wartendes Sicherheitsupdate eines Moduls (module._kennzeichen); seine Version kann älter sein als das Angebot. @return ?array{version:string,signed:bool,hand:bool} */
+    private static function sicher(array $u): ?array {
+        $s = is_array($u['sicher'] ?? null) && (int)($u['sicherheit'] ?? 0) > 0 ? $u['sicher'] : null;
+        return $s === null ? null : ['version' => mb_substr((string)($s['version'] ?? ''), 0, 40), 'signed' => ($s['signed'] ?? null) !== false, 'hand' => ($s['von_hand'] ?? false) === true];
     }
 
     /** Anzahl installierter Module mit neuerer Version (für das Menü). */

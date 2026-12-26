@@ -16,6 +16,8 @@ import (
 	"time"
 )
 
+var aufServer = func() bool { return false } // nur für Windows Server (Zeilen im Protokoll); Tests setzen es
+
 func prozessLeise(*exec.Cmd)     {}
 func besitzerAdmin(string) error { return nil } // gehört schon root (sudo)
 func dateiFrei(pfad string) bool { return true }
@@ -77,6 +79,29 @@ func sZustimmung(text string, ein io.Reader, aus io.Writer) bool {
 		return false
 	}
 	return true
+}
+
+// agentBefehl: --agent-aktualisieren. Zeigt die alte und die neue Fassung; nur ein ausgeschriebenes „ja“ zählt.
+func agentBefehl(ordner string, ein io.Reader, aus io.Writer) int {
+	fehler := func(err error) int { fmt.Fprintln(aus, err); return 1 }
+	if os.Geteuid() != 0 && sBesitzer == 0 {
+		fmt.Fprintln(aus, "Bitte mit sudo ausführen.")
+		return 1
+	}
+	n, err := agentWartet(ordner, time.Now())
+	if err != nil {
+		return fehler(err)
+	}
+	fmt.Fprintf(aus, "%s\n\nJetzt aktualisieren? Bitte „ja“ eingeben, alles andere = später: ", agentFrageText(n))
+	if zeile, _ := bufio.NewReader(ein).ReadString('\n'); !strings.EqualFold(strings.TrimSpace(zeile), "ja") {
+		fmt.Fprintln(aus, "Nichts geändert.")
+		return 1
+	}
+	if err := agentZustimmen(ordner, n, time.Now()); err != nil {
+		return fehler(err)
+	}
+	fmt.Fprintln(aus, agentFertigText)
+	return 0
 }
 
 // sicherungBefehl: --sicherung-einrichten [Zuordnungsdatei] (ohne Datei: was auf Zustimmung wartet), --sicherung-datei [Ziel], --sicherung-aus. Rückgabe: Ende-Code

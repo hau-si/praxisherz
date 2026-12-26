@@ -33,6 +33,24 @@ Beta-Versionen ohne Signatur, wenn ein Admin das im Beta-Kanal ausdrücklich zug
 - Stabil: Endversion (ohne `-beta`) nach `main` bringen und dort den Tag setzen (nächster Abschnitt). Server im stabilen Kanal sehen
   nur diese Releases.
 
+## Sicherheitsupdate kennzeichnen
+
+Schließt eine Version eine Sicherheitslücke, steht in ihrem Abschnitt der Release-Notizen (`docs/RELEASE.md` bzw. `modules/<id>/RELEASE.md`) genau eine
+solche Zeile, neutral und **ohne Hinweis, wie sich die Lücke ausnutzen ließe**:
+
+    - **Sicherheitsupdate:** Schließt eine Lücke bei der Anmeldung.
+
+`scripts/release-bauen` schreibt daraus `sicherheit` ins Manifest, mit allen gekennzeichneten früheren Versionen; so zählt auch eine übersprungene. Das
+Manifest wird mit unterschrieben, der Text auf der GitHub-Seite entscheidet nichts. Der Lizenzserver reicht das Manifest unverändert durch.
+Praxisherz meldet das Update rot und spielt es von selbst ein – **aber nur mit gültiger Signatur**. Sicherheitsupdates deshalb auch im Beta-Kanal signieren
+(`release-signieren`, `.sig` an das Release hängen).
+
+Verlangt eine Version einen Schritt von Hand (zum Beispiel einmal `install.sh`), kommt dazu `- **Von Hand:** Einmal install.sh ausführen.` Dann wird nichts von
+selbst eingespielt, nur gemeldet.
+
+Die tägliche Prüfung `.github/workflows/sicherheit.yml` sieht Fremdpakete nach und führt höchstens ein offenes Issue „Fremdpakete prüfen“. Entweder das Paket
+erhöhen oder, wenn die Lücke Praxisherz nicht betrifft, mit Grund und Ablaufdatum (höchstens ein halbes Jahr) in `.github/sicherheit-ausnahmen.json` eintragen.
+
 ## Je Release der Basis (über GitHub Actions)
 
 1. Version in `core/VERSION` erhöhen, `docs/RELEASE.md` ergänzen, alle Tests grün, committen und pushen.

@@ -468,11 +468,10 @@ func (t *trayZustand) knopfGedrueckt(k Teil) {
 		go func() { _ = exec.Command("notepad.exe", datei).Start() }()
 	case "zuordnung": // Zuordnung des Herstellers ansehen und zustimmen: eigenes Fenster, fragt Windows nach Administratorrechten
 		t.schliessen()
-		go func() {
-			if exe, err := os.Executable(); err == nil {
-				_ = exec.Command(exe, "--sicherung-einrichten").Start()
-			}
-		}()
+		selbstStarten("--sicherung-einrichten")
+	case "agent": // Neue Fassung auf dem T2med-Server ansehen und bestätigen, ebenso mit Administratorrechten
+		t.schliessen()
+		selbstStarten(agentBefehlName)
 	case "alte": // Alte Drucker entfernen – nur nach Rückfrage; der Agent prüft vor dem Löschen erneut, ob sie alt sind.
 		// Die Rückfrage selbst (MessageBox) ist bewusst modal: Das soll hier auf eine Antwort warten.
 		namen := t.ansicht.Entfernen
@@ -499,6 +498,15 @@ func (t *trayZustand) knopfGedrueckt(k Teil) {
 	default:
 		t.fensterAktion(k)
 	}
+}
+
+// selbstStarten: dieses Programm mit einem Befehl, im Hintergrund (siehe knopfGedrueckt)
+func selbstStarten(befehl string) {
+	go func() {
+		if exe, err := os.Executable(); err == nil {
+			_ = exec.Command(exe, befehl).Start()
+		}
+	}()
 }
 
 // tonHolen: Stand des Telefons im Agent für die unterste Zeile; true = er hat sich geändert.

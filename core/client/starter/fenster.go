@@ -487,7 +487,7 @@ func (f *Fenster) bauen() ([]Teil, float64) {
 			grund, schrift = 0xe6eefb, 0x1f4f82
 		}
 		satz := z.Titel + ": " + z.Wert
-		if z.Titel == sZeileTitel {
+		if z.Titel == sZeileTitel || z.Titel == agentZeileTitel {
 			satz = z.Titel + " " + z.Wert
 		}
 		h := 10 + 16*float64(1+len([]rune(satz))/34)
@@ -498,6 +498,9 @@ func (f *Fenster) bauen() ([]Teil, float64) {
 		}
 		if z.Titel == sZeileTitel {
 			aktion("zuordnung", "", 0)
+		}
+		if z.Titel == agentZeileTitel {
+			aktion("agent", "", 0)
 		}
 		y += h + 1
 	}

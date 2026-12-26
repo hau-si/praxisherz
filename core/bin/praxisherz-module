@@ -21,9 +21,10 @@ def main(argv: list[str]) -> int:
         mo.handle()
         return 0
     if argv in (['pruefen'], ['pruefen', '--sofort']):
-        s = mo.check()
+        s = mo.pruefen() if argv == ['pruefen'] else mo.check()
         # Der stündliche Dienst (praxisherz-module-pruefen, schreibgeschütztes System) ermittelt nur das Angebot.
-        # Installiert wird mit --sofort (Installer von Hand) oder über „automatisch“ (nachts, nach einem Basis-Update).
+        # Installiert wird mit --sofort (Installer von Hand), über „automatisch“ (nachts, nach einem Basis-Update) oder,
+        # nur bei Sicherheitsupdates und zu jeder Uhrzeit, über praxisherz-module-anwenden.service (angestoßen in pruefen()).
         if argv == ['pruefen', '--sofort']:
             mo.auto_update()
         return 1 if s.get('error') else 0

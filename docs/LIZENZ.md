@@ -67,8 +67,11 @@ Verwaltung ─▶ Lizenzserver (daten/lizenzen.sqlite) ── unterschrieben ─
     Mensch dort. Ein Nein wird gemerkt (`sicherung-abgelehnt.json`): dieselbe Datei nie wieder, eine andere erst nach einer Stunde, nach dem dritten Nein keine mehr, bis dort jemand selbst eine Datei auswählt. Unterschriebene
     sind davon nicht betroffen.
   - **Agents bis 2.32.0** kennen den Weg nicht (Feld `hand` fehlt in ihrer Meldung) und bekommen nichts angeboten; die Seite sagt, dass der Agent zuerst aktualisiert werden muss.
-- **Neuer Schlüssel des Lizenzservers:** Der Agent auf dem T2med-Server aktualisiert sich nicht selbst. Einen neuen Schlüssel deshalb zuerst zusätzlich ausliefern (beide Ordner) und erst damit
+- **Neuer Schlüssel des Lizenzservers:** Der Agent auf dem T2med-Server aktualisiert sich nur, wenn dort ein Administrator zustimmt. Einen neuen Schlüssel deshalb zuerst zusätzlich ausliefern (beide Ordner) und erst damit
   unterschreiben, wenn die Agents dort aktualisiert sind.
+- **Neue Fassung des Agents auf dem T2med-Server** (`agent_neu.go`, ab Agent 2.35.0): Mit eingespielter Zuordnung aktualisiert er sich nie von selbst. Er zeigt eine neuere Fassung am Symbol; ein Administrator bestätigt sie dort
+  (`--agent-aktualisieren`). Die Zustimmung liegt in `sicherung-agent.json` (Prüfsumme, Version, Zeit), nur für Administratoren und das System schreibbar; sie gilt für genau diese Prüfsumme, einmal und höchstens eine Stunde. Aus Praxisherz heraus geht
+  es nicht. Grenze: Das Programm trägt keine Unterschrift des Herstellers. Ein übernommener Praxisserver könnte eines anbieten; sagt am T2med-Server jemand Ja, läuft es dort. Das Fenster sagt deshalb, wann man zustimmen soll.
 - **Zurückziehen:** Praxisserver geben die Datei nicht mehr weiter. Schon eingespielte bleiben und werden nicht aus der Ferne entfernt.
 - **Eine Datei für alle Praxen:** Ordner der Sicherungen, Leseprogramm und Uhrzeiten (`sicherung.ordner|werkzeug|zeiten`) dürfen fehlen, nur `muster` ist Pflicht. Jede Praxis trägt sie in Praxisherz ein
   (`docs/MODUL-SCHNITTSTELLE.md`, „Datensicherung je T2med-Server“); die unterschriebene Datei bleibt dabei unverändert. Beim Hochladen weist der Lizenzserver auf solche Angaben hin und

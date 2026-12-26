@@ -1,0 +1,18 @@
+# Praxisherz: Neustart nach Sicherheitsupdates von Ubuntu (root). Läuft nur, wenn Ubuntu einen Neustart verlangt oder einer vorbereitet ist.
+[Unit]
+Description=Praxisherz Neustart nach Sicherheitsupdates
+ConditionPathExists=|/run/reboot-required
+ConditionPathExists=|/var/lib/praxisherz/wartung/neustart-offen
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-neustart lauf
+TimeoutStartSec=300
+SyslogLevel=notice
+LogLevelMax=notice
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native

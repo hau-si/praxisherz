@@ -149,7 +149,7 @@ final class T2medDatensicherung {
         $id = (string)$pc['id']; $name = V::h((string)$pc['name']); $c = $this->conf($id); $m = $this->gemeldet($id);
         $o = '<h3 id="datensicherung">Datensicherung auf ' . $name . '</h3>' . V::quellen('sicherung') . '<p>Hier steht, wo T2med seine Sicherungen ablegt und womit der Agent sie liest. Er liest nur, er ändert nichts.</p>';
         if ($m === null) return $o . '<p class="muted">' . $name . ' hat sich noch nicht gemeldet. Bitte die Seite gleich noch einmal öffnen.</p>';
-        if ($m === false) return $o . '<p class="muted">Von hier aus einstellen geht erst, wenn der Agent dort aktualisiert ist. Bis dahin gelten die Angaben aus der Zuordnungsdatei.</p><details class="how"><summary>So aktualisieren Sie ihn</summary>' . SicherungsSeite::anleitung() . '</details>';
+        if ($m === false) return $o . '<p class="muted">Von hier aus einstellen geht erst, wenn der Agent dort aktualisiert ist. Bis dahin gelten die Angaben aus der Zuordnungsdatei.</p>' . (!empty($pc['selbst']) ? '' : '<details class="how"><summary>So aktualisieren Sie ihn</summary>' . SicherungsSeite::anleitung((string)($pc['version'] ?? '')) . '</details>');
         $o .= $this->lage($pc, $c, $m, $lesen, $schritte);
         // Vorbelegen: gespeichert, sonst was dort schon gilt, sonst was der Agent gefunden hat (nur, wenn es noch nicht läuft)
         $f = $c['fund']; $eigen = $m['eigen'] ?? ['ordner' => '', 'werkzeug' => '', 'zeiten' => []];

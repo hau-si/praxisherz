@@ -135,14 +135,21 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 		v.Zeilen = append(v.Zeilen, Zeile{"Verbindung", kuerzen(s.Fehler, 90), Rot})
 	}
 	if vorhanden && s.AktualisierungFehler != "" && !wirdAktualisiert && !alt {
-		v.Zeilen = append(v.Zeilen, Zeile{"Aktualisierung", "gescheitert: " + kuerzen(s.AktualisierungFehler, 100) + " – neuer Versuch in 10 Minuten", Gelb})
+		danach := " – neuer Versuch in 10 Minuten"
+		if s.AgentNeu != nil {
+			danach = " – die bisherige Version läuft weiter, bitte noch einmal versuchen"
+		}
+		v.Zeilen = append(v.Zeilen, Zeile{"Aktualisierung", "gescheitert: " + kuerzen(s.AktualisierungFehler, 100) + danach, Gelb})
 	}
 	if vorhanden {
+		if !wirdAktualisiert && !alt {
+			v.Zeilen = append(v.Zeilen, agentZeile(s.AgentNeu, runtime.GOOS)...)
+		}
 		switch {
 		case len(s.Drucker) == 0:
 			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", "keine virtuellen Drucker in Praxisherz", Grau})
 		case s.DruckerOk && strings.HasPrefix(s.DruckerTxt, druckerServerText):
-			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", "auf diesem Server nicht eingerichtet (meist nicht nötig)", Grau})
+			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", "nicht eingerichtet, auf einem Server normal", Grau})
 		case s.DruckerOk:
 			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", strings.Join(s.Drucker, ", "), Gruen})
 		default:

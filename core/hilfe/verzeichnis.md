@@ -109,7 +109,7 @@ Klicken Sie auf [[Auswahl speichern]]. Der T2med-Server liest neu. Danach sehen 
 - **Ein Altpatient kommt wieder:** Sobald eine Ziffer eingetragen ist, steht er nach der nächsten Sicherung von selbst im Verzeichnis.
 - **Altpatienten stehen schon im Verzeichnis:** Sie bleiben, werden aber nicht mehr aktualisiert. Unter „Welche Patienten?“ können Sie sie entfernen. Wer dort etwas von Hand Eingetragenes, einen Wunsch, eine Einwilligung, ein Heim, einen Recall oder einen Hausbesuch hat, bleibt immer.
 
-> Klappt nicht: Steht dort „Der Agent auf dem T2med-Server ist zu alt“, aktualisieren Sie ihn und lesen Sie dann oben unter „Lesen“ noch einmal. Bis dahin übernimmt Praxisherz nichts.
+> Klappt nicht: Steht dort „Der Agent auf dem T2med-Server ist zu alt“, aktualisieren Sie ihn dort mit einem Klick am Symbol neben der Uhr ([so geht es](/verwaltung/t2med?reiter=auswertung#agent-neu)) und lesen Sie dann oben unter „Lesen“ noch einmal. Bis dahin übernimmt Praxisherz nichts.
 
 ## Nummer eines Krankenhauses oder Pflegeheims speichern {#feste-nummern}
 

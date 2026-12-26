@@ -39,6 +39,21 @@ def vorher(jobs: dict, job: str) -> set[str]:
 
 @unittest.skipIf(yaml is None, 'python3-yaml nicht installiert')
 class Workflows(unittest.TestCase):
+    def test_taegliche_pruefung_liest_nur(self):
+        w = laden('sicherheit.yml')
+        an = w.get('on', w.get(True))                    # YAML 1.1 liest „on“ als true
+        self.assertEqual(set(an), {'schedule', 'workflow_dispatch'})
+        self.assertEqual(w['permissions'], {'contents': 'read'})
+        self.assertNotIn('permissions', w['jobs']['pruefen'])
+        melden = w['jobs']['melden']
+        self.assertEqual(melden['permissions'], {'issues': 'write'})
+        self.assertFalse([s for s in melden['steps'] if 'uses' in s])      # der Job mit Schreibrecht führt nichts aus dem Repository aus
+        roh = (WF / 'sicherheit.yml').read_text(encoding='utf-8')
+        for u in re.findall(r'uses: (\S+)', roh):
+            self.assertRegex(u, r'^actions/[a-z-]+@[0-9a-f]{40}$')
+        self.assertNotRegex(roh, r'git (push|commit)|gh (release|pr)|contents: write')
+        self.assertNotIn('secrets.', roh)
+
     def test_schreibrecht_nur_zum_veroeffentlichen(self):
         for name in ('beta.yml', 'release.yml'):
             w = laden(name)

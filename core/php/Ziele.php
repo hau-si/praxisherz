@@ -94,6 +94,7 @@ final class Ziele {
         'module' => ['Einrichtung → Module', '/verwaltung/module', 'admin', 'Module öffnen'],
         'modul' => ['Einrichtung → Module → %s', '/verwaltung/module#m-%s', 'admin', 'Modul installieren'],
         'sicherheit' => ['Einrichtung → Sicherheit', '/verwaltung/sicherheit', 'admin', 'Sicherheit öffnen'],
+        'schutz' => ['Einrichtung → Sicherheit → Schutz prüfen', '/verwaltung/sicherheit?bereich=schutz', 'admin', 'Schutz prüfen'],
         'virenschutz' => ['Einrichtung → Sicherheit → Virenschutz', '/verwaltung/sicherheit?bereich=viren', 'admin', 'Virenschutz einrichten'],
         'firewall' => ['Einrichtung → Sicherheit → Firewall', '/verwaltung/sicherheit?bereich=firewall', 'admin', 'Firewall öffnen'],
         'karten-t2med' => ['Einrichtung → Sicherheit → Karten → Anmeldung in T2med', '/verwaltung/sicherheit?bereich=karte#karten-t2med', 'admin', 'Anmeldung in T2med einschalten'],

@@ -209,7 +209,7 @@ $istServer = try { (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).Pro
 if ($todo.Count -and $istServer) {
     $feature = try { Get-WindowsFeature -Name Internet-Print-Client -ErrorAction Stop } catch { $null }
     if ($feature -and !$feature.Installed) {
-        Write-Output 'Drucker: auf diesem Windows Server nicht eingerichtet (dort meist nicht nötig). Falls doch: im Server-Manager das Feature „Internetdruckclient“ hinzufügen.'
+        Write-Output 'Drucker: auf diesem Windows Server nicht eingerichtet. Das ist auf einem Server normal. Nur wenn Sie von hier drucken wollen: im Server-Manager das Feature „Internetdruckclient“ hinzufügen.'
         exit 0
     }
 }

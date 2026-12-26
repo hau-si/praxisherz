@@ -55,7 +55,7 @@ final class Overview {
     public static function needed(array $i): bool { return $i['state'] !== 'done' && !$i['optional'] && empty($i['ignoriert']); }
 
     public function __construct(private Database $db, private Users $users, private Modules $modules, private ?Firewall $firewall = null,
-        private ?Updates $updates = null, private ?Connections $connections = null, private ?Backup $backup = null, private ?Config $config = null) {}
+        private ?Updates $updates = null, private ?Connections $connections = null, private ?Backup $backup = null, private ?Config $config = null, private ?ModuleAdmin $module = null) {}
 
     /** Punkte, die nach einer Änderung des Servernamens erneut erledigt werden müssen: Schlüssel => Zeitpunkt der Änderung. */
     private function again(): array {
@@ -132,6 +132,8 @@ final class Overview {
         'Probe-Wiederherstellung erfolgreich' => ['web', true, 'sicherung'],
         'Schreibgeschützte Schnappschüsse am NAS' => ['nas', true, 'sicherung'],
         'Firewall eingeschaltet' => ['web', false, 'betrieb'],
+        'Sicherheitsupdate einspielen' => ['web', false, 'betrieb'],
+        'Neustart des Servers' => ['web', false, 'betrieb'],
         'Updates: kürzlich' => ['web', false, 'betrieb'],
         'Updates: Signaturprüfung' => ['web', true, 'betrieb'],
     ];
@@ -218,6 +220,9 @@ final class Overview {
             $out[] = self::item('Updates: kürzlich nach neuen Versionen gesehen', $u['checked_at'] > time() - 3 * 86400 && !$u['error'] ? 'done' : ($u['error'] ? 'error' : 'open'),
                 $u['error'] ? (string)$u['error'] : ($u['checked_at'] ? 'Zuletzt ' . View::date($u['checked_at']) : 'Noch nie'), '/verwaltung/updates');
         }
+        // Nur, was auf den Admin wartet: Praxisherz spielt gekennzeichnete, signierte Updates sonst selbst ein und startet den Server selbst neu.
+        foreach ((new Sicherheitsupdate($this->updates, $this->module))->offen() as $o) if ($o['wartet']) $out[] = self::item('Sicherheitsupdate einspielen: ' . $o['name'], 'error', 'Version ' . $o['version'] . '. ' . $o['grund'], $o['link']);
+        if ($n = ServerNeustart::offen()) $out[] = self::item('Neustart des Servers: ' . $n[0], 'error', $n[1], '/verwaltung/server?bereich=neustart#sicherheitsupdates');
         if (VerzeichnisAbgleich::wartet($this->db)) $out[] = self::item('Patientenverzeichnis aus T2med: bitte entscheiden', 'error', 'Der Abgleich mit der Datensicherung wartet auf Ihre Bestätigung', VerzeichnisAbgleichSeite::HIER);
         // Nur wenn es eng wird: Bei voller Platte speichert kein Modul mehr, Sicherung und Updates scheitern.
         $platte = self::$platte ?? (new SystemStatus(dir: $this->db->directory))->read()['disk'];

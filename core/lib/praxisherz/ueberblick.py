@@ -15,6 +15,7 @@ import time
 
 from . import dateien
 from . import manifest
+from . import schutz
 from pathlib import Path
 
 # runuser liegt in /usr/sbin; der Dienst hat nicht immer sbin im PATH: absoluten Pfad bestimmen.
@@ -110,7 +111,10 @@ def _write(path: Path, data: dict) -> None:
 
 
 def collect() -> int:
+    verlangt = REQUEST.exists()
     REQUEST.unlink(missing_ok=True)
+    if RUNAS:                            # Messwerte für „Schutz prüfen“ (nicht in Tests der Haken)
+        schutz.messen(sofort=verlangt)
     try:
         registry = manifest.registry_lesen(MODULES)['modules']
     except manifest.Unsicher:

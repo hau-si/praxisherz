@@ -50,6 +50,8 @@ final class UebersichtSeite {
         if ($this->sicherung !== null) $z[] = ['was' => 'Fehler bei der Datensicherung', 'an' => $sich, 'noetig' => true, 'hinweis' => '', 'link' => '/verwaltung/sicherung#benachrichtigung'];
         $z[] = ['was' => 'Speicherplatz wird knapp', 'an' => $sich ?: $grenze, 'noetig' => true, 'hinweis' => $sich ? 'wie bei der Datensicherung' : '',
             'link' => $this->sicherung !== null ? '/verwaltung/sicherung#benachrichtigung' : '/verwaltung/verbindungen?v=grenzen'];
+        $z[] = ['was' => 'Sicherheitsupdate wartet oder eingespielt, Neustart des Servers', 'an' => $sich ?: $grenze, 'noetig' => true, 'hinweis' => $sich ? 'wie bei der Datensicherung' : '',
+            'link' => $this->sicherung !== null ? '/verwaltung/sicherung#benachrichtigung' : '/verwaltung/verbindungen?v=grenzen'];
         $z[] = ['was' => 'Monatsgrenze für SMS, Briefe oder KI', 'an' => $begrenzt ? $grenze : [], 'noetig' => $begrenzt, 'hinweis' => $begrenzt ? '' : 'keine Grenze eingestellt', 'link' => '/verwaltung/verbindungen?v=grenzen'];
         $z[] = ['was' => 'Guthaben beim Anbieter wird knapp', 'an' => $guthaben ? $grenze : [], 'noetig' => $guthaben, 'hinweis' => $guthaben ? '' : 'keine Schwelle eingestellt', 'link' => '/verwaltung/verbindungen?v=grenzen#guthaben'];
         return $z;

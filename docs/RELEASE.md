@@ -1,5 +1,27 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.503
+
+- **Nur die Basis aktualisieren.** Einmal `install.sh` ist beim Update über die Weboberfläche nicht nötig; der neue Zeitgeber `praxisherz-neustart.timer` kommt mit.
+- **Neu: Einrichtung → Sicherheit → „Schutz prüfen“.** Eine Liste mit Ampel, das Wichtigste zuerst: Authenticator-App, Verschlüsselung, Sicherung, Firewall, Updates, Neustart, Konten, Löschfristen und mehr. Zu jedem Punkt ein Satz und ein Knopf. Was Praxisherz nicht erkennen kann, haken Sie ab; nach einem Jahr fragt es neu.
+- **Sicherheitsupdates von Praxisherz sind jetzt gekennzeichnet.** Wartet eines, steht auf der Startseite eine rote Karte, und Admins bekommen eine E-Mail. Übersprungene Versionen zählen mit.
+- **Sicherheitsupdates der Basis und der Module spielt der Server von selbst ein**, zu jeder Uhrzeit, nach einer Ankündigung und mit einer Kopie des alten Stands. Schlägt es fehl, läuft die alte Version weiter. Zuerst kommt die Basis, dann kommen die Module; nie neben einer Sicherung, einer Wiederherstellung oder dem Installer. Wer von Hand zurückgeht, bekommt dieselbe Version nicht noch einmal von selbst. Ausschalten unter Einrichtung → Updates.
+- **Wichtig:** Von selbst geht das nur mit gültig signierten Versionen. Die Vorabversionen im Beta-Kanal sind zurzeit nicht signiert; diese meldet Praxisherz nur, einspielen muss sie ein Admin.
+- **Neustart nach Sicherheitsupdates von Ubuntu:** Ab Werk sofort mit Ankündigung, zehn Minuten vorher auf allen offenen Seiten. Praxisherz wartet auf Telefonate, Kartenzahlungen, Sicherungen und Updates. Admins können gleich neu starten oder dreimal um eine Stunde verschieben; läuft ein Telefonat, fragt Praxisherz vorher nach. Nachts bricht er nach einer Stunde Warten auch ein Telefonat ab. **Während des Neustarts (etwa 3 Minuten) sind Telefonanlage und Notfallruf nicht erreichbar.** Wählbar unter Einrichtung → Server → Neustart: sofort, nur nachts, nie von selbst.
+- **Steht auf Ihrem Server schon ein solcher Neustart aus, wird er nach diesem Update bald angekündigt.** Wer das nicht möchte, stellt gleich nach dem Update auf „nur nachts“.
+- **Am T2med-Server noch einmal die Setup-Datei ausführen.** Diese Fassung des Agents (2.35.0) bringt den Klick erst mit. Auf Rechnern mit eingespielter Zuordnung kommt sie deshalb nicht von selbst: Am T2med-Server Praxisherz im Browser öffnen, Einrichtung → Arbeitsplätze, „Praxisherz-Setup.exe“ laden und doppelklicken (Linux: ZIP und `sudo bash install-linux.sh`). Alle anderen PCs aktualisieren sich wie immer selbst.
+- **Danach genügt am T2med-Server ein Klick:** Liegt in Praxisherz eine neuere Fassung, steht am Symbol neben der Uhr „Neue Agent-Version … bereit – hier klicken“. Das Fenster nennt die alte und die neue Version, und ein Administrator bestätigt sie mit „Ja“. Linux: `sudo /opt/praxisherz-agent/praxisherz-starter --agent-aktualisieren`.
+- **Weiter nie von selbst und nie aus der Ferne:** Die Zustimmung gilt nur für genau diese Fassung, nur einmal und höchstens eine Stunde. Klappt die Aktualisierung nicht, bleibt die bisherige Version.
+- **Zuordnung abgelehnt, weil der Agent zu alt ist:** Praxisherz sagt das jetzt schon beim Hochladen und auf der Karte „Zuordnung“, mit beiden Versionen und dem Weg. Nach der Aktualisierung holt der Agent die Zuordnung von selbst.
+- **Einrichtung → Arbeitsplätze** zeigt beim T2med-Server, wenn dort eine ältere Version läuft.
+- **Protokoll des Agents:** Eine abgelehnte Zuordnung steht nur noch einmal da, mit dem nächsten Schritt. „Drucker nicht eingerichtet“ und „Telefon nicht eingerichtet“ stehen auf einem Windows Server höchstens einmal je Start, mit dem Zusatz „auf einem Server normal“.
+- **Hilfe:** neues Thema „Schutz prüfen und Verdacht auf einen Angriff“, auch mit der Meldung innerhalb von 72 Stunden.
+- **E-Mails:** Fehlt die Adresse oder der Mailversand, steht das jetzt bei Updates, Neustart und „Schutz prüfen“.
+- **Behoben:** Zwei Sicherungen laufen nie mehr gleichzeitig; die zweite wartet.
+- **Diagnose-Paket:** enthält jetzt die Ampeln der Liste, ohne Namen.
+- **Für die Entwicklung:** GitHub prüft täglich die Fremdpakete auf bekannte Lücken (`.github/workflows/sicherheit.yml`).
+- Praxisherz-Agent 2.35.0, für Windows nur gebaut, nicht dort ausgeführt; das Symbol am PC kündigt den Neustart nicht an. Nur mit Tests und nachgestellten Systemprogrammen geprüft, nicht auf der VM und nicht mit einem echten Neustart.
+
 ## 0.22.0-beta.502
 
 - **Zuerst die Basis, dann die Module Aufgaben (beta.59), Personal (beta.80), Fragebogen (beta.120) und Auswertung (beta.8) aktualisieren.** Einmal `install.sh` ist nicht nötig.

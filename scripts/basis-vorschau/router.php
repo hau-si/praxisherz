@@ -10,6 +10,8 @@ require $wurzel . '/tests/php/browser.php';
 use Praxisherz\Core\{AuditLog, Auth, Bereiche, Config, Database, Hausbesuche, Modules, Passkeys, Recall, Request, Secrets, Users, Verzeichnis, Zeiten};
 
 $pfad = (string)parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+// Ankündigung und Sitzung (core.js): in der Vorschau gibt es keine
+if ($pfad === '/sitzung/stand') { header('Content-Type: application/json'); echo '{"rest":0,"ankuendigung":null}'; exit; }
 if (str_starts_with($pfad, '/assets/') && !str_contains($pfad, '..') && is_file($f = "$wurzel/core/public$pfad")) {
     header('Content-Type: ' . (str_ends_with($f, '.css') ? 'text/css' : (str_ends_with($f, '.svg') ? 'image/svg+xml' : 'text/javascript')));
     readfile($f);

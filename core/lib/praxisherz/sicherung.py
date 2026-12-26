@@ -1220,10 +1220,14 @@ def backup() -> dict:
     s = settings()
     if not s.get('ziel'):
         raise Fehler('Die Sicherung ist noch nicht eingerichtet.')
-    try:
-        return _backup(s)
-    finally:
-        _stand_weg(STATE / 'stand')
+    STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
+    # Nie zwei zugleich: Die zweite löschte sonst den Stand der Datenbanken, den die erste gerade sichert (nächtlicher Lauf und Sicherung vor einem Update).
+    with open(os.open(STATE / '.lauf', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), 'w') as lauf:
+        fcntl.flock(lauf, fcntl.LOCK_EX)
+        try:
+            return _backup(s)
+        finally:
+            _stand_weg(STATE / 'stand')
 
 
 def _backup(s: dict) -> dict:

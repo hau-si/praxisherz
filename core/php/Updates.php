@@ -29,12 +29,36 @@ final class Updates {
         if (is_file($this->request()) && $state !== 'running') $state = 'requested';
         $log = @file_get_contents(self::$state . '/update.log');
         $lines = is_string($log) ? array_slice(preg_split('/\R/', rtrim($log)), -25) : [];
-        return ['state' => $state, 'step' => (string)($s['step'] ?? ''), 'message' => mb_substr((string)($s['message'] ?? ''), 0, 500),
+        return ['sicherheit' => $this->sicherheit($s), 'sicherheit_auto' => self::lesen('einstellungen.json')['sicherheit_auto'] ?? true, 'state' => $state, 'step' => (string)($s['step'] ?? ''), 'message' => mb_substr((string)($s['message'] ?? ''), 0, 500),
             'installed' => $this->config->version(), 'channel' => in_array($s['channel'] ?? '', ['stabil', 'beta'], true) ? $s['channel'] : 'stabil',
             'unsigned' => ($s['unsigned'] ?? false) === true, 'signatur' => in_array($s['signatur'] ?? '', ['pflicht', 'beta', 'aus'], true) ? $s['signatur'] : ((($s['unsigned'] ?? false) === true) ? 'beta' : 'aus'), 'checked_at' => (int)($s['checked_at'] ?? 0), 'error' => isset($s['error']) ? mb_substr((string)$s['error'], 0, 300) : null,
             'available' => $available, 'local' => $local, 'service' => is_file(self::$unit),
             'log' => array_map(static fn($l) => mb_substr((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]/', '', $l), 0, 300), $lines)];
     }
+
+    private static function lesen(string $datei): array {
+        $d = json_decode((string)@file_get_contents(self::$state . '/' . $datei), true);
+        return is_array($d) ? $d : [];
+    }
+
+    /** Wartendes Sicherheitsupdate der Basis (Kennzeichnung aus dem Manifest, update.sicherheit_stand); eingespielte Versionen zählen nicht mehr. */
+    private function sicherheit(array $s): ?array {
+        $x = $s['sicherheit'] ?? null;
+        $version = is_array($x) ? (string)($x['version'] ?? '') : '';
+        if (!preg_match(self::VERSION, $version) || empty($x['liste']) || !version_compare($version, $this->config->version(), '>')) return null;
+        // Wie update._fuer: Versuche je Version, Wartezeit je neuester gekennzeichneter Version.
+        $a = self::lesen('automatik.json');
+        $von = (string)($a['zurueck_von'] ?? '');
+        $seit = ($a['kennung'] ?? '') === ($x['liste'][0]['version'] ?? null) ? (int)($a['seit'] ?? 0) : 0;
+        $a = ($a['version'] ?? '') === $version ? $a : [];
+        return ['version' => $version, 'signed' => ($x['signed'] ?? false) === true, 'hand' => ($x['von_hand'] ?? false) === true, 'seit' => $seit,
+            'zurueck' => ($a['ergebnis'] ?? '') === 'ok' || (preg_match(self::VERSION, $von) === 1 && !version_compare($version, $von, '>')),
+            'versionen' => array_values(array_filter(array_map(static fn($z) => is_array($z) ? (string)($z['version'] ?? '') : '', (array)$x['liste']), fn($v) => preg_match(self::VERSION, $v) === 1)),
+            'gescheitert' => ($a['ergebnis'] ?? '') === 'zurueck' || (int)($a['versuche'] ?? 0) >= 3];
+    }
+
+    /** „Sicherheitsupdates von selbst einspielen“ (Vorgabe: an), gilt für Basis und Module. */
+    public function setSicherheit(bool $an): void { $this->write(['action' => 'sicherheit', 'an' => $an]); }
 
     /** Anzahl neuerer Versionen (für das Menü). */
     public function count(): int { return count($this->status()['available']); }

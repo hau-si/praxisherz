@@ -1636,15 +1636,19 @@ final class Web {
         }
         if ($bereich === 'neustart') {
             $csrf = V::csrf($this->session['csrf']);
-            $karte = fn(string $art, string $titel, string $text) => '<section class="card"><h2>' . $titel . '</h2><p>' . V::h($text) . '</p>'
+            $karte = fn(string $art, string $titel, string $text) => '<section class="card" id="' . $art . '"><h2>' . $titel . '</h2><p>' . V::h($text) . '</p>'
                 . '<form method="post" action="/verwaltung/neustart">' . $csrf . '<input type="hidden" name="art" value="' . $art . '"><button class="danger" data-loeschen="' . $titel . '?">' . $titel . '</button></form></section>';
-            $body = '<p class="muted">Läuft gerade ein Update, eine Sicherung oder eine Zahlung an der Kasse, bitte erst warten.</p>'
+            $neu = ServerNeustart::stand();
+            $wartet = is_file($this->db->directory . '/anfragen/neustart.json') || $neu['prueft'];
+            $body = ServerNeustart::karte($csrf, $this->mailHinweis()) . '<p class="muted">Läuft gerade ein Update, eine Sicherung oder eine Zahlung an der Kasse, bitte erst warten.</p>'
                 . $karte('dienste', 'Dienste neu starten', 'Webinterface und alle Module werden neu gestartet. Das dauert wenige Sekunden; laufende Anmeldungen bleiben bestehen.')
-                . $karte('server', 'Server neu starten', 'Der ganze Server startet neu. Alle Arbeitsplätze verlieren kurz die Verbindung; nach etwa ein bis zwei Minuten ist Praxisherz wieder da und Sie müssen sich neu anmelden.')
+                // Steht oben schon „Jetzt“, gibt es denselben Neustart nicht ein zweites Mal.
+                . ($neu['noetig'] || $neu['phase'] !== '' ? '' : $karte('server', 'Server neu starten', 'Der ganze Server startet neu. Praxisherz, Telefonanlage und Notfallruf sind etwa 3 Minuten weg; danach melden Sie sich neu an.'))
                 . '<section class="card" id="installer"><h2>Installer ausführen</h2><p>Meldet eine Seite „Der Dienst … ist nicht eingerichtet“, fehlt dem Server ein Schritt der Installation. Diese Befehle am Server (Konsole oder SSH) nacheinander eingeben; '
                 . 'der zweite fragt nach dem Passwort. Einstellungen und Daten bleiben erhalten.</p><p><code class="secret">cd ~/praxisherz &amp;&amp; git pull</code></p><p><code class="secret">sudo bash installer/install.sh</code></p>'
                 . '<p class="muted">Bei einer Installation über die Start-ISO oder die fertige VM: <code class="secret">sudo bash /opt/praxisherz/core/current/installer/install.sh</code>. Danach diese Seite neu laden.</p></section>';
-            return Response::html(V::page('Server', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]));
+            $seite = Response::html(V::page('Server', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]));
+            return $wartet ? $seite->with('Refresh', '3; url=/verwaltung/server?bereich=neustart') : $seite;
         }
         $st = $this->srv()->status();
         $endungen = $this->serverEndungen();
@@ -2420,7 +2424,7 @@ final class Web {
     private function sessionState(Request $r): Response {
         if ($r->get('bleiben', 1) === '1') $this->auth->session($this->token, 'full');
         $rest = $this->auth->rest($this->token);
-        return $rest === null ? Response::json(['rest' => 0], 401) : Response::json(['rest' => $rest]);
+        return $rest === null ? Response::json(['rest' => 0], 401) : Response::json(['rest' => $rest, 'ankuendigung' => ServerNeustart::ankuendigung()]);
     }
 
     private function login(Request $r): Response {
@@ -2748,6 +2752,7 @@ final class Web {
         // Darunter ruhig der Rest: Einrichtung, Praxiskalender, „Team heute“ (für die Praxisleitung) und Neuigkeiten.
         $start = $this->ersteSchritte();
         if ($admin) $body = $this->wartendKarte() . $body;
+        $body = (new Sicherheitsupdate($this->updates, $this->store))->karte($admin) . $body;
         $body .= $this->notrufHinweis() . $start . ($admin && $start === '' ? $this->einrichtungKarte() : '') . $this->kalenderKarte($uid)
             // „Team heute“: füllt core.js aus dem Feld „team“ derselben Antworten; Module liefern es nur der Praxisleitung. Ohne Kacheln verborgen.
             . ($meldet ? '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' : '')
@@ -3497,6 +3502,7 @@ final class Web {
         if ($r->path === '/verwaltung/t2med/probelesen') return $get ? $this->akteProbePage() : $this->akteProbeStart($r, $admin);
         if ($get && $r->path === '/verwaltung/t2med/gdt/alle.zip') return $this->t2medGdtAlle($admin);
         if ($get && preg_match('#^/verwaltung/t2med/gdt/([a-z0-9-]{1,31})\.json$#D', $r->path, $m)) return $this->t2medGdtDatei($m[1], $admin);
+        if ($r->path === '/verwaltung/schutz' && !$get) return $this->schutzDo($r, $admin);
         if ($r->path === '/verwaltung/wartung' && !$get) return $this->wartungDo($r, $admin);
         if ($r->path === '/verwaltung/neustart') return $get ? $this->restartPage() : $this->restartDo($r, $admin);
         if ($r->path === '/verwaltung/praxis') return $get ? $this->practicePage() : $this->practiceSave($r, $admin);
@@ -4014,7 +4020,7 @@ final class Web {
 
     /** Sicherheit (Entwurf A, 28.11.2026): Reiter Firewall | Zugang | Passwörter | Protokoll oben rechts (`?bereich=`). */
     private function securityPage(?string $error = null, ?string $notice = null, ?string $bereich = null): Response {
-        $bereiche = ['firewall' => ['Firewall', 'st:mauer'], 'zugang' => ['Zugang', 'st:zeit'], 'karte' => ['Karten', 'karte'], 'passwoerter' => ['Passwörter', 'st:schloss'], 'viren' => ['Virenschutz', 'virus'], 'protokoll' => ['Protokoll', 'verlauf'], 'diagnose' => ['Diagnose', 'puls']];
+        $bereiche = ['schutz' => ['Schutz prüfen', 'st:haken'], 'firewall' => ['Firewall', 'st:mauer'], 'zugang' => ['Zugang', 'st:zeit'], 'karte' => ['Karten', 'karte'], 'passwoerter' => ['Passwörter', 'st:schloss'], 'viren' => ['Virenschutz', 'virus'], 'protokoll' => ['Protokoll', 'verlauf'], 'diagnose' => ['Diagnose', 'puls']];
         $bereich ??= (string)($this->req?->query['bereich'] ?? '');
         if (!isset($bereiche[$bereich])) $bereich = 'firewall';
         try {
@@ -4023,15 +4029,21 @@ final class Web {
             $fwState = 'off';
         }
         $pwWarn = PasswordPolicy::warnings(PasswordPolicy::load($this->db)) !== [];
-        // Sieben Bereiche: wie in den Einstellungen der Module als Liste links (jeder Bereich bleibt ein Klick), nicht als sieben Knöpfe im Kopf.
+        $schutz = [];
+        try { $schutz = $this->schutz()->punkte(); } catch (\Throwable) { /* ohne Punkte bleibt der Reiter leer */ }
+        // Acht Bereiche: wie in den Einstellungen der Module als Liste links (jeder Bereich bleibt ein Klick), nicht als acht Knöpfe im Kopf.
         $leiste = '';
         foreach ($bereiche as $id => [$text, $icon]) {
-            $offen = ($id === 'passwoerter' && $pwWarn) || ($id === 'firewall' && $fwState === 'pending');
+            $offen = ($id === 'passwoerter' && $pwWarn) || ($id === 'firewall' && $fwState === 'pending') || ($id === 'schutz' && Schutz::rot($schutz) > 0);
             $leiste .= '<a href="/verwaltung/sicherheit' . ($id === 'firewall' ? '' : '?bereich=' . $id) . '"' . ($id === $bereich ? ' aria-current="page" class="an"' : '') . '>' . V::icon($icon) . '<span>' . V::h($text) . '</span>'
                 . ($offen ? '<span class="einst-pkt gelb" title="Hier ist etwas zu tun"></span>' : '') . '</a>';
         }
         $refresh = null;
-        if ($bereich === 'firewall') {
+        if ($bereich === 'schutz') {
+            $prueft = $this->ov()->pruefung();
+            [$titel, $inhalt] = ['Schutz prüfen', $schutz ? Schutz::karte($schutz, V::csrf($this->session['csrf']), $prueft) : '<p class="error">Die Liste lässt sich gerade nicht zusammenstellen. Bitte die Seite neu laden.</p>'];
+            if ($prueft) $refresh = '4; url=/verwaltung/sicherheit?bereich=schutz';
+        } elseif ($bereich === 'firewall') {
             try {
                 $fw = $this->firewallPage();
                 $inhalt = self::stripCards(self::inner($fw));
@@ -4207,7 +4219,47 @@ final class Web {
         }
     }
 
+    private function schutz(): Schutz {
+        $adressen = array_filter([(string)($_SERVER['SERVER_ADDR'] ?? ''), ...$this->config->hostnames], static fn($h) => filter_var($h, FILTER_VALIDATE_IP) !== false);
+        return new Schutz($this->db, $this->users, $this->ov(), $this->updates, $this->backup, $this->virenStand(), array_values($adressen), $this->store, $this->mailFehlt());
+    }
+
+    /** Was fehlt, damit E-Mails der Basis ankommen (gleiche Adressen wie meldung.empfaenger): [Satz, Link], ['', ''] = nichts, null = nicht festzustellen. */
+    private function mailFehlt(): ?array {
+        try {
+            if (!$this->connections) return null;
+            $c = $this->connections->status();
+            $an = ($this->backup?->status()['mail_an'] ?? []) ?: array_filter([(string)($c['grenzen']['mail'] ?? '')]);
+        } catch (\Throwable) { return null; }
+        if (!$an) return ['Es ist keine Adresse hinterlegt. Praxisherz meldet sich dann nur auf der Startseite.', $this->backup ? '/verwaltung/sicherung#benachrichtigung' : '/verwaltung/verbindungen?v=grenzen'];
+        return empty($c['mail']) ? ['Praxisherz kann noch keine E-Mails verschicken und meldet sich nur auf der Startseite.', '/verwaltung/verbindungen?v=mail'] : ['', ''];
+    }
+
+    private function mailHinweis(): string {
+        [$text, $link] = $this->mailFehlt() ?? ['', ''];
+        return $text === '' ? '' : '<p class="muted small">Keine E-Mail möglich: ' . V::h($text) . ' <a href="' . $link . '">Einrichten</a></p>';
+    }
+
+    /** Punkte zum Abhaken und „Neu prüfen“ der Liste „Schutz prüfen“. */
+    private function schutzDo(Request $r, string $admin): Response {
+        try {
+            $aktion = $r->field('aktion', 20);
+            $punkt = $r->field('punkt', 20);
+            if ($aktion === 'neu') $this->ov()->refresh();
+            elseif (in_array($aktion, ['bestaetigen', 'zuruecknehmen'], true)) {
+                $this->schutz()->bestaetigen($punkt, $aktion === 'bestaetigen', (string)($this->session['display'] ?: $admin));
+                $this->audit->write($admin, 'schutz-' . $aktion, $punkt);
+            } else throw new Problem('Unbekannte Aktion.', 422);
+            $this->flash(['neu' => 'Es wird neu geprüft.', 'bestaetigen' => 'Vermerkt. In einem Jahr fragt Praxisherz wieder.', 'zuruecknehmen' => 'Zurückgenommen.'][$aktion]);
+        } catch (Problem $e) {
+            return $this->securityPage($e->getMessage(), null, 'schutz');
+        }
+        return Response::redirect('/verwaltung/sicherheit?bereich=schutz' . ($aktion !== 'neu' ? '#sp-' . $punkt : ''));
+    }
+
     private function diagnoseText(): string {
+        $ampeln = [];
+        try { $ampeln = Schutz::ampeln($this->schutz()->punkte()); } catch (\Throwable) { /* dann ohne Ampeln */ }
         $punkte = [];
         try {
             $punkte = $this->ov()->core();
@@ -4216,7 +4268,7 @@ final class Web {
         try { $fw = (string)$this->fw()->status()['state']; } catch (\Throwable) { $fw = 'unbekannt'; }
         $sys = [];
         try { $sys = ($this->system ?? new SystemStatus())->read(); } catch (\Throwable) { /* ohne Werte */ }
-        return Diagnose::text($this->config->version(), $this->modules->all(), $sys, $punkte, $this->updates?->status(), $this->backup?->status(), $fw);
+        return Diagnose::text($this->config->version(), $this->modules->all(), $sys, $punkte, $this->updates?->status(), $this->backup?->status(), $fw, null, $ampeln);
     }
 
     private static function stripCards(string $html): string { return preg_replace('#</?section[^>]*>#', '', $html) ?? $html; }
@@ -4512,8 +4564,9 @@ final class Web {
             return $response;
         }
         $rows = '';
+        $sicher = $st['sicherheit']['versionen'] ?? [];
         foreach ($st['available'] as $a) {
-            $rows .= '<div class="box wide"><h3>Basis ' . V::h($a['version']) . ($a['prerelease'] ? ' <span class="tag">beta</span>' : '')
+            $rows .= '<div class="box wide"><h3>Basis ' . V::h($a['version']) . (in_array($a['version'], $sicher, true) ? ' <span class="tag err">Sicherheitsupdate</span>' : '') . ($a['prerelease'] ? ' <span class="tag">beta</span>' : '')
                 . (!$a['signed'] ? ' <span class="tag warn">nicht signiert</span>' : '') . '</h3>'
                 . ($a['published'] !== '' ? '<p>Veröffentlicht: ' . V::h((string)preg_replace('/^(\d{4})-(\d{2})-(\d{2}).*$/sD', '$3.$2.$1', $a['published'])) . '</p>' : '') . '<pre class="notes">' . V::h($a['notes']) . '</pre>'
                 . '<form method="post" action="/verwaltung/updates">' . $csrf . '<input type="hidden" name="aktion" value="installieren"><input type="hidden" name="version" value="' . V::h($a['version']) . '">'
@@ -4530,6 +4583,9 @@ final class Web {
             . ($st['message'] !== '' ? ' (' . V::h($st['message']) . ')' : '') . ' · Zuletzt geprüft: ' . V::date($st['checked_at']) . '</span></div></div>'
             . ($st['error'] ? '<p class="error">' . V::h($st['error']) . '</p>' : '')
             . $rows
+            . '<form method="post" action="/verwaltung/updates" class="su-schalter" id="sicherheit">' . $csrf . '<input type="hidden" name="aktion" value="sicherheit"><input type="hidden" name="an" value="' . ($st['sicherheit_auto'] ? '0' : '1') . '">'
+            . '<button class="schalter' . ($st['sicherheit_auto'] ? ' an' : '') . '" role="switch" aria-checked="' . ($st['sicherheit_auto'] ? 'true' : 'false') . '" aria-label="Sicherheitsupdates von selbst einspielen"' . ($busy ? ' disabled' : '') . '></button><span><strong>Sicherheitsupdates von selbst einspielen</strong> '
+            . '<small class="muted">Basis und Module, zu jeder Uhrzeit, mit Ankündigung auf allen offenen Seiten. Nur als Sicherheitsupdate gekennzeichnete Versionen mit gültiger Signatur; andere meldet Praxisherz nur.</small></span></form>' . $this->mailHinweis()
             . '<p class="muted small nach-liste">Module werden mit aktualisiert, sofern unter <a href="/verwaltung/module">Module</a> die automatischen Updates eingeschaltet sind (täglich nach der Prüfung; ein gerade beschäftigtes Modul, z. B. bei laufender Zahlung, kommt am nächsten Tag dran).</p></section>';
         $kanalName = $st['channel'] === 'beta' ? 'Beta' : 'Stabil';
         $body .= '<details class="fold" id="signatur"><summary><h2>Kanal und Signaturprüfung <span class="tag">' . $kanalName . '</span></h2></summary><form method="post" action="/verwaltung/updates" class="box">' . $csrf . '<input type="hidden" name="aktion" value="kanal">'
@@ -4573,6 +4629,7 @@ final class Web {
                     $this->audit->write($admin, 'update-kanal', $r->field('kanal', 10) . ' signatur-' . $mode);
                     break;
                 case 'installieren': $up->install($r->field('version', 40)); $this->audit->write($admin, 'update-installieren', $r->field('version', 40)); break;
+                case 'sicherheit': $up->setSicherheit($r->field('an') === '1'); $this->audit->write($admin, 'update-sicherheit', $r->field('an') === '1' ? 'an' : 'aus'); break;
                 case 'zurueck': $up->rollback($r->field('version', 40)); $this->audit->write($admin, 'update-zurueck', $r->field('version', 40)); break;
                 default: throw new Problem('Unbekannte Aktion.', 422);
             }
@@ -4580,7 +4637,7 @@ final class Web {
             return $this->updatesPage($e->getMessage());
         }
         $this->flash(match ($r->field('aktion', 20)) {
-            'pruefen' => 'Prüfung abgeschlossen.', 'kanal' => 'Kanal gespeichert.',
+            'pruefen' => 'Prüfung abgeschlossen.', 'kanal' => 'Kanal gespeichert.', 'sicherheit' => 'Gespeichert.',
             'installieren' => 'Update gestartet. Die Seite lädt sich selbst neu und ist einige Minuten nicht erreichbar.',
             default => 'Rückkehr zur früheren Version gestartet.',
         });
@@ -5290,12 +5347,14 @@ final class Web {
         } elseif ($reiter === 'auswertung') {
             // Eingerichtetes klappt zu, die freiwilligen Teile auch, solange sie aus sind. „Zahlen aus T2med“ ist der Anfang und bleibt ausgeschaltet offen.
             if (!$error) V::$zu = [...($this->sw()->conf()['an'] ? ['Zahlen aus T2med'] : []), 'Zuordnung', 'Patientenverzeichnis', 'Hinweise je Patient', 'Bezahlte Rechnungen'];
+            // selbst: Der Agent dort aktualisiert sich noch von selbst (keine Zuordnung eingespielt), dann ist nichts zu tun
+            $zu = $this->zu(); $pcs = array_map(static fn(array $p): array => $p + ['selbst' => $zu->vonSelbst((string)$p['id'])], $this->ap()->liste());
             $mod = $this->modules->webPath(SicherungsWeg::MODUL); $tl = $this->tl(); $stand = $tl->marken() + ['auswertung' => '', 'hinweise' => '', 'rechnungen' => ''];
             $kasten = $tl->html($this->hidden('lesen'), T2medLesen::PFAD, '/verwaltung/t2med/stand');
-            $body .= ($kasten === '' ? '' : '<h2>Lesen</h2><span id="lesen"></span>' . V::quellen('sicherung') . $kasten) . (new SicherungsSeite($this->sw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung', $this->agentVersion(), $stand['auswertung']))->html() . ($mod !== null && $this->sw()->conf()['an'] || !array_filter($stand) ? '' : SicherungsSeite::aktualisieren(false)) . $this->zu()->html($this->ap()->liste(), fn(string $a): string => $this->hidden($a), $kasten === '' ? '' : T2medLesen::HIER)
-                . (new VerzeichnisAbgleichSeite($this->va(), $this->ap()->liste(), fn(string $a, array $x = []): string => $this->hidden($a, $x), $this->agentVersion(), $stand['verzeichnis']))->html()
-                . (new HinweiseSeite($this->hw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), (string)$mod, $this->agentVersion(), $this->oz()->wahl() + ['da' => $this->modules->has(self::KALENDER)], $stand['hinweise']))->html()
-                . (new RechnungenSeite($this->rw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod !== null, (string)$this->modules->webPath('kasse'), $this->agentVersion(), $stand['rechnungen']))->html();
+            $body .= ($kasten === '' ? '' : '<h2>Lesen</h2><span id="lesen"></span>' . V::quellen('sicherung') . $kasten) . (new SicherungsSeite($this->sw(), $pcs, fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung', $this->agentVersion(), $stand['auswertung']))->html() . ($mod !== null && $this->sw()->conf()['an'] || !array_filter($stand) ? '' : SicherungsSeite::aktualisieren(false)) . $this->zu()->html($pcs, fn(string $a): string => $this->hidden($a), $kasten === '' ? '' : T2medLesen::HIER)
+                . (new VerzeichnisAbgleichSeite($this->va(), $pcs, fn(string $a, array $x = []): string => $this->hidden($a, $x), $this->agentVersion(), $stand['verzeichnis']))->html()
+                . (new HinweiseSeite($this->hw(), $pcs, fn(string $a): string => $this->hidden($a), (string)$mod, $this->agentVersion(), $this->oz()->wahl() + ['da' => $this->modules->has(self::KALENDER)], $stand['hinweise']))->html()
+                . (new RechnungenSeite($this->rw(), $pcs, fn(string $a): string => $this->hidden($a), $mod !== null, (string)$this->modules->webPath('kasse'), $this->agentVersion(), $stand['rechnungen']))->html();
         } else {
             $body .= '<h2>Knopf in der Funktionsleiste</h2>' . V::quellen('fhir')
                 . '<p>Ein Knopf in der Funktionsleiste von T2med öffnet ein Modul mit dem aktuellen Patienten, z. B. „Kartenzahlung“ für die Kasse oder „Unterschrift“ für Signatur. Die Einstiege legt T2med im Eintrag „Praxisherz“ an (Reiter <a href="/verwaltung/t2med?reiter=drittanbieter">Drittanbieter</a>).</p>'
@@ -5344,7 +5403,7 @@ final class Web {
                 try {
                     $roh = base64_decode($r->field('daten', 4 * ZuordnungDatei::MAX), true);
                     if ($roh === false) throw new Problem('Die Datei kam nicht richtig an. Bitte noch einmal versuchen.');
-                    $text = $this->zu()->hochladen($roh, (string)$this->session['login']);
+                    $text = $this->zu()->hochladen($roh, (string)$this->session['login'], $this->ap()->liste());
                 } catch (Problem $e) { return Response::json(['ok' => false, 'meldung' => $e->getMessage()], $e->http >= 400 ? $e->http : 422); }
                 $this->audit->write($admin, 't2med-zuordnung', 'hochgeladen ' . substr((string)$this->zu()->hochgeladen()['pruef'], 0, 16));
                 $this->flash($text);
@@ -5358,7 +5417,10 @@ final class Web {
             }
             if (!in_array($art, ['laden', 'aelter', 'stand'], true)) throw new Problem('Unbekannte Aktion.');
             $this->zu()->auftrag($art === 'stand' ? 'stand' : 'laden', $art === 'aelter');
-            if ($art !== 'stand') $this->audit->write($admin, 't2med-zuordnung', $art);
+            if ($art !== 'stand') {
+                $this->audit->write($admin, 't2med-zuordnung', $art);
+                if (($text = $this->zu()->vorDemLaden($this->ap()->liste())) !== '') $this->flash($text);
+            }
             return Response::redirect('/verwaltung/t2med?reiter=auswertung');
         } catch (Problem $e) { return $this->t2medPage($e->getMessage(), 'auswertung'); }
     }
@@ -5518,7 +5580,7 @@ final class Web {
     private function restartPage(?string $error = null, ?string $notice = null): Response {
         $art = $this->req->get('art', 10) === 'server' ? 'server' : 'dienste';
         $text = $art === 'server'
-            ? 'Der ganze Server startet neu. Alle Arbeitsplätze verlieren kurz die Verbindung (Drucken, Kasse, Terminzettel); nach etwa ein bis zwei Minuten ist Praxisherz wieder da und Sie müssen sich neu anmelden.'
+            ? 'Der ganze Server startet neu. Praxisherz, Drucken, Telefonanlage und Notfallruf sind etwa 3 Minuten weg; danach melden Sie sich neu an.'
             : 'Webinterface und alle Module werden neu gestartet. Das dauert wenige Sekunden; laufende Anmeldungen bleiben bestehen, eine Seite lädt eventuell einmal neu.';
         $body = V::error($error) . V::notice($notice) . '<section class="card"><h2>' . ($art === 'server' ? 'Server neu starten' : 'Dienste neu starten') . '</h2><p>' . V::h($text)
             . '</p><p class="muted">Läuft gerade ein Update, eine Sicherung oder eine Zahlung an der Kasse, bitte erst warten.</p>'
@@ -5541,22 +5603,30 @@ final class Web {
     }
 
     private function restartDo(Request $r, string $admin): Response {
-        $art = $r->field('art', 10);
+        $art = $r->field('art', 12);
+        $auto = in_array($art, ['sofort', 'verschieben', 'einstellung', 'pruefen'], true);   // Neustart nach Sicherheitsupdates (ServerNeustart)
+        $wert = $r->field('wert', 10);
+        $trotzdem = $art === 'sofort' && $r->field('trotzdem', 1) === '1';   // auch ein Telefonat oder eine Kartenzahlung abbrechen
         try {
-            if (!in_array($art, ['dienste', 'server'], true)) throw new Problem('Unbekannte Art des Neustarts.', 422);
+            if (!$auto && !in_array($art, ['dienste', 'server'], true) || $art === 'einstellung' && !isset(ServerNeustart::WAHL[$wert])) throw new Problem('Unbekannte Art des Neustarts.', 422);
             if (!is_file(self::$restartUnit)) throw new Problem('Der Neustart-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
             $file = $this->db->directory . '/anfragen/neustart.json';
             if (is_file($file)) throw new Problem('Ein Neustart wurde schon angefordert.', 409);
             $dir = dirname($file);
             if (!is_dir($dir) && !mkdir($dir, 0700) && !is_dir($dir)) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
             $tmp = $dir . '/.neustart.' . bin2hex(random_bytes(4));
-            if (file_put_contents($tmp, json_encode(['art' => $art], JSON_THROW_ON_ERROR)) === false || !rename($tmp, $file)) { @unlink($tmp); throw new Problem('Anfrage konnte nicht gespeichert werden.', 500); }
+            if (file_put_contents($tmp, json_encode(['art' => $art] + ($art === 'einstellung' ? ['wert' => $wert] : []) + ($trotzdem ? ['trotzdem' => true] : []), JSON_THROW_ON_ERROR)) === false || !rename($tmp, $file)) { @unlink($tmp); throw new Problem('Anfrage konnte nicht gespeichert werden.', 500); }
         } catch (Problem $e) {
+            if ($auto) { $this->flash($e->getMessage(), true); return Response::redirect('/verwaltung/server?bereich=neustart#sicherheitsupdates'); }
             return $this->restartPage($e->getMessage());
         }
-        $this->audit->write($admin, 'neustart', $art);
-        return Response::html(V::page('Neu starten', V::notice($art === 'server' ? 'Der Server startet neu. In ein bis zwei Minuten diese Seite neu laden.' : 'Die Dienste starten neu. Gleich diese Seite neu laden.')
-            . '<p><a class="button" href="/">Zur Startseite</a></p>', $this->nav(), $this->config->practice))->with('Refresh', $art === 'server' ? '90; url=/' : '8; url=/');
+        $this->audit->write($admin, 'neustart', $art . ($art === 'einstellung' ? ' ' . $wert : '') . ($trotzdem ? ' trotzdem' : ''));
+        if ($auto) {
+            $this->flash(['sofort' => 'Angefordert. Läuft gerade etwas, steht es gleich hier; sonst startet der Server neu und ist etwa 3 Minuten weg.', 'pruefen' => 'Es wird noch einmal geprüft.', 'verschieben' => 'Um eine Stunde verschoben.', 'einstellung' => 'Gespeichert.'][$art]);
+            return Response::redirect('/verwaltung/server?bereich=neustart#sicherheitsupdates');
+        }
+        return Response::html(V::page('Neu starten', V::notice($art === 'server' ? 'Der Server startet neu. In etwa 3 Minuten diese Seite neu laden.' : 'Die Dienste starten neu. Gleich diese Seite neu laden.')
+            . '<p><a class="button" href="/">Zur Startseite</a></p>', $this->nav(), $this->config->practice))->with('Refresh', $art === 'server' ? '180; url=/' : '8; url=/');
     }
 
     // ---- Drucker ------------------------------------------------------------------------------------------------
@@ -5766,7 +5836,7 @@ final class Web {
     private function bereiche(): Bereiche { return new Bereiche($this->db); }
     private ?Zustaendigkeiten $zst = null;
     private function zst(): Zustaendigkeiten { return $this->zst ??= new Zustaendigkeiten($this->db, $this->users, $this->modules); }
-    private function zu(): T2medZuordnung { return new T2medZuordnung($this->db, $this->liz()); }
+    private function zu(): T2medZuordnung { return new T2medZuordnung($this->db, $this->liz(), $this->agentVersion()); }
     private function ds(): T2medDatensicherung { return new T2medDatensicherung($this->db); }
     private function sw(): SicherungsWeg { return new SicherungsWeg($this->db); }
     private function hw(): SicherungsWeg { return new SicherungsWeg($this->db, 'hinweise'); }
@@ -5940,7 +6010,7 @@ final class Web {
     /** Sollzustand für die Agents: Programme, Startkontexte, Drucker, Zertifizierungsstelle, Ablage der GDT-Datei.
      *  Zuordnungen als Objekt: leer wären sie sonst `[]`, und Agents bis 2.7.1 lesen dann gar keinen Sollzustand. */
     private function agentSoll(): array {
-        return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => (object)$this->agentProgramme(), 'aktionen' => (object)$this->starterKontexte(), 'drucker' => $this->starterDrucker(),
+        return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => (object)$this->agentProgramme(), 'agent_version' => $this->agentVersion(), 'aktionen' => (object)$this->starterKontexte(), 'drucker' => $this->starterDrucker(),
             'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT', 'geraete' => (object)$this->gdtGeraete()], 'karte' => ['an' => $this->karten()->an()],
             'tel' => $this->modules->has(self::TEL_MODUL) ? '/starter/' . self::TEL_MODUL : '',
             // Telefonieren im Agent (Agent ab 2.24.0): POST /agent/telefon und WebSocket /agent/telefon/ws am Zertifikats-Port
@@ -6497,13 +6567,13 @@ final class Web {
     private function arbeitsplatzListe(): string {
         $liste = $this->ap()->liste();
         if (!$liste) return '<section class="card" id="plaetze"><h2>Eingerichtete Arbeitsplätze</h2><p class="muted leerstand">Noch keiner. Oben rechts „Arbeitsplatz einrichten“ wählen; nach dem Ausführen des Pakets meldet sich der PC hier und wartet auf Ihre Freigabe.</p></section>';
-        $o = '<section class="card mod-liste" id="plaetze">';
+        $o = '<section class="card mod-liste" id="plaetze">'; $neu = $this->agentVersion();
         foreach ($liste as $p) {
             $zuletzt = (int)$p['zuletzt'] > 0 ? date('d.m.Y H:i', (int)$p['zuletzt']) : '–';
             $o .= '<div class="mod-zeile platz-zeile"><span class="t-ico">' . V::icon('/hilfe/arbeitsplatz') . '</span><div><p class="mod-name">' . V::h($p['name']) . '</p><p class="muted mod-desc">' . V::h($p['rechner'])
                 . ($p['zustand'] !== '' ? ' · ' . V::h($p['zustand']) : '') . '</p></div><p class="muted mod-ver">' . V::h($p['ip']) . '</p>'
                 . '<span class="mod-zustand">' . ($p['online'] ? '<span class="pkt an"></span><span class="muted">verbunden</span>' : '<span class="pkt"></span><span class="muted">zuletzt ' . V::h($zuletzt) . '</span>') . '</span>'
-                . '<span class="muted mod-desc">Version ' . V::h($p['version'] ?: '–') . ($p['zertifikat'] ? ' · <span class="tag ok" title="Der Agent meldet sich nur mit seinem eigenen Zertifikat an.">Zertifikat</span>' : '') . '</span>'
+                . '<span class="muted mod-desc">Version ' . V::h($p['version'] ?: '–') . (SicherungsWeg::alt((string)$p['version'], $neu) && $this->zu()->darf((string)$p['id']) && !$this->zu()->vonSelbst((string)$p['id']) ? ' · <a class="tag warn" href="/verwaltung/t2med?reiter=auswertung#agent-neu" title="Auf dem T2med-Server bestätigt ein Administrator die neue Version selbst.">neu ist ' . V::h($neu) . ' – so aktualisieren Sie</a>' : '') . ($p['zertifikat'] ? ' · <span class="tag ok" title="Der Agent meldet sich nur mit seinem eigenen Zertifikat an.">Zertifikat</span>' : '') . '</span>'
                 . '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($p['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">'
                 . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('platz-umbenennen') . '<input type="hidden" name="id" value="' . V::h($p['id']) . '">'
                 . '<label class="muted">Name<input name="name" value="' . V::h($p['name']) . '" maxlength="40"></label><button class="small secondary">Umbenennen</button></form>'
@@ -7094,7 +7164,7 @@ final class Web {
 
     private function ov(): Overview {
         if ($this->ov === null) {
-            $this->ov = $this->overview ?? new Overview($this->db, $this->users, $this->modules, $this->firewall, $this->updates, $this->connections, $this->backup, $this->config);
+            $this->ov = $this->overview ?? new Overview($this->db, $this->users, $this->modules, $this->firewall, $this->updates, $this->connections, $this->backup, $this->config, $this->store);
             $this->ov->fuerSeite($this->req !== null && ($this->req->method === 'GET' || str_starts_with($this->req->path, '/_auth/')));   // die Prüfung für nginx ändert hier nichts, trägt aber die Methode der Hauptanfrage
         }
         return $this->ov;

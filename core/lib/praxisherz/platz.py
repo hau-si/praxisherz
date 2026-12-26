@@ -6,7 +6,6 @@ core/php/SystemStatus.php mit derselben Schwelle (Test tests/core/test_platz.py)
 """
 from __future__ import annotations
 
-import json
 import os
 import time
 from pathlib import Path
@@ -32,7 +31,7 @@ def mail_text(frei: float, gesamt: float, host: str) -> tuple[str, str]:
 
 def lauf(mail=None, werte=None) -> str:
     """Freien Platz prüfen; liefert '' | 'knapp' | 'gewarnt'. Je Unterschreitung eine E-Mail, danach wieder, sobald einmal deutlich mehr frei war."""
-    from . import grenzen, sicherung, verbindungen
+    from . import meldung, verbindungen
     if werte is None:
         s = os.statvfs(ORT)
         werte = s.f_bavail * s.f_frsize, s.f_blocks * s.f_frsize
@@ -45,14 +44,11 @@ def lauf(mail=None, werte=None) -> str:
     if marke.exists():
         return 'knapp'
     config = verbindungen.load()
-    an = sicherung.settings().get('mail_an') or [a for a in [grenzen.normal(config.get('grenzen'))['mail']] if a]
-    zugang = verbindungen.mail_system(config)
+    an, zugang = meldung.empfaenger(config), verbindungen.mail_system(config)
     if not an or not zugang:
         return 'knapp'
-    conf = sicherung.PRAXISHERZ_ETC / 'core' / 'core.json'
-    host = (json.loads(conf.read_text(encoding='utf-8')).get('hostnames') or ['?'])[0] if conf.is_file() else '?'
     try:
-        (mail or verbindungen.send_mail)(zugang, an, *mail_text(frei, gesamt, host))
+        (mail or verbindungen.send_mail)(zugang, an, *mail_text(frei, gesamt, meldung.host()))
     except verbindungen.Fehler:
         return 'knapp'            # Versand gescheitert: in einer Stunde erneut
     try:

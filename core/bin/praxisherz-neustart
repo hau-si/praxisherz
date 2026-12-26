@@ -1,13 +1,18 @@
 #!/usr/bin/python3 -IB
-"""Dienste oder den ganzen Server Praxisherz neu starten (nur root, gestartet von praxisherz-neustart.path).
+"""Dienste oder den ganzen Server Praxisherz neu starten (nur root).
 
-  praxisherz-neustart anwenden    Anfrage des Webinterfaces (anfragen/neustart.json) verarbeiten: {"art": "dienste"|"server"}
+  praxisherz-neustart anwenden    Anfrage des Webinterfaces (anfragen/neustart.json, praxisherz-neustart.path) verarbeiten:
+                                  {"art": "dienste"|"server"|"sofort"|"verschieben"|"einstellung"|"pruefen", "wert": "sofort"|"nachts"|"nie", "trotzdem": true}
+  praxisherz-neustart lauf        nach Sicherheitsupdates von Ubuntu ankündigen, neu starten und danach prüfen (praxisherz-neustart.timer)
 """
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from praxisherz import neustart  # noqa: E402
 
 REQUEST = Path(os.environ.get('PRAXISHERZ_NEUSTART_ANFRAGE', '/var/lib/praxisherz/core/anfragen/neustart.json'))
 DRY = os.environ.get('PRAXISHERZ_NEUSTART_PROBE') == '1'
@@ -28,17 +33,22 @@ def units() -> list[str]:
 
 def handle() -> int:
     try:
-        art = json.loads(REQUEST.read_text(encoding='utf-8')).get('art')
+        req = json.loads(REQUEST.read_text(encoding='utf-8'))
+        art = req.get('art')
     except (OSError, ValueError, AttributeError):
-        art = None
+        req, art = {}, None
     REQUEST.unlink(missing_ok=True)   # zuerst löschen: sonst startet der Pfad-Dienst endlos neu
     if art == 'dienste':
         for unit in units():
             run('systemctl', 'restart', unit)
         run('systemctl', 'restart', 'praxisherz-core-php.service')
         run('systemctl', 'reload-or-restart', 'nginx.service')
+        if not DRY:
+            neustart.nachpruefen()
     elif art == 'server':
         run('systemctl', '--no-block', 'reboot')
+    elif art in ('sofort', 'verschieben', 'einstellung', 'pruefen'):
+        neustart.anfrage(req, starten=lambda: run('systemctl', '--no-block', 'reboot'))
     else:
         print('Unbekannte Anfrage.', file=sys.stderr)
         return 1
@@ -48,5 +58,8 @@ def handle() -> int:
 if __name__ == '__main__':
     if sys.argv[1:] == ['anwenden']:
         sys.exit(handle())
+    if sys.argv[1:] == ['lauf']:
+        neustart.lauf(starten=lambda: run('systemctl', '--no-block', 'reboot'))
+        sys.exit(0)
     print(__doc__.strip(), file=sys.stderr)
     sys.exit(2)

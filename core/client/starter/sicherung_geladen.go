@@ -175,6 +175,7 @@ type sGeladen struct {
 	fehler  string // '' | unterschrift | aufbau | abgelehnt | pause | gesperrt
 	versuch time.Time
 	wollte  string
+	gesagt  string // zuletzt protokollierter Grund mit Prüfsumme: nicht alle zehn Minuten dieselbe Zeile
 }
 
 func (g *sGeladen) auffrischen(ordner string) {
@@ -224,8 +225,8 @@ func (a *Agent) zuordnungAngebot(z *sZuordnungAngabe, jetzt time.Time) {
 		return
 	}
 	if z.Hand {
-		if g.fehler = g.nein.grund(z.Pruef, jetzt); g.fehler != "" {
-			g.wollte = ""
+		if nein := g.nein.grund(z.Pruef, jetzt); nein != "" {
+			g.fehler, g.wollte = nein, ""
 			_ = os.Remove(geladen)
 			return
 		}
@@ -241,26 +242,37 @@ func (a *Agent) zuordnungAngebot(z *sZuordnungAngabe, jetzt time.Time) {
 	if z.Hand { // dieselbe Datei, danach vom Hersteller geladen: gleich holen, nicht erst nach der Pause
 		wollte += " hand"
 	}
+	if g.wollte != wollte { // galt einer anderen Datei; für dieselbe bleibt der Grund auch während der Pause stehen (agent_neu.go braucht „aufbau“)
+		g.fehler = ""
+	}
 	if !a.ac.Gebunden || a.mtls == nil || !pathRe.MatchString(z.Pfad) || strings.Contains(z.Pfad, "..") {
 		return
 	}
 	if g.wollte == wollte && jetzt.Sub(g.versuch) < sGeladenPause || z.Hand && jetzt.Sub(g.versuch) < sHandHolen {
 		return
 	}
-	g.wollte, g.versuch, g.fehler = wollte, jetzt, ""
+	g.wollte, g.versuch = wollte, jetzt
 	adresse, client := a.verbindung()
 	roh, err := paketHolen(client, adresse+z.Pfad, a.ac.Token)
 	if err != nil {
 		protokoll(a.Ordner, "T2med-Sicherung: Zuordnung nicht geholt: %s", kuerzen(err.Error(), 160))
 		return
 	}
+	g.fehler = ""
 	p, err := paketOeffnen(roh)
 	if err == nil && (p.Pruef != z.Pruef || p.Nummer != z.Nummer || p.Hand != z.Hand) {
 		return // in der Zwischenzeit eine andere geladen: beim nächsten Mal
 	}
 	if err != nil {
 		g.fehler = map[bool]string{true: "unterschrift", false: "aufbau"}[errors.Is(err, errPaketUnterschrift)]
-		protokoll(a.Ordner, "T2med-Sicherung: Zuordnung abgelehnt: %s", err)
+		text := err.Error()
+		if g.fehler == "aufbau" {
+			text = a.aufbauText()
+		}
+		if g.gesagt != text+z.Pruef {
+			g.gesagt = text + z.Pruef
+			protokoll(a.Ordner, "T2med-Sicherung: Zuordnung abgelehnt: %s", text)
+		}
 		return
 	}
 	if err := schreibeGeheim(geladen, roh); err != nil {

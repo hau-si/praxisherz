@@ -423,6 +423,12 @@ Spracherkennung, Sprachausgabe (Piper, Kokoro), Texterkennung und die Übersetzu
 - Automatische Sicherheitsupdates des Systems (unattended-upgrades), mit Warten auf die Paketsperre.
 - Feste Versionen für Python- und PHP-Abhängigkeiten der Module.
 
+**Sicherheitsupdates** sind im unterschriebenen Manifest gekennzeichnet (`sicherheit`, `von_hand`). `praxisherz-update pruefen` sieht stündlich nach; gekennzeichnete
+Versionen mit gültiger Signatur im gewählten Kanal spielt der Server von selbst ein (Schalter, Vorgabe an; höchstens drei Versuche; vorher Schnappschuss, sonst
+Rückkehr). Unsignierte und solche mit einem Schritt von Hand werden nur gemeldet; neben Sicherung, Wiederherstellung und Installer wartet es. Den Neustart nach Sicherheitsupdates von Ubuntu regelt
+`core/lib/praxisherz/neustart.py` (sofort mit Ankündigung | nachts | nie; höchstens einer in zwölf Stunden). „Schutz prüfen“ (`core/php/Schutz.php`) sammelt die
+vorhandenen Beurteilungen; was nicht messbar ist, wird nie grün angezeigt, sondern abgehakt.
+
 ### Tests und Screenshots
 
 - Nur erfundene Testdaten. Keine echten Namen, IP-Adressen oder Zugangsdaten in Code, Tests, Screenshots, Videos.

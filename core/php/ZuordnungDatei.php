@@ -17,6 +17,12 @@ final class ZuordnungDatei {
 
     private function datei(): string { return $this->db->directory . '/zuordnung-hand.json'; }
 
+    /** Älteste Version des Agents, die eine Zuordnung mit diesen Teilen lesen kann; '' = jede, die Zuordnungen holt. Bekommt das Schema neue Teile, hier ergänzen: Der Agent lehnt Unbekanntes ab. */
+    public static function brauchtAgent(string $roh): string {
+        $s = json_decode($roh, true)['tabellen']['dmp']['spalten'] ?? null;
+        return is_array($s) && array_intersect_key($s, ['erst' => 1, 'quartal' => 1, 'versand' => 1]) ? '2.34.0' : '';
+    }
+
     /** Prüfsumme zum Vergleichen, so wie im Fenster am T2med-Server (pruefKurz im Agent) */
     public static function kurz(string $pruef): string { return implode(' ', str_split(substr($pruef, 0, 16), 4)); }
 

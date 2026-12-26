@@ -37,7 +37,7 @@ final class VerzeichnisAbgleichSeite {
         $s = $this->a->stand(); $v = $this->a->vorschau(); $l = $s['letzte'];
         if ($pc === null) $o = '<p class="error">Der gewählte Rechner ist nicht mehr eingerichtet. Bitte ausschalten und den T2med-Server neu wählen.</p>';
         else $o = '<p>Eingeschaltet für <strong>' . V::h($pc['name']) . '</strong> <span class="tag ' . ($pc['online'] ? 'ok">verbunden' : 'warn">nicht verbunden') . '</span></p>'
-            . (SicherungsWeg::alt((string)$pc['version'], $this->neu) ? '<p class="error">Der Agent auf dem T2med-Server ist älter (Version ' . V::h($pc['version']) . ', neu: ' . V::h($this->neu) . ').</p><details class="how"><summary>So aktualisieren Sie ihn</summary>' . SicherungsSeite::anleitung() . '</details>' : '');
+            . (SicherungsWeg::alt((string)$pc['version'], $this->neu) && empty($pc['selbst']) ? '<p class="error">Der Agent auf dem T2med-Server ist älter (Version ' . V::h($pc['version']) . ', neu: ' . V::h($this->neu) . ').</p><details class="how"><summary>So aktualisieren Sie ihn</summary>' . SicherungsSeite::anleitung((string)$pc['version']) . '</details>' : '');
         if ($s['fehler'] !== null) $o .= '<p class="muted">Das Verzeichnis bleibt, wie es ist.</p>';
         if ($l !== null && empty($l['verworfen'])) {
             $z = $l['zahlen'];

@@ -7,7 +7,7 @@ suche: update aktualisieren neue version aktualisierung modul module installiere
 programm: /verwaltung/updates
 symbol: hoch
 seiten: /verwaltung/module#module
-stand: 25.12.2026
+stand: 26.12.2026
 ---
 Praxisherz besteht aus einer Basis und einzelnen Programmen, den Modulen. Beide bekommen Updates.
 
@@ -26,6 +26,9 @@ Steht dort „Neue Version verfügbar“, klicken Sie auf [[Jetzt installieren]]
 > Danach: Oben steht „Aktuell – keine neuere Version“. Was neu ist, lesen Sie auf der Startseite.
 
 > Klappt nicht: Schlägt das Update fehl, springt Praxisherz von selbst auf die alte Version zurück. Den Grund zeigt [[Protokoll]].
+
+## Sicherheitsupdates {#sicherheit}
+Sie sind rot gekennzeichnet und werden, wenn sie signiert sind, von selbst eingespielt. Mehr dazu: [Schutz prüfen](/hilfe/schutz#update).
 
 ## Module aktuell halten {#module}
 Module aktualisieren sich nachts von selbst, wenn der Schalter „Automatische Updates“ eingeschaltet ist.

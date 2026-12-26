@@ -2356,6 +2356,9 @@ und liegt dort nur für System und Administratoren lesbar. Woher sie kommt und w
 - Weitergabe an den Agent: Er schickt bei jeder Abfrage (`/agent/abholen`) `zuordnung {pruef, nummer, bereit, fehler?}` = eingespielt (SHA-256, Nummer; leer und 0 = keine), bereitliegende Nummer
   und `unterschrift` oder `aufbau`, wenn er ein Paket ablehnt. Fehlt das Feld, ist er zu alt. Der gewählte T2med-Server bekommt `zuordnung {pfad, nummer, pruef}` zurück und holt das
   Paket mit `POST /agent/zuordnung` (nur mit eingetragenem Zertifikat, nur solange einer der vier Schalter für ihn an ist).
+- Neue Fassung des Agents: Der Sollzustand nennt neben `programme` (Prüfsummen) die `agent_version` dazu. Mit eingespielter Zuordnung zeigt der Agent eine neuere nur an (`agent_neu {version, pruef, noetig}` in seiner `status.json`) und spielt sie erst nach
+  der Zustimmung an diesem Rechner ein (`docs/LIZENZ.md`). Danach holt er eine vorher als `aufbau` abgelehnte Zuordnung gleich nach dem Neustart. Neue Teile im Schema: die nötige Version in `ZuordnungDatei::brauchtAgent` eintragen, sonst sagt die Seite es
+  erst, wenn der Agent abgelehnt hat.
 - Selbst hochgeladene Datei (`docs/LIZENZ.md`, „Von Hand hochgeladen“): Der Agent meldet zusätzlich `hand: true` (kennt den Weg) und `bereit_pruef` (SHA-256 der bereitliegenden); `fehler` auch `abgelehnt`, `pause`, `gesperrt`. Er bekommt dann
   `zuordnung {pfad, nummer: 0, pruef, hand: true}` und als Paket `{format: "praxisherz-zuordnung-hand-1", inhalt}` ohne Unterschrift. Ohne `hand` in der Meldung wird nichts angeboten.
 

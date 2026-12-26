@@ -60,6 +60,7 @@ VERTEILEN = E('PRAXISHERZ_VERTEILEN', str(Path(__file__).resolve().parents[2] / 
 OWNER = E('PRAXISHERZ_MODULE_OWNER', '')          # nur Tests: Eigentümer statt ph-<id> (ohne root)
 HEALTH_SECONDS = int(E('PRAXISHERZ_MODULE_HEALTH_SECONDS', '60'))
 SYSTEMD_RUN = Path(E('PRAXISHERZ_SYSTEMD_RUN', '/run/systemd/system'))
+ANSTOSS = E('PRAXISHERZ_MODULE_ANSTOSS', 'systemctl --no-block start praxisherz-module-anwenden.service')     # der Prüfdienst darf nichts installieren
 KEEP_RELEASES = 2                                 # die laufende und die vorige Version
 KEEP_SNAPSHOTS = 1                                # Rückweg nach dem letzten Update
 SNAPSHOT_TAGE = 14                                # ältere Schnappschüsse der Module entfernen; der neueste bleibt …
@@ -134,23 +135,114 @@ def auto_enabled() -> bool:
     return read_status().get('auto') is not False
 
 
-def auto_update() -> list[str]:
+def sicherheit_offen() -> list[dict]:
+    """Installierte Module mit gekennzeichnetem Sicherheitsupdate: [{'id', 'name', 'version', 'signed', 'von_hand', 'kennung'}] (_kennzeichen)."""
+    out = []
+    for row in read_status().get('installed', []):
+        up = row.get('update') if isinstance(row, dict) else None
+        s = up.get('sicher') if up and up.get('sicherheit') else None
+        if s:
+            out.append({'id': row['id'], 'name': row.get('name', row['id']), 'version': s['version'], 'signed': s['signed'],
+                        'von_hand': s['von_hand'] is True, 'kennung': s['kennung']})
+    return out
+
+
+def _versuche() -> dict:
+    d = read_status().get('sicherheit_versuche')
+    return d if isinstance(d, dict) else {}
+
+
+def sicherheit_faellig() -> list[dict]:
+    """Davon, was von selbst eingespielt werden darf: mit der geprüften Basis mitgeliefert (signed None) oder gültig signiert, nie mit Handarbeit."""
+    if not update.sicherheit_auto():
+        return []
+    v = _versuche()
+    return [m for m in sicherheit_offen() if m['signed'] is not False and not m['von_hand'] and v.get(f'{m["id"]} {m["version"]}', 0) < update.VERSUCHE]
+
+
+def sicherheit_einspielen(mail=None) -> list[str]:
+    """Fällige Sicherheitsupdates der Module, zu jeder Uhrzeit (praxisherz-module-anwenden.service ohne Anfrage). Nur nach Freigabe der Sperre aufrufen."""
+    # Die Basis zuerst: Module gehen bei deren Rücksprung nicht mit zurück. Ist sie dran, kommen die Module in der nächsten Stunde.
+    if not sicherheit_faellig() or update.faellig() or not basis_abwarten():
+        return []
+    if warten_auf():
+        return []
+    if not update.ankuendigen(update.ANKUENDIGUNG, lambda: not REQUEST.exists(), 'module'):
+        return []
+    # In den Minuten der Ankündigung kann ein Update der Basis oder die Sicherung begonnen haben: noch einmal nachsehen.
+    offen: dict = {}
+    done: list[str] = []
+    if not update.faellig() and basis_abwarten(0) and not warten_auf():
+        offen = {m['id']: m for m in sicherheit_faellig()}
+        done = auto_update({m: z['version'] for m, z in offen.items()})
+    update.ankuendigung_beenden('module')
+    if done:
+        from . import meldung
+        namen = ', '.join(offen[m]['name'] for m in done)
+        meldung.senden('Sicherheitsupdate eingespielt', f'Praxisherz hat Sicherheitsupdates von selbst eingespielt: {namen}. Sie müssen nichts tun.', mail)
+    return done
+
+
+def warten_auf() -> bool:
+    grund = update.hindernis(False)
+    if grund:
+        log(f'Sicherheitsupdates der Module warten auf: {grund}. Nächster Versuch in einer Stunde.')
+    return bool(grund)
+
+
+def pruefen() -> dict:
+    """Stündlich (praxisherz-module-pruefen): Angebot ermitteln, wartende Sicherheitsupdates melden und fällige anstoßen."""
+    s = check()
+    faellig = {m['id'] for m in sicherheit_faellig()}
+    gemeldet = s.get('sicherheit_gemeldet') if isinstance(s.get('sicherheit_gemeldet'), dict) else {}
+    seit = s.get('sicherheit_seit') if isinstance(s.get('sicherheit_seit'), dict) else {}
+    offen = sicherheit_offen()
+    jetzt = int(time.time())
+    seit = {m['id']: seit.get(m['id'], jetzt) for m in offen}
+    # Gemeldet wird je gekennzeichneter Version einmal: Weitere Versionen ohne neues Kennzeichen lösen keine neue E-Mail aus.
+    warten = [m for m in offen if gemeldet.get(m['id']) != m['kennung'] and (m['id'] not in faellig or jetzt - seit[m['id']] >= update.WARTEN_MELDEN)]
+    if warten:
+        from . import meldung
+        namen = ', '.join(f'{m["name"]} {m["version"]}' for m in warten)
+        if meldung.senden('Sicherheitsupdate wartet', f'Für diese Module gibt es ein Sicherheitsupdate: {namen}.\n\n'
+                          'Bitte unter Einrichtung → Module einspielen, am besten noch heute. Das dauert wenige Minuten.'):
+            gemeldet = {**gemeldet, **{m['id']: m['kennung'] for m in warten}}
+    if offen or s.get('sicherheit_seit'):
+        s = set_status(sicherheit_gemeldet=gemeldet, sicherheit_seit=seit)
+    if faellig and not s.get('running') and ANSTOSS:
+        _run(ANSTOSS.split(), timeout=60)
+    return s
+
+
+def auto_update(nur: dict[str, str] | None = None) -> list[str]:
     """Module mit neuerer Version selbst aktualisieren (nachts über praxisherz-module-auto.service, außer abgeschaltet).
     Der Aufrufer braucht Schreibrechte auf /etc, /usr und /opt: nie aus einem Dienst mit ProtectSystem aufrufen.
-    Ein beschäftigtes Modul (Haken busy) wird übersprungen und am nächsten Tag erneut versucht."""
-    if not auto_enabled():
+    Ein beschäftigtes Modul (Haken busy) wird übersprungen und am nächsten Tag erneut versucht.
+    nur: genau diese Module auf genau diese Version (fällige Sicherheitsupdates), auch wenn die nächtlichen Updates ausgeschaltet sind."""
+    if nur is None and not auto_enabled():
         return []
     done: list[str] = []
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
     with open(STATE / '.sperre', 'w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if nur is not None and update.gehalten(update.STATE / '.sperre'):       # erst jetzt sicher: Die Basis sieht umgekehrt nach dieser Sperre
+            log('Sicherheitsupdates der Module warten auf das Update der Basis.')
+            return []
         for row in read_status().get('installed', []):
             up = row.get('update') if isinstance(row, dict) else None
-            if not up:
+            if not up or (nur is not None and row['id'] not in nur):
                 continue
             mid = row['id']
+            version = up['version'] if nur is None else nur[mid]
+            if nur is not None:
+                have = installed().get(mid)
+                if have and busy(have):                  # zählt nicht als Versuch: in einer Stunde erneut
+                    log(f'{mid}: Sicherheitsupdate wartet, das Modul ist beschäftigt.')
+                    continue
+                schluessel = f'{mid} {version}'
+                set_status(sicherheit_versuche={**_versuche(), schluessel: _versuche().get(schluessel, 0) + 1})
             try:
-                msg = install(mid, up['version'])
+                msg = install(mid, version, nur_signiert=nur is not None)
                 log(f'{mid}: automatisch aktualisiert.')
                 set_status(running=None, last={'ok': True, 'message': 'Automatisch: ' + msg[:380], 'time': int(time.time())})
                 done.append(mid)
@@ -235,7 +327,10 @@ def check() -> dict:
     """Angebot ermitteln (mitgeliefert und GitHub) und mit dem Bestand für das Webinterface ablegen."""
     have = installed()
     offer: dict[str, dict] = {}
-    for mid, m in bundled().items():
+    neuere: dict[str, list[dict]] = {}          # je installiertem Modul alle neueren Releases (für die Kennzeichnung)
+    mit = bundled()
+    alt = {r['id']: (r.get('update') or {}).get('sicher') for r in read_status().get('installed', []) if isinstance(r, dict) and 'id' in r}
+    for mid, m in mit.items():
         offer[mid] = {**_summary(m), 'source': 'mitgeliefert', 'signed': None}
     error = None
     try:
@@ -249,6 +344,8 @@ def check() -> dict:
                 continue
             known = offer.get(mid)
             try:
+                if mid in have and release.newer(r['version'], have[mid]['module']['version']):
+                    neuere.setdefault(mid, []).append(r)
                 if known and not release.newer(r['version'], known['version']):
                     continue
             except release.Fehler:
@@ -261,7 +358,8 @@ def check() -> dict:
     for mid, m in sorted(have.items()):
         o = offer.get(mid)
         newer = o if o and release.newer(o['version'], m['module']['version']) else None
-        rows.append({**_summary(m), 'update': {'version': newer['version'], 'source': newer['source'], 'signed': newer['signed']} if newer else None,
+        rows.append({**_summary(m), 'update': {'version': newer['version'], 'source': newer['source'], 'signed': newer['signed'],
+                                               **_kennzeichen(mid, m['module']['version'], neuere.get(mid, []), mit.get(mid), alt.get(mid))} if newer else None,
                      'releases': local_releases(mid)})
     neuer = zu_neu()
     available = [o for mid, o in sorted(offer.items()) if mid not in have and mid not in neuer]
@@ -275,6 +373,24 @@ def check() -> dict:
     return set_status(installed=rows, available=available, zu_neu=[z for _, z in sorted(neuer.items())], checked_at=int(time.time()), error=error)
 
 
+def _kennzeichen(mid: str, current: str, releases: list[dict], b: dict | None, alt: dict | None) -> dict:
+    """Wartendes Sicherheitsupdate eines Moduls: {'sicherheit': Zahl, 'sicher': {'version', 'signed', 'von_hand', 'kennung'}} oder {}. version = was
+    dafür eingespielt wird; das kann älter sein als das Angebot (eine neuere unsignierte Version verdeckt nichts). Mitgelieferte Module hat die
+    Basis mit geprüft (signed None). b = mitgelieferte Fassung, alt = bisher Gemeldetes (bleibt, wenn ein Manifest gerade nicht lesbar ist)."""
+    s, unlesbar = update.sicherheit_stand(mid, current, sorted(releases, key=lambda r: release.parse_version(r['version']), reverse=True), STATE / 'kennzeichen.json')
+    try:
+        if b and release.newer(b['module']['version'], current) and not (s and s['signed'] and release.newer(s['version'], b['module']['version'])):
+            ziel = b['module']['version']
+            o = release.offen(release.kennzeichen((BUNDLED / mid / 'RELEASE.md').read_text(encoding='utf-8')), current, ziel)
+            if o['sicherheit']:
+                s = {'version': ziel, 'signed': None, 'liste': o['sicherheit'], 'von_hand': o['von_hand']}
+    except (OSError, ValueError, release.Fehler):
+        pass
+    if not s:
+        return {'sicherheit': 1, 'sicher': alt} if unlesbar and update._noch_gueltig(alt, current) else {}
+    return {'sicherheit': len(s['liste']), 'sicher': {'version': s['version'], 'signed': s['signed'], 'von_hand': s['von_hand'], 'kennung': s['liste'][0]['version']}}
+
+
 def local_releases(mid: str) -> list[str]:
     folder = PROGRAMS / mid / 'releases'
     out = [p.name for p in folder.iterdir() if p.is_dir() and not p.is_symlink() and release.VERSION.match(p.name)] if folder.is_dir() else []
@@ -282,7 +398,7 @@ def local_releases(mid: str) -> list[str]:
 
 
 # ---- Bausteine ---------------------------------------------------------------------------------------------------
-def fetch(mid: str, version: str | None, current: str | None, work: Path) -> tuple[Path, str]:
+def fetch(mid: str, version: str | None, current: str | None, work: Path, nur_signiert: bool = False) -> tuple[Path, str]:
     """Modulordner nach work holen; liefert (Ordner, Herkunft). Ohne version: mitgelieferte Fassung, sonst die neueste."""
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(mode=0o700, parents=True)
@@ -299,7 +415,7 @@ def fetch(mid: str, version: str | None, current: str | None, work: Path) -> tup
         version = offers[0]['version']
         if b and version == b['module']['version']:
             return fetch(mid, version, current, work)
-    signed = update.fetch_release(mid, version, current, work / 'release')
+    signed = update.fetch_release(mid, version, current, work / 'release', nur_signiert)
     folder = work / 'release' / 'modules' / mid
     if not (folder / 'module.toml').is_file():
         raise Fehler('Release enthält das Modul nicht (modules/<id>/ fehlt).')
@@ -927,7 +1043,7 @@ def restore(mid: str, snap: Path) -> None:
 
 
 # ---- Abläufe -----------------------------------------------------------------------------------------------------
-def install(mid: str, version: str | None = None) -> str:
+def install(mid: str, version: str | None = None, nur_signiert: bool = False) -> str:
     """Installieren oder aktualisieren. Liefert die Meldung für das Webinterface."""
     if not ID.match(mid) or mid == 'core':
         raise Fehler('Modul-ID ungültig.')
@@ -938,7 +1054,7 @@ def install(mid: str, version: str | None = None) -> str:
     current = have['module']['version'] if have else None
     work = STATE / 'arbeit' / mid
     set_status(running={'action': 'aktualisieren' if have else 'installieren', 'id': mid, 'step': 'laden', 'since': int(time.time())})
-    folder, origin = fetch(mid, version, current, work)
+    folder, origin = fetch(mid, version, current, work, nur_signiert)
     m = validate(folder, mid)
     missing = [r for r in m['module'].get('requires', []) if r not in installed()]
     if missing:
@@ -1149,14 +1265,18 @@ def handle() -> None:
     with open(STATE / '.sperre', 'w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         req = read_request()
-        if req is None:
-            check()
-            return
-        try:
-            msg = dispatch(req)
-            set_status(running=None, last={'ok': True, 'message': msg[:400], 'time': int(time.time())})
-        except (Fehler, update.Fehler, release.Fehler, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
-            msg = str(e) if isinstance(e, (Fehler, update.Fehler, release.Fehler)) else f'Vorgang fehlgeschlagen ({type(e).__name__}).'
-            log(f'Abgebrochen: {msg}' + ('' if isinstance(e, (Fehler, update.Fehler, release.Fehler)) else f' [{type(e).__name__}: {str(e)[:300]}]'))
-            set_status(running=None, last={'ok': False, 'message': msg[:400], 'time': int(time.time())})
+        if req is not None:
+            _anfrage(req)
         check()
+    if req is None:
+        sicherheit_einspielen()
+
+
+def _anfrage(req: dict) -> None:
+    try:
+        msg = dispatch(req)
+        set_status(running=None, last={'ok': True, 'message': msg[:400], 'time': int(time.time())})
+    except (Fehler, update.Fehler, release.Fehler, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
+        msg = str(e) if isinstance(e, (Fehler, update.Fehler, release.Fehler)) else f'Vorgang fehlgeschlagen ({type(e).__name__}).'
+        log(f'Abgebrochen: {msg}' + ('' if isinstance(e, (Fehler, update.Fehler, release.Fehler)) else f' [{type(e).__name__}: {str(e)[:300]}]'))
+        set_status(running=None, last={'ok': False, 'message': msg[:400], 'time': int(time.time())})

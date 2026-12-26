@@ -41,7 +41,7 @@ final class HinweiseSeite {
         }
         if ($pc === null) $o .= '<p class="error">Der gewählte Rechner ist nicht mehr eingerichtet. Bitte ausschalten und den T2med-Server neu wählen.</p>';
         else $o .= '<p>Eingeschaltet für <strong>' . V::h($pc['name']) . '</strong> <span class="tag ' . ($pc['online'] ? 'ok">verbunden' : 'warn">nicht verbunden') . '</span></p><p class="muted small">Seit ' . V::h(V::date($c['zeit'])) . ', eingeschaltet von ' . V::h($c['wer']) . '.</p>'
-            . (SicherungsWeg::alt((string)$pc['version'], $this->neu) ? '<p class="error">Der Agent auf dem T2med-Server ist älter (Version ' . V::h($pc['version']) . ', neu: ' . V::h($this->neu) . ').</p>' : '');
+            . (SicherungsWeg::alt((string)$pc['version'], $this->neu) && empty($pc['selbst']) ? '<p class="error">Der Agent auf dem T2med-Server ist älter (Version ' . V::h($pc['version']) . ', neu: ' . V::h($this->neu) . ').</p>' : '');
         return $o . '<p class="row-buttons"><a class="button primary" href="' . V::h($this->seite) . '/patienten">Patienten ansehen</a>' . $this->knopf('aus', 'Ausschalten', ' data-frage="Ausschalten und löschen?"') . '</p>'
             . $this->fenster()
             . '<p class="muted small">Ausschalten löscht alle Hinweise sofort, auch was schon geprüft ist.</p>';

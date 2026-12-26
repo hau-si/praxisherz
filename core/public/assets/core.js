@@ -6431,3 +6431,62 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   if (window.ResizeObserver) { var o = new ResizeObserver(bald); Array.prototype.forEach.call(leiste.querySelectorAll(':scope > :not(nav.menu)'), function (e) { o.observe(e); }); }
   new MutationObserver(bald).observe(leiste, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'], childList: true });
 })();
+
+/*
+ * Ankündigung auf allen offenen Seiten: Neustart des Servers nach Sicherheitsupdates oder ein Sicherheitsupdate von Praxisherz (ServerNeustart::ankuendigung).
+ * Gefragt wird einmal in der Minute und je Browser nur einmal, auch bei mehreren Tabs; die Abfrage verlängert die Sitzung nicht.
+ */
+(function () {
+  'use strict';
+  if (!window.fetch || !document.querySelector('.side-person')) return;
+  var TAKT = 60000, SPEICHER = 'ph-ankuendigung', admin = !!document.querySelector('aside.side a[href="/verwaltung/server"]'), leiste = null, weggeklickt = '';
+  function gemerkt() { try { return JSON.parse(localStorage.getItem(SPEICHER)) || {}; } catch (e) { return {}; } }
+  function merken(d) { try { localStorage.setItem(SPEICHER, JSON.stringify({ zeit: Date.now(), d: d })); } catch (e) { /* dann fragt jeder Tab selbst */ } }
+  function weg() { if (leiste) { leiste.remove(); leiste = null; } }
+  function zeigen(d) {
+    if (!d || !d.titel) { weg(); return; }
+    // Weggeklickt bleibt es weg, bis noch zwei Minuten Zeit sind.
+    var bald = d.um * 1000 - Date.now() < 120000;
+    if (weggeklickt === d.kennung + (bald ? '!' : '')) { weg(); return; }
+    if (!leiste) {
+      leiste = document.createElement('div');
+      leiste.className = 'sitzung-leiste ank-leiste';
+      leiste.setAttribute('role', 'alert');
+      var text = document.createElement('span');
+      text.className = 'sl-text';
+      text.appendChild(document.createElement('strong'));
+      text.appendChild(document.createTextNode(''));
+      leiste.appendChild(text);
+      if (admin && d.kennung.charAt(0) !== 'u') {
+        var link = document.createElement('a');
+        link.className = 'button secondary small';
+        link.href = '/verwaltung/server?bereich=neustart#sicherheitsupdates';
+        link.textContent = 'Jetzt oder verschieben';
+        leiste.appendChild(link);
+      }
+      var knopf = document.createElement('button');
+      knopf.type = 'button';
+      knopf.className = 'small';
+      knopf.textContent = 'Verstanden';
+      knopf.addEventListener('click', function () { weggeklickt = leiste.dataset.kennung; weg(); });
+      leiste.appendChild(knopf);
+      document.body.appendChild(leiste);
+    }
+    leiste.dataset.kennung = d.kennung + (bald ? '!' : '');
+    var t = leiste.querySelector('.sl-text');
+    if (t.firstChild.textContent !== d.titel) t.firstChild.textContent = d.titel;
+    if (t.lastChild.textContent !== ' ' + d.text) t.lastChild.textContent = ' ' + d.text;
+  }
+  function fragen() {
+    var g = gemerkt();
+    if (g.zeit && Date.now() - g.zeit >= 0 && Date.now() - g.zeit < TAKT - 5000) { zeigen(g.d); return; }
+    if (document.hidden) return;
+    fetch('/sitzung/stand', { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d) { merken(d.ankuendigung || null); zeigen(d.ankuendigung); } })
+      .catch(function () { /* nächster Versuch */ });
+  }
+  setTimeout(fragen, 2000);
+  setInterval(fragen, TAKT);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) fragen(); });
+})();

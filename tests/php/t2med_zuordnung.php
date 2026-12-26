@@ -142,6 +142,40 @@ $tun('laden'); check($hoch($klein)->status === 200 && str_contains($b->get('/ver
 check($tun('entfernen')->status === 303 && !is_file($ablage) && !str_contains($h = $seite(), 'Von Hand hochgeladen') && $holen($server, $agentHand)['zuordnung']['nummer'] === 3, 'entfernt: Hersteller gilt wieder');
 $stand(['geladen' => ['pruef' => $hash] + $f(3, '2026-12-26'), 'hoechste' => 3]); check($hoch($klein)->status === 409 && !is_file($ablage), 'dieselbe wie vom Hersteller: nicht nötig');
 
+// ---- Agent dort älter als der in Praxisherz: steht oben auf der Karte, vor den Knöpfen, und wird gleich beim Hochladen und Laden gesagt
+$mit = static function (string $v, ?array $z) use ($agent, $server): array { return json_decode($agent('/agent/abholen', ['version' => $v, 'zuordnung' => $z], $server['token'], $server['zert'])->body, true); };
+$gesagt = static fn(): string => $b->get('/verwaltung/t2med?reiter=auswertung')->body;
+$dort = ['pruef' => str_repeat('c', 64)] + $agentHand;      // dort ist schon eine (andere) eingespielt
+file_put_contents(Web::$clientDist . '/VERSION', "2.36.0\n"); $stand([]); $r = $mit('2.33.0', $dort);
+check($r['soll']['agent_version'] === '2.36.0', 'Sollzustand nennt die Version der Programme');
+$h = $seite(); check(str_contains($h, 'Agent auf T2MED-SERVER: dort 2.33.0, neu ist 2.36.0') && strpos($h, 'dort 2.33.0') < strpos($h, 'value="laden"') && strpos($h, 'dort 2.33.0') < strpos($h, 'data-zu-ablage') && str_contains($h, 'href="#agent-neu"') && !str_contains($h, 'class="error"'), 'Hinweis vor dem Laden: ' . $h);
+check(!str_contains($seite(), 'EMPFANG-PC'), 'andere PCs aktualisieren sich selbst');
+$tun('laden'); $auftrag(); check(str_contains($gesagt(), 'Dort läuft Version 2.33.0, neu ist 2.36.0'), 'beim Laden gesagt');
+$tun('stand'); $auftrag(); check(!str_contains($gesagt(), 'Die Zuordnung wird geladen.'), 'Nachsehen allein sagt nichts');
+$d = json_decode($klein); $d->tabellen->dmp->spalten->erst = 'erstmals'; $neuer = (string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); $nh = hash('sha256', $neuer);
+check(ZuordnungDatei::brauchtAgent($klein) === '' && ZuordnungDatei::brauchtAgent($neuer) === '2.34.0' && ZuordnungDatei::brauchtAgent('x') === '', 'nötige Version aus der Datei');
+check($hoch($klein)->status === 200 && !str_contains($gesagt(), 'noch nicht lesen'), 'lesbar: kein Hinweis');
+check($hoch($neuer)->status === 200 && str_contains($gesagt(), 'Dort läuft Version 2.33.0, nötig ist mindestens 2.34.0'), 'beim Hochladen gesagt');
+$h = $seite(); check(str_contains($h, 'kann die hochgeladene Datei nicht lesen') && str_contains($h, 'braucht dafür noch einmal die Setup-Datei') && str_contains($h, 'Praxisherz-Setup.exe') && !str_contains($h, 'Neue Agent-Version') && !str_contains($h, 'holt die Zuordnung gerade') && str_contains($h, 'wartet</span> auf den neuen Agent'), 'zuerst aktualisieren, bis 2.34 mit der Setup-Datei: ' . $h);
+$mit('2.35.0', $dort + ['fehler' => 'aufbau']); $h = $seite();
+check(str_contains($h, 'dort 2.35.0, neu ist 2.36.0') && str_contains($h, 'Neue Agent-Version … bereit – hier klicken') && str_contains($h, '--agent-aktualisieren') && strpos($h, 'Neue Agent-Version') < strpos($h, 'Praxisherz-Setup.exe'), 'ab 2.35.0 zuerst der Klick: ' . $h);
+$mit('2.35.0', ['pruef' => $nh] + $agentHand); check(str_contains($h = $seite(), 'eingespielt</span> auf T2MED-SERVER') && !str_contains($h, 'class="error"'), 'eingespielt: nur noch ein Hinweis');
+// Vom Hersteller geladen: Praxisherz sieht in der Datei nach, bevor der Agent sie ablehnt
+file_put_contents(Lizenz::$state . '/zuordnung.json', json_encode(['daten' => base64_encode((string)json_encode(['inhalt' => base64_encode($neuer)])), 'signatur' => 'x'])); $tun('entfernen');
+$stand(['geladen' => $f(5, '2026-12-26'), 'da' => $f(5, '2026-12-26'), 'hoechste' => 5]); $mit('2.33.0', $dort);
+check(str_contains($seite(), 'kann die geladene Zuordnung nicht lesen'), 'geladene braucht den neuen Agent');
+$mit('2.36.0', $dort + ['fehler' => 'aufbau']); check(str_contains($h = $seite(), 'zuerst Praxisherz aktualisieren') && !str_contains($h, 'neu ist'), 'Agent ist der neueste: Praxisherz aktualisieren');
+$mit('2.33.0', $dort); $p = $b->get('/hilfe/arbeitsplatz')->body; check(substr_count($p, 'neu ist 2.36.0') === 1 && str_contains($p, 'reiter=auswertung#agent-neu'), 'Arbeitsplätze: nur beim T2med-Server');
+// Noch nichts eingespielt: Dort aktualisiert er sich von selbst, also keine Anleitung und nichts zum Anklicken
+$mit('2.33.0', $agentHand + ['fehler' => 'aufbau']); $h = $seite(); $alles = $gesagt();
+check(str_contains($h, 'dort 2.33.0, neu ist 2.36.0') && str_contains($h, 'aktualisiert sich gleich von selbst') && str_contains($h, 'Danach holt er die geladene Zuordnung von selbst') && str_contains($h, 'neuen Agent auf T2MED-SERVER') && !str_contains($h, 'Setup.exe') && !str_contains($h, 'Neue Agent-Version') && !str_contains($h, 'class="error"') && !str_contains($h, 'einschalten'), 'von selbst: ' . $h);
+check(!str_contains($alles, 'Agent auf dem T2med-Server ist älter') && !str_contains($alles, 'id="agent-neu" open'), 'auch die anderen Karten verlangen nichts');
+check(!str_contains($b->get('/hilfe/arbeitsplatz')->body, 'neu ist 2.36.0'), 'Arbeitsplätze: dann keine Marke');
+$tun('laden'); $auftrag(); check(!str_contains($gesagt(), 'Die Zuordnung wird geladen.'), 'beim Laden dann kein Hinweis');
+check($hoch($neuer)->status === 200 && str_contains($gesagt(), 'nötig ist mindestens 2.34.0. Er aktualisiert sich gleich von selbst.'), 'beim Hochladen gesagt, ohne Aufforderung'); $tun('entfernen');
+$env->db->query('UPDATE arbeitsplaetze SET zuletzt = 1 WHERE id = ?', [$server['id']]); check(str_contains($seite(), 'von selbst. Bitte den Rechner einschalten.'), 'aus: einschalten');
+file_put_contents(Web::$clientDist . '/VERSION', "2.31.0\n"); $holen($server);
+
 $b->post('/verwaltung/t2med/auswertung', ['aktion' => 'aus']); $stand(['geladen' => $f(3, '2026-12-26')]);
 check(!isset($holen($server)['zuordnung']) && $agent('/agent/zuordnung', [], $server['token'], $server['zert'])->status === 403, 'ausgeschaltet: nichts mehr');
 echo "t2med_zuordnung.php: alles in Ordnung\n";

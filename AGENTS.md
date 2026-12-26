@@ -53,9 +53,30 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 
 ## Hinweise für neue Sitzungen (Stand 26.12.2026)
 
+<<<<<<< HEAD
+**Stand:** Basis 0.22.0-beta.503 (Agent 2.35.0), Dokumente (`dokumente`) 0.1.0-beta.89, Sono (`sono`) 0.1.0-beta.66, Personal (`personal`) 0.1.0-beta.80, Fragebogen (`fragebogen`) 0.1.0-beta.120, Briefkasten 0.1.0-beta.32, Lizenzserver 0.1.0-beta.26, Kasse (`kasse`) 2.3.4-beta.171, Terminzettel 1.3.0-beta.58, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.223, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.59, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.13, Auswertung (`auswertung`) 0.1.0-beta.8, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+=======
 **Stand:** Basis 0.22.0-beta.502 (Agent 2.34.0), Dokumente (`dokumente`) 0.1.0-beta.89, Sono (`sono`) 0.1.0-beta.66, Personal (`personal`) 0.1.0-beta.80, Fragebogen (`fragebogen`) 0.1.0-beta.120, Briefkasten 0.1.0-beta.33, Lizenzserver 0.1.0-beta.26, Kasse (`kasse`) 2.3.4-beta.171, Terminzettel 1.3.0-beta.58, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.223, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.59, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.13, Auswertung (`auswertung`) 0.1.0-beta.8, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+>>>>>>> ed4e72738daf788dcd026b601069250ee9d60456
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Schutz prüfen, Sicherheitsupdates, Neustart (Basis beta.503; Auftrag des Nutzers 26.12.2026: „ja, egal welche Uhrzeit, wenn sicherheitsrelevant“)
+
+- **Sicherheitsupdate kennzeichnen:** Zeile `- **Sicherheitsupdate:** <neutraler Satz>` im RELEASE-Abschnitt der Version (Basis oder Modul), bei nötigem Handgriff zusätzlich `- **Von Hand:** …`. `release-bauen` → Manifest `sicherheit|von_hand` (kumulativ), `release.kennzeichen|offen`. **Von selbst eingespielt wird nur mit gültiger Signatur; die Releases auf `beta` sind unsigniert ⇒ dort nur rote Meldung.**
+- Python: `update.pruefen|automatisch|ankuendigen` (`automatik.json`, `VERSUCHE` 3), `module.sicherheit_*`, `neustart.py` (`neustart.json` in `/var/lib/praxisherz/wartung`, Timer `praxisherz-neustart.timer`, Einstellung sofort|nachts|nie, `VERSCHIEBEN_MAX` 3, `ABSTAND` 12 h), `schutz.py` (`schutz.json`), `meldung.py` (E-Mail an Admins/Meldeadresse). Wer etwas baut, das ein Neustart nicht unterbrechen darf, ergänzt sie in `neustart.harte_sperren` bzw. `weiche_sperren`.
+- **Nie neben einem anderen Vorgang:** `update.hindernis()` (Sicherung, Installer über `/run/praxisherz-installer.pid`, Modulsperre) vor der Ankündigung und direkt vor `install`; Basis vor Modulen. Sperren: `update/.sperre`, `module/.sperre`, neu `sicherung/.lauf` (nie zwei Sicherungen zugleich). Eine Ankündigung hat ein `teil`, jeder nimmt nur die eigene weg.
+- `sicherheit_stand` sieht die neuesten 10 Manifeste durch; Ziel = neuestes gültig signiertes, eine neuere unsignierte Version verdeckt nichts. E-Mails und Wartezeit je `kennung` (neueste gekennzeichnete Version), Versuche je Zielversion, `zurueck_von` = von Hand verlassen. Module: `update.sicher` {version, signed, von_hand, kennung}.
+- Neustart: weiche Sperren gelten auch nachts eine Stunde (`GEDULD`), danach zwischen 3 und 6 Uhr nur noch harte. „Jetzt“ fragt bei weichen nach (`abgelehnt.trotzdem`). `nachpruefen()` nimmt „läuft etwas nicht“ zurück.
+- PHP: `Sicherheitsupdate` (Karte der Startseite, `#sicherheitsupdate`), `ServerNeustart` (`#sicherheitsupdates` unter Server → Neustart; `ankuendigung()` → `GET /sitzung/stand` → letzter Block in `core.js`, `.ank-leiste`), `Schutz` (Reiter `?bereich=schutz`, `POST /verwaltung/schutz`, `HAND` = Punkte zum Abhaken in `settings` `schutz.hand`, gültig ein Jahr; `ampeln()` fürs Diagnose-Paket ohne Namen). **Neuer Schutz-Punkt ⇒ in `Schutz::punkte()`; nicht Messbares nie grün (gelb oder `grau` = noch offen), nie „sicher“ versprechen.** Neue Datei, nach der eine Seite sieht ⇒ `open_basedir` in `php-fpm-core.conf` (Test für `static string $… = '/etc/systemd/system/…'`). `zuletzt.<uid>` = Tag der letzten Anmeldung.
+- Tägliche Prüfung der Fremdpakete: `sicherheit.yml` + `scripts/sicherheit-pruefen.py` (OSV, govulncheck). **Neue eingecheckte JS-Bibliothek ⇒ in `JS` eintragen;** Ausnahmen in `.github/sicherheit-ausnahmen.json` mit Grund und Datum.
+- Nicht auf der VM, kein echter Neustart, kein echtes apt; Ankündigung am PC-Symbol fehlt (bräuchte neuen Agent).
+
+### Agent am T2med-Server mit einem Klick aktualisieren (Basis beta.503, Agent 2.35.0; Zustimmung des Nutzers 26.12.2026)
+
+- **Mit eingespielter Zuordnung nie von selbst:** `core/client/starter/agent_neu.go`. `Soll.agent_version` neuer als die eigene ⇒ `Status.AgentNeu`, Zeile „Neue Agent-Version“ (Aktion `agent`) → `--agent-aktualisieren` (Windows mit UAC, Linux mit sudo) → `sicherung-agent.json` {pruef, version, zeit}. `angleichen` verbraucht sie **vor** dem Laden (`agentZugestimmt`: nur von Administratoren schreibbar, eine Prüfsumme, einmal, 1 Stunde). **Nie eine Zustimmung aus Praxisherz annehmen.** Gleiche Version mit anderer Prüfsumme wird nicht angeboten (jede Basis baut neu) ⇒ **bei jeder Änderung am Agent die Version erhöhen.**
+- **Neue Teile im Schema der Zuordnung ⇒ nötige Agent-Version in `ZuordnungDatei::brauchtAgent`.** Seite: `T2medZuordnung::veraltet` (oben auf der Karte), `vorDemLaden`, `SicherungsSeite::anleitung($version)` (Klick ab `KLICK_AB`, sonst Setup-Datei). `vonSelbst($platz)` = dort noch nichts eingespielt ⇒ er aktualisiert sich selbst: keine Anleitung, keine Marke (`$pc['selbst']` in den Seiten).
+- Nicht unter Windows ausgeführt (UAC, Fenster, `RtlGetVersion`, Rechte der Datei).
 
 ### Zuständigkeiten zentral, Karte zum Abarbeiten (Basis beta.502, Aufgaben beta.59, Personal beta.80, Auswertung beta.8; Entscheidung des Nutzers 26.12.2026)
 

@@ -51,7 +51,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.34.0"
+const version = "2.35.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -74,7 +74,8 @@ type Soll struct {
 	ServerIPs         []string  `json:"server_ips"`
 	StarterSchluessel string    `json:"launcher_key"`
 	Programme         Zuordnung `json:"programme"`
-	Tel               string    `json:"tel"` // Pfad des Telefon-Moduls für Links tel:… (leer = keines)
+	AgentVersion      string    `json:"agent_version"` // Version dieser Programme, für die Anzeige (agent_neu.go)
+	Tel               string    `json:"tel"`           // Pfad des Telefon-Moduls für Links tel:… (leer = keines)
 	Fenster           struct {
 		Pfad     string   `json:"pfad"`     // Fenster „Offene Ziffern“: Pfad am Zertifikats-Port (leer = gibt es nicht), offen.go
 		Aktionen []string `json:"aktionen"` // Aktionen aus T2med, die es zeigen
@@ -157,6 +158,7 @@ type Agent struct {
 	druckerFehlerH string
 	druckerVersuch time.Time
 	druckerText    string
+	druckerServer  bool // „auf einem Server normal“ steht seit dem Start schon im Protokoll
 	caH            string
 	schemaH        string
 	status         Status
@@ -197,23 +199,24 @@ type Agent struct {
 // Status schreibt der Agent nach status.json im Datenordner (für alle Benutzer lesbar, ohne Geheimnisse und Patientendaten);
 // das Symbol in der Taskleiste (--tray) zeigt ihn an.
 type Status struct {
-	Zeit       int64    `json:"zeit"`
-	Verbunden  bool     `json:"verbunden"`
-	Fehler     string   `json:"fehler,omitempty"`
-	Wartet     bool     `json:"wartet,omitempty"` // angemeldet, wartet auf die Freigabe durch einen Admin
-	Name       string   `json:"name,omitempty"`
-	Server     string   `json:"server,omitempty"`
-	Version    string   `json:"version"`
-	DruckerOk  bool     `json:"drucker_ok"`
-	Drucker    []string `json:"drucker,omitempty"`
-	DruckerTxt string   `json:"drucker_text,omitempty"`
-	Aufrufe    int      `json:"aufrufe"`
-	Zertifikat bool     `json:"zertifikat"`
-	AkteZeit   int64    `json:"akte_zeit,omitempty"`
-	AkteOk     bool     `json:"akte_ok,omitempty"`
-	AltDrucker []string `json:"alt_drucker,omitempty"` // alte Drucker dieses Servers, Entfernen nach Rückfrage im Symbol
-	AltText    string   `json:"alt_text,omitempty"`
-	Zuordnung  string   `json:"zuordnung,omitempty"` // Es wartet etwas auf Zustimmung: Fassung der Zuordnung oder „Angaben zur Datensicherung“
+	Zeit       int64     `json:"zeit"`
+	Verbunden  bool      `json:"verbunden"`
+	Fehler     string    `json:"fehler,omitempty"`
+	Wartet     bool      `json:"wartet,omitempty"` // angemeldet, wartet auf die Freigabe durch einen Admin
+	Name       string    `json:"name,omitempty"`
+	Server     string    `json:"server,omitempty"`
+	Version    string    `json:"version"`
+	DruckerOk  bool      `json:"drucker_ok"`
+	Drucker    []string  `json:"drucker,omitempty"`
+	DruckerTxt string    `json:"drucker_text,omitempty"`
+	Aufrufe    int       `json:"aufrufe"`
+	Zertifikat bool      `json:"zertifikat"`
+	AkteZeit   int64     `json:"akte_zeit,omitempty"`
+	AkteOk     bool      `json:"akte_ok,omitempty"`
+	AltDrucker []string  `json:"alt_drucker,omitempty"` // alte Drucker dieses Servers, Entfernen nach Rückfrage im Symbol
+	AltText    string    `json:"alt_text,omitempty"`
+	Zuordnung  string    `json:"zuordnung,omitempty"` // Es wartet etwas auf Zustimmung: Fassung der Zuordnung oder „Angaben zur Datensicherung“
+	AgentNeu   *AgentNeu `json:"agent_neu,omitempty"` // neue Fassung, die hier ein Administrator bestätigen muss (agent_neu.go)
 	// WirdAktualisiert: gesetzt kurz bevor das neue Programm geladen wird (aktualisieren()); das Symbol in der
 	// Taskleiste zeigt dann „wird aktualisiert“ (blau) statt „läuft nicht“ (rot), solange dieser Dienst-Prozess lädt,
 	// austauscht und sich beendet. Der neue Prozess startet mit einem frischen, falschen Wert (false).
@@ -583,6 +586,7 @@ func (a *Agent) zugangNachladen() bool {
 
 // Schritt: eine Abfrage mit allen Folgen. errNeustart, wenn ein neues Programm eingespielt wurde.
 func (a *Agent) Schritt() error {
+	a.agentZustimmungSehen(time.Now())
 	meldung := map[string]any{"version": version, "stand": a.stand, "zustand": a.zustand}
 	if a.karten != nil {
 		meldung["karte"] = a.karten.Liegt() // Lebenszeichen: ohne es gilt die Karte auf dem Server als abgenommen
@@ -654,10 +658,20 @@ func (a *Agent) Schritt() error {
 		a.sicherung["hinweise"].setzen(weg(r.Hinweise, "hinweise"))
 		a.sicherung["rechnungen"].setzen(weg(r.Rechnungen, "rechnungen"))
 	}
+	a.agentAngebot(r.Soll) // vor der Zuordnung: Scheitert sie an der alten Fassung, nennt das Protokoll gleich den Weg
 	a.zuordnungAngebot(r.Zuordnung, time.Now())
 	a.angabenAngebot(r.Datensicherung)
 	if a.status.Zuordnung == "" && a.angaben.wartet() {
 		a.status.Zuordnung = "Angaben zur Datensicherung"
+	}
+	if n := a.status.AgentNeu; n != nil {
+		zuAlt := a.geladen.fehler == "aufbau"
+		if zuAlt != n.Noetig { // neu anlegen: status wird beim Laden kopiert
+			a.status.AgentNeu = &AgentNeu{Version: n.Version, Pruef: n.Pruef, Noetig: zuAlt}
+		}
+		if zuAlt { // erst die neue Fassung, sonst stimmt jemand etwas zu, das danach gleich noch einmal kommt
+			a.status.Zuordnung = ""
+		}
 	}
 	for _, auf := range r.Auftraege {
 		ok, text := a.ausfuehren(auf)
@@ -850,10 +864,18 @@ func (a *Agent) angleichen(s *Soll) error {
 	var meldungen []string
 	fehler := false
 	// 1. Programm: neue Fassung laden, Prüfsumme prüfen, austauschen; danach neu starten (die geplante Aufgabe startet neu).
-	// Liest dieser Rechner die Datensicherung von T2med (Zuordnung eingespielt), kommt eine neue Fassung nur von Hand; Praxisherz zeigt, wenn sie älter ist.
-	if soll, ok := s.Programme[assetName]; ok && len(soll) == 64 && !zuordnungDa(a.Ordner) {
-		if ist, err := dateiHash(a.Programm); err == nil && ist != soll {
-			if soll == a.updateFehlerSoll && time.Since(a.updateVersuch) < UpdatePause {
+	// Liest dieser Rechner die Datensicherung von T2med (Zuordnung eingespielt), nur mit der Zustimmung eines Administrators hier (agent_neu.go).
+	if soll, ok := s.Programme[assetName]; ok && len(soll) == 64 {
+		selbst := !zuordnungDa(a.Ordner)
+		zugestimmt := a.agentZugestimmt(soll, time.Now()) && !selbst
+		if ist, err := dateiHash(a.Programm); err == nil && ist != soll && !selbst && !zugestimmt {
+			if soll == a.updateFehlerSoll { // Grund weiter melden; einen neuen Versuch gibt es erst mit einer neuen Zustimmung
+				meldungen = append(meldungen, "Aktualisierung: "+a.updateFehler)
+			} else {
+				a.status.AktualisierungFehler = "" // galt einer anderen Fassung
+			}
+		} else if err == nil && ist != soll {
+			if !zugestimmt && soll == a.updateFehlerSoll && time.Since(a.updateVersuch) < UpdatePause {
 				// Diese Fassung ist eben erst gescheitert: nicht gleich wieder laden, Grund weiter melden.
 				meldungen = append(meldungen, "Aktualisierung: "+a.updateFehler+" (neuer Versuch um "+a.updateVersuch.Add(UpdatePause).Format("15:04")+")")
 				fehler = true
@@ -869,6 +891,9 @@ func (a *Agent) angleichen(s *Soll) error {
 				return errNeustart
 			}
 		}
+	}
+	if len(s.Programme[assetName]) != 64 { // kein Programm im Angebot: Zustimmung trotzdem verbrauchen, sonst holte er bis zum Verfall ständig den ganzen Sollzustand
+		a.agentZugestimmt("", time.Now())
 	}
 	if ist, err := dateiHash(a.Programm); err == nil && ist == s.Programme[assetName] {
 		a.status.AktualisierungFehler, a.updateFehlerSoll = "", ""
@@ -975,7 +1000,10 @@ func (a *Agent) angleichen(s *Soll) error {
 			} else {
 				a.druckerText, a.druckerH, a.druckerFehlerH = text, h, ""
 				if text != "" {
-					protokoll(a.Ordner, "%s", text)
+					if server := strings.HasPrefix(text, druckerServerText); !server || !a.druckerServer {
+						protokoll(a.Ordner, "%s", text)
+						a.druckerServer = server
+					}
 				}
 			}
 		}

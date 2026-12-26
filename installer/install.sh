@@ -68,6 +68,8 @@ sperre=/var/lib/praxisherz/update/.sperre
 if [ -z "$update" ] && [ -f "$sperre" ] && ! flock -n "$sperre" true; then
   echo 'Gerade läuft ein Update von Praxisherz. Bitte warten, bis es fertig ist (Einrichtung → Updates), und dann erneut starten.'; exit 1
 fi
+# Solange dieses Skript läuft, startet Praxisherz den Server nicht von selbst neu und spielt nichts von selbst ein (update.installer_laeuft).
+echo "$$" > /run/praxisherz-installer.pid || true
 
 # Vorabprüfungen (nur Hinweise; die Installation läuft trotzdem weiter).
 if [ -z "$update" ]; then
@@ -379,7 +381,7 @@ install -m 0644 "$vorlagen/praxisherz-zertifikat.service" "$vorlagen/praxisherz-
   "$vorlagen/praxisherz-sicherung.path" "$vorlagen/praxisherz-sicherung-anwenden.service" "$vorlagen/praxisherz-sicherung.service" "$vorlagen/praxisherz-sicherung.timer" \
   "$vorlagen/praxisherz-ueberblick.path" "$vorlagen/praxisherz-ueberblick.service" "$vorlagen/praxisherz-ueberblick.timer" \
   "$vorlagen/praxisherz-drucker.path" "$vorlagen/praxisherz-drucker-anwenden.service" "$vorlagen/praxisherz-drucker.timer" \
-  "$vorlagen/praxisherz-servername.path" "$vorlagen/praxisherz-servername-anwenden.service" "$vorlagen/praxisherz-neustart.path" "$vorlagen/praxisherz-neustart-anwenden.service" \
+  "$vorlagen/praxisherz-servername.path" "$vorlagen/praxisherz-servername-anwenden.service" "$vorlagen/praxisherz-neustart.path" "$vorlagen/praxisherz-neustart-anwenden.service" "$vorlagen/praxisherz-neustart.service" "$vorlagen/praxisherz-neustart.timer" \
   "$vorlagen/praxisherz-module.path" "$vorlagen/praxisherz-module-anwenden.service" "$vorlagen/praxisherz-module-pruefen.service" "$vorlagen/praxisherz-module-pruefen.timer" "$vorlagen/praxisherz-module-auto.service" "$vorlagen/praxisherz-module-auto.timer" \
   "$vorlagen/praxisherz-aushang.service" "$vorlagen/praxisherz-aushang.timer" "$vorlagen/praxisherz-patienten.path" "$vorlagen/praxisherz-patienten.service" "$vorlagen/praxisherz-recall.service" "$vorlagen/praxisherz-recall.timer" \
   "$vorlagen/praxisherz-entfernung.path" "$vorlagen/praxisherz-entfernung.service" "$vorlagen/praxisherz-entfernung.timer" \
@@ -410,7 +412,7 @@ if [ -z "$nosystemd" ]; then
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now praxisherz-core-php.service praxisherz-zertifikat.timer praxisherz-firewall.path
   systemctl enable praxisherz-firewall.service praxisherz-update-start.service
-  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-akte-probe.path praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-patienten.path praxisherz-recall.timer praxisherz-entfernung.path praxisherz-entfernung.timer praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer praxisherz-guthaben.timer praxisherz-platz.timer praxisherz-datenbanken.service praxisherz-wartung.path praxisherz-wartung.timer
+  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-neustart.timer praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-akte-probe.path praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-patienten.path praxisherz-recall.timer praxisherz-entfernung.path praxisherz-entfernung.timer praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer praxisherz-guthaben.timer praxisherz-platz.timer praxisherz-datenbanken.service praxisherz-wartung.path praxisherz-wartung.timer
   # Die frühere Pfad-Einheit der Google-Beiträge bemerkte Aufträge in den Unterordnern der Module nicht; jetzt sieht ein Zeitgeber jede Minute nach.
   systemctl disable --now praxisherz-google-beitraege.path >/dev/null 2>&1 || true
   rm -f /etc/systemd/system/praxisherz-google-beitraege.path

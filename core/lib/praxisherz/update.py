@@ -11,6 +11,9 @@ Ablauf einer Aktualisierung der Basis:
  8. Bei Fehler oder Abbruch (auch Stromausfall: Prüfung beim nächsten Start) Rücksprung auf den vorherigen Stand.
 Aus kienzle-suite-beta (scripts/self-update.sh, src/Updater.php) übernommen: Anfragedatei, Status und Protokoll,
 nur HTTPS, Größenbegrenzung, Rücksicherung bei Fehler, Sperre bei laufender Kartenzahlung (jetzt hooks.busy).
+
+Sicherheitsupdates: Die Kennzeichnung steht im Manifest (release.kennzeichen) und ist damit unterschrieben. Gekennzeichnete Versionen mit
+gültiger Signatur spielt automatisch() von selbst ein, zu jeder Uhrzeit und auf demselben Weg wie oben; ohne Signatur wird nur gemeldet.
 """
 from __future__ import annotations
 
@@ -51,6 +54,12 @@ HEALTH_SECONDS = int(E('PRAXISHERZ_UPDATE_HEALTH_SECONDS', '60'))
 KEEP_RELEASES = 2                                 # die laufende und die vorige Version
 KEEP_SNAPSHOTS = 2                                # zwei Rückwege; der ältere, falls ein Update nur neu eingespielt wurde
 MAX_LIST = 2 * 1024 * 1024
+ANSTOSS = E('PRAXISHERZ_UPDATE_ANSTOSS', 'systemctl --no-block start praxisherz-update-anwenden.service')    # der Prüfdienst darf nichts installieren
+ANKUENDIGUNG = int(E('PRAXISHERZ_UPDATE_ANKUENDIGUNG', '300'))   # so viele Sekunden vor einem Update von selbst steht es auf allen offenen Seiten
+VERSUCHE = 3                                      # so oft wird ein Sicherheitsupdate von selbst neu versucht, wenn es scheitert (beschäftigt zählt nicht)
+WARTEN_MELDEN = 6 * 3600                          # wartet es länger (Module beschäftigt), geht eine E-Mail hinaus
+MANIFESTE = 10                                    # so viele der neuesten Releases werden auf Kennzeichen durchgesehen (jedes Manifest wird nur einmal geladen)
+INSTALLER = Path(E('PRAXISHERZ_INSTALLER_PID', '/run/praxisherz-installer.pid'))       # schreibt installer/install.sh: seine Prozessnummer
 
 
 class Fehler(Exception):
@@ -81,10 +90,14 @@ def read_status() -> dict:
 
 
 def set_status(**changes) -> dict:
-    s = read_status()
-    s.update(changes)
-    s['time'] = int(time.time())
-    _write_json(STATE / 'status.json', s)
+    # Auch die Modulverwaltung und die stündliche Prüfung schreiben hier (Ankündigung): nie den Stand des anderen verlieren.
+    STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
+    with open(os.open(STATE / '.status.sperre', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        s = read_status()
+        s.update(changes)
+        s['time'] = int(time.time())
+        _write_json(STATE / 'status.json', s)
     return s
 
 
@@ -267,15 +280,291 @@ def check() -> dict:
         return {**{k: r[k] for k in ('version', 'prerelease', 'notes', 'published')}, 'signed': any(a.endswith(sig) for a in r['assets'])}
     # Ohne Signatur nur anzeigen, was sich auch installieren ließe.
     shown = [r for r in found if entry(r)['signed'] or allow_unsigned(r['prerelease'])]
-    return set_status(installed={'core': current}, channel=channel(), unsigned=signature_mode() != 'pflicht', signatur=signature_mode(), checked_at=int(time.time()), error=error,
+    alt = read_status().get('sicherheit')
+    sicher, unlesbar = sicherheit_stand('core', current, shown, STATE / 'kennzeichen.json')
+    if sicher is None and (error or unlesbar) and _noch_gueltig(alt, current):
+        sicher = alt                            # Quelle oder Manifest gerade nicht lesbar: ein bekanntes Sicherheitsupdate verschwindet dadurch nicht
+    return set_status(sicherheit=sicher, installed={'core': current}, channel=channel(), unsigned=signature_mode() != 'pflicht', signatur=signature_mode(),
+                      checked_at=int(time.time()), error=error,
                       local=local_releases(), available={'core': [entry(r) for r in shown[:10]]})
 
 
+def _noch_gueltig(alt, current: str) -> bool:
+    """Quelle gerade nicht erreichbar: ein bekanntes Sicherheitsupdate bleibt gemeldet, solange es noch nicht eingespielt ist."""
+    return isinstance(alt, dict) and release.VERSION.match(str(alt.get('version'))) is not None and release.newer(alt['version'], current)
+
+
+def _manifeste(part: str, eintraege: list[dict], merker: Path) -> tuple[list[dict], bool]:
+    """Geprüfte Kennzeichen der neuesten Releases (neueste zuerst): [{'version', 'signed', 'sicherheit', 'von_hand'}] und ob eines nicht lesbar war.
+    Durchgesehen werden die neuesten MANIFESTE und darüber hinaus nur signierte, bis ein gültig signiertes gefunden ist. Jedes Manifest wird einmal
+    geladen (merker). Ein Manifest mit falscher Signatur zählt nie."""
+    try:
+        gemerkt = json.loads(merker.read_text(encoding='utf-8'))
+        gemerkt = gemerkt if isinstance(gemerkt, dict) else {}
+    except (OSError, ValueError):
+        gemerkt = {}
+    alt = gemerkt.get(part) if isinstance(gemerkt.get(part), dict) else {}
+    neu, out, unlesbar, weitere = {}, [], False, 0
+    for nr, r in enumerate(eintraege):
+        n = release.names(part, r['version'])
+        signed = n['signature'] in r['assets']
+        if nr >= MANIFESTE:
+            if not signed or weitere >= MANIFESTE or any(x['signed'] for x in out):
+                continue
+            weitere += 1
+        a = alt.get(r['version'])
+        if not isinstance(a, dict) or a.get('signed') is not signed:
+            try:
+                s = source()
+                raw = s.fetch(r['assets'][n['manifest']], 1024 * 1024)
+                if signed:
+                    release.verify_signature(raw, s.fetch(r['assets'][n['signature']], 1024), release.trusted_keys(KEYS))
+                m = release.parse_manifest(raw, part)
+                if m['version'] != r['version'] or (m['channel'] == 'beta' and channel() != 'beta'):
+                    raise Fehler('Manifest passt nicht zur Version bzw. zum Kanal.')
+            except (Fehler, release.Fehler, OSError, ValueError, KeyError, TypeError) as e:
+                log(f'{part} {r["version"]}: Kennzeichnung nicht lesbar: {str(e)[:200]}')
+                unlesbar = True
+                continue
+            a = {'signed': signed, **release.sicherheit(m)}
+        neu[r['version']] = a
+        out.append({'version': r['version'], 'signed': signed, **release.sicherheit(a)})
+    if neu != alt:
+        _write_json(merker, {**gemerkt, part: neu})
+    return out, unlesbar
+
+
+def sicherheit_stand(part: str, current: str, eintraege: list[dict], merker: Path) -> tuple[dict | None, bool]:
+    """Wartendes Sicherheitsupdate aus allen neueren Releases (neueste zuerst): ({'version', 'signed', 'liste', 'von_hand'} oder None, ob ein Manifest
+    nicht lesbar war). version = was eingespielt werden soll: das neueste gültig signierte Release, wenn darin eines steckt, sonst das neueste lesbare.
+    So verdeckt eine neuere unsignierte, falsch signierte oder nicht gekennzeichnete Version nie ein signiertes Sicherheitsupdate."""
+    da, unlesbar = _manifeste(part, eintraege, merker)
+
+    def offen(quellen: list[dict], ziel: str) -> tuple[list[dict], bool]:
+        teile = [release.offen(x, current, x['version']) for x in quellen if not release.newer(x['version'], ziel)]
+        liste = {z['version']: z for o in teile for z in o['sicherheit']}
+        return sorted(liste.values(), key=lambda z: release.parse_version(z['version']), reverse=True), any(o['von_hand'] for o in teile)
+    if not da:
+        return None, unlesbar
+    alle = offen(da, da[0]['version'])[0]
+    signiert = [x for x in da if x['signed']]
+    for quellen in ([signiert] if signiert else []) + [da]:
+        ziel = quellen[0]
+        liste, hand = offen(quellen, ziel['version'])
+        if liste:
+            return {'version': ziel['version'], 'signed': ziel['signed'], 'liste': alle, 'von_hand': hand}, unlesbar
+    return None, unlesbar
+
+
+# ---- Sicherheitsupdates von selbst -------------------------------------------------------------------------------
+def sicherheit_auto() -> bool:
+    """Einrichtung → Updates → „Sicherheitsupdates von selbst einspielen“ (Vorgabe: an); gilt für Basis und Module."""
+    return _settings().get('sicherheit_auto') is not False
+
+
+def _automatik() -> dict:
+    try:
+        d = json.loads((STATE / 'automatik.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        d = {}
+    return d if isinstance(d, dict) else {}
+
+
+def _automatik_merken(**werte) -> dict:
+    d = {**_automatik(), **werte}
+    _write_json(STATE / 'automatik.json', d)
+    return d
+
+
+def _fuer(s: dict) -> dict:
+    """Stand der Automatik zu diesem Sicherheitsupdate. Versuche zählen je Version, die eingespielt werden soll; Wartezeit und E-Mails je neuester
+    gekennzeichneter Version (kennung): Weitere Versionen ohne neues Kennzeichen lösen keine neue E-Mail aus."""
+    a, kennung = _automatik(), s['liste'][0]['version']
+    return {'version': s['version'], 'kennung': kennung,
+            **({'versuche': a.get('versuche', 0), 'ergebnis': a.get('ergebnis', '')} if a.get('version') == s['version'] else {'versuche': 0, 'ergebnis': ''}),
+            **({'seit': a.get('seit', 0), 'gemeldet': a.get('gemeldet', [])} if a.get('kennung') == kennung else {'seit': int(time.time()), 'gemeldet': []})}
+
+
+def faellig() -> dict | None:
+    """Sicherheitsupdate der Basis, das jetzt von selbst eingespielt werden darf: gekennzeichnet, gültig signiert, ohne Handarbeit, nicht schon gescheitert."""
+    s = read_status().get('sicherheit')
+    if not isinstance(s, dict) or not s.get('liste') or s.get('signed') is not True or s.get('von_hand') or not sicherheit_auto():
+        return None
+    if not release.VERSION.match(str(s.get('version'))) or not release.newer(s['version'], installed()):
+        return None
+    a = _fuer(s)
+    return None if zurueckgewechselt(s['version']) or a['ergebnis'] in ('ok', 'zurueck') or a['versuche'] >= VERSUCHE else s
+
+
+def zurueckgewechselt(version: str) -> bool:
+    """Ist jemand von Hand von dieser oder einer neueren Version zurückgegangen? Dann kommt sie nicht von selbst wieder, erst die nächste neuere."""
+    von = _automatik().get('zurueck_von')
+    return isinstance(von, str) and release.VERSION.match(von) is not None and not release.newer(version, von)
+
+
+def grund_nicht_von_selbst(s: dict) -> str:
+    if not s.get('signed'):
+        return 'Praxisherz kann seine Herkunft nicht prüfen (nicht signiert) und spielt es deshalb nie von selbst ein.'
+    if s.get('von_hand'):
+        return 'Dabei ist ein Schritt von Hand nötig; er steht in den Versionshinweisen.'
+    if not sicherheit_auto():
+        return 'Das Einspielen von selbst ist ausgeschaltet.'
+    ergebnis = _fuer(s)['ergebnis']
+    if ergebnis == 'ok' or zurueckgewechselt(s['version']):
+        return 'Von dieser Version wurde zurückgewechselt. Praxisherz spielt sie deshalb nicht noch einmal von selbst ein.'
+    if ergebnis in ('zurueck', 'abgebrochen'):
+        return 'Von selbst ließ es sich nicht einspielen.'
+    return 'Praxisherz spielt es von selbst ein, sobald kein Modul mehr beschäftigt ist.'
+
+
+def sicherheit_melden(mail=None) -> bool:
+    """Je Version eine E-Mail, wenn ein Sicherheitsupdate auf die Praxis wartet. Spielt Praxisherz es gleich selbst ein, kommt erst das Ergebnis."""
+    s = read_status().get('sicherheit')
+    if not isinstance(s, dict) or not s.get('liste') or not release.newer(s['version'], installed()):
+        return False
+    a = _fuer(s)
+    if {**_automatik(), **a} != _automatik():
+        _automatik_merken(**a)
+    if 'wartet' in a['gemeldet'] or 'gescheitert' in a['gemeldet'] or (faellig() and time.time() - a['seit'] < WARTEN_MELDEN):
+        return False
+    from . import meldung
+    text = (f'Für Praxisherz gibt es ein Sicherheitsupdate: Version {s["version"]}.\n\n' + grund_nicht_von_selbst(s)
+            + '\n\nBitte unter Einrichtung → Updates einspielen, am besten noch heute. Das dauert wenige Minuten.')
+    if not meldung.senden('Sicherheitsupdate wartet', text, mail):
+        return False
+    _automatik_merken(gemeldet=[*a['gemeldet'], 'wartet'])
+    return True
+
+
+def ankuendigung_beenden(teil: str = 'basis') -> None:
+    """Nur die eigene Ankündigung wegnehmen: Inzwischen kann die der Basis bzw. der Module dort stehen."""
+    a = read_status().get('ankuendigung')
+    if isinstance(a, dict) and a.get('teil', 'basis') == teil:
+        set_status(ankuendigung=None)
+
+
+def gehalten(sperre: Path) -> bool:
+    """Hält gerade ein anderer Vorgang diese Sperrdatei? Fehlt sie, hält sie niemand."""
+    try:
+        with open(os.open(sperre, os.O_RDONLY | os.O_NOFOLLOW)) as f:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)      # geteilt: Zwei, die nur nachsehen, stören sich nicht
+        return False
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+
+
+def installer_laeuft() -> bool:
+    """Läuft install.sh von Hand (auch die Wiederherstellung eines ganzen Servers)? Es ist kein Dienst; deshalb vermerkt es seine Prozessnummer."""
+    try:
+        pid = int(INSTALLER.read_text(encoding='ascii').strip())
+        return pid > 1 and b'install.sh' in Path(f'/proc/{pid}/cmdline').read_bytes()
+    except (OSError, ValueError):
+        return False
+
+
+SICHERUNG = ('praxisherz-sicherung.service', 'praxisherz-sicherung-anwenden.service')
+
+
+def sicherung_laeuft() -> bool:
+    """Sicherung oder Wiederherstellung, auch von Hand gestartet: Sperre in sicherung.backup, sonst restic."""
+    from . import aufraeumen
+    return gehalten(Path(E('PRAXISHERZ_SICHERUNG_STATE', '/var/lib/praxisherz/sicherung')) / '.lauf') or aufraeumen._restic()
+
+
+def hindernis(module_auch: bool = True) -> str:
+    """Was ein Update von selbst nie stören darf: Sicherung, Wiederherstellung, Installer von Hand und (für die Basis) ein Update der Module. '' = frei."""
+    from . import aufraeumen, module
+    if aufraeumen._systemctl_aktiv(SICHERUNG) or sicherung_laeuft():
+        return 'die Sicherung'
+    if installer_laeuft():
+        return 'die Installation von Praxisherz'
+    return 'ein Update der Module' if module_auch and gehalten(module.STATE / '.sperre') else ''
+
+
+def ankuendigen(sekunden: int, weiter=lambda: True, teil: str = 'basis') -> bool:
+    """„Praxisherz wird gleich aktualisiert“ auf allen offenen Seiten zeigen und so lange warten. False = inzwischen gibt es etwas anderes zu tun."""
+    if sekunden <= 0:
+        return weiter()
+    ende = time.time() + sekunden
+    set_status(ankuendigung={'um': int(ende), 'teil': teil})
+    while time.time() < ende:
+        if REQUEST.exists() or not weiter():
+            ankuendigung_beenden(teil)
+            return False
+        time.sleep(min(5, max(0.1, ende - time.time())))
+    return True
+
+
+def automatisch(mail=None) -> str:
+    """Fälliges Sicherheitsupdate einspielen (praxisherz-update-anwenden.service ohne Anfrage). '' = nichts zu tun, sonst das Ergebnis von install()."""
+    s = faellig()
+    if not s:
+        return ''
+    version = s['version']
+    grund = hindernis() or (busy_modules() and 'ein Modul')
+    if grund:                               # nicht erst ankündigen: in einer Stunde erneut
+        log(f'Sicherheitsupdate {version} wartet auf: {grund}. Nächster Versuch in einer Stunde.')
+        return 'beschaeftigt'
+    log(f'Sicherheitsupdate {version} wird von selbst eingespielt.')
+    if not ankuendigen(ANKUENDIGUNG, lambda: faellig() is not None):
+        return ''
+    vorher = installed()
+    with open(STATE / '.sperre', 'w') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            ankuendigung_beenden()
+            return ''
+        grund = hindernis()                 # seit der Ankündigung kann die nächtliche Sicherung begonnen haben
+        if grund:
+            log(f'Sicherheitsupdate {version} wartet auf: {grund}. Nächster Versuch in einer Stunde.')
+            ankuendigung_beenden()
+            return 'beschaeftigt'
+        a = _fuer(s)
+        # Vorher zählen: Bricht der Server mittendrin ab, wird höchstens VERSUCHE-mal neu begonnen, nie endlos.
+        _automatik_merken(**{**a, 'versuche': a['versuche'] + 1, 'ergebnis': 'unterbrochen'})
+        ergebnis = install(version, nur_signiert=True)
+        ankuendigung_beenden()
+    if ergebnis == 'beschaeftigt':
+        _automatik_merken(versuche=a['versuche'], ergebnis=a['ergebnis'])
+    else:
+        _automatik_merken(ergebnis=ergebnis)
+    _ergebnis_melden(version, vorher, ergebnis, mail)
+    return ergebnis
+
+
+def _ergebnis_melden(version: str, vorher: str, ergebnis: str, mail=None) -> None:
+    from . import meldung
+    a = _automatik()
+    if ergebnis == 'ok':
+        art, betreff, text = 'eingespielt', 'Sicherheitsupdate eingespielt', f'Praxisherz hat das Sicherheitsupdate {version} von selbst eingespielt (vorher {vorher}). ' \
+            'Sie müssen nichts tun.'
+    elif ergebnis == 'zurueck' or a.get('versuche', 0) >= VERSUCHE:
+        art, betreff = 'gescheitert', 'Sicherheitsupdate nicht eingespielt'
+        text = (f'Das Sicherheitsupdate {version} ließ sich nicht von selbst einspielen. {read_status().get("message", "")}\n\n'
+                'Bitte unter Einrichtung → Updates ansehen und dort noch einmal einspielen.')
+    else:
+        return
+    if (art == 'eingespielt' or art not in a.get('gemeldet', [])) and meldung.senden(betreff, text, mail):
+        _automatik_merken(gemeldet=[*a.get('gemeldet', []), art])
+
+
+def pruefen() -> dict:
+    """Stündlich (praxisherz-update-pruefen): nachsehen, melden und ein fälliges Sicherheitsupdate anstoßen, zu jeder Uhrzeit."""
+    s = check()
+    sicherheit_melden()
+    if faellig() and read_status().get('state') != 'running' and ANSTOSS:
+        subprocess.run(ANSTOSS.split(), capture_output=True, timeout=60)
+    return s
+
+
 # ---- Laden und prüfen (Basis und Module) -------------------------------------------------------------------------
-def fetch_release(part: str, version: str, current: str | None, work: Path) -> bool:
+def fetch_release(part: str, version: str, current: str | None, work: Path, nur_signiert: bool = False) -> bool:
     """Release `part`-`version` aus der Quelle laden, Signatur (soweit vorhanden bzw. verlangt), Manifest und jede Datei
     prüfen und nach `work` auspacken. current: installierte Version (nur neuere erlaubt) oder None (Erstinstallation).
-    Liefert, ob das Release signiert war."""
+    nur_signiert: ohne Rücksicht auf die Einstellung nur mit gültiger Signatur (Updates von selbst). Liefert, ob das Release signiert war."""
     listing = source().releases()
     entry = next((r for r in candidates(listing, part, current or '0.0.0-0', channel()) if r['version'] == version), None)
     if not entry:
@@ -289,6 +578,8 @@ def fetch_release(part: str, version: str, current: str | None, work: Path) -> b
         # Vorhandene Signatur muss immer stimmen – auch wenn unsignierte Versionen zugelassen sind.
         release.verify_signature(manifest_raw, s.fetch(entry['assets'][n['signature']], 1024), release.trusted_keys(KEYS))
         signed = True
+    elif nur_signiert:
+        raise Fehler('Release ist nicht signiert und wird deshalb nicht von selbst eingespielt.')
     elif allow_unsigned(entry['prerelease']):
         signed = False
     else:
@@ -536,8 +827,13 @@ def pre_backup() -> None:
         log(f'Sicherung vor dem Update fehlgeschlagen: {e}')
 
 
-def install(version: str, rollback_to_local: bool = False) -> None:
-    """Basis auf `version` bringen. rollback_to_local: auf eine hier aufbewahrte ältere Version zurück (von Hand)."""
+class Beschaeftigt(Fehler):
+    """Ein Modul ist gerade beschäftigt: später erneut, kein Fehlschlag."""
+
+
+def install(version: str, rollback_to_local: bool = False, nur_signiert: bool = False) -> str:
+    """Basis auf `version` bringen. rollback_to_local: auf eine hier aufbewahrte ältere Version zurück (von Hand).
+    Ergebnis: ok | beschaeftigt | abgebrochen (nichts verändert) | zurueck (auf den vorherigen Stand zurückgesprungen)."""
     current = installed()
     work = STATE / 'arbeit' / f'core-{version}'
     shutil.rmtree(work, ignore_errors=True)
@@ -559,13 +855,13 @@ def install(version: str, rollback_to_local: bool = False) -> None:
         else:
             if not release.newer(version, current):
                 raise Fehler(f'{version} ist nicht neuer als die installierte Version {current}.')
-            signed = fetch_release('core', version, current, work)
+            signed = fetch_release('core', version, current, work, nur_signiert)
             src = work
             log('Signatur, Manifest und alle Dateien geprüft.' if signed else
                 f'OHNE Signatur (vom Admin zugelassen: {"alle Versionen" if signature_mode() == "aus" else "Beta-Versionen"}); Manifest und alle Dateien geprüft.')
         busy = busy_modules()
         if busy:
-            raise Fehler('Gerade beschäftigt: ' + ', '.join(busy) + '. Bitte später erneut versuchen.')
+            raise Beschaeftigt('Gerade beschäftigt: ' + ', '.join(busy) + '. Bitte später erneut versuchen.')
         # Vor dem ersten Schreiben: Platz für den Schnappschuss der Daten, dazu Luft für Programm und Pakete.
         zu_wenig = dateien.platz_fehlt(STATE, dateien.groesse(DATA) + dateien.groesse(SETTINGS), dateien.GB)
         if zu_wenig:
@@ -574,7 +870,7 @@ def install(version: str, rollback_to_local: bool = False) -> None:
         shutil.rmtree(work, ignore_errors=True)
         log(f'Abgebrochen: {e}')
         set_status(state='failed', step='', message=f'Nicht aktualisiert: {e}')
-        return
+        return 'beschaeftigt' if isinstance(e, Beschaeftigt) else 'abgebrochen'
 
     set_status(step='sichern')
     pre_backup()
@@ -591,18 +887,20 @@ def install(version: str, rollback_to_local: bool = False) -> None:
         r = _run(['bash', str(src / 'installer' / 'install.sh'), '--aktualisieren'])
         if r.returncode != 0:
             rollback(current, str(snap), f'Installer von {version} fehlgeschlagen.')
-            return
+            return 'zurueck'
         set_status(step='pruefen-nach-start')
         if not healthy(version):
             rollback(current, str(snap), f'Version {version} antwortet nach dem Start nicht.')
-            return
+            return 'zurueck'
         cleanup(version, current)
         log(f'Aktualisierung auf {version} abgeschlossen.')
-        set_status(state='done', step='', installed={'core': version}, local=local_releases(), message=f'Aktualisiert auf {version}.',
+        set_status(state='done', step='', installed={'core': version}, sicherheit=None, local=local_releases(), message=f'Aktualisiert auf {version}.',
                    available={'core': [a for a in read_status().get('available', {}).get('core', []) if release.newer(a['version'], version)]})
+        return 'ok'
     except (Fehler, release.Fehler, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
         # Nach dem Anhalten darf nichts die Basis stehen lassen (z. B. voller Datenträger beim Schnappschuss).
         _abbruch(current, snap, e)
+        return 'abgebrochen' if snap is None else 'zurueck'
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -695,6 +993,7 @@ def handle() -> None:
         fd = os.open(REQUEST, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
         unterbrochen_zuruecknehmen()
+        automatisch()
         return
     try:
         info = os.fstat(fd)
@@ -730,10 +1029,19 @@ def _dispatch(req: dict) -> None:
         mode = req.get('signatur') if 'signatur' in req else ('beta' if req.get('unsigniert') is True else signature_mode())
         if mode == 'beta' and req['kanal'] != 'beta':
             mode = 'pflicht'
-        _write_json(STATE / 'einstellungen.json', {'kanal': req['kanal'], 'signatur': mode})
+        _write_json(STATE / 'einstellungen.json', {'kanal': req['kanal'], 'signatur': mode, 'sicherheit_auto': sicherheit_auto()})
         log(f'Kanal {req["kanal"]}, Signaturprüfung ' + {'pflicht': 'Pflicht', 'beta': 'für Beta-Versionen abgeschaltet', 'aus': 'ABGESCHALTET'}[mode])
         check()
+    elif action == 'sicherheit' and isinstance(req.get('an'), bool):
+        _write_json(STATE / 'einstellungen.json', {**_settings(), 'sicherheit_auto': req['an']})
+        log('Sicherheitsupdates von selbst einspielen: ' + ('an.' if req['an'] else 'AUS.'))
+        set_status(message='Sicherheitsupdates werden ' + ('von selbst eingespielt.' if req['an'] else 'nur noch gemeldet.'))
     elif action in ('installieren', 'zurueck') and isinstance(req.get('version'), str) and release.VERSION.match(req['version']):
-        install(req['version'], rollback_to_local=action == 'zurueck')
+        vorher = installed()
+        if install(req['version'], rollback_to_local=action == 'zurueck') == 'ok' and action == 'zurueck':
+            # Wer von Hand zurückgeht, hat einen Grund: Diese Version kommt nicht von selbst wieder, sie wird nur noch gemeldet.
+            von = _automatik().get('zurueck_von')
+            if not isinstance(von, str) or not release.VERSION.match(von) or release.newer(vorher, von):
+                _automatik_merken(zurueck_von=vorher, gemeldet=[])
     else:
         set_status(state='failed', message='Anfrage ungültig.')

@@ -114,6 +114,7 @@ final class StartSeite {
         } catch (\Throwable) { /* ohne Stand keine Zeile */ }
         if (!$this->admin) return $out;
         array_push($out, ...$this->serverStoerung());
+        if ($n = ServerNeustart::offen()) $out[] = ['titel' => $n[0], 'text' => $n[1], 'icon' => 'st:neustart', 'link' => '/verwaltung/server?bereich=neustart#sicherheitsupdates'];
         try {
             $b = $this->backup?->status();
             $l = $b['letzte_sicherung'] ?? null;

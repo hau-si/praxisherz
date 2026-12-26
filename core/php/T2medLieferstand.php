@@ -42,8 +42,8 @@ final class T2medLieferstand {
         'aufbau' => ['T2med hat den Aufbau geändert, meist durch ein Update.', 'Neue Fassung der Zuordnung laden', self::HIER . '#zuordnung'],
         'werte' => ['Zu viele Angaben in der Sicherung sind der Zuordnung unbekannt.', 'Neue Fassung der Zuordnung laden', self::HIER . '#zuordnung'],
         'grenze' => ['Das Lesen hat zu lange gedauert oder zu viel Speicher gebraucht.', 'Am besten abends noch einmal lesen.', ''],
-        'format' => ['Die Lieferung war unvollständig oder nicht lesbar. Meist ist der Agent am T2med-Server älter als Praxisherz.', 'Agent am T2med-Server aktualisieren', self::HIER . '#agent-neu'],
-        'agent' => ['Der Agent am T2med-Server ist zu alt, um Patienten auszulassen.', 'Agent am T2med-Server aktualisieren', self::HIER . '#agent-neu'],
+        'format' => ['Die Lieferung war unvollständig oder nicht lesbar. Meist ist der Agent am T2med-Server älter als Praxisherz.', 'Agent am T2med-Server aktualisieren, meist mit einem Klick am Symbol neben der Uhr', self::HIER . '#agent-neu'],
+        'agent' => ['Der Agent am T2med-Server ist zu alt, um Patienten auszulassen.', 'Agent am T2med-Server aktualisieren, meist mit einem Klick am Symbol neben der Uhr', self::HIER . '#agent-neu'],
         'regeln' => ['Für Ihre Fachrichtung oder Ihr Bundesland gibt es noch keine Regeln.', 'Fachrichtung und Bundesland in der Auswertung prüfen', 'modul:/einstellungen#paket'],
         'wenig' => ['In der neuen Sicherung stehen deutlich weniger Patienten als bisher. Es gilt weiter der bisherige Stand.', 'In der Auswertung ansehen und entscheiden', 'modul:/patienten'],
     ];
@@ -150,7 +150,7 @@ final class T2medLieferstand {
             if ($j - $c['gestellt'] < self::STUMM) return $aus('wartet', 'wartet auf den Server', 'warn', 'Der T2med-Server holt sich den Auftrag gleich. ' . self::DAUER . $bisher, '', '', true);
             // Ein aktueller Agent braucht keine Aktualisierung; dann war es die Leitung oder die Sicherung von T2med
             if (isset($b['erlaubt'])) return $aus('stumm', 'keine Antwort', 'err', 'Seit ' . $this->wann($c['gestellt']) . ' kam vom T2med-Server keine Antwort, obwohl er verbunden ist.' . $bisher, '', '#lesen', true);
-            return $aus('stumm', 'keine Antwort', 'err', 'Seit ' . $this->wann($c['gestellt']) . ' kam vom T2med-Server keine Antwort, obwohl er verbunden ist.' . $bisher, 'Agent am T2med-Server aktualisieren', self::HIER . '#agent-neu', true);
+            return $aus('stumm', 'keine Antwort', 'err', 'Seit ' . $this->wann($c['gestellt']) . ' kam vom T2med-Server keine Antwort, obwohl er verbunden ist.' . $bisher, 'Agent am T2med-Server aktualisieren, meist mit einem Klick am Symbol neben der Uhr', self::HIER . '#agent-neu', true);
         }
         if ($f !== null) {
             $g = self::grund($art, $f, $b); $x = self::GRUND[$g];

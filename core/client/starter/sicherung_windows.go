@@ -215,7 +215,14 @@ func dateiFenster(titel, vorgabe string, speichern bool) string {
 }
 
 func sFenster(text string, art uintptr) int {
-	r, _, _ := pMessageBoxSetupW.Call(0, uintptr(unsafe.Pointer(w16(text))), uintptr(unsafe.Pointer(w16("Praxisherz: T2med-Sicherung"))), art|0x10000)
+	return fensterMit("Praxisherz: T2med-Sicherung", text, art)
+}
+func agentFenster(text string, art uintptr) int {
+	return fensterMit("Praxisherz-Agent aktualisieren", text, art)
+}
+
+func fensterMit(titel, text string, art uintptr) int {
+	r, _, _ := pMessageBoxSetupW.Call(0, uintptr(unsafe.Pointer(w16(text))), uintptr(unsafe.Pointer(w16(titel))), art|0x10000)
 	return int(r)
 }
 
@@ -225,19 +232,48 @@ const (
 	sJa, sNein     = 6, 7
 )
 
+// alsAdmin: Ohne Administratorrechte fragt Windows danach und startet denselben Aufruf neu; dieser hier endet dann.
+func alsAdmin(args []string) (ende int, weiter bool) {
+	if r, _, _ := pIsUserAnAdmin.Call(); r != 0 {
+		return 0, true
+	}
+	exe, _ := os.Executable()
+	teile := make([]string, len(args))
+	for i, a := range args {
+		teile[i] = syscall.EscapeArg(a)
+	}
+	if r, _, _ := pShellExecuteSetW.Call(0, uintptr(unsafe.Pointer(w16("runas"))), uintptr(unsafe.Pointer(w16(exe))), uintptr(unsafe.Pointer(w16(strings.Join(teile, " ")))), 0, 1); r <= 32 {
+		sFenster("Dafür sind Administratorrechte nötig.", sFehlerFenster)
+		return 1, false
+	}
+	return 0, false
+}
+
+// agentBefehl: --agent-aktualisieren, vom Symbol gestartet. Ja = jetzt aktualisieren, Nein = später (Vorgabe).
+func agentBefehl(ordner string, _ io.Reader, _ io.Writer) int {
+	if ende, weiter := alsAdmin([]string{agentBefehlName}); !weiter {
+		return ende
+	}
+	n, err := agentWartet(ordner, time.Now())
+	if err != nil {
+		agentFenster(err.Error(), sInfoFenster)
+		return 1
+	}
+	if agentFenster(agentFrageText(n)+"\n\nJa = jetzt aktualisieren. Nein = später.", 0x134) != sJa {
+		return 0
+	}
+	if err := agentZustimmen(ordner, n, time.Now()); err != nil {
+		agentFenster(err.Error(), sFehlerFenster)
+		return 1
+	}
+	agentFenster(agentFertigText, sInfoFenster)
+	return 0
+}
+
 // sicherungBefehl: --sicherung-einrichten [Zuordnungsdatei] (ohne Datei zuerst die geladene des Herstellers), --sicherung-datei [Ziel], --sicherung-aus, alles mit Fenstern und Administratorrechten.
 func sicherungBefehl(args []string, ordner string, _ io.Reader, _ io.Writer) int {
-	if r, _, _ := pIsUserAnAdmin.Call(); r == 0 {
-		exe, _ := os.Executable()
-		teile := make([]string, len(args))
-		for i, a := range args {
-			teile[i] = syscall.EscapeArg(a)
-		}
-		if r, _, _ := pShellExecuteSetW.Call(0, uintptr(unsafe.Pointer(w16("runas"))), uintptr(unsafe.Pointer(w16(exe))), uintptr(unsafe.Pointer(w16(strings.Join(teile, " ")))), 0, 1); r <= 32 {
-			sFenster("Dafür sind Administratorrechte nötig.", sFehlerFenster)
-			return 1
-		}
-		return 0
+	if ende, weiter := alsAdmin(args); !weiter {
+		return ende
 	}
 	fehler := func(err error) int { sFenster(err.Error(), sFehlerFenster); return 1 }
 	angabe := ""

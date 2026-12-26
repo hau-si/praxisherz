@@ -384,6 +384,7 @@ final class Auth {
     private function open(int $userId, string $stage, bool $remember, string $agent, bool $bestaetigt = true): string {
         $now = self::time();
         $this->db->query('DELETE FROM sessions WHERE expires_at<?', [$now]);
+        Schutz::angemeldet($this->db, $userId);
         $token = self::token();
         $ttl = $stage !== 'full' ? self::STEP_SECONDS : ($remember ? self::REMEMBER_IDLE : $this->idleSeconds());
         $this->db->query('INSERT INTO sessions(token_hash,user_id,stage,csrf,created_at,expires_at,last_used,confirmed_at,remember,net,label) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
