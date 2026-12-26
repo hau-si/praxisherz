@@ -90,6 +90,11 @@ $stand(['geladen' => $f(3, '2026-12-26'), 'da' => $f(2, '2026-11-01'), 'hoechste
 check(str_contains($h = $seite(), 'wieder eine ältere Fassung') && str_contains($h, 'data-frage="Ältere Fassung laden?"') && !str_contains($h, 'class="error"'), 'ältere nur mit Rückfrage');
 $stand(['geladen' => null, 'da' => null, 'zurueckgezogen' => true, 'hoechste' => 3, 'fehler' => 'keine']);
 check(str_contains($h = $seite(), 'zurückgezogen') && str_contains($h, 'läuft weiter') && !str_contains($h, 'class="error"') && !isset($holen($server)['zuordnung']) && $agent('/agent/zuordnung', [], $server['token'], $server['zert'])->status === 404, 'zurückgezogen: Agent bekommt sie nicht mehr');
+$holen($server, ['nummer' => 3, 'pruef' => hash('sha256', 'Datei 3'), 'bereit' => 0]); check(str_contains($h = $seite(), 'eingespielt</span> auf T2MED-SERVER (Nr. 3)') && !str_contains($h, 'von Hand. Wenn'), 'zurückgezogen, aber geladen eingespielt');
+// Zurückgezogen, danach gilt eine frühere: „Zuordnung laden“ lehnte der Dienst immer ab, ohne den eigenen Knopf ginge es nie weiter
+$stand(['geladen' => null, 'da' => $f(2, '2026-11-01'), 'zurueckgezogen' => true, 'hoechste' => 3, 'fehler' => 'aelter']);
+check(str_contains($h = $seite(), 'Ältere Fassung laden</button>') && !str_contains($h, 'value="laden"') && !str_contains($h, 'hat die Zuordnung zurückgezogen') && !str_contains($h, 'class="error"'), 'ältere nach dem Zurückziehen: ' . $h);
+$stand(['geladen' => $f(3, '2026-12-26'), 'da' => $f(3, '2026-12-26'), 'hoechste' => 3, 'geprueft' => 1798272000]); check(str_contains($seite(), 'Sie ist aktuell, nachgesehen am'), 'nachgesehen, nichts Neues');
 $stand([]); $holen($server, ['nummer' => 0, 'pruef' => hash('sha256', 'von Hand'), 'bereit' => 0]); check(str_contains($seite(), 'von Hand'), 'von Hand eingespielt');
 check((new SicherungsWeg($env->db))->conf()['an'] && str_contains((string)file_get_contents($env->config->dataDir . '/audit.log'), 't2med-zuordnung laden'), 'festgehalten, wer geladen hat');
 $b->post('/verwaltung/t2med/auswertung', ['aktion' => 'aus']); $stand(['geladen' => $f(3, '2026-12-26')]);

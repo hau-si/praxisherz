@@ -48,12 +48,13 @@ Verwaltung ─▶ Lizenzserver (daten/lizenzen.sqlite) ── unterschrieben ─
   `t2med-zahlen`, `nummer`, `fassung`, `pruef` (SHA-256 des Inhalts), `inhalt` (Base64, höchstens 256 KB). Stand: `format` = `praxisherz-zuordnung-stand-1`, dazu `server` und `zeit`. Weil
   derselbe Schlüssel auch anderes unterschreibt, prüfen Basis und Agent Format **und** Zweck.
 - **Nummer:** steigt mit jeder hochgeladenen Datei und wird nie neu vergeben. Lässt der Herausgeber eine frühere wieder gelten, ist ihre Nummer kleiner: Die Basis lädt sie nur über den
-  eigenen Knopf „Ältere Fassung laden“ mit Rückfrage, der Agent warnt vor der Zustimmung.
+  eigenen Knopf „Ältere Fassung laden“ mit Rückfrage, der Agent warnt vor der Zustimmung. Das gilt auch, wenn die neuere vorher zurückgezogen wurde. Eine Fassung mit
+  einem Datum in der Zukunft nimmt der Lizenzserver nicht an, sonst wäre danach jede richtige „älter“.
 - **Basis:** `core/lib/praxisherz/zuordnung.py` (im Dienst `praxisherz-lizenz`), Ablage `/var/lib/praxisherz/lizenz/zuordnung.json` (0640 root:ph-core) und `zuordnung-stand.json` (ohne Inhalt).
   Geladen wird nur auf Klick; ob es eine neue gibt, prüft der tägliche Lauf und „Jetzt prüfen“, und nur, wenn schon eine geladen war. Seite und Weitergabe: `core/php/T2medZuordnung.php`.
 - **Agent:** holt das Paket über die an sein Zertifikat gebundene Verbindung (`POST /agent/zuordnung`) und prüft die Unterschrift **selbst** mit dem Schlüssel im Programm
   (`core/client/starter/schluessel`, gleich `installer/lizenz/keys`, Test). Ein übernommener Praxisserver kann ihm also keine eigene Zuordnung unterschieben, höchstens eine ältere echte –
-  davor warnt das Fenster. Eingespielt wird erst, wenn ein Administrator am T2med-Server zustimmt (`sicherung_geladen.go`).
+  davor warnt das Fenster. Grenze: Bis zur ersten Zustimmung aktualisiert sich der Agent noch vom Praxisserver; dieser Schutz gilt also erst ab dem Einspielen. Eingespielt wird erst, wenn ein Administrator am T2med-Server zustimmt (`sicherung_geladen.go`).
 - **Neuer Schlüssel des Lizenzservers:** Der Agent auf dem T2med-Server aktualisiert sich nicht selbst. Einen neuen Schlüssel deshalb zuerst zusätzlich ausliefern (beide Ordner) und erst damit
   unterschreiben, wenn die Agents dort aktualisiert sind.
 - **Zurückziehen:** Praxisserver geben die Datei nicht mehr weiter. Schon eingespielte bleiben und werden nicht aus der Ferne entfernt.

@@ -42,6 +42,8 @@ final class Zuordnung {
         }
         [$j, $m, $t] = array_map(intval(...), explode('-', (string)$d->fassung));
         if (!checkdate($m, $t, $j)) throw new Fehler('Die Fassung in der Datei ist kein gültiges Datum.');
+        // Eine Fassung aus der Zukunft (Tippfehler im Jahr) ließe später keine richtige mehr zu, weil nur neuere angenommen werden.
+        if ((string)$d->fassung > date('Y-m-d', time() + 86400)) throw new Fehler('Die Fassung in der Datei liegt in der Zukunft. Bitte das Datum in der Datei prüfen.');
         return (string)$d->fassung;
     }
 
@@ -115,6 +117,7 @@ final class Zuordnung {
     private function umschalten(\Closure $tun): array {
         $this->db->beginTransaction();
         try {
+            $this->db->exec('UPDATE zuordnungen SET gilt=0 WHERE 0');     // gleich zum Schreiben sperren (wartet), sonst scheitert es nach dem Lesen, wenn gerade eine Praxis abruft
             $out = $tun();
             $this->db->commit();
             return $out;

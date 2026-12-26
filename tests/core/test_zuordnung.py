@@ -16,7 +16,7 @@ from praxisherz import zuordnung  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 DEMO = (ROOT / 'core/client/starter/testdaten/zuordnung-demo.json').read_bytes()
-NEU = DEMO.replace(b'"2026-12-26"', b'"2027-01-15"')
+NEU = DEMO.replace(b'"2026-12-26"', b'"2026-12-27"')
 HERSTELLER = r'''<?php
 foreach (['Lizenzen', 'Schema', 'Zuordnung'] as $k) require $argv[1] . '/src/' . $k . '.php';
 $c = require $argv[2] . '/config.php';
@@ -73,7 +73,7 @@ class Zuordnung(test_lizenz.Lizenz):
         # Neue Fassung: der tägliche Lauf sagt nur Bescheid
         self.hersteller('hoch', NEU)
         s = zuordnung.abgleichen()
-        self.assertEqual((s['geladen']['nummer'], s['da']['nummer'], s['da']['fassung']), (1, 2, '2027-01-15'))
+        self.assertEqual((s['geladen']['nummer'], s['da']['nummer'], s['da']['fassung']), (1, 2, '2026-12-27'))
         self.assertEqual(self.inhalt(), DEMO)
         zuordnung.laden()
         self.assertEqual(self.inhalt(), NEU)

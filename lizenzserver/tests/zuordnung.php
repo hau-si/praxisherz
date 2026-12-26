@@ -80,7 +80,7 @@ pruefe($holen()[0] === 410, 'kein Paket ohne Datei');
 
 // Prüfung beim Hochladen; Meldungen nennen nichts aus der Datei
 foreach (['kein JSON' => ['{kaputt', 'kein gültiges JSON'], 'andere Datei' => ['{"format":1}', 'keine Zuordnungsdatei'], 'anderes Format' => [str_replace('"format": 1', '"format": 2', $demo), 'kennt der Lizenzserver noch nicht'],
-    'unbekanntes Feld' => [str_replace('"schema": "demo"', '"schema": "demo", "geheimfeld": 1', $demo), 'unvollständig oder fehlerhaft'], 'kein Datum' => [$mit('2026-02-31'), 'kein gültiges Datum'],
+    'unbekanntes Feld' => [str_replace('"schema": "demo"', '"schema": "demo", "geheimfeld": 1', $demo), 'unvollständig oder fehlerhaft'], 'kein Datum' => [$mit('2026-02-31'), 'kein gültiges Datum'], 'aus der Zukunft' => [$mit('2062-12-26'), 'liegt in der Zukunft'],
     'zu groß' => [$demo . str_repeat(' ', Zuordnung::MAX), 'zu groß'], 'leer' => ['', 'leer']] as $was => [$roh, $text]) {
     pruefe(str_contains($hoch($roh), $text) && str_contains($seite, 'Gerade gilt keine Datei') && !str_contains($seite, 'geheimfeld'), 'abgelehnt: ' . $was);
 }
@@ -100,7 +100,7 @@ pruefe($s['nummer'] === 1 && $s['notiz'] === 'für T2med <b>Demo</b>' && $s['pru
 // Doppelt, älter, neuer, zurück, zurückziehen
 pruefe(str_contains($hoch($demo), 'schon da (Nr. 1). Sie gilt bereits'), 'doppelt');
 pruefe(str_contains($hoch($mit('2026-12-01')), 'älter als eine schon hochgeladene'), 'älter');
-pruefe(str_contains($hoch($mit('2027-01-15')), 'Nr. 2 (Fassung 15.01.2027)') && $lesen($holen('/stand')[1])['nummer'] === 2, 'neuere gilt sofort');
+pruefe(str_contains($hoch($mit('2026-12-27')), 'Nr. 2 (Fassung 27.12.2026)') && $lesen($holen('/stand')[1])['nummer'] === 2, 'neuere gilt sofort');
 pruefe(str_contains($aktion(['aktion' => 'zuordnung-gelten', 'id' => '1', 'passwort' => PASSWORT]), 'Nr. 1 gilt wieder') && $lesen($holen('/stand')[1])['nummer'] === 1, 'frühere gilt wieder');
 pruefe(str_contains($aktion(['aktion' => 'zuordnung-gelten', 'id' => '9', 'passwort' => PASSWORT]), 'gibt es nicht') && $lesen($holen('/stand')[1])['nummer'] === 1, 'unbekannte Nummer ändert nichts');
 pruefe(str_contains($aktion(['aktion' => 'zuordnung-zurueck', 'passwort' => PASSWORT]), 'Zurückgezogen') && $lesen($holen('/stand')[1])['nummer'] === 0 && $holen()[0] === 410, 'zurückgezogen');
@@ -129,6 +129,14 @@ $codes = array_count_values(array_map(static fn(\CurlHandle $c): int => (int)cur
 pruefe($codes === [200 => 10, 429 => 6] || $codes === [429 => 6, 200 => 10], 'Bremse bei gleichzeitigen Abrufen: ' . json_encode($codes));
 foreach ($alle as $c) if (curl_getinfo($c, CURLINFO_RESPONSE_CODE) === 200) pruefe(($lesen((array)json_decode((string)curl_multi_getcontent($c), true))['nummer'] ?? 0) === 2, 'jede Antwort vollständig unterschrieben');
 pruefe($holen('/stand')[0] === 200, 'der Stand hat eine eigene Bremse');
+
+// Umstellen sperrt gleich zum Schreiben: Schriebe ein Abruf nach dem Lesen dazwischen, scheiterte es sonst mit „database is locked“
+$db->setAttribute(\PDO::ATTR_TIMEOUT, 1);
+$z = new Zuordnung($d . '/daten/lizenzen.sqlite', $geheim);
+$zu = (new \ReflectionMethod($z, 'umschalten'))->invoke($z, static function () use ($db): array {
+    try { $db->exec("INSERT INTO bremse (wer, zeit) VALUES ('test', 0)"); return ['gesperrt' => false]; } catch (\PDOException) { return ['gesperrt' => true]; }
+});
+pruefe($zu['gesperrt'], 'Umstellen und Abrufe kommen sich nicht in die Quere');
 
 $prot = anfrage('/verwaltung/protokoll')[1];
 pruefe(str_contains($prot, 'Zuordnungsdatei Nr. 1 (Fassung 26.12.2026) hochgeladen.') && str_contains($prot, 'Zuordnungsdatei Nr. 2 an Lizenz ' . $lid . ' ausgeliefert.') && str_contains($prot, 'zurückgezogen')

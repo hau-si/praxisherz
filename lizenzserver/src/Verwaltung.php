@@ -838,7 +838,7 @@ final class Verwaltung {
         $out = '<section class="karte"><h2>Zuordnungsdatei für „Zahlen aus T2med“</h2>';
         $out .= $gilt
             ? '<p><span class="marke gruen">gilt</span> <strong>Nr. ' . (int)$gilt['nummer'] . ', Fassung ' . self::h(Zuordnung::tag($gilt['fassung'])) . '</strong> seit ' . self::datum((int)$gilt['gilt_seit'], true) . '</p>'
-                . ($gilt['notiz'] !== '' ? '<p>' . self::h($gilt['notiz']) . '</p>' : '') . '<p><small>Prüfsumme (SHA-256) ' . self::h($gilt['pruef']) . '</small></p>'
+                . ($gilt['notiz'] !== '' ? '<p>' . self::h($gilt['notiz']) . '</p>' : '') . '<p><small class="link">Prüfsumme (SHA-256) ' . self::h($gilt['pruef']) . '</small></p>'
             : '<p><span class="marke gelb">keine</span> Gerade gilt keine Datei. Praxen können nichts laden.</p>';
         $out .= '<p><small>Praxen mit gültiger Lizenz laden sie in Praxisherz unter „Einrichtung → T2med → Zahlen aus T2med“. Der Inhalt wird hier nirgends angezeigt.</small></p></section>'
             . '<section class="karte"><h2>Neue Datei hochladen</h2><form method="post" enctype="multipart/form-data" action="' . $this->ziel() . '" class="raster">' . $this->csrf()
