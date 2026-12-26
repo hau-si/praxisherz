@@ -55,6 +55,17 @@ check($je($u)['p2'] === '-8.025,00' && $cent($u['summe']) === '7.225,00' && str_
 speichern('2025-1', 'hzv', [[AOK, '0000', 250, 5350], [AOK, '0003', 30, 0]]); $z = new Zuschlaege('2025-1'); check(!isset($je($z->umsatz()['hzv'])['p2']) && $cent($z->umsatz()['hzv']['summe']) === '7.225,00' && in_array('0000', $z->ergebnis['hzv']['vertraege']['AOK_BY_HZV']['datei'], true), 'stimmt der Betrag schon, kommt nichts dazu');
 speichern('2025-1', 'hzv', $hzv);
 
+// ---- BKK bis 3/2026: 35100 und 35110 je 20 €, zusammen höchstens 25 % der Grundpauschalen (Anlage 3, S. 11); danach nur noch der Zuschlag je Eingeschriebenem
+const BKK = 'BKK_BY_HZV_S15'; $bkk = [[BKK, '0000', 300, 0], [BKK, '35100', 20, 0], [BKK, '35110', 10, 0]]; $pat = ['hzv_patienten' => '103', 'e.BKK_BY_HZV' => '120', 'k1.BKK_BY_HZV' => '3', 'k2.BKK_BY_HZV' => '60', 'k3.BKK_BY_HZV' => '40'];
+speichern('2026-3', 'hzv', $bkk); $u = (new Zuschlaege('2026-3'))->umsatz()['hzv']; check(!isset($je($u)['psycho_je']) && str_contains(json_encode($u['fehlt'], JSON_UNESCAPED_UNICODE), 'Psychosomatik'), 'ohne Zahl der Patienten keine Obergrenze, also noch nicht drin');
+// 3 × 40 + 60 × 38 + 40 × 50; 25 % von 103 = 25 Leistungen × 20 €
+$zum('2026-3', $pat); $u = (new Zuschlaege('2026-3'))->umsatz()['hzv']; check($je($u) == ['p2' => '4.400,00', 'psycho_je' => '500,00'] && $cent($u['summe']) === '4.900,00', 'BKK mit Obergrenze: ' . json_encode($je($u)));
+speichern('2026-3', 'hzv', [[BKK, '0000', 300, 0], [BKK, '35100', 20, 0]]); check($je((new Zuschlaege('2026-3'))->umsatz()['hzv'])['psycho_je'] === '400,00', 'unter der Grenze zählt jede Leistung');
+speichern('2026-3', 'hzv', [[BKK, '0000', 300, 0], [BKK, '35100', 20, 400]]); $u = (new Zuschlaege('2026-3'))->umsatz()['hzv']; check(!isset($je($u)['psycho_je']) && $cent($u['summe']) === '4.800,00', 'mit Betrag aus T2med nichts doppelt');
+speichern('2026-4', 'hzv', $bkk); $zum('2026-4', $pat); $u = (new Zuschlaege('2026-4'))->umsatz()['hzv']; check(!isset($je($u)['psycho_je']) && $je($u)['p2'] === '4.400,00', 'ab 4/2026 nicht mehr je Leistung');
+check(Regelwerk::kv('2025-4')['betraege']['vk.mit']['sicher'] === 'belegt' && Regelwerk::kv('2025-3')['betraege']['vk.mit']['sicher'] === 'naeherung' && Regelwerk::hzv('2026-2')['betraege']['abzug.andere']['sicher'] === 'naeherung' && Regelwerk::hzv('2026-3')['betraege']['abzug.andere']['sicher'] === 'belegt', 'Verwaltungskosten: belegt ab 4/2025 (KVB) und ab 3/2026 (HÄVG)');
+Speicher::tun("DELETE FROM einlesungen WHERE quartal IN ('2026-3', '2026-4')");
+
 // ---- Vergleich nur bei gleicher Rechenart
 check(!Kennzahlen::anders('umsatz', $k['2026-1'], $x) && Kennzahlen::aenderung('umsatz', $k['2026-1'], $x) !== null && $k['2026-1']['dazu']['kv']['fehlt'] !== [], 'gleiche Angaben: Vergleich, offene Voraussetzungen stehen als „noch nicht drin“ da');
 $zum('2025-1', ['k.AOK_BY_HZV' => ''] + $zahlen); $k = Kennzahlen::reihe('2026-1'); $x = $k['2025-1'];

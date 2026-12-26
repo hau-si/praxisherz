@@ -235,7 +235,7 @@ final class Rechnung {
                         $n = ($p['ohne_betrag'] ?? false) ? $z->ohneBetrag($p['zaehler']) : $z->n($p['zaehler']); $dazu = '';
                         if ($n === 0) break;
                         if (isset($p['anteil'])) {
-                            if ($k[$v] === null) { $this->fehlt($p, "k.$v", 'Patienten mit Kontakt', $z->n($x['kontakte'])); break; }
+                            if ($k[$v] === null) { $this->fehlt($p, $this->stufen($x) ? "k1.$v" : "k.$v", 'Patienten mit Kontakt', $z->n($x['kontakte'])); break; }
                             $h = (int)floor(($k[$v] + (int)($a["g.$v"] ?? 0)) * $p['anteil'] / 100); if ($h < $n) { $n = $h; $dazu = 'Höchstens ' . $p['anteil'] . ' % der Grundpauschalen.'; }
                         }
                         if (isset($p['je_patient']) && $k[$v] !== null && $n > $p['je_patient'] * $k[$v]) { $n = $p['je_patient'] * $k[$v]; $dazu = 'Höchstens ' . $p['je_patient'] . ' je Patient.'; }

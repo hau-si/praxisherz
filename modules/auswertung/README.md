@@ -40,6 +40,7 @@ Vergleicht die Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert
 - Der veröffentlichte Fallwert der KBV enthält die Zuschläge der KV, aber keine HZV und keine TI-Pauschale. Verglichen wird er deshalb mit der eigenen Zahl einschließlich Zuschlägen, ohne TI-Pauschale.
 - Der Vergleich der Sicherung mit den Statistik-Dateien und die Warnfarben rechnen mit den Beträgen aus T2med, nicht mit den ergänzten und ohne Zuschläge.
 - Ein Preis je Leistung wird mit der Anzahl malgenommen. Steht eine Ziffer öfter da, als der Vertrag bezahlt (zum Beispiel 1450 mehr als einmal im Quartal je Patient), ist die Summe zu hoch.
+- Bei der Psychosomatik (35100, 35110) bezahlen die AOK und bis 3/2026 die BKK höchstens so viele Leistungen wie 25 % der Grundpauschalen. Ohne Betrag in der Datei steht sie deshalb unter „Zuschläge“ und braucht die Zahl der Patienten.
 - Für die Impfungen der KV Bayern und der BKK sind keine Preise mitgeliefert: Die Impfvereinbarung der KVB ist nur nach Anmeldung lesbar.
 - „Arztkontakte (0000)“ zählt Kontakte. Abgerechnet wird 0000 in der Regel nur einmal im Quartal; die Zahl der HZV-Patienten steht nicht in der Statistik.
 

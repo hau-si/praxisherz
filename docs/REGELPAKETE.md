@@ -93,7 +93,7 @@ Weitere Abschnitte, alle freiwillig. Beispiele stehen in den mitgelieferten Pake
 ```
 
 - `ab`, `bis`: erstes und letztes Quartal. Zeiträume dürfen sich nicht überschneiden und enden vor `von`. Für Quartale dazwischen ohne Eintrag wird nichts gerechnet.
-- `posten`, `betraege`: je Kennung nur die geänderten Angaben, `null` heißt: Das gab es damals nicht. `zuschlaege` und `sicherstellung` ersetzen einzelne Teile im KV- und Bundespaket.
+- `posten`, `betraege`: je Kennung nur die geänderten Angaben, `null` heißt: Das gab es damals nicht. Ein Posten, den es nur damals gab, steht hier vollständig mit `name` und `art`. `zuschlaege` und `sicherstellung` ersetzen einzelne Teile im KV- und Bundespaket.
 - `quellen`: Welche Quelle an die Stelle welcher tritt. Beide stehen im Kopf der Datei. `stelle` nennt die Seiten.
 - `naeherung`: Was für diese Zeit nicht belegt ist, mit dem Quartal, dessen Betrag benutzt wird. Das Programm schreibt „Näherung“ und das Quartal dazu.
 - `stand`: Gültigkeitsdatum der damaligen Honoraranlage (nur HZV).

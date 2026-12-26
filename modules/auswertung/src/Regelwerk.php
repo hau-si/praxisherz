@@ -74,6 +74,8 @@ final class Regelwerk {
             return ['sicher' => ($x['sicher'] ?? '') === 'unsicher' ? 'unsicher' : 'naeherung', 'mit_stand' => $q, 'hinweis' => trim(($x['hinweis'] ?? '') . ' Näherung: gerechnet wie im ' . Quartal::name($q) . ', für dieses Quartal liegt kein Beleg vor.')] + $x;
         };
         foreach ($d['posten'] as $i => $p) if (array_key_exists($p['id'], $e['posten'] ?? []) && $e['posten'][$p['id']] === null) unset($d['posten'][$i]); else $d['posten'][$i] = $ab($p, $p['id'], $e['posten'][$p['id']] ?? null);
+        // Was es nur damals gab, steht dort vollständig mit seiner Art
+        foreach ($e['posten'] ?? [] as $id => $p) if (isset($p['art']) && !in_array((string)$id, array_column($d['posten'], 'id'), true)) $d['posten'][] = $ab(['id' => (string)$id], (string)$id, $p);
         $d['posten'] = array_values($d['posten']);
         foreach (['betraege', 'hzv_kosten'] as $n) foreach ($d[$n] ?? [] as $k => $x) $d[$n][$k] = $ab($x, (string)$k, $e['betraege'][$k] ?? null);
         foreach (['zuschlaege', 'sicherstellung'] as $n) if (isset($e[$n])) $d[$n] = array_replace($d[$n] ?? [], $e[$n]);
@@ -215,7 +217,7 @@ final class Regelwerk {
         } catch (\Throwable $e) { $m[] = 'Der Aufbau stimmt nicht: ' . $e->getMessage(); }
         return array_values(array_unique($m));
     }
-    /** Ein Eintrag unter „frueher“ darf nur ändern, was es im Paket gibt. @return list<string> */
+    /** Ein Eintrag unter „frueher“ darf nur ändern, was es im Paket gibt; ein Posten, den es nur damals gab, nennt seine Art. @return list<string> */
     private static function frueherPruefen(array $d, array $e): array {
         $m = []; $posten = array_column($d['posten'] ?? [], 'id'); $betraege = array_map('strval', array_keys(($d['betraege'] ?? []) + ($d['hzv_kosten'] ?? [])));
         if ($x = array_diff(array_keys($e), ['ab', 'bis', 'stelle', 'stand', 'quellen', 'posten', 'betraege', 'zuschlaege', 'sicherstellung', 'naeherung'])) $m[] = 'Unbekannte Angabe: ' . implode(', ', $x) . '.';
@@ -223,7 +225,7 @@ final class Regelwerk {
         foreach ($d['frueher'] as $x) if ($x !== $e && $x['ab'] <= $e['bis'] && $e['ab'] <= $x['bis']) $m[] = 'Zwei Zeiträume überschneiden sich.';
         if (!is_string($e['stelle'] ?? null) || $e['stelle'] === '') $m[] = 'stelle fehlt.';
         foreach ($e['quellen'] ?? [] as $k => $n) if (!isset($d['quellen'][$k], $d['quellen'][$n])) $m[] = "Quelle $k oder $n fehlt.";
-        foreach (array_keys($e['posten'] ?? []) as $k) if (!in_array((string)$k, $posten, true)) $m[] = "Posten $k gibt es nicht.";
+        foreach ($e['posten'] ?? [] as $k => $p) if (!in_array((string)$k, $posten, true) && !isset($p['art'])) $m[] = "Posten $k gibt es nicht.";
         foreach (array_keys($e['betraege'] ?? []) as $k) if (!in_array((string)$k, $betraege, true)) $m[] = "Betrag $k gibt es nicht.";
         foreach ($e['naeherung'] ?? [] as $k => $q) if (!in_array((string)$k, [...$posten, ...$betraege], true) || !Quartal::gueltig($q)) $m[] = "naeherung: $k stimmt nicht.";
         return $m;
