@@ -143,7 +143,10 @@ Einst::setzen('hinweise.wenig', true); Einst::weg('hinweise.fehler'); check($sen
 $a = $agent($bereit('d')); $x = $teil($a, aw_lieferung($l, '2026-12-20T05:00:00Z')[0], 1, 1); $x['paket']['ct'] = strrev($x['paket']['ct']); check($agent($x) === ['ok' => false] && Einst::lesen('hinweise.fehler')['grund'] === 'format' && Patienten::stand()['patienten'] === 3, 'verändertes Paket');
 $a = $agent($bereit('e')); $x = ['nr' => 1, 'von' => 1, 'paket' => aw_packen(aw_lieferung($l, '2026-12-20T05:00:00Z')[0], $a, 1, 2)] + $teil($a, '{}', 1, 1); check($agent($x) === ['ok' => false], 'Teil an falscher Stelle');
 $g = $l; $g[0]['faelle'][0]['d'][] = ['F10.2', 'G']; check($senden('f', $g, '2026-12-20T06:00:00Z') === ['ok' => false], 'gesperrte Diagnose');
-check($senden('1', $l, '2026-12-20T06:00:00Z')['ok'], 'danach geht es wieder');
+check(($f = Einst::lesen('hinweise.fehler'))['grund'] === 'format' && str_contains($f['stelle'], 'gesperrte Diagnose') && !str_contains(json_encode($f), 'F10'), 'die Stelle steht dabei, ohne Wert');
+$g = $l; $g[0]['faelle'][0]['l'][0][2][0] = 'Mustermann'; $g[1]['letzte']['01732'] = ['1998-02'];
+check($senden('2', $g, '2026-12-20T05:30:00Z')['ok'] && Patienten::stand()['patienten'] === count($l) - 1 && Patienten::stand()['ausgelassen'] === 1 && Patienten::zurNummer($k, (string)$l[0]['nr']) === null, 'ein unpassender Patient bleibt weg, die anderen kommen an');
+check($senden('1', $l, '2026-12-20T06:00:00Z')['ok'] && Patienten::stand()['ausgelassen'] === 0, 'danach geht es wieder');
 
 // ---- Übersicht: Prüfzeit je Tag nur KV, Alter erst ab fünf Patienten je Gruppe
 $min = Patienten::pruefminuten(); $soll = []; foreach ($l as $p) foreach ($p['faelle'] as $f) if ($f['b'] === 'ebm' && !isset($f['raus']) && ($f['schein'] ?? '') !== 'notfall') foreach ($f['l'] as $x) foreach ($x[2] as $z) $soll[$x[0]] = ($soll[$x[0]] ?? 0) + PraxisherzAuswertung\Pruefzeit::amTag((string)$z, $f['q']);

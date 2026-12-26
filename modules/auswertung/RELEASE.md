@@ -1,5 +1,12 @@
 # Auswertung – Release-Notizen
 
+## 0.1.0-beta.4
+
+- **Behoben:** Sehr alte Einträge (vor 2000) ließen die ganze Lieferung „Hinweise je Patient“ scheitern („Die Lieferung war nicht lesbar“). Sie werden jetzt übergangen.
+- Passt bei einzelnen Patienten eine Angabe nicht, bleiben nur diese weg; die Seite „Patienten“ nennt die Zahl.
+- Wird eine Lieferung trotzdem abgelehnt, steht auf der Seite, an welcher Stelle, ohne Angaben zu Patienten.
+- Nur mit erfundenen Daten geprüft, nicht mit einer echten Sicherung.
+
 ## 0.1.0-beta.3
 
 - Anleitung „Einmal am T2med-Server einrichten“ mit dem neuen Weg: Zuordnung laden, am T2med-Server zustimmen, „Jetzt lesen“.
