@@ -109,4 +109,10 @@ check($ruf(['befehl' => 'stand', 'kennung' => $id(5)], $pc)['stand'] === 'unklar
 foreach ([['befehl' => 'stand', 'kennung' => '../x'], ['befehl' => 'los', 'kennung' => $id(9)], ['texte' => ['befund' => str_repeat('x', 5000)]] + $paket($id(9), $eva), ['texte' => []] + $paket($id(9), $eva)] as $in) {
     try { $ruf($in, $pc); check(false, 'abgelehnt: ' . json_encode($in)); } catch (InvalidArgumentException) { /* gut */ }
 }
+// Lässt sich der Merker nicht festhalten (Platte voll), geht nichts an T2med
+$zugang([]); $t->antwort = 200; $oeffnen(); $n = count($t->post);
+mkdir("$dir/daten/besuchsakte/" . $id(99) . '.json.neu');
+$fehler = ''; try { $ruf($paket($id(99), $max)); } catch (RuntimeException $e) { $fehler = $e->getMessage(); }
+check(str_contains($fehler, 'Es wurde nichts geschrieben') && count($t->post) === $n, 'ohne Merker kein Eintrag: ' . $fehler);
+
 echo "Besuchsakte: ok\n";

@@ -40,7 +40,9 @@ final class Besuchsakte {
             if ($nurWennMarke !== null && $war['marke'] !== $nurWennMarke) return false;
             if ($neu + $war == $war) return true;
             $datei = self::datei($kennung); $inhalt = (string)json_encode($neu + $war, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
-            if (file_put_contents($datei . '.neu', $inhalt) !== strlen($inhalt) || !rename($datei . '.neu', $datei)) throw new \RuntimeException('Der Stand ließ sich nicht festhalten. Es wurde nichts geschrieben.');
+            // Erst auf der Platte, dann an T2med: Nach einem Stromausfall fehlte sonst der Merker, und der Eintrag ginge ein zweites Mal hinaus
+            $h = @fopen($datei . '.neu', 'wb');
+            if (!$h || fwrite($h, $inhalt) !== strlen($inhalt) || !fflush($h) || !rename($datei . '.neu', $datei) || !fsync($h) || !fclose($h)) throw new \RuntimeException('Der Stand ließ sich nicht festhalten. Es wurde nichts geschrieben.');
             return true;
         });
     }
