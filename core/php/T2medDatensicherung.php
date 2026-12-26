@@ -24,6 +24,7 @@ final class T2medDatensicherung {
         'ordner' => 'Den Ordner der Sicherungen gibt es dort nicht. Bitte die Schreibweise prüfen oder suchen lassen.',
         'verknuepfung' => 'Ordner oder Leseprogramm ist dort nur eine Verknüpfung. Bitte den echten Ort eintragen.',
         'name' => 'Das eingetragene Programm ist nicht das Leseprogramm von T2med. Es heißt „' . self::PROGRAMM . '“ (unter Windows mit „.exe“).',
+        'netz' => 'Das Leseprogramm liegt dort auf einem Netzlaufwerk. Es muss auf dem T2med-Server selbst liegen.',
         'programm' => 'Das Leseprogramm gibt es an diesem Ort nicht. Bitte die Schreibweise prüfen oder suchen lassen.',
         'rechte' => 'Das Leseprogramm darf dort auch von anderen geändert werden, nicht nur von root. So benutzt der Agent es nicht.',
     ];
@@ -46,7 +47,7 @@ final class T2medDatensicherung {
 
     /** Gleiche Regel wie pfadForm im Agent: fester Pfad ohne Platzhalter, „..“, Netzwerkadresse und unsichtbare Zeichen */
     public static function pfad(string $p): bool {
-        return mb_check_encoding($p, 'UTF-8') && mb_strlen($p) >= 2 && mb_strlen($p) <= 260 && preg_match('#^([A-Za-z]:[\\\\/]|/)[^*?"<>|:]*$#uD', $p) === 1 && !str_contains($p, '..') && !str_starts_with($p, '//') && preg_match('/[\p{C}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u', $p) === 0;
+        return mb_check_encoding($p, 'UTF-8') && mb_strlen($p) >= 2 && mb_strlen($p) <= 260 && preg_match('#^([A-Za-z]:[\\\\/]|/)[^*?"<>|:]*$#uD', $p) === 1 && !str_contains($p, '..') && !preg_match('#^[\\\\/]{2}#', $p) && preg_match('/[\p{C}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u', $p) === 0;
     }
     private static function name(string $p): string { return (string)preg_replace('/\.exe$/', '', mb_strtolower((string)preg_replace('#^.*[\\\\/]#su', '', $p))); }
     /** So, wie es Leute einfügen: mit Anführungszeichen (Windows „Als Pfad kopieren“) oder mit Strich am Ende */
@@ -155,7 +156,7 @@ final class T2medDatensicherung {
         };
         $kaputt = static fn(array $w): bool => in_array($m['fehler'], $w, true);
         $ordner = $vor($c['ordner'], $m['ordner'], $eigen['ordner'], $best !== null && self::frisch($best['neueste']) ? $best['ordner'] : '', $eigen['ordner'] === '' || $kaputt(['ordner']) || $m['zahl'] === 0 || ($m['zahl'] !== null && !self::frisch($m['neueste'])));
-        $werkzeug = $vor($c['werkzeug'], $m['werkzeug'], $eigen['werkzeug'], $f['programme'][0] ?? '', $eigen['werkzeug'] === '' || $kaputt(['programm', 'rechte', 'verknuepfung']) || $m['programm'] !== '');
+        $werkzeug = $vor($c['werkzeug'], $m['werkzeug'], $eigen['werkzeug'], $f['programme'][0] ?? '', $eigen['werkzeug'] === '' || $kaputt(['programm', 'rechte', 'verknuepfung', 'netz']) || $m['programm'] !== '');
         $zeiten = $vor($c['zeiten'], $m['zeiten'], $eigen['zeiten'], $best['zeiten'] ?? [], $eigen['zeiten'] === [] || $ordner === ($best['ordner'] ?? null));
         $leer = static fn(string $aus): string => $aus !== '' ? '<small>Leer lassen: Es gilt die Angabe aus der Zuordnungsdatei, <code>' . V::h($aus) . '</code>.</small>' : '';
         $liste = static fn(string $n, array $w): string => $w ? '<datalist id="' . $n . '-' . V::h($id) . '">' . implode('', array_map(static fn(string $x): string => '<option value="' . V::h($x) . '"></option>', $w)) . '</datalist>' : '';
@@ -167,7 +168,7 @@ final class T2medDatensicherung {
             . '<label>Uhrzeiten, zu denen T2med sichert<input name="zeiten" maxlength="120" value="' . V::h(implode(', ', (array)$zeiten)) . '" autocomplete="off" placeholder="12:00, 20:00"' . $pflicht($eigen['zeiten'] === []) . '>' . $leer(implode(', ', $eigen['zeiten'])) . '<small>Mehrere mit Komma trennen. Rund um diese Zeiten wartet der Agent.</small></label>'
             . '<button class="' . ($laeuft && !$neu ? 'secondary' : 'primary') . '">Speichern</button></form>';
         $sucht = $this->sucht($c);
-        $o .= '<form method="post" action="' . self::PFAD . '" class="inline">' . $felder('suchen') . '<input type="hidden" name="pc" value="' . V::h($id) . '"><button class="secondary"' . ($sucht && $pc['online'] ? ' disabled>Der Agent sucht …' : '>Am T2med-Server suchen') . '</button></form>' . ($f === null ? '' : self::gefunden($f));
+        $o .= '<form method="post" action="' . self::PFAD . '" class="inline">' . $felder('suchen') . '<input type="hidden" name="pc" value="' . V::h($id) . '"><button class="secondary"' . ($sucht && $pc['online'] ? ' disabled>Der Agent sucht …' : '>Am T2med-Server suchen') . '</button></form>' . ($sucht && $pc['online'] ? '<p class="muted small">Sichert T2med gerade selbst, wartet der Agent, bis es fertig ist.</p>' : '') . ($f === null ? '' : self::gefunden($f));
         return $o . '<p class="muted small">Einen neuen Ordner oder ein neues Leseprogramm muss ein Administrator am T2med-Server bestätigen. Uhrzeiten gelten sofort.</p>';
     }
 

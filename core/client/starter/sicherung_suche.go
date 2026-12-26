@@ -16,6 +16,35 @@ import (
 	"time"
 )
 
+// sBremse hält die Suche klein: höchstens die halbe Zeit arbeiten, höchstens eine Minute, und solange T2med gerade sichert gar nicht.
+type sBremse struct {
+	ende, los, geschaut time.Time
+	prozesse            func() []string
+	warten              time.Duration
+}
+
+func neueBremse() *sBremse {
+	return &sBremse{ende: time.Now().Add(sSucheDauer), los: time.Now(), prozesse: prozessNamen, warten: 10 * time.Second}
+}
+
+// weiter: false = Zeit um. Vor jedem Ordner und jeder Datei gefragt.
+func (b *sBremse) weiter() bool {
+	if b == nil {
+		return true
+	}
+	if jetzt := time.Now(); jetzt.Sub(b.geschaut) > 2*time.Second {
+		for sichertGerade(b.prozesse()) {
+			time.Sleep(b.warten)
+		}
+		b.ende, b.los, b.geschaut = b.ende.Add(time.Since(jetzt)), time.Now(), time.Now() // die Wartezeit zählt nicht
+	}
+	if arbeit := time.Since(b.los); arbeit > 20*time.Millisecond {
+		time.Sleep(min(arbeit, time.Second))
+		b.los = time.Now()
+	}
+	return time.Now().Before(b.ende)
+}
+
 const (
 	sSucheTief    = 4 // Ordner unter einem Ort
 	sSucheOrte    = 30
@@ -49,19 +78,22 @@ var (
 )
 
 func sicherungSuchen(muster string) sFund {
-	programme, orte := suchOrte()
-	return fundBauen(programme, orte, muster, localOrt, time.Now())
+	b := neueBremse()
+	programme, orte := suchOrte(b)
+	return fundBauen(programme, orte, muster, localOrt, time.Now(), b)
 }
 
-func fundBauen(programme, orte []string, muster string, lokal func(string) bool, jetzt time.Time) sFund {
+func fundBauen(programme, orte []string, muster string, lokal func(string) bool, jetzt time.Time, b *sBremse) sFund {
 	f := sFund{Programme: []string{}, Ordner: []sFundOrdner{}}
 	for _, p := range programme {
-		st, err := os.Stat(p)
-		if len(f.Programme) < sFundMax && err == nil && st.Mode().IsRegular() && pfadForm(p) && !slices.Contains(f.Programme, p) && lokal(p) && ohneVerknuepfung(p) {
+		if len(f.Programme) >= sFundMax || !pfadForm(p) || slices.Contains(f.Programme, p) || !lokal(p) || !ohneVerknuepfung(p) {
+			continue // erst die Form und der Ort, dann hinsehen: nie über das Netzwerk
+		}
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
 			f.Programme = append(f.Programme, p)
 		}
 	}
-	s := &sSucher{muster: strings.ToLower(muster), lokal: lokal, ende: time.Now().Add(sSucheDauer)}
+	s := &sSucher{muster: strings.ToLower(muster), lokal: lokal, tief: sSucheTief, bremse: b}
 	var alle []sFundOrdner
 	for _, o := range orteOhneDoppelte(orte) {
 		for ordner, dateien := range gruppieren(s.dateien(o), o) {
@@ -97,7 +129,8 @@ func fundBauen(programme, orte []string, muster string, lokal func(string) bool,
 type sSucher struct {
 	muster          string // Dateiname laut Zuordnung; leer = am Anfang der Datei erkennen
 	lokal           func(string) bool
-	ende            time.Time
+	tief            int
+	bremse          *sBremse
 	ordner, gesehen int
 }
 
@@ -107,7 +140,7 @@ func (s *sSucher) dateien(ort string) (liste []sDatei) {
 	}
 	s.ordner, s.gesehen = 0, 0
 	_ = filepath.WalkDir(ort, func(pfad string, d fs.DirEntry, err error) error {
-		if s.ordner >= sSucheOrdner || s.gesehen >= sSucheDateien || time.Now().After(s.ende) {
+		if s.ordner >= sSucheOrdner || s.gesehen >= sSucheDateien || !s.bremse.weiter() {
 			return filepath.SkipAll
 		}
 		if d == nil || err != nil && !d.IsDir() {
@@ -116,7 +149,7 @@ func (s *sSucher) dateien(ort string) (liste []sDatei) {
 		if d.IsDir() {
 			s.ordner++
 			rest, r := filepath.Rel(ort, pfad)
-			if err != nil || r != nil || rest != "." && strings.Count(rest, string(filepath.Separator)) >= sSucheTief || !s.lokal(pfad) {
+			if err != nil || r != nil || rest != "." && strings.Count(rest, string(filepath.Separator)) >= s.tief || !s.lokal(pfad) {
 				return filepath.SkipDir
 			}
 			if _, err := os.Lstat(filepath.Join(pfad, "PG_VERSION")); err == nil {
@@ -254,8 +287,8 @@ func zeitenAus(dateien []sDatei, jetzt time.Time) []string {
 // ---- Orte ----
 
 // stichwortOrdner: Ordner unter basis, deren Name nach T2med oder Sicherung klingt; tief = 2 sieht auch eine Ebene darunter nach.
-func stichwortOrdner(basis string, tief int, lokal func(string) bool) (out []string) {
-	if !lokal(basis) {
+func stichwortOrdner(basis string, tief int, lokal func(string) bool, b *sBremse) (out []string) {
+	if !b.weiter() || !lokal(basis) {
 		return nil
 	}
 	eintraege, _ := os.ReadDir(basis)
@@ -270,7 +303,7 @@ func stichwortOrdner(basis string, tief int, lokal func(string) bool) (out []str
 		if sStichwortRe.MatchString(e.Name()) {
 			out = append(out, p)
 		} else if tief > 1 {
-			out = append(out, stichwortOrdner(p, tief-1, lokal)...)
+			out = append(out, stichwortOrdner(p, tief-1, lokal, b)...)
 		}
 	}
 	return out
@@ -301,11 +334,33 @@ func sT2medOrdner(pfad string) string {
 	return ""
 }
 
-// leseprogrammIn sucht unter einem Ordner von T2med, höchstens vier Ebenen tief, das Programm im Ordner „bin“.
-func leseprogrammIn(ordner, datei string) (out []string) {
-	for _, tief := range []string{"", "*", filepath.Join("*", "*"), filepath.Join("*", "*", "*")} {
-		l, _ := filepath.Glob(filepath.Join(ordner, tief, "bin", datei))
-		out = append(out, l...)
+// leseprogrammIn sucht unter einem Ordner von T2med, höchstens vier Ebenen tief, das Programm im Ordner „bin“; flach liegende zuerst.
+func leseprogrammIn(ordner, datei string, lokal func(string) bool, b *sBremse) (out []string) {
+	ebenen := func(p string) int { return strings.Count(p, string(filepath.Separator)) }
+	ordner, gesehen := filepath.Clean(ordner), 0
+	if !filepath.IsAbs(ordner) || filepath.Dir(ordner) == ordner || !lokal(ordner) || !ohneVerknuepfung(ordner) {
+		return nil
 	}
+	_ = filepath.WalkDir(ordner, func(pfad string, d fs.DirEntry, err error) error {
+		if !b.weiter() || gesehen >= sSucheDateien {
+			return filepath.SkipAll
+		}
+		gesehen++
+		switch {
+		case d == nil:
+		case !d.IsDir():
+			if d.Type().IsRegular() && strings.EqualFold(d.Name(), datei) && strings.EqualFold(filepath.Base(filepath.Dir(pfad)), "bin") {
+				out = append(out, pfad)
+			}
+		case err != nil || ebenen(pfad)-ebenen(ordner) > sSucheTief || !lokal(pfad):
+			return filepath.SkipDir
+		default:
+			if _, err := os.Lstat(filepath.Join(pfad, "PG_VERSION")); err == nil {
+				return filepath.SkipDir // laufende Datenbank
+			}
+		}
+		return nil
+	})
+	sort.SliceStable(out, func(a, c int) bool { return ebenen(out[a]) < ebenen(out[c]) })
 	return out
 }

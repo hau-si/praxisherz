@@ -98,6 +98,14 @@ func besitzerAdmin(pfad string) error {
 	return versteckt(exec.Command("icacls.exe", pfad, "/setowner", "*S-1-5-32-544", "/Q")).Run()
 }
 
+// werkzeugOrt: der echte Ort. Geprüft und gestartet wird damit derselbe Pfad, auch wenn jemand eine Verknüpfung auf dem Weg dorthin austauscht.
+func werkzeugOrt(pfad string) string {
+	if p, err := filepath.EvalSymlinks(pfad); err == nil {
+		return p
+	}
+	return pfad
+}
+
 // werkzeugErlaubt: Wo Benutzer ändern dürfen, legt werkzeugVorbereiten eine geschützte Kopie an.
 func werkzeugErlaubt(string) bool { return true }
 

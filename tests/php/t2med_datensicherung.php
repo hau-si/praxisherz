@@ -63,7 +63,7 @@ foreach ([['', PROG, '12:00', 'Bitte „Ordner der Sicherungen“ ausfüllen'], 
     $r = $speichern($o, $w, $z); check($r->status === 422 && str_contains($r->body, 'class="error"') && str_contains($r->body, $text) && !$ds->conf($id)['da'], "abgelehnt: $o | $w | $z");
 }
 check(T2medDatensicherung::zeiten('20.30 Uhr, 7 und 12:00;12') === ['07:00', '12:00', '20:30'] && T2medDatensicherung::zeiten('') === [], 'Uhrzeiten, wie man sie schreibt');
-foreach (['/', 'E:', '/srv/a|b', 'E:\a:b', "/srv/a\n", "/srv/\u{a0}x", '//server/x'] as $p) check(!T2medDatensicherung::pfad($p) || $p === '/', "Pfad $p");
+foreach (['/', 'E:', '/srv/a|b', 'E:\a:b', "/srv/a\n", "/srv/\u{a0}x", '//server/x', '/\\server\x', '\\/server/x'] as $p) check(!T2medDatensicherung::pfad($p) || $p === '/', "Pfad $p");
 
 // ---- Speichern: geht an den Agent, wartet auf die Zustimmung dort
 check($speichern('"' . ORDNER . '\\"', ' "' . PROG . '" ', '18 Uhr, 6:30')->status === 303, 'gespeichert');
@@ -79,7 +79,7 @@ $gilt = ['stand' => 'gilt', 'ordner' => ORDNER, 'werkzeug' => PROG, 'zeiten' => 
 $holen($server, $gilt); $h = $seite();
 check(str_contains($h, 'gilt seit ') && str_contains($h, 'href="/auswertung/sicherung">Weiter zu „Jetzt lesen“') && !$ds->offen($id) && str_contains($ganz()->body, 'eingespielt'), 'gilt: ' . $h);
 foreach ([[['zahl' => 0], 'liegt keine Datensicherung'], [['neueste' => $jetzt - 9 * 86400], 'älter als 7 Tage'], [['programm' => 'fehlt'], 'Leseprogramm fehlt'], [['programm' => 'alt'], 'zu alt für diese Sicherungen'], [['stand' => 'fehler', 'fehler' => 'ordner'], 'gibt es dort nicht'],
-    [['stand' => 'fehler', 'fehler' => 'name'], 'nicht das Leseprogramm'], [['stand' => 'fehler', 'fehler' => 'neu'], 'kann der Agent nicht lesen'], [['stand' => 'zuordnung'], 'gilt dann für beides']] as [$x, $text]) {
+    [['stand' => 'fehler', 'fehler' => 'name'], 'nicht das Leseprogramm'], [['stand' => 'fehler', 'fehler' => 'netz'], 'auf einem Netzlaufwerk'], [['stand' => 'fehler', 'fehler' => 'neu'], 'kann der Agent nicht lesen'], [['stand' => 'zuordnung'], 'gilt dann für beides']] as [$x, $text]) {
     $holen($server, $x + $gilt); $h = $seite(); check(str_contains($h, $text) && !str_contains($h, 'Weiter zu „Jetzt lesen“') && $ds->offen($id), "Meldung: $text");
 }
 
@@ -93,7 +93,7 @@ check($speichern('', '', '')->status === 303 && $speichern('', '/opt/demo/demo-l
 
 // ---- Suchen auf Knopfdruck
 check($tun(['aktion' => 'suchen'])->status === 303, 'suchen'); $marke = $holen($server, $m)['suchen'] ?? '';
-check(preg_match('/^[0-9a-f]{8}$/D', $marke) === 1 && str_contains($seite(), 'disabled>Der Agent sucht') && $ganz()->header('Refresh') !== null, 'sucht gerade');
+check(preg_match('/^[0-9a-f]{8}$/D', $marke) === 1 && str_contains($seite(), 'disabled>Der Agent sucht') && str_contains($seite(), 'wartet der Agent, bis es fertig ist') && $ganz()->header('Refresh') !== null, 'sucht gerade');
 check(isset($holen($server, $m + ['fund' => $fund])['suchen']), 'altes Ergebnis zählt nicht');
 check(!isset($holen($server, $m + ['fund' => ['marke' => $marke, 'programme' => [], 'ordner' => []]])['suchen']) && str_contains($seite(), 'nichts gefunden'), 'nichts gefunden');
 

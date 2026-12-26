@@ -135,6 +135,9 @@ func sicherungenAlle(ordner, muster string) (liste []sDatei) {
 
 // sicherungenFinden: höchstens drei fertige Dateien, neueste zuerst, auch aus Unterordnern. Verknüpfungen werden nie verfolgt.
 func sicherungenFinden(z *sZuordnung, jetzt time.Time) (liste []sDatei, err error) {
+	if !z.ordnerFest() {
+		return nil, sKeine
+	}
 	liste = sicherungenAlle(z.Sicherung.Ordner, z.Sicherung.Muster)
 	if len(liste) == 0 {
 		return nil, sKeine
@@ -285,6 +288,7 @@ func patientenLauf(ctx context.Context, werkzeug string, z *sZuordnung, a sAuftr
 func werkzeugFinden(ordner string, z *sZuordnung) (string, error) {
 	name := filepath.Base(filepath.FromSlash(strings.ReplaceAll(z.Sicherung.Werkzeug, `\`, "/")))
 	for _, p := range []string{filepath.Join(ordner, sWerkzeugOrdner, name), z.Sicherung.Werkzeug} {
+		p = werkzeugOrt(p)
 		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && nurAdminAendert(p) {
 			return p, nil
 		}

@@ -23,19 +23,20 @@ func dateiFrei(pfad string) bool { return true }
 // sBesitzer: Kennung, der Programm und Ordner gehören müssen (root; Tests setzen die eigene)
 var sBesitzer uint32
 
-// nurAdminAendert: Datei und alle Ordner darüber gehören root, niemand sonst darf schreiben.
+// nurAdminAendert: Datei und alle Ordner darüber gehören root, niemand sonst darf schreiben. Das gilt auch für Verknüpfungen auf dem Weg dorthin.
 func nurAdminAendert(pfad string) bool {
 	p, err := filepath.EvalSymlinks(pfad)
-	if err != nil || !filepath.IsAbs(p) {
-		return false
-	}
+	return err == nil && filepath.IsAbs(pfad) && nurRoot(p) && nurRoot(filepath.Clean(pfad))
+}
+
+func nurRoot(p string) bool {
 	for {
-		st, err := os.Stat(p)
+		st, err := os.Lstat(p)
 		if err != nil {
 			return false
 		}
 		s, ok := st.Sys().(*syscall.Stat_t)
-		if !ok || s.Uid != 0 && s.Uid != sBesitzer || st.Mode().Perm()&0o022 != 0 && (sBesitzer == 0 || st.Mode()&os.ModeSticky == 0) {
+		if !ok || s.Uid != 0 && s.Uid != sBesitzer || st.Mode()&os.ModeSymlink == 0 && st.Mode().Perm()&0o022 != 0 && (sBesitzer == 0 || st.Mode()&os.ModeSticky == 0) {
 			return false
 		}
 		if p == filepath.Dir(p) {
@@ -44,6 +45,9 @@ func nurAdminAendert(pfad string) bool {
 		p = filepath.Dir(p)
 	}
 }
+
+// werkzeugOrt: wie angegeben. Manche Programme erkennen an ihrem Namen, was sie tun sollen; die Verknüpfungen selbst prüft nurAdminAendert.
+func werkzeugOrt(pfad string) string { return pfad }
 
 // werkzeugErlaubt: Hier gibt es keine geschützte Kopie, das Programm muss an seinem Ort sicher sein.
 func werkzeugErlaubt(pfad string) bool { return nurAdminAendert(pfad) }

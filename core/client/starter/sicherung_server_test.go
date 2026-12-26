@@ -239,7 +239,7 @@ func TestServerAngabenPruefen(t *testing.T) {
 	}
 	// Unlesbare Pfade kommen gar nicht erst an: Zeilenumbruch und Richtungszeichen könnten im Fenster etwas anderes vortäuschen
 	vorher, _ := os.ReadFile(filepath.Join(p.ordner, sDateiWunsch))
-	for _, o := range []string{"/srv/a\nleseprogramm", "/srv/\u202eabc", "srv/relativ", `\\server\freigabe`, "//server/freigabe", "/srv/../etc", `C:\a:strom`, "/srv/*", "/" + strings.Repeat("a", 260)} {
+	for _, o := range []string{"/srv/a\nleseprogramm", "/srv/\u202eabc", "srv/relativ", `\\server\freigabe`, "//server/freigabe", `/\server\freigabe`, `/\.\GLOBALROOT\x`, `\/server/x`, "/srv/../etc", `C:\a:strom`, "/srv/*", "/" + strings.Repeat("a", 260)} {
 		if p.soll(o, ""); pfadForm(o) {
 			t.Error("angenommen:", o)
 		}
@@ -365,12 +365,12 @@ func TestSicherungSuchen(t *testing.T) {
 	_ = os.Symlink(filepath.Join(basis, "Fotos"), filepath.Join(basis, "Demo Sicherung", "zeiger"))
 	_ = os.Symlink(filepath.Join(basis, "Fotos"), filepath.Join(basis, "backup zeiger"))
 	lokal := func(string) bool { return true }
-	orte := stichwortOrdner(basis, 1, lokal)
+	orte := stichwortOrdner(basis, 1, lokal, nil)
 	if len(orte) != 3 {
 		t.Error(orte)
 	}
 	for _, muster := range []string{"*-demo.sicherung", ""} { // mit und ohne Dateinamen aus der Zuordnung
-		f := fundBauen([]string{"/gibt/es/nicht", "/bin/sh", filepath.Join(basis, "backup zeiger")}, append(orte, filepath.Join(basis, "Demo Sicherung", "kurz"), basis+"/backup zeiger", "/"), muster, lokal, jetzt)
+		f := fundBauen([]string{"/gibt/es/nicht", "/bin/sh", filepath.Join(basis, "backup zeiger")}, append(orte, filepath.Join(basis, "Demo Sicherung", "kurz"), basis+"/backup zeiger", "/"), muster, lokal, jetzt, nil)
 		if len(f.Ordner) != 2 || f.Ordner[0].Ordner != filepath.Join(basis, "Demo Sicherung") || f.Ordner[0].Zahl != 13 || strings.Join(f.Ordner[0].Zeiten, " ") != "06:30 18:00" || f.Ordner[0].Neueste != um(0, 18, 3).Unix() {
 			t.Errorf("%q: %+v", muster, f)
 		}
@@ -379,13 +379,13 @@ func TestSicherungSuchen(t *testing.T) {
 		}
 	}
 	// Nur Altes: Der Ordner wird trotzdem genannt, damit die Seite sagen kann, wie alt es ist
-	if f := fundBauen(nil, []string{filepath.Join(basis, "alt backup")}, "", lokal, jetzt); len(f.Ordner) != 1 || len(f.Ordner[0].Zeiten) != 0 {
+	if f := fundBauen(nil, []string{filepath.Join(basis, "alt backup")}, "", lokal, jetzt, nil); len(f.Ordner) != 1 || len(f.Ordner[0].Zeiten) != 0 {
 		t.Errorf("%+v", f)
 	}
-	if f := fundBauen(nil, orte, "", func(string) bool { return false }, jetzt); len(f.Ordner) != 0 { // Netzlaufwerk
+	if f := fundBauen(nil, orte, "", func(string) bool { return false }, jetzt, nil); len(f.Ordner) != 0 { // Netzlaufwerk
 		t.Errorf("%+v", f)
 	}
-	if b, _ := json.Marshal(fundBauen(nil, nil, "", lokal, jetzt)); string(b) != `{"marke":"","programme":[],"ordner":[]}` {
+	if b, _ := json.Marshal(fundBauen(nil, nil, "", lokal, jetzt, nil)); string(b) != `{"marke":"","programme":[],"ordner":[]}` {
 		t.Errorf("%s", b)
 	}
 }
@@ -421,5 +421,136 @@ func TestDienstProgramm(t *testing.T) {
 			t.Error(p, ist)
 		}
 	}
-	suchOrte() // läuft auf diesem Rechner durch
+	suchOrte(neueBremse()) // läuft auf diesem Rechner durch
+}
+
+// Nach dem Ja darf der Ordner keine Verknüpfung werden: Wer dort Dateien ablegen darf, könnte den Agent sonst mit Systemrechten woanders lesen lassen.
+func TestServerOrdnerBleibtEcht(t *testing.T) {
+	p := neueServerProbe(t)
+	oben := t.TempDir()
+	ort, fremd := filepath.Join(oben, "sicherung"), filepath.Join(oben, "fremd")
+	for _, d := range []string{ort, fremd} {
+		_ = os.Mkdir(d, 0o700)
+		_ = os.WriteFile(filepath.Join(d, "a-demo.sicherung"), []byte("PGDMP"), 0o600)
+		alt := time.Now().Add(-time.Hour)
+		_ = os.Chtimes(filepath.Join(d, "a-demo.sicherung"), alt, alt)
+	}
+	tauschen := func() {
+		_ = os.Rename(ort, ort+"-weg")
+		_ = os.Symlink(fremd, ort)
+	}
+	if _, ende := p.ruf("ja\n", p.hand(p.demo)); ende != 0 {
+		t.Fatal("von Hand")
+	}
+	p.soll(ort, "")
+	if _, ende := p.ruf("ja\n"); ende != 0 {
+		t.Fatal("Zustimmung")
+	}
+	if l, err := sicherungenFinden(p.z(), time.Now()); err != nil || len(l) != 1 {
+		t.Fatal(l, err)
+	}
+	tauschen()
+	if l, err := sicherungenFinden(p.z(), time.Now()); err != sKeine || len(l) != 0 {
+		t.Error("liest über die Verknüpfung", l, err)
+	}
+	if b := angabenBericht(p.ordner); b["stand"] != "fehler" || b["fehler"] != "verknuepfung" || b["zahl"] != nil {
+		t.Error(b)
+	}
+	// Eine von Hand eingespielte Datei, die eine Verknüpfung nennt, gilt wie bisher; auch nach dem Wechsel auf die Datei für alle
+	_ = sicherungAus(p.ordner)
+	if _, ende := p.ruf("ja\n", p.hand(strings.ReplaceAll(p.demo, p.alt, ort))); ende != 0 {
+		t.Fatal("von Hand")
+	}
+	for i := 0; i < 2; i++ {
+		if l, err := sicherungenFinden(p.z(), time.Now()); err != nil || len(l) != 1 || angabenBericht(p.ordner)["stand"] != "gilt" {
+			t.Error("von Hand eingespielt gilt nicht mehr", i, l, err)
+		}
+		if _, ende := p.ruf("ja\n", p.hand(p.ohne("ordner", "werkzeug", "zeiten"))); ende != 0 {
+			t.Fatal("Datei für alle")
+		}
+	}
+}
+
+// Das Leseprogramm über eine Verknüpfung, die jemand anderem gehört: Er könnte sie zwischen Prüfung und Start umhängen.
+func TestLeseprogrammFremdeVerknuepfung(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("braucht root")
+	}
+	dir := filepath.Join(t.TempDir(), "x")
+	_ = os.Mkdir(dir, 0o755)
+	l := filepath.Join(dir, "sh")
+	_ = os.Symlink("/bin/sh", l)
+	sBesitzer = uint32(1) // Ordner unter /tmp zulassen, der Besitzer ist trotzdem ein anderer
+	defer func() { sBesitzer = 0 }()
+	if !nurAdminAendert(l) {
+		t.Error("eigene Verknüpfung abgelehnt")
+	}
+	_ = os.Lchown(l, 12345, 12345)
+	if nurAdminAendert(l) {
+		t.Error("fremde Verknüpfung angenommen")
+	}
+}
+
+// Die Suche bleibt klein: Sie pausiert, solange T2med sichert, arbeitet höchstens die halbe Zeit und hört nach ihrer Frist auf.
+func TestSucheBremse(t *testing.T) {
+	fragen := 0
+	b := &sBremse{ende: time.Now().Add(time.Hour), warten: time.Millisecond, prozesse: func() []string {
+		if fragen++; fragen < 4 {
+			return []string{"demo_dump.exe"}
+		}
+		return nil
+	}}
+	if !b.weiter() || fragen != 4 {
+		t.Error("wartet nicht auf das Ende der Sicherung", fragen)
+	}
+	b.los = time.Now().Add(-60 * time.Millisecond)
+	vor := time.Now()
+	if !b.weiter() || time.Since(vor) < 50*time.Millisecond {
+		t.Error("keine Pause")
+	}
+	b.ende = time.Now()
+	if b.weiter() || len(leseprogrammIn("/usr", "sh", func(string) bool { return true }, b)) != 0 || len(stichwortOrdner("/", 2, func(string) bool { return true }, b)) != 0 {
+		t.Error("sucht nach Ablauf der Zeit weiter")
+	}
+}
+
+func TestLeseprogrammSuchen(t *testing.T) {
+	basis, fremd := t.TempDir(), t.TempDir()
+	lokal := func(string) bool { return true }
+	for _, p := range []string{"a/b/c/bin/pg_restore", "db/bin/pg_restore", "a/b/c/d/e/bin/pg_restore", "db/pg_restore", "daten/PG_VERSION", "daten/bin/pg_restore", "ordner/bin/pg_restore/x"} {
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(basis, p)), 0o700)
+		_ = os.WriteFile(filepath.Join(basis, p), []byte("x"), 0o600)
+	}
+	_ = os.Mkdir(filepath.Join(fremd, "bin"), 0o700)
+	_ = os.WriteFile(filepath.Join(fremd, "bin", "pg_restore"), nil, 0o600)
+	_ = os.Symlink(fremd, filepath.Join(basis, "zeiger"))
+	if l := leseprogrammIn(basis, "pg_restore", lokal, nil); strings.Join(l, " ") != filepath.Join(basis, "db/bin/pg_restore")+" "+filepath.Join(basis, "a/b/c/bin/pg_restore") {
+		t.Error(l)
+	}
+	if l := leseprogrammIn(basis, "pg_restore", func(string) bool { return false }, nil); len(l) != 0 {
+		t.Error("Netzlaufwerk durchsucht", l)
+	}
+}
+
+// Auch mit ständig neuen Marken sucht der Agent nicht pausenlos.
+func TestSucheNichtDauernd(t *testing.T) {
+	p := neueServerProbe(t)
+	laeufe := make(chan bool, 100)
+	p.a.angaben.suchen = func(string) sFund { laeufe <- true; return sFund{} }
+	for i := 0; i < 30; i++ {
+		p.a.angabenAngebot(&sAngabenSoll{Suchen: fmt.Sprintf("m%d", i)})
+		time.Sleep(2 * time.Millisecond)
+	}
+	if len(laeufe) != 1 {
+		t.Error("Suchläufe:", len(laeufe))
+	}
+	p.a.angaben.mu.Lock()
+	p.a.angaben.gesucht = time.Now().Add(-sSuchPause)
+	p.a.angaben.mu.Unlock()
+	p.a.angabenAngebot(&sAngabenSoll{Suchen: "neu"})
+	select {
+	case <-laeufe:
+	case <-time.After(2 * time.Second):
+		t.Error("nach der Pause keine Suche")
+	}
 }

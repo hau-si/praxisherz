@@ -23,7 +23,8 @@ import (
 const (
 	sDateiFreigabe = "sicherung-server.json" // hier zugestimmt
 	sDateiWunsch   = "sicherung-wunsch.json" // zuletzt in Praxisherz eingetragen
-	sLeseprogramm  = "pg_restore"            // liest die Sicherungen, die T2med schreibt; ein anderes Programm nur, wenn die Zuordnungsdatei es nennt
+	sSuchPause     = time.Minute
+	sLeseprogramm  = "pg_restore" // liest die Sicherungen, die T2med schreibt; ein anderes Programm nur, wenn die Zuordnungsdatei es nennt
 )
 
 // sOrt: was mit Systemrechten gelesen und gestartet wird. Leer = Angabe aus der Zuordnungsdatei.
@@ -36,6 +37,7 @@ type sFreigabe struct {
 	sOrt
 	Zeiten []string `json:"zeiten,omitempty"` // nur als Rückfall, wenn weder Praxisherz noch die Zuordnungsdatei welche nennen
 	Zeit   int64    `json:"zeit"`
+	Fest   bool     `json:"fest,omitempty"` // Ordner war bei der Zustimmung keine Verknüpfung und darf auch keine werden
 }
 
 type sWunsch struct {
@@ -84,7 +86,7 @@ func (z *sZuordnung) anwenden(f sFreigabe, w *sWunsch) {
 	if w != nil && len(w.Zeiten) > 0 {
 		s.Zeiten = w.Zeiten
 	}
-	z.Kennung = z.Pruef
+	z.Kennung, z.Fest = z.Pruef, f.Fest && f.Ordner != ""
 	if f.sOrt != (sOrt{}) {
 		z.Kennung += "+" + pruef16([]byte(f.Ordner + "\n" + f.Werkzeug))[:8]
 	}
@@ -95,10 +97,14 @@ func (z *sZuordnung) fehlt() bool {
 	return z.Sicherung.Ordner == "" || z.Sicherung.Werkzeug == "" || len(z.Sicherung.Zeiten) == 0
 }
 
+// ordnerFest: Wer am Ordner Dateien ablegen darf, soll ihn später nicht durch eine Verknüpfung auf einen anderen ersetzen können.
+func (z *sZuordnung) ordnerFest() bool { return !z.Fest || ohneVerknuepfung(z.Sicherung.Ordner) }
+
 // ---- Prüfen ----
 
 var (
 	sPfadRe  = regexp.MustCompile(`^([A-Za-z]:[\\/]|/)[^*?"<>|:]*$`)
+	sNetzRe  = regexp.MustCompile(`^[\\/]{2}`) // Windows nimmt beide Striche gemischt: „/\server\…“ ist auch eine Netzwerkadresse
 	sZeitRe  = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 	sMarkeRe = regexp.MustCompile(`^[0-9a-z]{1,32}$`)
 )
@@ -106,7 +112,7 @@ var (
 // pfadForm: fester Pfad auf diesem Rechner, auch im Fenster eindeutig lesbar (keine Steuer- oder unsichtbaren Zeichen)
 func pfadForm(p string) bool {
 	n := utf8.RuneCountInString(p)
-	return utf8.ValidString(p) && n >= 2 && n <= 260 && sPfadRe.MatchString(p) && !strings.Contains(p, "..") && !strings.HasPrefix(p, "//") && !strings.ContainsFunc(p, func(r rune) bool { return !unicode.IsPrint(r) })
+	return utf8.ValidString(p) && n >= 2 && n <= 260 && sPfadRe.MatchString(p) && !strings.Contains(p, "..") && !sNetzRe.MatchString(p) && !strings.ContainsFunc(p, func(r rune) bool { return !unicode.IsPrint(r) })
 }
 
 func (w *sWunsch) ok() bool {
@@ -130,6 +136,12 @@ func ohneVerknuepfung(p string) bool {
 	}
 }
 
+// imNetz: liegt nachweislich nicht auf diesem Rechner (was es nicht gibt, meldet die nächste Prüfung)
+func imNetz(p string) bool {
+	_, err := os.Lstat(p)
+	return err == nil && !localOrt(p)
+}
+
 func sProgrammName(p string) string {
 	p = p[strings.LastIndexAny(p, `\/`)+1:]
 	return strings.TrimSuffix(strings.ToLower(p), ".exe")
@@ -142,6 +154,7 @@ var sOrtText = map[string]string{
 	"ordner":       "Den Ordner der Sicherungen gibt es auf diesem Rechner nicht.",
 	"verknuepfung": "Der Ordner oder das Leseprogramm ist nur eine Verknüpfung. Bitte den echten Ort eintragen.",
 	"name":         "Das eingetragene Programm ist nicht das Leseprogramm von T2med (" + sLeseprogramm + ").",
+	"netz":         "Das Leseprogramm liegt auf einem Netzlaufwerk. Es muss auf diesem Rechner selbst liegen.",
 	"programm":     "Das Leseprogramm gibt es an diesem Ort nicht.",
 	"rechte":       "Das Leseprogramm oder ein Ordner darüber gehört nicht root oder darf von anderen geändert werden. So wird es nicht benutzt.",
 }
@@ -163,6 +176,9 @@ func ortPruefen(ziel, web sOrt, datei string) string {
 	}
 	if n := sProgrammName(web.Werkzeug); web.Werkzeug != "" && n != sLeseprogramm && n != sProgrammName(datei) {
 		return "name"
+	}
+	if web.Werkzeug != "" && imNetz(web.Werkzeug) {
+		return "netz"
 	}
 	if ziel.Werkzeug != "" {
 		if st, err := os.Stat(ziel.Werkzeug); err != nil || !st.Mode().IsRegular() {
@@ -209,6 +225,7 @@ func ortStand(ordner string, z *sZuordnung) (s sOrtStand) {
 		if len(z.EigenZeiten) == 0 {
 			n.Zeiten = zeiten
 		}
+		n.Fest = n.Ordner != "" && (n.Ordner == f.Ordner && f.Fest || ohneVerknuepfung(n.Ordner))
 		return n
 	}
 	voll := func(n sFreigabe) sOrt {
@@ -267,6 +284,14 @@ func vorschlagBereit(ordner string) (*sVorschlag, error) {
 	return nil, nil
 }
 
+// offenText: Unter Windows darf das Leseprogramm auch dort liegen, wo Benutzer ändern dürfen; der Agent legt dann eine geschützte Kopie an. Kopiert wird, was jetzt da liegt.
+func (v *sVorschlag) offenText() string {
+	if v.ort.web.Werkzeug == "" || nurAdminAendert(v.ort.ziel.Werkzeug) {
+		return ""
+	}
+	return "\nACHTUNG: Das Leseprogramm liegt an einem Ort, an dem auch Benutzer ohne Administratorrechte etwas ändern dürfen. Das ist nur in Ordnung, wenn es der Ordner von T2med ist. Der Agent benutzt danach eine geschützte Kopie.\n"
+}
+
 func (v *sVorschlag) text() string {
 	t := ""
 	if v.mitOrt {
@@ -281,7 +306,7 @@ func (v *sVorschlag) text() string {
 		}
 		t = "DATENSICHERUNG AUF DIESEM SERVER\n\nIn Praxisherz wurde eingetragen, was der Agent hier mit Systemrechten liest und startet:\n\n" +
 			zeile("Ordner der Sicherungen", v.ort.ist.Ordner, v.ort.ziel.Ordner) + zeile("Leseprogramm", v.ort.ist.Werkzeug, v.ort.ziel.Werkzeug) +
-			"\nStimmen Sie nur zu, wenn Sie oder jemand aus Ihrer Praxis das selbst so eingetragen hat.\n"
+			v.offenText() + "\nStimmen Sie nur zu, wenn Sie oder jemand aus Ihrer Praxis das selbst so eingetragen hat.\n"
 		if v.roh != nil {
 			t += "\n"
 		}
@@ -380,6 +405,7 @@ type sAngaben struct {
 	bericht map[string]any
 	fund    *sFund
 	sucht   string
+	gesucht time.Time                 // Ende der letzten Suche: Auch ein übernommener Praxisserver lässt nicht dauernd suchen
 	suchen  func(muster string) sFund // Tests
 }
 
@@ -412,7 +438,7 @@ func (a *Agent) angabenAngebot(d *sAngabenSoll) {
 	}
 	if d.Suchen == "" {
 		g.fund = nil // angekommen
-	} else if g.sucht == "" && (g.fund == nil || g.fund.Marke != d.Suchen) && sMarkeRe.MatchString(d.Suchen) {
+	} else if g.sucht == "" && time.Since(g.gesucht) >= sSuchPause && (g.fund == nil || g.fund.Marke != d.Suchen) && sMarkeRe.MatchString(d.Suchen) {
 		g.sucht = d.Suchen
 		suchen := g.suchen
 		if suchen == nil {
@@ -428,7 +454,7 @@ func (a *Agent) angabenAngebot(d *sAngabenSoll) {
 			f := suchen(muster)
 			f.Marke = marke
 			g.mu.Lock()
-			g.fund, g.sucht = &f, ""
+			g.fund, g.sucht, g.gesucht = &f, "", time.Now()
 			g.mu.Unlock()
 		}(d.Suchen)
 	}
@@ -514,7 +540,9 @@ func angabenBericht(ordner string) map[string]any {
 		m["seit"] = freigabeLaden(ordner).Zeit
 	}
 	if !s.wartet && z != nil && !z.fehlt() {
-		fehler = ortPruefen(sOrt{Ordner: s.ziel.Ordner}, sOrt{}, "")
+		if fehler = ortPruefen(sOrt{Ordner: s.ziel.Ordner}, sOrt{}, ""); fehler == "" && !z.ordnerFest() {
+			fehler = "verknuepfung"
+		}
 		if _, err := werkzeugFinden(ordner, z); err != nil {
 			programm = "fehlt"
 		} else {
@@ -542,7 +570,15 @@ func angabenBericht(ordner string) map[string]any {
 		m["programm"] = programm
 	}
 	if s.ziel.Ordner != "" && fehler == "" {
-		liste := sicherungenAlle(s.ziel.Ordner, basis.Sicherung.Muster)
+		var liste []sDatei
+		if s.wartet { // noch ohne Zustimmung: nur Namen und Zeiten, eng begrenzt
+			bremse := neueBremse()
+			bremse.prozesse = func() []string { return nil } // so wenig, dass es auch während einer Sicherung geht
+			liste = (&sSucher{muster: strings.ToLower(basis.Sicherung.Muster), lokal: localOrt, tief: sOrdnerTief, bremse: bremse}).dateien(filepath.Clean(s.ziel.Ordner))
+			slices.SortFunc(liste, func(a, b sDatei) int { return b.zeit.Compare(a.zeit) })
+		} else {
+			liste = sicherungenAlle(s.ziel.Ordner, basis.Sicherung.Muster)
+		}
 		m["zahl"] = len(liste)
 		if len(liste) > 0 {
 			m["neueste"] = liste[0].zeit.Unix()

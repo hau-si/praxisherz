@@ -16,12 +16,12 @@ func localOrt(pfad string) bool {
 	return syscall.Statfs(pfad, &s) == nil && !slices.Contains(sNetz, uint32(s.Type))
 }
 
-func suchOrte() (programme, orte []string) {
+func suchOrte(b *sBremse) (programme, orte []string) {
 	for _, x := range []struct {
 		basis string
 		tief  int
 	}{{"/", 1}, {"/srv", 2}, {"/opt", 2}, {"/var", 2}, {"/home", 2}, {"/mnt", 2}, {"/media", 3}} {
-		orte = append(orte, stichwortOrdner(x.basis, x.tief, localOrt)...)
+		orte = append(orte, stichwortOrdner(x.basis, x.tief, localOrt, b)...)
 	}
 	// laufender Datenbankdienst, der von T2med zuerst
 	laeuft, _ := filepath.Glob("/proc/[0-9]*/exe")
@@ -40,7 +40,7 @@ func suchOrte() (programme, orte []string) {
 	}
 	for _, o := range orte {
 		if sT2medRe.MatchString(filepath.Base(o)) {
-			programme = append(programme, leseprogrammIn(o, sLeseprogramm)...)
+			programme = append(programme, leseprogrammIn(o, sLeseprogramm, localOrt, b)...)
 		}
 	}
 	paket, _ := filepath.Glob("/usr/lib/postgresql/*/bin/" + sLeseprogramm)

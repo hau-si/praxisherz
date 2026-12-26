@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"syscall"
 	"unsafe"
 )
@@ -59,7 +60,7 @@ func regText(pfad, name string) string {
 	return syscall.UTF16ToString(puffer[:min(int(n)/2, len(puffer))])
 }
 
-func suchOrte() (programme, orte []string) {
+func suchOrte(b *sBremse) (programme, orte []string) {
 	const datei = sLeseprogramm + ".exe"
 	var andere, t2med []string
 	// Windows-Dienste: Datenbankdienst, der von T2med zuerst
@@ -95,7 +96,7 @@ func suchOrte() (programme, orte []string) {
 	laufwerke, _, _ := pGetLogicalDrives.Call()
 	for i := 0; i < 26; i++ {
 		if laufwerke&(1<<i) != 0 {
-			orte = append(orte, stichwortOrdner(string(rune('A'+i))+`:\`, 2, localOrt)...)
+			orte = append(orte, stichwortOrdner(string(rune('A'+i))+`:\`, 2, localOrt, b)...)
 		}
 	}
 	for _, o := range orte {
@@ -103,10 +104,8 @@ func suchOrte() (programme, orte []string) {
 			t2med = append(t2med, o)
 		}
 	}
-	for _, o := range t2med {
-		if localOrt(o) {
-			programme = append(programme, leseprogrammIn(o, datei)...)
-		}
+	for _, o := range orteOhneDoppelte(slices.Clone(t2med)) { // mehrere Dienste liegen meist im selben Ordner
+		programme = append(programme, leseprogrammIn(o, datei, localOrt, b)...)
 	}
 	return append(programme, andere...), append(orte, t2med...)
 }

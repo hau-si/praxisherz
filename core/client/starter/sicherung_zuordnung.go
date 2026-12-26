@@ -50,6 +50,7 @@ type sZuordnung struct {
 	Werte        map[string]map[string]string `json:"werte"`
 	Eigen        sOrt                         `json:"-"` // Ordner und Programm, wie sie in der Datei stehen; „sicherung“ gilt danach für diesen Server (anwenden)
 	EigenZeiten  []string                     `json:"-"`
+	Fest         bool                         `json:"-"` // der Ordner darf keine Verknüpfung werden (sFreigabe)
 	Kennung      string                       `json:"-"` // Pruef und Angaben dieses Servers: anders ⇒ noch einmal versuchen
 	Pruef        string                       `json:"-"` // erste 16 Zeichen von SHA-256 über die Datei
 }

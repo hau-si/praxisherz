@@ -2317,7 +2317,8 @@ Einstellung `t2med.datensicherung.<Arbeitsplatz>`). Leer = Angabe aus der Zuordn
   T2med-Server zustimmt, im selben Fenster wie bei der Zuordnung und zusammen mit ihr, wenn beides neu ist; es zeigt alt und neu. Danach steht er in `sicherung-server.json` (nur System und
   Administratoren). Uhrzeiten gelten sofort. **Diese Regel nie lockern**, sonst könnte ein übernommener Praxisserver ein fremdes Programm starten lassen.
 - Angenommen wird nur: fester Pfad ohne „..“, Netzwerkadresse und unsichtbare Zeichen, kein ganzes Laufwerk, keine Verknüpfung auf dem Weg dorthin, Ordner vorhanden, Programm heißt `pg_restore` oder wie
-  in der Zuordnung. Linux: nur von root änderbar; Windows: sonst geschützte Kopie. Geprüft wird vor dem Anzeigen und noch einmal nach dem Ja. Nur über die Verbindung mit eigenem Zertifikat.
+  in der Zuordnung. Das Programm liegt nie auf einem Netzlaufwerk. Linux: nur von root änderbar; Windows: sonst geschützte Kopie, das Fenster warnt davor. Geprüft wird vor dem Anzeigen und noch einmal nach dem Ja. Der bestätigte Ordner darf auch
+  später keine Verknüpfung werden (`fest`), sonst liest der Agent nicht mehr. Nur über die Verbindung mit eigenem Zertifikat.
 - Anfrage des Agents (`/agent/abholen`), Feld `datensicherung`: leer, solange er nicht gefragt ist; sonst `{kennung, stand, fehler?, programm?, ordner, werkzeug, zeiten, seit, eigen, zahl, neueste, fund?}`.
   `stand` = `zuordnung` (keine eingespielt) | `fehlt` | `fehler` (Kennwort in `fehler`, `sOrtText`) | `wartet` | `gilt`; `programm` = `fehlt` | `alt`; `eigen` = Angaben der Zuordnung; `zahl` und `neueste` = Zahl
   der Sicherungen und Zeit der letzten. Nie ein Dateiname. Fehlt das Feld, ist der Agent zu alt.
@@ -2325,7 +2326,8 @@ Einstellung `t2med.datensicherung.<Arbeitsplatz>`). Leer = Angabe aus der Zuordn
   (ausgeschaltet), verfällt, was noch wartet.
 - **Suchen** (`suchen` = Marke; auf Knopfdruck und einmal nach dem Einschalten): Der Agent sieht einmal nach und meldet `fund {marke, programme, ordner: [{ordner, zahl, neueste, zeiten}]}`, höchstens drei je Art.
   Er sucht das Programm neben dem Datenbankdienst von T2med und Ordner, deren Name nach T2med oder Sicherung klingt, auf fest eingebauten Laufwerken, höchstens vier Ebenen und eine Minute; nie im Netzwerk,
-  nie den ganzen Datenträger (`sicherung_suche*.go`). Uhrzeiten rechnet er aus den Änderungszeiten der letzten zwei Wochen. Ein Fund ist nur ein Vorschlag im Formular.
+  nie den ganzen Datenträger (`sicherung_suche*.go`). Uhrzeiten rechnet er aus den Änderungszeiten der letzten zwei Wochen. Er arbeitet dabei höchstens die halbe Zeit,
+  wartet, solange T2med sichert, und sucht frühestens nach einer Minute wieder. Ein Fund ist nur ein Vorschlag im Formular.
 
 ## Patientenverzeichnis und Hinweise je Patient aus der T2med-Sicherung
 
