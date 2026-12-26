@@ -90,7 +90,7 @@ final class SicherungAnsicht extends Ansicht {
             $kopf = '<strong>' . $name . '</strong> <span class="tag ' . ($n ? 'err">' . ($n === 1 ? '1 Ziffer weicht ab' : $n . ' Ziffern weichen ab') : 'ok">stimmt, ' . $v['zeilen'] . ' Ziffern') . '</span>';
             $dazu = '<p class="muted">Datei vom ' . Quartal::tag($v['datei']['stand']) . ', Sicherung vom ' . Quartal::tag($v['sicherung']['stand']) . '.' . ($v['offen'] > 0 ? ' Bei ' . Zahl::tausend($v['offen']) . ' Leistungen fehlt in der Sicherung der Betrag; dort ist nur die Anzahl verglichen.' : '') . '</p>';
             if (!$n) { $o .= '<div class="aw-abgleich">' . $kopf . $dazu . '</div>'; continue; }
-            $g = new Gruppen(); $o .= '<details class="aw-abgleich"' . ($v === $alle[0] || $n < 6 ? ' open' : '') . '><summary>' . $kopf . '</summary>' . $dazu . '<div class="aw-rolle"><table class="aw-aerzte aw-gegen"><thead><tr><th>Ziffer</th><th class="z">Datei</th><th class="z">Sicherung</th></tr></thead><tbody>';
+            $g = new Gruppen(); $o .= '<details class="aw-abgleich"' . ($v['q'] === $alle[0]['q'] ? ' open' : '') . '><summary>' . $kopf . '</summary>' . $dazu . '<div class="aw-rolle"><table class="aw-aerzte aw-gegen"><thead><tr><th>Ziffer</th><th class="z">Datei</th><th class="z">Sicherung</th></tr></thead><tbody>';
             $zahl = static fn(?array $x, int $offen): string => $x === null ? '<span class="muted">nicht dabei</span>' : '<strong>' . Zahl::tausend($x[0]) . '</strong><small>' . Zahl::euro($x[1]) . ($offen > 0 ? ' (unvollständig)' : '') . '</small>';
             foreach ($v['anders'] as $x) $o .= '<tr><td><strong>' . self::h($x['z']) . '</strong> ' . self::h($g->name($x['b'], $x['v'], $x['z'], $x['text'], 48)) . ($x['b'] === 'ebm' ? '' : '<small class="muted">' . self::h($x['b'] === 'hzv' ? $g->vertrag($x['v']) : $x['a']) . '</small>') . '</td><td class="z">' . $zahl($x['datei'], 0) . '</td><td class="z">' . $zahl($x['sicherung'], $x['offen']) . '</td></tr>';
             $o .= '</tbody></table></div></details>';
@@ -104,20 +104,20 @@ final class SicherungAnsicht extends Ansicht {
         if (!$alle) return '';
         $je = [];
         foreach (Speicher::zeilen("SELECT * FROM einlesungen WHERE quelle = 'sicherung'") as $z) $je[$z['quartal']][$z['bereich']] = $z;
-        $o = '<section class="card" id="quartale"><h2>Aus der Sicherung</h2><ul class="aw-bestand">';
+        $o = '<section class="card" id="quartale"><h2>Aus der Sicherung</h2>'; $l = [];
         foreach ($alle as $q => $d) {
             if (!isset($je[$q]) && ($d['bg']['n'] ?? 0) === 0 && ($d['offen'] ?? 0) === 0) continue;      // Quartale vor dem ersten Eintrag
-            $o .= '<li><h3><a href="' . self::a('/?q=' . $q) . '">' . Quartal::name((string)$q) . '</a></h3>';
+            $x = '<li><h3><a href="' . self::a('/?q=' . $q) . '">' . Quartal::name((string)$q) . '</a></h3>';
             foreach (array_intersect_key(Statistik::BEREICHE, $je[$q] ?? []) as $b => $name) {
                 $z = $je[$q][$b]; $n = array_sum(array_column(array_filter($d['faelle'] ?? [], static fn(array $f): bool => $f['b'] === $b), 'faelle'));
-                $o .= '<div><span><strong>' . $name . '</strong> ' . Zahl::euro((int)$z['summe']) . ((int)$z['voll'] === 1 ? '' : ' <span class="tag warn">läuft noch</span>') . ((int)$z['offen'] > 0 && Preisliste::einlesung($z)['offen'] > 0 ? ' <span class="tag warn">Beträge unvollständig</span>' : '')
+                $x .= '<div><span><strong>' . $name . '</strong> ' . Zahl::euro((int)$z['summe']) . ((int)$z['voll'] === 1 ? '' : ' <span class="tag warn">läuft noch</span>') . ((int)$z['offen'] > 0 && Preisliste::einlesung($z)['offen'] > 0 ? ' <span class="tag warn">Beträge unvollständig</span>' : '')
                     . '<small>' . implode(' · ', array_filter([$n > 0 ? Zahl::tausend($n) . ' Fälle' : '', (int)$z['aktiv'] === 1 ? '' : 'es gilt die Datei'])) . '</small></span></div>';
             }
-            if (($d['bg']['n'] ?? 0) > 0) $o .= '<div><span><strong>BG</strong> ' . Zahl::euro((int)$d['bg']['s']) . ($d['bg']['o'] > 0 ? ' <span class="tag warn">Beträge unvollständig</span>' : '') . '<small>' . Zahl::tausend((int)$d['bg']['n']) . ' Leistungen, nur hier gezeigt</small></span></div>';
-            if (($d['offen'] ?? 0) > 0) $o .= '<div><span><small>' . Zahl::tausend((int)$d['offen']) . ' Leistungen ließen sich nicht zuordnen und fehlen hier.</small></span></div>';
-            $o .= '</li>';
+            if (($d['bg']['n'] ?? 0) > 0) $x .= '<div><span><strong>BG</strong> ' . Zahl::euro((int)$d['bg']['s']) . ($d['bg']['o'] > 0 ? ' <span class="tag warn">Beträge unvollständig</span>' : '') . '<small>' . Zahl::tausend((int)$d['bg']['n']) . ' Leistungen, nur hier gezeigt</small></span></div>';
+            if (($d['offen'] ?? 0) > 0) $x .= '<div><span><small>' . Zahl::tausend((int)$d['offen']) . ' Leistungen ließen sich nicht zuordnen und fehlen hier.</small></span></div>';
+            $l[] = $x . '</li>';
         }
-        $o .= '</ul>';
+        $o .= self::bestandListe($l);
         if (self::$r['einlesen']) $o .= self::form('sicherung-weg', [], '<button class="danger" data-loeschen="Zahlen löschen?" title="Löscht alles aus der Sicherung. Statistik-Dateien bleiben. Solange das Lesen eingeschaltet ist, kommen die Zahlen beim nächsten Mal wieder.">Zahlen aus der Sicherung löschen</button>');
         return $o . '</section>';
     }

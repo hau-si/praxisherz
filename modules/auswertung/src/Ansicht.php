@@ -57,6 +57,11 @@ class Ansicht {
     }
 
     /** @param array<string,string|int> $felder */
+    /** Lange Listen je Quartal: die zwei neuesten stehen da, frühere sind zugeklappt. @param list<string> $z fertige <li> */
+    protected static function bestandListe(array $z): string {
+        $o = '<ul class="aw-bestand">' . implode('', array_slice($z, 0, 2)) . '</ul>'; $n = count($z) - 2;
+        return $n < 1 ? $o : $o . '<details class="aw-fertig"><summary>' . ($n === 1 ? 'Ein früheres Quartal' : $n . ' frühere Quartale') . '</summary><ul class="aw-bestand">' . implode('', array_slice($z, 2)) . '</ul></details>';
+    }
     public static function form(string $aktion, array $felder, string $inhalt, string $klasse = '', string $attr = ''): string {
         $o = '<form method="post" action="' . self::a('/aktion') . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . $attr . '><input type="hidden" name="praxisherz-csrf" value="' . self::h(self::$csrf) . '"><input type="hidden" name="aktion" value="' . $aktion . '">';
         foreach ($felder as $n => $w) $o .= '<input type="hidden" name="' . $n . '" value="' . self::h((string)$w) . '">';
