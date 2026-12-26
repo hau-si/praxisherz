@@ -69,6 +69,8 @@ class Auswertung(unittest.TestCase):
         return s
 
     def waehlen(self, s, *namen):
+        s.wait_for_selector('.aw-hinein input[type=file]', state='attached')
+        s.wait_for_load_state('load')     # vorher hört das Skript der Seite noch nicht zu
         s.set_input_files('.aw-hinein input[type=file]', [f'{self.tmp}/dateien/{n}.csv' for n in namen])
 
     def breite(self, s):
