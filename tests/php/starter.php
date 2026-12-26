@@ -28,6 +28,11 @@ function st_web(Env $env, Starter $st, $b): void {
         static fn(string $uri) => '<svg/>', null, null, null, null, null, null, null, null, null, $st);
 }
 
+/** Freigegebener PC an der Adresse des Testbrowsers: Ohne ihn nützt der Starter-Schlüssel nichts (pc_freigabe.php). */
+function st_pc(Env $env, Browser $b): void {
+    $env->db->query('INSERT INTO arbeitsplaetze(id,name,rechner,system,token_hash,ip,erstellt) VALUES(?,?,?,?,?,?,?)', [str_repeat('9', 16), 'PC', 'PC', 'windows', hash('sha256', 'pc'), $b->ip, time()]);
+}
+
 function test_schluessel(): void {
     [$env, $st] = st_env();
     check(!$st->exists() && !$st->verify('Bearer x'), 'ohne Schlüssel darf nichts durch');
@@ -41,7 +46,7 @@ function test_schluessel(): void {
 
 function test_pruefpfad(): void {
     [$env, $st] = st_env();
-    $b = admin_browser($env)[0]; st_web($env, $st, $b);
+    $b = admin_browser($env)[0]; st_web($env, $st, $b); st_pc($env, $b);
     $k = $st->key();
     check($b->get('/_starter-pruefen', ['authorization' => 'Bearer ' . $k])->status === 204, 'richtiger Schlüssel');
     check($b->get('/_starter-pruefen', ['authorization' => 'Bearer falsch'])->status === 401, 'falscher Schlüssel');
@@ -77,6 +82,7 @@ function test_aufruf_je_modul(): void {
     $b = admin_browser($env)[0];
     $b->web = fn() => new Web($env->config, $env->db, $env->users, new Praxisherz\Core\Auth($env->db, $env->users, $env->audit, $b->ip), $env->passkeys, $env->modules, $env->audit,
         static fn(string $uri) => '<svg/>', null, null, $c, null, null, null, null, null, null, $st);
+    st_pc($env, $b);
     $k = $st->key();
     check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k])->status === 403, 'Aufruf der Kasse trotz GDT erlaubt');
     check($b->get('/_starter-pruefen/beispiel', ['authorization' => 'Bearer ' . $k])->status === 204, 'anderes Modul gesperrt');

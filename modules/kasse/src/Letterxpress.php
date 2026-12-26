@@ -140,13 +140,13 @@ final class Letterxpress {
                 $response = $this->request('POST', '/printjobs', ['letter' => $letter]);
             } catch (TransportError $e) {
                 if (!$e->ambiguous) throw new Problem($e->getMessage(), 502);
-                $this->db->query("UPDATE invoice_inbox SET lxp_status='unknown',lxp_sent_at=?,lxp_mode=?,lxp_error=? WHERE id=?", [time(), $this->mode(), 'Antwort blieb aus', $inboxId]);
+                $this->db->query("UPDATE invoice_inbox SET brief_wartet=NULL,brief_info='',lxp_status='unknown',lxp_sent_at=?,lxp_mode=?,lxp_error=? WHERE id=?", [time(), $this->mode(), 'Antwort blieb aus', $inboxId]);
                 throw new Problem('Letterxpress hat nicht rechtzeitig geantwortet. Ob der Brief angenommen wurde, ist unklar: bitte den Postausgang bei Letterxpress prüfen und nicht erneut senden.', 502);
             }
             if ($response['status'] !== 200) throw new Problem($this->reason($response), 502);
             $id = $response['body']['data']['id'] ?? '';
             $job = is_scalar($id) ? preg_replace('/[^0-9A-Za-z_-]/', '', (string)$id) : '';
-            $this->db->query("UPDATE invoice_inbox SET lxp_status='sent',lxp_job_id=?,lxp_sent_at=?,lxp_mode=?,lxp_error='',lxp_duplikat=? WHERE id=?", [$job, time(), $this->mode(), $duplikat ? 1 : 0, $inboxId]);
+            $this->db->query("UPDATE invoice_inbox SET brief_wartet=NULL,brief_info='',lxp_status='sent',lxp_job_id=?,lxp_sent_at=?,lxp_mode=?,lxp_error='',lxp_duplikat=? WHERE id=?", [$job, time(), $this->mode(), $duplikat ? 1 : 0, $inboxId]);
             if ($this->mode() === 'live') $this->warnen();
             return ['status' => 'sent', 'job_id' => $job, 'mode' => $this->mode(), 'message' => $this->mode() === 'live'
                 ? 'Rechnung ' . $row['invoice_number'] . ' wurde an Letterxpress übergeben' . ($job !== '' ? ' (Auftrag ' . $job . ')' : '') . ' und wird per Post verschickt' . ($duplikat ? ' (mit Duplikat)' : '') . '. Bei Letterxpress lässt sich der Auftrag noch etwa 15 Minuten im Postausgang ändern oder löschen.'

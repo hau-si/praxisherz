@@ -77,7 +77,7 @@ Ohne `[web]` erscheint das Modul nicht im Menü (z. B. ein reines Druckmodul).
 
 ### `[[firewall]]` – optional, höchstens 20
 
-Ports, die das Modul im Praxisnetz anbietet. Sie sind zunächst geschlossen; der Admin schaltet sie in der Firewall frei.
+Ports, die das Modul im Praxisnetz anbietet. Der Admin schaltet sie in der Firewall frei. Solange auf einem neuen Server die Einstellung der Installation gilt, öffnen sich `scope = "nets"` für private Netze von selbst; `any` nie.
 
 | Schlüssel | Pflicht | Regel |
 |---|---|---|

@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.118
+
+- **Tablet verbinden:** Der QR-Code gilt nur noch einmal und 60 Minuten. Ist er abgelaufen, klicken Sie auf „Neuen Code zeigen“. Die Seite merkt von selbst, wenn das Tablet verbunden ist. Am iPad verbindet sich erst das Symbol auf dem Home-Bildschirm.
+- Schon verbundene Tablets laufen ohne Zutun weiter.
+- **Bitte den Briefkasten auf dem Webspace auf 0.1.0-beta.32 aktualisieren.** Bis dahin gilt für neue Tablets der bisherige Code.
+- Datenbank Fassung 25. Nicht mit echtem iPad oder Webspace geprüft.
+
 ## 0.1.0-beta.117
 
 - **Tablet:** Nutzen mehrere Geräte denselben Koppel-Code, steht das rot in den Einstellungen, mit dem Weg „Neu koppeln“.

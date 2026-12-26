@@ -7,6 +7,8 @@
 - Eigene nftables-Tabelle „inet praxisherz“ (bis Basis 0.22.0-beta.247 „inet praxisherz“, wird beim Laden entfernt); andere Regeln des Servers bleiben unberührt.
 - Schutz vor Aussperren: Ohne Bestätigung binnen WAIT Sekunden werden die vorherigen Regeln wiederhergestellt.
 - Vorgabe ist „alles zu“ (policy drop); wahlweise werden nur die verwalteten Ports gesperrt (Beta-Verhalten).
+- Neue Server bekommen die Firewall gleich bei der Installation (neuinstallation): Praxisherz, SSH und Drucken nur aus privaten Netzen. Eine
+  vorhandene Installation schaltet nichts von selbst um.
 """
 from __future__ import annotations
 
@@ -34,10 +36,15 @@ WEB_PORT = 443
 UMLEITUNG_PORT = 80   # nginx leitet dort nur auf https weiter (Basis 0.22.0-beta.77); offen für dieselben Netze wie 443
 AGENT_PORT = 8444     # Agents mit eigenem Zertifikat (nginx.AGENT_PORT, Basis 0.22.0-beta.232); offen für dieselben Netze wie 443
 IPP_PORT = 631
+IP = E('PRAXISHERZ_FW_IP', '/usr/sbin/ip')
 SAMBA_PORT = 445
 
 ALLOWED_RANGES = [ipaddress.ip_network(n) for n in
                   ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', '169.254.0.0/16', 'fc00::/7', 'fe80::/10')]
+# Bei der Neuinstallation freigegeben: alle privaten Netze (Server und PCs stehen oft in verschiedenen). Der Admin grenzt das später ein.
+# Ohne 169.254.0.0/16: Solche Adressen hat nur, wer im Netz keine bekommen hat. Gleich halten mit Firewall::PRIVATE_NETZE (Test).
+NEU_NETZE = ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', 'fc00::/7', 'fe80::/10')
+WERK_TEXT = 'Bei der Installation eingeschaltet: Der Server ist nur aus privaten Netzen erreichbar.'
 CUSTOM = re.compile(r'^(tcp|udp) (\d{1,5})(?:-(\d{1,5}))?$')
 MODULE_PORT = re.compile(r'^([a-z][a-z0-9-]{1,28})/([1-9]\d?)$')
 
@@ -61,6 +68,16 @@ def status(state: str, message: str, **extra) -> None:
         json.dump(data, f, ensure_ascii=False)
     os.chmod(tmp, 0o644)
     os.replace(tmp, os.path.join(STATE, 'status.json'))
+
+
+def _stand() -> dict:
+    """Inhalt von status.json (nur dieser Dienst schreibt sie); leer, wenn es noch keine gibt."""
+    try:
+        with open(os.path.join(STATE, 'status.json'), encoding='utf-8') as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return s if isinstance(s, dict) else {}
 
 
 def read_small(path: str, uid: int, limit: int = 8192) -> str:
@@ -276,6 +293,19 @@ def _unlink(path):
         pass
 
 
+def _weiter_aktiv(vorher: dict, text: str) -> None:
+    status('active', text, **{k: v for k, v in vorher.items() if k not in ('state', 'message', 'time', 'deadline')})
+
+
+def _nicht_uebernommen(text: str) -> None:
+    """Änderung abgelehnt. War die Firewall an, gilt ihre Einstellung weiter; „Fehler“ hieße für die Oberfläche „aus“ und böte an, sie neu einzuschalten."""
+    vorher = _stand()
+    if vorher.get('state') == 'active' and current_table():
+        _weiter_aktiv(vorher, 'Die letzte Änderung wurde nicht übernommen, es gilt weiter die vorherige Einstellung. ' + text)
+    else:
+        status('failed', text)
+
+
 def handle() -> None:
     """Eine Anfrage verarbeiten (ausgelöst durch die systemd-.path-Einheit)."""
     started = time.time()
@@ -312,19 +342,20 @@ def handle() -> None:
         custom = clean_custom(request.get('custom'))
         rules = build_rules(nets, ssh, ipp, samba, strict, [catalog[c] for c in chosen], custom)
     except (Rejected, ValueError, UnicodeDecodeError, KeyError, TypeError) as e:
-        status('failed', str(e) if isinstance(e, Rejected) else 'Anfrage ungültig.')
+        _nicht_uebernommen(str(e) if isinstance(e, Rejected) else 'Anfrage ungültig.')
         return
 
     check = nft('-c', '-f', '-', stdin=rules)
     if check.returncode != 0:
-        status('failed', 'Regeln werden von nftables abgelehnt: ' + check.stderr.strip()[:200])
+        _nicht_uebernommen('Regeln werden von nftables abgelehnt: ' + check.stderr.strip()[:200])
         return
     previous = current_table()
     applied = nft('-f', '-', stdin=rules)
     if applied.returncode != 0:
         restore(previous)
-        status('failed', 'Regeln konnten nicht geladen werden: ' + applied.stderr.strip()[:200])
+        _nicht_uebernommen('Regeln konnten nicht geladen werden: ' + applied.stderr.strip()[:200])
         return
+    vorher = _stand() if previous else {}
     summary = {'networks': nets, 'ssh': ssh is not None, 'ipp': ipp, 'samba': samba, 'strict': strict, 'modules': chosen, 'custom': custom,
                'modul_ports': abdruecke(chosen, catalog),
                'ports': sorted({UMLEITUNG_PORT, WEB_PORT, AGENT_PORT, *(ssh or []), *([IPP_PORT] if ipp else []), *([SAMBA_PORT] if samba else [])})}
@@ -332,18 +363,104 @@ def handle() -> None:
     status('pending', f'Firewall geladen. Bitte binnen {WAIT} Sekunden bestätigen, sonst wird sie zurückgesetzt.', deadline=deadline, **summary)
     while time.time() < deadline:
         if confirmed(started, uid):
-            os.makedirs(os.path.dirname(RULES), exist_ok=True)
-            tmp = RULES + '.neu'
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-            with os.fdopen(fd, 'w') as f:
-                f.write(rules)
-            os.replace(tmp, RULES)
+            _speichern(rules)
             _unlink(CONFIRM)
             status('active', 'Firewall aktiv und bestätigt. Sie wird beim Start des Servers automatisch geladen.', **summary)
             return
         time.sleep(1)
     restore(previous)
-    status('reverted', 'Nicht bestätigt: Die vorherige Firewall-Einstellung wurde wiederhergestellt.')
+    if vorher.get('state') == 'active':        # die bestätigte Einstellung gilt weiter; „zurückgesetzt“ hieße für die Oberfläche „aus“
+        _weiter_aktiv(vorher, 'Die letzte Änderung wurde nicht bestätigt. Es gilt weiter die vorherige Einstellung.')
+        return
+    status('reverted', 'Nicht bestätigt: Die Änderung wurde zurückgenommen, die Firewall ist aus.')
+
+
+def _speichern(rules: str) -> None:
+    """Regeln dauerhaft ablegen (werden beim Start des Servers geladen)."""
+    os.makedirs(os.path.dirname(RULES), exist_ok=True)
+    tmp = RULES + '.neu'
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        f.write(rules)
+    os.replace(tmp, RULES)
+
+
+def _privat(adresse: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(adresse.strip('[]').split('%', 1)[0])
+    except ValueError:
+        return False
+    ip = getattr(ip, 'ipv4_mapped', None) or ip
+    return ip.is_loopback or any(ip.version == n.version and ip in n for n in map(ipaddress.ip_network, NEU_NETZE))
+
+
+def eigene_adressen() -> list[str]:
+    """IPv4-Adressen des Servers (ohne lo)."""
+    try:
+        out = subprocess.run([IP, '-o', '-4', 'addr', 'show'], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [a for a in re.findall(r'\binet (\d+\.\d+\.\d+\.\d+)/', out) if not a.startswith('127.')]
+
+
+def ssh_gegenstellen(ports: list[int]) -> list[str]:
+    """Adressen, von denen gerade jemand per SSH angemeldet ist."""
+    try:
+        out = subprocess.run([SS, '-H', '-tn', 'state', 'established'], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    ziel = []
+    for line in out.splitlines():
+        teile = [t for t in line.split() if re.search(r':\d{1,5}$', t)]
+        if len(teile) >= 2 and int(teile[-2].rsplit(':', 1)[1]) in ports:
+            ziel.append(teile[-1].rsplit(':', 1)[0])
+    return ziel
+
+
+def neuinstallation() -> tuple[str, str]:
+    """Firewall eines neuen Servers einschalten (nur vom Installer, nur wenn hier noch nie eine Firewall eingestellt war).
+
+    Eine Bestätigung im Browser ist noch nicht möglich. Deshalb gelten Regeln, die niemanden aussperren: Praxisherz, SSH und die
+    virtuellen Drucker aus allen privaten Netzen. Würde das die Fernwartung oder den Weg zum Server kappen (Anmeldung von einer
+    öffentlichen Adresse, Server ohne private Adresse), bleibt sie aus. Liefert ('an'|'schon'|'aus'|'fehler', Text für die Konsole).
+    """
+    if _stand() or os.path.lexists(RULES) or current_table():
+        return 'schon', 'Firewall: vorhandene Einstellung bleibt unverändert.'
+    ssh = ssh_ports()
+    adressen = eigene_adressen()
+    grund = ''
+    if adressen and not any(_privat(a) for a in adressen):
+        grund = 'Der Server hat nur eine öffentliche Adresse. Praxisherz gehört in das Netz der Praxis, nicht ins Internet.'
+    elif any(not _privat(a) for a in ssh_gegenstellen(ssh)):
+        grund = 'Sie sind gerade von einer öffentlichen Adresse per SSH angemeldet und kämen danach nicht mehr auf den Server.'
+    if grund:
+        status('off', 'Bei der Installation nicht eingeschaltet: ' + grund)
+        return 'aus', 'Firewall NICHT eingeschaltet: ' + grund
+    rules = build_rules(list(NEU_NETZE), ssh, True, True, True)
+    for pruefen in (True, False):
+        r = nft(*(['-c'] if pruefen else []), '-f', '-', stdin=rules)
+        if r.returncode != 0:
+            if not pruefen:
+                restore(None)
+            status('failed', 'Bei der Installation ließ sich die Firewall nicht einschalten: ' + r.stderr.strip()[:200])
+            return 'fehler', 'Firewall NICHT eingeschaltet: ' + r.stderr.strip()[:200]
+    try:
+        _speichern(rules)
+        status('active', WERK_TEXT, werk=True, networks=list(NEU_NETZE), ssh=True, ipp=True, samba=True, strict=True, modules=[], custom=[], modul_ports={},
+               ports=sorted({UMLEITUNG_PORT, WEB_PORT, AGENT_PORT, IPP_PORT, SAMBA_PORT, *ssh}))
+    except OSError as e:
+        restore(None)
+        _unlink(RULES)
+        raise Rejected(f'Regeln ließen sich nicht speichern: {e}') from None
+    modul_ports_nachziehen()
+    return 'an', 'Firewall eingeschaltet: Praxisherz, SSH und Drucken sind nur aus privaten Netzen erreichbar.'
+
+
+def ausschalten() -> None:
+    """Von der Konsole (praxisherz-firewall aus): Regeln entladen und nicht mehr beim Start laden."""
+    nft('delete', 'table', 'inet', TABLE)
+    _unlink(RULES)
+    status('off', 'Firewall an der Konsole ausgeschaltet.')
 
 
 def nachziehen(laden: bool = True) -> str:
@@ -367,6 +484,10 @@ def nachziehen(laden: bool = True) -> str:
         ssh = ssh_ports() if s.get('ssh') is True else None
         ipp, samba, strict = s.get('ipp') is True, s.get('samba') is True, s.get('strict') is not False
         gewaehlt = s.get('modules') if isinstance(s.get('modules'), list) else []
+        werk = s.get('werk') is True
+        if werk:       # seit der Installation nicht angefasst: installierte Module sind aus den privaten Netzen erreichbar; „von überall“ gibt nur ein Admin frei
+            gewaehlt = [c for c in catalog if catalog[c]['scope'] == 'nets']
+            s['modul_ports'] = {}
         chosen = clean_modules(wiederfinden(gewaehlt, s.get('modul_ports'), catalog), catalog)   # entfernte Module fallen weg
         merken = abdruecke(chosen, catalog)
         custom = clean_custom(s.get('custom') if isinstance(s.get('custom'), list) else [])
@@ -381,17 +502,22 @@ def nachziehen(laden: bool = True) -> str:
         return 'fehler'
     if nft('-c', '-f', '-', stdin=rules).returncode != 0:
         return 'fehler'
-    tmp = RULES + '.neu'
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, 'w') as f:
-        f.write(rules)
-    os.replace(tmp, RULES)
+    _speichern(rules)
     if laden and nft('-f', RULES).returncode != 0:
         return 'fehler'
     ports = sorted({UMLEITUNG_PORT, WEB_PORT, AGENT_PORT, *(ssh or []), *([IPP_PORT] if ipp else []), *([SAMBA_PORT] if samba else [])})
-    status('active', 'Firewall aktiv und bestätigt. Neue Ports der Basis wurden nach dem Update ergänzt.', networks=nets, ssh=ssh is not None,
-           ipp=ipp, samba=samba, strict=strict, modules=chosen, custom=custom, modul_ports=merken, ports=ports)
+    status('active', WERK_TEXT if werk else 'Firewall aktiv und bestätigt. Neue Ports der Basis wurden nach dem Update ergänzt.', networks=nets, ssh=ssh is not None,
+           ipp=ipp, samba=samba, strict=strict, modules=chosen, custom=custom, modul_ports=merken, ports=ports, **({'werk': True} if werk else {}))
     return 'angepasst'
+
+
+def modul_ports_nachziehen() -> None:
+    """Nach dem Installieren oder Entfernen eines Moduls: Gilt noch die Einstellung der Neuinstallation, kommen seine Ports dazu bzw. fallen weg.
+
+    Hat der Admin selbst gewählt, ändert sich hier nichts. Scheitert es, bleibt das Modul trotzdem installiert.
+    """
+    if _stand().get('werk') is True and nachziehen() == 'fehler':
+        print('Firewall: Die Ports der Module ließen sich nicht freigeben. Bitte unter Einrichtung → Sicherheit → Firewall prüfen.', flush=True)
 
 
 def boot() -> int:

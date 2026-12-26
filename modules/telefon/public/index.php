@@ -805,7 +805,7 @@ try {
                 'nebenstelle-loeschen' => Anlage::nebenstelleLoeschen($cfg, (string)($_POST['nummer'] ?? '')),
                 'pc-selbst-weg' => PcTelefon::ohneSelbst($k, (string)($_POST['pc'] ?? '')),
                 'passwort-neu' => Anlage::nebenstellePasswortNeu($cfg, (string)($_POST['nummer'] ?? ''), $k),
-                'zugang-zeigen', 'verzeichnis-speichern', 'anrufakte-speichern', 'ausfall-speichern', 'ausfall-probe', 'kanaele-beenden', 'telefon-neu', 'firmware-link', 'firmware-pruefen' => null,
+                'zugang-zeigen', 'verzeichnis-speichern', 'anrufakte-speichern', 'ausfall-speichern', 'ausfall-probe', 'kanaele-beenden', 'telefon-neu', 'prov-erlauben', 'prov-schliessen', 'firmware-link', 'firmware-pruefen' => null,
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
             };
             if ($aktion === 'akte-einst') {
@@ -1147,6 +1147,11 @@ try {
                 // vorher die Einstellungsdateien neu schreiben: inzwischen erkanntes Modell oder über einen Link geladene Firmware kommen sonst nicht an
                 try { Anlage::anwenden($k, $cfg); } catch (RuntimeException) {}
                 $meldung = Anlage::telefoneNeu($cfg, (string)($_POST['nummer'] ?? ''), ($_POST['neustart'] ?? '1') !== '0');
+            } elseif ($aktion === 'prov-erlauben') {
+                $meldung = Anlage::provErlaubenFuer($cfg, (string)($_POST['nummer'] ?? ''));
+            } elseif ($aktion === 'prov-schliessen') {
+                Anlage::provSchliessen();
+                $meldung = 'Beendet. Eingerichtete Telefone laufen weiter.';
             } elseif ($aktion === 'kanaele-beenden') {
                 if ($rel !== '/anlage') throw new InvalidArgumentException('Nur auf der Seite „Zustand der Anlage“.');
                 $meldung = Anlage::kanaeleBeenden();
@@ -1175,15 +1180,17 @@ try {
             } else {
                 $r = Anlage::speichern($neu, $k);
                 $stimmeAlt = ($cfg['kienzlefon']['google']['stimme'] ?? '') . '|' . ($cfg['kienzlefon']['google']['tempo'] ?? '');
+                $einrichten = Anlage::provNachAenderung($cfg, $neu);
                 $cfg = $neu;
                 $stimmeNeu = $aktion === 'sprachmenue-speichern' && $stimmeAlt !== ($neu['kienzlefon']['google']['stimme'] ?? '') . '|' . ($neu['kienzlefon']['google']['tempo'] ?? '');
                 $meldung = match ($aktion) {
                     'leitung-loeschen' => 'Leitung gelöscht.', 'nebenstellen-anlegen' => 'Telefone angelegt. Die Zugangsdaten stehen beim Telefon unter „Technik“.',
                     'klingeln-speichern' => ($neu['kienzlefon']['klingeln']['art'] === 'nacheinander' ? 'Gespeichert. Die Telefone klingeln jetzt nacheinander in der eingestellten Reihenfolge.' : 'Gespeichert. Alle Telefone klingeln jetzt gleichzeitig.'),
                     'annehmen-probe' => 'Das Telefon hat abgenommen. „Annehmen“ gibt es jetzt auch am PC.', 'annehmen-aus' => '„Annehmen“ am PC ist aus.',
-                    'nebenstelle-loeschen' => 'Telefon gelöscht.', 'pc-selbst-weg' => 'Rechner entfernt.', 'prov-schluessel-neu' => 'Neuer Schlüssel vergeben. Die Adresse für die Telefone hat sich geändert.', 'passwort-neu' => 'Neues Passwort vergeben. Das Telefon bitte neu einrichten.',
+                    'nebenstelle-loeschen' => 'Telefon gelöscht.', 'pc-selbst-weg' => 'Rechner entfernt.', 'prov-schluessel-neu' => 'Neuer Schlüssel vergeben. Die Adresse für die Telefone hat sich geändert.', 'passwort-neu' => $einrichten ? 'Neues Passwort vergeben.' : 'Neues Passwort vergeben. Das Telefon bitte neu einrichten.',
                     default => 'Gespeichert.',
-                } . (($r['neustart'] ?? false) ? ' Die Anlage startet neu, sobald kein Gespräch mehr läuft.' : '')
+                } . ($einrichten ? ' Einrichten ist jetzt ' . Anlage::PROV_MINUTEN . ' Minuten erlaubt: Bitte das Telefon neu starten (Stecker ziehen und wieder einstecken).' : '')
+                  . (($r['neustart'] ?? false) ? ' Die Anlage startet neu, sobald kein Gespräch mehr läuft.' : '')
                   . (!($r['laeuft'] ?? false) ? ' Hinweis: Die Telefonanlage läuft gerade nicht; die Einstellungen gelten beim nächsten Start.' : '');
                 // Rückruf aus der Warteschlange: Ansagen gleich sprechen lassen (nur Fehlendes und Geändertes)
                 if ($aktion === 'rueckruf-anbieten' && $neu['warteschlange']['rueckruf']['an'] && ($neu['kienzlefon']['aktiv'] ?? false) && Anlage::ttsBereit()) {

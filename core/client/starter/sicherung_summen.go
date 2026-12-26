@@ -187,7 +187,11 @@ type sRechner struct {
 	goae     map[string][]sGoae
 	art      map[string]*sArt
 	geburt   map[int32]int32
-	fehl     int64 // unpassende Angaben
+	fehl     int64            // unpassende Angaben
+	stellen  map[string]int64 // welche (sicherung_stellen.go)
+	wo       string           // Tabelle und Zeile, die gerade gelesen werden
+	spalten  []string
+	zeile    *sZeile
 
 	kassen                          bool // auch Klasse und Kasse der Verhältnisse lesen (Verzeichnis, Hinweise)
 	mitSchein                       bool
@@ -245,6 +249,7 @@ func neuerRechner(ctx context.Context, werkzeug, datei string, z *sZuordnung, st
 var sLieferTabellen = map[string][]string{
 	"summen":      strings.Fields("arzt patient hzvvertrag hzvname vertrag fall schein tag leistung zusatz rechnung position ebm ebm_wert ebm_punktwert hzv hzv_fassung hzv_betrag goae goae_eigen art art_eigen art_faktor art_eigen_faktor"),
 	"verzeichnis": strings.Fields("patient hzvvertrag hzvname vertrag teilnahme telefon patient_telefon email patient_email pin kartei_pin"),
+	"auswahl":     strings.Fields("patient hzvvertrag hzvname vertrag teilnahme telefon patient_telefon email patient_email pin kartei_pin arzt fall tag leistung termin"), // Verzeichnis mit Auswahl der Patienten
 	"hinweise":    strings.Fields("patient hzvvertrag hzvname vertrag fall schein tag leistung zusatz teilnahme karte termin videotermin terminart diagnose diagnose_im_fall dmp hzvkasse hzvkasse_gebiet hzv hzvregel hzvregel_diagnose"),
 	"rechnungen":  strings.Fields("privatrechnung zahlung"),
 }
@@ -275,13 +280,14 @@ func (r *sRechner) pruefen(lieferung string) error {
 }
 
 func (r *sRechner) lesen(name, spalten string, fn func(*sZeile)) error {
-	return r.l.tabelle(r.z.Tabellen[name], spalten, false, fn)
+	r.wo, r.spalten = name, strings.Fields(spalten)
+	return r.l.tabelle(r.z.Tabellen[name], spalten, false, func(z *sZeile) { r.zeile = z; fn(z) })
 }
 
 func (r *sRechner) tag(b []byte) int32 {
 	t, ok := sTag(b)
 	if !ok {
-		r.fehl++
+		r.falschWert(b)
 	}
 	return t
 }
@@ -293,7 +299,7 @@ func (r *sRechner) dez(b []byte) int64 {
 	}
 	n, ok := sDezimal(b)
 	if !ok || n < 0 {
-		r.fehl++
+		r.falschWert(b)
 		return -1
 	}
 	return n
@@ -412,7 +418,7 @@ func (r *sRechner) faelleLesen() error {
 		if b := z.b(3); b != nil {
 			var ok bool
 			if t.tag, ok = sZeitTag(b); !ok {
-				r.fehl++
+				r.falschWert(b)
 			}
 			q = quartalVon(t.tag)
 		} else if t.fall >= 0 {
@@ -526,7 +532,7 @@ func (r *sRechner) leistungenLesen() error {
 			if n, da, ok := z.ganz(2); da && ok && n > 0 && n <= sAnzahl {
 				l.n = n
 			} else if da {
-				r.fehl++
+				r.falschWert(z.b(2))
 			}
 		case "faktor":
 			l.faktor = r.dez(w)
@@ -573,7 +579,7 @@ func (r *sRechner) rechnungenLesen() error {
 		tag, ok := sZeitTag(z.b(2))
 		betrag, lesbar := sDezimal(z.b(3))
 		if !ok || !lesbar {
-			r.fehl++
+			r.falsch("position.zeit " + wertForm(z.b(2)) + ", betrag " + wertForm(z.b(3)))
 			return
 		}
 		if da {
@@ -600,7 +606,9 @@ func (r *sRechner) verzeichnisse() error {
 		return err
 	}
 	einheit := r.z.Werte["ebm_wert.einheit"]
+	r.wo, r.spalten = "ebm_wert", strings.Fields("ebm einheit wert")
 	if err := r.l.tabelle(r.z.Tabellen["ebm_wert"], "ebm einheit wert", true, func(z *sZeile) {
+		r.zeile = z
 		k, _ := kennungAus(z.b(0))
 		e := id[k]
 		if e == nil {
@@ -914,7 +922,16 @@ func (r *sRechner) summieren(e *sErgebnis) error {
 		}
 		if f == nil || f.bereich == "" || f.vertrag < 0 || f.bereich == "hzv" && vert == "" {
 			form[t.q].Offen += l.n
-			r.fehl++
+			switch {
+			case f == nil:
+				r.falsch("Leistung ohne Fall")
+			case f.bereich == "":
+				r.falsch("Fall mit unbekannter Klasse")
+			case f.vertrag < 0:
+				r.falsch("Fall ohne Versicherungsverhältnis, " + f.bereich)
+			default:
+				r.falsch("HZV-Vertrag ohne Namen")
+			}
 			continue
 		}
 		if ziffer == "" || t.tag == 0 { // leer oder ohne Tag: in der Praxis üblich, kein Fehler der Zuordnung
@@ -923,7 +940,7 @@ func (r *sRechner) summieren(e *sErgebnis) error {
 		}
 		k := sTeil{b: f.bereich, v: vert, z: zifferForm(ziffer), q: t.q}
 		if k.z == sEigene && (k.b == "ebm" || k.b == "hzv") {
-			r.fehl++ // Kassenziffern haben immer eine Form; viele andere heißen: falsche Spalte
+			r.falsch("Ziffer in " + k.b + " " + wertForm([]byte(ziffer))) // Kassenziffern haben immer eine Form; viele andere heißen: falsche Spalte
 		}
 		v := &r.vertrag[f.vertrag]
 		if k.b == "goae" && v.art >= 0 {
@@ -961,7 +978,7 @@ func (r *sRechner) summieren(e *sErgebnis) error {
 		}
 		if ok && (betrag > sBetragMax || betrag < -sBetragMax || punkte > sBetragMax) {
 			ok = false // unglaubwürdig; schützt auch vor einem Überlauf
-			r.fehl++
+			r.falsch("Betrag zu hoch, " + k.b)
 		}
 		if ok {
 			s.S += betrag * mal
@@ -994,7 +1011,7 @@ func (r *sRechner) summieren(e *sErgebnis) error {
 		}
 	}
 	if r.fehl > sFehlMin && r.fehl*200 > gesamt {
-		return sWerte
+		return r.nichtPassend(gesamt)
 	}
 	for q := range form {
 		r.faelleZaehlen(form[q], fallDa[q], eingeschrieben[q])

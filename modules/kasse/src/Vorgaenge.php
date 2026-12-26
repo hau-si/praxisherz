@@ -112,7 +112,7 @@ final class Vorgaenge {
         $out = $this->zahlungen("(p.payment_status IN ('successful','transfer_open') OR p.storno_at IS NOT NULL) AND COALESCE(p.paid_at,p.issued_at,p.created_at) >= CAST(? AS INTEGER) AND COALESCE(p.paid_at,p.issued_at,p.created_at) < CAST(? AS INTEGER)", [$p['from'], $p['to']]);
         // Noch nicht bezahlte T2med-Rechnungen aus dem Eingang (offen, zurückgestellt, überwiesen, abgelaufen).
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
-        foreach ($this->db->query("SELECT i.id, i.received_at, i.invoice_number, i.patient_name, i.patient_birthdate, i.amount_cents, i.lxp_status, i.lxp_mode, i.parked_at, i.transfer_at, i.t2med_bezahlt, i.t2med_bezahlt_am, i.t2med_hinweis,
+        foreach ($this->db->query("SELECT i.id, i.received_at, i.invoice_number, i.patient_name, i.patient_birthdate, i.amount_cents, i.lxp_status, i.lxp_mode, i.parked_at, i.transfer_at, i.t2med_bezahlt, i.t2med_bezahlt_am, i.t2med_hinweis, i.brief_wartet,
             i.pdf IS NOT NULL AS hat_pdf FROM invoice_inbox i WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER) AND i.received_at < CAST(? AS INTEGER)
             AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice=i.invoice_number AND p.payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND p.storno_at IS NULL)
             ORDER BY i.received_at DESC", [$p['from'], $p['to']])->fetchAll() as $i) {
@@ -121,7 +121,7 @@ final class Vorgaenge {
             $post = in_array($i['lxp_status'], ['sent', 'unknown'], true);
             $laut = $i['t2med_bezahlt'] !== null;      // nur ein Vermerk: zählt hier nie als bezahlter Betrag
             $status = $laut ? 'bezahlt laut T2med' . ($i['t2med_bezahlt_am'] !== '' ? ' am ' . implode('.', array_reverse(explode('-', (string)$i['t2med_bezahlt_am']))) : '') : ($post ? ($i['lxp_status'] === 'unknown' ? 'Postversand unklar' : 'per Letterxpress verschickt' . ($i['lxp_mode'] === 'live' ? '' : ' (Test)'))
-                : ((int)$i['received_at'] < $limit ? 'abgelaufen' : ($i['parked_at'] !== null ? 'zurückgestellt' : ($i['transfer_at'] !== null ? 'überwiesen (offen)' : 'offen'))));
+                : ($i['brief_wartet'] !== null ? 'Brief wartet auf Bestätigung' : ((int)$i['received_at'] < $limit ? 'abgelaufen' : ($i['parked_at'] !== null ? 'zurückgestellt' : ($i['transfer_at'] !== null ? 'überwiesen (offen)' : 'offen')))));
             $out[] = ['id' => $i['id'], 'source' => 'inbox', 'date' => $day, 'time' => $time, 'art' => 'T2med', 'number' => (string)$i['invoice_number'], 'patient' => (string)$i['patient_name'], 'birthdate' => (string)$i['patient_birthdate'],
                 'method' => $post ? 'transfer' : '', 'status' => $status, 'laut_t2med' => $laut, 't2med_hinweis' => ['teilweise' => 'in T2med teilweise bezahlt', 'storniert' => 'in T2med storniert', 'betrag' => 'in T2med anderer Betrag', 'unklar' => 'in T2med nicht eindeutig'][$i['t2med_hinweis']] ?? '', 'post' => $post, 'can_post' => $this->config->get('letterxpress', 'enabled', false) && $i['lxp_status'] === '' && (int)$i['hat_pdf'] === 1, 'pdf' => (int)$i['hat_pdf'] === 1, 'invoice_cents' => (int)$i['amount_cents'], 'vat_cents' => 0, 'net_cents' => 0, 'paid_cents' => 0, 'storno' => '', 'done_date' => '', 'can_done' => false, 'sort' => (int)$i['received_at']];
         }

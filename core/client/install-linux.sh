@@ -109,10 +109,11 @@ if [ -n "$servername" ] && ! printf '%s' "$servername" | grep -Eq '^[0-9]+(\.[0-
 fi
 
 # Beim Server anmelden (eigener Zugang dieses PCs, liegt nur für root lesbar im Datenordner).
-if sudo test -f "$daten/agent.json"; then
-  printf '%-13s %s\n' unverändert 'Anmeldung beim Server'
-elif sudo "$prog" --anmelden; then
-  printf '%-13s %s\n' neu 'Anmeldung beim Server'
+# Ein gültiger bisheriger Zugang bleibt; ein neuer wartet auf die Freigabe unter Einrichtung → Arbeitsplätze (steht dann in der Meldung).
+if sudo "$prog" --anmelden; then
+  printf '%-13s %s\n' ok 'Anmeldung beim Server'
+elif sudo test -f "$daten/agent.json"; then
+  printf '%-13s %s\n' unverändert 'Anmeldung beim Server (gerade nicht erreichbar)'
 else
   fehler 'Anmeldung beim Server fehlgeschlagen. Ist der Server erreichbar? Sonst das Paket auf der Seite „Arbeitsplätze“ neu laden.'
 fi

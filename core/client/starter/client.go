@@ -337,6 +337,7 @@ func starten(cfg *Config, path string, body map[string]any, gdt bool, client *ht
 		"Content-Type":  {"application/json"},
 		"Authorization": {"Bearer " + cfg.StarterSchluessel},
 	}
+	platzNennen(anfrageStart.Header, cfg)
 	if gdt {
 		anfrageStart.Header.Set("X-Praxisherz-Weg", "gdt")
 	}
@@ -356,6 +357,9 @@ func starten(cfg *Config, path string, body map[string]any, gdt bool, client *ht
 		grund := ergebnis.Fehler
 		if grund == "" {
 			grund = fmt.Sprintf("Antwort %d", antwort.StatusCode)
+			if antwort.StatusCode == http.StatusForbidden {
+				grund = "dieser PC ist in Praxisherz noch nicht freigegeben (Einrichtung → Arbeitsplätze) oder der Aufruf ist dort abgeschaltet (Einrichtung → T2med)"
+			}
 		}
 		return "", fmt.Errorf("der Server lehnt den Start ab: %s", grund)
 	}
@@ -366,6 +370,13 @@ func starten(cfg *Config, path string, body map[string]any, gdt bool, client *ht
 		return "", errors.New("der Server hat einen unerwarteten Link geschickt")
 	}
 	return ergebnis.Link, nil
+}
+
+// platzNennen: Der Starter-Schlüssel gilt nur an freigegebenen PCs; die Basis erkennt den PC an seiner Kennung, sonst an der Adresse seines Agents.
+func platzNennen(kopf http.Header, cfg *Config) {
+	if platzRe.MatchString(cfg.Arbeitsplatz) {
+		kopf.Set("X-Praxisherz-Platz", cfg.Arbeitsplatz)
+	}
 }
 
 var koppelCodeRe = regexp.MustCompile(`^[0-9a-f]{32}$`)

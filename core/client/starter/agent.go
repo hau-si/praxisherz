@@ -51,13 +51,17 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.31.0"
+const version = "2.32.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
 	ID    string `json:"id"`
 	Token string `json:"token"`
 	Name  string `json:"name"`
+	// Rechner: Name dieses PCs beim Anmelden. Eine Kopie (Klon) mit fremdem agent.json meldet sich deshalb selbst an.
+	Rechner string `json:"rechner,omitempty"`
+	// Wartet: angemeldet, aber noch nicht von einem Admin freigegeben (nur Antwort des Servers, nie gespeichert).
+	Wartet bool `json:"-"`
 	// Eigenes Zertifikat (zertifikat.go): Schlüssel und Zertifikat als PEM; Gebunden = beim Server eingetragen.
 	Schluessel string `json:"schluessel,omitempty"`
 	Zertifikat string `json:"zertifikat,omitempty"`
@@ -194,6 +198,7 @@ type Status struct {
 	Zeit       int64    `json:"zeit"`
 	Verbunden  bool     `json:"verbunden"`
 	Fehler     string   `json:"fehler,omitempty"`
+	Wartet     bool     `json:"wartet,omitempty"` // angemeldet, wartet auf die Freigabe durch einen Admin
 	Name       string   `json:"name,omitempty"`
 	Server     string   `json:"server,omitempty"`
 	Version    string   `json:"version"`
@@ -225,6 +230,7 @@ func (a *Agent) statusSchreiben(fehler error) {
 	a.status.Version = version
 	a.status.Verbunden = fehler == nil
 	a.status.Fehler = ""
+	a.status.Wartet = errors.Is(fehler, errWartet)
 	if fehler != nil {
 		a.status.Fehler = kuerzen(fehler.Error(), 200)
 	}
@@ -417,7 +423,32 @@ func systemName() string {
 	return runtime.GOOS
 }
 
-// Anmelden: einmal bei der Einrichtung (mit dem Starter-Schlüssel aus dem Paket). Schreibt agent.json.
+// errWartet: Der Server kennt diesen PC, ein Admin hat ihn aber noch nicht freigegeben (Einrichtung → Arbeitsplätze).
+var errWartet = errors.New("dieser PC wartet auf die Freigabe: in Praxisherz unter Einrichtung → Arbeitsplätze „Freigeben“ wählen")
+
+// WartetPause: So oft fragt ein wartender PC nach; nach der Freigabe läuft er von selbst weiter.
+var WartetPause = 10 * time.Second
+
+// bisherigerZugang: Das Paket läuft auf einem schon angemeldeten PC noch einmal. Gilt sein Zugang (oder wartet er schon), bleibt er – eine neue
+// Anmeldung müsste ein Admin erst freigeben. Geprüft wird über den Zertifikats-Port mit dem eigenen Zertifikat.
+func bisherigerZugang(ordner string, cfg *Config, client *http.Client, rechner string) (AgentConfig, bool) {
+	a := &Agent{Ordner: ordner, Client: client}
+	if err := a.Laden(); err != nil || a.mtls == nil || (a.ac.Rechner != "" && !strings.EqualFold(a.ac.Rechner, rechner)) {
+		return AgentConfig{}, false
+	}
+	err := anfrage(a.mtls, http.MethodPost, mtlsAdresse(cfg.ServerAdresse, AgentPort)+"/agent/zertifikat", "Bearer "+a.ac.Token, []byte("{}"), nil)
+	if err != nil && !errors.Is(err, errWartet) {
+		return AgentConfig{}, false
+	}
+	a.ac.Gebunden, a.ac.Rechner = err == nil, rechner
+	if e := a.zugangSpeichern(); e != nil {
+		return AgentConfig{}, false
+	}
+	a.ac.Wartet = err != nil
+	return a.ac, true
+}
+
+// Anmelden: einmal bei der Einrichtung (mit dem Starter-Schlüssel aus dem Paket). Schreibt agent.json. Ein neuer PC wartet danach auf die Freigabe.
 func Anmelden(ordner string, client *http.Client) (AgentConfig, error) {
 	cfg, err := loadConfig(filepath.Join(ordner, "client.json"))
 	if err != nil {
@@ -427,11 +458,17 @@ func Anmelden(ordner string, client *http.Client) (AgentConfig, error) {
 		client = pinnedClient(cfg)
 	}
 	rechner, _ := os.Hostname()
+	if ac, ok := bisherigerZugang(ordner, cfg, client, rechner); ok {
+		return ac, nil
+	}
 	body, _ := json.Marshal(map[string]string{"rechner": rechner, "system": systemName()})
-	var ac AgentConfig
-	// Der bisherige Agent dieses Rechners gilt auf dem Server noch bis zu 45 Sekunden als laufend und ist so lange geschützt.
+	var r struct {
+		ID, Token, Name string
+		Wartet          bool
+	}
+	// Ältere Server: Der bisherige Agent dieses Rechners gilt dort noch bis zu 45 Sekunden als laufend und ist so lange geschützt.
 	for bis := time.Now().Add(AnmeldenWarten); ; time.Sleep(AnmeldenTakt) {
-		err := anfrage(client, http.MethodPost, cfg.ServerAdresse+"/agent/anmelden", "Bearer "+cfg.StarterSchluessel, body, &ac)
+		err := anfrage(client, http.MethodPost, cfg.ServerAdresse+"/agent/anmelden", "Bearer "+cfg.StarterSchluessel, body, &r)
 		if err == nil {
 			break
 		}
@@ -439,6 +476,7 @@ func Anmelden(ordner string, client *http.Client) (AgentConfig, error) {
 			return AgentConfig{}, err
 		}
 	}
+	ac := AgentConfig{ID: r.ID, Token: r.Token, Name: r.Name, Rechner: rechner, Wartet: r.Wartet}
 	if !idRe.MatchString(ac.ID) || !tokenRe.MatchString(ac.Token) {
 		return AgentConfig{}, errors.New("unerwartete Antwort beim Anmelden")
 	}
@@ -466,9 +504,13 @@ func anfrage(client *http.Client, method, adresse, auth string, body []byte, zie
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 48<<20))
 	if resp.StatusCode != http.StatusOK {
 		var e struct {
-			Error string `json:"error"`
+			Error  string `json:"error"`
+			Wartet bool   `json:"wartet"`
 		}
 		_ = json.Unmarshal(data, &e)
+		if e.Wartet {
+			return errWartet
+		}
 		if e.Error == "" {
 			e.Error = fmt.Sprintf("Antwort %d", resp.StatusCode)
 		}
@@ -506,6 +548,11 @@ func (a *Agent) Laden() error {
 		return fmt.Errorf("%w: agent.json ungültig", errKeinZugang)
 	}
 	a.cfg, a.ac = cfg, ac
+	if a.ac.Rechner == "" { // angemeldet, bevor der Rechnername gespeichert wurde
+		if a.ac.Rechner, _ = os.Hostname(); a.ac.Rechner != "" {
+			_ = a.zugangSpeichern()
+		}
+	}
 	if a.Client == nil {
 		a.Client = pinnedClient(cfg)
 	}
@@ -542,7 +589,9 @@ func (a *Agent) Schritt() error {
 		Auftraege []Auftrag `json:"auftraege"`
 		Stand     string    `json:"stand"`
 		Name      string    `json:"name"`
-		Soll      *Soll     `json:"soll"`
+		// ID: Kennung dieses PCs. Führt er nach dem Neueinrichten seinen alten Eintrag weiter, weicht sie von der beim Anmelden ab.
+		ID   string `json:"id"`
+		Soll *Soll  `json:"soll"`
 		// SichtschutzOffen: Der Sichtschutz dieses PCs wurde mit Anmeldename und Passwort aufgehoben.
 		SichtschutzOffen bool `json:"sichtschutz_offen"`
 		// Anruf: Das Telefon dieses Arbeitsplatzes klingelt, die Nummer passt zu Patienten bzw. am Tischtelefon gibt es Knöpfe (anruf.go).
@@ -565,6 +614,12 @@ func (a *Agent) Schritt() error {
 	if r.Name != "" {
 		a.status.Name = r.Name
 	}
+	if idRe.MatchString(r.ID) && r.ID != a.ac.ID {
+		a.ac.ID, a.stand = r.ID, "" // client.json (Arbeitsplatz) kommt mit dem nächsten Sollzustand neu
+		if err := a.zugangSpeichern(); err != nil {
+			protokoll(a.Ordner, "Kennung nicht gespeichert: %v", err)
+		}
+	}
 	if r.SichtschutzOffen && a.karten != nil {
 		a.karten.Oeffnen()
 	}
@@ -577,7 +632,7 @@ func (a *Agent) Schritt() error {
 	if a.sicherung != nil {
 		weg := func(z *sWegAngabe, lieferung string) *sWeg { // nur mit eigenem Zertifikat dieses Rechners
 			if z != nil && a.ac.Gebunden && a.mtls != nil && pathRe.MatchString(z.Pfad) && !strings.Contains(z.Pfad, "..") {
-				return &sWeg{client: client, adresse: adresse + z.Pfad, token: a.ac.Token, marke: kuerzen(z.Marke, 40), lieferung: lieferung, pins: z.Pins}
+				return &sWeg{client: client, adresse: adresse + z.Pfad, token: a.ac.Token, marke: kuerzen(z.Marke, 40), lieferung: lieferung, pins: z.Pins, auswahl: z.Auswahl}
 			}
 			return nil
 		}
@@ -1130,13 +1185,14 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 	go a.sicherung.laufen(stop)
 	var anmeldenVersuch time.Time
 	ladenFehler := ""
+	wartet := false
 	for {
 		if a.cfg == nil {
 			err := a.Laden()
 			if errors.Is(err, errKeinZugang) && (anmeldenVersuch.IsZero() || time.Since(anmeldenVersuch) >= AnmeldenPause) {
 				anmeldenVersuch = time.Now()
 				if ac, e := Anmelden(a.Ordner, a.Client); e == nil {
-					protokoll(a.Ordner, "Neu bei Praxisherz angemeldet als Arbeitsplatz %s (agent.json fehlte)", ac.Name)
+					protokoll(a.Ordner, "Neu bei Praxisherz angemeldet als Arbeitsplatz %s (kein eigener Zugang vorhanden)", ac.Name)
 					err = a.Laden()
 				} else {
 					err = fmt.Errorf("%w; selbst anmelden gescheitert: %v (Paket von Einrichtung → Arbeitsplätze erneut ausführen)", err, e)
@@ -1154,7 +1210,9 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 		protokollPflegen(a.Ordner, time.Now()) // auch wenn tagelang keine Zeile dazukommt
 		if a.cfg != nil {
 			a.zertBinden()
-			a.kartenStarten(stop)
+			if !wartet {
+				a.kartenStarten(stop)
+			}
 			a.anstoss()
 			for _, z := range symbolMeldungen(a.Ordner) {
 				protokoll(a.Ordner, "Symbol: %s", z)
@@ -1170,7 +1228,17 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			a.telefonPflegen(stop)
 			a.alteDrucker()
 			a.statusSchreiben(err)
-			if err != nil {
+			if w := errors.Is(err, errWartet); w || (wartet && err == nil) {
+				if w != wartet {
+					protokoll(a.Ordner, "%s", map[bool]string{true: "Angemeldet, wartet auf die Freigabe in Praxisherz (Einrichtung → Arbeitsplätze)", false: "In Praxisherz freigegeben"}[w])
+				}
+				wartet, a.bindenVersuch = w, time.Time{} // gleich nach der Freigabe das eigene Zertifikat eintragen
+			}
+			if wartet && errors.Is(err, errWartet) {
+				a.anrufSetzen(nil)
+				pause = WartetPause
+				a.zugangNachladen() // Paket noch einmal ausgeführt, während dieser Zugang wartet
+			} else if err != nil {
 				a.anrufSetzen(nil) // ohne Verbindung keine veraltete Anzeige
 				logError(a.Ordner, err)
 				if a.zugangNachladen() {

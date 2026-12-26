@@ -27,6 +27,7 @@ final class SicherungsWeg {
     public const WARNUNG_VERZEICHNIS = [
         'Der Agent liest auf dem T2med-Server die Datei der letzten Datensicherung, nur zum Lesen. Die laufende Datenbank von T2med berührt er nicht.',
         'An Praxisherz gehen Angaben zu jedem einzelnen Patienten: Name, Geburtsdatum, Geschlecht, Telefon, E-Mail, Anschrift, Versicherung, HZV-Vertrag, Chronisch, Pflegegrad und Sterbedatum. Pins nur, wenn Sie das unten eigens einschalten: zuerst nur ihre Namen mit der Zahl der Patienten, danach je Patient nur, ob er einen der gewählten trägt. Diagnosen und Leistungen gehen nicht mit.',
+        'Unter „Welche Patienten?“ können Sie Altpatienten ausschließen. Dann liest der Agent auf dem T2med-Server auch Leistungstage, Fälle und Termine. Nach Praxisherz kommen daraus nur Zahlen und, wenn Sie nach Ärzten auswählen, die Arztkürzel mit der Zahl ihrer Patienten. Wer ausgelassen ist, verlässt den T2med-Server nicht.',
         'Der Weg ist verschlüsselt, und Praxisherz ändert nie etwas in T2med. Vor dem ersten Übernehmen sehen Sie, was sich im Verzeichnis ändern würde.',
         'T2med bietet diesen Weg nicht an. Ob Ihr Vertrag mit T2med ihn erlaubt und was dazu in Ihr Verzeichnis der Verarbeitungstätigkeiten gehört, klären Sie bitte selbst.',
     ];

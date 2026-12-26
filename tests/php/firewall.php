@@ -157,4 +157,33 @@ function test_webseite(): void {
     check($m->get('/verwaltung/firewall')->status === 403, 'Mitarbeiter auf der Firewall-Seite');
 }
 
+/** Neuer Server: schon bei der Installation eingeschaltet. Vorhandener: mit einem Klick, danach bestätigen. */
+function test_ab_werk_und_ein_klick(): void {
+    [$env, $fw] = fw_env();
+    touch(Firewall::$unit);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb($fw);
+    $b->ip = '192.0.2.20';
+    $stand = fn(array $s) => file_put_contents(Firewall::$state . '/status.json', json_encode($s));
+    $s = $b->get('/verwaltung/einrichtung')->body;
+    check(str_contains($s, 'action="/verwaltung/firewall/einschalten"') && str_contains($b->get('/verwaltung/firewall')->body, 'action="/verwaltung/firewall/einschalten"'), 'Knopf im Überblick und auf der Seite');
+    check($b->post('/verwaltung/firewall/einschalten')->status === 422 && str_contains($b->last->body, 'ausgesperrt') && !is_file($env->dir . '/anfragen/firewall.json'), 'Gerät außerhalb der privaten Netze sperrt sich nicht aus');
+    check($b->post('/verwaltung/firewall/einschalten', ['csrf' => 'falsch'])->status === 403, 'ohne Formular-Marke');
+    $b->ip = '192.168.7.9';
+    check($b->post('/verwaltung/firewall/einschalten')->status === 303, 'einschalten');
+    $req = json_decode((string)file_get_contents($env->dir . '/anfragen/firewall.json'), true);
+    check($req['cidrs'] === Firewall::PRIVATE_NETZE && $req['ssh'] && $req['ipp'] && $req['samba'] && $req['strict'] && $req['modules'] === array_keys($fw->catalog()), 'nichts geht verloren: ' . json_encode($req));
+    check($b->post('/verwaltung/firewall/einschalten')->status !== 303, 'zweiter Klick lädt nicht noch einmal');
+    unlink($env->dir . '/anfragen/firewall.json');
+    $env->db->query("DELETE FROM settings WHERE key='firewall_config'");
+    // Ab Werk: Die Seite zeigt, was gilt; Ports „von überall“ sind noch zu und werden genannt
+    $any = array_keys(array_filter($fw->catalog(), fn($p) => $p['scope'] === 'any'));
+    $nets = array_values(array_diff(array_keys($fw->catalog()), $any));
+    $stand(['state' => 'active', 'werk' => true, 'message' => 'Bei der Installation eingeschaltet.', 'networks' => Firewall::PRIVATE_NETZE, 'ssh' => true, 'ipp' => true, 'samba' => true, 'strict' => true, 'modules' => $nets, 'custom' => [], 'ports' => [22, 80, 443, 8444]]);
+    $s = $b->get('/verwaltung/firewall')->body;
+    check(str_contains($s, 'value="192.168.0.0/16" checked') && str_contains($s, 'auf Ihr Praxisnetz eingrenzen') && !str_contains($s, 'firewall/einschalten') && $fw->status()['werk'], 'Stand ab Werk');
+    check(str_contains($s, 'Noch zu:') === ($any !== []), 'Ports von überall genannt');
+    check(!str_contains($b->get('/verwaltung/einrichtung')->body, 'firewall/einschalten'), 'erledigt');
+}
+
 run_tests();

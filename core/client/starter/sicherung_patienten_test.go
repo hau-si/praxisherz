@@ -39,7 +39,7 @@ func demoHinweisVorgaben(t *testing.T) *hVorgaben {
 func demoLieferung(t *testing.T, was string, z *sZuordnung) (*sLieferung, error) {
 	t.Helper()
 	if was == "verzeichnis" {
-		return verzeichnisRechnen(context.Background(), demoWerkzeug(t), "testdaten/demo.sicherung", z, demoStand, nil)
+		return verzeichnisRechnen(context.Background(), demoWerkzeug(t), "testdaten/demo.sicherung", z, demoStand, nil, nil)
 	}
 	return hinweiseRechnen(context.Background(), demoWerkzeug(t), "testdaten/demo.sicherung", z, demoHinweisVorgaben(t), demoStand)
 }

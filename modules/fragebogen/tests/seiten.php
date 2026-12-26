@@ -458,6 +458,21 @@ check(str_contains(urldecode(ort($o)), 'Tablet gibt es nicht'), 'unbekanntes Tab
 $alt = $tab['geheim'];
 aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-koppeln', 'id' => $tab['id']]));
 check(db($dir)->query('SELECT geheim FROM tablets')->fetchColumn() !== $alt, 'neu gekoppelt: neues Geheimnis');
+// Briefkasten mit einmaligem Koppel-Code: Restzeit, abgelaufen, gekoppelt, früherer Code
+db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('bk_koppeln', '1') ON CONFLICT(name) DO UPDATE SET wert = excluded.wert");
+$karte = static fn(): string => aufruf($dir, '/fragebogen/einstellungen?tablet=' . $tab['id'], '', 'admin');
+check(str_contains($o = $karte(), 'data-fb-koppeln="' . $tab['id'] . '"') && str_contains($o, 'Gilt noch 60 Minuten') && str_contains($o, 'nur für ein Tablet') && str_contains($o, 'Neuen Code zeigen'), 'Code mit Restzeit');
+$stand = static fn(string $csrf, string $rolle): string => aufruf($dir, '/fragebogen/tablet-stand', 'einladen', $rolle, null, ['HTTP_X_PRAXISHERZ_CSRF' => $csrf], json_encode(['id' => $tab['id']]));
+check(str_contains($stand(CSRF, 'admin'), '"gekoppelt":false') && str_contains($stand(CSRF, 'mitarbeiter'), 'fehlt Ihnen das Recht') && str_contains($stand('falsch', 'admin'), 'Sitzung abgelaufen'), 'Stand der Kopplung nur für Admins und mit CSRF');
+db($dir)->exec('UPDATE tablets SET koppel_bis = ' . (time() - 5));
+check(str_contains($o = $karte(), 'Der Code ist abgelaufen') && !str_contains($o, 'QR-Code zum Koppeln') && preg_match('/<button class="primary mit-icon">.{0,400}Neuen Code zeigen/s', $o) === 1, 'abgelaufen: nur der Knopf');
+aufruf($dir, '/fragebogen/einstellungen', 'einladen', 'mitarbeiter', $post(['aktion' => 'tablet-koppeln', 'id' => $tab['id']]));
+check((int)db($dir)->query('SELECT koppel_bis FROM tablets')->fetchColumn() < time(), 'neuer Code nur durch Admins');
+db($dir)->exec('UPDATE tablets SET gekoppelt = ' . time() . ', gesehen = ' . time());
+check(str_contains($o = $karte(), 'Gekoppelt heute') && !str_contains($o, 'QR-Code zum Koppeln') && str_contains($o, 'Neu koppeln'), 'gekoppelt: kein Code mehr zu sehen');
+db($dir)->exec('UPDATE tablets SET gekoppelt = 0');
+check(str_contains($o = $karte(), 'früheren Code') && !str_contains($o, 'QR-Code zum Koppeln'), 'früherer Code: läuft weiter, wird nicht mehr gezeigt');
+db($dir)->exec("DELETE FROM einstellungen WHERE name = 'bk_koppeln'");
 
 // Bewertung: Rechte, Auswertung, Fragen, Aushang
 check(str_contains(aufruf($dir, '/fragebogen/bewertung', 'einladen,lesen'), '#CODE=403'), 'Bewertung nur mit Recht');

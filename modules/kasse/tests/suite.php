@@ -182,6 +182,18 @@ try {
     check($code === 403, 'Geldeingang ohne CSRF-Marke: ' . $code);
     [$code, $out] = $vg(['kassieren'], $geld);
     check($code === 404, 'Geldeingang zu unbekannter Zahlung: ' . $code . ' ' . $out);
+    // Briefe zur Bestätigung (Drucker „vBriefversand“): Seite, Verschicken und Verwerfen nur mit dem Recht „letter“ (auch ohne „kassieren“) und mit Marke.
+    [$code, $out] = page($root, ['REQUEST_URI' => '/kasse/briefe'] + staff_server(['letter']));
+    check($code === 200 && str_contains($out, 'Kein Brief wartet') && str_contains($out, 'assets/briefe.js'), 'Seite „Briefe“: ' . $code);
+    check(page($root, ['REQUEST_URI' => '/kasse/briefe'] + staff_server(['kassieren', 'inbox', 'storno']))[0] === 403, 'Seite „Briefe“ ohne Recht „letter“');
+    foreach (['brief_senden', 'brief_verwerfen'] as $a) {
+        $in = ['action' => $a, 'invoice_id' => str_repeat('0', 32)];
+        check($vg(['kassieren', 'inbox', 'storno'], $in)[0] === 403, $a . ' ohne Recht „letter“');
+        check($vg(['letter'], $in)[0] === 409, $a . ' zu unbekanntem Brief: ' . $vg(['letter'], $in)[1]);
+        check($vg(['letter'], ['invoice_id' => 'x'] + $in)[0] === 422, $a . ' mit ungültiger Kennung');
+        check(page($root, $post + staff_server(['letter']), json_encode($in))[0] === 403, $a . ' ohne CSRF-Marke');
+    }
+    check(page($root, ['REQUEST_URI' => '/kasse/hinweise'] + staff_server(['letter']))[1] === '{"hinweise":[]}', 'Hinweise nur mit dem Recht „letter“');
     $appJs = (string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js');
     $indexPhp = (string)file_get_contents(dirname(__DIR__) . '/seiten/index.php');
     check(str_contains($appJs, '#uebergabe=') && str_contains($appJs, 'signaturSenden') && str_contains($indexPhp, 'id="sign-send"') && str_contains($indexPhp, "=== 'signatur'"), 'Knopf „Zur Unterschrift“ (Übergabe an Signatur) fehlt');

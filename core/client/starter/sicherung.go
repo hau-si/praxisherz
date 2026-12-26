@@ -183,6 +183,7 @@ type sAuftrag struct {
 	Stand     int64     `json:"stand"`
 	Lieferung string    `json:"lieferung,omitempty"` // leer = Summen
 	Pins      *[]string `json:"pins,omitempty"`      // nur Verzeichnis: gewählte Pins
+	Auswahl   *sAuswahl `json:"auswahl,omitempty"`   // nur Verzeichnis: welche Patienten
 	An        *sAntwort `json:"an,omitempty"`        // für wen verschlüsselt wird; ohne: nur der Prüfwert
 }
 type sAusgabe struct {
@@ -190,6 +191,7 @@ type sAusgabe struct {
 	Pakete   []*sPaket       `json:"pakete,omitempty"`   // Lieferungen je Patient verlassen den Leseprozess nur verschlüsselt
 	Ergebnis string          `json:"ergebnis,omitempty"` // ihr Prüfwert
 	Grund    sGrund          `json:"grund,omitempty"`
+	Stellen  []string        `json:"stellen,omitempty"` // zu „werte“: was nicht passt, ohne Werte; bleibt auf diesem Rechner
 }
 
 // sLauf liest eine Sicherung in diesem Prozess.
@@ -202,6 +204,10 @@ func sLauf(ctx context.Context, ordner string, a sAuftrag) sAusgabe {
 	grund := func(err error) sAusgabe {
 		var g sGrund
 		if errors.As(err, &g) {
+			var n *sNichtPassend
+			if errors.As(err, &n) {
+				return sAusgabe{Grund: g, Stellen: n.stellen}
+			}
 			return sAusgabe{Grund: g}
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -246,7 +252,7 @@ func patientenLauf(ctx context.Context, werkzeug string, z *sZuordnung, a sAuftr
 	var l *sLieferung
 	switch a.Lieferung {
 	case "verzeichnis":
-		l, err = verzeichnisRechnen(ctx, werkzeug, a.Datei, z, stand, a.Pins)
+		l, err = verzeichnisRechnen(ctx, werkzeug, a.Datei, z, stand, a.Pins, a.Auswahl)
 	case "rechnungen":
 		l, err = rechnungenRechnen(ctx, werkzeug, a.Datei, z, stand)
 	default:
@@ -318,6 +324,7 @@ type sStand struct {
 	Zuordnung string `json:"zuordnung"`
 	Sicherung string `json:"sicherung"`
 	Marke     string `json:"marke"`
+	Auswahl   string `json:"auswahl,omitempty"`  // nur Verzeichnis: mit welcher Wahl gelesen
 	Ergebnis  string `json:"ergebnis,omitempty"` // Prüfwert der zuletzt angenommenen Lieferung
 	Gesendet  int64  `json:"gesendet,omitempty"` // nur Hinweise
 	Grund     sGrund `json:"grund,omitempty"`
@@ -370,7 +377,7 @@ type sWache struct {
 	gefragt          string               // Nacht, in der das Modul schon gefragt wurde (Vorgaben können sich ändern)
 	pause            time.Time            // nach einem Übertragungsfehler
 	erst             map[string]time.Time // Kennung einer Datei → zuerst so gesehen
-	vorab            [2]string            // ohne Vorgaben: Zuordnung, Sicherung und Pins → Prüfwert, damit eine gestörte Leitung kein neues Lesen auslöst
+	vorab            [2]string            // ohne Vorgaben: Zuordnung, Sicherung, Pins und Auswahl → Prüfwert, damit eine gestörte Leitung kein neues Lesen auslöst
 	jetzt            func() time.Time
 	prozesse         func() []string
 	lauf             func(context.Context, sAuftrag) (sAusgabe, error)
@@ -448,11 +455,13 @@ func (w *sWache) schritt() {
 			_ = json.Unmarshal(b, &w.stand)
 		}
 	}
-	neueMarke := weg.marke != w.stand.Marke
+	wahl := weg.auswahl.merker()
+	andereWahl := wahl != w.stand.Auswahl
+	neueMarke := weg.marke != w.stand.Marke || andereWahl && weg.auswahl != nil && weg.auswahl.An // auch nach der Aktualisierung eines Agents, der die Wahl nicht kannte
 	if !neueMarke && (!imFenster(jetzt) || jetzt.Sub(w.geschaut) < sSehen) {
 		return
 	}
-	neu := sStand{Marke: weg.marke, Sicherung: w.stand.Sicherung, Zuordnung: w.stand.Zuordnung}
+	neu := sStand{Marke: weg.marke, Auswahl: wahl, Sicherung: w.stand.Sicherung, Zuordnung: w.stand.Zuordnung}
 	z, err := zuordnungLaden(w.ordner)
 	if err != nil || z == nil || !z.darf(w.lieferung) {
 		neu.Zuordnung = ""
@@ -466,7 +475,7 @@ func (w *sWache) schritt() {
 	}
 	neueZuordnung := z.Pruef != w.stand.Zuordnung
 	neu.Zuordnung = z.Pruef
-	if !neueZuordnung {
+	if !neueZuordnung && !andereWahl { // eine andere Wahl liest andere Tabellen, dann gilt der alte Grund nicht
 		switch w.stand.Grund {
 		case sAufbau, sWerte: // hilft nur eine neue Zuordnung; „Jetzt lesen“ zeigt den Grund noch einmal
 			w.melden(weg, neu, w.stand.Grund)
@@ -513,10 +522,10 @@ func (w *sWache) schritt() {
 		return
 	}
 	neu.Sicherung = neueste
-	pins := weg.pins
+	pins, auswahl := weg.pins, weg.auswahl
 	if w.ohneVorgaben() { // Es braucht keine Vorgaben: erst rechnen und bei Gleichem gar nicht fragen, sonst verwirft Praxisherz eine Vorschau, die noch offen ist.
-		if k := z.Pruef + neueste + pinText(pins); w.vorab[0] != k {
-			e, _, ok := w.lesen(z, reif, sAuftrag{Lieferung: w.lieferung, Pins: pins})
+		if k := z.Pruef + neueste + pinText(pins) + auswahl.text(); w.vorab[0] != k {
+			e, _, ok := w.lesen(z, reif, sAuftrag{Lieferung: w.lieferung, Pins: pins, Auswahl: auswahl})
 			if !ok {
 				w.geschaut = time.Time{}
 				return
@@ -557,7 +566,7 @@ func (w *sWache) schritt() {
 	}
 	auftrag := sAuftrag{Vorgaben: a.Vorgaben}
 	if w.lieferung != "summen" {
-		auftrag.Lieferung, auftrag.An, auftrag.Pins = w.lieferung, &a, pins
+		auftrag.Lieferung, auftrag.An, auftrag.Pins, auftrag.Auswahl = w.lieferung, &a, pins, auswahl
 	}
 	e, d, ok := w.lesen(z, reif, auftrag)
 	if !ok {
@@ -569,6 +578,9 @@ func (w *sWache) schritt() {
 		return // inzwischen ausgeschaltet: nichts senden
 	}
 	if e.Grund != "" {
+		if len(e.Stellen) > 0 {
+			protokoll(w.ordner, "T2med-Sicherung (%s): passt nicht zur Zuordnung: %s", w.lieferung, strings.Join(e.Stellen, "; "))
+		}
 		w.melden(weg, neu, e.Grund)
 		return
 	}
@@ -686,7 +698,7 @@ Diese Zuordnungsdatei erlaubt:
 		t += "\n- SUMMEN: An Praxisherz gehen Summen je Quartal, Ziffer, Vertrag und Arztkürzel, dazu Fallzahlen. Keine Angaben zu einzelnen Patienten.\n"
 	}
 	if z.darf("verzeichnis") {
-		t += "\n- PATIENTENVERZEICHNIS, mit Namen: An Praxisherz gehen je Patient Nummer, Name, Geburtsdatum, Geschlecht, Telefon, E-Mail, Anschrift, gesetzlich oder privat, HZV-Verträge, chronisch krank, Pflegegrad und Sterbedatum. Dazu die Namen der Pins mit der Zahl der Patienten und je Patient ja oder nein, ob er einen Pin trägt, den Sie in Praxisherz ausgewählt haben.\n"
+		t += "\n- PATIENTENVERZEICHNIS, mit Namen: An Praxisherz gehen je Patient Nummer, Name, Geburtsdatum, Geschlecht, Telefon, E-Mail, Anschrift, gesetzlich oder privat, HZV-Verträge, chronisch krank, Pflegegrad und Sterbedatum. Dazu die Namen der Pins mit der Zahl der Patienten und je Patient ja oder nein, ob er einen Pin trägt, den Sie in Praxisherz ausgewählt haben. Wenn Sie es in Praxisherz so wählen, gehen nur Patienten mit einer Abrechnungsziffer mit, die übrigen bleiben hier. Der Agent liest dafür auch Leistungstage, Fälle und Termine; an Praxisherz gehen daraus nur Arztkürzel mit der Zahl der Patienten und die Zahl der Ausgelassenen.\n"
 	}
 	if z.darf("hinweise") {
 		t += "\n- HINWEISE JE PATIENT, Gesundheitsdaten: An Praxisherz gehen je Patientennummer die Leistungen mit Tag, Termine, der Tag des nächsten Termins, ausgewählte Diagnosen, HZV-Verträge und Behandlungsprogramme. Namen der Terminarten gehen für die Auswahl mit. Ohne Namen, aber über die Nummer zuzuordnen. Suchtdiagnosen außer Tabak bleiben hier.\n"
@@ -799,6 +811,9 @@ func summenDatei(ctx context.Context, ordner, ziel string, jetzt time.Time, proz
 		}
 	}
 	if e.Grund != "" {
+		if len(e.Stellen) > 0 {
+			return &sNichtPassend{e.Stellen}
+		}
 		return e.Grund
 	}
 	if err := schreibeAtomar(ziel, e.Summen, 0o600); err != nil {

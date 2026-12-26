@@ -13,7 +13,7 @@ const SHOW = {
   'sumup.merchant_code': v => v.mode === 'live', 'sumup.reader_id': v => v.mode === 'live',
   'fhir.entry_code': v => v.mode === 'live', 'mail.from_name': v => v.enabled,
   'versand.passwort': v => v.email, 'versand.form': v => v.email,
-  'letterxpress.color': v => v.enabled,
+  'letterxpress.bestaetigen': v => v.enabled, 'letterxpress.color': v => v.enabled,
   'letterxpress.duplex': v => v.enabled, 'letterxpress.shipping': v => v.enabled, 'letterxpress.registered': v => v.enabled,
 };
 
@@ -230,7 +230,7 @@ function ohneAufruf(stand) {
 // ---- Virtuelle Drucker „vKasse“ und „vBriefversand“ (legt Praxisherz aus module.toml an) ---------------
 const PRINTERS = {
   invoice: {box: 'invoice-printer', queue: 'vKasse', ppd: 'vKasse-PDF.ppd', use: 'In T2med die Rechnung auf diesen Drucker drucken – sie erscheint dann beim Patienten zum Kassieren.'},
-  letter: {box: 'letter-printer', queue: 'vBriefversand', ppd: 'vBriefversand-PDF.ppd', use: 'Für den Sammelversand in T2med vorübergehend den Rechnungsdrucker auf diesen Drucker umstellen: jede gedruckte Rechnung geht sofort per Post an Letterxpress (und erscheint unter Vorgänge). Danach wieder zurückstellen.'},
+  letter: {box: 'letter-printer', queue: 'vBriefversand', ppd: 'vBriefversand-PDF.ppd', use: 'Für den Sammelversand in T2med vorübergehend den Rechnungsdrucker auf diesen Drucker umstellen: jede gedruckte Rechnung wartet in der Kasse unter „Briefe“, bis Sie „Verschicken“ klicken (ohne die Bestätigung in den Einstellungen geht sie sofort hinaus). Danach wieder zurückstellen.'},
 };
 function renderInvoicePrinter(info) { renderPrinterHelp(PRINTERS.invoice, info); }
 function renderLetterPrinter(info) { renderPrinterHelp(PRINTERS.letter, info); }

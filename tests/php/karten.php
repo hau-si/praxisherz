@@ -83,6 +83,7 @@ function k_env(): array {
 }
 
 function k_web(Env $env, Starter $st, Browser $b): void {
+    (new Praxisherz\Core\Arbeitsplaetze($env->db))->annahme(true);   // neue PCs ohne Rückfrage (die Freigabe prüft pc_freigabe.php)
     $b->web = fn() => new Web($env->config, $env->db, $env->users, new Auth($env->db, $env->users, $env->audit, $b->ip), $env->passkeys, $env->modules, $env->audit,
         static fn(string $uri) => '<svg/>', null, null, null, null, null, null, null, null, null, $st);
 }

@@ -5,7 +5,7 @@ namespace PraxisherzKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 41;
+    private const STAND = 42;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
@@ -77,6 +77,8 @@ final class Database {
                 // Seit Stand 41: „bezahlt laut T2med“ (T2medBezahlt): wann abgehakt, Tag der Zahlung, zurückgenommen (dann nie wieder von selbst), Auffälliges
                 't2med_bezahlt' => 'INTEGER', 't2med_bezahlt_am' => $t, 't2med_bezahlt_nein' => $z, 't2med_hinweis' => $t,
                 'pdf' => 'BLOB', 'export_status' => $t, 'export_error' => $t, 'export_path' => $t,
+                // Seit Stand 42: Brief aus dem Drucker „vBriefversand“ wartet auf „Verschicken“ (Briefe): seit wann, Seitenzahl und Anschrift (JSON)
+                'brief_wartet' => 'INTEGER', 'brief_info' => $t,
             ],
             'patient_versand' => ['quelle' => $t],
             'stornos' => ['akte' => $t],   // seit Stand 37: Eintrag „storniert“ in der T2med-Akte ('' keiner nötig | ok | hand | test)

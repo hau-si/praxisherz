@@ -116,6 +116,10 @@ func main() {
 				os.Exit(1)
 			}
 			fmt.Println("Angemeldet als Arbeitsplatz", ac.Name)
+			if ac.Wartet {
+				fmt.Println("Noch ein Schritt: Dieser PC wartet auf die Freigabe.")
+				fmt.Println("Ein Admin wählt in Praxisherz unter Einrichtung → Arbeitsplätze bei „" + ac.Name + "“ den Knopf „Freigeben“. Danach geht es hier von selbst weiter.")
+			}
 			return
 		case "--tray":
 			// Symbol in der Taskleiste mit Statusfenster (beim Anmelden gestartet, HKLM\…\Run).

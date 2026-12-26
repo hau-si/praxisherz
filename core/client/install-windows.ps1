@@ -212,6 +212,7 @@ if (!(Test-Path -LiteralPath $agentDatei)) { throw 'Anmelden bei Praxisherz fehl
 $out = @($anmelden.Text -split '\r?\n')
 & icacls.exe $agentDatei /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
 Say 'ok' ($out -join ' ')
+$wartet = $anmelden.Text -match 'Noch ein Schritt'   # neuer PC: ein Admin muss ihn freigeben
 
 # Dienst: geplante Aufgabe mit Systemrechten beim Start des PCs, startet nach Ende oder Aktualisierung neu.
 $action = New-ScheduledTaskAction -Execute $exe -Argument '--dienst'
@@ -239,6 +240,7 @@ Write-Host ''
 if (Test-Path -LiteralPath (Join-Path $daten 'sicherung-zuordnung.json')) { Write-Host 'Eingerichtet. Dieser Rechner liest die T2med-Sicherung: Der Agent aktualisiert sich hier nicht selbst, dafür dieses Paket erneut ausführen.' }
 else { Write-Host 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden; künftig aktualisiert sich alles selbst.' }
 Write-Host 'Für „Akte öffnen“: in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei C:\Praxisherz\GDT\AUFRUFi.gdt eintragen.'
+if ($wartet) { Write-Host ''; Write-Host "Noch ein Schritt: Dieser PC ($env:COMPUTERNAME) wartet auf die Freigabe. In Praxisherz unter Einrichtung → Arbeitsplätze auf „Freigeben“ klicken; danach geht es hier von selbst weiter." -ForegroundColor Yellow }
 try { Stop-Transcript | Out-Null } catch { }
 # Marke für Praxisherz-Setup.exe: Ab hier darf das Fenster auch mit dem X geschlossen werden.
 try { [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'fertig'), 'ok') } catch { }

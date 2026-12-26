@@ -2748,6 +2748,7 @@ final class Verzeichnis {
         $o['fehlen'] = $zahl("SELECT COUNT(*) $fehlt");
         $o['fehlende'] = $db->query("SELECT p.nummer, p.vorname, p.nachname $fehlt ORDER BY p.nachname COLLATE NOCASE, p.vorname COLLATE NOCASE LIMIT 50")->fetchAll();
         if ($anwenden) {
+            if (!empty($s['sicherung']) && !$fehlendeEntfernen) $o['alt'] = $db->query("SELECT p.rid, p.nummer $fehlt")->fetchAll(\PDO::FETCH_KEY_PAIR);          // für Patientenauswahl
             $db->beginTransaction();
             if ($fehlendeEntfernen) {
                 $db->exec("DELETE FROM telefone WHERE rid IN (SELECT p.rid $fehlt)");
@@ -2891,6 +2892,39 @@ final class Verzeichnis {
             self::zuruecksetzen();          // schließt die Verbindung und damit die Tabelle im Arbeitsspeicher
             if ($anwenden) self::vorschauVerwerfen();
         }
+    }
+
+    /** Nichts von Hand, kein Wunsch, keine Einwilligung, kein Heim: Das könnte alles wieder aus T2med kommen. */
+    private const UNBERUEHRT = "p.hand = 0 AND p.handy = '' AND p.notiz = '' AND p.gruppe = '' AND p.rechnung = '' AND p.dokumente = '' AND p.passwort = '' AND p.einw = '' AND p.einw_sms = '' AND p.einw_erinnerung = '' AND p.einw_abrechnung = ''
+        AND p.geprueft = 0 AND p.anfrage = 0 AND p.heim = 0 AND p.zimmer = '' AND p.weg NOT IN ('hand', 'beide') AND NOT EXISTS (SELECT 1 FROM notizen x WHERE x.rid = p.rid) AND NOT EXISTS (SELECT 1 FROM auskunft x WHERE x.rid = p.rid)
+        AND NOT EXISTS (SELECT 1 FROM t2med_offen x WHERE x.rid = p.rid) AND NOT EXISTS (SELECT 1 FROM verlauf x WHERE x.rid = p.rid AND x.text NOT LIKE '%aus T2med übernommen' AND x.text NOT LIKE '%(Liste der %' AND x.text NOT LIKE '%(Pin in T2med) aufgehoben' AND x.text NOT LIKE 'Andere Person hinter %')";
+
+    /** Altpatienten (Patientenauswahl): wer noch genau so aus T2med da ist und woran im Verzeichnis nichts hängt. @param array<int,string> $alt rid => Patientennummer @return array{alle:list<int>, frei:list<int>} */
+    public static function altDa(array $alt, ?\PDO $db = null): array {
+        $o = ['alle' => [], 'frei' => []];
+        foreach (($db ??= self::db()) ? array_chunk($alt, 400, true) : [] as $teil) {
+            $st = $db->prepare("SELECT p.rid, p.nummer, p.herkunft, (" . self::UNBERUEHRT . ") AS frei FROM patienten p WHERE p.art = 'patient' AND p.quelle = 't2med' AND p.rid IN (" . implode(',', array_map(intval(...), array_keys($teil))) . ')');
+            $st->execute();
+            foreach ($st->fetchAll() as $z) {
+                if ((string)$z['nummer'] !== $teil[(int)$z['rid']]) continue;
+                $o['alle'][] = (int)$z['rid'];
+                if ((int)$z['frei'] === 1 && !array_filter(self::herkunft($z), static fn(mixed $h): bool => ($h[0] ?? '') !== 't2med')) $o['frei'][] = (int)$z['rid'];
+            }
+        }
+        return $o;
+    }
+
+    /** Entfernt sie in einem Zug; was inzwischen jemand angefasst hat, bleibt. @param array<int,string> $alt @return list<int> entfernte */
+    public static function altEntfernen(array $alt): array {
+        if (!$alt || !self::db()) return [];
+        $db = self::schreiben(); $db->exec('BEGIN IMMEDIATE');
+        try {
+            $weg = self::altDa($alt, $db)['frei'];
+            foreach (array_chunk($weg, 400) as $teil) foreach (['telefone', 'patienten'] as $t) $db->exec("DELETE FROM $t WHERE rid IN (" . implode(',', $teil) . ')');
+            $db->exec('COMMIT');
+        } catch (\Throwable $e) { $db->exec('ROLLBACK'); throw $e; }
+        if ($weg) { self::auskunftAufraeumen(); self::vorschauVerwerfen(); }
+        return $weg;
     }
 
     /** Einträge zu Patientennummern, für die weiteren Angaben aus der Datensicherung; je Nummer der älteste, wie beim Einlesen. @param list<string> $nummern @return array<string,array> */

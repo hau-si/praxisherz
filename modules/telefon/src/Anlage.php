@@ -123,9 +123,88 @@ final class Anlage {
         foreach (glob(self::$data . '/prov-stand/*.json') ?: [] as $f) {
             if (!preg_match('/\/([0-9a-f]{12})\.json$/D', $f, $m) || is_link($f)) continue;
             $d = json_decode((string)@file_get_contents($f, false, null, 0, 4096), true);
-            if (is_array($d)) $out[$m[1]] = ['zeit' => (int)($d['zeit'] ?? 0), 'ip' => (string)($d['ip'] ?? ''), 'modell' => (string)($d['modell'] ?? ''), 'firmware' => (string)($d['firmware'] ?? '')];
+            if (is_array($d)) $out[$m[1]] = ['zeit' => (int)($d['zeit'] ?? 0), 'ip' => (string)($d['ip'] ?? ''), 'modell' => (string)($d['modell'] ?? ''), 'firmware' => (string)($d['firmware'] ?? ''),
+                'pruef' => (string)($d['pruef'] ?? ''), 'abgewiesen' => is_array($d['abgewiesen'] ?? null) ? ['zeit' => (int)($d['abgewiesen']['zeit'] ?? 0), 'ip' => (string)($d['abgewiesen']['ip'] ?? '')] : null];
         }
         return $merk = $out;
+    }
+
+    /** So lange gilt „Einrichten erlauben“ (Minuten). Außerhalb gibt lib/prov-dienst die Einstellungen eines Telefons (mit Passwort) nicht heraus. */
+    public const PROV_MINUTEN = 30;
+
+    /** Offene Erlaubnisse: 'alle' oder MAC-Adresse => gilt bis (Unix-Zeit). Liest auch lib/prov-dienst (<daten>/prov-fenster.json). */
+    public static function provFenster(): array {
+        $d = json_decode((string)@file_get_contents(self::$data . '/prov-fenster.json', false, null, 0, 65536), true);
+        $jetzt = time();
+        return is_array($d) ? array_filter($d, static fn($bis) => is_int($bis) && $bis > $jetzt && $bis <= $jetzt + 3600) : [];
+    }
+
+    /** Restzeit der Erlaubnis in Minuten für ein Telefon ('' = nur „alle“); 0 = nicht erlaubt. */
+    public static function provRest(string $mac = ''): int {
+        $f = self::provFenster();
+        $bis = max((int)($f['alle'] ?? 0), $mac !== '' ? (int)($f[$mac] ?? 0) : 0);
+        return $bis > 0 ? (int)ceil(($bis - time()) / 60) : 0;
+    }
+
+    /** Einrichten erlauben: $macs = MAC-Adressen oder ['alle']. */
+    public static function provErlauben(array $macs): void {
+        $macs = array_values(array_filter($macs, static fn($m) => $m === 'alle' || preg_match('/^[0-9a-f]{12}$/D', (string)$m)));
+        if (!$macs) return;
+        self::gesperrt('provfenster', static function () use ($macs): void {
+            $f = array_fill_keys($macs, time() + self::PROV_MINUTEN * 60) + self::provFenster();
+            self::atomar(self::$data . '/prov-fenster.json', json_encode($f) . "\n");
+        });
+    }
+
+    /** Alle Erlaubnisse sofort beenden. */
+    public static function provSchliessen(): void {
+        self::gesperrt('provfenster', static fn() => @unlink(self::$data . '/prov-fenster.json'));
+    }
+
+    /** „Einrichten erlauben“ für eine Nebenstelle oder 'alle' (nur Admins); liefert die Meldung. */
+    public static function provErlaubenFuer(array $cfg, string $nummer): string {
+        if (!($cfg['provisionierung']['aktiv'] ?? false)) throw new \InvalidArgumentException('Das automatische Einrichten ist ausgeschaltet. Bitte zuerst unter „Automatisch einrichten“ einschalten.');
+        $macs = $nummer === 'alle' ? ['alle'] : self::macsZu($cfg, [$nummer]);
+        if (!$macs) throw new \InvalidArgumentException('Bei diesem Telefon ist keine MAC-Adresse eingetragen.');
+        self::provErlauben($macs);
+        return ($nummer === 'alle' ? 'Alle Telefone dürfen' : 'Telefon ' . $nummer . ' darf') . ' sich jetzt ' . self::PROV_MINUTEN . ' Minuten lang einrichten. Bitte das Telefon jetzt neu starten: Stecker ziehen und wieder einstecken.';
+    }
+
+    /** MAC-Adressen der genannten Nebenstellen. */
+    private static function macsZu(array $cfg, array $nummern): array {
+        $out = [];
+        foreach ($cfg['nebenstellen'] as $n) if (($n['mac'] ?? '') !== '' && in_array((string)$n['nummer'], $nummern, true)) $out[] = (string)$n['mac'];
+        return $out;
+    }
+
+    /** Nach dem Speichern: Was braucht jetzt das Einrichten? Neue MAC-Adresse oder neues Passwort = dieses Telefon; eingeschaltet oder neuer Schlüssel = alle.
+     *  Andere Änderungen (Tasten, Töne, Name) holt ein eingerichtetes Telefon von seiner bekannten Adresse auch ohne Erlaubnis einmal ab. */
+    public static function provNachAenderung(array $alt, array $neu): bool {
+        $pa = $alt['provisionierung'] ?? [];
+        $pn = $neu['provisionierung'] ?? [];
+        if (!($pn['aktiv'] ?? false)) return false;
+        if (!($pa['aktiv'] ?? false) || ($pa['schluessel'] ?? '') !== ($pn['schluessel'] ?? '')) { self::provErlauben(['alle']); return true; }
+        $vorher = [];
+        foreach ($alt['nebenstellen'] ?? [] as $n) $vorher[(string)$n['nummer']] = [(string)($n['mac'] ?? ''), (string)($n['passwort'] ?? '')];
+        $macs = [];
+        foreach ($neu['nebenstellen'] ?? [] as $n) {
+            if (($n['mac'] ?? '') !== '' && ($vorher[(string)$n['nummer']] ?? null) !== [(string)$n['mac'], (string)($n['passwort'] ?? '')]) $macs[] = (string)$n['mac'];
+        }
+        self::provErlauben($macs);
+        return (bool)$macs;
+    }
+
+    /** Wartet auf dem Server eine neuere Fassung der Einstellungen, als dieses Telefon zuletzt geholt hat? (Prüfwert wie in lib/prov-dienst) */
+    public static function provAusstehend(array $cfg, string $mac): bool {
+        $s = self::provStand()[$mac] ?? null;
+        $datei = self::$data . '/prov/' . ($cfg['provisionierung']['schluessel'] ?? '-') . '/' . $mac . '.xml';
+        return $s !== null && $s['zeit'] > 0 && $s['pruef'] !== '' && ($cfg['provisionierung']['aktiv'] ?? false) && is_file($datei) && hash_file('sha256', $datei) !== $s['pruef'];
+    }
+
+    /** Hat ein Telefon in der letzten Stunde vergeblich nach seinen Einstellungen gefragt? ['zeit' => …, 'ip' => …] oder null. */
+    public static function provAbgewiesen(string $mac): ?array {
+        $a = self::provStand()[$mac]['abgewiesen'] ?? null;
+        return $a !== null && $a['zeit'] > time() - 3600 ? $a : null;
     }
 
     /** Telefone neu einrichten lassen (Snom: Einstellungen neu holen und neu starten); $nummer = Nebenstelle oder 'alle'. Liefert die Meldung. */
@@ -135,12 +214,14 @@ final class Anlage {
         // „modell:D735“: alle Telefone dieses Modells (Knopf an der Firmware)
         if (preg_match('/^modell:([A-Z][A-Z0-9]{1,9})$/D', $nummer, $mm)) $ziele = array_values(array_map(fn($n) => (string)$n['nummer'], array_filter($cfg['nebenstellen'], fn($n) => self::modellVon($n, self::provStand()) === $mm[1] && ($n['mac'] ?? '') !== '')));
         if (!$ziele) throw new \InvalidArgumentException('Telefon unbekannt.');
+        // Der Knopf ist die Erlaubnis: diese Telefone dürfen ihre Einstellungen jetzt holen
+        if ($cfg['provisionierung']['aktiv'] ?? false) self::provErlauben(self::macsZu($cfg, $ziele));
         $d = self::python('telefone-neu', ['nummern' => $ziele, 'neustart' => $neustart]);
         if (!($d['ok'] ?? false)) throw new \RuntimeException((string)($d['fehler'] ?? 'Die Telefonanlage hat nicht geantwortet.'));
         $teile = [];
         if ($d['neu'] ?? []) $teile[] = (count($d['neu']) === 1 ? 'Telefon ' . $d['neu'][0] . ' holt' : 'Telefone ' . implode(', ', $d['neu']) . ' holen') . ' die Einstellungen neu' . ($neustart ? ' und startet neu (etwa eine Minute).' : ' (ohne Neustart).');
         if ($d['gespraech'] ?? []) $teile[] = 'Im Gespräch, darum ausgelassen: ' . implode(', ', $d['gespraech']) . '.';
-        if ($d['abgemeldet'] ?? []) $teile[] = 'Nicht angemeldet, darum nicht erreichbar: ' . implode(', ', $d['abgemeldet']) . ' (dort Stecker ziehen und wieder einstecken).';
+        if ($d['abgemeldet'] ?? []) $teile[] = 'Nicht angemeldet, darum nicht erreichbar: ' . implode(', ', $d['abgemeldet']) . ' (dort in den nächsten ' . self::PROV_MINUTEN . ' Minuten den Stecker ziehen und wieder einstecken).';
         return implode(' ', $teile);
     }
 

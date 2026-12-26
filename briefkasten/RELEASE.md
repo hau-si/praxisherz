@@ -1,5 +1,11 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.32
+
+- **Tablet verbinden:** Der QR-Code gilt nur einmal und 60 Minuten. Das Tablet denkt sich danach ein eigenes Geheimnis aus, das der Briefkasten nicht lesen kann. Schon verbundene Tablets laufen weiter.
+- Passt zu älteren Fassungen des Moduls Fragebogen; dann gilt der bisherige Code.
+- **Muss auf dem Webspace aktualisiert werden**, damit neue Codes nur einmal gelten. Nicht auf einem echten iPad oder Webspace geprüft.
+
 ## 0.1.0-beta.31
 
 - **Tablet:** Nutzen mehrere Geräte denselben Koppel-Code, erfährt es die Praxis, auch bei wechselnden Gerätekennungen. Der Code steht nicht mehr in der Adresszeile, sobald ein Patient das Tablet benutzt.

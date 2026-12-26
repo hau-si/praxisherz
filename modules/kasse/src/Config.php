@@ -179,6 +179,7 @@ final class Config {
         if ($einschreiben && (string)$this->get('letterxpress', 'shipping', 'auto') === 'international') {
             self::fehler('Letterxpress verschickt Einschreiben nur innerhalb Deutschlands.');
         }
+        $this->schalter('letterxpress', 'bestaetigen', true);
         if (!is_bool($this->get('letterxpress', 'duplex', false)) || !is_bool($this->get('letterxpress', 'enabled', false))) {
             self::fehler('letterxpress.enabled und letterxpress.duplex müssen true oder false sein.');
         }

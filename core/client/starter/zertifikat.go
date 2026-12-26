@@ -160,6 +160,9 @@ func (a *Agent) zertBinden() {
 		}
 	}
 	if err := anfrage(a.mtls, http.MethodPost, mtlsAdresse(a.cfg.ServerAdresse, AgentPort)+"/agent/zertifikat", "Bearer "+a.ac.Token, []byte("{}"), nil); err != nil {
+		if errors.Is(err, errWartet) {
+			return // steht schon im Protokoll (Dienst)
+		}
 		protokoll(a.Ordner, "Eigenes Zertifikat noch nicht eingetragen: %v", err)
 		return
 	}

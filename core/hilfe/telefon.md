@@ -6,8 +6,8 @@ reihe: 40
 suche: telefon anliegen anrufe rückruf zurückrufen nicht erreicht besetzt sms schicken antworten rezept überweisung terminwunsch arzt fragen rückfrage warteschlange wartet niemand klingelt nicht abmelden anmelden pause headset kopfhörer mikrofon lautsprecher fenster anruf telefon ausgefallen störung ausfall melden ansage anrufbeantworter begrüßung bandansage sprachmenü tasten stimme antworttext fertiger text e-mail-signatur
 programm: /telefon/
 symbol: telefon
-seiten: /telefon/anrufe#warteschlange /telefon/sprachmenue#ansage /verwaltung/texte#texte /telefon/einstellungen?b=ausfall#ausfall
-stand: 25.12.2026
+seiten: /telefon/anrufe#warteschlange /telefon/einstellungen?b=telefone#neues-telefon /telefon/sprachmenue#ansage /verwaltung/texte#texte /telefon/einstellungen?b=ausfall#ausfall
+stand: 26.12.2026
 ---
 Anrufer sprechen auf, was sie brauchen. Jede Aufnahme steht als Anliegen in der Liste, dazu die Online-Anfragen und E-Mails von Patienten. Die Liste öffnen Sie links mit [[Telefon]].
 
@@ -115,6 +115,22 @@ Setzen Sie beim PC den Haken „ab Warteschlange“.
 Klicken Sie auf [[Speichern]].
 
 > Danach: Im Fenster steht zuerst, wer wartet. [[Annehmen]] erscheint, sobald es bei Ihnen klingelt.
+
+## Ein neues Telefon anschließen {#neues-telefon}
+
+Das macht ein Admin. Es gilt für Snom-Telefone, wenn unter [[Einstellungen]] → [[Automatisch einrichten]] das Einrichten eingeschaltet ist.
+
+#### MAC-Adresse eintragen
+Öffnen Sie [[Einstellungen]] → [[Telefone]], klicken Sie auf das Telefon und dann auf [[Technik]]. Tragen Sie die MAC-Adresse vom Aufkleber ein und klicken Sie auf [[Speichern]].
+
+#### Telefon starten
+Stecken Sie das Telefon in den nächsten 30 Minuten an oder ziehen Sie kurz den Stecker.
+
+> Danach: Das Telefon holt sich seine Einstellungen selbst. In der Liste steht „angemeldet“.
+
+> Klappt nicht: Sind die 30 Minuten vorbei? Klicken Sie beim Telefon unter [[Technik]] auf [[Einrichten erlauben]] und starten Sie es noch einmal.
+
+> Tipp: Telefone, die schon laufen, brauchen das nie. Sie behalten ihre Einstellungen auch nach einem Neustart.
 
 ## Bescheid bekommen, wenn das Telefon ausfällt {#ausfall}
 Fällt das Telefon aus, steht das nach zwei Minuten rot auf der Startseite. Auf Wunsch kommt zusätzlich eine E-Mail oder SMS. Das stellt der Admin ein.

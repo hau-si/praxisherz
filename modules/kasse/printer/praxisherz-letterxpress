@@ -2,7 +2,7 @@
 <?php
 declare(strict_types=1);
 // Virtueller Drucker „vBriefversand“: T2med druckt die Rechnung hierher; sie wird wie im Rechnungseingang gelesen, erscheint unter „Vorgänge“
-// (Überweisung, „per Letterxpress verschickt“) und geht sofort per Post an Letterxpress. Ohne lesbaren Text im PDF ergänzt die Texterkennung ihn.
+// und wartet unter „Briefe“ auf die Bestätigung (Einstellung aus: geht sofort an Letterxpress). Ohne lesbaren Text im PDF ergänzt die Texterkennung ihn.
 // Gestartet von ippeveprinter der Basis als ph-kasse, mit dem Pfad des Auftrags als erstem Argument.
 // Ausgaben gehen ins Protokoll des Druckers: nur feste Texte, keine Patientendaten.
 require_once dirname(__DIR__) . '/src/bootstrap.php';

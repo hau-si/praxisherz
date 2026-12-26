@@ -778,7 +778,8 @@ final class Einladungen {
             // Tablets und Bewertung: Die Listen gehen jedes Mal ganz mit (klein), damit ein neu eingerichteter Briefkasten von selbst stimmt.
             $post = Tablets::wartend(time());
             $feste = FesteLinks::fuerBriefkasten($praxis, $marke);
-            [$ok, $antwort, $meldung] = Postfach::abgleich($k, ['neu' => $hoch, 'weg' => $weg, 'quittung' => $quittung, 'tablets' => Tablets::fuerBriefkasten($k, $praxis),
+            $tablets = Tablets::fuerBriefkasten($k, $praxis);
+            [$ok, $antwort, $meldung] = Postfach::abgleich($k, ['neu' => $hoch, 'weg' => $weg, 'quittung' => $quittung, 'tablets' => $tablets,
                 'tablet_auftrag' => $post['auftrag'], 'tablet_weg' => $post['weg'], 'umfrage' => Bewertung::fuerBriefkasten($k, $praxis), 'bewertung_quittung' => $bwQuittung,
                 'rechtliches' => Postfach::rechtliches(), 'feste' => $feste, 'feste_quittung' => $festeQuittung, 'abbestellt_quittung' => $abQuittung]);
             if (!$ok) {
@@ -791,6 +792,8 @@ final class Einladungen {
             $abQuittung = Recall::uebernehmen($k, $antwort);
             Umschlag::merken($antwort['umschlag'] ?? null);
             if (Speicher::wert('bk_daten') !== (($antwort['daten'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_daten', ($antwort['daten'] ?? false) === true ? '1' : '');
+            $koppelnNeu = !Tablets::einmal() && ($antwort['koppeln'] ?? false) === true;       // Briefkasten kann es seit eben: wartenden Tablets gleich den einmaligen Code geben
+            if (Speicher::wert('bk_koppeln') !== (($antwort['koppeln'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_koppeln', ($antwort['koppeln'] ?? false) === true ? '1' : '');
             if (Speicher::wert('bk_abrechnung') !== (($antwort['abrechnung'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_abrechnung', ($antwort['abrechnung'] ?? false) === true ? '1' : '');
             if (Speicher::wert('bk_versicherung') !== (($antwort['versicherung'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_versicherung', ($antwort['versicherung'] ?? false) === true ? '1' : '');
             // Feste Links: Eingänge ohne Patient ablegen; fehlt dort noch ein Bogen, gleich noch eine Runde
@@ -802,7 +805,7 @@ final class Einladungen {
             $verworfen += $fl['verworfen'];
             $festeOffen = $festeOffen || $festeQuittung || ($antwort['feste_mehr'] ?? false) === true;
             Tablets::erledigt($post['bis']);
-            Tablets::standMerken($antwort['tablets'] ?? null);
+            $nachKoppeln = Tablets::standMerken($k, $antwort['tablets'] ?? null, $tablets) || ($koppelnNeu && array_filter(Tablets::liste(), Tablets::wartet(...)));
             Bewertung::melden($k);
             $bw = Bewertung::uebernehmen($k, $antwort['bewertungen'] ?? null, $bwQuittung);
             $bwQuittung = $bw['quittung'];
@@ -842,7 +845,7 @@ final class Einladungen {
             // Zurückgehaltene zählen nur, wenn die eben gemeldete Fassung sie jetzt doch anzeigen kann (gleich noch eine Runde).
             foreach (array_keys($gesperrt) as $id) if (($x = self::eins($id)) !== null && ($sperre = self::zurueckhalten($x)) !== '') { $gesperrt[$id] = $sperre; $nochNeu--; } else unset($gesperrt[$id]);
             $nochNeu -= count($defekt);
-            if (!($antwort['mehr'] ?? false) && !$quittung && $nochNeu === 0 && !$bwQuittung && !$festeOffen) break;
+            if (!($antwort['mehr'] ?? false) && !$quittung && $nochNeu === 0 && !$bwQuittung && !$festeOffen && !$nachKoppeln) break;
         }
         if ($gesperrt || $defekt) {
             $sperre = $gesperrt ? (string)reset($gesperrt) : 'Eine Einladung lässt sich nicht verschlüsseln. Bitte die wartende Einladung zurückziehen und neu schicken.';

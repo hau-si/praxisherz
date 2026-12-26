@@ -81,6 +81,13 @@ if [ -z "$update" ]; then
 fi
 
 conf=/etc/praxisherz/core/core.json
+# Neuer Server? Nur dann schaltet die Installation am Ende die Firewall ein; eine vorhandene Installation wird nie von selbst umgeschaltet.
+neu=''
+neu_merker=/etc/praxisherz/.neuer-server          # bleibt, bis die Installation einmal durchgelaufen ist (nach einem Abbruch gilt sie weiter als neu)
+if [ -z "$update$restore$nosystemd" ]; then
+  if [ ! -e /var/lib/praxisherz/core/core.sqlite ]; then install -d -m 0755 /etc/praxisherz; touch "$neu_merker"; fi
+  if [ -e "$neu_merker" ]; then neu=1; fi
+fi
 if [ -n "$restore" ] && [ -f /var/lib/praxisherz/core/core.sqlite ]; then
   echo 'Auf diesem Server ist Praxisherz schon eingerichtet. Wiederherstellen nur auf einer frischen VM.'; exit 2
 fi
@@ -229,7 +236,7 @@ chown -R root:root "$tmp"; chmod -R u=rwX,go=rX "$tmp"
 rm -rf -- "$release.alt"; [ -e "$release" ] && mv -- "$release" "$release.alt"
 mv -- "$tmp" "$release"; rm -rf -- "$release.alt"
 ln -sfn "releases/$version" /opt/praxisherz/core/.current.neu && mv -Tf /opt/praxisherz/core/.current.neu /opt/praxisherz/core/current
-for tool in praxisherz-admin praxisherz-zertifikat praxisherz-web praxisherz-modul-pruefen praxisherz-update praxisherz-verbindungen praxisherz-sicherung praxisherz-ueberblick praxisherz-drucker praxisherz-servername praxisherz-module praxisherz-neustart praxisherz-wartung; do ln -sfn "/opt/praxisherz/core/current/bin/$tool" "/usr/local/sbin/$tool"; done
+for tool in praxisherz-admin praxisherz-zertifikat praxisherz-web praxisherz-modul-pruefen praxisherz-update praxisherz-verbindungen praxisherz-sicherung praxisherz-ueberblick praxisherz-drucker praxisherz-servername praxisherz-module praxisherz-neustart praxisherz-wartung praxisherz-firewall; do ln -sfn "/opt/praxisherz/core/current/bin/$tool" "/usr/local/sbin/$tool"; done
 # Schlüssel des Servers für den Schlüsselspeicher (Zugangsdaten für T2med): Die abgeschotteten Dienste dürfen ihn nur lesen. Gibt es ihn schon, bleibt er.
 systemd-creds setup >/dev/null 2>&1 || true
 
@@ -470,6 +477,15 @@ fi
 if [ -z "$update$nosystemd$restore" ]; then /opt/praxisherz/core/current/bin/praxisherz-wartung aufraeumen versionen geladen pakete || true; fi
 if [ -n "$admin_reset" ]; then /opt/praxisherz/core/current/bin/praxisherz-admin zuruecksetzen "$admin_reset"; fi
 if [ -n "$nosystemd" ] || [ -n "$update" ]; then exit 0; fi
+if [ -n "$neu" ]; then
+  # Erst ganz am Ende: Alles ist installiert, und ein Fehler hier hält nichts mehr auf.
+  schritt='Firewall'; echo '== Firewall'; rm -f "$neu_merker"
+  if /opt/praxisherz/core/current/bin/praxisherz-firewall neu; then
+    echo 'Eingrenzen oder ändern: Einrichtung → Sicherheit → Firewall. Kommt niemand mehr auf die Seite: sudo praxisherz-firewall aus'
+  else
+    echo 'ACHTUNG: Die Installation ist fertig, aber die Firewall ist aus. Bitte gleich nach der ersten Anmeldung unter Einrichtung → Sicherheit → Firewall einschalten.'
+  fi
+fi
 if ! /opt/praxisherz/core/current/bin/praxisherz-admin benutzer 2>/dev/null | grep -q 'Basis-Admin'; then
   echo; /opt/praxisherz/core/current/bin/praxisherz-admin einrichtungslink
 else
