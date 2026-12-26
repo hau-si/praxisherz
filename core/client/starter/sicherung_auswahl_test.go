@@ -20,7 +20,7 @@ func auswahlRechnen(t *testing.T, z *sZuordnung, a *sAuswahl) (*sLieferung, erro
 
 func TestPatientenAuswahl(t *testing.T) {
 	schema, _ := os.ReadFile("../../t2med/verzeichnis.schema.json")
-	immer := "1007 1008 1010" // Termin, HZV, Fall im vorigen Quartal; der HZV-Vertrag von 1009 (Vertretung) und 1014 (abgelehnt) zählt nicht
+	immer := "1007 1008 1010 1016 1017 1018" // Termin, HZV, Fall im vorigen Quartal; 1016 bis 1018 im Zweifel; der HZV-Vertrag von 1009 (Vertretung) und 1014 (abgelehnt) zählt nicht
 	for name, x := range map[string]struct {
 		a    sAuswahl
 		wer  string // außer den immer Dabeigebliebenen
@@ -47,7 +47,7 @@ func TestPatientenAuswahl(t *testing.T) {
 			t.Errorf("%s: %v", name, ist)
 		}
 		k := m["auswahl"].(map[string]any)
-		if k["alle"] != 15.0 || k["weg"] != float64(15-len(soll)) || k["ohne"] != x.ohne || k["trotzdem"] != 3.0 || k["termine"] != true || k["seit"] != x.a.Seit || len(k["aerzte"].([]any)) != len(x.a.Aerzte) || m["kuerzel"] != nil {
+		if k["alle"] != 18.0 || k["weg"] != float64(18-len(soll)) || k["ohne"] != x.ohne || k["trotzdem"] != 6.0 || k["termine"] != true || k["seit"] != x.a.Seit || len(k["aerzte"].([]any)) != len(x.a.Aerzte) || m["kuerzel"] != nil {
 			t.Errorf("%s: %v", name, k)
 		}
 		w, _ := jsonWert([]byte(s))
@@ -56,14 +56,14 @@ func TestPatientenAuswahl(t *testing.T) {
 		}
 		if name == "beides" {
 			phpPruefer(t, `spl_autoload_register(static function (string $c): void { $f = "core/php/" . substr($c, strlen("Praxisherz\\Core\\")) . ".php"; if (is_file($f)) require $f; });
-				$d = Praxisherz\Core\VerzeichnisLieferung::zusammen([Praxisherz\Core\VerzeichnisLieferung::lesen(stream_get_contents(STDIN))]); echo count($d["patienten"]) === 5 ? "gut" : "Zahl";`, s)
+				$d = Praxisherz\Core\VerzeichnisLieferung::zusammen([Praxisherz\Core\VerzeichnisLieferung::lesen(stream_get_contents(STDIN))]); echo count($d["patienten"]) === 8 ? "gut" : "Zahl";`, s)
 		}
 	}
 
 	// Nur die Liste: alle Patienten, Kürzel erst ab fünf Patienten, nie ein Name
 	l, err := auswahlRechnen(t, demoZuordnung(t), &sAuswahl{Liste: true})
 	s, m := lieferungText(t, l, err)
-	if !reflect.DeepEqual(m["kuerzel"], []any{map[string]any{"a": "AB", "n": 6.0}}) || m["auswahl"] != nil || len(m["patienten"].([]any)) != 15 || strings.Contains(s, "Mustermann") {
+	if !reflect.DeepEqual(m["kuerzel"], []any{map[string]any{"a": "AB", "n": 6.0}}) || m["auswahl"] != nil || len(m["patienten"].([]any)) != 18 || strings.Contains(s, "Mustermann") {
 		t.Errorf("Liste: %v %v", m["kuerzel"], m["auswahl"])
 	}
 	w, _ := jsonWert([]byte(s))
@@ -72,7 +72,7 @@ func TestPatientenAuswahl(t *testing.T) {
 	}
 	// Ohne Auswahl dasselbe wie bisher
 	l, err = auswahlRechnen(t, demoZuordnung(t), nil)
-	if _, m = lieferungText(t, l, err); len(m["patienten"].([]any)) != 15 || m["auswahl"] != nil || m["kuerzel"] != nil {
+	if _, m = lieferungText(t, l, err); len(m["patienten"].([]any)) != 18 || m["auswahl"] != nil || m["kuerzel"] != nil {
 		t.Error("ohne Auswahl")
 	}
 	// Reihenfolge der Ärzte ändert den Prüfwert nicht, das Datum schon
@@ -113,6 +113,15 @@ func TestPatientenAuswahlGrenzen(t *testing.T) {
 	if _, err := auswahlRechnen(t, z, nil); err != nil {
 		t.Error("ohne Auswahl:", err)
 	}
+	// Nur nach den Kürzeln gefragt: Das hält das Verzeichnis nicht auf, die Liste ist dann leer
+	ohneListe := func(was string) {
+		t.Helper()
+		l, err := auswahlRechnen(t, z, &sAuswahl{Liste: true})
+		if _, m := lieferungText(t, l, err); len(m["patienten"].([]any)) != 18 || !reflect.DeepEqual(m["kuerzel"], []any{}) {
+			t.Error(was, m["kuerzel"])
+		}
+	}
+	ohneListe("Tabelle fehlt")
 	// Keine einzige Ziffer: Die Zuordnung passt nicht. Nie alle weglassen.
 	z = demoZuordnung(t)
 	x = *z.Tabellen["leistung"]
@@ -121,6 +130,7 @@ func TestPatientenAuswahlGrenzen(t *testing.T) {
 	if _, err := auswahlRechnen(t, z, &sAuswahl{An: true}); err == nil {
 		t.Error("ohne jede Ziffer geliefert")
 	}
+	ohneListe("ohne jede Ziffer")
 }
 
 // Die Wahl kommt mit dem Weg. Geändert liest der Agent dieselbe Sicherung mit der neuen Wahl noch einmal.
@@ -148,5 +158,37 @@ func TestPatientenWacheAuswahl(t *testing.T) {
 	soll := `|{"an":true,"seit":"2024-01-01","aerzte":null,"liste":false}`
 	if m.neu(); !reflect.DeepEqual(gesehen, []string{soll, soll}) {
 		t.Errorf("mit Wahl: %q", gesehen)
+	}
+
+	// Passt die Zuordnung für die Auswahl nicht, geht es ohne sie wieder: Der alte Grund gilt nicht mehr
+	gut := w.lauf
+	w.lauf = func(context.Context, sAuftrag) (sAusgabe, error) { return sAusgabe{Grund: sWerte}, nil }
+	marke("m3")
+	w.weg.auswahl = &sAuswahl{An: true, Seit: "2025-01-01"}
+	w.weiter(uhr, 5*time.Minute, 5)
+	if m.neu(); w.stand.Grund != sWerte {
+		t.Fatal("Grund", w.stand.Grund)
+	}
+	w.lauf = gut
+	marke("m4")
+	w.weiter(uhr, 5*time.Minute, 5)
+	if s := m.neu(); !strings.Contains(s, "teil") || w.stand.Grund != "" {
+		t.Errorf("wieder alle: %q %q", s, w.stand.Grund)
+	}
+	// Ein älterer Agent hat die Marke schon abgehakt, ohne die Wahl zu kennen. Nach seiner Aktualisierung liest er von selbst.
+	w.weg.auswahl = &sAuswahl{An: true, Seit: "2024-01-01"}
+	w.weiter(uhr, 5*time.Minute, 5)
+	if s := m.neu(); !strings.Contains(s, "teil") {
+		t.Errorf("nach der Aktualisierung: %q", s)
+	}
+	// Das Zählen der Kürzel ist danach erledigt und liest nicht noch einmal
+	marke("m5")
+	w.weg.auswahl = &sAuswahl{An: true, Seit: "2024-01-01", Liste: true}
+	w.weiter(uhr, 5*time.Minute, 5)
+	m.neu()
+	w.weg.auswahl = &sAuswahl{An: true, Seit: "2024-01-01"}
+	w.weiter(uhr, 5*time.Minute, 5)
+	if s := m.neu(); s != "" {
+		t.Errorf("nach dem Zählen: %q", s)
 	}
 }

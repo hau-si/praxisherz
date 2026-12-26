@@ -18,3 +18,11 @@ INSERT INTO demo.treffen (nr,akte,mitglied,wann) VALUES
 INSERT INTO demo.posten VALUES ('l1','t1','03230'),('l2','t2','03230'),('l3','t3','03230'),('l4','t4','03230'),('l5','t5','03230'),('l5b','t5b','03230'),('l9','t9','03230'),
  ('l11',  't11',''),('l11b','t11',' '),('l11d','t11',NULL),('l11c','t11c','03230'),('l12','t12','1'),('l13','t13','6'),('l15','t15','0000');
 INSERT INTO demo.verabredung (nr,gast,wann) VALUES ('k7','p7','2027-02-01 09:00+01'),('k1','p1','2026-12-19 09:00+01');
+
+-- Im Zweifel dabei: p16 nimmt teil, ohne dass ein Vertrag dasteht; p17 hat einen Fall ohne Quartal und Beginn; p18 einen Tag, den niemand lesen kann
+INSERT INTO demo.gast (nr,geboren,vorname,nachname,kundennr,sex) SELECT 'p'||n, date '1980-01-01', 'Erika', 'Beispiel'||n, 1000 + n, 2 FROM generate_series(16,18) n;
+INSERT INTO demo.police (nr,person,von,fuer_andere,form) SELECT 'v'||n, 'p'||n, date '2015-01-01', false, 1 FROM generate_series(16,18) n;
+INSERT INTO demo.meldung VALUES ('p16',501,20264,1);
+INSERT INTO demo.akte (nr,sorte,police,quartalszahl,offen_seit) VALUES ('a17',1,'v17',NULL,NULL),('a18',1,'v18',20192,'2019-05-06');
+INSERT INTO demo.treffen (nr,akte,mitglied,wann) VALUES ('t18','a18','arzt-1','0044-03-15 09:00+01 BC');
+INSERT INTO demo.posten VALUES ('l18','t18','03230');

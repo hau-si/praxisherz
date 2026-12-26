@@ -30,6 +30,19 @@ func (a *sAuswahl) text() string {
 	return "|" + string(b)
 }
 
+// merker: womit gelesen wurde, für den Stand der Wache. Das einmalige Zählen der Kürzel ändert eine Wahl nicht.
+func (a *sAuswahl) merker() string {
+	switch {
+	case a == nil || !a.An && !a.Liste:
+		return ""
+	case !a.An:
+		return "liste"
+	}
+	b := *a
+	b.Liste = false
+	return b.text()
+}
+
 // tag: 0 = ohne Grenze. Unlesbares ist ein Fehler: Übergangen gingen mehr Patienten hinaus als gewünscht.
 func (a *sAuswahl) tag() (int32, error) {
 	for _, k := range a.Aerzte {
@@ -99,7 +112,7 @@ func (r *sRechner) auswahlLesen(wahl *sAuswahl, teilnahme *sTeilnahmen) (*sAusge
 			return
 		}
 		q := r.quartalszahl(z)
-		if q >= vorquartal {
+		if q >= vorquartal || q <= 0 { // ohne lesbares Quartal und ohne Beginn: im Zweifel mitnehmen
 			s.immer[r.vertrag[v].patient] = true
 		}
 		k, _ = kennungAus(z.b(0))
@@ -146,6 +159,7 @@ func (r *sRechner) auswahlLesen(wahl *sAuswahl, teilnahme *sTeilnahmen) (*sAusge
 			var ok bool
 			if tag, ok = sZeitTag(b); !ok {
 				r.falschWert(b)
+				s.immer[f.patient] = true // im Zweifel mitnehmen, nicht still auslassen
 				return
 			}
 		}
@@ -175,6 +189,7 @@ func (r *sRechner) auswahlLesen(wahl *sAuswahl, teilnahme *sTeilnahmen) (*sAusge
 			}
 			if tag, ok := sZeitTag(z.b(1)); !ok {
 				r.falschWert(z.b(1))
+				s.immer[p] = true
 			} else if tag >= r.heute {
 				s.immer[p] = true
 			}
@@ -182,7 +197,7 @@ func (r *sRechner) auswahlLesen(wahl *sAuswahl, teilnahme *sTeilnahmen) (*sAusge
 			return nil, err
 		}
 	}
-	for p := range teilnahme.vertrage {
+	for _, p := range r.patient {
 		if r.hzvLaeuft(p, teilnahme) {
 			s.immer[p] = true
 		}
@@ -195,18 +210,15 @@ func (r *sRechner) auswahlLesen(wahl *sAuswahl, teilnahme *sTeilnahmen) (*sAusge
 	return s, nil
 }
 
-// hzvLaeuft: eigener HZV-Vertrag, der läuft oder erst beginnt. Vertretung und Abgelehntes zählen nicht.
+// hzvLaeuft: bestätigte Teilnahme oder, solange ihr Stand nicht klar ist, ein eigener Vertrag, der läuft oder erst beginnt. Vertretung und Abgelehntes zählen nicht.
 func (r *sRechner) hzvLaeuft(p int32, teilnahme *sTeilnahmen) bool {
-	laeuft := false
-	for _, i := range teilnahme.vertrage[p] {
+	if liste, ok := teilnahme.fuer(p); ok {
+		return slices.ContainsFunc(liste, func(h sHzvStand) bool { return h.stand == "aktiv" || h.stand == "bestaetigt" })
+	}
+	return slices.ContainsFunc(teilnahme.vertrage[p], func(i int32) bool {
 		v := &r.vertrag[i]
-		laeuft = laeuft || v.hzv >= 0 && !v.vertretung && (v.ende == 0 || v.ende >= r.heute)
-	}
-	if !laeuft {
-		return false
-	}
-	liste, ok := teilnahme.fuer(p)
-	return !ok || slices.ContainsFunc(liste, func(h sHzvStand) bool { return h.stand == "aktiv" || h.stand == "bestaetigt" })
+		return v.hzv >= 0 && !v.vertretung && (v.ende == 0 || v.ende >= r.heute)
+	})
 }
 
 // anwenden nimmt die Ausgelassenen aus den fertigen Patienten und schreibt die Zahlen in die Lieferung.

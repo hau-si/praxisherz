@@ -2384,9 +2384,10 @@ Anrufliste und Erinnerungen an neue Vorsorge, nicht aber vereinbarte Termine, Re
 1. Das Feld `auswahl` am Weg des Agents: `{"an", "seit", "aerzte", "liste"}`. Es fehlt, solange alle mitkommen und niemand nach den Kürzeln fragt. Mit `an` liefert der Agent nur Patienten mit mindestens einer
    Abrechnungsziffer, ab dem Tag `seit` (er zählt mit, leer = egal wann) und von einem der `aerzte` (leer = alle, `-` = ohne gültiges Kürzel). Beides zusammen heißt: eine Ziffer, für die beides gilt.
 2. Es zählen Ziffern aller Bereiche. Einträge ohne Ziffer und Tage nach der Sicherung zählen nicht. Ein Eintrag ohne Tag gilt am Ende des Quartals seines Falls.
-3. **Immer dabei:** künftiger Termin (nur mit `termin` in der Zuordnung), eigener HZV-Vertrag, der läuft und nicht abgelehnt ist, oder ein Fall im laufenden oder vorigen Quartal.
+3. **Immer dabei:** künftiger Termin (nur mit `termin` in der Zuordnung), bestätigte HZV-Teilnahme oder ein laufender eigener Vertrag ohne klaren Stand, oder ein Fall im laufenden oder vorigen Quartal.
+   Im Zweifel auch: Fall ohne Quartal und Beginn, Tag oder Termin nicht lesbar.
 4. Ausgelassene verlassen den T2med-Server nicht. Der Kopf nennt in `auswahl` die Wahl und nur Zahlen: `alle`, `weg`, `ohne` (nie eine Ziffer), `trotzdem` (nur wegen Punkt 3 dabei), `termine`.
-5. `liste` fragt einmal nach `kuerzel` = `[{"a": "AB", "n": 60}]` im ersten Teil: Kürzel mit der Zahl ihrer Patienten, nur ab 5 Patienten.
+5. `liste` fragt einmal nach `kuerzel` = `[{"a": "AB", "n": 60}]` im ersten Teil: Kürzel mit der Zahl ihrer Patienten, nur ab 5 Patienten. Lässt es sich nicht zählen, kommt die Liste leer, und das Verzeichnis geht trotzdem.
 6. Der Agent sagt in `bereit` `"kann": ["auswahl"]`. Ohne das nimmt die Basis bei gewählter Auswahl nichts an (Grund `agent`), denn ein älterer Agent schickte alle. Eine Lieferung nach einer anderen Wahl verwirft sie (Grund `wahl`).
 
 Eine geänderte Wahl hält einmal an und fragt (`wahl`), dafür nicht wegen weniger, fehlender oder neuer Patienten. Danach gelten die Grenzen wieder. Mit Auswahl entfernt der Abgleich nie jemanden, auch nicht nach der Regel

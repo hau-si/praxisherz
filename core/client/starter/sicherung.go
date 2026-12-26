@@ -324,6 +324,7 @@ type sStand struct {
 	Zuordnung string `json:"zuordnung"`
 	Sicherung string `json:"sicherung"`
 	Marke     string `json:"marke"`
+	Auswahl   string `json:"auswahl,omitempty"`  // nur Verzeichnis: mit welcher Wahl gelesen
 	Ergebnis  string `json:"ergebnis,omitempty"` // Prüfwert der zuletzt angenommenen Lieferung
 	Gesendet  int64  `json:"gesendet,omitempty"` // nur Hinweise
 	Grund     sGrund `json:"grund,omitempty"`
@@ -454,11 +455,13 @@ func (w *sWache) schritt() {
 			_ = json.Unmarshal(b, &w.stand)
 		}
 	}
-	neueMarke := weg.marke != w.stand.Marke
+	wahl := weg.auswahl.merker()
+	andereWahl := wahl != w.stand.Auswahl
+	neueMarke := weg.marke != w.stand.Marke || andereWahl && weg.auswahl != nil && weg.auswahl.An // auch nach der Aktualisierung eines Agents, der die Wahl nicht kannte
 	if !neueMarke && (!imFenster(jetzt) || jetzt.Sub(w.geschaut) < sSehen) {
 		return
 	}
-	neu := sStand{Marke: weg.marke, Sicherung: w.stand.Sicherung, Zuordnung: w.stand.Zuordnung}
+	neu := sStand{Marke: weg.marke, Auswahl: wahl, Sicherung: w.stand.Sicherung, Zuordnung: w.stand.Zuordnung}
 	z, err := zuordnungLaden(w.ordner)
 	if err != nil || z == nil || !z.darf(w.lieferung) {
 		neu.Zuordnung = ""
@@ -472,7 +475,7 @@ func (w *sWache) schritt() {
 	}
 	neueZuordnung := z.Pruef != w.stand.Zuordnung
 	neu.Zuordnung = z.Pruef
-	if !neueZuordnung {
+	if !neueZuordnung && !andereWahl { // eine andere Wahl liest andere Tabellen, dann gilt der alte Grund nicht
 		switch w.stand.Grund {
 		case sAufbau, sWerte: // hilft nur eine neue Zuordnung; „Jetzt lesen“ zeigt den Grund noch einmal
 			w.melden(weg, neu, w.stand.Grund)

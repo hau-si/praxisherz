@@ -72,6 +72,10 @@ $liefern($lieferung($alle) + ['kuerzel' => [['a' => 'AB', 'n' => 60], ['a' => 'C
 check(array_column($stand('kuerzel')['liste'], 'n', 'a') === ['AB' => 60, 'CD' => 40, '-' => 5] && !array_key_exists('auswahl', $weg()), 'Kürzel gemerkt, danach nicht mehr gefragt');
 $h = $seite(); check(str_contains($h, 'value="AB"> AB') && str_contains($h, 'ohne gültiges Kürzel') && !str_contains($h, 'Altpatienten im Verzeichnis'), 'Kürzel zum Ankreuzen');
 
+// Ließ sich nichts zählen (leere Liste), ist die Nachfrage erledigt und das Verzeichnis trotzdem da
+$vorher = $stand('kuerzel'); $schalter(['aktion' => 'auswahl-liste']); check($liefern($lieferung($alle) + ['kuerzel' => []])['ok'] === true && !array_key_exists('auswahl', $weg()) && str_contains($seite(), 'ließ sich kein Arzt zählen'), 'nichts zu zählen');
+$schalter(['aktion' => 'auswahl-liste']); $liefern($lieferung($alle) + ['kuerzel' => $vorher['liste']]);
+
 // ---- Wahl speichern: neue Marke, ein laufendes Lesen nach der alten Wahl gilt nicht
 $m = $weg()['marke'];
 check($schalter(['aktion' => 'auswahl', 'patienten' => 'ziffer', 'seit' => '2024-01-01', 'aerzte' => ['CD', 'AB']])->status === 303 && $weg()['auswahl']['aerzte'] === ['AB', 'CD'] && $weg()['marke'] !== $m, 'Datum und Ärzte');
@@ -115,14 +119,15 @@ $recall = new Recall($env->db, new Zeiten($env->db), $env->dir); $recall->vormer
 $besuch()->speichern($rid('3012'), ['klingel' => 'Musterklingel'], 'Test');
 new Kontaktliste($env->db, $env->dir); (new PDO('sqlite:' . $env->dir . '/kontaktliste.sqlite'))->exec('INSERT INTO punkte (rid, text, zeit, geaendert) VALUES (' . $rid('3013') . ", 'Rückruf', 1, 1)");
 $setz(3014, "handy = ''"); $besuch()->ausSicherung([$rid('3014') => ['chronisch' => 1, 'pflegegrad' => 1, 'hzv_stand' => 'vertretung', 'hzv_quartal' => '2026-4', 'hzv_name' => 'AOK_XX_HZV']], 'T2med-Sicherung');      // kommt alles aus T2med: hält nicht
-$h = $seite(); check(str_contains($h, '49 Patienten stehen') && str_contains($h, '13 davon bleiben') && str_contains($h, 'data-loeschen="36 Altpatienten entfernen?"'), 'Zahlen vor dem Entfernen (3006 zählt nicht mehr als aus T2med)' . (preg_match('/\S+ Patienten stehen.{0,900}/s', $h, $t) ? strip_tags($t[0]) : ''));
+$besuch()->speichern($rid('3015'), ['pflegegrad' => 1], 'Test');
+$h = $seite(); check(str_contains($h, '49 Patienten stehen') && str_contains($h, '14 davon bleiben') && str_contains($h, 'data-loeschen="35 Altpatienten entfernen?"'), 'Zahlen vor dem Entfernen (3006 zählt nicht mehr als aus T2med)' . (preg_match('/\S+ Patienten stehen.{0,900}/s', $h, $t) ? strip_tags($t[0]) : ''));
 $g = $stand('grund')['fehlen'];
-check($schalter(['aktion' => 'altpatienten'])->status === 303 && $da() === array_map(strval(...), [...range(3000, 3013), ...$neue]), 'entfernt: ' . implode(' ', array_slice($da(), 0, 20)));
-check($stand('grund')['fehlen'] === $g - 36 && $besuch()->patient(1)['klingel'] === '' && str_contains($seite(), '13 davon bleiben') && !str_contains($seite(), 'aus dem Verzeichnis entfernen</button>'), 'danach nichts mehr zu entfernen');
-check($schalter(['aktion' => 'altpatienten'])->status === 303 && count($da()) === 64, 'noch einmal ändert nichts');
+check($schalter(['aktion' => 'altpatienten'])->status === 303 && $da() === array_map(strval(...), [...range(3000, 3013), 3015, ...$neue]), 'entfernt: ' . implode(' ', array_slice($da(), 0, 20)));
+check($stand('grund')['fehlen'] === $g - 35 && $besuch()->patient(1)['klingel'] === '' && str_contains($seite(), '14 davon bleiben') && !str_contains($seite(), 'aus dem Verzeichnis entfernen</button>'), 'danach nichts mehr zu entfernen');
+check($schalter(['aktion' => 'altpatienten'])->status === 303 && count($da()) === 65, 'noch einmal ändert nichts');
 // Eine nicht lesbare Datei: im Zweifel niemanden entfernen
 $liefern($lieferung(array_slice($neue, 1), $wahl)); file_put_contents($env->dir . '/kaputt.sqlite', str_repeat('keine Datenbank ', 100));
-check($schalter(['aktion' => 'altpatienten'])->status === 422 && count($da()) === 64 && str_contains($seite(), 'kann gerade nicht prüfen'), 'unlesbar: niemand entfernt'); unlink($env->dir . '/kaputt.sqlite');
+check($schalter(['aktion' => 'altpatienten'])->status === 422 && count($da()) === 65 && str_contains($seite(), 'kann gerade nicht prüfen'), 'unlesbar: niemand entfernt'); unlink($env->dir . '/kaputt.sqlite');
 
 // ---- Kommt einer wieder, ist er von selbst da und kein Altpatient mehr
 check(!in_array('3020', $da(), true), 'war entfernt'); $liefern($lieferung([...$neue, 3020], $wahl)); check($stand('lauf') === null && in_array('3020', $da(), true), 'mit neuer Leistung wieder da');
@@ -137,5 +142,5 @@ foreach ([['weg' => 99], ['alle' => 100, 'weg' => 100, 'trotzdem' => 1], ['ohne'
 // ---- Ausschalten: Kürzel und Liste weg, die Wahl bleibt (sonst kämen nach dem nächsten Einschalten alle)
 $schalter(['aktion' => 'aus']); check($stand('kuerzel') === null && !is_file($datei) && $stand('auswahl')['an'] === true && str_contains($seite(), 'ohne gültiges Kürzel'), 'ausgeschaltet');
 $log = implode('', preg_grep('/verzeichnis-abgleich/', file($env->audit->path())) ?: []);
-check(str_contains($log, 'Altpatienten entfernt: 36') && !preg_match('/Probe|Test\d|\b30\d\d\b/', $log), 'Protokoll nur mit Zahlen');
+check(str_contains($log, 'Altpatienten entfernt: 35') && !preg_match('/Probe|Test\d|\b30\d\d\b/', $log), 'Protokoll nur mit Zahlen');
 echo "verzeichnis_auswahl.php: alles in Ordnung\n";

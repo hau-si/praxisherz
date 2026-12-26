@@ -7,7 +7,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -67,7 +69,12 @@ func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnu
 	if auswahl != nil {
 		was = "auswahl"
 	}
-	if err := r.pruefen(was); err != nil {
+	err := r.pruefen(was)
+	zaehlen := auswahl == nil || auswahl.An // sonst nur die Liste der Kürzel: Sie hält das Verzeichnis nie auf
+	if err == sAufbau && !zaehlen {
+		auswahl, err = nil, r.pruefen("verzeichnis")
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := r.stammdaten(); err != nil {
@@ -77,7 +84,11 @@ func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnu
 	if err != nil {
 		return nil, err
 	}
+	fehl, stellen := r.fehl, maps.Clone(r.stellen)
 	gewaehlt, err := r.auswahlLesen(auswahl, teilnahme)
+	if errors.Is(err, sWerte) && !zaehlen {
+		gewaehlt, err, r.fehl, r.stellen = nil, nil, fehl, stellen
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -170,6 +181,9 @@ func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnu
 	if pins != nil {
 		l.kopf["pinwahl"] = pins.wahl
 		l.erster = map[string]any{"pins": pins.liste(nummern)}
+	}
+	if gewaehlt == nil && !zaehlen {
+		l.zusatz("kuerzel", []sKuerzelZahl{}) // ließ sich nicht zählen
 	}
 	gewaehlt.anwenden(l, nummern, fertig)
 	l.patienten = nachNummer(nummern, fertig)

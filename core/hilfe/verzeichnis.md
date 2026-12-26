@@ -100,7 +100,7 @@ In T2med stehen oft noch Patienten von früher, etwa von einem Vorgänger. Beim 
 Tragen Sie bei „seit“ ein, ab wann eine Ziffer zählt, zum Beispiel den Tag Ihrer Übernahme. Bleibt das Feld leer, zählt jede Ziffer.
 
 #### Auf Wunsch nur bestimmte Ärzte
-Klicken Sie auf [[Nach Ärzten auswählen]]. Nach dem nächsten Lesen stehen dort die Kürzel mit der Zahl ihrer Patienten, ab fünf. Kreuzen Sie die Ärzte an, deren Ziffern zählen sollen.
+Klicken Sie auf [[Nach Ärzten auswählen]]. Nach dem nächsten Lesen stehen dort die Kürzel mit der Zahl ihrer Patienten, ab fünf. Kreuzen Sie die Ärzte an, deren Ziffern zählen sollen. Kommt später ein Arzt dazu, kreuzen Sie ihn auch an.
 
 #### Speichern und ansehen
 Klicken Sie auf [[Auswahl speichern]]. Der T2med-Server liest neu. Danach sehen Sie, wie viele Patienten mitkommen und wie viele ausgelassen sind. Übernommen wird erst mit [[Übernehmen]].
@@ -109,7 +109,7 @@ Klicken Sie auf [[Auswahl speichern]]. Der T2med-Server liest neu. Danach sehen 
 - **Ein Altpatient kommt wieder:** Sobald eine Ziffer eingetragen ist, steht er nach der nächsten Sicherung von selbst im Verzeichnis.
 - **Altpatienten stehen schon im Verzeichnis:** Sie bleiben, werden aber nicht mehr aktualisiert. Unter „Welche Patienten?“ können Sie sie entfernen. Wer dort etwas von Hand Eingetragenes, einen Wunsch, eine Einwilligung, ein Heim, einen Recall oder einen Hausbesuch hat, bleibt immer.
 
-> Klappt nicht: Steht dort „Der Agent auf dem T2med-Server ist zu alt“, aktualisieren Sie ihn zuerst. Bis dahin übernimmt Praxisherz nichts.
+> Klappt nicht: Steht dort „Der Agent auf dem T2med-Server ist zu alt“, aktualisieren Sie ihn und klicken Sie dann auf „Jetzt lesen“. Bis dahin übernimmt Praxisherz nichts.
 
 ## Nummer eines Krankenhauses oder Pflegeheims speichern {#feste-nummern}
 

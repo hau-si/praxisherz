@@ -137,6 +137,7 @@ final class Patientenauswahl {
 
     /** Steht in den Angaben zum Hausbesuch etwas, das nicht aus der Datensicherung kommt? Der Pflegegrad 1 heißt dort nur „eingetragen“. */
     private static function vonHand(array $z): bool {
+        if (!in_array((string)($z['wer'] ?? ''), ['', VerzeichnisAbgleich::WER], true)) return true;          // zuletzt hat es jemand gespeichert
         foreach (Besuchsdaten::leer() as $k => $leer) {
             if (in_array($k, self::AUS_T2MED, true) || !array_key_exists($k, $z) || (string)$z[$k] === (string)$leer) continue;
             if (($k === 'hzv' && ($z['hzv_quelle'] ?? '') === 't2med') || ($k === 'pflegegrad' && (int)$z[$k] === 1)) continue;
