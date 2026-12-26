@@ -121,6 +121,7 @@ main[dir=rtl] .option{text-align:right}
 .s-folge{margin-top:.7rem;padding-inline-start:.8rem;border-inline-start:3px solid #bcd9d0}
 .s-zeile .hinweis,.s-zeile .text,.s-zeile .fehler,.s-zeile .teile,.s-zeile .enden{margin:0}.s-zeile .fehler{padding:.5rem .8rem}
 .s-wahl,.seite .wahl.status{display:flex;flex-wrap:wrap;gap:.45rem}
+.seite{overflow-wrap:break-word}
 .seite .option{width:auto;max-width:100%;min-width:0;flex:1 1 auto;min-height:2.9rem;padding:.45rem .9rem;justify-content:center;text-align:center;overflow-wrap:anywhere;hyphens:auto}.seite .option>span{min-width:0}
 .s-wahl.gleich .option{flex-basis:0}
 .seite .option.mehr{flex:0 1 auto;gap:.45rem}.seite .option.mehr[aria-pressed=true]::after{margin:0;color:inherit}

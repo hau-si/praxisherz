@@ -76,11 +76,11 @@ class KalenderZeiten(unittest.TestCase):
             self.bild(s, f'tag-formular-{breite}')
             s.locator('#andere').get_by_role('button', name='Speichern').click()
             expect(s.locator('.kal-sperre')).to_contain_text('Akuttermin 08:00–09:00, 16:00–17:00 (sonst 08:00–09:00)')
-            self.assertEqual(s.locator('.kal-tag .kal-z.frei').count(), frei + 12)
+            expect(s.locator('.kal-tag .kal-z.frei')).to_have_count(frei + 12)
             self.bild(s, f'tag-andere-{breite}')
             s.get_by_role('button', name='Wieder wie immer').click()
             expect(s.locator('.kal-sperre')).to_have_count(0)
-            self.assertEqual(s.locator('.kal-tag .kal-z.frei').count(), frei)
+            expect(s.locator('.kal-tag .kal-z.frei')).to_have_count(frei)
             # Unterbesetzt: ein Klick hin, ein Klick zurück
             s.get_by_role('button', name='Unterbesetzt').click()
             expect(s.locator('.kal-sperre')).to_contain_text('Unterbesetzt: Akuttermin nur jede zweite Zeit.')

@@ -64,7 +64,8 @@ class KalenderAnlass(Basis):
         self.waehlen(s, '[data-kal-patient]')
         self.assertTrue(s.locator('input[name=bogen]').is_checked())
         self.bild(s, 'vergeben-1400')
-        s.get_by_role('button', name='Termin vergeben', exact=False).last.click()
+        with s.expect_navigation():
+            s.get_by_role('button', name='Termin vergeben', exact=False).last.click()
         s.locator('p.notice, .notice').first.wait_for()
         self.assertIn('Fragebogen', s.locator('main').inner_text())
         tag = self.php('antwort')

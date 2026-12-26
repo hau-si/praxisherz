@@ -9,6 +9,7 @@
 - **Mit dem Modul Auswertung** (ab 0.1.0-beta.8) zählen die Angaben dort mit. Weitergegeben werden nur feste Werte zur Patientennummer, nie Name, Krankheit oder freier Text.
 - **Neue Patienten ohne Patientennummer:** Die Angaben warten am Bogen und gehen von selbst hinüber, sobald die Nummer feststeht: beim Ablegen in T2med oder wenn im Verzeichnis genau ein Patient mit diesem Namen und Geburtsdatum steht. Bei mehreren wählen Sie dort „Patient wählen“.
 - Weitere Sprachen, die Sie selbst angelegt haben, zeigen die neuen Fragen auf Deutsch, bis Sie sie übersetzen. Der Briefkasten braucht keine neue Fassung. Nach dem Update einmal `sudo bash installer/install.sh`. Übersetzungen nicht von Muttersprachlern geprüft; nicht auf der VM geprüft.
+- **Briefkasten 0.1.0-beta.33 ist freiwillig:** Bei sehr großer Schrift am Handy brechen lange Wörter jetzt um.
 
 ## 0.1.0-beta.119
 

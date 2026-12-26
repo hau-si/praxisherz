@@ -1,5 +1,9 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.33
+
+- **Behoben:** Bei sehr großer Schrift am Handy konnte ein langes Wort wie „Gesundheitsuntersuchung“ die Seite breiter machen als den Bildschirm. Es bricht jetzt um. Diese Fassung ist freiwillig, alles andere läuft auch mit der bisherigen.
+
 ## 0.1.0-beta.32
 
 - **Tablet verbinden:** Der QR-Code gilt nur einmal und 60 Minuten. Das Tablet denkt sich danach ein eigenes Geheimnis aus, das der Briefkasten nicht lesen kann. Schon verbundene Tablets laufen weiter.
