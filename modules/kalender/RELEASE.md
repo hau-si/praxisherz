@@ -7,7 +7,7 @@ Alles, was nach außen geht oder von selbst handelt, ist ab Werk aus.
 - **Nach dem Update einmal nötig:** `sudo bash installer/install.sh` (neue Dienste für Warteliste und Anrufe, neue Austauschordner).
 - **Kontrolltermin mit einem Klick:** Aus dem Sono-Befund oder über „Offen im Recall“ kommen Wunschzeit und Terminart mit. Ist der Termin vergeben, ist die Erinnerung erledigt; wird er abgesagt, kommt sie wieder.
 - **Stichwort:** „Was braucht der Patient?“ findet Terminart, Dauer und Fragebogen. Die Antworten des Bogens stehen am Termin. Eine KI hilft auf Wunsch, wenn die Liste nichts findet; sie bekommt nur das Stichwort.
-- **Warteliste:** Wird etwas frei, bieten Sie es per SMS mit Frist an, einem nach dem anderen. Zugesagt wird am Telefon.
+- **Warteliste:** Wird etwas frei, bieten Sie es per SMS mit Frist an, einem nach dem anderen. Zugesagt wird am Telefon. Wer inzwischen selbst gebucht hat, bekommt kein Angebot mehr.
 - **Reihen:** auch im Abstand von Monaten; mit „ab hier alle“ verlegen Sie den Rest auf einmal.
 - **Automatischer Anruf vor dem Termin** für Patienten ohne SMS und E-Mail, nur mit Zustimmung. Tag und Uhrzeit sagt der Computer erst nach dem Geburtsdatum. „Probe anrufen“ geht vor dem Einschalten. Braucht Telefon ab 0.1.0-beta.220.
 - **Regeln je Terminart** (Alter, Versicherung, Höchstzahl) und „Bitte ansprechen“ sind nur Hinweise fürs Team. Eine Online-Sperre gibt es nur nach einem Gespräch und mit dem neuen Recht „Online-Sperre“, das niemand von selbst hat.

@@ -23,7 +23,7 @@ final class Termine {
      * Termin vergeben. $in: terminart, beginn (Unix) oder tag + uhr („10:05“), patient {nummer, vorname, nachname, geburtsdatum}, handy, Angaben (siehe Angaben::pruefen),
      * einschieben (bewusst auch außerhalb der Terminzeiten oder doppelt), mehr (bewusst trotz Rückfrage: unterbesetzt, Luft oder Höchstzahl), kennung (32 Hex aus dem Formular: derselbe Klick zweimal
      * ergibt nur einen Termin), quelle (Vorgabe team), au_fragen (AU gewünscht, Tage nicht bekannt),
-     * schon (die Seite hat seine anderen Termine gezeigt). Wirft Belegt oder InvalidArgumentException.
+     * schon (die Seite hat seine anderen Termine gezeigt), angebot (true = hält nur eine Zeit für die Warteliste, siehe zugesagt()). Wirft Belegt oder InvalidArgumentException.
      * @return array{id:int, neu:bool, hinweise:list<string>}
      */
     public static function vergeben(\PraxisherzModul $k, array $in, string $wer): array {
@@ -49,7 +49,7 @@ final class Termine {
             $platz = self::platz($art, $tag, $minute, $paket, !empty($in['einschieben']), !empty($in['mehr']), 0, self::beiWem($in));
             if ($platz['trotz'] !== '') { $daten['trotz'] = $platz['trotz']; $hinweise[] = 'Eingeschoben trotz: ' . $platz['trotz'] . '.'; }
             $person = self::person($k, $patient);
-            $id = self::anlegen($k, $kennung, $art, $tag, $platz, $person, $quelle, $daten, $a['anliegen']);
+            $id = self::anlegen($k, $kennung, $art, $tag, $platz, $person, $quelle, $daten, $a['anliegen'], null, 1, ($in['angebot'] ?? null) === true);
             Speicher::verlauf($k, $id, $person, $platz['eingeschoben'] ? 'eingeschoben' : 'vergeben', $wer);
             return ['id' => $id, 'neu' => true, 'hinweise' => $hinweise];
         });
@@ -98,7 +98,7 @@ final class Termine {
     }
 
     /** Termin und Kästchen anlegen (in der Schreibsperre). @param list<int> $anliegen */
-    private static function anlegen(\PraxisherzModul $k, string $kennung, array $art, string $tag, array $platz, int $person, string $quelle, array $daten, array $anliegen, ?int $ersetzt = null, int $fassung = 1): int {
+    private static function anlegen(\PraxisherzModul $k, string $kennung, array $art, string $tag, array $platz, int $person, string $quelle, array $daten, array $anliegen, ?int $ersetzt = null, int $fassung = 1, bool $angebot = false): int {
         // Bei wem? Das steht an den Kästchen; für „Zurückholen“ nach einer Absage merkt es sich auch der Termin
         $leute = Ressourcen::bedarf((string)$art['kennung'])['personen'];
         unset($daten['bei']);
@@ -113,9 +113,16 @@ final class Termine {
         $id = (int)Speicher::pdo()->lastInsertId();
         self::belegen($id, $art, $platz);
         foreach ($anliegen as $a) Speicher::tun('INSERT INTO termin_anliegen(termin, anliegen) VALUES(?, ?)', [$id, $a]);
-        if ($ersetzt === null) Terminlink::ueberholt($person, (string)$art['kennung']);
-        Ausfall::neuerTermin($person, (string)$art['kennung'], $id);
+        if ($ersetzt === null && !$angebot) Terminlink::ueberholt($person, (string)$art['kennung']);
+        if (!$angebot) Ausfall::neuerTermin($person, (string)$art['kennung'], $id);
         return $id;
+    }
+
+    /** Das Angebot der Warteliste ist zugesagt (in der Schreibsperre): Erst jetzt hat der Patient einen Termin, und ein offener Link oder ein Anruf in der Telefonliste erübrigt sich. */
+    public static function zugesagt(int $id): void {
+        if (!($t = Speicher::zeile('SELECT person, terminart FROM termine WHERE id = ?', [$id]))) return;
+        Terminlink::ueberholt((int)$t['person'], (string)$t['terminart']);
+        Ausfall::neuerTermin((int)$t['person'], (string)$t['terminart'], $id);
     }
 
     private static function doppelt(\PDOException $e): bool { return ($e->errorInfo[1] ?? 0) === 19; }

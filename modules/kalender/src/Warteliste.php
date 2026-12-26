@@ -55,6 +55,7 @@ final class Warteliste {
         $h = in_array($in['warte_haelfte'] ?? '', ['vm', 'nm'], true) ? $in['warte_haelfte'] : '';
         $notiz = is_string($in['warte_notiz'] ?? null) ? mb_substr(trim((string)preg_replace('/\s+/u', ' ', $in['warte_notiz'])), 0, 200) : '';
         $daten = $k->verschluesseln((string)json_encode(Kontakt::angabe($p, $in['handy'] ?? '', 'team') + ['notiz' => $notiz], JSON_UNESCAPED_UNICODE), 'termin');
+        self::abgleichen($k);                                                                       // hat er inzwischen einen Termin bekommen, beginnt das Warten neu
         $e = Speicher::schreiben(static function () use ($k, $art, $p, $tage, $w, $h, $daten, $wer): array {
             $person = Termine::person($k, $p);
             $werte = [$daten, Zeit::heute(), Zeit::plus(Zeit::heute(), $tage), json_encode(['tage' => $w, 'haelfte' => $h]), mb_substr($wer, 0, 120)];
@@ -79,7 +80,11 @@ final class Warteliste {
 
     /** $angebot = nur dieses laufende Angebot, 0 = nur, wer noch wartet: Der Dienst kann in demselben Augenblick anbieten oder freigeben. @return bool false = steht nicht mehr so da */
     private static function beenden(int $id, string $stand, int $angebot = 0): bool {
-        return Speicher::tun("UPDATE warteliste SET stand = ?, beendet = ? WHERE id = ? AND " . ($angebot ? "stand = 'angeboten' AND angebot = ?" : "stand = 'wartet'"), [$stand, Zeit::jetzt(), $id, ...($angebot ? [$angebot] : [])]) > 0;
+        return Speicher::schreiben(static function () use ($id, $stand, $angebot): bool {
+            $ja = Speicher::tun("UPDATE warteliste SET stand = ?, beendet = ? WHERE id = ? AND " . ($angebot ? "stand = 'angeboten' AND angebot = ?" : "stand = 'wartet'"), [$stand, Zeit::jetzt(), $id, ...($angebot ? [$angebot] : [])]) > 0;
+            if ($ja && $angebot && $stand === 'fertig') Termine::zugesagt($angebot);
+            return $ja;
+        });
     }
 
     // ---- Lesen ------------------------------------------------------------------------------------------------------
@@ -126,21 +131,33 @@ final class Warteliste {
     // ---- Was passt? -------------------------------------------------------------------------------------------------
 
     /**
-     * Freie Zeiten, die zu den Wünschen passen, früheste zuerst: noch nicht angeboten und so weit weg, dass Frist und Weg hineinpassen. $merk = schon gerechnete Tage je Terminart.
+     * Freie Zeiten, die zu den Wünschen passen, früheste zuerst: noch nicht angeboten, nicht gerade von ihm selbst abgesagt oder verlegt und so weit weg, dass Frist und Weg hineinpassen. Von selbst
+     * kommt nur, was vor dem Termin liegt, den er schon hat. $merk = schon gerechnete Tage je Terminart.
      * @return list<array{beginn:int, tag:string, uhr:string}>
      */
     public static function passend(array $w, array $paket, int $anzahl, array &$merk): array {
         $o = []; $ab = Zeit::jetzt() + self::frist() * 60 + self::WEG;
         $bis = min($w['bis'], Zeit::plus(Zeit::heute(), self::VORAUS));
+        [$weg, $hat] = self::eigene($w);
         for ($tag = max($w['von'], Zeit::heute()); $tag <= $bis && count($o) < $anzahl; $tag = Zeit::plus($tag, 1)) {
             if ($w['tage'] && !in_array(Zeit::wochentag($tag), $w['tage'], true)) continue;
             foreach ($merk[$w['terminart']][$tag] ??= self::freie($w['terminart'], $tag, $paket) as $p) {
-                if ($p['beginn'] < $ab || in_array($p['beginn'], $w['abgelehnt'], true) || ($w['haelfte'] !== '' && ($w['haelfte'] === 'vm') !== ($p['uhr'] < '12:00'))) continue;
+                if ($p['beginn'] < $ab || in_array($p['beginn'], $weg, true) || $p['beginn'] >= $hat || ($w['haelfte'] !== '' && ($w['haelfte'] === 'vm') !== ($p['uhr'] < '12:00'))) continue;
                 $o[] = $p;
                 if (count($o) >= $anzahl) break;
             }
         }
         return $o;
+    }
+
+    /** @return array{0:list<int>, 1:int} Zeiten, die nicht mehr infrage kommen, und (nur „von selbst“) der letzte Termin dieser Art, den er schon hat */
+    private static function eigene(array $w): array {
+        $weg = $w['abgelehnt']; $hat = 0;
+        foreach (Speicher::zeilen('SELECT id, beginn, stand FROM termine WHERE person = ? AND terminart = ? AND beginn > ?', [$w['person'], $w['terminart'], Zeit::jetzt()]) as $t) {
+            if ($t['stand'] === 'verlegt' || ($t['stand'] === 'abgesagt' && Termine::aufWunsch((int)$t['id']))) $weg[] = (int)$t['beginn'];
+            elseif (in_array($t['stand'], Termine::OFFEN, true) && (int)$t['id'] !== $w['angebot']) $hat = max($hat, (int)$t['beginn']);
+        }
+        return [$weg, $hat && self::modus() === 'selbst' ? $hat : PHP_INT_MAX];
     }
 
     /** @return list<array{beginn:int, tag:string, uhr:string}> */
@@ -187,7 +204,7 @@ final class Warteliste {
         $s = self::sms($w);
         $termin = Speicher::schreiben(static function () use ($k, $w, $beginn, $wer, $bis, $s): int {
             if (Speicher::zahl("SELECT COUNT(*) FROM warteliste WHERE person = ? AND stand = 'angeboten'", [$w['person']])) throw new \InvalidArgumentException('Dieser Patient hat schon ein Angebot.');
-            $t = Termine::vergeben($k, ['terminart' => $w['terminart'], 'beginn' => $beginn, 'patient' => $w['patient'], 'handy' => $s['handy'], 'schon' => true, 'notiz' => $w['notiz']], $wer)['id'];
+            $t = Termine::vergeben($k, ['terminart' => $w['terminart'], 'beginn' => $beginn, 'patient' => $w['patient'], 'handy' => $s['handy'], 'schon' => true, 'angebot' => true, 'notiz' => $w['notiz']], $wer)['id'];
             if (!Speicher::tun("UPDATE warteliste SET stand = 'angeboten', angebot = ?, angebot_bis = CAST(? AS INTEGER) WHERE id = ? AND stand = 'wartet'", [$t, $bis, $w['id']])) throw new \InvalidArgumentException('Dieser Patient hat schon ein Angebot.');
             return $t;
         });
@@ -248,13 +265,15 @@ final class Warteliste {
 
     // ---- Dienst -----------------------------------------------------------------------------------------------------
 
-    /** Angebote nachziehen: Frist um, Termin von Hand abgesagt, verlegt oder schon da; Wartezeit zu Ende. @return int Zahl der Änderungen */
+    /** Angebote nachziehen: Frist um, Termin von Hand abgesagt, verlegt oder schon da; seit dem Vormerken auf anderem Weg einen Termin bekommen (Homepage, Link, Telefon); Wartezeit zu Ende. @return int Zahl der Änderungen */
     public static function abgleichen(\PraxisherzModul $k): int {
         $n = 0;
         foreach (Speicher::zeilen("SELECT w.id, w.angebot, w.angebot_bis, t.stand AS termin_stand FROM warteliste w LEFT JOIN termine t ON t.id = w.angebot WHERE w.stand = 'angeboten'") as $w) {
             if (in_array($w['termin_stand'], ['da', 'fertig', 'verlegt', 'nicht_erschienen'], true)) $n += (int)self::beenden((int)$w['id'], 'fertig', (int)$w['angebot']);
             elseif (!in_array($w['termin_stand'], ['gebucht', 'vorgemerkt'], true) || (int)$w['angebot_bis'] <= Zeit::jetzt()) $n += (int)self::freigeben($k, (int)$w['id'], (int)$w['angebot'], 'Praxisherz', true);
         }
+        $hat = "stand = 'wartet' AND EXISTS (SELECT 1 FROM termine t WHERE t.person = warteliste.person AND t.terminart = warteliste.terminart AND t.ersetzt IS NULL AND t.vereinbart > warteliste.zeit AND t.stand IN ('vorgemerkt', 'gebucht', 'da', 'fertig'))";
+        if (Speicher::zahl('SELECT COUNT(*) FROM warteliste WHERE ' . $hat)) $n += Speicher::tun("UPDATE warteliste SET stand = 'fertig', beendet = ? WHERE " . $hat, [Zeit::jetzt()]);
         if (Speicher::zahl("SELECT COUNT(*) FROM warteliste WHERE stand = 'wartet' AND bis < ?", [Zeit::heute()])) $n += Speicher::tun("UPDATE warteliste SET stand = 'weg', beendet = ? WHERE stand = 'wartet' AND bis < ?", [Zeit::jetzt(), Zeit::heute()]);
         if ($n) self::markeSetzen();
         return $n;
