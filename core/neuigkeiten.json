@@ -21,6 +21,12 @@
         "modul": "admin"
       },
       {
+        "titel": "Recall und Warteliste arbeiten zusammen",
+        "text": "Nimmt ein Patient über die Warteliste einen Termin an, ist die passende Erinnerung im Recall von selbst erledigt. Dafür muss am Anlass die Terminart gewählt sein.",
+        "link": "/verwaltung/recall",
+        "modul": "kalender"
+      },
+      {
         "titel": "Einrichtung in Hellblau",
         "text": "Ist das Menü links hellblau, sind Sie in der Einrichtung.",
         "link": "",

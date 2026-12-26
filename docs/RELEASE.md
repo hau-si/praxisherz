@@ -2,7 +2,7 @@
 
 ## 0.22.0-beta.499
 
-- **Zuerst die Basis, dann die Module aktualisieren:** Auswertung 0.1.0-beta.4, Kasse 2.3.4-beta.171, Telefon 0.1.0-beta.223, Fragebogen 0.1.0-beta.119, Dokumente 0.1.0-beta.89, Sono 0.1.0-beta.66, Terminzettel 1.3.0-beta.58.
+- **Zuerst die Basis, dann die Module aktualisieren:** Auswertung 0.1.0-beta.4, Kasse 2.3.4-beta.171, Telefon 0.1.0-beta.223, Fragebogen 0.1.0-beta.119, Dokumente 0.1.0-beta.89, Sono 0.1.0-beta.66, Terminzettel 1.3.0-beta.58, Kalender 0.1.0-beta.12.
 - **T2med-Server:** Dort das Paket (Praxisherz-Setup.exe) einmal neu ausführen, wenn Sie eine Zuordnungsdatei selbst hochladen wollen oder den genauen Stand des Lesens sehen möchten.
 - **Einrichtung erkennbar:** Das Menü ist hellblau, solange Sie in der Einrichtung sind, auch in der schmalen Leiste und am Handy.
 
@@ -13,6 +13,13 @@
 - **Zuordnungsdatei selbst hochladen:** in der Karte „Zuordnung“ auswählen oder hineinziehen, ohne Lizenzserver. Es gilt die zuletzt geladene oder hochgeladene. Am T2med-Server fragt der Agent ausdrücklich nach, weil diese Datei nicht vom Hersteller unterschrieben ist; dort steht die Prüfsumme zum Vergleichen. Ein Nein merkt er sich.
 - Wer die Datei mit den Summen und die Zuordnungsdatei verwechselt, liest, wohin sie gehört, auch im Fenster am T2med-Server.
 - Verzeichnis: Der Abgleich aus der T2med-Sicherung und das Einlesen einer Liste sind getrennt.
+
+**Recall und Warteliste**
+
+- Nimmt ein Patient über die Warteliste im Kalender einen Termin an, wird die passende offene Erinnerung von selbst abgehakt; er wird nicht mehr angeschrieben. Passend heißt: Am Anlass ist genau diese Terminart gewählt. Andere Erinnerungen bleiben offen.
+- Hat der Anlass keine Terminart oder passen mehrere, steht in der Liste „Hat Termin am …“ mit dem Knopf „Abhaken“.
+- Unter „Erledigt“ steht, warum von selbst abgehakt wurde, mit Rückgängig. Wird der Termin abgesagt oder erscheint der Patient nicht, ist die Erinnerung wieder offen.
+- Eine Nachricht, die zu einem vergebenen Termin noch im Ausgang wartet, wird zurückgeholt. Die Datenbank des Recalls stellt sich selbst um (Fassung 5).
 
 **Praxisherz-Agent 2.33.0**
 
