@@ -21,6 +21,8 @@ if (!$admin) {
 $log = Join-Path $env:TEMP 'praxisherz-einrichtung.log'
 try { Start-Transcript -Path $log -Force | Out-Null } catch { }
 trap {
+    # Abbruch: Der Agent, den dieses Skript angehalten hat, soll weiterlaufen.
+    if ($task -and (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue)) { Enable-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue | Out-Null; Start-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue }
     Write-Host ''
     Write-Host ('FEHLER: ' + $_) -ForegroundColor Red
     Write-Host ('Protokoll: ' + $log)
@@ -69,9 +71,13 @@ function FruehereFassungEntfernen {
     }
 }
 
-# Laufenden Agent anhalten, damit das Programm ersetzt werden kann.
+# Laufenden Agent anhalten, damit das Programm ersetzt werden kann. Abschalten: Sonst startet ihn die Aufgabe (alle 5 Minuten) mitten in
+# der Einrichtung, und er meldet sich gleichzeitig mit ihr an. Register-ScheduledTask weiter unten schaltet sie wieder ein.
 $task = 'Praxisherz-Agent'
-if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) { Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue }
+if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
+    Disable-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue | Out-Null
+    Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+}
 Get-Process praxisherz-starter -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 FruehereFassungEntfernen
 
@@ -192,11 +198,21 @@ function ServernameSichern {
 ServernameSichern
 
 # Agent bei Praxisherz anmelden (eigener Zugang für diesen PC, nur für System und Administratoren lesbar).
-$out = & $exe --anmelden 2>&1
-if ($LASTEXITCODE -ne 0) { throw ('Anmelden bei Praxisherz fehlgeschlagen: ' + ($out -join ' ')) }
-& icacls.exe (Join-Path $daten 'agent.json') /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
-Say 'ok' ([string]@($out)[0])
-$wartet = ($out -join ' ') -match 'Noch ein Schritt'   # neuer PC: ein Admin muss ihn freigeben
+# Das Programm hat kein Konsolenfenster: PowerShell wartet mit „&“ nicht auf sein Ende und kennt weder Ausgabe noch Ergebnis. Deshalb so:
+function StarterRufen($argument) {
+    $aus = [IO.Path]::GetTempFileName(); $fehl = [IO.Path]::GetTempFileName()
+    try {
+        $p = Start-Process -FilePath $exe -ArgumentList $argument -Wait -PassThru -RedirectStandardOutput $aus -RedirectStandardError $fehl
+        return @{ Code = $p.ExitCode; Text = (@([IO.File]::ReadAllText($aus), [IO.File]::ReadAllText($fehl)) -join ' ').Trim() }
+    } finally { Remove-Item -LiteralPath $aus, $fehl -Force -ErrorAction SilentlyContinue }
+}
+$anmelden = StarterRufen '--anmelden'
+if ($anmelden.Code -ne 0) { throw ('Anmelden bei Praxisherz fehlgeschlagen: ' + $anmelden.Text) }
+if (!(Test-Path -LiteralPath $agentDatei)) { throw 'Anmelden bei Praxisherz fehlgeschlagen: Der Zugang dieses PCs (agent.json) wurde nicht gespeichert.' }
+$out = @($anmelden.Text -split '\r?\n')
+& icacls.exe $agentDatei /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+Say 'ok' ($out -join ' ')
+$wartet = $anmelden.Text -match 'Noch ein Schritt'   # neuer PC: ein Admin muss ihn freigeben
 
 # Dienst: geplante Aufgabe mit Systemrechten beim Start des PCs, startet nach Ende oder Aktualisierung neu.
 $action = New-ScheduledTaskAction -Execute $exe -Argument '--dienst'
@@ -208,7 +224,7 @@ Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Princi
 Start-ScheduledTask -TaskName $task
 # Eintrag unter Einstellungen → Apps mit „Deinstallieren“ (Skript liegt beim Programm).
 Copy-Item deinstallieren.ps1 (Join-Path $prog 'deinstallieren.ps1') -Force
-$ver = try { ((& $exe --version) -split '\s+')[1] } catch { '' }
+$ver = try { ((StarterRufen '--version').Text -split '\s+')[1] } catch { '' }
 $un = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Praxisherz-Agent'
 New-Item -Force $un | Out-Null
 $werte = @{ DisplayName = 'Praxisherz-Agent'; DisplayVersion = [string]$ver; Publisher = 'Praxisherz'; DisplayIcon = $exe; InstallLocation = $prog
@@ -226,4 +242,6 @@ else { Write-Host 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden; k
 Write-Host 'Für „Akte öffnen“: in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei C:\Praxisherz\GDT\AUFRUFi.gdt eintragen.'
 if ($wartet) { Write-Host ''; Write-Host "Noch ein Schritt: Dieser PC ($env:COMPUTERNAME) wartet auf die Freigabe. In Praxisherz unter Einrichtung → Arbeitsplätze auf „Freigeben“ klicken; danach geht es hier von selbst weiter." -ForegroundColor Yellow }
 try { Stop-Transcript | Out-Null } catch { }
+# Marke für Praxisherz-Setup.exe: Ab hier darf das Fenster auch mit dem X geschlossen werden.
+try { [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'fertig'), 'ok') } catch { }
 Read-Host 'Zum Schließen die Eingabetaste drücken'

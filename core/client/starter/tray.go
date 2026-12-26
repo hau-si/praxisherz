@@ -141,6 +141,8 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 		switch {
 		case len(s.Drucker) == 0:
 			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", "keine virtuellen Drucker in Praxisherz", Grau})
+		case s.DruckerOk && strings.HasPrefix(s.DruckerTxt, druckerServerText):
+			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", "auf diesem Server nicht eingerichtet (meist nicht nötig)", Grau})
 		case s.DruckerOk:
 			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", strings.Join(s.Drucker, ", "), Gruen})
 		default:
@@ -269,3 +271,6 @@ func gdtAnzeige() string {
 	}
 	return `C:\Praxisherz\GDT`
 }
+
+// druckerServerText: Anfang der Meldung von drucker-agent.ps1 auf einem Windows Server ohne „Internetdruckclient“.
+const druckerServerText = "Drucker: auf diesem Windows Server nicht eingerichtet"

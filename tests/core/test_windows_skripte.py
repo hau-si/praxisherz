@@ -48,6 +48,16 @@ class FruehereFassung(unittest.TestCase):
             self.assertIn(teil, linux)
 
 
+    def test_anmeldung_wird_abgewartet(self):
+        """Das Programm hat kein Konsolenfenster, „& $exe“ wartet nicht: Agent und Einrichtung meldeten sich gleichzeitig an, der Agent blieb rot
+        (Meldung des Nutzers 26.12.2026). Ausgeführt auf echtem Windows in scripts/windows-einrichtung-probe.ps1."""
+        s = (CLIENT / 'install-windows.ps1').read_text(encoding='utf-8-sig')
+        self.assertNotRegex(s, r'& \$exe\b')
+        self.assertIn("StarterRufen '--anmelden'", s)
+        self.assertLess(s.index('Disable-ScheduledTask'), s.index("StarterRufen '--anmelden'"))
+        self.assertLess(s.index("StarterRufen '--anmelden'"), s.index('Register-ScheduledTask -TaskName'))
+        self.assertLess(s.rindex("'fertig'"), s.rindex('Read-Host'))
+
     def test_sicherung_lesen(self):
         """T2med-Sicherung (starter/sicherung.go): Beim erneuten Einrichten behält die Zuordnung ihre engen Rechte, eine untergeschobene fliegt vorher heraus;
         Linux startet den Dienst mit dem neuen Programm und räumt beim Entfernen auf."""

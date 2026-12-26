@@ -9,6 +9,12 @@
         "modul": "admin"
       },
       {
+        "titel": "Altpatienten aus T2med auslassen",
+        "text": "Beim nächtlichen Abgleich des Verzeichnisses kommen auf Wunsch nur Patienten mit einer Abrechnungsziffer seit einem Datum. Vorher bitte den Agent auf dem T2med-Server aktualisieren.",
+        "link": "/verwaltung/t2med?reiter=auswertung#auswahl",
+        "modul": "admin"
+      },
+      {
         "titel": "Firewall mit einem Klick",
         "text": "Ist die Firewall noch aus, schalten Sie sie mit einem Klick ein und bestätigen kurz. Neue Server haben sie von Anfang an.",
         "link": "/verwaltung/sicherheit?bereich=firewall",

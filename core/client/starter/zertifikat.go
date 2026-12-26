@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"time"
 )
@@ -118,7 +119,18 @@ func (a *Agent) zertVorbereiten() error {
 	return nil
 }
 
+// zugangNeu: In agent.json steht inzwischen ein anderer Zugang (das Paket wurde noch einmal ausgeführt). Der im Speicher gilt dann nicht mehr.
+func (a *Agent) zugangNeu() bool {
+	data, err := os.ReadFile(filepath.Join(a.Ordner, "agent.json"))
+	var ac AgentConfig
+	return err == nil && json.Unmarshal(data, &ac) == nil && idRe.MatchString(ac.ID) && tokenRe.MatchString(ac.Token) &&
+		a.ac.Token != "" && ac.Token != a.ac.Token
+}
+
 func (a *Agent) zugangSpeichern() error {
+	if a.zugangNeu() {
+		return errors.New("dieser PC wurde inzwischen neu angemeldet") // den neuen Zugang nicht mit dem alten überschreiben
+	}
 	data, _ := json.MarshalIndent(a.ac, "", "  ")
 	return schreibeGeheim(filepath.Join(a.Ordner, "agent.json"), data)
 }

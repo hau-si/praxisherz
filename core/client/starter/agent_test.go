@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -881,5 +882,64 @@ func TestStarterNenntPlatz(t *testing.T) {
 	platz = "alt"
 	if _, _ = starten(cfg, "/starter/kasse", map[string]any{}, true, srv.Client()); platz != "" {
 		t.Fatal("ohne Kennung kein Kopf")
+	}
+}
+
+// Die Einrichtung läuft noch einmal, während der Agent schon arbeitet: Er übernimmt den neuen Zugang selbst (früher blieb er bis zum
+// Neustart ohne Verbindung) und überschreibt ihn nie mit seinem alten.
+func TestNeuerZugangWaehrendDesBetriebs(t *testing.T) {
+	alt, neu := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	var gilt atomic.Value
+	gilt.Store(alt)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+gilt.Load().(string) {
+			w.WriteHeader(401)
+			w.Write([]byte(`{"error":"Arbeitsplatz unbekannt oder entfernt."}`))
+			return
+		}
+		w.Write([]byte(`{"auftraege":[],"stand":"s1"}`))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	sum := sha256.Sum256(srv.Certificate().Raw)
+	cfg, _ := json.Marshal(map[string]any{"server_url": srv.URL, "launcher_key": strings.Repeat("0123456789abcdef", 2), "certificate_sha256": hex.EncodeToString(sum[:]), "aktionen": map[string]string{}})
+	os.WriteFile(filepath.Join(dir, "client.json"), cfg, 0o600)
+	zugang := func(token string) {
+		os.WriteFile(filepath.Join(dir, "agent.json"), []byte(`{"id":"0123456789abcdef","token":"`+token+`","name":"Empfang"}`), 0o600)
+	}
+	zugang(alt)
+	a := &Agent{Ordner: dir, Plattform: &testPlattform{ordner: dir}}
+	if err := a.Laden(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Schritt(); err != nil || a.zugangNachladen() {
+		t.Fatalf("erster Zugang: %v", err)
+	}
+	gilt.Store(neu)
+	zugang(neu)
+	if err := a.zugangSpeichern(); err == nil {
+		t.Fatal("alter Zugang überschreibt den neuen")
+	}
+	if err := a.Schritt(); err == nil {
+		t.Fatal("alter Zugang gilt noch")
+	}
+	if !a.zugangNachladen() || a.ac.Token != neu || a.stand != "" {
+		t.Fatal("neuer Zugang nicht übernommen")
+	}
+	if err := a.Schritt(); err != nil {
+		t.Fatalf("nach dem Übernehmen: %v", err)
+	}
+}
+
+// Windows Server ohne „Internetdruckclient“ (Meldung des Nutzers 26.12.2026): kein Neustart des Druckdienstes, im Symbol grau statt gelb.
+func TestDruckerAufWindowsServer(t *testing.T) {
+	s := druckerSkriptText()
+	if !strings.Contains(s, druckerServerText) || strings.Index(s, druckerServerText) > strings.LastIndex(s, "\n    SpoolerNeu") {
+		t.Fatal("Prüfung auf Windows Server fehlt oder kommt nach dem Neustart des Druckdienstes")
+	}
+	jetzt := time.Now()
+	v := AnsichtBauen(Status{Zeit: jetzt.Unix(), Verbunden: true, Aufrufe: 1, Zertifikat: true, Drucker: []string{"vFax"}, DruckerOk: true, DruckerTxt: druckerServerText + " (…)"}, true, jetzt)
+	if v.Farbe != Gruen {
+		t.Fatalf("Farbe %d: %+v", v.Farbe, v.Zeilen)
 	}
 }

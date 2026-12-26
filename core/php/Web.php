@@ -5307,6 +5307,15 @@ final class Web {
                 case 'aus': $a->ausschalten($admin); $log('aus'); $text = 'Ausgeschaltet. Der T2med-Server liefert nichts mehr.'; break;
                 case 'lesen': $a->schalter()->lesen(); $log('lesen'); $text = 'Der T2med-Server liest gleich. Das dauert meist wenige Minuten.'; break;
                 case 'nacht-an': case 'nacht-aus': $an = $r->field('aktion') === 'nacht-an'; $a->nachtsSetzen($an); $log($an ? 'nachts an' : 'nachts aus'); $text = $an ? 'Abgeglichen wird jetzt jede Nacht von selbst.' : 'Übernommen wird nur noch nach Ihrer Bestätigung.'; break;
+                case 'auswahl':
+                    $neu = $a->auswahlSetzen($r->field('patienten', 6) === 'ziffer', $r->field('seit', 10), $r->list('aerzte')); $w = $a->auswahl->stand();
+                    if ($neu) $log('Auswahl: ' . ($w['an'] ? 'mit Ziffer' . ($w['seit'] !== '' ? ' seit ' . $w['seit'] : '') . ', ' . (count($w['aerzte']) ?: 'alle') . ' Ärzte' : 'alle Patienten'));
+                    $text = !$neu ? 'Die Auswahl ist unverändert.' : ($a->schalter()->conf()['an'] ? 'Gespeichert. Der T2med-Server liest gleich noch einmal. Danach sehen Sie hier, wie viele Patienten mitkommen.' : 'Gespeichert. Die Auswahl gilt, sobald Sie einschalten.');
+                    break;
+                case 'auswahl-liste': $a->auswahlListe(); $log('Ärzte zählen'); $text = 'Der T2med-Server zählt gleich die Patienten je Arzt.'; break;
+                case 'altpatienten':
+                    $z = $a->altEntfernen(); $log('Altpatienten entfernt: ' . $z['weg'] . ', behalten: ' . $z['bleibt']);
+                    $text = $z['weg'] . ' Altpatienten entfernt' . ($z['bleibt'] > 0 ? ', ' . $z['bleibt'] . ' bleiben, weil etwas an ihnen hängt.' : '.'); break;
                 case 'pins-an': $a->pinsSetzen(true, $a->pins()['wahl'], $admin); $log('Pins an'); $text = 'Der T2med-Server liest gleich die Namen der Pins.'; break;
                 case 'pins-aus': $a->pinsSetzen(false, [], $admin); $log('Pins aus'); $text = 'Pins werden nicht mehr gelesen.'; break;
                 case 'pins-wahl': $a->pinsSetzen(true, $r->list('pins'), $admin); $log('Pins gewählt: ' . count($a->pins()['wahl'])); $text = 'Gespeichert. Der T2med-Server liest gleich noch einmal.'; break;

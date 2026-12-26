@@ -73,3 +73,16 @@ func paketEntpacken(zr *zip.Reader, ziel string) error {
 	}
 	return nil
 }
+
+// setupEnde: Meldung nach dem Ende der Einrichtung, "" = alles gut. Wer das fertige Fenster mit dem X schließt, beendet PowerShell mit
+// 0xC000013A; das ist kein Fehler (die Einrichtung legt vorher die Datei „fertig“ ins Paket).
+func setupEnde(code uint32, dir string) string {
+	_, err := os.Stat(filepath.Join(dir, "fertig"))
+	switch {
+	case code == 0 || code == 0xC000013A && err == nil:
+		return ""
+	case code == 0xC000013A:
+		return "Das Fenster wurde geschlossen, bevor die Einrichtung fertig war. Bitte Praxisherz-Setup noch einmal starten und warten, bis „eingerichtet“ dort steht."
+	}
+	return fmt.Sprintf("Die Einrichtung ist mit Fehler %d beendet. Bitte die Meldungen im Fenster bzw. das Protokoll %%TEMP%%\\praxisherz-einrichtung.log prüfen.", code)
+}

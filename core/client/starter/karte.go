@@ -350,7 +350,7 @@ func (k *Kartenwaechter) Schleife(stop <-chan struct{}, an func() bool) {
 }
 
 // kartenServer: Gespräch über /agent/karte mit dem Zugang des Agents.
-func kartenServer(verbindung func() (string, *http.Client), token string) func(KartenAnfrage) (KartenAntwort, error) {
+func kartenServer(verbindung func() (string, *http.Client), token func() string) func(KartenAnfrage) (KartenAntwort, error) {
 	return func(a KartenAnfrage) (KartenAntwort, error) {
 		var r KartenAntwort
 		adresse, client := verbindung()
@@ -358,7 +358,7 @@ func kartenServer(verbindung func() (string, *http.Client), token string) func(K
 		if err != nil {
 			return r, err
 		}
-		if err := anfrage(client, http.MethodPost, adresse+"/agent/karte", "Bearer "+token, body, &r); err != nil {
+		if err := anfrage(client, http.MethodPost, adresse+"/agent/karte", "Bearer "+token(), body, &r); err != nil {
 			return r, err
 		}
 		if !r.Fertig && r.Vorgang == "" {

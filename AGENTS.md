@@ -68,6 +68,12 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Briefe:** `invoice_inbox.brief_wartet` (Kasse DB 42), `src/Briefe.php`, Seite `/kasse/briefe`; gesetzt in derselben Transaktion wie die Rechnung. Einstellung `letterxpress.bestaetigen`, Vorgabe an.
 - Nur mit Tests und Vorschau geprüft, nicht auf der VM, nicht mit echten Geräten, Webspace oder Versand.
 
+### Altpatienten auslassen, Agent nennt unpassende Stellen (Basis beta.498, Agent 2.32.0; Wünsche des Nutzers 26.12.2026)
+
+- **Auswahl:** `core/php/Patientenauswahl.php`, im Agent `sicherung_auswahl.go`. Gefiltert wird nur im Agent; im Zweifel kommt ein Patient mit. Agent ohne `kann: ['auswahl']` ⇒ nichts annehmen. Entfernt wird nur mit eigenem Knopf; **neue Merkmale, die einen Patienten im Verzeichnis halten sollen, dort eintragen.**
+- **Unpassendes:** jede Zählung über `r.falsch|falschWert` (`sicherung_stellen.go`), nie `r.fehl++`; Werte nur als Form („99-99“). An Praxisherz geht nur das Kennwort.
+- **Einrichtung Windows:** Das Programm hat kein Konsolenfenster; in `install-windows.ps1` deshalb nur `StarterRufen`, nie `& $exe`. `scripts/windows-einrichtung-probe.ps1` läuft im windows-Job.
+
 ### Recall und Termine (Basis beta.496, Kalender beta.10, Sono beta.63, Kasse beta.168)
 
 - `core/php/RecallAblauf.php` (Teil von `Recall`: Tagesliste, Nachfassen, Terminlink, Meldungen; vor `Recall.php` laden), `recall.sqlite` Fassung 4. Je Patient und Anlass höchstens ein offener Eintrag (Index `posten_offen`): gesammelt auf „offen“ nur mit `UPDATE OR IGNORE`. `posten.vorher` holt den Stand nach einer Absage zurück. Von selbst höchstens zwei Nachrichten je Erinnerung.

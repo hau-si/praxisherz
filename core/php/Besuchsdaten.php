@@ -271,7 +271,7 @@ final class Besuchsdaten {
     public function aufraeumen(): void {
         foreach (['angaben' => ['rid', 'patient'], 'heime' => ['rid', 'fest'], 'stockwerke' => ['bid', 'bereich']] as $t => [$k, $art]) {
             $alle = array_map('intval', array_column($this->pdo->query("SELECT $k AS k FROM $t")->fetchAll(), 'k'));
-            foreach (array_diff($alle, Verzeichnis::nochDa($alle, $art)) as $weg) $this->pdo->prepare("DELETE FROM $t WHERE $k = ?")->execute([$weg]);
+            foreach (array_chunk(array_diff($alle, Verzeichnis::nochDa($alle, $art)), 400) as $weg) $this->pdo->exec("DELETE FROM $t WHERE $k IN (" . implode(',', $weg) . ')');          // nach „Altpatienten entfernen“ Zehntausende
         }
     }
 

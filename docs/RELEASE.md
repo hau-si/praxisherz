@@ -23,6 +23,17 @@
 
 - Zeigt „wartet auf Freigabe“ am Symbol und läuft danach von selbst weiter. Das Paket noch einmal auszuführen behält einen gültigen Zugang; nur kopierte oder unbekannte PCs melden sich neu an.
 - Nennt bei Aufrufen seinen PC und erklärt eine Ablehnung verständlich.
+- Windows: Die Einrichtung wartet auf das Anmelden. Vorher konnte der Agent danach ohne Verbindung bleiben, bis er neu gestartet wurde. Einen neuen Zugang übernimmt er jetzt auch im laufenden Betrieb.
+- Windows Server ohne Internetdruckclient: Der Agent richtet dort keine Drucker ein und startet den Druckdienst nicht mehr immer wieder neu.
+- Passt eine Datensicherung nicht zur Zuordnung, nennt das Protokoll am T2med-Server die Stellen, ohne Werte und ohne Patientendaten.
+
+**Patientenverzeichnis aus T2med: Altpatienten auslassen**
+
+- Unter Einrichtung → T2med → Zahlen aus T2med, „Welche Patienten?“: Statt aller Patienten kommen auf Wunsch nur die mit mindestens einer Abrechnungsziffer, seit einem Datum Ihrer Wahl und nur von bestimmten Ärzten. Ab Werk kommen weiter alle.
+- Wer einen künftigen Termin, eine laufende HZV-Teilnahme oder einen Fall in diesem oder dem vorigen Quartal hat, ist immer dabei; im Zweifel kommt der Patient mit. Kommt ein Altpatient wieder, steht er nach der nächsten Sicherung von selbst im Verzeichnis.
+- Ausgelassene Patienten verlassen den T2med-Server nicht. Wie viele es sind, steht in der Vorschau.
+- Altpatienten, die schon im Verzeichnis stehen, entfernen Sie dort mit einem eigenen Knopf. Wer von Hand Eingetragenes, einen Wunsch, eine Einwilligung, ein Heim, einen Recall, einen Hausbesuch oder einen Rückruf hat, bleibt. Offenes in einem Modul, etwa ein Anliegen, prüft der Knopf nicht.
+- Dafür muss auf dem T2med-Server einmal das neue Paket ausgeführt werden. Kann der Agent dort noch niemanden auslassen, übernimmt Praxisherz nichts und sagt es.
 
 Datenbanken: Basis Fassung 12, Kasse Fassung 42, Fragebogen Fassung 25. Nur mit Tests und Vorschau geprüft, nicht auf der VM; Agent für Windows und macOS nur gebaut, dort nicht ausgeführt.
 
