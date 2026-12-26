@@ -588,7 +588,11 @@ func (a *Agent) Schritt() error {
 		meldung["karte"] = a.karten.Liegt() // Lebenszeichen: ohne es gilt die Karte auf dem Server als abgenommen
 	}
 	meldung["zuordnung"] = a.geladen.melden(a.Ordner)
-	meldung["datensicherung"] = a.angaben.melden(a.Ordner, time.Now())
+	sicherung := a.angaben.melden(a.Ordner, time.Now())
+	if len(sicherung) > 0 {
+		a.sicherung.bericht(sicherung)
+	}
+	meldung["datensicherung"] = sicherung
 	body, _ := json.Marshal(meldung)
 	var r struct {
 		Auftraege []Auftrag `json:"auftraege"`

@@ -24,6 +24,8 @@ final class PatientenSeite {
     private function daten(): BesuchsdatenSeite { return $this->daten ??= new BesuchsdatenSeite(null, false, $this->csrf); }
 
     public function __construct(private string $csrf, private bool $admin, private bool $fragebogen = false, private bool $geri = false, private ?\Closure $entfernung = null) {}
+    /** Abgleich aus der T2med-Sicherung (VerzeichnisAbgleich): '' = aus, 'an' = mit Bestätigung, 'nachts' = von selbst */
+    public string $abgleich = '';
 
     /** $ueber = überfällige Punkte der Listen „Für den nächsten Kontakt“; ohne solche fehlt der Reiter. */
     public static function werkzeuge(string $ansicht, string $art, int $ueber = 0): string {
@@ -537,14 +539,19 @@ final class PatientenSeite {
 
     /** Liste aus T2med einlesen: Datei wählen (Hochladen in Teilen über core.js, [data-vz-ablage]). */
     public function einlesen(array $st): string {
-        return '<section class="card"><h3>Liste aus T2med einlesen</h3>'
+        $weg = ' <a href="' . VerzeichnisAbgleichSeite::HIER . '">' . ($this->abgleich === '' ? 'Dort einschalten' : 'Dort ansehen') . '</a>';
+        return '<section class="card" id="abgleich"><h3>Von selbst abgleichen</h3>' . V::quellen('sicherung') . '<p>' . match ($this->abgleich) {
+                'nachts' => '<span class="tag ok">an</span> Das Verzeichnis gleicht sich jede Nacht von selbst ab. Listen müssen Sie nicht mehr einlesen.',
+                'an' => '<span class="tag ok">an</span> Der T2med-Server liefert nach jeder Sicherung. Übernommen wird, was ein Admin bestätigt.',
+                default => '<span class="tag opt">aus</span> Praxisherz kann das Verzeichnis nachts aus der Datensicherung von T2med abgleichen. Dann brauchen Sie die Listen unten nicht.' } . ($this->admin ? $weg : ' Einstellen kann das ein Admin unter Einrichtung → T2med → Zahlen aus T2med.') . '</p></section>'
+            . '<section class="card"><h3>Liste aus T2med einlesen</h3>' . V::quellen('datei')
             . '<ol><li>In T2med die Patientensuche so einstellen, dass sie alle Patienten zeigt, und das Ergebnis als Liste (CSV) ausgeben.</li>'
             . '<li>Die Datei hier auswählen oder auf die Fläche ziehen. Praxisherz zeigt zuerst, was sich ändern würde – eingelesen wird erst nach Ihrer Bestätigung.</li></ol>'
             . $this->ablage('einlesen', 'Auch große Listen (80 000 Patienten und mehr, bis ' . intdiv(Verzeichnis::IMPORT_MAX, 1_000_000) . ' MB).')
             . '<p class="muted">Gebraucht werden die Spalten Patientennummer, Vorname, Nachname, Geburtsdatum, Geschlecht, „E-Mail“ und „Telefon (…)“ – in der Patientensuche von T2med vor dem Ausgeben einblenden. Alles andere in der Datei wird nicht gespeichert; '
             . 'die Datei selbst wird nach dem Einlesen gelöscht. Die Nummern bleiben, wie sie in T2med stehen.'
             . ($st['zeit'] > 1 ? ' Zuletzt eingelesen am ' . date('d.m.Y, H:i', $st['zeit']) . ' Uhr.' : '') . '</p></section>'
-            . '<section class="card" id="privat"><h3>Privatpatienten und HZV-Patienten markieren</h3>'
+            . '<section class="card" id="privat"><h3>Privatpatienten und HZV-Patienten markieren</h3>' . V::quellen('datei')
             . '<ol><li>In T2med eine Patientensuche anlegen, die nur diese Patienten zeigt, und das Ergebnis als Liste (CSV) ausgeben. Die Spalte „Patientennummer“ genügt, besser auch „Geburtsdatum“.</li>'
             . '<li>Die Datei auf die passende Fläche ziehen oder dort auswählen. Zuerst kommt eine Übersicht, markiert wird erst nach Ihrer Bestätigung.</li></ol><div class="form-zwei">'
             . '<div data-vz-feld><h4>Privat</h4>' . $this->ablage('privat', 'Alle in dieser Liste bekommen „Privat“. Sonst ändert sich nichts.') . '</div>'
@@ -663,7 +670,7 @@ final class PatientenSeite {
     /** So geht erneutes Einlesen, und die Regeln dafür (ändern nur Admins). */
     private function regelnKarte(): string {
         $r = Verzeichnis::regeln();
-        $o = '<section class="card" id="regeln"><h2>' . V::icon('aktualisieren') . ' Erneut einlesen</h2><details class="how"><summary>So geht es</summary><ul>'
+        $o = '<section class="card" id="regeln"><h2>' . V::icon('aktualisieren') . ' Erneut einlesen</h2>' . V::quellen(['datei', 'sicherung'], 'Quelle', 'Die Regeln gelten für beide.') . '<details class="how"><summary>So geht es</summary><ul>'
             . '<li>Neue Liste aus T2med einfach wieder unter „Liste einlesen“ hochladen (z. B. einmal im Monat). Erkannt wird jeder Patient an seiner <strong>Patientennummer</strong>.</li>'
             . '<li><strong>Neu</strong> in T2med: wird ergänzt. <strong>Unverändert</strong> seit dem letzten Einlesen: bleibt, wie er ist – auch mit Ihren Änderungen.</li>'
             . '<li><strong>In T2med geändert</strong> und hier nicht von Hand bearbeitet: Name, Geburtsdatum, Telefonnummern und E-Mail kommen aus T2med.</li>'

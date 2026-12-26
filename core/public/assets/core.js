@@ -6353,3 +6353,34 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   }
   setTimeout(fragen, takt);
 })();
+
+// Einrichtung → T2med → Zahlen aus T2med: Der Stand auf den Karten erneuert sich von selbst (T2medLieferstand). Solange etwas läuft alle 5 Sekunden, sonst jede Minute. Getauscht wird
+// nur der Standblock, damit nichts verloren geht, was gerade jemand eintippt. Kommt eine Lieferung zum Prüfen an, lädt die Seite neu, wenn in der Karte noch nichts geändert ist.
+(function () {
+  'use strict';
+  var bloecke = function () { return Array.prototype.slice.call(document.querySelectorAll('[data-t2-stand]')); };
+  if (!bloecke().length || !window.fetch) return;
+  var getippt = false, main = document.querySelector('main');
+  main.addEventListener('input', function () { getippt = true; });
+  function takt() { return bloecke().some(function (b) { return b.dataset.laeuft === '1'; }) ? 5000 : 60000; }
+  function fragen() {
+    if (document.hidden) { setTimeout(fragen, 2000); return; }
+    fetch('/verwaltung/t2med/stand', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) {
+      return r.ok && !r.redirected ? r.json() : null;
+    }).then(function (a) {
+      if (!a || !a.stand) return;
+      bloecke().forEach(function (alt) {
+        var html = a.stand[alt.dataset.t2Stand], kiste = document.createElement('template');
+        if (!html) return;
+        kiste.innerHTML = html;
+        var neu = kiste.content.firstElementChild;
+        if (!neu || neu.isEqualNode(alt)) return;
+        var laedt = neu.dataset.lage === 'pruefen' && alt.dataset.lage !== 'pruefen' && !getippt;
+        // Den Block selbst behalten: Vorleseprogramme sagen nur an, was sich in einem bekannten role="status" ändert
+        alt.className = neu.className; alt.dataset.lage = neu.dataset.lage; alt.dataset.laeuft = neu.dataset.laeuft; alt.replaceChildren.apply(alt, Array.prototype.slice.call(neu.childNodes));
+        if (laedt) { location.hash = alt.dataset.t2Stand; location.reload(); }
+      });
+    }).catch(function () { /* nächster Versuch */ }).then(function () { setTimeout(fragen, takt()); });
+  }
+  setTimeout(fragen, takt());
+})();

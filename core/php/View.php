@@ -127,6 +127,8 @@ final class View {
         ['T2med: Zugang je Modul (FHIR, ohne Aufruf, GDT)', '/verwaltung/t2med?reiter=zugang', 'T2med', 'zugang gdt fhir ohne aufruf freigabe geraet geraetedatei import json'],
         ['T2med: Drittanbieter, Aufrufadressen', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'aufruf adresse drittanbieter fhir url'],
         ['T2med: Patientenübersicht mit einem Klick aus der Akte', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'patientenübersicht aus t2med öffnen knopf akte telefon-patient deep link aufruf übersicht patient'],
+        ['T2med: Was kommt woher? (Sicherung, FHIR, GDT, Datei)', '/verwaltung/t2med#woher', 'T2med', 'quelle quellen woher kommen die daten aus der sicherung per fhir per gdt aus einer datei von hand unterschied übersicht an aus'],
+        ['T2med: Stand der Zahlen aus der Sicherung (gelesen, nicht geklappt)', '/verwaltung/t2med?reiter=auswertung#zahlen', 'T2med', 'stand jetzt lesen dauer wie lange dauert der abgleich keine patienten angezeigt erfolgsmeldung fehlermeldung wartet liest gerade zuletzt gelesen nicht geklappt'],
         ['T2med: Fenster „Offene Ziffern“ am PC', '/verwaltung/t2med?reiter=auswertung#fenster', 'T2med', 'offene ziffern fenster popup abrechnung heute ansprechen klick in t2med ohne klick ist da hinweise patient'],
         ['T2med: Medikamente und Impfungen aus der Akte', '/verwaltung/t2med#akte-lesen', 'T2med', 'medikationsplan medikamentenplan medikamente tabletten impfungen impfung akte lesen eakte testpatient freigabe anlage 2 hausbesuch patientenübersicht'],
         ['T2med: Akte probelesen (Testpatient)', '/verwaltung/t2med#probelesen', 'T2med', 'akte lesen eakte probe testpatient medikationsplan impfungen aufbau fhir'],
@@ -526,6 +528,11 @@ final class View {
 
     /** Hilfe an Ort und Stelle: „?“-Knopf neben einer Überschrift oder Beschriftung. */
     public static function hilfe(string $text): string { return Symbole::hilfe($text); }
+
+    /** Marke bzw. Zeile zur Quelle (aus der T2med-Sicherung, per FHIR, per GDT, aus einer Datei, von Hand): Symbole::QUELLEN. */
+    public static function quelle(string $art): string { return Symbole::quelle($art); }
+    /** @param string|list<string> $arten */
+    public static function quellen(string|array $arten, string $wort = 'Quelle', string $dazu = ''): string { return Symbole::quellen($arten, $wort, $dazu); }
 
     public static function icon(string $href, string $fallback = 'app'): string {
         $key = strtok($href, '?#') ?: $href;

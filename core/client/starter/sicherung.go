@@ -397,6 +397,8 @@ type sWache struct {
 	prozesse         func() []string
 	lauf             func(context.Context, sAuftrag) (sAusgabe, error)
 	takt             time.Duration
+	liest            time.Time // seit wann gerade gelesen wird (mu)
+	haelt            bool      // wartet, weil T2med selbst sichert (mu)
 }
 
 func neueWache(ordner, programm, lieferung string) *sWache {
@@ -408,6 +410,37 @@ func (w *sWache) setzen(weg *sWeg) {
 	w.mu.Lock()
 	w.weg = weg
 	w.mu.Unlock()
+}
+
+func (w *sWache) wartet(ja bool) {
+	w.mu.Lock()
+	w.haelt = ja
+	w.mu.Unlock()
+}
+
+func (w *sWache) liestSeit(t time.Time) {
+	w.mu.Lock()
+	w.liest = t
+	w.mu.Unlock()
+}
+
+// bericht: was gerade geschieht, für die Karten in Praxisherz (Feld „datensicherung“ der Abfrage). Nur Kennwörter und Uhrzeiten.
+func (w sWachen) bericht(m map[string]any) {
+	liest, haelt := map[string]int64{}, false
+	for n, x := range w {
+		x.mu.Lock()
+		if x.weg != nil && !x.liest.IsZero() {
+			liest[n] = x.liest.Unix()
+		}
+		haelt = haelt || x.weg != nil && x.haelt
+		x.mu.Unlock()
+	}
+	if len(liest) > 0 {
+		m["liest"] = liest
+	}
+	if haelt {
+		m["haelt"] = true
+	}
 }
 
 func (w *sWache) wegJetzt() *sWeg {
@@ -507,7 +540,9 @@ func (w *sWache) schritt() {
 			}
 		}
 	}
-	if gesperrt(z, jetzt, w.prozesse) {
+	ruht := gesperrt(z, jetzt, w.prozesse)
+	w.wartet(ruht && neueMarke) // nur, wenn in Praxisherz jemand darauf wartet
+	if ruht {
 		return // gleich wieder nachsehen
 	}
 	dateien, err := sicherungenFinden(z, jetzt)
@@ -663,6 +698,8 @@ func (w *sWache) fehler(jetzt time.Time, err error) {
 
 // lesen: neueste Sicherung, bei einer beschädigten die davor. ok = false: abgebrochen, ohne Ergebnis.
 func (w *sWache) lesen(z *sZuordnung, dateien []sDatei, a sAuftrag) (e sAusgabe, d sDatei, ok bool) {
+	w.liestSeit(w.jetzt())
+	defer w.liestSeit(time.Time{})
 	for _, d = range dateien {
 		ctx, stop := context.WithCancel(context.Background())
 		ende := make(chan struct{})

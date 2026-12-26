@@ -209,6 +209,7 @@ const ROUTEN = [
     '/verwaltung/verbindungen' => [['GET', '/verwaltung/verbindungen', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/verbindungen', K_ADMIN, ['post' => ['aktion' => 'sms', 'schluessel' => 'erfunden'], 'ausgelassen' => 'ändert Zugangsdaten']]],
     '/verwaltung/verbindungen/avv' => [['GET', '/verwaltung/verbindungen/avv?v=sms', K_ADMIN, ['ok' => [200, 404]]]],
     '/verwaltung/t2med' => [['GET', '/verwaltung/t2med', K_ADMIN, ['ok' => [200, 503]]]],
+    '/verwaltung/t2med/stand' => [['GET', '/verwaltung/t2med/stand', K_ADMIN, ['ok' => [200, 503]]]],
     '/verwaltung/t2med/verzeichnis' => [['POST', '/verwaltung/t2med/verzeichnis', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/hinweise' => [['POST', '/verwaltung/t2med/hinweise', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/datensicherung' => [['POST', '/verwaltung/t2med/datensicherung', K_ADMIN, ['post' => ['aktion' => 'suchen', 'pc' => 'x'], 'ok' => [422, 503]]]],

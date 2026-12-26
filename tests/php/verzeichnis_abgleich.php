@@ -197,7 +197,7 @@ $liefern(['zuordnung' => str_repeat('a', 16)] + $viele); check($stand('lauf')['s
 foreach (['leer' => ['patienten' => []] + $viele, 'doppelt' => ['patienten' => [...$viele['patienten'], $viele['patienten'][3]]] + $viele] as $was => $x) { check($liefern($x, 2)['ok'] === false && $stand('fehler')['grund'] === 'format' && $stand('lauf') === null, "abgelehnt: $was"); }
 $a = $sagt(['action' => 'bereit', 'zuordnung' => $d['zuordnung'], 'sicherung' => str_repeat('b', 64), 'stand' => $d['stand'], 'marke' => '']); $pk = $packen($a, ['nr' => 1, 'von' => 2] + $d);
 check($sagt(['action' => 'teil', 'lauf' => $a['lauf'], 'nr' => 2, 'von' => 2, 'paket' => $pk])['ok'] === false, 'Paket an falscher Stelle');
-$sagt(['action' => 'abbruch', 'grund' => 'verboten']); check(str_contains($seite(), 'erlaubt das Patientenverzeichnis nicht'), 'Grund des Agents'); $sagt(['action' => 'abbruch', 'grund' => 'Beispiel'], null, 400);
+$sagt(['action' => 'abbruch', 'grund' => 'verboten']); check(str_contains($seite(), 'erlaubt „Patientenverzeichnis“ nicht'), 'Grund des Agents'); $sagt(['action' => 'abbruch', 'grund' => 'Beispiel'], null, 400);
 
 // ---- Ausschalten löscht Geliefertes sofort, das Verzeichnis bleibt; alle Patienten löschen setzt zurück
 $liefern($viele); $liefern($d2); check(VerzeichnisAbgleich::wartet($env->db), 'wartet');

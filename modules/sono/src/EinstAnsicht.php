@@ -164,7 +164,7 @@ final class EinstAnsicht {
         foreach (Uebertragung::BILDER as $id => $t) $o .= '<option value="' . $id . '"' . (Uebertragung::bilderArt() === $id ? ' selected' : '') . '>' . self::h($t . ($id === 'tiff' ? ' – nicht von T2med dokumentiert' : '')) . '</option>';
         $o .= '</select></label>'
             . '</div>' . sono_modul()->ohneAufrufZeile('Ist der Patient nicht (mehr) aus T2med geöffnet, z. B. bei einem neuen Befund zu übernommenen Bildern oder nach mehr als 4 Stunden, überträgt Sono den Befund trotzdem. Ohne Device Flow geht er per GDT, wenn GDT für Sono eingeschaltet ist.')
-            . '<h3>Schnellstart aus T2med ' . Ansicht::hilfe('Neben „Sono“ gibt es in T2med (Einrichtung → T2med → Drittanbieter) drei Schnellstart-Knöpfe und „Archiv“. Ein Schnellstart setzt den geöffneten Patienten mit einem Klick auf die Warteliste des Geräts an diesem Arbeitsplatz. „Archiv“ zeigt die bisherigen Untersuchungen des Patienten.') . '</h3><div class="so-felder">';
+            . '<h3>Schnellstart aus T2med ' . Ansicht::hilfe('Neben „Sono“ gibt es in T2med (Einrichtung → T2med → Drittanbieter) drei Schnellstart-Knöpfe und „Archiv“. Ein Schnellstart setzt den geöffneten Patienten mit einem Klick auf die Warteliste des Geräts an diesem Arbeitsplatz. „Archiv“ zeigt die bisherigen Untersuchungen des Patienten.') . '</h3>' . \PraxisherzModul::quellen(sono_modul()->akteWege() ?: ['fhir'], 'Patient kommt') . '<div class="so-felder">';
         foreach ([1, 2, 3] as $n) {
             $o .= '<label>Schnellstart ' . $n . '<select name="schnell_' . $n . '">';
             foreach (Bausteine::ARTEN as $id => $t) $o .= '<option value="' . $id . '"' . (Start::schnellArt($n) === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
@@ -195,7 +195,7 @@ final class EinstAnsicht {
 
     private static function import(): string {
         $st = Import::stand();
-        return '<section class="card" id="uebernahme" data-symbol="import"><h2>Bilder übernehmen ' . Ansicht::hilfe('Für Bilder aus einem früheren Programm, das sie je Patient in Ordnern abgelegt hat. Sie erscheinen danach als Voruntersuchungen beim Patienten. Die Dateien im alten Ordner bleiben unverändert.') . '</h2>'
+        return '<section class="card" id="uebernahme" data-symbol="import"><h2>Bilder übernehmen ' . Ansicht::hilfe('Für Bilder aus einem früheren Programm, das sie je Patient in Ordnern abgelegt hat. Sie erscheinen danach als Voruntersuchungen beim Patienten. Die Dateien im alten Ordner bleiben unverändert.') . '</h2>' . \PraxisherzModul::quellen('datei')
             . '<p class="lead">Wählen Sie den Ordner, in dem die bisherigen Sonobilder liegen. Praxisherz liest JPEG, PNG, MP4 und DICOM (.dcm); GDT-Dateien liefern Name und Geburtsdatum.</p>'
             . '<p class="hinweis">Beispiel: Die Bilder liegen unter <code>SonoGDT\\35\\20261015\\35_20261015-172937_1.jpg</code> (Patientennummer, Datum, Uhrzeit, laufende Nummer). Dann den Ordner <code>SonoGDT</code> wählen. Bei solchen Dateinamen liest Praxisherz Nummer, Datum, Uhrzeit und Reihenfolge direkt aus dem Namen.</p>'
             . '<div id="so-import" data-ziel="' . self::h(Ansicht::u('/import')) . '" data-vorschau="' . self::h(Ansicht::u('/import/vorschau')) . '" data-teil="' . Import::TEIL . '"><div class="so-felder"><label class="so-lang">Welcher Ordner trägt die Patientennummer? <select id="so-ebene">'

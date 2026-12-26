@@ -552,7 +552,7 @@ class Ansicht {
         $zugang = $admin ? '<p class="muted">' . (!empty($daten['gdt']) ? 'Ist der Patient eindeutig, schreibt das Telefon auch ohne geöffnete Akte: ' . (!empty($daten['ohne_akte']) ? 'über den Device Flow, sonst per GDT.' : 'per GDT.') : (!empty($daten['ohne_akte']) ? 'Ist der Patient eindeutig, schreibt das Telefon auch ohne geöffnete Akte.' : 'Zum Schreiben muss die Akte in T2med offen sein.'))
             . ' <a href="' . $h(Akte::ZUGANG_SEITE) . '">Zugang zu T2med ändern</a></p>' : '';
         if ($akte) {
-            $o .= '<section class="card"><h2>Akteneintrag in T2med</h2>' . $kopf('akte-einst') . '<label>Kürzel für Akteneinträge<input name="kuerzel" maxlength="8" value="' . $h($daten['kuerzel']) . '" pattern="[A-Za-z0-9]{1,8}" required></label>'
+            $o .= '<section class="card"><h2>Akteneintrag in T2med</h2>' . tf_modul()->akteQuellen() . $kopf('akte-einst') . '<label>Kürzel für Akteneinträge<input name="kuerzel" maxlength="8" value="' . $h($daten['kuerzel']) . '" pattern="[A-Za-z0-9]{1,8}" required></label>'
                 . '<small class="muted">Mit diesem Kürzel steht der Eintrag in der T2med-Akte (z. B. TEL).</small>'
                 . ($admin ? '<label>Patient aus T2med merken<select name="patient_merken">'
                     . implode('', array_map(fn ($w, $l) => '<option value="' . $w . '"' . (($daten['patient_merken'] ?? 'platz') === $w ? ' selected' : '') . '>' . $h($l) . '</option>', array_keys(Akte::MERKEN), Akte::MERKEN))
@@ -2336,7 +2336,7 @@ class Ansicht {
         $st = Verzeichnis::stand();
         $e = Verzeichnis::einstellungen();
         $zustand = $st['patienten'] > 0 ? self::tag('ok', number_format($st['patienten'], 0, ',', '.') . ' Patienten') : self::tag('opt', 'leer');
-        $i = '<p>Das Telefon liest das <a href="/verwaltung/patienten">Verzeichnis</a> (Patienten und feste Nummern) für die Namen der Anrufer, die Suche und die Zuordnung der Anliegen.</p>'
+        $i = \PraxisherzModul::quellen(['datei', 'sicherung'], 'Quelle', 'je nachdem, was unter Praxis → Patienten eingestellt ist') . '<p>Das Telefon liest das <a href="/verwaltung/patienten">Verzeichnis</a> (Patienten und feste Nummern) für die Namen der Anrufer, die Suche und die Zuordnung der Anliegen.</p>'
             . ($st['anzahl'] === 0 ? '<p>Es ist noch leer. ' . tf_modul()->ziel('verzeichnis-einlesen', '', 'Liste aus T2med einlesen') . '</p>' : '');
         if ($t2med['eingerichtet'] && ($t2med['ohne_schluessel'] ?? false)) $i .= '<p class="error">' . $h(T2med::OHNE_SCHLUESSEL) . '</p>';
         if ($st['zeit'] > 1) $i .= '<p>Liste aus T2med zuletzt eingelesen: ' . $h(date('d.m.Y H:i', $st['zeit'])) . '.</p>';

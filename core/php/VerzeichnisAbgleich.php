@@ -16,7 +16,7 @@ final class VerzeichnisAbgleich {
     public const KOERPER = 1_000_000;
     public const FRIST_TAGE = 14;
     private const TEILE_MAX = 200;
-    private const KEY = 'verzeichnis.sicherung.';
+    public const KEY = 'verzeichnis.sicherung.';
     private const ZWECK = 'verzeichnis-abgleich';
     private const BEISPIELE = 50;
     public const WER = 'T2med-Sicherung';
@@ -450,6 +450,9 @@ final class VerzeichnisAbgleich {
 
     /** @return array{lauf:?array, letzte:?array, fehler:?array, nachts:bool, bestaetigt:bool} */
     public function stand(): array { return ['lauf' => $this->wert('lauf'), 'letzte' => $this->wert('letzte'), 'fehler' => $this->wert('fehler'), 'nachts' => $this->nachts(), 'bestaetigt' => $this->wert('grund') !== null]; }
+
+    /** Für Praxis → Patienten: '' = aus, 'an' = mit Bestätigung, 'nachts' = von selbst */
+    public static function weg(Database $db): string { return !(new SicherungsWeg($db, 'verzeichnis'))->conf()['an'] ? '' : (json_decode((string)$db->setting(self::KEY . 'nacht'), true) !== null ? 'nachts' : 'an'); }
 
     /** Wartet etwas auf eine Entscheidung? */
     public static function wartet(Database $db): bool { $l = json_decode((string)$db->setting(self::KEY . 'lauf'), true); return is_array($l) && ($l['phase'] ?? '') === 'offen'; }

@@ -72,9 +72,11 @@ Melden Sie sich am T2med-Server als Administrator an.
 Lesen Sie, was dort steht, und stimmen Sie zu. Zuordnung, Ordner und Leseprogramm bestätigen Sie zusammen. Vorher liest der Agent nichts.
 
 #### Zum ersten Mal lesen
-Öffnen Sie Auswertung → Einlesen → [[Zahlen aus T2med]] und klicken Sie auf [[Jetzt lesen]]. Das dauert meist wenige Minuten.
+Öffnen Sie Auswertung → Einlesen → [[Zahlen aus T2med]] und klicken Sie auf [[Jetzt lesen]]. Das dauert meist ein bis drei Minuten. Die Seite zeigt den Stand von selbst.
 
 > Danach: Der Agent liest jede Nacht von selbst. Rund um die Sicherungszeit von T2med wartet er.
+
+> Klappt nicht: Unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung) steht auf jeder der vier Karten der Stand: „wartet“, „liest gerade“, „gelesen“ mit Zahl oder „nicht geklappt“ mit Grund und nächstem Schritt.
 
 #### Einmal vergleichen
 Geben Sie die Statistik für das letzte ganze Quartal noch einmal als Datei aus und lesen Sie sie ein. Praxisherz vergleicht jede Ziffer. Bis dahin steht „noch nicht geprüft“.
@@ -88,6 +90,8 @@ Geben Sie die Statistik für das letzte ganze Quartal noch einmal als Datei aus 
 - **Falsche Datei:** Es gibt zwei Dateien mit der Endung .json. Die Zuordnungsdatei kommt vom Hersteller und gehört unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung). Die Datei mit den Summen (praxisherz-summen-…) speichert der T2med-Server und gehört unter [[Einlesen]].
 - **Keine Datensicherung gefunden:** Unter [Datensicherung](/verwaltung/t2med?reiter=auswertung#datensicherung) steht, ob der Ordner fehlt, leer ist oder nur alte Sicherungen enthält. Nach einem Umzug von T2med lassen Sie dort neu suchen und speichern.
 - **„Wartet auf Zustimmung“:** Einen neuen Ordner oder ein neues Leseprogramm muss ein Administrator am T2med-Server bestätigen. So kann niemand aus der Ferne ändern, was der Agent dort liest und startet. Neue Uhrzeiten gelten sofort.
+- **„keine Antwort“:** Der T2med-Server hat sich zehn Minuten nicht gemeldet. Klicken Sie noch einmal auf [[Jetzt lesen]] und sehen Sie nach, ob der Rechner läuft.
+- **„nicht erlaubt“:** Die Zuordnungsdatei am T2med-Server erlaubt diesen Teil noch nicht, zum Beispiel „Hinweise je Patient“. Laden Sie die neueste Fassung und stimmen Sie am Server zu.
 - **Server ohne Internet:** Der Hersteller von Praxisherz kann Ihnen die Zuordnungsdatei auch schicken. Laden Sie sie dann selbst hoch. Der Weg ganz ohne Praxisherz steht auf derselben Seite ganz unten unter „Zuordnung“.
 - **Agent auf dem T2med-Server ist älter:** Dort aktualisiert er sich absichtlich nicht selbst. Wie es geht, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#agent-neu).
 

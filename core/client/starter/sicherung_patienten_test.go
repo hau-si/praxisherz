@@ -525,7 +525,7 @@ func TestPatientenWacheVerzeichnis(t *testing.T) {
 
 // Am T2med-Server nicht erlaubt: nicht lesen, auch wenn Praxisherz danach fragt
 func TestPatientenErlaubt(t *testing.T) {
-	for _, x := range []struct{ was, grund string }{{"verzeichnis", "verboten"}, {"hinweise", "werkzeug"}} {
+	for _, x := range []struct{ was, grund string }{{"verzeichnis", "verboten"}, {"hinweise", "verboten"}, {"rechnungen", "verboten"}} {
 		w, m, uhr, marke, _ := patientenWache(t, x.was)
 		p := filepath.Join(w.ordner, sDateiZuordnung)
 		roh, _ := os.ReadFile(p)
@@ -591,5 +591,53 @@ func TestPatientenLeseprozess(t *testing.T) {
 		phpPruefer(t, `require "modules/auswertung/src/Huelle.php"; $g = str_repeat("k", 32); $p = json_decode(stream_get_contents(STDIN), true); $s = ["geheim" => $g, "pk" => sodium_crypto_scalarmult_base($g)];
 			$x = static fn(string $t): ?string => PraxisherzAuswertung\Huelle::oeffnen($s, $p, "0123456789abcdef", str_repeat("a", 32), $t);
 			echo str_contains((string)$x("`+was+`|1|1"), "\"nr\":\"1001\"") && $x("`+was+`|1|2") === null && $x("") === null ? "gut" : "falsch";`, string(p))
+	}
+}
+
+// Ein älteres Modul lehnt „verboten“ ab: Dann geht dieselbe Meldung mit dem alten Kennwort hinaus.
+func TestVerbotenAnAelteresModul(t *testing.T) {
+	for _, neu := range []bool{true, false} {
+		var kam []string
+		s := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			var in map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			kam = append(kam, in["lieferung"]+" "+in["grund"])
+			if !neu && in["grund"] == "verboten" {
+				rw.WriteHeader(422)
+			}
+			_, _ = rw.Write([]byte("{}"))
+		}))
+		w := &sWeg{client: s.Client(), adresse: s.URL, lieferung: "hinweise"}
+		err := w.abbruch(sVerboten)
+		s.Close()
+		soll := "hinweise verboten"
+		if !neu {
+			soll += "|hinweise werkzeug"
+		}
+		if ist := strings.Join(kam, "|"); err != nil || ist != soll {
+			t.Errorf("neu=%v: %q, %v", neu, ist, err)
+		}
+	}
+}
+
+// Die Abfrage sagt, was gerade gelesen wird und ob der Agent auf die Sicherung von T2med wartet; Ausgeschaltetes zählt nicht.
+func TestSicherungBericht(t *testing.T) {
+	w := neueWachen(t.TempDir(), "")
+	m := map[string]any{}
+	w["hinweise"].liestSeit(time.Unix(1700000000, 0))
+	w["rechnungen"].wartet(true)
+	if w.bericht(m); len(m) != 0 {
+		t.Error("ausgeschaltet:", m)
+	}
+	w["hinweise"].setzen(&sWeg{})
+	w["rechnungen"].setzen(&sWeg{})
+	if w.bericht(m); m["haelt"] != true || m["liest"].(map[string]int64)["hinweise"] != 1700000000 {
+		t.Error(m)
+	}
+	w["hinweise"].liestSeit(time.Time{})
+	w["rechnungen"].wartet(false)
+	m = map[string]any{}
+	if w.bericht(m); len(m) != 0 {
+		t.Error("fertig:", m)
 	}
 }

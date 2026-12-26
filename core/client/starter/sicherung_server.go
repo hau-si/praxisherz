@@ -543,6 +543,7 @@ func angabenBericht(ordner string) map[string]any {
 	if z != nil {
 		m["ordner"], m["werkzeug"], m["zeiten"] = z.Sicherung.Ordner, z.Sicherung.Werkzeug, append([]string{}, z.Sicherung.Zeiten...)
 		m["seit"] = freigabeLaden(ordner).Zeit
+		m["erlaubt"] = append([]string{}, z.Erlaubt...)
 	}
 	if !s.wartet && z != nil && !z.fehlt() {
 		if fehler = ortPruefen(sOrt{Ordner: s.ziel.Ordner}, sOrt{}, ""); fehler == "" && !z.ordnerFest() {

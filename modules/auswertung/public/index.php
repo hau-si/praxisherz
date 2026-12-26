@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzAuswertung\{Ansicht, CsvQuelle, Einlesen, EinlesenAnsicht, Einst, EinstAnsicht, Gruppen, Hinweise, Konflikt, Quartal, Regeln, Speicher, StartAnsicht, Vergleich, ZiffernAnsicht, ZuschlagAnsicht, Angaben, Regelstand, Empfang, Huelle, Lieferung, Sicherung, SicherungAnsicht, Patienten, PatientenAnsicht, HinweisEmpfang, Fenster, RegelEinst, RegelAnsicht, Ziffernsuche, Auslassen, Rechnungen, Termine, Uebergabe, Export, Kennzahlen, Marken, Pruefzeit, Zahl, ChronikerListe, NochNie, RegelListe, Pruefstatistik, VergleichAnsicht, Warnung};
+use PraxisherzAuswertung\{Ansicht, CsvQuelle, Einlesen, EinlesenAnsicht, Einst, EinstAnsicht, Gruppen, Hinweise, Konflikt, Quartal, Regeln, Speicher, StartAnsicht, Vergleich, ZiffernAnsicht, ZuschlagAnsicht, Angaben, Regelstand, Empfang, Huelle, Lieferung, Sicherung, SicherungAnsicht, Patienten, PatientenAnsicht, HinweisEmpfang, Lieferstand, Fenster, RegelEinst, RegelAnsicht, Ziffernsuche, Auslassen, Rechnungen, Termine, Uebergabe, Export, Kennzahlen, Marken, Pruefzeit, Zahl, ChronikerListe, NochNie, RegelListe, Pruefstatistik, VergleichAnsicht, Warnung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -60,6 +60,7 @@ try {
     // Ausgeschaltet oder anderer Rechner: die Hinweise je Patient sind mit der nächsten Anfrage weg, gleich von wem
     $basis = Empfang::basis($_SERVER); if (($basis['hinweise'] === '' || !Patienten::gilt($basis['hinweise'])) && (Patienten::da() || Einst::lesen('hinweise.fehler') !== null && $basis['hinweise'] === '')) HinweisEmpfang::weg();
     Rechnungen::gilt($basis['rechnungen']);
+    if ($methode === 'GET' && !isset($_SERVER['HTTP_X_PRAXISHERZ_HINTERGRUND'])) Lieferstand::melden($k);      // vergleicht nur; schreibt nach Ausschalten, Löschen oder einem Update
     Auslassen::$auch = ($_GET['aus'] ?? $_POST['aus'] ?? '') === '1';
     if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static function (array $p) use ($k, $r): array {
         if (!$r['patienten'] || !Patienten::da() || ($n = Patienten::zurNummer($k, (string)$p['nummer'])) === null) return [];
@@ -86,6 +87,7 @@ try {
         $json(['hinweise' => Hinweise::liste($r, $base, $basis)]);
     }
     if ($rel === '/sicherung/stand') $json(['stand' => SicherungAnsicht::kennung(Empfang::basis($_SERVER))]);
+    if ($rel === '/patienten/stand') $json($r['patienten'] ? ['stand' => PatientenAnsicht::kennung($basis)] : ['error' => 'Dafür fehlt das Recht.'], $r['patienten'] ? 200 : 403);
     if ($rel === '/patienten/finden') {      // Suche: der Text steht im Körper, nie in der Adresse
         if (!Ansicht::$patienten || $fremd) $json(['error' => 'Dafür fehlt das Recht.'], 403);
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
@@ -217,7 +219,7 @@ try {
     if ($recht === null) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); exit("Diese Seite gibt es nicht.\n"); }
     if (!$r[$recht]) $k->verweigern();
     if ($rel === '/') Einlesen::aufraeumen();
-    $html = match (true) { $recht !== 'patienten' => '', $rel === '/patienten/regeln' => RegelAnsicht::regeln($k, $_GET), !Ansicht::$patienten => PatientenAnsicht::ohne($basis['hinweise'] !== ''), $rel === '/patienten/uebersicht' => RegelListe::seite($k, $_GET), $rel === '/patienten/suche' => Ziffernsuche::suche($k, $_GET), $rel === '/patienten/listen' => Ziffernsuche::listen($k, $_GET), default => PatientenAnsicht::seite($k, $_GET) };
+    $html = match (true) { $recht !== 'patienten' => '', $rel === '/patienten/regeln' => RegelAnsicht::regeln($k, $_GET), !Ansicht::$patienten => PatientenAnsicht::ohne($basis), $rel === '/patienten/uebersicht' => RegelListe::seite($k, $_GET), $rel === '/patienten/suche' => Ziffernsuche::suche($k, $_GET), $rel === '/patienten/listen' => Ziffernsuche::listen($k, $_GET), default => PatientenAnsicht::seite($k, $_GET) };
     if ($recht !== 'patienten') $html = match ($rel) { '/' => StartAnsicht::seite($k, $_GET), '/ziffern' => ZiffernAnsicht::seite($_GET), '/zuschlaege' => ZuschlagAnsicht::seite($k, $_GET), '/einlesen' => EinlesenAnsicht::seite($k, $_GET), '/sicherung' => SicherungAnsicht::seite($k, $_GET), default => EinstAnsicht::seite($k, $_GET) };
     $meldung = '';
     foreach (['ok' => 'notice', 'fehler' => 'error'] as $n => $klasse) if (is_string($_GET[$n] ?? null) && is_string($_GET['s'] ?? null) && hash_equals($zeichen($_GET[$n]), $_GET['s'])) $meldung = '<p class="' . $klasse . '" role="' . ($n === 'ok' ? 'status' : 'alert') . '">' . aw_h($_GET[$n]) . '</p>';
@@ -228,7 +230,7 @@ try {
 } catch (Throwable $e) {
     error_log('Auswertung: ' . get_class($e) . ' in ' . basename($e->getFile()) . ':' . $e->getLine());      // nie der Text: Er könnte Angaben aus der Datei enthalten
     if (PHP_SAPI === 'cli') fwrite(STDERR, $e->getMessage() . ' ' . basename($e->getFile()) . ':' . $e->getLine() . "\n");
-    if (str_starts_with($rel, '/einlesen/') || $path === '/agent/auswertung' || in_array($rel, ['/hinweise', '/sicherung/stand', '/patienten/finden', '/patient-karte'], true)) $json(['error' => 'Das hat nicht geklappt. Bitte noch einmal versuchen.'], 500);
+    if (str_starts_with($rel, '/einlesen/') || $path === '/agent/auswertung' || in_array($rel, ['/hinweise', '/sicherung/stand', '/patienten/stand', '/patienten/finden', '/patient-karte'], true)) $json(['error' => 'Das hat nicht geklappt. Bitte noch einmal versuchen.'], 500);
     http_response_code(500);
     header('Content-Type: text/plain; charset=utf-8');
     exit("Das hat nicht geklappt. Bitte die Seite neu laden.\n");
