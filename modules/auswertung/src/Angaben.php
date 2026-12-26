@@ -105,18 +105,18 @@ final class Angaben {
         $a = self::dauerhaft(); $wer = self::wer($vertraege);
         return array_filter(self::fragen($vertraege), static fn(string $n): bool => !isset($a[$n]) && (!isset($wer[$n]) || array_filter(array_keys($wer[$n]), static fn(string $v): bool => !isset($a["$n.$v"])) !== []), ARRAY_FILTER_USE_KEY);
     }
-    /** Abweichende Antwort für einen einzelnen Vertrag, nur bei Fragen, die mehrere stellen. @param list<string> $vertraege @return array<string, array> */
+    /** Abweichende Antwort für einen einzelnen Vertrag, nur bei Fragen, die mehrere stellen oder die schon eine haben. @param list<string> $vertraege @return array<string, array> */
     public static function jeVertrag(array $vertraege): array {
-        $aus = []; $f = self::felder($vertraege);
-        foreach (self::wer($vertraege) as $n => $l) if (count($l) > 1 && isset($f[$n])) foreach ($l as $v => $kurz) $aus["$n.$v"] = [$f[$n][0], $f[$n][1], $f[$n][2] . ', ' . $kurz, '', [], $f[$n][5]];
+        $aus = []; $f = self::felder($vertraege); $a = self::dauerhaft();
+        foreach (self::wer($vertraege) as $n => $l) if (isset($f[$n])) foreach ($l as $v => $kurz) if (count($l) > 1 || isset($a["$n.$v"])) $aus["$n.$v"] = [$f[$n][0], $f[$n][1], $f[$n][2] . ', ' . $kurz, '', [], $f[$n][5]];
         return $aus;
     }
-    /** Seite „Offene Fragen“: speichert nur, was beantwortet ist; alles andere bleibt, wie es ist. Gibt zurück, wie viele Antworten es waren. */
+    /** Seite „Offene Fragen“: speichert nur, was beantwortet ist; alles andere bleibt, wie es ist. „wie oben“ hebt die Antwort für einen Vertrag auf. Gibt zurück, wie viele Antworten sich geändert haben. */
     public static function fragenSpeichern(array $in): int {
-        $v = self::vertraege(); $f = array_intersect_key(self::fragen($v) + self::jeVertrag($v), array_filter($in, static fn(mixed $w): bool => is_string($w) && trim($w) !== ''));
+        $v = self::vertraege(); $weg = array_filter(array_intersect_key(self::dauerhaft(), self::jeVertrag($v)), static fn(string $n): bool => ($in[$n] ?? null) === '', ARRAY_FILTER_USE_KEY); $f = array_intersect_key(self::fragen($v) + self::jeVertrag($v), array_filter($in, static fn(mixed $w): bool => is_string($w) && trim($w) !== ''));
         $neu = self::lesen(array_map(static fn(array $x): array => [$x[1], $x[2], $x[5]], $f), $in);
-        if ($neu) Speicher::schreiben(static function () use ($neu): void { Einst::setzen('angaben', $neu + self::dauerhaft()); });
-        return count($neu);
+        if ($neu || $weg) Speicher::schreiben(static function () use ($neu, $weg): void { Einst::setzen('angaben', $neu + array_diff_key(self::dauerhaft(), $weg)); });
+        return count($neu) + count($weg);
     }
 
     /** Benutzte Verträge, die irgendwo in den eingelesenen Statistiken stehen. @return list<string> Stämme */

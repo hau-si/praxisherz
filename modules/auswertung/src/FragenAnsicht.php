@@ -9,8 +9,8 @@ final class FragenAnsicht extends Ansicht {
         $einst = $fertig === 0 ? '' : '<p class="muted">' . ($fertig === 1 ? 'Eine Frage ist' : $fertig . ' Fragen sind') . ' schon beantwortet. Ändern unter <a href="' . self::a('/einstellungen#zuschlaege') . '">Einstellungen</a>.</p>';
         if ($n === 0) return '<section class="card aw-fragen"><h2>Offene Fragen</h2><p>Alles beantwortet.</p>' . $einst . '</section>';
         // Betrag je Frage über alle Verträge, dazu der Vorschlag aus den eigenen Zahlen
-        $um = []; if (Zahl::$geld) foreach ($z->luecken() as $g) foreach ($g['offen'] as $f) $um[$f['feld']] = ['betrag' => ($um[$f['feld']]['betrag'] ?? 0) + (int)$f['betrag'], 'hoechstens' => $f['hoechstens']];
-        $bloecke = ['KV und Praxis' => [], 'Für alle Verträge der HZV' => []];
+        $um = []; if (Zahl::$geld) foreach ($z->luecken() as $g) foreach ($g['offen'] as $f) $um[$f['feld']] = ['betrag' => ($um[$f['feld']]['betrag'] ?? 0) + (int)$f['betrag'], 'hoechstens' => ($um[$f['feld']]['hoechstens'] ?? false) || $f['hoechstens']];
+        $a = Angaben::dauerhaft(); $bloecke = ['KV und Praxis' => [], 'Für alle Verträge der HZV' => []];
         foreach ($offen as $f => $x) {
             $l = $wer[$f] ?? [];
             $bloecke[Angaben::ORT[$x[0]] === 'kv' ? 'KV und Praxis' : (count($l) === 1 ? reset($l) : 'Für alle Verträge der HZV')][$f] = $x;
@@ -18,7 +18,7 @@ final class FragenAnsicht extends Ansicht {
         $zeiten = Angaben::randzeiten((array)$k->verbindung('zeiten')); $o = '';
         foreach (array_filter($bloecke) as $name => $l) {
             $o .= '<fieldset class="aw-block"><legend>' . self::h((string)$name) . '</legend>';
-            foreach ($l as $f => $x) $o .= self::frage((string)$f, $x, $wer[$f] ?? [], $um[$f] ?? null, implode(' ', array_filter([$z->tipp((string)$f), $f === 'randzeiten' && $zeiten ? 'In Ihren Öffnungszeiten steht: ' . implode(', ', $zeiten) . '.' : ''])));
+            foreach ($l as $f => $x) $o .= self::frage((string)$f, $x, $wer[$f] ?? [], $um[$f] ?? null, implode(' ', array_filter([$z->tipp((string)$f), $f === 'randzeiten' && $zeiten ? 'In Ihren Öffnungszeiten steht: ' . implode(', ', $zeiten) . '.' : ''])), $a);
             $o .= '</fieldset>';
         }
         return '<section class="card aw-fragen"><h2>Offene Fragen</h2><p class="muted">' . ($n === 1 ? 'Eine Frage ist' : $n . ' Fragen sind') . ' noch offen. Bis dahin rechnet Praxisherz diese Posten nicht mit. Was Sie nicht wissen, lassen Sie einfach frei.' . ($um ? ' Beträge: ungefähr, für das ' . Quartal::name($z->quartal) . '.' : '') . '</p>'
@@ -26,18 +26,18 @@ final class FragenAnsicht extends Ansicht {
     }
 
     /** @param array<string,string> $wer Verträge, die danach fragen @param array{betrag:int, hoechstens:bool}|null $um */
-    private static function frage(string $f, array $x, array $wer, ?array $um, string $tipp): string {
+    private static function frage(string $f, array $x, array $wer, ?array $um, string $tipp, array $a): string {
         [, $art, $name, $hilfe, , $wahl] = $x; $id = 'f-' . ZuschlagAnsicht::id($f); $o = ''; $i = 0;
         if ($art === 'komma') $o = '<input id="' . $id . '" name="a[' . self::h($f) . ']" inputmode="decimal" maxlength="10" autocomplete="off" aria-labelledby="' . $id . '-t">';
         else foreach ($art === 'ja' ? ['1' => 'ja', '0' => 'nein'] : $wahl as $w => $t) $o .= '<label class="check"><input type="radio"' . ($i++ === 0 ? ' id="' . $id . '"' : '') . ' name="a[' . self::h($f) . ']" value="' . self::h((string)$w) . '"> ' . self::h((string)$t) . '</label>';
         $b = $um === null ? '' : DazuAnsicht::etwa($um);
         return '<div class="aw-feld aw-frage"' . ($art === 'komma' ? '' : ' role="radiogroup" aria-labelledby="' . $id . '-t"') . '><p id="' . $id . '-t"><strong>' . self::h($name) . '</strong>' . ($hilfe !== '' ? ' ' . \PraxisherzModul::hilfe($hilfe) : '') . ($b !== '' ? ' <span class="aw-um">' . $b . '</span>' : '') . '</p>'
-            . ($tipp !== '' ? '<p class="aw-tipp">' . self::h($tipp) . '</p>' : '') . '<div class="aw-wahl">' . $o . '</div>' . self::jeVertrag($f, $x, $wer, []) . '</div>';
+            . ($tipp !== '' ? '<p class="aw-tipp">' . self::h($tipp) . '</p>' : '') . '<div class="aw-wahl">' . $o . '</div>' . self::jeVertrag($f, $x, $wer, $a) . '</div>';
     }
 
     /** Abweichende Antwort für einzelne Verträge; '' = die Frage stellt nur einer. @param array<string,string> $wer @param array<string,mixed> $a dauerhafte Angaben */
     public static function jeVertrag(string $f, array $x, array $wer, array $a): string {
-        if (count($wer) < 2) return '';
+        if (count($wer) < 2 && !array_filter(array_keys($wer), static fn(string $v): bool => isset($a["$f.$v"]))) return '';
         $o = ''; $auf = false;
         foreach ($wer as $v => $kurz) {
             $w = $a["$f.$v"] ?? null; $w = is_bool($w) ? ($w ? '1' : '0') : (string)$w; $auf = $auf || $w !== ''; $id = 'f-' . ZuschlagAnsicht::id("$f.$v");

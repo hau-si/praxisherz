@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Hauptzahl mit Zuschlägen: frühere Quartale mit den Beträgen von damals, 0000 einmal je Patient und Quartal, nichts doppelt, Vergleich mit gleichem Inhalt auf beiden Seiten. Alles erfunden und von Hand nachgerechnet.
 require __DIR__ . '/hilfe.php';
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
-use PraxisherzAuswertung\{Angaben, Ansicht, DazuAnsicht, Kennzahlen, Pakete, Rechnung, Regelstand, Regelwerk, Speicher, VerlaufAnsicht, Zahl, ZuschlagAnsicht, Zuschlaege};
+use PraxisherzAuswertung\{Angaben, Ansicht, DazuAnsicht, Einst, FragenAnsicht, Kennzahlen, Pakete, Rechnung, Regelstand, Regelwerk, Speicher, UebersichtAnsicht, VerlaufAnsicht, Zahl, ZuschlagAnsicht, Zuschlaege};
 
 einrichten(); praxis(); heute('2026-12-20'); $_SERVER['PRAXISHERZ_BASIS'] = '/auswertung';
 const E = Zahl::EURO; const AOK = 'AOK_BY_HZV_S15';
@@ -114,4 +114,41 @@ speichern('2026-3', 'ebm', [['', '03003', 100, 0], ['', '03330', 10, 0], ['', '3
 Angaben::speichern('kv', ['aerzte' => '1', 'randzeiten' => 'nein', 'labor_bonus' => '0', 'ti_fehlt' => '0']); $zum('2026-3', ['zirkel' => 'nein']); $e = (new Zuschlaege('2026-4'))->ergebnis['kv'];
 check(!in_array('krit_vor', array_column($e['fehlt'], 'feld'), true) && $cent(array_column($e['posten'], null, 'id')['03047']['betrag']) === $cent((int)round(50 * 6 * 0.127404 * E)), 'Zuschlag im Folgequartal ohne Eintrag von Hand');
 $zum('2026-3', ['zirkel' => '']); check(in_array('krit_vor', array_column((new Zuschlaege('2026-4'))->ergebnis['kv']['fehlt'], 'feld'), true), 'offene Voraussetzung im Vorquartal: nicht geraten');
+// ---- Prüfung: nichts doppelt abziehen, nichts Ungleiches vergleichen
+$vgl = static function (array $alt, array $neu, string $b = 'hzv', string $k = 'hzv') use ($paar): ?array { speichern('2025-1', $b, $alt); speichern('2026-1', $b, $neu); $r = Kennzahlen::reihe('2026-1'); return $paar($k, $r['2026-1'], $r['2025-1']); };
+Speicher::tun("DELETE FROM einstellungen WHERE name = 'angaben'"); Angaben::fragenSpeichern(['ti_fehlt' => '0']); Angaben::speichern('kv', ['aerzte' => '1', 'labor_bonus' => '0', 'ti_fehlt' => '0']); foreach (['2025-1', '2026-1'] as $q) { $zum($q, $zahlen); speichern($q, 'ebm', $ebm); }
+// Die 0003 ohne Betrag bekommt ihn vom Zuschlag P3 und ist keine Lücke: 480 + 5.350 + 30 × 46,50 auf beiden Seiten, auch wenn T2med sie 2025 selbst kennt
+check(($p = $vgl([[AOK, '0000', 250, 0, 250], [AOK, '0003', 30, 1395]], [[AOK, '0000', 250, 0, 250], [AOK, '0003', 30, 0, 30]])) === ['7.225,00', '7.225,00', []], 'P3 gleicht aus: ' . json_encode($p));
+// Fehlt dazu die Zahl der Patienten, bleibt P3 genau einmal draußen: übrig sind 120 × 4 €
+$zum('2026-1', ['k.AOK_BY_HZV' => ''] + $zahlen); check(($p = $vgl([[AOK, '0000', 250, 0, 250], [AOK, '0003', 30, 1395]], [[AOK, '0000', 250, 0, 250], [AOK, '0003', 30, 0, 30]])) === ['480,00', '480,00', ['AOK: Grundpauschale (P2)', 'AOK: Chronikerpauschale (P3)']], 'nichts doppelt abgezogen: ' . json_encode($p));
+// Zahl fehlt in beiden, T2med nennt aber nur 2025 einen Betrag (je Eintrag): nicht mit 0 vergleichen
+$zum('2025-1', ['k.AOK_BY_HZV' => ''] + $zahlen); check(($p = $vgl([[AOK, '0000', 250, 13375]], [[AOK, '0000', 250, 0]])) === ['480,00', '480,00', ['AOK: Grundpauschale (P2)']], 'Betrag nur in einem Quartal: ' . json_encode($p));
+$zum('2025-1', $zahlen); $zum('2026-1', $zahlen);
+// Freiwillige Zahl nur in einem Quartal (4 Palliativbesuche zu 20 €) ist keine Änderung
+$tk = [['TK_HZV_S12', '0000', 100, 0]]; $tz = ['e.TK_HZV' => '100', 'k.TK_HZV' => '50']; foreach (['2025-1', '2026-1'] as $q) speichern($q, 'hzv', $tk); $zum('2025-1', $tz); $zum('2026-1', ['pal.TK_HZV' => '4'] + $tz);
+check(($p = $vgl($tk, $tk))[0] === $p[1] && $p[2] === ['TK: Palliativbesuche'], 'freiwillige Zahl: ' . json_encode($p));
+$zum('2025-1', ['pal.TK_HZV' => '0'] + $tz); check(($p = $vgl($tk, $tk))[2] === [], 'eine eingetragene 0 ist eine Angabe');
+// Psychosomatik rechnet bei der AOK jede Praxis ab: kein Hinweis auf die Meldung bei der TK
+speichern('2026-1', 'hzv', [...$tk, [AOK, '35100', 20, 0]]); check((new Zuschlaege('2026-1'))->tipp('psycho') === '', 'Vorschlag nur aus Verträgen, die danach fragen'); speichern('2026-1', 'hzv', [['TK_HZV_S12', '35100', 20, 0]]); check((new Zuschlaege('2026-1'))->tipp('psycho') !== '', 'dort schon');
+foreach (['2025-1', '2026-1'] as $q) { $zum($q, $zahlen); speichern($q, 'hzv', $hzv); }
+// Eine von 200 Leistungen ohne Betrag im einen, alle im anderen Quartal: trotzdem draußen
+check(($p = $vgl([...$ebm, ['', '98765', 200, 0, 200]], [...$ebm, ['', '98765', 200, 1990, 1]], 'ebm', 'kv')) === ['19.814,52', '22.379,78', ['98765']], 'fast alles fehlt: ' . json_encode($p));
+foreach (['2025-1', '2026-1'] as $q) speichern($q, 'ebm', $ebm);
+// Randzeiten oder Qualitätszirkel, eines reicht für den nächsten Zuschlag: 600 × 10 × 0,127404 zählt in der Summe nur einmal
+speichern('2026-1', 'ebm', [['', '03003', 600, 10000], ['', '33042', 100, 0]]); $l = array_column((new Zuschlaege('2026-1'))->luecken(), null, 'name'); $o = array_column($l['KV']['offen'], 'betrag', 'feld');
+check($cent($o['randzeiten']) === '764,42' && $cent($o['zirkel']) === '764,42' && $l['KV']['betrag'] === array_sum($o) - $o['zirkel'], 'Summe je Vertrag ohne Doppeltes: ' . json_encode($o)); speichern('2026-1', 'ebm', $ebm);
+// Abweichende Antwort: bleibt sichtbar, auch wenn nur noch ein Vertrag da ist, und lässt sich auf der Seite wieder aufheben
+speichern('2026-1', 'hzv', [...$hzv, [BKK, '0000', 9, 0]]); Angaben::fragenSpeichern(['verah_std.AOK_BY_HZV' => '0']); $h = glatt(FragenAnsicht::karte(aw_modul(), new Zuschlaege('2026-1')));
+check(preg_match('/name="a\[verah_std\.AOK_BY_HZV\]">.*?<\/select>/s', $h, $m) === 1 && str_contains($m[0], '<option value="0" selected>'), 'gespeicherte Antwort steht da');
+speichern('2026-1', 'hzv', $hzv); check(isset(Angaben::jeVertrag(Angaben::vertraege())['verah_std.AOK_BY_HZV']), 'auch mit nur einem Vertrag');
+check(Angaben::fragenSpeichern(['verah_std.AOK_BY_HZV' => '']) === 1 && !isset(Angaben::dauerhaft()['verah_std.AOK_BY_HZV']) && Angaben::fragenSpeichern(['verah_std.AOK_BY_HZV' => '']) === 0, 'wieder wie oben');
+// Fassung 5: Leere Haken von früher waren keine Antwort. Nur der Videoabschlag war ab Werk an, dort heißt „aus“ wirklich nein
+Einst::setzen('angaben', ['aerzte' => 1.0, 'napa' => false, 'bag' => false, 'rsv' => true, 'videoabschlag' => false, 'randzeiten' => 'nein']); Speicher::tun('PRAGMA user_version = 4'); Speicher::zuruecksetzen();
+check(Angaben::dauerhaft() == ['aerzte' => 1.0, 'rsv' => true, 'videoabschlag' => false, 'randzeiten' => 'nein'] && isset(Angaben::offen(Angaben::vertraege())['napa']) && !isset(Angaben::offen(Angaben::vertraege())['randzeiten']), 'leere Haken sind wieder offen: ' . json_encode(Angaben::dauerhaft()));
+Angaben::fragenSpeichern(['napa' => '0']); Speicher::zuruecksetzen(); check(Angaben::dauerhaft()['napa'] === false, 'ein ausdrückliches Nein bleibt');
+// Ohne das Recht „betraege“ steht nirgends ein Betrag; die Fragen selbst bleiben
+$h = strip_tags(FragenAnsicht::karte(aw_modul(), new Zuschlaege('2026-1'))); check(preg_match('/(etwa|höchstens) [\d.]+.€/u', $h) === 1, 'mit Recht stehen Beträge da'); Zahl::$geld = false;
+$h = strip_tags(FragenAnsicht::karte(aw_modul(), new Zuschlaege('2026-1'))) . strip_tags(ZuschlagAnsicht::seite(aw_modul(), ['q' => '2026-1', 'ansicht' => 'fragen'])); check(str_contains($h, 'VERAH: Wochenstunden') && preg_match('/\d.€/u', $h) === 0 && DazuAnsicht::saetze('umsatz', Kennzahlen::reihe('2026-1'), '2026-1', null) === [], 'ohne Recht kein Betrag'); Zahl::$geld = true;
+// Fälle der HZV-Patienten zählen beim Fallwert nicht mit, und das steht dabei
+$k = Kennzahlen::reihe('2026-1', 12); $k['2026-1']['nenner']['kv_fall'] = 500; check(str_contains(UebersichtAnsicht::bereiche($k, '2026-1'), 'je Fall ohne HZV') && !str_contains(UebersichtAnsicht::bereiche(Kennzahlen::reihe('2026-1', 12), '2026-1'), 'je Fall ohne HZV'), 'je Fall ohne HZV');
 echo "Auswertung, Umsatz mit Zuschlägen: ok\n";

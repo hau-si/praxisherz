@@ -177,14 +177,18 @@ final class Kennzahlen {
                 $m = $l['werte'][$id] ?? [0, 0]; $z = $paar($m[0], $n[0]); $weg[$id] = 1;
                 $aus[] = ['name' => $v['namen'][$id] ?? (string)$id, 'was' => $was, 'q' => $q] + $paar(array_sum($m), array_sum($n)) + ['za' => $z['a'], 'zb' => $z['b']];
             }
+            // Zahl fehlt in beiden, T2med nennt aber nur im anderen Quartal einen Betrag
+            foreach ($l['luecken'] as $id => $was) if (isset($v['luecken'][$id]) && ($l['werte'][$id][1] ?? 0) === 0 && ($n = $v['werte'][$id] ?? [0, 0])[1] !== 0) {
+                $m = $l['werte'][$id] ?? [0, 0]; $z = $paar($m[0], $n[0]); $weg[$id] = 1; $aus[] = ['name' => $v['namen'][$id] ?? (string)$id, 'was' => $was, 'q' => $q] + $paar(array_sum($m), array_sum($n)) + ['za' => $z['a'], 'zb' => $z['b']];
+            }
             foreach ($l['ohne'] as $vertrag) {
                 $s = 0; foreach ($v['werte'] as $id => $n) if (str_starts_with((string)$id, $vertrag . '.') && !isset($weg[$id])) $s += $n[0];
                 if ($s !== 0) { $z = $paar(0, $s); $aus[] = ['name' => 'Pauschalen ' . (new Gruppen())->vertrag($vertrag), 'was' => 'Regeln für diesen Vertrag', 'q' => $q] + $z + ['za' => $z['a'], 'zb' => $z['b']]; }
             }
             if (!$l['gross']) continue;
-            // Leistungen ohne Betrag: mit dem Preis des anderen Quartals geschätzt; unter 1 % des Umsatzes stören sie nicht
-            $z = array_filter($l['ziffern'], static fn(array $n, string|int $id): bool => $n[1] > 0 && ($v['ziffern'][$id][1] ?? 1) === 0 && $v['ziffern'][$id][0] !== 0, ARRAY_FILTER_USE_BOTH); $s = 0.0;
-            foreach ($z as $id => $n) $s += $n[1] * $v['ziffern'][$id][0] / max(1, $v['ziffern'][$id][3]);
+            // Leistungen ohne Betrag: mit dem Preis des anderen Quartals geschätzt, wenn dort ein kleinerer Teil fehlt; unter 1 % des Umsatzes stören sie nicht
+            $z = array_filter($l['ziffern'], static fn(array $n, string|int $id): bool => isset($v['ziffern'][$id]) && $v['ziffern'][$id][0] !== 0 && $n[1] * $v['ziffern'][$id][3] > $v['ziffern'][$id][1] * $n[3], ARRAY_FILTER_USE_BOTH); $s = 0.0;
+            foreach ($z as $id => $n) $s += $n[1] * $v['ziffern'][$id][0] / max(1, $v['ziffern'][$id][3] - $v['ziffern'][$id][1]);
             if ($s * 100 < $l['summe']) continue;
             foreach ($z as $id => $n) $aus[] = ['name' => $n[2], 'was' => 'Betrag je Leistung', 'q' => $q] + $paar($n[0], $v['ziffern'][$id][0]) + ['za' => 0, 'zb' => 0];
         }

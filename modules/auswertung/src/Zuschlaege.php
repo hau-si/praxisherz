@@ -90,7 +90,7 @@ final class Zuschlaege {
         $aus = []; $dauer = Angaben::dauerhaft();
         foreach (['ebm' => 'kv', 'hzv' => 'hzv'] as $b => $t) {
             if (!isset($this->bereiche[$b])) continue;
-            $e = $this->ergebnis[$t]; $s = $this->$t?->daten; $posten = $fehlt = $fragen = $weg = $werte = $luecken = $namen = [];
+            $e = $this->ergebnis[$t]; $s = $this->$t?->daten; $posten = $fehlt = $fragen = $weg = $werte = $luecken = $namen = $gedeckt = [];
             foreach ($t === 'kv' ? ['' => $e] : ($e['vertraege'] ?? []) as $v => $x) {
                 if ($x === null) continue;
                 $v = (string)$v; $wo = $v === '' ? '' : $s['vertraege'][$v]['kurz']; $vor = $v === '' ? '' : $v . '.';
@@ -100,6 +100,12 @@ final class Zuschlaege {
                 foreach ($x['fehlt'] as $f) { $fehlt[] = ['feld' => $f['feld'], 'was' => $f['was'] . ($wo === '' ? '' : ' (' . $wo . ')'), 'fuer' => $f['fuer']]; foreach ($f['ids'] as $id) $luecken[$vor . $id] = $f['was']; }
                 foreach ($x['fragen'] as $feld => $f) { $was = Angaben::frage($feld, $s['vertraege'][$v]['angaben'] ?? []); $fragen[] = ['feld' => $feld, 'v' => $v, 'wo' => $wo === '' ? 'KV' : $wo, 'was' => $was, 'fuer' => $f['fuer']]; foreach ($f['ids'] as $id) $luecken[$vor . $id] = $was; }
                 foreach ($x['aus'] as $a) $weg[] = ($wo === '' ? '' : $wo . ': ') . $a;
+                foreach ($s['posten'] ?? $s['vertraege'][$v]['posten'] as $p) {
+                    // Freiwillige Zahl: fehlt nur, wenn das andere Quartal eine hat; steht deshalb nicht unter „fehlt“
+                    if ($p['art'] === 'angabe' && !isset($werte[$vor . $p['id']]) && !isset($this->eingang['a']["{$p['feld']}.$v"])) $luecken[$vor . $p['id']] = 'Zahl zum Quartal';
+                    // Ziffern, die ihren Betrag hier bekommen oder als Lücke zählen, sind nicht noch einmal „ohne Betrag“
+                    if (isset($werte[$vor . $p['id']]) || isset($luecken[$vor . $p['id']])) foreach ([$p['ziffer'] ?? '', ...($p['ziffern'] ?? [])] as $n) if ($n !== '') $gedeckt[self::kennung($v, (string)$n)] = true;
+                }
             }
             if ($t === 'kv' && $e !== null) {
                 $namen['ti'] = 'TI-Pauschale';
@@ -111,7 +117,7 @@ final class Zuschlaege {
                 if ($such && $e['stufe'] < 1 && $e['erfuellt'] + $e['offen'] >= $s['stufen'][$e['stufe'] + 1]) foreach ($s['posten'] as $p) if ($p['art'] === 'zuschlag' && !($p['vorquartal'] ?? false)) $luecken[$p['id']] = implode(', ', array_column($such, 'kurz'));
                 if (!isset($dauer['aerzte'])) $fehlt[] = ['feld' => 'aerzte', 'was' => 'Zahl der Ärzte', 'fuer' => ['gerechnet ist mit einem Arzt']];
             }
-            $ti = $t === 'kv' ? (int)($e['ti']['betrag'] ?? 0) : 0; $dazu = $e === null ? 0 : ($t === 'kv' ? $e['zwischensumme'] : $e['summe']); $z = self::ziffern($this->zeilen[$b], $e !== null);
+            $ti = $t === 'kv' ? (int)($e['ti']['betrag'] ?? 0) : 0; $dazu = $e === null ? 0 : ($t === 'kv' ? $e['zwischensumme'] : $e['summe']); $z = self::ziffern($this->zeilen[$b], $e !== null, $gedeckt);
             $aus[$t] = ['t2' => $this->summen[$b]['t2'], 'ergaenzt' => $this->summen[$b]['summe'] - $this->summen[$b]['t2'], 'dazu' => $dazu, 'ti' => $ti, 'summe' => $this->summen[$b]['summe'] + $dazu + $ti, 'gerechnet' => $e !== null,
                 'posten' => $posten, 'zeilen' => self::geaendert($this->zeilen[$b]), 'fehlt' => $fehlt, 'fragen' => $fragen, 'aus' => array_values(array_unique($weg)), 'ohne' => $e['ohne'] ?? [], 'naeherung' => array_values(array_unique(array_filter(array_column($posten, 'mit_stand')))),
                 'werte' => $werte, 'luecken' => $luecken, 'namen' => $namen] + $z;
@@ -120,25 +126,27 @@ final class Zuschlaege {
     }
     /**
      * Summen je Vertrag und Ziffer und wie viel ohne Betrag bleibt; gross = mindestens 1 % der Leistungen.
-     * @param list<array<string,mixed>> $zeilen @param bool $mit Zuschläge sind gerechnet: Ziffern, die dort ihren Betrag bekommen, sind keine Lücke
+     * @param list<array<string,mixed>> $zeilen @param bool $mit Zuschläge sind gerechnet: Ziffern, die dort ihren Betrag bekommen, sind keine Lücke @param array<string,bool> $gedeckt dasselbe je kennung()
      * @return array{offen:int, gross:bool, ziffern:array<string, array{0:int,1:int,2:string,3:int}>}
      */
-    public static function ziffern(array $zeilen, bool $mit = false): array {
+    public static function ziffern(array $zeilen, bool $mit = false, array $gedeckt = []): array {
         $aus = []; $n = $offen = 0; $g = new Gruppen();
         foreach ($zeilen as $z) {
-            $o = $mit && ($z['dazu'] ?? false) ? 0 : (int)$z['offen']; $k = $z['vertrag'] . '|' . $z['ziffer'];
+            $k = self::kennung((string)$z['vertrag'], (string)$z['ziffer']); $o = ($mit && ($z['dazu'] ?? false)) || isset($gedeckt[$k]) ? 0 : (int)$z['offen'];
             $aus[$k] ??= [0, 0, ($z['vertrag'] === '' ? '' : $g->vertrag($z['vertrag']) . ': ') . $z['ziffer'], 0]; $aus[$k][0] += (int)$z['summe']; $aus[$k][3] += (int)$z['anzahl']; $aus[$k][1] += $o; $offen += $o;
             if ((int)$z['summe'] !== 0) $n += max(0, (int)$z['anzahl'] - $o);
         }
         return ['offen' => $offen, 'gross' => $offen > 0 && $offen * 100 >= $offen + $n, 'ziffern' => $aus];
     }
 
+    private static function kennung(string $v, string $z): string { return Gruppen::stamm($v) . '|' . Gruppen::schluessel($v === '' ? 'ebm' : 'hzv', $z); }
+
     /**
      * Was mangels Angabe noch nicht drin ist, je Vertrag zusammengefasst, mit dem ungefähren Betrag, das Größte zuerst. betrag null = lässt sich nicht rechnen; hoechstens = Obergrenze statt „etwa“.
      * @return list<array{name:string, v:string, teil:string, betrag:int, offen:list<array{feld:string, was:string, fuer:list<string>, frage:bool, betrag:?int, hoechstens:bool, tipp:string}>}>
      */
     public function luecken(): array {
-        $aus = []; $basis = self::summen($this->ergebnis);
+        $aus = $alle = []; $basis = self::summen($this->ergebnis);
         $probe = function (string $feld, mixed $wert) use ($basis): array {
             $e = $this->eingang; $e['a'] = (is_array($wert) ? $wert : [$feld => $wert]) + $e['a']; $n = self::summen(Rechnung::rechnen($e));
             foreach ($n as $v => $x) $n[$v] = $x - ($basis[$v] ?? 0);
@@ -147,19 +155,24 @@ final class Zuschlaege {
         $fest = [];
         foreach ($this->umsatz() as $t => $u) {
             foreach ($u['fragen'] as $f) {
-                $fest[$f['feld']] ??= $probe($f['feld'], $this->ja($f['feld'], $f['v'])); $n = $fest[$f['feld']][$f['v']] ?? 0;
-                $aus[$t . $f['v']] ??= ['name' => $f['wo'], 'v' => $f['v'], 'teil' => $t, 'betrag' => 0, 'offen' => []]; $aus[$t . $f['v']]['offen'][] = ['feld' => $f['feld'], 'was' => $f['was'], 'fuer' => $f['fuer'], 'frage' => true, 'betrag' => $n > 0 ? $n : null, 'hoechstens' => false, 'tipp' => $this->tipp($f['feld'])];
+                $ja = $this->ja($f['feld'], $f['v']); $alle[$t . $f['v']][$f['feld']] = $ja; $fest[$f['feld']] ??= $probe($f['feld'], $ja); $n = $fest[$f['feld']][$f['v']] ?? 0;
+                $aus[$t . $f['v']] ??= ['name' => $f['wo'], 'v' => $f['v'], 'teil' => $t, 'betrag' => 0, 'offen' => []]; $aus[$t . $f['v']]['offen'][] = ['feld' => $f['feld'], 'was' => $f['was'], 'fuer' => $f['fuer'], 'frage' => true, 'betrag' => $n > 0 ? $n : null, 'hoechstens' => is_float($ja) || $f['feld'] === 'ti_fehlt', 'tipp' => $this->tipp($f['feld'])];
             }
             $je = $t === 'kv' ? ['' => $u['fehlt']] : array_map(static fn(array $v): array => $v['fehlt'], $this->ergebnis['hzv']['vertraege'] ?? []);
             foreach ($je as $v => $l) foreach ($l as $f) {
                 $v = (string)$v; $h = (int)($f['hoechstens'] ?? 0); $n = 0;
-                if ($h > 0) { $stufen = Rechnung::stufen($this->hzv->daten['vertraege'][$v]); $n = $probe($f['feld'], $stufen ? array_combine(array_map(static fn(int $i): string => "k$i.$v", range(1, count($stufen))), [...array_fill(0, count($stufen) - 1, 0), $h]) : $h)[$v] ?? 0; }
-                elseif (isset(self::PROBE[$f['feld']])) $n = $probe($f['feld'], self::PROBE[$f['feld']])[$v] ?? 0;
+                $w = isset(self::PROBE[$f['feld']]) ? [$f['feld'] => self::PROBE[$f['feld']]] : [];
+                if ($h > 0) { $stufen = Rechnung::stufen($this->hzv->daten['vertraege'][$v]); $w = $stufen ? array_combine(array_map(static fn(int $i): string => "k$i.$v", range(1, count($stufen))), [...array_fill(0, count($stufen) - 1, 0), $h]) : [$f['feld'] => $h]; }
+                if ($w) { $n = $probe('', $w)[$v] ?? 0; $alle[$t . $v] = $w + ($alle[$t . $v] ?? []); }
                 $aus[$t . $v] ??= ['name' => $v === '' ? 'KV' : $this->hzv->daten['vertraege'][$v]['kurz'], 'v' => $v, 'teil' => $t, 'betrag' => 0, 'offen' => []];
-                $aus[$t . $v]['offen'][] = ['feld' => $f['feld'], 'was' => $f['was'], 'fuer' => $f['fuer'], 'frage' => false, 'betrag' => $n > 0 ? $n : null, 'hoechstens' => $h > 0 || in_array($f['feld'], ['krit_vor', 'labor_fallwert'], true), 'tipp' => ''];
+                $aus[$t . $v]['offen'][] = ['feld' => $f['feld'], 'was' => $f['was'], 'fuer' => $f['fuer'], 'frage' => false, 'betrag' => $n > 0 ? $n : null, 'hoechstens' => $h > 0 || in_array($f['feld'], ['krit_vor', 'labor_fallwert', 'ti_fehlt'], true), 'tipp' => ''];
             }
         }
-        foreach ($aus as &$g) { usort($g['offen'], static fn(array $a, array $b): int => (int)$b['betrag'] <=> (int)$a['betrag']); $g['betrag'] = array_sum(array_column($g['offen'], 'betrag')); }
+        // Zwei Angaben können denselben Zuschlag bringen (Randzeiten oder Qualitätszirkel): zusammen nie mehr, als alle Antworten auf einmal ergeben
+        foreach ($aus as $s => &$g) {
+            usort($g['offen'], static fn(array $a, array $b): int => (int)$b['betrag'] <=> (int)$a['betrag']); $summe = array_sum($l = array_filter(array_column($g['offen'], 'betrag')));
+            $g['betrag'] = count($l) > 1 ? max(max($l), min($summe, $probe('', $alle[$s])[$g['v']] ?? 0)) : $summe;
+        }
         unset($g); usort($aus, static fn(array $a, array $b): int => $b['betrag'] <=> $a['betrag']);
         return $aus;
     }
@@ -173,7 +186,9 @@ final class Zuschlaege {
     /** Vorschlag aus den eigenen Zahlen; '' = keiner */
     public function tipp(string $feld): string {
         if (!isset(self::TIPPS[$feld])) return '';
-        [$b, $ziffern, $satz] = self::TIPPS[$feld]; $n = array_sum(array_map(static fn(array $z): int => in_array($z['ziffer'], $ziffern, true) ? (int)$z['anzahl'] : 0, $this->zeilen[$b] ?? []));
+        // Bei der HZV zählt nur ein Vertrag, der danach fragt: Die AOK zahlt Psychosomatik jeder Praxis
+        [$b, $ziffern, $satz] = self::TIPPS[$feld]; $wer = $b === 'hzv' ? Angaben::wer(Angaben::vertraege())[$feld] ?? [] : null;
+        $n = array_sum(array_map(static fn(array $z): int => in_array($z['ziffer'], $ziffern, true) && ($wer === null || isset($wer[Gruppen::stamm((string)$z['vertrag'])])) ? (int)$z['anzahl'] : 0, $this->zeilen[$b] ?? []));
         return $n > 0 ? sprintf($satz, Zahl::mal($n)) : '';
     }
     /** Was die Preisliste an den Zahlen aus T2med ändert, je Vertrag und Ziffer, das Größte zuerst */
