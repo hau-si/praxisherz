@@ -219,7 +219,8 @@ a.setup-card progress.progress { margin: 10px 0 8px; }
 
 /* Zwei Ansichten der Seitenleiste (Entwurf A, 23.12.2026): Alltag = Anwendungen und Praxis, Einrichtung = nur deren Seiten (Knopf im Fuß).
    Entwurf A vom 25.12.2026: Kopf in einer Zeile, Fuß als Leiste, und die Zeilen teilen sich die übrige Höhe des Bildschirms. --zn = Zahl der Zeilen (Klasse zn-N aus
-   View::page), --fest = alles andere in der Leiste. Ändert sich Kopf, Fuß oder Abstand, --fest mitziehen; tests/browser/leiste.test.js prüft, dass nichts gerollt wird. */
+   View::page), --fest = alles andere in der Leiste. --rest misst core.js nach (langer Name, Zusatzknopf, andere Schrift):
+   Gerollt wird nur, wenn der Bildschirm wirklich zu niedrig ist. Ändert sich Kopf, Fuß oder Abstand, --fest trotzdem mitziehen; tests/browser/leiste.test.js prüft, dass nichts gerollt wird. */
 .menu-ansicht { display: flex; flex-direction: column; gap: 10px; }
 .menu-ansicht[hidden] { display: none; }
 aside.side .menu-ansicht a { padding: 4px 10px; }
@@ -231,7 +232,7 @@ aside.side .menu-ansicht a { padding: 4px 10px; }
   aside.side { --fest: 227px; padding-top: 14px; padding-bottom: 10px; gap: 10px; } aside.side:has(> .nf-knoepfe) { --fest: 279px; }
   nav.menu { gap: 10px; } .menu-ansicht { gap: 6px; } nav.menu .menu-group, .menu-ansicht .menu-group.zieh-liste { gap: 0; }
   .menu-ansicht[data-menu-ansicht=einrichtung] { --mehr: 98px; }
-  aside.side .menu-ansicht a, aside.side .menu-ansicht a.menu-zurueck { box-sizing: border-box; height: clamp(25px, calc((100vh - var(--fest) - var(--mehr, 0px)) / var(--zn, 20)), 44px); padding-top: 0; padding-bottom: 0; font-size: 15px; }
+  aside.side .menu-ansicht a, aside.side .menu-ansicht a.menu-zurueck { box-sizing: border-box; height: clamp(23px, calc((100vh - var(--fest) - var(--mehr, 0px) - var(--rest, 0px)) / var(--zn, 20)), 44px); padding-top: 0; padding-bottom: 0; font-size: 15px; }
   aside.side .menu-ansicht .ico { width: 20px; height: 20px; }
 }
 @media (min-width: 761px) and (pointer: coarse) { aside.side .menu-ansicht a, aside.side .menu-ansicht a.menu-zurueck { min-height: 38px; } }

@@ -2230,6 +2230,20 @@ Ein Dokument mit bis zu neun Quartalen. Beträge sind ganze Milliardstel Euro (6
 - **`kasse`**: Kassenpatienten mit Leistung, jeder einmal. **`hzv`**: Eingeschriebene je Vertrag ohne Vertretungsfälle, mit Zu- und Abgängen gegenüber dem Quartal davor.
 - **`gruppen`**: Antwort auf die Vorgaben. Im EBM eine Zeile mit leerem `v`, in der HZV eine je Vertrag mit Leistungen im Quartal, ohne Vertretungsfälle; auch 0 wird geschickt.
 - **`zeit`**: Zahl der Tage je Arzt über der Grenze, nie Tag oder Minuten. Fehlt ab Werk (Leistungskontrolle).
+- **`dmp`**: Dokumentationen in Behandlungsprogrammen, je Programm `p` (`dm1` … `brust`, sonst `andere`) eine Zeile. Derselbe Patient zählt je Programm und Quartal einmal; die
+  Erstdokumentation geht vor, bei gleicher Art die zuerst verschickte. Es gilt das Dokumentationsquartal, ohne Angabe das Quartal des Tages.
+  - `erst`, `folge`; `unklar` = ohne Angabe, welche von beiden, und in keiner anderen Zahl enthalten.
+  - `abstand`: Folgedokumentationen nach Quartalen seit der vorigen Dokumentation (`1`, `2`, `3`, `4`, `mehr`, `keine`), zusammen `folge`. `beide_davor` = Folgedokumentationen, denen in jedem der
+    zwei Quartale davor eine vorausging. Ob die vorige rechtzeitig verschickt war, sagt das nicht.
+  - `abstand_versandt` (nur mit bekanntem Export und `zaehlt` in den Vorgaben): wie `abstand`, aber eine vorige zählt nur, wenn sie bis zur Frist aus `zaehlt` verschickt war, diese Frist am Stand noch läuft
+    oder der Tag des Exports unstimmig ist. War keine rechtzeitig, zählt der Abstand ab dem Quartal vor der ersten bekannten. `keine` = es gibt keine frühere, gleich wie bei `abstand`.
+  - Nur wenn die Zuordnung den Export kennt: `nicht_versandt`, `nicht_versandt_erst` (davon Erstdokumentationen), `versand_unklar` (Tag des Exports vor dem Dokumentationsquartal oder nach der Sicherung)
+    und je Frist der Vorgaben `fristen` = `{id, erst, folge}`, bis dahin verschickt. Die Fristen überschneiden sich, es wird also nie addiert. Später verschickt = `erst` + `folge` − Frist −
+    `nicht_versandt` − `versand_unklar`. Das Exportdatum ist nicht der Eingang bei der Datenstelle.
+  - Fehlt das Feld: Das Modul fragt nicht danach, die Zuordnung nennt `dmp` oder die Spalte `erst` nicht, die Tabelle passt nicht mehr, ist beschädigt oder nicht lesbar,
+    oder bei zu vielen Zeilen (mehr als 20 und mehr als 0,5 %, oder alle) fehlt Patient oder Quartal. Die übrigen Summen kommen trotzdem.
+  - Im Modul steht es unverändert in Tabelle `sicherung`, Spalte `daten`, Feld `dmp` (`Sicherung::quartal($q)['dmp']`). Daneben `dmp_stand` = Tag der Sicherung dazu; er rückt nur weiter,
+    wenn sich die Zahlen ändern oder seitdem eine Frist abgelaufen ist.
 - **Fehlt ein freiwilliges Feld oder eine Gruppe, ist die Zahl nicht bekannt** und wird als „fehlt“ gezeigt, nie als 0. Ein Bereich ohne Zeilen hatte keine Leistungen.
 - Nicht dabei, weil das Modul es selbst rechnet: ob das Quartal zu Ende war (`stand`), Prüfminuten im Quartal (Anzahl je Arzt × Prüfzeit), Leistungstexte.
 
@@ -2247,6 +2261,10 @@ Agent bekommen hat.
 - `gruppen`: gezählt werden verschiedene Patienten mit mindestens einer der Ziffern im Quartal. Muster wie im Regelstand (`03220`, `03001-03005`, `89*`), Regeln in der Klasse
   `Zaehler`, gemeinsame Fälle in `muster.json`. `alter` (von, bis einschließlich) gilt am Tag der ersten passenden Leistung.
 - `zeit`: nur, wenn die Praxis es eingeschaltet hat; Prüfzeiten der Ziffern im Tagesprofil und die Grenze in Minuten.
+
+- `dmp`: nur an einen Agent, der in `bereit` `"kann": ["dmp"]` sagt (ein älterer lehnte die Vorgaben ab). Nur dann schickt er das Feld `dmp`, ein älteres Modul bekommt es also nie.
+  `fristen` = `{id, tage}` (Tage nach Ende des Dokumentationsquartals) oder `{id, monat, tag}` (1 = erster Monat des Dokumentationsquartals, 4 = erster danach). Sie kommen aus dem KV-Paket.
+  `zaehlt` = `{erst, folge}` (freiwillig): Kennungen der Fristen, nach denen eine Dokumentation für die Kasse sicher fehlt (`verfallen` im KV-Paket).
 
 | Kennung | Bereich | wofür |
 |---|---|---|
@@ -2270,7 +2288,7 @@ Das Patientenverzeichnis gehört der Basis und steht nur unter Einrichtung → T
 
 | `action` | Agent | Modul |
 |---|---|---|
-| `bereit` | `zuordnung`, `sicherung` (Kennung: SHA-256 aus Name, Größe und Zeit der Datei), `stand`, `marke` | `{"weiter": false}` (nichts Neues) oder `{"weiter": true, "lauf": "<32 hex>", "platz", "schluessel", "vorgaben"}` |
+| `bereit` | `zuordnung`, `sicherung` (Kennung: SHA-256 aus Name, Größe und Zeit der Datei), `stand`, `marke`, `kann` | `{"weiter": false}` (nichts Neues) oder `{"weiter": true, "lauf": "<32 hex>", "platz", "schluessel", "vorgaben"}` |
 | `summen` | `lauf`, `paket` | `{"ok": true}`, auch wenn dasselbe Paket noch einmal kommt, sonst `{"ok": false}` |
 | `abbruch` | `grund` | `{"ok": true}` |
 

@@ -29,6 +29,11 @@ final class Zaehler {
     public function n(array $muster, array $ohneH = []): int { return array_sum(array_column($this->zeilen($muster, $ohneH), 'anzahl')); }
     /** Nur Zeilen, an denen kein Betrag steht */
     public function ohneBetrag(array $muster): int { return array_sum(array_column(array_filter($this->zeilen($muster), static fn(array $z): bool => $z['summe'] === 0), 'anzahl')); }
+    /** Ziffern mit Betrag, auf die ein Muster passt, aber keins aus $ohne. @return list<string> */
+    public function mitBetrag(array $muster, array $ohne): array {
+        $x = array_column(array_filter($this->zeilen($muster), static fn(array $z): bool => $z['summe'] > 0), 'ziffer'); $weg = array_column($this->zeilen($ohne), 'ziffer');
+        return array_values(array_unique(array_diff($x, $weg)));
+    }
     /** Milliardstel Euro */
     public function summe(array $muster): int { return array_sum(array_column($this->zeilen($muster), 'summe')); }
     /** Punkte laut Datei; fehlen sie, aus dem Betrag. $pw in Milliardstel Euro */

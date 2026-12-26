@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzAuswertung;
 
 /**
- * Seite „Ziffern“, Reiter „Grenzen“: je Grenze eine eigene Ansicht mit Praxis, Ärzten (Recht „aerzte“) und acht Quartalen. Eine Grenze je Praxis wird bei den Ärzten nur zur Information aufgeteilt.
+ * Seite „Ziffern“, Reiter „Grenzen“: zuerst alle auf einen Blick (alle(), auch auf der Übersicht), dahinter je Grenze eine eigene Ansicht mit Praxis, Ärzten (Recht „aerzte“) und acht Quartalen. Eine Grenze je Praxis wird bei den Ärzten nur zur Information aufgeteilt.
  * Ohne Mengengrenze (35100, 35110 bei der KV) steht dort der Vergleich mit der Fachgruppe, nie ein Ziel. Texte in eigenen Worten mit Fundstelle.
  */
 final class GrenzeAnsicht extends Ansicht {
@@ -33,10 +33,12 @@ final class GrenzeAnsicht extends Ansicht {
     public static function seite(array $in): string {
         $bestand = array_filter(Einlesen::bestand(), static fn(array $b): bool => isset($b['ebm']) || isset($b['hzv'])); $q = self::quartal($bestand, $in['q'] ?? null);
         if ($q === null) return self::kopfzeile('/ziffern') . self::leer();
-        $grenzen = self::grenzen($q); $g = is_string($in['g'] ?? null) && isset($grenzen[$in['g']]) ? $in['g'] : '03230'; [$name, $dazu, $zaehlung, $quelle] = $grenzen[$g];
-        $o = self::kopfzeile('/ziffern') . '<div class="aw-zeit">' . self::chips($bestand, $q, '/ziffern', ['ansicht' => 'grenzen', 'g' => $g]) . '</div>' . self::verborgen('/ziffern') . VergleichAnsicht::reiter('grenzen', $q) . '<nav class="vg-chips aw-wer" aria-label="Grenze">';
-        foreach ($grenzen as $id => $x) $o .= '<a class="vg-chip' . ((string)$id === $g ? ' on' : '') . '" href="' . self::a('/ziffern?' . http_build_query(['q' => $q, 'ansicht' => 'grenzen', 'g' => $id])) . '"' . ((string)$id === $g ? ' aria-current="true"' : '') . '>' . $x[0] . '</a>';
+        $grenzen = self::grenzen($q); $g = is_string($in['g'] ?? null) && isset($grenzen[$in['g']]) ? $in['g'] : '';
+        $o = self::kopfzeile('/ziffern') . '<div class="aw-zeit">' . self::chips($bestand, $q, '/ziffern', ['ansicht' => 'grenzen'] + ($g !== '' ? ['g' => $g] : [])) . '</div>' . self::verborgen('/ziffern') . VergleichAnsicht::reiter('grenzen', $q) . '<nav class="vg-chips aw-wer" aria-label="Grenze">';
+        foreach (['' => ['Alle']] + $grenzen as $id => $x) $o .= '<a class="vg-chip' . ((string)$id === $g ? ' on' : '') . '" href="' . self::a('/ziffern?' . http_build_query(['q' => $q, 'ansicht' => 'grenzen'] + ($id !== '' ? ['g' => $id] : []))) . '"' . ((string)$id === $g ? ' aria-current="true"' : '') . '>' . $x[0] . '</a>';
         $k = Kennzahlen::quartal($q);
+        if ($g === '') return $o . '</nav>' . self::ueberblick($k, $q);
+        [$name, $dazu, $zaehlung, $quelle] = $grenzen[$g];
         $o .= '</nav><section class="card aw-einzelgrenze"><h2>' . $name . ', ' . Quartal::name($q) . '</h2>' . ($k['laufend'] ? '<p class="muted">Bisheriger Stand, das Quartal läuft noch.</p>' : '')
             . match ($g) { '35100', '35110' => self::fachgruppe($g, $q), 'pruefzeit' => self::pruefzeit($k), default => self::hoechstzahl($g, $k) };
         return $o . '</section>' . self::jeArzt($g, $q) . self::reihe($g, $q) . '<section class="card"><h2>Das gehört dazu</h2><p>' . $dazu . '</p><p>' . $zaehlung . '</p><p class="muted aw-satz">' . $quelle . '. In eigenen Worten, maßgeblich ist der Wortlaut.</p></section>';
@@ -63,11 +65,92 @@ final class GrenzeAnsicht extends Ansicht {
         }
         $o .= '</div><p>' . $t($x['ist']) . ($g === 'video' ? ' Fälle nur per Video' : ' Leistungen') . ' bei ' . $t($x['faelle']) . ($g === 'aok' ? ' Patienten mit Grundpauschale' : ($g === 'video' ? ' Fällen' : ' zählenden Fällen')) . ', höchstens ' . $t($x['hoechstens']) . '.</p>' . Balken::grenze($x['ist'] / max(1, $x['hoechstens']), $warn);
         // Hochrechnung nur, wenn genug vom Quartal vorbei ist
-        if ($k['laufend'] && ($e = Einlesen::aktiv($k['q'], $g === 'aok' ? 'hzv' : 'ebm')) !== null) {
-            ['mal' => $mal, 'faelle' => $f] = Warnung::amEnde($k['q'], $k, true, Warnung::anteil($k['q'], (string)$e['stand']));
-            if ($mal > 1 && $k['w']['faelle'] > 0 && $g !== 'aok') { $grenze = (int)floor($x['faelle'] * $f / $k['w']['faelle'] * $x['prozent'] / 100); $ende = (int)round($x['ist'] * $mal); $o .= '<p class="aw-satz">Am Quartalsende etwa ' . $t($ende) . ' bei einer Grenze von etwa ' . $t($grenze) . '. ' . ($grenze >= $x['ist'] ? 'Bis dahin noch frei: etwa <strong>' . $t($grenze - $x['ist']) . '</strong>.' : 'Darüber: etwa <strong>' . $t($x['ist'] - $grenze) . '</strong>.') . '</p>'; }
-        }
+        if (($y = self::amEnde($g, $k, $x)) !== null) $o .= '<p class="aw-satz">Am Quartalsende etwa ' . $t($y[0]) . ' bei einer Grenze von etwa ' . $t($y[1]) . '. ' . ($y[1] >= $x['ist'] ? 'Bis dahin noch frei: etwa <strong>' . $t($y[1] - $x['ist']) . '</strong>.' : 'Darüber: etwa <strong>' . $t($x['ist'] - $y[1]) . '</strong>.') . '</p>';
         return $o;
+    }
+
+    /** Hochrechnung auf das Quartalsende, nur wenn genug vom Quartal vorbei ist @return array{0:int, 1:int}|null Anzahl und Grenze */
+    private static function amEnde(string $g, array $k, ?array $x): ?array {
+        if ($x === null || !$k['laufend'] || $g === 'aok' || !($k['w']['faelle'] > 0) || ($e = Einlesen::aktiv($k['q'], 'ebm')) === null) return null;
+        ['mal' => $mal, 'faelle' => $f] = Warnung::amEnde($k['q'], $k, true, Warnung::anteil($k['q'], (string)$e['stand']));
+        return $mal > 1 ? [(int)round($x['ist'] * $mal), (int)floor($x['faelle'] * $f / $k['w']['faelle'] * $x['prozent'] / 100)] : null;
+    }
+
+    // ---- Alle auf einen Blick
+    /**
+     * Zuerst die festen Grenzen, dann Ziffern ohne Höchstzahl: Psychosomatik immer, dazu alles, was Gelb oder Rot ist.
+     * @return list<array{link:array, name:string, zahl:string, balken:string, marke:string, farbe:string, satz:string, ende:string, fach:bool}>
+     */
+    public static function alle(array $k): array {
+        $q = $k['q']; $aus = []; $t = Zahl::tausend(...); $liste = VerlaufAnsicht::grenzenListe($k); $eins = VergleichAnsicht::eins(...);
+        if (($v = self::werte('video', $k)) !== null && $v['ist'] > 0) {
+            $frei = $v['hoechstens'] - $v['ist']; $warn = $frei < $v['hoechstens'] * 0.1;
+            array_splice($liste, count(array_filter($liste, static fn(array $l): bool => $l['g'] !== 'pruefzeit')), 0, [['g' => 'video', 'name' => 'Nur per Video', 'zahl' => $t($v['ist']) . ' von ' . $t($v['hoechstens']), 'anteil' => $v['ist'] / max(1, $v['hoechstens']), 'marke' => $t(abs($frei)) . ($frei < 0 ? ' darüber' : ' frei'), 'warn' => $warn, 'satz' => self::GRENZEN['video'][2]]]);
+        }
+        foreach ($liste as $l) {
+            $y = in_array($l['g'], ['03230', 'video'], true) ? self::amEnde($l['g'], $k, self::werte($l['g'], $k)) : null;
+            $aus[] = ['link' => ['ansicht' => 'grenzen', 'g' => $l['g']], 'name' => $l['name'], 'zahl' => $l['zahl'], 'marke' => $l['marke'], 'farbe' => $l['warn'] ? 'warn' : 'ok', 'satz' => $l['satz'], 'ende' => $y === null ? '' : 'Am Quartalsende etwa ' . $t($y[0]) . ' von ' . $t($y[1]) . '.', 'fach' => false,
+                'balken' => $l['anteil'] === null ? (self::$r['admin'] ? '<p class="muted"><a href="' . self::a('/einstellungen#f-aerzte') . '">Zahl der Ärzte eintragen</a>, dann steht hier die Grenze.</p>' : '') : Balken::grenze($l['anteil'], $l['warn'])];
+        }
+        // Fehlt nur eine Angabe, steht die Grenze trotzdem da
+        if (!isset($k['grenzen']['psycho_aok']) && ($g = Regelwerk::grenze($q)) !== null && $g['prozent'] !== null && Einlesen::aktiv($q, 'hzv') !== null) $aus[] = ['link' => ['ansicht' => 'grenzen', 'g' => 'aok'], 'name' => 'Psychosomatik ' . self::h($g['kurz']), 'zahl' => 'höchstens ' . $g['prozent'] . "\u{A0}% der Patienten", 'marke' => '', 'farbe' => '', 'satz' => 'Zum Rechnen fehlt die Zahl der Patienten dieses Vertrags mit Grundpauschale.', 'ende' => '', 'fach' => false,
+            'balken' => '<p class="muted">Zahl der Patienten fehlt.' . (self::$r['admin'] ? ' <a href="' . self::a('/zuschlaege?ansicht=zahlen&q=' . $q) . '">Eintragen</a>' : '') . '</p>'];
+        array_push($aus, ...self::hzv($k));
+        $w = Warnung::stand($q); $zeilen = array_filter($w['zeilen'] ?? [], static fn(array $x): bool => $x['n'] > 0 && $x['z'] !== '03230' && ($x['stufe'] !== '' || in_array($x['z'], ['35100', '35110'], true)));
+        $rang = static fn(array $x): array => [in_array($x['z'] ?? '', ['35100', '35110'], true) ? 0 : 1, $x['stufe'] === 'rot' ? 0 : 1, $x['z'] ?? $x['name']]; usort($zeilen, static fn(array $a, array $b): int => $rang($a) <=> $rang($b));
+        $marke = static fn(array $x): array => match ($x['stufe']) { 'rot' => ['über der Schwelle', 'err'], 'gelb' => ['kurz davor', 'warn'], default => [VergleichAnsicht::abw($x['abw']), ''] };
+        foreach ($zeilen as $x) {
+            [$m, $f] = $x['klein'] || $x['abw'] === null ? ['', ''] : $marke($x);
+            $aus[] = ['link' => isset(self::GRENZEN[$x['z']]) ? ['ansicht' => 'grenzen', 'g' => $x['z']] : ['ansicht' => 'vergleich', 'z' => $x['z']], 'name' => self::GRENZEN[$x['z']][0] ?? self::h($x['z'] . ' ' . $x['name']), 'zahl' => $eins($x['je100']) . ' je 100, ' . ($x['quelle'] === 'bund' ? 'Bund ' : 'Fachgruppe ') . $eins($x['fach']), 'marke' => $m, 'farbe' => $f, 'ende' => $x['ab'] !== null ? VergleichAnsicht::noch($x) : '', 'fach' => true,
+                'satz' => 'Hier gibt es keine Höchstzahl. Verglichen wird mit der Fachgruppe. Der Strich in der Mitte ist ihr Durchschnitt.', 'balken' => $x['abw'] === null || $x['klein'] ? '' : Balken::mitte($x['abw'], $x['stufe'])];
+        }
+        foreach ($w['gruppen'] ?? [] as $x) if ($x['stufe'] !== '') { [$m, $f] = $marke($x); $aus[] = ['link' => ['ansicht' => 'vergleich'], 'name' => self::h($x['name']), 'zahl' => VergleichAnsicht::abw($x['abw']) . ' je Fall', 'marke' => $m, 'farbe' => $f, 'ende' => '', 'fach' => true, 'satz' => 'Leistungsgruppe im Vergleich mit der Fachgruppe.', 'balken' => Balken::mitte($x['abw'], $x['stufe'])]; }
+        return $aus;
+    }
+    /** Höchstanteile und der Vergleich mit der Obergrenze je Eingeschriebenem. Sie gilt für den Durchschnitt aller Ärzte, deshalb nie „Grenze erreicht“ für die Praxis; Beträge nur mit dem Recht dazu. */
+    private static function hzv(array $k): array {
+        $q = $k['q']; $aus = []; $t = Zahl::tausend(...); $e = Einlesen::aktiv($q, 'hzv'); if ($e === null) return [];
+        $z = null; $zeilen = null;
+        foreach (Regelwerk::hzvGrenzen($q) as $v => $x) {
+            foreach ($x['quoten'] as $y) {
+                $zeilen ??= Speicher::zeilen('SELECT vertrag, ziffer, anzahl FROM zeilen WHERE einlesung = ?', [$e['id']]);
+                $m = new Zaehler(array_map(static fn(array $l): array => ['ziffer' => (string)$l['ziffer'], 'anzahl' => (int)$l['anzahl'], 'summe' => 0], array_values(array_filter($zeilen, static fn(array $l): bool => Gruppen::stamm((string)$l['vertrag']) === $v))), true);
+                $n = $m->n($y['ziffern']); if ($n === 0) continue;
+                $h = intdiv($m->n($y['bezug']) * $y['prozent'], 100); $frei = $h - $n;
+                $aus[] = ['link' => ['ansicht' => '', 'z' => ''], 'name' => self::h($x['kurz'] . ': ' . $y['name']), 'zahl' => $t($n) . ' von ' . $t($h), 'marke' => $t(abs($frei)) . ($frei < 0 ? ' darüber' : ' frei'), 'farbe' => $frei < $h * 0.1 ? 'warn' : 'ok', 'satz' => $y['satz'] . ' Quelle: ' . $y['quelle'] . '.', 'ende' => '', 'fach' => false, 'balken' => Balken::grenze($n / max(1, $h), $frei < $h * 0.1)];
+            }
+            if ($x['obergrenze'] === null || !Zahl::$geld) continue;
+            $o = $x['obergrenze']; if (($g = Angaben::obergrenze($v, $q)) !== null) $o = ['von' => $g['wert'], 'bis' => $g['wert'], 'quelle' => 'Ihr Abrechnungsnachweis zum ' . Quartal::name($g['quartal'])] + $o; $z ??= new Zuschlaege($q); $y = $z->jeEingeschriebenem($v, $o['ohne'] ?? []); if ($y === null) continue;
+            $grenze = $o['von'] === $o['bis'] ? Zahl::euro((int)round($o['bis'] * Zahl::EURO)) : Zahl::euro((int)round($o['von'] * Zahl::EURO)) . ' bis ' . Zahl::euro((int)round($o['bis'] * Zahl::EURO)); $ueber = $y['je'] !== null && $y['je'] > $o['von'] * Zahl::EURO;
+            $aus[] = ['link' => [], 'name' => self::h($x['kurz']) . ': je Eingeschriebenem', 'zahl' => $y['je'] === null ? 'Grenze ' . $grenze : ($y['unvollstaendig'] ? 'mindestens ' : '') . Zahl::euro($y['je']) . ' von ' . $grenze, 'marke' => $y['je'] === null ? '' : ($ueber ? 'über dem Grenzwert' : ($y['unvollstaendig'] || $k['laufend'] ? 'bisher darunter' : 'darunter')), 'farbe' => $ueber ? 'warn' : 'ok', 'fach' => false, 'schnitt' => true,
+                'satz' => $o['folge'] . ' Gerechnet: Umsatz aus diesem Vertrag mit Zuschlägen, geteilt durch alle Eingeschriebenen, auch die ohne Besuch. Quelle: ' . $o['quelle'] . '.', 'ende' => $y['je'] !== null ? $t($y['eingeschrieben']) . ' Eingeschriebene, vor einer Kürzung zusammen ' . Zahl::euro($y['summe'], false) . ' von ' . Zahl::euro((int)round($y['eingeschrieben'] * $o['bis'] * Zahl::EURO), false) . '.' . self::gekuerzt($v, $q) : self::gekuerzt($v, $q),
+                'balken' => $y['je'] !== null ? Balken::grenze($y['je'] / ($o['bis'] * Zahl::EURO), $ueber) : '<p class="muted">Zahl der Eingeschriebenen fehlt.' . (self::$r['admin'] ? ' <a href="' . self::a('/zuschlaege?ansicht=zahlen&q=' . $q) . '">Eintragen</a>' : '') . '</p>'];
+        }
+        usort($aus, static fn(array $a, array $b): int => isset($a['schnitt']) <=> isset($b['schnitt'])); return $aus;
+    }
+    /** Was der Abrechnungsnachweis zur Kürzung sagt, sonst woher die Schätzung kommt */
+    private static function gekuerzt(string $v, string $q): string {
+        $k = Angaben::kuerzung($v, $q); $p = $k === null || $k['prozent'] === null ? '' : str_replace('.', ',', (string)round($k['prozent'], 1)) . "\u{A0}%"; $ein = self::$r['admin'] ? ' <a href="' . self::a('/zuschlaege?ansicht=zahlen&q=' . $q) . '">Aus dem Nachweis eintragen</a>' : '';
+        return ' ' . match (true) {
+            $k === null => 'Ob und wie viel gekürzt wird, steht im Abrechnungsnachweis.' . $ein,
+            $k['betrag'] === null => ($k['prozent'] > 0 ? 'Im ' . Quartal::name($k['quartal']) . ' wurden ' . $p . ' gekürzt. Damit ist hier geschätzt.' : 'Im ' . Quartal::name($k['quartal']) . ' wurde nichts gekürzt.') . $ein,
+            $k['betrag'] <= 0 => 'Laut Nachweis nicht gekürzt.',
+            default => 'Laut Nachweis gekürzt um ' . Zahl::euro((int)round($k['betrag'] * Zahl::EURO)) . ($p !== '' ? ' (' . $p . ')' : '') . '.',
+        };
+    }
+    /** @param list<array> $liste aus alle() */
+    public static function zeilen(array $liste, string $q): string {
+        $o = '';
+        foreach ($liste as $l) $o .= '<div class="aw-grenze"><p><a href="' . self::a((isset($l['schnitt']) ? '/zuschlaege?' : '/ziffern?') . http_build_query(['q' => $q] + array_filter($l['link']))) . '"><strong>' . $l['name'] . '</strong></a> <span class="muted">' . $l['zahl'] . '</span> ' . \PraxisherzModul::hilfe($l['satz']) . ($l['marke'] !== '' ? '<span class="tag ' . $l['farbe'] . '">' . $l['marke'] . '</span>' : '') . '</p>' . $l['balken'] . ($l['ende'] !== '' ? '<p class="muted aw-satz">' . $l['ende'] . '</p>' : '') . '</div>';
+        return $o;
+    }
+    private static function ueberblick(array $k, string $q): string {
+        $alle = self::alle($k); if (!$alle) return '<section class="card"><h2>Alle Grenzen, ' . Quartal::name($q) . '</h2><p class="muted">Dafür braucht es die EBM-Statistik dieses Quartals.</p></section>';
+        $fest = array_filter($alle, static fn(array $l): bool => !$l['fach'] && !isset($l['schnitt'])); $schnitt = array_filter($alle, static fn(array $l): bool => isset($l['schnitt'])); $fach = array_filter($alle, static fn(array $l): bool => $l['fach']);
+        $karte = static fn(string $titel, array $l, string $satz): string => $l ? '<section class="card aw-grenzen"><h2>' . $titel . '</h2>' . $satz . '<div class="aw-grenzliste">' . self::zeilen($l, $q) . '</div></section>' : '';
+        return $karte('Feste Grenzen, ' . Quartal::name($q), $fest, $k['laufend'] ? '<p class="muted">Bisheriger Stand, das Quartal läuft noch.</p>' : '')
+            . $karte('HZV: Obergrenze je Eingeschriebenem', $schnitt, '<p class="muted">Sie gilt für den Durchschnitt aller Ärzte im Vertrag, nicht für Ihre Praxis allein. Ihr Wert steht zum Vergleich daneben.</p>')
+            . $karte('Ohne Höchstzahl: Vergleich mit der Fachgruppe', $fach, '<p class="muted">Psychosomatik und alles, was einer Prüfschwelle nahe kommt.</p>') . (VerlaufAnsicht::aerzte($q) ? self::zeitJeArzt($q) : '');
     }
 
     /** Ohne Mengengrenze: Praxis neben Fachgruppe, mit Warnstufe */

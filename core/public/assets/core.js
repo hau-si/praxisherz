@@ -6409,3 +6409,25 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   }
   if (holen) laden().catch(function () { /* nächster Versuch */ }).then(weiter); else weiter();
 })();
+
+// Menü links: Die Zeilen teilen sich die Höhe nach fester Rechnung (core.css). Ist Kopf oder Fuß höher als dort angenommen, fehlten ein paar Punkte und eine Bildlaufleiste
+// erschien. Hier nachmessen und die Zeilen um genau so viel kürzen; gerollt wird nur, wenn sie schon am kleinsten sind.
+(function () {
+  'use strict';
+  var leiste = document.querySelector('aside.side'), wartet = 0;
+  if (!leiste) return;
+  function messen() {
+    wartet = 0;
+    leiste.style.removeProperty('--rest');
+    if (window.innerWidth <= 760) return;
+    var rest = 0, zuviel;
+    for (var i = 0; i < 3 && (zuviel = leiste.scrollHeight - leiste.clientHeight) > 0; i++) { rest += zuviel + 1; leiste.style.setProperty('--rest', rest + 'px'); }
+  }
+  function bald() { if (!wartet) wartet = requestAnimationFrame(messen); }
+  messen();
+  window.addEventListener('resize', bald);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(bald);
+  // Kopf und Fuß ändern sich, die Ansicht wechselt, die Leiste klappt schmal
+  if (window.ResizeObserver) { var o = new ResizeObserver(bald); Array.prototype.forEach.call(leiste.querySelectorAll(':scope > :not(nav.menu)'), function (e) { o.observe(e); }); }
+  new MutationObserver(bald).observe(leiste, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class'], childList: true });
+})();

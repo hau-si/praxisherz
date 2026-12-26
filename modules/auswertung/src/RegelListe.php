@@ -37,7 +37,7 @@ final class RegelListe extends PatientenAnsicht {
     // ---- Ziffern, die Sie noch nie abgerechnet haben
     private static function nochNie(\PraxisherzModul $k, string $q): string {
         $n = NochNie::lesen($q); if (!$n['liste'] && !$n['weg']) return '';
-        $g = new Gruppen(); $o = '<section class="card" id="nochnie"><div class="kartenkopf"><h2>Ziffern, die Sie noch nie abgerechnet haben</h2>' . \PraxisherzModul::hilfe('Gesucht wird in allen Quartalen, die Sie eingelesen haben. Ob eine Leistung zu Ihrer Praxis passt, entscheiden Sie. Was Sie nicht machen, blenden Sie aus, dann steht es nicht mehr da.') . '</div><p class="muted">' . self::FEST . '</p><ul class="aw-neu">';
+        $g = new Gruppen(); $o = '<section class="card" id="nochnie"><div class="kartenkopf"><h2>Ziffern, die Sie noch nie abgerechnet haben</h2>' . \PraxisherzModul::hilfe('Gesucht wird in allen Quartalen, die Sie eingelesen haben. In der HZV zählt jeder Vertrag für sich. Ob eine Leistung zu Ihrer Praxis passt, entscheiden Sie. Was Sie nicht machen, blenden Sie aus, dann steht es nicht mehr da.') . '</div><p class="muted">' . self::FEST . '</p><ul class="aw-neu">';
         foreach ($n['liste'] as $i => $x) {
             if ($i === self::NEU) $o .= '</ul><details class="aw-fertig"><summary>Weitere (' . (count($n['liste']) - self::NEU) . ')</summary><ul class="aw-neu">';
             $p = count(Patienten::neu($k, $q, $x['kennung'])); $wo = $x['versorgung'] === 'hzv' ? 'HZV ' . implode(', ', array_map(static fn(string $v): string => $g->vertrag($v), $x['orte'])) : ($x['versorgung'] === 'privat' ? 'Privat' : 'KV');

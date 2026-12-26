@@ -9,7 +9,7 @@ final class SicherungAnsicht extends Ansicht {
     /** Ohne Antwort nach so vielen Sekunden sagt es die Seite (wie T2medLieferstand::STUMM); hat der Agent angefangen zu lesen, darf es länger dauern */
     private const WARTEN = 600;
     private const LESEN = 1200;
-    private const VERWALTUNG = '/verwaltung/t2med?reiter=auswertung';
+    public const VERWALTUNG = '/verwaltung/t2med?reiter=auswertung';
 
     /** Kennwort des Agents → [Überschrift, was zu tun ist] */
     public const GRUND = [

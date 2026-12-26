@@ -76,10 +76,16 @@ final class Einst {
     /** Die Wahl der Verträge bleibt je Land gespeichert: Wer zurückwechselt, findet sie wieder. */
     public static function landSetzen(\PraxisherzModul $k): void { self::setzen('land', self::landBasis($k) ?? throw new \InvalidArgumentException('Unter Praxis → Öffnungszeiten ist noch kein Bundesland eingetragen.')); }
 
-    /** Benutzte HZV-Verträge dieses Landes. Solange niemand gewählt hat, alle, die es gibt: Wo kein Patient eingeschrieben ist, ändert das nichts. @return list<string> */
+    /** Benutzte HZV-Verträge dieses Landes. Solange niemand gewählt hat, alle, die es gibt: Wo kein Patient eingeschrieben ist, ändert das nichts. Verträge mit unbelegter Kennung („zuordnung“) zählen dann erst, wenn sie in den Zahlen vorkommen. @return list<string> */
     public static function vertraege(): array {
         $da = array_map('strval', array_keys(Pakete::vertraege((string)self::land(), (string)self::fach()))); $w = $da ? self::lesen('vertraege', [])[(string)self::land()] ?? null : null;
-        return is_array($w) ? array_values(array_intersect($da, $w)) : $da;
+        if (is_array($w)) return array_values(array_intersect($da, $w));
+        $wohl = Pakete::zuordnung((string)self::land(), (string)self::fach()); return $wohl ? array_values(array_diff($da, array_diff(array_keys($wohl), self::vorkommen()))) : $da;
+    }
+    /** Verträge, über die laut Statistik oder Sicherung abgerechnet wurde. @return list<string> Stämme */
+    public static function vorkommen(): array {
+        static $gemerkt = []; $s = implode('|', [Speicher::$data, Pakete::$ordner, self::land(), self::fach(), implode(',', array_column(Speicher::zeilen("SELECT id FROM einlesungen WHERE aktiv = 1 AND bereich = 'hzv' ORDER BY id"), 'id'))]);
+        return $gemerkt[$s] ??= array_values(array_unique(array_map(static fn(array $z): string => Gruppen::stamm((string)$z['vertrag']), Speicher::zeilen("SELECT DISTINCT z.vertrag FROM zeilen z JOIN einlesungen e ON e.id = z.einlesung WHERE e.aktiv = 1 AND e.bereich = 'hzv'"))));
     }
     public static function vertraegeGewaehlt(): bool { return isset(self::lesen('vertraege', [])[(string)self::land()]); }
     /** @param array<mixed> $wahl */

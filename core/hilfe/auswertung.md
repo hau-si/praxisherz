@@ -3,7 +3,7 @@ titel: Abrechnung auswerten
 kurz: Die Statistiken aus T2med je Quartal einlesen und sehen, was sich geändert hat.
 gruppe: Team und Praxis
 reihe: 155
-suche: fachgruppe prüfungsstelle hw0021 hw0024 wirtschaftlichkeitsprüfung auffälligkeit warnung rot gelb psychosomatik 03230 35100 35110 video prüfzeit auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand regelpakete bundesland hzv-verträge 97009 grundpauschale schätzung datensicherung sicherung automatisch ohne csv zuordnungsdatei t2med-server agent einrichten jetzt lesen alles jetzt lesen doppelt geklickt liest gerade wartet knopf gesperrt noch nicht geprüft patienten hinweise vergessene ziffer gestrichen chroniker hzv ohne kontakt ausblenden ziffern suchen kennzahlen acht quartale diagramm tabelle fallwert euro je patient hzv-anteil chroniker prüfzeit gesprächsvolumen fachgruppe vorher nachher excel pdf beträge ausblenden zuordnung zuordnungsdatei
+suche: dmp dokumentation disease management mehraufwand folgedokumentation fachgruppe prüfungsstelle hw0021 hw0024 wirtschaftlichkeitsprüfung auffälligkeit warnung rot gelb psychosomatik 03230 35100 35110 video prüfzeit auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand regelpakete bundesland hzv-verträge 97009 grundpauschale schätzung datensicherung sicherung automatisch ohne csv zuordnungsdatei t2med-server agent einrichten jetzt lesen alles jetzt lesen doppelt geklickt liest gerade wartet knopf gesperrt noch nicht geprüft patienten hinweise vergessene ziffer gestrichen chroniker hzv ohne kontakt ausblenden ziffern suchen kennzahlen acht quartale diagramm tabelle fallwert euro je patient hzv-anteil chroniker prüfzeit gesprächsvolumen fachgruppe vorher nachher excel pdf beträge ausblenden zuordnung zuordnungsdatei
 programm: /auswertung/
 symbol: statistik
 seiten: /auswertung/uebersicht#uebersicht /auswertung/patienten#patienten /auswertung/patienten/uebersicht#jeregel /auswertung/patienten/suche#ziffernsuche /auswertung/patienten/listen#ziffernsuche /auswertung/patienten/regeln#regeln /auswertung/ziffern?ansicht=vergleich#fachgruppe /auswertung/ziffern?ansicht=grenzen#grenzen /auswertung/einlesen#einlesen /auswertung/sicherung#sicherung /verwaltung/t2med?reiter=auswertung#sicherung /auswertung/zuschlaege#zuschlaege /auswertung/zuschlaege?ansicht=voraussetzungen#voraussetzungen
@@ -43,7 +43,7 @@ Stimmt alles, klicken Sie auf [[Übernehmen]]. Mit [[Rückgängig]] nehmen Sie e
 > Tipp: Lesen Sie am Anfang auch das Quartal aus dem Vorjahr ein. Ohne früheres Quartal gibt es keinen Vergleich.
 
 ## Zahlen aus der Sicherung, ohne Dateien {#sicherung}
-T2med sichert seine Daten jede Nacht. Der Praxisherz-Agent auf dem T2med-Server kann daraus die Zahlen für die Auswertung zählen. An Praxisherz gehen nur Summen: wie oft eine Ziffer vorkam, mit welchem Betrag und wie viele Fälle es waren. Namen, Diagnosen und Patientennummern bleiben auf dem T2med-Server. Ab Werk ist das ausgeschaltet.
+T2med sichert seine Daten jede Nacht. Der Praxisherz-Agent auf dem T2med-Server kann daraus die Zahlen für die Auswertung zählen. An Praxisherz gehen nur Summen: wie oft eine Ziffer vorkam, mit welchem Betrag, wie viele Fälle es waren und wie viele DMP-Dokumentationen verschickt sind. Namen, Diagnosen und Patientennummern bleiben auf dem T2med-Server. Ab Werk ist das ausgeschaltet.
 
 > Achtung: Das ist kein Angebot von T2med. Klären Sie vorher mit Ihrem Betreuer für T2med und Ihrem Datenschutz, ob Sie es nutzen dürfen.
 
@@ -285,12 +285,31 @@ Unter [[Offene Fragen]] steht alles untereinander, was sich mit ja oder nein bea
 #### Zahlen zum Quartal
 Unter [[Zahlen zum Quartal]] stehen Zahlen, die sich jedes Quartal ändern, zum Beispiel die Eingeschriebenen je HZV-Vertrag. Zahlen aus dem Vorquartal schlägt Praxisherz nur vor.
 
+**Kürzung in der HZV:** Manche Verträge haben eine Obergrenze je Eingeschriebenem, zum Beispiel die AOK Bayern. Sie gilt für den Durchschnitt aller Ärzte, deshalb kann Praxisherz die Kürzung nicht selbst ausrechnen. Tragen Sie aus dem Abrechnungsnachweis (erste Seite) die Kürzung und die Gesamtsumme ein. Der Betrag wird vom Umsatz abgezogen. Quartale ohne Nachweis schätzt Praxisherz mit dem Anteil aus dem letzten Nachweis.
+
 > Achtung: Das ist eine Schätzung, nicht der Honorarbescheid. „Näherung“ heißt: Die Datei oder die Veröffentlichung reicht nicht für eine genaue Rechnung.
 
 - **Bitte eintragen:** Hier fehlt eine Angabe. Der Posten ist noch nicht gerechnet.
 - **Freiwillig:** Diese Felder dürfen leer bleiben.
 - **Regeln geprüft am:** So aktuell sind Beträge und Voraussetzungen. Steht dort eine Warnung, können sie veraltet sein. Neue Regeln kommen mit einer neuen Version des Moduls.
 - **Eigener Betrag:** Unter „Beträge und Regelstand“ lässt sich jeder Betrag ändern und auf die Vorgabe zurücksetzen.
+
+## Behandlungsprogramme (DMP) {#dmp}
+Die Dokumentationen für Diabetes, KHK, Asthma, COPD und Osteoporose bezahlt die KV getrennt. In der Statistik von T2med stehen sie nicht. Praxisherz zählt sie aus der [T2med-Sicherung](#sicherung) und rechnet sie in Bayern zum Umsatz der KV dazu. Unter [[Zuschläge]] steht je Programm, wie viele Erst- und Folgedokumentationen es sind.
+
+- **Es zählt der Tag des Exports:** Gerechnet wird nur, was spätestens 10 Tage nach Quartalsende verschickt war. Bis dahin muss es bei der Datenstelle sein. Verschicken Sie also besser früher.
+- **Nimmt Ihre Praxis nicht teil?** Dann antworten Sie unter „Offene Fragen“ mit „nein“. Praxisherz fragt nicht mehr danach.
+- **Noch nicht verschickt:** Darunter steht, wie viele Dokumentationen fehlen, was sie wert sind und bis wann Sie sie verschicken müssen.
+- **Asthma und COPD:** Den Mehraufwand gibt es nur bis zum 20. des zweiten Monats im Quartal.
+- **Zu spät:** Der Betrag steht daneben und zählt nicht mit. Verschicken Sie trotzdem sofort, solange die Korrekturfrist läuft. Den letzten Tag nennt Praxisherz.
+- **Verfallen:** Nach der Korrekturfrist bezahlt die KV nicht mehr. Bei Folgedokumentationen endet sie 52 Tage nach Quartalsende, bei Erstdokumentationen ein Quartal später.
+- **Andere Programme:** Für Herzinsuffizienz, Brustkrebs und unbekannte Programme ist kein Betrag hinterlegt. Sie stehen dabei, zählen aber nicht mit.
+- **Schulungen** sind keine Dokumentationen und zählen nur mit dem Betrag aus T2med.
+- **Je KV-Fall:** Dort zählen die Dokumentationen nicht mit, weil auch die der HZV-Patienten darin stecken.
+- **Keine Lücken lassen:** Fehlen zwei fällige Dokumentationen hintereinander, endet die Teilnahme. Dann braucht der Patient eine neue Einschreibung und eine neue Erstdokumentation. Als Lücke gilt auch, was dokumentiert, aber nicht rechtzeitig verschickt wurde. Praxisherz nennt, wie viele nach einer langen Pause kamen. Ob die Kasse jemanden ausgeschrieben hat, steht nicht in T2med.
+- **Näherung:** Die Beträge sind für das 4. Quartal 2025 belegt. Andere Quartale rechnet Praxisherz genauso. Eigene Beträge tragen Sie unter „Beträge und Regelstand“ ein.
+
+> Klappt nicht: Steht „DMP-Dokumentationen“ unter „Noch nicht drin“, fehlen die Zahlen vom T2med-Server. Aktualisieren Sie dort den Agent und spielen Sie eine neue Fassung der Zuordnung ein. Beides steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung).
 
 ## Die 10 Voraussetzungen der Vorhaltepauschale {#voraussetzungen}
 Ab zwei erfüllten Voraussetzungen gibt es einen Zuschlag, ab acht einen höheren. Das gilt seit dem 1. Quartal 2026. Unter [[Vorhaltepauschale]] steht je Punkt, welcher Anteil der Fälle erreicht ist und welcher nötig ist. Das Fragezeichen nennt die Ziffern.
@@ -305,6 +324,7 @@ Die Regeln und Beträge stecken in Paketen: eines für ganz Deutschland, eines f
 
 - **Bundesland:** Es kommt aus Praxis → Öffnungszeiten, Feiertage. Ändert es sich dort, fragt Praxisherz erst nach. Bis dahin gilt das alte.
 - **HZV-Verträge:** Wählen Sie, welche für Ihre Praxis gelten. Vorgewählt sind die, die in Ihren Zahlen vorkommen.
+- **Bosch BKK:** Führt T2med sie zusammen mit den anderen Betriebskassen unter „BKK“, rechnet Praxisherz ihre Patienten mit den Beträgen der BKK. Trennen lässt sich das aus den Zahlen nicht.
 - **Kein Paket für Ihr Land:** Dann gelten nur die bundesweiten Regeln. Zuschläge, Warnfarben und HZV-Hinweise fehlen. Die Summe der HZV sehen Sie trotzdem.
 
 Dieselbe Ziffer kann in jedem Vertrag etwas anderes heißen und kosten. Praxisherz nimmt Namen und Betrag deshalb nur aus dem Vertrag, zu dem sie gehört.

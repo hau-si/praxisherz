@@ -37,6 +37,9 @@ final class Sicherung {
     /** @return array<string,mixed> leer = für dieses Quartal kam nichts */
     public static function quartal(string $q): array { return (array)json_decode((string)(Speicher::zeile('SELECT daten FROM sicherung WHERE quartal = ?', [$q])['daten'] ?? '[]'), true); }
 
+    /** Irgendein Quartal enthält Dokumentationen in Behandlungsprogrammen: Dann nimmt die Praxis teil, auch ohne Antwort. */
+    public static function mitProgrammen(): bool { foreach (self::quartale() as $d) if (($d['dmp'] ?? []) !== []) return true; return false; }
+
     // ---- Vorgaben für den Agent
     /** Altersstufen der HZV-Verträge, bei denen sich die Pauschale danach richtet. @return list<array{0:int,1:int}> */
     private static function stufen(string $q): array {
@@ -53,13 +56,14 @@ final class Sicherung {
         }
         return $aus;
     }
-    /** Als Text, damit der Prüfwert auf beiden Seiten über dieselben Zeichen geht. Ändert sich nur mit dem Quartal oder dem Regelstand. */
-    public static function vorgaben(): string {
+    /** Als Text, damit der Prüfwert auf beiden Seiten über dieselben Zeichen geht. Ändert sich nur mit dem Quartal oder dem Regelstand. @param array<mixed> $kann was der Agent über das Übliche hinaus versteht; ein älterer lehnte „dmp“ ab */
+    public static function vorgaben(array $kann = []): string {
         $q = Quartal::laufend(); $g = [];
         $hzv = Regelwerk::zaehlen($q);
         foreach (self::GRUPPEN as $id => [$b, $l]) if ($ziffern = is_array($l) ? $l : $hzv[substr($l, 1)]) $g[] = ['id' => $id, 'b' => $b, 'ziffern' => $ziffern];
         foreach (self::stufen($q) as $i => $a) $g[] = ['id' => 'kontakt_' . ($i + 1), 'b' => 'hzv', 'ziffern' => $hzv['kontakt'], 'alter' => $a];
-        return (string)json_encode(['format' => 1, 'quartale' => array_map(static fn(int $n): string => Quartal::minus($q, $n), range(8, 0)), 'gruppen' => $g] + (Pruefzeit::jeArzt() ? ['zeit' => Pruefzeit::vorgabe()] : []), JSON_THROW_ON_ERROR);
+        return (string)json_encode(['format' => 1, 'quartale' => array_map(static fn(int $n): string => Quartal::minus($q, $n), range(8, 0)), 'gruppen' => $g] + (Pruefzeit::jeArzt() ? ['zeit' => Pruefzeit::vorgabe()] : [])
+            + (in_array('dmp', $kann, true) ? ['dmp' => Regelwerk::dmpVorgaben($q)] : []), JSON_THROW_ON_ERROR);
     }
     public static function pruefwert(string $text): string { return substr(hash('sha256', $text), 0, 16); }
 
@@ -79,7 +83,7 @@ final class Sicherung {
             $gruppen = new Gruppen(); // Kennnummern (z. B. 88192, 32004) haben nie einen Betrag, dort fehlt nichts
             $namen = self::namen(); $tag = self::tag($d['stand']); $neu = 0; $quartale = array_column($d['quartale'], 'q');
             // Altersstufen gelten nur für die Vorgaben, die der Agent benutzt hat
-            $stufen = $d['vorgaben'] === self::pruefwert(self::vorgaben()) ? self::stufen(Quartal::laufend()) : [];
+            $stufen = in_array($d['vorgaben'], [self::pruefwert(self::vorgaben()), self::pruefwert(self::vorgaben(['dmp']))], true) ? self::stufen(Quartal::laufend()) : [];
             $da = array_column(Speicher::zeilen('SELECT quartal, daten FROM sicherung'), 'daten', 'quartal');
             sort($quartale);
             Einst::setzen('sicherung', ['stand' => $d['stand'], 'zeit' => Quartal::jetzt(), 'zuordnung' => $d['zuordnung'], 'vorgaben' => $d['vorgaben'], 'quartale' => $quartale] + $dazu);
@@ -96,11 +100,19 @@ final class Sicherung {
                     if ($z['o'] > 0 && $gruppen->gruppe($z['b'], $z['v'], $z['z']) !== 'kennnummern') { $s[$z['b']][1][$z['v'] . "\t" . $z['z'] . "\t" . $a] = $z['o']; $s[$z['b']][2] += $z['o']; }
                 }
                 foreach ($s as $b => [$st, $offen, $summeOffen]) $neu += self::bereich($q, $st, $offen, $summeOffen, $tag, $d['zuordnung']) ? 1 : 0;
-                $daten = (string)json_encode(array_intersect_key($x, ['faelle' => 1, 'kasse' => 1, 'hzv' => 1, 'gruppen' => 1, 'offen' => 1] + (Pruefzeit::jeArzt() ? ['zeit' => 1] : [])) + ['bg' => $bg, 'stufen' => $stufen], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+                $daten = (string)json_encode(array_intersect_key($x, ['faelle' => 1, 'kasse' => 1, 'hzv' => 1, 'gruppen' => 1, 'dmp' => 1, 'offen' => 1] + (Pruefzeit::jeArzt() ? ['zeit' => 1] : [])) + ['bg' => $bg, 'stufen' => $stufen] + (isset($x['dmp']) ? ['dmp_stand' => self::dmpStand($q, $x['dmp'], $tag, (array)json_decode($da[$q] ?? '[]', true))] : []), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
                 if (($da[$q] ?? null) !== $daten) { Speicher::tun('INSERT INTO sicherung(quartal, daten) VALUES(?, ?) ON CONFLICT(quartal) DO UPDATE SET daten = excluded.daten', [$q, $daten]); $neu++; }
             }
             return ['neu' => $neu, 'alt' => false];
         });
+    }
+
+    /** Tag der Sicherung zu den Dokumentationen. Er rückt nur weiter, wenn sich die Zahlen ändern oder seitdem eine Frist abgelaufen ist; sonst schriebe jede Nacht. */
+    private static function dmpStand(string $q, array $dmp, string $tag, array $alt): string {
+        $war = (string)($alt['dmp_stand'] ?? '');
+        if ($war === '' || ($alt['dmp'] ?? null) != $dmp) return $tag;
+        foreach (Regelwerk::dmpFristen($q) as $f) if ($war <= ($ende = Regelwerk::fristTag($f, $q)) && $ende < $tag) return $tag;
+        return $war;
     }
 
     /** Ein Bereich eines Quartals; schreibt nur bei einer Änderung. @param array<string,int> $offen Zeile → Leistungen ohne Betrag */
@@ -166,9 +178,9 @@ final class Sicherung {
     /** Felder wie Angaben::jeQuartal; was die Sicherung nicht liefert, fehlt (nie 0). Eigene Eingaben gehen vor. @return array<string,int> */
     public static function angaben(string $q): array {
         $d = self::quartal($q); $g = []; $aus = [];
-        foreach ($d['hzv'] ?? [] as $x) $aus['e.' . $x['v']] = $x['aktiv'];
+        foreach ($d['hzv'] ?? [] as $x) $aus[$v = 'e.' . Gruppen::stamm($x['v'])] = ($aus[$v] ?? 0) + $x['aktiv'];
         foreach ($d['gruppen'] ?? [] as $x) {
-            $g[$x['v']][$x['id']] = $x['patienten'];
+            $v = Gruppen::stamm($x['v']); $g[$v][$x['id']] = ($g[$v][$x['id']] ?? 0) + $x['patienten'];
             if ($x['id'] === 'impfung' && isset($x['n_hzv'])) $aus['impf_hzv'] = $x['n_hzv'];
         }
         $vertraege = Regelstand::hzv($q)?->daten['vertraege'] ?? [];

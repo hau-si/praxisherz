@@ -1,5 +1,33 @@
 # Auswertung – Release-Notizen
 
+## 0.1.0-beta.6
+
+**Braucht die Basis ab 0.22.0-beta.500.** Alle Beträge sind geschätzt, nicht der Honorarbescheid. Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.
+
+- **Grenzen im Quartal auf einen Blick:** Ziffern → Grenzen zeigt zuerst alle zusammen: Gespräche, Psychosomatik, Video, Prüfzeit und jede Ziffer, die einer Prüfschwelle nahe kommt. Die Karte auf der Übersicht zeigt dasselbe. Einzelheiten zu einer Grenze öffnen Sie mit einem Klick auf den Namen.
+- **Obergrenze je Eingeschriebenem in der HZV:** AOK 85 €, Ersatzkassen 78 bis 82 €, TK, BAHN-BKK und Bosch BKK 76 € je Quartal. Ihr eigener Wert steht daneben. Die Grenze gilt für den Durchschnitt aller Ärzte im Vertrag, nicht für Ihre Praxis allein. Sie ist nicht fest eingebaut: Unter Zuschläge → Zahlen zum Quartal tragen Sie Kürzung, Gesamtsumme und Obergrenze aus dem Abrechnungsnachweis ein. Die Kürzung wird vom Umsatz abgezogen; Quartale ohne Nachweis schätzt Praxisherz mit dem Anteil aus dem letzten. Der Höchstanteil der Psychosomatik wird bei der AOK jetzt kaufmännisch gerundet. Bei den Ersatzkassen zusätzlich: eilige Besuche (1410Z), höchstens 10 % der Besuche.
+- **DMP-Dokumentationen im Umsatz (Bayern):** Erst- und Folgedokumentationen für Diabetes, KHK, Asthma, COPD und Osteoporose, dazu der Mehraufwand, je Programm mit Rechenweg. Es zählt der Tag des Exports: gerechnet wird nur, was spätestens 10 Tage nach Quartalsende verschickt war. Noch nicht verschickte, verspätete und verfallene Dokumentationen stehen mit Betrag und Frist daneben. Fehlen zwei Folgedokumentationen hintereinander, weist Praxisherz darauf hin. Beträge belegt für das 4. Quartal 2025, sonst Näherung. Nötig sind der Agent ab 2.34.0 am T2med-Server und eine neue Fassung der Zuordnung.
+- **Zusatzmodule der HZV Bayern je Patient:** Früherkennung bei Diabetes und Bluthochdruck (Blase, Nerven, Gefäße, Niere, bei der TK auch Leber). Ein Hinweis nennt, was in diesem Jahr noch offen ist; vorher schaltete eine erbrachte Untersuchung alle ab. Dazu Nachsorge (N-Ziffern, 3101N), Hautkrebs-Screening (AOK ab 18, Ersatzkassen jährlich), Bauchschlagader und zusätzliche Kinder- und Jugendvorsorge (AOK, J2 auch BKK), Onkologie 0002, Rufbereitschaft 3730, Pflegeheim 0008K, Geriatrie-Modul 3250, COPD (IKK) und Telemedizin der VERAH (BKK, ab 1. Quartal 2027). Je Patient zeigt sich nur, was es in seinem Vertrag gibt.
+- **„Noch nie abgerechnet“** nennt diese Module ebenfalls; bei der Früherkennung bleiben die Untersuchungen stehen, die noch nie dabei waren.
+- **Angaben der Praxis:** Neu ist „Module und Geräte für die HZV“ (Knöchel-Arm-Index, Lungenfunktion, Geriatrie-Modul, Heimvertrag, Rufbereitschaft). Danach fragt Praxisherz erst, wenn Sie es dort ankreuzen. Auch die 3003 (Gefäße) erscheint deshalb erst nach diesem Kreuz. Ultraschall (Leber, Bauchschlagader) und Hautkrebs-Screening der HZV brauchen das Kreuz bei der Genehmigung.
+- **0002 oder 0003 bei der AOK:** Beide gehen nicht im selben Quartal. Die Frage nach der 0003 kommt erst, wenn die nach der 0002 beantwortet ist.
+- **0000 und 0003 neben der Palliativpauschale 0001:** Bei Ersatzkassen, TK und BAHN-BKK fragt Praxisherz jetzt auch dann danach, bei den Ersatzkassen auch neben der 0002.
+- **„Geprüft“** bleibt bei Fragen mit mehreren Leistungen stehen, wenn Sie danach eine davon eintragen.
+- **„Noch nie abgerechnet“** zählt in der HZV je Vertrag. Die Patienten dazu sind nur noch die, bei denen eine dieser Ziffern offen ist.
+- COPD-Früherkennung der IKK: Die Risiken stehen jetzt so da wie im Vertrag (Anhang 5).
+- **HZV oder KV:** Steht bei einem eingeschriebenen Patienten etwas bei der KV, das zu seinem Vertrag gehört, fragt Praxisherz einmal je Quartal nach. Dabei steht, was in der Pauschale steckt und was als welche HZV-Ziffer läuft. Umgekehrt genauso, zum Beispiel bei der RSV-Impfung. Grundlage sind die Ziffernkränze aller sechs Verträge.
+- **Grenzen der HZV-Verträge:** Ein Hinweis nennt Höchstzahlen und Ziffern, die nicht zusammen gehen, zum Beispiel 0004 und 0005 am selben Tag.
+- **Grundpauschale:** Bei TK, BKK und BAHN-BKK zählt auch der Kontakt am Telefon oder per Video. Neben 0001 (TK, BAHN-BKK, Ersatzkassen) und 0002 (Ersatzkassen) wird jetzt ebenfalls gefragt.
+- **BKK:** Besuche laufen seit 01.10.2026 als 1400. Stehen noch die alten Ziffern da, fragt Praxisherz nach. Liefert T2med zu 1400 keinen Betrag, rechnet Praxisherz mit 32,00 €.
+- **Berichtigt:** Impfungen je Vertrag nach dem Ziffernkranz; die Impffragen gelten auch nach dem 4. Quartal 2026. Bei der IKK zählen 3250 und das geriatrische Assessment als Kontakt.
+- **Neu in Bayern: HZV der Bosch BKK und der SVLFG (LKK)** mit Beträgen ab dem 4. Quartal 2024, Pauschalen, Zuschlägen und Fragen je Patient. Bei der Bosch BKK gelten ab dem 1. Quartal 2027 die neuen Beträge (Grundpauschale 44 statt 40 €, Videosprechstunde 11 statt 10 €, Zuschlag für PCM oder PA). Für die SVLFG ist für 2027 noch keine neue Honoraranlage veröffentlicht.
+- **Wer nicht teilnimmt, merkt nichts davon:** Beide zählen erst, wenn sie in Ihrer HZV-Statistik vorkommen oder Sie den Haken unter Einstellungen → Regelpakete setzen. Haben Sie die Verträge schon gewählt, setzen Sie den Haken bitte selbst.
+- **Name in T2med nicht belegt:** Praxisherz erkennt beide Verträge am Namen der Kasse. Steht im Namen etwas, das nicht dazu passt, zum Beispiel ein anderes Land, bleibt er ein unbekannter Vertrag. Führt T2med die Bosch BKK unter dem BKK-Vertrag mit, gelten für ihre Patienten weiter die Beträge der BKK.
+- Zuschläge der Bosch BKK ohne eigene Ziffer (zum Beispiel für Vorsorge und Impfung) können Sie je Quartal eintragen.
+- **Eine Frage nach der anderen:** Fragt Praxisherz nach der Palliativpauschale, wartet die Frage nach einer Pauschale, die daneben wegfiele, bis die erste erledigt ist. Das gilt für alle HZV-Verträge.
+- **Anteil der Chroniker:** T2med liefert die Chronikerpauschale der Bosch BKK nicht als Zahl. Ihre Patienten bleiben beim Anteil der HZV deshalb außen vor.
+- Nicht auf der VM geprüft, nicht mit echten Daten der Bosch BKK und der SVLFG.
+
 ## 0.1.0-beta.5
 
 **Braucht die Basis ab 0.22.0-beta.499.** Alle Beträge sind geschätzt, nicht der Honorarbescheid. Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.

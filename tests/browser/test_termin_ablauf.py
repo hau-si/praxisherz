@@ -287,7 +287,11 @@ class VomAnliegen(Buehne, unittest.TestCase):
         self.assertEqual(self.wo(a), 'erledigt')
         kasten = team.locator('.tf-vorgang')
         expect(kasten).to_contain_text(re.compile(r'Termin.*\d\d:\d\d', re.S))
-        self.assertEqual(team.locator('#tf-terminlink').count(), 0)
+
+        def zeile_weg():     # Termin und „Link benutzt“ meldet der Kalender nacheinander
+            self.oeffnen(team, a, 'erledigt')
+            return team.locator('#tf-terminlink').count() == 0
+        self.warten(zeile_weg, 'die Zeile zum Terminlink ist weg')
         self.bild(team, 'weg-4-erledigt')
         # Der Link gilt nur einmal; der Code ging nie in eine Adresse
         code = link.rsplit('#', 1)[1]

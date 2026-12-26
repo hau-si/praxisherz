@@ -133,6 +133,9 @@ func (w *sWeg) senden(was map[string]any, ziel any) error {
 
 func (w *sWeg) bereit(zuordnung, sicherung, stand string) (a sAntwort, err error) {
 	was := map[string]any{"action": "bereit", "zuordnung": zuordnung, "sicherung": sicherung, "stand": stand, "marke": w.marke}
+	if w.lieferung == "" || w.lieferung == "summen" {
+		was["kann"] = []string{"dmp"} // nur dann stehen die Behandlungsprogramme in den Vorgaben, und nur dann schickt der Agent das Feld
+	}
 	if w.lieferung == "hinweise" {
 		was["kann"] = []string{"termine"} // nur dann stehen die Terminarten in den Vorgaben; ein älterer Agent kennte das Feld nicht
 	}

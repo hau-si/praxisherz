@@ -1,5 +1,10 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.26
+
+- Nimmt Zuordnungsdateien mit den neuen Angaben zu DMP-Dokumentationen an.
+- Muss auf dem Webspace aktualisiert werden. Nicht auf dem echten Webspace geprüft.
+
 ## 0.1.0-beta.25
 
 - Neuer Reiter „Zuordnungsdatei“: Datei für „Zahlen aus T2med“ hochladen, sehen, welche gilt, eine frühere wieder gelten lassen oder zurückziehen. Praxen mit gültiger Lizenz laden sie direkt in Praxisherz.

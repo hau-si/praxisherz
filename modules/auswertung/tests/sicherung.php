@@ -195,6 +195,26 @@ $h = anfrage('/sicherung')['html']; check(str_contains($h, 'Noch nicht eingescha
 check(str_contains(anfrage('/sicherung', [], null, null, 'einlesen')['html'], 'nur der Admin'), 'aus: andere sehen, wer es kann');
 $h = anfrage('/sicherung', [], null, null, 'admin', $an)['html']; check(str_contains($h, 'noch nichts gelesen') && str_contains($h, 'data-aw-wartet'), 'bereit zum ersten Lesen');
 
+// ---- Behandlungsprogramme: nur an einen Agent, der sie kennt; je Quartal gespeichert, ohne das Feld bleibt alles wie bisher
+$dv = json_decode($mitDmp = Sicherung::vorgaben(['dmp', 'x']), true); check(!isset(json_decode(Sicherung::vorgaben(), true)['dmp']) && array_diff_key($dv, ['dmp' => 1]) === json_decode(Sicherung::vorgaben(), true), 'älterer Agent: gleiche Vorgaben wie bisher');
+PraxisherzAuswertung\Schema::pruefen(dirname(__DIR__) . '/lib/vorgaben.schema.json', json_decode($mitDmp));
+check($dv['dmp']['fristen'] === [['id' => 'mehraufwand', 'monat' => 2, 'tag' => 20], ['id' => 'puenktlich', 'tage' => 10], ['id' => 'korrektur', 'tage' => 52], ['id' => 'korrektur_erst', 'tage' => 144]], 'Fristen aus dem KV-Paket: ' . json_encode($dv['dmp'])); check($dv['dmp']['zaehlt'] === ['erst' => 'korrektur_erst', 'folge' => 'korrektur'], 'ab wann eine Dokumentation sicher fehlt');
+$dz = ['p' => 'khk', 'erst' => 2, 'folge' => 5, 'unklar' => 1, 'abstand' => ['1' => 3, '2' => 1, '3' => 0, '4' => 0, 'mehr' => 0, 'keine' => 1], 'beide_davor' => 2, 'abstand_versandt' => ['1' => 2, '2' => 1, '3' => 1, '4' => 0, 'mehr' => 0, 'keine' => 1], 'nicht_versandt' => 2, 'nicht_versandt_erst' => 1, 'versand_unklar' => 1, 'fristen' => [['id' => 'puenktlich', 'erst' => 1, 'folge' => 2], ['id' => 'korrektur', 'erst' => 1, 'folge' => 3]]];
+$programme = static fn(?array $l, string $zeit): string => $bau(['2026-3' => $csv], $zeit, static function (array &$d) use ($l, $mitDmp): void { $d['vorgaben'] = Sicherung::pruefwert($mitDmp); if ($l !== null) $d['quartale'][0]['dmp'] = $l; });
+$a = $agent(['kann' => ['dmp']] + $bereit('e')); check($a['weiter'] && $a['vorgaben'] === $mitDmp && $agent($bereit('e'))['vorgaben'] === Sicherung::vorgaben(), 'nur wer „dmp“ kann, bekommt es');
+$a = $agent(['kann' => ['dmp']] + $bereit('e')); check($agent(['action' => 'summen', 'lauf' => $a['lauf'], 'paket' => $packen($programme([$dz], '2026-10-05T01:00:00Z'), $a)]) === ['ok' => true], 'angenommen');
+check(Sicherung::quartal('2026-3')['dmp'] === [$dz] && Sicherung::quartal('2026-3')['stufen'] !== [], 'je Quartal gespeichert, die Altersstufen gelten weiter');
+$vor = $geschrieben(); $lies($programme([$dz], '2026-10-05T01:00:01Z')); check($geschrieben() - $vor <= 2, 'unverändert: nichts neu geschrieben');
+$lies($programme([], '2026-10-05T01:00:02Z')); check(Sicherung::quartal('2026-3')['dmp'] === [], 'keine Dokumentation ist nicht dasselbe wie nicht bekannt');
+$lies($programme(null, '2026-10-05T01:00:03Z')); check(!array_key_exists('dmp', Sicherung::quartal('2026-3')), 'ohne das Feld: nicht bekannt');
+// Der Tag, für den die Zahlen gelten: rückt bei gleichen Zahlen erst weiter, wenn eine Frist abgelaufen ist (10 Tage nach Quartalsende, 52 Tage danach)
+$lies($programme([$dz], '2026-10-05T01:00:04Z')); $tag = static fn(): string => Sicherung::quartal('2026-3')['dmp_stand']; $war = $tag();
+foreach (['2026-10-10' => $war, '2026-10-11' => '2026-10-11', '2026-11-21' => '2026-10-11', '2026-11-22' => '2026-11-22', '2026-12-24' => '2026-11-22'] as $am => $soll) { heute($am); $lies($programme([$dz], $am . 'T01:00:00Z')); check($tag() === $soll, "Stand der Dokumentationen am $am: " . $tag()); }
+$lies($programme([['nicht_versandt' => 1, 'versand_unklar' => 2] + $dz], '2026-12-24T01:00:01Z')); check($tag() === '2026-12-24', 'andere Zahlen: neuer Stand');
+$ohneV = array_diff_key($dz, ['nicht_versandt' => 1, 'nicht_versandt_erst' => 1, 'versand_unklar' => 1, 'fristen' => 1]); Lieferung::lesen($programme([$ohneV], '2026-10-05T01:00:04Z'));
+foreach (['doppelt' => [$dz, $dz], 'Programm' => [['p' => 'x'] + $dz], 'Abstand' => [['folge' => 4] + $dz], 'beide' => [['beide_davor' => 4] + $dz], 'Pause nach dem Export' => [['abstand_versandt' => ['3' => 0] + $dz['abstand_versandt']] + $dz], 'näher als dokumentiert' => [['abstand_versandt' => ['1' => 4, '3' => 0, '2' => 0] + $dz['abstand_versandt']] + $dz], 'Versand halb' => [array_diff_key($dz, ['versand_unklar' => 1])], 'Frist ohne Versand' => [$ohneV + ['fristen' => $dz['fristen']]], 'zu viele Erst' => [['nicht_versandt_erst' => 3] + $dz],
+    'Frist zu groß' => [['fristen' => [['id' => 'a', 'erst' => 1, 'folge' => 4]]] + $dz], 'Frist doppelt' => [['fristen' => [$dz['fristen'][0], $dz['fristen'][0]]] + $dz], 'Name' => [['patient' => 'Max Mustermann'] + $dz]] as $was => $x) scheitert(static fn() => Lieferung::lesen($programme($x, '2026-10-05T01:00:05Z')), $was);
+
 // Vorhandene Datenbank der ersten Fassung: Zahlen bleiben
 Speicher::zuruecksetzen(); $pfad = glob("$dir/daten/*.sqlite")[0] ?? glob("$dir/daten/*.db")[0]; $p = new PDO("sqlite:$pfad"); $n = (int)$p->query('SELECT COUNT(*) FROM zeilen')->fetchColumn();
 $p->exec('DROP TABLE sicherung; DROP TABLE pruefstatistik; ALTER TABLE zeilen DROP COLUMN offen;'); foreach (['quelle', 'inhalt', 'zuordnung', 'offen'] as $sp) $p->exec("ALTER TABLE einlesungen DROP COLUMN $sp"); $p->exec('PRAGMA user_version = 1'); $p = null;

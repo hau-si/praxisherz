@@ -50,7 +50,7 @@ final class ZuschlagAnsicht extends Ansicht {
     private static function kv(array $e, array $s): string {
         $o = '<section class="card aw-posten-karte"><div class="kartenkopf"><h2>EBM: Dazu kommt voraussichtlich</h2>' . \PraxisherzModul::hilfe("Diese Ziffern setzt die KV selbst zu. In der Statistik von T2med fehlen sie oder stehen dort mit 0 €. Steht ein Betrag schon in der Datei, rechnet Praxisherz ihn nicht noch einmal.\n\n" . self::NAEHERUNG) . '</div>';
         $o .= '<p class="muted">Gerechnet mit ' . Zahl::tausend($e['faelle']['n']) . ' Behandlungsfällen' . ($e['faelle']['kv'] ? ' laut KV.' : ' aus der Statistik.') . '</p>' . self::fehlend($e['fehlt'], $e['ti']['feld'] !== '' ? [['feld' => 'ti_fehlt', 'was' => 'Fehlende TI-Anwendungen', 'fuer' => ['TI-Pauschale'], 'hoechstens' => 0]] : []) . self::fragen('');
-        $o .= self::liste($e['posten'], $s) . '<table class="aw-aerzte aw-rechnung"><tbody>' . self::summe('Zwischensumme', $e['zwischensumme'], true) . self::summe('Verwaltungskosten der KV auf diese Zuschläge, ' . self::prozent($e['vk_satz']), $e['vk']);
+        $o .= self::liste($e['posten'], $s) . implode('', array_map(static fn(string $t): string => '<p class="aw-hin">' . self::h('DMP: ' . $t) . '</p>', $e['dmp']['saetze'])) . '<table class="aw-aerzte aw-rechnung"><tbody>' . self::summe('Zwischensumme', $e['zwischensumme'], true) . self::summe('Verwaltungskosten der KV auf diese Zuschläge, ' . self::prozent($e['vk_satz']), $e['vk']);
         if ($e['ti']['betrag'] !== null) $o .= self::summe('TI-Pauschale: ' . $e['ti']['weg'], $e['ti']['betrag']);
         return $o . self::summe('Dazu zur EBM-Summe der Statistik, nach Abzug der Verwaltungskosten', $e['dazu'], true) . '</tbody></table>' . ($e['ti']['weg'] !== '' && $e['ti']['betrag'] === null ? '<p class="muted">TI-Pauschale nicht gerechnet: ' . self::h($e['ti']['weg']) . '</p>' : '') . self::saetze($e) . '</section>';
     }
@@ -77,8 +77,8 @@ final class ZuschlagAnsicht extends Ansicht {
         $o = '';
         foreach ([...$f, ...$dazu] as $x) {
             $ziel = self::feld($x['feld'], self::$q);
-            $o .= '<li><span><strong>' . self::h($x['was']) . '</strong><small>für ' . self::h(implode(', ', array_slice($x['fuer'], 0, 3)) . (count($x['fuer']) > 3 ? ' und ' . (count($x['fuer']) - 3) . ' weitere' : '')) . ($x['hoechstens'] > 0 ? '. Die 0000 steht ' . Zahl::mal($x['hoechstens']) . ' da; so viele Patienten waren es höchstens.' : '') . '</small></span>'
-                . ($ziel === '' ? '<small class="muted">Kann ein Admin eintragen</small>' : '<a class="button secondary" href="' . self::h($ziel) . '">Bitte eintragen</a>') . '</li>';
+            $o .= '<li><span><strong>' . self::h($x['was']) . '</strong><small>für ' . self::h(implode(', ', array_slice($x['fuer'], 0, 3)) . (count($x['fuer']) > 3 ? ' und ' . (count($x['fuer']) - 3) . ' weitere' : '')) . ($x['hoechstens'] > 0 ? '. Die 0000 steht ' . Zahl::mal($x['hoechstens']) . ' da; so viele Patienten waren es höchstens.' : '') . (($x['satz'] ?? '') !== '' ? '. ' . self::h($x['satz']) : '') . '</small></span>'
+                . ($ziel === '' ? '<small class="muted">Kann ein Admin ' . ($x['feld'] === 'dmp' ? 'einrichten' : 'eintragen') . '</small>' : '<a class="button secondary" href="' . self::h($ziel) . '">' . ($x['feld'] === 'dmp' ? 'Zahlen aus T2med' : 'Bitte eintragen') . '</a>') . '</li>';
         }
         return $o === '' ? '' : '<ul class="aw-fehlt">' . $o . '</ul>';
     }
@@ -92,6 +92,8 @@ final class ZuschlagAnsicht extends Ansicht {
     /** Seite und Anker eines Feldes; '' ohne Recht */
     public static function feld(string $f, string $q): string {
         if (!self::$r['admin']) return '';
+        // Kommt nur vom Agent: Wer die Basis verwaltet, landet gleich bei der Zuordnung, sonst auf der Seite mit dem Stand
+        if ($f === 'dmp') return (aw_modul()->menue()['admin'] ?? false) === true ? SicherungAnsicht::VERWALTUNG . '#zuordnung' : aw_basis() . '/sicherung';
         if (str_starts_with($f, 'betrag:')) return aw_basis() . '/einstellungen?q=' . $q . '#f-' . self::id(substr($f, 7));
         if (isset(Angaben::offen(Angaben::vertraege())[$f])) return aw_basis() . '/zuschlaege?q=' . $q . '&ansicht=fragen#f-' . self::id($f);
         if (isset(Angaben::felder(Angaben::vertraege())[$f])) return aw_basis() . '/einstellungen?q=' . $q . '#f-' . self::id($f);
@@ -217,12 +219,12 @@ final class ZuschlagAnsicht extends Ansicht {
         $leer = false; $o = ''; $si = Sicherung::angaben($q);
         foreach (Angaben::jeQuartal(Angaben::vertraege(), $z->hzv) as $wo => $felder) {
             if ($wo === 'KV' && $z->kv === null) $felder = array_intersect_key($felder, ['faelle_kv' => 1] + Angaben::uebersicht(true));      // ohne Regelstand nur, was die Übersicht braucht
-            if (!Zahl::$geld) unset($felder['hzv_satz']);
+            if (!Zahl::$geld) $felder = array_filter($felder, static fn(string|int $n): bool => !Angaben::euro((string)$n), ARRAY_FILTER_USE_KEY);
             $o .= '<fieldset class="aw-block"><legend>' . self::h($wo === 'KV' ? 'KV' : $z->hzv->daten['vertraege'][$wo]['name']) . '</legend><div class="form-zwei drei">';
             foreach ($felder as $f => [$art, $name, $hilfe, $wahl]) {
-                $w = isset($ist[$f]) ? str_replace('.', ',', (string)$ist[$f]) : ''; $alt = isset($vor[$f]) && $w === '' && !isset($si[$f]) ? str_replace('.', ',', (string)$vor[$f]) : ''; $leer = $leer || $alt !== ''; $id = 'f-' . self::id($f);
+                $w = isset($ist[$f]) ? str_replace('.', ',', (string)$ist[$f]) : ''; $alt = isset($vor[$f]) && !preg_match('/^k[zbg]\./', $f) && $w === '' && !isset($si[$f]) ? str_replace('.', ',', (string)$vor[$f]) : ''; $leer = $leer || $alt !== ''; $id = 'f-' . self::id($f);
                 $o .= '<div class="aw-feld"><label for="' . $id . '">' . self::h($name) . (str_starts_with($hilfe, 'Freiwillig') ? ' <span class="muted">(freiwillig)</span>' : '') . '</label>' . ($hilfe !== '' ? \PraxisherzModul::hilfe($hilfe) : '')
-                    . ($art === 'wahl' ? '<select id="' . $id . '" name="a[' . self::h($f) . ']"><option value="">nicht angegeben</option>' . implode('', array_map(static fn(string $n, string $t): string => '<option value="' . $n . '"' . ($n === $w ? ' selected' : '') . '>' . $t . '</option>', array_keys($wahl), $wahl)) . '</select>' : '<input id="' . $id . '" name="a[' . self::h($f) . ']" inputmode="' . ($art === 'komma' ? 'decimal' : 'numeric') . '" maxlength="7" autocomplete="off" value="' . self::h($w) . '">')
+                    . ($art === 'wahl' ? '<select id="' . $id . '" name="a[' . self::h($f) . ']"><option value="">nicht angegeben</option>' . implode('', array_map(static fn(string $n, string $t): string => '<option value="' . $n . '"' . ($n === $w ? ' selected' : '') . '>' . $t . '</option>', array_keys($wahl), $wahl)) . '</select>' : '<input id="' . $id . '" name="a[' . self::h($f) . ']" inputmode="' . ($art === 'komma' ? 'decimal' : 'numeric') . '" maxlength="10" autocomplete="off" value="' . self::h($w) . '">')
                     . (isset($si[$f]) ? '<p class="muted">Aus der Sicherung: <strong>' . Zahl::tausend($si[$f]) . '</strong>' . ($w === '' ? ', wird benutzt' : '. Ihre Angabe geht vor.') . '</p>' : '')
                     . ($alt !== '' ? '<p class="muted">' . ($f === 'krit_vor' ? 'Gerechnet für ' . Quartal::name($vq) : 'Im ' . Quartal::name($vq)) . ': ' . self::h($wahl[$alt] ?? $alt) . ($f === 'krit_vor' && $vorOffen > 0 ? ', ' . $vorOffen . ' noch offen' : '') . ' <button type="button" class="link" data-aw-einsetzen="' . $id . '" data-wert="' . self::h($alt) . '" hidden>einsetzen</button></p>' : '') . '</div>';
             }

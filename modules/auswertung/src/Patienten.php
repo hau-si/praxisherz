@@ -199,7 +199,7 @@ final class Patienten {
             if (($g = ['female' => 'w', 'male' => 'm'][$person['geschlecht'] ?? ''] ?? '') !== '' && $person['geburt'] !== '') foreach ($da as $y => $_) { $e = Quartal::ende((string)$y); $j = (int)substr($e, 0, 4) - (int)substr($person['geburt'], 0, 4) - (substr($e, 5) < substr($person['geburt'], 5) ? 1 : 0); foreach (array_values(self::ALTER) as $i => $ab) if ($j >= $ab) { $alter[$y][$g][$i] = ($alter[$y][$g][$i] ?? 0) + 1; break; } }
             if (!($person['tot'] ?? false) && !Auslassen::ist((string)$p['nr'])) foreach ($vorhalte as $q => $v) foreach ($v->patient($p, $h[$q] ?? []) as $nr => $_) $zahl[$q][$nr] = ($zahl[$q][$nr] ?? 0) + 1;
             // Fragen und Quellen stehen im Regelpaket, hier nur, was zum Patienten gehört
-            foreach ($h as $q => $l) $h[$q] = array_map(static fn(array $x): array => array_intersect_key($x, ['kennung' => 1, 'ziffern' => 1, 'daten' => 1, 'grund' => 1, 'warum' => 1, 'statt' => 1]), $l);
+            foreach ($h as $q => $l) $h[$q] = array_map(static fn(array $x): array => array_intersect_key($x, ['kennung' => 1, 'ziffern' => 1, 'daten' => 1, 'grund' => 1, 'warum' => 1, 'statt' => 1, 'neben' => 1]), $l);
             $t = $h ? ['nr' => $p['nr'], 'wer' => ($person['geburt'] ?? '') === '' ? '' : substr(hash_hmac('sha256', 'wer:' . $p['nr'] . '|' . $person['geburt'], $s), 0, 8), 'tag' => $letzter, 'hzv' => self::vertrag($p), 'h' => $h] : null;
             $pruef = $t === null ? '' : substr(hash_hmac('sha256', (string)json_encode($t), $s), 0, 32);
             if ($pruef === $z['tpruef']) continue;
@@ -224,7 +224,7 @@ final class Patienten {
     // ---- Ansehen
     /** @var ?array<string, array<string,mixed>> */
     private static ?array $treffer = null;
-    /** @var array<string, array<string, array<string,string>>> Quartal → Kennung aus „neu“ → Kennung des Patienten → Patientennummer */
+    /** @var array<string, array<string, array<string, array{0:string, 1:string, 2:list<string>}>>> Quartal → Kennung aus „neu“ → Kennung des Patienten → [Patientennummer, Vertrag, offene Ziffern] */
     private static array $neu = [];
     /**
      * Verstorbene fehlen bei allem, was noch zu tun wäre, und in Suchen und Listen, ohne Zahl und ohne „Ansehen“; bei schon Erbrachtem bleiben sie. Wer „nicht mehr bei uns“ ist, steht in Auslassen – dort mit Zahl und „Ansehen“.
@@ -232,7 +232,12 @@ final class Patienten {
      */
     private static function verstorben(): array { return Personen::verstorben(); }
     /** Für wen eine noch nie abgerechnete Ziffer infrage käme. $alle: auch, wer nicht mehr bei der Praxis ist. @return array<string,string> Kennung → Patientennummer */
-    public static function neu(\PraxisherzModul $k, string $q, string $kennung, bool $alle = false): array { self::treffer($k, $q); $l = self::$neu[$q][$kennung] ?? []; return $alle ? $l : array_filter($l, static fn(string $nr): bool => !Auslassen::ist($nr)); }
+    public static function neu(\PraxisherzModul $k, string $q, string $kennung, bool $alle = false): array {
+        self::treffer($k, $q); $offen = NochNie::offen($q, $kennung); $l = [];
+        // Nur wer zu dem passt, was in seinem Vertrag wirklich noch nie dabei war
+        foreach (self::$neu[$q][$kennung] ?? [] as $n => [$nr, $hzv, $ziffern]) if ($offen === null || array_intersect($ziffern, $offen[$hzv] ?? [])) $l[$n] = $nr;
+        return $alle ? $l : array_filter($l, static fn(string $nr): bool => !Auslassen::ist($nr));
+    }
     /**
      * Patienten mit Fragen in diesem Quartal. @return array<string, array{nr:string, wer:string, tag:string, offen:list<array<string,mixed>>, fertig:list<array<string,mixed>>, aus:list<array<string,mixed>>, alle:list<array<string,mixed>>}> Kennung → …; jede Frage mit den Feldern aus dem
      * Regelpaket, dazu gruppe (Pruefliste::GRUPPEN, '' = gehört nur in eine Liste) und wo (kv | hzv | privat), fertig zusätzlich mit erledigt {art, wer, zeit}; aus = ausgelassen (Auslassen), alle = offen mit den ausgelassenen
@@ -247,16 +252,18 @@ final class Patienten {
             $t = self::auf($z['treffer'], $s, $z['kennung'] . '|t'); if (!isset($t['h'][$q])) continue;
             $x = ['nr' => (string)$t['nr'], 'wer' => (string)($t['wer'] ?? ''), 'tag' => $t['tag'], 'offen' => [], 'fertig' => []];
             foreach ($t['h'][$q] as $h) {
-                if (str_starts_with($h['kennung'], 'neu-')) { if (!isset($weg[$x['nr']])) $neu[$h['kennung']][$z['kennung']] = $x['nr']; continue; }
+                if (str_starts_with($h['kennung'], 'neu-')) { if (!isset($weg[$x['nr']])) $neu[$h['kennung']][$z['kennung']] = [$x['nr'], (string)($t['hzv'] ?? ''), $h['ziffern']]; continue; }
                 if (!isset($regeln[$h['kennung']]) || (isset($weg[$x['nr']]) && in_array($regeln[$h['kennung']]['art'], self::IMMER, true))) continue;
                 $regel = isset($regeln[$h['kennung']]['je_vertrag'][$t['hzv'] ?? '']) ? Regelwerk::fuerVertrag($regeln[$h['kennung']], (string)$t['hzv']) : $regeln[$h['kennung']];
                 $h['wo'] = Pruefliste::wo($regel['versorgung'], (string)($t['hzv'] ?? ''));
-                $h += array_intersect_key($regel, ['gruppe' => 1, 'art' => 1, 'bereich' => 1, 'wichtigkeit' => 1, 'frage' => 1, 'quelle' => 1, 'versorgung' => 1, 'nein' => 1]); $e = $erledigt[$z['kennung'] . '|' . $h['kennung']] ?? null;
+                $h += array_intersect_key($regel, ['gruppe' => 1, 'art' => 1, 'bereich' => 1, 'wichtigkeit' => 1, 'frage' => 1, 'quelle' => 1, 'versorgung' => 1, 'nein' => 1, 'nach' => 1]) + (isset($regel['teile']) ? ['teile' => true] : []); $e = $erledigt[$z['kennung'] . '|' . $h['kennung']] ?? null;
                 if (isset($h['nein']) && ($j = $erledigt[$z['kennung'] . '|' . $h['nein']['kreis']] ?? null) !== null) $e = $j;
                 // „Geprüft“ gilt für genau diesen Stand: Kommt etwas dazu, steht die Frage wieder da. Steht hinter der Nummer jetzt jemand anderes (Geburtsdatum), gilt kein Vermerk mehr.
                 [$inhalt, $wer] = explode(':', $e['inhalt'] ?? '') + ['', ''];
-                if ($e !== null && ($wer === '' || $x['wer'] === '' || $wer === $x['wer']) && (!in_array($e['art'], ['geprueft', 'jahr'], true) || $inhalt === self::inhalt($h, $e['art']))) $x['fertig'][] = $h + ['erledigt' => ['art' => $e['art'], 'wer' => $e['wer'], 'zeit' => (int)$e['zeit']]]; else $x['offen'][] = $h;
+                if ($e !== null && ($wer === '' || $x['wer'] === '' || $wer === $x['wer']) && (!in_array($e['art'], ['geprueft', 'jahr'], true) || self::gleich($inhalt, $h, $e['art']))) $x['fertig'][] = $h + ['erledigt' => ['art' => $e['art'], 'wer' => $e['wer'], 'zeit' => (int)$e['zeit']]]; else $x['offen'][] = $h;
             }
+            // „nach“ (Paket) und „neben“ (gerechnet): Schließen sich zwei Fragen aus, kommt die zweite erst, wenn die erste beantwortet ist; auf eine ausgelassene wartet sie nicht
+            $da = array_column(array_filter($x['offen'], static fn(array $h): bool => Auslassen::$auch || !Auslassen::frage($x['nr'], $h)), 'kennung'); $x['offen'] = array_values(array_filter($x['offen'], static fn(array $h): bool => !array_intersect([...$h['nach'] ?? [], ...$h['neben'] ?? []], $da)));
             $x['alle'] = $x['offen']; [$rest, $x['aus']] = Auslassen::fragen($x['nr'], $x['offen']); if (!Auslassen::$auch) $x['offen'] = $rest;
             if ($x['alle'] || $x['fertig']) $aus[$z['kennung']] = $x + ['hzv' => (string)($t['hzv'] ?? '')];
         }
@@ -264,7 +271,18 @@ final class Patienten {
         return self::$treffer[$q] = $aus;
     }
     private static function vorJahr(): int { return (new \DateTimeImmutable('@' . Quartal::jetzt()))->modify(self::JAHR)->getTimestamp(); }
-    private static function inhalt(array $h, string $art = ''): string { return substr(hash('sha256', (string)json_encode($art === 'jahr' ? [$h['nein']['nach'] === 'grund' ? $h['grund'] : $h['ziffern']] : [$h['ziffern'], $h['daten']])), 0, 16); }
+    /** Bei einer Frage mit mehreren Leistungen steht jede Ziffer für sich im Vermerk, damit er weiter gilt, wenn eine davon inzwischen eingetragen ist. */
+    private static function inhalt(array $h, string $art = ''): string {
+        if ($art === 'geprueft' && isset($h['teile'])) return 't' . implode('', array_map(self::kurz(...), [(string)json_encode($h['daten']), ...$h['ziffern']]));
+        return substr(hash('sha256', (string)json_encode($art === 'jahr' ? [$h['nein']['nach'] === 'grund' ? $h['grund'] : $h['ziffern']] : [$h['ziffern'], $h['daten']])), 0, 16);
+    }
+    private static function kurz(string $x): string { return substr(hash('sha256', $x), 0, 8); }
+    /** Gilt der Vermerk noch? Weniger offene Ziffern sind in Ordnung, eine neue nicht. */
+    private static function gleich(string $alt, array $h, string $art): bool {
+        $neu = self::inhalt($h, $art); if ($neu === $alt || $neu[0] !== 't' || ($alt[0] ?? '') !== 't') return $neu === $alt;
+        [$a, $b] = [str_split(substr($alt, 1), 8), str_split(substr($neu, 1), 8)];
+        return $a[0] === $b[0] && !array_diff(array_slice($b, 1), array_slice($a, 1));
+    }
     /** Gelieferte Angaben zu einem Patienten; null = nicht (mehr) da */
     public static function eins(\PraxisherzModul $k, string $kennung): ?array {
         $st = self::pdo()->prepare('SELECT daten FROM patient WHERE kennung = ?'); $st->execute([$kennung]); $b = $st->fetchColumn();

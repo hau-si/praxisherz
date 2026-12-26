@@ -53,9 +53,19 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 
 ## Hinweise für neue Sitzungen (Stand 26.12.2026)
 
-**Stand:** Basis 0.22.0-beta.499 (Agent 2.33.0), Dokumente (`dokumente`) 0.1.0-beta.89, Sono (`sono`) 0.1.0-beta.66, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.119, Briefkasten 0.1.0-beta.32, Lizenzserver 0.1.0-beta.25, Kasse (`kasse`) 2.3.4-beta.171, Terminzettel 1.3.0-beta.58, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.223, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.12, Auswertung (`auswertung`) 0.1.0-beta.5, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.500 (Agent 2.34.0), Dokumente (`dokumente`) 0.1.0-beta.89, Sono (`sono`) 0.1.0-beta.66, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.119, Briefkasten 0.1.0-beta.32, Lizenzserver 0.1.0-beta.26, Kasse (`kasse`) 2.3.4-beta.171, Terminzettel 1.3.0-beta.58, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.223, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.12, Auswertung (`auswertung`) 0.1.0-beta.6, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Auswertung: Grenzen, DMP, HZV-Zusatzmodule (Basis beta.500, Agent 2.34.0, Auswertung beta.6; Wünsche des Nutzers 26.12.2026)
+
+- **Grenzen:** `GrenzeAnsicht::alle($k)` liefert alle Grenzen für die Karte der Übersicht und für Ziffern → Grenzen (ohne `g`); Einzelansicht nur mit `g`. Obergrenze je Eingeschriebenem (`obergrenze` im HZV-Paket, `Regelwerk::hzvGrenzen`, `Zuschlaege::jeEingeschriebenem`) gilt für den **Durchschnitt aller Ärzte**: nie „Grenze erreicht“ für die Praxis schreiben. Höchstanteile je Praxis unter `quoten`.
+- **DMP:** Agent `sicherung_dmp.go` (nur wenn das Modul danach fragt, `kann: dmp`), Postenart `dmp` in `Rechnung.php`, Fristen und genaue Ziffern im KV-Paket Bayern. Gezählt wird der Tag des Exports, nicht der Eingang bei der Datenstelle. DMP zählt nicht in den Wert je KV-Fall.
+- **HZV-Zusatzmodule:** Regeln in den sechs HZV-Paketen; braucht ein Modul Gerät, Genehmigung oder Teilnahme, erscheint der Hinweis erst nach dem Kreuz unter „Angaben der Praxis“ (`qualifikationen` im HZV-Paket). Regelfeld `nach` = erst fragen, wenn die andere Frage beantwortet ist.
+- **Kürzung der HZV nie fest einrechnen:** Obergrenzen im Paket sind nur Vergleichswerte. Abgezogen wird allein, was die Praxis aus dem Abrechnungsnachweis einträgt (`kz.`, `kb.`, `kg.<Vertrag>` in `Angaben::jeQuartal`), spätere Quartale werden mit dem Anteil daraus geschätzt (`Angaben::kuerzung`, Posten `kuerzung`).
+- **Ziffernkränze:** `pakete/kranz/BY/<Vertrag>/<Quartal>.json`, `Pakete::kranz`, Gruppen `@kranz` und `@kranz_kv`; `unklar` = Quellen widersprechen sich, dann nicht fragen, sondern beides nennen. Bosch BKK (`BKK_BOSCH_BY_HZV`) und SVLFG (`LKK_BY_HZV`) haben noch keinen Kranz als Daten.
+- **Zwei Fragen, die sich ausschließen:** `nach` (im Paket) und `neben` (gerechnet) in `Patienten`; auf eine ausgelassene Frage wartet nichts.
+- **Menü links:** `core.js` misst nach (`--rest`), damit die Leiste nur bei zu niedrigem Bildschirm rollt.
 
 ### Zahlen aus T2med: Hochladen, Quelle, Stand, Umsatz mit Zuschlägen; Menü der Einrichtung hellblau (Basis beta.499, Agent 2.33.0, core_api 22, Auswertung beta.5; Wünsche des Nutzers 26.12.2026)
 

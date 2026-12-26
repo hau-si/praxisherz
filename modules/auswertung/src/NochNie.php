@@ -22,27 +22,51 @@ final class NochNie {
         return $x;
     }
 
+    /** @var ?array<string, array<string, array<string,bool>>> für die Zählungen derselben Seite gemerkt */
+    private static ?array $da = null;
+    /** Was laut Statistik schon einmal abgerechnet ist. @return array<string, array<string, array<string,bool>>> Bereich → Vertrag ('' bei KV und Privat) → Ziffer */
+    private static function abgerechnet(): array {
+        $da = [];
+        foreach (Speicher::zeilen('SELECT DISTINCT e.bereich, z.vertrag, z.ziffer FROM zeilen z JOIN einlesungen e ON e.id = z.einlesung WHERE e.aktiv = 1 AND z.anzahl > 0') as $z) {
+            $v = $z['bereich'] === 'hzv' ? Gruppen::stamm((string)$z['vertrag']) : ''; $da[$z['bereich']][$v][Patientenhinweise::norm((string)$z['ziffer'], (string)$z['bereich'])] = true;
+        }
+        return $da;
+    }
+    /**
+     * Ziffern eines Eintrags, die noch nie dabei waren. Jeder Vertrag zählt für sich: Dieselbe Ziffer kann im anderen eine andere Leistung sein. Eine abgerechnete Ziffer erledigt den ganzen Eintrag in diesem
+     * Vertrag; mit „teile“ zählt jede Untersuchung für sich. @return array<string, list<string>> Vertrag, über den die Praxis abrechnet ('' bei KV und Privat) → Ziffern
+     */
+    private static function rest(array $x, string $b, array $da): array {
+        $aus = [];
+        foreach ($b === 'hzv' ? array_intersect_key($da[$b] ?? [], array_flip($x['vertrag'])) : $da[$b] ?? [] as $v => $l) {
+            $alle = ($b === 'hzv' ? Regelwerk::fuerVertrag($x, (string)$v) : $x)['ziffern']; $offen = array_values(array_filter($alle, static fn(string $z): bool => !isset($l[Patientenhinweise::norm($z, $b)])));
+            if ($offen && (isset($x['teile']) || count($offen) === count($alle))) $aus[(string)$v] = $offen;
+        }
+        return $aus;
+    }
+    /** Dasselbe für die Patienten zu einem Eintrag; null = nicht HZV, dann gilt es für alle. @return ?array<string, list<string>> Vertrag → Ziffern */
+    public static function offen(string $q, string $kennung): ?array {
+        $x = array_column(Patienten::paket($q)['neu'] ?? [], null, 'kennung')[$kennung] ?? null;
+        return $x === null || $x['versorgung'] !== 'hzv' ? null : self::rest($x, 'hzv', self::$da ?? self::abgerechnet());
+    }
+
     /**
      * @return array{liste:list<array<string,mixed>>, weg:list<array<string,mixed>>, quartale:array<string,int>} Einträge des Regelpakets, dazu seit = so viele Quartale der Statistik ohne diese Ziffer und preis = [[Ziffer, Cent], …];
      * weg = ausgeblendet; quartale = eingelesene Quartale je Bereich
      */
     public static function lesen(string $q): array {
         $paket = Patienten::paket(); $aus = ['liste' => [], 'weg' => [], 'quartale' => ['ebm' => 0, 'hzv' => 0, 'goae' => 0]]; if ($paket === null) return $aus;
-        $da = $je = [];
+        $da = self::$da = self::abgerechnet();
         foreach (Speicher::zeilen('SELECT bereich, COUNT(DISTINCT quartal) AS n FROM einlesungen WHERE aktiv = 1 GROUP BY bereich') as $z) $aus['quartale'][$z['bereich']] = (int)$z['n'];
-        foreach (Speicher::zeilen('SELECT DISTINCT e.bereich, z.vertrag, z.ziffer FROM zeilen z JOIN einlesungen e ON e.id = z.einlesung WHERE e.aktiv = 1 AND z.anzahl > 0') as $z) {
-            $v = $z['bereich'] === 'hzv' ? Gruppen::stamm((string)$z['vertrag']) : ''; $da[$z['bereich']][$v][Patientenhinweise::norm((string)$z['ziffer'], (string)$z['bereich'])] = true;
-        }
-        $weg = self::aus(); $genehmigt = RegelEinst::alle()['qualifikationen'];
+        $weg = self::aus(); $genehmigt = Patientenhinweise::genehmigt($paket, RegelEinst::alle());
         foreach ($paket['neu'] ?? [] as $x) {
             if (!$x['an'] || ($x['ab'] !== '' && $q < $x['ab']) || ($x['bis'] !== '' && $q > $x['bis'])) continue;
             $b = ['ebm' => 'ebm', 'hzv' => 'hzv', 'privat' => 'goae'][$x['versorgung']]; $n = $aus['quartale'][$b];
             if ($n < $x['quartale_min'] || !isset($da[$b])) continue;
-            $hier = $b === 'hzv' ? array_intersect_key($da[$b], array_flip($x['vertrag'])) : $da[$b]; if (!$hier) continue;      // nur Verträge, über die die Praxis abrechnet
-            foreach ($hier as $v => $l) foreach (Regelwerk::fuerVertrag($x, (string)$v)['ziffern'] as $z) if (isset($l[Patientenhinweise::norm($z, $b)])) continue 3;
-            $x = self::zusammen($x, $hier ? array_map('strval', array_keys($hier)) : [], $b === 'hzv');
+            $hier = self::rest($x, $b, $da); if (!$hier) continue;
+            $x = self::zusammen($x, array_map('strval', array_keys($hier)), $b === 'hzv'); $x['ziffern'] = array_values(array_unique(array_merge(...array_values($hier))));
             // Angaben der Praxis gehen vor: Wer seine Genehmigungen eingetragen hat, bekommt nichts gezeigt, wofür eine fehlt
-            if (isset($x['qualifikation'], $paket['qualifikationen'][$x['qualifikation']]) && $genehmigt && !in_array($x['qualifikation'], $genehmigt, true)) continue;
+            if (isset($x['qualifikation'], $paket['qualifikationen'][$x['qualifikation']]) && empty($paket['qualifikationen'][$x['qualifikation']]['erst_ja']) && $genehmigt && !in_array($x['qualifikation'], $genehmigt, true)) continue;
             if (($x['form'] ?? '') === 'einzel' && (Angaben::dauerhaft()['bag'] ?? false) === true) continue;
             $x['seit'] = $n; $x['orte'] = $b === 'hzv' ? array_map('strval', array_keys($hier)) : []; $x['preis'] = [];
             $e = $x['euro'] ?? []; $e = $e[$q] ?? ($e ? end($e) : []); if (Zahl::$geld) foreach ($e as $z => $w) $x['preis'][] = [(string)$z, (int)round($w * 100)];

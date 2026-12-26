@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.500
+
+- **Zuerst die Basis, dann das Modul Auswertung aktualisieren:** Auswertung 0.1.0-beta.6.
+- **T2med-Server:** Für die DMP-Zahlen dort das Paket (Praxisherz-Setup.exe) einmal neu ausführen und danach eine neue Fassung der Zuordnung einspielen. Alles andere läuft auch ohne.
+- **Menü links ohne unnötige Bildlaufleiste:** Die Zeilen passen sich jetzt an, wenn der Name in zwei Zeilen steht oder unten ein Knopf dazukommt. Gerollt wird nur noch, wenn der Bildschirm wirklich zu niedrig ist.
+- **Hilfe:** neuer Abschnitt „Behandlungsprogramme (DMP)“ unter „Abrechnung auswerten“.
+
+**Praxisherz-Agent 2.34.0**
+
+- Zählt auf Wunsch die DMP-Dokumentationen je Programm und Quartal, mit dem Tag des Exports. Nur Zahlen, keine Patienten.
+- Nicht unter Windows und nicht mit einer echten T2med-Sicherung geprüft.
+
 ## 0.22.0-beta.499
 
 - **Zuerst die Basis, dann die Module aktualisieren:** Auswertung 0.1.0-beta.5, Kasse 2.3.4-beta.171, Telefon 0.1.0-beta.223, Fragebogen 0.1.0-beta.119, Dokumente 0.1.0-beta.89, Sono 0.1.0-beta.66, Terminzettel 1.3.0-beta.58, Kalender 0.1.0-beta.12.

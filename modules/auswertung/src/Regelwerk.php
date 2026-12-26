@@ -9,13 +9,13 @@ namespace PraxisherzAuswertung;
 final class Regelwerk {
     /** Darin müssen Regeln gleicher Kennung aus zwei Verträgen übereinstimmen: Es ist dieselbe Frage. Alles andere (Ziffern, Bedingung, Begründung, Quelle) darf je Vertrag anders sein. */
     private const GLEICH = ['art', 'wichtigkeit', 'rang', 'bereich', 'versorgung', 'frage', 'name', 'nein', 'an', 'qualifikation', 'quartale_min', 'form'];
-    private const DIAGNOSE = ['diagnose', 'diagnose_nicht', 'diagnose_fehlt', 'diagnose_vorher'];
+    private const DIAGNOSE = ['diagnose', 'diagnose_auch', 'diagnose_nicht', 'diagnose_fehlt', 'diagnose_vorher'];
 
     // ---- Pakete dieser Praxis
     /** @return array{0:?array, 1:?array, 2:array<string,array>} Bund, KV und die benutzten HZV-Verträge, wie sie im Quartal gelten */
     private static function schichten(string $q): array {
         $f = (string)Einst::fach(); $l = (string)Einst::land(); $hzv = [];
-        foreach (Einst::vertraege() as $v) if (($d = Pakete::zum(Pakete::reihe('hzv', $f, $l, $v), $q)) !== null) $hzv[$v] = $d;
+        foreach (Einst::vertraege() as $v) if (($d = Pakete::zum(Pakete::reihe('hzv', $f, $l, $v), $q)) !== null) $hzv[$v] = ['kranz' => Pakete::kranz($l, $v, $q)] + $d;
         return [Pakete::zum(Pakete::reihe('bund', $f), $q), $l === '' ? null : Pakete::zum(Pakete::reihe('kv', $f, $l), $q), $hzv];
     }
     private static function gemerkt(string $was, string $q, callable $bau): mixed {
@@ -30,6 +30,17 @@ final class Regelwerk {
     public static function mitHzv(): bool { return Einst::vertraege() !== []; }
     /** Prüfschwellen der KV; vor dem ersten Paket gelten die ältesten, denn sie bestehen länger als die Pakete. @return array<string,mixed>|null */
     public static function pruefung(string $q): ?array { $d = self::schichten($q)[1]; return isset($d['pruefung']) ? ['quelle' => $d['quellen'][$d['pruefung']['quelle']]] + $d['pruefung'] : null; }
+    /** Bis wann eine DMP-Dokumentation verschickt sein muss, laut KV-Paket; leer = keine Frist bekannt. @return list<array{id:string, name:string, quelle:string, programme?:list<string>, tage?:int, monat?:int, tag?:int, hinweis?:string}> */
+    public static function dmpFristen(string $q): array { return self::schichten($q)[1]['dmp']['fristen'] ?? []; }
+    /** Dasselbe für den Agent: nur, was er zum Zählen braucht. zaehlt = nach welcher Frist eine Dokumentation sicher fehlt */
+    public static function dmpVorgaben(string $q): array {
+        $v = self::schichten($q)[1]['dmp']['verfallen'] ?? [];
+        return ['fristen' => array_map(static fn(array $f): array => array_intersect_key($f, ['id' => 1, 'tage' => 1, 'monat' => 1, 'tag' => 1]), self::dmpFristen($q))] + (isset($v['erst'], $v['folge']) ? ['zaehlt' => ['erst' => $v['erst'], 'folge' => $v['folge']]] : []);
+    }
+    /** Letzter Tag einer Frist für ein Dokumentationsquartal @param array{tage?:int, monat?:int, tag?:int} $f */
+    public static function fristTag(array $f, string $q): string {
+        return isset($f['tage']) ? (new \DateTimeImmutable(Quartal::ende($q)))->modify("+{$f['tage']} days")->format('Y-m-d') : (new \DateTimeImmutable(Quartal::beginn($q)))->modify('+' . ($f['monat'] - 1) . ' months')->format('Y-m-') . sprintf('%02d', $f['tag']);
+    }
     /** Ältester Stand der KV */
     public static function erster(): ?array { $q = self::ab('kv')[0] ?? null; return $q === null ? null : self::kv($q); }
     /** Ein Abschnitt der benutzten Verträge. @return array<string,mixed> Kurzname des Vertrags → Inhalt */
@@ -85,10 +96,11 @@ final class Regelwerk {
     public static function hzv(string $q): ?array {
         return (self::ab('hzv')[0] ?? '9') > $q ? null : self::gemerkt('hzv', $q, static fn(?array $b, ?array $kv, array $hzv): ?array => ($hzv = array_filter(array_map(static fn(array $d): ?array => self::damals($d, $q), $hzv))) ? self::hzvStand(self::damals($kv, $q), $hzv) : null);
     }
-    /** Grobe Leistungen, Namen und Bezugsziffern für die Statistik: Bund und alle Verträge des Landes, auch die nicht benutzten. @return array{bund:?array, hzv:array<string,array>} */
+    /** Grobe Leistungen, Namen und Bezugsziffern für die Statistik: Bund und alle Verträge des Landes, auch die nicht benutzten (mit unbelegter Kennung nur, wenn sie vorkommen). @return array{bund:?array, hzv:array<string,array>} */
     public static function statistik(?string $fach, ?string $land): array {
         $hzv = []; $q = Quartal::laufend(); $fach = (string)$fach; $land = (string)$land;
-        foreach (Pakete::vertraege($land, $fach) as $v => $_) {
+        $wohl = $land === (string)Einst::land() && $fach === (string)Einst::fach() ? array_diff_key(Pakete::zuordnung($land, $fach), array_flip([...Einst::vertraege(), ...Einst::vorkommen()])) : [];
+        foreach (array_diff_key(Pakete::vertraege($land, $fach), $wohl) as $v => $_) {
             $d = Pakete::zum(Pakete::reihe('hzv', $fach, $land, $v), $q); $namen = [];
             foreach ($d['ziffern'] ?? [] as $z => $x) if (isset($x['name'])) foreach ([(string)$z, ...($x['auch'] ?? [])] as $s) $namen[Gruppen::schluessel('hzv', $s)] = $x['name'];
             $hzv[$v] = ['namen' => $namen] + $d;
@@ -108,8 +120,15 @@ final class Regelwerk {
     public static function pruefzeiten(): ?array { return self::schichten(Quartal::laufend())[0]['pruefzeiten'] ?? null; }
     /** Vertrag, der Gespräche auf einen Anteil der Patienten begrenzt. @return array{vertrag:string, kurz:string, name:string, prozent:?int, ziffern:list<string>, grund:list<string>, quelle:string}|null prozent null = für dieses Quartal nicht geprüft */
     public static function grenze(string $q): ?array {
-        foreach (self::schichten($q)[2] as $v => $x) foreach ($x['posten'] ?? [] as $p) if (isset($p['anteil'])) return ['vertrag' => (string)$v, 'kurz' => $x['kurz'], 'name' => $x['name'], 'prozent' => $x['von'] <= $q ? (int)$p['anteil'] : null, 'ziffern' => $p['zaehler'], 'satz' => (string)($p['satz'] ?? ''), 'grund' => [...$x['kontakte'] ?? [], ...$p['auch'] ?? []], 'quelle' => 'HZV-Vertrag ' . $x['name'] . ', Anlage 3, Stand ' . $x['stand']];
+        foreach (self::schichten($q)[2] as $v => $x) foreach ($x['posten'] ?? [] as $p) if (isset($p['anteil'])) return ['vertrag' => (string)$v, 'kurz' => $x['kurz'], 'name' => $x['name'], 'prozent' => min($x['von'], $p['anteil_ab'] ?? $x['von']) <= $q ? (int)$p['anteil'] : null, 'ziffern' => $p['zaehler'], 'satz' => (string)($p['satz'] ?? ''), 'grund' => [...$x['kontakte'] ?? [], ...$p['auch'] ?? []], 'quelle' => 'HZV-Vertrag ' . $x['name'] . ', Anlage 3, Stand ' . $x['stand']];
         return null;
+    }
+
+    /** Obergrenze je Eingeschriebenem (Durchschnitt aller Ärzte) und Höchstanteile der gewählten HZV-Verträge. @return array<string, array{kurz:string, name:string, obergrenze:?array, quoten:list<array>}> Vertrag → Angaben, quelle schon als Text */
+    public static function hzvGrenzen(string $q): array {
+        $aus = [];
+        foreach (self::schichten($q)[2] as $v => $x) { $mit = static fn(array $o): array => ['quelle' => $x['quellen'][$o['quelle']]['name']] + $o; $aus[(string)$v] = ['kurz' => $x['kurz'], 'name' => $x['name'], 'obergrenze' => isset($x['obergrenze']) ? $mit($x['obergrenze']) : null, 'quoten' => array_map($mit, $x['quoten'] ?? [])]; }
+        return $aus;
     }
 
     // ---- Zusammensetzen (reine Rechnung)
@@ -122,9 +141,12 @@ final class Regelwerk {
         foreach ($b['kontaktart'] ?? [] as $n => $x) $p['kontaktart'][$n] = ['ebm' => $x['ebm'], 'hzv' => array_values(array_unique(array_merge([], ...array_values(array_map(static fn(array $d): array => $d['kontaktart'][$n] ?? [], $hzv))))), 'goae' => $x['goae']];
         $p['suche'] = array_map(static fn(array $s): array => ['name' => $s['name'], 'ebm' => $s['ebm'], 'hzv' => [], 'bereich' => $s['bereich']], $b['suche'] ?? []);
         $p['impfungen'] = array_replace($b['impfungen'] ?? [], $kv['impfungen'] ?? []);
+        foreach ($hzv as $v => $d) if (isset($d['kranz'])) { [$hzv[$v]['gruppen'], $p['kranz'][$v]] = self::kranz($d, $p['nie']); if (isset($d['gruppen']['kranz']) || isset($d['gruppen']['kranz_kv'])) $fehler[] = 'gruppen: „kranz“ und „kranz_kv“ kommen aus dem Ziffernkranz.'; }
         foreach ($hzv as $v => $d) {
             foreach ($d['ergaenzt'] ?? [] as $n => $l) if (isset($p['gruppen'][$n])) $p['gruppen'][$n] = array_values(array_unique([...$p['gruppen'][$n], ...$l])); else $fehler[] = "ergaenzt: Gruppe $n unbekannt.";
             foreach (['gruppen', 'diagnosegruppen'] as $n) foreach ($d[$n] ?? [] as $g => $l) $p[$n]["$v.$g"] = $l;
+            // Module und Geräte, die nur dieser Vertrag kennt; steht dasselbe in zwei Verträgen, muss es gleich heißen
+            foreach ($d['qualifikationen'] ?? [] as $n => $x) if (($p['qualifikationen'][$n] ?? $x) === $x) $p['qualifikationen'][$n] = $x; else $fehler[] = "qualifikationen: $n gibt es schon mit anderem Inhalt.";
             foreach ($d['suche'] ?? [] as $n => $l) if (isset($p['suche'][$n])) $p['suche'][$n]['hzv'][$v] = self::eigen($l, (string)$v, $d); else $fehler[] = "suche: $n unbekannt.";
         }
         foreach (['regeln', 'neu'] as $n) {
@@ -133,7 +155,8 @@ final class Regelwerk {
             foreach ($kv['dazu'] ?? [] as $k => $satz) if (isset($aus[$k])) $aus[$k]['warum'] .= ' ' . $satz;
             foreach ($hzv as $v => $d) foreach ($d[$n] ?? [] as $r) {
                 $k = $r['kennung'] ?? ''; $r = self::eigen($r, (string)$v, $d); $r['vertrag'] = [(string)$v]; if (isset($r['statt'])) $r['statt'] = [$v => $r['statt']];
-                if ($d['geprueft_bis'] !== $b['geprueft_bis']) $r['geprueft_bis'] = $d['geprueft_bis'];
+                // Was sich auf den Ziffernkranz stützt, gilt nur, solange auch er geprüft ist
+                $bis = isset($d['kranz']) && str_contains((string)json_encode($r['wenn'] ?? []), "@$v.kranz") ? min($d['geprueft_bis'], $d['kranz']['geprueft_bis']) : $d['geprueft_bis']; if ($bis !== $b['geprueft_bis']) $r['geprueft_bis'] = $bis;
                 if (!isset($aus[$k])) { $aus[$k] = $r; continue; }
                 $x = $aus[$k];
                 if (!isset($x['vertrag']) || in_array($v, $x['vertrag'], true) || array_filter(self::GLEICH, static fn(string $f): bool => ($x[$f] ?? null) !== ($r[$f] ?? null))) { $fehler[] = "$k ($v): Diese Kennung gibt es schon mit anderem Inhalt."; continue; }
@@ -144,11 +167,20 @@ final class Regelwerk {
         }
         return $p;
     }
+    /**
+     * Aus dem Ziffernkranz zwei Gruppen des Vertrags: „kranz“ = Ziffern der KV, die zum Vertrag gehören, ohne die, die die KV selbst zusetzt, ohne die, bei denen sich die Quellen widersprechen, und ohne die, die nur mit einem Zusatzbuchstaben im Kranz stehen; „kranz_kv“ = Ziffern, die nicht zum Vertrag gehören.
+     * @param list<string> $nie @return array{0:array<string,list<string>>, 1:array<string,array<string,mixed>>} Gruppen, Ziffer → wohin sie gehört
+     */
+    private static function kranz(array $d, array $nie): array {
+        $nie = array_flip($nie); $wohin = array_filter($d['kranz']['ziffern'], static fn(array $x, int|string $z): bool => !isset($x['unklar']) && !isset($nie[$n = Patientenhinweise::norm((string)$z, 'ebm')]) && isset($d['kranz']['ziffern'][$n]), ARRAY_FILTER_USE_BOTH);
+        return [['kranz' => array_map('strval', array_keys($wohin)), 'kranz_kv' => $d['kranz']['kv']] + ($d['gruppen'] ?? []), $wohin];
+    }
     /** Gruppen, die der Vertrag selbst mitbringt, unter seinem Namen ansprechen: „@palliativ“ → „@VERTRAG.palliativ“ */
     private static function eigen(array $x, string $v, array $d): array {
         $z = $d['gruppen'] ?? []; $g = $d['diagnosegruppen'] ?? [];
         array_walk_recursive($x, static function (mixed &$w) use ($z, $v): void { if (is_string($w) && str_contains($w, '@')) $w = (string)preg_replace_callback('/(^|\|)@([a-z0-9_]+)/', static fn(array $m): string => isset($z[$m[2]]) ? "$m[1]@$v.$m[2]" : $m[0], $w); });
         foreach (self::DIAGNOSE as $k) if (isset($x['wenn'][$k]) && isset($g[$x['wenn'][$k]])) $x['wenn'][$k] = "$v.{$x['wenn'][$k]}";
+        foreach ($x['teile'] ?? [] as $i => $t) foreach (self::DIAGNOSE as $k) if (isset($t['wenn'][$k], $g[$t['wenn'][$k]])) $x['teile'][$i]['wenn'][$k] = "$v.{$t['wenn'][$k]}";
         foreach ($x['um_diagnose'] ?? [] as $n => $l) $x['um_diagnose'][$n] = array_map(static fn(string $w): string => isset($g[$w]) ? "$v.$w" : $w, (array)$l);
         return $x;
     }
@@ -174,7 +206,7 @@ final class Regelwerk {
             array_splice($posten, $i === false ? count($posten) : $i + 1, 0, [$p]);
         }
         usort($posten, static fn(array $x, array $y): int => ($folge[$x['gruppe'] ?? ''] ?? 99) <=> ($folge[$y['gruppe'] ?? ''] ?? 99));
-        return ['format' => 1, 'art' => 'regeln', 'teil' => 'kv'] + self::kopf($kv, $b) + ['quellen' => $kv['quellen'] + $b['quellen']] + $z + array_intersect_key($kv, ['pruefung' => 1, 'sicherstellung' => 1, 'ti' => 1])
+        return ['format' => 1, 'art' => 'regeln', 'teil' => 'kv'] + self::kopf($kv, $b) + ['quellen' => $kv['quellen'] + $b['quellen']] + $z + array_intersect_key($kv, ['pruefung' => 1, 'sicherstellung' => 1, 'ti' => 1, 'dmp' => 1])
             + ['betraege' => ($kv['betraege'] ?? []) + ($b['betraege'] ?? []), 'posten' => $posten, 'nicht' => [...$kv['nicht'] ?? [], ...$b['nicht'] ?? []]];
     }
     /** @param array<string,array> $hzv */
@@ -185,7 +217,7 @@ final class Regelwerk {
             foreach ($d['betraege'] ?? [] as $k => $x) $betraege["$v.$k"] = ['quelle' => "$v." . ($x['quelle'] ?? '')] + $x;
             foreach ($d['nicht'] ?? [] as $x) $nicht[implode("\n", $x)][] = $d['kurz'];
             $posten = array_map(static fn(array $p): array => (is_string($p['betrag'] ?? null) ? ['betrag' => $d['ziffern'][$p['betrag']]['betrag'] ?? null] : []) + (isset($p['quelle']) ? ['quelle' => "$v.{$p['quelle']}"] : []) + $p, $d['posten'] ?? []);
-            $vertraege[$v] = ['name' => $d['name'], 'kurz' => $d['kurz'], 'stand' => $d['stand'], 'quelle' => "$v.anlage", 'kontakte' => $d['kontakte'] ?? [], 'chroniker' => $d['chroniker'] ?? [], 'posten' => $posten, 'angaben' => $d['angaben'] ?? []] + (isset($d['warnung']) ? ['warnung' => $d['warnung']] : []);
+            $vertraege[$v] = ['name' => $d['name'], 'kurz' => $d['kurz'], 'stand' => $d['stand'], 'quelle' => "$v.anlage", 'kontakte' => $d['kontakte'] ?? [], 'chroniker' => $d['chroniker'] ?? [], 'posten' => $posten, 'angaben' => $d['angaben'] ?? []] + (isset($d['obergrenze']) ? ['deckel' => true] : []) + (isset($d['warnung']) ? ['warnung' => $d['warnung']] : []);
         }
         $nicht = array_map(static fn(string $t, array $l): array => count($l) === count($hzv) ? explode("\n", $t) : [strstr($t, "\n", true) . ' bei ' . implode(', ', $l), substr((string)strstr($t, "\n"), 1)], array_keys($nicht), $nicht);
         return ['format' => 1, 'art' => 'regeln', 'teil' => 'hzv', 'name' => count($hzv) === 1 ? 'HZV ' . reset($hzv)['name'] : 'HZV-Verträge'] + self::kopf(...array_values($hzv)) + ['quellen' => $quellen, 'betraege' => $betraege, 'vertraege' => $vertraege, 'nicht' => $nicht];
@@ -208,6 +240,7 @@ final class Regelwerk {
         foreach (['regeln', 'neu'] as $n) if (count($x = array_column($d[$n] ?? [], 'kennung')) !== count(array_unique($x))) $m[] = "$n: Kennung doppelt.";
         if ($m) return $m;
         $b = $art === 'bund' ? $d : $hole("bund/$f"); if ($b === null) return ['Zum Fach fehlt das Bundespaket.'];
+        if ($art === 'hzv') $d['kranz'] = Pakete::kranzIm($hole("kranz/{$d['land']}/{$d['vertrag']}"), $d['von']);
         $kv = $art === 'kv' ? $d : ($art === 'hzv' && isset($d['braucht'][$r = "kv/{$d['land']}/$f"]) ? $hole($r) : null);
         try {
             $x = []; $h = self::hinweise($b, $kv, $art === 'hzv' ? [$d['vertrag'] => $d] : [], $x); $m = [...$x, ...Patientenhinweise::pruefen($h)];

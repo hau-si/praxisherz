@@ -35,11 +35,23 @@ final class Zuschlaege {
         $kurz = static fn(array $l): array => array_map(static fn(array $x): array => ['vertrag' => $x['vertrag'], 'ziffer' => $x['ziffer'], 'anzahl' => (int)$x['anzahl'], 'summe' => (int)$x['summe'], 'punkte' => (int)$x['punkte']], $l);
         $alle = array_map(Preisliste::zeilen(...), $da); $this->zeilen = $alle; $vor = Einlesen::aktiv(Quartal::minus($quartal, 1), 'ebm');
         foreach ($da as $b => $e) $this->summen[$b] = Preisliste::einlesung($e, $alle[$b]);
-        $a = Angaben::quartal($quartal) + Sicherung::angaben($quartal) + Angaben::dauerhaft();
+        $a = Angaben::quartal($quartal) + Sicherung::angaben($quartal) + Angaben::dauerhaft() + (Sicherung::mitProgrammen() ? ['programme' => true] : []);
         $ebm = isset($alle['ebm']) ? $kurz($alle['ebm']) : null; if ($vorquartal && !isset($a['krit_vor']) && $ebm !== null && $this->kv !== null && (new Zaehler($ebm))->n($this->kv->daten['faelle']['VF']) > 0 && ($n = (new self(Quartal::minus($quartal, 1), false))->voraussetzungen()) !== null) $a['krit_vor'] = $n;
+        $kurzung = []; foreach ($this->hzv?->daten['vertraege'] ?? [] as $v => $x) if (($x['deckel'] ?? false) && ($y = Angaben::kuerzung((string)$v, $quartal)) !== null) $kurzung[$v] = $y;
         $this->eingang = ['quartal' => $quartal, 'kv' => $this->kv?->daten, 'hzv' => $this->hzv?->daten, 'ebm' => $ebm, 'ebm_vor' => $vor === null ? null : $kurz(Preisliste::zeilen($vor)), 'hzv_zeilen' => isset($alle['hzv']) ? $kurz($alle['hzv']) : null,
-            'a' => $a, 'eigene' => Angaben::eigene()];
+            'a' => $a, 'eigene' => Angaben::eigene(), 'dmp' => self::dmp($quartal), 'kuerzung' => $kurzung];
         $this->ergebnis = Rechnung::rechnen($this->eingang);
+    }
+
+    /** Dokumentationen in Behandlungsprogrammen aus der T2med-Sicherung; satz = was zu tun ist, wenn sie oder ihr Exportdatum fehlen; weg = dieses Quartal liest der Agent nicht mehr. @return array{liste:?list<array>, stand:string, heute:string, weg:bool, satz:string} */
+    private static function dmp(string $q): array {
+        $l = Sicherung::letzte(); $d = Sicherung::quartal($q); $da = $l !== null && in_array($q, $l['quartale'], true);
+        return ['liste' => $d['dmp'] ?? null, 'stand' => $da ? Sicherung::tag($l['stand']) : (string)($d['dmp_stand'] ?? ''), 'heute' => Quartal::heute(), 'weg' => $l !== null && !$da,
+            'satz' => match (true) {
+                $l === null => 'Sie stehen in keiner Datei. Zählen kann sie der Agent am T2med-Server aus der Datensicherung (Einrichtung → T2med → Zahlen aus T2med).',
+                isset($d['dmp']) => 'Es fehlt, wann sie verschickt wurden. Bitte eine neue Fassung der Zuordnung einspielen (Einrichtung → T2med → Zahlen aus T2med) und dann neu lesen lassen.',
+                default => 'Bitte am T2med-Server den Agent aktualisieren und eine neue Fassung der Zuordnung einspielen (Einrichtung → T2med → Zahlen aus T2med).',
+            }];
     }
 
     /** Erfüllte Voraussetzungen; null, solange eine offene noch etwas ändern würde oder das Quartal läuft */
@@ -97,7 +109,7 @@ final class Zuschlaege {
                 foreach ($s['posten'] ?? $s['vertraege'][$v]['posten'] as $p) $namen[$vor . $p['id']] = $wo === '' ? trim(($p['ziffer'] ?? '') . ' ' . $p['name']) : $wo . ': ' . $p['name'];
                 foreach ($x['posten'] as $p) { $posten[] = ['name' => $wo === '' ? trim($p['ziffer'] . ' ' . $p['name']) : $wo . ': ' . $p['name'], 'quelle' => $s['quellen'][$p['quelle']]] + $p; $werte[$vor . $p['id']] = [$p['betrag'], 0]; }
                 foreach ($x['da'] as $id => $n) $werte[$vor . $id] = [$werte[$vor . $id][0] ?? 0, $n];
-                foreach ($x['fehlt'] as $f) { $fehlt[] = ['feld' => $f['feld'], 'was' => $f['was'] . ($wo === '' ? '' : ' (' . $wo . ')'), 'fuer' => $f['fuer']]; foreach ($f['ids'] as $id) $luecken[$vor . $id] = $f['was']; }
+                foreach ($x['fehlt'] as $f) { $fehlt[] = ['feld' => $f['feld'], 'was' => $f['was'] . ($wo === '' ? '' : ' (' . $wo . ')'), 'fuer' => $f['fuer'], 'satz' => $f['satz']]; foreach ($f['ids'] as $id) $luecken[$vor . $id] = $f['was']; }
                 foreach ($x['fragen'] as $feld => $f) { $was = Angaben::frage($feld, $s['vertraege'][$v]['angaben'] ?? []); $fragen[] = ['feld' => $feld, 'v' => $v, 'wo' => $wo === '' ? 'KV' : $wo, 'was' => $was, 'fuer' => $f['fuer']]; foreach ($f['ids'] as $id) $luecken[$vor . $id] = $was; }
                 foreach ($x['aus'] as $a) $weg[] = ($wo === '' ? '' : $wo . ': ') . $a;
                 foreach ($s['posten'] ?? $s['vertraege'][$v]['posten'] as $p) {
@@ -107,7 +119,11 @@ final class Zuschlaege {
                     if (isset($werte[$vor . $p['id']]) || isset($luecken[$vor . $p['id']])) foreach ([$p['ziffer'] ?? '', ...($p['ziffern'] ?? [])] as $n) if ($n !== '') $gedeckt[self::kennung($v, (string)$n)] = true;
                 }
             }
+            $dmp = [0, 0];       // Dokumentationen (DMP): Zuschlag und Betrag in der Datei. Sie gelten auch für HZV-Patienten, je KV-Fall zählen sie deshalb nicht
             if ($t === 'kv' && $e !== null) {
+                // Solange noch verschickt werden darf oder die Zahlen fehlen, ist der Posten nicht mit einem fertigen Quartal vergleichbar
+                foreach ($e['dmp']['warten'] as $id => $was) $luecken[$id] ??= $was;
+                foreach ($s['posten'] as $p) if ($p['art'] === 'dmp') { $dmp[0] += $werte[$p['id']][0] ?? 0; $dmp[1] += $werte[$p['id']][1] ?? 0; }
                 $namen['ti'] = 'TI-Pauschale';
                 if ($e['ti']['feld'] !== '') { $fehlt[] = ['feld' => 'ti_fehlt', 'was' => 'Fehlende TI-Anwendungen', 'fuer' => ['TI-Pauschale']]; $luecken['ti'] = 'Fehlende TI-Anwendungen'; }
                 if ($e['ti']['betrag'] > 0) { $posten[] = ['name' => 'TI-Pauschale', 'betrag' => $e['ti']['betrag'], 'weg' => [$e['ti']['weg']], 'hinweis' => '', 'sicher' => $s['betraege']['ti']['sicher'], 'quelle' => $s['quellen'][$s['betraege']['ti']['quelle']], 'mit_stand' => '']; $werte['ti'] = [$e['ti']['betrag'], 0]; }
@@ -120,9 +136,22 @@ final class Zuschlaege {
             $ti = $t === 'kv' ? (int)($e['ti']['betrag'] ?? 0) : 0; $dazu = $e === null ? 0 : ($t === 'kv' ? $e['zwischensumme'] : $e['summe']); $z = self::ziffern($this->zeilen[$b], $e !== null, $gedeckt);
             $aus[$t] = ['t2' => $this->summen[$b]['t2'], 'ergaenzt' => $this->summen[$b]['summe'] - $this->summen[$b]['t2'], 'dazu' => $dazu, 'ti' => $ti, 'summe' => $this->summen[$b]['summe'] + $dazu + $ti, 'gerechnet' => $e !== null,
                 'posten' => $posten, 'zeilen' => self::geaendert($this->zeilen[$b]), 'fehlt' => $fehlt, 'fragen' => $fragen, 'aus' => array_values(array_unique($weg)), 'ohne' => $e['ohne'] ?? [], 'naeherung' => array_values(array_unique(array_filter(array_column($posten, 'mit_stand')))),
-                'werte' => $werte, 'luecken' => $luecken, 'namen' => $namen] + $z;
+                'werte' => $werte, 'luecken' => $luecken, 'namen' => $namen, 'dmp' => $e['dmp']['kurz'] ?? '', 'programme' => $dmp] + $z;
         }
         return $aus;
+    }
+    /**
+     * Vergütung eines HZV-Vertrags je Eingeschriebenem, brutto, mit Zuschlägen. null = kein Umsatz aus diesem Vertrag.
+     * @param array{posten?:list<string>, ziffern?:list<string>} $ohne was der Vertrag nicht mitzählt
+     * @return array{summe:int, eingeschrieben:?int, je:?int, unvollstaendig:bool}|null
+     */
+    public function jeEingeschriebenem(string $v, array $ohne = []): ?array {
+        $summe = 0; $da = $offen = false;
+        foreach ($this->zeilen['hzv'] ?? [] as $z) if (Gruppen::stamm((string)$z['vertrag']) === $v) { $da = true; if (in_array(Gruppen::schluessel('hzv', (string)$z['ziffer']), array_map(static fn(string $n): string => Gruppen::schluessel('hzv', $n), $ohne['ziffern'] ?? []), true)) continue; $summe += (int)$z['summe']; $offen = $offen || ((int)$z['offen'] > 0 && !($z['dazu'] ?? false)); }
+        if (!$da) return null;
+        $e = $this->ergebnis['hzv']['vertraege'][$v] ?? null; foreach ($e['posten'] ?? [] as $p) if (!in_array($p['id'], ['kuerzung', ...$ohne['posten'] ?? []], true)) $summe += (int)$p['betrag'];
+        $n = isset($this->eingang['a']["e.$v"]) ? (int)$this->eingang['a']["e.$v"] : null;
+        return ['summe' => $summe, 'eingeschrieben' => $n, 'je' => $n > 0 ? intdiv($summe, $n) : null, 'unvollstaendig' => $offen || $e === null || $e['fehlt'] !== [] || $e['fragen'] !== []];
     }
     /**
      * Summen je Vertrag und Ziffer und wie viel ohne Betrag bleibt; gross = mindestens 1 % der Leistungen.
@@ -165,7 +194,7 @@ final class Zuschlaege {
                 if ($h > 0) { $stufen = Rechnung::stufen($this->hzv->daten['vertraege'][$v]); $w = $stufen ? array_combine(array_map(static fn(int $i): string => "k$i.$v", range(1, count($stufen))), [...array_fill(0, count($stufen) - 1, 0), $h]) : [$f['feld'] => $h]; }
                 if ($w) { $n = $probe('', $w)[$v] ?? 0; $alle[$t . $v] = $w + ($alle[$t . $v] ?? []); }
                 $aus[$t . $v] ??= ['name' => $v === '' ? 'KV' : $this->hzv->daten['vertraege'][$v]['kurz'], 'v' => $v, 'teil' => $t, 'betrag' => 0, 'offen' => []];
-                $aus[$t . $v]['offen'][] = ['feld' => $f['feld'], 'was' => $f['was'], 'fuer' => $f['fuer'], 'frage' => false, 'betrag' => $n > 0 ? $n : null, 'hoechstens' => $h > 0 || in_array($f['feld'], ['krit_vor', 'labor_fallwert', 'ti_fehlt'], true), 'tipp' => ''];
+                $aus[$t . $v]['offen'][] = ['feld' => $f['feld'], 'was' => $f['was'], 'fuer' => $f['fuer'], 'frage' => false, 'betrag' => $n > 0 ? $n : null, 'hoechstens' => $h > 0 || in_array($f['feld'], ['krit_vor', 'labor_fallwert', 'ti_fehlt'], true), 'tipp' => $f['satz'] ?? ''];
             }
         }
         // Zwei Angaben können denselben Zuschlag bringen (Randzeiten oder Qualitätszirkel): zusammen nie mehr, als alle Antworten auf einmal ergeben

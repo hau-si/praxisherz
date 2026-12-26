@@ -10,6 +10,8 @@ Vergleicht die Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert
   Bis der Vergleich stimmt, steht „noch nicht geprüft“. Gibt es für ein ganzes Quartal beides, gilt die Datei; doppelt gezählt wird nie.
 - **Patienten** (freiwillig, ab Werk aus): Bei wem fehlt etwas, was geht nicht zusammen? Links die Liste, rechts der Patient mit Fragen in einer Zeile (Grund und Quelle zum Aufklappen) und bisherigen Ziffern. „Geprüft“, „Ausblenden“ und „Aufgabe“; danach kommt der nächste.
   „Je Regel“ zeigt jede offene Frage einmal mit Zahl der Patienten und Betrag, dazu Ziffern, die Sie noch nie abgerechnet haben (mit „Machen wir nicht“).
+  Bei HZV-Patienten zeigen die Hinweise auch Zusatzmodule ihres Vertrags, zum Beispiel die jährliche Früherkennung bei Diabetes. Was ein Gerät, eine Genehmigung oder eine Meldung braucht, kommt erst, wenn Sie es unter „Regeln“ → „Angaben der Praxis“ ankreuzen.
+  Praxisherz fragt hier lieber zu wenig: Gefäße (3003) erst ab dem 66. Geburtstag, die COPD-Kontrolle der IKK nur nach einer 03330A, die Onkologie 0002 im Quartal der Diagnose und in den drei danach, die 3101N nur, wenn der Patient auch vor der Diagnose da war. Als bekannte Folgekrankheit gelten auch allgemeinere ICD-Codes, zum Beispiel I73.9.
   Dazu Ziffernsuche (zum Beispiel Geriatrie in diesem Quartal offen, fehlende Impfungen, Palliativ, je Voraussetzung der Vorhaltepauschale), Listen (Chroniker mit Drucken und CSV, HZV ohne Kontakt, HZV möglich, DMP-Dokumentation) und die Regeln mit Quelle.
 - **Übersicht:** Kennzahlen über acht Quartale ohne Patientennamen, als vier Kacheln mit Diagramm (gestrichelt das Jahr davor) oder als Tabelle: Umsatz, Fälle KV und HZV, Fallwerte neben der Fachgruppe, dazu HZV-Anteil, Chroniker, Gespräche. Was fehlt, heißt „fehlt“, nie 0.
   „Abrechnung prüfen“ (Nachtrag, Bitte prüfen, Wird gestrichen, Potenziale × KV, HZV, Privat; ein Klick zeigt die Patienten), EBM, HZV und GOÄ mit Verlauf, Prüfzeit je Tag als Kalender, Alter der Patienten (unter 5 verborgen) und die häufigsten offenen Regeln. Eine überschrittene Schwelle steht ganz oben.
@@ -25,12 +27,13 @@ Vergleicht die Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert
   Die Werte kommen aus den zwei PDFs der Prüfungsstelle Ärzte Bayern (HW0021, HW0024), die Sie unter „Einlesen“ mit hineinziehen. Fehlen sie, stehen dort Bundeswerte der KBV mit der Marke „Bund“.
   Rot heißt: alle bekannten Kriterien der Prüfungsvereinbarung erreicht. Gelb kommt früher und lässt sich noch früher stellen, Rot nicht. Im laufenden Quartal wird hochgerechnet, mit „noch x bis Gelb, noch y bis Rot“. Bundeswerte werden nie rot.
 - **Grenzen** (Ziffern → Grenzen): je Grenze eine Ansicht für 03230, 35100, 35110, Psychosomatik der AOK Bayern, Video und Prüfzeit mit Praxis, Ärzten (eigenes Recht), acht Quartalen und Fundstelle.
+- **Behandlungsprogramme (DMP):** In Bayern zählen die Dokumentationen aus der Sicherung zum Umsatz der KV, je Programm mit Erst- und Folgedokumentation und Mehraufwand. Gerechnet wird nur, was rechtzeitig exportiert ist. Nicht Verschicktes, Verspätetes und Verfallenes steht mit Betrag daneben.
 - **Zuschläge:** „Dazu kommt voraussichtlich“ schätzt, was KV und HÄVG selbst zusetzen (Vorhaltepauschale, NäPa, Laborbonus, 97009, HZV-Pauschalen), mit Rechenweg und Quelle je Posten, und zieht die Verwaltungskosten ab. Brutto stehen diese Posten in jeder Umsatzzahl.
   Steht ein Betrag schon in der Datei, kommt er nicht noch einmal dazu. Fehlt eine Angabe, steht dort „Bitte eintragen“ statt eines geratenen Betrags.
 - **Fehlende Beträge:** Kennt Praxisherz für Vertrag, Ziffer und Quartal einen geprüften Preis, gilt er, auch wenn T2med keinen oder einen anderen nennt. Die Liste „Ergänzt“ und die Liste „Anders als T2med“ zeigen jede Ziffer mit Quelle und Seite; gespeichert bleibt, was T2med nennt.
   Für Ziffern ohne bekannten Preis lässt sich unter „Eigene Beträge je Ziffer“ je Vertrag ein Betrag mit „gültig ab“ eintragen. GOÄ-Leistungen ohne Rechnung stehen nur als Schätzung daneben, nie im Umsatz.
 - **Vorhaltepauschale: 10 Voraussetzungen:** je Punkt Anteil, Schwelle und wie viel fehlt, dazu die vier Bereiche der 97009.
-- **Regelpakete:** Bund, KV und jeder HZV-Vertrag einzeln, passend zu Bundesland und Fach. Mitgeliefert sind Hausarzt (Bund), die KV Bayern und sechs bayerische HZV-Verträge. In anderen Ländern arbeiten nur die Bundesregeln, die HZV steht als Summe da. Die Zuordnung der Ziffern zu Leistungen lässt sich ändern, alles andere steht unter „Sonstige“.
+- **Regelpakete:** Bund, KV und jeder HZV-Vertrag einzeln, passend zu Bundesland und Fach. Mitgeliefert sind Hausarzt (Bund), die KV Bayern und acht bayerische HZV-Verträge (AOK, BKK, Bosch BKK, BAHN-BKK, Ersatzkassen, TK, IKK classic, SVLFG/LKK). In anderen Ländern arbeiten nur die Bundesregeln, die HZV steht als Summe da. Die Zuordnung der Ziffern zu Leistungen lässt sich ändern, alles andere steht unter „Sonstige“.
 
 ## Was die Zahlen sagen und was nicht
 
@@ -89,6 +92,7 @@ Alles, was sich mit Land, Vertrag oder Quartal ändert, steht in `pakete/`, nie 
 | `bund/<fach>/` | EBM, GOÄ, Prüfzeiten, bundesweite Vergleichswerte |
 | `kv/<LAND>/<fach>/` | Ziffern, Zuschläge, Prüfschwellen (`pruefung`) und Vergleichswerte der KV |
 | `hzv/<LAND>/<vertrag>/<fach>/` | genau ein Vertrag: Namen und Beträge seiner Ziffern, Regeln, Pauschalen |
+| `kranz/<LAND>/<vertrag>/` | Ziffernkranz: welche Ziffern der KV zum Vertrag gehören, mit Zeitraum und Seite |
 
 Die Datei heißt nach dem ersten Quartal, für das sie gilt. Das Quartal der Statistik bestimmt den Stand. Eine Ziffer gilt nur mit ihrem Vertrag; fehlt etwas, springt nichts anderes ein. Aufbau, Felder und Beispiele: `docs/REGELPAKETE.md`.
 
@@ -102,11 +106,15 @@ Für Quartale nach `geprueft_bis` rechnet das Modul weiter, warnt aber deutlich.
 
 Nichts wird aus dem Internet geholt. Bis eine neue Version da ist, lassen sich einzelne Beträge in den Einstellungen ändern. Vorbereitet, aber ohne Schlüssel und Abruf: signierte Pakete in `<daten>/pakete`.
 
+**Bosch BKK und SVLFG (LKK):** Wie T2med diese beiden Verträge nennt, ist nicht belegt. Praxisherz erkennt sie am Namen der Kasse (`zuordnung` im Paket). Ohne Wahl unter Einstellungen zählen sie erst, wenn sie in der HZV-Statistik vorkommen; ist schon gewählt, setzt ein Admin den Haken selbst. Heißen sie in T2med anders, stehen sie wie jeder unbekannte Vertrag mit ihrem Kürzel und ohne Regeln da.
+
+**Bosch BKK im BKK-Vertrag:** Laut Teilnahmeerklärung bilden Praxisprogramme die Bosch BKK und die übrigen Betriebskrankenkassen in einem gemeinsamen Modul ab. Führt T2med beide unter dem BKK-Vertrag, rechnet Praxisherz auch Patienten der Bosch BKK mit den Beträgen der BKK. Aus den Summen lässt sich das nicht trennen. Einige Kürzel der Bosch BKK (BBP, VP, ZP, GU, HKS) haben keine Zahl und kommen aus der Sicherung nicht an; danach fragt Praxisherz deshalb nie.
+
 ## Regeln der Hinweise pflegen
 
 Abschnitte je Paket: `regeln` (Fragen je Patient), `impfungen` (Suche nach offenen Impfungen), `neu` (noch nie abgerechnet), `letzte` (Ziffern, deren letzten Tag der Agent mitschickt, zusammen höchstens 40). Jede Frage bleibt eine Frage und hat eine Quelle.
 
-- Bedingungen in `wenn` stehen in `src/Patientenhinweise.php` (`WENN`); Unbekanntes lehnt das Modul ab. Beispiele: `serie` (Folgedosis fällig), `alter_monate_ab|_bis`, `alter_ueber_je_ziffer`, `tag_von|tag_bis`, `monate`, `abgerechnet_ueber`, Zeitraum `saison`.
+- Bedingungen in `wenn` stehen in `src/Patientenhinweise.php` (`WENN`); Unbekanntes lehnt das Modul ab. `teile` fasst mehrere Leistungen in einer Frage zusammen (`docs/REGELPAKETE.md`). Beispiele: `grenzen` (Höchstzahlen und Ausschlüsse eines Vertrags), `serie` (Folgedosis fällig), `alter_monate_ab|_bis`, `alter_ueber_je_ziffer`, `tag_von|tag_bis`, `monate`, `abgerechnet_ueber`, Zeitraum `saison`.
 - Fehlt dem Agent eine Angabe (`braucht`), bleibt die Regel still und steht unter „Regeln“ mit dem Grund. Neue Ziffern in `letzte` wirken erst mit der nächsten Sicherung.
 - Wer in Listen, Suchen und bei Potenzialen fehlt, entscheidet nur `Patienten::auslassen()`. Zahlen je Gruppe liefert `Pruefliste::summen()`.
 - Nach jeder Änderung `php tests/hinweise.php` und `php tests/patienten.php`.

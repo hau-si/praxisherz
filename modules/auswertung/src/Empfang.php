@@ -80,7 +80,7 @@ final class Empfang {
     }
 
     private static function bereit(\PraxisherzModul $k, string $platz, array $in): array {
-        $vorgaben = Sicherung::vorgaben();
+        $vorgaben = Sicherung::vorgaben(is_array($in['kann'] ?? null) ? $in['kann'] : []);
         $frage = self::frage($in, $vorgaben);
         $gleich = static fn(mixed $x): bool => is_array($x) && array_intersect_key($x, $frage) == $frage;
         // Schon übernommen oder schon als unbrauchbar abgelehnt: nichts tun, nichts schreiben

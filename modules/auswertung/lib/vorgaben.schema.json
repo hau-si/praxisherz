@@ -5,6 +5,7 @@
   "type": "object", "additionalProperties": false,
   "required": ["format", "quartale", "gruppen"],
   "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$"},
     "muster": {"type": "string", "pattern": "^([0-9]{1,5}|[0-9]{1,5}[A-Z]{1,2}|[0-9]{1,5}-[0-9]{1,5}|[0-9]{1,4}[*])$"}
   },
   "properties": {
@@ -15,10 +16,28 @@
       "items": {
         "type": "object", "additionalProperties": false, "required": ["id", "b", "ziffern"],
         "properties": {
-          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$"},
+          "id": {"$ref": "#/$defs/id"},
           "b": {"enum": ["ebm", "hzv"]},
           "ziffern": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/muster"}},
           "alter": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0, "maximum": 150}, "description": "von, bis einschließlich"}
+        }
+      }
+    },
+    "dmp": {
+      "description": "Nur an einen Agent, der es kennt („kann“ in bereit). Fehlt es, schickt er keine Behandlungsprogramme",
+      "type": "object", "additionalProperties": false, "required": ["fristen"],
+      "properties": {
+        "zaehlt": {
+          "description": "Fristen, nach denen eine Dokumentation für die Kasse sicher fehlt; daraus zählt der Agent abstand_versandt",
+          "type": "object", "additionalProperties": false, "required": ["erst", "folge"], "properties": {"erst": {"$ref": "#/$defs/id"}, "folge": {"$ref": "#/$defs/id"}}
+        },
+        "fristen": {
+          "description": "letzter Tag, bis zu dem ein Export rechtzeitig ist: tage = nach Ende des Dokumentationsquartals, oder Tag eines Monats (1 = erster Monat des Dokumentationsquartals, 4 = erster danach)",
+          "type": "array", "maxItems": 8,
+          "items": {"anyOf": [
+            {"type": "object", "additionalProperties": false, "required": ["id", "tage"], "properties": {"id": {"$ref": "#/$defs/id"}, "tage": {"type": "integer", "minimum": 0, "maximum": 366}}},
+            {"type": "object", "additionalProperties": false, "required": ["id", "monat", "tag"], "properties": {"id": {"$ref": "#/$defs/id"}, "monat": {"type": "integer", "minimum": 1, "maximum": 9}, "tag": {"type": "integer", "minimum": 1, "maximum": 28}}}
+          ]}
         }
       }
     },

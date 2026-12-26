@@ -14,15 +14,17 @@ namespace PraxisherzAuswertung;
 final class Rechnung {
     private array $datei = []; private array $aus = []; private array $fehlt = []; private array $posten = []; private array $hinweise = []; private array $fragen = []; private array $da = [];
     private int $pw = 0; private int $schon = 0;
+    /** Notizen zu den Dokumentationen (DMP), je Programm gesammelt; warten = Posten, die noch nicht vollständig sind: Kennung → was fehlt */
+    private array $notiz = []; private array $warten = [];
 
-    private function __construct(private array $s, private string $q, private array $a, private array $eigene) {}
+    private function __construct(private array $s, private string $q, private array $a, private array $eigene, private array $dmp = [], private array $kuerzung = []) {}
 
     /**
-     * @param array{quartal:string, kv:?array, hzv:?array, ebm:?list<array>, ebm_vor?:?list<array>, hzv_zeilen:?list<array>, a:array<string,mixed>, eigene?:array} $e kv/hzv = Daten eines Regelstands; a = Angaben (Angaben::FELDER), fehlende oder null = nicht angegeben
+     * @param array{quartal:string, kv:?array, hzv:?array, ebm:?list<array>, ebm_vor?:?list<array>, hzv_zeilen:?list<array>, a:array<string,mixed>, eigene?:array, dmp?:array} $e kv/hzv = Daten eines Regelstands; a = Angaben (Angaben::FELDER), fehlende oder null = nicht angegeben; dmp = Dokumentationen aus der Sicherung (Zuschlaege::dmp)
      * @return array{kv:?array, hzv:?array}
      */
     public static function rechnen(array $e): array {
-        $neu = static fn(array $s): self => new self($s, $e['quartal'], $e['a'], $e['eigene'] ?? []);
+        $neu = static fn(array $s): self => new self($s, $e['quartal'], $e['a'], $e['eigene'] ?? [], $e['dmp'] ?? [], $e['kuerzung'] ?? []);
         $mitHzv = ($e['hzv_zeilen'] ?? null) !== null && $e['hzv_zeilen'] !== [];
         return ['kv' => $e['kv'] === null || $e['ebm'] === null ? null : $neu($e['kv'])->kv(new Zaehler($e['ebm']), ($e['ebm_vor'] ?? null) === null ? null : new Zaehler($e['ebm_vor']), $mitHzv),
             'hzv' => $e['hzv'] === null || !$mitHzv ? null : $neu($e['hzv'])->hzv($e['hzv_zeilen'])];
@@ -48,7 +50,7 @@ final class Rechnung {
 
         $punkte = [];       // je Posten, für den Videoabschlag
         foreach ($s['posten'] as $p) {
-            if ($this->inDatei($p, $z)) continue;
+            if ($this->inDatei($p, $z)) { if ($p['art'] === 'dmp') $this->dmp($p, false); continue; }      // Der Betrag steht schon da, die Hinweise zum Verschicken gelten trotzdem
             $n = isset($p['zaehler']) ? $z->n($p['zaehler'], $p['ohne_h'] ?? []) : 0; $hat = $anzahl[$p['basis'] ?? ''] ?? 0;
             switch ($p['art']) {
                 case 'grund':
@@ -87,6 +89,7 @@ final class Rechnung {
                     if ($n - $m <= 0 || !$this->an($p)) break;
                     $this->punkte($p, ($n - $m) * $p['punkte'], [($m > 0 ? '(' . self::t($n) . ' − ' . self::t($m) . ')' : self::t($n)) . ' × ' . $p['punkte'] . ' Punkte']);
                     break;
+                case 'dmp': $this->dmp($p); break;
                 case 'je_fall':
                     $m = ($p['ohne_video'] ?? false) === true ? min($video, $f) : 0;
                     if ($f - $m > 0) $this->punkte($p, ($f - $m) * $p['punkte'], [($m > 0 ? '(' . self::t($f) . ' Behandlungsfälle − ' . self::t($m) . ' Videofälle)' : self::t($f) . ' Behandlungsfälle') . ' × ' . $p['punkte'] . ' Punkte']);
@@ -119,7 +122,7 @@ final class Rechnung {
                     break;
             }
         }
-        $zw = array_sum(array_column($this->posten, 'betrag'));
+        $dmp = $this->dmpSaetze($z); $zw = array_sum(array_column($this->posten, 'betrag'));
         $satz = 'vk.' . (($a['einwilligung'] ?? false) === true ? 'mit' : 'ohne'); $vk = $this->betrag($satz)['wert'];
         $ti = $this->ti($aerzte); $pw = Regelstand::betraege($s)['punktwert'];
         if ($this->betrag('punktwert')['eigen'] === false && $pw['hinweis'] !== '') $this->hinweise[] = 'Punktwert ' . self::punktwert($this->pw) . ': ' . $pw['hinweis'];
@@ -130,7 +133,7 @@ final class Rechnung {
         if ($vp + $vs > 0 && $stufe($erfuellt + $offen) > $stufe($erfuellt)) $this->hinweise[] = ($offen === 1 ? 'Eine Voraussetzung ist' : $offen . ' Voraussetzungen sind') . ' noch offen und ' . ($offen === 1 ? 'zählt' : 'zählen') . ' nicht mit. Der Zuschlag kann deshalb höher sein.';
         $jetzt = $stufe($erfuellt); $naechste = $jetzt + 1; $mehr = null;
         if ($krit && $naechste <= 1 && !array_intersect(['03041', '03042', '03044', '03045'], $this->datei)) $mehr = ['ab' => $s['stufen'][$naechste], 'betrag' => (int)round(($vp * ($je('VP', $naechste) - ($jetzt < 0 ? 0 : $je('VP', $jetzt))) + $vs * ($je('VS', $naechste) - ($jetzt < 0 ? 0 : $je('VS', $jetzt)))) * $this->pw)];
-        return ['posten' => $this->posten, 'fehlt' => $this->fehlt, 'fragen' => $this->fragen, 'da' => $this->da, 'aus' => $this->aus, 'datei' => array_values(array_unique($this->datei)), 'hinweise' => $this->hinweise, 'zwischensumme' => $zw, 'vk_satz' => $vk, 'vk' => self::abzug($zw, $vk), 'ti' => $ti, 'dazu' => $zw + self::abzug($zw, $vk) + ($ti['betrag'] ?? 0),
+        return ['posten' => $this->posten, 'fehlt' => $this->fehlt, 'fragen' => $this->fragen, 'da' => $this->da, 'aus' => $this->aus, 'datei' => array_values(array_unique($this->datei)), 'hinweise' => $this->hinweise, 'dmp' => $dmp, 'zwischensumme' => $zw, 'vk_satz' => $vk, 'vk' => self::abzug($zw, $vk), 'ti' => $ti, 'dazu' => $zw + self::abzug($zw, $vk) + ($ti['betrag'] ?? 0),
             'faelle' => ['n' => $f, 'kv' => ($a['faelle_kv'] ?? null) !== null, 'vp' => $vp, 'vs' => $vs, 'vf' => $vf], 'kriterien' => $krit, 'erfuellt' => $erfuellt, 'offen' => $offen, 'stufe' => $jetzt, 'mehr' => $mehr, 'bereiche' => $this->sicherstellung($z), 'je_fall' => array_map(static fn(string $g): string => $name[$g], $s['sicherstellung']['faelle'] ?? [])];
     }
 
@@ -179,6 +182,95 @@ final class Rechnung {
         return ['betrag' => (int)round($t['monate'] * $b * $x), 'weg' => $t['monate'] . ' Monate × ' . Zahl::euro($b) . ($x == 1 ? '' : ' × ' . self::zahl($x * 100) . ' %, weil Anwendungen fehlen'), 'feld' => ''];
     }
 
+    // ---- Behandlungsprogramme (DMP)
+    /** Letzter Tag einer Frist aus dem KV-Paket; '' = keine */
+    private function frist(?string $id): string {
+        $f = $id === null ? null : (array_column($this->s['dmp']['fristen'], null, 'id')[$id] ?? null);
+        return $f === null ? '' : Regelwerk::fristTag($f, $this->q);
+    }
+    /** Bezahlt zählt nur, was sicher rechtzeitig verschickt ist. Alles andere steht mit Betrag daneben: noch möglich, zu spät oder verfallen. $rechnen false = der Betrag steht schon in der Datei, nur die Hinweise zählen */
+    private function dmp(array $p, bool $rechnen = true): void {
+        $r = $this->s['dmp']; $l = $this->dmp['liste'] ?? null; $zeilen = $l === null ? null : array_values(array_filter($l, static fn(array $x): bool => in_array($x['p'], $p['programme'], true)));
+        // Ohne Exportdatum ist nicht zu sehen, was die KV bezahlt
+        if ($zeilen === null || array_filter($zeilen, static fn(array $x): bool => $x['erst'] + $x['folge'] > 0 && (!isset($x['nicht_versandt']) || !in_array($r['bezahlt_bis'], array_column($x['fristen'] ?? [], 'id'), true)))) {
+            if (!$rechnen) return;
+            // Ohne DMP fehlt nichts; ohne Antwort zuerst die Frage; was der Agent nicht mehr liest, lässt sich nicht nachholen und ist keine fehlende Angabe
+            $this->warten[$p['id']] = 'DMP-Dokumentationen'; $an = $this->a['programme'] ?? null;
+            if ($an === false) return;
+            if ($zeilen === null && ($this->dmp['weg'] ?? false)) { $this->notiz[$an === true ? 'weg' : 'egal'][''] = [1, 0]; return; }
+            if ($an === null && $zeilen === null) $this->frage($p, 'programme'); else $this->fehlt($p, 'dmp', 'DMP-Dokumentationen', 0, $this->dmp['satz'] ?? '');
+            return;
+        }
+        $id = $p['id']; $zu = $p['zusatz'] ?? null; $preis = fn(string $n): int => $rechnen ? $this->nano("$id.$n") : 0; $summe = 0; $weg = $womit = []; $bis = $this->frist($r['bezahlt_bis']); $zuBis = $this->frist($zu['frist'] ?? null); [$heute, $stand] = [$this->dmp['heute'] ?? '', $this->dmp['stand'] ?? ''];
+        foreach ($zeilen as $x) {
+            $f = array_column($x['fristen'] ?? [], null, 'id'); $name = Ziffernsuche::DMP[$x['p']]; $vor = count($p['programme']) > 1 ? $name . ': ' : ''; $teile = []; $offen = ['folge' => ($x['nicht_versandt'] ?? 0) - ($x['nicht_versandt_erst'] ?? 0), 'erst' => $x['nicht_versandt_erst'] ?? 0]; $gut = [];
+            foreach (['erst' => 'Erstdokumentation', 'folge' => 'Folgedokumentation'] as $n => $was) {
+                $gut[$n] = $f[$r['bezahlt_bis']][$n] ?? 0; $rest = $x[$n] - $gut[$n]; $kennt = $this->betrag("$id.$n")['wert'] !== null; if ($rechnen && $x[$n] > 0 && !$kennt) $this->fehlt($p, "betrag:$id.$n", 'Betrag je ' . $was);
+                if ($gut[$n] > 0 && $kennt) { $summe += $gut[$n] * $preis($n); $womit["$id.$n"] = 1; $teile[] = self::t($gut[$n]) . ' ' . $was . ($gut[$n] === 1 ? '' : 'en') . ' × ' . Zahl::euro($preis($n)); }
+                if ($rest === 0) continue;
+                $je = ($kennt ? $preis($n) : 0) + ($zu !== null && !isset($zu['frist']) ? $preis('zusatz') : 0); $ende = $r['verfallen'][$n] ?? null; $ohne = $rechnen && !$kennt;
+                // Bis die Frist vorbei ist und die Sicherung das zeigt, ist die Zahl der verschickten nicht endgültig
+                if ($offen[$n] > 0 && ($heute <= $bis || $stand <= $bis)) $this->warten[$id] = 'Versand aller DMP-Dokumentationen';
+                if ($heute <= $bis) { $this->notiz('offen', $name, $offen[$n], $je + ($zuBis !== '' && $heute <= $zuBis ? $preis('zusatz') : 0), $ohne); if ($offen[$n] > 0 && $rechnen && $zuBis !== '' && $heute <= $zuBis) $this->notiz('zusatz', $zuBis, $offen[$n], $preis('zusatz')); continue; }
+                // Verfallen nur, was sicher nach der letzten Frist kam oder da noch fehlte; mit unstimmigem Exporttag nur, was gar nicht verschickt ist
+                $weg2 = $ende !== null && isset($f[$ende]) && $stand > $this->frist($ende) ? ($x['versand_unklar'] === 0 ? $x[$n] - $f[$ende][$n] : $offen[$n]) : 0;
+                $this->notiz($n === 'erst' ? 'verfallen_erst' : 'verfallen', $name, $weg2, $je, $ohne); $this->notiz('spaet', $name, $rest - $weg2, $je, $ohne);
+                if ($weg2 === 0) $this->notiz('nachholen', $n, $offen[$n]);
+            }
+            $n = $zu === null || !$rechnen ? 0 : (isset($zu['frist']) ? array_sum(array_intersect_key($f[$zu['frist']] ?? [], ['erst' => 1, 'folge' => 1])) : $gut['erst'] + $gut['folge']);
+            if ($n > 0) { $summe += $n * $preis('zusatz'); $womit["$id.zusatz"] = 1; $teile[] = self::t($n) . ' × ' . Zahl::euro($preis('zusatz')) . ' ' . $zu['name'] . ($zuBis === '' ? '' : ' (bis ' . Quartal::tag($zuBis) . ' verschickt)'); }
+            if ($teile) $weg[] = $vor . implode(' + ', $teile);
+            // Für die Kasse zählt, was sie bekommen hat; ein Agent ohne diese Angabe kennt nur, was dokumentiert ist
+            $a = $x['abstand_versandt'] ?? $x['abstand'];
+            $this->notiz('nicht', $name, $x['nicht_versandt'] ?? 0); $this->notiz('unklar', $name, $x['unklar']); $this->notiz('datum', $name, $x['versand_unklar'] ?? 0); $this->notiz('pause', $name, $a['3'] + $a['4'] + $a['mehr']);
+        }
+        if ($rechnen) $this->dazu($p, $summe, $weg, array_map('strval', array_keys($womit)));
+    }
+    /** $ohne: Für diese fehlt der Betrag, die Summe ist also nur ein Teil */
+    private function notiz(string $art, string $wo, int $n, int $je = 0, bool $ohne = false): void {
+        if ($n <= 0) return;
+        $this->notiz[$art][$wo] = [($this->notiz[$art][$wo][0] ?? 0) + $n, ($this->notiz[$art][$wo][1] ?? 0) + $n * $je]; if ($ohne) $this->notiz['ohne ' . $art][$wo] = [1, 0];
+    }
+    /** Bis wann sich Verschicken noch lohnt, obwohl die Frist vorbei ist: [Anzahl, letzter Tag, Satz]; die Datenstelle nennt für beide Arten denselben, frühen Tag */
+    private function nachholen(): array {
+        $l = $this->notiz['nachholen'] ?? []; $heute = $this->dmp['heute'] ?? ''; $v = $this->s['dmp']['verfallen'] ?? []; [$folge, $erst] = [$this->frist($v['folge'] ?? null), $this->frist($v['erst'] ?? null)];
+        $n = ($heute <= $folge ? $l['folge'][0] ?? 0 : 0) + ($heute <= $erst ? $l['erst'][0] ?? 0 : 0); if ($n === 0) return [0, '', ''];
+        $tag = $heute <= $folge ? min($folge, $erst ?: $folge) : $erst; $danach = $tag === $erst || !isset($l['erst']) ? 'Danach verfallen sie sicher.' : 'Sicher verfallen sind Folgedokumentationen nach diesem Tag, Erstdokumentationen nach dem ' . Quartal::tag($erst) . '.';
+        return [$n, $tag, ' Davon ' . ($n === 1 ? 'ist eine' : 'sind ' . self::t($n)) . ' noch gar nicht verschickt: Bitte sofort verschicken, spätestens bis ' . Quartal::tag($tag) . '. ' . $danach];
+    }
+    /**
+     * Sätze zu den Dokumentationen. kurz = nur, was sich noch verschicken lässt; offen, spaet, verfallen = Beträge, die nicht mitgerechnet sind; warten = Posten, die für einen Vergleich noch unvollständig sind.
+     * @return array{nicht_versandt:int, offen:int, spaet:int, verfallen:int, kurz:string, saetze:list<string>, warten:array<string,string>}
+     */
+    private function dmpSaetze(Zaehler $z): array {
+        $n = fn(string $a): int => array_sum(array_column($this->notiz[$a] ?? [], 0)); $e = fn(string $a): int => array_sum(array_column($this->notiz[$a] ?? [], 1)); $d = static fn(int $x, string $was = 'Dokumentation'): string => self::t($x) . ' ' . $was . ($x === 1 ? '' : 'en'); $l = [];
+        $wo = function (string $a): string { $t = $this->notiz[$a] ?? []; return implode(', ', array_map(static fn(string $k, array $x): string => $k . (count($t) > 1 ? ' ' . self::t($x[0]) : ''), array_keys($t), $t)); };
+        $teil = fn(string $a): string => isset($this->notiz['ohne ' . $a]) ? 'mindestens ' : ''; $mal = fn(string $a): string => $e($a) === 0 ? '' : ', ' . $teil($a) . Zahl::euro($e($a));
+        $r = $this->s['dmp'] ?? []; $bis = $this->notiz ? Quartal::tag($this->frist($r['bezahlt_bis'] ?? null)) : ''; $kurz = '';
+        if (isset($this->notiz['weg'])) $l[] = 'Dieses Quartal liest der Agent am T2med-Server nicht mehr. Die Dokumentationen fehlen deshalb.';
+        if (($x = $n('offen')) > 0) {
+            $kopf = $d($x) . ($x === 1 ? ' ist' : ' sind') . ' in T2med noch nicht verschickt'; $ohne = array_keys($this->notiz['ohne offen'] ?? []);
+            $kurz = $kopf . $mal('offen') . '. Zu verschicken bis ' . $bis . '.';
+            $l[] = $kopf . ' (' . $wo('offen') . ').' . ($e('offen') > 0 ? ' Das sind ' . $teil('offen') . Zahl::euro($e('offen')) . ', noch nicht mitgerechnet.' : '') . ($ohne ? ' Für ' . implode(' und ', $ohne) . ' fehlt ein Betrag.' : '') . ' Zu verschicken bis ' . $bis . '; so rechtzeitig, dass sie dann bei der Datenstelle sind.';
+            foreach ($this->notiz['zusatz'] ?? [] as $tag => [$_, $b]) $l[count($l) - 1] .= ' Davon ' . Zahl::euro($b) . ' nur bis ' . Quartal::tag((string)$tag) . '.';
+        }
+        if ($n('spaet') > 0) {
+            [$x, $tag, $satz] = $this->nachholen(); if ($x > 0) $kurz = $d($x) . ($x === 1 ? ' ist' : ' sind') . ' nicht rechtzeitig verschickt. Bitte sofort nachholen, spätestens bis ' . Quartal::tag($tag) . '.';
+            $l[] = $d($n('spaet')) . $mal('spaet') . ': laut Sicherung vom ' . Quartal::tag($this->dmp['stand']) . ' nicht bis ' . $bis . ' verschickt (' . $wo('spaet') . ').' . $satz . ' Ob die KV noch bezahlt, ist nicht belegt. Nicht mitgerechnet.';
+        }
+        foreach (['verfallen' => ['folge', 'Folgedokumentation'], 'verfallen_erst' => ['erst', 'Erstdokumentation']] as $a => [$k, $was]) if ($n($a) > 0) $l[] = $d($n($a), $was) . $mal($a) . ': verfallen (' . $wo($a) . '). Nach dem ' . Quartal::tag($this->frist($r['verfallen'][$k])) . ' bezahlt die KV sie nicht mehr.';
+        if ($n('datum') > 0) $l[] = 'Bei ' . $d($n('datum')) . ' stimmt der Tag des Exports nicht (' . $wo('datum') . '). ' . ($n('spaet') > 0 ? 'Sie sind in der Zahl darüber schon enthalten.' : 'Nicht mitgerechnet.');
+        if ($n('unklar') > 0) $l[] = 'Bei ' . $d($n('unklar')) . ' fehlt, ob es die erste oder eine Folgedokumentation ist (' . $wo('unklar') . '). Nicht mitgerechnet.';
+        if ($n('pause') > 0) $l[] = $d($n('pause'), 'Folgedokumentation') . ($n('pause') === 1 ? ' kam' : ' kamen') . ' nach mindestens zwei Quartalen, für die keine Dokumentation rechtzeitig verschickt wurde (' . $wo('pause') . '). Fehlen zwei fällige hintereinander, endet die Teilnahme. Dann braucht es eine neue Einschreibung und Erstdokumentation, sonst zahlt die KV womöglich nicht.';
+        // Programme, für die es in diesem Quartal keinen Betrag gibt
+        $kennt = array_merge([], ...array_column($this->s['posten'], 'programme')); $ohne = []; foreach ($this->dmp['liste'] ?? [] as $x) if ($kennt && !in_array($x['p'], $kennt, true) && ($m = $x['erst'] + $x['folge'] + $x['unklar']) > 0) $ohne[] = (Ziffernsuche::DMP[$x['p']] ?? 'andere Programme') . ' ' . self::t($m);
+        if ($ohne) $l[] = 'Ohne belegten Betrag, nicht mitgerechnet: ' . implode(', ', $ohne) . '.';
+        $eigene = array_merge($r['keine'] ?? [], ...array_map(static fn(array $p): array => $p['art'] === 'dmp' ? $p['ziffern'] : [], $this->s['posten']));
+        // Schulungen und andere Leistungen im Programm sind keine Dokumentationen („keine“ im Paket); was niemand kennt, soll die Praxis ansehen
+        if (isset($r['ziffern']) && ($x = $z->mitBetrag($r['ziffern'], $eigene)) && array_filter($this->posten, static fn(array $p): bool => str_starts_with($p['id'], 'dmp'))) $l[] = 'In der Datei steht schon mit Betrag: ' . implode(', ', $x) . '. Ist das eine Dokumentation, wäre sie doppelt gezählt. Bei einer Schulung ist alles richtig.';
+        return ['nicht_versandt' => $n('nicht'), 'offen' => $e('offen'), 'spaet' => $e('spaet'), 'verfallen' => $e('verfallen') + $e('verfallen_erst'), 'kurz' => $kurz, 'saetze' => $l, 'warten' => $this->warten];
+    }
+
     // ---- HZV
     private function hzv(array $zeilen): array {
         $je = [];
@@ -191,6 +283,10 @@ final class Rechnung {
             $k[$v] = $stufen ? (in_array(null, $teile, true) ? null : array_sum($teile)) : ($a["k.$v"] ?? null);
             $c[$v] = $a["c.$v"] ?? $z->n($x['chroniker']);
             if ($k[$v] !== null && $c[$v] > $k[$v]) { $hin[$v][] = 'Es stehen mehr Chronikerpauschalen (' . self::t($c[$v]) . ') da als Patienten mit Kontakt (' . self::t($k[$v]) . '). Gerechnet ist mit ' . self::t($k[$v]) . '.'; $c[$v] = $k[$v]; }
+            // Pauschalen für Chroniker, die es nur in einer Stufe gibt: Mehr als Patienten dieser Stufe können es nicht sein
+            foreach ($x['posten'] as $p) if (isset($p['stufe']) && ($i = array_search($p['stufe'], $stufen, true)) !== false && ($teile[$i] ?? null) !== null && $c[$v] > $teile[$i]) {
+                $hin[$v][] = 'Es stehen mehr Chronikerpauschalen (' . self::t($c[$v]) . ') da als Patienten mit Kontakt, ' . $p['stufe'] . ' (' . self::t($teile[$i]) . '). Gerechnet ist mit ' . self::t($teile[$i]) . '.'; $c[$v] = $teile[$i];
+            }
             $n = $z->n($x['kontakte']);
             if ($k[$v] !== null && $n > 0 && $k[$v] > $n) $hin[$v][] = 'Eingetragen sind ' . self::t($k[$v]) . ' Patienten mit Kontakt, die ' . implode(', ', $x['kontakte']) . ' steht aber nur ' . Zahl::mal($n) . ' in der Datei. Bitte prüfen.';
             if ($k[$v] !== null && $e[$v] !== null && $k[$v] > $e[$v]) $hin[$v][] = 'Eingetragen sind mehr Patienten mit Kontakt als Eingeschriebene. Bitte prüfen.';
@@ -223,6 +319,7 @@ final class Rechnung {
                     case 'e':
                         if (isset($p['je'])) { $n = array_sum(array_intersect_key($gez, array_flip($p['je']))); if ($e[$v] === null) { $this->fehlt($p, "e.$v", 'Eingeschriebene'); break; } if ($n > 0) $this->euro($p, $n, $key, 'Zuschläge P1b und P1c'); elseif ($this->wert('verah_std', (string)$v) === null) $this->frage($p, 'verah_std'); else $this->aus[] = $p['name']; break; }
                         if ($e[$v] === null) { $this->fehlt($p, "e.$v", 'Eingeschriebene'); break; }
+                        if ($p['betrag'] === null) { $b = (int)round($this->wert($p['schalter'], (string)$v) * Zahl::EURO); if ($e[$v] > 0) $this->dazu($p, $e[$v] * $b, [self::t($e[$v]) . ' Eingeschriebene × ' . Zahl::euro($b)]); break; }
                         $h = isset($p['deckel']) ? (int)$p['deckel'][$stufe($p['deckel'])] : PHP_INT_MAX; $gez[$p['id']] = min($e[$v], $h);
                         $this->euro($p, min($e[$v], $h), is_array($p['betrag']) ? $key . '.' . $stufe($p['betrag']) : $key, 'Eingeschriebene', $h < PHP_INT_MAX ? 'Höchstens ' . self::t($h) . ' bei ' . $std . ' Stunden.' : '');
                         break;
@@ -237,6 +334,7 @@ final class Rechnung {
                         break;
                     case 'c':
                         if ($k[$v] === null) { $this->fehlt($p, $this->stufen($x) ? "k1.$v" : "k.$v", 'Patienten mit Kontakt', $z->n($x['kontakte'])); break; }
+                        if (!$x['chroniker'] && !isset($a["c.$v"])) { $this->fehlt($p, "c.$v", 'Chroniker'); break; }
                         $n = $c[$v]; $dazu = ''; $alle = array_sum($c);
                         if (isset($p['alle_vertraege']) && $alle > $p['alle_vertraege']) { $n = (int)floor($n * $p['alle_vertraege'] / $alle); $dazu = 'Höchstens ' . $p['alle_vertraege'] . ' über alle Verträge, anteilig gekürzt.'; }
                         $this->euro($p, $n, $key, 'Chroniker', $dazu);
@@ -246,7 +344,7 @@ final class Rechnung {
                         if ($n === 0) break;
                         if (isset($p['anteil'])) {
                             if ($k[$v] === null) { $this->fehlt($p, $this->stufen($x) ? "k1.$v" : "k.$v", 'Patienten mit Kontakt', $z->n($x['kontakte'])); break; }
-                            $h = (int)floor(($k[$v] + (int)($a["g.$v"] ?? 0)) * $p['anteil'] / 100); if ($h < $n) { $n = $h; $dazu = 'Höchstens ' . $p['anteil'] . ' % der Grundpauschalen.'; }
+                            $h = ($k[$v] + (int)($a["g.$v"] ?? 0)) * $p['anteil'] / 100; $h = (int)(($p['gerundet'] ?? false) ? round($h) : floor($h)); if ($h < $n) { $n = $h; $dazu = 'Höchstens ' . $p['anteil'] . ' % der Grundpauschalen.'; }
                         }
                         if (isset($p['je_patient']) && $k[$v] !== null && $n > $p['je_patient'] * $k[$v]) { $n = $p['je_patient'] * $k[$v]; $dazu = 'Höchstens ' . $p['je_patient'] . ' je Patient.'; }
                         $this->euro($p, $n, $key, 'Leistungen', $dazu);
@@ -254,12 +352,20 @@ final class Rechnung {
                     case 'angabe': if (($n = (int)($a["{$p['feld']}.$v"] ?? 0)) > 0) $this->euro($p, $n, $key, 'laut Ihrer Angabe'); break;
                 }
             }
+            $this->kuerzung((string)$v, $x, array_sum(array_column($je[$v], 'summe')) + array_sum(array_column($this->posten, 'betrag')));
             if (isset($x['warnung']) && $z->summe($x['warnung']['ziffern']) > 0) $this->hinweise[] = $x['warnung']['text'];
             $aus[$v] = ['name' => $x['name'], 'stand' => $x['stand'], 'quelle' => $x['quelle'], 'posten' => $this->posten, 'fehlt' => $this->fehlt, 'fragen' => $this->fragen, 'da' => $this->da, 'aus' => $this->aus, 'datei' => $this->datei, 'hinweise' => $this->hinweise, 'summe' => $su = array_sum(array_column($this->posten, 'betrag')), 'satz' => $this->satz((string)$v), 'abzug' => self::abzug($su, $this->satz((string)$v)), 'mit_datei' => -self::abzug($su + array_sum(array_column($je[$v], 'summe')), $this->satz((string)$v))];
         }
         // Ein Satz für alle Verträge: von der Summe gerechnet; hat ein Vertrag einen eigenen, je Vertrag
         $summe = array_sum(array_column($aus, 'summe')); $satz = count($x = array_unique(array_column($aus, 'satz'))) === 1 ? $x[0] : (count($x) === 0 ? $this->satz('') : null); $abzug = $satz === null ? array_sum(array_column($aus, 'abzug')) : self::abzug($summe, $satz);
         return ['vertraege' => $aus, 'ohne' => array_map('strval', array_keys(array_diff_key($je, $this->s['vertraege']))), 'summe' => $summe, 'satz' => $satz, 'abzug' => $abzug, 'abzug_alles' => $satz === null ? -array_sum(array_column($aus, 'mit_datei')) : null, 'dazu' => $summe + $abzug];
+    }
+    /** Kürzung wegen der Obergrenze: Betrag aus dem Nachweis, sonst geschätzt mit dem Anteil aus dem letzten. Ohne Nachweis wird nichts abgezogen; ob und wie viel gekürzt wird, hängt vom Durchschnitt aller Ärzte ab. */
+    private function kuerzung(string $v, array $x, int $brutto): void {
+        $k = $this->kuerzung[$v] ?? null; if ($k === null || $brutto <= 0) return;
+        $this->schon = 0; $p = ['id' => 'kuerzung', 'ziffer' => '', 'gruppe' => $x['name'], 'name' => 'Kürzung wegen der Obergrenze', 'quelle' => $x['quelle']];
+        if ($k['betrag'] !== null) { $this->dazu(['sicher' => 'belegt'] + $p, -(int)round($k['betrag'] * Zahl::EURO), ['laut Abrechnungsnachweis']); return; }
+        $this->dazu(['sicher' => 'naeherung', 'hinweis' => 'Geschätzt. Tragen Sie den Betrag ein, sobald der Nachweis da ist.'] + $p, -(int)round($brutto * $k['prozent'] / 100), [str_replace('.', ',', (string)round($k['prozent'], 1)) . "\u{A0}% von " . Zahl::euro($brutto) . ', Anteil wie im ' . Quartal::name($k['quartal'])]);
     }
     /** Verwaltungskosten in Prozent: eigener Satz des Vertrags, sonst der des Landes */
     private function satz(string $v): float { $k = 'abzug.' . (($this->a['verband'] ?? false) === true ? 'mitglied' : 'andere'); $k = isset($this->s['betraege']["$v.$k"]) ? "$v.$k" : $k; return isset($this->s['betraege'][$k]) ? (float)$this->betrag($k)['wert'] : 0.0; }
@@ -313,10 +419,10 @@ final class Rechnung {
         $this->posten[] = ['id' => $p['id'], 'gruppe' => $p['gruppe'], 'ziffer' => $p['ziffer'], 'name' => $p['name'], 'betrag' => $betrag, 'punkte' => $punkte, 'weg' => array_values(array_filter($weg)), 'hinweis' => implode(' ', array_unique(array_filter([...$hinweis, ...$eigen]))), 'sicher' => Regelstand::SICHER[$sicher], 'quelle' => $p['quelle'], 'eigen' => $eigen !== [], 'mit_stand' => $eigen === [] ? $stand : ''];
     }
     /** Ein Feld, das mehrere Posten brauchen, steht einmal da */
-    private function fehlt(array $p, string $feld, string $was, int $hoechstens = 0): void {
+    private function fehlt(array $p, string $feld, string $was, int $hoechstens = 0, string $satz = ''): void {
         foreach ($this->fehlt as &$x) if ($x['feld'] === $feld) { $x['fuer'][] = $p['name']; $x['ids'][] = $p['id']; return; }
         unset($x);
-        $this->fehlt[] = ['feld' => $feld, 'was' => $was, 'ziffer' => $p['ziffer'], 'fuer' => [$p['name']], 'ids' => [$p['id']], 'hoechstens' => $hoechstens];
+        $this->fehlt[] = ['feld' => $feld, 'was' => $was, 'ziffer' => $p['ziffer'], 'fuer' => [$p['name']], 'ids' => [$p['id']], 'hoechstens' => $hoechstens, 'satz' => $satz];
     }
     /** Ja/Nein-Frage, die noch niemand beantwortet hat; je Frage alle Posten, die daran hängen */
     private function frage(array $p, string $feld): void { $this->fragen[$feld]['fuer'][] = $p['name']; $this->fragen[$feld]['ids'][] = $p['id']; }

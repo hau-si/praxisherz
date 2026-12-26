@@ -77,6 +77,12 @@ const lies = (n) => fs.readFileSync(path.join(ordner, n + '.html'), 'utf8');
     for (const h of [800, 1080, 1300]) { await page.setViewportSize({ width: 1280, height: h }); await passt('Alltag bei ' + h); assert(await zeile() >= 27 && await zeile() <= 44); }
     await page.setViewportSize({ width: 1280, height: 940 });
 
+    // Langer Name in zwei Zeilen: Die Zeilen geben nach, statt dass gerollt werden muss
+    await page.evaluate(() => { const n = document.querySelector('.side-person strong'); n.dataset.alt = n.textContent; n.textContent = 'Dr. med. Erika Beispiel-Mustermann'; });
+    for (const h of [720, 800, 940, 1080]) { await page.setViewportSize({ width: 1280, height: h }); await page.waitForTimeout(80); await passt('langer Name bei ' + h); }
+    await page.evaluate(() => { const n = document.querySelector('.side-person strong'); n.textContent = n.dataset.alt; });
+    await page.setViewportSize({ width: 1280, height: 940 });
+
     // Schmal: nur Symbole, Name als Hinweis, Seite wird breiter; gilt auf der nächsten Seite weiter
     const breite = () => page.evaluate(() => [document.querySelector('aside.side').offsetWidth, document.querySelector('main').offsetLeft]);
     assert.deepStrictEqual(await breite(), [260, 260]);

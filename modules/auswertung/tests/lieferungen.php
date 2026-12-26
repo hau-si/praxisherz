@@ -82,4 +82,13 @@ foreach (['Name' => static function (array &$x): void { $x['rechnungen'][0]['nam
     'Rest ohne Teilzahlung' => static function (array &$x): void { $x['rechnungen'][0]['rest'] = 5; }, 'Rest größer als Betrag' => static function (array &$x): void { $x['rechnungen'][1]['rest'] = 99999; }] as $was => $tun) { $x = $roh; $tun($x); scheitert(static fn() => Rechnungen::lesen((string)json_encode($x)), $was); }
 $x = $roh; foreach ($x['rechnungen'] as $i => $y) unset($x['rechnungen'][$i]['bezahlt_am']); check(count(Rechnungen::lesen((string)json_encode($x))['rechnungen']) === 6, 'Zahlung ohne Tag hält die Lieferung nicht an');
 check(Rechnungen::gilt(PLATZ) && !Rechnungen::gilt('') && !is_file("$dir/kas/rechnungen.json") && Rechnungen::summen('2026-4') === null && $zeile() === '', 'ausgeschaltet: Stand, Datei und Zeile weg');
+
+// ---- Eine Frage, die nur gälte, wenn eine andere offene mit Nein beantwortet ist, wartet
+$tag = '2026-12-18'; $fall = static fn(string $q, string $t, string $z): array => ['q' => $q, 'b' => 'hzv', 'v' => 'LKK_BY_HZV', 'l' => [[$t, 1, explode(' ', $z), 'persoenlich']], 'd' => [['Z51.5', 'G']], 'gesichert' => true];
+PraxisherzAuswertung\Einst::vertraegeSetzen(['LKK_BY_HZV']);
+$x = $senden('e', [...array_filter(aw_patienten('2026-12-18'), static fn(array $p): bool => $p['nr'] !== '61931'), ['nr' => '61931', 'faelle' => [$fall('2026-4', $tag, '0000'), $fall('2026-3', '2026-08-04', '0000 0003')], 'dauer' => [['Z51.5', 'G']], 'letzte' => new stdClass(), 'hzv' => [['LKK_BY_HZV', 'aktiv', '2025-1']]]]); check(($x['ok'] ?? false) === true, 'SVLFG geliefert: ' . json_encode($x) . json_encode(PraxisherzAuswertung\Einst::lesen('hinweise.fehler'))); $frisch();
+$da = static fn(string $was): array => array_column($fragen()['61931'][$was] ?? [], 'kennung');
+check(in_array('hzv-palliativ-fehlt', $da('offen'), true) && !in_array('hzv-chroniker-fehlt', $da('offen'), true) && !in_array('hzv-chroniker-fehlt', $da('alle'), true), 'erst die Palliativpauschale: ' . json_encode($da('offen')));
+Patienten::erledigen($k, (string)Patienten::zurNummer($k, '61931'), 'hzv-palliativ-fehlt', '2026-4', 'geprueft', 'x'); $frisch();
+check(in_array('hzv-chroniker-fehlt', $da('offen'), true) && in_array('hzv-palliativ-fehlt', $da('fertig'), true), 'danach die Chronikerpauschale: ' . json_encode($da('offen')));
 echo "Auswertung, Lieferungen: ok\n";

@@ -2,7 +2,7 @@
 
 Stand: 26.12.2026. Diese Anleitung ist für Praxen und Verbände, die Abrechnungsregeln für ihr Bundesland, ihren HZV-Vertrag oder ihre Fachrichtung beisteuern oder die Rechnung selbst nachbauen wollen. Programmieren muss man dafür nicht: Ein Paket ist eine Textdatei im Format JSON.
 
-**Stand der Technik:** Alles hier beschreibt, wie Praxisherz rechnet. Nur Einreichen und Herunterladen gibt es noch nicht (Abschnitt 10). Mitgeliefert sind zurzeit die Bundesregeln für Hausärzte, die KV Bayern und sechs bayerische HZV-Verträge. Die Pakete liegen in `modules/auswertung/pakete`. Ein Test lädt jedes JSON-Beispiel dieser Anleitung durch die echte Prüfung.
+**Stand der Technik:** Alles hier beschreibt, wie Praxisherz rechnet. Nur Einreichen und Herunterladen gibt es noch nicht (Abschnitt 10). Mitgeliefert sind zurzeit die Bundesregeln für Hausärzte, die KV Bayern und acht bayerische HZV-Verträge. Die Pakete liegen in `modules/auswertung/pakete`. Ein Test lädt jedes JSON-Beispiel dieser Anleitung durch die echte Prüfung.
 
 Alle Beispiele sind erfunden, auch Ziffern, Beträge und Diagnosen. Bitte nicht zum Abrechnen verwenden.
 
@@ -13,6 +13,7 @@ Alle Beispiele sind erfunden, auch Ziffern, Beträge und Diagnosen. Bitte nicht 
 | Bund | `bund/<fach>/<ab-quartal>.json` | EBM, GOÄ, Vorsorge- und Impfregeln, die überall gelten |
 | KV | `kv/<LAND>/<fach>/<ab-quartal>.json` | regionale Ziffern, Honorarverteilung, Prüfschwellen |
 | HZV | `hzv/<LAND>/<vertrag>/<fach>/<ab-quartal>.json` | genau ein Vertrag mit Regeln, Beträgen und Diagnoselisten |
+| Ziffernkranz | `kranz/<LAND>/<vertrag>/<ab-quartal>.json` | welche Ziffern der KV zu diesem HZV-Vertrag gehören; für jedes Fach gleich (Abschnitt 5) |
 | Praxis | nur in der Praxis | ausgeschaltete Regeln, eigene Beträge, Qualifikationen |
 
 - Gelesen wird von oben nach unten. Ein KV-Paket darf eine Bundesregel ersetzen, indem es eine Regel mit derselben Kennung mitbringt. Mit `"an": false` schaltet es sie aus. Mit `dazu` hängt es nur einen Satz an die Begründung an.
@@ -60,7 +61,8 @@ Alle Beispiele sind erfunden, auch Ziffern, Beträge und Diagnosen. Bitte nicht 
 - `braucht`: auf welchen Paketen es aufbaut, je mit der Mindestfassung. Fehlt eines, wird die Datei nicht benutzt.
 - `modul_ab`: älteste Version des Moduls Auswertung, die das Paket versteht.
 - `kurz` und `stand` gibt es nur beim HZV-Vertrag: kurzer Name für Listen und Gültigkeitsdatum der Honoraranlage. Dort muss eine der Quellen `anlage` heißen.
-- `kontakte` und `chroniker` (nur HZV): mit welchen Ziffern der Vertrag Kontakte und Chroniker zählt.
+- `kontakte` und `chroniker` (nur HZV): mit welchen Ziffern der Vertrag Kontakte und Chroniker zählt. Hat die Chronikerpauschale keine Ziffer, bleibt `chroniker` leer; dann fragt Praxisherz nach der Zahl.
+- `zuordnung` (nur HZV, freiwillig): Wörter in Großbuchstaben, zum Beispiel `["BEISPIEL"]`. Nur nötig, wenn nicht belegt ist, wie T2med den Vertrag nennt; `vertrag` ist dann ein Platzhalter. Das Paket gilt, wenn ein sonst unbekannter Vertragsname eines dieser Wörter enthält und sonst nur Teile des Platzhalters, `HZV` und das eigene Land (`BEISPIEL_BY_HZV`). Steht etwas anderes dabei, zum Beispiel ein anderes Land oder eine andere Kasse, bleibt er ein unbekannter Vertrag. Solange die Praxis keine Verträge gewählt hat, zählt es erst, wenn der Vertrag in ihren Zahlen vorkommt. Ist die Kennung bekannt, entfällt der Abschnitt.
 - Ein unbekannter Abschnitt ist ein Fehler, damit ein Tippfehler auffällt.
 - Quartale schreibt man `JJJJ-Q`, also `2027-1`.
 - **Ändern sich Beträge oder Regeln zu einem neuen Quartal: neue Datei anlegen, die alte nicht überschreiben.** Sonst rechnen alte Quartale falsch. Die neue Datei braucht nur die Abschnitte, die sich ändern; alle anderen gelten aus der vorigen Datei weiter.
@@ -72,12 +74,50 @@ Weitere Abschnitte, alle freiwillig. Beispiele stehen in den mitgelieferten Pake
 | `leistungsgruppen` | Gruppen für den Vergleich der Quartale, je mit `id`, `name` und Ziffern. Gleiche `id` in mehreren Paketen ergibt eine gemeinsame Zeile |
 | `neu` | Leistungen, die die Praxis noch nie abgerechnet hat; aufgebaut wie Regeln |
 | `letzte` | Ziffern, deren letztes Datum auch nach fünf Quartalen noch gebraucht wird |
-| `kein_kontakt` | Ziffern, die allein keinen Arztkontakt belegen |
+| `kein_kontakt` | Ziffern, die allein keinen Arztkontakt belegen. Der Anfang genügt; `?` steht für genau ein Zeichen. Beispiel: `95???` meint alle fünfstelligen Ziffern mit 95, aber nicht die vierstellige 9550 |
 | `kontaktart` | Ziffern, die einen Besuch (`besuch`) oder eine Videosprechstunde (`video`) belegen |
 | `suche` | Ziffern dieses Vertrags für die Schnellsuche, zum Beispiel unter `vorsorge` |
 | `ergaenzt` | hängt eigene Ziffern an eine Zifferngruppe aus „Bund“ oder „KV“ an |
+| `dmp` | nur KV: Fristen für den Export von DMP-Dokumentationen und bis wann bezahlt wird, siehe unten |
 | `nicht` | was nicht gerechnet wird, je mit Grund |
 | `frueher` | Vergütung vor `von`, nur in der ältesten Datei einer Reihe |
+
+### Fristen für DMP-Dokumentationen
+
+Der Agent am T2med-Server zählt, wie viele Dokumentationen bis zu einer Frist verschickt waren. Die Fristen nennt das KV-Paket (`dmp` → `fristen`):
+
+```text
+"dmp": { "fristen": [
+  { "id": "puenktlich", "name": "bis 10 Tage nach Quartalsende", "tage": 10, "quelle": "vereinbarung" },
+  { "id": "frueh", "name": "bis zum 20. des zweiten Quartalsmonats", "monat": 2, "tag": 20, "programme": ["asthma"], "quelle": "vereinbarung" }
+] }
+```
+
+- `tage`: Tage nach Ende des Dokumentationsquartals. Oder `monat` und `tag`: 1 ist der erste Monat des Dokumentationsquartals, 4 der erste Monat danach.
+- `programme`: für welche Programme die Frist gilt (`dm1`, `dm2`, `khk`, `asthma`, `copd`, `herz`, `osteo`, `brust`). Ohne Angabe für alle. Gezählt wird immer für alle.
+- `hinweis` (freiwillig): was dazu noch unsicher ist. Höchstens acht Fristen.
+
+Neben `fristen` stehen vier Angaben, die sagen, was die Fristen bedeuten:
+
+- `bezahlt_bis`: Kennung der Frist, bis zu der eine verschickte Dokumentation sicher zählt. Nötig, sobald es einen Posten der Art `dmp` gibt.
+- `verfallen` (freiwillig): `{"erst": "…", "folge": "…"}`, die Fristen, nach denen sicher nichts mehr bezahlt wird. Dazwischen schreibt das Programm „nicht belegt“ und rechnet nichts.
+- `ziffern` (freiwillig): alle Ziffern, die Dokumentationen sein können, zum Beispiel `["92*"]`. Steht eine davon mit Betrag in der Datei und gehört zu keinem Posten, bittet das Programm um Prüfung.
+- `keine` (freiwillig): Ziffern aus diesem Bereich, die sicher keine Dokumentation sind, zum Beispiel Schulungen. Nach ihnen fragt das Programm nicht.
+
+Den Betrag rechnet ein Posten der Art `dmp`:
+
+```text
+{ "id": "dmp_lunge", "gruppe": "Behandlungsprogramme (DMP)", "ziffer": "99701 / 99702", "ziffern": ["99701E", "99701F", "99702E", "99702F"], "name": "DMP Asthma und COPD",
+  "art": "dmp", "programme": ["asthma", "copd"], "zusatz": { "name": "Mehraufwand", "frist": "frueh" }, "quelle": "vereinbarung", "sicher": "naeherung" }
+```
+
+- `programme`: welche Programme der Agent dafür zählt. Jedes Programm steht nur in einem Posten.
+- `ziffern`: genau die Ziffern der Dokumentationen und des Zusatzes. Mit Buchstaben, zum Beispiel `"99701E"`, gilt nur diese eine; ohne Buchstaben gelten auch alle mit einem Buchstaben dahinter, also auch
+  Schulungen. Steht eine davon mit Betrag in der Datei, wird der ganze Posten nicht gerechnet, damit nichts doppelt ist. Die Hinweise zum Verschicken bleiben.
+- Beträge stehen unter `betraege` als `<id>.erst`, `<id>.folge` und mit `zusatz` als `<id>.zusatz`. `"wert": null` heißt: kein Betrag belegt. Dann steht er unter „fehlt“, bis die Praxis einen einträgt.
+- `zusatz`: ein Betrag je Dokumentation obendrauf. Ohne `frist` für jede bezahlte, mit `frist` nur für die bis dahin verschickten.
+
+Bezahlt zählt nur, was bis `bezahlt_bis` verschickt war. Solange diese Frist läuft und noch etwas nicht verschickt ist, bleibt der Posten beim Vergleich mit anderen Quartalen auf beiden Seiten draußen. Alles andere nennt das Programm mit Betrag daneben: noch zu verschicken, zu spät oder verfallen. Fehlt das Exportdatum, wird nichts gerechnet.
 
 ### Frühere Quartale
 
@@ -96,6 +136,7 @@ Weitere Abschnitte, alle freiwillig. Beispiele stehen in den mitgelieferten Pake
 - `posten`, `betraege`: je Kennung nur die geänderten Angaben, `null` heißt: Das gab es damals nicht. Ein Posten, den es nur damals gab, steht hier vollständig mit `name` und `art`. `zuschlaege` und `sicherstellung` ersetzen einzelne Teile im KV- und Bundespaket.
 - `quellen`: Welche Quelle an die Stelle welcher tritt. Beide stehen im Kopf der Datei. `stelle` nennt die Seiten.
 - `naeherung`: Was für diese Zeit nicht belegt ist, mit dem Quartal, dessen Betrag benutzt wird. Das Programm schreibt „Näherung“ und das Quartal dazu.
+- `mit_stand` (an einem Betrag, freiwillig): das Quartal, aus dem ein nur genäherter Betrag stammt, zum Beispiel `"2025-4"`. Auch in der Datei selbst erlaubt.
 - `stand`: Gültigkeitsdatum der damaligen Honoraranlage (nur HZV).
 
 ## 3. Was in ein Paket gehört und was nicht
@@ -164,6 +205,21 @@ Daraus folgt:
 - **Schreibweise wie im Vertrag:** `1410` und `01410` können dieselbe Leistung meinen. Dann trägt das Paket die zweite Schreibweise unter `auch` ein: `"1410": { "name": "Hausbesuch", "auch": ["01410"] }`.
 - **Ändert der Vertrag Namen oder Betrag,** gibt es eine neue Datei ab diesem Quartal. Alte Quartale behalten ihre Werte.
 
+### Ziffernkranz
+
+Der Ziffernkranz sagt, welche Ziffern der KV ein HZV-Vertrag umfasst. Er steht in einer eigenen Datei ohne `fach`, `kurz` und `braucht`. Unter `quellen` heißt eine Quelle `kranz`. Das HZV-Paket nennt ihn unter `braucht`, zum Beispiel `"kranz/HE/BEISPIEL_HZV": 1`.
+
+- `ziffern`: je Ziffer eine Liste von Zeiträumen, zum Beispiel `"95002": [{"art": "einzel", "hzv": "9002", "von": "2027-01-01", "seite": 1}]`.
+  - `art`: `pauschale` (in der Pauschale enthalten), `zuschlag` (mit einem Zuschlag abgegolten), `einzel` (Einzelleistung unter der Ziffer `hzv`) oder `enthalten` (in der Leistung `hzv` enthalten).
+  - `hzv` nennt eine Ziffer oder mehrere zur Wahl, `mit` eine zusätzliche, `seite` die Seite der Quelle.
+  - `von` und `bis` sind Tage; fehlen sie, ist der Zeitraum offen. Es zählt nur, was im ganzen Quartal gilt. Wechselt eine Ziffer mitten im Quartal, bleibt sie still.
+  - `unklar`: ein Satz, warum offen ist, ob die Ziffer überhaupt zur HZV gehört. Solche Ziffern meldet Praxisherz nie.
+  - `strittig`: Alle Quellen ordnen sie der HZV zu, nennen aber verschiedene Plätze. Hier steht der zweite: eine HZV-Ziffer oder `Pauschale`. Der Hinweis nennt dann beide und entscheidet nicht.
+- `eigene`: Ziffern des Vertrags, zu denen es keine der KV gibt.
+- `kv`: Ziffern, die auch bei eingeschriebenen Patienten über die KV laufen. Nur aufnehmen, was eine Quelle so nennt.
+
+Daraus entstehen von selbst zwei Gruppen für die Regeln dieses Vertrags: `@kranz` und `@kranz_kv`. Ziffern, die die KV selbst zusetzt (`nie`), fehlen in `@kranz`.
+
 ## 6. Eine Regel
 
 ```json
@@ -203,18 +259,21 @@ Gelesen heißt das: *Der Patient ist eingeschrieben, war dieses Quartal persönl
 |---|---|
 | `kennung` | eindeutig, Kleinbuchstaben und Bindestriche; später nie ändern |
 | `art` | siehe nächste Tabelle |
-| `wichtigkeit` | 1 wichtig, 2 mittel, 3 zur Übersicht |
+| `wichtigkeit` | 1 wichtig, 2 mittel, 3 zur Übersicht, 4 kann warten; danach richtet sich die Reihenfolge, auch im Fenster am PC |
 | `versorgung` | `ebm`, `hzv`, `kasse` (beide) oder `privat` |
 | `um` | Ziffern, um die es geht; danach sucht die Ziffernsuche |
 | `braucht` | Angaben, ohne die die Regel still bleibt |
 | `nur_mit` | nötige Genehmigung oder Qualifikation, zum Beispiel `ultraschall` |
-| `unter` | Kennungen, neben denen diese Regel nicht erscheint |
+| `teile` | mehrere Leistungen in einer Frage, jede mit eigener Bedingung; siehe unten |
+| `unter` | Kennungen, neben denen diese Regel nicht erscheint. Mit `grenzen` nur dann, wenn die andere schon alle betroffenen Ziffern nennt |
+| `nach` | Kennungen, auf die diese Frage wartet: Sie erscheint erst, wenn jene beantwortet sind (für Ziffern, die sich ausschließen) |
 | `um_diagnose` | welche Ziffer zu welcher Diagnosegruppe gehört |
 | `um_vorher` | wie `um`, gezeigt wird die zuletzt abgerechnete Ziffer |
-| `statt` | Ziffern, die dafür wegfallen; davon hängt der gezeigte Betrag ab |
+| `statt` | Ziffern, die dafür wegfallen; davon hängt der gezeigte Betrag ab. Fragt eine andere Regel nur nach solchen Ziffern, wartet sie, bis diese Frage erledigt ist |
 | `frage`, `warum` | ein kurzer Satz als Frage, darunter die Begründung |
 | `sicher` | `belegt` oder `unklar`; Unklares bleibt ausgeschaltet |
 | `kurz` | freiwillig: kurze Frage für das Fenster am PC, höchstens 60 Zeichen, ohne Diagnose |
+| `wohin` | nur mit der Gruppe `@kranz` und genau einem aktiven Vertrag: Der Hinweis nennt je Ziffer, ob sie in der Pauschale steckt oder als welche HZV-Ziffer sie abgerechnet wird |
 | `nur_arzt` | freiwillig: Die Frage entscheidet nur der Arzt, das Fenster am PC zeigt sie nicht |
 | `an` | ab Werk eingeschaltet |
 | `ab`, `bis` | gültig von und bis Quartal; `bis` leer = offen |
@@ -244,7 +303,7 @@ Gelesen heißt das: *Der Patient ist eingeschrieben, war dieses Quartal persönl
 | `zusammen` | aus jeder Liste kommt eine Ziffer vor | `[["9001"], ["9002"]]` |
 | `verschiedene` | mindestens zwei der Einträge kommen vor; senkrechter Strich trennt Gleichwertige | `["9001\|9002", "9005"]` |
 | `mehr_als` | häufiger als erlaubt | `{"ziffern": ["9020"], "anzahl": 1}` |
-| `quartale_mit_ziffer` | in mindestens so vielen von fünf Quartalen | `{"ziffern": ["9001"], "min": 5}` |
+| `quartale_mit_ziffer` | in mindestens (`min`) oder höchstens (`max`) so vielen von fünf Quartalen; mit `quartale` nur in den letzten so vielen | `{"ziffern": ["9001"], "min": 1, "quartale": 2}` |
 | `serie` | erste Impfung da, letzte fehlt | `{"erste": ["9500A"], "letzte": ["9500B"], "monate_ab": 2, "monate_bis": 18}` |
 | `alter_ab`, `alter_bis` | Alter in Jahren | `70` |
 | `alter_monate_ab`, `alter_monate_bis` | Alter in Monaten | `12` |
@@ -252,6 +311,9 @@ Gelesen heißt das: *Der Patient ist eingeschrieben, war dieses Quartal persönl
 | `alter_ueber_je_ziffer` | älter als für die Ziffer erlaubt | `{"9031": 17}` |
 | `geschlecht` | `m` oder `w` | `"w"` |
 | `diagnose`, `diagnose_nicht` | Diagnose aus der Gruppe ist da bzw. nicht da | `"chronisch"` |
+| `diagnose_auch` | eine zweite Diagnose muss ebenso dastehen | `"diabetes"` |
+| `diagnose_neu` | zu `diagnose`: steht erst seit höchstens so vielen Quartalen da; im Quartal davor war der Patient hier und sie stand noch nicht gesichert oder als „Zustand nach“ da (ein Verdacht zählt nicht) | `3` |
+| `diagnose_nicht_sicherheit` | zu `diagnose_nicht`: nur eine gesicherte Diagnose schließt aus | `"G"` |
 | `diagnose_fehlt` | keine passende Diagnose; `*` = gar keine | `"psyche"` |
 | `diagnose_sicherheit` | verlangte Sicherheit | `"G"` |
 | `diagnose_vorher` | die Diagnose war in mindestens zwei der drei Quartale davor gesichert | `"chronisch"` |
@@ -270,12 +332,45 @@ Gelesen heißt das: *Der Patient ist eingeschrieben, war dieses Quartal persönl
 | `andere_als` | nur GOÄ: am selben Tag steht noch etwas anderes | `["3"]` |
 | `qualifikation_fehlt` | die nötige Genehmigung ist nicht eingetragen | `true` |
 | `abgerechnet_ueber` | die Leistung läuft über den HZV-Vertrag (`hzv`) oder die KV (`kv`) | `"hzv"` |
+| `schein` | nur eigene Fälle der Praxis, nicht Notfall, Überweisung oder Vertretung | `"eigen"` |
+| `grenzen` | Höchstzahlen und Ausschlüsse eines Vertrags, siehe unten | `[{"ziffern": ["9004"], "hoechstens": 1, "je": "quartal"}]` |
 | `monate`, `tag_von`, `tag_bis` | nur in diesen Monaten oder Tagen | `[9, 10, 11]` |
 | `nicht_wenn` | Ausnahme | `{"geschlecht": "m", "alter_ab": 65}` |
 
 **Was `braucht` nennen darf:** `kontaktart`, `diagnosen`, `einschreibung`, `heim`, `qualifikation`, `kasse`, `weg` (Abrechnung über HZV oder KV), `dmp`, `zone` (Wegegeld), `goae_blut` und `goae_weg` (Blutabnahme und Wegegeld in der GOÄ).
 
-Je Regel ist nur eine dieser Bedingungen erlaubt, weil an ihr die gezeigten Tage hängen: `hat`, `zusammen`, `verschiedene`, `mehr_als`, `alter_je_ziffer`, `alter_ueber_je_ziffer`, `serie`. `andere_als` darf dazukommen.
+Je Regel ist nur eine dieser Bedingungen erlaubt, weil an ihr die gezeigten Tage hängen: `hat`, `zusammen`, `verschiedene`, `mehr_als`, `alter_je_ziffer`, `alter_ueber_je_ziffer`, `serie`, `grenzen`. `andere_als` darf dazukommen.
+
+**`grenzen`** fasst alle Höchstzahlen und Ausschlüsse eines Vertrags in einer Regel zusammen. Der Patient bekommt einen Hinweis, darunter steht jede verletzte Grenze. Je Eintrag `ziffern`, `je` und genau eines davon:
+
+- `hoechstens`: so oft am Tag, im Quartal oder im Kalenderjahr (`tag`, `quartal`, `kalenderjahr`). Mehrere Ziffern zählen zusammen.
+- `nicht_mit`: nicht neben diesen Ziffern am selben Tag oder im selben Quartal. Dieselbe Liste wie `ziffern` heißt: nur eine davon.
+- `nur_mit`: nur, wenn eine dieser Ziffern am selben Tag oder im selben Quartal steht.
+
+`ausser` nennt eine Ausnahme, die sich nicht prüfen lässt; sie steht dann in Klammern dahinter. Diese Regel arbeitet auch bei Vertretung, weil es nur auf den Vertrag an der Ziffer ankommt. Stehen im Quartal Ziffern aus zwei Verträgen da, bleibt sie still; bei `kalenderjahr` gilt das für das ganze Jahr.
+
+### Eine Frage, mehrere Leistungen: `teile`
+
+Damit ein Patient nicht vier Zeilen bekommt, fasst `teile` zusammen, was zusammengehört. Jeder Teil wird für sich geprüft. Die Frage erscheint, sobald ein Teil zutrifft, und nennt nur die Ziffern, die noch offen sind („offen: Blase (9051), Niere (9054)“).
+
+```json
+"wenn": {"zeitraum": "quartal", "kontakte_min": 1},
+"um": ["9051", "9054"],
+"teile": [
+  {"ziffern": ["9051"], "name": "Blase", "wenn": {"diagnose": "diabetes", "diagnose_sicherheit": "G", "zeitraum": "kalenderjahr", "hat_nicht": ["9051"]}},
+  {"ziffern": ["9054"], "name": "Niere", "nur_mit": "geraet", "wenn": {"alter_ab": 66, "zeitraum": "kalenderjahr", "hat_nicht": ["9054"]}}
+]
+```
+
+- Das `wenn` der Regel gilt für alle Teile. In einem Teil erlaubt sind `zeitraum`, `hat_nicht`, `jemals_ohne`, `vorher`, `quartale_mit_ziffer`, `alter_ab`, `alter_bis`, `diagnose`, `diagnose_auch`, `diagnose_neu`, `diagnose_nicht`, `diagnose_nicht_sicherheit` und `diagnose_sicherheit` (nur `G`).
+- `nur_mit` an einem Teil: Er zählt erst, wenn die Praxis es angekreuzt hat.
+- `um` nennt genau die Ziffern aller Teile.
+- „Geprüft“ gilt weiter, wenn eine der Leistungen inzwischen eingetragen ist; kommt eine dazu, steht die Frage wieder da.
+- Unter `neu` bleiben mit `teile` die Ziffern stehen, die noch nie dabei waren. In der HZV zählt jeder Vertrag für sich. Ohne `teile` verschwindet der Eintrag, sobald eine seiner Ziffern abgerechnet ist.
+
+### Module und Geräte: erst nach dem Ja
+
+Ein HZV-Paket kann unter `qualifikationen` nennen, was nur für seinen Vertrag zählt: `"abi": {"name": "Gerät für den Knöchel-Arm-Index", "ziffern": [], "erst_ja": true}`. Mit `erst_ja` fragt Praxisherz je Patient erst, wenn die Praxis es unter „Regeln“ → „Angaben der Praxis“ ankreuzt. Unter „noch nie abgerechnet“ steht das Angebot trotzdem. Steht dieselbe Kennung in zwei Verträgen, muss sie gleich heißen.
 
 ### Schreibweisen
 
@@ -309,11 +404,15 @@ Diese Posten ergänzen, was die Statistik nicht mit Betrag ausweist. Steht eine 
 | Grenze | Bedeutung |
 |---|---|
 | `anteil` | höchstens so viel Prozent der Patienten mit Kontakt, abgerundet |
+| `gerundet` | mit `anteil`: kaufmännisch gerundet statt abgerundet |
 | `satz` | mit `anteil`: Hinweis zur Ziffer auf der Seite „Grenzen“ |
+| `anteil_ab` | mit `anteil`: ab diesem Quartal belegt, wenn früher als `von` |
 | `je_patient` | höchstens so oft je Patient |
 | `deckel` | höchstens so viele Patienten, gestaffelt nach Wochenstunden: `{"38": 700, "19": 350}` |
 | `schalter` | nur, wenn die Praxis die Voraussetzung angehakt hat; Fragen, die nur dieser Vertrag braucht, stehen im Paket unter `angaben` |
 | `ohne_betrag` | zählt nur Leistungen, die in der Statistik mit 0 € stehen |
+| `stufe` | nur bei `c`: Die Pauschale gibt es nur für diese Stufe aus `ziffern`, zum Beispiel `Mitglieder`; mehr Chroniker als Patienten dieser Stufe zählen nicht |
+| `hilfe` | freiwillig: ein Satz, der im Feld „Patienten mit Kontakt“ zusätzlich steht |
 
 ### Rechenbeispiel
 
@@ -337,6 +436,8 @@ Verwaltungskosten des Vertrags gehen danach als Prozentsatz ab und werden getren
 ```
 
 Statt eines Betrags darf bei einem Posten auch die Ziffer stehen (`"betrag": "9003"`). Dann gilt der Betrag aus `ziffern`.
+
+**Obergrenze und Höchstanteile** eines HZV-Vertrags: `obergrenze` = Betrag je Eingeschriebenem und Quartal, der für den Durchschnitt aller Ärzte gilt (`von`, `bis`, `folge`, `quelle`; freiwillig `ohne` mit `posten` und `ziffern`, die der Vertrag nicht mitzählt). Praxisherz stellt nur den eigenen Wert daneben. Abgezogen wird allein, was die Praxis aus dem Abrechnungsnachweis einträgt (Kürzung, Gesamtsumme, Obergrenze); der Betrag im Paket ist nur der Vergleichswert und wird von der Angabe überstimmt. `quoten` = Höchstanteil einer Ziffer an anderen, je Praxis (`name`, `ziffern`, `bezug`, `prozent`, `satz`, `quelle`).
 
 **Preise je Leistung** stehen im HZV- oder KV-Paket im Abschnitt `preise`. Zahlt ein HZV-Vertrag eine Gruppe wie die KV, nennt er sie unter `wie_kv` (`gruppe`, `quelle`, `stelle`): Dort gelten die Preise des KV-Pakets, und wo T2med keinen Betrag kennt, der Betrag der KV aus demselben Jahr. Bei Posten der Art `je_fall` lässt `ohne_video` die Videofälle weg; bei `je_euro` zählt mit `haeufigste` nur die häufigste Ziffer. T2med kennt manche Beträge nicht; mit einem geprüften Preis rechnet Praxisherz sie selbst (Anzahl mal Betrag), auch wenn T2med einen anderen Betrag nennt. Der Betrag aus T2med bleibt gespeichert und steht daneben.
 

@@ -18,6 +18,13 @@ $h = $alle['hzv-BY-hausarzt-2026-4']; $t = $h; unset($t['vertraege']['TK_HZV']['
 foreach ($s['posten'] as $p) check(isset($s['quellen'][$p['quelle']]) && in_array($p['sicher'], Regelstand::SICHER, true), 'je Posten Quelle und Sicherheit');
 check(!in_array('03020', array_column($alle['kv-BY-hausarzt-2027-1']['posten'], 'id'), true) && in_array('03020', array_column($s['posten'], 'id'), true) && $alle['kv-BY-hausarzt-2027-1']['betraege']['97010E']['wert'] == 5 && $s['betraege']['97010E']['wert'] == 15, 'zum 01.01.2027 gestrichen und geändert');
 
+// Behandlungsprogramme: Ein Posten braucht bekannte Programme, Beträge und eine Frist, bis zu der die KV bezahlt
+$i = array_search('dmp_lunge', array_column($s['posten'], 'id'), true); $t = static function (callable $tun) use ($s): array { $tun($s); return Regelstand::pruefen($s); };
+check($t(static function (array &$x) use ($i): void { $x['posten'][$i]['programme'] = ['husten']; }) !== [] && $t(static function (array &$x): void { unset($x['betraege']['dmp_lunge.folge']); }) !== [] && $t(static function (array &$x): void { unset($x['dmp']['bezahlt_bis']); }) !== [], 'DMP: Programme, Betrag, Frist');
+// Genau die Ziffern der Dokumentationen: Ein Stamm träfe auch Schulungen (92698A) und den Knöchel-Arm-Index (92276G)
+foreach (Pakete::alle() as $l) foreach ($l as $x) foreach ($x['posten'] ?? [] as $p) if (($p['art'] ?? '') === 'dmp') foreach ($p['ziffern'] as $z) check(preg_match('/^92\d{3}[EFWM]$/D', $z) === 1, "{$p['id']}: $z");
+check($t(static function (array &$x) use ($i): void { $x['posten'][$i]['zusatz']['frist'] = 'nie'; }) !== [] && $t(static function (array &$x): void { $x['betraege']['dmp_khk.erst']['mit_stand'] = '4/2025'; }) !== [] && $t(static function (array &$x): void {}) === [], 'DMP: Zusatz und Quartal der Näherung');
+
 // ---- Beispiel aus der Fachgrundlage (Abschnitt 6): 1 Arzt, F = 850, sieben Voraussetzungen
 $z = static fn(string $n, int $anzahl, int $summe = 0, int $punkte = 0, string $v = ''): array => ['vertrag' => $v, 'ziffer' => $n, 'anzahl' => $anzahl, 'summe' => $summe * Zahl::EURO, 'punkte' => $punkte];
 $ebm = [$z('03003', 400, 5000, 45000), $z('03004', 220, 3000, 25000), $z('03100', 170, 1), $z('03100H', 10, 1), $z('03110', 30, 1), $z('88230', 20), $z('88220', 12), $z('88194', 300), $z('88192', 310), $z('03062', 10, 1), $z('03063', 4, 1), $z('03220', 140, 1), $z('03220H', 10, 1), $z('03362', 10, 1), $z('03360', 90, 1),
@@ -27,7 +34,7 @@ $hz = [$z('0000', 700, 0, 0, 'AOK_BY_HZV_S15'), $z('0003', 90, 0, 0, 'AOK_BY_HZV
 $a = ['aerzte' => 1.0, 'impf_hzv' => 30, 'randzeiten' => 'nein', 'krit_vor' => 6, 'napa' => true, 'labor_bonus' => 100.0, 'video_bekannt' => true, 'videoabschlag' => true, 'ti_fehlt' => '0', 'einwilligung' => true, 'verah_std' => '36', 'telemedizin' => true, 'psycho' => true, 'tk_termine' => true, 'tk_impf' => true, 'bahn_merkmale' => '2', 'verband' => true,
     'e.AOK_BY_HZV' => 250, 'k.AOK_BY_HZV' => 190, 'e.TK_HZV' => 60, 'k.TK_HZV' => 45, 'e.BKK_BY_HZV' => 50, 'k1.BKK_BY_HZV' => 2, 'k2.BKK_BY_HZV' => 20, 'k3.BKK_BY_HZV' => 18, 'k.EK_BY_HZV' => 35, 'e.SI_IKK_HZV' => 20, 'k.SI_IKK_HZV' => 15, 'e.BKK_BAHN_HZV' => 5, 'k.BKK_BAHN_HZV' => 4];
 $eigene = ['88349' => ['2026-4' => '16,00']];
-$ein = ['quartal' => '2026-4', 'kv' => $s, 'hzv' => $h, 'ebm' => $ebm, 'ebm_vor' => null, 'hzv_zeilen' => $hz, 'a' => $a, 'eigene' => $eigene];
+$ein = ['quartal' => '2026-4', 'kv' => $s, 'hzv' => $h, 'ebm' => $ebm, 'ebm_vor' => null, 'hzv_zeilen' => $hz, 'a' => $a, 'eigene' => $eigene, 'dmp' => ['liste' => []]];
 $r = Rechnung::rechnen($ein); $kv = $r['kv'];
 $soll = ['2026-4' => ['03040' => '10.110,78', '03041' => '789,90', '03043' => '4.104,96', '03044' => '321,06', '03046' => '294,30', '03047' => '22,93', 'video1' => '-42,20', 'video2' => '-34,52', '03060' => '1.732,69', '03064' => '25,48', '03065' => '7,13', '03222' => '178,37', '03020' => '213,53', '01452' => '45,87', '32001' => '2.778,94', '97009' => '3.100,00',
         '97010A' => '270,00', '97010B' => '40,00', '97010C' => '30,00', '97010D' => '70,00', '40220' => '145,20', '88349' => '640,00'],

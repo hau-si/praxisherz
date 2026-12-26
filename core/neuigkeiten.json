@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.22.0-beta.500",
+    "punkte": [
+      {
+        "titel": "Alle Grenzen auf einen Blick",
+        "text": "Gespräche, Psychosomatik, Video, Prüfzeit und die Obergrenzen der HZV-Verträge stehen jetzt zusammen auf einer Seite, mit dem, was noch frei ist. Die Kürzung aus dem Abrechnungsnachweis tragen Sie unter „Zahlen zum Quartal“ ein.",
+        "link": "/auswertung/ziffern?ansicht=grenzen",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "Zusatzmodule der HZV",
+        "text": "Praxisherz fragt bei passenden Patienten nach den Zusatzleistungen ihres Vertrags, zum Beispiel nach der Früherkennung von Nervenschäden bei Diabetes.",
+        "link": "/auswertung/patienten",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "DMP-Dokumentationen im Umsatz",
+        "text": "Die Auswertung rechnet in Bayern jetzt die Dokumentationen für Diabetes, KHK, Asthma, COPD und Osteoporose mit. Sie sehen auch, was in T2med noch nicht verschickt ist und bis wann es hinaus muss.",
+        "link": "/auswertung/zuschlaege",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "HZV oder KV?",
+        "text": "Steht bei einem eingeschriebenen Patienten etwas auf der falschen Seite, fragt Praxisherz nach. Neu dabei sind die Verträge der Bosch BKK und der SVLFG.",
+        "link": "/auswertung/patienten",
+        "modul": "auswertung"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.499",
     "punkte": [
       {

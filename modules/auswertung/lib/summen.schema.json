@@ -45,6 +45,34 @@
         "schein": {"$ref": "#/$defs/schein"}
       }
     },
+    "dmp": {
+      "type": "object", "additionalProperties": false, "required": ["p", "erst", "folge", "unklar", "abstand", "beide_davor"],
+      "properties": {
+        "p": {"enum": ["dm1", "dm2", "khk", "asthma", "copd", "herz", "osteo", "brust", "andere"]},
+        "erst": {"$ref": "#/$defs/n", "description": "Erstdokumentationen"},
+        "folge": {"$ref": "#/$defs/n", "description": "Folgedokumentationen"},
+        "unklar": {"$ref": "#/$defs/n", "description": "ohne Angabe, ob erst oder folge; in keiner anderen Zahl enthalten"},
+        "abstand": {
+          "description": "Folgedokumentationen nach Quartalen seit der vorigen Dokumentation, zusammen folge; keine = in der Sicherung steht keine frühere",
+          "type": "object", "additionalProperties": false, "required": ["1", "2", "3", "4", "mehr", "keine"],
+          "properties": {"1": {"$ref": "#/$defs/n"}, "2": {"$ref": "#/$defs/n"}, "3": {"$ref": "#/$defs/n"}, "4": {"$ref": "#/$defs/n"}, "mehr": {"$ref": "#/$defs/n"}, "keine": {"$ref": "#/$defs/n"}}
+        },
+        "beide_davor": {"$ref": "#/$defs/n", "description": "Folgedokumentationen mit einer Dokumentation in jedem der zwei Quartale davor"},
+        "abstand_versandt": {
+          "description": "wie abstand, aber eine vorige zählt nur, wenn sie rechtzeitig verschickt war oder ihre Frist am Stand noch läuft; fehlt, wenn die Zuordnung den Export nicht kennt",
+          "type": "object", "additionalProperties": false, "required": ["1", "2", "3", "4", "mehr", "keine"],
+          "properties": {"1": {"$ref": "#/$defs/n"}, "2": {"$ref": "#/$defs/n"}, "3": {"$ref": "#/$defs/n"}, "4": {"$ref": "#/$defs/n"}, "mehr": {"$ref": "#/$defs/n"}, "keine": {"$ref": "#/$defs/n"}}
+        },
+        "nicht_versandt": {"$ref": "#/$defs/n", "description": "am Stand der Sicherung noch nicht verschickt; fehlt, wenn die Zuordnung den Export nicht kennt"},
+        "nicht_versandt_erst": {"$ref": "#/$defs/n", "description": "davon Erstdokumentationen"},
+        "versand_unklar": {"$ref": "#/$defs/n", "description": "mit unmöglichem Tag des Exports"},
+        "fristen": {
+          "description": "je Frist der Vorgaben: bis dahin verschickt. Auch Fristen, die am Stand noch laufen",
+          "type": "array", "maxItems": 8,
+          "items": {"type": "object", "additionalProperties": false, "required": ["id", "erst", "folge"], "properties": {"id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$"}, "erst": {"$ref": "#/$defs/n"}, "folge": {"$ref": "#/$defs/n"}}}
+        }
+      }
+    },
     "quartal": {
       "type": "object", "additionalProperties": false, "required": ["q", "zeilen", "faelle", "kasse", "gruppen", "offen"],
       "properties": {
@@ -81,6 +109,10 @@
           "description": "Tage je Arzt mit mehr Prüfzeit als die Grenze der Vorgaben; nur, wenn die Praxis das eingeschaltet hat",
           "type": "array", "maxItems": 50,
           "items": {"type": "object", "additionalProperties": false, "required": ["arzt", "tage"], "properties": {"arzt": {"$ref": "#/$defs/kuerzel"}, "tage": {"type": "integer", "minimum": 0, "maximum": 92}}}
+        },
+        "dmp": {
+          "description": "Dokumentationen in Behandlungsprogrammen, Patient, Programm und Quartal höchstens einmal. Leere Liste = keine; fehlt das Feld, ist nichts bekannt",
+          "type": "array", "maxItems": 9, "items": {"$ref": "#/$defs/dmp"}
         },
         "offen": {"$ref": "#/$defs/n", "description": "Leistungen, die sich keinem Bereich zuordnen ließen und deshalb in keiner Zeile stehen"}
       }

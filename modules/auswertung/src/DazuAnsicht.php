@@ -25,9 +25,10 @@ final class DazuAnsicht extends Ansicht {
             if ($rest = array_slice($d['zeilen'], self::MEHR)) $l[] = [$n = array_sum(array_column($rest, 'betrag')), self::posten(count($rest) . ' weitere Ziffern mit ergänztem Betrag', $n, ['Alle Ziffern stehen auf der Seite „Ziffern“.'], 'belegt', null)];
             $liste = static fn(array $y): string => $y ? '<div class="aw-liste">' . implode('', array_column($y, 1)) . '</div>' : ''; $mehr = array_slice($l, self::ZUERST);
             $o .= $l ? $liste(array_slice($l, 0, self::ZUERST)) : '<p class="muted">Nichts dazugerechnet.</p>';
+            if ($d['dmp'] !== '') $o .= '<p class="muted">' . self::h($d['dmp']) . '</p>';
             $o .= '<details class="aw-mehr"><summary>' . ($mehr ? (count($mehr) === 1 ? 'Ein weiterer Posten' : count($mehr) . ' weitere Posten') . ': ' . Zahl::euro(array_sum(array_column($mehr, 0)), false) : 'Rechnung ansehen') . '</summary>' . $liste($mehr)
                 . '<table class="aw-aerzte aw-rechnung"><tbody><tr><td>aus T2med</td><td class="z">' . Zahl::euro($d['t2']) . '</td></tr><tr><td>dazu von Praxisherz</td><td class="z">' . Zahl::euro($d['summe'] - $d['t2']) . '</td></tr><tr class="aw-stark"><td>' . $name . ' zusammen</td><td class="z">' . Zahl::euro($d['summe']) . '</td></tr></tbody></table>'
-                . ($d['ti'] > 0 && $k !== 'umsatz' ? '<p class="muted">Die TI-Pauschale zählt je Fall und je Patient nicht mit.</p>' : '') . '</details>';
+                . ($d['ti'] > 0 && $k !== 'umsatz' ? '<p class="muted">Die TI-Pauschale zählt je Fall und je Patient nicht mit.</p>' : '') . ($k === 'kv_fall' && array_sum($d['programme']) !== 0 ? '<p class="muted">DMP-Dokumentationen zählen je Fall nicht mit, weil auch die der HZV-Patienten darin stecken.</p>' : '') . '</details>';
         }
         if ($aus) $o .= '<p class="muted">Laut Einstellungen nicht dabei: ' . self::h(implode(', ', $aus)) . '.' . (self::$r['admin'] ? ' <a href="' . self::a('/einstellungen?q=' . $x['q'] . '#zuschlaege') . '">Einstellungen ansehen</a>' : '') . '</p>';
         return '<details class="aw-dazu"><summary>Was Praxisherz dazurechnet: <strong>' . Zahl::euro($alles, false) . '</strong></summary>' . $o . '<p class="muted">Beträge vor Abzug der Verwaltungskosten. Die Abzüge stehen unter <a href="' . self::a('/zuschlaege?q=' . $x['q']) . '">Zuschläge</a>. ' . self::SCHAETZUNG . '</p></details>' . self::offen($teile, $x['q']);
@@ -44,7 +45,7 @@ final class DazuAnsicht extends Ansicht {
             $n = count($g['offen']); $l = ''; $fragen = $fragen || array_filter($g['offen'], static fn(array $f): bool => $f['frage']) !== [];
             foreach ($g['offen'] as $f) {
                 $ziel = ZuschlagAnsicht::feld($f['feld'], $q); $fuer = implode(', ', array_slice($f['fuer'], 0, 2)) . (count($f['fuer']) > 2 ? ' und ' . (count($f['fuer']) - 2) . ' weitere' : '');
-                $l .= '<li>' . self::h($f['was']) . ' <span class="muted">(' . self::h($fuer) . ')</span>' . (($b = self::etwa($f)) !== '' ? ', <strong>' . $b . '</strong>' : '') . ($f['tipp'] !== '' ? '. ' . self::h($f['tipp']) : '') . ($ziel === '' ? '' : ' <a href="' . self::h($ziel) . '">' . ($f['frage'] ? 'beantworten' : 'hier eintragen') . '</a>') . '</li>';
+                $l .= '<li>' . self::h($f['was']) . ' <span class="muted">(' . self::h($fuer) . ')</span>' . (($b = self::etwa($f)) !== '' ? ', <strong>' . $b . '</strong>' : '') . ($f['tipp'] !== '' ? '. ' . self::h($f['tipp']) : '') . ($ziel === '' ? '' : ' <a href="' . self::h($ziel) . '">' . ($f['frage'] ? 'beantworten' : ($f['feld'] === 'dmp' ? 'Zahlen aus T2med ansehen' : 'hier eintragen')) . '</a>') . '</li>';
             }
             $o .= '<details class="aw-mehr"><summary>' . self::h($g['name']) . ': ' . ($n === 1 ? 'eine Angabe' : $n . ' Angaben') . ' offen' . ($g['betrag'] > 0 ? ', <strong>' . self::etwa(['betrag' => $g['betrag'], 'hoechstens' => array_filter($g['offen'], static fn(array $f): bool => $f['hoechstens'] && $f['betrag'] > 0) !== []]) . '</strong>' : '') . '</summary><ul>' . $l . '</ul></details>';
         }

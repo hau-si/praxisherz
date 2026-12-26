@@ -39,7 +39,23 @@ final class Gruppen {
     }
 
     /** Vertrag ohne Fassung: BEISPIEL_HZV_S15 → BEISPIEL_HZV */
-    public static function stamm(string $vertrag): string { return (string)preg_replace('/_S\d{1,3}$/D', '', $vertrag); }
+    public static function ohneFassung(string $vertrag): string { return (string)preg_replace('/_S\d{1,3}$/D', '', $vertrag); }
+    /**
+     * Vertrag ohne Fassung und unter der Kennung des Pakets. Bei einem Vertrag, dessen Kennung in T2med nicht belegt ist, nennt das Paket Wörter („zuordnung“). Besteht ein sonst unbekannter Name nur aus ihnen,
+     * den Teilen der Kennung im Paket, HZV und dem eigenen Land, ist es dieser Vertrag. Steht irgendetwas anderes dabei, bleibt er, wie er heißt: Sonst gälten für einen fremden Vertrag falsche Beträge.
+     */
+    public static function stamm(string $vertrag): string {
+        $v = self::ohneFassung($vertrag); $gross = strtoupper($v); $wort = false;
+        foreach (Pakete::woerter() as $x) $wort = $wort || str_contains($gross, $x);
+        if (!$wort) return $v;      // fast immer: ohne Blick in die Einstellungen
+        $land = (string)Einst::land(); $fach = (string)Einst::fach(); $l = Pakete::zuordnung($land, $fach);
+        if (!$l || isset(Pakete::vertraege($land, $fach)[$v])) return $v;
+        $da = array_keys(array_filter($l, static fn(array $w): bool => array_filter($w, static fn(string $x): bool => str_contains($gross, $x)) !== []));
+        if (count($da) !== 1) return $v;
+        $erlaubt = array_unique(['HZV', substr($land, 0, 2), strtoupper(Einst::landName()), ...$l[$da[0]], ...explode('_', (string)$da[0])]); usort($erlaubt, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
+        foreach (preg_split('/[^A-Z0-9]+/', $gross) ?: [] as $teil) if ($teil !== '' && !preg_match('/^(' . implode('|', array_map(preg_quote(...), $erlaubt)) . ')+$/D', $teil)) return $v;
+        return (string)$da[0];
+    }
     public function vertrag(string $vertrag): string { return (string)($this->hzv[self::stamm($vertrag)]['name'] ?? $vertrag); }
     public static function schluessel(string $bereich, string $ziffer): string {
         if ($bereich !== 'hzv') return $ziffer;

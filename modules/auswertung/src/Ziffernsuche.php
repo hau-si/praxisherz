@@ -20,7 +20,7 @@ final class Ziffernsuche extends PatientenAnsicht {
         if ($p) $l['palliativ'] = [$l['palliativ'][0], $p[0]['regel'], implode(' ', array_column($p, 'satz'))]; else unset($l['palliativ']);
         return $l;
     }
-    private const DMP = ['dm1' => 'Diabetes Typ 1', 'dm2' => 'Diabetes Typ 2', 'khk' => 'KHK', 'asthma' => 'Asthma', 'copd' => 'COPD', 'herz' => 'Herzinsuffizienz', 'osteo' => 'Osteoporose', 'brust' => 'Brustkrebs'];
+    public const DMP = ['dm1' => 'Diabetes Typ 1', 'dm2' => 'Diabetes Typ 2', 'khk' => 'KHK', 'asthma' => 'Asthma', 'copd' => 'COPD', 'herz' => 'Herzinsuffizienz', 'osteo' => 'Osteoporose', 'brust' => 'Brustkrebs'];
 
     /** Gruppen (@name) des Regelpakets auflösen. @param list<string> $l @return list<string> */
     public static function auf(?array $paket, array $l): array {

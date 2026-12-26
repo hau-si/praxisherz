@@ -64,9 +64,10 @@ final class EinstAnsicht extends Ansicht {
         $fach = (string)Einst::fach(); $land = Einst::land(); $name = Einst::landName(); $neu = Einst::landAbgleichen($k); $o = '';
         if ($neu !== null) $o .= '<div class="aw-kasten"><div><p><strong>Das Bundesland hat sich geändert: ' . self::h($neu['name']) . '.</strong> Hier gelten noch die Regeln für ' . self::h($name) . '. Nach dem Umstellen sind sie abgeschaltet, nicht gelöscht.</p>' . self::form('land', [], '<button class="primary" data-frage="Auf ' . self::h($neu['name']) . ' umstellen?">Auf ' . self::h($neu['name']) . ' umstellen</button>') . '</div></div>';
         $f = '<div class="form-zwei"><label>Fachrichtung' . self::wahl(Einst::fach()) . '</label><div><p><strong>Bundesland: ' . ($land === null ? 'noch nicht bekannt' : self::h($name)) . '</strong></p><p class="muted">Kommt aus Praxis → Öffnungszeiten, Feiertage.</p></div></div>';
-        $v = Pakete::vertraege((string)$land, $fach); $da = self::vorkommen(); $gewaehlt = Einst::vertraegeGewaehlt(); $an = $gewaehlt ? Einst::vertraege() : (array_values(array_intersect(array_map('strval', array_keys($v)), $da)) ?: array_map('strval', array_keys($v)));
+        $v = Pakete::vertraege((string)$land, $fach); $da = Einst::vorkommen(); $gewaehlt = Einst::vertraegeGewaehlt(); $an = $gewaehlt ? Einst::vertraege() : (array_values(array_intersect(array_map('strval', array_keys($v)), $da)) ?: Einst::vertraege());
+        $erst = $gewaehlt ? [] : array_values(array_diff_key($v, array_flip(Einst::vertraege())));
         if ($v) {
-            $f .= '<fieldset><legend>HZV-Verträge</legend><p class="muted">' . ($gewaehlt ? 'Regeln und Beträge gelten nur für die Verträge mit Haken.' : 'Noch nicht festgelegt, bis dahin gelten alle.' . (array_intersect($da, array_keys($v)) ? ' Vorgeschlagen sind die, die in Ihren Zahlen vorkommen.' : '')) . '</p><input type="hidden" name="mit_vertraegen" value="1"><div class="aw-haken">';
+            $f .= '<fieldset><legend>HZV-Verträge</legend><p class="muted">' . ($gewaehlt ? 'Regeln und Beträge gelten nur für die Verträge mit Haken.' : ($erst ? 'Noch nicht festgelegt. Bis dahin gelten alle außer ' . self::h(implode(' und ', $erst)) . '. ' . (count($erst) === 1 ? 'Dieser zählt, sobald er in Ihrer HZV-Statistik vorkommt' : 'Diese zählen, sobald sie in Ihrer HZV-Statistik vorkommen') . ' oder Sie den Haken setzen.' : 'Noch nicht festgelegt, bis dahin gelten alle.') . (array_intersect($da, array_keys($v)) ? ' Vorgeschlagen sind die, die in Ihren Zahlen vorkommen.' : '')) . '</p><input type="hidden" name="mit_vertraegen" value="1"><div class="aw-haken">';
             foreach ($v as $id => $n) $f .= '<label class="check"><input type="checkbox" name="vertrag[]" value="' . self::h((string)$id) . '"' . (in_array((string)$id, $an, true) ? ' checked' : '') . '> <span>' . self::h($n) . (in_array((string)$id, $da, true) ? ' <small class="muted">kommt in Ihren Zahlen vor</small>' : '') . '</span></label>';
             $f .= '</div></fieldset>';
         } elseif ($land !== null && isset(Pakete::faecher()[$fach])) $f .= '<p class="muted">Für dieses Bundesland gibt es noch kein HZV-Paket.</p>';
@@ -77,7 +78,7 @@ final class EinstAnsicht extends Ansicht {
             foreach ([['bund', '', ''], ['kv', (string)$land, ''], ...array_map(static fn(string $x): array => ['hzv', (string)$land, $x], Einst::vertraege())] as [$art, $l, $x]) {
                 if ($art !== 'bund' && $l === '' || ($d = Pakete::zum(Pakete::reihe($art, $fach, $l, $x), Quartal::laufend())) === null) continue;
                 $quelle = $d['quellen']['anlage'] ?? null;
-                $o .= '<li><div><span><strong>' . self::h($d['name']) . '</strong><small>Gilt ab ' . Quartal::name($d['von']) . ', geprüft bis ' . Quartal::name($d['geprueft_bis']) . ', zuletzt am ' . Quartal::tag($d['geprueft_am']) . '. Quelle: ' . ($quelle !== null ? ZuschlagAnsicht::quelle($quelle) : implode(', ', array_unique(array_map(ZuschlagAnsicht::quelle(...), array_slice(array_values(array_column($d['quellen'], null, 'name')), 0, 3))))) . '</small></span></div></li>';
+                $o .= '<li><div><span><strong>' . self::h($d['name']) . '</strong><small>Gilt ab ' . Quartal::name($d['von']) . ', geprüft bis ' . Quartal::name($d['geprueft_bis']) . ', zuletzt am ' . Quartal::tag($d['geprueft_am']) . '. Quelle: ' . ($quelle !== null ? ZuschlagAnsicht::quelle($quelle) : implode(', ', array_unique(array_map(ZuschlagAnsicht::quelle(...), array_slice(array_values(array_column($d['quellen'], null, 'name')), 0, 3))))) . ($art === 'hzv' && ($k = Pakete::zum(Pakete::alle()["kranz/$l/$x"] ?? [], Quartal::laufend())) !== null ? '; ' . ZuschlagAnsicht::quelle($k['quellen']['kranz']) : '') . '</small></span></div></li>';
             }
             $o .= '</ul>';
         } elseif (Einst::gefragt()) $o .= '<p class="muted">Für Ihre Fachrichtung gibt es noch kein Paket. Alles steht unter „Sonstige“ mit dem Text aus T2med.</p>';
@@ -86,8 +87,6 @@ final class EinstAnsicht extends Ansicht {
         foreach ($g->belege() as $n => $b) $belege .= '<p class="muted"><strong>' . self::h((string)$n) . ':</strong> ' . self::h($b) . '</p>';
         return $o . ($belege !== '' ? '<details class="how"><summary>Woher die Zuordnung kommt</summary>' . $belege . '</details>' : '');
     }
-    /** Verträge, über die laut Statistik oder Sicherung abgerechnet wurde. @return list<string> */
-    private static function vorkommen(): array { return array_values(array_unique(array_map(static fn(array $z): string => Gruppen::stamm((string)$z['vertrag']), Speicher::zeilen("SELECT DISTINCT z.vertrag FROM zeilen z JOIN einlesungen e ON e.id = z.einlesung WHERE e.aktiv = 1 AND e.bereich = 'hzv'")))); }
 
     /** Drei Bereiche: Zuschläge der KV (ohne deren Regeln nur „Angaben zur Praxis“), HZV-Pauschalen (nur mit HZV), Beträge */
     private static function zuschlaege(\PraxisherzModul $k, array $in): string {

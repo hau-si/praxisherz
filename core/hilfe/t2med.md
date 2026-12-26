@@ -14,7 +14,7 @@ Die Verbindung selbst richten Sie einmal ein: [T2med verbinden](/hilfe/installat
 ## Woher kommen die Daten? {#quelle}
 Jede Karte in den Einstellungen nennt ihre Quelle. Eine Übersicht mit „an“ und „aus“ steht oben auf [Einrichtung → T2med](/verwaltung/t2med#woher).
 
-- **aus der T2med-Sicherung:** Der Praxisherz-Agent am T2med-Server liest nachts die Datensicherung, er liest nur. Die Zahlen sind deshalb von gestern.
+- **aus der T2med-Sicherung:** Der Praxisherz-Agent am T2med-Server liest nachts die Datensicherung, er liest nur. Die Zahlen sind deshalb von gestern. Dazu gehört auch, welche DMP-Dokumentationen noch [nicht verschickt](/hilfe/auswertung#dmp) sind.
 - **per FHIR:** Das ist die Schnittstelle von T2med. Sie wirkt sofort, in beide Richtungen.
 - **per GDT:** Bei jedem Aufruf geht eine kleine Datei über den PC hin und her.
 - **aus einer Datei:** Sie haben etwas aus T2med gespeichert oder gedruckt und hier eingelesen.

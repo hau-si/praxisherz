@@ -763,7 +763,7 @@ Der Praxisherz-Agent liest künftig auf diesem Server nachts die Datei der letzt
 Diese Zuordnungsdatei erlaubt:
 `
 	if z.darf("summen") {
-		t += "\n- SUMMEN: An Praxisherz gehen Summen je Quartal, Ziffer, Vertrag und Arztkürzel, dazu Fallzahlen. Keine Angaben zu einzelnen Patienten.\n"
+		t += "\n- SUMMEN: An Praxisherz gehen Summen je Quartal, Ziffer, Vertrag und Arztkürzel, dazu Fallzahlen und die Zahl der DMP-Dokumentationen je Programm: erste und folgende, Abstand zur vorigen und ob rechtzeitig verschickt. Keine Angaben zu einzelnen Patienten.\n"
 	}
 	if z.darf("verzeichnis") {
 		t += "\n- PATIENTENVERZEICHNIS, mit Namen: An Praxisherz gehen je Patient Nummer, Name, Geburtsdatum, Geschlecht, Telefon, E-Mail, Anschrift, gesetzlich oder privat, HZV-Verträge, chronisch krank, Pflegegrad und Sterbedatum. Dazu die Namen der Pins mit der Zahl der Patienten und je Patient ja oder nein, ob er einen Pin trägt, den Sie in Praxisherz ausgewählt haben. Wenn Sie es in Praxisherz so wählen, gehen nur Patienten mit einer Abrechnungsziffer mit, die übrigen bleiben hier. Der Agent liest dafür auch Leistungstage, Fälle und Termine; an Praxisherz gehen daraus nur Arztkürzel mit der Zahl der Patienten und die Zahl der Ausgelassenen.\n"

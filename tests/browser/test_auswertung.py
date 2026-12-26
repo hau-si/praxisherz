@@ -280,7 +280,7 @@ class Patienten(Auswertung):
         self.assertEqual(self.fehler, [])
 
     def test_breite(self):
-        for pfad in ('/ziffern?ansicht=vergleich', '/ziffern?ansicht=vergleich&z=35100&arzt=MM', '/ziffern?ansicht=grenzen&g=03230',
+        for pfad in ('/ziffern?ansicht=vergleich', '/ziffern?ansicht=vergleich&z=35100&arzt=MM', '/ziffern?ansicht=grenzen', '/ziffern?ansicht=grenzen&g=03230',
                      '/ziffern?ansicht=grenzen&g=35110', '/einlesen', '/uebersicht', '/uebersicht?k=hzv',
                      '/patienten?b=quartal', '/patienten/suche?z=03220', '/patienten/listen?l=dmp', '/patienten/regeln', '/sicherung'):
             for breite in (390, 820, 1440):
@@ -338,7 +338,7 @@ class Uebersicht(Auswertung):
         self.assertEqual(self.fehler, [])
 
     def test_breite(self):
-        for pfad in ('/uebersicht', '/uebersicht?k=faelle'):
+        for pfad in ('/ziffern?ansicht=grenzen', '/uebersicht', '/uebersicht?k=faelle'):
             for breite in (390, 820, 1100, 1440):
                 with self.subTest(pfad=pfad, breite=breite):
                     s = self.seite(pfad, breite)

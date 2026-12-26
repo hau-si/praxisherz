@@ -19,6 +19,7 @@ final class Angaben {
         'einwilligung' => ['Praxis', 'ja', 'Digitaler Schriftverkehr mit der KV (Einwilligung)', 'Dann sind die Verwaltungskosten niedriger. Ohne Haken gilt der höhere Satz.', [], false],
         'ti_fehlt' => ['Praxis', 'wahl', 'TI-Pauschale: fehlende Anwendungen', 'Notfalldaten, Medikationsplan, ePA, eAU, E-Rezept, eArztbrief. Fehlt eine, gibt es die Hälfte, ab zwei nichts.', [], ['0' => 'keine fehlt', '1' => 'eine fehlt', '2' => 'zwei oder mehr fehlen']],
         'napa' => ['Zuschläge', 'ja', 'NäPa von der KV genehmigt', 'Zuschlag 03060 und 03061 zu Versicherten- und Versorgungspauschale.', [], false],
+        'programme' => ['Zuschläge', 'ja', 'Die Praxis nimmt an Behandlungsprogrammen (DMP) teil', 'Zum Beispiel für Diabetes, KHK, Asthma oder COPD. Bei „nein“ fragt Praxisherz nicht mehr nach den Dokumentationen.', [], false],
         'labor_fallwert' => ['Zuschläge', 'komma', 'Laborfallwert in Euro', 'Steht im Honorarbescheid. Bis 1,42 € gibt es den vollen Laborbonus, ab 3,37 € keinen.', [], 100],
         'labor_bonus' => ['Zuschläge', 'komma', 'oder Laborbonus in Prozent', 'Geht dem Fallwert vor. 0 = kein Bonus.', [], 100],
         'labor_quote' => ['Zuschläge', 'komma', 'Auszahlungsquote des Laborbonus in Prozent', 'Leer bedeutet 100.', [], 100],
@@ -50,9 +51,13 @@ final class Angaben {
             $stufen = Rechnung::stufen($x);
             foreach ($stufen as $i => $s) $f['k' . ($i + 1) . ".$v"] = ['ganz', 'Patienten mit Kontakt, ' . $s, $i === 0 ? self::KONTAKT : '', 99999];
             if (!$stufen) $f["k.$v"] = ['ganz', 'Patienten mit Kontakt', self::KONTAKT, 99999];
-            $f["c.$v"] = ['ganz', 'Chroniker', 'Freiwillig. Leer: Anzahl der ' . implode(', ', $x['chroniker']) . ' aus der Statistik.', 99999];
+            $f["c.$v"] = ['ganz', 'Chroniker', $x['chroniker'] ? 'Freiwillig. Leer: Anzahl der ' . implode(', ', $x['chroniker']) . ' aus der Statistik.' : 'Patienten mit Chronikerpauschale. T2med meldet diese Zahl für den Vertrag nicht.', 99999];
             foreach ($x['posten'] as $p) if (isset($p['anteil'], $p['auch'])) $f["g.$v"] = ['ganz', 'Patienten mit ' . implode(' oder ', $p['auch']), 'Freiwillig, erhöht nur die Obergrenze bei der Psychosomatik.', 99999];
+            if ($x['deckel'] ?? false) $f += ["kz.$v" => ['komma', 'Kürzung wegen der Obergrenze', 'Freiwillig. Euro laut Abrechnungsnachweis, erste Seite: „Kürzung aufgrund vertraglicher Obergrenze“. Wurde nichts gekürzt: 0 eintragen.', 999999],
+                "kb.$v" => ['komma', 'Gesamtsumme vor der Kürzung', 'Freiwillig. Euro laut Abrechnungsnachweis, erste Seite: „Gesamtsumme“. Daraus rechnet Praxisherz den Anteil und schätzt damit Quartale ohne Nachweis.', 999999],
+                "kg.$v" => ['komma', 'Obergrenze je Eingeschriebenem', 'Freiwillig. Euro laut Abrechnungsnachweis. Geht dem Betrag aus dem Vertrag vor.', 1000]];
             foreach ($x['posten'] as $p) if ($p['art'] === 'angabe') $f["{$p['feld']}.$v"] = ['ganz', $p['name'], 'Freiwillig. Steht nicht in der Statistik.', 9999];
+            foreach ($x['posten'] as $p) if (isset($p['hilfe'])) { $n = $stufen ? "k1.$v" : "k.$v"; $f[$n][2] .= ' ' . $p['hilfe']; }
             $aus[$v] = $f;
         }
         return $aus;
@@ -77,6 +82,7 @@ final class Angaben {
         foreach (self::FELDER as $n => $f) {
             // Ohne Regeln der KV wirken nur noch diese beiden: Auslastung bei der Prüfzeit und Ziffern nur für Einzelpraxen
             if (!$kv && self::ORT[$f[0]] === 'kv') { if (!in_array($n, ['aerzte', 'bag'], true)) continue; if ($n === 'bag') $f[3] = 'Dann fehlen unter „Noch nie abgerechnet“ die Ziffern, die nur für Einzelpraxen gelten.'; }
+            if ($n === 'programme' && Regelwerk::dmpFristen(max(Quartal::laufend(), Regelwerk::ab('kv')[0] ?? '')) === []) continue;
             if ($n === 'verband') $aus += $eigene;
             if ($f[4] !== [] && !($f[4] === ['*'] ? $da : array_intersect_key(array_flip($f[4]), $schalter))) continue;
             if ($n === 'psycho') $f[3] .= ' Gilt für ' . implode(', ', array_unique($je['psycho'])) . '.';
@@ -151,7 +157,7 @@ final class Angaben {
     }
     /** „5“, „5,00“, „0.127404“ → „5,00“ */
     public static function komma(string $w, string $name): string {
-        $w = trim((string)preg_replace('/[€%\s\x{A0}]+/u', '', $w));
+        $w = trim((string)preg_replace('/[€%\s\x{A0}]+/u', '', $w)); if (preg_match('/^\d{1,3}(\.\d{3})+,\d{1,2}$/D', $w)) $w = str_replace('.', '', $w);      // „2.145,50“
         if (!preg_match('/^\d{1,6}([.,]\d{1,6})?$/D', $w) || preg_match('/^[1-9]\d*\.\d{3}$/D', $w)) throw new \InvalidArgumentException($name . ': Bitte eine Zahl wie 5 oder 5,50 eintragen.');
         return str_replace('.', ',', $w);
     }
@@ -165,9 +171,34 @@ final class Angaben {
     public static function quartalSpeichern(string $q, array $in, ?Regelstand $hzv): void {
         $f = [];
         foreach (self::jeQuartal(self::vertraege(), $hzv) as $wo => $b) foreach ($b as $n => $x) $f[$n] = [$x[0], ($wo === 'KV' ? '' : ($hzv->daten['vertraege'][$wo]['name'] ?? $wo) . ', ') . $x[1], $x[3]];
-        if (!Zahl::$geld) unset($f['hzv_satz']);      // steht dann nicht im Formular und bleibt, wie es ist
+        if (!Zahl::$geld) $f = array_filter($f, static fn(string|int $n): bool => !self::euro((string)$n), ARRAY_FILTER_USE_KEY);      // steht dann nicht im Formular und bleibt, wie es ist
         $neu = self::lesen($f, $in);
+        foreach ($neu as $n => $w) if (str_starts_with((string)$n, 'kz.') && $w > 0 && isset($neu[$b = 'kb.' . substr((string)$n, 3)]) && $w >= $neu[$b]) throw new \InvalidArgumentException($f[$n][1] . ': Die Kürzung muss kleiner sein als die Gesamtsumme.');
         Speicher::schreiben(static function () use ($q, $f, $neu): void { Einst::setzen('quartal:' . $q, $neu + array_diff_key(self::quartal($q), $f)); });
+    }
+    /** Euro-Angaben zum Quartal: nur mit dem Recht auf Beträge */
+    public static function euro(string $n): bool { return $n === 'hzv_satz' || preg_match('/^k[zbg]\./', $n) === 1; }
+    /**
+     * Kürzung wegen der Obergrenze eines HZV-Vertrags: aus dem Nachweis dieses Quartals, sonst der Anteil aus dem letzten davor (höchstens zwei Jahre alt).
+     * @return array{quartal:string, betrag:?float, prozent:?float}|null betrag nur aus dem Nachweis dieses Quartals
+     */
+    public static function kuerzung(string $v, string $q): ?array {
+        for ($i = 0; $i <= 8; $i++) {
+            $a = self::quartal($x = Quartal::minus($q, $i)); if (!isset($a["kz.$v"])) continue;
+            $p = (float)$a["kz.$v"] === 0.0 ? 0.0 : (($b = (float)($a["kb.$v"] ?? 0)) > 0 ? $a["kz.$v"] / $b * 100 : null);
+            if ($i === 0) return ['quartal' => $x, 'betrag' => (float)$a["kz.$v"], 'prozent' => $p];
+            if ($p !== null) return ['quartal' => $x, 'betrag' => null, 'prozent' => $p];
+        }
+        return null;
+    }
+    /** Obergrenze laut Nachweis; aus einem früheren Quartal nur, wenn sie damals vom Vertrag abwich. @return array{wert:float, quartal:string}|null */
+    public static function obergrenze(string $v, string $q): ?array {
+        for ($i = 0; $i <= 8; $i++) {
+            $w = self::quartal($x = Quartal::minus($q, $i))["kg.$v"] ?? null; if ($w === null || $w <= 0) continue;
+            $o = $i === 0 ? null : (Regelwerk::hzvGrenzen($x)[$v]['obergrenze'] ?? null);
+            return $o !== null && $w >= $o['von'] && $w <= $o['bis'] ? null : ['wert' => (float)$w, 'quartal' => $x];
+        }
+        return null;
     }
     /** Eigener Wert der Fachgruppe je KV-Fall; leer = der veröffentlichte gilt */
     public static function vergleichSpeichern(string $wert, string $q): void {

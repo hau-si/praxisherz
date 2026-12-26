@@ -70,6 +70,34 @@ foreach ($pal as &$x) if ($x['nr'] === '61815') $x['dauer'][] = ['J44.80', 'G'];
 Patienten::erledigen($k, $n('61815'), $m, $q, 'jahr', 'Dr. Erika Beispiel'); $db = new PDO("sqlite:$dir/daten/patient/patient.db"); $db->exec("UPDATE erledigt SET zeit = zeit - 366 * 86400 WHERE art = 'jahr'"); $db = null; Patienten::zuruecksetzen(); check(in_array($m, $regeln('61815'), true), 'nach zwölf Monaten wieder da');
 Patienten::erledigen($k, $n('61815'), $m, $q, 'jahr', 'Dr. Erika Beispiel'); Patienten::wieder($n('61815'), $m, $q); check(in_array($m, $regeln('61815'), true), 'wieder geöffnet'); $senden('9', $neu, '2026-12-20T03:30:00Z');
 
+// ---- AOK: 0002 und 0003 schließen sich aus. Die Frage nach der 0003 wartet, bis die nach der 0002 beantwortet ist
+$um = static function (string $v, array $d, array $tage, string $davor, string $s, string $stand) use ($neu, $senden, $q): void {
+    $z = static fn(string $quartal, array $tage, array $d = []): array => ['q' => $quartal, 'b' => 'hzv', 'v' => $v, 'l' => array_map(static fn(string $t, string $x): array => [$t, 1, explode(' ', $x), 'persoenlich'], array_keys($tage), $tage), 'd' => $d, 'gesichert' => $d !== []];
+    $l = $neu; foreach ($l as &$x) if ($x['nr'] === '61931') $x = ['faelle' => [$z($q, $tage, $d), ...array_map(static fn(int $i): array => $z(Quartal::minus($q, $i), [Quartal::beginn(Quartal::minus($q, $i)) => $davor]), [1, 2, 3, 4])], 'dauer' => [], 'hzv' => [[$v, 'aktiv', Quartal::minus($q, 6)]]] + $x; unset($x);
+    check($senden($s, $l, $stand)['ok'], "Lieferung $s");
+};
+$um('AOK_BY_HZV', [['C18.7', 'G'], ['I10.90', 'G']], ['2026-10-05' => '0000', '2026-11-10' => '35110'], '0000 0003', 'e', '2026-12-20T03:31:00Z'); $r = $regeln('61931');
+check(in_array('hzv-onkologie', $r, true) && !in_array('hzv-chroniker-aok', $r, true), 'erst die 0002: ' . json_encode($r)); Patienten::erledigen($k, $n('61931'), 'hzv-onkologie', $q, 'geprueft', 'Dr. Erika Beispiel');
+check(in_array('hzv-chroniker-aok', $regeln('61931'), true), 'danach die 0003: ' . json_encode($regeln('61931'))); Patienten::wieder($n('61931'), 'hzv-onkologie', $q); check(!in_array('hzv-chroniker-aok', $regeln('61931'), true), 'wieder geöffnet: die 0003 wartet');
+$weg = static function (string $w) use ($dir): void { $db = new PDO("sqlite:$dir/patienten/patienten.sqlite"); $db->exec("UPDATE patienten SET weg = '$w' WHERE nummer = '61931'"); $db = null; PraxisherzAuswertung\Auslassen::zuruecksetzen(); Patienten::zuruecksetzen(); };
+$weg('hand'); check(!in_array('hzv-onkologie', $regeln('61931'), true) && in_array('hzv-chroniker-aok', $regeln('61931'), true), 'nicht mehr bei uns: auf eine ausgelassene Frage wartet nichts'); $weg('');
+// ---- Mehrere Leistungen in einer Frage: „geprüft“ bleibt, wenn eine davon eingetragen wird; kommt eine dazu, steht die Frage wieder da
+$tk = static fn(string $z, string $s, string $stand) => $um('TK_HZV', [['E11.90', 'G']], ['2026-10-05' => $z], '0000', $s, $stand); $f = 'hzv-diabetes-frueh';
+$offen = static fn(): array => array_column(Patienten::treffer($k, $q)[$n('61931')]['offen'] ?? [], 'ziffern', 'kennung')[$f] ?? [];
+$tk('0000', 'f', '2026-12-20T03:32:00Z'); check($offen() === ['3001', '3002', '3004'], 'offen: ' . json_encode($offen())); Patienten::erledigen($k, $n('61931'), $f, $q, 'geprueft', 'Dr. Erika Beispiel');
+$tk('0000 3001', '1', '2026-12-20T03:33:00Z'); check($offen() === [] && in_array($f, $regeln('61931', 'fertig'), true), 'geprüft bleibt geprüft');
+Patienten::wieder($n('61931'), $f, $q); check($offen() === ['3002', '3004'], 'zwei übrig'); Patienten::erledigen($k, $n('61931'), $f, $q, 'geprueft', 'Dr. Erika Beispiel'); $tk('0000', '2', '2026-12-20T03:34:00Z'); check($offen() === ['3001', '3002', '3004'], 'eine Leistung mehr offen: wieder da');
+// ---- „Noch nie abgerechnet“: Die Patienten passen zu dem, was in ihrem Vertrag noch nie dabei war
+$passt = static function (array $z) use ($k, $q, $n): bool {
+    Speicher::tun("UPDATE einlesungen SET aktiv = 0 WHERE bereich = 'hzv'"); Speicher::tun("INSERT INTO einlesungen(quartal, bereich, zeit, stand, voll, wer, pruef, zeilen, summe, lauf, aktiv, quelle, inhalt, zuordnung, offen) VALUES('2026-3','hzv',?,'2026-12-19',1,'x',?,1,0,'',1,'datei','','',0)", [time(), bin2hex(random_bytes(8))]); $id = (int)Speicher::pdo()->lastInsertId();
+    foreach ($z as [$v, $x]) Speicher::tun("INSERT INTO zeilen(einlesung, vertrag, ziffer, abr, text, anzahl, summe, punkte, offen) VALUES(?,?,?,'','',1,0,0,0)", [$id, $v, $x]);
+    PraxisherzAuswertung\NochNie::lesen($q); return isset(Patienten::neu($k, $q, 'neu-hzv-diabetes-folgen')[$n('61931')]);
+};
+$alle = static fn(string $v): array => array_map(static fn(string $x): array => [$v, $x], ['0000', '3001', '3002', '3004']);
+check($passt([['TK_HZV', '0000']]) && $passt([['TK_HZV', '0000'], ['TK_HZV', '3001']]) && $passt([['TK_HZV', '0000'], ...$alle('EK_BY_HZV')]), 'passt, auch wenn ein anderer Vertrag die Ziffern schon hat'); check(!$passt([...$alle('TK_HZV'), ['TK_HZV', '3003'], ['TK_HZV', '2901'], ['EK_BY_HZV', '0000']]), 'nur im anderen Vertrag noch nie dabei: gehört nicht dazu');
+$tk('0000 3003', '4', '2026-12-20T03:34:30Z'); check($passt([['TK_HZV', '0000']]) && !$passt([...$alle('TK_HZV'), ['TK_HZV', '2901']]), 'übrig ist nur, was er dieses Jahr schon hatte');
+Speicher::tun("UPDATE einlesungen SET aktiv = 0 WHERE bereich = 'hzv'"); $senden('3', $neu, '2026-12-20T03:35:00Z');
+
 // ---- Suche und Listen
 $s = static fn(string $g, string $z = '', string $art = '', bool $da = false): array => array_column(Ziffernsuche::finden($k, $q, compact('g', 'z', 'art', 'da')), 'nr');
 check(in_array('61410', $s('geriatrie', '', 'moeglich'), true) && $s('geriatrie', '', 'frueher') === [], 'Geriatrie: möglich, nie abgerechnet');

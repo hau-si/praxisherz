@@ -333,7 +333,8 @@ type sVorgaben struct {
 		Grenze  int            `json:"grenze"`
 		Minuten map[string]int `json:"minuten"`
 	} `json:"zeit"`
-	Pruef string `json:"-"`
+	Dmp   *sDmpVorgabe `json:"dmp"` // nil = das Modul kennt das Feld nicht, also nie schicken
+	Pruef string       `json:"-"`
 }
 
 var (
@@ -386,6 +387,9 @@ func vorgabenLesen(roh []byte) (*sVorgaben, error) {
 				return nil, falsch
 			}
 		}
+	}
+	if v.Dmp != nil && !v.Dmp.gueltig() {
+		return nil, falsch
 	}
 	v.Pruef = pruef16(roh)
 	return &v, nil

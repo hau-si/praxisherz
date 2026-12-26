@@ -147,12 +147,11 @@ final class VerlaufAnsicht extends Ansicht {
         return $aus;
     }
     private static function grenzen(array $x, string $q): string {
-        $o = '<section class="card aw-grenzen"><h2>Grenzen im Quartal</h2>'; $liste = self::grenzenListe($x);
+        $o = '<section class="card aw-grenzen"><h2>Grenzen im Quartal</h2>'; $liste = GrenzeAnsicht::alle($x);
         if (!$liste) return $o . '<p class="muted">Dafür braucht es die EBM-Statistik dieses Quartals.</p></section>';
         $o .= $x['laufend'] ? '<p class="muted">Bisheriger Stand, das Quartal läuft noch.</p>' : '';
-        foreach ($liste as $l) $o .= '<div class="aw-grenze"><p><a href="' . self::a('/ziffern?' . http_build_query(['q' => $q, 'ansicht' => 'grenzen', 'g' => $l['g']])) . '"><strong>' . $l['name'] . '</strong></a> <span class="muted">' . $l['zahl'] . '</span> ' . \PraxisherzModul::hilfe($l['satz']) . ($l['marke'] !== '' ? '<span class="tag ' . ($l['warn'] ? 'warn' : 'ok') . '">' . $l['marke'] . '</span>' : '') . '</p>' . ($l['anteil'] === null ? (self::$r['admin'] ? '<p class="muted"><a href="' . self::a('/einstellungen#f-aerzte') . '">Zahl der Ärzte eintragen</a>, dann steht hier die Grenze.</p>' : '') : Balken::grenze($l['anteil'], $l['warn'])) . '</div>';
-        if (($w = Warnung::stand(Warnung::neuestes() ?? $q)) !== null && $w['stufe'] === 'gelb') $o .= '<p class="aw-hin">' . self::h(Warnung::satz($w)) . ' <a href="' . self::a('/ziffern?' . http_build_query(['q' => $w['q'], 'ansicht' => 'vergleich'])) . '">Ansehen</a></p>';
-        if (($n = $x['n']) && $n['35100'] + $n['35110'] > 0) $o .= '<p class="muted aw-satz">Psychosomatik KV: 35100 ' . Zahl::mal($n['35100']) . ', 35110 ' . Zahl::mal($n['35110']) . '. Eine Höchstzahl je Praxis gibt es dafür nicht.</p>';
+        $o .= GrenzeAnsicht::zeilen($liste, $q) . (array_filter($liste, static fn(array $l): bool => isset($l['schnitt'])) ? '<p class="muted aw-satz">Der Betrag je Eingeschriebenem gilt im Durchschnitt aller Ärzte eines Vertrags, nicht für Ihre Praxis allein.</p>' : '');
+        if (($w = Warnung::stand(Warnung::neuestes() ?? $q)) !== null && $w['stufe'] === 'gelb' && $w['q'] !== $q) $o .= '<p class="aw-hin">' . self::h(Warnung::satz($w)) . ' <a href="' . self::a('/ziffern?' . http_build_query(['q' => $w['q'], 'ansicht' => 'vergleich'])) . '">Ansehen</a></p>';
         if ($a = self::aerzte($q)) {
             $p = Pruefzeit::paket(); $o .= '<h3>Prüfzeit je Arzt</h3><table class="aw-aerzte"><thead><tr><th>Arzt</th><th class="z">Stunden</th><th class="z">Tage über ' . $p['stunden_tag'] . ' Std.</th></tr></thead><tbody>';
             foreach ($a as $name => $y) $o .= '<tr><td>' . self::h((string)$name) . ($y['std'] > $p['stunden_quartal'] || ($y['tage'] ?? 0) >= $p['tage'] ? ' <span class="tag warn">auffällig</span>' : '') . '</td><td class="z">' . Zahl::tausend((int)round($y['std'])) . '</td><td class="z">' . ($y['tage'] ?? '–') . '</td></tr>';

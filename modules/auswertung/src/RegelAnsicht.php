@@ -34,9 +34,10 @@ final class RegelAnsicht extends PatientenAnsicht {
         return implode('', array_map(static fn(string $t, array $l): string => sprintf($t, count($je) > 1 ? '<strong>' . self::h(implode(', ', $l)) . ':</strong> ' : ''), array_keys($je), $je));
     }
     private static function angaben(array $paket, array $aus): string {
-        $f = '<fieldset><legend>Vorhandene Genehmigungen</legend><p class="muted">Ohne Auswahl fragt Praxisherz nach allen. Mit Auswahl nur nach diesen, und es sagt, wenn eine Ziffer ohne Genehmigung dasteht.</p><div class="aw-haken">';
-        foreach ($paket['qualifikationen'] ?? [] as $id => $x) $f .= '<label class="check"><input type="checkbox" name="genehmigung[]" value="' . self::h((string)$id) . '"' . (in_array($id, $aus['qualifikationen'], true) ? ' checked' : '') . '> <span>' . self::h($x['name']) . '</span></label>';
-        $f .= '</div></fieldset>';
+        $f = '<fieldset><legend>Vorhandene Genehmigungen</legend><p class="muted">Ohne Auswahl fragt Praxisherz nach allen, bei den Zusatzmodulen der HZV erst nach Ihrem Kreuz. Mit Auswahl nur nach diesen, und es sagt, wenn eine Ziffer ohne Genehmigung dasteht.</p><div class="aw-haken">';
+        $haken = static function (bool $ja) use ($paket, $aus): string { $f = ''; foreach ($paket['qualifikationen'] ?? [] as $id => $x) if (!empty($x['erst_ja']) === $ja) $f .= '<label class="check"><input type="checkbox" name="genehmigung[]" value="' . self::h((string)$id) . '"' . (in_array($id, $aus['qualifikationen'], true) ? ' checked' : '') . '> <span>' . self::h($x['name']) . '</span></label>'; return $f; };
+        $f .= $haken(false) . '</div></fieldset>';
+        if ($m = $haken(true)) $f .= '<fieldset><legend>Module und Geräte für die HZV</legend><p class="muted">Danach fragt Praxisherz erst, wenn Sie es hier ankreuzen.</p><div class="aw-haken">' . $m . '</div></fieldset>';
         foreach (RegelEinst::EIGENE as $id => [$name, $text]) $f .= '<label>' . $name . '<input name="eigene[' . $id . ']" maxlength="300" autocomplete="off" value="' . self::h(implode(', ', $aus['gruppen'][$id] ?? [])) . '"><small class="muted">' . $text . '</small></label>';
         return '<details class="fold" id="angaben" data-symbol="einstellungen"><summary><h2>Angaben der Praxis</h2><span class="muted">' . (count($aus['qualifikationen']) + count($aus['gruppen']) > 0 ? 'eingetragen' : 'noch nichts eingetragen') . '</span></summary><div class="fold-body">' . self::form('regel-angaben', [], $f . '<p><button class="primary">Speichern</button></p>', 'aw-angaben') . '</div></details>';
     }

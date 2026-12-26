@@ -10,7 +10,7 @@ check(Quartal::laufend() === '2026-4' && Quartal::abgeschlossen() === '2026-3' &
 check(Quartal::wahl()[0] === '2026-4' && count(Quartal::wahl()) === 21 && !Quartal::gueltig('2026-5') && !Quartal::gueltig(['x']) && Quartal::name('2026-3') === '3. Quartal 2026', 'Auswahl');
 
 // ---- Pakete und Gruppen
-check(Pakete::faecher() === ['hausarzt' => 'Hausarzt'] && count(Pakete::vertraege('BY', 'hausarzt')) === 6 && Pakete::vertraege('HE', 'hausarzt') === [], 'Pakete');
+check(Pakete::faecher() === ['hausarzt' => 'Hausarzt'] && count(Pakete::vertraege('BY', 'hausarzt')) === 8 && Pakete::vertraege('HE', 'hausarzt') === [], 'Pakete');
 check(!Einst::gefragt(), 'noch nicht gefragt');
 check((new Gruppen())->gruppe('ebm', '', '03230') === 'sonstige' && (new Gruppen())->name('ebm', '', '03230', 'Ein Text') === 'Ein Text' && (new Gruppen())->vertrag('TK_HZV') === 'TK_HZV', 'ohne Paket: Sonstige mit eigenem Text');
 praxis();

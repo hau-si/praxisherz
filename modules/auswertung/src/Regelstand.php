@@ -8,10 +8,10 @@ namespace PraxisherzAuswertung;
  */
 final class Regelstand {
     public const SICHER = ['belegt', 'naeherung', 'unsicher'];
-    private const ARTEN = ['kv' => ['grund', 'zuschlag', 'fest', 'video', 'video_pauschale', 'napa', 'je', 'je_fall', 'labor', 'sicherstellung', 'je_euro', 'ohne_betrag', 'zone', 'deckel_punkte', 'deckel_euro'], 'hzv' => ['e', 'k', 'c', 'je', 'angabe']];
+    private const ARTEN = ['kv' => ['grund', 'zuschlag', 'fest', 'video', 'video_pauschale', 'napa', 'je', 'je_fall', 'labor', 'sicherstellung', 'je_euro', 'ohne_betrag', 'zone', 'deckel_punkte', 'deckel_euro', 'dmp'], 'hzv' => ['e', 'k', 'c', 'je', 'angabe']];
     /** Was jede Art braucht, damit Rechnung.php nie auf eine Lücke stößt */
     private const BRAUCHT = ['grund' => ['basis', 'punkte', 'klein', 'gross'], 'zuschlag' => ['basis', 'punkte', 'ziffern'], 'fest' => ['basis', 'punkte'], 'video' => ['von', 'prozent'], 'video_pauschale' => ['prozent'], 'napa' => ['punkte', 'hoechst', 'hzv', 'ziffern'], 'je' => ['zaehler'], 'je_fall' => ['punkte'],
-        'labor' => ['punkte', 'voll', 'null'], 'je_euro' => ['zaehler'], 'ohne_betrag' => ['zaehler'], 'zone' => ['zaehler', 'minus', 'betrag'], 'deckel_punkte' => ['zaehler', 'punkte', 'je'], 'deckel_euro' => ['zaehler', 'betrag'], 'angabe' => ['feld']];
+        'labor' => ['punkte', 'voll', 'null'], 'je_euro' => ['zaehler'], 'ohne_betrag' => ['zaehler'], 'zone' => ['zaehler', 'minus', 'betrag'], 'deckel_punkte' => ['zaehler', 'punkte', 'je'], 'deckel_euro' => ['zaehler', 'betrag'], 'angabe' => ['feld'], 'dmp' => ['programme', 'ziffern']];
     /** Allgemeine Angaben der Praxis; dazu kommen je Vertrag die aus seinem Abschnitt „angaben“ */
     public const SCHALTER = ['napa', 'video_bekannt', 'rsv', 'zone', 'videoabschlag', 'verah', 'pcm', 'psycho'];
 
@@ -51,14 +51,14 @@ final class Regelstand {
         $m = []; $soll = static function (bool $ok, string $was) use (&$m): bool { if (!$ok) $m[] = $was; return $ok; };
         $text = static fn(mixed $x): bool => is_string($x) && trim($x) !== '';
         $zahl = static fn(mixed $x): bool => (is_int($x) || is_float($x)) && $x >= 0;
-        $liste = static fn(mixed $x): bool => is_array($x) && array_is_list($x) && $x !== [] && array_filter($x, static fn(mixed $z): bool => !is_string($z) || preg_match('/^(\d{4,5}|\d{5}-\d{5}|\d{2,4}\*)$/D', $z) !== 1) === [];
+        $liste = static fn(mixed $x): bool => is_array($x) && array_is_list($x) && $x !== [] && array_filter($x, static fn(mixed $z): bool => !is_string($z) || preg_match('/^(\d{4,5}|\d{5}[A-Z]|\d{5}-\d{5}|\d{2,4}\*)$/D', $z) !== 1) === [];
         if (!$soll(($d['format'] ?? 0) === 1 && ($d['art'] ?? '') === 'regeln' && in_array($d['teil'] ?? '', ['kv', 'hzv'], true), 'format, art oder teil stimmt nicht.')) return $m;
         foreach (['land', 'fach', 'name'] as $n) $soll($text($d[$n] ?? null), "$n fehlt.");
         $soll(Quartal::gueltig($d['von'] ?? null) && Quartal::gueltig($d['geprueft_bis'] ?? null) && $d['von'] <= $d['geprueft_bis'], 'von und geprueft_bis müssen Quartale sein, von zuerst.');
         $soll(is_string($d['geprueft_am'] ?? null) && ($t = \DateTimeImmutable::createFromFormat('!Y-m-d', $d['geprueft_am'])) !== false && $t->format('Y-m-d') === $d['geprueft_am'], 'geprueft_am muss ein Tag sein.');
         foreach (['quellen', 'betraege', 'nicht'] as $n) if (!$soll(is_array($d[$n] ?? null) && ($n === 'nicht' || $d[$n] !== []), "$n fehlt.")) return $m;
         foreach ($d['quellen'] as $k => $x) $soll(is_array($x) && $text($x['name'] ?? null) && is_string($x['url'] ?? null) && ($x['url'] === '' || str_starts_with($x['url'], 'https://')), "Quelle $k ist unvollständig.");
-        foreach ($d['betraege'] as $k => $b) $soll(is_array($b) && $text($b['name'] ?? null) && array_key_exists('wert', $b) && ($b['wert'] === null || $zahl($b['wert'])) && in_array($b['einheit'] ?? '', ['€', '%'], true) && isset($d['quellen'][$b['quelle'] ?? '']) && in_array($b['sicher'] ?? '', self::SICHER, true), "Betrag $k ist unvollständig.");
+        foreach ($d['betraege'] as $k => $b) $soll(is_array($b) && $text($b['name'] ?? null) && array_key_exists('wert', $b) && ($b['wert'] === null || $zahl($b['wert'])) && in_array($b['einheit'] ?? '', ['€', '%'], true) && isset($d['quellen'][$b['quelle'] ?? '']) && in_array($b['sicher'] ?? '', self::SICHER, true) && (($b['mit_stand'] ?? '') === '' || Quartal::gueltig($b['mit_stand'])), "Betrag $k ist unvollständig.");
         foreach ($d['nicht'] as $x) $soll(is_array($x) && count($x) === 2 && $text($x[0] ?? null) && $text($x[1] ?? null), 'nicht: je Eintrag „was“ und „warum“.');
         if ($m) return $m;
         $posten = function (mixed $p, string $wo, bool $kv, array $x = []) use ($soll, $text, $zahl, $liste, $d): void {
@@ -67,6 +67,11 @@ final class Regelstand {
             foreach (self::BRAUCHT[$p['art']] ?? [] as $n) $soll(isset($p[$n]), "$w: $n fehlt.");
             foreach (['zaehler', 'minus', 'ohne_h', 'ziffern'] as $n) if (isset($p[$n])) $soll($liste($p[$n]), "$w: $n enthält etwas, das keine Ziffer ist.");
             if (isset($p['schalter'])) $soll(in_array($p['schalter'], self::SCHALTER, true) || isset($x['angaben'][$p['schalter']]), "$w: unbekannter schalter.");
+            if ($p['art'] === 'dmp') {
+                $f = array_column($d['dmp']['fristen'] ?? [], 'id'); $y = $p['zusatz'] ?? null;
+                $soll(is_array($p['programme'] ?? null) && $p['programme'] !== [] && !array_diff($p['programme'], Pakete::PROGRAMME) && isset($d['betraege'][$p['id'] . '.erst'], $d['betraege'][$p['id'] . '.folge'], $d['dmp']['bezahlt_bis']), "$w: programme, Beträge für erst und folge oder dmp.bezahlt_bis fehlt.");
+                if ($y !== null) $soll(is_array($y) && $text($y['name'] ?? null) && isset($d['betraege'][$p['id'] . '.zusatz']) && (!isset($y['frist']) || in_array($y['frist'], $f, true)), "$w: zusatz braucht name und Betrag, seine Frist muss es geben.");
+            }
             if ($kv) {
                 $soll($text($p['gruppe'] ?? null) && isset($d['quellen'][$p['quelle'] ?? '']) && in_array($p['sicher'] ?? '', self::SICHER, true), "$w: gruppe, quelle oder sicher fehlt.");
                 if (isset($p['basis'])) $soll(isset($d['faelle'][$p['basis']]), "$w: basis unbekannt.");

@@ -27,7 +27,7 @@ $goae = static fn(array $tage): array => $fall('goae', '2026-4', $tage);
 $kv = static fn(array $faelle, array $mehr = []): array => $mehr + ['nr' => '1', 'faelle' => $faelle, 'hzv' => [], 'letzte' => ['01732' => ['2025-11'], '01745' => ['2025-11'], '01740' => ['2019-03'], '01737' => ['2025-11'], '01731' => ['2026-02'], '01734' => ['2022-05'], '01747' => ['2024-01'], '01748' => ['2024-01'], '89128A' => ['2026-05'], '89128B' => ['2026-05'], '89119' => ['2026-05']], 'geburt' => '1966-05-10', 'geschlecht' => 'w'];
 $ein = static fn(string $v, array $faelle, array $mehr = []): array => $kv($faelle, $mehr + ['hzv' => [[$v, 'aktiv', '2024-1']]]);
 $ohne = static function (array $p, string ...$z): array { foreach ($z as $x) unset($p['letzte'][$x]); return $p; };
-const EINST = ['ab_quartal' => '2025-4', 'seit' => '2019-01', 'icd' => ['*'], 'qualifikationen' => ['haut', 'ultraschall', 'langzeit_ekg', 'psychosomatik'], 'gruppen' => ['dmp' => ['99100'], 'goae_blut' => ['3550'], 'goae_weg' => ['WEG']]];
+const EINST = ['ab_quartal' => '2025-4', 'seit' => '2019-01', 'icd' => ['*'], 'qualifikationen' => ['haut', 'ultraschall', 'langzeit_ekg', 'psychosomatik', 'palliativ', 'abi', 'spirometrie', 'geriatrie_hzv', 'heimvertrag', 'rufbereitschaft'], 'gruppen' => ['dmp' => ['99100'], 'goae_blut' => ['3550'], 'goae_weg' => ['WEG']]];
 $pruefe = static fn(array $p, array $einst = [], string $q = '2026-4', string $heute = '2026-12-20'): array => (new H($paket, $einst + EINST, $q, $heute))->fuer($p);
 $da = static fn(string $k, array $p, array $einst = [], string $q = '2026-4', string $heute = '2026-12-20'): bool => in_array($k, array_column($pruefe($p, $einst, $q, $heute), 'kennung'), true);
 
@@ -37,6 +37,8 @@ $aok = 'AOK_BY_HZV_S15'; $ek = 'EK_BY_HZV_S12'; $tk = 'TK_HZV'; $bkk = 'BKK_BY_H
 $vq = static fn(string $ziffern, string $q = '2026-3', string $b = 'ebm', string $v = '', array $d = []): array => $fall($b, $q, [Quartal::beginn($q) => $ziffern], $v, $d);
 $G = [['I10.90', 'G']]; $J70 = ['geburt' => '1950-01-01']; $alt70 = static fn(array $f): array => $kv($f, $J70);
 $impf = static fn(array $faelle, array $mehr = []): array => $mehr + ['letzte' => []] + $kv($faelle);
+$ikk = 'SI_IKK_HZV'; $D = [['E11.90', 'G']]; $jung = static fn(string $v, string $ziffern, string $geburt, array $letzte = []): array => $ein($v, [$hzv($v, [$o => $ziffern])], ['geburt' => $geburt, 'letzte' => $letzte]);
+$mann = static fn(string $v, string $ziffern, string $geburt, array $letzte = []): array => ['geschlecht' => 'm'] + $jung($v, $ziffern, $geburt, $letzte);
 $fuenf = array_map(static fn(string $q): array => $vq('0001', $q, 'hzv', $aok), ['2025-4', '2026-1', '2026-2', '2026-3']);
 $faelle = [
     'ebm-pauschale-fehlt' => [$kv([$ebm([$o => '03230 @persoenlich'])]), [$kv([$ebm([$o => '03000 03230 @persoenlich'])]), $kv([$ebm([$o => '03230'])]), $kv([$ebm([$o => '03230 @telefon'])]), $kv([$ebm([$o => '03230 @persoenlich']), $vq('03100')]), $kv([$ebm([$o => '03230 @persoenlich'], [], ['schein' => 'notfall'])])]],
@@ -117,7 +119,27 @@ $faelle = [
     'ebm-palliativ-wieder' => [$kv([$ebm([$o => '03000 @persoenlich']), $vq('03000 03371')]), [$kv([$ebm([$o => '03000 03371 @persoenlich']), $vq('03000 03371')]), $kv([$ebm([$o => '03000 @telefon']), $vq('03000 03371')]), $kv([$ebm([$o => '03000 @persoenlich'])])]],
     'hzv-palliativ-diagnose' => [$ein($bkk, [$hzv($bkk, [$o => '0001'], $G)]), [$ein($bkk, [$hzv($bkk, [$o => '0001'])], ['dauer' => [['Z51.5', 'G']]]), $ein($ek, [$hzv($ek, [$o => '0001'], $G)])]],
     'hzv-geri-betreuung' => [$ein($aok, [$hzv($aok, [$o => '0000 03360', $n => '35110'])]), [$ein($aok, [$hzv($aok, [$o => '0000 03360'])]), $ein($aok, [$hzv($aok, [$o => '0000 03360', $n => '3362'])])]],
-    'hzv-diabetes-frueh' => [$ein($tk, [$hzv($tk, [$o => '0000'], [['E11.90', 'G']])]), [$ein($tk, [$hzv($tk, [$o => '0000 3001'], [['E11.90', 'G']])]), $ein($tk, [$hzv($tk, [$o => '0000 3003N'], [['E11.90', 'G']])]), $ein($tk, [$hzv($tk, [$o => '0000'], [['E11.90', 'G'], ['N18.3', 'G']])]), $ein($aok, [$hzv($aok, [$o => '0000'], [['E11.90', 'G']])])]],
+// ---- Zusatzmodule der HZV
+    'hzv-diabetes-frueh' => [$ein($tk, [$hzv($tk, [$o => '0000'], $D)]), [$ein($tk, [$hzv($tk, [$o => '0000 3001 3002 3004', $n => '2901'], $D)]), $ein($tk, [$hzv($tk, [$o => '0000'])]), $ein($tk, [$hzv($tk, [$o => '0000'], [['E11.90', 'V']])]), $ein($aok, [$hzv($aok, [$o => '0000'], $D)]), $ein($bkk, [$hzv($bkk, [$o => '0000 3001'], $D)]), $kv([$ebm([$o => '03000'], $D)]), $ein($tk, [$hzv($tk, [$o => '32025'], $D)])]],
+    'hzv-frueh-nachsorge' => [$ein($tk, [$hzv($tk, [$o => '0000'], [['E11.40', 'G'], ['G63.2', 'G']]), $vq('0000 3002', '2026-3', 'hzv', $tk)]), [$ein($tk, [$hzv($tk, [$o => '0000'], [['G63.2', 'G']]), $vq('0000 3002', '2026-3', 'hzv', $tk)]), $ein($tk, [$hzv($tk, [$o => '0000'], [['E11.40', 'G'], ['G63.2', 'V']]), $vq('0000 3002', '2026-3', 'hzv', $tk)]),
+        $ein($tk, [$hzv($tk, [$o => '0000'], [['E11.40', 'G'], ['G63.2', 'G']])]), $ein($tk, [$hzv($tk, [$o => '0000 3002N'], [['E11.40', 'G'], ['G63.2', 'G']]), $vq('0000 3002', '2026-3', 'hzv', $tk)]), $ein($tk, [$hzv($tk, [$o => '0000 3002'], [['E11.40', 'G'], ['G63.2', 'G']])]), $ein($bkk, [$hzv($bkk, [$o => '0000'], [['E11.40', 'G'], ['G63.2', 'G']]), $vq('0000 3002', '2026-3', 'hzv', $bkk)]),
+        $ein($tk, [$hzv($tk, [$o => '0000'], [['E11.40', 'G'], ['G63.2', 'G']]), $vq('3002N', '2026-3', 'hzv', $tk), $vq('3002N', '2026-2', 'hzv', $tk), $vq('3002', '2026-1', 'hzv', $tk)])]],
+    'hzv-entscheidungshilfe-nach' => [$ein($ek, [$hzv($ek, [$o => '0000'], [['F32.1', 'G']]), $vq('0000 3101', '2026-3', 'hzv', $ek, [['F32.1', 'G']]), $vq('0000', '2026-2', 'hzv', $ek)]), [$ein($ek, [$hzv($ek, [$o => '0000 3101N'], [['F32.1', 'G']]), $vq('0000 3101', '2026-3', 'hzv', $ek), $vq('0000', '2026-2', 'hzv', $ek)]), $ein($ek, [$hzv($ek, [$o => '0000'], [['F32.1', 'G']]), $vq('0000 3101', '2026-3', 'hzv', $ek), $vq('0000', '2026-2', 'hzv', $ek, [['F32.1', 'G']])]),
+        $ein($ek, [$hzv($ek, [$o => '0000']), $vq('0000 3101', '2026-3', 'hzv', $ek), $vq('0000', '2026-2', 'hzv', $ek)]), $ein($ek, [$hzv($ek, [$o => '0000'], [['F32.1', 'G']]), $vq('0000 3101', '2026-3', 'hzv', $ek)]), $ein($tk, [$hzv($tk, [$o => '0000'], [['F32.1', 'G']]), $vq('0000 3101', '2026-3', 'hzv', $tk), $vq('0000', '2026-2', 'hzv', $tk)])]],
+    'hzv-aok-haut' => [$jung($aok, '0000', '1998-03-01'), [$jung($aok, '0000 01745', '1998-03-01'), $jung($aok, '0000 01732', '1998-03-01'), $jung($aok, '0000', '2009-03-01'), $jung($tk, '0000', '1998-03-01'), $jung($aok, '0000', '1998-03-01', ['01745' => ['2025-01']]), $kv([$ebm([$o => '03000'])], ['geburt' => '1998-03-01', 'letzte' => []])]],
+    'hzv-ek-haut' => [$jung($ek, '0000', '1980-03-01', ['01745' => ['2025-12']]), [$jung($ek, '0000', '1980-03-01', ['01745' => ['2026-01']]), $jung($ek, '0000 01745', '1980-03-01'), $jung($ek, '0000', '1995-03-01'), $jung($bkk, '0000', '1980-03-01')]],
+    'hzv-aok-aorta' => [$mann($aok, '0000', '1962-10-05'), [$mann($aok, '0000', '1963-01-05'), $mann($aok, '0000 1791A', '1962-10-05'), $mann($aok, '0000', '1950-01-01', ['1791C' => ['2020-02']]), $mann($aok, '0000', '1950-01-01', ['01747' => ['2020-02']]), $mann($tk, '0000', '1950-01-01'), ['geschlecht' => 'w'] + $mann($aok, '0000', '1950-01-01')]],
+    'hzv-aok-aorta-ultraschall' => [$mann($aok, '0000 1791A', '1950-01-01'), [$mann($aok, '0000 1791A 1791B', '1950-01-01'), $mann($aok, '0000', '1950-01-01'), $mann($aok, '0000 1791A 33042', '1950-01-01'), $mann($aok, '0000 1791A', '1950-01-01', ['1791B' => ['2022-05']]), $mann($tk, '0000 1791A', '1950-01-01')]],
+    'hzv-jugend' => [$jung($aok, '0000', '2019-10-05'), [$jung($aok, '0000 1725', '2019-10-05'), $jung($aok, '0000', '2021-01-01'), $jung($aok, '0000', '2015-01-01'), $jung($bkk, '0000', '2019-10-05'), $jung($tk, '0000', '2010-01-01'), $jung($bkk, '0000 1724', '2010-01-01')]],
+    'hzv-onkologie' => [$ein($aok, [$hzv($aok, [$o => '0000', $n => '35110'], [['C18.7', 'G']]), $vq('0000', '2025-4', 'hzv', $aok)]), [$ein($aok, [$hzv($aok, [$o => '0000'], [['C18.7', 'G']]), $vq('0000', '2025-4', 'hzv', $aok)]), $ein($aok, [$hzv($aok, [$o => '0002', $n => '35110'], [['C18.7', 'G']]), $vq('0000', '2025-4', 'hzv', $aok)]), $ein($aok, [$hzv($aok, [$o => '0000', $n => '35110'], [['C18.7', 'G']]), $vq('0000', '2025-4', 'hzv', $aok, [['C18.7', 'G']])]),
+        $ein($aok, [$hzv($aok, [$o => '0000', $n => '35110'], [['D12.6', 'G']]), $vq('0000', '2025-4', 'hzv', $aok)]), $ein($aok, [$hzv($aok, [$o => '0000', $n => '35110'], [['C18.7', 'G']])]), $ein($aok, [$hzv($aok, [$o => '0000', $n => '35110']), $vq('0000', '2025-4', 'hzv', $aok)], ['dauer' => [['C18.7', 'G']]]), $ein($tk, [$hzv($tk, [$o => '0000', $n => '35110'], [['C18.7', 'G']]), $vq('0000', '2025-4', 'hzv', $tk)])]],
+    'hzv-rufbereitschaft' => [$ein($ek, [$hzv($ek, [$o => '0000 0001'], [['Z51.5', 'G']])]), [$ein($ek, [$hzv($ek, [$o => '0000 0001 3730B'], [['Z51.5', 'G']])]), $ein($ek, [$hzv($ek, [$o => '0000 0001'], [['Z51.5', 'V']])]), $ein($tk, [$hzv($tk, [$o => '0000 0001'], [['Z51.5', 'G']])]), $ein($ek, [$hzv($ek, [$o => '0000 0001'], [['Z51.5', 'G']]), $vq('3730', '2026-1', 'hzv', $ek)])]],
+    'hzv-bkk-heim' => [$ein($bkk, [$hzv($bkk, [$o => '0000'])], ['heim' => true]), [$ein($bkk, [$hzv($bkk, [$o => '0000 0008K'])], ['heim' => true]), $ein($bkk, [$hzv($bkk, [$o => '0000'])], ['heim' => false]), $ein($tk, [$hzv($tk, [$o => '0000'])], ['heim' => true])]],
+    'hzv-bkk-telemedizin' => [$ein($bkk, [$hzv($bkk, ['2027-01-05' => '0000 0060'], [], [], '2027-1'), $vq('0062 0063', '2026-4', 'hzv', $bkk)]), [$ein($bkk, [$hzv($bkk, ['2027-01-05' => '0000 0060 0061 0062 0063B'], [], [], '2027-1')]), $ein($bkk, [$hzv($bkk, ['2027-01-05' => '0000'], [], [], '2027-1')]), $ein($tk, [$hzv($tk, ['2027-01-05' => '0000 0060'], [], [], '2027-1')])], [], '2027-1', '2027-01-10'],
+    'hzv-geri-modul' => [$ein($tk, [$hzv($tk, [$o => '0000 1417'], [['R26.8', 'G']]), $vq('03240', '2026-1', 'hzv', $tk)], $J70), [$ein($tk, [$hzv($tk, [$o => '0000 1417 3250'], [['R26.8', 'G']]), $vq('03240', '2026-1', 'hzv', $tk)], $J70), $ein($tk, [$hzv($tk, [$o => '0000'], [['R26.8', 'G']]), $vq('03240 1417', '2026-1', 'hzv', $tk)], $J70), $ein($tk, [$hzv($tk, [$o => '0000 1417'], [['R26.8', 'G']])], $J70),
+        $ein($tk, [$hzv($tk, [$o => '0000 1417'], [['R26.8', 'G']]), $vq('03240', '2026-1', 'hzv', $tk)]), $ein($tk, [$hzv($tk, [$o => '0000 1417'], $G), $vq('03240', '2026-1', 'hzv', $tk)], $J70), $ein($aok, [$hzv($aok, [$o => '0000 1417'], [['R26.8', 'G']]), $vq('03240', '2026-1', 'hzv', $aok)], $J70)]],
+    'hzv-ikk-copd' => [$ein($ikk, [$hzv($ikk, [$o => '0000'], [['F17.2', 'G']])]), [$ein($ikk, [$hzv($ikk, [$o => '0000 03330A'], [['F17.2', 'G']])]), $ein($ikk, [$hzv($ikk, [$o => '0000'], [['F17.2', 'G']]), $vq('03330A', '2026-1', 'hzv', $ikk)]), $ein($ikk, [$hzv($ikk, [$o => '0000'], [['F17.2', 'G'], ['J44.89', 'G']])]), $ein($ikk, [$hzv($ikk, [$o => '0000'])]), $ein($ikk, [$hzv($ikk, [$o => '0000'], [['J42', 'G']])], ['geburt' => '1991-12-31']), $ein($tk, [$hzv($tk, [$o => '0000'], [['F17.2', 'G']])])]],
+    'hzv-ikk-copd-weiter' => [$ein($ikk, [$hzv($ikk, [$o => '0000'], [['J44.89', 'G']]), $vq('03330A', '2026-3', 'hzv', $ikk)]), [$ein($ikk, [$hzv($ikk, [$o => '0000 03330B'], [['J44.89', 'G']]), $vq('03330A', '2026-3', 'hzv', $ikk)]), $ein($ikk, [$hzv($ikk, [$o => '0000'], [['J44.89', 'V']]), $vq('03330A', '2026-3', 'hzv', $ikk)]), $ein($ikk, [$hzv($ikk, [$o => '0000'], [['J44.89', 'G']])]), $ein($tk, [$hzv($tk, [$o => '0000'], [['J44.89', 'G']]), $vq('03330A', '2026-3', 'hzv', $tk)])]],
     'hzv-weg' => [$ein($aok, [$hzv($aok, [$o => '01410'])]), [$ein($aok, [$hzv($aok, [$o => '01410', "$o#1" => '4401'])])]],
     'hzv-aok-psycho' => [$ein($aok, [$hzv($aok, [$o => '35100', "$o#1" => '35110'])]), [$ein($aok, [$hzv($aok, [$o => '35100', $n => '35110'])]), $ein($tk, [$hzv($tk, [$o => '35100 35110'])])]],
     'hzv-aok-psycho-dreimal' => [$ein($aok, [$hzv($aok, [$o => '35110 35110 35110 35110'])]), [$ein($aok, [$hzv($aok, [$o => '35110 35110 35110'])])]],
@@ -133,7 +155,6 @@ $faelle = [
     'goae-lufu' => [$kv([$goae([$o => '605'])]), [$kv([$goae([$o => '605 605A'])])]],
     'goae-kind' => [$kv([$goae([$o => '6'])], ['geburt' => '2022-10-06']), [$kv([$goae([$o => '6'])], ['geburt' => '2022-10-05']), $kv([$goae([$o => '6 K1'])], ['geburt' => '2024-01-01']), $kv([$goae([$o => '6'])], ['geburt' => ''])]],
     // ---- Notfalldaten, ePA, Chroniker und Pauschalen
-    'hzv-partner-kv' => [$ein($aok, [$ebm([$o => '03000 03220'])]), [$ein($aok, [$ebm([$o => '01745'])]), $kv([$ebm([$o => '03000'])])]],
     'ebm-epa-weitere' => [$kv([$ebm([$o => '03000 @persoenlich']), $vq('03000 01648')]), [$kv([$ebm([$o => '03000 @persoenlich'])]), $kv([$ebm([$o => '03000 01647 @persoenlich']), $vq('01648')])]],
     'ebm-epa-doppelt' => [$kv([$ebm([$o => '01647', $n => '01648'])]), [$kv([$ebm([$o => '01647'])])]],
     'ebm-epa-erst-einmalig' => [$kv([$ebm([$o => '01648']), $vq('01648')]), [$kv([$ebm([$o => '01648'])]), $kv([$ebm([$o => '01647']), $vq('01648')])]],
@@ -188,7 +209,14 @@ $faelle = [
     'impf-bereitschaft' => [$impf([$ebm([$o => $paket['gruppen']['notfallpauschale'][0] . ' 89111'])]), [$impf([$ebm([$o => $paket['gruppen']['notfallpauschale'][0], $n => '89111'])])]],
     'impf-hzv-beruf' => [$ein($aok, [$hzv($aok, [$o => '89102V'])]), [$ein($aok, [$ebm([$o => '89102V'])]), $ein($aok, [$hzv($aok, [$o => '89102A'])])]],
     'impf-hzv-covid' => [$ein($aok, [$hzv($aok, [$o => '88349R'])]), [$ein($aok, [$ebm([$o => '88349R'])])]],
-    'impf-hzv-ueber-kv' => [$ein($aok, [$ebm([$o => '89111'])]), [$ein($aok, [$hzv($aok, [$o => '89111'])]), $kv([$ebm([$o => '89111'])])]],
+    // ---- Ziffernkranz und Grenzen der Verträge
+    'hzv-kranz-kv' => [$ein($aok, [$ebm([$o => '03000 03220'])]), [$ein($aok, [$ebm([$o => '01648'])]), $ein($aok, [$ebm([$o => '03040'])]), $ein($aok, [$ebm([$o => '88349R'])]), $ein($aok, [$ebm([$o => '03000'], [], ['schein' => 'notfall'])]), $ein($aok, [$hzv($aok, [$o => '89111'])]), $kv([$ebm([$o => '03000'])]), $ein($ek, [$ebm([$o => '32030'])]), $ein($aok, [$vq('03000')]),
+        ['hzv' => [[$aok, 'bestaetigt', '2026-3']]] + $kv([$ebm([$o => '03000'])]), ['hzv' => [[$aok, 'aktiv', '2027-1']]] + $kv([$ebm([$o => '03000'])])]],
+    'hzv-kranz-hzv' => [$ein($aok, [$hzv($aok, [$o => '89137'])]), [$ein($tk, [$hzv($tk, [$o => '89137'])]), $ein($aok, [$ebm([$o => '89137'])]), $ein($aok, [$hzv($aok, [$o => '0000 0003 0005D 1791C 01732 33042A 02311_L'])])]],
+    'hzv-bkk-besuch' => [$ein($bkk, [$hzv($bkk, [$o => '1410'])]), [$ein($bkk, [$hzv($bkk, [$o => '1400'])]), $ein($tk, [$hzv($tk, [$o => '1410'])]), $ein($bkk, [$hzv($bkk, [$o => '0000']), $vq('1410', '2026-3', 'hzv', $bkk)])]],
+    'hzv-bkk-neben' => [$ein($bkk, [$hzv($bkk, [$o => '1400 4401'])]), [$ein($bkk, [$hzv($bkk, [$o => '1400', $n => '4401'])]), $ein($tk, [$hzv($tk, [$o => '1400 4401'])])]],
+    'hzv-grundpauschale-kontakt' => [$ein($tk, [$hzv($tk, [$o => '35100 @telefon'])]), [$ein($tk, [$hzv($tk, [$o => '0000 @telefon'])]), $ein($tk, [$hzv($tk, [$o => '0004'])]), $ein($aok, [$hzv($aok, [$o => '35100 @telefon'])]), $ein($tk, [$hzv($tk, [$o => '32025'])])]],
+    'hzv-grenzen' => [$ein($aok, [$hzv($aok, [$o => '0004 0005'])]), [$ein($aok, [$hzv($aok, [$o => '0004', $n => '0005'])]), $ein($aok, [$hzv($aok, [$o => '1410 1410Z 4401'])]), $kv([$hzv($aok, [$o => '0004 0005']), $hzv($tk, [$n => '0000'])])]],
     'impf-rsv-beratung-weg' => [$impf([$ebm([$o => '01943'])]), [$impf([$ebm([$o => '01942'])])]],
 ];
 $an = array_keys(array_filter($regel, static fn(array $r): bool => $r['an']));
@@ -206,6 +234,93 @@ foreach ($faelle as $k => $f) {
     }
 }
 
+// ---- Zusatzmodule der HZV: ein Hinweis je Patient, der nennt, was noch offen ist; jede Untersuchung für sich
+$frueh = static fn(string $v, string $ziffern, array $d, array $mehr = [], array $einst = [], array $dazu = []): ?array => array_column($pruefe($ein($v, [$hzv($v, [$o => trim('0000 ' . $ziffern)], $d), ...$dazu], $mehr), $einst), null, 'kennung')['hzv-diabetes-frueh'] ?? null;
+$alt = ['geburt' => '1955-01-01'];
+check(($h = $frueh($tk, '', $D, $alt))['ziffern'] === ['3001', '3002', '3003', '3004', '2901'] && $h['grund'] === '71 Jahre, gesichert: E11.90 · offen: Blase (3001), Nerven (3002), Gefäße (3003), Niere (3004), Leber (2901)', 'alles offen, ein Hinweis: ' . $h['grund']);
+check($frueh($tk, '3001 3003', $D, $alt)['ziffern'] === ['3002', '3004', '2901'], 'eine erbrachte Untersuchung schaltet die anderen nicht ab');
+foreach ([$ek => ['3001', '3002', '3003', '3004'], 'BKK_BAHN_HZV' => ['3001', '3002', '3003', '3004'], $bkk => ['3001', '3003'], $ikk => ['3001', '3002']] as $v => $soll) check($frueh($v, '', $D, $alt)['ziffern'] === $soll, "$v: nur die Untersuchungen dieses Vertrags");
+check($frueh($tk, '', [['I10.90', 'G']], $alt)['ziffern'] === ['3003', '3004'] && $frueh($bkk, '', [['I10.90', 'G']], $alt)['ziffern'] === ['3003'] && $frueh($ikk, '', [['I10.90', 'G']], $alt) === null, 'Bluthochdruck allein: Gefäße und Niere');
+foreach ([['1960-10-05', true], ['1960-10-06', true], ['1960-12-21', false]] as [$g, $soll]) check(in_array('3003', $frueh($tk, '', $D, ['geburt' => $g])['ziffern'], true) === $soll, "Gefäße erst über 65 ($g)");
+foreach ([['E11.40', ['3001', '3002']], ['N31.1', ['3001']], ['G63.2', ['3002']], ['I70.21', ['3003']], ['N18.3', ['3004']], ['K77.8', ['2901']]] as [$c, $weg]) check(array_values(array_diff(['3001', '3002', '3003', '3004', '2901'], $frueh($tk, '', [...$D, [$c, 'G']], $alt)['ziffern'])) === $weg, "$c bekannt: diese Früherkennung nicht mehr");
+check(!in_array('3002', $frueh($tk, '', $D, $alt, [], [$vq('3002', '2026-1', 'hzv', $tk)])['ziffern'], true) && in_array('3002', $frueh($tk, '', $D, $alt, [], [$vq('3002', '2025-4', 'hzv', $tk)])['ziffern'], true), 'einmal je Kalenderjahr');
+$ohneJa = ['qualifikationen' => []]; check($frueh($tk, '', $D, $alt, $ohneJa)['ziffern'] === ['3001', '3002', '3004'] && $frueh($tk, '', $D, $alt, ['qualifikationen' => ['abi']])['ziffern'] === ['3001', '3002', '3003', '3004'], 'Gerät und Genehmigung: erst nach dem Ja der Praxis');
+$nach = static fn(string $v, string $z, array $d, string $q = '2026-3'): ?array => array_column($pruefe($ein($v, [$hzv($v, [$o => '0000'], $d), $vq($z, $q, 'hzv', $v)])), 'ziffern', 'kennung')['hzv-frueh-nachsorge'] ?? null;
+check($nach($tk, '3001 3002', [['E11.40', 'G'], ['N31.1', 'G'], ['G63.2', 'G']]) === ['3001N', '3002N'] && $nach($ek, '3003', [['E11.50', 'G'], ['I70.21', 'G']]) === ['3003N'] && $nach($ek, '3003', [['I10.90', 'G'], ['I70.21', 'G']]) === ['3003N'] && $nach($ek, '3003', [['E11.90', 'G'], ['I70.21', 'G']]) === null && $nach($bkk, '3003', [['I10.90', 'G'], ['I70.21', 'G']]) === ['3003N']
+    && $nach('BKK_BAHN_HZV', '3004', [['I10.90', 'G'], ['N18.3', 'G']], '2025-4') === ['3004N'] && $nach($tk, '2901', [['E11.60', 'G'], ['K77.8', 'G']]) === ['2901N'] && $nach($ek, '2901', [['E11.60', 'G'], ['K77.8', 'G']]) === null, 'Nachsorge: nur zur Untersuchung mit gesichertem Befund, je Vertrag');
+foreach ([['2019-10-05', '1725'], ['2018-12-20', '1726'], ['2010-01-01', '1724']] as [$g, $zi]) check(array_column($pruefe($jung($aok, '0000', $g)), 'ziffern', 'kennung')['hzv-jugend'] === [$zi], "Jugendvorsorge: $zi"); check($da('hzv-jugend', $jung($bkk, '0000', '2010-01-01')), 'BKK: J2');
+$k = static fn(string $v): array => array_column($pruefe($ein($v, [$hzv($v, [$o => '0000', $n => '35110'], [['C18.7', 'G']]), $vq('0000', '2025-4', 'hzv', $v)])), null, 'kennung')['hzv-onkologie'];
+check($k($aok)['statt'] === ['0000'] && !isset($k($ek)['statt']), 'Onkologie: bei der AOK an Stelle der 0000, bei den Ersatzkassen dazu');
+// Bei eingeschriebenen AOK-Patienten zeigt sich die Regel der KV nicht, bei allen anderen nicht die der AOK
+$l = array_column($pruefe($mann($aok, '0000', '1950-01-01')), 'kennung'); $l2 = array_column($pruefe($kv([$ebm([$o => '03000'])], ['geburt' => '1950-01-01', 'geschlecht' => 'm', 'letzte' => []])), 'kennung');
+check(in_array('hzv-aok-aorta', $l, true) && !in_array('ebm-aorta', $l, true) && in_array('ebm-aorta', $l2, true) && !in_array('hzv-aok-aorta', $l2, true), 'Bauchschlagader: AOK oder KV, nie beide');
+check($da('hzv-aok-haut', $jung($aok, '0000', '1991-03-01')) && $da('hzv-aok-haut', $jung($aok, '0000', '1970-03-01')), 'AOK: Hautkrebs-Screening ohne obere Altersgrenze');
+// Krebs: neue Diagnose oder neue Metastasen; ein früherer Verdacht zählt nicht als bekannt, „Zustand nach“ schon
+$onko = static fn(string $v, array $jetzt, array $frueher): ?array => array_column($pruefe($ein($v, [$hzv($v, [$o => '0000', $n => '35110'], $jetzt), $vq('0000', '2025-4', 'hzv', $v, $frueher)])), null, 'kennung')['hzv-onkologie'] ?? null;
+foreach ([$aok, $ek] as $v) {
+    check(($h = $onko($v, [['C18.7', 'G'], ['C78.7', 'G']], [['C18.7', 'G']])) !== null && $h['ziffern'] === ['0002'] && str_contains($h['grund'], 'Metastasen'), "$v: Metastasen neu dazu: " . ($h['grund'] ?? 'still'));
+    check($onko($v, [['C18.7', 'G'], ['C78.7', 'G']], [['C18.7', 'G'], ['C78.7', 'G']]) === null && $onko($v, [['C18.7', 'G'], ['C78.7', 'V']], [['C18.7', 'G']]) === null, "$v: Metastasen schon bekannt oder nur Verdacht");
+    check($onko($v, [['C18.7', 'G']], [['C18.7', 'V']]) !== null && $onko($v, [['C18.7', 'G']], [['C18.7', 'Z']]) === null, "$v: Verdacht davor zählt nicht als bekannt");
+}
+// Ersatzkassen: 0001 und 0002 kommen zu 0000 und 0003 dazu; bei der AOK stehen sie an deren Stelle
+foreach ([[$ek, '0001', true], [$ek, '0002', true], [$tk, '0001', true], ['BKK_BAHN_HZV', '0001', true], [$aok, '0001', false], [$aok, '0002', false]] as [$v, $z1, $soll]) check(($da('hzv-grundpauschale-fehlt', $x = $ein($v, [$hzv($v, [$o => "$z1 @persoenlich"])])) || $da('hzv-grundpauschale-kontakt', $x)) === $soll, "$v: 0000 neben $z1");
+foreach (['0001', '0002'] as $z1) check($da('hzv-chroniker-fehlt', $ein($ek, [$hzv($ek, [$o => "0000 $z1"]), $vq('0000 0003', '2026-3', 'hzv', $ek)])), "Ersatzkassen: 0003 neben $z1");
+// Früherkennung: Wo der Vertrag nur die gesicherte Folgekrankheit ausschließt, stört ein Verdacht nicht
+foreach ([$tk, $ek, 'BKK_BAHN_HZV'] as $v) check(in_array('3002', $frueh($v, '', [...$D, ['G63.2', 'V']], $alt)['ziffern'], true) && !in_array('3002', $frueh($v, '', [...$D, ['G63.2', 'G']], $alt)['ziffern'], true), "$v: Verdacht auf Folgekrankheit");
+foreach (['H81.1', 'F45.41'] as $c) check($da('hzv-geri-modul', $ein($tk, [$hzv($tk, [$o => '0000 1417'], [[$c, 'G']]), $vq('03240', '2026-1', 'hzv', $tk)], $J70)), "Geriatrie-Modul: $c");
+// Wichtiges steht vor der Früherkennung, die das ganze Jahr Zeit hat
+$l = array_column($pruefe($ein($ek, [$hzv($ek, [$o => '35100 @persoenlich', $n => '35110'], [...$D, ['C18.7', 'G']]), $vq('0000 0003', '2025-4', 'hzv', $ek)], $alt + ['letzte' => []])), 'kennung');
+check(array_search('hzv-onkologie', $l, true) < array_search('hzv-diabetes-frueh', $l, true) && array_search('hzv-grundpauschale-fehlt', $l, true) < array_search('hzv-onkologie', $l, true) && in_array('hzv-diabetes-frueh', $l, true), 'Reihenfolge: ' . implode(' ', $l));
+$k2 = $paket; $i = array_search('hzv-chroniker-aok', array_column($k2['regeln'], 'kennung'), true);
+foreach ([['nach', ['gibt_es_nicht']], ['nach', ['hzv-chroniker-aok']], ['wichtigkeit', 5]] as [$a, $b]) { $k3 = $k2; $k3['regeln'][$i][$a] = $b; check(H::pruefen($k3) !== [], "falsches $a: beanstandet"); }
+// Module, nach denen erst nach dem Ja gefragt wird: Ein Kreuz dort sagt nichts über die Genehmigungen
+foreach (['hzv-bkk-heim' => 'heimvertrag', 'hzv-geri-modul' => 'geriatrie_hzv', 'hzv-ikk-copd' => 'spirometrie', 'hzv-rufbereitschaft' => 'rufbereitschaft'] as $r => $ja) check(!$da($r, $faelle[$r][0], ['qualifikationen' => []]) && !$da($r, $faelle[$r][0], ['qualifikationen' => ['haut']]) && $da($r, $faelle[$r][0], ['qualifikationen' => [$ja]]), "$r erst nach dem Ja");
+check(!$da('qualifikation-fehlt', $kv([$ebm([$o => '03322'])]), ['qualifikationen' => ['spirometrie']]) && $da('ebm-haut', $kv([$ebm([$o => '03000'])], ['letzte' => []]), ['qualifikationen' => ['spirometrie']]) && !$da('hzv-ek-haut', $faelle['hzv-ek-haut'][0], ['qualifikationen' => ['spirometrie']]), 'Modul angekreuzt, Genehmigungen noch offen');
+$k2 = $paket; $i = array_search('hzv-diabetes-frueh', array_column($k2['regeln'], 'kennung'), true);
+foreach ([['name', ''], ['ziffern', []], ['ziffern', ['9999']], ['wenn', ['hat' => ['3001']]], ['wenn', ['diagnose' => 'gibt_es_nicht', 'diagnose_sicherheit' => 'G']], ['wenn', ['diagnose' => 'dmp']], ['wenn', ['diagnose' => 'diabetes', 'diagnose_sicherheit' => 'G', 'diagnose_neu' => 4]], ['wenn', ['diagnose' => 'diabetes', 'diagnose_sicherheit' => 'G', 'diagnose_nicht_sicherheit' => 'G']], ['nur_mit', 'gibt_es_nicht'], ['unsinn', 1]] as [$a, $b]) { $k3 = $k2; $k3['regeln'][$i]['teile'][0][$a] = $b; check(H::pruefen($k3) !== [], "Teil mit falschem $a: beanstandet"); }
+
+// ---- Ziffernkranz: ein Hinweis je Patient, der Grund sagt, wohin jede Ziffer gehört
+$eins = static fn(string $k, array $p): array => array_values(array_filter($pruefe($p), static fn(array $h): bool => $h['kennung'] === $k)); $grund = static fn(string $k, array $p): string => $eins($k, $p)[0]['grund'] ?? '';
+$x = $eins('hzv-kranz-kv', $ein($aok, [$ebm([$o => '03000 01435 01411H 89111', $n => '01740'])]));
+check(count($x) === 1 && count($x[0]['ziffern']) === 5, 'Kranz: ein Hinweis mit allen Ziffern ' . json_encode($x[0]['ziffern'] ?? []));
+check(str_contains($x[0]['grund'], 'in der Pauschale: 03000') || str_contains($x[0]['grund'], 'in der Pauschale: 01435'), 'Kranz: Pauschale genannt: ' . $x[0]['grund']);
+check(str_contains($x[0]['grund'], '01411H (dort 1410') && preg_match('/89111(?! \(dort)/', $x[0]['grund']) === 1, 'Kranz: HZV-Ziffer nur, wenn sie anders heißt: ' . $x[0]['grund']);
+check(!array_filter($pruefe($ein($aok, [$ebm([$o => '89111 03000'])])), static fn(array $h): bool => $h['kennung'] !== 'hzv-kranz-kv' && array_intersect(['89111', '03000'], $h['ziffern'])), 'Kranz: nichts doppelt gemeldet');
+check($da('hzv-kranz-kv', $ein('EK_BY_HZV_S12', [$ebm([$o => '89116A'])])) && !$da('hzv-kranz-kv', $ein('BKK_BAHN_HZV', [$ebm([$o => '89116A 89140'])])), 'Kranz: nur, was im Quartal gilt');
+foreach (['89137' => [$aok, $ek, $bkk, 'SI_IKK_HZV', 'BKK_BAHN_HZV'], '89140' => ['BKK_BAHN_HZV']] as $zi => $l) foreach ($l as $v) check($da('hzv-kranz-hzv', $ein($v, [$hzv($v, [$o => (string)$zi])])), "$zi in der HZV-Abrechnung bei $v");
+// Impfungen: genau die 88er und 89er des Kranzes, die im ganzen Quartal gelten und unstrittig sind
+foreach (Pakete::vertraege('BY', 'hausarzt') as $v => $_) {
+    $d = Pakete::zum(Pakete::alle()["hzv/BY/$v/hausarzt"], '2026-4'); $k = Pakete::kranz('BY', (string)$v, '2026-4'); if ($k === null) continue;      // Bosch BKK und SVLFG: Ziffernkranz noch nicht als Daten
+    $soll = array_map('strval', array_keys(array_filter($k['ziffern'], static fn(array $x, int|string $z): bool => preg_match('/^8[89]/', (string)$z) === 1 && !isset($x['unklar']), ARRAY_FILTER_USE_BOTH))); sort($soll); $ist = $d['gruppen']['impf_hzv']; sort($ist);
+    check($soll === $ist && count($ist) > 80, "$v: Impfungen wie im Kranz"); check(!array_intersect($paket['gruppen']["$v.kranz"], $paket['nie']) && !array_intersect($k['kv'], array_map('strval', array_keys($k['ziffern']))), "$v: Kranz ohne Zugesetztes, KV-Liste ohne Kranzziffern");
+}
+foreach (['impf-hzv-beruf', 'impf-hzv-covid', 'hzv-kranz-kv'] as $k) check($regel[$k]['bis'] === '', "$k endet nicht mit dem Quartal");
+// ---- Grenzen: jede verletzte steht im Grund, Ausnahmen dahinter
+$g = static fn(string $v, array $tage): string => $grund('hzv-grenzen', $ein($v, [$hzv($v, $tage)])); $ikk = 'SI_IKK_HZV'; $bahn = 'BKK_BAHN_HZV';
+foreach ([[$aok, [$o => '0004 0005'], '0004, 0005, 0005D nicht zusammen am Tag'], [$aok, [$o => '4401'], '4401, 4402 oder 4403 nur zusammen mit 1410 am Tag'], [$aok, [$o => '1413 1413'], '1413 höchstens 1-mal am Tag'], [$aok, [$o => '1410 4401 4402'], '4401, 4402, 4403 nicht zusammen'], [$aok, [$o => '2310 02311_L'], '2310 nicht neben'],
+    [$tk, [$o => '0004', $n => '0004'], '0004 höchstens 1-mal im Quartal'], [$tk, [$o => '1416 1417'], '1416, 1417 nicht zusammen am Tag'], [$bkk, [$o => '0001', $n => '0000'], '0001 nicht neben 0000 oder 0003 im Quartal'], [$bkk, [$o => '33060 2000'], '33060 oder 33061 nicht neben 2000'], [$bahn, [$o => '02300 02301'], 'außer bei D22 oder T01'], [$ikk, [$o => '01100 0005'], '01100 oder 01101 nicht neben 0005'], [$ek, [$o => '1413 1410'], '1413 nicht neben 0004 oder 1410']] as [$v, $tage, $satz]) check(str_contains($g($v, $tage), $satz), "$v " . json_encode($tage) . ': ' . $g($v, $tage));
+foreach ([[$aok, [$o => '0004', $n => '0004']], [$aok, [$o => '33042', $n => '33042', $z => '33042']], [$tk, [$o => '0000 0001']], [$ek, [$o => '0004', $n => '0004']], [$tk, [$o => '1416', $n => '1417']], [$aok, [$o => '2310', $n => '2301']], [$bkk, [$o => '2000', $n => '33060']]] as [$v, $tage]) check($g($v, $tage) === '', "$v erlaubt " . json_encode($tage) . ': ' . $g($v, $tage));
+check(str_contains($grund('hzv-grenzen', $ein($tk, [$hzv($tk, [$o => '3101']), $vq('3101', '2026-1', 'hzv', $tk), $vq('3101', '2026-2', 'hzv', $tk)])), 'im Kalenderjahr') && $grund('hzv-grenzen', $ein($tk, [$hzv($tk, [$o => '3101']), $vq('3101', '2025-4', 'hzv', $tk), $vq('3101', '2026-2', 'hzv', $tk)])) === '', 'Grenze im Kalenderjahr');
+check($da('hzv-grenzen', $kv([$hzv($tk, [$o => '0004 0005'])])), 'Grenzen gelten auch bei Vertretung ohne eigene Einschreibung');
+// Neben 1400 fragt nur eine der beiden Regeln; an einem anderen Tag die andere
+check(!$da('hzv-bkk-besuch', $ein($bkk, [$hzv($bkk, [$o => '1400 4401'])])) && $da('hzv-bkk-besuch', $ein($bkk, [$hzv($bkk, [$o => '1400', $n => '4401'])])), 'BKK: Wegegeld neben 1400');
+// Vertragswechsel im Jahr: Grenzen am Tag und im Quartal arbeiten weiter, Höchstzahlen im Jahr nicht
+check($da('hzv-grenzen', $ein($tk, [$hzv($tk, [$o => '0004 0005']), $vq('0000', '2026-1', 'hzv', $aok)])) && !$da('hzv-grenzen', $ein($tk, [$hzv($tk, [$o => '3101']), $vq('3101', '2026-1', 'hzv', $tk), $vq('3101', '2026-2', 'hzv', $aok)])), 'Grenzen nach einem Vertragswechsel');
+// 01731 einmal im Kalenderjahr: nur, was an diesem Vertrag steht; „letzte“ nennt keinen Vertrag
+foreach ([$aok, $ek, $bkk, $tk, $bahn] as $v) check(str_contains($grund('hzv-grenzen', $ein($v, [$hzv($v, [$o => '01731']), $vq('01731', '2026-1', 'hzv', $v)])), '01731 höchstens 1-mal im Kalenderjahr') && !$da('hzv-grenzen', $ein($v, [$hzv($v, [$o => '01731'])], ['letzte' => ['01731' => ['2026-02', '2026-10']]])) && !$da('hzv-grenzen', $ein($v, [$hzv($v, [$o => '01731']), $vq('01731', '2026-1')])), "$v: 01731 im Kalenderjahr");
+check($g($tk, [$o => '01731 0005']) === '' && str_contains($g($ek, [$o => '01731 0005']), '01731 nicht neben 0004 oder 0005') && str_contains($g($ek, [$o => '01101 0005']), 'grundsätzlich') && str_contains($g($bkk, [$o => '01100 0005']), 'grundsätzlich') && str_contains($g($ikk, [$o => '01100 01101']), '01100, 01101 nicht zusammen'), '01731 und Unzeit neben Zielauftrag je Vertrag');
+// Vertretung neben der Grundpauschale: eine Frage, nicht zwei; steht mehr da, bleiben beide
+check($da('hzv-partner-vertretung', $ein($aok, [$hzv($aok, [$o => '0000 0004 0005'])])) && !$da('hzv-grenzen', $ein($aok, [$hzv($aok, [$o => '0000 0004 0005'])])) && $da('hzv-grenzen', $ein($aok, [$hzv($aok, [$o => '0000 0004 0005 1413 1413'])])), 'Grenzen schweigen neben derselben Frage');
+// Wohin: HZV-Ziffern ohne Wiederholung, Widersprüche der Quellen nennen beide Plätze
+foreach ([[$tk, '01732', 'über die HZV: 01732 oder 01732B'], [$ek, '01411H', '01411H (dort 1410 mit 1410Z)'], [$bahn, '01641', 'die Quellen nennen Verschiedenes: 01641 (1641 oder 1640)'], [$ikk, '03062', '03062 (Pauschale oder 1417)'], [$bahn, '03220', 'in der Pauschale: 03220']] as [$v, $zi, $satz]) check(str_contains($x = $grund('hzv-kranz-kv', $ein($v, [$ebm([$o => $zi])])), $satz), "$v $zi: $x");
+check(!$da('hzv-kranz-kv', $kv([$ebm([$o => '03000'])], ['hzv' => [[$aok, 'aktiv', '2024-1'], [$tk, 'aktiv', '2026-4']]])), 'Kranz: zwei aktive Verträge, keine Frage');
+foreach (['89116A', '89116B', '89116Z'] as $zi) check($da('hzv-kranz-hzv', $ein($bahn, [$hzv($bahn, [$o => $zi])])), "BAHN-BKK: $zi läuft über die KV");
+check(str_contains($eins('hzv-kranz-kv', $ein($ikk, [$ebm([$o => '89111'])]))[0]['warum'], 'brauchen aber einen Eintrag') && !str_contains($eins('hzv-kranz-kv', $ein($aok, [$ebm([$o => '89111'])]))[0]['warum'], 'Eintrag'), 'IKK: Impfungen brauchen trotzdem einen Eintrag');
+foreach (['hzv-kranz-kv', 'hzv-kranz-hzv', 'hzv-grenzen', 'hzv-bkk-besuch', 'hzv-bkk-neben'] as $k) check(isset($regel[$k]['kurz']), "$k: eigener Satz für das Fenster am PC");
+// ---- Neben 0001 und 0002 dort fragen, wo beides nebeneinander erlaubt ist; Kontakte richtig zählen
+check($da('hzv-grundpauschale-kontakt', $ein($tk, [$hzv($tk, [$o => '0001'])])) && !$da('hzv-grundpauschale-kontakt', $ein($bkk, [$hzv($bkk, [$o => '0001'])])) && $da('hzv-grundpauschale-fehlt', $ein($ek, [$hzv($ek, [$o => '0002 35100 @persoenlich'])])) && !$da('hzv-grundpauschale-fehlt', $ein($aok, [$hzv($aok, [$o => '0002 35100 @persoenlich'])])), 'Grundpauschale neben 0001 und 0002 je Vertrag');
+check(!$da('hzv-nicht-da', $ein($ikk, [$hzv($ikk, [$o => '3250'])])) && !$da('hzv-chroniker-fehlt', $ein($ikk, [$hzv($ikk, [$o => '32025']), $vq('0003', '2026-3', 'hzv', $ikk)])) && $da('hzv-chroniker-fehlt', $ein($ikk, [$hzv($ikk, [$o => '03240']), $vq('0003', '2026-3', 'hzv', $ikk)])), 'IKK: 3250 und 03240 sind Kontakte, Labor nicht');
+
 // ---- Texte: immer eine Frage, höchstens zwei kurze Sätze, keine Aufforderung, amtliche Quelle
 foreach ($regel as $k => $r) {
     $teile = preg_split('/(?<=[.?!])\s+(?=[A-ZÄÖÜ0-9])/u', preg_replace('/(\bNr\.) |(\d\.) (?=Januar|Oktober|September|Geburtstag)/u', '$1$2', $r['frage']));
@@ -215,7 +330,7 @@ foreach ($regel as $k => $r) {
     check(!$r['an'] || $r['sicher'] === 'belegt', "$k: nur Belegtes ist eingeschaltet"); check(!$r['an'] || mb_strlen($r['frage']) <= 84, "$k: passt in eine Zeile");
     check(!array_intersect($r['um'] ?? [], $paket['nie']), "$k fragt nie nach dem, was die KVB selbst zusetzt");
 }
-check(count($regel) === 165 && count($an) === 147, 'Zahl der Regeln: ' . count($regel) . ', ' . count($an));
+check(count($regel) === 181 && count($an) === 165, 'Zahl der Regeln: ' . count($regel) . ', ' . count($an));
 
 // ---- Paket: weit zurück liegende Ziffern, Diagnosen für die Vorgaben, Prüfung
 $fehlt = array_filter(H::weitZurueck($paket), static fn(string $z): bool => !H::gedeckt($paket['letzte'], $z, 'ebm') || !H::gedeckt($paket['letzte'], $z, 'hzv'));
@@ -345,5 +460,5 @@ check($summe > 10000 && $sek < 15, "10 000 Patienten in $sek s");
 // So, wie die Sicherung heute liefert: ohne Kontaktart, Heim, eigene Ziffern und Genehmigungen
 $werk = array_filter((new H($paket, ['ab_quartal' => '2025-4', 'seit' => '2019-01', 'icd' => $icd], '2026-4', '2026-12-20'))->lage(), static fn(string $g): bool => $g === '');
 $still = array_filter(array_keys($werk), static fn(string $k): bool => (bool)array_intersect($regel[$k]['braucht'] ?? [], ['kontaktart', 'heim', 'dmp', 'kasse']));
-check(count($werk) - count($still) === 122, 'arbeitende Regeln ohne Zusatzangaben: ' . (count($werk) - count($still)));
+check(count($werk) - count($still) === 132, 'arbeitende Regeln ohne Zusatzangaben: ' . (count($werk) - count($still)));
 printf("Hinweise je Patient: in Ordnung (%d Regeln, 10 000 Patienten in %.1f s).\n", count($an), $sek);

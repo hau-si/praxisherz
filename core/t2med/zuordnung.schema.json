@@ -741,7 +741,14 @@
               "type": "object",
               "additionalProperties": false,
               "required": ["patient", "programm", "zeit"],
-              "properties": {"patient": {"$ref": "#/$defs/name"}, "programm": {"$ref": "#/$defs/name"}, "zeit": {"$ref": "#/$defs/name"}}
+              "properties": {
+                "patient": {"$ref": "#/$defs/name"},
+                "programm": {"$ref": "#/$defs/name"},
+                "zeit": {"$ref": "#/$defs/name"},
+                "erst": {"$ref": "#/$defs/name", "description": "Wahrheitswert: Erstdokumentation. Ohne diese Spalte zählen die Summen keine Behandlungsprogramme"},
+                "quartal": {"$ref": "#/$defs/name", "description": "Dokumentationsquartal als Zahl (quartalszahl); fehlt es, gilt das Quartal der Zeit"},
+                "versand": {"$ref": "#/$defs/name", "description": "Zeitpunkt des Exports, ohne Wert = noch nicht verschickt"}
+              }
             },
             "nur": {"$ref": "#/$defs/nur"},
             "aufbau": {"$ref": "#/$defs/aufbau"}

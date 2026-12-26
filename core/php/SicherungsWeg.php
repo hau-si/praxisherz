@@ -20,7 +20,7 @@ final class SicherungsWeg {
     public const WARNUNG = [
         'Der Agent öffnet auf dem T2med-Server die Datei der letzten Datensicherung, nur zum Lesen. Die laufende Datenbank von T2med berührt er nicht.',
         'In der Sicherung stehen alle Patientendaten. Beim Zählen laufen Namen, Geburtsdaten, Diagnosen und Freitexte kurz durch den Arbeitsspeicher des T2med-Servers und werden dort verworfen.',
-        'An Praxisherz gehen nur Summen: Anzahl und Betrag je Quartal, Ziffer, Vertrag und Arztkürzel, dazu Fallzahlen. Keine Namen, Geburtsdaten, Diagnosen, Patientennummern, LANR oder BSNR.',
+        'An Praxisherz gehen nur Summen: Anzahl und Betrag je Quartal, Ziffer, Vertrag und Arztkürzel, dazu Fallzahlen und die Zahl der DMP-Dokumentationen je Programm: erste und folgende, Abstand zur vorigen und ob rechtzeitig verschickt. Keine Namen, Geburtsdaten, Diagnosen, Patientennummern, LANR oder BSNR.',
         'T2med bietet diesen Weg nicht an. Nach einem Update von T2med kann er anhalten. Ob Ihr Vertrag mit T2med ihn erlaubt, klären Sie bitte selbst.',
     ];
 

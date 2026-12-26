@@ -33,6 +33,7 @@ type sQuartalForm struct {
 	Hzv     []sTeilnahme   `json:"hzv"`
 	Gruppen []sGruppenZahl `json:"gruppen"`
 	Zeit    *[]sZeitTage   `json:"zeit,omitempty"`
+	Dmp     *[]*sDmpZahl   `json:"dmp,omitempty"`
 	Offen   int64          `json:"offen"`
 }
 
@@ -195,6 +196,8 @@ type sRechner struct {
 	wo                    string           // Tabelle und Zeile, die gerade gelesen werden
 	spalten               []string
 	zeile                 *sZeile
+	da                    map[string]bool // Tabellen der Sicherung, „schema.tabelle“
+	dmp                   *sDmpZaehler    // nil = nicht bekannt
 
 	kassen                          bool // auch Klasse und Kasse der Verhältnisse lesen (Verzeichnis, Hinweise)
 	mitSchein                       bool
@@ -226,7 +229,7 @@ func summenRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnung, v
 	if err := r.pruefen("summen"); err != nil {
 		return nil, err
 	}
-	for _, schritt := range []func() error{r.stammdaten, r.faelleLesen, r.leistungenLesen, r.rechnungenLesen, r.verzeichnisse, r.privatLesen, r.geburtLesen} {
+	for _, schritt := range []func() error{r.stammdaten, r.faelleLesen, r.leistungenLesen, r.rechnungenLesen, r.verzeichnisse, r.privatLesen, r.geburtLesen, r.dmpLesen} {
 		if err := schritt(); err != nil {
 			return nil, err
 		}
@@ -248,7 +251,7 @@ func neuerRechner(ctx context.Context, werkzeug, datei string, z *sZuordnung, st
 		hzvB: map[*sEintrag][]*sFassung{}, goae: map[string][]sGoae{}, art: map[string]*sArt{}, geburt: map[int32]int32{}}
 }
 
-// Nur diese Tabellen halten eine Lieferung an, wenn T2med sie ändert; mehr liest sie nicht.
+// Nur diese Tabellen halten eine Lieferung an, wenn T2med sie ändert; mehr liest sie nicht. Ausnahme: Die Summen lesen „dmp“ freiwillig mit (sicherung_dmp.go).
 var sLieferTabellen = map[string][]string{
 	"summen":      strings.Fields("arzt patient hzvvertrag hzvname vertrag fall schein tag leistung zusatz rechnung position ebm ebm_wert ebm_punktwert hzv hzv_fassung hzv_betrag goae goae_eigen art art_eigen art_faktor art_eigen_faktor"),
 	"verzeichnis": strings.Fields("patient hzvvertrag hzvname vertrag teilnahme telefon patient_telefon email patient_email pin kartei_pin"),
@@ -270,12 +273,12 @@ func (r *sRechner) pruefen(lieferung string) error {
 	if err := r.l.durchlesen(letzte[0], letzte[1]); err != nil {
 		return err
 	}
-	da := map[string]bool{}
+	r.da = map[string]bool{}
 	for _, t := range tabellen {
-		da[t[0]+"."+t[1]] = true
+		r.da[t[0]+"."+t[1]] = true
 	}
 	for name, t := range r.z.Tabellen {
-		if slices.Contains(sLieferTabellen[lieferung], name) && !da[r.z.Schema+"."+t.Tabelle] {
+		if slices.Contains(sLieferTabellen[lieferung], name) && !r.da[r.z.Schema+"."+t.Tabelle] {
 			return sAufbau
 		}
 	}
@@ -1021,7 +1024,11 @@ func (r *sRechner) summieren(e *sErgebnis) error {
 	if r.zuViele(r.fehl, gesamt) {
 		return r.nichtPassend(gesamt)
 	}
+	dmp := r.dmpZaehlen()
 	for q := range form {
+		if dmp != nil {
+			form[q].Dmp = &dmp[q]
+		}
 		r.faelleZaehlen(form[q], fallDa[q], eingeschrieben[q])
 		for p := range kv[q] {
 			if hzv[q][p] {

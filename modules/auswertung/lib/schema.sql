@@ -18,7 +18,7 @@ CREATE TABLE vorschau(id TEXT PRIMARY KEY, login TEXT NOT NULL, zeit INT NOT NUL
 CREATE TABLE geprueft(kennung TEXT PRIMARY KEY, quartal TEXT NOT NULL, wer TEXT NOT NULL, zeit INT NOT NULL) WITHOUT ROWID;
 -- einstellungen: auch die Angaben für „Dazu kommt voraussichtlich“ (angaben, betraege, je Quartal „quartal:2026-4“)
 CREATE TABLE einstellungen(name TEXT PRIMARY KEY, wert TEXT NOT NULL) WITHOUT ROWID;
--- sicherung: was es je Quartal nur aus der T2med-Sicherung gibt (Fälle, Patienten, HZV, Gruppen, BG) als JSON. Nur Zahlen, nie Angaben zu einzelnen Patienten.
+-- sicherung: was es je Quartal nur aus der T2med-Sicherung gibt (Fälle, Patienten, HZV, Gruppen, Behandlungsprogramme, BG) als JSON. Nur Zahlen, nie Angaben zu einzelnen Patienten.
 CREATE TABLE sicherung(quartal TEXT PRIMARY KEY, daten TEXT NOT NULL) WITHOUT ROWID;
 -- pruefstatistik: Zahlen aus den PDFs der Prüfungsstelle je Quartal als JSON (ziffern = HW0021, gruppen = HW0024). Nie Name, Anschrift, LANR oder BSNR.
 CREATE TABLE pruefstatistik(quartal TEXT NOT NULL, art TEXT NOT NULL CHECK(art IN ('ziffern', 'gruppen')), zeit INT NOT NULL, wer TEXT NOT NULL, daten TEXT NOT NULL, PRIMARY KEY(quartal, art)) WITHOUT ROWID;
