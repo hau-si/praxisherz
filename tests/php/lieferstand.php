@@ -43,7 +43,8 @@ $da = ['zeit' => $jetzt - 10, 'marke' => '0a0a0a0a', 'stand' => '2026-12-25T19:0
 $datei(['hinweise' => ['zuletzt' => $da, 'fehler' => null, 'lauf' => null]]); $l = $ls($jetzt)->lage('hinweise', $c, $pc, $b);
 check($l['art'] === 'gelesen' && str_contains($l['text'], '1.234 Patienten') && str_contains($l['text'], 'Datensicherung vom 25.12.2026') && !$l['laeuft'] && $l['schritt'] === '', 'gelesen mit Zahl: ' . $l['text']);
 check($art('hinweise', ['marke' => 'ffffffff', 'gestellt' => $jetzt] + $c, $pc, $b) === 'wartet', 'neue Bitte: wartet wieder, der alte Stand zählt nicht als Antwort');
-check($art('hinweise', ['marke' => 'ffffffff', 'gestellt' => $jetzt - 10] + $c, $pc, $b) === 'gelesen', 'Antwort nach der Bitte zählt auch ohne ihre Marke');
+check($art('hinweise', ['marke' => 'ffffffff', 'gestellt' => $jetzt - 10] + $c, $pc, $b) === 'wartet', 'Antwort auf die vorige Bitte: kommt sie später an, zählt sie trotzdem nicht');
+$datei(['hinweise' => ['zuletzt' => ['marke' => ''] + $da, 'fehler' => null, 'lauf' => null]]); check($art('hinweise', ['marke' => 'ffffffff', 'gestellt' => $jetzt - 10] + $c, $pc, $b) === 'gelesen', 'Antwort ohne Marke: dann zählt die Uhrzeit');
 $fehler = static function (string $grund, int $zeit = 0) use ($datei, $jetzt): void { $datei(['hinweise' => ['zuletzt' => null, 'fehler' => ['zeit' => $jetzt + $zeit, 'marke' => '0a0a0a0a', 'grund' => $grund], 'lauf' => null]]); };
 $fehler('werkzeug');
 check($art('hinweise', $c, $pc, $b) === 'verboten' && $art('hinweise', $c, $pc, ['stand' => 'zuordnung'] + $b) === 'zustimmung' && $art('hinweise', $c, $pc, ['programm' => 'fehlt'] + $b) === 'programm' && $art('hinweise', $c, $pc, false) === 'werkzeug', 'älterer Agent: „werkzeug“ wird genauer');

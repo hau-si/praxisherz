@@ -23,6 +23,8 @@ final class T2medLieferstand {
     /** Rund um die Sicherungszeiten von T2med liest der Agent nicht (sSperreVor, sSperreNach; Test) */
     public const VOR = 20 * 60;
     public const NACH = 45 * 60;
+    /** So lange hält die Sicherung von T2med höchstens den Knopf gesperrt; danach hängt sie wohl, oder die Uhrzeiten stimmen nicht. */
+    public const LANGE = 3 * 3600;
     private const DAUER = 'Das dauert meist ein bis drei Minuten.';
     private const HIER = '/verwaltung/t2med?reiter=auswertung';
 
@@ -122,13 +124,14 @@ final class T2medLieferstand {
     public function lage(string $art, array $c, ?array $pc, array|false|null $b): ?array {
         if (!$c['an'] || $pc === null) return null;
         $j = $this->zeit(); $a = $this->antwort($art); [$z, $f, $l] = [$a['zuletzt'], $a['fehler'], $a['lauf']]; $online = (bool)$pc['online'];
-        $gilt = static fn(?array $x): bool => $x !== null && ($x['marke'] !== '' && $x['marke'] === $c['marke'] || $x['zeit'] >= $c['gestellt']);
+        // Eine Antwort mit anderer Marke gehört zur vorigen Bitte: Der Agent liest gleich noch einmal (andere Auswahl, aus und wieder an, während er las)
+        $gilt = static fn(?array $x): bool => $x !== null && ($x['marke'] !== '' ? $x['marke'] === $c['marke'] : $x['zeit'] >= $c['gestellt']);
         if ($f !== null && $z !== null && $z['zeit'] > $f['zeit']) $f = null;
         $fertig = $gilt($f) || $gilt($z);
         $aus = function (string $lage, string $tag, string $klasse, string $text, string $schritt = '', string $link = '', bool $laeuft = false) use ($art, $c, $j): array {
             $sofort = $link === '#lesen';
             return ['art' => $lage, 'tag' => $tag, 'klasse' => $klasse, 'text' => str_replace('{was}', self::NAMEN[$art], $text), 'schritt' => $schritt, 'link' => $sofort ? '' : str_replace('modul:', $this->modul, $link), 'laeuft' => $laeuft, 'sofort' => $sofort,
-                'gesperrt' => in_array($lage, ['liest', 'wartet', 'haelt'], true) || ($lage === 'getrennt' && $j - $c['gestellt'] < self::STUMM)];
+                'gesperrt' => in_array($lage, ['liest', 'wartet'], true) || ($lage === 'haelt' && $j - $c['gestellt'] < self::LANGE) || ($lage === 'getrennt' && $j - $c['gestellt'] < self::STUMM)];
         };
         $bisher = $z === null ? '' : ' Bisheriger Stand: ' . $this->wann($z['zeit']) . ($z['zahl'] > 0 ? ', ' . self::zahl($art, $z['zahl']) : '') . '.';
         // Liest gerade: der Agent sagt es selbst (ab 2.33.0), sonst ein begonnener Lauf ohne Antwort
@@ -139,8 +142,9 @@ final class T2medLieferstand {
         if (!$fertig) {
             if (!$online) return $aus('getrennt', 'nicht verbunden', 'warn', 'Der T2med-Server ist nicht verbunden. Gelesen wird von selbst, sobald er wieder da ist.' . $bisher, 'Prüfen, ob der Rechner läuft und der Praxisherz-Agent dort installiert ist.', '', true);
             if (($h = self::hindernis($art, $b)) !== '') return $aus($h, $h === 'zustimmung' ? 'Zustimmung fehlt' : 'nicht geklappt', $h === 'zustimmung' ? 'warn' : 'err', self::GRUND[$h][0] . $bisher, self::GRUND[$h][1], self::GRUND[$h][2], true);
-            if (is_array($b) && ($bis = self::haelt($b['zeiten'], $j)) > 0) return $aus('haelt', 'wartet', 'warn', 'T2med sichert um diese Zeit selbst. So lange liest der Agent nicht, spätestens ab ' . date('H:i', $bis) . ' Uhr geht es von selbst weiter.' . $bisher, '', '', true);
-            if (is_array($b) && ($b['haelt'] ?? false)) return $aus('haelt', 'wartet', 'warn', 'T2med sichert gerade. Der Agent wartet, bis das fertig ist, und liest dann von selbst.' . $bisher, '', '', true);
+            $lange = $j - $c['gestellt'] >= self::LANGE;
+            if (is_array($b) && ($bis = self::haelt($b['zeiten'], $j)) > 0) return $aus('haelt', 'wartet', 'warn', 'T2med sichert um diese Zeit selbst. So lange liest der Agent nicht, spätestens ab ' . date('H:i', $bis) . ' Uhr geht es von selbst weiter.' . $bisher, $lange ? 'Uhrzeiten der Datensicherung prüfen' : '', $lange ? self::HIER . '#datensicherung' : '', true);
+            if (is_array($b) && ($b['haelt'] ?? false)) return $aus('haelt', 'wartet', 'warn', 'T2med sichert gerade. Der Agent wartet, bis das fertig ist, und liest dann von selbst.' . $bisher, $lange ? 'Das dauert ungewöhnlich lange. Prüfen, ob die Datensicherung von T2med hängt.' : '', '', true);
             // Der Agent liest nacheinander: Solange er an einer anderen Lieferung ist, bleibt diese in der Reihe
             if (is_array($b) && ($and = array_intersect(self::LIEFERUNG, array_keys($b['liest'] ?? []))) !== []) return $aus('wartet', 'wartet', 'warn', 'Kommt danach dran. Gerade liest der T2med-Server „' . self::NAMEN[array_key_first($and)] . '“.' . $bisher, '', '', true);
             if ($j - $c['gestellt'] < self::STUMM) return $aus('wartet', 'wartet auf den Server', 'warn', 'Der T2med-Server holt sich den Auftrag gleich. ' . self::DAUER . $bisher, '', '', true);

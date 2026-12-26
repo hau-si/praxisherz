@@ -1458,7 +1458,7 @@ svg.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColo
 .t2-lesen form { margin: 0; } .t2-lesen li form { justify-self: end; }
 .t2-lesen button.t2-klein { margin: 0; padding: 5px 10px; font-size: 13px; min-height: 0; white-space: nowrap; }
 /* Schmale Karte oder Handy: Name und Knopf in einer Zeile, der Stand darunter */
-@container (max-width: 760px) { .t2-lesen li { grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 14px; } .t2-lesen li .t2-stand { grid-column: 1 / -1; grid-row: 2; } }
+@container (max-width: 760px) { .t2-lesen li { grid-template-columns: minmax(min-content, 1fr) auto; margin-bottom: 14px; } .t2-lesen li button.t2-klein { white-space: normal; } .t2-lesen li .t2-stand { grid-column: 1 / -1; grid-row: 2; } }
 .t2-dreht .ico { width: 15px; height: 15px; vertical-align: -3px; margin-right: 4px; animation: ph-dreh 2s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .t2-dreht .ico { animation: none; } }
 .quelle-wort { color: var(--muted); }

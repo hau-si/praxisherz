@@ -97,6 +97,22 @@ if ($d['marke']['hinweise'][1] === 'nicht verbunden') {
     $klick(); check(str_contains($seite(), 'sobald der T2med-Server wieder verbunden ist'), 'Gemerkt');
 } else check(false, 'Rechner gilt noch als verbunden: ' . json_encode($d['marke']));
 
+// ---- Andere Auswahl oder „Einschalten“ auf einer alten Seite, während der Agent liest
+$holen($neu); $frueher(100); $antwort(); $klick('verzeichnis'); $x = $holen(['liest' => ['verzeichnis' => time() - 3]] + $neu); $frueher(100); $sw = new SicherungsWeg($env->db, 'verzeichnis');
+$sw->neu(); $m = $sw->conf()['marke']; $l = json_decode($env->db->setting(VerzeichnisAbgleich::KEY . 'letzte'), true); $env->db->store(VerzeichnisAbgleich::KEY . 'letzte', (string)json_encode(['zeit' => time(), 'marke' => $x['verzeichnis']] + $l)); $holen($neu);
+$klick('verzeichnis'); check($m !== $x['verzeichnis'] && $json()['marke']['verzeichnis'][1] === 'wartet auf den Server' && $sw->conf()['marke'] === $m, 'die Antwort auf die vorige Bitte gibt den Knopf nicht frei: der Agent liest gleich noch einmal');
+$antwort(); foreach (['auswertung', 'verzeichnis', 'hinweise', 'rechnungen'] as $a) $setzen($a, ['zeit' => time() - 500]); $vor = $holen($neu); $c = $sw->conf();
+foreach (['auswertung', 'verzeichnis', 'hinweise', 'rechnungen'] as $a) $b->post('/verwaltung/t2med/' . $a, ['aktion' => 'an', 'gelesen' => '1', 'pc' => $pc['id']]);
+check($holen($neu) === $vor && $sw->conf() === $c, 'schon eingeschaltet: noch einmal einschalten liest nicht noch einmal');
+
+// ---- T2med sichert: gesperrt mit Grund, aber nicht für immer
+$frueher(100); $antwort(); $klick(); $still(); foreach (['auswertung', 'verzeichnis', 'hinweise', 'rechnungen'] as $a) $setzen($a, ['zeit' => time() - 90000]);
+foreach ([['haelt' => true] + $neu, ['zeiten' => [date('H:i')]] + $neu] as $bericht) {
+    $holen($bericht); $frueher(T2medLieferstand::STUMM + 1); $x = $holen($bericht); $d = $json(); $klick(); check($d['knopf']['alles'] === 'T2med sichert gerade …' && !str_contains($d['stand']['hinweise'], 'Nächster Schritt') && $holen($bericht) === $x, 'T2med sichert: gesperrt');
+    $frueher(T2medLieferstand::LANGE + 1); $d = $json(); check($d['knopf']['alles'] === '' && str_contains($d['stand']['hinweise'], 'Nächster Schritt'), 'nach drei Stunden frei, mit nächstem Schritt: ' . $d['stand']['hinweise']);
+}
+$holen($neu);
+
 // ---- Älterer Agent: meldet nichts über das Lesen; der begonnene Lauf im Modul sperrt trotzdem
 $frueher(100); $antwort(); $holen(null, '2.31.0'); $klick('hinweise'); $x = $holen(null, '2.31.0');
 file_put_contents(Bereiche::ordner('auswertung') . '/' . T2medLieferstand::DATEI, json_encode(['format' => 1, 'hinweise' => ['lauf' => ['zeit' => time(), 'marke' => $x['hinweise']]]])); $setzen('hinweise', ['zeit' => time() - 5000]);

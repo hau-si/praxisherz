@@ -2465,7 +2465,8 @@ nicht geklappt, nicht verbunden, Zustimmung fehlt, nicht erlaubt, T2med sichert 
 - **Basis:** `VerzeichnisAbgleich` für das Patientenverzeichnis.
 
 **Nie zweimal:** Ob gelesen wird, entscheidet allein `T2medLesen::bitte()` in einer Schreibsperre der Datenbank. `gesperrt` = liest, wartet, T2med sichert, oder seit weniger als zehn Minuten getrennt; dann gibt es keine neue Marke, gleich wer klickt.
-„Alles jetzt lesen“ ist gesperrt, solange irgendein Bereich läuft. Nach zehn Minuten ohne Antwort ist wieder frei. Der Agent liest nacheinander (`sReihenfolge`: die kurzen zuerst); wer noch in der Reihe steht, bleibt auf „wartet“.
+„Alles jetzt lesen“ ist gesperrt, solange irgendein Bereich läuft. Nach zehn Minuten ohne Antwort ist wieder frei. Hält die Sicherung von T2med das Lesen drei Stunden auf, ebenso (mit nächstem Schritt).
+Eine Antwort zählt nur mit der Marke der jetzigen Bitte; ohne Marke entscheidet die Uhrzeit. Ist ein Bereich auf demselben Rechner schon eingeschaltet, gibt „Einschalten“ keine neue Marke. Der Agent liest nacheinander (`sReihenfolge`: die kurzen zuerst); wer noch in der Reihe steht, bleibt auf „wartet“.
 
 Die Seite fragt `GET /verwaltung/t2med/stand` (nur Admin, mit `X-Praxisherz-Hintergrund: 1`, schreibt nichts): alle 3 s, solange etwas läuft, sonst jede Minute; Antwort {`stand`, `knopf`, `marke`} je Bereich. Dem Modul gibt die Basis denselben Stand in `t2med_zahlen.hinweise_stand`
 {tag, klasse, text, schritt, link, laeuft, sofort} mit, dazu `hinweise_marke` und `rechnungen_marke`; „Patienten“ erneuert sich damit über `GET /auswertung/patienten/stand` von selbst.
