@@ -24,6 +24,7 @@ $zert = static function (string $n) use ($env): string {
     check($code === 0, 'Zertifikat'); return rawurlencode((string)file_get_contents("$env->dir/$n.crt"));
 };
 $pcs = [];
+(new \Praxisherz\Core\Arbeitsplaetze($env->db))->annahme(true);   // neue PCs ohne Rückfrage (die Freigabe prüft pc_freigabe.php)
 foreach (['T2MED-SERVER', 'EMPFANG-PC'] as $n) {
     $a = json_decode($agent('/agent/anmelden', ['rechner' => $n, 'system' => 'windows'], $st->key())->body, true); $a['zert'] = $zert($n);
     check($agent('/agent/zertifikat', [], $a['token'], $a['zert'])->status === 200, 'Zertifikat eingetragen'); $pcs[] = $a;

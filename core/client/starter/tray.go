@@ -124,6 +124,12 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 	case alt:
 		v.Farbe, v.Kopf = Rot, "Agent läuft nicht"
 		v.Zeilen = append(v.Zeilen, Zeile{"Praxisherz-Agent", "keine Rückmeldung – PC neu starten oder Paket erneut ausführen", Rot})
+	case s.Wartet:
+		v.Farbe, v.Kopf = Gelb, "wartet auf Freigabe"
+		v.Zeilen = append(v.Zeilen, Zeile{"Freigabe", "In Praxisherz unter Einrichtung → Arbeitsplätze „Freigeben“ wählen; danach geht es von selbst weiter", Gelb})
+		v.Unter, v.Tooltip = s.Server, "Praxisherz – "+v.Kopf
+		v.Fuss = "Version " + s.Version + " · zuletzt " + time.Unix(s.Zeit, 0).Format("15:04")
+		return v
 	case !s.Verbunden:
 		v.Farbe, v.Kopf = Rot, "keine Verbindung"
 		v.Zeilen = append(v.Zeilen, Zeile{"Verbindung", kuerzen(s.Fehler, 90), Rot})

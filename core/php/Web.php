@@ -1576,7 +1576,7 @@ final class Web {
             if (($this->req?->query['ansicht'] ?? '') === 'bereiche') {
                 return Response::html(V::page('Arbeitsplätze', $this->bereicheSeite(), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $this->arbeitsplatzReiter('bereiche')]));
             }
-            $body = ($this->starter !== null ? $this->arbeitsplatzListe() . $this->pcZuordnungKarte() : '')
+            $body = $this->wartendKarte(true) . ($this->starter !== null ? $this->arbeitsplatzListe() . $this->pcZuordnungKarte() : '')
                 . $handy
                 . ($paket !== '' ? $fold('paket', '1. Paket für jeden Arbeitsplatz (Starter, Zertifikat, Drucker)', (string)preg_replace('#^<h2 id="paket">[^<]*</h2>#', '', $paket), $auf) : '')
                 . $fold('name', ($paket !== '' ? '2.' : '1.') . ' Namen von Praxisherz bekannt machen (das Paket trägt ihn am PC selbst ein)', (string)preg_replace('#^<h2 id="name">[^<]*</h2>#', '', $namen), $auf && $paket === '')
@@ -2737,6 +2737,7 @@ final class Web {
             . ($admin ? ' Zugang zu Modulen vergeben Sie unter <a href="/verwaltung/benutzer">Benutzer</a>, auch für sich selbst.' : ' Bitte den Admin fragen.') . '</p></section>';
         // Darunter ruhig der Rest: Einrichtung, Praxiskalender, „Team heute“ (für die Praxisleitung) und Neuigkeiten.
         $start = $this->ersteSchritte();
+        if ($admin) $body = $this->wartendKarte() . $body;
         $body .= $this->notrufHinweis() . $start . ($admin && $start === '' ? $this->einrichtungKarte() : '') . $this->kalenderKarte($uid)
             // „Team heute“: füllt core.js aus dem Feld „team“ derselben Antworten; Module liefern es nur der Praxisleitung. Ohne Kacheln verborgen.
             . ($meldet ? '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' : '')
@@ -2849,8 +2850,8 @@ final class Web {
             'wozu' => 'Ohne Verbindung kennt Praxisherz keinen Patienten aus T2med und kann nichts in die Akte schreiben (Zahlung, unterschriebenes Dokument, Befund).',
             'brauchen' => 'Adresse des T2med-Servers und den API-Schlüssel Ihrer Praxis · etwa 10 Minuten', 'so' => 'Adresse und Schlüssel eintragen, Zertifikat übernehmen, danach in T2med den Aufruf „Praxisherz“ anlegen (steht auf der Seite).'];
         if ($this->firewall) $p[] = ['titel' => 'Firewall einschalten', 'text' => 'Nur Ihr Praxisnetz erreicht den Server.', 'link' => '/verwaltung/sicherheit?bereich=firewall', 'fertig' => $this->firewall->status()['state'] === 'active', 'stufe' => 'noetig',
-            'wozu' => 'Nach der Installation ist die Firewall noch aus, damit Sie sich nicht aussperren. Bis dahin nimmt der Server Verbindungen aus jedem Netz an, das ihn erreicht. Hier liegen Patientendaten, deshalb gehört sie vor dem ersten Arbeitstag eingeschaltet.',
-            'brauchen' => 'Nichts weiter · 2 Minuten', 'so' => 'Das vorgeschlagene Praxisnetz prüfen, „Firewall laden“ wählen und innerhalb der angezeigten Frist bestätigen. Klappt etwas nicht, nimmt der Server die Regeln von selbst zurück.'];
+            'wozu' => 'Neue Server schalten die Firewall bei der Installation ein. Hier ist sie aus: Der Server nimmt Verbindungen aus jedem Netz an, das ihn erreicht. Hier liegen Patientendaten.',
+            'brauchen' => 'Nichts weiter · 1 Minute', 'so' => '„Firewall einschalten“ wählen und innerhalb von 2 Minuten bestätigen. Klappt etwas nicht, nimmt der Server die Regeln von selbst zurück.'];
         $p[] = ['titel' => 'Datensicherung einrichten', 'text' => 'Sichert jede Nacht von selbst.', 'link' => '/verwaltung/sicherung', 'fertig' => $st[5], 'stufe' => 'noetig',
             'wozu' => 'Ohne Sicherung sind bei einem Defekt des Servers alle Daten verloren – Rechnungen, Dokumente, Einstellungen.', 'brauchen' => 'Ein Ziel außerhalb des Servers (Netzlaufwerk oder Onlinespeicher) und einen Drucker für das Passwortblatt · etwa 10 Minuten',
             'so' => 'Ziel wählen, Passwortblatt ausdrucken und sicher verwahren, erste Sicherung starten.'];
@@ -3466,6 +3467,7 @@ final class Web {
         if ($r->path === '/verwaltung/protokoll' && $get) return $this->protocol();
         if ($r->path === '/verwaltung/firewall') return $get ? $this->firewallPage() : $this->firewallApply($r, $admin);
         if ($r->path === '/verwaltung/firewall/bestaetigen' && !$get) return $this->firewallConfirm($admin);
+        if ($r->path === '/verwaltung/firewall/einschalten' && !$get) return $this->firewallEinschalten($r, $admin);
         if ($r->path === '/verwaltung/firewall/aus' && !$get) return $this->firewallOff($admin);
         if ($r->path === '/verwaltung/lizenz') return $get ? $this->lizenzPage() : $this->lizenzAction($r, $admin);
         if ($r->path === '/verwaltung/updates') return $get ? $this->updatesPage(null, null, $r) : $this->updatesAction($r, $admin);
@@ -4205,6 +4207,13 @@ final class Web {
                 . V::h(date('H:i:s', (int)$st['deadline'])) . ' Uhr wiederhergestellt.</p><button>Firewall bestätigen</button></form>';
         }
         if (!$o['service']) $body .= '<p class="error">Der Firewall-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>';
+        if ($o['service'] && $input === null && in_array($st['state'], ['off', 'reverted', 'failed'], true)) {
+            $body .= '<form method="post" action="/verwaltung/firewall/einschalten" class="box">' . $csrf . '<p><strong>Die Firewall ist aus.</strong> Einschalten lässt Praxisherz, Fernwartung (SSH), Drucken und die Ports Ihrer Module nur noch aus privaten Netzen zu, also aus der Praxis und über VPN. '
+                . 'Danach bestätigen Sie innerhalb von 2 Minuten, sonst gilt wieder die alte Einstellung.</p><button>Firewall einschalten</button></form>'
+                . '<p class="muted">Laufen auf diesem Server noch andere eigene Programme? Dann unten unter „Eigene Ports“ eintragen und „Firewall laden“ wählen.</p>';
+        }
+        if ($st['werk']) $body .= '<p class="hilfe-zeile">Unten können Sie den Zugang auf Ihr Praxisnetz eingrenzen.' . V::hilfe('Erlaubt sind alle privaten Netze, weil Server und PCs oft in verschiedenen liegen. Ports neuer Module öffnen sich für diese Netze von selbst, bis Sie hier selbst etwas wählen und laden.') . '</p>'
+            . ($st['zu'] ? '<p class="error">Noch zu: Ports von ' . V::h(implode(', ', $st['zu'])) . ', die auch aus dem Internet erreichbar sein sollen (z. B. für den Telefonanbieter). Die Haken sind unten schon gesetzt: „Firewall laden“ und bestätigen.</p>' : '');
         $nets = [];
         foreach ($o['network']['interfaces'] as $i) foreach ($i['addresses'] as $a) if ($a['private']) $nets[$a['network']] = $i['name'];
         foreach ($c['cidrs'] as $n) $nets[$n] ??= 'gespeichert';
@@ -4261,6 +4270,15 @@ final class Web {
         }
         $this->audit->write($admin, 'firewall-geladen', implode(',', $config['cidrs']) . ($config['strict'] ? ' alles-zu' : ' nur-ports') . ($config['modules'] ? ' ' . implode(',', $config['modules']) : ''));
         $this->flash('Regeln geladen. Bitte erreichbar prüfen und bestätigen.');
+        return Response::redirect('/verwaltung/sicherheit?bereich=firewall');
+    }
+
+    /** Mit einem Klick einschalten (Überblick, Firewall-Seite); danach wie immer bestätigen. */
+    private function firewallEinschalten(Request $r, string $admin): Response {
+        try { $config = $this->fw()->einschalten($r->remote); }
+        catch (Problem $e) { return $this->firewallPage($e->getMessage()); }
+        $this->audit->write($admin, 'firewall-geladen', implode(',', $config['cidrs']) . ' alles-zu' . ($config['modules'] ? ' ' . implode(',', $config['modules']) : ''));
+        $this->flash('Die Firewall wird geladen. Bitte gleich hier bestätigen.');
         return Response::redirect('/verwaltung/sicherheit?bereich=firewall');
     }
 
@@ -5448,6 +5466,8 @@ final class Web {
         try { $throttle->check('starter'); } catch (Problem) { return new Response(429); }
         if ($this->starter && $this->starter->verify($r->header('authorization'))) {
             $throttle->clear('starter');
+            // Der Schlüssel steht in jedem Paket: Er allein genügt nicht, der PC muss auch freigegeben sein (Einrichtung → Arbeitsplätze).
+            if (!$this->ap()->starterDarf($r->remote, $r->header('x-praxisherz-platz'))) return new Response(403);
             // Aufruf aus T2med für dieses Modul abgeschaltet (Einrichtung → T2med → Zugang je Modul): richtiger Schlüssel, aber kein Zugang.
             // Aufruf des Agents mit einer GDT-Datei (Kopf X-Praxisherz-Weg: gdt) braucht den Haken GDT, der Deep Link „FHIR mit Aufruf“; beide gehen nebeneinander.
             $mid = str_starts_with($r->path, '/_starter-pruefen/') ? substr($r->path, 18) : '';
@@ -5584,6 +5604,7 @@ final class Web {
             if (!$st->hasPrograms($key)) $missing[] = $spec['label'];
         }
         $body .= '</p>' . (!empty($missing) ? '<p class="muted">Für ' . V::h(implode(', ', $missing)) . ' liegen auf dem Server noch keine Starterprogramme; das Paket enthält dann nur die Skripte.</p>' : '');
+        if (!$this->ap()->annahmeBis()) $body .= '<h3>Mehrere PCs einrichten</h3><p>Jeder neue PC wartet nach der Einrichtung auf Ihre Freigabe. Richten Sie gerade viele ein, nimmt Praxisherz neue PCs eine Stunde lang ohne Rückfrage an.</p>' . $this->annahmeKnopf();
         $body .= '<h3>Starter-Schlüssel</h3><p class="muted">Ein Schlüssel für alle Module. Er muss nur im Fehlerfall erneuert werden, zum Beispiel wenn ein Paket in falsche Hände geraten ist.</p>'
             . '<details class="fold"><summary><h3>Schlüssel erneuern (nur im Fehlerfall)</h3></summary>'
             . '<p class="error">Achtung: Nach dem Erneuern funktionieren alle bisher eingerichteten Arbeitsplätze nicht mehr. Auf jedem Arbeitsplatz muss danach ein neues Paket ausgeführt werden.</p>'
@@ -5778,6 +5799,7 @@ final class Web {
         $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
         try { $throttle->check('agent'); } catch (Problem) { return new Response(403); }
         $platz = $this->ap()->pruefen($r->header('authorization'));
+        if (!$platz && $this->ap()->wartet($r->header('authorization'))) return new Response(403);   // wartet auf Freigabe: kein Fehlversuch
         $soll = $platz ? $this->ap()->zertifikat((string)$platz['id']) : null;
         $ist = $r->agentZert === null ? '' : Arbeitsplaetze::zertAbdruck($r->agentZert);
         if (!$platz || $soll === null || $ist === '' || !hash_equals($soll, $ist)) {
@@ -5815,9 +5837,12 @@ final class Web {
         $fail = function (int $code, string $text) use ($throttle): Response { $throttle->fail('agent', 20, 600); return Response::json(['error' => $text], $code); };
         if ($r->path === '/agent/anmelden' && $r->method === 'POST') {
             if (!$this->starter || !$this->starter->verify($r->header('authorization'))) return $fail(401, 'Starter-Schlüssel ungültig.');
-            try { $a = $this->ap()->anmelden((string)($json['rechner'] ?? ''), (string)($json['system'] ?? ''), $r->remote); }
-            catch (Problem $e) { return Response::json(['error' => $e->getMessage()], $e->http); }
-            $this->audit->write('agent', 'arbeitsplatz-angemeldet', $a['name']);
+            try {
+                $throttle->check('anmelden');
+                $a = $this->ap()->anmelden((string)($json['rechner'] ?? ''), (string)($json['system'] ?? ''), $r->remote);
+            } catch (Problem $e) { return Response::json(['error' => $e->getMessage()], $e->http); }
+            $throttle->fail('anmelden', 20, 600);   // jede Anmeldung zählt: Ein PC meldet sich einmal an, nicht laufend
+            $this->audit->write('agent', $a['wartet'] ? 'arbeitsplatz-wartet' : 'arbeitsplatz-angemeldet', $a['name'] . ' ' . $r->remote);
             return Response::json($a);
         }
         // Sichtschutz am PC mit Anmeldename und Passwort aufheben: Das Fenster läuft als Benutzer des PCs und hat keinen Zugang
@@ -5846,6 +5871,11 @@ final class Web {
             return Response::json(['ok' => true, 'zeit' => date('H:i', $w['zeit'])]);
         }
         $platz = $this->ap()->pruefen($r->header('authorization'));
+        // Noch nicht freigegeben: nichts herausgeben und nicht als Fehlversuch zählen. Der Agent versucht es weiter (Fassungen vor 2.32.0 mit wachsendem
+        // Abstand bis etwa eine Minute) und zeigt den Text am Symbol an.
+        if (!$platz && $this->ap()->wartet($r->header('authorization'), (string)($json['version'] ?? ''))) {
+            return Response::json(['error' => 'Dieser PC wartet auf die Freigabe: in Praxisherz unter Einrichtung → Arbeitsplätze.', 'wartet' => true], 403);
+        }
         if (!$platz) return $fail(401, 'Arbeitsplatz unbekannt oder entfernt. Bitte das Paket auf diesem PC neu einrichten.');
         // Eigenes Zertifikat des Agents: am Zertifikats-Port (nginx, Port AGENT_PORT) einmal eintragen; danach gilt der Zugang nur noch
         // mit genau diesem Zertifikat (über Port 443 also gar nicht mehr).
@@ -5882,7 +5912,7 @@ final class Web {
             if ($wer !== null) $this->audit->write('agent', 'karte-abgenommen', $wer . ' an ' . $platz['name']);
             $soll = $this->agentSoll();
             $stand = hash('sha256', (string)json_encode($soll));
-            $out = ['auftraege' => $auftraege, 'stand' => $stand, 'name' => $platz['name']];
+            $out = ['auftraege' => $auftraege, 'stand' => $stand, 'name' => $platz['name'], 'id' => $platz['id']];   // id: neu eingerichteter PC, der seinen alten Eintrag weiterführt
             if (($json['stand'] ?? '') !== $stand) $out['soll'] = $soll;
             if ($this->karten()->schutzOffen((string)$platz['id'])) $out['sichtschutz_offen'] = true;
             // Klingelt das Telefon dieses Arbeitsplatzes mit bekanntem Anrufer (Modul Telefon, Verbindung „arbeitsplatz“): „Akte öffnen“ anbieten.
@@ -6294,7 +6324,7 @@ final class Web {
     /** Eingerichtete Arbeitsplätze als Liste (Entwurf B): Name, Rechner, Adresse, Stand, Version, „⋯“ mit Umbenennen und Entfernen. */
     private function arbeitsplatzListe(): string {
         $liste = $this->ap()->liste();
-        if (!$liste) return '<section class="card" id="plaetze"><h2>Eingerichtete Arbeitsplätze</h2><p class="muted leerstand">Noch keiner. Oben rechts „Arbeitsplatz einrichten“ wählen; nach dem Ausführen des Pakets erscheint der PC hier mit seinem Rechnernamen.</p></section>';
+        if (!$liste) return '<section class="card" id="plaetze"><h2>Eingerichtete Arbeitsplätze</h2><p class="muted leerstand">Noch keiner. Oben rechts „Arbeitsplatz einrichten“ wählen; nach dem Ausführen des Pakets meldet sich der PC hier und wartet auf Ihre Freigabe.</p></section>';
         $o = '<section class="card mod-liste" id="plaetze">';
         foreach ($liste as $p) {
             $zuletzt = (int)$p['zuletzt'] > 0 ? date('d.m.Y H:i', (int)$p['zuletzt']) : '–';
@@ -6311,6 +6341,58 @@ final class Web {
         return $o . '</section>';
     }
 
+    /**
+     * Neue PCs, die auf die Freigabe warten (nur Admins; ohne Wartende leer): Startseite und ganz oben unter Einrichtung → Arbeitsplätze. Dort steht auch,
+     * solange neue PCs ohne Rückfrage angenommen werden ($seite).
+     */
+    private function wartendKarte(bool $seite = false): string {
+        $o = '';
+        $bis = $this->ap()->annahmeBis();
+        if ($bis && $seite) {
+            $o = '<section class="card nf-hinweis" id="annahme">' . V::icon('warnung') . '<div><h2>Neue PCs werden ohne Rückfrage angenommen</h2><p>Noch ' . max(1, (int)ceil(($bis - time()) / 60)) . ' Minuten, bis ' . date('H:i', $bis)
+                . ' Uhr. Danach wartet jeder neue PC wieder auf Ihre Freigabe.</p></div><form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('annahme-aus') . '<button class="secondary">Jetzt beenden</button></form></section>';
+        }
+        $liste = $this->ap()->wartend();
+        if (!$liste) return $o;
+        $zeilen = '';
+        foreach ($liste as $w) {
+            $knopf = fn(string $aktion, string $innen): string => '<form method="post" action="/verwaltung/arbeitsplaetze" class="inline">' . $this->hidden($aktion, ['id' => (string)$w['id']] + ($seite ? [] : ['zurueck' => 'start'])) . $innen . '</form>';
+            $zeilen .= '<div class="offen-zeile"><span class="todo-dot" aria-hidden="true"></span><span><strong>' . V::h($w['rechner']) . '</strong><small>'
+                . V::h($w['ip'] . ' · ' . (['windows' => 'Windows', 'macos' => 'Mac', 'linux' => 'Linux'][$w['system']] ?? '') . ' · angemeldet ' . date('d.m.Y H:i', (int)$w['erstellt'])
+                    . ($w['ersetzt'] !== '' ? ' · neu eingerichtet, führt „' . $w['ersetzt'] . '“ weiter' : '')) . '</small></span><span class="offen-knoepfe">'
+                . $knopf('platz-freigeben', '<button class="primary small">Freigeben</button>') . $knopf('platz-ablehnen', '<button class="danger small" data-loeschen="PC ablehnen?">Ablehnen</button>') . '</span></div>';
+        }
+        $n = count($liste);
+        return $o . '<section class="card" id="wartend"><h2>' . ($n === 1 ? 'Ein neuer PC wartet' : $n . ' neue PCs warten') . ' auf Freigabe</h2><p>Geben Sie nur PCs frei, die gerade jemand aus der Praxis einrichtet. Der Name steht am PC im Fenster der Einrichtung.</p>'
+            . $zeilen . ($bis || !$seite ? '' : $this->annahmeKnopf()) . '</section>';
+    }
+
+    private function annahmeKnopf(): string {
+        return '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('annahme-an') . '<p class="row-buttons"><button class="secondary">Neue PCs 60 Minuten lang ohne Rückfrage annehmen</button></p></form>';
+    }
+
+    /** Freigeben, Ablehnen und das Zeitfenster „Mehrere PCs einrichten“ (nur Admins, aus starterAction). */
+    private function annahmeAktion(Request $r, string $aktion, string $admin): Response {
+        if ($aktion === 'annahme-an' || $aktion === 'annahme-aus') {
+            $an = $aktion === 'annahme-an';
+            $this->ap()->annahme($an);
+            $this->audit->write($admin, $an ? 'arbeitsplatz-annahme-an' : 'arbeitsplatz-annahme-aus');
+            $this->flash($an ? 'Neue PCs werden 60 Minuten lang ohne Rückfrage angenommen.' : 'Beendet. Neue PCs warten wieder auf Ihre Freigabe.');
+            return Response::redirect('/hilfe/arbeitsplatz');
+        }
+        $ja = $aktion === 'platz-freigeben';
+        $id = $r->field('id', 20);
+        $wartete = in_array($id, array_column($this->ap()->wartend(), 'id'), true);
+        $name = $ja ? $this->ap()->freigeben($id) : $this->ap()->ablehnen($id);
+        if ($name === null) $this->flash('Dieser PC wartet nicht mehr. Er wurde schon freigegeben oder abgelehnt, oder er hat sich neu angemeldet.');
+        elseif (!$wartete) $this->flash('„' . $name . '“ ist schon freigegeben.');
+        else {
+            $this->audit->write($admin, $ja ? 'arbeitsplatz-freigegeben' : 'arbeitsplatz-abgelehnt', $name);
+            $this->flash($ja ? '„' . $name . '“ ist freigegeben. Der PC macht innerhalb einer Minute von selbst weiter.' : '„' . $name . '“ ist abgelehnt und bekommt keinen Zugang.');
+        }
+        return Response::redirect($r->field('zurueck', 10) === 'start' ? '/' : '/hilfe/arbeitsplatz');
+    }
+
     private function starterPage(?string $error = null, ?string $notice = null): Response {
         return $this->workstationHelp($error, $notice);
     }
@@ -6318,6 +6400,7 @@ final class Web {
     private function starterAction(Request $r, string $admin): Response {
         $aktion = $r->field('aktion');
         if (in_array($aktion, ['notruf-einrichten', 'notruf-an', 'notruf-aus', 'notruf-raeume', 'notruf-probe'], true)) return $this->notrufEinstellung($r, $aktion, $admin);
+        if (in_array($aktion, ['platz-freigeben', 'platz-ablehnen', 'annahme-an', 'annahme-aus'], true)) return $this->annahmeAktion($r, $aktion, $admin);
         if (in_array($aktion, ['bereich-speichern', 'bereich-loeschen', 'pc-zuordnen'], true)) {
             $be = $this->bereiche();
             $zurueck = '/hilfe/arbeitsplatz?ansicht=bereiche';
@@ -6854,6 +6937,7 @@ final class Web {
             $manual = !empty($i['manuell']) ? '<form method="post" action="/verwaltung/einrichtung" class="inline">'
                 . $this->hidden('bestaetigen', ['punkt' => $i['manuell'], 'erledigt' => $i['state'] === 'done' ? '0' : '1'])
                 . '<button class="secondary small">' . ($i['state'] === 'done' ? 'Zurücknehmen' : 'Erledigt') . '</button></form>' : '';
+            if (!empty($i['knopf'])) $manual .= '<form method="post" action="' . V::h($i['knopf'][0]) . '" class="inline">' . V::csrf($this->session['csrf']) . '<button class="small">' . V::h($i['knopf'][1]) . '</button></form>';
             $skip = $i['state'] !== 'done' && empty($i['optional']) && isset($i['key']) ? '<form method="post" action="/verwaltung/einrichtung" class="inline">'
                 . $this->hidden('ignorieren', ['punkt' => $i['key'], 'an' => !empty($i['ignoriert']) ? '0' : '1'])
                 . '<button class="secondary small">' . (!empty($i['ignoriert']) ? 'Wieder beachten' : 'Ignorieren') . '</button></form>' : '';
@@ -7348,7 +7432,7 @@ final class Web {
         if (!$this->session || $req->method !== 'GET' || $response->status !== 200 || !str_starts_with((string)$response->header('Content-Type'), 'text/html')) return $response;
         if (($this->session['stage'] ?? '') !== 'full' || (int)($this->session['user_admin'] ?? 0) !== 1 || $req->path === '/verwaltung/einrichtung' || $req->path === '/') return $response;
         try {
-            $punkte = $this->ov()->openOn($req->path);
+            $punkte = array_values(array_filter($this->ov()->openOn($req->path), static fn(array $i): bool => !str_ends_with((string)$i['link'], '#wartend')));   // steht dort schon ganz oben
         } catch (\Throwable) {
             return $response;
         }
@@ -7378,6 +7462,11 @@ final class Web {
         }
         $kasten = '<section class="offen-kasten" aria-label="Noch offen"><h2>Auf dieser Seite noch offen (' . count($punkte) . ')</h2><a class="offen-alle" href="/verwaltung/einrichtung">Alle Punkte</a>' . $zeilen
             . '</section>';
+        // Wartet ein neuer PC auf die Freigabe, steht das über allem anderen (wartendKarte).
+        if (str_contains($response->body, $wartend = '<section class="card" id="wartend">') && ($ende = strpos($response->body, '</section>', (int)strpos($response->body, $wartend))) !== false) {
+            $response->body = substr_replace($response->body, $kasten, $ende + 10, 0);
+            return $response;
+        }
         $response->body = (string)preg_replace_callback('#<main\b[^>]*>(?:<header class="seitenkopf">.*?</header>|(?:<p class="eyebrow">.*?</p>)?<h1>.*?</h1>)?#s', static fn(array $m): string => $m[0] . $kasten, $response->body, 1);
         return $response;
     }

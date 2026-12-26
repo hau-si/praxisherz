@@ -109,6 +109,7 @@ final class Overview {
     /** Notwendige Reihenfolge der Basis-Schritte: Anfang des Titels => [Ort, optional, Gruppe]. Nicht aufgeführte Punkte kommen ans Ende. */
     private const ORDER = [
         'Admin mit Authenticator-App' => ['web', false, 'zugang'],
+        'Neue PCs freigeben' => ['web', false, 'zugang'],
         'Mindestens zwei Admins' => ['web', true, 'zugang'],
         'Wiederherstellungscodes für jeden Admin' => ['web', false, 'zugang'],
         'Wiederherstellungscodes der Admins ausgedruckt' => ['web', false, 'zugang'],
@@ -200,10 +201,12 @@ final class Overview {
         }
         if ($this->firewall) {
             $fw = $this->firewall->status()['state'];
-            $out[] = self::item('Firewall eingeschaltet und bestätigt', $fw === 'active' ? 'done' : (in_array($fw, ['pending', 'requested'], true) ? 'open' : 'error'),
-                ['active' => 'aktiv', 'off' => 'aus: Der Server nimmt Verbindungen aus jedem Netz an, das ihn erreicht. Freigegebene Netze auswählen, laden und bestätigen', 'pending' => 'wartet auf Bestätigung',
+            $out[] = (in_array($fw, ['off', 'reverted', 'failed'], true) ? ['knopf' => ['/verwaltung/firewall/einschalten', 'Einschalten']] : []) + self::item('Firewall eingeschaltet und bestätigt', $fw === 'active' ? 'done' : (in_array($fw, ['pending', 'requested'], true) ? 'open' : 'error'),
+                ['active' => 'aktiv', 'off' => 'aus: Der Server nimmt Verbindungen aus jedem Netz an, das ihn erreicht. „Einschalten“ und innerhalb von 2 Minuten bestätigen', 'pending' => 'wartet auf Bestätigung',
                     'reverted' => 'nicht bestätigt und deshalb zurückgenommen, die Firewall ist aus', 'failed' => 'Fehler', 'requested' => 'wird übernommen'][$fw] ?? $fw, '/verwaltung/sicherheit?bereich=firewall');
         }
+        try { $neue = (new Arbeitsplaetze($this->db))->wartend(); } catch (\Throwable) { $neue = []; }
+        if ($neue) $out[] = self::item('Neue PCs freigeben', 'error', implode(', ', array_column($neue, 'rechner')) . (count($neue) === 1 ? ' wartet' : ' warten') . ' auf Ihre Freigabe', '/hilfe/arbeitsplatz#wartend');
         $liz = (new Lizenz($this->db))->stand();
         if ($liz['zustand'] !== 'aus') {
             $out[] = self::item('Lizenz gültig', $liz['zustand'] === 'ok' && !$liz['bald'] ? 'done' : 'error', (new Lizenz($this->db))->hinweis(), '/verwaltung/lizenz#schluessel');

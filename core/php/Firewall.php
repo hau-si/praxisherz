@@ -14,6 +14,8 @@ final class Firewall {
     public static string $state = '/var/lib/praxisherz/firewall';
     public static string $unit = '/etc/systemd/system/praxisherz-firewall.path';
     private const KEY = 'firewall_config';
+    /** Alle privaten Netze: Vorgabe bei der Neuinstallation und beim Einschalten mit einem Klick (gleich NEU_NETZE in firewall.py). */
+    public const PRIVATE_NETZE = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', 'fc00::/7', 'fe80::/10'];
 
     public function __construct(private Database $db, private Network $network, private Modules $modules) {}
 
@@ -34,7 +36,10 @@ final class Firewall {
     public function overview(string $client): array {
         $client = Network::clean($client);
         $net = $this->network->detect();
+        $stand = $this->status();
         $config = $this->config();
+        // Bei der Installation eingeschaltet, hier noch nie gespeichert: zeigen, was wirklich gilt.
+        if ($config === null && $stand['state'] === 'active') $config = ['cidrs' => $stand['networks'], 'ssh' => $stand['ssh'], 'ipp' => $stand['ipp'], 'samba' => $stand['samba'], 'strict' => $stand['strict'], 'modules' => [], 'custom' => $stand['custom']];
         $covering = null;
         foreach ($net['interfaces'] as $i) foreach ($i['addresses'] as $a) if (Network::contains($a['network'], $client)) $covering = $a['network'];
         if ($config === null) {
@@ -46,10 +51,11 @@ final class Firewall {
         }
         // Aktive Firewall: Die Haken der Modul-Ports kommen vom Dienst. Er findet einen Port wieder, wenn ein Update seine
         // Nummer im Modul verschoben hat; die hier gespeicherte Wahl zeigte sonst auf einen anderen Port.
-        $stand = $this->status();
         if ($stand['state'] === 'active' && is_array($stand['modules'])) {
             $katalog = $this->catalog();
             $config['modules'] = array_values(array_filter($stand['modules'], fn($m) => is_string($m) && isset($katalog[$m])));
+            // Seit der Installation unverändert: Ports „von überall“ öffnet der Dienst nicht von selbst – die Haken gleich vorschlagen (gelten erst mit „Firewall laden“).
+            if ($stand['zu']) $config['modules'] = array_keys($katalog);
         }
         return ['network' => $net, 'client' => ['ip' => $client, 'network' => $covering, 'loopback' => Network::isLoopback($client)],
             'config' => $config, 'catalog' => $this->catalog(), 'saved' => $this->config() !== null, 'status' => $this->status(), 'service' => is_file(self::$unit)];
@@ -111,6 +117,14 @@ final class Firewall {
         return $config;
     }
 
+    /** Mit einem Klick einschalten, ohne dass sich im Alltag etwas ändert: alle privaten Netze, SSH, Drucken und die Ports der installierten Module. Danach bestätigen wie immer. */
+    public function einschalten(string $client): array {
+        if (in_array($this->status()['state'], ['active', 'pending', 'requested'], true)) throw new Problem('Die Firewall ist schon eingeschaltet oder wird gerade geladen.', 409);
+        if (!Network::isPrivate(Network::clean($client)) && !Network::isLoopback($client)) throw new Problem('Dieses Gerät (' . Network::clean($client) . ') hat keine private Adresse und wäre danach ausgesperrt. Bitte die Firewall von einem PC im Praxisnetz aus einschalten.', 422);
+        $c = $this->config();
+        return $this->apply(['networks' => self::PRIVATE_NETZE, 'ssh' => true, 'ipp' => true, 'samba' => true, 'modules' => array_keys($this->catalog()), 'custom' => $c['custom'] ?? []], $client);
+    }
+
     public function disable(): void {
         if (!is_file(self::$unit)) throw new Problem('Der Firewall-Dienst ist nicht eingerichtet.', 503);
         $this->write(['action' => 'disable']);
@@ -130,7 +144,16 @@ final class Firewall {
         if ($state === 'pending' && (int)($s['deadline'] ?? 0) < time() - 5) $state = 'reverted';
         return ['state' => $state, 'message' => (string)($s['message'] ?? ''), 'deadline' => isset($s['deadline']) ? (int)$s['deadline'] : null,
             'networks' => $s['networks'] ?? [], 'ports' => $s['ports'] ?? [], 'modules' => $s['modules'] ?? [], 'custom' => $s['custom'] ?? [],
-            'strict' => $s['strict'] ?? true, 'now' => time()];
+            'strict' => $s['strict'] ?? true, 'ssh' => ($s['ssh'] ?? false) === true, 'ipp' => ($s['ipp'] ?? false) === true, 'samba' => ($s['samba'] ?? false) === true,
+            // werk: seit der Installation nicht geändert; zu: Module, deren Ports dann noch geschlossen sind (nur solche „von überall“)
+            'werk' => $werk = $state === 'active' && ($s['werk'] ?? false) === true, 'zu' => $werk ? $this->zu((array)($s['modules'] ?? [])) : [], 'now' => time()];
+    }
+
+    /** Module mit Ports, die in den geladenen Regeln fehlen. @return list<string> Namen */
+    private function zu(array $offen): array {
+        $out = [];
+        foreach ($this->catalog() as $id => $p) if (!in_array($id, $offen, true)) $out[$p['module']] = true;
+        return array_keys($out);
     }
 
     private function config(): ?array {

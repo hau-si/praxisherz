@@ -21,6 +21,7 @@ Web::$clientDist = $env->dir . '/dist'; mkdir(Web::$clientDist); file_put_conten
 $spool = $env->dir . '/spool'; mkdir($spool); mkdir("$spool/kalender"); Arbeitsplaetze::$anrufOrdner = $spool;
 $agent = static fn(string $pfad, array $json, array $a): Response => $web($a['ip'])->handle(new Request('POST', $pfad, [], [], [], ['host' => 'praxisherz.example.org' . (isset($a['zert']) ? ':8444' : ''), 'authorization' => 'Bearer ' . $a['token']], $a['ip'], (string)json_encode($json), $a['zert'] ?? null));
 $pcs = [];
+(new Arbeitsplaetze($env->db))->annahme(true);   // neue PCs ohne Rückfrage (die Freigabe prüft pc_freigabe.php)
 foreach (['SPRECHZIMMER' => '192.0.2.50', 'EMPFANG' => '192.0.2.51'] as $n => $ip) {
     exec('openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ' . escapeshellarg("$env->dir/$n.key") . ' -out ' . escapeshellarg("$env->dir/$n.crt") . ' -subj /CN=Praxisherz-Agent -days 2 2>/dev/null');
     $a = json_decode($agent('/agent/anmelden', ['rechner' => $n, 'system' => 'windows'], ['ip' => $ip, 'token' => $st->key()])->body, true) + ['ip' => $ip, 'zert' => rawurlencode((string)file_get_contents("$env->dir/$n.crt"))];

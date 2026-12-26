@@ -28,8 +28,8 @@ Installierbar nur auf einer Test-VM ([docs/VM-TEST.md](docs/VM-TEST.md)); was no
 
 ## Datenschutz und Datensicherheit auf einen Blick
 
-- **Lokal in der Praxis:** Praxisherz läuft als VM auf dem Server der Praxis. Kein Dienst muss aus dem Internet erreichbar sein; mit eingeschalteter
-  Firewall (Teil der ersten Schritte nach der Installation) geht der Zugriff nur aus dem Praxisnetz (und auf Wunsch aus dem VPN der Praxis). Die Verbindung zu T2med läuft im Praxisnetz vom Praxisherz-Server zum T2med-Server der Praxis.
+- **Lokal in der Praxis:** Praxisherz läuft als VM auf dem Server der Praxis. Kein Dienst muss aus dem Internet erreichbar sein; mit der
+  Firewall (bei neuen Servern von Anfang an eingeschaltet) geht der Zugriff nur aus dem Praxisnetz (und auf Wunsch aus dem VPN der Praxis). Die Verbindung zu T2med läuft im Praxisnetz vom Praxisherz-Server zum T2med-Server der Praxis.
 - **Verschlüsselt im Haus:** TLS auch intern (eigenes Zertifikat der Praxis), Zugangsdaten verschlüsselt und nur für root und das jeweilige Modul lesbar,
   Telefon-Anliegen, Gespräche und Scores verschlüsselt in der Datenbank des Moduls. Spracherkennung (Telefon), Texterkennung (Kasse, Dokumente) und die
   Übersetzung von Freitexten laufen auf dem Server, nicht in einer Cloud.

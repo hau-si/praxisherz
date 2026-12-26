@@ -240,7 +240,7 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
     unterschriebenem Zertifikat und trägt dessen SHA-256 einmal über Port 8444 ein (nginx `ssl_verify_client optional_no_ca`, nur die
     Pfade des Agents; Tabelle `arbeitsplatz_zertifikate`). Danach gilt der Zugang des Agents nur noch zusammen mit genau diesem
     Zertifikat, über Port 443 gar nicht mehr. Eigener Port, damit Browser an Praxis-PCs mit Karten (eHBA, SMC-B) nicht nach einem
-    Zertifikat gefragt werden. Neu anmelden (Paket erneut ausführen) löscht den Eintrag. Port 8444 öffnet die Firewall für dieselben
+    Zertifikat gefragt werden. Das Paket erneut auszuführen behält einen gültigen Zugang; eine neue Anmeldung gilt erst nach der Freigabe, erst dann wird der Eintrag gelöscht. Port 8444 öffnet die Firewall für dieselben
     Netze wie 443.
   - Die CA ist Teil der Sicherung.
 - **Notfallruf an alle PCs** (`core/php/Notruf.php`, `NotrufSeite.php`; Einrichtung → Arbeitsplätze → Notfallruf, Vorgabe aus, einschalten erst nach
@@ -306,9 +306,14 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 
 - Kein Dienst soll aus dem Internet erreichbar sein: Der Server steht hinter dem Router der Praxis (keine Portfreigaben), Zugriff nur aus dem Praxisnetz
   und optional aus dem VPN.
-- Nach der Installation ist die Firewall noch aus (sonst sperrte sich aus, wer das Netz falsch angibt); Startseite und Einrichtung nennen das rot, bis ein Admin
-  sie einschaltet. Eingeschaltet lässt sie nur die freigegebenen Netze zu; Module melden ihre Ports an, der Admin schaltet sie frei. Schutz vor Aussperren
-  (das anfragende Gerät muss freigegeben sein, unbestätigte Regeln nimmt der Server zurück).
+- Neue Server schalten die Firewall bei der Installation ein (`praxisherz-firewall neu` am Ende von `install.sh`, ISO und VM genauso): Praxisherz, SSH und
+  Drucken aus allen privaten Netzen, dazu die Ports installierter Module (nicht die „von überall“), bis ein Admin selbst wählt (Marke `werk` in `status.json`).
+  Sie bleibt aus und sagt es, wenn der Server nur eine öffentliche Adresse hat, jemand von einer öffentlichen Adresse per SSH angemeldet ist oder das Laden scheitert.
+  Vorhandene Server schaltet kein Update um; Startseite und Einrichtung nennen eine ausgeschaltete Firewall rot, mit „Einschalten“. Schutz vor Aussperren:
+  Das anfragende Gerät muss freigegeben sein, unbestätigte Regeln nimmt der Server zurück; Notweg an der Konsole `sudo praxisherz-firewall aus`.
+- Neue PCs (Praxisherz-Agent) bekommen erst nach der Freigabe durch einen Admin Zugang (Einrichtung → Arbeitsplätze, Tabelle `arbeitsplaetze_wartend`).
+  Bis dahin beantwortet der Server jede Anfrage nur mit „wartet“. Der gemeinsame Starter-Schlüssel genügt allein auch für Aufrufe der Module nicht
+  (`Arbeitsplaetze::starterDarf`: Adresse oder Kennung eines freigegebenen PCs).
 - Geräte im Praxisnetz, die Praxisherz ansprechen (Telefone, Sonogeräte, Unterschriftenpads, Drucker), bekommen nur ihren
   Endpunkt frei; wo das Gerät es kann, mit HTTPS und Zertifikatsprüfung, sonst nur aus dem freigegebenen Netz.
 - Ausgehend nur, was ein Modul braucht (SumUp-API, Letterxpress, Paketquellen); optional als Freigabeliste.

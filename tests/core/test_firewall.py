@@ -119,12 +119,93 @@ class Dienst(unittest.TestCase):
         self.assertIn('    tcp dport { 80, 443, 2222, 8444 } drop', r)
 
     def test_nicht_bestaetigt_wird_zurueckgesetzt(self):
-        self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24']}, confirm_after=1)
-        before = (self.t / 'table').read_text()
         self.request({'action': 'apply', 'cidrs': ['192.0.2.128/25'], 'ssh': True})
         self.assertEqual(self.state()['state'], 'reverted')
-        self.assertEqual((self.t / 'table').read_text(), before)
-        self.assertNotIn('192.0.2.128/25', self.rules())
+        self.assertEqual((self.t / 'table').read_text(), '')
+        self.assertFalse((self.t / 'etc/firewall.nft').exists())
+
+    def test_nicht_bestaetigt_mit_laufender_firewall(self):   # die vorherige Einstellung gilt weiter – auch in der Anzeige
+        self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24'], 'ssh': True}, confirm_after=0.3)
+        regeln, stand = (self.t / 'table').read_text(), self.state()
+        self.request({'action': 'apply', 'cidrs': ['192.0.2.0/25']})
+        self.assertEqual((self.t / 'table').read_text(), regeln)
+        neu = self.state()
+        self.assertEqual((neu['state'], neu['networks'], neu['ports']), ('active', stand['networks'], stand['ports']))
+        self.assertIn('nicht bestätigt', neu['message'])
+        self.assertNotIn('192.0.2.0/25', self.rules())
+        self.assertEqual(self.fw.nachziehen(), 'gleich')
+
+    def neu(self, adressen='192.168.1.5', gegenueber=''):
+        """Neuinstallation mit nachgebautem ip und ss (Adressen des Servers, angemeldete SSH-Gegenstelle)."""
+        (self.t / 'ip').write_text('#!/bin/sh\n' + ''.join(f"echo '2: eth0    inet {a}/24 brd x scope global eth0'\n" for a in ('127.0.0.1', *adressen.split()) if adressen))
+        (self.t / 'ip').chmod(0o755)
+        angemeldet = f"echo '0 0 [::ffff:192.168.1.5]:2222 {gegenueber}:50000'" if gegenueber else ':'
+        (self.t / 'ss').write_text(FAKE_SS.replace('#!/bin/sh\n', f'#!/bin/sh\nif [ "$2" = -tn ]; then {angemeldet}; exit 0; fi\n'))
+        self.fw.IP = str(self.t / 'ip')
+        self.fw.ALLOWED_RANGES = [ipaddress.ip_network(n) for n in (*self.fw.NEU_NETZE, '169.254.0.0/16')]
+        return self.fw.neuinstallation()
+
+    def test_neuinstallation(self):
+        self.assertEqual(self.neu()[0], 'an')
+        st, tabelle = self.state(), (self.t / 'table').read_text()
+        self.assertEqual((st['state'], st['werk'], st['networks']), ('active', True, list(self.fw.NEU_NETZE)))
+        self.assertTrue({80, 443, 8444, 2222, 631} <= set(st['ports']))
+        for teil in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '2222', 'policy drop'):
+            self.assertIn(teil, tabelle)
+        self.assertEqual((self.t / 'etc/firewall.nft').stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.fw.boot(), 0)
+        # Installierte Module: Ports für die Praxisnetze gehen von selbst auf, „von überall“ nie
+        self.registry({'modules': [{'module': {'id': 'beispiel'}, 'firewall': [{'name': 'A', 'proto': 'tcp', 'from': 9000, 'to': 9000, 'scope': 'nets'},
+                                                                               {'name': 'B', 'proto': 'udp', 'from': 51820, 'to': 51820, 'scope': 'any'}]}]})
+        self.fw.modul_ports_nachziehen()
+        self.assertEqual((self.state()['modules'], self.state()['werk'], self.state()['message']), (['beispiel/1'], True, self.fw.WERK_TEXT))
+        self.assertIn('9000', (self.t / 'table').read_text())
+        self.assertNotIn('51820', (self.t / 'table').read_text())
+        self.registry({'modules': []})
+        self.fw.modul_ports_nachziehen()
+        self.assertNotIn('9000', (self.t / 'table').read_text())
+        # Eigene Wahl des Admins: ab jetzt öffnet sich nichts mehr von selbst
+        self.request({'action': 'apply', 'cidrs': ['192.168.1.0/24'], 'ssh': True}, confirm_after=0.3)
+        self.assertNotIn('werk', self.state())
+
+    def test_neuinstallation_laesst_vorhandenes_stehen(self):
+        self.request({'action': 'disable'})
+        self.assertEqual(self.neu()[0], 'schon')
+        self.assertEqual(self.state()['state'], 'off')
+        self.assertFalse((self.t / 'etc/firewall.nft').exists())
+
+    def test_neuinstallation_sperrt_niemanden_aus(self):
+        self.assertEqual(self.neu(gegenueber='203.0.113.9')[0], 'aus')          # Fernwartung von außen
+        self.assertEqual((self.t / 'table').read_text(), '')
+        self.assertIn('SSH', self.state()['message'])
+        (self.t / 'state/status.json').unlink()
+        self.assertEqual(self.neu(adressen='198.51.100.7')[0], 'aus')           # nur öffentliche Adresse
+        (self.t / 'state/status.json').unlink()
+        self.assertEqual(self.neu(gegenueber='192.168.7.9')[0], 'an')           # anderes privates Netz
+        self.fw.ausschalten()
+        self.assertEqual((self.state()['state'], (self.t / 'table').read_text(), (self.t / 'etc/firewall.nft').exists()), ('off', '', False))
+
+    def test_neuinstallation_scheitert(self):
+        with mock.patch.dict(os.environ, {'FAKE_FAIL': '1'}):
+            self.assertEqual(self.neu()[0], 'fehler')
+        self.assertEqual(self.state()['state'], 'failed')
+        self.assertFalse((self.t / 'etc/firewall.nft').exists())
+        r = subprocess.run([sys.executable, str(ROOT / 'core/bin/praxisherz-firewall'), 'aus'], capture_output=True, text=True)
+        self.assertEqual((r.returncode, self.state()['state']), (0 if os.geteuid() == 0 else 1, 'off' if os.geteuid() == 0 else 'failed'))
+
+    def test_netze_wie_in_php(self):
+        php = (ROOT / 'core/php/Firewall.php').read_text(encoding='utf-8')
+        self.assertIn('PRIVATE_NETZE = [' + ', '.join(f"'{n}'" for n in self.fw.NEU_NETZE) + ']', php)
+
+    def test_installer_nur_bei_neuem_server(self):
+        sh = (ROOT / 'installer/install.sh').read_text(encoding='utf-8')
+        teil = sh[sh.index('neu_merker=/etc'):sh.index('neu=1; fi')]
+        self.assertIn('if [ -z "$update$restore$nosystemd" ]; then', teil)
+        # Nur wo es noch keine Datenbank gibt, entsteht der Merker; nach einem Abbruch bleibt der Server „neu“, danach nie wieder
+        self.assertIn('if [ ! -e /var/lib/praxisherz/core/core.sqlite ]; then install -d -m 0755 /etc/praxisherz; touch "$neu_merker"; fi', teil)
+        self.assertEqual((sh.count('touch "$neu_merker"'), sh.count('rm -f "$neu_merker"')), (1, 1))
+        self.assertLess(sh.index('neu=1; fi'), sh.index('praxisherz-firewall neu; then'))
+        self.assertLess(sh.index('if [ -n "$nosystemd" ] || [ -n "$update" ]; then exit 0; fi'), sh.index('praxisherz-firewall neu; then'))
 
     def test_ablehnungen(self):
         bad = [{'action': 'apply', 'cidrs': ['0.0.0.0/0']}, {'action': 'apply', 'cidrs': ['203.0.113.0/24']},

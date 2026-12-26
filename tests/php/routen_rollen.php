@@ -200,6 +200,7 @@ const ROUTEN = [
     '/verwaltung/protokoll' => [['GET', '/verwaltung/protokoll', K_ADMIN]],
     '/verwaltung/firewall' => [['GET', '/verwaltung/firewall', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/firewall', K_ADMIN, ['post' => ['netze' => '192.0.2.0/24'], 'ausgelassen' => 'ändert die Firewall']]],
     '/verwaltung/firewall/bestaetigen' => [['POST', '/verwaltung/firewall/bestaetigen', K_ADMIN, ['ausgelassen' => 'ändert die Firewall']]],
+    '/verwaltung/firewall/einschalten' => [['POST', '/verwaltung/firewall/einschalten', K_ADMIN, ['ausgelassen' => 'schaltet die Firewall ein']]],
     '/verwaltung/firewall/aus' => [['POST', '/verwaltung/firewall/aus', K_ADMIN, ['ausgelassen' => 'schaltet die Firewall aus']]],
     '/verwaltung/lizenz' => [['GET', '/verwaltung/lizenz', K_ADMIN], ['POST', '/verwaltung/lizenz', K_ADMIN, ['post' => ['aktion' => 'schluessel', 'schluessel' => 'PH-ERFUNDEN-0000'], 'ausgelassen' => 'ändert die Lizenz']]],
     '/verwaltung/updates' => [['GET', '/verwaltung/updates', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/updates', K_ADMIN, ['post' => ['aktion' => 'installieren'], 'ausgelassen' => 'startet ein Update']]],

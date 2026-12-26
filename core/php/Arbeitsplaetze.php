@@ -6,7 +6,7 @@ namespace Praxisherz\Core;
  * Arbeitsplätze mit Praxisherz-Agent (ein Programm am PC: Starter für T2med und Dienst mit Systemrechten).
  *
  * Der Agent meldet sich bei der Einrichtung mit dem Starter-Schlüssel an und bekommt eine eigene Kennung mit Zugang (nur der
- * SHA-256 liegt hier). Danach fragt er etwa alle zwei Sekunden nach Aufträgen (/agent/abholen) und bekommt dabei den Sollzustand
+ * SHA-256 liegt hier). Er gilt erst, wenn ein Admin den PC freigegeben hat (Einrichtung → Arbeitsplätze). Danach fragt er etwa alle zwei Sekunden nach Aufträgen (/agent/abholen) und bekommt dabei den Sollzustand
  * (Programmversion, Startkontexte, Drucker, Zertifizierungsstelle). Aufträge gibt es nur in festen Arten (zurzeit „gdt“: Akte in
  * T2med öffnen); der Agent führt nichts anderes aus.
  *
@@ -33,28 +33,134 @@ final class Arbeitsplaetze {
     /** Gewählter Arbeitsplatz aus dem Cookie des Browsers (auch unter dem früheren Namen). */
     public static function cookieWert(?Request $r): string { return (string)($r?->cookie(self::COOKIE) ?? ''); }
 
-    /** Neuer Agent (Starter-Schlüssel schon geprüft). Gleicher Rechnername von derselben Adresse ersetzt den alten Eintrag (Neuinstallation). */
+    // ---- Neue PCs: anmelden, warten, freigeben ------------------------------------------------------------------------------
+
+    /** Höchstens so viele PCs warten zugleich, insgesamt und je Adresse (der Starter-Schlüssel steht in jedem Paket). */
+    public const WARTEND_MAX = 20;
+    public const WARTEND_JE_ADRESSE = 5;
+    /** Meldet sich ein wartender PC so lange nicht mehr, verfällt seine Anmeldung. */
+    public const WARTEND_TAGE = 7;
+    /** „Mehrere PCs einrichten“: so lange nimmt der Server neue PCs ohne Rückfrage an. */
+    public const ANNAHME = 3600;
+    private const ANNAHME_KEY = 'arbeitsplatz.annahme';
+    /** Ab dieser Fassung nennt der Agent bei Aufrufen aus T2med seinen PC (Kopf X-Praxisherz-Platz). */
+    public const STARTER_AGENT = '2.32.0';
+
+    /**
+     * Neuer Agent (Starter-Schlüssel schon geprüft). Er bekommt seinen Zugang gleich, der gilt aber erst nach der Freigabe durch einen Admin („wartet“);
+     * bis dahin steht der PC nur in arbeitsplaetze_wartend. Ohne Rückfrage geht es nur im Zeitfenster „Mehrere PCs einrichten“ und nur für wirklich
+     * neue PCs: Einen vorhandenen Eintrag übernimmt nie jemand allein mit dem Schlüssel. Wer seinen bisherigen Zugang noch hat, meldet sich gar
+     * nicht erst neu an (Anmelden in core/client/starter/agent.go).
+     * @return array{id:string, token:string, name:string, wartet:bool}
+     */
     public function anmelden(string $rechner, string $system, string $ip): array {
         $rechner = mb_substr(trim((string)preg_replace('/[^\p{L}\p{N}._-]/u', '', $rechner)), 0, 40) ?: 'PC';
         $system = in_array($system, ['windows', 'macos', 'linux'], true) ? $system : 'windows';
         $token = bin2hex(random_bytes(32));
         return $this->db->transaction(function () use ($rechner, $system, $ip, $token): array {
-            $alt = self::frisch($this->db, $this->db->one('SELECT id, name, zuletzt FROM arbeitsplaetze WHERE rechner=? AND ip=?', [$rechner, $ip]));
-            if ($alt) {
-                // Ein Rechner mit eigenem Zertifikat, dessen Agent gerade arbeitet, lässt sich nicht übernehmen (sonst bekäme ein anderer z. B. seine Anrufe).
-                // Neu einrichten: Das Paket hält den Agent vorher an und versucht es eine Minute lang weiter.
-                if ($this->zertifikat((string)$alt['id']) !== null && time() - (int)$alt['zuletzt'] < self::BELEGT) throw new Problem('Dieser Rechner ist gerade mit einem laufenden Agent angemeldet. Bitte in einer Minute noch einmal versuchen.', 409);
-                $this->db->query('UPDATE arbeitsplaetze SET token_hash=?, system=?, zuletzt=? WHERE id=?', [self::hash($token), $system, time(), $alt['id']]);
-                // Neu eingerichtet: Der Agent erzeugt ein neues Zertifikat und trägt es selbst ein.
-                $this->db->query('DELETE FROM arbeitsplatz_zertifikate WHERE platz=?', [$alt['id']]);
-                return ['id' => $alt['id'], 'token' => $token, 'name' => $alt['name']];
-            }
-            if ((int)$this->db->one('SELECT COUNT(*) n FROM arbeitsplaetze')['n'] >= 200) throw new Problem('Zu viele Arbeitsplätze (höchstens 200). Bitte alte unter Arbeitsplätze entfernen.', 409);
             $id = bin2hex(random_bytes(8));
-            $this->db->query('INSERT INTO arbeitsplaetze(id,name,rechner,system,token_hash,ip,zuletzt,erstellt) VALUES(?,?,?,?,?,?,?,?)',
-                [$id, $rechner, $rechner, $system, self::hash($token), $ip, time(), time()]);
-            return ['id' => $id, 'token' => $token, 'name' => $rechner];
+            $neu = ['id' => $id, 'token' => $token, 'name' => $rechner];
+            if ($this->annahmeBis() > 0 && !$this->bisheriger($rechner, $ip)) {
+                $this->anlegen($id, $rechner, $system, self::hash($token), $ip, time());
+                return $neu + ['wartet' => false];
+            }
+            // Derselbe PC noch einmal: Nur der jüngste Zugang zählt, mit neuer Kennung – ein Klick auf die alte Zeile gibt ihn nicht frei.
+            $this->db->query('DELETE FROM arbeitsplaetze_wartend WHERE rechner=? AND ip=?', [$rechner, $ip]);
+            $adressen = array_column($this->wartend(), 'ip');               // Verfallene sind damit weg
+            if (count($adressen) >= self::WARTEND_MAX || count(array_keys($adressen, $ip, true)) >= self::WARTEND_JE_ADRESSE) {
+                throw new Problem('Es warten schon zu viele neue PCs auf die Freigabe. Bitte zuerst in Praxisherz unter Einrichtung → Arbeitsplätze freigeben oder ablehnen.', 409);
+            }
+            $this->db->query('INSERT INTO arbeitsplaetze_wartend(id,rechner,system,token_hash,ip,zuletzt,erstellt) VALUES(?,?,?,?,?,?,?)', [$id, $rechner, $system, self::hash($token), $ip, time(), time()]);
+            return $neu + ['wartet' => true];
         });
+    }
+
+    private function anlegen(string $id, string $rechner, string $system, string $hash, string $ip, int $zuletzt): void {
+        if ((int)$this->db->one('SELECT COUNT(*) n FROM arbeitsplaetze')['n'] >= 200) throw new Problem('Zu viele Arbeitsplätze (höchstens 200). Bitte alte unter Arbeitsplätze entfernen.', 409);
+        $this->db->query('INSERT INTO arbeitsplaetze(id,name,rechner,system,token_hash,ip,zuletzt,erstellt) VALUES(?,?,?,?,?,?,?,?)', [$id, $rechner, $rechner, $system, $hash, $ip, $zuletzt, time()]);
+    }
+
+    /** Freigegebener PC mit demselben Rechnernamen und derselben Adresse. */
+    private function bisheriger(string $rechner, string $ip): ?array {
+        return self::frisch($this->db, $this->db->one('SELECT id, name, zuletzt FROM arbeitsplaetze WHERE rechner=? AND ip=?', [$rechner, $ip]));
+    }
+
+    /** Der bisherige Eintrag, den dieser wartende PC bei der Freigabe weiterführt; null, wenn es keinen gibt oder dessen Agent danach noch gearbeitet hat (dann sind es zwei PCs). */
+    private function fuehrtWeiter(array $w): ?array {
+        $alt = $this->bisheriger((string)$w['rechner'], (string)$w['ip']);
+        return $alt && (int)$alt['zuletzt'] <= (int)$w['erstellt'] ? $alt : null;
+    }
+
+    /** Alle wartenden PCs, der älteste zuerst; „ersetzt“ = Name des Eintrags, den er bei der Freigabe weiterführt. @return list<array> */
+    public function wartend(): array {
+        $out = [];
+        foreach ($this->db->query('SELECT id, rechner, system, ip, version, zuletzt, erstellt FROM arbeitsplaetze_wartend ORDER BY erstellt, rowid')->fetchAll() as $w) {
+            $w = (array)self::frisch($this->db, $w);
+            if ((int)$w['zuletzt'] < time() - self::WARTEND_TAGE * 86400) $this->ablehnen((string)$w['id']);
+            else $out[] = $w + ['ersetzt' => (string)($this->fuehrtWeiter($w)['name'] ?? '')];
+        }
+        return $out;
+    }
+
+    /** Wartender PC zum Zugang; merkt sich sein Lebenszeichen (Datenbank höchstens stündlich). */
+    public function wartet(string $header, string $version = ''): ?array {
+        if (!preg_match('/^Bearer ([0-9a-f]{64})$/D', $header, $m)) return null;
+        $w = $this->db->one('SELECT id, rechner, version, zuletzt FROM arbeitsplaetze_wartend WHERE token_hash=?', [self::hash($m[1])]);
+        if (!$w) return null;
+        $version = mb_substr((string)preg_replace('/[^0-9A-Za-z.+-]/', '', $version), 0, 30);
+        $jetzt = time();
+        if (($version !== '' && $w['version'] !== $version) || abs($jetzt - (int)$w['zuletzt']) >= self::MERKEN) {
+            $this->db->query('UPDATE arbeitsplaetze_wartend SET zuletzt=?, version=CASE WHEN ?=\'\' THEN version ELSE ? END WHERE id=?', [$jetzt, $version, $version, $w['id']]);
+        } else $this->db->fluechtig->sehen('platz-' . $w['id'], (int)$w['zuletzt'], $jetzt);
+        return $w;
+    }
+
+    /** Wartenden PC freigeben: Sein Zugang gilt ab sofort. Liefert den Namen; null, wenn er nicht (mehr) wartet und auch nicht schon freigegeben ist. */
+    public function freigeben(string $id): ?string {
+        return $this->db->transaction(function () use ($id): ?string {
+            $w = $this->db->one('SELECT * FROM arbeitsplaetze_wartend WHERE id=?', [$id]);
+            if (!$w) return $this->holen($id)['name'] ?? null;             // doppelt geklickt oder zwei Admins
+            $w = (array)self::frisch($this->db, $w);
+            if ($alt = $this->fuehrtWeiter($w)) {
+                // Neu eingerichtet: Name, Bereich, Telefon und Drucker bleiben; der Agent erfährt seine alte Kennung mit der nächsten Antwort und trägt sein neues Zertifikat ein.
+                $this->db->query('UPDATE arbeitsplaetze SET token_hash=?, system=?, zuletzt=? WHERE id=?', [$w['token_hash'], $w['system'], $w['zuletzt'], $alt['id']]);
+                $this->db->query('DELETE FROM arbeitsplatz_zertifikate WHERE platz=?', [$alt['id']]);
+            } else $this->anlegen((string)$w['id'], (string)$w['rechner'], (string)$w['system'], (string)$w['token_hash'], (string)$w['ip'], (int)$w['zuletzt']);
+            $this->db->query('DELETE FROM arbeitsplaetze_wartend WHERE id=?', [$id]);
+            return (string)($alt['name'] ?? $w['rechner']);
+        });
+    }
+
+    /** Wartenden PC ablehnen: Sein Zugang ist damit ungültig. Liefert den Namen oder null, wenn er nicht mehr wartet. */
+    public function ablehnen(string $id): ?string {
+        $w = $this->db->one('SELECT rechner FROM arbeitsplaetze_wartend WHERE id=?', [$id]);
+        if ($w) $this->db->query('DELETE FROM arbeitsplaetze_wartend WHERE id=?', [$id]);
+        return $w ? (string)$w['rechner'] : null;
+    }
+
+    /** Ende des Zeitfensters „Mehrere PCs einrichten“ (0 = aus). Eine verstellte Uhr verlängert es nicht. */
+    public function annahmeBis(?int $jetzt = null): int {
+        $jetzt ??= time();
+        $bis = (int)$this->db->setting(self::ANNAHME_KEY);
+        return $bis > $jetzt && $bis <= $jetzt + self::ANNAHME ? $bis : 0;
+    }
+
+    public function annahme(bool $an): void { $this->db->store(self::ANNAHME_KEY, $an ? (string)(time() + self::ANNAHME) : '0'); }
+
+    /**
+     * Darf dieser Rechner mit dem gemeinsamen Starter-Schlüssel ein Modul aufrufen? Ja, wenn von seiner Adresse ein freigegebener PC arbeitet oder er dessen
+     * Kennung nennt (Kopf X-Praxisherz-Platz; nötig, wenn Agent und Aufruf verschiedene Adressen nehmen, z. B. IPv4 und IPv6). Wartende und fremde Rechner nicht.
+     * Ausnahme: Solange noch ein freigegebener PC mit einem älteren Agent da ist, der seine Kennung nicht nennt, bleiben unbekannte Adressen ohne Kennung erlaubt.
+     */
+    public function starterDarf(string $ip, string $kennung): bool {
+        if ($kennung !== '') return $this->holen($kennung) !== null;
+        $aelter = false;
+        foreach ($this->db->query('SELECT ip, version FROM arbeitsplaetze')->fetchAll() as $p) {
+            if (self::gleicheAdresse((string)$p['ip'], $ip)) return true;
+            $aelter = $aelter || ($p['version'] !== '' && version_compare((string)$p['version'], self::STARTER_AGENT, '<'));
+        }
+        foreach ($this->db->query('SELECT ip FROM arbeitsplaetze_wartend')->fetchAll() as $w) if (self::gleicheAdresse((string)$w['ip'], $ip)) return false;
+        return $aelter;
     }
 
     /** Agent zu „Authorization: Bearer <Zugang>“; null, wenn unbekannt. */
@@ -292,8 +398,6 @@ final class Arbeitsplaetze {
     public const GDT_ERGEBNIS_MAX = 12 * 1024 * 1024;
     /** Agent, der Ergebnisse auf dem GDT-Weg schreiben kann. */
     public const GDT_AGENT = '2.10.1';
-    /** So lange nach dem letzten Lebenszeichen (wird höchstens alle 20 Sekunden geschrieben) gilt ein Agent als laufend (anmelden). */
-    private const BELEGT = 45;
 
     /**
      * Liegende Ergebnisse für diesen Arbeitsplatz (ohne Angabe nur, wenn er der einzige ist) als Aufträge „gdt2“ übernehmen und gleich als abgeholt liefern.

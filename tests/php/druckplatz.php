@@ -30,6 +30,7 @@ function dr_env(): array {
     Druckplatz::$heute = null;
     $pr = dr_status($env);
     $ap = new Arbeitsplaetze($env->db);
+    $ap->annahme(true);
     foreach ([['ANMELDUNG1', '192.0.2.21'], ['ANMELDUNG2', '192.0.2.22']] as [$n, $ip]) $ap->anmelden($n, 'windows', $ip);
     $ids = array_column($ap->liste(), 'id', 'rechner');
     $env->db->query('UPDATE arbeitsplaetze SET zuletzt=?', [time()]);

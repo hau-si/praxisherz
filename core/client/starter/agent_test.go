@@ -765,3 +765,121 @@ func TestProgrammLadenLangsam(t *testing.T) {
 		t.Fatal("Abbruch zu spät")
 	}
 }
+
+// Neuer PC wartet auf die Freigabe: keine Fehlerflut, Hinweis am Symbol, danach geht es von selbst weiter – auch mit der Kennung des früheren Eintrags.
+func TestWartetAufFreigabe(t *testing.T) {
+	var mu sync.Mutex
+	frei, anmeldungen, gebunden := false, 0, 0
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.URL.Path == "/agent/anmelden":
+			anmeldungen++
+			w.Write([]byte(`{"id":"0123456789abcdef","token":"` + strings.Repeat("ab", 32) + `","name":"Empfang","wartet":true}`))
+		case !frei:
+			w.WriteHeader(403)
+			w.Write([]byte(`{"error":"Dieser PC wartet auf die Freigabe.","wartet":true}`))
+		case r.URL.Path == "/agent/zertifikat":
+			gebunden++
+			w.Write([]byte(`{"ok":true}`))
+		default:
+			w.Write([]byte(`{"auftraege":[],"stand":"s1","name":"Empfang links","id":"fedcba9876543210"}`))
+		}
+	}))
+	srv.TLS = &tls.Config{ClientAuth: tls.RequestClientCert}
+	srv.StartTLS()
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	alt, altPause := AgentPort, WartetPause
+	AgentPort, WartetPause = u.Port(), 50*time.Millisecond
+	defer func() { AgentPort, WartetPause = alt, altPause }()
+	dir := t.TempDir()
+	sum := sha256.Sum256(srv.Certificate().Raw)
+	data, _ := json.Marshal(map[string]any{"server_url": srv.URL, "launcher_key": "0123456789abcdef0123456789abcdef", "certificate_sha256": hex.EncodeToString(sum[:]), "aktionen": map[string]string{"kasse": "/starter/kasse"}})
+	os.WriteFile(filepath.Join(dir, "client.json"), data, 0o600)
+	ac, err := Anmelden(dir, nil)
+	if err != nil || !ac.Wartet || ac.Rechner == "" {
+		t.Fatalf("anmelden: %v %+v", err, ac.Wartet)
+	}
+	// Paket noch einmal ausgeführt: derselbe Zugang wartet weiter, keine zweite Anmeldung
+	if ac, err = Anmelden(dir, nil); err != nil || !ac.Wartet || anmeldungen != 1 {
+		t.Fatalf("zweites Mal: %v, Anmeldungen %d", err, anmeldungen)
+	}
+	stop, fertig := make(chan struct{}), make(chan error, 1)
+	a := &Agent{Ordner: dir, Plattform: &testPlattform{ordner: dir}}
+	go func() { fertig <- a.Dienst(stop) }()
+	stand := func(gut func(Status) bool) Status {
+		var s Status
+		for i := 0; i < 100; i++ {
+			s = Status{}
+			roh, _ := os.ReadFile(filepath.Join(dir, "status.json"))
+			if json.Unmarshal(roh, &s) == nil && gut(s) {
+				return s
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatalf("Stand: %+v", s)
+		return s
+	}
+	s := stand(func(s Status) bool { return s.Wartet })
+	if v := AnsichtBauen(s, true, time.Now()); v.Farbe != Gelb || v.Kopf != "wartet auf Freigabe" || !strings.Contains(v.Zeilen[0].Wert, "Einrichtung → Arbeitsplätze") {
+		t.Fatalf("Ansicht: %+v", v)
+	}
+	time.Sleep(300 * time.Millisecond)
+	mu.Lock()
+	frei = true
+	mu.Unlock()
+	s = stand(func(s Status) bool { return s.Verbunden && s.Name == "Empfang links" })
+	for i := 0; i < 100; i++ {
+		mu.Lock()
+		n := gebunden
+		mu.Unlock()
+		if n > 0 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	close(stop)
+	<-fertig
+	if s.Wartet || gebunden != 1 || a.ac.ID != "fedcba9876543210" || !a.ac.Gebunden {
+		t.Fatalf("nach der Freigabe: %+v, Zertifikat %d, Kennung %s", s, gebunden, a.ac.ID)
+	}
+	prot, _ := os.ReadFile(filepath.Join(dir, "starter.log"))
+	if strings.Count(string(prot), "wartet auf die Freigabe") != 1 || strings.Count(string(prot), "In Praxisherz freigegeben") != 1 || strings.Contains(string(prot), "Fehler:") {
+		t.Fatalf("Protokoll:\n%s", prot)
+	}
+	// Paket auf dem freigegebenen PC: Zugang bleibt. Kopie auf einem anderen Rechner: neue Anmeldung.
+	if ac, err = Anmelden(dir, nil); err != nil || ac.Wartet || ac.ID != "fedcba9876543210" || anmeldungen != 1 {
+		t.Fatalf("erneut eingerichtet: %v %s, Anmeldungen %d", err, ac.ID, anmeldungen)
+	}
+	a.ac.Rechner = "ANDERER-PC"
+	_ = a.zugangSpeichern()
+	if _, err = Anmelden(dir, nil); err != nil || anmeldungen != 2 {
+		t.Fatalf("Kopie: %v, Anmeldungen %d", err, anmeldungen)
+	}
+}
+
+// Aufrufe nennen den PC; lehnt der Server ihn ab, steht der Grund verständlich da.
+func TestStarterNenntPlatz(t *testing.T) {
+	platz := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		platz = r.Header.Get("X-Praxisherz-Platz")
+		w.WriteHeader(403)
+		w.Write([]byte("<html>403</html>"))
+	}))
+	defer srv.Close()
+	cfg := &Config{ServerAdresse: srv.URL, StarterSchluessel: "x", Arbeitsplatz: "0123456789abcdef", Tel: "/starter/telefon"}
+	if _, err := starten(cfg, "/starter/kasse", map[string]any{}, false, srv.Client()); err == nil || !strings.Contains(err.Error(), "noch nicht freigegeben") || platz != cfg.Arbeitsplatz {
+		t.Fatalf("Aufruf: %v, Platz %q", err, platz)
+	}
+	platz = ""
+	if code, _, _ := telAnfrage(cfg, map[string]any{}, srv.Client()); code != 403 || platz != cfg.Arbeitsplatz {
+		t.Fatalf("tel: %d %q", code, platz)
+	}
+	cfg.Arbeitsplatz = ""
+	platz = "alt"
+	if _, _ = starten(cfg, "/starter/kasse", map[string]any{}, true, srv.Client()); platz != "" {
+		t.Fatal("ohne Kennung kein Kopf")
+	}
+}
