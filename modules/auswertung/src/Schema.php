@@ -16,12 +16,6 @@ final class Schema {
         (new self($s))->los($s, $wert, '');
     }
 
-    /** Prüfer für viele gleiche Stücke eines Schemas (Name in „$defs“): liest die Datei nur einmal. @return \Closure(mixed):void */
-    public static function stueck(string $datei, string $name): \Closure {
-        $s = json_decode((string)file_get_contents($datei), false, 64, JSON_THROW_ON_ERROR); $x = new self($s);
-        return static function (mixed $w) use ($x, $s, $name): void { $x->los($s->{'$defs'}->$name, $w, ''); };
-    }
-
     private function nein(string $ort): never { throw new \InvalidArgumentException('Das Format passt nicht (' . ($ort === '' ? 'Anfang' : ltrim($ort, '.')) . ').'); }
     private function passt(\stdClass $s, mixed $w): bool { try { $this->los($s, $w, ''); return true; } catch (\InvalidArgumentException) { return false; } }
 
