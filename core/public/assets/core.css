@@ -1453,6 +1453,12 @@ svg.ico { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColo
 /* Stand einer Lieferung aus der T2med-Sicherung (T2medLieferstand) */
 .t2-stand { border-left: 4px solid var(--grau-5); background: var(--grau-1); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; } .t2-stand p { margin: 0; } .t2-stand .t2-schritt { margin-top: 6px; }
 .t2-stand.t2-ok { border-color: var(--gruen-8); } .t2-stand.t2-warn { border-color: var(--gelb-4); } .t2-stand.t2-err { border-color: var(--rot-6); }
+/* Kasten „Lesen“ (T2medLesen) */
+[data-t2-lesen] { container-type: inline-size; } .t2-lesen ul { list-style: none; margin: 14px 0 10px; padding: 0; } .t2-lesen li { display: grid; grid-template-columns: 200px minmax(0, 1fr) 170px; gap: 6px 16px; align-items: center; margin: 0 0 8px; } .t2-lesen .t2-stand { margin: 0; }
+.t2-lesen form { margin: 0; } .t2-lesen li form { justify-self: end; }
+.t2-lesen button.t2-klein { margin: 0; padding: 5px 10px; font-size: 13px; min-height: 0; white-space: nowrap; }
+/* Schmale Karte oder Handy: Name und Knopf in einer Zeile, der Stand darunter */
+@container (max-width: 760px) { .t2-lesen li { grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 14px; } .t2-lesen li .t2-stand { grid-column: 1 / -1; grid-row: 2; } }
 .t2-dreht .ico { width: 15px; height: 15px; vertical-align: -3px; margin-right: 4px; animation: ph-dreh 2s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .t2-dreht .ico { animation: none; } }
 .quelle-wort { color: var(--muted); }

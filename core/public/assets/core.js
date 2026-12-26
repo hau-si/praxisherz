@@ -6356,33 +6356,56 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   setTimeout(fragen, takt);
 })();
 
-// Einrichtung → T2med → Zahlen aus T2med: Der Stand auf den Karten erneuert sich von selbst (T2medLieferstand). Solange etwas läuft alle 5 Sekunden, sonst jede Minute. Getauscht wird
-// nur der Standblock, damit nichts verloren geht, was gerade jemand eintippt. Kommt eine Lieferung zum Prüfen an, lädt die Seite neu, wenn in der Karte noch nichts geändert ist.
+// Kasten „Lesen“ (T2medLesen) unter Einrichtung → T2med → Zahlen aus T2med und im Modul Auswertung: Stand und Knöpfe erneuern sich von selbst, solange etwas läuft alle 3 Sekunden, sonst jede Minute.
+// Getauscht wird nur, was sich ändert, damit nichts verloren geht, was gerade jemand eintippt. Kommt ein Verzeichnis zum Prüfen an, lädt die Seite neu, wenn noch nichts geändert ist.
+// Seiten eines Moduls bringen nur den leeren Kasten mit (data-t2-holen); was bis dahin darin steht, gilt, falls die Basis nicht antwortet.
 (function () {
   'use strict';
-  var bloecke = function () { return Array.prototype.slice.call(document.querySelectorAll('[data-t2-stand]')); };
-  if (!bloecke().length || !window.fetch) return;
-  var getippt = false, main = document.querySelector('main');
-  main.addEventListener('input', function () { getippt = true; });
-  function takt() { return bloecke().some(function (b) { return b.dataset.laeuft === '1'; }) ? 5000 : 60000; }
+  var kasten = document.querySelector('[data-t2-lesen], [data-t2-holen]');
+  if (!kasten || !window.fetch) return;
+  var getippt = false, holen = kasten.dataset.t2Holen || '';
+  document.addEventListener('input', function () { getippt = true; });
+  function alle(was) { return Array.prototype.slice.call(document.querySelectorAll(was)); }
+  function takt() { return alle('[data-t2-stand]').some(function (b) { return b.dataset.laeuft === '1'; }) ? 3000 : 60000; }
+  function frage(ziel) {
+    return fetch(ziel, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok && !r.redirected ? r.json() : null; });
+  }
+  function laden() {
+    return frage(holen).then(function (a) { if (a && typeof a.html === 'string') kasten.innerHTML = a.html; });
+  }
+  function tauschen(a) {
+    var da = alle('[data-t2-stand]').map(function (b) { return b.dataset.t2Stand; }), jetzt = Object.keys(a.stand), prueft = false;
+    if (da.length !== jetzt.length || da.some(function (x) { return !a.stand[x]; })) {        // inzwischen ein- oder ausgeschaltet
+      if (holen) return laden();
+      if (!getippt) { location.reload(); return null; }
+    }
+    alle('[data-t2-stand]').forEach(function (alt) {
+      var html = a.stand[alt.dataset.t2Stand], kiste = document.createElement('template');
+      if (!html) { (alt.closest('li') || alt).remove(); return; }
+      kiste.innerHTML = html;
+      var neu = kiste.content.firstElementChild;
+      if (!neu || neu.isEqualNode(alt)) return;
+      prueft = prueft || neu.dataset.lage === 'pruefen' && alt.dataset.lage !== 'pruefen';
+      // Den Block selbst behalten: Vorleseprogramme sagen nur an, was sich in einem bekannten role="status" ändert
+      alt.className = neu.className; alt.dataset.lage = neu.dataset.lage; alt.dataset.laeuft = neu.dataset.laeuft; alt.replaceChildren.apply(alt, Array.prototype.slice.call(neu.childNodes));
+    });
+    alle('[data-t2-knopf]').forEach(function (k) {
+      var sperre = (a.knopf || {})[k.dataset.t2Knopf] || '', wort = k.querySelector('[data-frei]'), text = sperre || wort.dataset.frei;
+      if (k.disabled !== (sperre !== '')) k.disabled = sperre !== '';
+      if (wort.textContent !== text) wort.textContent = text;
+    });
+    alle('[data-t2-marke]').forEach(function (m) {
+      var x = (a.marke || {})[m.dataset.t2Marke];
+      if (x) { m.className = 'tag ' + x[0]; m.textContent = x[1]; }
+    });
+    if (prueft && !getippt && !holen) { location.hash = 'verzeichnis'; location.reload(); }
+    return null;
+  }
+  function weiter() { setTimeout(fragen, takt()); }
   function fragen() {
     if (document.hidden) { setTimeout(fragen, 2000); return; }
-    fetch('/verwaltung/t2med/stand', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) {
-      return r.ok && !r.redirected ? r.json() : null;
-    }).then(function (a) {
-      if (!a || !a.stand) return;
-      bloecke().forEach(function (alt) {
-        var html = a.stand[alt.dataset.t2Stand], kiste = document.createElement('template');
-        if (!html) { if (getippt) alt.remove(); else location.reload(); return; }       // inzwischen ausgeschaltet: Die Karte sieht jetzt anders aus
-        kiste.innerHTML = html;
-        var neu = kiste.content.firstElementChild;
-        if (!neu || neu.isEqualNode(alt)) return;
-        var laedt = neu.dataset.lage === 'pruefen' && alt.dataset.lage !== 'pruefen' && !getippt;
-        // Den Block selbst behalten: Vorleseprogramme sagen nur an, was sich in einem bekannten role="status" ändert
-        alt.className = neu.className; alt.dataset.lage = neu.dataset.lage; alt.dataset.laeuft = neu.dataset.laeuft; alt.replaceChildren.apply(alt, Array.prototype.slice.call(neu.childNodes));
-        if (laedt) { location.hash = alt.dataset.t2Stand; location.reload(); }
-      });
-    }).catch(function () { /* nächster Versuch */ }).then(function () { setTimeout(fragen, takt()); });
+    var k = kasten.dataset.t2Lesen ? kasten : kasten.querySelector('[data-t2-lesen]');
+    (k ? frage(k.dataset.t2Lesen).then(function (a) { return a && a.stand ? tauschen(a) : null; }) : laden()).catch(function () { /* nächster Versuch */ }).then(weiter);
   }
-  setTimeout(fragen, takt());
+  if (holen) laden().catch(function () { /* nächster Versuch */ }).then(weiter); else weiter();
 })();

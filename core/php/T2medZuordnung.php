@@ -116,7 +116,7 @@ final class T2medZuordnung {
     // ---- Seite
     private static function tag(string $fassung): string { return implode('.', array_reverse(explode('-', $fassung))); }
 
-    /** @param list<array> $pcs Arbeitsplaetze::liste() @param \Closure(string):string $felder versteckte Felder (Marke, Aktion) @param string $lesen Seite mit „Jetzt lesen“ */
+    /** @param list<array> $pcs Arbeitsplaetze::liste() @param \Closure(string):string $felder versteckte Felder (Marke, Aktion) @param string $lesen Weg zum Kasten „Lesen“ */
     public function html(array $pcs, \Closure $felder, string $lesen = ''): string {
         $s = $this->stand(); $g = $s['geladen']; $da = $s['da']; $hoch = $this->hochgeladen(); $h = $hoch !== null && $hoch['gilt'] ? $hoch : null; $gilt = $this->gilt();
         $gewaehlt = array_values(array_filter($pcs, fn(array $p): bool => $this->darf((string)$p['id'])));

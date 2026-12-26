@@ -11,7 +11,7 @@ namespace Praxisherz\Core;
  */
 final class SicherungsWeg {
     public const MODUL = 'auswertung';
-    /** Zweimal „Jetzt lesen“ kurz nacheinander ist ein Doppelklick. */
+    /** Zweimal kurz nacheinander ist ein Doppelklick, auch wenn der Agent schon geantwortet hat. */
     private const PAUSE = 20;
 
     /** Gleich wie Ansicht::HAFTUNG im Modul (Test) */
@@ -73,11 +73,13 @@ final class SicherungsWeg {
 
     public function ausschalten(): void { $this->speichern(['an' => false, 'marke' => '', 'lesen' => 0]); }
 
-    /** „Jetzt lesen“: Eine neue Marke genügt, der Agent holt sie bei seiner nächsten Abfrage. */
-    public function lesen(?int $jetzt = null): void {
+    /** Eine neue Marke genügt, der Agent holt sie bei seiner nächsten Abfrage. Ob gerade schon gelesen wird, prüft T2medLesen::bitte(). false = eben erst gewünscht */
+    public function lesen(?int $jetzt = null): bool {
         $c = $this->conf(); $jetzt ??= time();
         if (!$c['an']) throw new Problem('Das Lesen aus der Sicherung ist ausgeschaltet.', 409);
-        if ($jetzt - $c['lesen'] >= self::PAUSE) $this->speichern(['marke' => self::marke(), 'lesen' => $jetzt, 'gestellt' => $jetzt]);
+        if ($jetzt - $c['lesen'] < self::PAUSE) return false;
+        $this->speichern(['marke' => self::marke(), 'lesen' => $jetzt, 'gestellt' => $jetzt]);
+        return true;
     }
 
     /** Andere Auswahl: Der Agent liest dieselbe Sicherung noch einmal. */

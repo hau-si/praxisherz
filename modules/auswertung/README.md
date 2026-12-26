@@ -117,7 +117,7 @@ Abschnitte je Paket: `regeln` (Fragen je Patient), `impfungen` (Suche nach offen
 | Statistik der Abrechnung ansehen | Übersicht, Ziffern und Zuschläge, Excel und PDF, Hinweise als geprüft vermerken |
 | Geldbeträge der Praxis sehen | Eurobeträge auf allen Seiten und in Excel und PDF; ohne das Recht liefert sie der Server nicht aus |
 | Zahlen je Arzt sehen | Tabellen und Filter je Arzt; Prüfzeit je Arzt nur, wenn ein Admin sie eingeschaltet hat |
-| Statistikdateien einlesen und entfernen | Einlesen, Marken „vorher und nachher“, „Jetzt lesen“, Zahlen aus der Sicherung löschen |
+| Statistikdateien einlesen und entfernen | Einlesen, Marken „vorher und nachher“, „Alles jetzt lesen“, Zahlen aus der Sicherung löschen |
 | Hinweise je Patient ansehen und erledigen | Patienten, Ziffernsuche, Listen, Hinweis an der Patientenkarte; Regeln nur ansehen |
 
 Wer schon „ansehen“ hatte, behält Beträge und Zahlen je Arzt; unter Benutzer und Gruppen fragt Praxisherz, ob das so bleiben soll. Alle fünf sind für MFA nicht vorgegeben. Einstellungen ändern und das Lesen der Sicherung einschalten dürfen nur Administratoren.

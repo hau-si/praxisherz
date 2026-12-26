@@ -41,8 +41,8 @@ final class SicherungsSeite {
                 . '<p class="muted small">Seit ' . V::h(V::date($c['zeit'])) . ', eingeschaltet von ' . V::h($c['wer']) . '.</p>';
             if (SicherungsWeg::alt((string)$pc['version'], $this->neu)) $o .= '<div class="error" role="note"><p><strong>Agent auf dem T2med-Server ist älter</strong> (Version ' . V::h($pc['version']) . ', neu: ' . V::h($this->neu) . ').</p></div>';
         }
-        $o .= '<p class="row-buttons"><a class="button primary" href="' . V::h($this->seite) . '">Weiter in der Auswertung</a> <button form="t2-zahlen-lesen">Jetzt lesen</button></p>'
-            . '<form method="post" action="' . self::PFAD . '" id="t2-zahlen-lesen" hidden>' . ($this->felder)('lesen') . '</form><form method="post" action="' . self::PFAD . '" class="inline">' . ($this->felder)('aus') . '<button class="secondary">Ausschalten</button></form>'
+        $o .= '<p class="row-buttons"><a class="button primary" href="' . V::h($this->seite) . '">Weiter in der Auswertung</a></p>'
+            . '<form method="post" action="' . self::PFAD . '" class="inline">' . ($this->felder)('aus') . '<button class="secondary">Ausschalten</button></form>'
             . '<p class="muted small">Ausschalten wirkt sofort. Schon gelesene Summen bleiben in der Auswertung, bis Sie sie dort löschen.</p>';
         return $o . self::aktualisieren($pc !== null && SicherungsWeg::alt((string)$pc['version'], $this->neu));
     }

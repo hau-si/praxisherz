@@ -22,7 +22,7 @@ final class SicherungAnsicht extends Ansicht {
         'aufbau' => ['T2med hat den Aufbau geändert', 'Meist nach einem Update von T2med. Praxisherz liest nicht weiter, damit keine falschen Zahlen entstehen. Sie brauchen eine neue Zuordnung. Ob es sie schon gibt, sieht ein Admin unter Einrichtung → T2med → Zahlen aus T2med. Bis dahin helfen die Statistik-Dateien.'],
         'werte' => ['Die Zahlen passen nicht zur Zuordnung', 'Zu viele Angaben sind unbekannt. Praxisherz übernimmt dann nichts. Sie brauchen eine neue Zuordnung. Ob es sie schon gibt, sieht ein Admin unter Einrichtung → T2med → Zahlen aus T2med. Bis dahin helfen die Statistik-Dateien.'],
         'grenze' => ['Das Lesen wurde abgebrochen', 'Es hat zu lange gedauert oder zu viel Speicher gebraucht. Bitte noch einmal versuchen, am besten abends.'],
-        'format' => ['Die Lieferung war nicht lesbar', 'Meist ist der Agent am T2med-Server älter als Praxisherz. Bitte dort aktualisieren und dann „Jetzt lesen“ wählen.'],
+        'format' => ['Die Lieferung war nicht lesbar', 'Meist ist der Agent am T2med-Server älter als Praxisherz. Bitte dort aktualisieren und dann noch einmal lesen.'],
     ];
 
     /** @param array<string,mixed> $s Empfang::basis() @return 'aus'|'weg'|'wartet'|'stumm'|'fehler'|'leer'|'anders'|'offen'|'gut' */
@@ -46,34 +46,33 @@ final class SicherungAnsicht extends Ansicht {
     }
 
     // ---- Zustand
-    private static function lesen(array $s, bool $haupt): string {
-        if (!$s['an'] || !$s['da'] || !self::$r['einlesen']) return '';
-        return '<form method="post" action="/arbeitsplatz/auswertung-lesen" class="inline"><input type="hidden" name="praxisherz-csrf" value="' . self::h(self::$csrf) . '"><button class="' . ($haupt ? 'primary' : 'secondary') . ' mit-icon">' . self::ico('aktualisieren') . 'Jetzt lesen</button></form>';
-    }
+    /** Kasten „Lesen“ der Basis (T2medLesen) mit Knopf und Stand je Bereich: core.js holt ihn und hält ihn aktuell. $bis = was dort steht, bis er da ist */
+    public static function kasten(string $seite, string $bis, bool $haupt): string { return '<div data-t2-holen="/arbeitsplatz/auswertung-stand?seite=' . $seite . '&amp;html=1' . ($haupt ? '&amp;haupt=1' : '') . '">' . $bis . '</div>'; }
     private static function knopf(string $ziel, string $text, bool $extern = false): string { return '<a class="button primary" href="' . ($extern ? self::h($ziel) : self::a($ziel)) . '">' . $text . '</a>'; }
 
     private static function zustand(array $s, string $lage, bool $admin): string {
-        $l = Sicherung::letzte(); $stand = $l === null ? '' : Quartal::tag(Sicherung::tag($l['stand'])); $q = Quartal::abgeschlossen(); $lesen = self::lesen($s, false); $ein = self::$r['einlesen'];
+        $l = Sicherung::letzte(); $stand = $l === null ? '' : Quartal::tag(Sicherung::tag($l['stand'])); $q = Quartal::abgeschlossen(); $ein = self::$r['einlesen'];
         $schalter = $admin ? self::knopf(self::VERWALTUNG, 'Einschalten', true) : ''; $nurAdmin = $admin ? '' : ' Einschalten kann es nur der Admin von Praxisherz.';
         $wer = $s['pc'] !== '' ? '„' . $s['pc'] . '“' : 'dem T2med-Server';
         [$titel, $text, $knopf, $klasse, $marke] = match ($lage) {
             'aus' => ['Noch nicht eingeschaltet', 'Die Auswertung kann sich aus der nächtlichen Datensicherung von T2med selbst füllen. Dann brauchen Sie keine Statistik-Dateien mehr.' . $nurAdmin, $schalter, 'opt', 'aus'],
             'weg' => ['Der T2med-Server fehlt', 'Der gewählte Rechner ist in Praxisherz nicht mehr eingerichtet.' . ($admin ? '' : ' Bitte den Admin fragen.'), $admin ? self::knopf(self::VERWALTUNG, 'Rechner neu wählen', true) : '', 'err', 'Rechner fehlt'],
-            'wartet' => ['Wird gelesen', 'Das dauert meist ein bis drei Minuten, die Seite erneuert sich von selbst. Gerade läuft die Sicherung von T2med? Dann wartet der Agent, bis sie fertig ist. Sie können die Seite verlassen.', '', 'opt', 'läuft'],
-            'stumm' => ['Keine Antwort vom T2med-Server', $s['online'] ? 'Der Agent ist verbunden, hat aber noch nicht gelesen. Rund um die Sicherungszeit wartet er. Sonst bitte den Agent dort aktualisieren.' : 'Der Rechner ' . $wer . ' ist nicht verbunden. Bitte prüfen, ob er läuft und der Praxisherz-Agent dort installiert ist.', self::lesen($s, true), 'warn', 'keine Antwort'],
-            'fehler' => [...self::GRUND[Einst::lesen('sicherung.fehler')['grund'] ?? 'format'] ?? self::GRUND['format'], self::lesen($s, true), 'err', 'bitte ansehen'],
-            'leer' => ['Eingeschaltet, noch nichts gelesen', 'Ist der T2med-Server eingerichtet (Schritte rechts), lesen Sie jetzt zum ersten Mal.', self::lesen($s, true), 'opt', 'bereit'],
+            'wartet' => ['Wird gelesen', 'Das dauert meist ein bis drei Minuten, die Seite erneuert sich von selbst. Sie können die Seite verlassen.', '', 'opt', 'läuft'],
+            'stumm' => ['Keine Antwort vom T2med-Server', $s['online'] ? 'Der Agent ist verbunden, hat aber noch nicht gelesen. Rund um die Sicherungszeit wartet er. Sonst bitte den Agent dort aktualisieren.' : 'Der Rechner ' . $wer . ' ist nicht verbunden. Bitte prüfen, ob er läuft und der Praxisherz-Agent dort installiert ist.', '', 'warn', 'keine Antwort'],
+            'fehler' => [...self::GRUND[Einst::lesen('sicherung.fehler')['grund'] ?? 'format'] ?? self::GRUND['format'], '', 'err', 'bitte ansehen'],
+            'leer' => ['Eingeschaltet, noch nichts gelesen', 'Ist der T2med-Server eingerichtet (Schritte rechts), lesen Sie jetzt zum ersten Mal.', '', 'opt', 'bereit'],
             'anders' => ['Die Zahlen weichen von der Datei ab', 'Unten steht jede abweichende Ziffer mit beiden Zahlen. Wurde nach dem Export noch etwas nachgetragen? Dann die Statistik heute neu ausgeben und einlesen.', $ein ? self::knopf('/einlesen?q=' . self::vergleichsquartal(), 'Datei neu einlesen') : '', 'err', 'weicht ab'],
             'offen' => ['Zahlen sind da, noch nicht geprüft', 'Lesen Sie einmal die Statistik-Dateien für das ' . Quartal::name($q) . ' ein. Praxisherz vergleicht dann jede Ziffer.' . (($x = self::ungeprueft()) !== '' ? ' Es fehlt noch: ' . $x . '.' : ''), $ein ? self::knopf('/einlesen?q=' . $q, 'Datei zum Vergleich einlesen') : '', 'warn', 'noch nicht geprüft'],
             default => ['Alles in Ordnung', 'Die Zahlen stimmen mit der Datei für das neueste Quartal überein.' . ($s['an'] ? ' Neue holt der Agent nachts von selbst.' : '') . (array_filter(Abgleich::alle(), static fn(array $v): bool => $v['anders'] !== []) ? ' Ältere Quartale weichen noch ab, siehe unten. Oft fehlen in der alten Datei Nachträge.' : ''), self::$r['ansehen'] ? self::knopf('/', 'Zahlen ansehen') : '', 'ok', 'geprüft'],
         };
-        $o = '<section class="card aw-lage"' . (in_array($lage, ['wartet', 'leer', 'stumm', 'fehler'], true) ? ' data-aw-wartet="' . self::kennung($s) . '" data-basis="' . self::h(aw_basis()) . '"' : '') . '><div class="kartenkopf"><h2>' . $titel . '</h2><span class="tag ' . $klasse . '">' . $marke . '</span></div>' . \PraxisherzModul::quellen('sicherung') . '<p>' . self::h($text) . '</p>';
+        $o = '<section class="card aw-lage"' . (in_array($lage, ['wartet', 'leer', 'stumm', 'fehler'], true) ? ' data-aw-wartet="' . self::kennung($s) . '" data-basis="' . self::h(aw_basis()) . '"' : '') . '><div class="kartenkopf"><h2>' . $titel . '</h2><span class="tag ' . $klasse . '">' . $marke . '</span></div>' . \PraxisherzModul::quellen('sicherung');
+        // Was gerade geschieht oder woran es liegt, sagt der Kasten der Basis genauer; der eigene Satz steht dort nur, bis er geladen ist
+        $satz = '<p>' . self::h($text) . '</p>'; $kasten = in_array($lage, ['wartet', 'stumm', 'fehler'], true); $o .= $kasten ? self::kasten('sicherung', $satz, true) : $satz;
         if ($l !== null) $o .= '<p class="muted">Stand der Zahlen: Sicherung vom <strong>' . $stand . '</strong>, übernommen am ' . Quartal::tag(Quartal::tagVon($l['zeit'])) . '.' . ($s['an'] ? '' : ' Das Lesen ist ausgeschaltet.') . '</p>';
         if ($s['an'] && $lage !== 'wartet' && $lage !== 'fehler' && self::zuAlt()) $o .= '<p class="error">Seit dem ' . $stand . ' kam nichts Neues. Bitte prüfen, ob T2med nachts sichert und der T2med-Server läuft.</p>';
         if ($s['alt']) $o .= '<p class="error"><strong>Agent auf dem T2med-Server ist älter</strong> (Version ' . self::h($s['version']) . ', neu: ' . self::h($s['neu']) . '). ' . ($admin ? '<a href="' . self::VERWALTUNG . '#agent-neu">So aktualisieren Sie ihn</a>' : 'Bitte den Admin fragen.') . '</p>';
         if (!Einst::gefragt() && $lage !== 'aus') $o .= '<p class="error">Bitte noch die Fachrichtung wählen, sonst fehlen Vertragsnamen und Altersstufen.' . (self::$r['admin'] ? ' <a href="' . self::a('/einstellungen#paket') . '">Jetzt wählen</a>' : '') . '</p>';
-        $knopf .= $lage !== 'stumm' && $lage !== 'fehler' && $lage !== 'leer' && $lage !== 'wartet' && $lage !== 'aus' ? ' ' . $lesen : '';
-        return $o . (trim($knopf) !== '' ? '<div class="row-buttons">' . $knopf . '</div>' : '') . '</section>';
+        return $o . ($knopf !== '' ? '<div class="row-buttons">' . $knopf . '</div>' : '') . (!$kasten && $s['an'] && $s['da'] ? self::kasten('sicherung', '', $lage === 'leer') : '') . '</section>';
     }
     public static function zuAlt(): bool { $l = Sicherung::letzte(); return $l !== null && Quartal::jetzt() - Sicherung::zeitpunkt($l['stand']) > self::ALT_TAGE * 86400; }
     private static function ungeprueft(): string { return implode(', ', array_map(static fn(string $b): string => Statistik::BEREICHE[$b], array_filter(Abgleich::bereiche(), static fn(string $b): bool => Abgleich::stand($b) === 'offen'))); }
@@ -129,6 +128,6 @@ final class SicherungAnsicht extends Ansicht {
         return '<details class="card aw-weg" id="einrichten"' . ($auf ? ' open' : '') . '><summary><h2>Einmal am T2med-Server einrichten</h2></summary><ol class="steps">' . ($s['an'] ? '' : $ein)
             . '<li><b>Zuordnung laden:</b> ' . ($admin ? '<a href="' . self::VERWALTUNG . '#zuordnung">Einrichtung → T2med → Zahlen aus T2med</a>' : 'Einrichtung → T2med → Zahlen aus T2med (Admin)') . ', dort „Zuordnung laden“. Sie sagt dem Agent, wo in der Sicherung was steht. Darunter Ordner und Uhrzeiten der Datensicherung prüfen und speichern.</li>'
             . '<li><b>Am T2med-Server zustimmen:</b> als Administrator anmelden.<br><b>Windows:</b> auf das Symbol von Praxisherz neben der Uhr klicken, dann auf „Zuordnung bereit – hier klicken“ und zustimmen.<br><b>Linux:</b> <code>sudo /opt/praxisherz-agent/praxisherz-starter --sicherung-einrichten</code></li>'
-            . '<li>Hier „Jetzt lesen“ wählen.</li></ol><p class="muted">Danach liest der Agent nachts von selbst. Zum T2med-Server geht nie etwas zurück.</p><p><a href="/hilfe/auswertung#sicherung">Ausführliche Anleitung</a></p></details>';
+            . '<li>Hier „Alles jetzt lesen“ wählen.</li></ol><p class="muted">Danach liest der Agent nachts von selbst. Zum T2med-Server geht nie etwas zurück.</p><p><a href="/hilfe/auswertung#sicherung">Ausführliche Anleitung</a></p></details>';
     }
 }

@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -677,5 +678,43 @@ func TestSicherungBerichtImLauf(t *testing.T) {
 	m := map[string]any{}
 	if alle.bericht(m); len(m) != 0 {
 		t.Error("beantwortet:", m)
+	}
+}
+
+// „Alles jetzt lesen“: eine Runde, die kurzen Lieferungen zuerst; scheitert eine, kommen die anderen trotzdem.
+func TestSicherungAllesLesen(t *testing.T) {
+	m := &testEmpfang{weiter: true, ok: true}
+	srv := httptest.NewServer(m)
+	defer srv.Close()
+	erste, _, uhr, _ := testWache(t)
+	alle := neueWachen(erste.ordner, "")
+	gelesen := []string{}
+	for n, w := range alle {
+		w.jetzt, w.prozesse = erste.jetzt, erste.prozesse
+		w.lauf = func(_ context.Context, a sAuftrag) (sAusgabe, error) {
+			if a.An != nil {
+				t.Error("nach dem Fehler gesendet")
+			}
+			gelesen = append(gelesen, n)
+			return sAusgabe{Grund: sAufbau}, nil
+		}
+		w.setzen(&sWeg{client: srv.Client(), adresse: srv.URL, token: "zugang", marke: "m1", lieferung: n})
+	}
+	m.vorgaben = "unlesbar" // Hinweise und Summen: Übertragungsfehler, noch vor dem Lesen
+	for range 3 {
+		alle.runde()
+		*uhr = uhr.Add(2 * time.Minute)
+	}
+	if ist := strings.Join(gelesen, ","); ist != "rechnungen,verzeichnis" {
+		t.Error("gelesen:", ist)
+	}
+	if ist := strings.Count(m.neu(), "abbruch aufbau"); ist != 2 || !alle["hinweise"].pause.After(*uhr) || !alle["rechnungen"].pause.IsZero() {
+		t.Error("jede steht für sich:", ist)
+	}
+	a, b := append([]string{}, sReihenfolge...), append([]string{}, sLieferungen...)
+	sort.Strings(a)
+	sort.Strings(b)
+	if !reflect.DeepEqual(a, b) {
+		t.Error("in der Reihenfolge fehlt eine Lieferung")
 	}
 }
