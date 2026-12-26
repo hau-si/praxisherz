@@ -1,5 +1,11 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.12
+
+- **Warteliste und Recall:** Ein über die Warteliste zugesagter Termin wird dem Recall gemeldet (Patientennummer, Geburtsdatum, Terminart und Tag; nie Name oder Uhrzeit). Passt die Terminart zum Anlass, ist die Erinnerung erledigt.
+- „Nicht erschienen“ öffnet die Erinnerung im Recall wieder, auch wenn es bis zu sieben Tage später vermerkt wird. Bisher blieb sie erledigt.
+- Braucht die Basis ab 0.22.0-beta.499. Nur Tests, nicht auf der VM.
+
 ## 0.1.0-beta.11
 
 - **Nach dem Wiederherstellen einer Datensicherung** stehen Terminerinnerungen, automatische Anrufe, die SMS der Warteliste und Bestätigungen oder Absagen, die in der Sicherung noch warteten. Der Kalender weiß dann nicht, was seitdem abgesagt oder schon verschickt wurde. Ein Admin sieht kurz nach und klickt oben auf „Geprüft, weiter“. Erinnerungen, die bis dahin fällig waren, werden nicht nachgeholt; ungeklärte SMS stehen unter „SMS nicht verschickt“ oder in der Telefonliste. Neue Buchungen werden weiter bestätigt.

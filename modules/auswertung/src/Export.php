@@ -7,10 +7,16 @@ final class Export {
     /** @return array{0:string, 1:string, 2:string} Inhalt, Art, Dateiname */
     public static function datei(string $art, string $q, string $praxis): array {
         $reihe = Kennzahlen::reihe($q); $zeilen = VerlaufAnsicht::zeilen($reihe, $q); $kopf = 'Auswertung, ' . Quartal::name($q);
-        $saetze = ['Stand ' . Quartal::tag(Quartal::heute()) . '. „–“ heißt: Die Zahl fehlt.' . ($reihe[$q]['laufend'] ? ' ' . Quartal::name($q) . ' läuft noch.' : ''), ...(Zahl::$geld ? ['Beträge laut Statistik von T2med, nicht der Auszahlungsbetrag.'] : []), 'Gespräche 03230: etwa, weil nicht jeder Fall zählt. Prüfzeit: Näherung nach ' . Pruefzeit::paket()['name'] . ', nur KV.',
+        $saetze = ['Stand ' . Quartal::tag(Quartal::heute()) . '. „–“ heißt: Die Zahl fehlt.' . ($reihe[$q]['laufend'] ? ' ' . Quartal::name($q) . ' läuft noch.' : ''), ...(Zahl::$geld ? ['Beträge mit den Zuschlägen von KV und HÄVG, nach den Regeln von Praxisherz, vor Abzug der Verwaltungskosten. ' . DazuAnsicht::SCHAETZUNG, ...DazuAnsicht::saetze('umsatz', $reihe, $q, $reihe[Quartal::minus($q, 4)] ?? null), ...self::nichtDrin($reihe[$q])] : []), 'Gespräche 03230: etwa, weil nicht jeder Fall zählt. Prüfzeit: Näherung nach ' . Pruefzeit::paket()['name'] . ', nur KV.',
             ...array_map(static fn(array $l): string => $l['name'] . ': ' . $l['zahl'] . ($l['marke'] !== '' ? ', ' . $l['marke'] : '') . '.', VerlaufAnsicht::grenzenListe($reihe[$q])),
             ...array_map(static fn(array $m): string => 'Neu ab ' . Quartal::kurz($m['q']) . ': ' . $m['text'], Marken::alle()), Ansicht::HAFTUNG];
         return [$art === 'xlsx' ? self::excel($reihe, $zeilen, $kopf, $saetze) : self::pdf($reihe, $zeilen, $kopf, $saetze, $praxis), $art === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf', 'Auswertung-' . $q . '.' . $art];
+    }
+    /** @return list<string> */
+    private static function nichtDrin(array $x): array {
+        $je = []; foreach ($x['dazu'] as $d) { foreach ($d['fehlt'] as $f) $je[''][] = $f['was']; foreach ($d['fragen'] as $f) $je[$f['wo']][] = $f['was']; }
+        $l = $je[''] ?? []; unset($je['']); foreach ($je as $wo => $w) $l[] = 'offene Fragen ' . $wo . ' (' . implode(', ', array_unique($w)) . ')';
+        return $l ? ['Noch nicht drin, weil eine Angabe fehlt: ' . implode(', ', array_unique($l)) . '.'] : [];
     }
     private static function excel(array $reihe, array $zeilen, string $kopf, array $saetze): string {
         $f = static fn(string $w, int $s): array => [$w, $s]; $aus = [[$f($kopf, Xlsx::FETT)], [], [$f('', Xlsx::KOPF), ...array_map(static fn(string $q): array => [Quartal::kurz($q), Xlsx::KOPF], array_map('strval', array_keys($reihe))), $f('zum Vorjahr', Xlsx::KOPF), $f('Dazu', Xlsx::KOPF)]]; $g = '';
@@ -36,7 +42,8 @@ final class Export {
             $p->text($l, $y, $z['name'], 9, $z['k'] === 'umsatz'); foreach ($z['texte'] as $i => $t) $rechts($x0 + $sp * ($i + 1), $y, $t, 9, $i === count($qs) - 1);
             $rechts($r, $y, $z['vorjahr'] !== '' ? $z['vorjahr'] : $z['dazu'], 8); $p->linie($l, $y - 5, $r, $y - 5, 0.4, $linie); $y -= 16;
         }
-        foreach ($saetze as $s) { if ($y < 40) { $p->neueSeite(); $y = $seite(); } $p->text($l, $y - 4, $s, 8, false, $grau); $y -= 12; }
+        $um = []; foreach ($saetze as $s) { $z = ''; foreach (explode(' ', $s) as $x) if ($z !== '' && Pdf::breite("$z $x", 8) > $r - $l) { $um[] = $z; $z = $x; } else $z = ltrim("$z $x"); $um[] = $z; }
+        foreach ($um as $s) { if ($y < 40) { $p->neueSeite(); $y = $seite(); } $p->text($l, $y - 4, $s, 8, false, $grau); $y -= 12; }
         return $p->ausgabe($kopf);
     }
 }

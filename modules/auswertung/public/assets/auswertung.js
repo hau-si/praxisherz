@@ -177,8 +177,8 @@
   if (wartet) setInterval(async () => {
     if (document.hidden) return;
     try {
-      const r = await fetch(wartet.dataset.basis + '/sicherung/stand', { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } });
-      if (r.ok && (await r.json()).stand !== wartet.dataset.awWartet) location.replace(wartet.dataset.basis + '/sicherung');
+      const r = await fetch(wartet.dataset.basis + (wartet.dataset.abfrage || '/sicherung/stand'), { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } });
+      if (r.ok && (await r.json()).stand !== wartet.dataset.awWartet) location.replace(wartet.dataset.basis + (wartet.dataset.weiter || '/sicherung'));
     } catch (e) { /* nächster Versuch */ }
   }, 10000);
 

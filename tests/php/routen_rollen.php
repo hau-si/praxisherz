@@ -95,6 +95,7 @@ const ROUTEN = [
     '/patienten/karte' => [['POST', '/patienten/karte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
     '/patienten/akte' => [['POST', '/patienten/akte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],          // eigenes Recht core:akte, geprüft in akte_lesen.php
     '/arbeitsplatz/auswertung-lesen' => [['POST', '/arbeitsplatz/auswertung-lesen', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
+    '/arbeitsplatz/auswertung-stand' => [['GET', '/arbeitsplatz/auswertung-stand', K_ANGEMELDET, ['ok' => 404]]],      // eigenes Recht des Moduls, geprüft in t2med_lesen.php
     '/arbeitsplatz/stand' => [['GET', '/arbeitsplatz/stand', K_ANGEMELDET]],
     // -- Tabelle $routes: jede angemeldete Person --
     'GET /' => [['GET', '/', K_ANGEMELDET]],
@@ -209,6 +210,8 @@ const ROUTEN = [
     '/verwaltung/verbindungen' => [['GET', '/verwaltung/verbindungen', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/verbindungen', K_ADMIN, ['post' => ['aktion' => 'sms', 'schluessel' => 'erfunden'], 'ausgelassen' => 'ändert Zugangsdaten']]],
     '/verwaltung/verbindungen/avv' => [['GET', '/verwaltung/verbindungen/avv?v=sms', K_ADMIN, ['ok' => [200, 404]]]],
     '/verwaltung/t2med' => [['GET', '/verwaltung/t2med', K_ADMIN, ['ok' => [200, 503]]]],
+    '/verwaltung/t2med/stand' => [['GET', '/verwaltung/t2med/stand', K_ADMIN, ['ok' => [200, 503]]]],
+    '/verwaltung/t2med/lesen' => [['POST', '/verwaltung/t2med/lesen', K_ADMIN, ['post' => ['aktion' => 'lesen'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/verzeichnis' => [['POST', '/verwaltung/t2med/verzeichnis', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/hinweise' => [['POST', '/verwaltung/t2med/hinweise', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/datensicherung' => [['POST', '/verwaltung/t2med/datensicherung', K_ADMIN, ['post' => ['aktion' => 'suchen', 'pc' => 'x'], 'ok' => [422, 503]]]],

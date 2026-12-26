@@ -1,5 +1,10 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.66
+
+- „In die Akte“, Schnellstart und Bilder übernehmen nennen jetzt, woher die Daten kommen und auf welchem Weg sie in die Akte gehen: aus der T2med-Sicherung, per FHIR, per GDT, aus einer Datei oder von Hand.
+- Braucht die Basis ab 0.22.0-beta.499. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.65
 
 - Nur die Beschreibung: Auf neuen Servern sind die Ports 11112 und 11113 für private Netze schon offen.

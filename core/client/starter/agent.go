@@ -51,7 +51,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.32.0"
+const version = "2.33.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -588,7 +588,11 @@ func (a *Agent) Schritt() error {
 		meldung["karte"] = a.karten.Liegt() // Lebenszeichen: ohne es gilt die Karte auf dem Server als abgenommen
 	}
 	meldung["zuordnung"] = a.geladen.melden(a.Ordner)
-	meldung["datensicherung"] = a.angaben.melden(a.Ordner, time.Now())
+	sicherung := a.angaben.melden(a.Ordner, time.Now())
+	if len(sicherung) > 0 {
+		a.sicherung.bericht(sicherung)
+	}
+	meldung["datensicherung"] = sicherung
 	body, _ := json.Marshal(meldung)
 	var r struct {
 		Auftraege []Auftrag `json:"auftraege"`

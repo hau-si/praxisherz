@@ -481,8 +481,10 @@ document.addEventListener('change', function (e) {
       e.preventDefault();
       if (!ziel.hidden) ziel = document.querySelector('nav.menu [data-menu-ansicht=alltag]');   // noch einmal auf „Einrichtung“ im Fuß: zurück zu den Anwendungen
       document.querySelectorAll('nav.menu [data-menu-ansicht]').forEach(function (x) { x.hidden = x !== ziel; });
+      var einrichtung = ziel.getAttribute('data-menu-ansicht') === 'einrichtung';
+      document.querySelector('.layout').classList.toggle('in-einrichtung', einrichtung);   // hellblaues Menü (core.css)
       var unten = document.querySelector('.side-foot a.menu-wechsel');
-      if (unten) { if (ziel.getAttribute('data-menu-ansicht') === 'einrichtung') unten.setAttribute('aria-current', 'true'); else unten.removeAttribute('aria-current'); }
+      if (unten) { if (einrichtung) unten.setAttribute('aria-current', 'true'); else unten.removeAttribute('aria-current'); }
       var leiste = document.querySelector('aside.side'); if (leiste) leiste.scrollTop = 0;
       var erster = ziel.querySelector('a[data-menu-zeigen]') || unten; if (erster) erster.focus({preventScroll: true});
     });
@@ -2984,7 +2986,42 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   ['dragleave', 'drop'].forEach(function (n) { ablage.addEventListener(n, function () { ablage.classList.remove('drueber'); }); });
   ablage.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) start(e.dataTransfer.files[0]); });
   });
-  if (!document.querySelector('[data-vz-ablage]')) return;
+  // Zuordnungsdatei für „Zahlen aus T2med“ (T2medZuordnung): klein genug für eine einzige Anfrage
+  document.querySelectorAll('form[data-zu-ablage]').forEach(function (form) {
+    var wahl = form.querySelector('[data-zu-datei]'), knopf = form.querySelector('[data-zu-wahl]'), meldung = form.querySelector('[data-zu-meldung]'), laeuft = false;
+    var zeigen = function (text, fehler) { meldung.hidden = false; meldung.textContent = text; meldung.className = fehler ? 'error' : 'muted'; meldung.setAttribute('role', fehler ? 'alert' : 'status'); };
+    var start = function (datei) {
+      if (laeuft || !datei) return;
+      laeuft = true; knopf.disabled = true; zeigen('Wird geprüft …');
+      datei.slice(0, 4096).text().catch(function () { throw new Error('Die Datei konnte nicht gelesen werden. Einen Ordner können Sie hier nicht hineinziehen.'); }).then(function (anfang) {
+        if (anfang.indexOf('"praxisherz-auswertung-summen"') >= 0) throw new Error('Das ist die Datei mit den Summen. Bitte ziehen Sie sie unter Auswertung → Einlesen hinein.');
+        if (datei.size > Number(form.getAttribute('data-max'))) throw new Error('Die Datei ist zu groß. Eine Zuordnungsdatei hat höchstens 256 KB. Bitte prüfen Sie, ob es die richtige ist.');
+        return new Promise(function (gut, schlecht) {
+          var l = new FileReader();
+          l.onload = function () { gut(String(l.result).split(',')[1] || ''); };
+          l.onerror = function () { schlecht(new Error('Die Datei konnte nicht gelesen werden.')); };
+          l.readAsDataURL(datei);
+        });
+      }).then(function (b64) {
+        var daten = new URLSearchParams(new FormData(form));
+        daten.set('daten', b64);
+        return fetch(form.getAttribute('action'), { method: 'POST', body: daten, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+          .catch(function () { throw new Error('Keine Verbindung zum Server. Bitte noch einmal versuchen.'); });
+      }).then(function (r) {
+        return r.json().catch(function () { return { meldung: 'Das Hochladen hat nicht geklappt (HTTP ' + r.status + '). Bitte die Seite neu laden und noch einmal versuchen.' }; });
+      }).then(function (j) {
+        if (!j.ok) throw new Error(j.meldung || 'Das Hochladen hat nicht geklappt.');
+        location.reload();
+      }).catch(function (e) { laeuft = false; knopf.disabled = false; wahl.value = ''; zeigen(e.message, true); });
+    };
+    knopf.addEventListener('click', function () { wahl.click(); });
+    wahl.addEventListener('change', function () { start(wahl.files[0]); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); });
+    ['dragenter', 'dragover'].forEach(function (n) { form.addEventListener(n, function (e) { e.preventDefault(); form.classList.add('drueber'); }); });
+    ['dragleave', 'drop'].forEach(function (n) { form.addEventListener(n, function () { form.classList.remove('drueber'); }); });
+    form.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) start(e.dataTransfer.files[0]); });
+  });
+  if (!document.querySelector('[data-vz-ablage], [data-zu-ablage]')) return;
   window.addEventListener('dragover', function (e) { e.preventDefault(); });
   window.addEventListener('drop', function (e) { e.preventDefault(); });
 })();
@@ -6317,4 +6354,58 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     }).catch(pause).then(function () { setTimeout(fragen, takt); });
   }
   setTimeout(fragen, takt);
+})();
+
+// Kasten „Lesen“ (T2medLesen) unter Einrichtung → T2med → Zahlen aus T2med und im Modul Auswertung: Stand und Knöpfe erneuern sich von selbst, solange etwas läuft alle 3 Sekunden, sonst jede Minute.
+// Getauscht wird nur, was sich ändert, damit nichts verloren geht, was gerade jemand eintippt. Kommt ein Verzeichnis zum Prüfen an, lädt die Seite neu, wenn noch nichts geändert ist.
+// Seiten eines Moduls bringen nur den leeren Kasten mit (data-t2-holen); was bis dahin darin steht, gilt, falls die Basis nicht antwortet.
+(function () {
+  'use strict';
+  var kasten = document.querySelector('[data-t2-lesen], [data-t2-holen]');
+  if (!kasten || !window.fetch) return;
+  var getippt = false, holen = kasten.dataset.t2Holen || '';
+  document.addEventListener('input', function () { getippt = true; });
+  function alle(was) { return Array.prototype.slice.call(document.querySelectorAll(was)); }
+  function takt() { return alle('[data-t2-stand]').some(function (b) { return b.dataset.laeuft === '1'; }) ? 3000 : 60000; }
+  function frage(ziel) {
+    return fetch(ziel, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok && !r.redirected ? r.json() : null; });
+  }
+  function laden() {
+    return frage(holen).then(function (a) { if (a && typeof a.html === 'string') kasten.innerHTML = a.html; });
+  }
+  function tauschen(a) {
+    var da = alle('[data-t2-stand]').map(function (b) { return b.dataset.t2Stand; }), jetzt = Object.keys(a.stand), prueft = false;
+    if (da.length !== jetzt.length || da.some(function (x) { return !a.stand[x]; })) {        // inzwischen ein- oder ausgeschaltet
+      if (holen) return laden();
+      if (!getippt) { location.reload(); return null; }
+    }
+    alle('[data-t2-stand]').forEach(function (alt) {
+      var html = a.stand[alt.dataset.t2Stand], kiste = document.createElement('template');
+      if (!html) { (alt.closest('li') || alt).remove(); return; }
+      kiste.innerHTML = html;
+      var neu = kiste.content.firstElementChild;
+      if (!neu || neu.isEqualNode(alt)) return;
+      prueft = prueft || neu.dataset.lage === 'pruefen' && alt.dataset.lage !== 'pruefen';
+      // Den Block selbst behalten: Vorleseprogramme sagen nur an, was sich in einem bekannten role="status" ändert
+      alt.className = neu.className; alt.dataset.lage = neu.dataset.lage; alt.dataset.laeuft = neu.dataset.laeuft; alt.replaceChildren.apply(alt, Array.prototype.slice.call(neu.childNodes));
+    });
+    alle('[data-t2-knopf]').forEach(function (k) {
+      var sperre = (a.knopf || {})[k.dataset.t2Knopf] || '', wort = k.querySelector('[data-frei]'), text = sperre || wort.dataset.frei;
+      if (k.disabled !== (sperre !== '')) k.disabled = sperre !== '';
+      if (wort.textContent !== text) wort.textContent = text;
+    });
+    alle('[data-t2-marke]').forEach(function (m) {
+      var x = (a.marke || {})[m.dataset.t2Marke];
+      if (x) { m.className = 'tag ' + x[0]; m.textContent = x[1]; }
+    });
+    if (prueft && !getippt && !holen) { location.hash = 'verzeichnis'; location.reload(); }
+    return null;
+  }
+  function weiter() { setTimeout(fragen, takt()); }
+  function fragen() {
+    if (document.hidden) { setTimeout(fragen, 2000); return; }
+    var k = kasten.dataset.t2Lesen ? kasten : kasten.querySelector('[data-t2-lesen]');
+    (k ? frage(k.dataset.t2Lesen).then(function (a) { return a && a.stand ? tauschen(a) : null; }) : laden()).catch(function () { /* nächster Versuch */ }).then(weiter);
+  }
+  if (holen) laden().catch(function () { /* nächster Versuch */ }).then(weiter); else weiter();
 })();

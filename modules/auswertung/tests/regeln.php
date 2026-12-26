@@ -7,9 +7,9 @@ use PraxisherzAuswertung\{Angaben, Pakete, Rechnung, Regelstand, Zahl, Regelwerk
 $cent = static fn(int $nano): string => number_format($nano / Zahl::EURO, 2, ',', '.');
 // ---- Dateien
 einrichten(); praxis(); Pakete::alle($fehler); $alle = ['hzv-BY-hausarzt-2026-4' => Regelwerk::hzv('2026-4'), 'kv-BY-hausarzt-2026-4' => Regelwerk::kv('2026-4'), 'kv-BY-hausarzt-2027-1' => Regelwerk::kv('2027-1')];
-check($fehler === [] && !in_array(null, $alle, true) && Regelwerk::ab('kv') === ['2026-4', '2027-1'], 'alle Stände gültig: ' . json_encode($fehler, JSON_UNESCAPED_UNICODE));
+check($fehler === [] && !in_array(null, $alle, true) && Regelwerk::ab('kv') === ['2024-4', '2025-1', '2025-2', '2025-3', '2025-4', '2026-1', '2026-2', '2026-3', '2026-4', '2027-1'], 'alle Stände gültig: ' . json_encode($fehler, JSON_UNESCAPED_UNICODE));
 $fuer = static fn(string $q, string $teil = 'kv'): ?Regelstand => Regelstand::fuer($teil, $q);
-check($fuer('2026-3') === null && $fuer('2026-4')->daten['von'] === '2026-4' && !$fuer('2026-4')->alt && $fuer('2027-1')->daten['von'] === '2027-1' && !$fuer('2027-1')->alt && $fuer('2027-2')->daten['von'] === '2027-1' && $fuer('2027-2')->alt, 'Das Quartal bestimmt den Stand; dahinter gilt er als alt, davor keiner');
+check($fuer('2024-3') === null && $fuer('2026-3')->daten['von'] === '2026-3' && !$fuer('2026-3')->alt && $fuer('2026-4')->daten['von'] === '2026-4' && !$fuer('2026-4')->alt && $fuer('2027-1')->daten['von'] === '2027-1' && !$fuer('2027-1')->alt && $fuer('2027-2')->daten['von'] === '2027-1' && $fuer('2027-2')->alt, 'Das Quartal bestimmt den Stand; dahinter gilt er als alt, davor keiner');
 check(!$fuer('2027-1', 'hzv')->alt && $fuer('2027-2', 'hzv')->alt && array_map(static function (array $x): bool { praxis(...$x); $n = Regelstand::kv('2026-4') === null && Regelstand::hzv('2026-4') === null; praxis(); return $n; }, [['HE', 'Hessen'], ['BY', 'Bayern', '']]) === [true, true], 'HZV, andere KV, anderes Fach');
 $s = $alle['kv-BY-hausarzt-2026-4'];
 foreach ([['format', 2], ['von', '2026-5'], ['geprueft_bis', '2026-3'], ['geprueft_am', '2026-13-01'], ['quellen', []], ['kriterien', array_slice($s['kriterien'], 1)], ['stufen', [2]], ['faelle', []], ['posten', []], ['land', ''], ['betraege', array_diff_key($s['betraege'], ['ti' => 1])]] as [$n, $w]) check(Regelstand::pruefen([$n => $w] + $s) !== [], "$n falsch: beanstandet");
@@ -29,21 +29,21 @@ $a = ['aerzte' => 1.0, 'impf_hzv' => 30, 'randzeiten' => 'nein', 'krit_vor' => 6
 $eigene = ['88349' => ['2026-4' => '16,00']];
 $ein = ['quartal' => '2026-4', 'kv' => $s, 'hzv' => $h, 'ebm' => $ebm, 'ebm_vor' => null, 'hzv_zeilen' => $hz, 'a' => $a, 'eigene' => $eigene];
 $r = Rechnung::rechnen($ein); $kv = $r['kv'];
-$soll = ['2026-4' => ['03040' => '10.110,78', '03041' => '789,90', '03043' => '4.104,96', '03044' => '321,06', '03046' => '294,30', '03047' => '22,93', 'video1' => '-42,20', 'video2' => '-34,52', '03060' => '1.732,69', '03064' => '25,48', '03065' => '7,13', '03222' => '178,37', '03020' => '216,59', '01452' => '45,87', '32001' => '2.778,94', '97009' => '3.100,00',
-        '97010A' => '300,00', '97010B' => '40,00', '97010C' => '30,00', '97010D' => '70,00', '40220' => '145,20', '88349' => '640,00'],
+$soll = ['2026-4' => ['03040' => '10.110,78', '03041' => '789,90', '03043' => '4.104,96', '03044' => '321,06', '03046' => '294,30', '03047' => '22,93', 'video1' => '-42,20', 'video2' => '-34,52', '03060' => '1.732,69', '03064' => '25,48', '03065' => '7,13', '03222' => '178,37', '03020' => '213,53', '01452' => '45,87', '32001' => '2.778,94', '97009' => '3.100,00',
+        '97010A' => '270,00', '97010B' => '40,00', '97010C' => '30,00', '97010D' => '70,00', '40220' => '145,20', '88349' => '640,00'],
     '2027-1' => ['03040' => '10.333,23', '03041' => '807,28', '03043' => '4.195,27', '03044' => '328,12', '03046' => '300,78', '03047' => '70,31', 'video1' => '-43,12', 'video2' => '-35,28', '03060' => '1.770,82', '03064' => '26,04', '03065' => '7,29', '03222' => '182,29', '01452' => '46,87', '32001' => '2.840,08', '97009' => '4.150,00',
-        '97010A' => '300,00', '97010B' => '40,00', '97010C' => '30,00', '97010D' => '70,00', '40220' => '145,20', '88349' => '640,00']];
+        '97010A' => '270,00', '97010B' => '40,00', '97010C' => '30,00', '97010D' => '70,00', '40220' => '145,20', '88349' => '640,00']];
 $ist = static function (array $kv) use ($cent): array { $aus = []; foreach ($kv['posten'] as $p) $aus[$p['id']] = $cent($p['betrag']); return $aus; };
 $gleich = static function (array $ist, array $soll, string $was): void { ksort($ist); ksort($soll); check($ist == $soll, "$was: " . json_encode([array_diff_assoc($ist, $soll), array_diff_assoc($soll, $ist)])); };
 $gleich($ist($kv), $soll['2026-4'], 'Q4/2026');
-check($cent($kv['zwischensumme']) === '24.877,48' && $cent($kv['vk']) === '-721,45' && $cent($kv['ti']['betrag']) === '790,86' && $cent($kv['dazu']) === '24.946,90', 'Summen Q4: ' . json_encode([$cent($kv['zwischensumme']), $cent($kv['vk']), $cent($kv['dazu'])]));
+check($cent($kv['zwischensumme']) === '24.844,42' && $cent($kv['vk']) === '-720,49' && $cent($kv['ti']['betrag']) === '790,86' && $cent($kv['dazu']) === '24.914,80', 'Summen Q4: ' . json_encode([$cent($kv['zwischensumme']), $cent($kv['vk']), $cent($kv['dazu'])]));
 check($kv['faelle']['n'] === 850 && $kv['erfuellt'] === 7 && $kv['offen'] === 0 && $kv['mehr'] === ['ab' => 8, 'betrag' => $kv['mehr']['betrag']] && $cent($kv['mehr']['betrag']) === '2.221,93' && $kv['fehlt'] === [], 'sieben Voraussetzungen, höherer Zuschlag');
 $k = array_column($kv['kriterien'], null, 'nr'); $je = static fn(int $n): array => [$k[$n]['zaehler'], $k[$n]['anteil'] === null ? null : round($k[$n]['anteil'], 2), $k[$n]['stand'], $k[$n]['noch']];
 check([$je(1), $je(2), $je(3), $je(4), $je(5), $je(6), $je(7), $je(8), $je(9), $je(10)] === [[45, 5.29, 'ja', 0], [110, 12.94, 'ja', 0], [6, 0.71, 'nein', 3], [215, 25.29, 'ja', 0], [20, 2.35, 'nein', 6], [30, 3.53, 'ja', 0], [40, 4.71, 'ja', 0], [12, 1.41, 'ja', 0], [null, null, 'ja', 0], [null, null, 'nein', 0]], 'Voraussetzungen: ' . json_encode(array_map($je, range(1, 10))));
 check($k[1]['knapp'] && $k[1]['reicht'] === 900 && !$k[2]['knapp'] && $k[3]['knapp'] && $k[3]['reicht'] === null && $k[8]['reicht'] === 1200 && $k[4]['schwelle'] === 25, 'knapp und „reicht bis“');
 $r27 = Rechnung::rechnen(['quartal' => '2027-1', 'kv' => $alle['kv-BY-hausarzt-2027-1'], 'a' => ['krit_vor' => 8] + $a] + $ein)['kv'];
 $gleich($ist($r27), $soll['2027-1'], 'Q1/2027');
-check($cent($r27['zwischensumme']) === '26.205,17' && $cent($r27['vk']) === '-759,95' && $cent($r27['ti']['betrag']) === '808,26' && $cent($r27['dazu']) === '26.253,48' && $r27['kriterien'][3]['schwelle'] === 7, 'Summen Q1');
+check($cent($r27['zwischensumme']) === '26.175,17' && $cent($r27['vk']) === '-759,08' && $cent($r27['ti']['betrag']) === '808,26' && $cent($r27['dazu']) === '26.224,35' && $r27['kriterien'][3]['schwelle'] === 7, 'Summen Q1');
 $hv = $r['hzv']; $sum = array_map(static fn(array $v): string => $cent($v['summe']), $hv['vertraege']);
 $gleich($sum, ['AOK_BY_HZV' => '17.135,00', 'TK_HZV' => '2.970,00', 'BKK_BY_HZV' => '2.080,00', 'EK_BY_HZV' => '1.496,00', 'SI_IKK_HZV' => '877,00', 'BKK_BAHN_HZV' => '208,00'], 'HZV');
 check($cent($hv['summe']) === '24.766,00' && $cent($hv['abzug']) === '-742,98' && $cent($hv['dazu']) === '24.023,02', 'HZV-Summe');
@@ -56,7 +56,7 @@ check(!isset($i['03040']) && $x['datei'] === ['03040'] && isset($i['03041'], $i[
 check(!isset($ist($mit(['ebm' => [...$ebm, $z('97010B', 8, 40)]])['kv'])['97010B']) && isset($ist($mit(['ebm' => [...$ebm, $z('97010B', 8, 40)]])['kv'])['97010A']), 'je Buchstabe');
 $x = $mit(['a' => [], 'eigene' => []]); $f = array_column($x['kv']['fehlt'], 'feld');
 check($f === ['krit_vor', 'labor_fallwert', 'betrag:88349'] && $x['kv']['ti']['feld'] === 'ti_fehlt' && $x['kv']['vk_satz'] === 3.1 && $x['hzv']['satz'] === 5.0, 'ohne Angaben: Felder statt Beträge, höhere Abzüge ' . json_encode($f));
-check(!isset($ist($x['kv'])['03060']) && in_array('NäPa-Zuschlag (03060 / 03061)', $x['kv']['aus'], true) && isset($ist($x['kv'])['video2']) && $x['hzv']['summe'] === 180 * Zahl::EURO, 'NäPa aus, Videoabschlag an, HZV nur je Leistung: ' . $cent($x['hzv']['summe']));
+check(!isset($ist($x['kv'])['03060']) && isset($x['kv']['fragen']['napa']) && $x['kv']['aus'] === [] && isset($ist($x['kv'])['video2']) && $x['hzv']['summe'] === 180 * Zahl::EURO, 'NäPa aus, Videoabschlag an, HZV nur je Leistung: ' . $cent($x['hzv']['summe']));
 $y = $x['hzv']['vertraege']['AOK_BY_HZV']['fehlt']; check(array_column($y, 'feld') === ['e.AOK_BY_HZV', 'k.AOK_BY_HZV'] && $y[1]['hoechstens'] === 700 && count($y[1]['fuer']) === 3 && $x['hzv']['vertraege']['BKK_BY_HZV']['fehlt'][0]['feld'] === 'k1.BKK_BY_HZV', 'Patienten nie aus der 0000: ' . json_encode($y));
 $k = array_column($x['kv']['kriterien'], null, 'nr'); check($k[4]['stand'] === 'offen' && $k[4]['feld'] === 'impf_hzv' && $k[10]['stand'] === 'offen' && $k[9]['stand'] === 'ja' && $x['kv']['erfuellt'] === 6 && $x['kv']['offen'] === 2, 'Impfungen erst mit Angabe erfüllt');
 check($mit(['a' => [], 'hzv_zeilen' => null, 'ebm' => array_values(array_filter($ebm, static fn(array $q): bool => !str_starts_with($q['ziffer'], '8819')))])['kv']['kriterien'][3]['stand'] === 'ja', 'ohne HZV keine Frage nach HZV-Impfungen');
@@ -91,7 +91,7 @@ $x = $v(['pcm_std' => '28', 'bahn_merkmale' => '3', 'ikk_grippe' => true, 'ikk_p
 check($id($x['BKK_BY_HZV'])['pcm'] === '131,50' && $id($x['BKK_BAHN_HZV'])['innovation'] === '32,00' && $id($x['SI_IKK_HZV'])['grippe'] === '10,00' && $id($x['SI_IKK_HZV'])['pharma'] === '22,50' && $id($x['SI_IKK_HZV'])['palliativ'] === '290,00' && $id($x['TK_HZV'])['geriatrie'] === '45,00' && $id($x['EK_BY_HZV'])['palliativ'] === '80,00' && $id($x['AOK_BY_HZV'])['p1d'] === '1.000,00', 'weitere Zuschläge');
 $x = $v(['k.AOK_BY_HZV' => 60] + $a)['AOK_BY_HZV']; check($id($x)['p3'] === '2.790,00' && $id($x)['psycho'] === '270,00' && str_contains(implode($x['hinweise']), 'mehr Chronikerpauschalen'), 'Chroniker höchstens so viele wie Patienten');
 check($id($v(['c.TK_HZV' => 1000, 'k.TK_HZV' => 2000] + $a)['TK_HZV'])['verah'] === $cent((int)floor(1000 * 750 / 1124) * 8 * Zahl::EURO), 'TK: höchstens 750 Chroniker über alle Verträge');
-$x = $v($a, [...$hz, $z('0000', 5, 200, 0, 'EK_BY_HZV_S12'), $z('35100', 3, 60, 0, 'BKK_BY_HZV'), $z('0000', 9, 0, 0, 'NEU_HZV')]); check(!isset($id($x['EK_BY_HZV'])['p2']) && str_contains(implode($x['EK_BY_HZV']['hinweise']), 'je Kontakt') && str_contains(implode($x['BKK_BY_HZV']['hinweise']), '4,00 €'), '0000 mit Betrag: nicht noch einmal');
+$x = $v($a, [...$hz, $z('0000', 5, 200, 0, 'EK_BY_HZV_S12'), $z('35100', 3, 60, 0, 'BKK_BY_HZV'), $z('0000', 9, 0, 0, 'NEU_HZV')]); check($id($x['EK_BY_HZV'])['p2'] === '1.200,00' && str_contains(implode(' ', array_column($x['EK_BY_HZV']['posten'], null, 'id')['p2']['weg']), 'abzüglich 200,00') && str_contains(implode($x['BKK_BY_HZV']['hinweise']), '4,00 €'), '0000 mit Betrag: nicht noch einmal');
 check($mit(['hzv_zeilen' => [$z('0000', 9, 0, 0, 'NEU_HZV')]])['hzv']['ohne'] === ['NEU_HZV'], 'Vertrag ohne Regeln wird genannt');
 
 // ---- Eigene Beträge: gelten ab ihrem Stand weiter, der Punktwert nur in seinem Jahr

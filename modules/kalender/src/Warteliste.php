@@ -82,7 +82,7 @@ final class Warteliste {
     private static function beenden(int $id, string $stand, int $angebot = 0): bool {
         return Speicher::schreiben(static function () use ($id, $stand, $angebot): bool {
             $ja = Speicher::tun("UPDATE warteliste SET stand = ?, beendet = ? WHERE id = ? AND " . ($angebot ? "stand = 'angeboten' AND angebot = ?" : "stand = 'wartet'"), [$stand, Zeit::jetzt(), $id, ...($angebot ? [$angebot] : [])]) > 0;
-            if ($ja && $angebot && $stand === 'fertig') Termine::zugesagt($angebot);
+            if ($ja && $angebot && $stand === 'fertig') { Termine::zugesagt($angebot); RecallTermin::warteliste($angebot); }
             return $ja;
         });
     }

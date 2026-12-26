@@ -62,6 +62,13 @@ func werkzeugVorbereiten(_, werkzeug string) error {
 	return nil
 }
 
+// sFrage zeigt eine von Hand hochgeladene Zuordnung: „ja“, „nein“ (wird gemerkt), alles andere = später
+func sFrage(text string, ein io.Reader, aus io.Writer) string {
+	fmt.Fprintf(aus, "%s\n\n%sAlles andere = später entscheiden.\nBitte „ja“ oder „nein“ eingeben: ", text, sHandFrage)
+	zeile, _ := bufio.NewReader(ein).ReadString('\n')
+	return strings.ToLower(strings.TrimSpace(zeile))
+}
+
 // sZustimmung zeigt, was erlaubt wird; nur ein ausgeschriebenes „ja“ zählt.
 func sZustimmung(text string, ein io.Reader, aus io.Writer) bool {
 	fmt.Fprintf(aus, "%s\n\nZustimmen? Bitte „ja“ eingeben: ", text)
@@ -93,7 +100,21 @@ func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer)
 			fmt.Fprintln(aus, sDateiHinweis+"\n\nMit einer solchen Datei: --sicherung-einrichten <Datei>")
 			return 1
 		}
-		if !sZustimmung(v.text(), ein, aus) {
+		if v.ablehnbar() {
+			switch sFrage(v.text(), ein, aus) {
+			case "ja":
+			case "nein":
+				text, err := v.ablehnen(time.Now())
+				if err != nil {
+					return fehler(err)
+				}
+				fmt.Fprintln(aus, text)
+				return 1
+			default:
+				fmt.Fprintln(aus, "Abgebrochen, nichts geändert. Die Datei wartet weiter.")
+				return 1
+			}
+		} else if !sZustimmung(v.text(), ein, aus) {
 			return 1
 		}
 		text, err := v.uebernehmen(time.Now())

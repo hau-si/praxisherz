@@ -159,7 +159,7 @@ freigegeben hat.**
   **Ob ein Modul ohne Aufruf schreiben darf, entscheidet allein die Basis** (seit 21.12.2026, keine eigene Einstellung im Modul mehr):
   `$k->ohneAufruf()` ist wahr, wenn die Basis ihm den Zugang gibt; `$k->ohneAufrufBereit()` nur, wenn auch die Anmeldung bei T2med gilt (erst dann
   „Ablage möglich“ ankündigen); `$k->ohneAufrufMarke()` = Marke aus | an | an, Anmeldung fehlt; `$k->ohneAufrufZeile()` ist der fertige Hinweis mit Link auf
-  `/verwaltung/t2med?reiter=zugang#zugang-<modul>`. Von Hand geht es so: Damit sucht das Modul Patient, Arztrolle und Behandlungsort
+  `/verwaltung/t2med?reiter=zugang#zugang-<modul>`. Ab `core_api = "22"`: `$k->akteWege()` (Liste aus `fhir`, `gdt`, was für das Modul wirklich an ist), `$k->akteQuellen()` und `\PraxisherzModul::quelle|quellen()` (Marken „Quelle“, Regeln in `docs/MODUL-GESTALTUNG.md`). Von Hand geht es so: Damit sucht das Modul Patient, Arztrolle und Behandlungsort
   (`PraxisherzT2med::patientSuche|arztSuche|ortSuche`, nur dokumentierte Suchen), legt mit `PraxisherzT2med::kontextRessource()` per
   `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`PraxisherzT2med::kontextAusLocation`). Ab dann
   wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
@@ -1792,7 +1792,7 @@ Jede Meldung ist ein eigener Eintrag. Verschickt wird dadurch nichts; dafür gel
 ## Termin aus dem Recall (Basis ↔ Kalender)
 
 Alles im Ordner der Verbindung `arbeitsplatz` des Kalenders (0660, zuerst als Punktdatei, dann umbenannt, höchstens 2 KB). Anlass, Name und Nachricht gehen nie an den
-Kalender, Terminart und Uhrzeit nie an die Basis.
+Kalender, die Uhrzeit nie an die Basis; Terminart und Tag nur bei einem Termin über die Warteliste (unten).
 
 - `terminzeiten.json`: je Terminart zusätzlich `link` (true = ein persönlicher Terminlink ist möglich). Nur solche lassen sich am Anlass wählen.
 - `recall-link-<32 Hex>.json` (Basis → Kalender): `{"format": 1, "kennung": "<32 Hex>", "art": "<Kennung der Terminart>", "nummer": "4711", "geburt": "1970-04-01", "zeit": …}` –
@@ -1801,7 +1801,14 @@ Kalender, Terminart und Uhrzeit nie an die Basis.
   - `{"was": "link", "link": "<32 Hex>", "adresse": "https://…"}` – leere Adresse = es geht nicht (keine freie Zeit, schon ein Termin dieser Art). Kommt 15 Minuten keine Antwort,
     geht die Nachricht ohne eigenen Link hinaus.
   - `{"was": "termin", "stand": "vergeben"|"abgesagt", …}` mit genau einem Verweis: `link` (32 Hex), `posten` (Nummer der Erinnerung) oder `sono` (Kennung aus der Meldung von
-    Sono); bei `posten` und `sono` dazu `nummer` und `geburt`, die zum Eintrag passen müssen. „vergeben“ erledigt die Erinnerung, „abgesagt“ holt sie zurück. Verlegen meldet nichts.
+    Sono); bei `posten` und `sono` dazu `nummer` und `geburt`, die zum Eintrag passen müssen. „vergeben“ erledigt die Erinnerung, „abgesagt“ holt sie zurück
+    („abgesagt“ heißt auch: nicht erschienen, bis 7 Tage nach dem Termin). Verlegen meldet nichts.
+  - **Termin über die Warteliste:** `{"was": "termin", "warteliste": true, "stand": "vergeben", "nummer": "4711", "geburt": "1970-04-01", "art": "<Kennung der Terminart>", "tag": "JJJJ-MM-TT"}`, sobald ein Patient
+    ein Angebot annimmt oder als Wartender einen Termin dieser Terminart bekommt. Der Kalender weiß nicht, ob jemand im Recall steht, und schickt es deshalb für jeden mit Patientennummer. Neuer Tag oder andere Terminart: dieselbe
+    `kennung` noch einmal; weg: `{…, "warteliste": true, "stand": "abgesagt"}` ohne Patient. Die Basis (`Recall::wartelisteMeldung`) hakt nur ab, wenn genau eine offene Erinnerung des Patienten einen Anlass mit
+    dieser Terminart hat und spätestens vier Wochen nach dem Termin fällig wird. Ohne Terminart am Anlass oder bei mehreren passenden steht dort nur „Hat Termin am …“. Gespeichert wird allein der Tag.
+    Ist die Erinnerung schon wegen eines anderen Termins erledigt, bleibt sie es, bis beide abgesagt sind (`posten.termin_ab` = 2).
+  Liegt die Nachricht zu einer vergebenen Erinnerung noch im Ausgang, holt die Basis sie zurück (`<auftrag>.zurueck` statt `.json`); steht mehr darin, geht der Rest nach fünf Minuten neu hinaus.
 
 **Adresse zum Vergeben:** `/kalender/vergeben?recall=posten:<Nummer>|sono:<16 Hex>&fuer=sono-<Untersuchungsart>&wunsch=JJJJ-MM-TT` (alles freiwillig). Nie Name, Nummer oder
 Geburtsdatum in der Adresse: Es gilt der Patient des Tabs. `fuer` = der Kalender merkt sich die zuletzt gewählte Terminart und wählt sie beim nächsten Mal vor. Die offenen Vorgaben
@@ -2257,7 +2264,9 @@ Agent bekommen hat.
 
 Eingeschaltet wird unter Einrichtung → T2med → Zahlen aus T2med (`core/php/SicherungsWeg.php`, nur Admin, genau ein Rechner, Warnung bestätigt). Das Modul sieht den Stand in
 `PRAXISHERZ_ARBEITSPLATZ` als `t2med_zahlen`: `{"an": false}` oder `{an, pc, da, online, zuletzt, system, version, neu, alt, marke, lesen, seit}` (`alt` = Agent dort älter als der auf dem Server, `lesen` =
-letztes „Jetzt lesen“). „Jetzt lesen“ ist ein Formular des Moduls an `POST /arbeitsplatz/auswertung-lesen` mit der Marke des Moduls (`praxisherz-csrf`) und dem Recht `einlesen`.
+letztes „Jetzt lesen“). Knopf und Stand sind auf allen Seiten derselbe Kasten „Lesen“ der Basis (`core/php/T2medLesen.php`): Das Modul setzt nur `<div data-t2-holen="/arbeitsplatz/auswertung-stand?seite=sicherung|patienten&html=1[&haupt=1]">` mit einem Ersatztext,
+`core.js` holt ihn (jede Person mit Zugang zum Modul) und fragt danach ohne `html` nur nach dem, was sich ändert. Gelesen wird über `POST /arbeitsplatz/auswertung-lesen` {`praxisherz-csrf`, `seite`, `art`} mit dem Recht `einlesen`; `art` leer = alle Bereiche dieser Seite.
+Das Patientenverzeichnis gehört der Basis und steht nur unter Einrichtung → T2med (`POST /verwaltung/t2med/lesen`, Admin).
 
 | `action` | Agent | Modul |
 |---|---|---|
@@ -2307,6 +2316,8 @@ und liegt dort nur für System und Administratoren lesbar. Woher sie kommt und w
 - Weitergabe an den Agent: Er schickt bei jeder Abfrage (`/agent/abholen`) `zuordnung {pruef, nummer, bereit, fehler?}` = eingespielt (SHA-256, Nummer; leer und 0 = keine), bereitliegende Nummer
   und `unterschrift` oder `aufbau`, wenn er ein Paket ablehnt. Fehlt das Feld, ist er zu alt. Der gewählte T2med-Server bekommt `zuordnung {pfad, nummer, pruef}` zurück und holt das
   Paket mit `POST /agent/zuordnung` (nur mit eingetragenem Zertifikat, nur solange einer der vier Schalter für ihn an ist).
+- Selbst hochgeladene Datei (`docs/LIZENZ.md`, „Von Hand hochgeladen“): Der Agent meldet zusätzlich `hand: true` (kennt den Weg) und `bereit_pruef` (SHA-256 der bereitliegenden); `fehler` auch `abgelehnt`, `pause`, `gesperrt`. Er bekommt dann
+  `zuordnung {pfad, nummer: 0, pruef, hand: true}` und als Paket `{format: "praxisherz-zuordnung-hand-1", inhalt}` ohne Unterschrift. Ohne `hand` in der Meldung wird nichts angeboten.
 
 - `erlaubt` ist die Obergrenze dieses Rechners: `summen`, `verzeichnis`, `hinweise`, einzeln wählbar. Mehr liest der Agent nie, auch wenn Praxisherz danach fragt. Fehlt einer erlaubten Lieferung eine
   Tabelle, wird die Zuordnung abgelehnt (`sPflicht` in `sicherung_zuordnung.go`).
@@ -2449,6 +2460,24 @@ Betrag, Uhrzeit, Diagnosetext, BG-Fälle, freie Kürzel der Praxis.
 
 Hinweise sind Fragen. Sie schlagen nie eine Diagnose vor und fordern nie zu etwas auf, das nicht erbracht wurde. Vorgaben entstehen in `Patientenhinweise::vorgaben` aus dem Regelpaket (`letzte`, `zuschlag`, `kontaktart`, `gesperrt`).
 
+### Stand der Lieferungen (Kasten „Lesen“ über den Karten unter „Zahlen aus T2med“)
+
+`core/php/T2medLieferstand.php` rechnet je Lieferung (`auswertung`, `verzeichnis`, `hinweise`, `rechnungen`) einen Zustand mit einem Satz und höchstens einem nächsten Schritt: wartet, liest gerade, gelesen (Zeit und Zahl),
+nicht geklappt, nicht verbunden, Zustimmung fehlt, nicht erlaubt, T2med sichert gerade, nach zehn Minuten keine Antwort. Er kommt aus vier Quellen, jeder Wert wird geprüft:
+
+- **Schalter:** `SicherungsWeg` merkt mit jeder neuen Marke `gestellt` (Zeit der Bitte).
+- **Agent:** Feld `datensicherung` der Abfrage, ab Agent 2.33.0 dazu `erlaubt` (Liste der Lieferungen aus der gültigen Zuordnung), `liest` {Lieferung: Unixzeit} und `haelt: true` (wartet auf die Sicherung von T2med). `liest` gilt vom ersten Lesen bis nach dem Senden; meldet er `erlaubt`, zählt ein begonnener `lauf` des Moduls nicht mehr (abgebrochen, ausgeschaltet). Ohne diese Felder gilt, was sich sonst ergibt.
+- **Modul Auswertung:** `t2med-stand.json` im Austauschordner `arbeitsplatz/auswertung` (`src/Lieferstand.php`), geschrieben nur bei Änderung: `{"format": 1, "hinweise": {"zuletzt": {zeit, marke, stand, zahl}|null, "fehler": {zeit, marke, grund}|null, "lauf": {zeit, marke}|null}, …}` (Schlüssel `summen`, `hinweise`, `rechnungen`).
+  Nur Zeiten, Marken, Anzahlen und Kennwörter, nie etwas zu Patienten.
+- **Basis:** `VerzeichnisAbgleich` für das Patientenverzeichnis.
+
+**Nie zweimal:** Ob gelesen wird, entscheidet allein `T2medLesen::bitte()` in einer Schreibsperre der Datenbank. `gesperrt` = liest, wartet, T2med sichert, oder seit weniger als zehn Minuten getrennt; dann gibt es keine neue Marke, gleich wer klickt.
+„Alles jetzt lesen“ ist gesperrt, solange irgendein Bereich läuft. Nach zehn Minuten ohne Antwort ist wieder frei. Hält die Sicherung von T2med das Lesen drei Stunden auf, ebenso (mit nächstem Schritt).
+Eine Antwort zählt nur mit der Marke der jetzigen Bitte; ohne Marke entscheidet die Uhrzeit. Ist ein Bereich auf demselben Rechner schon eingeschaltet, gibt „Einschalten“ keine neue Marke. Der Agent liest nacheinander (`sReihenfolge`: die kurzen zuerst); wer noch in der Reihe steht, bleibt auf „wartet“.
+
+Die Seite fragt `GET /verwaltung/t2med/stand` (nur Admin, mit `X-Praxisherz-Hintergrund: 1`, schreibt nichts): alle 3 s, solange etwas läuft, sonst jede Minute; Antwort {`stand`, `knopf`, `marke`} je Bereich. Dem Modul gibt die Basis denselben Stand in `t2med_zahlen.hinweise_stand`
+{tag, klasse, text, schritt, link, laeuft, sofort} mit, dazu `hinweise_marke` und `rechnungen_marke`; „Patienten“ erneuert sich damit über `GET /auswertung/patienten/stand` von selbst.
+
 ### Hinweise je Patient: Empfang
 
 Derselbe Weg wie bei den Summen (`POST /agent/auswertung`, Zugang, Zertifikat und Rechner prüft die Basis), jede Anfrage mit `"lieferung": "hinweise"`; ohne das Feld geht es um die Summen.
@@ -2457,7 +2486,7 @@ Derselbe Weg wie bei den Summen (`POST /agent/auswertung`, Zugang, Zertifikat un
 |---|---|---|
 | `bereit` | `lieferung`, `zuordnung`, `sicherung`, `marke` wie bei den Summen | `{"weiter": false}` oder `{"weiter": true, "lauf", "platz", "schluessel", "vorgaben"}` |
 | `teil` | `lieferung`, `lauf`, `nr`, `von` (Zahlen, höchstens 200 Teile), `paket` | `{"ok": true, "fertig": false}`, beim letzten `"fertig": true`; `{"ok": false}` = nicht angenommen, diesen Lauf nicht weiter senden |
-| `abbruch` | `lieferung`, `grund` wie bei den Summen | `{"ok": true}` |
+| `abbruch` | `lieferung`, `grund` wie bei den Summen, dazu `verboten` (in der Zuordnungsdatei nicht erlaubt; ältere Agents senden dafür `werkzeug`, und der Agent weicht darauf aus, wenn ein älteres Modul `verboten` ablehnt) | `{"ok": true}` |
 
 - **Einschalten:** Einrichtung → T2med → Zahlen aus T2med, dritter Schalter (`HinweiseSeite`, `SicherungsWeg` mit `hinweise`), mit eigener Warnung und eigenem Rechner. Der Agent bekommt das Feld `hinweise` {pfad, marke} neben `auswertung`.
   Sind die Summen aus oder liefert sie ein anderer Rechner, steht in `t2med_zahlen.an` beim Eingang `false`; dann nimmt das Modul von diesem Rechner keine Summen an.

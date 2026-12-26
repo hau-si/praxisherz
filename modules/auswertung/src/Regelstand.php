@@ -29,7 +29,7 @@ final class Regelstand {
         foreach ($d['vertraege'] ?? [] as $v => $x) foreach ($x['posten'] as $p) foreach (is_array($p['betrag']) ? $p['betrag'] : ['' => $p['betrag']] as $stufe => $wert) {
             if ($wert === null) continue;       // den Betrag trägt die Praxis ein
             $stufe = (string)$stufe;
-            $aus["$v.{$p['id']}" . ($stufe === '' ? '' : ".$stufe")] = ['name' => $p['name'] . ($stufe === '' ? '' : ', ' . (ctype_digit($stufe) ? "ab $stufe Stunden" : $stufe)), 'wert' => $wert, 'einheit' => '€', 'quelle' => $x['quelle'], 'sicher' => 'belegt', 'hinweis' => $p['hinweis'] ?? '', 'jahr' => false, 'vertrag' => (string)$v];
+            $aus["$v.{$p['id']}" . ($stufe === '' ? '' : ".$stufe")] = ['name' => $p['name'] . ($stufe === '' ? '' : ', ' . (ctype_digit($stufe) ? "ab $stufe Stunden" : $stufe)), 'wert' => $wert, 'einheit' => '€', 'quelle' => $p['quelle'] ?? $x['quelle'], 'sicher' => $p['sicher'] ?? 'belegt', 'hinweis' => $p['hinweis'] ?? '', 'jahr' => false, 'vertrag' => (string)$v];
         }
         return $aus;
     }
@@ -94,7 +94,9 @@ final class Regelstand {
         $soll(is_array($d['stufen'] ?? null) && count($d['stufen']) === 2 && $zahl($d['ti']['aerzte'] ?? null) && $zahl($d['ti']['monate'] ?? null) && count($d['ti']['anteil'] ?? []) === 3 && $liste($d['folgequartal']['ziffern'] ?? null) && $liste($d['folgequartal']['von'] ?? null) && $zahl($d['folgequartal']['prozent'] ?? null), 'stufen, ti oder folgequartal fehlt.');
         foreach (['punktwert', 'ti', 'vk.mit', 'vk.ohne'] as $k) $soll(isset($d['betraege'][$k]), "Betrag $k fehlt.");
         $m = [...$m, ...self::pruefung($d)];
-        if ($soll(is_array($d['kriterien'] ?? null) && array_column($d['kriterien'], 'nr') === range(1, 10), 'kriterien: Es müssen die Nummern 1 bis 10 sein.')) foreach ($d['kriterien'] as $x) {
+        // Ohne Zuschlag nach Voraussetzungen (vor 2026) gibt es keine Voraussetzungen
+        $zuschlag = array_filter((array)($d['posten'] ?? []), static fn(mixed $p): bool => is_array($p) && ($p['art'] ?? '') === 'zuschlag') !== [];
+        if (($d['kriterien'] ?? null) !== [] || $zuschlag) if ($soll(is_array($d['kriterien'] ?? null) && array_column($d['kriterien'], 'nr') === range(1, 10), 'kriterien: Es müssen die Nummern 1 bis 10 sein.')) foreach ($d['kriterien'] as $x) {
             $s = $x['schwelle'] ?? null; $art = $x['art'] ?? '';
             $soll($text($x['kurz'] ?? null) && (in_array($art, ['zirkel', 'randzeiten'], true) || ($art === '' && $liste($x['ziffern'] ?? null) && ($zahl($s) || (is_array($s) && array_keys($s) === [1, 2, 3, 4] && array_filter($s, static fn(mixed $n): bool => !$zahl($n)) === [])))), 'Voraussetzung ' . $x['nr'] . ' ist unvollständig.');
         }

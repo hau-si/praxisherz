@@ -22,7 +22,7 @@ namespace Praxisherz\Core;
 final class Recall {
     use RecallAblauf;          // von selbst, zweite Erinnerung, unzustellbar, Termin, Vorschläge
 
-    private const FASSUNG = 4;
+    private const FASSUNG = 5;
     public const ARTEN = ['monat' => 'Jedes Jahr in einem Monat', 'abstand' => 'Wiederkehrend nach Monaten', 'einmalig' => 'Einmalig', 'eintrag' => 'Termin je Patient'];
     public const MONATE = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
     public const SYMBOLE = ['glocke', 'spritze', 'checkliste', 'sono-abdomen', 'sono-aorta', 'herz', 'lunge', 'tropfen', 'kalender', 'person'];
@@ -152,6 +152,11 @@ final class Recall {
                 $this->tun("UPDATE anlaesse SET ab_alter = 35 WHERE name = 'Gesundheitsuntersuchung' COLLATE NOCASE");
                 $e = json_decode((string)$this->db->setting('recall.einst'), true);
                 if (is_array($e) && ($e['sms'] ?? null) === self::ALTE_SMS) $this->db->store('recall.einst', (string)json_encode(['sms' => self::VORGABE['sms']] + $e, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+            }
+            if ($v < 5) {          // Termin über die Warteliste des Kalenders: Kennung der Meldung, Tag und ob die Erinnerung deswegen abgehakt ist
+                foreach (['termin_m', 'termin_tag'] as $s) $this->pdo->exec("ALTER TABLE posten ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
+                $this->pdo->exec('ALTER TABLE posten ADD COLUMN termin_ab INTEGER NOT NULL DEFAULT 0');
+                $this->pdo->exec("CREATE INDEX posten_meldung ON posten (termin_m) WHERE termin_m <> ''");
             }
             $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
             $this->pdo->exec('COMMIT');
@@ -757,7 +762,7 @@ final class Recall {
 
     // ---- Schritte an einem Eintrag -------------------------------------------------------------------------------------------
 
-    /** erledigt | angerufen | spaeter ($datum) | entfernen | nochmal (nach Fehler) | zurueck (aus der Warteliste) | offen (Erledigt zurücknehmen). Liefert die Meldung. */
+    /** erledigt | termin (erledigt, weil er dafür einen Termin hat: wird der abgesagt, ist sie wieder offen) | angerufen | spaeter ($datum) | entfernen | nochmal (nach Fehler) | zurueck (aus der Warteliste) | offen (Erledigt zurücknehmen). Liefert die Meldung. */
     public function schritt(int $id, string $was, string $wer, string $datum = ''): string {
         return $this->sperre(function () use ($id, $was, $wer, $datum): string {
             $x = $this->alle('SELECT * FROM posten WHERE id = CAST(? AS INTEGER)', [$id])[0] ?? null;
@@ -766,10 +771,12 @@ final class Recall {
             $setzen = fn(string $sql, array $w = []) => $this->tun("UPDATE posten SET $sql, wer = ? WHERE id = CAST(? AS INTEGER)", [...$w, $wer, $id]);
             $offen = $x['stand'] === 'offen';
             switch ($was) {
+                case 'termin':
+                    if ($x['termin_tag'] === '') throw new \InvalidArgumentException('Dazu gibt es keinen Termin mehr.');
                 case 'erledigt':
                     if (!in_array($x['stand'], ['offen', 'gesendet', 'warte'], true)) throw new \InvalidArgumentException('Der Eintrag ist schon erledigt.');
                     $jetzt = time();
-                    $setzen("stand = 'erledigt', vorher = CASE stand WHEN 'gesendet' THEN 'gesendet' ELSE 'offen' END, erledigt = CAST(? AS INTEGER)", [$jetzt]);          // „fehler“ bleibt: nach dem Zurücknehmen heißt es wieder „bitte anrufen“
+                    $setzen("stand = 'erledigt', vorher = CASE stand WHEN 'gesendet' THEN 'gesendet' ELSE 'offen' END, erledigt = CAST(? AS INTEGER), termin_ab = CAST(? AS INTEGER)", [$jetzt, $was === 'termin' ? 1 : 0]);          // „fehler“ bleibt: nach dem Zurücknehmen heißt es wieder „bitte anrufen“
                     [$a, $naechster, $zusatz] = $this->folge($x, Zeiten::heute());
                     if ($naechster === '') return 'Erledigt.';
                     $this->tun('INSERT OR IGNORE INTO posten (rid, anlass, zusatz, faellig, wer, erstellt) VALUES (?, ?, ?, ?, ?, ?)', [$x['rid'], $x['anlass'], $zusatz, $naechster, $wer, $jetzt]);
@@ -782,7 +789,7 @@ final class Recall {
                     $neu = $x['vorher'] !== '' ? (string)$x['vorher'] : ((int)$x['gesendet'] > 0 ? 'gesendet' : 'offen');          // schon einmal erinnert und wieder fällig bleibt fällig
                     if ($neu === 'offen' && $this->eins("SELECT 1 FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = ? AND stand IN ('offen', 'warte', 'unterwegs')", [$x['rid'], $x['anlass'], $x['zusatz']]))
                         throw new \InvalidArgumentException('Für diesen Anlass ist schon wieder etwas vorgemerkt.');
-                    $setzen("stand = ?, vorher = '', erledigt = 0", [$neu]);
+                    $setzen("stand = ?, vorher = '', erledigt = 0, termin_ab = 0", [$neu]);
                     return 'Zurückgenommen: nicht erledigt.';
                 case 'angerufen':
                     if (!$offen) throw new \InvalidArgumentException('Der Eintrag ist schon weiter.');
@@ -979,6 +986,7 @@ final class Recall {
     /** Ein Lauf des Dienstes (jede Minute). @return array<string,int> nur Zahlen, fürs Protokoll */
     public function lauf(?int $jetzt = null): array {
         $jetzt ??= time();
+        $this->zurueckgeholteFreigeben($jetzt);
         $o = ['abbestellt' => $this->abbestellungen($jetzt), 'aus Sono vorgemerkt' => $this->sonoMeldungen($jetzt), 'aus Dokumente vorgemerkt' => $this->briefMeldungen($jetzt), 'aus der Auswertung vorgemerkt' => $this->auswahlMeldungen($jetzt), 'mit Termin erledigt' => $this->kalenderMeldungen($jetzt), 'gesendet' => 0, 'fehler' => 0, 'uebergeben' => 0];
         [$o['gesendet'], $o['fehler']] = $this->ergebnisse($jetzt);
         $o['unzustellbar'] = $this->unzustellbar($jetzt);
@@ -1069,7 +1077,7 @@ final class Recall {
             $basis = self::$ausgang . '/' . self::datei((string)$x['kennung']);
             $d = json_decode((string)@file_get_contents($basis . '.ergebnis', false, null, 0, 4096), true);
             if (!is_array($d)) {
-                if (is_file($basis . '.json') || (int)$x['zeit'] > $jetzt - 7200) continue;
+                if (is_file($basis . '.zurueck') || is_file($basis . '.json') || (int)$x['zeit'] > $jetzt - 7200) continue;
                 $d = ['stand' => 'fehler', 'meldung' => 'Ob die Nachricht ankam, ist unklar.'];          // Auftrag weg, kein Ergebnis: nie von selbst noch einmal
             }
             if (($d['stand'] ?? '') === 'gesendet') {
@@ -1086,6 +1094,7 @@ final class Recall {
                 if ($n >= self::FEHLER_HALT && $this->angehalten() === '') $this->anhalten(true, 'Angehalten: ' . $n . ' Nachrichten nacheinander wurden nicht verschickt. Letzte Meldung: ' . $grund);
             }
             @unlink($basis . '.ergebnis');
+            @unlink($basis . '.zurueck');          // ging in demselben Augenblick doch noch hinaus
         }
         return [$gut, $schlecht];
     }

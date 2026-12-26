@@ -65,7 +65,9 @@ $holen($server, '2.30.0'); $h = $seite();
 check($stand()['alt'] && str_contains($h, 'Agent auf dem T2med-Server ist älter') && str_contains($h, 'Praxisherz-Setup.exe') && str_contains($h, 'sudo bash install-linux.sh'), 'älterer Agent mit Anleitung');
 check(!SicherungsWeg::alt('2.31.0', '') && !SicherungsWeg::alt('', '2.31.0') && SicherungsWeg::alt('2.9.0', '2.10.0'), 'Versionen vergleichen'); $holen($server);
 
-// ---- Jetzt lesen (Marke und Recht des Moduls)
+// ---- Jetzt lesen (Marke und Recht des Moduls); gleich nach dem Einschalten wird schon gelesen
+$b->req('POST', '/arbeitsplatz/auswertung-lesen', ['praxisherz-csrf' => (string)$b->get('/_auth/auswertung')->header('X-Praxisherz-Csrf')]); check($holen($server)['auswertung'] === $x, 'nach dem Einschalten läuft es schon');
+(static function () use ($env): void { $w = json_decode($env->db->setting('auswertung.sicherung'), true); $env->db->store('auswertung.sicherung', json_encode(['gestellt' => time() - 700] + $w)); })();
 $marke = static fn(Browser $x): string => (string)$x->get('/_auth/auswertung')->header('X-Praxisherz-Csrf');
 check($b->req('POST', '/arbeitsplatz/auswertung-lesen', ['praxisherz-csrf' => str_repeat('a', 64)])->status === 403 && $holen($server)['auswertung'] === $x, 'fremde Marke');
 $r = $b->req('POST', '/arbeitsplatz/auswertung-lesen', ['praxisherz-csrf' => $marke($b)]);
@@ -78,12 +80,12 @@ check($marke($c) !== '' && $c->req('POST', '/arbeitsplatz/auswertung-lesen', ['p
 // ---- Hinweise je Patient: eigener Schalter, eigene Warnung, derselbe Eingang
 $hinweise = static fn(array $p): Response => $b->post('/verwaltung/t2med/hinweise', $p);
 check(!isset($holen($server)['hinweise']) && !isset($stand()['hinweise']) && str_contains($h = $seite(), 'action="/verwaltung/t2med/hinweise"') && str_contains($h, 'Gesundheitsdaten zu einzelnen Patienten'), 'Hinweise ab Werk aus, mit eigener Warnung');
-check($hinweise(['aktion' => 'an', 'pc' => $empfang['id']])->status === 422 && $hinweise(['aktion' => 'lesen'])->status === 422 && $darf($empfang) === 403, 'nur mit Haken');
+check($hinweise(['aktion' => 'an', 'pc' => $empfang['id']])->status === 422 && $b->post('/verwaltung/t2med/lesen', ['art' => 'hinweise'])->status === 422 && $darf($empfang) === 403, 'nur mit Haken');
 check($hinweise(['aktion' => 'an', 'gelesen' => '1', 'pc' => $empfang['id']])->status === 303, 'eingeschaltet'); $w = $holen($empfang);
 check($w['hinweise']['pfad'] === '/agent/auswertung' && !isset($w['auswertung']) && !isset($holen($server)['hinweise']) && $darf($empfang) === 204 && $stand()['hinweise'] === $empfang['id'] && $stand()['an'], 'zwei Schalter, zwei Rechner');
 $zahlen = static fn(array $a): array => json_decode(rawurldecode((string)$agent('/_agent-pruefen/auswertung', [], $a['token'], $a['zert'])->header('X-Praxisherz-Arbeitsplatz')), true)['t2med_zahlen'];
 check($zahlen($empfang)['an'] === false && $zahlen($empfang)['hinweise'] === $empfang['id'] && $zahlen($server)['an'] === true && $zahlen($server)['hinweise'] === '', 'jeder Rechner darf nur seine Lieferung');
-check($hinweise(['aktion' => 'lesen'])->status === 303 && $holen($empfang)['hinweise']['marke'] !== $w['hinweise']['marke'] && $c->post('/verwaltung/t2med/hinweise', ['aktion' => 'aus'])->status === 403, 'jetzt lesen, nur Admin');
+check($hinweise(['aktion' => 'lesen'])->status === 422 && $c->post('/verwaltung/t2med/hinweise', ['aktion' => 'aus'])->status === 403, 'nur Admin; gelesen wird über den Kasten (t2med_lesen.php)');
 check($hinweise(['aktion' => 'aus'])->header('Location') === '/auswertung/patienten' && $darf($empfang) === 403 && !isset($holen($empfang)['hinweise']) && !isset($stand()['hinweise']) && $darf($server) === 204, 'ausschalten: weiter ins Modul, das dort löscht');
 check(str_contains((string)file_get_contents($env->config->dataDir . '/audit.log'), 't2med-hinweise aus'), 'festgehalten');
 

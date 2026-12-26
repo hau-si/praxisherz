@@ -1300,7 +1300,7 @@ class Ansicht {
         $w = static fn(string $s): bool => Speicher::wert($s) === '1';
         $fehlt = Akte::hinweis($k);
         return '<details class="fold" id="t2med" data-symbol="herz"><summary><h2>Ablage in T2med</h2>' . ($fehlt === null ? '<span class="tag ok">an</span>' : (Akte::an($k) ? '<span class="tag warn">nicht angemeldet</span>' : '<span class="tag">aus</span>')) . '</summary><div class="fold-body">'
-            . '<p>Mit dem Zugang zu T2med legt „In die Akte“ das Dokument samt Karteieintrag beim Patienten ab. Ein- und ausgeschaltet wird das für alle Module an einer Stelle: '
+            . $k->akteQuellen() . '<p>Mit dem Zugang zu T2med legt „In die Akte“ das Dokument samt Karteieintrag beim Patienten ab. Ein- und ausgeschaltet wird das für alle Module an einer Stelle: '
             . '<a href="' . Akte::ZUGANG . '">Zugang je Modul öffnen</a>. ' . self::hilfe('GDT braucht keine Freigabe, aber die Patientennummer. Der Device Flow sucht den Patienten in T2med und legt direkt ab; dafür tragen Sie dort das Datum der Freigabe durch T2med ein. Sind beide an, nimmt Praxisherz den Device Flow und nur ersatzweise GDT.') . '</p>'
             . ($fehlt !== null ? '<p class="error">' . self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']) . '</p>' : '')
             . self::einstForm('t2med', self::haken('eintrag', 'Haken „mit KI-Zusammenfassung im Eintrag“ vorwählen', $w('eintrag'))

@@ -8,7 +8,7 @@ final class EinlesenAnsicht extends Ansicht {
         $bestand = Einlesen::dateien(); $vor = Quartal::gueltig($in['q'] ?? null) && in_array($in['q'], Quartal::wahl(), true) ? $in['q'] : Quartal::abgeschlossen();
         $wahl = '';
         foreach (Quartal::wahl() as $q) $wahl .= '<option value="' . $q . '"' . ($q === $vor ? ' selected' : '') . '>' . Quartal::name($q) . ($q === Quartal::laufend() ? ' (läuft noch)' : '') . '</option>';
-        $o = self::kopfzeile('/einlesen') . self::wege('/einlesen') . '<div class="aw-zwei aw-ein"><div><section class="card" data-aw-einlesen data-csrf="' . self::h(self::$csrf) . '" data-basis="' . self::h(aw_basis()) . '"><h2>Dateien aus T2med</h2>'
+        $o = self::kopfzeile('/einlesen') . self::wege('/einlesen') . '<div class="aw-zwei aw-ein"><div><section class="card" data-aw-einlesen data-csrf="' . self::h(self::$csrf) . '" data-basis="' . self::h(aw_basis()) . '"><h2>Dateien aus T2med</h2>' . \PraxisherzModul::quellen('datei')
             . '<label class="aw-quartal">Quartal<select data-aw-quartal>' . $wahl . '</select></label><p class="muted">Der Zeitraum steht nicht in der Datei. Bitte genau das Quartal wählen, das in T2med eingestellt war.</p>'
             . '<label class="aw-hinein" data-ablage>' . self::ico('import') . '<span><b class="aw-pc">Dateien hierher ziehen oder <u>auswählen</u></b><b class="aw-handy">Dateien auswählen</b><small>EBM, GOÄ und HZV, auch alle zusammen.' . (Regelwerk::stelle() === null ? '' : ' Dazu die PDFs der Prüfungsstelle.') . '</small></span><input type="file" multiple accept=".csv,.txt,.json,text/csv,text/plain,application/json,.pdf,application/pdf"></label>'
             . '<noscript><p class="error">Zum Einlesen bitte JavaScript einschalten.</p></noscript><p class="error" data-aw-fehler hidden role="alert"></p><ul class="aw-vorschau" data-aw-vorschau></ul>'
@@ -31,7 +31,7 @@ final class EinlesenAnsicht extends Ansicht {
     /** PDFs der Prüfungsstelle: was da ist, und woher man sie bekommt. Nur für Praxen, deren KV sie so ausgibt. */
     private static function pruefstelle(): string {
         if (($x = Regelwerk::stelle()) === null) return '';
-        $o = '<section class="card" id="pruefstelle"><div class="kartenkopf"><h2>Prüfungsstelle</h2>' . \PraxisherzModul::hilfe('Im Portal der ' . $x['stelle'] . ' liegen je Quartal zwei PDFs: die Häufigkeitsstatistik (' . $x['ziffern'] . ') und die Gesamtübersicht (' . $x['gruppen'] . '). Damit vergleicht Praxisherz jede Ziffer mit der Fachgruppe. Das Quartal steht in der Datei. Übernommen werden nur Zahlen, nicht Name, Anschrift, LANR oder BSNR; die Datei wird nicht gespeichert.') . '</div>';
+        $o = '<section class="card" id="pruefstelle"><div class="kartenkopf"><h2>Prüfungsstelle</h2>' . \PraxisherzModul::hilfe('Im Portal der ' . $x['stelle'] . ' liegen je Quartal zwei PDFs: die Häufigkeitsstatistik (' . $x['ziffern'] . ') und die Gesamtübersicht (' . $x['gruppen'] . '). Damit vergleicht Praxisherz jede Ziffer mit der Fachgruppe. Das Quartal steht in der Datei. Übernommen werden nur Zahlen, nicht Name, Anschrift, LANR oder BSNR; die Datei wird nicht gespeichert.') . '</div>' . \PraxisherzModul::quellen('datei');
         $b = Pruefstatistik::bestand(); if (!$b) return $o . '<p class="muted">Noch nichts. Die beiden PDFs einfach links mit hineinziehen.</p></section>';
         $o .= '<ul class="aw-bestand">'; $vor = '';
         foreach ($b as $z) {

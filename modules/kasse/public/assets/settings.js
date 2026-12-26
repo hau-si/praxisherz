@@ -177,6 +177,8 @@ function render(data, nur = '') {
       buttons.append(test);
     }
     form.append(buttons);
+    // Zeile „Quelle: …“ bzw. „Weg in die Akte: …“: fertiges HTML der Basis (PraxisherzModul::quellen), in allen Modulen gleich
+    if ((data.quellen || {})[section.id]) form.insertAdjacentHTML('afterbegin', data.quellen[section.id]);
     if (section.id === 'fhir') {
       // Die T2med-Verbindung gehört von Praxisherz: Stand zeigen und direkt zur Einrichtung verlinken.
       const gdt = !!(data.connections && data.connections.gdt);

@@ -4,13 +4,13 @@ namespace Praxisherz\Core;
 
 use Praxisherz\Core\View as V;
 
-/** Einrichtung → T2med → Zahlen aus T2med, dritter Schalter: Hinweise je Patient für das Modul Auswertung. Hier nur ein- und ausschalten und „Jetzt lesen“; gespeichert, gezeigt und gelöscht werden sie im Modul. Nur Admin. */
+/** Einrichtung → T2med → Zahlen aus T2med, dritter Schalter: Hinweise je Patient für das Modul Auswertung. Hier nur ein- und ausschalten; gespeichert, gezeigt und gelöscht werden sie im Modul. Nur Admin. */
 final class HinweiseSeite {
     public const PFAD = '/verwaltung/t2med/hinweise';
     public const HIER = '/verwaltung/t2med?reiter=auswertung#hinweise';
 
     /** @param array{t2med:bool, kalender:bool, da:bool} $fenster Fenster „Offene Ziffern“ ohne Klick (OffeneZiffern::wahl), da = Modul Kalender vorhanden @param list<array> $pcs Arbeitsplaetze::liste() @param \Closure(string):string $felder versteckte Felder (Marke, Aktion) @param string $seite Webpfad des Moduls, '' = Modul fehlt */
-    public function __construct(private SicherungsWeg $w, private array $pcs, private \Closure $felder, private string $seite, private string $neu, private array $fenster = ['t2med' => false, 'kalender' => false, 'da' => false]) {}
+    public function __construct(private SicherungsWeg $w, private array $pcs, private \Closure $felder, private string $seite, private string $neu, private array $fenster = ['t2med' => false, 'kalender' => false, 'da' => false], private string $stand = '') {}
 
     private function knopf(string $aktion, string $text, string $attr = ''): string { return '<form method="post" action="' . self::PFAD . '" class="inline">' . ($this->felder)($aktion) . '<button class="secondary"' . $attr . '>' . $text . '</button></form>'; }
 
@@ -28,7 +28,7 @@ final class HinweiseSeite {
         $c = $this->w->conf(); $pc = null;
         foreach ($this->pcs as $p) if ($p['id'] === $c['pc']) $pc = $p;
         V::$status['Hinweise je Patient'] = [$c['an'] && $pc !== null, 'eingeschaltet', $c['an'] ? 'Rechner fehlt' : 'aus'];
-        $o = '<h2>Hinweise je Patient</h2><span id="hinweise"></span>';
+        $o = '<h2>Hinweise je Patient</h2><span id="hinweise"></span>' . V::quellen('sicherung') . $this->stand;
         if (!$c['an']) {
             $o .= '<p>Die Auswertung zeigt dann, bei welchen Patienten etwas in der Abrechnung fehlt oder nicht zusammengeht. Jeder Hinweis ist nur eine Frage.</p>';
             if (!$this->pcs) return $o . '<p>Zuerst den Agent auf dem T2med-Server installieren: <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>.</p>';
@@ -42,7 +42,7 @@ final class HinweiseSeite {
         if ($pc === null) $o .= '<p class="error">Der gewählte Rechner ist nicht mehr eingerichtet. Bitte ausschalten und den T2med-Server neu wählen.</p>';
         else $o .= '<p>Eingeschaltet für <strong>' . V::h($pc['name']) . '</strong> <span class="tag ' . ($pc['online'] ? 'ok">verbunden' : 'warn">nicht verbunden') . '</span></p><p class="muted small">Seit ' . V::h(V::date($c['zeit'])) . ', eingeschaltet von ' . V::h($c['wer']) . '.</p>'
             . (SicherungsWeg::alt((string)$pc['version'], $this->neu) ? '<p class="error">Der Agent auf dem T2med-Server ist älter (Version ' . V::h($pc['version']) . ', neu: ' . V::h($this->neu) . ').</p>' : '');
-        return $o . '<p class="row-buttons"><a class="button primary" href="' . V::h($this->seite) . '/patienten">Patienten ansehen</a>' . $this->knopf('lesen', 'Jetzt lesen') . $this->knopf('aus', 'Ausschalten', ' data-frage="Ausschalten und löschen?"') . '</p>'
+        return $o . '<p class="row-buttons"><a class="button primary" href="' . V::h($this->seite) . '/patienten">Patienten ansehen</a>' . $this->knopf('aus', 'Ausschalten', ' data-frage="Ausschalten und löschen?"') . '</p>'
             . $this->fenster()
             . '<p class="muted small">Ausschalten löscht alle Hinweise sofort, auch was schon geprüft ist.</p>';
     }
