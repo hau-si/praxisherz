@@ -641,7 +641,7 @@ class Befehl(Ordner):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), manifest.check_folder(BEISPIEL_DIR))
         r = self.run_cli('--alle', '--json', str(ROOT / 'modules'))
-        self.assertEqual(json.loads(r.stdout)['core_api'], ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22'])
+        self.assertEqual(json.loads(r.stdout)['core_api'], [str(n) for n in range(1, 23)])
 
     def test_ungueltig(self):
         folder = self.module(text=replace(VERSION_LINE, 'version = "1"'))
