@@ -106,7 +106,7 @@ final class SicherungAnsicht extends Ansicht {
             $o .= '<li><h3><a href="' . self::a('/?q=' . $q) . '">' . Quartal::name((string)$q) . '</a></h3>';
             foreach (array_intersect_key(Statistik::BEREICHE, $je[$q] ?? []) as $b => $name) {
                 $z = $je[$q][$b]; $n = array_sum(array_column(array_filter($d['faelle'] ?? [], static fn(array $f): bool => $f['b'] === $b), 'faelle'));
-                $o .= '<div><span><strong>' . $name . '</strong> ' . Zahl::euro((int)$z['summe']) . ((int)$z['voll'] === 1 ? '' : ' <span class="tag warn">läuft noch</span>') . ((int)$z['offen'] > 0 ? ' <span class="tag warn">Beträge unvollständig</span>' : '')
+                $o .= '<div><span><strong>' . $name . '</strong> ' . Zahl::euro((int)$z['summe']) . ((int)$z['voll'] === 1 ? '' : ' <span class="tag warn">läuft noch</span>') . ((int)$z['offen'] > 0 && Preisliste::einlesung($z)['offen'] > 0 ? ' <span class="tag warn">Beträge unvollständig</span>' : '')
                     . '<small>' . implode(' · ', array_filter([$n > 0 ? Zahl::tausend($n) . ' Fälle' : '', (int)$z['aktiv'] === 1 ? '' : 'es gilt die Datei'])) . '</small></span></div>';
             }
             if (($d['bg']['n'] ?? 0) > 0) $o .= '<div><span><strong>BG</strong> ' . Zahl::euro((int)$d['bg']['s']) . ($d['bg']['o'] > 0 ? ' <span class="tag warn">Beträge unvollständig</span>' : '') . '<small>' . Zahl::tausend((int)$d['bg']['n']) . ' Leistungen, nur hier gezeigt</small></span></div>';

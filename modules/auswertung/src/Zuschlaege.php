@@ -9,6 +9,8 @@ final class Zuschlaege {
     public readonly array $ergebnis;
     /** @var array<string, array<string,mixed>> eingelesene Bereiche dieses Quartals */
     public readonly array $bereiche;
+    /** @var array<string, array{summe:int, t2:int}> je Bereich die Summe, die gilt, und die aus T2med */
+    private array $summen = [];
 
     public function __construct(public readonly string $quartal) {
         $da = [];
@@ -16,7 +18,9 @@ final class Zuschlaege {
         $this->bereiche = $da;
         $this->kv = Regelstand::kv($quartal);
         $this->hzv = Regelstand::hzv($quartal);
-        $z = static fn(?array $e): ?array => $e === null ? null : array_map(static fn(array $x): array => ['vertrag' => $x['vertrag'], 'ziffer' => $x['ziffer'], 'anzahl' => (int)$x['anzahl'], 'summe' => (int)$x['summe'], 'punkte' => (int)$x['punkte']], Speicher::zeilen('SELECT vertrag, ziffer, anzahl, summe, punkte FROM zeilen WHERE einlesung = ?', [$e['id']]));
+        // Mit den Beträgen der Preisliste: Was dort steht, kommt unten nicht noch einmal als Zuschlag dazu
+        $z = static fn(?array $e): ?array => $e === null ? null : array_map(static fn(array $x): array => ['vertrag' => $x['vertrag'], 'ziffer' => $x['ziffer'], 'anzahl' => (int)$x['anzahl'], 'summe' => (int)$x['summe'], 'punkte' => (int)$x['punkte']], Preisliste::zeilen($e));
+        foreach ($da as $b => $e) $this->summen[$b] = Preisliste::einlesung($e);
         $this->ergebnis = Rechnung::rechnen(['quartal' => $quartal, 'kv' => $this->kv?->daten, 'hzv' => $this->hzv?->daten, 'ebm' => $z($da['ebm'] ?? null), 'ebm_vor' => $z(Einlesen::aktiv(Quartal::minus($quartal, 1), 'ebm')), 'hzv_zeilen' => $z($da['hzv'] ?? null),
             'a' => Angaben::quartal($quartal) + Sicherung::angaben($quartal) + Angaben::dauerhaft(), 'eigene' => Angaben::eigene()]);
     }
@@ -42,15 +46,15 @@ final class Zuschlaege {
         foreach ([4, 1] as $n) { $z = new self(Quartal::minus($this->quartal, $n)); if ($z->kv !== null && $z->ergebnis['kv'] !== null && !$z->laufend()) return $z; }
         return null;
     }
-    /** Schätzung für EBM und HZV zusammen: Statistik, dazu und Abzüge. @return array<string, array{datei:int, dazu:int, abzug:int, summe:int}> */
+    /** Schätzung für EBM und HZV zusammen: Statistik, dazu und Abzüge. ergaenzt = was Praxisherz an der Statistik geändert hat, schon in datei. @return array<string, array{datei:int, ergaenzt:int, dazu:int, abzug:int, summe:int}> */
     public function gesamt(): array {
         $aus = [];
         foreach (['ebm' => 'kv', 'hzv' => 'hzv'] as $b => $t) {
             if (!isset($this->bereiche[$b]) || ($e = $this->ergebnis[$t]) === null) continue;
-            $datei = (int)$this->bereiche[$b]['summe'];
+            $datei = $this->summen[$b]['summe'];
             [$dazu, $satz] = $t === 'kv' ? [$e['zwischensumme'], $e['vk_satz']] : [$e['summe'], $e['satz']];
             $abzug = $e['abzug_alles'] ?? -(int)round(($datei + $dazu) * $satz / 100); $ti = $t === 'kv' ? (int)$e['ti']['betrag'] : 0;
-            $aus[$b] = ['datei' => $datei, 'dazu' => $dazu, 'abzug' => $abzug, 'ti' => $ti, 'summe' => $datei + $dazu + $abzug + $ti];
+            $aus[$b] = ['datei' => $datei, 'ergaenzt' => $datei - $this->summen[$b]['t2'], 'dazu' => $dazu, 'abzug' => $abzug, 'ti' => $ti, 'summe' => $datei + $dazu + $abzug + $ti];
         }
         return $aus;
     }

@@ -84,7 +84,7 @@ $h = anfrage('/?q=2026-3&h=' . $r['kennung'], null, 'ansehen')['html']; check(st
 $a = $tun(['aktion' => 'geprueft-weg', 'kennung' => $r['kennung'], 'q' => '2026-3'], 'ansehen'); check(str_contains($a['ort'], 'h=' . $r['kennung']) && Regeln::geprueft() === [], 'aufgehoben');
 
 // ---- Aktionen: Recht, CSRF, fremde Seite, Meldung nur mit Unterschrift
-foreach (['paket', 'hinweise', 'personen', 'je-benutzer', 'gruppe', 'gruppe-weg', 'gruppen-vorgabe', 'aufbewahrung', 'marke', 'marke-weg', 'vergleich', 'pruefzeit-arzt', 'angaben-kv', 'angaben-hzv', 'betraege', 'betrag-zurueck', 'quartal', 'zurueck', 'entfernen', 'unbekannt'] as $x) check($tun(['aktion' => $x], 'ansehen')['code'] === 403, "$x nicht mit „ansehen“");
+foreach (['paket', 'hinweise', 'personen', 'je-benutzer', 'gruppe', 'gruppe-weg', 'gruppen-vorgabe', 'aufbewahrung', 'marke', 'marke-weg', 'vergleich', 'pruefzeit-arzt', 'preis', 'preis-weg', 'angaben-kv', 'angaben-hzv', 'betraege', 'betrag-zurueck', 'quartal', 'zurueck', 'entfernen', 'unbekannt'] as $x) check($tun(['aktion' => $x], 'ansehen')['code'] === 403, "$x nicht mit „ansehen“");
 check($tun(['aktion' => 'paket'], 'ansehen,einlesen')['code'] === 403 && $tun(['aktion' => 'geprueft', 'kennung' => $r['kennung'], 'q' => '2026-3'], 'einlesen')['code'] === 403 && $tun(['aktion' => 'hinweise'], 'admin', ['HTTP_SEC_FETCH_SITE' => 'cross-site'])['code'] === 403, 'fremd');
 $a = $tun(['aktion' => 'geprueft', 'kennung' => $r['kennung'], 'q' => '2026-3', 'praxisherz-csrf' => 'x']); check(str_contains($text($a), 'Sitzung abgelaufen') && Regeln::geprueft() === [], 'ohne CSRF nichts');
 check(!str_contains(anfrage('/?ok=Gefaelscht&s=x')['html'], 'Gefaelscht'), 'fremde Meldung nicht gezeigt');
@@ -150,7 +150,7 @@ check($tun(['aktion' => 'pruefstelle-weg', 'q' => '2026-2', 'art' => 'gruppen'],
 
 // ---- Einstellungen
 $h = anfrage('/einstellungen')['html'];
-check(substr_count($h, '<details class="fold"') === 9 && str_contains($h, 'Leistungskontrolle von Beschäftigten') && str_contains($h, 'name="name[MM]"') && str_contains($h, 'EBM: 03230') && !str_contains($h, 'name="name[cm]"') && str_contains($h, 'Angaben ohne Gewähr'), 'Einstellungen');
+check(substr_count($h, '<details class="fold"') === 10 && str_contains($h, 'Leistungskontrolle von Beschäftigten') && str_contains($h, 'name="name[MM]"') && str_contains($h, 'EBM: 03230') && !str_contains($h, 'name="name[cm]"') && str_contains($h, 'Angaben ohne Gewähr'), 'Einstellungen');
 check($text($tun(['aktion' => 'personen', 'name' => ['MM' => 'Dr. Max Muster']])) === 'Gespeichert.' && str_contains(anfrage('/ziffern')['html'], '>Dr. Max Muster</a>'), 'Name statt Kürzel');
 check($text($tun(['aktion' => 'hinweise', 'schwelle' => '30', 'mindest' => '50'])) === 'Gespeichert.' && Einst::schwelle() === 30 && str_contains($text($tun(['aktion' => 'hinweise', 'schwelle' => '1', 'mindest' => '50'])), 'Liste'), 'Schwellen');
 check($text($tun(['aktion' => 'gruppe', 'id' => 'gespraech', 'name' => 'Gespräche', 'muster' => "EBM: 03230\nPrivat: 1"])) === 'Gespeichert.' && str_contains(anfrage('/ziffern?ansicht=gruppen')['html'], '>Gespräche</a>') && str_contains($text($tun(['aktion' => 'gruppe', 'id' => 'gespraech', 'name' => 'Gespräche', 'muster' => 'xx'])), 'muss mit'), 'Gruppe ändern');

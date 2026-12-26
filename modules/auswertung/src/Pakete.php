@@ -16,7 +16,7 @@ final class Pakete {
     private const ABSCHNITTE = [
         'bund' => ['leistungsgruppen', 'namen', 'fallziffern', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'gesperrt', 'qualifikationen', 'nie', 'letzte', 'kein_kontakt', 'kontaktart', 'woerter', 'suche', 'impfungen', 'regeln', 'neu', 'zuschlaege', 'betraege', 'posten', 'nicht', 'pruefzeiten', 'vergleich'],
         'kv' => ['diagnosegruppen', 'gruppen', 'nie', 'letzte', 'impfungen', 'regeln', 'neu', 'dazu', 'pruefung', 'zuschlaege', 'sicherstellung', 'ti', 'betraege', 'hzv_kosten', 'posten', 'nicht', 'vergleich'],
-        'hzv' => ['ziffern', 'kontakte', 'chroniker', 'leistungsgruppen', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'ergaenzt', 'letzte', 'kein_kontakt', 'kontaktart', 'grundkrankheit', 'suche', 'liste_palliativ', 'hinweis_chroniker', 'regeln', 'neu', 'angaben', 'betraege', 'posten', 'warnung', 'nicht'],
+        'hzv' => ['ziffern', 'preise', 'kontakte', 'chroniker', 'leistungsgruppen', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'ergaenzt', 'letzte', 'kein_kontakt', 'kontaktart', 'grundkrankheit', 'suche', 'liste_palliativ', 'hinweis_chroniker', 'regeln', 'neu', 'angaben', 'betraege', 'posten', 'warnung', 'nicht'],
     ];
     /** Wie ein Abschnitt aufgebaut ist: Text, Liste von Texten, Name → Liste von Texten, Liste von Einträgen; alle anderen sind Name → Wert. */
     private const TEXT = ['beleg', 'hinweis_chroniker'], LISTE = ['fallziffern', 'gesperrt', 'nie', 'letzte', 'kein_kontakt', 'kontakte', 'chroniker', 'grundkrankheit'], TAFEL = ['diagnosegruppen', 'gruppen', 'ergaenzt'],
@@ -113,6 +113,7 @@ final class Pakete {
         $soll(in_array($pfad, array_map(static fn(string $f): string => implode('/', array_filter([$art, $d['land'] ?? '', $d['vertrag'] ?? '', $f, $d['von']])), $fach), true), 'Der Ort der Datei passt nicht zu art, land, vertrag, fach und von.');
         if ($art === 'hzv') {
             $soll(isset($d['quellen']['anlage']), 'Quelle „anlage“ fehlt.');
+            foreach ((array)($d['preise'] ?? []) as $z => $l) $soll(Preisliste::gueltig((string)$z, $l, $d['quellen']), "preise: Ziffer $z ist unvollständig, oder zwei Zeiträume überschneiden sich.");
             foreach ((array)($d['ziffern'] ?? []) as $z => $x) $soll(is_array($x) && preg_match('/^\d{1,6}[A-Z]?$/D', (string)$z) === 1 && !array_diff(array_keys($x), ['name', 'betrag', 'je', 'auch', 'quelle']) && (!isset($x['name']) || $text($x['name'])) && !array_filter((array)($x['auch'] ?? []), static fn(mixed $y): bool => !is_string($y))
                 && (!isset($x['betrag']) || ((is_int($x['betrag']) || is_float($x['betrag']) || (is_array($x['betrag']) && $x['betrag'] !== [])) && in_array($x['je'] ?? '', self::JE, true) && isset($d['quellen'][$x['quelle'] ?? '']))), "Ziffer $z ist unvollständig.");
         }

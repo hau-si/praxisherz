@@ -318,6 +318,25 @@ Verwaltungskosten des Vertrags gehen danach als Prozentsatz ab und werden getren
 
 Statt eines Betrags darf bei einem Posten auch die Ziffer stehen (`"betrag": "9003"`). Dann gilt der Betrag aus `ziffern`.
 
+**Preise je Leistung** stehen im HZV-Paket im Abschnitt `preise`. T2med kennt manche Beträge nicht; mit einem geprüften Preis rechnet Praxisherz sie selbst (Anzahl mal Betrag), auch wenn T2med einen anderen Betrag nennt. Der Betrag aus T2med bleibt gespeichert und steht daneben.
+
+```json
+"vertrag": "BEISPIEL_A_HZV",
+"preise": {
+  "9041": [
+    { "ab": "2026-1", "bis": "2026-3", "betrag": 14.5, "je": "leistung", "quelle": "anlage", "stelle": "S. 6" },
+    { "ab": "2026-4", "bis": "2027-1", "enthalten": "In der Grundpauschale enthalten.", "quelle": "anlage", "stelle": "S. 5" }
+  ]
+}
+```
+
+- **`ab` und `bis`** sind Quartale, für die der Preis in einer Primärquelle geprüft ist. Außerhalb gilt, was T2med nennt. Zeiträume derselben Ziffer dürfen sich nicht überschneiden.
+- **`enthalten`** statt `betrag`: Die Leistung wird nicht einzeln bezahlt. Der Satz erscheint auf der Seite, der Betrag ist 0.
+- **`quelle` und `stelle`** (Seite) sind Pflicht. Nie einen Preis aus einem anderen Vertrag oder einer Zusammenfassung übernehmen.
+- **Nicht hierher gehört**, was von etwas abhängt, das die Zahlen nicht zeigen (Zone, Altersstufe, Obergrenze, „einmal im Quartal je Patient“). Das ist ein Posten.
+- Es gilt immer die jüngste Datei des Vertrags; sie enthält auch die Preise früherer Quartale.
+- **Im EBM** sind es die Posten der Art `ohne_betrag` mit `"sicher": "belegt"`. Eine Näherung gilt nicht als geprüft und bleibt bei den Zuschlägen.
+
 ## 8. EBM-Beträge
 
 Betrag = Punkte × Punktwert. Der Punktwert steht mit Quelle und Jahr im KV-Paket, weil er regional abweichen kann. Quotierte Leistungen, Laborbudget und Honorarverteilung sind Näherungen und werden als solche gekennzeichnet (`"sicher": "naeherung"`). Maßgeblich bleibt der Honorarbescheid.

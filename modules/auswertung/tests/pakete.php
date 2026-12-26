@@ -28,13 +28,13 @@ $text = (string)file_get_contents("$wurzel/docs/REGELPAKETE.md"); $klasse = new 
 foreach (['WENN', 'BRAUCHT', 'ZEITRAUM', 'ARTEN'] as $wo) foreach ($klasse->getConstant($wo) as $x) check(str_contains($text, "`$x`"), "die Anleitung kennt $x nicht");
 
 // ---- Die Beispiele der Anleitung laufen durch die echte Prüfung
-preg_match_all('/```json\n(.*?)```/s', (string)file_get_contents("$wurzel/docs/REGELPAKETE.md"), $m); $b = $m[1]; check(count($b) === 7, 'Beispiele in der Anleitung: ' . count($b));
+preg_match_all('/```json\n(.*?)```/s', (string)file_get_contents("$wurzel/docs/REGELPAKETE.md"), $m); $b = $m[1]; check(count($b) === 8, 'Beispiele in der Anleitung: ' . count($b));
 $teil = static function (string $t): array { $d = json_decode(str_starts_with(trim($t), '{') ? $t : '{' . $t . '}', true); check(is_array($d), 'kein JSON: ' . substr($t, 0, 80)); return $d; };
-[$kopf, $za, $zb, $regel, $posten, $kosten, $pruefung] = array_map($teil, $b);
+[$kopf, $za, $zb, $regel, $posten, $kosten, $preise, $pruefung] = array_map($teil, $b);
 $o = $dir . '/pakete'; $schreib = static function (array $d, ?string $wohin = null) use ($o): string { $f = ($wohin ?? $o) . '/' . implode('/', array_filter([$d['art'], $d['land'] ?? '', $d['vertrag'] ?? '', $d['fach'][0], $d['von']])) . '.json'; if (!is_dir(dirname($f))) mkdir(dirname($f), 0755, true); file_put_contents($f, (string)json_encode($d, JSON_UNESCAPED_UNICODE)); return $f; };
 $neu = static function () use (&$n, $o): array { Pakete::$ordner = $o . str_repeat('/.', ++$n); Pakete::alle($f); return $f; };      // anderer Name desselben Ordners: neu laden
 foreach (glob("$echt/bund/hausarzt/*.json") as $f) $schreib(json_decode((string)file_get_contents($f), true));
-$anl = ['regeln' => [$regel]] + $posten + $kosten + $kopf; $schreib($anl); check(($f = $neu()) === [], 'Anleitung: Kopf, Regel, Vergütung: ' . json_encode($f, JSON_UNESCAPED_UNICODE));
+$anl = ['regeln' => [$regel]] + $posten + $kosten + array_diff_key($preise, ["vertrag" => 1]) + $kopf; $schreib($anl); check(($f = $neu()) === [], 'Anleitung: Kopf, Regel, Vergütung: ' . json_encode($f, JSON_UNESCAPED_UNICODE));
 $kv = ['art' => 'kv', 'name' => 'KV Hessen, Hausarzt', 'quellen' => ['vereinbarung' => ['name' => 'Prüfungsvereinbarung (erfunden)', 'url' => '']]] + $pruefung + array_diff_key($kopf, array_flip(['vertrag', 'kurz', 'stand', 'kontakte', 'chroniker', 'diagnosegruppen', 'gruppen', 'ziffern', 'regeln', 'posten']));
 $schreib($kv); check(($f = $neu()) === [], 'Anleitung: Prüfschwellen: ' . json_encode($f, JSON_UNESCAPED_UNICODE));
 praxis('HE', 'Hessen'); check(Einst::vertraege() === ['BEISPIEL_HZV'] && Warnung::schwellen('2027-1')['ziffer'] === ['gelb' => 70, 'abweichung' => 150, 'betrag' => 2000, 'praxen' => 40] && Regelstand::kv('2027-1') === null, 'Hessen mit kleinem KV-Paket: Schwellen, aber keine Zuschläge');

@@ -74,7 +74,7 @@ Geben Sie die Statistik für das letzte ganze Quartal noch einmal als Datei aus 
 
 - **Weicht ab:** Sie sehen jede abweichende Ziffer mit beiden Zahlen. Oft wurde nach dem Export noch etwas nachgetragen. Geben Sie die Datei dann neu aus. Bleibt der Unterschied, benutzen Sie weiter die Dateien.
 - **Datei und Sicherung zugleich:** Für ein ganzes Quartal gilt die Datei. Doppelt gezählt wird nie. Entfernen Sie die Datei unter [[Einlesen]], gelten die Zahlen aus der Sicherung.
-- **Beträge unvollständig:** Bei einigen Leistungen ist der Betrag nicht bekannt. Dann stimmt die Anzahl, die Summe ist zu niedrig.
+- **Beträge unvollständig:** Bei einigen Leistungen fehlt der Betrag. Dann stimmt die Anzahl, die Summe ist zu niedrig. Was genau fehlt und was Sie tun können, steht unter „Fehlende Beträge“.
 - **T2med hat den Aufbau geändert:** Das kommt nach Updates von T2med vor. Der Agent liest dann nicht weiter, damit keine falschen Zahlen entstehen. Sie brauchen eine neue Zuordnung. Gibt es sie, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) „Neue Fassung verfügbar“. Laden Sie sie und stimmen Sie am T2med-Server noch einmal zu. Die alten Zahlen bleiben stehen.
 - **„Zuordnung bereit“ erscheint nicht:** Auf der Seite [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) steht, woran es liegt: Lizenz, Lizenzserver, Rechner nicht verbunden oder Agent zu alt.
 - **Keine Datensicherung gefunden:** Unter [Datensicherung](/verwaltung/t2med?reiter=auswertung#datensicherung) steht, ob der Ordner fehlt, leer ist oder nur alte Sicherungen enthält. Nach einem Umzug von T2med lassen Sie dort neu suchen und speichern.
@@ -234,6 +234,15 @@ Die Ziffer 0000 wird bei jedem Arztkontakt angesetzt. Abgerechnet wird sie in de
 
 ## Was die Summen bedeuten {#summen}
 Die Beträge sind die Summen, wie sie in der Statistik stehen. Sie sind **nicht der Auszahlungsbetrag**. Es fehlen Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und die HZV-Grundpauschalen. Was davon voraussichtlich dazukommt, steht unter [[Zuschläge]].
+
+#### Fehlende Beträge {#preise}
+T2med nennt nicht zu jeder Leistung einen Betrag. Praxisherz ergänzt ihn, wenn der Preis für Vertrag, Ziffer und Quartal veröffentlicht und geprüft ist.
+- **Ergänzt:** Diese Beträge fehlten und sind jetzt in den Summen. Klicken Sie auf die Zeile, dann sehen Sie jede Ziffer mit Quelle und Seite.
+- **Anders als T2med:** Hier nennt T2med einen anderen Betrag. Es zählt der von Praxisherz, beide stehen nebeneinander.
+- **Kein Preis bekannt:** Der Preis ist nicht öffentlich, zum Beispiel bei Impfungen in Bayern. Tragen Sie ihn unter [[Einstellungen]], „Eigene Beträge je Ziffer“ ein, mit dem Quartal, ab dem er gilt.
+- **Noch nicht berechnet:** GOÄ-Leistungen bekommen ihren Betrag in T2med erst mit der Rechnung. Bis dahin steht eine Schätzung mit den üblichen Sätzen daneben. Sie zählt in keiner Summe mit.
+
+Der Vergleich mit den Dateien und die Warnfarben rechnen weiter mit den Beträgen aus T2med.
 
 ## Was voraussichtlich dazukommt {#zuschlaege}
 Manche Ziffern setzen KV und HÄVG selbst zu. In der Statistik fehlen sie. Unter [[Zuschläge]] schätzt Praxisherz diese Beträge. Ein Klick auf eine Zeile zeigt Rechenweg und Quelle.

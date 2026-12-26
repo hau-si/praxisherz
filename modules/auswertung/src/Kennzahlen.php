@@ -36,8 +36,9 @@ final class Kennzahlen {
     public static function quartal(string $q): array {
         $e = []; $z = [];
         foreach (array_keys(Statistik::BEREICHE) as $b) if (($x = Einlesen::aktiv($q, $b)) !== null) {
-            $e[$b] = $x;
-            if ($b !== 'goae') $z[$b] = array_map(static fn(array $l): array => ['ziffer' => (string)$l['ziffer'], 'vertrag' => (string)$l['vertrag'], 'anzahl' => (int)$l['anzahl'], 'summe' => (int)$l['summe'], 'punkte' => 0], Speicher::zeilen('SELECT vertrag, ziffer, anzahl, summe FROM zeilen WHERE einlesung = ?', [$x['id']]));
+            if ($b === 'goae') { $e[$b] = $x; continue; }
+            $l = Preisliste::zeilen($x); $e[$b] = Preisliste::einlesung($x, $l);
+            $z[$b] = array_map(static fn(array $l): array => ['ziffer' => (string)$l['ziffer'], 'vertrag' => (string)$l['vertrag'], 'anzahl' => (int)$l['anzahl'], 'summe' => (int)$l['summe'], 'punkte' => 0], $l);
         }
         return self::rechnen($q, $e, $z, Sicherung::quartal($q), Angaben::quartal($q), Angaben::dauerhaft(), Regelwerk::mitHzv());
     }
