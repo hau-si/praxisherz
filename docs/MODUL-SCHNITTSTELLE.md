@@ -2379,6 +2379,20 @@ Umgesetzt in `core/php/VerzeichnisAbgleich.php` (Seite `VerzeichnisAbgleichSeite
 Im Verzeichnis steht das Kennzeichen in `weg` (`''`, `hand`, `pin`, `beide`; `Verzeichnis::nichtMehrDa()`). Mit dem Pin verschwindet nur der Teil aus T2med, eine Eintragung von Hand bleibt. Es sperrt Recall, Vorschläge,
 Anrufliste und Erinnerungen an neue Vorsorge, nicht aber vereinbarte Termine, Rechnungen und Befundmitteilungen.
 
+**Auswahl der Patienten (freiwillig):** gleiche Seite, Bereich „Welche Patienten?“; ab Werk alle (`Patientenauswahl`, im Agent `sicherung_auswahl.go`).
+
+1. Das Feld `auswahl` am Weg des Agents: `{"an", "seit", "aerzte", "liste"}`. Es fehlt, solange alle mitkommen und niemand nach den Kürzeln fragt. Mit `an` liefert der Agent nur Patienten mit mindestens einer
+   Abrechnungsziffer, ab dem Tag `seit` (er zählt mit, leer = egal wann) und von einem der `aerzte` (leer = alle, `-` = ohne gültiges Kürzel). Beides zusammen heißt: eine Ziffer, für die beides gilt.
+2. Es zählen Ziffern aller Bereiche. Einträge ohne Ziffer und Tage nach der Sicherung zählen nicht. Ein Eintrag ohne Tag gilt am Ende des Quartals seines Falls.
+3. **Immer dabei:** künftiger Termin (nur mit `termin` in der Zuordnung), eigener HZV-Vertrag, der läuft und nicht abgelehnt ist, oder ein Fall im laufenden oder vorigen Quartal.
+4. Ausgelassene verlassen den T2med-Server nicht. Der Kopf nennt in `auswahl` die Wahl und nur Zahlen: `alle`, `weg`, `ohne` (nie eine Ziffer), `trotzdem` (nur wegen Punkt 3 dabei), `termine`.
+5. `liste` fragt einmal nach `kuerzel` = `[{"a": "AB", "n": 60}]` im ersten Teil: Kürzel mit der Zahl ihrer Patienten, nur ab 5 Patienten.
+6. Der Agent sagt in `bereit` `"kann": ["auswahl"]`. Ohne das nimmt die Basis bei gewählter Auswahl nichts an (Grund `agent`), denn ein älterer Agent schickte alle. Eine Lieferung nach einer anderen Wahl verwirft sie (Grund `wahl`).
+
+Eine geänderte Wahl hält einmal an und fragt (`wahl`), dafür nicht wegen weniger, fehlender oder neuer Patienten. Danach gelten die Grenzen wieder. Mit Auswahl entfernt der Abgleich nie jemanden, auch nicht nach der Regel
+„entfernen“: Ausgelassene und in T2med Gelöschte lassen sich nicht unterscheiden. Das geht nur mit dem Knopf „Altpatienten entfernen“; er behält jeden, an dem etwas hängt: von Hand Geändertes, Wünsche, Einwilligungen, Heim, Notizen,
+Auskunftspersonen, Meldungen von Modulen und jede Zeile mit seiner Kennung (`rid`) in einer Datenbank der Basis, etwa Recall, Hausbesuch oder Rückruf. Was ein Modul nur in der eigenen Datenbank hat, sieht die Basis nicht.
+
 ### Lieferung „hinweise“
 
 Nur lebende Patienten mit Nummer, die seit `ab` eine Leistung oder eine laufende Teilnahme (`aktiv`, `bestaetigt`) haben. Einziger Bezug ist die Patientennummer. **Nie:** Name, Geburtsdatum, Geschlecht, Kasse, Arztkürzel,
@@ -2459,6 +2473,7 @@ Ordner der Verbindung `arbeitsplatz` der Auswertung. Die Anlässe kommen in `eri
 | `dmp` | letzte Dokumentation | – |
 | `hzvkasse`, `hzvkasse_gebiet` | Kasse mit HZV-Vertrag | – |
 | `pin`, `kartei_pin` | Pins | – |
+| `arzt`, `fall`, `tag`, `leistung`, freiwillig `termin` | Auswahl der Patienten, nur solange sie gewählt ist | – |
 | `terminart` | Auswahl der Terminarten | – |
 | `privatrechnung`, `zahlung` | Stand der Rechnungen | rechnungen |
 | `hzvregel`, `hzvregel_diagnose` | erlaubte Diagnosen je Zuschlagsziffer | – |

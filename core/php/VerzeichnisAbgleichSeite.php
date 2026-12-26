@@ -27,7 +27,7 @@ final class VerzeichnisAbgleichSeite {
         if (!$this->pcs) return $o . '<p>Zuerst den Agent auf dem T2med-Server installieren: <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>.</p>';
         $wahl = '<option value="">Bitte wählen</option>';
         foreach ($this->pcs as $p) $wahl .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $zuletzt ? ' selected' : '') . '>' . V::h($p['name'] . ($p['online'] ? '' : ', nicht verbunden')) . '</option>';
-        return $o . '<form method="post" action="' . self::PFAD . '" class="box">' . ($this->felder)('an') . '<label>T2med-Server<select name="pc" required>' . $wahl . '</select></label>'
+        return $o . $this->auswahl(false) . '<form method="post" action="' . self::PFAD . '" class="box">' . ($this->felder)('an') . '<label>T2med-Server<select name="pc" required>' . $wahl . '</select></label>'
             . '<div class="error" role="note"><p><strong>Bitte vor dem Einschalten lesen:</strong></p><ul>' . implode('', array_map(static fn(string $t): string => '<li>' . V::h($t) . '</li>', $this->a->schalter()->warnung())) . '</ul></div>'
             . '<label class="check"><input type="checkbox" name="gelesen" value="1" required> Ich habe das gelesen und will es einschalten.</label><button class="primary">Einschalten</button></form>'
             . '<p class="muted small">Auch die Zuordnungsdatei auf dem T2med-Server muss das Patientenverzeichnis erlauben.</p>';
@@ -42,7 +42,7 @@ final class VerzeichnisAbgleichSeite {
         if ($l !== null && empty($l['verworfen'])) {
             $z = $l['zahlen'];
             $o .= '<p>Zuletzt übernommen ' . V::h(V::date($l['zeit'])) . ($l['wer'] === VerzeichnisAbgleich::WER ? ' von selbst' : ' von ' . V::h($l['wer'])) . ': ' . self::zahl($z['zeilen']) . ' Patienten, ' . self::zahl($z['neu']) . ' neu, ' . self::zahl($z['geaendert']) . ' geändert, '
-                . self::zahl($z['mehr']) . ' mit anderer Versicherung, Anschrift oder Sterbedatum.</p>'
+                . self::zahl($z['mehr']) . ' mit anderer Versicherung, Anschrift oder Sterbedatum.' . (isset($z['alt']) ? ' ' . self::zahl($z['alt']) . ' Altpatienten ausgelassen.' : '') . '</p>'
                 . ($z['lebt'] > 0 ? '<p><span class="tag warn">Prüfen</span> ' . self::zahl($z['lebt']) . ($z['lebt'] === 1 ? ' Patient steht' : ' Patienten stehen') . ' hier als verstorben, in T2med steht kein Sterbedatum mehr. <a href="' . PatientenSeite::PFAD . '?filter=gestorben">Ansehen</a></p>' : '');
         } elseif ($l !== null) $o .= '<p>Die letzte Lieferung (' . V::h(V::date($l['zeit'])) . ') haben Sie nicht übernommen.</p>';
         elseif ($v === null) $o .= '<p>Es ist noch nichts angekommen. Der Agent liest nach der nächsten Datensicherung, oder sofort mit „Jetzt lesen“.</p>';
@@ -50,7 +50,39 @@ final class VerzeichnisAbgleichSeite {
         $o .= '<p class="row-buttons">' . $this->knopf('lesen', 'Jetzt lesen')
             . ($s['bestaetigt'] ? $this->knopf($s['nachts'] ? 'nacht-aus' : 'nacht-an', $s['nachts'] ? 'Nicht mehr von selbst' : 'Jede Nacht von selbst') : '') . $this->knopf('aus', 'Ausschalten') . '</p>';
         return $o . '<p class="muted small">' . ($s['nachts'] ? 'Abgeglichen wird jede Nacht von selbst nach den <a href="' . PatientenSeite::PFAD . '?ansicht=einstellungen#regeln">Regeln fürs Einlesen</a>. Ändert sich auffällig viel, fragt Praxisherz vorher hier.'
-            : 'Übernommen wird nur, was Sie hier bestätigen. Es gelten die <a href="' . PatientenSeite::PFAD . '?ansicht=einstellungen#regeln">Regeln fürs Einlesen</a>.') . ' Ausschalten löscht sofort alles, was noch nicht übernommen ist. Das Verzeichnis bleibt, nur Kennzeichen aus Pins enden.</p>' . $this->pins();
+            : 'Übernommen wird nur, was Sie hier bestätigen. Es gelten die <a href="' . PatientenSeite::PFAD . '?ansicht=einstellungen#regeln">Regeln fürs Einlesen</a>.') . ' Ausschalten löscht sofort alles, was noch nicht übernommen ist. Das Verzeichnis bleibt, nur Kennzeichen aus Pins enden.</p>' . $this->auswahl(true) . $this->pins();
+    }
+
+    /** Welche Patienten kommen mit? Ab Werk alle. Vor dem Einschalten geht nur das Datum, die Ärzte zählt erst der T2med-Server. */
+    private function auswahl(bool $laeuft): string {
+        $a = $this->a->auswahl->stand();
+        $radio = static fn(string $w, bool $an, string $text): string => '<label class="check"><input type="radio" name="patienten" value="' . $w . '"' . ($an ? ' checked' : '') . '> ' . $text . '</label>';
+        $o = '<details class="fold" id="auswahl"' . ($a['an'] || $a['holen'] || $a['liste'] ? ' open' : '') . '><summary><strong>Welche Patienten?</strong> <span class="tag ' . ($a['an'] ? 'ok">Auswahl' : 'opt">alle') . '</span></summary><div class="fold-body">'
+            . '<p>Stehen in T2med noch viele Altpatienten, etwa von einem Vorgänger? Dann nehmen Sie nur die mit einer Abrechnungsziffer. Die anderen bleiben auf dem T2med-Server.</p>'
+            . '<form method="post" action="' . self::PFAD . '">' . ($this->felder)('auswahl') . $radio('alle', !$a['an'], 'alle Patienten') . $radio('ziffer', $a['an'], 'nur Patienten mit mindestens einer Abrechnungsziffer')
+            . '<fieldset class="box"><legend>Dabei zählen nur Ziffern</legend><label>seit <input type="date" name="seit" value="' . V::h($a['seit']) . '" min="1980-01-01" max="' . Zeiten::heute() . '"></label><p class="muted small">Leer heißt: egal wann. Der Tag selbst zählt mit.</p>';
+        $aerzte = $a['liste']; foreach ($a['aerzte'] as $k) if (!in_array($k, array_column($aerzte, 'a'), true)) $aerzte[] = ['a' => $k, 'n' => 0];
+        if ($aerzte) {
+            $o .= '<p><strong>von diesen Ärzten</strong> <span class="muted small">Keiner angekreuzt heißt: alle.' . ($a['zeit'] ? ' Patienten mit einer Ziffer, gezählt ' . V::h(V::date($a['zeit'])) . '.' : '') . '</span></p>';
+            foreach ($aerzte as $x) $o .= '<label class="check"><input type="checkbox" name="aerzte[]" value="' . V::h($x['a']) . '"' . (in_array($x['a'], $a['aerzte'], true) ? ' checked' : '') . '> ' . V::h(Patientenauswahl::arztText($x['a'])) . ' <span class="muted">' . ((int)$x['n'] > 0 ? self::zahl((int)$x['n']) : 'unter 5 oder nicht gezählt') . '</span></label>';
+        }
+        $o .= '</fieldset><p class="muted small">Es zählen alle Ziffern: Kasse, HZV, privat und BG. Wer einen künftigen Termin, eine laufende HZV-Teilnahme oder einen Fall in diesem oder dem vorigen Quartal hat, kommt immer mit. Kommt ein Altpatient wieder, ist er nach der nächsten Sicherung von selbst dabei.</p>'
+            . '<button class="primary">Auswahl speichern</button></form>';
+        if ($laeuft) $o .= $a['holen'] ? '<p class="muted">Die Ärzte stehen hier nach dem nächsten Lesen.</p>' : '<p>' . $this->knopf('auswahl-liste', $a['liste'] ? 'Ärzte neu zählen' : 'Nach Ärzten auswählen', ' data-frage="Ärzte zählen lassen?"') . '</p><p class="muted small">Dafür kommen nur die Kürzel mit der Zahl ihrer Patienten, ab fünf.</p>';
+        else $o .= '<p class="muted small">Nach Ärzten auswählen können Sie, sobald der Abgleich eingeschaltet ist.</p>';
+        return $o . ($laeuft ? $this->alt() : '') . '</div></details>';
+    }
+
+    /** Wer schon im Verzeichnis steht und nach der Auswahl nicht mehr mitkommt. Entfernt wird nur mit diesem Knopf. */
+    private function alt(): string {
+        if (!$this->a->auswahl->stand()['an']) return '';
+        $z = $this->a->auswahl->altZahlen();
+        if ($z === null) return '<p class="error">Praxisherz kann gerade nicht prüfen, wer Altpatient ist. Bitte laden Sie die Seite später neu.</p>';
+        if ($z['alle'] === 0) return '';
+        $n = self::zahl($z['frei']); $bleibt = $z['alle'] - $z['frei'];
+        return '<h3>Altpatienten im Verzeichnis</h3><p>' . ($z['alle'] === 1 ? 'Ein Patient steht' : self::zahl($z['alle']) . ' Patienten stehen') . ' noch im Verzeichnis, ' . ($z['alle'] === 1 ? 'kommt' : 'kommen') . ' mit Ihrer Auswahl aber nicht mehr mit. Ihre Angaben werden nicht mehr aktualisiert.</p>'
+            . ($bleibt > 0 ? '<p>' . ($bleibt === 1 ? 'Einer davon bleibt' : self::zahl($bleibt) . ' davon bleiben') . ' in jedem Fall: Dort ist etwas von Hand eingetragen, oder es gibt einen Wunsch, eine Einwilligung, ein Heim, einen Recall, einen Hausbesuch, einen Rückruf oder Notizen.</p>' : '')
+            . ($z['frei'] > 0 ? '<p>' . $this->knopf('altpatienten', $n . ' Altpatienten aus dem Verzeichnis entfernen', ' data-loeschen="' . $n . ' Altpatienten entfernen?"') . '</p><p class="muted small">In T2med ändert sich nichts. Ruft einer an, zeigt das Telefon nur seine Nummer; auch sein kurzer Verlauf dort endet.</p>' : '');
     }
 
     /** Welche Pins heißen „nicht mehr bei uns“? Ab Werk aus, nichts vorangekreuzt. */
@@ -78,9 +110,11 @@ final class VerzeichnisAbgleichSeite {
             . ($rest ? 'Diese Angaben sind hier von Hand anders eingetragen und noch unverändert.' : 'Noch ist nichts geändert.') . '</p>';
         $gruende = array_diff($s['lauf']['stopp'], ['rest', 'erstes']);
         if ($gruende) $o .= '<div class="error" role="note"><p><strong>Praxisherz hat angehalten und fragt:</strong></p><ul>' . implode('', array_map(static fn(string $g): string => '<li>' . V::h(VerzeichnisAbgleich::STOPP[$g] ?? '') . '</li>', $gruende)) . '</ul></div>';
-        $offen = $v['abweichend'] + $m['offen'];
+        $offen = $v['abweichend'] + $m['offen']; $w = $v['auswahl'] ?? null;
         $radio = static fn(string $w, string $text): string => '<label class="check"><input type="radio" name="wahl" value="' . $w . '" required' . ($regel['abweichend'] === $w ? ' checked' : '') . '> ' . $text . '</label>';
         $o .= '<form method="post" action="' . self::PFAD . '">' . ($this->felder)('uebernehmen', ['lauf' => (string)$s['lauf']['lauf']]) . '<table class="vz-tab"><tbody>'
+            . ($w === null ? '' : $zeile('ok', $w['alle'] - $w['weg'], 'Patienten kommen mit', V::h($this->a->auswahl->text())) . $zeile('', $w['weg'], 'Altpatienten ausgelassen', $w['ohne'] > 0 ? 'davon ' . self::zahl($w['ohne']) . ' ganz ohne Abrechnungsziffer' : '')
+                . $zeile('', $w['trotzdem'], 'ohne passende Ziffer trotzdem dabei', ($w['termine'] ? 'künftiger Termin, ' : '') . 'laufende HZV oder Fall in diesem oder dem vorigen Quartal' . ($w['termine'] ? '' : '. Termine kennt die Zuordnungsdatei nicht, sie zählen nicht')))
             . $zeile('ok', $v['neu'], 'neue Patienten', 'werden ergänzt') . $zeile('opt', $v['geaendert'], 'Name, Geburtsdatum, Telefon oder E-Mail geändert', 'werden übernommen')
             . $zeile('ok', $m['hzv_neu'], 'jetzt mit HZV-Vertrag', 'Versicherung „HZV“') . $zeile('opt', $m['hzv_ende'], 'HZV beendet', 'der Vertrag wird entfernt') . $zeile('opt', $m['vertrag'], 'anderer HZV-Vertrag', 'wird geändert')
             . $zeile('opt', $m['versicherung'] - $m['hzv_neu'] - $m['hzv_ende'] - $m['vertrag'], 'Versicherung sonst anders oder neu', 'wird eingetragen')
@@ -90,7 +124,7 @@ final class VerzeichnisAbgleichSeite {
             . $zeile('err', $v['andere'], 'andere Person hinter derselben Patientennummer', 'Alles zur früheren Person wird entfernt, damit keine Post an die falsche Person geht')
             . $zeile('warn', $offen, 'hier von Hand geändert und in T2med anders', '<span class="vz-wahl">' . $radio('t2med', 'T2med übernehmen') . $radio('hand', 'meine Fassung bleibt') . $radio('beide', 'zusammenführen (Telefonnummern beider Seiten)') . $radio('offen', 'noch offen lassen') . '</span>')
             . $zeile('err', $v['andere_eigen'], 'davon andere Person hinter derselben Patientennummer', 'nur bei „meine Fassung bleibt“ und „noch offen lassen“ bleibt der Eintrag')
-            . $zeile('err', $v['fehlen'], 'stehen im Verzeichnis, fehlen in der Sicherung', V::checkbox('fehlende', '1', 'aus dem Verzeichnis entfernen', $regel['fehlende'] === 'entfernen'))
+            . ($w !== null ? $zeile('opt', $v['fehlen'], 'stehen im Verzeichnis, kommen aber nicht mehr mit', 'bleiben, bis Sie sie unter „Welche Patienten?“ entfernen') : $zeile('err', $v['fehlen'], 'stehen im Verzeichnis, fehlen in der Sicherung', V::checkbox('fehlende', '1', 'aus dem Verzeichnis entfernen', $regel['fehlende'] === 'entfernen')))
             . '</tbody></table>' . ($offen === 0 ? '<input type="hidden" name="wahl" value="offen">' : '');
         $o .= '<p class="muted small">HZV in der Sicherung: ' . self::zahl($m['aktiv']) . ' für dieses Quartal bestätigt, ' . self::zahl($m['bestaetigt']) . ' zuletzt in einem früheren Quartal bestätigt, ' . self::zahl($m['vertretung']) . ' bei einer anderen Praxis (Vertretung).'
             . ($v['verstorben'] > 0 ? ' ' . self::zahl($v['verstorben']) . ' Verstorbene, die hier nicht stehen, werden ausgelassen.' : '') . '</p>';
@@ -106,7 +140,7 @@ final class VerzeichnisAbgleichSeite {
         foreach (['andere_liste' => 'Andere Person hinter derselben Nummer ansehen', 'beispiele' => 'Von Hand geänderte Einträge ansehen'] as $k => $titel)
             $o .= $tab($titel, implode('', array_map(static fn(array $x): string => '<tr><td>Nr. ' . V::h($x['nummer']) . '</td><td>' . $fassung($x['hier']) . '</td><td>' . $fassung($x['t2med']) . '</td></tr>', $v[$k])));
         $o .= $tab('Versicherung und Sterbedatum von Hand anders ansehen', implode('', array_map(static fn(array $x): string => '<tr><td>' . V::h($x['name']) . '<br><span class="muted">Nr. ' . V::h($x['nummer']) . '</span></td><td>' . V::h($x['was'] . ': ' . $x['hier']) . '</td><td>' . V::h($x['t2med']) . '</td></tr>', $v['mehr']['liste'])));
-        if ($v['fehlende']) $o .= '<details class="how"><summary>Fehlende ansehen</summary><ul class="vz-verlauf">' . implode('', array_map(static fn(array $p): string => '<li>Nr. ' . V::h((string)$p['nummer']) . ' · ' . V::h(Verzeichnis::name($p)) . '</li>', $v['fehlende'])) . '</ul></details>';
+        if ($v['fehlende']) $o .= '<details class="how"><summary>' . (isset($v['auswahl']) ? 'Beispiele ansehen, die nicht mehr mitkommen' : 'Fehlende ansehen') . '</summary><ul class="vz-verlauf">' . implode('', array_map(static fn(array $p): string => '<li>Nr. ' . V::h((string)$p['nummer']) . ' · ' . V::h(Verzeichnis::name($p)) . '</li>', $v['fehlende'])) . '</ul></details>';
         return $o;
     }
 }

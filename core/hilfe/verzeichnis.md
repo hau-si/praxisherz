@@ -73,6 +73,9 @@ Der Praxisherz-Agent auf dem T2med-Server kann das Verzeichnis mit der nächtlic
 #### Einschalten
 Öffnen Sie als Admin [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#verzeichnis). Wählen Sie unter „Patientenverzeichnis“ den T2med-Server, lesen Sie die Warnung und klicken Sie auf [[Einschalten]]. Die Zuordnungsdatei auf dem T2med-Server muss es auch erlauben.
 
+#### Altpatienten auslassen
+Sollen nicht alle Patienten kommen, wählen Sie unter „Welche Patienten?“ aus, am besten schon vor dem Einschalten. Mehr dazu steht unter [Altpatienten aus T2med auslassen](#altpatienten).
+
 #### Ansehen und übernehmen
 Nach wenigen Minuten steht dort, was sich ändern würde. Noch ist nichts geändert. Passt alles, klicken Sie auf [[Übernehmen]].
 
@@ -86,6 +89,27 @@ Setzen Sie vor dem Übernehmen den Haken „Danach jede Nacht von selbst abgleic
 - **Verstorben:** Der Patient bekommt keine Erinnerungen, keinen Recall und keinen Anruf mehr von selbst. Das Datum können Sie am Patienten ändern oder löschen.
 
 > Klappt nicht: Steht dort „T2med hat den Aufbau geändert“, brauchen Sie eine neue Zuordnungsdatei. Das Verzeichnis bleibt bis dahin, wie es ist.
+
+## Altpatienten aus T2med auslassen {#altpatienten}
+In T2med stehen oft noch Patienten von früher, etwa von einem Vorgänger. Beim nächtlichen Abgleich können Sie sie auslassen. Dann kommen nur Patienten mit mindestens einer Abrechnungsziffer ins Verzeichnis. Die anderen bleiben auf dem T2med-Server.
+
+#### Auswahl öffnen
+Öffnen Sie als Admin [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#auswahl). Klappen Sie „Welche Patienten?“ auf und wählen Sie „nur Patienten mit mindestens einer Abrechnungsziffer“.
+
+#### Datum eintragen
+Tragen Sie bei „seit“ ein, ab wann eine Ziffer zählt, zum Beispiel den Tag Ihrer Übernahme. Bleibt das Feld leer, zählt jede Ziffer.
+
+#### Auf Wunsch nur bestimmte Ärzte
+Klicken Sie auf [[Nach Ärzten auswählen]]. Nach dem nächsten Lesen stehen dort die Kürzel mit der Zahl ihrer Patienten, ab fünf. Kreuzen Sie die Ärzte an, deren Ziffern zählen sollen.
+
+#### Speichern und ansehen
+Klicken Sie auf [[Auswahl speichern]]. Der T2med-Server liest neu. Danach sehen Sie, wie viele Patienten mitkommen und wie viele ausgelassen sind. Übernommen wird erst mit [[Übernehmen]].
+
+- **Immer dabei** ist, wer einen künftigen Termin in T2med, eine laufende HZV-Teilnahme oder einen Fall in diesem oder dem vorigen Quartal hat.
+- **Ein Altpatient kommt wieder:** Sobald eine Ziffer eingetragen ist, steht er nach der nächsten Sicherung von selbst im Verzeichnis.
+- **Altpatienten stehen schon im Verzeichnis:** Sie bleiben, werden aber nicht mehr aktualisiert. Unter „Welche Patienten?“ können Sie sie entfernen. Wer dort etwas von Hand Eingetragenes, einen Wunsch, eine Einwilligung, ein Heim, einen Recall oder einen Hausbesuch hat, bleibt immer.
+
+> Klappt nicht: Steht dort „Der Agent auf dem T2med-Server ist zu alt“, aktualisieren Sie ihn zuerst. Bis dahin übernimmt Praxisherz nichts.
 
 ## Nummer eines Krankenhauses oder Pflegeheims speichern {#feste-nummern}
 

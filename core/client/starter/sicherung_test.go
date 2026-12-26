@@ -21,6 +21,7 @@ import (
 )
 
 // Erfundene Sicherung: testdaten/demo.sql + demo-daten.sql in eine leere Datenbank eingespielt und mit „-Fc -Z9 --no-owner -f Datei“ gesichert.
+// Ebenso testdaten/auswahl.sicherung aus demo.sql + auswahl-daten.sql.
 const modulBeispiele = "../../../modules/auswertung/tests/beispiele/sicherung/"
 
 var demoStand = time.Date(2026, 12, 20, 19, 0, 0, 0, time.UTC)

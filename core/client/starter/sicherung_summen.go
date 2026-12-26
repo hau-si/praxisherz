@@ -249,6 +249,7 @@ func neuerRechner(ctx context.Context, werkzeug, datei string, z *sZuordnung, st
 var sLieferTabellen = map[string][]string{
 	"summen":      strings.Fields("arzt patient hzvvertrag hzvname vertrag fall schein tag leistung zusatz rechnung position ebm ebm_wert ebm_punktwert hzv hzv_fassung hzv_betrag goae goae_eigen art art_eigen art_faktor art_eigen_faktor"),
 	"verzeichnis": strings.Fields("patient hzvvertrag hzvname vertrag teilnahme telefon patient_telefon email patient_email pin kartei_pin"),
+	"auswahl":     strings.Fields("patient hzvvertrag hzvname vertrag teilnahme telefon patient_telefon email patient_email pin kartei_pin arzt fall tag leistung termin"), // Verzeichnis mit Auswahl der Patienten
 	"hinweise":    strings.Fields("patient hzvvertrag hzvname vertrag fall schein tag leistung zusatz teilnahme karte termin videotermin terminart diagnose diagnose_im_fall dmp hzvkasse hzvkasse_gebiet hzv hzvregel hzvregel_diagnose"),
 	"rechnungen":  strings.Fields("privatrechnung zahlung"),
 }

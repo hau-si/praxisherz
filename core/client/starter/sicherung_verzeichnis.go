@@ -60,16 +60,24 @@ var (
 	vLandRe   = regexp.MustCompile(`^[A-Z]{1,3}$`)
 )
 
-func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnung, stand time.Time, wahl *[]string) (*sLieferung, error) {
+func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnung, stand time.Time, wahl *[]string, auswahl *sAuswahl) (*sLieferung, error) {
 	r := neuerRechner(ctx, werkzeug, datei, z, stand)
 	r.kassen = true
-	if err := r.pruefen("verzeichnis"); err != nil {
+	was := "verzeichnis"
+	if auswahl != nil {
+		was = "auswahl"
+	}
+	if err := r.pruefen(was); err != nil {
 		return nil, err
 	}
 	if err := r.stammdaten(); err != nil {
 		return nil, err
 	}
 	teilnahme, err := r.teilnahmenLesen()
+	if err != nil {
+		return nil, err
+	}
+	gewaehlt, err := r.auswahlLesen(auswahl, teilnahme)
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +171,7 @@ func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnu
 		l.kopf["pinwahl"] = pins.wahl
 		l.erster = map[string]any{"pins": pins.liste(nummern)}
 	}
+	gewaehlt.anwenden(l, nummern, fertig)
 	l.patienten = nachNummer(nummern, fertig)
 	return l, nil
 }

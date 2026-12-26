@@ -577,7 +577,7 @@ func (a *Agent) Schritt() error {
 	if a.sicherung != nil {
 		weg := func(z *sWegAngabe, lieferung string) *sWeg { // nur mit eigenem Zertifikat dieses Rechners
 			if z != nil && a.ac.Gebunden && a.mtls != nil && pathRe.MatchString(z.Pfad) && !strings.Contains(z.Pfad, "..") {
-				return &sWeg{client: client, adresse: adresse + z.Pfad, token: a.ac.Token, marke: kuerzen(z.Marke, 40), lieferung: lieferung, pins: z.Pins}
+				return &sWeg{client: client, adresse: adresse + z.Pfad, token: a.ac.Token, marke: kuerzen(z.Marke, 40), lieferung: lieferung, pins: z.Pins, auswahl: z.Auswahl}
 			}
 			return nil
 		}

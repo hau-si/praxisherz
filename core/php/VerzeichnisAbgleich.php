@@ -23,18 +23,23 @@ final class VerzeichnisAbgleich {
     /** Kennwörter des Agents (und „format“ von hier) => was die Seite sagt */
     public const GRUENDE = ['keine' => 'Auf dem T2med-Server liegt keine passende Datensicherung.', 'alt' => 'Die neueste Datensicherung ist älter als 7 Tage.', 'beschaedigt' => 'Die Datensicherung ist unvollständig.',
         'werkzeug' => 'Das Leseprogramm fehlt oder darf von Benutzern geändert werden.', 'aufbau' => 'T2med hat den Aufbau geändert. Es braucht eine neue Zuordnungsdatei.', 'werte' => 'Zu viele Angaben in der Sicherung sind unbekannt. Es braucht eine neue Zuordnungsdatei.',
-        'grenze' => 'Die Datensicherung ist zu groß oder das Lesen dauert zu lange.', 'verboten' => 'Die Zuordnungsdatei auf dem T2med-Server erlaubt das Patientenverzeichnis nicht.', 'format' => 'Die Lieferung war unvollständig oder fehlerhaft. Es wurde nichts übernommen.'];
+        'grenze' => 'Die Datensicherung ist zu groß oder das Lesen dauert zu lange.', 'verboten' => 'Die Zuordnungsdatei auf dem T2med-Server erlaubt das Patientenverzeichnis nicht.', 'format' => 'Die Lieferung war unvollständig oder fehlerhaft. Es wurde nichts übernommen.',
+        'agent' => 'Der Agent auf dem T2med-Server ist zu alt, um Patienten auszulassen. Es wurde nichts übernommen. Bitte aktualisieren Sie ihn.', 'wahl' => 'Diese Lieferung passte noch nicht zu Ihrer Auswahl der Patienten. Der T2med-Server liest noch einmal.'];
+    /** kommen nie vom Agent */
+    private const EIGENE = ['format', 'agent', 'wahl'];
     /** Warum der nächtliche Abgleich anhält und fragt */
     public const STOPP = ['erstes' => 'Der erste Abgleich wird immer von Ihnen bestätigt.', 'zuordnung' => 'Die Zuordnungsdatei auf dem T2med-Server ist neu.', 'weniger' => 'Es kommen deutlich weniger Patienten als beim letzten Mal.',
         'fehlende' => 'Auffällig viele Patienten fehlen in der Sicherung.', 'personen' => 'Hinter mehreren Patientennummern steht jetzt jemand anderes.', 'neu' => 'Es kommen auffällig viele neue Patienten.', 'geaendert' => 'Auffällig viele Angaben sind anders.',
-        'versicherung' => 'Auffällig viele Versicherungen oder HZV-Verträge sind anders.', 'gestorben' => 'Auffällig viele Patienten haben ein neues Sterbedatum.'];
+        'versicherung' => 'Auffällig viele Versicherungen oder HZV-Verträge sind anders.', 'gestorben' => 'Auffällig viele Patienten haben ein neues Sterbedatum.',
+        'wahl' => 'Sie haben geändert, welche Patienten mitkommen. Bitte sehen Sie sich die Zahlen einmal an.'];
 
     private bool $chronischKommt = false;
     /** Pins, nach denen diese Lieferung gefragt war; null = gar nicht */
     private ?array $pinwahl = null;
+    public readonly Patientenauswahl $auswahl;
 
     /** @param \Closure(bool):?Besuchsdaten $daten Angaben in hausbesuche.sqlite; false = nur, wenn es die Datei gibt */
-    public function __construct(private Database $db, private Secrets $geheim, private \Closure $daten) {}
+    public function __construct(private Database $db, private Secrets $geheim, private \Closure $daten) { $this->auswahl = new Patientenauswahl($db, $geheim); }
 
     public function schalter(): SicherungsWeg { return new SicherungsWeg($this->db, self::ART); }
 
@@ -56,7 +61,7 @@ final class VerzeichnisAbgleich {
         try { if (@file_put_contents($tmp, $inhalt) !== strlen($inhalt) || !@rename($tmp, "$d/$name")) { @unlink($tmp); throw new \RuntimeException('Der Abgleich lässt sich nicht speichern.'); } } finally { umask($alt); }
     }
     /** Alles Gelieferte löschen, auch Reste. */
-    private static function leeren(): void { foreach ([...self::dateien('*'), ...self::dateien('.*.neu')] as $f) if (is_file($f) && basename($f) !== 'sperre') @unlink($f); }
+    private static function leeren(): void { foreach ([...self::dateien('*'), ...self::dateien('.*.neu')] as $f) if (is_file($f) && !in_array(basename($f), ['sperre', 'altpatienten'], true)) @unlink($f); }
 
     /** Nur einer rechnet oder übernimmt. */
     private function sperre(callable $f): mixed {
@@ -77,11 +82,11 @@ final class VerzeichnisAbgleich {
     }
 
     /** Wirkt sofort: Was geliefert, aber nicht übernommen ist, ist weg. Übernommenes bleibt im Verzeichnis; nur Kennzeichen aus Pins enden, weil sie sonst niemand mehr aufhebt. */
-    public function ausschalten(string $wer = self::WER): void { $this->schalter()->ausschalten(); $this->pinsSetzen(false, [], $wer); $this->verwerfenAlles(); }
+    public function ausschalten(string $wer = self::WER): void { $this->schalter()->ausschalten(); $this->pinsSetzen(false, [], $wer); $this->auswahl->listeWeg(); $this->verwerfenAlles(); }
 
     /** Auch wenn alle Patienten gelöscht werden: Der nächste Abgleich fragt wieder. */
     public function verwerfenAlles(): void {
-        $this->sperre(function (): void { self::leeren(); foreach (['lauf', 'letzte', 'fehler', 'grund', 'nacht', 'schluessel'] as $k) $this->setzen($k, null); });
+        $this->sperre(function (): void { self::leeren(); Patientenauswahl::altWeg(); foreach (['lauf', 'letzte', 'fehler', 'grund', 'nacht', 'schluessel'] as $k) $this->setzen($k, null); });
     }
 
     public function nachts(): bool { return $this->wert('nacht') !== null; }
@@ -122,9 +127,39 @@ final class VerzeichnisAbgleich {
         foreach ($p['liste'] as $x) if (in_array($x['k'], $p['wahl'], true) && !in_array($x['k'], $da, true)) $neu[] = ['n' => 0] + $x;
         $this->setzen('pins', $neu);
     }
+    // ---- Welche Patienten (Patientenauswahl) --------------------------------------------------------------------------------------
+
+    /** Neue Wahl: Was nach der alten geliefert ist, gilt nicht mehr; der Agent liest neu. @param list<mixed> $aerzte */
+    public function auswahlSetzen(bool $an, string $seit, array $aerzte): bool {
+        return $this->sperre(function () use ($an, $seit, $aerzte): bool {
+            if (!$this->auswahl->setzen($an, $seit, $aerzte)) return false;
+            self::leeren(); $this->setzen('lauf', null);
+            if (in_array($this->wert('fehler')['grund'] ?? '', ['agent', 'wahl'], true)) $this->setzen('fehler', null);
+            if ($this->schalter()->conf()['an']) $this->schalter()->neu();
+            return true;
+        });
+    }
+    /** Kürzel der Ärzte mit dem nächsten Lesen holen */
+    public function auswahlListe(): void {
+        if (!$this->schalter()->conf()['an']) throw new \InvalidArgumentException('Bitte zuerst einschalten.');
+        $this->auswahl->listeHolen(); $this->schalter()->neu();
+    }
+    /** @return array{weg:int, bleibt:int} */
+    public function altEntfernen(): array {
+        return $this->sperre(function (): array {
+            $z = $this->auswahl->altEntfernen();
+            if ($z['weg'] > 0) {
+                if ($d = ($this->daten)(false)) $d->aufraeumen();
+                if ($g = $this->wert('grund')) $this->setzen('grund', ['fehlen' => max(0, $g['fehlen'] - $z['weg'])] + $g);
+            }
+            return $z;
+        });
+    }
+
     /** Zusatz zum Weg des Agents: fehlt das Feld, liest er keine Pins. */
     public function fuerAgent(string $platz): ?array {
         $w = $this->schalter()->fuerAgent($platz); $p = $this->pins();
+        if ($w !== null && ($a = $this->auswahl->fuerAgent()) !== null) $w['auswahl'] = $a;
         return $w !== null && $p['an'] ? $w + ['pins' => $p['wahl']] : $w;
     }
 
@@ -159,6 +194,9 @@ final class VerzeichnisAbgleich {
         $this->veraltet();
         $gleich = static fn(?array $x): bool => $x !== null && array_intersect_key($x, $frage) == $frage;
         $l = $this->wert('lauf');
+        // Ein älterer Agent überliest die Auswahl und schickte alle. Nach seiner Aktualisierung geht es mit derselben Sicherung weiter.
+        if ($this->auswahl->stand()['an'] && !in_array('auswahl', (array)($in['kann'] ?? []), true)) { $this->fehler('agent', $frage); return ['weiter' => false]; }
+        if (($this->wert('fehler')['grund'] ?? '') === 'agent') $this->setzen('fehler', null);
         if ($gleich($this->wert('letzte'))) { if ($this->wert('fehler') !== null) $this->setzen('fehler', null); return ['weiter' => false]; }
         if ($gleich($this->wert('fehler')) || ($gleich($l) && $l['phase'] === 'offen')) return ['weiter' => false];
         if (!$gleich($l) || $l['platz'] !== $platz) $l = $this->sperre(function () use ($frage, $platz): array {
@@ -181,6 +219,10 @@ final class VerzeichnisAbgleich {
             if ($l['phase'] !== 'empfang') return ['ok' => true];
             try {
                 $d = $this->oeffnen($in['paket'] ?? null, $l, $nr, $von);
+                if (!$this->auswahl->passt($d['auswahl'] ?? null)) {          // die Wahl wurde geändert, während der Agent las
+                    self::leeren(); $this->setzen('lauf', null); $this->fehler('wahl', array_intersect_key($l, ['zuordnung' => 1, 'kennung' => 1, 'marke' => 1]));
+                    return ['ok' => false];
+                }
                 foreach (self::dateien($id . '-*.paket') as $f) if (!str_ends_with($f, "-$von.paket")) throw new \InvalidArgumentException('Teile');
                 unset($d);
                 self::ablegen(sprintf('%s-%03d-%d.paket', $id, $nr, $von), (string)json_encode($in['paket'], JSON_THROW_ON_ERROR));
@@ -192,7 +234,7 @@ final class VerzeichnisAbgleich {
 
     private function abbruch(array $in): array {
         $g = $in['grund'] ?? null;
-        if (!is_string($g) || $g === 'format' || !isset(self::GRUENDE[$g])) throw new \InvalidArgumentException('Ungültige Anfrage.');
+        if (!is_string($g) || in_array($g, self::EIGENE, true) || !isset(self::GRUENDE[$g])) throw new \InvalidArgumentException('Ungültige Anfrage.');
         $this->fehler($g, ['marke' => $this->schalter()->conf()['marke']]);
         return ['ok' => true];
     }
@@ -221,14 +263,15 @@ final class VerzeichnisAbgleich {
         $dateien = self::dateien($l['lauf'] . '-*.paket'); sort($dateien); $kopf = null; $n = 0;
         foreach ($dateien as $i => $f) {
             $d = $this->oeffnen(json_decode((string)file_get_contents($f), true), $l, $i + 1, count($dateien));
-            $k = array_diff_key($d, ['nr' => 1, 'pins' => 1, 'patienten' => 1]);
+            $k = array_diff_key($d, ['nr' => 1, 'pins' => 1, 'kuerzel' => 1, 'patienten' => 1]);
             $this->pinwahl = $d['pinwahl'] ?? null; if (isset($d['pins']) && $this->pins()['an']) $this->pinsMerken($d['pins']);
+            if (isset($d['kuerzel'])) $this->auswahl->listeMerken($d['kuerzel']);
             if ($kopf !== null && $k !== $kopf) throw new \InvalidArgumentException('Teile');
             $kopf = $k; $n += count($d['patienten']);
             foreach ($d['patienten'] as $p) if (isset($p['chronisch'])) { $this->chronischKommt = true; break; }
             yield $d['patienten'];
         }
-        if ($n === 0) throw new \InvalidArgumentException('leer');          // eine leere Lieferung ist nie ein Stand
+        if (isset($kopf['auswahl']) ? $n !== $kopf['auswahl']['alle'] - $kopf['auswahl']['weg'] : $n === 0) throw new \InvalidArgumentException('leer');          // eine leere Lieferung ist nie ein Stand
         return $kopf;
     }
 
@@ -261,23 +304,26 @@ final class VerzeichnisAbgleich {
         try { $v = Verzeichnis::sicherungAbgleich($g, $anwenden, $wahl, $fehlende, $wer); }
         catch (\PDOException $e) { throw str_starts_with((string)$e->getCode(), '23') ? new \InvalidArgumentException('Patient doppelt') : $e; }
         $v['mehr'] = $this->zusatz($l, $anwenden, $wahl, $wer);
-        return array_diff_key($v, ['email_spalten' => 1, 'geschlecht_spalte' => 1]) + ['stand' => $g->getReturn()['stand'], 'vertraege' => $g->getReturn()['vertraege']];
+        return array_diff_key($v, ['email_spalten' => 1, 'geschlecht_spalte' => 1]) + ['stand' => $g->getReturn()['stand'], 'vertraege' => $g->getReturn()['vertraege'], 'auswahl' => $g->getReturn()['auswahl'] ?? null];
     }
 
     private function uebernehmen(array $l, string $wahl, bool $fehlende, string $wer): array {
+        $wahl_ist = $this->auswahl->kennung();
+        if ($wahl_ist !== '') $fehlende = false;          // Wer nur ausgelassen ist, ist nicht gelöscht; unterscheiden lässt es sich hier nicht
         $v = $this->rechnen($l, true, $wahl, $fehlende, $wer);
         if ($d = ($this->daten)(false)) $d->aufraeumen();          // entfernte Patienten und frühere Personen hinter einer Nummer
+        $this->auswahl->altMerken($v['alt'] ?? []); unset($v['alt']);
         $offen = $wahl === 'offen' ? $v['abweichend'] + $v['mehr']['offen'] : 0;
-        $this->setzen('grund', ['zuordnung' => $l['zuordnung'], 'zeilen' => $v['zeilen'], 'fehlen' => $fehlende ? 0 : $v['fehlen'], 'offen' => $offen]);
+        $this->setzen('grund', ['zuordnung' => $l['zuordnung'], 'zeilen' => $v['zeilen'], 'fehlen' => $fehlende ? 0 : $v['fehlen'], 'offen' => $offen] + ($wahl_ist !== '' ? ['wahl' => $wahl_ist, 'alle' => $v['auswahl']['alle']] : []));
         $this->setzen('vertraege', $v['vertraege']);
-        $zahlen = ['zeilen' => $v['zeilen'], 'neu' => $v['neu'], 'geaendert' => $v['geaendert'] + $v['ersetzt'] + ($wahl === 'offen' || $wahl === 'hand' ? 0 : $v['abweichend'] - $v['andere_eigen']), 'mehr' => $v['mehr']['zeilen'], 'offen' => $offen, 'fehlen' => $fehlende ? 0 : $v['fehlen'], 'lebt' => $v['mehr']['lebt']];
+        $zahlen = ['zeilen' => $v['zeilen'], 'neu' => $v['neu'], 'geaendert' => $v['geaendert'] + $v['ersetzt'] + ($wahl === 'offen' || $wahl === 'hand' ? 0 : $v['abweichend'] - $v['andere_eigen']), 'mehr' => $v['mehr']['zeilen'], 'offen' => $offen, 'fehlen' => $fehlende ? 0 : $v['fehlen'], 'lebt' => $v['mehr']['lebt']] + ($wahl_ist !== '' ? ['alt' => $v['auswahl']['weg']] : []);
         $this->setzen('letzte', array_intersect_key($l, ['lauf' => 1, 'zuordnung' => 1, 'kennung' => 1, 'marke' => 1]) + ['zeit' => time(), 'stand' => $v['stand'], 'zahlen' => $zahlen, 'wer' => $wer]);
         if ($offen > 0) $this->vorlegen($l, $this->rechnen($l, false, 'offen', false, ''), ['rest']);          // nur noch, was von Hand geändert ist
         else { self::leeren(); $this->setzen('lauf', null); $this->setzen('fehler', null); }
         return $v;
     }
 
-    public static function kurz(array $v): string { return $v['neu'] . ' neu, ' . ($v['geaendert'] + $v['ersetzt']) . ' geändert, ' . $v['mehr']['zeilen'] . ' mit anderer Versicherung, Anschrift oder Sterbedatum, ' . $v['fehlen'] . ' fehlen'; }
+    public static function kurz(array $v): string { return $v['neu'] . ' neu, ' . ($v['geaendert'] + $v['ersetzt']) . ' geändert, ' . $v['mehr']['zeilen'] . ' mit anderer Versicherung, Anschrift oder Sterbedatum, ' . $v['fehlen'] . ' fehlen' . (isset($v['auswahl']) ? ', ' . $v['auswahl']['weg'] . ' Altpatienten ausgelassen' : ''); }
 
     /** Gründe, vor dem Übernehmen zu fragen. @return list<string> aus STOPP */
     private function stopp(array $l, array $v): array {
@@ -285,10 +331,12 @@ final class VerzeichnisAbgleich {
         if ($g === null) return ['erstes'];
         $n = max(1, $v['zeilen']); $m = $v['mehr'];
         $viele = static fn(int $zahl, int $ab, float $anteil): bool => $zahl > max($ab, (int)($n * $anteil));
-        $weg = Verzeichnis::regeln()['fehlende'] === 'entfernen';
+        $wahl = $this->auswahl->kennung(); $weg = $wahl === '' && Verzeichnis::regeln()['fehlende'] === 'entfernen';
+        $anders = ($g['wahl'] ?? '') !== $wahl;          // dann sind andere Zahlen gewollt; gefragt wird trotzdem einmal
         return array_keys(array_filter([
-            'zuordnung' => $g['zuordnung'] !== $l['zuordnung'], 'weniger' => $viele($g['zeilen'] - $v['zeilen'], 20, 0.02), 'fehlende' => $viele($v['fehlen'] - ($weg ? 0 : $g['fehlen']), $weg ? 5 : 20, $weg ? 0.002 : 0.01),
-            'personen' => $viele($v['andere'] + $v['andere_eigen'], 3, 0.001), 'neu' => $viele($v['neu'], 50, 0.03), 'geaendert' => $viele($v['geaendert'] + max(0, $v['abweichend'] + $m['offen'] - $g['offen']) + $m['anschrift'], 50, 0.05),
+            'wahl' => $anders, 'zuordnung' => $g['zuordnung'] !== $l['zuordnung'],
+            'weniger' => !$anders && $viele(max($g['zeilen'] - $v['zeilen'], ($g['alle'] ?? 0) - ($v['auswahl']['alle'] ?? 0)), 20, 0.02), 'fehlende' => !$anders && $viele($v['fehlen'] - ($weg ? 0 : $g['fehlen']), $weg ? 5 : 20, $weg ? 0.002 : 0.01),
+            'personen' => $viele($v['andere'] + $v['andere_eigen'], 3, 0.001), 'neu' => !$anders && $viele($v['neu'], 50, 0.03), 'geaendert' => $viele($v['geaendert'] + max(0, $v['abweichend'] + $m['offen'] - $g['offen']) + $m['anschrift'], 50, 0.05),
             'versicherung' => $viele($m['versicherung'], 50, 0.05), 'gestorben' => $viele($m['gestorben'], 10, 0.005),
         ]));
     }
