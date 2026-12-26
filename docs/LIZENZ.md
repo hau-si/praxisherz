@@ -63,7 +63,7 @@ Verwaltung ─▶ Lizenzserver (daten/lizenzen.sqlite) ── unterschrieben ─
     Vorgabe Nein; Abbrechen heißt später.
   - **Was ein übernommener Praxisserver dadurch mehr kann:** Er kann eine beliebige Zuordnung anbieten, vorher nur echte. Sagt am T2med-Server jemand Ja, kann sie andere Spalten weitergeben, als das Fenster nennt. Die Prüfsumme auf der
     Seite schützt vor Verwechslung, nicht davor: Dann zeigt er auch eine passende an. Sicher ist nur der Vergleich mit der Angabe des Herstellers.
-  - **Grenzen dagegen:** Zuordnungen enthalten nie Befehle oder Abfragen; hochgeladene auch nie Ordner, Programm oder Uhrzeiten (der Agent lehnt sie sonst ab). Immer nur ein Angebot, geholt höchstens jede Minute; das Fenster öffnet nur ein
+  - **Grenzen dagegen:** Zuordnungen enthalten nie Befehle oder Abfragen (der Agent benutzt nur die Werte, die das Schema geprüft hat, auch bei doppelten Namen in der Datei); hochgeladene auch nie Ordner, Programm oder Uhrzeiten (der Agent lehnt sie sonst ab). Immer nur ein Angebot, geholt höchstens jede Minute; das Fenster öffnet nur ein
     Mensch dort. Ein Nein wird gemerkt (`sicherung-abgelehnt.json`): dieselbe Datei nie wieder, eine andere erst nach einer Stunde, nach dem dritten Nein keine mehr, bis dort jemand selbst eine Datei auswählt. Unterschriebene
     sind davon nicht betroffen.
   - **Agents bis 2.32.0** kennen den Weg nicht (Feld `hand` fehlt in ihrer Meldung) und bekommen nichts angeboten; die Seite sagt, dass der Agent zuerst aktualisiert werden muss.

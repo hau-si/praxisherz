@@ -113,6 +113,7 @@ foreach (['' => 'leer', '{' => 'keine Zuordnungsdatei', '{"art":"x"}' => 'nicht 
     $r = $hoch((string)$roh); $j = json_decode($r->body, true); check($r->status === 400 && $j['ok'] === false && str_contains($j['meldung'], $text) && !str_contains($j['meldung'], 'geheimwort'), "abgelehnt mit klarer Meldung ($text): " . $r->body);
 }
 check($hoch($klein, $c)->status === 403 && $b->post('/verwaltung/t2med/zuordnung', ['aktion' => 'hochladen', 'daten' => '%%%'])->status === 400 && !str_contains($seite(), 'value="entfernen"'), 'nur Admin, nur heile Daten');
+check($b->post('/verwaltung/t2med/zuordnung', ['csrf' => str_repeat('0', 64), 'aktion' => 'hochladen', 'daten' => base64_encode($klein)])->status === 403 && !is_file($env->config->dataDir . '/zuordnung-hand.json'), 'nur mit Marke der Sitzung');
 check($hoch($klein)->status === 200 && $auftrag() === null, 'hochgeladen, ohne Lizenzserver'); $h = $seite();
 check(str_contains($h, 'Es gilt</span> Von Hand hochgeladen: <strong>Fassung 26.12.2026') && str_contains($h, $kurz) && str_contains($h, 'nicht vom Hersteller unterschrieben') && str_contains($h, 'data-loeschen="Datei entfernen?"') && !str_contains($h, 'demo-lesen'), 'Seite zeigt Herkunft und Prüfsumme: ' . $h);
 $ablage = $env->config->dataDir . '/zuordnung-hand.json'; check((fileperms($ablage) & 0777) === 0600 && file_get_contents($ablage) === $klein, 'geschützt, unverändert');
@@ -122,7 +123,7 @@ check($holen($server, $agentHand)['zuordnung'] === ['pfad' => '/agent/zuordnung'
 check(json_decode($agent('/agent/zuordnung', [], $server['token'], $server['zert'])->body, true) === ['format' => ZuordnungDatei::FORMAT, 'inhalt' => base64_encode($klein)], 'Paket trägt keine Unterschrift');
 check(str_contains($seite(), 'holt die Zuordnung gerade'), 'Agent holt');
 $holen($server, $agentHand + ['bereit_pruef' => $hash]); $h = $seite(); check(str_contains($h, 'Nächster Schritt am T2med-Server') && substr_count($h, $kurz) === 2 && str_contains($h, 'Vergleichen Sie dort die Prüfsumme'), 'zustimmen und vergleichen');
-foreach (['abgelehnt' => 'abgelehnt', 'pause' => 'nach einer Stunde', 'gesperrt' => 'schon drei', 'aufbau' => 'nicht lesen'] as $g => $text) { $holen($server, $agentHand + ['fehler' => $g]); check(str_contains($seite(), $text), "Agent: $g"); }
+foreach (['abgelehnt' => 'abgelehnt', 'pause' => 'nach einer Stunde', 'gesperrt' => 'schon drei', 'aufbau' => 'Entweder fehlt etwas darin'] as $g => $text) { $holen($server, $agentHand + ['fehler' => $g]); check(str_contains($seite(), $text), "Agent: $g"); }
 check(!isset($holen($server, ['nummer' => 0, 'pruef' => '', 'bereit' => 0])['zuordnung']) && str_contains($h = $seite(), 'zu alt für hochgeladene Dateien') && str_contains($h, 'Praxisherz-Setup.exe'), 'Agent bis 2.32.0: erst aktualisieren');
 $holen($server, ['pruef' => $hash] + $agentHand); check(str_contains($seite(), 'eingespielt</span> auf T2MED-SERVER'), 'eingespielt');
 // Später vom Lizenzserver geladen: Die gilt, die hochgeladene nicht mehr, auch nicht nach dem Zurückziehen
@@ -136,6 +137,8 @@ check($hoch("\xEF\xBB\xBF" . $demo)->status === 200, 'mit Ordner und Programm');
 check(str_contains($h, 'Es gilt</span> Von Hand') && str_contains($h, '(ohne Ordner der Sicherungen, Leseprogramm, Uhrzeiten)') && str_contains($h, 'Sie gilt wieder, wenn Sie Ihre Datei entfernen') && str_contains($h, 'Vom Hersteller laden</button>') && !str_contains($h, 'Vom Hersteller geladen: <strong>'), 'hochgeladene gilt: ' . $h);
 check(!str_contains((string)file_get_contents($ablage), 'demo-lesen') && !isset(json_decode((string)file_get_contents($ablage))->sicherung->ordner) && ($holen($server, $agentHand)['zuordnung']['hand'] ?? false) === true, 'ohne Ordner und Programm weitergegeben');
 file_put_contents($ablage, 'x'); check($agent('/agent/zuordnung', [], $server['token'], $server['zert'])->status === 404, 'veränderte Datei geht nicht hinaus');
+// Während Praxisherz noch beim Hersteller lädt: sagen, was danach gilt
+$tun('laden'); check($hoch($klein)->status === 200 && str_contains($b->get('/verwaltung/t2med?reiter=auswertung')->body, 'Wird dabei eine Fassung geladen, gilt die.'), 'gleichzeitig laden und hochladen'); $auftrag();
 check($tun('entfernen')->status === 303 && !is_file($ablage) && !str_contains($h = $seite(), 'Von Hand hochgeladen') && $holen($server, $agentHand)['zuordnung']['nummer'] === 3, 'entfernt: Hersteller gilt wieder');
 $stand(['geladen' => ['pruef' => $hash] + $f(3, '2026-12-26'), 'hoechste' => 3]); check($hoch($klein)->status === 409 && !is_file($ablage), 'dieselbe wie vom Hersteller: nicht nötig');
 

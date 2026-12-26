@@ -49,6 +49,10 @@ final class ZuordnungDatei {
 
     /** @param array{roh: string, fassung: string, weg: list<string>} $p aus pruefen() @param int $vorher Zeit der letzten Fassung vom Lizenzserver: Kommt danach eine neue, gilt die */
     public function speichern(array $p, string $wer, int $vorher): void {
+        $this->db->transaction(fn() => $this->ablegen($p, $wer, $vorher));      // Datei und Angaben gehören zusammen, auch wenn zwei gleichzeitig hochladen
+    }
+
+    private function ablegen(array $p, string $wer, int $vorher): void {
         $neu = $this->datei() . '.neu'; @unlink($neu); $um = umask(0077);
         try {
             if (@file_put_contents($neu, $p['roh']) !== strlen($p['roh']) || !@rename($neu, $this->datei())) { @unlink($neu); throw new Problem('Die Datei ließ sich nicht speichern. Bitte noch einmal versuchen.', 500); }
@@ -57,8 +61,10 @@ final class ZuordnungDatei {
     }
 
     public function entfernen(): void {
-        $this->db->query('DELETE FROM settings WHERE key=?', [self::STAND]);
-        @unlink($this->datei());
+        $this->db->transaction(function (): void {
+            $this->db->query('DELETE FROM settings WHERE key=?', [self::STAND]);
+            @unlink($this->datei());
+        });
     }
 
     /** @return array{fassung: string, pruef: string, zeit: int, wer: string, vorher: int, weg: list<string>}|null */

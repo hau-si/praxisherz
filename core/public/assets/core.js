@@ -2991,7 +2991,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     var start = function (datei) {
       if (laeuft || !datei) return;
       laeuft = true; knopf.disabled = true; zeigen('Wird geprüft …');
-      datei.slice(0, 4096).text().then(function (anfang) {
+      datei.slice(0, 4096).text().catch(function () { throw new Error('Die Datei konnte nicht gelesen werden. Einen Ordner können Sie hier nicht hineinziehen.'); }).then(function (anfang) {
         if (anfang.indexOf('"praxisherz-auswertung-summen"') >= 0) throw new Error('Das ist die Datei mit den Summen. Bitte ziehen Sie sie unter Auswertung → Einlesen hinein.');
         if (datei.size > Number(form.getAttribute('data-max'))) throw new Error('Die Datei ist zu groß. Eine Zuordnungsdatei hat höchstens 256 KB. Bitte prüfen Sie, ob es die richtige ist.');
         return new Promise(function (gut, schlecht) {

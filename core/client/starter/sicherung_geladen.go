@@ -234,13 +234,20 @@ func (a *Agent) zuordnungAngebot(z *sZuordnungAngabe, jetzt time.Time) {
 		g.fehler = ""
 		return
 	}
+	if g.bereit != nil && g.bereit.Hand { // gilt in Praxisherz nicht mehr: nicht weiter zur Zustimmung anbieten, auch wenn das Holen der neuen scheitert
+		_ = os.Remove(geladen)
+	}
+	wollte := z.Pruef
+	if z.Hand { // dieselbe Datei, danach vom Hersteller geladen: gleich holen, nicht erst nach der Pause
+		wollte += " hand"
+	}
 	if !a.ac.Gebunden || a.mtls == nil || !pathRe.MatchString(z.Pfad) || strings.Contains(z.Pfad, "..") {
 		return
 	}
-	if g.wollte == z.Pruef && jetzt.Sub(g.versuch) < sGeladenPause || z.Hand && jetzt.Sub(g.versuch) < sHandHolen {
+	if g.wollte == wollte && jetzt.Sub(g.versuch) < sGeladenPause || z.Hand && jetzt.Sub(g.versuch) < sHandHolen {
 		return
 	}
-	g.wollte, g.versuch, g.fehler = z.Pruef, jetzt, ""
+	g.wollte, g.versuch, g.fehler = wollte, jetzt, ""
 	adresse, client := a.verbindung()
 	roh, err := paketHolen(client, adresse+z.Pfad, a.ac.Token)
 	if err != nil {

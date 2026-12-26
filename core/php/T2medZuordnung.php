@@ -58,7 +58,8 @@ final class T2medZuordnung {
         if ($s['geladen'] !== null && hash('sha256', $p['roh']) === $s['geladen']['pruef'])
             throw new Problem('Diese Datei hat Praxisherz schon vom Hersteller geladen, mit Unterschrift. ' . ($this->hochgeladen()['gilt'] ?? false ? 'Entfernen Sie die andere hochgeladene Datei, dann gilt sie wieder.' : 'Sie brauchen nichts hochzuladen.'), 409);
         $this->hand()->speichern($p, $wer, $s['zuletzt']);
-        return 'Hochgeladen.' . ($p['weg'] ? ' Weggelassen: ' . implode(', ', $p['weg']) . '. Das tragen Sie unter „Datensicherung“ ein.' : '');
+        return 'Hochgeladen.' . ($p['weg'] ? ' Weggelassen: ' . implode(', ', $p['weg']) . '. Das tragen Sie unter „Datensicherung“ ein.' : '')
+            . ($this->lizenz->stand()['wartet'] ?? false ? ' Praxisherz fragt gerade noch beim Hersteller nach. Wird dabei eine Fassung geladen, gilt die.' : '');
     }
 
     public function entfernen(): void { $this->hand()->entfernen(); }
@@ -175,7 +176,7 @@ final class T2medZuordnung {
         if ($m === false) return '<div class="error" role="note"><p><strong>Der Agent auf ' . $name . ' ist zu alt dafür.</strong> Bitte zuerst dort aktualisieren:</p>' . SicherungsSeite::anleitung() . '</div>';
         if (!$p['online']) return '<div class="notice warn" role="note">' . $name . ' ist nicht verbunden. Bitte den Rechner einschalten. Danach holt der Agent die Zuordnung von selbst.</div>';
         if ($m === null) return '<p>' . $name . ' hat sich noch nicht gemeldet. Bitte die Seite gleich noch einmal öffnen.</p>';
-        if ($m['fehler'] !== '') return '<p class="error" role="alert">Der Agent auf ' . $name . ' nimmt die Zuordnung nicht an. ' . self::ABGELEHNT[$m['fehler']] . '</p>';
+        if ($m['fehler'] !== '') return '<p class="error" role="alert">Der Agent auf ' . $name . ' nimmt die Zuordnung nicht an. ' . ($g['hand'] && $m['fehler'] === 'aufbau' ? 'Er kann diese Datei nicht lesen. Entweder fehlt etwas darin oder der Agent ist zu alt. Bitte lassen Sie sich die Datei noch einmal geben.' : self::ABGELEHNT[$m['fehler']]) . '</p>';
         if ($g['hand'] ? ($m['bereit_pruef'] ?? '') !== $g['pruef'] : $m['bereit'] !== $g['nummer']) return '<p>' . $name . ' holt die Zuordnung gerade. Das dauert meist unter einer Minute.</p>';
         return '<p><strong>Nächster Schritt am T2med-Server ' . $name . ':</strong></p>' . self::schritte()
             . ($g['hand'] ? '<p>Im Fenster steht, dass die Datei von Hand hochgeladen und nicht vom Hersteller unterschrieben ist. Vergleichen Sie dort die Prüfsumme: <code>' . self::kurz($g['pruef']) . '</code></p>' : '');

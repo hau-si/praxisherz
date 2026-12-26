@@ -71,6 +71,53 @@ func TestHandNieUnterschrieben(t *testing.T) {
 	}
 }
 
+// Doppelte Namen und Übergröße: Was der Agent benutzt, ist genau das, was das Schema geprüft hat; Eingespieltes bleibt lesbar.
+func TestHandNichtsUngeprueft(t *testing.T) {
+	datei := string(handDatei(t, "2026-12-26"))
+	doppelt := strings.Replace(datei, `"tabellen":`, `"tabellen": {"boese": {"tabelle": "--schalter=/srv/x"}}, "tabellen":`, 1)
+	if doppelt == datei {
+		t.Fatal("Beispiel passt nicht")
+	}
+	if p, err := paketOeffnen(handPaket([]byte(doppelt), nil)); err == nil && p.z.Tabellen["boese"] != nil {
+		t.Error("ungeprüfte Tabelle übernommen")
+	}
+	if _, err := paketOeffnen(handPaket([]byte(datei+strings.Repeat(" ", zuordnungMax)), nil)); err != errPaketAufbau {
+		t.Error("zu groß angenommen", err)
+	}
+}
+
+// Dieselbe Datei erst hochgeladen, dann vom Hersteller geladen: gleich die unterschriebene; die hochgeladene verschwindet auch, wenn das Holen scheitert.
+func TestHandDannHersteller(t *testing.T) {
+	k := testHersteller(t)
+	datei := handDatei(t, "2026-12-26")
+	antwort, code := handPaket(datei, nil), 200
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code); _, _ = w.Write(antwort) }))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	alterPort := AgentPort
+	AgentPort = u.Port()
+	defer func() { AgentPort = alterPort }()
+	a := &Agent{Ordner: t.TempDir(), cfg: &Config{ServerAdresse: "https://127.0.0.1"}, mtls: srv.Client()}
+	a.ac.Token, a.ac.Gebunden = "geheim", true
+	jetzt, hand := time.Now(), &sZuordnungAngabe{Pfad: "/agent/zuordnung", Pruef: pruefVoll(datei), Hand: true}
+	a.zuordnungAngebot(hand, jetzt)
+	if b := a.geladen.bereit; b == nil || !b.Hand {
+		t.Fatal("nicht geholt")
+	}
+	antwort = hPaketBauen(k, datei, 4, "2026-12-26", nil)
+	a.zuordnungAngebot(&sZuordnungAngabe{Pfad: "/agent/zuordnung", Pruef: pruefVoll(datei), Nummer: 4}, jetzt.Add(2*time.Second))
+	if b := a.geladen.bereit; b == nil || b.Hand || b.Nummer != 4 {
+		t.Fatal("wartet auf die Pause", b)
+	}
+	antwort = handPaket(datei, nil)
+	a.zuordnungAngebot(hand, jetzt.Add(2*time.Minute))
+	code = 500
+	a.zuordnungAngebot(&sZuordnungAngabe{Pfad: "/agent/zuordnung", Pruef: strings.Repeat("a", 64), Nummer: 5}, jetzt.Add(3*time.Minute))
+	if a.geladen.bereit != nil || a.status.Zuordnung != "" {
+		t.Error("überholte hochgeladene wird weiter angeboten")
+	}
+}
+
 func TestHandVomPraxisserver(t *testing.T) {
 	k := testHersteller(t)
 	eins, zwei := handDatei(t, "2026-12-26"), handDatei(t, "2026-12-27")

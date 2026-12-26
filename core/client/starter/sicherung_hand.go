@@ -55,7 +55,7 @@ func abgelehntLaden(ordner string) (n sAbgelehnt) {
 	return n
 }
 
-// grund: warum diese Datei hier nicht angenommen wird; ” = sie darf
+// grund: warum diese Datei hier nicht angenommen wird; leer = sie darf
 func (n sAbgelehnt) grund(pruef string, jetzt time.Time) string {
 	seit := jetzt.Sub(time.Unix(n.Zeit, 0))
 	switch {
