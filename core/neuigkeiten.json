@@ -9,6 +9,12 @@
         "modul": "auswertung"
       },
       {
+        "titel": "Zuschläge schneller einrichten",
+        "text": "Unter Zuschläge → Offene Fragen beantworten Sie alles mit ja oder nein auf einer Seite. Dabei steht, um welchen Betrag es ungefähr geht.",
+        "link": "/auswertung/zuschlaege?ansicht=fragen",
+        "modul": "admin"
+      },
+      {
         "titel": "Woher kommen die Daten?",
         "text": "Bei jeder Einstellung zu T2med steht jetzt die Quelle: aus der T2med-Sicherung, per FHIR, per GDT, aus einer Datei oder von Hand. Dazu sehen Sie, ob gerade gelesen wird und was zu tun ist, wenn es nicht klappt.",
         "link": "/verwaltung/t2med#woher",
