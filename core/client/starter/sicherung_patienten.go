@@ -159,6 +159,11 @@ func neueNummern() *sNummern {
 	return &sNummern{nr: map[int32]int64{}, wem: map[int64]int32{}, doppelt: map[int64]bool{}}
 }
 
+// text: für die Meldung, wenn zu vieles nicht passt
+func (n *sNummern) fehlText() string {
+	return fmt.Sprintf("%d × Patientennummer doppelt oder unlesbar (von %d)", n.fehl, n.zahl)
+}
+
 func (n *sNummern) dazu(p int32, z *sZeile, spalte int) bool {
 	n.zahl++
 	x, da, ok := z.ganz(spalte)
@@ -336,6 +341,6 @@ func (r *sRechner) quartalAusZahl(z *sZeile, spalte int) int32 {
 			return int32(x/mal*4 + q)
 		}
 	}
-	r.fehl++
+	r.falschWert(z.b(spalte))
 	return 0
 }

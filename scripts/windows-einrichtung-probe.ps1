@@ -18,3 +18,14 @@ if (Test-Path (Join-Path $env:ProgramData 'Praxisherz\client.json')) { throw 'Au
 $a = StarterRufen '--anmelden'
 if ($a.Code -ne 1 -or $a.Text -notmatch 'Fehler:') { throw "Fehler nicht gemeldet: Code $($a.Code), $($a.Text)" }
 Write-Host 'Einrichtung wartet auf das Starterprogramm und kennt Ausgabe und Ergebnis.'
+
+# Drucker auf einem Windows Server (der Prüfrechner ist einer) ohne Internetdruckclient: Meldung statt Eingriff, Druckdienst läuft durch.
+$liste = Join-Path $env:TEMP 'praxisherz-drucker-probe.json'
+[IO.File]::WriteAllText($liste, '[{"name":"vProbe","url":"http://192.0.2.10:631/printers/vProbe"}]')
+if ((Get-CimInstance Win32_OperatingSystem).ProductType -ne 1 -and !(Get-WindowsFeature -Name Internet-Print-Client).Installed) {
+    $vorher = (Get-CimInstance Win32_Service -Filter "Name='Spooler'").ProcessId
+    $text = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path (Get-Location) 'drucker-agent.ps1') -Liste $liste
+    if ($LASTEXITCODE -ne 0 -or ([string]@($text)[-1]) -notmatch '^Drucker: auf diesem Windows Server nicht') { throw "Drucker am Server: Ende $LASTEXITCODE, $text" }
+    if ((Get-CimInstance Win32_Service -Filter "Name='Spooler'").ProcessId -ne $vorher) { throw 'Druckdienst wurde neu gestartet' }
+    Write-Host 'Windows Server ohne Internetdruckclient: Druckdienst bleibt unangetastet.'
+} else { Write-Host 'Übersprungen: Der Prüfrechner hat den Internetdruckclient.' }

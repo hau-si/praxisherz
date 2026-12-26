@@ -812,3 +812,16 @@ func TestNeuerZugangWaehrendDesBetriebs(t *testing.T) {
 		t.Fatalf("nach dem Übernehmen: %v", err)
 	}
 }
+
+// Windows Server ohne „Internetdruckclient“ (Meldung des Nutzers 26.12.2026): kein Neustart des Druckdienstes, im Symbol grau statt gelb.
+func TestDruckerAufWindowsServer(t *testing.T) {
+	s := druckerSkriptText()
+	if !strings.Contains(s, druckerServerText) || strings.Index(s, druckerServerText) > strings.LastIndex(s, "\n    SpoolerNeu") {
+		t.Fatal("Prüfung auf Windows Server fehlt oder kommt nach dem Neustart des Druckdienstes")
+	}
+	jetzt := time.Now()
+	v := AnsichtBauen(Status{Zeit: jetzt.Unix(), Verbunden: true, Aufrufe: 1, Zertifikat: true, Drucker: []string{"vFax"}, DruckerOk: true, DruckerTxt: druckerServerText + " (…)"}, true, jetzt)
+	if v.Farbe != Gruen {
+		t.Fatalf("Farbe %d: %+v", v.Farbe, v.Zeilen)
+	}
+}
