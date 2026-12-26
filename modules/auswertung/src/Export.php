@@ -13,7 +13,11 @@ final class Export {
         return [$art === 'xlsx' ? self::excel($reihe, $zeilen, $kopf, $saetze) : self::pdf($reihe, $zeilen, $kopf, $saetze, $praxis), $art === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf', 'Auswertung-' . $q . '.' . $art];
     }
     /** @return list<string> */
-    private static function nichtDrin(array $x): array { $l = array_unique(array_merge([], ...array_values(array_map(static fn(array $d): array => array_column($d['fehlt'], 'was'), $x['dazu'])))); return $l ? ['Noch nicht drin, weil eine Angabe fehlt: ' . implode(', ', $l) . '.'] : []; }
+    private static function nichtDrin(array $x): array {
+        $je = []; foreach ($x['dazu'] as $d) { foreach ($d['fehlt'] as $f) $je[''][] = $f['was']; foreach ($d['fragen'] as $f) $je[$f['wo']][] = $f['was']; }
+        $l = $je[''] ?? []; unset($je['']); foreach ($je as $wo => $w) $l[] = 'offene Fragen ' . $wo . ' (' . implode(', ', array_unique($w)) . ')';
+        return $l ? ['Noch nicht drin, weil eine Angabe fehlt: ' . implode(', ', array_unique($l)) . '.'] : [];
+    }
     private static function excel(array $reihe, array $zeilen, string $kopf, array $saetze): string {
         $f = static fn(string $w, int $s): array => [$w, $s]; $aus = [[$f($kopf, Xlsx::FETT)], [], [$f('', Xlsx::KOPF), ...array_map(static fn(string $q): array => [Quartal::kurz($q), Xlsx::KOPF], array_map('strval', array_keys($reihe))), $f('zum Vorjahr', Xlsx::KOPF), $f('Dazu', Xlsx::KOPF)]]; $g = '';
         foreach ($zeilen as $z) {

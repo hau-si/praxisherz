@@ -236,8 +236,9 @@ Die Ziffer 0000 wird bei jedem Arztkontakt angesetzt. Bezahlt wird sie einmal je
 ## Was die Summen bedeuten {#summen}
 Auf der Übersicht, in Excel und im PDF steht der Umsatz **mit Zuschlägen**. Praxisherz nimmt die Zahlen aus T2med und rechnet dazu, was KV und HÄVG selbst zusetzen, zum Beispiel Vorhaltepauschale und Grundpauschalen. Sagt T2med etwas anderes, gelten die Regeln von Praxisherz.
 
-- **Was Praxisherz dazurechnet:** Ein Klick darauf zeigt jeden Posten mit Betrag, Rechenweg und Quelle.
-- **Noch nicht drin:** Hier fehlt eine Angabe. Über [[hier eintragen]] kommen Sie zum richtigen Feld.
+- **Was Praxisherz dazurechnet:** Ein Klick darauf zeigt die Summe für KV und HZV mit den drei größten Posten. Darunter lassen sich alle anderen aufklappen, jeder mit Rechenweg und Quelle.
+- **Noch nicht drin:** Hier fehlen Angaben, je Vertrag zusammengefasst, das Größte zuerst. Die Beträge sind ungefähr. Über [[hier eintragen]] oder [[beantworten]] kommen Sie zum richtigen Feld.
+- **Vergleich mit dem Vorjahr:** Fehlt in einem Quartal eine Angabe, bleibt der Posten auf beiden Seiten draußen. Ein Satz unter dem Diagramm nennt ihn. Das gilt auch für die gestrichelte Linie. Gab es einen Posten im Vorjahr noch gar nicht, zählt er als Änderung.
 - **Näherung:** Für manche früheren Quartale gibt es nicht zu jedem Posten einen Beleg. Dann steht dabei, mit den Beträgen welches Quartals gerechnet ist.
 - **Ohne Zuschläge:** Für Quartale vor dem 4. Quartal 2024 hat Praxisherz keine geprüften Beträge. Dort stehen nur die Zahlen aus T2med.
 - **Verwaltungskosten:** Sie sind nicht abgezogen. Die Abzüge stehen nur unter [[Zuschläge]].
@@ -259,7 +260,12 @@ Der Vergleich mit den Dateien und die Warnfarben rechnen weiter mit den Beträge
 Manche Ziffern setzen KV und HÄVG selbst zu. In der Statistik fehlen sie. Unter [[Zuschläge]] schätzt Praxisherz diese Beträge und zieht die Verwaltungskosten ab. Ein Klick auf eine Zeile zeigt Rechenweg und Quelle.
 
 #### Angaben eintragen
-Füllen Sie in den Einstellungen „Zuschläge der KV“ und „HZV-Pauschalen“ aus. Das kann nur der Admin.
+Unter [[Offene Fragen]] steht alles untereinander, was sich mit ja oder nein beantworten lässt. Das kann nur der Admin.
+- **Eine Antwort für alle:** Fragen mehrere HZV-Verträge dasselbe, zum Beispiel nach der VERAH, antworten Sie einmal. Ist es bei einem Vertrag anders, klappen Sie „Bei einem Vertrag anders?“ auf.
+- **Vorschlag:** Steht unter einer Frage „Wahrscheinlich“, schließt Praxisherz das aus Ihren Zahlen. Gerechnet wird erst nach Ihrer Antwort.
+- **Unsicher?** Lassen Sie die Frage frei. Sie bleibt offen, und der Posten zählt nicht mit.
+
+Ändern lässt sich alles in den Einstellungen unter „Zuschläge der KV“ und „HZV-Pauschalen“. Dort stehen auch die Zahl der Ärzte und der Laborbonus.
 
 #### Zahlen zum Quartal
 Unter [[Zahlen zum Quartal]] stehen Zahlen, die sich jedes Quartal ändern, zum Beispiel die Eingeschriebenen je HZV-Vertrag. Zahlen aus dem Vorquartal schlägt Praxisherz nur vor.
