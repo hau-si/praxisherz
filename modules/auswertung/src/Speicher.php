@@ -8,7 +8,7 @@ final class Speicher {
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     private static int $tiefe = 0;
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     /** Fassung 3, gleich wie in lib/schema.sql */
     private const PRUEFSTATISTIK = "CREATE TABLE pruefstatistik(quartal TEXT NOT NULL, art TEXT NOT NULL CHECK(art IN ('ziffern', 'gruppen')), zeit INT NOT NULL, wer TEXT NOT NULL, daten TEXT NOT NULL, PRIMARY KEY(quartal, art)) WITHOUT ROWID;";
@@ -45,7 +45,7 @@ final class Speicher {
             elseif ($fassung() < 2) $pdo->exec("ALTER TABLE einlesungen ADD COLUMN quelle TEXT NOT NULL DEFAULT 'datei'; ALTER TABLE einlesungen ADD COLUMN inhalt TEXT NOT NULL DEFAULT ''; ALTER TABLE einlesungen ADD COLUMN zuordnung TEXT NOT NULL DEFAULT ''; ALTER TABLE einlesungen ADD COLUMN offen INT NOT NULL DEFAULT 0;
                 ALTER TABLE zeilen ADD COLUMN offen INT NOT NULL DEFAULT 0; CREATE TABLE sicherung(quartal TEXT PRIMARY KEY, daten TEXT NOT NULL) WITHOUT ROWID; PRAGMA user_version=2;");
             if ($fassung() === 2) $pdo->exec(self::PRUEFSTATISTIK);
-            self::landUebernehmen($pdo);
+            self::landUebernehmen($pdo); self::leereHaken($pdo);
             $pdo->exec('PRAGMA user_version=' . self::VERSION);
             $pdo->exec('COMMIT');
         } catch (\Throwable $e) {
@@ -61,6 +61,12 @@ final class Speicher {
         $neu = $pdo->prepare('INSERT OR IGNORE INTO einstellungen(name, wert) VALUES(?, ?)');
         if ($land !== '') { $neu->execute(['land', (string)json_encode(['id' => $land, 'name' => $land])]); if (($w['hzv'] ?? null) === '') $neu->execute(['vertraege', (string)json_encode([$land => []])]); }
         $pdo->exec("DELETE FROM einstellungen WHERE name IN ('kv', 'hzv')");
+    }
+
+    /** Fassung 5: Bis dahin speicherte jedes Formular auch leere Haken als „nein“, obwohl niemand geantwortet hatte. Sie gelten wieder als offen; gerechnet wird gleich. Der Videoabschlag war ab Werk an, dort bleibt das „nein“. */
+    private static function leereHaken(\PDO $pdo): void {
+        $a = json_decode((string)$pdo->query("SELECT wert FROM einstellungen WHERE name = 'angaben'")->fetchColumn(), true); if (!is_array($a)) return;
+        $pdo->prepare("UPDATE einstellungen SET wert = ? WHERE name = 'angaben'")->execute([(string)json_encode((object)array_filter($a, static fn(mixed $w, string $n): bool => $w !== false || $n === 'videoabschlag', ARRAY_FILTER_USE_BOTH), JSON_UNESCAPED_UNICODE)]);
     }
 
     /** Alles oder nichts; verschachtelt erlaubt. */

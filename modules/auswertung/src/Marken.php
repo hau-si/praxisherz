@@ -31,8 +31,8 @@ final class Marken {
         $a = $b = []; $qs = [];
         foreach ($reihe as $q => $x) {
             $v = Quartal::minus((string)$q, 4);
-            if ($q < $marke || $v >= $marke || !isset($reihe[$v]) || Kennzahlen::aenderung($k, $x, $reihe[$v]) === null) continue;
-            $a[] = $reihe[$v]['w'][$k]; $b[] = $x['w'][$k]; $qs[] = (string)$q;
+            if ($q < $marke || $v >= $marke || !isset($reihe[$v]) || ($p = Kennzahlen::paar($k, $x, $reihe[$v])) === null) continue;
+            $a[] = $p['b']; $b[] = $p['a']; $qs[] = (string)$q;
         }
         return $a ? ['vorher' => array_sum($a) / count($a), 'danach' => array_sum($b) / count($b), 'quartale' => $qs] : null;
     }

@@ -10,6 +10,10 @@
 - **Fehlende Beträge werden ergänzt,** wo ein veröffentlichter Preis bekannt ist: Ziffern der BKK Bayern, 86 Impfziffern der BAHN-BKK, Wegepauschalen der KV Bayern. Preise für Impfungen der KV Bayern und der BKK zeigt die KVB nur nach Anmeldung; die tragen Sie unter Einstellungen → „Eigene Beträge je Ziffer“ ein.
 - **GOÄ ohne Rechnung** wird mit den üblichen Sätzen geschätzt und zählt nicht zum Umsatz.
 - **Frühere Quartale** rechnen ab dem 4. Quartal 2024 mit den Beträgen von damals. Wo ein Beleg fehlt, steht „Näherung“ dabei.
+- **Vergleich mit dem Vorjahr trotz fehlender Angaben:** Was in einem Quartal fehlt, bleibt auf beiden Seiten draußen, und ein Satz nennt es. Neue Zuschläge zählen als Änderung. Das gilt auch für Fallwerte, Verlauf, Excel, PDF und „Zuschläge“.
+- **Neu: Zuschläge → Offene Fragen.** Alle Ja/Nein-Fragen stehen auf einer Seite, mit ungefährem Betrag und einem Speichern-Knopf. Was mehrere Verträge fragen, beantworten Sie einmal. Hinweise aus Ihren Zahlen stehen als Vorschlag dabei; gerechnet wird erst nach Ihrer Antwort.
+- **Einmal neu gefragt:** Leere Haken aus früheren Einstellungen galten als „nein“. Sie stehen jetzt wieder unter „Offene Fragen“. Schätzung und Umsatz ändern sich dadurch nicht.
+- „Was Praxisherz dazurechnet“ ist kürzer: Summe für KV und HZV mit den drei größten Posten, der Rest zum Aufklappen.
 - **Patienten:** Die Seite zeigt, ob gerade gelesen wird oder woran es liegt, und erneuert sich von selbst. Bei Einlesen und Einstellungen steht die Quelle der Daten.
 - Wer die Zuordnungsdatei unter „Einlesen“ hineinzieht, erfährt, wohin sie gehört.
 - Nicht auf der VM geprüft.

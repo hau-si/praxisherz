@@ -18,6 +18,9 @@ final class Kennzahlen {
     ];
     /** Je 100 KV-Fälle höchstens so viele bezahlte Gespräche: 64 von 128 Punkten je Fall */
     public const GESPRAECH = 0.5;
+    /** Teile, aus denen eine Kennzahl besteht; Fallwerte zusätzlich mit dem Nenner */
+    private const TEILE = ['umsatz' => ['kv', 'hzv', 'goae', 'bg'], 'umsatz_t2' => ['kv', 'hzv', 'goae', 'bg'], 'kv' => ['kv'], 'hzv' => ['hzv'], 'privat' => ['goae'], 'bg' => ['bg'], 'je_kasse' => ['kv', 'hzv'], 'kv_fall' => ['kv'], 'hzv_pat' => ['hzv']];
+    private const FALLWERT = ['kv_fall', 'je_kasse', 'hzv_pat'];
     private const FAELLE = ['VP' => ['03000-03005'], 'VS' => ['03100', '03103', '03104'], 'VF' => ['03110', '03113', '03114'], 'folge' => ['88230']];
 
     /** Name einer Kennzahl; die Grenze der HZV gehört zu einem Vertrag und heißt nach ihm */
@@ -33,7 +36,7 @@ final class Kennzahlen {
         return $aus;
     }
 
-    /** @return array{q:string, da:bool, laufend:bool, w:array<string,int|float|null>, art:array<string,string>, grenzen:array<string,array<string,mixed>>, zahl:array{hzv:?int, privat:?int}, neu:?int, weg:?int, n:array<string,int>, dazu:array<string,array<string,mixed>>} art = woraus gerechnet; verschieden heißt: nicht vergleichbar */
+    /** @return array{q:string, da:bool, laufend:bool, w:array<string,int|float|null>, art:array<string,string>, grenzen:array<string,array<string,mixed>>, zahl:array{hzv:?int, privat:?int}, neu:?int, weg:?int, n:array<string,int>, dazu:array<string,array<string,mixed>>, neben:array<string,array<string,mixed>>, nenner:array<string,int>} art = woraus gerechnet; verschieden heißt: nicht vergleichbar. dazu = Zuschlaege::umsatz(), neben = dasselbe für Privat und BG */
     public static function quartal(string $q, bool $zuschlaege = false): array {
         $e = []; $z = []; $zu = $zuschlaege && Zahl::$geld ? new Zuschlaege($q) : null;
         foreach (array_keys(Statistik::BEREICHE) as $b) if (($x = Einlesen::aktiv($q, $b)) !== null) {
@@ -41,24 +44,24 @@ final class Kennzahlen {
             $l = $zu->zeilen[$b] ?? Preisliste::zeilen($x); $e[$b] = Preisliste::einlesung($x, $l);
             $z[$b] = array_map(static fn(array $l): array => ['ziffer' => (string)$l['ziffer'], 'vertrag' => (string)$l['vertrag'], 'anzahl' => (int)$l['anzahl'], 'summe' => (int)$l['summe'], 'punkte' => 0], $l);
         }
-        return self::rechnen($q, $e, $z, Sicherung::quartal($q), Angaben::quartal($q), Angaben::dauerhaft(), Regelwerk::mitHzv(), $zu?->umsatz() ?? []);
+        return self::rechnen($q, $e, $z, Sicherung::quartal($q), Angaben::quartal($q), Angaben::dauerhaft(), Regelwerk::mitHzv(), $zu?->umsatz() ?? [], $zu !== null && isset($e['goae']) ? Zuschlaege::ziffern(Preisliste::zeilen($e['goae'])) : []);
     }
 
     /**
      * Nur Rechnen, ohne Datenbank. @param array<string,array<string,mixed>> $e Bereich → Einlesung @param array<string,list<array<string,mixed>>> $z ebm und hzv: Zeilen
-     * @param array<string,mixed> $s aus der Sicherung @param array<string,mixed> $hand Zahlen zum Quartal @param array<string,mixed> $dauer dauerhafte Angaben @param array<string,array<string,mixed>> $zu Zuschlaege::umsatz(), leer = nur die Statistik
+     * @param array<string,mixed> $s aus der Sicherung @param array<string,mixed> $hand Zahlen zum Quartal @param array<string,mixed> $dauer dauerhafte Angaben @param array<string,array<string,mixed>> $zu Zuschlaege::umsatz(), leer = nur die Statistik @param array<string,mixed> $goae Zuschlaege::ziffern() der GOÄ
      */
-    public static function rechnen(string $q, array $e, array $z, array $s, array $hand, array $dauer, bool $hzv, array $zu = []): array {
+    public static function rechnen(string $q, array $e, array $z, array $s, array $hand, array $dauer, bool $hzv, array $zu = [], array $goae = []): array {
         $w = array_fill_keys(array_keys(self::REIHEN), null); $art = array_fill_keys(array_keys(self::REIHEN), ''); $g = []; $n = [];
         $t = ['ebm' => 'kv', 'hzv' => 'hzv']; $summe = static fn(string $b): ?int => isset($e[$b]) ? (int)($zu[$t[$b] ?? '']['summe'] ?? $e[$b]['summe']) : null;
-        // Kennt Praxisherz einen Betrag nicht oder fehlt eine Angabe, ist die Zahl anders gerechnet als eine vollständige
-        $offen = static fn(string ...$b): string => implode('', array_map(static fn(string $x): string => (isset($zu[$t[$x] ?? '']) ? '[' . $zu[$t[$x]]['art'] . ']' : '') . ((int)($zu[$t[$x] ?? '']['offen'] ?? $e[$x]['offen'] ?? 0) > 0 ? '+' : ''), $b));
+        // Mit Zuschlägen vergleicht paar() Posten für Posten. Ohne sie gilt: Fehlt ein Betrag, ist die Zahl anders gerechnet als eine vollständige
+        $offen = static fn(string ...$b): string => $zu ? '' : implode('', array_map(static fn(string $x): string => (int)($e[$x]['offen'] ?? 0) > 0 ? '+' : '', $b)); $teileDa = $zu ? '' : implode(',', array_keys($e)) . (isset($s['bg']) ? ',bg' : '');
         [$w['kv'], $w['hzv'], $w['privat']] = [$summe('ebm'), $summe('hzv'), $summe('goae')];
         foreach (['kv' => 'ebm', 'hzv' => 'hzv', 'privat' => 'goae'] as $k => $b) $art[$k] = $offen($b);
-        $w['bg'] = ($s['bg']['n'] ?? 0) > 0 ? (int)$s['bg']['s'] : null; $art['bg'] = ($s['bg']['o'] ?? 0) > 0 ? '+' : '';
+        $w['bg'] = ($s['bg']['n'] ?? 0) > 0 ? (int)$s['bg']['s'] : null; $art['bg'] = !$zu && ($s['bg']['o'] ?? 0) > 0 ? '+' : '';
         // Zusammen nur aus dem, was da ist; verglichen wird nur mit einem Quartal, in dem dieselben Teile da sind
-        if ($e) { $w['umsatz'] = (int)$w['kv'] + (int)$w['hzv'] + (int)$w['privat'] + (int)$w['bg']; $art['umsatz'] = implode(',', array_keys($e)) . (isset($s['bg']) ? ',bg' : '') . $offen('ebm', 'hzv', 'goae') . $art['bg'];
-            if ($zu) { $w['umsatz_t2'] = (int)($zu['kv']['t2'] ?? 0) + (int)($zu['hzv']['t2'] ?? 0) + (int)$w['privat'] + (int)$w['bg']; $art['umsatz_t2'] = implode(',', array_keys($e)) . (isset($s['bg']) ? ',bg' : ''); } }
+        if ($e) { $w['umsatz'] = (int)$w['kv'] + (int)$w['hzv'] + (int)$w['privat'] + (int)$w['bg']; $art['umsatz'] = $teileDa . $offen('ebm', 'hzv', 'goae') . $art['bg'];
+            if ($zu) { $w['umsatz_t2'] = (int)($zu['kv']['t2'] ?? 0) + (int)($zu['hzv']['t2'] ?? 0) + (int)$w['privat'] + (int)$w['bg']; } }
 
         // ---- Fälle und Patienten
         $ebm = isset($z['ebm']) ? new Zaehler($z['ebm']) : null; $h = isset($z['hzv']) ? new Zaehler($z['hzv'], true) : null; $f = null; $zaehlt = null; $fArt = ''; $grund = '';
@@ -77,12 +80,13 @@ final class Kennzahlen {
         if ($hzv && $da !== null && (int)$w['kasse'] >= $da && $w['kasse'] > 0) { $w['hzv_anteil'] = $da / $w['kasse'] * 100; $art['hzv_anteil'] = $art['kasse'] . $daArt; }
 
         // ---- Euro je Patient
+        $nenner = []; $neben = [];
         // KV-Fälle der HZV-Patienten tragen fast nur Kennnummern (88192, 88194) ohne Betrag; mitgezählt sähe jeder andere Fall zu klein aus.
         $ohne = $fArt === 'sicherung' ? (int)($f['hzv'] ?? 0) : 0; $teil = (int)$w['faelle'] - $ohne; $ti = (int)($zu['kv']['ti'] ?? 0);      // Die TI-Pauschale bekommt die Praxis, nicht der Fall
-        if ($w['kv'] !== null && $teil > 0) { $w['kv_fall'] = intdiv($w['kv'] - $ti, $teil); $art['kv_fall'] = $fArt . ($ohne > 0 ? '-hzv' : '') . $offen('ebm'); }
-        if ($w['kasse'] > 0 && $w['kv'] !== null && ($w['hzv'] !== null || !$hzv || $da === 0)) { $w['je_kasse'] = intdiv($w['kv'] - $ti + (int)$w['hzv'], $w['kasse']); $art['je_kasse'] = $art['kasse'] . $offen('ebm', 'hzv'); }
+        if ($w['kv'] !== null && $teil > 0) { $w['kv_fall'] = intdiv($w['kv'] - $ti, $teil); $art['kv_fall'] = $fArt . $offen('ebm'); $nenner['kv_fall'] = $teil; }
+        if ($w['kasse'] > 0 && $w['kv'] !== null && ($w['hzv'] !== null || !$hzv || $da === 0)) { $w['je_kasse'] = intdiv($w['kv'] - $ti + (int)$w['hzv'], $w['kasse']); $art['je_kasse'] = $art['kasse'] . $offen('ebm', 'hzv'); $nenner['je_kasse'] = (int)$w['kasse']; }
         if (isset($hand['hzv_satz'])) { $w['hzv_pat'] = (int)round($hand['hzv_satz'] * Zahl::EURO); $art['hzv_pat'] = 'haevg'; }
-        elseif ($w['hzv'] !== null && $da > 0) { $w['hzv_pat'] = intdiv($w['hzv'], $da); $art['hzv_pat'] = 'statistik' . $daArt . $offen('hzv'); }
+        elseif ($w['hzv'] !== null && $da > 0) { $w['hzv_pat'] = intdiv($w['hzv'], $da); $art['hzv_pat'] = 'statistik' . $daArt . $offen('hzv'); $nenner['hzv_pat'] = (int)$da; }
 
         // ---- Chroniker: Patienten mit Chronikerziffer an allen, die da waren
         $gr = static fn(string $id): ?int => ($x = array_filter($s['gruppen'] ?? [], static fn(array $y): bool => $y['id'] === $id)) ? array_sum(array_column($x, 'patienten')) : null;
@@ -116,7 +120,10 @@ final class Kennzahlen {
                 if ($prozent !== null) $g['psycho_aok'] = ['ist' => $x, 'patienten' => $p, 'hoechstens' => intdiv($p * $prozent, 100), 'frei' => intdiv($p * $prozent, 100) - $x, 'prozent' => $prozent, 'name' => $grenze['name'], 'ziffern' => $grenze['ziffern']];
             }
         }
-        return ['q' => $q, 'da' => $e !== [], 'laufend' => (bool)array_filter($e, static fn(array $x): bool => (int)$x['voll'] !== 1), 'w' => $w, 'art' => $art, 'grenzen' => $g, 'zahl' => ['hzv' => $da === null ? null : (int)$da, 'privat' => $pf], 'neu' => isset($s['hzv']) && $s['hzv'] ? array_sum(array_column($s['hzv'], 'neu')) : null, 'weg' => isset($s['hzv']) && $s['hzv'] ? array_sum(array_column($s['hzv'], 'weg')) : null, 'n' => $n, 'dazu' => $zu];
+        $leer = ['ti' => 0, 'gerechnet' => true, 'werte' => [], 'luecken' => [], 'namen' => [], 'ohne' => []];
+        if ($w['privat'] !== null) $neben['goae'] = ['summe' => $w['privat'], 't2' => $w['privat']] + $leer + $goae + ['offen' => 0, 'gross' => false, 'ziffern' => []];
+        if (isset($s['bg'])) { $o = (int)($s['bg']['o'] ?? 0); $alle = (int)($s['bg']['n'] ?? 0); $neben['bg'] = ['summe' => (int)$w['bg'], 't2' => (int)$w['bg'], 'offen' => $o, 'gross' => $o > 0 && $o * 100 >= $alle, 'ziffern' => ['bg' => [(int)$w['bg'], $o, 'BG', $alle]]] + $leer; }
+        return ['q' => $q, 'da' => $e !== [], 'laufend' => (bool)array_filter($e, static fn(array $x): bool => (int)$x['voll'] !== 1), 'w' => $w, 'art' => $art, 'grenzen' => $g, 'zahl' => ['hzv' => $da === null ? null : (int)$da, 'privat' => $pf], 'neu' => isset($s['hzv']) && $s['hzv'] ? array_sum(array_column($s['hzv'], 'neu')) : null, 'weg' => isset($s['hzv']) && $s['hzv'] ? array_sum(array_column($s['hzv'], 'weg')) : null, 'n' => $n, 'dazu' => $zu, 'neben' => $neben, 'nenner' => $nenner];
     }
 
     /** Chronikerziffern aller Verträge, jeder mit seiner eigenen Ziffer */
@@ -127,14 +134,74 @@ final class Kennzahlen {
     }
 
     // ---- Vergleichen
-    /** Änderung zum anderen Quartal: Prozent, bei Anteilen Punkte. null = nicht vergleichbar (läuft noch, fehlt, anders gerechnet) */
-    public static function aenderung(string $k, array $a, ?array $b): ?float {
-        if ($b === null || $a['laufend'] || $b['laufend'] || $a['w'][$k] === null || $b['w'][$k] === null || $a['art'][$k] !== $b['art'][$k]) return null;
-        if (self::REIHEN[$k][2] === 'prozent') return $a['w'][$k] - $b['w'][$k];
-        return $b['w'][$k] > 0 ? ($a['w'][$k] / $b['w'][$k] - 1) * 100 : null;
+    /**
+     * Zwei Quartale mit gleichem Inhalt: Was in einem nur mangels Angabe oder Betrag fehlt, bleibt auf beiden Seiten draußen; was es im anderen nach den Regeln noch nicht gab, ist eine echte Änderung und zählt.
+     * null = nicht vergleichbar: läuft noch (außer mit $laufend), Zahl fehlt, Fälle oder Patienten aus verschiedenen Quellen, eines ganz ohne Zuschläge.
+     * @return array{a:int|float, b:int|float, ohne:list<array{name:string, was:string, q:string, a:int, b:int}>}|null
+     */
+    public static function paar(string $k, array $a, ?array $b, bool $laufend = false): ?array {
+        if ($b === null || (!$laufend && ($a['laufend'] || $b['laufend'])) || $a['w'][$k] === null || $b['w'][$k] === null || $a['art'][$k] !== $b['art'][$k]) return null;
+        $gleich = ['a' => $a['w'][$k], 'b' => $b['w'][$k], 'ohne' => []];
+        if (!isset(self::TEILE[$k]) || $a['art'][$k] === 'haevg' || (!$a['dazu'] && !$b['dazu'])) return $gleich;
+        if (!$a['dazu'] || !$b['dazu']) return null;
+        $fall = in_array($k, self::FALLWERT, true); $sa = $sb = 0; $ohne = []; $da = false; $was = $k === 'umsatz_t2' ? 't2' : 'summe';
+        foreach (self::TEILE[$k] as $t) {
+            $x = $a['dazu'][$t] ?? $a['neben'][$t] ?? null; $y = $b['dazu'][$t] ?? $b['neben'][$t] ?? null;
+            if ($x === null && $y === null) continue;
+            if ($x === null || $y === null) {
+                // Keine HZV-Patienten heißt wirklich 0; sonst weiß niemand, ob die Zahlen nur fehlen
+                if ($t === 'hzv' && ($x === null ? $a : $b)['zahl']['hzv'] === 0) { $sa += (int)($x[$was] ?? 0); $sb += (int)($y[$was] ?? 0); continue; }
+                $n = ($x ?? $y)[$was]; if ($n !== 0) $ohne[] = ['name' => ['kv' => 'KV', 'hzv' => 'HZV', 'goae' => 'Privat', 'bg' => 'BG'][$t], 'was' => 'Zahlen aus T2med', 'q' => ($x === null ? $a : $b)['q'], 'a' => $x === null ? 0 : $n, 'b' => $y === null ? 0 : $n];
+                continue;
+            }
+            if ($x['gerechnet'] !== $y['gerechnet']) return null;
+            $da = true; $sa += $x[$was]; $sb += $y[$was]; if ($k === 'umsatz_t2') continue;
+            if ($fall) { $sa -= $x['ti']; $sb -= $y['ti']; }
+            foreach (self::draussen($x, $y, $a['q'], $b['q']) as $o) if (!$fall || $o['name'] !== 'TI-Pauschale') { $ohne[] = $o; $sa -= $o['a']; $sb -= $o['b']; }
+        }
+        if (!$da) return null;
+        if (!$ohne) return $gleich;
+        usort($ohne, static fn(array $x, array $y): int => max(abs($y['a']), abs($y['b'])) <=> max(abs($x['a']), abs($x['b'])));
+        return ['a' => $fall ? intdiv($sa, $a['nenner'][$k]) : $sa, 'b' => $fall ? intdiv($sb, $b['nenner'][$k]) : $sb, 'ohne' => $ohne];
     }
-    /** Beide Zahlen sind da, aber verschieden gerechnet: Dann sagt die Seite, warum sie nicht vergleicht. */
-    public static function anders(string $k, array $a, ?array $b): bool { return $b !== null && !$a['laufend'] && !$b['laufend'] && $a['w'][$k] !== null && $b['w'][$k] !== null && $a['art'][$k] !== $b['art'][$k]; }
+    /**
+     * Was beim Vergleich eines Teils (KV oder HZV) auf beiden Seiten draußen bleibt. a und b = Betrag, der wegfällt; za und zb = davon Zuschlag; q = Quartal, in dem etwas fehlt; was = was fehlt.
+     * @return list<array{name:string, was:string, q:string, a:int, b:int, za:int, zb:int}>
+     */
+    public static function draussen(array $x, array $y, string $qx, string $qy): array {
+        $aus = []; $weg = [];
+        foreach ([[$x, $y, $qx], [$y, $x, $qy]] as $i => [$l, $v, $q]) {
+            $paar = static fn(int $hier, int $dort): array => $i === 0 ? ['a' => $hier, 'b' => $dort] : ['a' => $dort, 'b' => $hier];
+            // Nur, wo das andere Quartal einen Betrag hat: Sonst gab es den Posten dort nicht, oder er fehlt in beiden
+            foreach ($l['luecken'] as $id => $was) if (!isset($v['luecken'][$id]) && ($n = $v['werte'][$id] ?? [0, 0]) !== [0, 0]) {
+                $m = $l['werte'][$id] ?? [0, 0]; $z = $paar($m[0], $n[0]); $weg[$id] = 1;
+                $aus[] = ['name' => $v['namen'][$id] ?? (string)$id, 'was' => $was, 'q' => $q] + $paar(array_sum($m), array_sum($n)) + ['za' => $z['a'], 'zb' => $z['b']];
+            }
+            // Zahl fehlt in beiden, T2med nennt aber nur im anderen Quartal einen Betrag
+            foreach ($l['luecken'] as $id => $was) if (isset($v['luecken'][$id]) && ($l['werte'][$id][1] ?? 0) === 0 && ($n = $v['werte'][$id] ?? [0, 0])[1] !== 0) {
+                $m = $l['werte'][$id] ?? [0, 0]; $z = $paar($m[0], $n[0]); $weg[$id] = 1; $aus[] = ['name' => $v['namen'][$id] ?? (string)$id, 'was' => $was, 'q' => $q] + $paar(array_sum($m), array_sum($n)) + ['za' => $z['a'], 'zb' => $z['b']];
+            }
+            foreach ($l['ohne'] as $vertrag) {
+                $s = 0; foreach ($v['werte'] as $id => $n) if (str_starts_with((string)$id, $vertrag . '.') && !isset($weg[$id])) $s += $n[0];
+                if ($s !== 0) { $z = $paar(0, $s); $aus[] = ['name' => 'Pauschalen ' . (new Gruppen())->vertrag($vertrag), 'was' => 'Regeln für diesen Vertrag', 'q' => $q] + $z + ['za' => $z['a'], 'zb' => $z['b']]; }
+            }
+            if (!$l['gross']) continue;
+            // Leistungen ohne Betrag: mit dem Preis des anderen Quartals geschätzt, wenn dort ein kleinerer Teil fehlt; unter 1 % des Umsatzes stören sie nicht
+            $z = array_filter($l['ziffern'], static fn(array $n, string|int $id): bool => isset($v['ziffern'][$id]) && $v['ziffern'][$id][0] !== 0 && $n[1] * $v['ziffern'][$id][3] > $v['ziffern'][$id][1] * $n[3], ARRAY_FILTER_USE_BOTH); $s = 0.0;
+            foreach ($z as $id => $n) $s += $n[1] * $v['ziffern'][$id][0] / max(1, $v['ziffern'][$id][3] - $v['ziffern'][$id][1]);
+            if ($s * 100 < $l['summe']) continue;
+            foreach ($z as $id => $n) $aus[] = ['name' => $n[2], 'was' => 'Betrag je Leistung', 'q' => $q] + $paar($n[0], $v['ziffern'][$id][0]) + ['za' => 0, 'zb' => 0];
+        }
+        return $aus;
+    }
+    /** Änderung zum anderen Quartal: Prozent, bei Anteilen Punkte. null = nicht vergleichbar */
+    public static function aenderung(string $k, array $a, ?array $b): ?float {
+        if (($p = self::paar($k, $a, $b)) === null) return null;
+        if (self::REIHEN[$k][2] === 'prozent') return $p['a'] - $p['b'];
+        return $p['b'] > 0 ? ($p['a'] / $p['b'] - 1) * 100 : null;
+    }
+    /** Beide Zahlen sind da, aber nicht vergleichbar: Dann sagt die Seite, warum. */
+    public static function anders(string $k, array $a, ?array $b): bool { return $b !== null && !$a['laufend'] && !$b['laufend'] && $a['w'][$k] !== null && $b['w'][$k] !== null && self::paar($k, $a, $b) === null; }
     /** Zahl aus T2med neben der Hauptzahl; null = keine oder dieselbe */
     public static function ausT2med(string $k, array $x): ?int {
         $d = $x['dazu']; $w = match ($k) { 'umsatz' => $x['w']['umsatz_t2'], 'kv', 'hzv' => $d[$k]['t2'] ?? null, default => null };

@@ -4,13 +4,13 @@ namespace PraxisherzAuswertung;
 
 /**
  * Was die Praxis für „Dazu kommt voraussichtlich“ angibt. Dauerhafte Angaben stehen unter Einstellungen (Einst „angaben“), solche, die sich jedes Quartal ändern, beim Quartal (Einst „quartal:2026-4“).
- * Leer heißt „nicht angegeben“, Schalter sind ab Werk aus; nur der Videoabschlag ist an, damit nichts zu hoch gerechnet wird. Beträge: Rechnung „eigene“ (Einst „betraege“).
+ * Leer heißt „nicht angegeben“; eine Ja/Nein-Frage ohne Antwort zählt wie nein, steht aber überall als offen da. Nur der Videoabschlag ist ab Werk an, damit nichts zu hoch gerechnet wird. Beträge: Rechnung „eigene“ (Einst „betraege“).
  */
 final class Angaben {
     /**
      * Dauerhaft: Feld → [Gruppe, Art, Beschriftung, Hilfe, wann fragen, Vorgabe/Auswahl]; wann: leer = immer, * = mit HZV, sonst nur, wenn ein Vertrag der Praxis diesen Schalter benutzt.
      * Was nur ein Vertrag wissen will, steht in dessen Paket („angaben“).
-     * Arten: ganz, komma (mit höchstem Wert), ja (Schalter), wahl
+     * Arten: ganz, komma (mit höchstem Wert), ja (ja oder nein; mit Vorgabe true ein Haken), wahl
      */
     public const FELDER = [
         'aerzte' => ['Praxis', 'komma', 'Zahl der Ärzte', 'Nach Tätigkeitsumfang, eine halbe Stelle zählt 0,5. Leer bedeutet 1.', [], 50],
@@ -26,9 +26,9 @@ final class Angaben {
         'rsv' => ['Zuschläge', 'ja', 'Zuschlag 01942 zur RSV-Prophylaxe rechnen', 'Nur, wenn der Antikörper nicht über den Sprechstundenbedarf bezogen werden kann.', [], false],
         'zone' => ['Zuschläge', 'ja', 'Fehlende Wegepauschalen als kürzeste Zone rechnen', 'Trägt niemand eine Zone ein, ergänzt die KV die 40220.', [], false],
         'videoabschlag' => ['Zuschläge', 'ja', 'Abschlag für Fälle nur mit Video rechnen', '20 % weniger auf die Versichertenpauschale. Ausschalten, wenn T2med das schon abzieht.', [], true],
-        'verah_std' => ['Personal', 'wahl', 'VERAH: Wochenstunden', 'Gemeldet bei der HÄVG.', ['*'], ['1' => 'unter 19', '19' => '19 bis 27', '28' => '28 bis 35', '36' => 'ab 36']],
+        'verah_std' => ['Personal', 'wahl', 'VERAH: Wochenstunden', 'Gemeldet bei der HÄVG.', ['*'], ['0' => 'niemand gemeldet', '1' => 'unter 19', '19' => '19 bis 27', '28' => '28 bis 35', '36' => 'ab 36']],
         'verah_seit' => ['Personal', 'quartal', 'VERAH gemeldet im', 'Zählt ab dem Quartal danach. Leer bedeutet: schon länger.', ['*'], null],
-        'pcm_std' => ['Personal', 'wahl', 'PCM oder PA: Wochenstunden', 'Nicht dieselbe Person wie die VERAH.', ['pcm'], ['1' => 'unter 19', '19' => '19 bis 27', '28' => '28 bis 35', '36' => 'ab 36']],
+        'pcm_std' => ['Personal', 'wahl', 'PCM oder PA: Wochenstunden', 'Nicht dieselbe Person wie die VERAH.', ['pcm'], ['0' => 'niemand gemeldet', '1' => 'unter 19', '19' => '19 bis 27', '28' => '28 bis 35', '36' => 'ab 36']],
         'pcm_seit' => ['Personal', 'quartal', 'PCM oder PA gemeldet im', 'Zählt ab dem Quartal danach. Leer bedeutet: schon länger.', ['pcm'], null],
         'psycho' => ['Gemeldet', 'ja', 'Psychosomatik gemeldet', 'Zählt ab dem Quartal nach der Meldung.', ['psycho'], false],
         'verband' => ['Gemeldet', 'ja', 'Mitglied im Hausärzteverband', 'Mitglieder zahlen weniger Verwaltungskosten.', ['*'], false],
@@ -84,6 +84,41 @@ final class Angaben {
         }
         return array_filter($aus, static fn(array $f): bool => $ort === '' || self::ORT[$f[0]] === $ort);
     }
+    // ---- Ja/Nein-Fragen
+    /** Fragen, die mehrere Verträge stellen; eine Antwort für alle, je Vertrag änderbar („psycho.TK_HZV“) */
+    private const GEMEINSAM = ['verah' => 'verah_std', 'pcm' => 'pcm_std', 'psycho' => 'psycho'];
+    /** Beschriftung einer Frage. @param array<string,array> $angaben eigene Angaben des Vertrags */
+    public static function frage(string $feld, array $angaben): string { return $angaben[$feld]['name'] ?? ['verah_std' => 'VERAH gemeldet', 'pcm_std' => 'PCM oder PA gemeldet'][$feld] ?? self::FELDER[$feld][2] ?? $feld; }
+    /** Wer stellt welche Frage? Frage → Vertrag → kurzer Name. @param list<string> $vertraege @return array<string, array<string,string>> */
+    public static function wer(array $vertraege): array {
+        $aus = [];
+        foreach (array_intersect_key(Regelwerk::hzv(max(Quartal::laufend(), Regelwerk::ab('hzv')[0] ?? ''))['vertraege'] ?? [], array_flip($vertraege)) as $v => $x) {
+            foreach (array_unique(array_column($x['posten'], 'schalter')) as $n) if (isset(self::GEMEINSAM[$n])) $aus[self::GEMEINSAM[$n]][(string)$v] = $x['kurz'];
+            foreach ($x['angaben'] as $n => $_) $aus[$n][(string)$v] = $x['kurz'];
+        }
+        return $aus;
+    }
+    /** Alles, was man mit ja, nein oder einer kurzen Auswahl beantwortet, dazu Beträge, die nur ein Vertrag wissen will. @param list<string> $vertraege @return array<string, array> */
+    public static function fragen(array $vertraege): array { return array_filter(self::felder($vertraege), static fn(array $f): bool => $f[1] === 'wahl' || ($f[1] === 'ja' && $f[5] !== true) || ($f[1] === 'komma' && $f[0] === 'Gemeldet')); }
+    /** Davon noch nie beantwortet @param list<string> $vertraege @return array<string, array> */
+    public static function offen(array $vertraege): array {
+        $a = self::dauerhaft(); $wer = self::wer($vertraege);
+        return array_filter(self::fragen($vertraege), static fn(string $n): bool => !isset($a[$n]) && (!isset($wer[$n]) || array_filter(array_keys($wer[$n]), static fn(string $v): bool => !isset($a["$n.$v"])) !== []), ARRAY_FILTER_USE_KEY);
+    }
+    /** Abweichende Antwort für einen einzelnen Vertrag, nur bei Fragen, die mehrere stellen oder die schon eine haben. @param list<string> $vertraege @return array<string, array> */
+    public static function jeVertrag(array $vertraege): array {
+        $aus = []; $f = self::felder($vertraege); $a = self::dauerhaft();
+        foreach (self::wer($vertraege) as $n => $l) if (isset($f[$n])) foreach ($l as $v => $kurz) if (count($l) > 1 || isset($a["$n.$v"])) $aus["$n.$v"] = [$f[$n][0], $f[$n][1], $f[$n][2] . ', ' . $kurz, '', [], $f[$n][5]];
+        return $aus;
+    }
+    /** Seite „Offene Fragen“: speichert nur, was beantwortet ist; alles andere bleibt, wie es ist. „wie oben“ hebt die Antwort für einen Vertrag auf. Gibt zurück, wie viele Antworten sich geändert haben. */
+    public static function fragenSpeichern(array $in): int {
+        $v = self::vertraege(); $weg = array_filter(array_intersect_key(self::dauerhaft(), self::jeVertrag($v)), static fn(string $n): bool => ($in[$n] ?? null) === '', ARRAY_FILTER_USE_KEY); $f = array_intersect_key(self::fragen($v) + self::jeVertrag($v), array_filter($in, static fn(mixed $w): bool => is_string($w) && trim($w) !== ''));
+        $neu = self::lesen(array_map(static fn(array $x): array => [$x[1], $x[2], $x[5]], $f), $in);
+        if ($neu || $weg) Speicher::schreiben(static function () use ($neu, $weg): void { Einst::setzen('angaben', $neu + array_diff_key(self::dauerhaft(), $weg)); });
+        return count($neu) + count($weg);
+    }
+
     /** Benutzte Verträge, die irgendwo in den eingelesenen Statistiken stehen. @return list<string> Stämme */
     public static function vertraege(): array {
         $aus = array_values(array_intersect(Einst::vertraege(), array_map(static fn(array $z): string => Gruppen::stamm((string)$z['vertrag']), Speicher::zeilen("SELECT DISTINCT z.vertrag FROM zeilen z JOIN einlesungen e ON e.id = z.einlesung WHERE e.aktiv = 1 AND e.bereich = 'hzv'"))));
@@ -102,8 +137,9 @@ final class Angaben {
         $aus = [];
         foreach ($felder as $n => [$art, $name, $grenze]) {
             $w = is_string($in[$n] ?? null) ? trim($in[$n]) : '';
-            if ($art === 'ja') { $aus[$n] = $w === '1'; continue; }
+            if ($art === 'ja' && $grenze === true) { $aus[$n] = $w === '1'; continue; }      // Haken, ab Werk an
             if ($w === '') continue;
+            if ($art === 'ja') { if (!in_array($w, ['0', '1'], true)) throw new \InvalidArgumentException($name . ': Bitte ja oder nein wählen.'); $aus[$n] = $w === '1'; continue; }
             if ($art === 'wahl') { if (!isset($grenze[$w])) throw new \InvalidArgumentException($name . ': Bitte einen Wert aus der Liste wählen.'); $aus[$n] = (string)$w; continue; }
             if ($art === 'quartal') { if (!in_array($w, Quartal::wahl(), true)) throw new \InvalidArgumentException($name . ': Bitte ein Quartal aus der Liste wählen.'); $aus[$n] = $w; continue; }
             if ($art === 'ganz') { $w = str_replace('.', '', preg_match('/^\d{1,3}(\.\d{3})+$/D', $w) ? $w : str_replace('.', 'x', $w)); if (!ctype_digit($w) || strlen($w) > 6 || (int)$w > $grenze) throw new \InvalidArgumentException($name . ': Bitte eine ganze Zahl bis ' . Zahl::tausend($grenze) . ' eintragen.'); $aus[$n] = (int)$w; continue; }
@@ -122,7 +158,7 @@ final class Angaben {
 
     /** @param 'kv'|'hzv' $ort */
     public static function speichern(string $ort, array $in): void {
-        $f = self::felder(self::vertraege(), $ort);
+        $v = self::vertraege(); $f = self::felder($v, $ort) + ($ort === 'hzv' ? self::jeVertrag($v) : []);
         $neu = self::lesen(array_map(static fn(array $x): array => [$x[1], $x[2], $x[5]], $f), $in);
         Speicher::schreiben(static function () use ($f, $neu): void { Einst::setzen('angaben', $neu + array_diff_key(self::dauerhaft(), $f)); });
     }

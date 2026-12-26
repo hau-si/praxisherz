@@ -91,31 +91,33 @@ final class EinstAnsicht extends Ansicht {
 
     /** Drei Bereiche: Zuschläge der KV (ohne deren Regeln nur „Angaben zur Praxis“), HZV-Pauschalen (nur mit HZV), Beträge */
     private static function zuschlaege(\PraxisherzModul $k, array $in): string {
-        $v = Angaben::vertraege(); $a = Angaben::dauerhaft(); $zeiten = Angaben::randzeiten((array)$k->verbindung('zeiten'));
-        $form = static function (string $ort) use ($v, $a, $zeiten): string {
+        $v = Angaben::vertraege(); $a = Angaben::dauerhaft(); $zeiten = Angaben::randzeiten((array)$k->verbindung('zeiten')); $wer = Angaben::wer($v);
+        $form = static function (string $ort) use ($v, $a, $zeiten, $wer): string {
             $o = ''; $g = '';
-            foreach (Angaben::felder($v, $ort) as $n => [$gruppe, $art, $name, $hilfe, , $x]) {
+            foreach (Angaben::felder($v, $ort) as $n => $f) {
+                [$gruppe, $art, $name, $hilfe, , $x] = $f;
                 if ($gruppe !== $g) { $o .= ($g === '' ? '' : '</div>') . '<h3>' . (['Personal' => 'Gemeldetes Personal', 'Gemeldet' => 'Weitere Meldungen'][$gruppe] ?? $gruppe) . '</h3><div class="form-zwei">'; $g = $gruppe; }
-                $o .= self::feld($n, $art, $name, $hilfe, $x, $a[$n] ?? null, $n === 'randzeiten' && $zeiten && !isset($a[$n]) ? 'In Ihren Öffnungszeiten steht: ' . implode(', ', $zeiten) . '. Ist das der KV gemeldet, wählen Sie „ja“.' : '');
+                $o .= self::feld($n, $art, $name, $hilfe, $x, $a[$n] ?? null, $n === 'randzeiten' && $zeiten && !isset($a[$n]) ? 'In Ihren Öffnungszeiten steht: ' . implode(', ', $zeiten) . '. Ist das der KV gemeldet, wählen Sie „ja“.' : '', FragenAnsicht::jeVertrag($n, $f, $wer[$n] ?? [], $a));
             }
             return self::form('angaben-' . $ort, [], $o . '</div><p><button class="primary">Speichern</button></p>');
         };
         $land = Regelwerk::ab('kv') ? Einst::landName() : null; $namen = array_map(static fn(string $x): string => (new Gruppen())->vertrag($x), $v);
         $q = Quartal::gueltig($in['q'] ?? null) ? $in['q'] : (Regelstand::kv(Quartal::laufend()) === null ? (string)(Regelwerk::ab('kv')[0] ?? Quartal::laufend()) : Quartal::laufend());
         [$kv, $hzv] = [Regelstand::kv($q), Regelstand::hzv($q)];
-        $o = self::bereich($land !== null ? '<details class="fold" id="zuschlaege" data-symbol="euro"><summary><h2>Zuschläge der KV</h2>' : '<details class="fold" id="zuschlaege" data-symbol="arztpraxis"><summary><h2>Angaben zur Praxis</h2>', $land !== null ? 'KV ' . $land : '', ($land === null ? '' : '<p class="muted">Was nicht in der Statistik steht, aber für die Zuschläge zählt. Zahlen, die sich jedes Quartal ändern, stehen unter <a href="' . self::a('/zuschlaege?ansicht=zahlen') . '">Zuschläge, Zahlen zum Quartal</a>.</p>') . $form('kv'));
+        $o = self::bereich($land !== null ? '<details class="fold" id="zuschlaege" data-symbol="euro"><summary><h2>Zuschläge der KV</h2>' : '<details class="fold" id="zuschlaege" data-symbol="arztpraxis"><summary><h2>Angaben zur Praxis</h2>', $land !== null ? 'KV ' . $land : '', ($land === null ? '' : '<p class="muted">Was nicht in der Statistik steht, aber für die Zuschläge zählt. Alles, was noch offen ist, steht auf einer Seite: <a href="' . self::a('/zuschlaege?ansicht=fragen') . '">Offene Fragen</a>. Zahlen, die sich jedes Quartal ändern, stehen unter <a href="' . self::a('/zuschlaege?ansicht=zahlen') . '">Zuschläge, Zahlen zum Quartal</a>.</p>') . $form('kv'));
         if ($v) $o .= self::bereich('<details class="fold" id="hzvpauschalen" data-symbol="rechnung"><summary><h2>HZV-Pauschalen</h2>', implode(', ', $namen), '<p class="muted">Gefragt wird nur, was für Ihre Verträge zählt. Meldungen gelten ab dem Quartal danach.</p>' . $form('hzv'));
         return $o . self::bereich('<details class="fold" id="betraege" data-symbol="tabelle"><summary><h2>Beträge und Regelstand</h2>', $kv !== null || $hzv !== null ? 'geprüft am ' . Quartal::tag(($kv ?? $hzv)->daten['geprueft_am']) : 'keine Regeln', self::betraege($kv, $hzv, $v, $q));
     }
-    private static function feld(string $n, string $art, string $name, string $hilfe, mixed $x, mixed $wert, string $dazu): string {
+    private static function feld(string $n, string $art, string $name, string $hilfe, mixed $x, mixed $wert, string $dazu, string $je = ''): string {
         $id = 'f-' . $n; $h = $hilfe !== '' ? \PraxisherzModul::hilfe($hilfe) : '';
-        if ($art === 'ja') return '<div class="aw-feld"><label class="check"><input type="checkbox" id="' . $id . '" name="a[' . $n . ']" value="1"' . (($wert ?? $x) === true ? ' checked' : '') . '> ' . self::h($name) . '</label>' . $h . '</div>';
+        if ($art === 'ja' && $x === true) return '<div class="aw-feld"><label class="check"><input type="checkbox" id="' . $id . '" name="a[' . $n . ']" value="1"' . ($wert ?? $x ? ' checked' : '') . '> ' . self::h($name) . '</label>' . $h . '</div>';
+        if ($art === 'ja') [$x, $wert] = [['1' => 'ja', '0' => 'nein'], is_bool($wert) ? (string)(int)$wert : null];
         $w = $wert === null ? '' : (is_float($wert) || is_int($wert) ? self::betrag((float)$wert, 0) : (string)$wert);
         if ($art === 'quartal') { $x = array_combine(Quartal::wahl(), array_map(Quartal::name(...), Quartal::wahl())); if ($w !== '' && !isset($x[$w])) $x[$w] = Quartal::name($w); }
         $o = '<div class="aw-feld"><label for="' . $id . '">' . self::h($name) . '</label>' . $h;
         if ($art === 'komma') $o .= '<input id="' . $id . '" name="a[' . $n . ']" inputmode="decimal" maxlength="10" autocomplete="off" value="' . self::h($w) . '">';
-        else { $o .= '<select id="' . $id . '" name="a[' . $n . ']"><option value="">' . ($art === 'quartal' ? 'schon länger' : (in_array($n, ['verah_std', 'pcm_std'], true) ? 'niemand gemeldet' : 'nicht angegeben')) . '</option>'; foreach ($x as $k => $t) $o .= '<option value="' . $k . '"' . ((string)$k === $w ? ' selected' : '') . '>' . self::h($t) . '</option>'; $o .= '</select>'; }
-        return $o . ($dazu !== '' ? '<p class="muted">' . self::h($dazu) . '</p>' : '') . '</div>';
+        else { $o .= '<select id="' . $id . '" name="a[' . $n . ']"><option value="">' . ($art === 'quartal' ? 'schon länger' : 'nicht angegeben') . '</option>'; foreach ($x as $k => $t) $o .= '<option value="' . $k . '"' . ((string)$k === $w ? ' selected' : '') . '>' . self::h($t) . '</option>'; $o .= '</select>'; }
+        return $o . ($dazu !== '' ? '<p class="muted">' . self::h($dazu) . '</p>' : '') . $je . '</div>';
     }
     /** „5,00“, „0,127404“; mindestens $n Nachkommastellen */
     private static function betrag(float $w, int $n = 2): string { [$g, $k] = explode(',', number_format($w, 6, ',', '')); $k = str_pad(rtrim($k, '0'), $n, '0'); return $g . ($k === '' ? '' : ',' . $k); }

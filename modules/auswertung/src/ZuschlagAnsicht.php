@@ -9,17 +9,21 @@ final class ZuschlagAnsicht extends Ansicht {
     private const NAEHERUNG = '„Näherung“ heißt: Die Regel steht fest, die genaue Zahl oder der endgültige Betrag aber nicht. „Unsicher“ heißt: Ein Teil der Regel ist nicht belegt.';
     private const MARKEN = ['ja' => ['ok', 'erfüllt'], 'nein' => ['err', 'nicht erfüllt'], 'offen' => ['opt', 'offen']];
     private static string $q = '';
+    /** @var list<array<string,mixed>> Zuschlaege::luecken() des gezeigten Quartals */
+    private static array $luecken = [];
+    /** @var list<string> Vorschläge, die schon dastehen: jeder nur einmal je Seite */
+    private static array $gesagt = [];
 
     public static function seite(\PraxisherzModul $k, array $in): string {
         $bestand = Einlesen::bestand(); $q = self::quartal($bestand, $in['q'] ?? null); $ansicht = $in['ansicht'] ?? '';
         if ($q === null) return self::kopfzeile('/zuschlaege') . self::leer();
-        $ansicht = in_array($ansicht, ['voraussetzungen', 'zahlen'], true) && ($ansicht !== 'zahlen' || self::$r['admin']) ? $ansicht : (Zahl::$geld ? '' : 'voraussetzungen');      // „Dazu kommt“ sind nur Beträge
+        $ansicht = in_array($ansicht, ['voraussetzungen', 'zahlen', 'fragen'], true) && ($ansicht === 'voraussetzungen' || self::$r['admin']) ? $ansicht : (Zahl::$geld ? '' : 'voraussetzungen');      // „Dazu kommt“ sind nur Beträge
         self::$q = $q; $z = new Zuschlaege($q); $dazu = $ansicht === '' ? [] : ['ansicht' => $ansicht];
         $o = self::kopfzeile('/zuschlaege') . '<nav class="unter-reiter" aria-label="Zuschläge">';
-        foreach ((Zahl::$geld ? ['' => 'Dazu kommt'] : []) + ['voraussetzungen' => 'Vorhaltepauschale'] + (self::$r['admin'] ? ['zahlen' => 'Zahlen zum Quartal'] : []) as $n => $t) $o .= '<a href="' . self::a('/zuschlaege?' . http_build_query(['q' => $q] + ($n === '' ? [] : ['ansicht' => $n]))) . '"' . ($n === $ansicht ? ' aria-current="page"' : '') . '>' . $t . '</a>';
+        foreach ((Zahl::$geld ? ['' => 'Dazu kommt'] : []) + ['voraussetzungen' => 'Vorhaltepauschale'] + (self::$r['admin'] ? ['zahlen' => 'Zahlen zum Quartal', 'fragen' => 'Offene Fragen'] : []) as $n => $t) $o .= '<a href="' . self::a('/zuschlaege?' . http_build_query(['q' => $q] + ($n === '' ? [] : ['ansicht' => $n]))) . '"' . ($n === $ansicht ? ' aria-current="page"' : '') . '>' . $t . ($n === 'fragen' && ($offen = count(Angaben::offen(Angaben::vertraege()))) > 0 ? ' (' . $offen . ')' : '') . '</a>';
         $o .= '</nav><div class="aw-zeit">' . self::chips($bestand, $q, '/zuschlaege', $dazu) . '<p class="muted aw-stand">' . ($h = self::herkunft($z->bereiche))[0] . '</p></div>' . self::verborgen('/zuschlaege') . $h[1] . self::lage($z);
-        if ($z->kv === null && $z->hzv === null && $ansicht !== 'zahlen') return $o;
-        return $o . match ($ansicht) { 'voraussetzungen' => self::voraussetzungen($k, $z), 'zahlen' => self::zahlen($z), default => self::dazu($z) };
+        if ($z->kv === null && $z->hzv === null && !in_array($ansicht, ['zahlen', 'fragen'], true)) return $o;
+        return $o . match ($ansicht) { 'voraussetzungen' => self::voraussetzungen($k, $z), 'zahlen' => self::zahlen($z), 'fragen' => FragenAnsicht::karte($k, $z), default => self::dazu($z) };
     }
 
     // ---- Stand der Regeln
@@ -36,7 +40,7 @@ final class ZuschlagAnsicht extends Ansicht {
 
     // ---- Dazu kommt voraussichtlich
     private static function dazu(Zuschlaege $z): string {
-        [$kv, $hzv] = [$z->ergebnis['kv'], $z->ergebnis['hzv']]; $o = '';
+        [$kv, $hzv] = [$z->ergebnis['kv'], $z->ergebnis['hzv']]; $o = ''; self::$luecken = $z->luecken(); self::$gesagt = [];
         if ($kv !== null) $o .= self::kv($kv, $z->kv->daten);
         elseif ($z->kv !== null) $o .= '<section class="card"><h2>EBM</h2><p class="muted">Für dieses Quartal ist keine EBM-Statistik eingelesen.</p></section>';
         if ($hzv !== null) $o .= self::hzv($hzv, $z->hzv->daten);
@@ -45,7 +49,7 @@ final class ZuschlagAnsicht extends Ansicht {
 
     private static function kv(array $e, array $s): string {
         $o = '<section class="card aw-posten-karte"><div class="kartenkopf"><h2>EBM: Dazu kommt voraussichtlich</h2>' . \PraxisherzModul::hilfe("Diese Ziffern setzt die KV selbst zu. In der Statistik von T2med fehlen sie oder stehen dort mit 0 €. Steht ein Betrag schon in der Datei, rechnet Praxisherz ihn nicht noch einmal.\n\n" . self::NAEHERUNG) . '</div>';
-        $o .= '<p class="muted">Gerechnet mit ' . Zahl::tausend($e['faelle']['n']) . ' Behandlungsfällen' . ($e['faelle']['kv'] ? ' laut KV.' : ' aus der Statistik.') . '</p>' . self::fehlend($e['fehlt'], $e['ti']['feld'] !== '' ? [['feld' => 'ti_fehlt', 'was' => 'Fehlende TI-Anwendungen', 'fuer' => ['TI-Pauschale'], 'hoechstens' => 0]] : []);
+        $o .= '<p class="muted">Gerechnet mit ' . Zahl::tausend($e['faelle']['n']) . ' Behandlungsfällen' . ($e['faelle']['kv'] ? ' laut KV.' : ' aus der Statistik.') . '</p>' . self::fehlend($e['fehlt'], $e['ti']['feld'] !== '' ? [['feld' => 'ti_fehlt', 'was' => 'Fehlende TI-Anwendungen', 'fuer' => ['TI-Pauschale'], 'hoechstens' => 0]] : []) . self::fragen('');
         $o .= self::liste($e['posten'], $s) . '<table class="aw-aerzte aw-rechnung"><tbody>' . self::summe('Zwischensumme', $e['zwischensumme'], true) . self::summe('Verwaltungskosten der KV auf diese Zuschläge, ' . self::prozent($e['vk_satz']), $e['vk']);
         if ($e['ti']['betrag'] !== null) $o .= self::summe('TI-Pauschale: ' . $e['ti']['weg'], $e['ti']['betrag']);
         return $o . self::summe('Dazu zur EBM-Summe der Statistik, nach Abzug der Verwaltungskosten', $e['dazu'], true) . '</tbody></table>' . ($e['ti']['weg'] !== '' && $e['ti']['betrag'] === null ? '<p class="muted">TI-Pauschale nicht gerechnet: ' . self::h($e['ti']['weg']) . '</p>' : '') . self::saetze($e) . '</section>';
@@ -53,8 +57,8 @@ final class ZuschlagAnsicht extends Ansicht {
 
     private static function hzv(array $e, array $s): string {
         $o = '<section class="card aw-posten-karte"><div class="kartenkopf"><h2>HZV: Dazu kommt voraussichtlich</h2>' . \PraxisherzModul::hilfe("Die Pauschalen der HZV rechnet die HÄVG aus. In der Statistik stehen sie nicht.\n\n" . self::kontakteHilfe(new Gruppen())) . '</div>';
-        foreach ($e['vertraege'] as $v) {
-            $o .= '<h3>' . self::h($v['name']) . ' <span class="muted">Stand ' . self::h($v['stand']) . '</span></h3>' . self::fehlend($v['fehlt']) . self::liste($v['posten'], $s);
+        foreach ($e['vertraege'] as $id => $v) {
+            $o .= '<h3>' . self::h($v['name']) . ' <span class="muted">Stand ' . self::h($v['stand']) . '</span></h3>' . self::fehlend($v['fehlt']) . self::fragen((string)$id) . self::liste($v['posten'], $s);
             $o .= '<table class="aw-aerzte aw-rechnung"><tbody>' . self::vertragssumme($v) . '</tbody></table>' . self::saetze($v);
         }
         foreach ($e['ohne'] as $v) $o .= '<p class="muted">Für den Vertrag ' . self::h($v) . ' gibt es keine Regeln. Er ist nicht gerechnet.</p>';
@@ -78,10 +82,18 @@ final class ZuschlagAnsicht extends Ansicht {
         }
         return $o === '' ? '' : '<ul class="aw-fehlt">' . $o . '</ul>';
     }
+    /** Ja/Nein-Fragen, die nie beantwortet wurden, mit dem Betrag, um den es geht */
+    private static function fragen(string $v): string {
+        $l = []; $tipp = [];
+        foreach (self::$luecken as $g) if ($g['v'] === $v) foreach ($g['offen'] as $f) if ($f['frage']) { $l[] = $f['was'] . (($b = DazuAnsicht::etwa($f)) !== '' ? ' (' . $b . ')' : ''); if (!in_array($f['tipp'], self::$gesagt, true)) $tipp[] = self::$gesagt[] = $f['tipp']; }
+        if (!$l) return '';
+        return '<p class="aw-hin"><strong>' . (count($l) === 1 ? 'Eine Frage offen:' : count($l) . ' Fragen offen:') . '</strong> ' . self::h(implode(', ', $l)) . '.' . self::h(($t = implode(' ', array_filter($tipp))) === '' ? '' : ' ' . $t) . (self::$r['admin'] ? ' <a href="' . self::a('/zuschlaege?q=' . self::$q . '&ansicht=fragen') . '">Beantworten</a>' : '') . '</p>';
+    }
     /** Seite und Anker eines Feldes; '' ohne Recht */
     public static function feld(string $f, string $q): string {
         if (!self::$r['admin']) return '';
         if (str_starts_with($f, 'betrag:')) return aw_basis() . '/einstellungen?q=' . $q . '#f-' . self::id(substr($f, 7));
+        if (isset(Angaben::offen(Angaben::vertraege())[$f])) return aw_basis() . '/zuschlaege?q=' . $q . '&ansicht=fragen#f-' . self::id($f);
         if (isset(Angaben::felder(Angaben::vertraege())[$f])) return aw_basis() . '/einstellungen?q=' . $q . '#f-' . self::id($f);
         return aw_basis() . '/zuschlaege?q=' . $q . '&ansicht=zahlen#f-' . self::id($f);
     }
@@ -120,19 +132,22 @@ final class ZuschlagAnsicht extends Ansicht {
         return $o . '</tbody></table><p class="muted">Privat und IGeL sind nicht dabei.</p></section>';
     }
 
-    /** Früheres Quartal daneben, aber nur, wo in beiden dieselben Angaben vorliegen */
+    /** Früheres Quartal daneben; was in einem mangels Angabe fehlt, ist auf beiden Seiten nicht dabei */
     private static function vergleich(Zuschlaege $z): string {
         $v = $z->vergleich(); $o = '';
         if ($v === null) return '';
-        $felder = static fn(?array $e): array => $e === null ? ['-'] : array_merge(array_column($e['fehlt'] ?? [], 'feld'), ...array_values(array_map(static fn(array $x): array => array_column($x['fehlt'], 'feld'), $e['vertraege'] ?? [])));
+        [$ua, $ub] = [$z->umsatz(), $v->umsatz()]; $ohne = [];
         foreach (['kv' => 'EBM', 'hzv' => 'HZV'] as $t => $name) {
             [$a, $b] = [$z->ergebnis[$t], $v->ergebnis[$t]];
             if ($a === null || $b === null) continue;
-            $gleich = $felder($a) === $felder($b) && ($a['ti']['feld'] ?? '') === ($b['ti']['feld'] ?? '');
-            $o .= '<tr><td>' . $name . '</td>' . ($gleich ? '<td class="z">' . Zahl::euro($a['dazu'], false) . '</td><td class="z muted">' . Zahl::euro($b['dazu'], false) . '</td>' : '<td colspan="2" class="muted">nicht vergleichbar, andere Angaben fehlen</td>') . '</tr>';
+            [$na, $nb] = [$a['dazu'], $b['dazu']]; $anteil = static fn(array $e): float => 1 - ($e['vk_satz'] ?? $e['satz'] ?? ($e['summe'] > 0 ? -$e['abzug'] / $e['summe'] * 100 : 0)) / 100;
+            foreach (Kennzahlen::draussen($ua[$t], $ub[$t], $z->quartal, $v->quartal) as $x) if ($x['za'] !== 0 || $x['zb'] !== 0) {
+                $ti = $x['name'] === 'TI-Pauschale'; $na -= (int)round($x['za'] * ($ti ? 1 : $anteil($a))); $nb -= (int)round($x['zb'] * ($ti ? 1 : $anteil($b))); $ohne[] = $x;
+            }
+            $o .= '<tr><td>' . $name . '</td><td class="z">' . Zahl::euro($na, false) . '</td><td class="z muted">' . Zahl::euro($nb, false) . '</td></tr>';
         }
         if (($z->ergebnis['kv']['kriterien'] ?? []) !== [] && ($v->ergebnis['kv']['kriterien'] ?? []) !== []) $o .= '<tr><td>Voraussetzungen erfüllt</td><td class="z">' . $z->ergebnis['kv']['erfuellt'] . '</td><td class="z muted">' . $v->ergebnis['kv']['erfuellt'] . '</td></tr>';
-        return '<section class="card"><h2>Im Vergleich</h2><table class="aw-aerzte"><thead><tr><th>Dazu</th><th class="z">' . Quartal::kurz($z->quartal) . '</th><th class="z">' . Quartal::kurz($v->quartal) . '</th></tr></thead><tbody>' . $o . '</tbody></table></section>';
+        return '<section class="card"><h2>Im Vergleich</h2><table class="aw-aerzte"><thead><tr><th>Dazu</th><th class="z">' . Quartal::kurz($z->quartal) . '</th><th class="z">' . Quartal::kurz($v->quartal) . '</th></tr></thead><tbody>' . $o . '</tbody></table>' . ($ohne ? '<p class="muted aw-satz">' . self::h('Auf beiden Seiten ohne ' . DazuAnsicht::namen($ohne) . '.') . '</p>' : '') . '</section>';
     }
 
     private static function nicht(Zuschlaege $z): string {

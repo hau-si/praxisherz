@@ -28,17 +28,20 @@ final class HinweisLieferung {
         $seit = is_string($o->seit ?? null) && preg_match('/^19[0-9]{2}-(0[1-9]|1[0-2])$/D', $o->seit) === 1 ? '2000-01' : null; if ($seit !== null) $o->seit = $seit;      // Praxen, deren Leistungen vor 2000 beginnen
         $datei = dirname(__DIR__) . '/lib/hinweise.schema.json'; $alle = $o->patienten ?? null;
         if (is_array($alle)) { if (count($alle) > 400) self::nein('Patienten'); $o->patienten = []; }
-        Schema::pruefen($datei, $o); unset($o->patienten);
+        Schema::pruefen($datei, $o); unset($o->zuschlag, $o->terminarten);
         $d = json_decode($json, true, 16, JSON_THROW_ON_ERROR); $d['seit'] = $seit ?? $d['seit']; $liste = $d['patienten'];
         self::einmal(array_map(static fn(mixed $p): string => is_array($p) && is_string($p['nr'] ?? null) ? $p['nr'] : '', $liste), 'Patient');
-        [$heute, $jetzt, $sperre] = self::regeln($d, $gesperrt); $pruefen = Schema::stueck($datei, 'patient'); $d['patienten'] = [];
+        [$heute, $jetzt, $sperre] = self::regeln($d, $gesperrt); $d['patienten'] = [];
+        // Das Schema unterscheidet Liste und Objekt, deshalb das Original; nur „letzte“ ist gesäubert
+        foreach ($liste as $i => $p) if (is_array($p) && ($alle[$i]->letzte ?? null) instanceof \stdClass) $alle[$i]->letzte = (object)self::sauber($p)['letzte'];
+        $o->patienten = $alle; $einzeln = false;
+        try { Schema::pruefen($datei, $o); } catch (\InvalidArgumentException) { $einzeln = true; }      // dann jeden für sich ansehen
         foreach ($liste as $i => $p) {
             $nr = is_array($p) && is_string($p['nr'] ?? null) && preg_match('/^[1-9][0-9]{0,11}$/D', $p['nr']) === 1 ? $p['nr'] : self::nein('Patientennummer');
             $p = self::sauber($p);
             try {
-                // Das Schema unterscheidet Liste und Objekt, deshalb das Original; nur „letzte“ ist schon gesäubert
-                if (($alle[$i]->letzte ?? null) instanceof \stdClass) $alle[$i]->letzte = (object)$p['letzte'];
-                $pruefen($alle[$i]); self::patient($p, $d, $heute, $jetzt, $sperre); $d['patienten'][] = $p;
+                if ($einzeln) { $o->patienten = [$alle[$i]]; Schema::pruefen($datei, $o); }
+                self::patient($p, $d, $heute, $jetzt, $sperre); $d['patienten'][] = $p;
             } catch (\InvalidArgumentException $e) { if (preg_match('/gesperrte|unbekanntes Feld/', $e->getMessage())) throw $e; $weg[$nr] = $e->getMessage(); }
         }
         return $d;

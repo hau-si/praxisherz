@@ -16,7 +16,8 @@ Vergleicht die Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert
   Dazu Grenzen im Quartal (Gespräche 03230, Psychosomatik der AOK Bayern, Prüfzeit), Vergleich mit der Fachgruppe (veröffentlicht mit Quartal oder eigener Wert), Marke „vorher und nachher“, Beträge ausblenden, Excel und PDF.
 - **Umsatz mit Zuschlägen:** Umsatz, Fallwerte, Verlauf, Excel und PDF rechnen nach den Regeln von Praxisherz mit allem, was KV und HÄVG zusetzen, vor Abzug der Verwaltungskosten. Klein daneben steht die Zahl aus T2med, zum Aufklappen jeder Posten mit Rechenweg und Quelle.
   Die Grundpauschale der HZV (0000) zählt je Patient und Quartal einmal, auch wenn T2med 0 € oder jeden Kontakt nennt; die Zahl der Patienten kommt aus der Sicherung oder von Hand. Was mangels Angabe fehlt, steht unter „Noch nicht drin“.
-  Verglichen wird nur mit Quartalen, die genauso gerechnet sind. Beträge gibt es ab dem 4. Quartal 2024 (Abschnitt `frueher` der Pakete), ohne Beleg als „Näherung“ mit dem Quartal, aus dem sie stammen.
+  Verglichen wird immer mit gleichem Inhalt: Fehlt in einem Quartal eine Angabe, bleibt der Posten auf beiden Seiten draußen, und ein Satz nennt ihn. Posten, die es erst seit Kurzem gibt, zählen als Änderung. Kleine Lücken (unter 1 % der Leistungen oder des Umsatzes) stören nicht. Kein Vergleich nur mit einem Quartal ohne Zuschläge oder wenn Fälle und Patienten aus verschiedenen Quellen kommen.
+  „Noch nicht drin“ fasst je Vertrag zusammen, was offen ist, mit dem ungefähren Betrag, das Größte zuerst. Beträge gibt es ab dem 4. Quartal 2024 (Abschnitt `frueher` der Pakete), ohne Beleg als „Näherung“ mit dem Quartal, aus dem sie stammen.
 - **Hinweise auf der Übersicht:** links „Das sollten Sie ansehen“ und „Das läuft gut“, rechts die Einzelheiten je Arzt. „Geprüft, ist in Ordnung“ nimmt einen Hinweis weg, „Aufgabe daraus machen“ legt ihn im Modul Aufgaben an.
 - **Vergleich** mit dem Vorjahresquartal, sonst mit dem Vorquartal. Ein laufendes Quartal ist ein Zwischenstand und meldet nie „weniger“.
 - **Ziffern:** Tabelle mit Suche, Bereich, Vertrag oder Abrechnungsart, Leistung und „nur starke Änderungen“; ein Klick zeigt den Verlauf. „Nach Leistungen“ fasst EBM, HZV und Privat zusammen.
@@ -75,7 +76,7 @@ T2med mit Zugang zu den Statistiken. Für den Vergleich ein früheres Quartal, a
 3. Auswertung → Einlesen: Dateien hineinziehen und beim ersten Mal die Fachrichtung bestätigen. Das Bundesland kommt aus Praxis → Öffnungszeiten.
    Danach unter Einstellungen → Regelpakete die HZV-Verträge ansehen; vorgewählt sind die, die in Ihren Zahlen vorkommen.
 4. Ohne Dateien (freiwillig): Einlesen → Zahlen aus T2med und den Schritten dort folgen. Es braucht den Praxisherz-Agent auf dem T2med-Server und die Zuordnung, die ein Admin in Praxisherz lädt (mit gültiger Lizenz). Dort stehen auch Ordner und Uhrzeiten der Datensicherung.
-5. Einstellungen → Zuschläge der KV und HZV-Pauschalen ausfüllen, danach je Quartal Zuschläge → Zahlen zum Quartal.
+5. Zuschläge → Offene Fragen beantworten (ja oder nein, eine Antwort gilt für alle Verträge, je Vertrag änderbar), den Rest unter Einstellungen → Zuschläge der KV und HZV-Pauschalen, danach je Quartal Zuschläge → Zahlen zum Quartal.
 
 Der Weg in T2med steht unter Hilfe → „Abrechnung auswerten“.
 

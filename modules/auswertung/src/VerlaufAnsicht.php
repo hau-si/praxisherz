@@ -32,8 +32,8 @@ final class VerlaufAnsicht extends Ansicht {
         return $hzv ? ['umsatz', 'faelle', 'kv_fall', 'hzv_pat'] : ['umsatz', 'faelle', 'kv_fall', 'chronik_kv'];
     }
 
-    /** Das Jahr davor nur, wo genauso gerechnet ist */
-    public static function davor(string $k, array $lang, string $q): int|float|null { $x = $lang[$q] ?? null; $v = $lang[Quartal::minus($q, 4)] ?? null; return $v === null || ($x['w'][$k] !== null && $v['art'][$k] !== $x['art'][$k]) ? null : $v['w'][$k]; }
+    /** Das Jahr davor mit demselben Inhalt wie das Quartal: Was dort nur mangels Angabe fehlt, ist auch hier nicht dabei. null = nicht vergleichbar */
+    public static function davor(string $k, array $lang, string $q): int|float|null { $x = $lang[$q] ?? null; $v = $lang[Quartal::minus($q, 4)] ?? null; return $x === null || $v === null ? null : ($x['w'][$k] === null ? $v['w'][$k] : Kennzahlen::paar($k, $x, $v, true)['b'] ?? null); }
 
     public static function oben(\PraxisherzModul $m, string $q, array $in): string {
         // Vier Quartale mehr: Die gestrichelte Linie zeigt je Quartal das Jahr davor
@@ -92,7 +92,7 @@ final class VerlaufAnsicht extends Ansicht {
         if ($f !== null) $o .= '<li class="aw-c-bezug"><strong>' . Kennzahlen::text('kv_fall', $f['wert']) . '</strong> <span>' . self::h($f['name']) . '</span></li>';
         $o .= '</ul></div></div>';
         if ($x['laufend']) $o .= '<p class="muted aw-satz">' . Quartal::name($q) . ' läuft noch. Die Zahlen wachsen bis zum Quartalsende.</p>';
-        foreach (DazuAnsicht::saetze($k, $reihe, $q, $lang[Quartal::minus($q, 4)] ?? null) as $s) $o .= '<p class="muted aw-satz">' . self::h($s) . '</p>';
+        $o .= DazuAnsicht::hinweise($k, $reihe, $q, $lang[Quartal::minus($q, 4)] ?? null);
         $o .= DazuAnsicht::karte($k, $x);
         if ($f !== null) $o .= '<p class="muted aw-satz">Vergleichswert: ' . ($f['url'] !== '' ? '<a href="' . self::h($f['url']) . '" target="_blank" rel="noopener noreferrer">' . self::h($f['quelle']) . '</a>. Er enthält die Zuschläge der KV, wie Ihre Zahl auch. Die TI-Pauschale und die HZV sind in beiden nicht dabei. Der Wert ist älter als Ihre Zahlen und von vor den Änderungen der Vergütung ab Oktober 2025.' : self::h($f['quelle']) . '.') . '</p>';
         $mehr = ''; foreach (array_diff_key(self::WEITERE, array_flip($kacheln)) as $id => $t) if ((Zahl::$geld || !Kennzahlen::REIHEN[$id][3]) && array_filter($reihe, static fn(array $y): bool => $y['w'][$id] !== null)) $mehr .= '<a class="vg-chip' . ($id === $k ? ' on' : '') . '" href="' . self::a('/uebersicht?' . http_build_query(['q' => $q, 'k' => $id])) . '"' . ($id === $k ? ' aria-current="true"' : '') . '>' . $t . '</a>';
@@ -194,7 +194,7 @@ final class VerlaufAnsicht extends Ansicht {
         $marken = array_filter(Marken::alle(), static fn(array $m): bool => isset($reihe[$m['q']])); $ab = array_column($marken, 'q'); $qs = array_map('strval', array_keys($reihe));
         $k = static fn(string $x, string $dazu = ''): string => ' class="' . trim('z' . ($x === $q ? ' an' : '') . (in_array($x, $ab, true) ? ' aw-ab' : '') . $dazu) . '"';
         $o = '<section class="card aw-acht"><p class="muted">Ein Klick auf eine Zeile zeigt das Diagramm.' . (Zahl::$geld ? ' Beträge mit Zuschlägen, vor Abzug der Verwaltungskosten. ' . DazuAnsicht::SCHAETZUNG : '') . '</p>';
-        foreach (DazuAnsicht::saetze('umsatz', $reihe, $q, $reihe[Quartal::minus($q, 4)] ?? null) as $s) $o .= '<p class="muted aw-satz">' . self::h($s) . '</p>';
+        $o .= DazuAnsicht::hinweise('umsatz', $reihe, $q, $reihe[Quartal::minus($q, 4)] ?? null);
         foreach ($marken as $m) $o .= '<p class="aw-abtext">Neu ab ' . Quartal::kurz($m['q']) . ': ' . self::h($m['text']) . '</p>';
         $o .= '<div class="aw-rolle"><table><thead><tr><th></th>'; foreach ($qs as $x) $o .= '<th' . $k($x) . '>' . Quartal::knapp($x) . ($reihe[$x]['laufend'] ? '<small>läuft</small>' : '') . '</th>';
         $o .= '<th class="aw-v8">Verlauf</th><th class="z">zum Vorjahr</th></tr></thead><tbody>'; $g = '';
