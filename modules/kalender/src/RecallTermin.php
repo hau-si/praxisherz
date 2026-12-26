@@ -7,7 +7,8 @@ namespace PraxisherzKalender;
  *  – Die Basis bittet vor dem Verschicken um einen persönlichen Terminlink (recall-link-<32 Hex>.json). Er steht dann in ihrer Nachricht, von hier geht keine SMS hinaus.
  *  – Zurück geht recall-<16 Hex>.json: die Adresse des Links, sobald er gilt (leer = es geht nicht), und ob zu der Erinnerung ein Termin vergeben oder wieder abgesagt ist.
  *    Welche Erinnerung gemeint ist, sagt der Link, die Nummer der Erinnerung (Knopf auf „Termin vergeben“) oder die Kennung der Untersuchung aus Sono.
- * Terminart, Uhrzeit und Anlass gehen nie an die Basis. Was noch zu melden ist, steht als Einstellung „recall“ (links, termine, ohne Patient).
+ *  – Bekommt jemand über die Warteliste einen Termin (warteliste), weiß hier niemand, ob er im Recall steht: Nur dann gehen auch Terminart und Tag hinaus, und die Basis entscheidet.
+ * Uhrzeit und Anlass gehen nie an die Basis, die Terminart sonst auch nicht. Was noch zu melden ist, steht als Einstellung „recall“ (links, termine, ohne Patient).
  */
 final class RecallTermin {
     private const MAX = 600;
@@ -15,6 +16,8 @@ final class RecallTermin {
     private const WARTEN = 900;
     /** Verweis auf die Erinnerung, wie er in Adresse und Formular steht: posten:<Nummer> oder sono:<Kennung der Untersuchung> */
     public const VERWEIS = '/^(?:posten:[1-9]\d{0,9}|sono:[0-9a-f]{16})$/D';
+    /** So viele Tage nach dem Termin zählt noch, wenn jemand „nicht erschienen“ nachträgt. */
+    private const NACHTRAG = 7;
     /** Wofür die Terminart gemerkt wird, zum Beispiel sono-schilddruese */
     public const FUER = '/^sono-[a-z]{1,20}$/D';
 
@@ -87,6 +90,14 @@ final class RecallTermin {
         return true;
     }
 
+    /** Dieser Termin kam über die Warteliste zustande. Nummer, Geburtsdatum und Terminart liest erst termine(). */
+    public static function warteliste(int $termin): void {
+        self::aendern(static function (array &$s) use ($termin): void {
+            foreach ($s['termine'] as $x) if (isset($x['ref']['warteliste']) && in_array($termin, $x['ids'], true)) return;
+            self::verbinden($s, $termin, ['warteliste' => true]);
+        });
+    }
+
     /** Welche Terminart kam zuletzt für diese Untersuchung heraus? '' = noch keine */
     public static function artFuer(string $fuer): string { $d = json_decode(Speicher::wert('recall_arten', '{}'), true); $a = is_array($d) ? ($d[$fuer] ?? '') : ''; return is_string($a) ? $a : ''; }
     public static function artMerken(string $fuer, string $art): void {
@@ -102,7 +113,7 @@ final class RecallTermin {
         try {
             $s = self::stand();
             $ordner = $s['links'] || $s['termine'] ? self::ordner($k) : '';
-            if ($ordner !== '') self::aendern(static function (array &$s) use ($k, $ordner): void { self::links($k, $s, $ordner); self::termine($s, $ordner); });
+            if ($ordner !== '') self::aendern(static function (array &$s) use ($k, $ordner): void { self::links($k, $s, $ordner); self::termine($k, $s, $ordner); });
         } catch (\Throwable $e) { error_log('kalender recall: ' . get_class($e) . ' ' . basename($e->getFile()) . ':' . $e->getLine()); }
     }
 
@@ -124,18 +135,27 @@ final class RecallTermin {
         }
     }
 
-    private static function termine(array &$s, string $ordner): void {
+    private static function termine(\PraxisherzModul $k, array &$s, string $ordner): void {
         foreach ($s['termine'] as $i => $x) {
-            if ($x['tag'] < Zeit::heute()) { unset($s['termine'][$i]); continue; }                    // vorbei: Es bleibt, wie es gemeldet ist
-            [$x, $lebt] = self::jetzt($x);
-            $stand = $lebt ? 'vergeben' : 'abgesagt';
-            if ($x['stand'] !== $stand && self::ablegen($ordner, $x['k'], ['was' => 'termin', 'stand' => $stand] + $x['ref'])) $x['stand'] = $stand;
+            if ($x['tag'] < Zeit::plus(Zeit::heute(), -self::NACHTRAG)) { unset($s['termine'][$i]); continue; }          // vorbei: Es bleibt, wie es gemeldet ist
+            [$x, $lebt, $id] = self::jetzt($x);
+            $stand = $marke = $lebt ? 'vergeben' : 'abgesagt'; $ref = $x['ref'];
+            if (isset($ref['warteliste'])) {
+                if (!$lebt && $x['stand'] === '') $x['stand'] = 'abgesagt';                           // war weg, bevor die Basis davon wusste
+                elseif ($lebt) {
+                    $t = Termine::eins($k, $id);
+                    if (!$t || $t['patient']['nummer'] === '' || $t['patient']['geburtsdatum'] === '') { unset($s['termine'][$i]); continue; }          // ohne Nummer nie zuzuordnen
+                    $ref += ['nummer' => ltrim($t['patient']['nummer'], '0'), 'geburt' => $t['patient']['geburtsdatum'], 'art' => $t['terminart'], 'tag' => $x['tag']];
+                    $marke = 'vergeben ' . $t['terminart'] . ' ' . $x['tag'];                         // verlegt: Die Basis zeigt den Tag, und eine andere Terminart passt vielleicht nicht mehr
+                }
+            }
+            if ($x['stand'] !== $marke && self::ablegen($ordner, $x['k'], ['was' => 'termin', 'stand' => $stand] + $ref)) $x['stand'] = $marke;
             $s['termine'][$i] = $x;
         }
         $s['termine'] = array_values($s['termine']);
     }
 
-    /** Verlegt heißt: Ein anderer Termin tritt an seine Stelle; „Rückgängig“ holt den früheren zurück. @return array{0:array<string,mixed>, 1:bool} */
+    /** Verlegt heißt: Ein anderer Termin tritt an seine Stelle; „Rückgängig“ holt den früheren zurück. Abgesagt oder nicht erschienen: Er lebt nicht mehr. @return array{0:array<string,mixed>, 1:bool, 2:int} dazu die Nummer des Termins, der jetzt gilt */
     private static function jetzt(array $x): array {
         for ($i = 0; $i < 20; $i++) {
             $neu = Speicher::zeile('SELECT id FROM termine WHERE ersetzt = ? ORDER BY id DESC LIMIT 1', [end($x['ids'])]);
@@ -146,9 +166,9 @@ final class RecallTermin {
             $t = Speicher::zeile('SELECT tag, stand FROM termine WHERE id = ?', [$id]);
             if (!$t) continue;
             $x['tag'] = (string)$t['tag'];
-            return [$x, in_array($t['stand'], ['halten', 'vorgemerkt', 'gebucht', 'da', 'nicht_erschienen', 'fertig'], true)];
+            return [$x, in_array($t['stand'], ['halten', 'vorgemerkt', 'gebucht', 'da', 'fertig'], true), $id];
         }
-        return [$x, false];
+        return [$x, false, 0];
     }
 
     private static function ablegen(string $ordner, string $kennung, array $d): bool {

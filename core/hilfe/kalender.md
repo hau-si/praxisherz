@@ -7,7 +7,7 @@ suche: kalender termin termine vergeben akuttermin akutzeiten akutsprechstunde t
 programm: /kalender/
 symbol: kalender
 seiten: /kalender/vergeben#termin-vergeben /kalender/links#terminlink /kalender/ausfall#arzt-faellt-aus /kalender/telefonliste#arzt-faellt-aus /kalender/einstellungen#akutzeiten
-stand: 25.12.2026
+stand: 26.12.2026
 ---
 Jeder Abschnitt ist eine Aufgabe mit wenigen Schritten. Lesen Sie nur, was Sie gerade brauchen. Zuerst kommen die Akutzeiten: Ohne sie gibt es nichts zu vergeben.
 
@@ -93,6 +93,8 @@ Klicken Sie auf das runde Plus („Termin vergeben“) und wählen Sie den Patie
 Klicken Sie auf [[Nimmt an]] oder [[Passt nicht]]. Hat er schon einen späteren Termin, steht der daneben. Diesen sagen Sie bitte selbst ab.
 
 > Danach: Meldet er sich nicht bis zum Ende der Frist, ist die Zeit von selbst wieder frei.
+
+> Gut zu wissen: Steht der Patient für diese Terminart auch im Recall, ist die Erinnerung mit der Zusage erledigt. Er wird nicht noch einmal angeschrieben.
 
 > Gut zu wissen: Von selbst geht eine SMS nur hinaus, solange die Praxis bis zum Ende der Frist offen ist, und höchstens dreimal je Patient.
 

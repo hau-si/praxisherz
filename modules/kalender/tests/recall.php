@@ -7,7 +7,7 @@ require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
 require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
 use Praxisherz\Core\Verzeichnis;
-use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, Online, OnlineArten, Pflege, RecallTermin, Speicher, Terminarten, Terminlink, Termine, Terminzeiten, Zeit};
+use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, Online, OnlineArten, Pflege, RecallTermin, Speicher, Terminarten, Terminlink, Termine, Terminzeiten, Warteliste, Zeit};
 
 $dir = einrichten();
 foreach (['homepage', 'meldungen', 'austausch', 'patienten'] as $o) mkdir("$dir/$o", 0770);
@@ -75,6 +75,26 @@ $r = PraxisherzKalender\Rueckgaengig::offen($k, 'carla'); $tun(['aktion' => 'rue
 check($m[0]['sono'] === '0123456789abcdef' && RecallTermin::artFuer('sono-schilddruese') === $vor && RecallTermin::artFuer('sono-herz') === '', 'aus Sono, Terminart gemerkt');
 [$text] = $tun(['beginn' => (string)uhr('2027-01-18', '08:40'), 'recall' => 'x:1', 'recall_fuer' => '../x', 'schon' => 1] + $ein); check($da() === [] && !str_contains($text, 'Recall'), 'fremder Verweis');
 check(str_contains(Aktionen::zurueck(['aktion' => 'vergeben', 'von_seite' => 'vergeben', 'terminart' => $vor, 'recall' => 'posten:17', 'recall_fuer' => 'sono-herz'], new InvalidArgumentException('x')), '&recall=posten:17&fuer=sono-herz'), 'bleibt nach einem Fehler');
+
+// ---- Über die Warteliste: Der Kalender weiß nicht, ob jemand im Recall steht, und meldet Terminart und Tag ----
+$da(); Warteliste::einstellen('vorschlagen', '60'); $warten = static function (array $p, string $art) use (&$k, $vor): int { return Warteliste::vormerken($k, ['terminart' => $art, 'patient' => $p, 'handy' => $p['nummer'] === '4711' ? '0170 1234567' : '', 'warte_bis' => '28'], 'x')['id']; };
+$w = $warten(MAX, $vor); check($da() === [], 'vormerken meldet nichts');
+$t = Warteliste::anbieten($k, $w, uhr('2027-01-21', '08:30'), 'x'); RecallTermin::melden($k); check($da() === [], 'nur angeboten: nichts');
+$tun(['aktion' => 'warte-ja', 'id' => (string)$w]); $tun(['aktion' => 'warte-ja', 'id' => (string)$w]); $m = $da();
+check(count($m) === 1 && array_diff_key($m[0], ['kennung' => 1, 'zeit' => 1]) == ['format' => 1, 'was' => 'termin', 'stand' => 'vergeben', 'warteliste' => true, 'nummer' => '4711', 'geburt' => '1970-04-01', 'art' => $vor, 'tag' => '2027-01-21'] && !preg_match('/Max|08:30|0170/', (string)json_encode($m)), 'Zusage, einmal, ohne Name und Uhrzeit: ' . json_encode($m)); $kenn = $m[0]['kennung'];
+check(array_slice(json_decode(Speicher::wert('recall'), true)['termine'], -1)[0]['ref'] === ['warteliste' => true], 'gemerkt ohne Patient');
+$e = Termine::verlegen($k, $t, ['terminart' => $vor, 'beginn' => (string)uhr('2027-01-25', '08:10'), 'einschieben' => '1', 'mehr' => '1'], 'x'); RecallTermin::melden($k); $m = $da(); check(count($m) === 1 && $m[0]['kennung'] === $kenn && $m[0]['tag'] === '2027-01-25', 'verlegt: neuer Tag');
+$tun(['aktion' => 'absagen', 'id' => (string)$e['id']]); $m = $da(); check(count($m) === 1 && $m[0]['kennung'] === $kenn && $m[0]['stand'] === 'abgesagt' && !isset($m[0]['nummer']), 'abgesagt');
+$w = $warten(MAX, $vor); $t = Warteliste::anbieten($k, $w, uhr('2027-01-21', '08:40'), 'x'); $tun(['aktion' => 'warte-nein', 'id' => (string)$w]); check($da() === [], 'lehnt ab: nichts');
+// Nicht erschienen zählt wie abgesagt, auch wenn es erst am nächsten Tag jemand vermerkt; berichtigt gilt er wieder
+$w = $warten(MAX, $vor); $t = Warteliste::anbieten($k, $w, uhr('2027-01-21', '08:50'), 'x'); $tun(['aktion' => 'warte-ja', 'id' => (string)$w]); $da(); $jetzt = Zeit::$jetzt; Zeit::$jetzt = uhr('2027-01-22', '09:00'); RecallTermin::melden($k); check($da() === [], 'Tag danach: nichts Neues');
+Termine::stand($k, $t, 'nicht_erschienen', 'x'); RecallTermin::melden($k); $m = $da(); check(count($m) === 1 && $m[0]['stand'] === 'abgesagt', 'nicht erschienen'); Termine::stand($k, $t, 'gebucht', 'x'); RecallTermin::melden($k); check($da()[0]['stand'] === 'vergeben', 'berichtigt'); Zeit::$jetzt = $jetzt;
+// Ohne Handynummer ruft das Team an und vergibt den Termin selbst; hat es die Erinnerung gewählt, zählt nur diese
+$warten(EVA, 'akut'); $ein2 = ['aktion' => 'vergeben', 'terminart' => 'akut', 'patient' => EVA, 'von_seite' => 'vergeben', 'einschieben' => '1', 'schon' => '1'];
+[$text] = $tun(['beginn' => (string)uhr('2027-01-18', '10:20')] + $ein2); $m = $da(); check(str_contains($text, 'Von der Warteliste genommen.') && count($m) === 1 && $m[0]['warteliste'] && $m[0]['nummer'] === '12' && $m[0]['art'] === 'akut', 'am Telefon angenommen: ' . $text . json_encode($m));
+$warten(EVA, 'akut'); $tun(['beginn' => (string)uhr('2027-01-18', '10:30'), 'recall' => 'posten:5'] + $ein2); $m = $da(); check(count($m) === 1 && $m[0]['posten'] === 5, 'Erinnerung gewählt: nur diese');
+$tun(['beginn' => (string)uhr('2027-01-18', '10:40')] + $ein2); check($da() === [], 'stand nicht auf der Warteliste: nichts');
+$ohne = ['nummer' => '', 'vorname' => 'Jonas', 'nachname' => 'Probe', 'geburtsdatum' => '1990-01-01']; $warten($ohne, 'akut'); $tun(['beginn' => (string)uhr('2027-01-18', '10:50'), 'patient' => $ohne] + $ein2); check($da() === [], 'ohne Patientennummer: nichts');
 
 // ---- Aufräumen; ohne Ordner und ohne Offenes geschieht nichts ----
 Zeit::$jetzt += 30 * 86400; Pflege::lauf($k); check($da() === [] && json_decode(Speicher::wert('recall'), true)['termine'] === [], 'vorbei: nichts mehr gemerkt');

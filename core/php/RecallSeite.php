@@ -208,12 +208,19 @@ final class RecallSeite {
             default => (int)$x['vorlauf'] > 0 ? 'Termin ' . Zeiten::lang($x['faellig']) . ($x['dran'] ? '' : ', Erinnerung ab ' . Zeiten::lang(Recall::ab($x['faellig'], (int)$x['vorlauf']))) : ($x['faellig'] <= Zeiten::heute() ? 'fällig seit ' : 'fällig ab ') . Zeiten::lang($x['faellig']),
         };
         $neben = array_filter([$x['geburt'] !== '' ? 'geb. ' . Zeiten::lang($x['geburt']) : '', $x['nummer'] !== '' ? 'Nr. ' . $x['nummer'] : '', $anlass === 0 ? self::anlassname($x) : Recall::zusatz($x['zusatz']), $wann, $gruppe === 'faellig' && (int)$x['versuch'] > 0 ? 'schon erinnert am ' . self::tag((int)$x['gesendet']) : '', $gruppe === 'faellig' && (int)$x['hand'] ? 'geht nicht von selbst' : '']);
+        // Termin im Kalender: warum abgehakt, bzw. dass er schon einen hat
+        if ($gruppe === 'erledigt') {
+            if ((int)$x['termin_ab']) $neben[] = ($x['wer'] === Recall::KALENDER ? 'von selbst abgehakt' : 'abgehakt') . ', weil er über die Warteliste einen Termin am ' . Zeiten::lang($x['termin_tag']) . ' hat';
+            elseif ($x['wer'] === Recall::KALENDER) $neben[] = 'von selbst abgehakt, weil dazu ein Termin vergeben ist';
+        }
         $name = V::h(Verzeichnis::name($x));
         if ($this->verzeichnis) $name = '<a href="' . V::h(PatientenSeite::uebersichtAdresse((int)$x['rid'])) . '">' . $name . '</a>';
         $felder = ['id' => $id, 'gruppe' => $gruppe] + ($anlass > 0 ? ['anlass' => $anlass] : []);
         $ib = fn(string $was, string $symbol, string $titel, string $klasse = '', string $extra = ''): string => $this->form('schritt', $felder + ['was' => $was], '<button class="ib' . $klasse . '" type="submit" title="' . $titel . '" aria-label="' . $titel . '"' . $extra . '>' . V::icon($symbol) . '</button>');
         $k = '';
         $mehr = $gruppe === 'ohne' && $this->verzeichnis ? '<span class="rc-mehr">' . $this->eintragen((int)$x['rid'], '#einwilligungen', 'Zustimmung eintragen') . '</span>' : '';
+        if ($x['termin_tag'] !== '' && in_array($x['stand'], ['offen', 'gesendet', 'warte'], true)) $mehr .= '<div class="rc-mehr">' . ($x['termin_tag'] < Zeiten::heute() ? 'Hatte' : 'Hat') . ' Termin am ' . Zeiten::lang($x['termin_tag']) . '. '
+            . $this->form('schritt', $felder + ['was' => 'termin'], '<button class="secondary small" type="submit" title="Der Termin ist für diesen Anlass: Erinnerung erledigt. Wird er abgesagt, ist sie wieder offen.">Abhaken</button>') . '</div>';
         if ($gruppe === 'faellig') $k .= $this->form('schicken', $felder, '<button class="ib haupt" type="submit" title="Diesen schicken" aria-label="Diesen schicken">' . V::icon('senden') . '</button>');
         if ($gruppe === 'anrufen') {
             $e = Verzeichnis::eintrag((int)$x['rid']);
@@ -221,7 +228,7 @@ final class RecallSeite {
             // Wählt sofort (core.js Praxisherz.anrufen); die Rückmeldung steht im eigenen Rahmen dieser Zeile, „Angerufen“ bleibt ein eigener Klick.
             if ($nr !== '' && $this->telefon) $k .= '<section class="rc-ruf"><button class="ib haupt" type="button" data-rc-anrufen="' . V::h((string)$nr) . '" title="Anrufen" aria-label="Anrufen">' . V::icon('anruf') . '</button></section>';
             elseif ($nr !== '') $neben[] = 'Tel. ' . $nr;
-            else $mehr = '<span class="rc-mehr muted">Keine Telefonnummer.' . $this->eintragen((int)$x['rid'], '#vz-handy', 'Eintragen') . '</span>';
+            else $mehr .= '<span class="rc-mehr muted">Keine Telefonnummer.' . $this->eintragen((int)$x['rid'], '#vz-handy', 'Eintragen') . '</span>';
             // Nummer oder Adresse gehört einem Heim: dort steht der Hinweis mit „Entfernen“
             if ($e && $x['fehler'] !== '' && $this->verzeichnis && Verzeichnis::fremdeKontakte($e)) $mehr .= '<span class="rc-mehr">' . $this->eintragen((int)$x['rid'], '#fremd', 'Im Verzeichnis ändern') . '</span>';
             // Kam die E-Mail zurück oder blieb sie ohne Antwort: der andere Weg mit einem Klick
@@ -234,7 +241,7 @@ final class RecallSeite {
         if (in_array($gruppe, ['faellig', 'anrufen', 'spaeter', 'ohne', 'nein'], true)) $k .= '<details class="rc-spaeter"><summary class="ib" title="Anderes Datum" aria-label="Anderes Datum">' . V::icon('kalender') . '</summary>'
             . $this->form('schritt', $felder + ['was' => 'spaeter'], '<label>' . ((int)$x['vorlauf'] > 0 ? 'Termin' : 'Fällig ab') . ' <input name="datum" inputmode="numeric" placeholder="TT.MM.JJJJ" value="' . V::h(Zeiten::lang($x['faellig'])) . '" maxlength="10" required></label><button class="secondary" type="submit">Speichern</button>') . '</details>';
         if (in_array($gruppe, ['faellig', 'anrufen', 'spaeter', 'ohne', 'nein', 'geschickt'], true)) $k .= $gruppe === 'anrufen' ? $ib('erledigt', 'ok', 'Schon erledigt') : $ib('erledigt', 'haken', $gruppe === 'geschickt' ? 'Erledigt (Patient war da)' : 'Schon erledigt');
-        if ($gruppe === 'erledigt') $k .= $ib('offen', 'zurueck', 'Doch nicht erledigt');
+        if ($gruppe === 'erledigt') $k .= $ib('offen', 'zurueck', $x['wer'] === Recall::KALENDER ? 'Rückgängig: doch nicht erledigt' : 'Doch nicht erledigt');
         if ($x['stand'] !== 'unterwegs' && $gruppe !== 'warte') $k .= $ib('entfernen', 'loeschen', 'Entfernen', ' rot', ' data-loeschen="Entfernen?"');
         return '<li id="p-' . $id . '"><div><strong>' . $name . '</strong><span class="muted">' . V::h(implode(' · ', $neben)) . '</span>' . ($x['fehler'] !== '' && $x['stand'] === 'offen' ? '<span class="rc-fehler">' . (in_array($x['fehler'], Recall::HINWEISE, true) ? '' : 'Nicht verschickt: ') . V::h($x['fehler']) . '</span>' : '') . $mehr . '</div>'
             . ($ico !== '' && !in_array($gruppe, ['anrufen'], true) ? '<span class="rc-weg">' . V::icon($ico) . $wegText . '</span>' : '<span></span>') . '<div class="rc-schritte">' . $k . '</div></li>';
@@ -335,7 +342,7 @@ final class RecallSeite {
         if ($arten || $da !== '') {
             $w = '<option value="">keine</option>';
             foreach ($arten + ($da !== '' ? [$da => 'Terminart gibt es nicht mehr'] : []) as $k => $t) $w .= '<option value="' . V::h((string)$k) . '"' . ((string)$k === $da ? ' selected' : '') . '>' . V::h($t) . '</option>';
-            $o .= $h('<label>Terminart im Kalender <select name="terminart">' . $w . '</select></label>', 'Damit steht die Erinnerung beim Vergeben eines Termins als Knopf da, und ein vergebener Termin erledigt sie. Ist die Terminart im Kalender mit Terminlink buchbar, bekommt jeder Patient in der Nachricht seinen eigenen Link ({{termin}}). Sonst steht dort der allgemeine Link aus den Einstellungen.');
+            $o .= $h('<label>Terminart im Kalender <select name="terminart">' . $w . '</select></label>', 'Damit steht die Erinnerung beim Vergeben eines Termins als Knopf da, und ein vergebener Termin erledigt sie, auch einer über die Warteliste des Kalenders. Ohne Terminart steht dann nur „Hat Termin am …“ in der Liste. Ist die Terminart im Kalender mit Terminlink buchbar, bekommt jeder Patient in der Nachricht seinen eigenen Link ({{termin}}). Sonst steht dort der allgemeine Link aus den Einstellungen.');
         }
         $w = '';
         foreach (Recall::GESCHLECHT as $k => $t) $w .= '<option value="' . $k . '"' . ((string)$a['geschlecht'] === $k ? ' selected' : '') . '>' . $t . '</option>';
