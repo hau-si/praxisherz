@@ -157,7 +157,6 @@ Am Handy des Patienten: links Akuttermin auf der Homepage buchen, rechts der Ter
 
 <img src="../../docs/screenshots/kalender-online-handy.png" width="300" alt="Akuttermin am Handy buchen: nächster freier Termin und weitere Uhrzeiten"> <img src="../../docs/screenshots/kalender-terminlink-handy.png" width="300" alt="Terminlink am Handy: Patient wählt seinen Termin selbst">
 
-Noch nicht dabei: Warteliste und Sperren einzelner Patienten.
 
 ## Was man braucht
 
