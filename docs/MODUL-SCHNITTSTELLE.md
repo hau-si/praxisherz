@@ -1807,6 +1807,7 @@ Kalender, die Uhrzeit nie an die Basis; Terminart und Tag nur bei einem Termin �
     ein Angebot annimmt oder als Wartender einen Termin dieser Terminart bekommt. Der Kalender weiß nicht, ob jemand im Recall steht, und schickt es deshalb für jeden mit Patientennummer. Neuer Tag oder andere Terminart: dieselbe
     `kennung` noch einmal; weg: `{…, "warteliste": true, "stand": "abgesagt"}` ohne Patient. Die Basis (`Recall::wartelisteMeldung`) hakt nur ab, wenn genau eine offene Erinnerung des Patienten einen Anlass mit
     dieser Terminart hat und spätestens vier Wochen nach dem Termin fällig wird. Ohne Terminart am Anlass oder bei mehreren passenden steht dort nur „Hat Termin am …“. Gespeichert wird allein der Tag.
+    Ist die Erinnerung schon wegen eines anderen Termins erledigt, bleibt sie es, bis beide abgesagt sind (`posten.termin_ab` = 2).
   Liegt die Nachricht zu einer vergebenen Erinnerung noch im Ausgang, holt die Basis sie zurück (`<auftrag>.zurueck` statt `.json`); steht mehr darin, geht der Rest nach fünf Minuten neu hinaus.
 
 **Adresse zum Vergeben:** `/kalender/vergeben?recall=posten:<Nummer>|sono:<16 Hex>&fuer=sono-<Untersuchungsart>&wunsch=JJJJ-MM-TT` (alles freiwillig). Nie Name, Nummer oder

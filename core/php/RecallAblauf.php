@@ -134,12 +134,14 @@ trait RecallAblauf {
         $n = 0;
         foreach (self::meldungsDateien(self::$kalender, 'json') as $f) {
             if (preg_match('/^recall-link-/', basename($f))) { if (@filemtime($f) < $jetzt - 86400) @unlink($f); continue; }      // eigene Anforderung, die niemand abgeholt hat
+            $nr = @fileinode($f);
             $d = is_link($f) ? null : (self::meldungLesen($f)[1] ?? null);
             if ($d === null) { @unlink($f); continue; }
             $ok = ($d['was'] ?? '') === 'link' ? $this->linkMeldung($d) : $this->terminMeldung($d, $jetzt);
             if ($ok === null) { if ((int)($d['zeit'] ?? 0) < $jetzt - self::SONO_WARTEN) @unlink($f); continue; }                    // später noch einmal
             $n += (int)$ok;
-            @unlink($f);
+            clearstatcache(true, $f);
+            if (@fileinode($f) === $nr) @unlink($f);          // sonst hat der Kalender inzwischen etwas Neueres hingelegt (abgesagt): im nächsten Lauf
         }
         return $n;
     }
@@ -163,12 +165,14 @@ trait RecallAblauf {
             elseif (is_int($d['posten'] ?? null)) $wo = ['id = CAST(? AS INTEGER) AND rid = CAST(? AS INTEGER)', [$d['posten'], $e['rid']]];
         }
         if ($wo === null) return false;
-        $l = $this->alle('SELECT id, stand, wer, kennung FROM posten WHERE ' . $wo[0], $wo[1]);
+        $l = $this->alle('SELECT id, stand, wer, kennung, termin_ab FROM posten WHERE ' . $wo[0], $wo[1]);
         if (!$l) return isset($d['sono']) && ($d['stand'] ?? '') === 'vergeben' ? null : false;        // Sono meldet die Kontrolle erst mit dem Abschluss der Untersuchung
         if (in_array('unterwegs', array_column($l, 'stand'), true)) { if (($d['stand'] ?? '') === 'vergeben') $this->zurueckholen($l, $jetzt); return null; }
         $n = 0;
         foreach ($l as $x) try {
-            if (($d['stand'] ?? '') === 'vergeben' && $x['stand'] !== 'erledigt') { $this->schritt((int)$x['id'], 'erledigt', self::KALENDER); $n++; }
+            // Zwei Termine zu einer Erinnerung (einer über die Warteliste, termin_ab): Erst wenn beide weg sind, ist sie wieder offen
+            if ($x['stand'] === 'erledigt' && $x['wer'] === self::KALENDER && (int)$x['termin_ab'] === (($d['stand'] ?? '') === 'vergeben' ? 1 : 2)) $this->tun('UPDATE posten SET termin_ab = 3 - termin_ab WHERE id = CAST(? AS INTEGER)', [$x['id']]);
+            elseif (($d['stand'] ?? '') === 'vergeben' && $x['stand'] !== 'erledigt') { $this->schritt((int)$x['id'], 'erledigt', self::KALENDER); $n++; }
             elseif (($d['stand'] ?? '') === 'abgesagt' && $x['stand'] === 'erledigt' && $x['wer'] === self::KALENDER) $this->schritt((int)$x['id'], 'offen', self::KALENDER);
         } catch (\InvalidArgumentException) { /* inzwischen steht dort etwas Neueres: Das gilt */ }
         return $n > 0;
@@ -189,7 +193,7 @@ trait RecallAblauf {
             return false;
         }
         foreach ($da as $x) {
-            if ($x['stand'] === 'erledigt' && (int)$x['termin_ab']) try { $this->schritt((int)$x['id'], 'offen', self::KALENDER); } catch (\InvalidArgumentException) { /* inzwischen steht dort etwas Neueres: Das gilt */ }
+            if ($x['stand'] === 'erledigt' && (int)$x['termin_ab'] === 1) try { $this->schritt((int)$x['id'], 'offen', self::KALENDER); } catch (\InvalidArgumentException) { /* inzwischen steht dort etwas Neueres: Das gilt */ }
             $this->tun("UPDATE posten SET termin_m = '', termin_tag = '', termin_ab = 0 WHERE id = CAST(? AS INTEGER)", [$x['id']]);
         }
         $e = $gilt && $t('nummer') !== '' ? Verzeichnis::nachPatientennummer($t('nummer')) : null;
@@ -202,9 +206,21 @@ trait RecallAblauf {
         $passt = array_values(array_filter($je, static fn(array $x): bool => $x['terminart'] === $art));
         if (count($passt) === 1 && $passt[0]['stand'] === 'unterwegs') { $this->zurueckholen($passt, $jetzt); return null; }
         foreach ($je as $x) $this->tun('UPDATE posten SET termin_m = ?, termin_tag = ? WHERE id = CAST(? AS INTEGER)', [$k, $tag, $x['id']]);
+        if (!$passt) $this->auchDieser((int)$e['rid'], $art, $k, $tag);
         if (count($passt) !== 1) return false;
         try { $this->schritt((int)$passt[0]['id'], 'termin', self::KALENDER); } catch (\InvalidArgumentException) { return false; }
         return true;
+    }
+
+    /**
+     * Die Erinnerung ist schon wegen eines anderen Termins abgehakt, und jetzt kommt über die Warteliste noch einer dazu, meist ein früherer: Wird danach der andere abgesagt, bleibt sie erledigt.
+     * termin_ab: 1 = nur wegen des Termins über die Warteliste, 2 = auch wegen eines anderen. Von zweien über die Warteliste zählt der letzte.
+     */
+    private function auchDieser(int $rid, string $art, string $k, string $tag): void {
+        $je = [];
+        foreach ($this->alle("SELECT x.id, x.anlass, x.zusatz FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.rid = CAST(? AS INTEGER) AND a.terminart = ? AND x.stand = 'erledigt' AND x.wer = ?
+            AND (x.termin_ab = 0 OR x.termin_tag >= ?) ORDER BY x.id", [$rid, $art, self::KALENDER, Zeiten::heute()]) as $x) $je[$x['anlass'] . '|' . $x['zusatz']] = $x['id'];
+        if (count($je) === 1) $this->tun('UPDATE posten SET termin_m = ?, termin_tag = ?, termin_ab = CASE termin_ab WHEN 0 THEN 2 ELSE termin_ab END WHERE id = CAST(? AS INTEGER)', [$k, $tag, reset($je)]);
     }
 
     /**

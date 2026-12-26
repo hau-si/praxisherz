@@ -68,6 +68,20 @@ class Ausgaenge(unittest.TestCase):
         self.n.abarbeiten(send=self.senden)
         self.assertEqual(len(self.weg), 1)
 
+    def test_eben_zurueckgenommen(self):
+        """Der Recall holt eine Nachricht zurück, während der Dienst die davor verschickt: Sie geht nicht hinaus und gilt nicht als gescheitert."""
+        o = self.t / 'nachrichten' / 'beta'
+        for name in ('auftrag-1', 'auftrag-2'):
+            (o / f'{name}.json').write_text(json.dumps({'art': 'sms', 'an': '+491701234567', 'text': name}))
+
+        def senden(cfg, job):
+            self.weg.append(job['text'])
+            (o / 'auftrag-2.json').rename(o / 'auftrag-2.zurueck')
+        r = self.n.abarbeiten(send=senden)
+        self.assertEqual((self.weg, r['gesendet'], r['fehler']), (['auftrag-1'], 1, 0))
+        self.assertFalse((o / 'auftrag-2.ergebnis').exists())
+        self.assertTrue((o / 'auftrag-2.zurueck').exists())
+
     def test_warten_fuer_rueckgaengig(self):
         """Auftrag mit „ab“: vorher bleibt er liegen (das Modul kann ihn löschen), danach geht er einmal hinaus."""
         jetzt = time.time()

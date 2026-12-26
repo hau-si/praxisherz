@@ -289,6 +289,8 @@ def _ausgang(mid: str, ordner: Path, cfg: dict, now: float, send, grenze: dict, 
             job = pruefen(roh)
             _anhang_lesen(ordner, name, job)
         except (Fehler, OSError) as e:
+            if not p.exists():               # eben zurückgenommen (Recall, „Rückgängig“): kein Fehler
+                continue
             _ergebnis(ordner, name, 'fehler', str(e))
             p.unlink(missing_ok=True)
             out['fehler'] += 1
