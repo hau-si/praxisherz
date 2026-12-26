@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/verbindungen_hilfe.php';
 require __DIR__ . '/browser.php';
 
-use Praxisherz\Core\{Auth, Lizenz, Modules, Request, Response, SicherungsWeg, Starter, T2medZuordnung, Users, Web};
+use Praxisherz\Core\{Auth, Lizenz, Modules, Request, Response, SicherungsWeg, Starter, T2medZuordnung, Users, Web, ZuordnungDatei};
 
 [$env, $con] = con_env();
 (new \Praxisherz\Core\Arbeitsplaetze($env->db))->annahme(true);   // neue PCs ohne Rückfrage (die Freigabe prüft pc_freigabe.php)
@@ -98,6 +98,47 @@ check(str_contains($h = $seite(), 'Ältere Fassung laden</button>') && !str_cont
 $stand(['geladen' => $f(3, '2026-12-26'), 'da' => $f(3, '2026-12-26'), 'hoechste' => 3, 'geprueft' => 1798272000]); check(str_contains($seite(), 'Sie ist aktuell, nachgesehen am'), 'nachgesehen, nichts Neues');
 $stand([]); $holen($server, ['nummer' => 0, 'pruef' => hash('sha256', 'von Hand'), 'bereit' => 0]); check(str_contains($seite(), 'von Hand'), 'von Hand eingespielt');
 check((new SicherungsWeg($env->db))->conf()['an'] && str_contains((string)file_get_contents($env->config->dataDir . '/audit.log'), 't2med-zuordnung laden'), 'festgehalten, wer geladen hat');
+// ---- Selbst hochgeladen, ohne Lizenzserver
+check(file_get_contents(dirname(__DIR__, 2) . '/core/t2med/zuordnung.schema.json') === file_get_contents(dirname(__DIR__, 2) . '/core/client/starter/testdaten/zuordnung.schema.json'), 'Schema wie im Agent');
+preg_match('/sHandFormat\s*=\s*"([^"]+)"/', (string)file_get_contents(dirname(__DIR__, 2) . '/core/client/starter/sicherung_hand.go'), $m); check($m[1] === ZuordnungDatei::FORMAT, 'Format wie im Agent');
+$demo = (string)file_get_contents(dirname(__DIR__, 2) . '/core/client/starter/testdaten/zuordnung-demo.json');
+$d = json_decode($demo); unset($d->sicherung->ordner, $d->sicherung->werkzeug, $d->sicherung->zeiten); $klein = (string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); $hash = hash('sha256', $klein); $kurz = implode('&nbsp;', str_split(substr($hash, 0, 16), 4));
+$hoch = static fn(string $roh, ?Browser $wer = null): Response => ($wer ?? $b)->post('/verwaltung/t2med/zuordnung', ['aktion' => 'hochladen', 'daten' => base64_encode($roh)]);
+$agentHand = ['nummer' => 0, 'pruef' => '', 'bereit' => 0, 'hand' => true];
+$stand([]); $holen($server, $agentHand); $h = $seite();
+check(str_contains($h, 'data-zu-ablage') && str_contains($h, 'data-zu-datei') && str_contains($h, 'name="csrf"') && str_contains($h, 'value="hochladen"') && str_contains($h, 'Oder die Datei selbst hochladen') && !str_contains($h, 'value="entfernen"'), 'Fläche zum Hochladen');
+foreach (['' => 'leer', '{' => 'keine Zuordnungsdatei', '{"art":"x"}' => 'nicht aus T2med', '{"art":"praxisherz-auswertung-summen","format":1}' => 'Auswertung → Einlesen', '{"art":"praxisherz-auswertung-summen"' . str_repeat(' ', 300000) . '}' => 'Auswertung → Einlesen',
+    str_repeat(' ', 262145) => 'zu groß', '{"art":"praxisherz-sicherung-zuordnung","format":2}' => 'zuerst Praxisherz aktualisieren', '{"art":"praxisherz-sicherung-zuordnung","format":1}' => 'unvollständig', str_replace('"mal"', '"geheimwort"', $klein) => 'unvollständig',
+    str_replace('2026-12-26', '2099-01-01', $klein) => 'Datum'] as $roh => $text) {
+    $r = $hoch((string)$roh); $j = json_decode($r->body, true); check($r->status === 400 && $j['ok'] === false && str_contains($j['meldung'], $text) && !str_contains($j['meldung'], 'geheimwort'), "abgelehnt mit klarer Meldung ($text): " . $r->body);
+}
+check($hoch($klein, $c)->status === 403 && $b->post('/verwaltung/t2med/zuordnung', ['aktion' => 'hochladen', 'daten' => '%%%'])->status === 400 && !str_contains($seite(), 'value="entfernen"'), 'nur Admin, nur heile Daten');
+check($hoch($klein)->status === 200 && $auftrag() === null, 'hochgeladen, ohne Lizenzserver'); $h = $seite();
+check(str_contains($h, 'Es gilt</span> Von Hand hochgeladen: <strong>Fassung 26.12.2026') && str_contains($h, $kurz) && str_contains($h, 'nicht vom Hersteller unterschrieben') && str_contains($h, 'data-loeschen="Datei entfernen?"') && !str_contains($h, 'demo-lesen'), 'Seite zeigt Herkunft und Prüfsumme: ' . $h);
+$ablage = $env->config->dataDir . '/zuordnung-hand.json'; check((fileperms($ablage) & 0777) === 0600 && file_get_contents($ablage) === $klein, 'geschützt, unverändert');
+check(str_contains((string)file_get_contents($env->config->dataDir . '/audit.log'), 't2med-zuordnung hochgeladen ' . substr($hash, 0, 16)), 'festgehalten, wer was hochgeladen hat');
+// Agent: angekündigt als von Hand, Paket ohne Unterschrift; ältere bekommen nichts
+check($holen($server, $agentHand)['zuordnung'] === ['pfad' => '/agent/zuordnung', 'nummer' => 0, 'pruef' => $hash, 'hand' => true] && !isset($holen($empfang, $agentHand)['zuordnung']), 'nur der T2med-Server');
+check(json_decode($agent('/agent/zuordnung', [], $server['token'], $server['zert'])->body, true) === ['format' => ZuordnungDatei::FORMAT, 'inhalt' => base64_encode($klein)], 'Paket trägt keine Unterschrift');
+check(str_contains($seite(), 'holt die Zuordnung gerade'), 'Agent holt');
+$holen($server, $agentHand + ['bereit_pruef' => $hash]); $h = $seite(); check(str_contains($h, 'Nächster Schritt am T2med-Server') && substr_count($h, $kurz) === 2 && str_contains($h, 'Vergleichen Sie dort die Prüfsumme'), 'zustimmen und vergleichen');
+foreach (['abgelehnt' => 'abgelehnt', 'pause' => 'nach einer Stunde', 'gesperrt' => 'schon drei', 'aufbau' => 'nicht lesen'] as $g => $text) { $holen($server, $agentHand + ['fehler' => $g]); check(str_contains($seite(), $text), "Agent: $g"); }
+check(!isset($holen($server, ['nummer' => 0, 'pruef' => '', 'bereit' => 0])['zuordnung']) && str_contains($h = $seite(), 'zu alt für hochgeladene Dateien') && str_contains($h, 'Praxisherz-Setup.exe'), 'Agent bis 2.32.0: erst aktualisieren');
+$holen($server, ['pruef' => $hash] + $agentHand); check(str_contains($seite(), 'eingespielt</span> auf T2MED-SERVER'), 'eingespielt');
+// Später vom Lizenzserver geladen: Die gilt, die hochgeladene nicht mehr, auch nicht nach dem Zurückziehen
+$stand(['geladen' => $f(3, '2026-12-26'), 'da' => $f(3, '2026-12-26'), 'hoechste' => 3, 'zuletzt' => 1798272000]); $h = $seite();
+check(str_contains($h, 'Gilt nicht mehr</span> Von Hand hochgeladen') && str_contains($h, 'Es gilt</span> Vom Hersteller geladen') && $holen($server, $agentHand)['zuordnung'] === ['pfad' => '/agent/zuordnung', 'nummer' => 3, 'pruef' => hash('sha256', 'Datei 3')], 'Hersteller gilt');
+check(isset(json_decode($agent('/agent/zuordnung', [], $server['token'], $server['zert'])->body, true)['signatur']), 'Paket des Herstellers');
+$stand(['geladen' => null, 'da' => null, 'zurueckgezogen' => true, 'hoechste' => 3, 'zuletzt' => 1798272000, 'fehler' => 'keine']); check(!isset($holen($server, $agentHand)['zuordnung']), 'zurückgezogen: die alte Datei lebt nicht wieder auf');
+// Danach hochgeladen: die gilt, die vom Hersteller steht daneben; Angaben einer einzelnen Praxis bleiben draußen
+$stand(['geladen' => $f(3, '2026-12-26'), 'da' => $f(4, '2027-01-15'), 'hoechste' => 3, 'zuletzt' => 1798272000]);
+check($hoch("\xEF\xBB\xBF" . $demo)->status === 200, 'mit Ordner und Programm'); $h = $seite();
+check(str_contains($h, 'Es gilt</span> Von Hand') && str_contains($h, '(ohne Ordner der Sicherungen, Leseprogramm, Uhrzeiten)') && str_contains($h, 'Sie gilt wieder, wenn Sie Ihre Datei entfernen') && str_contains($h, 'Vom Hersteller laden</button>') && !str_contains($h, 'Vom Hersteller geladen: <strong>'), 'hochgeladene gilt: ' . $h);
+check(!str_contains((string)file_get_contents($ablage), 'demo-lesen') && !isset(json_decode((string)file_get_contents($ablage))->sicherung->ordner) && ($holen($server, $agentHand)['zuordnung']['hand'] ?? false) === true, 'ohne Ordner und Programm weitergegeben');
+file_put_contents($ablage, 'x'); check($agent('/agent/zuordnung', [], $server['token'], $server['zert'])->status === 404, 'veränderte Datei geht nicht hinaus');
+check($tun('entfernen')->status === 303 && !is_file($ablage) && !str_contains($h = $seite(), 'Von Hand hochgeladen') && $holen($server, $agentHand)['zuordnung']['nummer'] === 3, 'entfernt: Hersteller gilt wieder');
+$stand(['geladen' => ['pruef' => $hash] + $f(3, '2026-12-26'), 'hoechste' => 3]); check($hoch($klein)->status === 409 && !is_file($ablage), 'dieselbe wie vom Hersteller: nicht nötig');
+
 $b->post('/verwaltung/t2med/auswertung', ['aktion' => 'aus']); $stand(['geladen' => $f(3, '2026-12-26')]);
 check(!isset($holen($server)['zuordnung']) && $agent('/agent/zuordnung', [], $server['token'], $server['zert'])->status === 403, 'ausgeschaltet: nichts mehr');
 echo "t2med_zuordnung.php: alles in Ordnung\n";

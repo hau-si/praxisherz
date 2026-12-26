@@ -47,13 +47,20 @@ T2med sichert seine Daten jede Nacht. Der Praxisherz-Agent auf dem T2med-Server 
 
 > Achtung: Das ist kein Angebot von T2med. Klären Sie vorher mit Ihrem Betreuer für T2med und Ihrem Datenschutz, ob Sie es nutzen dürfen.
 
-Sie brauchen den Praxisherz-Agent auf dem T2med-Server und die Zuordnung. Sie sagt dem Agent, wo in der Datensicherung was steht. Praxisherz lädt sie vom Hersteller, dafür braucht es eine gültige Lizenz.
+Sie brauchen den Praxisherz-Agent auf dem T2med-Server und die Zuordnung. Sie sagt dem Agent, wo in der Datensicherung was steht. Praxisherz lädt sie vom Hersteller, dafür braucht es eine gültige Lizenz. Haben Sie die Datei schon, laden Sie sie selbst hoch.
 
 #### Einschalten
 Öffnen Sie als Admin [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung). Wählen Sie den T2med-Server, lesen Sie die Warnung und klicken Sie auf [[Einschalten]].
 
 #### Zuordnung laden
 Auf derselben Seite unter „Zuordnung“ klicken Sie auf [[Zuordnung laden]]. Der Agent holt sie dann von selbst ab. Das dauert meist unter einer Minute.
+
+#### Oder: Datei selbst hochladen
+Haben Sie die Zuordnungsdatei vom Hersteller bekommen (Endung .json), ziehen Sie sie in das Feld darunter oder klicken auf [[Datei auswählen]]. Das geht ohne Lizenzserver. Ist schon eine Zuordnung geladen, steht das Feld unten auf der Karte unter „Datei selbst hochladen“.
+
+> Achtung: Eine hochgeladene Datei ist nicht vom Hersteller unterschrieben. Das Fenster am T2med-Server sagt das deutlich. Vergleichen Sie dort die Prüfsumme mit der in Praxisherz und stimmen Sie nur zu, wenn Sie wissen, woher die Datei kommt.
+
+Es gilt immer nur eine: die zuletzt geladene oder hochgeladene. Welche das ist, steht auf der Karte. Mit [[Hochgeladene Datei entfernen]] nehmen Sie Ihre Datei wieder heraus. Was am T2med-Server schon eingespielt ist, läuft weiter.
 
 #### Ordner und Uhrzeiten prüfen
 Darunter steht „Datensicherung auf …“. Der Agent sucht nach dem Einschalten einmal selbst und schlägt vor, was er findet: den Ordner der Sicherungen, das Leseprogramm und die Uhrzeiten, zu denen T2med sichert. Prüfen Sie die Angaben und klicken Sie auf [[Speichern]]. Noch einmal suchen lassen Sie mit [[Am T2med-Server suchen]]. Steht dort schon „gilt“, brauchen Sie nichts zu tun.
@@ -76,10 +83,12 @@ Geben Sie die Statistik für das letzte ganze Quartal noch einmal als Datei aus 
 - **Datei und Sicherung zugleich:** Für ein ganzes Quartal gilt die Datei. Doppelt gezählt wird nie. Entfernen Sie die Datei unter [[Einlesen]], gelten die Zahlen aus der Sicherung.
 - **Beträge unvollständig:** Bei einigen Leistungen ist der Betrag nicht bekannt. Dann stimmt die Anzahl, die Summe ist zu niedrig.
 - **T2med hat den Aufbau geändert:** Das kommt nach Updates von T2med vor. Der Agent liest dann nicht weiter, damit keine falschen Zahlen entstehen. Sie brauchen eine neue Zuordnung. Gibt es sie, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) „Neue Fassung verfügbar“. Laden Sie sie und stimmen Sie am T2med-Server noch einmal zu. Die alten Zahlen bleiben stehen.
-- **„Zuordnung bereit“ erscheint nicht:** Auf der Seite [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) steht, woran es liegt: Lizenz, Lizenzserver, Rechner nicht verbunden oder Agent zu alt.
+- **„Zuordnung bereit“ erscheint nicht:** Auf der Seite [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) steht, woran es liegt: Lizenz, Lizenzserver, Rechner nicht verbunden oder Agent zu alt. Für eine hochgeladene Datei muss der Agent auf dem T2med-Server neuer sein als für eine geladene.
+- **Hochgeladene Datei abgelehnt:** Wer am T2med-Server „Nein“ sagt, bekommt diese Datei dort nicht noch einmal angeboten. War es ein Versehen, wählen Sie die Datei direkt am T2med-Server aus. Wie das geht, steht unten auf der Karte unter „Datei von Hand einspielen“.
+- **Falsche Datei:** Es gibt zwei Dateien mit der Endung .json. Die Zuordnungsdatei kommt vom Hersteller und gehört unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung). Die Datei mit den Summen (praxisherz-summen-…) speichert der T2med-Server und gehört unter [[Einlesen]].
 - **Keine Datensicherung gefunden:** Unter [Datensicherung](/verwaltung/t2med?reiter=auswertung#datensicherung) steht, ob der Ordner fehlt, leer ist oder nur alte Sicherungen enthält. Nach einem Umzug von T2med lassen Sie dort neu suchen und speichern.
 - **„Wartet auf Zustimmung“:** Einen neuen Ordner oder ein neues Leseprogramm muss ein Administrator am T2med-Server bestätigen. So kann niemand aus der Ferne ändern, was der Agent dort liest und startet. Neue Uhrzeiten gelten sofort.
-- **Server ohne Internet:** Der Hersteller von Praxisherz kann Ihnen die Zuordnungsdatei auch schicken. Der Weg von Hand steht auf derselben Seite ganz unten unter „Zuordnung“.
+- **Server ohne Internet:** Der Hersteller von Praxisherz kann Ihnen die Zuordnungsdatei auch schicken. Laden Sie sie dann selbst hoch. Der Weg ganz ohne Praxisherz steht auf derselben Seite ganz unten unter „Zuordnung“.
 - **Agent auf dem T2med-Server ist älter:** Dort aktualisiert er sich absichtlich nicht selbst. Wie es geht, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#agent-neu).
 
 > Tipp: Soll der T2med-Server nichts übertragen, kann er die Summen als Datei speichern. In Windows drücken Sie die Windows-Taste und R zusammen und geben ein: `"C:\Program Files\Praxisherz\praxisherz-starter.exe" --sicherung-datei`. In Linux heißt der Befehl `sudo /opt/praxisherz-agent/praxisherz-starter --sicherung-datei`. Die Datei ziehen Sie unter [[Einlesen]] in das Feld.

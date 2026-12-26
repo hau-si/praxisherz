@@ -98,7 +98,11 @@ func zuordnungLesen(roh []byte) (*sZuordnung, error) {
 	if err != nil {
 		return nil, errors.New("Das ist keine Zuordnungsdatei (kein lesbares JSON).")
 	}
-	if m, ok := d.(map[string]any); !ok || m["art"] != "praxisherz-sicherung-zuordnung" {
+	m, ok := d.(map[string]any)
+	if ok && m["art"] == sSummenArt {
+		return nil, errSummen
+	}
+	if !ok || m["art"] != "praxisherz-sicherung-zuordnung" {
 		return nil, errors.New("Das ist keine Zuordnungsdatei für die T2med-Sicherung.")
 	}
 	if err := schemaPruefen(zuordnungSchema, d); err != nil {

@@ -2984,7 +2984,42 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   ['dragleave', 'drop'].forEach(function (n) { ablage.addEventListener(n, function () { ablage.classList.remove('drueber'); }); });
   ablage.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) start(e.dataTransfer.files[0]); });
   });
-  if (!document.querySelector('[data-vz-ablage]')) return;
+  // Zuordnungsdatei für „Zahlen aus T2med“ (T2medZuordnung): klein genug für eine einzige Anfrage
+  document.querySelectorAll('form[data-zu-ablage]').forEach(function (form) {
+    var wahl = form.querySelector('[data-zu-datei]'), knopf = form.querySelector('[data-zu-wahl]'), meldung = form.querySelector('[data-zu-meldung]'), laeuft = false;
+    var zeigen = function (text, fehler) { meldung.hidden = false; meldung.textContent = text; meldung.className = fehler ? 'error' : 'muted'; meldung.setAttribute('role', fehler ? 'alert' : 'status'); };
+    var start = function (datei) {
+      if (laeuft || !datei) return;
+      laeuft = true; knopf.disabled = true; zeigen('Wird geprüft …');
+      datei.slice(0, 4096).text().then(function (anfang) {
+        if (anfang.indexOf('"praxisherz-auswertung-summen"') >= 0) throw new Error('Das ist die Datei mit den Summen. Bitte ziehen Sie sie unter Auswertung → Einlesen hinein.');
+        if (datei.size > Number(form.getAttribute('data-max'))) throw new Error('Die Datei ist zu groß. Eine Zuordnungsdatei hat höchstens 256 KB. Bitte prüfen Sie, ob es die richtige ist.');
+        return new Promise(function (gut, schlecht) {
+          var l = new FileReader();
+          l.onload = function () { gut(String(l.result).split(',')[1] || ''); };
+          l.onerror = function () { schlecht(new Error('Die Datei konnte nicht gelesen werden.')); };
+          l.readAsDataURL(datei);
+        });
+      }).then(function (b64) {
+        var daten = new URLSearchParams(new FormData(form));
+        daten.set('daten', b64);
+        return fetch(form.getAttribute('action'), { method: 'POST', body: daten, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+          .catch(function () { throw new Error('Keine Verbindung zum Server. Bitte noch einmal versuchen.'); });
+      }).then(function (r) {
+        return r.json().catch(function () { return { meldung: 'Das Hochladen hat nicht geklappt (HTTP ' + r.status + '). Bitte die Seite neu laden und noch einmal versuchen.' }; });
+      }).then(function (j) {
+        if (!j.ok) throw new Error(j.meldung || 'Das Hochladen hat nicht geklappt.');
+        location.reload();
+      }).catch(function (e) { laeuft = false; knopf.disabled = false; wahl.value = ''; zeigen(e.message, true); });
+    };
+    knopf.addEventListener('click', function () { wahl.click(); });
+    wahl.addEventListener('change', function () { start(wahl.files[0]); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); });
+    ['dragenter', 'dragover'].forEach(function (n) { form.addEventListener(n, function (e) { e.preventDefault(); form.classList.add('drueber'); }); });
+    ['dragleave', 'drop'].forEach(function (n) { form.addEventListener(n, function () { form.classList.remove('drueber'); }); });
+    form.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) start(e.dataTransfer.files[0]); });
+  });
+  if (!document.querySelector('[data-vz-ablage], [data-zu-ablage]')) return;
   window.addEventListener('dragover', function (e) { e.preventDefault(); });
   window.addEventListener('drop', function (e) { e.preventDefault(); });
 })();

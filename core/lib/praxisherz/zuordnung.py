@@ -118,6 +118,7 @@ def _gilt(neu: dict, da: dict) -> None:
     """Antwort des Lizenzservers übernehmen. Zurückgezogen (Nummer 0): Das Paket geht nicht mehr an den Agent; Eingespieltes bleibt dort."""
     neu['da'] = da if da['nummer'] else None
     if not da['nummer'] and neu.get('geladen'):
+        neu.setdefault('zuletzt', neu['geladen'].get('zeit', 0))
         neu['geladen'] = None
         neu['zurueckgezogen'] = True
         with contextlib.suppress(OSError):
@@ -161,7 +162,9 @@ def laden(aelter: bool = False) -> dict:
             if (d['nummer'], d['pruef'], d['fassung']) != (da['nummer'], da['pruef'], da['fassung']):      # gerade umgestellt: noch einmal klicken
                 raise Nein('antwort')
             _ablegen(roh)
-            neu.update(geladen={'nummer': d['nummer'], 'fassung': d['fassung'], 'pruef': d['pruef'], 'zeit': int(time.time())}, hoechste=d['nummer'])
+            jetzt = int(time.time())
+            # „zuletzt“ bleibt auch nach dem Zurückziehen: Daran sieht das Webinterface, ob eine selbst hochgeladene Datei noch gilt (T2medZuordnung::hochgeladen)
+            neu.update(geladen={'nummer': d['nummer'], 'fassung': d['fassung'], 'pruef': d['pruef'], 'zeit': jetzt}, hoechste=d['nummer'], zuletzt=jetzt)
             neu.pop('zurueckgezogen', None)
         except Nein as e:
             neu['fehler'] = str(e)

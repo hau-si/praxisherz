@@ -739,7 +739,10 @@ Gelesen wird jeder Teil erst, wenn er zusätzlich in Praxisherz einzeln eingesch
 func zuordnungOeffnen(datei string) ([]byte, *sZuordnung, error) {
 	roh, err := dateiKlein(datei, zuordnungMax)
 	if err != nil {
-		return nil, nil, errors.New("Die Datei ist nicht lesbar oder zu groß.")
+		if len(roh) > zuordnungMax && istSummen(roh[:4096]) {
+			return nil, nil, errSummen
+		}
+		return nil, nil, errors.New("Die Datei ist nicht lesbar oder zu groß für eine Zuordnungsdatei.")
 	}
 	z, err := zuordnungLesen(roh)
 	return roh, z, err
@@ -767,7 +770,7 @@ func einspielen(ordner string, roh []byte, z *sZuordnung, jetzt time.Time) (stri
 	return "Die Zuordnung ist eingespielt (Stand " + z.Fassung + ")." + sicherungText(z, jetzt), nil
 }
 
-// sicherungAus entfernt alles auf diesem Rechner; danach aktualisiert sich der Agent wieder von selbst.
+// sicherungAus entfernt alles auf diesem Rechner; danach aktualisiert sich der Agent wieder von selbst. Ein Nein zu einer hochgeladenen Datei (sicherung_hand.go) bleibt gemerkt.
 func sicherungAus(ordner string) error {
 	weg := []string{filepath.Join(ordner, sDateiZuordnung), filepath.Join(ordner, sDateiVorgaben), filepath.Join(ordner, sDateiNummer), filepath.Join(ordner, sDateiFreigabe), filepath.Join(ordner, sDateiWunsch)}
 	for _, l := range sLieferungen {

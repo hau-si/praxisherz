@@ -2307,6 +2307,8 @@ und liegt dort nur für System und Administratoren lesbar. Woher sie kommt und w
 - Weitergabe an den Agent: Er schickt bei jeder Abfrage (`/agent/abholen`) `zuordnung {pruef, nummer, bereit, fehler?}` = eingespielt (SHA-256, Nummer; leer und 0 = keine), bereitliegende Nummer
   und `unterschrift` oder `aufbau`, wenn er ein Paket ablehnt. Fehlt das Feld, ist er zu alt. Der gewählte T2med-Server bekommt `zuordnung {pfad, nummer, pruef}` zurück und holt das
   Paket mit `POST /agent/zuordnung` (nur mit eingetragenem Zertifikat, nur solange einer der vier Schalter für ihn an ist).
+- Selbst hochgeladene Datei (`docs/LIZENZ.md`, „Von Hand hochgeladen“): Der Agent meldet zusätzlich `hand: true` (kennt den Weg) und `bereit_pruef` (SHA-256 der bereitliegenden); `fehler` auch `abgelehnt`, `pause`, `gesperrt`. Er bekommt dann
+  `zuordnung {pfad, nummer: 0, pruef, hand: true}` und als Paket `{format: "praxisherz-zuordnung-hand-1", inhalt}` ohne Unterschrift. Ohne `hand` in der Meldung wird nichts angeboten.
 
 - `erlaubt` ist die Obergrenze dieses Rechners: `summen`, `verzeichnis`, `hinweise`, einzeln wählbar. Mehr liest der Agent nie, auch wenn Praxisherz danach fragt. Fehlt einer erlaubten Lieferung eine
   Tabelle, wird die Zuordnung abgelehnt (`sPflicht` in `sicherung_zuordnung.go`).

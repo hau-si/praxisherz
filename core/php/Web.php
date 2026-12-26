@@ -5259,10 +5259,26 @@ final class Web {
         }
     }
 
-    /** Zuordnungsdatei vom Lizenzserver: laden, nachsehen, ältere ausdrücklich laden. Die Arbeit macht der root-Dienst. */
+    /** Zuordnungsdatei vom Lizenzserver: laden, nachsehen, ältere ausdrücklich laden (die Arbeit macht der root-Dienst). Oder selbst hochladen (core.js, data-zu-ablage: JSON-Antwort) und entfernen. */
     private function zuordnungLaden(Request $r, string $admin): Response {
         try {
             $art = $r->field('aktion');
+            if ($art === 'hochladen') {
+                try {
+                    $roh = base64_decode($r->field('daten', 4 * ZuordnungDatei::MAX), true);
+                    if ($roh === false) throw new Problem('Die Datei kam nicht richtig an. Bitte noch einmal versuchen.');
+                    $text = $this->zu()->hochladen($roh, (string)$this->session['login']);
+                } catch (Problem $e) { return Response::json(['ok' => false, 'meldung' => $e->getMessage()], $e->http >= 400 ? $e->http : 422); }
+                $this->audit->write($admin, 't2med-zuordnung', 'hochgeladen ' . substr((string)$this->zu()->hochgeladen()['pruef'], 0, 16));
+                $this->flash($text);
+                return Response::json(['ok' => true]);
+            }
+            if ($art === 'entfernen') {
+                $this->zu()->entfernen();
+                $this->audit->write($admin, 't2med-zuordnung', 'hochgeladene entfernt');
+                $this->flash('Entfernt. Was am T2med-Server schon eingespielt ist, läuft weiter.');
+                return Response::redirect('/verwaltung/t2med?reiter=auswertung');
+            }
             if (!in_array($art, ['laden', 'aelter', 'stand'], true)) throw new Problem('Unbekannte Aktion.');
             $this->zu()->auftrag($art === 'stand' ? 'stand' : 'laden', $art === 'aelter');
             if ($art !== 'stand') $this->audit->write($admin, 't2med-zuordnung', $art);
