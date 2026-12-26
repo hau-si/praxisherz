@@ -183,11 +183,12 @@ Unter [[Ziffern]] → [[Grenzen]] wählen Sie oben, was Sie ansehen möchten: Ge
 ## Die Übersicht: acht Quartale auf einen Blick {#uebersicht}
 Oben stehen die vier wichtigsten Zahlen der Praxis, nie der Name eines Patienten. Ein Klick auf eine Kachel zeigt ihren Verlauf über acht Quartale; die gestrichelte Linie ist jeweils das Jahr davor. Weitere Zahlen wie Chroniker oder Gespräche wählen Sie unter dem Diagramm. Mit [[Tabelle]] sehen Sie alle Zahlen nebeneinander. Die Wahl merkt sich der Browser.
 
+- **Umsatz und Fallwerte:** mit allem, was KV und HÄVG zusetzen, nach den Regeln von Praxisherz. Klein darunter steht die Zahl aus T2med. Mehr dazu unter [Was die Summen bedeuten](#summen).
 - **Je Kassenpatient:** KV und HZV zusammen, geteilt durch alle Kassenpatienten. Wer in beidem vorkommt, zählt einmal. Daneben stehen KV je Fall und HZV je Patient.
-- **Fachgruppe:** ein veröffentlichter Durchschnitt aus Bayern, siehe [Vergleich](#fachgruppe). „Je Arzt“ heißt: Teilen Sie Ihre Fälle durch die Zahl Ihrer Ärzte.
+- **Fachgruppe:** ein veröffentlichter Durchschnitt aus Bayern, siehe [Vergleich](#fachgruppe). Er enthält die Zuschläge der KV wie Ihre Zahl, aber keine TI-Pauschale und keine HZV. „Je Arzt“ heißt: Teilen Sie Ihre Fälle durch die Zahl Ihrer Ärzte.
 - **HZV-Anteil:** Wie viele Ihrer Kassenpatienten im Quartal über die HZV abgerechnet wurden.
 - **Fehlt:** Diese Zahl steht nicht in den Dateien. Sie kommt mit der [T2med-Sicherung](#sicherung) von selbst. Ein Admin kann sie sonst unter „Zuschläge → Zahlen zum Quartal“ eintragen. Praxisherz schreibt nie eine 0, wenn etwas fehlt.
-- **Vergleich mit dem Vorjahr:** Steht keiner da, ist ein Quartal nicht ganz da, oder die Zahlen kommen aus verschiedenen Quellen.
+- **Vergleich mit dem Vorjahr:** Steht keiner da, ist ein Quartal nicht ganz da, oder es ist anders gerechnet, zum Beispiel weil dort eine Angabe fehlt. Unter dem Diagramm steht, welche Quartale das sind.
 
 Ist eine Schwelle der Prüfvereinbarung überschritten, steht ganz oben ein roter Kasten. Gelb steht als Satz bei den Grenzen.
 
@@ -230,10 +231,20 @@ Ein Hinweis heißt nur: Diese Zahl hat sich deutlich geändert. Den Grund zeigt 
 Ist alles in Ordnung, klicken Sie auf [[Geprüft, ist in Ordnung]]. Ändert sich die Zahl später, steht der Hinweis wieder da.
 
 ### Arztkontakte (0000) sind keine Patientenzahl
-Die Ziffer 0000 wird bei jedem Arztkontakt angesetzt. Abgerechnet wird sie in der Regel nur einmal im Quartal. Wie viele HZV-Patienten da waren, steht nicht in der Datei.
+Die Ziffer 0000 wird bei jedem Arztkontakt angesetzt. Bezahlt wird sie einmal je Patient und Quartal. So rechnet Praxisherz sie auch, selbst wenn T2med 0 € nennt. Wie viele HZV-Patienten da waren, steht nicht in der Datei. Die Zahl kommt aus der [T2med-Sicherung](#sicherung), oder ein Admin trägt sie unter „Zuschläge → Zahlen zum Quartal“ ein.
 
 ## Was die Summen bedeuten {#summen}
-Die Beträge sind die Summen, wie sie in der Statistik stehen. Sie sind **nicht der Auszahlungsbetrag**. Es fehlen Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und die HZV-Grundpauschalen. Was davon voraussichtlich dazukommt, steht unter [[Zuschläge]].
+Auf der Übersicht, in Excel und im PDF steht der Umsatz **mit Zuschlägen**. Praxisherz nimmt die Zahlen aus T2med und rechnet dazu, was KV und HÄVG selbst zusetzen, zum Beispiel Vorhaltepauschale und Grundpauschalen. Sagt T2med etwas anderes, gelten die Regeln von Praxisherz.
+
+- **Was Praxisherz dazurechnet:** Ein Klick darauf zeigt jeden Posten mit Betrag, Rechenweg und Quelle.
+- **Noch nicht drin:** Hier fehlt eine Angabe. Über [[hier eintragen]] kommen Sie zum richtigen Feld.
+- **Näherung:** Für manche früheren Quartale gibt es nicht zu jedem Posten einen Beleg. Dann steht dabei, mit den Beträgen welches Quartals gerechnet ist.
+- **Ohne Zuschläge:** Für Quartale vor dem 4. Quartal 2024 hat Praxisherz keine geprüften Beträge. Dort stehen nur die Zahlen aus T2med.
+- **Verwaltungskosten:** Sie sind nicht abgezogen. Die Abzüge stehen nur unter [[Zuschläge]].
+
+Unter [[Ziffern]] stehen die Summen ohne Zuschläge.
+
+> Achtung: Alle Beträge sind geschätzt, nicht der Honorarbescheid.
 
 #### Fehlende Beträge {#preise}
 T2med nennt nicht zu jeder Leistung einen Betrag. Praxisherz ergänzt ihn, wenn der Preis für Vertrag, Ziffer und Quartal veröffentlicht und geprüft ist.
@@ -245,7 +256,7 @@ T2med nennt nicht zu jeder Leistung einen Betrag. Praxisherz ergänzt ihn, wenn 
 Der Vergleich mit den Dateien und die Warnfarben rechnen weiter mit den Beträgen aus T2med.
 
 ## Was voraussichtlich dazukommt {#zuschlaege}
-Manche Ziffern setzen KV und HÄVG selbst zu. In der Statistik fehlen sie. Unter [[Zuschläge]] schätzt Praxisherz diese Beträge. Ein Klick auf eine Zeile zeigt Rechenweg und Quelle.
+Manche Ziffern setzen KV und HÄVG selbst zu. In der Statistik fehlen sie. Unter [[Zuschläge]] schätzt Praxisherz diese Beträge und zieht die Verwaltungskosten ab. Ein Klick auf eine Zeile zeigt Rechenweg und Quelle.
 
 #### Angaben eintragen
 Füllen Sie in den Einstellungen „Zuschläge der KV“ und „HZV-Pauschalen“ aus. Das kann nur der Admin.
@@ -261,7 +272,7 @@ Unter [[Zahlen zum Quartal]] stehen Zahlen, die sich jedes Quartal ändern, zum 
 - **Eigener Betrag:** Unter „Beträge und Regelstand“ lässt sich jeder Betrag ändern und auf die Vorgabe zurücksetzen.
 
 ## Die 10 Voraussetzungen der Vorhaltepauschale {#voraussetzungen}
-Ab zwei erfüllten Voraussetzungen gibt es einen Zuschlag, ab acht einen höheren. Unter [[Vorhaltepauschale]] steht je Punkt, welcher Anteil der Fälle erreicht ist und welcher nötig ist. Das Fragezeichen nennt die Ziffern.
+Ab zwei erfüllten Voraussetzungen gibt es einen Zuschlag, ab acht einen höheren. Das gilt seit dem 1. Quartal 2026. Unter [[Vorhaltepauschale]] steht je Punkt, welcher Anteil der Fälle erreicht ist und welcher nötig ist. Das Fragezeichen nennt die Ziffern.
 
 - **Knapp:** Der Anteil liegt höchstens einen halben Prozentpunkt neben der Schwelle.
 - **Offen:** Hier fehlt eine Angabe. Offene Punkte zählen nicht als erfüllt. Der Zuschlag kann dann höher sein.

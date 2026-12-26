@@ -14,6 +14,7 @@
  "modul_ab": "0.1.0-beta.1",
  "braucht": {"bund/hausarzt": 1, "kv/BY/hausarzt": 1},
  "quellen": {
+  "info_2409": {"name": "Infobrief IKK classic Bayern, Vertragsanpassung ab 4. Quartal 2024", "url": "https://www.hausaerzte-bayern.de/images/hzv/infobriefe/ikk-classic/2024_08_08_Vertragsanpassung_IKKclassic_V04_Bayern.pdf"},
   "anlage": {"name": "IKK classic, Honoraranlage ab 01.07.2025 (Fortgeltung)", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/ikk-classic/Honoraranlage_ab_01.07.25___IKK_classic_in_BY_Final.pdf"},
   "uebersicht": {"name": "Gegenüberstellung der HZV-Verträge des Bayerischen Hausärzteverbands, ab 01.10.2026 (ohne Gewähr)", "url": ""}
  },
@@ -120,5 +121,9 @@
   ["Vergütungsobergrenzen", "gelten im Durchschnitt aller Ärzte eines Vertrags"],
   ["Ziffern mit 0 € im Ziffernkranz", "sind in der Pauschale enthalten"],
   ["Geriatrie, Palliativ und Pharmakotherapie ohne Eintrag", "Diagnosen und Quoten stehen nicht in der Datei"]
+ ],
+ "frueher": [
+  {"ab": "2024-4", "bis": "2025-2", "stand": "Infobrief zum 4. Quartal 2024", "stelle": "S. 1 und 2", "quellen": {"anlage": "info_2409"}, "posten": {"p1": {"name": "Strukturpauschale (P1), 24,00 € im Jahr", "betrag": 6.0}, "p2": {"betrag": 42.0}}, "naeherung": {"grippe": "2025-3", "psycho": "2025-3", "verah": "2025-3", "palliativ": "2025-3"}},
+  {"ab": "2025-3", "bis": "2026-3", "stand": "01.07.2025", "stelle": "S. 1 bis 4"}
  ]
 }

@@ -68,7 +68,7 @@ check(!str_contains(anfrage('/einlesen')['html'], 'data-aw-frage'), 'gefragt wir
 
 // ---- Start ohne Vergleich
 $h = anfrage(substr($x['j']['ziel'], 11))['html'];
-check(str_contains($h, 'Noch kein Vergleich') && str_contains($h, '3. Quartal 2025') && str_contains($h, 'Größte Posten') && str_contains($h, 'Summen laut Statistik') && str_contains($h, 'Rückgängig</button>') && !str_contains($h, 'Das läuft gut') && str_contains($h, 'ohne HZV-Grundpauschalen'), 'ohne Vergleich trotzdem sinnvoll');
+check(str_contains($h, 'Noch kein Vergleich') && str_contains($h, '3. Quartal 2025') && str_contains($h, 'Größte Posten') && str_contains($h, 'Zahlen aus T2med ohne Zuschläge') && str_contains($h, 'Rückgängig</button>') && !str_contains($h, 'Das läuft gut') && str_contains($h, 'ohne HZV-Grundpauschalen'), 'ohne Vergleich trotzdem sinnvoll');
 check(str_contains($h, 'AOK Bayern') && str_contains($h, '>IGeL<') && str_contains($h, 'KVB I-III') && str_contains($h, 'Arztkontakte (0000): 1.665') && !preg_match('/HZV-Patienten:|99999990/', $h), 'Summen je Vertrag und Abrechnungsart');
 foreach (['ebm', 'hzv', 'goae'] as $art) lies(aw_beispiel($art, true), '2025-3');
 
@@ -111,7 +111,7 @@ $h = anfrage('/uebersicht?q=2026-3&k=hzv_pat')['html']; check(str_contains($h, '
 $h = anfrage($s, null, VOLL)['html']; check(str_contains($h, 'Fachgruppe: 810 je Arzt') && str_contains($h, 'Fachgruppe: 78,11 €') && str_contains($h, 'aw-c-davor') && str_contains($h, 'EBM, HZV und GOÄ') && !str_contains($h, 'Abrechnung prüfen <') && !str_contains($h, 'aw-kal') && !str_contains($h, 'aw-alter') && !str_contains($h, 'kommen mit dem Schalter') && str_contains(anfrage($s)['html'], 'kommen mit dem Schalter'), 'Karten der Übersicht');
 $h = anfrage($s, null, 'ansehen')['html']; check(str_contains($h, 'aw-bereiche') && str_contains($h, ' Fälle</strong>') && !str_contains($h, 'je Fall</small>'), 'EBM, HZV und GOÄ ohne Beträge zeigt Fälle'); check(str_contains(anfrage("$s&k=je_kasse", null, VOLL)['html'], 'vg-chip on" href="/auswertung/uebersicht?q=2026-3&amp;k=je_kasse"'), 'weitere Kennzahlen unter dem Diagramm');
 // ohne Beträge: kein Euro der Praxis auf keiner Seite, auch nicht versteckt; Admins und Personen mit Recht blenden nur aus
-foreach ([$s, "$s&k=umsatz", '/ziffern?q=2026-3', '/ziffern?q=2026-3&b=ebm&v=&z=03230&a=', '/zuschlaege?q=2026-3', '/sicherung'] as $x) { $h = anfrage($x, null, 'ansehen'); check($h['code'] === 200 && !preg_match('/\d €|data-s="|Tsd\. €|Beträge ausblenden|Summen laut Statistik|Größte Posten|Dazu kommt/', $h['html']), "$x ohne Beträge: " . (preg_match('/.{60}(\d €|data-s="|Tsd\. €|Beträge ausblenden|Summen laut|Größte Posten|Dazu kommt).{30}/s', $h['html'], $m) ? $m[0] : '')); }
+foreach ([$s, "$s&k=umsatz", '/ziffern?q=2026-3', '/ziffern?q=2026-3&b=ebm&v=&z=03230&a=', '/zuschlaege?q=2026-3', '/sicherung'] as $x) { $h = anfrage($x, null, 'ansehen'); check($h['code'] === 200 && !preg_match('/\d €|data-s="|Tsd\. €|Beträge ausblenden|Zahlen aus T2med ohne Zuschläge|Größte Posten|Dazu kommt/', $h['html']), "$x ohne Beträge: " . (preg_match('/.{60}(\d €|data-s="|Tsd\. €|Beträge ausblenden|Summen laut|Größte Posten|Dazu kommt).{30}/s', $h['html'], $m) ? $m[0] : '')); }
 $h = anfrage('/ziffern?arzt=MM', null, 'ansehen,betraege')['html']; check(!str_contains($h, 'Nur Zahlen von MM') && !str_contains($h, '>Alle Ärzte</a>') && !str_contains($h, 'arzt='), 'ohne „Zahlen je Arzt“ kein Arzt, auch nicht über die Adresse');
 check(str_contains(anfrage('/uebersicht?q=2026-3&h=' . $r['kennung'], null, VOLL)['html'], '<td>MM</td>') && !str_contains(anfrage('/uebersicht?q=2026-3&h=' . $r['kennung'], null, 'ansehen,betraege')['html'], '<td>MM</td>'), 'Einzelheiten je Arzt nur mit Recht');
 $a = anfrage('/uebersicht?q=2026-3&k=faelle&betraege=aus&sicht=tabelle', null, VOLL); check($a['code'] === 303 && $a['ort'] === '/auswertung/uebersicht?q=2026-3&k=faelle', 'gemerkt, Adresse wieder sauber: ' . json_encode($a));
@@ -179,8 +179,8 @@ check(str_contains(anfrage('/?q=2024-2')['html'], 'verglichen mit 1. Quartal 202
 $h = anfrage('/ziffern?q=2024-2&ansicht=gruppen')['html']; check(preg_match('~>Besuche</a>.*?<strong>85</strong></td><td class="z muted">–</td>~s', $h) === 1, 'HZV fehlt im früheren Quartal: keine Vergleichszahl für EBM und HZV zusammen');
 
 // ---- Zuschläge: vor dem ersten Regelstand nur eine Warnung
-$h = anfrage('/zuschlaege?q=2026-3')['html']; check(str_contains($h, 'Für das 3. Quartal 2026 sind die Abrechnungsregeln nicht geprüft') && !str_contains($h, 'Gesamtschätzung'), 'ohne geprüften Stand nichts gerechnet');
-check(str_contains(anfrage('/?q=2026-3')['html'], 'sind die Abrechnungsregeln nicht geprüft'), 'auch auf der Startseite');
+$h = anfrage('/zuschlaege?q=2024-2')['html']; check(str_contains($h, 'Für das 2. Quartal 2024 sind die Abrechnungsregeln nicht geprüft') && !str_contains($h, 'Gesamtschätzung'), 'ohne geprüften Stand nichts gerechnet');
+check(str_contains(anfrage('/?q=2024-2')['html'], 'sind die Abrechnungsregeln nicht geprüft'), 'auch auf der Startseite');
 $h = anfrage('/zuschlaege?q=2026-4')['html']; check(str_contains($h, 'Zwischenstand.') && str_contains($h, 'Regeln geprüft am 25.12.2026'), 'laufend: Zwischenstand');
 heute('2027-01-15'); lies(aw_beispiel('ebm', dazu: true), '2026-4', true); lies(aw_beispiel('hzv'), '2026-4', false);
 check((int)Speicher::zeile("SELECT punkte FROM zeilen z JOIN einlesungen e ON e.id = z.einlesung WHERE e.aktiv = 1 AND e.quartal = '2026-4' AND ziffer = '03230'")['punkte'] === 39800, 'Punkte aus der Datei');
@@ -189,7 +189,7 @@ foreach (['EBM: Dazu kommt voraussichtlich', '<b>03040</b>', 'Bitte eintragen</a
 check(!preg_match('/ style="|<script>|vergessen|verschenk|verlier/i', substr($h, (int)strpos($h, '<header class="seitenkopf"'))), 'keine Inline-Stile, kein Drängen');
 check(str_contains($h, 'noch nicht gerechnet') && !preg_match('/Summe [^<]+<\/td><td class="z">0,00/', $h), 'fehlt alles, steht nie 0,00 €');
 $h = anfrage('/?q=2026-4')['html']; preg_match('/<h2>Dazu kommt voraussichtlich.*?<\/section>/s', $h, $m); preg_match_all('/<td class="z">(−?[\d.]+)\D*<\/td>/u', $m[0] ?? '', $x); $n = array_map(static fn(string $s): int => (int)strtr($s, ['.' => '', '−' => '-']), $x[1]);
-check(count($n) >= 4 && abs(array_sum(array_slice($n, 0, -1)) - end($n)) <= 3 && str_contains($m[0], 'laut Statistik'), 'Startseite: Die Zeilen ergeben zusammen die Gesamtschätzung: ' . json_encode($n));
+check(count($n) >= 3 && abs(array_sum(array_slice($n, 0, -1)) - end($n)) <= 3 && str_contains($m[0], 'laut Statistik'), 'Startseite: Die Zeilen ergeben zusammen die Gesamtschätzung: ' . json_encode($n));
 $h = anfrage('/zuschlaege?q=2026-4&ansicht=voraussetzungen')['html']; check(str_contains($h, 'je Fall mit Versichertenpauschale.') || !str_contains($h, '€ je Fall'), '97009 zählt 2026 nur Versichertenpauschalen');
 $h = anfrage('/zuschlaege', null, VOLL)['html']; check(!str_contains($h, 'Bitte eintragen</a>') && str_contains($h, 'Kann ein Admin eintragen') && !str_contains($h, 'Zahlen zum Quartal</a>') && !str_contains(anfrage('/zuschlaege?ansicht=zahlen', null, 'ansehen')['html'], '<form'), 'Eintragen nur Admin');
 $h = anfrage('/zuschlaege?ansicht=voraussetzungen', null, 'ansehen')['html'];

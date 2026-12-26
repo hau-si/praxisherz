@@ -14,6 +14,8 @@
  "modul_ab": "0.1.0-beta.1",
  "braucht": {"bund/hausarzt": 1, "kv/BY/hausarzt": 1},
  "quellen": {
+  "anlage_2310": {"name": "BAHN-BKK, Honoraranlage ab 01.10.2023", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bahn-bkk/2023_10_01_BAHN-BKK_Anlage_3_Vergütung_und_Abrechnung_BY_final.pdf"},
+  "anlage_2507": {"name": "BAHN-BKK, Honoraranlage ab 01.07.2025", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bahn-bkk/Honoraranlage_ab_01.07.25___BAHN-BKK_in_BY_Gültig.pdf"},
   "anlage": {"name": "BAHN-BKK, Honoraranlage ab 01.07.2026", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bahn-bkk/Honoraranlage_ab_01.07.26___BAHN-BKK_in_BY_Gültig.pdf"},
   "uebersicht": {"name": "Gegenüberstellung der HZV-Verträge des Bayerischen Hausärzteverbands, ab 01.10.2026 (ohne Gewähr)", "url": ""},
   "kranz": {"name": "BAHN-BKK, Ziffernkranz ab 01.10.2026", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bahn-bkk/Ziffernkranz_ab_01.10.26___BAHN-BKK_G%C3%BCltig.pdf"}
@@ -212,5 +214,10 @@
   ["Vergütungsobergrenzen", "gelten im Durchschnitt aller Ärzte eines Vertrags"],
   ["Ziffern mit 0 € im Ziffernkranz", "sind in der Pauschale enthalten"],
   ["Geriatrie, Palliativ und Pharmakotherapie ohne Eintrag", "Diagnosen und Quoten stehen nicht in der Datei"]
+ ],
+ "frueher": [
+  {"ab": "2024-4", "bis": "2025-2", "stand": "01.10.2023", "stelle": "S. 1, 3, 13 und 15", "quellen": {"anlage": "anlage_2310"}},
+  {"ab": "2025-3", "bis": "2026-2", "stand": "01.07.2025", "stelle": "S. 1, 3, 14 und 16", "quellen": {"anlage": "anlage_2507"}},
+  {"ab": "2026-3", "bis": "2026-3", "stand": "01.07.2026", "stelle": "S. 1, 3, 14 und 16"}
  ]
 }

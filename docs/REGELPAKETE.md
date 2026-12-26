@@ -77,6 +77,26 @@ Weitere Abschnitte, alle freiwillig. Beispiele stehen in den mitgelieferten Pake
 | `suche` | Ziffern dieses Vertrags für die Schnellsuche, zum Beispiel unter `vorsorge` |
 | `ergaenzt` | hängt eigene Ziffern an eine Zifferngruppe aus „Bund“ oder „KV“ an |
 | `nicht` | was nicht gerechnet wird, je mit Grund |
+| `frueher` | Vergütung vor `von`, nur in der ältesten Datei einer Reihe |
+
+### Frühere Quartale
+
+`frueher` beschreibt, was vor dem ersten Quartal der Datei bezahlt wurde. So rechnet das Programm den Verlauf mit den Beträgen von damals. Jeder Eintrag nennt nur, was anders war; alles andere gilt wie in der Datei. Die Regeln je Patient ändert er nicht.
+
+```text
+"frueher": [
+  { "ab": "2025-1", "bis": "2025-4", "stand": "01.01.2025", "stelle": "S. 1 bis 3",
+    "quellen": { "anlage": "anlage_2501" },
+    "posten": { "p2": { "betrag": 42.0 }, "p5": null },
+    "naeherung": { "p4": "2027-1" } }
+]
+```
+
+- `ab`, `bis`: erstes und letztes Quartal. Zeiträume dürfen sich nicht überschneiden und enden vor `von`. Für Quartale dazwischen ohne Eintrag wird nichts gerechnet.
+- `posten`, `betraege`: je Kennung nur die geänderten Angaben, `null` heißt: Das gab es damals nicht. `zuschlaege` und `sicherstellung` ersetzen einzelne Teile im KV- und Bundespaket.
+- `quellen`: Welche Quelle an die Stelle welcher tritt. Beide stehen im Kopf der Datei. `stelle` nennt die Seiten.
+- `naeherung`: Was für diese Zeit nicht belegt ist, mit dem Quartal, dessen Betrag benutzt wird. Das Programm schreibt „Näherung“ und das Quartal dazu.
+- `stand`: Gültigkeitsdatum der damaligen Honoraranlage (nur HZV).
 
 ## 3. Was in ein Paket gehört und was nicht
 

@@ -132,5 +132,10 @@
   ["Vergütungsobergrenzen", "gelten im Durchschnitt aller Ärzte eines Vertrags"],
   ["Ziffern mit 0 € im Ziffernkranz", "sind in der Pauschale enthalten"],
   ["Geriatrie, Palliativ und Pharmakotherapie ohne Eintrag", "Diagnosen und Quoten stehen nicht in der Datei"]
+ ],
+ "frueher": [
+  {"ab": "2024-4", "bis": "2025-2", "stand": "01.10.2023", "stelle": "S. 1, 18 und 19", "quellen": {"anlage": "anlage_2310"}, "posten": {"pcm": null, "psycho": null, "p2": {"betrag": {"0 bis 5 Jahre": 40.0, "6 bis 59 Jahre": 34.0, "ab 60 Jahre": 47.0}}, "verah": {"betrag": 5.0}}},
+  {"ab": "2025-3", "bis": "2026-2", "stand": "01.07.2025", "stelle": "S. 1, 18 und 19", "quellen": {"anlage": "anlage_2507"}, "posten": {"pcm": null, "psycho": null, "p2": {"betrag": {"0 bis 5 Jahre": 40.0, "6 bis 59 Jahre": 34.0, "ab 60 Jahre": 47.0}}, "verah": {"betrag": 5.0}}},
+  {"ab": "2026-3", "bis": "2026-3", "stand": "01.07.2026", "stelle": "S. 1, 17 und 18", "quellen": {"anlage": "anlage_2607"}, "posten": {"psycho": null, "p2": {"betrag": {"0 bis 5 Jahre": 40.0, "6 bis 59 Jahre": 38.0, "ab 60 Jahre": 50.0}}}}
  ]
 }

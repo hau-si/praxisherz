@@ -15,7 +15,7 @@ class Ansicht {
     private const TITEL = ['/zuschlaege' => 'Zuschläge und Pauschalen', '/einlesen' => 'Statistik einlesen', '/sicherung' => 'Zahlen aus T2med'];
     /** Fester Wortlaut; steht am Fuß jeder Seite, auf Ausdrucken und in Dateien, nie im Agent */
     public const HAFTUNG = 'Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.';
-    public const GELD = 'Summen, wie sie in der Statistik von T2med stehen. Wo dort ein Betrag fehlt oder eine geprüfte Regel etwas anderes sagt, gilt der Betrag von Praxisherz. Ohne Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und ohne HZV-Grundpauschalen; nicht der Auszahlungsbetrag. Was voraussichtlich dazukommt, steht unter „Zuschläge“.';
+    public const GELD = 'Summen, wie sie in der Statistik von T2med stehen. Wo dort ein Betrag fehlt oder eine geprüfte Regel etwas anderes sagt, gilt der Betrag von Praxisherz. Ohne Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und ohne HZV-Grundpauschalen; nicht der Auszahlungsbetrag. Mit den Zuschlägen rechnet die Übersicht, einzeln stehen sie unter „Zuschläge“.';
     protected static function kontakteHilfe(Gruppen $g): string {
         return 'Die Ziffer für den Arztkontakt' . $g->kontakte() . ' wird jedes Mal angesetzt, abgerechnet wird sie in der Regel nur einmal im Quartal. Ihre Anzahl sagt also nicht, wie viele HZV-Patienten da waren; diese Zahl steht nicht in der Datei. Änderungen bei der HZV ordnet Praxisherz deshalb nur gegen die Arztkontakte desselben Vertrags ein.';
     }

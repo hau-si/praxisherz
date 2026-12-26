@@ -14,6 +14,9 @@ Vergleicht die Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert
 - **Übersicht:** Kennzahlen über acht Quartale ohne Patientennamen, als vier Kacheln mit Diagramm (gestrichelt das Jahr davor) oder als Tabelle: Umsatz, Fälle KV und HZV, Fallwerte neben der Fachgruppe, dazu HZV-Anteil, Chroniker, Gespräche. Was fehlt, heißt „fehlt“, nie 0.
   „Abrechnung prüfen“ (Nachtrag, Bitte prüfen, Wird gestrichen, Potenziale × KV, HZV, Privat; ein Klick zeigt die Patienten), EBM, HZV und GOÄ mit Verlauf, Prüfzeit je Tag als Kalender, Alter der Patienten (unter 5 verborgen) und die häufigsten offenen Regeln. Eine überschrittene Schwelle steht ganz oben.
   Dazu Grenzen im Quartal (Gespräche 03230, Psychosomatik der AOK Bayern, Prüfzeit), Vergleich mit der Fachgruppe (veröffentlicht mit Quartal oder eigener Wert), Marke „vorher und nachher“, Beträge ausblenden, Excel und PDF.
+- **Umsatz mit Zuschlägen:** Umsatz, Fallwerte, Verlauf, Excel und PDF rechnen nach den Regeln von Praxisherz mit allem, was KV und HÄVG zusetzen, vor Abzug der Verwaltungskosten. Klein daneben steht die Zahl aus T2med, zum Aufklappen jeder Posten mit Rechenweg und Quelle.
+  Die Grundpauschale der HZV (0000) zählt je Patient und Quartal einmal, auch wenn T2med 0 € oder jeden Kontakt nennt; die Zahl der Patienten kommt aus der Sicherung oder von Hand. Was mangels Angabe fehlt, steht unter „Noch nicht drin“.
+  Verglichen wird nur mit Quartalen, die genauso gerechnet sind. Beträge gibt es ab dem 4. Quartal 2024 (Abschnitt `frueher` der Pakete), ohne Beleg als „Näherung“ mit dem Quartal, aus dem sie stammen.
 - **Hinweise auf der Übersicht:** links „Das sollten Sie ansehen“ und „Das läuft gut“, rechts die Einzelheiten je Arzt. „Geprüft, ist in Ordnung“ nimmt einen Hinweis weg, „Aufgabe daraus machen“ legt ihn im Modul Aufgaben an.
 - **Vergleich** mit dem Vorjahresquartal, sonst mit dem Vorquartal. Ein laufendes Quartal ist ein Zwischenstand und meldet nie „weniger“.
 - **Ziffern:** Tabelle mit Suche, Bereich, Vertrag oder Abrechnungsart, Leistung und „nur starke Änderungen“; ein Klick zeigt den Verlauf. „Nach Leistungen“ fasst EBM, HZV und Privat zusammen.
@@ -21,7 +24,7 @@ Vergleicht die Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert
   Die Werte kommen aus den zwei PDFs der Prüfungsstelle Ärzte Bayern (HW0021, HW0024), die Sie unter „Einlesen“ mit hineinziehen. Fehlen sie, stehen dort Bundeswerte der KBV mit der Marke „Bund“.
   Rot heißt: alle bekannten Kriterien der Prüfungsvereinbarung erreicht. Gelb kommt früher und lässt sich noch früher stellen, Rot nicht. Im laufenden Quartal wird hochgerechnet, mit „noch x bis Gelb, noch y bis Rot“. Bundeswerte werden nie rot.
 - **Grenzen** (Ziffern → Grenzen): je Grenze eine Ansicht für 03230, 35100, 35110, Psychosomatik der AOK Bayern, Video und Prüfzeit mit Praxis, Ärzten (eigenes Recht), acht Quartalen und Fundstelle.
-- **Zuschläge:** „Dazu kommt voraussichtlich“ schätzt, was KV und HÄVG selbst zusetzen (Vorhaltepauschale, NäPa, Laborbonus, 97009, HZV-Pauschalen), mit Rechenweg und Quelle je Posten, getrennt von den Summen der Statistik.
+- **Zuschläge:** „Dazu kommt voraussichtlich“ schätzt, was KV und HÄVG selbst zusetzen (Vorhaltepauschale, NäPa, Laborbonus, 97009, HZV-Pauschalen), mit Rechenweg und Quelle je Posten, und zieht die Verwaltungskosten ab. Brutto stehen diese Posten in jeder Umsatzzahl.
   Steht ein Betrag schon in der Datei, kommt er nicht noch einmal dazu. Fehlt eine Angabe, steht dort „Bitte eintragen“ statt eines geratenen Betrags.
 - **Fehlende Beträge:** Kennt Praxisherz für Vertrag, Ziffer und Quartal einen geprüften Preis, gilt er, auch wenn T2med keinen oder einen anderen nennt. Die Liste „Ergänzt“ und die Liste „Anders als T2med“ zeigen jede Ziffer mit Quelle und Seite; gespeichert bleibt, was T2med nennt.
   Für Ziffern ohne bekannten Preis lässt sich unter „Eigene Beträge je Ziffer“ je Vertrag ein Betrag mit „gültig ab“ eintragen. GOÄ-Leistungen ohne Rechnung stehen nur als Schätzung daneben, nie im Umsatz.
@@ -33,8 +36,9 @@ Vergleicht die Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert
 - Ein Hinweis nennt eine geänderte Zahl, nie den Grund. Welche Patienten dahinterstehen, zeigt nur T2med.
 - Die Zuschläge sind eine Schätzung, nicht der Honorarbescheid. Was bewusst nicht gerechnet wird, steht auf der Seite unter „Das rechnet Praxisherz nicht“.
 - Gezählt wird nur, was in der Statistik steht. Eingetragen werden darf nur, was wirklich erbracht wurde und nötig war.
-- Beträge sind Summen laut Statistik, nicht der Auszahlungsbetrag: ohne Abzüge und Zuschläge der KV und ohne HZV-Grundpauschalen.
-- Der Vergleich der Sicherung mit den Statistik-Dateien und die Warnfarben rechnen mit den Beträgen aus T2med, nicht mit den ergänzten.
+- Umsatz und Fallwerte sind geschätzt und brutto, nicht der Honorarbescheid. Auf der Seite „Ziffern“ stehen die Summen ohne Zuschläge.
+- Der veröffentlichte Fallwert der KBV enthält die Zuschläge der KV, aber keine HZV und keine TI-Pauschale. Verglichen wird er deshalb mit der eigenen Zahl einschließlich Zuschlägen, ohne TI-Pauschale.
+- Der Vergleich der Sicherung mit den Statistik-Dateien und die Warnfarben rechnen mit den Beträgen aus T2med, nicht mit den ergänzten und ohne Zuschläge.
 - Ein Preis je Leistung wird mit der Anzahl malgenommen. Steht eine Ziffer öfter da, als der Vertrag bezahlt (zum Beispiel 1450 mehr als einmal im Quartal je Patient), ist die Summe zu hoch.
 - Für die Impfungen der KV Bayern und der BKK sind keine Preise mitgeliefert: Die Impfvereinbarung der KVB ist nur nach Anmeldung lesbar.
 - „Arztkontakte (0000)“ zählt Kontakte. Abgerechnet wird 0000 in der Regel nur einmal im Quartal; die Zahl der HZV-Patienten steht nicht in der Statistik.

@@ -6,12 +6,13 @@ namespace PraxisherzAuswertung;
  * „Dazu kommt voraussichtlich“: was KV und HÄVG selbst zusetzen und deshalb in der Statistik fehlt, und die zehn Voraussetzungen der Vorhaltepauschale. Reine Rechnung ohne Datenbank und Uhr:
  * rechnen() bekommt Regelstand, Statistikzeilen und Angaben und liefert immer dasselbe. Grundsätze:
  * - Ein Posten kommt nur dazu, wenn seine Ziffer in der Datei fehlt oder dort 0 € steht (nie doppelt; sonst „datei“).
+ * - Pauschalen der HZV je Patient (Grundpauschale, Chronikerpauschale) gelten einmal je Patient und Quartal, egal wie oft sie eingetragen sind. Steht in der Datei schon ein Betrag, zählt nur der Unterschied, auch wenn er negativ ist.
  * - Fehlt eine Angabe, steht der Posten unter „fehlt“ mit dem Feld, nie ein geratener Betrag.
  * - Beträge sind Milliardstel Euro; gerundet wird erst bei der Anzeige.
  */
 final class Rechnung {
     private array $datei = []; private array $aus = []; private array $fehlt = []; private array $posten = []; private array $hinweise = [];
-    private int $pw = 0;
+    private int $pw = 0; private int $schon = 0;
 
     private function __construct(private array $s, private string $q, private array $a, private array $eigene) {}
 
@@ -121,7 +122,7 @@ final class Rechnung {
         $je = static fn(string $basis, int $i): int => array_sum(array_map(static fn(array $p): int => $p['art'] === 'zuschlag' && $p['basis'] === $basis ? $p['punkte'][$i] : 0, $s['posten']));
         if ($vp + $vs > 0 && $stufe($erfuellt + $offen) > $stufe($erfuellt)) $this->hinweise[] = ($offen === 1 ? 'Eine Voraussetzung ist' : $offen . ' Voraussetzungen sind') . ' noch offen und ' . ($offen === 1 ? 'zählt' : 'zählen') . ' nicht mit. Der Zuschlag kann deshalb höher sein.';
         $jetzt = $stufe($erfuellt); $naechste = $jetzt + 1; $mehr = null;
-        if ($naechste <= 1 && !array_intersect(['03041', '03042', '03044', '03045'], $this->datei)) $mehr = ['ab' => $s['stufen'][$naechste], 'betrag' => (int)round(($vp * ($je('VP', $naechste) - ($jetzt < 0 ? 0 : $je('VP', $jetzt))) + $vs * ($je('VS', $naechste) - ($jetzt < 0 ? 0 : $je('VS', $jetzt)))) * $this->pw)];
+        if ($krit && $naechste <= 1 && !array_intersect(['03041', '03042', '03044', '03045'], $this->datei)) $mehr = ['ab' => $s['stufen'][$naechste], 'betrag' => (int)round(($vp * ($je('VP', $naechste) - ($jetzt < 0 ? 0 : $je('VP', $jetzt))) + $vs * ($je('VS', $naechste) - ($jetzt < 0 ? 0 : $je('VS', $jetzt)))) * $this->pw)];
         return ['posten' => $this->posten, 'fehlt' => $this->fehlt, 'aus' => $this->aus, 'datei' => array_values(array_unique($this->datei)), 'hinweise' => $this->hinweise, 'zwischensumme' => $zw, 'vk_satz' => $vk, 'vk' => self::abzug($zw, $vk), 'ti' => $ti, 'dazu' => $zw + self::abzug($zw, $vk) + ($ti['betrag'] ?? 0),
             'faelle' => ['n' => $f, 'kv' => ($a['faelle_kv'] ?? null) !== null, 'vp' => $vp, 'vs' => $vs, 'vf' => $vf], 'kriterien' => $krit, 'erfuellt' => $erfuellt, 'offen' => $offen, 'stufe' => $jetzt, 'mehr' => $mehr, 'bereiche' => $this->sicherstellung($z), 'je_fall' => array_map(static fn(string $g): string => $name[$g], $s['sicherstellung']['faelle'] ?? [])];
     }
@@ -191,7 +192,15 @@ final class Rechnung {
             $z = new Zaehler($je[$v], true); $this->posten = $this->fehlt = $this->aus = $this->datei = []; $this->hinweise = $hin[$v] ?? []; $gez = [];
             foreach ($x['posten'] as $p) {
                 $p += ['ziffer' => '', 'gruppe' => $x['name'], 'quelle' => $x['quelle'], 'sicher' => 'belegt']; $key = "$v.{$p['id']}";
-                if ($p['ziffer'] !== '' && $z->summe([$p['ziffer']]) > 0) { $this->datei[] = $p['ziffer']; if (in_array($p['ziffer'], $x['kontakte'], true)) $this->hinweise[] = 'Die ' . $p['ziffer'] . ' steht mit Betrag in der Datei, und zwar je Kontakt. Bezahlt wird sie in der Regel einmal je Quartal; die Summe der Datei ist dann zu hoch.'; continue; }
+                $this->schon = 0;
+                if ($p['ziffer'] !== '' && ($da = $z->summe([$p['ziffer']])) > 0) {
+                    if (!in_array($p['art'], ['k', 'c'], true) || $k[$v] === null) {
+                        $this->datei[] = $p['ziffer'];
+                        if (in_array($p['ziffer'], $x['kontakte'], true)) { $this->hinweise[] = 'Die ' . $p['ziffer'] . ' steht mit Betrag in der Datei, womöglich je Kontakt. Bezahlt wird sie einmal je Patient und Quartal. Mit der Zahl der Patienten rechnet Praxisherz das richtig.'; $this->fehlt($p, $this->stufen($x) ? "k1.$v" : "k.$v", 'Patienten mit Kontakt', $z->n($x['kontakte'])); }
+                        continue;
+                    }
+                    $this->schon = $da;
+                }
                 $std = 0;
                 if (isset($p['schalter'])) {
                     if (in_array($p['schalter'], ['verah', 'pcm'], true)) {
@@ -280,13 +289,15 @@ final class Rechnung {
     /** @param list<string> $betraege Schlüssel der benutzten Beträge */
     private function dazu(array $p, int $betrag, array $weg, array $betraege = [], ?float $punkte = null): void {
         if ($betrag === 0) return;
+        if ($this->schon > 0) { $betrag -= $this->schon; $weg[] = 'abzüglich ' . Zahl::euro($this->schon) . ', die schon in der Statistik stehen'; $this->schon = 0; if ($betrag === 0) { $this->datei[] = $p['ziffer']; return; } }
         $eigen = []; $sicher = array_search($p['sicher'], Regelstand::SICHER, true); $hinweis = [$p['hinweis'] ?? ''];
+        $stand = $p['mit_stand'] ?? '';
         foreach ($betraege as $k) {
-            $b = $this->betrag($k); $v = Regelstand::betraege($this->s)[$k];
+            $b = $this->betrag($k); if (!$b['eigen'] && $stand === '') $stand = $this->s['betraege'][$k]['mit_stand'] ?? ''; $v = Regelstand::betraege($this->s)[$k];
             if ($b['eigen']) $eigen[] = $v['name'] . ': eigener Betrag seit ' . Quartal::name($b['ab']) . '.';
             elseif ($k !== 'punktwert') { $sicher = max($sicher, array_search($v['sicher'], Regelstand::SICHER, true)); $hinweis[] = $v['hinweis']; }
         }
-        $this->posten[] = ['id' => $p['id'], 'gruppe' => $p['gruppe'], 'ziffer' => $p['ziffer'], 'name' => $p['name'], 'betrag' => $betrag, 'punkte' => $punkte, 'weg' => array_values(array_filter($weg)), 'hinweis' => implode(' ', array_unique(array_filter([...$hinweis, ...$eigen]))), 'sicher' => Regelstand::SICHER[$sicher], 'quelle' => $p['quelle'], 'eigen' => $eigen !== []];
+        $this->posten[] = ['id' => $p['id'], 'gruppe' => $p['gruppe'], 'ziffer' => $p['ziffer'], 'name' => $p['name'], 'betrag' => $betrag, 'punkte' => $punkte, 'weg' => array_values(array_filter($weg)), 'hinweis' => implode(' ', array_unique(array_filter([...$hinweis, ...$eigen]))), 'sicher' => Regelstand::SICHER[$sicher], 'quelle' => $p['quelle'], 'eigen' => $eigen !== [], 'mit_stand' => $eigen === [] ? $stand : ''];
     }
     /** Ein Feld, das mehrere Posten brauchen, steht einmal da */
     private function fehlt(array $p, string $feld, string $was, int $hoechstens = 0): void {
