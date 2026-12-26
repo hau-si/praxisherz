@@ -8,7 +8,7 @@ namespace PraxisherzKalender;
  */
 final class Auswertung {
     public const WAS = ['termine' => 'Termine', 'homepage' => 'Homepage', 'telefon' => 'Telefonmenü', 'team' => 'Team', 'nicht_erschienen' => 'nicht erschienen', 'abgesagt' => 'abgesagt'];
-    private const MONATE = 24;
+    public const MONATE = 24;
     /** Montag der Woche eines Termins */
     private const MONTAG = "date(tag, '-' || ((CAST(strftime('%w', tag) AS INTEGER) + 6) % 7) || ' days')";
 

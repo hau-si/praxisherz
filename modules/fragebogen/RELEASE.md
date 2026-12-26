@@ -3,7 +3,8 @@
 ## 0.1.0-beta.116
 
 - **Fragebogen zum Termin:** Der Kalender kann beim Vergeben einen Ihrer eingeschalteten Bögen per SMS schicken. Die Antworten stehen danach verschlüsselt am Termin.
-- Braucht Kalender ab 0.1.0-beta.10. Nicht mit echter SMS oder auf der VM geprüft.
+- Zurückgezogene Einladungen werden nach 7 Tagen gelöscht, sobald der Briefkasten sie entfernt hat (vorher wie abgelaufene).
+- Der Bogen zum Termin braucht Kalender ab 0.1.0-beta.10. Nicht mit echter SMS oder auf der VM geprüft.
 
 ## 0.1.0-beta.115
 

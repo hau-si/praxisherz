@@ -13,6 +13,7 @@ Alles, was nach außen geht oder von selbst handelt, ist ab Werk aus.
 - **Regeln je Terminart** (Alter, Versicherung, Höchstzahl) und „Bitte ansprechen“ sind nur Hinweise fürs Team. Eine Online-Sperre gibt es nur nach einem Gespräch und mit dem neuen Recht „Online-Sperre“, das niemand von selbst hat.
 - **Wartende** mit Wartezeit, Selbst anmelden per QR-Aushang, Zahlen je Woche als Summen, Sprachwahl für die Homepage. Anmelden und Sprachen brauchen das Plugin ab 0.20.0.
 - **Zettel** druckt das Modul Terminzettel mit Logo und QR-Codes. Antwortet es nicht, kommt der schlichte Zettel.
+- Einrichtung → Übersichten nennt die Löschfristen von Warteliste, Sperren und Anrufen und ob die KI-Suche an ist.
 - Datenbank-Fassung 11, die Umstellung läuft beim ersten Öffnen.
 - **Vor dem Einschalten rechtlich prüfen lassen:** Höchstzahl je Versicherung, Zählen verpasster Termine, Online-Sperre, automatische Anrufe.
 - Nicht geprüft: VM, echte Telefonleitung, SMS, WordPress, KI-Dienst, Bondrucker. Dokumente vor dem Termin hochladen ist nicht gebaut.

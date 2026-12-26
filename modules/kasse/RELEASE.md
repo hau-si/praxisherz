@@ -3,7 +3,11 @@
 ## 2.3.4-beta.168
 
 - **Leistungen aus dem Ultraschall:** Klicken Sie im Sono-Befund auf „An die Kasse“, sind die hinterlegten Leistungen für diesen Patienten einmal angehakt. Kassiert wird erst, wenn Sie in der Kasse klicken.
-- Sono bekommt dafür die Liste Ihrer Leistungen, ohne Preise. Nicht auf der VM geprüft.
+- Sono bekommt dafür die Liste Ihrer Leistungen, ohne Preise.
+- **Aufrufe ohne Zahlung:** Wurde ein Patient nur aufgerufen und nie eine Zahlung begonnen, löscht die Kasse den Aufruf nach 90 Tagen. Alle Zahlungen, auch gescheiterte und stornierte, und Aufrufe mit Unterschrift bleiben.
+- **Datensicherung:** Die Datenbank wird nicht mehr ein zweites Mal neben die laufende geschrieben. Die Sicherung enthält sie weiter vollständig (mit Test nachgewiesen). Das Update löscht die alte Kopie, wenn keine Zahlung nur dort steht.
+  Der Export der Einstellungen enthält diese Kopie nicht mehr.
+- Nicht auf der VM geprüft.
 
 ## 2.3.4-beta.167
 

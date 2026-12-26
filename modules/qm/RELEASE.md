@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.37
+
+- Reste abgebrochener Importe werden nach einem Tag gelöscht, auch ohne einen neuen Import. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.36
 
 - Nur eine Prüfung im Testlauf angepasst (Suchwörter im Menü); am Programm ändert sich nichts.

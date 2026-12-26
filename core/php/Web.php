@@ -1128,7 +1128,7 @@ final class Web {
                         $handy?->sperren($r->field('handy', 40), (string)$this->session['login'], $adm ? 0 : $uid);
                         $this->flash('Gesperrt. Gelöscht wird, sobald das Handy die Praxis erreicht.');
                         return Response::redirect($p . '?ansicht=handy');
-                    // -- Dokumentation; ins Protokoll kommt nur, dass etwas in die Akte ging --
+                    // -- Dokumentation; gelungene Übergaben stehen nicht im Protokoll (wer und wann steht am Besuch), nur „von Hand“ --
                     case 'doku-speichern': {
                         $z = $dokus->speichern($id, $r->post, is_array($r->post['vorher'] ?? null) ? $r->post['vorher'] : [], $r->field('doku', 16), $wer, Unterwegs::einheit($this->db));
                         if ($still) return Response::json(['ok' => true, 'doku' => $z['kennung'] ?? '', 'n' => $z['n'] ?? 0, 'vorher' => Besuchsdoku::flach($z['d'] ?? Besuchsdoku::leer()), 'fremd' => (object)($z['fremd'] ?? [])]);
@@ -1138,7 +1138,7 @@ final class Web {
                     case 'doku-bereit': return Response::json($dokus->bereit($r->field('doku', 16), (int)$r->field('n', 9)));
                     case 'doku-stand':
                         $dokus->melden($r->field('doku', 16), $stand = $r->field('stand', 12), $r->field('text', 600), $wer);
-                        if ($stand === 'fertig') $this->audit->write((string)$this->session['login'], 'hausbesuch-akte', '');
+                        if ($stand === 'fertig' && !$still) $this->audit->write((string)$this->session['login'], 'hausbesuch-akte', 'von Hand');      // „Steht in T2med“ nach unklarem Ausgang
                         return $still ? Response::json(['ok' => true]) : Response::redirect($doku($id));
                     case 'doku-hand':
                         $dokus->vonHand($r->field('doku', 16), (int)$r->field('n', 9), $wer);
@@ -6681,8 +6681,9 @@ final class Web {
         if (!$fragt && $module && min(array_column($module, 'zeit')) < time() - UebersichtSeite::FRISCH) {
             try { $o->refresh(); $fragt = true; } catch (Problem) { /* die letzten Angaben genügen */ }
         }
-        $s = new UebersichtSeite($module, $this->connections, $this->backup?->status(), (string)$this->session['csrf'], $this->mailReady(), is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->einstellungen()['behalten'] : null,
-            is_file($this->config->dataDir . '/kontaktliste.sqlite') ? Kontaktliste::einstellungen($this->db)['behalten'] : null);
+        $hb = is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->einstellungen() : [];
+        $s = new UebersichtSeite($module, $this->connections, $this->backup?->status(), (string)$this->session['csrf'], $this->mailReady(), $hb['behalten'] ?? null,
+            is_file($this->config->dataDir . '/kontaktliste.sqlite') ? Kontaktliste::einstellungen($this->db)['behalten'] : null, $hb['doku'] ?? null);
         $a = Response::html(V::page('Übersichten', $s->body($ansicht, $fragt), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $s->werkzeuge($ansicht)]));
         // Kurz warten und einmal neu laden, damit frisch Geändertes gleich stimmt.
         return $fragt && ($r->query['neu'] ?? '') === '' ? $a->with('Refresh', '4; url=/verwaltung/uebersichten?ansicht=' . $ansicht . '&neu=1') : $a;

@@ -22,7 +22,7 @@ final class Warteliste {
     /** Höchstens so viele Angebote je Lauf */
     private const JE_LAUF = 5;
     /** Beendete Einträge bleiben so viele Tage lesbar. */
-    private const BLEIBT = 7;
+    public const BLEIBT = 7;
 
     public static function modus(): string { return isset(self::MODI[$m = Speicher::wert('warte_modus')]) ? $m : ''; }
     public static function an(): bool { return self::modus() !== ''; }

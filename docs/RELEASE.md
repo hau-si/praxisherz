@@ -2,9 +2,10 @@
 
 ## 0.22.0-beta.496
 
-- **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh`. Grund: neue Dienste für Warteliste, Anrufe und Zettel, ein geänderter Dienst des Recalls und neue Ordner zwischen den Modulen.
-- Zusammen aktualisieren: Kalender 0.1.0-beta.10, Homepage 0.1.0-beta.66 (Plugin 0.20.0), Telefon 0.1.0-beta.220, Terminzettel 1.3.0-beta.57, Fragebogen 0.1.0-beta.116, Sono 0.1.0-beta.63, Kasse 2.3.4-beta.168, Dokumente 0.1.0-beta.87.
-  Schnittstelle für Module und Agent unverändert.
+- **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh`. Grund: neue Dienste für Warteliste, Anrufe und Zettel, ein geänderter Dienst des Recalls, neue Ordner zwischen den Modulen und die neuen Grenzen des Systemprotokolls.
+- **Und einmal nachsehen:** Haben Sie in Dokumente schon einmal eine Aufbewahrung gespeichert, gilt weiter Ihre Zahl. Damit die neuen 14 Tage gelten, leeren Sie Dokumente → Einstellungen → Aufbewahrung → „Erledigte Dokumente“.
+- Zusammen aktualisieren: Kalender 0.1.0-beta.10, Homepage 0.1.0-beta.66 (Plugin 0.20.0), Telefon 0.1.0-beta.220, Terminzettel 1.3.0-beta.57, Fragebogen 0.1.0-beta.116, Sono 0.1.0-beta.63, Kasse 2.3.4-beta.168, Dokumente 0.1.0-beta.87, Signatur 0.1.0-beta.119, QM 0.1.0-beta.37.
+  Die Arbeitsplätze holen sich den Agent 2.30.1 von selbst. Schnittstelle für Module unverändert.
 - **Ab Werk aus:** alles, was von selbst handelt oder nach außen geht (Recall von selbst verschicken, Warteliste, automatischer Anruf, Anmelden am Eingang, andere Sprachen, Online-Sperre, KI-Suche).
 
 **Hausbesuch dokumentieren**
@@ -24,9 +25,26 @@
 
 - Kontrolltermin mit einem Klick aus Sono und Recall, Stichwortsuche, Warteliste, Reihen, Wartende und mehr: siehe die Notizen der Module.
 
-Datenbanken: `recall.sqlite` Fassung 4, `hausbesuche.sqlite` Fassung 6, `kalender.db` Fassung 11; umgestellt wird beim ersten Öffnen.
+**Weniger schreiben, weniger Platz**
 
-Nicht geprüft: VM, T2med, iPhone, echte Telefonleitung, SMS, E-Mail, WordPress und Bondrucker. Die Textbausteine und Altersgrenzen sind nicht ärztlich, der automatische Versand, die Anrufe und die Sperre nicht rechtlich geprüft.
+- **Sicherung:** Die Kopien der Datenbanken entstehen im Arbeitsspeicher, wenn sie höchstens ein Viertel des freien Speichers brauchen, sonst wie bisher auf der Platte. Inhalt und Wiederherstellen bleiben gleich.
+- **Kopie der Moduldaten vor einem Update:** verschwindet 3 Tage nach dem gelungenen Update, sobald seitdem eine Sicherung gelungen ist. Ohne eingerichtete Sicherung bleibt sie bis zum nächsten Update.
+- **Systemprotokoll:** höchstens 50 MB und 7 Tage statt 200 MB und 14 Tage. Eigene Werte des Servers gelten weiter.
+- Ein überwachter Ordner im Netzwerkspeicher ohne neue Datei schreibt nichts mehr.
+- In den Modulen: Dokumente, Kasse, Telefon, Fragebogen, Signatur, Sono und QM bewahren weniger doppelt und weniger lange auf. Zahlungen, Belege und Unterschriften bleiben wie bisher.
+
+**Protokoll und Mitarbeiterkarten**
+
+- Auflegen, Anmelden, Abnehmen, „Sichtschutz aufgehoben“ und Stempelwünsche stehen in einem eigenen Protokoll (Einrichtung → Sicherheit → Protokoll). Es ist nach 7 Tagen weg und kommt nicht in die Datensicherung. Stempeln und Zeiterfassung sind nicht betroffen.
+- „Akte öffnen“ und gelungene Übergaben an T2med, auch die der Hausbesuche, stehen nicht mehr im Änderungsprotokoll. Fehler, Fehlversuche, Anmeldungen und Änderungen bleiben.
+- „Zuletzt benutzt“ in der Kartenliste ist auf den Tag genau. Ältere Kartenzeilen bleiben im Änderungsprotokoll, bis sie dort von selbst herausfallen.
+- Aufträge an die PCs: Der Inhalt (auch PDF) wird gelöscht, sobald der PC ihn übernommen hat oder ein Fehler endgültig ist.
+- **Agent 2.30.1:** Kartenzeilen in `starter.log` nennen keine Namen mehr und sind nach 7 Tagen weg.
+- Einrichtung → Übersichten nennt die neuen Löschfristen, auch für die Dokumentation der Hausbesuche.
+
+Datenbanken: `recall.sqlite` Fassung 4, `hausbesuche.sqlite` Fassung 6, `kalender.db` Fassung 11, Dokumente Fassung 27; umgestellt wird beim ersten Öffnen.
+
+Nicht geprüft: VM, T2med, iPhone, echte Telefonleitung, SMS, E-Mail, WordPress, Bondrucker, echte Mitarbeiterkarte, Windows und macOS. Die Sicherung ist mit echtem restic 0.16 und echtem Arbeitsspeicher-Ordner in der Testumgebung geprüft. Die Textbausteine und Altersgrenzen sind nicht ärztlich, der automatische Versand, die Anrufe und die Sperre nicht rechtlich geprüft.
 Tests laufen jetzt auch kurz nach Mitternacht und an Feiertagen gleich.
 
 ## 0.22.0-beta.495

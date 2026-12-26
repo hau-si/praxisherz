@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.119
+
+- Die Live-Vorschau des Unterschriften-Pads liegt nur noch im Arbeitsspeicher. Unterschriften und PDFs werden wie bisher sofort gespeichert. Nicht am Pad geprüft.
+
 ## 0.1.0-beta.118
 
 - Einzelne Tasten am Pad stehen nur noch im ausführlichen Protokoll. Nicht auf der VM geprüft.

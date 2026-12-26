@@ -14,8 +14,8 @@ final class UebersichtSeite {
     /** So alt darf die Auskunft sein, bevor die Seite selbst neu fragt (Sekunden). */
     public const FRISCH = 120;
 
-    /** @param list<array> $module aus Overview::auskunft(); $hausbesuche, $kontaktliste = Löschfrist in Tagen, null = nie benutzt */
-    public function __construct(private array $module, private ?Connections $con, private ?array $sicherung, private string $csrf, private bool $mailBereit, private ?int $hausbesuche = null, private ?int $kontaktliste = null) {}
+    /** @param list<array> $module aus Overview::auskunft(); $hausbesuche, $kontaktliste, $doku = Löschfrist in Tagen, null = nie benutzt */
+    public function __construct(private array $module, private ?Connections $con, private ?array $sicherung, private string $csrf, private bool $mailBereit, private ?int $hausbesuche = null, private ?int $kontaktliste = null, private ?int $doku = null) {}
 
     /** Löschfristen der Basis. */
     private function basisFristen(): array {
@@ -29,6 +29,7 @@ final class UebersichtSeite {
         }
         $z[] = ['was' => 'Patientenverzeichnis und feste Nummern', 'nach' => '', 'link' => ''];
         if ($this->hausbesuche !== null) $z[] = ['was' => 'Erledigte Hausbesuche', 'nach' => $this->hausbesuche . ' Tage', 'link' => '/verwaltung/hausbesuche?ansicht=einstellungen#loeschen'];
+        if ($this->doku !== null) $z[] = ['was' => 'Dokumentation der Hausbesuche, sobald sie in der Akte steht (sonst nie)', 'nach' => $this->doku . ' Tage', 'link' => '/verwaltung/hausbesuche?ansicht=einstellungen#textbausteine'];
         if ($this->kontaktliste !== null) $z[] = ['was' => 'Erledigte Punkte „Für den nächsten Kontakt“', 'nach' => $this->kontaktliste . ' Tage', 'link' => '/verwaltung/patienten?ansicht=einstellungen#kontaktliste'];
         $z[] = ['was' => 'Änderungsprotokoll (Anmeldungen, Rechte)', 'nach' => 'älteste ab 1 MB', 'link' => ''];
         $z[] = ['was' => 'Protokoll der Mitarbeiterkarten (wer wann an welchem PC)', 'nach' => AuditLog::KARTEN_TAGE . ' Tage', 'link' => ''];

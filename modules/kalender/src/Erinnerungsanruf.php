@@ -19,7 +19,7 @@ final class Erinnerungsanruf {
     /** Wie beim Vergeben: Wer den Termin eben erst bekommen hat, braucht keinen Anruf. */
     private const KURZ = 86400;
     /** Eine Zustimmung gilt so lange (Tage), dann fragt das Team wieder. */
-    private const JA_TAGE = 1095;
+    public const JA_TAGE = 1095;
     /** Ausgang → so steht er am Termin. Diese beenden das Anrufen */
     public const FERTIG = ['bestaetigt' => 'hat am Telefon bestätigt', 'verlegen' => 'möchte einen anderen Termin', 'abgesagt' => 'hat am Telefon abgesagt', 'keine' => 'angerufen, möchte keine Anrufe mehr', 'offen' => 'angerufen, nichts gewählt'];
     /** … nach diesen folgt der nächste Versuch */

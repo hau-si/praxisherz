@@ -129,6 +129,7 @@ $r = $c->post($p, ['aktion' => 'doku-bereit', 'still' => '1', 'id' => (string)$b
 check($r->status === 200 && json_decode($r->body, true)['texte'] === ['befund' => 'GEHEIMWORT'], 'Paket für das Modul: ' . $r->body);
 check(str_contains($c->get("$p?id=$b")->body, 'wird geschrieben') && !str_contains($c->get("$p?id=$b")->body, 'data-hb-doku '), 'gesperrt');
 check(json_decode($c->post($p, ['aktion' => 'doku-stand', 'still' => '1', 'id' => (string)$b, 'doku' => $j['doku'], 'stand' => 'fertig'])->body, true) === ['ok' => true], 'fertig gemeldet');
+check(!str_contains((string)@file_get_contents("$dir/audit.log"), 'hausbesuch-akte'), 'gelungene Übergabe nicht im Änderungsprotokoll');
 $html = $c->get("$p?id=$b")->body;
 check(str_contains($html, 'in der Akte') && str_contains($html, 'Nachtrag schreiben'), 'steht in der Akte, Nachtrag zugeklappt');
 $druck = $c->get("$p/druck?doku=$b")->body;

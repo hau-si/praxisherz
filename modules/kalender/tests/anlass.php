@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Es wird nichts verschickt. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 use Praxisherz\Core\Verzeichnis;
-use PraxisherzKalender\{Aktionen, AnlassAnsicht, AnlassKi, Anliegen, Ansicht, EinstWoerter, Frei, Hinweise, Mehrere, Nachricht, Oeffnung, RegelnAktionen, Rueckgaengig, Speicher, TagAnsicht, Terminarten, Terminbogen, Termine, VergebenAnsicht, Woerter, Zeit};
+use PraxisherzKalender\{Aktionen, AnlassAnsicht, AnlassKi, Anliegen, Ansicht, Auskunft, EinstWoerter, Frei, Hinweise, Mehrere, Nachricht, Oeffnung, RegelnAktionen, Rueckgaengig, Speicher, TagAnsicht, Terminarten, Terminbogen, Termine, VergebenAnsicht, Woerter, Zeit};
 
 $dir = einrichten();
 foreach (['patienten', 'meldungen', 'austausch', 'austausch/uebergabe', 'bogen', 'bogen/antworten'] as $o) mkdir("$dir/$o", 0770);
@@ -142,6 +142,7 @@ scheitert(static fn() => AnlassKi::fragen($k, 'Ohr'), InvalidArgumentException::
 check(str_contains(scheitert(static fn() => $tun(['aktion' => 'anlass-ki', 'anbieter' => 'bbbbbbbb']), InvalidArgumentException::class, 'extern'), 'Zustimmung'), 'extern nur mit Haken');
 $tun(['aktion' => 'anlass-ki', 'anbieter' => 'bbbbbbbb', 'ja' => '1']);
 check(AnlassKi::anbieter($k)['id'] === 'bbbbbbbb' && AnlassKi::einstellung()['zugestimmt']['name'] === 'Carla Muster', 'zugestimmt mit Name');
+$z = Auskunft::sammeln()['ki'][0]; check($z['an'] === true && $z['extern'] === true && $z['grund'] === '' && $z['anbieter'] !== '', 'steht in den Übersichten der Basis');
 $gesehen = null;
 PraxisherzModul::$kiNachbau = static function (array $a) use (&$gesehen, $splitter): string { $gesehen = $a; return 'Gern: {"nr": [' . $splitter . ', 9999, "x", ' . $splitter . ']}'; };
 $job = AnlassKi::fragen($k, 'Frau Dr. Erika Beispiel, 0171 2345678, geb. 01.02.1960, erika@example.org, es sticht im Gehörgang ' . str_repeat('x', 300));
@@ -154,4 +155,5 @@ verbinden($dir, [], [], $ki([$lokal])); $k = $GLOBALS['kal_test_modul'] = modul(
 check(AnlassKi::anbieter($k) === null, 'Anbieter in der Basis entfernt');
 $tun(['aktion' => 'anlass-ki', 'anbieter' => 'aaaaaaaa']); check(AnlassKi::anbieter($k)['extern'] === false && AnlassKi::einstellung()['zugestimmt'] === null, 'im Haus ohne Zustimmung');
 $tun(['aktion' => 'anlass-ki', 'anbieter' => '']); check(AnlassKi::anbieter($k) === null, 'wieder aus');
+$z = Auskunft::sammeln()['ki'][0]; check($z['an'] === false && $z['anbieter'] === '' && $z['grund'] === '', 'Übersichten: aus');
 echo "Kalender: Anlass bestimmt Terminart, Dauer und Fragebogen; Antworten am Termin; KI-Suche in Ordnung.\n";

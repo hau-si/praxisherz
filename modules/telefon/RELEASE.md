@@ -5,7 +5,8 @@
 - **Hausbesuch in die Akte:** schreibt die Dokumentation eines Hausbesuchs nach T2med: nach einem Aufruf aus der Akte, ohne Aufruf nur mit Freigabe, oder über GDT. Dieselbe Dokumentation wird nie zweimal geschrieben; bei unklarem Ausgang fragt die Seite nach.
 - **Automatischer Anruf vor dem Termin (ab Werk aus):** wählt und spricht für den Kalender. Eine Leitung bleibt frei, und niemand wird angerufen, während jemand wartet. Nummer und Geburtsdatum stehen in keinem Protokoll.
 - **Terminart am Anliegen** wählbar, wenn der Kalender mehrere hat.
-- Nach dem Update einmal `install.sh`, zusammen mit dem Kalender ab 0.1.0-beta.10. Anrufe nur mit einer Testanlage geprüft, nicht mit echter Leitung, T2med oder auf der VM.
+- **Protokoll der Anmeldungen** an der Anlage: nur noch im Arbeitsspeicher, 2 Tage und höchstens 5 MB (bisher 7 Tage auf der Platte). Warum ein Telefon abgelehnt wurde, sehen Sie weiter unter Einstellungen → Telefone; nach einem Neustart des Servers beginnt die Anzeige neu. Warnungen und Fehler bleiben 7 Tage gespeichert.
+- Nach dem Update einmal `install.sh`, zusammen mit dem Kalender ab 0.1.0-beta.10. Nur mit einer Testanlage (Asterisk 20) geprüft, nicht mit echten Telefonen, echter Leitung, T2med oder auf der VM.
 
 ## 0.1.0-beta.219
 

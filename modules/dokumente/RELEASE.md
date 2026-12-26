@@ -3,7 +3,13 @@
 ## 0.1.0-beta.87
 
 - **Erinnerung kam zurück:** Ist eine E-Mail des Recalls nicht zustellbar, meldet Dokumente das an den Recall. Übergeben werden nur eine Marke und die Zeit, nie Adresse oder Name.
-- Nur mit nachgestellten Meldungen geprüft, nicht auf der VM.
+- **Erledigte Dokumente** werden nach 14 Tagen gelöscht, wenn T2med die Annahme über die Schnittstelle bestätigt hat und nichts mehr auf sie verweist. Alle anderen bleiben 30 Tage.
+  **Ihre eigene Zahl geht vor:** Haben Sie unter Einstellungen → Aufbewahrung schon einmal gespeichert, leeren Sie dort das Feld „Erledigte Dokumente“, damit die 14 Tage gelten.
+- **Weniger Platz:** Anhänge von E-Mails und Rundfaxe liegen nur noch einmal auf der Platte. Vom Faxbericht wird nur die Berichtsseite gespeichert; beim Öffnen steht das gefaxte Dokument wie bisher dahinter.
+- Seitenbilder bleiben zwei Tage statt 14 und verschwinden beim Erledigen; je Seite gilt das kleinere Format.
+- Die Texterkennung liest Seite für Seite. Die Zwischenbilder liegen im Arbeitsspeicher (höchstens 64 MB, sonst auf der Platte) und sind sofort wieder weg.
+- Reicht der Platz für eine Datei nicht, bleibt keine halbe Kopie liegen.
+- Datenbank-Fassung 27. Nur mit Tests und nachgestellten Meldungen geprüft, das Einhängen des Arbeitsspeichers mit systemd 255; nicht auf der VM, nicht mit echter Faxleitung oder T2med.
 
 ## 0.1.0-beta.86
 

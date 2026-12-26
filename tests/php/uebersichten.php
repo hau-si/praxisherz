@@ -28,6 +28,9 @@ function test_uebersichten(): void {
     check(str_contains($r->body, 'Datensicherungen') && str_contains($r->body, '/verwaltung/sicherung#aufbewahrung'), 'Fristen der Basis');
     check(str_contains($r->body, '7 Tage, höchstens 50 MB') && str_contains($r->body, 'Kopie der Moduldaten vor einem Update'), 'Systemprotokoll und Kopien vor Updates');
     check(str_contains($r->body, 'Protokoll der Mitarbeiterkarten') && str_contains($r->body, 'Aufträge an die PCs'), 'Karten und Aufträge an die PCs');
+    check(!str_contains($r->body, 'Dokumentation der Hausbesuche'), 'Hausbesuche nie benutzt: keine Zeile');
+    touch($env->config->dataDir . '/hausbesuche.sqlite');
+    check(str_contains(preg_replace('/\s+/', ' ', $h = $b->get('/verwaltung/uebersichten')->body), 'Dokumentation der Hausbesuche') && str_contains($h, '90 Tage') && str_contains($h, '30 Tage'), 'Hausbesuche und ihre Dokumentation haben eigene Fristen');
     $k = $b->get('/verwaltung/uebersichten?ansicht=ki')->body;
     check(str_contains($k, 'Beispiel: Lesen') || str_contains($k, ': Lesen'), 'KI-Aufgabe');
     check(str_contains($k, '>nein<') && str_contains($k, '>ja, zugestimmt<') && str_contains($k, 'Einschalten') && str_contains($k, 'beispiel-7b'), 'KI: extern oder im Haus');

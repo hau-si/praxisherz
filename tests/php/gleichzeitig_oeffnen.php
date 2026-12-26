@@ -96,7 +96,7 @@ $arten = [
     'unterwegs' => ['unterwegs.sqlite', 0, 'DROP TABLE geraete; DROP TABLE kopplung; DROP TABLE touren'],
     'kontaktliste' => ['kontaktliste.sqlite', 0, 'DROP TABLE punkte'],
     'dokumente' => ['dokumente.db', 24, 'DROP TABLE uebergaben; DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
-        . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet'],
+        . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet; ALTER TABLE dokumente DROP COLUMN dok_bestaetigt'],
     'auswertung' => ['auswertung.db', 0, 'DROP TABLE anteile; DROP TABLE zeilen; DROP TABLE einlesungen; DROP TABLE vorschau; DROP TABLE geprueft; DROP TABLE einstellungen'],
     'kalender' => ['kalender.db', 9, 'DROP TABLE menue; DROP TABLE menue_auftraege; ALTER TABLE termine DROP COLUMN menue; '
         . 'ALTER TABLE anliegen DROP COLUMN bogen_titel; DROP TABLE terminboegen; DROP TABLE anrufe; DROP TABLE anruf_ja; DROP TABLE wochen; ALTER TABLE termine DROP COLUMN angemeldet; ALTER TABLE warteliste DROP COLUMN zeit; ALTER TABLE warteliste DROP COLUMN wer; ALTER TABLE warteliste DROP COLUMN abgelehnt; ALTER TABLE warteliste DROP COLUMN beendet'],

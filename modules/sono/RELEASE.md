@@ -4,7 +4,8 @@
 
 - **Kontrolltermin geben:** Steht im abgeschlossenen Befund eine Kontrolle, öffnet ein Klick den Kalender mit Patient und Wunschzeit. Der Kalender merkt sich die Terminart je Untersuchung.
 - **An die Kasse:** Haken Sie unter „Bausteine“ einmal an, welche Leistungen für Selbstzahler dazugehören. Am Befund genügt dann ein Klick.
-- Braucht Kalender ab 0.1.0-beta.10 und Kasse ab 2.3.4-beta.168. Nicht auf der VM geprüft.
+- Das Lebenszeichen des Empfangsdienstes liegt im Arbeitsspeicher statt auf der Platte. Bilder und Warteliste sind unverändert.
+- Braucht Kalender ab 0.1.0-beta.10 und Kasse ab 2.3.4-beta.168. Nicht mit einem Sonogerät oder auf der VM geprüft.
 
 ## 0.1.0-beta.62
 

@@ -31,6 +31,18 @@
         "text": "Warteliste mit SMS-Angebot, Anruf vor dem Termin für Patienten ohne Handy, Anmelden per QR-Code am Eingang, andere Sprachen auf der Homepage, Recall von selbst. Alles ist aus, bis Sie es einschalten. Vorher einmal install.sh ausführen.",
         "link": "/hilfe/kalender#warteliste",
         "modul": "admin"
+      },
+      {
+        "titel": "Weniger Platz, kürzere Fristen",
+        "text": "Erledigte Dokumente verschwinden nach 14 Tagen, wenn T2med sie bestätigt hat, sonst nach 30. Eine eigene Frist geht vor: Feld leeren, damit die 14 Tage gelten. Alle Fristen stehen unter Übersichten.",
+        "link": "/dokumente/einstellungen#aufbewahrung",
+        "modul": "admin"
+      },
+      {
+        "titel": "Kartenprotokoll nur noch 7 Tage",
+        "text": "Wer wann an welchem PC die Mitarbeiterkarte aufgelegt hat, steht jetzt getrennt unter Protokoll und wird nach 7 Tagen gelöscht. Änderungen und Fehlversuche bleiben, die Zeiterfassung ist nicht betroffen.",
+        "link": "/verwaltung/sicherheit?bereich=protokoll",
+        "modul": "admin"
       }
     ]
   },

@@ -53,7 +53,7 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 
 ## Hinweise für neue Sitzungen (Stand 26.12.2026)
 
-**Stand:** Basis 0.22.0-beta.496 (Agent 2.30.0), Dokumente (`dokumente`) 0.1.0-beta.87, Sono (`sono`) 0.1.0-beta.63, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.116, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.168, Terminzettel 1.3.0-beta.57, Signatur 0.1.0-beta.118, Telefon 0.1.0-beta.220, QM (`qm`) 0.1.0-beta.36, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.66, Kalender (`kalender`) 0.1.0-beta.10, Auswertung (`auswertung`) 0.1.0-beta.1, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.496 (Agent 2.30.1), Dokumente (`dokumente`) 0.1.0-beta.87, Sono (`sono`) 0.1.0-beta.63, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.116, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.168, Terminzettel 1.3.0-beta.57, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.220, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.66, Kalender (`kalender`) 0.1.0-beta.10, Auswertung (`auswertung`) 0.1.0-beta.1, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -76,6 +76,21 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - Texte in den Terminformularen ändern ⇒ `UEBERSETZT` in `anfrage.js` nachziehen (`sprachen.test.js`). Jede Klasse, die der Router des Kalenders nennt, gehört in seine `use`-Zeile (`aufbau.php`). Zettel und Bogen: Austausch `kalender_terminzettel`, `fragebogen_kalender`. Formate in `docs/MODUL-SCHNITTSTELLE.md`; `purpose` höchstens 120 Zeichen.
 - Offen: Dokumente vor dem Termin verschlüsselt hochladen (28, vierter Teil).
 
+### Weniger schreiben, Teil 2 (Basis beta.496, Agent 2.30.1, Dokumente beta.87, Telefon beta.220, Kasse beta.168, Fragebogen beta.116, Sono beta.63, Signatur beta.119, QM beta.37)
+
+- **Sicherung:** `sicherung.prepare` hängt `stand` als tmpfs ein (`_im_speicher`, `STAND_ANTEIL` 4, `_stand_bedarf`; Fehler ⇒ `_Platte`, alles noch einmal auf der Platte; aufräumen nur über `_stand_weg`). Neue Datenbank der Basis ⇒ in `NUR_BASIS`, dann zählt sie mit.
+- **Kopie vor einem Modul-Update:** `module.entbehrlich` und `status.json` `gelungen` (`SNAPSHOT_GELUNGEN` 3 Tage, `_gesichert_seit`). `UNVERAENDERLICH` enthält auch Dokumente: **PDFs unter `dateien/` nie an Ort und Stelle ändern**, nur über „.neu“ und rename (Test).
+- Grenzen des Systemprotokolls: `protokoll.TAGE|MAX_MB`, Text dazu in `Wartung.php` (Test). `ablage._nichts_neues` = wann der Stand eines Lauschordners geschrieben wird.
+- **Protokoll:** gelungene Übergaben an T2med nie ins Änderungsprotokoll, auch nicht aus neuen Modulen; Fehler und „von Hand“ schon. Alltag der Karten in `AuditLog::KARTEN_ALLTAG` eintragen (Tagesdateien `karten-protokoll/`, `karten|kartenAufraeumen`; der Ordnername steht auch in `sicherung.prepare` und `update.NICHT_SICHERN`). Laufende Kartenprüfung: `Fluechtig` „kartenvorgang-<Platz>“, Rückfall Tabelle `karten_vorgaenge`. `Arbeitsplaetze::ergebnis` leert `daten`; `daten = ''` heißt abgeschlossen.
+- **Agent:** PCs aktualisieren sich nach der Prüfsumme des Programms (`agent.go`, `s.Programme`), nicht nach der Versionsnummer; die Nummer trotzdem erhöhen, damit man am Arbeitsplatz sieht, welcher Stand läuft. `protokollPflegen|kartenzeile` in `main.go`: Kartenzeilen beginnen mit „Karte“, „Sichtschutz“, „Rechner sperren“ oder „T2med-Anmeldung“ und nennen nie Namen.
+- **Dokumente:** `Verarbeitung::erkennen|seiteLesen|ram` (`<daten>/ram` nur als tmpfs im Dienst aufbereiten, Tests `Verarbeitung::$ram`), `bild` = PNG oder JPEG (`bildArt`). `Speicher::verweisen` = harter Verweis, sonst Kopie: **Dateien in `ausgang/`, `mailanhang/` und `anliegen/` nur ersetzen (rename), nie überschreiben.** Faxberichte immer über `Faxen::bericht()` ausgeben, auf der Platte liegt nur die Berichtsseite.
+  `dokumente.dok_bestaetigt` (DB 27), `AKTE_TAGE` 14; **neue Tabelle, die auf ein Dokument verweist ⇒ in die 14-Tage-Bedingung in `Dokumente::aufraeumen`.**
+- **Telefon:** `anmeldung.log` über `anlage.fluechtig()` in `/run/praxisherz/telefon` (`ANMELDUNG_TAGE` 2, `ANMELDUNG_MAX` 5 MB, `anmeldung_begrenzen` alle 5 s in `telefon-ereignisse`); lesen nur über `anmeldung_dateien()`.
+- **Kasse:** kein Haken backup-snapshot mehr (Nachweis `tests/test_sicherung.py`). `App::besucheAufraeumen` (`BESUCH_TAGE` 90, im Dienst „zahlungen“): neue Verweise auf `visits` dort berücksichtigen.
+- Sono `dienst.json` und Signatur `vorschau/` in `/run/praxisherz/<modul>`, Rückfall auf den Datenordner (Tests `PRAXISHERZ_FLUECHTIG`; Dienste brauchen `-/run/praxisherz/<modul>` in `ReadWritePaths`). Fragebogen `Einladungen::ZURUECK_TAGE`, QM `Import::aufraeumen`.
+- Neue Frist oder KI-Aufgabe ⇒ `src/Auskunft.php` des Moduls bzw. `UebersichtSeite::basisFristen`.
+- Prüfen in der Sitzung: Dienste mit echtem systemd über `systemd-container` (`systemd-nspawn`, Overlay über `/`); mit `apt-get install restic` laufen die Tests der Sicherung mit dem echten Programm.
+
 ### Tests unabhängig von Uhr und Feiertag (Basis beta.496)
 
 - `tests/run-all.sh` setzt `TZ=Europe/Berlin` für alles. `tests/browser/uhr-vorschau.php` stellt mit `HB_UHR` eine feste Uhrzeit am nächsten gewöhnlichen Arbeitstag. Der Briefkasten rechnet den Bewertungstag in UTC. Neue Datenbank-Fassung ⇒ Rückbau in `tests/php/gleichzeitig_oeffnen.php`.
@@ -89,9 +104,9 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 
 - **Regeln in `docs/SPARSAM-SCHREIBEN.md`, Test `tests/core/test_sparsam.py`** (neues Modul mit Webseite braucht Beispieldaten in `scripts/modul-vorschau`; neue Hintergrundabfrage ⇒ dort in `ABFRAGEN`). Python `dateien.unveraendert`, SQLite `… WHERE wert IS NOT excluded.wert`; Lebenszeichen der Basis nur über `Fluechtig` (/run, nach Neustart leer), in Modulen `PraxisherzModul::fluechtig($datenordner)`.
 - `praxisherz-datenbanken.service` (`datenbanken.py`) hält je Datenordner in einem eigenen Prozess (ohne root) eine Verbindung offen; wird eine Datei ausgetauscht, startet nur dieser Prozess neu. **Nie `con.close()` auf eine gehaltene Verbindung** (Sperren gingen verloren).
-- `protokoll.py`: Zusatz für alle Dienste `praxisherz-*` (LogLevelMax=notice), Journal 200 MB/14 Tage. Zeilen mit `<6>` erscheinen nur im ausführlichen Protokoll, Wichtiges mit `<5>` oder dringender. Nie Patientendaten, auch dann nicht.
+- `protokoll.py`: Zusatz für alle Dienste `praxisherz-*` (LogLevelMax=notice), Journal 50 MB/7 Tage (seit beta.496). Zeilen mit `<6>` erscheinen nur im ausführlichen Protokoll, Wichtiges mit `<5>` oder dringender. Nie Patientendaten, auch dann nicht.
 - `aufraeumen.py` (`PUNKTE`, gleiche Kennungen in `core/php/Wartung.php`, Test), Auftrag `anfragen/wartung.json`, Stand `/var/lib/praxisherz/wartung/stand.json`. **Neuer Punkt nur für Dinge, die sich neu erzeugen lassen; der Auftrag nennt nie Pfade; Unbekanntes nur nennen.** `KEEP_RELEASES` 2; die Datenkopie der aufbewahrten Version bleibt immer.
-- Nur nachgestellte Last, Testcontainer (systemd 255) und Tests, nicht auf der VM. Offen: Asterisk schreibt unverändert; die Kasse legt für die Sicherung eine zweite Kopie an.
+- Nur nachgestellte Last, Testcontainer (systemd 255) und Tests, nicht auf der VM. Teil 2 siehe Basis beta.496.
 
 ### Schmale Patientenleiste (Basis beta.493, Kasse, Telefon, Dokumente, Signatur, Fragebogen, Kalender; Wünsche des Nutzers 25.12.2026: „viel zu wuchtig“, „kleine Icons“, Farbe nach Versicherung, Stift ins Verzeichnis)
 
