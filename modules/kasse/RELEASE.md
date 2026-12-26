@@ -1,10 +1,5 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
-## 2.3.4-beta.171
-
-- Rechnungen aus T2med und „In die Akte“ nennen jetzt, woher die Daten kommen und auf welchem Weg sie in die Akte gehen: aus der T2med-Sicherung, per FHIR, per GDT, aus einer Datei oder von Hand.
-- Braucht die Basis ab 0.22.0-beta.499. Nicht auf der VM geprüft.
-
 ## 2.3.4-beta.170
 
 - **Briefe erst nach Bestätigung:** Was Sie in T2med auf „vBriefversand“ drucken, wartet unter Kasse → Briefe. Dort sehen Sie Anschrift und Vorschau und klicken auf „Verschicken“ oder „Verwerfen“. Nötig ist das Recht „Rechnungen per Post oder E-Mail versenden“.

@@ -114,7 +114,7 @@ final class Angaben {
         return $aus;
     }
     /** „5“, „5,00“, „0.127404“ → „5,00“ */
-    public static function komma(string $w, string $name): string {
+    private static function komma(string $w, string $name): string {
         $w = trim((string)preg_replace('/[€%\s\x{A0}]+/u', '', $w));
         if (!preg_match('/^\d{1,6}([.,]\d{1,6})?$/D', $w) || preg_match('/^[1-9]\d*\.\d{3}$/D', $w)) throw new \InvalidArgumentException($name . ': Bitte eine Zahl wie 5 oder 5,50 eintragen.');
         return str_replace('.', ',', $w);

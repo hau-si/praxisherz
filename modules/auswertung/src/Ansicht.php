@@ -15,7 +15,7 @@ class Ansicht {
     private const TITEL = ['/zuschlaege' => 'Zuschläge und Pauschalen', '/einlesen' => 'Statistik einlesen', '/sicherung' => 'Zahlen aus T2med'];
     /** Fester Wortlaut; steht am Fuß jeder Seite, auf Ausdrucken und in Dateien, nie im Agent */
     public const HAFTUNG = 'Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.';
-    public const GELD = 'Summen, wie sie in der Statistik von T2med stehen. Wo dort ein Betrag fehlt oder eine geprüfte Regel etwas anderes sagt, gilt der Betrag von Praxisherz. Ohne Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und ohne HZV-Grundpauschalen; nicht der Auszahlungsbetrag. Mit den Zuschlägen rechnet die Übersicht, einzeln stehen sie unter „Zuschläge“.';
+    public const GELD = 'Summen, wie sie in der Statistik von T2med stehen. Ohne Abzüge und Zuschläge der KV (Quotierung, Vorhaltepauschale) und ohne HZV-Grundpauschalen; nicht der Auszahlungsbetrag. Was voraussichtlich dazukommt, steht unter „Zuschläge“.';
     protected static function kontakteHilfe(Gruppen $g): string {
         return 'Die Ziffer für den Arztkontakt' . $g->kontakte() . ' wird jedes Mal angesetzt, abgerechnet wird sie in der Regel nur einmal im Quartal. Ihre Anzahl sagt also nicht, wie viele HZV-Patienten da waren; diese Zahl steht nicht in der Datei. Änderungen bei der HZV ordnet Praxisherz deshalb nur gegen die Arztkontakte desselben Vertrags ein.';
     }
@@ -50,9 +50,14 @@ class Ansicht {
     protected static function herkunft(array $e): array {
         $s = array_filter($e, static fn(array $z): bool => $z['quelle'] === 'sicherung'); $d = array_diff_key($e, $s); $namen = static fn(array $x): string => implode(', ', array_intersect_key(Statistik::BEREICHE, $x)); $t = [];
         if ($d) $t[] = ($s ? $namen($d) . ': eingelesen am ' : 'Eingelesen am ') . Quartal::tag(Quartal::tagVon(max(array_map(static fn(array $z): int => (int)$z['zeit'], $d))));
-        $warn = Preishinweis::karte($e); if (!$s) return [implode(' · ', $t), $warn];
+        if (!$s) return [implode(' · ', $t), ''];
         [$klasse, $marke] = match (Abgleich::zusammenStand(array_map('strval', array_keys($s)))) { 'gleich' => ['ok', 'geprüft'], 'anders' => ['err', 'weicht von der Datei ab'], default => ['warn', 'noch nicht geprüft'] };
         $t[] = ($d ? $namen($s) . ': aus' : 'Aus') . ' der Sicherung vom ' . Quartal::tag(min(array_column($s, 'stand'))) . ' <a class="tag ' . $klasse . '" href="' . self::a('/sicherung#vergleich') . '">' . $marke . '</a>';
+        $offen = array_filter(array_map(static fn(array $z): int => (int)$z['offen'], $s)); $warn = '';
+        if ($offen) {
+            $z = Speicher::zeilen('SELECT ziffer, SUM(offen) AS n FROM zeilen WHERE offen > 0 AND einlesung IN (' . implode(',', array_map(static fn(array $x): int => (int)$x['id'], array_intersect_key($s, $offen))) . ') GROUP BY ziffer ORDER BY n DESC, ziffer');
+            $warn = '<p class="aw-laufend" role="note">' . self::ico('warnung') . '<span><strong>Beträge unvollständig.</strong> Bei ' . Zahl::tausend(array_sum($offen)) . ' Leistungen kennt Praxisherz den Betrag nicht (' . self::h(implode(', ', array_map(static fn(array $x): string => $x['ziffer'], array_slice($z, 0, 8))) . (count($z) > 8 ? ' und weitere' : '')) . '). Die Summen sind deshalb zu niedrig, die Anzahl stimmt.</span></p>';
+        }
         return [implode(' · ', $t), $warn];
     }
 

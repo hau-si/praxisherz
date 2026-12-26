@@ -1,10 +1,5 @@
 # Terminzettel – Release-Notizen
 
-## 1.3.0-beta.58
-
-- Die Einrichtung nennt jetzt, woher die Daten kommen und auf welchem Weg sie in die Akte gehen: aus der T2med-Sicherung, per FHIR, per GDT, aus einer Datei oder von Hand.
-- Braucht die Basis ab 0.22.0-beta.499. Nicht auf der VM geprüft.
-
 ## 1.3.0-beta.57
 
 - **Zettel aus dem Kalender:** druckt sie im eigenen Layout mit Logo und QR-Codes. Name und Terminart stehen nie darauf.

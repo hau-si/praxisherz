@@ -376,10 +376,10 @@ final class Verzeichnis {
     /** Stand des Verzeichnisses: anzahl, zeit (0 = keins). */
     public static function stand(): array {
         $db = self::db();
-        if (!$db) return ['anzahl' => 0, 'zeit' => 0, 'datei' => 0, 'begrenzt' => false, 'patienten' => 0, 'fest' => 0];
+        if (!$db) return ['anzahl' => 0, 'zeit' => 0, 'begrenzt' => false, 'patienten' => 0, 'fest' => 0];
         $m = $db->query('SELECT k, v FROM meta')->fetchAll(\PDO::FETCH_KEY_PAIR);
         $n = $db->query('SELECT art, COUNT(*) FROM patienten GROUP BY art')->fetchAll(\PDO::FETCH_KEY_PAIR);
-        return ['anzahl' => (int)array_sum($n), 'zeit' => (int)($m['stand'] ?? 0), 'datei' => (int)($m['stand_datei'] ?? $m['stand'] ?? 0), 'begrenzt' => ($m['begrenzt'] ?? '0') === '1', 'patienten' => (int)($n['patient'] ?? 0), 'fest' => (int)($n['fest'] ?? 0)];
+        return ['anzahl' => (int)array_sum($n), 'zeit' => (int)($m['stand'] ?? 0), 'begrenzt' => ($m['begrenzt'] ?? '0') === '1', 'patienten' => (int)($n['patient'] ?? 0), 'fest' => (int)($n['fest'] ?? 0)];
     }
 
     /** Alle Patienten löschen (Einstellungen); feste Nummern bleiben. */
@@ -391,7 +391,7 @@ final class Verzeichnis {
         $db->exec("DELETE FROM telefone WHERE rid IN (SELECT rid FROM patienten WHERE art = 'patient')");
         $db->exec("DELETE FROM verlauf WHERE rid IN (SELECT rid FROM patienten WHERE art = 'patient')");
         $db->exec("DELETE FROM patienten WHERE art = 'patient'");
-        $db->exec("DELETE FROM meta WHERE k IN ('stand', 'stand_datei', 'anzahl', 'begrenzt')");
+        $db->exec("DELETE FROM meta WHERE k IN ('stand', 'anzahl', 'begrenzt')");
         $db->commit();
         self::auskunftAufraeumen();
     }
@@ -2851,9 +2851,6 @@ final class Verzeichnis {
         if ($anwenden) {
             self::geschlechtErgaenzen($db, $zu);
             self::t2Abgleich($db);
-            // „stand_datei“ = wann zuletzt eine Liste eingelesen wurde; der Abgleich aus der T2med-Sicherung lässt es stehen
-            if (empty($s['sicherung'])) $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['stand_datei', (string)time()]);
-            else $db->exec("INSERT OR IGNORE INTO meta (k, v) SELECT 'stand_datei', IFNULL((SELECT v FROM meta WHERE k = 'stand'), '0')");
             $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['stand', (string)time()]);
             $db->commit();
             self::auskunftAufraeumen();        // entfernte Patienten, andere Person hinter der Nummer: auch die unterschriebenen PDFs

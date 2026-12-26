@@ -137,7 +137,7 @@ final class StartAnsicht extends Ansicht {
             }
         }
         $vq = $w->vorquartale(); $mit = $vq !== [];
-        $o = '<section class="card aw-summen"><div class="kartenkopf"><h2>Zahlen aus T2med ohne Zuschläge</h2>' . \PraxisherzModul::hilfe(self::GELD) . '</div><p class="muted">Je Vertrag und Bereich. Der Umsatz mit Zuschlägen steht oben.</p><table class="aw-aerzte"><thead><tr><th>Bereich</th><th class="z">' . Quartal::kurz($w->quartal) . '</th>' . ($mit ? '<th class="z">' . (count($vq) === 1 ? Quartal::kurz($vq[0]) : 'Vergleich') . '</th><th class="z">Änderung</th>' : '') . '</tr></thead><tbody>';
+        $o = '<section class="card aw-summen"><div class="kartenkopf"><h2>Summen laut Statistik</h2>' . \PraxisherzModul::hilfe(self::GELD) . '</div><p class="muted">Nicht der Auszahlungsbetrag.</p><table class="aw-aerzte"><thead><tr><th>Bereich</th><th class="z">' . Quartal::kurz($w->quartal) . '</th>' . ($mit ? '<th class="z">' . (count($vq) === 1 ? Quartal::kurz($vq[0]) : 'Vergleich') . '</th><th class="z">Änderung</th>' : '') . '</tr></thead><tbody>';
         foreach (array_intersect_key(['EBM' => 1, 'HZV' => 1, 'Privat' => 1, 'IGeL' => 1], $bloecke) as $b => $_) {
             uasort($bloecke[$b], static fn(array $x, array $y): int => [$x['name'] !== '', $y['jetzt']] <=> [$y['name'] !== '', $x['jetzt']]);
             if (count($bloecke[$b]) === 2 || $b === 'HZV' && !Regelwerk::mitHzv()) $bloecke[$b] = array_slice($bloecke[$b], 0, 1);

@@ -110,7 +110,7 @@ final class AkteProbe {
 
     /** Karte auf der Seite Einrichtung → T2med. */
     public static function karte(string $versteckt, bool $bereit): string {
-        return '<h2>Akte probelesen</h2>' . V::quellen('fhir') . '<div id="probelesen"><p class="muted hilfe-zeile">Zeigt, ob Medikationsplan und Impfungen in der Akte stehen, die T2med liefert.'
+        return '<h2>Akte probelesen</h2><div id="probelesen"><p class="muted hilfe-zeile">Zeigt, ob Medikationsplan und Impfungen in der Akte stehen, die T2med liefert.'
             . V::hilfe('Praxisherz liest die Akte eines Testpatienten einmal (ab T2med 26.11). Das Ergebnis wird nur einmal gezeigt, danach gelöscht und nirgends gespeichert. In T2med wird nichts geändert.')
             . '</p>' . self::formular($versteckt, $bereit) . '</div>';
     }

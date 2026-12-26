@@ -16,7 +16,6 @@ final class T2medDatensicherung {
     private const ALT = 7 * 86400;            // wie sAltNach im Agent
     private const PROGRAMM = 'pg_restore';    // wie sLeseprogramm im Agent
     private const ERST = 'erst';              // Marke der einen Suche nach dem Einschalten
-    private const LIEFERUNGEN = ['summen', 'verzeichnis', 'hinweise', 'rechnungen'];
     private const STAND = ['zuordnung', 'fehlt', 'fehler', 'wartet', 'gilt'];
     /** Kennwörter des Agents (sOrtText, Test) → was zu tun ist */
     private const FEHLER = [
@@ -108,10 +107,6 @@ final class T2medDatensicherung {
         return ['stand' => $wort('stand', self::STAND), 'fehler' => $wort('fehler', array_keys(self::FEHLER)), 'programm' => $wort('programm', array_keys(self::PROGRAMM_FEHLT)), 'kennung' => is_string($g['kennung'] ?? null) ? substr($g['kennung'], 0, 32) : '',
             'ordner' => self::ort($g['ordner'] ?? null), 'werkzeug' => self::ort($g['werkzeug'] ?? null), 'zeiten' => self::uhren($g['zeiten'] ?? null), 'seit' => max(0, (int)($g['seit'] ?? 0)),
             'zahl' => isset($g['zahl']) ? max(0, (int)$g['zahl']) : null, 'neueste' => max(0, (int)($g['neueste'] ?? 0))]
-            // ab Agent 2.33.0: welche Lieferungen die Zuordnungsdatei erlaubt, was er gerade liest (seit wann) und ob er wartet, weil T2med selbst sichert
-            + (is_array($g['erlaubt'] ?? null) ? ['erlaubt' => array_values(array_intersect(self::LIEFERUNGEN, $g['erlaubt']))] : [])
-            + (is_array($g['liest'] ?? null) ? ['liest' => array_filter(array_intersect_key($g['liest'], array_flip(self::LIEFERUNGEN)), static fn(mixed $t): bool => is_int($t) && $t > 0)] : [])
-            + (($g['haelt'] ?? null) === true ? ['haelt' => true] : [])
             + ($e === null ? [] : ['eigen' => ['ordner' => self::ort($e['ordner'] ?? null), 'werkzeug' => self::ort($e['werkzeug'] ?? null), 'zeiten' => self::uhren($e['zeiten'] ?? null)]]);
     }
 
@@ -130,9 +125,6 @@ final class T2medDatensicherung {
         return is_array($m) ? $m : false;
     }
 
-    /** Was der Agent dort zuletzt meldete, für den Stand der Lieferungen (T2medLieferstand). @return array<string,mixed>|false|null wie gemeldet() */
-    public function bericht(string $platz): array|false|null { return $this->gemeldet($platz); }
-
     // ---- Seite
     private static function frisch(int $zeit): bool { return $zeit > 0 && time() - $zeit <= self::ALT; }
     /** Fehlt hier noch etwas? Ein älterer Agent zählt nicht, darauf weist die Seite schon hin. */
@@ -147,7 +139,7 @@ final class T2medDatensicherung {
     /** @param \Closure(string):string $felder versteckte Felder (Marke, Aktion) @param string $lesen Seite mit „Jetzt lesen“, '' = Modul fehlt @param bool $schritte die Schritte zur Zustimmung stehen schon darüber */
     public function html(array $pc, \Closure $felder, string $lesen, bool $schritte): string {
         $id = (string)$pc['id']; $name = V::h((string)$pc['name']); $c = $this->conf($id); $m = $this->gemeldet($id);
-        $o = '<h3 id="datensicherung">Datensicherung auf ' . $name . '</h3>' . V::quellen('sicherung') . '<p>Hier steht, wo T2med seine Sicherungen ablegt und womit der Agent sie liest. Er liest nur, er ändert nichts.</p>';
+        $o = '<h3 id="datensicherung">Datensicherung auf ' . $name . '</h3><p>Hier steht, wo T2med seine Sicherungen ablegt und womit der Agent sie liest. Er liest nur, er ändert nichts.</p>';
         if ($m === null) return $o . '<p class="muted">' . $name . ' hat sich noch nicht gemeldet. Bitte die Seite gleich noch einmal öffnen.</p>';
         if ($m === false) return $o . '<p class="muted">Von hier aus einstellen geht erst, wenn der Agent dort aktualisiert ist. Bis dahin gelten die Angaben aus der Zuordnungsdatei.</p><details class="how"><summary>So aktualisieren Sie ihn</summary>' . SicherungsSeite::anleitung() . '</details>';
         $o .= $this->lage($pc, $c, $m, $lesen, $schritte);

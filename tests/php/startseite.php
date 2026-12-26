@@ -319,10 +319,9 @@ function test_seitenleiste_und_konto_einklappbar(): void {
         && str_contains($p, '<a class="menu-zurueck" href="/" data-menu-zeigen="alltag">') && str_contains($p, 'href="/verwaltung/server?bereich=neustart"') && !str_contains($p, 'Dienste neu starten</span>'), 'Seitenleiste: Alltag sichtbar, Einrichtung dahinter');
     foreach (['/verwaltung/verbindungen', '/verwaltung/drucker', '/verwaltung/gruppen', '/verwaltung/einrichtung', '/hilfe/arbeitsplatz'] as $seite) {
         $e = $b->get($seite)->body;
-        check(str_contains($e, $alltag . ' hidden>') && str_contains($e, $einr . '>') && str_contains($e, 'data-menu-zeigen="einrichtung" aria-current="true"')
-            && str_contains($e, '<div class="layout in-einrichtung">') && str_contains($e, '<nav class="mnav hier-einrichtung"'), 'Seitenleiste zeigt die Einrichtung (hellblau) auf ' . $seite);
+        check(str_contains($e, $alltag . ' hidden>') && str_contains($e, $einr . '>') && str_contains($e, 'data-menu-zeigen="einrichtung" aria-current="true"'), 'Seitenleiste zeigt die Einrichtung auf ' . $seite);
     }
-    foreach (['/verwaltung/zeiten', '/verwaltung/texte', '/verwaltung/patienten', '/konto'] as $seite) check(str_contains($a = $b->get($seite)->body, $alltag . '>') && str_contains($a, '<div class="layout">') && !str_contains($a, 'hier-einrichtung'), 'Seitenleiste zeigt den Alltag auf ' . $seite);
+    foreach (['/verwaltung/zeiten', '/verwaltung/texte', '/verwaltung/patienten', '/konto'] as $seite) check(str_contains($b->get($seite)->body, $alltag . '>'), 'Seitenleiste zeigt den Alltag auf ' . $seite);
     // Schmale Leiste: Pfeil im Kopf, die Wahl steht im Cookie und gilt schon beim Aufbau der Seite; andere Werte zählen nicht.
     check(str_contains($p, '<aside class="side">') && str_contains($p, 'data-leiste-klappen aria-expanded="true"'), 'Seitenleiste: breit, mit Pfeil');
     $_COOKIE['ph_leiste'] = 'schmal';

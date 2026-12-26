@@ -1,10 +1,5 @@
 # Release-Notizen Dokumente
 
-## 0.1.0-beta.89
-
-- Einstellungen → T2med nennt jetzt, woher die Daten kommen und auf welchem Weg sie in die Akte gehen: aus der T2med-Sicherung, per FHIR, per GDT, aus einer Datei oder von Hand.
-- Braucht die Basis ab 0.22.0-beta.499. Nicht auf der VM geprüft.
-
 ## 0.1.0-beta.88
 
 - **Virenschutz antwortet nicht:** Nachrichten mit Anhang warten im Postfach, alle Anhänge gemeinsam und höchstens etwa 30 Minuten. Danach kommen sie mit dem Vermerk „nicht auf Viren geprüft“ an, und Admins sehen einen Hinweis. Der Abruf der anderen Postfächer läuft weiter. Ohne eingerichteten Virenschutz ändert sich nichts.

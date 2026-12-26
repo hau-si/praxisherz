@@ -53,17 +53,9 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 
 ## Hinweise für neue Sitzungen (Stand 26.12.2026)
 
-**Stand:** Basis 0.22.0-beta.499 (Agent 2.33.0), Dokumente (`dokumente`) 0.1.0-beta.89, Sono (`sono`) 0.1.0-beta.66, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.119, Briefkasten 0.1.0-beta.32, Lizenzserver 0.1.0-beta.25, Kasse (`kasse`) 2.3.4-beta.171, Terminzettel 1.3.0-beta.58, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.223, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.11, Auswertung (`auswertung`) 0.1.0-beta.4, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.498 (Agent 2.32.0), Dokumente (`dokumente`) 0.1.0-beta.88, Sono (`sono`) 0.1.0-beta.65, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.118, Briefkasten 0.1.0-beta.32, Lizenzserver 0.1.0-beta.25, Kasse (`kasse`) 2.3.4-beta.170, Terminzettel 1.3.0-beta.57, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.222, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.11, Auswertung (`auswertung`) 0.1.0-beta.4, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
-
-### Zahlen aus T2med: Hochladen, Quelle, Stand, Umsatz mit Zuschlägen; Menü der Einrichtung hellblau (Basis beta.499, Agent 2.33.0, core_api 22, Auswertung beta.4; Wünsche des Nutzers 26.12.2026)
-
-- **Zuordnung selbst hochladen:** `ZuordnungDatei.php`, Schema `core/t2med/zuordnung.schema.json`, Agent `sicherung_hand.go`. Ob eine Datei unterschrieben ist, entscheidet nur der Agent mit seiner eigenen Prüfung; Hochgeladenes braucht dort eine eigene Zustimmung (Vorgabe Nein, Nein wird gemerkt, nach drei Nein Schluss). Der Agent benutzt nur Werte, die er geprüft hat.
-- **Quelle immer nennen:** `V::quelle|quellen`, `PraxisherzModul::quelle|quellen|akteWege|akteQuellen` mit genau fünf Marken (`Symbole::QUELLEN`). **Neue Einstellung, die Daten aus T2med holt oder dorthin schreibt ⇒ Marke setzen, vorher im Code nachsehen, welcher Weg es wirklich ist.**
-- **Stand der vier Lieferungen:** `T2medLieferstand.php` (Karten erneuern sich über `GET /verwaltung/t2med/stand`), Module melden über `t2med-stand.json` im Austausch „arbeitsplatz“ nur Zeiten, Zahlen und Kennwörter. **Keine Lieferung darf still scheitern.**
-- **Menü:** Klassen `in-einrichtung` am `.layout` und `hier-einrichtung` an der Leiste unten; Umschalten in `core.js`.
-- **Auswertung:** Geprüfte Regeln von Praxisherz gehen vor T2med (Wunsch des Nutzers): `Preisliste.php`, `Zuschlaege::umsatz`, Hauptzahl überall mit Zuschlägen, darunter „aus T2med“. 0000 je Patient und Quartal genau einmal, Patientenzahl nie aus der Zahl der Einträge. Gespeichert bleibt, was T2med nennt; Abgleich und Warnfarben rechnen mit den Rohzahlen. Preise nur mit Quelle und Seite, sonst offen lassen.
 
 ### Freigaben: Firewall, PCs, Tablets, Telefone, Briefe (Basis beta.498, Agent 2.32.0, Kasse beta.170, Telefon beta.222, Fragebogen beta.118, Briefkasten beta.32; fünf Punkte vom Nutzer freigegeben)
 

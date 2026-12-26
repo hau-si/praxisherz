@@ -8,7 +8,7 @@ namespace PraxisherzAuswertung;
  */
 final class Empfang {
     public const MAX = 1_000_000;
-    public const GRUENDE = ['keine', 'alt', 'beschaedigt', 'werkzeug', 'aufbau', 'werte', 'grenze', 'verboten'];
+    public const GRUENDE = ['keine', 'alt', 'beschaedigt', 'werkzeug', 'aufbau', 'werte', 'grenze'];
 
     /** Schlüsselpaar des Moduls; der geheime Teil liegt nur verschlüsselt in der Datenbank. */
     private static function schluessel(\PraxisherzModul $k): array {
@@ -25,9 +25,6 @@ final class Empfang {
 
     /** @param string $platz Kennung des Rechners, @param array<string,mixed> $basis Stand des Schalters (basis()), beides von der Basis */
     public static function antwort(\PraxisherzModul $k, string $platz, array $basis, array $in): array {
-        try { return self::beantworten($k, $platz, $basis, $in); } finally { Lieferstand::melden($k); }
-    }
-    private static function beantworten(\PraxisherzModul $k, string $platz, array $basis, array $in): array {
         if ($platz === '') throw new \InvalidArgumentException('Unbekannter Rechner.');
         $marke = $basis['marke'];
         if (($in['lieferung'] ?? 'summen') === 'hinweise') return self::hinweise($k, $platz, $basis, $in);
@@ -39,12 +36,12 @@ final class Empfang {
         };
     }
 
-    /** Stand des Schalters aus der Basis (Kopfzeile Arbeitsplatz). @return array{an:bool, pc:string, da:bool, online:bool, zuletzt:int, system:string, version:string, neu:string, alt:bool, marke:string, hinweise:string, rechnungen:string, hinweise_marke:string, rechnungen_marke:string, hinweise_stand:array<string,mixed>, lesen:int} hinweise_stand = Satz der Basis zum letzten Lesen (T2medLieferstand::lage); hinweise, rechnungen = Kennung des Rechners, der sie liefern darf, '' = aus */
+    /** Stand des Schalters aus der Basis (Kopfzeile Arbeitsplatz). @return array{an:bool, pc:string, da:bool, online:bool, zuletzt:int, system:string, version:string, neu:string, alt:bool, marke:string, hinweise:string, rechnungen:string, lesen:int} hinweise, rechnungen = Kennung des Rechners, der sie liefern darf, '' = aus */
     public static function basis(array $server): array {
         $d = json_decode(rawurldecode((string)($server['PRAXISHERZ_ARBEITSPLATZ'] ?? '')), true);
         $d = is_array($d) && is_array($d['t2med_zahlen'] ?? null) ? $d['t2med_zahlen'] : [];
         $aus = [];
-        foreach (['an' => false, 'da' => false, 'online' => false, 'alt' => false, 'pc' => '', 'system' => '', 'version' => '', 'neu' => '', 'marke' => '', 'hinweise' => '', 'rechnungen' => '', 'hinweise_marke' => '', 'rechnungen_marke' => '', 'hinweise_stand' => [], 'zuletzt' => 0, 'lesen' => 0] as $n => $v) $aus[$n] = gettype($d[$n] ?? null) === gettype($v) ? $d[$n] : $v;
+        foreach (['an' => false, 'da' => false, 'online' => false, 'alt' => false, 'pc' => '', 'system' => '', 'version' => '', 'neu' => '', 'marke' => '', 'hinweise' => '', 'rechnungen' => '', 'zuletzt' => 0, 'lesen' => 0] as $n => $v) $aus[$n] = gettype($d[$n] ?? null) === gettype($v) ? $d[$n] : $v;
         return $aus;
     }
 
@@ -52,9 +49,9 @@ final class Empfang {
     private static function hinweise(\PraxisherzModul $k, string $platz, array $basis, array $in): array {
         if ($basis['hinweise'] === '' || !hash_equals($basis['hinweise'], $platz)) return ($in['action'] ?? null) === 'bereit' ? ['weiter' => false] : ['ok' => false];
         if (($in['action'] ?? null) === 'teil') return HinweisEmpfang::teil($k, self::schluessel($k), $platz, self::text($in, 'lauf', '/^[0-9a-f]{32}$/D'), $in);
-        if (($in['action'] ?? null) === 'abbruch') { if (!in_array($in['grund'] ?? null, self::GRUENDE, true)) throw new \InvalidArgumentException('Ungültige Anfrage.'); self::fehler($in['grund'], ['marke' => $basis['hinweise_marke']], 'hinweise'); return ['ok' => true]; }
+        if (($in['action'] ?? null) === 'abbruch') { if (!in_array($in['grund'] ?? null, self::GRUENDE, true)) throw new \InvalidArgumentException('Ungültige Anfrage.'); self::fehler($in['grund'], ['marke' => $basis['marke']], 'hinweise'); return ['ok' => true]; }
         if (($in['action'] ?? null) !== 'bereit') throw new \InvalidArgumentException('Unbekannte Aktion.');
-        $vorgaben = HinweisEmpfang::vorgaben(is_array($in['kann'] ?? null) ? $in['kann'] : []); if ($vorgaben === '') { self::fehler('regeln', ['marke' => $basis['hinweise_marke']], 'hinweise'); return ['weiter' => false]; }
+        $vorgaben = HinweisEmpfang::vorgaben(is_array($in['kann'] ?? null) ? $in['kann'] : []); if ($vorgaben === '') return ['weiter' => false];
         $lauf = HinweisEmpfang::bereit($platz, self::frage($in, $vorgaben));
         return $lauf === null ? ['weiter' => false] : ['weiter' => true, 'lauf' => $lauf, 'platz' => $platz, 'schluessel' => self::oeffentlich($k), 'vorgaben' => $vorgaben];
     }
@@ -63,7 +60,7 @@ final class Empfang {
         $was = $in['action'] ?? null;
         if ($basis['rechnungen'] === '' || !hash_equals($basis['rechnungen'], $platz)) return $was === 'bereit' ? ['weiter' => false] : ['ok' => false];
         if ($was === 'teil') return Rechnungen::teil(self::schluessel($k), $platz, self::text($in, 'lauf', '/^[0-9a-f]{32}$/D'), $in);
-        if ($was === 'abbruch') { if (!in_array($in['grund'] ?? null, self::GRUENDE, true)) throw new \InvalidArgumentException('Ungültige Anfrage.'); self::fehler($in['grund'], ['marke' => $basis['rechnungen_marke']], 'rechnungen'); return ['ok' => true]; }
+        if ($was === 'abbruch') { if (!in_array($in['grund'] ?? null, self::GRUENDE, true)) throw new \InvalidArgumentException('Ungültige Anfrage.'); self::fehler($in['grund'], ['marke' => $basis['marke']], 'rechnungen'); return ['ok' => true]; }
         if ($was !== 'bereit') throw new \InvalidArgumentException('Unbekannte Aktion.');
         $lauf = Rechnungen::bereit($platz, array_diff_key(self::frage($in, ''), ['vorgaben' => 1]));
         return $lauf === null ? ['weiter' => false] : ['weiter' => true, 'lauf' => $lauf, 'platz' => $platz, 'schluessel' => self::oeffentlich($k), 'vorgaben' => ''];

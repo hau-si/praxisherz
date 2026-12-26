@@ -294,9 +294,6 @@ func (v *sVorschlag) offenText() string {
 
 func (v *sVorschlag) text() string {
 	t := ""
-	if v.ablehnbar() {
-		t = handText(v.paket)
-	}
 	if v.mitOrt {
 		zeile := func(titel, alt, neu string) string {
 			switch {
@@ -307,7 +304,7 @@ func (v *sVorschlag) text() string {
 			}
 			return titel + "\n   bisher: " + alt + "\n   neu: " + erstes(neu, "keine Angabe") + "\n"
 		}
-		t += "DATENSICHERUNG AUF DIESEM SERVER\n\nIn Praxisherz wurde eingetragen, was der Agent hier mit Systemrechten liest und startet:\n\n" +
+		t = "DATENSICHERUNG AUF DIESEM SERVER\n\nIn Praxisherz wurde eingetragen, was der Agent hier mit Systemrechten liest und startet:\n\n" +
 			zeile("Ordner der Sicherungen", v.ort.ist.Ordner, v.ort.ziel.Ordner) + zeile("Leseprogramm", v.ort.ist.Werkzeug, v.ort.ziel.Werkzeug) +
 			v.offenText() + "\nStimmen Sie nur zu, wenn Sie oder jemand aus Ihrer Praxis das selbst so eingetragen hat.\n"
 		if v.roh != nil {
@@ -341,10 +338,8 @@ func (v *sVorschlag) uebernehmen(jetzt time.Time) (string, error) {
 		p := *v.paket
 		p.z = &z
 		text, err = geladenEinspielen(v.ordner, &p, jetzt)
-	case v.roh != nil: // hier am Rechner ausgewählt: Danach darf Praxisherz auch wieder hochgeladene anbieten
-		if text, err = einspielen(v.ordner, v.roh, &z, jetzt); err == nil {
-			_ = os.Remove(filepath.Join(v.ordner, sDateiAbgelehnt))
-		}
+	case v.roh != nil:
+		text, err = einspielen(v.ordner, v.roh, &z, jetzt)
 	default:
 		if err = werkzeugVorbereiten(v.ordner, z.Sicherung.Werkzeug); err == nil {
 			text = "Die Angaben zur Datensicherung gelten jetzt." + sicherungText(&z, jetzt)
@@ -543,7 +538,6 @@ func angabenBericht(ordner string) map[string]any {
 	if z != nil {
 		m["ordner"], m["werkzeug"], m["zeiten"] = z.Sicherung.Ordner, z.Sicherung.Werkzeug, append([]string{}, z.Sicherung.Zeiten...)
 		m["seit"] = freigabeLaden(ordner).Zeit
-		m["erlaubt"] = append([]string{}, z.Erlaubt...)
 	}
 	if !s.wartet && z != nil && !z.fehlt() {
 		if fehler = ortPruefen(sOrt{Ordner: s.ziel.Ordner}, sOrt{}, ""); fehler == "" && !z.ordnerFest() {

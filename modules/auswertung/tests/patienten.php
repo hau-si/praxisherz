@@ -4,13 +4,13 @@ declare(strict_types=1);
 require __DIR__ . '/hilfe.php';
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require __DIR__ . '/beispiel-patienten.php';
-use PraxisherzAuswertung\{Einst, Empfang, HinweisEmpfang, Hinweise, Patienten, PatientenAnsicht, Personen, Lieferstand, Quartal, RegelEinst, Speicher, Voraussetzungen, Ziffernsuche, ChronikerListe, Pruefliste};
+use PraxisherzAuswertung\{Einst, Empfang, HinweisEmpfang, Hinweise, Patienten, PatientenAnsicht, Personen, Quartal, RegelEinst, Speicher, Voraussetzungen, Ziffernsuche, ChronikerListe, Pruefliste};
 
 const PLATZ = '0123456789abcdef';
 $dir = einrichten(); file_put_contents("$dir/schluessel/auswertung.key", bin2hex(random_bytes(32)));
 $k = new PraxisherzModul('auswertung', [], "$dir/verb", "$dir/schluessel"); putenv("PRAXISHERZ_PATIENTEN_ORDNER=$dir/patienten");
 praxis(); heute('2026-12-20'); aw_verzeichnis("$dir/patienten");
-$agent = static fn(array $in, string $platz = PLATZ, string $an = PLATZ): array => Empfang::antwort($k, $platz, ['marke' => '', 'hinweise' => $an, 'hinweise_marke' => ''], $in + ['lieferung' => 'hinweise']);
+$agent = static fn(array $in, string $platz = PLATZ, string $an = PLATZ): array => Empfang::antwort($k, $platz, ['marke' => '', 'hinweise' => $an], $in + ['lieferung' => 'hinweise']);
 $bereit = static fn(string $s = 'a'): array => ['action' => 'bereit', 'zuordnung' => 'aaaaaaaaaaaaaaaa', 'sicherung' => str_repeat($s, 64), 'stand' => '2026-12-19T20:00:00Z', 'marke' => ''];
 $teil = static fn(array $a, string $klar, int $nr, int $von): array => ['action' => 'teil', 'lauf' => $a['lauf'], 'nr' => $nr, 'von' => $von, 'paket' => aw_packen($klar, $a, $nr, $von)];
 $senden = static function (string $s, array $leute, string $stand) use ($agent, $bereit, $teil): array { $a = $agent($bereit($s)); check($a['weiter'], "bereit $s"); return $agent($teil($a, aw_lieferung($leute, $stand)[0], 1, 1)); };
@@ -143,7 +143,10 @@ Einst::setzen('hinweise.wenig', true); Einst::weg('hinweise.fehler'); check($sen
 $a = $agent($bereit('d')); $x = $teil($a, aw_lieferung($l, '2026-12-20T05:00:00Z')[0], 1, 1); $x['paket']['ct'] = strrev($x['paket']['ct']); check($agent($x) === ['ok' => false] && Einst::lesen('hinweise.fehler')['grund'] === 'format' && Patienten::stand()['patienten'] === 3, 'verändertes Paket');
 $a = $agent($bereit('e')); $x = ['nr' => 1, 'von' => 1, 'paket' => aw_packen(aw_lieferung($l, '2026-12-20T05:00:00Z')[0], $a, 1, 2)] + $teil($a, '{}', 1, 1); check($agent($x) === ['ok' => false], 'Teil an falscher Stelle');
 $g = $l; $g[0]['faelle'][0]['d'][] = ['F10.2', 'G']; check($senden('f', $g, '2026-12-20T06:00:00Z') === ['ok' => false], 'gesperrte Diagnose');
-check($senden('1', $l, '2026-12-20T06:00:00Z')['ok'], 'danach geht es wieder');
+check(($f = Einst::lesen('hinweise.fehler'))['grund'] === 'format' && str_contains($f['stelle'], 'gesperrte Diagnose') && !str_contains(json_encode($f), 'F10'), 'die Stelle steht dabei, ohne Wert');
+$g = $l; $g[0]['faelle'][0]['l'][0][2][0] = 'Mustermann'; $g[1]['letzte']['01732'] = ['1998-02'];
+check($senden('2', $g, '2026-12-20T05:30:00Z')['ok'] && Patienten::stand()['patienten'] === count($l) - 1 && Patienten::stand()['ausgelassen'] === 1 && Patienten::zurNummer($k, (string)$l[0]['nr']) === null, 'ein unpassender Patient bleibt weg, die anderen kommen an');
+check($senden('1', $l, '2026-12-20T06:00:00Z')['ok'] && Patienten::stand()['ausgelassen'] === 0, 'danach geht es wieder');
 
 // ---- Übersicht: Prüfzeit je Tag nur KV, Alter erst ab fünf Patienten je Gruppe
 $min = Patienten::pruefminuten(); $soll = []; foreach ($l as $p) foreach ($p['faelle'] as $f) if ($f['b'] === 'ebm' && !isset($f['raus']) && ($f['schein'] ?? '') !== 'notfall') foreach ($f['l'] as $x) foreach ($x[2] as $z) $soll[$x[0]] = ($soll[$x[0]] ?? 0) + PraxisherzAuswertung\Pruefzeit::amTag((string)$z, $f['q']);
@@ -155,15 +158,10 @@ heute('2026-12-30'); check(Patienten::pflege($k) === '' && Patienten::gilt(PLATZ
 heute('2027-01-05'); check(Patienten::quartale() === ['2027-1', '2026-4'] && Patienten::pflege($k) === '' && Patienten::treffer($k, '2026-4') !== [], 'kurz nach dem Quartalsende zählt das vorige mit');
 $alt = aw_modul(); heute('2027-01-20'); check(str_contains(Patienten::pflege($k), 'gelöscht') && !Patienten::da() && !is_dir("$dir/daten/patient") && !is_file(Patienten::marke()), 'nach 30 Tagen weg');
 heute('2026-12-20'); foreach (['', 'ffffffffffffffff'] as $i => $platz) { check($senden((string)(2 + $i), $l, '2026-12-20T07:00:00Z')['ok'] && Patienten::gilt(PLATZ) && !Patienten::gilt($platz) && !Patienten::da(), 'ausgeschaltet oder anderer Rechner: sofort weg'); HinweisEmpfang::weg(); }
-// Noch nichts da: Die Seite sagt mit den Worten der Basis (T2medLieferstand), ob gerade gelesen wird oder woran es liegt, und erneuert sich von selbst
-$ohne = static fn(array $stand, string $platz = PLATZ): string => html_entity_decode(PatientenAnsicht::ohne(['hinweise' => $platz, 'hinweise_stand' => $stand])); $satz = ['tag' => 'liest gerade', 'klasse' => 'warn', 'text' => 'Der T2med-Server liest seit 08:30 Uhr.', 'schritt' => '', 'link' => '', 'laeuft' => true, 'sofort' => false];
-check(str_contains($ohne([], ''), 'ausgeschaltet') && str_contains($ohne([]), 'Nach „Jetzt lesen“'), 'noch nichts gekommen');
-$h = $ohne($satz); check(str_contains($h, 'liest seit 08:30') && str_contains($h, 'erneuert sich von selbst') && str_contains($h, 'data-abfrage="/patienten/stand"') && str_contains($h, 'aus der T2med-Sicherung') && !str_contains($h, 'class="error"'), 'liest gerade');
-$x = ['tag' => 'nicht geklappt', 'klasse' => 'err', 'text' => 'Die Zuordnungsdatei erlaubt es nicht.', 'schritt' => 'Neue Fassung laden', 'laeuft' => false] + $satz; $h = $ohne($x); check(str_contains($h, 'class="error"') && substr_count($h, 'Nächster Schritt') === 1 && str_contains($h, 'Neue Fassung laden.'), 'gescheitert: ein Schritt');
-$kn = static fn(array $s): string => PatientenAnsicht::kennung(['hinweise' => PLATZ, 'hinweise_stand' => $s]); check($kn($satz) === $kn($satz) && $kn($satz) !== $kn($x) && $kn($x) !== $kn([]), 'Kennung ändert sich mit dem Stand');
-// Stand für die Karte der Basis: Zeiten, Zahlen, Kennwörter; „verboten“ kennt das Modul, ohne Paket sagt es „regeln“
-HinweisEmpfang::weg(); check($agent(['action' => 'abbruch', 'lieferung' => 'hinweise', 'grund' => 'verboten'])['ok'] && Lieferstand::daten()['hinweise']['fehler']['grund'] === 'verboten' && Lieferstand::daten()['hinweise']['zuletzt'] === null, 'verboten');
-HinweisEmpfang::weg(); check($agent($bereit('e'))['weiter'] === true && Lieferstand::daten()['hinweise']['lauf']['zeit'] === Quartal::jetzt() && !str_contains((string)json_encode(Lieferstand::daten()), PLATZ), 'Lauf im Stand'); HinweisEmpfang::weg();
+// Noch nichts da: Die Seite sagt, ob gerade gelesen wird oder woran es liegt
+$sagt = static fn(string $t): bool => str_contains(html_entity_decode(PatientenAnsicht::ohne(true)), $t); check($sagt('Eingeschaltet. Nach „Jetzt lesen“') && !str_contains(PatientenAnsicht::ohne(true), 'class="error"') && str_contains(PatientenAnsicht::ohne(false), 'ausgeschaltet'), 'noch nichts gekommen');
+foreach (['werte' => 'Die Zahlen passen nicht zur Zuordnung', 'werkzeug' => 'Zustimmung zu „Hinweise je Patient“', 'keine' => 'Keine Datensicherung gefunden'] as $g => $t) { $agent(['action' => 'abbruch', 'lieferung' => 'hinweise', 'grund' => $g]); check($sagt($t) && $sagt('Letzter Versuch') && str_contains(PatientenAnsicht::ohne(true), 'class="error"'), "Grund $g sichtbar"); }
+Einst::setzen('hinweise.fehler', ['zeit' => Quartal::jetzt() - 60] + Einst::lesen('hinweise.fehler')); check($agent($bereit('e'))['weiter'] === true && $sagt('liest gerade') && !str_contains(PatientenAnsicht::ohne(true), 'class="error"'), 'liest gerade'); HinweisEmpfang::weg();
 check(Personen::alter('1956-12-21') === 69 && Personen::alter('1956-12-20') === 70 && Personen::alter('') === null, 'Alter');
 $toml = (string)file_get_contents(dirname(__DIR__) . '/module.toml'); check(str_contains($toml, 'exclude = ["/var/lib/praxisherz/auswertung/patient"'), 'nicht in der Datensicherung');
 

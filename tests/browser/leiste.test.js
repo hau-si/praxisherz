@@ -30,26 +30,7 @@ const lies = (n) => fs.readFileSync(path.join(ordner, n + '.html'), 'utf8');
       assert(m[0] <= m[1] && m[2] <= m[3], was + ' passt nicht ohne Rollen: ' + m); };
     const eintrag = (name) => page.locator('nav.menu').getByRole('link', { name: name, exact: true });
 
-    // Einrichtung = hellblaues Menü (Entwurf B, 26.12.2026); jede Schrift und jedes Symbol darin mit Kontrast von mindestens 4,5:1
-    const BLAU = 'rgb(230, 238, 251)', WEISS = 'rgb(255, 255, 255)';
-    const grund = (was) => page.evaluate((w) => getComputedStyle(document.querySelector(w)).backgroundColor, was);
-    const schwach = () => page.evaluate(() => {
-      const zahl = (f) => f.match(/[\d.]+/g).map(Number);
-      const hell = (f) => { const l = f.slice(0, 3).map((x) => { x /= 255; return x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * l[0] + .7152 * l[1] + .0722 * l[2]; };
-      const boden = (e) => { for (; e; e = e.parentElement) { const f = zahl(getComputedStyle(e).backgroundColor); if (f.length < 4 || f[3] === 1) return f; } return [255, 255, 255]; };
-      return [...document.querySelectorAll('aside.side :is(.menu-ansicht, .side-foot, .menu-suche) *, .mnav *')].filter((e) => e.getClientRects().length
-        && (e.matches('.ico, input') || [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))).map((e) => {
-        const a = hell(zahl(getComputedStyle(e).color)), b = hell(boden(e));
-        return [Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 100) / 100, e.tagName + '.' + (e.getAttribute('class') || '') + ' ' + e.textContent.slice(0, 20)]; }).filter((x) => x[0] < 4.5);
-    });
-    const lesbar = async (was) => assert.deepStrictEqual(await schwach(), [], was);
-    const ueberfahren = async () => {
-      for (const a of await page.locator('aside.side :is([data-menu-ansicht=einrichtung] a, .side-foot > *):visible').all()) { await a.hover(); await lesbar('Überfahren'); await a.focus(); await lesbar('Fokus'); }
-      await page.mouse.move(700, 5);
-    };
-
     await page.goto(adresse);
-    assert.strictEqual(await grund('aside.side'), WEISS);
     assert.strictEqual(await page.locator('.nf-knoepfe button').count(), 2, 'Notfallknöpfe in der Leiste');
     await passt('Alltag'); await bild('leiste-alltag');
     assert(await eintrag('Telefon').isVisible() && await eintrag('Verzeichnis').isVisible() && !(await eintrag('Drucker').isVisible()));
@@ -60,15 +41,12 @@ const lies = (n) => fs.readFileSync(path.join(ordner, n + '.html'), 'utf8');
     assert.strictEqual(await page.evaluate(() => window.marke), 1);
     assert.strictEqual(await page.evaluate(() => document.activeElement.className), 'menu-zurueck');
     await passt('Einrichtung'); await bild('leiste-einrichtung');
-    assert.strictEqual(await grund('aside.side'), BLAU, 'Umschalten färbt das Menü'); await ueberfahren();
-    await page.locator('a.menu-zurueck').focus();
     await page.keyboard.press('Enter');
     assert(await eintrag('Telefon').isVisible() && !(await eintrag('Drucker').isVisible()));
     // „Einrichtung“ im Fuß: markiert, solange sie zu sehen ist; ein zweiter Klick führt zurück
     const unten = page.locator('.side-foot a.menu-wechsel');
     await unten.click(); assert.strictEqual(await unten.getAttribute('aria-current'), 'true');
     await unten.click(); assert(await eintrag('Telefon').isVisible() && await unten.getAttribute('aria-current') === null);
-    assert.strictEqual(await grund('aside.side'), WEISS, 'zurück bei den Anwendungen wieder weiß');
     // Entwurf A (25.12.2026): Herz = Startseite neben dem Namen; die Zeilen teilen sich die Höhe, je höher der Bildschirm, desto höher
     assert.strictEqual(await page.locator('.side-kopf .brand').getAttribute('href'), '/');
     assert(await page.getByRole('link', { name: 'Benutzer wechseln' }).isVisible());
@@ -97,7 +75,6 @@ const lies = (n) => fs.readFileSync(path.join(ordner, n + '.html'), 'utf8');
     await page.locator('a.menu-wechsel').click();
     assert(await eintrag('Drucker').isVisible());
     await passt('Schmal, Einrichtung'); await bild('leiste-schmal-einrichtung');
-    assert.strictEqual(await grund('aside.side'), BLAU); await ueberfahren();
     await page.locator('[data-leiste-klappen]').click();
     assert.deepStrictEqual(await breite(), [260, 260]);
     assert.strictEqual((await kontext.cookies()).find((c) => c.name === 'ph_leiste').value, 'breit');
@@ -105,14 +82,6 @@ const lies = (n) => fs.readFileSync(path.join(ordner, n + '.html'), 'utf8');
     // Seite der Einrichtung: deren Liste ist gleich da; am Handy wirkt „schmal“ nicht
     await page.goto(adresse + 'verwaltung/benutzer');
     assert(await eintrag('Drucker').isVisible() && !(await eintrag('Telefon').isVisible()));
-    assert.strictEqual(await grund('aside.side'), BLAU); assert.strictEqual(await grund('nav.menu a.current'), 'rgb(45, 106, 168)'); await ueberfahren();
-    await page.evaluate(() => document.activeElement.blur());
-    for (const b of [1440, 1000]) { await page.setViewportSize({ width: b, height: 940 }); await bild('einrichtung-' + b); }
-    // Schon das HTML vom Server ist blau (ohne Skript), beim Laden flackert also nichts
-    const ohne = await browser.newContext({ javaScriptEnabled: false }), still = await ohne.newPage();
-    await still.route('**/*', (r) => { const d = path.join(fest, path.basename(new URL(r.request().url()).pathname));
-      return r.request().resourceType() === 'document' ? r.fulfill({ contentType: 'text/html; charset=utf-8', body: lies('benutzer') }) : fs.existsSync(d) ? r.fulfill({ path: d }) : r.abort(); });
-    await still.goto(adresse); assert.strictEqual(await still.locator('aside.side').evaluate((e) => getComputedStyle(e).backgroundColor), BLAU); await ohne.close();
     await kontext.addCookies([{ name: 'ph_leiste', value: 'schmal', url: adresse }]);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(adresse);
@@ -122,12 +91,6 @@ const lies = (n) => fs.readFileSync(path.join(ordner, n + '.html'), 'utf8');
     await bild('leiste-handy');
     await page.locator('a.menu-wechsel').click();
     assert(await eintrag('Drucker').isVisible()); await bild('leiste-handy-einrichtung');
-    assert.deepStrictEqual([await grund('aside.side'), await grund('.mnav')], [BLAU, BLAU]); await lesbar('Handy, „Mehr“');
-    // „Mehr“ zu: Die Leiste unten gehört wieder zur Seite – auf der Startseite weiß, auf einer Seite der Einrichtung blau
-    await page.locator('[data-mnav-mehr]').click(); assert.strictEqual(await grund('.mnav'), WEISS);
-    await page.goto(adresse + 'verwaltung/benutzer'); assert.strictEqual(await grund('.mnav'), BLAU); await lesbar('Handy'); await bild('einrichtung-390');
-    await page.locator('[data-mnav-mehr]').click(); await lesbar('Handy, „Mehr“ auf der Einrichtung'); await bild('einrichtung-390-mehr');
-    await page.locator('a.menu-zurueck').click(); assert.notStrictEqual(await grund('aside.side'), BLAU); assert.strictEqual(await grund('.mnav'), WEISS);
     assert.deepStrictEqual(fehler, []);
     console.log('in Ordnung');
   } finally { await browser.close(); }

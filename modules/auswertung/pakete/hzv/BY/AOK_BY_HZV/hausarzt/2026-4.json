@@ -14,8 +14,6 @@
  "modul_ab": "0.1.0-beta.1",
  "braucht": {"bund/hausarzt": 1, "kv/BY/hausarzt": 1},
  "quellen": {
-  "anlage_2405": {"name": "AOK Bayern, Anlage 3 ab 01.05.2024", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/aok/240415_Anlage_3_Honorarpositionen_01.05.2024.pdf"},
-  "anlage_2507": {"name": "AOK Bayern, Anlage 3, Stand 01.07.2025", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/aok/2025-07-07_Honoraranlage_ab_01.07.25___AOK_BY_in_BY_Gültig.pdf"},
   "anlage": {"name": "AOK Bayern, Anlage 3 ab 01.01.2026 mit Anhängen 3, 8, 9 und 10", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/aok/260126_Anlage_3_Honorarpositionen_ab_01.01.2026.pdf"},
   "uebersicht": {"name": "Gegenüberstellung der HZV-Verträge des Bayerischen Hausärzteverbands, ab 01.10.2026 (ohne Gewähr)", "url": ""}
  },
@@ -153,10 +151,5 @@
   ["Vergütungsobergrenzen", "gelten im Durchschnitt aller Ärzte eines Vertrags"],
   ["Ziffern mit 0 € im Ziffernkranz", "sind in der Pauschale enthalten"],
   ["Geriatrie, Palliativ und Pharmakotherapie ohne Eintrag", "Diagnosen und Quoten stehen nicht in der Datei"]
- ],
- "frueher": [
-  {"ab": "2024-4", "bis": "2025-2", "stand": "01.05.2024", "stelle": "S. 1, 2 und 11", "quellen": {"anlage": "anlage_2405"}, "posten": {"p1c": null, "p1d": null, "1417": null, "1417t": null}},
-  {"ab": "2025-3", "bis": "2025-4", "stand": "01.07.2025", "stelle": "S. 1, 2 und 11", "quellen": {"anlage": "anlage_2507"}, "posten": {"p1c": null, "p1d": null, "1417": null, "1417t": null}},
-  {"ab": "2026-1", "bis": "2026-3", "stand": "01.01.2026", "stelle": "S. 1 und 2"}
  ]
 }

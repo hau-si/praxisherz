@@ -208,22 +208,6 @@ final class Symbole {
         return '<p class="muted leerstand">' . self::svg($symbol) . '<span>' . htmlspecialchars($text, ENT_QUOTES) . '</span>' . $knopf . '</p>';
     }
 
-    /** Woher Angaben kommen bzw. auf welchem Weg sie gehen: Art → [Symbol, Text]. Genau diese fünf, in allen Einstellungen gleich (docs/MODUL-GESTALTUNG.md, „Quelle“). */
-    public const QUELLEN = ['sicherung' => ['archiv', 'aus der T2med-Sicherung'], 'fhir' => ['link', 'per FHIR'], 'gdt' => ['geraet', 'per GDT'], 'datei' => ['dokument', 'aus einer Datei'], 'hand' => ['bearbeiten', 'von Hand']];
-    public const QUELLEN_HILFE = 'Aus der T2med-Sicherung: Der Praxisherz-Agent liest nachts auf dem T2med-Server die Datensicherung, ändert dort nichts, und der Stand ist meist von gestern. '
-        . 'Per FHIR, der Schnittstelle von T2med, liest und schreibt Praxisherz sofort; per GDT geht bei jedem Aufruf eine kleine Datei zwischen T2med und Praxisherz hin und her.';
-
-    /** Eine Marke zur Quelle, ohne Hilfe (Tabellen, Überschriften von Klappkarten). Unbekannt = nichts. */
-    public static function quelle(string $art): string {
-        return isset(self::QUELLEN[$art]) ? '<span class="tag quelle q-' . $art . '">' . self::svg(self::QUELLEN[$art][0]) . self::QUELLEN[$art][1] . '</span>' : '';
-    }
-
-    /** Zeile unter der Überschrift: „Quelle: [Marke] …“ mit „?“. $wort = „Quelle“ (kommt von T2med) oder „Weg in die Akte“ (geht nach T2med); $dazu = kurzer Zusatz als Text. @param string|list<string> $arten */
-    public static function quellen(string|array $arten, string $wort = 'Quelle', string $dazu = ''): string {
-        $m = implode(' ', array_filter(array_map(self::quelle(...), (array)$arten)));
-        return $m === '' ? '' : '<p class="quelle-zeile"><span class="quelle-wort">' . htmlspecialchars($wort, ENT_QUOTES) . ':</span> ' . $m . ($dazu !== '' ? ' <span class="muted">' . htmlspecialchars($dazu, ENT_QUOTES) . '</span>' : '') . self::hilfe(self::QUELLEN_HILFE) . '</p>';
-    }
-
     public static function t2medMarke(string $titel = 'Patient aus T2med übergeben'): string {
         return '<span class="tag t2med" title="' . htmlspecialchars($titel, ENT_QUOTES) . '">' . self::svg('herz-voll') . 'T2med</span>';
     }

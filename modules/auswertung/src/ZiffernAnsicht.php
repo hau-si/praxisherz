@@ -27,8 +27,6 @@ final class ZiffernAnsicht extends Ansicht {
         return $o . ($ansicht === 'gruppen' ? self::gruppen($w, $person) : self::tabelle($w, $t('gruppe'), $person)) . '</section>';
     }
 
-    /** Steht an jedem Betrag, der nicht so aus T2med kommt */
-    private static function preis(array $z): string { return ($t = Preishinweis::ART[$z['art']] ?? '') === '' ? '' : '<small class="muted">' . $t . '</small>'; }
     private static function vorname(Vergleich $w): string { $v = $w->vorquartale(); return count($v) === 1 ? Quartal::kurz($v[0]) : 'Vergleich'; }
 
     private static function tabelle(Vergleich $w, string $gruppe, array $person): string {
@@ -58,7 +56,7 @@ final class ZiffernAnsicht extends Ansicht {
                 . ' data-n="' . $z['jetzt'] . '" data-v="' . (int)$z['vor'] . '" data-p="' . $r . ($geld ? '" data-s="' . intdiv($z['summe'], 1000) : '') . '" data-z="' . self::h($z['z']) . '" data-t="' . self::h($g->name($z['b'], $z['v'], $z['z'], $z['text'])) . '">'
                 . '<td class="aw-zi"><a href="' . self::a(self::ziffer($z, $w->quartal, $person)) . '">' . self::h($z['z']) . '</a></td><td class="aw-le" title="' . self::h($z['text']) . '">' . self::h($g->name($z['b'], $z['v'], $z['z'], $z['text'], 90)) . '<small>' . self::h(self::ort($z, $g)) . '</small></td><td class="z"><strong>' . Zahl::tausend($z['jetzt']) . '</strong></td>'
                 . ($mit ? '<td class="z muted">' . ($z['vor'] === null ? '–' : Zahl::tausend($z['vor'])) . '</td>' : '') . '<td class="aw-b">' . Balken::paar($z['jetzt'], $z['vor'], $max) . '</td>'
-                . ($mit ? '<td class="z aw-pr">' . Vergleich::aenderung($z) . '</td><td class="aw-m">' . self::marke($z['stark']) . '</td>' : '') . ($geld ? '<td class="z aw-eu">' . Zahl::euro($z['summe']) . self::preis($z) . '</td>' : '') . '</tr>';
+                . ($mit ? '<td class="z aw-pr">' . Vergleich::aenderung($z) . '</td><td class="aw-m">' . self::marke($z['stark']) . '</td>' : '') . ($geld ? '<td class="z aw-eu">' . Zahl::euro($z['summe']) . '</td>' : '') . '</tr>';
         }
         return $o . '</tbody></table></div><p class="muted" data-aw-zahl role="status"></p>' . ($geld ? '<p class="hilfe-zeile muted"><span>Summe laut Statistik, nicht der Auszahlungsbetrag.</span>' . \PraxisherzModul::hilfe(self::GELD) . '</p>' : '')
             . (isset($w->bereiche['hzv']) && Regelwerk::mitHzv() ? '<p class="hilfe-zeile muted"><span>Arztkontakte' . $g->kontakte() . ' sind keine Patientenzahl.</span>' . \PraxisherzModul::hilfe(self::kontakteHilfe($g)) . '</p>' : '');
@@ -97,7 +95,7 @@ final class ZiffernAnsicht extends Ansicht {
         $max = max(array_column($liste, 'anzahl')); $ort = self::ort(['b' => $b, 'v' => $v, 'a' => $a], $g);
         $o = '<section class="card aw-verlauf" id="verlauf"><div class="kartenkopf"><h2>' . self::h($g->name($b, $v, $z, $text)) . ' (' . self::h($z) . ')</h2><a class="ib" href="' . self::a('/ziffern?' . http_build_query(['q' => $w->quartal] + $person)) . '" title="Schließen" aria-label="Verlauf schließen">' . self::ico('schliessen') . '</a></div>'
             . '<p class="muted">' . self::h($ort . ($text !== '' ? ' · ' . $text : '')) . ($person ? ' · alle Ärzte zusammen' : '') . '</p><table class="aw-aerzte aw-reihe"><thead><tr><th>Quartal</th><th class="z">Anzahl</th><th class="aw-b"></th>' . (Zahl::$geld ? '<th class="z">Summe laut Statistik</th>' : '') . '</tr></thead><tbody>';
-        foreach ($liste as $l) $o .= '<tr' . ($l['quartal'] === $w->quartal ? ' class="an"' : '') . '><td>' . Quartal::kurz($l['quartal']) . ($l['voll'] ? '' : ' <small class="muted">Stand ' . Quartal::tag($l['stand'], false) . '</small>') . '</td><td class="z"><strong>' . Zahl::tausend($l['anzahl']) . '</strong></td><td class="aw-b">' . Balken::einer($l['anzahl'], $max, $l['voll']) . '</td>' . (Zahl::$geld ? '<td class="z">' . Zahl::euro($l['summe']) . self::preis($l) . '</td>' : '') . '</tr>';
+        foreach ($liste as $l) $o .= '<tr' . ($l['quartal'] === $w->quartal ? ' class="an"' : '') . '><td>' . Quartal::kurz($l['quartal']) . ($l['voll'] ? '' : ' <small class="muted">Stand ' . Quartal::tag($l['stand'], false) . '</small>') . '</td><td class="z"><strong>' . Zahl::tausend($l['anzahl']) . '</strong></td><td class="aw-b">' . Balken::einer($l['anzahl'], $max, $l['voll']) . '</td>' . (Zahl::$geld ? '<td class="z">' . Zahl::euro($l['summe']) . '</td>' : '') . '</tr>';
         return $o . '</tbody></table></section>';
     }
 }

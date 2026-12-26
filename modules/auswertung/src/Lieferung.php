@@ -9,7 +9,6 @@ final class Lieferung {
         if (strlen($json) > Huelle::MAX_KLAR) throw new \InvalidArgumentException('Die Datei ist zu groß.');
         if (str_starts_with($json, "\xEF\xBB\xBF")) $json = substr($json, 3);
         try { $o = json_decode($json, false, 16, JSON_THROW_ON_ERROR); } catch (\JsonException) { throw new \InvalidArgumentException('Das ist keine Summen-Datei von Praxisherz.'); }
-        if ($o instanceof \stdClass && ($o->art ?? null) === 'praxisherz-sicherung-zuordnung') throw new \InvalidArgumentException('Das ist die Zuordnungsdatei. Ein Admin lädt sie unter Einrichtung → T2med → Zahlen aus T2med hoch.');
         if (!$o instanceof \stdClass || ($o->art ?? null) !== 'praxisherz-auswertung-summen') throw new \InvalidArgumentException('Das ist keine Summen-Datei von Praxisherz.');
         Schema::pruefen(dirname(__DIR__) . '/lib/summen.schema.json', $o);
         $d = json_decode($json, true, 16, JSON_THROW_ON_ERROR);

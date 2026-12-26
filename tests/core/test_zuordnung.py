@@ -90,12 +90,7 @@ class Zuordnung(test_lizenz.Lizenz):
         zuordnung.laden()
         self.hersteller('zurueck')
         s = zuordnung.abgleichen()
-        zuletzt = self.stand()['zuletzt']
         self.assertEqual((s['geladen'], s['da'], s['zurueckgezogen'], self.paket.exists()), (None, None, True, False))
-        self.assertGreater(zuletzt, 0, 'bleibt: daran erkennt das Webinterface, ob eine selbst hochgeladene Datei noch gilt')
-        alt = {'geladen': {'zeit': 5}}      # Stand aus der Zeit vor „zuletzt“
-        zuordnung._gilt(alt, {'nummer': 0})
-        self.assertEqual((alt['geladen'], alt['zuletzt']), (None, 5))
         self.hersteller('gelten', 1)
         self.assertEqual(zuordnung.laden()['fehler'], 'aelter')
 

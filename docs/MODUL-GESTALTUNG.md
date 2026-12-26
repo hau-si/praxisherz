@@ -338,15 +338,6 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
 - Keine Inline-Styles (die CSP der Module verbietet sie); Stufen und Farben als CSS-Klassen.
 - Nach Änderungen an der Stildatei die Versionsangabe der Datei erneuern (`?v=` aus der Prüfsumme, wie in `Ansicht::kopf`).
 
-### Quelle der Daten (Wunsch des Nutzers 26.12.2026)
-
-- Jede Einstellungskarte, die Daten aus T2med holt oder dorthin schreibt, nennt gleich unter der Überschrift ihre Quelle. Es gibt genau fünf (`Symbole::QUELLEN`):
-  „aus der T2med-Sicherung“ (`sicherung`), „per FHIR“ (`fhir`), „per GDT“ (`gdt`), „aus einer Datei“ (`datei`: CSV, Statistik, PDF, Druck), „von Hand“ (`hand`).
-- Zeile mit „?“: Basis `V::quellen('sicherung')`, `V::quellen(['fhir', 'gdt'], 'Wege')`; Module `\PraxisherzModul::quellen(…)` (core_api 22). Nur die Marke: `quelle('fhir')`. Den Hilfetext gibt es nur einmal (`Symbole::QUELLEN_HILFE`).
-- Schreibt ein Modul in die Akte, steht dort `$k->akteQuellen()`: Es nennt nur die Wege, die für dieses Modul wirklich eingeschaltet sind. `$k->ohneAufrufZeile()` bringt die Zeile schon mit.
-- Nie zwei Quellen unter einer Überschrift vermischen, ohne beide zu nennen. In der Kasse-Einstellung (ohne PHP je Karte) kommt die Zeile fertig aus `SettingsPage::view()['quellen']`.
-- Die Übersicht „Was kommt woher?“ steht oben auf Einrichtung → T2med (`Web::t2medWoher`). Neue Lieferung oder neuer Weg ⇒ dort eine Zeile.
-
 ### Hinweise auf fehlende Einstellungen (Wunsch des Nutzers 21.12.2026)
 
 - Ein Hinweis nennt in Alltagssprache, was fehlt, und danach in Klammern den Weg zum Feld, **genau so geschrieben wie in `core/php/Ziele.php`**

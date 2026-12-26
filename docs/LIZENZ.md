@@ -53,20 +53,8 @@ Verwaltung ─▶ Lizenzserver (daten/lizenzen.sqlite) ── unterschrieben ─
 - **Basis:** `core/lib/praxisherz/zuordnung.py` (im Dienst `praxisherz-lizenz`), Ablage `/var/lib/praxisherz/lizenz/zuordnung.json` (0640 root:ph-core) und `zuordnung-stand.json` (ohne Inhalt).
   Geladen wird nur auf Klick; ob es eine neue gibt, prüft der tägliche Lauf und „Jetzt prüfen“, und nur, wenn schon eine geladen war. Seite und Weitergabe: `core/php/T2medZuordnung.php`.
 - **Agent:** holt das Paket über die an sein Zertifikat gebundene Verbindung (`POST /agent/zuordnung`) und prüft die Unterschrift **selbst** mit dem Schlüssel im Programm
-  (`core/client/starter/schluessel`, gleich `installer/lizenz/keys`, Test). Ein übernommener Praxisserver kann ihm also keine eigene Zuordnung als unterschrieben unterschieben, höchstens eine ältere echte –
+  (`core/client/starter/schluessel`, gleich `installer/lizenz/keys`, Test). Ein übernommener Praxisserver kann ihm also keine eigene Zuordnung unterschieben, höchstens eine ältere echte –
   davor warnt das Fenster. Grenze: Bis zur ersten Zustimmung aktualisiert sich der Agent noch vom Praxisserver; dieser Schutz gilt also erst ab dem Einspielen. Eingespielt wird erst, wenn ein Administrator am T2med-Server zustimmt (`sicherung_geladen.go`).
-- **Von Hand hochgeladen** (`core/php/ZuordnungDatei.php`, `core/client/starter/sicherung_hand.go`): Ein Admin kann die Datei auch ohne Lizenzserver auf derselben Seite hochladen. Browser → `POST /verwaltung/t2med/zuordnung`
-  (`aktion=hochladen`, Base64, höchstens 256 KB), geprüft gegen `core/t2med/zuordnung.schema.json` (gleich dem Schema des Agents, Test). Ordner, Leseprogramm und Uhrzeiten werden weggelassen. Ablage: `zuordnung-hand.json` im
-  Datenordner der Basis (0600), Angaben in `settings` `t2med.zuordnung.hand`; höchstens eine. **Es gilt die zuletzt geladene oder hochgeladene**, auch nach dem Zurückziehen (`zuletzt` in `zuordnung-stand.json`).
-  - **Ohne Unterschrift:** Das Paket ist `{format: praxisherz-zuordnung-hand-1, inhalt}`. Als unterschrieben gilt nur, was der Agent selbst mit dem Schlüssel im Programm geprüft hat; was der Praxisserver dazu sagt, zählt nicht.
-  - **Zustimmung:** Das Fenster beginnt mit „VON HAND in Praxisherz hochgeladen … NICHT vom Hersteller unterschrieben“, dann Fassung und Prüfsumme (erste 16 Zeichen von SHA-256, auch auf der Seite), dann was erlaubt wird.
-    Vorgabe Nein; Abbrechen heißt später.
-  - **Was ein übernommener Praxisserver dadurch mehr kann:** Er kann eine beliebige Zuordnung anbieten, vorher nur echte. Sagt am T2med-Server jemand Ja, kann sie andere Spalten weitergeben, als das Fenster nennt. Die Prüfsumme auf der
-    Seite schützt vor Verwechslung, nicht davor: Dann zeigt er auch eine passende an. Sicher ist nur der Vergleich mit der Angabe des Herstellers.
-  - **Grenzen dagegen:** Zuordnungen enthalten nie Befehle oder Abfragen (der Agent benutzt nur die Werte, die das Schema geprüft hat, auch bei doppelten Namen in der Datei); hochgeladene auch nie Ordner, Programm oder Uhrzeiten (der Agent lehnt sie sonst ab). Immer nur ein Angebot, geholt höchstens jede Minute; das Fenster öffnet nur ein
-    Mensch dort. Ein Nein wird gemerkt (`sicherung-abgelehnt.json`): dieselbe Datei nie wieder, eine andere erst nach einer Stunde, nach dem dritten Nein keine mehr, bis dort jemand selbst eine Datei auswählt. Unterschriebene
-    sind davon nicht betroffen.
-  - **Agents bis 2.32.0** kennen den Weg nicht (Feld `hand` fehlt in ihrer Meldung) und bekommen nichts angeboten; die Seite sagt, dass der Agent zuerst aktualisiert werden muss.
 - **Neuer Schlüssel des Lizenzservers:** Der Agent auf dem T2med-Server aktualisiert sich nicht selbst. Einen neuen Schlüssel deshalb zuerst zusätzlich ausliefern (beide Ordner) und erst damit
   unterschreiben, wenn die Agents dort aktualisiert sind.
 - **Zurückziehen:** Praxisserver geben die Datei nicht mehr weiter. Schon eingespielte bleiben und werden nicht aus der Ferne entfernt.

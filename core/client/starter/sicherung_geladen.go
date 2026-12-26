@@ -2,7 +2,7 @@ package main
 
 // Zuordnung vom Hersteller: Praxisherz lädt sie vom Lizenzserver und gibt das unterschriebene Paket an den Agent auf dem T2med-Server weiter (docs/LIZENZ.md).
 // Der Agent prüft die Unterschrift selbst, mit dem Schlüssel des Herstellers aus diesem Programm. Ein übernommener Praxisserver kann ihm deshalb nichts
-// als unterschrieben unterschieben. Das Paket liegt danach nur bereit: Eingespielt wird es erst, wenn ein Administrator an diesem Rechner zustimmt (--sicherung-einrichten).
+// unterschieben. Das Paket liegt danach nur bereit: Eingespielt wird es erst, wenn ein Administrator an diesem Rechner zustimmt (--sicherung-einrichten).
 // Bis dahin liest der Agent mit der bisherigen Zuordnung weiter.
 
 import (
@@ -67,7 +67,6 @@ var (
 
 // sHPaket ist ein geprüftes Paket: die Datei Byte für Byte und was sie erlaubt.
 type sHPaket struct {
-	Hand    bool // nicht unterschrieben, von Hand hochgeladen (sicherung_hand.go); setzt nur paketOeffnen
 	Nummer  int
 	Fassung string
 	Pruef   string
@@ -75,14 +74,11 @@ type sHPaket struct {
 	z       *sZuordnung
 }
 
-// paketOeffnen entscheidet allein, was als unterschrieben gilt: Sie prüft zuerst die Unterschrift über genau diesen Text, dann Zweck, Prüfsumme und Aufbau.
+// paketOeffnen prüft zuerst die Unterschrift über genau diesen Text, dann Zweck, Prüfsumme und Aufbau.
 func paketOeffnen(roh []byte) (*sHPaket, error) {
-	var h struct{ Daten, Signatur, Format, Inhalt string }
+	var h struct{ Daten, Signatur string }
 	if json.Unmarshal(roh, &h) != nil {
 		return nil, errPaketUnterschrift
-	}
-	if h.Format == sHandFormat && h.Daten == "" && h.Signatur == "" {
-		return handOeffnen(h.Inhalt)
 	}
 	daten, e1 := base64.StdEncoding.DecodeString(h.Daten)
 	sig, e2 := base64.StdEncoding.DecodeString(h.Signatur)
@@ -147,11 +143,6 @@ func geladenBereit(ordner string) (*sHPaket, error) {
 	if da, _ := eingespielt(ordner); da == p.Pruef {
 		return nil, nil
 	}
-	if p.Hand {
-		if g := abgelehntLaden(ordner).grund(p.Pruef, time.Now()); g == "abgelehnt" || g == "gesperrt" { // die Pause hält schon der Dienst ein
-			return nil, nil
-		}
-	}
 	return p, nil
 }
 
@@ -162,24 +153,22 @@ type sZuordnungAngabe struct {
 	Pfad   string `json:"pfad"`
 	Nummer int    `json:"nummer"`
 	Pruef  string `json:"pruef"`
-	Hand   bool   `json:"hand"` // Praxisherz sagt: von Hand hochgeladen. Nur eine Ankündigung, entscheiden tut paketOeffnen.
 }
 
 // sGeladen merkt sich den Stand auf der Platte, damit nicht jede Abfrage Dateien liest und Unterschriften prüft.
 type sGeladen struct {
-	marke   string // Zeit und Größe der Dateien
+	marke   string // Zeit und Größe der drei Dateien
 	pruef   string
 	nummer  int
 	bereit  *sHPaket
-	nein    sAbgelehnt
-	fehler  string // '' | unterschrift | aufbau | abgelehnt | pause | gesperrt
+	fehler  string // '' | unterschrift | aufbau
 	versuch time.Time
 	wollte  string
 }
 
 func (g *sGeladen) auffrischen(ordner string) {
 	marke := ""
-	for _, d := range []string{sDateiZuordnung, sDateiNummer, sDateiGeladen, sDateiAbgelehnt} {
+	for _, d := range []string{sDateiZuordnung, sDateiNummer, sDateiGeladen} {
 		if st, err := os.Lstat(filepath.Join(ordner, d)); err == nil {
 			marke += strconv.FormatInt(st.ModTime().UnixNano(), 36) + "." + strconv.FormatInt(st.Size(), 36)
 		}
@@ -190,16 +179,15 @@ func (g *sGeladen) auffrischen(ordner string) {
 	}
 	g.marke = marke
 	g.pruef, g.nummer = eingespielt(ordner)
-	g.nein = abgelehntLaden(ordner)
 	g.bereit, _ = geladenBereit(ordner)
 }
 
-// melden: Feld „zuordnung“ in der Anfrage. Dass es da ist, sagt Praxisherz, dass dieser Agent den Weg kennt; „hand“ ebenso für hochgeladene Dateien.
+// melden: Feld „zuordnung“ in der Anfrage. Dass es da ist, sagt Praxisherz, dass dieser Agent den Weg kennt.
 func (g *sGeladen) melden(ordner string) map[string]any {
 	g.auffrischen(ordner)
-	m := map[string]any{"pruef": g.pruef, "nummer": g.nummer, "bereit": 0, "hand": true}
+	m := map[string]any{"pruef": g.pruef, "nummer": g.nummer, "bereit": 0}
 	if g.bereit != nil {
-		m["bereit"], m["bereit_pruef"] = g.bereit.Nummer, g.bereit.Pruef
+		m["bereit"] = g.bereit.Nummer
 	}
 	if g.fehler != "" {
 		m["fehler"] = g.fehler
@@ -210,7 +198,6 @@ func (g *sGeladen) melden(ordner string) map[string]any {
 // angebot: Praxisherz nennt die geladene Zuordnung (nil = keine für diesen Rechner). Geholt wird sie nur über die an das eigene Zertifikat gebundene Verbindung.
 func (a *Agent) zuordnungAngebot(z *sZuordnungAngabe, jetzt time.Time) {
 	g, geladen := &a.geladen, filepath.Join(a.Ordner, sDateiGeladen)
-	g.auffrischen(a.Ordner)
 	defer func() {
 		g.auffrischen(a.Ordner)
 		a.status.Zuordnung = ""
@@ -223,31 +210,17 @@ func (a *Agent) zuordnungAngebot(z *sZuordnungAngabe, jetzt time.Time) {
 		_ = os.Remove(geladen)
 		return
 	}
-	if z.Hand {
-		if g.fehler = g.nein.grund(z.Pruef, jetzt); g.fehler != "" {
-			g.wollte = ""
-			_ = os.Remove(geladen)
-			return
-		}
-	}
-	if g.bereit != nil && g.bereit.Pruef == z.Pruef && g.bereit.Nummer == z.Nummer && g.bereit.Hand == z.Hand {
+	if g.bereit != nil && g.bereit.Pruef == z.Pruef && g.bereit.Nummer == z.Nummer {
 		g.fehler = ""
 		return
-	}
-	if g.bereit != nil && g.bereit.Hand { // gilt in Praxisherz nicht mehr: nicht weiter zur Zustimmung anbieten, auch wenn das Holen der neuen scheitert
-		_ = os.Remove(geladen)
-	}
-	wollte := z.Pruef
-	if z.Hand { // dieselbe Datei, danach vom Hersteller geladen: gleich holen, nicht erst nach der Pause
-		wollte += " hand"
 	}
 	if !a.ac.Gebunden || a.mtls == nil || !pathRe.MatchString(z.Pfad) || strings.Contains(z.Pfad, "..") {
 		return
 	}
-	if g.wollte == wollte && jetzt.Sub(g.versuch) < sGeladenPause || z.Hand && jetzt.Sub(g.versuch) < sHandHolen {
+	if g.wollte == z.Pruef && jetzt.Sub(g.versuch) < sGeladenPause {
 		return
 	}
-	g.wollte, g.versuch, g.fehler = wollte, jetzt, ""
+	g.wollte, g.versuch, g.fehler = z.Pruef, jetzt, ""
 	adresse, client := a.verbindung()
 	roh, err := paketHolen(client, adresse+z.Pfad, a.ac.Token)
 	if err != nil {
@@ -255,7 +228,7 @@ func (a *Agent) zuordnungAngebot(z *sZuordnungAngabe, jetzt time.Time) {
 		return
 	}
 	p, err := paketOeffnen(roh)
-	if err == nil && (p.Pruef != z.Pruef || p.Nummer != z.Nummer || p.Hand != z.Hand) {
+	if err == nil && (p.Pruef != z.Pruef || p.Nummer != z.Nummer) {
 		return // in der Zwischenzeit eine andere geladen: beim nächsten Mal
 	}
 	if err != nil {
@@ -265,10 +238,6 @@ func (a *Agent) zuordnungAngebot(z *sZuordnungAngabe, jetzt time.Time) {
 	}
 	if err := schreibeGeheim(geladen, roh); err != nil {
 		protokoll(a.Ordner, "T2med-Sicherung: Zuordnung ließ sich nicht ablegen: %s", kuerzen(err.Error(), 160))
-		return
-	}
-	if p.Hand {
-		protokoll(a.Ordner, "T2med-Sicherung: von Hand hochgeladene Zuordnung %s geholt (Fassung %s, nicht unterschrieben), wartet auf die Zustimmung eines Administrators", p.Pruef[:16], p.Fassung)
 		return
 	}
 	protokoll(a.Ordner, "T2med-Sicherung: Zuordnung geladen (Fassung %s, Nr. %d), wartet auf die Zustimmung eines Administrators", p.Fassung, p.Nummer)
@@ -322,23 +291,17 @@ func fassungText(fassung string) string {
 
 // geladenText: was die geladene Zuordnung ist, was sie ersetzt und was sie erlaubt
 func geladenText(ordner string, p *sHPaket) string {
-	t := ""
-	if !p.Hand { // sonst steht handText schon ganz oben
-		t = "Praxisherz hat eine Zuordnung für diesen T2med-Server geladen: Fassung " + fassungText(p.Fassung) + " (Nr. " + strconv.Itoa(p.Nummer) + "). Die Unterschrift des Herstellers stimmt.\n"
-	}
+	t := "Praxisherz hat eine Zuordnung für diesen T2med-Server geladen: Fassung " + fassungText(p.Fassung) + " (Nr. " + strconv.Itoa(p.Nummer) + "). Die Unterschrift des Herstellers stimmt.\n"
 	pruef, nummer := eingespielt(ordner)
 	if pruef != "" {
 		alt, _ := zuordnungLaden(ordner)
 		if alt == nil {
 			t += "\nSie ersetzt die bisherige.\n"
 		} else {
-			if !p.Hand && p.Nummer < nummer || p.Fassung < alt.Fassung {
+			if p.Nummer < nummer || p.Fassung < alt.Fassung {
 				t += "\nACHTUNG: Sie ist ÄLTER als die eingespielte (Fassung " + fassungText(alt.Fassung) + "). Stimmen Sie nur zu, wenn der Hersteller Ihnen das gesagt hat.\n"
 			} else {
 				t += "\nSie ersetzt die bisherige (Fassung " + fassungText(alt.Fassung) + ").\n"
-			}
-			if p.Hand && nummer > 0 {
-				t += "Die bisherige ist vom Hersteller unterschrieben, diese hier nicht.\n"
 			}
 			var neu []string
 			for _, l := range p.z.Erlaubt {
@@ -351,7 +314,7 @@ func geladenText(ordner string, p *sHPaket) string {
 			}
 		}
 	}
-	return strings.TrimPrefix(t+"\n"+sWarnung(p.z), "\n")
+	return t + "\n" + sWarnung(p.z)
 }
 
 // geladenEinspielen: genau das Paket, das gezeigt und bestätigt wurde
@@ -360,13 +323,8 @@ func geladenEinspielen(ordner string, p *sHPaket, jetzt time.Time) (string, erro
 	if err != nil {
 		return "", err
 	}
-	if p.Hand { // ohne Nummer: gilt überall als von Hand eingespielt
-		_ = os.Remove(filepath.Join(ordner, sDateiNummer))
-		protokoll(ordner, "T2med-Sicherung: eingespielt wurde eine von Hand hochgeladene Zuordnung, nicht vom Hersteller unterschrieben")
-	} else {
-		b, _ := json.Marshal(map[string]any{"nummer": p.Nummer, "pruef": p.Pruef})
-		_ = schreibeGeheim(filepath.Join(ordner, sDateiNummer), b)
-	}
+	b, _ := json.Marshal(map[string]any{"nummer": p.Nummer, "pruef": p.Pruef})
+	_ = schreibeGeheim(filepath.Join(ordner, sDateiNummer), b)
 	_ = os.Remove(filepath.Join(ordner, sDateiGeladen))
 	return text, nil
 }
@@ -374,6 +332,6 @@ func geladenEinspielen(ordner string, p *sHPaket, jetzt time.Time) (string, erro
 // sDateiHinweis: vor der Dateiauswahl, wenn nichts geladen ist
 const sDateiHinweis = `Auf diesem Server wartet gerade keine geladene Zuordnung.
 
-Der übliche Weg: In Praxisherz als Admin „Einrichtung → T2med → Zahlen aus T2med“ öffnen und auf „Zuordnung laden“ klicken. Der Agent holt sie in etwa einer Minute hierher. Haben Sie die Zuordnungsdatei selbst, können Sie sie dort auch hochladen. Dann rufen Sie das hier noch einmal auf.
+Der übliche Weg: In Praxisherz als Admin „Einrichtung → T2med → Zahlen aus T2med“ öffnen und auf „Zuordnung laden“ klicken. Der Agent holt sie in etwa einer Minute hierher. Dann rufen Sie das hier noch einmal auf.
 
 Nur als Ersatz: Sie haben vom Hersteller von Praxisherz eine Zuordnungsdatei bekommen (Endung .json). Es ist keine Datei aus T2med.`

@@ -53,12 +53,12 @@ final class SicherungsWeg {
     /** @return list<string> Warnung zu diesem Schalter */
     public function warnung(): array { return ['verzeichnis' => self::WARNUNG_VERZEICHNIS, 'hinweise' => self::WARNUNG_HINWEISE, 'rechnungen' => self::WARNUNG_RECHNUNGEN][$this->art] ?? self::WARNUNG; }
 
-    /** @return array{an:bool, pc:string, wer:string, zeit:int, warnung:string, marke:string, lesen:int, gestellt:int} gestellt = wann zuletzt um eine Lieferung gebeten wurde (neue Marke) */
+    /** @return array{an:bool, pc:string, wer:string, zeit:int, warnung:string, marke:string, lesen:int} */
     public function conf(): array {
         $c = json_decode((string)$this->db->setting($this->art . '.sicherung'), true);
         $c = is_array($c) ? $c : [];
         return ['an' => ($c['an'] ?? false) === true, 'pc' => (string)($c['pc'] ?? ''), 'wer' => (string)($c['wer'] ?? ''), 'zeit' => (int)($c['zeit'] ?? 0), 'warnung' => (string)($c['warnung'] ?? ''),
-            'marke' => (string)($c['marke'] ?? ''), 'lesen' => (int)($c['lesen'] ?? 0), 'gestellt' => (int)($c['gestellt'] ?? max((int)($c['lesen'] ?? 0), (int)($c['zeit'] ?? 0)))];
+            'marke' => (string)($c['marke'] ?? ''), 'lesen' => (int)($c['lesen'] ?? 0)];
     }
 
     private function speichern(array $neu): void { $this->db->store($this->art . '.sicherung', (string)json_encode($neu + $this->conf(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)); }
@@ -68,7 +68,7 @@ final class SicherungsWeg {
     public function einschalten(?array $platz, bool $gelesen, string $wer): void {
         if ($platz === null) throw new Problem('Bitte den T2med-Server auswählen.');
         if (!$gelesen) throw new Problem('Bitte zuerst den Haken unter dem Hinweis setzen.');
-        $this->speichern(['an' => true, 'pc' => (string)$platz['id'], 'wer' => $wer, 'zeit' => time(), 'warnung' => substr(hash('sha256', implode("\n", $this->warnung())), 0, 16), 'marke' => self::marke(), 'lesen' => 0, 'gestellt' => time()]);
+        $this->speichern(['an' => true, 'pc' => (string)$platz['id'], 'wer' => $wer, 'zeit' => time(), 'warnung' => substr(hash('sha256', implode("\n", $this->warnung())), 0, 16), 'marke' => self::marke(), 'lesen' => 0]);
     }
 
     public function ausschalten(): void { $this->speichern(['an' => false, 'marke' => '', 'lesen' => 0]); }
@@ -77,11 +77,11 @@ final class SicherungsWeg {
     public function lesen(?int $jetzt = null): void {
         $c = $this->conf(); $jetzt ??= time();
         if (!$c['an']) throw new Problem('Das Lesen aus der Sicherung ist ausgeschaltet.', 409);
-        if ($jetzt - $c['lesen'] >= self::PAUSE) $this->speichern(['marke' => self::marke(), 'lesen' => $jetzt, 'gestellt' => $jetzt]);
+        if ($jetzt - $c['lesen'] >= self::PAUSE) $this->speichern(['marke' => self::marke(), 'lesen' => $jetzt]);
     }
 
     /** Andere Auswahl: Der Agent liest dieselbe Sicherung noch einmal. */
-    public function neu(): void { $this->speichern(['marke' => self::marke(), 'gestellt' => time()]); }
+    public function neu(): void { $this->speichern(['marke' => self::marke()]); }
 
     public function darf(string $platz): bool { $c = $this->conf(); return $c['an'] && $platz !== '' && hash_equals($c['pc'], $platz); }
 

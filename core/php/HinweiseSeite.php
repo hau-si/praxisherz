@@ -10,7 +10,7 @@ final class HinweiseSeite {
     public const HIER = '/verwaltung/t2med?reiter=auswertung#hinweise';
 
     /** @param array{t2med:bool, kalender:bool, da:bool} $fenster Fenster „Offene Ziffern“ ohne Klick (OffeneZiffern::wahl), da = Modul Kalender vorhanden @param list<array> $pcs Arbeitsplaetze::liste() @param \Closure(string):string $felder versteckte Felder (Marke, Aktion) @param string $seite Webpfad des Moduls, '' = Modul fehlt */
-    public function __construct(private SicherungsWeg $w, private array $pcs, private \Closure $felder, private string $seite, private string $neu, private array $fenster = ['t2med' => false, 'kalender' => false, 'da' => false], private string $stand = '') {}
+    public function __construct(private SicherungsWeg $w, private array $pcs, private \Closure $felder, private string $seite, private string $neu, private array $fenster = ['t2med' => false, 'kalender' => false, 'da' => false]) {}
 
     private function knopf(string $aktion, string $text, string $attr = ''): string { return '<form method="post" action="' . self::PFAD . '" class="inline">' . ($this->felder)($aktion) . '<button class="secondary"' . $attr . '>' . $text . '</button></form>'; }
 
@@ -28,7 +28,7 @@ final class HinweiseSeite {
         $c = $this->w->conf(); $pc = null;
         foreach ($this->pcs as $p) if ($p['id'] === $c['pc']) $pc = $p;
         V::$status['Hinweise je Patient'] = [$c['an'] && $pc !== null, 'eingeschaltet', $c['an'] ? 'Rechner fehlt' : 'aus'];
-        $o = '<h2>Hinweise je Patient</h2><span id="hinweise"></span>' . V::quellen('sicherung') . $this->stand;
+        $o = '<h2>Hinweise je Patient</h2><span id="hinweise"></span>';
         if (!$c['an']) {
             $o .= '<p>Die Auswertung zeigt dann, bei welchen Patienten etwas in der Abrechnung fehlt oder nicht zusammengeht. Jeder Hinweis ist nur eine Frage.</p>';
             if (!$this->pcs) return $o . '<p>Zuerst den Agent auf dem T2med-Server installieren: <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>.</p>';

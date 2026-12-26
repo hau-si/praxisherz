@@ -30,14 +30,15 @@ final class Vergleich {
     }
 
     private function laden(): void {
-        $sammeln = function (array $e): array {
+        $sammeln = function (int $id): array {
             $aus = [];
-            $sql = 'SELECT z.vertrag, z.ziffer, z.abr, z.text, COALESCE(a.anzahl, 0) AS anzahl, 0 AS summe FROM zeilen z LEFT JOIN anteile a ON a.einlesung = z.einlesung AND a.vertrag = z.vertrag AND a.ziffer = z.ziffer AND a.abr = z.abr AND a.art = ? AND a.kuerzel = ? WHERE z.einlesung = ?';
-            foreach ($this->art === '' ? Preisliste::zeilen($e) : Speicher::zeilen($sql, [$this->art, $this->kuerzel, $e['id']]) as $z) $aus[$z['vertrag'] . "\t" . $z['ziffer'] . "\t" . $z['abr']] = $z;
+            $sql = $this->art === '' ? 'SELECT vertrag, ziffer, abr, text, anzahl, summe FROM zeilen WHERE einlesung = ?'
+                : 'SELECT z.vertrag, z.ziffer, z.abr, z.text, COALESCE(a.anzahl, 0) AS anzahl, 0 AS summe FROM zeilen z LEFT JOIN anteile a ON a.einlesung = z.einlesung AND a.vertrag = z.vertrag AND a.ziffer = z.ziffer AND a.abr = z.abr AND a.art = ? AND a.kuerzel = ? WHERE z.einlesung = ?';
+            foreach (Speicher::zeilen($sql, $this->art === '' ? [$id] : [$this->art, $this->kuerzel, $id]) as $z) $aus[$z['vertrag'] . "\t" . $z['ziffer'] . "\t" . $z['abr']] = $z;
             return $aus;
         };
         foreach ($this->bereiche as $b => $x) {
-            $jetzt = $sammeln($x['jetzt']); $vor = $x['vor'] === null ? [] : $sammeln($x['vor']);
+            $jetzt = $sammeln((int)$x['jetzt']['id']); $vor = $x['vor'] === null ? [] : $sammeln((int)$x['vor']['id']);
             // Datei neben Sicherung: Dort stehen freie Kürzel der Praxis zusammen in einer Zeile, sonst sähen sie wie „neu“ und „nicht mehr dabei“ aus
             if ($x['vor'] !== null && $x['vor']['quelle'] !== $x['jetzt']['quelle']) [$jetzt, $vor] = [Abgleich::zusammen($jetzt), Abgleich::zusammen($vor)];
             foreach ($jetzt + $vor as $s => $z) {
@@ -49,7 +50,7 @@ final class Vergleich {
                     $this->bezug[$b . "\t" . $z['vertrag']] = ['jetzt' => $o['jetzt'] + $n, 'vor' => $v === null ? null : $o['vor'] + $v];
                 }
                 $this->zeilen[] = ['b' => $b, 'v' => $z['vertrag'], 'z' => $z['ziffer'], 'a' => $z['abr'], 'text' => (string)($jetzt[$s]['text'] ?? $z['text']), 'jetzt' => $n, 'vor' => $v, 'summe' => (int)($jetzt[$s]['summe'] ?? 0), 'summe_vor' => $v === null ? null : (int)($vor[$s]['summe'] ?? 0),
-                    'art' => (string)($jetzt[$s]['art'] ?? ''), 't2' => (int)($jetzt[$s]['t2'] ?? 0), 'bezug' => $bezug, 'gruppe' => $this->gruppen->gruppe($b, $z['vertrag'], $z['ziffer']), 'laufend' => $x['laufend'], 'stark' => ''];
+                    'bezug' => $bezug, 'gruppe' => $this->gruppen->gruppe($b, $z['vertrag'], $z['ziffer']), 'laufend' => $x['laufend'], 'stark' => ''];
             }
         }
         [$schwelle, $mindest] = [Einst::schwelle() / 100, Einst::mindest()];
@@ -116,12 +117,12 @@ final class Vergleich {
         return array_values($aus);
     }
 
-    /** Verlauf einer Ziffer über alle eingelesenen Quartale. @return list<array{quartal:string, anzahl:int, summe:int, art:string, voll:bool, stand:string}> */
+    /** Verlauf einer Ziffer über alle eingelesenen Quartale. @return list<array{quartal:string, anzahl:int, summe:int, voll:bool, stand:string}> */
     public static function verlauf(string $b, string $v, string $z, string $a): array {
-        $r = array_map(Sicherung::mitStand(...), Speicher::zeilen('SELECT e.quartal, e.voll, e.stand, e.quelle, COALESCE(z.anzahl, 0) AS anzahl, COALESCE(z.summe, 0) AS summe, COALESCE(z.offen, 0) AS offen FROM einlesungen e LEFT JOIN zeilen z ON z.einlesung = e.id AND z.vertrag = ? AND z.ziffer = ? AND z.abr = ? WHERE e.aktiv = 1 AND e.bereich = ? ORDER BY e.quartal', [$v, $z, $a, $b]));
+        $r = array_map(Sicherung::mitStand(...), Speicher::zeilen('SELECT e.quartal, e.voll, e.stand, e.quelle, COALESCE(z.anzahl, 0) AS anzahl, COALESCE(z.summe, 0) AS summe FROM einlesungen e LEFT JOIN zeilen z ON z.einlesung = e.id AND z.vertrag = ? AND z.ziffer = ? AND z.abr = ? WHERE e.aktiv = 1 AND e.bereich = ? ORDER BY e.quartal', [$v, $z, $a, $b]));
         // Freie Kürzel stehen in der Datei einzeln, aus der Sicherung nur zusammen: Quartale der anderen Quelle weglassen statt 0 zeigen
         if (Sicherung::ziffer($z) === Sicherung::EIGENE) $r = array_values(array_filter($r, static fn(array $x): bool => ($z === Sicherung::EIGENE) === ($x['quelle'] === 'sicherung')));
-        return array_map(static fn(array $r): array => array_intersect_key(Preisliste::werten($b, (string)$r['quartal'], [['vertrag' => $v, 'ziffer' => $z] + $r])[0], ['summe' => 1, 'art' => 1]) + ['quartal' => $r['quartal'], 'anzahl' => (int)$r['anzahl'], 'voll' => (int)$r['voll'] === 1, 'stand' => $r['stand']], $r);
+        return array_map(static fn(array $r): array => ['quartal' => $r['quartal'], 'anzahl' => (int)$r['anzahl'], 'summe' => (int)$r['summe'], 'voll' => (int)$r['voll'] === 1, 'stand' => $r['stand']], $r);
     }
     public function finde(string $b, string $v, string $z, string $a): ?array {
         foreach ($this->zeilen as $x) if ($x['b'] === $b && $x['v'] === $v && $x['z'] === $z && $x['a'] === $a) return $x;

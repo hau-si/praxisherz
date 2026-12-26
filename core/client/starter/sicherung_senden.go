@@ -181,10 +181,8 @@ func (w *sWeg) teile(a sAntwort, pakete []*sPaket, nochErlaubt func() bool) erro
 var errAus = errors.New("ausgeschaltet")
 
 func (w *sWeg) abbruch(g sGrund) error {
-	err := w.senden(map[string]any{"action": "abbruch", "grund": string(g)}, nil)
-	if err != nil && g == sVerboten {
-		// ein älteres Modul kennt „verboten“ nicht und lehnt die Meldung ab; dort heißt alles, was am T2med-Server fehlt, „werkzeug“
-		return w.senden(map[string]any{"action": "abbruch", "grund": string(sWerkzeug)}, nil)
+	if g == sVerboten && (w.lieferung == "hinweise" || w.lieferung == "rechnungen") {
+		g = sWerkzeug // das Modul kennt nur die Kennwörter der Summen; dieses heißt dort „Zuordnungsdatei einspielen“
 	}
-	return err
+	return w.senden(map[string]any{"action": "abbruch", "grund": string(g)}, nil)
 }

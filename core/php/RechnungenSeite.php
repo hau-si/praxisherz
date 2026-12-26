@@ -10,7 +10,7 @@ final class RechnungenSeite {
     public const HIER = '/verwaltung/t2med?reiter=auswertung#rechnungen';
 
     /** @param list<array> $pcs Arbeitsplaetze::liste() @param \Closure(string):string $felder versteckte Felder (Marke, Aktion) @param string $kasse Webpfad der Kasse, '' = gibt es nicht */
-    public function __construct(private SicherungsWeg $w, private array $pcs, private \Closure $felder, private bool $modul, private string $kasse, private string $neu, private string $stand = '') {}
+    public function __construct(private SicherungsWeg $w, private array $pcs, private \Closure $felder, private bool $modul, private string $kasse, private string $neu) {}
 
     private function knopf(string $aktion, string $text, string $attr = ''): string { return '<form method="post" action="' . self::PFAD . '" class="inline">' . ($this->felder)($aktion) . '<button class="secondary"' . $attr . '>' . $text . '</button></form>'; }
 
@@ -19,7 +19,7 @@ final class RechnungenSeite {
         $c = $this->w->conf(); $pc = null;
         foreach ($this->pcs as $p) if ($p['id'] === $c['pc']) $pc = $p;
         V::$status['Bezahlte Rechnungen'] = [$c['an'] && $pc !== null, 'eingeschaltet', $c['an'] ? 'Rechner fehlt' : 'aus'];
-        $o = '<h2>Bezahlte Rechnungen</h2><span id="rechnungen"></span>' . V::quellen('sicherung') . $this->stand;
+        $o = '<h2>Bezahlte Rechnungen</h2><span id="rechnungen"></span>';
         if (!$c['an']) {
             $o .= '<p>Praxisherz erfährt dann aus der nächtlichen Datensicherung, welche Privatrechnungen in T2med schon bezahlt sind.</p>';
             if (!$this->pcs) return $o . '<p>Zuerst den Agent auf dem T2med-Server installieren: <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>.</p>';
