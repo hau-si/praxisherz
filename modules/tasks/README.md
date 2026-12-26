@@ -1,6 +1,6 @@
 # Aufgaben – Modul von Praxisherz
 
-Wiederkehrende Aufgaben der Praxis als Abhaklisten – je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), dazu Team-Tafel,
+Wiederkehrende Aufgaben der Praxis als Abhaklisten – je Arbeitsplatz (Empfang, Labor …) oder Zuständigkeit (Impfmanagement …), dazu Team-Tafel,
 Wochenplan, ein Gerätebuch mit Wartungsintervallen, eine Bestellliste je Lieferant und der Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente).
 
 Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
@@ -24,7 +24,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Aufträge und Nachrichten:** Was, für wen, bis wann – direkt auf der Startseite von Praxisherz oder unter „Meine Aufgaben“, für jede Person mit Zugang. Einen Auftrag hakt die Kollegin
   mit einem Klick ab (oder „Egal wer“: Die Erste erledigt ihn für alle). Bei einer Nachricht an alle sehen Sie, wer sie noch nicht gelesen hat. Fehlt die gemeinte Person heute, erscheint
   ihr Auftrag bei den anderen, sobald er drängt. Bitte keine Patientennamen: Die Startseite ist am Empfang einsehbar. Erledigtes wird nach 30 Tagen gelöscht.
-- **Meine Aufgaben:** was heute an meinem Arbeitsplatz und in meinen Funktionen ansteht; abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz.
+- **Meine Aufgaben:** was heute an meinem Arbeitsplatz und in meinen Zuständigkeiten ansteht; ganz oben die Listen, um die ich mich kümmere (z. B. DMP), nur als Zahl mit Knopf; abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz.
 - **Aus anderen Modulen:** In „Meine Aufgaben“ steht, wie viele Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und Dokumente zum Lesen im QM heute für Sie, Ihren Arbeitsplatz oder alle anstehen – mit Link dorthin; erledigt wird dort (nichts doppelt). Ebenso die Aufgaben für die Anmeldung nach Hausbesuchen (mit dem Recht „Hausbesuche“).
 - **Fälligkeit und Vorlauf je Aufgabe:** wöchentlich, monatlich, je Quartal, Halbjahr oder Jahr mit wählbarem Fälligkeitstag (z. B. 15. im 2. Monat des Quartals);
   „Anzeigen ab … Tagen vor der Fälligkeit“ lässt die Aufgabe erst kurz vorher erscheinen. Nicht Abgehaktes bleibt als überfällig stehen.
@@ -36,7 +36,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Arbeitsplatz für heute** selbst wählen – für den ganzen Tag oder je Zeitfenster (vormittags Empfang, nachmittags Labor) –, aus dem Dienstplan des Moduls Personal oder aus dem Wochenplan übernehmen (auch dort je Zeitfenster).
 - **Bereich je PC:** einen PC einem Bereich zuordnen (z. B. den PC am Empfang dem Empfang); wer dort sitzt, sieht die Aufgaben dieses Bereichs ohne eigene Wahl.
   Reihenfolge: Dienstplan, eigene Wahl für den Tag, Bereich des PCs, Wochenplan.
-- **Abläufe:** Arbeiten aus mehreren Schritten nacheinander, die sich wiederholen (z. B. jährlich), für einen Arbeitsplatz oder eine Funktion. Schritte: abhaken, Zahl, Text, Link
+- **Abläufe:** Arbeiten aus mehreren Schritten nacheinander, die sich wiederholen (z. B. jährlich), für einen Arbeitsplatz oder eine Zuständigkeit. Schritte: abhaken, Zahl, Text, Link
   und Rechnung aus früheren Zahlen mit Vorschlägen zur Wahl (z. B. gleich viel, +5 %, +10 %, auf volle 10 aufgerundet); jeder Schritt kann ein eigenes Datum haben, ab dem er fällig ist.
   Abarbeiten als Assistent (Schrittliste links, aktueller Schritt rechts), Editor für die Praxisleitung. Mitgeliefert: „Grippeimpfstoff bestellen“ für das Impfmanagement.
 - **Abläufe bei Bedarf:** beginnen nur mit „Neu starten“, mehrere dürfen gleichzeitig offen sein. Auf Wunsch fragt der Ablauf beim Starten nach der Patientennummer (nie nach
@@ -67,7 +67,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Einrichten
 
 1. Unter Einrichtung → Module „Aufgaben“ installieren.
-2. Arbeitsplätze unter Einrichtung → Arbeitsplätze → Bereiche anlegen. In Aufgaben unter Einstellungen → „Wer macht was“ die Funktionen und den Wochenplan füllen, unter „Aufgaben“ die Listen anlegen; Geräte im Gerätebuch eintragen.
+2. Arbeitsplätze unter Einrichtung → Arbeitsplätze → Bereiche anlegen, Zuständigkeiten unter Einrichtung → Benutzer und Gruppen → Zuständigkeiten. In Aufgaben unter Einstellungen → „Wer macht was“ den Wochenplan füllen, unter „Aufgaben“ die Listen anlegen; Geräte im Gerätebuch eintragen.
 3. Unter Vorrat den Inhalt des Notfallkoffers und den Medikamentenvorrat mit Ablaufdaten eintragen; das Recht „Vorrat pflegen“ vergeben.
 
 ## Rechte
@@ -75,7 +75,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
 
 - **Aufgaben und Team-Tafel abhaken, Gerätebuch lesen, Leeres melden** (`abhaken`)
-- **Aufgabenlisten, Abläufe, Arbeitsplätze, Funktionen und Wochenplan pflegen** (`listen`); Abläufe abarbeiten dürfen die Zuständigen mit `abhaken`
+- **Aufgabenlisten, Abläufe, Arbeitsplätze und Wochenplan pflegen** (`listen`); Abläufe abarbeiten dürfen die Zuständigen mit `abhaken`
 - **Gerätebuch pflegen und Wartungen eintragen** (`geraete`)
 - **Bestellungen aufgeben: Artikel und Lieferanten pflegen, Bestellliste erstellen und abhaken** (`bestellen`); melden dürfen alle mit `abhaken`
 - **Vorrat pflegen: Artikel, Ablaufdaten, Lagerorte, Einstellungen** (`vorrat`); ansehen und nachbestellen dürfen alle mit `abhaken`

@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.80
+
+- **In der Akte steht, wofür jemand zuständig ist** („Zuständig für Impfmanagement, DMP“). Admins kommen von dort zum Ändern. Braucht die Basis ab 0.22.0-beta.502 und ein verknüpftes Konto. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.79
 
 - Einstellungen werden nur noch bei einer Änderung geschrieben. An der Bedienung ändert sich nichts. Nicht auf der VM geprüft.

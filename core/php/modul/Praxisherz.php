@@ -229,6 +229,39 @@ final class PraxisherzModul {
         return ['liste' => $liste, 'uebernommen' => ($d['bereiche_uebernommen'] ?? false) === true];
     }
 
+    /** Kopfzeile Arbeitsplatz als Liste, [] wenn nicht lesbar. */
+    private function platzKopf(): array {
+        $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_ARBEITSPLATZ'] ?? '')), true);
+        return is_array($d) ? $d : [];
+    }
+
+    /**
+     * Zuständigkeiten der Praxis (Einrichtung → Benutzer und Gruppen → Zuständigkeiten; seit Basis beta.502): ['liste' => [['id', 'name', 'gruppe' ('' = keine),
+     * 'personen' (Anmeldenamen), 'vertretung' (Anmeldename oder '')]], 'uebernommen' (gelten schon statt der Funktionen des Moduls Aufgaben)];
+     * null = noch keine angelegt. Ein älteres Praxisherz kennt die Methode nicht: vorher method_exists prüfen.
+     */
+    public function zustaendigkeiten(): ?array {
+        $d = $this->platzKopf();
+        if (!is_array($d['zustaendigkeiten'] ?? null)) return null;
+        $liste = [];
+        foreach (array_slice($d['zustaendigkeiten'], 0, 50) as $z) {
+            if (!is_array($z) || !is_int($z['id'] ?? null) || $z['id'] < 1 || !is_string($z['name'] ?? null) || trim($z['name']) === '') continue;
+            $liste[] = ['id' => $z['id'], 'name' => mb_substr(trim($z['name']), 0, 40), 'gruppe' => is_string($z['gruppe'] ?? null) ? $z['gruppe'] : '',
+                'personen' => array_values(array_filter((array)($z['personen'] ?? []), 'is_string')), 'vertretung' => is_string($z['vertretung'] ?? null) ? $z['vertretung'] : ''];
+        }
+        return ['liste' => $liste, 'uebernommen' => ($d['zustaendig_uebernommen'] ?? false) === true];
+    }
+
+    /** Wofür eine Person zuständig ist (einzeln oder über eine ihrer Gruppen), als Namen. @param list<string> $gruppen @return list<string> */
+    public function zustaendigFuer(string $login, array $gruppen = []): array {
+        $out = [];
+        foreach ($this->zustaendigkeiten()['liste'] ?? [] as $z) if ($login !== '' && (in_array($login, $z['personen'], true) || ($z['gruppe'] !== '' && in_array($z['gruppe'], $gruppen, true)))) $out[] = $z['name'];
+        return $out;
+    }
+
+    /** Kennungen der Listen, deren Zahl die angemeldete Person schon über ihre Zuständigkeit sieht (Karte auf der Startseite): dafür keinen eigenen Hinweis melden. @return list<string> */
+    public function zustaendigZeigt(): array { return array_values(array_filter((array)($this->platzKopf()['zustaendig_zeigt'] ?? []), 'is_string')); }
+
     /**
      * Mitarbeiterkarte, die gerade geprüft auf dem Kartenleser am PC dieses Browsers liegt: ['login', 'seit' (Unix-Zeit des Auflegens), 'platz'];
      * null ohne Karte, ohne Kartenanmeldung oder bei einer älteren Basis. Die Basis hat die Karte geprüft; das Modul entscheidet, was es damit tut.

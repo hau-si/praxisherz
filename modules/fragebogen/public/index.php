@@ -688,6 +688,10 @@ try {
                     FesteLinks::bestaetigen($k, $id, $wer);
                     $e = Einladungen::eins($id);
                     fb_weiter($base . '/?reiter=' . ((int)($e['archiviert'] ?? 0) === 1 ? 'archiv' : Einladungen::reiter((string)($e['status'] ?? ''))) . '&id=' . $id, 'kontakt-geklaert');
+                case 'patient-waehlen':
+                    $darf($r['lesen']);
+                    \PraxisherzFragebogen\Vorsorge::waehlen($k, $id, (string)($_POST['nummer'] ?? ''));
+                    fb_weiter($base . '/?reiter=' . Einladungen::reiter((string)(Einladungen::eins($id)['status'] ?? '')) . '&id=' . $id, 'patient-gewaehlt');
                 case 'versand-melden':
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
@@ -704,7 +708,7 @@ try {
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
                     Einladungen::freigeben($id, $wer, $e && Einladungen::gebFehlte($e) ? (string)(Einladungen::antworten($k, $e)['geburtsdatum'] ?? '') : '');
-                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Bekannt::auffrischen($k, $e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Vertrag::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Zentral::meldenMerken($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); }
+                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Bekannt::auffrischen($k, $e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Vertrag::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Zentral::meldenMerken($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Vorsorge::melden($e, Einladungen::antworten($k, $e)); }
                     // „Geprüft – freigeben und ablegen“: weiter wie „In T2med ablegen“ (gleiche Prüfungen), sonst zurück zum Bogen
                     if (($_POST['und'] ?? '') !== 'ablegen') fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
                     // kein break: weiter mit „ablegen“
@@ -837,6 +841,14 @@ try {
                 case 'bogen-kopieren':
                     $darf($r['vorlagen']);
                     fb_weiter($base . '/vorlagen?id=' . Boegen::kopieren((int)($_POST['id'] ?? 0), $wer), 'bogen-kopie');
+                case 'vorsorge-ergaenzen':
+                    $darf($r['vorlagen']);
+                    \PraxisherzFragebogen\Vorsorge::speichern((int)($_POST['id'] ?? 0), $wer);
+                    fb_weiter($base . '/vorlagen?id=' . (int)($_POST['id'] ?? 0), 'vorsorge');
+                case 'vorsorge-nein':
+                    $darf($r['vorlagen']);
+                    \PraxisherzFragebogen\Vorsorge::ablehnen((int)($_POST['id'] ?? 0));
+                    fb_weiter($base . '/vorlagen', 'vorsorge-nein');
                 case 'entwurf-weg':
                     $darf($r['vorlagen']);
                     $e = Entwurf::eins((int)($_POST['entwurf'] ?? 0));

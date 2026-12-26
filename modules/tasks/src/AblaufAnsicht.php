@@ -40,7 +40,7 @@ final class AblaufAnsicht {
 
     /** Auswahl „Zuständig“ wie bei den Aufgaben. */
     private static function zielWahl(string $wert, string $name = 'ziel'): string {
-        $o = '<select name="' . $name . '" required data-suchwahl><option value="alle"' . ($wert === 'alle' ? ' selected' : '') . '>Alle</option><optgroup label="Funktion">';
+        $o = '<select name="' . $name . '" required data-suchwahl><option value="alle"' . ($wert === 'alle' ? ' selected' : '') . '>Alle</option><optgroup label="Zuständigkeit">';
         foreach (Aufgaben::funktionen() as $f) $o .= '<option value="funktion:' . (int)$f['id'] . '"' . ($wert === 'funktion:' . $f['id'] ? ' selected' : '') . '>' . tk_h($f['name']) . '</option>';
         $o .= '</optgroup><optgroup label="Arbeitsplatz">';
         foreach (Aufgaben::plaetze() as $p) $o .= '<option value="platz:' . (int)$p['id'] . '"' . ($wert === 'platz:' . $p['id'] ? ' selected' : '') . '>' . tk_h($p['name']) . '</option>';
@@ -100,7 +100,7 @@ final class AblaufAnsicht {
             $o .= '</ul></section>';
         }
         $o .= '<section class="card"><h2>Meine Abläufe</h2>';
-        if (!$meine) $o .= '<p class="muted leerstand">Gerade steht kein Ablauf für Sie an. Abläufe erscheinen hier, wenn ein Durchgang beginnt oder gestartet wird und Sie zuständig sind (Arbeitsplatz oder Funktion).</p>';
+        if (!$meine) $o .= '<p class="muted leerstand">Gerade steht kein Ablauf für Sie an. Abläufe erscheinen hier, wenn ein Durchgang beginnt oder gestartet wird und Sie zuständig sind (Arbeitsplatz oder Zuständigkeit).</p>';
         else $o .= self::laufListe($meine);
         $o .= '</section>';
         if (!Ansicht::$r['listen']) return $o . '</div>';

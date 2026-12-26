@@ -1,5 +1,39 @@
 [
   {
+    "version": "0.22.0-beta.502",
+    "punkte": [
+      {
+        "titel": "Ihre Listen auf der Startseite",
+        "text": "Sind Sie für DMP, Impfungen oder die Abrechnung zuständig? Dann sehen Sie auf der Startseite und in „Meine Aufgaben“, wie viel zu tun ist. Ein Knopf öffnet gleich die passende Liste.",
+        "link": "/"
+      },
+      {
+        "titel": "Zuständigkeiten an einer Stelle",
+        "text": "Wer wofür zuständig ist, steht jetzt unter „Benutzer und Gruppen“, mit Vertretung und Listen. Die Funktionen aus dem Modul Aufgaben sind schon da.",
+        "link": "/verwaltung/zustaendigkeiten",
+        "modul": "admin"
+      },
+      {
+        "titel": "Vorsorge aus anderen Praxen",
+        "text": "Der Aufnahmebogen fragt gesetzlich Versicherte nach Vorarzt, Check-up, Hautkrebs-Vorsorge und Darmspiegelung. Die Antworten stehen beim Patienten, und Schon-Erledigtes wird nicht mehr angeboten.",
+        "link": "/auswertung/patienten",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "Fragen ergänzen",
+        "text": "Haben Sie einen eigenen Aufnahmebogen? Öffnen Sie ihn unter „Vorlagen“ und klicken Sie einmal auf „Fragen ergänzen“.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Nur ein Dauermittel?",
+        "text": "Unter Patienten, Listen, Chroniker sehen Sie, bei wem die neue Versorgungspauschale 03100 gelten könnte.",
+        "link": "/auswertung/patienten/listen",
+        "modul": "auswertung"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.501",
     "punkte": [
       {
@@ -20,8 +54,18 @@
         "link": "/auswertung/einstellungen#qualifikationen",
         "modul": "auswertung"
       },
-      {"titel": "DMP ohne Termin", "text": "Eine Liste zeigt, wer im DMP in diesem Quartal noch keine Dokumentation und keinen Termin hat. Mit einem Klick laden Sie ein oder setzen auf die Anrufliste.", "link": "/auswertung/patienten/listen?l=ohne-termin", "modul": "auswertung"},
-      {"titel": "Chronikerziffer nach Arztwechsel", "text": "Praxisherz fragt nach dem H, wenn ein chronisch Kranker neu zu Ihnen kommt, und ab dem vierten Quartal, ob es noch nötig ist. In der Chronikerliste stehen die Regeln der KV und Ihrer HZV-Verträge.", "link": "/auswertung/patienten/listen?l=chroniker", "modul": "auswertung"},
+      {
+        "titel": "DMP ohne Termin",
+        "text": "Eine Liste zeigt, wer im DMP in diesem Quartal noch keine Dokumentation und keinen Termin hat. Mit einem Klick laden Sie ein oder setzen auf die Anrufliste.",
+        "link": "/auswertung/patienten/listen?l=ohne-termin",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "Chronikerziffer nach Arztwechsel",
+        "text": "Praxisherz fragt nach dem H, wenn ein chronisch Kranker neu zu Ihnen kommt, und ab dem vierten Quartal, ob es noch nötig ist. In der Chronikerliste stehen die Regeln der KV und Ihrer HZV-Verträge.",
+        "link": "/auswertung/patienten/listen?l=chroniker",
+        "modul": "auswertung"
+      },
       {
         "titel": "Voraussichtlicher Umsatz",
         "text": "Weichen Ihre Bescheide regelmäßig von der Berechnung ab, schlägt Praxisherz einen Zuschlag oder Abzug in Prozent für die Quartale ohne Bescheid vor.",

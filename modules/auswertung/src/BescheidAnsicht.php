@@ -7,10 +7,20 @@ final class BescheidAnsicht extends Ansicht {
     private const ZEILEN = 20;
 
     public static function seite(array $in): string {
+        [$kopf, $rest] = self::bereiche($in);
+        return $kopf . self::sprung($rest) . $rest;
+    }
+    /** Oben auf der Seite: mit einem Klick zu jeder Karte. Nach vielen Bescheiden liegt der Vergleich sonst weit unten. */
+    private static function sprung(string $rest): string {
+        $o = ''; foreach (['erfahrung' => 'Berechnung und Bescheid', 'vergleich' => 'Unterschied je Leistung', 'werte' => 'Werte übernehmen', 'abzug' => 'Abzug der HZV'] as $id => $t) if (str_contains($rest, ' id="' . $id . '"')) $o .= '<a class="vg-chip" href="#' . $id . '">' . $t . '</a>';
+        return $o === '' ? '' : '<nav class="vg-chips aw-sprung" aria-label="Auf dieser Seite">' . $o . '</nav>';
+    }
+    /** @return array{string, string} Kopf und alles darunter */
+    private static function bereiche(array $in): array {
         $bestand = Bescheid::bestand(); $q = isset($bestand[$in['q'] ?? '']) ? (string)$in['q'] : (string)(array_key_first($bestand) ?? '');
-        $o = self::kopfzeile('/bescheide') . self::wege('/bescheide') . self::verborgen('/bescheide') . '<div class="aw-zwei aw-ein">' . (self::$r['einlesen'] ? '<div>' . self::hinein() . '</div>' : '') . '<div>' . self::liste($bestand) . '</div></div>';
-        if (!$bestand) return $o . KuerzungAnsicht::karte() . ErfahrungAnsicht::karte();
-        if (!Zahl::$geld) return $o . '<p class="muted">Der Vergleich besteht nur aus Beträgen und ist deshalb ausgeblendet.</p>';
+        $kopf = self::kopfzeile('/bescheide') . self::wege('/bescheide') . self::verborgen('/bescheide'); $o = '<div class="aw-zwei aw-ein">' . (self::$r['einlesen'] ? '<div>' . self::hinein() . '</div>' : '') . '<div>' . self::liste($bestand) . '</div></div>';
+        if (!$bestand) return [$kopf, $o . KuerzungAnsicht::karte() . ErfahrungAnsicht::karte()];
+        if (!Zahl::$geld) return [$kopf, $o . '<p class="muted">Der Vergleich besteht nur aus Beträgen und ist deshalb ausgeblendet.</p>'];
         if (self::$r['admin']) $o .= self::werte($q);
         $o .= KuerzungAnsicht::karte() . ErfahrungAnsicht::karte();
         $o .= '<div class="aw-zeit" id="vergleich">' . self::chips($bestand, $q, '/bescheide') . '</div>';
@@ -18,7 +28,7 @@ final class BescheidAnsicht extends Ansicht {
         if ($z === null) $o .= '<p class="muted">Für das ' . Quartal::name($q) . ' ist keine Statistik aus T2med eingelesen. Es stehen nur die Zahlen der Bescheide da.</p>';
         if (count($hzv) > 1) $o .= self::alle($hzv);
         foreach ($je as $b) $o .= match ($b['art']) { 'hzv' => self::nachweis($b, $z, count($hzv) < 3), 'honorar' => self::honorar($b, $z), 'richtig' => self::richtig($b), default => self::napa($b, $z) };
-        return $o;
+        return [$kopf, $o];
     }
     /** Auf der Übersicht und bei den Zuschlägen: Zu diesem Quartal gibt es einen Bescheid */
     public static function hinweis(string $q): string {

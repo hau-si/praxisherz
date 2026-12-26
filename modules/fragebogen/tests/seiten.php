@@ -2,6 +2,7 @@
 declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+require_once dirname(__DIR__) . '/src/Vorsorge.php';
 // Modul Fragebogen: Einstieg public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt, open_basedir wie im Betrieb).
 // Ohne Briefkasten; der Weg über den Briefkasten steht in tests/fragebogen.php. Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -875,5 +876,30 @@ $o = aufruf($dir, '/fragebogen/vorlagen/vorschau', 'vorlagen');
 check(str_contains($o, 'data-vorschau') && str_contains($o, '/assets/patient.js?v=') && !str_contains($o, 'Editorprobe'), 'Vorschau ohne Daten');
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen/vorschau', 'einladen'), '#CODE=403'), 'Vorschau braucht das Recht');
 db($dir)->exec("DELETE FROM boegen WHERE titel LIKE 'Editorprobe%'");
+
+// „Vorarzt und Vorsorge“: Knopf in der Liste und im Editor nur, solange die Fragen fehlen
+$vsD = json_decode((string)db($dir)->query("SELECT daten FROM boegen WHERE muster = 'aufnahme'")->fetchColumn(), true);
+check(str_contains((string)json_encode($vsD), 'chronkrank') && !str_contains(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen'), 'vorsorge-ergaenzen'), 'neue Installation: Fragen sind da, kein Angebot');
+$vsD['bausteine'] = array_values(array_filter($vsD['bausteine'], static fn(array $x): bool => !in_array($x['id'], \PraxisherzFragebogen\Vorsorge::IDS, true)));
+db($dir)->prepare("UPDATE boegen SET daten = ? WHERE muster = 'aufnahme'")->execute([json_encode($vsD, JSON_UNESCAPED_UNICODE)]);
+$vsId = (int)db($dir)->query("SELECT id FROM boegen WHERE muster = 'aufnahme'")->fetchColumn();
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen');
+check(substr_count($o, 'value="vorsorge-ergaenzen"') === 1 && str_contains($o, '>Fragen ergänzen</button>'), 'Angebot genau an diesem Bogen');
+$o = aufruf($dir, '/fragebogen/vorlagen?id=' . $vsId, 'vorlagen');
+preg_match('#id="fb-daten">(.*?)</script>#s', $o, $m); $j = json_decode($m[1] ?? '', true);
+check(str_contains($o, 'data-fb-vorsorge') && count($j['vorsorge']['bausteine'] ?? []) === count(\PraxisherzFragebogen\Vorsorge::IDS) && in_array($j['vorsorge']['vor'], array_column($j['bausteine'], 'id'), true), 'Editor bietet dasselbe an');
+$vsP = $post(['aktion' => 'vorsorge-ergaenzen', 'id' => (string)$vsId]);
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen', 'einladen,lesen', 'mitarbeiter', $vsP)), 'fehler=') || str_contains(aufruf($dir, '/fragebogen/vorlagen', 'einladen,lesen', 'mitarbeiter', $vsP), '#CODE=403'), 'nur mit dem Recht für Vorlagen');
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $vsP)), 'ok=vorsorge') && str_contains((string)db($dir)->query("SELECT daten FROM boegen WHERE id = $vsId")->fetchColumn(), 'chronkrank'), 'ein Klick setzt sie ein');
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $vsP)), 'fehler=') && !str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $vsId . '&ok=vorsorge', 'vorlagen'), 'data-fb-vorsorge'), 'danach kein Angebot mehr');
+// „Nicht nötig“ und „Patient wählen“
+db($dir)->prepare("UPDATE boegen SET daten = ? WHERE muster = 'aufnahme'")->execute([json_encode($vsD, JSON_UNESCAPED_UNICODE)]);
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'vorsorge-nein', 'id' => (string)$vsId]))), 'ok=vorsorge-nein') && !str_contains(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen'), 'vorsorge-ergaenzen'), '„Nicht nötig“: kein Angebot mehr');
+$vsE = str_repeat('V', 22);
+db($dir)->prepare("INSERT INTO einladungen (id, bogen_id, titel, bogen, name, geburtsdatum, nummer, schluessel, geheim, status, ablauf, erstellt, erstellt_von, ausgefuellt, antworten, geb_ok, geaendert) VALUES (?, 0, 'Aufnahme', ?, 'Frieda Neuling', '1960-05-04', '', '', '', 'ausgefuellt', 0, ?, 'anna', ?, ?, 1, 0)")
+    ->execute([$vsE, json_encode(['titel' => 'Aufnahme', 'bausteine' => \PraxisherzFragebogen\Vorsorge::fragen()]), time(), time(), $fk->verschluesseln((string)json_encode(['antworten' => ['darmberat' => 1]]), 'antworten')]);
+$o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $vsE, 'einladen,lesen');
+check(str_contains($o, 'Für die Abrechnung prüfen') && !str_contains($o, 'data-fb-patientwahl'), 'ohne Auswertung nur der Kasten: ' . substr($o, 0, 0));
+check(str_contains(ort(aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'patient-waehlen', 'id' => $vsE, 'nummer' => '99999']))), 'fehler=') && !str_contains(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'patient-waehlen', 'id' => $vsE, 'nummer' => '99999']))), 'ok='), 'Patient nur aus dem Verzeichnis und nur mit Recht');
 
 echo "Fragebogen-Seiten: alle Tests bestanden\n";

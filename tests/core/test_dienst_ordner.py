@@ -40,6 +40,11 @@ class Dienstordner(unittest.TestCase):
             pfade = dict(strenge_dienste('kalender'))[WURZEL / f'modules/kalender/systemd/praxisherz-kalender-{n}.service'].split()
             self.assertIn('-/var/spool/praxisherz/arbeitsplatz/kalender', pfade, n)
 
+    def test_auswertung_meldet_listenzahlen(self):
+        """Listenzahlen::melden schreibt aus der täglichen Pflege in den Ordner der Basis (Zuständigkeiten)."""
+        pfade = dict(strenge_dienste('auswertung'))[WURZEL / 'modules/auswertung/systemd/praxisherz-auswertung-pflege.service'].split()
+        self.assertIn('-/var/spool/praxisherz/arbeitsplatz/auswertung', pfade)
+
     def test_personal_meldet_abwesende(self):
         """Urlaub::abwesendMelden läuft auch im Erinnerungsdienst: Dokumente, Telefon, QM (Teambesprechung) und Kalender (Besetzungsplan)."""
         pfade = dict(strenge_dienste('personal'))[WURZEL / 'modules/personal/systemd/praxisherz-personal-erinnern.service'].split()

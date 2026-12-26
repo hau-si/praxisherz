@@ -2009,6 +2009,7 @@ final class Web {
         $this->verzeichnisUmstellen();
         $this->texteAbgleich();
         $this->bereiche()->einsammeln();
+        $this->zst()->einsammeln();
         $res = new Response(204);
         if ($this->modules->wantsPersons($module)) $res = $res->with('X-Praxisherz-Personen', $this->modulePersons($module));
         return $res
@@ -2021,7 +2022,7 @@ final class Web {
             ->with('X-Praxisherz-Drucker', $this->druckerKopf($r, $module))
             ->with('X-Praxisherz-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte']) || $this->kartenBrowser($r), $this->notrufRahmen($r, (string)$session['csrf'])))
             ->with('X-Praxisherz-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master() + ['internet' => (new PraxisInternet($this->db))->laden()], JSON_UNESCAPED_UNICODE)))
-            ->with('X-Praxisherz-Arbeitsplatz', $this->arbeitsplatzKopf($r, $module, (string)$session['token_hash']))
+            ->with('X-Praxisherz-Arbeitsplatz', $this->arbeitsplatzKopf($r, $module, (string)$session['token_hash'], (int)$session['user_id']))
             ->with('X-Praxisherz-Karte', $this->karteKopf($r, $module));
     }
 
@@ -2093,7 +2094,7 @@ final class Web {
 
     /** Arbeitsplatz des Browsers für Modulseiten (Name und ob der Agent verbunden ist; leer, wenn unbekannt). */
     /** PC des Browsers ({id, name, online}, dazu Bereich und Telefon) und die Bereiche der Praxis (Bereiche::kopf); leer, wenn es nichts gibt. */
-    private function arbeitsplatzKopf(Request $r, string $modul, string $sitzung = ''): string {
+    private function arbeitsplatzKopf(Request $r, string $modul, string $sitzung = '', int $uid = 0): string {
         $p = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
         // Fenster „Offene Ziffern“: merken, wer an diesem PC angemeldet ist, und dem Kalender sagen, dass „Ist da“ das Fenster bringt (beides nur eingeschaltet)
         $offen = false;
@@ -2102,6 +2103,7 @@ final class Web {
             $offen = $modul === self::KALENDER && $this->oz()->wahl()['kalender'];
         }
         $d = ($p ? ['id' => $p['id'], 'name' => $p['name'], 'online' => time() - (int)$p['zuletzt'] <= Arbeitsplaetze::ONLINE, 'erkannt' => Arbeitsplaetze::erkannt($p, $r->remote)] : []) + $this->bereiche()->kopf($p['id'] ?? null)
+            + ($uid > 0 ? $this->zst()->kopf($modul, $uid) : [])
             + ($offen ? ['offene_ziffern' => true] : [])
             + ($modul === SicherungsWeg::MODUL ? ['t2med_zahlen' => $this->sicherungsStand()] : []);     // Stand des Lesens aus der T2med-Sicherung (SicherungsWeg)
         return $d ? rawurlencode(json_encode($d, JSON_UNESCAPED_UNICODE)) : '';
@@ -2734,6 +2736,8 @@ final class Web {
         if ($this->darfPatienten()) $seite->kontaktliste = Kontaktliste::stand($this->db);
         $body = '';
         if (is_file($this->config->dataDir . '/wiederhergestellt') && ($admin || $this->darfRecall())) try { $body = RecallSeite::startHinweis($this->recallBuch(), $admin, (string)$this->session['csrf']); } catch (\Throwable) { /* steht auch auf der Seite Recall */ }
+        // Wer für etwas zuständig ist, sieht dessen Listen als Karte – auch ohne das Modul Aufgaben (Zustaendigkeiten)
+        try { $this->zst()->einsammeln(); $body .= $this->zst()->karte($uid); } catch (\Throwable) { /* ohne Karte */ }
         $body .= $seite->html($meldet);
         if ($admin) try {
             $platte = ($this->system ?? new SystemStatus())->read()['disk'];
@@ -3451,6 +3455,7 @@ final class Web {
         if ($r->path === '/verwaltung/benutzer/neu' && $get) return $this->userNew();
         if ($r->path === '/verwaltung/gruppen') return $get ? $this->groupsPage() : $this->groupsAction($r, $admin);
         if ($r->path === '/verwaltung/vertretung') return $this->vertretungPage($r, $get, $admin);
+        if ($r->path === '/verwaltung/zustaendigkeiten') return $this->zustaendigPage($r, $get, $admin);
         if (preg_match('#^/verwaltung/benutzer/(\d{1,9})(/link|/loeschen)?$#D', $r->path, $m)) {
             $id = (int)$m[1];
             $action = $m[2] ?? '';
@@ -3522,7 +3527,7 @@ final class Web {
     /** Knöpfe oben rechts auf „Benutzer und Gruppen“ und den Gruppenseiten. */
     private static function benutzerWerkzeuge(string $an = ''): string {
         return V::reiter('/verwaltung/benutzer', 'Benutzer', 'person', $an === '') . V::reiter('/verwaltung/gruppen', 'Gruppen', 'team', $an === 'gruppen')
-            . V::reiter('/verwaltung/vertretung', 'Vertretung', 'arzt', $an === 'vertretung');
+            . V::reiter(Zustaendigkeiten::PFAD, 'Zuständigkeiten', 'checkliste', $an === 'zustaendig') . V::reiter('/verwaltung/vertretung', 'Vertretung', 'arzt', $an === 'vertretung');
     }
 
     /** Ärztliche Vertretung für Briefe (Dokumente) und Rückfragen (Telefon) an einer Stelle. */
@@ -3544,6 +3549,35 @@ final class Web {
         }
         return Response::html(V::page('Ärztliche Vertretung', $v->seite((string)$this->session['csrf'], isset($this->modules->all()['personal']), $fehler, $eingabe), $this->nav(), $this->config->practice, 'Benutzer und Gruppen',
             ['werkzeuge' => self::benutzerWerkzeuge('vertretung')]), $fehler ? 422 : 200);
+    }
+
+    /** Zuständigkeiten (früher „Funktionen“ des Moduls Aufgaben): Personen, Gruppe, Vertretung und Listen. */
+    private function zustaendigPage(Request $r, bool $get, string $admin): Response {
+        $z = $this->zst();
+        $z->einsammeln();
+        $fehler = $eingabe = null;
+        if (!$get) {
+            $id = ctype_digit($r->field('id', 9)) ? (int)$r->field('id', 9) : 0;
+            $texte = static fn(string $n): array => array_values(array_filter(array_slice(is_array($r->post[$n] ?? null) ? $r->post[$n] : [], 0, 300), 'is_string'));
+            try {
+                if ($r->field('aktion', 20) === 'loeschen') {
+                    $name = $z->loeschen($id);
+                    $this->audit->write($admin, 'zustaendigkeit-geloescht', (string)$id);
+                    $this->flash('„' . $name . '“ gelöscht.');
+                    return Response::redirect(Zustaendigkeiten::PFAD);
+                }
+                if ($r->field('aktion', 20) !== 'speichern') throw new Problem('Unbekannte Aktion.', 422);
+                $eingabe = ['id' => $id, 'name' => $r->field('name', 200), 'gruppe' => $r->field('gruppe', 60), 'vertretung' => $r->field('vertretung', 9), 'personen' => $texte('personen'), 'listen' => $texte('listen')];
+                $neu = $z->speichern($id, $eingabe);
+                $this->audit->write($admin, 'zustaendigkeit-gespeichert', (string)$neu);
+                $this->flash('Zuständigkeit gespeichert.');
+                return Response::redirect(Zustaendigkeiten::PFAD . '#z-' . $neu);
+            } catch (Problem $e) {
+                $fehler = $e->getMessage();
+            }
+        }
+        return Response::html(V::page('Zuständigkeiten', $z->seite((string)$this->session['csrf'], $r->query, $fehler, $eingabe), $this->nav(), $this->config->practice, 'Benutzer und Gruppen',
+            ['werkzeuge' => self::benutzerWerkzeuge('zustaendig')]), $fehler ? 422 : 200);
     }
 
     /** Rundes grünes „+“ im Kopf einer Karte oder Liste (docs/MODUL-GESTALTUNG.md: „Neu“). */
@@ -3669,7 +3703,7 @@ final class Web {
                     . '<td class="erg"><label class="check"><input type="checkbox" name="' . $field . '" value="' . V::h($value) . '"' . ($on ? ' checked' : '') . ' data-erg> <span class="stift" title="Einzeln geändert, weicht von der Rolle ab">' . V::icon('stift') . '</span></label></td></tr>';
             }
             // Je Modul ein Aufklappbereich mit Zähler (Durchsicht 19.12.2026: die Liste war sehr lang); offen, wenn hier etwas von der Rolle abweicht.
-            $modules .= '<details class="fold rechte-modul"' . ($abweichend > 0 ? ' open' : '') . '><summary><h3>' . V::h($mname) . ' <span class="tag ' . ($an > 0 ? 'ok' : 'opt') . '">' . $an . ' von ' . count($rows) . '</span>'
+            $modules .= '<details class="fold rechte-modul" id="rechte-' . V::h($mid) . '"' . ($abweichend > 0 ? ' open' : '') . '><summary><h3>' . V::h($mname) . ' <span class="tag ' . ($an > 0 ? 'ok' : 'opt') . '">' . $an . ' von ' . count($rows) . '</span>'
                 . ($abweichend > 0 ? ' <span class="tag warn">' . $abweichend . ' einzeln geändert</span>' : '') . '</h3></summary><table class="matrix"><tr>' . $head . '</tr>' . $body . '</table></details>';
         }
         $url = 'https://' . $this->config->hostnames[0] . '/einrichten?t=';
@@ -3707,13 +3741,14 @@ final class Web {
     }
 
     private function groupBoxes(string $prefix, array $g): string {
-        $out = '<fieldset><legend>Praxisherz (Basis)</legend>';
+        $anker = static fn(string $mid): string => $prefix === '' ? '' : ' id="rechte-' . V::h($mid) . '"';
+        $out = '<fieldset' . $anker('core') . '><legend>Praxisherz (Basis)</legend>';
         foreach (Groups::BASIS_RECHTE as $rid => $label) $out .= V::checkbox('recht[]', 'core:' . $rid, $label, in_array('core:' . $rid, $g['rechte'], true));
         $out .= '</fieldset>';
         foreach ($this->modules->all() as $mid => $_) {
             $rights = '';
             foreach ($this->modules->rights($mid) as $right) $rights .= V::checkbox('recht[]', $mid . ':' . $right['id'], self::ohneModul($right['label'], $this->modules->name($mid)), in_array($mid . ':' . $right['id'], $g['rechte'], true));
-            $out .= '<fieldset><legend>' . V::h($this->modules->name($mid)) . '</legend>' . V::checkbox('modul_admin[]', $mid, 'Admin dieses Moduls', in_array($mid, $g['admin'], true)) . $rights . '</fieldset>';
+            $out .= '<fieldset' . $anker((string)$mid) . '><legend>' . V::h($this->modules->name($mid)) . '</legend>' . V::checkbox('modul_admin[]', $mid, 'Admin dieses Moduls', in_array($mid, $g['admin'], true)) . $rights . '</fieldset>';
         }
         return $out;
     }
@@ -3731,7 +3766,7 @@ final class Web {
                 $loeschbar = !isset($groups->defaults()[$name]);
                 $body .= '<details class="fold"' . ($nur !== null ? ' open' : '') . '><summary><h2>' . V::role($name) . ' ' . V::h($name) . '</h2><span class="muted small">Mitglieder: ' . V::h(implode(', ', $this->users->members($name)) ?: 'keine') . '</span></summary>'
                     . '<form method="post" action="/verwaltung/gruppen">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="speichern"><input type="hidden" name="name" value="' . V::h($name) . '">'
-                    . $this->groupBoxes($name, $g) . '<button>Speichern</button></form>'
+                    . $this->groupBoxes($nur !== null ? $name : '', $g) . '<button>Speichern</button></form>'
                     . '<form method="post" action="/verwaltung/gruppen" class="inline">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="zuruecksetzen"><input type="hidden" name="name" value="' . V::h($name) . '">'
                     . '<button class="danger" ' . ($loeschbar ? 'data-loeschen="Gruppe löschen?"' : 'data-frage="Auf Vorgabe zurücksetzen?"') . '>' . ($loeschbar ? 'Gruppe löschen' : 'Auf Vorgabe zurücksetzen') . '</button></form></details>';
             }
@@ -5729,6 +5764,8 @@ final class Web {
 
     private function ap(): Arbeitsplaetze { return $this->ap ??= new Arbeitsplaetze($this->db); }
     private function bereiche(): Bereiche { return new Bereiche($this->db); }
+    private ?Zustaendigkeiten $zst = null;
+    private function zst(): Zustaendigkeiten { return $this->zst ??= new Zustaendigkeiten($this->db, $this->users, $this->modules); }
     private function zu(): T2medZuordnung { return new T2medZuordnung($this->db, $this->liz()); }
     private function ds(): T2medDatensicherung { return new T2medDatensicherung($this->db); }
     private function sw(): SicherungsWeg { return new SicherungsWeg($this->db); }

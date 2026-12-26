@@ -337,6 +337,15 @@
     suche.addEventListener('input', gliederungZeichnen);
     suche.addEventListener('keydown', function (e) { if (e.key === 'Escape' && suche.value) { e.stopPropagation(); suche.value = ''; gliederungZeichnen(); } });
     document.querySelector('[data-fb-gliedern] button').addEventListener('click', function () { var id = (bausteine[gew] || {}).id; bausteine = F.abschnitteVorschlagen(bausteine, daten.gliederung); waehlen(id, true); });
+    // „Vorarzt und Vorsorge“ vor Kontakt und Unterschrift einsetzen (Vorsorge::einsatz), im Entwurf wie jede andere Änderung
+    var vorsorge = document.querySelector('[data-fb-vorsorge]');
+    if (vorsorge) vorsorge.querySelector('button').addEventListener('click', function () {
+      var neu = F.kopieren(bausteine, daten.vorsorge.bausteine), i = bausteine.map(function (b) { return b.id; }).indexOf(daten.vorsorge.vor);
+      if (i < 0) i = bausteine.length;
+      if (daten.vorsorge.bausteine[0].abschnitt) neu[0].abschnitt = daten.vorsorge.bausteine[0].abschnitt;
+      bausteine = bausteine.slice(0, i).concat(neu, bausteine.slice(i));
+      waehlen(neu[0].id);
+    });
 
     // Frühere Gruppen (Rauchen, Größe/Gewicht/BMI) erkannt: ein Knopf fasst sie zusammen, gültig wird es erst mit „Übernehmen“.
     var fassen = null;
@@ -387,6 +396,8 @@
       gliederungZeichnen();
       if (zuletzt === jetzt) mitFokus(liste, frageZeichnen); else frageZeichnen();
       liste.setAttribute('data-id', jetzt);
+      // Nach „Rückgängig“ oder dem Löschen der Fragen wieder anbieten
+      if (vorsorge) vorsorge.hidden = daten.vorsorge.bausteine.some(function (b) { return bausteine.some(function (x) { return x.id === b.id; }); });
       naechste.hidden = gew < 0 || gew >= bausteine.length - 1;
       bogenHinweis();
       alsZeichnen();

@@ -45,6 +45,13 @@ final class Regelwerk {
     public static function erster(): ?array { $q = self::ab('kv')[0] ?? null; return $q === null ? null : self::kv($q); }
     /** Ein Abschnitt der benutzten Verträge. @return array<string,mixed> Kurzname des Vertrags → Inhalt */
     public static function texte(string $abschnitt): array { $aus = []; foreach (self::schichten(Quartal::laufend())[2] as $d) if (isset($d[$abschnitt])) $aus[$d['kurz']] = $d[$abschnitt]; return $aus; }
+    /** Regel der KV bei nur einer Dauerkrankheit (Abschnitt „versorgungsregel“ im Paket Bund); betraege = Alter → Betrag in Milliardstel Euro, leer ohne Punktwert der KV. @return ?array<string,mixed> */
+    public static function versorgung(): ?array {
+        [$b, $kv] = self::schichten(Quartal::laufend()); $x = $b['versorgungsregel'] ?? null; if ($x === null) return null;
+        $x['quellen'] = array_map(static fn(array $q): array => $b['quellen'][$q['quelle']] + $q, [$x, ...$x['dazu'] ?? []]); $pw = $kv['betraege']['punktwert']['wert'] ?? null;
+        $x['betraege'] = $pw === null ? [] : array_map(static fn(int $n): int => (int)round($n * $pw * Zahl::EURO), $x['punkte']);
+        return $x;
+    }
     /** Voraussetzungen der Chronikerpauschalen: „“ = KV (EBM), dann je benutztem Vertrag. @return array<string, array<string,mixed>> Kurzname → Abschnitt „chronikerregel“, die Quellen ausgeschrieben */
     public static function chroniker(): array {
         $aus = []; [$b, $kv, $hzv] = self::schichten(Quartal::laufend());
@@ -247,6 +254,7 @@ final class Regelwerk {
         $z = $d['gruppen'] ?? []; $g = $d['diagnosegruppen'] ?? [];
         array_walk_recursive($x, static function (mixed &$w) use ($z, $v): void { if (is_string($w) && str_contains($w, '@')) $w = (string)preg_replace_callback('/(^|\|)@([a-z0-9_]+)/', static fn(array $m): string => isset($z[$m[2]]) ? "$m[1]@$v.$m[2]" : $m[0], $w); });
         foreach (self::DIAGNOSE as $k) if (isset($x['wenn'][$k]) && isset($g[$x['wenn'][$k]])) $x['wenn'][$k] = "$v.{$x['wenn'][$k]}";
+        if (isset($x['wenn']['diagnose_arten'])) $x['wenn']['diagnose_arten']['gruppen'] = array_map(static fn(string $n): string => isset($g[$n]) ? "$v.$n" : $n, $x['wenn']['diagnose_arten']['gruppen']);
         foreach ($x['teile'] ?? [] as $i => $t) foreach (self::DIAGNOSE as $k) if (isset($t['wenn'][$k], $g[$t['wenn'][$k]])) $x['teile'][$i]['wenn'][$k] = "$v.{$t['wenn'][$k]}";
         foreach ($x['um_diagnose'] ?? [] as $n => $l) $x['um_diagnose'][$n] = array_map(static fn(string $w): string => isset($g[$w]) ? "$v.$w" : $w, (array)$l);
         return $x;

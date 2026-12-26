@@ -96,6 +96,7 @@ final class Groups {
         $stored = $this->stored();
         unset($stored[$name]);
         if (!isset($this->defaults()[$name])) $this->db->query('DELETE FROM user_groups WHERE grp=?', [$name]);   // eigene Gruppe gelöscht: keine Mitglieder mehr
+        if (!isset($this->defaults()[$name])) Zustaendigkeiten::gruppeWeg($this->db, $name);
         $this->db->store(self::KEY, json_encode($stored, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 

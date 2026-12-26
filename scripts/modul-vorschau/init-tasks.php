@@ -91,6 +91,9 @@ $neu('Fenster schließen und Geräte ausschalten', 'alle', 'tag', 'abends');
 $a::funktionSpeichern((int)$f['Impfmanagement'], 'Impfmanagement', '', ['carla'], ['anna', 'ben', 'carla', 'dana', 'emil']);
 $a::funktionSpeichern((int)$f['Praxismanagement'], 'Praxismanagement', '', ['ben'], ['anna', 'ben', 'carla', 'dana', 'emil']);
 $a::funktionSpeichern((int)$f['Abrechnungsmanagement'], 'Abrechnungsmanagement', 'Arzt', [], ['anna', 'ben', 'carla', 'dana', 'emil']);
+// Zuständigkeiten, wie die Basis sie im Kopf mitschickt (router.php): dieselben Kennungen, dazu DMP
+file_put_contents($ziel . '/zustaendig.json', json_encode([...array_map(static fn(array $x): array => ['id' => (int)$x['id'], 'name' => $x['name'], 'gruppe' => (string)$x['gruppe'],
+    'personen' => ['Impfmanagement' => ['carla'], 'Praxismanagement' => ['ben']][$x['name']] ?? [], 'vertretung' => ''], $a::funktionen()), ['id' => 1000, 'name' => 'DMP', 'gruppe' => '', 'personen' => ['anna', 'carla'], 'vertretung' => 'dana']], JSON_UNESCAPED_UNICODE));
 $woche = static fn(int $platz): array => array_fill_keys(range(1, 7), $platz);
 // Zeitfenster (an allen Tagen, damit die Bilder an jedem Tag gleich aussehen) und Wochenraster des Empfangs; Ben nachmittags am Telefon.
 $e = 'PraxisherzTasks\Einteilung';

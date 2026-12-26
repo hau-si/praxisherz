@@ -188,7 +188,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Anlässe für Termine | `liste` | `anlässe`, `ziffergruppen` |
 | TIRADS-Rechner | `sono-schilddruese` | `tirads` |
 | Buchhaltung, Messwerte, Rechner | `tabelle` | `buchhaltung`, `messwert`, `rechner`, `beträge` |
-| Benutzer, Funktionen, Bewerbungen | `team` | `benutzer`, `personen`, `funktionen`, `bewerbung`, `rufgruppen` |
+| Benutzer, Funktionen, Bewerbungen | `team` | `benutzer`, `personen`, `funktionen`, `zuständigkeit`, `bewerbung`, `rufgruppen` |
 | Protokoll, Zustand, eingelesene Dateien | `verlauf` | `protokoll`, `zustand`, `eingelesene` |
 | Auswertung und Scores | `statistik` | `auswertung`, `scores`, `statistik`, `^übersicht` |
 | Bewertung | `stern` | `bewert` |

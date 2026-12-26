@@ -281,6 +281,41 @@ class Editor(unittest.TestCase):
         zwei.wait_for_url('**ok=entwurf-weg**')
         self.assertEqual(self.fehler, [])
 
+    def test_vorarzt_und_vorsorge(self):
+        """„Fragen ergänzen“ im Editor: als Entwurf vor dem Kontakt, nach „Übernehmen“ kein Angebot mehr; Altersgrenze und Folgefragen bleiben."""
+        pg = self.seite('/fragebogen/vorlagen?neu=1', 1440)
+        pg.fill('input[name=titel]', 'Erstaufnahme')
+        for text, art in (('Weshalb kommen Sie?', 'Text'), ('Ihre E-Mail-Adresse', '')):
+            pg.locator('[data-fb-neu]').click()
+            pg.keyboard.type(text)
+            if art == '':
+                pg.locator('.fb-art-mehr').select_option('email')
+        pg.locator('[data-fb-uebernehmen]').click()
+        pg.wait_for_url('**ok=**')
+        if 'id=' not in pg.url:
+            pg.locator('li', has_text='Erstaufnahme').locator('a[title=Bearbeiten]').click()
+        pg.locator('[data-fb-vorsorge]').wait_for()
+        self.stand = pg.locator('input[name=stand]').first.input_value()
+        pg.locator('[data-fb-vorsorge] button').click()
+        self.gespeichert(pg)
+        self.assertFalse(pg.locator('[data-fb-vorsorge]').is_visible())
+        pg.locator('[data-fb-rueck]').click()                                   # „Rückgängig“: das Angebot ist wieder da
+        pg.locator('[data-fb-vorsorge]').wait_for()
+        self.gespeichert(pg)
+        pg.locator('[data-fb-vorsorge] button').click()
+        self.gespeichert(pg)
+        pg.reload(wait_until='networkidle')
+        da = self.daten(pg)
+        self.assertEqual(len(da), 10)
+        self.assertEqual([da[0]['typ'], da[1]['id'], da[8]['id'], da[9]['typ']], ['text', 'chronkrank', 'aorta', 'email'])
+        self.assertEqual([da[8]['nur'].get('alter_min'), da[2]['wenn']['id']], [65, 'chronkrank'])
+        pg.locator('[data-fb-uebernehmen]').click()
+        pg.wait_for_url('**ok=**')
+        pg.goto(pg.url.split('/fragebogen')[0] + '/fragebogen/vorlagen', wait_until='networkidle')
+        zeile = pg.locator('li', has_text='Erstaufnahme')
+        self.assertEqual(zeile.locator('button', has_text='Fragen ergänzen').count(), 0)
+        self.assertEqual(self.fehler, [])
+
 
 if __name__ == '__main__':
     unittest.main()

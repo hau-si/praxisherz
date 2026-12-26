@@ -55,6 +55,10 @@ try {
     $basisBereiche = $bereiche !== null && $bereiche['uebernommen'];
     if ($basisBereiche) Aufgaben::bereicheUebernehmen($bereiche['liste']);
     Ansicht::$bereicheBasis = $basisBereiche;
+    // Zuständigkeiten führt ebenso die Basis (seit beta.502): erst die bisherigen Funktionen melden, dann ihre Liste übernehmen.
+    Aufgaben::funktionenMelden((string)($k->verbindung('arbeitsplatz')['ordner'] ?? ''));
+    $zust = method_exists($k, 'zustaendigkeiten') ? $k->zustaendigkeiten() : null;
+    if (Ansicht::$funktionenBasis = $zust !== null && $zust['uebernommen']) Aufgaben::funktionenUebernehmen($zust['liste']);
     Einteilung::pcSetzen($wer['login'], method_exists($k, 'arbeitsplatz') ? $k->arbeitsplatz() : null, $basisBereiche);
     // Arbeitsplätze für den Dienstplan des Moduls Personal bereitlegen (schreibt nur bei Änderung; ohne das Modul geschieht nichts).
     Dienstplan::melden();
@@ -600,10 +604,12 @@ try {
                     Aufgaben::platzLoeschen($id);
                     tk_weiter($base . '/listen#arbeitsplaetze', 'platz-weg');
                 case 'funktion-speichern':
+                    if (Ansicht::$funktionenBasis) throw new InvalidArgumentException('Zuständigkeiten legen Admins jetzt unter Einrichtung → Benutzer und Gruppen → Zuständigkeiten fest.');
                     $darf($r['listen']);
                     Aufgaben::funktionSpeichern($id, (string)($_POST['name'] ?? ''), (string)($_POST['gruppe'] ?? ''), is_array($_POST['personen'] ?? null) ? array_values($_POST['personen']) : [], $logins);
                     tk_weiter($base . '/listen#funktionen', 'funktion');
                 case 'funktion-loeschen':
+                    if (Ansicht::$funktionenBasis) throw new InvalidArgumentException('Zuständigkeiten legen Admins jetzt unter Einrichtung → Benutzer und Gruppen → Zuständigkeiten fest.');
                     $darf($r['listen']);
                     Aufgaben::funktionLoeschen($id);
                     tk_weiter($base . '/listen#funktionen', 'funktion-weg');

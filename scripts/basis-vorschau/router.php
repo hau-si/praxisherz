@@ -96,6 +96,11 @@ if ($neu) {
         else $db->prepare("UPDATE posten SET stand = 'gesendet', weg = 'sms', gesendet = CAST(? AS INTEGER) WHERE id = CAST(? AS INTEGER)")->execute([time() - 7 * 86400, $id]);
     }
     $db = null;
+    // Zuständigkeiten: Carla kümmert sich um DMP und Impfungen (Karte auf der Startseite), Zahlen der Auswertung erfunden
+    if (!is_dir("$dir/spool/auswertung")) mkdir("$dir/spool/auswertung", 0700);
+    file_put_contents("$dir/spool/auswertung/zustaendig-listen.json", json_encode(['format' => 1, 'zeit' => time(), 'marke' => '', 'listen' => ['dmp-ohne-termin', 'vorsorge', 'nachmelden'], 'zahlen' => ['dmp-ohne-termin' => 12, 'vorsorge' => 48, 'nachmelden' => 4]]));
+    $zst = new Praxisherz\Core\Zustaendigkeiten($env->db, $env->users, $env->modules);
+    foreach (['DMP' => [], 'Impfmanagement' => ['recall-impfung']] as $n => $l) $zst->speichern(0, ['name' => $n, 'gruppe' => '', 'personen' => [(string)$carla], 'vertretung' => '', 'listen' => $l]);
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     file_put_contents("$dir/cookie", (string)$b->cookie);

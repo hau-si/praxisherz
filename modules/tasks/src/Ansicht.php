@@ -13,6 +13,8 @@ final class Ansicht {
     public static string $etikettName = '';
     /** Die Basis führt die Bereiche (Einrichtung → Arbeitsplätze); dann gibt es hier keine eigene Liste mehr. */
     public static bool $bereicheBasis = false;
+    /** Führt die Basis die Zuständigkeiten (früher „Funktionen“ dieses Moduls)? */
+    public static bool $funktionenBasis = false;
     public static array $etikett = ['breite' => 62, 'hoehe' => 29, 'dpi' => 203, 'name' => '62x29'];
 
     public const MELDUNGEN = [
@@ -264,6 +266,29 @@ final class Ansicht {
     }
 
     /**
+     * Listen, um die sich die angemeldete Person kümmert (Zuständigkeiten der Basis): je Zeile Zahl, was zu tun ist und Knopf. Gerechnet hat die Basis, die dieselbe
+     * Karte auf der Startseite zeigt; die Hinweise dieses Moduls nennen sie deshalb nicht. Gleicher Aufbau wie Zustaendigkeiten::karte.
+     */
+    private static function zustaendigKarten(): string {
+        $d = json_decode(rawurldecode((string)($_SERVER['PRAXISHERZ_ARBEITSPLATZ'] ?? '')), true)['zustaendig_karte'] ?? null;
+        if (!is_array($d)) return '';
+        $text = static fn(mixed $t): string => is_string($t) ? tk_h($t) : '';
+        $o = '';
+        foreach ((array)($d['karten'] ?? []) as $k) {
+            if (!is_array($k)) continue;
+            $fuer = array_filter((array)($k['fuer'] ?? []), 'is_string');
+            $o .= '<section class="card zk" data-zustaendig><h2>' . $text($k['name'] ?? '') . (($k['vertretung'] ?? false) === true ? ' <span class="tag">in Vertretung' . ($fuer ? ' für ' . tk_h(implode(', ', $fuer)) : '') . '</span>' : '') . '</h2><ul class="zk-liste">';
+            foreach ((array)($k['zeilen'] ?? []) as $z) {
+                if (!is_array($z) || !is_int($z['n'] ?? null) || !is_string($z['link'] ?? null) || !preg_match('#^/(auswertung|verwaltung)/[^\s<>"]*$#D', $z['link'])) continue;
+                $o .= '<li><span class="zk-text"><strong>' . number_format($z['n'], 0, ',', '.') . '</strong> ' . $text($z['was'] ?? '') . (($z['dazu'] ?? '') !== '' ? ' <small>' . $text($z['dazu']) . '</small>' : '') . '</span>'
+                    . (($z['darf'] ?? false) === true ? '<a class="button secondary small" href="' . tk_h($z['link']) . '">' . $text($z['tun'] ?? 'Öffnen') . '</a>' : '<span class="zk-ohne">Ihnen fehlt das Recht dafür. Bitte bei der Praxisleitung melden.</span>') . '</li>';
+            }
+            $o .= '</ul></section>';
+        }
+        return $o === '' && ($f = $text($d['fertig'] ?? '')) !== '' ? '<section class="card zk" data-zustaendig><h2>' . $f . '</h2><p class="zk-fertig">' . self::ico('haken') . 'Auf diesen Listen ist nichts mehr offen.</p></section>' : $o;
+    }
+
+    /**
      * @param list<string> $gruppen Gruppen der angemeldeten Person in der Basis
      * @param list<array> $personen Personenliste der Basis
      * @param int $fertig gerade abgehakter Auftrag („Rückgängig“)
@@ -273,7 +298,7 @@ final class Ansicht {
         if ($fertig > 0 && method_exists($k, 'rueckRest') && ($rest = $k->rueckRest(Auftraege::meineZeit($fertig, self::$login))) > 0) {
             $meldung = $k->rueckLeiste($rest, self::u('/'), ['praxisherz-csrf' => self::$csrf, 'aktion' => 'auftrag-zurueck', 'id' => $fertig], (Auftraege::eins($fertig)['art'] ?? '') === 'nachricht' ? 'Als gelesen vermerkt.' : 'Auftrag erledigt.');
         }
-        if (Praxistage::zu()) return '<div class="tk">' . self::kopfzeile('/', self::zaehler($gruppen)) . $meldung . self::zuKarte() . self::auftragKarte($personen) . self::meinePins(Aufgaben::platzVon(self::$login)['platz'], self::u('/')) . '</div>';
+        if (Praxistage::zu()) return '<div class="tk">' . self::kopfzeile('/', self::zaehler($gruppen)) . $meldung . self::zustaendigKarten() . self::zuKarte() . self::auftragKarte($personen) . self::meinePins(Aufgaben::platzVon(self::$login)['platz'], self::u('/')) . '</div>';
         $plaetze = array_column(Aufgaben::plaetze(), 'name', 'id');
         $funktionen = array_column(Aufgaben::funktionen(), 'name', 'id');
         $pv = Aufgaben::platzVon(self::$login);
@@ -292,6 +317,7 @@ final class Ansicht {
         $knopf = static fn(array $felder, string $name, bool $an, bool $dienst): string => self::form('platz', $felder, 'inline') . '<button class="small ' . ($an ? 'primary' : 'secondary') . '" aria-pressed="' . ($an ? 'true' : 'false') . '"'
             . ($dienst ? ' disabled title="Der Dienstplan legt den Arbeitsplatz fest."' : '') . '>' . tk_h($name) . '</button></form>';
 
+        $o .= self::zustaendigKarten();
         // Arbeitsplatz für den ganzen Tag; mit Zeitfenstern darunter je Fenster (vormittags kann ein anderer gelten als nachmittags).
         $ganz = $je[0];
         $geteilt = count(array_unique(array_map(fn($f) => $je[$f['id']]['platz'], $heute))) > 1;
@@ -320,7 +346,7 @@ final class Ansicht {
             }
             $o .= '</details>';
         }
-        if ($fids) $o .= '<p class="tk-funktionen"><span class="muted">Meine Funktionen:</span> ' . implode(' ', array_map(fn($f) => self::tag($funktionen[$f] ?? ''), $fids)) . '</p>';
+        if ($fids) $o .= '<p class="tk-funktionen"><span class="muted">Zuständig für:</span> ' . implode(' ', array_map(fn($f) => self::tag($funktionen[$f] ?? ''), $fids)) . '</p>';
         if ($stand['gesamt'] > 0) $o .= self::balken($stand['gesamt'] - $stand['offen'], $stand['gesamt']) . '<p class="muted tk-klein">' . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' Pflichtaufgaben für heute und diese Woche erledigt.</p>';
         $o .= '</section>';
 
@@ -374,7 +400,7 @@ final class Ansicht {
             foreach ($teil as $a) $o .= self::zeile($a, self::zielText($a, $plaetze, $funktionen), $hier);
             $o .= '</ul></section>';
         }
-        if ($kein && $plaetze && $mein) $o .= '<p class="muted">Ohne Arbeitsplatz erscheinen nur Aufgaben für alle und für Ihre Funktionen.</p>';
+        if ($kein && $plaetze && $mein) $o .= '<p class="muted">Ohne Arbeitsplatz erscheinen nur Aufgaben für alle und für Ihre Zuständigkeiten.</p>';
 
         if (!$oben) $o .= $auftraege;
         // Abläufe (mehrere Schritte nacheinander): fällige Schritte und Durchgänge, die auf ein Datum warten
@@ -447,7 +473,7 @@ final class Ansicht {
             $namen = array_column(array_filter($personen, fn($p) => in_array($p['login'], $f['personen'], true) || ($f['gruppe'] !== '' && in_array($f['gruppe'], $p['gruppen'], true))), 'name');
             if ($teil) $rest .= $spalte($f['name'], $teil, $namen ? implode(', ', $namen) : 'noch niemandem zugeordnet');
         }
-        if ($rest !== '') $o .= '<h2 class="tk-abschnitt">Funktionen</h2><div class="tk-tafel">' . $rest . '</div>';
+        if ($rest !== '') $o .= '<h2 class="tk-abschnitt">Zuständigkeiten</h2><div class="tk-tafel">' . $rest . '</div>';
         return $o . '</div>';
     }
 
@@ -1278,7 +1304,7 @@ final class Ansicht {
         }
         $o .= '</section>';
         if (self::$r['listen'] && $v['quoten']) {
-            $o .= '<section class="card"><h2>Erledigt je Arbeitsplatz und Funktion</h2><div class="tk-breit"><table class="tk-quote"><tr><th>Gilt für</th><th>Erledigt</th><th>Anteil</th></tr>';
+            $o .= '<section class="card"><h2>Erledigt je Arbeitsplatz und Zuständigkeit</h2><div class="tk-breit"><table class="tk-quote"><tr><th>Gilt für</th><th>Erledigt</th><th>Anteil</th></tr>';
             foreach ($v['quoten'] as $q) {
                 $pz = (int)round(100 * $q['erledigt'] / max(1, $q['faellig']));
                 $o .= '<tr><td>' . tk_h(self::zielText($q, $plaetze, $funktionen)) . '</td><td>' . $q['erledigt'] . ' von ' . $q['faellig'] . '</td><td>' . self::balken($q['erledigt'], $q['faellig']) . ' '
@@ -1363,7 +1389,7 @@ final class Ansicht {
             . self::feld('Hinweis (freiwillig, z. B. „bis 11:30“)', 'hinweis', (string)($a['hinweis'] ?? ''), 'text', ' maxlength="200"')
             . '<label>Gilt für<select name="ziel" required data-suchwahl><option value="">bitte wählen</option><option value="alle"' . ($ziel === 'alle' ? ' selected' : '') . '>Alle</option><optgroup label="Arbeitsplatz">';
         foreach ($plaetze as $id => $n) $o .= '<option value="platz:' . (int)$id . '"' . ($ziel === 'platz:' . $id ? ' selected' : '') . '>' . tk_h($n) . '</option>';
-        $o .= '</optgroup><optgroup label="Funktion">';
+        $o .= '</optgroup><optgroup label="Zuständigkeit">';
         foreach ($funktionen as $id => $n) $o .= '<option value="funktion:' . (int)$id . '"' . ($ziel === 'funktion:' . $id ? ' selected' : '') . '>' . tk_h($n) . '</option>';
         $o .= '</optgroup></select></label><label>Intervall<select name="intervall" data-intervall>';
         foreach (Aufgaben::INTERVALLE as $k => $n) $o .= '<option value="' . $k . '"' . ($iv === $k ? ' selected' : '') . '>' . tk_h($n) . '</option>';
@@ -1394,7 +1420,7 @@ final class Ansicht {
     private static function muster(array $plaetze, array $funktionen): string {
         $wahl = '<option value="">bitte wählen</option><option value="alle">Alle</option><optgroup label="Arbeitsplatz">';
         foreach ($plaetze as $id => $n) $wahl .= '<option value="platz:' . (int)$id . '">' . tk_h($n) . '</option>';
-        $wahl .= '</optgroup><optgroup label="Funktion">';
+        $wahl .= '</optgroup><optgroup label="Zuständigkeit">';
         foreach ($funktionen as $id => $n) $wahl .= '<option value="funktion:' . (int)$id . '">' . tk_h($n) . '</option>';
         $wahl .= '</optgroup>';
         $o = '<div id="muster"><details class="fold tk-innen"><summary>Mustervorlagen <span class="muted">· fertige Listen zum Übernehmen und Anpassen</span></summary>'
@@ -1505,7 +1531,7 @@ final class Ansicht {
             $g = self::zielText($x, $plaetze, $funktionen);
             if ($g !== $gruppe) {
                 if ($gruppe !== null) $o .= '</table></div>';
-                $o .= '<h3>' . tk_h($g) . ' <small class="muted">' . ($x['art'] === 'platz' ? 'Arbeitsplatz' : ($x['art'] === 'funktion' ? 'Funktion' : 'ganzes Team')) . '</small></h3><div class="tk-breit"><table class="tk-karten tk-aufgabentab"><tr><th>Aufgabe</th><th>Intervall</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
+                $o .= '<h3>' . tk_h($g) . ' <small class="muted">' . ($x['art'] === 'platz' ? 'Arbeitsplatz' : ($x['art'] === 'funktion' ? 'Zuständigkeit' : 'ganzes Team')) . '</small></h3><div class="tk-breit"><table class="tk-karten tk-aufgabentab"><tr><th>Aufgabe</th><th>Intervall</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
                 $gruppe = $g;
             }
             $o .= '<tr><td>' . tk_h($x['titel']) . ($x['hinweis'] !== '' ? '<br><small>' . tk_h($x['hinweis']) . '</small>' : '') . '</td><td>' . tk_h(Aufgaben::intervallText($x)) . (Aufgaben::faelligText($x) !== '' ? '<br><small>' . tk_h(Aufgaben::faelligText($x)) . '</small>' : '')
@@ -1556,12 +1582,18 @@ final class Ansicht {
             if (!$personen) $s .= '<span class="muted">Noch hat niemand Zugang zu diesem Modul.</span> ' . tk_modul()->ziel('benutzer');
             return $s . '</fieldset><p class="actions"><button class="' . ($f ? 'secondary' : 'primary') . '">' . ($f ? 'Speichern' : 'Funktion hinzufügen') . '</button></p></form>';
         };
+        if (self::$funktionenBasis) {
+            // Die Zuständigkeiten führt die Basis (Entscheidung des Nutzers 26.12.2026); hier nur der Weg dorthin.
+            $o .= '<details class="fold" id="funktionen" data-symbol="team"><summary><h2>Zuständigkeiten</h2></summary><p>Wer für Impfungen, Abrechnung oder DMP zuständig ist, legen Admins zentral fest. Aufgaben und Abläufe nutzen diese Liste. '
+                . tk_modul()->ziel('zustaendigkeiten', '', 'Zuständigkeiten ändern') . '</p><p class="muted">Zurzeit: ' . tk_h(implode(', ', array_column($fl, 'name')) ?: 'noch keine') . '</p></details>';
+        } else {
         $o .= '<details class="fold" id="funktionen" data-symbol="team"><summary><h2>Funktionen' . self::hilfe('Funktionen sind Zuständigkeiten wie Impf- oder Abrechnungsmanagement. Ihre Aufgaben sieht, wer hier eingetragen ist, unabhängig vom Arbeitsplatz.') . '</h2></summary>';
         foreach ($fl as $f) {
             $o .= '<details class="fold tk-innen"><summary>' . tk_h($f['name']) . ' <span class="muted">· ' . (count($f['personen']) === 1 ? '1 Person' : count($f['personen']) . ' Personen') . ($f['gruppe'] !== '' ? ' und Gruppe ' . tk_h($f['gruppe']) : '') . '</span></summary>' . $fform($f)
                 . self::form('funktion-loeschen', ['id' => $f['id']], 'inline', $hier . '#funktionen') . self::muell('Funktion „' . $f['name'] . '“ löschen', 'Funktion löschen?') . '</form></details>';
         }
         $o .= '<details class="fold tk-innen"><summary>Neue Funktion</summary>' . $fform(null) . '</details></details>';
+        }
 
         $plan = Aufgaben::plan();
         $o .= '<details class="fold" id="wochenplan" data-symbol="kalender"><summary><h2>Wochenplan' . self::hilfe('Hier legt die Praxisleitung fest, wer an welchem Wochentag wo arbeitet, auf Wunsch je Zeitfenster (z. B. vormittags Anmeldung, nachmittags Labor). Jede Person kann ihren Arbeitsplatz für einen einzelnen Tag auf der Startseite selbst ändern. Ein veröffentlichter Dienstplan (Modul Personal) geht dem Wochenplan vor.') . '</h2></summary>';

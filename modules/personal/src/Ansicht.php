@@ -456,12 +456,24 @@ final class Ansicht {
             self::$r['akte'] ? '<a class="button primary mit-icon" href="' . pe_h(self::u('/team', ['neu' => 1])) . '">' . self::ico('plus') . 'Erste Akte anlegen</a>' : '');
     }
 
+    /** „Zuständig für Impfmanagement, DMP“ aus den Zuständigkeiten der Basis, mit Weg zum Ändern für Admins. Nur mit verknüpftem Konto. */
+    private static function zustaendigZeile(array $m, array $personen): string {
+        $k = pe_modul();
+        if ($m['login'] === '' || !method_exists($k, 'zustaendigFuer')) return '';
+        $gruppen = [];
+        foreach ($personen as $p) if ($p['login'] === $m['login']) $gruppen = $p['gruppen'];
+        $z = $k->zustaendigFuer($m['login'], $gruppen);
+        $admin = ($k->menue()['admin'] ?? false) === true;
+        if (!$z && (!$admin || $k->zustaendigkeiten() === null)) return '';
+        return '<span class="pe-zust muted">' . ($z ? 'Zuständig für ' . pe_h(implode(', ', $z)) : 'Noch keine Zuständigkeit') . ($admin ? ' ' . $k->ziel('zustaendigkeiten', '', 'Ändern') : '') . '</span>';
+    }
+
     private static function akte(array $m, string $reiter, array $get, array $personen, array $fristen): string {
         $erlaubt = array_filter(self::REITER, fn($x) => self::$r[$x[1]]);
         if (!isset($erlaubt[$reiter])) $reiter = (string)array_key_first($erlaubt);
         $unter = array_filter([$m['beruf'] !== '' ? $m['beruf'] : Personal::ARTEN[$m['art']], $m['eintritt'] !== '' ? 'seit ' . Personal::d($m['eintritt']) . ' in der Praxis' : '',
             $m['austritt'] !== '' ? ($m['aktiv'] ? 'bis ' : 'ausgeschieden am ') . Personal::d($m['austritt']) : ($m['befristet_bis'] !== '' ? 'befristet bis ' . Personal::d($m['befristet_bis']) : '')], fn($t) => $t !== '');
-        $o = '<section class="card"><div class="pe-aktekopf">' . self::avatar($m, 'gross') . '<div><h2>' . pe_h($m['name']) . '</h2><span class="muted">' . pe_h(implode(' · ', $unter)) . '</span>' . self::kontaktZeile($m) . '</div></div>'
+        $o = '<section class="card"><div class="pe-aktekopf">' . self::avatar($m, 'gross') . '<div><h2>' . pe_h($m['name']) . '</h2><span class="muted">' . pe_h(implode(' · ', $unter)) . '</span>' . self::kontaktZeile($m) . self::zustaendigZeile($m, $personen) . '</div></div>'
             . '<nav class="vg-reiter pe-reiter" aria-label="Bereiche der Akte">';
         foreach ($erlaubt as $k => [$text]) $o .= '<a class="vg-tab' . ($k === $reiter ? ' on' : '') . '" href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => $k, 'zeige' => in_array($get['zeige'] ?? '', ['weg', 'alle'], true) ? $get['zeige'] : ''])) . '"' . ($k === $reiter ? ' aria-current="page"' : '') . '>' . $text . '</a>';
         $o .= '</nav>';

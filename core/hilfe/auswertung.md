@@ -157,6 +157,7 @@ Unter [[Listen]] stehen Chroniker, HZV-Patienten ohne Kontakt, mögliche HZV-Pat
 - **Nicht da:** Sonst regelmäßig da, in diesem Quartal noch nicht.
 - **Ziffer fehlt:** War da, die Chronikerziffer steht noch nicht.
 - **Bitte prüfen:** Die Ziffer steht, die Voraussetzungen sind nicht zu sehen.
+- **Nur ein Dauermittel?** 03000 und 03220 stehen da, aber es fällt nur eine Dauerkrankheit aus der Liste zur 03100 auf. Medikamente sieht Praxisherz nicht, deshalb ist es eine Frage.
 
 **Palliativ:** Wählen Sie in der Ziffernsuche „Palliativ“, dann [[Palliativ geführt]] oder [[Noch nicht palliativ]]. Die zweite Liste zeigt nur Patienten mit einer schweren Dauererkrankung. Ob jemand palliativ ist, entscheidet nur der Arzt. Sagen Sie am Patienten [[Nein, nicht palliativ]], fragt Praxisherz zwölf Monate nicht mehr, außer es kommt eine neue Dauerdiagnose dazu.
 
@@ -247,6 +248,8 @@ Die Karte „Abzug der HZV wegen Mengenbegrenzung“ zeigt je Vertrag, wie viel 
 - **Selbst eintragen:** [[Von Hand eintragen]] gilt für alle Quartale ohne Nachweis. [[Zurück auf automatisch]] nimmt die Zahl zurück. Das kann ein Admin.
 
 #### Vergleich lesen
+Die Links ganz oben auf der Seite führen direkt hin: [[Berechnung und Bescheid]] zeigt den Überblick, [[Unterschied je Leistung]] die einzelnen Zeilen im gewählten Quartal.
+
 - **Größter Unterschied oben:** Links steht der Bescheid, daneben Praxisherz. „–“ heißt, dass es dazu keine Zahl gibt. Auch solche Zeilen stehen oben, wenn es um viel Geld geht.
 - **Kürzung für frühere Quartale:** Holt ein Nachweis eine Kürzung nach, steht sie dort als eigene Zeile. Unter „Werte übernehmen“ wird sie dem Quartal vorgeschlagen, für das sie gilt. Sie zählt nur einmal, auch wenn Sie den Nachweis noch einmal einlesen.
 - **Beanstandete Leistungen:** Praxisherz zählt, wie oft welcher Grund vorkommt. Für abgelehnte Leistungen mit Wert entsteht eine Aufgabe unter [Nachmelden](#nachmelden).

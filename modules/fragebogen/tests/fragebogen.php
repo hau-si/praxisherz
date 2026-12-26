@@ -1570,6 +1570,9 @@ Uebertragung::automatisch($k, $ab, 'Praxis', $t);
 check($zahl === PraxisherzMarke::VERSUCHE && $ab->akte === [] && Einladungen::eins($x)['auto_fehler'] === PraxisherzMarke::AUFGEHOERT, "Abbruch vor dem Schreiben: $zahl Versuche");
 Uebertragung::ablegen($k, $ab, Einladungen::eins($x), Uebertragung::kontextFuer(Einladungen::eins($x), $t), 'Praxis', 'anna', true, $t);
 check($ab->akte === ['PDF', 'Akteneintrag', 'Kontakt'] && Einladungen::eins($x)['auto_fehler'] === '', 'von Hand geht es weiter');
+// Neuer Patient ohne Nummer: Beim Ablegen kennt T2med sie, ab jetzt steht sie am Bogen (Vorsorge::nummerSetzen)
+$x = $abBogen('w'); $ab->akte = []; Speicher::pdo()->exec("UPDATE kontexte SET patient = json_set(patient, '$.nummer', '00961') WHERE kontext = 'kabw'"); check((string)Einladungen::eins($x)['nummer'] === '', 'noch ohne Nummer');
+Uebertragung::ablegen($k, $ab, Einladungen::eins($x), Uebertragung::kontextFuer(Einladungen::eins($x)), 'Praxis', 'anna'); check(Einladungen::eins($x)['nummer'] === '961' && Einladungen::eins($x)['status'] === 'abgelegt', 'Nummer aus T2med gemerkt');
 // Eintrag sicher abgelehnt: PDF nie doppelt, der Dienst holt nur den Eintrag nach – höchstens zehnmal
 $x = $abBogen('r'); $ab->akte = []; $ab->teil = 'Akteneintrag'; $ab->wirft = new RuntimeException('Kürzel unbekannt', 422); $n = 0;
 for ($t = $jz; $t < $jz + 2 * 86400; $t += 600) {

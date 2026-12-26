@@ -167,6 +167,61 @@ final class Aufgaben {
         @rename($datei . '.neu', $datei);
     }
 
+    /**
+     * Zuständigkeiten der Basis übernehmen (Einrichtung → Benutzer und Gruppen → Zuständigkeiten; Entscheidung des Nutzers 26.12.2026): ihre Liste gilt, die
+     * Kennungen bleiben – Aufgaben, Abläufe und Muster behalten ihre Zuordnung. Was dort fehlt, ist hier nicht mehr aktiv,
+     * außer es hängen noch Aufgaben oder Abläufe daran (z. B. dort gelöscht, während dieses Modul entfernt war): Die sähe sonst niemand mehr. Schreibt nur bei geänderter Liste.
+     * @param list<array{id:int,name:string,gruppe:string,personen:list<string>}> $liste
+     */
+    public static function funktionenUebernehmen(array $liste): void {
+        $liste = array_map(static fn(array $z): array => ['id' => (int)$z['id'], 'name' => mb_substr((string)$z['name'], 0, 40), 'gruppe' => mb_substr((string)$z['gruppe'], 0, 60), 'personen' => array_values($z['personen'])], array_values($liste));
+        $pruef = hash('sha256', (string)json_encode($liste));
+        if (self::einstellung('funktionen_pruef') === $pruef) return;
+        $p = self::pdo();
+        $p->beginTransaction();
+        try {
+            $ids = [];
+            $st = $p->prepare('INSERT OR IGNORE INTO funktion_personen (funktion, login) VALUES (?, ?)');
+            foreach ($liste as $i => $z) {
+                if ($z['id'] < 1 || $z['id'] > 999999999) continue;
+                $ids[] = $z['id'];
+                $p->prepare('INSERT INTO funktionen (id, name, gruppe, pos, aktiv) VALUES (?, ?, ?, ?, 1) ON CONFLICT(id) DO UPDATE SET name = excluded.name, gruppe = excluded.gruppe, pos = excluded.pos, aktiv = 1')
+                    ->execute([$z['id'], $z['name'], $z['gruppe'], $i + 1]);
+                $p->prepare('DELETE FROM funktion_personen WHERE funktion = ?')->execute([$z['id']]);
+                foreach ($z['personen'] as $l) $st->execute([$z['id'], $l]);
+            }
+            foreach (self::alle('SELECT id FROM funktionen WHERE aktiv = 1') as $z) {
+                if (in_array((int)$z['id'], $ids, true) || self::eins("SELECT id FROM aufgaben WHERE aktiv = 1 AND art = 'funktion' AND ziel = ?", [(int)$z['id']])
+                    || self::eins("SELECT id FROM ablaeufe WHERE art = 'funktion' AND ziel = ?", [(int)$z['id']])) continue;
+                $p->prepare('UPDATE funktionen SET aktiv = 0 WHERE id = ?')->execute([(int)$z['id']]);
+                $p->prepare('DELETE FROM funktion_personen WHERE funktion = ?')->execute([(int)$z['id']]);
+            }
+            $p->prepare('INSERT INTO einstellungen (name, wert) VALUES (\'funktionen_pruef\', ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute([$pruef]);
+            $p->commit();
+        } catch (\Throwable $e) {
+            $p->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Für die Basis (<ordner>/funktionen.json, Verbindung „arbeitsplatz“): Funktionen mit Kennung, Gruppe und Anmeldenamen (übernimmt sie einmal) und die Zahl der
+     * Aufgaben und Abläufe je Funktion (damit dort keine mit Aufgaben gelöscht wird). Schreibt nur bei geändertem Inhalt.
+     */
+    public static function funktionenMelden(string $ordner): void {
+        if ($ordner === '' || !@is_dir($ordner) || is_link($ordner)) return;
+        $zahl = [];
+        foreach (['aufgaben', 'ablaeufe'] as $t) foreach (self::alle("SELECT ziel, COUNT(*) AS n FROM $t WHERE art = 'funktion'" . ($t === 'aufgaben' ? ' AND aktiv = 1' : '') . ' GROUP BY ziel') as $z) $zahl[(string)(int)$z['ziel']] = ($zahl[(string)(int)$z['ziel']] ?? 0) + (int)$z['n'];
+        ksort($zahl);
+        $neu = (string)json_encode(['format' => 1, 'funktionen' => array_map(fn($f) => ['id' => (int)$f['id'], 'name' => (string)$f['name'], 'gruppe' => (string)$f['gruppe'], 'personen' => $f['personen']], self::funktionen()),
+            'aufgaben' => (object)$zahl], JSON_UNESCAPED_UNICODE);
+        $datei = $ordner . '/funktionen.json';
+        if ((string)@file_get_contents($datei) === $neu) return;
+        if (@file_put_contents($datei . '.neu', $neu) === false) return;
+        @chmod($datei . '.neu', 0640);
+        @rename($datei . '.neu', $datei);
+    }
+
     /** Arbeitsplatz entfernen; nur ohne aktive Aufgaben (sonst gingen Listen still verloren). */
     public static function platzLoeschen(int $id): void {
         if (self::eins('SELECT id FROM aufgaben WHERE aktiv = 1 AND art = \'platz\' AND ziel = ?', [$id])) throw new InvalidArgumentException('Zu diesem Arbeitsplatz gibt es noch Aufgaben. Bitte zuerst die Aufgaben löschen oder umhängen.');

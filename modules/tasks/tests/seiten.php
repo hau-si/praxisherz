@@ -84,7 +84,7 @@ check((int)db($dir)->query('SELECT COUNT(*) FROM plan WHERE login = \'ben\' AND 
 
 // Arbeitsplatz wählen und abhaken
 $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
-check(str_contains($o, 'Impfstoffbestand zählen') && !str_contains($o, 'Kühlschrank') && str_contains($o, 'Meine Funktionen:'), 'ohne Arbeitsplatz nur die Funktion');
+check(str_contains($o, 'Impfstoffbestand zählen') && !str_contains($o, 'Kühlschrank') && str_contains($o, 'Zuständig für:'), 'ohne Arbeitsplatz nur die Funktion');
 check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'platz', 'platz' => '2'])), '#ORT=/tasks/?ok=platz'), 'Arbeitsplatz gewählt');
 $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
 check(str_contains($o, 'Kühlschrank-Temperatur') && !str_contains($o, 'Kasse zählen') && str_contains($o, 'Labor · täglich · morgens') && str_contains($o, 'href="/qm/dokument/7"') && str_contains($o, 'Wahl zurücknehmen')
@@ -310,9 +310,9 @@ $gestern = strtotime('yesterday 12:00');
 db($dir)->exec('UPDATE aufgaben SET erstellt = ' . ($gestern - 5 * 86400));
 $o = aufruf($dir, '/tasks/verlauf?tage=7', 'anna', 'abhaken');
 check(str_contains($o, '<section class="card" id="versaeumt"><h2>Nicht erledigt <span class="tag err">') && str_contains($o, '<td>' . date('d.m.Y', $gestern) . '</td><td>Kasse zählen</td><td>Empfang</td><td>täglich</td>')
-    && !str_contains($o, 'Erledigt je Arbeitsplatz und Funktion'), 'Verlauf zeigt Versäumtes; die Quote nur der Praxisleitung');
+    && !str_contains($o, 'Erledigt je Arbeitsplatz und Zuständigkeit'), 'Verlauf zeigt Versäumtes; die Quote nur der Praxisleitung');
 $o = aufruf($dir, '/tasks/verlauf?tage=7', 'erika', '', 'admin');
-check(str_contains($o, 'Erledigt je Arbeitsplatz und Funktion') && str_contains($o, '<td>Empfang</td><td>0 von ') && str_contains($o, '<span class="tag err">0 %</span>'), 'Quote je Arbeitsplatz für die Praxisleitung');
+check(str_contains($o, 'Erledigt je Arbeitsplatz und Zuständigkeit') && str_contains($o, '<td>Empfang</td><td>0 von ') && str_contains($o, '<span class="tag err">0 %</span>'), 'Quote je Arbeitsplatz für die Praxisleitung');
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin'));
 $offenGestern = array_values(array_filter($h, fn($x) => $x['marke'] === 'nicht erledigt'));
 check(count($offenGestern) === 1 && $offenGestern[0]['zahl'] === 0 && str_starts_with($offenGestern[0]['link'], '/tasks/verlauf') && str_contains($offenGestern[0]['titel'], 'Gestern blieben 2 Aufgaben offen'),

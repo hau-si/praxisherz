@@ -1,5 +1,15 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.120
+
+- **Neu im Aufnahmebogen für gesetzlich Versicherte: „Vorarzt und Vorsorge“.** Waren Sie wegen einer Dauerkrankheit in einer anderen Hausarztpraxis, wie oft und wo? Ab 18: Wann war der letzte Check-up? Ab 35: Wann war die letzte Hautkrebs-Vorsorge? Ab 50: Schon zur Darmkrebs-Früherkennung beraten, schon eine Darmspiegelung? Männer ab 65: Bauchschlagader schon mit Ultraschall untersucht? Alles freiwillig, bis auf eine Frage nur zum Antippen, auch auf Englisch und Ukrainisch.
+- **Bitte einmal klicken:** Ihre vorhandenen Aufnahmebögen ändert Praxisherz nicht von selbst. Unter Vorlagen und im Editor steht dort „Fragen ergänzen“. Ein Klick setzt die Fragen vor Kontakt und Unterschrift ein; danach können Sie alles ändern. „Nicht nötig“ blendet den Hinweis bei diesem Bogen aus. Für andere Bögen gibt es die Gruppe unter „+ Gruppe“.
+- **„Für die Abrechnung prüfen“** am ausgefüllten Bogen, nur für die Praxis: ob nach einem Hausarztwechsel die 03220H gelten kann (KV, nicht HZV), ob Check-up und Hautkrebs-Screening wieder zustehen, ob die einmaligen Leistungen noch offen sind. Immer als Hinweis; weder im PDF noch in der Akte.
+- **In der Akte** stehen die Antworten knapp in höchstens drei Zeilen mit „Pat:“, mit dem Jahr statt „letztes Jahr“.
+- **Mit dem Modul Auswertung** (ab 0.1.0-beta.8) zählen die Angaben dort mit. Weitergegeben werden nur feste Werte zur Patientennummer, nie Name, Krankheit oder freier Text.
+- **Neue Patienten ohne Patientennummer:** Die Angaben warten am Bogen und gehen von selbst hinüber, sobald die Nummer feststeht: beim Ablegen in T2med oder wenn im Verzeichnis genau ein Patient mit diesem Namen und Geburtsdatum steht. Bei mehreren wählen Sie dort „Patient wählen“.
+- Weitere Sprachen, die Sie selbst angelegt haben, zeigen die neuen Fragen auf Deutsch, bis Sie sie übersetzen. Der Briefkasten braucht keine neue Fassung. Nach dem Update einmal `sudo bash installer/install.sh`. Übersetzungen nicht von Muttersprachlern geprüft; nicht auf der VM geprüft.
+
 ## 0.1.0-beta.119
 
 - Ablage, Eintragstypen und neue Kontaktdaten nennen jetzt, woher die Daten kommen und auf welchem Weg sie in die Akte gehen: aus der T2med-Sicherung, per FHIR, per GDT, aus einer Datei oder von Hand.

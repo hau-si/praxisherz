@@ -1,5 +1,36 @@
 # Auswertung – Release-Notizen
 
+## 0.1.0-beta.8
+
+**Braucht die Basis ab 0.22.0-beta.502.** Alle Beträge von Praxisherz sind geschätzt, nicht der Honorarbescheid. Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.
+
+- **Zahlen für die Zuständigen:** Wer unter Einrichtung → Benutzer und Gruppen → Zuständigkeiten steht, sieht auf der Startseite, wie viele Patienten auf seinen Listen stehen. An die Basis gehen nur Zahlen, nie Namen oder Diagnosen.
+- **DMP das ganze Quartal:** Für Zuständige steht die Zahl immer da. Der Hinweis für alle anderen kommt weiter erst sechs Wochen vor dem Quartalsende.
+- **Vorsorge zählt nur, was noch zu tun ist:** Wer schon in den Recall gegeben ist oder einen Termin hat, zählt für Zuständige nicht mehr. Die Liste Vorsorge nennt beide Zahlen. Vor diesem Update Vorgemerkte zählen einmal wieder mit, bis Sie noch einmal auf „vormerken“ klicken; doppelt vorgemerkt wird niemand.
+- **Bescheide:** Oben auf der Seite führen Links direkt zu „Berechnung und Bescheid“, zum Unterschied je Leistung und zu den übrigen Karten. Nach vielen Bescheiden lagen sie weit unten.
+- **Nichts doppelt:** Wer eine Zahl über seine Zuständigkeit sieht, bekommt dafür keinen zweiten Hinweis.
+- **Neu: Nur eine Dauerkrankheit (03100).** Unter Patienten → Listen → Chroniker gibt es die Gruppe „Nur ein Dauermittel?“. Dort steht, bei wem 03000 und 03220 abgerechnet sind, obwohl in der Akte nur eine Dauerkrankheit aus der Liste zur 03100 auffällt. Dann zählt, ob ein Dauermittel reicht. Medikamente sieht Praxisherz nicht, deshalb bleibt es eine Frage, und sie steht vor allem in dieser Liste, nicht unter „Abrechnung prüfen“. Ebenso, wenn die 03100 schon einmal dastand und wieder gelten könnte.
+- **Im Zweifel keine Frage:** Schon ein Verdacht auf eine zweite Dauerkrankheit genügt, und der Patient fehlt in der Liste. Nicht jede Krankheit kommt aus T2med mit, Suchtkrankheiten nie.
+- **Neue Prüfungen zur 03100:** zu wenige eigene Kontakte (Kontakte beim Vorarzt zählen hier nicht), Alter unter 18 oder ab 75, weitere Dauerkrankheit, weder persönlicher Kontakt noch Video. Neben der 03100 und im Quartal danach fallen jetzt auch 01437, 37314 und die Richtlinien-Psychotherapie auf.
+- **Neue Prüfungen zur 03110:** ohne 03100 im Vorquartal, und zusammen mit der 88230.
+- **Höchstens 8 %:** Unter Zuschläge steht, wie viele 03110 die Statistik zählt und wie viele die KV höchstens bezahlt. **Berichtigt:** Die Grenze wird kaufmännisch gerundet, wie der EBM es verlangt (bei 10 Fällen eine, vorher keine). Die Kürzung macht die KV; sie ist nicht eingerechnet.
+- **Chronikerregeln im Vergleich** haben eine Zeile zur 03100: Voraussetzungen, Krankheiten in Worten, Alter und Betrag. Dazu ein Satz zur HZV: Dort gibt es keine eigene Regel dafür, die Chronikerpauschale gilt wie bisher.
+- **Berichtigt:** Ein Tag nur mit der 03110 zählt jetzt als Kontakt. Wer im Quartal nach der 03100 nicht kommt, steht nicht mehr unter „Nicht da“.
+- Die Hilfe zu „Fälle KV“ und „Euro je Fall“ erklärt, was die 03100 für zwei Quartale am Vergleich ändert.
+- **Mehr Diagnosen aus T2med:** Um eine zweite Dauerkrankheit zu erkennen, holt Praxisherz einige weitere mit (zum Beispiel Vorhofflimmern, Herzschwäche, Epilepsie, Rheuma, Schuppenflechte). Sie bleiben verschlüsselt auf Ihrem Server.
+- **Ruhiger rund um die 03100:** je Ursache nur noch eine Frage. An die 88230 erinnert Praxisherz nur, wenn der Patient persönlich da war oder per Video, nicht nach einem Telefonat. Stand im letzten Jahr die 03100, fragt es zuerst danach und nicht nach der 03220. Zwei Schlüssel für dieselbe Krankheit gelten nicht als zwei Krankheiten. Palliativ- und Geriatriefragen kommen jetzt auch neben der 03100.
+- **Neu: Bauchschlagader in jedem Vertrag, einmal im Leben.** Bisher fragte Praxisherz nur bei AOK und KV. TK und BAHN-BKK bezahlen 01747 und 01748 selbst; bei BKK, Ersatzkassen, IKK classic, SVLFG und Bosch BKK steht dabei, dass beide über die KV laufen. Nach der Beratung fragt es einmal, ob der Ultraschall noch offen ist. Nach einem Wechsel aus der AOK zählt, was dort schon abgerechnet ist.
+- **Neu: Beratung zur Darmkrebs-Früherkennung bei der BKK** (01740, 20,00 €, einmal ab 50 Jahren, seit 1. Oktober 2026). Bei den anderen Verträgen steht bei der Gesundheitsuntersuchung, worin sie enthalten ist.
+- **Neu: 1790 schon vor der Gesundheitsuntersuchung (AOK).** Die Frage nennt alles, was am selben Tag dazugehört: 01732, ab 45 Jahren die 1790 und das Hautkrebs-Screening 01746, jeweils nur, wenn es wieder fällig ist. **Berichtigt:** Stand die 1790 im letzten Kalenderjahr da, fragt Praxisherz nicht mehr danach. Zweimal in zwei Kalenderjahren fällt auf.
+- **Neu: Hautkrebs-Screening bei TK, BAHN-BKK, BKK und SVLFG,** auch in der Liste Vorsorge und im Recall. TK, BAHN-BKK und BKK einmal in zwei Kalenderjahren, SVLFG jedes Kalenderjahr, jeweils ab 35 und nur mit eingetragener Genehmigung. Sind bei AOK, TK, BAHN-BKK oder BKK Untersuchung und Hautkrebs-Screening beide fällig, ist es eine Zeile.
+- **Berichtigt:** Bei Ziffern der HZV mit führender Null konnte ein einziger Eintrag doppelt zählen, wenn eine Frage weiter als fünf Quartale zurückblickt.
+- **Berichtigt: Hautkrebs-Screening über die KV** zählt jetzt nach Kalenderjahren (2025 gemacht, 2027 wieder), nicht mehr nach 24 Monaten.
+- **„Laut Patient“ beim Patienten:** Vorarzt und Vorsorge in anderen Praxen (Check-up, Hautkrebs-Vorsorge, Darmkrebs-Beratung, Darmspiegelung, Bauchschlagader), aus dem Aufnahmebogen (Modul Fragebogen ab 0.1.0-beta.120) oder dort von Hand eingetragen, geändert und gelöscht, mit Name und Tag. Das Jahr genügt. Was von Hand eingetragen ist, bleibt, auch wenn ein neuer Bogen kommt; sonst gilt der neueste.
+- **Die Hinweise rechnen damit:** Einmaliges (Beratung zur Darmkrebs-Früherkennung, Bauchschlagader) entfällt, wenn es schon war. Check-up und Hautkrebs-Screening stehen erst nach ihrem Abstand wieder an, ebenso unter Listen → Vorsorge und beim Vormerken im Recall. Was Ihre Praxis im selben oder einem späteren Jahr abgerechnet hat, geht vor. „Weiß nicht“ und „noch nie“ zählen nicht als erledigt.
+- **Hausarztwechsel (03220H):** Die Antwort des Patienten steht bei der Frage; hat er „nein“ angegeben, entfällt sie.
+- Gespeichert werden nur feste Werte zur Patientennummer, verschlüsselt und mit in der Datensicherung. Neue Bögen zählen ab der nächsten täglichen Berechnung, Eingaben von Hand sofort. Nicht auf der VM geprüft.
+- **Nicht geprüft:** nur mit erfundenen Patienten getestet, nicht mit einer echten Abrechnung. Welche Krankheiten als zweite Dauerkrankheit gelten, ist eine Auswahl von Praxisherz, keine amtliche Liste.
+
 ## 0.1.0-beta.7
 
 **Braucht die Basis ab 0.22.0-beta.501.** Alle Beträge von Praxisherz sind geschätzt, nicht der Honorarbescheid. Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.

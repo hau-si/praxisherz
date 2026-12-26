@@ -73,6 +73,7 @@ final class Users {
         $this->db->query('DELETE FROM users WHERE id=?', [$id]);
         $this->db->query('DELETE FROM settings WHERE key IN (?,?,?,?)', ['mail.adresse.' . $id, 'mail.offen.' . $id, 'handy.' . $id, 'farbe.' . $id]);
         ArztVertretung::kontoWeg($this->db, $id);
+        Zustaendigkeiten::kontoWeg($this->db, $id);
         Besuchsdaten::kontoWeg($this->db, $id);
         Unterwegs::personSperren($this->db, $id);
     }

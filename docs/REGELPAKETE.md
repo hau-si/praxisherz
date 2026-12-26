@@ -74,13 +74,14 @@ Weitere Abschnitte, alle freiwillig. Beispiele stehen in den mitgelieferten Pake
 | `leistungsgruppen` | Gruppen für den Vergleich der Quartale, je mit `id`, `name` und Ziffern. Gleiche `id` in mehreren Paketen ergibt eine gemeinsame Zeile |
 | `chronikerregel` | Voraussetzung der Chronikerpauschale für die Übersicht bei der Chronikerliste, siehe unten |
 | `neu` | Leistungen, die die Praxis noch nie abgerechnet hat; aufgebaut wie Regeln |
-| `letzte` | Ziffern, deren letztes Datum auch nach fünf Quartalen noch gebraucht wird |
+| `letzte` | Ziffern, deren letztes Datum auch nach fünf Quartalen noch gebraucht wird; mit allen Paketen zusammen höchstens 40. Führende Nullen zählen in der HZV nicht, `01640` deckt also auch `1640` ab |
 | `kein_kontakt` | Ziffern, die allein keinen Arztkontakt belegen. Der Anfang genügt; `?` steht für genau ein Zeichen. Beispiel: `95???` meint alle fünfstelligen Ziffern mit 95, aber nicht die vierstellige 9550 |
 | `kontaktart` | Ziffern, die einen Besuch (`besuch`) oder eine Videosprechstunde (`video`) belegen |
 | `suche` | Ziffern dieses Vertrags für die Schnellsuche, zum Beispiel unter `vorsorge` |
-| `ergaenzt` | hängt eigene Ziffern an eine Zifferngruppe aus „Bund“ oder „KV“ an |
+| `ergaenzt` | hängt eigene Ziffern an eine Zifferngruppe aus „Bund“ oder „KV“ an, zum Beispiel an `aorta`, was ein Vertrag statt der 01747 kennt: Nach einem Wechsel gilt die Untersuchung dann als erledigt |
 | `dmp` | nur KV: Fristen für den Export von DMP-Dokumentationen und bis wann bezahlt wird, siehe unten |
 | `nachweis` | nur HZV: Bezeichnungen im Abrechnungsnachweis der HÄVG, siehe unten |
+| `versorgungsregel` | nur Bund: Voraussetzungen der 03100, siehe unten |
 | `qualifikationen` | Genehmigungen, Qualifikationen und Merkmale der Praxis, siehe unten |
 | `merkmale` | nur HZV: welche davon für diesen Vertrag zählen, siehe unten |
 | `bescheid` | nur KV: Überschriften und Bezeichnungen im Honorarbescheid, siehe unten |
@@ -103,6 +104,17 @@ Bei der Chronikerliste steht zum Aufklappen, was der EBM und jeder benutzte HZV-
 - `quelle` ist eine Kennung aus `quellen`, `stelle` die Seite. Weitere Fundstellen stehen unter `dazu` als Liste aus `quelle` und `stelle`.
 - `ausnahmen` ist freiwillig. Im Paket „Bund“ bilden `kontakte` und `ausnahmen` den Satz zur Regel über vier Quartale. Er steht wortgleich im `warum` der Regeln und in der Hilfe; ein Test prüft das.
 - Eine KV ergänzt nur `besonderheit`, `quelle` und `stelle`, zum Beispiel wie lange das H an der Ziffer bleibt.
+
+### Nur eine Dauerkrankheit (03100)
+
+`versorgungsregel` steht nur im Paket „Bund“ und ergibt eine eigene Zeile unter den Chronikerregeln:
+
+- `name`, `kontakte`, `diagnose`, `besonderheit`, `quelle`, `stelle` und `dazu` wie bei `chronikerregel`.
+- `krankheiten`: die Krankheiten der Liste in Worten. Welche Codes dazugehören, steht in der Diagnosegruppe `versorgung`.
+- `punkte`: Alter und Punkte, zum Beispiel `{"18 bis 53 Jahre": 356}`. Den Betrag rechnet Praxisherz mit dem Punktwert der KV aus.
+- `hzv`: ein Satz dazu, was in der HZV gilt.
+
+Ob es wirklich nur eine Dauerkrankheit ist, prüfen die Diagnosegruppen `dauer_schilddruese`, `dauer_fett`, `dauer_hochdruck`, `dauer_gicht` und `dauer_andere`. Die letzte nennt häufige andere Dauerkrankheiten, nicht alle. `dauer_unklar` nennt, was oft vorübergeht oder nur ein zweiter Schlüssel für dieselbe Krankheit ist: Es hält die Frage nach der 03100 zurück, gilt neben einer abgerechneten 03100 aber nicht als zweite Krankheit. Dafür zählen `hochdruck_alle` und `schilddruese_alle` verwandte Schlüssel als eine. Was hier steht, holt der Agent mit; höchstens 300 Anfänge gehen, nehmen Sie deshalb nur Nötiges auf. Medikamente und Suchtkrankheiten kommen nie mit. Deshalb bleibt es eine Frage.
 
 ### Bezeichnungen in Bescheiden
 
@@ -426,6 +438,7 @@ Wie oft eine Vorsorgeuntersuchung zusteht, steht einmal im Paket (Bund = KV, daz
 | `geschlecht` | `m` oder `w` | `"w"` |
 | `diagnose`, `diagnose_nicht` | Diagnose aus der Gruppe ist da bzw. nicht da | `"chronisch"` |
 | `diagnose_auch` | eine zweite Diagnose muss ebenso dastehen | `"diabetes"` |
+| `diagnose_arten` | verschiedene Krankheiten zählen, jede Gruppe ist eine. `hoechstens`: im Zweifel zählt eine Gruppe mit, auch bei einem Verdacht; `mindestens` mit `quartale`: nur, was in so vielen der letzten vier Quartale gesichert ist | `{"gruppen": ["schilddruese", "gicht"], "hoechstens": 1}` |
 | `diagnose_neu` | zu `diagnose`: steht erst seit höchstens so vielen Quartalen da; im Quartal davor war der Patient hier und sie stand noch nicht gesichert oder als „Zustand nach“ da (ein Verdacht zählt nicht) | `3` |
 | `diagnose_nicht_sicherheit` | zu `diagnose_nicht`: nur eine gesicherte Diagnose schließt aus | `"G"` |
 | `diagnose_fehlt` | keine passende Diagnose; `*` = gar keine | `"psyche"` |
@@ -436,6 +449,8 @@ Wie oft eine Vorsorgeuntersuchung zusteht, steht einmal im Paket (Bund = KV, daz
 | `diagnose_quartale_min` | in so vielen der letzten vier Quartale | `3` |
 | `kontakte_min`, `kontakte_max` | Zahl der Kontakte im Quartal | `2` |
 | `kontakte_persoenlich_min`, `kontakte_persoenlich_max` | nur persönliche Kontakte | `1` |
+| `kontakte_gesehen_min` | mindestens so viele Kontakte persönlich oder per Video, im eigenen Fall und mit bekannter Kontaktart | `1` |
+| `kontakte_gesehen_max` | höchstens so viele Kontakte persönlich oder per Video | `0` |
 | `kontakte_nur_telefon` | nur telefonischer Kontakt | `true` |
 | `quartale_mit_kontakt_min`, `quartale_mit_kontakt_max` | Quartale mit Kontakt in den letzten vier | `3` |
 | `neu_hier` | der Patient ist erst seit weniger als vier Quartalen hier und war höchstens in zwei davon da. Reichen Lieferung oder Sicherung nicht so weit zurück, bleibt die Regel still. Nach einer langen Pause trifft es auch zu; die Frage darf deshalb nicht „neu“ behaupten | `true` |

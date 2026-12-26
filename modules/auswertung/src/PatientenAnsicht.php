@@ -161,7 +161,24 @@ class PatientenAnsicht extends Ansicht {
             foreach ($t['fertig'] as $h) $o .= '<li><span>' . self::h($h['frage']) . '<small>' . ['geprueft' => 'Geprüft', 'quartal' => 'Ausgeblendet bis zum Quartalsende', 'immer' => 'Für immer ausgeblendet', 'jahr' => ($h['nein']['text'] ?? '') . ', für zwölf Monate ausgeblendet'][$h['erledigt']['art']] . ', ' . self::h($h['erledigt']['wer']) . ', ' . \PraxisherzModul::wann($h['erledigt']['zeit'], true, Quartal::jetzt()) . '</small></span>' . self::form('hinweis-wieder', $dazu + ['p' => $n, 'regel' => $h['kennung']], '<button class="ib" title="Wieder öffnen" aria-label="Wieder öffnen">' . self::ico('zurueck') . '</button>', 'inline') . '</li>';
             $o .= '</ul></details>';
         }
-        return $o . '</section>' . self::bisher($d, $q, $t);
+        return $o . '</section>' . self::lautPatient($k, $d, $n, $dazu, $alter, (string)($p['geschlecht'] ?? '')) . self::bisher($d, $q, $t);
+    }
+    /** Vorarzt und Vorsorge in anderen Praxen: was der Patient dazu gesagt hat, im Aufnahmebogen oder am Telefon; eintragen und ändern an derselben Stelle */
+    private static function lautPatient(\PraxisherzModul $k, array $d, string $n, array $dazu, ?int $alter, string $geschlecht): string {
+        $b = $d['bogen'] ?? []; if (!$b && !array_filter($d['faelle'], static fn(array $f): bool => $f['b'] !== 'goae')) return '';
+        $bogen = Bogenangaben::imBogen($k, (string)$d['nr']); $gross = static fn(string $t): string => mb_strtoupper(mb_substr($t, 0, 1)) . mb_substr($t, 1);
+        $sagt = ''; $feld = '';
+        foreach (Bogenangaben::FELDER as $f => [$name, $werte, $ab]) {
+            $w = (string)($b[$f] ?? '');
+            if ($w !== '') $sagt .= '<li>' . $gross($name) . ': <strong>' . self::h(Bogenangaben::text($f, $w)) . '</strong> <small class="muted">' . Quartal::tag($b['aus'][$f]['tag']) . ($b['aus'][$f]['wer'] !== '' ? ', eingetragen von ' . self::h($b['aus'][$f]['wer']) : ', Aufnahmebogen') . '</small></li>';
+            if ($w === '' && !isset($bogen[$f]) && ($alter !== null && $alter < $ab || $f === 'aorta' && $geschlecht === 'female')) continue;
+            $dazuText = isset($bogen[$f]) ? '<small class="muted">Im Bogen vom ' . Quartal::tag($bogen[$f][1]) . ': ' . self::h(Bogenangaben::text($f, $bogen[$f][0])) . '</small>' : '';
+            if ($werte === '') $feld .= '<label>' . $gross($name) . '<input name="' . $f . '" value="' . self::h(Bogenangaben::text($f, $w)) . '" maxlength="20" autocomplete="off" placeholder="MM/JJJJ, JJJJ oder nie">' . $dazuText . '</label>';
+            else { $feld .= '<label>' . $gross($name) . '<select name="' . $f . '"><option value="">nicht bekannt</option>'; foreach ($werte as $id => $t) $feld .= '<option value="' . $id . '"' . ((string)$id === $w ? ' selected' : '') . '>' . $t . '</option>'; $feld .= '</select>' . $dazuText . '</label>'; }
+        }
+        return '<section class="card aw-laut" id="laut-patient"><div class="kartenkopf"><h2>Laut Patient</h2>' . \PraxisherzModul::hilfe("Vorarzt und Vorsorge in anderen Praxen: aus dem Aufnahmebogen oder hier eingetragen.\n\nDie Hinweise und der Recall rechnen damit. Was diese Praxis im selben oder einem späteren Jahr abgerechnet hat, geht immer vor.\n\nWas Sie hier eintragen, bleibt, auch wenn ein neuer Bogen kommt.") . '</div>'
+            . ($sagt !== '' ? '<ul>' . $sagt . '</ul>' : '<p class="muted">Noch nichts bekannt.</p>')
+            . '<details class="how"><summary>' . ($sagt !== '' ? 'Ändern' : 'Eintragen') . '</summary>' . self::form('laut-patient', $dazu + ['p' => $n], '<div class="form-zwei">' . $feld . '</div><p><button class="secondary">Speichern</button></p>') . '</details></section>';
     }
 
     /** Ziffern als kleine Marken; ab der fünften nur noch die Zahl. @param list<string> $l */

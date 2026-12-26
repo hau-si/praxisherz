@@ -40,6 +40,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .pe-kontakt { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 14px; }
 .pe-kontakt > * { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
 .pe-kontakt .ico { width: 15px; height: 15px; flex: none; }
+.pe-zust { display: block; margin-top: 4px; font-size: 14px; }
 .pe-zurueck { display: none; }
 
 /* Kennzahlen */

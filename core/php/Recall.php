@@ -480,8 +480,29 @@ final class Recall {
     /** Zahl für die Seitenleiste merken (heute fällig, ohne die, denen das Ja fehlt): Jede Seite zeigt sie, zählen soll nicht jede. */
     public function merken(): void {
         $n = 0;
-        foreach ($this->zahlen() as $z) $n += $z['faellig'] + $z['anrufen'];
+        foreach ($zahlen = $this->zahlen() as $z) $n += $z['faellig'] + $z['anrufen'];
         if ((string)$this->db->setting('recall.zahl') !== (string)$n) $this->db->store('recall.zahl', (string)$n);
+        $this->gruppenMerken($zahlen);
+    }
+
+    /**
+     * Zahlen je Anlass für die Karte der Zuständigen (Zustaendigkeiten): nur Zahlen, nie wer. DMP = der Anlass der DMP-Liste (an seiner Quelle erkannt, nicht am
+     * Namen), Vorsorge = Anlässe mit Abstand aus der Auswertung und das Aortenscreening, Impfungen = Anlässe mit dem Symbol Spritze.
+     */
+    private function gruppenMerken(array $zahlen): void {
+        $l = [];
+        // „ohne“ = nach der letzten Nachricht kein Termin (nachfassen()); sie stehen unter „Bitte anrufen“ und werden dort mitgezählt, nicht extra
+        $ohne = [];
+        foreach ($this->alle('SELECT x.anlass, COUNT(*) AS n ' . $this->von() . " JOIN anlaesse a ON a.id = x.anlass WHERE x.stand = 'offen' AND x.fehler = '" . self::OHNE_ANTWORT . "' AND x.faellig <= " . self::DRAN . ' AND ' . $this->lage() . " = 'anrufen' GROUP BY 1", [Zeiten::heute()]) as $z) $ohne[(int)$z['anlass']] = (int)$z['n'];
+        foreach ($this->anlaesse() as $id => $a) {
+            $g = match (true) { $a['quelle'] === 'dmp' => 'dmp', $a['fuer'] !== '' || $a['symbol'] === 'sono-aorta' => 'vorsorge', $a['symbol'] === 'spritze' => 'impfung', default => '' };
+            $z = $zahlen[$id] ?? null;
+            // Was von selbst hinausgeht, muss niemand verschicken
+            if ($g !== '' && $z !== null) $l[] = ['id' => (int)$id, 'name' => (string)$a['name'], 'gruppe' => $g, 'anrufen' => $z['anrufen'], 'faellig' => (int)$a['auto'] ? 0 : $z['faellig'], 'ohne' => $ohne[(int)$id] ?? 0];
+        }
+        $alt = json_decode((string)$this->db->setting('recall.gruppen'), true);
+        if (is_array($alt) && ($alt['anlaesse'] ?? null) === $l && abs(time() - (int)($alt['zeit'] ?? 0)) < 6 * 3600) return;      // der Dienst läuft jede Minute
+        $this->db->store('recall.gruppen', (string)json_encode(['zeit' => time(), 'anlaesse' => $l], JSON_UNESCAPED_UNICODE));
     }
 
     // ---- Vormerken -----------------------------------------------------------------------------------------------------------

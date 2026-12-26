@@ -185,6 +185,7 @@ const ROUTEN = [
     '/verwaltung/benutzer/neu' => [['GET', '/verwaltung/benutzer/neu', K_ADMIN]],
     '/verwaltung/gruppen' => [['GET', '/verwaltung/gruppen', K_ADMIN], ['GET', '/verwaltung/gruppen?neu=1', K_ADMIN],
         ['POST', '/verwaltung/gruppen', K_ADMIN, ['post' => ['aktion' => 'speichern', 'name' => 'Eindringlinge', 'modul_admin' => ['kasse'], 'recht' => ['core:zeiten']], 'ausgelassen' => 'ändert Gruppen']]],
+    '/verwaltung/zustaendigkeiten' => [['GET', '/verwaltung/zustaendigkeiten', K_ADMIN], ['POST', '/verwaltung/zustaendigkeiten', K_ADMIN, ['post' => ['aktion' => 'speichern', 'id' => '0', 'name' => 'DMP'], 'ok' => 303]]],
     '/verwaltung/vertretung' => [['GET', '/verwaltung/vertretung', K_ADMIN], ['POST', '/verwaltung/vertretung', K_ADMIN, ['post' => ['v' => []], 'ok' => 303]]],
     '#^/verwaltung/benutzer/(\d{1,9})(/link|/loeschen)?$#D' => [
         ['GET', '/verwaltung/benutzer/{uid}', K_ADMIN],

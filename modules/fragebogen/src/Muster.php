@@ -29,7 +29,7 @@ final class Muster {
         $g = ['Einwilligungen (E-Mail, SMS, Erinnerungen)' => self::einwilligungen(), 'Telefon und E-Mail' => $aus('aufnahmelang', ['baszr34t', 'b78s7d2c']), 'Anschrift' => $aus('privat', ['strasse', 'plz', 'ort']),
             'Notfallkontakt' => $aus('aufnahmelang', ['notfallname', 'notfalltel']), 'Beruf' => $aus('aufnahmelang', ['beruf', 'berufstd', 'berufhaltung']),
             'Erkrankungen und Operationen' => $aus('aufnahmelang', ['erkr', 'erkrw', 'op', 'opw']), 'Medikamente' => $aus('aufnahmelang', ['med', 'medw']), 'Allergien' => $aus('aufnahmelang', ['all', 'allw']),
-            'Schwangerschaft' => $aus('aufnahmelang', ['schw']), 'Rauchen' => [['id' => 'rauchen', 'typ' => 'rauchen']], 'Größe und Gewicht' => [['id' => 'koerper', 'typ' => 'koerper']],
+            'Schwangerschaft' => $aus('aufnahmelang', ['schw']), 'Rauchen' => [['id' => 'rauchen', 'typ' => 'rauchen']], 'Größe und Gewicht' => [['id' => 'koerper', 'typ' => 'koerper']], Vorsorge::NAME => Vorsorge::fragen(),
             'Unterschrift' => $aus('aufnahmelang', ['unterschrift'])];
         $o = [];
         foreach ($g as $name => $liste) if ($liste) $o[] = ['name' => $name, 'bausteine' => $liste];
@@ -92,6 +92,7 @@ final class Muster {
                     ['id' => 'gewicht', 'typ' => 'zahl', 'frage' => 'Wie viel wiegen Sie?', 'einheit' => 'kg', 'min' => 2, 'max' => 400, 'kurz' => 'Gewicht', 't2med' => 'gewicht'],
                     ['id' => 'bmi', 'typ' => 'ergebnis', 'frage' => 'BMI', 'rechnung' => 'bmi', 'groesse' => 'groesse', 'gewicht' => 'gewicht',
                         'stufen' => [['ab' => 0, 'text' => 'Untergewicht'], ['ab' => 18.5, 'text' => 'Normalgewicht'], ['ab' => 25, 'text' => 'Übergewicht'], ['ab' => 30, 'text' => 'Adipositas']]],
+                    ...Vorsorge::fragen(),
                     ['id' => 'schw', 'typ' => 'auswahl', 'frage' => 'Sind Sie schwanger oder könnten Sie schwanger sein?', 'kurz' => 'Schwangerschaft', 'arzt' => 'hinweis',
                         'optionen' => [['text' => 'Nein', 'punkte' => 0], ['text' => 'Ja', 'punkte' => 0, 'arzt' => true], ['text' => 'Unsicher', 'punkte' => 0, 'arzt' => true]],
                         'nur' => ['geschlecht' => ['w', 'd'], 'alter_min' => 12, 'alter_max' => 55]],

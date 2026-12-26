@@ -57,9 +57,15 @@ final class Uebergabe {
         $wen = array_values($nummern); $nummern = array_map('strval', array_keys($nummern)); $rest = array_filter([$termin > 0 ? $termin . ' mit künftigem Termin' : '', $weg > 0 ? $weg . ' nicht mehr bei Ihnen' : '']);
         if (!$nummern) throw new \InvalidArgumentException($rest ? 'Niemand übergeben: ' . implode(', ', $rest) . '.' : 'Bitte zuerst Patienten anhaken.');
         if (count($nummern) > self::MAX) throw new \InvalidArgumentException('Bitte höchstens ' . self::MAX . ' Patienten auf einmal.');
-        $id = self::ablegen($k, $ziel, $anlass, $wer, $nummern, $abstand);
+        $id = self::ablegen($k, $ziel, $anlass, $wer, $nummern, $abstand); if (($f = self::anlassFuer($k)[$anlass] ?? '') !== '') self::gegeben($k, $f, $wen, $wer);
         $dabei = ['kennung' => $id, 'kennungen' => $wen];
         return (count($nummern) === 1 ? 'Ein Patient geht' : count($nummern) . ' Patienten gehen') . ['recall' => ' in den Recall', 'anruf' => ' auf die Anrufliste', 'beide' => ' in den Recall oder auf die Anrufliste'][$ziel] . ($bis === '' ? '. Das Ergebnis steht dort in etwa einer Minute.' : '. Das Ergebnis steht oben auf der Seite, wenn Sie sie in etwa einer Minute neu laden.') . ($rest ? ' Nicht dabei: ' . implode(', ', $rest) . '.' : '');
+    }
+    /** Angehakte bei einem Anlass mit Abstand: wie „für alle“ merken. @param list<string> $kennungen */
+    private static function gegeben(\PraxisherzModul $k, string $fuer, array $kennungen, string $wer): void {
+        $paket = Patienten::paket(); $leute = Personen::alle(); $l = []; if ($paket === null) return;
+        foreach ($kennungen as $n) if (($p = Patienten::eins($k, $n)) !== null && ($x = Abstand::fuer($paket, $p, $fuer, Personen::alter($leute[(string)$p['nr']]['geburt'] ?? ''))) !== null) $l[$n] = $x[1];
+        Abstand::gegeben($k, $fuer, $l, $wer);
     }
     /** @param list<string> $nummern @param array<array-key, array{0:string,1:string,2:string}> $abstand @param list<string> $nur höchstens anpassen, nicht vormerken @return string Kennung */
     private static function ablegen(\PraxisherzModul $k, string $ziel, int $anlass, string $wer, array $nummern, array $abstand, array $nur = []): string {
@@ -73,11 +79,12 @@ final class Uebergabe {
     public static function alle(\PraxisherzModul $k, string $fuer, string $wer): string {
         if (!self::darf($k)) throw new \InvalidArgumentException('Dafür fehlt das Recht für den Recall.');
         $anlass = array_search($fuer, self::anlassFuer($k), true); if ($anlass === false) throw new \InvalidArgumentException('Im Recall fehlt der Anlass dazu.');
-        $d = Abstand::eingeschriebene($k, $fuer); $heute = Quartal::heute(); $abstand = []; $termin = 0;
-        foreach ($d['liste'] as $x) if ($x['termin'] !== '' && $x['naechste'] <= $heute) $termin++; else $abstand[$x['nr']] = $x['abstand'];
+        $d = Abstand::eingeschriebene($k, $fuer); $heute = Quartal::heute(); $abstand = $letzte = []; $termin = 0;
+        foreach ($d['liste'] as $x) if ($x['termin'] !== '' && $x['naechste'] <= $heute) $termin++; else { $abstand[$x['nr']] = $x['abstand']; $letzte[$x['kennung']] = $x['abstand'][1]; }
         if (!$abstand) throw new \InvalidArgumentException('Niemand zum Vormerken.');
         $nur = array_map('strval', array_keys($d['ausgetreten'])); $n = count($abstand);
         foreach (array_chunk($abstand + $d['ausgetreten'], self::ALLE_MAX, true) as $teil) self::ablegen($k, 'recall', $anlass, $wer, $l = array_map('strval', array_keys($teil)), $teil, array_values(array_intersect($nur, $l)));
+        Abstand::gegeben($k, $fuer, $letzte, $wer);
         return ($n === 1 ? 'Ein Patient geht' : Zahl::tausend($n) . ' Patienten gehen') . ' in den Recall. Das Ergebnis steht dort in etwa einer Minute.' . ($termin > 0 ? ' Nicht dabei: ' . $termin . ' mit künftigem Termin.' : '');
     }
 }

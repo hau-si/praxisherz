@@ -234,6 +234,26 @@ class Patienten(Auswertung):
             self.breite(s)
         self.assertEqual(self.fehler, [])
 
+    def test_laut_patient(self):
+        """Vorarzt und Vorsorge in anderen Praxen: beim Patienten eintragen, ändern und wieder löschen; am Handy passt alles."""
+        s = self.seite('/patienten?b=quartal')
+        s.click('.aw-laut summary')
+        s.fill('.aw-laut input[name=checkup]', '03/2025')
+        s.select_option('.aw-laut select[name=darm]', 'ja')
+        s.click('.aw-laut form button')
+        s.wait_for_selector('.aw-laut li:has-text("03/2025")')
+        weg = s.url.removeprefix(self.url)
+        s = self.seite(weg, 390)
+        s.click('.aw-laut summary')
+        self.breite(s)
+        if os.environ.get('PH_BILDER'):
+            s.locator('.aw-laut').screenshot(path=os.environ['PH_BILDER'] + '/laut-patient-390.png')
+        s.fill('.aw-laut input[name=checkup]', '')
+        s.select_option('.aw-laut select[name=darm]', '')
+        s.click('.aw-laut form button')
+        s.wait_for_selector('.aw-laut:has-text("Noch nichts bekannt")')
+        self.assertEqual(self.fehler, [])
+
     def test_suche(self):
         s = self.seite('/patienten?b=quartal')
         s.fill('.aw-patsuche input', 'Beispiel')

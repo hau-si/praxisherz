@@ -2,11 +2,14 @@
 declare(strict_types=1);
 namespace PraxisherzAuswertung;
 
-/** Listen → Chroniker: vier Gruppen als Schalter, je Zeile Geprüft, Ausblenden, Aufgabe und Akte, dazu Drucken und CSV. Woher eine Zeile kommt, sagt die Regel; hier wird nichts neu entschieden. */
+/** Listen → Chroniker: fünf Gruppen als Schalter, je Zeile Geprüft, Ausblenden, Aufgabe und Akte, dazu Drucken und CSV. Woher eine Zeile kommt, sagt die Regel; hier wird nichts neu entschieden. */
 final class ChronikerListe extends PatientenAnsicht {
     /** Gruppe → [Name, Satz für einen Patienten, Satz für mehrere] */
     public const GRUPPEN = ['kontakt' => ['Noch ein Kontakt nötig', 'Bei einem Patienten fehlt noch ein Kontakt', 'Bei %s Patienten fehlt noch ein Kontakt'], 'weg' => ['Nicht da', 'Ein Patient war sonst regelmäßig hier, in diesem Quartal noch nicht', '%s Patienten waren sonst regelmäßig hier, in diesem Quartal noch nicht'],
-        'fehlt' => ['Ziffer fehlt', 'Bei einem Patienten steht die Chronikerziffer noch nicht', 'Bei %s Patienten steht die Chronikerziffer noch nicht'], 'pruefen' => ['Bitte prüfen', 'Bei einem Patienten passt etwas zur Chronikerziffer nicht', 'Bei %s Patienten passt etwas zur Chronikerziffer nicht']];
+        'fehlt' => ['Ziffer fehlt', 'Bei einem Patienten steht die Chronikerziffer noch nicht', 'Bei %s Patienten steht die Chronikerziffer noch nicht'], 'pruefen' => ['Bitte prüfen', 'Bei einem Patienten passt etwas zur Chronikerziffer nicht', 'Bei %s Patienten passt etwas zur Chronikerziffer nicht'],
+        'mittel' => ['Nur ein Dauermittel?', 'Bei einem Patienten käme statt der 03000 die 03100 infrage', 'Bei %s Patienten käme statt der 03000 die 03100 infrage']];
+    /** Fragen zur 03100 bei nur einer Dauerkrankheit: nur hier, nie als Zahl an anderer Stelle */
+    private const MITTEL = ['ebm-versorgung-pruefen', 'ebm-versorgung-wieder'];
     private const ZEIGEN = 300;
 
     /**
@@ -17,8 +20,8 @@ final class ChronikerListe extends PatientenAnsicht {
         $aus = array_fill_keys(array_keys(self::GRUPPEN), []);
         foreach (Patienten::treffer($k, $q) as $n => $x) {
             $da = [];
-            foreach ($x['alle'] as $h) if (str_contains($h['kennung'], 'chroniker')) {
-                $g = $h['kennung'] === 'chroniker-nicht-da' ? ['weg'] : (str_starts_with($h['kennung'], 'chroniker-kontakt-') ? (in_array($h['kennung'], ['chroniker-kontakt-drei', 'chroniker-kontakt-h'], true) ? ['kontakt', 'weg'] : ['kontakt']) : (in_array($h['gruppe'], ['nachtrag', 'potenzial'], true) ? ['fehlt'] : ['pruefen']));
+            foreach ($x['alle'] as $h) if (str_contains($h['kennung'], 'chroniker') || in_array($h['kennung'], self::MITTEL, true)) {
+                $g = in_array($h['kennung'], self::MITTEL, true) ? ['mittel'] : ($h['kennung'] === 'chroniker-nicht-da' ? ['weg'] : (str_starts_with($h['kennung'], 'chroniker-kontakt-') ? (in_array($h['kennung'], ['chroniker-kontakt-drei', 'chroniker-kontakt-h'], true) ? ['kontakt', 'weg'] : ['kontakt']) : (in_array($h['gruppe'], ['nachtrag', 'potenzial'], true) ? ['fehlt'] : ['pruefen'])));
                 foreach ($g as $y) if (!isset($da[$y])) { $da[$y] = true; $aus[$y][] = ['kennung' => (string)$n, 'nr' => $x['nr'], 'zuletzt' => $x['tag'], 'h' => $h, 'raus' => Auslassen::frage($x['nr'], $h)]; }
             }
         }
@@ -47,6 +50,7 @@ final class ChronikerListe extends PatientenAnsicht {
         $o .= '</nav><div class="kartenkopf"><h2>' . self::GRUPPEN[$g][0] . '</h2>' . \PraxisherzModul::hilfe(Chronikerregeln::satz() . " Anrufe zählen nur als Kontakt im Quartal." . self::hzv() . ($tm ? '' : "\n\nOb ein Termin eingetragen ist, weiß Praxisherz hier nicht.")) . '</div>'
             . '<nav class="vg-chips aw-kein-druck" aria-label="Auswahl"><a class="vg-chip' . ($alt ? ' on' : '') . '" href="' . $u(['sort' => $alt ? '' : 'alt']) . '">Am längsten nicht da zuerst</a>' . Ziffernsuche::ohneTerminChip($ot, $u, []) . '</nav>' . Auslassen::satz($weg[$g], $u(['aus' => !Auslassen::$auch]));
         $o .= Chronikerregeln::karte();
+        if ($g === 'mittel') $o .= '<p class="muted">Praxisherz sieht keine Medikamente und nicht jede Krankheit. Bitte in der Akte nachsehen: Gibt es nur diese eine Dauerkrankheit und dafür nur ein Dauermittel?</p>';
         if ($n === 0) return $o . \PraxisherzModul::leer('haken', 'Niemand in dieser Gruppe.');
         $o .= '<p>' . ($n === 1 ? self::GRUPPEN[$g][1] : sprintf(self::GRUPPEN[$g][2], Zahl::tausend($n))) . '. ' . (in_array($g, ['kontakt', 'weg'], true) ? 'Bitte nur bei medizinischem Anlass einladen.' : self::FEST) . '</p>'
             . '<p class="aw-raus"><button type="button" class="secondary mit-icon" data-print>' . self::ico('drucken') . 'Drucken</button> <a class="button secondary mit-icon" href="' . $u([], '/patienten/chroniker.csv') . '" download>' . self::ico('export') . 'Als Tabelle (CSV)</a></p>';

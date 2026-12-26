@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__ . '/hilfe.php';
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require __DIR__ . '/beispiel-patienten.php';
-use PraxisherzAuswertung\{Ansicht, Auslassen, Dmp, DmpListe, Einst, Empfang, Patienten, Termine};
+require_once dirname(__DIR__, 3) . '/core/php/Zustaendigkeiten.php';
+use PraxisherzAuswertung\{Ansicht, Auslassen, ChronikerListe, Dmp, DmpListe, Einst, Empfang, Listenzahlen, Patienten, Termine};
 
 const PLATZ = '0123456789abcdef';
 $dir = einrichten(); file_put_contents("$dir/schluessel/auswertung.key", bin2hex(random_bytes(32))); mkdir("$dir/ap"); mkdir("$dir/kal"); Termine::$austausch = "$dir/kal";
@@ -121,6 +122,18 @@ scheitert(static fn() => Dmp::weiter($k, [$kennung('61204')], 'recall', 'Carla')
 heute('2026-11-18'); check(Dmp::zaehler($k) === 0, 'vorher still'); heute('2026-11-19'); check(Dmp::zaehler($k) === 3, 'ab 19.11.: ' . Dmp::zaehler($k));
 $hin = static fn(array $r = ['patienten' => true]): array => array_values(array_filter(PraxisherzAuswertung\Hinweise::liste($r + ['ansehen' => false, 'einlesen' => false, 'admin' => false, 'patienten' => false], '/auswertung', ['an' => false, 'hinweise' => PLATZ]), static fn(array $h): bool => str_contains($h['link'], 'ohne-termin')));
 check(count($hin()) === 1 && $hin()[0]['zahl'] === 3 && $hin()[0]['text'] === '3 Patienten sind in diesem Quartal noch dran.' && $hin([]) === [], 'Hinweis nur als Zahl und nur mit dem Recht'); Einst::setzen('dmp.zaehler', false); check(Dmp::zaehler($k) === 0 && $hin() === [], 'ausgeschaltet'); Einst::setzen('dmp.zaehler', true);
+
+// ---- Zahlen je Liste für die Zuständigen (Basis): das ganze Quartal, gezählt wie auf der Liste, nie wer
+heute('2026-11-18'); $lz = "$dir/ap/" . Listenzahlen::DATEI; @unlink($lz); Listenzahlen::melden($k); $roh = (string)file_get_contents($lz); $d = json_decode($roh, true);
+check($d['format'] === 1 && $d['zeit'] === PraxisherzAuswertung\Quartal::jetzt() && $d['zahlen']['dmp-ohne-termin'] === 3 && in_array('nachmelden', $d['listen'], true), 'Zahlen auch vor den letzten sechs Wochen: ' . $roh);
+check(preg_match('/61[0-9]{3}|Muster|asthma|khk/i', $roh) === 0 && array_filter($d['zahlen'], static fn(mixed $n): bool => !is_int($n)) === [] && array_diff(array_keys($d['zahlen']), [...array_keys(Praxisherz\Core\Zustaendigkeiten::LISTEN), 'vorsorge-haut']) === [], 'nur feste Kennungen und Zahlen');
+check(array_diff($d['listen'], array_keys(Praxisherz\Core\Zustaendigkeiten::LISTEN)) === [] && (fileperms($lz) & 0777) === 0660 && glob("$dir/ap/.zust*") === [], 'die Basis kennt jede Liste');
+check($d['zahlen']['chroniker-kontakt'] === count(array_filter(ChronikerListe::gruppen($k, '2026-4')['kontakt'], static fn(array $x): bool => !$x['raus'])), 'Chroniker wie auf der Liste');
+file_put_contents($lz, str_replace('"dmp-ohne-termin":3', '"dmp-ohne-termin":4', $roh)); Listenzahlen::melden($k); check(json_decode((string)file_get_contents($lz), true)['zahlen']['dmp-ohne-termin'] === 4, 'ohne Änderung höchstens einmal je Stunde');
+Listenzahlen::melden($k, true); check(file_get_contents($lz) === $roh, 'nach einer Aktion sofort'); heute('2026-11-19'); Listenzahlen::melden($k); check(json_decode((string)file_get_contents($lz), true)['zeit'] > $d['zeit'], 'neuer Tag');
+$zeigt = array_filter(PraxisherzAuswertung\Hinweise::liste(['patienten' => true, 'ansehen' => false, 'einlesen' => false, 'admin' => false], '/auswertung', ['an' => false, 'hinweise' => PLATZ], ['dmp-ohne-termin']), static fn(array $h): bool => str_contains($h['link'], 'ohne-termin'));
+check(count($hin()) === 1 && $zeigt === [], 'wer die Zahl über seine Zuständigkeit sieht, bekommt keinen zweiten Hinweis');
+check(str_contains((string)file_get_contents(dirname(__DIR__) . '/lib/haken.php'), 'Listenzahlen::melden(aw_modul(), true);'), 'auch aus dem Pflege-Dienst');
 
 // ---- Termine nicht bekannt: zu alt, ausgeschaltet
 heute('2026-11-24'); check(Dmp::ohneTermine() === '', 'sieben Tage alt geht noch'); heute('2026-11-25'); check(Dmp::ohneTermine() === 'alt' && str_contains(DmpListe::zeigen($k), 'Termine sind nicht bekannt.') && str_contains(DmpListe::csv($k)[0], 'Termine sind nicht bekannt'), 'Sicherung zu alt'); heute('2026-11-18');

@@ -511,6 +511,248 @@
     ]
    },
    {
+    "nur": {
+     "versicherung": [
+      "gesetzlich"
+     ]
+    },
+    "id": "chronkrank",
+    "typ": "janein",
+    "frage": "Haben Sie eine Krankheit, wegen der Sie regelmäßig zum Hausarzt müssen?",
+    "hilfe": "Zum Beispiel Bluthochdruck, Diabetes oder Asthma",
+    "kurz": "Dauerkrank",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "nur": {
+     "versicherung": [
+      "gesetzlich"
+     ]
+    },
+    "id": "vorarzt",
+    "typ": "auswahl",
+    "frage": "Waren Sie deswegen in den letzten 12 Monaten in einer anderen Hausarztpraxis als unserer?",
+    "hilfe": "Auch bei Ihrem bisherigen Hausarzt. Bei Kindern zählt auch der Kinderarzt.",
+    "kurz": "Andere Hausarztpraxis in 12 Monaten",
+    "optionen": [
+     {
+      "text": "Ja, etwa alle drei Monate oder öfter",
+      "punkte": 0
+     },
+     {
+      "text": "Ja, aber seltener",
+      "punkte": 0
+     },
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Weiß nicht",
+      "punkte": 0
+     }
+    ],
+    "wenn": {
+     "id": "chronkrank",
+     "wert": "ja"
+    },
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "nur": {
+     "versicherung": [
+      "gesetzlich"
+     ]
+    },
+    "id": "vorarztname",
+    "typ": "text",
+    "frage": "Welche Praxis war das, und wann waren Sie zuletzt dort?",
+    "hilfe": "Name, Ort und Monat, soweit Sie es wissen",
+    "kurz": "dort",
+    "wenn": {
+     "id": "vorarzt",
+     "wert": 0
+    },
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "nur": {
+     "alter_min": 18,
+     "versicherung": [
+      "gesetzlich"
+     ]
+    },
+    "id": "checkup",
+    "typ": "auswahl",
+    "frage": "Wann war Ihre letzte Gesundheitsuntersuchung (Check-up)?",
+    "hilfe": "Vorsorge beim Hausarzt mit Untersuchung und Gespräch, meist auch mit Blutabnahme",
+    "kurz": "Gesundheitsuntersuchung",
+    "optionen": [
+     {
+      "text": "Dieses Jahr",
+      "punkte": 0
+     },
+     {
+      "text": "Letztes Jahr",
+      "punkte": 0
+     },
+     {
+      "text": "Vorletztes Jahr",
+      "punkte": 0
+     },
+     {
+      "text": "Länger her",
+      "punkte": 0
+     },
+     {
+      "text": "Noch nie",
+      "punkte": 0
+     },
+     {
+      "text": "Weiß nicht",
+      "punkte": 0
+     }
+    ],
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "nur": {
+     "alter_min": 35,
+     "versicherung": [
+      "gesetzlich"
+     ]
+    },
+    "id": "hautkrebs",
+    "typ": "auswahl",
+    "frage": "Wann war Ihre letzte Hautkrebs-Vorsorge?",
+    "hilfe": "Auch beim Hautarzt",
+    "kurz": "Hautkrebs-Vorsorge",
+    "optionen": [
+     {
+      "text": "Dieses Jahr",
+      "punkte": 0
+     },
+     {
+      "text": "Letztes Jahr",
+      "punkte": 0
+     },
+     {
+      "text": "Vorletztes Jahr",
+      "punkte": 0
+     },
+     {
+      "text": "Länger her",
+      "punkte": 0
+     },
+     {
+      "text": "Noch nie",
+      "punkte": 0
+     },
+     {
+      "text": "Weiß nicht",
+      "punkte": 0
+     }
+    ],
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "nur": {
+     "alter_min": 50,
+     "versicherung": [
+      "gesetzlich"
+     ]
+    },
+    "id": "darmberat",
+    "typ": "auswahl",
+    "frage": "Hat Sie schon einmal ein Arzt zur Darmkrebs-Früherkennung beraten?",
+    "kurz": "Beratung Darmkrebs-Früherkennung",
+    "optionen": [
+     {
+      "text": "Ja",
+      "punkte": 0
+     },
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Weiß nicht",
+      "punkte": 0
+     }
+    ],
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "nur": {
+     "alter_min": 50,
+     "versicherung": [
+      "gesetzlich"
+     ]
+    },
+    "id": "darmspieg",
+    "typ": "auswahl",
+    "frage": "Hatten Sie schon eine Darmspiegelung?",
+    "kurz": "Darmspiegelung",
+    "optionen": [
+     {
+      "text": "Ja, in den letzten 10 Jahren",
+      "punkte": 0
+     },
+     {
+      "text": "Ja, länger her",
+      "punkte": 0
+     },
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Weiß nicht",
+      "punkte": 0
+     }
+    ],
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "nur": {
+     "geschlecht": [
+      "m"
+     ],
+     "alter_min": 65,
+     "versicherung": [
+      "gesetzlich"
+     ]
+    },
+    "id": "aorta",
+    "typ": "auswahl",
+    "frage": "Wurde Ihre Bauchschlagader schon einmal mit Ultraschall untersucht?",
+    "hilfe": "Vorsorge für Männer ab 65 Jahren",
+    "kurz": "Ultraschall Bauchschlagader",
+    "optionen": [
+     {
+      "text": "Ja",
+      "punkte": 0
+     },
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Weiß nicht",
+      "punkte": 0
+     }
+    ],
+    "pflicht": false,
+    "akte": true
+   },
+   {
     "id": "schw",
     "typ": "auswahl",
     "frage": "Sind Sie schwanger oder könnten Sie schwanger sein?",
@@ -738,6 +980,74 @@
      },
      "bmi": {
       "frage": "BMI"
+     },
+     "chronkrank": {
+      "frage": "Do you have an illness for which you need to see your family doctor regularly?",
+      "hilfe": "For example high blood pressure, diabetes or asthma"
+     },
+     "vorarzt": {
+      "frage": "In the last 12 months, have you been to a family doctor’s practice (GP) other than ours for this?",
+      "hilfe": "This includes your previous family doctor. For children, a paediatrician counts too.",
+      "optionen": [
+       "Yes, about every three months or more often",
+       "Yes, but less often",
+       "No",
+       "I don’t know"
+      ]
+     },
+     "vorarztname": {
+      "frage": "Which practice was it, and when were you last there?",
+      "hilfe": "Name, town and month, as far as you know"
+     },
+     "checkup": {
+      "frage": "When was your last general health check (“Gesundheitsuntersuchung”, check-up)?",
+      "hilfe": "Preventive appointment with your family doctor with an examination and a talk, usually also a blood test",
+      "optionen": [
+       "This year",
+       "Last year",
+       "The year before last",
+       "Longer ago",
+       "Never",
+       "I don’t know"
+      ]
+     },
+     "hautkrebs": {
+      "frage": "When was your last skin cancer screening?",
+      "hilfe": "At a dermatologist counts too",
+      "optionen": [
+       "This year",
+       "Last year",
+       "The year before last",
+       "Longer ago",
+       "Never",
+       "I don’t know"
+      ]
+     },
+     "darmberat": {
+      "frage": "Has a doctor ever advised you about bowel cancer screening?",
+      "optionen": [
+       "Yes",
+       "No",
+       "I don’t know"
+      ]
+     },
+     "darmspieg": {
+      "frage": "Have you ever had a colonoscopy?",
+      "optionen": [
+       "Yes, in the last 10 years",
+       "Yes, longer ago",
+       "No",
+       "I don’t know"
+      ]
+     },
+     "aorta": {
+      "frage": "Has your abdominal aorta ever been examined by ultrasound?",
+      "hilfe": "Screening for men aged 65 and over",
+      "optionen": [
+       "Yes",
+       "No",
+       "I don’t know"
+      ]
      }
     }
    },
@@ -910,6 +1220,74 @@
      },
      "bmi": {
       "frage": "ІМТ"
+     },
+     "chronkrank": {
+      "frage": "Чи маєте Ви захворювання, через яке Вам потрібно регулярно відвідувати сімейного лікаря?",
+      "hilfe": "Наприклад, високий артеріальний тиск, діабет або астма"
+     },
+     "vorarzt": {
+      "frage": "Чи були Ви з цього приводу протягом останніх 12 місяців в іншій практиці сімейного лікаря, не в нашій?",
+      "hilfe": "Також у Вашого попереднього сімейного лікаря. Для дітей враховується також педіатр.",
+      "optionen": [
+       "Так, приблизно кожні три місяці або частіше",
+       "Так, але рідше",
+       "Ні",
+       "Не знаю"
+      ]
+     },
+     "vorarztname": {
+      "frage": "Яка це була практика і коли Ви були там востаннє?",
+      "hilfe": "Назва, місто та місяць, наскільки Ви знаєте"
+     },
+     "checkup": {
+      "frage": "Коли був Ваш останній профілактичний огляд (Gesundheitsuntersuchung, Check-up)?",
+      "hilfe": "Профілактика в сімейного лікаря: огляд і розмова, зазвичай також аналіз крові",
+      "optionen": [
+       "Цього року",
+       "Минулого року",
+       "Позаминулого року",
+       "Давніше",
+       "Ще ніколи",
+       "Не знаю"
+      ]
+     },
+     "hautkrebs": {
+      "frage": "Коли був Ваш останній огляд для раннього виявлення раку шкіри?",
+      "hilfe": "Також у дерматолога",
+      "optionen": [
+       "Цього року",
+       "Минулого року",
+       "Позаминулого року",
+       "Давніше",
+       "Ще ніколи",
+       "Не знаю"
+      ]
+     },
+     "darmberat": {
+      "frage": "Чи консультував Вас коли-небудь лікар щодо раннього виявлення раку кишечника?",
+      "optionen": [
+       "Так",
+       "Ні",
+       "Не знаю"
+      ]
+     },
+     "darmspieg": {
+      "frage": "Чи робили Вам коли-небудь колоноскопію?",
+      "optionen": [
+       "Так, за останні 10 років",
+       "Так, давніше",
+       "Ні",
+       "Не знаю"
+      ]
+     },
+     "aorta": {
+      "frage": "Чи обстежували Вам коли-небудь черевну аорту за допомогою УЗД?",
+      "hilfe": "Профілактика для чоловіків від 65 років",
+      "optionen": [
+       "Так",
+       "Ні",
+       "Не знаю"
+      ]
      }
     }
    }

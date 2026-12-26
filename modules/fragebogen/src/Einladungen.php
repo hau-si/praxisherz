@@ -474,7 +474,7 @@ final class Einladungen {
         if ($e['status'] === 'zurueckgezogen' && (int)$e['weg_offen'] === 1) throw new \InvalidArgumentException('Die Einladung wird gerade aus dem Briefkasten entfernt. Bitte in einer Minute erneut.');
         if ((int)$e['warn'] === Warnzeichen::OFFEN) throw new \InvalidArgumentException('Hier ist ein Warnzeichen angegeben. Löschen geht erst, wenn eine Ärztin oder ein Arzt „Gesehen“ getippt hat.');
         Datenschutz::verworfen($e);
-        if ($e['status'] === 'ausgefuellt') Vertrag::zuruecknehmen($e);      // vor der Ablage verworfen: gilt auch an der Kasse nicht mehr
+        if ($e['status'] === 'ausgefuellt') { Vertrag::zuruecknehmen($e); Vorsorge::zuruecknehmen($e); }      // vor der Ablage verworfen: gilt auch an der Kasse und in der Auswertung nicht mehr
         Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$id]);
     }
 
@@ -650,6 +650,7 @@ final class Einladungen {
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), Warnzeichen::stand($e['bogen'], $inhalt), $e['id']]);
         $e['ausgefuellt'] = $zeit;
         if ($gebOk === 1) { Rechnungsversand::melden($e, $inhalt); Vertrag::melden(['geb_ok' => 1] + $e, $inhalt); Zentral::meldenMerken($e, $inhalt); }   // Versandwahl an Kasse und Verzeichnis; bei falschem Geburtsdatum erst nach der Freigabe
+        if ($gebOk === 1) Vorsorge::melden(['geb_ok' => 1, 'ausgefuellt' => $zeit] + $e, $inhalt);
         if ($gebOk !== 0) Lehranmeldung::melden($e, $inhalt);     // ohne Geburtsdatum (Lehrpraxis) gleich, sonst nur bei passendem
         if ($gebOk === -1) self::nameAusBogen($e['id'], $e, $inhalt);
     }
@@ -695,7 +696,7 @@ final class Einladungen {
         if ($gebOk === 0) return;
         foreach ($neu as [$id, $hier]) {
             if (($x = self::eins($id)) === null) continue;
-            if ($gebOk === 1) { Rechnungsversand::melden($x, $hier); Vertrag::melden($x, $hier); Zentral::meldenMerken($x, $hier); }
+            if ($gebOk === 1) { Rechnungsversand::melden($x, $hier); Vertrag::melden($x, $hier); Zentral::meldenMerken($x, $hier); Vorsorge::melden($x, $hier); }
             Lehranmeldung::melden($x, $hier);
             if ($gebOk === -1) self::nameAusBogen($id, $x, $hier);
         }

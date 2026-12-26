@@ -5,6 +5,7 @@ main.modul .card { margin: 0 0 16px; }
 .z { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Quartal wählen */
 .aw-zeit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 16px; } .aw-zeit p { margin: 0; font-size: 14px; } .aw-zeit .aw-stand { margin-left: auto; }
+.aw-sprung { margin: 0 0 16px; } .aw-sprung .vg-chip { padding: 5px 13px; font-size: 13px; text-decoration: none; }
 .aw-zeit .vg-chip, .aw-wer .vg-chip, .aw-filter .vg-chip, .aw-aelter .vg-chip { padding: 5px 13px; font-size: 13px; } .aw-zeit .vg-chip.on { font-size: 14px; }
 .aw-aelter { position: relative; } .aw-aelter > summary { display: inline-block; list-style: none; cursor: pointer; } .aw-aelter > summary::-webkit-details-marker { display: none; } .aw-aelter[open] > .vg-chips { margin-top: 6px; }
 .vg-chips .aw-aelter > summary.vg-chip, .aw-aelter > summary.vg-chip { border-radius: 999px; background: #eef4f1; color: #315f53; font-weight: 700; }

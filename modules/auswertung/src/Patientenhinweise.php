@@ -14,6 +14,7 @@ namespace PraxisherzAuswertung;
  *           Kontaktart = persoenlich|video|telefon|angehoerige|keiner|termin (ein Termin allein ist nicht sicher und zählt wie unbekannt); gesichert = im Fall steht irgendeine gesicherte Diagnose (auch eine, die nicht mitgeliefert wird)
  *   dauer?  [[ICD, Sicherheit]] · letzte? {Ziffer: Monat oder die letzten zwei Monate} · hzv? [[Vertrag, Stand, Quartal]], Stand = aktiv (seit diesem Quartal) | vertretung
  *           (woanders eingeschrieben) | bestaetigt (Vertrag läuft, zuletzt in diesem Quartal bestätigt: nur „noch nicht da“, nie eine Frage nach Ziffern); fehlt = nicht bekannt, leer = nicht eingeschrieben · dmp? [[Programm, Quartal]]
+ *   bogen? Angaben des Patienten zu Vorarzt und Vorsorge (Bogenangaben)
  *   geburt? JJJJ-MM-TT · geschlecht? m|w (oder male|female) · heim? bool · kasse_hzv? bool (die Kasse hat hier einen HZV-Vertrag)
  * Einstellungen der Praxis:
  *   ab_quartal  ältestes Quartal, dessen Fälle vollständig mitgeliefert werden · seit  Monat JJJJ-MM, so weit reicht „letzte“ zurück
@@ -27,7 +28,7 @@ final class Patientenhinweise {
     private const BRAUCHT = ['kontaktart', 'diagnosen', 'einschreibung', 'heim', 'dmp', 'qualifikation', 'goae_blut', 'goae_weg', 'zone', 'kasse', 'weg'];
     private const ZEITRAUM = ['tag', 'quartal', '4quartale', '5quartale', 'kalenderjahr', '2kalenderjahre', '3kalenderjahre', '24monate', '36monate', 'saison', 'vorsaison', 'jemals'];
     private const WENN = ['zeitraum', 'ganzer_tag', 'hat', 'hat_nicht', 'jemals_ohne', 'vorquartal_hat', 'vorquartal_ohne', 'vorher', 'vorher_ohne', 'zusammen', 'verschiedene', 'mehr_als', 'andere_als', 'alter_ab', 'alter_bis', 'alter_je_ziffer', 'nicht_wenn',
-        'geschlecht', 'diagnose', 'diagnose_nicht', 'diagnose_fehlt', 'diagnose_vorher', 'diagnose_auch', 'diagnose_neu', 'diagnose_quartale_min', 'diagnose_sicherheit', 'diagnose_nicht_sicherheit', 'diagnose_zeitraum', 'diagnose_dauer', 'kontakte_min', 'kontakte_max', 'kontakte_persoenlich_min', 'kontakte_persoenlich_max',
+        'geschlecht', 'diagnose', 'diagnose_nicht', 'diagnose_fehlt', 'diagnose_vorher', 'diagnose_auch', 'diagnose_neu', 'diagnose_quartale_min', 'diagnose_sicherheit', 'diagnose_nicht_sicherheit', 'diagnose_zeitraum', 'diagnose_dauer', 'kontakte_min', 'kontakte_max', 'kontakte_persoenlich_min', 'kontakte_persoenlich_max', 'kontakte_gesehen_min', 'kontakte_gesehen_max', 'diagnose_arten',
         'kontakte_nur_telefon', 'quartale_mit_kontakt_min', 'quartale_mit_kontakt_max', 'quartale_mit_ziffer', 'eingeschrieben', 'kasse_mit_hzv', 'heim', 'qualifikation_fehlt', 'quartal_fertig',
         'zusatz', 'neu_hier', 'quartale_hier_min', 'quartale_hier_max', 'alter_offen', 'kontakt_ersatz', 'serie', 'alter_monate_ab', 'alter_monate_bis', 'alter_ueber_je_ziffer', 'tag_von', 'tag_bis', 'monate', 'abgerechnet_ueber', 'schein', 'grenzen'];
     private const TREFFER = ['andere_als', 'hat', 'zusammen', 'verschiedene', 'mehr_als', 'alter_je_ziffer', 'alter_ueber_je_ziffer', 'serie', 'grenzen'];
@@ -129,8 +130,9 @@ final class Patientenhinweise {
     }
     /** Ohne den Buchstaben einer Impfziffer. So genau kennt „letzte“ sie nur: Der Agent zählt bei der KV alle Dosen einer Impfung zusammen. */
     private static function grob(string $n): string { return preg_match(self::IMPFUNG, $n) === 1 ? substr($n, 0, 5) : $n; }
-    /** Reicht „letzte“ des Pakets für diese Ziffer? Bei der KV genügt irgendeine Dosis derselben Impfung; die Zusätze V bis Z laufen nie über die HZV. */
+    /** Reicht „letzte“ des Pakets für diese Ziffer? Bei der KV genügt irgendeine Dosis derselben Impfung; die Zusätze V bis Z laufen nie über die HZV. Ziffern unter fünf Stellen gibt es nur in der HZV, dort deckt „01640“ auch die „1640“. */
     public static function gedeckt(array $letzte, string $z, string $system): bool {
+        if ($system === 'ebm' && preg_match('/^\d{1,4}[A-Z]?$/D', $z) === 1) $system = 'hzv';
         $n = self::norm($z, $system); $grob = $system === 'ebm' || preg_match('/^8[89]\d{3}[V-Z]$/D', $n) === 1;
         foreach ($letzte as $x) { $x = self::norm((string)$x, $system); if ($x === $n || ($grob && self::grob($x) === self::grob($n))) return true; }
         return false;
@@ -229,6 +231,10 @@ final class Patientenhinweise {
             } elseif (!$kasse || (isset($w['eingeschrieben']) && (!$bekannt || $w['eingeschrieben'] !== (bool)$vertraege || (!$vertraege && $wohl))) || !self::passt($r, $vertraege)) continue;
             $t = $this->trifft($r, $w);
             if ($t !== null && isset($r['teile'])) { $r['teile'] = array_filter($r['teile'], fn(array $x): bool => $this->trifft($r, $x['wenn']) !== null); if (!$r['teile']) $t = null; else $r['um'] = array_values(array_unique(array_merge(...array_column($r['teile'], 'ziffern')))); }
+            // Hausarztwechsel: Der Patient hat es schon beantwortet
+            if ($t !== null && in_array($r['kennung'], Bogenangaben::WECHSEL, true) && ($v = Bogenangaben::vorarzt($this->p, Quartal::beginn($this->q[3]))) !== '') { if ($v === 'nein') $t = null; else $this->saetze[] = Bogenangaben::satz($this->p, 'vorarzt'); }
+            // Ob nach einer Darmspiegelung ein Test sinnvoll ist, entscheidet der Arzt: nur dazusagen
+            if ($t !== null && $r['kennung'] === 'ebm-darm-test' && ($s = Bogenangaben::satz($this->p, 'spiegelung')) !== '') $this->saetze[] = $s;
             if ($t !== null) $aus[$r['kennung']] = [$r, $t, implode(' · ', $this->saetze)];
         }
         foreach ($aus as $k => [$r]) foreach ($r['unter'] ?? [] as $o) if (isset($aus[$o]) && (!isset($r['wenn']['grenzen']) || self::enthalten($aus[$k][1], $aus[$o][1]))) { unset($aus[$k]); break; }
@@ -390,6 +396,8 @@ final class Patientenhinweise {
             'kontakte_max' => count($this->alleTage()) <= $v,
             'kontakte_persoenlich_min' => $this->persoenlich($r, true) >= $v,
             'kontakte_persoenlich_max' => ($n = $this->persoenlich($r, false)) === null ? null : $n <= $v,
+            'kontakte_gesehen_min' => $this->persoenlich($r, true, ['persoenlich', 'video']) >= $v,
+            'kontakte_gesehen_max' => ($n = $this->persoenlich($r, false, ['persoenlich', 'video'])) === null ? null : $n <= $v,
             'kontakte_nur_telefon' => $this->nurTelefon($r) === $v,
             'quartale_mit_kontakt_min' => $this->quartaleMit($r, true) >= $v,
             'quartale_mit_kontakt_max' => $this->geliefert(Quartal::beginn($this->q[3])) ? $this->quartaleMit($r, false) <= $v : null,
@@ -402,6 +410,7 @@ final class Patientenhinweise {
             'diagnose' => isset($w['diagnose_dauer']) ? ($this->steht($v, 'G', [], true) ? true : ($this->gefragt($v) ? false : null)) : (isset($w['diagnose_quartale_min']) ? $this->diagnoseQuartale($v, $w['diagnose_sicherheit'], [0, 1, 2, 3]) >= $w['diagnose_quartale_min'] : $this->diagnose($v, $w['diagnose_sicherheit'], 0)),
             'diagnose_auch' => $this->diagnose($v, $w['diagnose_sicherheit'], 0),
             'diagnose_neu' => $this->diagnoseNeu($w['diagnose'], $v),
+            'diagnose_arten' => $this->diagnoseArten($v),
             'diagnose_nicht' => $this->diagnoseUeberall($v, $w['diagnose_nicht_sicherheit'] ?? null),
             'diagnose_fehlt' => $this->nicht($v === '*' ? $this->irgendeine($w) : $this->diagnose($v, $w['diagnose_sicherheit'], ($w['diagnose_zeitraum'] ?? '') === 'vorquartal' ? 1 : 0)),
             'diagnose_vorher' => $this->diagnoseQuartale($v, 'G', [1, 2, 3]) >= 2 && (($w['diagnose_zeitraum'] ?? '') !== 'vorquartal' || $this->steht($v, 'G', [1], false)),
@@ -458,8 +467,11 @@ final class Patientenhinweise {
     /** Einträge seit $von bis zum Ende dieses Quartals, ältere nur mit dem Monat; ohne „letzte“, wo der Vertrag zählt, denn dort steht keiner. @return list<array{0:string,1:int,2:string}> */
     private function zwischen(array $je, string $von, bool $letzte = true): array {
         $aus = []; $monate = [];
-        foreach ($je as $s => $l) foreach ($l as $z) foreach ($this->z[$s][$z] ?? [] as $x) if ($x[0] <= $this->ende) { $monate[$z . substr($x[0], 0, 7)] = true; if ($x[3] && $x[0] >= $von) $aus[] = [$x[0], $x[1], $x[2]]; }
-        foreach ($letzte ? $this->letzte($je) : [] as [$z, $m]) if (preg_match(self::IMPFUNG, $z) !== 1 && !isset($monate[$z . $m]) && $m . '-01' >= $von && $m . '-01' <= $this->ende) $aus[] = [$m, 0, $z];
+        foreach ($je as $s => $l) foreach ($l as $z) foreach ($this->z[$s][$z] ?? [] as $x) if ($x[0] <= $this->ende) { $monate[ltrim((string)$z, '0') . '|' . substr($x[0], 0, 7)] = true; if ($x[3] && $x[0] >= $von) $aus[] = [$x[0], $x[1], $x[2]]; }
+        foreach ($letzte ? $this->letzte($je) : [] as [$z, $m]) if (preg_match(self::IMPFUNG, $z) !== 1 && !isset($monate[ltrim($z, '0') . '|' . $m]) && $m . '-01' >= $von && $m . '-01' <= $this->ende) $aus[] = [$m, 0, $z];
+        // Laut Patient in einer anderen Praxis; im selben Jahr hier abgerechnet ist es dieselbe
+        [$m, $z] = $letzte ? Bogenangaben::anderswo($this->p, $je) : ['', ''];
+        if ($m !== '' && $m . '-01' >= $von && $m . '-01' < $this->beginn && !array_filter([...array_column($aus, 0), ...array_column($this->letzte($je), 1)], static fn(string $x): bool => substr($x, 0, 4) === substr($m, 0, 4))) { $aus[] = [$m, 0, $z]; $this->saetze['bogen'] = 'Untersuchung davor laut Patient, in einer anderen Praxis'; }
         return $aus;
     }
     /** @return list<array{0:string,1:string}> [Ziffer, Monat] */
@@ -523,15 +535,16 @@ final class Patientenhinweise {
         $m = (int)substr($tag, 0, 4) * 12 + (int)substr($tag, 5, 2) - 1 - $monate;
         return sprintf('%04d-%02d-%s', intdiv($m, 12), $m % 12 + 1, substr($tag, 8, 2));       // nur zum Vergleichen, der 31. eines kurzen Monats stört nicht
     }
-    private function ohne(array $je, string $zeitraum): ?bool { [$von, $bis] = $this->fenster($zeitraum); return $this->fehlt($je, $von, $bis, $zeitraum === 'jemals'); }
+    private function ohne(array $je, string $zeitraum): ?bool { [$von, $bis] = $this->fenster($zeitraum); return $this->fehlt($je, $von, $bis, $zeitraum === 'jemals', !in_array($zeitraum, ['tag', 'quartal'], true)); }
     /** Steht eine der Ziffern im Zeitraum? Auch nicht abgerechnete Fälle zählen nur bei fehlt(). */
     private function stand(array $je, string $von, string $bis): bool {
         foreach ($je as $s => $l) foreach ($l as $z) foreach ($this->z[$s][$z] ?? [] as $x) if ($x[3] && $x[0] >= $von && $x[0] <= $bis) return true;
         return false;
     }
-    /** Steht keine der Ziffern im Zeitraum? null = so weit zurück liegen keine Zahlen vor. */
-    private function fehlt(array $je, string $von, string $bis, bool $jemals = false): ?bool {
+    /** Steht keine der Ziffern im Zeitraum? null = so weit zurück liegen keine Zahlen vor. $laut = Was laut Patient in einer anderen Praxis war, zählt mit; nie bei Fragen zu einem einzelnen Quartal, da geht es um die eigene Abrechnung. */
+    private function fehlt(array $je, string $von, string $bis, bool $jemals = false, bool $laut = false): ?bool {
         foreach ($je as $s => $l) foreach ($l as $z) foreach ($this->z[$s][$z] ?? [] as $x) if ($x[0] <= $bis && ($jemals || $x[0] >= $von)) return false;
+        if ($laut && (($m = Bogenangaben::anderswo($this->p, $je)[0]) !== '' && $m <= substr($bis, 0, 7) && ($jemals || $m >= substr($von, 0, 7)) || $jemals && Bogenangaben::schon($this->p, $je))) return false;
         if ($von >= $this->beginn) return true;
         foreach ($this->letzte($je) as [, $m]) if ($m <= substr($bis, 0, 7) && ($jemals || $m >= substr($von, 0, 7))) return false;
         if ($this->geliefert($von)) return true;
@@ -580,10 +593,10 @@ final class Patientenhinweise {
     private function kontakte(array $r): int { $t = []; foreach ($r['sys'] as $s) $t += $this->sicher[$s] ?? []; return count($t); }
     /** Tage dieses Quartals, an denen überhaupt etwas steht, gleich in welchem System. */
     private function alleTage(): array { $t = []; foreach ($this->arten as $k => $x) $t[explode('|', $k)[1]] = true; return $t; }
-    /** Tage mit persönlichem Kontakt; bei „höchstens“ null, sobald eine Kontaktart fehlt. */
-    private function persoenlich(array $r, bool $mindestens): ?int {
+    /** Tage mit persönlichem Kontakt (oder einer anderen der genannten Arten); bei „höchstens“ null, sobald eine Kontaktart fehlt. @param list<string> $welche */
+    private function persoenlich(array $r, bool $mindestens, array $welche = ['persoenlich']): ?int {
         $t = [];
-        foreach ($this->arten as $k => [$art, $eigen]) { [$s, $tag] = explode('|', $k); if (!in_array($s, $r['sys'], true) || ($mindestens && !$eigen)) continue; if ($art === null && !$mindestens) return null; if ($art === 'persoenlich') $t[$tag] = true; }
+        foreach ($this->arten as $k => [$art, $eigen]) { [$s, $tag] = explode('|', $k); if (!in_array($s, $r['sys'], true) || ($mindestens && !$eigen)) continue; if ($art === null && !$mindestens) return null; if (in_array($art, $welche, true)) $t[$tag] = true; }
         return count($t);
     }
     private function nurTelefon(array $r): ?bool {
@@ -669,6 +682,20 @@ final class Patientenhinweise {
     private function diagnoseUeberall(string $gruppe, ?string $sicher = null): ?bool { return $this->steht($gruppe, $sicher, [0, 1, 2, 3, 4], true) ? false : ($this->gefragt($gruppe) ? true : null); }
     private function diagnoseQuartale(string $gruppe, string $sicher, array $q): int { return count(array_filter($q, fn(int $n): bool => $this->steht($gruppe, $sicher, [$n], false))); }
     /**
+     * Wie viele verschiedene Krankheiten? Jede Gruppe zählt als eine. „höchstens“: Im Zweifel zählt eine Gruppe mit, auch bei einem Verdacht oder nur als Dauerdiagnose; fehlt eine Gruppe in der Lieferung: null.
+     * „mindestens“: Es zählt nur, was in so vielen der letzten vier Quartale gesichert am Fall steht.
+     */
+    private function diagnoseArten(array $v): ?bool {
+        if (isset($v['hoechstens'])) {
+            if (count(array_filter($v['gruppen'], fn(string $g): bool => $this->steht($g, null, [0, 1, 2, 3], true))) > $v['hoechstens']) return false;
+            return array_filter($v['gruppen'], fn(string $g): bool => !$this->gefragt($g)) ? null : true;
+        }
+        $da = array_values(array_filter($v['gruppen'], fn(string $g): bool => $this->diagnoseQuartale($g, 'G', [0, 1, 2, 3]) >= $v['quartale'])); if (count($da) < $v['mindestens']) return false;
+        $aus = []; foreach ((array)($this->p['faelle'] ?? []) as $f) if ($f['b'] !== 'goae' && in_array($f['q'], array_slice($this->q, 0, 4), true)) foreach ($f['d'] as [$c, $s]) if ($s === 'G') foreach ($da as $g) if (self::icd($c, $this->paket['diagnosegruppen'][$g])) $aus[$c] = true;
+        ksort($aus); $this->saetze[] = 'mehrfach gesichert: ' . implode(', ', array_slice(array_map('strval', array_keys($aus)), 0, 4)) . (count($aus) > 4 ? ' und weitere' : '');
+        return true;
+    }
+    /**
      * Steht die Diagnose erst seit höchstens $n Quartalen da? Im Quartal davor war der Patient hier und sie stand noch nicht gesichert da und nicht als „Zustand nach“; ein Verdacht zählt nicht. Eine Dauerdiagnose, die an keinem Fall
      * steht, sagt nichts über ihr Alter: null.
      */
@@ -691,7 +718,7 @@ final class Patientenhinweise {
     /** Diagnosen, nach denen die eingeschalteten Regeln fragen (für die Vorgaben an den Agent), ohne die gesperrten. @return list<string> */
     public static function diagnoseAnfaenge(array $paket): array {
         $aus = [];
-        foreach (Regelwerk::einzeln([...$paket['regeln'], ...self::neue($paket)]) as $r) if ($r['an']) foreach (self::alleWenn($r) as $w) foreach (self::DIAGNOSE as $k) if (isset($w[$k]) && $w[$k] !== '*') foreach ($paket['diagnosegruppen'][$w[$k]] as $g) {
+        foreach (Regelwerk::einzeln([...$paket['regeln'], ...self::neue($paket)]) as $r) if ($r['an']) foreach (self::alleWenn($r) as $w) foreach ([...array_values(array_intersect_key($w, array_flip(self::DIAGNOSE))), ...($w['diagnose_arten']['gruppen'] ?? [])] as $n) if ($n !== '*') foreach ($paket['diagnosegruppen'][$n] as $g) {
             $g = rtrim($g, '*'); if (!array_filter($paket['gesperrt'], static fn(string $s): bool => str_starts_with($g, $s))) $aus[$g] = true;
         }
         foreach (Regelwerk::einzeln($paket['regeln']) as $r) if ($r['an']) foreach (array_merge(...array_values($r['um_diagnose'] ?? [])) as $n) foreach ($paket['diagnosegruppen'][$n] as $g) $aus[rtrim($g, '*')] = true;
@@ -749,6 +776,9 @@ final class Patientenhinweise {
         if (isset($w['alter_offen']) && ($w['alter_offen'] !== true || !isset($w['alter_ab']))) $f[] = "$n: „alter_offen“ falsch.";
         if (isset($w['kontakt_ersatz']) && (!is_array($x = $w['kontakt_ersatz']) || array_diff(array_keys($x), ['ziffern', 'anzahl']) || !$da($x['ziffern'] ?? null) || !is_int($x['anzahl'] ?? null) || $x['anzahl'] < 1 || !isset($w['kontakte_min']))) $f[] = "$n: „kontakt_ersatz“ falsch.";
         if (isset($w['diagnose_neu']) && (!is_int($w['diagnose_neu']) || $w['diagnose_neu'] < 0 || $w['diagnose_neu'] > 3 || !isset($w['diagnose']))) $f[] = "$n: „diagnose_neu“ falsch.";
+        if (isset($w['diagnose_arten']) && (!is_array($x = $w['diagnose_arten']) || !$da($x['gruppen'] ?? null) || count($x['gruppen']) < 2 || !in_array(array_diff(array_keys($x), ['gruppen']), [[1 => 'hoechstens'], [1 => 'mindestens', 2 => 'quartale']], true)
+            || array_filter($x, static fn(mixed $y, string $k): bool => $k !== 'gruppen' && (!is_int($y) || $y < 1 || $y > 4), ARRAY_FILTER_USE_BOTH))) $f[] = "$n: „diagnose_arten“ falsch.";
+        foreach (['kontakte_gesehen_min' => 1, 'kontakte_gesehen_max' => 0] as $k => $ab) if (isset($w[$k]) && (!is_int($w[$k]) || $w[$k] < $ab)) $f[] = "$n: „{$k}“ falsch.";
         if (isset($w['diagnose_nicht_sicherheit']) && ($w['diagnose_nicht_sicherheit'] !== 'G' || !isset($w['diagnose_nicht']))) $f[] = "$n: „diagnose_nicht_sicherheit“ falsch.";
         return $f;
     }
@@ -814,6 +844,7 @@ final class Patientenhinweise {
             if (isset($w['hat']) && !in_array($w['zeitraum'] ?? '', ['tag', 'quartal'], true)) $f[] = "$n: „hat“ gilt nur für Tag oder Quartal.";
             if (($w['zeitraum'] ?? '') === 'tag' && isset($w['hat_nicht']) && !isset($w['hat'])) $f[] = "$n: Am Tag fehlt etwas nur neben einer Ziffer.";
             foreach (self::DIAGNOSE as $k) if (isset($w[$k]) && $w[$k] !== '*' && !isset($p['diagnosegruppen'][$w[$k]])) $f[] = "$n: Diagnosegruppe unbekannt.";
+            foreach ((array)($w['diagnose_arten']['gruppen'] ?? []) as $g) if (!is_string($g) || !isset($p['diagnosegruppen'][$g])) $f[] = "$n: Diagnosegruppe unbekannt.";
             foreach ($r['um_diagnose'] ?? [] as $l) foreach ((array)$l as $g) if (!isset($p['diagnosegruppen'][$g])) $f[] = "$n: Diagnosegruppe unbekannt.";
             array_walk_recursive($w, static function (mixed $x) use ($p, $n, &$f): void { if (is_string($x) && str_starts_with($x, '@') && !isset($p['gruppen'][substr($x, 1)])) $f[] = "$n: Gruppe $x unbekannt."; });
             if (isset($r['statt']) && (($r['versorgung'] ?? '') !== 'hzv' || !is_array($r['statt']) || array_diff(array_keys($r['statt']), $r['vertrag'] ?? []) || array_filter($r['statt'], static fn(mixed $l): bool => !is_array($l) || !$l || array_filter($l, static fn(mixed $z): bool => !is_string($z) || preg_match('/^\d{1,5}[A-Z]?$/D', $z) !== 1)))) $f[] = "$n: „statt“ falsch.";

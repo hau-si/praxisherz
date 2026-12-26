@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Haken des Moduls (laufen als ph-auswertung, nie als root): install, update, remove, busy, health.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzAuswertung\{Einst, Lieferstand, Pakete, Patienten, Speicher};
+use PraxisherzAuswertung\{Einst, Lieferstand, Listenzahlen, Pakete, Patienten, Speicher};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -10,6 +10,7 @@ try {
     if ($haken === 'pflege') {      // einmal am Tag, nur solange es Hinweise je Patient gibt
         date_default_timezone_set('Europe/Berlin');
         Einst::landAbgleichen(aw_modul()); $t = Patienten::pflege(aw_modul()); if ($t !== '') echo $t, "\n";
+        Listenzahlen::melden(aw_modul(), true);
         exit(0);
     }
     if ($haken === 'remove' || $haken === 'busy') exit(0); // Daten bleiben erhalten

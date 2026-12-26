@@ -253,7 +253,7 @@ final class Ablaeufe {
             $ids = array_map('intval', array_column($m[1] === 'platz' ? Aufgaben::plaetze() : Aufgaben::funktionen(), 'id'));
             if (in_array((int)$m[2], $ids, true)) return [$m[1], (int)$m[2]];
         }
-        throw new InvalidArgumentException('Zuständig: bitte „Alle“, einen Arbeitsplatz oder eine Funktion wählen.');
+        throw new InvalidArgumentException('Zuständig: bitte „Alle“, einen Arbeitsplatz oder eine Zuständigkeit wählen.');
     }
 
     /** Kopf eines Ablaufs speichern (Titel, Hinweis, zuständig, Wiederholung, Beginn); neue Abläufe sind eingeschaltet. */

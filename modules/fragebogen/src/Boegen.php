@@ -672,7 +672,7 @@ final class Boegen {
 
     /**
      * Text für den Akteneintrag in T2med (Freitext mit Kürzel): „Titel: Kurz: Antwort; …; Rechenfeld: Wert (Stufe)“, höchstens 4000 Zeichen.
-     * Übersetzte Freitexte stehen in eckigen Klammern dahinter.
+     * Übersetzte Freitexte stehen in eckigen Klammern dahinter. $inhalt['tag'] (JJJJ-MM-TT, freiwillig) = Tag des Ausfüllens, für „Letztes Jahr“ (Vorsorge::jahr).
      */
     private static function akteZeilen(array $bogen, array $inhalt): array {
         $antworten = (array)($inhalt['antworten'] ?? []);
@@ -689,9 +689,12 @@ final class Boegen {
             // Größe und Gewicht immer gleich benannt und in cm/kg (damit sie später als Messwert nach T2med passen).
             if (isset($b['t2med'], $mess[$b['t2med']])) { $dazu($b['eintrag'] ?? null, self::T2MED[$b['t2med']][0] . ': ' . str_replace('.', ',', (string)$mess[$b['t2med']]) . ' ' . self::T2MED[$b['t2med']][1]); continue; }
             if (Fachbaustein::ist($b['typ'])) { $dazu($b['eintrag'] ?? null, Fachbaustein::zeile($b, $antworten[$b['id']])); continue; }
-            $t = self::antwortKurz($b, $antworten[$b['id']]) . Bekannt::zusatz($inhalt, $b['id']);
+            $t = (Vorsorge::jahr($bogen, $antworten, (string)$b['id'], (string)($inhalt['tag'] ?? '')) ?? self::antwortKurz($b, $antworten[$b['id']])) . Bekannt::zusatz($inhalt, $b['id']);
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $t .= ' [Übersetzung: ' . $uebersetzt[$b['id']] . ']';
-            $dazu($b['eintrag'] ?? null, ($b['kurz'] ?? $b['frage']) . ': ' . str_replace("\n", ' / ', $t));
+            $zeile = ($b['kurz'] ?? $b['frage']) . ': ' . str_replace("\n", ' / ', $t);
+            // Vorarzt und Vorsorge knapp: eine Zeile je Thema, an der Stelle der ersten Antwort
+            if (!isset($b['eintrag']) && ($n = Vorsorge::zeile($b)) !== null) { $teile["v$n"] = isset($teile["v$n"]) ? $teile["v$n"] . '; ' . $zeile : self::VON_PATIENT . $zeile; continue; }
+            $dazu($b['eintrag'] ?? null, $zeile);
         }
         foreach (self::ergebnisse($bogen, $antworten) as $e) {
             if ($e['akte']) $dazu($e['eintrag'], $e['kurz'] . ': ' . $e['text'] . ($e['stufe'] !== '' ? ' (' . $e['stufe'] . ')' : ''));
@@ -808,6 +811,7 @@ final class Boegen {
         $titel = self::text($titel, 80);
         if ($titel === '') throw new \InvalidArgumentException('Bitte einen Titel eintragen.');
         $kurz = self::text($kurz, 120);
+        $daten = Vorsorge::uebersetzen($daten);      // fertige Gruppe eingesetzt: die mitgelieferten Übersetzungen dazu
         $roh = is_array($daten['sprachen'] ?? null) ? $daten['sprachen'] : [];
         $daten = self::pruefen($daten);
         if ($id > 0 && $roh) $daten = Zeichenbild::sprachenNachziehen($daten, self::eins($id)['daten'] ?? [], $roh);

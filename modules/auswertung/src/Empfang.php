@@ -25,7 +25,7 @@ final class Empfang {
 
     /** @param string $platz Kennung des Rechners, @param array<string,mixed> $basis Stand des Schalters (basis()), beides von der Basis */
     public static function antwort(\PraxisherzModul $k, string $platz, array $basis, array $in): array {
-        try { return self::beantworten($k, $platz, $basis, $in); } finally { Lieferstand::melden($k); }
+        try { return self::beantworten($k, $platz, $basis, $in); } finally { Lieferstand::melden($k); Listenzahlen::nachDerAntwort($k, false); }
     }
     private static function beantworten(\PraxisherzModul $k, string $platz, array $basis, array $in): array {
         if ($platz === '') throw new \InvalidArgumentException('Unbekannter Rechner.');

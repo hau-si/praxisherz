@@ -43,6 +43,7 @@ try {
             PraxisherzFragebogen\Zentral::geprueftNachtragen();
             $nach = PraxisherzFragebogen\Zentral::nachholen(fb_modul());
             if ($nach > 0) echo 'Verzeichnis: ' . $nach . " nachgemeldet\n";
+            PraxisherzFragebogen\Vorsorge::nachholen(fb_modul());      // neue Patienten: inzwischen mit Nummer?
             // „Daten prüfen“: Tablets für die Auswahl je PC, Liegengebliebenes nachholen.
             PraxisherzFragebogen\Daten::geraeteMelden(fb_modul());
             $nach = PraxisherzFragebogen\Daten::nachholen(fb_modul(), fb_fhir());

@@ -12,6 +12,9 @@ final class Ansicht {
         'import' => 'Fragebogen übernommen.', 'ki' => 'Entwurf der KI gespeichert – noch ausgeschaltet. Bitte prüfen und dann einschalten.', 'abgelegt-mehr' => 'Als PDF in der T2med-Akte abgelegt; Akteneintrag bzw. Kontaktdaten übernommen.',
         'uebersetzt' => 'Freitexte übersetzt (maschinell, auf diesem Server).', 'nichts-zu-uebersetzen' => 'Es gibt keine Freitexte zum Übersetzen.',
         'muster' => 'Mitgelieferte Muster hinzugefügt (ausgeschaltet; bitte prüfen und einschalten).', 'sprache-deepl' => 'Mit DeepL übersetzt. Bitte prüfen und bei Bedarf verbessern.',
+        'patient-gewaehlt' => 'Patient gewählt. Seine Angaben zu Vorarzt und Vorsorge gehen an die Auswertung.',
+        'vorsorge-nein' => 'In Ordnung, der Hinweis kommt bei diesem Fragebogen nicht mehr. Die Fragen finden Sie beim Bearbeiten weiter unter „+“.',
+        'vorsorge' => 'Die Fragen „Vorarzt und Vorsorge“ sind eingesetzt und gelten ab dem nächsten Verschicken. Bitte einmal ansehen; Sie können sie ändern wie jede andere Frage.',
         'sprache' => 'Sprachfassung gespeichert.', 'sprache-weg' => 'Sprachfassung gelöscht.',
         'archiviert' => 'Ins Archiv gelegt.', 'zurueckgeholt' => 'Aus dem Archiv zurückgeholt.', 'gedruckt' => 'Der QR-Code wird auf dem Bondrucker gedruckt.',
         'pad-weg' => 'Der QR-Code wird vom Pad genommen.', 'warn-gesehen' => 'Warnzeichen als gesehen vermerkt.', 'warn-zurueck' => 'Zurückgenommen: Das Warnzeichen steht wieder ganz oben.',
@@ -384,6 +387,19 @@ final class Ansicht {
         return $o . '<h3>Antworten</h3>' . self::antworten($e, $inhalt) . '<p class="muted klein">Ohne Zuordnung wird dieser Fragebogen am ' . date('d.m.Y', (int)$e['ausgefuellt'] + $t * 86400) . ' gelöscht' . ((int)$e['warn'] === Warnzeichen::OFFEN ? ', aber nie, bevor das Warnzeichen gesehen ist' : '') . '.</p></section>';
     }
 
+    /** Zu wem gehören die Angaben zu Vorarzt und Vorsorge? Neue Patienten haben oft noch keine Nummer: Sie warten, bis sie feststeht, oder jemand wählt den Patienten hier. */
+    private static function vorsorgePatient(array $e, array $inhalt): string {
+        if (($lage = Vorsorge::lage($e, $inhalt)) === '') return '';
+        $text = match ($lage) {
+            'wartet' => 'Angaben zu Vorarzt und Vorsorge: wartet auf die Patientennummer. Sie gehen von selbst an die Auswertung, sobald sie feststeht.',
+            'mehrere' => 'Angaben zu Vorarzt und Vorsorge: Im Verzeichnis gibt es mehrere Patienten mit diesem Namen und Geburtsdatum. Bitte wählen Sie den richtigen.',
+            default => 'Angaben zu Vorarzt und Vorsorge: in der Auswertung bei Patientennummer ' . $lage . '.'};
+        $offen = in_array($lage, ['wartet', 'mehrere'], true);
+        return '<div class="' . ($offen ? 'fb-hinweis' : 'muted klein') . ' fb-vorsorge-patient">' . $text
+            . (!Vorsorge::waehlbar($e) ? '' : '<details class="how"><summary>' . ($offen ? 'Patient wählen' : 'Anderen Patienten wählen') . '</summary><div class="fb-suche" data-fb-patientwahl data-geb="' . fb_h($e['geburtsdatum']) . '"><label>Patient suchen<input type="search" placeholder="Name, Geburtsdatum oder Patientennummer" data-fb-psuche value="' . fb_h(Uebertragung::patientFuerT2med($e)['nachname']) . '"></label>'
+                . self::form('patient-waehlen', ['id' => $e['id'], 'nummer' => '']) . '<p data-fb-patientwahl-text role="status" hidden></p><button class="primary mit-icon" hidden>' . self::ico('haken') . '<span>Wählen</span></button></form></div></details>') . '</div>';
+    }
+
     private static function detail(\PraxisherzModul $k, array $e, string $reiter): string {
         if ($reiter === 'ohne') return self::ohnePatient($k, $e);
         $hier = ['reiter' => $reiter, 'id' => $e['id']];
@@ -433,6 +449,7 @@ final class Ansicht {
                         . self::ico('hoch') . 'Geprüft – freigeben und ablegen</button> ' : '')
                     . '<button class="secondary mit-icon">' . self::ico('haken') . 'Geprüft – freigeben</button></form></div>';
             }
+            $o .= Vorsorge::kasten($e, $inhalt) . self::vorsorgePatient($e, $inhalt);
             $sprache = (string)($inhalt['sprache'] ?? 'de');
             $freitexte = Einladungen::freitexte($e, $inhalt);
             if ($sprache !== 'de') $o .= '<p class="fb-hinweis">Ausgefüllt auf ' . fb_h(Boegen::SPRACHEN_DE[$sprache] ?? $sprache) . '. Auswahlantworten stehen hier auf Deutsch; Freitexte so, wie sie geschrieben wurden.</p>';
@@ -447,7 +464,7 @@ final class Ansicht {
             if ($mess) $o .= '<p class="muted klein fb-messwerte">Für T2med vorgemerkt: ' . fb_h(implode(', ', array_map(static fn($k, $v) => Boegen::T2MED[$k][0] . ' ' . str_replace('.', ',', (string)$v) . ' ' . Boegen::T2MED[$k][1], array_keys($mess), $mess)))
                 . '. Als Messwert überträgt Praxisherz das, sobald T2med es über die Schnittstelle erlaubt; bis dahin steht es im Akteneintrag.</p>';
             if ($e['bogen']['akte'] ?? true) $o .= '<details class="fold fb-akte"><summary><h3>Akteneintrag für T2med</h3><span class="muted klein">Vorschau, Kürzel ' . fb_h((string)($e['bogen']['kuerzel'] ?? 'FB')) . '</span></summary><p class="fb-akte-text">'
-                . fb_h(Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel'])) . '</p>' . implode('', array_map(static fn($x) => '<p class="muted klein">Eigener Eintrag: ' . fb_h(Boegen::EINTRAGSARTEN[$x['art']] . ($x['titel'] !== '' ? ' „' . $x['titel'] . '“' : ''))
+                . fb_h(Boegen::akteText($e['bogen'], $inhalt + ['tag' => date('Y-m-d', (int)$e['ausgefuellt'] ?: time())], (string)$e['titel'])) . '</p>' . implode('', array_map(static fn($x) => '<p class="muted klein">Eigener Eintrag: ' . fb_h(Boegen::EINTRAGSARTEN[$x['art']] . ($x['titel'] !== '' ? ' „' . $x['titel'] . '“' : ''))
                     . '</p><p class="fb-akte-text">' . fb_h($x['text']) . '</p>', Boegen::akteEintraege($e['bogen'], $inhalt)))
                 . implode('', array_map(static fn($x) => '<p class="muted klein">Eigener Eintrag, Kürzel ' . fb_h($x['kuerzel']) . ':</p><p class="fb-akte-text">' . fb_h($x['text']) . '</p>', Boegen::akteEintraegeTyp($e['bogen'], $inhalt)))
                 . '</details>';
@@ -835,7 +852,9 @@ final class Ansicht {
                 . (($b['daten']['sprachen'] ?? []) ? ' · auch ' . fb_h(implode(', ', array_map(static fn($c) => Boegen::SPRACHEN_DE[$c] ?? strtoupper((string)$c), array_keys($b['daten']['sprachen'])))) : '') . ' · geändert ' . date('d.m.Y', $b['geaendert']) . '</small>'
                 . (($e = $offen[$b['id']] ?? null) ? '<small>' . self::tag('Entwurf', 'warn') . ' Änderungen noch nicht übernommen · ' . fb_h($e['von']) . ', ' . self::wann($e['geaendert']) . '</small>' : '')
                 . ($b['aktiv'] && Kurzbogen::ist($b['daten']) && Fachbaustein::sperre($b['daten']) !== '' ? '<small>' . self::tag('Briefkasten zu alt', 'err') . ' Lässt sich erst verschicken, wenn auf dem Webspace Fassung ' . Fachbaustein::AB_STOPP . ' läuft</small>' : '')
-                . (($fehlt = Wege::luecken(['versicherung' => Boegen::versicherung($b) ?? ''] + $b['daten'])) ? '<small>' . self::tag('Privat unvollständig', 'err') . ' Privatpatienten bekommen nicht immer: ' . fb_h(implode(', ', array_map(static fn($f) => mb_strimwidth($f, 0, 45, '…'), array_slice($fehlt, 0, 3))) . (count($fehlt) > 3 ? ' und ' . (count($fehlt) - 3) . ' weitere' : '')) . '</small>' : '') . '</div>'
+                . (($fehlt = Wege::luecken(['versicherung' => Boegen::versicherung($b) ?? ''] + $b['daten'])) ? '<small>' . self::tag('Privat unvollständig', 'err') . ' Privatpatienten bekommen nicht immer: ' . fb_h(implode(', ', array_map(static fn($f) => mb_strimwidth($f, 0, 45, '…'), array_slice($fehlt, 0, 3))) . (count($fehlt) > 3 ? ' und ' . (count($fehlt) - 3) . ' weitere' : '')) . '</small>' : '')
+                . (!isset($offen[$b['id']]) && Vorsorge::fehlt($b) ? '<small>Neu: Fragen zu Vorarzt und Vorsorge (Check-up, Haut, Darm, Bauchschlagader) für gesetzlich Versicherte. ' . self::form('vorsorge-ergaenzen', ['id' => $b['id']], 'inline')
+                    . '<button class="secondary klein" title="Setzt die Fragen vor Kontakt und Unterschrift ein. Danach können Sie alles ändern.">Fragen ergänzen</button></form> ' . self::form('vorsorge-nein', ['id' => $b['id']], 'inline') . '<button class="secondary klein" title="Diesen Hinweis bei „' . fb_h($b['titel']) . '“ nicht mehr zeigen">Nicht nötig</button></form></small>' : '') . '</div>'
                 . self::schalter('bogen-aktiv', (int)$b['id'], (bool)$b['aktiv'], $b['titel'])
                 . '<a class="ib" href="' . fb_h(self::u('/vorlagen/export', ['id' => $b['id']])) . '" title="Als Datei sichern" aria-label="' . fb_h($b['titel']) . ' als Datei sichern">' . self::ico('export') . '</a>'
                 . '<a class="ib" href="' . fb_h(self::u('/vorlagen', ['id' => $b['id']])) . '" title="Bearbeiten" aria-label="' . fb_h($b['titel']) . ' bearbeiten">' . self::ico('stift') . '</a>'
@@ -874,6 +893,7 @@ final class Ansicht {
         $js = ['bausteine' => $d['bausteine'], 'gliederung' => Gliederung::vorschlag($d['bausteine'], (string)($b['muster'] ?? '')), 'typen' => Boegen::TYPEN, 'geschlechter' => Boegen::GESCHLECHTER, 'rechnungen' => Boegen::RECHNUNGEN, 'eintraege' => Boegen::EINTRAGSARTEN,
             'eintragstypen' => Boegen::EINTRAEGE, 'einwilligungen' => Muster::einwilligungen(), 'gruppen' => Muster::gruppen(), 'arzt' => Kurzfassung::ARTEN, 'stopp' => array_map('strval', Warnzeichen::STOPP), 'stopptypen' => Warnzeichen::STOPP_TYPEN, 'arzttypen' => Kurzfassung::TYPEN,
             'zeichnen' => ['namen' => Zeichenbild::BILDER_NAMEN, 'bilder' => Zeichenbild::fuerEditor(), 'farben' => Zeichenbild::FARBEN], 'praxis' => Speicher::wert('praxis'), 'kasse' => Vertrag::liste()];
+        if ($b && Vorsorge::fehlt(['daten' => $d + ['versicherung' => $vers], 'titel' => $v['titel']] + $b)) { [$i, $neu] = Vorsorge::einsatz($d['bausteine']); $js['vorsorge'] = ['vor' => (string)($d['bausteine'][$i]['id'] ?? ''), 'bausteine' => $neu]; }
         return '<section class="card fb-editor">' . self::form('bogen-speichern', ['id' => (int)($b['id'] ?? 0), 'entwurf' => (int)($e['id'] ?? 0), 'stand' => (int)($e['stand'] ?? 0), 'version' => (int)($b['version'] ?? 0)], 'fb-editor-form')
             . '<input type="hidden" name="daten" value="" data-fb-daten-feld>'
             . '<script type="application/json" id="fb-daten">' . str_replace('</', '<\/', (string)json_encode($js, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) . '</script>'
@@ -915,6 +935,7 @@ final class Ansicht {
             . '<button type="button" class="vg-chip" data-fb-sicht="ansicht">Ansicht</button></div>'
             . '<div class="fb-ed" data-sicht="fragen"><div class="fb-gl"><input type="search" class="fb-suchfeld" data-fb-gl-suche placeholder="Frage suchen" aria-label="Frage suchen">'
             . '<p class="fb-hinweis" data-fb-gliedern hidden>Übersichtlicher mit Abschnitten. <button type="button" class="secondary">In Abschnitte gliedern</button></p>'
+            . (isset($js['vorsorge']) ? '<p class="fb-hinweis" data-fb-vorsorge>Neu: Fragen zu Vorarzt und Vorsorge (Check-up, Haut, Darm, Bauchschlagader). <button type="button" class="secondary">Fragen ergänzen</button></p>' : '')
             . '<ol class="fb-gliederung" data-fb-gliederung></ol><p class="muted klein" data-fb-leer hidden>Noch keine Fragen.</p><p class="muted klein" data-fb-nichts hidden>Keine passende Frage.</p>'
             . '<div class="fb-gl-neu"><button type="button" class="primary" data-fb-neu title="Neue Frage hinter der gewählten">+ Frage</button><button type="button" class="secondary" data-fb-neu-abschnitt title="Mit der gewählten Frage beginnt ein neuer Abschnitt; der Patient sieht den Namen über den Fragen">+ Abschnitt</button>'
             . '<details class="fb-gruppen" data-fb-gruppen><summary class="button secondary">+ Gruppe</summary><div></div></details></div></div>'

@@ -57,7 +57,7 @@ final class Patienten {
         self::$pfad = $d;
         return self::$pdo = $pdo;
     }
-    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = self::$schluessel = ''; self::$treffer = null; self::$neu = []; Auslassen::zuruecksetzen(); Termine::zuruecksetzen(); }
+    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = self::$schluessel = ''; self::$treffer = null; self::$neu = []; Auslassen::zuruecksetzen(); Termine::zuruecksetzen(); Bogenangaben::zuruecksetzen(); }
 
     /** Alles weg: Datei, Journal, Zwischenpakete und Marke. true = es gab etwas zu löschen */
     public static function loeschen(): bool {
@@ -69,7 +69,7 @@ final class Patienten {
         }
         @rmdir(self::ordner());
         HinweisEmpfang::verwerfen();
-        if (is_file(self::marke()) && !DmpMerker::da()) unlink(self::marke());
+        if (is_file(self::marke()) && !DmpMerker::da() && !Bogenangaben::da()) unlink(self::marke());
         return $da;
     }
 
@@ -177,12 +177,12 @@ final class Patienten {
         $pdo = self::pdo(); $s = self::schluessel($k); $stand = self::stand(); $qs = self::quartale(); $neu = 0;
         $pruefer = []; foreach ($qs as $q) if (($paket = self::paket($q)) !== null) $pruefer[$q] = self::pruefer($paket, $q, $stand, true);
         $vorhalte = $zahl = []; foreach ($qs as $q) if ($v = Voraussetzungen::fuer($q)) $vorhalte[$q] = $v;
-        $leute = Personen::alle(); $gefunden = 0; $n = 0; $tage = $alter = $min = $dmp = []; $dz = Dmp::ziffern();
+        Bogenangaben::holen($k); $bogen = Bogenangaben::alle($k); $leute = Personen::alle(); $gefunden = 0; $n = 0; $tage = $alter = $min = $dmp = []; $dz = Dmp::ziffern();
         $st = $pdo->prepare('UPDATE patient SET tpruef = ?, treffer = ? WHERE kennung = ?');
         $alle = $pdo->query('SELECT kennung, daten, tpruef FROM patient')->fetchAll();
         foreach ($alle as $i => $z) {
             unset($alle[$i]); $n++;
-            $p = self::auf($z['daten'], $s, $z['kennung']); $person = $leute[$p['nr']] ?? null; if ($person !== null) $gefunden++;
+            $p = self::auf($z['daten'], $s, $z['kennung']); if (isset($bogen[$p['nr']])) $p['bogen'] = $bogen[$p['nr']]; $person = $leute[$p['nr']] ?? null; if ($person !== null) $gefunden++;
             $h = []; $letzter = ''; $wer = ($person['geburt'] ?? '') === '' ? '' : substr(hash_hmac('sha256', 'wer:' . $p['nr'] . '|' . $person['geburt'], $s), 0, 8);
             if ($x = Dmp::kurz($p, $dz)) $dmp[$z['kennung']] = $x + ['w' => $wer];
             // Auch bei Verstorbenen: Erbrachtes bleibt. Was noch zu tun wäre, lässt treffer() weg
@@ -288,8 +288,10 @@ final class Patienten {
     /** Gelieferte Angaben zu einem Patienten; null = nicht (mehr) da */
     public static function eins(\PraxisherzModul $k, string $kennung): ?array {
         $st = self::pdo()->prepare('SELECT daten FROM patient WHERE kennung = ?'); $st->execute([$kennung]); $b = $st->fetchColumn();
-        return is_string($b) ? self::auf($b, self::schluessel($k), $kennung) : null;
+        return is_string($b) ? self::mitBogen($k, self::auf($b, self::schluessel($k), $kennung)) : null;
     }
+    /** Dazu, was der Patient im Aufnahmebogen angegeben hat */
+    private static function mitBogen(\PraxisherzModul $k, array $p): array { $x = Bogenangaben::alle($k)[$p['nr']] ?? null; return $x === null ? $p : ['bogen' => $x] + $p; }
     /** Kurzfassung aller im DMP (Dmp::kurz), verschlüsselt neben dem Stand, damit Liste und Zähler schnell sind */
     private static function dmpSetzen(array $l, string $s): void {
         $pruef = substr(hash_hmac('sha256', (string)json_encode($l), $s), 0, 32); if (str_starts_with(self::wert('dmp') ?? '', $pruef . ':')) return;
@@ -312,6 +314,11 @@ final class Patienten {
         self::pdo()->prepare('INSERT INTO erledigt(kennung, regel, quartal, art, inhalt, wer, zeit) VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(kennung, regel, quartal) DO UPDATE SET art = excluded.art, inhalt = excluded.inhalt, wer = excluded.wer, zeit = excluded.zeit')
             ->execute([$kennung, $regel, $q, $art, base64_encode(self::zu($inhalt, self::schluessel($k), $kennung . '|' . $regel)), $wer, Quartal::jetzt()]);
     }
+    /** Derselbe Vermerk für viele auf einmal. @param array<string, array<string,mixed>> $inhalte Kennung → Inhalt */
+    public static function alleMerken(\PraxisherzModul $k, array $inhalte, string $regel, string $q, string $art, string $wer): void {
+        $pdo = self::pdo(); $pdo->exec('BEGIN IMMEDIATE');
+        try { foreach ($inhalte as $n => $x) self::merken($k, (string)$n, $regel, $q, $art, $x, $wer); $pdo->exec('COMMIT'); } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
+    }
     public static function vergessen(string $kennung, string $regel): void { self::pdo()->prepare('DELETE FROM erledigt WHERE kennung = ? AND regel = ?')->execute([$kennung, $regel]); }
     /** Gelieferte Tage nächster Termine löschen (Termine::speichern) */
     public static function ohneTermine(\PraxisherzModul $k): void {
@@ -332,7 +339,7 @@ final class Patienten {
     /** Alle Patienten nacheinander (Suchen und Listen), ohne Verstorbene. @return \Generator<string, array<string,mixed>> */
     public static function jeder(\PraxisherzModul $k): \Generator {
         $s = self::schluessel($k); $weg = self::verstorben();
-        foreach (self::pdo()->query('SELECT kennung, daten FROM patient') as $z) { $p = self::auf($z['daten'], $s, $z['kennung']); if (!isset($weg[(string)$p['nr']])) yield $z['kennung'] => $p; }
+        foreach (self::pdo()->query('SELECT kennung, daten FROM patient') as $z) { $p = self::auf($z['daten'], $s, $z['kennung']); if (!isset($weg[(string)$p['nr']])) yield $z['kennung'] => self::mitBogen($k, $p); }
     }
     /** Kennung zur Patientennummer, wenn der Patient geliefert wurde (Patientenkarte in den anderen Modulen) */
     public static function zurNummer(\PraxisherzModul $k, string $nummer): ?string {
@@ -359,8 +366,8 @@ final class Patienten {
     // ---- Pflege (einmal am Tag, systemd/praxisherz-auswertung-pflege.timer)
     /** @return string Was geschah, ohne Angaben zu Patienten; '' = nichts */
     public static function pflege(\PraxisherzModul $k): string {
-        HinweisEmpfang::aufraeumen();
-        if (!self::da()) { DmpMerker::pflege($k, []); if (is_file(self::marke()) && !DmpMerker::da()) unlink(self::marke()); return ''; }
+        HinweisEmpfang::aufraeumen(); Bogenangaben::pflege($k);
+        if (!self::da()) { Bogenangaben::holen($k); DmpMerker::pflege($k, []); if (is_file(self::marke()) && !DmpMerker::da() && !Bogenangaben::da()) unlink(self::marke()); return ''; }
         $s = self::stand();
         if ($s === null || self::tage($s) >= self::TAGE) { self::loeschen(); return 'Hinweise je Patient gelöscht: seit ' . self::TAGE . ' Tagen keine neue Lieferung.'; }
         self::pdo()->prepare("DELETE FROM erledigt WHERE art <> 'immer' AND quartal < CASE art WHEN 'jahr' THEN ? ELSE ? END")->execute([Quartal::minus(Quartal::laufend(), 5), Quartal::minus(Quartal::laufend(), 1)]);

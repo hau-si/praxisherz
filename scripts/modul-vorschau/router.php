@@ -140,6 +140,11 @@ if ($m[1] === 'auswertung' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PR
 if ($m[1] === 'kalender' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'kalender'];
 // Verbandbuch: Bereiche der Praxis als Orte zur Auswahl (sonst ohne, damit der Dienstplan der Vorschau seine eigenen Arbeitsplätze behält)
 if ($path === '/personal/verbandbuch') $_SERVER['PRAXISHERZ_ARBEITSPLATZ'] = rawurlencode(json_encode(['bereiche' => [['id' => 1, 'name' => 'Labor'], ['id' => 2, 'name' => 'Sprechzimmer 1'], ['id' => 3, 'name' => 'Anmeldung']]]));
+// Zuständigkeiten der Basis (init-tasks.php) mit der Karte zum Abarbeiten in „Mein Tag“ und „Zuständig für …“ in der Personalakte
+if (in_array($m[1], ['tasks', 'personal'], true) && !isset($_SERVER['PRAXISHERZ_ARBEITSPLATZ']) && is_file($daten . '/zustaendig.json')) $_SERVER['PRAXISHERZ_ARBEITSPLATZ'] = rawurlencode((string)json_encode([
+    'zustaendigkeiten' => json_decode((string)file_get_contents($daten . '/zustaendig.json'), true), 'zustaendig_uebernommen' => true] + ($m[1] === 'tasks' ? ['zustaendig_karte' => ['fertig' => '', 'karten' => [['name' => 'DMP', 'vertretung' => false, 'fuer' => [], 'zeilen' => [
+        ['n' => 12, 'was' => 'im DMP noch dran', 'dazu' => '', 'tun' => 'Einladen oder anrufen', 'link' => '/auswertung/patienten/ohne-termin', 'darf' => true],
+        ['n' => 3, 'was' => 'DMP-Kontrolle: bitte anrufen', 'dazu' => '', 'tun' => 'Öffnen', 'link' => '/verwaltung/recall', 'darf' => ($_GET['als'] ?? '') !== 'carla']]]]]] : [])));
 if ($m[1] === 'qm') date_default_timezone_set('Europe/Berlin');   // wie im Betrieb
 if ($m[1] === 'qm' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'lesen,kuehlschrank'];
 // Bildschirmfotos (init-bilder.php): Drucker der Praxis zugeordnet, bei ?als=carla auch das Menü von Carla

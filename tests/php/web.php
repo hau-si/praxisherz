@@ -353,8 +353,8 @@ function test_rollen_matrix_speichern(): void {
     // Durchsicht vom 19.12.2026 (Punkte 8 und 9): Reiter Benutzer | Gruppen auch beim einzelnen Benutzer, Rechte je Modul einklappbar mit Zähler
     // (offen, wo etwas von der Rolle abweicht), Speichern oben und unten, Formular in zwei Spalten.
     $seite = $b->last->body;
-    check(str_contains($seite, 'href="/verwaltung/gruppen"') && preg_match('#<details class="fold rechte-modul" open><summary><h3>Kasse <span class="tag ok">\d+ von \d+</span> <span class="tag warn">2 einzeln geändert</span>#', $seite) === 1
-        && preg_match('#<details class="fold rechte-modul"><summary><h3>Praxisherz \(Basis\) <span class="tag ok">5 von \d+</span></h3>#', $seite) === 1
+    check(str_contains($seite, 'href="/verwaltung/gruppen"') && preg_match('#<details class="fold rechte-modul" id="rechte-kasse" open><summary><h3>Kasse <span class="tag ok">\d+ von \d+</span> <span class="tag warn">2 einzeln geändert</span>#', $seite) === 1
+        && preg_match('#<details class="fold rechte-modul" id="rechte-core"><summary><h3>Praxisherz \(Basis\) <span class="tag ok">5 von \d+</span></h3>#', $seite) === 1
         && substr_count($seite, '<button>Speichern</button>') === 1 && str_contains($seite, '<button class="secondary">Speichern</button>') && str_contains($seite, 'class="box wide"') && str_contains($seite, '<div class="form-zwei">'), 'Benutzer bearbeiten: Reiter, Aufklappbereiche mit Zähler, zweimal Speichern, nur eines grün');
     $neu = $b->get('/verwaltung/benutzer/neu')->body;
     check(str_contains($neu, 'href="/verwaltung/gruppen"') && str_contains($neu, '<div class="form-zwei">') && str_contains($neu, 'hilfe-knopf'), 'Benutzer anlegen: Reiter, zwei Spalten, Erklärung hinter „?“');

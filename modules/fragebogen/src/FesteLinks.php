@@ -416,6 +416,7 @@ final class FesteLinks {
         Rechnungsversand::melden($e, $inhalt);
         Vertrag::melden($e, $inhalt);
         Zentral::meldenMerken($e, $inhalt);
+        Vorsorge::melden($e, $inhalt);
         return !$ohne;
     }
 

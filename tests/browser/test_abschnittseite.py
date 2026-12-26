@@ -11,7 +11,7 @@ from test_ablaeufe import ROOT  # noqa: E402
 import test_fragebogen_karten as karten  # noqa: E402
 
 PHP = '''require "modules/fragebogen/src/bootstrap.php"; use PraxisherzFragebogen\\{Boegen, Muster};
-echo json_encode(["titel" => "Aufnahmebogen"] + Boegen::fuerBriefkasten(Boegen::fuerPatient(Boegen::pruefen(Muster::alle()[$argv[1]]), "w", 30)));'''
+echo json_encode(["titel" => "Aufnahmebogen"] + Boegen::fuerBriefkasten(Boegen::fuerPatient(Boegen::pruefen(Muster::alle()[$argv[1]]), $argv[2], (int)$argv[3])));'''
 
 GROESSEN = (('handy', 390, 844, False), ('handy-klein', 320, 568, False), ('handy-gross', 390, 844, True), ('hoch', 820, 1180, False), ('quer', 1180, 820, False))
 
@@ -26,8 +26,8 @@ class Abschnittseite(karten.unittest.TestCase):
     tearDownClass = classmethod(karten.Karten.tearDownClass.__func__)
     beginnen, passt = karten.Karten.beginnen, karten.Karten.passt
 
-    def oeffnen(self, muster='aufnahmelang', breite=390, hoehe=844, gross=False, sprache=None):
-        a = subprocess.run(['php', '-r', PHP, muster], cwd=ROOT, check=True, capture_output=True, text=True)
+    def oeffnen(self, muster='aufnahmelang', breite=390, hoehe=844, gross=False, sprache=None, fuer=('w', '30')):
+        a = subprocess.run(['php', '-r', PHP, muster, *fuer], cwd=ROOT, check=True, capture_output=True, text=True)
         pg = karten.Karten.bogen(self, breite, hoehe, gross, bogen=json.loads(a.stdout))
         if sprache:
             pg.locator('.sprachen button', has_text=sprache).click()
@@ -57,7 +57,7 @@ class Abschnittseite(karten.unittest.TestCase):
         for name, breite, hoehe, gross in GROESSEN:
             with self.subTest(name):
                 pg = self.oeffnen(breite=breite, hoehe=hoehe, gross=gross)
-                self.assertEqual((pg.locator('.seite h2').inner_text(), pg.locator('.kopf small').inner_text()), ('Anlass', 'Schritt 1 von 8'))
+                self.assertEqual((pg.locator('.seite h2').inner_text(), pg.locator('.kopf small').inner_text()), ('Anlass', 'Schritt 1 von 9'))
                 self.weiter(pg)                                                    # Pflicht: Hinweis an der Frage, nicht an der freiwilligen
                 self.assertTrue(self.zeile(pg, 'grund').locator('.fehler').is_visible())
                 self.assertFalse(self.zeile(pg, 'hausarzt').locator('.fehler').is_visible())
@@ -103,17 +103,57 @@ class Abschnittseite(karten.unittest.TestCase):
                 kaesten = [k.bounding_box() for k in pg.locator('.seite .option:visible').all()]
                 self.assertGreaterEqual(min(min(k['width'], k['height']) for k in kaesten), 44)
                 self.weiter(pg)
+                self.assertEqual(pg.locator('.seite h2').inner_text(), 'Vorarzt und Vorsorge')
+                self.assertEqual([z.get_attribute('data-id') for z in pg.locator('.s-zeile:visible').all()], ['chronkrank', 'checkup'])      # mit 30 Jahren
+                self.tippen(pg, 'chronkrank', 'Ja')
+                self.tippen(pg, 'vorarzt', 'Ja, etwa alle drei Monate oder öfter')
+                self.zeile(pg, 'vorarztname').locator('input').fill('Praxis Beispiel, im Herbst')
+                self.tippen(pg, 'vorarzt', 'Nein')
+                self.assertFalse(self.zeile(pg, 'vorarztname').is_visible())
+                self.tippen(pg, 'checkup', 'Letztes Jahr')
+                self.passt(pg)
+                self.bild(pg, f'vorsorge-{name}')
+                self.weiter(pg)                                                    # alles freiwillig
                 self.assertEqual(pg.locator('.seite h2').inner_text(), 'Beruf')
                 self.weiter(pg)
                 self.weiter(pg)
                 pg.locator('.kontakt').wait_for()
-                self.assertEqual(pg.locator('.kopf small').inner_text(), 'Schritt 7 von 8')
+                self.assertEqual(pg.locator('.kopf small').inner_text(), 'Schritt 8 von 9')
                 self.weiter(pg)
                 pg.locator('h2', has_text='noch etwas mitteilen').wait_for()
                 self.weiter(pg)
                 pg.locator('.unterschrift').wait_for()                             # Unterschrift allein auf ihrer Seite
-                self.assertEqual(pg.locator('.kopf small').inner_text(), 'Schritt 8 von 8')
+                self.assertEqual(pg.locator('.kopf small').inner_text(), 'Schritt 9 von 9')
                 self.assertEqual(self.fehler, [])
+
+    def test_vorsorge_mit_70(self):
+        """Mann von 70 Jahren: höchstens acht Fragen auf einer Seite, sieben davon mit je einem Antippen; ohne Angaben geht es genauso weiter."""
+        pg = self.oeffnen(fuer=('m', '70'))
+        self.zeile(pg, 'grund').locator('textarea').fill('Husten')
+        for _ in range(9):
+            if pg.locator('.seite h2').inner_text() == 'Vorarzt und Vorsorge':
+                break
+            for k in ('schw', 'all', 'med', 'op'):
+                if self.zeile(pg, k).count() and self.zeile(pg, k).is_visible():
+                    self.tippen(pg, k, 'Nein')
+            if self.zeile(pg, 'erkr').count():
+                self.zeile(pg, 'erkr').locator('.option').first.click()
+            if self.zeile(pg, 'rauch').count():
+                self.zeile(pg, 'rauch').locator('.option').last.click()
+            for k in ('groesse', 'gewicht'):
+                if self.zeile(pg, k).count():
+                    self.zeile(pg, k).locator('input').fill('100')
+            self.weiter(pg)
+            pg.wait_for_timeout(50)
+        antworten = {'chronkrank': 'Ja', 'vorarzt': 'Ja, etwa alle drei Monate oder öfter', 'checkup': 'Vorletztes Jahr', 'hautkrebs': 'Noch nie',
+                     'darmberat': 'Ja', 'darmspieg': 'Ja, länger her', 'aorta': 'Weiß nicht'}
+        for k, t in antworten.items():
+            self.tippen(pg, k, t)
+        self.assertEqual(pg.locator('.s-zeile:visible').count(), 8)
+        self.passt(pg)
+        self.bild(pg, 'vorsorge-70')
+        self.weiter(pg)
+        self.assertEqual(pg.locator('.seite h2').inner_text(), 'Beruf')
 
     def test_lange_woerter(self):
         """Kleines Handy mit größter Schrift: „Schilddrüsenerkrankung“ bricht um, statt über den Rand zu ragen."""

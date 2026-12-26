@@ -165,7 +165,7 @@ final class Uebertragung {
             'gesichert' => static function () use ($id, $wer, $a, $weiter, &$steht): void { if (!$weiter) Einladungen::abgelegt($id, $wer, $a['patient']['pid']); $steht = true; }]];
         if ($akte && ($e['bogen']['akte'] ?? true)) {
             $kuerzel = (string)($e['bogen']['kuerzel'] ?? 'FB');
-            $text = Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel']);
+            $text = Boegen::akteText($e['bogen'], $inhalt + ['tag' => date('Y-m-d', (int)$e['ausgefuellt'] ?: time())], (string)$e['titel']);
             $eigene = Boegen::akteEintraege($e['bogen'], $inhalt);
             $zeilen = $text;
             foreach ($eigene as $ein) $zeilen .= "\n" . (string)($ein['titel'] ?? '') . ': ' . (string)($ein['text'] ?? '');
@@ -202,6 +202,8 @@ final class Uebertragung {
             if (!$steht || $x instanceof \Error) throw $x;
             $nicht[] = 'Akteneintrag: ' . $x->getMessage();      // das PDF liegt schon in der Akte und geht nicht noch einmal hinaus; der Dienst holt nur den Eintrag nach
         }
+        // Aus T2med steht jetzt fest, welche Patientennummer es ist; was schon in der Akte liegt, stört ein Fehler hier nicht
+        if ((string)$e['nummer'] === '') try { Vorsorge::nummerSetzen($k, $e, (string)(($p['nummer'] ?? '') ?: ($anders['nummer'] ?? ''))); } catch (\Throwable) { /* der Abgleich holt es nach */ }
         // Beim letzten Mal an den Kontaktdaten abgebrochen, und am Bogen steht schon eine Frage dazu: die gilt
         if (!$marke->steht(self::KONTAKT) && $weiter && ($e['kontakt_offen'] ?? '') !== '') $marke->setzen([self::KONTAKT], 'ok', $jetzt ?? time());
         if ($marke->steht(self::KONTAKT)) return self::fertig($id, $platz, $marke, $satz, $extra, $nicht, [], $weg, false, $jetzt ?? time());

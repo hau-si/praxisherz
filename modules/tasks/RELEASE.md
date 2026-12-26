@@ -1,5 +1,13 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.59
+
+**Braucht die Basis ab 0.22.0-beta.502.** Mit einer älteren bleibt alles wie bisher.
+
+- **Funktionen heißen jetzt Zuständigkeiten** und stehen zentral unter Einrichtung → Benutzer und Gruppen → Zuständigkeiten. Praxisherz übernimmt sie von selbst. Aufgaben und Abläufe behalten ihre Zuordnung. Unter Einstellungen → „Wer macht was“ steht nur noch der Weg dorthin.
+- **„Meine Aufgaben“ zeigt oben Ihre Listen**, zum Beispiel „12 im DMP noch dran“ mit dem Knopf „Einladen oder anrufen“. Es ist dieselbe Karte wie auf der Startseite.
+- Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.58
 
 - Etiketten drucken am Etikettendrucker dieses PCs; Knöpfe nennen ihn, wenn es mehrere gibt. Braucht die Basis ab 0.22.0-beta.493. Nicht mit echtem Drucker geprüft.

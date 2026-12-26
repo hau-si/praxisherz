@@ -266,6 +266,24 @@
     });
   }
 
+  /** Vorarzt und Vorsorge: den Patienten zu einem Bogen ohne Patientennummer wählen; nur wer dasselbe Geburtsdatum hat, bekommt den Knopf (der Server prüft es noch einmal). */
+  function patientWahl() {
+    var box = document.querySelector('[data-fb-patientwahl]');
+    if (!box || !window.Praxisherz || !window.Praxisherz.telefonbuchSuche) return;
+    var form = box.querySelector('form'), satz = box.querySelector('[data-fb-patientwahl-text]'), knopf = form.querySelector('button'), suche = box.querySelector('[data-fb-psuche]');
+    suche.addEventListener('input', function () { satz.hidden = knopf.hidden = true; });
+    window.Praxisherz.telefonbuchSuche(suche, {waehlen: function (t) {
+      var name = [t.vorname, t.nachname].filter(Boolean).join(' '), passt = !!t.nummer && t.geburt === box.getAttribute('data-geb');
+      form.elements.nummer.value = passt ? t.nummer : '';
+      suche.value = name;
+      satz.textContent = !t.nummer ? 'Dieser Eintrag hat keine Patientennummer.' : passt ? 'Geburtsdatum stimmt überein, Patientennummer ' + t.nummer + '.' : 'Das Geburtsdatum passt nicht zu diesem Fragebogen.';
+      satz.className = passt ? 'fb-hinweis' : 'fb-warnung';
+      satz.hidden = false;
+      knopf.querySelector('span').textContent = name + ' wählen';
+      knopf.hidden = !passt;
+    }});
+  }
+
   /** „Ohne Patient“: Suche im Verzeichnis; nach der Wahl steht da, wem der Bogen gehören soll, erst der Knopf ordnet zu. */
   function zuordnenSuche() {
     var box = document.querySelector('[data-fb-zuordnen]');
@@ -299,7 +317,8 @@
         .then(function (a) { return a.ok ? a.json() : null; }).then(zeig, function () { zeig(null); });
     }});
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', zuordnenSuche); else zuordnenSuche();
+  var suchen = function () { zuordnenSuche(); patientWahl(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', suchen); else suchen();
 
   // Patient dieses Tabs aus einem anderen Modul (core.js): z. B. Kasse aus T2med geöffnet, danach Fragebogen ohne neuen Aufruf.
   var PH = window.Praxisherz && window.Praxisherz.patient;

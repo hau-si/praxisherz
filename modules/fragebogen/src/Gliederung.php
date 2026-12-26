@@ -18,11 +18,12 @@ final class Gliederung {
     public static function plaene(): array {
         $aufnahme = ['Anlass' => ['grund', 'hausarzt'], 'Erkrankungen und Operationen' => ['erkr', 'erkrw', 'op', 'opw', 'schw'], 'Medikamente und Allergien' => ['med', 'medw', 'blut', 'all', 'allw'],
             'Rauchen, Größe und Gewicht' => [...self::RAUCHEN, ...self::KOERPER]];
+        $vorsorge = [Vorsorge::NAME => Vorsorge::IDS];      // nur für gesetzlich Versicherte
         $beruf = ['Beruf' => ['beruf', 'berufstd', 'berufhaltung', 'berufart']];
         $schulung = ['impf', 'schulung', 'schulungw'];
         return [
-            'aufnahme' => $aufnahme + ['Kontakt und Einwilligungen' => ['handy', 'mail', ...self::EINW], 'Abschluss' => ['sonst', 'unterschrift']],
-            'aufnahmelang' => $aufnahme + $beruf + ['Notfallkontakt' => ['notfallname', 'notfalltel'], 'Kontakt und Einwilligungen' => ['baszr34t', 'b78s7d2c', ...self::EINW], 'Abschluss' => ['sonst', 'unterschrift']],
+            'aufnahme' => $aufnahme + $vorsorge + ['Kontakt und Einwilligungen' => ['handy', 'mail', ...self::EINW], 'Abschluss' => ['sonst', 'unterschrift']],
+            'aufnahmelang' => $aufnahme + $vorsorge + $beruf + ['Notfallkontakt' => ['notfallname', 'notfalltel'], 'Kontakt und Einwilligungen' => ['baszr34t', 'b78s7d2c', ...self::EINW], 'Abschluss' => ['sonst', 'unterschrift']],
             'privat' => $aufnahme + $beruf + ['Anschrift und Notfallkontakt' => ['strasse', 'plz', 'ort', 'notfallname', 'notfalltel'],
                 'Versicherung und Rechnung' => ['kasse', 'versart', 'tarif', 'versperson', 'rechnungan', 'hinweisgoae'], 'Verrechnungsstelle' => ['pvsinfo', 'pvs', 'pvssign'],
                 'Kontakt und Einwilligungen' => ['baszr34t', 'b78s7d2c', 'rgversand', 'dokversand', ...self::EINW], 'Abschluss' => ['sonst', 'unterschrift']],
@@ -96,10 +97,10 @@ final class Gliederung {
         return array_values($aus);
     }
 
-    /** Kennungen eines Musters in der Reihenfolge, in der es früher ausgeliefert wurde. @return list<string> */
+    /** Kennungen eines Musters in der Reihenfolge, in der es früher ausgeliefert wurde, also ohne die später dazugekommene Gruppe „Vorarzt und Vorsorge“. @return list<string> */
     private static function kennungen(string $muster): array {
         static $o = null;
-        $o ??= array_map(static fn(array $m): array => array_column($m['bausteine'], 'id'), Muster::roh());
+        $o ??= array_map(static fn(array $m): array => array_values(array_diff(array_column($m['bausteine'], 'id'), Vorsorge::IDS)), Muster::roh());
         return $o[$muster] ?? [];
     }
 
@@ -126,10 +127,10 @@ final class Gliederung {
 
     /** Abschnittsnamen der Muster mit Sprachfassung; die Übersetzung der Praxis (Sprachfassung, Feld „abschnitt“) geht vor. */
     public const SPRACHEN = [
-        'en' => ['Anlass' => 'Reason for your visit', 'Erkrankungen und Operationen' => 'Illnesses and operations', 'Medikamente und Allergien' => 'Medication and allergies', 'Rauchen, Größe und Gewicht' => 'Smoking, height and weight',
+        'en' => ['Anlass' => 'Reason for your visit', 'Erkrankungen und Operationen' => 'Illnesses and operations', 'Medikamente und Allergien' => 'Medication and allergies', 'Rauchen, Größe und Gewicht' => 'Smoking, height and weight', 'Vorarzt und Vorsorge' => 'Previous doctor and check-ups',
             'Beruf' => 'Occupation', 'Notfallkontakt' => 'Emergency contact', 'Anschrift und Notfallkontakt' => 'Address and emergency contact', 'Versicherung und Rechnung' => 'Insurance and invoice', 'Verrechnungsstelle' => 'Billing service',
             'Kontakt und Einwilligungen' => 'Contact and consent', 'Kontakt' => 'Contact', 'Gesundheit' => 'Health', 'Abschluss' => 'Final questions'],
-        'uk' => ['Anlass' => 'Причина візиту', 'Erkrankungen und Operationen' => 'Захворювання та операції', 'Medikamente und Allergien' => 'Ліки та алергії', 'Rauchen, Größe und Gewicht' => 'Куріння, зріст і вага',
+        'uk' => ['Anlass' => 'Причина візиту', 'Erkrankungen und Operationen' => 'Захворювання та операції', 'Medikamente und Allergien' => 'Ліки та алергії', 'Rauchen, Größe und Gewicht' => 'Куріння, зріст і вага', 'Vorarzt und Vorsorge' => 'Попередній лікар і профілактика',
             'Beruf' => 'Професія', 'Notfallkontakt' => 'Контакт на випадок надзвичайної ситуації', 'Anschrift und Notfallkontakt' => 'Адреса та контакт на випадок надзвичайної ситуації', 'Versicherung und Rechnung' => 'Страхування та рахунок',
             'Verrechnungsstelle' => 'Розрахункова служба', 'Kontakt und Einwilligungen' => 'Контакти та згоди', 'Kontakt' => 'Контакти', 'Gesundheit' => 'Здоров’я', 'Abschluss' => 'Завершення'],
     ];

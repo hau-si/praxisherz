@@ -126,8 +126,10 @@ final class Rechnung {
         $satz = 'vk.' . (($a['einwilligung'] ?? false) === true ? 'mit' : 'ohne'); $vk = $this->betrag($satz)['wert'];
         $ti = $this->ti($aerzte); $pw = Regelstand::betraege($s)['punktwert'];
         if ($this->betrag('punktwert')['eigen'] === false && $pw['hinweis'] !== '') $this->hinweise[] = 'Punktwert ' . self::punktwert($this->pw) . ': ' . $pw['hinweis'];
-        if ($vor !== null && ($x = $vor->n($s['folgequartal']['von'])) > 0 && ($n = $z->n($s['folgequartal']['ziffern'])) > $x * $s['folgequartal']['prozent'] / 100) {
-            $this->hinweise[] = '03110 zahlt die KV höchstens zu ' . $s['folgequartal']['prozent'] . ' % der 03100 des Vorquartals, hier ' . self::t((int)floor($x * $s['folgequartal']['prozent'] / 100 + 1e-9)) . ' von ' . self::t($n) . '. Diese Kürzung ist nicht eingerechnet.';
+        if ($vor !== null && ($x = $vor->n($s['folgequartal']['von'])) > 0 && ($n = $z->n($s['folgequartal']['ziffern'])) > 0) {
+            // Kaufmännisch gerundet (EBM 3.2.1.1 Nr. 5): bei 10 Fällen ist es einer
+            $h = (int)round($x * $s['folgequartal']['prozent'] / 100); $satz = $s['folgequartal']['prozent'] . ' % der ' . self::t($x) . ' Fälle mit 03100 im Vorquartal';
+            $this->hinweise[] = $n > $h ? "03110 zahlt die KV höchstens zu $satz, hier " . self::t($h) . ' von ' . self::t($n) . '. Diese Kürzung ist nicht eingerechnet.' : '03110 nach der Statistik: ' . self::t($n) . ' von höchstens ' . self::t($h) . " ($satz).";
         }
         $je = static fn(string $basis, int $i): int => array_sum(array_map(static fn(array $p): int => $p['art'] === 'zuschlag' && $p['basis'] === $basis ? $p['punkte'][$i] : 0, $s['posten']));
         if ($vp + $vs > 0 && $stufe($erfuellt + $offen) > $stufe($erfuellt)) $this->hinweise[] = ($offen === 1 ? 'Eine Voraussetzung ist' : $offen . ' Voraussetzungen sind') . ' noch offen und ' . ($offen === 1 ? 'zählt' : 'zählen') . ' nicht mit. Der Zuschlag kann deshalb höher sein.';

@@ -14,7 +14,7 @@ final class Pakete {
     public static array $schluessel = [];
     private const KOPF = ['format', 'art', 'land', 'fach', 'vertrag', 'name', 'kurz', 'fachname', 'stand', 'fassung', 'von', 'geprueft_bis', 'geprueft_am', 'modul_ab', 'braucht', 'quellen', 'zuordnung'];
     private const ABSCHNITTE = [
-        'bund' => ['chronikerregel', 'leistungsgruppen', 'namen', 'fallziffern', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'gesperrt', 'qualifikationen', 'nie', 'letzte', 'kein_kontakt', 'kontaktart', 'woerter', 'suche', 'impfungen', 'abstaende', 'regeln', 'neu', 'zuschlaege', 'betraege', 'posten', 'nicht', 'pruefzeiten', 'vergleich', 'frueher'],
+        'bund' => ['chronikerregel', 'versorgungsregel', 'leistungsgruppen', 'namen', 'fallziffern', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'gesperrt', 'qualifikationen', 'nie', 'letzte', 'kein_kontakt', 'kontaktart', 'woerter', 'suche', 'impfungen', 'abstaende', 'regeln', 'neu', 'zuschlaege', 'betraege', 'posten', 'nicht', 'pruefzeiten', 'vergleich', 'frueher'],
         'kv' => ['chronikerregel', 'diagnosegruppen', 'gruppen', 'qualifikationen', 'nie', 'letzte', 'impfungen', 'regeln', 'neu', 'dazu', 'pruefung', 'bescheid', 'zuschlaege', 'sicherstellung', 'ti', 'dmp', 'betraege', 'hzv_kosten', 'preise', 'posten', 'nicht', 'vergleich', 'frueher'],
         'hzv' => ['ziffern', 'preise', 'wie_kv', 'kontakte', 'chroniker', 'chronikerregel', 'leistungsgruppen', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'ergaenzt', 'qualifikationen', 'letzte', 'kein_kontakt', 'kontaktart', 'grundkrankheit', 'suche', 'liste_palliativ', 'hinweis_chroniker', 'abstaende', 'regeln', 'neu', 'angaben', 'betraege', 'posten', 'warnung', 'obergrenze', 'quoten', 'nachweis', 'merkmale', 'nicht', 'frueher'],
         'kranz' => ['ziffern', 'eigene', 'kv'],
@@ -152,6 +152,7 @@ final class Pakete {
             $soll($gut = self::fristen($d['dmp']['fristen'] ?? [], $d['quellen']), 'dmp: Jede Frist braucht id, name, quelle und entweder tage oder monat und tag.');
             $soll($gut && self::bezahlt($d['dmp']), 'dmp: bezahlt_bis und verfallen nennen Fristen, ziffern und keine sind Listen.');
         }
+        if (isset($d['versorgungsregel'])) $soll(Chronikerregeln::gueltigVersorgung($d['versorgungsregel'], $d['quellen']), 'versorgungsregel: braucht name, kontakte, diagnose, krankheiten, besonderheit, punkte, hzv, quelle und stelle, dazu freiwillig dazu.');
         if (isset($d['chronikerregel'])) $soll(Chronikerregeln::gueltig($d['chronikerregel'], $d['quellen'], $art !== 'kv'), 'chronikerregel: braucht kontakte, diagnose, quelle und stelle, dazu freiwillig ausnahmen, besonderheit und dazu; bei der KV nur besonderheit, quelle und stelle.');
         if ($kranz) foreach ((array)($d['ziffern'] ?? []) as $z => $l) $soll(preg_match('/^\d{5}[A-Z]?$/D', (string)$z) === 1 && self::kranzZiffer($l), "Ziffernkranz: Ziffer $z ist unvollständig, oder zwei Zeiträume überschneiden sich.");
         if ($kranz) $soll(($d['ziffern'] ?? []) !== [] && isset($d['quellen']['kranz']) && !array_filter($d['kv'] ?? [], static fn(string $z): bool => self::offen($d['ziffern'][$z] ?? [], $d['von'])), 'Ziffernkranz: Es fehlen Ziffern oder die Quelle „kranz“, oder eine Ziffer steht zugleich unter „kv“.');

@@ -39,6 +39,7 @@ final class Ziele {
         'kontaktliste' => ['Praxis → Verzeichnis → Überfällig', '/verwaltung/patienten?ansicht=ueberfaellig', 'patienten', 'Überfälliges ansehen'],
         'kontaktliste-einst' => ['Praxis → Verzeichnis → Einstellungen → Für den nächsten Kontakt', '/verwaltung/patienten?ansicht=einstellungen#kontaktliste', 'patienten', 'Frist ändern'],
         'benutzer' => ['Einrichtung → Benutzer und Gruppen', '/verwaltung/benutzer', 'admin', 'Rechte vergeben'],
+        'zustaendigkeiten' => ['Einrichtung → Benutzer und Gruppen → Zuständigkeiten', '/verwaltung/zustaendigkeiten', 'admin', 'Zuständigkeiten öffnen'],
         'vertretung' => ['Einrichtung → Benutzer und Gruppen → Vertretung', '/verwaltung/vertretung', 'admin', 'Vertretung eintragen'],
         'drucker' => ['Einrichtung → Drucker', '/verwaltung/drucker', 'admin', 'Drucker öffnen'],
         'drucker-neu' => ['Einrichtung → Drucker → Drucker hinzufügen', '/verwaltung/drucker?neu=1#neu', 'admin', 'Drucker hinzufügen'],

@@ -56,15 +56,28 @@ final class Abstand {
     /** Angaben zu einem Patienten für die Übergabe. @return array{0:string, 1:string, 2:string}|null Abstand, letzte, hzv | kv */
     public static function fuer(array $paket, array $p, string $fuer, ?int $alter): ?array {
         $x = self::gilt($paket, $p, $fuer, $alter);
-        return $x === null ? null : [self::ZEITRAUM[$x['zeitraum']], self::letzte($paket, $p, $x['ziffern']), $x['von']];
+        return $x === null ? null : [self::ZEITRAUM[$x['zeitraum']], self::laut($p, $fuer, $eigene = self::letzte($paket, $p, $x['ziffern'])) ?: $eigene, $x['von']];
     }
+    /** Vermerk „in den Recall gegeben“ je Untersuchung. Der Name steht im Klartext in der Datenbank und sagt deshalb nichts Medizinisches. */
+    private const MERKER = ['gu' => 'l-vor-1', 'haut' => 'l-vor-2'];
+    /** Merken, wer schon in den Recall gegeben ist; gilt bis zur nächsten Untersuchung. @param array<array-key, string> $letzte Kennung → letzte Untersuchung */
+    public static function gegeben(\PraxisherzModul $k, string $fuer, array $letzte, string $wer): void {
+        Patienten::alleMerken($k, array_map(static fn(string $t): array => ['nach' => substr($t, 0, 7)], $letzte), self::MERKER[$fuer], '', 'immer', $wer);
+    }
+    /** Jetzt fällig und noch zu tun: ohne künftigen Termin und noch nicht in den Recall gegeben – dort steht derselbe Patient sonst noch einmal. */
+    public static function offen(\PraxisherzModul $k, string $fuer, ?array $liste = null): int {
+        $m = self::MERKER[$fuer]; $da = Patienten::gemerkt($k, [$m], ''); $heute = Quartal::heute();
+        return count(array_filter($liste ?? self::eingeschriebene($k, $fuer)['liste'], static fn(array $x): bool => $x['naechste'] <= $heute && $x['termin'] === '' && ($da[$x['kennung']][$m]['nach'] ?? null) !== substr($x['abstand'][1], 0, 7)));
+    }
+    /** Zuletzt laut Patient in einer anderen Praxis (Bogenangaben); '' = nicht bekannt, oder die eigene Abrechnung ist aus demselben oder einem späteren Kalenderjahr und geht vor */
+    private static function laut(array $p, string $fuer, string $eigene): string { $m = Bogenangaben::wann($p, ['gu' => 'checkup', 'haut' => 'haut'][$fuer]); return $m !== '' && substr($m, 0, 4) > substr($eigene, 0, 4) ? $m : ''; }
     /** Nennt ein Vertrag dieser Praxis dafür einen Abstand? */
     public static function da(string $fuer): bool { foreach (Patienten::paket()['abstaende']['hzv'] ?? [] as $l) foreach ($l as $x) if ($x['fuer'] === $fuer) return true; return false; }
 
     /**
-     * Alle Eingeschriebenen mit ihrem nächsten Termin, wer am längsten wartet zuerst. Verstorbene fehlen; wer „nicht mehr bei uns“ ist, zählt nur in „weg“, wessen letzte Untersuchung sich nicht feststellen lässt (die Zahlen reichen nicht so weit zurück), nur in „unklar“. „ausgetreten“ = ohne Einschreibung, aber in den letzten
+     * Alle Eingeschriebenen mit ihrem nächsten Termin, wer am längsten wartet zuerst; „bogen“ = letzte Untersuchung laut Patient, wenn mit ihr gerechnet ist, sonst ''. Verstorbene fehlen; wer „nicht mehr bei uns“ ist, zählt nur in „weg“, wessen letzte Untersuchung sich nicht feststellen lässt (die Zahlen reichen nicht so weit zurück), nur in „unklar“. „ausgetreten“ = ohne Einschreibung, aber in den letzten
      * Quartalen noch über die HZV hier: Ein schon Vorgemerkter bekommt damit den Abstand der KV, neu vorgemerkt wird er nicht.
-     * @return array{liste:list<array{kennung:string, nr:string, abstand:array{0:string,1:string,2:string}, naechste:string, termin:string}>, ausgetreten:array<array-key, array{0:string,1:string,2:string}>, weg:int, unklar:int}
+     * @return array{liste:list<array{kennung:string, nr:string, abstand:array{0:string,1:string,2:string}, naechste:string, termin:string, bogen:string}>, ausgetreten:array<array-key, array{0:string,1:string,2:string}>, weg:int, unklar:int}
      */
     public static function eingeschriebene(\PraxisherzModul $k, string $fuer): array {
         $paket = Patienten::paket(); $aus = ['liste' => [], 'ausgetreten' => [], 'weg' => 0, 'unklar' => 0]; if ($paket === null || !Patienten::da()) return $aus;
@@ -77,7 +90,7 @@ final class Abstand {
                 $g = self::gilt($paket, $p, $fuer, Personen::alter($leute[$nr]['geburt'] ?? '')); $s = $g['zeitraum'] . implode(',', $g['ziffern']) . (is_array($p['letzte'] ?? null) ? '+' : '');
                 if (!($gedeckt[$s] ??= self::reicht($paket, $p, $g['ziffern'], $g['zeitraum'], $heute, $stand))) { $aus['unklar']++; continue; }
             }
-            if (($naechste = self::naechste($x[0], $x[1], $heute)) !== '') $aus['liste'][] = ['kennung' => (string)$n, 'nr' => $nr, 'abstand' => $x, 'naechste' => $naechste, 'termin' => Termine::an() ? Termine::tag($p) : ''];
+            if (($naechste = self::naechste($x[0], $x[1], $heute)) !== '') $aus['liste'][] = ['kennung' => (string)$n, 'nr' => $nr, 'abstand' => $x, 'naechste' => $naechste, 'termin' => Termine::an() ? Termine::tag($p) : '', 'bogen' => isset($p['bogen']) && self::laut($p, $fuer, self::letzte($paket, $p, self::gilt($paket, $p, $fuer, Personen::alter($leute[$nr]['geburt'] ?? ''))['ziffern'])) !== '' ? $p['bogen'][['gu' => 'checkup', 'haut' => 'haut'][$fuer]] : ''];
         }
         usort($aus['liste'], static fn(array $a, array $b): int => [$a['naechste'], $a['abstand'][1] === '', $a['abstand'][1], $a['nr']] <=> [$b['naechste'], $b['abstand'][1] === '', $b['abstand'][1], $b['nr']]);
         return $aus;

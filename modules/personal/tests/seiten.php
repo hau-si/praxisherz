@@ -38,6 +38,15 @@ check(str_contains(aufruf($dir, ort($o), 'erika', '', 'admin'), 'role="alert">Vo
 check(!str_contains(aufruf($dir, '/personal/team?fehler=Boese&s=' . str_repeat('0', 32), 'erika', '', 'admin'), 'Boese'), 'Fehlertext ohne Unterschrift wird nicht gezeigt');
 aufruf($dir, '/personal/team', 'erika', '', 'admin', $post(['aktion' => 'ma-speichern', 'id' => '0', 'vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'azubi', 'login' => 'ben', 'eintritt' => $tag('-4 months'), 'probezeit_bis' => $tag('+10 days')]));
 
+// Zuständigkeiten der Basis in der Akte: einzeln und über die Gruppe, Weg zum Ändern nur für Admins
+$zust = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['zustaendigkeiten' => [['id' => 1, 'name' => 'Impfen <b>', 'gruppe' => '', 'personen' => ['anna'], 'vertretung' => ''], ['id' => 1000, 'name' => 'DMP', 'gruppe' => 'MFA', 'personen' => [], 'vertretung' => ''],
+    ['id' => 1001, 'name' => 'Abrechnung', 'gruppe' => '', 'personen' => ['ben'], 'vertretung' => '']], 'zustaendig_uebernommen' => true]))];
+$menue = ['PRAXISHERZ_MENUE' => rawurlencode(json_encode(['admin' => true, 'login' => 'erika']))];
+check(str_contains(aufruf($dir, '/personal/team?id=1', 'erika', '', 'admin', null, $zust + $menue), 'Zuständig für Impfen &lt;b&gt;, DMP <a class="ziel" href="/verwaltung/zustaendigkeiten">Ändern</a>'), 'Akte: zuständig, mit Weg');
+$o = aufruf($dir, '/personal/team?id=1', 'ben', 'eigenes,akte', 'mitarbeiter', null, $zust);
+check(str_contains($o, 'Zuständig für Impfen') && !str_contains($o, '/verwaltung/zustaendigkeiten') && !str_contains($o, 'Bitte den Admin fragen'), 'ohne Admin nur ansehen');
+check(!str_contains(aufruf($dir, '/personal/team?id=1', 'erika', '', 'admin'), 'uständig für'), 'ohne Zuständigkeiten nichts');
+
 // Vertrag und Gehalt
 $vertrag = ['aktion' => 'vertrag-speichern', 'ma' => '1', 'id' => '0', 'ab' => '2024-01-01', 'stunden' => '30', 'tage' => '4', 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '3', 'sonder' => 'tarif'];
 $o = aufruf($dir, '/personal/team?id=1&reiter=vertrag', 'ben', 'eigenes,akte', 'mitarbeiter', $post($vertrag));

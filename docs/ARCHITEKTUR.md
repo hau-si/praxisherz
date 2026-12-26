@@ -48,7 +48,7 @@ praxisherz/
     telefon/            Telefonanlage (Asterisk, Sprachmenü aus Kienzlefon), Anliegen, SMS
     dokumente/          Posteingang (Scan, Fax, Hochladen) und Fax senden über die Leitung des Moduls Telefon
     qm/                 Qualitätsmanagement
-    tasks/              Aufgabenlisten je Arbeitsplatz und Funktion, Team-Tafel, Gerätebuch, Bestellung, Vorrat
+    tasks/              Aufgabenlisten je Arbeitsplatz und Zuständigkeit, Team-Tafel, Gerätebuch, Bestellung, Vorrat
     personal/           Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Fristen, Zeiterfassung, Urlaub, Stundenkonto, Dienstplan, Verbandbuch
     homepage/           Mitteilungen auf die WordPress-Homepage (mit Plugin „Praxisherz-Hinweise“), Online-Anfrage
     kalender/           Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, vergeben, verlegen, absagen, SMS

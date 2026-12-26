@@ -910,6 +910,27 @@ Einzige Art bisher: `anruf` (Modul Telefon, `lib/telefon-ereignisse`):
   Anrufer, während der eigene Anruf angezeigt wird. Nur an PCs aus `warteschlange` (unten). `ruf` und `vorher` (gleichbleibende und vorige Kennung) liest nur das Modul. Ältere Agents lassen die Zeile weg.
 - Der Agent bekommt `anruf` {kennung, titel, patienten [{text, gdt}], praxisherz} (`praxisherz` nur bei `oeffnen`, `gdt` leer ohne Patientennummer) – den GDT-Satz (6301) baut die Basis, der Agent schreibt ihn nach einem Klick.
 
+## Zuständigkeiten (Basis ab 0.22.0-beta.502)
+
+Wer sich um Impfungen, DMP oder die Abrechnung kümmert, steht unter Einrichtung → Benutzer und Gruppen → Zuständigkeiten (`core/php/Zustaendigkeiten.php`). Module bekommen die Liste mit dem
+Kopf `X-Praxisherz-Arbeitsplatz`; ein älteres Praxisherz kennt die Methoden nicht (`method_exists`), core_api ist gleich geblieben:
+
+- `$k->zustaendigkeiten()` = `['liste' => [['id', 'name', 'gruppe', 'personen' (Anmeldenamen), 'vertretung' (Anmeldename oder '')]], 'uebernommen' => bool]` oder null (keine).
+- `$k->zustaendigFuer($login, $gruppen)` = Namen der Zuständigkeiten einer Person, einzeln oder über eine Gruppe.
+- `$k->zustaendigZeigt()` = Kennungen der Listen, deren Zahl die angemeldete Person schon als Karte sieht (nur für das Modul, dem die Listen gehören): dafür keinen eigenen Hinweis melden.
+- Nur Aufgaben bekommt im selben Kopf `zustaendig_karte` `{"karten": [{"name", "vertretung" (bool), "fuer" (Namen der Vertretenen), "zeilen": [{"n", "was", "dazu", "tun", "link", "darf"}]}], "fertig"}`, fertig gerechnet von der Basis. `fertig` = Namen der
+  Zuständigkeiten, bei denen heute nichts mehr offen ist, sonst ''.
+
+Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis, **nur Zahlen, nie Namen, Nummern oder Diagnosen**):
+
+- `tasks/funktionen.json` (Aufgaben → Basis): `{"format": 1, "funktionen": [{"id", "name", "gruppe", "personen": ["<Anmeldename>"]}], "aufgaben": {"<Kennung>": <Zahl>}}`. Einmal übernommen, die
+  Kennungen bleiben (gibt es den Namen in der Basis schon, bekommt er die Kennung aus Aufgaben und deren Personen dazu, bei einer anderen Gruppe auch deren Mitglieder). `aufgaben` zählt Aufgaben und Abläufe und sperrt das
+  Löschen, solange Aufgaben installiert ist. Fehlt später eine Kennung, an der noch Aufgaben hängen, behält Aufgaben sie mit ihren Personen.
+- `auswertung/zustaendig-listen.json` (Auswertung → Basis): `{"format": 1, "zeit": <Unix>, "marke", "listen": ["<Kennung>"], "zahlen": {"<Kennung>": <Zahl>}}`. `listen` = was es in dieser Praxis gibt (nur das
+  steht zur Auswahl), `marke` liest nur das Modul. Kennungen: `dmp-ohne-termin`, `vorsorge` (Zahlen `vorsorge` und `vorsorge-haut`), `chroniker-kontakt`, `hzv-ohne-kontakt`, `nachmelden`.
+  `vorsorge` und `vorsorge-haut` zählen nur, wer noch nicht in den Recall gegeben ist und keinen künftigen Termin hat. **Was nicht gezählt werden kann, weglassen, nie 0 schreiben:** 0 heißt „nichts mehr offen“.
+  Älter als drei Tage gilt nicht. Unbekannte Kennungen übergeht die Basis; Wortlaut, Recht und Adresse stehen in `Zustaendigkeiten::LISTEN|ZAHLEN`.
+
 ## Bereiche und Telefon je PC (Basis ab 0.22.0-beta.432, core_api 14)
 
 Bereiche (Empfang, Labor …) führt die Basis unter Einrichtung → Arbeitsplätze → Bereiche; je PC gibt es dort einen Bereich und ein Telefon
@@ -2536,6 +2557,21 @@ Bis zu einem Cent Unterschied gilt als bezahlt. **Nie:** Name, Patientennummer, 
 `termine.json` im Austauschordner `auswertung_kalender` (0660): `{"format": 1, "zeit": 1790000000, "termine": {"4711": "2027-01-12"}}` = je Patientennummer nur der Tag des nächsten Termins ab heute. Der Kalender schreibt
 sie nur, solange die Auswertung dort die leere Datei `gewuenscht` liegen hat (Lesen der Termine eingeschaltet, ab Werk aus); ausgeschaltet verschwindet beides. Geschrieben stündlich bei einer Änderung, sonst
 einmal am Tag; älter als drei Tage zählt nicht. Die Auswertung nimmt den früheren Tag aus T2med und Kalender.
+
+### Vorarzt und Vorsorge aus dem Aufnahmebogen (Fragebogen → Auswertung)
+
+Je ausgefülltem Bogen eine Datei `<16 Hex>.json` (aus der Kennung des Bogens) im Austauschordner `fragebogen_auswertung` (0660, erst `.tmp`, dann umbenannt; derselbe Bogen ersetzt seine Datei):
+`{"format": 1, "nummer": "4711", "tag": "2026-12-20", "vorarzt": "quartale", "checkup": "2025", "haut": "-2023", "darm": "nein", "spiegelung": "10jahre", "aorta": "ja"}`.
+
+- `nummer` = Patientennummer ohne führende Null, `tag` = Tag des Ausfüllens. Alle übrigen Felder fehlen, wenn nichts oder „weiß nicht“ angegeben ist.
+- `vorarzt` = `quartale` (etwa alle drei Monate oder öfter) | `seltener` | `nein`; gemeint sind die 12 Monate vor `tag`.
+- `checkup` und `haut` = letzte Gesundheitsuntersuchung und Hautkrebs-Vorsorge: `JJJJ` | `-JJJJ` (in diesem Jahr oder früher) | `nie`.
+- `darm` = zur Darmkrebs-Früherkennung beraten, `aorta` = Bauchschlagader mit Ultraschall untersucht: `ja` | `nein`. `spiegelung` = `10jahre` | `aelter` | `nein`.
+- `{"format": 1, "weg": true}`: Der Bogen wurde vor der Ablage gelöscht, seine Angaben gelten nicht mehr. Kommt derselbe Bogen mit einer anderen Nummer, ziehen seine Angaben dorthin um.
+- Nie Name, Geburtsdatum, Krankheit, Name des Vorarztes oder freier Text. Gemeldet wird nur bei richtigem Geburtsdatum und bekannter Patientennummer: aus der Einladung, beim Ablegen aus T2med, am Bogen gewählt oder bei
+  genau einem Treffer im Patientenverzeichnis. Fehlt sie noch, merkt sich der Fragebogen nur die Kennung des Bogens und sieht stündlich nach, solange es den Bogen gibt.
+- Der Fragebogen schreibt nur, solange die Auswertung dort die leere Datei `gewuenscht` liegen hat (Hinweise je Patient sind eingeschaltet). Die Auswertung löscht jede Datei beim Lesen, auch ungültige, und speichert die
+  Angaben verschlüsselt (`Bogenangaben`): je Feld gilt, was dort von Hand eingetragen ist, sonst der neueste Bogen. Werden die Hinweise je Patient ausgeschaltet, ist alles weg.
 
 ### Auswahl für Recall und Anrufliste (Auswertung → Basis)
 

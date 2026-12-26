@@ -1,5 +1,18 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.502
+
+- **Zuerst die Basis, dann die Module Aufgaben (beta.59), Personal (beta.80), Fragebogen (beta.120) und Auswertung (beta.8) aktualisieren.** Einmal `install.sh` ist nicht nötig.
+- **Neu: Einrichtung → Benutzer und Gruppen → Zuständigkeiten.** Wer kümmert sich um Impfungen, DMP oder die Abrechnung? Tragen Sie Personen oder eine Gruppe ein, auf Wunsch eine Vertretung. Die bisherigen „Funktionen“ des Moduls Aufgaben kommen von selbst herüber, samt Personen und Aufgaben. Sie tragen nichts neu ein.
+- **Listen zum Abarbeiten:** Haken Sie an, welche Listen dazugehören: DMP ohne Termin, Vorsorge, Chroniker ohne Kontakt, HZV ohne Kontakt, „Nachmelden und prüfen“ und im Recall DMP, Vorsorge und Impfungen. Beginnt der Name mit „DMP“, sind die DMP-Listen von selbst angehakt, bis Sie einen Haken ändern.
+- **Karte auf der Startseite und in „Mein Tag“:** je Zeile eine Zahl und ein Knopf, der die passende Liste öffnet. Nur Zahlen, keine Namen. Jede Zahl steht nur einmal da. Das Modul Aufgaben ist dafür nicht nötig.
+- **Rechte vergibt Praxisherz nie von selbst.** Fehlt jemandem das Recht für eine Liste, nennt der Reiter das Recht mit einem Link dorthin, bei einer Gruppe gleich zu deren Rechten. Die Person sieht die Zahl und den Hinweis, sich zu melden.
+- **Vertretung:** Sie sieht die Karte, sobald alle Zuständigen den ganzen Tag fehlen oder ihr Konto gesperrt ist. Wer an einem Tag fehlt, meldet das Modul Personal.
+- **Alles erledigt?** „Nichts mehr offen“ steht nur da, wenn für alle Listen der Zuständigkeit aktuelle Zahlen vorliegen. Erinnerungen ohne Antwort zählen bei „bitte anrufen“ mit.
+- **Aufnahmebogen fragt nach Vorarzt und Vorsorge** (Module Fragebogen und Auswertung): nur gesetzlich Versicherte, alles freiwillig. Die Antworten stehen beim Patienten unter „Laut Patient“, und die Hinweise zu Vorsorge und 03220H rechnen damit. In eigenen Aufnahmebögen einmal auf „Fragen ergänzen“ klicken. Neue Patienten ohne T2med-Nummer warten, bis die Nummer feststeht.
+- **Auswertung:** Versorgungspauschale 03100 und Vorsorge je HZV-Vertrag (Hautkrebs-Screening, Bauchschlagader, Beratung zur Darmkrebs-Früherkennung), siehe Release-Notiz des Moduls.
+- Praxisherz-Agent unverändert 2.34.0. Nur mit Tests und in der Vorschau geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.501
 
 - **Zuerst die Basis, dann die Module aktualisieren:** Auswertung 0.1.0-beta.7, Kalender 0.1.0-beta.13. Der T2med-Server braucht nichts Neues.

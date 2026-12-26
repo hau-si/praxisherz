@@ -5,7 +5,7 @@
 [module]
 id = "auswertung"
 name = "Auswertung"
-version = "0.1.0-beta.7"
+version = "0.1.0-beta.8"
 core_api = "22"
 description = "Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert, was ist neu, was ist verschwunden? Auf Wunsch auch: Bei wem fehlt etwas in der Abrechnung?"
 
@@ -81,7 +81,7 @@ required = false
 # Angehakte Patienten an Praxis → Recall geben (Patientennummer und Anlass, bei Vorsorge auch Abstand und Datum der letzten)
 [[connections]]
 id = "arbeitsplatz"
-purpose = "Patienten in den Recall oder auf die Anrufliste geben (Nummer, Anlass, bei Vorsorge Abstand und letzter Tag)"
+purpose = "Patienten in den Recall geben (Nummer, Anlass, Vorsorge-Abstand); Zahlen je Liste für die Zuständigen"
 required = false
 
 [[exchange]]
@@ -91,6 +91,10 @@ purpose = "Zahlungsstand der T2med-Rechnungen an die Kasse geben (Nummer, Betrag
 [[exchange]]
 module = "kalender"
 purpose = "Tag des nächsten Termins je Patientennummer aus dem Praxisherz-Kalender lesen"
+
+[[exchange]]
+module = "fragebogen"
+purpose = "Angaben zu Vorarzt und Vorsorge je Patientennummer aus dem Aufnahmebogen lesen (ohne Namen und freien Text)"
 
 [backup]
 paths = ["/var/lib/praxisherz/auswertung"]
