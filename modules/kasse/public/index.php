@@ -33,7 +33,7 @@ if (preg_match('#^/hilfe/bilder/([a-z0-9-]{1,60}\.png)$#D', $rel, $m) && is_file
 }
 
 $pages = ['/' => 'start.php', '/index.php' => 'start.php', '/kassieren' => 'index.php', '/api.php' => 'api.php', '/settings.php' => 'settings.php', '/einstellungen' => 'settings.php',
-    '/settings-api.php' => 'settings-api.php', '/receipt.php' => 'receipt.php', '/beleg.php' => 'beleg.php', '/vorgaenge' => 'vorgaenge.php', '/igel' => 'igel.php', '/vorgaenge-export.php' => 'vorgaenge-export.php',
+    '/settings-api.php' => 'settings-api.php', '/receipt.php' => 'receipt.php', '/beleg.php' => 'beleg.php', '/vorgaenge' => 'vorgaenge.php', '/briefe' => 'briefe.php', '/igel' => 'igel.php', '/vorgaenge-export.php' => 'vorgaenge-export.php',
     '/hilfe/t2med' => 'hilfe-t2med.php', '/hinweise' => 'hinweise.php', '/buchhaltung-datei.php' => 'buchhaltung-datei.php',
     '/eingang-stand' => 'eingang-stand.php', '/patient-karte' => 'patient-karte.php'];
 if (!isset($pages[$rel])) {

@@ -694,6 +694,13 @@ nur mündlich Bestätigtes wird also noch einmal gefragt. Die Meldungen übernim
   Einladungen alter Art. Sonst steht hinter „#“ der Schlüssel des verschlüsselten Fragebogens (nächster Abschnitt).
 - **Feste Längen:** Der Klartext bekommt das Feld `fuell` (Nullen), bis sein JSON eine Stufe erreicht; der Praxisserver wirft es weg. Antworten 16 384 | 65 536 | 262 144 | 299 900 Byte,
   Bewertung 4 096 | 14 000, Tablet-Aufträge 8 192 | 44 900. Größeres als die letzte Stufe bleibt, wie es ist.
+- **Tablet koppeln (ab Briefkasten 0.1.0-beta.32):** QR-Code `<briefkasten>/t/<Kennung>#e.<Code>.<Abdruck der Bewertung>`; Code = 32 zufällige Byte (Base64url, 43 Zeichen),
+  gilt einmal und 60 Minuten. Das Tablet erzeugt seinen eigenen Schlüssel S (32 Byte) und schickt `POST /t/<Kennung>/koppeln` mit `{token, neu, paket: {iv, ct}}`:
+  `token` = Zugang des Codes (HKDF-SHA-256, Info `praxisherz-tablet-zugang`), `neu` = SHA-256 (hex) über den Zugang von S, `paket` = S unter dem Code
+  (HKDF-Info `praxisherz-tablet-koppeln`, AES-256-GCM, Zusatzdaten `praxisherz-tablet-koppeln-v1|<Kennung>`). Der Briefkasten ersetzt den Prüfwert in einem Schritt
+  (gleiches `neu` noch einmal = derselbe Erfolg, sonst 403 „schon benutzt“ oder „abgelaufen“). Im Abgleich meldet er `koppeln: true`; der Praxisserver schickt zu ungekoppelten
+  Tablets `tablets[].koppeln = {bis}` und bekommt `tablets[].kopplung = {code, paket}`, bis er den neuen Prüfwert zurückgeschickt hat; dann vergisst der Briefkasten das Paket.
+  Ein älterer Briefkasten meldet `koppeln` nicht: Dann bleibt es beim Link ohne „e.“, dessen Geheimnis dauerhaft gilt (so laufen auch früher gekoppelte Tablets weiter).
 - **Bewertung** (Kennung `Bewertung::KENNUNG`) nutzt dieselben Fassungen (Fassung 2 ab Briefkasten beta.12). **Online-Anfrage der Homepage** ebenso, aber mit
   Info `praxisherz-anfrage-v1|v2` und Zusatzdaten = Info ohne Kennung; Fassung 2 ab Plugin 0.9.0. Nach einem Schlüsselwechsel werden noch liegende Pakete mit dem
   alten Schlüssel verworfen (kein alter geheimer Teil mehr, seit Fragebogen beta.65/Homepage beta.40). Die Online-Anfrage nimmt nur das Paket

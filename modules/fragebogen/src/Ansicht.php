@@ -18,7 +18,7 @@ final class Ansicht {
         'tablet' => 'Der Fragebogen erscheint gleich auf dem Tablet. Der Patient tippt dort sein Geburtsdatum ein und füllt ihn aus.',
         'tablet-fern' => 'Der Fragebogen liegt für das Tablet bereit. Das Tablet hat sich zuletzt aber nicht gemeldet – bitte prüfen, ob es eingeschaltet ist und die Tablet-Seite zeigt.',
         'tablet-weg' => 'Der Fragebogen wird vom Tablet genommen.', 'tablet-neu' => 'Tablet angelegt. Bitte jetzt mit dem Tablet den QR-Code scannen.',
-        'tablet-name' => 'Name des Tablets geändert.', 'tablet-koppeln' => 'Neuer QR-Code erzeugt. Das bisher verbundene Gerät kommt damit nicht mehr hinein.', 'tablet-geloescht' => 'Tablet entfernt.',
+        'tablet-name' => 'Name des Tablets geändert.', 'tablet-koppeln' => 'Neuer QR-Code erzeugt. Der bisherige gilt nicht mehr.', 'tablet-geloescht' => 'Tablet entfernt.',
         'bewertung' => 'Bewertung gespeichert.', 'bewertung-weg' => 'Bewertung entfernt.',
         'kontakt-frage' => 'Als PDF in der T2med-Akte abgelegt. Der Patient hat andere Kontaktdaten angegeben – bitte unten entscheiden.',
         'kontakt-ja' => 'Telefonnummer bzw. E-Mail-Adresse in T2med ersetzt.', 'kontakt-zusatz' => 'Telefonnummer bzw. E-Mail-Adresse in T2med zusätzlich eingetragen.', 'kontakt-nein' => 'Die neuen Kontaktdaten stehen als Akteneintrag in T2med; die Patientendaten bleiben unverändert.',
@@ -1011,24 +1011,37 @@ final class Ansicht {
         if (!$liste) $o .= '<p class="muted leerstand">Noch kein Tablet angelegt.</p>';
         foreach ($liste as $t) {
             $an = Tablets::verbunden($t);
+            $wartet = Tablets::wartet($t);
+            $gilt = (int)$t['koppel_bis'] > time();
             $o .= '<details class="fold fb-tablet"' . ($offen === $t['id'] ? ' open' : '') . '><summary><b>' . fb_h($t['name']) . '</b> '
-                . ($an ? self::tag('verbunden', 'ok') : self::tag((int)$t['gesehen'] > 0 ? 'zuletzt ' . self::wann((int)$t['gesehen']) : 'noch nicht gekoppelt', 'warn'))
+                . ($an ? self::tag('verbunden', 'ok') : self::tag((int)$t['gesehen'] > 0 && !$wartet ? 'zuletzt ' . self::wann((int)$t['gesehen']) : 'noch nicht gekoppelt', 'warn'))
                 . ($t['auftrag'] !== '' ? ' ' . self::tag('zeigt einen Fragebogen') : '') . (Tablets::mehrere($t) ? ' ' . self::tag('auf mehreren Geräten', 'err') : '') . '</summary><div class="fb-tablet-innen">'
                 . (Tablets::mehrere($t) ? '<p class="fb-warnung">Mehrere Geräte nutzen diesen Koppel-Code zur gleichen Zeit. Bitte tippen Sie auf „Neu koppeln“ und scannen Sie den neuen Code mit Ihrem Tablet. Alle anderen Geräte kommen dann nicht mehr hinein. Für ein zweites Tablet der Praxis legen Sie bitte einen eigenen Eintrag an.</p>' : '');
-            try {
+            $code = (int)$t['gekoppelt'] === 0 && (!Tablets::einmal() || ($wartet && $gilt));        // sonst gibt es nichts zu scannen
+            if (!$code) $o .= $wartet ? '<p>Der Code ist abgelaufen. Mit einem neuen Code koppeln Sie das Tablet.</p>'
+                : (Tablets::frueher($t) ? '<p>Dieses Tablet läuft noch mit einem früheren Code, der nicht abläuft. Es arbeitet normal weiter. Sicherer ist ein neuer Code: Er gilt nur einmal. Dafür „Neu koppeln“ klicken und den neuen Code scannen.</p>'
+                    : '<p>Gekoppelt ' . self::wann((int)$t['gekoppelt']) . '. Der Code von damals gilt nicht mehr.</p>');
+            else try {
                 $link = Tablets::koppelLink($k, $t);
-                $o .= '<div class="fb-qr"><div class="fb-qr-bild">' . Qr::svg($link, 'role="img" aria-label="QR-Code zum Koppeln"') . '</div><div><ol class="schritte">'
-                    . '<li>Am Tablet die Kamera öffnen und diesen Code scannen. Es erscheint die Uhrzeit mit dem Namen der Praxis.</li>'
-                    . '<li>iPad: In Safari auf „Teilen“ → „Zum Home-Bildschirm“ tippen. Vom neuen Symbol gestartet, läuft die Seite ohne Adresszeile.</li>'
+                $o .= '<div class="fb-qr"' . ($wartet ? ' data-fb-koppeln="' . fb_h($t['id']) . '" data-bis="' . (int)$t['koppel_bis'] . '"' : '') . '><div class="fb-qr-bild">' . Qr::svg($link, 'role="img" aria-label="QR-Code zum Koppeln"') . '</div><div>' . ($wartet ? '<p><b data-fb-rest>Gilt noch '
+                    . max(1, (int)ceil(((int)$t['koppel_bis'] - time()) / 60)) . ' Minuten</b> und nur für ein Tablet.</p>' : '') . '<ol class="schritte">'
+                    . ($wartet ? '<li>Am Tablet die Kamera öffnen und diesen Code scannen.</li>'
+                        . '<li>iPad: In Safari auf „Teilen“ → „Zum Home-Bildschirm“ tippen und die Seite über das neue Symbol starten. Erst dann verbindet sich das Tablet.</li>'
+                        . '<li>Es erscheint die Uhrzeit mit dem Namen der Praxis. Fertig, der Code ist verbraucht.</li>'
+                        : '<li>Am Tablet die Kamera öffnen und diesen Code scannen. Es erscheint die Uhrzeit mit dem Namen der Praxis.</li>'
+                        . '<li>iPad: In Safari auf „Teilen“ → „Zum Home-Bildschirm“ tippen. Vom neuen Symbol gestartet, läuft die Seite ohne Adresszeile.</li>')
                     . '<li>Damit niemand die Seite verlässt: Einstellungen → Bedienungshilfen → „Geführter Zugriff“ einschalten und in der Seite dreimal die Seitentaste drücken. '
                     . 'Unter Anzeige &amp; Helligkeit die automatische Sperre auf „Nie“ stellen und das Tablet am Strom lassen.</li></ol>'
-                    . '<p class="muted klein">Der Code ist wie ein Schlüssel für dieses Tablet: bitte nicht fotografieren oder weitergeben. Bei Verlust des Geräts „Neu koppeln“ oder das Tablet entfernen.</p></div></div>';
+                    . '<p class="muted klein">' . ($wartet ? 'Bei Verlust des Geräts „Neu koppeln“ oder das Tablet entfernen.'
+                        : 'Der Code ist wie ein Schlüssel für dieses Tablet: bitte nicht fotografieren oder weitergeben. Bei Verlust des Geräts „Neu koppeln“ oder das Tablet entfernen.'
+                            . (Postfach::fassung() !== '' ? ' Damit der Code künftig nur einmal gilt, bitte den Briefkasten auf dem Webspace aktualisieren (<a href="#briefkasten-neu">Anleitung</a>).' : '')) . '</p></div></div>';
             } catch (\Throwable) {
                 $o .= '<p class="fb-warnung">Der Zugang dieses Tablets ist nicht lesbar. Bitte „Neu koppeln“.</p>';
             }
             $o .= '<div class="fb-aktionen">' . self::form('tablet-name', ['id' => $t['id']], 'inline fb-tablet-name') . '<input name="name" maxlength="40" required value="' . fb_h($t['name']) . '" aria-label="Name des Tablets">'
                 . '<button class="secondary">Umbenennen</button></form>'
-                . self::form('tablet-koppeln', ['id' => $t['id']], 'inline') . '<button class="secondary mit-icon" data-frage="Neuen QR-Code erzeugen? Das bisher verbundene Gerät kommt dann nicht mehr hinein.">' . self::ico('dreh') . 'Neu koppeln</button></form>'
+                . self::form('tablet-koppeln', ['id' => $t['id']], 'inline') . ($wartet ? '<button class="' . ($gilt ? 'secondary' : 'primary') . ' mit-icon">' . self::ico('dreh') . 'Neuen Code zeigen</button></form>'
+                    : '<button class="secondary mit-icon" data-frage="Neuen QR-Code erzeugen? Das bisher verbundene Gerät kommt dann nicht mehr hinein.">' . self::ico('dreh') . 'Neu koppeln</button></form>')
                 . self::form('tablet-loeschen', ['id' => $t['id']], 'inline rechts') . self::ib('muell', 'Tablet entfernen', 'rot', ' data-loeschen="Tablet entfernen?"') . '</form></div></div></details>';
         }
         if (count($liste) < Tablets::MAX) $o .= self::form('tablet-neu', [], 'fb-tablet-neu') . '<label>Neues Tablet<input name="name" maxlength="40" required placeholder="z. B. Wartezimmer"></label>'

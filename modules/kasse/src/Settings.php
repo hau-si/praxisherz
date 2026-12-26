@@ -86,6 +86,7 @@ final class Settings {
         ]],
         'letterxpress' => ['label' => 'Letterxpress', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Rechnungen per Post über Letterxpress versenden', 'help' => 'Benutzername, API-Key und Test/Live stehen unter Einrichtung → Verbindungen → Letterxpress.'],
+            'bestaetigen' => ['type' => 'bool', 'label' => 'Briefe aus dem Drucker „vBriefversand“ erst nach Bestätigung in der Kasse verschicken', 'default' => true],
             'color' => ['type' => 'choice', 'label' => 'Druck', 'default' => '1', 'choices' => ['1' => 'Schwarz-Weiß', '4' => 'Farbe']],
             'duplex' => ['type' => 'bool', 'label' => 'Beidseitig drucken', 'default' => false],
             'shipping' => ['type' => 'choice', 'label' => 'Versandart', 'default' => 'auto', 'choices' => ['auto' => 'Automatisch (Inland oder Ausland) – fehleranfällig', 'national' => 'Nur Inland (empfohlen)', 'international' => 'Ausland']],

@@ -7,7 +7,7 @@ suche: fragebogen fragebögen anamnese anamnesebogen aufnahmebogen neuer patient
 programm: /fragebogen/
 symbol: checkliste
 seiten: /fragebogen/vorlagen#vorlage
-stand: 25.12.2026
+stand: 26.12.2026
 ---
 Patienten füllen die Bögen am eigenen Handy oder am Tablet im Wartezimmer aus. Die Antworten kommen verschlüsselt in die Praxis. Sie öffnen das links mit [[Fragebogen]].
 
@@ -65,3 +65,22 @@ Klicken Sie beim Bogen auf den Stift und links auf die Frage. In der Mitte ände
 Klicken Sie oben auf [[Übernehmen]]. Schon verschickte Bögen bleiben, wie sie sind.
 
 > Tipp: Eine Frage an eine andere Stelle? Ziehen Sie sie links mit der Maus.
+
+## Ein Tablet fürs Wartezimmer verbinden {#tablet}
+
+Das macht ein Admin, je Tablet einmal.
+
+#### Code zeigen
+Öffnen Sie [[Einstellungen]] → [[Tablets]] und klicken Sie auf [[Tablet hinzufügen]]. Es erscheint ein QR-Code. Er gilt 60 Minuten und nur für ein Tablet.
+
+#### Scannen
+Scannen Sie den Code mit der Kamera des Tablets und öffnen Sie die Seite.
+
+#### Auf den Home-Bildschirm legen
+Am iPad zeigt die Seite den nächsten Schritt: Teilen, dann „Zum Home-Bildschirm“. Öffnen Sie die Seite danach über das neue Symbol.
+
+> Danach: Bei den Tablets steht „verbunden“. Der Code ist verbraucht, ein Foto davon nützt niemandem.
+
+> Klappt nicht: Meldet das Tablet, dass der Code abgelaufen oder benutzt ist? Klicken Sie auf [[Neuen Code zeigen]] und scannen Sie ihn.
+
+> Tipp: Tablets, die schon verbunden sind, laufen einfach weiter.

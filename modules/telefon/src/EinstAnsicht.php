@@ -784,9 +784,10 @@ final class EinstAnsicht extends Ansicht {
         $akt = (string)($_POST['aktion'] ?? '');
         $tab = self::$bereich;
         if ($akt === 'telefon-neu' && str_starts_with((string)($_POST['nummer'] ?? ''), 'modell:')) $tab = 'firmware';
+        if ($akt === 'prov-erlauben' && ($_POST['nummer'] ?? '') === 'alle') $tab = 'einrichtung';
         if (!$admin || !in_array($tab, ['alle', 'firmware', 'einrichtung'], true)) $tab = 'geraete';
         $tel = is_string($_GET['tel'] ?? null) ? (string)$_GET['tel'] : '';
-        if ($tel === '' && in_array($akt, ['nebenstelle-geraet', 'nebenstelle-mac', 'nebenstelle-tasten', 'zugang-zeigen', 'passwort-neu', 'telefon-neu', 'nebenstelle-speichern', 'annehmen-probe', 'annehmen-aus'], true)) $tel = (string)($_POST['nummer'] ?? '');
+        if ($tel === '' && in_array($akt, ['nebenstelle-geraet', 'nebenstelle-mac', 'nebenstelle-tasten', 'zugang-zeigen', 'passwort-neu', 'telefon-neu', 'prov-erlauben', 'nebenstelle-speichern', 'annehmen-probe', 'annehmen-aus'], true)) $tel = (string)($_POST['nummer'] ?? '');
         if ($zugang) $tel = (string)$zugang['nummer'];
         $gewaehlt = null;
         if ($admin && ($tab === 'geraete' || isset($_GET['tel']))) foreach ($cfg['nebenstellen'] as $n) if ((string)$n['nummer'] === $tel) $gewaehlt = $n;
@@ -794,7 +795,7 @@ final class EinstAnsicht extends Ansicht {
         if (isset($_GET['tel']) && $gewaehlt !== null) self::$bereich = 'telefone';
         // Reiter im geöffneten Telefon: Telefon | Tasten | Technik (Zugangsdaten und Zustand stehen unter Technik)
         $tr = is_string($_GET['r'] ?? null) && in_array($_GET['r'], ['tasten', 'technik'], true) ? (string)$_GET['r'] : 'telefon';
-        if ($zugang || in_array($akt, ['nebenstelle-mac', 'zugang-zeigen', 'passwort-neu', 'telefon-neu'], true)) $tr = 'technik';
+        if ($zugang || in_array($akt, ['nebenstelle-mac', 'zugang-zeigen', 'passwort-neu', 'telefon-neu', 'prov-erlauben'], true)) $tr = 'technik';
         elseif ($akt === 'nebenstelle-tasten') $tr = 'tasten';
         $bu = $h(tf_basis()) . '/einstellungen?b=telefone';
         $zugangHtml = '';
@@ -882,7 +883,7 @@ final class EinstAnsicht extends Ansicht {
                     . ($eigeneAdr !== '' && $eigeneAdr !== $gesehen ? '<dt>Eigene Adresse</dt><dd>' . $h($eigeneAdr) . ' <span class="muted">(im Netz des Telefons, z. B. hinter einem VPN-Router)</span></dd>' : '')
                     . '<dt>Gerät</dt><dd>' . ($mdJetzt !== '' ? $h($mdJetzt) : '<span class="muted">noch nicht erkannt</span>') . '</dd>'
                     . '<dt>Firmware</dt><dd>' . ($fwJetzt !== '' ? $h($fwJetzt) : '<span class="muted">noch nicht erkannt</span>') . '</dd>'
-                    . '<dt>Zuletzt eingerichtet</dt><dd>' . ($ps && $ps['zeit'] > 0 ? $h((new \DateTimeImmutable('@' . $ps['zeit']))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i')) . ' von ' . $h($ps['ip']) : '<span class="muted">noch nie</span>') . '</dd></dl>';
+                    . '<dt>Zuletzt eingerichtet</dt><dd>' . ($ps && $ps['zeit'] > 0 ? $h((new \DateTimeImmutable('@' . $ps['zeit']))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i')) . ' von ' . $h($ps['ip']) : '<span class="muted">noch nie</span>') . '</dd>' . self::einrichtenStand($cfg, (string)($n['mac'] ?? ''), $s === 'Avail') . '</dl>';
                 $tabs = '';
                 foreach (['telefon' => 'Telefon', 'tasten' => 'Tasten', 'technik' => 'Technik'] as $x => $name) {
                     $tabs .= '<a class="vg-tab" href="' . $bu . '&amp;tel=' . $h($nr) . ($x === 'telefon' ? '' : '&amp;r=' . $x) . '"' . ($x === $tr ? ' aria-current="page"' : '') . '>' . $name . '</a>';
@@ -915,6 +916,7 @@ final class EinstAnsicht extends Ansicht {
                 } else {
                     $inhalt .= '<div class="tf-telefon"><section>' . self::formular($csrf, 'nebenstelle-geraet', $geraet, 'Speichern', 'tf-form tf-schmal') . '</section>'
                         . '<section><h3>Zustand</h3>' . $zustand . '<div class="tf-knoepfe">'
+                        . ($pv['aktiv'] && ($n['mac'] ?? '') !== '' ? $aktion('prov-erlauben', $nr, 'Einrichten erlauben', 'small secondary') : '')
                         . $aktion('zugang-zeigen', $nr, 'Zugang und Webmenü', 'small secondary')
                         . '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="' . $h($nr) . '">'
                         . '<input type="hidden" name="neustart" value="0"><button class="small secondary" type="submit">Einstellungen neu laden</button></form>'
@@ -924,11 +926,17 @@ final class EinstAnsicht extends Ansicht {
                 }
             } elseif ($tab === 'geraete') {
                 // ---- Liste: schlank, Klick öffnet das Telefon ----
-                $zeilenHtml = '';
+                $zeilenHtml = $wartend = '';
                 foreach ($cfg['nebenstellen'] as $n) {
                     $nr = (string)$n['nummer'];
                     $s = $status['telefone'][$nr] ?? '';
                     $ps = $provStand[(string)($n['mac'] ?? '')] ?? null;
+                    // Neues oder zurückgesetztes Telefon hat vergeblich nach seinen Einstellungen gefragt: gleich hier erlauben
+                    $mac = (string)($n['mac'] ?? '');
+                    if ($pv['aktiv'] && $mac !== '' && $s !== 'Avail' && ($ab = Anlage::provAbgewiesen($mac)) !== null && Anlage::provRest($mac) === 0) {
+                        $wartend .= '<div class="tf-offen"><p><strong>Telefon ' . $h($nr . ' · ' . $n['name']) . ' möchte eingerichtet werden</strong> (' . $h(date('H:i', $ab['zeit'])) . ' Uhr, Adresse ' . $h($ab['ip'])
+                            . '). Ist das Ihr Gerät, erlauben Sie es und starten Sie das Telefon danach neu.</p>' . $aktion('prov-erlauben', $nr, 'Einrichten erlauben', 'primary') . '</div>';
+                    }
                     $modell = Anlage::modellVon($n, $provStand);
                     $fwJetzt = (string)(($provStand['#' . $nr]['firmware'] ?? '') ?: ($ps['firmware'] ?? ''));
                     $port = (int)($n['port'] ?? 5060);
@@ -938,7 +946,7 @@ final class EinstAnsicht extends Ansicht {
                         . $h(implode(' · ', $unter)) . '</small></span><span class="ib" aria-hidden="true">' . self::sym('bearbeiten') . '</span></a>';
                 }
                 $inhalt = $cfg['nebenstellen']
-                    ? '<div class="tf-eintraege">' . $zeilenHtml . '</div>'
+                    ? $wartend . '<div class="tf-eintraege">' . $zeilenHtml . '</div>'
                         . '<div class="tf-knoepfe tf-links tf-abstand"><form method="post" class="tf-inline"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="alle">'
                         . '<input type="hidden" name="neustart" value="0"><button class="small secondary" type="submit">Einstellungen aller Telefone neu laden</button></form> '
                         . '<form method="post" class="tf-inline" data-frage="Alle angemeldeten Telefone holen ihre Einstellungen neu und starten neu (je etwa eine Minute nicht erreichbar; Telefone im Gespräch werden ausgelassen). Weiter?">'
@@ -1044,7 +1052,13 @@ final class EinstAnsicht extends Ansicht {
                 . self::hilfe('Zugangsdaten sind Benutzer, Passwort, Server und Anzeigename. Tragen Sie bei jedem Telefon unter „Technik“ die MAC-Adresse ein (steht auf dem Gerät und im Webmenü des Telefons) und geben Sie dem Telefon einmal die Adresse, die nach dem Einschalten hier steht. Der Dienst ist nur aus den Praxisnetzen erreichbar.') . '</p>'
                 . self::formular($csrf, 'prov-speichern', $form, 'Speichern', 'tf-form tf-schmal');
             if ($pv['aktiv']) {
-                $danach = self::karte('adresse', 'Adresse für die Telefone', '', '<p><code>' . $h($adresse) . '</code></p>'
+                $rest = Anlage::provRest();
+                $erlauben = self::karte('erlauben', 'Einrichten erlauben', $rest > 0 ? self::tag('ok', 'noch ' . $rest . ' Min.') : self::tag('opt', 'aus'),
+                    '<p class="muted">Neue und zurückgesetzte Telefone bekommen ihre Zugangsdaten nur, solange Sie es erlauben. Eingerichtete Telefone laufen immer weiter. '
+                    . self::hilfe('Beim Eintragen einer MAC-Adresse, bei einem neuen Passwort und bei „Einstellungen neu laden“ erlaubt Praxisherz es von selbst für das betroffene Telefon. Geänderte Tasten, Töne und Namen holt ein eingerichtetes Telefon einmal am Tag und beim Neustart selbst ab, ohne Erlaubnis.') . '</p><div class="tf-knoepfe tf-links">'
+                    . $aktion('prov-erlauben', 'alle', $rest > 0 ? 'Wieder ' . Anlage::PROV_MINUTEN . ' Minuten' : 'Alle Telefone ' . Anlage::PROV_MINUTEN . ' Minuten erlauben', $rest > 0 ? 'small secondary' : 'primary')
+                    . (Anlage::provFenster() ? $aktion('prov-schliessen', '', 'Jetzt beenden', 'small secondary') : '') . '</div>');
+                $danach = $erlauben . self::karte('adresse', 'Adresse für die Telefone', '', '<p><code>' . $h($adresse) . '</code></p>'
                     . '<p class="muted">Im Webmenü des Telefons als Adresse der Einstellungsdatei eintragen (Snom: Setup → Erweitert → Update → „Einstellungs-URL“, je nach Firmware leicht anders), '
                     . 'oder im DHCP-Server als Option 66. <code>{mac}</code> ersetzt das Telefon selbst. Die Adresse enthält einen geheimen Schlüssel: nicht weitergeben. '
                     . ($mitMac === 0 ? 'Noch bei keinem Telefon ist eine MAC-Adresse eingetragen.' : $mitMac . ' Telefon(e) mit MAC-Adresse.') . '</p>'
@@ -1115,5 +1129,17 @@ final class EinstAnsicht extends Ansicht {
             $o .= '<div class="tf-eintrag"><i class="einst-pkt ' . ($s['farbe'] === 'rot' ? 'rot' : 'gelb') . '" title="' . ($s['farbe'] === 'rot' ? 'Störung' : 'noch offen') . '"></i><span>' . $h($s['text']) . '</span><a class="button small secondary" href="' . $h($s['ziel']) . '">' . $h($s['knopf']) . '</a></div>';
         }
         return $o . '</div></section>';
+    }
+
+    /** Zeile „Einrichten“ im Zustand eines Telefons: erlaubt mit Restzeit, Änderung wartet, vergeblich gefragt. */
+    private static function einrichtenStand(array $cfg, string $mac, bool $angemeldet): string {
+        if (!($cfg['provisionierung']['aktiv'] ?? false) || $mac === '') return '';
+        $rest = Anlage::provRest($mac);
+        $ab = $angemeldet ? null : Anlage::provAbgewiesen($mac);
+        $t = $rest > 0 ? self::tag('ok', 'erlaubt, noch ' . $rest . ' Min.') . ' <span class="muted">Telefon jetzt neu starten.</span>'
+            : ($ab !== null ? self::tag('warn', 'wartet auf Erlaubnis') . ' <span class="muted">Gefragt um ' . tf_h(date('H:i', $ab['zeit'])) . ' Uhr von ' . tf_h($ab['ip']) . '.</span>'
+            : (Anlage::provAusstehend($cfg, $mac) ? self::tag('opt', 'Änderung noch nicht abgeholt') . ' <span class="muted">Das Telefon holt sie heute noch selbst, sofort mit „Einstellungen neu laden“.</span>'
+            : '<span class="muted">nicht erlaubt; das eingerichtete Telefon läuft weiter</span>'));
+        return '<dt>Einrichten</dt><dd>' . $t . '</dd>';
     }
 }

@@ -79,7 +79,7 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
 - Im Link und im Briefkasten stehen keine Patientendaten. Jede Einladung hat ein eigenes Schlüsselpaar; lesen kann die Antworten nur dieser Praxisserver.
 - Zur Sicherheit fragt der Fragebogen nach dem Geburtsdatum (geprüft auf dem Praxisserver), wahlweise zusätzlich nach einem SMS-Code.
 - Tablet: Der Auftrag ans Tablet ist verschlüsselt; lesen kann ihn nur das gekoppelte Tablet. Dort stehen nur Anfangsbuchstaben und der Titel des Fragebogens;
-  ohne das richtige Geburtsdatum (fünf Versuche) öffnet er sich nicht. „Neu koppeln“ sperrt ein verlorenes Tablet sofort aus.
+  ohne das richtige Geburtsdatum (fünf Versuche) öffnet er sich nicht. Der Code zum Koppeln gilt nur einmal und 60 Minuten (ab Briefkasten 0.1.0-beta.32); wer ihn später abfotografiert, kann damit nichts anfangen. „Neu koppeln“ sperrt ein verlorenes Tablet sofort aus.
 - Bewertung: ohne Namen, verschlüsselt an die Praxis; gespeichert wird nur der Tag. Anmerkungen zeigt die Auswertung nur mit dem Monat.
 - Scores: gerechnet wird nur auf dem Praxisserver mit einer eigenen Formelsprache; eine importierte Datei kann keinen Programmcode mitbringen. Angaben und Verlauf
   liegen verschlüsselt in der Datenbank, der Patient nur als Prüfsumme. Aus T2med kommen nur Name, Geburtsdatum und Geschlecht.
@@ -107,8 +107,8 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
    der Datenschutzerklärung und des Impressums der Praxis-Homepage (erscheinen unten auf jeder Seite des Briefkastens), unter „Schutz und Gültigkeit“ den zweiten Schutz wählen. Die Löschfristen stehen unter Einstellungen → Aufbewahrung; zurückgezogene Einladungen löscht der Server 7 Tage danach, sobald der Briefkasten sie entfernt hat.
 4. In T2med die Funktionsleiste um „Fragebogen“ (und um „Geri-Assessment“ und „Scores“) ergänzen (Adresse unter Einrichtung → T2med → Drittanbieter, Knopf unter … → Funktionsleiste).
 5. Unter Vorlagen die Muster prüfen und anpassen (z. B. Name der Praxis in der Datenschutzerklärung). Der ausführliche Aufnahmebogen und der Aufnahmebogen für Privatpatienten sind ausgeschaltet dabei; im Privatbogen den Einwilligungstext durch den Ihrer Verrechnungsstelle ersetzen.
-6. Tablet (freiwillig): Einstellungen → Tablets → Tablet anlegen, den QR-Code mit der Kamera des Tablets scannen, die Seite über „Teilen → Zum Home-Bildschirm“
-   ablegen und von dort öffnen. Am iPad unter Einstellungen → Bedienungshilfen → „Geführter Zugriff“ einschalten und in der Seite dreimal die Seitentaste drücken,
+6. Tablet (freiwillig): Einstellungen → Tablets → Tablet anlegen, den QR-Code innerhalb von 60 Minuten mit der Kamera des Tablets scannen (er gilt nur einmal; danach „Neuen Code zeigen“), die Seite über „Teilen → Zum Home-Bildschirm“
+   ablegen und von dort öffnen; erst dabei verbindet sich ein iPad. Am iPad unter Einstellungen → Bedienungshilfen → „Geführter Zugriff“ einschalten und in der Seite dreimal die Seitentaste drücken,
    damit niemand die Seite verlässt; „Automatische Sperre“ auf „Nie“.
 7. Bewertung (freiwillig): Bewertung → Fragen prüfen, dann unter „QR-Code und Aushang“ den Aushang drucken.
 

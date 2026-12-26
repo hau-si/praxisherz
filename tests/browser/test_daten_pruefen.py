@@ -104,6 +104,18 @@ class DatenPruefen(unittest.TestCase):
                 self.assertLessEqual(pg.evaluate('document.documentElement.scrollHeight'), h + 1, f'{b}×{h}: alles auf einer Seite')
         pg.set_viewport_size(groesse)
 
+    def tablet(self):
+        """Dasselbe Tablet in jedem Test: Der Code gilt nur einmal, danach zählt, was das Tablet gespeichert hat."""
+        ctx = self.browser.new_context(viewport={'width': 1024, 'height': 768}, has_touch=True, storage_state=getattr(type(self), 'gespeichert', None))
+        self.addCleanup(ctx.close)
+        if not hasattr(type(self), 'gespeichert'):
+            pg = ctx.new_page()
+            pg.goto(self.koppel)
+            pg.get_by_text('Hier erscheint').wait_for(timeout=15000)
+            type(self).gespeichert = ctx.storage_state()
+            pg.close()
+        return ctx
+
     def schicken(self, pc):
         karte = pc.locator('.patient-karte').first
         karte.locator('[data-pk-kachel="pruefen"]').click()
@@ -119,8 +131,7 @@ class DatenPruefen(unittest.TestCase):
 
     def test_ganzer_weg(self):
         fehler, adressen = [], []
-        ctx = self.browser.new_context(viewport={'width': 1024, 'height': 768}, has_touch=True)
-        self.addCleanup(ctx.close)
+        ctx = self.tablet()
         tb, pc = ctx.new_page(), self.browser.new_page(viewport={'width': 1440, 'height': 1000})
         self.addCleanup(pc.close)
         for pg in (tb, pc):
@@ -258,8 +269,7 @@ class DatenPruefen(unittest.TestCase):
         """Nach dem ganzen Weg: Nur die Abrechnung über die PVS ist noch offen – voller Text, Ja mit Unterschrift, Nachweis mit dem Text."""
         subprocess.run(['php', 'scripts/modul-vorschau/init-daten.php', self.module, 'pvs'], env=self.env, check=True, **STILL)
         fehler = []
-        ctx = self.browser.new_context(viewport={'width': 1024, 'height': 768}, has_touch=True)
-        self.addCleanup(ctx.close)
+        ctx = self.tablet()
         tb, pc = ctx.new_page(), self.browser.new_page(viewport={'width': 1440, 'height': 1000})
         self.addCleanup(pc.close)
         tb.on('pageerror', lambda e: fehler.append(str(e)))

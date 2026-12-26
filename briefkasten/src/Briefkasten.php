@@ -32,6 +32,7 @@ final class Briefkasten {
     public const AUFBEWAHREN = 30 * 86400;  // nicht abgeholte Antworten
     public const EINLADUNGEN_MAX = 5000;
     public const TABLETS_MAX = 20;
+    public const CODE_MAX = 24 * 3600;      // so lange darf ein Koppel-Code höchstens gelten (der Praxisserver gibt 60 Minuten vor)
     public const AUFTRAG_MAX = 4 * 3600;    // so lange darf ein Auftrag am Tablet höchstens stehen
     public const AUFTRAG_ZEICHEN = 60000;    // Geheimtext eines Auftrags (die Art „daten“ trägt die vorbelegten Angaben, doppelt verschlüsselt)
     public const DATEN_MINDEST = 2;         // „Stimmen Ihre Daten?“: Alles stimmt mit einem Tipp – weniger Wartezeit als bei einem Fragebogen
@@ -77,6 +78,11 @@ final class Briefkasten {
         // Fassung beta.13: verschlüsselter Abdruck der Bewertung je Tablet (nur das Tablet kann ihn lesen).
         $spalten = array_column($this->pdo->query('PRAGMA table_info(tablets)')->fetchAll(\PDO::FETCH_ASSOC), 'name');
         if (!in_array('bw', $spalten, true)) $this->pdo->exec('ALTER TABLE tablets ADD COLUMN bw TEXT NOT NULL DEFAULT \'\'');
+        // Einmal-Code: „code_bis“ > 0 = der Zugang gehört zu einem noch nicht benutzten Koppel-Code (gilt nur zum Koppeln, bis dahin); „code“ und „kopplung“ = eingelöster
+        // Code und das verschlüsselte Geheimnis des Tablets, bis der Praxisserver es übernommen hat.
+        foreach (['code_bis INTEGER NOT NULL DEFAULT 0', 'code TEXT NOT NULL DEFAULT \'\'', 'kopplung TEXT NOT NULL DEFAULT \'\''] as $neu_spalte) {
+            if (!in_array(strstr($neu_spalte, ' ', true), $spalten, true)) $this->pdo->exec('ALTER TABLE tablets ADD COLUMN ' . $neu_spalte);
+        }
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS umfrage (nr INTEGER PRIMARY KEY CHECK (nr = 1), inhalt TEXT NOT NULL, schluessel TEXT NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS bewertungen (id INTEGER PRIMARY KEY AUTOINCREMENT, paket TEXT NOT NULL, tag INTEGER NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS feste (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, stand TEXT NOT NULL, inhalt TEXT NOT NULL, schluessel TEXT NOT NULL)');
@@ -268,7 +274,10 @@ final class Briefkasten {
         }
         $offen = $this->pdo->query('SELECT id FROM einladungen WHERE eingegangen = 0 ORDER BY erstellt')->fetchAll(\PDO::FETCH_COLUMN);
         $tablets = [];
-        foreach ($this->pdo->query('SELECT id, gesehen, einladung FROM tablets ORDER BY id') as $t) $tablets[] = ['id' => $t['id'], 'gesehen' => (int)$t['gesehen'], 'auftrag' => (string)$t['einladung'], 'geraete' => $this->geraeteZugleich((string)$t['id'], $jetzt)];
+        foreach ($this->pdo->query('SELECT id, gesehen, einladung, code, kopplung FROM tablets ORDER BY id') as $t) {
+            $tablets[] = ['id' => $t['id'], 'gesehen' => (int)$t['gesehen'], 'auftrag' => (string)$t['einladung'], 'geraete' => $this->geraeteZugleich((string)$t['id'], $jetzt)]
+                + ((string)$t['kopplung'] !== '' ? ['kopplung' => ['code' => (string)$t['code'], 'paket' => json_decode((string)$t['kopplung'], true)]] : []);
+        }
         // Bewertungen in zufälliger Reihenfolge (die Reihenfolge des Eingangs soll nichts verraten), höchstens 200 je Runde.
         $bewertungen = [];
         foreach ($this->pdo->query('SELECT id, paket, tag FROM bewertungen ORDER BY RANDOM() LIMIT 200') as $b) $bewertungen[] = ['id' => (int)$b['id'], 'paket' => json_decode($b['paket'], true), 'tag' => (int)$b['tag']];
@@ -289,6 +298,7 @@ final class Briefkasten {
             'umschlag' => true,     // nimmt Fragebögen verschlüsselt an; fehlt das Feld, hält der Praxisserver verschlüsselte Einladungen zurück
             'abrechnung' => true,   // dort auch mit dem Einwilligungstext der Verrechnungsstelle (größerer Auftrag)
             'versicherung' => true, // fragt dort nach der Versicherung, danach nur bei „Privat“ nach Rechnungsweg und Verrechnungsstelle
+            'koppeln' => true,      // Koppel-Code nur einmal gültig (/t/<id>/koppeln); fehlt das Feld, gibt der Praxisserver Codes nach der früheren Art aus
             'daten' => true];       // kann die Seite „Stimmen Ihre Daten?“ (/d/<id>); fehlt das Feld, bietet der Praxisserver sie nicht an
     }
 
@@ -302,16 +312,23 @@ final class Briefkasten {
                 if (!is_array($t) || !is_string($t['id'] ?? null) || !preg_match(self::ID, $t['id']) || !is_string($t['pruef'] ?? null) || !preg_match('/^[0-9a-f]{64}$/D', $t['pruef'])) throw new Fehler('Tablet ungültig.');
                 $name = mb_substr(trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)($t['name'] ?? ''))), 0, 40);
                 $praxis = mb_substr((string)($t['praxis'] ?? ''), 0, 120);
-                $alt = $this->pdo->prepare('SELECT pruef FROM tablets WHERE id = ?');
+                $codeBis = is_array($t['koppeln'] ?? null) ? max(1, min($jetzt + self::CODE_MAX, (int)($t['koppeln']['bis'] ?? 0))) : 0;
+                $alt = $this->pdo->prepare('SELECT * FROM tablets WHERE id = ?');
                 $alt->execute([$t['id']]);
-                $war = $alt->fetchColumn();
-                if ($war === false) $this->pdo->prepare('INSERT INTO tablets (id, name, praxis, pruef) VALUES (?, ?, ?, ?)')->execute([$t['id'], $name, $praxis, $t['pruef']]);
+                $war = $alt->fetch();
+                if ($war === false) $this->pdo->prepare('INSERT INTO tablets (id, name, praxis, pruef, code_bis) VALUES (?, ?, ?, ?, ?)')->execute([$t['id'], $name, $praxis, $t['pruef'], $codeBis]);
+                // Der Code ist hier schon eingelöst, der Praxisserver weiß es nur noch nicht: Das Tablet behält seinen neuen Zugang.
+                elseif ((string)$war['code'] !== '' && hash_equals((string)$war['code'], $t['pruef'])) $t['pruef'] = (string)$war['pruef'];
                 // Neu gekoppelt (anderer Zugang): ein alter Auftrag wäre für das neue Gerät nicht lesbar.
-                elseif (!hash_equals((string)$war, $t['pruef'])) {
-                    $this->pdo->prepare('UPDATE tablets SET name = ?, praxis = ?, pruef = ?, gesehen = 0, auftrag = \'\', einladung = \'\', bis = 0 WHERE id = ?')->execute([$name, $praxis, $t['pruef'], $t['id']]);
+                elseif (!hash_equals((string)$war['pruef'], $t['pruef'])) {
+                    $this->pdo->prepare('UPDATE tablets SET name = ?, praxis = ?, pruef = ?, gesehen = 0, auftrag = \'\', einladung = \'\', bis = 0, code_bis = ?, code = \'\', kopplung = \'\' WHERE id = ?')
+                        ->execute([$name, $praxis, $t['pruef'], $codeBis, $t['id']]);
                     $this->pdo->prepare('DELETE FROM tablet_geraete WHERE tablet = ?')->execute([$t['id']]);
                 }
-                else $this->pdo->prepare('UPDATE tablets SET name = ?, praxis = ? WHERE id = ? AND (name <> ? OR praxis <> ?)')->execute([$name, $praxis, $t['id'], $name, $praxis]);
+                // Übernommen: eingelösten Code und Geheimnis löschen. Ein Tablet, das mit einem Code früherer Art schon läuft, bleibt, wie es ist.
+                elseif ((string)$war['code'] !== '') $this->pdo->prepare('UPDATE tablets SET code = \'\', kopplung = \'\', code_bis = 0 WHERE id = ?')->execute([$t['id']]);
+                elseif ((int)$war['code_bis'] !== $codeBis && !((int)$war['code_bis'] === 0 && (int)$war['gesehen'] > 0)) $this->pdo->prepare('UPDATE tablets SET code_bis = ? WHERE id = ?')->execute([$codeBis, $t['id']]);
+                if ($war !== false) $this->pdo->prepare('UPDATE tablets SET name = ?, praxis = ? WHERE id = ? AND (name <> ? OR praxis <> ?)')->execute([$name, $praxis, $t['id'], $name, $praxis]);
                 $bw = $this->tabletBewertung($t['bw'] ?? null);
                 if ($bw !== null) $this->pdo->prepare('UPDATE tablets SET bw = ? WHERE id = ? AND bw <> ?')->execute([$bw, $t['id'], $bw]);
                 $bleibt[$t['id']] = true;
@@ -451,7 +468,36 @@ final class Briefkasten {
         $s = $this->pdo->prepare('SELECT * FROM tablets WHERE id = ?');
         $s->execute([$id]);
         $t = $s->fetch();
-        return $t && hash_equals((string)$t['pruef'], hash('sha256', $token)) ? $t : null;
+        return $t && (int)$t['code_bis'] === 0 && hash_equals((string)$t['pruef'], hash('sha256', $token)) ? $t : null;
+    }
+
+    /**
+     * Koppel-Code einlösen (nur einmal, nur bis zu seinem Ablauf): Das Tablet hat sich selbst ein Geheimnis ausgedacht und schickt den Prüfwert des neuen Zugangs und das
+     * Geheimnis, verschlüsselt mit dem Code (lesen kann es nur der Praxisserver). Ab sofort gilt nur noch der neue Zugang. Kommt dieselbe Anfrage noch einmal
+     * (Antwort verloren), ist die Antwort wieder „ok“. @return array{0:int, 1:array}
+     */
+    public function tabletKoppeln(string $id, mixed $d, int $jetzt): array {
+        $weg = 'Bitte in Praxisherz unter Fragebogen → Einstellungen → Tablets auf „Neuen Code zeigen“ klicken und den neuen Code scannen.';
+        $token = is_array($d) ? ($d['token'] ?? null) : null;
+        $neu = is_array($d) ? ($d['neu'] ?? null) : null;
+        $p = is_array($d) ? ($d['paket'] ?? null) : null;
+        $iv = is_array($p) && is_string($p['iv'] ?? null) ? base64_decode($p['iv'], true) : false;
+        $ct = is_array($p) && is_string($p['ct'] ?? null) ? base64_decode($p['ct'], true) : false;
+        if (!is_string($token) || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $token) || !is_string($neu) || !preg_match('/^[0-9a-f]{64}$/D', $neu)
+            || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) !== 48) return [400, ['fehler' => 'Der QR-Code ist unvollständig. Bitte erneut scannen.']];
+        $code = hash('sha256', $token);
+        $s = $this->pdo->prepare('UPDATE tablets SET pruef = ?, code = ?, kopplung = ?, code_bis = 0, gesehen = ?, auftrag = \'\', einladung = \'\', bis = 0, bw = \'\' WHERE id = ? AND pruef = ? AND code_bis >= CAST(? AS INTEGER) AND code_bis > 0');
+        $s->execute([$neu, $code, (string)json_encode(['iv' => base64_encode($iv), 'ct' => base64_encode($ct)]), $jetzt, $id, $code, $jetzt]);
+        if ($s->rowCount() === 1) {
+            $this->pdo->prepare('DELETE FROM tablet_geraete WHERE tablet = ?')->execute([$id]);
+            return [200, ['ok' => true]];
+        }
+        $s = $this->pdo->prepare('SELECT * FROM tablets WHERE id = ?');
+        $s->execute([$id]);
+        $t = $s->fetch();
+        if (!$t) return [404, ['fehler' => 'Dieses Tablet ist hier noch nicht bekannt.']];
+        if ((int)$t['code_bis'] === 0 && hash_equals((string)$t['pruef'], $neu)) return [200, ['ok' => true]];
+        return [403, ['fehler' => (hash_equals((string)$t['pruef'], $code) && (int)$t['code_bis'] > 0 ? 'Dieser Code ist abgelaufen. ' : 'Dieser Code wurde schon benutzt oder durch einen neuen ersetzt. ') . $weg]];
     }
 
     /** Welches Gerät fragt? Es schickt eine Zufallskennung mit; hier bleiben davon nur ein Prüfwert und die Zeiten. Wer keine schickt, zählt als eigenes Gerät. */

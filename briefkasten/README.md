@@ -50,6 +50,8 @@ Adresse `https://fragebogen.example.org/index.php` eintragen.
 Ab 0.1.0-beta.4 liefert der Briefkasten zwei weitere Seiten, eingerichtet wird beides im Modul Fragebogen:
 
 - `/t/<Kennung>` – Seite für ein Tablet im Wartezimmer (Koppeln per QR-Code aus Fragebogen → Einstellungen → Tablets).
+  Ab 0.1.0-beta.32 gilt der Code aus dem QR-Code nur einmal und 60 Minuten: Das Tablet erzeugt beim Koppeln seinen eigenen Schlüssel und tauscht den Code dagegen
+  (`POST /t/<Kennung>/koppeln`). Der Briefkasten kennt weder Code noch Schlüssel, nur Prüfwerte. Schon gekoppelte Tablets laufen unverändert weiter.
 - `/b` – anonyme Praxisbewertung (Link, QR-Code und Aushang unter Fragebogen → Bewertung).
 
 Auch hier kennt der Briefkasten keine Namen und keine Geburtsdaten; Bewertungen liegen nur verschlüsselt und nur mit dem Tag hier, bis der Praxisserver sie abholt.

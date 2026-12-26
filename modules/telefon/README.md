@@ -35,6 +35,8 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
 
 - **Anlage:** Leitungen der Anbieter, Telefone der Praxis (automatische Einrichtung für Snom-Telefone über die MAC-Adresse), Warteschlange, Rufgruppen,
   Kanalgrenze. Stellt auch die Faxleitung bereit; gefaxt wird im Modul Dokumente.
+- **Einrichten nur mit Erlaubnis:** Ihre Zugangsdaten bekommen Snom-Telefone nur, solange ein Admin es erlaubt (30 Minuten, für ein Telefon oder für alle). Beim Eintragen der MAC-Adresse, bei einem neuen Passwort, beim Einschalten und bei „Einstellungen neu laden“ geschieht das von selbst.
+  Eingerichtete Telefone laufen immer weiter: Außerhalb der Zeit antwortet der Server, als gäbe es keine Datei, und das Telefon behält seine Einstellungen. Geänderte Tasten, Töne und Namen holt es einmal am Tag und beim Neustart ohne Erlaubnis, von seiner bekannten Adresse. Fragt ein neues oder zurückgesetztes Telefon vergeblich, steht das bei den Telefonen mit dem Knopf „Einrichten erlauben“. Nicht an einem echten Telefon geprüft.
 - **Klingeln in der Rufgruppe Normal:** alle Telefone gleichzeitig oder nacheinander in einer verschiebbaren Reihenfolge, je Telefon mit
   eigener Zeit bis zum nächsten; auf Wunsch klingeln die früheren weiter.
 - **Snom-Telefone:** Tasten für alle oder je Telefon (Lampe einer Nebenstelle, Kurzwahl, Warteschlange an/ab, Bitte nicht stören, Rufumleitung,

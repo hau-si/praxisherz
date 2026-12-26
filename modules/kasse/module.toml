@@ -80,7 +80,7 @@ share = ["ipp"]
 
 [[printers]]
 name = "vBriefversand"
-label = "Schickt Rechnungen aus T2med sofort per Post an Letterxpress."
+label = "Nimmt Rechnungen aus T2med für den Postversand über Letterxpress an."
 command = "printer/praxisherz-letterxpress"
 formats = ["application/pdf", "application/postscript"]
 paper = "A4"

@@ -68,6 +68,37 @@ check(str_contains($o, 'value="00:04:13:a1:b2:c3"'), 'MAC-Adresse gespeichert un
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'prov-speichern', 'praxisherz-csrf' => $csrf, 'aktiv' => '1']);
 check(preg_match('#http://praxisherz\.praxis\.example\.org:8780/[0-9a-f]{32}/\{mac\}\.xml#', $o) === 1 && str_contains($o, '1 Telefon'), 'Adresse für die Telefone mit Schlüssel');
 preg_match('#8780/([0-9a-f]{32})/#', $o, $m1);
+// „Einrichten erlauben“: Einschalten öffnet es für alle, danach je Telefon oder für alle, Restzeit, beenden; nur Admins, nur mit gültiger Sitzung
+$fenster = fn() => json_decode((string)@file_get_contents("$dir/daten/prov-fenster.json"), true) ?: [];
+check(($fenster()['alle'] ?? 0) > time() + 1700 && str_contains($o, 'noch 30 Min.') && str_contains($o, 'Einrichten ist jetzt 30 Minuten erlaubt'), 'Einschalten erlaubt das Einrichten für 30 Minuten');
+$erl = fn(array $post, string $rechte = '', string $rolle = 'admin') => aufruf($dir, '/telefon/einstellungen', $rechte, $rolle, $post + ['praxisherz-csrf' => $csrf]);
+check(str_contains($erl(['aktion' => 'prov-schliessen']), 'Eingerichtete Telefone laufen weiter') && $fenster() === [], 'Einrichten beendet');
+check(str_contains($erl(['aktion' => 'prov-erlauben', 'nummer' => 'alle'], 'nebenstellen', 'benutzer'), 'nur Admins') && $fenster() === [], 'Einrichten erlauben nur Admins');
+check(!str_contains($erl(['aktion' => 'prov-erlauben', 'nummer' => 'alle', 'praxisherz-csrf' => 'falsch']), 'dürfen sich jetzt') && $fenster() === [], 'Einrichten erlauben nur mit gültiger Sitzung');
+$o = $erl(['aktion' => 'prov-erlauben', 'nummer' => '201']);
+check(array_keys($fenster()) === ['000413a1b2c3'] && str_contains($o, 'erlaubt, noch 30 Min.') && str_contains($o, 'Telefon 201 darf sich jetzt 30 Minuten lang einrichten'), 'Einrichten für ein Telefon erlaubt');
+$o = $erl(['aktion' => 'prov-erlauben', 'nummer' => '202']);
+check(str_contains($o, 'keine MAC-Adresse') && !isset($fenster()['alle']), 'ohne MAC-Adresse keine Erlaubnis');
+$erl(['aktion' => 'prov-schliessen']);
+$erl(['aktion' => 'nebenstelle-mac', 'nummer' => '201', 'mac' => '00:04:13:A1:B2:C3']);
+check($fenster() === [], 'Speichern ohne neue MAC-Adresse öffnet nichts');
+$o = $erl(['aktion' => 'passwort-neu', 'nummer' => '201']);
+check(array_keys($fenster()) === ['000413a1b2c3'] && str_contains($o, 'Einrichten ist jetzt 30 Minuten erlaubt'), 'neues Passwort erlaubt das Einrichten für dieses Telefon');
+$erl(['aktion' => 'prov-schliessen']);
+$erl(['aktion' => 'telefon-neu', 'nummer' => '201', 'neustart' => '0']);
+check(array_keys($fenster()) === ['000413a1b2c3'], '„Einstellungen neu laden“ ist zugleich die Erlaubnis');
+file_put_contents("$dir/daten/prov-fenster.json", json_encode(['alle' => time() - 5, '000413a1b2c3' => time() - 1]));
+@mkdir("$dir/daten/prov-stand");
+file_put_contents("$dir/daten/prov-stand/000413a1b2c3.json", json_encode(['abgewiesen' => ['zeit' => time(), 'ip' => '192.0.2.9']]));
+$o = aufruf($dir, '/telefon/einstellungen?b=telefone', '', 'admin');
+check(str_contains($o, 'möchte eingerichtet werden') && str_contains($o, '192.0.2.9'), 'Telefon hat gefragt: Erlaubnis gleich in der Liste');
+check(!str_contains(aufruf($dir, '/telefon/einstellungen?b=telefone', 'nebenstellen', 'benutzer'), 'möchte eingerichtet werden'), 'Hinweis nur für Admins');
+$xml = glob("$dir/daten/prov/*/000413a1b2c3.xml")[0];
+file_put_contents("$dir/daten/prov-stand/000413a1b2c3.json", json_encode(['zeit' => time(), 'ip' => '192.0.2.9', 'pruef' => str_repeat('0', 64)]));
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201&r=technik', '', 'admin'), 'Änderung noch nicht abgeholt'), 'Wartende Änderung sichtbar');
+file_put_contents("$dir/daten/prov-stand/000413a1b2c3.json", json_encode(['zeit' => time(), 'ip' => '192.0.2.9', 'pruef' => hash_file('sha256', $xml)]));
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201&r=technik', '', 'admin'), 'das eingerichtete Telefon läuft weiter'), 'Abgeholt: nichts zu tun');
+unlink("$dir/daten/prov-stand/000413a1b2c3.json");
 $datei = glob($dir . '/daten/prov/*/000413a1b2c3.xml');
 check(count($datei) === 1 && str_contains((string)file_get_contents($datei[0]), '<user_name idx="1" perm="R">201</user_name>'), 'Einstellungsdatei erzeugt');
 // Zweiter Port für Telefone im VPN (Router mit SIP-ALG fangen 5060 ab)

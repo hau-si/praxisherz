@@ -6,8 +6,8 @@ reihe: 70
 suche: kasse kassieren bezahlen zahlung rechnung privatrechnung karte kartenzahlung ec terminal sumup bar bargeld überweisung quittung beleg igel selbstzahler attest goä leistung storno stornieren falsch bezahlt rückgängig verschicken post brief e-mail
 programm: /kasse/
 symbol: euro
-seiten: /kasse/igel#igel /kasse/vorgaenge#storno
-stand: 25.12.2026
+seiten: /kasse/igel#igel /kasse/vorgaenge#storno /kasse/briefe#briefe
+stand: 26.12.2026
 ---
 Die Kasse öffnen Sie links mit [[Kasse]]. Offene Rechnungen stehen in der Liste, die neueste zuoberst. Rechts kassieren Sie.
 
@@ -70,6 +70,23 @@ Klicken Sie auf [[Verschicken]].
 > Tipp: Mehrere auf einmal? Setzen Sie links die Haken und klicken Sie auf [[Versenden]]. Jede Rechnung nimmt den Weg, der beim Patienten gemerkt ist.
 
 > Achtung: Per E-Mail nur, wenn der Patient einverstanden ist. Fehlt die schriftliche Zustimmung, warnt die Kasse vorher.
+
+## Briefe aus T2med bestätigen {#briefe}
+
+Rechnungen, die Sie in T2med auf „vBriefversand“ drucken, gehen nicht sofort in die Post. Sie warten in der Kasse. Dafür brauchen Sie das Recht zum Versenden.
+
+#### Briefe öffnen
+Klicken Sie in der Kasse oben auf [[Briefe]]. Der Knopf ist nur da, wenn ein Brief wartet.
+
+#### Prüfen
+Klicken Sie auf einen Namen. Rechts sehen Sie den Brief. In der Liste stehen Anschrift und Seitenzahl.
+
+#### Verschicken
+Lassen Sie den Haken bei allen Briefen, die hinaus sollen, und klicken Sie auf [[Briefe verschicken]].
+
+> Danach: Bei jedem Brief steht, dass er übergeben ist. Er geht genau einmal hinaus.
+
+> Tipp: Falsch gedruckt? Klicken Sie in der Zeile auf den Papierkorb. Der Brief geht dann nicht hinaus, die Rechnung bleibt offen.
 
 ## Zahlung stornieren {#storno}
 

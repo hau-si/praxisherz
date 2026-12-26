@@ -91,6 +91,7 @@ try {
     /** QR-Bon direkt auf den Bondrucker (ohne Druckdialog), QR-Code aufs Unterschriftenpad oder Fragebogen ans Tablet. @return string Meldung */
     $ausgeben = static function (array $e, string $weg, string $tablet = '') use ($k, $praxis): string {
         if ($weg === 'tablet') {
+            if (($t = Tablets::eins($tablet)) && Tablets::wartet($t)) Einladungen::abgleichen($k, $praxis);       // vielleicht eben erst gekoppelt
             try {
                 $t = Tablets::schicken($k, $tablet, $e);
             } catch (RuntimeException $x) {
@@ -341,6 +342,17 @@ try {
                 static fn(array $e): string => $base . '/vorlagen?art=scores&score=' . $ki::scoreSpeichern($e, $wer) . '&ok=ki');
         }
         \PraxisherzKiEntwurf::route($k, $ki::BOGEN, [$ki, 'bogen'], static fn(array $e): string => $base . '/vorlagen?id=' . $ki::bogenSpeichern($e, $wer) . '&ok=ki');
+    }
+    if ($rel === '/tablet-stand') {
+        // Seite mit dem Koppel-Code: Hat ein Tablet ihn inzwischen eingelöst? JSON {id}, Suite-CSRF im Kopf; fragt höchstens alle paar Sekunden beim Briefkasten nach.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$r['admin']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        $d = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 1000), true);
+        $id = is_array($d) && is_string($d['id'] ?? null) ? $d['id'] : '';
+        $t = Tablets::eins($id);
+        if ($t && Tablets::wartet($t) && Daten::nachsehen($k, $praxis)) $t = Tablets::eins($id);
+        $json(['ok' => true, 'gekoppelt' => $t !== null && !Tablets::wartet($t)]);
     }
     if ($rel === '/auswahl') {
         // Kacheln beim Einladen: Stern und Reihenfolge je Benutzer, gespeicherte Gruppen für alle. JSON, Suite-CSRF im Kopf.

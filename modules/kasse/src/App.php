@@ -22,6 +22,7 @@ final class App {
     private Letterxpress $letter;
     private RechnungMail $rechnungMail;
     private Versand $versand;
+    private Briefe $briefe;
     private Vertraege $vertraege;
     private Bank $bank;
 
@@ -72,6 +73,7 @@ final class App {
             $sms ?? static function (string $an, string $text): void { Suite::modul()->smsSenden($an, $text); },
             $smsBereit ?? static fn(): bool => (bool)(Suite::modul()->nachrichtenBereit()['sms'] ?? false));
         $this->versand = new Versand($config, $this->db, $this->letter, $this->rechnungMail);
+        $this->briefe = new Briefe($config, $this->db);
         $this->vertraege = new Vertraege($config, $this->db, $this->versand);
     }
 
@@ -636,12 +638,18 @@ final class App {
     }
     /** Was ansteht, für Seitenleiste und Startseite der Basis: offene Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Nur Zahlen. */
     public function hinweise(string $base): array {
-        $offen = array_filter($this->config->get('invoice_inbox', 'enabled', false) ? $this->offenerEingang(false) : [], static fn($i) => empty($i['parked']) && empty($i['transfer']) && empty($i['printed']) && ($i['letter']['status'] ?? '') !== 'sent' && !in_array($i['mail']['status'] ?? '', ['sent', 'simulated'], true));
+        $offen = array_filter($this->config->get('invoice_inbox', 'enabled', false) ? $this->offenerEingang(false) : [], static fn($i) => empty($i['parked']) && empty($i['transfer']) && empty($i['printed']) && !$i['brief'] && ($i['letter']['status'] ?? '') !== 'sent' && !in_array($i['mail']['status'] ?? '', ['sent', 'simulated'], true));
         $n = count($offen);
         // Die Zahl am Menüeintrag zählt nur offene Rechnungen (Wunsch des Nutzers): übrige Hinweise mit zahl 0 (stehen weiter im Überblick).
         $liste = array_map(static fn(array $h): array => ['zahl' => 0] + $h, $this->kartenHinweise($base));
         if ($n > 0) $liste[] = ['titel' => $n === 1 ? '1 offene Rechnung' : $n . ' offene Rechnungen', 'text' => 'Im Rechnungseingang aus T2med', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'ton' => true, 'link' => $base . '/'];
         return $liste;
+    }
+    /** Briefe, die auf „Verschicken“ warten (nur für Personen mit dem Recht „letter“). Nur die Zahl. */
+    public function briefHinweise(string $base): array {
+        $n = $this->briefe->zahl();
+        return $n === 0 ? [] : [['titel' => $n === 1 ? '1 Brief wartet auf Ihre Bestätigung' : $n . ' Briefe warten auf Ihre Bestätigung', 'text' => 'Erst nach „Verschicken“ gehen sie in die Post.',
+            'marke' => 'Briefe', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/briefe']];
     }
     /** Hinweise zu Kartenzahlungen: Terminal durch eine ungeklärte Zahlung belegt, Zahlung ohne Abschluss, nachträglich doch bezahlt. Nur Zahlen. */
     private function kartenHinweise(string $base): array {
@@ -674,7 +682,7 @@ final class App {
         $frist = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
         $zeilen = $this->db->query("SELECT i.id, i.invoice_number, i.invoice_date, i.amount_cents, i.patient_name, i.patient_birthdate, i.received_at,
                 i.parked_at, i.transfer_at, i.printed_at, i.lxp_status, i.lxp_job_id, i.lxp_sent_at, i.lxp_mode, i.lxp_error, i.lxp_duplikat,
-                i.mail_status, i.mail_sent_at, i.mail_weg, CASE WHEN i.pdf IS NULL THEN NULL ELSE '%PDF-' END AS pdf
+                i.mail_status, i.mail_sent_at, i.mail_weg, i.brief_wartet, CASE WHEN i.pdf IS NULL THEN NULL ELSE '%PDF-' END AS pdf
             FROM invoice_inbox i
             WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER)
               AND i.t2med_bezahlt IS NULL
@@ -692,7 +700,7 @@ final class App {
             $out[] = ['id' => $row['id'], 'number' => $row['invoice_number'], 'invoice_date' => $row['invoice_date'], 'amount_cents' => (int)$row['amount_cents'],
                 'patient' => $row['patient_name'], 'birthdate' => $row['patient_birthdate'],
                 'postable' => $row['pdf'] !== null, 'letter' => Letterxpress::state($row), 'mail' => RechnungMail::state($row), 'versand' => $anzeige ? $this->versand->planKurz($row, $wahl[$person]) : [],
-                'received_at' => (int)$row['received_at'], 'parked' => $row['parked_at'] !== null, 'transfer' => $row['transfer_at'] !== null, 'printed' => $row['printed_at'] !== null,
+                'received_at' => (int)$row['received_at'], 'parked' => $row['parked_at'] !== null, 'transfer' => $row['transfer_at'] !== null, 'printed' => $row['printed_at'] !== null, 'brief' => $row['brief_wartet'] !== null,
                 't2med' => $ausT2med[$person] ?? false];
         }
         return $out;
@@ -1510,7 +1518,9 @@ final class App {
             if ($paid) throw new Problem($paid['payment_status'] === 'successful' ? 'Rechnung ' . $number . ' ist bereits per Karte bezahlt.' : 'Rechnung ' . $number . ' wird gerade am Terminal kassiert.', 409);
             // Erneuter Druck derselben Rechnungsnummer ersetzt die ältere Fassung. „Doch offen“ (T2medBezahlt) gilt weiter.
             $nein = $this->db->one('SELECT 1 FROM invoice_inbox WHERE invoice_number=? AND t2med_bezahlt_nein=1 LIMIT 1', [$number]) !== null;
-            $this->db->query('UPDATE invoice_inbox SET superseded_at=? WHERE invoice_number=? AND superseded_at IS NULL', [time(), $number]);
+            // Wartet zu dieser Rechnung ein Brief auf die Bestätigung, wartet nach einem Druck auf „vKasse“ die neue Fassung weiter.
+            $brief = $this->db->one('SELECT 1 AS x FROM invoice_inbox WHERE invoice_number=? AND brief_wartet IS NOT NULL AND superseded_at IS NULL', [$number]) !== null;
+            $this->db->query("UPDATE invoice_inbox SET superseded_at=?, brief_wartet=NULL, brief_info='' WHERE invoice_number=? AND superseded_at IS NULL", [time(), $number]);
             $id = self::id();
             $stmt = $this->db->pdo->prepare('INSERT INTO invoice_inbox(id,invoice_number,invoice_date,amount_cents,patient_name,patient_birthdate,received_at,pdf) VALUES(?,?,?,?,?,?,?,?)');
             foreach ([$id, $number, $invoice['invoice_date'], $invoice['amount_cents'], $invoice['patient_name'], $invoice['patient_birthdate'], time()] as $i => $value) $stmt->bindValue($i + 1, $value);
@@ -1518,9 +1528,11 @@ final class App {
             $stmt->execute();
             if ($nein) $this->db->query('UPDATE invoice_inbox SET t2med_bezahlt_nein=1 WHERE id=?', [$id]);
             // Antwort an den Druckserver ohne Patientendaten.
-            return ['ok' => true, 'id' => $id, 'number' => $number, 'amount_cents' => $invoice['amount_cents'],
+            return ['ok' => true, 'id' => $id, 'number' => $number, 'amount_cents' => $invoice['amount_cents'], 'brief' => $brief,
                 'message' => 'Rechnung ' . $number . ' über ' . Money::format($invoice['amount_cents']) . ' liegt zum Kassieren bereit.'];
         });
+        if ($result['brief'] && !$viaLetter && $keep !== null) $this->briefe->warten($result['id'], $keep);
+        unset($result['brief']);
         self::eingangMelden((string)$this->config->get('app', 'state_dir'));   // offene Kassenfenster holen die Rechnung sofort
         if ($keep !== null && $this->export->enabled() && $this->export->when() === 'received') {
             $status = $this->exportRow($result['id']);
@@ -1533,7 +1545,7 @@ final class App {
 
     /**
      * Virtueller Drucker „vBriefversand“: Die Rechnung wird wie im Rechnungseingang gelesen (gleiche Rechnungen aus T2med), erscheint unter Vorgänge
-     * und geht sofort per Post an Letterxpress. Letterxpress nimmt nur PDFs mit lesbarem Text an: fehlt er, ergänzt die Texterkennung ihn vorher.
+     * und wartet dort auf „Verschicken“ (Briefe); mit ausgeschalteter Bestätigung geht sie sofort an Letterxpress. Letterxpress nimmt nur PDFs mit lesbarem Text an: fehlt er, ergänzt die Texterkennung ihn vorher.
      */
     public function letterPrint(string $pdf): array {
         if (!$this->letter->enabled()) throw new Problem('Der Versand per Post ist nicht eingeschaltet (Einstellungen → Letterxpress).', 409);
@@ -1551,6 +1563,11 @@ final class App {
             throw new Problem('Rechnung ' . $invoice['number'] . ' wurde bereits per Post gesendet und wird nicht noch einmal verschickt.', 409);
         }
         $stored = $this->storeInvoice($invoice, $pdf, true);
+        if ($this->briefe->bestaetigen()) {
+            $this->briefe->warten($stored['id'], $pdf);
+            return ['ok' => true, 'number' => $invoice['number'], 'ocr' => $ocr, 'filed' => null, 'wartet' => true,
+                'message' => 'Rechnung ' . $invoice['number'] . ' wartet in der Kasse unter „Briefe“ auf die Bestätigung. Verschickt wird sie erst danach.' . ($ocr ? ' (Text per Texterkennung ergänzt)' : '')];
+        }
         try {
             $sent = $this->letter->send($stored['id']);
         } catch (Problem $e) {
@@ -1646,17 +1663,18 @@ final class App {
         }
         return $result;
     }
+    /** Räumt alte Rechnungen auf; Briefe, die noch auf ihre Bestätigung warten, bleiben samt PDF, bis jemand entscheidet. */
     private function purgeInbox(): void {
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
         // Nur nie kassierte Einträge löschen; Zahlungen behalten ihre Zuordnung.
         // Per Post (Letterxpress) versandte Rechnungen bleiben für die Vorgänge und die Buchhaltung stehen.
-        $this->db->query("DELETE FROM invoice_inbox WHERE (received_at < ? OR superseded_at < ?) AND lxp_status='' AND id NOT IN (SELECT inbox_id FROM payments WHERE inbox_id IS NOT NULL)", [$limit, $limit]);
+        $this->db->query("DELETE FROM invoice_inbox WHERE (received_at < ? OR superseded_at < ?) AND lxp_status='' AND brief_wartet IS NULL AND id NOT IN (SELECT inbox_id FROM payments WHERE inbox_id IS NOT NULL)", [$limit, $limit]);
         $this->db->query("UPDATE invoice_inbox SET pdf=NULL WHERE pdf IS NOT NULL AND received_at < ? AND lxp_status<>''", [$limit]);
         // Bezahlte, aber nie abgeschlossene Vorgänge: Original-PDF nach Ablauf der Frist ebenfalls löschen.
         // Ausnahme: Die Buchhaltung braucht die PDF noch (DATEV bzw. Lexware Office mit PDF, höchstens 100 Tage).
         $buch = $this->buchhaltung();
         foreach ($this->db->query("SELECT id FROM invoice_inbox WHERE pdf IS NOT NULL AND received_at < ? AND id IN (SELECT inbox_id FROM payments WHERE inbox_id IS NOT NULL AND payment_status='successful')", [$limit])->fetchAll() as $r) {
-            if (!$buch->pdfGebraucht($r['id'], time())) $this->db->query('UPDATE invoice_inbox SET pdf=NULL WHERE id=?', [$r['id']]);
+            if (!$buch->pdfGebraucht($r['id'], time()) && !$this->briefe->wartet($r['id'])) $this->db->query('UPDATE invoice_inbox SET pdf=NULL WHERE id=?', [$r['id']]);
         }
     }
     /** Offene Rechnungen genau dieses Patienten (Name und Geburtsdatum aus dem T2med-Kontext); $seit > 0: Eine Zahlung, die erst danach begann, zählt noch nicht. */
@@ -1777,6 +1795,32 @@ final class App {
         if (!preg_match('/^[a-f0-9]{32}$/D', $inboxId)) throw new Problem('Ungültige Rechnung.', 422);
         $seit = self::seit($wartete);
         return $this->versand->geschuetzt($inboxId, $seit, fn(): array => (new Vorgaenge($this->db, $this->config))->post($inboxId, $this->letter, $this->export, fn(string $id): array => $this->exportRow($id, 'Post'), $seit));
+    }
+    public function briefe(): Briefe { return $this->briefe; }
+    /** „Verschicken“: ein wartender Brief geht genau einmal hinaus (Sperre je Rechnung, danach wartet er nicht mehr). */
+    public function briefSenden(string $id): array {
+        if (!preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Rechnung.', 422);
+        return $this->versand->geschuetzt($id, 0, function () use ($id): array {
+            if (!$this->briefe->wartet($id)) throw Briefe::weg();
+            // Eine frühere Fassung derselben Rechnung kann schon hinausgegangen sein.
+            if ($this->db->one("SELECT 1 AS x FROM invoice_inbox a JOIN invoice_inbox b ON b.invoice_number=a.invoice_number WHERE a.id=? AND b.id<>a.id AND b.lxp_status<>'' AND b.lxp_mode='live' LIMIT 1", [$id]))
+                throw new Problem('Diese Rechnung wurde bereits per Post gesendet und wird nicht noch einmal verschickt. Bitte den Brief verwerfen.', 409);
+            try {
+                $ergebnis = $this->letter->send($id);
+            } catch (Problem $e) {
+                $this->db->query("UPDATE invoice_inbox SET lxp_error=? WHERE id=? AND lxp_status=''", [mb_substr($e->getMessage(), 0, 300), $id]);
+                throw $e;
+            }
+            if (!$this->export->letterInvoices()) return $ergebnis;
+            $ablage = $this->exportRow($id, 'Post');
+            $ergebnis['message'] .= $ablage['status'] === 'done' ? ' PDF in der Ablage gespeichert.' : ' PDF NICHT in der Ablage gespeichert: ' . $ablage['error'];
+            return $ergebnis;
+        });
+    }
+    /** „Verwerfen“: der Brief geht nicht hinaus, die Rechnung bleibt offen. */
+    public function briefVerwerfen(string $id): array {
+        if (!preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Rechnung.', 422);
+        return $this->versand->geschuetzt($id, 0, fn(): array => ['message' => $this->briefe->verwerfen($id)]);
     }
     /** Offene T2med-Rechnung des Patienten nach Bestätigung an der Kasse per Post (Letterxpress) schicken. */
     public function invoiceLetter(array $visit, array $input): array {
