@@ -43,7 +43,7 @@ final class VerzeichnisAbgleichSeite {
             $z = $l['zahlen'];
             $o .= '<p>Zuletzt übernommen ' . V::h(V::date($l['zeit'])) . ($l['wer'] === VerzeichnisAbgleich::WER ? ' von selbst' : ' von ' . V::h($l['wer'])) . ': ' . self::zahl($z['zeilen']) . ' Patienten, ' . self::zahl($z['neu']) . ' neu, ' . self::zahl($z['geaendert']) . ' geändert, '
                 . self::zahl($z['mehr']) . ' mit anderer Versicherung, Anschrift oder Sterbedatum.' . (isset($z['alt']) ? ' ' . self::zahl($z['alt']) . ' Altpatienten ausgelassen.' : '') . '</p>'
-                . ($z['lebt'] > 0 ? '<p><span class="tag warn">Prüfen</span> ' . self::zahl($z['lebt']) . ($z['lebt'] === 1 ? ' Patient steht' : ' Patienten stehen') . ' hier als verstorben, in T2med steht kein Sterbedatum mehr. <a href="' . PatientenSeite::PFAD . '?filter=gestorben">Ansehen</a></p>' : '');
+                . ($z['lebt'] > 0 ? '<p data-offen><span class="tag warn">Prüfen</span> ' . self::zahl($z['lebt']) . ($z['lebt'] === 1 ? ' Patient steht' : ' Patienten stehen') . ' hier als verstorben, in T2med steht kein Sterbedatum mehr. <a href="' . PatientenSeite::PFAD . '?filter=gestorben">Ansehen</a></p>' : '');
         } elseif ($l !== null) $o .= '<p>Die letzte Lieferung (' . V::h(V::date($l['zeit'])) . ') haben Sie nicht übernommen.</p>';
         if ($v !== null) $o .= $this->pruefen($s, $v);
         $o .= '<p class="row-buttons">' . ($s['bestaetigt'] ? $this->knopf($s['nachts'] ? 'nacht-aus' : 'nacht-an', $s['nachts'] ? 'Nicht mehr von selbst' : 'Jede Nacht von selbst') : '') . $this->knopf('aus', 'Ausschalten') . '</p>';
@@ -104,7 +104,7 @@ final class VerzeichnisAbgleichSeite {
     private function pruefen(array $s, array $v): string {
         $m = $v['mehr']; $regel = Verzeichnis::regeln(); $rest = $s['lauf']['stopp'] === ['rest'];
         $zeile = static fn(string $marke, int $n, string $text, string $rechts = ''): string => $n === 0 ? '' : '<tr><td><span class="tag ' . $marke . '">' . self::zahl($n) . '</span></td><td>' . $text . '</td><td>' . $rechts . '</td></tr>';
-        $o = '<div class="box"><h3>' . ($rest ? 'Noch zu entscheiden' : 'Das würde sich ändern') . ' <span class="tag warn">Prüfen</span></h3><p class="muted">' . self::zahl($v['zeilen']) . ' Patienten, Stand der Sicherung ' . V::h(date('d.m.Y, H:i', (int)strtotime($v['stand']))) . ' Uhr. '
+        $o = '<div class="box" data-offen><h3>' . ($rest ? 'Noch zu entscheiden' : 'Das würde sich ändern') . ' <span class="tag warn">Prüfen</span></h3><p class="muted">' . self::zahl($v['zeilen']) . ' Patienten, Stand der Sicherung ' . V::h(date('d.m.Y, H:i', (int)strtotime($v['stand']))) . ' Uhr. '
             . ($rest ? 'Diese Angaben sind hier von Hand anders eingetragen und noch unverändert.' : 'Noch ist nichts geändert.') . '</p>';
         $gruende = array_diff($s['lauf']['stopp'], ['rest', 'erstes']);
         if ($gruende) $o .= '<div class="error" role="note"><p><strong>Praxisherz hat angehalten und fragt:</strong></p><ul>' . implode('', array_map(static fn(string $g): string => '<li>' . V::h(VerzeichnisAbgleich::STOPP[$g] ?? '') . '</li>', $gruende)) . '</ul></div>';

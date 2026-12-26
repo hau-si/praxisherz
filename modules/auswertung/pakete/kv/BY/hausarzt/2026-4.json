@@ -13,6 +13,7 @@
  "quellen": {
   "hvm_2501": {"name": "Honorarverteilungsmaßstab der KVB, Fassung ab 01.01.2025", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Service/Rechtsquellen/HVM/KVB-RQ-HVM-ab-010125.pdf"},
   "hvm_2504": {"name": "Honorarverteilungsmaßstab der KVB, Fassung ab 01.04.2025", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Service/Rechtsquellen/HVM/KVB-RQ-HVM-ab-010425.pdf"},
+  "bescheid_254": {"name": "Honorarbescheid der KVB für das 4. Quartal 2025, Nachweis je Ziffer (von einer Praxis)", "url": ""},
   "hvm_2510": {"name": "Honorarverteilungsmaßstab der KVB, gültig ab 01.10.2025", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Service/Rechtsquellen/HVM/KVB-RQ-HVM-ab-011025.pdf"},
   "hvm_2601": {"name": "Honorarverteilungsmaßstab der KVB, gültig ab 01.01.2026", "url": "https://www.kvb.de/fileadmin/kvb/Mitglieder/Service/Rechtsquellen/HVM/KVB-RQ-HVM-ab-010126.pdf"},
   "ti_werte": {"name": "KBV, Entwicklung der monatlichen TI-Pauschale (nennt auch den Orientierungswert), 19.12.2025, S. 1", "url": "https://www.kbv.de/documents/infothek/rechtsquellen/bundesmantelvertrag/anlage-32-vereinbarung-telematikinfrastruktur/ti-pauschale-entwicklung.pdf"},
@@ -134,7 +135,7 @@
   "40226": {"name": "Wegepauschale 40226", "wert": 9.56, "einheit": "€", "quelle": "wege", "sicher": "belegt"},
   "40228": {"name": "Wegepauschale 40228", "wert": 14.78, "einheit": "€", "quelle": "wege", "sicher": "belegt"},
   "40230": {"name": "Wegepauschale 40230", "wert": 20.13, "einheit": "€", "quelle": "wege", "sicher": "belegt"},
-  "88349": {"name": "COVID-19-Impfung (88349), je Impfung", "wert": null, "einheit": "€", "quelle": "covid", "sicher": "unsicher", "hinweis": "Für Bayern ist kein aktueller Betrag belegt. Ohne Eintrag wird nichts gerechnet."},
+  "88349": {"name": "COVID-19-Impfung (88349), je Impfung", "wert": null, "einheit": "€", "quelle": "covid", "sicher": "unsicher", "hinweis": "Im 4. Quartal 2025 zahlte die KVB 14,60 €. Ein neuerer Betrag ist nicht belegt. Ohne Eintrag wird nichts gerechnet."},
   "ti": {"name": "TI-Pauschale je Monat", "wert": 263.62, "einheit": "€", "quelle": "ti", "sicher": "belegt"},
   "vk.mit": {"name": "Verwaltungskosten mit digitaler Einwilligung", "wert": 2.9, "einheit": "%", "quelle": "verwaltung", "sicher": "belegt"},
   "vk.ohne": {"name": "Verwaltungskosten ohne digitale Einwilligung", "wert": 3.1, "einheit": "%", "quelle": "verwaltung", "sicher": "belegt"}
@@ -143,10 +144,40 @@
   "abzug.mitglied": {"name": "Verwaltungskostenpauschale für Mitglieder im Hausärzteverband", "wert": 3.0, "einheit": "%", "quelle": "hzv", "sicher": "belegt"},
   "abzug.andere": {"name": "Verwaltungskostenpauschale für Nichtmitglieder", "wert": 5.0, "einheit": "%", "quelle": "hzv", "sicher": "belegt"}
  },
+ "preise": {
+  "89102A": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89102B": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89102R": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89105V": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89107W": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89110A": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89110B": [{"ab": "2025-4", "bis": "2025-4", "betrag": 16.13, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89111": [{"ab": "2025-4", "bis": "2025-4", "betrag": 10.79, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89112": [{"ab": "2025-4", "bis": "2025-4", "betrag": 10.79, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89112Y": [{"ab": "2025-4", "bis": "2025-4", "betrag": 10.79, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89112Z": [{"ab": "2025-4", "bis": "2025-4", "betrag": 10.79, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89114": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89116B": [{"ab": "2025-4", "bis": "2025-4", "betrag": 13.79, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89119": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89120": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89121R": [{"ab": "2025-4", "bis": "2025-4", "betrag": 4.22, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89122R": [{"ab": "2025-4", "bis": "2025-4", "betrag": 4.22, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89128A": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89129B": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89137": [{"ab": "2025-4", "bis": "2025-4", "betrag": 11.67, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89138": [{"ab": "2025-4", "bis": "2025-4", "betrag": 11.67, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89301A": [{"ab": "2025-4", "bis": "2025-4", "betrag": 17.05, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89301B": [{"ab": "2025-4", "bis": "2025-4", "betrag": 17.05, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89303": [{"ab": "2025-4", "bis": "2025-4", "betrag": 17.05, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89303R": [{"ab": "2025-4", "bis": "2025-4", "betrag": 17.05, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89400": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89400E": [{"ab": "2025-4", "bis": "2025-4", "betrag": 8.8, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}],
+  "89400K": [{"ab": "2025-4", "bis": "2025-4", "betrag": 17.05, "je": "leistung", "quelle": "bescheid_254", "stelle": "4. Quartal 2025"}]
+ },
  "posten": [
   {"id": "03047", "gruppe": "Vorhaltepauschale", "ziffer": "03047 / 03048", "name": "Zuschlag nach den Voraussetzungen des Vorquartals", "art": "zuschlag", "basis": "VF", "punkte": [6, 18], "ziffern": ["03047", "03048"], "vorquartal": true, "quelle": "versorgung", "sicher": "belegt", "nach": "03046"},
   {"id": "97009", "gruppe": "Weitere Zuschläge", "ziffer": "97009", "name": "Sicherstellungszuschlag der KVB", "art": "sicherstellung", "quelle": "hvm", "sicher": "belegt"},
-  {"id": "97010A", "gruppe": "Weitere Zuschläge", "ziffer": "97010A", "name": "Leistungszuschlag Geriatrie", "art": "je_euro", "zaehler": ["03360", "03362", "30980", "30988"], "ohne_h": ["30988"], "hinweis": "Obergrenze: Mehrere Ziffern im selben Kontakt zählen nur einmal.", "quelle": "hvm", "sicher": "naeherung"},
+  {"id": "97010A", "gruppe": "Weitere Zuschläge", "ziffer": "97010A", "name": "Leistungszuschlag Geriatrie", "art": "je_euro", "zaehler": ["03360", "03362", "30980", "30988"], "ohne_h": ["30988"], "haeufigste": true, "hinweis": "Bezahlt wird je Kontakt einmal, deshalb zählt nur die häufigste Ziffer.", "quelle": "hvm", "sicher": "naeherung"},
   {"id": "97010B", "gruppe": "Weitere Zuschläge", "ziffer": "97010B", "name": "Leistungszuschlag Palliativ", "art": "je_euro", "zaehler": ["03370-03373", "37300", "37302", "37305", "37306", "37314", "37317", "37318", "37320"], "ohne_h": ["37302", "37317"], "hinweis": "Obergrenze: Mehrere Ziffern im selben Kontakt zählen nur einmal.", "quelle": "hvm", "sicher": "naeherung"},
   {"id": "97010C", "gruppe": "Weitere Zuschläge", "ziffer": "97010C", "name": "Leistungszuschlag Pflegeheim", "art": "je_euro", "zaehler": ["01415", "01442", "37100", "37102", "37105", "37120"], "ohne_h": ["37100", "37102", "37105"], "hinweis": "Obergrenze: höchstens fünf je Fall.", "quelle": "hvm", "sicher": "naeherung"},
   {"id": "97010D", "gruppe": "Weitere Zuschläge", "ziffer": "97010D", "name": "Leistungszuschlag Besuche durch das Team", "art": "je_euro", "zaehler": ["03062", "03063", "38100", "38105", "38200", "38205"], "hinweis": "Obergrenze: höchstens fünf je Fall.", "quelle": "hvm", "sicher": "naeherung"},
@@ -163,6 +194,7 @@
   {"id": "88349", "gruppe": "Ohne Betrag in der Datei", "ziffer": "88349", "name": "COVID-19-Impfung", "art": "ohne_betrag", "zaehler": ["88349"], "quelle": "covid", "sicher": "unsicher"}
  ],
  "nicht": [
+  ["DMP-Dokumentationen (92xxx) und Zuschläge für vermittelte Termine", "setzt die KV zu oder rechnet sie getrennt ab, stehen nicht in T2med; auf dem Honorarbescheid kommen sie dazu"],
   ["86900, 86901, 97016, 97022 bis 97024, 97130, 89xxx", "stehen schon mit Betrag in der Datei"]
  ],
  "vergleich": {
@@ -172,7 +204,7 @@
   {"ab": "2024-4", "bis": "2024-4", "stelle": "HVM S. 12 und 13", "quellen": {"hvm": "hvm_2501", "ti": "ti_werte", "gopliste": "ti_werte"}, "posten": {"03047": null, "97010A": null, "97010B": null, "97010C": null, "97010D": null, "97010E": null, "97010F": null, "97010G": null}, "betraege": {"punktwert": {"wert": 0.119339, "hinweis": "Bundesweiter Orientierungswert."}, "ti": {"wert": 246.93}, "97009.4": {"wert": 4.0}, "97009.3": {"wert": 2.0}}, "sicherstellung": {"faelle": ["VP"], "bereiche": [{"name": "Kleine Chirurgie und Wunden", "ziffern": ["02300-02302", "02310-02313"], "mindestens": 1}, {"name": "Belastungs-EKG", "ziffern": ["03321"], "mindestens": 1}, {"name": "Lungenfunktion", "ziffern": ["03330"], "mindestens": 1}, {"name": "Ultraschall", "ziffern": ["33000-33002", "33010-33012", "33040-33044", "33050-33052", "33060-33062", "33076", "33080", "33081", "33090-33092"], "mindestens": 1}]}, "naeherung": {"97009.4": "2025-1", "97009.3": "2025-1", "40220": "2026-4", "40222": "2026-4", "40224": "2026-4", "40226": "2026-4", "40228": "2026-4", "40230": "2026-4", "40220zone": "2026-4", "vk.mit": "2026-4", "vk.ohne": "2026-4", "abzug.mitglied": "2026-4", "abzug.andere": "2026-4"}},
   {"ab": "2025-1", "bis": "2025-1", "stelle": "HVM S. 12 und 13", "quellen": {"hvm": "hvm_2501", "ti": "ti_werte", "gopliste": "ti_werte"}, "posten": {"03047": null, "97010A": null, "97010B": null, "97010C": null, "97010D": null, "97010E": null, "97010F": null, "97010G": null}, "betraege": {"punktwert": {"wert": 0.123934, "hinweis": "Bundesweiter Orientierungswert."}, "ti": {"wert": 256.44}, "97009.4": {"wert": 4.0}, "97009.3": {"wert": 2.0}}, "sicherstellung": {"faelle": ["VP"], "bereiche": [{"name": "Kleine Chirurgie und Wunden", "ziffern": ["02300-02302", "02310-02313"], "mindestens": 1}, {"name": "Belastungs-EKG", "ziffern": ["03321"], "mindestens": 1}, {"name": "Lungenfunktion", "ziffern": ["03330"], "mindestens": 1}, {"name": "Ultraschall", "ziffern": ["33000-33002", "33010-33012", "33040-33044", "33050-33052", "33060-33062", "33076", "33080", "33081", "33090-33092"], "mindestens": 1}]}, "naeherung": {"40220": "2026-4", "40222": "2026-4", "40224": "2026-4", "40226": "2026-4", "40228": "2026-4", "40230": "2026-4", "40220zone": "2026-4", "vk.mit": "2026-4", "vk.ohne": "2026-4", "abzug.mitglied": "2026-4", "abzug.andere": "2026-4"}},
   {"ab": "2025-2", "bis": "2025-3", "stelle": "HVM S. 12 bis 14", "quellen": {"hvm": "hvm_2504", "ti": "ti_werte", "gopliste": "ti_werte"}, "posten": {"03047": null}, "betraege": {"punktwert": {"wert": 0.123934, "hinweis": "Bundesweiter Orientierungswert."}, "ti": {"wert": 256.44}, "97009.4": {"wert": 4.0}, "97009.3": {"wert": 2.0}}, "sicherstellung": {"faelle": ["VP"], "bereiche": [{"name": "Kleine Chirurgie und Wunden", "ziffern": ["02300-02302", "02310-02313"], "mindestens": 1}, {"name": "Belastungs-EKG", "ziffern": ["03321"], "mindestens": 1}, {"name": "Lungenfunktion", "ziffern": ["03330"], "mindestens": 1}, {"name": "Ultraschall", "ziffern": ["33000-33002", "33010-33012", "33040-33044", "33050-33052", "33060-33062", "33076", "33080", "33081", "33090-33092"], "mindestens": 1}]}, "naeherung": {"40220": "2026-4", "40222": "2026-4", "40224": "2026-4", "40226": "2026-4", "40228": "2026-4", "40230": "2026-4", "40220zone": "2026-4", "vk.mit": "2026-4", "vk.ohne": "2026-4", "abzug.mitglied": "2026-4", "abzug.andere": "2026-4"}},
-  {"ab": "2025-4", "bis": "2025-4", "stelle": "HVM S. 11 bis 13", "quellen": {"hvm": "hvm_2510", "ti": "ti_werte", "gopliste": "ti_werte"}, "posten": {"03047": null}, "betraege": {"punktwert": {"wert": 0.123934, "hinweis": "Bundesweiter Orientierungswert."}, "ti": {"wert": 256.44}}, "naeherung": {"40220": "2026-4", "40222": "2026-4", "40224": "2026-4", "40226": "2026-4", "40228": "2026-4", "40230": "2026-4", "40220zone": "2026-4", "abzug.mitglied": "2026-4", "abzug.andere": "2026-4"}},
+  {"ab": "2025-4", "bis": "2025-4", "stelle": "HVM S. 11 bis 13", "quellen": {"wege": "bescheid_254", "covid": "bescheid_254", "hvm": "hvm_2510", "ti": "ti_werte", "gopliste": "ti_werte"}, "posten": {"88349": {"sicher": "belegt"}, "03047": null}, "betraege": {"punktwert": {"wert": 0.123934, "hinweis": "Bundesweiter Orientierungswert."}, "ti": {"wert": 256.44}, "40220": {"wert": 4.69}, "40222": {"wert": 9.35}, "88349": {"wert": 14.60, "sicher": "belegt", "hinweis": ""}}, "naeherung": {"40224": "2026-4", "40226": "2026-4", "40228": "2026-4", "40230": "2026-4", "40220zone": "2026-4", "abzug.mitglied": "2026-4", "abzug.andere": "2026-4"}},
   {"ab": "2026-1", "bis": "2026-1", "stelle": "HVM S. 11 bis 13", "quellen": {"hvm": "hvm_2601"}, "posten": {"03047": null}, "naeherung": {"abzug.mitglied": "2026-4", "abzug.andere": "2026-4"}},
   {"ab": "2026-2", "bis": "2026-2", "stelle": "HVM S. 12 bis 14", "posten": {"03047": null}, "naeherung": {"abzug.mitglied": "2026-4", "abzug.andere": "2026-4"}},
   {"ab": "2026-3", "bis": "2026-3", "stelle": "HVM S. 12 bis 14"}

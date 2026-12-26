@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Hauptzahl mit Zuschlägen: frühere Quartale mit den Beträgen von damals, 0000 einmal je Patient und Quartal, nichts doppelt, Vergleich mit gleichem Inhalt auf beiden Seiten. Alles erfunden und von Hand nachgerechnet.
 require __DIR__ . '/hilfe.php';
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
-use PraxisherzAuswertung\{Angaben, Ansicht, DazuAnsicht, Einst, FragenAnsicht, Kennzahlen, Pakete, Rechnung, Regelstand, Regelwerk, Speicher, UebersichtAnsicht, VerlaufAnsicht, Zahl, ZuschlagAnsicht, Zuschlaege};
+use PraxisherzAuswertung\{Angaben, Ansicht, DazuAnsicht, Einlesen, Einst, FragenAnsicht, Kennzahlen, Pakete, Preisliste, Rechnung, Regelstand, Regelwerk, Speicher, UebersichtAnsicht, VerlaufAnsicht, Zahl, ZuschlagAnsicht, Zuschlaege};
 
 einrichten(); praxis(); heute('2026-12-20'); $_SERVER['PRAXISHERZ_BASIS'] = '/auswertung';
 const E = Zahl::EURO; const AOK = 'AOK_BY_HZV_S15';
@@ -34,18 +34,29 @@ check(str_contains(Regelwerk::hzv('2025-1')['quellen']['AOK_BY_HZV.anlage']['nam
 $by = json_decode((string)file_get_contents(Pakete::$ordner . '/kv/BY/hausarzt/2026-4.json'), true); $bund = Pakete::reihe('bund', 'hausarzt')[0]; $hole = static fn(string $r): ?array => $r === 'bund/hausarzt' ? $bund : null;
 foreach ([[['posten' => ['12345' => null]], 'gibt es nicht'], [['bis' => '2026-4'], 'vor „von“'], [['quellen' => ['hvm' => 'nix']], 'Quelle hvm'], [['naeherung' => ['40220' => 'x']], 'naeherung'], [['betraege' => ['punktwert' => ['wert' => 'viel']]], 'unvollständig'], [['tippfehler' => 1], 'Unbekannte Angabe']] as [$anders, $soll]) { $d = $by; $d['frueher'][0] = $anders + $d['frueher'][0]; check(str_contains(implode(' ', Regelwerk::pruefen($d, 'hausarzt', $hole)), $soll), "frueher: $soll"); }
 
+// ---- Belegte Preise der KV aus 4/2025; Videofälle zählen bei 03020 und 01641 nicht; Geriatrie je Kontakt einmal
+speichern('2025-4', 'ebm', [['', '03003', 100, 0], ['', '88220', 10, 0], ['', '03360', 5, 0], ['', '03362', 7, 0], ['', '40220', 2, 0, 2], ['', '88349A', 3, 0, 3], ['', '89111', 10, 110.9], ['', '89114', 1, 0, 1]]); Angaben::quartalSpeichern('2025-4', ['faelle_kv' => '100'], Regelstand::hzv('2025-4'));
+$j = array_map($cent, array_column((new Zuschlaege('2025-4'))->ergebnis['kv']['posten'], 'betrag', 'id')); $e = Preisliste::zeilen(Einlesen::aktiv('2025-4', 'ebm')); $e = array_column($e, null, 'ziffer');
+check([$j['03020'], $j['01641'], $j['97010A']] === ['22,31', '44,62', '21,00'] && !isset(array_column(Regelwerk::kv('2026-1')['posten'], null, 'id')['01641']), 'ohne Videofälle, je Kontakt einmal: ' . json_encode($j));
+check([$cent($e['40220']['summe']), $cent($e['88349A']['summe']), $cent($e['89114']['summe']), $cent($e['89111']['summe']), $e['89111']['art']] === ['9,38', '43,80', '8,80', '107,90', 'anders'], 'Preise laut Honorarbescheid: ' . json_encode(array_map($cent, array_column($e, 'summe', 'ziffer'))));
+// Impfungen der BKK: wie KV. Mit Beleg der Preis der KV, sonst der Betrag, den T2med im selben Jahr bei der KV nennt; eigener Betrag geht vor
+$bv = 'BKK_BY_HZV_S15'; speichern('2025-4', 'hzv', [[$bv, '89102R', 2, 0, 2]]); speichern('2026-1', 'hzv', [[$bv, '89102R', 2, 0, 2], [$bv, '89303', 1, 0, 1], [$bv, '89105A', 1, 0, 1]]); speichern('2026-1', 'ebm', [['', '89102R', 4, 36.2]]); speichern('2026-2', 'ebm', [['', '89303', 1, 17.05]]);
+$w = static fn(string $q): array => array_column(Preisliste::zeilen(Einlesen::aktiv($q, 'hzv')), null, 'ziffer'); $e = $w('2026-1');
+check($cent($w('2025-4')['89102R']['summe']) === '17,60' && $cent($e['89102R']['summe']) === '18,10' && $cent($e['89303']['summe']) === '17,05' && $e['89105A']['offen'] === 1 && $e['89102R']['art'] === 'ergaenzt' && str_contains($e['89102R']['regel']['stelle'], 'wie KV'), 'BKK-Impfungen wie KV');
+Speicher::tun('DELETE FROM einlesungen');
+
 // ---- 1. Quartal 2025, ein Arzt, 600 Fälle
 $ebm = [['', '03003', 600, 10000], ['', '02300', 5, 0], ['', '01410', 3, 0], ['', '03330', 2, 0], ['', '33042', 1, 0]]; $hzv = [[AOK, '0000', 250, 0], [AOK, '0003', 30, 0]];
 Angaben::speichern('kv', ['aerzte' => '1', 'labor_bonus' => '0', 'ti_fehlt' => '0']); $zahlen = ['faelle_kv' => '600', 'kassenpatienten' => '700', 'hzv_patienten' => '110', 'e.AOK_BY_HZV' => '120', 'k.AOK_BY_HZV' => '100'];
 foreach (['2025-1', '2026-1'] as $q) { speichern($q, 'ebm', $ebm); speichern($q, 'hzv', $hzv); $zum($q, $zahlen); }
 $u = (new Zuschlaege('2025-1'))->umsatz(); $je = static fn(array $u): array => array_map($cent, array_column($u['posten'], 'betrag', 'id'));
-// 600 × 138 × 0,123934; 600 × 2 × 0,123934; drei Bereiche (Belastungs-EKG statt Hausbesuch): 600 × 2 €; TI 3 × 256,44
-check(array_diff_assoc(['03040' => '10.261,74', '03020' => '148,72', '97009' => '1.200,00'], $je($u['kv'])) === [], 'KV-Posten: ' . json_encode($je($u['kv'])));
-check($cent($u['kv']['t2']) === '10.000,00' && $cent($u['kv']['dazu']) === '11.610,46' && $cent($u['kv']['ti']) === '769,32' && $cent($u['kv']['summe']) === '22.379,78' && $u['kv']['gerechnet'], 'KV: ' . $cent($u['kv']['summe']));
+// 600 × 138 × 0,123934; 600 × 2 × 0,123934; 600 × 4 × 0,123934 (nur bis 2025); drei Bereiche (Belastungs-EKG statt Hausbesuch): 600 × 2 €; TI 3 × 256,44
+check(array_diff_assoc(['03040' => '10.261,74', '03020' => '148,72', '01641' => '297,44', '97009' => '1.200,00'], $je($u['kv'])) === [], 'KV-Posten: ' . json_encode($je($u['kv'])));
+check($cent($u['kv']['t2']) === '10.000,00' && $cent($u['kv']['dazu']) === '11.907,90' && $cent($u['kv']['ti']) === '769,32' && $cent($u['kv']['summe']) === '22.677,22' && $u['kv']['gerechnet'], 'KV: ' . $cent($u['kv']['summe']));
 // 120 × 4 + 100 × 53,50 + 30 × 46,50; die 250 Einträge der 0000 mit 0 € zählen nicht
 check($je($u['hzv']) == ['p1a' => '480,00', 'p2' => '5.350,00', 'p3' => '1.395,00'] && $cent($u['hzv']['summe']) === '7.225,00' && $u['hzv']['fehlt'] === [], 'HZV: ' . json_encode($je($u['hzv'])));
 $k = Kennzahlen::reihe('2026-1'); $x = $k['2025-1'];
-check($cent($x['w']['kv']) === '22.379,78' && $cent($x['w']['umsatz']) === '29.604,78' && $cent($x['w']['umsatz_t2']) === '10.000,00' && $cent($x['w']['kv_fall']) === '36,02' && $cent($x['w']['je_kasse']) === '41,19' && $cent($x['w']['hzv_pat']) === '65,68', 'Fallwerte ohne TI-Pauschale: ' . json_encode(array_map(static fn(mixed $w): string => is_int($w) ? $cent($w) : '', array_slice($x['w'], 0, 9))));
+check($cent($x['w']['kv']) === '22.677,22' && $cent($x['w']['umsatz']) === '29.902,22' && $cent($x['w']['umsatz_t2']) === '10.000,00' && $cent($x['w']['kv_fall']) === '36,51' && $cent($x['w']['je_kasse']) === '41,62' && $cent($x['w']['hzv_pat']) === '65,68', 'Fallwerte ohne TI-Pauschale: ' . json_encode(array_map(static fn(mixed $w): string => is_int($w) ? $cent($w) : '', array_slice($x['w'], 0, 9))));
 check($cent(Kennzahlen::ausT2med('kv_fall', $x)) === '16,67' && $cent(Kennzahlen::ausT2med('umsatz', $x)) === '10.000,00' && Kennzahlen::ausT2med('hzv_pat', $x) === 0 && Kennzahlen::ausT2med('faelle', $x) === null, 'daneben die Zahl aus T2med');
 $roh = Kennzahlen::quartal('2025-1'); check($cent($roh['w']['kv']) === '10.000,00' && $roh['dazu'] === [], 'Warnfarben und Grenzen rechnen weiter ohne Zuschläge');
 
@@ -68,27 +79,27 @@ Speicher::tun("DELETE FROM einlesungen WHERE quartal IN ('2026-3', '2026-4')");
 
 // ---- Vergleich: in beiden Quartalen dieselben Angaben offen (NäPa, VERAH, Randzeiten …), also nichts draußen
 $k = Kennzahlen::reihe('2026-1'); $paar = static function (string $n, array $a, array $b) use ($cent): ?array { $p = Kennzahlen::paar($n, $a, $b); return $p === null ? null : [$cent($p['a']), $cent($p['b']), array_column($p['ohne'], 'name')]; }; $rund = static fn(?float $x): ?float => $x === null ? null : round($x, 2);
-// 19.814,52 / 22.379,78 = −11,46 %
-check($paar('kv', $k['2026-1'], $x) === ['19.814,52', '22.379,78', []] && $rund(Kennzahlen::aenderung('kv', $k['2026-1'], $x)) === -11.46 && $k['2026-1']['dazu']['kv']['fehlt'] !== [], 'gleiche Lücken stören nicht: ' . json_encode($paar('kv', $k['2026-1'], $x)));
+// 19.814,52 / 22.677,22 = −12,62 %
+check($paar('kv', $k['2026-1'], $x) === ['19.814,52', '22.677,22', []] && $rund(Kennzahlen::aenderung('kv', $k['2026-1'], $x)) === -12.62 && $k['2026-1']['dazu']['kv']['fehlt'] !== [], 'gleiche Lücken stören nicht: ' . json_encode($paar('kv', $k['2026-1'], $x)));
 check(DazuAnsicht::saetze('umsatz', $k, '2026-1', $x) === [], 'dann auch kein Satz');
 // Den Zuschlag 03041 gibt es erst seit 1/2026: echte Änderung, zählt mit. 10.000 + 600 × (76,8 + 10 + 2) × 0,127404 + 3 × 263,62
-speichern('2026-1', 'ebm', [['', '03003', 600, 10000], ['', '03330', 100, 0], ['', '33042', 100, 0]]); $y = Kennzahlen::reihe('2026-1')['2026-1']; check($je($y['dazu']['kv'])['03041'] === '764,42' && $paar('kv', $y, $x) === ['17.578,95', '22.379,78', []], 'neuer Posten: ' . json_encode($paar('kv', $y, $x))); speichern('2026-1', 'ebm', $ebm);
+speichern('2026-1', 'ebm', [['', '03003', 600, 10000], ['', '03330', 100, 0], ['', '33042', 100, 0]]); $y = Kennzahlen::reihe('2026-1')['2026-1']; check($je($y['dazu']['kv'])['03041'] === '764,42' && $paar('kv', $y, $x) === ['17.578,95', '22.677,22', []], 'neuer Posten: ' . json_encode($paar('kv', $y, $x))); speichern('2026-1', 'ebm', $ebm);
 // Patientenzahl fehlt in 1/2025: Grund- und Chronikerpauschale auf beiden Seiten draußen, es bleiben 120 × 4 €
 $zum('2025-1', ['k.AOK_BY_HZV' => ''] + $zahlen); $k = Kennzahlen::reihe('2026-1'); $x = $k['2025-1']; $namen = ['AOK: Grundpauschale (P2)', 'AOK: Chronikerpauschale (P3)'];
 check($cent($x['w']['hzv']) === '480,00' && $cent($k['2026-1']['w']['hzv']) === '7.225,00' && $paar('hzv', $k['2026-1'], $x) === ['480,00', '480,00', $namen] && Kennzahlen::aenderung('hzv', $k['2026-1'], $x) === 0.0, 'fehlende Angabe auf einer Seite: ' . json_encode($paar('hzv', $k['2026-1'], $x)));
-// 19.814,52 + 480 und 22.379,78 + 480; je HZV-Patient 480 / 110; je Kassenpatient ohne TI-Pauschale (790,86 und 769,32) durch 700
-check($paar('umsatz', $k['2026-1'], $x) === ['20.294,52', '22.859,78', $namen] && $paar('hzv_pat', $k['2026-1'], $x) === ['4,36', '4,36', $namen] && $paar('je_kasse', $k['2026-1'], $x) === [$cent(intdiv(20294_520000000 - 790_860000000, 700)), $cent(intdiv(22859_780000000 - 769_320000000, 700)), $namen] && $paar('kv_fall', $k['2026-1'], $x)[2] === [], 'Umsatz und Fallwerte: ' . json_encode([$paar('umsatz', $k['2026-1'], $x), $paar('hzv_pat', $k['2026-1'], $x), $paar('je_kasse', $k['2026-1'], $x)]));
+// 19.814,52 + 480 und 22.677,22 + 480; je HZV-Patient 480 / 110; je Kassenpatient ohne TI-Pauschale (790,86 und 769,32) durch 700
+check($paar('umsatz', $k['2026-1'], $x) === ['20.294,52', '23.157,22', $namen] && $paar('hzv_pat', $k['2026-1'], $x) === ['4,36', '4,36', $namen] && $paar('je_kasse', $k['2026-1'], $x) === [$cent(intdiv(20294_520000000 - 790_860000000, 700)), $cent(intdiv(23157_220000000 - 769_320000000, 700)), $namen] && $paar('kv_fall', $k['2026-1'], $x)[2] === [], 'Umsatz und Fallwerte: ' . json_encode([$paar('umsatz', $k['2026-1'], $x), $paar('hzv_pat', $k['2026-1'], $x), $paar('je_kasse', $k['2026-1'], $x)]));
 // Andersherum bleibt im Jahr davor weg, was heute fehlt: So steht es auch in der gestrichelten Linie
 $zum('2025-1', $zahlen); $zum('2026-1', ['k.AOK_BY_HZV' => ''] + $zahlen); $y = Kennzahlen::reihe('2026-1'); check($cent((int)VerlaufAnsicht::davor('hzv', $y, '2026-1')) === '480,00' && $cent($y['2025-1']['w']['hzv']) === '7.225,00', 'Linie mit demselben Inhalt'); $zum('2026-1', $zahlen); $zum('2025-1', ['k.AOK_BY_HZV' => ''] + $zahlen);
 $s = implode(' ', DazuAnsicht::saetze('umsatz', $k, '2026-1', $x)); check(array_column($x['dazu']['hzv']['fehlt'], 'feld') === ['k.AOK_BY_HZV'] && str_contains($s, 'Vergleich mit dem Vorjahr ohne AOK: Grundpauschale (P2) und AOK: Chronikerpauschale (P3) (in 1/2025 fehlt: Patienten mit Kontakt).') && !str_contains($s, 'andere Angaben'), 'der Satz nennt die Posten: ' . $s);
 $s = implode(' ', DazuAnsicht::saetze('umsatz', Kennzahlen::reihe('2026-1'), '2026-1', null)); check(str_contains($s, 'Nicht dasselbe drin wie in 1/2026, weil Angaben fehlen: 1/2025. AOK: Grundpauschale (P2), in 1/2025 fehlt: Patienten mit Kontakt.'), 'andere Quartale: ' . $s);
 $h = glatt(strip_tags(ZuschlagAnsicht::seite(aw_modul(), ['q' => '2026-1']))); check(str_contains($h, 'Im Vergleich') && !str_contains($h, 'nicht vergleichbar') && str_contains($h, 'Auf beiden Seiten ohne AOK: Grundpauschale'), 'Seite Zuschläge vergleicht genauso');
-// Leistungen ohne Betrag in 1/2025, im anderen Quartal mit Betrag. 5 von 613 sind unter 1 %; 50 sind mehr: zu 10 € wären das 500 € (über 1 % von 22.380 €), zu 1 € nur 50 €
+// Leistungen ohne Betrag in 1/2025, im anderen Quartal mit Betrag. 5 von 613 sind unter 1 %; 50 sind mehr: zu 10 € wären das 500 € (über 1 % von 22.677 €), zu 1 € nur 50 €
 $luecke = static function (int $offen, float $preis) use ($ebm, $paar): ?array { speichern('2025-1', 'ebm', [...$ebm, ['', '98765', $offen, 0, $offen]]); speichern('2026-1', 'ebm', [...$ebm, ['', '98765', $offen, $offen * $preis]]); $k = Kennzahlen::reihe('2026-1'); return $paar('kv', $k['2026-1'], $k['2025-1']); };
-check($luecke(5, 10) === ['19.864,52', '22.379,78', []], 'kleine Lücke stört nicht: ' . json_encode($luecke(5, 10))); check($luecke(50, 10) === ['19.814,52', '22.379,78', ['98765']], 'große Lücke: Ziffer auf beiden Seiten draußen: ' . json_encode($luecke(50, 10))); check($luecke(50, 1) === ['19.864,52', '22.379,78', []], 'viele Leistungen, wenig Geld');
+check($luecke(5, 10) === ['19.864,52', '22.677,22', []], 'kleine Lücke stört nicht: ' . json_encode($luecke(5, 10))); check($luecke(50, 10) === ['19.814,52', '22.677,22', ['98765']], 'große Lücke: Ziffer auf beiden Seiten draußen: ' . json_encode($luecke(50, 10))); check($luecke(50, 1) === ['19.864,52', '22.677,22', []], 'viele Leistungen, wenig Geld');
 foreach (['2025-1', '2026-1'] as $q) speichern($q, 'ebm', $ebm);
 // HZV-Zahlen fehlen in einem Quartal ganz: Der Umsatz wird ohne sie verglichen, außer es gab dort wirklich keine HZV-Patienten
-Speicher::tun("UPDATE einlesungen SET aktiv = 0 WHERE quartal = '2025-1' AND bereich = 'hzv'"); $y = Kennzahlen::reihe('2026-1'); check($paar('umsatz', $y['2026-1'], $y['2025-1']) === ['19.814,52', '22.379,78', ['HZV']], 'Teil fehlt'); $zum('2025-1', ['hzv_patienten' => '0'] + $zahlen); $y = Kennzahlen::reihe('2026-1'); check($paar('umsatz', $y['2026-1'], $y['2025-1']) === ['27.039,52', '22.379,78', []], 'noch keine HZV'); speichern('2025-1', 'hzv', $hzv); $zum('2025-1', ['k.AOK_BY_HZV' => ''] + $zahlen);
+Speicher::tun("UPDATE einlesungen SET aktiv = 0 WHERE quartal = '2025-1' AND bereich = 'hzv'"); $y = Kennzahlen::reihe('2026-1'); check($paar('umsatz', $y['2026-1'], $y['2025-1']) === ['19.814,52', '22.677,22', ['HZV']], 'Teil fehlt'); $zum('2025-1', ['hzv_patienten' => '0'] + $zahlen); $y = Kennzahlen::reihe('2026-1'); check($paar('umsatz', $y['2026-1'], $y['2025-1']) === ['27.039,52', '22.677,22', []], 'noch keine HZV'); speichern('2025-1', 'hzv', $hzv); $zum('2025-1', ['k.AOK_BY_HZV' => ''] + $zahlen);
 
 // ---- Nie beantwortet ist nicht „nein“
 $l = array_column((new Zuschlaege('2026-1'))->luecken(), null, 'name'); $o = static fn(array $l, string $v): array => array_map(static fn(?int $n): ?string => $n === null ? null : $cent($n), array_column($l[$v]['offen'], 'betrag', 'feld'));
@@ -103,7 +114,7 @@ speichern('2026-1', 'hzv', [...$hzv, [BKK, '0000', 9, 0], [BKK, '0003', 9, 0]]);
 $u = (new Zuschlaege('2026-1'))->umsatz()['hzv']; check($je($u)['p1b'] === '300,00' && in_array('BKK: VERAH-Zuschlag zur Chronikerpauschale', $u['aus'], true), 'je Vertrag änderbar: ' . json_encode($u['aus'], JSON_UNESCAPED_UNICODE));
 speichern('2026-1', 'hzv', $hzv); $k = Kennzahlen::reihe('2026-1'); $x = $k['2025-1'];
 
-$h = DazuAnsicht::karte('umsatz', $x); check(str_contains($h, 'Noch nicht drin') && str_contains(glatt(strip_tags($h)), 'KV: 14.908 €') && str_contains($h, 'weitere Posten') && str_contains($h, '/zuschlaege?q=2025-1&amp;ansicht=zahlen#f-k-AOK_BY_HZV') && str_contains($h, 'hier eintragen') && str_contains($h, 'Quelle: ') && str_contains($h, 'Geschätzt, nicht der Honorarbescheid.') && str_contains(glatt($h), '10.261,74 €'), 'zum Aufklappen mit Rechenweg und Quelle');
+$h = DazuAnsicht::karte('umsatz', $x); $h = DazuAnsicht::karte('umsatz', $x); check(str_contains($h, 'Noch nicht drin') && str_contains(glatt(strip_tags($h)), 'KV: 15.205 €') && str_contains($h, 'weitere Posten') && str_contains($h, '/zuschlaege?q=2025-1&amp;ansicht=zahlen#f-k-AOK_BY_HZV') && str_contains($h, 'hier eintragen') && str_contains($h, 'Quelle: ') && str_contains($h, 'Geschätzt, nicht der Honorarbescheid.') && str_contains(glatt($h), '10.261,74 €'), 'zum Aufklappen mit Rechenweg und Quelle');
 speichern('2024-3', 'ebm', $ebm); $k = Kennzahlen::reihe('2025-3', 12); $s = implode(' ', DazuAnsicht::saetze('umsatz', $k, '2025-1', $k['2024-3']));
 check($cent($k['2024-3']['w']['kv']) === '10.000,00' && str_contains($s, 'Ohne Zuschläge, nur Zahlen aus T2med: 3/2024') && str_contains($s, '3. Quartal 2024 ist ohne Zuschläge gerechnet.'), 'Quartal ohne geprüfte Beträge sagt es: ' . $s);
 check(Kennzahlen::paar('kv', $k['2025-1'], $k['2024-3']) === null && Kennzahlen::aenderung('umsatz', $k['2025-1'], $k['2024-3']) === null && Kennzahlen::anders('kv', $k['2025-1'], $k['2024-3']), 'ein Quartal ganz ohne Zuschläge: kein Vergleich');
@@ -132,7 +143,7 @@ $zum('2025-1', ['pal.TK_HZV' => '0'] + $tz); check(($p = $vgl($tk, $tk))[2] === 
 speichern('2026-1', 'hzv', [...$tk, [AOK, '35100', 20, 0]]); check((new Zuschlaege('2026-1'))->tipp('psycho') === '', 'Vorschlag nur aus Verträgen, die danach fragen'); speichern('2026-1', 'hzv', [['TK_HZV_S12', '35100', 20, 0]]); check((new Zuschlaege('2026-1'))->tipp('psycho') !== '', 'dort schon');
 foreach (['2025-1', '2026-1'] as $q) { $zum($q, $zahlen); speichern($q, 'hzv', $hzv); }
 // Eine von 200 Leistungen ohne Betrag im einen, alle im anderen Quartal: trotzdem draußen
-check(($p = $vgl([...$ebm, ['', '98765', 200, 0, 200]], [...$ebm, ['', '98765', 200, 1990, 1]], 'ebm', 'kv')) === ['19.814,52', '22.379,78', ['98765']], 'fast alles fehlt: ' . json_encode($p));
+check(($p = $vgl([...$ebm, ['', '98765', 200, 0, 200]], [...$ebm, ['', '98765', 200, 1990, 1]], 'ebm', 'kv')) === ['19.814,52', '22.677,22', ['98765']], 'fast alles fehlt: ' . json_encode($p));
 foreach (['2025-1', '2026-1'] as $q) speichern($q, 'ebm', $ebm);
 // Randzeiten oder Qualitätszirkel, eines reicht für den nächsten Zuschlag: 600 × 10 × 0,127404 zählt in der Summe nur einmal
 speichern('2026-1', 'ebm', [['', '03003', 600, 10000], ['', '33042', 100, 0]]); $l = array_column((new Zuschlaege('2026-1'))->luecken(), null, 'name'); $o = array_column($l['KV']['offen'], 'betrag', 'feld');

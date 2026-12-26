@@ -57,13 +57,15 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
-### Zahlen aus T2med: Hochladen, Quelle, Stand, Umsatz mit Zuschlägen; Menü der Einrichtung hellblau (Basis beta.499, Agent 2.33.0, core_api 22, Auswertung beta.4; Wünsche des Nutzers 26.12.2026)
+### Zahlen aus T2med: Hochladen, Quelle, Stand, Umsatz mit Zuschlägen; Menü der Einrichtung hellblau (Basis beta.499, Agent 2.33.0, core_api 22, Auswertung beta.5; Wünsche des Nutzers 26.12.2026)
 
 - **Zuordnung selbst hochladen:** `ZuordnungDatei.php`, Schema `core/t2med/zuordnung.schema.json`, Agent `sicherung_hand.go`. Ob eine Datei unterschrieben ist, entscheidet nur der Agent mit seiner eigenen Prüfung; Hochgeladenes braucht dort eine eigene Zustimmung (Vorgabe Nein, Nein wird gemerkt, nach drei Nein Schluss). Der Agent benutzt nur Werte, die er geprüft hat.
 - **Quelle immer nennen:** `V::quelle|quellen`, `PraxisherzModul::quelle|quellen|akteWege|akteQuellen` mit genau fünf Marken (`Symbole::QUELLEN`). **Neue Einstellung, die Daten aus T2med holt oder dorthin schreibt ⇒ Marke setzen, vorher im Code nachsehen, welcher Weg es wirklich ist.**
 - **Stand der vier Lieferungen:** `T2medLieferstand.php` (Karten erneuern sich über `GET /verwaltung/t2med/stand`), Module melden über `t2med-stand.json` im Austausch „arbeitsplatz“ nur Zeiten, Zahlen und Kennwörter. **Keine Lieferung darf still scheitern.**
+- **Lesen:** ein Knopf für alles (`T2medLesen.php`, `POST /verwaltung/t2med/lesen`); ein zweiter Klick löst nie ein zweites Lesen aus. **Neue Knöpfe zum Lesen nur darüber.**
+- **Eingerichtetes klappt zu (Wunsch des Nutzers):** `V::$zu` (Überschriften, die `V::cards` als `details.klappkarte` baut, solange `V::$status` erledigt oder „aus“ meldet). Offen bleiben Karten mit `class="error"`, `notice warn` oder `data-offen` (wartet auf eine Entscheidung) und nach einer Fehlermeldung alles. **Neue Einrichtungskarten auf dieser Seite dort eintragen.**
 - **Menü:** Klassen `in-einrichtung` am `.layout` und `hier-einrichtung` an der Leiste unten; Umschalten in `core.js`.
-- **Auswertung:** Geprüfte Regeln von Praxisherz gehen vor T2med (Wunsch des Nutzers): `Preisliste.php`, `Zuschlaege::umsatz`, Hauptzahl überall mit Zuschlägen, darunter „aus T2med“. 0000 je Patient und Quartal genau einmal, Patientenzahl nie aus der Zahl der Einträge. Gespeichert bleibt, was T2med nennt; Abgleich und Warnfarben rechnen mit den Rohzahlen. Preise nur mit Quelle und Seite, sonst offen lassen.
+- **Auswertung:** Geprüfte Regeln von Praxisherz gehen vor T2med (Wunsch des Nutzers): `Preisliste.php`, `Zuschlaege::umsatz`, Hauptzahl überall mit Zuschlägen, darunter „aus T2med“. 0000 je Patient und Quartal genau einmal, Patientenzahl nie aus der Zahl der Einträge. Gespeichert bleibt, was T2med nennt; Abgleich und Warnfarben rechnen mit den Rohzahlen. Preise nur mit Quelle und Seite, sonst offen lassen. Impfungen der BKK-HZV wie KV (`wie_kv`, `Preisliste::wieKv`). Preise aus einem Honorarbescheid nur je Leistung und mit Quartal, nie Praxiszahlen.
 
 ### Freigaben: Firewall, PCs, Tablets, Telefone, Briefe (Basis beta.498, Agent 2.32.0, Kasse beta.170, Telefon beta.222, Fragebogen beta.118, Briefkasten beta.32; fünf Punkte vom Nutzer freigegeben)
 

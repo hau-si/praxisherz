@@ -21,6 +21,12 @@
         "modul": "admin"
       },
       {
+        "titel": "Alles aus T2med mit einem Klick lesen",
+        "text": "Unter Einrichtung → T2med → Zahlen aus T2med steht oben ein Knopf für alles, mit dem Stand jedes Bereichs. Was schon eingerichtet ist, ist darunter zugeklappt.",
+        "link": "/verwaltung/t2med?reiter=auswertung#lesen",
+        "modul": "admin"
+      },
+      {
         "titel": "Zuordnungsdatei selbst hochladen",
         "text": "Haben Sie die Zuordnungsdatei schon, ziehen Sie sie auf die Seite und stimmen am T2med-Server zu. Vorher bitte den Agent dort aktualisieren.",
         "link": "/verwaltung/t2med?reiter=auswertung#zuordnung",

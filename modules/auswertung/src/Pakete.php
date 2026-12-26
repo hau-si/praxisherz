@@ -15,8 +15,8 @@ final class Pakete {
     private const KOPF = ['format', 'art', 'land', 'fach', 'vertrag', 'name', 'kurz', 'fachname', 'stand', 'fassung', 'von', 'geprueft_bis', 'geprueft_am', 'modul_ab', 'braucht', 'quellen'];
     private const ABSCHNITTE = [
         'bund' => ['leistungsgruppen', 'namen', 'fallziffern', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'gesperrt', 'qualifikationen', 'nie', 'letzte', 'kein_kontakt', 'kontaktart', 'woerter', 'suche', 'impfungen', 'regeln', 'neu', 'zuschlaege', 'betraege', 'posten', 'nicht', 'pruefzeiten', 'vergleich', 'frueher'],
-        'kv' => ['diagnosegruppen', 'gruppen', 'nie', 'letzte', 'impfungen', 'regeln', 'neu', 'dazu', 'pruefung', 'zuschlaege', 'sicherstellung', 'ti', 'betraege', 'hzv_kosten', 'posten', 'nicht', 'vergleich', 'frueher'],
-        'hzv' => ['ziffern', 'preise', 'kontakte', 'chroniker', 'leistungsgruppen', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'ergaenzt', 'letzte', 'kein_kontakt', 'kontaktart', 'grundkrankheit', 'suche', 'liste_palliativ', 'hinweis_chroniker', 'regeln', 'neu', 'angaben', 'betraege', 'posten', 'warnung', 'nicht', 'frueher'],
+        'kv' => ['diagnosegruppen', 'gruppen', 'nie', 'letzte', 'impfungen', 'regeln', 'neu', 'dazu', 'pruefung', 'zuschlaege', 'sicherstellung', 'ti', 'betraege', 'hzv_kosten', 'preise', 'posten', 'nicht', 'vergleich', 'frueher'],
+        'hzv' => ['ziffern', 'preise', 'wie_kv', 'kontakte', 'chroniker', 'leistungsgruppen', 'verwandt', 'beleg', 'diagnosegruppen', 'gruppen', 'ergaenzt', 'letzte', 'kein_kontakt', 'kontaktart', 'grundkrankheit', 'suche', 'liste_palliativ', 'hinweis_chroniker', 'regeln', 'neu', 'angaben', 'betraege', 'posten', 'warnung', 'nicht', 'frueher'],
     ];
     /** Wie ein Abschnitt aufgebaut ist: Text, Liste von Texten, Name → Liste von Texten, Liste von Einträgen; alle anderen sind Name → Wert. */
     private const TEXT = ['beleg', 'hinweis_chroniker'], LISTE = ['fallziffern', 'gesperrt', 'nie', 'letzte', 'kein_kontakt', 'kontakte', 'chroniker', 'grundkrankheit'], TAFEL = ['diagnosegruppen', 'gruppen', 'ergaenzt'],
@@ -111,8 +111,10 @@ final class Pakete {
         foreach ((array)($d['quellen'] ?? []) as $k => $x) $soll(is_array($x) && $text($x['name'] ?? null) && is_string($x['url'] ?? null) && ($x['url'] === '' || str_starts_with($x['url'], 'https://')), "Quelle $k ist unvollständig.");
         if ($m || ($m = self::form($d))) return $m;
         $soll(in_array($pfad, array_map(static fn(string $f): string => implode('/', array_filter([$art, $d['land'] ?? '', $d['vertrag'] ?? '', $f, $d['von']])), $fach), true), 'Der Ort der Datei passt nicht zu art, land, vertrag, fach und von.');
+        if ($art === 'kv') foreach ((array)($d['preise'] ?? []) as $z => $l) $soll(Preisliste::gueltig((string)$z, $l, $d['quellen']), "preise: Ziffer $z ist unvollständig, oder zwei Zeiträume überschneiden sich.");
         if ($art === 'hzv') {
             $soll(isset($d['quellen']['anlage']), 'Quelle „anlage“ fehlt.');
+            if (isset($d['wie_kv'])) $soll(is_array($d['wie_kv']) && array_keys($d['wie_kv']) === ['gruppe', 'quelle', 'stelle'] && isset($d['gruppen'][$d['wie_kv']['gruppe']], $d['quellen'][$d['wie_kv']['quelle']]) && $text($d['wie_kv']['stelle']), 'wie_kv braucht gruppe, quelle und stelle.');
             foreach ((array)($d['preise'] ?? []) as $z => $l) $soll(Preisliste::gueltig((string)$z, $l, $d['quellen']), "preise: Ziffer $z ist unvollständig, oder zwei Zeiträume überschneiden sich.");
             foreach ((array)($d['ziffern'] ?? []) as $z => $x) $soll(is_array($x) && preg_match('/^\d{1,6}[A-Z]?$/D', (string)$z) === 1 && !array_diff(array_keys($x), ['name', 'betrag', 'je', 'auch', 'quelle']) && (!isset($x['name']) || $text($x['name'])) && !array_filter((array)($x['auch'] ?? []), static fn(mixed $y): bool => !is_string($y))
                 && (!isset($x['betrag']) || ((is_int($x['betrag']) || is_float($x['betrag']) || (is_array($x['betrag']) && $x['betrag'] !== [])) && in_array($x['je'] ?? '', self::JE, true) && isset($d['quellen'][$x['quelle'] ?? '']))), "Ziffer $z ist unvollständig.");

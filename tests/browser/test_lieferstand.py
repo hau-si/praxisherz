@@ -1,5 +1,7 @@
-"""Kasten „Lesen“ (Zahlen aus T2med) im echten Browser mit dem ausgelieferten core.js und nachgestellten Antworten: Der Stand erneuert sich von selbst, und wird anderswo ausgeschaltet,
-bleibt „liest gerade“ nicht stehen. Knöpfe sind gesperrt, solange es läuft. Im Modul holt core.js den Kasten bei der Basis. Aufruf: python3 -B -m unittest -v tests/browser/test_lieferstand.py"""
+"""Kasten „Lesen“ (Zahlen aus T2med) im echten Browser mit dem ausgelieferten core.js und nachgestellten Antworten:
+Der Stand erneuert sich von selbst, und wird anderswo ausgeschaltet,
+bleibt „liest gerade“ nicht stehen. Knöpfe sind gesperrt, solange es läuft. Im Modul holt core.js den Kasten bei der Basis.
+Aufruf: python3 -B -m unittest -v tests/browser/test_lieferstand.py"""
 import json
 import os
 import pathlib
@@ -22,7 +24,8 @@ def block(lage, laeuft, text):
 def kasten(html, sperre=''):
     aus = ' disabled' if sperre else ''
     return ('<div class="t2-lesen" data-t2-lesen="/verwaltung/t2med/stand"><form>'
-            f'<button data-t2-knopf="alles"{aus}><span data-frei="Alles jetzt lesen">{sperre or "Alles jetzt lesen"}</span></button></form><ul><li>{html}</li></ul></div>') if html else ''
+            f'<button data-t2-knopf="alles"{aus}>'
+            f'<span data-frei="Alles jetzt lesen">{sperre or "Alles jetzt lesen"}</span></button></form><ul><li>{html}</li></ul></div>') if html else ''
 
 
 @unittest.skipUnless(sync_playwright, 'Playwright fehlt')
@@ -43,7 +46,8 @@ class Lieferstand(unittest.TestCase):
                         'stand': {'hinweise': stand['html']} if stand['html'] else {}, 'knopf': {'alles': '', 'hinweise': ''}, 'marke': {'hinweise': ['ok', 'gelesen']}}))
                 elif pfad.startswith('/seite'):
                     stand['seiten'] += 1
-                    r.fulfill(content_type='text/html; charset=utf-8', body=f'<!doctype html><html lang="de"><body><main>{kasten(stand["html"], "liest gerade …")}<span data-t2-marke="hinweise">x</span><input id="feld"></main>'
+                    r.fulfill(content_type='text/html; charset=utf-8', body=f'<!doctype html><html lang="de"><body><main>'
+                              f'{kasten(stand["html"], "liest gerade …")}<span data-t2-marke="hinweise">x</span><input id="feld"></main>'
                               '<script src="/core.js"></script></body></html>')
                 else:
                     r.fulfill(status=404, body='')
@@ -84,12 +88,14 @@ class Lieferstand(unittest.TestCase):
                     r.fulfill(content_type='text/javascript', body=(ROOT / 'core/public/assets/core.js').read_text(encoding='utf-8'))
                 elif pfad == '/holen':
                     fragen.append(pfad)
-                    r.fulfill(content_type='application/json', body=json.dumps({'html': kasten(block('liest', 1, 'liest gerade'), 'liest gerade …').replace('/verwaltung/t2med/stand', '/stand')}))
+                    r.fulfill(content_type='application/json', body=json.dumps({
+                        'html': kasten(block('liest', 1, 'liest gerade'), 'liest gerade …').replace('/verwaltung/t2med/stand', '/stand')}))
                 elif pfad == '/stand':
                     fragen.append(pfad)
                     r.fulfill(content_type='application/json', body=json.dumps({'stand': {'hinweise': block('gelesen', 0, 'fertig')}, 'knopf': {'alles': ''}, 'marke': {}}))
                 elif pfad == '/seite':
-                    r.fulfill(content_type='text/html; charset=utf-8', body='<!doctype html><html lang="de"><body><main><div data-t2-holen="/holen"><p>Wird gelesen</p></div></main><script src="/core.js"></script></body></html>')
+                    r.fulfill(content_type='text/html; charset=utf-8', body='<!doctype html><html lang="de"><body><main>'
+                              '<div data-t2-holen="/holen"><p>Wird gelesen</p></div></main><script src="/core.js"></script></body></html>')
                 else:
                     r.fulfill(status=404, body='')
             s.route('**/*', antwort)

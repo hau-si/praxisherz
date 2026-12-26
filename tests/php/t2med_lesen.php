@@ -56,11 +56,15 @@ $antwort = static function (array $gruende = []) use ($env): void {
 $still = static function () use ($env): void { file_put_contents(Bereiche::ordner('auswertung') . '/' . T2medLieferstand::DATEI, '{"format":1}'); $env->db->store(VerzeichnisAbgleich::KEY . 'letzte', 'null'); };
 
 // ---- Nichts eingeschaltet: kein Kasten
-check(!str_contains($seite(), 'data-t2-lesen') && $klick()->status === 422, 'nichts eingeschaltet');
+check(!str_contains($h = $seite(), 'data-t2-lesen') && substr_count($h, 'klappkarte') === 3 && preg_match('#<section class="card"><h2>(?:<svg.*?</svg>)?Zahlen aus T2med#s', $h) === 1 && $klick()->status === 422, 'nichts eingeschaltet');
 foreach (['auswertung', 'verzeichnis', 'hinweise', 'rechnungen'] as $a) check($b->post('/verwaltung/t2med/' . $a, ['aktion' => 'an', 'gelesen' => '1', 'pc' => $pc['id']])->status === 303, "$a eingeschaltet");
 $x = $holen($neu); $h = $seite();
 check(count($x) === 4 && substr_count($h, 'data-t2-stand=') === 4 && substr_count($h, 'data-t2-marke=') === 4 && substr_count($h, 'data-t2-knopf="alles" disabled') === 1 && substr_count($h, 'nur diesen Bereich') === 4 && str_contains($h, 'zwischen 21 und 5 Uhr'), 'vier Zeilen, gleich nach dem Einschalten gesperrt');
 check(strpos($h, 'data-t2-lesen') < strpos($h, 'id="zahlen"') && substr_count($h, 'id="lesen"') === 1, 'steht oben');
+// Eingerichtetes ist zugeklappt, was fehlt (hier die Zuordnung) steht offen; der Kasten „Lesen“ immer
+$zu = static function (string $h): array { preg_match_all('#<details class="card klappkarte"><summary><h2>(?:<svg.*?</svg>)?([^<]*)#s', $h, $m); return array_map(trim(...), $m[1]); };
+check($zu($h) === ['Zahlen aus T2med', 'Patientenverzeichnis', 'Hinweise je Patient', 'Bezahlte Rechnungen'] && preg_match('#<section class="card"><h2>(?:<svg.*?</svg>)?Lesen#s', $h) === 1 && str_contains($h, '</summary><span id="zahlen">'), 'zugeklappt: ' . json_encode($zu($h), JSON_UNESCAPED_UNICODE));
+check($zu($b->post('/verwaltung/t2med/hinweise', ['aktion' => 'gibtsnicht'])->body) === [], 'nach einer Fehlermeldung steht alles offen');
 
 // ---- Gesperrt, solange es läuft
 check($klick()->status === 303 && $holen($neu) === $x && str_contains($seite(), 'Es läuft schon'), 'zweiter Klick: derselbe Auftrag, dazu ein Satz');
@@ -117,6 +121,8 @@ $holen($neu);
 $frueher(100); $antwort(); $holen(null, '2.31.0'); $klick('hinweise'); $x = $holen(null, '2.31.0');
 file_put_contents(Bereiche::ordner('auswertung') . '/' . T2medLieferstand::DATEI, json_encode(['format' => 1, 'hinweise' => ['lauf' => ['zeit' => time(), 'marke' => $x['hinweise']]]])); $setzen('hinweise', ['zeit' => time() - 5000]);
 check($json()['knopf']['hinweise'] === 'liest gerade …', 'älterer Agent liest'); $klick('hinweise'); check($holen(null, '2.31.0') === $x, 'älterer Agent: kein zweites Lesen');
+
+check(!in_array('Hinweise je Patient', $zu($seite()), true), 'Agent zu alt: der Hinweis steht offen');
 
 // ---- Ausschalten während des Lesens
 check($b->post('/verwaltung/t2med/hinweise', ['aktion' => 'aus'])->status === 303 && !isset($holen($neu)['hinweise']) && !isset($json()['stand']['hinweise']) && $klick('hinweise')->status === 422, 'ausschalten geht jederzeit');

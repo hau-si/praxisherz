@@ -479,6 +479,9 @@ final class View {
     /** Status-Schild hinter Kartenüberschriften: Titel => [erledigt, Text wenn ja, Text wenn nein]. Wird je Seite gesetzt und beim Aufbau der Karten verbraucht. */
     public static array $status = [];
 
+    /** Karten, die eingerichtet zuklappen: Überschriften. Offen bleibt, was fehlt, scheitert oder eine Antwort braucht. Wird je Seite gesetzt und beim Aufbau der Karten verbraucht. @var list<string> */
+    public static array $zu = [];
+
     /** Überschrift mit Symbol davor und Status-Schild dahinter (einheitlich im ganzen Projekt). */
     public static function heading(string $titleHtml): string {
         $title = html_entity_decode(strip_tags($titleHtml), ENT_QUOTES, 'UTF-8');
@@ -742,11 +745,16 @@ final class View {
                 $out .= '<section class="card"><details class="fold"><summary><h2>' . self::heading($m[1]) . '</h2></summary>' . $m[2] . '</details></section>';
                 continue;
             }
+            if (preg_match('#^\s*<h2>([^<]*)</h2>(.*)$#s', $part, $m) && in_array($t = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8'), self::$zu, true) && isset(self::$status[$t])
+                && (self::$status[$t][2] === 'aus' && !self::$status[$t][0] || (self::$status[$t][0] && !preg_match('#class="(?:error|notice warn)"|data-offen#', $m[2])))) {
+                $out .= '<details class="card klappkarte"><summary><h2>' . self::heading($m[1]) . '</h2></summary>' . $m[2] . '</details>';
+                continue;
+            }
             $out .= '<section class="card">' . $part . '</section>';
         }
         // Alle noch schlichten Überschriften (auch in verschachtelten Abschnitten) mit Symbol und Status versehen.
         $out = preg_replace_callback('#<h2>([^<]*)</h2>#', fn($h) => '<h2>' . self::heading($h[1]) . '</h2>', $out) ?? $out;
-        self::$status = [];
+        self::$status = self::$zu = [];
         return $out;
     }
 

@@ -54,6 +54,9 @@ foreach (['keine', 'alt', 'beschaedigt', 'aufbau', 'werte', 'grenze', 'format', 
     $fehler($g); $h = $zeig('hinweise', $c, $pc, $b);
     check(substr_count($h, 'Nächster Schritt') === 1 && substr_count($h, '<a ') <= 1 && str_contains($h, 'nicht geklappt') && str_contains($h, 'Letzter Versuch: heute, 09:00 Uhr') && !str_contains($h, 'modul:') && !str_contains($h, '{was}'), "Grund $g: $h");
 }
+// Unbekannte Angaben: Ist der Agent älter, zuerst ihn aktualisieren
+$fehler('werte'); $wer = static fn(string $ist): array => (new T2medLieferstand($env->db, '/auswertung', $jetzt, '2.33.0'))->lage('hinweise', $c, ['version' => $ist] + $pc, $b);
+check(str_ends_with($wer('2.32.0')['link'], '#agent-neu') && str_contains($wer('2.32.0')['text'], 'älter als Praxisherz') && str_ends_with($wer('2.33.0')['link'], '#zuordnung'), 'unbekannte Angaben: ' . json_encode($wer('2.32.0')));
 // Ohne Admin-Rechte führt kein Weg in die Einrichtung
 $fehler('aufbau'); check(!str_contains($h = $ls($jetzt)->block('hinweise', $ls($jetzt)->lage('hinweise', $c, $pc, $b), false), '<a ') && str_contains($h, '(Admin)'), 'nur Text: ' . $h);
 // Der Agent ist an einer anderen Lieferung: diese bleibt in der Reihe, auch nach zehn Minuten

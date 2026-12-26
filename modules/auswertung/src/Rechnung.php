@@ -87,7 +87,10 @@ final class Rechnung {
                     if ($n - $m <= 0 || !$this->an($p)) break;
                     $this->punkte($p, ($n - $m) * $p['punkte'], [($m > 0 ? '(' . self::t($n) . ' − ' . self::t($m) . ')' : self::t($n)) . ' × ' . $p['punkte'] . ' Punkte']);
                     break;
-                case 'je_fall': if ($f > 0) $this->punkte($p, $f * $p['punkte'], [self::t($f) . ' Behandlungsfälle × ' . $p['punkte'] . ' Punkte']); break;
+                case 'je_fall':
+                    $m = ($p['ohne_video'] ?? false) === true ? min($video, $f) : 0;
+                    if ($f - $m > 0) $this->punkte($p, ($f - $m) * $p['punkte'], [($m > 0 ? '(' . self::t($f) . ' Behandlungsfälle − ' . self::t($m) . ' Videofälle)' : self::t($f) . ' Behandlungsfälle') . ' × ' . $p['punkte'] . ' Punkte']);
+                    break;
                 case 'labor':
                     $lab = $z->n($s['faelle']['hzv_labor']); $n = max(0, $f + $lab - $video); $bonus = $a['labor_bonus'] ?? null; $wert = $a['labor_fallwert'] ?? null;
                     if ($n === 0) break;
@@ -100,7 +103,10 @@ final class Rechnung {
                     $b = $this->sicherstellung($z); $k = count(array_filter($b, static fn(array $x): bool => $x['ja'])); $x = array_sum(array_map(static fn(string $g): int => $anzahl[$g], $s['sicherstellung']['faelle']));
                     if ($k >= 3 && $x > 0) $this->euro($p, $x, $p['id'] . '.' . $k, implode(' und ', array_map(static fn(string $g): string => $name[$g], $s['sicherstellung']['faelle'])), $k . ' von 4 Bereichen erbracht.');
                     break;
-                case 'je_euro': if ($n > 0) $this->euro($p, $n, $p['id'], 'Leistungen'); break;
+                case 'je_euro':
+                    // Geriatrie: Basisassessment und Betreuungskomplex stehen meist im selben Kontakt, bezahlt wird je Kontakt einmal
+                    if (($p['haeufigste'] ?? false) === true) $n = max(array_map(static fn(string $x): int => $z->n([$x], $p['ohne_h'] ?? []), $p['zaehler']));
+                    if ($n > 0) $this->euro($p, $n, $p['id'], 'Leistungen'); break;
                 case 'ohne_betrag': if (($n = $z->ohneBetrag($p['zaehler'])) > 0) $this->euro($p, $n, $p['id'], 'mal, in der Datei mit 0 €'); break;
                 case 'zone': $n -= $z->n($p['minus']); if ($n > 0 && $this->an($p)) $this->euro($p, $n, $p['betrag'], 'Besuche ohne Wegepauschale'); break;
                 case 'deckel_punkte':

@@ -338,7 +338,7 @@ Verwaltungskosten des Vertrags gehen danach als Prozentsatz ab und werden getren
 
 Statt eines Betrags darf bei einem Posten auch die Ziffer stehen (`"betrag": "9003"`). Dann gilt der Betrag aus `ziffern`.
 
-**Preise je Leistung** stehen im HZV-Paket im Abschnitt `preise`. T2med kennt manche Beträge nicht; mit einem geprüften Preis rechnet Praxisherz sie selbst (Anzahl mal Betrag), auch wenn T2med einen anderen Betrag nennt. Der Betrag aus T2med bleibt gespeichert und steht daneben.
+**Preise je Leistung** stehen im HZV- oder KV-Paket im Abschnitt `preise`. Zahlt ein HZV-Vertrag eine Gruppe wie die KV, nennt er sie unter `wie_kv` (`gruppe`, `quelle`, `stelle`): Dort gelten die Preise des KV-Pakets, und wo T2med keinen Betrag kennt, der Betrag der KV aus demselben Jahr. Bei Posten der Art `je_fall` lässt `ohne_video` die Videofälle weg; bei `je_euro` zählt mit `haeufigste` nur die häufigste Ziffer. T2med kennt manche Beträge nicht; mit einem geprüften Preis rechnet Praxisherz sie selbst (Anzahl mal Betrag), auch wenn T2med einen anderen Betrag nennt. Der Betrag aus T2med bleibt gespeichert und steht daneben.
 
 ```json
 "vertrag": "BEISPIEL_A_HZV",

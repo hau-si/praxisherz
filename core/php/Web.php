@@ -5249,6 +5249,8 @@ final class Web {
                 . '<h2>Deep Links für T2med</h2>' . $this->t2medAufrufe()
                 . '<p class="muted">Die erlaubte FHIR-Adresse (fhirBasisUrl) und der API-Schlüssel stehen im Reiter „FHIR-Verbindung“. Danach den Knopf anlegen: Reiter „Funktionsleiste“.</p>';
         } elseif ($reiter === 'auswertung') {
+            // Eingerichtetes klappt zu, die freiwilligen Teile auch, solange sie aus sind. „Zahlen aus T2med“ ist der Anfang und bleibt ausgeschaltet offen.
+            if (!$error) V::$zu = [...($this->sw()->conf()['an'] ? ['Zahlen aus T2med'] : []), 'Zuordnung', 'Patientenverzeichnis', 'Hinweise je Patient', 'Bezahlte Rechnungen'];
             $mod = $this->modules->webPath(SicherungsWeg::MODUL); $tl = $this->tl(); $stand = $tl->marken() + ['auswertung' => '', 'hinweise' => '', 'rechnungen' => ''];
             $kasten = $tl->html($this->hidden('lesen'), T2medLesen::PFAD, '/verwaltung/t2med/stand');
             $body .= ($kasten === '' ? '' : '<h2>Lesen</h2><span id="lesen"></span>' . V::quellen('sicherung') . $kasten) . (new SicherungsSeite($this->sw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung', $this->agentVersion(), $stand['auswertung']))->html() . ($mod !== null && $this->sw()->conf()['an'] || !array_filter($stand) ? '' : SicherungsSeite::aktualisieren(false)) . $this->zu()->html($this->ap()->liste(), fn(string $a): string => $this->hidden($a), $kasten === '' ? '' : T2medLesen::HIER)
@@ -5738,7 +5740,7 @@ final class Web {
         $darf = static fn(string $modul, string $recht): bool => $alle !== [] && !array_filter($alle, static fn(array $z): bool => !isset($z[$modul]) || ($recht !== '' && !$z[$modul]['admin'] && !in_array($recht, $z[$modul]['rights'], true)));
         return ['person' => OffeneZiffern::kennung($platz, $ids), 'darf' => $darf(SicherungsWeg::MODUL, OffeneZiffern::RECHT), 'aufgaben' => $darf('tasks', '')];
     }
-    private function ls(): T2medLieferstand { return new T2medLieferstand($this->db, (string)$this->modules->webPath(SicherungsWeg::MODUL)); }
+    private function ls(): T2medLieferstand { return new T2medLieferstand($this->db, (string)$this->modules->webPath(SicherungsWeg::MODUL), null, $this->agentVersion()); }
     /** @return array<string, SicherungsWeg> Lieferung → Schalter; ohne das Modul Auswertung nur das Patientenverzeichnis */
     private function t2medWege(): array {
         $da = $this->modules->has(SicherungsWeg::MODUL);

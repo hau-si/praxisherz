@@ -2,7 +2,7 @@
 
 ## 0.22.0-beta.499
 
-- **Zuerst die Basis, dann die Module aktualisieren:** Auswertung 0.1.0-beta.4, Kasse 2.3.4-beta.171, Telefon 0.1.0-beta.223, Fragebogen 0.1.0-beta.119, Dokumente 0.1.0-beta.89, Sono 0.1.0-beta.66, Terminzettel 1.3.0-beta.58, Kalender 0.1.0-beta.12.
+- **Zuerst die Basis, dann die Module aktualisieren:** Auswertung 0.1.0-beta.5, Kasse 2.3.4-beta.171, Telefon 0.1.0-beta.223, Fragebogen 0.1.0-beta.119, Dokumente 0.1.0-beta.89, Sono 0.1.0-beta.66, Terminzettel 1.3.0-beta.58, Kalender 0.1.0-beta.12.
 - **T2med-Server:** Dort das Paket (Praxisherz-Setup.exe) einmal neu ausführen, wenn Sie eine Zuordnungsdatei selbst hochladen wollen oder den genauen Stand des Lesens sehen möchten.
 - **Einrichtung erkennbar:** Das Menü ist hellblau, solange Sie in der Einrichtung sind, auch in der schmalen Leiste und am Handy.
 
@@ -10,6 +10,9 @@
 
 - **Woher kommen die Daten?** Jede Einstellung, die Daten aus T2med holt oder dorthin schreibt, nennt ihre Quelle: aus der T2med-Sicherung, per FHIR, per GDT, aus einer Datei oder von Hand. Einrichtung → T2med zeigt oben „Was kommt woher?“.
 - **Stand auf jeder Karte:** wartet, liest gerade, zuletzt gelesen mit Zahl, oder nicht geklappt mit Grund und nächstem Schritt. Die Seite erneuert sich von selbst. Meldet sich der T2med-Server zehn Minuten nicht, steht das da.
+- **Kasten „Lesen“** mit einem Knopf „Alles jetzt lesen“ und dem Stand aller Bereiche; einzelne mit „nur diesen Bereich“. Solange gelesen wird, sind die Knöpfe gesperrt und sagen warum. Ein zweiter Klick löst kein zweites Lesen aus, auch nicht von einem anderen PC. Nach zehn Minuten ohne Antwort sind sie wieder frei, mit Grund.
+- **Kürzere Seite:** Was eingerichtet oder ausgeschaltet ist, klappt zu und zeigt nur Name und Stand. Offen steht, was fehlt, einen Fehler meldet oder auf Ihre Entscheidung wartet.
+- Sind Angaben der Zuordnung unbekannt und ist der Agent älter, rät die Seite zuerst, ihn zu aktualisieren.
 - **Zuordnungsdatei selbst hochladen:** in der Karte „Zuordnung“ auswählen oder hineinziehen, ohne Lizenzserver. Es gilt die zuletzt geladene oder hochgeladene. Am T2med-Server fragt der Agent ausdrücklich nach, weil diese Datei nicht vom Hersteller unterschrieben ist; dort steht die Prüfsumme zum Vergleichen. Ein Nein merkt er sich.
 - Wer die Datei mit den Summen und die Zuordnungsdatei verwechselt, liest, wohin sie gehört, auch im Fenster am T2med-Server.
 - Verzeichnis: Der Abgleich aus der T2med-Sicherung und das Einlesen einer Liste sind getrennt.
@@ -23,7 +26,7 @@
 
 **Praxisherz-Agent 2.33.0**
 
-- Meldet, was er gerade liest, ob er auf die Sicherung von T2med wartet und was die Zuordnung erlaubt.
+- Liest die kurzen Bereiche zuerst. Meldet, was er gerade liest, ob er auf die Sicherung von T2med wartet und was die Zuordnung erlaubt.
 - Benutzt aus einer Zuordnungsdatei nur Werte, die er vorher geprüft hat.
 
 Für Module: core_api 22 (`quelle`, `quellen`, `akteWege`, `akteQuellen`). Nur mit Tests und Vorschau geprüft, nicht auf der VM; Agent für Windows und macOS nur gebaut, dort nicht ausgeführt.

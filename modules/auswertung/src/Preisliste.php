@@ -4,7 +4,7 @@ namespace PraxisherzAuswertung;
 
 /**
  * Welcher Betrag an einer Zeile der Statistik gilt. Gespeichert bleibt immer, was T2med nennt; gerechnet wird erst beim Lesen, damit der Abgleich mit den Dateien und die Warnfarben unverändert auf den Zahlen aus T2med stehen.
- * Reihenfolge: geprüfte Regel von Praxisherz (Vertrag, Ziffer, Quartal), dann T2med, dann ein eigener Betrag der Praxis, und den nur, wo T2med keinen kennt. Ohne geprüfte Regel für das Quartal gilt T2med.
+ * Reihenfolge: geprüfte Regel von Praxisherz (Vertrag, Ziffer, Quartal), dann T2med, dann ein eigener Betrag der Praxis, dann bei Verträgen „wie KV“ der Betrag der KV; die letzten beiden nur, wo T2med keinen kennt. Ohne geprüfte Regel für das Quartal gilt T2med.
  * Bei der GOÄ gibt es keine Regel: Bis zur Rechnung steht dort nur eine Schätzung, getrennt von jeder Summe.
  */
 final class Preisliste {
@@ -34,6 +34,7 @@ final class Preisliste {
         $aus = ['regel' => [], 'dazu' => []];
         if ($b === 'ebm') {
             $d = Regelwerk::kv($q); if ($d === null) return $aus;
+            foreach (self::kvPreise($q) as $z => $x) $aus['regel']['|' . $z] = $x;
             foreach ($d['posten'] as $p) if ($p['art'] === 'ohne_betrag') {
                 $w = Regelstand::betrag($d, $p['id'], Angaben::eigene(), $q); if ($w['wert'] === null) continue;
                 foreach ($p['zaehler'] as $z) if (ctype_digit($z)) {
@@ -48,11 +49,32 @@ final class Preisliste {
             $reihe = Pakete::reihe('hzv', (string)Einst::fach(), (string)Einst::land(), $v); if (!$reihe) continue;
             // Jeder Preis nennt seinen Zeitraum selbst, deshalb steht in der jüngsten Datei auch, was früher galt
             $d = end($reihe);
+            // Impfungen zahlt dieser Vertrag wie die KV
+            if (isset($d['wie_kv'])) foreach (self::kvPreise($q) as $z => $x) if (in_array((string)$z, $d['gruppen'][$d['wie_kv']['gruppe']], true)) $aus['regel'][$v . '|' . Gruppen::schluessel('hzv', (string)$z)] = ['stelle' => $x['stelle'] . '; Vertrag wie KV'] + $x;
             foreach ($d['preise'] ?? [] as $z => $l) foreach ($l as $x) if ($x['ab'] <= $q && $q <= $x['bis']) $aus['regel'][$v . '|' . Gruppen::schluessel('hzv', (string)$z)] = ['wert' => self::nano((float)($x['betrag'] ?? 0)), 'enthalten' => $x['enthalten'] ?? '', 'eigen' => false, 'quelle' => $d['quellen'][$x['quelle']], 'stelle' => $x['stelle']];
         }
         foreach (Regelwerk::hzv($q)['vertraege'] ?? [] as $v => $x) {
             foreach ($x['posten'] as $p) if (($p['ohne_betrag'] ?? false) === true) foreach ($p['zaehler'] as $z) $aus['dazu'][$v . '|' . Gruppen::schluessel('hzv', $z)] = true;
             foreach ($x['kontakte'] as $z) $aus['dazu'][$v . '|' . Gruppen::schluessel('hzv', $z)] = true;      // je Patient und Quartal, nie je Eintrag
+        }
+        return $aus;
+    }
+    /** Geprüfte Preise der KV je Ziffer in diesem Quartal. @return array<string,array{wert:int, enthalten:string, eigen:bool, quelle:array{name:string,url:string}, stelle:string}> */
+    private static function kvPreise(string $q): array {
+        $aus = []; $reihe = Pakete::reihe('kv', (string)Einst::fach(), (string)Einst::land()); if (!$reihe) return [];
+        foreach (array_reverse($reihe) as $d) if (isset($d['preise'])) {
+            foreach ($d['preise'] as $z => $l) foreach ($l as $x) if ($x['ab'] <= $q && $q <= $x['bis']) $aus[$z] = ['wert' => self::nano((float)($x['betrag'] ?? 0)), 'enthalten' => $x['enthalten'] ?? '', 'eigen' => false, 'quelle' => $d['quellen'][$x['quelle']], 'stelle' => $x['stelle']];
+            break;
+        }
+        return $aus;
+    }
+    /** Zahlt ein Vertrag Leistungen wie die KV und kennt T2med dort keinen Betrag: der Betrag, den T2med für dieselbe Ziffer der KV nennt, im selben Quartal, sonst im selben Jahr (die Preise ändern sich zum Jahreswechsel). @return array<string,array<string,mixed>> „Vertrag|Ziffer“ → Regel */
+    private static function wieKv(string $q): array {
+        $aus = $preis = [];
+        foreach (Einst::vertraege() as $v) {
+            $reihe = Pakete::reihe('hzv', (string)Einst::fach(), (string)Einst::land(), $v); $w = $reihe ? end($reihe)['wie_kv'] ?? null : null; if ($w === null) continue;
+            if ($preis === []) foreach (Speicher::zeilen("SELECT z.ziffer, z.anzahl, z.summe FROM zeilen z JOIN einlesungen e ON e.id = z.einlesung WHERE substr(e.quartal, 1, 4) = ? AND e.bereich = 'ebm' AND e.aktiv = 1 AND z.offen = 0 AND z.summe > 0 AND z.anzahl > 0 ORDER BY e.quartal = ?, e.quartal", [substr($q, 0, 4), $q]) as $z) $preis[strtoupper((string)$z['ziffer'])] = intdiv((int)$z['summe'], (int)$z['anzahl']);
+            foreach (end($reihe)['gruppen'][$w['gruppe']] as $z) if (isset($preis[$z])) $aus[$v . '|' . Gruppen::schluessel('hzv', $z)] = ['wert' => $preis[$z], 'enthalten' => '', 'eigen' => false, 'quelle' => end($reihe)['quellen'][$w['quelle']], 'stelle' => $w['stelle'] . ': wie KV, Betrag der KV aus T2med'];
         }
         return $aus;
     }
@@ -74,7 +96,7 @@ final class Preisliste {
      * @param list<array<string,mixed>> $zeilen mit vertrag, ziffer, anzahl, summe, offen @return list<array<string,mixed>>
      */
     public static function werten(string $b, string $q, array $zeilen): array {
-        $k = $b === 'goae' ? null : self::karte($b, $q); $eigene = $b === 'goae' ? [] : self::eigene();
+        $k = $b === 'goae' ? null : self::karte($b, $q); $eigene = $b === 'goae' ? [] : self::eigene(); $wie = null;
         foreach ($zeilen as &$z) {
             [$n, $s, $o] = [(int)$z['anzahl'], (int)$z['summe'], (int)($z['offen'] ?? 0)];
             $z = ['summe' => $s, 'offen' => $o, 't2' => $s, 'art' => '', 'regel' => null, 'dazu' => false] + $z;
@@ -91,6 +113,7 @@ final class Preisliste {
             }
             if (self::treffer($k['dazu'], $b, (string)$z['vertrag'], (string)$z['ziffer']) !== null) { $z['dazu'] = true; continue; }
             if ($eigene && ($o > 0 || $s === 0) && ($w = self::eigenerBetrag($eigene, $b, (string)$z['vertrag'], (string)$z['ziffer'], $q)) !== null) $z = ['summe' => $s + ($o > 0 ? $o : $n) * $w, 'offen' => 0, 'art' => 'eigen'] + $z;
+            elseif ($b === 'hzv' && $o > 0 && ($r = self::treffer($wie ??= self::wieKv($q), $b, (string)$z['vertrag'], (string)$z['ziffer'])) !== null) $z = ['summe' => $s + $o * $r['wert'], 'offen' => 0, 'art' => 'ergaenzt', 'regel' => $r] + $z;
         }
         unset($z);
         return $zeilen;

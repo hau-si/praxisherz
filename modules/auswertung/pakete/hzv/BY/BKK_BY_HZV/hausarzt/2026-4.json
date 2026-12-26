@@ -39,6 +39,7 @@
   "35100": {"name": "Psychosomatik, Diagnostik"},
   "35110": {"name": "Psychosomatik, Gespräch"}
  },
+ "wie_kv": {"gruppe": "impf_hzv", "quelle": "anlage", "stelle": "Anlage 3, § 3 Punkt 6"},
  "preise": {
   "01731": [{"ab": "2023-4", "bis": "2025-2", "betrag": 14.19, "je": "leistung", "quelle": "anlage_2310", "stelle": "S. 7"}, {"ab": "2025-3", "bis": "2026-2", "betrag": 14.19, "je": "leistung", "quelle": "anlage_2507", "stelle": "S. 7"}, {"ab": "2026-3", "bis": "2026-3", "betrag": 14.19, "je": "leistung", "quelle": "anlage_2607", "stelle": "S. 6"}, {"ab": "2026-4", "bis": "2027-1", "betrag": 20.0, "je": "leistung", "quelle": "anlage", "stelle": "S. 5"}],
   "1450": [{"ab": "2023-4", "bis": "2025-2", "betrag": 5.0, "je": "leistung", "quelle": "anlage_2310", "stelle": "S. 12"}, {"ab": "2025-3", "bis": "2026-2", "betrag": 5.0, "je": "leistung", "quelle": "anlage_2507", "stelle": "S. 12"}, {"ab": "2026-3", "bis": "2026-3", "betrag": 5.0, "je": "leistung", "quelle": "anlage_2607", "stelle": "S. 11"}, {"ab": "2026-4", "bis": "2027-1", "betrag": 5.0, "je": "leistung", "quelle": "anlage", "stelle": "S. 10"}],

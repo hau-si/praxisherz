@@ -29,21 +29,21 @@ $a = ['aerzte' => 1.0, 'impf_hzv' => 30, 'randzeiten' => 'nein', 'krit_vor' => 6
 $eigene = ['88349' => ['2026-4' => '16,00']];
 $ein = ['quartal' => '2026-4', 'kv' => $s, 'hzv' => $h, 'ebm' => $ebm, 'ebm_vor' => null, 'hzv_zeilen' => $hz, 'a' => $a, 'eigene' => $eigene];
 $r = Rechnung::rechnen($ein); $kv = $r['kv'];
-$soll = ['2026-4' => ['03040' => '10.110,78', '03041' => '789,90', '03043' => '4.104,96', '03044' => '321,06', '03046' => '294,30', '03047' => '22,93', 'video1' => '-42,20', 'video2' => '-34,52', '03060' => '1.732,69', '03064' => '25,48', '03065' => '7,13', '03222' => '178,37', '03020' => '216,59', '01452' => '45,87', '32001' => '2.778,94', '97009' => '3.100,00',
-        '97010A' => '300,00', '97010B' => '40,00', '97010C' => '30,00', '97010D' => '70,00', '40220' => '145,20', '88349' => '640,00'],
+$soll = ['2026-4' => ['03040' => '10.110,78', '03041' => '789,90', '03043' => '4.104,96', '03044' => '321,06', '03046' => '294,30', '03047' => '22,93', 'video1' => '-42,20', 'video2' => '-34,52', '03060' => '1.732,69', '03064' => '25,48', '03065' => '7,13', '03222' => '178,37', '03020' => '213,53', '01452' => '45,87', '32001' => '2.778,94', '97009' => '3.100,00',
+        '97010A' => '270,00', '97010B' => '40,00', '97010C' => '30,00', '97010D' => '70,00', '40220' => '145,20', '88349' => '640,00'],
     '2027-1' => ['03040' => '10.333,23', '03041' => '807,28', '03043' => '4.195,27', '03044' => '328,12', '03046' => '300,78', '03047' => '70,31', 'video1' => '-43,12', 'video2' => '-35,28', '03060' => '1.770,82', '03064' => '26,04', '03065' => '7,29', '03222' => '182,29', '01452' => '46,87', '32001' => '2.840,08', '97009' => '4.150,00',
-        '97010A' => '300,00', '97010B' => '40,00', '97010C' => '30,00', '97010D' => '70,00', '40220' => '145,20', '88349' => '640,00']];
+        '97010A' => '270,00', '97010B' => '40,00', '97010C' => '30,00', '97010D' => '70,00', '40220' => '145,20', '88349' => '640,00']];
 $ist = static function (array $kv) use ($cent): array { $aus = []; foreach ($kv['posten'] as $p) $aus[$p['id']] = $cent($p['betrag']); return $aus; };
 $gleich = static function (array $ist, array $soll, string $was): void { ksort($ist); ksort($soll); check($ist == $soll, "$was: " . json_encode([array_diff_assoc($ist, $soll), array_diff_assoc($soll, $ist)])); };
 $gleich($ist($kv), $soll['2026-4'], 'Q4/2026');
-check($cent($kv['zwischensumme']) === '24.877,48' && $cent($kv['vk']) === '-721,45' && $cent($kv['ti']['betrag']) === '790,86' && $cent($kv['dazu']) === '24.946,90', 'Summen Q4: ' . json_encode([$cent($kv['zwischensumme']), $cent($kv['vk']), $cent($kv['dazu'])]));
+check($cent($kv['zwischensumme']) === '24.844,42' && $cent($kv['vk']) === '-720,49' && $cent($kv['ti']['betrag']) === '790,86' && $cent($kv['dazu']) === '24.914,80', 'Summen Q4: ' . json_encode([$cent($kv['zwischensumme']), $cent($kv['vk']), $cent($kv['dazu'])]));
 check($kv['faelle']['n'] === 850 && $kv['erfuellt'] === 7 && $kv['offen'] === 0 && $kv['mehr'] === ['ab' => 8, 'betrag' => $kv['mehr']['betrag']] && $cent($kv['mehr']['betrag']) === '2.221,93' && $kv['fehlt'] === [], 'sieben Voraussetzungen, höherer Zuschlag');
 $k = array_column($kv['kriterien'], null, 'nr'); $je = static fn(int $n): array => [$k[$n]['zaehler'], $k[$n]['anteil'] === null ? null : round($k[$n]['anteil'], 2), $k[$n]['stand'], $k[$n]['noch']];
 check([$je(1), $je(2), $je(3), $je(4), $je(5), $je(6), $je(7), $je(8), $je(9), $je(10)] === [[45, 5.29, 'ja', 0], [110, 12.94, 'ja', 0], [6, 0.71, 'nein', 3], [215, 25.29, 'ja', 0], [20, 2.35, 'nein', 6], [30, 3.53, 'ja', 0], [40, 4.71, 'ja', 0], [12, 1.41, 'ja', 0], [null, null, 'ja', 0], [null, null, 'nein', 0]], 'Voraussetzungen: ' . json_encode(array_map($je, range(1, 10))));
 check($k[1]['knapp'] && $k[1]['reicht'] === 900 && !$k[2]['knapp'] && $k[3]['knapp'] && $k[3]['reicht'] === null && $k[8]['reicht'] === 1200 && $k[4]['schwelle'] === 25, 'knapp und „reicht bis“');
 $r27 = Rechnung::rechnen(['quartal' => '2027-1', 'kv' => $alle['kv-BY-hausarzt-2027-1'], 'a' => ['krit_vor' => 8] + $a] + $ein)['kv'];
 $gleich($ist($r27), $soll['2027-1'], 'Q1/2027');
-check($cent($r27['zwischensumme']) === '26.205,17' && $cent($r27['vk']) === '-759,95' && $cent($r27['ti']['betrag']) === '808,26' && $cent($r27['dazu']) === '26.253,48' && $r27['kriterien'][3]['schwelle'] === 7, 'Summen Q1');
+check($cent($r27['zwischensumme']) === '26.175,17' && $cent($r27['vk']) === '-759,08' && $cent($r27['ti']['betrag']) === '808,26' && $cent($r27['dazu']) === '26.224,35' && $r27['kriterien'][3]['schwelle'] === 7, 'Summen Q1');
 $hv = $r['hzv']; $sum = array_map(static fn(array $v): string => $cent($v['summe']), $hv['vertraege']);
 $gleich($sum, ['AOK_BY_HZV' => '17.135,00', 'TK_HZV' => '2.970,00', 'BKK_BY_HZV' => '2.080,00', 'EK_BY_HZV' => '1.496,00', 'SI_IKK_HZV' => '877,00', 'BKK_BAHN_HZV' => '208,00'], 'HZV');
 check($cent($hv['summe']) === '24.766,00' && $cent($hv['abzug']) === '-742,98' && $cent($hv['dazu']) === '24.023,02', 'HZV-Summe');

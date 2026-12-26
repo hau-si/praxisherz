@@ -20,7 +20,7 @@ final class SicherungAnsicht extends Ansicht {
         'verboten' => ['Die Zuordnungsdatei am T2med-Server erlaubt das nicht', 'Sie brauchen eine Fassung der Zuordnung, die es erlaubt. Ein Admin lädt sie unter Einrichtung → T2med → Zahlen aus T2med und stimmt am T2med-Server zu.'],
         'regeln' => ['Für Ihre Fachrichtung oder Ihr Bundesland gibt es noch keine Regeln', 'Bitte Fachrichtung und Bundesland unter Einstellungen → Regelpakete prüfen.'],
         'aufbau' => ['T2med hat den Aufbau geändert', 'Meist nach einem Update von T2med. Praxisherz liest nicht weiter, damit keine falschen Zahlen entstehen. Sie brauchen eine neue Zuordnung. Ob es sie schon gibt, sieht ein Admin unter Einrichtung → T2med → Zahlen aus T2med. Bis dahin helfen die Statistik-Dateien.'],
-        'werte' => ['Die Zahlen passen nicht zur Zuordnung', 'Zu viele Angaben sind unbekannt. Praxisherz übernimmt dann nichts. Sie brauchen eine neue Zuordnung. Ob es sie schon gibt, sieht ein Admin unter Einrichtung → T2med → Zahlen aus T2med. Bis dahin helfen die Statistik-Dateien.'],
+        'werte' => ['Die Zahlen passen nicht zur Zuordnung', 'Zu viele Angaben sind unbekannt. Praxisherz übernimmt dann nichts. Zuerst den Agent am T2med-Server aktualisieren, falls er älter ist. Sonst brauchen Sie eine neue Zuordnung. Ob es sie schon gibt, sieht ein Admin unter Einrichtung → T2med → Zahlen aus T2med. Bis dahin helfen die Statistik-Dateien.'],
         'grenze' => ['Das Lesen wurde abgebrochen', 'Es hat zu lange gedauert oder zu viel Speicher gebraucht. Bitte noch einmal versuchen, am besten abends.'],
         'format' => ['Die Lieferung war nicht lesbar', 'Meist ist der Agent am T2med-Server älter als Praxisherz. Bitte dort aktualisieren und dann noch einmal lesen.'],
     ];

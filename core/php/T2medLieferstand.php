@@ -48,8 +48,8 @@ final class T2medLieferstand {
         'wenig' => ['In der neuen Sicherung stehen deutlich weniger Patienten als bisher. Es gilt weiter der bisherige Stand.', 'In der Auswertung ansehen und entscheiden', 'modul:/patienten'],
     ];
 
-    /** @param string $modul Webpfad des Moduls Auswertung, '' = nicht installiert */
-    public function __construct(private Database $db, private string $modul, private ?int $jetzt = null) {}
+    /** @param string $modul Webpfad des Moduls Auswertung, '' = nicht installiert @param string $neu neueste Version des Agents, '' = unbekannt */
+    public function __construct(private Database $db, private string $modul, private ?int $jetzt = null, private string $neu = '') {}
 
     private function zeit(): int { return $this->jetzt ?? time(); }
 
@@ -154,6 +154,8 @@ final class T2medLieferstand {
         }
         if ($f !== null) {
             $g = self::grund($art, $f, $b); $x = self::GRUND[$g];
+            // Ein älterer Agent versteht die Angaben oft nur nicht: erst ihn aktualisieren, dann nach einer neuen Zuordnung sehen
+            if ($g === 'werte' && SicherungsWeg::alt((string)($pc['version'] ?? ''), $this->neu)) $x = [$x[0] . ' Der Agent dort ist aber auch älter als Praxisherz. Oft liegt es daran.', ...array_slice(self::GRUND['agent'], 1)];
             return $aus($g, $g === 'zustimmung' ? 'Zustimmung fehlt' : 'nicht geklappt', 'err', $x[0] . ' Letzter Versuch: ' . $this->wann($f['zeit']) . '.' . $bisher, $x[1], $x[2]);
         }
         $vom = $z['stand'] === '' ? '' : ', Datensicherung vom ' . date('d.m.Y', (int)strtotime($z['stand']));
