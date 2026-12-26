@@ -116,7 +116,7 @@ final class T2medLieferstand {
     }
 
     /**
-     * @param array{an:bool, marke:string, gestellt:int} $c SicherungsWeg::conf() @param ?array $pc der gewählte Rechner (Arbeitsplaetze::liste())
+     * @param array{an:bool, marke:string, gestellt:int, zeit?:int} $c SicherungsWeg::conf() @param ?array $pc der gewählte Rechner (Arbeitsplaetze::liste())
      * @return ?array{art:string, tag:string, klasse:string, text:string, schritt:string, link:string, laeuft:bool, sofort:bool} null = ausgeschaltet oder der Rechner fehlt; sofort = „Jetzt lesen“ ist der nächste Schritt
      */
     public function lage(string $art, array $c, ?array $pc, array|false|null $b): ?array {
@@ -132,7 +132,8 @@ final class T2medLieferstand {
         $bisher = $z === null ? '' : ' Bisheriger Stand: ' . $this->wann($z['zeit']) . ($z['zahl'] > 0 ? ', ' . self::zahl($art, $z['zahl']) : '') . '.';
         // Liest gerade: der Agent sagt es selbst (ab 2.33.0), sonst ein begonnener Lauf ohne Antwort
         $seit = is_array($b) && $online ? (int)($b['liest'][self::LIEFERUNG[$art]] ?? 0) : 0;
-        if ($seit === 0 && $l !== null && $l['zeit'] > max($f['zeit'] ?? 0, $z['zeit'] ?? 0) && $j - $l['zeit'] < self::LESEN) $seit = $l['zeit'];
+        // Der neue Agent weiß es selbst. Beim älteren zählt der begonnene Lauf, aber keiner von vor dem Einschalten und keiner, solange T2med selbst sichert.
+        if ($seit === 0 && !isset($b['erlaubt']) && $l !== null && $l['zeit'] >= ($c['zeit'] ?? 0) && (!is_array($b) || self::haelt($b['zeiten'], $j) === 0) && $l['zeit'] > max($f['zeit'] ?? 0, $z['zeit'] ?? 0) && $j - $l['zeit'] < self::LESEN) $seit = $l['zeit'];
         if ($seit > 0 && $online) return $aus('liest', 'liest gerade', 'warn', 'Der T2med-Server liest seit ' . date('H:i', $seit) . ' Uhr. ' . self::DAUER . $bisher, '', '', true);
         if (!$fertig) {
             if (!$online) return $aus('getrennt', 'nicht verbunden', 'warn', 'Der T2med-Server ist nicht verbunden. Gelesen wird von selbst, sobald er wieder da ist.' . $bisher, 'Prüfen, ob der Rechner läuft und der Praxisherz-Agent dort installiert ist.', '', true);
@@ -140,6 +141,8 @@ final class T2medLieferstand {
             if (is_array($b) && ($bis = self::haelt($b['zeiten'], $j)) > 0) return $aus('haelt', 'wartet', 'warn', 'T2med sichert um diese Zeit selbst. So lange liest der Agent nicht, spätestens ab ' . date('H:i', $bis) . ' Uhr geht es von selbst weiter.' . $bisher, '', '', true);
             if (is_array($b) && ($b['haelt'] ?? false)) return $aus('haelt', 'wartet', 'warn', 'T2med sichert gerade. Der Agent wartet, bis das fertig ist, und liest dann von selbst.' . $bisher, '', '', true);
             if ($j - $c['gestellt'] < self::STUMM) return $aus('wartet', 'wartet auf den Server', 'warn', 'Der T2med-Server holt sich den Auftrag gleich. ' . self::DAUER . $bisher, '', '', true);
+            // Ein aktueller Agent braucht keine Aktualisierung; dann war es die Leitung oder die Sicherung von T2med
+            if (isset($b['erlaubt'])) return $aus('stumm', 'keine Antwort', 'err', 'Seit ' . $this->wann($c['gestellt']) . ' kam vom T2med-Server keine Antwort, obwohl er verbunden ist.' . $bisher, 'Jetzt lesen', '#lesen', true);
             return $aus('stumm', 'keine Antwort', 'err', 'Seit ' . $this->wann($c['gestellt']) . ' kam vom T2med-Server keine Antwort, obwohl er verbunden ist.' . $bisher, 'Agent am T2med-Server aktualisieren', self::HIER . '#agent-neu', true);
         }
         if ($f !== null) {

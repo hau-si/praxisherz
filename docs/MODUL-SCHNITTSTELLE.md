@@ -2457,7 +2457,7 @@ Hinweise sind Fragen. Sie schlagen nie eine Diagnose vor und fordern nie zu etwa
 nicht geklappt, nicht verbunden, Zustimmung fehlt, nicht erlaubt, T2med sichert gerade, nach zehn Minuten keine Antwort. Er kommt aus vier Quellen, jeder Wert wird geprüft:
 
 - **Schalter:** `SicherungsWeg` merkt mit jeder neuen Marke `gestellt` (Zeit der Bitte).
-- **Agent:** Feld `datensicherung` der Abfrage, ab Agent 2.33.0 dazu `erlaubt` (Liste der Lieferungen aus der gültigen Zuordnung), `liest` {Lieferung: Unixzeit} und `haelt: true` (wartet auf die Sicherung von T2med). Ohne diese Felder gilt, was sich sonst ergibt.
+- **Agent:** Feld `datensicherung` der Abfrage, ab Agent 2.33.0 dazu `erlaubt` (Liste der Lieferungen aus der gültigen Zuordnung), `liest` {Lieferung: Unixzeit} und `haelt: true` (wartet auf die Sicherung von T2med). `liest` gilt vom ersten Lesen bis nach dem Senden; meldet er `erlaubt`, zählt ein begonnener `lauf` des Moduls nicht mehr (abgebrochen, ausgeschaltet). Ohne diese Felder gilt, was sich sonst ergibt.
 - **Modul Auswertung:** `t2med-stand.json` im Austauschordner `arbeitsplatz/auswertung` (`src/Lieferstand.php`), geschrieben nur bei Änderung: `{"format": 1, "hinweise": {"zuletzt": {zeit, marke, stand, zahl}|null, "fehler": {zeit, marke, grund}|null, "lauf": {zeit, marke}|null}, …}` (Schlüssel `summen`, `hinweise`, `rechnungen`).
   Nur Zeiten, Marken, Anzahlen und Kennwörter, nie etwas zu Patienten.
 - **Basis:** `VerzeichnisAbgleich` für das Patientenverzeichnis.

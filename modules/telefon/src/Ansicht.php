@@ -2336,7 +2336,7 @@ class Ansicht {
         $st = Verzeichnis::stand();
         $e = Verzeichnis::einstellungen();
         $zustand = $st['patienten'] > 0 ? self::tag('ok', number_format($st['patienten'], 0, ',', '.') . ' Patienten') : self::tag('opt', 'leer');
-        $i = \PraxisherzModul::quellen(['datei', 'sicherung'], 'Quelle', 'je nachdem, was unter Praxis → Patienten eingestellt ist') . '<p>Das Telefon liest das <a href="/verwaltung/patienten">Verzeichnis</a> (Patienten und feste Nummern) für die Namen der Anrufer, die Suche und die Zuordnung der Anliegen.</p>'
+        $i = \PraxisherzModul::quellen(['datei', 'sicherung'], 'Quelle', 'je nachdem, was unter Praxis → Verzeichnis eingestellt ist') . '<p>Das Telefon liest das <a href="/verwaltung/patienten">Verzeichnis</a> (Patienten und feste Nummern) für die Namen der Anrufer, die Suche und die Zuordnung der Anliegen.</p>'
             . ($st['anzahl'] === 0 ? '<p>Es ist noch leer. ' . tf_modul()->ziel('verzeichnis-einlesen', '', 'Liste aus T2med einlesen') . '</p>' : '');
         if ($t2med['eingerichtet'] && ($t2med['ohne_schluessel'] ?? false)) $i .= '<p class="error">' . $h(T2med::OHNE_SCHLUESSEL) . '</p>';
         if ($st['zeit'] > 1) $i .= '<p>Liste aus T2med zuletzt eingelesen: ' . $h(date('d.m.Y H:i', $st['zeit'])) . '.</p>';

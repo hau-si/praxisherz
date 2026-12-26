@@ -6371,7 +6371,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       if (!a || !a.stand) return;
       bloecke().forEach(function (alt) {
         var html = a.stand[alt.dataset.t2Stand], kiste = document.createElement('template');
-        if (!html) return;
+        if (!html) { if (getippt) alt.remove(); else location.reload(); return; }       // inzwischen ausgeschaltet: Die Karte sieht jetzt anders aus
         kiste.innerHTML = html;
         var neu = kiste.content.firstElementChild;
         if (!neu || neu.isEqualNode(alt)) return;

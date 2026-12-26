@@ -182,11 +182,17 @@ $schalter(['aktion' => 'uebernehmen', 'lauf' => $stand('lauf')['lauf'], 'wahl' =
 $liefern($d2);
 check($eintrag('1007')['versicherung'] === 'gesetzlich' && $eintrag('1009')['gestorben'] === '' && $stand('letzte')['zahlen']['offen'] === 0 && $stand('lauf') === null, 'entschieden ist entschieden: ' . json_encode($stand('letzte')));
 
+// ---- Quelle auseinanderhalten: Der Abgleich aus der Sicherung ist keine eingelesene Liste; jeder Schritt auf der Karte führt an eine Stelle, die es gibt, auch wenn nur dieser Schalter an ist
+$meta = new PDO('sqlite:' . Verzeichnis::$ordner . '/patienten.sqlite'); $meta->exec("UPDATE meta SET v = '5000' WHERE k = 'stand'"); $meta->exec("DELETE FROM meta WHERE k = 'stand_datei'"); $meta = null;       // zuletzt eine Liste, vor dieser Fassung
+$h = $seite(); check(!(new \Praxisherz\Core\SicherungsWeg($env->db))->conf()['an'], 'Summen sind aus');
+foreach (['agent-neu', 'zuordnung', 'datensicherung', 'zahlen', 'verzeichnis'] as $x) check(substr_count($h, 'id="' . $x . '"') === 1, "Ziel #$x steht genau einmal da: " . substr_count($h, 'id="' . $x . '"'));
+
 // ---- Stopp: neue Zuordnung, viele neue, viele Fehlende, mehrere andere Personen
 $viele = $d2; for ($i = 2000; $i < 2060; $i++) $viele['patienten'][] = ['nr' => (string)$i, 'vorname' => 'Test' . $i, 'nachname' => 'Probe', 'geburt' => '1950-01-01'];
 $n = Verzeichnis::stand()['patienten']; $liefern($viele, 2);
 check($stand('lauf')['stopp'] === ['neu'] && Verzeichnis::stand()['patienten'] === $n && str_contains($seite(), 'Praxisherz hat angehalten und fragt'), 'viele neue: ' . json_encode($stand('lauf')));
 $schalter(['aktion' => 'uebernehmen', 'lauf' => $stand('lauf')['lauf'], 'wahl' => 'offen']); check(Verzeichnis::stand()['patienten'] === $n + 60, 'nach Bestätigung');
+check(Verzeichnis::stand()['zeit'] > 5000 && Verzeichnis::stand()['datei'] === 5000, 'der Abgleich zählt nicht als eingelesene Liste: ' . json_encode(Verzeichnis::stand()));
 $liefern($d2); check(in_array('fehlende', $stand('lauf')['stopp'], true) && in_array('weniger', $stand('lauf')['stopp'], true), 'viele fehlen');
 check($schalter(['aktion' => 'verwerfen'])->status === 303 && $stand('lauf') === null && Verzeichnis::stand()['patienten'] === $n + 60, 'nicht übernommen');
 $anders = $viele; foreach ($anders['patienten'] as &$p) if ((int)$p['nr'] >= 2000 && (int)$p['nr'] < 2005) $p = ['nr' => $p['nr'], 'vorname' => 'Karl', 'nachname' => 'Ganzanders', 'geburt' => '1999-09-0' . ((int)$p['nr'] - 1999)]; unset($p);

@@ -641,3 +641,41 @@ func TestSicherungBericht(t *testing.T) {
 		t.Error("fertig:", m)
 	}
 }
+
+// „liest“ gilt vom ersten Lesen bis nach dem Senden, auch über zweimal Lesen; danach und nach einer beantworteten Bitte ist nichts mehr gemeldet.
+func TestSicherungBerichtImLauf(t *testing.T) {
+	w, _, uhr, marke, _ := patientenWache(t, "rechnungen")
+	alle := sWachen{"rechnungen": w}
+	seit := []int64{}
+	merken := func() {
+		m := map[string]any{}
+		alle.bericht(m)
+		l, _ := m["liest"].(map[string]int64)
+		seit = append(seit, l["rechnungen"])
+	}
+	w.lauf = func(_ context.Context, a sAuftrag) (sAusgabe, error) {
+		merken()
+		*uhr = uhr.Add(30 * time.Second)
+		e := sAusgabe{Ergebnis: "e1"}
+		if a.An != nil {
+			e.Pakete = []*sPaket{{}}
+		}
+		return e, nil
+	}
+	marke("m1")
+	w.weiter(uhr, 5*time.Minute, 20)
+	if len(seit) != 2 || seit[0] == 0 || seit[0] != seit[1] {
+		t.Error("während des Lesens:", seit)
+	}
+	merken()
+	if seit[len(seit)-1] != 0 {
+		t.Error("nach dem Senden:", seit)
+	}
+	// wartet auf T2med, dann erledigt sich die Bitte ohne Lesen: „haelt“ bleibt nicht stehen
+	w.wartet(true)
+	w.weiter(uhr, 5*time.Minute, 1)
+	m := map[string]any{}
+	if alle.bericht(m); len(m) != 0 {
+		t.Error("beantwortet:", m)
+	}
+}

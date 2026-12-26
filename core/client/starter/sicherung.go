@@ -420,7 +420,9 @@ func (w *sWache) wartet(ja bool) {
 
 func (w *sWache) liestSeit(t time.Time) {
 	w.mu.Lock()
-	w.liest = t
+	if t.IsZero() || w.liest.IsZero() { // zweites Lesen im selben Schritt: der Beginn bleibt
+		w.liest = t
+	}
 	w.mu.Unlock()
 }
 
@@ -494,6 +496,7 @@ func (w *sWache) melden(weg *sWeg, neu sStand, g sGrund) {
 func (w *sWache) schritt() {
 	weg := w.wegJetzt()
 	jetzt := w.jetzt()
+	defer w.liestSeit(time.Time{})
 	if weg == nil || jetzt.Before(w.pause) {
 		return
 	}
@@ -511,6 +514,7 @@ func (w *sWache) schritt() {
 	andereWahl := wahl != w.stand.Auswahl
 	neueMarke := weg.marke != w.stand.Marke || andereWahl && weg.auswahl != nil && weg.auswahl.An // auch nach der Aktualisierung eines Agents, der die Wahl nicht kannte
 	if !neueMarke && (!imFenster(jetzt) || jetzt.Sub(w.geschaut) < sSehen) {
+		w.wartet(false) // die Bitte ist beantwortet, auch ohne Lesen (etwa: nicht mehr erlaubt)
 		return
 	}
 	neu := sStand{Agent: version, Marke: weg.marke, Auswahl: wahl, Sicherung: w.stand.Sicherung, Zuordnung: w.stand.Zuordnung}
@@ -698,8 +702,7 @@ func (w *sWache) fehler(jetzt time.Time, err error) {
 
 // lesen: neueste Sicherung, bei einer beschädigten die davor. ok = false: abgebrochen, ohne Ergebnis.
 func (w *sWache) lesen(z *sZuordnung, dateien []sDatei, a sAuftrag) (e sAusgabe, d sDatei, ok bool) {
-	w.liestSeit(w.jetzt())
-	defer w.liestSeit(time.Time{})
+	w.liestSeit(w.jetzt()) // endet erst mit schritt(), also nach dem Senden
 	for _, d = range dateien {
 		ctx, stop := context.WithCancel(context.Background())
 		ende := make(chan struct{})

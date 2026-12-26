@@ -12,7 +12,7 @@ final class SicherungsSeite {
     public function __construct(private SicherungsWeg $w, private array $pcs, private \Closure $felder, private string $seite, private string $neu, private string $stand = '') {}
 
     public function html(): string {
-        if ($this->seite === '') return '<h2>Zahlen aus T2med</h2><p>Dafür braucht es das Modul „Auswertung“. Installieren: <a href="/verwaltung/module">Einrichtung → Module</a>.</p>';
+        if ($this->seite === '') return '<h2>Zahlen aus T2med</h2><span id="zahlen"></span><p>Dafür braucht es das Modul „Auswertung“. Installieren: <a href="/verwaltung/module">Einrichtung → Module</a>.</p>';
         $c = $this->w->conf(); $pc = null;
         foreach ($this->pcs as $p) if ($p['id'] === $c['pc']) $pc = $p;
         V::$status['Zahlen aus T2med'] = [$c['an'] && $pc !== null, 'eingeschaltet', $c['an'] ? 'Rechner fehlt' : 'aus'];
@@ -20,7 +20,7 @@ final class SicherungsSeite {
     }
 
     private function aus(string $zuletzt): string {
-        $o = '<h2>Zahlen aus T2med</h2>' . V::quellen('sicherung') . '<p>Der Praxisherz-Agent auf dem T2med-Server zählt die Leistungen in der nächtlichen Datensicherung. Die Auswertung füllt sich dann ohne Statistik-Dateien.</p>';
+        $o = '<h2>Zahlen aus T2med</h2><span id="zahlen"></span>' . V::quellen('sicherung') . '<p>Der Praxisherz-Agent auf dem T2med-Server zählt die Leistungen in der nächtlichen Datensicherung. Die Auswertung füllt sich dann ohne Statistik-Dateien.</p>';
         if (!$this->pcs) return $o . '<p>Zuerst den Agent auf dem T2med-Server installieren: <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>.</p>';
         $wahl = '<option value="">Bitte wählen</option>';
         foreach ($this->pcs as $p) $wahl .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $zuletzt ? ' selected' : '') . '>' . V::h($p['name'] . ($p['rechner'] !== $p['name'] ? ' (' . $p['rechner'] . ')' : '') . ($p['online'] ? '' : ', nicht verbunden')) . '</option>';
@@ -44,7 +44,12 @@ final class SicherungsSeite {
         $o .= '<p class="row-buttons"><a class="button primary" href="' . V::h($this->seite) . '">Weiter in der Auswertung</a> <button form="t2-zahlen-lesen">Jetzt lesen</button></p>'
             . '<form method="post" action="' . self::PFAD . '" id="t2-zahlen-lesen" hidden>' . ($this->felder)('lesen') . '</form><form method="post" action="' . self::PFAD . '" class="inline">' . ($this->felder)('aus') . '<button class="secondary">Ausschalten</button></form>'
             . '<p class="muted small">Ausschalten wirkt sofort. Schon gelesene Summen bleiben in der Auswertung, bis Sie sie dort löschen.</p>';
-        return $o . '<details class="how" id="agent-neu"' . ($pc && SicherungsWeg::alt((string)$pc['version'], $this->neu) ? ' open' : '') . '><summary>Agent auf dem T2med-Server aktualisieren</summary>'
+        return $o . self::aktualisieren($pc !== null && SicherungsWeg::alt((string)$pc['version'], $this->neu));
+    }
+
+    /** Ziel der Links „Agent am T2med-Server aktualisieren“ (T2medLieferstand); steht auf der Seite genau einmal, auch wenn nur ein anderer der vier Schalter an ist (Web::t2medPage) */
+    public static function aktualisieren(bool $offen): string {
+        return '<details class="how" id="agent-neu"' . ($offen ? ' open' : '') . '><summary>Agent auf dem T2med-Server aktualisieren</summary>'
             . '<p>Auf diesem Rechner aktualisiert sich der Agent nicht von selbst, damit sich dort nichts ohne Sie ändert.</p>' . self::anleitung() . '</details>';
     }
 

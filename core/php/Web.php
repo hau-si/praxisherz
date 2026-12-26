@@ -5172,7 +5172,7 @@ final class Web {
             $l = $ls->lage($art, $c, $pcs[$c['pc']] ?? null, $c['pc'] === '' ? null : $this->ds()->bericht($c['pc']));
             $z[] = [T2medLieferstand::NAMEN[$art], 'sicherung', !$c['an'] ? $tag('opt', 'aus') : ($l === null ? $tag('err', 'Rechner fehlt') : $tag($l['klasse'], 'an, ' . $l['tag'])), '?reiter=auswertung' . $anker[$art]];
         }
-        $z[] = ['Patientenliste von Hand einlesen', 'datei', ($zeit = (int)Verzeichnis::stand()['zeit']) > 1 ? '<span class="small">zuletzt eingelesen am ' . date('d.m.Y', $zeit) . '</span>' : $tag('opt', 'noch nie'), PatientenSeite::PFAD . '?ansicht=einlesen'];
+        $z[] = ['Patientenliste von Hand einlesen', 'datei', ($zeit = (int)Verzeichnis::stand()['datei']) > 1 ? '<span class="small">zuletzt eingelesen am ' . date('d.m.Y', $zeit) . '</span>' : $tag('opt', 'noch nie'), PatientenSeite::PFAD . '?ansicht=einlesen'];
         $o = '';
         foreach ($z as [$was, $quelle, $stand, $link]) $o .= '<tr><td>' . V::h($was) . '</td><td data-t="Quelle">' . V::quelle($quelle) . '</td><td data-t="Stand"><a href="' . V::h(str_starts_with($link, '/') ? $link : '/verwaltung/t2med' . $link) . '" title="Dort einstellen">' . $stand . '</a></td></tr>';
         return '<details class="fold" id="woher"' . ($offen ? ' open' : '') . '><summary><strong>Was kommt woher?</strong></summary><div class="fold-body"><p class="quelle-zeile"><span class="quelle-wort">Fünf Quellen, überall gleich gekennzeichnet.</span>' . V::hilfe(Symbole::QUELLEN_HILFE) . '</p>'
@@ -5248,7 +5248,7 @@ final class Web {
                 . '<p class="muted">Die erlaubte FHIR-Adresse (fhirBasisUrl) und der API-Schlüssel stehen im Reiter „FHIR-Verbindung“. Danach den Knopf anlegen: Reiter „Funktionsleiste“.</p>';
         } elseif ($reiter === 'auswertung') {
             $mod = $this->modules->webPath(SicherungsWeg::MODUL); $stand = $this->lieferstand() + ['auswertung' => '', 'hinweise' => '', 'rechnungen' => ''];
-            $body .= (new SicherungsSeite($this->sw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung', $this->agentVersion(), $stand['auswertung']))->html() . $this->zu()->html($this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung')
+            $body .= (new SicherungsSeite($this->sw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung', $this->agentVersion(), $stand['auswertung']))->html() . ($mod !== null && $this->sw()->conf()['an'] || !array_filter($stand) ? '' : SicherungsSeite::aktualisieren(false)) . $this->zu()->html($this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung')
                 . (new VerzeichnisAbgleichSeite($this->va(), $this->ap()->liste(), fn(string $a, array $x = []): string => $this->hidden($a, $x), $this->agentVersion(), $stand['verzeichnis']))->html()
                 . (new HinweiseSeite($this->hw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), (string)$mod, $this->agentVersion(), $this->oz()->wahl() + ['da' => $this->modules->has(self::KALENDER)], $stand['hinweise']))->html()
                 . (new RechnungenSeite($this->rw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod !== null, (string)$this->modules->webPath('kasse'), $this->agentVersion(), $stand['rechnungen']))->html();

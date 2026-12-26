@@ -148,7 +148,7 @@ final class PatientenSeite {
         if ($art === 'fest' && $d['eintrag'] !== null && ($bGewaehlt > 0 || !empty($d['bneu']))) $o .= $this->bereich($d['eintrag'], $bGewaehlt, $d);
         elseif ($d['eintrag'] !== null || $d['neu']) $o .= $art === 'fest' ? $this->fest($d['eintrag'], $d) : $this->patient($d['eintrag'], $d);
         else $o .= '<section class="card vz-leer"><p class="muted">' . ($d['liste'] ? 'Links einen Eintrag wählen.' : 'Hier erscheint der gewählte Eintrag.') . '</p>'
-            . ($art === 'patient' && $d['stand']['zeit'] > 1 ? '<p class="muted">Liste aus T2med zuletzt eingelesen am ' . date('d.m.Y, H:i', $d['stand']['zeit']) . ' Uhr.</p>' : '') . '</section>';
+            . ($art === 'patient' && $d['stand']['zeit'] > 1 ? '<p class="muted">Zuletzt mit T2med abgeglichen am ' . date('d.m.Y, H:i', $d['stand']['zeit']) . ' Uhr.</p>' : '') . '</section>';
         return $o . '</div></div>';
     }
 
@@ -550,7 +550,7 @@ final class PatientenSeite {
             . $this->ablage('einlesen', 'Auch große Listen (80 000 Patienten und mehr, bis ' . intdiv(Verzeichnis::IMPORT_MAX, 1_000_000) . ' MB).')
             . '<p class="muted">Gebraucht werden die Spalten Patientennummer, Vorname, Nachname, Geburtsdatum, Geschlecht, „E-Mail“ und „Telefon (…)“ – in der Patientensuche von T2med vor dem Ausgeben einblenden. Alles andere in der Datei wird nicht gespeichert; '
             . 'die Datei selbst wird nach dem Einlesen gelöscht. Die Nummern bleiben, wie sie in T2med stehen.'
-            . ($st['zeit'] > 1 ? ' Zuletzt eingelesen am ' . date('d.m.Y, H:i', $st['zeit']) . ' Uhr.' : '') . '</p></section>'
+            . ($st['datei'] > 1 ? ' Zuletzt eingelesen am ' . date('d.m.Y, H:i', $st['datei']) . ' Uhr.' : '') . '</p></section>'
             . '<section class="card" id="privat"><h3>Privatpatienten und HZV-Patienten markieren</h3>' . V::quellen('datei')
             . '<ol><li>In T2med eine Patientensuche anlegen, die nur diese Patienten zeigt, und das Ergebnis als Liste (CSV) ausgeben. Die Spalte „Patientennummer“ genügt, besser auch „Geburtsdatum“.</li>'
             . '<li>Die Datei auf die passende Fläche ziehen oder dort auswählen. Zuerst kommt eine Übersicht, markiert wird erst nach Ihrer Bestätigung.</li></ol><div class="form-zwei">'

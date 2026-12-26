@@ -31,6 +31,12 @@ check(preg_match('/sSperreVor\s+= (\d+) \* time.Minute/', $go, $m) && (int)$m[1]
 check($art('hinweise', $c, $pc, ['liest' => ['hinweise' => $jetzt - 30]] + $b) === 'liest' && $art('rechnungen', $c, $pc, ['liest' => ['hinweise' => $jetzt - 30]] + $b) === 'wartet', 'liest laut Agent');
 $datei(['hinweise' => ['zuletzt' => null, 'fehler' => null, 'lauf' => ['zeit' => $jetzt - 20, 'marke' => '0a0a0a0a']]]);
 check($art('hinweise', $c, $pc, $b) === 'liest' && $art('hinweise', $c, $pc, $b, 1300) === 'stumm', 'liest laut Modul, höchstens zwanzig Minuten');
+$neu = ['erlaubt' => ['summen', 'verzeichnis', 'hinweise', 'rechnungen']] + $b;
+check($art('hinweise', $c, $pc, $neu) === 'wartet' && $art('hinweise', $c, $pc, ['haelt' => true] + $neu) === 'haelt', 'der neue Agent sagt selbst, ob er liest: ein abgebrochener Lauf im Modul zählt nicht');
+check($art('hinweise', ['zeit' => $jetzt - 5, 'gestellt' => $jetzt - 5] + $c, $pc, $b) === 'wartet' && $art('hinweise', ['zeit' => $jetzt - 9000, 'gestellt' => $jetzt - 5, 'marke' => 'ffffffff'] + $c, $pc, $b) === 'liest', 'aus und wieder an: der alte Lauf zählt nicht; zweimal „Jetzt lesen“: er liest noch');
+check($art('hinweise', $c, $pc, ['zeiten' => ['08:50']] + $b) === 'haelt', 'solange T2med sichert, liest auch ein älterer Agent nicht');
+$l = $ls($jetzt + 1300)->lage('hinweise', $c, $pc, $neu); $alt = $ls($jetzt + 1300)->lage('hinweise', $c, $pc, false);
+check($l['art'] === 'stumm' && $l['sofort'] && $alt['art'] === 'stumm' && str_contains($alt['link'], '#agent-neu'), 'keine Antwort: nur ein älterer Agent soll aktualisiert werden');
 $da = ['zeit' => $jetzt - 10, 'marke' => '0a0a0a0a', 'stand' => '2026-12-25T19:00:00Z', 'zahl' => 1234];
 $datei(['hinweise' => ['zuletzt' => $da, 'fehler' => null, 'lauf' => null]]); $l = $ls($jetzt)->lage('hinweise', $c, $pc, $b);
 check($l['art'] === 'gelesen' && str_contains($l['text'], '1.234 Patienten') && str_contains($l['text'], 'Datensicherung vom 25.12.2026') && !$l['laeuft'] && $l['schritt'] === '', 'gelesen mit Zahl: ' . $l['text']);
