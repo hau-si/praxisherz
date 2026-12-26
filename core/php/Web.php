@@ -3476,6 +3476,8 @@ final class Web {
         if ($r->path === '/verwaltung/verbindungen/avv' && $get) return $this->avvDatei((string)($r->query['v'] ?? ''), $admin);
         if ($r->path === '/verwaltung/t2med' && $get) return $this->t2medPage(null, (string)($r->query['reiter'] ?? 'fhir'));
         if ($r->path === '/verwaltung/t2med/auswertung' && !$get) return $this->sicherungsSchalter($r, $admin);
+        if ($r->path === '/verwaltung/t2med/zuordnung' && !$get) return $this->zuordnungLaden($r, $admin);
+        if ($r->path === '/verwaltung/t2med/datensicherung' && !$get) return $this->datensicherungAngaben($r, $admin);
         if ($r->path === '/verwaltung/t2med/hinweise' && !$get) return $this->hinweiseSchalter($r, $admin);
         if ($r->path === '/verwaltung/t2med/rechnungen' && !$get) return $this->rechnungenSchalter($r, $admin);
         if ($r->path === '/verwaltung/t2med/verzeichnis' && !$get) return $this->verzeichnisSchalter($r, $admin);
@@ -5220,7 +5222,7 @@ final class Web {
                 . '<p class="muted">Die erlaubte FHIR-Adresse (fhirBasisUrl) und der API-Schlüssel stehen im Reiter „FHIR-Verbindung“. Danach den Knopf anlegen: Reiter „Funktionsleiste“.</p>';
         } elseif ($reiter === 'auswertung') {
             $mod = $this->modules->webPath(SicherungsWeg::MODUL);
-            $body .= (new SicherungsSeite($this->sw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung', $this->agentVersion()))->html()
+            $body .= (new SicherungsSeite($this->sw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung', $this->agentVersion()))->html() . $this->zu()->html($this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung')
                 . (new VerzeichnisAbgleichSeite($this->va(), $this->ap()->liste(), fn(string $a, array $x = []): string => $this->hidden($a, $x), $this->agentVersion()))->html()
                 . (new HinweiseSeite($this->hw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), (string)$mod, $this->agentVersion(), $this->oz()->wahl() + ['da' => $this->modules->has(self::KALENDER)]))->html()
                 . (new RechnungenSeite($this->rw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod !== null, (string)$this->modules->webPath('kasse'), $this->agentVersion()))->html();
@@ -5233,6 +5235,8 @@ final class Web {
                 . '<p class="muted">Der Knopf funktioniert erst, wenn am PC der Praxisherz-Agent installiert ist (<a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>) und die FHIR-Verbindung eingetragen ist (Reiter „FHIR-Verbindung“).</p>';
         }
         $response = Response::html(V::page('T2med', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $links]), $error ? 422 : 200);
+        if ($reiter === 'auswertung' && ($this->liz()->stand()['wartet'] ?? false) && !$error) return $response->with('Refresh', '2; url=/verwaltung/t2med?reiter=auswertung');
+        if ($reiter === 'auswertung' && !$error && array_filter($this->ap()->liste(), fn(array $p): bool => $p['online'] && $this->zu()->darf((string)$p['id']) && $this->ds()->bald((string)$p['id']))) return $response->with('Refresh', '4; url=/verwaltung/t2med?reiter=auswertung#datensicherung');
         return $reiter === 'fhir' && $st['pending'] ? $response->with('Refresh', '2') : $response;
     }
 
@@ -5253,6 +5257,32 @@ final class Web {
         } catch (Problem $e) {
             return $this->t2medPage($e->getMessage(), 'auswertung');
         }
+    }
+
+    /** Zuordnungsdatei vom Lizenzserver: laden, nachsehen, ältere ausdrücklich laden. Die Arbeit macht der root-Dienst. */
+    private function zuordnungLaden(Request $r, string $admin): Response {
+        try {
+            $art = $r->field('aktion');
+            if (!in_array($art, ['laden', 'aelter', 'stand'], true)) throw new Problem('Unbekannte Aktion.');
+            $this->zu()->auftrag($art === 'stand' ? 'stand' : 'laden', $art === 'aelter');
+            if ($art !== 'stand') $this->audit->write($admin, 't2med-zuordnung', $art);
+            return Response::redirect('/verwaltung/t2med?reiter=auswertung');
+        } catch (Problem $e) { return $this->t2medPage($e->getMessage(), 'auswertung'); }
+    }
+
+    /** Ordner, Leseprogramm und Uhrzeiten der Datensicherung je T2med-Server. Ordner und Programm gelten erst nach der Zustimmung dort. */
+    private function datensicherungAngaben(Request $r, string $admin): Response {
+        try {
+            $platz = $this->ap()->holen($r->field('pc', 16));
+            if ($platz === null || !$this->zu()->darf((string)$platz['id'])) throw new Problem('Dieser Rechner ist nicht als T2med-Server gewählt.');
+            if ($r->field('aktion') === 'suchen') $this->ds()->suchen((string)$platz['id']);
+            elseif ($r->field('aktion') === 'speichern') {
+                $this->ds()->speichern((string)$platz['id'], $r->field('ordner', 300), $r->field('werkzeug', 300), $r->field('zeiten', 200));
+                $this->audit->write($admin, 't2med-datensicherung', 'geändert für ' . $platz['name']);
+                $this->flash('Gespeichert.');
+            } else throw new Problem('Unbekannte Aktion.');
+            return Response::redirect('/verwaltung/t2med?reiter=auswertung#datensicherung');
+        } catch (Problem $e) { return $this->t2medPage($e->getMessage(), 'auswertung'); }
     }
 
     /** Hinweise je Patient für das Modul Auswertung: eigener Schalter. Nach dem Ausschalten geht es ins Modul, dort löscht schon dieser Aufruf den letzten Stand. */
@@ -5630,6 +5660,8 @@ final class Web {
 
     private function ap(): Arbeitsplaetze { return $this->ap ??= new Arbeitsplaetze($this->db); }
     private function bereiche(): Bereiche { return new Bereiche($this->db); }
+    private function zu(): T2medZuordnung { return new T2medZuordnung($this->db, $this->liz()); }
+    private function ds(): T2medDatensicherung { return new T2medDatensicherung($this->db); }
     private function sw(): SicherungsWeg { return new SicherungsWeg($this->db); }
     private function hw(): SicherungsWeg { return new SicherungsWeg($this->db, 'hinweise'); }
     private const KALENDER = 'kalender';
@@ -5938,7 +5970,14 @@ final class Web {
             }
             if (($weg = $this->va()->fuerAgent((string)$platz['id'])) !== null) $out['verzeichnis'] = $weg;
             if ($this->modules->has(SicherungsWeg::MODUL) && !$this->liz()->gesperrt(SicherungsWeg::MODUL) && ($weg = $this->rw()->fuerAgent((string)$platz['id'])) !== null) $out['rechnungen'] = $weg;
+            // Zuordnungsdatei und Angaben zur Datensicherung: nur für einen gewählten T2med-Server; gelten erst, wenn ein Administrator dort zustimmt
+            if ($this->zu()->darf((string)$platz['id']) && ($weg = $this->zu()->fuerAgent((string)$platz['id'], $json['zuordnung'] ?? null)) !== null) $out['zuordnung'] = $weg;
+            if ($this->zu()->darf((string)$platz['id']) && ($weg = $this->ds()->fuerAgent((string)$platz['id'], $json['datensicherung'] ?? null, $eingetragen !== null)) !== null) $out['datensicherung'] = $weg;
             return Response::json($out);
+        }
+        if ($r->path === '/agent/zuordnung' && $r->method === 'POST') {
+            if ($eingetragen === null || !$this->zu()->darf((string)$platz['id'])) return Response::json(['error' => 'Nicht erlaubt.'], 403);
+            return ($p = $this->zu()->paket()) === null ? Response::json(['error' => 'Keine Zuordnung geladen.'], 404) : Response::json($p);
         }
         // Patientenverzeichnis aus der Datensicherung: nur mit eingetragenem Zertifikat und nur der gewählte Rechner (kein Fehlversuch, wenn es inzwischen aus ist)
         if ($r->path === '/agent/verzeichnis' && $r->method === 'POST') {

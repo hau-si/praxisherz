@@ -13,6 +13,7 @@ button{font:inherit;font-weight:600;padding:.55rem 1.1rem;border:0;border-radius
 button.klein{padding:.3rem .7rem;font-size:.9rem;background:#e7ebf0;color:#1c2430}
 button.warn{background:#fbe9e7;color:#a12a1c}
 .raster{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:0 1rem;align-items:start}
+.raster input[type=checkbox]{display:inline;width:auto;margin:0 .4rem 0 0}
 .raster button{align-self:center}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:.6rem .5rem;border-top:1px solid #e6e9ee}
 th{border-top:0;font-size:.85rem;color:#5b6675}

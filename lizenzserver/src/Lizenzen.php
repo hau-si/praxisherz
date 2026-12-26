@@ -116,6 +116,7 @@ final class Lizenzen {
         $q = $this->db->prepare('SELECT * FROM lizenzen WHERE hash=?');
         $q->execute([self::hash($schluessel)]);
         $l = $q->fetch();
+        $q->closeCursor();      // sonst bliebe das Lesen offen, und das Schreiben unten scheiterte bei gleichzeitigen Anfragen („database is locked“)
         if (!$l) return $leer;
         $out = ['praxis' => $l['praxis'], 'typ' => $l['typ'], 'gueltig_bis' => (int)$l['gueltig_bis']];
         $out['nr'] = (int)$l['id'];

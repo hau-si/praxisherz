@@ -136,7 +136,7 @@ ERSATZ_GRUPPEN = 'X25519:prime256v1:secp384r1'
 # Zertifikats-Port der Agents (gleich Web::AGENT_PORT und AgentPort im Agent). Eigener Port, weil nginx hier ein Zertifikat vom
 # Gegenüber anfordert: Auf Port 443 würden Browser an Praxis-PCs mit eingesteckten Karten (eHBA, SMC-B) sonst nach einem Zertifikat fragen.
 AGENT_PORT = 8444
-AGENT_PFADE = r'^/agent/(abholen|ergebnis|karte|zertifikat|verzeichnis|programm/praxisherz-starter-[a-z0-9-]+(\.exe)?)$'
+AGENT_PFADE = r'^/agent/(abholen|ergebnis|karte|zertifikat|verzeichnis|zuordnung|programm/praxisherz-starter-[a-z0-9-]+(\.exe)?)$'
 
 
 def _agent_modul(m: dict) -> list[str]:

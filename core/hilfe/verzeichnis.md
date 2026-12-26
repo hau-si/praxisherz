@@ -71,7 +71,7 @@ Der Praxisherz-Agent auf dem T2med-Server kann das Verzeichnis mit der nächtlic
 > Achtung: Das ist kein Angebot von T2med. Klären Sie vorher mit Ihrem Betreuer für T2med und Ihrem Datenschutz, ob Sie es nutzen dürfen.
 
 #### Einschalten
-Öffnen Sie als Admin [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#verzeichnis). Wählen Sie unter „Patientenverzeichnis“ den T2med-Server, lesen Sie die Warnung und klicken Sie auf [[Einschalten]]. Die Zuordnungsdatei auf dem T2med-Server muss es auch erlauben.
+Öffnen Sie als Admin [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#verzeichnis). Wählen Sie unter „Patientenverzeichnis“ den T2med-Server, lesen Sie die Warnung und klicken Sie auf [[Einschalten]]. Die Zuordnung auf dem T2med-Server muss es auch erlauben.
 
 #### Altpatienten auslassen
 Sollen nicht alle Patienten kommen, wählen Sie unter „Welche Patienten?“ aus, am besten schon vor dem Einschalten. Mehr dazu steht unter [Altpatienten aus T2med auslassen](#altpatienten).
@@ -88,7 +88,7 @@ Setzen Sie vor dem Übernehmen den Haken „Danach jede Nacht von selbst abgleic
 - **Zuletzt bestätigt 3/2026:** Der Vertrag läuft, aber für dieses Quartal ist die Teilnahme noch nicht bestätigt.
 - **Verstorben:** Der Patient bekommt keine Erinnerungen, keinen Recall und keinen Anruf mehr von selbst. Das Datum können Sie am Patienten ändern oder löschen.
 
-> Klappt nicht: Steht dort „T2med hat den Aufbau geändert“, brauchen Sie eine neue Zuordnungsdatei. Das Verzeichnis bleibt bis dahin, wie es ist.
+> Klappt nicht: Steht dort „T2med hat den Aufbau geändert“, brauchen Sie eine neue Zuordnung. Ob es sie schon gibt, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung). Das Verzeichnis bleibt bis dahin, wie es ist.
 
 ## Altpatienten aus T2med auslassen {#altpatienten}
 In T2med stehen oft noch Patienten von früher, etwa von einem Vorgänger. Beim nächtlichen Abgleich können Sie sie auslassen. Dann kommen nur Patienten mit mindestens einer Abrechnungsziffer ins Verzeichnis. Die anderen bleiben auf dem T2med-Server.

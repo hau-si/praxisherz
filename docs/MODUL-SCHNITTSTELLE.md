@@ -2302,7 +2302,11 @@ darin stehen. Der Agent nimmt dafür die zuletzt erhaltenen Vorgaben. Ohne Vorga
 
 Sagt dem Agent, welche Tabelle und Spalte welche Angabe enthält (`tabellen`), was Kennzahlen bedeuten (`werte`), welche Zeilen zählen (`nur`), wie ein Quartal als Zahl
 dasteht (`quartalszahl`) und wo die Sicherung liegt. **Nie Befehle oder Abfragen**; unbekannte Felder werden abgelehnt. Sie wird nur am T2med-Server als Administrator eingespielt
-und liegt dort nur für System und Administratoren lesbar. Praxisherz bekommt davon nur den Prüfwert.
+und liegt dort nur für System und Administratoren lesbar. Woher sie kommt und wer sie unterschreibt: `docs/LIZENZ.md`, „Zuordnungsdatei“.
+
+- Weitergabe an den Agent: Er schickt bei jeder Abfrage (`/agent/abholen`) `zuordnung {pruef, nummer, bereit, fehler?}` = eingespielt (SHA-256, Nummer; leer und 0 = keine), bereitliegende Nummer
+  und `unterschrift` oder `aufbau`, wenn er ein Paket ablehnt. Fehlt das Feld, ist er zu alt. Der gewählte T2med-Server bekommt `zuordnung {pfad, nummer, pruef}` zurück und holt das
+  Paket mit `POST /agent/zuordnung` (nur mit eingetragenem Zertifikat, nur solange einer der vier Schalter für ihn an ist).
 
 - `erlaubt` ist die Obergrenze dieses Rechners: `summen`, `verzeichnis`, `hinweise`, einzeln wählbar. Mehr liest der Agent nie, auch wenn Praxisherz danach fragt. Fehlt einer erlaubten Lieferung eine
   Tabelle, wird die Zuordnung abgelehnt (`sPflicht` in `sicherung_zuordnung.go`).
@@ -2310,6 +2314,27 @@ und liegt dort nur für System und Administratoren lesbar. Praxisherz bekommt da
   Bedeutungen bei gleichen Spalten erkennt nur der Vergleich mit einer Statistik-Datei.
 - Freiwillig sind für die Summen `patient` (nur das Geburtsdatum für Altersstufen) und `schein`. Fehlen sie, fehlen die Gruppen mit `alter` bzw. die Aufteilung nach Scheinart.
 - Eine Kennzahl ohne Eintrag in `werte` wird nicht geraten: Klasse des Falls ⇒ `offen`, Scheinart ⇒ `unklar`, Einheit einer Bewertung ⇒ `o`; Zusätze anderer Art liest der Agent nicht.
+
+### Datensicherung je T2med-Server
+
+Ordner der Sicherungen, Leseprogramm und Uhrzeiten sind in jeder Praxis anders. Ein Admin trägt sie unter Einrichtung → T2med → Zahlen aus T2med ein (`core/php/T2medDatensicherung.php`,
+Einstellung `t2med.datensicherung.<Arbeitsplatz>`). Leer = Angabe aus der Zuordnung; fehlt sie dort auch, liest der Agent nichts (`werkzeug`).
+
+- **Ordner und Programm bestimmen, was mit Systemrechten gelesen und gestartet wird.** Von Praxisherz kommt deshalb nur ein Wunsch (`sicherung-wunsch.json`). Er gilt erst, wenn ein Administrator am
+  T2med-Server zustimmt, im selben Fenster wie bei der Zuordnung und zusammen mit ihr, wenn beides neu ist; es zeigt alt und neu. Danach steht er in `sicherung-server.json` (nur System und
+  Administratoren). Uhrzeiten gelten sofort. **Diese Regel nie lockern**, sonst könnte ein übernommener Praxisserver ein fremdes Programm starten lassen.
+- Angenommen wird nur: fester Pfad ohne „..“, Netzwerkadresse und unsichtbare Zeichen, kein ganzes Laufwerk, keine Verknüpfung auf dem Weg dorthin, Ordner vorhanden, Programm heißt `pg_restore` oder wie
+  in der Zuordnung. Das Programm liegt nie auf einem Netzlaufwerk. Linux: nur von root änderbar; Windows: sonst geschützte Kopie, das Fenster warnt davor. Geprüft wird vor dem Anzeigen und noch einmal nach dem Ja. Der bestätigte Ordner darf auch
+  später keine Verknüpfung werden (`fest`), sonst liest der Agent nicht mehr. Nur über die Verbindung mit eigenem Zertifikat.
+- Anfrage des Agents (`/agent/abholen`), Feld `datensicherung`: leer, solange er nicht gefragt ist; sonst `{kennung, stand, fehler?, programm?, ordner, werkzeug, zeiten, seit, eigen, zahl, neueste, fund?}`.
+  `stand` = `zuordnung` (keine eingespielt) | `fehlt` | `fehler` (Kennwort in `fehler`, `sOrtText`) | `wartet` | `gilt`; `programm` = `fehlt` | `alt`; `eigen` = Angaben der Zuordnung; `zahl` und `neueste` = Zahl
+  der Sicherungen und Zeit der letzten. Nie ein Dateiname. Fehlt das Feld, ist der Agent zu alt.
+- Antwort nur an den gewählten T2med-Server: `datensicherung {ordner, werkzeug, zeiten, kennung, suchen?}`. `kennung` leer = nie gespeichert, dann ändert der Agent nichts. Kommt das Feld nicht mehr
+  (ausgeschaltet), verfällt, was noch wartet.
+- **Suchen** (`suchen` = Marke; auf Knopfdruck und einmal nach dem Einschalten): Der Agent sieht einmal nach und meldet `fund {marke, programme, ordner: [{ordner, zahl, neueste, zeiten}]}`, höchstens drei je Art.
+  Er sucht das Programm neben dem Datenbankdienst von T2med und Ordner, deren Name nach T2med oder Sicherung klingt, auf fest eingebauten Laufwerken, höchstens vier Ebenen und eine Minute; nie im Netzwerk,
+  nie den ganzen Datenträger (`sicherung_suche*.go`). Uhrzeiten rechnet er aus den Änderungszeiten der letzten zwei Wochen. Er arbeitet dabei höchstens die halbe Zeit,
+  wartet, solange T2med sichert, und sucht frühestens nach einer Minute wieder. Ein Fund ist nur ein Vorschlag im Formular.
 
 ## Patientenverzeichnis und Hinweise je Patient aus der T2med-Sicherung
 

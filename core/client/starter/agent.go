@@ -190,6 +190,8 @@ type Agent struct {
 	notrufTest    time.Duration
 	// Zahlen aus der Datensicherung von T2med (sicherung.go)
 	sicherung sWachen
+	geladen   sGeladen // Zuordnung vom Hersteller (sicherung_geladen.go)
+	angaben   sAngaben // Ordner, Leseprogramm und Uhrzeiten der Datensicherung (sicherung_server.go)
 }
 
 // Status schreibt der Agent nach status.json im Datenordner (für alle Benutzer lesbar, ohne Geheimnisse und Patientendaten);
@@ -211,6 +213,7 @@ type Status struct {
 	AkteOk     bool     `json:"akte_ok,omitempty"`
 	AltDrucker []string `json:"alt_drucker,omitempty"` // alte Drucker dieses Servers, Entfernen nach Rückfrage im Symbol
 	AltText    string   `json:"alt_text,omitempty"`
+	Zuordnung  string   `json:"zuordnung,omitempty"` // Es wartet etwas auf Zustimmung: Fassung der Zuordnung oder „Angaben zur Datensicherung“
 	// WirdAktualisiert: gesetzt kurz bevor das neue Programm geladen wird (aktualisieren()); das Symbol in der
 	// Taskleiste zeigt dann „wird aktualisiert“ (blau) statt „läuft nicht“ (rot), solange dieser Dienst-Prozess lädt,
 	// austauscht und sich beendet. Der neue Prozess startet mit einem frischen, falschen Wert (false).
@@ -584,6 +587,8 @@ func (a *Agent) Schritt() error {
 	if a.karten != nil {
 		meldung["karte"] = a.karten.Liegt() // Lebenszeichen: ohne es gilt die Karte auf dem Server als abgenommen
 	}
+	meldung["zuordnung"] = a.geladen.melden(a.Ordner)
+	meldung["datensicherung"] = a.angaben.melden(a.Ordner, time.Now())
 	body, _ := json.Marshal(meldung)
 	var r struct {
 		Auftraege []Auftrag `json:"auftraege"`
@@ -605,6 +610,10 @@ func (a *Agent) Schritt() error {
 		// Offen: Kennung eines Fensters „Offene Ziffern“ ohne Klick (offen.go); fehlt meist.
 		Offen      string      `json:"offen"`
 		Rechnungen *sWegAngabe `json:"rechnungen"`
+		// Zuordnung: geladene Zuordnung des Herstellers, nur für den T2med-Server (sicherung_geladen.go)
+		Zuordnung *sZuordnungAngabe `json:"zuordnung"`
+		// Datensicherung: Angaben aus Praxisherz zu diesem T2med-Server; Ordner und Programm gelten erst nach Zustimmung hier (sicherung_server.go)
+		Datensicherung *sAngabenSoll `json:"datensicherung"`
 	}
 	adresse, client := a.verbindung()
 	gefragt := time.Now()
@@ -640,6 +649,11 @@ func (a *Agent) Schritt() error {
 		a.sicherung["verzeichnis"].setzen(weg(r.Verzeichnis, "verzeichnis"))
 		a.sicherung["hinweise"].setzen(weg(r.Hinweise, "hinweise"))
 		a.sicherung["rechnungen"].setzen(weg(r.Rechnungen, "rechnungen"))
+	}
+	a.zuordnungAngebot(r.Zuordnung, time.Now())
+	a.angabenAngebot(r.Datensicherung)
+	if a.status.Zuordnung == "" && a.angaben.wartet() {
+		a.status.Zuordnung = "Angaben zur Datensicherung"
 	}
 	for _, auf := range r.Auftraege {
 		ok, text := a.ausfuehren(auf)

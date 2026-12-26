@@ -645,6 +645,17 @@ func TestSicherungWacheGruende(t *testing.T) {
 	if laeufe != 1 {
 		t.Errorf("%d Läufe", laeufe)
 	}
+	// Ein neuer Agent versucht es nach „Jetzt lesen“ noch einmal, mit derselben Zuordnung
+	w.stand.Agent = "2.31.0"
+	roh, _ := json.Marshal(w.stand)
+	_ = os.WriteFile(standDatei(w.ordner, "summen"), roh, 0o600)
+	w.gelesen = false
+	marke("m3")
+	w.weiter(uhr, 5*time.Minute, 10)
+	soll("neuer Agent", "bereit,abbruch aufbau")
+	if laeufe != 2 {
+		t.Errorf("%d Läufe mit neuem Agent", laeufe)
+	}
 	// neue Zuordnung: von vorn
 	p := filepath.Join(w.ordner, sDateiZuordnung)
 	b, _ := os.ReadFile(p)

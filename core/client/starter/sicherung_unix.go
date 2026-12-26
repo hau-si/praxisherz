@@ -23,19 +23,20 @@ func dateiFrei(pfad string) bool { return true }
 // sBesitzer: Kennung, der Programm und Ordner gehören müssen (root; Tests setzen die eigene)
 var sBesitzer uint32
 
-// nurAdminAendert: Datei und alle Ordner darüber gehören root, niemand sonst darf schreiben.
+// nurAdminAendert: Datei und alle Ordner darüber gehören root, niemand sonst darf schreiben. Das gilt auch für Verknüpfungen auf dem Weg dorthin.
 func nurAdminAendert(pfad string) bool {
 	p, err := filepath.EvalSymlinks(pfad)
-	if err != nil || !filepath.IsAbs(p) {
-		return false
-	}
+	return err == nil && filepath.IsAbs(pfad) && nurRoot(p) && nurRoot(filepath.Clean(pfad))
+}
+
+func nurRoot(p string) bool {
 	for {
-		st, err := os.Stat(p)
+		st, err := os.Lstat(p)
 		if err != nil {
 			return false
 		}
 		s, ok := st.Sys().(*syscall.Stat_t)
-		if !ok || s.Uid != 0 && s.Uid != sBesitzer || st.Mode().Perm()&0o022 != 0 && (sBesitzer == 0 || st.Mode()&os.ModeSticky == 0) {
+		if !ok || s.Uid != 0 && s.Uid != sBesitzer || st.Mode()&os.ModeSymlink == 0 && st.Mode().Perm()&0o022 != 0 && (sBesitzer == 0 || st.Mode()&os.ModeSticky == 0) {
 			return false
 		}
 		if p == filepath.Dir(p) {
@@ -45,9 +46,15 @@ func nurAdminAendert(pfad string) bool {
 	}
 }
 
+// werkzeugOrt: wie angegeben. Manche Programme erkennen an ihrem Namen, was sie tun sollen; die Verknüpfungen selbst prüft nurAdminAendert.
+func werkzeugOrt(pfad string) string { return pfad }
+
+// werkzeugErlaubt: Hier gibt es keine geschützte Kopie, das Programm muss an seinem Ort sicher sein.
+func werkzeugErlaubt(pfad string) bool { return nurAdminAendert(pfad) }
+
 func werkzeugVorbereiten(_, werkzeug string) error {
 	if st, err := os.Stat(werkzeug); err != nil || !st.Mode().IsRegular() {
-		return fmt.Errorf("Das Leseprogramm %s fehlt auf diesem Rechner. Bitte den Ort in der Zuordnungsdatei prüfen.", werkzeug)
+		return fmt.Errorf("Das Leseprogramm %s fehlt auf diesem Rechner. Bitte den Ort prüfen (Praxisherz: Einrichtung → T2med → Zahlen aus T2med).", werkzeug)
 	}
 	if !nurAdminAendert(werkzeug) {
 		return fmt.Errorf("Das Leseprogramm %s oder ein Ordner darüber gehört nicht root oder darf von anderen geändert werden. So wird es nicht benutzt.", werkzeug)
@@ -55,7 +62,17 @@ func werkzeugVorbereiten(_, werkzeug string) error {
 	return nil
 }
 
-// sicherungBefehl: --sicherung-einrichten <Zuordnungsdatei>, --sicherung-datei [Ziel], --sicherung-aus. Rückgabe: Ende-Code
+// sZustimmung zeigt, was erlaubt wird; nur ein ausgeschriebenes „ja“ zählt.
+func sZustimmung(text string, ein io.Reader, aus io.Writer) bool {
+	fmt.Fprintf(aus, "%s\n\nZustimmen? Bitte „ja“ eingeben: ", text)
+	if zeile, _ := bufio.NewReader(ein).ReadString('\n'); !strings.EqualFold(strings.TrimSpace(zeile), "ja") {
+		fmt.Fprintln(aus, "Abgebrochen, nichts geändert.")
+		return false
+	}
+	return true
+}
+
+// sicherungBefehl: --sicherung-einrichten [Zuordnungsdatei] (ohne Datei: was auf Zustimmung wartet), --sicherung-datei [Ziel], --sicherung-aus. Rückgabe: Ende-Code
 func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer) int {
 	fehler := func(err error) int { fmt.Fprintln(aus, "Fehler:", err); return 1 }
 	if os.Geteuid() != 0 && sBesitzer == 0 {
@@ -63,17 +80,37 @@ func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer)
 		return 1
 	}
 	switch {
+	case args[0] == "--sicherung-einrichten" && len(args) == 1: // die geladene des Herstellers
+		v, err := vorschlagBereit(ordner)
+		if err != nil {
+			return fehler(err)
+		}
+		if v == nil {
+			if zuordnungDa(ordner) {
+				fmt.Fprintln(aus, "Es wartet keine neue Zuordnung. Die eingespielte gilt weiter.")
+				return 1
+			}
+			fmt.Fprintln(aus, sDateiHinweis+"\n\nMit einer solchen Datei: --sicherung-einrichten <Datei>")
+			return 1
+		}
+		if !sZustimmung(v.text(), ein, aus) {
+			return 1
+		}
+		text, err := v.uebernehmen(time.Now())
+		if err != nil {
+			return fehler(err)
+		}
+		fmt.Fprintln(aus, text)
 	case args[0] == "--sicherung-einrichten" && len(args) == 2:
 		roh, z, err := zuordnungOeffnen(args[1])
 		if err != nil {
 			return fehler(err)
 		}
-		fmt.Fprintf(aus, "%s\n\nEinspielen? Bitte „ja“ eingeben: ", sWarnung(z))
-		if zeile, _ := bufio.NewReader(ein).ReadString('\n'); !strings.EqualFold(strings.TrimSpace(zeile), "ja") {
-			fmt.Fprintln(aus, "Abgebrochen, nichts geändert.")
+		v := vorschlagMit(ordner, roh, z)
+		if !sZustimmung(v.text(), ein, aus) {
 			return 1
 		}
-		text, err := einspielen(ordner, roh, z, time.Now())
+		text, err := v.uebernehmen(time.Now())
 		if err != nil {
 			return fehler(err)
 		}
@@ -101,7 +138,7 @@ func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer)
 		}
 		fmt.Fprintln(aus, "Entfernt. Der Agent aktualisiert sich wieder von selbst.")
 	default:
-		fmt.Fprintln(aus, "Aufruf: --sicherung-einrichten <Zuordnungsdatei> | --sicherung-datei [Ziel] | --sicherung-aus")
+		fmt.Fprintln(aus, "Aufruf: --sicherung-einrichten [Zuordnungsdatei] | --sicherung-datei [Ziel] | --sicherung-aus")
 		return 2
 	}
 	return 0
