@@ -578,6 +578,18 @@ Pruefung::$holer = static fn(string $u): array => ['code' => 404, 'kopf' => [], 
 check(Pruefung::jetzt()['stufe'] === 'fehler', 'Antwort 404: Prüfung nicht möglich');
 Pruefung::$holer = null;
 check(Pruefung::jetzt()['stufe'] === 'ok' && !Pruefung::veraendert(), 'wieder unverändert: Alarm endet');
+// Jede Datei mit Prüfsumme wird auch wirklich abgerufen, dazu die Abmeldeseite; liegt der Ordner darüber offen im Netz, steht es rot da
+$geholt = [];
+Pruefung::$holer = $mit(function ($u, $a) use (&$geholt) { $geholt[] = $u; return $a; });
+Pruefung::jetzt();
+foreach (array_keys(Pruefung::soll()[trim((string)file_get_contents($repo . '/briefkasten/VERSION'))]) as $n) check((bool)array_filter($geholt, fn($u) => str_contains($u, "/$n?v=")), "wird nicht geprüft: $n");
+Pruefung::$holer = $mit(fn($u, $a) => str_contains($u, '/abmelden.js') ? ['text' => $a['text'] . ' '] + $a : $a);
+check(Pruefung::jetzt()['abweichend'] === ['abmelden.js'], 'verändertes Skript der Abmeldeseite');
+Pruefung::$holer = $mit(fn($u, $a) => str_ends_with($u, '/VERSION') ? ['code' => 200, 'text' => "0.1.0-beta.30\n"] + $a : $a);
+$e = Pruefung::jetzt();
+check($e['stufe'] === 'abweichung' && str_contains($e['meldung'], 'offen im Internet'), 'falscher Dokumentstamm: ' . $e['meldung']);
+Pruefung::$holer = null;
+Pruefung::jetzt();
 check(in_array('Pruefung', array_map(fn($f) => basename($f, '.php'), glob($repo . '/modules/fragebogen/src/*.php')), true), 'Klasse liegt im Modul');
 
 // ---- Einladung, Ausfüllen, Abholen ---------------------------------------------------------------------------------------------
@@ -1659,6 +1671,18 @@ Einladungen::abgleichen($k, $praxisName);
 $koppel = Tablets::koppelLink($k, Tablets::eins($tid));
 check(preg_match('#^' . preg_quote($url, '#') . '/t/' . $tid . '\#([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22})$#', $koppel, $km) === 1, 'Koppel-Link mit Geheimnis und Abdruck der Bewertung hinter #');
 check($km[2] === Einladungen::abdruck(Bewertung::schluessel($k)), 'Abdruck der Bewertung im Koppel-Link');
+$zugang = $knoten('tablet.js', 'return await t.zugang(process.argv[2]);', [$km[1]]);
+// Zwei Geräte nebeneinander mit demselben Koppel-Code: Praxisherz meldet es, nach dem neuen Koppeln ist es vorbei
+check(!Tablets::mehrere(Tablets::eins($tid)), 'ein Gerät');
+foreach ([str_repeat('g', 22), str_repeat('h', 22)] as $g) bk($url, "/t/$tid/abholen", ['token' => $zugang, 'geraet' => $g]);
+$bkDb->exec('UPDATE tablet_geraete SET zuerst = zuerst - 600');
+Einladungen::abgleichen($k, $praxisName);
+$h = array_values(array_filter(Einladungen::hinweise('/fragebogen'), fn($h) => str_contains($h['titel'], 'Wartezimmer')));
+check(Tablets::mehrere(Tablets::eins($tid)) && count($h) === 1 && $h[0]['stufe'] === 'err', 'zwei Geräte gemeldet');
+Tablets::neuKoppeln($k, $tid);
+Einladungen::abgleichen($k, $praxisName);
+check(!Tablets::mehrere(Tablets::eins($tid)) && bk($url, "/t/$tid/abholen", ['token' => $zugang])[0] === 403, 'neu gekoppelt: der alte Code gilt nicht mehr');
+preg_match('/\#([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22})$/', $koppel = Tablets::koppelLink($k, Tablets::eins($tid)), $km);
 $zugang = $knoten('tablet.js', 'return await t.zugang(process.argv[2]);', [$km[1]]);
 check(strlen($zugang) === 43 && hash('sha256', $zugang) === Tablets::fuerBriefkasten($k, $praxisName)[0]['pruef'], 'Zugang: Browser und Server leiten gleich ab');
 [$code, $seite] = bk($url, '/t/' . $tid);
@@ -3061,5 +3085,30 @@ check(Einladungen::abgleichen($k, $praxisName)['ok'] && Umschlag::kann() && Einl
 check($code === 200 && isset($auf['paket'], $auf['bogen']), 'verschlüsselt');
 [$code, $auf] = bk($url, "/f/$altId/oeffnen", ['code' => '']);
 check($code === 200 && !isset($auf['paket']) && Einladungen::abdruck($auf['schluessel']) === explode('#', Einladungen::link($k, Einladungen::eins($altId)))[1], 'schon verschickter Link alter Art gilt weiter');
+
+// ---- Verbindung trennen: erst abholen, dann ist der Briefkasten leer; beim nächsten Verbinden gehen offene Einladungen wieder hinaus ----
+Tablets::anlegen($k, 'Flur');
+Einladungen::abgleichen($k, $praxisName);
+$bkDb = new PDO("sqlite:$dir/bk/daten/briefkasten.sqlite");
+$bkZahl = static fn(string $t): int => (int)$bkDb->query("SELECT COUNT(*) FROM $t")->fetchColumn();
+check($bkZahl('einladungen') >= 2 && $bkZahl('tablets') >= 1, 'vorher liegt dort etwas');
+check(Einladungen::trennen($k, $praxisName) && !Postfach::eingerichtet(), 'getrennt');
+foreach (['einladungen', 'tablets', 'umfrage', 'feste', 'antworten', 'feste_antworten', 'bewertungen'] as $t) check($bkZahl($t) === 0, "dort liegt noch: $t");
+check(Einladungen::eins($altNeu)['status'] === 'offen' && Einladungen::trennen($k, $praxisName), 'hier bleibt die Einladung stehen; ein zweites Mal geschieht nichts');
+Postfach::einrichten($k, $url, $geheim);
+Einladungen::abgleichen($k, $praxisName);
+check(bk($url, "/f/$altNeu/oeffnen", ['code' => ''])[0] === 200, 'wieder verbunden: der Link gilt weiter');
+Postfach::einrichten($k, 'http://127.0.0.1:9', $geheim);
+check(!Einladungen::trennen($k, $praxisName) && !Postfach::eingerichtet(), 'nicht erreichbar: getrennt, aber gemeldet');
+
+// ---- Liste mit mehr als einer Seite ----
+$pdoL = Speicher::pdo();
+$pdoL->exec('DELETE FROM einladungen');
+$in = $pdoL->prepare("INSERT INTO einladungen (id, bogen_id, titel, bogen, name, geburtsdatum, schluessel, geheim, status, ablauf, erstellt, erstellt_von, ausgefuellt, antworten, geb_ok, geaendert, vertretung, fest) VALUES (?, 0, 'Reise', '{}', ?, '1990-01-01', '', '', 'ausgefuellt', 1, 1, '', ?, '', -1, 1, ?, '{}')");
+$pdoL->beginTransaction();
+for ($i = 0; $i < Einladungen::SEITE + 5; $i++) $in->execute([sprintf('%022d', $i), "Muster $i", 1000 + $i, \PraxisherzFragebogen\FesteLinks::MARKE]);
+$pdoL->commit();
+$s2 = Einladungen::liste('ohne', Einladungen::SEITE);
+check(count(Einladungen::liste('ohne')) === Einladungen::SEITE && count($s2) === 5 && $s2[4]['name'] === 'Muster 0', 'ältere stehen auf der zweiten Seite');
 
 echo "Fragebogen: alle Tests bestanden\n";

@@ -120,8 +120,9 @@ final class Lizenzen {
         $out = ['praxis' => $l['praxis'], 'typ' => $l['typ'], 'gueltig_bis' => (int)$l['gueltig_bis']];
         $out['nr'] = (int)$l['id'];
         if ((int)$l['gesperrt'] === 1) return ['status' => 'gesperrt'] + $out;
-        if ((int)$l['gueltig_bis'] !== 0 && time() > (int)$l['gueltig_bis']) return ['status' => 'abgelaufen'] + $out;
+        // Zuerst, zu welchem Server der Schlüssel gehört: Auch eine abgelaufene Lizenz verwaltet nur er.
         if ($l['server'] !== '' && !hash_equals($l['server'], $server)) return ['status' => 'anderer-server'] + $out;
+        if ((int)$l['gueltig_bis'] !== 0 && time() > (int)$l['gueltig_bis']) return ['status' => 'abgelaufen'] + $out;
         $this->db->prepare('UPDATE lizenzen SET server=?, zuletzt=?, version=? WHERE id=?')
             ->execute([$server, time(), preg_match('/^[0-9A-Za-z.-]{1,40}$/D', $version) ? $version : $l['version'], $l['id']]);
         // Abo pausiert: Die Lizenz ist dem Datum nach gültig, die Praxis hat die Nutzung aber ausgesetzt (die Basis sperrt sofort, ohne Frist).
@@ -162,6 +163,16 @@ final class Lizenzen {
         $q->execute([$wer, time() - $sekunden]);
         return (int)$q->fetch()['n'] < $max;
     }
+
+    /** Prüfen und zählen in einem Schritt, damit gleichzeitige Versuche einzeln zählen. 0 = Grenze erreicht, sonst die Nummer des Eintrags (für erlassen()). */
+    public function versuch(string $wer, int $max, int $sekunden): int {
+        $q = $this->db->prepare('INSERT INTO bremse (wer,zeit) SELECT ?, CAST(? AS INTEGER) WHERE (SELECT COUNT(*) FROM bremse WHERE wer=? AND zeit>CAST(? AS INTEGER)) < CAST(? AS INTEGER)');
+        $q->execute([$wer, time(), $wer, time() - $sekunden, $max]);
+        return $q->rowCount() > 0 ? (int)$this->db->lastInsertId() : 0;
+    }
+
+    /** Der Versuch war richtig und zählt nicht. */
+    public function erlassen(int $nr): void { $this->db->prepare('DELETE FROM bremse WHERE rowid=?')->execute([$nr]); }
 
     public function merken(string $wer): void { $this->db->prepare('INSERT INTO bremse (wer,zeit) VALUES (?,?)')->execute([$wer, time()]); }
 

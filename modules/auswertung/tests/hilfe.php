@@ -4,7 +4,7 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/beispiel.php';
-use PraxisherzAuswertung\{CsvQuelle, Einlesen, Speicher};
+use PraxisherzAuswertung\{CsvQuelle, Einlesen, Einst, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 /** Muss mit genau dieser Art Fehler scheitern; liefert die Meldung. */
@@ -30,6 +30,8 @@ function einrichten(): string {
     return $dir;
 }
 $GLOBALS['aw_pid'] = getmypid();
+/** Praxis mit Hausarzt im Land (Vorgabe Bayern, wo es alle Pakete gibt) */
+function praxis(string $land = 'BY', string $name = 'Bayern', string $fach = 'hausarzt'): void { Einst::fachSetzen($fach); Einst::setzen('land', ['id' => $land, 'name' => $name]); }
 /** Datei für ein Quartal einlesen (wie über die Seite, ohne Browser) */
 function lies(string $csv, string $quartal, bool $ersetzen = false, string $wer = 'Dr. Erika Beispiel', int $zeit = 0): array {
     $v = Einlesen::pruefen(new CsvQuelle($csv), 'erika', $zeit);

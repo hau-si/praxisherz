@@ -219,7 +219,7 @@ final class Erinnerungsanruf {
         });
         $jetzt = Zeit::jetzt();
         if (self::probe() !== '') return $neu(null);
-        if (!self::an() || !self::stunde() || Absage::wartet()) return null;
+        if (!self::an() || Sicherungshalt::an() || !self::stunde() || Absage::wartet()) return null;
         if (Speicher::zahl("SELECT COUNT(*) FROM anrufe WHERE ausgang = 'belegt' AND ende > CAST(? AS INTEGER)", [$jetzt - self::BELEGT])) return null;
         if (Speicher::zahl("SELECT COUNT(*) FROM anrufe WHERE termin IS NOT NULL AND ausgang NOT IN ('belegt', 'weg') AND zeit >= CAST(? AS INTEGER)", [(int)Zeit::punkt(Zeit::heute(), 0)]) >= self::jeTag()) return null;
         $paket = Oeffnung::paket($k);

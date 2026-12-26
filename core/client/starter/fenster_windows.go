@@ -470,6 +470,7 @@ func fensterNachricht(t *trayZustand, nachricht, wparam, lparam uintptr) (uintpt
 	case wmSitzung:
 		if wparam == 7 || wparam == 2 || wparam == 4 { // gesperrt, Konsole oder Fernsitzung getrennt
 			t.schliessen()
+			offenFensterWeg(true)
 		}
 		return 0, true
 	}

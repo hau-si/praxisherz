@@ -26,6 +26,7 @@ KASSE = ('open_inbox', 'processed', 'day_stats')
 # Was die Seiten eines Moduls von selbst wiederholt abfragen: Zahl der Stellen mit „X-Praxisherz-Hintergrund“ in public/assets, dann die Adressen
 # (mit Körper = POST). Stellen, die nur nach einem Klick oder zu einem gewählten Patienten fragen, zählen mit, brauchen aber keine Adresse.
 ABFRAGEN = {
+    'auswertung': (1, ['/sicherung/stand', '/patienten', '/patienten/suche?g=geriatrie']),
     'dokumente': (1, ['/stand', '/ausgang/stand']),
     'fragebogen': (3, []),      # nur zum gewählten Patienten
     'kalender': (2, ['/stand', '/telefonliste/stand']),

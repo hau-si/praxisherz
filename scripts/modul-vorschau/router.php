@@ -210,6 +210,7 @@ if ($modul === 'homepage') {
     PraxisherzHomepage\Bewerbungen::$austausch = $austausch;
 }
 if ($modul === 'auswertung') {
+    $_SERVER['PRAXISHERZ_ARBEITSPLATZ'] = rawurlencode(json_encode(['t2med_zahlen' => ['marke' => '', 'hinweise' => 'platz-t2med-vorschau', 'rechnungen' => 'platz-t2med-vorschau']]));
     date_default_timezone_set('Europe/Berlin');
     require_once $root . '/core/php/modul/Praxisherz.php';
     $GLOBALS['aw_test_modul'] = new PraxisherzModul('auswertung', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);

@@ -53,7 +53,7 @@ Jeder Anlass hat eine Karte. Sie zeigt, wie viele Patienten fällig sind. „ohn
 Klicken Sie auf den grünen Knopf mit der Zahl, zum Beispiel „2 schicken“, und bestätigen Sie.
 
 #### Nach und nach
-Praxisherz verschickt langsam und nur zu den eingestellten Zeiten. So klingelt das Telefon nicht bei allen gleichzeitig. Mit [[Anhalten]] stoppen Sie den Rest.
+Praxisherz verschickt langsam und nur zu den eingestellten Zeiten. So klingelt das Telefon nicht bei allen gleichzeitig. Mit [[Anhalten]] stoppen Sie den Rest. Nach dem [Zurückholen einer Sicherung](/hilfe/sicherung#zurueckholen) hält Praxisherz von selbst an, bis ein Admin bestätigt.
 
 #### Anrufen, wo keine Nachricht ankommt
 Unter „Bitte anrufen“ stehen Patienten, die Praxisherz nicht erreichen konnte. Nach dem Anruf klicken Sie auf den Haken („Angerufen“). Kam eine E-Mail zurück, steht das dabei. Prüfen Sie dann die Adresse oder schicken Sie eine SMS.

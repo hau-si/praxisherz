@@ -5,6 +5,7 @@ Die Leitung zeigt auf sip.example.invalid (löst nie auf); der Faxanruf geht nic
 Nur erfundene Daten."""
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -50,6 +51,30 @@ class FaxSchleife(unittest.TestCase):
 
     def rx(self, cmd: str) -> str:
         return subprocess.run([ASTERISK, '-C', str(self.daten / 'asterisk/etc/asterisk.conf'), '-rx', cmd], capture_output=True, text=True, timeout=20).stdout
+
+    def test_waehlen_nur_mit_ziffern(self):
+        """Ein Telefon wählt über die Leitung nur reine Rufnummern: Die Sperren für Ausland und Sonderrufnummern sehen immer die ganze Nummer."""
+        cfg = {'leitungen': [{'id': 'l1', 'name': 'Test', 'anbieter': 'andere', 'benutzer': '4930123459', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
+               'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123459', 'leitung_aus': 'l1', 'kennung_aus': '4930123459', 'aus_zaehlt': False},
+                                       'netz': {'lokal': '192.0.2.0/24'},
+               'praxis': 'Praxis Dr. med. Erika Beispiel'}
+        r = subprocess.run(['/usr/bin/python3', '-B', str(MODUL / 'lib/anlage.py'), 'anwenden'], input=json.dumps(cfg), capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        stellen = [f for f in (self.daten / 'asterisk/etc').glob('*.conf') if 'Dial(PJSIP/${EXTEN}@kfx-leitung-l1,120' in f.read_text()]
+        self.assertTrue(stellen)
+        for f in stellen:                       # statt des Anbieters: gewählte Nummer merken
+            f.write_text(re.sub(r'Dial\(PJSIP/\$\{EXTEN\}@kfx-leitung-l1,120[^)]*\)', 'Set(DB(gewaehlt/${LEN(${EXTEN})})=${EXTEN})', f.read_text()))
+        self.procs.append(subprocess.Popen([ASTERISK, '-f', '-n', '-C', str(self.daten / 'asterisk/etc/asterisk.conf')], env=self.env,
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        for _ in range(40):
+            time.sleep(0.5)
+            if 'Asterisk' in self.rx('core show version'):
+                break
+        for ziel in ('0301234567', '110', '0044123456', '0900123456', '1&0044123456', '030123-4567', '0301*234567'):
+            self.rx(f'channel originate Local/{ziel}@kfx-phone-local application Wait 1')
+        time.sleep(2)
+        gewaehlt = [z.split(':', 1)[1].strip() for z in self.rx('database show gewaehlt').splitlines() if z.startswith('/gewaehlt/')]
+        self.assertEqual(sorted(gewaehlt), ['0301234567', '110'])
 
     def test_fax_hin_und_zurueck(self):
         cfg = {'leitungen': [{'id': 'l1', 'name': 'Test', 'anbieter': 'andere', 'benutzer': '4930123459', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],

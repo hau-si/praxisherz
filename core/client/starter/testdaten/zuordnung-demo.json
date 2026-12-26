@@ -1,0 +1,227 @@
+{
+  "format": 1,
+  "art": "praxisherz-sicherung-zuordnung",
+  "name": "Demo",
+  "fassung": "2026-12-26",
+  "erlaubt": ["summen", "verzeichnis", "hinweise", "rechnungen"],
+  "sicherung": {"ordner": "/srv/demo/sicherung", "muster": "*-demo.sicherung", "werkzeug": "/usr/local/bin/demo-lesen", "zeiten": ["12:00", "20:00"]},
+  "schema": "demo",
+  "quartalszahl": {"mal": 10, "plus": 0},
+  "tabellen": {
+    "arzt": {"tabelle": "mitglied", "spalten": {"id": "nr", "kuerzel": "zeichen"}, "aufbau": "efde7d548f3ad4c208cf34d02615354c285c6a490924f51d8c9ba308eb29ca94"},
+    "patient": {
+      "tabelle": "gast",
+      "spalten": {
+        "id": "nr",
+        "geburt": "geboren",
+        "nummer": "kundennr",
+        "titel": "anrede",
+        "vorname": "vorname",
+        "vorsatz": "vorsilbe",
+        "nachname": "nachname",
+        "nachsatz": "nachsilbe",
+        "geschlecht": "sex",
+        "strasse": "weg",
+        "hausnummer": "hausnr",
+        "adresszusatz": "beiwerk",
+        "plz": "postzahl",
+        "ort": "stadt",
+        "land": "staat",
+        "chronisch": "dauergast",
+        "gestorben": "verstorben",
+        "pflegegrad": "pflegestufe"
+      },
+      "aufbau": "4dc969cf18ac5696bc2d4538c2d371fc23cc9904ea5d589d0527a1af8816b381"
+    },
+    "hzvvertrag": {"tabelle": "modell", "spalten": {"id": "nr", "nummer": "code", "liste": "liste"}, "aufbau": "c2280050284f8f7a1235d7340ab16d618f9de92a66c81eb3cc703e99db2f5159"},
+    "hzvname": {"tabelle": "modellname", "spalten": {"nummer": "code", "name": "titel"}, "aufbau": "bf8194e5c59b4a1581972bde913e0889e0a81af8daccd4b3cf92cfec66976eec"},
+    "vertrag": {
+      "tabelle": "police",
+      "spalten": {
+        "id": "nr",
+        "patient": "person",
+        "hzvvertrag": "modell",
+        "beginn": "von",
+        "ende": "bis",
+        "vertretung": "fuer_andere",
+        "abrechnungsart": "tarif",
+        "faktor": "satz",
+        "klasse": "form",
+        "kasse": "kassennr",
+        "hauptkasse": "stammkasse"
+      },
+      "aufbau": "8d8608d6159b3132ce75f4adad50b1680127ebd95d4c44c258de4d9c1b9fd6b9"
+    },
+    "fall": {
+      "tabelle": "akte",
+      "spalten": {
+        "id": "nr",
+        "klasse": "sorte",
+        "vertrag": "police",
+        "quartal": "quartalszahl",
+        "beginn": "offen_seit",
+        "raus": "ohne_rechnung",
+        "schein": "zettel",
+        "faktor": "satz"
+      },
+      "aufbau": "55212c49529321dd4c98ee21020763eebd446e447994c0283a590d66d0f1807b"
+    },
+    "schein": {"tabelle": "zettel", "spalten": {"id": "nr", "art": "zettelart"}, "aufbau": "e463bf0707a34f4b85b8dd7ef543522211c1c3dd5cf1502d082d52f8ea45b8c3"},
+    "tag": {
+      "tabelle": "treffen",
+      "spalten": {"id": "nr", "fall": "akte", "arzt": "mitglied", "zeit": "wann", "rechnung": "beleg"},
+      "aufbau": "9dfd7927fda0f98165ab05201823b293b9f4e6559c347e3f827a0d41577e5f55"
+    },
+    "leistung": {"tabelle": "posten", "spalten": {"id": "nr", "tag": "termin", "ziffer": "code"}, "aufbau": "beafc9b08a134b83ee9737b841aa6ba9fd0fd17983a0d5e328aebc25442c3946"},
+    "zusatz": {
+      "tabelle": "posten_extra",
+      "spalten": {"leistung": "posten", "typ": "art", "ganz": "zahl", "dezimal": "bruch"},
+      "aufbau": "06f4797272e62395cebd96e7f6811468acccb0f353b73327884201e41b3df804"
+    },
+    "rechnung": {
+      "tabelle": "beleg",
+      "spalten": {"id": "nr", "positionen": "mappe", "ungueltig": "ungueltig"},
+      "aufbau": "0a11fe98d1fd01805d2d8356a7dfd1e7fac4bcd8b16eb9de05115f60a553ea8c"
+    },
+    "position": {
+      "tabelle": "beleg_zeile",
+      "spalten": {"positionen": "mappe", "ziffer": "code", "zeit": "wann", "anzahl": "menge", "betrag": "euro"},
+      "aufbau": "a1e8f60c75957418d505e4370ff8f726eb125461703970f5b701acc5d3df431f"
+    },
+    "ebm": {
+      "tabelle": "liste_k",
+      "spalten": {"id": "nr", "ziffer": "code", "beginn": "von", "ende": "bis"},
+      "aufbau": "495cc27717ed60c0f726fb0f2dd67fd67bff1785f6294d34b8f8120b3a8e8262"
+    },
+    "ebm_wert": {
+      "tabelle": "liste_k_wert",
+      "spalten": {"ebm": "eintrag", "einheit": "einheitsart", "wert": "wert"},
+      "nur": {"region": ["7", ""]},
+      "aufbau": "705899d8e5e4962e1999853fcb6255a069d056e2b1841ddc0d8283a4166fabb1"
+    },
+    "ebm_punktwert": {"tabelle": "jahreswert", "spalten": {"jahr": "jahr", "cent": "cent"}, "aufbau": "ef44e6abefddd117cce019c032d778dc244947cda9938e9899bb9946dfa2d837"},
+    "hzv": {
+      "tabelle": "liste_m",
+      "spalten": {"id": "nr", "liste": "liste", "ziffer": "code", "beginn": "von", "ende": "bis"},
+      "aufbau": "9e71525e6f158620840ae08aa762855aebc178012cc72df0b25aa1e9fd0bd14d"
+    },
+    "hzv_fassung": {
+      "tabelle": "liste_m_form",
+      "spalten": {"id": "nr", "hzv": "eintrag", "ueblich": "ueblich"},
+      "aufbau": "1a878dbd3152c136f7348526e990c4da8967c1d7690e7c165c0d42bfc8f16acc"
+    },
+    "hzv_betrag": {
+      "tabelle": "liste_m_preis",
+      "spalten": {"fassung": "form", "betrag": "euro", "ab": "ab"},
+      "aufbau": "aaf07928d771ecc4737578a70e33e715b2bc7efaed8e11226e4536db982c78d1"
+    },
+    "goae": {
+      "tabelle": "liste_p",
+      "spalten": {"ziffer": "code", "teil": "teil", "punkte": "punkte", "preis": "bar", "fest": "fix"},
+      "aufbau": "2aec807d60d4045536837953200aa8d1330bc2361b5ea2dd3292af7f546435a1"
+    },
+    "goae_eigen": {
+      "tabelle": "liste_p_haus",
+      "spalten": {"ziffer": "code", "teil": "teil", "punkte": "punkte", "preis": "bar", "fest": "fix", "faktor": "satz"},
+      "aufbau": "073770c59109f57ab8423af7c969ff308528717735b008c4aad73b6dc8543532"
+    },
+    "art": {"tabelle": "tarif", "spalten": {"id": "nr", "name": "titel", "cent": "cent"}, "aufbau": "d7549ced7f6ee13a4b58fc3fe197e9790924412287a29ff92b6d2f718b6f8252"},
+    "art_eigen": {"tabelle": "tarif_haus", "spalten": {"id": "nr", "name": "titel", "cent": "cent"}, "aufbau": "d7549ced7f6ee13a4b58fc3fe197e9790924412287a29ff92b6d2f718b6f8252"},
+    "art_faktor": {"tabelle": "tarif_satz", "spalten": {"art": "tarif", "teil": "teil", "faktor": "satz"}, "aufbau": "ef96b677e9cdd4be931d0e743266b7086ccaa5fa291f20a9a10bf87739564018"},
+    "art_eigen_faktor": {
+      "tabelle": "tarif_haus_satz",
+      "spalten": {"art": "tarif", "teil": "teil", "faktor": "satz"},
+      "aufbau": "ef96b677e9cdd4be931d0e743266b7086ccaa5fa291f20a9a10bf87739564018"
+    },
+    "telefon": {"tabelle": "rufnummer", "spalten": {"id": "nr", "nummer": "ziffern", "art": "sorte"}, "aufbau": "1d04b303f6320fc75982c276292d9d8715ae5bb92e86997c6bb7bf4d5b0a38df"},
+    "patient_telefon": {
+      "tabelle": "gast_ruf",
+      "spalten": {"patient": "gast", "telefon": "ruf", "folge": "platz"},
+      "aufbau": "a79afcae8af2692dfce02574eca0bc65bd74530f7bbf58e996adb77ee080a28c"
+    },
+    "email": {"tabelle": "postfach", "spalten": {"id": "nr", "adresse": "adresse"}, "aufbau": "06752db847581c35abd11aa6c09baee68b14f6cda4e4717fd7fedaaffbeae63d"},
+    "patient_email": {
+      "tabelle": "gast_postfach",
+      "spalten": {"patient": "gast", "email": "postfach", "folge": "platz"},
+      "aufbau": "b2f34a2214f30ea7c89520a2da52f4440538b50fc5adf88fbe9853ab688a2f0e"
+    },
+    "teilnahme": {
+      "tabelle": "meldung",
+      "spalten": {"patient": "gast", "nummer": "code", "quartal": "quartalszahl", "stand": "lage"},
+      "aufbau": "3a83d802b5620e58e787e64e4345e812dfc6025dd90dfa9300632f74996983a8"
+    },
+    "karte": {
+      "tabelle": "vorlage",
+      "spalten": {"vertrag": "police", "tag": "wann", "ersatz": "ersatz"},
+      "aufbau": "b7ce9d18283d05882908acc644edab02d331e02718b2c77f406d194038e4e2a9"
+    },
+    "termin": {
+      "tabelle": "verabredung",
+      "spalten": {"id": "nr", "patient": "gast", "zeit": "wann", "art": "anlass"},
+      "nur": {"form": ["1"]},
+      "aufbau": "33d52e962d92e35e319fe1ee3c3e6f7b3c3b2e96899437d913e28d661b0d2241"
+    },
+    "videotermin": {"tabelle": "verabredung_bild", "spalten": {"termin": "verabredung"}, "aufbau": "647c50a79db20316cfb9a788ab51396dc9a1a66c1d8693fb0d1822f645599b6f"},
+    "diagnose": {
+      "tabelle": "befund",
+      "spalten": {"id": "nr", "patient": "gast", "icd": "code", "sicherheit": "grad", "art": "dauer", "beginn": "von", "ende": "bis"},
+      "aufbau": "ca84627f21376d24ef43b6b03143b908f4ce72646a9117fe58a86ca33e1d993d"
+    },
+    "diagnose_im_fall": {"tabelle": "akte_befund", "spalten": {"diagnose": "befund", "fall": "akte"}, "aufbau": "c67da24ebb7702089ec0fae59e76c4399543a831c3460a7a6ef42876c254ed62"},
+    "dmp": {
+      "tabelle": "programm",
+      "spalten": {"patient": "gast", "programm": "sorte", "zeit": "wann"},
+      "aufbau": "4a25fda354963600ab0dfe411c5ecc5eb997aaecdb02e192992dd4471b99f3f8"
+    },
+    "hzvkasse": {
+      "tabelle": "kassenliste",
+      "spalten": {"id": "nr", "nummer": "code", "kasse": "kassennr", "hauptkasse": "stammkasse", "beginn": "von", "ende": "bis"},
+      "aufbau": "18140bb3e11d223495ac991f76328714e9202aafd786a6afb917759fb6d81b88"
+    },
+    "hzvkasse_gebiet": {
+      "tabelle": "kassenliste_land",
+      "spalten": {"hzvkasse": "eintrag", "gebiet": "region", "beginn": "von", "ende": "bis"},
+      "aufbau": "f9943d147e65566c0dd3fd797115b8d9d8949c653ace1ad8f4189005262b7c96"
+    },
+    "hzvregel": {
+      "tabelle": "liste_m_regel",
+      "spalten": {"id": "nr", "hzv": "eintrag", "beginn": "von", "ende": "bis"},
+      "nur": {"sorte": ["5"]},
+      "aufbau": "9ec5a16dd547dc48a29dcf72c37731115a98e03c41857dc78c2411817bf88b08"
+    },
+    "hzvregel_diagnose": {
+      "tabelle": "liste_m_regel_code",
+      "spalten": {"regel": "regel", "icd": "code", "dauer": "nur_dauer", "gruppe": "samt_unterteilung", "alter_bis": "bis_alter", "sicherheit": "grad"},
+      "aufbau": "575566d5166c882b31152f13ec8b7868771d82e51441925dc36b2b7d49c16f5e"
+    },
+    "terminart": {"tabelle": "anlass", "spalten": {"id": "nr", "name": "titel"}, "aufbau": "0acd5f4c9659765a3ef3848f77d39d17e8c89448184c27efb3c5bb54b63d18f4"},
+    "pin": {"tabelle": "reiter", "spalten": {"id": "kennwort", "name": "titel"}, "aufbau": "e2634c85cd959832c3b7c6e9f1b0566313cf8fa500f2ec8f21ad37d0438bc615"},
+    "kartei_pin": {"tabelle": "notizblatt", "spalten": {"patient": "gast", "pins": "reiter"}, "aufbau": "bb59eb02260d8e01e88f7a6f262ad03818e4e6de7c92a3592f40b110f46d2d90"},
+    "privatrechnung": {
+      "tabelle": "beleg",
+      "spalten": {"id": "nr", "nummer": "kennzahl", "zusatz": "anhang", "betrag": "summe", "datum": "vom", "ungueltig": "ungueltig"},
+      "nur": {"sorte": ["1"]},
+      "aufbau": "0a11fe98d1fd01805d2d8356a7dfd1e7fac4bcd8b16eb9de05115f60a553ea8c"
+    },
+    "zahlung": {
+      "tabelle": "beleg_eingang",
+      "spalten": {"rechnung": "beleg", "betrag": "euro", "zeit": "wann"},
+      "aufbau": "013ab3232d871afb41112720d9ad73f7d21677452777d787d51f8dc458d471a4"
+    }
+  },
+  "werte": {
+    "fall.klasse": {"1": "ebm", "2": "hzv", "3": "goae", "4": "bg"},
+    "schein.art": {"1": "eigen", "2": "ueberweisung", "3": "vertretung", "4": "notfall", "5": "beleg"},
+    "zusatz.typ": {"1": "anzahl", "2": "faktor", "3": "betrag"},
+    "ebm_wert.einheit": {"1": "punkte", "2": "euro"},
+    "goae.teil": {"B": "1", "M": "2"},
+    "patient.geschlecht": {"1": "m", "2": "w"},
+    "telefon.art": {"Privat": "privat", "Handy": "mobil"},
+    "vertrag.klasse": {"1": "gesetzlich", "2": "privat", "3": "bg"},
+    "teilnahme.stand": {"1": "aktiv", "2": "vertretung", "3": "nicht", "4": "offen"},
+    "diagnose.sicherheit": {"1": "G", "2": "V", "3": "A", "4": "Z"},
+    "diagnose.art": {"1": "akut", "2": "dauer", "3": "anamnestisch"},
+    "dmp.programm": {"1": "khk", "2": "copd"},
+    "hzvkasse.gebiet": {"7": "hier"}
+  }
+}

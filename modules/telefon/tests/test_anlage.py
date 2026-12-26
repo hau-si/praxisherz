@@ -1476,6 +1476,23 @@ class ProvDienst(unittest.TestCase):
                 self.assertEqual(len(suche('patienten', '')), 2)
                 maske = ET.fromstring(dienst.buch_xml(schluessel, '192.0.2.1', None).encode())
                 self.assertEqual((maske.tag, maske.findtext('InputItem/QueryStringParam')), ('SnomIPPhoneInput', 'q'))
+                # Viele Suchen in kurzer Zeit bremst der Dienst; die Suchmaske selbst bleibt
+                import http.client
+                import threading
+                from http.server import ThreadingHTTPServer
+                server = ThreadingHTTPServer(('127.0.0.1', 0), dienst.Handler)
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+
+                def hole(pfad: str) -> int:
+                    c = http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=5)
+                    c.request('GET', f'/{schluessel}/telefonbuch.xml{pfad}', headers={'Host': 'praxis.example.org:8780'})
+                    return c.getresponse().status
+                try:
+                    self.assertEqual([hole('?q=muster') for _ in range(31)], [200] * 30 + [429])
+                    self.assertEqual(hole(''), 200)
+                finally:
+                    server.shutdown()
+                    server.server_close()
 
     def test_abruf(self):
         import http.client

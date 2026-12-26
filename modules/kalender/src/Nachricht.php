@@ -184,9 +184,17 @@ final class Nachricht {
      * Bestätigung einer Buchung oder Absage vormerken, die der Patient selbst gemacht hat (in der Schreibsperre). Sie geht immer an die Nummer, die er eingetippt oder mit der er angerufen hat, und bei allen zur gleichen
      * Zeit: Ob jemand bekannt ist, schon einen Termin hat oder keine SMS möchte, darf man ihr nicht ansehen. Das Team sieht es am Termin. $wer = woher der Wunsch kam („Homepage“ oder „Telefon“).
      */
-    public static function vormerken(int $termin, string $art, string $wer = 'Homepage'): void {
+    public static function vormerken(int $termin, string $art, string $wer = 'Homepage', string $nummer = ''): void {
         $jetzt = Zeit::jetzt();
-        Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer, ab) SELECT id, ?, fassung, 'wartet', ?, ?, ? FROM termine WHERE id = ?", [$art, $jetzt, $wer, (intdiv($jetzt, self::TAKT) + 1) * self::TAKT + random_int(0, 60), $termin]);
+        Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer, nummer, ab) SELECT id, ?, fassung, 'wartet', ?, ?, ?, ? FROM termine WHERE id = ?", [$art, $jetzt, $wer, $nummer, (intdiv($jetzt, self::TAKT) + 1) * self::TAKT + random_int(0, 60), $termin]);
+    }
+
+    /** So viele Bestätigungen von der Homepage bekommt eine Nummer in 24 Stunden, die nicht beim Patienten steht. */
+    public const JE_NUMMER = 3;
+
+    /** Bestätigungen von der Homepage an diese Nummer (Prüfwert) in den letzten 24 Stunden, auch noch wartende. */
+    public static function anNummer(string $nummer): int {
+        return Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE nummer = ? AND art = 'neu' AND wer = 'Homepage' AND zeit > CAST(? AS INTEGER)", [$nummer, Zeit::jetzt() - 86400]);
     }
 
     /** Der Termin gilt doch: Wartete seine Bestätigung beim Absagen noch und ging deshalb nicht hinaus, kommt sie jetzt (in der Schreibsperre). */
@@ -201,7 +209,7 @@ final class Nachricht {
      * warten sie, für alle gleich; wessen Termin in den nächsten 24 Stunden liegt, kommt zuerst.
      */
     public static function online(\PraxisherzModul $k): void {
-        foreach (Speicher::zeilen("SELECT n.id, n.termin, n.art FROM nachrichten n JOIN termine t ON t.id = n.termin WHERE n.stand = 'wartet' AND n.job = '' AND n.takt = 'online' AND n.ab > 0 AND n.ab <= CAST(? AS INTEGER) ORDER BY t.beginn > CAST(? AS INTEGER), n.ab, n.id LIMIT 30", [Zeit::jetzt(), Zeit::jetzt() + 86400]) as $n) {
+        foreach (Speicher::zeilen("SELECT n.id, n.termin, n.art FROM nachrichten n JOIN termine t ON t.id = n.termin WHERE n.stand = 'wartet' AND n.job = '' AND n.takt = 'online' AND n.ab > 0 AND n.ab <= CAST(? AS INTEGER) AND n.zeit > CAST(? AS INTEGER) ORDER BY t.beginn > CAST(? AS INTEGER), n.ab, n.id LIMIT 30", [Zeit::jetzt(), Sicherungshalt::bis(), Zeit::jetzt() + 86400]) as $n) {
             $mein = Speicher::schreiben(static fn(): ?int => self::platz(self::JE_STUNDE_ONLINE) < 1 ? null : Speicher::tun("UPDATE nachrichten SET job = ?, zeit = ? WHERE id = ? AND job = '' AND stand = 'wartet'", [self::ABGELEGT, Zeit::jetzt(), $n['id']]));
             if ($mein === null) return;
             if (!$mein) continue;

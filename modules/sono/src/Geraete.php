@@ -30,7 +30,7 @@ final class Geraete {
         $g['plaetze'] = array_values(array_filter(is_array($p) ? $p : [], static fn($x) => is_array($x) && is_string($x['id'] ?? null) && is_string($x['name'] ?? null)));
         $profil = json_decode((string)$g['profil'], true);
         $g['profil'] = Messwerte::profilPruefen(is_array($profil) ? $profil : [])['profil'];
-        foreach (['id', 'aktiv', 'gesehen'] as $f) $g[$f] = (int)$g[$f];
+        foreach (['id', 'aktiv', 'gesehen', 'ip_fremd_zeit'] as $f) $g[$f] = (int)$g[$f];
         return $g;
     }
 
@@ -42,14 +42,12 @@ final class Geraete {
         $server = strtoupper(trim((string)($e['server_ae'] ?? '')));
         if ($name === '') throw new \InvalidArgumentException('Bitte einen Namen für das Gerät eintragen (z. B. „Sono Zimmer 2“).');
         if (!preg_match('/^[A-Z0-9_-]{1,16}$/D', $ae)) throw new \InvalidArgumentException('Der Name des Geräts (AE-Titel) darf nur Buchstaben, Ziffern, „_“ und „-“ enthalten, höchstens 16 Zeichen.');
-        if ($server === '') {
-            for ($n = 1; $n <= 99; $n++) {
-                $server = 'PHSONO' . $n;
-                $s = $pdo->prepare('SELECT 1 FROM geraete WHERE server_ae = ? AND id != ?');
-                $s->execute([$server, $id]);
-                if (!$s->fetchColumn()) break;
-            }
-        }
+        // Beim Ändern bleibt der Servername (er ist am Gerät eingetragen); neue Geräte bekommen einen, den man nicht erraten kann
+        if ($server === '' && $id !== 0) $server = (string)(self::eins($id)['server_ae'] ?? '');
+        if ($server === '') { $server = 'PH'; for ($i = 0; $i < 8; $i++) $server .= 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[random_int(0, 31)]; }
+        $ip = trim((string)($e['ip'] ?? ''));
+        if ($ip !== '' && !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) throw new \InvalidArgumentException('Die IP-Adresse des Geräts besteht aus vier Zahlen, z. B. 192.0.2.50. Sie steht am Gerät bei den Netzwerk-Einstellungen.');
+        if ($ip !== '') $ip = (string)long2ip((int)ip2long($ip));
         if (!preg_match('/^[A-Z0-9_-]{1,16}$/D', $server)) throw new \InvalidArgumentException('Der Servername (AE-Titel des Servers) darf nur Buchstaben, Ziffern, „_“ und „-“ enthalten, höchstens 16 Zeichen.');
         if ($server === $ae) throw new \InvalidArgumentException('Gerätename und Servername müssen verschieden sein.');
         $zs = isset(self::ZEICHENSAETZE[(string)($e['zeichensatz'] ?? '')]) ? (string)$e['zeichensatz'] : 'latin1';
@@ -61,11 +59,11 @@ final class Geraete {
         }
         if ($id === 0) {
             if ((int)$pdo->query('SELECT COUNT(*) FROM geraete')->fetchColumn() >= self::MAX) throw new \InvalidArgumentException('Mehr als ' . self::MAX . ' Geräte sind nicht vorgesehen.');
-            $pdo->prepare('INSERT INTO geraete (name, ae, server_ae, zeichensatz, aktiv) VALUES (?, ?, ?, ?, 1)')->execute([$name, $ae, $server, $zs]);
+            $pdo->prepare('INSERT INTO geraete (name, ae, server_ae, zeichensatz, ip, aktiv) VALUES (?, ?, ?, ?, ?, 1)')->execute([$name, $ae, $server, $zs, $ip]);
             $pdo->prepare('DELETE FROM unbekannt WHERE UPPER(ae) = ?')->execute([$ae]);
             return (int)$pdo->lastInsertId();
         }
-        $pdo->prepare('UPDATE geraete SET name = ?, ae = ?, server_ae = ?, zeichensatz = ?, aktiv = ? WHERE id = ?')->execute([$name, $ae, $server, $zs, $aktiv, $id]);
+        $pdo->prepare('UPDATE geraete SET name = ?, ae = ?, server_ae = ?, zeichensatz = ?, aktiv = ?, ip = ?, ip_fremd = CASE WHEN ip = ? THEN ip_fremd ELSE \'\' END WHERE id = ?')->execute([$name, $ae, $server, $zs, $aktiv, $ip, $ip, $id]);
         return $id;
     }
 

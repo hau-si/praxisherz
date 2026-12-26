@@ -278,7 +278,11 @@ check(zahl("SELECT COUNT(*) FROM wp_options WHERE option_name LIKE '%2001%' OR o
 $std = intdiv(time(), 3600);
 for ($i = 0; $i < 120; $i++) praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_ZAEHLER . 'tg_' . $std . '_' . $i, '9999999999');
 check(senden(kennung(), $viele[8]['platz']) === 'zu', 'alle zusammen höchstens 120 je Stunde');
+check(senden(kennung(), '') === '', 'viele Buchungen sperren das Absagen nicht');
 $wpdb->query("DELETE FROM wp_options WHERE option_name LIKE 'praxisherz\\_afz\\_tg%'");
+for ($i = 0; $i < 120; $i++) praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_ZAEHLER . 'ta_' . $std . '_' . $i, '9999999999');
+check(senden(kennung(), '') === 'zu' && senden(kennung(), $viele[9]['platz']) === '', 'und viele Absagen nicht das Buchen');
+$wpdb->query("DELETE FROM wp_options WHERE option_name LIKE 'praxisherz\\_afz\\_ta%'");
 for ($i = 0; $i < 500; $i++) $wpdb->query($wpdb->prepare("INSERT INTO wp_praxisherz_termin VALUES (%s, '', '{}', %d, %d)", kennung(), time(), time() + 9999));
 check(senden(kennung(), $viele[8]['platz']) === 'zu', 'höchstens 500 nicht abgeholte Zeilen');
 

@@ -3,13 +3,13 @@ titel: Abrechnung auswerten
 kurz: Die Statistiken aus T2med je Quartal einlesen und sehen, was sich geändert hat.
 gruppe: Team und Praxis
 reihe: 155
-suche: auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand 97009 grundpauschale schätzung
+suche: fachgruppe prüfungsstelle hw0021 hw0024 wirtschaftlichkeitsprüfung auffälligkeit warnung rot gelb psychosomatik 03230 35100 35110 video prüfzeit auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand regelpakete bundesland hzv-verträge 97009 grundpauschale schätzung datensicherung sicherung automatisch ohne csv zuordnungsdatei t2med-server agent einrichten jetzt lesen noch nicht geprüft patienten hinweise vergessene ziffer gestrichen chroniker hzv ohne kontakt ausblenden ziffern suchen kennzahlen acht quartale diagramm tabelle fallwert euro je patient hzv-anteil chroniker prüfzeit gesprächsvolumen fachgruppe vorher nachher excel pdf beträge ausblenden
 programm: /auswertung/
 symbol: statistik
-seiten: /auswertung/einlesen#einlesen /auswertung/zuschlaege#zuschlaege /auswertung/zuschlaege?ansicht=voraussetzungen#voraussetzungen
+seiten: /auswertung/uebersicht#uebersicht /auswertung/patienten#patienten /auswertung/patienten/uebersicht#jeregel /auswertung/patienten/suche#ziffernsuche /auswertung/patienten/listen#ziffernsuche /auswertung/patienten/regeln#regeln /auswertung/ziffern?ansicht=vergleich#fachgruppe /auswertung/ziffern?ansicht=grenzen#grenzen /auswertung/einlesen#einlesen /auswertung/sicherung#sicherung /verwaltung/t2med?reiter=auswertung#sicherung /auswertung/zuschlaege#zuschlaege /auswertung/zuschlaege?ansicht=voraussetzungen#voraussetzungen
 stand: 25.12.2026
 ---
-Das Modul „Auswertung“ vergleicht die Abrechnungsstatistik eines Quartals mit dem Vorjahr. Es zeigt, welche Ziffern deutlich häufiger oder seltener vorkommen, neu sind oder fehlen. Dafür braucht es drei Dateien aus T2med.
+Das Modul „Auswertung“ vergleicht die Abrechnungsstatistik eines Quartals mit dem Vorjahr. Es zeigt, welche Ziffern deutlich häufiger oder seltener vorkommen, neu sind oder fehlen. Die Zahlen kommen aus drei Dateien aus T2med oder [nachts von selbst aus der Datensicherung](#sicherung).
 
 ## Dateien aus T2med holen {#dateien}
 #### Statistik öffnen
@@ -42,7 +42,175 @@ Stimmt alles, klicken Sie auf [[Übernehmen]]. Mit [[Rückgängig]] nehmen Sie e
 
 > Tipp: Lesen Sie am Anfang auch das Quartal aus dem Vorjahr ein. Ohne früheres Quartal gibt es keinen Vergleich.
 
-## Was die Hinweise bedeuten {#hinweise}
+## Zahlen aus der Sicherung, ohne Dateien {#sicherung}
+T2med sichert seine Daten jede Nacht. Der Praxisherz-Agent auf dem T2med-Server kann daraus die Zahlen für die Auswertung zählen. An Praxisherz gehen nur Summen: wie oft eine Ziffer vorkam, mit welchem Betrag und wie viele Fälle es waren. Namen, Diagnosen und Patientennummern bleiben auf dem T2med-Server. Ab Werk ist das ausgeschaltet.
+
+> Achtung: Das ist kein Angebot von T2med. Klären Sie vorher mit Ihrem Betreuer für T2med und Ihrem Datenschutz, ob Sie es nutzen dürfen.
+
+Sie brauchen den Praxisherz-Agent auf dem T2med-Server und eine Zuordnungsdatei. Ohne diese Datei liest der Agent nichts.
+
+#### Einschalten
+Öffnen Sie als Admin [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung). Wählen Sie den T2med-Server, lesen Sie die Warnung und klicken Sie auf [[Einschalten]].
+
+#### Zuordnungsdatei auf den T2med-Server bringen
+Melden Sie sich am T2med-Server als Administrator an. Speichern Sie die Zuordnungsdatei dort, zum Beispiel auf dem Schreibtisch.
+
+#### Einrichten
+**Windows:** Drücken Sie die Windows-Taste und R zusammen. Fügen Sie diesen Befehl mit den Anführungszeichen ein und drücken Sie Enter: `"C:\Program Files\Praxisherz\praxisherz-starter.exe" --sicherung-einrichten`
+Bestätigen Sie den Hinweis und wählen Sie die Datei aus.
+**Linux:** Geben Sie im Terminal ein: `sudo /opt/praxisherz-agent/praxisherz-starter --sicherung-einrichten <Datei>`
+
+#### Zum ersten Mal lesen
+Öffnen Sie Auswertung → Einlesen → [[Zahlen aus T2med]] und klicken Sie auf [[Jetzt lesen]]. Das dauert meist wenige Minuten.
+
+> Danach: Der Agent liest jede Nacht von selbst. Rund um die Sicherungszeit von T2med wartet er.
+
+#### Einmal vergleichen
+Geben Sie die Statistik für das letzte ganze Quartal noch einmal als Datei aus und lesen Sie sie ein. Praxisherz vergleicht jede Ziffer. Bis dahin steht „noch nicht geprüft“.
+
+- **Weicht ab:** Sie sehen jede abweichende Ziffer mit beiden Zahlen. Oft wurde nach dem Export noch etwas nachgetragen. Geben Sie die Datei dann neu aus. Bleibt der Unterschied, benutzen Sie weiter die Dateien.
+- **Datei und Sicherung zugleich:** Für ein ganzes Quartal gilt die Datei. Doppelt gezählt wird nie. Entfernen Sie die Datei unter [[Einlesen]], gelten die Zahlen aus der Sicherung.
+- **Beträge unvollständig:** Bei einigen Leistungen ist der Betrag nicht bekannt. Dann stimmt die Anzahl, die Summe ist zu niedrig.
+- **T2med hat den Aufbau geändert:** Das kommt nach Updates von T2med vor. Der Agent liest dann nicht weiter, damit keine falschen Zahlen entstehen. Sie brauchen eine neue Zuordnungsdatei. Die alten Zahlen bleiben stehen.
+- **Agent auf dem T2med-Server ist älter:** Dort aktualisiert er sich absichtlich nicht selbst. Wie es geht, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#agent-neu).
+
+> Tipp: Soll der T2med-Server nichts übertragen, kann er die Summen als Datei speichern. In Windows führen Sie den Befehl von oben noch einmal aus und wählen „Nein“. In Linux heißt der Befehl `--sicherung-datei`. Die Datei ziehen Sie unter [[Einlesen]] in das Feld.
+
+## Patienten prüfen {#patienten}
+Auf Wunsch zeigt Praxisherz, bei welchen Patienten sich ein Blick in die Abrechnung lohnt. Ab Werk ist das ausgeschaltet. Ein Admin schaltet es unter [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#hinweise) ein. Sie brauchen dafür das Recht „Hinweise je Patient ansehen und erledigen“.
+
+#### Patient ansehen
+Öffnen Sie die Auswertung. Links stehen die Patienten vom letzten Tag, das Wichtigste zuerst. Rechts stehen die Fragen zum gewählten Patienten und seine bisherigen Ziffern. Ein Klick auf eine Frage zeigt Grund und Quelle.
+
+#### Frage erledigen
+Sehen Sie in der Akte nach. Klicken Sie dann auf den Haken [[Geprüft]]. Passt die Frage nicht, klicken Sie auf das Kreuz [[Ausblenden]].
+
+> Danach: Sind alle Fragen erledigt, kommt von selbst der nächste Patient.
+
+> Achtung: Jeder Hinweis ist nur eine Frage. Tragen Sie nur ein, was gemacht und dokumentiert ist.
+
+- **Gestrichen:** Diese Ziffern gehen nach den Regeln nicht zusammen.
+- **Nachtrag:** Diese Ziffer steht sonst da und fehlt diesmal.
+- **Prüfen:** Ziffer und Diagnose passen nicht zusammen.
+- **Potenzial:** Alter, Diagnose oder Abstand passen zu einer Leistung. Ob sie nötig war und gemacht wurde, wissen nur Sie.
+- **Geprüft:** Das gilt für den jetzigen Stand. Kommt eine Ziffer dazu, kann die Frage wieder erscheinen.
+- **Ausblenden:** Das gilt bis zum Ende des Quartals. Bei „Potenzial“ geht auch „für immer“.
+- **Aufgabe:** Der Text nennt nur ein kurzes Zeichen statt des Namens. Geben Sie es links in die Suche ein, dann sehen Sie den Patienten.
+
+## Offene Hinweise je Regel {#jeregel}
+Unter [[Je Regel]] steht jede Frage einmal, mit Zahl der Patienten und Betrag. Ein Klick auf den Kopf einer Spalte sortiert, ein Klick auf die Frage zeigt die Patienten.
+
+Darunter stehen Ziffern, die Sie noch nie abgerechnet haben, mit Voraussetzung und Quelle. Machen Sie eine Leistung nicht, blendet das Kreuz [[Machen wir nicht]] sie aus. Zurückholen geht auf derselben Seite.
+
+## Fenster „Offene Ziffern“ am PC {#fenster}
+Ein Klick in der geöffneten Akte in T2med zeigt rechts unten am PC die offenen Fragen zu diesem Patienten. Ein Browser öffnet sich dafür nicht.
+
+#### Einmal einrichten
+Ein Admin schaltet GDT für die Auswertung ein: [Einrichtung → T2med → Zugang je Modul](/verwaltung/t2med?reiter=zugang). Danach importiert er die Gerätedatei „Offene Ziffern“ in T2med.
+
+#### In Praxisherz anmelden
+Melden Sie sich an diesem PC im Browser an und lassen Sie die Seite offen. Sie brauchen das Recht „Hinweise je Patient“.
+
+#### In T2med klicken
+Öffnen Sie die Akte und klicken Sie auf „Offene Ziffern“.
+
+> Danach: Oben steht „Heute ansprechen“, darunter „Zur Abrechnung“. [[In Praxisherz öffnen]] zeigt alles zum Patienten.
+
+> Achtung: Das Fenster kennt nur den Stand der letzten Datensicherung. Was heute eingetragen wurde, fehlt noch.
+
+- **Es geht von selbst zu:** nach 60 Sekunden, beim Abmelden, beim Sperren und beim nächsten Aufruf aus T2med.
+- **Bitte in Praxisherz anmelden:** An diesem PC ist niemand angemeldet, oder die Seite ist länger als 5 Minuten zu.
+- **Nächster Patient in T2med:** Das merkt Praxisherz nicht. Schließen Sie das Fenster dann selbst oder klicken Sie neu.
+- **Ohne Klick:** Auf Wunsch kommt das Fenster auch, wenn ein Patient aus T2med in Praxisherz geöffnet wird oder im Kalender „Ist da“ geklickt wird. Ein Admin wählt das unter [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#fenster).
+
+## Ziffern suchen und Listen {#ziffernsuche}
+Unter [[Ziffern suchen]] sehen Sie, bei wem eine Leistung in diesem Quartal noch nicht steht. Wählen Sie eine Gruppe wie „Geriatrie“ oder geben Sie eigene Ziffern ein. Häufige Suchen können Sie sich merken. Unter „Impfungen“ sehen Sie, bei wem in Ihrer Praxis keine Ziffer steht. Geimpft wurde vielleicht woanders.
+
+Bei [[Zuschläge]] → [[Vorhaltepauschale]] führt ein Klick unter einer Voraussetzung zu den Patienten mit genau diesen Ziffern.
+
+Unter [[Listen]] stehen Chroniker, HZV-Patienten ohne Kontakt, mögliche HZV-Patienten, alte DMP-Dokumentationen und „Palliativ offen“.
+
+- **Noch ein Kontakt nötig:** Die Vorquartale reichen, in diesem fehlt noch etwas.
+- **Nicht da:** Sonst regelmäßig da, in diesem Quartal noch nicht.
+- **Ziffer fehlt:** War da, die Chronikerziffer steht noch nicht.
+- **Bitte prüfen:** Die Ziffer steht, die Voraussetzungen sind nicht zu sehen.
+
+**Palliativ:** Wählen Sie in der Ziffernsuche „Palliativ“, dann [[Palliativ geführt]] oder [[Noch nicht palliativ]]. Die zweite Liste zeigt nur Patienten mit einer schweren Dauererkrankung. Ob jemand palliativ ist, entscheidet nur der Arzt. Sagen Sie am Patienten [[Nein, nicht palliativ]], fragt Praxisherz zwölf Monate nicht mehr, außer es kommt eine neue Dauerdiagnose dazu.
+
+Die Chroniker lassen sich drucken und als Tabelle speichern.
+
+> Achtung: Bestellen Sie niemanden nur wegen einer Ziffer ein.
+
+## Regeln der Hinweise {#regeln}
+Unter [[Regeln]] steht jede Frage mit ihrer Quelle. Bei manchen steht „Nicht prüfbar“ mit dem Grund. Ein Admin kann Regeln ausschalten und die Genehmigungen der Praxis eintragen.
+
+## Vergleich mit der Fachgruppe {#fachgruppe}
+Unter [[Ziffern]] → [[Vergleich]] sehen Sie, wie oft Sie eine Ziffer im Vergleich zu anderen Hausarztpraxen abrechnen. Das gilt nur für die KV.
+
+#### PDFs der Prüfungsstelle einlesen
+Laden Sie im Portal der Prüfungsstelle Ärzte Bayern die Häufigkeitsstatistik (HW0021) und die Gesamtübersicht (HW0024) herunter. Ziehen Sie beide unter [[Einlesen]] in das Feld. Das Quartal steht in der Datei.
+
+> Danach: Unter „Prüfungsstelle“ stehen beide Dateien. Praxisherz übernimmt nur Zahlen, keine Namen und keine LANR oder BSNR.
+
+> Klappt nicht: Stimmt eine Summe nicht oder fehlt eine Seite, übernimmt Praxisherz nichts. Laden Sie die Datei noch einmal herunter. Ein Scan geht nicht.
+
+#### Warnfarben lesen
+- **Rot:** Alle bekannten Punkte treffen zu, nach denen eine Praxis auf die Auswahlliste der Wirtschaftlichkeitsprüfung kommen kann. Bei einer Ziffer: mindestens 200 % über der Fachgruppe, mehr als 2.500 Euro, und mindestens die Hälfte der Praxen rechnet sie ab. Bei einer Leistungsgruppe: mindestens 60 % und 10.000 Euro.
+- **Gelb:** Sie sind kurz davor. Ein Admin kann Gelb unter „Einstellungen → Übersicht“ noch früher kommen lassen.
+- **Keine Farbe:** Keine der bekannten Schwellen ist erreicht. Es kann auch andere Gründe für eine Prüfung geben.
+- **Geschätzt:** Für dieses Quartal fehlt die Statistik der Prüfungsstelle. Praxisherz nimmt die Fachgruppe aus dem nächsten Quartal, das da ist.
+- **Bund:** Hier gibt es nur einen bundesweiten Wert. Rot wird es damit nie.
+- **Noch x bis Gelb, noch y bis Rot:** Das steht im laufenden Quartal und ist hochgerechnet.
+- **Je 100 mit Pauschale:** Eine eigene Rechnung von Praxisherz, hilfreich bei vielen HZV-Patienten. Die Prüfungsstelle rechnet nicht so.
+
+> Achtung: Öfter oder seltener als andere heißt nicht richtig oder falsch. Rechnen Sie nur ab, was gemacht wurde und nötig war.
+
+## Grenzen einzeln ansehen {#grenzen}
+Unter [[Ziffern]] → [[Grenzen]] wählen Sie oben, was Sie ansehen möchten: Gespräche 03230, Psychosomatik 35100 oder 35110, Psychosomatik AOK, Video oder Prüfzeit. Sie sehen den Stand der Praxis, acht Quartale und was zur Leistung gehört.
+
+- **Je Arzt:** Das sieht nur, wer das Recht „Zahlen je Arzt“ hat. Die meisten Grenzen gelten für die ganze Praxis; die Zahlen je Arzt sind dann nur zur Information.
+- **35100 und 35110:** Bei der KV gibt es keine feste Höchstzahl. Deshalb steht dort der Vergleich mit der Fachgruppe.
+- **Prüfzeit:** Sie gilt je Arzt. Je Arzt zeigt Praxisherz sie nur, wenn ein Admin das eingeschaltet hat.
+
+## Die Übersicht: acht Quartale auf einen Blick {#uebersicht}
+Oben stehen die vier wichtigsten Zahlen der Praxis, nie der Name eines Patienten. Ein Klick auf eine Kachel zeigt ihren Verlauf über acht Quartale; die gestrichelte Linie ist jeweils das Jahr davor. Weitere Zahlen wie Chroniker oder Gespräche wählen Sie unter dem Diagramm. Mit [[Tabelle]] sehen Sie alle Zahlen nebeneinander. Die Wahl merkt sich der Browser.
+
+- **Je Kassenpatient:** KV und HZV zusammen, geteilt durch alle Kassenpatienten. Wer in beidem vorkommt, zählt einmal. Daneben stehen KV je Fall und HZV je Patient.
+- **Fachgruppe:** ein veröffentlichter Durchschnitt aus Bayern, siehe [Vergleich](#fachgruppe). „Je Arzt“ heißt: Teilen Sie Ihre Fälle durch die Zahl Ihrer Ärzte.
+- **HZV-Anteil:** Wie viele Ihrer Kassenpatienten im Quartal über die HZV abgerechnet wurden.
+- **Fehlt:** Diese Zahl steht nicht in den Dateien. Sie kommt mit der [T2med-Sicherung](#sicherung) von selbst. Ein Admin kann sie sonst unter „Zuschläge → Zahlen zum Quartal“ eintragen. Praxisherz schreibt nie eine 0, wenn etwas fehlt.
+- **Vergleich mit dem Vorjahr:** Steht keiner da, ist ein Quartal nicht ganz da, oder die Zahlen kommen aus verschiedenen Quellen.
+
+Ist eine Schwelle der Prüfvereinbarung überschritten, steht ganz oben ein roter Kasten. Gelb steht als Satz bei den Grenzen.
+
+#### Abrechnung prüfen
+Vier Zeilen, je nach KV, HZV und Privat: Nachtrag, Bitte prüfen, Wird gestrichen, Potenziale. Ein Klick auf eine Zahl zeigt die Patienten dazu. Beträge sind geschätzt. Tritt eine Ziffer an die Stelle einer anderen, zählt nur der Unterschied; ist deren Betrag nicht bekannt, steht dort keiner. Bei Potenzialen steht nie ein Betrag, denn ob die Leistung nötig ist, entscheidet der Arzt. Unten auf der Seite steht dasselbe [je Regel](#jeregel). Sie sehen beides nur mit dem Recht für die Hinweise je Patient.
+
+#### EBM, HZV und GOÄ
+Je Bereich eine kleine Linie über acht Quartale, gestrichelt das Jahr davor. Jede Linie hat ihren eigenen Maßstab; vergleichen Sie den Verlauf, nicht die Höhe.
+
+#### Prüfzeit je Tag {#pruefkalender}
+Ein Kalender mit den Stunden, die Ihre KV-Ziffern an jedem Tag nach den Prüfzeiten im EBM ergeben, für die ganze Praxis. Je dunkler, desto mehr. Gelb mit „!“ sind Tage mit mehr als 12 Stunden je Arztstelle. Die Zahl der Ärzte trägt ein Admin in den Einstellungen ein. Es ist eine Näherung und kein Vorwurf.
+
+#### Alter der Patienten {#alter}
+Links Frauen, rechts Männer, jeder Patient einmal im Quartal. Gruppen unter fünf Patienten stehen nur als „unter 5“ da. Kalender und Alter gibt es nur mit dem Schalter „Hinweise je Patient“. Hat T2med für das gewählte Quartal nichts geliefert, stehen dort die Zahlen des laufenden Quartals, mit Namen des Quartals.
+
+#### Grenzen im Quartal
+Hier sehen Sie, wie viele Gespräche 03230 die KV noch bezahlt, wie weit Sie bei der Psychosomatik der AOK Bayern sind und wie viele Stunden Ihre Ziffern nach den Prüfzeiten der KV ergeben. Alles sind Näherungen. „Auffällig“ heißt nur, dass die KV genauer nachfragen kann, nicht dass etwas falsch ist. Ob ein Gespräch nötig ist, entscheidet nie die Zahl der freien Plätze. Ein Klick auf den Namen öffnet die [einzelne Grenze](#grenzen).
+
+#### Vorher und nachher vergleichen
+Haben Sie etwas Neues eingeführt? Klicken Sie auf [[Vorher und nachher vergleichen]], schreiben Sie kurz, was es ist, und wählen Sie das Quartal. Im Diagramm steht dann ein Strich, darunter der Vergleich mit denselben Quartalen im Jahr davor. Ob die Neuerung der Grund ist, zeigt die Zahl nicht.
+
+#### Vergleich mit anderen Hausarztpraxen
+Der Vergleichswert ist ein veröffentlichter Durchschnitt und älter als Ihre Zahlen. Das Quartal steht dabei. Haben Sie einen neueren Wert aus Ihrem Honorarbescheid, trägt ihn ein Admin unter „Einstellungen → Übersicht“ ein. Dann gilt Ihrer.
+
+#### Beträge ausblenden
+Der Schalter oben nimmt alle Eurobeträge weg, zum Beispiel wenn jemand mit auf den Bildschirm schaut. Er gilt nur in diesem Browser. Soll jemand die Beträge nie sehen, nehmen Sie der Person das Recht „Geldbeträge der Praxis sehen“. Genauso gibt es ein Recht für „Zahlen je Arzt“.
+
+#### Excel und PDF
+Die beiden runden Knöpfe oben speichern die Tabelle. Sind die Beträge ausgeblendet, fehlen sie auch dort.
+
+## Was die Hinweise auf der Übersicht bedeuten {#hinweise}
 Ein Hinweis heißt nur: Diese Zahl hat sich deutlich geändert. Den Grund zeigt sie nicht. In T2med sehen Sie in der Statistik per Doppelklick auf die Anzahl, bei welchen Patienten die Ziffer steht.
 
 - **Vergleich:** Verglichen wird mit demselben Quartal im Vorjahr. Fehlt es, nimmt Praxisherz das Quartal davor. Dann schwankt manches schon wegen der Jahreszeit.
@@ -83,7 +251,22 @@ Ab zwei erfüllten Voraussetzungen gibt es einen Zuschlag, ab acht einen höhere
 
 Praxisherz zählt nur, was in der Statistik steht. Eintragen dürfen Sie nur, was wirklich erbracht wurde und für den Patienten nötig war.
 
+## Regelpakete: Bundesland und HZV-Verträge {#regelpakete}
+Die Regeln und Beträge stecken in Paketen: eines für ganz Deutschland, eines für Ihre KV, eines je HZV-Vertrag. Unter [[Einstellungen]] → „Regelpakete“ sieht ein Admin, was gilt, mit Stand und Quelle.
+
+- **Bundesland:** Es kommt aus Praxis → Öffnungszeiten, Feiertage. Ändert es sich dort, fragt Praxisherz erst nach. Bis dahin gilt das alte.
+- **HZV-Verträge:** Wählen Sie, welche für Ihre Praxis gelten. Vorgewählt sind die, die in Ihren Zahlen vorkommen.
+- **Kein Paket für Ihr Land:** Dann gelten nur die bundesweiten Regeln. Zuschläge, Warnfarben und HZV-Hinweise fehlen. Die Summe der HZV sehen Sie trotzdem.
+
+Dieselbe Ziffer kann in jedem Vertrag etwas anderes heißen und kosten. Praxisherz nimmt Namen und Betrag deshalb nur aus dem Vertrag, zu dem sie gehört.
+
 ## Was gespeichert wird {#daten}
 Gespeichert werden je Ziffer nur Anzahl und Summe und wie oft jeder Arzt sie eingetragen hat. Die Datei selbst bleibt nicht auf dem Server. Eine Datei mit Angaben zu Patienten lehnt Praxisherz ab. LANR und BSNR übernimmt es nicht.
 
+**Hinweise je Patient:** Sind sie eingeschaltet, speichert Praxisherz je Patient Ziffern, Tage und einige Diagnosen, verschlüsselt und nur den letzten Stand. Namen kommen erst beim Anzeigen dazu. Nach 30 Tagen ohne neue Sicherung und beim Ausschalten wird alles gelöscht. In der Datensicherung ist es nicht enthalten.
+
 Zahlen je Benutzer, also auch je MFA, sind ausgeschaltet. Das wäre eine Leistungskontrolle von Beschäftigten. Wer sie einschaltet, sollte das vorher im Team klären.
+
+Auch die Prüfzeit je Arzt ist ausgeschaltet. Ist sie an, kommt aus der Sicherung je Arzt die Zahl der Tage mit mehr als 12 Stunden dazu. Beim Ausschalten wird das sofort gelöscht.
+
+Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.

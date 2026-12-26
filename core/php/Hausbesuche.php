@@ -14,7 +14,7 @@ namespace Praxisherz\Core;
  * Protokolle, Hinweise der Startseite und die Datei für das Modul Aufgaben enthalten nur Zahlen.
  */
 final class Hausbesuche {
-    private const FASSUNG = 6;         // 2 = Orte (Entfernung), 3 = Angaben zum Wohnen, 4 = Ziffern, 5 = Berichte vom Handy (Handyberichte)
+    private const FASSUNG = 7;         // 2 = Orte (Entfernung), 3 = Angaben zum Wohnen, 4 = Ziffern, 5 = Berichte vom Handy (Handyberichte), 6 = Dokumentation des Besuchs, 7 = HZV-Teilnahme und Chronisch aus der Datensicherung
     public const GRUND_MAX = 300;
     public const DANACH_MAX = 300;
     public const MITNEHMEN_MAX = 40;        // Zeichen je Eintrag
@@ -64,6 +64,7 @@ final class Hausbesuche {
             if ($da < 5) Handyberichte::anlegen($this->pdo);
             // Dokumentation des Besuchs für die Akte
             if ($da < 6) Besuchsdoku::anlegen($this->pdo);
+            if ($da < 7) Besuchsdaten::teilnahmeAnlegen($this->pdo);
             if ($da < self::FASSUNG) $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
         });
     }

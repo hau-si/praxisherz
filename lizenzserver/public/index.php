@@ -111,10 +111,12 @@ try {
         $name = ltrim($dl, '/');
         if (isset(Quelle::DOWNLOADS[$name]) && in_array($methode, ['GET', 'HEAD'], true)) {
             // Bremse gegen Dauerschleifen: höchstens 10 Downloads je Adresse und Stunde (Adresse nur gehasht).
-            if (!$lizenzen->erlaubt('dl:' . $ip, 10, 3600)) json(429, ['fehler' => 'Zu viele Downloads. Bitte in einer Stunde erneut versuchen.']);
+            // Auch bloße Nachfragen (HEAD) kosten hier eine Anfrage bei GitHub: eigene, etwas höhere Grenze.
+            $bremse = $methode === 'HEAD' ? 'dh:' . $ip : 'dl:' . $ip;
+            if (!$lizenzen->erlaubt($bremse, $methode === 'HEAD' ? 30 : 10, 3600)) json(429, ['fehler' => 'Zu viele Downloads. Bitte in einer Stunde erneut versuchen.']);
             // Direkt von GitHub (kurzlebige, signierte Adresse; geht auch bei privatem Repository): kein Zwischenspeicher, keine Zeitüberschreitung.
+            $lizenzen->merken($bremse);
             $adresse = $quelle->downloadAdresse($name);
-            if ($methode === 'GET') $lizenzen->merken('dl:' . $ip);
             if ($adresse !== null) {
                 header('Location: ' . $adresse, true, 302);
                 header('Cache-Control: no-store');

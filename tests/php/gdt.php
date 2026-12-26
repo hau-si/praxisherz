@@ -260,7 +260,14 @@ function test_agent_ergebnisse(): void {
     check($ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.1'], $bauen) === [] && count(glob("$dir/sono/gdt-*.json")) === 1, 'fremder Arbeitsplatz bekommt nichts');
     $schreiben('');
     $r = $ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.1'], $bauen);
-    check(count($r) === 1 && $r[0]['typ'] === 'gdt2' && $r[0]['modul'] === 'sono' && count(glob("$dir/sono/gdt-*.json")) === 1, 'Ergebnis ohne Arbeitsplatz an den nächsten Agent');
+    check($r === [] && count(glob("$dir/sono/gdt-*.json")) === 2, 'mehrere Arbeitsplätze: Ergebnis ohne Arbeitsplatz bekommt keiner');
+    $gemeldet = [];
+    $ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.1'], $bauen, null, static function (string $m, string $d, string $g) use (&$gemeldet): void { $gemeldet[] = $g; });
+    check(count($gemeldet) === 1 && str_contains($gemeldet[0], 'nicht bekannt'), 'es wird gemeldet');
+    $env->db->query('DELETE FROM arbeitsplaetze WHERE id=?', [$b]);
+    $r = $ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.1'], $bauen);
+    check(count($r) === 1 && $r[0]['typ'] === 'gdt2' && $r[0]['modul'] === 'sono' && count(glob("$dir/sono/gdt-*.json")) === 1, 'Ergebnis ohne Arbeitsplatz an den einzigen Agent');
+    $env->db->query('INSERT INTO arbeitsplaetze(id,name,rechner,system,token_hash,erstellt) VALUES(?,?,?,?,?,?)', [$b, 'PC b', 'PC', 'windows', hash('sha256', $b), time()]);
     $r2 = $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], $bauen);
     check(count($r2) === 1 && !glob("$dir/sono/gdt-*.json"), 'Ergebnis an seinen Arbeitsplatz');
     // Liegt die vorige Datei noch bei T2med: Auftrag wartet und kommt nach 30 Sekunden wieder.
@@ -310,13 +317,13 @@ function test_agent_ergebnisse(): void {
     $gemeldet = [];
     $melden = static function (string $m, string $d, string $g) use (&$gemeldet): void { $gemeldet[] = "$m|$g"; };
     file_put_contents("$dir/sono/gdt-" . str_repeat('d', 16) . '.json', '{kaputt');
-    $schreiben('');
+    $schreiben($b);
     $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], static fn() => null, null, $melden);
     check(in_array('sono|unlesbar', $gemeldet, true) && in_array('sono|verworfen: Modul ist nicht auf dem Zugang GDT', $gemeldet, true), 'Verworfenes gemeldet: ' . json_encode($gemeldet));
     // Ordner ohne Schreibrecht (wie früher unter ProtectSystem=strict): Datei bleibt, wird gemeldet, nichts an den Agent.
     if (posix_geteuid() !== 0) {
         $gemeldet = [];
-        $schreiben('');
+        $schreiben($b);
         chmod("$dir/sono", 0550);
         $r = $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], $bauen, null, $melden);
         chmod("$dir/sono", 0770);

@@ -41,6 +41,7 @@ final class Erinnerung {
     public const UNSICHER = 'Patient ist noch nicht geprüft';
     public const KURZFRISTIG = 'Termin war kurzfristig';
     public const SPAET = 'war dafür zu spät';
+    public const SICHERUNG = 'war fällig, als die Daten aus einer Sicherung kamen';
     public const ZU = 'Praxis hat dann geschlossen';
     public const KLAEREN = 'Termin ist noch zu klären';
 
@@ -92,11 +93,13 @@ final class Erinnerung {
      */
     private static function plan(array $t, array $stufen, int $uhr, array $schon): array {
         $grund = self::KURZFRISTIG;
+        $halt = Sicherungshalt::faellig();
         rsort($stufen);
         foreach ($stufen as $s) {
             $ab = self::zeitpunkt((string)$t['tag'], $s, $uhr);
             $bis = min($ab + self::NACHHOLEN, (int)$t['beginn'] - self::VORHER);
             if (isset($schon[$s]) || $ab < (int)$t['vereinbart'] + self::KURZ) continue;
+            if ($ab <= $halt) { $grund = self::SICHERUNG; continue; }                                    // ging vielleicht schon hinaus: nie noch einmal, nie gesammelt nachholen
             if (Zeit::jetzt() <= $bis) return ['stufe' => $s, 'ab' => $ab, 'bis' => $bis, 'grund' => ''];
             $grund = self::SPAET;
         }
@@ -232,7 +235,7 @@ final class Erinnerung {
             if ($t && isset($o[$t['terminart']])) foreach (self::TAGE as $wahl => [$stufen]) {
                 $l = self::lage($k, $t, $stufen);
                 if (in_array($l['grund'], [self::ZU, self::KLAEREN], true)) continue;                                               // steht unter „Termine klären“
-                $o[$t['terminart']][$wahl][match (true) { in_array($l['art'], ['geplant', 'verschickt'], true) => 'ja', in_array($l['grund'], [self::FRAGE, self::NEIN], true) || $l['art'] === 'gemeldet' => 'einw', in_array($l['grund'], [self::KURZFRISTIG, self::SPAET], true) => 'zeit', default => 'ohne' }]++;
+                $o[$t['terminart']][$wahl][match (true) { in_array($l['art'], ['geplant', 'verschickt'], true) => 'ja', in_array($l['grund'], [self::FRAGE, self::NEIN], true) || $l['art'] === 'gemeldet' => 'einw', in_array($l['grund'], [self::KURZFRISTIG, self::SPAET, self::SICHERUNG], true) => 'zeit', default => 'ohne' }]++;
             }
         }
         return $o;

@@ -1,0 +1,50 @@
+{
+ "format": 2,
+ "art": "bund",
+ "fach": ["hausarzt"],
+ "name": "EBM und GOÄ, Hausarzt",
+ "fachname": "Hausarzt",
+ "fassung": 1,
+ "von": "2027-1",
+ "geprueft_bis": "2027-1",
+ "geprueft_am": "2026-12-25",
+ "modul_ab": "0.1.0-beta.1",
+ "braucht": {},
+ "quellen": {
+  "ebm": {"name": "EBM, Ausgabe 1. Quartal 2027 (22.12.2026)", "url": "https://www.kbv.de/documents/praxis/abrechnung/ebm/2027-1-ebm.pdf"},
+  "porto": {"name": "Bewertungsausschuss, 866. Sitzung (Porto 2027)", "url": "https://www.kbv.de/documents/infothek/rechtsquellen/bewertungsausschuss/ebm/2027/ba-866-porto.pdf"}
+ },
+ "betraege": {
+  "porto": {"name": "Höchstwert Porto (40110, 40111) je Arzt", "wert": 9.2, "einheit": "€", "quelle": "porto", "sicher": "belegt"}
+ },
+ "posten": [
+  {"id": "03040", "gruppe": "Vorhaltepauschale", "ziffer": "03040", "name": "Vorhaltepauschale", "art": "grund", "basis": "VP", "punkte": 128, "klein": -13, "gross": 9, "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03041", "gruppe": "Vorhaltepauschale", "ziffer": "03041 / 03042", "name": "Zuschlag nach den Voraussetzungen", "art": "zuschlag", "basis": "VP", "punkte": [10, 30], "ziffern": ["03041", "03042"], "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03043", "gruppe": "Vorhaltepauschale", "ziffer": "03043", "name": "Vorhaltung zur Versorgungspauschale", "art": "grund", "basis": "VS", "punkte": 179, "klein": -18, "gross": 13, "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03044", "gruppe": "Vorhaltepauschale", "ziffer": "03044 / 03045", "name": "Zuschlag nach den Voraussetzungen", "art": "zuschlag", "basis": "VS", "punkte": [14, 42], "ziffern": ["03044", "03045"], "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03046", "gruppe": "Vorhaltepauschale", "ziffer": "03046", "name": "Vorhaltung im Folgequartal", "art": "fest", "basis": "VF", "punkte": 77, "quelle": "ebm", "sicher": "belegt"},
+  {"id": "video1", "gruppe": "Vorhaltepauschale", "ziffer": "", "name": "Abschlag für Fälle nur mit Video auf 03040 bis 03042", "art": "video", "von": ["03040", "03041"], "prozent": 20, "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "03060", "gruppe": "Weitere Zuschläge", "ziffer": "03060 / 03061", "name": "NäPa-Zuschlag", "art": "napa", "ziffern": ["03060", "03061"], "punkte": {"VP": 34, "VS": 48}, "hoechst": 23800, "hzv": 34, "schalter": "napa", "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03064", "gruppe": "Weitere Zuschläge", "ziffer": "03064", "name": "Zuschlag zum NäPa-Besuch (03062)", "art": "je", "zaehler": ["03062"], "punkte": 20, "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03065", "gruppe": "Weitere Zuschläge", "ziffer": "03065", "name": "Zuschlag zum NäPa-Mitbesuch (03063)", "art": "je", "zaehler": ["03063"], "punkte": 14, "quelle": "ebm", "sicher": "belegt"},
+  {"id": "03222", "gruppe": "Weitere Zuschläge", "ziffer": "03222", "name": "Zuschlag zur Chronikerpauschale (03220)", "art": "je", "zaehler": ["03220"], "minus": ["03362", "01630"], "punkte": 10, "hinweis": "Abgezogen sind 03362 und 01630, weil der Zuschlag daneben nicht gezahlt wird.", "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "01452", "gruppe": "Weitere Zuschläge", "ziffer": "01452", "name": "Zuschlag für Videofälle bekannter Patienten", "art": "je", "zaehler": ["88220"], "punkte": 30, "schalter": "video_bekannt", "hinweis": "Obergrenze: zählt nur für bekannte Patienten.", "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "01942", "gruppe": "Weitere Zuschläge", "ziffer": "01942", "name": "Zuschlag zur RSV-Prophylaxe (01941)", "art": "je", "zaehler": ["01941"], "punkte": 34, "schalter": "rsv", "hinweis": "Entfällt, wenn der Antikörper über den Sprechstundenbedarf bezogen werden kann.", "quelle": "ebm", "sicher": "unsicher"},
+  {"id": "32001", "gruppe": "Weitere Zuschläge", "ziffer": "32001", "name": "Laborbonus", "art": "labor", "punkte": 19, "voll": 1.42, "null": 3.37, "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "video2", "gruppe": "Abzüge und Höchstwerte", "ziffer": "", "name": "Abschlag für Fälle nur mit Video auf 03000 bis 03005", "art": "video_pauschale", "prozent": 20, "schalter": "videoabschlag", "hinweis": "Gerechnet, als hätten alle diese Fälle eine Versichertenpauschale. Ob T2med schon gekürzt hat, sagt die Datei nicht.", "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "d01450", "gruppe": "Abzüge und Höchstwerte", "ziffer": "01450", "name": "Höchstwert Videozuschlag, 700 Punkte je Arzt", "art": "deckel_punkte", "zaehler": ["01450"], "punkte": 700, "je": "arzt", "quelle": "ebm", "sicher": "belegt"},
+  {"id": "d03230", "gruppe": "Abzüge und Höchstwerte", "ziffer": "03230", "name": "Höchstwert Gespräch, 64 Punkte je Fall", "art": "deckel_punkte", "zaehler": ["03230"], "punkte": 64, "je": "fall", "quelle": "ebm", "sicher": "naeherung"},
+  {"id": "dporto", "gruppe": "Abzüge und Höchstwerte", "ziffer": "40110 / 40111", "name": "Höchstwert Porto", "art": "deckel_euro", "zaehler": ["40110", "40111"], "betrag": "porto", "quelle": "porto", "sicher": "belegt"}
+ ],
+ "nicht": [
+  ["01450, 03062, 03103, 03220, 03221, 03230, 40128", "stehen schon mit Betrag in der Datei"],
+  ["03010 Terminzuschlag", "ist seit dem 01.01.2027 gestrichen"],
+  ["01647, 01648 (ePA)", "sind seit dem 01.01.2027 gestrichen"],
+  ["01700, 01701 Laborgrundpauschale", "gilt nur für Laborärzte und bestimmte Auftragsleistungen"],
+  ["Aufschlag für Gemeinschaftspraxen", "gerechnet wird wie für eine Einzelpraxis"],
+  ["Schwerpunktpraxen (Diabetes, HIV, Substitution)", "eigene Regeln bei der Vorhaltepauschale"],
+  ["03040 neben 03030", "zählt zur Hälfte; wie oft, zeigt die Statistik nicht"],
+  ["Kein 03040 bei bestimmten fachärztlichen Leistungen", "die Statistik zeigt keine einzelnen Fälle"],
+  ["Quotierung der übrigen Leistungen", "die Höhe steht erst im Honorarbescheid"]
+ ]
+}

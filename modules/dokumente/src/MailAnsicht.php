@@ -145,6 +145,7 @@ final class MailAnsicht extends Ansicht {
                 $o .= '<li>' . self::ico('pdf') . '<a href="' . dk_h(self::u('/emails/anhang/' . $id . '/' . $nr . '.pdf')) . '" target="_blank" rel="noopener">' . dk_h((string)($a['name'] ?? "Anhang $nr")) . '</a> <small class="muted">'
                     . (int)($a['seiten'] ?? 0) . ' S., ' . dk_h(self::groesse((int)($a['groesse'] ?? 0))) . '</small>'
                     . (($a['rechnung'] ?? false) === true ? ' <span class="tag" title="Mit Rechnungsdaten für die Buchhaltung. In den Rechnungsausgang geht das Original.">E-Rechnung</span>' : '')
+                    . (($a['ungeprueft'] ?? false) === true ? ' <span class="tag err" title="Der Virenschutz des Servers antwortete nicht, als diese E-Mail kam. Bitte nur öffnen, wenn Sie den Absender kennen.">Nicht auf Viren geprüft</span>' : '')
                     . (($a['sauber'] ?? true) === false ? ' <span class="tag warn" title="Praxisherz konnte diese PDF nicht neu schreiben (zum Beispiel mit Kennwort geschützt). Bitte nur öffnen, wenn Sie den Absender kennen.">Nicht bereinigt</span>' : '')
                     . ($mfa && $d['status'] !== 'papierkorb' ? self::form('mail-anhang', $id, '<input type="hidden" name="nr" value="' . $nr . '"><button class="dk-link" title="Legt den Anhang als eigenes Dokument in den Posteingang (Aufbereitung, KI, In die Akte).">in den Posteingang</button>', 'inline') : '') . '</li>';
             }

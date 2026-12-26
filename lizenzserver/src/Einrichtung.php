@@ -108,6 +108,27 @@ final class Einrichtung {
 
     private static function h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
+    /** Einrichtungscode prüfen und Fehlversuche zählen, beides unter einer Dateisperre: Gleichzeitige Versuche zählen einzeln. Nach dem zehnten falschen ist die Datei weg. */
+    private function codePruefen(string $eingabe): void {
+        $f = fopen($this->daten . '/einrichtung.versuche', 'c+');
+        if ($f === false || !flock($f, LOCK_EX)) throw new Fehler('Der Versuch lässt sich nicht vermerken. Bitte die Schreibrechte im Ordner „daten“ prüfen.');
+        try {
+            $code = (string)$this->code();
+            if ($code !== '' && hash_equals($code, self::normal($eingabe))) return;
+            $n = (int)stream_get_contents($f) + 1;
+            $voll = $n >= 10 || $code === '';
+            ftruncate($f, 0);
+            rewind($f);
+            fwrite($f, $voll ? '0' : (string)$n);
+            fflush($f);
+            if ($voll) @unlink($this->daten . '/' . self::DATEI);
+        } finally {
+            fclose($f);
+        }
+        if ($voll) throw new Fehler('Zu viele falsche Codes. Die Datei mit dem Einrichtungscode wurde gelöscht; bitte mit einem neuen Code erneut hochladen.');
+        throw new Fehler('Der Einrichtungscode stimmt nicht (Versuch ' . $n . ' von 10; danach wird die Datei gelöscht). Tipp: einen Code nur aus Buchstaben ohne Umlaute und Ziffern verwenden.');
+    }
+
     /** Seite /einrichten ausgeben. $config: bisherige Einstellungen oder null. */
     public function ausgeben(?array $config, string $basisPfad, string $methode, string $vorschlag): void {
         header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
@@ -124,17 +145,7 @@ final class Einrichtung {
         }
         if ($methode === 'POST') {
             try {
-                if (!hash_equals($code, self::normal((string)($_POST['code'] ?? '')))) {
-                    $zaehler = $this->daten . '/einrichtung.versuche';
-                    $n = (int)@file_get_contents($zaehler) + 1;
-                    if ($n >= 10) {
-                        @unlink($this->daten . '/' . self::DATEI);
-                        @unlink($zaehler);
-                        throw new Fehler('Zu viele falsche Codes. Die Datei mit dem Einrichtungscode wurde gelöscht; bitte mit einem neuen Code erneut hochladen.');
-                    }
-                    file_put_contents($zaehler, (string)$n);
-                    throw new Fehler('Der Einrichtungscode stimmt nicht (Versuch ' . $n . ' von 10; danach wird die Datei gelöscht). Die Datei enthält ' . mb_strlen($code) . ' Zeichen. Tipp: einen Code nur aus Buchstaben ohne Umlaute und Ziffern verwenden.');
-                }
+                $this->codePruefen((string)($_POST['code'] ?? ''));
                 if ((string)($_POST['passwort'] ?? '') !== (string)($_POST['passwort2'] ?? '')) throw new Fehler('Die beiden Passwörter stimmen nicht überein.');
                 $neu = $this->speichern($config ?? [], (string)($_POST['passwort'] ?? ''), trim((string)($_POST['repo'] ?? '')), trim((string)($_POST['token'] ?? '')), trim((string)($_POST['adresse'] ?? '')),
                     isset($_POST['zahlung']) ? (string)$_POST['zahlung'] : null);

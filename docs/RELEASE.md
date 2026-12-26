@@ -1,5 +1,42 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.497
+
+- **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh`. Grund: neue Wege für den Agent, neue Vorlage des Druckservers, neue Ordner zwischen den Modulen.
+- **Reihenfolge:** zuerst die Basis, dann die Module. Auswertung 0.1.0-beta.2 und Telefon 0.1.0-beta.221 lassen sich mit einer älteren Basis nicht installieren; die Seite Module sagt das (Schnittstelle für Module 21).
+- **Zahlen aus T2med:** Erst muss auf dem T2med-Server der Agent 2.31.0 laufen, danach die neue Zuordnungsdatei einspielen.
+- **Sonogerät nach dem Update prüfen:** Es kommen nur noch eingerichtete Geräte an. Gerätename und IP-Adresse stehen unter Sono → Einstellungen → Geräte.
+- **Auf dem Webspace aktualisieren:** Briefkasten 0.1.0-beta.31 und Lizenzserver 0.1.0-beta.24.
+- Zusammen aktualisieren: Auswertung 0.1.0-beta.2, Kalender 0.1.0-beta.11, Kasse 2.3.4-beta.169, Telefon 0.1.0-beta.221, Dokumente 0.1.0-beta.88, Fragebogen 0.1.0-beta.117, Homepage 0.1.0-beta.67 (Plugin 0.21.0), Sono 0.1.0-beta.64.
+- **Ab Werk aus:** alles, was etwas aus T2med liest, das Fenster „Offene Ziffern“ und das Abhaken in der Kasse.
+
+**Zahlen aus T2med (Einrichtung → T2med → Zahlen aus T2med)**
+
+- Der Praxisherz-Agent auf dem T2med-Server liest nachts eine fertige Datensicherung. An T2med ändert er nichts, die Sicherung bleibt dort. Vier Schalter: Summen, Patientenverzeichnis, Hinweise je Patient, Rechnungen. Eingeschaltet wird am T2med-Server und in Praxisherz, sonst kommt nichts.
+- **Patientenverzeichnis:** gleicht sich jede Nacht ab, auf Wunsch mit HZV-Vertrag und Sterbedatum. Fehlen plötzlich viele Patienten, hält es an und fragt nach. Verstorbene bekommen keine Nachrichten und Anrufe mehr.
+- **Pins:** Ein Admin wählt, welche Pins „nicht mehr bei uns“ bedeuten; vorher ist nichts angekreuzt. Von Hand geht es im Verzeichnis. Diese Patienten bekommen keinen Recall und keine Vorschläge; vereinbarte Termine, Rechnungen und Befunde laufen weiter.
+- **Rechnungen:** Nummer, Betrag, Datum und Zahlungsstand der Privatrechnungen der letzten 24 Monate, ohne Namen und Patientennummern.
+- **Fenster „Offene Ziffern“:** Ein Klick in T2med zeigt rechts unten am PC die Fragen zur Abrechnung dieses Patienten. Mit Patientendaten nur, wenn an diesem PC jemand mit dem Recht „Hinweise je Patient“ angemeldet ist; nach 60 Sekunden ist es weg.
+
+- **Bundesland für die Auswertung:** kommt aus Praxis → Öffnungszeiten → Feiertage.
+
+**Recall und Wiederherstellen**
+
+- **Nach dem Wiederherstellen einer Datensicherung** verschicken Recall und Kalender nichts von selbst, bis ein Admin bestätigt. Sonst ginge ein zweites Mal hinaus, was nach der Sicherung schon verschickt wurde. Der Hinweis mit dem Knopf steht auf der Startseite, unter Praxis → Recall und oben im Kalender. Der Recall hält auch an, wenn Sie unter Einrichtung → Updates zur vorigen Version zurückgehen.
+- Ändert Sono das Datum der Kontrolle, obwohl schon ein Termin vergeben ist, entsteht keine zweite Erinnerung. Wird der Termin abgesagt, gilt das neue Datum.
+- Patienten aus der Auswertung kommen als Auswahl an, mit Zahl und Grund, wenn jemand nicht übernommen wurde.
+
+**Sicherheit**
+
+- Eine ausgeschaltete Firewall steht rot auf der Startseite und unter Einrichtung, mit Erklärung.
+- Angaben zu Patienten gehen nur an den PC, der unter dieser Adresse verbunden ist. GDT-Ergebnisse ohne bekannten PC bleiben liegen und stehen im Protokoll.
+- Druckserver: Fertige Aufträge vergisst der Server nach einer Minute. Abbrechen kann einen Auftrag nur, wer ihn geschickt hat, oder die Verwaltung.
+- Nach der Anmeldung führt der Rückweg nur auf geprüfte Adressen.
+
+Auswertungen gelten ohne Gewähr auf Richtigkeit und Aktualität, ohne Haftung für eventuelle Schäden. Datenbanken: `patienten.sqlite` Fassung 14, Kasse Fassung 41, Sono Fassung 13, Auswertung Fassung 4, Fragebogen Fassung 24; umgestellt wird beim ersten Öffnen.
+
+Nicht geprüft: echtes T2med, Windows, Mac, VM, echte Geräte (Sonogerät, Telefon, Tablet, Drucker), Webspace. Gelesen wurde nur eine erfundene Datensicherung. Regeln und Beträge sind nicht fachlich, das Verfahren nicht rechtlich geprüft.
+
 ## 0.22.0-beta.496
 
 - **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh`. Grund: neue Dienste für Warteliste, Anrufe und Zettel, ein geänderter Dienst des Recalls, neue Ordner zwischen den Modulen und die neuen Grenzen des Systemprotokolls.

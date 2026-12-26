@@ -243,6 +243,15 @@ function test_gdt_kontext_und_platz(): void {
     PraxisherzRueckweg::ablegen(weg_modul($dir, true, true, false), weg_auftrag($f, $steht, ['kontext' => $g['kontext'], 'token' => '', 'daten' => "$dir/daten", 'patient' => [], 'platz' => $wirft]));
     $d = weg_dateien($dir)[0];
     check($d['platz'] === str_repeat('cd', 8) && $d['aktion'] === 'sono-archiv' && $d['patient']['nachname'] === 'Beispiel', 'an den PC des Auftrags');
+    // Auftrag über GDT ohne erkannten PC: an den PC, an dem die Person sitzt; ist auch der unbekannt, wird nichts geschrieben
+    $o = PraxisherzGdt::anlegen($k, "$dir/daten", ['gdt' => base64_encode("01380006302\r\n0133000" . "815\r\n0173101Beispiel\r\n0143102Erika\r\n017310312051985\r\n"), 'aktion' => 'sono']);
+    foreach (glob("$dir/erg/gdt-*.json") as $x) unlink($x);
+    $steht = [];
+    PraxisherzRueckweg::ablegen(weg_modul($dir, true, true, false), weg_auftrag($f, $steht, ['kontext' => $o['kontext'], 'token' => '', 'daten' => "$dir/daten", 'patient' => [], 'platz' => static fn(): string => str_repeat('ef', 8)]));
+    check(weg_dateien($dir)[0]['platz'] === str_repeat('ef', 8), 'Auftrag ohne PC: an den eigenen');
+    $steht = [];
+    try { PraxisherzRueckweg::ablegen(weg_modul($dir, true, true, false), weg_auftrag($f, $steht, ['kontext' => $o['kontext'], 'token' => '', 'daten' => "$dir/daten", 'patient' => [], 'platz' => $wirft])); check(false, 'ohne PC abgelegt'); }
+    catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'PC unbekannt') && weg_dateien($dir) === [], $e->getMessage()); }
     // Platz verlangt, aber unbekannt: nichts an irgendeinen PC
     $steht = [];
     try { PraxisherzRueckweg::ablegen(weg_modul($dir, true, true, false), weg_auftrag($f, $steht, ['bis' => 1, 'platz' => $wirft])); check(false, 'ohne PC abgelegt'); }

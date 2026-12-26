@@ -1,5 +1,11 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.24
+
+- Anmeldung, Einrichtung und Downloads: Versuche werden zuverlässiger gezählt.
+- Abgelaufene Lizenzen verwaltet nur der Server, zu dem sie gehören.
+- Muss auf dem Webspace aktualisiert werden. Nicht auf dem echten Webspace geprüft.
+
 ## 0.1.0-beta.23
 
 - Download-Seite: Menüweg zum Lizenzschlüssel (Einrichtung → Updates → Lizenz), Proxmox ab 8.3, Einleitung der fertigen VM ohne Lizenzabfrage. Muss auf dem Webspace aktualisiert werden.

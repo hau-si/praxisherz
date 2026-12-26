@@ -28,6 +28,9 @@ func kanalOeffnen(pfad string) (net.Listener, error) {
 
 func kanalVerbinden(pfad string) (net.Conn, error) { return net.Dial("unix", pfad) }
 
+// eigenePerson: Benutzerkennung dieses Programms, zu vergleichen mit personAmBildschirm.
+func eigenePerson() uint32 { return uint32(os.Getuid()) }
+
 // gegenstelle: Benutzerkennung des Programms am anderen Ende.
 func gegenstelle(c net.Conn) (uint32, bool) {
 	u, ok := c.(*net.UnixConn)

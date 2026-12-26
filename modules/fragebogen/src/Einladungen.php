@@ -388,17 +388,20 @@ final class Einladungen {
         Speicher::pdo()->prepare('UPDATE einladungen SET archiviert = ?, geaendert = ? WHERE id = ?')->execute([$an ? 1 : 0, time(), $id]);
     }
 
-    /** @return list<array> Einladungen eines Reiters, Neueste zuerst (ohne Antworten). */
-    public static function liste(string $reiter): array {
+    /** So viele Zeilen hat die Liste; ältere stehen auf der nächsten Seite. */
+    public const SEITE = 300;
+
+    /** @return list<array> Einladungen eines Reiters, Neueste zuerst (ohne Antworten), ab der Zeile $ab. */
+    public static function liste(string $reiter, int $ab = 0): array {
         if ($reiter === 'ohne') {
-            $s = Speicher::pdo()->prepare('SELECT * FROM einladungen WHERE vertretung = ? AND status = \'ausgefuellt\' ORDER BY ausgefuellt DESC LIMIT 300');
+            $s = Speicher::pdo()->prepare('SELECT * FROM einladungen WHERE vertretung = ? AND status = \'ausgefuellt\' ORDER BY ausgefuellt DESC, id LIMIT ' . self::SEITE . ' OFFSET ' . max(0, $ab));
             $s->execute([FesteLinks::MARKE]);
             return $s->fetchAll();
         }
         $archiv = $reiter === 'archiv';
         $st = $archiv ? array_merge(...array_values(self::STATUS)) : (self::STATUS[$reiter] ?? self::STATUS['ausgefuellt']);
         $s = Speicher::pdo()->prepare('SELECT id, bogen_id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler, tablet, warn, fest FROM einladungen WHERE vertretung = \'\' AND archiviert = '
-            . ($archiv ? '1' : '0') . ' AND status IN (' . implode(',', array_fill(0, count($st), '?')) . ') ORDER BY CASE status WHEN \'ausgefuellt\' THEN ausgefuellt WHEN \'abgelegt\' THEN abgelegt ELSE geaendert END DESC LIMIT 300');
+            . ($archiv ? '1' : '0') . ' AND status IN (' . implode(',', array_fill(0, count($st), '?')) . ') ORDER BY CASE status WHEN \'ausgefuellt\' THEN ausgefuellt WHEN \'abgelegt\' THEN abgelegt ELSE geaendert END DESC, id LIMIT ' . self::SEITE . ' OFFSET ' . max(0, $ab));
         $s->execute($st);
         return $s->fetchAll();
     }
@@ -712,6 +715,29 @@ final class Einladungen {
     }
 
     /**
+     * Verbindung trennen: vorher alles abholen, dann den Briefkasten leeren (offene Einladungen, Tablets, feste Links, Bewertung). Beim nächsten Verbinden gehen die noch gültigen
+     * Einladungen von selbst wieder hinaus. false = er war nicht erreichbar, getrennt ist trotzdem.
+     */
+    public static function trennen(\PraxisherzModul $k, string $praxis): bool {
+        $leer = !Postfach::eingerichtet();
+        $s = ['ok' => false];
+        for ($i = 0; !$leer && $i < 40; $i++) {      // bis nichts mehr nachkommt
+            $s = self::abgleichen($k, $praxis);
+            if (!$s['ok'] || $s['neu'] + $s['verworfen'] === 0) break;
+        }
+        if (!$leer && $s['ok']) {
+            // Der Briefkasten nennt, was dort noch unbeantwortet liegt. Eine Antwort, die gerade erst ankommt, fällt nicht darunter.
+            for ($weg = [], $i = 0; $i < 20; $i++) {
+                [$leer, $antwort] = Postfach::abgleich($k, ['neu' => [], 'weg' => $weg, 'tablets' => [], 'umfrage' => null, 'feste' => []]);
+                $weg = $leer && is_array($antwort['offen'] ?? null) ? array_slice(array_values(array_filter($antwort['offen'], 'is_string')), 0, 500) : [];
+                if (!$weg) break;
+            }
+        }
+        Postfach::trennen();
+        return $leer;
+    }
+
+    /**
      * Abgleich (Dienst jede Minute und gleich nach dem Anlegen): neue Einladungen hochladen, zurückgezogene entfernen, Antworten
      * abholen, entschlüsseln, prüfen und quittieren; danach aufräumen. Ins Protokoll nur Zahlen.
      * @return array{ok:bool, meldung:string, neu:int, verworfen:int}
@@ -869,6 +895,8 @@ final class Einladungen {
         $s = Postfach::stand();
         if (Postfach::eingerichtet() && $s && !$s['ok'] && time() - (int)$s['zeit'] < 3600) $o[] = ['titel' => 'Fragebogen: Briefkasten nicht erreichbar', 'text' => mb_substr((string)$s['meldung'], 0, 200),
             'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen#briefkasten'];
+        foreach (Postfach::eingerichtet() ? array_filter(Tablets::liste(), Tablets::mehrere(...)) : [] as $t) $o[] = ['titel' => 'Fragebogen: Tablet „' . $t['name'] . '“ prüfen', 'text' => 'Mehrere Geräte nutzen denselben Koppel-Code. Bitte neu koppeln',
+            'marke' => 'Warnung', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen?tablet=' . $t['id'] . '#tablets'];
         if (Umschlag::zuAlt()) $o[] = ['titel' => 'Fragebogen: Briefkasten aktualisieren', 'text' => Umschlag::HINWEIS, 'marke' => 'aktualisieren', 'stufe' => 'warn', 'zahl' => 1, 'link' => $base . '/einstellungen#briefkasten-neu'];
         if (Pruefung::veraendert()) {
             $p = Pruefung::stand();

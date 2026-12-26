@@ -56,6 +56,12 @@ func main() {
 				}
 			}
 			os.Exit(2)
+		case "--offen":
+			// Fenster „Offene Ziffern“ der Skripte (macOS, Linux): Inhalt und Klicks (offen.go).
+			if ende := offenBefehl(os.Args[2:], datenOrdner(), os.Stdout); ende != 0 {
+				os.Exit(ende)
+			}
+			return
 		case "--telefon":
 			// Fenster „Praxisherz“ der Skripte (macOS, Linux): letzte Anrufer, Suche, Wählen, Akte (fenster.go). Antwort als JSON auf der Standardausgabe.
 			data, _ := json.Marshal(telSkript(datenOrdner(), os.Args[2:], os.Stdin, browserOeffnen, nil))
@@ -64,6 +70,15 @@ func main() {
 		case "--notruf":
 			// Notfallruf für die Skripte (macOS, Linux): Fenster und Klicks (notruf.go).
 			if ende := notrufBefehl(os.Args[2:], datenOrdner(), nil, os.Stdout); ende != 0 {
+				os.Exit(ende)
+			}
+			return
+		case "--sicherung-lauf":
+			// Eigener Prozess des Dienstes: Datensicherung von T2med lesen (sicherung.go), Auftrag über die Standardeingabe.
+			sicherungLaufBefehl(datenOrdner(), os.Stdin, os.Stdout)
+			return
+		case "--sicherung-einrichten", "--sicherung-datei", "--sicherung-aus":
+			if ende := sicherungBefehl(os.Args[1:], datenOrdner(), os.Stdin, os.Stdout); ende != 0 {
 				os.Exit(ende)
 			}
 			return
@@ -172,6 +187,14 @@ func main() {
 		return
 	}
 	if err == nil {
+		if fenster, e := offenAusLink(cfg, dir, arg); fenster { // Fenster an diesem PC statt Browser
+			if e != nil {
+				logError(dir, e)
+				os.Exit(1)
+			}
+			return
+		}
+		offenSchliessen(dir) // womöglich ein anderer Patient
 		var link string
 		link, err = run(cfg, arg, nil)
 		if err == nil {

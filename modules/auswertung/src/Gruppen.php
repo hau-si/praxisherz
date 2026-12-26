@@ -10,13 +10,14 @@ final class Gruppen {
     public const SONSTIGE = 'sonstige';
     /** @var array<string, array{name:string, still:bool, muster:list<array{0:string,1:string,2:string}>}> Gruppe → Muster [Bereich, Vertrag oder *, Muster] */
     public array $gruppen = [];
-    private ?array $fach; private ?array $hzv;
+    private ?array $fach;
+    /** @var array<string,array> Vertrag → Paket */
+    private array $hzv;
     /** @var array<string,string> */
     private array $gemerkt = [];
 
-    public function __construct(?string $fach = null, ?string $hzv = null, ?array $eigene = null) {
-        $this->fach = Pakete::lesen('fach', $fach ?? Einst::fach());
-        $this->hzv = Pakete::lesen('hzv', $hzv ?? Einst::hzv());
+    public function __construct(?string $fach = null, ?string $land = null, ?array $eigene = null) {
+        ['bund' => $this->fach, 'hzv' => $this->hzv] = Regelwerk::statistik($fach ?? Einst::fach(), $land ?? Einst::land());
         $this->gruppen = $this->vorgabe();
         foreach ($eigene ?? (array)Einst::lesen('gruppen', []) as $id => $g) {
             if (!is_array($g)) continue;
@@ -28,18 +29,18 @@ final class Gruppen {
     /** Gruppen, wie die Pakete sie mitbringen. */
     public function vorgabe(): array {
         $aus = [];
-        foreach ([$this->fach, $this->hzv] as $p) foreach ($p['gruppen'] ?? [] as $g) {
+        foreach (['' => $this->fach] + $this->hzv as $v => $p) foreach ($p['leistungsgruppen'] ?? [] as $g) {
             $aus[$g['id']] ??= ['name' => $g['name'], 'still' => ($g['still'] ?? false) === true, 'muster' => []];
             foreach ($g['ebm'] ?? [] as $m) $aus[$g['id']]['muster'][] = ['ebm', '*', $m];
             foreach ($g['goae'] ?? [] as $m) $aus[$g['id']]['muster'][] = ['goae', '*', $m];
-            foreach ($g['hzv'] ?? [] as $v => $liste) foreach ($liste as $m) $aus[$g['id']]['muster'][] = ['hzv', $v, $m];
+            foreach ($g['hzv'] ?? [] as $m) $aus[$g['id']]['muster'][] = ['hzv', $v, $m];
         }
         return $aus;
     }
 
-    /** Vertrag ohne Fassung: AOK_BY_HZV_S15 → AOK_BY_HZV */
+    /** Vertrag ohne Fassung: BEISPIEL_HZV_S15 → BEISPIEL_HZV */
     public static function stamm(string $vertrag): string { return (string)preg_replace('/_S\d{1,3}$/D', '', $vertrag); }
-    public function vertrag(string $vertrag): string { return (string)($this->hzv['vertraege'][self::stamm($vertrag)] ?? $vertrag); }
+    public function vertrag(string $vertrag): string { return (string)($this->hzv[self::stamm($vertrag)]['name'] ?? $vertrag); }
     public static function schluessel(string $bereich, string $ziffer): string {
         if ($bereich !== 'hzv') return $ziffer;
         $o = ltrim($ziffer, '0');
@@ -75,26 +76,33 @@ final class Gruppen {
     /** Kennnummern ohne Betrag: keine Hinweise. */
     public function still(string $id): bool { return $this->gruppen[$id]['still'] ?? false; }
 
-    /** Kurzname, sonst der Text der Datei (gekürzt). */
-    public function name(string $bereich, string $ziffer, string $text, int $laenge = 60): string {
-        $namen = $bereich === 'goae' ? [] : (($bereich === 'hzv' ? $this->hzv : $this->fach)['namen'] ?? []);
-        $z = $ziffer === '0000' ? $ziffer : self::schluessel($bereich, $ziffer);
-        $n = $namen[$z] ?? null;
+    /** Kurzname, bei der HZV nur aus dem Paket dieses Vertrags; sonst der Text der Datei (gekürzt). */
+    public function name(string $bereich, string $vertrag, string $ziffer, string $text, int $laenge = 60): string {
+        $n = $bereich === 'goae' ? null : (($bereich === 'hzv' ? $this->hzv[self::stamm($vertrag)] ?? null : $this->fach)['namen'][self::schluessel($bereich, $ziffer)] ?? null);
         if ($n !== null) return $n;
         if ($text === '') return 'Ziffer ' . $ziffer;
         return mb_strlen($text) > $laenge ? rtrim(mb_substr($text, 0, $laenge - 1)) . '…' : $text;
     }
 
     /** Bezug der Änderungen: bei EBM die Versichertenpauschalen, bei HZV die Arztkontakte (0000) desselben Vertrags, bei Privat keiner. */
-    public function istBezug(string $bereich, string $ziffer): bool {
-        foreach ($bereich === 'ebm' ? ($this->fach['faelle'] ?? []) : ($bereich === 'hzv' ? ($this->hzv['kontakte'] ?? ['0000']) : []) as $m) if (self::treffer($bereich, $ziffer, $m) > 0) return true;
+    public function istBezug(string $bereich, string $vertrag, string $ziffer): bool {
+        foreach ($bereich === 'ebm' ? ($this->fach['fallziffern'] ?? []) : ($bereich === 'hzv' ? ($this->hzv[self::stamm($vertrag)]['kontakte'] ?? []) : []) as $m) if (self::treffer($bereich, $ziffer, $m) > 0) return true;
         return false;
     }
+    /** Ziffern der Arztkontakte zum Anzeigen, „ (0000)“; ohne Vertrag alle, ohne Paket leer. */
+    public function kontakte(string $vertrag = ''): string {
+        $l = array_unique(array_merge(...array_values(array_map(static fn(array $p): array => $p['kontakte'] ?? [], $vertrag === '' ? $this->hzv : array_filter([$this->hzv[self::stamm($vertrag)] ?? null])))));
+        return $l ? ' (' . implode(', ', $l) . ')' : '';
+    }
     /** Paare, deren Verhältnis eine Frage wert ist. @return list<array{0:string,1:string}> */
-    public function verwandt(string $bereich): array { return ($bereich === 'ebm' ? $this->fach : ($bereich === 'hzv' ? $this->hzv : null))['verwandt'] ?? []; }
-    public function belege(): array { return array_filter([$this->fach['name'] ?? '' => $this->fach['beleg'] ?? '', 'HZV ' . ($this->hzv['name'] ?? '') => $this->hzv['beleg'] ?? '']); }
+    public function verwandt(string $bereich, string $vertrag = ''): array { return ($bereich === 'ebm' ? $this->fach : ($bereich === 'hzv' ? $this->hzv[self::stamm($vertrag)] ?? null : null))['verwandt'] ?? []; }
+    /** Woher die Zuordnung kommt; gleiche Sätze einmal. @return array<string,string> */
+    public function belege(): array {
+        $je = []; foreach ($this->hzv as $p) if (($p['beleg'] ?? '') !== '') $je[$p['beleg']][] = $p['name'];
+        return array_filter([$this->fach['fachname'] ?? '' => $this->fach['beleg'] ?? '']) + array_flip(array_map(static fn(array $n): string => 'HZV ' . implode(', ', $n), $je));
+    }
 
-    // ---- Bearbeiten als Text: je Zeile „EBM: 03001-03005, 03230“, „HZV: …“, „HZV AOK_BY_HZV: …“, „Privat: …“
+    // ---- Bearbeiten als Text: je Zeile „EBM: 03001-03005, 03230“, „HZV: …“, „HZV BEISPIEL_HZV: …“, „Privat: …“
     public static function alsText(array $muster): string {
         $z = [];
         foreach ($muster as [$b, $v, $m]) $z[Statistik::BEREICHE[$b] . ($v === '*' ? '' : ' ' . $v)][] = $m;

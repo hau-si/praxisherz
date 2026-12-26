@@ -56,6 +56,8 @@ selbst und nginx kommen hinein; ein anderes Modul kann den Socket nicht an nginx
 Für alle Module: Einstiege aus T2med (`[[starters]]` mit `aktion` in `module.toml`, siehe `docs/MODULE-TOML.md`). T2med ruft nur `praxisherz://?aktion=…` auf;
 der Starter schickt `aktion` mit, ein Modul mit mehreren Einstiegen unterscheidet sie an diesem Feld. nginx legt je Modul `POST /starter/<modul-id>`
 an und lässt die Basis den Starter-Schlüssel prüfen (`auth_request`); das Modul bekommt nur geprüfte Aufrufe (`PRAXISHERZ_STARTER_GEPRUEFT=1`).
+Beim Weg `tel` nennt die Basis zusätzlich die Arbeitsplätze, die unter der Adresse des Aufrufs verbunden sind (`PRAXISHERZ_STARTER_PLAETZE`): Angaben zu
+Patienten und Aktionen für einen bestimmten PC gibt ein Modul nur für einen davon heraus, nie allein nach der Kennung im Körper der Anfrage.
 
 Der Starter öffnet nach dem Aufruf `https://<server>/#launch=<64 Hexzeichen>&m=<modul-id>`.
 Die Basis gibt diesen Teil nach der Anmeldung an `<web.path>/#launch=…` weiter (core.js, über `sessionStorage` im selben Tab,
@@ -128,7 +130,7 @@ Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module le
 | `postfaecher` (core_api 15) | `faecher`: Liste je Postfach zum Empfangen: `id` (8 Hex), `art` (`email`/`kim`), `an`, `name`, `adresse`, `protokoll` (`imap`/`pop3`), `host`, `port`, `sicher` (`tls`/`starttls`/`ohne`), `abdruck` (bestätigtes Zertifikat), `nutzer`, `passwort`, `ordner`, `alles` (vorhandene Nachrichten mit holen); bei KIM dazu `fachdienst`, `mandant`, `client`, `platz`, `smtp_port`, `smtp_fachdienst`. Umgang mit den Nachrichten und Merklisten führt das Modul selbst, je `id` |
 | `ablage` | `ausgang` (Ordner für Aufträge), `ziele` (Liste mit `id` und `name`, **ohne** Zugangsdaten) |
 | `texte` (core_api 18) | Texte aus Praxis → Texte und Signatur, siehe „Texte und Signatur“; ohne Geheimnisse und Patientendaten |
-| `zeiten` | Öffnungszeiten aus Praxis → Öffnungszeiten (keine Geheimnisse): `format` (1), `stand` (Prüfsumme, ändert sich mit jedem Inhalt), `feiertage` (`von`, `bis`, `tage` mit `datum`/`name`, `dienst` = false, wenn der Bereitschaftsdienst dort wie an einem Wochentag läuft (Rosenmontag, Brückentage): alle gewählten Feiertage vom Vorjahr bis zwei Jahre voraus, auch vergangene und solche in einer Schließung), `zu` (Tage ohne Sprechzeit für Aufgaben: `von`, `bis`, `tage` als Liste von Datumsangaben, 370 Tage zurück bis 400 voraus; Feiertag, ganztägige Schließung oder Wochentag ohne Sprechzeit, eine Sonderöffnung zählt als offen, eine Schließung geht ihr vor; `null` = keine Sprechzeiten eingetragen, dann nichts daraus schließen; der Zeitraum wandert täglich und ändert `stand` nicht), `praxis`, `woche` (`sprech`/`telefon` je Tag `mo`…`so` als Liste „08:00-12:00“; Telefonzeiten schon aufgelöst), `ereignisse` (kommende Schließungen, Sonderöffnungen und gewählte Feiertage der nächsten drei Jahre: `id`, `art` = `urlaub`/`fortbildung`/`geschlossen`/`sonder`/`feiertag`, `titel`, `von`, `bis`, `zeiten`, `homepage`, `telefon`, `google` (soll dort erscheinen), `personal` (true = Praxisurlaub: das Modul Personal trägt den Zeitraum bei allen Mitarbeitern als Urlaub ein; nur Art `urlaub`, ganztags), `satz` (Text für die Homepage), `hinweis`, `ansage` (Text zum Vorlesen), `vertretung` (Liste mit `von`, `bis`, `praxen` mit `name`, `strasse`, `ort`, `telefon`, `zusatz`), `bereitschaft` (Bereitschaftsdienst an den Wochenenden und Feiertagen einer ganztägigen Schließung, von der Basis fertig ausgerechnet, chronologisch, leer ohne eingetragenen Dienst: Liste mit `wann` = „Am Wochenende und an Feiertagen“, `zeit` = „9–21 Uhr“, `praxis` = Kennung aus `praxen`; bewusst nicht unter `vertretung`; eine Praxis, die dort schon als Vertretung steht und jeden Dienst des Zeitraums hat, fehlt hier; `ansage` nennt ihn schon; ältere Basis: Feld fehlt)), `dienste` (Bereitschaftsdienst: `wann` = `mo`…`so`/`feiertag`/`datum`, `datum`, `von`, `bis` (vor `von` = bis zum Folgetag), `praxis` = Kennung; je Tag gilt Datum vor Feiertag vor Wochentag, ohne Eintrag `feiertag` der Wochentag; Einträge mit „Jedes Jahr wiederholen“ stehen für dieses und die nächsten zwei Jahre fertig mit Datum in der Liste; der 24.12. und der 31.12. zählen für Module nie als Feiertag – gilt dort in Bayern der Feiertagsdienst, stehen auch sie mit Datum in der Liste), `notdienst` (Hinweistext), `praxen` (alle Vertretungspraxen aus Praxis → Öffnungszeiten mit `id`, `name`, `strasse`, `ort`, `telefon`, `zusatz`; Module pflegen keine eigene Liste; E-Mail, Fax und HZV gehen nicht mit), `vertreten` (seit Basis 0.22.0-beta.374: Zeiträume ab heute, in denen wir andere Praxen vertreten – `von`, `bis`, `praxis` = Name; unsere Praxis ist dabei geöffnet). Die Basis schreibt die Datei nach jeder Änderung und einmal am Tag bzw. nach einem Update mit geändertem Aufbau (`Zeiten::FASSUNG`) beim ersten Seitenaufruf neu; Module vergleichen `stand` und reagieren z. B. mit einer `.path`-Einheit auf die Datei |
+| `zeiten` | Öffnungszeiten aus Praxis → Öffnungszeiten (keine Geheimnisse): `format` (1), `stand` (Prüfsumme, ändert sich mit jedem Inhalt), `feiertage` (`land` und `land_name` = gewähltes Bundesland, zum Beispiel `BY`, fehlt ohne Wahl; `von`, `bis`, `tage` mit `datum`/`name`, `dienst` = false, wenn der Bereitschaftsdienst dort wie an einem Wochentag läuft (Rosenmontag, Brückentage): alle gewählten Feiertage vom Vorjahr bis zwei Jahre voraus, auch vergangene und solche in einer Schließung), `zu` (Tage ohne Sprechzeit für Aufgaben: `von`, `bis`, `tage` als Liste von Datumsangaben, 370 Tage zurück bis 400 voraus; Feiertag, ganztägige Schließung oder Wochentag ohne Sprechzeit, eine Sonderöffnung zählt als offen, eine Schließung geht ihr vor; `null` = keine Sprechzeiten eingetragen, dann nichts daraus schließen; der Zeitraum wandert täglich und ändert `stand` nicht), `praxis`, `woche` (`sprech`/`telefon` je Tag `mo`…`so` als Liste „08:00-12:00“; Telefonzeiten schon aufgelöst), `ereignisse` (kommende Schließungen, Sonderöffnungen und gewählte Feiertage der nächsten drei Jahre: `id`, `art` = `urlaub`/`fortbildung`/`geschlossen`/`sonder`/`feiertag`, `titel`, `von`, `bis`, `zeiten`, `homepage`, `telefon`, `google` (soll dort erscheinen), `personal` (true = Praxisurlaub: das Modul Personal trägt den Zeitraum bei allen Mitarbeitern als Urlaub ein; nur Art `urlaub`, ganztags), `satz` (Text für die Homepage), `hinweis`, `ansage` (Text zum Vorlesen), `vertretung` (Liste mit `von`, `bis`, `praxen` mit `name`, `strasse`, `ort`, `telefon`, `zusatz`), `bereitschaft` (Bereitschaftsdienst an den Wochenenden und Feiertagen einer ganztägigen Schließung, von der Basis fertig ausgerechnet, chronologisch, leer ohne eingetragenen Dienst: Liste mit `wann` = „Am Wochenende und an Feiertagen“, `zeit` = „9–21 Uhr“, `praxis` = Kennung aus `praxen`; bewusst nicht unter `vertretung`; eine Praxis, die dort schon als Vertretung steht und jeden Dienst des Zeitraums hat, fehlt hier; `ansage` nennt ihn schon; ältere Basis: Feld fehlt)), `dienste` (Bereitschaftsdienst: `wann` = `mo`…`so`/`feiertag`/`datum`, `datum`, `von`, `bis` (vor `von` = bis zum Folgetag), `praxis` = Kennung; je Tag gilt Datum vor Feiertag vor Wochentag, ohne Eintrag `feiertag` der Wochentag; Einträge mit „Jedes Jahr wiederholen“ stehen für dieses und die nächsten zwei Jahre fertig mit Datum in der Liste; der 24.12. und der 31.12. zählen für Module nie als Feiertag – gilt dort in Bayern der Feiertagsdienst, stehen auch sie mit Datum in der Liste), `notdienst` (Hinweistext), `praxen` (alle Vertretungspraxen aus Praxis → Öffnungszeiten mit `id`, `name`, `strasse`, `ort`, `telefon`, `zusatz`; Module pflegen keine eigene Liste; E-Mail, Fax und HZV gehen nicht mit), `vertreten` (seit Basis 0.22.0-beta.374: Zeiträume ab heute, in denen wir andere Praxen vertreten – `von`, `bis`, `praxis` = Name; unsere Praxis ist dabei geöffnet). Die Basis schreibt die Datei nach jeder Änderung und einmal am Tag bzw. nach einem Update mit geändertem Aufbau (`Zeiten::FASSUNG`) beim ersten Seitenaufruf neu; Module vergleichen `stand` und reagieren z. B. mit einer `.path`-Einheit auf die Datei |
 
 ```php
 $fhir = $k->verbindung('t2med');      // null, wenn nicht eingerichtet
@@ -941,6 +943,9 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   „Akte öffnen“ aus dem Fenster des Agenten. Die Basis macht beim nächsten Abruf dieses PCs einen GDT-Aufruf daraus und löscht die Datei; nach 60 Sekunden
   verfällt sie. Nur das Modul Telefon, nur für Anrufer seiner Tagesliste. Der Agent selbst bekommt nie eine Patientennummer genannt, nur Namen und Kennungen.
 
+- `kalender/offen-<16 Hex>.json` (Kalender → Basis, 0640): `{"format": 1, "art": "offen", "platz": "<PC>", "nummer": "<Patientennummer>", "zeit": <Unix-Zeit>}` – „Ist da“ geklickt, siehe „Fenster „Offene Ziffern““.
+  Nur wenn der Kopf `X-Praxisherz-Arbeitsplatz` `offene_ziffern: true` nennt. Beim nächsten Abruf dieses PCs gelöscht, sonst nach 45 Sekunden mit dem Abruf eines anderen.
+
 Telefonfenster (`POST /starter/telefon`, Kopf `X-Praxisherz-Weg: tel`): `{"action": "fenster", "arbeitsplatz"}` antwortet `{ok, fenster}` – Pfad der Seite, die der Agent nach der
 Anmeldung am Rechner einmal öffnet; leer = dieser Rechner ist kein Telefon. Steht am Platz ein Tischtelefon, ist `fenster` leer und `tisch` nennt den Pfad: nur für „Telefon öffnen“ im Menü.
 `{"action": "telefon", "was": "annehmen"|"ablehnen"|"auflegen", "id": "<Kennung des Anrufs>", "arbeitsplatz"}` steuert das Telefon dieses Platzes (Tischtelefon oder Telefonfenster) → `{ok}` oder `{error}`. Das Modul geht
@@ -1195,7 +1200,7 @@ Alles geschieht in **einem** Schritt der Datenbank. Antwort (HTTP 200):
 - `POST …/termin` für **Buchung und Absage**: `{ticket, zahl, webseite, buchung, platz, v, epk, kem, iv, ct}`, höchstens 32 KB; `platz` leer = Absage; `ct` genau 8208 Byte.
   Antwort **immer HTTP 200**: `{"ok":true}`, `{"ok":false,"grund":"weg"}` (nur: diese Zeit ist nicht mehr buchbar) oder `{"ok":false,"grund":"zu"}` (Störung, angehalten, Ticket abgelehnt, zu viele Versuche).
   Dieselbe `buchung` mit demselben `platz` bekommt immer wieder `ok`, auch ohne gültiges Ticket. Gefülltes Fangfeld `webseite`: scheinbar `ok`.
-- Grenzen, getrennt von Anfragen und Bewerbungen: je Anschluss 5 in der Stunde und 10 am Tag (Buchung und Absage zusammen, Vergebliches zählt nicht), alle zusammen 120 in der Stunde,
+- Grenzen, getrennt von Anfragen und Bewerbungen: je Anschluss 5 in der Stunde und 10 am Tag (Buchung und Absage zusammen, Vergebliches zählt nicht), alle zusammen 120 Buchungen und davon getrennt 120 Absagen in der Stunde,
   höchstens 500 nicht abgeholte Zeilen.
 
 **Nach außen nie ein Prüfergebnis:** Ob jemand bekannt ist, das Geburtsdatum stimmt, schon ein Termin besteht oder ein Absagecode gilt, weiß das Plugin nicht. Alles Weitere entscheidet der
@@ -2062,7 +2067,7 @@ arbeitsplatz}` liefert `{kurztaste: true|false, favoriten: [{name, nummer}]}` (h
 | `anlegen($k, $daten, $eingabe)` | liest den Auftrag, merkt Patient, Aktion, Arbeitsplatz 24 Stunden unter `<daten>/gdt/`; liefert `kontext` (`gdt-<32 Hex>`) und `patient` (wie `PraxisherzFhir::patientLesen`, ohne T2med-ID) |
 | `istKontext($kontext)` / `holen($daten, $kontext)` | Kontext erkennen bzw. den gemerkten Auftrag lesen |
 | `ablegen($k, $daten, $kontext, $text, $pdf, $titel)` | Ergebnis an den Auftrag zurück (gleicher Arbeitsplatz) |
-| `senden($k, $aktion, $patient, $text, $pdf, $titel, $platz)` | Ergebnis ohne Auftrag nach Patientennummer, über die Kette (Device Flow vor GDT; Nummer und Nachname nötig; `$platz` '' = der nächste Agent) |
+| `senden($k, $aktion, $patient, $text, $pdf, $titel, $platz)` | Ergebnis ohne Auftrag nach Patientennummer, über die Kette (Device Flow vor GDT; Nummer und Nachname nötig; `$platz` '' = nur, wenn es genau einen verbundenen Arbeitsplatz gibt – sonst bleibt das Ergebnis liegen und steht im Protokoll) |
 | `zurueck(…)` | `ablegen` bei GDT-Kontext, sonst `senden` |
 | `schreiben(…)` | nur die GDT-Datei schreiben (benutzt die Kette) |
 | `aktiv($k)` | GDT an und Ergebnisordner vorhanden |
@@ -2176,3 +2181,318 @@ Ordner der Verbindung `arbeitsplatz` (Datei 0640, die Basis liest nur, ersetzt �
 - Beide Module melden mindestens jede Minute aus ihren Hintergrunddiensten. Ist die Datei älter als eine Stunde, zeigt die Basis „Stand unbekannt“.
 - „Anhören“ lädt `GET /telefon/ansage-schliessung/<id>.wav` (alle mit Zugang zum Telefon).
 - Die Startseite meldet nur `fehlt`, ab zwei Praxistagen vorher bis zum letzten Tag, für Admins und Personen mit dem Recht Öffnungszeiten. Während des Erzeugens gibt es keinen Alarm.
+
+## Summen aus der T2med-Sicherung (Agent ↔ Basis ↔ Auswertung)
+
+Zwei weitere Lieferungen, Patientenverzeichnis und Hinweise je Patient, stehen darunter in einem eigenen Abschnitt; dieser hier gilt nur für die Summen.
+
+Der Praxisherz-Agent auf dem T2med-Server liest eine fertige Datensicherung, zählt dort und schickt nur Summen. Er verbindet sich nie mit der laufenden Datenbank,
+ändert nichts und überträgt die Sicherung nicht. Ab Werk aus. Es läuft nur, wenn ein Administrator **am T2med-Server** die Zuordnung eingespielt hat **und** ein Admin
+es in Praxisherz für genau diesen Rechner einschaltet. Namen, Geburtsdaten, Diagnosen, Patientennummern, LANR und BSNR verlassen den T2med-Server nicht und stehen in
+keinem Protokoll.
+
+| Datei | Inhalt |
+|---|---|
+| `modules/auswertung/lib/summen.schema.json` | Summen: vom Agent geschickt oder als Datei eingelesen, dasselbe Format |
+| `modules/auswertung/lib/vorgaben.schema.json` | was der Agent zusätzlich zu den Ziffern zählt |
+| `modules/auswertung/tests/beispiele/sicherung/` | Beispiele, Testfall der Verschlüsselung (`huelle.json`), Fälle für die Muster der Ziffern (`muster.json`) |
+| `core/client/starter/testdaten/` | Schema der Zuordnung, dazu erfundene Zuordnung und erfundener Aufbau für Tests |
+
+Das Modul liest beide Wege mit `Lieferung::lesen` (Schema und Rechenregeln, alles oder nichts) und öffnet Pakete mit `Huelle::oeffnen`. Meldungen nennen nie einen
+gelieferten Wert. Tabellen, Spalten und Kennzahlen von T2med gehören nie ins Repository.
+
+### Summen
+
+Ein Dokument mit bis zu neun Quartalen. Beträge sind ganze Milliardstel Euro (64 Bit, nie über Kommazahlen rechnen).
+
+- **`zeilen`**: je Bereich `b` (`ebm`, `hzv`, `goae`, `bg`), Vertrag `v` (HZV, mit Fassung), Ziffer `z` und Abrechnungsart `a` (Privat) die Anzahl `n`, der Betrag `s`, die
+  Punkte `p` (EBM) und die Anzahl je Arztkürzel. Beträge je Arzt gibt es bewusst nicht, wie bei der Statistik-Datei. Gezählt wird nach dem Tag der Leistung in deutscher
+  Zeit und wie in der Statistik auch, was als nicht abzurechnen gekennzeichnet ist.
+- **`o`** = Leistungen ohne berechenbaren Betrag. Ist `o` größer als 0, ist `s` unvollständig und so zu kennzeichnen. Passen mehrere Beträge, wird nie geraten, sondern `o` gezählt.
+- Was nicht wie eine Ziffer aussieht (freie Kürzel der Praxis, die ein Name sein könnten), steht zusammen unter `EIGENE`. Ein Vergleich mit der Statistik-Datei muss
+  deren Zeilen genauso zusammenfassen.
+- **`faelle`**: Fälle und Patienten mit mindestens einer Leistung im Quartal, Verträge hier und in allem Folgenden ohne Fassung (`AOK_BY_HZV`, nicht `…_S15`).
+  `hzv` = KV-Fälle von Patienten, die in die HZV eingeschrieben sind. `schein` teilt die Fälle nach Scheinart auf und fehlt, wenn die Zuordnung sie nicht kennt.
+- **`kasse`**: Kassenpatienten mit Leistung, jeder einmal. **`hzv`**: Eingeschriebene je Vertrag ohne Vertretungsfälle, mit Zu- und Abgängen gegenüber dem Quartal davor.
+- **`gruppen`**: Antwort auf die Vorgaben. Im EBM eine Zeile mit leerem `v`, in der HZV eine je Vertrag mit Leistungen im Quartal, ohne Vertretungsfälle; auch 0 wird geschickt.
+- **`zeit`**: Zahl der Tage je Arzt über der Grenze, nie Tag oder Minuten. Fehlt ab Werk (Leistungskontrolle).
+- **Fehlt ein freiwilliges Feld oder eine Gruppe, ist die Zahl nicht bekannt** und wird als „fehlt“ gezeigt, nie als 0. Ein Bereich ohne Zeilen hatte keine Leistungen.
+- Nicht dabei, weil das Modul es selbst rechnet: ob das Quartal zu Ende war (`stand`), Prüfminuten im Quartal (Anzahl je Arzt × Prüfzeit), Leistungstexte.
+
+**Eine Quelle je Quartal und Bereich:** Gibt es für dasselbe Quartal und denselben Bereich auch eine Statistik-Datei, gilt die Datei; die Summen aus der Sicherung dienen
+dann nur dem Vergleich. Einzige Ausnahme: Ein Zwischenstand aus einer Datei weicht einer jüngeren Sicherung, bis die Datei für das ganze Quartal da ist. Nie wird beides
+zusammengezählt (`Einlesen::ordnen`; höchstens eine aktive Zeile je Quartal und Bereich). Bis der Vergleich stimmt, steht „noch nicht geprüft“; er gilt für einen Wert von `zuordnung` und ist bei einem
+neuen Wert zu wiederholen.
+
+### Vorgaben
+
+Nur Ziffern und Zahlen: Sie können nie ein neues Feld erzeugen. `vorgaben` und `zuordnung` in den Summen sind die ersten 16 Zeichen von SHA-256 über genau die Bytes, die der
+Agent bekommen hat.
+
+- `quartale`: welche Quartale geliefert werden sollen.
+- `gruppen`: gezählt werden verschiedene Patienten mit mindestens einer der Ziffern im Quartal. Muster wie im Regelstand (`03220`, `03001-03005`, `89*`), Regeln in der Klasse
+  `Zaehler`, gemeinsame Fälle in `muster.json`. `alter` (von, bis einschließlich) gilt am Tag der ersten passenden Leistung.
+- `zeit`: nur, wenn die Praxis es eingeschaltet hat; Prüfzeiten der Ziffern im Tagesprofil und die Grenze in Minuten.
+
+| Kennung | Bereich | wofür |
+|---|---|---|
+| `kontakt`, `kontakt_1` … `kontakt_3` | hzv | Patienten mit Kontakt (0000), auch nach den Altersstufen eines Vertrags |
+| `grund` | hzv | Patienten mit 0000, 0001 oder 0002 (Obergrenze der Psychosomatik) |
+| `chronisch_hzv`, `chronisch_kv` | hzv, ebm | Chroniker |
+| `impfung` | ebm | mit `n_hzv` = Impfungen bei Eingeschriebenen (zählen bei der Vorhaltepauschale nicht) |
+
+### Weg
+
+1. Die Basis schickt nur dem gewählten Rechner in der Antwort auf `POST /agent/abholen` das Feld `"auswertung": {"pfad": "/agent/auswertung", "marke": "5f0c1a2b"}` (neben `notruf`,
+   nicht im Sollzustand). Eine neue `marke` heißt „Jetzt lesen“. Fehlt das Feld, bricht der Agent einen laufenden Lauf ab und schickt nichts.
+2. `POST /agent/auswertung` am Zertifikats-Port wie beim Telefonieren im Agent: Zugang **und** eingetragenes Zertifikat. Die Basis lässt nur den gewählten Rechner durch; welcher es
+   ist, sagt allein ihre Prüfung (`PRAXISHERZ_ARBEITSPLATZ`), nie der Körper. Körper höchstens 1 MB.
+
+Eingeschaltet wird unter Einrichtung → T2med → Zahlen aus T2med (`core/php/SicherungsWeg.php`, nur Admin, genau ein Rechner, Warnung bestätigt). Das Modul sieht den Stand in
+`PRAXISHERZ_ARBEITSPLATZ` als `t2med_zahlen`: `{"an": false}` oder `{an, pc, da, online, zuletzt, system, version, neu, alt, marke, lesen, seit}` (`alt` = Agent dort älter als der auf dem Server, `lesen` =
+letztes „Jetzt lesen“). „Jetzt lesen“ ist ein Formular des Moduls an `POST /arbeitsplatz/auswertung-lesen` mit der Marke des Moduls (`praxisherz-csrf`) und dem Recht `einlesen`.
+
+| `action` | Agent | Modul |
+|---|---|---|
+| `bereit` | `zuordnung`, `sicherung` (Kennung: SHA-256 aus Name, Größe und Zeit der Datei), `stand`, `marke` | `{"weiter": false}` (nichts Neues) oder `{"weiter": true, "lauf": "<32 hex>", "platz", "schluessel", "vorgaben"}` |
+| `summen` | `lauf`, `paket` | `{"ok": true}`, auch wenn dasselbe Paket noch einmal kommt, sonst `{"ok": false}` |
+| `abbruch` | `grund` | `{"ok": true}` |
+
+`vorgaben` ist JSON als Text, damit der Prüfwert auf beiden Seiten über dieselben Bytes geht. Ein Lauf ist genau ein Paket; ein halber Lauf ist damit ausgeschlossen. Alte Zahlen
+bleiben bei jedem Fehler stehen und tragen ihr Datum. Im Modul: `src/Empfang.php` (Gespräch), `src/Sicherung.php` (Vorgaben, Speichern nur bei Änderung, Angaben für die Zuschläge),
+`src/Abgleich.php` (Vergleich, immer neu gerechnet), Seite `/auswertung/sicherung`. Von Hand: Summen-Datei roh an `POST /auswertung/einlesen/summen` (Kopf `X-Praxisherz-Csrf`, Recht `einlesen`).
+
+`grund` ist immer ein Kennwort, nie ein Text:
+
+| Kennwort | Lage | erneut |
+|---|---|---|
+| `keine` | keine passende Datei | von selbst |
+| `alt` | neueste Sicherung älter als 7 Tage | von selbst |
+| `beschaedigt` | Datei unvollständig, auch die davor | von selbst |
+| `werkzeug` | Leseprogramm fehlt oder darf von Benutzern geändert werden | erst nach neuer Zuordnung oder „Jetzt lesen“ |
+| `aufbau` | Tabelle fehlt oder ihre Spalten haben sich geändert (Prüfwert `aufbau`) | erst nach neuer Zuordnung |
+| `werte` | zu viele unbekannte Kennzahlen oder unpassende Werte (über 0,5 % der Leistungen) | erst nach neuer Zuordnung |
+| `grenze` | zu viel Speicher, Zeit oder Umfang | erst bei „Jetzt lesen“ |
+
+### Paket
+
+`{"epk", "iv", "ct"}`, je base64url ohne Auffüllzeichen, `ct` höchstens 700 000 Zeichen, entpackt höchstens 8 MB:
+
+```
+z   = X25519(Einmalschlüssel, schluessel)          epk = öffentlicher Teil des Einmalschlüssels (32 Byte)
+k   = HKDF-SHA-256(z, Salz = epk ‖ schluessel, Info = "praxisherz-auswertung-v1", 32 Byte)
+ct  = AES-256-GCM(k, iv = 12 zufällige Byte, gzip(Summen), Zusatz = "praxisherz-auswertung-v1|<platz>|<lauf>") mit der Marke am Ende
+```
+
+Der geheime Schlüssel liegt nur im Modul. So liest niemand in Basis, Webserver oder Zwischendateien mit; gegen root auf dem Praxisserver hilft es nicht.
+
+### Summen-Datei (Nebenweg)
+
+Derselbe JSON-Text als Datei `praxisherz-summen-<JJJJMMTT>.json`, die jemand unter Auswertung → Einlesen hineinzieht. Unverschlüsselt wie die Statistik-Datei, weil nur Summen
+darin stehen. Der Agent nimmt dafür die zuletzt erhaltenen Vorgaben. Ohne Vorgaben sind `vorgaben` und `gruppen` leer, `zeit` fehlt und es kommen das laufende und die acht Quartale davor.
+
+### Zuordnung
+
+Sagt dem Agent, welche Tabelle und Spalte welche Angabe enthält (`tabellen`), was Kennzahlen bedeuten (`werte`), welche Zeilen zählen (`nur`), wie ein Quartal als Zahl
+dasteht (`quartalszahl`) und wo die Sicherung liegt. **Nie Befehle oder Abfragen**; unbekannte Felder werden abgelehnt. Sie wird nur am T2med-Server als Administrator eingespielt
+und liegt dort nur für System und Administratoren lesbar. Praxisherz bekommt davon nur den Prüfwert.
+
+- `erlaubt` ist die Obergrenze dieses Rechners: `summen`, `verzeichnis`, `hinweise`, einzeln wählbar. Mehr liest der Agent nie, auch wenn Praxisherz danach fragt. Fehlt einer erlaubten Lieferung eine
+  Tabelle, wird die Zuordnung abgelehnt (`sPflicht` in `sicherung_zuordnung.go`).
+- `aufbau` je Tabelle = SHA-256 über alle Spaltennamen in der Reihenfolge der Sicherung, ohne Anführungszeichen, mit Komma verbunden. Jede Abweichung hält die Lieferung an, die die Tabelle braucht (`aufbau`), die anderen nicht. Geänderte Datentypen oder
+  Bedeutungen bei gleichen Spalten erkennt nur der Vergleich mit einer Statistik-Datei.
+- Freiwillig sind für die Summen `patient` (nur das Geburtsdatum für Altersstufen) und `schein`. Fehlen sie, fehlen die Gruppen mit `alter` bzw. die Aufteilung nach Scheinart.
+- Eine Kennzahl ohne Eintrag in `werte` wird nicht geraten: Klasse des Falls ⇒ `offen`, Scheinart ⇒ `unklar`, Einheit einer Bewertung ⇒ `o`; Zusätze anderer Art liest der Agent nicht.
+
+## Patientenverzeichnis und Hinweise je Patient aus der T2med-Sicherung
+
+Zwei Lieferungen neben den Summen, **mit Angaben zu einzelnen Patienten**. Festgelegt sind Format, Prüfung und Zuordnung; das Patientenverzeichnis empfängt die Basis, die Hinweise das Modul Auswertung (beides unten).
+
+| Lieferung | Empfänger | Format | Prüfung |
+|---|---|---|---|
+| `verzeichnis` | Basis (einzige Stelle mit Stammdaten) | `core/t2med/verzeichnis.schema.json` | `core/php/VerzeichnisLieferung.php` |
+| `hinweise` | Modul Auswertung | `modules/auswertung/lib/hinweise.schema.json`, Vorgaben `hinweise-vorgaben.schema.json` | `src/HinweisLieferung.php`, gerechnet von `src/Patientenhinweise.php` |
+
+Beispiele: `tests/php/t2med-verzeichnis.json`, `modules/auswertung/tests/beispiele/sicherung/hinweise.json` und `hinweise-vorgaben.json`. Sie sind von Hand aus der erfundenen Sicherung in
+`core/client/starter/testdaten/` abgeleitet (Stand 20.12.2026, 19 Uhr UTC) und sagen, was der Agent daraus liefern soll. `core/php/Schema.php` ist eine Kopie des Prüfers im Modul (Test).
+
+**Regeln für beide**
+
+- Ab Werk aus. Vier getrennte Schalter (Summen, Patientenverzeichnis, Hinweise je Patient, Rechnungen), nur Admin, je mit eigener Warnung; jede Lieferung braucht zusätzlich ihren Eintrag in `erlaubt` am T2med-Server.
+- Nur lesend, nur aus der Sicherungsdatei, immer verschlüsselt. Kein Weg über eine Datei. Nichts davon in Protokoll, Adresse, Hinweis-Zähler, Aufgaben oder Meldungen; die Prüfer nennen nie einen Wert.
+- Was nicht sicher zu deuten ist, fehlt. Eine leere Liste heißt „nichts da“, ein fehlendes Feld „nicht bekannt“.
+- **In Teilen:** `nr` von `von`, höchstens 2000 bzw. 400 Patienten je Teil, jeder Teil ein eigenes Paket nach „Paket“. Der Zusatz trägt dabei auch den Platz: `praxisherz-auswertung-v1|<platz>|<lauf>|<verzeichnis oder hinweise>|<nr>|<von>`
+  (`Huelle::oeffnen(…, 'hinweise|1|3')`). Jeder Teil geht durch `lesen`, alle zusammen durch `zusammen`; fehlt einer oder gehört einer nicht dazu, bleibt der alte Stand.
+- **Hinweise speichern:** eigene verschlüsselte Datenbank im Modul, nicht in der Datensicherung, nur der letzte Stand. Weg nach 30 Tagen ohne neue Lieferung und sofort beim Ausschalten, beim Wechsel des Rechners und ohne
+  Zuordnung. Name, Alter und Geschlecht kommen erst bei der Anzeige aus dem Patientenverzeichnis.
+
+### Lieferung „verzeichnis“
+
+Je Patient: Nummer, Name, Geburtsdatum, Geschlecht, Telefon mit Art, E-Mail, Anschrift, `versicherung` (gesetzlich oder privat), `hzv`, `chronisch`, `gestorben`, `pflegegrad` (nur wenn eingetragen). Schlüssel im Verzeichnis ist die Nummer;
+Patienten ohne Nummer fehlen. Zone und Kilometer kennt das Format nicht, ebenso wenig Kasse, Versichertennummer und Bemerkungen. Verstorbene kommen mit, damit das Verzeichnis sie kennzeichnen kann.
+
+- Fehlt ein Feld, ändert sich im Verzeichnis nichts: Es löscht nie eine eingetragene Nummer oder Adresse. Texte sind bereinigt (keine Umbrüche, Leerzeichen am Rand weg, zu Langes fehlt).
+- Eine Nummer mit anderem Text als Ziffern und Trennzeichen geht nicht mit, eine unbekannte Bezeichnung nur ohne `art`.
+- `versicherung`: aus dem neuesten gültigen Verhältnis; ein laufender HZV-Vertrag heißt gesetzlich, eine private Abrechnungsart ohne bekannte Klasse privat. Laufen gesetzlich und privat nebeneinander oder ist nichts davon sicher, fehlt die Angabe.
+- `vertraege` = Verträge, an denen die Praxis teilnimmt, als Auswahlliste.
+
+| `hzv`, Stand | heißt | im Verzeichnis |
+|---|---|---|
+| `aktiv` | für das laufende Quartal bestätigt | Vertrag eintragen |
+| `vertretung` | bei einer anderen Praxis eingeschrieben | anzeigen, nicht als eigene Teilnahme |
+| `bestaetigt` | Vertrag läuft, für das laufende Quartal steht nichts da | „zuletzt bestätigt 3/2026“ |
+| `nicht` | beendet oder abgelehnt | Vertrag leeren |
+| `hzv` leer | kein HZV-Vertrag | Vertrag leeren |
+| `hzv` fehlt | beantragt oder nicht zu deuten | nichts ändern |
+
+Ein laufender Vertrag allein ist keine Teilnahme; es zählt nur der gespeicherte Stand je Quartal.
+
+### Patientenverzeichnis: Empfang
+
+Umgesetzt in `core/php/VerzeichnisAbgleich.php` (Seite `VerzeichnisAbgleichSeite`, Einrichtung → T2med → Zahlen aus T2med). Eigener Schalter mit eigener Warnung und eigenem Rechner, unabhängig vom Modul Auswertung.
+`POST /agent/abholen` nennt dem gewählten Rechner `verzeichnis: {"pfad": "/agent/verzeichnis", "marke"}`. `POST /agent/verzeichnis` nimmt nur ein eingetragenes Zertifikat und nur diesen Rechner an (sonst 403), höchstens 1 MB.
+
+| `action` | Felder | Antwort |
+|---|---|---|
+| `bereit` | `zuordnung`, `sicherung`, `marke` wie bei den Summen | `{"weiter": false}` oder `{"weiter": true, "lauf", "platz", "schluessel"}` |
+| `teil` | `lauf`, `nr`, `von` (Zahlen, höchstens 200 Teile), `paket` | `{"ok": true}`; `{"ok": false}` = nicht angenommen, diesen Lauf nicht weiter senden |
+| `abbruch` | `grund` wie bei den Summen, dazu `verboten` (in der Zuordnungsdatei nicht erlaubt) | `{"ok": true}` |
+
+- Die Teile dürfen in beliebiger Reihenfolge und doppelt kommen. Sie warten verschlüsselt, wie sie kamen, im Ordner `abgleich` des Verzeichnisses (nicht in der Datensicherung), höchstens 14 Tage, nur die jüngste Lieferung.
+  Mit dem letzten Teil rechnet die Basis, was sich ändern würde. Der Agent wartet dabei auf die Antwort.
+- **Entscheidung:** Beim ersten Mal immer ein Mensch, mit Zahlen und Beispielen. Danach auf Wunsch jede Nacht von selbst nach den Regeln des Einlesens (`Verzeichnis::REGELN`); bei „fragen“ bleibt von Hand Geändertes unberührt und wartet auf
+  die Entscheidung. Angehalten wird bei neuer Zuordnungsdatei, deutlich weniger Patienten, auffällig vielen Fehlenden, Neuen, Änderungen, Sterbedaten oder anderen Personen hinter einer Nummer (`VerzeichnisAbgleich::STOPP`).
+- **Eine Richtung:** nie etwas nach T2med. Ein fehlendes Feld ändert nie etwas. Steht hinter einer Patientennummer jemand anderes, gilt dasselbe wie beim Einlesen: neuer Eintrag, von der früheren Person bleibt nichts.
+- **HZV:** Der Vertrag steht in den Angaben zum Hausbesuch (`Besuchsdaten`: `hzv`, dazu `hzv_stand` aktiv | bestaetigt | vertretung, `hzv_quartal`, `hzv_name`, `hzv_quelle`), die Versicherung im Verzeichnis. Eine unbekannte Kennung eines
+  Vertrags bleibt nur als Name stehen. `chronisch` und ein eingetragener Pflegegrad (Grad unbekannt) liegen ebenfalls dort, nie im Verzeichnis, das Module lesen.
+- **Verstorben:** `$e['gestorben']` (JJJJ-MM-TT, sonst ''). `Verzeichnis::fremderKontakt()` liefert dann `fest = true` mit dem Satz „Der Patient ist verstorben.“: kein Versand, keine Terminerinnerung, kein Anruf von selbst. Kein Recall, keine
+  Bitte um Daten, kein Fragebogen zur Einwilligung. Die Patientenkarte zeigt es (Feld `lage`, von `core.js` selbst ergänzt).
+- Das Protokoll und die Einstellungen enthalten nur Zahlen, der Verlauf am Patienten nur, welche Angabe sich geändert hat.
+
+**Pins (freiwillig):** Einrichtung → T2med → Zahlen aus T2med, Bereich „Pins“; ab Werk aus, nur Admin.
+
+1. Das Feld `pins` am Weg des Agents (`verzeichnis: {"pfad", "marke", "pins": []}`) schaltet ein. Fehlt es, liest der Agent keine Pins; eine leere Liste fragt nur nach den Namen.
+2. Im ersten Teil steht dann `pins` = `[{"k": "<16 Hex>", "name", "n"}]`: Namen der Pins mit der Zahl der Patienten, nur ab 5 Patienten.
+3. Der Admin wählt, welche „nicht mehr bei uns“ bedeuten. Vorgewählt ist nie etwas, auch nicht ein Pin mit dem Namen „Stop“. Die Auswahl geht als Liste der Kennungen an den Agent.
+4. Danach trägt ein Patient mit einem gewählten Pin `"pin": true`, sonst nichts. `pinwahl` im Kopf nennt die Auswahl, nach der gefragt war; passt sie nicht mehr, ändert die Basis kein Kennzeichen.
+
+Im Verzeichnis steht das Kennzeichen in `weg` (`''`, `hand`, `pin`, `beide`; `Verzeichnis::nichtMehrDa()`). Mit dem Pin verschwindet nur der Teil aus T2med, eine Eintragung von Hand bleibt. Es sperrt Recall, Vorschläge,
+Anrufliste und Erinnerungen an neue Vorsorge, nicht aber vereinbarte Termine, Rechnungen und Befundmitteilungen.
+
+### Lieferung „hinweise“
+
+Nur lebende Patienten mit Nummer, die seit `ab` eine Leistung oder eine laufende Teilnahme (`aktiv`, `bestaetigt`) haben. Einziger Bezug ist die Patientennummer. **Nie:** Name, Geburtsdatum, Geschlecht, Kasse, Arztkürzel,
+Betrag, Uhrzeit, Diagnosetext, BG-Fälle, freie Kürzel der Praxis.
+
+- **`faelle`**: je Fall und Quartal der Leistungstage die Einträge `l` als `[Tag, Nr. des Kontakts, Ziffern, Kontaktart]`, Scheinart (EBM), `raus`. Tage nach dem Stand fehlen.
+- **Nr. des Kontakts:** Einträge eines Tages mit weniger als 30 Minuten Abstand zum vorigen sind ein Kontakt, über alle Fälle des Patienten gezählt ab 1. Ohne Uhrzeit (0:00) ist die Nummer 0; „nicht nebeneinander“ bleibt dann still.
+- **Kontaktart:** `persoenlich` = Karte an dem Tag eingelesen (keine Ersatzbescheinigung) oder eine Besuchsziffer; `video` = Videoziffer oder Videotermin beim selben Kontakt, geht vor; `termin` = nur ein Termin an dem Tag, zählt in den Regeln
+  wie unbekannt; sonst fehlt sie. Texte der Kartei wertet niemand aus.
+- **Diagnosen:** Codes mit einem Anfang aus `icd` der Vorgaben, dazu Dauerdiagnosen, die zu einer Zuschlagsziffer passen. `d` = am Fall, `dauer` = Dauerdiagnosen ohne Ende (anamnestische nicht), `gesichert` = am Fall steht irgendeine gesicherte.
+  Verdacht, Ausschluss und Zustand nach gehen mit Kennzeichen mit, weil Regeln danach still bleiben. **`gesperrt` (Sucht außer Tabak) geht nie mit**, auch nicht über das Vertragsverzeichnis; der Prüfer lehnt sonst alles ab.
+- **`letzte`**: je Vorsorgeziffer der Vorgaben die letzten zwei Monate, auch aus älteren Jahren (`seit` sagt, wie weit die Sicherung reicht).
+- **`hzv`**: `[Vertrag, Stand, Quartal]`, bei `aktiv` das erste Quartal der ununterbrochenen Reihe. Fragen nach Ziffern nur bei `aktiv`. `bestaetigt` steht höchstens unter „noch nicht da“, mit dem Quartal; `vertretung` und `bestaetigt` unterdrücken EBM-Hinweise.
+- **`kasse_hzv`**: Die gesetzliche Kasse steht in der Kassenliste eines Vertrags der Praxis, und der Eintrag gilt überall oder im Gebiet der Praxis. Verglichen werden die letzten sieben Stellen der Kassennummer, erst die Kasse, dann die Hauptkasse.
+- **`dmp`**: je Programm das Quartal der letzten Dokumentation; unbekannte Programme als `andere`.
+- **`zuschlag`** (nur im ersten Teil, keine Patientendaten): welche Diagnosen eine Zuschlagsziffer erlauben, aus dem Vertragsverzeichnis der Sicherung, nur heute gültige Einträge. Damit lässt sich fragen, ob statt der 0003 eine 0001A bis 0001F passt.
+  Höchstalter und „nur als Dauerdiagnose“ stehen dabei; andere Bedingungen des Vertrags (Vorquartal, Kontakte, Ausschlüsse) stehen nicht darin und gehören in die Frage. Fehlt eine Ziffer, ist nichts bekannt.
+
+- **`naechster_termin`** (freiwillig, ab Werk aus): nur der Tag des nächsten Termins ab dem Tag nach dem Stand, nur Termine mit Patient. Der Agent meldet bei `bereit` `"kann": ["termine"]`; ist das Lesen eingeschaltet, steht dann in den
+  Vorgaben `"termine": {"aus": ["<16 Hex>", …]}` mit den abgewählten Terminarten. Im ersten Teil stehen `"termine": true` und `terminarten` `[{"k", "name", "n"}]` nur für diese Auswahl. Uhrzeit, Art und Text eines Termins gehen nie mit.
+
+Hinweise sind Fragen. Sie schlagen nie eine Diagnose vor und fordern nie zu etwas auf, das nicht erbracht wurde. Vorgaben entstehen in `Patientenhinweise::vorgaben` aus dem Regelpaket (`letzte`, `zuschlag`, `kontaktart`, `gesperrt`).
+
+### Hinweise je Patient: Empfang
+
+Derselbe Weg wie bei den Summen (`POST /agent/auswertung`, Zugang, Zertifikat und Rechner prüft die Basis), jede Anfrage mit `"lieferung": "hinweise"`; ohne das Feld geht es um die Summen.
+
+| `action` | Felder | Antwort |
+|---|---|---|
+| `bereit` | `lieferung`, `zuordnung`, `sicherung`, `marke` wie bei den Summen | `{"weiter": false}` oder `{"weiter": true, "lauf", "platz", "schluessel", "vorgaben"}` |
+| `teil` | `lieferung`, `lauf`, `nr`, `von` (Zahlen, höchstens 200 Teile), `paket` | `{"ok": true, "fertig": false}`, beim letzten `"fertig": true`; `{"ok": false}` = nicht angenommen, diesen Lauf nicht weiter senden |
+| `abbruch` | `lieferung`, `grund` wie bei den Summen | `{"ok": true}` |
+
+- **Einschalten:** Einrichtung → T2med → Zahlen aus T2med, dritter Schalter (`HinweiseSeite`, `SicherungsWeg` mit `hinweise`), mit eigener Warnung und eigenem Rechner. Der Agent bekommt das Feld `hinweise` {pfad, marke} neben `auswertung`.
+  Sind die Summen aus oder liefert sie ein anderer Rechner, steht in `t2med_zahlen.an` beim Eingang `false`; dann nimmt das Modul von diesem Rechner keine Summen an.
+- **Schalter:** Die Basis nennt dem Modul in `t2med_zahlen.hinweise` (Kopfzeile Arbeitsplatz, bei Seiten und beim Agent) die Kennung des Rechners, der liefern darf, sonst `''`. Steht dort nichts oder ein anderer Rechner,
+  antwortet das Modul mit `{"weiter": false}` und löscht den gespeicherten Stand bei der nächsten Seite oder Abfrage. Ein Rechnerwechsel löscht ihn also sofort.
+- Die Teile dürfen in beliebiger Reihenfolge und doppelt kommen. Sie warten so verschlüsselt, wie sie kamen, im Arbeitsspeicher (`/run/praxisherz/auswertung/lauf`), höchstens eine Stunde. Übernommen wird nur das Ganze.
+- Sind es weniger als 80 % der bisherigen Patienten, übernimmt das Modul nichts und fragt auf der Seite „Patienten“ nach.
+- Welche Ziffern in `letzte` stehen, bestimmt `letzte` im Regelpaket `modules/auswertung/pakete/hinweise/`. Nach einer Änderung gelten Regeln, die weiter zurückschauen, erst mit der nächsten Lieferung; bis dahin steht dort „wartet auf die nächste Sicherung“.
+- Gespeichert in `patient/patient.db` (eigene Datei, verschlüsselt je Patient, nicht in der Datensicherung), nur der letzte Stand, 30 Tage nach der letzten Lieferung gelöscht (`praxisherz-auswertung-pflege.timer`).
+- Beim Übernehmen rechnet das Modul daraus zwei Summen für die Übersicht: Prüfzeit der ganzen Praxis je Tag (nur KV, ohne Notdienst) und Patienten je Quartal, Altersgruppe und Geschlecht. Gruppen unter fünf Patienten werden schon dort ohne Zahl gespeichert.
+
+### Lieferung „rechnungen“
+
+Vierter Schalter mit eigener Warnung und eigenem Rechner (`RechnungenSeite`, `SicherungsWeg` mit `rechnungen`), ab Werk aus. Derselbe Weg wie bei den Hinweisen mit `"lieferung": "rechnungen"`, ohne `vorgaben`.
+Format: `modules/auswertung/lib/rechnungen.schema.json`, Prüfung `modules/auswertung/src/Rechnungen.php`, höchstens 5000 Rechnungen je Teil.
+
+Je Privatrechnung der letzten 24 Monate `nr`, `zusatz` (nur wenn vorhanden), `cent`, `datum`, `stand` (`bezahlt`, `teilweise`, `offen`, `storniert`), `bezahlt_am` (Tag der letzten Zahlung), bei `teilweise` auch `rest` (was fehlt, in Cent).
+Bis zu einem Cent Unterschied gilt als bezahlt. **Nie:** Name, Patientennummer, Ziffern, Zahlungsweg. Eine Nummer ohne Ziffer oder mit unerwarteten Zeichen geht nicht mit.
+
+- Das Modul behält nur Summen je Quartal (`Rechnungen::summen('2026-4')`: `gestellt`, `bezahlt`, `offen` mit Anzahl, dazu `teilweise_n`, `storniert_n`; Stornierte zählen in keinem Betrag). Der Tag der Rechnung bestimmt das Quartal.
+- `rechnungen.json` (Auswertung → Kasse, Austauschordner `auswertung_kasse`, 0660, jede Lieferung ersetzt sie): `{"format": 1, "stand": <Zeit>, "ab": "2024-12-01", "rechnungen": [ … wie oben … ]}`. Ausgeschaltet ist sie weg.
+- Die Kasse (`src/T2medBezahlt.php`, Einstellung `invoice_inbox.bezahlt_abhaken`, ab Werk aus) hakt nur ab, wenn Nummer samt Zusatz **und** Betrag gleich sind und die Rechnung ganz bezahlt ist. Fehlt der
+  Zusatz auf dem Druck, muss auch der Tag der Rechnung gleich sein; passt mehr als eine, gilt sie als nicht eindeutig. Es entsteht keine Zahlung und keine Einnahme, nur ein Vermerk;
+  ein Klick macht es rückgängig, und dabei bleibt es. Teilzahlung, Storno und anderer Betrag stehen nur in den Vorgängen. Vor dem Kassieren und vor einem Versand gibt es keine zusätzliche Prüfung.
+
+### Nächster Termin aus dem Kalender (Kalender → Auswertung)
+
+`termine.json` im Austauschordner `auswertung_kalender` (0660): `{"format": 1, "zeit": 1790000000, "termine": {"4711": "2027-01-12"}}` = je Patientennummer nur der Tag des nächsten Termins ab heute. Der Kalender schreibt
+sie nur, solange die Auswertung dort die leere Datei `gewuenscht` liegen hat (Lesen der Termine eingeschaltet, ab Werk aus); ausgeschaltet verschwindet beides. Geschrieben stündlich bei einer Änderung, sonst
+einmal am Tag; älter als drei Tage zählt nicht. Die Auswertung nimmt den früheren Tag aus T2med und Kalender.
+
+### Auswahl für Recall und Anrufliste (Auswertung → Basis)
+
+Ordner der Verbindung `arbeitsplatz` der Auswertung. Die Anlässe kommen in `erinnerung-anlaesse.json` wie bei Dokumente; ohne diese Datei oder ohne das Recht für den Recall gibt es keine Knöpfe.
+`recall-auswahl-<Kennung>.json` (0660, höchstens 8 KB): `{"format": 1, "kennung": "<16 Hex>", "ziel": "recall", "anlass": 7, "wer": "Carla Muster", "zeit": 1790000000, "nummern": ["4711"]}`, `ziel` `recall` oder `anruf`, höchstens 200 Nummern.
+**Nie Name, Ziffer oder Grund.** Die Basis (`Recall::auswahlMeldungen`) trägt nur Patienten aus dem Verzeichnis ein, jeden Anlass einmal; Verstorbene und „nicht mehr bei uns“ bleiben weg. Die Recall-Seite nennt Zahl und Gründe. Verschickt wird dadurch nichts; steht der Anlass auf „von selbst“, kommen die Fälligen wie alle anderen auf die Tagesliste.
+
+### Zuordnung für diese Lieferungen
+
+| Tabellen | wofür | nötig für |
+|---|---|---|
+| `patient` (weitere Spalten), `teilnahme` | Stammdaten, Stand der Teilnahme je Quartal | beide |
+| `telefon`, `patient_telefon`, `email`, `patient_email` | Erreichbarkeit | – |
+| `diagnose`, `diagnose_im_fall` | Diagnosen | hinweise |
+| `karte`, `termin`, `videotermin` | Kontaktart | – |
+| `dmp` | letzte Dokumentation | – |
+| `hzvkasse`, `hzvkasse_gebiet` | Kasse mit HZV-Vertrag | – |
+| `pin`, `kartei_pin` | Pins | – |
+| `terminart` | Auswahl der Terminarten | – |
+| `privatrechnung`, `zahlung` | Stand der Rechnungen | rechnungen |
+| `hzvregel`, `hzvregel_diagnose` | erlaubte Diagnosen je Zuschlagsziffer | – |
+
+Fehlt eine Tabelle ohne Eintrag in der letzten Spalte, fehlt die Angabe. Kennzahlen ohne Eintrag in `werte`: Stand der Teilnahme ⇒ `hzv` fehlt; Sicherheit ⇒ Diagnose geht nicht mit; Art der Diagnose ⇒ keine Dauerdiagnose;
+Geschlecht und Telefonart ⇒ fehlen; Programm ⇒ `andere`.
+
+## Fenster „Offene Ziffern“ (Agent ↔ Basis ↔ Auswertung)
+
+Ein Klick in T2med zeigt am selben PC ein Fenster mit den offenen Fragen zum Patienten, statt den Browser zu öffnen. Ab Werk aus: Es braucht „Hinweise je Patient“ (Einrichtung → T2med → Zahlen aus T2med) und GDT oder
+FHIR mit Aufruf für die Auswertung (Zugang je Modul; Vorgabe hier beides aus, `T2medZugang::AUS` = `ZUGANG_AUS`).
+
+**Aufruf:** Aktion `auswertung-offen`, GDT-Gerät `PHAO` (Datei `PHAOT2MD.gdt`, reiner Hinweg, `T2medZugang::NUR_HIN`) oder `praxisherz://?aktion=auswertung-offen&…`. Der Sollzustand des Agents nennt
+`fenster: {pfad: "/agent/auswertung/fenster", aktionen: ["auswertung-offen"]}`. Für diese Aktionen gibt das Programm am Symbol den Aufruf über den lokalen Kanal an den Dienst; nur der Dienst fragt den Server.
+Ein älterer Agent landet bei `POST /starter/auswertung` und bekommt nur einen Satz (HTTP 409), nie Daten: Den Starter-Schlüssel haben alle PCs.
+
+**Anfrage:** `POST /agent/auswertung/fenster` am Zertifikats-Port, `Authorization: Bearer <Zugang des PCs>` und das eingetragene Zertifikat. nginx fragt zuerst die Basis (`/_agent-pruefen/auswertung-fenster`).
+
+| Körper | Antwort |
+| --- | --- |
+| `{"art": "gdt", "aktion": "auswertung-offen", "gdt": "<Datei von T2med, Base64>"}` | `{"fenster": {…}}` |
+| `{"art": "fhir", "aktion": "auswertung-offen", "context_id", "fhir_base_url", "oauth_token"}` | `{"fenster": {…}}` |
+| `{"art": "angebot", "kennung": "<16 Hex aus /agent/abholen>"}` (ohne Klick) | `{"fenster": {…}}` oder `{"fenster": null}` |
+| `{"art": "noch", "person": "<Kennung>"}` alle 4 Sekunden | `{"noch": true\|false}`; bei `false` oder ohne Antwort geht das Fenster zu |
+
+`fenster`: `patient` (bool), `titel`, `unter`, `hinweis`, `stand`, `abschnitte` = `[{titel, zeilen: [{art: potenzial\|nachtrag\|pruefen\|gestrichen, marke, ziffer, text}]}]`, `oeffnen` und `aufgabe` (Pfade auf dem Server, mit der Kennung
+aus der Auswertung, nie mit der Patientennummer), `person`. Mit `patient: true` nimmt der Agent es nur mit `person` an.
+
+**Wer sitzt am PC?** Der Agent weiß es nicht und behauptet es nicht. Die Basis (`core/php/OffeneZiffern.php`) merkt je PC im Arbeitsspeicher den Prüfwert der Sitzung, wenn ein Browser mit derselben Adresse wie der Agent als dieser PC
+erkannt ist. Bei jeder Frage prüft sie in der Datenbank, ob die Sitzung noch gilt; sie zählt 5 Minuten nach der letzten Anfrage nicht mehr. Liegt eine Mitarbeiterkarte auf, zählt nur diese Person; sind zwei angemeldet, zählt,
+was beide dürfen. Das Modul bekommt in `PRAXISHERZ_ARBEITSPLATZ` nur `fenster: {hinweise, angebot, person, darf, aufgaben}` (`person` = Kennung ohne Namen). Ohne Person oder ohne Recht liest es den Aufruf nicht einmal.
+
+**Ohne Klick** (Haken unter Hinweise je Patient → Fenster, ab Werk aus): Die Patientenkarte schickt nach einem Aufruf aus T2med einmal `frisch: true` an `/patienten/karte`, der Kalender legt bei „Ist da“ `offen-<16 Hex>.json` ab.
+Die Basis hält Nummer und eine Kennung 45 Sekunden im Arbeitsspeicher, `/agent/abholen` nennt nur die Kennung (`offen`). Ohne Fragen kommt kein Fenster.
+
+**Am PC:** Der Inhalt steht nur im Speicher des Dienstes, in `offen.json` nur eine zufällige Kennung. Weg nach 60 Sekunden, bei Sperren, Sichtschutz, Abmeldung, anderer Person am Bildschirm und beim nächsten Aufruf aus T2med. Dass in
+T2med der Patient gewechselt wurde, kann der Agent nicht sehen. Das Modul zählt höchstens 40 Aufrufe je PC in 10 Minuten.

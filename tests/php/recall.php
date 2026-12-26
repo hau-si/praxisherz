@@ -11,7 +11,7 @@ $env = new Env();
 $dir = tmpdir();
 foreach (['patienten', 'aus', 'meld', 'sono', 'dok', 'alt'] as $d) mkdir("$dir/$d");
 Verzeichnis::$ordner = "$dir/patienten"; Verzeichnis::zuruecksetzen();
-Recall::$ausgang = "$dir/aus"; Recall::$meldungen = "$dir/meld"; Recall::$tagesstand = "$dir/tag.json"; Recall::$sono = "$dir/sono"; Recall::$dokumente = "$dir/dok";
+Recall::$ausgang = "$dir/aus"; Recall::$meldungen = "$dir/meld"; Recall::$tagesstand = "$dir/tag.json"; Recall::$sono = "$dir/sono"; Recall::$dokumente = "$dir/dok"; Recall::$auswertung = "$dir/ausw";
 $wirft = static function (callable $f, string $text): void { try { $f(); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), $text), "Meldung „{$text}“: " . $e->getMessage()); return; } check(false, "ohne Fehler: $text"); };
 
 $pat = static fn(string $nr, string $vor, string $mail = '', string $tel = ''): int => Verzeichnis::speichern(0, ['nummer' => $nr, 'vorname' => $vor, 'nachname' => 'Beispiel', 'geburt' => '01.02.1970', 'email' => $mail, 'tel' => [$tel]], 'patient', 'Test');
@@ -438,4 +438,17 @@ check($r->lauf($t)['uebergeben'] === 1 && $r->liste(4, 'anrufen')[0]['vorname'] 
 $env->users->setRoles($cid, []);
 $c2 = new Browser($env); $c2->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']); $c2->get('/konto');
 check($c2->get('/verwaltung/recall')->status === 403 && !str_contains($c2->get('/konto')->body, '/verwaltung/recall'), 'ohne Recht');
+// ---- Auswahl aus der Auswertung: Patienten anhaken, in den Recall oder auf die Anrufliste
+$leer(); mkdir("$dir/ausw"); $r->anlaesseMelden(); check(is_file("$dir/ausw/erinnerung-anlaesse.json"), 'Anlässe auch für die Auswertung');
+$auswahl = static function (int $n, string $ziel, array $nummern, array $mehr = []) use ($dir, $k, $r): int {
+    file_put_contents("$dir/ausw/recall-auswahl-{$k($n)}.json", json_encode($mehr + ['format' => 1, 'kennung' => $k($n), 'ziel' => $ziel, 'anlass' => 2, 'wer' => 'Carla', 'zeit' => time(), 'nummern' => $nummern])); return $r->auswahlMeldungen();
+};
+check($auswahl(1, 'recall', ['7001', '999999']) === 1 && $eins("SELECT quelle || stand || wer FROM posten WHERE rid = $pia") === 'offenCarla' && glob("$dir/ausw/recall-auswahl-*") === [] && $r->wartend() === 0, 'vorgemerkt, nichts verschickt');
+check($r->auswahlStand()[0]['zahlen'] === ['neu' => 1, 'fehlen' => 1] && $auswahl(2, 'anruf', ['7001']) === 0 && $r->auswahlStand()[0]['zahlen'] === ['schon' => 1], 'nichts doppelt');
+$pdo->exec("UPDATE posten SET stand = 'gesendet', gesendet = " . (time() - 86400)); check($auswahl(3, 'recall', ['7001']) === 0 && $r->auswahlStand()[0]['zahlen'] === ['kuerzlich' => 1], 'vor Kurzem gefragt');
+$leer(); check($auswahl(4, 'anruf', ['7001']) === 1 && array_column($r->liste(2, 'anrufen'), 'rid') == [$pia] && $r->liste(2, 'faellig') === [] && $r->schicken(2, 'Carla') === 0, 'Anrufliste: nur anrufen, nie eine Nachricht');
+$leer(); check($auswahl(5, 'recall', ['7001'], ['zeit' => 1]) === 0 && $auswahl(6, 'x', ['7001']) === 0 && $auswahl(7, 'recall', ['7001; x']) === 0 && $auswahl(8, 'recall', ['7001'], ['anlass' => 999]) === 0 && glob("$dir/ausw/recall-auswahl-*") === [], 'Ungültiges verworfen');
+$weg = static fn(bool $an) => (new PDO('sqlite:' . Verzeichnis::datei()))->exec("UPDATE patienten SET weg = '" . ($an ? 'pin' : '') . "' WHERE rid = $pia");
+$weg(true); check($auswahl(9, 'recall', ['7001']) === 0 && $r->auswahlStand()[0]['zahlen'] === ['weg' => 1], 'nicht mehr bei uns: nicht vorgemerkt');
+$weg(false); $auswahl(10, 'recall', ['7001']); $weg(true); check($r->liste(0, 'faellig') === [] && $r->liste(0, 'anrufen') === [] && $r->liste(0, 'ohne') === [] && $r->faelligVon([$pia]) === [] && $r->fuerPatient($pia) === [], 'auch schon Vorgemerktes ruht'); $weg(false);
 echo "recall ok\n";

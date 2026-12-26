@@ -64,6 +64,7 @@ class Symbol:
         self.neustart = False
         self.ton = None        # Telefon im Agent (Klasse Ton)
         self.notruf = None     # Notfallruf (Klasse Notruf)
+        self.offen = None      # Fenster „Offene Ziffern“ (Klasse Offen)
         self.ordner = tempfile.mkdtemp(prefix='praxisherz-symbol-')
         self.bilder = []
         for i, farbe in enumerate(FARBEN):
@@ -259,6 +260,8 @@ class Telefon:
     def gesperrt(self, *args):
         if args and args[-1] is not None and args[-1].unpack()[:1] == (True,):
             self.schliessen()
+            if self.symbol.offen:
+                self.symbol.offen.weg()
 
     def leeren(self):
         self.stand, self.treffer, self.antwort, self.namen, self.wahl, self.suche = None, [], None, '', 0, 0
@@ -1856,6 +1859,7 @@ class Notruf:
     Fenster nehmen der laufenden Arbeit nicht die Tastatur und liegen auch über dem Sichtschutz."""
 
     SPIELER = ('pw-play', 'paplay', 'aplay')
+    TITEL = 'Notfallruf'
 
     def __init__(self, schutz, anruf=None):
         self.schutz, self.anruf = schutz, anruf
@@ -1977,7 +1981,7 @@ class Notruf:
         if f is None:
             f = self.fenster[wo] = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
             f.eltern = eltern
-            f.set_title('Notfallruf – Praxisherz')
+            f.set_title(self.TITEL + ' – Praxisherz')
             f.set_decorated(False)
             f.set_keep_above(True)
             f.set_accept_focus(False)
@@ -2003,16 +2007,20 @@ class Notruf:
                 f.move(g.x + (g.width - b) // 2, g.y + max(0, (g.height - h) // 2))
             else:
                 rand, unten = (4 if wo == 'punkt' else 12), a.y + a.height
-                if wo == 'klein' and self.anruf and self.anruf.fenster:     # das Fenster „Anruf“ bleibt sichtbar
-                    unten -= self.anruf.fenster.get_size()[1] + 12
+                if wo != 'punkt':     # das Fenster „Anruf“ bleibt sichtbar
+                    unten -= sum(d.get_size()[1] + 12 for d in self.darunter() if d)
                 f.move(a.x + a.width - b - rand, max(a.y, unten - h - rand))
         f.show_all()
         if f.get_window():
             f.get_window().raise_()
 
+    def darunter(self):
+        return [self.anruf.fenster if self.anruf else None]
+
     def malen(self, wo, teile):
         grund = self.schutz.grund if wo == 'punkt' and self.schutz.haupt else '#ffffff'     # der Punkt am Sichtschutz ohne weißen Kasten
-        stil, flaeche = ['.ph-n-%s { background-color: %s; }' % (wo, grund)], Gtk.Layout()     # Layout: feste Größe, auch wenn ein Text länger ist
+        rand = ' border: 1px solid #c9d6d2;' if wo == 'offen' else ''
+        stil, flaeche = ['.ph-n-%s { background-color: %s; }%s' % (wo, grund, ' window.ph-n-offen {%s }' % rand if rand else '')], Gtk.Layout()     # Layout: feste Größe
         flaeche.get_style_context().add_class('ph-n-' + wo)
         for i, t in enumerate(teile):
             klasse, farbe = 'ph-n-%s-%d' % (wo, i), '#%06x' % (t.get('Farbe') or 0)
@@ -2032,8 +2040,11 @@ class Notruf:
                     k = Gtk.Button()
                     k.add(m)
                     k.connect('clicked', lambda _k, a=t['Aktion']: self.tun(a))
+                    k.get_accessible().set_name(t.get('Titel') or t.get('Text') or '')
                     k.get_style_context().add_class('ph-n-knopf')
                     m = k
+            elif art == 'symbol':
+                m = Telefon.herz(None, tuple((t.get('Farbe') or 0).to_bytes(3, 'big')))
             else:
                 m = Gtk.EventBox()
                 rund = t['W'] / 2 if art == 'punkt' else t.get('Rund') or 0
@@ -2042,7 +2053,7 @@ class Notruf:
                 m.get_style_context().add_class(klasse)
             m.set_size_request(b, h)
             flaeche.put(m, round(t['X']), round(t['Y']))
-        stil.append('.ph-n-knopf { background: none; border: none; box-shadow: none; padding: 0; min-width: 0; min-height: 0; border-radius: 10px; }'
+        stil.append('.ph-n-knopf { background: none; border: none; box-shadow: none; text-shadow: none; padding: 0; min-width: 0; min-height: 0; border-radius: 10px; }'
                     ' .ph-n-knopf:hover { background-color: rgba(29, 59, 54, 0.14); }')
         alt, self.stile[wo] = self.stile.get(wo), Gtk.CssProvider()
         self.stile[wo].load_from_data(''.join(stil).encode())
@@ -2050,6 +2061,53 @@ class Notruf:
             Gtk.StyleContext.remove_provider_for_screen(Gdk.Screen.get_default(), alt)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.stile[wo], Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         return flaeche
+
+
+# ---- Fenster „Offene Ziffern“ (offen.go) ---------------------------------------------------------------------------------------------
+class Offen(Notruf):
+    """Klick in T2med auf „Offene Ziffern“: Der Agent hält den Inhalt nur im Speicher und legt in offen.json allein eine Kennung ab. „--offen“ holt
+    ihn für die Person am Bildschirm als fertige Teile mit Lage. Fehlt die Datei, ist das Fenster weg; nichts davon wird gespeichert."""
+
+    TITEL = 'Offene Ziffern'
+
+    def __init__(self, schutz, anruf, notruf):
+        super().__init__(schutz, anruf)
+        self.notruf = notruf
+        self.kennung = ''     # gezeigt, gerade geholt oder hier geschlossen
+
+    def tick(self):
+        try:
+            with open(os.path.join(DATEN, 'offen.json'), encoding='utf-8') as f:
+                kennung = str(json.loads(f.read(200)).get('kennung') or '')
+        except (OSError, ValueError, AttributeError):
+            kennung = ''
+        if not kennung or self.schutz.haupt is not None:
+            self.kennung = kennung if self.schutz.haupt is not None else ''
+            self.flaeche('offen', None)
+        elif kennung != self.kennung:
+            self.kennung = kennung
+            self.flaeche('offen', None)     # nie den vorigen Patienten stehen lassen, während der neue geholt wird
+
+            def fertig(_code, text):
+                a = self.lesen(text)
+                if a.get('Kennung') and a['Kennung'] == self.kennung and self.schutz.haupt is None:
+                    self.flaeche('offen', a.get('Flaeche'))
+                return False
+            im_hintergrund(['--offen'], fertig)
+        return True
+
+    def darunter(self):
+        return super().darunter() + [self.notruf.fenster.get('klein')]
+
+    def tun(self, aktion):
+        kennung = self.kennung
+        self.flaeche('offen', None)
+        im_hintergrund(['--offen', 'tun', kennung, aktion], lambda code, text: hinweis('Praxisherz', text) and False if code and text else False)
+
+    def weg(self):
+        """Bildschirm gesperrt."""
+        self.flaeche('offen', None)
+        im_hintergrund(['--offen', 'zu'], lambda _c, _t: False)
 
 
 def main():
@@ -2063,12 +2121,14 @@ def main():
     anruf = Anruf(ton)
     notruf = symbol.notruf = schutz.notruf = Notruf(schutz, anruf)
     notruf.tick()
+    offen = symbol.offen = Offen(schutz, anruf, notruf)
     symbol.aktualisieren()
     if not symbol.neustart:
         schutz.tick()
         GLib.timeout_add_seconds(5, symbol.aktualisieren)
         GLib.timeout_add(500, schutz.tick)
         GLib.timeout_add(500, notruf.tick)
+        GLib.timeout_add(500, offen.tick)
         GLib.timeout_add(500, ton.tick)
         GLib.timeout_add(1000, anruf.tick)
         Gtk.main()

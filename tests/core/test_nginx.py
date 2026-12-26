@@ -136,7 +136,7 @@ class Vorlage(unittest.TestCase):
         from praxisherz import firewall
         self.assertEqual(firewall.AGENT_PORT, nginx.AGENT_PORT)
         pfad = re.compile(nginx.AGENT_PFADE)
-        for gut in ('/agent/abholen', '/agent/zertifikat', '/agent/karte', '/agent/ergebnis', '/agent/programm/praxisherz-starter-windows-amd64.exe'):
+        for gut in ('/agent/abholen', '/agent/zertifikat', '/agent/karte', '/agent/ergebnis', '/agent/verzeichnis', '/agent/programm/praxisherz-starter-windows-amd64.exe'):
             self.assertTrue(pfad.match(gut), gut)
         for schlecht in ('/agent/anmelden', '/agent/sichtschutz', '/verwaltung', '/agent/programm/../x', '/agent/abholen/x'):
             self.assertFalse(pfad.match(schlecht), schlecht)
@@ -157,6 +157,27 @@ class Vorlage(unittest.TestCase):
         pruef = agent.split('location ^~ /_agent-pruefen/ {', 1)[1].split('\n    }', 1)[0]
         for z in ('internal;', 'REQUEST_URI $uri;', 'PRAXISHERZ_AGENT_ZERT $ssl_client_escaped_cert;', 'fastcgi_pass_request_body off;'):
             self.assertIn(z, pruef)
+
+    def test_summen_des_agents(self):
+        """[web] agent: eigener Weg nur am Zertifikats-Port, 1 MB, ohne WebSocket; Telefon behält seine 16 KB."""
+        vorn, agent = nginx.render(HOSTS, manifest.check_all(ROOT / 'modules')).split('listen 8444 ssl;')
+        self.assertNotIn('/agent/auswertung', vorn)
+        self.assertNotIn('/agent/auswertung/ws', agent)
+        rein = agent.split('location = /agent/auswertung {', 1)[1].split('\n    }', 1)[0]
+        for z in ('limit_except POST { deny all; }', 'client_max_body_size 1m;', 'auth_request /_agent-pruefen/auswertung;', 'fastcgi_param PRAXISHERZ_OEFFENTLICH agent;',
+                  'fastcgi_param PRAXISHERZ_ARBEITSPLATZ $praxisherz_platz;', 'fastcgi_param HTTP_COOKIE "";', 'fastcgi_param HTTP_AUTHORIZATION "";'):
+            self.assertIn(z, rein)
+        self.assertIn('client_max_body_size 16k;', agent.split('location = /agent/telefon {', 1)[1].split('\n    }', 1)[0])
+
+    def test_fenster_des_agents(self):
+        """[web] agent_fenster: nur am Zertifikats-Port, mit eigener Prüfung (jeder PC, Person sagt die Basis), kleiner Körper, nie Cookie oder Zugang an das Modul."""
+        vorn, agent = nginx.render(HOSTS, manifest.check_all(ROOT / 'modules')).split('listen 8444 ssl;')
+        self.assertNotIn('/fenster', vorn)
+        self.assertEqual(agent.count('/fenster {'), 1)
+        rein = agent.split('location = /agent/auswertung/fenster {', 1)[1].split('\n    }', 1)[0]
+        for z in ('limit_except POST { deny all; }', 'client_max_body_size 64k;', 'auth_request /_agent-pruefen/auswertung-fenster;', 'fastcgi_param PRAXISHERZ_OEFFENTLICH agent;',
+                  'fastcgi_param PRAXISHERZ_ARBEITSPLATZ $praxisherz_platz;', 'fastcgi_param HTTP_COOKIE "";', 'fastcgi_param HTTP_AUTHORIZATION "";'):
+            self.assertIn(z, rein)
 
     def test_jedes_modul_wird_geprueft(self):
         for mid, path in (('beispiel', '/beispiel'), ('kasse', '/kasse')):
@@ -206,6 +227,8 @@ class Vorlage(unittest.TestCase):
         self.assertIn('limit_except POST { deny all; }', b)
         self.assertIn('fastcgi_param PRAXISHERZ_STARTER_GEPRUEFT 1;', b)
         self.assertIn('fastcgi_param PRAXISHERZ_OEFFENTLICH starter;', b)
+        self.assertIn('auth_request_set $praxisherz_starter_plaetze $upstream_http_x_praxisherz_plaetze;', b)   # nennt allein die Prüfung
+        self.assertIn('fastcgi_param PRAXISHERZ_STARTER_PLAETZE $praxisherz_starter_plaetze;', b)
         self.assertNotIn('PRAXISHERZ_BENUTZER', b)
         p = block(conf, 'location ^~ /_starter-pruefen/ {')
         self.assertIn('internal;', p)
@@ -403,6 +426,44 @@ class AgentTelefonEcht(unittest.TestCase):
                 n.communicate()
                 f.shutdown()
                 f.server_close()
+
+
+@unittest.skipUnless(Path('/usr/sbin/nginx').exists() and Path('/etc/nginx/fastcgi_params').exists(), 'nginx nicht installiert')
+class AnmeldungEcht(unittest.TestCase):
+    """Rückweg nach der Anmeldung mit echtem nginx: nur einfache Pfade, nie entschlüsselte Zeichen in der Antwort."""
+
+    def test_rueckweg(self):
+        conf = nginx.render(HOSTS, registry(), pq=False)
+        self.assertNotRegex(conf, r'return 30[0-9] [^;]*\$uri')
+        karte = re.search(r'map \$request_uri \$praxisherz_weiter \{.*?\n\}', conf, re.S).group(0)
+        ort = re.search(r'location @anmelden \{[^}]*\}', conf).group(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            with socket.socket() as s:
+                s.bind(('127.0.0.1', 0))
+                port = s.getsockname()[1]
+            Path(tmp, 'nginx.conf').write_text(f'daemon off; pid {tmp}/nginx.pid; error_log stderr; events {{}} http {{ access_log off; client_body_temp_path {tmp}; '
+                                               f'fastcgi_temp_path {tmp}; proxy_temp_path {tmp}; {karte}\nserver {{ listen 127.0.0.1:{port}; {ort} '
+                                               'location / { error_page 401 = @anmelden; return 401; } } }\n')
+            n = subprocess.Popen(['/usr/sbin/nginx', '-p', tmp, '-c', f'{tmp}/nginx.conf'], stderr=subprocess.PIPE, text=True)
+            try:
+                for _ in range(50):
+                    with socket.socket() as s:
+                        if s.connect_ex(('127.0.0.1', port)) == 0:
+                            break
+                    time.sleep(0.1)
+
+                def antwort(pfad):
+                    return subprocess.run(['curl', '-si', '--noproxy', '*', '--max-time', '5', '--path-as-is', f'http://127.0.0.1:{port}{pfad}'],
+                                          capture_output=True, text=True).stdout
+                self.assertIn('/anmelden?weiter=/kasse/kassieren\n', antwort('/kasse/kassieren?rechnung=1').replace('\r', ''))
+                self.assertIn('/anmelden?weiter=/kasse/\n', antwort('/kasse/').replace('\r', ''))
+                for pfad in ('/kasse/%0d%0aX-Fremd:%201', '/kasse/%0aX-Fremd:%201', '/kasse/%41', '/kasse/a%20b'):
+                    a = antwort(pfad).replace('\r', '')
+                    self.assertIn('/anmelden?weiter=/\n', a, pfad)
+                    self.assertNotIn('\nX-Fremd', a, pfad)
+            finally:
+                n.terminate()
+                n.communicate()
 
 
 @unittest.skipUnless(Path('/usr/sbin/nginx').exists() and Path('/etc/nginx/fastcgi_params').exists(), 'nginx nicht installiert')

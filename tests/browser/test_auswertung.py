@@ -1,5 +1,7 @@
 """Auswertung im echten Browser (Chromium über Playwright) gegen die Vorschau mit erfundenen Zahlen: erstes Einlesen mit Vorschau und Frage nach dem Paket, abgelehnte Datei,
-Vergleich, „Geprüft“, Aufgabe anlegen, Ziffern filtern und sortieren, Ersetzen und „Rückgängig“, Breite am Handy. Ohne Playwright übersprungen.
+Vergleich, „Geprüft“, Aufgabe anlegen, Ziffern filtern und sortieren, Ersetzen und „Rückgängig“, Breite am Handy;
+Hinweise je Patient öffnen, prüfen, nächster, Suche nach Name und Ziffer.
+Ohne Playwright übersprungen.
 Aufruf: python3 -B -m unittest -v tests/browser/test_auswertung.py"""
 import datetime
 import os
@@ -20,10 +22,13 @@ JETZT = str(int(datetime.datetime(2026, 10, 5, 10, 0, tzinfo=zoneinfo.ZoneInfo('
 
 @unittest.skipUnless(sync_playwright and shutil.which('php'), 'Playwright oder php fehlt')
 class Auswertung(unittest.TestCase):
+    JETZT = JETZT
+    LEER = '1'
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix='ph-aw-')
-        env = dict(os.environ, VORSCHAU_DATEN=cls.tmp, PHP_CLI_SERVER_WORKERS='3', PRAXISHERZ_AUSWERTUNG_JETZT=JETZT, VORSCHAU_AUSWERTUNG_LEER='1')
+        env = dict(os.environ, VORSCHAU_DATEN=cls.tmp, PHP_CLI_SERVER_WORKERS='3', PRAXISHERZ_AUSWERTUNG_JETZT=cls.JETZT, VORSCHAU_AUSWERTUNG_LEER=cls.LEER)
         subprocess.run(['php', 'scripts/modul-vorschau/init.php'], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.makedirs(cls.tmp + '/dateien')
         for name, art, vorher in (('ebm', 'ebm', 0), ('hzv', 'hzv', 0), ('goae', 'goae', 0), ('ebm-alt', 'ebm', 1), ('hzv-alt', 'hzv', 1), ('goae-alt', 'goae', 1)):
@@ -79,7 +84,7 @@ class Auswertung(unittest.TestCase):
         self.assertIn('35 Zeilen', s.inner_text('.aw-vorschau'))
         self.assertEqual(s.locator('[data-aw-uebernehmen]').inner_text().strip(), 'Alle 3 übernehmen')
         self.assertTrue(s.is_visible('[data-aw-frage]'))
-        self.assertEqual(s.input_value('[data-aw-frage] [name=hzv]'), 'BY')
+        self.assertEqual(s.locator('[data-aw-frage] select').count(), 1)   # nur noch das Fach, das Bundesland kommt aus der Basis
         s.click('[data-aw-uebernehmen]')
         s.wait_for_selector('text=Noch kein Vergleich')
         self.assertIn('Größte Posten', s.inner_text('main'))
@@ -175,6 +180,161 @@ class Auswertung(unittest.TestCase):
             for breite in (390, 820, 1440):
                 with self.subTest(pfad=pfad, breite=breite):
                     self.breite(self.seite(pfad, breite))
+
+
+class Patienten(Auswertung):
+    """Hinweise je Patient mit der erfundenen Lieferung der Vorschau, am 22.12.2026."""
+    JETZT = str(int(datetime.datetime(2026, 12, 22, 10, 0, tzinfo=zoneinfo.ZoneInfo('Europe/Berlin')).timestamp()))
+    LEER = ''
+    test_ganzer_weg = None
+
+    def test_pruefen_und_naechster(self):
+        s = self.seite('/patienten?b=quartal')
+        zeilen = s.locator('.vg-liste .vg-zeile')
+        vorher = zeilen.count()
+        self.assertGreater(vorher, 2)
+        zeilen.nth(1).click()
+        s.wait_for_selector('.vg-zeile.aktiv:nth-child(2)')
+        erster, danach = zeilen.nth(1).locator('strong').inner_text(), zeilen.nth(2).locator('strong').inner_text()
+        self.assertIn(erster.split(',')[0], s.inner_text('#aw-patient'))
+        self.assertIn('Nur eintragen, was gemacht und dokumentiert ist', s.inner_text('.aw-fest'))
+        for _ in range(s.locator('.aw-punkt').count()):      # der letzte Knopf führt von selbst zum nächsten Patienten
+            s.locator('.aw-punkt button[title^="Geprüft"]').first.click()
+            s.wait_for_selector('text=Geprüft.')
+        self.assertEqual(s.locator('.vg-zeile.aktiv strong').inner_text(), danach)
+        self.assertEqual(zeilen.count(), vorher - 1)
+        s.goto(self.url + '/patienten?b=fertig')
+        self.assertIn(erster, s.inner_text('.vg-liste'))
+        s.click('.aw-erledigt button[title="Wieder öffnen"] >> nth=0')
+        s.wait_for_selector('text=Wieder offen.')
+        self.assertEqual(self.fehler, [])
+
+    def test_aufgabe_vom_fenster(self):
+        """Knopf „Aufgabe für MFA“ im Fenster „Offene Ziffern“: Der Patient ist gewählt, die erste Aufgabe aufgeklappt, beim Neuladen nicht noch einmal."""
+        s = self.seite('/patienten?b=quartal')
+        weg = s.locator('.vg-liste .vg-zeile').nth(1).get_attribute('href').split('#')[0]
+        for breite in (390, 1440):
+            s = self.seite(weg.removeprefix('/auswertung') + '&aufgabe=1#aw-patient', breite)
+            s.wait_for_selector('.aw-aufgabe:not([hidden])')
+            self.assertEqual(s.locator('.aw-aufgabe:not([hidden])').count(), 1)
+            self.assertNotIn('aufgabe=1', s.url)
+            self.breite(s)
+        self.assertEqual(self.fehler, [])
+
+    def test_suche(self):
+        s = self.seite('/patienten?b=quartal')
+        s.fill('.aw-patsuche input', 'Beispiel')
+        s.wait_for_selector('.vg-liste:not(:has-text("Muster, Hanna"))')
+        self.assertIn('Beispiel, Karl', s.inner_text('.vg-liste'))
+        self.assertNotIn('Beispiel', s.url)                  # der Suchtext steht nie in der Adresse
+        s.goto(self.url + '/patienten/suche')
+        s.click('.aw-sgruppen a:has-text("Geriatrie")')
+        s.wait_for_selector('.aw-leute')
+        self.assertIn('Probst, Ilse', s.inner_text('.aw-leute'))
+        s.fill('.aw-sform input[name=z]', '03220')
+        s.click('.aw-sform button:has-text("Suchen")')
+        s.wait_for_selector('.aw-leute a:has-text("Vorlage, Renate")')
+        self.assertNotIn('Muster, Hanna', s.inner_text('.aw-leute'))
+        s.click('.aw-leute a:has-text("Vorlage, Renate")')
+        s.wait_for_selector('#aw-patient:has-text("Vorlage")')
+        self.assertEqual(self.fehler, [])
+
+    @unittest.skipUnless(shutil.which('pdftotext'), 'pdftotext fehlt')
+    def test_vergleich_mit_der_fachgruppe(self):
+        for name, art, quartal, dazu in (('hw0021', 'aw_hw0021', '3/2026', '[]'), ('hw0024', 'aw_hw0024', '3/2026', '[]'),
+                                         ('kaputt', 'aw_hw0021', '3/2026', '["summe" => ["20" => 1]]')):
+            subprocess.run(['php', '-r', 'require "modules/auswertung/src/bootstrap.php"; require "modules/auswertung/tests/beispiel-pruefstelle.php"; '
+                            f'file_put_contents($argv[1], {art}("{quartal}", {dazu}));', f'{self.tmp}/dateien/{name}.pdf'], cwd=ROOT, check=True)
+        s = self.seite('/einlesen')
+        with s.expect_response('**/einlesen/pruefstelle') as antwort:
+            s.set_input_files('.aw-hinein input[type=file]', f'{self.tmp}/dateien/kaputt.pdf')
+        self.assertEqual(antwort.value.status, 422)
+        s.wait_for_selector('[data-aw-fehler]:has-text("Summe einer Leistungsgruppe")')
+        self.fehler.clear()                                  # der Browser meldet die abgelehnte Datei auch in der Konsole
+        s.set_input_files('.aw-hinein input[type=file]', [f'{self.tmp}/dateien/hw0021.pdf', f'{self.tmp}/dateien/hw0024.pdf'])
+        s.wait_for_selector('#pruefstelle:has-text("3. Quartal 2026")')
+        s.goto(self.url + '/ziffern?q=2026-3&ansicht=vergleich')
+        self.assertIn('Über der Schwelle', s.inner_text('.aw-kasten.rot'))
+        s.click('[data-aw-lage=oefter]')
+        self.assertIn('von', s.inner_text('[data-aw-zahl]'))
+        self.assertTrue(s.locator('[data-aw-tab] tr[data-z="35100"]').is_visible())
+        self.assertFalse(s.locator('[data-aw-tab] tr[data-z="01732"]').is_visible())
+        s.click('[data-aw-lage=seltener]')
+        self.assertFalse(s.locator('[data-aw-tab] tr[data-z="35100"]').is_visible())
+        s.click('[data-aw-lage=seltener]')
+        s.click('[data-aw-tab] tr[data-z="35100"] a')
+        s.wait_for_selector('#verlauf')
+        self.assertEqual(self.fehler, [])
+
+    def test_breite(self):
+        for pfad in ('/ziffern?ansicht=vergleich', '/ziffern?ansicht=vergleich&z=35100&arzt=MM', '/ziffern?ansicht=grenzen&g=03230',
+                     '/ziffern?ansicht=grenzen&g=35110', '/einlesen', '/uebersicht', '/uebersicht?k=hzv',
+                     '/patienten?b=quartal', '/patienten/suche?z=03220', '/patienten/listen?l=dmp', '/patienten/regeln', '/sicherung'):
+            for breite in (390, 820, 1440):
+                with self.subTest(pfad=pfad, breite=breite):
+                    s = self.seite(pfad, breite)
+                    self.breite(s)
+                    if os.environ.get('AW_BILDER') and breite != 820:
+                        s.screenshot(path=os.path.join(os.environ['AW_BILDER'], f'{breite}{pfad.replace("/", "_").replace("?", "-")}.png'), full_page=True)
+
+
+class Uebersicht(Auswertung):
+    """Übersicht mit vielen erfundenen Patienten, am 22.12.2026: Kacheln, Abrechnung prüfen, Grenzen, Kalender, Alter, Liste je Regel."""
+    JETZT = Patienten.JETZT
+    LEER = ''
+    test_ganzer_weg = None
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ['VORSCHAU_AUSWERTUNG_VIELE'] = '1'
+        try:
+            super().setUpClass()
+        finally:
+            del os.environ['VORSCHAU_AUSWERTUNG_VIELE']
+
+    def test_uebersicht(self):
+        s = self.seite('/uebersicht')
+        self.assertEqual(s.locator('.aw-kachel').count(), 4)
+        text = s.inner_text('main.modul')
+        for name in ('Mustermann', 'Musterfrau', 'Beispiel 0', 'Muster, Hanna'):
+            self.assertNotIn(name, text)                     # nie ein Patient
+        self.assertEqual(s.locator('.aw-monate table').count(), 3)
+        self.assertGreater(s.locator('.aw-monate td.lang').count(), 0)
+        self.assertEqual(s.locator('.aw-alter tbody tr').count(), 5)
+        self.assertGreater(s.locator('.aw-linie.aw-c-davor').count(), 0)
+        self.assertRegex(s.inner_text('.aw-bereiche .aw-rg'), r'(?s)In Rechnung gestellt.*€.*bezahlt.*€.*offen.*€')
+        self.assertIn('ohne Betrag', s.inner_text('.aw-g-potenzial'))
+        self.assertNotIn('€', s.inner_text('.aw-g-potenzial'))
+        s.click('.aw-jeregel [data-aw-nach=n] button')       # sortieren
+        zahlen = [int(x) for x in s.eval_on_selector_all('.aw-jeregel tbody tr', 'l => l.map((x) => x.dataset.n)')]
+        self.assertEqual(zahlen, sorted(zahlen, reverse=True))
+        n = int(s.inner_text('.aw-g-nachtrag td:nth-child(2)'))
+        s.click('.aw-g-nachtrag td:nth-child(2) a')          # die Zahl führt zu genau diesen Patienten
+        s.wait_for_selector('.vg-liste a.vg-zeile')
+        self.assertIn('art=nachtrag&wo=kv', s.url)
+        self.assertEqual(s.locator('.vg-liste a.vg-zeile').count(), n)
+        s.goto(self.url + '/uebersicht')
+        s.click('.aw-kachel:nth-child(3)')                   # Kachel als Schalter
+        self.assertIn('KV: Euro je Fall', s.inner_text('.aw-bild h2'))
+        s.click('.aw-grenze a')
+        self.assertIn('ansicht=grenzen&g=03230', s.url)
+        s.goto(self.url + '/uebersicht')
+        s.click('.aw-werkzeug .schalter')                    # Beträge ausblenden
+        self.assertNotRegex(s.inner_text('main.modul'), r'\d €')
+        self.assertEqual(s.locator('.aw-rg').count(), 0)
+        self.assertEqual(self.fehler, [])
+
+    def test_breite(self):
+        for pfad in ('/uebersicht', '/uebersicht?k=faelle'):
+            for breite in (390, 820, 1100, 1440):
+                with self.subTest(pfad=pfad, breite=breite):
+                    s = self.seite(pfad, breite)
+                    self.breite(s)
+                    zu_breit = s.eval_on_selector_all('.aw-ueb .card, .aw-ueb table, .aw-regeln .aw-rolle',
+                                                      'l => l.filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.className || x.parentElement.className)')
+                    self.assertEqual(zu_breit, [])           # nichts abgeschnitten
+                    if os.environ.get('AW_BILDER'):
+                        s.screenshot(path=os.path.join(os.environ['AW_BILDER'], f'uebersicht{pfad[11:].replace("?", "-")}-{breite}.png'), full_page=True)
 
 
 if __name__ == '__main__':

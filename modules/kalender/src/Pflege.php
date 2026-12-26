@@ -56,6 +56,7 @@ final class Pflege {
         Kalendertage::merken(Oeffnung::paket($k));
         Zeitplaene::aufraeumen($k);
         Terminzeiten::schreiben($k);
+        NaechsteTermine::schreiben($k);
         try { MenuePatient::runde($k); }                                                              // falls der Dienst nicht läuft; scheitert eine Zuordnung, darf das Löschen nicht ausfallen
         catch (\Throwable $e) { error_log('kalender telefonmenü: ' . get_class($e) . ' ' . basename($e->getFile()) . ':' . $e->getLine()); }
         MenueAuftrag::reste();

@@ -60,7 +60,7 @@ check(str_contains(aufruf($dir, '/sono/', 'auftrag'), 'Noch kein Sonogerät eing
 $o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'geraet', 'g' => '0', 'name' => 'Sono Zimmer 2', 'ae' => 'HS40', 'server_ae' => '']));
 check(str_contains(ort($o), 'g=1'), 'Gerät gespeichert: ' . ort($o));
 $o = aufruf($dir, '/sono/einstellungen?g=1', ALLE, 'admin');
-check(str_contains($o, 'PHSONO1') && str_contains($o, '11112') && str_contains($o, '11113') && str_contains($o, 'Samsung') && str_contains($o, 'Siemens'), 'Werte und Anleitungen am Gerät');
+check(preg_match('/<code>PH[A-Z2-9]{8}<\/code>/', $o) === 1 && str_contains($o, 'IP-Adresse fehlt') && str_contains($o, 'name="ip"') && str_contains($o, '11112') && str_contains($o, '11113') && str_contains($o, 'Samsung') && str_contains($o, 'Siemens'), 'Werte und Anleitungen am Gerät');
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'platz', 'g' => '1']));
 check(str_contains((string)db($dir)->query('SELECT plaetze FROM geraete')->fetchColumn(), 'platz-1'), 'Arbeitsplatz zugeordnet');
 $o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'geraet', 'g' => '0', 'name' => 'Zwei', 'ae' => 'HS40']));
@@ -260,6 +260,12 @@ check($nb && $nb['status'] === 'befund' && $nb['art'] === 'abdomen' && $nb['kont
     'neuer Befund zur Übernahme mit Kontext aus T2med: ' . json_encode($nb));
 $bid = (int)db($dir)->query('SELECT id FROM bilder WHERE studie = ' . (int)$s['id'])->fetchColumn();
 check(str_starts_with(aufruf($dir, "/sono/bild/$bid", 'auftrag'), "\xFF\xD8") && str_starts_with(aufruf($dir, "/sono/bild/$bid?g=k", 'auftrag'), "\xFF\xD8") && code(aufruf($dir, '/sono/bild/999', 'auftrag')) === 404, 'Bild und Vorschaubild');
+$marken = [];
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$dir/daten", FilesystemIterator::SKIP_DOTS)) as $f) {
+    if ($f->getExtension() === 'jpg') $marken[] = '"' . dechex($f->getMTime()) . '-' . dechex($f->getSize()) . '"';
+}
+$treffer = array_filter($marken, static fn($m) => code(aufruf($dir, "/sono/bild/$bid", 'auftrag', 'mitarbeiter', null, ['HTTP_IF_NONE_MATCH' => $m])) === 304);
+check($treffer && code(aufruf($dir, "/sono/bild/$bid", '', 'mitarbeiter', null, ['HTTP_IF_NONE_MATCH' => reset($treffer)])) === 403, 'Bild: unverändert nur nach Prüfung von Anmeldung und Recht');
 $a = js(aufruf($dir, '/sono/bild-wahl', ALLE, 'mitarbeiter', null, $kopf, json_encode(['bild' => $bid, 'an' => true])));
 check(isset($a['error']) || ($a['ok'] ?? false), 'Bildwahl antwortet');
 $o = aufruf($dir, '/sono/?bereich=fertig&id=' . (int)$s['id'], ALLE);

@@ -664,6 +664,17 @@ class ModulDaten(Umgebung):
         self.assertEqual({r.split()[1] for r in rufe if r.startswith('start')},
                          {'praxisherz-beispiel-php.service', 'praxisherz-beispiel-lauf.timer', 'praxisherz-drucker-beispiel-vtest.service'}, 'nur was lief')
         self.assertEqual(list((self.t / 'data/sicherung/arbeit').iterdir()), [])
+        self.assertFalse((self.d / 'wiederhergestellt').exists(), 'nur wo etwas von selbst an Patienten geht')
+
+    def test_zurueckgeholtes_haelt_automatik_an(self):
+        self.ready()
+        self.s.backup()
+        with mock.patch.object(self.s, 'HALT_TEILE', ('core', 'beispiel')):
+            self.s.restore_part('latest', 'beispiel', [], [])
+        self.assertRegex((self.d / 'wiederhergestellt').read_text(), r'^\d+\n$')
+        self.s.restore_part('latest', 'core', ['true'], ['true'])
+        self.assertTrue((self.t / 'data/core/wiederhergestellt').is_file())
+        self.assertEqual(self.s.HALT_TEILE, ('core', 'kalender'))
 
     def test_sicherung_frueherer_fassungen_bleibt_einspielbar(self):
         """Früher lag die laufende Datenbank samt WAL in der Sicherung, ohne Kopie im Stand."""
@@ -897,6 +908,7 @@ class Totalausfall(Umgebung):
         parts = self.s.full_restore(ziel, pw.strip())
         self.assertTrue(parts)
         self.assertEqual(self.db_value(), 'erste Fassung')
+        self.assertTrue((self.t / 'data/core/wiederhergestellt').is_file(), 'Recall steht, bis ein Admin bestätigt')
         self.assertEqual((self.t / 'etc/praxisherz/ca/ca.key').read_text(), 'erfundener-ca-schluessel')
         self.assertEqual((self.t / 'data/ablage/.ssh/id_ed25519').read_text(), 'erfundener-ssh-schluessel')
         self.assertEqual(self.s.settings()['ziel'], ziel)

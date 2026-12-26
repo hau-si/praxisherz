@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Zahlungsstand der Privatrechnungen aus der Datensicherung",
+  "description": "Rechnungen der letzten 24 Monate, damit die Kasse bezahlte erkennt. Nie: Name, Patientennummer, Empfänger, Ziffern, Diagnosen, Zahlungsart. „bezahlt“ heißt: Die Zahlungen ergeben den Betrag, höchstens ein Cent fehlt.",
+  "type": "object", "additionalProperties": false,
+  "required": ["format", "art", "stand", "zuordnung", "nr", "von", "ab", "rechnungen"],
+  "$defs": {
+    "tag": {"type": "string", "pattern": "^20[0-9]{2}-[01][0-9]-[0-3][0-9]$"},
+    "rechnung": {
+      "type": "object", "additionalProperties": false, "required": ["nr", "cent", "datum", "stand"],
+      "properties": {
+        "nr": {"type": "string", "pattern": "^(?=.*[0-9])[A-Za-z0-9][A-Za-z0-9 ._/#-]{0,31}$", "description": "Rechnungsnummer wie in T2med, mindestens eine Ziffer"},
+        "zusatz": {"type": "integer", "minimum": 1, "maximum": 999999, "description": "Zusatz zur Nummer, nur wenn es einen gibt"},
+        "cent": {"type": "integer", "minimum": 0, "maximum": 100000000},
+        "datum": {"$ref": "#/$defs/tag"},
+        "stand": {"enum": ["bezahlt", "teilweise", "offen", "storniert"]},
+        "bezahlt_am": {"$ref": "#/$defs/tag", "description": "Tag der letzten Zahlung"},
+        "rest": {"type": "integer", "minimum": 1, "maximum": 100000000, "description": "was bei einer Teilzahlung noch fehlt"}
+      }
+    }
+  },
+  "properties": {
+    "format": {"const": 1},
+    "art": {"const": "praxisherz-auswertung-rechnungen"},
+    "stand": {"type": "string", "pattern": "^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]Z$", "description": "Zeit der Datensicherung"},
+    "zuordnung": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+    "nr": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Teil der Lieferung"},
+    "von": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Zahl der Teile; übernommen wird nur, wenn alle da sind"},
+    "ab": {"$ref": "#/$defs/tag", "description": "ältester Tag, von dem Rechnungen dabei sind"},
+    "rechnungen": {"type": "array", "maxItems": 5000, "items": {"$ref": "#/$defs/rechnung"}}
+  }
+}

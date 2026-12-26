@@ -42,6 +42,8 @@ type Config struct {
 	Arbeitsplatz string `json:"arbeitsplatz,omitempty"`
 	// Tel: Pfad des Telefon-Moduls auf dem Server für Links tel:… (leer = kein Telefon-Modul; dann nimmt der Agent solche Links nicht an).
 	Tel string `json:"tel,omitempty"`
+	// Fenster: Aktionen, die an diesem PC ein Fenster zeigen, statt den Browser zu öffnen (offen.go).
+	Fenster []string `json:"fenster,omitempty"`
 }
 
 var (

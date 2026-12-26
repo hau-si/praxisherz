@@ -16,7 +16,7 @@ namespace Praxisherz\Core;
  */
 final class Verzeichnis {
     public const MAX_PATIENTEN = 200000;
-    public const FASSUNG = 12;
+    public const FASSUNG = 14;
     /** Kennung eines neuen Eintrags: höher als jede, die es gibt oder gab (meta rid_max, Auslöser patient_rid). */
     private const RID_NEU = "(SELECT MAX(COALESCE((SELECT MAX(rid) FROM patienten), 0), COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'rid_max'), 0)) + 1)";
     /** Wünsche des Patienten: Rechnungen, Dokumente, Passwort der verschlüsselten E-Mail. */
@@ -210,6 +210,8 @@ final class Verzeichnis {
      * Fassung 11: Tabelle t2med_offen = neue Handynummer oder E-Mail, die in T2med noch fehlt (t2medOffen; stand '' offen | nein | erledigt).
      * Fassung 12 (Auskunftspersonen): Tabelle auskunft = wer Auskunft über den Patienten bekommen darf. Die Telefonnummern stehen bewusst nur dort, nie in telefone –
      * lib/anrufername.agi, Suche und Zuordnung hielten den Anrufer sonst für den Patienten. Die unterschriebenen PDFs liegen unter auskunft/<datei>.pdf.
+     * Fassung 13 (Abgleich mit der Datensicherung von T2med): gestorben = Sterbedatum J-M-T, '' = lebt oder nicht bekannt.
+     * Fassung 14 („nicht mehr bei uns“): weg = '' | hand (hier eingetragen) | pin (ein gewählter Pin in T2med) | beide.
      */
     private static function schema(\PDO $pdo): void {
         $fertig = static fn(): bool => (int)$pdo->query('PRAGMA user_version')->fetchColumn() >= self::FASSUNG;
@@ -234,7 +236,7 @@ final class Verzeichnis {
             'einw_sms' => "''", 'einw_sms_quelle' => "''", 'einw_sms_zeit' => '0', 'einw_sms_wer' => "''", 'einw_erinnerung' => "''", 'einw_erinnerung_quelle' => "''", 'einw_erinnerung_zeit' => '0',
             'einw_erinnerung_wer' => "''", 'geprueft' => '0', 'geprueft_quelle' => "''", 'versicherung' => "''", 'geschlecht' => "''",
             'einw_abrechnung' => "''", 'einw_abrechnung_quelle' => "''", 'einw_abrechnung_zeit' => '0', 'einw_abrechnung_wer' => "''",
-            'anschrift' => "''", 'heim' => '0', 'heim_bereich' => '0', 'zimmer' => "''"] as $spalte => $vorgabe) {
+            'anschrift' => "''", 'heim' => '0', 'heim_bereich' => '0', 'zimmer' => "''", 'gestorben' => "''", 'weg' => "''"] as $spalte => $vorgabe) {
             if (!in_array($spalte, $p, true)) $pdo->exec("ALTER TABLE patienten ADD COLUMN $spalte " . ($vorgabe === '0' ? 'INTEGER' : 'TEXT') . " NOT NULL DEFAULT $vorgabe");
         }
         $pdo->exec('CREATE INDEX IF NOT EXISTS patienten_heim ON patienten(heim) WHERE heim > 0');
@@ -652,10 +654,53 @@ final class Verzeichnis {
      * fest = Heim, Pflegedienst …, auch wenn sie als seine eigene eingetragen ist: nie von selbst, von Hand nur nach einer Rückfrage.
      * Sonst eine Auskunftsperson (auch eine frühere) mit derselben Nummer: erst zeigen, dann darf es hinaus; widerrufen = der Patient hat ihr die Auskunft entzogen, dann nie von selbst.
      * satz sagt es für die Seite: „Die Handynummer gehört SH Beispiel, nicht dem Patienten.“
+     * Ist der Patient verstorben, ist jeder Weg fest gesperrt: keine Erinnerung, kein Versand und kein Anruf von selbst.
      * @return ?array{wem:string, fest:bool, widerrufen:bool, satz:string}
      */
     public static function fremderKontakt(array $e, string $kontakt): ?array {
         if (trim($kontakt) === '') return null;
+        if (self::gestorben($e) !== '') return ['wem' => 'einem verstorbenen Patienten', 'fest' => true, 'widerrufen' => false, 'satz' => 'Der Patient ist verstorben.'];
+        return self::andererKontakt($e, $kontakt);
+    }
+
+    /** Sterbedatum dieses Eintrags (J-M-T), '' = lebt oder nicht bekannt. $e genügt auch nur mit rid. */
+    public static function gestorben(array $e): string {
+        if (array_key_exists('gestorben', $e)) return (string)$e['gestorben'];
+        if (($rid = (int)($e['rid'] ?? 0)) < 1 || !($db = self::db())) return '';
+        $st = $db->prepare('SELECT gestorben FROM patienten WHERE rid = ?');
+        $st->execute([$rid]);
+        return (string)$st->fetchColumn();
+    }
+
+    public const WEG = ['hand' => 'von Hand eingetragen', 'pin' => 'Pin in T2med', 'beide' => 'von Hand eingetragen und Pin in T2med'];
+    /**
+     * „Nicht mehr bei uns“: '' | hand | pin | beide. Sperrt, was die Praxis von sich aus anbietet: Recall, Vorschläge, Anrufliste, Hinweise auf mögliche Leistungen.
+     * Nicht gesperrt sind vereinbarte Termine, Rechnungen und Befundmitteilungen. $e genügt auch nur mit rid.
+     */
+    public static function nichtMehrDa(array $e): string {
+        if (array_key_exists('weg', $e)) return (string)$e['weg'];
+        if (($rid = (int)($e['rid'] ?? 0)) < 1 || !($db = self::db())) return '';
+        $st = $db->prepare('SELECT weg FROM patienten WHERE rid = ?');
+        $st->execute([$rid]);
+        return (string)$st->fetchColumn();
+    }
+    /** Kennzeichen nach einer Änderung; null = dieser Teil bleibt, wie er ist. Ein Pin überschreibt nie, was jemand von Hand eingetragen hat, und umgekehrt. */
+    public static function wegMit(string $alt, ?bool $hand, ?bool $pin): string {
+        $hand ??= in_array($alt, ['hand', 'beide'], true); $pin ??= in_array($alt, ['pin', 'beide'], true);
+        return $hand ? ($pin ? 'beide' : 'hand') : ($pin ? 'pin' : '');
+    }
+    /** Pins werden nicht mehr gelesen oder keiner ist mehr gewählt: Ihr Kennzeichen verschwindet sofort. @return int Patienten */
+    public static function pinsVergessen(string $wer): int {
+        if (!($db = self::db()) || !($rids = $db->query("SELECT rid FROM patienten WHERE weg IN ('pin', 'beide')")->fetchAll(\PDO::FETCH_COLUMN))) return 0;
+        $db = self::schreiben(); $db->beginTransaction();
+        $db->exec("UPDATE patienten SET weg = CASE weg WHEN 'beide' THEN 'hand' ELSE '' END, geaendert = " . time() . " WHERE weg IN ('pin', 'beide')");
+        foreach ($rids as $rid) self::vermerk($db, (int)$rid, $wer, '„Nicht mehr bei uns“ (Pin in T2med) aufgehoben');
+        $db->commit();
+        return count($rids);
+    }
+
+    /** Wie fremderKontakt, nur nach dem Besitzer der Nummer gefragt. */
+    private static function andererKontakt(array $e, string $kontakt): ?array {
         $mail = str_contains($kontakt, '@');
         $was = $mail ? 'Die E-Mail-Adresse' : (self::handy($kontakt) !== '' ? 'Die Handynummer' : 'Die Nummer');
         if (($w = self::festZumKontakt($kontakt)) !== null) return ['wem' => (string)$w['benennung'], 'fest' => true, 'widerrufen' => false, 'satz' => $was . ' gehört ' . $w['benennung'] . ', nicht dem Patienten.'];
@@ -702,7 +747,7 @@ final class Verzeichnis {
         $o = [];
         foreach ([['email', (string)$e['email']], ['handy', (string)$e['handy']], ...array_map(static fn($t): array => ['telefon', (string)$t], (array)($e['telefone'] ?? []))] as [$feld, $wert]) {
             $k = $feld === 'email' ? $wert : (string)self::schluessel($wert, self::einstellungen()['ortsvorwahl']);
-            if ($wert !== '' && !isset($o[$k]) && ($f = self::fremderKontakt($e, $wert))) $o[$k] = ['feld' => $feld, 'wert' => $wert] + $f;
+            if ($wert !== '' && !isset($o[$k]) && ($f = self::andererKontakt($e, $wert))) $o[$k] = ['feld' => $feld, 'wert' => $wert] + $f;
         }
         return array_values($o);
     }
@@ -732,7 +777,7 @@ final class Verzeichnis {
     /** Filter der Patientenliste (Seite Praxis → Verzeichnis). */
     public const FILTER = ['email' => ['E-Mail', "email <> ''"], 'wunsch' => ['Wunsch E-Mail', "(rechnung = 'mail' OR dokumente = 'mail')"],
         'einw' => ['Einwilligung', "einw = 'ja'"], 'privat' => ['Privat', "versicherung = 'privat'"], 'hzv' => ['HZV', "versicherung = 'hzv'"],
-        'heim' => ['Heimpatienten', 'heim > 0'], 'hand' => ['von Hand', "(quelle = 'hand' OR hand = 1)"]];
+        'heim' => ['Heimpatienten', 'heim > 0'], 'hand' => ['von Hand', "(quelle = 'hand' OR hand = 1)"], 'gestorben' => ['Verstorben', "gestorben <> ''"], 'weg' => ['Nicht mehr bei uns', "weg <> ''"]];
 
     /** Zahl der Patienten je Filter (und alle). */
     public static function zahlen(): array {
@@ -991,6 +1036,14 @@ final class Verzeichnis {
         if (isset($p['vorher_heim']) && $p['vorher_heim'] === (empty($p['heimpatient']) ? '0|0|' : (int)($p['heim'] ?? 0) . '|' . (int)($p['heim_bereich'] ?? 0) . '|' . self::text($p['zimmer'] ?? '', self::ZIMMER_MAX))) unset($p['heim_da']);
         $wohntNeu = $art === 'patient' && !empty($p['heim_da']) ? (empty($p['heimpatient']) ? [0, 0, ''] : self::heimPruefen($p['heim'] ?? 0, $p['heim_bereich'] ?? 0, $p['zimmer'] ?? '')) : $wohnt;
         $anschrift = array_key_exists('anschrift', $p) ? self::anschrift($p['anschrift']) : (string)($alt['anschrift'] ?? '');
+        $gestorben = (string)($alt['gestorben'] ?? '');
+        if ($art === 'patient' && array_key_exists('gestorben', $p) && !(isset($p['vorher_gestorben']) && $p['vorher_gestorben'] === $p['gestorben'])) {
+            $roh = self::text($p['gestorben'], 20);
+            $gestorben = $roh === '' ? '' : self::datum($roh);
+            if ($roh !== '' && ($gestorben === '' || $gestorben > date('Y-m-d') || $gestorben < $geb)) throw new \InvalidArgumentException('Sterbedatum bitte als TT.MM.JJJJ, nicht in der Zukunft und nicht vor dem Geburtsdatum.');
+        }
+        // Kästchen „nicht mehr bei uns“; ein Pin aus T2med bleibt davon unberührt
+        $weg = $art === 'patient' && !empty($p['weg_da']) ? self::wegMit((string)($alt['weg'] ?? ''), !empty($p['weg']), null) : (string)($alt['weg'] ?? '');
         $db = self::schreiben();
         if ($art === 'patient' && $nr !== '') {
             $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND nummer = ? AND rid <> ?");
@@ -1011,7 +1064,9 @@ final class Verzeichnis {
             $was[] = 'Geschlecht';
         }
         if ($versicherung !== (string)($alt['versicherung'] ?? '')) { $herkunft['versicherung'] = ['hand', $jetzt]; $was[] = self::versText($versicherung); }
-        if ($anschrift !== (string)($alt['anschrift'] ?? '')) $was[] = 'Anschrift';
+        if ($anschrift !== (string)($alt['anschrift'] ?? '')) { $herkunft['anschrift'] = ['hand', $jetzt]; $was[] = 'Anschrift'; }
+        if ($gestorben !== (string)($alt['gestorben'] ?? '')) { $herkunft['gestorben'] = ['hand', $jetzt]; $was[] = 'Sterbedatum'; }
+        if ($weg !== (string)($alt['weg'] ?? '')) $was[] = '„Nicht mehr bei uns“';
         if ($wohntNeu !== $wohnt) $was[] = 'Heim';
         $db->beginTransaction();
         if ($alt) {
@@ -1033,7 +1088,7 @@ final class Verzeichnis {
         } else {
             self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
         }
-        $db->prepare('UPDATE patienten SET anschrift = ?, heim = ?, heim_bereich = ?, zimmer = ? WHERE rid = ?')->execute([$anschrift, ...$wohntNeu, $rid]);
+        $db->prepare('UPDATE patienten SET anschrift = ?, heim = ?, heim_bereich = ?, zimmer = ?, gestorben = ?, weg = ? WHERE rid = ?')->execute([$anschrift, ...$wohntNeu, $gestorben, $weg, $rid]);
         if ($wer !== '' && $was) self::vermerk($db, $rid, $wer, implode(', ', array_unique($was)) . ($alt ? ' geändert' : ''), $jetzt);
         // Für T2med zählt die Handynummer, die gilt – auch eine unter „Telefon“ eingetragene
         if ($art === 'patient') foreach (['email' => [$mail, (string)($alt['email'] ?? '')], 'handy' => [self::handyVon(['handy' => $handy, 'telefone' => array_column($nummern, 'original')]), $alt ? self::handyVon($alt) : '']] as $feld => [$wert, $davor]) if ($wert !== $davor) self::t2Merken($db, $rid, $feld, $wert, $wer, $jetzt, $alt);
@@ -1210,7 +1265,7 @@ final class Verzeichnis {
         $db = self::schreiben();
         $jetzt = time();
         $db->beginTransaction();
-        $db->prepare('UPDATE patienten SET anschrift = ?, geaendert = ? WHERE rid = ?')->execute([$neu, $jetzt, $rid]);
+        $db->prepare('UPDATE patienten SET anschrift = ?, herkunft = ?, geaendert = ? WHERE rid = ?')->execute([$neu, (string)json_encode(['anschrift' => ['hand', $jetzt]] + self::herkunft($e)), $jetzt, $rid]);
         self::vermerk($db, $rid, $wer, 'Anschrift eingetragen', $jetzt);
         $db->commit();
     }
@@ -1424,6 +1479,7 @@ final class Verzeichnis {
 
     /** Sollen die Daten dieses Patienten (wieder) geprüft werden? Nie geprüft oder zu lange her; bei „nie“ immer false. */
     public static function pruefungFaellig(array $e, ?int $jetzt = null): bool {
+        if (self::gestorben($e) !== '') return false;
         $m = self::pruefMonate();
         return $m > 0 && (int)($e['geprueft'] ?? 0) <= (int)strtotime("-$m months", $jetzt ?? time());
     }
@@ -1452,6 +1508,7 @@ final class Verzeichnis {
     public static function anfordern(int $rid, string $wer, ?int $zeit = null): void {
         $e = self::eintrag($rid);
         if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
+        if (self::gestorben($e) !== '') throw new \InvalidArgumentException('Der Patient ist verstorben.');
         if (self::ohneRueckfrage($e)) throw new \InvalidArgumentException('Der Patient hat schon schriftlich eingewilligt.');
         if ((string)$e['email'] === '' && self::handyVon($e) === '') throw new \InvalidArgumentException('Für den Fragebogen fehlt eine E-Mail-Adresse oder Handynummer.');
         if (self::eigenerKontakt($e) === ['email' => '', 'handy' => '']) throw new \InvalidArgumentException(implode(' ', array_column(self::fremdeKontakte($e), 'satz')) . ' Für den Fragebogen bitte seine eigene Adresse oder Handynummer eintragen.');
@@ -1503,7 +1560,7 @@ final class Verzeichnis {
     public static function anfragen(int $max = 20, ?int $jetzt = null): array {
         $db = self::db();
         if (!$db) return [];
-        $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND anfrage > 0 AND (anfrage <= ? OR anfrage > ?) ORDER BY anfrage LIMIT ?");
+        $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND anfrage > 0 AND gestorben = '' AND (anfrage <= ? OR anfrage > ?) ORDER BY anfrage LIMIT ?");
         $jetzt ??= time();
         $st->bindValue(1, $jetzt - self::anfrageWarten(), \PDO::PARAM_INT);
         $st->bindValue(2, $jetzt + 3600, \PDO::PARAM_INT);          // Uhr war verstellt: nicht ewig liegen lassen
@@ -2585,6 +2642,8 @@ final class Verzeichnis {
      * ohne Adresse dort bleibt die eigene –, Nummern beider Seiten). Patienten aus T2med, die in der Liste fehlen, bleiben, außer $fehlendeEntfernen. Feste Nummern werden nie berührt.
      * Steht hinter der Nummer jemand anderes (anderePerson), wird nichts übernommen oder zusammengeführt: Der frühere Eintrag geht ganz, die neue Person
      * bekommt einen eigenen (nur bei „hand“ bleibt ein von Hand geänderter, wie er ist).
+     * Nur beim Abgleich mit der Datensicherung (sicherungAbgleich): $wahl „offen“ = von Hand Geändertes bleibt unberührt und kommt beim nächsten Mal wieder zur Entscheidung; was die
+     * Lieferung nicht nennt, gilt als unverändert.
      * Liefert Zahlen (neu, gleich, geaendert, abweichend, andere = ohne Rückfrage, andere_eigen = davon in abweichend, ersetzt = beim Einlesen ersetzte, fehlen, verstorben, ohne_nummer,
      * ohne_telefon, unklar) und Beispiele.
      */
@@ -2725,6 +2784,7 @@ final class Verzeichnis {
                 $nr = (string)$z['nummer'];
                 $stand = (string)$z['stand'];
                 $c = ['vorname' => $z['vorname'], 'nachname' => $z['nachname'], 'geburt' => $z['geburt'], 'email' => (string)$z['email'], 'nummern' => (array)json_decode((string)$z['nummern'], true)];
+                $sicherung = !empty($s['sicherung']);
                 if ($z['rid'] === null) {
                     $o['neu']++;
                     if ($anwenden) $anlegen($nr, $c, (string)$z['geschlecht'], $stand);
@@ -2741,18 +2801,24 @@ final class Verzeichnis {
                     if ($eigen) $o['andere_eigen']++;
                     if (count($o['andere_liste']) < 50) $o['andere_liste'][] = $beispiel();
                     if (!$anwenden) continue;
+                    if ($eigen && $wahl === 'offen') continue;
                     if ($eigen && $wahl === 'hand') $merken->execute([1, $stand, $rid]);
                     else { $ersetzen($rid, $nr, $c, (string)$z['geschlecht'], $stand); $o['ersetzt']++; }
                     continue;
                 }
                 $herkunft = self::herkunft(['herkunft' => $z['p_herkunft']]);
+                $luecke = false;
+                if ($sicherung) {
+                    foreach (['vorname', 'geburt', 'email'] as $f) if ($c[$f] === '' && $a[$f] !== '') { $c[$f] = $a[$f]; $luecke = true; }
+                    if ($z['nummern'] === 'null' && $a['nummern']) { $c['nummern'] = $a['nummern']; $luecke = true; }
+                }
                 // Bleibt die eigene Adresse nach der Regel, zählt sie beim Vergleich nicht als Unterschied
                 [$mailRegel, , $bleibt] = $mailWahl($a['email'], $herkunft, $c['email']);
                 if ($bleibt) $o['kontakt_bleibt']++;
                 $c['email'] = $mailRegel;
                 if (self::gleich($a, $c)) {
                     $o['gleich']++;
-                    if ($anwenden) $merken->execute([0, $stand, $rid]);
+                    if ($anwenden) $merken->execute([$luecke && $eigen ? 1 : 0, $stand, $rid]);
                     continue;
                 }
                 if (!$eigen) {
@@ -2766,7 +2832,7 @@ final class Verzeichnis {
                 }
                 $o['abweichend']++;
                 if (count($o['beispiele']) < 50) $o['beispiele'][] = $beispiel();
-                if (!$anwenden) continue;
+                if (!$anwenden || $wahl === 'offen') continue;
                 if ($wahl === 'hand') { $merken->execute([1, $stand, $rid]); continue; }
                 $nummern = $c['nummern'];
                 if ($wahl === 'beide') {
@@ -2777,7 +2843,7 @@ final class Verzeichnis {
                 // E-Mail nach der Regel; beim Zusammenführen bleibt die eigene auch ohne vermerkte Herkunft, wenn T2med keine hat
                 [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
                 if ($wahl === 'beide' && $c['email'] === '' && $a['email'] !== '') $mail = $a['email'];
-                $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $wahl === 'beide' && (count($nummern) > count($c['nummern']) || $mail !== $c['email']) ? 1 : 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
+                $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $wahl === 'beide' && (count($nummern) > count($c['nummern']) || $mail !== $c['email']) || $luecke ? 1 : 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
                 self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
             }
         }
@@ -2789,6 +2855,73 @@ final class Verzeichnis {
             self::auskunftAufraeumen();        // entfernte Patienten, andere Person hinter der Nummer: auch die unterschriebenen PDFs
         }
         return $o;
+    }
+
+    // ---- Abgleich mit der Datensicherung von T2med (VerzeichnisAbgleich) ---------------------------------------------------------
+    private const SICHERUNG_TEL = ['privat' => 'Privat', 'mobil' => 'Mobil', 'dienstlich' => 'Arbeit', 'fax' => 'Fax'];
+
+    /**
+     * Stammdaten aus der Datensicherung wie eine gelesene Liste vergleichen und – mit $anwenden – übernehmen; Regeln und Zahlen wie abgleich(). Die Lieferung steht dabei nur im
+     * Arbeitsspeicher (eigene Tabelle dieser Verbindung), ein gerade laufendes Einlesen einer Liste bleibt unberührt. Verstorbene kommen nicht neu dazu.
+     * @param iterable<list<array<string,mixed>>> $teile Patienten je Teil (VerzeichnisLieferung) @param string $wahl offen | t2med | hand | beide
+     */
+    public static function sicherungAbgleich(iterable $teile, bool $anwenden, string $wahl, bool $fehlendeEntfernen, string $wer): array {
+        if (!in_array($wahl, ['offen', 't2med', 'hand', 'beide'], true)) throw new \InvalidArgumentException('Bitte wählen, was mit den abweichenden Einträgen geschehen soll.');
+        $db = self::schreiben();
+        try {
+            $db->exec('PRAGMA temp_store = MEMORY');
+            $db->exec("CREATE TEMP TABLE imp (nummer TEXT PRIMARY KEY, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, nummern TEXT NOT NULL, stand TEXT NOT NULL, unklar INTEGER NOT NULL, email TEXT NOT NULL, geschlecht TEXT NOT NULL)");
+            $neu = $db->prepare('INSERT INTO temp.imp VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)');
+            $da = $db->prepare("SELECT 1 FROM patienten WHERE art = 'patient' AND nummer = ?");
+            $tote = 0;
+            foreach ($teile as $patienten) foreach ($patienten as $p) {
+                if (isset($p['gestorben'])) { $da->execute([$p['nr']]); if ($da->fetchColumn() === false) { $tote++; continue; } }
+                $nummern = null;
+                foreach ($p['telefon'] ?? [] as $t) if (preg_match('/[0-9]{3}/', $t['nummer'])) $nummern[preg_replace('/\D/', '', $t['nummer'])] ??= ['original' => self::text($t['nummer'], 40), 'art' => self::SICHERUNG_TEL[$t['art'] ?? ''] ?? ''];
+                if ($nummern) $nummern = array_slice(array_values($nummern), 0, self::MAX_TELEFONE);
+                $mail = ''; foreach ($p['email'] ?? [] as $m) if (($mail = self::email($m)) !== '') break;
+                [$vor, $nach, $geb] = [self::text($p['vorname'] ?? '', 80), self::text(trim(($p['vorsatz'] ?? '') . ' ' . $p['nachname']), 80), $p['geburt'] ?? ''];
+                $pruef = [$vor, $nach, $geb, $nummern]; if ($mail !== '') $pruef[] = $mail;
+                $neu->execute([$p['nr'], $vor, $nach, $geb, (string)json_encode($nummern), hash('sha256', (string)json_encode($pruef)), $mail, ['m' => 'male', 'w' => 'female', 'd' => 'other'][$p['geschlecht'] ?? ''] ?? '']);
+            }
+            return self::abgleichRechnen(['verstorben' => $tote, 'ohne_nummer' => 0, 'doppelt' => 0, 'kopf' => [], 'sicherung' => true], $anwenden, $wahl, $fehlendeEntfernen, $wer);
+        } finally {
+            if ($db->inTransaction()) $db->rollBack();
+            unset($neu, $da, $db);
+            self::zuruecksetzen();          // schließt die Verbindung und damit die Tabelle im Arbeitsspeicher
+            if ($anwenden) self::vorschauVerwerfen();
+        }
+    }
+
+    /** Einträge zu Patientennummern, für die weiteren Angaben aus der Datensicherung; je Nummer der älteste, wie beim Einlesen. @param list<string> $nummern @return array<string,array> */
+    public static function zuNummern(array $nummern): array {
+        $o = [];
+        foreach (($db = self::db()) ? array_chunk($nummern, 400) : [] as $teil) {
+            $st = $db->prepare("SELECT rid, nummer, vorname, nachname, geburt, versicherung, anschrift, herkunft, gestorben, weg FROM patienten WHERE art = 'patient' AND nummer IN (" . implode(',', array_fill(0, count($teil), '?')) . ') ORDER BY rid DESC');
+            $st->execute($teil);
+            foreach ($st->fetchAll() as $z) $o[(string)$z['nummer']] = $z;
+        }
+        return $o;
+    }
+
+    /** Versicherung, Anschrift, Sterbedatum und den Pin „nicht mehr bei uns“ aus der Datensicherung eintragen; im Verlauf ohne Werte. @param list<array{rid:int, werte:array<string,string>, herkunft:array, was:list<string>}> $liste */
+    public static function sicherungSetzen(array $liste, string $wer): void {
+        if (!$liste) return;
+        $db = self::schreiben();
+        $jetzt = time();
+        $db->beginTransaction();
+        foreach ($liste as $x) {
+            $w = array_intersect_key($x['werte'], ['versicherung' => 1, 'anschrift' => 1, 'gestorben' => 1, 'weg' => 1]);
+            $db->prepare('UPDATE patienten SET ' . implode('', array_map(static fn(string $k): string => "$k = ?, ", array_keys($w))) . 'herkunft = ?, geaendert = ? WHERE rid = ?')->execute([...array_values($w), (string)json_encode((object)$x['herkunft']), $jetzt, $x['rid']]);
+            if ($x['was']) self::vermerk($db, $x['rid'], $wer, implode(', ', $x['was']) . ' aus T2med übernommen', $jetzt);
+        }
+        $db->commit();
+        self::vorschauVerwerfen();
+    }
+
+    /** Anschrift aus einzelnen Feldern der Datensicherung, in derselben Schreibweise wie von Hand. */
+    public static function anschriftAus(array $a): string {
+        return self::anschrift(implode("\n", array_filter([trim(($a['strasse'] ?? '') . ' ' . ($a['hausnummer'] ?? '')), $a['zusatz'] ?? '', trim(($a['plz'] ?? '') . ' ' . ($a['ort'] ?? '')), preg_match('/^(d|de|deu|deutschland)$/iD', $a['land'] ?? '') ? '' : $a['land'] ?? ''], 'strlen')));
     }
 
     /**

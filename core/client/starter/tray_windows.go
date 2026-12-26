@@ -243,6 +243,7 @@ func tray(ordner string) error {
 	schutzStarten(ordner, inst)
 	t2medOrdner = ordner
 	anrufStarten(ordner, inst)
+	offenFensterStarten(ordner, inst)
 	notrufStarten(ordner, inst)
 	pSetTimer.Call(tz.hwnd, 2, 500, 0) // Sichtschutz: zweimal je Sekunde nachsehen
 	var m2 msg
@@ -383,6 +384,7 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 			}
 			t2medTakt()
 			anrufTakt()
+			offenFensterTakt()
 			notrufTakt()
 			if t.sichtbar() && t.tonHolen() {
 				t.neu()

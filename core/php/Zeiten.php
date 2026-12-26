@@ -836,7 +836,7 @@ final class Zeiten {
             }
             ksort($tage);
         }
-        $feiertage = ['von' => ($jahr - 1) . '-01-01', 'bis' => ($jahr + self::JAHRE - 1) . '-12-31', 'tage' => array_map(fn($dt, $n) => ['datum' => (string)$dt, 'name' => $n] + (isset($ohne[$dt]) ? ['dienst' => false] : []), array_keys($tage), $tage)];
+        $feiertage = ($f['land'] !== '' ? ['land' => $f['land'], 'land_name' => Feiertage::LAENDER[$f['land']] ?? $f['land']] : []) + ['von' => ($jahr - 1) . '-01-01', 'bis' => ($jahr + self::JAHRE - 1) . '-12-31', 'tage' => array_map(fn($dt, $n) => ['datum' => (string)$dt, 'name' => $n] + (isset($ohne[$dt]) ? ['dienst' => false] : []), array_keys($tage), $tage)];
         // Wir vertreten andere Praxen (für Urlaubs- und Dienstplan im Modul Personal): Zeiträume ab heute mit dem Namen der Praxis.
         $vertreten = [];
         foreach ($this->vertretungen() as $v) foreach ($v['zeitraeume'] as $z) {

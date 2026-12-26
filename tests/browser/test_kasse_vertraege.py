@@ -256,8 +256,27 @@ class KasseVertraege(unittest.TestCase):
         zeilen = pg.locator('#vg-body tr')
         expect(zeilen).to_have_count(2)            # über alle Tage, ohne die offene Überweisung
         expect(pg.locator('.ks-vg-bar')).to_be_hidden()
-        expect(pg.locator('#vg-status')).to_be_hidden()
+        expect(pg.locator('#vg-status')).to_contain_text('31 Tage')      # Zeitraum statt Kalender
+        expect(pg.locator('#vg-sum')).to_contain_text('Ohne Abgleich mit T2med')
         self.bild(pg, 'buchen-1440')
+        # Auf Papier: Kästchen und Summe, ohne Knöpfe und Filter
+        pg.emulate_media(media='print')
+        for weg in ('#vg-druck', '#vg-alle', '#vg-status', '#vg-body tr:first-child input', '#vg-body tr:first-child .ib.haupt'):
+            expect(pg.locator(weg)).to_be_hidden()
+        self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#vg-body td'), '::before').width"), '12px')
+        expect(pg.locator('#vg-sum')).to_be_visible()
+        expect(pg.locator('#vg-table thead').get_by_text('Betrag')).to_be_visible()
+        self.bild(pg, 'buchen-papier')
+        pg.emulate_media(media='screen')
+        # Nur Angehakte: ein Klick ohne Rückfrage, zurück über „Rückgängig“
+        pg.locator('#vg-body tr', has_text='RE2026-0103').get_by_role('checkbox').check()
+        expect(pg.locator('#vg-alle')).to_have_text('Angehakte abhaken (1)')
+        pg.locator('#vg-alle').click()
+        expect(zeilen).to_have_count(1)
+        pg.locator('.zieh-meldung').get_by_role('button', name='Rückgängig').click()
+        expect(zeilen).to_have_count(2)
+        expect(pg.locator('#vg-alle')).to_have_text('Alle abhaken (2)')
+        pg.wait_for_timeout(500)
         pg.locator('#vg-body tr', has_text='RE2026-0103').get_by_role('button', name='abhaken').click()
         expect(zeilen).to_have_count(1)
         expect(reiter.locator('.n')).to_have_text('1')
@@ -317,6 +336,23 @@ class KasseVertraege(unittest.TestCase):
             meldung.get_by_role('button', name='Rückgängig').click()
             expect(pg.locator('#vg-body tr')).to_have_count(2)
             self.assertEqual(self.fehler, [])
+
+    def test_laut_t2med_weiter_offen(self):
+        # Schon abgehakt, eine spätere Sicherung führt sie weiter offen: Die Zeile hat wieder ihren Haken und nennt den Rest
+        jetzt, merker = int(time.time()), pathlib.Path(self.tmp, 't2med-rechnungen.json')
+        merker.write_text(json.dumps({'stand': jetzt - 3600, 'ab': '2026-01-01', 'sig': 'x'}))
+        with contextlib.closing(self.db()) as db, db:
+            db.execute("UPDATE payments SET t2med_done_at=?, t2med_stand='teilweise', t2med_rest=1250 WHERE t2med_invoice='RE2026-0103'", (jetzt - 86400,))
+        try:
+            pg = self.seite('/kasse/vorgaenge?ansicht=buchen')
+            zeile = pg.locator('#vg-body tr', has_text='RE2026-0103')
+            expect(zeile).to_contain_text('laut T2med weiter offen, es fehlen 12,50')
+            zeile.get_by_role('button', name='abhaken').click()
+            expect(zeile).to_have_count(0)
+        finally:
+            merker.unlink()
+            with contextlib.closing(self.db()) as db, db:
+                db.execute("UPDATE payments SET t2med_done_at=NULL, t2med_stand='', t2med_rest=0 WHERE t2med_invoice='RE2026-0103'")
 
     def test_noch_buchen_handy(self):
         pg = self.seite('/kasse/vorgaenge?ansicht=buchen', 390)

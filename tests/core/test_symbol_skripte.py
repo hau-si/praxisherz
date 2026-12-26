@@ -121,7 +121,7 @@ del t.fragen
 a = g['Anruf']()
 def ring(n):
     a.schliessen()
-    a.oeffnen({'kennung': 'b' * 16, 'titel': 'Anruf von 0305550100', 'patienten': [(n, True, True)], 'server': False, 'telefon': None})
+    a.oeffnen({'kennung': 'b' * 16, 'titel': 'Anruf von 0305550100', 'patienten': [(n, True, True)], 'server': False, 'zeile': '', 'telefon': None})
     warte()
     return a.fenster.get_size()[0]
 assert ring('Muster, Eva · geb. 01.02.1961') == ring(lang + ' · geb. 01.02.1961'), 'Fenster Anruf wird breiter'
@@ -488,6 +488,44 @@ n.zeigen({'Zeigt': ['c3']}); n.zeigen({'Zeigt': ['c3']}); warte()
 assert [r for r in rufe() if 'c3' in r] == [['gezeigt', '1', 'c3'], ['gezeigt', '0', 'c3']], rufe()
 print('gut')
 """
+OFFEN = NOTRUF.split("T = lambda art")[0] + r"""
+class S:
+    haupt, grund = None, '#000000'
+    def ruf_zeigen(self, v, antwort=False): pass
+s = S(); s.haupt = None
+o = g['Offen'](s, None, g['Notruf'](s))
+gefragt = []
+antwort = {}
+def hinter(args, fertig): gefragt.append(args); fertig(0, json.dumps(antwort.get(' '.join(args), {})))
+g['im_hintergrund'] = hinter
+def marke(k):
+    p = daten + '/offen.json'
+    if k: open(p, 'w').write(json.dumps({'kennung': k}))
+    elif os.path.exists(p): os.remove(p)
+T = lambda x, y, text, **m: {'Art': 'text', 'X': x, 'Y': y, 'W': 200, 'H': 30, 'Text': text, 'Gr': 13, 'Farbe': 0, **m}
+karte = lambda name: {'B': 340, 'H': 200, 'Teile': [T(10, 10, name), T(10, 60, 'Oeffnen', Aktion='oeffnen')]}
+def texte(w):
+    aus = [w.get_text()] if isinstance(w, Gtk.Label) else []
+    if isinstance(w, Gtk.Container): w.forall(lambda x: aus.extend(texte(x)))
+    return aus
+o.tick(); assert not gefragt, 'ohne Marke fragt niemand'
+a, b = 'a' * 16, 'b' * 16
+marke(a); antwort['--offen'] = {'Kennung': a, 'Flaeche': karte('Muster')}; o.tick(); warte(.2)
+f = o.fenster['offen']
+assert f.is_visible() and not f.get_accept_focus() and f.get_size() == (340, 200) and 'Muster' in texte(f)
+o.tick(); o.tick(); assert len(gefragt) == 1, 'nur einmal geholt'
+# anderer Patient: Der vorige ist schon weg, bevor der neue da ist; eine Antwort zu einer anderen Kennung zeigt nichts
+marke(b); o.tick(); warte(.1)
+assert o.fenster['offen'] is None, 'voriger Patient steht noch da'
+o.kennung = ''; antwort['--offen'] = {'Kennung': b, 'Flaeche': karte('Beispiel')}; o.tick(); warte(.1); assert 'Beispiel' in texte(o.fenster['offen'])
+# Sichtschutz, Marke weg, Klick, gesperrt
+s.haupt = object(); o.tick(); assert o.fenster['offen'] is None; s.haupt = None
+marke(''); o.tick(); marke(b); o.tick(); warte(.1); assert o.fenster['offen']
+knoepfe(o.fenster['offen'])['Oeffnen'].clicked(); assert o.fenster['offen'] is None and gefragt[-1] == ['--offen', 'tun', b, 'oeffnen'], gefragt[-1]
+o.tick(); assert o.fenster['offen'] is None, 'nach dem Klick bleibt es zu'
+marke(''); o.tick(); marke(b); o.tick(); o.weg(); assert o.fenster['offen'] is None and gefragt[-1] == ['--offen', 'zu']
+print('gut')
+"""
 PROGRAMM = """#!%s
 import json, os, sys
 d = os.environ['PRAXISHERZ_DATEN']
@@ -574,6 +612,27 @@ console.log(JSON.stringify([schutzLage(g([1, 1, 2, 2]), 1920, 1), schutzLage(g([
                                timeout=60, env={**os.environ, 'PRAXISHERZ_DATEN': t, 'PRAXISHERZ_PROGRAMM': t + '/programm', 'PATH': t + '/bin:' + os.environ['PATH']})
         self.assertEqual(r.stdout.strip(), 'gut', r.stderr)
         self.assertIn('GLib.timeout_add(500, notruf.tick)', (ORDNER / 'symbol-linux.py').read_text(encoding='utf-8'))
+
+    @unittest.skipUnless(gtk(), 'GTK oder Xvfb fehlt')
+    def test_offen_linux(self):
+        """Fenster „Offene Ziffern“: nur mit Marke, nie der vorige Patient, weg bei Sichtschutz, Klick und Sperren."""
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, 'programm').write_text(PROGRAMM % PYTHON)
+            Path(t, 'programm').chmod(0o755)
+            r = subprocess.run(['xvfb-run', '-a', '-s', '-screen 0 1366x768x24', PYTHON, '-c', OFFEN, str(ORDNER / 'symbol-linux.py')], capture_output=True, text=True,
+                               timeout=60, env={**os.environ, 'PRAXISHERZ_DATEN': t, 'PRAXISHERZ_PROGRAMM': t + '/programm'})
+        self.assertEqual(r.stdout.strip(), 'gut', r.stderr)
+        self.assertIn('GLib.timeout_add(500, offen.tick)', (ORDNER / 'symbol-linux.py').read_text(encoding='utf-8'))
+
+    def test_offen_ueberall(self):
+        """Dieselben Befehle auf Linux und Mac; das Skript für den Mac räumt vor dem Holen auf und schließt beim Sperren."""
+        linux, mac = ((ORDNER / n).read_text(encoding='utf-8') for n in ('symbol-linux.py', 'symbol-macos.js'))
+        for z in ("'--offen'", "'tun'", "'zu'"):
+            self.assertIn(z, linux)
+            self.assertIn(z, mac)
+        takt = mac.split('function offenTick()', 1)[1].split('\n}', 1)[0]
+        self.assertLess(takt.index('offenWeg();\n    offen.kennung = k;'), takt.index("['--offen']"))
+        self.assertIn('offenWeg()', mac.split("'telGesperrt:'", 1)[1].split('\n', 1)[0])
 
     @unittest.skipUnless(shutil.which('node'), 'node fehlt')
     def test_notruf_macos(self):

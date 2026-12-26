@@ -78,6 +78,18 @@
     return e;
   }
 
+  /** Zufallskennung dieses Geräts, nur für die Praxis: Sie merkt daran, wenn ein zweites Gerät denselben Zugang nutzt. */
+  function geraet() {
+    var g = '';
+    try { g = window.localStorage.getItem('ph-geraet') || ''; } catch (e) { g = ''; }
+    if (/^[A-Za-z0-9_-]{22}$/.test(g)) return g;
+    var b = new Uint8Array(16);
+    window.crypto.getRandomValues(b);
+    g = btoa(String.fromCharCode.apply(null, b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    try { window.localStorage.setItem('ph-geraet', g); } catch (e) { /* privater Modus: bis zum Neuladen */ }
+    return g;
+  }
+
   function start() {
     var main = document.getElementById('tb');
     if (!main) return;
@@ -90,6 +102,15 @@
       else teile = window.localStorage.getItem(merk) || '';
     } catch (e) { /* privater Modus: dann nur mit dem Link */ }
     var z = {geheim: teile.split('.')[0] || '', bewertung: teile.split('.')[1] || '', token: '', stand: null, auftrag: null, versuche: 0, sicht: '', fertig: '', meldung: '', bisMeldung: 0};
+
+    var ich = geraet();
+    /**
+     * Sobald ein Patient das Tablet in die Hand bekommt, steht das Geheimnis nicht mehr in der Adresse; das Gerät hat es gespeichert. Bis dahin bleibt es stehen, weil
+     * „Zum Home-Bildschirm“ die ganze Adresse braucht. Ohne Speicher (privater Modus) bleibt sie, wie sie ist.
+     */
+    function adresseLeeren() {
+      try { if (location.hash && z.geheim && window.localStorage.getItem(merk) === z.geheim + '.' + z.bewertung) window.history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* bleibt stehen */ }
+    }
 
     function leeren() { while (main.firstChild) main.removeChild(main.firstChild); }
     function fehler(text) {
@@ -119,6 +140,7 @@
         var k = el('button', 'tb-bewerten', '★ Praxis bewerten (anonym)');
         k.type = 'button';
         k.addEventListener('click', function () {
+          adresseLeeren();
           try { window.sessionStorage.setItem('ph-tablet', JSON.stringify({zurueck: location.href, tablet: {id: id, token: z.token}})); } catch (e) { /* ohne Rückkehr */ }
           location.href = basis + '/b#' + z.bewertung;
         });
@@ -133,6 +155,7 @@
     }
 
     function bogen(a) {
+      adresseLeeren();
       leeren();
       var b = el('section', 'tb-bild');
       var daten = a.art === 'daten';
@@ -174,7 +197,7 @@
         try { ok = await gebStimmt(geb, a); } catch (e) { ok = false; }
         if (ok) {
           // Art „daten“: Die Angaben bleiben verschlüsselt (erst mit dem Geburtsdatum lesbar); daten.js entschlüsselt sie auf der nächsten Seite.
-          try { window.sessionStorage.setItem('ph-tablet', JSON.stringify(daten ? {zurueck: location.href, geb: geb, tabletId: id, token: z.token, daten: a.daten} : {zurueck: location.href, geb: geb, bewertung: z.bewertung, tablet: {id: id, token: z.token}})); } catch (e) { /* ohne Rückkehr */ }
+          try { window.sessionStorage.setItem('ph-tablet', JSON.stringify(daten ? {zurueck: location.href, geb: geb, tabletId: id, token: z.token, geraet: ich, daten: a.daten} : {zurueck: location.href, geb: geb, bewertung: z.bewertung, tablet: {id: id, token: z.token}})); } catch (e) { /* ohne Rückkehr */ }
           location.href = basis + (daten ? '/d/' : '/f/') + a.einladung + '#' + a.abdruck;
           return;
         }
@@ -200,7 +223,7 @@
     }
 
     async function abholen() {
-      var koerper = {token: z.token};
+      var koerper = {token: z.token, geraet: ich};
       if (z.fertig) koerper.fertig = z.fertig;
       var r = await fetch(basis + '/t/' + id + '/abholen', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(koerper)});
       var j = await r.json().catch(function () { return {}; });

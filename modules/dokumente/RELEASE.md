@@ -1,5 +1,12 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.88
+
+- **Virenschutz antwortet nicht:** Nachrichten mit Anhang warten im Postfach, alle Anhänge gemeinsam und höchstens etwa 30 Minuten. Danach kommen sie mit dem Vermerk „nicht auf Viren geprüft“ an, und Admins sehen einen Hinweis. Der Abruf der anderen Postfächer läuft weiter. Ohne eingerichteten Virenschutz ändert sich nichts.
+- Als bestätigt gilt ein Absender nur noch nach der Angabe Ihres eigenen Mailservers.
+- Seitenbilder lädt der Browser erst nach erneuter Prüfung von Anmeldung und Recht.
+- Nicht mit echtem Virenschutz, echtem Postfach oder auf der VM geprüft.
+
 ## 0.1.0-beta.87
 
 - **Erinnerung kam zurück:** Ist eine E-Mail des Recalls nicht zustellbar, meldet Dokumente das an den Recall. Übergeben werden nur eine Marke und die Zeit, nie Adresse oder Name.

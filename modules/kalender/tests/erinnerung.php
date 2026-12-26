@@ -232,4 +232,21 @@ check(str_contains(ErinnerungAnsicht::fold($k), 'Bitte zuerst SMS oder E-Mail ei
 scheitert(fn() => $an(), InvalidArgumentException::class, 'ohne Verbindung nicht einzuschalten');
 $k = $praxis(); $db($ja); $an(); $neu('2027-01-15', '08:00'); $auf('2027-01-14', '10:00'); Erinnerung::lauf($k); $auf('2027-02-20', '10:00'); Pflege::lauf($k);
 check(Speicher::zahl('SELECT COUNT(*) FROM erinnerungen') === 0 && Speicher::zahl('SELECT COUNT(*) FROM termine') === 0, 'gelöscht mit dem Termin');
+
+// ---- Daten aus einer Sicherung: Was schon hinaus sein kann, wartet; nach der Bestätigung wird nichts nachgeholt ----
+$k = $praxis(); $db($ja); $an(['tage' => '7']); $t = $neu('2027-01-20', '08:00'); $auf('2027-01-10', '08:00'); $t = $neu('2027-01-20', '08:10', EVA); $auf('2027-01-13', '09:00');
+$wartet = static fn(int $id): array => (array)Speicher::zeile('SELECT stand, meldung FROM nachrichten WHERE termin = ? ORDER BY id DESC LIMIT 1', [$id]);
+Nachricht::vormerken($t, 'neu', 'Telefon'); $halt = PraxisherzKalender\Sicherungshalt::datei(); file_put_contents($halt, Zeit::jetzt() . "\n");
+$auf('2027-01-13', '10:05'); $leeren(); $spaeter = $neu('2027-01-20', '08:20'); Nachricht::vormerken($spaeter, 'neu', 'Telefon');
+check(PraxisherzKalender\Sicherungshalt::was() === ['Terminerinnerungen', 'wartende Bestätigungen und Absagen'] && str_contains(Ansicht::sicherungshalt($k, '/'), 'Terminerinnerungen und wartende Bestätigungen und Absagen angehalten.'), json_encode(PraxisherzKalender\Sicherungshalt::was()));
+check(Erinnerung::lauf($k) === 0 && $ausgang() === [] && $lage($t)['am'] === uhr('2027-01-19', '10:00'), 'angehalten: keine Erinnerung; die nächste Stufe bleibt geplant');
+$auf('2027-01-13', '10:10'); Nachricht::online($k);
+check(count($ausgang()) === 1 && $wartet($t)['stand'] === 'wartet' && Speicher::zeile('SELECT job FROM nachrichten WHERE termin = ?', [$spaeter])['job'] !== '', 'die Bestätigung aus der Sicherung wartet, eine neue geht hinaus');
+$admin = modul($dir, ['PRAXISHERZ_ROLLE' => 'admin']); Aktionen::tun($admin, ['aktion' => 'sicherung-geprueft'], 'anna', 'Anna'); $leeren();
+check(!is_file($halt) && $wartet($t) === ['stand' => 'fehler', 'meldung' => PraxisherzKalender\Absage::UNKLAR] && Nachricht::gescheitert() === [$t], 'geprüft: das Team sieht, was ungeklärt ist');
+$auf('2027-01-13', '10:20'); Nachricht::online($k); check(Erinnerung::lauf($k) === 0 && $ausgang() === [], 'nichts nachgeholt');
+$auf('2027-01-19', '10:00'); check(Erinnerung::lauf($k) > 0, 'die nächste Stufe kommt wieder');
+$k = $praxis(); $db($ja); $an(); $t = $neu('2027-01-15', '08:00'); $auf('2027-01-14', '11:00'); touch(PraxisherzKalender\Sicherungshalt::datei());
+check($lage($t)['grund'] === Erinnerung::SICHERUNG && PraxisherzKalender\Sicherungshalt::bis() === PHP_INT_MAX, 'am Termin steht, warum');
+Zeit::$jetzt = $jetzt;
 echo "Terminerinnerung, Zustimmung, Vorbereitung: ok\n";

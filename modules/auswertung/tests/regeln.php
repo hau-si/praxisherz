@@ -2,15 +2,15 @@
 declare(strict_types=1);
 // Regelstände (strenge Prüfung, welcher Stand gilt) und Rechnung: „Dazu kommt voraussichtlich“, zehn Voraussetzungen. Alle Zahlen erfunden; das große Beispiel ist von Hand nachgerechnet und muss auf den Cent stimmen.
 require __DIR__ . '/hilfe.php';
-use PraxisherzAuswertung\{Angaben, Pakete, Rechnung, Regelstand, Zahl};
+use PraxisherzAuswertung\{Angaben, Pakete, Rechnung, Regelstand, Zahl, Regelwerk};
 
 $cent = static fn(int $nano): string => number_format($nano / Zahl::EURO, 2, ',', '.');
 // ---- Dateien
-$alle = Regelstand::alle($fehler);
-check($fehler === [] && array_keys($alle) === ['hzv-BY-hausarzt-2026-4', 'kv-BY-hausarzt-2026-4', 'kv-BY-hausarzt-2027-1'], 'alle Stände gültig: ' . json_encode($fehler, JSON_UNESCAPED_UNICODE));
-$fuer = static fn(string $q, string $teil = 'kv'): ?Regelstand => Regelstand::fuer($teil, 'BY', 'hausarzt', $q);
+einrichten(); praxis(); Pakete::alle($fehler); $alle = ['hzv-BY-hausarzt-2026-4' => Regelwerk::hzv('2026-4'), 'kv-BY-hausarzt-2026-4' => Regelwerk::kv('2026-4'), 'kv-BY-hausarzt-2027-1' => Regelwerk::kv('2027-1')];
+check($fehler === [] && !in_array(null, $alle, true) && Regelwerk::ab('kv') === ['2026-4', '2027-1'], 'alle Stände gültig: ' . json_encode($fehler, JSON_UNESCAPED_UNICODE));
+$fuer = static fn(string $q, string $teil = 'kv'): ?Regelstand => Regelstand::fuer($teil, $q);
 check($fuer('2026-3') === null && $fuer('2026-4')->daten['von'] === '2026-4' && !$fuer('2026-4')->alt && $fuer('2027-1')->daten['von'] === '2027-1' && !$fuer('2027-1')->alt && $fuer('2027-2')->daten['von'] === '2027-1' && $fuer('2027-2')->alt, 'Das Quartal bestimmt den Stand; dahinter gilt er als alt, davor keiner');
-check(!$fuer('2027-1', 'hzv')->alt && $fuer('2027-2', 'hzv')->alt && Regelstand::fuer('kv', '', 'hausarzt', '2026-4') === null && Regelstand::fuer('kv', 'BY', '', '2026-4') === null && Regelstand::laender() === ['BY' => 'Bayern'], 'HZV, andere KV, anderes Fach');
+check(!$fuer('2027-1', 'hzv')->alt && $fuer('2027-2', 'hzv')->alt && array_map(static function (array $x): bool { praxis(...$x); $n = Regelstand::kv('2026-4') === null && Regelstand::hzv('2026-4') === null; praxis(); return $n; }, [['HE', 'Hessen'], ['BY', 'Bayern', '']]) === [true, true], 'HZV, andere KV, anderes Fach');
 $s = $alle['kv-BY-hausarzt-2026-4'];
 foreach ([['format', 2], ['von', '2026-5'], ['geprueft_bis', '2026-3'], ['geprueft_am', '2026-13-01'], ['quellen', []], ['kriterien', array_slice($s['kriterien'], 1)], ['stufen', [2]], ['faelle', []], ['posten', []], ['land', ''], ['betraege', array_diff_key($s['betraege'], ['ti' => 1])]] as [$n, $w]) check(Regelstand::pruefen([$n => $w] + $s) !== [], "$n falsch: beanstandet");
 foreach ([['posten', 0, 'art', 'raten'], ['posten', 0, 'quelle', 'x'], ['posten', 0, 'basis', 'XX'], ['posten', 8, 'zaehler', ['3062x']], ['betraege', 'punktwert', 'wert', '0,12'], ['betraege', 'ti', 'sicher', 'ja'], ['quellen', 'ebm', 'url', 'http://x'], ['posten', 1, 'id', '03040'], ['kriterien', 0, 'schwelle', null]] as [$a, $b, $c, $w]) { $t = $s; $t[$a][$b][$c] = $w; check(Regelstand::pruefen($t) !== [], "$a.$b.$c: beanstandet"); }

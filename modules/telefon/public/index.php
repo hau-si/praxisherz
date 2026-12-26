@@ -108,6 +108,12 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         // Link tel:… an einem PC (z. B. „Anrufen“ in T2med): Das Telefon des Arbeitsplatzes wählt sofort. Kein Patientenkontext, nichts ins Protokoll.
         // Menü am Symbol des Agenten: Favoriten und die Einstellung zum Tastenkürzel (keine Patientendaten)
         if (($eingabe['action'] ?? '') === 'favoriten') $antwort(Anrufe::pcFavoriten());
+        // Alles mit Namen von Patienten oder mit Wirkung auf ein Telefon nur für den Rechner, von dem der Aufruf kommt: Die Basis nennt die Rechner, deren Agent
+        // gerade von dieser Adresse aus verbunden ist. Der Schlüssel allein (jeder PC der Praxis hat ihn) genügt nicht.
+        if (in_array($eingabe['action'] ?? '', ['suche', 'anrufer', 'telefon', 'schlange', 'akte', 'praxisherz'], true) || (($eingabe['action'] ?? '') === 'waehlen' && ($eingabe['id'] ?? '') !== '')) {
+            if (!is_string($eingabe['arbeitsplatz'] ?? null) || $eingabe['arbeitsplatz'] === '' || !in_array($eingabe['arbeitsplatz'], explode(',', (string)($_SERVER['PRAXISHERZ_STARTER_PLAETZE'] ?? '')), true))
+                $antwort(['error' => 'Dieser Rechner ist gerade nicht mit Praxisherz verbunden. Bitte in einer Minute noch einmal versuchen.'], 422);
+        }
         // Suchfeld am Symbol des Agenten: Namen und Nummern aus dem Patientenverzeichnis (nur PCs mit eigenem Telefon, gebremst)
         if (($eingabe['action'] ?? '') === 'suche') $antwort(Anrufe::pcSuche($eingabe, null, $k));
         // Fenster am Symbol des Agenten: letzte Anrufer (Kennungen statt Patientennummern), Akte und Rückruf zu einem Eintrag

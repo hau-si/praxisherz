@@ -23,6 +23,8 @@ final class Quartal {
     public static function name(string $q): string { return $q[5] . '. Quartal ' . substr($q, 0, 4); }
     /** „3/2026“ */
     public static function kurz(string $q): string { return $q[5] . '/' . substr($q, 0, 4); }
+    /** „3/26“, nur wo wenig Platz ist */
+    public static function knapp(string $q): string { return $q[5] . '/' . substr($q, 2, 2); }
     public static function tag(string $t, bool $jahr = true): string { return substr($t, 8, 2) . '.' . substr($t, 5, 2) . '.' . ($jahr ? substr($t, 0, 4) : ''); }
     /** Wählbar beim Einlesen: laufendes und die 20 davor. @return list<string> */
     public static function wahl(): array { return array_map(static fn(int $n): string => self::minus(self::laufend(), $n), range(0, 20)); }

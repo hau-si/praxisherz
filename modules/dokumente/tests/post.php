@@ -117,6 +117,30 @@ Post::unvollstaendigErledigt($id);
 $stellen();
 check(Post::unvollstaendig() === [] && Post::lauf($k) === [0, 0] && in_array('n5', $sagen('zahl'), true) && count(Dokumente::liste('offen')) === 14, '„Erledigt“ nimmt den Hinweis weg, gelöscht wird die Nachricht trotzdem nie, nichts kommt doppelt');
 
+// ---- Virenprüfung gelingt nicht: Die Nachricht wartet im Postfach, nach einer halben Stunde kommt sie gekennzeichnet an ----------------
+file_put_contents("$dir/pruefer.sh", "#!/bin/sh\nexit \$(cat '$dir/pruefer.code')\n");
+file_put_contents("$dir/pruefer.code", '2');
+PraxisherzDokumente\Virenscan::$programm = ['/bin/sh', "$dir/pruefer.sh"];
+$sagen('brief3');
+$stellen();
+check(Post::lauf($k) === [0, 0] && in_array('n7', $sagen('zahl'), true) && count(Dokumente::liste('offen')) === 14, 'Prüfung gelingt nicht: nichts angenommen, nichts gelöscht');
+check(PraxisherzDokumente\Virenscan::gestoertSeit() > 0 && str_contains(PostAnsicht::fold(''), 'antwortet nicht'), 'der Ausfall steht in den Einstellungen');
+$vh = static fn(): string => (string)json_encode(Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'admin' => true], 'anna', '/dokumente'));
+check(!str_contains($vh(), 'Virenschutz'), 'kurzer Ausfall gibt noch keinen Hinweis');
+$vj = json_decode(file_get_contents("$dir/daten/viren.json"), true);
+$vj['seit'] -= 1900; foreach ($vj['wartet'] as &$z) $z -= 1900; unset($z);
+file_put_contents("$dir/daten/viren.json", json_encode($vj));
+check(str_contains($vh(), 'Virenschutz antwortet nicht'), 'Hinweis für Admins');
+$stellen();
+$vl = Post::lauf($k);
+check($vl === [1, 0], 'nach der Wartezeit bleibt keine Post liegen: ' . json_encode($vl) );
+$vd = Dokumente::liste('offen');
+check(str_contains(implode('|', array_merge(...array_map(static fn($d) => array_column(Dokumente::verlauf((int)$d['id']), 'text'), $vd))), 'Nicht auf Viren geprüft'), 'im Verlauf steht, dass nicht geprüft wurde');
+file_put_contents("$dir/pruefer.code", '0');
+check(PraxisherzDokumente\Virenscan::annehmen("$dir/brief.pdf") === 'sauber', 'Prüfung gelingt wieder');
+check(PraxisherzDokumente\Virenscan::gestoertSeit() === 0 && !str_contains($vh(), 'Virenschutz'), 'gelingt die Prüfung wieder, ist der Hinweis weg');
+PraxisherzDokumente\Virenscan::$programm = null;
+
 // ---- Fehler: Stand, Hinweis, kein Passwort in der Meldung ---------------------------------------------------------
 dk_postfaecher($verb, [['passwort' => 'falsch'] + $kim]);
 Post::umgangSpeichern($id, []);
@@ -147,7 +171,7 @@ check(Post::eins($id) === null && !str_contains(Speicher::wert('post'), $id), 'i
 check(Post::eins('11112222')['erst'] === true && Post::eins('33334444')['erst'] === false && !is_file(Post::marke()), '„auch vorhandene Nachrichten“ überspringt das Merken; ausgeschaltet keine Marke');
 dk_postfaecher($verb, []);
 Post::abgleichen();
-check(Post::alle() === [] && Speicher::wert('post') === '[]' && count(Dokumente::liste('offen')) === 14, 'übernommene Dokumente bleiben');
+check(Post::alle() === [] && Speicher::wert('post') === '[]' && count(Dokumente::liste('offen')) === 15, 'übernommene Dokumente bleiben');
 
 // ---- Messgeräte der Kühlschränke: CSV und PDF eingetragener Absender gehen an QM -------------------------------------
 $mess = ['id' => '55556666', 'art' => 'email', 'adresse' => $kimNutzer, 'host' => '127.0.0.1', 'port' => $port, 'protokoll' => 'pop3', 'sicher' => 'ohne', 'passwort' => 'geheim-nur-im-test'];

@@ -14,10 +14,11 @@ final class PatientenKarte {
      * @param \Closure():bool|null $nurGdt Praxis ohne Aufruf aus T2med über FHIR: Neue Kontaktdaten trägt jemand in T2med von Hand ein (Hinweis statt Frage)
      * @param (\Closure(): Hausbesuche)|null $besuche nur mit dem Recht „Hausbesuche“
      * @param (\Closure(bool): ?Kontaktliste)|null $liste „Für den nächsten Kontakt“; false = nur lesen (null, solange noch nie etwas auf einer Liste stand)
+     * @param (\Closure(int): array)|null $teilnahme Angaben zur HZV aus Besuchsdaten zu einer Kennung (Vertretung, zuletzt bestätigt)
      * @param list<string>|null $module Module, die diese Person öffnen darf (Links an den Punkten der Liste); null = alle
      */
     public function __construct(private bool $darf, private bool $fragebogen, private ?\Closure $recall = null, private ?\Closure $nurGdt = null, private ?\Closure $besuche = null,
-        private ?\Closure $liste = null, private ?array $module = null) {}
+        private ?\Closure $liste = null, private ?array $module = null, private ?\Closure $teilnahme = null) {}
 
     /** @return array<string,mixed>|null null = kein Recht oder kein sicherer Treffer */
     public function stand(array $patient): ?array {
@@ -277,11 +278,11 @@ final class PatientenKarte {
         return ($t2 ? ['t2med' => $t2, 't2med_hand' => $this->nurGdt !== null && ($this->nurGdt)()] : []) + [
             'auskunft' => Auskunft::fuerKarte((int)$e['rid']),
             'heim' => $heim ? ['text' => $heim['text'], 'link' => PatientenSeite::PFAD . '?art=fest&id=' . $heim['rid']] : null,
-            'versicherung' => (string)$e['versicherung'], 'offen' => Verzeichnis::allesMuendlichFelder($e) !== [], 'geprueft' => self::geprueft($e),
+            'versicherung' => (string)$e['versicherung'], 'lage' => $this->lage($e), 'offen' => Verzeichnis::allesMuendlichFelder($e) !== [], 'geprueft' => self::geprueft($e),
             'sms' => self::kurz($alle['sms'], 'SMS'), 'erinnerung' => self::kurz($alle['erinnerung'], 'Erinnerungen'),
             'abrechnung' => Verzeichnis::abrechnungGefragt($e) ? self::abrechnung($alle['abrechnung']) : null,
             'link' => PatientenSeite::PFAD . '?id=' . (int)$e['rid'], 'uebersicht' => PatientenSeite::uebersichtAdresse((int)$e['rid']),
-            'recall' => $this->recall ? RecallSeite::PFAD . '?neu=1&rid=' . (int)$e['rid'] : '',
+            'recall' => $this->recall && $e['gestorben'] === '' && ($e['weg'] ?? '') === '' ? RecallSeite::PFAD . '?neu=1&rid=' . (int)$e['rid'] : '',
             'erinnerungen' => $this->erinnerungen((int)$e['rid']), 'besuch' => $this->besuch((int)$e['rid']), 'liste' => $this->listeStand((int)$e['rid']),
             'notizen' => array_map(static fn(array $n): array => ['id' => (int)$n['nid'], 'text' => (string)$n['text'], 'wer' => (string)$n['wer'], 'wann' => date('d.m.Y', (int)$n['zeit'])], Verzeichnis::notizen((int)$e['rid'])),
             'mail' => ['marke' => $marke, 'kurz' => $schriftlich ? 'E-Mail' : $marke, 'stufe' => $stufe, 'text' => $text . ($grund !== '' ? ' – letzter Versuch: ' . $grund : ''),
@@ -292,6 +293,16 @@ final class PatientenKarte {
             'rechnung' => ['marke' => $rMarke, 'kurz' => $wunsch !== '' ? 'Rechnungsweg' : $rMarke, 'stand' => $wunsch !== '' ? Verzeichnis::RECHNUNG[$wunsch] : ($unnoetig ? 'Nicht nötig' : ''), 'zurueck' => $vorher ? Verzeichnis::RECHNUNG[$vorher[0]] : '', 'stufe' => $rStufe, 'text' => $rText, 'seit' => $wunsch !== '' ? $tag((int)$wz) : '', 'quelle' => $wunsch !== '' ? $wq : '',
                 'post' => $wunsch === 'mail', 'anfragen' => $anfragen && ($wunsch === '' || $wunsch === 'mail')],
         ];
+    }
+
+    /** Marken neben dem Namen: verstorben, HZV nur in Vertretung oder für das laufende Quartal noch nicht bestätigt. @return list<array{stufe:string, kurz:string, text:string}> */
+    private function lage(array $e): array {
+        $o = [];
+        if ($e['gestorben'] !== '') $o[] = ['stufe' => 'err', 'kurz' => 'Verstorben ' . date('d.m.Y', (int)strtotime($e['gestorben'] . ' 12:00')), 'text' => 'Es geht nichts von selbst an diesen Patienten hinaus.'];
+        elseif (($w = (string)($e['weg'] ?? '')) !== '') $o[] = ['stufe' => 'opt', 'kurz' => 'Nicht mehr bei uns', 'text' => 'Seit wann, steht im Verlauf (' . Verzeichnis::WEG[$w] . '). Kein Recall, keine Vorschläge und keine Anrufliste. Termine, Rechnungen und Befunde gehen weiter.'];
+        $a = $this->teilnahme ? ($this->teilnahme)((int)$e['rid']) : null;
+        if ($a && ($t = Besuchsdaten::teilnahmeText($a, (string)$e['versicherung'])) && $t[0] !== 'ok') $o[] = ['stufe' => $t[0], 'kurz' => $a['hzv_stand'] === 'vertretung' ? 'HZV-Vertretung' : 'zuletzt bestätigt ' . Besuchsdaten::quartalText($a['hzv_quartal']), 'text' => $t[1] . ' (T2med-Sicherung)'];
+        return $o;
     }
 
     /** Einwilligung in SMS bzw. Erinnerungen für Zeile und Tafel der Karte (gleiche Felder wie „mail“, ohne „anfragen“). */

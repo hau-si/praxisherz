@@ -451,6 +451,18 @@ def restore(snap: Path) -> None:
         _apply_ownership(dest, (owners.get(name) if isinstance(owners, dict) else None) or {}, fallback)
 
 
+def _halt_setzen() -> None:
+    """Von Hand zur vorigen Version: Die Daten sind älter, der Recall weiß nichts von dem, was seitdem hinausging. Er wartet auf die Bestätigung (wie sicherung._halt_setzen)."""
+    f = DATA / 'wiederhergestellt'
+    f.unlink(missing_ok=True)
+    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as h:
+        h.write(f'{int(time.time())}\n')
+    if os.geteuid() == 0:
+        st = DATA.stat()
+        os.chown(f, st.st_uid, st.st_gid)
+
+
 def healthy(version: str) -> bool:
     if (CORE / 'current' / 'VERSION').read_text(encoding='utf-8').strip() != version:
         return False
@@ -574,6 +586,7 @@ def install(version: str, rollback_to_local: bool = False) -> None:
         log(f'Schnappschuss {snap.name} angelegt, starte Installer.')
         if rollback_to_local:
             restore(target_snap)
+            _halt_setzen()
             log(f'Daten von {version} aus Schnappschuss {target_snap.name} eingesetzt (spätere Änderungen gehen verloren).')
         r = _run(['bash', str(src / 'installer' / 'install.sh'), '--aktualisieren'])
         if r.returncode != 0:

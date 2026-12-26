@@ -41,6 +41,11 @@ check($e['neu'] && $e['hinweise'] === [] && !Termine::vergeben($k, $in, 'Carla M
 $t = Termine::eins($k, $e['id']);
 check($t['uhr'] === '10:05' && $t['name'] === 'Mustermann, Max' && array_column($t['anliegen'], 'name') === ['Erkältung oder Husten', 'Fieber'] && $t['handy'] === '+4915123456789' && $t['handy_von'] === 'team' && $t['rezept'] && !$t['beratung']
     && Angaben::auText($t['au']) === 'AU ab 11.01. für 3 Tage (bis 13.01.)', 'Angaben lesbar');
+// Nächster Termin für die Auswertung: nur Nummer und Tag, geschrieben nur bei einer Änderung oder nach einem Tag
+$kal = \PraxisherzKalender\NaechsteTermine::class; $kal::$austausch = "$dir/kein"; check(!$kal::schreiben($k), 'ohne Auswertung nichts'); mkdir("$dir/austausch-aw"); $kal::$austausch = "$dir/austausch-aw"; $f = "$dir/austausch-aw/termine.json";
+check(!$kal::schreiben($k, 900) && !is_file($f), 'ohne Wunsch der Auswertung nichts'); touch("$dir/austausch-aw/gewuenscht");
+check($kal::schreiben($k, 1000) && json_decode((string)file_get_contents($f), true)['termine'] === (($nn = ltrim((string)(MAX['nummer'] ?? ''), '0')) !== '' ? [$nn => $heute] : []), 'Nummer und Tag: ' . file_get_contents($f));
+check(!preg_match('/Muster|10:05|akut/', (string)file_get_contents($f)) && !$kal::schreiben($k, 2000) && $kal::schreiben($k, 1000 + 86400) && (fileperms($f) & 0777) === 0660, 'nichts weiter, nicht doppelt'); unlink("$dir/austausch-aw/gewuenscht"); check(!$kal::schreiben($k) && !is_file($f), 'nicht mehr gewünscht: Datei weg');
 $roh = file_get_contents("$dir/daten/kalender.db") . @file_get_contents("$dir/daten/kalender.db-wal");
 foreach (['Mustermann', '1970-04-01', '23456789', 'seit Sonntag', '2027-01-11'] as $klar) check(!str_contains($roh, $klar), "im Klartext gespeichert: $klar");
 // Vier Ziffern stehen auch einmal zufällig in einem Prüfwert oder verschlüsselten Text: Die Patientennummer darf nirgends für sich stehen und in keinem Feld der ganze Inhalt sein

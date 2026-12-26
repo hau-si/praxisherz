@@ -1,0 +1,124 @@
+{
+ "format": 2,
+ "art": "hzv",
+ "land": "BY",
+ "fach": ["hausarzt"],
+ "vertrag": "SI_IKK_HZV",
+ "name": "IKK classic",
+ "kurz": "IKK",
+ "stand": "01.07.2025, gilt nach § 11 Abs. 6 fort",
+ "fassung": 1,
+ "von": "2026-4",
+ "geprueft_bis": "2027-1",
+ "geprueft_am": "2026-12-25",
+ "modul_ab": "0.1.0-beta.1",
+ "braucht": {"bund/hausarzt": 1, "kv/BY/hausarzt": 1},
+ "quellen": {
+  "anlage": {"name": "IKK classic, Honoraranlage ab 01.07.2025 (Fortgeltung)", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/ikk-classic/Honoraranlage_ab_01.07.25___IKK_classic_in_BY_Final.pdf"},
+  "uebersicht": {"name": "Gegenüberstellung der HZV-Verträge des Bayerischen Hausärzteverbands, ab 01.10.2026 (ohne Gewähr)", "url": ""}
+ },
+ "ziffern": {
+  "0000": {"name": "Arztkontakte", "betrag": 44.0, "je": "quartal", "quelle": "anlage"},
+  "0003": {"name": "Chronikerzuschlag"},
+  "0004": {"name": "Vertreterpauschale"},
+  "0005": {"name": "Zielauftragspauschale"},
+  "1410": {"name": "Hausbesuch"},
+  "1413": {"name": "Mitbesuch"},
+  "03240": {"name": "Geriatrisches Basisassessment"},
+  "03360": {"name": "Geriatrisches Basisassessment"},
+  "01732": {"name": "Gesundheitsuntersuchung"},
+  "01745": {"name": "Hautkrebs-Früherkennung"},
+  "01746": {"name": "Hautkrebs-Früherkennung mit Gesundheitsuntersuchung"},
+  "01731": {"name": "Krebsfrüherkennung Mann"},
+  "33012": {"name": "Ultraschall Schilddrüse"},
+  "33042": {"name": "Ultraschall Abdomen"},
+  "35100": {"name": "Psychosomatik, Diagnostik"},
+  "35110": {"name": "Psychosomatik, Gespräch"}
+ },
+ "kontakte": ["0000"],
+ "chroniker": ["0003"],
+ "leistungsgruppen": [
+  {"id": "kontakte", "name": "Arztkontakte (0000)", "hzv": ["0000"]},
+  {"id": "pauschalen", "name": "Pauschalen", "hzv": ["0004", "0005", "0005D"]},
+  {"id": "chroniker", "name": "Chroniker", "hzv": ["0003"]},
+  {"id": "geriatrie", "name": "Geriatrie", "hzv": ["3250", "3251", "03240", "03360", "03362"]},
+  {"id": "besuche", "name": "Besuche", "hzv": ["1410", "1410Z", "1413", "1416", "1417"]},
+  {"id": "unzeiten", "name": "Unzeiten", "hzv": ["01100", "01100.2", "01101"]},
+  {"id": "palliativ", "name": "Palliativ", "hzv": ["0001", "3730"]},
+  {"id": "psychosomatik", "name": "Psychosomatik", "hzv": ["35100", "35110"]},
+  {"id": "vorsorge", "name": "Vorsorge", "hzv": ["01707", "01711-01721", "1724", "1725", "1726", "01731", "01732", "01737", "01745", "01746", "01747", "01748", "1790", "1791"]},
+  {"id": "sonographie", "name": "Sonographie", "hzv": ["33012", "33042", "33060", "33061", "2000"]},
+  {"id": "technik", "name": "Technik", "hzv": ["03321", "03322", "03324", "03330"]},
+  {"id": "wunden", "name": "Wunden und kleine Eingriffe", "hzv": ["2301", "02300-02302", "2310", "02311", "02311_L", "02311_R", "02312", "02312_L", "02312_R"]},
+  {"id": "impfungen", "name": "Impfungen", "hzv": ["89*"]},
+  {"id": "labor", "name": "Labor", "hzv": ["32460"]}
+ ],
+ "verwandt": [
+  ["35100", "35110"],
+  ["01732", "01745"]
+ ],
+ "beleg": "Zuordnung nach der Gegenüberstellung der Leistungsziffern des Hausärzteverbands, gültig ab 01.10.2026 (dort „Angaben ohne Gewähr“). Welche Kasse dahinter steht, ist aus dem Kürzel erschlossen.",
+ "diagnosegruppen": {
+  "diabetes": ["E10*", "E11*", "E12*", "E13*", "E14*"],
+  "diabetesfolgen": ["G63.2", "G59.0", "I79.2", "I70.2*", "N08.3", "N18*", "N19*"],
+  "copd": ["J44*"]
+ },
+ "gruppen": {
+  "hzv_palliativ": ["0001"],
+  "impf_beruf_reise": ["89102V", "89102W", "89102X", "89112Y", "89115V", "89115W", "89115X", "89120V", "89133Y", "89134V", "89134W", "89134X", "89135V", "89135W", "89139Y", "89301V", "89301W", "89303Y", "89401V", "89401W"],
+  "impf_hzv": ["89100A", "89100B", "89100R", "89101A", "89101B", "89101R", "89102A", "89102B", "89102R", "89103A", "89103B", "89104A", "89104B", "89105A", "89105B", "89105R", "89106A", "89106B", "89107A", "89107B", "89107R", "89108A", "89108B", "89108R", "89110A", "89110B", "89111", "89112", "89113", "89115A", "89115B", "89115R", "89116A", "89116B", "89118A", "89118B", "89119", "89120", "89121A", "89121B", "89121R", "89122A", "89122B", "89122R", "89124A", "89124B", "89124R", "89125A", "89125B", "89126A", "89126B", "89127A", "89127B", "89128A", "89128B", "89129A", "89129B", "89140", "89201A", "89201B", "89201R", "89202A", "89202B", "89300A", "89300B", "89301A", "89301B", "89302", "89302R", "89303", "89303R", "89400", "89401A", "89401B", "89500A", "89500B", "89600A", "89600B"]
+ },
+ "ergaenzt": {
+  "chronikerziffer": ["0003"]
+ },
+ "letzte": ["1640"],
+ "kein_kontakt": ["1416", "1417", "32", "4", "88", "89", "99"],
+ "kontaktart": {
+  "besuch": ["1410", "1413"]
+ },
+ "suche": {
+  "geriatrie": ["03360", "03240", "03362", "3250"],
+  "chroniker": ["0003"],
+  "palliativ": ["@hzv_palliativ", "3730"],
+  "vorsorge": ["@checkup", "01745", "01746", "01731", "01737", "01747", "01748"],
+  "gespraech": ["35100", "35110"],
+  "besuch": ["1410", "1413", "1417"]
+ },
+ "regeln": [
+  {"kennung": "hzv-grundpauschale-fehlt", "art": "vergessen", "wichtigkeit": 2, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_persoenlich_min": 1, "zeitraum": "quartal", "hat_nicht": ["0000", "@hzv_palliativ", "0002", "0004", "0005", "1112"], "eingeschrieben": true}, "braucht": ["einschreibung", "kontaktart"], "um": ["0000"], "frage": "Eingeschrieben und persönlich da. Fehlt die Grundpauschale 0000?", "warum": "Die Grundpauschale gilt nur beim gewählten Hausarzt.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "War persönlich da. Pauschale vergessen?"},
+  {"kennung": "hzv-chroniker-fehlt", "art": "vergessen", "wichtigkeit": 2, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_min": 1, "zeitraum": "quartal", "hat_nicht": ["0003", "@hzv_palliativ", "0002", "0004", "0005"], "vorher": {"hat": ["0003"], "zeitraum": "4quartale"}, "eingeschrieben": true}, "braucht": ["einschreibung"], "um": ["0003"], "frage": "Im letzten Jahr stand die 0003. Ging es jetzt auch um die chronische Krankheit?", "warum": "Die 0003 gilt nur, wenn die chronische Krankheit in diesem Quartal behandelt wurde.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Stand früher da. Diesmal vergessen?"},
+  {"kennung": "hzv-nicht-da", "art": "hzv", "wichtigkeit": 3, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_max": 0, "zeitraum": "quartal", "eingeschrieben": true}, "braucht": ["einschreibung"], "um": [], "unter": ["chroniker-nicht-da"], "frage": "Eingeschrieben, in diesem Quartal noch kein Kontakt. Steht eine Kontrolle an?", "warum": "Nur zur Übersicht. Ohne medizinischen Anlass bitte nicht einbestellen.", "quelle": "Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr) (Pauschalen nur mit Kontakt)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "hzv-gu", "art": "moeglich", "wichtigkeit": 3, "bereich": "HZV Vorsorge", "versorgung": "hzv", "wenn": {"alter_ab": 35, "zeitraum": "2kalenderjahre", "hat_nicht": ["@checkup"], "kontakte_min": 1, "eingeschrieben": true}, "braucht": ["einschreibung"], "um": ["01732"], "frage": "Seit letztem Jahr bei uns keine Gesundheitsuntersuchung. Ansprechen?", "warum": "Sie steht in diesem Vertrag ab 35 Jahren alle zwei Jahre zu.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Gesundheitsuntersuchung ansprechen?"},
+  {"kennung": "hzv-partner-vertretung", "art": "gestrichen", "wichtigkeit": 1, "bereich": "HZV", "versorgung": "hzv", "wenn": {"zusammen": [["0000"], ["0004", "0005", "0005D"]], "zeitraum": "quartal"}, "frage": "Vertretung oder Zielauftrag neben der 0000: War es ein Praxispartner?", "warum": "Innerhalb derselben Praxis gibt es keine Vertreter- und keine Zielauftragspauschale. Leistungen des Partners zählen zum gewählten Hausarzt.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "impf-hzv-beruf", "art": "gestrichen", "wichtigkeit": 1, "bereich": "Impfungen", "versorgung": "hzv", "wenn": {"eingeschrieben": true, "zeitraum": "quartal", "hat": ["@impf_beruf_reise"], "abgerechnet_ueber": "hzv"}, "braucht": ["einschreibung", "weg"], "frage": "Berufs- oder Reise-Impfung in der HZV-Abrechnung. Gehört sie zur KV?", "warum": "Impfungen mit Zusatz V, W, X oder Y gehören nicht zum Vertrag und laufen über die KVB.", "quelle": "Bayerischer Hausärzteverband, HZV-Leistungen, Abschnitt Impfungen (abgerufen 2026-12-25); Bayerischer Hausärzteverband, FAQ zur HZV (Impfungen, Corona) (abgerufen 2026-12-25); Ziffernkranz (Anhang 1 zur Anlage 3) ab 01.10.2026", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "2026-4"},
+  {"kennung": "impf-hzv-covid", "art": "gestrichen", "wichtigkeit": 1, "bereich": "Impfungen", "versorgung": "hzv", "wenn": {"eingeschrieben": true, "zeitraum": "quartal", "hat": ["@impf_covid"], "abgerechnet_ueber": "hzv"}, "braucht": ["einschreibung", "weg"], "frage": "Corona-Impfung in der HZV-Abrechnung. Gehört sie zur KV?", "warum": "Corona-Impfungen sind im Vertrag nicht enthalten. Sie laufen auch bei eingeschriebenen Patienten über die KVB.", "quelle": "Bayerischer Hausärzteverband, FAQ zur HZV (Impfungen, Corona) (abgerufen 2026-12-25); Ziffernkranz (Anhang 1 zur Anlage 3) ab 01.10.2026", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "2026-4"},
+  {"kennung": "impf-hzv-ueber-kv", "art": "diagnose", "wichtigkeit": 2, "bereich": "Impfungen", "versorgung": "hzv", "wenn": {"eingeschrieben": true, "zeitraum": "quartal", "hat": ["@impf_hzv"], "abgerechnet_ueber": "kv"}, "braucht": ["einschreibung", "weg"], "frage": "Impfung bei HZV-Patient über die KV abgerechnet. Gehört sie in die HZV?", "warum": "Impfungen ohne Berufs- oder Reisegrund sind Teil des Vertrags. Sie sind in der Pauschale enthalten, brauchen aber einen Eintrag.", "quelle": "Bayerischer Hausärzteverband, HZV-Leistungen, Abschnitt Impfungen (abgerufen 2026-12-25); HZV IKK classic, Honoraranlage und Anhang 4 (Impfquote) (2025-07-01); Ziffernkranz (Anhang 1 zur Anlage 3) ab 01.10.2026", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "2026-4"}
+ ],
+ "neu": [
+  {"kennung": "neu-hzv-verah-besuch", "rang": 3, "bereich": "HZV", "versorgung": "hzv", "ziffern": ["1417"], "quartale_min": 4, "qualifikation": "verah", "name": "Hausbesuch durch die VERAH", "frage": "Macht Ihre VERAH Hausbesuche?", "was": "Ihre Versorgungsassistentin besucht eingeschriebene Patienten: chronisch Kranke, Palliativpatienten, je nach Vertrag auch geriatrische und onkologische.", "voraussetzung": "VERAH beim Hausärzteverband gemeldet, ab dem Folgequartal", "haeufigkeit": "keine Begrenzung bekannt", "warum": "Die Meldung zählt erst ab dem Quartal danach.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025); Infobrief Hausärzteverband 12.02.2026", "sicher": "belegt", "an": false, "ab": "2026-4", "bis": ""},
+  {"kennung": "neu-hzv-diabetes-folgen", "rang": 3, "bereich": "HZV", "versorgung": "hzv", "ziffern": ["3001", "3002"], "quartale_min": 4, "wenn": {"zeitraum": "kalenderjahr", "eingeschrieben": true, "diagnose": "diabetes", "diagnose_nicht": "diabetesfolgen", "diagnose_sicherheit": "G", "hat_nicht": ["3001", "3002", "3003", "3004", "3001N", "3002N", "3003N", "3004N"], "kontakte_min": 1}, "braucht": ["diagnosen", "einschreibung"], "name": "Früherkennung von Folgeerkrankungen", "frage": "Untersuchen Sie Diabetiker auf Folgeschäden?", "was": "Sie untersuchen Patienten mit Diabetes oder Bluthochdruck gezielt auf Schäden an Blase, Nerven, Gefäßen und Nieren.", "voraussetzung": "keine Genehmigung genannt; vorgeschriebene Untersuchung (z. B. Stimmgabel und Monofilament, Knöchel-Arm-Index, Kreatinin-Clearance und Mikroalbumin)", "haeufigkeit": "je Ziffer einmal im Kalenderjahr", "warum": "Je Untersuchung eine eigene Ziffer.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025), S. 8–10", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "neu-hzv-entscheidungshilfe", "rang": 2, "bereich": "HZV", "versorgung": "hzv", "ziffern": ["3101"], "quartale_min": 4, "qualifikation": "entscheidungshilfe", "eingeschrieben": true, "name": "Gemeinsam entscheiden mit digitaler Hilfe", "frage": "Nutzen Sie ein Modul zur gemeinsamen Entscheidung?", "was": "Sie besprechen Nutzen und Risiken einer Behandlung am Bildschirm mit einem Beratungsprogramm.", "voraussetzung": "Beratungsmodule laut Anlage vorhanden (Selbstauskunft) und Schulung besucht", "haeufigkeit": "einmal je Quartal", "warum": "Gilt nur für die Module, die in der Anlage stehen.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025), S. 8", "sicher": "belegt", "an": false, "ab": "2026-4", "bis": ""},
+  {"kennung": "neu-hzv-geriatrie-modul", "rang": 3, "bereich": "HZV", "versorgung": "hzv", "ziffern": ["3250", "3251"], "quartale_min": 4, "qualifikation": "geriatrie_hzv", "eingeschrieben": true, "name": "Geriatrisches Basismodul", "frage": "Betreuen Sie ältere Patienten zu Hause?", "was": "Sie planen die Versorgung älterer Hausbesuchspatienten umfassend, mit Pflege, Angehörigen und Vorsorge.", "voraussetzung": "Qualifikation „Geriatrische Versorgungsstrukturen in der HZV“ per Selbstauskunft gemeldet; ab vollendetem 70. Lebensjahr mit einem der genannten Krankheitsbilder (Demenz, Alzheimer, Parkinson, Pflegebedürftigkeit, hirnorganische Wesensveränderung, Hirnblutung oder Schlaganfall, Herzinfarkt, Multiple Sklerose, Schwindel, Gehbeschwerde, Sturzneigung, chronisches Schmerzsyndrom); Assessment 03240 im gleichen oder vorherigen Teilnahmejahr; Besuch im selben oder vorherigen Quartal", "haeufigkeit": "3250 einmal je Versichertenteilnahmejahr, 3251 höchstens zwölfmal je Quartal", "warum": "Danach gibt es je Besuch einen Zuschlag. Die Selbstauskunft geht an die Abrechnungsstelle des Vertrags.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025), S. 11–13", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "neu-hzv-copd", "rang": 2, "bereich": "HZV", "versorgung": "hzv", "ziffern": ["03330A", "03330B"], "quartale_min": 4, "wenn": {"zeitraum": "kalenderjahr", "eingeschrieben": true, "alter_ab": 35, "diagnose": "tabak", "diagnose_nicht": "copd", "hat_nicht": ["03330A"], "diagnose_sicherheit": "G", "kontakte_min": 1}, "braucht": ["diagnosen", "einschreibung"], "name": "COPD-Früherkennung", "frage": "Untersuchen Sie IKK-Patienten mit Risiko auf COPD?", "was": "Sie prüfen bei Risikopatienten ab 35 mit Fragen und Lungenfunktion, ob eine COPD vorliegt.", "voraussetzung": "Spirometrie in der Praxis; Regeln in Anhang 5 zu Anlage 3", "haeufigkeit": "03330A einmal im Kalenderjahr und nur einmal je Patient, wenn danach COPD gesichert ist; 03330B einmal je Quartal bei gesicherter COPD", "warum": "Risikofaktoren müssen vorliegen und in der Akte stehen; die Anlage zählt sie nicht auf, Tabak (F17) ist hier nur als Beispiel gewählt.", "quelle": "HZV IKK classic, Anlage 3 (01.07.2025), S. 10 f.", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""}
+ ],
+ "angaben": {
+  "ikk_grippe": {"art": "ja", "name": "IKK: Grippequote erreicht", "hilfe": "Im Vertrag stehen 55 % der Eingeschriebenen ab 60 Jahren; die Quote kann angehoben worden sein."},
+  "ikk_pharma": {"art": "komma", "name": "IKK: Pharmakotherapie je Patient in Euro", "hilfe": "Steht im Abrechnungsnachweis, höchstens 3,00 €.", "hoechstens": 3}
+ },
+ "posten": [
+  {"id": "p1", "name": "Strukturpauschale (P1), 28,00 € im Jahr", "art": "e", "betrag": 7.0},
+  {"id": "grippe", "name": "Grippequote erreicht", "art": "e", "betrag": 0.5, "schalter": "ikk_grippe"},
+  {"id": "psycho", "name": "Psychosomatik, 7,00 € im Jahr", "art": "e", "betrag": 1.75, "schalter": "psycho"},
+  {"id": "p2", "name": "Grundpauschale (P2)", "art": "k", "betrag": "0000", "ziffer": "0000"},
+  {"id": "pharma", "name": "Pharmakotherapie laut Abrechnungsnachweis", "art": "k", "betrag": null, "schalter": "ikk_pharma"},
+  {"id": "verah", "name": "VERAH-Zuschlag zur Chronikerpauschale", "art": "c", "betrag": 7.0, "schalter": "verah"},
+  {"id": "palliativ", "name": "Palliativpatienten", "art": "angabe", "betrag": 145.0, "feld": "pal"},
+  {"id": "geriatrie", "name": "Besuche geriatrischer Patienten", "art": "angabe", "betrag": 15.0, "feld": "ger"}
+ ],
+ "nicht": [
+  ["Chronikerpauschale (P3)", "steht schon mit Betrag in der Datei"],
+  ["Vergütungsobergrenzen", "gelten im Durchschnitt aller Ärzte eines Vertrags"],
+  ["Ziffern mit 0 € im Ziffernkranz", "sind in der Pauschale enthalten"],
+  ["Geriatrie, Palliativ und Pharmakotherapie ohne Eintrag", "Diagnosen und Quoten stehen nicht in der Datei"]
+ ]
+}

@@ -1,0 +1,57 @@
+<?php
+declare(strict_types=1);
+namespace Praxisherz\Core;
+
+use Praxisherz\Core\View as V;
+
+/** Einrichtung → T2med → Zahlen aus T2med: einschalten (Rechner, Warnung), ausschalten, Agent auf dem T2med-Server aktualisieren. Alles Tägliche steht im Modul. */
+final class SicherungsSeite {
+    public const PFAD = '/verwaltung/t2med/auswertung';
+
+    /** @param list<array> $pcs Arbeitsplaetze::liste() @param \Closure(string):string $felder versteckte Felder (Marke, Aktion) @param string $seite Seite des Moduls, '' = Modul fehlt */
+    public function __construct(private SicherungsWeg $w, private array $pcs, private \Closure $felder, private string $seite, private string $neu) {}
+
+    public function html(): string {
+        if ($this->seite === '') return '<h2>Zahlen aus T2med</h2><p>Dafür braucht es das Modul „Auswertung“. Installieren: <a href="/verwaltung/module">Einrichtung → Module</a>.</p>';
+        $c = $this->w->conf(); $pc = null;
+        foreach ($this->pcs as $p) if ($p['id'] === $c['pc']) $pc = $p;
+        V::$status['Zahlen aus T2med'] = [$c['an'] && $pc !== null, 'eingeschaltet', $c['an'] ? 'Rechner fehlt' : 'aus'];
+        return $c['an'] ? $this->an($c, $pc) : $this->aus($c['pc']);
+    }
+
+    private function aus(string $zuletzt): string {
+        $o = '<h2>Zahlen aus T2med</h2><p>Der Praxisherz-Agent auf dem T2med-Server zählt die Leistungen in der nächtlichen Datensicherung. Die Auswertung füllt sich dann ohne Statistik-Dateien.</p>';
+        if (!$this->pcs) return $o . '<p>Zuerst den Agent auf dem T2med-Server installieren: <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>.</p>';
+        $wahl = '<option value="">Bitte wählen</option>';
+        foreach ($this->pcs as $p) $wahl .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $zuletzt ? ' selected' : '') . '>' . V::h($p['name'] . ($p['rechner'] !== $p['name'] ? ' (' . $p['rechner'] . ')' : '') . ($p['online'] ? '' : ', nicht verbunden')) . '</option>';
+        return $o . '<form method="post" action="' . self::PFAD . '" class="box">' . ($this->felder)('an')
+            . '<label>T2med-Server<select name="pc" required>' . $wahl . '</select></label>'
+            . '<p class="muted small">Er fehlt in der Liste? Erst dort den Agent installieren: <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>.</p>'
+            . '<div class="error" role="note"><p><strong>Bitte vor dem Einschalten lesen:</strong></p><ul>' . implode('', array_map(static fn(string $t): string => '<li>' . V::h($t) . '</li>', SicherungsWeg::WARNUNG)) . '</ul></div>'
+            . '<label class="check"><input type="checkbox" name="gelesen" value="1" required> Ich habe das gelesen und will es einschalten.</label>'
+            . '<button class="primary">Einschalten</button></form>'
+            . '<p class="muted small">Danach fehlt noch ein Schritt am T2med-Server selbst. Ausschalten geht jederzeit.</p><p class="muted small">' . SicherungsWeg::HAFTUNG . '</p>';
+    }
+
+    private function an(array $c, ?array $pc): string {
+        $o = '<h2>Zahlen aus T2med</h2>';
+        if ($pc === null) $o .= '<p class="error">Der gewählte Rechner ist nicht mehr eingerichtet. Bitte ausschalten und den T2med-Server neu wählen.</p>';
+        else {
+            $o .= '<p>Eingeschaltet für <strong>' . V::h($pc['name']) . '</strong> <span class="tag ' . ($pc['online'] ? 'ok">verbunden' : 'warn">nicht verbunden') . '</span></p>'
+                . '<p class="muted small">Seit ' . V::h(V::date($c['zeit'])) . ', eingeschaltet von ' . V::h($c['wer']) . '.</p>';
+            if (SicherungsWeg::alt((string)$pc['version'], $this->neu)) $o .= '<div class="error" role="note"><p><strong>Agent auf dem T2med-Server ist älter</strong> (Version ' . V::h($pc['version']) . ', neu: ' . V::h($this->neu) . ').</p></div>';
+        }
+        $o .= '<p class="row-buttons"><a class="button primary" href="' . V::h($this->seite) . '">Weiter in der Auswertung</a></p>'
+            . '<form method="post" action="' . self::PFAD . '" class="inline">' . ($this->felder)('aus') . '<button class="secondary">Ausschalten</button></form>'
+            . '<p class="muted small">Ausschalten wirkt sofort. Schon gelesene Summen bleiben in der Auswertung, bis Sie sie dort löschen.</p>';
+        return $o . '<details class="how" id="agent-neu"' . ($pc && SicherungsWeg::alt((string)$pc['version'], $this->neu) ? ' open' : '') . '><summary>Agent auf dem T2med-Server aktualisieren</summary>'
+            . '<p>Auf diesem Rechner aktualisiert sich der Agent nicht von selbst, damit sich dort nichts ohne Sie ändert.</p>' . self::anleitung() . '</details>';
+    }
+
+    /** Ein Doppelklick bzw. ein Befehl; der Agent behält Namen und Einrichtung. */
+    public static function anleitung(): string {
+        return '<ol class="steps"><li>Am T2med-Server im Browser Praxisherz öffnen und <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a> wählen.</li>'
+            . '<li><strong>Windows:</strong> „' . Web::SETUP_DATEI . '“ laden und doppelklicken. <strong>Linux:</strong> das ZIP laden, entpacken und im Ordner <code>sudo bash install-linux.sh</code> ausführen.</li>'
+            . '<li>Die Datei danach löschen.</li></ol>';
+    }
+}

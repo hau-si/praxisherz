@@ -96,7 +96,7 @@ final class Rechnung {
                     break;
                 case 'sicherstellung':
                     $b = $this->sicherstellung($z); $k = count(array_filter($b, static fn(array $x): bool => $x['ja'])); $x = array_sum(array_map(static fn(string $g): int => $anzahl[$g], $s['sicherstellung']['faelle']));
-                    if ($k >= 3 && $x > 0) $this->euro($p, $x, '97009.' . $k, implode(' und ', array_map(static fn(string $g): string => $name[$g], $s['sicherstellung']['faelle'])), $k . ' von 4 Bereichen erbracht.');
+                    if ($k >= 3 && $x > 0) $this->euro($p, $x, $p['id'] . '.' . $k, implode(' und ', array_map(static fn(string $g): string => $name[$g], $s['sicherstellung']['faelle'])), $k . ' von 4 Bereichen erbracht.');
                     break;
                 case 'je_euro': if ($n > 0) $this->euro($p, $n, $p['id'], 'Leistungen'); break;
                 case 'ohne_betrag': if (($n = $z->ohneBetrag($p['zaehler'])) > 0) $this->euro($p, $n, $p['id'], 'mal, in der Datei mit 0 €'); break;
@@ -123,7 +123,7 @@ final class Rechnung {
         $jetzt = $stufe($erfuellt); $naechste = $jetzt + 1; $mehr = null;
         if ($naechste <= 1 && !array_intersect(['03041', '03042', '03044', '03045'], $this->datei)) $mehr = ['ab' => $s['stufen'][$naechste], 'betrag' => (int)round(($vp * ($je('VP', $naechste) - ($jetzt < 0 ? 0 : $je('VP', $jetzt))) + $vs * ($je('VS', $naechste) - ($jetzt < 0 ? 0 : $je('VS', $jetzt)))) * $this->pw)];
         return ['posten' => $this->posten, 'fehlt' => $this->fehlt, 'aus' => $this->aus, 'datei' => array_values(array_unique($this->datei)), 'hinweise' => $this->hinweise, 'zwischensumme' => $zw, 'vk_satz' => $vk, 'vk' => self::abzug($zw, $vk), 'ti' => $ti, 'dazu' => $zw + self::abzug($zw, $vk) + ($ti['betrag'] ?? 0),
-            'faelle' => ['n' => $f, 'kv' => ($a['faelle_kv'] ?? null) !== null, 'vp' => $vp, 'vs' => $vs, 'vf' => $vf], 'kriterien' => $krit, 'erfuellt' => $erfuellt, 'offen' => $offen, 'stufe' => $jetzt, 'mehr' => $mehr, 'bereiche' => $this->sicherstellung($z), 'je_fall' => array_map(static fn(string $g): string => $name[$g], $s['sicherstellung']['faelle'])];
+            'faelle' => ['n' => $f, 'kv' => ($a['faelle_kv'] ?? null) !== null, 'vp' => $vp, 'vs' => $vs, 'vf' => $vf], 'kriterien' => $krit, 'erfuellt' => $erfuellt, 'offen' => $offen, 'stufe' => $jetzt, 'mehr' => $mehr, 'bereiche' => $this->sicherstellung($z), 'je_fall' => array_map(static fn(string $g): string => $name[$g], $s['sicherstellung']['faelle'] ?? [])];
     }
 
     /** @return list<array<string,mixed>> stand ja|nein|offen; knapp = höchstens „knapp“ Prozentpunkte neben der Schwelle */
@@ -161,7 +161,7 @@ final class Rechnung {
 
     /** @return list<array{name:string, n:int, mindestens:int, ja:bool, ziffern:list<string>}> */
     private function sicherstellung(Zaehler $z): array {
-        return array_map(static fn(array $b): array => ['name' => $b['name'], 'n' => $n = $z->n($b['ziffern']), 'mindestens' => $b['mindestens'], 'ja' => $n >= $b['mindestens'], 'ziffern' => $b['ziffern']], $this->s['sicherstellung']['bereiche']);
+        return array_map(static fn(array $b): array => ['name' => $b['name'], 'n' => $n = $z->n($b['ziffern']), 'mindestens' => $b['mindestens'], 'ja' => $n >= $b['mindestens'], 'ziffern' => $b['ziffern']], $this->s['sicherstellung']['bereiche'] ?? []);
     }
     private function ti(float $aerzte): array {
         $t = $this->s['ti']; $f = $this->a['ti_fehlt'] ?? null; $aus = ['betrag' => null, 'weg' => '', 'feld' => ''];
@@ -181,23 +181,23 @@ final class Rechnung {
             $stufen = $this->stufen($x);
             $teile = array_map(static fn(int $i): ?int => $a["k$i.$v"] ?? null, $stufen ? range(1, count($stufen)) : []);
             $k[$v] = $stufen ? (in_array(null, $teile, true) ? null : array_sum($teile)) : ($a["k.$v"] ?? null);
-            $c[$v] = $a["c.$v"] ?? $z->n(['0003']);
+            $c[$v] = $a["c.$v"] ?? $z->n($x['chroniker']);
             if ($k[$v] !== null && $c[$v] > $k[$v]) { $hin[$v][] = 'Es stehen mehr Chronikerpauschalen (' . self::t($c[$v]) . ') da als Patienten mit Kontakt (' . self::t($k[$v]) . '). Gerechnet ist mit ' . self::t($k[$v]) . '.'; $c[$v] = $k[$v]; }
-            $n = $z->n(['0000']);
-            if ($k[$v] !== null && $n > 0 && $k[$v] > $n) $hin[$v][] = 'Eingetragen sind ' . self::t($k[$v]) . ' Patienten mit Kontakt, die 0000 steht aber nur ' . Zahl::mal($n) . ' in der Datei. Bitte prüfen.';
+            $n = $z->n($x['kontakte']);
+            if ($k[$v] !== null && $n > 0 && $k[$v] > $n) $hin[$v][] = 'Eingetragen sind ' . self::t($k[$v]) . ' Patienten mit Kontakt, die ' . implode(', ', $x['kontakte']) . ' steht aber nur ' . Zahl::mal($n) . ' in der Datei. Bitte prüfen.';
             if ($k[$v] !== null && $e[$v] !== null && $k[$v] > $e[$v]) $hin[$v][] = 'Eingetragen sind mehr Patienten mit Kontakt als Eingeschriebene. Bitte prüfen.';
         }
         foreach (array_intersect_key($this->s['vertraege'], $je) as $v => $x) {
             $z = new Zaehler($je[$v], true); $this->posten = $this->fehlt = $this->aus = $this->datei = []; $this->hinweise = $hin[$v] ?? []; $gez = [];
             foreach ($x['posten'] as $p) {
                 $p += ['ziffer' => '', 'gruppe' => $x['name'], 'quelle' => $x['quelle'], 'sicher' => 'belegt']; $key = "$v.{$p['id']}";
-                if ($p['ziffer'] !== '' && $z->summe([$p['ziffer']]) > 0) { $this->datei[] = $p['ziffer']; if ($p['ziffer'] === '0000') $this->hinweise[] = 'Die 0000 steht mit Betrag in der Datei, und zwar je Kontakt. Bezahlt wird sie in der Regel einmal je Quartal; die Summe der Datei ist dann zu hoch.'; continue; }
+                if ($p['ziffer'] !== '' && $z->summe([$p['ziffer']]) > 0) { $this->datei[] = $p['ziffer']; if (in_array($p['ziffer'], $x['kontakte'], true)) $this->hinweise[] = 'Die ' . $p['ziffer'] . ' steht mit Betrag in der Datei, und zwar je Kontakt. Bezahlt wird sie in der Regel einmal je Quartal; die Summe der Datei ist dann zu hoch.'; continue; }
                 $std = 0;
                 if (isset($p['schalter'])) {
                     if (in_array($p['schalter'], ['verah', 'pcm'], true)) {
                         $std = $this->stunden($p['schalter']); $mindest = $p['stunden'] ?? (is_array($p['betrag']) ? 19 : (isset($p['deckel']) ? 19 : 1));
                         if ($std < $mindest) { $this->aus[] = $p['name'] . ($std > 0 ? ' (erst ab ' . $mindest . ' Stunden)' : ''); continue; }
-                    } elseif (!$this->schalter($p['schalter'])) { $this->aus[] = $p['name']; continue; }
+                    } elseif (!$this->schalter($p['schalter'], $x['angaben'])) { $this->aus[] = $p['name']; continue; }
                 }
                 $stufe = fn(array $liste): string => (string)max(array_filter(array_map('intval', array_keys($liste)), static fn(int $h): bool => $h <= $std));
                 switch ($p['art']) {
@@ -208,16 +208,16 @@ final class Rechnung {
                         $this->euro($p, min($e[$v], $h), is_array($p['betrag']) ? $key . '.' . $stufe($p['betrag']) : $key, 'Eingeschriebene', $h < PHP_INT_MAX ? 'Höchstens ' . self::t($h) . ' bei ' . $std . ' Stunden.' : '');
                         break;
                     case 'k':
-                        if ($k[$v] === null) { $this->fehlt($p, is_array($p['betrag']) ? "k1.$v" : ($this->stufen($x) ? "k1.$v" : "k.$v"), 'Patienten mit Kontakt', $z->n(['0000'])); break; }
+                        if ($k[$v] === null) { $this->fehlt($p, is_array($p['betrag']) ? "k1.$v" : ($this->stufen($x) ? "k1.$v" : "k.$v"), 'Patienten mit Kontakt', $z->n($x['kontakte'])); break; }
                         if (is_array($p['betrag'])) {
                             $sum = 0; $weg = []; $i = 0; $eigen = [];
                             foreach (array_keys($p['betrag']) as $name) { $n = $a['k' . ++$i . ".$v"]; $b = $this->nano("$key.$name"); $eigen[] = "$key.$name"; $sum += $n * $b; $weg[] = self::t($n) . ' × ' . Zahl::euro($b) . ' (' . $name . ')'; }
                             if ($sum > 0) $this->dazu($p, $sum, $weg, $eigen);
-                        } elseif ($p['betrag'] === null) { $b = (int)round($a['ikk_pharma'] * Zahl::EURO); if ($k[$v] > 0) $this->dazu($p, $k[$v] * $b, [self::t($k[$v]) . ' Patienten mit Kontakt × ' . Zahl::euro($b)]); }
+                        } elseif ($p['betrag'] === null) { $b = (int)round($a[$p['schalter']] * Zahl::EURO); if ($k[$v] > 0) $this->dazu($p, $k[$v] * $b, [self::t($k[$v]) . ' Patienten mit Kontakt × ' . Zahl::euro($b)]); }
                         else $this->euro($p, $k[$v], $key, 'Patienten mit Kontakt');
                         break;
                     case 'c':
-                        if ($k[$v] === null) { $this->fehlt($p, $this->stufen($x) ? "k1.$v" : "k.$v", 'Patienten mit Kontakt', $z->n(['0000'])); break; }
+                        if ($k[$v] === null) { $this->fehlt($p, $this->stufen($x) ? "k1.$v" : "k.$v", 'Patienten mit Kontakt', $z->n($x['kontakte'])); break; }
                         $n = $c[$v]; $dazu = ''; $alle = array_sum($c);
                         if (isset($p['alle_vertraege']) && $alle > $p['alle_vertraege']) { $n = (int)floor($n * $p['alle_vertraege'] / $alle); $dazu = 'Höchstens ' . $p['alle_vertraege'] . ' über alle Verträge, anteilig gekürzt.'; }
                         $this->euro($p, $n, $key, 'Chroniker', $dazu);
@@ -226,7 +226,7 @@ final class Rechnung {
                         $n = ($p['ohne_betrag'] ?? false) ? $z->ohneBetrag($p['zaehler']) : $z->n($p['zaehler']); $dazu = '';
                         if ($n === 0) break;
                         if (isset($p['anteil'])) {
-                            if ($k[$v] === null) { $this->fehlt($p, "k.$v", 'Patienten mit Kontakt', $z->n(['0000'])); break; }
+                            if ($k[$v] === null) { $this->fehlt($p, "k.$v", 'Patienten mit Kontakt', $z->n($x['kontakte'])); break; }
                             $h = (int)floor(($k[$v] + (int)($a["g.$v"] ?? 0)) * $p['anteil'] / 100); if ($h < $n) { $n = $h; $dazu = 'Höchstens ' . $p['anteil'] . ' % der Grundpauschalen.'; }
                         }
                         if (isset($p['je_patient']) && $k[$v] !== null && $n > $p['je_patient'] * $k[$v]) { $n = $p['je_patient'] * $k[$v]; $dazu = 'Höchstens ' . $p['je_patient'] . ' je Patient.'; }
@@ -236,16 +236,20 @@ final class Rechnung {
                 }
             }
             if (isset($x['warnung']) && $z->summe($x['warnung']['ziffern']) > 0) $this->hinweise[] = $x['warnung']['text'];
-            $aus[$v] = ['name' => $x['name'], 'stand' => $x['stand'], 'quelle' => $x['quelle'], 'posten' => $this->posten, 'fehlt' => $this->fehlt, 'aus' => $this->aus, 'datei' => $this->datei, 'hinweise' => $this->hinweise, 'summe' => array_sum(array_column($this->posten, 'betrag'))];
+            $aus[$v] = ['name' => $x['name'], 'stand' => $x['stand'], 'quelle' => $x['quelle'], 'posten' => $this->posten, 'fehlt' => $this->fehlt, 'aus' => $this->aus, 'datei' => $this->datei, 'hinweise' => $this->hinweise, 'summe' => $su = array_sum(array_column($this->posten, 'betrag')), 'satz' => $this->satz((string)$v), 'abzug' => self::abzug($su, $this->satz((string)$v)), 'mit_datei' => -self::abzug($su + array_sum(array_column($je[$v], 'summe')), $this->satz((string)$v))];
         }
-        $summe = array_sum(array_column($aus, 'summe')); $satz = $this->betrag('abzug.' . (($a['verband'] ?? false) === true ? 'mitglied' : 'andere'))['wert'];
-        return ['vertraege' => $aus, 'ohne' => array_map('strval', array_keys(array_diff_key($je, $this->s['vertraege']))), 'summe' => $summe, 'satz' => $satz, 'abzug' => self::abzug($summe, $satz), 'dazu' => $summe + self::abzug($summe, $satz)];
+        // Ein Satz für alle Verträge: von der Summe gerechnet; hat ein Vertrag einen eigenen, je Vertrag
+        $summe = array_sum(array_column($aus, 'summe')); $satz = count($x = array_unique(array_column($aus, 'satz'))) === 1 ? $x[0] : (count($x) === 0 ? $this->satz('') : null); $abzug = $satz === null ? array_sum(array_column($aus, 'abzug')) : self::abzug($summe, $satz);
+        return ['vertraege' => $aus, 'ohne' => array_map('strval', array_keys(array_diff_key($je, $this->s['vertraege']))), 'summe' => $summe, 'satz' => $satz, 'abzug' => $abzug, 'abzug_alles' => $satz === null ? -array_sum(array_column($aus, 'mit_datei')) : null, 'dazu' => $summe + $abzug];
     }
+    /** Verwaltungskosten in Prozent: eigener Satz des Vertrags, sonst der des Landes */
+    private function satz(string $v): float { $k = 'abzug.' . (($this->a['verband'] ?? false) === true ? 'mitglied' : 'andere'); $k = isset($this->s['betraege']["$v.$k"]) ? "$v.$k" : $k; return isset($this->s['betraege'][$k]) ? (float)$this->betrag($k)['wert'] : 0.0; }
     /** Altersstufen der Grundpauschale (BKK), sonst leer @return list<string> */
     public static function stufen(array $vertrag): array { foreach ($vertrag['posten'] as $p) if ($p['art'] === 'k' && is_array($p['betrag'])) return array_map('strval', array_keys($p['betrag'])); return []; }
     /** Wochenstunden, wenn die Meldung schon zählt: ab dem Quartal nach der Meldung */
     private function stunden(string $wer): int { $seit = $this->a[$wer . '_seit'] ?? ''; return $seit !== '' && $seit >= $this->q ? 0 : (int)($this->a[$wer . '_std'] ?? 0); }
-    private function schalter(string $n): bool { return match ($n) { 'bahn' => (int)($this->a['bahn_merkmale'] ?? 0) >= 3, 'ikk_pharma' => (float)($this->a['ikk_pharma'] ?? 0) > 0, default => ($this->a[$n] ?? false) === true }; }
+    /** @param array<string,array> $angaben eigene Angaben des Vertrags */
+    private function schalter(string $n, array $angaben = []): bool { $w = $this->a[$n] ?? null; return match ($angaben[$n]['art'] ?? 'ja') { 'wahl' => (int)$w >= $angaben[$n]['mindestens'], 'komma' => (float)$w > 0, default => $w === true }; }
 
     // ---- Gemeinsames
     /** Schalter der Praxis; ausgeschaltet steht der Posten unter „nicht mitgerechnet“ */

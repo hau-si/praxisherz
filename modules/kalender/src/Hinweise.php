@@ -8,6 +8,7 @@ final class Hinweise {
     public static function liste(\PraxisherzModul $k, array $r, string $base): array {
         $o = [];
         $n = static fn(int $z): string => $z === 1 ? '1 Termin' : $z . ' Termine';
+        if ((!empty($r['kalender']) || !empty($r['einstellen'])) && Sicherungshalt::was()) $o[] = ['titel' => 'Versand im Kalender angehalten', 'text' => Sicherungshalt::TEXT . ' Ein Admin bestätigt im Kalender.', 'marke' => 'angehalten', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . (!empty($r['kalender']) ? '/' : '/einstellungen')];
         if (!empty($r['kalender'])) {
             Nachricht::abgleichen($k);
             Anliegen::abgleichen($k);

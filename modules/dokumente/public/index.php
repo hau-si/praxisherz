@@ -19,6 +19,18 @@ $methode = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
 function dk_zeichen(string $text): string { return substr(hash_hmac('sha256', 'meldung:' . $text, dk_modul()->csrf()), 0, 32); }
 
+/** Seitenbild ausliefern: Der Browser fragt jedes Mal nach (Anmeldung und Recht werden dabei geprüft), lädt Unverändertes aber nicht neu. */
+function dk_bild(string $bild): never {
+    $marke = '"' . substr(hash('sha256', $bild), 0, 32) . '"';
+    header('Cache-Control: private, no-cache');
+    header('ETag: ' . $marke);
+    if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $marke) { http_response_code(304); exit; }
+    header('Content-Type: ' . Verarbeitung::bildArt($bild));
+    header('Content-Length: ' . strlen($bild));
+    echo $bild;
+    exit;
+}
+
 /** Weiterleitung nach einer Aktion (POST → GET) mit Meldung. */
 function dk_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
     $fehler = mb_substr($fehler, 0, 300);
@@ -127,11 +139,7 @@ try {
         try {
             $bild = Faxen::seitenbild(Faxen::eins((int)$m[1]) ?? throw new InvalidArgumentException('Fax nicht gefunden.'), (int)$m[2]);
         } catch (InvalidArgumentException | RuntimeException) { http_response_code(404); exit; }
-        header('Content-Type: ' . Verarbeitung::bildArt($bild));
-        header('Cache-Control: private, max-age=86400');
-        header('Content-Length: ' . strlen($bild));
-        echo $bild;
-        exit;
+        dk_bild($bild);
     }
     if (preg_match('#^/ausgang/(datei|bericht)/([0-9]{1,9})$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); exit; }
@@ -218,11 +226,7 @@ try {
             if (!$d) throw new InvalidArgumentException('Dokument nicht gefunden.');
             $bild = Verarbeitung::seitenbild($d, (int)$m[2]);
         } catch (InvalidArgumentException) { http_response_code(404); exit; }
-        header('Content-Type: ' . Verarbeitung::bildArt($bild));
-        header('Cache-Control: private, max-age=86400');   // die Adresse trägt die Fassung der Datei
-        header('Content-Length: ' . strlen($bild));
-        echo $bild;
-        exit;
+        dk_bild($bild);
     }
     if (preg_match('#^/datei/([0-9]{1,9})$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); exit; }

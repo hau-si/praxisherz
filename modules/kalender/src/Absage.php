@@ -20,7 +20,7 @@ final class Absage {
     /** So viele SMS in 60 Minuten zu Terminen, die noch mehr als einen Tag hin sind (sonst Nachricht::JE_STUNDE): Wer online neu wählt oder bucht, wartet sonst eine Stunde auf seine Bestätigung. */
     private const SPAETER = 40;
     private const ABGELEGT = 'abgelegt';
-    private const UNKLAR = 'Nicht bekannt, ob die SMS verschickt wurde.';
+    public const UNKLAR = 'Nicht bekannt, ob die SMS verschickt wurde.';
     /** Was die Nachricht anbietet (ausfaelle.weiter) */
     public const WEITER = ['link' => 'Neuer Termin per Link', 'anruf' => 'Bitte anrufen', 'vertretung' => 'Vertretung nennen', 'wir' => 'Wir rufen an'];
     /** Stehen als Grund in der Telefonliste, bis die Nachricht doch noch hinausgeht. */
@@ -286,8 +286,8 @@ final class Absage {
     /** Fällige Nachrichten in den Ausgang legen, frühester Termin zuerst, jede höchstens einmal: erst beansprucht, dann abgelegt. @return int so viele */
     public static function versenden(\PraxisherzModul $k): int {
         $o = 0; $voll = [];
-        foreach (Speicher::zeilen("SELECT n.id, n.weg, n.link, MIN(t.beginn) AS beginn FROM nachrichten n JOIN ausfall_termine x ON x.nachricht = n.id JOIN termine t ON t.id = x.termin WHERE n.takt = 'absage' AND n.stand = 'wartet' AND n.job = '' AND n.ab > 0 AND n.ab <= CAST(? AS INTEGER)
-            GROUP BY n.id ORDER BY beginn, n.id", [Zeit::jetzt()]) as $n) {
+        foreach (Speicher::zeilen("SELECT n.id, n.weg, n.link, MIN(t.beginn) AS beginn FROM nachrichten n JOIN ausfall_termine x ON x.nachricht = n.id JOIN termine t ON t.id = x.termin WHERE n.takt = 'absage' AND n.stand = 'wartet' AND n.job = '' AND n.ab > 0 AND n.ab <= CAST(? AS INTEGER) AND n.zeit > CAST(? AS INTEGER)
+            GROUP BY n.id ORDER BY beginn, n.id", [Zeit::jetzt(), Sicherungshalt::bis()]) as $n) {
             if (isset($voll[$n['weg']])) continue;
             $id = (int)$n['id'];
             $ids = Speicher::schreiben(static function () use ($k, $id, $n): ?array {
@@ -348,7 +348,7 @@ final class Absage {
                 } elseif ($z['stand'] === 'fehler' && $z['meldung'] !== self::UNKLAR && $weg === 'sms' && $k->nachrichtenBereit()['mail'] && ($t = Termine::eins($k, $ids[0])) && !self::selbst($t) && ($m = Kontakt::mail($t, true)['mail']) !== '') {
                     self::eintragen($k, $ids, 'mail', $m, (string)$z['wer'], $jetzt, (int)$z['link']);
                     continue;
-                } else $grund = $z['stand'] === 'fehler' || $z['job'] !== '' ? ($z['meldung'] === self::UNKLAR || $z['stand'] === 'zurueck' ? 'Nicht sicher, ob die ' . ($weg === 'mail' ? 'E-Mail' : 'SMS') . ' ankam' : self::GESCHEITERT[$weg]) : self::NOCH[$weg];
+                } else $grund = $z['stand'] === 'fehler' || $z['job'] !== '' ? ($z['meldung'] === self::UNKLAR || $z['stand'] === 'zurueck' ? self::unklar($weg) : self::GESCHEITERT[$weg]) : self::NOCH[$weg];
                 Telefonliste::setzen((int)$z['ausfall'], (int)$z['person'], $ids, $grund);
                 if ($z['stand'] === 'fehler' && $z['meldung'] !== self::UNKLAR) Terminlink::absageEndet((int)$z['nachricht']);      // er hat den Link nie bekommen: Die Zeiten dafür sind wieder frei
             }
@@ -358,11 +358,13 @@ final class Absage {
                 Speicher::tun('DELETE FROM telefonliste WHERE id = ?', [$l['id']]);
             }
             // Hat schon jemand angerufen oder etwas notiert, bleibt die Zeile, mit dem Stand von jetzt
-            foreach (Speicher::zeilen("SELECT l.id, MIN(n.stand) AS erster, MAX(n.stand) AS letzter, MIN(n.weg) AS weg FROM telefonliste l JOIN ausfall_termine x ON x.zeile = l.id JOIN nachrichten n ON n.id = x.nachricht WHERE l.stand = 'offen' AND l.grund IN (?, ?) GROUP BY l.id", array_values(self::NOCH)) as $l)
-                if ($l['erster'] === $l['letzter'] && in_array($l['erster'], ['gesendet', 'fehler'], true)) Speicher::tun('UPDATE telefonliste SET grund = ? WHERE id = ?', [$l['erster'] === 'gesendet' ? self::HINAUS[$l['weg']] : self::GESCHEITERT[$l['weg']], $l['id']]);
+            foreach (Speicher::zeilen("SELECT l.id, MIN(n.stand) AS erster, MAX(n.stand) AS letzter, MIN(n.weg) AS weg, MAX(n.meldung) AS meldung FROM telefonliste l JOIN ausfall_termine x ON x.zeile = l.id JOIN nachrichten n ON n.id = x.nachricht WHERE l.stand = 'offen' AND l.grund IN (?, ?) GROUP BY l.id", array_values(self::NOCH)) as $l)
+                if ($l['erster'] === $l['letzter'] && in_array($l['erster'], ['gesendet', 'fehler'], true)) Speicher::tun('UPDATE telefonliste SET grund = ? WHERE id = ?', [$l['erster'] === 'gesendet' ? self::HINAUS[$l['weg']] : ($l['meldung'] === self::UNKLAR ? self::unklar((string)$l['weg']) : self::GESCHEITERT[$l['weg']]), $l['id']]);
             if (self::wartet()) self::markeSetzen();                                                    // fehlt die Marke nach einem Absturz, setzt die stündliche Pflege sie nach
         });
     }
+
+    private static function unklar(string $weg): string { return 'Nicht sicher, ob die ' . ($weg === 'mail' ? 'E-Mail' : 'SMS') . ' ankam'; }
 
     /** Dienst, jede Minute: Ergebnisse holen, verschicken, nachsehen. Wartet nichts mehr, legt er sich schlafen. @return int verschickt */
     public static function lauf(\PraxisherzModul $k): int {

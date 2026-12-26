@@ -53,7 +53,7 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 
 ## Hinweise für neue Sitzungen (Stand 26.12.2026)
 
-**Stand:** Basis 0.22.0-beta.496 (Agent 2.30.1), Dokumente (`dokumente`) 0.1.0-beta.87, Sono (`sono`) 0.1.0-beta.63, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.116, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.168, Terminzettel 1.3.0-beta.57, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.220, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.66, Kalender (`kalender`) 0.1.0-beta.10, Auswertung (`auswertung`) 0.1.0-beta.1, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.497 (Agent 2.31.0), Dokumente (`dokumente`) 0.1.0-beta.88, Sono (`sono`) 0.1.0-beta.64, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.117, Briefkasten 0.1.0-beta.31, Lizenzserver 0.1.0-beta.24, Kasse (`kasse`) 2.3.4-beta.169, Terminzettel 1.3.0-beta.57, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.221, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.11, Auswertung (`auswertung`) 0.1.0-beta.2, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -169,13 +169,38 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - Neue Stelle, die Zeiten vergibt oder anbietet ⇒ vorher `Menue::abgelaufen()`; Haltungen ändern das Angebot der Homepage nie (`ohneMenue: true`). Einschieben des Teams geht vor. Zuordnen nur per Klick, das Anliegen schließt sich nie von selbst; neue „Erledigt“-Knöpfe mit `AkutAnsicht::frage()`.
 - Vom Nutzer nicht ausdrücklich entschieden: zwei Zeiten je Tag fürs Team, keine Homepage-Zeiten am Telefon. Gemeinsamer Test `modules/telefon/tests/test_akut_kalender.py` (echtes Asterisk, nie zwei zugleich). Nicht mit echtem Telefon, SMS oder auf der VM; Datenschutzsatz nicht rechtlich geprüft.
 
-### Auswertung (`modules/auswertung`, seit 25.12.2026, Webpfad `/auswertung`; Wahl des Nutzers: Entwurf C als Start, Tabelle aus B unter „Ziffern“)
+### Auswertung (`modules/auswertung`, seit 25.12.2026, Webpfad `/auswertung`; Wahl des Nutzers: Entwurf C als Start, Tabelle aus B unter „Ziffern“, Übersicht „B erweitert“)
 
-- **Nur Summen:** je Quartal, Bereich, Vertrag und Ziffer. Nie Patientendaten, nie die Datei, nie LANR/BSNR; Dateien mit Patientenspalten oder verrutschten Feldern ganz ablehnen. Zahlen je MFA ab Werk aus. Echte Statistiken nie ins Repository.
+- **Statistik nur als Summen:** je Quartal, Bereich, Vertrag und Ziffer. Nie die Datei, nie LANR/BSNR; Dateien mit Patientenspalten oder verrutschten Feldern ganz ablehnen. Zahlen je MFA ab Werk aus. Echte Statistiken nie ins Repository.
 - `CsvQuelle` → `Einlesen` → `Vergleich` → `Regeln` (Hinweise); `Zahl` rechnet in ganzen Milliardstel Euro. **0000 = Arztkontakte** (Angabe des Nutzers), nie Patienten oder Fälle. Eine Lücke ist nie 0, eine fehlende Angabe heißt `fehlt`, nie ein geratener Betrag.
-- Zuschläge: `Rechnung.php` (ohne Datenbank und Uhr), `Regelstand.php` mit `pakete/regeln/<kv|hzv>-<Land>-<Fach>-<ab Quartal>.json`. Beträge nur dort; neuer Stand = neue Datei. `pakete/fach|hzv` enthalten nur Namen und Gruppen.
-- Texte nennen nie den Grund, nie „vergessen“ oder entgangenes Geld, regen nie zu nicht erbrachten Leistungen an; Summen „laut Statistik, nicht der Auszahlungsbetrag“. Direkter Zugriff auf die Datenbank von T2med ist nur geplant, nicht beauftragt.
-- Tests `modules/auswertung/tests`, `tests/browser/test_auswertung.py`. Nicht mit echten Dateien oder Honorarbescheid, Zuordnung der Ziffern nicht fachlich geprüft, nicht auf der VM.
+- **Regelpakete** (`docs/REGELPAKETE.md`, ein Test lädt jedes Beispiel daraus): `pakete/bund/<fach>`, `kv/<LAND>/<fach>`, `hzv/<LAND>/<vertrag>/<fach>`, Datei = erstes Quartal, eine neuere nennt nur Änderungen. **Schlüssel ist immer Vertrag + Ziffer, nie Rückgriff auf andere Verträge oder den EBM; kein Land, Fach oder Vertragskürzel im Programm** (Test). Namen, Beträge und Regeln nur über `Pakete`/`Regelwerk`, HZV-Listen über `Einst::vertraege()`. Was nur eine KV oder ein Vertrag kennt, steht im Paket (auch Texte: `satz`, `kurz`, `nur_arzt`; Ersatz einer anderen Ziffer: `statt`). Nur die KV darf Bundesregeln ersetzen oder ergänzen (`dazu`).
+- **Ein falsch aufgebautes Paket hält nie eine Seite an:** neuer Abschnitt ⇒ `Pakete::ABSCHNITTE` und `TEXT|LISTE|TAFEL|EINTRAEGE`. `<daten>/pakete` gilt nur mit Signatur (`Pakete::$schluessel` ist leer), kein Abruf. Bundesland nur aus der Basis (`zeiten.feiertage.land`), Wechsel mit Rückfrage. Neue Angabe, die auch ohne KV-Paket wirkt ⇒ Liste in `Angaben::felder`. Offen: Download, NW mit zwei KVen, weitere Fächer, bundesweite Belege statt KVB-Seiten in fünf Regeln.
+- **Haftungssatz** `Ansicht::HAFTUNG` auf jeder Seite, jedem Ausdruck, jeder Datei; Basis `SicherungsWeg::HAFTUNG`, Kasse `OHNE_GEWAEHR` in `vorgaenge.js`. **Nicht im Agenten** (Wunsch des Nutzers). `seiten.php` liest alle Routen aus dem Router: neue Route ⇒ dort aufnehmen.
+- **Patienten** (Schalter „Hinweise je Patient“, eigene verschlüsselte Datei, nicht in der Datensicherung): `Pruefliste` (Gruppen und Summen), `RegelListe`, `Ziffernsuche`, `ChronikerListe`. Wer fehlt (verstorben, nicht mehr bei uns), entscheidet nur `Auslassen` und nur bei Potenzialen und Listen. `Termine::tag()` = früherer Tag aus T2med und Kalender. `Uebergabe::schicken()` → `Recall::auswahlMeldungen()`.
+  `letzte` und `hzv` reichen bis heute: beim vorigen Quartal immer begrenzen. Kontaktart `termin` heißt „unbekannt“, nie „nicht da“. Seitenaufrufe rechnen und schreiben nichts (`Patienten::nachrechnen` nach jeder Lieferung).
+- **Vergleich mit der Fachgruppe:** `Pruefstatistik` liest die zwei PDFs der Prüfungsstelle, rät nie, lehnt sonst ab. `Warnung`: Rot nur mit eigenen Werten der Prüfungsstelle, Bundeswerte höchstens Gelb; ohne Farbe nie „sicher“ nennen.
+- Texte nennen nie den Grund, nie „vergessen“ oder entgangenes Geld, regen nie zu nicht erbrachten Leistungen an; Fragen, nie Diagnosevorschläge. Keine Patientennummer in Adresse, Protokoll oder Hinweis.
+- Tests `modules/auswertung/tests`, `tests/browser/test_auswertung.py`. Nicht mit echten Dateien, PDFs oder Honorarbescheid, Regeln nicht fachlich geprüft, nicht auf der VM.
+
+### Zahlen aus der T2med-Sicherung, Fenster „Offene Ziffern“ (Basis beta.497, core_api 21, Agent 2.31.0, Auswertung beta.2, Kasse beta.169, Kalender beta.11; ab Werk aus)
+
+- Der Agent am T2med-Server liest nur eine fertige Datensicherung, nie die laufende Datenbank. Vier Lieferungen: summen, verzeichnis, hinweise, rechnungen, je eigener Schalter und Eintrag in „erlaubt“ der Zuordnungsdatei. **Tabellen, Spalten und Kennzahlen von T2med nie ins Repository**, sie stehen nur in der Zuordnungsdatei. Neue Felder in den Vorgaben nur, wenn der Agent sie in „kann“ nennt.
+- `VerzeichnisAbgleich`, Verzeichnis Fassung 14: `patienten.weg` ('' | hand | pin | beide), `Verzeichnis::nichtMehrDa()`, `gestorben`. **Was von selbst an Vorsorge erinnert oder Patienten vorschlägt, muss es prüfen;** vereinbarte Termine, Rechnungen und Befunde nie sperren.
+- Kasse `T2medBezahlt` liest `auswertung_kasse/rechnungen.json`: abhaken nur bei gleicher Nummer, gleichem Betrag und ganz bezahlt; nie eine Einnahme, nie eine Prüfung vor Kassieren oder Versand.
+- **Fenster:** T2med (GDT `PHAO` oder `praxisherz://?aktion=auswertung-offen`) → Agent (`offen.go`) → `POST /agent/auswertung/fenster` (Port 8444) → `Fenster::antwort`. Wer am PC sitzt, sagt nur die Basis (`OffeneZiffern.php`). **Weitere Fenster mit Patientendaten nur über diesen Weg, nie über den Starter-Schlüssel.** Texte aus `kurz` der Regel, nie Diagnosen. Neue Fläche ⇒ Windows, `symbol-linux.py`, `symbol-macos.js`. Texthöhen nur über `zeilenZahl`.
+- Neue Aufrufe des Agents mit Angaben zu Patienten nur mit Prüfung gegen `PRAXISHERZ_STARTER_PLAETZE`. Formate: `docs/MODUL-SCHNITTSTELLE.md`. Nur mit erfundener Sicherung geprüft, nicht mit T2med, Windows, Mac oder auf der VM.
+
+### Nach dem Wiederherstellen einer Datensicherung (Basis beta.497, Kalender beta.11)
+
+- `sicherung._halt_setzen` legt in `HALT_TEILE` (core, kalender) die Datei `wiederhergestellt` zu den zurückgeholten Daten, bevor ein Dienst startet. Solange sie da ist, stehen Recall (`Recall::zurueckgeholt`), automatische Anrufe, Angebote der Warteliste, Terminerinnerungen und alle Zeilen in `nachrichten`, die schon in der Sicherung auf den Versand warteten (`Sicherungshalt::bis|faellig`); nur ein Admin löscht sie mit „Geprüft, weiter“. **Neues, das von selbst an Patienten hinausgeht, dort anbinden** (Modul in `HALT_TEILE`). Nachgeholt wird nichts: Erinnerungen mit Zeitpunkt vor der Bestätigung entfallen (Einstellung `sicherung_geprueft`), wartende Nachrichten werden „ungeklärt“. „Zur vorigen Version“ setzt die Datei für die Basis ebenso (`update._halt_setzen`).
+- `Recall::sonoEintragen`: Ist zur Untersuchung schon ein Termin vergeben, wandert der erledigte Eintrag auf das neue Datum mit, statt neu zu entstehen; liegt das alte Datum zurück, zählt es als neue Kontrolle.
+
+### Öffentliche Teile, Sono und Virenschutz: Grenzen und Fristen (Briefkasten beta.31, Fragebogen beta.117, Kalender beta.11, Homepage beta.67 mit Plugin 0.21.0, Lizenzserver beta.24, Sono beta.64 mit DB 13, Dokumente beta.88)
+
+- Briefkasten: Grenzen nur über `zaehlen()`/`plaetze()` (prüfen und zählen in einem Schritt), dazu `weite($ip)`. `ruht()` nach `RUHT_NACH` 14 Tagen; nicht abgeholte Abbestellungen nie wegen fehlenden Abgleichs löschen. Seiten am Tablet, die abholen, müssen `geraet` mitschicken. `Einladungen::trennen()` holt ab und leert, erst dann `Postfach::trennen()`. **Erst `briefkasten/VERSION` erhöhen, dann `scripts/briefkasten-soll.py`.**
+- Kalender `Nachricht::JE_NUMMER` 3, `UNLESBAR` zählt nur nacheinander. Lizenzserver `Lizenzen::versuch()|erlassen()`: neue Prüfungen von Geheimnissen genauso.
+- Sono `sonotor.py`: Programme hinter `an_programm` brauchen eigene Aufsicht (`stille()`, `RUHE_ZEIT`), Plätze nur über `_platz()`/`_frei()`. Dokumente: Anhänge einer Nachricht immer zusammen über `Virenscan::alle()`, abgerufene nur über `Virenscan::annehmen`.
+- Bilder mit Patientendaten nie mit max-age ausliefern, sondern „private, no-cache“ mit ETag. `PreserveJobHistory` in der CUPS-Vorlage nicht verlängern.
 
 ### Dokumente: Quittung vom PC, E-Mail-Anliegen verschieben, KIM zurück, QR-Merkblatt (Dokumente beta.85 mit DB 26, Telefon beta.218, Basis beta.493; 25.12.2026, keine Entwürfe gezeigt)
 
@@ -1332,7 +1357,7 @@ Teile dieses Abschnitts ersetzen ältere Angaben. Nur Tests und Chromium, nicht 
 - „MFA“ in Gruppen heißt Medizinische Fachangestellte (nicht Multi-Faktor).
 - **Keine Namen fremder Produkte als Vorbild – nirgends** (feste Standardregel des Nutzers, 25.12.2026): nicht in Code, Kommentaren, Tests, Doku, Release-Notizen, AGENTS.md oder Oberfläche, auch nicht in Commit-Texten und nicht in Aufträgen an andere Agenten. Beschreiben, was gebaut wird, nicht wonach.
   Erlaubt sind nur Programme und Dienste, mit denen Praxisherz wirklich zusammenarbeitet.
-- **Regelstände jedes Quartal prüfen:** `modules/auswertung/pakete/regeln` und `core/ziffern` gegen EBM, KV Bayern, HZV-Verträge und GOÄ, sobald der neue Stand veröffentlicht ist. Neuer Stand = neue Datei mit Quelle und Prüfdatum, alte Dateien nie ändern; danach Version und Release-Notiz.
+- **Regelstände jedes Quartal prüfen:** `modules/auswertung/pakete` (bund, kv, hzv) und `core/ziffern` gegen EBM, KV Bayern, HZV-Verträge und GOÄ, sobald der neue Stand veröffentlicht ist. Neuer Stand = neue Datei mit Quelle und Prüfdatum, alte Dateien nie ändern; danach Version und Release-Notiz.
   `modules/auswertung/lib/regelstand.php` listet die Änderungen; eine zweite Prüfung liest gegen. Nichts davon holt Praxisherz von selbst aus dem Netz.
 
 ### Vorgaben von T2med (E-Mail an den Nutzer, 27.11.2026)

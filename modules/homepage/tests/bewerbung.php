@@ -267,6 +267,15 @@ $t = $ticket();
 [$code, $a] = $http('POST', '/bewerbung', ['ticket' => $t, 'zahl' => rechnen($t, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => $v2['paket'], 'teile' => []]);
 check($code === 400 && str_contains($a['message'], 'mehrere Bewerbungen'), 'höchstens drei je Anschluss und Tag');
 
+// Angefangene ohne alle Dateien haben eine eigene Grenze und sperren keine fertigen aus; nach einer halben Stunde sind sie weg
+$voll = static function (int $zeit, string $ip) use ($v2): array { $t = praxisherz_anfrage_ticket($zeit - 60); return praxisherz_bewerbung_pruefen(['ticket' => $t, 'zahl' => rechnen($t, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => $v2['paket'], 'teile' => []], $zeit, $ip); };
+foreach ([PRAXISHERZ_BEWERBUNG_EINTRAG, PRAXISHERZ_BEWERBUNG_FERTIG, PRAXISHERZ_BEWERBUNG_STUECK] as $x) praxisherz_ablage_aelter($x, 9999999999);
+$da = time();
+for ($i = 0; $i < 29; $i++) { $x = sprintf('%016x', $i + 1); praxisherz_ablage_neu(PRAXISHERZ_BEWERBUNG_EINTRAG . $x, sprintf('%010d', $da) . ':{"paket":null,"teile":[],"token":"x"}'); praxisherz_ablage_neu(PRAXISHERZ_BEWERBUNG_FERTIG . $x, sprintf('%010d', $da)); }
+for ($i = 0; $i < 29; $i++) praxisherz_ablage_neu(PRAXISHERZ_BEWERBUNG_EINTRAG . sprintf('%016x', $i + 100), sprintf('%010d', $da) . ':{"paket":null,"teile":[],"token":"x"}');
+check($voll($da, '192.0.2.41')[0] === 'ok', '29 fertige und 29 angefangene: noch Platz');
+check($voll($da, '192.0.2.42')[0] === 'fehler' && $voll($da + 1900, '192.0.2.42')[0] === 'ok', 'angefangene haben eine eigene Grenze und eine kürzere Frist');
+
 // Unterordner nicht anlegbar: liegen lassen und den wahren Grund nennen
 mkdir("$dir/voll", 0700);
 file_put_contents("$dir/voll/bewerbung", '');

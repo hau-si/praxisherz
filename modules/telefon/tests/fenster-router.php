@@ -24,7 +24,7 @@ $_SERVER = ['PRAXISHERZ_PFAD' => '/telefon', 'PRAXISHERZ_BENUTZER' => 'anna', 'P
     'PRAXISHERZ_ARBEITSPLATZ' => $name !== '' ? rawurlencode((string)json_encode(['id' => $pc, 'name' => $name, 'online' => true, 'erkannt' => ($_COOKIE['fremd'] ?? '') !== '1'])) : '']
     + ($pfad === '/telefon/ws/zu' ? ['PRAXISHERZ_OEFFENTLICH' => 'ws-zu'] : [])
     + ($pfad === '/agent/telefon' ? ['PRAXISHERZ_OEFFENTLICH' => 'agent'] : [])        // Zugang und Zertifikat prüft die Basis (tests/core/test_nginx.py)
-    + ($pfad === '/starter/telefon' ? ['PRAXISHERZ_OEFFENTLICH' => 'starter', 'PRAXISHERZ_STARTER_GEPRUEFT' => '1'] : []) + $_SERVER;      // die Prüfung des Starter-Schlüssels macht die Basis
+    + ($pfad === '/starter/telefon' ? ['PRAXISHERZ_OEFFENTLICH' => 'starter', 'PRAXISHERZ_STARTER_GEPRUEFT' => '1', 'PRAXISHERZ_STARTER_PLAETZE' => 'pc-a,pc-b,pc-c'] : []) + $_SERVER;      // die Prüfung des Starter-Schlüssels macht die Basis
 date_default_timezone_set('Europe/Berlin');
 require_once $root . '/modules/telefon/src/bootstrap.php';
 $GLOBALS['tf_test_modul'] = new PraxisherzModul('telefon', $_SERVER, $dir . '/verbindungen', $dir . '/schluessel');

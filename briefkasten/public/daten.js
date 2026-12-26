@@ -117,7 +117,7 @@
     }
     function nachfragen() {
       if (fertig) return;
-      fetch(basis + '/t/' + tablet.tabletId + '/abholen', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: tablet.token, laeuft: id})})
+      fetch(basis + '/t/' + tablet.tabletId + '/abholen', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: tablet.token, laeuft: id, geraet: tablet.geraet})})
         .then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { if (j.gilt === false && !sendet) geschlossen(); })
         .catch(function () { /* gerade keine Verbindung */ }).then(function () { setTimeout(nachfragen, ABSTAND); });
     }

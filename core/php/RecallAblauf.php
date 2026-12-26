@@ -116,7 +116,7 @@ trait RecallAblauf {
         foreach ($l as $x) {
             $e = Verzeichnis::eintrag((int)$x['rid']);
             $k = bin2hex(random_bytes(16));
-            $geht = isset($arten[$x['terminart']]) && $e && $e['nummer'] !== '' && $e['geburt'] !== '' && Bereiche::hinlegen(self::$kalender . '/recall-link-' . $k . '.json',
+            $geht = isset($arten[$x['terminart']]) && $e && Verzeichnis::gestorben($e) === '' && Verzeichnis::nichtMehrDa($e) === '' && $e['nummer'] !== '' && $e['geburt'] !== '' && Bereiche::hinlegen(self::$kalender . '/recall-link-' . $k . '.json',
                 (string)json_encode(['format' => 1, 'kennung' => $k, 'art' => $x['terminart'], 'nummer' => (string)$e['nummer'], 'geburt' => (string)$e['geburt'], 'zeit' => $jetzt]));
             $this->tun("UPDATE posten SET termin_k = CASE WHEN ? <> '' THEN ? ELSE termin_k END, termin_zeit = CAST(? AS INTEGER) WHERE rid = CAST(? AS INTEGER) AND stand = 'warte' AND anlass IN (SELECT id FROM anlaesse WHERE terminart = ?)", [$geht ? $k : '', $k, $geht ? $jetzt : 1, $x['rid'], $x['terminart']]);
         }
@@ -172,11 +172,11 @@ trait RecallAblauf {
 
     // ---- Vorschläge nach Alter und Geschlecht ------------------------------------------------------------------------------------
 
-    /** Bedingung für v.patienten p zum Anlass $a: passt nach Alter und Geschlecht, stand dort noch nie und ist nicht ausgeblendet. @return array{string, list<mixed>} */
+    /** Bedingung für v.patienten p zum Anlass $a: passt nach Alter und Geschlecht, ist weder verstorben noch „nicht mehr bei uns“, stand dort noch nie und ist nicht ausgeblendet. @return array{string, list<mixed>} */
     private function passt(array $a, string $heute): array {
         $jahr = (int)substr($heute, 0, 4) - (int)$a['ab_alter'];
         $g = (string)$a['geschlecht'];
-        return ["p.art = 'patient' AND p.geburt <> '' AND p.geburt <= ? AND p.einw_erinnerung <> 'nein'" . ($g !== '' ? ' AND p.geschlecht = ?' : '')
+        return ["p.art = 'patient' AND p.geburt <> '' AND p.geburt <= ? AND p.einw_erinnerung <> 'nein' AND p.gestorben = '' AND p.weg = ''" . ($g !== '' ? ' AND p.geschlecht = ?' : '')
             . ' AND p.rid NOT IN (SELECT rid FROM posten WHERE anlass = CAST(? AS INTEGER)) AND p.rid NOT IN (SELECT rid FROM vorschlag_weg WHERE anlass = CAST(? AS INTEGER))',
             [sprintf('%04d', $jahr) . substr($heute, 4), ...($g !== '' ? [$g] : []), $a['id'], $a['id']]];
     }

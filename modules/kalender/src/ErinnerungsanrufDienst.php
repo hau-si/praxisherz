@@ -75,6 +75,7 @@ final class ErinnerungsanrufDienst {
     public static function zustand(): array {
         if (!Erinnerungsanruf::eingeschaltet()) return ['art' => 'aus', 'text' => 'Es wird niemand angerufen.'];
         if (!Erinnerung::an()) return ['art' => 'rot', 'text' => 'Die Terminerinnerung ist aus, deshalb wird niemand angerufen.'];
+        if (Sicherungshalt::an()) return ['art' => 'rot', 'text' => 'Angehalten, bis ein Admin bestätigt. ' . Sicherungshalt::TEXT];
         return match (self::telefon()) {
             'ok' => ['art' => 'an', 'text' => 'Läuft.'],
             'ansagen' => ['art' => 'gelb', 'text' => 'Die Ansagen entstehen gerade. Das dauert ein paar Minuten.'],

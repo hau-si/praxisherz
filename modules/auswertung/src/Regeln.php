@@ -55,23 +55,23 @@ final class Regeln {
             if ($z['b'] === 'hzv' && in_array($z['stark'], ['neu', 'weg'], true)) foreach ($w->zeilen as $o) if ($o['b'] === 'hzv' && $o['v'] === $z['v'] && $o['z'] !== $z['z'] && Gruppen::schluessel('hzv', $o['z']) === Gruppen::schluessel('hzv', $z['z'])) $anders = $o;
             if ($anders !== null && $z['stark'] === 'neu') continue;
             $gezeigt[$z['b'] . "\t" . $z['v'] . "\t" . $z['z']] = true;
-            $name = $g->name($z['b'], $z['z'], $z['text']); $kontakte = $z['b'] === 'hzv' && $z['bezug'];
+            $name = $g->name($z['b'], $z['v'], $z['z'], $z['text']); $kontakte = $z['b'] === 'hzv' && $z['bezug'];
             if ($kontakte) $name = 'Arztkontakte';
             $titel = match ($z['stark']) { 'mehr' => 'Mehr: ', 'weniger' => 'Weniger: ', 'neu' => 'Neu: ', default => 'Nicht mehr dabei: ' } . $name;
             $satz = $z['laufend'] ? 'Bis zum ' . Quartal::tag((string)$w->bereiche[$z['b']]['jetzt']['stand']) . ' steht die Ziffer ' . Zahl::mal($z['jetzt']) . ' in der Statistik, im ganzen ' . $wann($z) . ' ' . Zahl::mal((int)$z['vor']) . '.'
                 : 'Im ' . Quartal::name($w->quartal) . ' steht die Ziffer ' . Zahl::mal($z['jetzt']) . ' in der Statistik, im ' . $wann($z) . ' ' . Zahl::mal((int)$z['vor']) . '.';
             $x = $kontakte || $z['laufend'] ? null : $w->bezugFuer($z);
-            $je = $x === null ? '' : ($z['b'] === 'ebm' ? 'Versichertenpauschalen' : 'Arztkontakte (0000) in diesem Vertrag') . ': ' . Zahl::tausend($x['jetzt']) . ' statt ' . Zahl::tausend((int)$x['vor']) . '. Je 100 ' . ($z['b'] === 'ebm' ? 'Pauschalen' : 'Kontakte') . ' sind das ' . self::je($z['jetzt'], $x['jetzt']) . ' statt ' . self::je((int)$z['vor'], (int)$x['vor']) . '.';
+            $je = $x === null ? '' : ($z['b'] === 'ebm' ? 'Versichertenpauschalen' : 'Arztkontakte' . $g->kontakte($z['v']) . ' in diesem Vertrag') . ': ' . Zahl::tausend($x['jetzt']) . ' statt ' . Zahl::tausend((int)$x['vor']) . '. Je 100 ' . ($z['b'] === 'ebm' ? 'Pauschalen' : 'Kontakte') . ' sind das ' . self::je($z['jetzt'], $x['jetzt']) . ' statt ' . self::je((int)$z['vor'], (int)$x['vor']) . '.';
             if ($x === null && !$z['laufend'] && !$kontakte && in_array($z['stark'], ['mehr', 'weniger'], true)) $je = $z['b'] === 'goae' ? 'Wie viele Privatpatienten da waren, steht nicht in der Datei.' : 'Eine Zahl der Fälle zum Einordnen fehlt.';
             $dazu($z['stark'], $z['stark'] === 'mehr', match ($z['stark']) { 'mehr' => 'mehr', 'neu' => 'neu', default => 'prüfen' }, $titel, $z['z'] . ' · ' . $wo($z) . ' · ' . $statt($z), $name . ' (' . $z['z'] . ')', [$satz, $je,
-                $kontakte ? 'Die 0000 wird bei jedem Arztkontakt angesetzt. Sie sagt nicht, wie viele Patienten da waren.' : '', $anders !== null ? 'Unter „' . $anders['z'] . '“ steht sie jetzt ' . Zahl::mal($anders['jetzt']) . '. Das ist dieselbe Nummer in anderer Schreibweise.' : ''],
+                $kontakte ? 'Die ' . $z['z'] . ' wird bei jedem Arztkontakt angesetzt. Sie sagt nicht, wie viele Patienten da waren.' : '', $anders !== null ? 'Unter „' . $anders['z'] . '“ steht sie jetzt ' . Zahl::mal($anders['jetzt']) . '. Das ist dieselbe Nummer in anderer Schreibweise.' : ''],
                 $anders !== null ? [$z, $anders] : [$z], [abs($z['summe'] - (int)$z['summe_vor']), abs($z['jetzt'] - (int)$z['vor'])]);
         }
 
         // Verhältnis verwandter Ziffern: nur eine Frage, und nur, wenn keine der beiden schon oben steht
         foreach ($w->zeilen as $a) {
             if ($a['laufend'] || (int)$a['vor'] < Einst::mindest() || $a['jetzt'] < Einst::mindest()) continue;
-            foreach ($g->verwandt($a['b']) as [$eins, $zwei]) {
+            foreach ($g->verwandt($a['b'], $a['v']) as [$eins, $zwei]) {
                 if (Gruppen::schluessel($a['b'], $a['z']) !== Gruppen::schluessel($a['b'], $eins)) continue;
                 foreach ($w->zeilen as $b) {
                     if ($b['b'] !== $a['b'] || $b['v'] !== $a['v'] || Gruppen::schluessel($b['b'], $b['z']) !== Gruppen::schluessel($b['b'], $zwei)) continue;
@@ -80,7 +80,7 @@ final class Regeln {
                     $r = ($b['jetzt'] / $a['jetzt']) / ($b['vor'] / $a['vor']) - 1;
                     if (abs($r) < Einst::schwelle() / 100 || abs($b['jetzt'] - $b['vor'] * $a['jetzt'] / $a['vor']) < Vergleich::DIFFERENZ) continue;
                     $dazu('paar', false, 'Frage', $a['z'] . ' und ' . $b['z'] . ': Passt das Verhältnis?', $wo($a) . ' · ' . self::je($b['jetzt'], $a['jetzt']) . ' statt ' . self::je((int)$b['vor'], (int)$a['vor']) . ' je 100', $a['z'] . ' und ' . $b['z'],
-                        ['Zu ' . Zahl::mal($a['jetzt']) . ' ' . $a['z'] . ' (' . $g->name($a['b'], $a['z'], $a['text']) . ') kommt ' . Zahl::mal($b['jetzt']) . ' ' . $b['z'] . ' (' . $g->name($b['b'], $b['z'], $b['text']) . '). Im ' . $wann($a) . ' waren es ' . Zahl::mal((int)$b['vor']) . ' bei ' . Zahl::mal((int)$a['vor']) . '.',
+                        ['Zu ' . Zahl::mal($a['jetzt']) . ' ' . $a['z'] . ' (' . $g->name($a['b'], $a['v'], $a['z'], $a['text']) . ') kommt ' . Zahl::mal($b['jetzt']) . ' ' . $b['z'] . ' (' . $g->name($b['b'], $b['v'], $b['z'], $b['text']) . '). Im ' . $wann($a) . ' waren es ' . Zahl::mal((int)$b['vor']) . ' bei ' . Zahl::mal((int)$a['vor']) . '.',
                             'Ob das so stimmt, können nur Sie beurteilen.'], [$a, $b], [0, abs($b['jetzt'] - (int)$b['vor'])]);
                 }
             }

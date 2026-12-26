@@ -507,13 +507,34 @@ func (k *notrufBau) fertig() *NotrufFlaeche {
 
 func (k *notrufBau) dazu(t ...Teil) { k.t = append(k.t, t...) }
 
+// zeilenZahl: Umbruch an Leerzeichen und nach Bindestrichen bei etwa n Zeichen je Zeile. Nur die Länge zu teilen reicht nicht: Lange Wörter
+// brauchen oft eine Zeile mehr, und der Text läuft dann in die nächste Zeile hinein.
+func zeilenZahl(s string, n int) int {
+	n = max(n, 1)
+	zeilen, x := 1, 0
+	for _, wort := range strings.Fields(strings.ReplaceAll(s, "-", "- ")) {
+		l := utf8.RuneCountInString(wort)
+		if x > 0 && x+l > n {
+			zeilen, x = zeilen+1, 0
+		}
+		for ; l > n; l -= n { // länger als eine Zeile
+			zeilen++
+		}
+		x += l
+		if !strings.HasSuffix(wort, "-") {
+			x++
+		}
+	}
+	return zeilen
+}
+
 // text: Zeile ab x; umbrechen = so viele Zeilen, wie der Text ungefähr braucht. Liefert die Höhe.
 func (k *notrufBau) text(x, w, gr float64, fett bool, farbe uint32, s string) float64 {
 	je := gr * 0.53
 	if fett {
 		je = gr * 0.57
 	}
-	zeilen := math.Max(1, math.Ceil(float64(utf8.RuneCountInString(s))*je/w))
+	zeilen := float64(zeilenZahl(s, int(w/je)))
 	h := math.Round(zeilen * gr * 1.45)
 	k.dazu(Teil{Art: "text", X: x, Y: k.y, W: w, H: h, Text: s, Gr: gr, Fett: fett, Farbe: farbe, Umbruch: zeilen > 1})
 	return h

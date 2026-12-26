@@ -30,8 +30,19 @@ final class Verwaltung {
 
     private function zweiFaktor(): bool { return !empty($this->config['totp']) || !empty($this->config['sms_nummer']); }
 
+    private int $versuch = 0;
+
+    /** Jeder Versuch zählt, bevor er geprüft wird; gelungen() nimmt den richtigen wieder heraus. */
     private function bremse(): void {
-        if (!$this->lizenzen->erlaubt('login:' . $this->ip, 8, 600)) throw new Fehler('Zu viele Fehlversuche. Bitte in 10 Minuten erneut versuchen.');
+        if ($this->versuch > 0) return;
+        $this->lizenzen->erlaubt('login:' . $this->ip, 8, 600);      // räumt Altes weg
+        $this->versuch = $this->lizenzen->versuch('login:' . $this->ip, 8, 600);
+        if ($this->versuch === 0) throw new Fehler('Zu viele Fehlversuche. Bitte in 10 Minuten erneut versuchen.');
+    }
+
+    private function gelungen(): void {
+        if ($this->versuch > 0) $this->lizenzen->erlassen($this->versuch);
+        $this->versuch = 0;
     }
 
     /** Sechsstelligen Code per SMS schicken; nur nach geprüftem Passwort bzw. in der Sitzung, gebremst je Anschluss und insgesamt. */
@@ -56,15 +67,17 @@ final class Verwaltung {
     private function smsPruefen(string $zweck): void {
         if (!$this->smsAktiv($zweck)) {
             unset($_SESSION['sms']);
+            $this->gelungen();
             throw new Fehler('Kein gültiger SMS-Code mehr. Bitte einen neuen anfordern.');
         }
+        $this->bremse();
         $eingabe = preg_replace('/\s+/', '', (string)($_POST['code'] ?? '')) ?? '';
         if (!preg_match('/^\d{6}$/D', $eingabe) || !hash_equals($_SESSION['sms']['wert'], hash('sha256', $zweck . '|' . $eingabe))) {
-            $this->lizenzen->merken('login:' . $this->ip);
             if (++$_SESSION['sms']['versuche'] >= 5) unset($_SESSION['sms']);
             throw new Fehler('Der Code aus der SMS stimmt nicht.');
         }
         unset($_SESSION['sms']);
+        $this->gelungen();
     }
 
     private function angemeldet(): void {
@@ -104,6 +117,7 @@ final class Verwaltung {
                 $this->angemeldet();
                 return '';
             case 'zweit-sms-senden':
+                $this->gelungen();
                 if (empty($this->config['sms_nummer'])) throw new Fehler('Für die Anmeldung ist keine Handynummer eingerichtet.');
                 $this->smsSenden((string)$this->config['sms_nummer'], 'anmelden', 'Praxisherz-Lizenzserver: Ihr Anmeldecode lautet %s. Er gilt 5 Minuten. Bitte nicht weitergeben.');
                 return 'Code per SMS an ' . Sms::maskiert((string)$this->config['sms_nummer']) . ' geschickt.';
@@ -114,9 +128,9 @@ final class Verwaltung {
             case 'zweit-code':
                 $rest = Wiederherstellung::einloesen((array)($this->config['wiederherstellung'] ?? []), (string)($_POST['code'] ?? ''));
                 if ($rest === null) {
-                    $this->lizenzen->merken('login:' . $this->ip);
                     throw new Fehler('Der Wiederherstellungscode stimmt nicht (oder wurde schon verwendet).');
                 }
+                $this->gelungen();
                 $this->speichern(['wiederherstellung' => $rest]);
                 $this->log('Anmeldung mit einem Wiederherstellungscode (noch ' . count($rest) . ' übrig).');
                 $this->angemeldet();
@@ -148,19 +162,20 @@ final class Verwaltung {
     private function passwortPruefen(string $nein): void {
         $this->bremse();
         if (!password_verify((string)($_POST['passwort'] ?? ''), (string)$this->config['passwort_hash'])) {
-            $this->lizenzen->merken('login:' . $this->ip);
             throw new Fehler('Passwort falsch. ' . $nein);
         }
+        $this->gelungen();
     }
 
     /** Code aus der Authenticator-App prüfen (jeder Code nur einmal). */
     private function codePruefen(string $geheim): void {
+        $this->bremse();
         $letzter = (int)($this->abos?->tarife->wert('totp:letzter') ?: 0);
         $schritt = Totp::pruefen($geheim, (string)($_POST['code'] ?? ''), time(), $letzter);
         if ($schritt === 0) {
-            $this->lizenzen->merken('login:' . $this->ip);
             throw new Fehler('Der Code aus der App stimmt nicht (oder wurde schon verwendet).');
         }
+        $this->gelungen();
         $this->abos?->tarife->wertSetzen('totp:letzter', (string)$schritt);
     }
 

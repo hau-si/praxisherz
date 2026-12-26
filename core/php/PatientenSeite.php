@@ -100,7 +100,7 @@ final class PatientenSeite {
         if ($art === 'patient') {
             $z = $d['zahlen'];
             $o .= '<div class="vg-chips" role="group" aria-label="Filter"><a class="vg-chip' . ($d['filter'] === '' ? ' on' : '') . '" href="' . self::adresse(['filter' => ''] + $d) . '">Alle ' . self::zahl($z['alle']) . '</a>';
-            foreach (Verzeichnis::FILTER as $k => [$titel]) if ($k !== 'heim' || $z[$k] > 0 || $d['filter'] === $k) $o .= '<a class="vg-chip' . ($d['filter'] === $k ? ' on' : '') . '"' . ($k === 'email' ? ' title="Patienten mit E-Mail-Adresse"' : ($k === 'wunsch' ? ' title="Rechnung oder Dokumente per E-Mail gewünscht"' : '')) . ' href="' . self::adresse(['filter' => $k] + $d) . '">' . V::h($titel) . ' ' . self::zahl($z[$k]) . '</a>';
+            foreach (Verzeichnis::FILTER as $k => [$titel]) if (!in_array($k, ['heim', 'gestorben', 'weg'], true) || $z[$k] > 0 || $d['filter'] === $k) $o .= '<a class="vg-chip' . ($d['filter'] === $k ? ' on' : '') . '"' . ($k === 'email' ? ' title="Patienten mit E-Mail-Adresse"' : ($k === 'wunsch' ? ' title="Rechnung oder Dokumente per E-Mail gewünscht"' : '')) . ' href="' . self::adresse(['filter' => $k] + $d) . '">' . V::h($titel) . ' ' . self::zahl($z[$k]) . '</a>';
             $o .= '</div>';
         } elseif (count($d['gruppen']) > 1) {
             $o .= '<div class="vg-chips" role="group" aria-label="Gruppe"><a class="vg-chip' . ($d['gruppe'] === '' ? ' on' : '') . '" href="' . self::PFAD . '?art=fest">Alle</a>';
@@ -115,6 +115,8 @@ final class PatientenSeite {
             $an = (int)$z['rid'] === $gewaehlt && !($art === 'fest' && ($bGewaehlt > 0 || !empty($d['bneu'])));
             $marken = '';
             if ($art === 'patient') {
+                if ($z['gestorben'] !== '') $marken .= '<span class="tag err">verstorben</span>';
+                elseif ($z['weg'] !== '') $marken .= '<span class="tag">nicht mehr da</span>';
                 if ($z['email'] !== '') $marken .= V::icon('mail');
                 if (Verzeichnis::handyVon($z) !== '') $marken .= V::icon('sms');
                 if ($z['rechnung'] === 'mail' || $z['dokumente'] === 'mail') $marken .= '<span class="tag ok">E-Mail-Wunsch</span>';
@@ -390,7 +392,7 @@ final class PatientenSeite {
             'ohne' => ['offen', 'notiz', 'aendern', 'einwilligung', 'anrufen', 'sms', 'auskunft']], 'core', $marke);
         return '<div class="pk-platz"><div class="patient-karte"' . $tab . $wer . '><div class="pk-marke ' . $quelle[0] . '">' . V::icon($e['quelle'] === 't2med' ? 'adressbuch' : 'person') . '<span>' . $quelle[1] . '</span></div>'
             . '<div class="pk-text"><strong>' . V::h(Verzeichnis::name($e)) . '</strong><span>' . V::h(implode(' · ', array_filter([
-                $e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer',
+                $e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['gestorben'] !== '' ? 'verstorben ' . self::datum((string)$e['gestorben']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer',
                 (int)$e['hand'] === 1 ? 'hier geändert' : '']))) . '</span></div>'
             . '<div class="pk-knoepfe">' . ($wer !== '' ? '' : '<a class="button secondary pk-knopf" href="' . V::h(self::uebersichtAdresse((int)$e['rid'])) . '" title="Übersicht des Patienten">' . V::icon('verlauf') . '<span>Übersicht</span></a>') . '<button type="button" class="pk-knopf pk-weg pk-symbol" data-ph-weg="' . self::adresse($d) . '" title="Patient entfernen (der Eintrag im Verzeichnis bleibt)" aria-label="Patient entfernen">' . V::icon('loeschen') . '</button></div></div></div>'
             // Über den Stift einer Patientenleiste hierher gekommen: core.js zeigt den Weg zurück
@@ -399,6 +401,7 @@ final class PatientenSeite {
 
     private function patient(?array $e, array $d): string {
         $o = '';
+        if ($e && $e['gestorben'] !== '') $o .= '<div class="vz-mail err" id="verstorben"><p><strong>Verstorben am ' . self::datum((string)$e['gestorben']) . '.</strong> Es gehen keine Erinnerung, kein Versand und kein Anruf von selbst hinaus. Stimmt das nicht, unten das Sterbedatum leeren.</p></div>';
         if ($e) $o .= $this->fremdes($e) . $this->stimmt($e);
         $t2 = $e && $e['quelle'] === 't2med';
         $nr = (string)($e['nummer'] ?? '');
@@ -413,7 +416,8 @@ final class PatientenSeite {
             . '<div><span class="vz-wt">Geschlecht ' . V::hilfe('Kommt beim Einlesen aus der Spalte „Geschlecht“ der Liste aus T2med. Von Hand gewählt bleibt es auch danach so. Der Fragebogen zeigt damit die passenden Fragen, die Unterschrift die passende Anrede.') . '</span>'
             . self::seg('geschlecht', Verzeichnis::GESCHLECHT, (string)($e['geschlecht'] ?? '')) . ($e ? self::her($e, 'geschlecht') : '') . '</div>'
             . '<div><span class="vz-wt">Versicherung ' . V::hilfe('Damit bekommt der Patient die passenden Fragen im Fragebogen, und bei „Privat“ fragt Praxisherz nach der Abrechnung über die PVS. Bei „Nicht festgelegt“ fragt der Aufnahmebogen den Patienten selbst; seine Antwort steht danach hier.') . '</span>'
-            . self::seg('versicherung', Verzeichnis::VERSICHERUNG, (string)($e['versicherung'] ?? '')) . ($e ? self::her($e, 'versicherung') : '') . $this->daten()->hzv($e) . '</div></div>'
+            . self::seg('versicherung', Verzeichnis::VERSICHERUNG, (string)($e['versicherung'] ?? '')) . ($e ? self::her($e, 'versicherung') : '') . $this->daten()->teilnahme($e) . $this->daten()->hzv($e) . '</div>'
+            . ($e ? $this->sterbedatum($e) . self::weg($e) : '') . '</div>'
             . '<h4>Kontakt</h4><div class="vz-zwei"><div><label>Handy (für SMS)<input type="tel" name="handy" id="vz-handy" maxlength="40" value="' . V::h((string)($e['handy'] ?? '')) . '" placeholder="' . V::h($handyVorschlag !== '' ? $handyVorschlag . ' (aus den Telefonnummern)' : '0170 1234567') . '"></label>' . ($e ? self::her($e, 'handy') : '') . '</div>'
             . '<div><label>E-Mail<input type="email" name="email" maxlength="' . Verzeichnis::EMAIL_MAX . '" value="' . V::h((string)($e['email'] ?? '')) . '" placeholder="name@example.org" autocomplete="off"></label>' . ($e ? self::her($e, 'email') : '') . '</div></div>'
             . self::nummernFelder($e['nummern'] ?? [], 'patient') . $this->heimTeil($e) . ($ent = $this->entfernung($e, $e ? Verzeichnis::anschriftVon($e) : ''))
@@ -425,6 +429,20 @@ final class PatientenSeite {
         foreach ($d['verlauf'] as $v) $verlauf .= '<li><span class="muted">' . V::h(date('d.m.Y H:i', (int)$v['zeit'])) . '</span> ' . V::h((string)$v['text']) . ((string)$v['wer'] !== '' ? ' <span class="muted">· ' . V::h((string)$v['wer']) . '</span>' : '') . '</li>';
         $o .= '<details class="fold"><summary>Verlauf</summary>' . ($verlauf !== '' ? '<ul class="vz-verlauf">' . $verlauf . '</ul>' : '<p class="muted">Noch keine Änderungen.</p>') . '</details>';
         return $o . '<div class="vz-reihe">' . $this->loeschen($e, 'patient') . '</div>';
+    }
+
+    /** „Nicht mehr bei uns“ von Hand; ein Pin aus T2med steht daneben und verschwindet nur dort */
+    private static function weg(array $e): string {
+        $w = (string)($e['weg'] ?? ''); $pin = in_array($w, ['pin', 'beide'], true);
+        return '<div class="vz-weg"><input type="hidden" name="weg_da" value="1"><div class="hilfe-zeile">' . V::checkbox('weg', '1', 'Nicht mehr bei uns', in_array($w, ['hand', 'beide'], true))
+            . V::hilfe("Der Patient kommt dann in keinen Recall, auf keine Anrufliste und in keine Liste mit möglichen Leistungen.\n\nVereinbarte Termine, Rechnungen und Befunde gehen weiter.") . '</div>'
+            . ($pin ? '<p class="muted small">Auch wegen eines Pins in T2med. Verschwindet der Pin dort, endet das hier mit der nächsten Sicherung.</p>' : '') . '</div>';
+    }
+
+    /** Sterbedatum: gesetzt sperrt es jeden Weg von selbst (Verzeichnis::fremderKontakt). */
+    private function sterbedatum(array $e): string {
+        $tag = self::datum((string)$e['gestorben']);
+        return '<div>' . V::input('gestorben', 'Sterbedatum', 'text', $tag, 'maxlength="10" placeholder="TT.MM.JJJJ" inputmode="numeric" autocomplete="off"') . '<input type="hidden" name="vorher_gestorben" value="' . V::h($tag) . '">' . self::her($e, 'gestorben') . '</div>';
     }
 
     /** Hinweis: Beim Patienten steht die Nummer oder Adresse eines Heims oder einer Auskunftsperson. Alle Wege hinaus richten sich danach (Verzeichnis::fremderKontakt). */

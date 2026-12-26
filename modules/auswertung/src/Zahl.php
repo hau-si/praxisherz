@@ -5,6 +5,9 @@ namespace PraxisherzAuswertung;
 /** Beträge als ganze Milliardstel Euro: Die Statistik nennt bis zu neun Nachkommastellen; gerundet wird erst bei der Anzeige. */
 final class Zahl {
     public const EURO = 1_000_000_000;
+    /** Anstelle jedes Betrags, wenn das Recht „betraege“ fehlt oder Beträge ausgeblendet sind. Eine Stelle für alle Seiten, damit keine einen vergisst. */
+    public const VERBORGEN = '•••';
+    public static bool $geld = true;
 
     /** „6490,469376“ → Milliardstel; null = keine Zahl in dieser Schreibweise (Punkt, Buchstaben, zu groß). */
     public static function lesen(string $t): ?int {
@@ -19,6 +22,7 @@ final class Zahl {
 
     /** Auf Cent gerundet: „6.490,47 €“; $cent = false: auf Euro. */
     public static function euro(int $n, bool $cent = true): string {
+        if (!self::$geld) return self::VERBORGEN;
         $teil = $cent ? 10_000_000 : self::EURO;
         $b = intdiv(abs($n) + intdiv($teil, 2), $teil);
         $t = $cent ? self::tausend(intdiv($b, 100)) . ',' . sprintf('%02d', $b % 100) : self::tausend($b);

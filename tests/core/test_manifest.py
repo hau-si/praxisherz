@@ -65,7 +65,7 @@ class Gueltig(unittest.TestCase):
 
     def test_alle_module_im_repository_gueltig(self):
         result = manifest.check_all(ROOT / 'modules')
-        self.assertEqual(result['core_api'], ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20'])
+        self.assertEqual(result['core_api'], ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21'])
         self.assertIn('beispiel', [m['module']['id'] for m in result['modules']])
 
     def test_beispiel_in_der_dokumentation_entspricht_dem_beispielmodul(self):
@@ -103,7 +103,7 @@ class Gueltig(unittest.TestCase):
         self.assertEqual(m['firewall'][0]['scope'], 'any')
 
     def test_api_aus_core_api(self):
-        self.assertEqual(manifest.supported_api(), frozenset({'1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20'}))
+        self.assertEqual(manifest.supported_api(), frozenset({'1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21'}))
         self.assertRegex((ROOT / 'core' / 'VERSION').read_text().strip(), manifest.VERSION)
 
 
@@ -129,6 +129,13 @@ class Grundregeln(Fehler):
         ok = manifest.check_text(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = true'))
         self.assertEqual([(r['id'], r['mfa']) for r in ok['rights']], [('ansehen', True), ('bearbeiten', False)])
         self.invalid(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = "ja"'), 'rights[1].mfa', 'true oder false')
+
+    def test_recht_wie_ein_anderes(self):
+        self.invalid(replace('id = "bearbeiten"', 'id = "bearbeiten"\nwie = "ansehen"'), 'rights[2].wie', 'core_api = "21"')
+        ok = manifest.check_text(replace('id = "bearbeiten"', 'id = "bearbeiten"\nwie = "ansehen"', replace('core_api = "1"', 'core_api = "21"')))
+        self.assertEqual([(r['id'], r['wie']) for r in ok['rights']], [('ansehen', ''), ('bearbeiten', 'ansehen')])
+        self.invalid(replace('id = "ansehen"', 'id = "ansehen"\nwie = "bearbeiten"'), 'rights[1].wie', 'weiter oben')
+        self.invalid(replace('id = "bearbeiten"', 'id = "bearbeiten"\nwie = ""'), 'rights[2].wie', 'weiter oben')
         alltag = (('tasks', ['abhaken', 'vorrat']), ('personal', ['eigenes']), ('qm', ['lesen', 'kuehlschrank']), ('sono', ['auftrag']), ('dokumente', ['eingang', 'fax']))
         for mid, soll in alltag:
             m = manifest.check_folder(ROOT / 'modules' / mid)
@@ -300,7 +307,8 @@ class Web(Fehler):
         up = 'upstream = "unix:/run/praxisherz/beispiel/web.sock"'
         m = manifest.check_text(replace(up, up + '\nprotocol = "fastcgi"\nentry = "public/index.php"'))
         self.assertEqual(m['web'], {'path': '/beispiel', 'upstream': 'unix:/run/praxisherz/beispiel/web.sock', 'protocol': 'fastcgi', 'entry': 'public/index.php',
-                          'einstellungen': None, 'uploads': False, 'personen': False, 'hinweise': False, 'patient': False, 'websocket': None})
+                          'einstellungen': None, 'uploads': False, 'personen': False, 'hinweise': False, 'patient': False, 'websocket': None, 'agent': False,
+                                    'agent_fenster': False})
         self.assertEqual(manifest.check_text(BEISPIEL)['web']['protocol'], 'http')
         self.invalid(replace(up, up + '\nprotocol = "fastcgi"'), 'web', '„entry“ fehlt')
         self.invalid(replace(up, up + '\nprotocol = "uwsgi"'), 'web.protocol')
@@ -313,6 +321,16 @@ class Web(Fehler):
         for schlecht in ('80', '443', '70000', '"8768"', 'true'):
             with self.subTest(schlecht):
                 self.invalid(replace(up, up + f'\nwebsocket = {schlecht}'), 'web.websocket')
+
+    def test_agent(self):
+        up = 'upstream = "unix:/run/praxisherz/beispiel/web.sock"'
+        fast = up + '\nprotocol = "fastcgi"\nentry = "public/index.php"'
+        neu = replace('core_api = "1"', 'core_api = "21"')
+        self.assertTrue(manifest.check_text(replace(up, fast + '\nagent = true', neu))['web']['agent'])
+        for k in ('agent', 'agent_fenster'):
+            self.invalid(replace(up, fast + f'\n{k} = true'), f'web.{k}', 'core_api = "21"')
+        self.invalid(replace(up, up + '\nagent = true'), 'web.agent')
+        self.invalid(replace(up, fast + '\nagent = "ja"'), 'web.agent')
 
     def test_personen_alle(self):
         # [web] personen = "alle": auch Konten ohne Zugang zum Modul (Personal: Akte mit einem Konto verknüpfen)
@@ -623,7 +641,7 @@ class Befehl(Ordner):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), manifest.check_folder(BEISPIEL_DIR))
         r = self.run_cli('--alle', '--json', str(ROOT / 'modules'))
-        self.assertEqual(json.loads(r.stdout)['core_api'], ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20'])
+        self.assertEqual(json.loads(r.stdout)['core_api'], ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21'])
 
     def test_ungueltig(self):
         folder = self.module(text=replace(VERSION_LINE, 'version = "1"'))

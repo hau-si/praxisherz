@@ -6,13 +6,25 @@ Vergleicht die Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert
 
 - **Einlesen:** Die drei Dateien aus der Statistik von T2med (EBM-Ziffern, HZV, GOÄ-Ziffern) zusammen hineinziehen. Die Art steht in der Kopfzeile, das Quartal wählen Sie. Vor dem Übernehmen sehen Sie Zeilen und Summe.
   Ersetzen und Entfernen lassen sich rückgängig machen. Passt eine Datei nicht oder enthält sie Angaben zu Patienten, wird sie als Ganzes abgelehnt.
-- **Überblick:** links „Das sollten Sie ansehen“ und „Das läuft gut“, rechts die Einzelheiten je Arzt. „Geprüft, ist in Ordnung“ nimmt einen Hinweis weg, „Aufgabe daraus machen“ legt ihn im Modul Aufgaben an.
+- **Zahlen aus T2med:** Statt der Dateien liest der Praxisherz-Agent auf dem T2med-Server nachts die Datensicherung und schickt nur Summen. Ab Werk aus. Die Seite zeigt Zustand, nächsten Schritt und den Vergleich mit den Dateien.
+  Bis der Vergleich stimmt, steht „noch nicht geprüft“. Gibt es für ein ganzes Quartal beides, gilt die Datei; doppelt gezählt wird nie.
+- **Patienten** (freiwillig, ab Werk aus): Bei wem fehlt etwas, was geht nicht zusammen? Links die Liste, rechts der Patient mit Fragen in einer Zeile (Grund und Quelle zum Aufklappen) und bisherigen Ziffern. „Geprüft“, „Ausblenden“ und „Aufgabe“; danach kommt der nächste.
+  „Je Regel“ zeigt jede offene Frage einmal mit Zahl der Patienten und Betrag, dazu Ziffern, die Sie noch nie abgerechnet haben (mit „Machen wir nicht“).
+  Dazu Ziffernsuche (zum Beispiel Geriatrie in diesem Quartal offen, fehlende Impfungen, Palliativ, je Voraussetzung der Vorhaltepauschale), Listen (Chroniker mit Drucken und CSV, HZV ohne Kontakt, HZV möglich, DMP-Dokumentation) und die Regeln mit Quelle.
+- **Übersicht:** Kennzahlen über acht Quartale ohne Patientennamen, als vier Kacheln mit Diagramm (gestrichelt das Jahr davor) oder als Tabelle: Umsatz, Fälle KV und HZV, Fallwerte neben der Fachgruppe, dazu HZV-Anteil, Chroniker, Gespräche. Was fehlt, heißt „fehlt“, nie 0.
+  „Abrechnung prüfen“ (Nachtrag, Bitte prüfen, Wird gestrichen, Potenziale × KV, HZV, Privat; ein Klick zeigt die Patienten), EBM, HZV und GOÄ mit Verlauf, Prüfzeit je Tag als Kalender, Alter der Patienten (unter 5 verborgen) und die häufigsten offenen Regeln. Eine überschrittene Schwelle steht ganz oben.
+  Dazu Grenzen im Quartal (Gespräche 03230, Psychosomatik der AOK Bayern, Prüfzeit), Vergleich mit der Fachgruppe (veröffentlicht mit Quartal oder eigener Wert), Marke „vorher und nachher“, Beträge ausblenden, Excel und PDF.
+- **Hinweise auf der Übersicht:** links „Das sollten Sie ansehen“ und „Das läuft gut“, rechts die Einzelheiten je Arzt. „Geprüft, ist in Ordnung“ nimmt einen Hinweis weg, „Aufgabe daraus machen“ legt ihn im Modul Aufgaben an.
 - **Vergleich** mit dem Vorjahresquartal, sonst mit dem Vorquartal. Ein laufendes Quartal ist ein Zwischenstand und meldet nie „weniger“.
 - **Ziffern:** Tabelle mit Suche, Bereich, Vertrag oder Abrechnungsart, Leistung und „nur starke Änderungen“; ein Klick zeigt den Verlauf. „Nach Leistungen“ fasst EBM, HZV und Privat zusammen.
+- **Vergleich mit der Fachgruppe** (Ziffern → Vergleich, nur KV, nur Bayern mit Warnfarben): Anzahl je 100 Fälle neben der Fachgruppe, Leistungsgruppen, Altersgruppen (unter 5 Fällen verborgen), Verlauf je Ziffer über acht Quartale, Excel und PDF.
+  Die Werte kommen aus den zwei PDFs der Prüfungsstelle Ärzte Bayern (HW0021, HW0024), die Sie unter „Einlesen“ mit hineinziehen. Fehlen sie, stehen dort Bundeswerte der KBV mit der Marke „Bund“.
+  Rot heißt: alle bekannten Kriterien der Prüfungsvereinbarung erreicht. Gelb kommt früher und lässt sich noch früher stellen, Rot nicht. Im laufenden Quartal wird hochgerechnet, mit „noch x bis Gelb, noch y bis Rot“. Bundeswerte werden nie rot.
+- **Grenzen** (Ziffern → Grenzen): je Grenze eine Ansicht für 03230, 35100, 35110, Psychosomatik der AOK Bayern, Video und Prüfzeit mit Praxis, Ärzten (eigenes Recht), acht Quartalen und Fundstelle.
 - **Zuschläge:** „Dazu kommt voraussichtlich“ schätzt, was KV und HÄVG selbst zusetzen (Vorhaltepauschale, NäPa, Laborbonus, 97009, HZV-Pauschalen), mit Rechenweg und Quelle je Posten, getrennt von den Summen der Statistik.
   Steht ein Betrag schon in der Datei, kommt er nicht noch einmal dazu. Fehlt eine Angabe, steht dort „Bitte eintragen“ statt eines geratenen Betrags.
 - **Vorhaltepauschale: 10 Voraussetzungen:** je Punkt Anteil, Schwelle und wie viel fehlt, dazu die vier Bereiche der 97009.
-- **Fachrichtung, HZV-Bundesland und KV:** vorbereitet sind Hausarzt und Bayern. Die Zuordnung der Ziffern zu Leistungen lässt sich ändern, alles andere steht unter „Sonstige“.
+- **Regelpakete:** Bund, KV und jeder HZV-Vertrag einzeln, passend zu Bundesland und Fach. Mitgeliefert sind Hausarzt (Bund), die KV Bayern und sechs bayerische HZV-Verträge. In anderen Ländern arbeiten nur die Bundesregeln, die HZV steht als Summe da. Die Zuordnung der Ziffern zu Leistungen lässt sich ändern, alles andere steht unter „Sonstige“.
 
 ## Was die Zahlen sagen und was nicht
 
@@ -22,9 +34,25 @@ Vergleicht die Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert
 - Beträge sind Summen laut Statistik, nicht der Auszahlungsbetrag: ohne Abzüge und Zuschläge der KV und ohne HZV-Grundpauschalen.
 - „Arztkontakte (0000)“ zählt Kontakte. Abgerechnet wird 0000 in der Regel nur einmal im Quartal; die Zahl der HZV-Patienten steht nicht in der Statistik.
 
+- Der Vergleich mit der Fachgruppe ist nur für Quartale genau, zu denen die PDFs der Prüfungsstelle da sind. Sonst ist er geschätzt und so bezeichnet. Ohne Farbe heißt: keine der bekannten Schwellen erreicht, nicht „sicher“.
+
 ## Datenschutz
 
-Gespeichert werden je Quartal, Bereich und Ziffer nur Anzahl und Summe und je Kürzel die Anzahl, dazu die eingetragenen Zahlen zum Quartal. Keine Patientendaten, nicht die Datei, keine LANR und BSNR. Zahlen je Benutzer sind ausgeschaltet (Leistungskontrolle von Beschäftigten); Beträge je Benutzer gibt es nicht.
+Aus den PDFs der Prüfungsstelle werden nur Zahlen übernommen. Name, Anschrift, LANR und BSNR werden weder gespeichert noch protokolliert, die Datei bleibt nur beim Einlesen im Arbeitsspeicher.
+
+Gespeichert werden je Quartal, Bereich und Ziffer nur Anzahl und Summe und je Kürzel die Anzahl, dazu die eingetragenen Zahlen zum Quartal. Keine Patientendaten, nicht die Datei, keine LANR und BSNR. Aus der Datensicherung kommen dieselben Summen und dazu Fall- und Patientenzahlen, verschlüsselt und nur vom gewählten Rechner; die Sicherung bleibt auf dem T2med-Server. Zahlen je Benutzer sind ausgeschaltet (Leistungskontrolle von Beschäftigten); Beträge je Benutzer gibt es nicht. Auch die Prüfzeit je Arzt ist ab Werk aus.
+
+Hinweise je Patient liegen in einer eigenen verschlüsselten Datei: Patientennummer, Ziffern, Tage und die Diagnosen, die eine Regel braucht, nur der letzte Stand. Keine Namen, die kommen erst bei der Anzeige aus dem Patientenverzeichnis. Gelöscht wird beim Ausschalten sofort und nach 30 Tagen ohne neue Lieferung; in der Datensicherung sind sie nicht.
+Eine Aufgabe, der Zähler und die Patientenkarte nennen weder Ziffer noch Grund.
+
+### Fenster „Offene Ziffern“
+
+Klick in T2med auf das GDT-Gerät „Offene Ziffern“ (Kürzel `PHAO`, reiner Hinweg): Der Agent zeigt am selben PC die Fragen zum Patienten, ohne Browser (`src/Fenster.php`, `core/client/starter/offen.go`, `docs/MODUL-SCHNITTSTELLE.md`). Ab Werk aus.
+
+- Nur wenn an diesem PC jemand mit dem Recht „Hinweise je Patient“ in Praxisherz angemeldet ist. Sonst steht dort „Bitte in Praxisherz anmelden“, ohne Patientendaten.
+- Zugeordnet wird nur über die Patientennummer. Passt das Geburtsdatum nicht dazu, bleibt das Fenster leer.
+- Der kurze Satz steht an der Regel im Paket (`kurz`, höchstens 60 Zeichen, ohne Diagnose), sonst der allgemeine Satz ihrer Art. Mit `nur_arzt` erscheint sie dort nicht.
+- Der Inhalt steht nur im Speicher, nie im Protokoll, und ist nach 60 Sekunden weg.
 
 ## Was man braucht
 
@@ -34,30 +62,56 @@ T2med mit Zugang zu den Statistiken. Für den Vergleich ein früheres Quartal, a
 
 1. Module → Auswertung installieren.
 2. Rechte unter Einrichtung → Benutzer und Gruppen vergeben.
-3. Auswertung → Einlesen: Dateien hineinziehen und beim ersten Mal Fachrichtung und Bundesland bestätigen.
-
-4. Einstellungen → Zuschläge der KV und HZV-Pauschalen ausfüllen, danach je Quartal Zuschläge → Zahlen zum Quartal.
+3. Auswertung → Einlesen: Dateien hineinziehen und beim ersten Mal die Fachrichtung bestätigen. Das Bundesland kommt aus Praxis → Öffnungszeiten.
+   Danach unter Einstellungen → Regelpakete die HZV-Verträge ansehen; vorgewählt sind die, die in Ihren Zahlen vorkommen.
+4. Ohne Dateien (freiwillig): Einlesen → Zahlen aus T2med und den Schritten dort folgen. Es braucht den Praxisherz-Agent und eine Zuordnungsdatei auf dem T2med-Server.
+5. Einstellungen → Zuschläge der KV und HZV-Pauschalen ausfüllen, danach je Quartal Zuschläge → Zahlen zum Quartal.
 
 Der Weg in T2med steht unter Hilfe → „Abrechnung auswerten“.
 
-## Regelstand pflegen
+## Regelpakete pflegen
 
-Beträge, Schwellen und Ziffern stehen in `pakete/regeln/<kv|hzv>-<Land>-<Fach>-<ab Quartal>.json`, je Posten mit Quelle und Sicherheit (belegt, Näherung, unsicher). Das Quartal der Statistik bestimmt den Stand.
-Für Quartale nach `geprueft_bis` rechnet das Modul weiter, warnt aber deutlich. Vor dem ersten Stand rechnet es nichts. Einmal im Quartal, sobald der neue EBM da ist:
+Alles, was sich mit Land, Vertrag oder Quartal ändert, steht in `pakete/`, nie im Programm:
 
-1. `php lib/regelstand.php` sagt, bis wann die Regeln geprüft sind.
-2. Die unter `quellen` genannten Seiten öffnen: EBM der KBV, Übersicht der Gebührenordnungspositionen und Honorarverteilungsmaßstab der KVB, Honoraranlagen der HZV-Verträge.
-3. Nichts geändert: nur `geprueft_bis` und `geprueft_am` weitersetzen. Geändert: Datei kopieren, `von` und den Dateinamen anpassen, Werte und Quellen ändern. Beträge und Schwellen alter Dateien nie ändern, sonst stimmen frühere Quartale nicht mehr.
+| Ordner | Inhalt |
+| --- | --- |
+| `bund/<fach>/` | EBM, GOÄ, Prüfzeiten, bundesweite Vergleichswerte |
+| `kv/<LAND>/<fach>/` | Ziffern, Zuschläge, Prüfschwellen (`pruefung`) und Vergleichswerte der KV |
+| `hzv/<LAND>/<vertrag>/<fach>/` | genau ein Vertrag: Namen und Beträge seiner Ziffern, Regeln, Pauschalen |
+
+Die Datei heißt nach dem ersten Quartal, für das sie gilt. Das Quartal der Statistik bestimmt den Stand. Eine Ziffer gilt nur mit ihrem Vertrag; fehlt etwas, springt nichts anderes ein. Aufbau, Felder und Beispiele: `docs/REGELPAKETE.md`.
+
+Für Quartale nach `geprueft_bis` rechnet das Modul weiter, warnt aber deutlich. Einmal im Quartal, sobald der neue EBM da ist:
+
+1. `php lib/regelstand.php` prüft alle Pakete und sagt, bis wann sie geprüft sind.
+2. Die unter `quellen` genannten Seiten öffnen: EBM der KBV, Gebührenordnung und Honorarverteilung der KV, Honoraranlage je HZV-Vertrag.
+3. Nichts geändert: nur `geprueft_bis` und `geprueft_am` weitersetzen. Geändert: neue Datei ab diesem Quartal, nur mit den geänderten Abschnitten. Beträge und Schwellen alter Dateien nie ändern, sonst stimmen frühere Quartale nicht mehr.
 4. `php lib/regelstand.php <alt.json> <neu.json>` zeigt jede Änderung. Diese Liste von einer zweiten Person gegen die Quellen lesen lassen.
-5. `php tests/regeln.php`, neue Version des Moduls, Release-Notiz.
+5. `php tests/pakete.php`, `php tests/regeln.php`, neue Version des Moduls, Release-Notiz.
 
-Nichts wird von selbst aus dem Internet geholt. Bis eine neue Version da ist, lassen sich einzelne Beträge in den Einstellungen ändern.
+Nichts wird aus dem Internet geholt. Bis eine neue Version da ist, lassen sich einzelne Beträge in den Einstellungen ändern. Vorbereitet, aber ohne Schlüssel und Abruf: signierte Pakete in `<daten>/pakete`.
+
+## Regeln der Hinweise pflegen
+
+Abschnitte je Paket: `regeln` (Fragen je Patient), `impfungen` (Suche nach offenen Impfungen), `neu` (noch nie abgerechnet), `letzte` (Ziffern, deren letzten Tag der Agent mitschickt, zusammen höchstens 40). Jede Frage bleibt eine Frage und hat eine Quelle.
+
+- Bedingungen in `wenn` stehen in `src/Patientenhinweise.php` (`WENN`); Unbekanntes lehnt das Modul ab. Beispiele: `serie` (Folgedosis fällig), `alter_monate_ab|_bis`, `alter_ueber_je_ziffer`, `tag_von|tag_bis`, `monate`, `abgerechnet_ueber`, Zeitraum `saison`.
+- Fehlt dem Agent eine Angabe (`braucht`), bleibt die Regel still und steht unter „Regeln“ mit dem Grund. Neue Ziffern in `letzte` wirken erst mit der nächsten Sicherung.
+- Wer in Listen, Suchen und bei Potenzialen fehlt, entscheidet nur `Patienten::auslassen()`. Zahlen je Gruppe liefert `Pruefliste::summen()`.
+- Nach jeder Änderung `php tests/hinweise.php` und `php tests/patienten.php`.
 
 ## Rechte
 
 | Recht | Wofür |
 | --- | --- |
-| Statistik der Abrechnung ansehen | Überblick, Ziffern und Zuschläge, Hinweise als geprüft vermerken |
-| Statistikdateien einlesen und entfernen | Einlesen |
+| Statistik der Abrechnung ansehen | Übersicht, Ziffern und Zuschläge, Excel und PDF, Hinweise als geprüft vermerken |
+| Geldbeträge der Praxis sehen | Eurobeträge auf allen Seiten und in Excel und PDF; ohne das Recht liefert sie der Server nicht aus |
+| Zahlen je Arzt sehen | Tabellen und Filter je Arzt; Prüfzeit je Arzt nur, wenn ein Admin sie eingeschaltet hat |
+| Statistikdateien einlesen und entfernen | Einlesen, Marken „vorher und nachher“, „Jetzt lesen“, Zahlen aus der Sicherung löschen |
+| Hinweise je Patient ansehen und erledigen | Patienten, Ziffernsuche, Listen, Hinweis an der Patientenkarte; Regeln nur ansehen |
 
-Beide sind für MFA nicht vorgegeben. Einstellungen ändern nur Administratoren.
+Wer schon „ansehen“ hatte, behält Beträge und Zahlen je Arzt; unter Benutzer und Gruppen fragt Praxisherz, ob das so bleiben soll. Alle fünf sind für MFA nicht vorgegeben. Einstellungen ändern und das Lesen der Sicherung einschalten dürfen nur Administratoren.
+
+## Haftung
+
+Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.

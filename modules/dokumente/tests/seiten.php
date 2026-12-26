@@ -102,6 +102,9 @@ check(str_contains($s, '/dokumente/seite/1/1.png') && str_contains($s, '/dokumen
 check(!str_contains($s, 'dk-akte-form') && !str_contains($s, 'neu lesen'), 'ohne T2med und KI keine Knöpfe dafür');
 $s = aufruf($dir, '/dokumente/seite/1/1.png', 'anna');
 check(code($s) === 200 && str_starts_with($s, "\x89PNG"), 'Seitenbild');
+$marke = '"' . substr(hash('sha256', (string)strstr($s, "\n#CODE=", true)), 0, 32) . '"';
+check(code($s304 = aufruf($dir, '/dokumente/seite/1/1.png', 'anna', null, ['HTTP_IF_NONE_MATCH' => $marke])) === 304 && !str_contains($s304, 'PNG')
+    && code(aufruf($dir, '/dokumente/seite/1/1.png', 'fred', null, ['HTTP_IF_NONE_MATCH' => $marke])) === 403, 'Seitenbild: unverändert nur nach Prüfung von Anmeldung und Recht');
 check(code(aufruf($dir, '/dokumente/seite/1/9.png', 'anna')) === 404 && code(aufruf($dir, '/dokumente/seite/7/1.png', 'anna')) === 404, 'fremde Seite');
 $s = aufruf($dir, '/dokumente/datei/1', 'anna');
 check(code($s) === 200 && str_starts_with($s, '%PDF-'), 'Herunterladen');

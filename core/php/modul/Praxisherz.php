@@ -2028,7 +2028,7 @@ final class PraxisherzGdt {
      * Ergebnis ohne vorherigen Auftrag: Patient braucht mindestens Nummer, Nachname, für den Device Flow auch Vorname und Geburtsdatum. Mit
      * „ohne Aufruf“ (Device Flow) geht es zuerst darüber, sonst als GDT-Datei – die Kette PraxisherzRueckweg ohne FHIR-Kontext. Liefert die
      * Kennung der Datei („fhir-…“, wenn alles über den Device Flow ging).
-     * $platz: Arbeitsplatz, dessen Agent die Datei schreibt ('' = der nächste Agent, der fragt).
+     * $platz: Arbeitsplatz, dessen Agent die Datei schreibt ('' = nur, wenn die Praxis genau einen Arbeitsplatz mit Agent hat; sonst bleibt sie liegen und wird gemeldet).
      */
     public static function senden(PraxisherzModul $k, string $aktion, array $patient, string $text, string $pdf = '', string $titel = '', string $platz = '', ?int $jetzt = null): string {
         if (!self::an($k)) throw new RuntimeException('GDT ist für dieses Modul ausgeschaltet (Einrichtung → T2med → Zugang je Modul).');
@@ -2061,7 +2061,7 @@ final class PraxisherzGdt {
         if (!preg_match('/^[1-9][0-9]{0,11}$/D', $nr)) throw new RuntimeException('Ohne Patientennummer geht nichts per GDT an T2med.');
         if (!preg_match('/^[a-z][a-z0-9-]{0,30}$/D', $aktion)) $aktion = $k->id;
         if (!preg_match('/^([0-9a-f]{16})?$/D', $platz)) $platz = '';
-        // Ohne Angabe: an den PC, an dem die Person gerade arbeitet (Seitenaufruf); im Hintergrund an den nächsten Agent, der fragt.
+        // Ohne Angabe: an den PC, an dem die Person gerade arbeitet (Seitenaufruf); im Hintergrund nur, wenn es genau einen Arbeitsplatz gibt (Arbeitsplaetze::gdtErgebnisse).
         if ($platz === '' && preg_match('/^[0-9a-f]{16}$/D', (string)($k->arbeitsplatz()['id'] ?? ''))) $platz = (string)$k->arbeitsplatz()['id'];
         $text = mb_substr(trim((string)preg_replace('/\r\n?/', "\n", $text)), 0, self::TEXT_MAX);
         if (strlen($pdf) > self::PDF_MAX) throw new RuntimeException('Das PDF ist für GDT zu groß (höchstens 8 MB).');
@@ -2502,9 +2502,9 @@ final class PraxisherzRueckweg {
             if ((string)($t['gdt']['pdf'] ?? '') !== '') $pdf = (string)$t['gdt']['pdf'];
         }
         $d = PraxisherzGdt::istKontext($kontext) ? PraxisherzGdt::holen((string)($a['daten'] ?? ''), $kontext, $jetzt) : null;
-        if ($d !== null) [$aktion, $platz] = [(string)$d['aktion'], (string)($d['platz'] ?? '')];
-        else {
-            $aktion = (string)($a['aktion'] ?? $k->id);
+        $aktion = $d !== null ? (string)$d['aktion'] : (string)($a['aktion'] ?? $k->id);
+        $platz = $d !== null ? (string)($d['platz'] ?? '') : '';
+        if ($platz === '') {        // auch ein Auftrag ohne erkannten PC geht nie an irgendeinen
             $platz = $a['platz'] ?? PraxisherzGdt::platzHier($k);
             if ($platz instanceof \Closure) $platz = $platz();
             $platz = (string)$platz;

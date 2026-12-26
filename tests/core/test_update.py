@@ -539,6 +539,7 @@ class Updater(Umgebung):
         self.assertEqual(self.status()['state'], 'done', self.status())
         self.assertEqual(self.current(), '0.3.0')
         self.assertEqual(self.data(), 'daten 0.3.0')
+        self.assertRegex((self.t / 'daten' / 'wiederhergestellt').read_text(), r'^\d+\n$', 'ältere Daten: Der Recall wartet auf die Bestätigung')
         self.request({'action': 'zurueck', 'version': '0.2.0'})
         self.assertIn('nicht aufbewahrt', self.status()['message'])
 

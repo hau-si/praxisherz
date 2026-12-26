@@ -2077,7 +2077,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   window.Praxisherz.patient = (function () {
     // Der gewählte Patient bleibt im Tab, bis ein anderer gewählt oder er entfernt wird (Wunsch des Nutzers 21.12.2026) – auch über Reiter- und
     // Modulwechsel. Mit T2med-Zugang gilt er 4 Stunden; danach bleibt derselbe Patient ohne Zugang gewählt (ersatz). Nach 12 Stunden ist Schluss.
-    var KEY = 'ph-patient', DAUER = 4 * 3600 * 1000, TAG = 12 * 3600 * 1000;
+    var KEY = 'ph-patient', FRISCH = 'ph-patient-frisch', DAUER = 4 * 3600 * 1000, TAG = 12 * 3600 * 1000;
     function neueId() { return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
     /** Geburtsdatum immer als JJJJ-MM-TT (manche Module kennen es nur als TT.MM.JJJJ). */
     function iso(t) { var m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(String(t || '').trim()); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : String(t || ''); }
@@ -2100,8 +2100,18 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
         name: String(d.name || '').slice(0, 120), vorname: String(d.vorname || '').slice(0, 80), nachname: String(d.nachname || '').slice(0, 80),
         geburtsdatum: iso(d.geburtsdatum).slice(0, 10), nummer: String(d.nummer || '').slice(0, 12), geschlecht: geschlecht(d.geschlecht) };
       if (d.gdt) p.gdt = true;      // Aufruf per GDT: ohne Zugang zu T2med (Kontaktdaten lassen sich dort nicht ändern)
-      try { sessionStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* ohne sessionStorage */ }
+      // „frisch“: Die nächste Anfrage der Patientenkarte sagt der Basis einmal, dass dieser Patient gerade aus T2med kam (Fenster „Offene Ziffern“)
+      try { sessionStorage.setItem(KEY, JSON.stringify(p)); if (p.nummer) sessionStorage.setItem(FRISCH, JSON.stringify({ nummer: p.nummer.replace(/^0+/, ''), zeit: Date.now() })); } catch (e) { /* ohne sessionStorage */ }
       return id;
+    }
+    /** Kam dieser Patient gerade aus T2med? Gilt einmal und höchstens 30 Sekunden. */
+    function frisch(nummer) {
+      try {
+        var f = JSON.parse(sessionStorage.getItem(FRISCH) || 'null');
+        if (!f || !nummer || f.nummer !== String(nummer).replace(/^0+/, '')) return false;
+        sessionStorage.removeItem(FRISCH);
+        return Date.now() - Number(f.zeit) < 30000;
+      } catch (e) { return false; }
     }
     function vergessen() { try { sessionStorage.removeItem(KEY); } catch (e) { /* ohne sessionStorage */ } }
     /**
@@ -2189,11 +2199,11 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       try {
         for (var i = sessionStorage.length - 1; i >= 0; i--) {
           var k = sessionStorage.key(i) || '';
-          if (/^(ph-patient|sg-patient|sg-zurueck|so-ph|fb-patient|sc-patient|sc-geri|tf-ph|ph-zeile|ph-rueck|ks-patient|ks-manual|praxisherz\.eingaben|ph-login)$|^ks-(auswahl|start)-/.test(k)) sessionStorage.removeItem(k);
+          if (/^(ph-patient(-frisch)?|sg-patient|sg-zurueck|so-ph|fb-patient|sc-patient|sc-geri|tf-ph|ph-zeile|ph-rueck|ks-patient|ks-manual|praxisherz\.eingaben|ph-login)$|^ks-(auswahl|start)-/.test(k)) sessionStorage.removeItem(k);
         }
       } catch (e) { /* ohne sessionStorage */ }
     }
-    return { lesen: lesen, merken: merken, vergessen: vergessen, gilt: gilt, holen: holen, waehlen: waehlen, oeffnen: oeffnen, derselbe: derselbe, geschlechtMerken: geschlechtMerken, alleVergessen: alleVergessen };
+    return { lesen: lesen, merken: merken, frisch: frisch, vergessen: vergessen, gilt: gilt, holen: holen, waehlen: waehlen, oeffnen: oeffnen, derselbe: derselbe, geschlechtMerken: geschlechtMerken, alleVergessen: alleVergessen };
   })();
   // Datenschutz: Der Patient steht nur im sessionStorage dieses Tabs und verschwindet auf der Anmeldeseite (Abmelden, „Benutzer wechseln“, Abmeldung bei
   // Untätigkeit) und sobald eine andere Person angemeldet ist. Läuft vor den Skripten der Module (core.js steht im Kopf an erster Stelle).
@@ -2657,16 +2667,16 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['schloss', ['schutz', 'sicherheit', 'sperren', 'gesperrt']],
     ['wartet', ['zeitmodell']],
     ['uhr', ['zeiterfassung', 'zeitfenster', 'öffnungszeit', 'liegen zurück', '^zeiten ']],
-    ['glocke', ['erinner', 'vormerk', 'benachrichtig', '^töne ']],
+    ['glocke', ['erinner', 'vormerk', 'benachrichtig', '^töne ', '^hinweise ']],
     ['reise', ['urlaub']],
     ['flagge', ['verpasst']],
     ['kalender', ['plan ', 'termin']],
-    ['liste', ['anlässe']],
+    ['liste', ['anlässe', 'ziffergruppen']],
     ['sono-schilddruese', ['tirads']],
     ['tabelle', ['buchhaltung', 'messwert', 'rechner', 'beträge']],
     ['team', ['benutzer', 'personen', 'funktionen', 'bewerbung', 'rufgruppen']],
     ['verlauf', ['protokoll', 'zustand', 'eingelesene']],
-    ['statistik', ['auswertung', 'scores', 'statistik']],
+    ['statistik', ['auswertung', 'scores', 'statistik', '^übersicht']],
     ['stern', ['bewert']],
     ['etikett', ['benennung']],
     ['filter', ['regeln']],
@@ -2678,7 +2688,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['warnung', ['notfall']],
     ['thermometer', ['kühlschr']],
     ['geraet', ['gerät']],
-    ['arztpraxis', ['google', 'praxis und', 'fachrichtung']],
+    ['arztpraxis', ['google', 'praxis und', 'zur praxis', 'fachrichtung', 'regelpaket']],
     ['senden', ['versand']],
     ['link', ['feste links', 'direktlinks', 'verbindung', 'briefkasten']],
     ['dokument', ['fortbildung', 'nachweis']],
@@ -3618,7 +3628,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   window.Praxisherz = window.Praxisherz || {};
   // „Einstellungen → …“: Seite und Anker
   var MODUL = {
-    '/auswertung': ['/auswertung/einstellungen', {'Fachrichtung und HZV': 'paket', 'Zuschläge der KV': 'zuschlaege', 'HZV-Pauschalen': 'hzvpauschalen', 'Beträge und Regelstand': 'betraege', 'Hinweise': 'hinweise', 'Ärzte und Benutzer': 'personen', 'Ziffergruppen': 'gruppen', 'Aufbewahrung': 'aufbewahrung'}],
+    '/auswertung': ['/auswertung/einstellungen', {'Regelpakete': 'paket', 'Zuschläge der KV': 'zuschlaege', 'HZV-Pauschalen': 'hzvpauschalen', 'Beträge und Regelstand': 'betraege', 'Hinweise': 'hinweise', 'Nächste Termine': 'termine', 'Ärzte und Benutzer': 'personen', 'Ziffergruppen': 'gruppen', 'Aufbewahrung': 'aufbewahrung'}],
     '/kasse': ['/kasse/einstellungen', {'Überblick': 'g-ueberblick', 'Bezahlen': 'g-bezahlen', 'Zahlungsart und Ablauf': 's-ablauf', 'SumUp': 's-sumup', 'Höchstbetrag': 's-app', 'Überweisung': 's-bank', 'Drucken': 'g-drucken', 'Was gedruckt wird': 's-drucken', 'Praxisdrucker': 's-office_printing', 'Bondrucker': 's-printing', 'Rechnungen aus T2med': 'g-rechnungen', 'Rechnungen übernehmen': 's-invoice_inbox', 'Rechnungseingang': 's-inbox-list', 'Rechnungsvorlagen': 's-vorlagen', 'In die Akte': 'g-akte', 'Eigene Rechnungen': 'g-eigene', 'Umsatzsteuer': 's-tax', 'Rechnungsnummern': 's-numbers', 'Beleg': 's-practice', 'Ablage im Netzwerkordner': 's-invoice_export', 'Versand': 'g-versand', 'E-Mail-Versand': 's-mail', 'Rechnungsversand': 's-versand', 'Letterxpress': 's-letterxpress', 'Buchhaltung': 'g-buchhaltung'}],
     '/personal': ['/personal/einstellungen', {'Arbeitszeit': 'g-arbeitszeit', 'Zeiterfassung': 'zeit', 'Zeitmodelle': 'zeitmodelle', 'Stundenkonto': 'stundenkonto', 'Urlaub': 'urlaub', 'Urlaubssperren': 'urlaubssperren', 'Dienstplan': 'dienstplan', 'Arbeitsplätze und Lücken': 'dienst-luecken', 'Mindestbesetzung': 'mindestbesetzung', 'Musterwochen': 'musterwochen', 'Gehalt': 'g-gehalt', 'Rechner': 'rechner', 'Tarif': 'tarif', 'Fortbildungen': 'arten', 'Checklisten': 'checklisten', 'Erinnerungen': 'erinnerungen', 'Verbandbuch': 'verbandbuch', 'Aufbewahrung': 'aufbewahrung'}],
     '/fragebogen': ['/fragebogen/einstellungen', {'Ausfüllen': 'g-ausfuellen', 'Briefkasten': 'briefkasten', 'Tablets': 'tablets', 'Schutz und Gültigkeit': 'schutz', 'Feste Links': 'feste', 'In die Akte': 'g-akte', 'Automatisch ablegen': 'ablage', 'Neue Kontaktdaten': 'kontaktdaten', 'Kürzel in T2med': 'eintraege', 'Einwilligung': 'einwilligung', 'Scores': 'scores', 'Aufbewahrung': 'aufbewahrung'}],
@@ -3880,7 +3890,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     var schluessel = JSON.stringify([k.wer, k.von, k.vorgang]), s = speicher[schluessel];
     if (s && Date.now() - s.zeit < FRISCH) return s;
     s = speicher[schluessel] = { zeit: Date.now(), fertig: null };
-    s.lauf = schicken('/patienten/karte', { modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer }, '', true).then(function (basis) {
+    s.lauf = schicken('/patienten/karte', { modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer, frisch: !!(k.wer && P.patient && P.patient.frisch) && P.patient.frisch(k.wer.nummer) || undefined }, '', true).then(function (basis) {
       var stand = { verzeichnis: basis.verzeichnis || null, aufnehmen: basis.aufnehmen === true, pruefgeraet: basis.pruefgeraet || '', module: [], da: [], fehlt: [], wartet: (k.wer ? basis.module || [] : []).map(function (m) { return m.name; }) };
       s.stand = stand;
       return Promise.all((k.wer ? basis.module || [] : []).map(function (m) {
@@ -4331,7 +4341,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
    */
   function versicherungTeil(karte, k, stand, box, fokus) {
     var v = stand.verzeichnis, was = karte.phKarte, zeile = namenszeile(karte), arten = { gesetzlich: 'Gesetzlich', hzv: 'HZV', privat: 'Privat' };
-    Array.prototype.forEach.call(karte.querySelectorAll('.pk-vers, .pk-versicherung'), function (e) { e.remove(); });
+    Array.prototype.forEach.call(karte.querySelectorAll('.pk-vers, .pk-versicherung, .pk-lage'), function (e) { e.remove(); });
     Object.keys(arten).forEach(function (a) { karte.classList.toggle('v-' + a, !!v && v.versicherung === a); });
     if (!v || !('versicherung' in v) || !zeile) return;
     var art = arten[v.versicherung] || '', b = el('button', 'pk-vers' + (art ? '' : ' q'), art || '?'), feld = el('div', 'pk-feld pk-versicherung'), melden = el('p', 'pk-stand schlecht');
@@ -4353,6 +4363,8 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       feld.appendChild(w);
     });
     feld.appendChild(melden); feldRein(box, feld); klappen(karte, b, feld, box); if (art) zeile.appendChild(b); else zeile.insertBefore(b, zeile.firstChild);
+    // verstorben, HZV nur in Vertretung oder nur „zuletzt bestätigt“
+    (v.lage || []).forEach(function (x) { var m = el('span', 'tag pk-lage ' + x.stufe, x.kurz); m.title = x.text; zeile.appendChild(m); });
     if (fokus && !schreibt()) b.focus({ preventScroll: true });
   }
   /**

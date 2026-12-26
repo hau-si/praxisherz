@@ -10,7 +10,7 @@ final class InboxOverview {
         $items = [];
         foreach ($db->query('SELECT * FROM invoice_inbox ORDER BY received_at DESC LIMIT 30')->fetchAll() as $row) {
             $pay = $db->one("SELECT payment_status FROM payments WHERE t2med_invoice=? AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL ORDER BY created_at DESC LIMIT 1", [$row['invoice_number']]);
-            $status = $pay ? ($pay['payment_status'] === 'successful' ? 'bezahlt' : 'am Terminal') : ($row['superseded_at'] ? 'ersetzt' : ($row['received_at'] < $limit ? 'abgelaufen' : 'offen'));
+            $status = $pay ? ($pay['payment_status'] === 'successful' ? 'bezahlt' : 'am Terminal') : ($row['superseded_at'] ? 'ersetzt' : ($row['t2med_bezahlt'] !== null ? 'bezahlt laut T2med' : ($row['received_at'] < $limit ? 'abgelaufen' : 'offen')));
             $items[] = ['id' => $row['id'], 'number' => $row['invoice_number'], 'invoice_date' => $row['invoice_date'], 'amount_cents' => (int)$row['amount_cents'],
                 'received_at' => (int)$row['received_at'], 'status' => $status, 'patient' => $row['patient_name'], 'birthdate' => $row['patient_birthdate'],
                 'parked' => $row['parked_at'] !== null, 'transfer' => $row['transfer_at'] !== null, 'printed' => $row['printed_at'] !== null,

@@ -274,8 +274,18 @@ async function oeffnen(invoice, aktion) {
 async function marke(invoice, tag, an) {
   try { await api('inbox_tag', {invoice_id: invoice.id, tag, on: an}); await liste(); } catch (error) { meldung(error.message); }
 }
+const lautT2med = item => 'bezahlt laut T2med' + (item.laut_t2med ? ' am ' + item.laut_t2med.split('-').reverse().join('.') : '');
+/** Von selbst abgehakt, weil T2med die Rechnung als bezahlt führt: nur ein Vermerk, mit einem Klick zurück. */
+function detailT2med(item) {
+  const box = $('detail'); box.replaceChildren(el('h2', 'T2med-Rechnung ' + item.number), el('p', (item.patient || 'Patient') + ' · ' + euro(item.amount_cents)), el('p', lautT2med(item).replace(/^b/, 'B') + '. Das Geld ist in T2med gebucht und zählt hier nicht als Einnahme.', 'muted'));
+  const aktionen = el('div', '', 'actions'), k = el('button', '', 'secondary mit-icon'); k.type = 'button'; k.append(sym('rueckgaengig'), 'Doch offen');
+  if (item.pdf) { const a = el('a', 'Rechnung (PDF)', 'button secondary'); a.href = BASE + 'beleg.php?e=' + encodeURIComponent(item.id); a.target = '_blank'; a.rel = 'noopener'; aktionen.append(a); }
+  k.onclick = async () => { k.disabled = true; try { const j = await api('t2med_doch_offen', {invoice_id: item.id}); meldung(j.message, true); } catch (error) { meldung(error.message); } await liste(); if (aktiv === item.id) frei(); };
+  aktionen.append(k); box.append(aktionen);
+}
 function detail(item) {
   handyAuf(); aktiv = item.id; ansicht = null; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
+  if (item.laut_t2med !== undefined) { detailT2med(item); anzeigen(); return; }
   const pdf = BASE + 'beleg.php?p=' + encodeURIComponent(item.id);
   box.append(el('h2', (item.t2med ? 'T2med-Rechnung ' : 'Rechnung ') + item.number), el('p', (item.patient || 'Patient') + ' · ' + euro(item.amount_cents) + ' · ' + (ART[item.method] || item.method)));
   box.append(el('p', (item.open_transfer ? 'Überweisung offen seit ' : item.bezahlt ? 'Bezahlt am ' : 'Ausgestellt am ') + new Date(item.at * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', ...(item.nur_tag ? {} : {hour: '2-digit', minute: '2-digit'})}), 'muted'));
@@ -409,8 +419,9 @@ function versandLeiste() {
 function zeileErledigt(item) {
   const box = el('div', '', 'vg-zeile ' + (item.storno ? 'rot' : item.open_transfer ? 'gelb' : 'grau') + (item.id === aktiv ? ' aktiv' : '')); box.dataset.id = item.id;
   const marken = el('span', '', 'vg-marken');
-  marken.append(mitSymbol(el('span', item.open_transfer ? 'Überweisung offen' : ART[item.method] || item.method, item.open_transfer ? 'tag warn' : 'tag ok'), ZAHL_SYMBOL[item.method]));
-  if (item.t2med) marken.append(el('span', 'T2med', 'tag info'));
+  if (item.laut_t2med !== undefined) marken.append(el('span', lautT2med(item), 'tag ok'));
+  else marken.append(mitSymbol(el('span', item.open_transfer ? 'Überweisung offen' : ART[item.method] || item.method, item.open_transfer ? 'tag warn' : 'tag ok'), ZAHL_SYMBOL[item.method]));
+  if (item.t2med && item.laut_t2med === undefined) marken.append(el('span', 'T2med', 'tag info'));
   if (item.storno) marken.append(el('span', 'storniert · ' + item.storno.number, 'tag err'));
   const fuss = el('div', '', 'vg-fuss'); fuss.append(marken);
   box.append(zeilenKopf(item, () => detail(item)), fuss); return box;

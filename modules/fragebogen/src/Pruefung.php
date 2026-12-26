@@ -12,7 +12,7 @@ namespace PraxisherzFragebogen;
  */
 final class Pruefung {
     /** Nur diese Dateien darf eine Seite des Briefkastens laden. */
-    public const SKRIPTE = ['formular.js', 'bewertung.js', 'tablet.js', 'daten.js', 'pq.js'];
+    public const SKRIPTE = ['formular.js', 'bewertung.js', 'tablet.js', 'daten.js', 'pq.js', 'abmelden.js'];
     public const STILE = ['formular.css', 'tablet.css', 'daten.css'];
     public const ABSTAND_MIN = 1200;   // Sekunden bis zur nächsten Prüfung (zufällig dazwischen)
     public const ABSTAND_MAX = 5400;
@@ -89,6 +89,13 @@ final class Pruefung {
         // „Stimmen Ihre Daten?“ (Tablet) gibt es erst in neueren Fassungen des Briefkastens: der letzte Abgleich sagt, ob sie da ist.
         if (Daten::moeglich()) $seiten['d'] = $basis . '/d/' . substr($zufall(), 0, 22);
         if (FesteLinks::moeglich()) $seiten['n'] = $basis . '/n/' . bin2hex(random_bytes(6));
+        // Abmeldeseite der Erinnerungen: ab der Fassung, zu der es eine Prüfsumme gibt
+        if (isset((self::soll()[Postfach::fassung()] ?? [])['abmelden.js'])) $seiten['a'] = $basis . '/a/' . substr($zufall(), 0, 22);
+        // Zeigt die Subdomain auf den Ordner über „public“, stehen Dateien im Netz, die niemanden etwas angehen. „VERSION“ liegt dort und ist sonst nie abrufbar.
+        foreach (array_unique([$ordner, (string)preg_replace('#/public$#D', '', $ordner)]) as $o) {
+            $a = self::holen($ursprung . $o . '/VERSION', $kennung, 4096);
+            if ($a !== null && $a['code'] === 200 && preg_match('/^\d+\.\d+\.\d+[A-Za-z0-9.-]{0,20}\s*$/D', $a['text'])) $abweichend[] = 'Ordner des Briefkastens offen im Internet (die Subdomain muss auf „briefkasten/public“ zeigen)';
+        }
         foreach ($seiten as $art => $url) {
             $a = self::holen($url, $kennung, self::SEITE_MAX);
             if ($a === null || $a['code'] !== 200) return self::ergebnis('fehler', 'Der Briefkasten ist für die Prüfung nicht erreichbar' . ($a ? ' (Antwort ' . $a['code'] . ')' : '') . '.');

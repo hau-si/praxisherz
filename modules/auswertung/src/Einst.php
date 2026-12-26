@@ -49,27 +49,42 @@ final class Einst {
         self::setzen('personen', $aus);
     }
 
-    /** Gewähltes Paket ('' = andere/keine); null = noch nie gefragt. */
+    // ---- Fachrichtung, Bundesland, Verträge
+    /** Gewählte Fachrichtung ('' = andere); null = noch nie gefragt. */
     public static function fach(): ?string { $w = self::lesen('fach'); return is_string($w) ? $w : null; }
-    public static function hzv(): ?string { $w = self::lesen('hzv'); return is_string($w) ? $w : null; }
-    /** Land der KV; ohne eigene Angabe das der HZV, denn deren Verträge gibt es nur dort. '' = andere */
-    public static function kv(): ?string { $w = self::lesen('kv'); return is_string($w) ? $w : (isset(Regelstand::laender()[(string)self::hzv()]) ? self::hzv() : null); }
-    public static function gefragt(): bool { return self::fach() !== null && self::hzv() !== null; }
-
-    public static function paketeSetzen(string $fach, string $hzv, ?string $kv = null): void {
-        if ($fach !== '' && !isset(Pakete::liste('fach')[$fach])) throw new \InvalidArgumentException('Bitte eine Fachrichtung aus der Liste wählen.');
-        if ($hzv !== '' && !isset(Pakete::liste('hzv')[$hzv])) throw new \InvalidArgumentException('Bitte ein Bundesland aus der Liste wählen.');
-        if ($kv !== null && $kv !== '' && !isset(Regelstand::laender()[$kv])) throw new \InvalidArgumentException('Bitte eine KV aus der Liste wählen.');
-        if ($kv !== null) self::setzen('kv', $kv);
-        self::setzen('fach', $fach); self::setzen('hzv', $hzv);
+    public static function fachSetzen(string $fach): void {
+        if ($fach !== '' && !isset(Pakete::faecher()[$fach])) throw new \InvalidArgumentException('Bitte eine Fachrichtung aus der Liste wählen.');
+        self::setzen('fach', $fach);
     }
+    public static function gefragt(): bool { return self::fach() !== null; }
 
-    /**
-     * Bundesland für die HZV vorschlagen. Die Basis gibt an Module nur die Feiertage weiter, nicht das Land: Heilige Drei Könige und Mariä Himmelfahrt zusammen gibt es unter den
-     * Ländern, für die es ein Paket gibt, nur in Bayern. Nur ein Vorschlag, bestätigt wird er in der Praxis.
-     */
-    public static function landVorschlag(\PraxisherzModul $k): string {
-        $namen = array_column(array_filter((array)(((array)$k->verbindung('zeiten'))['feiertage']['tage'] ?? []), 'is_array'), 'name');
-        return in_array('Heilige Drei Könige', $namen, true) && in_array('Mariä Himmelfahrt', $namen, true) && isset(Pakete::liste('hzv')['BY']) ? 'BY' : '';
+    /** Bundesland der Praxis wie bei den Feiertagen (Praxis → Öffnungszeiten); null = noch nicht bekannt */
+    public static function land(): ?string { $w = self::lesen('land'); return is_array($w) ? (string)$w['id'] : null; }
+    public static function landName(): string { return (string)(self::lesen('land')['name'] ?? ''); }
+    /** Was die Basis zurzeit meldet. @return array{id:string, name:string}|null */
+    public static function landBasis(\PraxisherzModul $k): ?array {
+        $f = ((array)$k->verbindung('zeiten'))['feiertage'] ?? null; $id = is_array($f) ? ($f['land'] ?? '') : '';
+        return is_string($id) && preg_match('/^[A-Z]{2}$/D', $id) === 1 ? ['id' => $id, 'name' => is_string($f['land_name'] ?? null) ? mb_substr($f['land_name'], 0, 40) : $id] : null;
+    }
+    /** Beim ersten Mal übernehmen; ein anderes Land später erst nach Rückfrage (landSetzen). @return array{id:string, name:string}|null das abweichende Land */
+    public static function landAbgleichen(\PraxisherzModul $k): ?array {
+        $neu = self::landBasis($k); $alt = self::lesen('land');
+        if ($neu === null || $neu === $alt) return null;
+        if ($alt === null || $neu['id'] === $alt['id']) { self::setzen('land', $neu); return null; }
+        return $neu;
+    }
+    /** Die Wahl der Verträge bleibt je Land gespeichert: Wer zurückwechselt, findet sie wieder. */
+    public static function landSetzen(\PraxisherzModul $k): void { self::setzen('land', self::landBasis($k) ?? throw new \InvalidArgumentException('Unter Praxis → Öffnungszeiten ist noch kein Bundesland eingetragen.')); }
+
+    /** Benutzte HZV-Verträge dieses Landes. Solange niemand gewählt hat, alle, die es gibt: Wo kein Patient eingeschrieben ist, ändert das nichts. @return list<string> */
+    public static function vertraege(): array {
+        $da = array_map('strval', array_keys(Pakete::vertraege((string)self::land(), (string)self::fach()))); $w = $da ? self::lesen('vertraege', [])[(string)self::land()] ?? null : null;
+        return is_array($w) ? array_values(array_intersect($da, $w)) : $da;
+    }
+    public static function vertraegeGewaehlt(): bool { return isset(self::lesen('vertraege', [])[(string)self::land()]); }
+    /** @param array<mixed> $wahl */
+    public static function vertraegeSetzen(array $wahl): void {
+        $l = (string)self::land(); $da = Pakete::vertraege($l, (string)self::fach()); if (!$da) throw new \InvalidArgumentException('Für dieses Bundesland gibt es noch kein HZV-Paket.');
+        self::setzen('vertraege', [$l => array_values(array_filter(array_map('strval', array_keys($da)), static fn(string $v): bool => in_array($v, $wahl, true)))] + (array)self::lesen('vertraege', []));
     }
 }

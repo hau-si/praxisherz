@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.221
+
+- **Braucht die Basis ab 0.22.0-beta.497:** zuerst die Basis aktualisieren.
+- Nach draußen gewählt wird nur eine reine Rufnummer; die Sperren für Ausland und Sonderrufnummern prüfen immer die ganze Nummer.
+- Das Telefonbuch am Tischtelefon nimmt höchstens 30 Suchen je Minute an.
+- Aufrufe vom PC (Suche, Anrufer, Akte) gelten nur für einen verbundenen PC. Kommt „Dieser Rechner ist gerade nicht mit Praxisherz verbunden“, prüfen Sie bitte dort den Praxisherz-Agent.
+- Anhänge, die der Virenschutz nicht prüfen konnte, sind am Anliegen gekennzeichnet.
+- Wählen mit einer Testanlage geprüft, nicht mit echten Telefonen, echter Leitung oder auf der VM.
+
 ## 0.1.0-beta.220
 
 - **Hausbesuch in die Akte:** schreibt die Dokumentation eines Hausbesuchs nach T2med: nach einem Aufruf aus der Akte, ohne Aufruf nur mit Freigabe, oder über GDT. Dieselbe Dokumentation wird nie zweimal geschrieben; bei unklarem Ausgang fragt die Seite nach.

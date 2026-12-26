@@ -104,10 +104,18 @@ foreach ($eintrag in @(@('S-1-5-18', 'FullControl'), @('S-1-5-32-544', 'FullCont
 $agentDatei = Join-Path $daten 'agent.json'
 Get-ChildItem -LiteralPath $daten -Force | ForEach-Object {
     if ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) { $_.Delete(); return }
+    # T2med-Sicherung lesen (sicherung-…, eingespielt mit --sicherung-einrichten): gilt nur, wenn ein Administrator es angelegt hat.
+    if ($_.Name -like 'sicherung-*') {
+        $wem = try { (Get-Acl -LiteralPath $_.FullName).GetOwner([System.Security.Principal.SecurityIdentifier]).Value } catch { '' }
+        if ($wem -ne 'S-1-5-32-544' -and $wem -ne 'S-1-5-18') {
+            if ($_.PSIsContainer) { [IO.Directory]::Delete($_.FullName, $true) } else { $_.Delete() }  # folgt keinen Verknüpfungen
+            return
+        }
+    }
     & icacls.exe $_.FullName /setowner '*S-1-5-32-544' /T /C /L /Q | Out-Null
     # Der Zugang des Agents behält seine engeren Rechte (nur System und Administratoren); alles andere erbt wieder vom Ordner.
     # Ebenso der Ordner „anstoss“ (dort dürfen Benutzer für „Drucker prüfen“ eine leere Datei ablegen).
-    if ($_.FullName -ne $agentDatei -and $_.Name -ne 'anstoss') { & icacls.exe $_.FullName /reset /T /C /L /Q | Out-Null }
+    if ($_.FullName -ne $agentDatei -and $_.Name -ne 'anstoss' -and $_.Name -notlike 'sicherung-*') { & icacls.exe $_.FullName /reset /T /C /L /Q | Out-Null }
 }
 $besitzer = (Get-Acl -LiteralPath $daten).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
 if ($besitzer -ne 'S-1-5-32-544' -and $besitzer -ne 'S-1-5-18') { throw 'Die Zugriffsrechte des Datenordners ließen sich nicht setzen.' }
@@ -212,7 +220,8 @@ Say 'läuft' 'Praxisherz-Agent (Drucker richtet er in den nächsten Minuten selb
 Start-Process -FilePath $exe -ArgumentList '--tray' | Out-Null  # läuft es schon, beendet sich der zweite Start sofort
 Say 'läuft' 'Symbol in der Taskleiste (bei ausgeblendeten Symbolen über den Pfeil neben der Uhr)'
 Write-Host ''
-Write-Host 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden; künftig aktualisiert sich alles selbst.'
+if (Test-Path -LiteralPath (Join-Path $daten 'sicherung-zuordnung.json')) { Write-Host 'Eingerichtet. Dieser Rechner liest die T2med-Sicherung: Der Agent aktualisiert sich hier nicht selbst, dafür dieses Paket erneut ausführen.' }
+else { Write-Host 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden; künftig aktualisiert sich alles selbst.' }
 Write-Host 'Für „Akte öffnen“: in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei C:\Praxisherz\GDT\AUFRUFi.gdt eintragen.'
 try { Stop-Transcript | Out-Null } catch { }
 Read-Host 'Zum Schließen die Eingabetaste drücken'

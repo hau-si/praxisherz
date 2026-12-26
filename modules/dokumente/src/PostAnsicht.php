@@ -69,7 +69,9 @@ final class PostAnsicht {
         $v = Virenscan::stand();
         $s = Spamfilter::stand();
         $viren = $art === '' ? '<span class="tag">nicht eingerichtet</span> Gefährliche Dateiarten werden trotzdem nie angenommen. Ein Admin richtet den Virenschutz mit einem Klick ein: <a href="/verwaltung/sicherheit?bereich=viren">Einrichtung → Sicherheit → Virenschutz</a>.'
-            : '<span class="tag ok">aktiv</span> ' . ($art === 'dienst' ? 'ClamAV prüft jeden Anhang.' : 'ClamAV prüft jeden Anhang (ohne den Dienst dauert das je Datei bis zu einer halben Minute).')
+            : (Virenscan::gestoertSeit() > 0 ? '<span class="tag err">antwortet nicht</span> Seit ' . dk_h(date('d.m.Y H:i', Virenscan::gestoertSeit()))
+                . ' gelingt die Prüfung nicht. Anhänge warten bis zu ' . intdiv(Virenscan::WARTEN, 60) . ' Minuten im Postfach und kommen danach mit dem Hinweis „nicht auf Viren geprüft“. Prüfen unter <a href="/verwaltung/sicherheit?bereich=viren">Einrichtung → Sicherheit → Virenschutz</a>. '
+                : '<span class="tag ok">aktiv</span> ') . ($art === 'dienst' ? 'ClamAV prüft jeden Anhang.' : 'ClamAV prüft jeden Anhang (ohne den Dienst dauert das je Datei bis zu einer halben Minute).')
                 . ($v['zahl'] > 0 ? ' Bisher ' . $v['zahl'] . ($v['zahl'] === 1 ? ' Anhang' : ' Anhänge') . ' abgewiesen, zuletzt ' . dk_h(date('d.m.Y', $v['zeit'])) . '.' : '');
         $spam = ($s['aktiv'] ? '<span class="tag ok">lernt mit</span> ' : '<span class="tag">lernt noch</span> ')
             . 'Bisher ' . $s['spam'] . ' Spam und ' . $s['gut'] . ' erwünschte Nachrichten gelernt' . ($s['aktiv'] ? '.' : ' – er wirkt ab je ' . Spamfilter::MINDEST . '.');

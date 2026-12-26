@@ -22,7 +22,8 @@ final class PatientUebersicht {
         foreach ($this->rechnungen($patient) as $i) {
             $zeit = (int)$i['received_at'];
             $verschickt = $i['transfer_at'] !== null || $i['printed_at'] !== null || $i['lxp_status'] === 'sent' || in_array($i['mail_status'], ['sent', 'simulated'], true);
-            if (!$verschickt && $zeit >= $frist) $offen[] = $eintrag($zeit, (int)$i['amount_cents'], 'aus T2med, ' . \PraxisherzKarte::wann($zeit), $i['parked_at'] !== null ? 'zurückgestellt' : 'noch offen', '', $base . '/?rechnung=' . $i['id']);
+            if ($i['t2med_bezahlt'] !== null) $verlauf[] = $eintrag($zeit, (int)$i['amount_cents'], 'laut T2med', 'bezahlt', 'ok', $tag($zeit));
+            elseif (!$verschickt && $zeit >= $frist) $offen[] = $eintrag($zeit, (int)$i['amount_cents'], 'aus T2med, ' . \PraxisherzKarte::wann($zeit), $i['parked_at'] !== null ? 'zurückgestellt' : 'noch offen', '', $base . '/?rechnung=' . $i['id']);
             else $verlauf[] = $eintrag($zeit, (int)$i['amount_cents'], $verschickt ? 'mitgegeben oder verschickt' : '', $verschickt ? 'Zahlung folgt' : 'hier nicht bezahlt', '', $tag($zeit));
         }
         foreach ($this->zahlungen($patient) as $p) {
@@ -38,7 +39,7 @@ final class PatientUebersicht {
     /** Unbezahlte T2med-Rechnungen aus dem Eingang, neueste zuerst. @return list<array> */
     private function rechnungen(array $patient): array {
         if ($patient['geburtsdatum'] === '' || !$this->config->get('invoice_inbox', 'enabled', false)) return [];
-        $zeilen = $this->db->query("SELECT i.id, i.amount_cents, i.patient_name, i.patient_birthdate, i.received_at, i.printed_at, i.transfer_at, i.parked_at, i.lxp_status, i.mail_status FROM invoice_inbox i
+        $zeilen = $this->db->query("SELECT i.id, i.amount_cents, i.patient_name, i.patient_birthdate, i.received_at, i.printed_at, i.transfer_at, i.parked_at, i.lxp_status, i.mail_status, i.t2med_bezahlt FROM invoice_inbox i
             WHERE i.patient_birthdate = ? AND i.superseded_at IS NULL AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice = i.invoice_number AND p.storno_at IS NULL AND p.payment_status IN (" . App::AKTIV_SQL . "))
             ORDER BY i.received_at DESC LIMIT 300", [$patient['geburtsdatum']])->fetchAll();
         return array_values(array_filter($zeilen, static fn(array $r): bool => \PraxisherzKarte::passt(['nummer' => ''] + $patient, ['nachname' => $r['patient_name'], 'geburtsdatum' => $r['patient_birthdate']])));

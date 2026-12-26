@@ -787,7 +787,8 @@ function notrufFlaeche(wo, inhalt) {
   f.orderFrontRegardless;
 }
 
-function notrufTeil(flaeche, t) {
+function notrufTeil(flaeche, t, bei) {   // bei: {aktionen, selektor} eines anderen Fensters
+  if (t.Art === 'symbol') t = { Art: 'text', X: t.X, Y: t.Y, W: t.W, H: t.H, Text: '\u2665\uFE0E', Gr: t.Gr, Farbe: t.Farbe, Lage: 'mitte' };   // Herz
   if (t.Art !== 'text') {
     var k = $.NSBox.alloc.initWithFrame($.NSMakeRect(t.X, t.Y, t.W, Math.max(1, t.H)));
     k.boxType = 4; k.titlePosition = 0;
@@ -809,14 +810,65 @@ function notrufTeil(flaeche, t) {
     flaeche.addSubview(m);
   }
   if (t.Aktion) {
-    var b = $.NSButton.buttonWithTitleTargetAction($(''), ziel, 'notrufKlick:');
+    var aktionen = bei ? bei.aktionen : notruf.aktionen, b = $.NSButton.buttonWithTitleTargetAction($(''), ziel, bei ? bei.selektor : 'notrufKlick:');
     b.bordered = false;
-    b.tag = notruf.aktionen.length;
-    notruf.aktionen.push(t.Aktion);
-    try { b.setAccessibilityLabel($(t.Text || 'Leiser Ruf läuft')); } catch (e) {}
+    b.tag = aktionen.length;
+    aktionen.push(t.Aktion);
+    try { b.setAccessibilityLabel($(t.Titel || t.Text || 'Leiser Ruf läuft')); } catch (e) {}
     b.setFrame($.NSMakeRect(t.X, t.Y, t.W, t.H));
     flaeche.addSubview(b);
   }
+}
+
+// ---- Fenster „Offene Ziffern“ (offen.go) ----
+// Klick in T2med auf „Offene Ziffern“: Der Agent hält den Inhalt nur im Speicher und legt in offen.json allein eine Kennung ab. „--offen“ holt ihn
+// für die Person am Bildschirm als fertige Teile mit Lage. Fehlt die Datei, ist das Fenster weg; nichts davon wird gespeichert.
+var OFFEN_DATEI = '/Library/Application Support/Praxisherz/offen.json';
+var offen = { kennung: '', fenster: null, aktionen: [] };   // kennung: gezeigt, gerade geholt oder hier geschlossen
+
+function offenWeg() {
+  var f = offen.fenster;
+  offen.fenster = null; offen.aktionen = [];
+  if (f) { try { f.orderOut(null); f.close; } catch (e) {} }
+}
+
+function offenTick() {
+  try {
+    var data = $.NSData.dataWithContentsOfFile($(OFFEN_DATEI));
+    var k = !data || data.isNil() ? '' : String(notrufLesen(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding))).kennung || '');
+    if (!k) { offen.kennung = ''; offenWeg(); return; }
+    if (k === offen.kennung) return;
+    offenWeg();
+    offen.kennung = k;
+    notrufFragen(['--offen'], function (text) {
+      var a = notrufLesen(text);
+      if (a.Kennung && a.Kennung === offen.kennung && a.Flaeche && !notruf.gesperrt) offenZeigen(a.Flaeche);
+    });
+  } catch (e) { /* das Fenster darf das Symbol nicht beenden */ }
+}
+
+function offenZeigen(inhalt) {
+  offenWeg();
+  var b = Math.ceil(inhalt.B), h = Math.ceil(inhalt.H), frei = $.NSScreen.mainScreen.visibleFrame;
+  var f = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(0, 0, b, h), 128, 2, false);   // ohne Titelzeile, nimmt den Fokus nicht
+  f.releasedWhenClosed = false;
+  f.level = 25;                // über den Fenstern, unter dem Sichtschutz (1000)
+  f.collectionBehavior = 1 | 16;
+  f.hidesOnDeactivate = false;
+  f.backgroundColor = telFarbe(0xffffff);
+  f.contentView = $.PraxisherzFlaeche.alloc.initWithFrame($.NSMakeRect(0, 0, b, h));
+  inhalt.Teile.forEach(function (t) { notrufTeil(f.contentView, t, { aktionen: offen.aktionen, selektor: 'offenKlick:' }); });
+  var y = frei.origin.y + 16;
+  [anruf.fenster, notruf.fenster.klein].forEach(function (d) { if (d) y += d.frame.size.height + 12; });   // „Anruf“ und Notfallruf bleiben sichtbar
+  f.setFrameDisplay($.NSMakeRect(Math.round(frei.origin.x + frei.size.width - b - 16), Math.round(y), b, h), true);
+  offen.fenster = f;
+  f.orderFrontRegardless;
+}
+
+function offenTun(aktion) {
+  var kennung = offen.kennung;
+  offenWeg();
+  notrufFragen(['--offen', 'tun', kennung, aktion], function (text, ende) { if (ende && text) hinweis('Praxisherz', text); });
 }
 
 // Programm im Hintergrund aufrufen: fertig(Ausgabe, Ende); eingabe geht über die Standardeingabe, nie in eine Datei (Passwort).
@@ -1399,7 +1451,7 @@ ObjC.registerSubclass({
   name: 'PraxisherzSymbol',
   methods: {
     'telTick:': { types: ['void', ['id']], implementation: function () { telTick(); try { anrufTippen(); } catch (e) {} try { notrufAbholen(); } catch (e) {} } },
-    'notrufTick:': { types: ['void', ['id']], implementation: function () { notrufTick(); try { rufText(); notrufAbholen(); } catch (e) {} } },
+    'notrufTick:': { types: ['void', ['id']], implementation: function () { notrufTick(); offenTick(); try { rufText(); notrufAbholen(); } catch (e) {} } },
     'rufTakt:': { types: ['void', ['id']], implementation: function () { try { rufTakt(); } catch (e) { rufEnde(); } } },
     'notrufLaut:': { types: ['void', ['id']], implementation: function () { try { notrufTun('laut'); } catch (e) {} } },
     'notrufLeise:': { types: ['void', ['id']], implementation: function () { try { notrufTun('leise'); } catch (e) {} } },
@@ -1407,9 +1459,13 @@ ObjC.registerSubclass({
       types: ['void', ['id']],
       implementation: function (sender) { try { var a = notruf.aktionen[parseInt(sender.tag, 10) || 0]; if (a) notrufTun(a); } catch (e) {} }
     },
+    'offenKlick:': {
+      types: ['void', ['id']],
+      implementation: function (sender) { try { var a = offen.aktionen[parseInt(sender.tag, 10) || 0]; if (a) offenTun(a); } catch (e) {} }
+    },
     'entsperrt:': { types: ['void', ['id']], implementation: function () { notruf.gesperrt = false; notruf.gemeldet = []; } },   // jetzt ist der Ruf auch zu sehen
     'telOeffnen:': { types: ['void', ['id']], implementation: function () { try { telOeffnen(); } catch (e) {} } },
-    'telGesperrt:': { types: ['void', ['id']], implementation: function () { notruf.gesperrt = true; try { telSchliessen(); } catch (e) {} } },
+    'telGesperrt:': { types: ['void', ['id']], implementation: function () { notruf.gesperrt = true; try { telSchliessen(); } catch (e) {} try { offenWeg(); notrufFragen(['--offen', 'zu'], function () {}); } catch (e) {} } },
     'telEnter:': { types: ['void', ['id']], implementation: function () { try { telEnter(); } catch (e) {} } },
     'mouseEntered:': { types: ['void', ['id']], implementation: function (e) { schwebeMelden(e, true); } },
     'mouseExited:': { types: ['void', ['id']], implementation: function (e) { schwebeMelden(e, false); } },

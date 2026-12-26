@@ -119,14 +119,17 @@ final class TaxExport {
     }
 
     /** Ausgewählte T2med-Zahlungen als „in T2med abgehakt“ markieren (oder zurücknehmen). $geaendert: Kennungen, an denen sich dadurch etwas geändert hat. */
-    public function markT2medDone(array $ids, bool $done, ?array &$geaendert = null): int {
+    public function markT2medDone(array $ids, bool $done, ?array &$geaendert = null, string $wer = ''): int {
         if (!array_is_list($ids) || count($ids) > 2000) throw new Problem('Ungültige Auswahl.', 422);
-        $geaendert = [];
-        $this->db->transaction(function () use ($ids, $done, &$geaendert): void {
+        $geaendert = []; $stand = (new T2medBezahlt($this->db, $this->config))->stand()['stand'] ?? 0;
+        $this->db->transaction(function () use ($ids, $done, $wer, $stand, &$geaendert): void {
             foreach ($ids as $id) {
                 if (!is_string($id) || !preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Auswahl.', 422);
                 // Nur, was sich ändert: Hat ein anderer PC schon abgehakt, bleibt dessen Datum, und „Rückgängig“ hier nimmt es nicht zurück. Inzwischen Storniertes wird nicht mehr abgehakt.
-                $neu = $this->db->query("UPDATE payments SET t2med_done_at=? WHERE id=? AND t2med_invoice IS NOT NULL AND payment_status='successful' AND t2med_done_at IS " . ($done ? 'NULL AND storno_at IS NULL' : 'NOT NULL'), [$done ? time() : null, $id])->rowCount();
+                // Abgehakt, aber eine spätere Sicherung von T2med führt sie weiter offen: Der Haken lässt sich noch einmal setzen (Vorgaenge::buchenWo).
+                $neu = $this->db->query("UPDATE payments SET t2med_done_at=?, t2med_done_von=? WHERE id=? AND t2med_invoice IS NOT NULL AND payment_status='successful' AND "
+                    . ($done ? "storno_at IS NULL AND (t2med_done_at IS NULL OR (t2med_stand IN ('offen','teilweise') AND t2med_done_at < CAST(? AS INTEGER)))" : 't2med_done_at IS NOT NULL'),
+                    $done ? [time(), mb_substr($wer, 0, 80), $id, $stand] : [null, '', $id])->rowCount() > 0;
                 if ($neu) $geaendert[] = $id;
             }
         });

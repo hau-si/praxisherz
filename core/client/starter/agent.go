@@ -51,7 +51,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.30.1"
+const version = "2.31.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -70,12 +70,16 @@ type Soll struct {
 	ServerIPs         []string  `json:"server_ips"`
 	StarterSchluessel string    `json:"launcher_key"`
 	Programme         Zuordnung `json:"programme"`
-	Tel               string    `json:"tel"`      // Pfad des Telefon-Moduls für Links tel:… (leer = keines)
-	Telefon           string    `json:"telefon"`  // Telefonieren im Agent: Pfad am Zertifikats-Port (leer = geht nicht), dienst_telefon.go
-	Aktionen          Zuordnung `json:"aktionen"` // Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server
-	Drucker           []Drucker `json:"drucker"`
-	CA                string    `json:"ca"`
-	GDT               struct {
+	Tel               string    `json:"tel"` // Pfad des Telefon-Moduls für Links tel:… (leer = keines)
+	Fenster           struct {
+		Pfad     string   `json:"pfad"`     // Fenster „Offene Ziffern“: Pfad am Zertifikats-Port (leer = gibt es nicht), offen.go
+		Aktionen []string `json:"aktionen"` // Aktionen aus T2med, die es zeigen
+	} `json:"fenster"`
+	Telefon  string    `json:"telefon"`  // Telefonieren im Agent: Pfad am Zertifikats-Port (leer = geht nicht), dienst_telefon.go
+	Aktionen Zuordnung `json:"aktionen"` // Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server
+	Drucker  []Drucker `json:"drucker"`
+	CA       string    `json:"ca"`
+	GDT      struct {
 		Ordner  string    `json:"ordner"`
 		Geraete Zuordnung `json:"geraete"` // Auftragsdatei von T2med (<PHxx>T2MD.gdt) → Aktion (GDT-Weg, gdt.go)
 	} `json:"gdt"`
@@ -139,6 +143,8 @@ type Agent struct {
 	ac          AgentConfig
 	telefon     *TelefonKanal // Telefonieren im Agent (dienst_telefon.go)
 	telefonPfad string
+	offen       *OffenHalter // Fenster „Offene Ziffern“ (offen.go)
+	offenPfad   string
 	gdtLetztes  string // zuletzt protokolliertes GDT-Ergebnis (gegen Wiederholungen bei „belegt“)
 	stand       string
 	zustand     string
@@ -178,6 +184,8 @@ type Agent struct {
 	notrufHaupt   time.Time    // letzte Antwort auf /agent/abholen
 	notrufClient  *http.Client // nur für Tests, wie notrufTest (Takt der Wache)
 	notrufTest    time.Duration
+	// Zahlen aus der Datensicherung von T2med (sicherung.go)
+	sicherung sWachen
 }
 
 // Status schreibt der Agent nach status.json im Datenordner (für alle Benutzer lesbar, ohne Geheimnisse und Patientendaten);
@@ -527,6 +535,13 @@ func (a *Agent) Schritt() error {
 		Anruf *Anruf `json:"anruf"`
 		// Notruf: laufende Notfallrufe für diesen PC (notruf.go); fehlt, solange der Notfallruf aus ist.
 		Notruf *Notruf `json:"notruf"`
+		// Dieser Rechner darf aus der Datensicherung von T2med Summen, Patientenverzeichnis, Hinweise, Rechnungen schicken (sicherung.go), je ein Schalter; fehlt eins, wird es abgebrochen.
+		Auswertung  *sWegAngabe `json:"auswertung"`
+		Verzeichnis *sWegAngabe `json:"verzeichnis"`
+		Hinweise    *sWegAngabe `json:"hinweise"`
+		// Offen: Kennung eines Fensters „Offene Ziffern“ ohne Klick (offen.go); fehlt meist.
+		Offen      string      `json:"offen"`
+		Rechnungen *sWegAngabe `json:"rechnungen"`
 	}
 	adresse, client := a.verbindung()
 	gefragt := time.Now()
@@ -540,14 +555,28 @@ func (a *Agent) Schritt() error {
 		a.karten.Oeffnen()
 	}
 	a.anrufSetzen(r.Anruf)
+	a.offen.Angebot(r.Offen)
 	a.notrufMu.Lock()
 	a.notrufHaupt = time.Now()
 	a.notrufMu.Unlock()
 	a.notrufSetzen(r.Notruf, gefragt)
+	if a.sicherung != nil {
+		weg := func(z *sWegAngabe, lieferung string) *sWeg { // nur mit eigenem Zertifikat dieses Rechners
+			if z != nil && a.ac.Gebunden && a.mtls != nil && pathRe.MatchString(z.Pfad) && !strings.Contains(z.Pfad, "..") {
+				return &sWeg{client: client, adresse: adresse + z.Pfad, token: a.ac.Token, marke: kuerzen(z.Marke, 40), lieferung: lieferung, pins: z.Pins}
+			}
+			return nil
+		}
+		a.sicherung["summen"].setzen(weg(r.Auswertung, ""))
+		a.sicherung["verzeichnis"].setzen(weg(r.Verzeichnis, "verzeichnis"))
+		a.sicherung["hinweise"].setzen(weg(r.Hinweise, "hinweise"))
+		a.sicherung["rechnungen"].setzen(weg(r.Rechnungen, "rechnungen"))
+	}
 	for _, auf := range r.Auftraege {
 		ok, text := a.ausfuehren(auf)
 		if auf.Typ == "gdt" {
 			a.status.AkteZeit, a.status.AkteOk = time.Now().Unix(), ok
+			a.offen.Zu() // T2med zeigt gleich einen anderen Patienten
 		}
 		if auf.Typ == "gdt2" && text != a.gdtLetztes {
 			// Ergebnis für T2med ins Protokoll (ohne Patientendaten); „belegt“ wiederholt sich alle 30 s, deshalb nur bei Änderung.
@@ -727,10 +756,15 @@ func (a *Agent) angleichen(s *Soll) error {
 	if pathRe.MatchString(s.Telefon) && !strings.Contains(s.Telefon, "..") {
 		a.telefonPfad = s.Telefon
 	}
+	a.offenPfad = ""
+	if pathRe.MatchString(s.Fenster.Pfad) && !strings.Contains(s.Fenster.Pfad, "..") {
+		a.offenPfad = s.Fenster.Pfad
+	}
 	var meldungen []string
 	fehler := false
 	// 1. Programm: neue Fassung laden, Prüfsumme prüfen, austauschen; danach neu starten (die geplante Aufgabe startet neu).
-	if soll, ok := s.Programme[assetName]; ok && len(soll) == 64 {
+	// Liest dieser Rechner die Datensicherung von T2med (Zuordnung eingespielt), kommt eine neue Fassung nur von Hand; Praxisherz zeigt, wenn sie älter ist.
+	if soll, ok := s.Programme[assetName]; ok && len(soll) == 64 && !zuordnungDa(a.Ordner) {
 		if ist, err := dateiHash(a.Programm); err == nil && ist != soll {
 			if soll == a.updateFehlerSoll && time.Since(a.updateVersuch) < UpdatePause {
 				// Diese Fassung ist eben erst gescheitert: nicht gleich wieder laden, Grund weiter melden.
@@ -777,6 +811,17 @@ func (a *Agent) angleichen(s *Soll) error {
 		}
 		if len(geraete) > 0 {
 			neu["gdt"] = geraete
+		}
+		if a.offenPfad != "" {
+			var fenster []string
+			for _, aktion := range s.Fenster.Aktionen {
+				if aktionRe.MatchString(aktion) {
+					fenster = append(fenster, aktion)
+				}
+			}
+			if len(fenster) > 0 {
+				neu["fenster"] = fenster
+			}
 		}
 		tel := ""
 		if pathRe.MatchString(s.Tel) && !strings.Contains(s.Tel, "..") {
@@ -1062,10 +1107,13 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 	pause := 2 * time.Second
 	protokoll(a.Ordner, "Agent %s gestartet", version)
 	_ = anrufMelden(a.Ordner, nil) // keine Anzeige von vor dem Neustart
+	a.offen = offenStarten(a.Ordner, stop)
 	if err := a.Plattform.Symbol(a.Programm); err != nil {
 		logError(a.Ordner, err)
 	}
 	go a.notrufWache(stop)
+	a.sicherung = neueWachen(a.Ordner, a.Programm)
+	go a.sicherung.laufen(stop)
 	var anmeldenVersuch time.Time
 	ladenFehler := ""
 	for {
@@ -1138,6 +1186,9 @@ func (a *Agent) kartenStarten(stop <-chan struct{}) {
 		Sperren:   rechnerSperren,
 		Protokoll: func(format string, args ...any) { protokoll(a.Ordner, format, args...) },
 		Schutz: func(v *SchutzVorgabe) {
+			if v != nil {
+				a.offen.Zu()
+			}
 			if err := sichtschutzSchreiben(a.Ordner, v, a.status.Name, time.Now()); err != nil {
 				protokoll(a.Ordner, "Sichtschutz: %v", err)
 			}

@@ -68,6 +68,8 @@ if ($config === null) json(503, ['fehler' => 'Der Briefkasten ist noch nicht ein
 try {
     $bk = new Briefkasten($daten . '/briefkasten.sqlite', $config);
     $anschluss = $bk->anschluss((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    $weite = $bk->weite((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    $bk->pflege($jetzt);
 
     if ($pfad === '/v1/abgleich') {
         if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
@@ -193,7 +195,7 @@ try {
             [$code, $antwort] = $bk->festerOeffnen($m[1], $jetzt);
             json($code, $antwort);
         }
-        [$code, $antwort] = $bk->festerSenden($m[1], $eingabe(Briefkasten::ANTWORT_MAX + 8192), $anschluss, $jetzt);
+        [$code, $antwort] = $bk->festerSenden($m[1], $eingabe(Briefkasten::ANTWORT_MAX + 8192), $anschluss, $jetzt, $weite);
         json($code, $antwort);
     }
 
@@ -211,7 +213,7 @@ try {
             [$code, $antwort] = $bk->bewertungOeffnen($jetzt);
             json($code, $antwort);
         }
-        [$code, $antwort] = $bk->bewertungSenden($d, $anschluss, $jetzt);
+        [$code, $antwort] = $bk->bewertungSenden($d, $anschluss, $jetzt, $weite);
         json($code, $antwort);
     }
 

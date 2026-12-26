@@ -924,6 +924,7 @@ def _eigener_ordner(path: Path, user: str, group: str | None) -> None:
 ZUGANG_WEGE = ('fhir', 'gdt')
 ZUGANG_DATUM = re.compile(r'^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$')
 ZUGANG_VORGABE = {'weg': 'fhir', 'gdt': False, 'aufruf': True, 'ohne': False, 'freigabe': ''}
+ZUGANG_AUS = ('auswertung',)          # ohne eigene Wahl kein Aufruf (gleich T2medZugang::AUS)
 
 
 def _zugang_haken(z: dict) -> tuple[bool, bool]:
@@ -937,7 +938,7 @@ def _zugang_haken(z: dict) -> tuple[bool, bool]:
 
 def zugang_von(config: dict, mid: str) -> dict:
     """Gewählter Zugang eines Moduls: drei unabhängige Haken; „ohne“ ist nur mit eingetragener Freigabe wirksam."""
-    roh = (config.get('t2med_zugang') or {}).get(mid) or {}
+    roh = (config.get('t2med_zugang') or {}).get(mid) or ({'gdt': False, 'aufruf': False} if mid in ZUGANG_AUS else {})
     gdt, aufruf = _zugang_haken(roh)
     freigabe = roh.get('freigabe') or ''
     return {'weg': 'gdt' if gdt and not aufruf else 'fhir', 'gdt': gdt, 'aufruf': aufruf, 'ohne': bool(roh.get('ohne') and freigabe), 'freigabe': freigabe}

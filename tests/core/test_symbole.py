@@ -15,6 +15,7 @@ ZEICHNUNG = re.compile(r'<(?:path|rect|circle|ellipse|polyline|line) ')
 STRICH = re.compile(r'stroke-width="([0-9.]+)"')
 # Datei (relativ) → Grund. Nur Dateien, die keine Bediensymbole zeichnen.
 AUSNAHMEN = {
+    'modules/auswertung/src/Diagramm.php': 'Diagramm über acht Quartale und kleiner Verlauf, kein Bediensymbol',
     'modules/auswertung/src/Balken.php': 'Balken neben den Zahlen (Diagramm), kein Bediensymbol',
     'modules/homepage/src/Mitteilungen.php': 'Symbole der Mitteilungen müssen mit dem WordPress-Plugin übereinstimmen (eigener Test)',
     'modules/kasse/src/InvoiceReceipt.php': 'Beleg-Layout (Logo, Linien), kein Bediensymbol',

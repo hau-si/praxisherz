@@ -99,6 +99,13 @@ function test_aufruf_je_modul(): void {
     check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'tel'])->status === 403, 'tel-Link an ein anderes Modul erlaubt');
     check($b->get('/_starter-pruefen/telefon', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'tel'])->status === ($env->modules->has('telefon') ? 204 : 403), 'tel-Link: Telefon-Modul');
     check($b->get('/_starter-pruefen/telefon', ['authorization' => 'Bearer falsch', 'x-praxisherz-weg' => 'tel'])->status === 401, 'tel-Link mit falschem Schlüssel');
+    // Die Prüfung nennt die Rechner, deren Agent gerade von dieser Adresse aus arbeitet – nur sie bekommen Anrufer und Akte
+    foreach ([['a', '192.0.2.10', 0], ['b', '192.0.2.11', 0], ['c', '192.0.2.10', 3600]] as [$x, $ip, $alt])
+        $env->db->query('INSERT INTO arbeitsplaetze(id,name,rechner,system,token_hash,ip,zuletzt,erstellt) VALUES(?,?,?,?,?,?,?,?)', [str_repeat($x, 16), "PC $x", "PC$x", 'windows', hash('sha256', $x), $ip, time() - $alt, time()]);
+    $env->modules = Modules::fromArray([...array_values($env->modules->all()), ['module' => ['id' => 'telefon', 'name' => 'Telefon', 'version' => '1'], 'web' => ['path' => '/telefon']] + array_values($env->modules->all())[0]]);
+    st_web($env, $st, $b);
+    $r = $b->get('/_starter-pruefen/telefon', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'tel']);
+    check($r->status === 204 && $r->header('X-Praxisherz-Plaetze') === str_repeat('a', 16), 'nur verbundene Rechner dieser Adresse: ' . $r->status . ' ' . json_encode($r->header('X-Praxisherz-Plaetze')));
     // Die Aktion bleibt im Paket: Der Agent schickt die GDT-Datei an /starter/kasse.
     $zip = $b->get('/verwaltung/arbeitsplaetze/linux.zip');
     check($zip->status === 200 && str_contains($zip->body, '"/starter/kasse"'), 'Paket ohne die GDT-Aktion');

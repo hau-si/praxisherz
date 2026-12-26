@@ -44,14 +44,33 @@ final class Einlesen {
         $name = Statistik::BEREICHE[$bereich]; $texte = []; $ersetzt = false; $sperre = '';
         if ($stand < Quartal::beginn($q)) $sperre = 'Die Datei ist vom ' . Quartal::tag($stand) . ', also von vor dem ' . Quartal::name($q) . '. Bitte das Quartal prüfen.';
         elseif ($stand <= Quartal::ende($q)) $texte[] = Quartal::name($q) . ' lief am ' . Quartal::tag($stand) . ' noch. Die Zahlen gelten als Zwischenstand.';
-        $da = self::aktiv($q, $bereich);
+        $da = self::datei($q, $bereich);
         // Gleiche Zahlen, aber jetzt nach dem Ende des Quartals ausgegeben: dann wird aus dem Zwischenstand das ganze Quartal
         if ($da !== null && $da['pruef'] === $pruef && $sperre === '' && ((int)$da['voll'] === 1 || $stand <= Quartal::ende($q)) && self::personenGleich((int)$da['id'], $anteile)) $sperre = 'Genau diese Zahlen sind für ' . Quartal::name($q) . ' schon eingelesen.';
         elseif ($da !== null) { $ersetzt = true; $texte[] = $name . ' für ' . Quartal::name($q) . ' gibt es schon (' . Quartal::tag(Quartal::tagVon((int)$da['zeit'])) . ', ' . $da['wer'] . ', ' . Zahl::euro((int)$da['summe']) . ') und wird ersetzt. Das lässt sich rückgängig machen.'; }
-        foreach (Speicher::zeilen('SELECT quartal FROM einlesungen WHERE aktiv = 1 AND pruef = ? AND quartal <> ? ORDER BY quartal DESC LIMIT 1', [$pruef, $q]) as $z) $texte[] = 'Dieselben Zahlen stehen schon unter ' . Quartal::name($z['quartal']) . '. War in T2med der richtige Zeitraum gewählt?';
+        if ($sperre === '' && Speicher::zahl("SELECT COUNT(*) FROM einlesungen WHERE quartal = ? AND bereich = ? AND quelle = 'sicherung'", [$q, $bereich]) > 0)
+            $texte[] = $name . ' für ' . Quartal::name($q) . ' gibt es auch aus der Sicherung. Praxisherz vergleicht beide und zählt nichts doppelt.';
+        foreach (Speicher::zeilen("SELECT quartal FROM einlesungen WHERE quelle = 'datei' AND aktiv = 1 AND pruef = ? AND quartal <> ? ORDER BY quartal DESC LIMIT 1", [$pruef, $q]) as $z) $texte[] = 'Dieselben Zahlen stehen schon unter ' . Quartal::name($z['quartal']) . '. War in T2med der richtige Zeitraum gewählt?';
         return ['sperre' => $sperre, 'ersetzt' => $ersetzt, 'texte' => $texte];
     }
-    public static function aktiv(string $q, string $bereich): ?array { return Speicher::zeile('SELECT * FROM einlesungen WHERE quartal = ? AND bereich = ? AND aktiv = 1', [$q, $bereich]); }
+    /** Was für dieses Quartal und diesen Bereich gilt: Datei oder Sicherung, nie beides. */
+    public static function aktiv(string $q, string $bereich): ?array { $z = Speicher::zeile('SELECT * FROM einlesungen WHERE quartal = ? AND bereich = ? AND aktiv = 1', [$q, $bereich]); return $z === null ? null : Sicherung::mitStand($z); }
+    /** Zuletzt eingelesene Statistik-Datei, auch wenn gerade die Sicherung gilt. */
+    public static function datei(string $q, string $bereich): ?array { return Speicher::zeile("SELECT * FROM einlesungen WHERE quartal = ? AND bereich = ? AND quelle = 'datei' ORDER BY id DESC LIMIT 1", [$q, $bereich]); }
+    /** nur die jüngste Datei je Quartal und Bereich (Tabelle e) */
+    private const JUENGSTE = "e.quelle = 'datei' AND NOT EXISTS(SELECT 1 FROM einlesungen n WHERE n.quartal = e.quartal AND n.bereich = e.bereich AND n.quelle = 'datei' AND n.id > e.id)";
+
+    /**
+     * Welche Einlesung gilt? Die Datei geht vor. Nur ein Zwischenstand aus einer Datei weicht einer jüngeren Sicherung, sonst blieben mitten im Quartal alte Zahlen stehen.
+     * Aufruf in einer Transaktion; schreibt nur, wenn sich etwas ändert.
+     */
+    public static function ordnen(string $q, string $bereich): void {
+        $d = self::datei($q, $bereich); $s = Speicher::zeile("SELECT * FROM einlesungen WHERE quartal = ? AND bereich = ? AND quelle = 'sicherung'", [$q, $bereich]);
+        $gilt = $d !== null && ((int)$d['voll'] === 1 || $s === null || Sicherung::mitStand($s)['stand'] <= $d['stand']) ? $d : $s;
+        if ($gilt === null || ((int)$gilt['aktiv'] === 1 && Speicher::zahl('SELECT COUNT(*) FROM einlesungen WHERE quartal = ? AND bereich = ? AND aktiv = 1', [$q, $bereich]) === 1)) return;
+        Speicher::tun('UPDATE einlesungen SET aktiv = 0 WHERE quartal = ? AND bereich = ? AND aktiv = 1', [$q, $bereich]);
+        Speicher::tun('UPDATE einlesungen SET aktiv = 1 WHERE id = ?', [$gilt['id']]);
+    }
 
     /**
      * Alles oder nichts. @param list<array{id:mixed, quartal:mixed, ersetzen?:mixed}> $dateien
@@ -76,17 +95,18 @@ final class Einlesen {
                 if ($lage['sperre'] !== '') throw new \InvalidArgumentException(Statistik::BEREICHE[$b] . ': ' . $lage['sperre']);
                 if ($lage['ersetzt'] && ($d['ersetzen'] ?? false) !== true) throw new Konflikt(Statistik::BEREICHE[$b] . ' für ' . Quartal::name($q) . ' wurde inzwischen schon eingelesen. Bitte die Datei noch einmal wählen und ansehen.');
                 // Nur eine Fassung davor bleibt
-                Speicher::tun('DELETE FROM einlesungen WHERE quartal = ? AND bereich = ? AND aktiv = 0', [$q, $b]);
-                Speicher::tun('UPDATE einlesungen SET aktiv = 0 WHERE quartal = ? AND bereich = ?', [$q, $b]);
-                Speicher::tun('INSERT INTO einlesungen(quartal, bereich, zeit, stand, voll, wer, pruef, zeilen, summe, lauf) VALUES(?,?,?,?,?,?,?,?,?,?)', [$q, $b, $jetzt, $v['stand'], $v['stand'] > Quartal::ende($q) ? 1 : 0, mb_substr($wer, 0, 100), $v['pruef'], count($daten['zeilen']), array_sum(array_column($daten['zeilen'], 'summe')), $lauf]);
+                Speicher::tun("DELETE FROM einlesungen WHERE quartal = ? AND bereich = ? AND quelle = 'datei' AND id < ?", [$q, $b, (int)(self::datei($q, $b)['id'] ?? 0)]);
+                Speicher::tun('INSERT INTO einlesungen(quartal, bereich, zeit, stand, voll, wer, pruef, zeilen, summe, lauf, aktiv) VALUES(?,?,?,?,?,?,?,?,?,?,0)', [$q, $b, $jetzt, $v['stand'], $v['stand'] > Quartal::ende($q) ? 1 : 0, mb_substr($wer, 0, 100), $v['pruef'], count($daten['zeilen']), array_sum(array_column($daten['zeilen'], 'summe')), $lauf]);
                 $id = (int)Speicher::pdo()->lastInsertId();
                 foreach ($daten['zeilen'] as $z) $zeilen->execute([$id, $z['vertrag'], $z['ziffer'], $z['abr'], $z['text'], $z['anzahl'], $z['summe'], $z['punkte'] ?? 0]);
                 foreach ($daten['anteile'] as $art => $leute) {
                     foreach ($leute as $kuerzel => $liste) foreach ($liste as $s => $n) $anteile->execute([$id, $art, (string)$kuerzel, ...explode("\t", (string)$s), $n]);
                 }
+                self::ordnen($q, $b);
                 Speicher::tun('DELETE FROM vorschau WHERE id = ?', [$v['id']]);
                 $neueste = max($neueste, $q);
             }
+            Sicherung::texteErgaenzen();
             return ['lauf' => $lauf, 'zahl' => count($dateien), 'quartal' => $neueste];
         });
     }
@@ -95,38 +115,43 @@ final class Einlesen {
     public static function zuruecknehmen(string $lauf): int {
         return Speicher::schreiben(static function () use ($lauf): int {
             $n = 0;
-            foreach (Speicher::zeilen('SELECT id FROM einlesungen WHERE lauf = ? AND aktiv = 1', [$lauf]) as $z) { self::entfernen((int)$z['id']); $n++; }
+            foreach (Speicher::zeilen('SELECT e.id FROM einlesungen e WHERE e.lauf = ? AND ' . self::JUENGSTE, [$lauf]) as $z) { self::entfernen((int)$z['id']); $n++; }
             if ($n === 0) throw new \InvalidArgumentException('Das ist schon rückgängig gemacht oder inzwischen ersetzt.');
             return $n;
         });
     }
-    /** Eine Einlesung entfernen; gab es davor eine andere, gilt sie wieder. @return bool gilt wieder eine frühere? */
-    public static function entfernen(int $id): bool {
-        return Speicher::schreiben(static function () use ($id): bool {
-            $z = Speicher::zeile('SELECT * FROM einlesungen WHERE id = ? AND aktiv = 1', [$id]);
+    /** Eine Statistik-Datei entfernen. @return string was danach gilt: datei (die davor), sicherung oder '' */
+    public static function entfernen(int $id): string {
+        return Speicher::schreiben(static function () use ($id): string {
+            $z = Speicher::zeile('SELECT e.* FROM einlesungen e WHERE e.id = ? AND ' . self::JUENGSTE, [$id]);
             if ($z === null) throw new \InvalidArgumentException('Diese Einlesung gibt es nicht mehr.');
             Speicher::tun('DELETE FROM einlesungen WHERE id = ?', [$id]);
-            $alt = Speicher::zeile('SELECT id FROM einlesungen WHERE quartal = ? AND bereich = ? ORDER BY id DESC LIMIT 1', [$z['quartal'], $z['bereich']]);
-            if ($alt !== null) Speicher::tun('UPDATE einlesungen SET aktiv = 1 WHERE id = ?', [$alt['id']]);
-            return $alt !== null;
+            self::ordnen($z['quartal'], $z['bereich']);
+            return (string)(self::aktiv($z['quartal'], $z['bereich'])['quelle'] ?? '');
         });
     }
     /** Lässt sich dieser Lauf noch zurücknehmen? */
-    public static function lauf(string $lauf): bool { return preg_match('/^[0-9a-f]{16}$/D', $lauf) === 1 && Speicher::zahl('SELECT COUNT(*) FROM einlesungen WHERE lauf = ? AND aktiv = 1', [$lauf]) > 0; }
+    public static function lauf(string $lauf): bool { return preg_match('/^[0-9a-f]{16}$/D', $lauf) === 1 && Speicher::zahl('SELECT COUNT(*) FROM einlesungen e WHERE e.lauf = ? AND ' . self::JUENGSTE, [$lauf]) > 0; }
 
     /** Alte Quartale nach der Einstellung löschen (nur, wenn eine Frist gesetzt ist) und abgelaufene Vorschauen. */
     public static function aufraeumen(): void {
         Speicher::tun('DELETE FROM vorschau WHERE zeit < ?', [Quartal::jetzt() - self::FRIST]);
         if (($j = Einst::aufheben()) > 0) {
             $grenze = Quartal::minus(Quartal::laufend(), $j * 4);
-            foreach (['einlesungen', 'geprueft'] as $t) Speicher::tun("DELETE FROM $t WHERE quartal < ?", [$grenze]);
+            foreach (['einlesungen', 'geprueft', 'sicherung', 'pruefstatistik'] as $t) Speicher::tun("DELETE FROM $t WHERE quartal < ?", [$grenze]);
             Speicher::tun("DELETE FROM einstellungen WHERE name LIKE 'quartal:%' AND substr(name, 9) < ?", [$grenze]);
         }
     }
-    /** Eingelesene Quartale, das neueste zuerst. @return array<string, array<string, array<string,mixed>>> Quartal → Bereich → Einlesung (mit frueher = es gibt eine davor) */
+    /** Quartale mit Zahlen, das neueste zuerst. @return array<string, array<string, array<string,mixed>>> Quartal → Bereich → was gilt */
     public static function bestand(): array {
         $aus = [];
-        foreach (Speicher::zeilen('SELECT e.*, EXISTS(SELECT 1 FROM einlesungen v WHERE v.quartal = e.quartal AND v.bereich = e.bereich AND v.aktiv = 0) AS frueher FROM einlesungen e WHERE e.aktiv = 1 ORDER BY e.quartal DESC') as $z) $aus[$z['quartal']][$z['bereich']] = $z;
+        foreach (Speicher::zeilen('SELECT * FROM einlesungen WHERE aktiv = 1 ORDER BY quartal DESC') as $z) $aus[$z['quartal']][$z['bereich']] = Sicherung::mitStand($z);
+        return $aus;
+    }
+    /** Eingelesene Statistik-Dateien, das neueste Quartal zuerst; frueher = es gibt eine davor. @return array<string, array<string, array<string,mixed>>> */
+    public static function dateien(): array {
+        $aus = [];
+        foreach (Speicher::zeilen("SELECT e.*, EXISTS(SELECT 1 FROM einlesungen v WHERE v.quartal = e.quartal AND v.bereich = e.bereich AND v.quelle = 'datei' AND v.id < e.id) AS frueher FROM einlesungen e WHERE " . self::JUENGSTE . ' ORDER BY e.quartal DESC') as $z) $aus[$z['quartal']][$z['bereich']] = $z;
         return $aus;
     }
 }

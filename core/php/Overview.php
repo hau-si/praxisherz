@@ -200,8 +200,9 @@ final class Overview {
         }
         if ($this->firewall) {
             $fw = $this->firewall->status()['state'];
-            $out[] = self::item('Firewall eingeschaltet und bestätigt', $fw === 'active' ? 'done' : ($fw === 'failed' ? 'error' : 'open'),
-                ['active' => 'aktiv', 'off' => 'aus', 'pending' => 'wartet auf Bestätigung', 'reverted' => 'zurückgenommen', 'failed' => 'Fehler', 'requested' => 'wird übernommen'][$fw] ?? $fw, '/verwaltung/sicherheit?bereich=firewall');
+            $out[] = self::item('Firewall eingeschaltet und bestätigt', $fw === 'active' ? 'done' : (in_array($fw, ['pending', 'requested'], true) ? 'open' : 'error'),
+                ['active' => 'aktiv', 'off' => 'aus: Der Server nimmt Verbindungen aus jedem Netz an, das ihn erreicht. Freigegebene Netze auswählen, laden und bestätigen', 'pending' => 'wartet auf Bestätigung',
+                    'reverted' => 'nicht bestätigt und deshalb zurückgenommen, die Firewall ist aus', 'failed' => 'Fehler', 'requested' => 'wird übernommen'][$fw] ?? $fw, '/verwaltung/sicherheit?bereich=firewall');
         }
         $liz = (new Lizenz($this->db))->stand();
         if ($liz['zustand'] !== 'aus') {
@@ -214,6 +215,7 @@ final class Overview {
             $out[] = self::item('Updates: kürzlich nach neuen Versionen gesehen', $u['checked_at'] > time() - 3 * 86400 && !$u['error'] ? 'done' : ($u['error'] ? 'error' : 'open'),
                 $u['error'] ? (string)$u['error'] : ($u['checked_at'] ? 'Zuletzt ' . View::date($u['checked_at']) : 'Noch nie'), '/verwaltung/updates');
         }
+        if (VerzeichnisAbgleich::wartet($this->db)) $out[] = self::item('Patientenverzeichnis aus T2med: bitte entscheiden', 'error', 'Der Abgleich mit der Datensicherung wartet auf Ihre Bestätigung', VerzeichnisAbgleichSeite::HIER);
         // Nur wenn es eng wird: Bei voller Platte speichert kein Modul mehr, Sicherung und Updates scheitern.
         $platte = self::$platte ?? (new SystemStatus(dir: $this->db->directory))->read()['disk'];
         if ($platte && SystemStatus::knapp($platte['frei'], $platte['gesamt'])) {

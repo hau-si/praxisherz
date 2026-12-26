@@ -1,0 +1,10 @@
+{
+  "hinweis": "Bereich, Ziffer, Muster, passt? Die Zählung im Agent und die Klasse Zaehler müssen gleich rechnen.",
+  "faelle": [
+    ["ebm", "03220", "03220", true], ["ebm", "03220H", "03220", true], ["ebm", "03220", "03220H", false], ["ebm", "03220h", "03220H", true],
+    ["ebm", "03221", "03220-03222", true], ["ebm", "03222A", "03220-03222", true], ["ebm", "03223", "03220-03222", false], ["ebm", "3221", "03220-03222", false], ["ebm", "3220", "03220", false],
+    ["ebm", "89111", "89*", true], ["ebm", "89111V", "89*", true], ["ebm", "88349", "89*", false], ["ebm", "8", "89*", false],
+    ["ebm", "01100.2", "01100", false], ["ebm", "02311_L", "02311", false], ["ebm", "EIGENE", "03220", false],
+    ["hzv", "0000", "0000", true], ["hzv", "0", "0000", true], ["hzv", "0001", "0000", false], ["hzv", "03", "0003", true], ["hzv", "1410", "01410", true], ["hzv", "01410", "1410", true], ["hzv", "1410Z", "1410", true]
+  ]
+}

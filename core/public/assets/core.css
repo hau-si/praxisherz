@@ -560,6 +560,7 @@ html:not(.ph-da) .pk-platz > .patient-karte[data-pk-ohne~="offen"] { min-height:
 button.pk-name { display: block; width: auto; min-height: 0; margin: 0; border: 0; background: none; padding: 0; text-align: left; font: inherit; color: inherit; cursor: default; }
 .pk-namezeile { display: flex; align-items: center; gap: 8px; }
 .pk-namezeile > .pk-name, .pk-namezeile > strong { flex: 0 1 auto; min-width: 0; }
+.pk-namezeile > .pk-lage { flex: none; white-space: nowrap; }
 .patient-karte.langer-name .pk-text strong { font-size: 16px; line-height: 20px; }
 .patient-karte.mit-akte .pk-akte { cursor: pointer; }
 .patient-karte.mit-akte button.pk-name:hover strong { text-decoration: underline; }
@@ -2161,6 +2162,7 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .rc-kopf { flex-wrap: wrap; } .rc-kopf form, .rc-kopf button { margin: 0; }
 .rc-einlesen { justify-content: center; border: 0; background: none; box-shadow: none; padding: 0; } .rc-einlesen .vz-ablage { flex: 1; display: grid; align-content: center; }
 .rc-rufen { margin-top: 18px; } .rc-rufen .kartenkopf { margin: 0; flex-wrap: wrap; }
+.rc-auswahl { list-style: none; margin: 0; padding: 0; } .rc-auswahl li { display: flex; gap: 10px; align-items: center; padding: 8px 0; } .rc-auswahl li > div { flex: 1; min-width: 0; } .rc-auswahl .muted { display: block; font-size: 13px; }
 .rc-warte { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; padding: 14px 20px; background: var(--gruen-1); }
 .rc-warte.halt { background: var(--gelb-1); }
 .rc-warte p { margin: 0; } .rc-warte p .muted { display: block; font-size: 14px; } .rc-warte-text { display: flex; align-items: center; gap: 12px; flex: 1 1 320px; } .rc-warte-text svg { width: 24px; height: 24px; flex: none; }

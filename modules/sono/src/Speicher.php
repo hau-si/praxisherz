@@ -11,7 +11,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 12;
+    public const VERSION = 13;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -206,6 +206,12 @@ final class Speicher {
             // Was beim Schreiben in die Akte schon sicher steht und was offen ist (PraxisherzMarke)
             $spalten = array_column($pdo->query('PRAGMA table_info(studien)')->fetchAll(), 'name');
             if (!in_array('marke', $spalten, true)) $pdo->exec("ALTER TABLE studien ADD COLUMN marke TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 13) {
+            // Adresse des Geräts: eingetragen (ip, leer = nicht geprüft), zuletzt gesehen und zuletzt abgewiesen (sein Name kam von einer anderen Adresse)
+            $spalten = array_column($pdo->query('PRAGMA table_info(geraete)')->fetchAll(), 'name');
+            foreach (["ip TEXT NOT NULL DEFAULT ''", "ip_gesehen TEXT NOT NULL DEFAULT ''", "ip_fremd TEXT NOT NULL DEFAULT ''", 'ip_fremd_zeit INTEGER NOT NULL DEFAULT 0'] as $neu)
+                if (!in_array(strstr($neu, ' ', true), $spalten, true)) $pdo->exec("ALTER TABLE geraete ADD COLUMN $neu");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
