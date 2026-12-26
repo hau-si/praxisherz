@@ -102,7 +102,7 @@ check($b['ansagen'] === ['3-0480', 'morgen-0480', 'morgen-0630'] || $b['ansagen'
 $praxis(); $t = $neu('2027-01-15', '08:00');
 foreach ([['2027-01-13', '11:00'], ['2027-01-14', '09:59'], ['2027-01-14', '17:00'], ['2027-01-15', '07:00']] as [$d, $u]) { $auf($d, $u); check($ruf() === '', "kein Anruf am $d um $u"); }
 $auf('2027-01-14', '10:00'); touch($halt = Sicherungshalt::datei());
-check($ruf() === '' && Sicherungshalt::was() === ['Automatische Anrufe'] && ErinnerungsanrufDienst::zustand()['art'] === 'rot' && str_contains(Hinweise::liste($k, ['kalender' => true], '/kalender')[0]['titel'], 'angehalten'), 'Daten aus einer Sicherung: kein Anruf von selbst');
+check($ruf() === '' && Sicherungshalt::was()[0] === 'Automatische Anrufe' && ErinnerungsanrufDienst::zustand()['art'] === 'rot' && str_contains(Hinweise::liste($k, ['kalender' => true], '/kalender')[0]['titel'], 'angehalten'), 'Daten aus einer Sicherung: kein Anruf von selbst');
 check(str_contains(Ansicht::sicherungshalt($k, '/'), 'Das bestätigt ein Admin.'), 'ohne Admin kein Knopf');
 $admin = modul($GLOBALS['dir'], ['PRAXISHERZ_ROLLE' => 'admin']); check(str_contains(Ansicht::sicherungshalt($admin, '/'), 'Geprüft, weiter') && Aktionen::tun($admin, ['aktion' => 'sicherung-geprueft'], 'anna', 'Anna')[1] === '/' && !is_file($halt) && Sicherungshalt::was() === [], 'Admin bestätigt');
 check($ruf(['morgen-0480']) === '' && $ruf(['morgen-0630']) !== '', 'erst, wenn die Ansage da ist');

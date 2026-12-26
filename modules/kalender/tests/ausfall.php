@@ -94,6 +94,12 @@ $ergebnis(true); Absage::lauf($k);
 check($grund($m) === '' && $grund($e) === '' && !is_file(Absage::marke()) && !Absage::wartet(), 'alles hinaus: niemand sonst auf der Liste, der Dienst schläft');
 $niemandVergessen('Regelfall');
 
+// ==== Daten aus einer Sicherung: Absagen, die dort noch warteten, gehen nicht noch einmal hinaus =================================
+$k = $praxis(); $leeren(); $m = $neu('2027-01-12', '10:00'); $aus(); $auf('2027-01-12', '09:10'); file_put_contents(PraxisherzKalender\Sicherungshalt::datei(), Zeit::jetzt() + 600); $auf('2027-01-12', '09:30');
+check(Absage::lauf($k) === 0 && $ausgang() === [] && Absage::wartet() && PraxisherzKalender\Sicherungshalt::was() === ['wartende Bestätigungen und Absagen'], 'angehalten');
+PraxisherzKalender\Sicherungshalt::bestaetigen(modul($dir, ['PRAXISHERZ_ROLLE' => 'admin']));
+check(Absage::lauf($k) === 0 && $ausgang() === [] && $grund($m) === 'Nicht sicher, ob die SMS ankam' && !is_file(Absage::marke()), 'geprüft: steht in der Telefonliste: ' . $grund($m));
+
 // ==== Doppelklick, geändert, Haken weg, Überschneidung ========================================================================
 $k = $praxis();
 $a = $neu('2027-01-12', '10:00'); $b = $neu('2027-01-12', '10:10', EVA); $c = $neu('2027-01-12', '10:20', OTTO);

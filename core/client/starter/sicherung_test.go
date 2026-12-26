@@ -31,6 +31,15 @@ func demoWerkzeug(t *testing.T) string {
 	if err != nil {
 		t.Skip("Leseprogramm nicht installiert")
 	}
+	// Auf manchen Prüfrechnern darf jeder in /usr/share schreiben, wohin /usr/bin/pg_restore zeigt; der Agent lehnt es dann zu Recht ab.
+	if !nurAdminAendert(p) {
+		alle, _ := filepath.Glob("/usr/lib/postgresql/*/bin/pg_restore")
+		for i := len(alle) - 1; i >= 0; i-- {
+			if nurAdminAendert(alle[i]) {
+				return alle[i]
+			}
+		}
+	}
 	return p
 }
 

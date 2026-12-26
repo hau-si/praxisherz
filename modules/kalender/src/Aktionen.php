@@ -116,7 +116,7 @@ final class Aktionen {
             case 'aufbewahrung': Pflege::tageSpeichern($in['tage'] ?? null); return ['Löschfrist gespeichert.', '/einstellungen#aufbewahrung'];
             case 'online-anhalten': Online::anhalten($k, $wer); return ['Online-Buchung angehalten.', $heim];
             case 'online-weiter': case 'online-geprueft': Online::weiter($k, $aktion === 'online-geprueft'); return ['Online-Buchung läuft wieder.', $heim];
-            case 'sicherung-geprueft': Sicherungshalt::bestaetigen($k); return ['Anrufe und Warteliste laufen wieder.', $text('zurueck') === 'einstellungen' ? '/einstellungen' : '/'];
+            case 'sicherung-geprueft': Sicherungshalt::bestaetigen($k); return ['Der Versand von selbst läuft wieder. Fällige Erinnerungen werden nicht nachgeholt.', $text('zurueck') === 'einstellungen' ? '/einstellungen' : '/'];
             case 'online-zuruecknehmen': return [Online::zuruecknehmen($k, $wer) . ' Zeiten zurückgenommen. Die Online-Buchung ist angehalten.', '/einstellungen#online'];
             case 'online-speichern': return [Online::speichern($k, $text('art'), $in, $wer), '/einstellungen#online'];
             case 'verzug':                                                                           // minuten = 0: aufgeholt

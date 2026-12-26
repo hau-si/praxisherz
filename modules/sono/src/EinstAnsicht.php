@@ -37,6 +37,7 @@ final class EinstAnsicht {
         if (count($liste) > 1) $o .= self::wahlPlaetze($platz);
         foreach (Geraete::unbekannte() as $u) {
             $o .= '<p class="error">Ein Gerät mit dem Namen „' . self::h($u['ae']) . '“ hat sich ' . (int)$u['zahl'] . '-mal gemeldet (zuletzt ' . Ansicht::zeit((int)$u['zeit']) . '), ist aber nicht eingerichtet. Warteliste und Bilder bleiben ihm verschlossen. '
+                . ($liste ? 'Ist es eines der Geräte oben, tragen Sie diesen Namen dort ein (Stift). Sonst: ' : '')
                 . (preg_match('/^[A-Za-z0-9_-]{1,16}$/D', $u['ae']) ? '<a href="' . self::h(Ansicht::u('/einstellungen', ['g' => 'neu', 'ae' => $u['ae']])) . '#geraete">Als Gerät einrichten</a>' : '') . '</p>';
         }
         $gid = (string)($q['g'] ?? '');

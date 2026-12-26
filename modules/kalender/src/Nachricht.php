@@ -209,7 +209,7 @@ final class Nachricht {
      * warten sie, für alle gleich; wessen Termin in den nächsten 24 Stunden liegt, kommt zuerst.
      */
     public static function online(\PraxisherzModul $k): void {
-        foreach (Speicher::zeilen("SELECT n.id, n.termin, n.art FROM nachrichten n JOIN termine t ON t.id = n.termin WHERE n.stand = 'wartet' AND n.job = '' AND n.takt = 'online' AND n.ab > 0 AND n.ab <= CAST(? AS INTEGER) ORDER BY t.beginn > CAST(? AS INTEGER), n.ab, n.id LIMIT 30", [Zeit::jetzt(), Zeit::jetzt() + 86400]) as $n) {
+        foreach (Speicher::zeilen("SELECT n.id, n.termin, n.art FROM nachrichten n JOIN termine t ON t.id = n.termin WHERE n.stand = 'wartet' AND n.job = '' AND n.takt = 'online' AND n.ab > 0 AND n.ab <= CAST(? AS INTEGER) AND n.zeit > CAST(? AS INTEGER) ORDER BY t.beginn > CAST(? AS INTEGER), n.ab, n.id LIMIT 30", [Zeit::jetzt(), Sicherungshalt::bis(), Zeit::jetzt() + 86400]) as $n) {
             $mein = Speicher::schreiben(static fn(): ?int => self::platz(self::JE_STUNDE_ONLINE) < 1 ? null : Speicher::tun("UPDATE nachrichten SET job = ?, zeit = ? WHERE id = ? AND job = '' AND stand = 'wartet'", [self::ABGELEGT, Zeit::jetzt(), $n['id']]));
             if ($mein === null) return;
             if (!$mein) continue;

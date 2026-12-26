@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta.11
 
-- **Nach dem Wiederherstellen einer Datensicherung** stehen automatische Anrufe und die SMS der Warteliste. Der Kalender weiß dann nicht, was seitdem abgesagt oder schon verschickt wurde. Ein Admin sieht kurz nach und klickt oben auf „Geprüft, weiter“.
+- **Nach dem Wiederherstellen einer Datensicherung** stehen Terminerinnerungen, automatische Anrufe, die SMS der Warteliste und Bestätigungen oder Absagen, die in der Sicherung noch warteten. Der Kalender weiß dann nicht, was seitdem abgesagt oder schon verschickt wurde. Ein Admin sieht kurz nach und klickt oben auf „Geprüft, weiter“. Erinnerungen, die bis dahin fällig waren, werden nicht nachgeholt; ungeklärte SMS stehen unter „SMS nicht verschickt“ oder in der Telefonliste. Neue Buchungen werden weiter bestätigt.
 - **Fenster „Offene Ziffern“:** „Ist da“ kann es am selben PC öffnen (ab Werk aus, geschaltet unter Einrichtung → T2med).
 - **Nächster Termin für die Auswertung:** nur der Tag je Patientennummer, ohne Uhrzeit und Terminart, und nur, wenn die Auswertung Termine lesen darf (ab Werk aus).
 - **Online-Buchung:** Eine Handynummer, die nicht beim Patienten steht, bekommt höchstens drei Bestätigungen in 24 Stunden. Der Termin gilt trotzdem und steht unter „Bitte klären“.

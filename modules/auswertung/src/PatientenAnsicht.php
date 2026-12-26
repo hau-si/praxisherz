@@ -53,9 +53,9 @@ class PatientenAnsicht extends Ansicht {
         $t = Patienten::treffer($k, $q); $tag = ''; $ende = Quartal::ende($q); $aus = []; $zahl = ['tag' => 0, 'quartal' => 0, 'fertig' => 0];
         foreach ($t as $x) if ($x['tag'] > $tag && $x['tag'] <= $ende) $tag = $x['tag'];
         foreach ($t as $n => $x) {
-            $offen = self::sichtbar($x['offen']); $fertig = self::sichtbar($x['fertig']);
+            $offen = self::sichtbar($x['offen'], $f); $fertig = self::sichtbar($x['fertig'], $f);      // die Zahlen an den Reitern gelten für die gewählte Auswahl
             if ($offen) $zahl['quartal']++; if ($offen && $x['tag'] === $tag) $zahl['tag']++; if ($fertig) $zahl['fertig']++;
-            $l = self::sichtbar($bereich === 'fertig' ? $x['fertig'] : $x['offen'], $f);
+            $l = $bereich === 'fertig' ? $fertig : $offen;
             if ($l && ($bereich !== 'tag' || $x['tag'] === $tag)) $aus[$n] = ['liste' => $l] + $x;
         }
         uasort($aus, static fn(array $a, array $b): int => [$a['liste'][0]['wichtigkeit'], $b['tag'], $a['nr']] <=> [$b['liste'][0]['wichtigkeit'], $a['tag'], $b['nr']]);
@@ -107,7 +107,7 @@ class PatientenAnsicht extends Ansicht {
         $zeigen = array_slice($alle, 0, self::ZEIGEN, true); if (isset($alle[$aktiv])) $zeigen += [$aktiv => $alle[$aktiv]];
         $namen = Personen::namen([...array_column($zeigen, 'nr'), ...($aktiv !== '' ? [(string)(Patienten::eins($k, $aktiv)['nr'] ?? '')] : [])]);
         $o .= '<div class="aw-pat' . ($wunsch !== '' ? ' mit-wahl' : '') . '"><aside class="vg-spalte" data-aw-patliste data-suche="' . self::a('/patienten/finden') . '" data-csrf="' . self::h(self::$csrf) . '" data-wahl="' . self::h((string)json_encode($dazu + ['p' => $aktiv])) . '"><div class="vg-kopf"><h2>Patienten prüfen</h2></div><div class="vg-reiter">';
-        foreach (self::BEREICHE as $id => $t) $o .= '<a class="vg-tab" href="' . self::a('/patienten?' . http_build_query(self::dazu($q, $id, ['r' => ''] + $f))) . '"' . ($id === $b ? ' aria-current="page"' : '') . ($id === 'tag' && $w['tag'] !== '' ? ' title="' . Quartal::tag($w['tag']) . '"' : '') . '>' . $t . '<span class="n">' . Zahl::tausend($w['zahl'][$id]) . '</span></a>';
+        foreach (self::BEREICHE as $id => $t) $o .= '<a class="vg-tab" href="' . self::a('/patienten?' . http_build_query(self::dazu($q, $id, $f))) . '"' . ($id === $b ? ' aria-current="page"' : '') . ($id === 'tag' && $w['tag'] !== '' ? ' title="' . Quartal::tag($w['tag']) . '"' : '') . '>' . $t . '<span class="n">' . Zahl::tausend($w['zahl'][$id]) . '</span></a>';
         $o .= '</div><div class="aw-patsuche"><input type="search" placeholder="Name oder Ziffer suchen" aria-label="Name oder Ziffer suchen" maxlength="60" autocomplete="off" hidden><details class="aw-aelter"' . ($f['art'] . $f['wo'] !== '' ? ' open' : '') . '><summary class="ib" title="Filtern" aria-label="Filtern">' . self::ico('filter') . '</summary>';
         foreach (['art' => ['Art', ['' => 'Alle'] + array_map(static fn(array $x): string => $x[0], Pruefliste::GRUPPEN)], 'wo' => ['Versorgung', ['' => 'Alle'] + Pruefliste::orte()]] as $n => [$titel, $l]) {
             $o .= '<nav class="vg-chips" aria-label="' . $titel . '">';
@@ -117,7 +117,7 @@ class PatientenAnsicht extends Ansicht {
         $o .= '</details></div>' . ($f['r'] !== '' ? '<p class="aw-nur"><span>Nur: ' . self::h((string)(array_column(Patienten::paket()['regeln'], 'frage', 'kennung')[$f['r']] ?? '')) . '</span> <a href="' . self::a('/patienten?' . http_build_query(self::dazu($q, $b, ['r' => ''] + $f))) . '">Alle zeigen</a></p>' : '') . '<div class="vg-liste" data-tasten-liste>' . ($zeigen ? self::zeilen($zeigen, $namen, $aktiv, $dazu) : '<p class="vg-leer">' . ['tag' => 'Vom letzten Tag ist nichts offen.', 'quartal' => 'In diesem Quartal ist nichts offen.', 'fertig' => 'Noch nichts erledigt.'][$b] . '</p>') . '</div>'
             . (count($alle) > self::ZEIGEN ? '<p class="vg-leer">' . Zahl::tausend(self::ZEIGEN) . ' von ' . Zahl::tausend(count($alle)) . ', das Wichtigste zuerst. Weitere über die Suche.</p>' : '')
             . Auslassen::satz(count(array_filter(Patienten::treffer($k, $q), static fn(array $x): bool => self::sichtbar($x['aus'], $f) !== [])), self::a('/patienten?' . http_build_query(['aus' => Auslassen::$auch ? '' : '1'] + self::dazu($q, 'quartal', $f)))) . '</aside>';
-        return $o . '<div class="aw-patient" id="aw-patient">' . ($aktiv !== '' ? self::patient($k, $aktiv, $q, $dazu, $schluessel, $namen) : '<section class="card">' . \PraxisherzModul::leer('haken', 'Alles angesehen.', $b === 'tag' && $w['zahl']['quartal'] > 0 ? '<a class="button secondary" href="' . self::a('/patienten?b=quartal&q=' . $q) . '">Weiter mit dem Quartal</a>' : '') . '</section>') . '</div></div>';
+        return $o . '<div class="aw-patient" id="aw-patient">' . ($aktiv !== '' ? self::patient($k, $aktiv, $q, $dazu, $schluessel, $namen) : '<section class="card">' . \PraxisherzModul::leer('haken', 'Alles angesehen.', $b === 'tag' && $w['zahl']['quartal'] > 0 ? '<a class="button secondary" href="' . self::a('/patienten?' . http_build_query(self::dazu($q, 'quartal', $f))) . '">Weiter mit dem Quartal</a>' : '') . '</section>') . '</div></div>';
     }
 
     // ---- Patient

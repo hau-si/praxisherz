@@ -22,7 +22,7 @@
 
 **Recall und Wiederherstellen**
 
-- **Nach dem Wiederherstellen einer Datensicherung** verschickt der Recall nichts, bis ein Admin bestätigt. Sonst gingen Erinnerungen, die nach der Sicherung schon hinausgingen, ein zweites Mal hinaus. Der Hinweis mit dem Knopf „Geprüft, weiter verschicken“ steht auf der Startseite und unter Praxis → Recall.
+- **Nach dem Wiederherstellen einer Datensicherung** verschicken Recall und Kalender nichts von selbst, bis ein Admin bestätigt. Sonst ginge ein zweites Mal hinaus, was nach der Sicherung schon verschickt wurde. Der Hinweis mit dem Knopf steht auf der Startseite, unter Praxis → Recall und oben im Kalender. Der Recall hält auch an, wenn Sie unter Einrichtung → Updates zur vorigen Version zurückgehen.
 - Ändert Sono das Datum der Kontrolle, obwohl schon ein Termin vergeben ist, entsteht keine zweite Erinnerung. Wird der Termin abgesagt, gilt das neue Datum.
 - Patienten aus der Auswertung kommen als Auswahl an, mit Zahl und Grund, wenn jemand nicht übernommen wurde.
 
@@ -33,7 +33,7 @@
 - Druckserver: Fertige Aufträge vergisst der Server nach einer Minute. Abbrechen kann einen Auftrag nur, wer ihn geschickt hat, oder die Verwaltung.
 - Nach der Anmeldung führt der Rückweg nur auf geprüfte Adressen.
 
-Auswertungen gelten ohne Gewähr auf Richtigkeit und Aktualität, ohne Haftung für eventuelle Schäden. Datenbanken: `patienten.sqlite` Fassung 14, Kasse Fassung 41, Sono Fassung 13; umgestellt wird beim ersten Öffnen.
+Auswertungen gelten ohne Gewähr auf Richtigkeit und Aktualität, ohne Haftung für eventuelle Schäden. Datenbanken: `patienten.sqlite` Fassung 14, Kasse Fassung 41, Sono Fassung 13, Auswertung Fassung 4, Fragebogen Fassung 24; umgestellt wird beim ersten Öffnen.
 
 Nicht geprüft: echtes T2med, Windows, Mac, VM, echte Geräte (Sonogerät, Telefon, Tablet, Drucker), Webspace. Gelesen wurde nur eine erfundene Datensicherung. Regeln und Beträge sind nicht fachlich, das Verfahren nicht rechtlich geprüft.
 

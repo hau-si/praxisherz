@@ -452,7 +452,8 @@ class EchtesDicom(Grund):
         sonodienst.INNEN['port'] = sonodienst.freier_port()
         innen = subprocess.Popen(sonodienst.befehle(self.dir, sonodienst.INNEN['port'])['warteliste'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: (innen.terminate(), innen.wait()))
-        for tor in sonodienst.tore(self.dir).values():
+        tore = sonodienst.tore(self.dir)
+        for tor in tore.values():
             self.assertTrue(tor.oeffnen())
             self.addCleanup(tor.schliessen)
         for p in (sonodienst.INNEN['port'], sonodienst.PORT_WL, sonodienst.PORT_BILD):
@@ -484,7 +485,14 @@ class EchtesDicom(Grund):
         self.c.execute("UPDATE geraete SET ip='192.0.2.50' WHERE id=1")
         self.assertNotIn('[4711]', liste())
         self.assertEqual(tuple(self.c.execute('SELECT ip_fremd, ip_gesehen FROM geraete WHERE id=1').fetchone()), ('127.0.0.1', '127.0.0.1'))
+        # Zu oft abgewiesen: Die Adresse wird nicht mehr angehört, bis jemand das Gerät in den Einstellungen berichtigt
+        sonodienst.fehler_vergessen(self.c, tore)
+        tore['warteliste'].fehler['127.0.0.1'] = [time.monotonic()] * sonodienst.sonotor.FEHLER_MAX
+        sonodienst.fehler_vergessen(self.c, tore)
+        self.assertNotIn('[4711]', liste())
+        self.assertEqual(len(tore['warteliste'].fehler['127.0.0.1']), sonodienst.sonotor.FEHLER_MAX)
         self.c.execute("UPDATE geraete SET ip='127.0.0.1' WHERE id=1")
+        sonodienst.fehler_vergessen(self.c, tore)
         self.assertIn('[4711]', liste())
         # Bilder schicken (mit der Kennung aus der Warteliste) und einordnen
         quelle = os.path.join(self.dir, 'geraet')

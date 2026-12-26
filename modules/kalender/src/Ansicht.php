@@ -34,10 +34,10 @@ class Ansicht {
         return $o . '</nav></header>';
     }
 
-    /** Oben auf jeder Seite: Anrufe und Warteliste stehen, weil die Daten aus einer Sicherung kommen (Sicherungshalt) */
+    /** Oben auf jeder Seite: Der Versand von selbst steht, weil die Daten aus einer Sicherung kommen (Sicherungshalt) */
     public static function sicherungshalt(\PraxisherzModul $k, string $route): string {
         if (!($was = Sicherungshalt::was())) return '';
-        return '<div class="kal-hinweis" id="sicherungshalt" role="note">' . self::ico('anhalten') . '<div><strong>' . self::h(implode(' und ', $was)) . ' angehalten.</strong> ' . self::h(Sicherungshalt::TEXT) . ' Bitte die nächsten Tage kurz durchsehen.</div>'
+        return '<div class="kal-hinweis" id="sicherungshalt" role="note">' . self::ico('anhalten') . '<div><strong>' . self::h(Sicherungshalt::satz($was)) . ' angehalten.</strong> ' . self::h(Sicherungshalt::TEXT) . ' Bitte die nächsten Tage kurz durchsehen. Was bis zur Bestätigung fällig war, wird nicht nachgeholt.</div>'
             . ($k->istAdmin() ? self::form('sicherung-geprueft', $route === '/einstellungen' ? ['zurueck' => 'einstellungen'] : [], '<button class="small">Geprüft, weiter</button>', 'inline') : '<small>Das bestätigt ein Admin.</small>') . '</div>';
     }
 

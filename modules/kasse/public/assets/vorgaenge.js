@@ -195,7 +195,7 @@ const pruefen = r => !!(r.laut_t2med && r.laut_t2med.pruefen);
 /** Was die letzte Datensicherung zu dieser Rechnung sagt. */
 function lautSicherung(td, r) {
   const l = r.laut_t2med; if (!l) return;
-  const [text, klasse] = l.wieder ? ['laut T2med weiter offen', 'tag warn'] : l.neu ? ['seit der letzten Sicherung', 'muted small'] : {teilweise: ['in T2med fehlen noch ' + euro(l.rest), 'tag warn'], offen: ['in T2med offen', 'tag'],
+  const [text, klasse] = l.wieder ? ['laut T2med weiter offen' + (l.stand === 'teilweise' ? ', es fehlen ' + euro(l.rest) : ''), 'tag warn'] : l.neu ? ['seit der letzten Sicherung', 'muted small'] : {teilweise: ['in T2med fehlen noch ' + euro(l.rest), 'tag warn'], offen: ['in T2med offen', 'tag'],
     betrag: ['in T2med anderer Betrag', 'tag warn'], fehlt: ['in T2med nicht gefunden', 'tag warn'], unklar: ['in T2med nicht eindeutig', 'tag warn']}[l.stand] || [];
   if (!text) return;
   const s = el('span', text, klasse); if (l.wieder) s.title = 'Hier abgehakt am ' + r.done_date.split('-').reverse().join('.') + (r.done_von ? ' von ' + r.done_von : ''); td.append(' ', s);
@@ -252,7 +252,7 @@ function zeigen() {
     if (BUCHEN) lautSicherung(ist, r);
     if (data.buchhaltung) tr.append(buchung(r));
     const tun = knoepfe(r), rund = (zeichen, titel, klasse, fn) => { const k = el('button', '', 'ib' + klasse); k.type = 'button'; k.title = titel; k.setAttribute('aria-label', titel); k.append(sym(zeichen)); k.onclick = () => fn(k); tun.append(k); };
-    if (data.rights.paid && r.can_done && !r.done_date) rund('haken', 'Rechnung ' + r.number + ' ist in T2med gebucht: abhaken', BUCHEN ? ' haupt' : '', () => buchen([r], 'Rechnung ' + r.number + ' abgehakt.', tr.sectionRowIndex));
+    if (data.rights.paid && r.can_done && (BUCHEN || !r.done_date)) rund('haken', 'Rechnung ' + r.number + ' ist in T2med gebucht: abhaken', BUCHEN ? ' haupt' : '', () => buchen([r], 'Rechnung ' + r.number + ' abgehakt.', tr.sectionRowIndex));
     if (data.rights.kassieren && r.can_geld) rund('euro', 'Geld ist da: Überweisung zu Rechnung ' + r.number + ' ist eingegangen', ' haupt', k => geldIstDa(r, tr, k));
     const wartet = window.ksVersandStand(r.id) !== '';
     if (wartet) status_td.append(' ', el('span', 'wird gleich verschickt', 'tag warn'));

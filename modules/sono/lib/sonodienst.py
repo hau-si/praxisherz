@@ -583,6 +583,15 @@ def stand_schreiben(daten: str, laeuft: dict[str, bool], jetzt=time.time) -> Non
         return
 
 
+def fehler_vergessen(c, eingaenge: dict[str, sonotor.Tor]) -> None:
+    """Geräte in den Einstellungen geändert: abgewiesene Adressen sofort wieder anhören, sonst bliebe ein eben berichtigtes Gerät bis zu zehn Minuten ohne Antwort."""
+    neu = [tuple(z) for z in c.execute('SELECT id, ae, server_ae, ip, aktiv FROM geraete ORDER BY id')]
+    if ZUSTAND.get('geraete') != neu:
+        ZUSTAND['geraete'] = neu
+        for tor in eingaenge.values():
+            tor.fehler.clear()
+
+
 def haupt() -> int:
     for ordner in ('warteliste', 'eingang', 'studien', 'import'):
         os.makedirs(os.path.join(DATEN, ordner), mode=0o700, exist_ok=True)
@@ -610,6 +619,7 @@ def haupt() -> int:
                     except OSError as exc:
                         log(f'Dienst „{name}“ startet nicht: {exc.strerror}')
             try:
+                fehler_vergessen(c, eingaenge)
                 warteliste_abgleichen(c)
                 z = eingang_verarbeiten(c)
                 eingang_verarbeiten(c, ordner='import')

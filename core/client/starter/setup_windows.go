@@ -4,7 +4,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"syscall"
 	"unsafe"
@@ -59,8 +58,8 @@ func setupStart() bool {
 	code, err := shellStartenUndWarten("powershell.exe", `-NoProfile -ExecutionPolicy Bypass -File "`+dir+`\install-windows.ps1"`, dir)
 	if err != nil {
 		setupMeldung("PowerShell ließ sich nicht starten: " + err.Error())
-	} else if code != 0 {
-		setupMeldung(fmt.Sprintf("Die Einrichtung ist mit Fehler %d beendet. Bitte die Meldungen im Fenster bzw. das Protokoll %%TEMP%%\\praxisherz-einrichtung.log prüfen.", code))
+	} else if text := setupEnde(code, dir); text != "" {
+		setupMeldung(text)
 	}
 	return true
 }

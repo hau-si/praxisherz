@@ -184,7 +184,8 @@ final class Patienten {
             unset($alle[$i]); $n++;
             $p = self::auf($z['daten'], $s, $z['kennung']); $person = $leute[$p['nr']] ?? null; if ($person !== null) $gefunden++;
             $h = []; $letzter = '';
-            if (!($person['tot'] ?? false)) foreach ($pruefer as $q => $x) if ($l = $x->fuer(array_diff_key($person ?? [], ['tot' => 1]) + $p)) $h[$q] = $l;
+            // Auch bei Verstorbenen: Erbrachtes bleibt. Was noch zu tun wäre, lässt treffer() weg
+            foreach ($pruefer as $q => $x) if ($l = $x->fuer(array_diff_key($person ?? [], ['tot' => 1]) + $p)) $h[$q] = $l;
             $da = [];
             foreach ($p['faelle'] as $f) {
                 $kv = $f['b'] === 'ebm' && !isset($f['raus']) && ($f['schein'] ?? '') !== 'notfall';
@@ -226,7 +227,7 @@ final class Patienten {
     /** @var array<string, array<string, array<string,string>>> Quartal → Kennung aus „neu“ → Kennung des Patienten → Patientennummer */
     private static array $neu = [];
     /**
-     * Verstorbene: Sie fehlen überall ganz, und niemand kann sie ansehen. Wer „nicht mehr bei uns“ ist, steht in Auslassen – dort mit Zahl und „Ansehen“.
+     * Verstorbene fehlen bei allem, was noch zu tun wäre, und in Suchen und Listen, ohne Zahl und ohne „Ansehen“; bei schon Erbrachtem bleiben sie. Wer „nicht mehr bei uns“ ist, steht in Auslassen – dort mit Zahl und „Ansehen“.
      * @return array<string,true> Patientennummer ohne führende Nullen
      */
     private static function verstorben(): array { return Personen::verstorben(); }

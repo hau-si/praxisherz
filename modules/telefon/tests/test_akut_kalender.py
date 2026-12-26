@@ -112,6 +112,14 @@ class Praxis:
 
     def anrufe(self) -> dict[str, dict]:
         """Alle Anrufe im Spool: Kennung → {ort, akut, nummer, ton, audio}."""
+        for _ in range(50):
+            try:
+                return self._anrufe()
+            except FileNotFoundError:  # der Ordner ist während des Lesens weitergewandert (recording → ready → …): neu lesen
+                time.sleep(0.02)
+        return self._anrufe()
+
+    def _anrufe(self) -> dict[str, dict]:
         out = {}
         for f in (self.kzf / 'spool').glob('*/*/call.json'):
             d = json.loads(f.read_text())

@@ -337,6 +337,23 @@ class KasseVertraege(unittest.TestCase):
             expect(pg.locator('#vg-body tr')).to_have_count(2)
             self.assertEqual(self.fehler, [])
 
+    def test_laut_t2med_weiter_offen(self):
+        # Schon abgehakt, eine spätere Sicherung führt sie weiter offen: Die Zeile hat wieder ihren Haken und nennt den Rest
+        jetzt, merker = int(time.time()), pathlib.Path(self.tmp, 't2med-rechnungen.json')
+        merker.write_text(json.dumps({'stand': jetzt - 3600, 'ab': '2026-01-01', 'sig': 'x'}))
+        with contextlib.closing(self.db()) as db, db:
+            db.execute("UPDATE payments SET t2med_done_at=?, t2med_stand='teilweise', t2med_rest=1250 WHERE t2med_invoice='RE2026-0103'", (jetzt - 86400,))
+        try:
+            pg = self.seite('/kasse/vorgaenge?ansicht=buchen')
+            zeile = pg.locator('#vg-body tr', has_text='RE2026-0103')
+            expect(zeile).to_contain_text('laut T2med weiter offen, es fehlen 12,50')
+            zeile.get_by_role('button', name='abhaken').click()
+            expect(zeile).to_have_count(0)
+        finally:
+            merker.unlink()
+            with contextlib.closing(self.db()) as db, db:
+                db.execute("UPDATE payments SET t2med_done_at=NULL, t2med_stand='', t2med_rest=0 WHERE t2med_invoice='RE2026-0103'")
+
     def test_noch_buchen_handy(self):
         pg = self.seite('/kasse/vorgaenge?ansicht=buchen', 390)
         expect(pg.locator('#vg-body tr')).to_have_count(2)

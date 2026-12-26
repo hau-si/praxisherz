@@ -4,9 +4,9 @@ namespace PraxisherzAuswertung;
 
 /** Offene Fragen der ganzen Praxis zusammengefasst: je Gruppe und je KV | HZV | Privat (Übersicht) und je Regel („Je Regel“). Nur Zahlen und Beträge, keine Angaben zu Patienten. */
 final class Pruefliste {
-    /** Gruppe → [Name, Klasse der Marke, Farbe der Zeile, Satz] */
-    public const GRUPPEN = ['gestrichen' => ['Gestrichen', 'err', 'rot', 'So wird die Ziffer voraussichtlich gestrichen.'], 'nachtrag' => ['Nachtrag', 'warn', 'gelb', 'Vielleicht erbracht und nicht eingetragen.'],
-        'pruefen' => ['Prüfen', '', 'grau', 'Diagnose fehlt oder etwas passt nicht zusammen.'], 'potenzial' => ['Potenzial', 'opt', 'blau', 'Leistungen, die dieser Patient noch brauchen könnte.']];
+    /** Gruppe → [Name, Klasse der Marke, Farbe der Zeile, Satz]; dieselben Farben wie „Abrechnung prüfen“ auf der Übersicht (.aw-g-…) */
+    public const GRUPPEN = ['gestrichen' => ['Gestrichen', 'err', 'rot', 'So wird die Ziffer voraussichtlich gestrichen.'], 'nachtrag' => ['Nachtrag', 'ok', 'gruen', 'Vielleicht erbracht und nicht eingetragen.'],
+        'pruefen' => ['Prüfen', 'warn', 'gelb', 'Diagnose fehlt oder etwas passt nicht zusammen.'], 'potenzial' => ['Potenzial', 'info', 'blau', 'Leistungen, die dieser Patient noch brauchen könnte.']];
     /** Ohne HZV-Vertrag gibt es den Bereich nicht. @return array<string,string> */
     public static function orte(): array { return Regelwerk::mitHzv() ? self::WO : array_diff_key(self::WO, ['hzv' => 1]); }
     public const WO = ['kv' => 'KV', 'hzv' => 'HZV', 'privat' => 'Privat'];
