@@ -155,6 +155,10 @@ heute('2026-12-30'); check(Patienten::pflege($k) === '' && Patienten::gilt(PLATZ
 heute('2027-01-05'); check(Patienten::quartale() === ['2027-1', '2026-4'] && Patienten::pflege($k) === '' && Patienten::treffer($k, '2026-4') !== [], 'kurz nach dem Quartalsende zählt das vorige mit');
 $alt = aw_modul(); heute('2027-01-20'); check(str_contains(Patienten::pflege($k), 'gelöscht') && !Patienten::da() && !is_dir("$dir/daten/patient") && !is_file(Patienten::marke()), 'nach 30 Tagen weg');
 heute('2026-12-20'); foreach (['', 'ffffffffffffffff'] as $i => $platz) { check($senden((string)(2 + $i), $l, '2026-12-20T07:00:00Z')['ok'] && Patienten::gilt(PLATZ) && !Patienten::gilt($platz) && !Patienten::da(), 'ausgeschaltet oder anderer Rechner: sofort weg'); HinweisEmpfang::weg(); }
+// Noch nichts da: Die Seite sagt, ob gerade gelesen wird oder woran es liegt
+$sagt = static fn(string $t): bool => str_contains(html_entity_decode(PatientenAnsicht::ohne(true)), $t); check($sagt('Eingeschaltet. Nach „Jetzt lesen“') && !str_contains(PatientenAnsicht::ohne(true), 'class="error"') && str_contains(PatientenAnsicht::ohne(false), 'ausgeschaltet'), 'noch nichts gekommen');
+foreach (['werte' => 'Die Zahlen passen nicht zur Zuordnung', 'werkzeug' => 'Zustimmung zu „Hinweise je Patient“', 'keine' => 'Keine Datensicherung gefunden'] as $g => $t) { $agent(['action' => 'abbruch', 'lieferung' => 'hinweise', 'grund' => $g]); check($sagt($t) && $sagt('Letzter Versuch') && str_contains(PatientenAnsicht::ohne(true), 'class="error"'), "Grund $g sichtbar"); }
+Einst::setzen('hinweise.fehler', ['zeit' => Quartal::jetzt() - 60] + Einst::lesen('hinweise.fehler')); check($agent($bereit('e'))['weiter'] === true && $sagt('liest gerade') && !str_contains(PatientenAnsicht::ohne(true), 'class="error"'), 'liest gerade'); HinweisEmpfang::weg();
 check(Personen::alter('1956-12-21') === 69 && Personen::alter('1956-12-20') === 70 && Personen::alter('') === null, 'Alter');
 $toml = (string)file_get_contents(dirname(__DIR__) . '/module.toml'); check(str_contains($toml, 'exclude = ["/var/lib/praxisherz/auswertung/patient"'), 'nicht in der Datensicherung');
 

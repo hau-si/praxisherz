@@ -6,6 +6,7 @@
 - Meldungen nennen den Ordner der Sicherungen und wo ein Admin ihn ändert.
 - **Behoben:** Kennnummern ohne Betrag (z. B. 88192, 32004) lösen kein „Beträge unvollständig“ mehr aus.
 - **Fallwert KV** aus der T2med-Sicherung zählt die KV-Fälle der HZV-Patienten nicht mehr mit. Dort stehen fast nur Kennnummern, der Fallwert sah dadurch viel zu klein aus.
+- **Behoben:** Kamen keine Hinweise je Patient, blieb die Seite „Patienten“ stumm. Jetzt steht dort, ob gerade gelesen wird oder woran es liegt.
 - Den neuen Weg gibt es mit der Basis ab 0.22.0-beta.498.
 
 ## 0.1.0-beta.2

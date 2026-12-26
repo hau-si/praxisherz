@@ -232,7 +232,7 @@ require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php'; require __D
 file_put_contents("$dir/schluessel/auswertung.key", bin2hex(random_bytes(32))); heute('2026-12-20'); putenv("PRAXISHERZ_PATIENTEN_ORDNER=$dir/patienten"); aw_verzeichnis("$dir/patienten"); praxis();
 $an = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['t2med_zahlen' => ['marke' => '', 'hinweise' => 'platz-1']]))]; $aus = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['t2med_zahlen' => ['marke' => '', 'hinweise' => '']]))];
 $pat = static fn(string $pfad, string $rechte = 'patienten'): array => anfrage($pfad, null, $rechte, $an);
-check(str_contains(anfrage('/', null, 'patienten', $aus)['html'], 'ausgeschaltet') && str_contains($pat('/')['html'], 'Nach der nächsten Sicherung') && str_contains(anfrage('/', null, 'ansehen', $an)['html'], 'Acht Quartale'), 'ohne Lieferung');
+check(str_contains(anfrage('/', null, 'patienten', $aus)['html'], 'ausgeschaltet') && str_contains($pat('/')['html'], 'der nächsten Sicherung') && str_contains(anfrage('/', null, 'ansehen', $an)['html'], 'Acht Quartale'), 'ohne Lieferung');
 $vom = ['PRAXISHERZ_OEFFENTLICH' => 'agent', 'REQUEST_URI' => '/agent/auswertung', 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => 'platz-1', 't2med_zahlen' => ['marke' => '', 'hinweise' => 'platz-1']]))];
 $sag = static fn(array $in): array => (array)json_decode(anfrage('/agent', null, '', $vom, (string)json_encode($in + ['lieferung' => 'hinweise']))['html'], true);
 $b = $sag(['action' => 'bereit', 'zuordnung' => 'aaaaaaaaaaaaaaaa', 'sicherung' => str_repeat('a', 64), 'marke' => '']);
